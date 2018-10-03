@@ -6,7 +6,7 @@ fname=${fname/.pdf/}
 #pdflatex $fname >/dev/null 2>/dev/null
 echo $fname
 fname=$fname.aux
-awk -i inplace  -v fname=$fname 'BEGIN{
+awk -i inplace   -v fname=$fname 'BEGIN{
 		FS="{";
 		while ((getline str < fname) > 0){
 			split(str,arr,"[{}]");
@@ -19,7 +19,7 @@ awk -i inplace  -v fname=$fname 'BEGIN{
 		close(fname)
 	}
 	{
-		if ($1=="!\\eqref"){
+		if ($1 ~ /.*\!\\eqref/){
 			split($0,a1,"[{}]");
 			gsub(/ /, "", a1[2]);
 			n=split(a1[2],a,",");
