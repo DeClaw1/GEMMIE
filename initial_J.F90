@@ -1,0 +1,12 @@
+V0(JS) = cu-cv
+V0(JC) = sv-su
+V0(J0) = v-u
+V0(JDS) = R_ZERO
+V0(JDC) = R_ZERO
+V0(JD0) = R_ZERO
+V1(JS) = (b*(v-u-cv*sv+cu*su)+a*(cu2-cv2))/R_TWO
+V1(JC) = (a*v-a*u+a*(cv*sv-cu*su)+b*(cu2-cv2))/R_TWO
+V1(J0) = a*(sv-su)+b*(cu-cv)
+V1(JDS) = cu-cv
+V1(JDC) = sv-su
+V1(JD0) = v-u

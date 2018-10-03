@@ -1,0 +1,17 @@
+
+!File=Testing_Utilitites.F90
+!Author=Mikhail Kruglyakov
+!Created=Thu 27 Sep 2018 01:53:50 PM CEST
+MODULE  Testing_Utilitites
+IMPLICIT NONE
+      	PRIVATE
+	INTEGER, PARAMETER:: LINT=SELECTED_INT_KIND(7)
+	INTEGER, PARAMETER ::DoubleP = SELECTED_REAL_KIND(15)
+	INTEGER, PARAMETER ::QuadrupleP = SELECTED_REAL_KIND(30)
+#ifdef QUAD
+	INTEGER, PARAMETER::DP=QuadrupleP
+#else
+	INTEGER, PARAMETER::DP=DoubleP
+#endif
+	PUBLIC:: DP,LINT
+END MODULE  Testing_Utilitites
