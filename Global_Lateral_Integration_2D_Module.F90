@@ -32,9 +32,8 @@ MODULE	GLOBAL_LATERAL_INTEGRATION_2D_MODULE
 	INTEGER,PARAMETER,PUBLIC::BDDC=12 
 	INTEGER,PARAMETER,PUBLIC::BDD0=13
 
-	PUBLIC::COMPUTE_DERIV_THETA_INTEGRALS_AB
-	PUBLIC:: COMPUTE_INTEGRALS_B,  COMPUTE_DERIV_THETA_INTEGRALS_B !\eqref{calc_B, calc_der_theta_B}  (14), (17)
-	PUBLIC:: COMPUTE_INTEGRALS_A,  COMPUTE_DERIV_THETA_INTEGRALS_A !\eqref{calc_A, calc_der_theta_A}  (21), (24)
+	PUBLIC::COMPUTE_DERIV_THETA_INTEGRALS_AB!\eqref{calc_A, calc_der_theta_A,calc_B, calc_der_theta_B}
+	PUBLIC::   COMPUTE_DERIV_THETA_INTEGRALS_A !\eqref{calc_A, calc_der_theta_A}  (21), (24)
 
 
 	INTERFACE GET_INITAL_FOR_A !\eqref{initial_A_0,initial_A_1}  (22), (23)
@@ -57,10 +56,6 @@ MODULE	GLOBAL_LATERAL_INTEGRATION_2D_MODULE
 		MODULE PROCEDURE COMPUTE_DERIV_THETA_INTEGRALS_A_CR
 	ENDINTERFACE
 
-	INTERFACE COMPUTE_DERIV_THETA_INTEGRALS_B
-		MODULE PROCEDURE COMPUTE_DERIV_THETA_INTEGRALS_B_ANG
-		MODULE PROCEDURE COMPUTE_DERIV_THETA_INTEGRALS_B_CR
-	ENDINTERFACE
 	CONTAINS
 
 !\eqref{calc_A,calc_B,calc_der_1_theta_A,calc_der_1_theta_B}
@@ -185,67 +180,6 @@ MODULE	GLOBAL_LATERAL_INTEGRATION_2D_MODULE
 				RESB(:,I)=DVB2
 				RESA(:,I)=DVA2
 
-			ENDDO
-	ENDSUBROUTINE
-!\eqref{calc_A}  (21)
-	SUBROUTINE COMPUTE_INTEGRALS_A(N,phi,theta,phi1,phi2,theta1,theta2,RES)
-			INTEGER(LINT),INTENT(IN)::N
-			REAL(DP),INTENT(IN)::phi,theta
-			REAL(DP),INTENT(IN)::phi1,phi2,theta1,theta2
-			REAL(DP),INTENT(INOUT)::RES(AS:ADDC,0:N)
-			REAL(DP),DIMENSION(AS:ADDC)::VA0,VA1,VA2
-			REAL(DP),DIMENSION(JS:JD0,2)::VJ0,VJ1,VJ2
-			REAL(DP),DIMENSION(I0:IDC,2)::VI0,VI1,VI2
-			REAL(DP)::z(2,2),P0(2,2),P1(2,2),P2(2,2)
-			REAL(DP)::ct(2),st(2)
-			REAL(DP)::a(2),b(2),c(2),w(2),s2(2),sc(2),sind(2)
-			REAL(DP)::t
-			TYPE(CELL_TRIG_DATA)::cell
-			TYPE(RECV_TRIG_DATA)::recv
-			INTEGER::I
-			cell=LOAD_CELL_TRIG_DATA(theta1,theta2,phi1,phi2)
-			recv=LOAD_RECV_TRIG_DATA(phi,theta)
-
-			w(1)=cell%CosPhi_1*recv%CosPhi+cell%SinPhi_1*recv%SinPhi
-			w(2)=cell%CosPhi_2*recv%CosPhi+cell%SinPhi_2*recv%SinPhi
-			b=w*recv%SinTheta
-			ct=[cell%CosTheta_1,cell%CosTheta_2]
-			st=[cell%SinTheta_1,cell%SinTheta_2]
-			
-			sind(1)=recv%SinPhi*cell%CosPhi_1-recv%CosPhi*cell%SinPhi_1
-			sind(2)=recv%SinPhi*cell%CosPhi_2-recv%CosPhi*cell%SinPhi_2
-			s2=[cell%SinTheta2_1,cell%SinTheta2_2]
-			sc=[cell%SinTheta_1*cell%CosTheta_1,cell%SinTheta_2*cell%CosTheta_2]
-			a=recv%CosTheta*[cell%CosTheta_1,cell%CosTheta_2]
-			c=recv%SinTheta*[cell%SinTheta_1,cell%SinTheta_2]
-
-			CALL GET_INITIAL_FOR_POLS(cell,recv,w,z,P0,P1)
-			CALL GET_INITAL_FOR_INTEGRALS_ALONG_THETA(cell,recv,w,VJ0,VJ1)
-			CALL GET_INITAL_FOR_INTEGRALS_ALONG_PHI(cell,recv,VI0,VI1)
-			CALL GET_INITAL_FOR_A(cell,recv,VA0,VA1)
-			RES(:,0)=VA0
-			IF (N==0) RETURN
-			RES(:,1)=VA1 
-			IF (N==1) RETURN
-			DO I=2,N
-				t=R_ONE/(R_ONE+I)
-				P2=GET_NEXT_POL(I,z,P1,P0)
-				
-				VJ2= GET_NEXT_ALONG_THETA(I,recv%CosTheta,&
-						&b,ct,st,t,VJ1,VJ0,P2)
-
-				VI2=GET_NEXT_ALONG_PHI(I,a,c,VI1,VI0,sind,t,P2)
-				VA2= GET_NEXT_A(I,recv,ct,st,sind,VA1,VA0,VI2,VJ2)
-
-				RES(:,I)=VA2
-				VA0=VA1
-				VA1=VA2
-				P0=P1
-				P1=P2
-				VI0=VI1
-				VI1=VI2
-				VJ0=VJ1
-				VJ1=VJ2
 			ENDDO
 	ENDSUBROUTINE
 !\eqref{calc_der_theta_A}  (24)
@@ -375,182 +309,6 @@ MODULE	GLOBAL_LATERAL_INTEGRATION_2D_MODULE
 
 				DVJ0=DVJ1
 				DVJ1=DVJ2
-			ENDDO
-	ENDSUBROUTINE
-!\eqref{calc_B}  (14)
-	SUBROUTINE COMPUTE_INTEGRALS_B(N,phi,theta,phi1,phi2,theta1,theta2,RES)
-			INTEGER(LINT),INTENT(IN)::N
-			REAL(DP),INTENT(IN)::phi,theta
-			REAL(DP),INTENT(IN)::phi1,phi2,theta1,theta2
-			REAL(DP),INTENT(INOUT)::RES(BS:BDD0,0:N)
-			REAL(DP),DIMENSION(BS:BDD0)::VB0,VB1,VB2
-			REAL(DP),DIMENSION(JS:JD0,2)::VJ0,VJ1,VJ2
-			REAL(DP),DIMENSION(I0:IDC,2)::VI0,VI1,VI2
-			REAL(DP)::z(2,2),P0(2,2),P1(2,2),P2(2,2)
-			REAL(DP)::ct(2),st(2)
-			REAL(DP)::a(2),b(2),c(2),w(2),s2(2),sc(2),sind(2)
-			REAL(DP)::t
-			TYPE(CELL_TRIG_DATA)::cell
-			TYPE(RECV_TRIG_DATA)::recv
-			INTEGER::I
-			cell=LOAD_CELL_TRIG_DATA(theta1,theta2,phi1,phi2)
-			recv=LOAD_RECV_TRIG_DATA(phi,theta)
-
-			w(1)=cell%CosPhi_1*recv%CosPhi+cell%SinPhi_1*recv%SinPhi
-			w(2)=cell%CosPhi_2*recv%CosPhi+cell%SinPhi_2*recv%SinPhi
-			b=w*recv%SinTheta
-			ct=[cell%CosTheta_1,cell%CosTheta_2]
-			st=[cell%SinTheta_1,cell%SinTheta_2]
-			
-			sind(1)=recv%SinPhi*cell%CosPhi_1-recv%CosPhi*cell%SinPhi_1
-			sind(2)=recv%SinPhi*cell%CosPhi_2-recv%CosPhi*cell%SinPhi_2
-			s2=[cell%SinTheta2_1,cell%SinTheta2_2]
-			sc=[cell%SinTheta_1*cell%CosTheta_1,cell%SinTheta_2*cell%CosTheta_2]
-			a=recv%CosTheta*[cell%CosTheta_1,cell%CosTheta_2]
-			c=recv%SinTheta*[cell%SinTheta_1,cell%SinTheta_2]
-
-			CALL GET_INITIAL_FOR_POLS(cell,recv,w,z,P0,P1)
-			CALL GET_INITAL_FOR_INTEGRALS_ALONG_THETA(cell,recv,w,VJ0,VJ1)
-			CALL GET_INITAL_FOR_INTEGRALS_ALONG_PHI(cell,recv,VI0,VI1)
-			CALL GET_INITAL_FOR_B(cell,recv,VB0,VB1)
-			RES(:,0)=VB0
-			IF (N==0) RETURN
-			RES(:,1)=VB1 
-			IF (N==1) RETURN
-			DO I=2,N
-				t=R_ONE/(R_ONE+I)
-				P2=GET_NEXT_POL(I,z,P1,P0)
-				
-				VJ2= GET_NEXT_ALONG_THETA(I,recv%CosTheta,&
-						&b,ct,st,t,VJ1,VJ0,P2)
-
-				VI2=GET_NEXT_ALONG_PHI(I,a,c,VI1,VI0,sind,t,P2)
-				VB2= GET_NEXT_B(I,recv,st,s2,sc,sind,VB1,VB0,VI2,VJ2)
-
-				RES(:,I)=VB2
-				VB0=VB1
-				VB1=VB2
-				P0=P1
-				P1=P2
-				VI0=VI1
-				VI1=VI2
-				VJ0=VJ1
-				VJ1=VJ2
-			ENDDO
-	ENDSUBROUTINE
-!\eqref{calc_der_theta_B}  (17)
-	SUBROUTINE COMPUTE_DERIV_THETA_INTEGRALS_B_ANG(N,phi,theta,phi1,phi2,theta1,theta2,RES)
-			INTEGER(LINT),INTENT(IN)::N
-			REAL(DP),INTENT(IN)::phi,theta
-			REAL(DP),INTENT(IN)::phi1,phi2,theta1,theta2
-			REAL(DP),INTENT(INOUT)::RES(BS:BDD0,0:N)
-			TYPE(CELL_TRIG_DATA)::cell
-			TYPE(RECV_TRIG_DATA)::recv
-			cell=LOAD_CELL_TRIG_DATA(theta1,theta2,phi1,phi2)
-			recv=LOAD_RECV_TRIG_DATA(phi,theta)
-			CALL COMPUTE_DERIV_THETA_INTEGRALS_B(N,recv,cell,RES)
-	ENDSUBROUTINE
-	SUBROUTINE COMPUTE_DERIV_THETA_INTEGRALS_B_CR(N,recv,cell,RES)
-			INTEGER(LINT),INTENT(IN)::N
-			TYPE(CELL_TRIG_DATA),INTENT(IN)::cell
-			TYPE(RECV_TRIG_DATA),INTENT(IN)::recv
-			REAL(DP),INTENT(INOUT)::RES(BS:BDD0,0:N)
-
-			REAL(DP),DIMENSION(BS:BDD0)::VB0,VB1,VB2
-			REAL(DP),DIMENSION(JS:JD0,2)::VJ0,VJ1,VJ2
-			REAL(DP),DIMENSION(I0:IDC,2)::VI0,VI1,VI2
-			REAL(DP),DIMENSION(BS:BDD0)::DVB0,DVB1,DVB2
-			REAL(DP),DIMENSION(JS:JD0,2)::DVJ0,DVJ1,DVJ2
-			REAL(DP),DIMENSION(I0:IDC,2)::DVI0,DVI1,DVI2
-			REAL(DP)::z(2,2),P0(2,2),P1(2,2),P2(2,2)
-			REAL(DP)::DP0(2,2),DP1(2,2),DP2(2,2)
-			REAL(DP)::ct(2),st(2)
-			REAL(DP)::dct(2,2),dst(2,2)
-			REAL(DP)::a(2),b(2),c(2),w(2),s2(2),sc(2),sind(2)
-			REAL(DP)::da(2),db(2),dc(2),dw(2),ds2(2),dsc(2),dsind(2,2)
-			REAL(DP)::t,td
-			INTEGER::I
-
-			w(1)=cell%CosPhi_1*recv%CosPhi+cell%SinPhi_1*recv%SinPhi
-			w(2)=cell%CosPhi_2*recv%CosPhi+cell%SinPhi_2*recv%SinPhi
-
-			b=w*recv%SinTheta
-			ct=[cell%CosTheta_1,cell%CosTheta_2]
-			st=[cell%SinTheta_1,cell%SinTheta_2]
-			
-			sind(1)=recv%SinPhi*cell%CosPhi_1-recv%CosPhi*cell%SinPhi_1
-			sind(2)=recv%SinPhi*cell%CosPhi_2-recv%CosPhi*cell%SinPhi_2
-
-
-			s2=[cell%SinTheta2_1,cell%SinTheta2_2]
-			sc=[cell%SinTheta_1*cell%CosTheta_1,cell%SinTheta_2*cell%CosTheta_2]
-			a=recv%CosTheta*[cell%CosTheta_1,cell%CosTheta_2]
-			c=recv%SinTheta*[cell%SinTheta_1,cell%SinTheta_2]
-
-			da=-recv%SinTheta*[cell%CosTheta_1,cell%CosTheta_2]
-
-			db=recv%CosTheta*w
-			dc=recv%CosTheta*[cell%SinTheta_1,cell%SinTheta_2]
-
-			dsind(:,1)=sind*(da(1)+dc(1)*w)
-			dsind(:,2)=sind*(da(2)+dc(2)*w)
-			
-			dct(1,:)=ct*(da+db(1)*st)
-			dct(2,:)=ct*(da+db(2)*st)
-			dst(1,:)=st*(da+db(1)*st)
-			dst(2,:)=st*(da+db(2)*st)
-
-			CALL GET_INITIAL_FOR_POLS(cell,recv,w,z,P0,P1)
-			CALL GET_INITIAL_FOR_DER_POLS(DP0,DP1)
-
-			CALL GET_INITAL_FOR_INTEGRALS_ALONG_THETA(cell,recv,w,VJ0,VJ1)
-			CALL GET_INITAL_FOR_DTHETA_INTEGRALS_ALONG_THETA(cell,recv,DVJ0,DVJ1)
-
-			CALL GET_INITAL_FOR_INTEGRALS_ALONG_PHI(cell,recv,VI0,VI1)
-			CALL GET_INITAL_FOR_DTHETA_INTEGRALS_ALONG_PHI(cell,recv,DVI0,DVI1)
-
-			CALL GET_INITAL_FOR_B(cell,recv,VB0,VB1)
-			CALL GET_INITAL_FOR_DTHETA_B(cell,recv,DVB0,DVB1)
-
-			RES(:,0)=DVB0
-			IF (N==0) RETURN
-			RES(:,1)=DVB1 
-			IF (N==1) RETURN
-			DO I=2,N
-				t=R_ONE/(I+R_ONE)
-				td=R_ONE-t
-
-				P2=GET_NEXT_POL(I,z,P1,P0)
-				DP2=GET_NEXT_DER_POL(I,P1,DP0)
-				CALL UPDATE_REC(P2,P1,P0)
-				CALL UPDATE_REC(DP2,DP1,DP0)
-
-				VJ2= GET_NEXT_ALONG_THETA(I,recv%CosTheta,&
-						&b,ct,st,t,VJ1,VJ0,P2)
-				DVJ2= GET_NEXT_ALONG_THETA(I,recv%CosTheta,&
-						&b,dct,dst,td,DVJ1,DVJ0,DP2)
-				CALL ADD_TERM_DERIV_INTEGATE_ALONG_THETA(I,&
-						&-recv%SinTheta,db,VJ2,VJ1,DVJ2) 
-				CALL UPDATE_REC(VJ2,VJ1,VJ0)
-				CALL UPDATE_REC(DVJ2,DVJ1,DVJ0)
-
-				VI2=GET_NEXT_ALONG_PHI(I,a,c,VI1,VI0,sind,t,P2)
-				DVI2=GET_NEXT_ALONG_PHI(I,a,c,DVI1,DVI0,dsind,td,DP2)
-				CALL ADD_TERM_DTHETA_INTEGATE_ALONG_PHI(I,da,&
-						&dc,VI2,VI1,VI0,DVI2) 
-				CALL UPDATE_REC(VI2,VI1,VI0)
-				CALL UPDATE_REC(DVI2,DVI1,DVI0)
-
-				VB2= GET_NEXT_B(I,recv,st,s2,sc,sind,VB1,VB0,VI2,VJ2)
-				DVB2(BDSS:BDD0)=GET_NEXT_B_DERIVATIVES(I,recv,s2,sc,DVB1,DVB0,DVI2)
-				CALL ADD_TERM_DERIV_THETA_B_DERIVATIVES(I,recv,VB2,DVB2)
-				DVB2(BS:B0)=GET_NEXT_B_FUNCS(I,recv,st,sind,DVB2(BDSS:BDD0),DVB1,DVB0,DVI2,DVJ2)
-				CALL ADD_TERM_DERIV_THETA_B_FUNCS(I,recv,VB2,VB1,DVB2)
-				CALL UPDATE_REC(VB2,VB1,VB0)
-				CALL UPDATE_REC(DVB2,DVB1,DVB0)
-
-				RES(:,I)=DVB2
-
 			ENDDO
 	ENDSUBROUTINE
 !-------------------------------------------------------------------------------------------!
