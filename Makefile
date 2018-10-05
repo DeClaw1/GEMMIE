@@ -14,7 +14,7 @@ all: $(ALL_O) ./test_rec.F90
 	$(FC) $(OPTS) test_rec.F90 $(ALL_O) -o tr
 
 Legendre_Polynomials_Module.o:Data_Types_Module.o $(INITIALS)
-
+Global_Tabular_Integration_Module.o:Legendre_Polynomials_Module.o
 Global_Lateral_Integration_1D_Module.o: Legendre_Polynomials_Module.o  $(INITIALS)
 Global_Lateral_Integration_2D_Module.o: Global_Lateral_Integration_1D_Module.o Data_Types_Module.o $(INITIALS)
 
