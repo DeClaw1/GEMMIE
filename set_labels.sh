@@ -19,13 +19,22 @@ awk -i inplace   -v fname=$fname 'BEGIN{
 		close(fname)
 	}
 	{
-		if ($1 ~ /.*\!\\eqref/){
+		if ($1 ~ /.*\\eqref/){
 			split($0,a1,"[{}]");
 			gsub(/ /, "", a1[2]);
 			n=split(a1[2],a,",");
-			s=labels[a[1]];
+			m=split(a[1],a2,"-");
+			s=labels[a2[1]];
+			for (i=2;i<=m;i++){
+				s=s" -- "labels[a2[i]]
+			} 
 			for (i=2;i<=n;i++){
-				s=s", "labels[a[i]]
+				m=split(a[i],a2,"-");
+				s1=labels[a2[1]];
+				for (j=2;i<=m;i++){
+					s1=s1" -- "labels[a2[j]]
+				} 
+				s=s", "s1
 			}
 			split($0,b1,"}");
 			print b1[1]"}  "s
