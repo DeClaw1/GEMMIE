@@ -1,0 +1,12 @@
+&gamma=>GAMMA_SHIFT,&
+&tau=>CR%Tau,mu=>CR%Mu,&
+&skappa=>CR%SinKappa,ckappa=>CR%CosKappa,&
+&stau=>CR%SinTau,ctau=>CR%CosTau,&
+&smu=>CR%SinMu,cmu=>CR%CosMu,&
+&snu=>CR%SinNu,cnu=>CR%CosNu,&
+&skappa2=>CR%SinKappa2,ckappa2=>CR%CosKappa2,&
+&stau2=>CR%SinTau2,ctau2=>CR%CosTau2,&
+&smu2=>CR%SinMu2,cmu2=>CR%CosMu2,&
+&snu2=>CR%SinNu2,cnu2=>CR%CosNu2,&
+&stheta=>CR%SinTheta,ctheta=>CR%CosTheta,&
+&stheta2=>CR%SinTheta2,ctheta2=>CR%CosTheta2&

@@ -1,0 +1,9 @@
+!\eqref{ coeffs_DJ } 
+A = cmu*cnu*stheta
+B(PolS) = smu*snu*stheta2
+B(PolD) = smu*snu
+ZETA(PolS,JS) = -ckappa*ctau
+ZETA(PolD,JS) = skappa*stau
+ZETA(PolS,JC) = ctau*skappa
+ZETA(PolD,JC) = ckappa*stau
+XI = ctheta
