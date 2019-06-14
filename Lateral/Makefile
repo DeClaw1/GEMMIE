@@ -25,6 +25,7 @@ Legendre_Polynomials_Module.o:Lateral_Data_Types_Module.o
 Global_Tabular_Integration_Module.o:Legendre_Polynomials_Module.o
 Global_Lateral_Integration_Coefficients_Module.o:Legendre_Polynomials_Module.o
 Global_Lateral_Integration_2D_Module.o: Global_Lateral_Integration_Coefficients_Module.o  
+Table_Integration_Module.o: Expand_Green_Scalars_Module.o
 
 %.o:%.F90 
 	$(FC) $(OPTS) -c $*.F90 -o $*.o $(INCLUDE)

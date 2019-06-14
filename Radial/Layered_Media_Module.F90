@@ -356,30 +356,18 @@ CONTAINS
 			&*n+b1(2)*RH1*W)*sg+(b1(2)*W+C_ONE)*n-b1(2)*RH2*W-RH2)
 	ENDFUNCTION
 
-	FUNCTION CALCULATE_NEXT_B_2(sg,z2,W,RH1,RH2,RJ1,RJ2,n,b1) RESULT(RES)
-	!PURE FUNCTION CALCULATE_NEXT_B_2(sg,z2,W,RH1,RH2,RJ1,RJ2,n,b1) RESULT(RES)
+	PURE FUNCTION CALCULATE_NEXT_B_2(sg,z2,W,RH1,RH2,RJ1,RJ2,n,b1) RESULT(RES)
 		COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,b1(2)
 		INTEGER,INTENT(IN)::n
 		COMPLEX(DP)::RES(2)
 
-		IF ((ABS(b1(1)*W)>ACCURACY)) THEN
-			RES(1) = (((-RJ1*sg)+b1(1)*RJ2*W+RJ2)*z2-b1(1)*RH1*W)/(RJ1&
-				&*sg*z2+(b1(1)*RH1-b1(1)*RH2)*W-RH2)
-		ELSE
-			RES(1) = (((-RJ1*sg)+RJ2)*z2-b1(1)*RH1*W)/(RJ1&
-				&*sg*z2+(b1(1)*RH1*W)-RH2)
-		ENDIF
+		RES(1) = (((-RJ1*sg)+b1(1)*RJ2*W+RJ2)*z2-b1(1)*RH1*W)/(RJ1&
+			&*sg*z2+(b1(1)*RH1-b1(1)*RH2)*W-RH2)
 		
 
-		IF ((ABS(b1(2)*W)>ACCURACY)) THEN
-			RES(2) = ((b1(2)*RJ2*W+RJ2-RJ1)*sg*z2+((-b1(2)*W)-C_ONE)&
-				&*n*sg+(b1(2)*W+C_ONE)*n-b1(2)*RH1*W)/(RJ1*sg*z2+((b1(2)*W+C_ONE)&
-				&*n-b1(2)*RH2*W-RH2)*sg+((-b1(2)*W)-C_ONE)*n+b1(2)*RH1*W)
-		ELSE
-			RES(2) = ((b1(2)*RJ2*W+RJ2-RJ1)*sg*z2+((-C_ONE)&
-				&*n*sg+(C_ONE)*n-b1(2)*RH1*W)/(RJ1*sg*z2+(C_ONE)&
-				&*n-b1(2)*RH2*W-RH2)*sg+(-C_ONE)*n+b1(2)*RH1*W)
-		ENDIF
+		RES(2) = ((b1(2)*RJ2*W+RJ2-RJ1)*sg*z2+((-b1(2)*W)-C_ONE)&
+			&*n*sg+(b1(2)*W+C_ONE)*n-b1(2)*RH1*W)/(RJ1*sg*z2+((b1(2)*W+C_ONE)&
+			&*n-b1(2)*RH2*W-RH2)*sg+((-b1(2)*W)-C_ONE)*n+b1(2)*RH1*W)
 
 	ENDFUNCTION
 

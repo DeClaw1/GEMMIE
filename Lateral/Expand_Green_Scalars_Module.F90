@@ -1,0 +1,491 @@
+MODULE  EXPAND_GREEN_SCALARS_MODULE  
+	USE PRECISION_CONTROL_MODULE
+IMPLICIT NONE
+	INTERFACE MOMENTS_TO_COEFFS
+		MODULE PROCEDURE MOMENTS_TO_COEFFS_REAL
+		MODULE PROCEDURE MOMENTS_TO_COEFFS_COMPLEX
+		MODULE PROCEDURE MOMENTS_TO_COEFFS_REAL2
+		MODULE PROCEDURE MOMENTS_TO_COEFFS_COMPLEX2
+	ENDINTERFACE
+
+	INTERFACE MOMENTS_TO_LEG_COEFFS
+		MODULE PROCEDURE MOMENTS_TO_COEFFS_REAL4
+		MODULE PROCEDURE MOMENTS_TO_COEFFS_COMPLEX4
+	ENDINTERFACE
+
+	INTERFACE COMPUTE_LEGENDRE_BASED_POLYNOMIAL
+		MODULE PROCEDURE COMPUTE_LEGENDRE_BASED_POLYNOMIAL_AT_INTERVAL1
+		MODULE PROCEDURE COMPUTE_LEGENDRE_BASED_POLYNOMIAL_AT_INTERVAL2
+		MODULE PROCEDURE COMPUTE_LEGENDRE_BASED_POLYNOMIAL1
+		MODULE PROCEDURE COMPUTE_LEGENDRE_BASED_POLYNOMIAL2
+	ENDINTERFACE
+
+	INTERFACE 
+		PURE FUNCTION ASSYMP_MOMENTS(t1,t2) RESULT(RES)
+			IMPORT DP
+			REAL(DP),INTENT(IN)::t1,t2
+			REAL(DP)::RES(0:5)
+		ENDFUNCTION
+	ENDINTERFACE
+CONTAINS
+	FUNCTION PROCESS_LEG_POLS_TYPE1(z1,z2,N,Ns) RESULT(C) !\eqref{def_C, calc_C}  (14), (15)
+		INTEGER,INTENT(IN)::N,Ns
+		REAL(DP),INTENT(IN)::z1,z2	
+		REAL(DP)::C(1:N,0:Ns)
+		REAL(DP)::D(0:N,0:Ns)
+		REAL(DP)::PD2(2,0:N+1)
+
+		REAL(DP)::l,s,z(2),t1,t2,s2,l2,q,t3
+		INTEGER::Jn,Js,K
+		C=R_ZERO
+		D=R_ZERO
+		z=[z1,z2]
+		l=z2-z1
+		l2=l/R_TWO
+		s=z2+z1
+		s2=s/R_TWO
+		K=N+1
+		PD2(1,0)=R_TWO/l
+		PD2(2,0)=R_ZERO
+		PD2(1,1)=s/l
+		PD2(2,1)=R_ONE
+		DO Jn=2,K
+			PD2(:,Jn)=GET_NEXT_DELTA_POL(Jn,s2,l2,PD2(:,Jn-1),PD2(:,Jn-2))
+		ENDDO
+		DO Jn=1,N 
+			C(Jn,0)=(PD2(2,Jn+1)-PD2(2,Jn-1))/(R_TWO*Jn+R_ONE)
+			D(Jn,0)=PD2(2,Jn)/Jn
+		ENDDO
+		
+		IF (Ns==0) RETURN
+
+		q=l2
+		DO Js=1,Ns
+			C(Js,Js)=q!R_ONE
+			D(Js,Js)=R_ZERO
+			t3=(R_TWO*Js+R_ONE)/(R_TWO*Js-R_ONE)
+			DO Jn=Js+1,N
+				t2=R_ONE-R_ONE/Jn
+				t1=R_ONE/(R_ONE+(Js+R_ONE)/Jn)
+				D(Jn,Js)=GET_NEXT_DER_POL(Jn,C(Jn-1,Js),D(Jn-2,Js))
+				C(Jn,Js)=(-t2*D(Jn-1,Js)+s2*D(Jn,Js)+l2*t3*D(Jn,Js-1))*t1
+				!C(Jn,Js)=(-t2*D(Jn-1,Js)+s2*D(Jn,Js)+t3*D(Jn,Js-1))*t1
+			ENDDO
+			q=q*l2
+		ENDDO
+	ENDFUNCTION
+
+	SUBROUTINE CALCULATE_MOMENT_COEFFS_MANY(t1,t2,N,RES)
+		REAL(DP),INTENT(IN)::t1,t2
+		INTEGER,INTENT(IN)::N
+		REAL(DP),INTENT(INOUT)::RES(1:,0:)
+		REAL(DP)::LEG_POL(2,0:N+2)
+		REAL(DP)::A0(2,0:N+1),A1(2,0:N+1)
+		REAL(DP)::y(2),tmp(2),t(2)
+		INTEGER::I,J
+		t(1)=t1
+		t(2)=t2
+		y=R_ONE-R_TWO*t**2
+		LEG_POL(:,0)=R_ONE
+		LEG_POL(:,1)=y
+		RES=R_ZERO
+		A0(1,0)=t1
+		A0(2,0)=t2
+		A0(1,1)=-R_TWO*t1**3/R_THREE+t1
+		A0(2,1)=-R_TWO*t2**3/R_THREE+t2
+
+		A1(1,0)=t1**2*R_HALF
+		A1(2,0)=t2**2*R_HALF
+
+		DO I=2,N+2
+			LEG_POL(:,I)=GET_NEXT_LEG_POL(I,y,LEG_POL(:,I-1),LEG_POL(:,I-2))
+		ENDDO
+		DO I=2,N+1
+			A0(:,I)=GET_NEXT_A0(I,t,A0(:,I-1),A0(:,I-2),LEG_POL(:,I),LEG_POL(:,I-2))
+		ENDDO
+		DO I=1,N+1
+			A1(:,I)=-(LEG_POL(:,I+1)-LEG_POL(:,I-1))/(R_TWO*I+R_ONE)/4.0_DP
+		ENDDO
+
+		RES(:,0)=A0(2,1:N)-A0(1,1:N)
+		RES(:,1)=A1(2,1:N)-A1(1,1:N)
+		
+
+		DO I=1,N
+			tmp=GET_NEXT_Am(I,A0(:,I+1),A0(:,I),A0(:,I-1))
+			RES(I,2)=tmp(2)-tmp(1)
+		ENDDO	
+		IF (SIZE(RES,2)>3) THEN
+			DO I=1,N
+				tmp=GET_NEXT_Am(I,A1(:,I+1),A1(:,I),A1(:,I-1))
+				RES(I,3)=tmp(2)-tmp(1)
+			ENDDO	
+		ENDIF
+
+		CONTAINS
+		ELEMENTAL FUNCTION GET_NEXT_A0(I,t,A1,A2,Lp0,Lp2) RESULT(RES)
+			INTEGER,INTENT(IN)::I
+			REAL(DP),INTENT(IN)::t,A1,A2,Lp0,Lp2
+			REAL(DP)::RES
+			RES=R_TWO*(R_TWO*I-R_ONE)/(R_TWO*I+R_ONE)*A1&
+				&-(R_TWO*I-R_THREE)/(R_TWO*I+R_ONE)*A2&
+				&+t/(R_TWO*I+R_ONE)*(Lp0-Lp2)
+		ENDFUNCTION
+		ELEMENTAL FUNCTION GET_NEXT_Am(I,A1,A2,A3) RESULT(RES)
+			INTEGER,INTENT(IN)::I
+			REAL(DP),INTENT(IN)::A1,A2,A3
+			REAL(DP)::RES
+			RES=-((I+R_ONE)*A1+((-R_TWO*I)-R_ONE)*A2&
+				&+A3*I)/(4.0_DP*I+R_TWO)
+		ENDFUNCTION
+	ENDSUBROUTINE
+
+	SUBROUTINE CALCULATE_MOMENT_COEFFS_MANY2(t1,t2,N,M,RES)
+		REAL(DP),INTENT(IN)::t1,t2
+		INTEGER,INTENT(IN)::N,M
+		REAL(DP),INTENT(INOUT)::RES(1:N,0:M)
+		REAL(DP)::DLEG_POL(2,0:N+M)
+		REAL(DP)::A(0:N+M,0:M)
+		REAL(DP)::y(2),t(2),l,s,ly2,sy2,q1,q2
+		INTEGER::I,J
+		A=R_ZERO
+		q1=t1/t2
+		q2=R_ONE-q1
+		t(1)=t1
+		t(2)=t2
+		y=R_ONE-R_TWO*t**2
+		l=t2-t1
+		s=t2+t1
+		ly2=-l*s
+		sy2=R_ONE-(t1**2+t2**2)
+		DO I=0,M
+			A(0,I)=(R_ONE-q1**(I+1))*q2**(-I-1)/(I+R_ONE)
+		ENDDO
+		A(1,0)=-(s**2/R_TWO+l**2/6e0_DP-R_ONE)
+		
+		DLEG_POL(1,0)=R_TWO/l
+		DLEG_POL(2,0)=R_ZERO
+		DLEG_POL(1,1)=sy2/l*R_TWO
+		DLEG_POL(2,1)=-R_TWO*s
+		DO I=2,N+M
+			DLEG_POL(:,I)=GET_NEXT_DELTA_POL(I,sy2,ly2,DLEG_POL(:,I-1),DLEG_POL(:,I-2))
+		ENDDO
+
+		DO I=2,N+M
+			A(I,0)=GET_NEXT_A0(I,s,l,A(I-1,0),A(I-2,0),DLEG_POL(:,I),DLEG_POL(:,I-2))
+		ENDDO
+		DO I=1,N+M-1
+			A(I,1)=-(DLEG_POL(2,I+1)-DLEG_POL(2,I-1))/(R_TWO*I+R_ONE)/4.0_DP/l
+		ENDDO
+
+		
+		DO J=2,M
+			DO I=1,N+M-J
+				A(I,J)=GET_NEXT_Am(I,A(I+1,J-2),A(I,J-2),A(I-1,J-2))/l/l
+			ENDDO
+		ENDDO	
+		RES=A(1:N,:)
+
+		CONTAINS
+		PURE FUNCTION GET_NEXT_A0(I,s,l,A1,A2,DLp0,DLp2) RESULT(RES)
+			INTEGER,INTENT(IN)::I
+			REAL(DP),INTENT(IN)::s,l,A1,A2,DLp0(2),DLp2(2)
+			REAL(DP)::RES
+			RES=R_TWO*(R_TWO*I-R_ONE)/(R_TWO*I+R_ONE)*A1&
+				&-(R_TWO*I-R_THREE)/(R_TWO*I+R_ONE)*A2&
+				&+(l*(DLp0(1)-DLp2(1))*R_HALF&
+					&+s*(DLp0(2)-DLp2(2))*R_HALF)&
+				&/(R_TWO*I+R_ONE)
+		ENDFUNCTION
+		ELEMENTAL FUNCTION GET_NEXT_Am(I,A1,A2,A3) RESULT(RES)
+			INTEGER,INTENT(IN)::I
+			REAL(DP),INTENT(IN)::A1,A2,A3
+			REAL(DP)::RES
+			RES=-((I+R_ONE)*A1+((-R_TWO*I)-R_ONE)*A2&
+				&+A3*I)/(4.0_DP*I+R_TWO)
+		ENDFUNCTION
+	ENDSUBROUTINE
+	PURE FUNCTION GP_ASSYMP_MOMENTS(t1,t2) RESULT(RES)
+		REAL(DP),INTENT(IN)::t1,t2
+		REAL(DP)::RES(0:5)
+		REAL(DP)::t,q,log_t,log_q
+		q=t1/t2
+		t=t2
+		log_t=LOG(t)
+		log_q=LOG(q)
+
+		RES(0) = 1.E+0_DP*(2.E+0_DP*log_q*q-1.E+0_DP*q+1.E&
+			&+0_DP)*t+1.E+0_DP*log_t*(2.E+0_DP*q-2.E+0_DP)*t
+		RES(1) = 1.E+0_DP*log_t*q**2*t**2+1.E+0_DP*log_q*q**2*t&
+			&**2-1.E+0_DP*log_t*t**2
+		RES(2) = 1.1111111111111112E-1_DP*(1.E+0_DP*(6.E+0_DP&
+			&*log_q*q**3+q**3)*t**3+6.E+0_DP*log_t*q**3&
+			&*t**3)-1.1111111111111112E-1_DP*(6.E+0_DP*log_t*t**3+t**3)
+		RES(3) = 1.25E-1_DP*(1.E+0_DP*(4.E+0_DP*log_q*q**4+q**4)*t&
+			&**4+4.E+0_DP*log_t*q**4*t**4)-1.25E-1_DP*(4.E+0_DP*log_t*t**4+t**4&
+			&)
+		RES(4) = 4.E-2_DP*(1.E+0_DP*(1.E+1_DP*log_q*q**5+3.E+0_DP&
+			&*q**5)*t**5+1.E+1_DP*log_t*q**5*t**5)-4.E-2_DP*(1.E+1_DP*log_t&
+			&*t**5+3.E+0_DP*t**5)
+		RES(5) = 1.1111111111111112E-1_DP*(1.E+0_DP*(3.E+0_DP&
+			&*log_q*q**6+q**6)*t**6+3.E+0_DP*log_t*q**6&
+			&*t**6)-1.1111111111111112E-1_DP*(3.E+0_DP*log_t*t**6+t**6)
+	ENDFUNCTION
+
+	PURE FUNCTION GP_ASSYMP_MOMENTS2(t1,t2) RESULT(RES)
+		REAL(DP),INTENT(IN)::t1,t2
+		REAL(DP)::RES(0:5)
+		REAL(DP)::t,q,log_t,log_q
+		q=t1/t2
+		t=t2
+		log_t=LOG(t)
+		log_q=LOG(q)
+
+		RES(0) = -(1.E+0_DP*(2.E+0_DP*log_t*q+2.E+0_DP&
+			&*log_q*q-1.E+0_DP*q-2.E+0_DP*log_t+1.E+0_DP))/(q-1.E+0_DP)
+		RES(1) = (1.E+0_DP*(1.E+0_DP*log_t*q**2+1.E+0_DP*log_q&
+			&*q**2-1.E+0_DP*log_t))/(q-1.E+0_DP)**2
+		RES(2) = -(1.1111111111111112E-1_DP*(6.E+0_DP*log_t*q*&
+			&*3+6.E+0_DP*log_q*q**3+q**3-6.E+0_DP*log_t-1.E+0_DP))/(q-1.E+0_DP)**3
+		RES(3) = (1.25E-1_DP*(4.E+0_DP*log_t*q**4+4.E+0_DP*log_q*q&
+			&**4+q**4-4.E+0_DP*log_t-1.E+0_DP))/(q-1.E+0_DP)**4
+		RES(4) = -(4.E-2_DP*(1.E+1_DP*log_t*q**5+1.E+1_DP*log_q*q&
+			&**5+3.E+0_DP*q**5-1.E+1_DP*log_t-3.E+0_DP))/(q-1.E+0_DP)**5
+		RES(5) = (1.1111111111111112E-1_DP*(3.E+0_DP*log_t*q*&
+			&*6+3.E+0_DP*log_q*q**6+q**6-3.E+0_DP*log_t-1.E+0_DP))/(q-1.E+0_DP)**6
+
+	ENDFUNCTION
+
+	FUNCTION MOMENTS_TO_COEFFS_REAL(A,t) RESULT(RES)
+		REAL(DP),INTENT(IN)::A(0:2)
+		REAL(DP),INTENT(IN)::t
+		REAL(DP)::RES(0:2)
+		RES(0) = (3.0_DP*(3.0_DP*A(0)*t**2-12.0_DP*A(1)*t+10.0_DP*A(2)))/t**3
+		RES(1) = -(12.0_DP*(3.0_DP*A(0)*t**2-16.0_DP*A(1)*t+15.0_DP*A(2)))/t**4
+		RES(2) = (30.0_DP*(A(0)*t**2-6.0_DP*A(1)*t+6.0_DP*A(2)))/t**5
+	ENDFUNCTION
+
+	FUNCTION MOMENTS_TO_COEFFS_COMPLEX(A,t) RESULT(RES)
+		COMPLEX(DP),INTENT(IN)::A(0:2)
+		REAL(DP),INTENT(IN)::t
+		COMPLEX(DP)::RES(0:2)
+		RES(0) = (3.0_DP*(3.0_DP*A(0)*t**2-12.0_DP*A(1)*t+10.0_DP*A(2)))/t**3
+		RES(1) = -(12.0_DP*(3.0_DP*A(0)*t**2-16.0_DP*A(1)*t+15.0_DP*A(2)))/t**4
+		RES(2) = (30.0_DP*(A(0)*t**2-6.0_DP*A(1)*t+6.0_DP*A(2)))/t**5
+	ENDFUNCTION
+
+	FUNCTION MOMENTS_TO_COEFFS_REAL2(A,z1,z2) RESULT(RES)
+		REAL(DP),INTENT(IN)::A(0:2),z1,z2
+		REAL(DP)::RES(0:2)
+		REAL(DP)::l
+		l=z2-z1
+		RES(0) = (z2*(z2*(z2*(9.E+0_DP*A(0)*z2+3.6E+1_DP&
+			&*A(0)*z1-3.6E+1_DP*A(1))+z1*(9.E+1_DP*A(0)*z1-1.44E+2_DP*A(1))+3.E+1_DP*A(2))&
+			&+z1*(z1*(3.6E+1_DP*A(0)*z1-1.44E+2_DP*A(1))+1.2E+2_DP*A(2)))+z1**2&
+			&*(z1*(9.E+0_DP*A(0)*z1-3.6E+1_DP*A(1))+3.E+1_DP*A(2)))/l**5
+		RES(1) = (z2*(z2*((-3.6E+1_DP*A(0)*z2)-1.44E+2_DP*A(0)&
+			&*z1+1.92E+2_DP*A(1))+z1*(3.36E+2_DP*A(1)-1.44E+2_DP*A(0)*z1)-1.8E+2_DP&
+			&*A(2))+z1*(z1*(1.92E+2_DP*A(1)-3.6E+1_DP*A(0)*z1)-1.8E+2_DP*A(2)))/l**5
+		RES(2) = (z2*(3.E+1_DP*A(0)*z2+1.2E+2_DP*A(0)*z1-1.8E+2_DP&
+			&*A(1))+z1*(3.E+1_DP*A(0)*z1-1.8E+2_DP*A(1))+1.8E+2_DP*A(2))/l**5
+	ENDFUNCTION
+
+	FUNCTION MOMENTS_TO_COEFFS_COMPLEX2(A,z1,z2) RESULT(RES)
+		COMPLEX(DP),INTENT(IN)::A(0:2)
+		REAL(DP),INTENT(IN)::z1,z2
+		COMPLEX(DP)::RES(0:2)
+		REAL(DP)::l
+		l=z2-z1
+		RES(0) = (z2*(z2*(z2*(9.E+0_DP*A(0)*z2+3.6E+1_DP&
+			&*A(0)*z1-3.6E+1_DP*A(1))+z1*(9.E+1_DP*A(0)*z1-1.44E+2_DP*A(1))+3.E+1_DP*A(2))&
+			&+z1*(z1*(3.6E+1_DP*A(0)*z1-1.44E+2_DP*A(1))+1.2E+2_DP*A(2)))+z1**2&
+			&*(z1*(9.E+0_DP*A(0)*z1-3.6E+1_DP*A(1))+3.E+1_DP*A(2)))/l**5
+		RES(1) = (z2*(z2*((-3.6E+1_DP*A(0)*z2)-1.44E+2_DP*A(0)&
+			&*z1+1.92E+2_DP*A(1))+z1*(3.36E+2_DP*A(1)-1.44E+2_DP*A(0)*z1)-1.8E+2_DP&
+			&*A(2))+z1*(z1*(1.92E+2_DP*A(1)-3.6E+1_DP*A(0)*z1)-1.8E+2_DP*A(2)))/l**5
+		RES(2) = (z2*(3.E+1_DP*A(0)*z2+1.2E+2_DP*A(0)*z1-1.8E+2_DP&
+			&*A(1))+z1*(3.E+1_DP*A(0)*z1-1.8E+2_DP*A(1))+1.8E+2_DP*A(2))/l**5
+	ENDFUNCTION
+	
+
+	FUNCTION MOMENTS_TO_COEFFS_COMPLEX3(A,z1,z2) RESULT(RES)
+		COMPLEX(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::z1,z2
+		COMPLEX(DP)::RES(0:SIZE(A)-1)
+		REAL(DP)::l,q
+		INTEGER::N
+		q=z1/z2
+		l=R_ONE-q
+		N=SIZE(A)-1
+		SELECT CASE(N)
+			CASE(2)
+				INCLUDE 'm2c_2.F90'
+			CASE(3)
+				INCLUDE 'm2c_3.F90'
+			CASE(4)
+				INCLUDE 'm2c_4.F90'
+			CASE(5)
+				INCLUDE 'm2c_5.F90'
+			CASE DEFAULT
+				PRINT*,"NOT IMPLEMENTED"
+		ENDSELECT
+	ENDFUNCTION
+
+	FUNCTION MOMENTS_TO_COEFFS_REAL3(A,z1,z2) RESULT(RES)
+		REAL(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::z1,z2
+		REAL(DP)::RES(0:SIZE(A)-1)
+		REAL(DP)::l,q
+		INTEGER::N
+		q=z1/z2
+		l=R_ONE-q
+		N=SIZE(A)-1
+		SELECT CASE(N)
+			CASE(2)
+				INCLUDE 'm2c_2.F90'
+			CASE(3)
+				INCLUDE 'm2c_3.F90'
+			CASE(4)
+				INCLUDE 'm2c_4.F90'
+			CASE(5)
+				INCLUDE 'm2c_5.F90'
+			CASE DEFAULT
+				PRINT*,"NOT IMPLEMENTED"
+		ENDSELECT
+	ENDFUNCTION
+	
+	FUNCTION MOMENTS_TO_COEFFS_COMPLEX4(A,z1,z2) RESULT(RES)
+		COMPLEX(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::z1,z2
+		COMPLEX(DP)::RES(0:SIZE(A)-1)
+		REAL(DP)::l,q
+		INTEGER::N
+		q=z1/z2
+		l=R_ONE-q
+		N=SIZE(A)-1
+		SELECT CASE(N)
+			CASE(1)
+				INCLUDE 'm2cl_1.F90'
+			CASE(2)
+				INCLUDE 'm2cl_2.F90'
+			CASE(3)
+				INCLUDE 'm2cl_3.F90'
+			CASE(4)
+				INCLUDE 'm2cl_4.F90'
+			CASE(5)
+				INCLUDE 'm2cl_5.F90'
+			CASE DEFAULT
+				PRINT*,"NOT IMPLEMENTED"
+		ENDSELECT
+	ENDFUNCTION
+	FUNCTION MOMENTS_TO_COEFFS_REAL4(A,z1,z2) RESULT(RES)
+		REAL(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::z1,z2
+		REAL(DP)::RES(0:SIZE(A)-1)
+		REAL(DP)::l,q
+		INTEGER::N
+		q=z1/z2
+		l=R_ONE-q
+		N=SIZE(A)-1
+		SELECT CASE(N)
+			CASE(1)
+				INCLUDE 'm2cl_1.F90'
+			CASE(2)
+				INCLUDE 'm2cl_2.F90'
+			CASE(3)
+				INCLUDE 'm2cl_3.F90'
+			CASE(4)
+				INCLUDE 'm2cl_4.F90'
+			CASE(5)
+				INCLUDE 'm2cl_5.F90'
+			CASE DEFAULT
+				PRINT*,"NOT IMPLEMENTED"
+		ENDSELECT
+	ENDFUNCTION
+
+	FUNCTION COMPUTE_LEGENDRE_BASED_POLYNOMIAL_AT_INTERVAL1(A,x,x1,x2) RESULT(RES)
+		REAL(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::x,x1,x2
+		REAL(DP)::RES
+		REAL(DP)::y
+		y=R_TWO*(x-x1)/(x2-x1)-R_ONE
+		RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(A,y)
+	ENDFUNCTION
+	FUNCTION COMPUTE_LEGENDRE_BASED_POLYNOMIAL_AT_INTERVAL2(A,x,x1,x2) RESULT(RES)
+		COMPLEX(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::x,x1,x2
+		COMPLEX(DP)::RES
+		REAL(DP)::y
+		y=R_TWO*(x-x1)/(x2-x1)-R_ONE
+		RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(A,y)
+	ENDFUNCTION
+
+      FUNCTION COMPUTE_LEGENDRE_BASED_POLYNOMIAL1(A,x) RESULT(RES)
+		REAL(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::x
+		REAL(DP)::RES
+		REAL(DP)::p0,p1,p2,S
+		INTEGER::I
+		p0=R_ONE
+		p1=x
+		S=A(0)
+		DO I=1, SIZE(A)-1
+			S=S+A(I)*p1
+			p2=GET_NEXT_LEG_POL(I+1,x,p1,p0)
+			p0=p1
+			p1=p2
+		ENDDO
+		RES=S
+      ENDFUNCTION
+
+      FUNCTION COMPUTE_LEGENDRE_BASED_POLYNOMIAL2(A,x) RESULT(RES)
+		COMPLEX(DP),INTENT(IN)::A(0:)
+		REAL(DP),INTENT(IN)::x
+		COMPLEX(DP)::RES
+		REAL(DP)::p0,p1,p2
+		COMPLEX(DP)::S
+		INTEGER::I
+		p0=R_ONE
+		p1=x
+		S=A(0)
+		DO I=1, SIZE(A)-1
+			S=S+A(I)*p1
+			p2=GET_NEXT_LEG_POL(I+1,x,p1,p0)
+			p0=p1
+			p1=p2
+		ENDDO
+		RES=S
+      ENDFUNCTION
+
+ELEMENTAL	FUNCTION GET_NEXT_LEG_POL(N,z,P1,P2) RESULT(RES) !\eqref{calc_P}
+		INTEGER,INTENT(IN)::N
+		REAL(DP),INTENT(IN)::z,P1,P2
+		REAL(DP)::RES
+		REAL(DP)::t
+		t=R_ONE/N
+		RES=(R_TWO-t)*z*P1-(R_ONE-t)*P2
+	ENDFUNCTION
+
+	 FUNCTION GET_NEXT_DELTA_POL(N,s,l,W1,W2) RESULT(RES)  !\eqref{def_DP, calc_DP}
+		INTEGER,PARAMETER::PolS=1
+		INTEGER,PARAMETER::PolD=2
+		INTEGER,INTENT(IN)::N
+		REAL(DP),INTENT(IN)::s,l
+		REAL(DP),INTENT(IN)::W1(PolS:PolD),W2(PolS:PolD)
+		REAL(DP)::RES(PolS:PolD)
+		REAL(DP)::t,q(PolS:PolD)
+		t=R_ONE/(N)
+		q(PolS)=s*W1(PolS)+l*W1(PolD)
+		q(PolD)=s*W1(PolD)+l*W1(PolS)
+		RES=(R_TWO-t)*q-(R_ONE-t)*W2
+	ENDFUNCTION
+	
+	FUNCTION GET_NEXT_DER_POL(N,P1,P2) RESULT(RES) !\eqref{calc_P}
+		INTEGER,INTENT(IN)::N
+		REAL(DP),INTENT(IN)::P1,P2
+		REAL(DP)::RES
+		REAL(DP)::t
+		t=R_ONE/N
+		RES=(R_TWO-t)*P1+P2*(R_ONE-R_TWO*t)
+	ENDFUNCTION
+ENDMODULE  EXPAND_GREEN_SCALARS_MODULE
