@@ -6,11 +6,7 @@ MODULE  LATERAL_DATA_TYPES_MODULE
 	USE PRECISION_CONTROL_MODULE
 	IMPLICIT NONE
       	PRIVATE
-#ifdef QUAD
 	TYPE :: CELL_TRIG_DATA
-#else
-	TYPE, BIND(C) :: CELL_TRIG_DATA
-#endif
 		REAL(DP)::Theta_1,Theta_2,Phi_1,Phi_2
 		REAL(DP)::SinTheta_1,SinTheta_2,CosTheta_1,CosTheta_2
 		REAL(DP)::SinTheta2_1,SinTheta2_2,CosTheta2_1,CosTheta2_2
@@ -18,20 +14,12 @@ MODULE  LATERAL_DATA_TYPES_MODULE
 		REAL(DP)::SinPhi2_1,SinPhi2_2,CosPhi2_1,CosPhi2_2
 	ENDTYPE
 	
-#ifdef QUAD
 	TYPE :: RECV_TRIG_DATA
-#else
-	TYPE, BIND(C) :: RECV_TRIG_DATA
-#endif
 		REAL(DP)::Phi,Theta
 		REAL(DP)::SinPhi,CosPhi,SinPhi2,CosPhi2
 		REAL(DP)::SinTheta,CosTheta,SinTheta2,CosTheta2
 	ENDTYPE
-#ifdef QUAD
 	TYPE :: CELL_RECV_TRIG_DATA
-#else
-	TYPE, BIND(C) :: CELL_RECV_TRIG_DATA
-#endif
 		REAL(DP)::Kappa,Tau,Mu,Nu,Theta
 		REAL(DP)::SinKappa,CosKappa,SinTau,CosTau
 		REAL(DP)::SinMu,CosMu,SinNu,CosNu

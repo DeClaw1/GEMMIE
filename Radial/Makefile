@@ -21,7 +21,7 @@ $(MODULES_O):$(INCLUDES) Makefile
 DEBUG_Utilities.o: Logger_Module.o
 Modified_Functions_Module.o: Exponential_Integral_Module.o
 Radial_Data_Types_Module.o: DEBUG_Utilities.o 
-SphericalBessel_Module.o:  Radial_Data_Types_Module.o Modified_Functions_Module.o Horner_Scheme_Module.o
+SphericalBessel_Module.o:  Radial_Data_Types_Module.o Modified_Functions_Module.o 
 
 Spherical_Bessel_Single_Integration_Module.o:SphericalBessel_Module.o 
 Spherical_Bessel_Double_Integration_Module.o:SphericalBessel_Module.o Spherical_Bessel_Single_Integration_Module.o Layered_Media_Module.o

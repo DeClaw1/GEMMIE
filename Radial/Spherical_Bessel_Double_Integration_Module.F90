@@ -68,9 +68,9 @@ CONTAINS
 				STOP
 			ENDIF
 
-			RES(G_LAT_P)=RES(G_LAT_P)/sigma
+			RES(G_LAT_P)=-RES(G_LAT_P)/sigma
 			RES(G_LAT_T)=RES(G_LAT_T)*iwm
-			RES(G_LAT_Z)=RES(G_LAT_Z)/sigma
+			RES(G_LAT_Z)=-RES(G_LAT_Z)/sigma
 			RES(G_ZZ)=RES(G_ZZ)/sigma
 
 

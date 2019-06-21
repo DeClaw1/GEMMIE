@@ -13,7 +13,7 @@ MODULES_O=$(patsubst %.F90,%.o,$(SOURCES_MODULES))
 UTILITIES_O=$(patsubst %.F90,%.o,$(SOURCES_UTILITIES))
 ALL_O =  $(MODULES_O) $(UTILITIES_O) 
 
-INCLUDE=-I./include -I./../Utilities
+INCLUDE=-I./include -I./../Utilities -I./../Numerical_Integration
 
 lib: $(ALL_O)
 	$(AR) rcs lib_lateral.a $(ALL_O)

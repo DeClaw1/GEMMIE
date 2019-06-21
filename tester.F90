@@ -11,12 +11,13 @@ PROGRAM TEST
 	USE LATERAL_DATA_TYPES_MODULE	
 	USE GLOBAL_LATERAL_INTEGRATION_2D_MODULE
 	USE TABLE_INTEGRATION_MODULE
+	USE INTEGRATE_SINGULARITY_MODULE
 	IMPLICIT NONE
 	INTEGER,PARAMETER::N=100000
-	INTEGER,PARAMETER::NP=25
+	INTEGER,PARAMETER::NP=20000
 	REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
 	TYPE(FSON_VALUE), POINTER :: input_data
-	INTEGER::I,J
+	INTEGER::I,J,I1
 	COMPLEX(DP)::C(4,5),D(4),Rl1,Rl2,a0(2),a(2),b(2),a1(2),a2(2),a3(2),b1(2),b2(2)
 	COMPLEX(DP)::a_bkg(2),b_bkg(2),K_bkg(2),AA,AA1
 	REAL(DP)::C0(1:N-10,0:2),t,tt(0:NP),tt1(0:NP),XX(0:Np,2)
@@ -24,13 +25,14 @@ PROGRAM TEST
 	REAL(DP)::B_2d(1:N-10),B_3d(1:N-10),B_4d(1:N-10),C_2d(1:N-10)
 	REAL(DP)::phi_s(2),phi_r(2),theta_s(2),theta_r(2)
 	REAL(DP)::COLLOC_COEFFS(12,0:N-10)
-	REAL(DP)::MC(N-10,0:5),x1,x2,x
+	REAL(DP)::MC(N-10,0:5),x1,x2,x,dx
 	REAL(DP),ALLOCATABLE::YY(:)
-	COMPLEX(DP)::MM3(0:3),MM4(0:4),MM5(0:5),GpA
+	COMPLEX(DP)::MM3(0:3),MM4(0:4),MM5(0:5),GpA,ST(3)
 	COMPLEX(DP)::SS0(0:2),Q0,Q1,SS1(0:2),F0(0:NP,2),FF,F(1:N),Q2(3),Q4(3),DF0(0:Np)
 	COMPLEX(DP)::Gp1(1:N-10),GG(1:N-10,4)
-	COMPLEX(DP)::Gt1(1:N-10),G3(1:N-10),G4(1:N-10)
+	COMPLEX(DP)::Gt1(1:N-10),G3(1:N-10),G4(1:N-10),tmp
 	COMPLEX(DP),ALLOCATABLE::Gtt(:,:)
+	COMPLEX(DP)::tmp1,tmp2
 	TYPE(BACKGROUND_TYPE)::BKG
 	TYPE(RADIAL_ANOMALY_TYPE)::Anomaly
 	TYPE(ANOMALY_SHAPE_TYPE)::Anomaly_Shape
@@ -38,7 +40,11 @@ PROGRAM TEST
 	INTEGER::NNN
 	PROCEDURE(ASSYMP_MOMENTS),POINTER::COR_FUNC=>GP_ASSYMP_MOMENTS2
 
-	TYPE(TABLE_FUNC)::GP_TABLE
+	TYPE(TABLE_FUNC)::G_LAT_P_TABLE
+	TYPE(TABLE_FUNC)::G_LAT_P_TABLE_1
+	TYPE(TABLE_FUNC)::G_LAT_T_TABLE
+	TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
+	TYPE(TABLE_FUNC)::G_ZZ_TABLE
 	CALL InitTimer
         CALL INITILIZE_LOGGER(.FALSE.)
 
@@ -82,13 +88,16 @@ PROGRAM TEST
 		!B_2d=GET_DOUBLE_QUADRUPLE_INTEGRATION_ANGLES([t,R_ZERO],[t,R_ZERO],[HALF_PI-t,HALF_PI],[HALF_PI-t,HALF_PI],N-10)
 
 		phi_s=[R_ZERO,t]
-		phi_r=[R_ZERO,t]
+		phi_r=[R_ZERO,t]!+15.0_DP*t
 		
-!		theta_s=[HALF_PI-t,HALF_PI]
-!		theta_r=[HALF_PI-t,HALF_PI]
+!		theta_s=[HALF_PI-t,HALF_PI]!+15.0_DP*t
+		theta_r=[HALF_PI-t,HALF_PI]!+15.0_DP*t
 
-		theta_s=[R_ZERO,t]
-		theta_r=[R_ZERO,t]
+!		theta_s=[R_ZERO,t]!+15.0_DP*t
+!		theta_r=[R_ZERO,t]
+
+		theta_s=[t*R_TWO,t*R_TWO+t]+5.0_DP*t
+!		theta_r=[t*R_TWO,t*R_TWO+t]!+15.0_DP*t
 
 		CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
 				&theta_s(1),theta_s(2),phi_s(1),phi_s(2))
@@ -98,7 +107,7 @@ PROGRAM TEST
 		B_3d=GET_TRIPLE_INTEGRATION_ANGLES(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
 		B_4d=GET_QUADRUPLE_INTEGRATION_ANGLES(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
 		CALL LOGGER("Lat coeffs")
-		CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
+	!	CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
 
 		CALL LOGGER("COLLOC coeffs")
 
@@ -176,37 +185,105 @@ PROGRAM TEST
 			P0=P1
 			P1=P2
 		ENDDO
-		GP_TABLE=CREATE_TABLE(t,5)
-		PRINT*,GP_TABLE%N
-		!GpA=C_ZERO
-		CALL FILL_TABLE(Gp1,GpA/PI4,COR_FUNC,GP_TABLE)
+		G_LAT_P_TABLE=CREATE_TABLE(t,3)
+		G_LAT_T_TABLE=CREATE_TABLE(t,3)
+		PRINT*,"================== "
+!		GpA=C_ZERO
+		CALL FILL_TABLE(Gp1,GpA/PI4,COR_FUNC,G_LAT_P_TABLE)
+!		G_LAT_P_TABLE_1=G_LAT_P_TABLE
+!		CALL CONVERT2SPLINE(G_LAT_P_TABLE_1)
+		dx=(R_ONE-G_LAT_P_TABLE%X(1))/NP
+		PRINT*,"%", GEOM_STEP
+		DO J=0,NP
+!			PRINT*,"=============== "
+!			ST=C_ZERO
+			x=G_LAT_P_TABLE%X(1)+J*dx
+				
+			PRINT*,x,CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)
+		ENDDO
+		STOP
 
+		CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
+!		tmp1=INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
+!		tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
+!		tmp=tmp1+tmp2
+		DO I=2,20
+			!tmp1=INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,I)
+			!tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,I)
+			!PRINT*,I,tmp1+tmp2!ABS((tmp1+tmp2)/tmp-R_ONE)!,ABS((tmp1+tmp2)/tmp2)
+		ENDDO
+		CALL LOGGER("Test1")
+		DO I1=45,45!0,179
+			theta_r(1)=I1*t
+			theta_r(2)=I1*t+t
+			DO I=56,56
+				DO J=14,14
+					theta_s(1)=I*t
+					theta_s(2)=I*t+t
+					phi_s(1)=t*J
+					phi_s(2)=t*J+t
+				tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,20)
+!				tmp=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
+				!tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,15)
+!			IF (IsNan(real(tmp2))) THEN
+					CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
+							&theta_s(1),theta_s(2),phi_s(1),phi_s(2))
+					CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
+					tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))+&
+						&GpA/PI4*(&
+						&INTEGRATE_LOG_DTHETA_ALONG_PHI1(SUM(phi_r)*R_HALF&
+							&,SUM(theta_r)*R_HALF,phi_s,theta_s)&
+						&-INTEGRATE_LOG_DTHETA_ALONG_PHI_THETA1(SUM(phi_r)*R_HALF&
+							&,SUM(theta_r)*R_HALF,phi_s,theta_s)&
+					&)
+		!			tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)))+&
+		!				&GpA/PI4*(&
+		!				&INTEGRATE_LOG_DTHETA_ALONG_PHI1(SUM(phi_r)*R_HALF&
+		!					&,SUM(theta_r)*R_HALF,phi_s,theta_s)&
+		!			&)
+					
+					!tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
+					!tmp1=tmp1+tmp2
+!				ENDIF
+				
+					PRINT*,I1,I,J,ABS(tmp1/tmp2-R_ONE),tmp1,tmp2
+			!		PRINT*,ABS(tmp2/tmp-R_ONE)
+!			ENDIF
+				!	PRINT*,I1*t+t*R_HALF,I*t+t*R_HALF,J*t+t*R_HALF,tmp1+tmp2
+				ENDDO
+			ENDDO
+		ENDDO
+		CALL LOGGER("DONE")
+		PRINT*,K_series
 !		STOP 
 		!		CALL FILL_TABLE(YY,Gp1,Gtt)
 
 	!	MM5=MM5+GP_ASSYMP_MOMENTS2(x1,x2)*GpA/PI4
 
 !		MM5=MOMENTS_TO_LEG_COEFFS(MM5,x1,x2)
-		DO I=1,GP_TABLE%N-1
-			x1=GP_TABLE%X(I)
-			x2=GP_TABLE%X(I+1)
-			DO J=0,NP
-				x=x1+(J*(x2-x1))/Np
-				PRINT*,x,CALCULATE_BY_TABLE(GP_TABLE,x,1),&
-					&CALCULATE_BY_TABLE(GP_TABLE,x,2),&
-					&CALCULATE_BY_TABLE(GP_TABLE,x,3)
-
-			ENDDO
-		ENDDO
+!		DO I=1,GP_TABLE%N-1
+!			x1=GP_TABLE%X(I)
+!			x2=GP_TABLE%X(I+1)
+!			DO J=0,NP
+!				x=x1+(J*(x2-x1))/Np
+!				PRINT*,x,CALCULATE_BY_TABLE(GP_TABLE,x,1),&
+!					&CALCULATE_BY_TABLE(GP_TABLE,x,2),&
+!					&CALCULATE_BY_TABLE(GP_TABLE,x,3),&
+!					&CALCULATE_BY_TABLE_DERIVATIVE(GP_TABLE,x,1),&
+!					&CALCULATE_BY_TABLE_DERIVATIVE(GP_TABLE,x,2),&
+!					&CALCULATE_BY_TABLE_DERIVATIVE(GP_TABLE,x,3)
+!!!
+!			ENDDO
+!		ENDDO
 !	PRINT*,SUM(F),FF,ABS((SUM(F)/FF/t/t/t))
 
 	!PRINT*,"======================"
 	!PRINT*,Q4(1,1),Q4(1,2)
-	!PRINT*,Q4(2,1),Q4(2,2)
+	!!PRINT*,Q4(2,1),Q4(2,2)
 	!PRINT*,"======================"
 !	PRINT*,Q2
 !	PRINT*,ABS(Q2/SUM(Q2))
-	PRINT*,SUM(Q2),AA!,FF*t*t
+!	PRINT*,SUM(Q2),AA!,FF*t*t
 !	PRINT*,SUM(Q4),AA1!,FF*t*t
 !	PRINT*,FF*t**2/AA
 !	PRINT*,AA/(SUM(Q2)+AA)
