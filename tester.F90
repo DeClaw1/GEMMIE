@@ -14,7 +14,7 @@ PROGRAM TEST
 	USE INTEGRATE_SINGULARITY_MODULE
 	IMPLICIT NONE
 	INTEGER,PARAMETER::N=100000
-	INTEGER,PARAMETER::NP=20000
+	INTEGER,PARAMETER::NP=2000
 	REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
 	TYPE(FSON_VALUE), POINTER :: input_data
 	INTEGER::I,J,I1
@@ -59,8 +59,8 @@ PROGRAM TEST
 	CALL LOGGER("PREPARE BKG")
 	Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
 	CALL LOGGER("PREPARE ANOMALY")
-	PRINT*,Anomaly%Layers(1)%Spherical_Layer%sigma
-	PRINT*,Anomaly%Layers(4)%Spherical_Layer%sigma
+!	PRINT*,Anomaly%Layers(1)%Spherical_Layer%sigma
+!	PRINT*,Anomaly%Layers(4)%Spherical_Layer%sigma
 	ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
 		&s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
 		&Rj1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rj1,&
@@ -73,13 +73,14 @@ PROGRAM TEST
 		&r0=>bkg%Layers(bkg%Nl-1)%r2,&
 		&sigma1=>bkg%Layers(bkg%Nl-1)%c_sigma)
 
-		PRINT*,z,s
+!		PRINT*,z,s
 		K_bkg=C_ONE
 		a_bkg=[C_ZERO,-C_ONE]
 		b_bkg=C_ZERO
 !		READ*,NNN
 		NNN=-1
-		t=PI/180.0_DP!*5!NNN
+		t=PI/180.0_DP!/R_TWO
+		!G_LAT_P_TABLE=CREATE_TABLE(t,3)
 !		C1=PROCESS_LEG_POLS_TYPE2(t,N-10)
 !		C1=PROCESS_LEG_POLS_TYPE2(t*4.0_DP,N-10)-C1
 !		C0=PROCESS_LEG_POLS_TYPE1(R_ONE-t,R_ONE,N-10,2)
@@ -99,13 +100,13 @@ PROGRAM TEST
 		theta_s=[t*R_TWO,t*R_TWO+t]+5.0_DP*t
 !		theta_r=[t*R_TWO,t*R_TWO+t]!+15.0_DP*t
 
-		CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
-				&theta_s(1),theta_s(2),phi_s(1),phi_s(2))
+	!	CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
+	!			&theta_s(1),theta_s(2),phi_s(1),phi_s(2))
 
-		B_2d=GET_DOUBLE_INTEGRATION_ALONG_PHI(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
-		C_2d=GET_DOUBLE_INTEGRATION_ALONG_THETA(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
-		B_3d=GET_TRIPLE_INTEGRATION_ANGLES(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
-		B_4d=GET_QUADRUPLE_INTEGRATION_ANGLES(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
+	!	B_2d=GET_DOUBLE_INTEGRATION_ALONG_PHI(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
+	!	C_2d=GET_DOUBLE_INTEGRATION_ALONG_THETA(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
+	!	B_3d=GET_TRIPLE_INTEGRATION_ANGLES(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
+	!	B_4d=GET_QUADRUPLE_INTEGRATION_ANGLES(phi_s,phi_r,theta_s,theta_r,N-10)/t/t
 		CALL LOGGER("Lat coeffs")
 	!	CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
 
@@ -115,9 +116,9 @@ PROGRAM TEST
 		x2=1.25_DP*t
 
 
-		CALL CALCULATE_MOMENT_COEFFS_MANY2(x1,x2,N-10,5,MC)
+	!	CALL CALCULATE_MOMENT_COEFFS_MANY2(x1,x2,N-10,5,MC)
 		GpA=G_LAT_P_ASSYMPTOTIC(r0,s,sigma1)
-		PRINT*,"AA",GpA
+		PRINT*,"%AA",GpA
 		SS1=0
 		SS0=0
 		F0=C_ZERO
@@ -167,41 +168,41 @@ PROGRAM TEST
 		AA=C_ZERO
 		AA1=C_ZERO
 		MM5=C_ZERO
-		DO I=1,N-10,1
-			Q2(1)=Q2(1)+Gp1(I)*COLLOC_COEFFS(2,I)
-			Q2(2)=Q2(2)-Gp1(I)*COLLOC_COEFFS(3,I)
+	!	DO I=1,N-10,1
+	!		Q2(1)=Q2(1)+Gp1(I)*COLLOC_COEFFS(2,I)
+	!		Q2(2)=Q2(2)-Gp1(I)*COLLOC_COEFFS(3,I)
 			
-			Q4(1)=Q4(1)+B_2d(I)*Gp1(I)
-			Q4(2)=Q4(2)+B_3d(I)*Gp1(I)
-			Q4(3)=Q4(3)+B_4d(I)*Gp1(I)
+	!		Q4(1)=Q4(1)+B_2d(I)*Gp1(I)
+	!		Q4(2)=Q4(2)+B_3d(I)*Gp1(I)
+	!		Q4(3)=Q4(3)+B_4d(I)*Gp1(I)
 
-			AA=AA+Gt1(I)*COLLOC_COEFFS(1,I)
-			AA1=AA1+Gt1(I)*C_2d(I)
+	!		AA=AA+Gt1(I)*COLLOC_COEFFS(1,I)
+	!		AA1=AA1+Gt1(I)*C_2d(I)
 			!SS1=SS1+D(1)*C1(I,:)
-			MM5=MM5+MC(I,:)*Gp1(I)
-			F0=F0+Gp1(I)*P1
-			FF=FF+Gp1(I)
-			P2=GET_NEXT_LEG_POL(I+1,XX,P1,P0)
-			P0=P1
-			P1=P2
-		ENDDO
-		G_LAT_P_TABLE=CREATE_TABLE(t,3)
-		G_LAT_T_TABLE=CREATE_TABLE(t,3)
-		PRINT*,"================== "
-!		GpA=C_ZERO
+	!		MM5=MM5+MC(I,:)*Gp1(I)
+	!		F0=F0+Gp1(I)*P1
+	!		FF=FF+Gp1(I)
+	!		P2=GET_NEXT_LEG_POL(I+1,XX,P1,P0)
+	!		P0=P1
+	!		P1=P2
+	!	ENDDO
+		G_LAT_P_TABLE=CREATE_TABLE(t,1)
+		G_LAT_T_TABLE=CREATE_TABLE(t,1)
+		!GpA=C_ZERO
 		CALL FILL_TABLE(Gp1,GpA/PI4,COR_FUNC,G_LAT_P_TABLE)
 !		G_LAT_P_TABLE_1=G_LAT_P_TABLE
 !		CALL CONVERT2SPLINE(G_LAT_P_TABLE_1)
 		dx=(R_ONE-G_LAT_P_TABLE%X(1))/NP
-		PRINT*,"%", GEOM_STEP
+		PRINT*,"%", GEOM_STEP, G_LAT_P_TABLE%N
 		DO J=0,NP
 !			PRINT*,"=============== "
 !			ST=C_ZERO
-			x=G_LAT_P_TABLE%X(1)+J*dx
+	!		x=G_LAT_P_TABLE%X(1)+J*dx
 				
-			PRINT*,x,CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)
+!			PRINT*,x,CALCULATE_BY_TABLE(G_LAT_P_TABLE,x)
+	!		PRINT*,x,CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)
 		ENDDO
-		STOP
+	!	STOP
 
 		CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
 !		tmp1=INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
@@ -213,19 +214,21 @@ PROGRAM TEST
 			!PRINT*,I,tmp1+tmp2!ABS((tmp1+tmp2)/tmp-R_ONE)!,ABS((tmp1+tmp2)/tmp2)
 		ENDDO
 		CALL LOGGER("Test1")
-		DO I1=45,45!0,179
+		DO I1=45,45
 			theta_r(1)=I1*t
 			theta_r(2)=I1*t+t
-			DO I=56,56
-				DO J=14,14
+			DO I=0,179
+				DO J=0,179
 					theta_s(1)=I*t
 					theta_s(2)=I*t+t
 					phi_s(1)=t*J
 					phi_s(2)=t*J+t
 				tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,20)
 !				tmp=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
-				!tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,15)
+				tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,15)
 !			IF (IsNan(real(tmp2))) THEN
+#define SSS
+#ifdef SSS
 					CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
 							&theta_s(1),theta_s(2),phi_s(1),phi_s(2))
 					CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
@@ -236,17 +239,13 @@ PROGRAM TEST
 						&-INTEGRATE_LOG_DTHETA_ALONG_PHI_THETA1(SUM(phi_r)*R_HALF&
 							&,SUM(theta_r)*R_HALF,phi_s,theta_s)&
 					&)
-		!			tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)))+&
-		!				&GpA/PI4*(&
-		!				&INTEGRATE_LOG_DTHETA_ALONG_PHI1(SUM(phi_r)*R_HALF&
-		!					&,SUM(theta_r)*R_HALF,phi_s,theta_s)&
-		!			&)
 					
-					!tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
+					tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
+#endif
 					!tmp1=tmp1+tmp2
 !				ENDIF
 				
-					PRINT*,I1,I,J,ABS(tmp1/tmp2-R_ONE),tmp1,tmp2
+					PRINT*,I,J,tmp2,tmp1,ABS(tmp1/tmp2-R_ONE)
 			!		PRINT*,ABS(tmp2/tmp-R_ONE)
 !			ENDIF
 				!	PRINT*,I1*t+t*R_HALF,I*t+t*R_HALF,J*t+t*R_HALF,tmp1+tmp2
@@ -254,7 +253,7 @@ PROGRAM TEST
 			ENDDO
 		ENDDO
 		CALL LOGGER("DONE")
-		PRINT*,K_series
+		PRINT*,"% K:",K_series
 !		STOP 
 		!		CALL FILL_TABLE(YY,Gp1,Gtt)
 

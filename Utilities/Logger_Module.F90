@@ -125,7 +125,7 @@ SUBROUTINE NATIVE_LOGGER(MESSAGE)
 		REAL(TIME_P)::t1,t2
 		t1=GetTime()
 		IF (LOGGER_ME==LOGGER_MASTER)THEN
-                         PRINT '(F12.5, A, A)',t1, " s: ",TRIM(MESSAGE)
+                         PRINT '(A, F12.5, A, A)',"% ",t1, " s: ",TRIM(MESSAGE)
                          FLUSH(OUTPUT_UNIT)
                 ENDIF
 END SUBROUTINE

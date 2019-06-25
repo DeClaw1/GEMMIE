@@ -18,7 +18,6 @@ git_add_inc:$(INCLUDES)
 	git add $(INCLUDES)
 
 $(MODULES_O):$(INCLUDES) Makefile
-DEBUG_Utilities.o: Logger_Module.o
 Modified_Functions_Module.o: Exponential_Integral_Module.o
 Radial_Data_Types_Module.o: DEBUG_Utilities.o 
 SphericalBessel_Module.o:  Radial_Data_Types_Module.o Modified_Functions_Module.o 
@@ -28,8 +27,7 @@ Spherical_Bessel_Double_Integration_Module.o:SphericalBessel_Module.o Spherical_
 
 Layered_Media_Module.o:SphericalBessel_Module.o Radial_Data_Types_Module.o
 
-Logger_Module.o:Timer_Module.o
-Load_Input_Module.o:Logger_Module.o  Radial_Data_Types_Module.o
+Load_Input_Module.o: Radial_Data_Types_Module.o
 
 %.o:%.F90 
 	$(FC) $(OPTS) -c $*.F90 -o $*.o -I$(INCLUDE)
