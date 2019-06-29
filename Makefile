@@ -14,7 +14,7 @@ OPTS+=$(USER_OPTIONS)
 
 LIBS= -L./Radial -l_radial -L./Lateral -l_lateral -L./Numerical_Integration/ -l_gauss
 LIBS+= -L./FSON -lfson -L./Utilities -l_utilities
-LIBS+= -L$(HOME)/lib/OpenBLAS/lib -lopenblas_serial
+LIBS+= -L$(HOME)/lib/OpenBLAS/lib -lopenblas_omp
 
 
 INCLUDE=./Utilities -I./Numerical_Integration  -I./Radial  -I./Lateral -I./FSON
