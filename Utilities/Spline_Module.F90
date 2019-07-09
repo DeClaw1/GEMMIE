@@ -6,8 +6,8 @@ CONTAINS
 	FUNCTION CREATE_SPLINE(xi,yi,bctype,bcval) RESULT(RES) 
 	! Returns parameters c defining cubic spline interpolating x-y data xi, yi, with
 	! boundary conditions specified by bcytpe, bcvals
-		REAL(DP), INTENT(IN):: xi(:)        ! x values of data
-		COMPLEX(DP), INTENT(IN):: yi(:)        ! y values of data
+		REAL(DP), INTENT(IN):: xi(1:)        ! x values of data
+		COMPLEX(DP), INTENT(IN):: yi(1:)        ! y values of data
 		INTEGER, INTENT(IN):: bctype(2)     ! type of boundary condition at each end:
 	   ! bctype(1) = type at left end, bctype(2) = type at right end.
 	   ! 1 = specified 2nd derivative, 2 = 2nd derivative consistent with interpolating cubic.

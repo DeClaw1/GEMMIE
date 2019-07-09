@@ -160,7 +160,7 @@ CONTAINS
 		INTEGER::N,I
 		REAL(Double_P),ALLOCATABLE::thetas(:),d(:)
 		REAL(Double_P)::Sphere_Radius,phi0
-		REAL(DP)::dtheta
+		REAL(Double_P)::dtheta,dphi
 		TYPE(FSON_VALUE), POINTER :: check
 		CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
 		CALL FSON_GET(input_data, "Anomaly", ap)
@@ -195,8 +195,10 @@ CONTAINS
 				STOP
 			ENDIF
 		ELSE
-			CALL FSON_GET(ap, "dphi", Anomaly%dphi)
-			CALL FSON_GET(ap, "Start phi", Anomaly%phi0)
+			CALL FSON_GET(ap, "dphi", dphi)
+			CALL FSON_GET(ap, "Start phi", phi0)
+			Anomaly%dphi=dphi
+			Anomaly%phi0=phi0
 			IF (Anomaly%Ntheta/=SIZE(thetas)-1) THEN
 				CALL LOGGER("Inconsistent data for theta")
 				STOP

@@ -13,7 +13,7 @@ PROGRAM TEST
 	USE TABLE_INTEGRATION_MODULE
 	USE INTEGRATE_SINGULARITY_MODULE
 	IMPLICIT NONE
-	INTEGER,PARAMETER::N=25000
+	INTEGER,PARAMETER::N=2000000
 	INTEGER,PARAMETER::NP=2000
 	REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
 	TYPE(FSON_VALUE), POINTER :: input_data
@@ -32,7 +32,7 @@ PROGRAM TEST
 	COMPLEX(DP)::Gp1(1:N-10),GG(1:N-10,4)
 	COMPLEX(DP)::Gt1(1:N-10),G3(1:N-10),G4(1:N-10),tmp
 	COMPLEX(DP),ALLOCATABLE::Gtt(:,:)
-	COMPLEX(DP)::tmp1,tmp2
+	COMPLEX(DP)::tmp1,tmp2,tmp3
 	TYPE(BACKGROUND_TYPE)::BKG
 	TYPE(RADIAL_ANOMALY_TYPE)::Anomaly
 	TYPE(ANOMALY_SHAPE_TYPE)::Anomaly_Shape
@@ -118,7 +118,6 @@ PROGRAM TEST
 
 	!	CALL CALCULATE_MOMENT_COEFFS_MANY2(x1,x2,N-10,5,MC)
 		GpA=G_LAT_P_ASSYMPTOTIC(r0,s,sigma1)
-		PRINT*,"%AA",GpA
 		SS1=0
 		SS0=0
 		F0=C_ZERO
@@ -186,14 +185,19 @@ PROGRAM TEST
 	!		P0=P1
 	!		P1=P2
 	!	ENDDO
-		G_LAT_P_TABLE=CREATE_TABLE(t,3)
-		G_LAT_T_TABLE=CREATE_TABLE(t,3)
-		G_LAT_P_TABLE_T=G_LAT_P_TABLE
-		!GpA=C_ZERO
+		PRINT*,"%",s
+		G_LAT_P_TABLE=CREATE_TABLE2(s/10.0_DP,3)
+		G_LAT_T_TABLE=CREATE_TABLE2(s/10.0_DP,3)
+		!G_LAT_P_TABLE_T=G_LAT_P_TABLE
+!		GpA=C_ZERO
 
-		CALL FILL_TABLE(Gp1,GpA/PI4,COR_FUNC,G_LAT_P_TABLE)
-		CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
-
+		!CALL FILL_TABLE(Gp1,GpA/PI4,COR_FUNC,G_LAT_P_TABLE)
+		tmp2=C_ZERO
+#define NOT_TABLE
+#ifndef NOT_TABLE
+		CALL FILL_TABLE_GENERAL2(Gp1,G_LAT_P_TABLE)
+		CALL FILL_TABLE_GENERAL2(Gt1,G_LAT_T_TABLE)
+#endif
 !		CALL FILL_TABLE3(Gp1,G_LAT_P_TABLE,GpA/PI4,COR_FUNC)
 !		CALL FILL_TABLE3(Gt1,G_LAT_T_TABLE,C_ZERO,COR_FUNC)
 
@@ -203,6 +207,7 @@ PROGRAM TEST
 !		CALL CONVERT2SPLINE(G_LAT_P_TABLE_1)
 		dx=(R_ONE-G_LAT_P_TABLE%X(1))/NP
 		PRINT*,"%", GEOM_STEP, G_LAT_P_TABLE%N
+		PRINT*,"%AA",GpA
 		DO J=0,NP
 !			PRINT*,"=============== "
 !			ST=C_ZERO
@@ -228,39 +233,47 @@ PROGRAM TEST
 			!tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,I)
 			!PRINT*,I,tmp1+tmp2!ABS((tmp1+tmp2)/tmp-R_ONE)!,ABS((tmp1+tmp2)/tmp2)
 		ENDDO
+
 		CALL LOGGER("Test1")
 		DO I1=45,45
 			theta_r(1)=I1*t
 			theta_r(2)=I1*t+t
-			DO I=0,179
-				DO J=0,179
+			DO I=I1,I1+45,5
+				DO J=0,0
 					theta_s(1)=I*t
 					theta_s(2)=I*t+t
 					phi_s(1)=t*J
 					phi_s(2)=t*J+t
-				tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,64)
+#ifndef NOT_TABLE
+				tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,20)
 !				tmp=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
-				tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,64)
+				tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,20)
+#endif
 !			IF (IsNan(real(tmp2))) THEN
-!#define SSS
-#ifdef SSS
+#define TERM_WISE
+#ifdef TERM_WISE
 					CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
 							&theta_s(1),theta_s(2),phi_s(1),phi_s(2))
 					CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
-					tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))+&
-						&GpA/PI4*(&
+					tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
+					
+					
+					tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
+#endif
+					tmp3=GpA/PI4*(&
 						&INTEGRATE_LOG_DTHETA_ALONG_PHI1(SUM(phi_r)*R_HALF&
 							&,SUM(theta_r)*R_HALF,phi_s,theta_s)&
 						&-INTEGRATE_LOG_DTHETA_ALONG_PHI_THETA1(SUM(phi_r)*R_HALF&
 							&,SUM(theta_r)*R_HALF,phi_s,theta_s)&
-					&)
-					
-					tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
-#endif
+						&)
 					!tmp1=tmp1+tmp2
 !				ENDIF
-				
-					PRINT*,I,J,tmp2,tmp1,ABS(tmp1/tmp2-R_ONE)
+#ifndef NOT_TABLE
+					tmp2=tmp2+tmp3			
+#endif	
+					tmp1=tmp1+tmp3				
+
+					PRINT*,I,J,tmp2,tmp1,ABS(tmp2/tmp1-R_ONE)
 			!		PRINT*,ABS(tmp2/tmp-R_ONE)
 !			ENDIF
 				!	PRINT*,I1*t+t*R_HALF,I*t+t*R_HALF,J*t+t*R_HALF,tmp1+tmp2
@@ -269,7 +282,7 @@ PROGRAM TEST
 		ENDDO
 		CALL LOGGER("DONE")
 		PRINT*,"% K:",K_series
-!		STOP 
+		STOP 
 		!		CALL FILL_TABLE(YY,Gp1,Gtt)
 
 	!	MM5=MM5+GP_ASSYMP_MOMENTS2(x1,x2)*GpA/PI4
