@@ -198,7 +198,7 @@ CONTAINS
 			ENDDO
 			S=MOMENTS_TO_LEG_COEFFS(S,FT%X(0),FT%X(1)/G1)
 				
-			l=FT%X(1)/G1
+			l=FT%X(1)/G1/R_TWO
 			FT%D2(1)=(3.0_DP*S(2)-15.0_DP*S(3))/l/l
 
 			CALL CALCULATE_MOMENT_COEFFS_MANY2(x2,R_ONE,SIZE(FC),3,W)
@@ -212,63 +212,6 @@ CONTAINS
 		ENDSUBROUTINE
 	ENDSUBROUTINE	
 
-	SUBROUTINE FILL_TABLE3(FC,FT,A,COR_FUNC_A)
-		COMPLEX(DP),INTENT(IN)::FC(1:)
-		TYPE(TABLE_FUNC),INTENT(INOUT)::FT
-		COMPLEX(DP),INTENT(IN)::A
-		PROCEDURE(ASSYMP_MOMENTS),POINTER,INTENT(IN)::COR_FUNC_A
-		REAL(DP)::W(SIZE(FC),0:FT%M)
-		COMPLEX(DP)::S(0:FT%M)
-		REAL(DP)::Y(1:FT%N)
-		INTEGER::I,J,N,M,NF
-		N=FT%N
-		M=FT%M
-		NF=SIZE(FC)
-		Y=R_ONE-R_TWO*FT%X**2
-		FT%F(0,:)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FC,Y)
-		FT%F(0,:)=FT%F(0,:)+A*GP_LOG(FT%X)
-		CALL GET_SECOND_DERIVATIVES_AT_ENDS()
-		CALL CONVERT2SPLINE2(FT)
-
-		CONTAINS
-
-		SUBROUTINE GET_SECOND_DERIVATIVES_AT_ENDS()
-			COMPLEX(DP)::S(0:3)
-			REAL(DP),PARAMETER::G1=1.090507732665258e0_DP
-			REAL(DP),PARAMETER::x2=R_ONE/G1
-			REAL(DP)::W(SIZE(FC),0:3)
-			REAL(DP)::l
-			CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(1),FT%X(1)*G1,SIZE(FC),3,W)
-			DO J=0,3
-				S(J)=SUM(FC*W(:,J))
-			ENDDO
-			S=S+A*COR_FUNC_A(FT%X(1),FT%X(1)*G1)
-			S=MOMENTS_TO_LEG_COEFFS(S,FT%X(1),FT%X(1)*G1)
-				
-			l=FT%X(1)*(G1-R_ONE)/R_TWO
-			FT%D2(1)=(3.0_DP*S(2)-15.0_DP*S(3))/l/l
-
-			CALL CALCULATE_MOMENT_COEFFS_MANY2(x2,R_ONE,SIZE(FC),3,W)
-			DO J=0,3
-				S(J)=SUM(FC*W(:,J))
-			ENDDO
-			S=S+A*COR_FUNC_A(x2,R_ONE)
-			S=MOMENTS_TO_LEG_COEFFS(S,x2,R_ONE)
-				
-			l=(R_ONE-x2)/R_TWO
-			FT%D2(2)=(3.0_DP*S(2)+15.0_DP*S(3))/l/l
-			
-			FT%D2(1)=FT%D2(1)+A*R_TWO*FT%X(1)**(-2)
-			FT%D2(2)=FT%D2(2)+A*R_TWO!*FT%X(1)**(-2)
-		ENDSUBROUTINE
-		
-		ELEMENTAL FUNCTION GP_LOG(x) RESULT(RES)
-			REAL(DP),INTENT(IN)::x
-			REAL(DP)::RES
-			RES=-R_ONE-R_TWO*LOG(x)
-		ENDFUNCTION
-
-	ENDSUBROUTINE
 
 	SUBROUTINE FILL_TABLE_CORRECTION(FC,A,COR_FUNC,FT)
 		COMPLEX(DP),INTENT(IN)::FC(1:)
@@ -278,11 +221,12 @@ CONTAINS
 		REAL(DP)::W(SIZE(FC),0:FT%M)
 		COMPLEX(DP)::S(0:FT%M)
 		REAL(DP)::MM(0:5)
-		INTEGER::I,J,N,M,NF
+		INTEGER::I,J,N,M,NF,I0
 		N=FT%N
 		M=FT%M
 		NF=SIZE(FC)
-		DO I=1,N-1
+                I0=LBOUND(FT%X,1)
+		DO I=I0,N-1
 			CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(I),FT%X(I+1),NF,M,W)
 			DO J=0,M
 				S(J)=SUM(FC*W(:,J))
@@ -298,7 +242,7 @@ CONTAINS
 #ifdef USE_SPLINE
 		CALL GET_SECOND_DERIVATIVES_AT_ENDS()
 		CALL CONVERT2SPLINE(FT)
-#endif	
+#endif
 			!CALL FIX_DISCONTINUTIES(FT)
 		CONTAINS
 		SUBROUTINE GET_SECOND_DERIVATIVES_AT_ENDS()
@@ -307,14 +251,25 @@ CONTAINS
 			REAL(DP),PARAMETER::x2=R_ONE/G1
 			REAL(DP)::W(SIZE(FC),0:3)
 			REAL(DP)::l
-			CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(1),FT%X(1)*G1,SIZE(FC),3,W)
+                        IF (I0>0) THEN
+                                CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(I0),FT%X(I0)*G1,SIZE(FC),3,W)
+                        ELSE
+                                CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(I0),FT%X(I0+1)/G1,SIZE(FC),3,W)
+                        ENDIF
 			DO J=0,3
 				S(J)=SUM(FC*W(:,J))
 			ENDDO
-			S=S+A*COR_FUNC(FT%X(1),FT%X(1)*G1)
-			S=MOMENTS_TO_LEG_COEFFS(S,FT%X(1),FT%X(1)*G1)
-				
-			l=FT%X(1)*(G1-R_ONE)/R_TWO
+                        IF (I0>0) THEN
+                                S=S+A*COR_FUNC(FT%X(I0),FT%X(I0)*G1)
+                                S=MOMENTS_TO_LEG_COEFFS(S,FT%X(I0),FT%X(I0)*G1)
+                                l=FT%X(I0)*(G1-R_ONE)/R_TWO
+                        ELSE
+                                CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(I0),FT%X(I0+1)/G1,SIZE(FC),3,W)
+                                S=S+A*COR_FUNC(FT%X(I0),FT%X(I0+1)/G1)
+                                S=MOMENTS_TO_LEG_COEFFS(S,FT%X(I0),FT%X(I0+1)/G1)
+                                l=FT%X(I0+1)/G1/R_TWO
+                        ENDIF
+                        
 			FT%D2(1)=(3.0_DP*S(2)-15.0_DP*S(3))/l/l
 
 			CALL CALCULATE_MOMENT_COEFFS_MANY2(x2,R_ONE,SIZE(FC),3,W)
@@ -459,7 +414,7 @@ CONTAINS
 		I=GET_POSITION(x,FT%d0)
 
 		IF (I<LBOUND(FT%X,1)) THEN
-			STOP
+!			STOP
 		ENDIF
 		y=x-FT%X(I)
 		RES=COMPUTE_POLYNOMIAL(FT%F(:,I),y)		
@@ -476,7 +431,7 @@ CONTAINS
 		I=GET_POSITION(x,FT%d0)
 
 		IF (I<LBOUND(FT%X,1)) THEN
-			STOP
+!			STOP
 		ENDIF
 				
 		IF (.NOT. PRESENT(K))  THEN
@@ -495,7 +450,7 @@ CONTAINS
 		INTEGER::I,K1
 		I=GET_POSITION(x,FT%d0)
 		IF (I<LBOUND(FT%X,1)) THEN
-			STOP
+			!STOP
 		ENDIF
 		IF (.NOT. PRESENT(K))  THEN
 			RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F(:,I),x,FT%X(I),FT%X(I+1))
@@ -541,9 +496,9 @@ CONTAINS
 		DO I=1,2
 			gammas=GET_ANGLE_SIN_HALF(theta_r,X,phi_r,phi_s(I))
 				
-			IF (MINVAL(gammas)<FT%d0) THEN
+			IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) THEN
 				K_series=K_series+1
-!				RETURN
+				RETURN
 			ENDIF
 
 
@@ -591,7 +546,7 @@ CONTAINS
 				RES=(D_NAN,D_NAN)
 				gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X)
 				gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X)
-!				IF (MINVAL(gammas)<FT%d0) RETURN
+				IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
 				X1=MINVAL(gammas)
 				X2=MAXVAL(gammas)
 				!P=GET_LOCAL_LEG(FT,X1,X2)
@@ -632,9 +587,7 @@ CONTAINS
 				RES=(D_NAN,D_NAN)
 				gammas=GET_ANGLE_SIN_HALF(theta_r,Y,phi_r,X)
 				X1=MINVAL(gammas)
-				IF (X1<FT%d0) THEN
-!					 RETURN
-				ENDIF
+				IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
 				X2=MAXVAL(gammas)
 			!	CALL SET_LOCAL_SPLINE(FT,I1,I2,F_tmp(:,I1:I2))
 			!	P=GET_LOCAL_LEG(FT,X1,X2)

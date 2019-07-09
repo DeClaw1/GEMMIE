@@ -236,8 +236,12 @@ CONTAINS
 		REAL(DP)::t,q,log_t,log_q
 		q=t1/t2
 		t=t2
+                IF (q>ACCURACY) THEN
+                        log_q=LOG(q)
+                ELSE
+                        log_q=R_ZERO
+                ENDIF
 		log_t=LOG(t)
-		log_q=LOG(q)
 
 		RES(0) = 1.E+0_DP*(2.E+0_DP*log_q*q-1.E+0_DP*q+1.E&
 			&+0_DP)*t+1.E+0_DP*log_t*(2.E+0_DP*q-2.E+0_DP)*t
@@ -264,7 +268,11 @@ CONTAINS
 		q=t1/t2
 		t=t2
 		log_t=LOG(t)
-		log_q=LOG(q)
+                IF (q>TINY(q)) THEN
+                        log_q=LOG(q)
+                ELSE
+                        log_q=R_ZERO
+                ENDIF
 
 		RES(0) = -(1.E+0_DP*(2.E+0_DP*log_t*q+2.E+0_DP&
 			&*log_q*q-1.E+0_DP*q-2.E+0_DP*log_t+1.E+0_DP))/(q-1.E+0_DP)
