@@ -73,8 +73,8 @@ CONTAINS
 						DO J=1,N
 							sn(J)=sn(J-1)*(R_ONE-s)
 						ENDDO
-						Layer%Kappa_j=(C_ONE+Muj*z2*z2)*Layer%sn
-						Layer%Kappa_h=(C_ONE+Muh*z2*z2)*Layer%sn*sn(1)
+						Layer%Kappa_j=(C_ONE+Muj*z2*z2)*sn
+						Layer%Kappa_h=(C_ONE+Muh*z2*z2)*sn*sn(1)
 					ENDASSOCIATE
 				ENDASSOCIATE
 			ENDDO

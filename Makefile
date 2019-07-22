@@ -2,12 +2,15 @@ ifndef PLATFORM
 PLATFORM=DEBUG
 endif
 
-FC=gfortran-7
+FC=gfortran
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O0 -fcheck=all  -Wall -Wno-tabs -Wno-unused-variable	-ffpe-trap=zero,underflow,overflow
+	OPTS=-g -O0 -fcheck=all  -Wall     -Wno-tabs -Wno-unused-variable 
+#	-ffpe-trap=zero,underflow,overflow,denormal
 else
-	OPTS=-g -O3 -march=native -mtune=native -flto -fwhole-program
+	OPTS=-g -O3 -march=native -mtune=native -flto -fwhole-program 
+       #	-ffpe-trap=denormal,underflow
+	#zero,underflow,overflow,denormal
 endif
 
 OPTS+=$(USER_OPTIONS)

@@ -51,6 +51,7 @@ CONTAINS
 		   hi(I)=xi(I+1)-xi(I)
 		END DO
 
+#ifdef use_interpolation_in_spline
 		! compute interpolating-cubic 2nd derivs at ends, if required
 		   ! left end
 		IF (bctype(1)==2) THEN
@@ -91,7 +92,7 @@ CONTAINS
 			ce=bemat(:,1)
 			d2pn=R_TWO*ce(3)
 		END IF
-
+#endif
 		! set 2nd derivs at ends
 		IF	(bctype(1)==1) d2p1=bcval(1)
 		IF	(bctype(2)==1) d2pn=bcval(2)
