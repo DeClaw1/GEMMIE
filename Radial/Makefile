@@ -12,10 +12,10 @@ INCLUDE=./include $(FFTW_INC) $(BLAS_INC)  -I./../FSON -I./../Utilities
 
 
 lib: $(ALL_O)
-	$(AR) rcs lib_radial.a $(ALL_O)
+    $(AR) rcs lib_radial.a $(ALL_O)
 
 git_add_inc:$(INCLUDES)
-	git add $(INCLUDES)
+    git add $(INCLUDES)
 
 $(MODULES_O):$(INCLUDES) Makefile
 Modified_Functions_Module.o: Exponential_Integral_Module.o
@@ -30,9 +30,9 @@ Layered_Media_Module.o:SphericalBessel_Module.o Radial_Data_Types_Module.o
 Load_Input_Module.o: Radial_Data_Types_Module.o
 
 %.o:%.F90 
-	$(FC) $(OPTS) -c $*.F90 -o $*.o -I$(INCLUDE)
-	
+    $(FC) $(OPTS) -c $*.F90 -o $*.o -I$(INCLUDE)
+    
 clean:
-	-rm *.mod *.o *.a
+    -rm *.mod *.o *.a
 
 

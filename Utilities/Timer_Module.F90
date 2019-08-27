@@ -17,45 +17,45 @@
 !
 
 MODULE TIMER_MODULE
-	USE PRECISION_CONTROL_MODULE, ONLY: MAIN_P=>DP 	
-        IMPLICIT NONE
-	PRIVATE
-	INTEGER, PARAMETER ::TIME_P = SELECTED_REAL_KIND(15)
-	INTEGER,PARAMETER::KIND8=SELECTED_INT_KIND(15)
-	REAL(TIME_P)::StartTime
-	INTEGER(KIND8)::StartCount
-	INTEGER(KIND8)::CountRate
-	PUBLIC:: InitTimer, GetTime
-	PUBLIC::TIME_P
-	CONTAINS
+    USE PRECISION_CONTROL_MODULE, ONLY: MAIN_P=>DP 	
+    IMPLICIT NONE
+    PRIVATE
+    INTEGER, PARAMETER ::TIME_P = SELECTED_REAL_KIND(15)
+    INTEGER,PARAMETER::KIND8=SELECTED_INT_KIND(15)
+    REAL(TIME_P)::StartTime
+    INTEGER(KIND8)::StartCount
+    INTEGER(KIND8)::CountRate
+    PUBLIC:: InitTimer, GetTime
+    PUBLIC::TIME_P
+CONTAINS
 #ifndef MPI_TIMER
-	SUBROUTINE InitTimer
-		REAL(TIME_P)::t1,t2
-		CALL SYSTEM_CLOCK(StartCount, CountRate)
-		t1=StartCount
-		t2=CountRate
-		StartTime=t1/t2
-	ENDSUBROUTINE
+    SUBROUTINE InitTimer
+        REAL(TIME_P)::t1,t2
+        CALL SYSTEM_CLOCK(StartCount, CountRate)
+        t1=StartCount
+        t2=CountRate
+        StartTime=t1/t2
+    ENDSUBROUTINE
 #else
-	SUBROUTINE InitTimer
-		USE MPI_MODULE
-		StartTime=MPI_Wtime()
-	ENDSUBROUTINE
+    SUBROUTINE InitTimer
+        USE MPI_MODULE
+        StartTime=MPI_Wtime()
+    ENDSUBROUTINE
 #endif
 #ifndef MPI_TIMER
-	FUNCTION GetTime() RESULT(t)
-		INTEGER(KIND8)::Ticks
-		REAL(TIME_P)::t1
-                REAL(MAIN_P)::t
-		CALL SYSTEM_CLOCK(Ticks)
-		t1=(Ticks-StartCount)
-		t=t1/CountRate
-	ENDFUNCTION
+    FUNCTION GetTime() RESULT(t)
+        INTEGER(KIND8)::Ticks
+        REAL(TIME_P)::t1
+        REAL(MAIN_P)::t
+        CALL SYSTEM_CLOCK(Ticks)
+        t1=(Ticks-StartCount)
+        t=t1/CountRate
+    ENDFUNCTION
 #else
-	FUNCTION GetTime() RESULT(t)
-		USE MPI_MODULE
-		REAL(MAIN_P)::t
-		t=MPI_Wtime()
-	ENDFUNCTION
+    FUNCTION GetTime() RESULT(t)
+        USE MPI_MODULE
+        REAL(MAIN_P)::t
+        t=MPI_Wtime()
+    ENDFUNCTION
 #endif
 END MODULE 

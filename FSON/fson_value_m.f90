@@ -16,22 +16,32 @@
 ! OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 ! DEALINGS IN THE SOFTWARE.
 
+! Original:
 !     
 ! File:   value_m.f95
 ! Author: josephalevin
 !
 ! Created on March 7, 2012, 10:14 PM
 !
+! Current modification was done by Mikhail Kruglyakov (m.kruglyakov@gmail.com) for the sake of
+! 1)Strict compatibilty with  Fortan 2003 standard
+! 2)Independency of compiler
+! 3)Building without any warnings in case of -Wall -Wextra -Wpedantic
+! Modified on August 15, 2019
 
+! TODO: Eliminate type(fson_string) by using character(len=:),allocatable
 module fson_value_m
 
     use fson_string_m
-
+    use iso_c_binding
+    use  iso_fortran_env, only:error_unit, output_unit
+     
     implicit none
 
     private
 
-    public :: fson_value, fson_value_create, fson_value_destroy, fson_value_add, fson_value_get, fson_value_count, fson_value_print
+    public :: fson_value, fson_value_create, fson_value_destroy, fson_value_add, fson_value_get, fson_value_count
+    public:: fson_value_print, fson_value_write
 
     !constants for the value types
     integer, public, parameter :: TYPE_UNKNOWN = -1
@@ -43,6 +53,10 @@ module fson_value_m
     integer, public, parameter :: TYPE_REAL = 5
     integer, public, parameter :: TYPE_LOGICAL = 6
 
+    integer, public, parameter ::sp = selected_real_kind(5)
+    integer, public, parameter ::dp = selected_real_kind(15)
+    integer, public, parameter ::qp = selected_real_kind(30)
+
 
     !
     ! FSON VALUE
@@ -51,9 +65,8 @@ module fson_value_m
         type(fson_string), pointer :: name => null()
         integer :: value_type = TYPE_UNKNOWN
         logical :: value_logical
-        integer :: value_integer
-        real :: value_real
-        double precision :: value_double
+        integer(c_intmax_t) :: value_integer
+        real(qp) :: value_real
         integer, private :: count = 0
         type(fson_string), pointer :: value_string => null()
         type(fson_value), pointer :: next => null()
@@ -95,7 +108,6 @@ contains
       logical, intent(in), optional :: destroy_next
 
       type(fson_value), pointer :: p
-      integer :: count
       logical :: donext
 
       if (present(destroy_next)) then
@@ -150,7 +162,8 @@ contains
     subroutine fson_value_add(this, member)
 
       implicit none
-      type(fson_value), pointer :: this, member
+      type(fson_value), pointer, intent(in) :: this
+      type(fson_value), pointer, intent(in) :: member
 
       ! associate the parent
       member % parent => this
@@ -171,7 +184,7 @@ contains
     ! FSON_VALUE_COUNT
     !
     integer function fson_value_count(this) result(count)
-        type(fson_value), pointer :: this, p
+        type(fson_value), pointer :: this
 
         count = this % count
 
@@ -197,9 +210,11 @@ contains
     ! GET BY NAME CHARS
     !
     function get_by_name_chars(this, name) result(p)
-        type(fson_value), pointer :: this, p
+        type(fson_value), pointer,intent(in) :: this
         character(len=*), intent(in) :: name
         
+        type(fson_value), pointer ::  p
+
         type(fson_string), pointer :: string
         
         ! convert the char array into a string
@@ -215,96 +230,139 @@ contains
     ! GET BY NAME STRING
     !
     function get_by_name_string(this, name) result(p)
-        type(fson_value), pointer :: this, p
-        type(fson_string), pointer :: name
-        integer :: i                
+        type(fson_value), pointer,  intent(in) :: this
+        type(fson_string), pointer, intent(in) :: name
+
+        type(fson_value), pointer ::  p, p_tmp
+
+        integer :: i, count
+        integer :: n
+        character(len=:),allocatable ::tmp_chars
         
         if(this % value_type .ne. TYPE_OBJECT) then
             nullify(p)
             return 
         end if
-        
-        do i=1, fson_value_count(this)
-            p => fson_value_get(this, i)
-            if (fson_string_equals(p%name, name)) then                
-                return
-            end if
+
+        count = fson_value_count(this)
+        p => this%children
+        p_tmp=>NULL()
+        n=0
+        do i = 1, count
+           if (fson_string_equals(p%name, name)) then
+              n=n+1
+              p_tmp=>p
+           end if
+           p => p%next
         end do
-        
+        if (n==1) then
+                p=>p_tmp
+                return
+        endif
+        if (n>1) then
+                 call fson_string_copy(name, tmp_chars)
+                 write(error_unit,*) "ERROR in FSON: the key ", trim(tmp_chars) ," appear", n, "times"
+                 stop 1
+        endif
         ! didn't find anything
         nullify(p)
-        
         
     end function get_by_name_string
     
     !
     ! FSON VALUE PRINT
     !
-    recursive subroutine fson_value_print(this, indent)
-        type(fson_value), pointer :: this, element
+    subroutine fson_value_print(this, indent)
+        type(fson_value), pointer :: this
         integer, optional, intent(in) :: indent
-        character (len = 1024) :: tmp_chars
+        if (present(indent)) then
+                call fson_value_write(output_unit,this,indent)
+        else
+                call fson_value_write(output_unit,this)
+        endif
+    end subroutine fson_value_print
+   
+
+    recursive subroutine fson_value_write(u,this, indent,write_comma,write_tabs)
+        integer,intent(in)::u !unit
+        type(fson_value), pointer,intent(in) :: this
+        integer, optional, intent(in) :: indent
+        logical,optional,intent(in)::write_comma
+        logical,optional,intent(in)::write_tabs
+        logical,parameter::COMMA=.TRUE.
+        logical,parameter::NO_COMMA=.FALSE.
+
+        logical,parameter::TABS=.TRUE.
+        logical,parameter::NO_TABS=.FALSE.
+        
+        integer,parameter::tab_size=4
+
+        type(fson_value), pointer :: element
+        character (len = :),allocatable :: tmp_chars
         integer :: tab, i, count, spaces
-                
+        character (len=1)::last_char
         if (present(indent)) then
             tab = indent
         else
             tab = 0
         end if
-        
-        spaces = tab * 2
+        last_char=""
+        if (present(write_comma)) then
+                if (write_comma) last_char=","
+        endif
+        spaces=0
+        if (present(write_tabs)) then
+                  if (write_tabs) spaces = tab * tab_size
+        endif
 
         select case (this % value_type)
-        case(TYPE_OBJECT)
-            print *, repeat(" ", spaces), "{"
-            count = fson_value_count(this)
-            do i = 1, count
-                ! get the element
-                element => fson_value_get(this, i)
-                ! get the name
-                call fson_string_copy(element % name, tmp_chars)
-                ! print the name
-                print *, repeat(" ", spaces), '"', trim(tmp_chars), '":'
-                ! recursive print of the element
-                call fson_value_print(element, tab + 1)
-                ! print the separator if required
-                if (i < count) then
-                    print *, repeat(" ", spaces), ","
-                end if
-            end do
+                case(TYPE_OBJECT)
+                    !write(u, *)  repeat(" ", spaces), "{"
+                    write(u, *) repeat(" ", spaces), "{"
+                    count = fson_value_count(this)
+                    element => this%children
+                    do i = 1, count
+                       ! get the name
+                       call fson_string_copy(element % name, tmp_chars)
+                       ! write(u, the name
+                       write(u,'(A)' ,advance="no") repeat(" ", (tab+1)*tab_size)//'"'//trim(tmp_chars)//'" :'
+                       if (i < count) then
+                           call fson_value_write(u, element, tab+1,COMMA,NO_TABS)
+                        else
+                           call fson_value_write(u, element, tab+1,NO_COMMA,NO_TABS)
+                       end if
+                       element => element%next
+                    end do
 
-            print *, repeat(" ", spaces), "}"
-        case (TYPE_ARRAY)
-            print *, repeat(" ", spaces), "["
-            count = fson_value_count(this)
-            do i = 1, count
-                ! get the element
-                element => fson_value_get(this, i)
-                ! recursive print of the element
-                call fson_value_print(element, tab + 1)
-                ! print the separator if required
-                if (i < count) then
-                    print *, ","
-                end if
-            end do
-            print *, repeat(" ", spaces), "]"
-        case (TYPE_NULL)
-            print *, repeat(" ", spaces), "null"
-        case (TYPE_STRING)
-            call fson_string_copy(this % value_string, tmp_chars)
-            print *, repeat(" ", spaces), '"', trim(tmp_chars), '"'
-        case (TYPE_LOGICAL)
-            if (this % value_logical) then
-                print *, repeat(" ", spaces), "true"
-            else
-                print *, repeat(" ", spaces), "false"
-            end if
-        case (TYPE_INTEGER)
-            print *, repeat(" ", spaces), this % value_integer
-        case (TYPE_REAL)
-            print *, repeat(" ", spaces), this % value_double
+                    write(u, *) repeat(" ", tab*tab_size), "}",last_char
+                case (TYPE_ARRAY)
+                    write(u, *)  repeat(" ", spaces), "["
+                    count = fson_value_count(this)
+                    element => this%children
+                    do i = 1, count
+                       if (i < count) then
+                           call fson_value_write(u, element, tab + 1,COMMA,TABS)
+                        else
+                           call fson_value_write(u, element, tab + 1,NO_COMMA,TABS)
+                       end if
+                       element => element%next
+                    end do
+                    write(u, *) repeat(" ", tab*tab_size), "]", last_char
+                case (TYPE_NULL)
+                        write(u, *) repeat(" ", spaces),  "null", last_char 
+                case (TYPE_STRING)
+                    write(u, *) repeat(" ", spaces),  '"',  convert4output(this %value_string), '"',last_char 
+                case (TYPE_LOGICAL)
+                    if (this % value_logical) then
+                        write(u, *) repeat(" ", spaces),  "true", last_char 
+                    else
+                        write(u, *) repeat(" ", spaces),  "false", last_char 
+                    end if
+                case (TYPE_INTEGER)
+                    write(u, *)  repeat(" ", spaces), this % value_integer, last_char  
+                case (TYPE_REAL)
+                    write(u, *)  repeat(" ", spaces), real(this % value_real,dp), last_char  
         end select
-    end subroutine fson_value_print
-       
+    end subroutine fson_value_write
 
 end module fson_value_m

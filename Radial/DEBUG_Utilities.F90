@@ -1,46 +1,46 @@
 MODULE  DEBUG_UTILITIES
-      USE PRECISION_CONTROL_MODULE
-IMPLICIT NONE
-	INTERFACE PRINT_COMPLEX_MAXIMA
-		MODULE PROCEDURE PRINT_COMPLEX_MAXIMA1
-		MODULE PROCEDURE PRINT_COMPLEX_MAXIMA2
-	ENDINTERFACE
+    USE PRECISION_CONTROL_MODULE
+    IMPLICIT NONE
+    INTERFACE PRINT_COMPLEX_MAXIMA
+        MODULE PROCEDURE PRINT_COMPLEX_MAXIMA1
+        MODULE PROCEDURE PRINT_COMPLEX_MAXIMA2
+    ENDINTERFACE
 
 CONTAINS
-	SUBROUTINE PRINT_COMPLEX_MAXIMA1(z)
-		COMPLEX(DP)::z
-		PRINT*,REAL(z),"+",AIMAG(z),"*%i"
-	ENDSUBROUTINE
+    SUBROUTINE PRINT_COMPLEX_MAXIMA1(z)
+        COMPLEX(DP)::z
+        PRINT*,REAL(z),"+",AIMAG(z),"*%i"
+    ENDSUBROUTINE
 
-	SUBROUTINE PRINT_COMPLEX_MAXIMA2(vn,z)
-		CHARACTER(len=*),INTENT(IN)::vn
-		COMPLEX(DP),INTENT(IN)::z
-		PRINT*,vn,":bfloat(",REAL(z),"+",AIMAG(z),"*%i", ");"
-	ENDSUBROUTINE
+    SUBROUTINE PRINT_COMPLEX_MAXIMA2(vn,z)
+        CHARACTER(len=*),INTENT(IN)::vn
+        COMPLEX(DP),INTENT(IN)::z
+        PRINT*,vn,":bfloat(",REAL(z),"+",AIMAG(z),"*%i", ");"
+    ENDSUBROUTINE
 
-	FUNCTION MULT_FOR_CHECKER(phi_s,phi_r,theta_s,theta_r) RESULT(RES)
-		REAL(DP),INTENT(IN)::phi_s(2),phi_r(2),theta_s(2),theta_r(2)
-		REAL(DP)::RES
-		REAL(DP)::t_phi,t_theta2
-		t_phi=phi_s(2)-phi_s(1)
-		t_theta2=ABS((theta_s(2)-theta_s(1))*(theta_r(2)-theta_r(1)))
-		RES=t_phi**2*t_theta2*MAXVAL(ABS(COS(theta_s)*COS(theta_r)))&
-			&+4.0_DP*t_phi**2*MAXVAL(SIN(theta_s))*MAXVAL(SIN(theta_r))
-	ENDFUNCTION
+    FUNCTION MULT_FOR_CHECKER(phi_s,phi_r,theta_s,theta_r) RESULT(RES)
+        REAL(DP),INTENT(IN)::phi_s(2),phi_r(2),theta_s(2),theta_r(2)
+        REAL(DP)::RES
+        REAL(DP)::t_phi,t_theta2
+        t_phi=phi_s(2)-phi_s(1)
+        t_theta2=ABS((theta_s(2)-theta_s(1))*(theta_r(2)-theta_r(1)))
+        RES=t_phi**2*t_theta2*MAXVAL(ABS(COS(theta_s)*COS(theta_r)))&
+            &+4.0_DP*t_phi**2*MAXVAL(SIN(theta_s))*MAXVAL(SIN(theta_r))
+    ENDFUNCTION
 
-	FUNCTION GET_HALF_ANGLE(phi_s,phi_r,theta_s,theta_r) RESULT(RES)
-		REAL(DP),INTENT(IN)::phi_s,phi_r,theta_s,theta_r
-		REAL(DP)::RES
-		RES=SIN((theta_r-theta_s)*R_HALF)**2&
-			&+SIN(theta_r)*SIN(theta_s)&
-			&*SIN((phi_r-phi_s)*R_HALF)**2
-		RES=SQRT(RES)
-		RES=ASIN(RES)
-	ENDFUNCTION
+    FUNCTION GET_HALF_ANGLE(phi_s,phi_r,theta_s,theta_r) RESULT(RES)
+        REAL(DP),INTENT(IN)::phi_s,phi_r,theta_s,theta_r
+        REAL(DP)::RES
+        RES=SIN((theta_r-theta_s)*R_HALF)**2&
+            &+SIN(theta_r)*SIN(theta_s)&
+            &*SIN((phi_r-phi_s)*R_HALF)**2
+        RES=SQRT(RES)
+        RES=ASIN(RES)
+    ENDFUNCTION
 
-	SUBROUTINE STOP_CALCUALTIONS()
-			PRINT*,"Something was wrong. I have to halt!"
-			STOP
-	ENDSUBROUTINE
+    SUBROUTINE STOP_CALCUALTIONS()
+        PRINT*,"Something was wrong. I have to halt!"
+        STOP
+    ENDSUBROUTINE
 
 END MODULE  DEBUG_UTILITIES

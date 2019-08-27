@@ -1,0 +1,78 @@
+	ELEMENTAL FUNCTION INTEGRATION_FOR_SMALL_SN_G_ZZ_HERMIT(Layer,n) RESULT(RES)
+			TYPE (ANOMALY_LAYER_TYPE),INTENT(IN)::Layer
+			INTEGER,INTENT(IN)::n
+			COMPLEX(DP)::RES
+			INCLUDE "Double/COEFFS_G_ZZ_S_7_HERMIT_INC.F90"
+			COMPLEX(DP)::QQ(12),W(12),U2,V
+			COMPLEX(DP)::HJ1,HJ2,DH1,DH2,DJ1,DJ2
+			REAL(DP)::T,ss,s1
+			ASSOCIATE(	z1=>Layer%Spherical_Layer%z1,&
+					z2=>Layer%Spherical_Layer%z2,&
+					&r=>Layer%Spherical_Layer%r2,&
+					&s=>Layer%Spherical_Layer%s,&
+					&sn=>Layer%sn,&
+					&Rj1=>Layer%Spherical_Layer%Rj1(n),&
+					&Rh1=>Layer%Spherical_Layer%Rh1(n))
+					&Rj2=>Layer%Spherical_Layer%Rj2(n),&
+					&Rh2=>Layer%Spherical_Layer%Rh2(n)&
+					&kappa_j=>Layer%kappa_j(n),&
+					&k2=>Layer%Spherical_Layer%k2)
+				&)
+				U2=s*z2*s*z2
+				V=s*n
+				ss=s
+
+				DJ1=LOG_DERIVATIVE_J_M(Rj1,z1,n)
+				DJ2=LOG_DERIVATIVE_J_M(Rj2,z2,n)
+			
+
+				DH1=LOG_DERIVATIVE_H_M(Rh1,z1,n)
+				DH2=LOG_DERIVATIVE_H_M(Rh2,z2,n)
+
+				HJ1=MULT_HJ_M(Rj1,Rh1,z1)
+				HJ2=MULT_HJ_M(Rj2,Rh2,z2)
+
+
+
+				W(1)=HJ1*s**S_POW_ZZ_1/sn(S1_POW_ZZ_1)
+
+				W(2)=HJ1*DH1*s**S_POW_ZZ_2/sn(S1_POW_ZZ_2)
+
+				W(3)=HJ1*DJ1*s**S_POW_ZZ_3/sn(S1_POW_ZZ_3)
+
+				W(4)=HJ1*DJ1*DH1*s**S_POW_ZZ_4/sn(S1_POW_ZZ_4)
+
+				W(5)=HJ2*s**S_POW_ZZ_5/sn(S1_POW_ZZ_5)
+
+				W(6)=HJ2*kappa_j*s**S_POW_ZZ_6/sn(S1_POW_ZZ_6)
+
+				W(7)=HJ2*kappa_j*DJ1*s**S_POW_ZZ_7/sn(S1_POW_ZZ_7)
+
+				W(8)=HJ2*DH2*s**S_POW_ZZ_8/sn(S1_POW_ZZ_8)
+
+				W(9)=HJ2*DH2*kappa_j*s**S_POW_ZZ_9/sn(S1_POW_ZZ_9)
+
+				W(10)=HJ2*DH2*kappa_j*DJ1*s**S_POW_ZZ_10/sn(S1_POW_ZZ_10)
+
+				W(11)=HJ2*DJ2*s**S_POW_ZZ_11/sn(S1_POW_ZZ_11)
+
+				W(12)=HJ2*DH2*DJ2*s**S_POW_ZZ_12/sn(S1_POW_ZZ_12)
+
+
+				QQ(1)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A1,ss,U2,V)
+				QQ(2)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A2,ss,U2,V)
+				QQ(3)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A3,ss,U2,V)
+				QQ(4)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A4,ss,U2,V)
+				QQ(5)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A5,ss,U2,V)
+				QQ(6)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A6,ss,U2,V)
+				QQ(7)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A7,ss,U2,V)
+				QQ(8)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A8,ss,U2,V)
+				QQ(9)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A9,ss,U2,V)
+				QQ(10)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A10,ss,U2,V)
+				QQ(11)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A11,ss,U2,V)
+				QQ(12)=COMPUTE_POLYNOMIAL(EXPAND_S_ZZ_A12,ss,U2,V)
+
+				RES=SUM(W*QQ)*r**Z_POW_ZZ_1
+				
+			ENDASSOCIATE
+	ENDFUNCTION

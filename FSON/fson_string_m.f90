@@ -22,13 +22,21 @@
 !
 ! Created on March 7, 2012, 7:40 PM
 !
+! Current modification was done by Mikhail Kruglyakov (m.kruglyakov@gmail.com) for the sake of
+! 1)Strict compatibilty with  Fortan 2003 standard
+! 2)Independency of compiler
+! 3)Building without any warnings in case of -Wall -Wextra -Wpedantic
+! Modified on August 15, 2019
+
+! TODO: Eliminate type(fson_string) by using character(len=:),allocatable
 
 module fson_string_m
-
+    implicit none
     private
 
-    public :: fson_string, fson_string_create, fson_string_destroy, fson_string_length, fson_string_append, fson_string_clear 
+    public :: fson_string, fson_string_create, fson_string_destroy, fson_string_length, fson_string_append !, fson_string_clear 
     public :: fson_string_equals, fson_string_copy
+    public :: convert2string, convert4output
 
     integer, parameter :: BLOCK_SIZE = 32
 
@@ -170,24 +178,64 @@ contains
     !
     subroutine copy_chars(this, to)
         type(fson_string), pointer :: this
-        character(len = *), intent(inout) :: to
-        integer :: length
-
-        length = min(string_length(this), len(to))
+        character(len = :), allocatable, intent(inout) :: to
+        integer :: length, i
+        
+        if (allocated(to)) deallocate(to)
+        length = string_length(this)
+        allocate(character(len=length)::to)
 
         do i = 1, length
             to(i:i) = get_char_at(this, i)
         end do
 
-        ! pad with nothing
-        do i = length + 1, len(to)
-            to(i:i) = ""
-        end do
-
 
     end subroutine copy_chars
 
+    function convert2string(this) result(to)
+        type(fson_string), pointer,intent(in) :: this
+        character(len = :), allocatable  :: to
+        integer :: length, i
+        
+        length = string_length(this)
+        allocate(character(len=length)::to)
 
+        do i = 1, length
+            to(i:i) = get_char_at(this, i)
+        end do
+
+
+      end function convert2string
+
+    function convert4output(this) result(to)
+        type(fson_string), pointer,intent(in) :: this
+        character(len = :), allocatable  :: to
+        character(len = :), allocatable  :: tmp
+        integer :: length,j, i
+        character::c
+        
+        length = string_length(this)
+        allocate(character(len=2*length)::tmp)
+        j=1
+        do i = 1, length
+            c=get_char_at(this, i)
+            select case (c)
+                case ('"')
+                        tmp(j:j+1)='\"'
+                        j=j+2
+                case ('\')
+                        tmp(j:j+1)="\\"
+                        j=j+2
+               case default 
+                        tmp(j:j)=c
+                        j=j+1
+                endselect
+        end do
+        allocate(character(len=j-1)::to)
+        to=tmp(1:j-1)
+
+        deallocate(tmp)
+      end function convert4output
 
     !
     ! CLEAR
@@ -210,7 +258,10 @@ contains
     !
     recursive integer function string_length(str) result(count)
         type(fson_string), pointer :: str
-
+        if ( .not. associated (str) ) then
+                count=0
+                return
+        endif
         count = str % index
 
         if (str % index == BLOCK_SIZE .AND. associated(str % next)) then

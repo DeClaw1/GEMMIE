@@ -1,0 +1,20 @@
+
+	ELEMENTAL FUNCTION INTEGRATION_FOR_SMALL_KR_G_ZZ(Layer,n) RESULT(RES)
+			TYPE (ANOMALY_LAYER_TYPE),INTENT(IN)::Layer
+			INTEGER,INTENT(IN)::n
+			COMPLEX(DP)::RES
+			INCLUDE "Double/COEFFS_G_ZZ_KR_15_INC.F90"
+			COMPLEX(DP)::COEFFS(0:N_COEFF_ZZ)
+			COMPLEX(DP)::A,B,R,U,U2
+			REAL(DP)::T,ss
+			ASSOCIATE(z2=>Layer%Spherical_Layer%z2,s=>Layer%Spherical_Layer%s,&
+				&sn=>Layer%sn(n))
+				T=R_ONE/n
+				ss=s
+				U=z2*T
+				INCLUDE "Double/call_COEFFS_G_ZZ_KR_15_INC.F90"
+				U2=U*U
+				R=COMPUTE_POLYNOMIAL(COEFFS,U2)
+				RES=C_IONE*R*z2**R_POW_ZZ
+			ENDASSOCIATE
+	ENDFUNCTION

@@ -17,314 +17,314 @@
 !
 
 MODULE LOAD_INPUT_MODULE
-	USE, INTRINSIC :: ISO_FORTRAN_ENV
-	USE PRECISION_CONTROL_MODULE
-#ifdef USE_MPI	
-	USE MPI_MODULE
+    USE, INTRINSIC :: ISO_FORTRAN_ENV
+    USE PRECISION_CONTROL_MODULE
+#ifdef USE_MPI    
+    USE MPI_MODULE
 #endif
-	USE LOGGER_MODULE
-	USE FSON
-	USE FSON_VALUE_M, ONLY: FSON_VALUE_COUNT, FSON_VALUE_GET
-	USE RADIAL_DATA_TYPES_MODULE
-	IMPLICIT NONE
+    USE LOGGER_MODULE
+    USE FSON
+    USE FSON_VALUE_M, ONLY: FSON_VALUE_COUNT, FSON_VALUE_GET
+    USE RADIAL_DATA_TYPES_MODULE
+    IMPLICIT NONE
 
-	INTEGER, PARAMETER,PRIVATE ::Double_P = SELECTED_REAL_KIND(15)
-	INTEGER,PARAMETER::DEFAULT_UNIT=MAX(INPUT_UNIT,OUTPUT_UNIT,ERROR_UNIT)+10
+    INTEGER, PARAMETER,PRIVATE ::Double_P = SELECTED_REAL_KIND(15)
+    INTEGER,PARAMETER::DEFAULT_UNIT=MAX(INPUT_UNIT,OUTPUT_UNIT,ERROR_UNIT)+10
 
-	INTEGER,PARAMETER,PRIVATE:: PROBLEM_NAME_LEN=50
-	CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_SPH="GLOBAL SPH"
-	CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_DSTS="GLOBAL DISTRIBUTED SOURCE"
-	CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_RHS="RHS"
-	CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_NAMES(*)=&
-			&[PROBLEM_GLOBAL_SPH,PROBLEM_GLOBAL_DSTS,PROBLEM_GLOBAL_RHS]
-	INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=2
+    INTEGER,PARAMETER,PRIVATE:: PROBLEM_NAME_LEN=50
+    CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_SPH="GLOBAL SPH"
+    CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_DSTS="GLOBAL DISTRIBUTED SOURCE"
+    CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_RHS="RHS"
+    CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_NAMES(*)=&
+            &[PROBLEM_GLOBAL_SPH,PROBLEM_GLOBAL_DSTS,PROBLEM_GLOBAL_RHS]
+    INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=2
 CONTAINS
 
-	FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
-		TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-		TYPE (SOLVER_CTL_TYPE)::solver_ctl
-		LOGICAL,INTENT(OUT),OPTIONAL::implemented
-		TYPE(FSON_VALUE), POINTER :: test_item
-		LOGICAL::tmp
-		INTEGER:: L
+    FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (SOLVER_CTL_TYPE)::solver_ctl
+        LOGICAL,INTENT(OUT),OPTIONAL::implemented
+        TYPE(FSON_VALUE), POINTER :: test_item
+        LOGICAL::tmp
+        INTEGER:: L
                 solver_ctl%input_data=>input_data
-		solver_ctl%PROBLEM="GLOBAL SPH"
-		solver_ctl%SOLVE_EQUATION=.TRUE.
-		solver_ctl%SAVE_SOLUTION=.TRUE.
-		solver_ctl%LOAD_SOLUTION=.TRUE.
-		solver_ctl%PATH_FOR_IE_SAVE="."
-		solver_ctl%PATH_FOR_IE_LOAD="."
-		solver_ctl%COMPUTE_EM_FIELD=.TRUE.
-		solver_ctl%AT_STATIONS_ONLY=.FALSE.
-		solver_ctl%PATH_FOR_STATIONS="./Stations.dat"
-		solver_ctl%PATH_FOR_EM_SAVE="."
+        solver_ctl%PROBLEM="GLOBAL SPH"
+        solver_ctl%SOLVE_EQUATION=.TRUE.
+        solver_ctl%SAVE_SOLUTION=.TRUE.
+        solver_ctl%LOAD_SOLUTION=.TRUE.
+        solver_ctl%PATH_FOR_IE_SAVE="."
+        solver_ctl%PATH_FOR_IE_LOAD="."
+        solver_ctl%COMPUTE_EM_FIELD=.TRUE.
+        solver_ctl%AT_STATIONS_ONLY=.FALSE.
+        solver_ctl%PATH_FOR_STATIONS="./Stations.dat"
+        solver_ctl%PATH_FOR_EM_SAVE="."
 
-		CALL FSON_GET(input_data, "Problem type", test_item)
-		IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-				& "", solver_ctl%PROBLEM)
-		IF (PRESENT(implemented))	THEN
-			implemented=IS_IMPLEMENTED(trim(solver_ctl%PROBLEM))
-			IF (.NOT. implemented) RETURN
-	       ENDIF
-		CALL FSON_GET(input_data, "Solve Equation", test_item)
-		IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-				& "", solver_ctl%SOLVE_EQUATION)
+        CALL FSON_GET(input_data, "Problem type", test_item)
+        IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                & "", solver_ctl%PROBLEM)
+        IF (PRESENT(implemented))    THEN
+            implemented=IS_IMPLEMENTED(trim(solver_ctl%PROBLEM))
+            IF (.NOT. implemented) RETURN
+           ENDIF
+        CALL FSON_GET(input_data, "Solve Equation", test_item)
+        IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                & "", solver_ctl%SOLVE_EQUATION)
 
-		IF (solver_ctl%SOLVE_EQUATION) THEN
-			CALL FSON_GET(input_data, "Save Solution", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-					& "",solver_ctl%SAVE_SOLUTION)
-			CALL FSON_GET(input_data, "Load Solution", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-					& "",solver_ctl%LOAD_SOLUTION)
-		ELSE
-			solver_ctl%SAVE_SOLUTION=.FALSE.
-			solver_ctl%LOAD_SOLUTION=.FALSE.
-		ENDIF
+        IF (solver_ctl%SOLVE_EQUATION) THEN
+            CALL FSON_GET(input_data, "Save Solution", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                    & "",solver_ctl%SAVE_SOLUTION)
+            CALL FSON_GET(input_data, "Load Solution", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                    & "",solver_ctl%LOAD_SOLUTION)
+        ELSE
+            solver_ctl%SAVE_SOLUTION=.FALSE.
+            solver_ctl%LOAD_SOLUTION=.FALSE.
+        ENDIF
 
-		IF (solver_ctl%SAVE_SOLUTION) THEN
-			CALL FSON_GET(input_data, "IE solver output", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-					& "",solver_ctl%PATH_FOR_IE_SAVE)
-			CALL MK_DIR(solver_ctl%PATH_FOR_IE_SAVE)
-		ENDIF
-		CALL FSON_GET(input_data, "Recalculate Fields", test_item)
-		IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-				& "", solver_ctl%COMPUTE_EM_FIELD)
-		IF (solver_ctl%COMPUTE_EM_FIELD ) THEN
-			CALL FSON_GET(input_data, "EM output", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-					& "",solver_ctl%PATH_FOR_EM_SAVE)
-			CALL MK_DIR(solver_ctl%PATH_FOR_EM_SAVE)
-			CALL FSON_GET(input_data, "Save all output", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item, "",tmp)
-			solver_ctl%AT_STATIONS_ONLY=.NOT. tmp
-			IF (.NOT. solver_ctl%SOLVE_EQUATION) solver_ctl%LOAD_SOLUTION=.TRUE.
-			CALL FSON_GET(input_data, "Load Solution", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-					& "",solver_ctl%LOAD_SOLUTION)
-		ENDIF
+        IF (solver_ctl%SAVE_SOLUTION) THEN
+            CALL FSON_GET(input_data, "IE solver output", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                    & "",solver_ctl%PATH_FOR_IE_SAVE)
+            CALL MK_DIR(solver_ctl%PATH_FOR_IE_SAVE)
+        ENDIF
+        CALL FSON_GET(input_data, "Recalculate Fields", test_item)
+        IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                & "", solver_ctl%COMPUTE_EM_FIELD)
+        IF (solver_ctl%COMPUTE_EM_FIELD ) THEN
+            CALL FSON_GET(input_data, "EM output", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                    & "",solver_ctl%PATH_FOR_EM_SAVE)
+            CALL MK_DIR(solver_ctl%PATH_FOR_EM_SAVE)
+            CALL FSON_GET(input_data, "Save all output", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item, "",tmp)
+            solver_ctl%AT_STATIONS_ONLY=.NOT. tmp
+            IF (.NOT. solver_ctl%SOLVE_EQUATION) solver_ctl%LOAD_SOLUTION=.TRUE.
+            CALL FSON_GET(input_data, "Load Solution", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
+                    & "",solver_ctl%LOAD_SOLUTION)
+        ENDIF
 
-		IF (solver_ctl%AT_STATIONS_ONLY ) THEN
-			CALL FSON_GET(input_data, "Stations", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item, "",solver_ctl%PATH_FOR_STATIONS)
-		ENDIF
-		IF (solver_ctl%LOAD_SOLUTION) THEN
-			CALL FSON_GET(input_data, "IE solver input", test_item)
-			IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item, "",solver_ctl%PATH_FOR_IE_LOAD)
-			CALL MK_DIR(solver_ctl%PATH_FOR_IE_LOAD)
-		ENDIF
-		CALL FSON_GET(input_data, "", solver_ctl%input_data)
-	ENDFUNCTION
-
-
-	SUBROUTINE Load_Background(input_data,sigma,r)
-		TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-		REAL(DP),ALLOCATABLE,INTENT(OUT)::r(:),sigma(:)
-		INTEGER::N,I
-		REAL(Double_P),ALLOCATABLE::sg(:),t(:)
-		REAL(Double_P)::Sphere_Radius
-		CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
-		CALL FSON_GET(input_data, "Background.Conductivity", sg)
-		N=SIZE(sg);
-		ALLOCATE(sigma(N))
-		sigma=sg(N:1:-1)
-		ALLOCATE(r(N))
-		r(N)=Sphere_Radius
-		IF (N>1) THEN
-			CALL FSON_GET(input_data, "Background.Thickness", t)
-			IF ( (N-SIZE(t))/=1 )	THEN
-				CALL LOGGER("INCONSISTENT BACKGROUND!")
-				STOP
-			ENDIF
-			IF (t(1)<0) THEN
-				r(N)=Sphere_Radius-t(1)
-				t(1)=-t(1)
-			ENDIF
-			DO I=1,N 
-				IF (t(I)>0) EXIT
-				r(N)=r(N)-t(I)
-				t(I)=-t(I)
-			ENDDO
-			DO I=N-1,1,-1
-				r(I)=r(I+1)-t(N-I)
-			ENDDO
-			DEALLOCATE(t)
-		ENDIF
-	ENDSUBROUTINE
-
-	FUNCTION Load_Anomaly_Shape(input_data) RESULT(Anomaly)
-		TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-		TYPE(ANOMALY_SHAPE_TYPE)::Anomaly
-		TYPE(FSON_VALUE), POINTER :: ap
-		INTEGER::N,I
-		REAL(Double_P),ALLOCATABLE::thetas(:),d(:)
-		REAL(Double_P)::Sphere_Radius,phi0
-		REAL(Double_P)::dtheta,dphi
-		TYPE(FSON_VALUE), POINTER :: check
-		CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
-		CALL FSON_GET(input_data, "Anomaly", ap)
-		CALL FSON_GET(ap, "Nphi", Anomaly%Nphi)
-		CALL FSON_GET(ap, "Nr", Anomaly%Nr)
-		CALL FSON_GET(ap, "Ntheta", check)
-		IF (ASSOCIATED(check))	CALL FSON_GET(check, "",Anomaly%Ntheta)
-
-		CALL FSON_GET(ap, "Thetas", check)
-		IF (ASSOCIATED(check))	CALL FSON_GET(check, "",thetas)
-		IF (Anomaly%Ntheta<0 .AND. ALLOCATED(thetas)) THEN
-			Anomaly%Ntheta=SIZE(thetas)-1
-		ENDIF
-		IF (Anomaly%Ntheta>0) THEN
-			ALLOCATE(Anomaly%thetas(0:Anomaly%Ntheta))
-		ELSE
-			CALL LOGGER("Something wrong with cells along theta")
-			STOP
-		ENDIF
-		IF (Anomaly%Globe) THEN
-			Anomaly%dphi=R_TWO*PI/Anomaly%Nphi
-			IF (SIZE(thetas)==1) THEN
-				dtheta=PI/Anomaly%Ntheta
-				Anomaly%thetas(0)=R_ZERO
-				DO I=1,Anomaly%Ntheta
-					Anomaly%thetas(I)=Anomaly%thetas(I-1)+dtheta
-				ENDDO
-			ELSEIF (Anomaly%Ntheta==SIZE(thetas)-1) THEN
-				Anomaly%thetas=thetas
-			ELSE 
-				CALL LOGGER("Inconsistent data for theta")
-				STOP
-			ENDIF
-		ELSE
-			CALL FSON_GET(ap, "dphi", dphi)
-			CALL FSON_GET(ap, "Start phi", phi0)
-			Anomaly%dphi=dphi
-			Anomaly%phi0=phi0
-			IF (Anomaly%Ntheta/=SIZE(thetas)-1) THEN
-				CALL LOGGER("Inconsistent data for theta")
-				STOP
-			ENDIF	
-			Anomaly%thetas=thetas
-		ENDIF
-		IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
-		CALL FSON_GET(ap, "rdepths", d)
-		ALLOCATE(Anomaly%r(0:Anomaly%Nr))
-		DO I=0,Anomaly%Nr
-			Anomaly%r(I)=Sphere_Radius-d(I+1)
-		ENDDO
-		Anomaly%r=Anomaly%r(Anomaly%Nr:0:-1)
-		DEALLOCATE(d)
-	ENDFUNCTION
+        IF (solver_ctl%AT_STATIONS_ONLY ) THEN
+            CALL FSON_GET(input_data, "Stations", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item, "",solver_ctl%PATH_FOR_STATIONS)
+        ENDIF
+        IF (solver_ctl%LOAD_SOLUTION) THEN
+            CALL FSON_GET(input_data, "IE solver input", test_item)
+            IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item, "",solver_ctl%PATH_FOR_IE_LOAD)
+            CALL MK_DIR(solver_ctl%PATH_FOR_IE_LOAD)
+        ENDIF
+        CALL FSON_GET(input_data, "", solver_ctl%input_data)
+    ENDFUNCTION
 
 
-	SUBROUTINE LOAD_FREQUENCIES_FROM_LIST(input_data,freqs)
-		TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-		REAL(DP),INTENT(INOUT),ALLOCATABLE::freqs(:)
-		REAL(Double_P),ALLOCATABLE::tmp(:)
-		TYPE(FSON_VALUE), POINTER :: check
-		INTEGER:: Nfreq
-		IF (ALLOCATED(freqs)) DEALLOCATE(freqs)
-		
-		CALL FSON_GET(input_data, "Frequencies",check)
-		IF (ASSOCIATED(check)) THEN
-			CALL FSON_GET(check, "",tmp)
-			Nfreq=SIZE(tmp)
-			ALLOCATE(freqs(Nfreq))
-			freqs=tmp
-			DEALLOCATE(tmp)
-			RETURN
-		ENDIF
-		CALL FSON_GET(input_data, "Periods",check)
-		IF (ASSOCIATED(check)) THEN
-			CALL FSON_GET(check, "",tmp)
-			Nfreq=SIZE(tmp)
-			ALLOCATE(freqs(Nfreq))
-			freqs=R_ONE/tmp
-			DEALLOCATE(tmp)
-			RETURN
-		ENDIF
-	ENDSUBROUTINE
+    SUBROUTINE Load_Background(input_data,sigma,r)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        REAL(DP),ALLOCATABLE,INTENT(OUT)::r(:),sigma(:)
+        INTEGER::N,I
+        REAL(Double_P),ALLOCATABLE::sg(:),t(:)
+        REAL(Double_P)::Sphere_Radius
+        CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
+        CALL FSON_GET(input_data, "Background.Conductivity", sg)
+        N=SIZE(sg);
+        ALLOCATE(sigma(N))
+        sigma=sg(N:1:-1)
+        ALLOCATE(r(N))
+        r(N)=Sphere_Radius
+        IF (N>1) THEN
+            CALL FSON_GET(input_data, "Background.Thickness", t)
+            IF ( (N-SIZE(t))/=1 )    THEN
+                CALL LOGGER("INCONSISTENT BACKGROUND!")
+                STOP
+            ENDIF
+            IF (t(1)<0) THEN
+                r(N)=Sphere_Radius-t(1)
+                t(1)=-t(1)
+            ENDIF
+            DO I=1,N 
+                IF (t(I)>0) EXIT
+                r(N)=r(N)-t(I)
+                t(I)=-t(I)
+            ENDDO
+            DO I=N-1,1,-1
+                r(I)=r(I+1)-t(N-I)
+            ENDDO
+            DEALLOCATE(t)
+        ENDIF
+    ENDSUBROUTINE
 
-	SUBROUTINE LOAD_FREQUENCIES_FROM_SOURCES(freqs,input_data)
-		TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-		REAL(DP),INTENT(INOUT),ALLOCATABLE::freqs(:)
-		TYPE(FSON_VALUE), POINTER :: tmp
-		TYPE(FSON_VALUE), POINTER :: check1,check2
-		REAL(Double_P)::f
-		INTEGER:: Nfreq,I
-		IF (ALLOCATED(freqs))	DEALLOCATE(freqs)
+    FUNCTION Load_Anomaly_Shape(input_data) RESULT(Anomaly)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE(ANOMALY_SHAPE_TYPE)::Anomaly
+        TYPE(FSON_VALUE), POINTER :: ap
+        INTEGER::N,I
+        REAL(Double_P),ALLOCATABLE::thetas(:),d(:)
+        REAL(Double_P)::Sphere_Radius,phi0
+        REAL(Double_P)::dtheta,dphi
+        TYPE(FSON_VALUE), POINTER :: check
+        CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
+        CALL FSON_GET(input_data, "Anomaly", ap)
+        CALL FSON_GET(ap, "Nphi", Anomaly%Nphi)
+        CALL FSON_GET(ap, "Nr", Anomaly%Nr)
+        CALL FSON_GET(ap, "Ntheta", check)
+        IF (ASSOCIATED(check))    CALL FSON_GET(check, "",Anomaly%Ntheta)
 
-		CALL FSON_GET(input_data, "Sources",tmp)
-		Nfreq=FSON_VALUE_COUNT(tmp)
-		ALLOCATE(freqs(Nfreq))
-		DO I=1,Nfreq
-			check1=>FSON_VALUE_GET(tmp, I)
-			CALL FSON_GET(check1, "Frequency",check2)
-			IF (ASSOCIATED(check2)) THEN
-				CALL FSON_GET(check2, "",f)
-				freqs(I)=f
-				CYCLE
-			ENDIF
-			CALL FSON_GET(check1, "Period",check2)
-			IF (ASSOCIATED(check2)) THEN
-				CALL FSON_GET(check2, "",f)
-				freqs(I)=R_ONE/f
-				CYCLE
-			ENDIF
-			CALL LOGGER("Something wrong with frequencies")
-			STOP
-		ENDDO
-	ENDSUBROUTINE
+        CALL FSON_GET(ap, "Thetas", check)
+        IF (ASSOCIATED(check))    CALL FSON_GET(check, "",thetas)
+        IF (Anomaly%Ntheta<0 .AND. ALLOCATED(thetas)) THEN
+            Anomaly%Ntheta=SIZE(thetas)-1
+        ENDIF
+        IF (Anomaly%Ntheta>0) THEN
+            ALLOCATE(Anomaly%thetas(0:Anomaly%Ntheta))
+        ELSE
+            CALL LOGGER("Something wrong with cells along theta")
+            STOP
+        ENDIF
+        IF (Anomaly%Globe) THEN
+            Anomaly%dphi=R_TWO*PI/Anomaly%Nphi
+            IF (SIZE(thetas)==1) THEN
+                dtheta=PI/Anomaly%Ntheta
+                Anomaly%thetas(0)=R_ZERO
+                DO I=1,Anomaly%Ntheta
+                    Anomaly%thetas(I)=Anomaly%thetas(I-1)+dtheta
+                ENDDO
+            ELSEIF (Anomaly%Ntheta==SIZE(thetas)-1) THEN
+                Anomaly%thetas=thetas
+            ELSE 
+                CALL LOGGER("Inconsistent data for theta")
+                STOP
+            ENDIF
+        ELSE
+            CALL FSON_GET(ap, "dphi", dphi)
+            CALL FSON_GET(ap, "Start phi", phi0)
+            Anomaly%dphi=dphi
+            Anomaly%phi0=phi0
+            IF (Anomaly%Ntheta/=SIZE(thetas)-1) THEN
+                CALL LOGGER("Inconsistent data for theta")
+                STOP
+            ENDIF    
+            Anomaly%thetas=thetas
+        ENDIF
+        IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
+        CALL FSON_GET(ap, "rdepths", d)
+        ALLOCATE(Anomaly%r(0:Anomaly%Nr))
+        DO I=0,Anomaly%Nr
+            Anomaly%r(I)=Sphere_Radius-d(I+1)
+        ENDDO
+        Anomaly%r=Anomaly%r(Anomaly%Nr:0:-1)
+        DEALLOCATE(d)
+    ENDFUNCTION
 
-	FUNCTION Load_FGMRES_Ctl(input_data) RESULT(fgmres_ctl)
-		TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-		TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
 
-		TYPE(FSON_VALUE), POINTER :: fgmres
-		INTEGER :: buf_length,maxit,maxit_precond
-		REAL(Double_P)::misfit
-		CALL FSON_GET(input_data, "FGMRES",fgmres)
-		CALL FSON_GET(fgmres, "OuterBufferSize",buf_length)
-		CALL FSON_GET(fgmres, "InnerBufferSize",maxit_precond)
-		CALL FSON_GET(fgmres, "MaxRestart",maxit)
-		CALL FSON_GET(fgmres, "Tolerance",misfit)
-		fgmres_ctl%misfit=misfit
-		fgmres_ctl%fgmres_maxit=maxit
-		fgmres_ctl%fgmres_buf=buf_length
-		fgmres_ctl%gmres_buf=maxit_precond
-	ENDFUNCTION
-	
-	FUNCTION IS_IMPLEMENTED(problem) RESULT(RES)
-			CHARACTER(len=*),INTENT(IN)::problem
-			LOGICAL::RES
-			INTEGER::I
-			RES=.TRUE.
-			DO I=1,MIN(SIZE(PROBLEM_NAMES),NOT_IMPLEMENTED)
-				IF (TRIM(problem)==TRIM(PROBLEM_NAMES(I))) RETURN
-			ENDDO
+    SUBROUTINE LOAD_FREQUENCIES_FROM_LIST(input_data,freqs)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        REAL(DP),INTENT(INOUT),ALLOCATABLE::freqs(:)
+        REAL(Double_P),ALLOCATABLE::tmp(:)
+        TYPE(FSON_VALUE), POINTER :: check
+        INTEGER:: Nfreq
+        IF (ALLOCATED(freqs)) DEALLOCATE(freqs)
+        
+        CALL FSON_GET(input_data, "Frequencies",check)
+        IF (ASSOCIATED(check)) THEN
+            CALL FSON_GET(check, "",tmp)
+            Nfreq=SIZE(tmp)
+            ALLOCATE(freqs(Nfreq))
+            freqs=tmp
+            DEALLOCATE(tmp)
+            RETURN
+        ENDIF
+        CALL FSON_GET(input_data, "Periods",check)
+        IF (ASSOCIATED(check)) THEN
+            CALL FSON_GET(check, "",tmp)
+            Nfreq=SIZE(tmp)
+            ALLOCATE(freqs(Nfreq))
+            freqs=R_ONE/tmp
+            DEALLOCATE(tmp)
+            RETURN
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_FREQUENCIES_FROM_SOURCES(freqs,input_data)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        REAL(DP),INTENT(INOUT),ALLOCATABLE::freqs(:)
+        TYPE(FSON_VALUE), POINTER :: tmp
+        TYPE(FSON_VALUE), POINTER :: check1,check2
+        REAL(Double_P)::f
+        INTEGER:: Nfreq,I
+        IF (ALLOCATED(freqs))    DEALLOCATE(freqs)
+
+        CALL FSON_GET(input_data, "Sources",tmp)
+        Nfreq=FSON_VALUE_COUNT(tmp)
+        ALLOCATE(freqs(Nfreq))
+        DO I=1,Nfreq
+            check1=>FSON_VALUE_GET(tmp, I)
+            CALL FSON_GET(check1, "Frequency",check2)
+            IF (ASSOCIATED(check2)) THEN
+                CALL FSON_GET(check2, "",f)
+                freqs(I)=f
+                CYCLE
+            ENDIF
+            CALL FSON_GET(check1, "Period",check2)
+            IF (ASSOCIATED(check2)) THEN
+                CALL FSON_GET(check2, "",f)
+                freqs(I)=R_ONE/f
+                CYCLE
+            ENDIF
+            CALL LOGGER("Something wrong with frequencies")
+            STOP
+        ENDDO
+    ENDSUBROUTINE
+
+    FUNCTION Load_FGMRES_Ctl(input_data) RESULT(fgmres_ctl)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
+
+        TYPE(FSON_VALUE), POINTER :: fgmres
+        INTEGER :: buf_length,maxit,maxit_precond
+        REAL(Double_P)::misfit
+        CALL FSON_GET(input_data, "FGMRES",fgmres)
+        CALL FSON_GET(fgmres, "OuterBufferSize",buf_length)
+        CALL FSON_GET(fgmres, "InnerBufferSize",maxit_precond)
+        CALL FSON_GET(fgmres, "MaxRestart",maxit)
+        CALL FSON_GET(fgmres, "Tolerance",misfit)
+        fgmres_ctl%misfit=misfit
+        fgmres_ctl%fgmres_maxit=maxit
+        fgmres_ctl%fgmres_buf=buf_length
+        fgmres_ctl%gmres_buf=maxit_precond
+    ENDFUNCTION
+    
+    FUNCTION IS_IMPLEMENTED(problem) RESULT(RES)
+            CHARACTER(len=*),INTENT(IN)::problem
+            LOGICAL::RES
+            INTEGER::I
+            RES=.TRUE.
+            DO I=1,MIN(SIZE(PROBLEM_NAMES),NOT_IMPLEMENTED)
+                IF (TRIM(problem)==TRIM(PROBLEM_NAMES(I))) RETURN
+            ENDDO
 !-------------------- TESTS-------------------------------------!
-			SELECT CASE(trim(problem))
-				CASE ("TEST")
-					RES=.TRUE.
-				CASE DEFAULT
-					RES=.FALSE.
-			ENDSELECT
+            SELECT CASE(trim(problem))
+                CASE ("TEST")
+                    RES=.TRUE.
+                CASE DEFAULT
+                    RES=.FALSE.
+            ENDSELECT
 
-	ENDFUNCTION
+    ENDFUNCTION
 
 
-	SUBROUTINE MK_DIR(dirname) 
-		CHARACTER(len=*,KIND=C_CHAR),INTENT(IN)::dirname
-		INTERFACE
-		  FUNCTION MKDIR(PATH,MODE) BIND(C,NAME="mkdir")
-		    USE ISO_C_BINDING
-		    INTEGER(C_INT) :: MKDIR
-		    CHARACTER(KIND=C_CHAR,LEN=1) :: PATH(*)
-		    INTEGER(C_INT16_T), VALUE :: MODE
-		  END FUNCTION MKDIR
-		END INTERFACE
-		INTEGER(C_INT)::ERR
-		ERR = MKDIR(dirname, int(o'760',c_int16_t))
-	ENDSUBROUTINE
+    SUBROUTINE MK_DIR(dirname) 
+        CHARACTER(len=*,KIND=C_CHAR),INTENT(IN)::dirname
+        INTERFACE
+          FUNCTION MKDIR(PATH,MODE) BIND(C,NAME="mkdir")
+            USE ISO_C_BINDING
+            INTEGER(C_INT) :: MKDIR
+            CHARACTER(KIND=C_CHAR,LEN=1) :: PATH(*)
+            INTEGER(C_INT16_T), VALUE :: MODE
+          END FUNCTION MKDIR
+        END INTERFACE
+        INTEGER(C_INT)::ERR
+        ERR = MKDIR(dirname, int(o'760',c_int16_t))
+    ENDSUBROUTINE
 
 
 END MODULE
