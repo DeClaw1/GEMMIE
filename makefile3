@@ -48,6 +48,7 @@ $(error "Error in the autogeneration of the dependences")
 
 endif
 
+
 all: $(fobjs)  
 	$(FC) $(OPTS)   $(fobjs)  -o test  $(LIBS)
 	echo "DONE!!"
@@ -59,6 +60,8 @@ $(fobjs):	makefile3
 
 
 include $(DEPS)
+
+include include/Radial/templates/mk_by_templates
 
 
 %.o : %.f90 

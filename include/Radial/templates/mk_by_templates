@@ -1,0 +1,36 @@
+include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_T_INC.F90: include/Radial/templates/template_double_large_n
+	 sed "s/#NAME#/LAT_T/g" $< >$@
+include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_T_HERMIT_INC.F90: include/Radial/templates/template_double_small_sn2
+	 sed "s/#NAME#/LAT_T/g" $< >$@
+include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_P_INC.F90: include/Radial/templates/template_double_large_n
+	 sed "s/#NAME#/LAT_P/g" $< >$@
+include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_P_HERMIT_INC.F90: include/Radial/templates/template_double_small_sn2
+	 sed "s/#NAME#/LAT_P/g" $< >$@
+include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_Z_INC.F90: include/Radial/templates/template_double_large_n
+	 sed "s/#NAME#/LAT_Z/g" $< >$@
+include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_Z_HERMIT_INC.F90: include/Radial/templates/template_double_small_sn2
+	 sed "s/#NAME#/LAT_Z/g" $< >$@
+include/Radial/Double/DOUBLE_SMALL_KR_G_ZZ_INC.F90: include/Radial/templates/template_double_large_n
+	 sed "s/#NAME#/ZZ/g" $< >$@
+include/Radial/Double/DOUBLE_SMALL_SN_G_ZZ_HERMIT_INC.F90: include/Radial/templates/template_double_small_sn2
+	 sed "s/#NAME#/ZZ/g" $< >$@
+include/Radial/Single/SINGLE_SMALL_SN_1_INC.F90 : include/Radial/templates/template_single_small_sn
+	 sed "s/#N#/1/g" $< > $@
+include/Radial/Single/SINGLE_LARGE_N_1_INC.F90 : include/Radial/templates/template_single_large_n
+	 sed "s/#N#/1/g" $< > $@
+include/Radial/Single/SINGLE_SMALL_SN_2_INC.F90 : include/Radial/templates/template_single_small_sn
+	 sed "s/#N#/2/g" $< > $@
+include/Radial/Single/SINGLE_LARGE_N_2_INC.F90 : include/Radial/templates/template_single_large_n
+	 sed "s/#N#/2/g" $< > $@
+include/Radial/Single/SINGLE_SMALL_SN_3_INC.F90 : include/Radial/templates/template_single_small_sn
+	 sed "s/#N#/3/g" $< > $@
+include/Radial/Single/SINGLE_LARGE_N_3_INC.F90 : include/Radial/templates/template_single_large_n
+	 sed "s/#N#/3/g" $< > $@
+include/Radial/Single/SINGLE_SMALL_SN_4_INC.F90 : include/Radial/templates/template_single_small_sn
+	 sed "s/#N#/4/g" $< > $@
+include/Radial/Single/SINGLE_LARGE_N_4_INC.F90 : include/Radial/templates/template_single_large_n
+	 sed "s/#N#/4/g" $< > $@
+include/Radial/Single/SINGLE_SMALL_SN_5_INC.F90 : include/Radial/templates/template_single_small_sn
+	 sed "s/#N#/5/g" $< > $@
+include/Radial/Single/SINGLE_LARGE_N_5_INC.F90 : include/Radial/templates/template_single_large_n
+	 sed "s/#N#/5/g" $< > $@
