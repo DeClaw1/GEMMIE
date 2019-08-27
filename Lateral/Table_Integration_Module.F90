@@ -10,11 +10,14 @@ MODULE  TABLE_INTEGRATION_MODULE
     USE NEWTON_COTES_INTEGRATION_MODULE
     USE HORNER_SCHEME_MODULE
     IMPLICIT NONE
+
+
     REAL(DP),PARAMETER::GEOM_STEP=1.090507732665258e0_DP**2
 
     REAL(DP),PARAMETER::LOG_GEOM_STEP=LOG(GEOM_STEP)
     INTEGER,PARAMETER :: QUADRATURE_ORDER=13
 
+    REAL(DP),PARAMETER::X_CHANGE=0.5_DP
 
     INTEGER::K_series=0
     INTERFACE FILL_TABLE
@@ -39,6 +42,17 @@ MODULE  TABLE_INTEGRATION_MODULE
         COMPLEX(DP),ALLOCATABLE::F(:,:)
         COMPLEX(DP)::D2(2)
     ENDTYPE
+
+    TYPE TABLE_FUNC2
+        REAL(DP)::d0=-R_ONE
+        INTEGER::N=-1
+        INTEGER::M=-1
+        REAL(DP),ALLOCATABLE::X(:)
+        COMPLEX(DP),ALLOCATABLE::F_sin(:,:)
+        COMPLEX(DP),ALLOCATABLE::F_cos(:,:)
+        COMPLEX(DP)::D2(2)
+    ENDTYPE
+
     TYPE LOCAL_POL
         REAL(DP)::x1,x2
         COMPLEX(DP)::F(0:3)
@@ -56,6 +70,8 @@ MODULE  TABLE_INTEGRATION_MODULE
             REAL(DP)::RES
         ENDFUNCTION
     ENDINTERFACE
+
+
 CONTAINS
     !#define USE_SPLINE	
     FUNCTION CREATE_TABLE(d,M) RESULT(RES)
@@ -80,6 +96,17 @@ CONTAINS
         ALLOCATE(RES%F(0:M,0:RES%N-1))
     ENDFUNCTION
 
+    FUNCTION CREATE_TABLE3(d,M) RESULT(RES)
+        REAL(DP),INTENT(IN)::d
+        INTEGER,INTENT(IN)::M
+        TYPE(TABLE_FUNC2)::RES
+        CALL CREATE_INTERVALS2(d,RES%X)
+        RES%d0=d
+        RES%N=SIZE(RES%X)-1
+        RES%M=M
+        ALLOCATE(RES%F_sin(0:M,0:RES%N-1))
+        ALLOCATE(RES%F_cos(0:M,0:RES%N-1))
+    ENDFUNCTION
 
     SUBROUTINE CREATE_INTERVALS(d0,X)
         REAL(DP),INTENT(IN)::d0
@@ -243,6 +270,51 @@ CONTAINS
             ELSE
                 FT%F(:,I)=S
             ENDIF
+        ENDDO
+
+    ENDSUBROUTINE
+
+    SUBROUTINE FILL_TABLE_SINCOS(FC,FT,A,COR_FUNC,COR_FUNC2)
+        COMPLEX(DP),INTENT(IN)::FC(1:)
+        TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
+        COMPLEX(DP),OPTIONAL,INTENT(IN)::A
+        PROCEDURE(ASSYMP_MOMENTS),POINTER,INTENT(IN)::COR_FUNC
+        PROCEDURE(ASSYMP_MOMENTS10),POINTER,OPTIONAL,INTENT(IN)::COR_FUNC2
+        REAL(DP)::W(SIZE(FC),0:FT%M)
+        COMPLEX(DP)::S(0:FT%M)
+        COMPLEX(DP)::MM(0:5)
+        REAL(DP)::Y(LBOUND(FT%X,1):UBOUND(FT%X,1))
+        COMPLEX(DP)::C(0:10)
+        INTEGER::I,J,N,M,NF,I0
+        N=FT%N
+        M=FT%M
+        NF=SIZE(FC)
+        I0=LBOUND(FT%X,1)
+        Y=R_ONE-R_TWO*FT%X**2
+
+        DO I=0,N-1
+            CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(I),FT%X(I+1),NF,M,W)
+            DO J=0,M
+                S(J)=SUM(FC*W(:,J))
+            ENDDO
+            MM=COR_FUNC(FT%X(I),FT%X(I+1))
+            S=MM(0:M)*A+S
+            FT%F_sin(:,I)=MOMENTS_TO_LEG_COEFFS(S,FT%X(I),FT%X(I+1))
+            IF (FT%X(I+1)>=X_CHANGE) EXIT
+        ENDDO
+
+        DO I=N-1,I0,-1
+            W=PROCESS_LEG_POLS_TYPE1(Y(I+1),Y(I),NF,FT%M)
+            DO J=0,M
+                S(J)=SUM(FC*W(:,J))
+            ENDDO
+            IF (PRESENT(A)) THEN
+                C=A*COR_FUNC2(FT%X(I),FT%X(I+1))
+                FT%F_cos(:,I)=S+C(0:FT%M)
+            ELSE
+                FT%F_cos(:,I)=S
+            ENDIF
+            IF (FT%X(I)<=X_CHANGE) EXIT
         ENDDO
 
     ENDSUBROUTINE
@@ -477,6 +549,31 @@ CONTAINS
         ELSE
             K1=MIN(K,FT%M)
             RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F(0:K1,I),x,FT%X(I),FT%X(I+1))
+        ENDIF
+    ENDFUNCTION
+
+    ELEMENTAL FUNCTION CALCULATE_BY_TABLE2(FT,x,K) RESULT(RES)
+        TYPE(TABLE_FUNC2),INTENT(IN)::FT
+        REAL(DP),INTENT(IN)::x
+        INTEGER,OPTIONAL,INTENT(IN)::K
+        COMPLEX(DP)::RES
+        INTEGER::I,K1
+        REAL(DP)::y,y1,y2
+        I=GET_POSITION(x,FT%d0)
+
+        IF (I<LBOUND(FT%X,1)) THEN
+            !			STOP
+        ENDIF
+       
+        K1=FT%M
+        IF (PRESENT(K))  K1=MIN(K1,K)
+        IF (X<X_CHANGE) THEN
+            RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_sin(0:K1,I),x,FT%X(I),FT%X(I+1))
+        ELSE
+            y=R_ONE-R_TWO*x**2
+            y1=R_ONE-R_TWO*FT%X(I+1)**2
+            y2=R_ONE-R_TWO*FT%X(I)**2
+            RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_cos(:,I),y,y1,y2)
         ENDIF
     ENDFUNCTION
 

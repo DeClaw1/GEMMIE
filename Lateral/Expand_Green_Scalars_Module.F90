@@ -303,7 +303,7 @@ CONTAINS
             g=x2/x1 
             g1=g**2-R_ONE
             log_g=LOG(g)
-            log_x=LOG(x2)
+            log_x=LOG(x1)
 
             RES(0) = ((1.E+0_DP*2.E+0_DP-1.E+0_DP*2.E+0_DP*g&
                 &**2)*log_x-1.E+0_DP*2.E+0_DP*g**2*log_g)/g1
