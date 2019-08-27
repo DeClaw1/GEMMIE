@@ -6,7 +6,7 @@ endif
 FC=gfortran
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O0 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable
+	OPTS=-g -O0 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors -Wno-unused-parameter
 #	-Wno-tabs  
 #	-ffpe-trap=zero,underflow,overflow,denormal
 else
@@ -35,9 +35,9 @@ $(warning "All fortran source files from current directory and subdirectories  w
 
 endif
 
-EXCLUDE_SRC=
+EXCLUDE_SRC= Radial/Exponential_Integral_Module.F90
 
-MAIN_PROG=./tester.f90
+MAIN_PROG=./tester.F90
 DEPS=auto_deps
 
 fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) -e $(EXCLUDE_SRC)  -t $(MAIN_PROG) -o $(DEPS) )
@@ -48,11 +48,12 @@ $(error "Error in the autogeneration of the dependences")
 
 endif
 
-all: $(fobjs) tester.F90
-	$(FC) $(OPTS)  tester.F90  $(fobjs)  -o test  $(LIBS)
+all: $(fobjs)  
+	$(FC) $(OPTS)   $(fobjs)  -o test  $(LIBS)
 	echo "DONE!!"
 
 
+$(fobjs):	makefile3
 
 # USE-based dependencies
 
