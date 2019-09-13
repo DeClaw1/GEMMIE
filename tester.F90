@@ -42,14 +42,13 @@ PROGRAM TEST
     PROCEDURE(ASSYMP_MOMENTS10),POINTER::COR_FUNC2=>GP_ASSYMP_EXPANSION_COS
 
     TYPE(TABLE_FUNC)::G_LAT_P_TABLE
-    TYPE(TABLE_FUNC)::G_LAT_P_TABLE_T(3)
-    TYPE(TABLE_FUNC2)::G_LAT_P_TABLE_T2
     TYPE(TABLE_FUNC)::G_LAT_T_TABLE
     TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
     TYPE(TABLE_FUNC)::G_ZZ_TABLE
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
-
+    
+    CALL LOGGER("GEMMIE BUILD FROM "//__TIME__//__DATE__)
 
     input_data => fson_parse(trim("test.json"))
     CALL Load_Background(input_data,sigma,r)
@@ -61,8 +60,6 @@ PROGRAM TEST
     CALL LOGGER("PREPARE BKG")
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
     CALL LOGGER("PREPARE ANOMALY")
-    !   PRINT*,Anomaly%Layers(1)%Spherical_Layer%sigma
-    !   PRINT*,Anomaly%Layers(4)%Spherical_Layer%sigma
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
             &s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
             &Rj1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rj1,&
@@ -82,13 +79,6 @@ PROGRAM TEST
         !       READ*,NNN
         NNN=-1
         t=PI/180.0_DP!/R_TWO
-        !G_LAT_P_TABLE=CREATE_TABLE(t,3)
-        !       C1=PROCESS_LEG_POLS_TYPE2(t,N-10)
-        !       C1=PROCESS_LEG_POLS_TYPE2(t*4.0_DP,N-10)-C1
-        !       C0=PROCESS_LEG_POLS_TYPE1(R_ONE-t,R_ONE,N-10,2)
-        !B_int=GET_DOUBLE_INTEGRATTION_COEFFS_SAME_DIRECTION(R_ZERO,t,R_ZERO,t,R_HALF,R_ZERO,t,N-10)
-        !B_1d=GET_DOUBLE_INTEGRATTION_ALONG_PHI(R_ZERO,t,R_ZERO,t,[HALF_PI-t,HALF_PI],[HALF_PI-t,HALF_PI],N-10)
-        !B_2d=GET_DOUBLE_QUADRUPLE_INTEGRATION_ANGLES([t,R_ZERO],[t,R_ZERO],[HALF_PI-t,HALF_PI],[HALF_PI-t,HALF_PI],N-10)
 
         phi_s=[R_ZERO,t]
         phi_r=[R_ZERO,t]!+15.0_DP*t
@@ -180,15 +170,12 @@ PROGRAM TEST
         !   ENDDO
         PRINT*,"%",s
 
-        G_LAT_P_TABLE=CREATE_TABLE2(s/320.0_DP,3)
-        G_LAT_P_TABLE_T2=CREATE_TABLE3(s/320.0_DP,3)
+        G_LAT_P_TABLE = CREATE_TABLE(s/320.0_DP,3)
+        G_LAT_T_TABLE = CREATE_TABLE(s/320.0_DP,3)
+        G_LAT_Z_TABLE = CREATE_TABLE(s/320.0_DP,3)
+        G_LAT_Z_TABLE = CREATE_TABLE(s/320.0_DP,3)
 
-        G_LAT_T_TABLE=CREATE_TABLE2(s/20.0_DP,3)
         PRINT*,"%",G_LAT_P_TABLE%X(G_LAT_P_TABLE%N-1:)
-        !G_LAT_P_TABLE=CREATE_TABLE(t,3)
-        !G_LAT_T_TABLE=CREATE_TABLE(t,3)
-
-        G_LAT_P_TABLE_T=G_LAT_P_TABLE
         !GpA=C_ZERO
 !        GPA=0
         tmp2=C_ZERO
@@ -202,11 +189,10 @@ PROGRAM TEST
         !#define NOT_TABLE
 #ifndef NOT_TABLE
 
-        CALL FILL_TABLE(Gp1,GpA/PI4,COR_FUNC,G_LAT_P_TABLE)
-        CALL FILL_TABLE_COS(Gp1,G_LAT_P_TABLE_T(1),GpA/PI4,COR_FUNC2)
-        CALL FILL_TABLE_SINCOS(Gp1,G_LAT_P_TABLE_T2,GpA/PI4,COR_FUNC,COR_FUNC2)
+        CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4,COR_FUNC,COR_FUNC2)
+        CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
         !       CALL FILL_TABLE(Gp1,G_LAT_P_TABLE)
-        CALL FILL_TABLE_GENERAL(Gt1,G_LAT_T_TABLE)
+!        CALL FILL_TABLE_GENERAL(Gt1,G_LAT_T_TABLE)
 #endif
         dx=(R_ONE)/NP
         PRINT*,"%", GEOM_STEP, G_LAT_P_TABLE%N
@@ -217,21 +203,8 @@ PROGRAM TEST
             !           ST=C_ZERO
             x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
 
-            !PRINT*,x,CALCULATE_BY_TABLE(G_LAT_P_TABLE,x)
-            !   PRINT*,x,-4.0_DP*x*CALCULATE_BY_TABLE(G_LAT_P_TABLE_T(1),x)-R_TWO*GpA/PI4/x,&
-            !   & CALCULATE_BY_TABLE(G_LAT_P_TABLE_T(3),x)-R_TWO*GpA/PI4/x,&
-            !       &CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE_T(2),x)-R_TWO*GpA/PI4/x,&
-            !           PRINT*,x,-4.0_DP*x*CALCULATE_BY_TABLE(G_LAT_P_TABLE_T(1),x)-R_TWO*GpA/PI4/x,&
-            !               CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE_T(2),x)-R_TWO*GpA/PI4/x,&   
-            !               -4.0_DP*x*CALCULATE_BY_TABLE(G_LAT_P_TABLE_T(3),x)-R_TWO*GpA/PI4/x,&    
-            !       &   CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)
-            tmp1=CALCULATE_BY_TABLE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
-            tmp2=GpA*(-LOG(x)*R_TWO-R_ONE)/PI4
-            PRINT*,x,&
-                    ABS(CALCULATE_BY_TABLE_COS(G_LAT_P_TABLE_T(1),x)/tmp1-C_ONE),&
-                    ABS(CALCULATE_BY_TABLE2(G_LAT_P_TABLE_T2,x)/tmp1-C_ONE)
-          !  PRINT*,x,CALCULATE_BY_TABLE_DERIVATIVE_COS(G_LAT_P_TABLE_T(1),x),&
-           !     &CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)/x/(-4.0_DP)
+            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
+            PRINT*,x,tmp2
         ENDDO
         STOP
 
@@ -297,7 +270,7 @@ PROGRAM TEST
             ENDDO
         ENDDO
         CALL LOGGER("DONE")
-        PRINT*,"% K:",K_series
+!        PRINT*,"% K:",K_series
         STOP 
         !       CALL FILL_TABLE(YY,Gp1,Gtt)
 

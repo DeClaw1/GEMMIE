@@ -1,9 +1,84 @@
 MODULE  SPLINE_MODULE
     USE PRECISION_CONTROL_MODULE
     IMPLICIT NONE
+    INTERFACE FIT_BY_LEG_BASED_SPLINE
+        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_FIXED_RATIO
+        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_ANY_RATIO
+    ENDINTERFACE
+
 CONTAINS
+    SUBROUTINE CREATE_LEG_BASED_SPLINE_FIXED_RATIO(g,N,F)
+        EXTERNAL ZGESV
+        REAL(DP),INTENT(IN)::g
+        INTEGER,INTENT(IN)::N
+        COMPLEX(DP),INTENT(INOUT)::F(1:4,N)
+        COMPLEX(DP)::A(2*N,2*N),B(2*N)
+        COMPLEX(DP),PARAMETER::ODD_ROW(4)=[3.0_DP,6.0_DP,17.0_DP,17.0_DP]
+        COMPLEX(DP),PARAMETER::EVEN_ROW(4)=[1.0_DP,1.0_DP,-1.0_DP,1.0_DP]
+        INTEGER::I,K,N2
+        INTEGER::IPIV(2*N),INFO
+        A=0.0_DP
+        K=0
+        N2=2*N
+        DO I=1,N-1
+            A(2*I,K+1:K+4)=EVEN_ROW
+            A(2*I+1,K+1:K+4)=ODD_ROW
+            A(2*I+1,K+3)=3.0_DP*g
+            A(2*I+1,K+4)=-6.0_DP*g
+            K=K+2
+        ENDDO
+        A(1,2)=1.0_DP
+        A(N2,N2)=1.0_DP
+        B(1)=F(4,1)
+        DO I=1,N-1
+            B(2*I)=F(1,I+1)-F(1,I)-F(2,I+1)-F(2,I)
+            B(2*I+1)=F(2,I+1)*g-F(2,I)
+        ENDDO
+        B(N2)=F(4,N)
+        CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+        F(3,:)=B(1:N2:2)
+        F(4,:)=B(2:N2:2)
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_LEG_BASED_SPLINE_ANY_RATIO(X,N,F)
+        EXTERNAL ZGESV
+        REAL(DP),INTENT(IN)::X(0:N)
+        INTEGER,INTENT(IN)::N
+        COMPLEX(DP),INTENT(INOUT)::F(1:4,N)
+        COMPLEX(DP)::A(2*N,2*N),B(2*N)
+        COMPLEX(DP),PARAMETER::ODD_ROW(4)=[3.0_DP,6.0_DP,17.0_DP,17.0_DP]
+        COMPLEX(DP),PARAMETER::EVEN_ROW(4)=[1.0_DP,1.0_DP,-1.0_DP,1.0_DP]
+        INTEGER::I,K,N2
+        REAL(DP)::g
+        INTEGER::IPIV(2*N),INFO
+        A=0.0_DP
+        K=0
+        N2=2*N
+        A(1,2)=1.0_DP
+        A(N2,N2)=1.0_DP
+        B(1)=F(4,1)
+        B(N2)=F(4,N)
+        DO I=1,N-1
+            g=(X(I)-X(I-1))/(X(I+1)-X(I))
+            A(2*I,K+1:K+4)=EVEN_ROW
+            A(2*I+1,K+1:K+4)=ODD_ROW
+            A(2*I+1,K+3)=3.0_DP*g
+            A(2*I+1,K+4)=-6.0_DP*g
+            K=K+2
+            B(2*I)=F(1,I+1)-F(1,I)-F(2,I+1)-F(2,I)
+            B(2*I+1)=F(2,I+1)*g-F(2,I)
+        ENDDO
+
+        CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+        F(3,:)=B(1:N2:2)
+        F(4,:)=B(2:N2:2)
+    ENDSUBROUTINE
+
+
+
     ! Resulting polynomials are stored  as ones in local Legendre basis
-    FUNCTION CREATE_SPLINE(xi,yi,bctype,bcval) RESULT(RES) 
+    FUNCTION CREATE_SPLINE(xi,yi,bctype,bcval) RESULT(RES)
+        EXTERNAL ZGESV,ZGBSV 
         ! Returns parameters c defining cubic spline interpolating x-y data xi, yi, with
         ! boundary conditions specified by bcytpe, bcvals
         REAL(DP), INTENT(IN):: xi(1:)        ! x values of data
