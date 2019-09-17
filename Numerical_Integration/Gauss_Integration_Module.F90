@@ -11,11 +11,14 @@ MODULE GAUSS_INTEGRATION_MODULE
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_2D
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_3D
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_4D
+        MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_2D_POLAR
     ENDINTERFACE
 
 
 
     PUBLIC:: GET_GAUSS_WEIGHTS_NODES, GET_GAUSS_NODES_NUMBER
+    PUBLIC:: GET_GAUSS_WEIGHTS_NODES_2D_POLAR
+    PUBLIC:: GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC
     PUBLIC::NODES_NUMBER
 CONTAINS
     FUNCTION GET_GAUSS_NODES_NUMBER(N) RESULT(RES)
@@ -53,6 +56,76 @@ CONTAINS
             Y(I,:)=y1+(X0+1.0_DP)*ly
         ENDDO
     ENDSUBROUTINE
+
+    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D_POLAR(x0,y0,x1,x2,y1,y2,Nphi,Nrho,X,Y,W)
+        REAL(DP),INTENT(IN)::x0,y0,x1,x2,y1,y2
+        INTEGER,INTENT(IN)::Nphi,Nrho
+        REAL(DP),INTENT(OUT)::X(Nrho,Nphi,4),Y(Nrho,Nphi,4),W(Nrho,Nphi,4)
+        REAL(DP),PARAMETER::PI=3.1415926535897932384626433832795029_DP
+        REAL(DP),PARAMETER::PI2=1.5707963267948966192313216916397514_DP
+        REAL(DP)::Phi(Nphi),Rho(Nrho), Wphi(Nphi),Wrho(Nrho)
+        INTEGER::I,N
+        REAL(DP)::lx,ly,p
+        REAL(DP)::alpha1, alpha2,  rho_max
+        alpha1=ATAN2_SMOOTH(y2-y0,x2-x0)
+        alpha2=ATAN2_SMOOTH(y2-y0,x1-x0)
+        CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
+        DO I=1, Nphi
+            rho_max=(y2-y0)/SIN(Phi(I))
+            CALL GET_GAUSS_WEIGHTS_NODES(0.0_DP,rho_max,Rho,Wrho)
+            X(:,I,1)=x0+Rho*COS(Phi(I))
+            Y(:,I,1)=y0+Rho*SIN(Phi(I))
+            W(:,I,1)=Wrho*Wphi(I)*Rho
+        ENDDO
+        alpha1=alpha2
+        alpha2=ATAN2_SMOOTH(y1-y0,x1-x0)
+        CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
+        DO I=1, Nphi
+            rho_max=-(x0-x1)/COS(Phi(I))
+            CALL GET_GAUSS_WEIGHTS_NODES(0.0_DP,rho_max,Rho,Wrho)
+            X(:,I,2)=x0+Rho*COS(Phi(I))
+            Y(:,I,2)=y0+Rho*SIN(Phi(I))
+            W(:,I,2)=Wrho*Wphi(I)*Rho
+        ENDDO
+        alpha1=alpha2
+        alpha2=ATAN2_SMOOTH(y1-y0,x2-x0)
+        CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
+        DO I=1, Nphi
+            rho_max=-(y0-y1)/SIN(Phi(I))
+            CALL GET_GAUSS_WEIGHTS_NODES(0.0_DP,rho_max,Rho,Wrho)
+            X(:,I,3)=x0+Rho*COS(Phi(I))
+            Y(:,I,3)=y0+Rho*SIN(Phi(I))
+            W(:,I,3)=Wrho*Wphi(I)*Rho
+        ENDDO
+        alpha1=alpha2
+        alpha2=ATAN2_SMOOTH(y2-y0,x2-x0)+PI*2.0_DP
+        CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
+        DO I=1, Nphi
+            rho_max=(x2-x0)/COS(Phi(I))
+            CALL GET_GAUSS_WEIGHTS_NODES(0.0_DP,rho_max,Rho,Wrho)
+            X(:,I,4)=x0+Rho*COS(Phi(I))
+            Y(:,I,4)=y0+Rho*SIN(Phi(I))
+            W(:,I,4)=Wrho*Wphi(I)*Rho
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(x0,y0,c,x1,x2,y1,y2,Nphi,Nrho,X,Y,W)
+        REAL(DP),INTENT(IN)::x0,y0,x1,x2,y1,y2,c
+        INTEGER,INTENT(IN)::Nphi,Nrho
+        REAL(DP),INTENT(OUT)::X(Nrho,Nphi,4),Y(Nrho,Nphi,4),W(Nrho,Nphi,4)
+        CALL GET_GAUSS_WEIGHTS_NODES_2D_POLAR(x0,y0,x1,x2,y0+c*(y1-y0),y0+c*(y2-y0),Nphi,Nrho,X,Y,W)
+        Y=y0+(Y-y0)/c
+        W=W/c
+    ENDSUBROUTINE
+
+    FUNCTION ATAN2_SMOOTH(y,x) RESULT(RES)
+        REAL(DP),INTENT(IN)::y,x
+        REAL(DP)::RES
+        REAL(DP)::DOUBLE_PI=6.2831853071795864769252867665590058_DP
+        RES=ATAN2(y,x)
+        IF (RES<0) RES=RES+DOUBLE_PI
+    ENDFUNCTION
+
 
     SUBROUTINE GET_GAUSS_WEIGHTS_NODES_3D(x1p,x2p,x3p,X,W)
         REAL(DP),INTENT(IN)::x1p(2),x2p(2),x3p(2)
@@ -202,7 +275,8 @@ CONTAINS
             CALL LOAD_NODES(x1024,X)
             CALL LOAD_WEIGHTS(w1024,W)
         CASE DEFAULT
-            STOP
+            PRINT*,"Number of nodes:", M
+            STOP "Unsupported number of nodes for Gauss quadratures"
         ENDSELECT
     ENDSUBROUTINE
     SUBROUTINE LOAD_NODES(X,Xout)
