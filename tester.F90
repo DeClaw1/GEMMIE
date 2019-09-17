@@ -11,10 +11,14 @@ PROGRAM TEST
     USE LATERAL_DATA_TYPES_MODULE   
     USE GLOBAL_LATERAL_INTEGRATION_2D_MODULE
     USE TABLE_INTEGRATION_MODULE
-    USE INTEGRATE_SINGULARITY_MODULE
+!    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
-    INTEGER,PARAMETER::N=50000
+    INTEGER,PARAMETER::N=200000
     INTEGER,PARAMETER::NP=10000
+
+    INTEGER,PARAMETER::Ngauss=256
+
+
     REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
     TYPE(FSON_VALUE), POINTER :: input_data
     INTEGER::I,J,I1
@@ -30,6 +34,7 @@ PROGRAM TEST
     COMPLEX(DP)::MM3(0:3),MM4(0:4),MM5(0:5),GpA,ST(3)
     COMPLEX(DP)::SS0(0:2),Q0,Q1,SS1(0:2),F0(0:NP,2),FF,F(1:N),Q2(3),Q4(3),DF0(0:Np)
     COMPLEX(DP)::Gp1(1:N-10),GG(1:N-10,4)
+    COMPLEX(DP)::Gp2(1:N-10)
     COMPLEX(DP)::Gt1(1:N-10),G3(1:N-10),G4(1:N-10),tmp
     COMPLEX(DP),ALLOCATABLE::Gtt(:,:)
     COMPLEX(DP)::tmp1,tmp2,tmp3
@@ -38,17 +43,15 @@ PROGRAM TEST
     TYPE(ANOMALY_SHAPE_TYPE)::Anomaly_Shape
     TYPE(CELL_RECV_TRIG_DATA)::CR
     INTEGER::NNN
-    PROCEDURE(ASSYMP_MOMENTS),POINTER::COR_FUNC=>GP_ASSYMP_MOMENTS2
-    PROCEDURE(ASSYMP_MOMENTS10),POINTER::COR_FUNC2=>GP_ASSYMP_EXPANSION_COS
-
     TYPE(TABLE_FUNC)::G_LAT_P_TABLE
+    TYPE(TABLE_FUNC)::G_LAT_P_TABLE2
     TYPE(TABLE_FUNC)::G_LAT_T_TABLE
     TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
     TYPE(TABLE_FUNC)::G_ZZ_TABLE
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
     
-    CALL LOGGER("GEMMIE BUILD FROM "//__TIME__//__DATE__)
+    CALL LOGGER("GEMMIE BUILD FROM "//__TIME__//" "//__DATE__)
 
     input_data => fson_parse(trim("test.json"))
     CALL Load_Background(input_data,sigma,r)
@@ -105,6 +108,7 @@ PROGRAM TEST
 
         !   CALL CALCULATE_MOMENT_COEFFS_MANY2(x1,x2,N-10,5,MC)
         GpA=G_LAT_P_ASSYMPTOTIC(r0,s,sigma1)
+
         SS1=0
         SS0=0
         F0=C_ZERO
@@ -170,10 +174,11 @@ PROGRAM TEST
         !   ENDDO
         PRINT*,"%",s
 
-        G_LAT_P_TABLE = CREATE_TABLE(s/320.0_DP,3)
-        G_LAT_T_TABLE = CREATE_TABLE(s/320.0_DP,3)
-        G_LAT_Z_TABLE = CREATE_TABLE(s/320.0_DP,3)
-        G_LAT_Z_TABLE = CREATE_TABLE(s/320.0_DP,3)
+        G_LAT_P_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
+        G_LAT_P_TABLE2 = CREATE_TABLE(s,3,Ngauss,t,t)
+        G_LAT_T_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
+        G_LAT_Z_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
+        G_ZZ_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
 
         PRINT*,"%",G_LAT_P_TABLE%X(G_LAT_P_TABLE%N-1:)
         !GpA=C_ZERO
@@ -188,8 +193,10 @@ PROGRAM TEST
 #endif
         !#define NOT_TABLE
 #ifndef NOT_TABLE
-
-        CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4,COR_FUNC,COR_FUNC2)
+        
+        CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
+        Gp2=0
+        CALL FILL_TABLE(Gp2,G_LAT_P_TABLE2,GpA/PI4)
         CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
         !       CALL FILL_TABLE(Gp1,G_LAT_P_TABLE)
 !        CALL FILL_TABLE_GENERAL(Gt1,G_LAT_T_TABLE)
@@ -201,12 +208,12 @@ PROGRAM TEST
         DO J=0,NP
             !           PRINT*,"=============== "
             !           ST=C_ZERO
-            x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
+        !    x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
 
-            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
-            PRINT*,x,tmp2
+       !     tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
+         !   PRINT*,x,tmp2
         ENDDO
-        STOP
+      !  STOP
 
         !       tmp1=INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
         !       tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
@@ -219,26 +226,28 @@ PROGRAM TEST
 
         CALL LOGGER("Test1")
         PRINT*,"%",N
-        DO I1=45,45
+        DO I1=0,0
             theta_r(1)=I1*t
             theta_r(2)=I1*t+t
-            DO I=I1,I1+45,5
-                DO J=0,20,20
+            DO I=I1,I1,1
+                DO J=0,0,1
                     theta_s(1)=I*t
                     theta_s(2)=I*t+t
                     phi_s(1)=t*J
                     phi_s(2)=t*J+t
 #ifndef NOT_TABLE
-                    tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,20)
+                    tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
                     !               tmp=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
-                    tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,20)
+                    tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
 #endif
                     !           IF (IsNan(real(tmp2))) THEN
-                    !#define TERM_WISE
+#define TERM_WISE
 #ifdef TERM_WISE
                     CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
                         &theta_s(1),theta_s(2),phi_s(1),phi_s(2))
                     CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
+
+
                     tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
 
 
@@ -246,23 +255,17 @@ PROGRAM TEST
 #else
                     tmp1=C_ONE
 #endif
-                    tmp3=GpA/PI4*(&
-                        &INTEGRATE_LOG_DTHETA_ALONG_PHI1(SUM(phi_r)*R_HALF&
-                        &,SUM(theta_r)*R_HALF,phi_s,theta_s)&
-                        &-INTEGRATE_LOG_DTHETA_ALONG_PHI_THETA1(SUM(phi_r)*R_HALF&
-                        &,SUM(theta_r)*R_HALF,phi_s,theta_s)&
-                        &)
-                    !tmp1=tmp1+tmp2
-                    !               ENDIF
+                    tmp3=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE2,SUM(phi_r)*R_HALF,&
+                            &SUM(theta_r)*R_HALF,phi_s,theta_s,MIN(4*Ngauss,1024))
 #ifndef NOT_TABLE
-                    !tmp2=tmp2+tmp3         
+!                    tmp2=tmp2+tmp3         
 #endif  
 
 #ifdef TERM_WISE
                     tmp1=tmp1+tmp3              
 #endif
 
-                    PRINT*,I,J,tmp2,tmp1,ABS(tmp2/tmp1-R_ONE)
+                    PRINT*,I1,I-I1,J,tmp2,tmp1,ABS(tmp2/tmp1-R_ONE)
                     !       PRINT*,ABS(tmp2/tmp-R_ONE)
                     !           ENDIF
                     !   PRINT*,I1*t+t*R_HALF,I*t+t*R_HALF,J*t+t*R_HALF,tmp1+tmp2

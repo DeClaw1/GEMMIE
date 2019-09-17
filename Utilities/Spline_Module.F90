@@ -41,35 +41,62 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_LEG_BASED_SPLINE_ANY_RATIO(X,N,F)
-        EXTERNAL ZGESV
-        REAL(DP),INTENT(IN)::X(0:N)
+        EXTERNAL ZGESV, ZGBSV
         INTEGER,INTENT(IN)::N
+        REAL(DP),INTENT(IN)::X(0:N)
         COMPLEX(DP),INTENT(INOUT)::F(1:4,N)
-        COMPLEX(DP)::A(2*N,2*N),B(2*N)
+        COMPLEX(DP)::AB(7,2*N),B(2*N)
         COMPLEX(DP),PARAMETER::ODD_ROW(4)=[3.0_DP,6.0_DP,17.0_DP,17.0_DP]
         COMPLEX(DP),PARAMETER::EVEN_ROW(4)=[1.0_DP,1.0_DP,-1.0_DP,1.0_DP]
+        COMPLEX(DP),PARAMETER::ODD_COL(7)=[0.0_DP,0.0_DP, 0.0_DP,  -1.0_DP,   17.0_Dp, 1.0_DP, 3.0_DP ]
+        COMPLEX(DP),PARAMETER::EVEN_COL(7)=[0.0_DP,0.0_DP, 1.0_DP,  17.0_DP,   1.0_Dp, 6.0_DP, 0.0_DP ]
         INTEGER::I,K,N2
         REAL(DP)::g
         INTEGER::IPIV(2*N),INFO
-        A=0.0_DP
+        AB=0.0_DP
         K=0
         N2=2*N
-        A(1,2)=1.0_DP
-        A(N2,N2)=1.0_DP
-        B(1)=F(4,1)
-        B(N2)=F(4,N)
-        DO I=1,N-1
+
+        AB(5,1)=0.0_DP
+        AB(6,1)=1.0_DP
+        AB(7,1)=3.0_DP
+
+        AB(4,2)=1.0_DP
+        AB(5,2)=1.0_DP
+        AB(6,2)=6.0_DP
+
+
+        DO I=1,N-2 
             g=(X(I)-X(I-1))/(X(I+1)-X(I))
-            A(2*I,K+1:K+4)=EVEN_ROW
-            A(2*I+1,K+1:K+4)=ODD_ROW
-            A(2*I+1,K+3)=3.0_DP*g
-            A(2*I+1,K+4)=-6.0_DP*g
-            K=K+2
+            AB(:,2*I+1)=ODD_COL
+            AB(5,2*I+1)=3.0_DP*g
+            AB(:,2*I+2)=EVEN_COL
+            AB(4,2*I+2)=-6.0_DP*g
+
             B(2*I)=F(1,I+1)-F(1,I)-F(2,I+1)-F(2,I)
             B(2*I+1)=F(2,I+1)*g-F(2,I)
         ENDDO
 
-        CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+        g=(X(N-1)-X(N-2))/(X(N)-X(N-1))
+
+        AB(3,2*N-1)=0.0_DP
+        AB(4,2*N-1)=-1.0_DP
+        AB(5,2*N-1)=3.0_DP*g
+        AB(6,2*N-1)=0.0_DP
+
+        AB(3,2*N)=1.0_DP
+        AB(4,2*N)=-6.0_DP*g
+        AB(5,2*N)=1.0_DP
+
+        B(2*N-2)=F(1,N)-F(1,N-1)-F(2,N)-F(2,N-1)
+        B(2*N-1)=F(2,N)*g-F(2,N-1)
+
+
+        B(1)=F(4,1)
+        B(N2)=F(4,N)
+
+        CALL ZGBSV(N2, 2, 2, 1, AB, 7, IPIV, B, N2, info)
+
         F(3,:)=B(1:N2:2)
         F(4,:)=B(2:N2:2)
     ENDSUBROUTINE

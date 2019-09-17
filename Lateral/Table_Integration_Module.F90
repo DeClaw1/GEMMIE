@@ -13,7 +13,7 @@ MODULE  TABLE_INTEGRATION_MODULE
     PRIVATE
 
 
-    REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(SQRT(1.090507732665258e0_DP)))
+    REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(SQRT(SQRT(SQRT(1.090507732665258e0_DP)))))
     !REAL(DP),PARAMETER::GEOM_STEP=1.090507732665258e0_DP
 
     REAL(DP),PARAMETER::LOG_GEOM_STEP=LOG(GEOM_STEP)
@@ -36,7 +36,7 @@ MODULE  TABLE_INTEGRATION_MODULE
         REAL(DP)::d0=-R_ONE
         INTEGER::N=-1
         INTEGER::M=-1
-        COMPLEX(DP)::CORR_MULT=R_ZERO
+        COMPLEX(DP)::CORR_MULT=C_ZERO
         REAL(DP),ALLOCATABLE::X(:)
         REAL(DP),ALLOCATABLE::Y(:)
         COMPLEX(DP),ALLOCATABLE::F_sin(:,:)
@@ -214,26 +214,24 @@ CONTAINS
         REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
         INTEGER,INTENT(IN)::K
         COMPLEX(DP)::RES
-        REAL(DP)::X(K),W(K)
+        REAL(DP)::X(K,2),W(K,2)
         REAL(DP)::gammas(K)
         COMPLEX(DP)::F(K),c(K)
         COMPLEX(DP)::S(2)
         INTEGER::I
-        CALL GET_GAUSS_WEIGHTS_NODES(&
-                &theta_s(1),theta_s(2),X,W)
-        RES=(D_NAN,D_NAN)
+       IF (theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
+           CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),phi_s(1),K,X(:,1),W(:,1))
+           CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),phi_s(2),K,X(:,2),W(:,2))
+       ELSE
+            CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1),theta_s(2),X(:,1),W(:,1))
+            W(:,2)=W(:,1)
+            X(:,2)=X(:,1)
+        ENDIF
         DO I=1,2
-            gammas=GET_ANGLE_SIN_HALF(theta_r,X,phi_r,phi_s(I))
-
-            IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) THEN
-                K_series=K_series+1
-                RETURN
-            ENDIF
-
-
-            c=GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta_r,X,phi_r,phi_s(I))/gammas/R_TWO
+            gammas=GET_ANGLE_SIN_HALF(theta_r,X(:,I),phi_r,phi_s(I))
+            c=GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta_r,X(:,I),phi_r,phi_s(I))/gammas/R_TWO
             F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
-            S(I)=SUM(c*F*W)
+            S(I)=SUM(c*F*W(:,I))
         ENDDO
         RES=(S(2)-S(1))/SIN(theta_r)
     ENDFUNCTION
@@ -257,27 +255,30 @@ CONTAINS
             REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
             INTEGER,INTENT(IN)::K
             COMPLEX(DP)::RES
-            REAL(DP)::X(K),W(K)
+            REAL(DP)::X(K,2),W(K,2)
             REAL(DP)::gammas(K,2)
             COMPLEX(DP)::F(K),c(K)
             COMPLEX(DP)::S(2)
-            REAL(DP)::X1,X2
             INTEGER::I,J,I1,I2
-            CALL GET_GAUSS_WEIGHTS_NODES(&
-                    &phi_s(1),phi_s(2),X,W)
+           IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) ) THEN
+               CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(1),K,X(:,1),W(:,1))
+               gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
+               CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(2),K,X(:,2),W(:,2))
+               gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
+           ELSE
+               CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1),phi_s(2),X(:,1),W(:,1))
+               X(:,2)=X(:,1)
+               W(:,2)=W(:,1)
+               gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
+               gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
+           ENDIF
 
             RES=C_ZERO
-            RES=(D_NAN,D_NAN)
-            gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X)
-            gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X)
-            IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
-            X1=MINVAL(gammas)
-            X2=MAXVAL(gammas)
             DO I=1,2
-                c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X)/gammas(:,I)/R_TWO
+                c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X(:,I))/gammas(:,I)/R_TWO
                 F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas(:,I))
                 F=F-2.0_DP/gammas(:,I)*FT%CORR_MULT
-                S(I)=SUM(c*F*W)*SIN(theta_s(I))
+                S(I)=SUM(c*F*W(:,I))*SIN(theta_s(I))
             ENDDO
             RES=(S(2)-S(1))
         ENDFUNCTION
@@ -299,18 +300,13 @@ CONTAINS
                 CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                         phi_s(1),phi_s(2),K/2,K/2,Y,X,W)
             ELSE
-                CALL GET_NEWTON_COTES_WEIGHTS_NODES(&
+                CALL GET_GAUSS_WEIGHTS_NODES(&
                         &phi_s(1),phi_s(2),&
                         &theta_s(1),theta_s(2),X,Y,W)
             ENDIF
 
             RES=C_ZERO
-            RES=(D_NAN,D_NAN)
             gammas=GET_ANGLE_SIN_HALF(theta_r,Y,phi_r,X)
-            X1=MINVAL(gammas)
-            PRINT*,"X1",X1
-            IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
-            X2=MAXVAL(gammas)
             c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,Y,phi_r,X)/gammas/R_TWO*COS(Y)
             F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
             F=F-2.0_DP/gammas*FT%CORR_MULT

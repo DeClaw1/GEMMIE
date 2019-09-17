@@ -11,14 +11,16 @@ MODULE GAUSS_INTEGRATION_MODULE
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_2D
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_3D
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_4D
-        MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_2D_POLAR
     ENDINTERFACE
 
 
 
     PUBLIC:: GET_GAUSS_WEIGHTS_NODES, GET_GAUSS_NODES_NUMBER
     PUBLIC:: GET_GAUSS_WEIGHTS_NODES_2D_POLAR
+    PUBLIC:: GET_GAUSS_WEIGHTS_NODES_1D_POLAR
     PUBLIC:: GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC
+    PUBLIC:: GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X
+    PUBLIC:: GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y
     PUBLIC::NODES_NUMBER
 CONTAINS
     FUNCTION GET_GAUSS_NODES_NUMBER(N) RESULT(RES)
@@ -54,6 +56,68 @@ CONTAINS
         DO I=1,N
             X(:,I)=x1+(X0+1.0_DP)*lx
             Y(I,:)=y1+(X0+1.0_DP)*ly
+        ENDDO
+    ENDSUBROUTINE
+
+
+
+    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_3D(x1p,x2p,x3p,X,W)
+        REAL(DP),INTENT(IN)::x1p(2),x2p(2),x3p(2)
+        REAL(DP),INTENT(OUT)::X(:,:,:,:),W(:,:,:)
+        REAL(DP)::X0(SIZE(X,1)),W0(SIZE(W,1))
+        INTEGER::I,J,N
+        REAL(DP)::l(3),p
+        CALL GET_GAUSS_WEIGHTS_NODES(X0,W0)
+        l(1)=(x1p(2)-x1p(1))*0.5_DP
+        l(2)=(x2p(2)-x2p(1))*0.5_DP
+        l(3)=(x3p(2)-x3p(1))*0.5_DP
+        p=PRODUCT(l)
+        N=SIZE(W,1)
+        DO I=1,N
+            DO J=1,N
+                W(:,J,I)=W0*W0(J)*W0(I)*p
+            ENDDO
+        ENDDO
+
+        DO I=1,N
+            DO J=1,N
+                X(:,J,I,1)=x1p(1)+(X0+1.0_DP)*l(1)
+                X(J,:,I,2)=x2p(1)+(X0+1.0_DP)*l(2)
+                X(J,I,:,3)=x3p(1)+(X0+1.0_DP)*l(3)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_4D(x1p,x2p,x3p,x4p,X,W)
+        REAL(DP),INTENT(IN)::x1p(2),x2p(2),x3p(2),x4p(2)
+        REAL(DP),INTENT(OUT)::X(:,:,:,:,:),W(:,:,:,:)
+        REAL(DP)::X0(SIZE(X,1)),W0(SIZE(W,1))
+        INTEGER::I,J,K,N
+        REAL(DP)::l(4),p
+        CALL GET_GAUSS_WEIGHTS_NODES(X0,W0)
+        l(1)=(x1p(2)-x1p(1))*0.5_DP
+        l(2)=(x2p(2)-x2p(1))*0.5_DP
+        l(3)=(x3p(2)-x3p(1))*0.5_DP
+        l(4)=(x4p(2)-x4p(1))*0.5_DP
+        p=PRODUCT(l)
+        N=SIZE(W,1)
+        DO I=1,N
+            DO J=1,N
+                DO K=1,N
+                    W(:,K,J,I)=W0*W0(K)*W0(J)*W0(I)*p
+                ENDDO
+            ENDDO
+        ENDDO
+
+        DO I=1,N
+            DO J=1,N
+                DO K=1,N
+                    X(:,K,J,I,1)=x1p(1)+(X0+1.0_DP)*l(1)
+                    X(K,:,J,I,2)=x2p(1)+(X0+1.0_DP)*l(2)
+                    X(K,J,:,I,3)=x3p(1)+(X0+1.0_DP)*l(3)
+                    X(K,J,I,:,4)=x4p(1)+(X0+1.0_DP)*l(4)
+                ENDDO
+            ENDDO
         ENDDO
     ENDSUBROUTINE
 
@@ -117,7 +181,40 @@ CONTAINS
         Y=y0+(Y-y0)/c
         W=W/c
     ENDSUBROUTINE
+    
+    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_1D_POLAR(x0,y0,x1,x2,y2,Nphi,X,W)
+        REAL(DP),INTENT(IN)::x0,y0,x1,x2,y2
+        INTEGER,INTENT(IN)::Nphi
+        REAL(DP),INTENT(OUT)::X(Nphi),W(Nphi)
+        REAL(DP)::Phi(Nphi), Wphi(Nphi)
+        INTEGER::I,N
+        REAL(DP)::lx,ly,p
+        REAL(DP)::alpha(2),alpha1, alpha2,  rho_max
+        alpha1=ATAN2_SMOOTH(y2-y0,x2-x0)
+        alpha2=ATAN2_SMOOTH(y2-y0,x1-x0)
+        alpha(1)=MIN(alpha1,alpha2)
+        alpha(2)=MAX(alpha1,alpha2)
+        CALL GET_GAUSS_WEIGHTS_NODES(alpha(1),alpha(2),Phi,Wphi)
+        X=x0+(y2-y0)/TAN(Phi)
+        W=Wphi*ABS(y2-y0)*2.0_DP/(1.0_DP-COS(2.0_DP*Phi))
+    ENDSUBROUTINE
 
+    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(x0,y0,c,x1,x2,y2,Nphi,X,W)
+        REAL(DP),INTENT(IN)::x0,y0,x1,x2,y2,c
+        INTEGER,INTENT(IN)::Nphi
+        REAL(DP),INTENT(OUT)::X(Nphi),W(Nphi)
+        CALL GET_GAUSS_WEIGHTS_NODES_1D_POLAR(x0,y0,x1,x2,y0+c*(y2-y0),Nphi,X,W)
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y(x0,y0,c,x1,x2,y2,Nphi,X,W)
+        REAL(DP),INTENT(IN)::x0,y0,x1,x2,y2,c
+        INTEGER,INTENT(IN)::Nphi
+        REAL(DP),INTENT(OUT)::X(Nphi),W(Nphi)
+        CALL GET_GAUSS_WEIGHTS_NODES_1D_POLAR(x0,y0,x0+c*(x1-x0),x0+c*(x2-x0),y2,Nphi,X,W)
+        X=x0+(X-x0)/c
+        W=W/c
+    ENDSUBROUTINE
+    
     FUNCTION ATAN2_SMOOTH(y,x) RESULT(RES)
         REAL(DP),INTENT(IN)::y,x
         REAL(DP)::RES
@@ -125,67 +222,6 @@ CONTAINS
         RES=ATAN2(y,x)
         IF (RES<0) RES=RES+DOUBLE_PI
     ENDFUNCTION
-
-
-    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_3D(x1p,x2p,x3p,X,W)
-        REAL(DP),INTENT(IN)::x1p(2),x2p(2),x3p(2)
-        REAL(DP),INTENT(OUT)::X(:,:,:,:),W(:,:,:)
-        REAL(DP)::X0(SIZE(X,1)),W0(SIZE(W,1))
-        INTEGER::I,J,N
-        REAL(DP)::l(3),p
-        CALL GET_GAUSS_WEIGHTS_NODES(X0,W0)
-        l(1)=(x1p(2)-x1p(1))*0.5_DP
-        l(2)=(x2p(2)-x2p(1))*0.5_DP
-        l(3)=(x3p(2)-x3p(1))*0.5_DP
-        p=PRODUCT(l)
-        N=SIZE(W,1)
-        DO I=1,N
-            DO J=1,N
-                W(:,J,I)=W0*W0(J)*W0(I)*p
-            ENDDO
-        ENDDO
-
-        DO I=1,N
-            DO J=1,N
-                X(:,J,I,1)=x1p(1)+(X0+1.0_DP)*l(1)
-                X(J,:,I,2)=x2p(1)+(X0+1.0_DP)*l(2)
-                X(J,I,:,3)=x3p(1)+(X0+1.0_DP)*l(3)
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE GET_GAUSS_WEIGHTS_NODES_4D(x1p,x2p,x3p,x4p,X,W)
-        REAL(DP),INTENT(IN)::x1p(2),x2p(2),x3p(2),x4p(2)
-        REAL(DP),INTENT(OUT)::X(:,:,:,:,:),W(:,:,:,:)
-        REAL(DP)::X0(SIZE(X,1)),W0(SIZE(W,1))
-        INTEGER::I,J,K,N
-        REAL(DP)::l(4),p
-        CALL GET_GAUSS_WEIGHTS_NODES(X0,W0)
-        l(1)=(x1p(2)-x1p(1))*0.5_DP
-        l(2)=(x2p(2)-x2p(1))*0.5_DP
-        l(3)=(x3p(2)-x3p(1))*0.5_DP
-        l(4)=(x4p(2)-x4p(1))*0.5_DP
-        p=PRODUCT(l)
-        N=SIZE(W,1)
-        DO I=1,N
-            DO J=1,N
-                DO K=1,N
-                    W(:,K,J,I)=W0*W0(K)*W0(J)*W0(I)*p
-                ENDDO
-            ENDDO
-        ENDDO
-
-        DO I=1,N
-            DO J=1,N
-                DO K=1,N
-                    X(:,K,J,I,1)=x1p(1)+(X0+1.0_DP)*l(1)
-                    X(K,:,J,I,2)=x2p(1)+(X0+1.0_DP)*l(2)
-                    X(K,J,:,I,3)=x3p(1)+(X0+1.0_DP)*l(3)
-                    X(K,J,I,:,4)=x4p(1)+(X0+1.0_DP)*l(4)
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE GET_GAUSS_WEIGHTS_NODES_0(X,W) 
         REAL(DP),INTENT(OUT)::X(:)
