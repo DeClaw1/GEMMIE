@@ -13,7 +13,7 @@ MODULE  TABLE_INTEGRATION_MODULE
     PRIVATE
 
 
-    REAL(DP),PARAMETER::GEOM_STEP=SQRT((SQRT(1.090507732665258e0_DP)))
+    REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(SQRT(1.090507732665258e0_DP)))
     !REAL(DP),PARAMETER::GEOM_STEP=1.090507732665258e0_DP
 
     REAL(DP),PARAMETER::LOG_GEOM_STEP=LOG(GEOM_STEP)
@@ -36,11 +36,11 @@ MODULE  TABLE_INTEGRATION_MODULE
         REAL(DP)::d0=-R_ONE
         INTEGER::N=-1
         INTEGER::M=-1
+        COMPLEX(DP)::CORR_MULT=R_ZERO
         REAL(DP),ALLOCATABLE::X(:)
         REAL(DP),ALLOCATABLE::Y(:)
         COMPLEX(DP),ALLOCATABLE::F_sin(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos(:,:)
-        COMPLEX(DP)::D2(2)
     ENDTYPE
 
     PUBLIC:: TABLE_FUNC,CREATE_TABLE,FILL_TABLE
@@ -54,18 +54,23 @@ MODULE  TABLE_INTEGRATION_MODULE
 CONTAINS
 
 
-    FUNCTION CREATE_TABLE(d,M) RESULT(RES)
-        REAL(DP),INTENT(IN)::d
-        INTEGER,INTENT(IN)::M
+    FUNCTION CREATE_TABLE(s,M,N,dtheta,dphi) RESULT(RES)
+        REAL(DP),INTENT(IN)::s
+        INTEGER,INTENT(IN)::M,N
+        REAL(DP)::dtheta,dphi
         TYPE(TABLE_FUNC)::RES
+        REAL(DP)::d
+        d=GET_TABLE_X1(s,N,dtheta,dphi)
         CALL CREATE_INTERVALS(d,RES%X)
-        RES%d0=d
+        RES%d0=RES%X(1)
         RES%N=SIZE(RES%X)-1
         ALLOCATE(RES%Y(0:RES%N))
         RES%Y=R_ONE-R_TWO*RES%X(RES%N:0:-1)**2
         RES%M=M
         ALLOCATE(RES%F_sin(0:M,0:RES%N-1))
         ALLOCATE(RES%F_cos(0:M,0:RES%N-1))
+        RES%F_sin=R_ZERO
+        RES%F_cos=R_ZERO
     ENDFUNCTION
 
 
@@ -74,63 +79,86 @@ CONTAINS
         REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
         INTEGER::N,I
         REAL(DP)::y
-        N=INT(-(LOG(d0/R_TWO))/LOG_GEOM_STEP)+2
+        N=INT(-(LOG(d0))/LOG_GEOM_STEP)+2
         ALLOCATE(X(0:N))
         X(0)=R_ZERO
-        X(1)=d0/R_TWO
-        DO I=2,N-1
-            X(I)=X(I-1)*GEOM_STEP
-        ENDDO
         X(N)=R_ONE
+        DO I=N-1,1,-1
+            X(I)=X(I+1)/GEOM_STEP
+        ENDDO
     ENDSUBROUTINE
 
 
-    SUBROUTINE FILL_TABLE(FC,FT,A,COR_FUNC,COR_FUNC2)
+    FUNCTION GET_TABLE_X1(s,N,dtheta,dphi) RESULT(RES)
+        REAL(DP),INTENT(IN)::s,dtheta,dphi
+        INTEGER,INTENT(IN)::N
+        REAL(DP)::RES
+        REAL(DP)::X(N,N),W(N,N),Y(N,N)
+        REAL(DP)::gammas(N,N)
+        CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(dtheta/R_TWO,dphi/R_TWO,SIN(dtheta/R_TWO),R_ZERO,dtheta,&
+                R_ZERO,dtheta,N/2,N/2,Y,X,W)
+        gammas=GET_ANGLE_SIN_HALF(dtheta/R_TWO,Y,dphi/R_TWO,X)
+        RES=MIN(MINVAL(gammas)/R_TWO,s/100.0_DP)
+
+    ENDFUNCTION
+
+
+    ELEMENTAL FUNCTION GET_POSITION(x,d0) RESULT(RES)
+        REAL(DP),INTENT(IN)::x,d0
+        INTEGER::RES
+        RES=0
+        IF (x<d0) RETURN
+        RES=INT(-(LOG(d0/x))/LOG_GEOM_STEP)+1
+    ENDFUNCTION
+
+
+
+
+    SUBROUTINE FILL_TABLE(FC,FT,A)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(TABLE_FUNC),INTENT(INOUT)::FT
         COMPLEX(DP),OPTIONAL,INTENT(IN)::A
-        PROCEDURE(ASSYMP_MOMENTS),POINTER,OPTIONAL,INTENT(IN)::COR_FUNC
-        PROCEDURE(ASSYMP_MOMENTS10),POINTER,OPTIONAL,INTENT(IN)::COR_FUNC2
-        REAL(DP)::W(SIZE(FC),0:FT%M)
-        COMPLEX(DP)::S(0:FT%M)
-        COMPLEX(DP)::MM(0:5)
-        COMPLEX(DP)::C(0:10)
+        REAL(DP)::W(SIZE(FC),0:3)
+        COMPLEX(DP)::S(0:3)
         INTEGER::I,J,N,M,NF,I1
         INTEGER::I_sin,I_cos
         N=FT%N
-        M=FT%M
         NF=SIZE(FC)
         I_sin=-1
         I_cos=-1
-
+        IF (PRESENT(A)) FT%CORR_MULT=A
         DO I=0,N-1
-            CALL CALCULATE_MOMENT_COEFFS_MANY2(FT%X(I),FT%X(I+1),NF,M,W)
+            IF ( (I==0) .OR. FT%X(I)>=X_CHANGE*GEOM_STEP ) THEN
+                W=CALCULATE_MOMENTS_COEFFS(FT%X(I),FT%X(I+1),NF,3)
+                M=3
+            ELSE
+                W(:,0:1)=CALCULATE_MOMENTS_COEFFS(FT%X(I),FT%X(I+1),NF,1)
+                M=1
+            ENDIF
             DO J=0,M
                 S(J)=SUM(FC*W(:,J))
             ENDDO
-            IF (PRESENT(A)) THEN
-                MM=COR_FUNC(FT%X(I),FT%X(I+1))
-                S=MM(0:M)*A+S
-            ENDIF
-            FT%F_sin(:,I)=MOMENTS_TO_LEG_COEFFS(S,FT%X(I),FT%X(I+1))
+            FT%F_sin(0:M,I)=MOMENTS_TO_LEG_COEFFS(S(0:M),FT%X(I),FT%X(I+1))
             I_sin=I
             IF (FT%X(I)>=X_CHANGE*GEOM_STEP) EXIT
         ENDDO
 
         CALL FIT_BY_LEG_BASED_SPLINE(FT%X(0:I_sin+1),I_sin+1,FT%F_sin(:,0:I_sin))
-        
+
         DO I=0,N-1
             I1=N-I
-            W=PROCESS_LEG_POLS_TYPE1(FT%Y(I),FT%Y(I+1),NF,FT%M)
+            IF ( I==0 .OR. FT%X(I1-1)<X_CHANGE/GEOM_STEP) THEN
+                W=PROCESS_LEG_POLS_TYPE1(FT%Y(I),FT%Y(I+1),NF,3)
+                M=3
+            ELSE
+                W(:,0:1)=PROCESS_LEG_POLS_TYPE1(FT%Y(I),FT%Y(I+1),NF,1)
+                M=1
+            ENDIF
             DO J=0,M
                 S(J)=SUM(FC*W(:,J))
             ENDDO
-            IF (PRESENT(A)) THEN
-                C=A*COR_FUNC2(FT%X(I1-1),FT%X(I1))
-                S=S+C(0:FT%M)
-            ENDIF
-            FT%F_cos(:,I)=S
+            FT%F_cos(0:M,I)=S(0:M)
             I_cos=I
             IF (FT%X(I1-1)<X_CHANGE/GEOM_STEP) EXIT
         ENDDO
@@ -179,15 +207,7 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    ELEMENTAL FUNCTION GET_POSITION(x,d0) RESULT(RES)
-        REAL(DP),INTENT(IN)::x,d0
-        INTEGER::RES
-        RES=0
-        IF (x<d0/R_TWO) RETURN
-        RES=INT(-(LOG(d0/R_TWO/x))/LOG_GEOM_STEP)+1
-    ENDFUNCTION
 
-#define USE_GAUSS
     FUNCTION INTEGRATE_BY_TABLE_G_TT_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
         TYPE(TABLE_FUNC),INTENT(IN)::FT
         REAL(DP),INTENT(IN)::phi_r,theta_r
@@ -199,137 +219,124 @@ CONTAINS
         COMPLEX(DP)::F(K),c(K)
         COMPLEX(DP)::S(2)
         INTEGER::I
-#ifdef USE_GAUSS
         CALL GET_GAUSS_WEIGHTS_NODES(&
-#else
-            CALL GET_NEWTON_COTES_WEIGHTS_NODES(&
-#endif
                 &theta_s(1),theta_s(2),X,W)
-                RES=(D_NAN,D_NAN)
-                DO I=1,2
-                    gammas=GET_ANGLE_SIN_HALF(theta_r,X,phi_r,phi_s(I))
+        RES=(D_NAN,D_NAN)
+        DO I=1,2
+            gammas=GET_ANGLE_SIN_HALF(theta_r,X,phi_r,phi_s(I))
 
-                    IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) THEN
-                        K_series=K_series+1
-                        RETURN
-                    ENDIF
-
-
-                    c=GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta_r,X,phi_r,phi_s(I))/gammas/R_TWO
-                    F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
-                    S(I)=SUM(c*F*W)
-                ENDDO
-                RES=(S(2)-S(1))/SIN(theta_r)
-            ENDFUNCTION
+            IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) THEN
+                K_series=K_series+1
+                RETURN
+            ENDIF
 
 
-            FUNCTION INTEGRATE_BY_TABLE_G_PP_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
-                TYPE(TABLE_FUNC),INTENT(INOUT)::FT
-                REAL(DP),INTENT(IN)::phi_r,theta_r
-                REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
-                INTEGER,INTENT(IN)::K
-                COMPLEX(DP)::RES
-                COMPLEX(DP)::F1,F2
-                F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
-                F2=INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
-                RES=F1-F2
+            c=GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta_r,X,phi_r,phi_s(I))/gammas/R_TWO
+            F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
+            S(I)=SUM(c*F*W)
+        ENDDO
+        RES=(S(2)-S(1))/SIN(theta_r)
+    ENDFUNCTION
 
-            CONTAINS
-                FUNCTION INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
-                    TYPE(TABLE_FUNC),INTENT(INOUT)::FT
-                    REAL(DP),INTENT(IN)::phi_r,theta_r
-                    REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
-                    INTEGER,INTENT(IN)::K
-                    COMPLEX(DP)::RES
-                    REAL(DP)::X(K),W(K)
-                    REAL(DP)::gammas(K,2)
-                    COMPLEX(DP)::F(K),c(K)
-                    COMPLEX(DP)::S(2)
-                    REAL(DP)::X1,X2
-                    INTEGER::I,J,I1,I2
-#ifdef USE_GAUSS
-                    CALL GET_GAUSS_WEIGHTS_NODES(&
-#else
-                        CALL GET_NEWTON_COTES_WEIGHTS_NODES(&
-#endif
-                            &phi_s(1),phi_s(2),X,W)
 
-                            RES=C_ZERO
-                            RES=(D_NAN,D_NAN)
-                            gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X)
-                            gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X)
-                            IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
-                            X1=MINVAL(gammas)
-                            X2=MAXVAL(gammas)
-                            !P=GET_LOCAL_LEG(FT,X1,X2)
-                            !               CALL SET_LOCAL_SPLINE(FT,I1,I2,F_tmp(:,I1:I2))
-                            DO I=1,2
-                                c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X)/gammas(:,I)/R_TWO
-                                F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas(:,I))
-                                !F=CALCULATE_LOC_POL_DERIVATIVE(P,gammas(:,I))
-                                S(I)=SUM(c*F*W)*SIN(theta_s(I))
-                            ENDDO
-                            !               FT%F(:,I1:I2)=F_tmp(:,I1:I2)
-                            RES=(S(2)-S(1))
-                        ENDFUNCTION
+    FUNCTION INTEGRATE_BY_TABLE_G_PP_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
+        TYPE(TABLE_FUNC),INTENT(INOUT)::FT
+        REAL(DP),INTENT(IN)::phi_r,theta_r
+        REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
+        INTEGER,INTENT(IN)::K
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::F1,F2
+        F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
+        F2=INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
+        RES=F1-F2
 
-                        FUNCTION INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
-                            TYPE(TABLE_FUNC),INTENT(INOUT)::FT
-                            REAL(DP),INTENT(IN)::phi_r,theta_r
-                            REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
-                            INTEGER,INTENT(IN)::K
-                            COMPLEX(DP)::RES
-                            REAL(DP)::X(K,K),W(K,K),Y(K,K)
-                            REAL(DP)::gammas(K,K)
-                            COMPLEX(DP)::F(K,K),c(K,K)
-                            COMPLEX(DP)::S,F_tmp(0:3,1:FT%N)
-                            INTEGER::I1,I2
-                            INTEGER::I
-                            REAL(DP)::X1,X2
-#ifdef USE_GAUSS
-                            CALL GET_GAUSS_WEIGHTS_NODES(&
-#else
-                                CALL GET_NEWTON_COTES_WEIGHTS_NODES(&
-#endif
-                                    &phi_s(1),phi_s(2),&
-                                        &theta_s(1),theta_s(2),X,Y,W)
+    CONTAINS
+        FUNCTION INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
+            TYPE(TABLE_FUNC),INTENT(INOUT)::FT
+            REAL(DP),INTENT(IN)::phi_r,theta_r
+            REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
+            INTEGER,INTENT(IN)::K
+            COMPLEX(DP)::RES
+            REAL(DP)::X(K),W(K)
+            REAL(DP)::gammas(K,2)
+            COMPLEX(DP)::F(K),c(K)
+            COMPLEX(DP)::S(2)
+            REAL(DP)::X1,X2
+            INTEGER::I,J,I1,I2
+            CALL GET_GAUSS_WEIGHTS_NODES(&
+                    &phi_s(1),phi_s(2),X,W)
 
-                                    RES=C_ZERO
-                                    RES=(D_NAN,D_NAN)
-                                    gammas=GET_ANGLE_SIN_HALF(theta_r,Y,phi_r,X)
-                                    X1=MINVAL(gammas)
-                                    IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
-                                    X2=MAXVAL(gammas)
-                                    !   CALL SET_LOCAL_SPLINE(FT,I1,I2,F_tmp(:,I1:I2))
-                                    !   P=GET_LOCAL_LEG(FT,X1,X2)
-                                    c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,Y,phi_r,X)/gammas/R_TWO*COS(Y)
-                                    F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
+            RES=C_ZERO
+            RES=(D_NAN,D_NAN)
+            gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X)
+            gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X)
+            IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
+            X1=MINVAL(gammas)
+            X2=MAXVAL(gammas)
+            DO I=1,2
+                c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X)/gammas(:,I)/R_TWO
+                F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas(:,I))
+                F=F-2.0_DP/gammas(:,I)*FT%CORR_MULT
+                S(I)=SUM(c*F*W)*SIN(theta_s(I))
+            ENDDO
+            RES=(S(2)-S(1))
+        ENDFUNCTION
 
-                                    !F=CALCULATE_LOC_POL_DERIVATIVE(P,gammas)
-                                    !   FT%F(:,I1:I2)=F_tmp(:,I1:I2)
-                                    S=SUM(c*F*W)
-                                    RES=S
-                                ENDFUNCTION 
+        FUNCTION INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
+            TYPE(TABLE_FUNC),INTENT(INOUT)::FT
+            REAL(DP),INTENT(IN)::phi_r,theta_r
+            REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
+            INTEGER,INTENT(IN)::K
+            COMPLEX(DP)::RES
+            REAL(DP)::X(K,K),W(K,K),Y(K,K)
+            REAL(DP)::gammas(K,K)
+            COMPLEX(DP)::F(K,K),c(K,K)
+            COMPLEX(DP)::S,F_tmp(0:3,1:FT%N)
+            INTEGER::I1,I2
+            INTEGER::I
+            REAL(DP)::X1,X2
+            IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
+                CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
+                        phi_s(1),phi_s(2),K/2,K/2,Y,X,W)
+            ELSE
+                CALL GET_NEWTON_COTES_WEIGHTS_NODES(&
+                        &phi_s(1),phi_s(2),&
+                        &theta_s(1),theta_s(2),X,Y,W)
+            ENDIF
 
-                            ENDFUNCTION
+            RES=C_ZERO
+            RES=(D_NAN,D_NAN)
+            gammas=GET_ANGLE_SIN_HALF(theta_r,Y,phi_r,X)
+            X1=MINVAL(gammas)
+            PRINT*,"X1",X1
+            IF (MINVAL(gammas)<FT%d0 .AND. LBOUND(FT%X,1)>0) RETURN
+            X2=MAXVAL(gammas)
+            c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,Y,phi_r,X)/gammas/R_TWO*COS(Y)
+            F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
+            F=F-2.0_DP/gammas*FT%CORR_MULT
+            S=SUM(c*F*W)
+            RES=S
+        ENDFUNCTION 
 
-                            ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF(theta1,theta2,phi1,phi2) RESULT(RES)
-                                REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
-                                REAL(DP)::RES
-                                RES=SQRT(SIN((theta1-theta2)/2.0_DP)**2+SIN(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2)
-                            ENDFUNCTION
+    ENDFUNCTION
 
-                            ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta1,theta2,phi1,phi2) RESULT(RES)
-                                REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
-                                REAL(DP)::RES
-                                RES=SIN((theta1-theta2))/R_TWO+COS(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2
-                            ENDFUNCTION
-                            ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta1,theta2,phi1,phi2) RESULT(RES)
-                                REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
-                                REAL(DP)::RES
-                                RES=SIN(theta1)*SIN(theta2)*SIN((phi1-phi2))/2.0_DP
-                            ENDFUNCTION
+    ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF(theta1,theta2,phi1,phi2) RESULT(RES)
+        REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
+        REAL(DP)::RES
+        RES=SQRT(SIN((theta1-theta2)/2.0_DP)**2+SIN(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2)
+    ENDFUNCTION
+
+    ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta1,theta2,phi1,phi2) RESULT(RES)
+        REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
+        REAL(DP)::RES
+        RES=SIN((theta1-theta2))/R_TWO+COS(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2
+    ENDFUNCTION
+    ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta1,theta2,phi1,phi2) RESULT(RES)
+        REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
+        REAL(DP)::RES
+        RES=SIN(theta1)*SIN(theta2)*SIN((phi1-phi2))/2.0_DP
+    ENDFUNCTION
 
 
 
-                        END MODULE  TABLE_INTEGRATION_MODULE
+END MODULE  TABLE_INTEGRATION_MODULE
