@@ -13,10 +13,10 @@ PROGRAM TEST
     USE TABLE_INTEGRATION_MODULE
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
-    INTEGER,PARAMETER::N=200000
+    INTEGER,PARAMETER::N=50000
     INTEGER,PARAMETER::NP=10000
 
-    INTEGER,PARAMETER::Ngauss=256
+    INTEGER,PARAMETER::Ngauss=32
 
 
     REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
@@ -174,11 +174,11 @@ PROGRAM TEST
         !   ENDDO
         PRINT*,"%",s
 
-        G_LAT_P_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
-        G_LAT_P_TABLE2 = CREATE_TABLE(s,3,Ngauss,t,t)
-        G_LAT_T_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
-        G_LAT_Z_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
-        G_ZZ_TABLE = CREATE_TABLE(s,3,Ngauss,t,t)
+        G_LAT_P_TABLE = CREATE_TABLE(s,3,512,t,t)
+        G_LAT_P_TABLE2 = CREATE_TABLE(s,3,512,t,t)
+        G_LAT_T_TABLE = CREATE_TABLE(s,3,512,t,t)
+        G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,t,t)
+        G_ZZ_TABLE = CREATE_TABLE(s,3,512,t,t)
 
         PRINT*,"%",G_LAT_P_TABLE%X(G_LAT_P_TABLE%N-1:)
         !GpA=C_ZERO
@@ -226,7 +226,7 @@ PROGRAM TEST
 
         CALL LOGGER("Test1")
         PRINT*,"%",N
-        DO I1=0,0
+        DO I1=45,45
             theta_r(1)=I1*t
             theta_r(2)=I1*t+t
             DO I=I1,I1,1
@@ -256,7 +256,7 @@ PROGRAM TEST
                     tmp1=C_ONE
 #endif
                     tmp3=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE2,SUM(phi_r)*R_HALF,&
-                            &SUM(theta_r)*R_HALF,phi_s,theta_s,MIN(4*Ngauss,1024))
+                            &SUM(theta_r)*R_HALF,phi_s,theta_s,MIN(8*Ngauss,1024))
 #ifndef NOT_TABLE
 !                    tmp2=tmp2+tmp3         
 #endif  
