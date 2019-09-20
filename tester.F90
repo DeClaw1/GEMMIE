@@ -6,17 +6,17 @@ PROGRAM TEST
     USE LOAD_INPUT_MODULE
     USE LAYERED_MEDIA_MODULE
     USE EXPAND_GREEN_SCALARS_MODULE 
-    USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE DEBUG_UTILITIES
     USE LATERAL_DATA_TYPES_MODULE   
     USE GLOBAL_LATERAL_INTEGRATION_2D_MODULE
     USE TABLE_INTEGRATION_MODULE
+    USE DOUBLE_LATERAL_INTEGRATION_MODULE
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
     INTEGER,PARAMETER::N=50000
     INTEGER,PARAMETER::NP=10000
 
-    INTEGER,PARAMETER::Ngauss=32
+    INTEGER,PARAMETER::Ngauss=4
 
 
     REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
@@ -48,6 +48,11 @@ PROGRAM TEST
     TYPE(TABLE_FUNC)::G_LAT_T_TABLE
     TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
     TYPE(TABLE_FUNC)::G_ZZ_TABLE
+
+
+    TYPE (NODES_WEIGHTS_PHI_TYPE)::WN_phi
+    TYPE (NODES_WEIGHTS_THETA_TYPE)::WN_theta
+    REAL(DP),ALLOCATABLE::thetas(:)
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
     
@@ -63,6 +68,16 @@ PROGRAM TEST
     CALL LOGGER("PREPARE BKG")
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
     CALL LOGGER("PREPARE ANOMALY")
+    CALL LOGGER("START TEST")
+    ALLOCATE(thetas(0:180))
+    t=PI/180.0_DP!/R_TWO
+    DO I=0, 180
+        thetas(I)=I*t
+    ENDDO
+    WN_phi=PREPARE_PHI_WEIGHTS_NODES(t,0,179,8,2)
+    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,179,0,179,8,2)
+    PRINT*, SUM(WN_phi%delta_sin2), SUM(WN_theta%delta_sin2), SIZE(WN_theta%delta_sin2)
+    CALL LOGGER("FINISH TEST")
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
             &s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
             &Rj1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rj1,&
@@ -81,7 +96,6 @@ PROGRAM TEST
         b_bkg=C_ZERO
         !       READ*,NNN
         NNN=-1
-        t=PI/180.0_DP!/R_TWO
 
         phi_s=[R_ZERO,t]
         phi_r=[R_ZERO,t]!+15.0_DP*t
@@ -226,22 +240,31 @@ PROGRAM TEST
 
         CALL LOGGER("Test1")
         PRINT*,"%",N
-        DO I1=45,45
+        tmp3=0
+        DO I1=0,179
             theta_r(1)=I1*t
             theta_r(2)=I1*t+t
-            DO I=I1,I1,1
-                DO J=0,0,1
+            DO I=0,179,1
+                DO J=0,179,1
                     theta_s(1)=I*t
                     theta_s(2)=I*t+t
                     phi_s(1)=t*J
                     phi_s(2)=t*J+t
 #ifndef NOT_TABLE
-                    tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
+!                    tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
                     !               tmp=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
-                    tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
+!                    tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
+                !    tmp2=CALCULATE_G_PHI_PHI_DOUBLE(J,t,theta_s,theta_r,&
+                !           &G_LAT_T_TABLE,G_LAT_P_TABLE,8,1)
+                    tmp1=CALCULATE_G_PHI_PHI_DOUBLE2(J, I, I1,&
+                                    WN_phi,WN_theta,&
+                            &G_LAT_T_TABLE, G_LAT_P_TABLE)
+                        tmp3=tmp1+tmp3
+                  !  tmp1=CALCULATE_G_PHI_PHI_DOUBLE(0,t,theta_s,theta_r,&
+                  !         &G_LAT_T_TABLE,G_LAT_P_TABLE,64,64)
 #endif
                     !           IF (IsNan(real(tmp2))) THEN
-#define TERM_WISE
+!#define TERM_WISE
 #ifdef TERM_WISE
                     CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
                         &theta_s(1),theta_s(2),phi_s(1),phi_s(2))
@@ -253,25 +276,29 @@ PROGRAM TEST
 
                     tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
 #else
-                    tmp1=C_ONE
+                    !tmp1=C_ONE
 #endif
-                    tmp3=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE2,SUM(phi_r)*R_HALF,&
-                            &SUM(theta_r)*R_HALF,phi_s,theta_s,MIN(8*Ngauss,1024))
 #ifndef NOT_TABLE
 !                    tmp2=tmp2+tmp3         
 #endif  
 
 #ifdef TERM_WISE
+                    tmp3=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE2,SUM(phi_r)*R_HALF,&
+                            &SUM(theta_r)*R_HALF,phi_s,theta_s,MIN(8*Ngauss,1024))
                     tmp1=tmp1+tmp3              
 #endif
+                   ! IF ((ABS(tmp2/tmp1-R_ONE)>1d-3)) THEN
+!                        PRINT*,I1,I-I1,J,tmp1!,tmp2, ABS(tmp2/tmp1-R_ONE)
+                 !       STOP
+                  !  ENDIF
 
-                    PRINT*,I1,I-I1,J,tmp2,tmp1,ABS(tmp2/tmp1-R_ONE)
                     !       PRINT*,ABS(tmp2/tmp-R_ONE)
                     !           ENDIF
                     !   PRINT*,I1*t+t*R_HALF,I*t+t*R_HALF,J*t+t*R_HALF,tmp1+tmp2
                 ENDDO
             ENDDO
         ENDDO
+        print*, "%",tmp3
         CALL LOGGER("DONE")
 !        PRINT*,"% K:",K_series
         STOP 

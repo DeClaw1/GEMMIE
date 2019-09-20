@@ -39,7 +39,9 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL
     PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE
     PUBLIC:: MOMENTS_TO_LEG_COEFFS
-    
+   
+
+   PUBLIC::POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE 
 CONTAINS
     FUNCTION PROCESS_LEG_POLS_TYPE1(z1,z2,N,Ns) RESULT(C) !\eqref{def_C, calc_C}  (14), (15)
         INTEGER,INTENT(IN)::N,Ns
@@ -367,6 +369,33 @@ CONTAINS
         REAL(DP)::t
         t=R_ONE/N
         RES=(R_TWO-t)*P1+P2*(R_ONE-R_TWO*t)
+    ENDFUNCTION
+
+   PURE FUNCTION POL_LEG3_TO_POL_MONOM(A,x1,x2) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:3)
+        REAL(DP),INTENT(IN)::x1,x2
+        COMPLEX(DP)::RES(0:3)
+        REAL(DP)::l
+        l=x2-x1
+        RES(0)=(x1*(x1*((6.0_DP*a(2)-30.0_DP*a(3))*l-20.0_DP*a(3)*x1)+&
+                ((-12.0_DP*a(3))+6.0_DP*a(2)-2.0_DP*a(1))*l**2)+&
+                ((-a(3))+a(2)-a(1)+a(0))*l**3)/l**3
+        RES(1)=(x1*(60.0_DP*a(3)*x1+(60.0_DP*a(3)-12.0_DP*a(2))*l)+&
+            (12.0_DP*a(3)-6.0_DP*a(2)+2.0_DP*a(1))*l**2)/l**3
+        RES(2)=((6.0_DP*a(2)-30.0_DP*a(3))*l-60.0_DP*a(3)*x1)/l**3
+        RES(3)=(20.0_DP*a(3))/l**3
+    ENDFUNCTION
+
+    PURE FUNCTION HORNER_DERIVATIVE(A,x) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES
+        INTEGER::I,N
+        N=SIZE(A)-1
+        RES=C_ZERO
+        DO I=N,1,-1
+            RES=RES*x+A(I)*I
+        ENDDO
     ENDFUNCTION
 
 ENDMODULE  EXPAND_GREEN_SCALARS_MODULE

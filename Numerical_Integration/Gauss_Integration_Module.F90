@@ -229,6 +229,9 @@ CONTAINS
         INTEGER::M
         M=SIZE(X,1)
         SELECT CASE (M)
+        CASE(1)
+            X=0.0_DP
+            W=1.0_DP
         CASE(2)
             CALL LOAD_NODES(x2,X)
             CALL LOAD_WEIGHTS(w2,W)
