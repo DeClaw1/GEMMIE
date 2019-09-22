@@ -3,6 +3,15 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     IMPLICIT NONE
     PRIVATE
 
+    INTEGER, PARAMETER ::QP = SELECTED_REAL_KIND(30)
+
+    INTERFACE GET_NEXT_DELTA_POL
+        MODULE PROCEDURE GET_NEXT_DELTA_POL_DP
+        MODULE PROCEDURE GET_NEXT_DELTA_POL_QP
+    ENDINTERFACE
+
+
+
     INTERFACE MOMENTS_TO_LEG_COEFFS
         MODULE PROCEDURE MOMENTS_TO_COEFFS_REAL4
         MODULE PROCEDURE MOMENTS_TO_COEFFS_COMPLEX4
@@ -36,10 +45,12 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
 
     PUBLIC:: PROCESS_LEG_POLS_TYPE1
     PUBLIC:: CALCULATE_MOMENTS_COEFFS
+    PUBLIC:: CALCULATE_MOMENTS_COEFFS_QP
     PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL
     PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE
     PUBLIC:: MOMENTS_TO_LEG_COEFFS
-   
+    
+    PUBLIC::ASSYMP_MOMENTS
 
    PUBLIC::POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE 
 CONTAINS
@@ -153,6 +164,81 @@ CONTAINS
             REAL(DP)::RES
             RES=-((I+R_ONE)*A1+((-R_TWO*I)-R_ONE)*A2&
                 &+A3*I)/(4.0_DP*I+R_TWO)
+        ENDFUNCTION
+    ENDFUNCTION
+
+    FUNCTION CALCULATE_MOMENTS_COEFFS_QP(t1,t2,N,M) RESULT(RES)
+        REAL(DP),INTENT(IN)::t1,t2
+        INTEGER,INTENT(IN)::N,M
+        REAL(DP)::RES(1:N,0:M)
+        REAL(QP)::DLEG_POL(2,0:N+M)
+        REAL(QP)::A(0:N+M,0:M)
+        REAL(QP)::y(2),t(2),l,s,ly2,sy2,q1,q2
+        INTEGER::I,J
+        REAL(QP),PARAMETER::R_ZERO=0.0_QP
+        REAL(QP),PARAMETER::R_ONE=1.0_QP
+        REAL(QP),PARAMETER::R_TWO=2.0_QP
+        A=0.0_QP
+        q1=t1/t2
+        q2=1.0_QP-q1
+        t(1)=t1
+        t(2)=t2
+        y=R_ONE-R_TWO*t**2
+        l=t2-t1
+        s=t2+t1
+        ly2=-l*s
+        sy2=R_ONE-(t1**2+t2**2)
+        DO I=0,M
+            A(0,I)=(R_ONE-q1**(I+1))*q2**(-I-1)/(I+R_ONE)
+        ENDDO
+        A(1,0)=-(s**2/R_TWO+l**2/6e0_QP-R_ONE)
+
+        DLEG_POL(1,0)=R_TWO/l
+        DLEG_POL(2,0)=R_ZERO
+        DLEG_POL(1,1)=sy2/l*R_TWO
+        DLEG_POL(2,1)=-R_TWO*s
+        DO I=2,N+M
+            DLEG_POL(:,I)=GET_NEXT_DELTA_POL(I,sy2,ly2,DLEG_POL(:,I-1),DLEG_POL(:,I-2))
+        ENDDO
+
+        DO I=2,N+M
+            A(I,0)=GET_NEXT_A0(I,s,l,A(I-1,0),A(I-2,0),DLEG_POL(:,I),DLEG_POL(:,I-2))
+        ENDDO
+        DO I=1,N+M-1
+            A(I,1)=-(DLEG_POL(2,I+1)-DLEG_POL(2,I-1))/(R_TWO*I+R_ONE)/4.0_QP/l
+        ENDDO
+
+
+        DO J=2,M
+            DO I=1,N+M-J
+                A(I,J)=GET_NEXT_Am(I,A(I+1,J-2),A(I,J-2),A(I-1,J-2))/l/l
+            ENDDO
+        ENDDO   
+        RES=REAL(A(1:N,:),KIND=DP)
+
+    CONTAINS
+        PURE FUNCTION GET_NEXT_A0(I,s,l,A1,A2,DLp0,DLp2) RESULT(RES)
+            INTEGER,INTENT(IN)::I
+            REAL(QP),INTENT(IN)::s,l,A1,A2,DLp0(2),DLp2(2)
+            REAL(QP)::RES
+            REAL(QP),PARAMETER::R_ONE=1.0_QP
+            REAL(QP),PARAMETER::R_TWO=2.0_QP
+            REAL(QP),PARAMETER::R_THREE=3.0_QP
+            REAL(QP),PARAMETER::R_HALF=0.5_QP
+            RES=R_TWO*(R_TWO*I-R_ONE)/(R_TWO*I+R_ONE)*A1&
+                &-(R_TWO*I-R_THREE)/(R_TWO*I+R_ONE)*A2&
+                &+(l*(DLp0(1)-DLp2(1))*R_HALF&
+                &+s*(DLp0(2)-DLp2(2))*R_HALF)&
+                &/(R_TWO*I+R_ONE)
+        ENDFUNCTION
+        ELEMENTAL FUNCTION GET_NEXT_Am(I,A1,A2,A3) RESULT(RES)
+            INTEGER,INTENT(IN)::I
+            REAL(QP),INTENT(IN)::A1,A2,A3
+            REAL(QP)::RES
+            REAL(QP),PARAMETER::R_ONE=1.0_QP
+            REAL(QP),PARAMETER::R_TWO=2.0_QP
+            RES=-((I+R_ONE)*A1+((-R_TWO*I)-R_ONE)*A2&
+                &+A3*I)/(4.0_QP*I+R_TWO)
         ENDFUNCTION
     ENDFUNCTION
 
@@ -348,7 +434,7 @@ CONTAINS
         RES=(R_TWO-t)*z*P1-(R_ONE-t)*P2
     ENDFUNCTION
 
-    PURE     FUNCTION GET_NEXT_DELTA_POL(N,s,l,W1,W2) RESULT(RES)  !\eqref{def_DP, calc_DP}
+    PURE     FUNCTION GET_NEXT_DELTA_POL_DP(N,s,l,W1,W2) RESULT(RES)  !\eqref{def_DP, calc_DP}
         INTEGER,PARAMETER::PolS=1
         INTEGER,PARAMETER::PolD=2
         INTEGER,INTENT(IN)::N
@@ -356,6 +442,20 @@ CONTAINS
         REAL(DP),INTENT(IN)::W1(PolS:PolD),W2(PolS:PolD)
         REAL(DP)::RES(PolS:PolD)
         REAL(DP)::t,q(PolS:PolD)
+        t=R_ONE/(N)
+        q(PolS)=s*W1(PolS)+l*W1(PolD)
+        q(PolD)=s*W1(PolD)+l*W1(PolS)
+        RES=(R_TWO-t)*q-(R_ONE-t)*W2
+    ENDFUNCTION
+
+    PURE FUNCTION GET_NEXT_DELTA_POL_QP(N,s,l,W1,W2) RESULT(RES)  !\eqref{def_DP, calc_DP}
+        INTEGER,PARAMETER::PolS=1
+        INTEGER,PARAMETER::PolD=2
+        INTEGER,INTENT(IN)::N
+        REAL(QP),INTENT(IN)::s,l
+        REAL(QP),INTENT(IN)::W1(PolS:PolD),W2(PolS:PolD)
+        REAL(QP)::RES(PolS:PolD)
+        REAL(QP)::t,q(PolS:PolD)
         t=R_ONE/(N)
         q(PolS)=s*W1(PolS)+l*W1(PolD)
         q(PolD)=s*W1(PolD)+l*W1(PolS)

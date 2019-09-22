@@ -11,15 +11,20 @@ MODULE  TABLE_INTEGRATION_MODULE
     PRIVATE
 
 
-    !REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(SQRT(SQRT(1.090507732665258e0_DP))))
-    REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(1.090507732665258e0_DP))
-    !REAL(DP),PARAMETER::GEOM_STEP=1.090507732665258e0_DP
+    REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(SQRT(SQRT(1.090507732665258e0_DP))))
+!    REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(1.090507732665258e0_DP))
+!    REAL(DP),PARAMETER::GEOM_STEP=1.090507732665258e0_DP
 
     REAL(DP),PARAMETER::LOG_GEOM_STEP=LOG(GEOM_STEP)
-
+    REAL(DP),PARAMETER::LIN_STEP_DEG=10.0_DP
+    REAL(DP),PARAMETER::LIN_STEP=LIN_STEP_DEG/180.0_DP*PI
     REAL(DP),PARAMETER::X_CHANGE=0.5_DP
+    REAL(DP),PARAMETER::gamma_change=R_TWO*ASIN(X_CHANGE)
 
     INTEGER::K_series=0
+
+    INTEGER:: K_hl=0
+    
 
     INTERFACE INTEGRATE_BY_TABLE_G_PP
         MODULE PROCEDURE INTEGRATE_BY_TABLE_G_PP_1
@@ -43,6 +48,18 @@ MODULE  TABLE_INTEGRATION_MODULE
         COMPLEX(DP),ALLOCATABLE::F_cos(:,:)
     ENDTYPE
 
+    TYPE TABLE_FUNC2
+        REAL(DP)::d0=-R_ONE
+        INTEGER::Nsin=-1
+        INTEGER::Ncos=-1
+        INTEGER::Msin=-1
+        INTEGER::Mcos=-1
+        COMPLEX(DP)::CORR_MULT=C_ZERO
+        REAL(DP),ALLOCATABLE::X(:)
+        REAL(DP),ALLOCATABLE::Y(:)
+        COMPLEX(DP),ALLOCATABLE::F_sin(:,:)
+        COMPLEX(DP),ALLOCATABLE::F_cos(:,:)
+    ENDTYPE
 
     TYPE NODES_WEIGHTS_PHI_TYPE
         INTEGER::N1=-1,N2=-1
@@ -67,6 +84,19 @@ MODULE  TABLE_INTEGRATION_MODULE
         REAL(DP),ALLOCATABLE::Ws(:,:)
     ENDTYPE
 
+
+    TYPE GRID_TRIGONOMETRY
+        INTEGER::Nphi=-1
+        INTEGER::Ntheta=-1
+        INTEGER::Pphi=-1,Ptheta=-1
+        REAL(DP)::dphi=-1
+        REAL(DP),ALLOCATABLE::thetas(:)
+        REAL(DP),ALLOCATABLE::SinPhi(:,:) !Nphi,Pphi
+        REAL(DP),ALLOCATABLE::CosPhi(:,:) !Nphi,Pphi
+        REAL(DP),ALLOCATABLE::SinTheta(:,:) !Ntheta,Ptheta
+        REAL(DP),ALLOCATABLE::CosTheta(:,:) !Ntheta,Ptheta
+    ENDTYPE
+
     PUBLIC:: TABLE_FUNC,CREATE_TABLE,FILL_TABLE
     PUBLIC::NODES_WEIGHTS_PHI_TYPE, NODES_WEIGHTS_THETA_TYPE
     PUBLIC:: INTEGRATE_BY_TABLE_G_PP
@@ -77,7 +107,92 @@ MODULE  TABLE_INTEGRATION_MODULE
     PUBLIC PREPARE_PHI_WEIGHTS_NODES, PREPARE_THETA_WEIGHTS_NODES
 
     PUBLIC::GEOM_STEP
+
+    PUBlIC:: GRID_TRIGONOMETRY
+    PUBLIC:: LOAD_GRID_TRIGONOMETRY
+    PUBLIC:: MINMAX_COS, CALC_MAX_INTERVAL
+
+    PUBLIC::K_hl, K_series
 CONTAINS
+
+    FUNCTION LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi,Pphi,Ptheta) RESULT(RES)
+        REAL(DP),INTENT(IN)::dphi
+        REAL(DP),INTENT(IN)::thetas(0:)
+        INTEGER,INTENT(IN)::Nphi,Pphi,Ptheta
+        TYPE(GRID_TRIGONOMETRY)::RES
+        INTEGER::N,I,J
+        N=SIZE(thetas)-1
+        RES%Nphi=Nphi
+        RES%Ntheta=N
+        RES%Pphi=Pphi
+        RES%Ptheta=Ptheta
+        RES%dphi=dphi
+        ALLOCATE(RES%thetas(0:N))
+        RES%thetas=thetas
+        ALLOCATE(RES%SinPhi(0:Nphi,Pphi))
+        ALLOCATE(RES%CosPhi(0:Nphi,Pphi))
+        ALLOCATE(RES%SinTheta(0:N,Ptheta))
+        ALLOCATE(RES%CosTheta(0:N,Ptheta))
+        DO I=0,Nphi
+            RES%SinPhi(I,1)=SIN(dphi*I)
+            RES%CosPhi(I,1)=COS(dphi*I)
+        ENDDO
+        RES%SinTheta(:,1)=SIN(thetas)
+        RES%CosTheta(:,1)=COS(thetas)
+        DO J=2,Pphi
+            RES%SinPhi(:,J)=RES%SinPhi(:,J-1)*RES%SinPhi(:,1)
+            RES%CosPhi(:,J)=RES%CosPhi(:,J-1)*RES%CosPhi(:,1)
+        ENDDO
+        DO J=2,Ptheta
+            RES%SinTheta(:,J)=RES%SinTheta(:,J-1)*RES%SinTheta(:,1)
+            RES%CosTheta(:,J)=RES%CosTheta(:,J-1)*RES%CosTheta(:,1)
+        ENDDO
+    ENDFUNCTION
+
+    FUNCTION CALC_MAX_INTERVAL(GRID) RESULT(RES)
+        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
+        REAL(DP)::RES
+        INTEGER::Iphi,Itheta_r,Itheta_s
+        REAL(DP)::M(2)
+        REAL(DP)::D
+        D=R_ZERO
+        DO Iphi=0,GRID%Nphi-1
+            DO Itheta_r=1,GRID%Ntheta
+                DO Itheta_s=1,GRID%Ntheta
+                    M=MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s)
+                    D=MAX(D,ABS(M(1)-M(2)))
+                ENDDO
+            ENDDO
+        ENDDO
+        RES=D
+    ENDFUNCTION
+
+
+    FUNCTION MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s) RESULT(RES)
+        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
+        INTEGER,INTENT(IN)::Iphi,Itheta_r,Itheta_s
+        REAL(DP)::RES(2)
+        REAL(DP)::TMP(0:1,0:1)
+        INTEGER::Is,Ir,I
+        I=MAX(0,Iphi-1)
+        DO Ir=0,1
+            DO Is=0,1
+                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir,1)*GRID%CosTheta(Itheta_s-Is,1)+&
+                        GRID%SinTheta(Itheta_r-Ir,1)*GRID%SinTheta(Itheta_s-Is,1)*&
+                        GRID%CosPhi(I,1)
+
+            ENDDO
+        ENDDO
+        RES(1)=MAXVAL(TMP)
+        DO Ir=0,1
+            DO Is=0,1
+                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir,1)*GRID%CosTheta(Itheta_s-Is,1)+&
+                        GRID%SinTheta(Itheta_r-Ir,1)*GRID%SinTheta(Itheta_s-Is,1)*&
+                        GRID%CosPhi(Iphi+1,1)
+            ENDDO
+        ENDDO
+        RES(2)=MINVAL(TMP)
+    ENDFUNCTION
 
 
     FUNCTION CREATE_TABLE(s,M,N,dtheta,dphi) RESULT(RES)
@@ -100,15 +215,18 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE CREATE_INTERVALS(d0,X)
+    SUBROUTINE CREATE_INTERVALS(d0,X,max_x)
         REAL(DP),INTENT(IN)::d0
         REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
+        REAL(DP),OPTIONAL,INTENT(IN)::max_x
         INTEGER::N,I
-        REAL(DP)::y
-        N=INT(-(LOG(d0))/LOG_GEOM_STEP)+2
+        REAL(DP)::y,mx
+        mx=R_ONE
+        IF (PRESENT(max_x)) mx=max_x
+        N=INT((LOG(mx)-LOG(d0))/LOG_GEOM_STEP)+2
         ALLOCATE(X(0:N))
         X(0)=R_ZERO
-        X(N)=R_ONE
+        X(N)=mx
         DO I=N-1,1,-1
             X(I)=X(I+1)/GEOM_STEP
         ENDDO
@@ -128,6 +246,31 @@ CONTAINS
 
     ENDFUNCTION
 
+    FUNCTION CREATE_TABLE2(s,M,N,dtheta,dphi) RESULT(RES)
+        REAL(DP),INTENT(IN)::s
+        INTEGER,INTENT(IN)::M,N
+        REAL(DP)::dtheta,dphi
+        TYPE(TABLE_FUNC2)::RES
+        REAL(DP)::d,gamma0
+        INTEGER::I
+        d=GET_TABLE_X1(s,N,dtheta,dphi)
+        CALL CREATE_INTERVALS(d,RES%X,X_CHANGE)
+        RES%d0=RES%X(1)
+        RES%Nsin=SIZE(RES%X)-1
+        RES%Msin=M
+        RES%Mcos=M
+        ALLOCATE(RES%F_sin(0:M,0:RES%Nsin-1))
+        RES%Ncos=INT((X_CHANGE+R_ONE)/LIN_STEP)+1
+        ALLOCATE(RES%Y(0:RES%Ncos))
+        DO I=0,RES%Ncos
+            RES%Y(I)=X_CHANGE+I*LIN_STEP
+        ENDDO
+        RES%Y(RES%Ncos)=R_ONE
+        ALLOCATE(RES%F_cos(0:M,0:RES%Ncos-1))
+        RES%F_sin=R_ZERO
+        RES%F_cos=R_ZERO
+    ENDFUNCTION
+
 
     ELEMENTAL FUNCTION GET_POSITION(x,d0) RESULT(RES)
         REAL(DP),INTENT(IN)::x,d0
@@ -137,6 +280,15 @@ CONTAINS
         RES=INT(-(LOG(d0/x))/LOG_GEOM_STEP)+1
     ENDFUNCTION
 
+    ELEMENTAL FUNCTION GET_POSITION_LIN(x,d0) RESULT(RES)
+        REAL(DP),INTENT(IN)::x,d0
+        INTEGER::RES
+        REAL(DP)::y
+        RES=-1
+        IF (x<X_CHANGE) RETURN
+        y=ACOS(x)
+        RES=INT( (y-gamma_change)/LIN_STEP)+1
+    ENDFUNCTION
 
 #define use_monom
 
@@ -201,6 +353,67 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE FILL_TABLE2(FC,FT,A,CORR_FUNC)
+        USE SPLINE_MODULE
+        COMPLEX(DP),INTENT(IN)::FC(1:)
+        TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
+        COMPLEX(DP),OPTIONAL,INTENT(IN)::A
+        PROCEDURE(ASSYMP_MOMENTS),POINTER,INTENT(IN),OPTIONAL::CORR_FUNC
+        REAL(DP)::W(SIZE(FC),0:3)
+        COMPLEX(DP)::S(0:3)
+        INTEGER::I,J,N,M,NF,I1
+        INTEGER::I_sin,I_cos
+        N=FT%Nsin
+        NF=SIZE(FC)
+        I_sin=-1
+        I_cos=-1
+        IF (PRESENT(A)) FT%CORR_MULT=A
+        DO I=0,N-1
+            IF ( (I==0) .OR. FT%X(I)>=X_CHANGE*GEOM_STEP ) THEN
+                W=CALCULATE_MOMENTS_COEFFS(FT%X(I),FT%X(I+1),NF,3)
+                M=3
+            ELSE
+                W(:,0:1)=CALCULATE_MOMENTS_COEFFS(FT%X(I),FT%X(I+1),NF,1)
+                M=1
+            ENDIF
+            DO J=0,M
+                S(J)=SUM(FC*W(:,J))
+            ENDDO
+            FT%F_sin(0:M,I)=MOMENTS_TO_LEG_COEFFS(S(0:M),FT%X(I),FT%X(I+1))
+            I_sin=I
+            IF (FT%X(I)>=X_CHANGE*GEOM_STEP) EXIT
+        ENDDO
+
+        CALL FIT_BY_LEG_BASED_SPLINE(FT%X(0:I_sin+1),I_sin+1,FT%F_sin(:,0:I_sin))
+
+#ifdef use_monom
+        DO I=0,I_sin
+            FT%F_sin(:,I)=POL_LEG3_TO_POL_MONOM(FT%F_sin(:,I),FT%X(I),FT%X(I+1))
+        ENDDO
+#endif
+        DO I=0,N-1
+            I1=N-I
+            IF ( I==0 .OR. FT%X(I1-1)<X_CHANGE/GEOM_STEP) THEN
+                W=PROCESS_LEG_POLS_TYPE1(FT%Y(I),FT%Y(I+1),NF,3)
+                M=3
+            ELSE
+                W(:,0:1)=PROCESS_LEG_POLS_TYPE1(FT%Y(I),FT%Y(I+1),NF,1)
+                M=1
+            ENDIF
+            DO J=0,M
+                S(J)=SUM(FC*W(:,J))
+            ENDDO
+            FT%F_cos(0:M,I)=S(0:M)
+            I_cos=I
+            IF (FT%X(I1-1)<X_CHANGE/GEOM_STEP) EXIT
+        ENDDO
+        CALL FIT_BY_LEG_BASED_SPLINE(FT%Y(0:I_cos+1),I_cos+1,FT%F_cos(:,0:I_cos))
+#ifdef use_monom
+        DO I=0,I_cos
+            FT%F_cos(:,I)=POL_LEG3_TO_POL_MONOM(FT%F_cos(:,I),FT%Y(I),FT%Y(I+1))
+        ENDDO
+#endif
+    ENDSUBROUTINE
 
 
 
@@ -240,7 +453,7 @@ CONTAINS
 #endif
         ELSE
             y=R_ONE-R_TWO*x**2
-            J=FT%N-I-1
+            J=FT%N-I!-1
 #ifndef use_monom
             y1=FT%Y(J)
             y2=FT%Y(J+1)
@@ -422,17 +635,19 @@ CONTAINS
             INTEGER::I1,I2
             INTEGER::I
             REAL(DP)::X1,X2
-            IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
-                CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
-                        phi_s(1),phi_s(2),K/2,K/2,Y,X,W)
-            ELSE
+            !IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
+             !   CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
+              !          phi_s(1),phi_s(2),K/2,K/2,Y,X,W)
+           ! ELSE
                 CALL GET_GAUSS_WEIGHTS_NODES(&
                         &phi_s(1),phi_s(2),&
                         &theta_s(1),theta_s(2),X,Y,W)
-            ENDIF
+           ! ENDIF
 
             RES=C_ZERO
             gammas=GET_ANGLE_SIN_HALF(theta_r,Y,phi_r,X)
+            K_series=K_series+1
+            IF (MINVAL(gammas)>0.25) RETURN
             c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,Y,phi_r,X)/gammas/R_TWO*COS(Y)
             F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
             F=F-R_TWO/gammas*FT%CORR_MULT
