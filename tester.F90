@@ -11,6 +11,8 @@ PROGRAM TEST
     USE GLOBAL_LATERAL_INTEGRATION_2D_MODULE
     USE TABLE_INTEGRATION_MODULE
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
+    USE LATERAL_INTEGRATION_UTILITIES
+
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
     INTEGER,PARAMETER::N=50000
@@ -49,12 +51,17 @@ PROGRAM TEST
     TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
     TYPE(TABLE_FUNC)::G_ZZ_TABLE
 
+    TYPE(TABLE_FUNC2)::TF(5)
 
     TYPE (NODES_WEIGHTS_PHI_TYPE)::WN_phi
     TYPE (NODES_WEIGHTS_THETA_TYPE)::WN_theta
     REAL(DP),ALLOCATABLE::thetas(:)
 
     TYPE (GRID_TRIGONOMETRY) :: GRID
+    INTEGER::Nphi,Ntheta
+    INTEGER,ALLOCATABLE::INTERVALS(:,:,:)
+    REAL(DP)::g,dds, dd0, dd1
+    COMPLEX(DP), ALLOCATABLE::A2A(:,:,:)
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
     
@@ -71,21 +78,23 @@ PROGRAM TEST
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
     CALL LOGGER("PREPARE ANOMALY")
     CALL LOGGER("START TEST")
-    ALLOCATE(thetas(0:180))
-    t=PI/180.0_DP!/R_TWO
-    DO I=0, 180
+    Ntheta=180!*4
+    Nphi=Ntheta
+    ALLOCATE(thetas(0:Ntheta))
+    t=PI/Ntheta
+    DO I=0, Ntheta
         thetas(I)=I*t
     ENDDO
-    WN_phi=PREPARE_PHI_WEIGHTS_NODES(t,0,179,8,2)
-    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,179,0,179,8,2)
+    WN_phi=PREPARE_PHI_WEIGHTS_NODES(t,0,Nphi-1,8,8)
+    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,8,8)
     PRINT*, "%", SUM(WN_phi%delta_sin2), SUM(WN_theta%delta_sin2), SIZE(WN_theta%delta_sin2)
     CALL LOGGER("FINISH TEST")
     CALL LOGGER("START TEST")
-    GRID=LOAD_GRID_TRIGONOMETRY(t,thetas,180,3,3)
-    tmp1=CALC_MAX_INTERVAL(GRID)
-    PRINT*,"%",REAL(tmp1), GRID%Ntheta, GRID%Nphi
+    GRID=LOAD_GRID_TRIGONOMETRY(t,thetas,Nphi,3,3)
+    ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
+    CALL PREPARE_INTERVALS(GRID,INTERVALS,g,dd0,dd1) 
+
     CALL LOGGER("FINISH TEST")
-    STOP
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
             &s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
             &Rj1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rj1,&
@@ -97,6 +106,7 @@ PROGRAM TEST
             &kappa_h=>Anomaly%Layers(Anomaly%Nr)%kappa_h,&
             &r0=>bkg%Layers(bkg%Nl-1)%r2,&
             &sigma1=>bkg%Layers(bkg%Nl-1)%c_sigma)
+
 
         !       PRINT*,z,s
         K_bkg=C_ONE
@@ -195,7 +205,9 @@ PROGRAM TEST
         !       P1=P2
         !   ENDDO
         PRINT*,"%",s
-
+        dds=GET_FIRST_NODE(s,512,1,t,t)
+        TF(1)=CREATE_TABLE2([dds,dd0,dd1],g, 5)
+        TF(2)=CREATE_TABLE2([dds,dd0,dd1],g, 5)
         G_LAT_P_TABLE = CREATE_TABLE(s,3,512,t,t)
         G_LAT_P_TABLE2 = CREATE_TABLE(s,3,512,t,t)
         G_LAT_T_TABLE = CREATE_TABLE(s,3,512,t,t)
@@ -217,16 +229,17 @@ PROGRAM TEST
 #ifndef NOT_TABLE
         
         CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
+        CALL FILL_TABLE2(Gp1,TF(2))
         Gp2=0
-        CALL FILL_TABLE(Gp2,G_LAT_P_TABLE2,GpA/PI4)
-        CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
+!        CALL FILL_TABLE(Gp2,G_LAT_P_TABLE2,GpA/PI4)
+!        CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
         !       CALL FILL_TABLE(Gp1,G_LAT_P_TABLE)
 !        CALL FILL_TABLE_GENERAL(Gt1,G_LAT_T_TABLE)
 #endif
         dx=(R_ONE)/NP
         PRINT*,"%", GEOM_STEP, G_LAT_P_TABLE%N
         PRINT*,"%AA",GpA
-#define test_spline
+!#define test_spline
 #ifdef test_spline
         DO J=0,NP
             !           PRINT*,"=============== "
@@ -234,7 +247,8 @@ PROGRAM TEST
             x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
 
             tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
-            PRINT*,x,REAL(tmp2), AIMAG(tmp2)
+            tmp1=CALCULATE_BY_TABLE_DERIVATIVE2(G_LAT_P_TABLE22,x)!/x/(-4.0_DP)
+            PRINT*,x,REAL(tmp1),REAL(tmp2),  AIMAG(tmp1), AIMAG(tmp2),  ABS(tmp1/tmp2-1)
         ENDDO
         STOP
 #endif
@@ -251,6 +265,12 @@ PROGRAM TEST
         CALL LOGGER("Test1")
         PRINT*,"%",N
         tmp3=0
+        ALLOCATE(A2A(Ntheta,Ntheta,Nphi))
+        A2A=C_ZERO
+        CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY(GRID,INTERVALS,TF,32,8,WN_phi,WN_theta,A2A)
+        PRINT*,SUM(A2A)
+        CALL LOGGER("DONE")
+        STOP
         DO I1=0,179
             theta_r(1)=I1*t
             theta_r(2)=I1*t+t
@@ -264,8 +284,8 @@ PROGRAM TEST
 !                    tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
                     !               tmp=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
 !                    tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
-                    tmp2=CALCULATE_G_PHI_PHI_DOUBLE(J,t,theta_s,theta_r,&
-                           &G_LAT_T_TABLE,G_LAT_P_TABLE,4,4)
+!                    tmp2=CALCULATE_G_PHI_PHI_DOUBLE(J,t,theta_s,theta_r,&
+!                           &G_LAT_T_TABLE,G_LAT_P_TABLE,4,4)
          !           tmp1=CALCULATE_G_PHI_PHI_DOUBLE2(J, I, I1,&
          !                           WN_phi,WN_theta,&
          !                   &G_LAT_T_TABLE, G_LAT_P_TABLE)

@@ -2,16 +2,55 @@ MODULE  Double_Lateral_Integration_Module
     USE TABLE_INTEGRATION_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GAUSS_INTEGRATION_MODULE
+    USE LATERAL_INTEGRATION_UTILITIES
 IMPLICIT NONE
 CONTAINS
+
+    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY(GRID,INTERVAL_DATA,TF,Ng_s,Ng_r,WN_phi,WN_theta,G)
+        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
+        INTEGER,INTENT(IN)  :: INTERVAL_DATA(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+        TYPE(TABLE_FUNC2),INTENT(IN)::TF(5)
+        INTEGER,INTENT(IN)::Ng_s,Ng_r
+        TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        COMPLEX(DP),INTENT(OUT)::G(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+        INTEGER::Iphi,Itheta_r,Itheta_s
+        INTEGER::I
+        DO Iphi=1,GRID%Nphi
+            DO Itheta_r=1,GRID%Ntheta
+                DO Itheta_s=1,GRID%Ntheta
+                    I=INTERVAL_DATA(Itheta_s,Itheta_r,Iphi)
+                    SELECT CASE (I)
+                        CASE (:-1)
+                            !CALL INTEGRATE_ANALLYTICALLY(-I,2)
+                        CASE (0)
+                            IF (Iphi==1 .AND. Itheta_r==Itheta_s) THEN
+                                G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_PHI_PHI_DOUBLE(Iphi-1,GRID%dphi,&
+                                            &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                            &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                            &TF(1),TF(2),Ng_s,Ng_r)
+                                    ELSE
+                             G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_PHI_PHI_DOUBLE2(Iphi-1, Itheta_s-1, Itheta_r-1,&
+                                    WN_phi,WN_theta,TF(1),TF(2))
+                            ENDIF
+                        CASE (1:)
+                            !CALL INTEGRATE_ANALLYTICALLY(I,1)
+                    ENDSELECT
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+
+
       FUNCTION CALCULATE_G_PHI_PHI_DOUBLE(Nphi,dphi,theta_s,theta_r,&
                 &F_TT,F_PP,Ng_s,Ng_r) RESULT(RES)
             INTEGER,INTENT(IN)::Nphi
             REAL(DP),INTENT(IN)::dphi
             REAL(DP),INTENT(IN)::theta_s(2)
             REAL(DP),INTENT(IN)::theta_r(2)
-            TYPE(TABLE_FUNC),INTENT(IN)::F_TT
-            TYPE(TABLE_FUNC),INTENT(IN)::F_PP
+            TYPE(TABLE_FUNC2),INTENT(IN)::F_TT
+            TYPE(TABLE_FUNC2),INTENT(IN)::F_PP
             INTEGER,INTENT(IN)::Ng_s,Ng_r
             COMPLEX(DP)::RES
             REAL(DP)::X(Ng_r,Ng_r),W(Ng_r,Ng_r),Y(Ng_r,Ng_r)
@@ -40,8 +79,8 @@ CONTAINS
             INTEGER,INTENT(IN)::Nphi, Ntheta_s, Ntheta_r
             TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
             TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
-            TYPE(TABLE_FUNC),INTENT(IN)::F_TT
-            TYPE(TABLE_FUNC),INTENT(IN)::F_PP
+            TYPE(TABLE_FUNC2),INTENT(IN)::F_TT
+            TYPE(TABLE_FUNC2),INTENT(IN)::F_PP
             COMPLEX(DP)::RES
             INTEGER::Iphi,Itheta
             COMPLEX(DP)::S
