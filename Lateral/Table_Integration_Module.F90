@@ -11,9 +11,12 @@ MODULE  TABLE_INTEGRATION_MODULE
     IMPLICIT NONE
     PRIVATE
 
-    REAL(DP),PARAMETER::GEOM_STEP=SQRT(SQRT(1.090507732665258e0_DP))
 
     REAL(DP),PARAMETER::LOG_GEOM_STEP=LOG(GEOM_STEP)
+
+
+    INTEGER,PARAMETER::MSIN=3
+
 !    REAL(DP),PARAMETER::X_CHANGE=0.0125_DP
 !    REAL(DP),PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
 
@@ -46,7 +49,8 @@ MODULE  TABLE_INTEGRATION_MODULE
 
     TYPE TABLE_FUNC2
         REAL(DP)::d0(3)=-R_ONE
-        REAL(DP)::gs(2)=-R_ONE
+        REAL(DP)::dN(3)=-R_ONE
+        REAL(DP)::gs(3)=-R_ONE
         INTEGER::Nsin=-1
         INTEGER::Ncos=-1
         INTEGER::Msin=-1
@@ -56,6 +60,7 @@ MODULE  TABLE_INTEGRATION_MODULE
         REAL(DP),ALLOCATABLE::Y1(:)
         REAL(DP),ALLOCATABLE::Y2(:)
         COMPLEX(DP),ALLOCATABLE::F_sin(:,:)
+        COMPLEX(DP),ALLOCATABLE::F_sin_der(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos1(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos2(:,:)
     ENDTYPE
@@ -93,7 +98,8 @@ MODULE  TABLE_INTEGRATION_MODULE
     PUBLIC:: INTEGRATE_BY_TABLE_G_TT
     PUBLIC:: CALCULATE_BY_TABLE
     PUBLIC:: CALCULATE_BY_TABLE_DERIVATIVE
-    PUBLIC:: CALCULATE_BY_TABLE_DERIVATIVE2
+    !PUBLIC:: CALCULATE_BY_TABLE_DERIVATIVE2
+    PUBLIC:: CALCULATE_BY_TABLE_DERIVATIVE_ALL
 
     PUBLIC PREPARE_PHI_WEIGHTS_NODES, PREPARE_THETA_WEIGHTS_NODES
 
@@ -190,9 +196,6 @@ CONTAINS
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Xr,Wr)
         Y0=MINVAL(Xr)
 
-        X0=dtheta/R_TWO
-        Y0=dphi/R_TWO
-
         CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(Y0,X0,SIN(X0),R_ZERO,dphi,&
             R_ZERO,dtheta,Ns/2,Ns/2,Y,X,W)
         gammas=GET_ANGLE_SIN_HALF(X0,X,Y0,Y)
@@ -200,24 +203,25 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION CREATE_TABLE2(d0,g, Mcos) RESULT(RES)
-        REAL(DP),INTENT(IN)::d0(3),g
+    FUNCTION CREATE_TABLE2(d0,dN,g, Mcos) RESULT(RES)
+        REAL(DP),INTENT(IN)::d0(3),dN(3),g(3)
         INTEGER,INTENT(IN)::Mcos
         TYPE(TABLE_FUNC2)::RES
         INTEGER::I
 
-        CALL CREATE_INTERVALS(d0(1),RES%X,GEOM_STEP,X_CHANGE*GEOM_STEP**2)
-        CALL CREATE_INTERVALS_COS(d0(2),g,R_ONE,RES%Y1)
-        CALL CREATE_INTERVALS_COS(d0(3),g,R_ONE,RES%Y2)
+        CALL CREATE_INTERVALS(d0(1),RES%X,g(1),dN(1))
+        CALL CREATE_INTERVALS_COS(d0(2),g(2),dN(2),RES%Y1)
+        CALL CREATE_INTERVALS_COS(d0(3),g(3),dN(3),RES%Y2)
 
         RES%d0=d0
-        RES%gs(1)=LOG_GEOM_STEP
-        RES%gs(2)=LOG(g)
+        RES%dN=dN
+        RES%gs=LOG(g)
         RES%Nsin=SIZE(RES%X)-1
         RES%Ncos=SIZE(RES%Y1)-1
         RES%Mcos=Mcos
 
-        ALLOCATE(RES%F_sin(0:3,0:RES%Nsin-1))
+        ALLOCATE(RES%F_sin(0:MSIN,0:RES%Nsin-1))
+        ALLOCATE(RES%F_sin_der(1:MSIN,0:RES%Nsin-1))
         ALLOCATE(RES%F_cos1(0:Mcos,0:RES%Ncos-1))
         ALLOCATE(RES%F_cos2(0:Mcos,0:RES%Ncos-1))
 
@@ -235,18 +239,26 @@ CONTAINS
         RES=INT(-(LOG(d0/x))/LOG_GEOM_STEP)+1
     ENDFUNCTION
 
-    PURE FUNCTION GET_POSITION2(x,d0,g) RESULT(RES)
-        REAL(DP),INTENT(IN)::x,d0(3),g
+    ELEMENTAL FUNCTION GET_POSITION_SINE(x,d0,lg0) RESULT(RES)
+        REAL(DP),INTENT(IN)::x,d0,lg0
+        INTEGER::RES
+        RES=0
+        IF (x<d0) RETURN
+        RES=INT(-(LOG(d0/x))/lg0)+1
+    ENDFUNCTION
+    
+    PURE FUNCTION GET_POSITION_ALL(x,d0,dN,g) RESULT(RES)
+        REAL(DP),INTENT(IN)::x, d0(3), dN(3), g(3)
         INTEGER::RES
         RES=0
         IF (x<d0(1)) THEN
             RETURN
-        !ELSEIF (x<X_CHANGE) THEN
-    ELSE
-            RES=INT(-(LOG(d0(1)/x))/LOG_GEOM_STEP)+1
-   !     ELSE
-   !         RES=INT(-(LOG(d0(2)/x))/g)+1
-   !         RES=-RES
+        !ELSEIF (x<dN(1)) THEN
+        ELSEIF (x<X_CHANGE) THEN
+            RES=INT(-(LOG(d0(1)/x))/g(1))+1
+        ELSE
+            RES=INT(-(LOG(d0(2)/x))/g(2))+1
+            RES=-RES
         ENDIF
     ENDFUNCTION
 
@@ -317,10 +329,10 @@ CONTAINS
         COMPLEX(DP),OPTIONAL,INTENT(IN)::A
         PROCEDURE(ASSYMP_COS_EXPAND),POINTER,INTENT(IN),OPTIONAL::CORR_FUNC
         INTEGER, PARAMETER ::QP = SELECTED_REAL_KIND(30)
-        REAL(DP)::W(SIZE(FC),0:MAX(3,FT%Mcos))
-        COMPLEX(DP)::S(0:MAX(3,FT%Mcos))
+        REAL(DP)::W(SIZE(FC),0:MAX(MSIN,FT%Mcos))
+        COMPLEX(DP)::S(0:MAX(MSIN,FT%Mcos))
         COMPLEX(DP)::CS(0:FT%Mcos)
-        COMPLEX(QP)::SQ(0:MAX(3,FT%Mcos))
+        COMPLEX(QP)::SQ(0:FT%Mcos)
         INTEGER::I,J,N,M,NF,I1
         INTEGER::I_sin,I_cos
         N=FT%Nsin
@@ -335,8 +347,8 @@ CONTAINS
             ENDDO
             FT%F_sin(0:M,I)=MOMENTS_TO_LEG_COEFFS(S(0:M),FT%X(I),FT%X(I+1))
         ENDDO
-        M=3
-        DO I=1,N-1,N-2
+        M=MSIN
+        DO I=0,N-1,N-1
             W(:,0:M)=CALCULATE_MOMENTS_COEFFS_QP(FT%X(I),FT%X(I+1),NF,M)
             DO J=0,M
                 SQ(J)=SUM(FC*W(:,J))
@@ -347,11 +359,13 @@ CONTAINS
         CALL FIT_BY_LEG_BASED_SPLINE(FT%X,N,FT%F_sin)
         
 
-#ifdef use_monom
         DO I=0, N-1
             FT%F_sin(:,I)=POL_LEG3_TO_POL_MONOM(FT%F_sin(:,I),FT%X(I),FT%X(I+1))
+            DO J=1, MSIN
+                FT%F_sin_der(J,I)=FT%F_sin(J,I)*J
+            ENDDO
         ENDDO
-#endif
+
         DO I=0,FT%Ncos-1
             I1=N-I
             W=PROCESS_LEG_POLS_TYPE1(FT%Y1(I),FT%Y1(I+1),NF,FT%Mcos)
@@ -434,12 +448,29 @@ CONTAINS
         COMPLEX(DP)::RES
         INTEGER::I,J
         REAL(DP)::y,y1,y2
-        I=GET_POSITION2(x,FT%d0,FT%gs(2))
+        I=GET_POSITION_SINE(x,FT%d0(1),FT%gs(1))
+#ifndef use_monom
+            RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_sin(:,I),x,FT%X(I),FT%X(I+1))!/x/(-4.0_DP)
+#else
+        !    RES=HORNER_DERIVATIVE(FT%F_sin(:,I),x)
+            RES=POL_HORNER2(FT%F_sin_der(:,I),x)
+#endif
+    ENDFUNCTION
+
+   ELEMENTAL FUNCTION CALCULATE_BY_TABLE_DERIVATIVE_ALL(FT,x) RESULT(RES)
+        TYPE(TABLE_FUNC2),INTENT(IN)::FT
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES
+        INTEGER::I,J
+        REAL(DP)::y,y1,y2
+        I=GET_POSITION_ALL(x,FT%d0,FT%dN,FT%gs)
         IF (I>=0) THEN
 #ifndef use_monom
             RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_sin(:,I),x,FT%X(I),FT%X(I+1))!/x/(-4.0_DP)
 #else
-            RES=HORNER_DERIVATIVE(FT%F_sin(:,I),x)
+        !    RES=HORNER_DERIVATIVE(FT%F_sin(:,I),x)
+            RES=POL_HORNER2(FT%F_sin_der(:,I),x)
+            RES=RES-2.0_DP/x*FT%CORR_MULT
 #endif
         ELSE
             
@@ -451,7 +482,6 @@ CONTAINS
             RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos1(:,J),y,y1,y2)*x*(-4.0_DP)
         ENDIF
     ENDFUNCTION
-
 
     FUNCTION PREPARE_PHI_WEIGHTS_NODES(dphi,N1,N2,Ng_s,Ng_r) RESULT(RES)
         REAL(DP),INTENT(IN)::dphi
@@ -696,24 +726,37 @@ CONTAINS
             TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
             TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
             COMPLEX(DP)::RES
-            REAL(DP)::a,c
-            COMPLEX(DP)::S,F
-            INTEGER::Iphi,Itheta
+            REAL(DP), DIMENSION(1:WN_theta%Ng_s)::a,c
+            COMPLEX(DP)::S,F(1:WN_theta%Ng_s)
+            INTEGER::Iphi_s,Itheta_s,II,K
             RES=C_ZERO
             S=C_ZERO
-            DO Iphi=1,WN_phi%Ng_s
-                DO Itheta=1,WN_theta%Ng_s
-                    a=GET_ANGLE_SIN_HALF_2(Nphi, Ntheta_r, Ntheta_s, &
-                        &Iphi, Iphi_r, Itheta, Itheta_r, WN_phi,WN_theta)
-                    c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM_2(Nphi, Ntheta_r, Ntheta_s, &
-                        &Iphi, Iphi_r, Itheta, Itheta_r, WN_phi,WN_theta) /a/R_TWO*&
-                        WN_theta%Cos_Theta_s(Itheta,Ntheta_s)
+            DO Iphi_s=1,WN_phi%Ng_s
+                    a=  WN_theta%delta_sin2(:,Itheta_r,Ntheta_s,Ntheta_r)+&
+                        WN_theta%Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Sin_Theta_s(:,Ntheta_s)*&
+                        WN_phi%delta_sin2(Iphi_s,Iphi_r,Nphi)
+
+                    a=SQRT(a)
+            !        PRINT*,MINVAL(a)
+            !        PRINT*,Iphi_s,a
+             !       DO II=1,SIZE(a)
+              !          K=GET_POSITION_SINE(a(II),FT%d0(1),FT%gs(1))
+               !         PRINT*,K, UBOUND(FT%F_sin), UBOUND(FT%F_sin_der)
+                !        PRINT*,FT%F_sin(:,K)
+                 !       PRINT*,FT%F_sin_der(:,K)
+          !              PRINT*,HORNER_DERIVATIVE(FT%F_sin(:,K),a(II))
+          !              PRINT*,POL_HORNER2(FT%F_sin_der(:,K),a(II))
+                !    ENDDO
+                    c=WN_theta%delta_sin(:,Itheta_r,Ntheta_s,Ntheta_r)/R_TWO+&
+                        WN_theta%Cos_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Sin_Theta_s(:,Ntheta_s)*&
+                        WN_phi%delta_sin2(Iphi_s,Iphi_r,Nphi)
+
+                    c=c/a/R_TWO*WN_theta%Cos_Theta_s(:,Ntheta_s)
 
 
                     F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,a)
                     F=F-R_TWO/a*FT%CORR_MULT
-                    S=S+c*F*WN_phi%Ws(Iphi)*WN_theta%Ws(Itheta,Ntheta_s)
-                ENDDO
+                    S=S+SUM(c*F*WN_theta%Ws(:,Ntheta_s))*WN_phi%Ws(Iphi_s)
             ENDDO
             RES=S
         ENDFUNCTION 
@@ -738,7 +781,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    PURE FUNCTION GET_ANGLE_SIN_HALF_2(Nphi, Ntheta_r, Ntheta_s, &
+    ELEMENTAL FUNCTION GET_ANGLE_SIN_HALF_2(Nphi, Ntheta_r, Ntheta_s, &
             &Iphi_s, Iphi_r,Itheta_s, Itheta_r, WN_phi,WN_theta) RESULT(RES)
         INTEGER, INTENT(IN)::Nphi, Ntheta_r, Ntheta_s, &
             &Iphi_s, Iphi_r,Itheta_s, Itheta_r
@@ -751,7 +794,7 @@ CONTAINS
         RES=SQRT(RES)
     ENDFUNCTION
 
-    PURE FUNCTION GET_ANGLE_SIN_HALF_THETA_DERIV_NUM_2(Nphi, Ntheta_r, Ntheta_s, &
+    ELEMENTAL FUNCTION GET_ANGLE_SIN_HALF_THETA_DERIV_NUM_2(Nphi, Ntheta_r, Ntheta_s, &
             &Iphi_s, Iphi_r,Itheta_s, Itheta_r, WN_phi,WN_theta) RESULT(RES)
         INTEGER, INTENT(IN)::Nphi, Ntheta_r, Ntheta_s, &
             &Iphi_s, Iphi_r,Itheta_s, Itheta_r

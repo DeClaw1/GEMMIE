@@ -67,6 +67,7 @@ CONTAINS
             DO I1=1,Ng_r
                 DO I2=1,Ng_r
                     S=INTEGRATE_BY_TABLE_G_PP(F_PP,X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s)
+                    
                     !S=S+INTEGRATE_BY_TABLE_G_TT(F_TT,X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s)
                     RES=RES+S*SIN(Y(I1,I2))*W(I1,I2)
                 ENDDO

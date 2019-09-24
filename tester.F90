@@ -50,7 +50,7 @@ PROGRAM TEST
     TYPE(TABLE_FUNC)::G_LAT_T_TABLE
     TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
     TYPE(TABLE_FUNC)::G_ZZ_TABLE
-
+    PROCEDURE(ASSYMP_COS_EXPAND),POINTER::LOG_COS=>EXPAND_LOG_COS
     TYPE(TABLE_FUNC2)::TF(5)
 
     TYPE (NODES_WEIGHTS_PHI_TYPE)::WN_phi
@@ -60,7 +60,7 @@ PROGRAM TEST
     TYPE (GRID_TRIGONOMETRY) :: GRID
     INTEGER::Nphi,Ntheta
     INTEGER,ALLOCATABLE::INTERVALS(:,:,:)
-    REAL(DP)::g,dds, dd0, dd1
+    REAL(DP)::g,dds, dd0, dd1, msin
     COMPLEX(DP), ALLOCATABLE::A2A(:,:,:)
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
@@ -87,12 +87,11 @@ PROGRAM TEST
     ENDDO
     WN_phi=PREPARE_PHI_WEIGHTS_NODES(t,0,Nphi-1,8,8)
     WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,8,8)
-    PRINT*, "%", SUM(WN_phi%delta_sin2), SUM(WN_theta%delta_sin2), SIZE(WN_theta%delta_sin2)
     CALL LOGGER("FINISH TEST")
     CALL LOGGER("START TEST")
     GRID=LOAD_GRID_TRIGONOMETRY(t,thetas,Nphi,3,3)
     ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
-    CALL PREPARE_INTERVALS(GRID,INTERVALS,g,dd0,dd1) 
+    CALL PREPARE_INTERVALS(GRID, INTERVALS, g, dd0, dd1, msin) 
 
     CALL LOGGER("FINISH TEST")
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
@@ -206,8 +205,8 @@ PROGRAM TEST
         !   ENDDO
         PRINT*,"%",s
         dds=GET_FIRST_NODE(s,512,1,t,t)
-        TF(1)=CREATE_TABLE2([dds,dd0,dd1],g, 5)
-        TF(2)=CREATE_TABLE2([dds,dd0,dd1],g, 5)
+        TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
+        TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
         G_LAT_P_TABLE = CREATE_TABLE(s,3,512,t,t)
         G_LAT_P_TABLE2 = CREATE_TABLE(s,3,512,t,t)
         G_LAT_T_TABLE = CREATE_TABLE(s,3,512,t,t)
@@ -229,7 +228,7 @@ PROGRAM TEST
 #ifndef NOT_TABLE
         
         CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
-        CALL FILL_TABLE2(Gp1,TF(2))
+        CALL FILL_TABLE2(Gp1,TF(2),GpA/PI4,LOG_COS)
         Gp2=0
 !        CALL FILL_TABLE(Gp2,G_LAT_P_TABLE2,GpA/PI4)
 !        CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
@@ -239,16 +238,16 @@ PROGRAM TEST
         dx=(R_ONE)/NP
         PRINT*,"%", GEOM_STEP, G_LAT_P_TABLE%N
         PRINT*,"%AA",GpA
-!#define test_spline
+#define test_spline
 #ifdef test_spline
-        DO J=0,NP
+        DO J=1,NP
             !           PRINT*,"=============== "
             !           ST=C_ZERO
             x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
 
-            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
-            tmp1=CALCULATE_BY_TABLE_DERIVATIVE2(G_LAT_P_TABLE22,x)!/x/(-4.0_DP)
-            PRINT*,x,REAL(tmp1),REAL(tmp2),  AIMAG(tmp1), AIMAG(tmp2),  ABS(tmp1/tmp2-1)
+!            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
+            tmp1=CALCULATE_BY_TABLE_DERIVATIVE_ALL(TF(2),x)!/x/(-4.0_DP)
+            PRINT*,x,REAL(tmp1), AIMAG(tmp1)
         ENDDO
         STOP
 #endif

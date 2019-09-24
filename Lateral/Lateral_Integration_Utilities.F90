@@ -5,10 +5,16 @@
 !Last Modified=Mon 23 Sep 2019 01:39:02 PM CEST
 MODULE  Lateral_Integration_Utilities
     USE PRECISION_CONTROL_MODULE
+    USE LOGGER_MODULE
 IMPLICIT NONE
    
-    REAL(DP),PARAMETER::X_CHANGE=0.25_DP
-    REAL(DP),PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
+    REAL(DP), PARAMETER::X_CHANGE=0.25_DP
+    REAL(DP), PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
+    REAL(DP), PARAMETER:: GAMMA_CHANGE_DEG=R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
+
+    REAL(DP), PARAMETER::STEP_POW=32.0_DP
+    REAL(DP),PARAMETER::GEOM_STEP=R_TWO**(R_ONE/STEP_POW)
+
 
     TYPE GRID_TRIGONOMETRY
         INTEGER::Nphi=-1
@@ -58,12 +64,12 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    SUBROUTINE PREPARE_INTERVALS(GRID,INTERVAL_DATA,g,dd0,dd1) 
+    SUBROUTINE PREPARE_INTERVALS(GRID,INTERVAL_DATA, g_cos, min_cos0, min_cos1, max_sin) 
         TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
         INTEGER,INTENT(OUT)  :: INTERVAL_DATA(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
-        REAL(DP),INTENT(OUT) ::g,dd0,dd1
+        REAL(DP),INTENT(OUT) :: g_cos, min_cos0, min_cos1, max_sin
         INTEGER  :: Iphi,Itheta_r,Itheta_s
-        REAL(DP) :: M(2),Q(2),M0
+        REAL(DP) :: M(2), Q(2), M0, M1
         REAL(DP) :: D_change
         REAL(DP) :: DISTANCES(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         REAL(DP) :: e,lg
@@ -87,24 +93,25 @@ CONTAINS
         DO WHILE (.NOT. GOOD_G)
             counts=0
             II=II+1
-            g=CALC_COS_STEP(D_change*(R_ONE+e))
-            lg=LOG(g)
-            dd0=X_CHANGE
-            dd1=dd0*(g+R_ONE)/R_TWO
+            g_cos=CALC_COS_STEP(D_change*(R_ONE+e))
+            lg=LOG(g_cos)
+            min_cos0=X_CHANGE
+            min_cos1=min_cos0*(g_cos+R_ONE)/R_TWO
+            M1=R_ONE
             DO Iphi=1,GRID%Nphi
                 DO Itheta_r=1,GRID%Ntheta
                     DO Itheta_s=1,GRID%Ntheta
                         M=DISTANCES(:,Itheta_s,Itheta_r,Iphi)
                         IF (MAXVAL(M)<Y_CHANGE) THEN
                             Q=SQRT((R_ONE-M)/R_TWO)
-                            I1=GET_POSITION(Q(1),dd0,LOG(g))
-                            I2=GET_POSITION(Q(2),dd0,LOG(g))
+                            I1=GET_POSITION(Q(1),min_cos0,lg)
+                            I2=GET_POSITION(Q(2),min_cos0,lg)
                             IF (I1==I2) THEN
                                 INTERVAL_DATA(Itheta_s,Itheta_r,Iphi)=I1
                                 counts(2)=counts(2)+1
                             ELSEIF (ABS(I1-I2)==1 ) THEN
-                                J1=GET_POSITION(Q(1),dd1, LOG(g))
-                                J2=GET_POSITION(Q(2),dd1, LOG(g))
+                                J1=GET_POSITION(Q(1),min_cos1, lg)
+                                J2=GET_POSITION(Q(2),min_cos1, lg)
                                 IF (J1==J2) THEN 
                                     INTERVAL_DATA(Itheta_s,Itheta_r,Iphi)=-J1
                                     counts(3)=counts(3)+1
@@ -117,6 +124,7 @@ CONTAINS
                                 STOP
                             ENDIF
                         ELSE
+                            M1=MIN(M1,MINVAL(M))              
                             INTERVAL_DATA(Itheta_s,Itheta_r,Iphi)=0
                             counts(1)=counts(1)+1
                         ENDIF
@@ -126,9 +134,13 @@ CONTAINS
             GOOD_G=.TRUE.
             42 CONTINUE
         ENDDO
-        PRINT*,"% COS STEP:",g 
-        PRINT*, "% CHECK IS DONE"
-        PRINT*, "%", counts/REAL(SUM(counts)), II
+        max_sin=SQRT((R_ONE-M1)/R_TWO)*1.001_DP
+        CALL PRINT_CALC_NUMBER("FORMAL GAMMA SWITCH:             ", GAMMA_CHANGE_DEG)
+        CALL PRINT_CALC_NUMBER("SWITCH FROM SINE TO COSINE AT:   ", R_TWO*ASIN(max_sin)/PI*180.0_DP)
+        CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT SINE PART:   ", GEOM_STEP)
+        CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT COSINE PART: ", g_cos)
+        M1=counts(1)/REAL(SUM(counts))
+        CALL PRINT_CALC_NUMBER("SINE PART PORTION:               ", M1)
     CONTAINS
 
         ELEMENTAL FUNCTION GET_POSITION(x,d0,log_g) RESULT(RES)

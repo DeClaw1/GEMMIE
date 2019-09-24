@@ -56,10 +56,12 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL
     PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE
     PUBLIC:: MOMENTS_TO_LEG_COEFFS
-    
-    PUBLIC::ASSYMP_COS_EXPAND
 
-   PUBLIC::POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE 
+    PUBLIC :: ASSYMP_COS_EXPAND
+    PUBLIC :: EXPAND_LOG_COS
+
+    PUBLIC::POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE
+    PUBLIC:: POL_HORNER2, POL_HORNER3 
 CONTAINS
     FUNCTION PROCESS_LEG_POLS_TYPE1(z1,z2,N,Ns) RESULT(C) !\eqref{def_C, calc_C}  (14), (15)
         INTEGER,INTENT(IN)::N,Ns
@@ -273,7 +275,7 @@ CONTAINS
             PRINT*,"NOT IMPLEMENTED"
         ENDSELECT
     ENDFUNCTION
-    
+
     FUNCTION MOMENTS_TO_COEFFS_COMPLEX_QUAD_3(A,u1,u2) RESULT(RES)
         COMPLEX(QP),INTENT(IN)::A(0:3)
         REAL(DP),INTENT(IN)::u1,u2
@@ -322,6 +324,69 @@ CONTAINS
         CASE DEFAULT
             PRINT*,"NOT IMPLEMENTED"
         ENDSELECT
+    ENDFUNCTION
+
+
+    PURE FUNCTION EXPAND_LOG_COS(x1,x2,M) RESULT(RES)
+        REAL(DP),INTENT(IN)::x1,x2
+        INTEGER,INTENT(IN)::M
+        REAL(DP)::RES(0:M)
+        REAL(DP)::y1,y2,log_g,log_x,g1
+
+        y1=R_ONE-x1
+        y2=R_ONE-x2
+        log_g=LOG(y2/y1)
+        g1=R_ONE-y2/y1
+        log_x=LOG(y1)
+        RES(0) = ((-1.E+0_DP*g1*log_x)+(1.0_DP-1.E+0_DP&
+            &*g1)*log_g+6.931471805599452E-1_DP*g1)/g1
+        IF (M== 0) RETURN 
+        RES(1) = ((2.E+0_DP*3.E+0_DP-2.E+0_DP*3.E+0_DP*g1)&
+            &*log_g+g1*(2.E+0_DP*3.E+0_DP-3.E+0_DP*g1))/(2.E+0_DP*g1**2)
+        IF (M== 1) RETURN 
+        RES(2) = ((g1*(5.E+0_DP*6.E+0_DP*g1-5.E+0_DP*1.8E&
+            &+1_DP)+5.E+0_DP*1.2E+1_DP)*log_g+g1*(g1*(5.E+0_DP*g1-5.E&
+            &+0_DP*1.2E+1_DP)+5.E+0_DP*1.2E+1_DP))/(6.E+0_DP*g1**3)
+        IF (M== 2) RETURN 
+        RES(3) = ((g1*(g1*(7.E+0_DP*7.2E+1_DP-7.E+0_DP&
+            &*1.2E+1_DP*g1)-7.E+0_DP*1.2E+2_DP)+7.E+0_DP*6.E+1_DP)*log_g+g1*(g1&
+            &*(g1*(7.E+0_DP*3.2E+1_DP-7.E+0_DP*g1)-7.E+0_DP*9.E+1_DP)&
+            &+7.E+0_DP*6.E+1_DP))/(1.2E+1_DP*g1**4)
+        IF (M== 3) RETURN 
+        RES(4) = ((g1*(g1*(g1*(3.E+0_DP*6.E+1_DP*g1-3.E&
+            &+0_DP*6.E+2_DP)+3.E+0_DP*1.8E+3_DP)-3.E+0_DP*2.1E+3_DP)+3.E&
+            &+0_DP*8.4E+2_DP)*log_g+g1*(g1*(g1*(g1*(3.E+0_DP**2*g1-3.E+0_DP&
+            &*1.9E+2_DP)+3.E+0_DP*1.0300000000000001E+3_DP)-3.E&
+            &+0_DP*1.6799999999999998E+3_DP)+3.E+0_DP*8.4E+2_DP))/(2.E+1_DP*g1**5)
+        IF (M== 4) RETURN 
+        RES(5) = ((g1*(g1*(g1*(g1*(1.1000000000000001E&
+            &+1_DP*4.5E+2_DP-1.1000000000000001E+1_DP*3.E+1_DP&
+            &*g1)-1.1000000000000001E+1_DP*2.1E+3_DP)+1.1000000000000001E&
+            &+1_DP*4.2E+3_DP)-1.1000000000000001E+1_DP*3.78E+3_DP)+1.1000000000000001E+1_DP&
+            &*1.26E+3_DP)*log_g+g1*(g1*(g1*(g1*(g1&
+            &*(1.1000000000000001E+1_DP*1.0699999999999998E+2_DP-1.1000000000000001E&
+            &+1_DP*g1)-1.1000000000000001E+1_DP*9.45E+2_DP)+1.1000000000000001E&
+            &+1_DP*2.73E+3_DP)-1.1000000000000001E+1_DP*3.15E+3_DP)+1.1000000000000001E&
+            &+1_DP*1.26E+3_DP))/(3.E+1_DP*g1**6)
+        IF (M== 5) RETURN 
+        RES(6) = ((g1*(g1*(g1*(g1*(g1*(1.3E&
+            &+1_DP*2.1000000000000002E+2_DP*g1-1.3E+1_DP*4.41E+3_DP)+1.3E+1_DP*2.94E&
+            &+4_DP)-1.3E+1_DP*8.82E+4_DP)+1.3E+1_DP*1.323E+5_DP)-1.3E+1_DP&
+            &*9.702E+4_DP)+1.3E+1_DP*2.772E+4_DP)*log_g+g1*(g1*(g1*(g1*(g1*(g1&
+            &*(5.E+0_DP*1.3E+1_DP*g1-1.3E+1_DP*8.190000000000001E+2_DP)&
+            &+1.3E+1_DP*1.0689000000000001E+4_DP)-1.3E+1_DP*4.746E+4_DP)+1.3E&
+            &+1_DP*9.303E+4_DP)-1.3E+1_DP*8.316E+4_DP)+1.3E&
+            &+1_DP*2.772E+4_DP))/(2.1000000000000002E+2_DP*g1**7)
+        IF (M== 6) RETURN 
+        RES(7) = ((g1*(g1*(g1*(g1*(g1*(g1*(3.E+0_DP&
+            &*7.84E+3_DP-3.E+0_DP*2.8E+2_DP*g1)-3.E+0_DP*7.056E+4_DP)+3.E&
+            &+0_DP*2.94E+5_DP)-3.E+0_DP*6.468E+5_DP)+3.E+0_DP*7.7616E&
+            &+5_DP)-3.E+0_DP*4.8048E+5_DP)+3.E+0_DP*1.2012E+5_DP)*log_g+g1*(g1*(g1*(g1&
+            &*(g1*(g1*(g1*(3.E+0_DP*1.172E+3_DP-3.E+0_DP*5.E+0_DP&
+            &*g1)-3.E+0_DP*2.1195999999999998E+4_DP)+3.E+0_DP&
+            &*1.3322399999999998E+5_DP)-3.E+0_DP*3.8885E+5_DP)+3.E+0_DP*5.7596E+5_DP)-3.E&
+            &+0_DP*4.2042E+5_DP)+3.E+0_DP*1.2012E+5_DP))/(5.599999999999999E+1_DP*g1**8)
+        IF (M== 7) RETURN 
     ENDFUNCTION
 
     PURE    FUNCTION COMPUTE_LEGENDRE_BASED_POLYNOMIAL_AT_INTERVAL1(A,x,x1,x2) RESULT(RES)
@@ -504,15 +569,15 @@ CONTAINS
         RES=(R_TWO-t)*P1+P2*(R_ONE-R_TWO*t)
     ENDFUNCTION
 
-   PURE FUNCTION POL_LEG3_TO_POL_MONOM(A,x1,x2) RESULT(RES)
+    PURE FUNCTION POL_LEG3_TO_POL_MONOM(A,x1,x2) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::A(0:3)
         REAL(DP),INTENT(IN)::x1,x2
         COMPLEX(DP)::RES(0:3)
         REAL(DP)::l
         l=x2-x1
         RES(0)=(x1*(x1*((6.0_DP*a(2)-30.0_DP*a(3))*l-20.0_DP*a(3)*x1)+&
-                ((-12.0_DP*a(3))+6.0_DP*a(2)-2.0_DP*a(1))*l**2)+&
-                ((-a(3))+a(2)-a(1)+a(0))*l**3)/l**3
+            ((-12.0_DP*a(3))+6.0_DP*a(2)-2.0_DP*a(1))*l**2)+&
+            ((-a(3))+a(2)-a(1)+a(0))*l**3)/l**3
         RES(1)=(x1*(60.0_DP*a(3)*x1+(60.0_DP*a(3)-12.0_DP*a(2))*l)+&
             (12.0_DP*a(3)-6.0_DP*a(2)+2.0_DP*a(1))*l**2)/l**3
         RES(2)=((6.0_DP*a(2)-30.0_DP*a(3))*l-60.0_DP*a(3)*x1)/l**3
@@ -524,11 +589,29 @@ CONTAINS
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES
         INTEGER::I,N
-        N=SIZE(A)-1
         RES=C_ZERO
+        N=SIZE(A)-1
         DO I=N,1,-1
             RES=RES*x+A(I)*I
         ENDDO
+    ENDFUNCTION
+
+    PURE FUNCTION POL_HORNER2(A,x) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(1:3)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::y
+        y=x
+        RES=y*(A(3)*y+A(2))+A(1)
+    ENDFUNCTION
+
+    PURE FUNCTION POL_HORNER3(A,x) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:3)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::y
+        y=x
+        RES=y*(y*(A(3)*y+A(2))+A(1))+A(0)
     ENDFUNCTION
 
 ENDMODULE  EXPAND_GREEN_SCALARS_MODULE
