@@ -5,6 +5,7 @@
 !Last Modified=Mon 23 Sep 2019 01:39:02 PM CEST
 MODULE  Lateral_Integration_Utilities
     USE PRECISION_CONTROL_MODULE
+    USE PROCESS_COEFFS_COS_MODULE, ONLY: PMAX
     USE LOGGER_MODULE
 IMPLICIT NONE
    
@@ -19,55 +20,66 @@ IMPLICIT NONE
     TYPE GRID_TRIGONOMETRY
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
-        INTEGER::Pphi=-1,Ptheta=-1
         INTEGER::Nphi1,Nphi2
         INTEGER::Ntheta1,Ntheta2
         REAL(DP)::dphi=-1
         REAL(DP),ALLOCATABLE::thetas(:)
-        REAL(DP),ALLOCATABLE::SinPhi(:,:) !Nphi,Pphi
-        REAL(DP),ALLOCATABLE::CosPhi(:,:) !Nphi,Pphi
-        REAL(DP),ALLOCATABLE::SinTheta(:,:) !Ntheta,Ptheta
-        REAL(DP),ALLOCATABLE::CosTheta(:,:) !Ntheta,Ptheta
+        REAL(DP),ALLOCATABLE::SinPhi(:) !Nphi
+        REAL(DP),ALLOCATABLE::CosPhi(:) !Nphi
+        REAL(DP),ALLOCATABLE::SinTheta(:) !Ntheta
+        REAL(DP),ALLOCATABLE::CosTheta(:) !Ntheta
+        REAL(DP),ALLOCATABLE::SC_Phi_d(:,:,:) !Pphi,2,Nphi
+        REAL(DP),ALLOCATABLE::SC_Theta_d(:,:,:) !Ptheta,2,Ntheta
+        REAL(DP),ALLOCATABLE::SC_Phi_s(:,:,:) !Pphi,2
+        REAL(DP),ALLOCATABLE::SC_Theta_s(:,:,:) !Ptheta,2,Ntheta
     ENDTYPE
 CONTAINS
-    FUNCTION LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi,Pphi,Ptheta) RESULT(RES)
+    FUNCTION LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi) RESULT(RES)
         REAL(DP),INTENT(IN)::dphi
         REAL(DP),INTENT(IN)::thetas(0:)
-        INTEGER,INTENT(IN)::Nphi,Pphi,Ptheta
+        INTEGER,INTENT(IN)::Nphi
         TYPE(GRID_TRIGONOMETRY)::RES
         INTEGER::N,I,J
         N=SIZE(thetas)-1
         RES%Nphi=Nphi
         RES%Ntheta=N
-        RES%Pphi=Pphi
-        RES%Ptheta=Ptheta
         RES%dphi=dphi
         ALLOCATE(RES%thetas(0:N))
         RES%thetas=thetas
-        ALLOCATE(RES%SinPhi(0:Nphi,Pphi))
-        ALLOCATE(RES%CosPhi(0:Nphi,Pphi))
-        ALLOCATE(RES%SinTheta(0:N,Ptheta))
-        ALLOCATE(RES%CosTheta(0:N,Ptheta))
-        DO I=0,Nphi
-            RES%SinPhi(I,1)=SIN(dphi*I)
-            RES%CosPhi(I,1)=COS(dphi*I)
+        ALLOCATE(RES%SinPhi(0:Nphi))
+        ALLOCATE(RES%CosPhi(0:Nphi))
+        ALLOCATE(RES%SinTheta(0:N))
+        ALLOCATE(RES%CosTheta(0:N))
+
+        ALLOCATE(RES%SC_Phi_d(PMAX,2,Nphi)) !Pphi,2,Nphi
+        ALLOCATE(RES%SC_Theta_d(PMAX,2,N)) !Ptheta,2,Ntheta
+        ALLOCATE(RES%SC_Phi_s(1:PMAX,2,Nphi)) !Pphi,2,Nphi
+        ALLOCATE(RES%SC_Theta_s(PMAX,2,N)) !Ptheta,2,Ntheta
+        RES%SinPhi(0)=R_ZERO
+        RES%CosPhi(0)=R_ONE
+
+        RES%SinPhi(1:)=SIN_KX(dphi,Nphi)
+        RES%CosPhi(1:)=COS_KX(dphi,Nphi)
+
+        DO I=1,Nphi
+            RES%SC_Phi_s(:,:,I)=INTEGRATE_K_SIN_COS(dphi*(I-1.5_DP),dphi*(I-0.5_DP),PMAX)
+            RES%SC_Phi_d(:,:,I)=INTEGRATE_K_SIN_COS2(dphi,I-1,PMAX)
         ENDDO
-        RES%SinTheta(:,1)=SIN(thetas)
-        RES%CosTheta(:,1)=COS(thetas)
-        DO J=2,Pphi
-            RES%SinPhi(:,J)=RES%SinPhi(:,J-1)*RES%SinPhi(:,1)
-            RES%CosPhi(:,J)=RES%CosPhi(:,J-1)*RES%CosPhi(:,1)
-        ENDDO
-        DO J=2,Ptheta
-            RES%SinTheta(:,J)=RES%SinTheta(:,J-1)*RES%SinTheta(:,1)
-            RES%CosTheta(:,J)=RES%CosTheta(:,J-1)*RES%CosTheta(:,1)
+
+        RES%SinTheta(:)=SIN(thetas)
+        RES%CosTheta(:)=COS(thetas)
+        DO I=1,N
+            RES%SC_Theta_s(:,1,I)=COS_KX(SUM(thetas(I-1:I))/R_TWO,PMAX)
+            RES%SC_Theta_s(:,2,I)=SIN_KX(SUM(thetas(I-1:I))/R_TWO,PMAX)
+            RES%SC_Theta_d(:,:,I)=INTEGRATE_K_SIN_COS(thetas(I-1),thetas(I),PMAX)
         ENDDO
     ENDFUNCTION
 
-    SUBROUTINE PREPARE_INTERVALS(GRID,INTERVAL_DATA, g_cos, min_cos0, min_cos1, max_sin) 
+    SUBROUTINE PREPARE_INTERVALS(GRID,INTERVAL_DATA, g_cos, min_cos0, min_cos1, max_sin, dist) 
         TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
         INTEGER,INTENT(OUT)  :: INTERVAL_DATA(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         REAL(DP),INTENT(OUT) :: g_cos, min_cos0, min_cos1, max_sin
+        REAL(DP),OPTIONAL,INTENT(OUT) :: dist(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         INTEGER  :: Iphi,Itheta_r,Itheta_s
         REAL(DP) :: M(2), Q(2), M0, M1
         REAL(DP) :: D_change
@@ -141,6 +153,7 @@ CONTAINS
         CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT COSINE PART: ", g_cos)
         M1=counts(1)/REAL(SUM(counts))
         CALL PRINT_CALC_NUMBER("SINE PART PORTION:               ", M1)
+        IF (PRESENT(dist)) dist=SUM(DISTANCES,1)/R_TWO
     CONTAINS
 
         ELEMENTAL FUNCTION GET_POSITION(x,d0,log_g) RESULT(RES)
@@ -176,20 +189,91 @@ CONTAINS
         I=MAX(0,Iphi-1)
         DO Ir=0,1
             DO Is=0,1
-                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir,1)*GRID%CosTheta(Itheta_s-Is,1)+&
-                    GRID%SinTheta(Itheta_r-Ir,1)*GRID%SinTheta(Itheta_s-Is,1)*&
-                    GRID%CosPhi(I,1)
+                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
+                    GRID%SinTheta(Itheta_r-Ir)*GRID%SinTheta(Itheta_s-Is)*&
+                    GRID%CosPhi(I)
 
             ENDDO
         ENDDO
         RES(1)=MAXVAL(TMP)
         DO Ir=0,1
             DO Is=0,1
-                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir,1)*GRID%CosTheta(Itheta_s-Is,1)+&
-                    GRID%SinTheta(Itheta_r-Ir,1)*GRID%SinTheta(Itheta_s-Is,1)*&
-                    GRID%CosPhi(Iphi+1,1)
+                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
+                    GRID%SinTheta(Itheta_r-Ir)*GRID%SinTheta(Itheta_s-Is)*&
+                    GRID%CosPhi(Iphi+1)
             ENDDO
         ENDDO
         RES(2)=MINVAL(TMP)
     ENDFUNCTION
+
+
+    FUNCTION COS_KX(X,K) RESULT(RES)
+        REAL(DP),INTENT(IN)::X
+        INTEGER,INTENT(IN)::K
+        REAL(DP)::RES(1:K)
+        REAL(DP)::TMP(0:K)
+        INTEGER::I
+        TMP(0)=R_ONE
+        TMP(1)=COS(X)
+        DO I=2,K
+            TMP(I)=R_TWO*TMP(1)*TMP(I-1)-TMP(I-2)
+        ENDDO
+        RES=TMP(1:)
+    ENDFUNCTION
+    
+    FUNCTION SIN_KX(X,K) RESULT(RES)
+        REAL(DP),INTENT(IN)::X
+        INTEGER,INTENT(IN)::K
+        REAL(DP)::RES(1:K)
+        REAL(DP)::TMP(0:K-1)
+        INTEGER::I
+        TMP(0)=R_ONE
+        TMP(1)=COS(X)*R_TWO
+        DO I=2,K-1
+            TMP(I)=TMP(1)*TMP(I-1)-TMP(I-2)
+        ENDDO
+        RES=TMP(0:K-1)*SIN(X)
+    ENDFUNCTION
+
+    FUNCTION INTEGRATE_K_SIN_COS(x1,x2,K) RESULT(RES)
+        REAL(DP),INTENT(IN)::x1,x2
+        INTEGER::K
+        REAL(DP)::RES(1:K,2)
+        REAL(DP)::yd,ys
+        REAL(DP)::sinkd(1:K), sinks(1:K)
+        REAL(DP):: cosks(1:K)
+        INTEGER::I
+        yd=(x2-x1)/R_TWO
+        ys=(x1+x2)/R_TWO
+
+        sinkd=SIN_KX(yd,K)
+        sinks=SIN_KX(ys,K)
+        
+        cosks=COS_KX(ys,K)
+        DO I=1,K
+            RES(I,1)=R_TWO*sinkd(I)*cosks(I)/I
+            RES(I,2)=R_TWO*sinkd(I)*sinks(I)/I
+        ENDDO
+
+    ENDFUNCTION 
+    
+    FUNCTION INTEGRATE_K_SIN_COS2(dx,N,K) RESULT(RES)
+        REAL(DP),INTENT(IN)::dx
+        INTEGER::N,K
+        REAL(DP)::RES(1:K,2)
+        REAL(DP)::yd,ys
+        REAL(DP)::sinkd(1:K), sinks(1:K)
+        REAL(DP):: cosks(1:K)
+        INTEGER::I
+        yd=(dx)/R_TWO
+        ys=dx*N
+
+        sinkd=SIN_KX(yd,K)
+        sinks=SIN_KX(ys,K)
+        cosks=COS_KX(ys,K)
+        DO I=1,K
+            RES(I,1)=4.0_DP*sinkd(I)**2*cosks(I)/I/I
+            RES(I,2)=4.0_DP*sinkd(I)**2*sinks(I)/I/I
+        ENDDO
+    ENDFUNCTION 
 END MODULE  Lateral_Integration_Utilities

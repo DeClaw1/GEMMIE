@@ -18,7 +18,7 @@ PROGRAM TEST
     INTEGER,PARAMETER::N=50000
     INTEGER,PARAMETER::NP=10000
 
-    INTEGER,PARAMETER::Ngauss=4
+    INTEGER,PARAMETER::Ngauss=8
 
 
     REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
@@ -31,7 +31,7 @@ PROGRAM TEST
     REAL(DP)::B_2d(1:N-10),B_3d(1:N-10),B_4d(1:N-10),C_2d(1:N-10)
     REAL(DP)::phi_s(2),phi_r(2),theta_s(2),theta_r(2)
     REAL(DP)::COLLOC_COEFFS(12,0:N-10)
-    REAL(DP)::MC(N-10,0:5),x1,x2,x,dx
+    REAL(DP)::MC(N-10,0:5),x1,x2,x,dx,M
     REAL(DP),ALLOCATABLE::YY(:)
     COMPLEX(DP)::MM3(0:3),MM4(0:4),MM5(0:5),GpA,ST(3)
     COMPLEX(DP)::SS0(0:2),Q0,Q1,SS1(0:2),F0(0:NP,2),FF,F(1:N),Q2(3),Q4(3),DF0(0:Np)
@@ -46,7 +46,7 @@ PROGRAM TEST
     TYPE(CELL_RECV_TRIG_DATA)::CR
     INTEGER::NNN
     TYPE(TABLE_FUNC)::G_LAT_P_TABLE
-    TYPE(TABLE_FUNC)::G_LAT_P_TABLE2
+    TYPE(TABLE_FUNC2)::G_LAT_P_TABLE2
     TYPE(TABLE_FUNC)::G_LAT_T_TABLE
     TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
     TYPE(TABLE_FUNC)::G_ZZ_TABLE
@@ -61,6 +61,7 @@ PROGRAM TEST
     INTEGER::Nphi,Ntheta
     INTEGER,ALLOCATABLE::INTERVALS(:,:,:)
     REAL(DP)::g,dds, dd0, dd1, msin
+    REAL(DP), ALLOCATABLE :: dist(:,:,:)
     COMPLEX(DP), ALLOCATABLE::A2A(:,:,:)
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
@@ -85,15 +86,13 @@ PROGRAM TEST
     DO I=0, Ntheta
         thetas(I)=I*t
     ENDDO
-    WN_phi=PREPARE_PHI_WEIGHTS_NODES(t,0,Nphi-1,8,8)
-    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,8,8)
-    CALL LOGGER("FINISH TEST")
-    CALL LOGGER("START TEST")
-    GRID=LOAD_GRID_TRIGONOMETRY(t,thetas,Nphi,3,3)
+    WN_phi=PREPARE_PHI_WEIGHTS_NODES(t,0,Nphi-1,32,1)
+    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,32,1)
+    GRID=LOAD_GRID_TRIGONOMETRY(t,thetas,Nphi)
     ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
-    CALL PREPARE_INTERVALS(GRID, INTERVALS, g, dd0, dd1, msin) 
+    ALLOCATE(dist(Ntheta,Ntheta,Nphi))
+    CALL PREPARE_INTERVALS(GRID, INTERVALS, g, dd0, dd1, msin,dist) 
 
-    CALL LOGGER("FINISH TEST")
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
             &s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
             &Rj1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rj1,&
@@ -131,7 +130,6 @@ PROGRAM TEST
 
         CALL LOGGER("Lat coeffs")
 
-        CALL LOGGER("COLLOC coeffs")
 
         x1=t
         x2=1.25_DP*t
@@ -208,7 +206,6 @@ PROGRAM TEST
         TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
         TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
         G_LAT_P_TABLE = CREATE_TABLE(s,3,512,t,t)
-        G_LAT_P_TABLE2 = CREATE_TABLE(s,3,512,t,t)
         G_LAT_T_TABLE = CREATE_TABLE(s,3,512,t,t)
         G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,t,t)
         G_ZZ_TABLE = CREATE_TABLE(s,3,512,t,t)
@@ -226,51 +223,49 @@ PROGRAM TEST
 #endif
         !#define NOT_TABLE
 #ifndef NOT_TABLE
+        CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
+        CALL FILL_TABLE2(Gt1,TF(1))
+        CALL FILL_COEFFS_FOR_G_TT(TF(1))
         
         CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
         CALL FILL_TABLE2(Gp1,TF(2),GpA/PI4,LOG_COS)
-        Gp2=0
-!        CALL FILL_TABLE(Gp2,G_LAT_P_TABLE2,GpA/PI4)
-!        CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
-        !       CALL FILL_TABLE(Gp1,G_LAT_P_TABLE)
-!        CALL FILL_TABLE_GENERAL(Gt1,G_LAT_T_TABLE)
+        CALL FILL_COEFFS_FOR_G_PP(TF(2))
+
 #endif
         dx=(R_ONE)/NP
-        PRINT*,"%", GEOM_STEP, G_LAT_P_TABLE%N
-        PRINT*,"%AA",GpA
-#define test_spline
+        PRINT*,"%", GEOM_STEP, TF(1)%Nsin, TF(1)%Ncos
+        PRINT*,"%AA",GpA/PI4
+        PRINT*,"%AA",TF(2)%CORR_MULT
+!#define test_spline
 #ifdef test_spline
         DO J=1,NP
             !           PRINT*,"=============== "
             !           ST=C_ZERO
             x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
 
-!            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)!/x/(-4.0_DP)
-            tmp1=CALCULATE_BY_TABLE_DERIVATIVE_ALL(TF(2),x)!/x/(-4.0_DP)
-            PRINT*,x,REAL(tmp1), AIMAG(tmp1)
+            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_T_TABLE,x)!/x/(-4.0_DP)
+            tmp1=CALCULATE_BY_TABLE_DERIVATIVE_ALL(TF(1),x)!/x/(-4.0_DP)
+            PRINT*,x,REAL(tmp1), REAL(tmp2), AIMAG(tmp1), AIMAG(tmp2), ABS(tmp1/tmp2-1)
         ENDDO
         STOP
 #endif
 
-        !       tmp1=INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
-        !       tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
-        !       tmp=tmp1+tmp2
-        DO I=2,20
-            !tmp1=INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,I)
-            !tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,I)
-            !PRINT*,I,tmp1+tmp2!ABS((tmp1+tmp2)/tmp-R_ONE)!,ABS((tmp1+tmp2)/tmp2)
-        ENDDO
 
-        CALL LOGGER("Test1")
         PRINT*,"%",N
         tmp3=0
         ALLOCATE(A2A(Ntheta,Ntheta,Nphi))
         A2A=C_ZERO
-        CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY(GRID,INTERVALS,TF,32,8,WN_phi,WN_theta,A2A)
+        CALL LOGGER("G_PHI_PHI")
+        CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(GRID,INTERVALS,TF,32,1,WN_phi,WN_theta,A2A)
         PRINT*,SUM(A2A)
-        CALL LOGGER("DONE")
-        STOP
-        DO I1=0,179
+        CALL LOGGER("INTEGRATION BY SCALAR DONE")
+#define TERM_WISE
+#ifdef TERM_WISE
+        G_LAT_P_TABLE2=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
+        CALL FILL_TABLE(G_LAT_P_TABLE2,GpA/PI4)
+        M=R_ZERO
+        PRINT*,"%AA",G_LAT_P_TABLE2%CORR_MULT
+        DO I1=45,45
             theta_r(1)=I1*t
             theta_r(2)=I1*t+t
             DO I=0,179,1
@@ -279,99 +274,34 @@ PROGRAM TEST
                     theta_s(2)=I*t+t
                     phi_s(1)=t*J
                     phi_s(2)=t*J+t
-#ifndef NOT_TABLE
-!                    tmp2=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
-                    !               tmp=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,128)
-!                    tmp2=tmp2+INTEGRATE_BY_TABLE_G_TT(G_LAT_T_TABLE,SUM(phi_r)*R_HALF,SUM(theta_r)*R_HALF,phi_s,theta_s,Ngauss)
-!                    tmp2=CALCULATE_G_PHI_PHI_DOUBLE(J,t,theta_s,theta_r,&
-!                           &G_LAT_T_TABLE,G_LAT_P_TABLE,4,4)
-         !           tmp1=CALCULATE_G_PHI_PHI_DOUBLE2(J, I, I1,&
-         !                           WN_phi,WN_theta,&
-         !                   &G_LAT_T_TABLE, G_LAT_P_TABLE)
-         !               tmp3=tmp1+tmp3
-                  !  tmp1=CALCULATE_G_PHI_PHI_DOUBLE(0,t,theta_s,theta_r,&
-                  !         &G_LAT_T_TABLE,G_LAT_P_TABLE,64,64)
-#endif
-                    !           IF (IsNan(real(tmp2))) THEN
-!#define TERM_WISE
-#ifdef TERM_WISE
-                    CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
-                        &theta_s(1),theta_s(2),phi_s(1),phi_s(2))
-                    CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
 
+                    IF (INTERVALS(I+1,I1+1,J+1)/=0) THEN
+                        CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
+                            &theta_s(1),theta_s(2),phi_s(1),phi_s(2))
+                        CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
 
-                    tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
-
-
-                    tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
-#else
-                    !tmp1=C_ONE
-#endif
-#ifndef NOT_TABLE
-!                    tmp2=tmp2+tmp3         
-#endif  
-
-#ifdef TERM_WISE
-                    tmp3=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE2,SUM(phi_r)*R_HALF,&
-                            &SUM(theta_r)*R_HALF,phi_s,theta_s,MIN(8*Ngauss,1024))
-                    tmp1=tmp1+tmp3              
-#endif
-                   ! IF ((ABS(tmp2/tmp1-R_ONE)>1d-3)) THEN
-!                        PRINT*,I1,I-I1,J,tmp1!,tmp2, ABS(tmp2/tmp1-R_ONE)
-                 !       STOP
-                  !  ENDIF
-
-                    !       PRINT*,ABS(tmp2/tmp-R_ONE)
-                    !           ENDIF
-                    !   PRINT*,I1*t+t*R_HALF,I*t+t*R_HALF,J*t+t*R_HALF,tmp1+tmp2
+                        tmp1=C_ZERO
+!                        tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
+                        tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
+ !                       tmp3=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE2,SUM(phi_r)*R_HALF,&
+  !                              &SUM(theta_r)*R_HALF,phi_s,theta_s,1024)
+   !                     tmp1=tmp1+tmp3             
+                        IF ( ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE) > 1d-2 ) THEN
+                            PRINT*, I,I1,J, A2A(I+1,I1+1,J+1)/tmp1 
+                            STOP
+                        ELSE
+                            M=MAX(M,ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE))
+                            PRINT*, I, I1, J, dist(I+1,I1+1,J+1), tmp1, ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
+                        ENDIF
+                    ENDIF        
                 ENDDO
             ENDDO
         ENDDO
-        print*, "%",K_hl, K_series, REAL(K_hl)/REAL(K_series)
+        CALL PRINT_CALC_NUMBER("MAX DIFF: ", M)
         CALL LOGGER("DONE")
-!        PRINT*,"% K:",K_series
-        STOP 
-        !       CALL FILL_TABLE(YY,Gp1,Gtt)
-
-        !   MM5=MM5+GP_ASSYMP_MOMENTS2(x1,x2)*GpA/PI4
-
-        !       MM5=MOMENTS_TO_LEG_COEFFS(MM5,x1,x2)
-        !       DO I=1,GP_TABLE%N-1
-        !           x1=GP_TABLE%X(I)
-        !           x2=GP_TABLE%X(I+1)
-        !           DO J=0,NP
-        !               x=x1+(J*(x2-x1))/Np
-        !               PRINT*,x,CALCULATE_BY_TABLE(GP_TABLE,x,1),&
-        !                   &CALCULATE_BY_TABLE(GP_TABLE,x,2),&
-        !                   &CALCULATE_BY_TABLE(GP_TABLE,x,3),&
-        !                   &CALCULATE_BY_TABLE_DERIVATIVE(GP_TABLE,x,1),&
-        !                   &CALCULATE_BY_TABLE_DERIVATIVE(GP_TABLE,x,2),&
-        !                   &CALCULATE_BY_TABLE_DERIVATIVE(GP_TABLE,x,3)
-        !!!
-        !           ENDDO
-        !       ENDDO
-        !   PRINT*,SUM(F),FF,ABS((SUM(F)/FF/t/t/t))
-
-        !PRINT*,"======================"
-        !PRINT*,Q4(1,1),Q4(1,2)
-        !!PRINT*,Q4(2,1),Q4(2,2)
-        !PRINT*,"======================"
-        !   PRINT*,Q2
-        !   PRINT*,ABS(Q2/SUM(Q2))
-        !   PRINT*,SUM(Q2),AA!,FF*t*t
-        !   PRINT*,SUM(Q4),AA1!,FF*t*t
-        !   PRINT*,FF*t**2/AA
-        !   PRINT*,AA/(SUM(Q2)+AA)
-        !   PRINT*,SUM(Q2)/SUM(Q4),AA/AA1
-        !   PRINT*,F0(1,2)-F0(1,1),&
-        !       &ABS(ABS(F0(1,2)-F0(1,1))*MULT_FOR_CHECKER(phi_s,phi_r,theta_s,theta_r)/(Q2(1)+Q2(2)))
-        !   PRINT*,tt1
-        !   PRINT*,F0(:,1)
-        !   PRINT*,F0(:,2)
-        !   PRINT*,s
-        !       PRINT*,FF
-        !       PRINT*,"SS1",SS1
-        !       PRINT*,"SS1",SS1(0),Q1,Q2
+        STOP
+#endif 
     ENDASSOCIATE
+
     CALL LOGGER("MAALI")    
 ENDPROGRAM

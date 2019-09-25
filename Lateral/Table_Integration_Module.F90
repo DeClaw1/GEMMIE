@@ -8,6 +8,7 @@ MODULE  TABLE_INTEGRATION_MODULE
     USE EXPAND_GREEN_SCALARS_MODULE 
     USE GAUSS_INTEGRATION_MODULE
     USE Lateral_Integration_Utilities
+    USE PROCESS_COEFFS_COS_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -32,8 +33,14 @@ MODULE  TABLE_INTEGRATION_MODULE
 
     INTERFACE INTEGRATE_BY_TABLE_G_TT
         MODULE PROCEDURE INTEGRATE_BY_TABLE_G_TT_1
+        MODULE PROCEDURE INTEGRATE_BY_TABLE_G_TT_2
     ENDINTERFACE
 
+    INTERFACE FILL_TABLE
+        MODULE PROCEDURE FILL_TABLE1
+        MODULE PROCEDURE FILL_TABLE2
+        MODULE PROCEDURE FILL_TABLE_ZEROS
+    ENDINTERFACE
 
 
     TYPE TABLE_FUNC
@@ -63,29 +70,37 @@ MODULE  TABLE_INTEGRATION_MODULE
         COMPLEX(DP),ALLOCATABLE::F_sin_der(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos1(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos2(:,:)
+        COMPLEX(DP),ALLOCATABLE::F_cos_coeffs1(:,:)
+        COMPLEX(DP),ALLOCATABLE::F_cos_coeffs2(:,:)
     ENDTYPE
 
     TYPE NODES_WEIGHTS_PHI_TYPE
         INTEGER::N1=-1,N2=-1
         INTEGER::Ng_r,Ng_s
-        REAL(DP),ALLOCATABLE::delta_sin2(:,:,:) !Ng_s,Ng_r,N1:N2
-        REAL(DP),ALLOCATABLE::delta_sin(:,:,:) !Ng_s,Ng_r,N1:N2
+        REAL(DP),ALLOCATABLE::Q_delta_sin2(:,:,:) !Ng_s,Ng_r,N1:N2
+        REAL(DP),ALLOCATABLE::Q_delta_sin(:,:,:) !Ng_s,Ng_r,N1:N2
         REAL(DP),ALLOCATABLE::Ws(:) !Ng_s
         REAL(DP),ALLOCATABLE::Wr(:) !Ng_r
+        REAL(DP),ALLOCATABLE::G_delta_sin2(:,:,:) !2,Ng_r,N1:N2
+        REAL(DP),ALLOCATABLE::G_delta_sin(:,:,:) !2,Ng_r,N1:N2
     ENDTYPE
 
     TYPE NODES_WEIGHTS_THETA_TYPE
         INTEGER::Ns1=-1,Ns2=-1
         INTEGER::Nr1=-1,Nr2=-1
         INTEGER::Ng_r,Ng_s
-        REAL(DP),ALLOCATABLE::delta_sin(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
-        REAL(DP),ALLOCATABLE::delta_sin2(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
-        REAL(DP),ALLOCATABLE::Sin_Theta_s(:,:) !Ng_s,Ns1:Ns2
-        REAL(DP),ALLOCATABLE::Cos_Theta_s(:,:) !Ng_s,Ns1:Ns2
-        REAL(DP),ALLOCATABLE::Sin_Theta_r(:,:) !Ng_r,Nr1:Nr2
-        REAL(DP),ALLOCATABLE::Cos_Theta_r(:,:) !Ng_r,Nr1:Nr2
+        REAL(DP),ALLOCATABLE::Q_delta_sin(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
+        REAL(DP),ALLOCATABLE::Q_delta_sin2(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
+        REAL(DP),ALLOCATABLE::Q_Sin_Theta_s(:,:) !Ng_s,Ns1:Ns2
+        REAL(DP),ALLOCATABLE::Q_Cos_Theta_s(:,:) !Ng_s,Ns1:Ns2
+        REAL(DP),ALLOCATABLE::Q_Sin_Theta_r(:,:) !Ng_r,Nr1:Nr2
+        REAL(DP),ALLOCATABLE::Q_Cos_Theta_r(:,:) !Ng_r,Nr1:Nr2
         REAL(DP),ALLOCATABLE::Wr(:,:)
         REAL(DP),ALLOCATABLE::Ws(:,:)
+        REAL(DP),ALLOCATABLE::G_delta_sin(:,:,:,:) !2,Ng_r,Ns1:Ns2,Nr1:Nr2
+        REAL(DP),ALLOCATABLE::G_delta_sin2(:,:,:,:) !2,Ng_r,Ns1:Ns2,Nr1:Nr2
+        REAL(DP),ALLOCATABLE::G_Sin_Theta_s(:) !Ns1:Ns2+1
+        REAL(DP),ALLOCATABLE::G_Cos_Theta_s(:) !Ns1:Ns2+1
     ENDTYPE
 
 
@@ -105,7 +120,7 @@ MODULE  TABLE_INTEGRATION_MODULE
 
     PUBLIC::GEOM_STEP, GET_FIRST_NODE
 
-
+    PUBLIC::FILL_COEFFS_FOR_G_PP, FILL_COEFFS_FOR_G_TT
     PUBLIC::K_hl, K_series
 CONTAINS
 
@@ -264,7 +279,7 @@ CONTAINS
 
 #define use_monom
 
-    SUBROUTINE FILL_TABLE(FC,FT,A)
+    SUBROUTINE FILL_TABLE1(FC,FT,A)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(TABLE_FUNC),INTENT(INOUT)::FT
@@ -393,6 +408,45 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE FILL_COEFFS_FOR_G_TT(FT)
+        TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
+        INTEGER::I
+        ALLOCATE(FT%F_cos_coeffs1(G_TT_COEFFS_LEN,FT%Ncos))
+        ALLOCATE(FT%F_cos_coeffs2(G_TT_COEFFS_LEN,FT%Ncos))
+        DO I=1, FT%Ncos
+            FT%F_cos_coeffs1(:,I)=CONVERT_COEFFS_FOR_G_TT(&
+                &FT%F_cos1(:,I-1),FT%Y1(I-1),FT%Y1(I))
+            FT%F_cos_coeffs2(:,I)=CONVERT_COEFFS_FOR_G_TT(&
+                &FT%F_cos2(:,I-1),FT%Y2(I-1),FT%Y2(I))
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE FILL_COEFFS_FOR_G_PP(FT)
+        TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
+        INTEGER::I
+        ALLOCATE(FT%F_cos_coeffs1(G_PP_COEFFS_LEN,FT%Ncos))
+        ALLOCATE(FT%F_cos_coeffs2(G_PP_COEFFS_LEN,FT%Ncos))
+        DO I=1, FT%Ncos
+            FT%F_cos_coeffs1(:,I)=CONVERT_COEFFS_FOR_G_PP(&
+                &FT%F_cos1(:,I-1),FT%Y1(I-1),FT%Y1(I))
+            FT%F_cos_coeffs2(:,I)=CONVERT_COEFFS_FOR_G_PP(&
+                &FT%F_cos2(:,I-1),FT%Y2(I-1),FT%Y2(I))
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE FILL_TABLE_ZEROS(FT,A)
+        TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
+        COMPLEX(DP),OPTIONAL,INTENT(IN)::A
+        FT%CORR_MULT=C_ZERO
+        IF (PRESENT(A)) FT%CORR_MULT=A
+
+        
+        FT%F_sin=C_ZERO
+        FT%F_sin_der=C_ZERO
+        FT%F_cos1=C_ZERO
+        FT%F_cos2=C_ZERO
+    ENDSUBROUTINE
+
 
 
 
@@ -493,8 +547,10 @@ CONTAINS
         RES%N2=N2
         RES%Ng_r=Ng_r
         RES%Ng_s=Ng_s
-        ALLOCATE(RES%delta_sin2(Ng_s,Ng_r,N1:N2))
-        ALLOCATE(RES%delta_sin(Ng_s,Ng_r,N1:N2))
+        ALLOCATE(RES%Q_delta_sin2(Ng_s,Ng_r,N1:N2))
+        ALLOCATE(RES%Q_delta_sin(Ng_s,Ng_r,N1:N2))
+        ALLOCATE(RES%G_delta_sin2(2,Ng_r,N1:N2))
+        ALLOCATE(RES%G_delta_sin(2,Ng_r,N1:N2))
         ALLOCATE(RES%Ws(Ng_s),RES%Wr(Ng_r))
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Phi_s,RES%Ws)
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Phi_r,RES%Wr)
@@ -504,9 +560,19 @@ CONTAINS
                     d1=Phi_r(Ir)-(Phi_s(Is)+I*dphi)
                     d2=SIN((d1/R_TWO))**2
                     d1=SIN(d1)
-                    RES%delta_sin(Is,Ir,I)=d1
-                    RES%delta_sin2(Is,Ir,I)=d2
+                    RES%Q_delta_sin(Is,Ir,I)=d1
+                    RES%Q_delta_sin2(Is,Ir,I)=d2
                 ENDDO
+                d1=Phi_r(Ir)-(I*dphi)
+                d2=SIN((d1/R_TWO))**2
+                d1=SIN(d1)
+                RES%G_delta_sin(1,Ir,I)=d1
+                RES%G_delta_sin2(1,Ir,I)=d2
+                d1=Phi_r(Ir)-((I+1)*dphi)
+                d2=SIN((d1/R_TWO))**2
+                d1=SIN(d1)
+                RES%G_delta_sin(2,Ir,I)=d1
+                RES%G_delta_sin2(2,Ir,I)=d2
             ENDDO
         ENDDO
     ENDFUNCTION
@@ -529,43 +595,66 @@ CONTAINS
 
 
 
-        ALLOCATE(RES%delta_sin2(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2)) 
-        ALLOCATE(RES%delta_sin(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2))
+        ALLOCATE(RES%Q_delta_sin2(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2)) 
+        ALLOCATE(RES%Q_delta_sin(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2))
+        ALLOCATE(RES%G_delta_sin2(2,Ng_r,Ns1:Ns2,Nr1:Nr2))
+        ALLOCATE(RES%G_delta_sin(2,Ng_r,Ns1:Ns2,Nr1:Nr2))
 
-        ALLOCATE(RES%Sin_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%Cos_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%Sin_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%Cos_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
+        ALLOCATE(RES%Q_Sin_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
+        ALLOCATE(RES%Q_Cos_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
+        ALLOCATE(RES%Q_Sin_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
+        ALLOCATE(RES%Q_Cos_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
+        ALLOCATE(RES%G_Sin_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
+        ALLOCATE(RES%G_Cos_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
+
         ALLOCATE(RES%Wr(Ng_r,Nr1:Nr2))
         ALLOCATE(RES%Ws(Ng_s,Ns1:Ns2))
         DO I1=Nr1, Nr2
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I1),thetas(I1+1),Theta_r(:,I1),RES%Wr(:,I1))
-            RES%Sin_Theta_r(:,I1)=SIN(Theta_r(:,I1))
-            RES%Cos_Theta_r(:,I1)=COS(Theta_r(:,I1))
+            RES%Q_Sin_Theta_r(:,I1)=SIN(Theta_r(:,I1))
+            RES%Q_Cos_Theta_r(:,I1)=COS(Theta_r(:,I1))
         ENDDO
 
         DO I2=Ns1, Ns2
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2),thetas(I2+1),Theta_s(:,I2),RES%Ws(:,I2))
-            RES%Sin_Theta_s(:,I2)=SIN(Theta_s(:,I2))
-            RES%Cos_Theta_s(:,I2)=COS(Theta_s(:,I2))
+            RES%Q_Sin_Theta_s(:,I2)=SIN(Theta_s(:,I2))
+            RES%Q_Cos_Theta_s(:,I2)=COS(Theta_s(:,I2))
+            
+            RES%G_Sin_Theta_s(I2)=SIN(thetas(I2))
+            RES%G_Cos_Theta_s(I2)=COS(thetas(I2))
         ENDDO
+        RES%G_Sin_Theta_s(Ns2+1)=SIN(thetas(Ns2+1))
+        RES%G_Cos_Theta_s(Ns2+1)=COS(thetas(Ns2+1))
 
         DO I1=Nr1,Nr2; DO I2=Ns1,Ns2
-            DO Ir=1,Ng_r;DO Is=1,Ng_s
-                d1=Theta_r(Ir,I1)-Theta_s(Is,I2)
-                d2=SIN((d1/R_TWO))**2
-                d1=SIN(d1)
-                RES%delta_sin(Is,Ir,I2,I1)=d1
-                RES%delta_sin2(Is,Ir,I2,I1)=d2
-            ENDDO;ENDDO
+            DO Ir=1,Ng_r
+                DO Is=1,Ng_s
+                    d1=Theta_r(Ir,I1)-Theta_s(Is,I2)
+                    d2=SIN((d1/R_TWO))**2
+                    d1=SIN(d1)
+                    RES%Q_delta_sin(Is,Ir,I2,I1)=d1
+                    RES%Q_delta_sin2(Is,Ir,I2,I1)=d2
+                ENDDO
+                    d1=Theta_r(Ir,I1)-thetas(I2)
+                    d2=SIN((d1/R_TWO))**2
+                    d1=SIN(d1)
+                    RES%G_delta_sin(1,Ir,I2,I1)=d1
+                    RES%G_delta_sin2(1,Ir,I2,I1)=d2
+
+                    d1=Theta_r(Ir,I1)-thetas(I2+1)
+                    d2=SIN((d1/R_TWO))**2
+                    d1=SIN(d1)
+                    RES%G_delta_sin(2,Ir,I2,I1)=d1
+                    RES%G_delta_sin2(2,Ir,I2,I1)=d2
+            ENDDO
         ENDDO;ENDDO
 
     ENDFUNCTION
 
-
+!#define use_elliptic
 
     FUNCTION INTEGRATE_BY_TABLE_G_TT_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
-        TYPE(TABLE_FUNC),INTENT(IN)::FT
+        TYPE(TABLE_FUNC2),INTENT(IN)::FT
         REAL(DP),INTENT(IN)::phi_r,theta_r
         REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
         INTEGER,INTENT(IN)::K
@@ -575,21 +664,56 @@ CONTAINS
         COMPLEX(DP)::F(K),c(K)
         COMPLEX(DP)::S(2)
         INTEGER::I
+#ifdef use_elliptic
         IF (theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),phi_s(1),K,X(:,1),W(:,1))
             CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),phi_s(2),K,X(:,2),W(:,2))
         ELSE
+#else
             CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1),theta_s(2),X(:,1),W(:,1))
             W(:,2)=W(:,1)
             X(:,2)=X(:,1)
+#endif
+#ifdef use_elliptic
         ENDIF
+#endif
         DO I=1,2
             gammas=GET_ANGLE_SIN_HALF(theta_r,X(:,I),phi_r,phi_s(I))
             c=GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta_r,X(:,I),phi_r,phi_s(I))/gammas/R_TWO
-            F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas)
+            F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,gammas)
             S(I)=SUM(c*F*W(:,I))
         ENDDO
         RES=(S(2)-S(1))/SIN(theta_r)
+    ENDFUNCTION
+    
+    FUNCTION INTEGRATE_BY_TABLE_G_TT_2(FT, Nphi, Ntheta_r, Ntheta_s, Iphi_r, Itheta_r, WN_phi, WN_theta) RESULT(RES)
+        TYPE(TABLE_FUNC2),INTENT(IN)::FT
+        INTEGER,INTENT(IN)::Nphi,Ntheta_r,Ntheta_s, Iphi_r, Itheta_r
+        TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        COMPLEX(DP)::RES
+        REAL(DP)::a(WN_theta%Ng_s), b(WN_theta%Ng_s)
+        COMPLEX(DP)::F(WN_theta%Ng_s), c(WN_theta%Ng_s)
+        COMPLEX(DP)::S(2)
+        INTEGER::I
+
+        DO I=1, 2
+            b=WN_theta%Q_Sin_Theta_s(:,Ntheta_s)*&
+                WN_phi%G_delta_sin2(I,Iphi_r,Nphi)
+
+            a=WN_theta%Q_delta_sin2(:,Itheta_r,Ntheta_s,Ntheta_r)+&
+                b*WN_theta%Q_Sin_Theta_r(Itheta_r,Ntheta_r)
+
+            a=SQRT(a)
+
+            c = WN_theta%Q_Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Q_Sin_Theta_s(:,Ntheta_s)*&
+                WN_phi%G_delta_sin(I,Iphi_r,Nphi)/R_TWO
+            
+            c=c/a/R_TWO            
+            F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,a)
+            S(I)=SUM(c*F*WN_theta%Ws(:,Ntheta_s))
+        ENDDO
+        RES=(S(2)-S(1))
     ENDFUNCTION
 
 
@@ -600,14 +724,13 @@ CONTAINS
         INTEGER,INTENT(IN)::K
         COMPLEX(DP)::RES
         COMPLEX(DP)::F1,F2
-        !F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
+        F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
         F2=INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
-        !RES=F1-F2
-        RES=-F2
+        RES=F1-F2
 
     CONTAINS
         FUNCTION INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
-            TYPE(TABLE_FUNC),INTENT(IN)::FT
+            TYPE(TABLE_FUNC2),INTENT(IN)::FT
             REAL(DP),INTENT(IN)::phi_r,theta_r
             REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
             INTEGER,INTENT(IN)::K
@@ -617,24 +740,30 @@ CONTAINS
             COMPLEX(DP)::F(K),c(K)
             COMPLEX(DP)::S(2)
             INTEGER::I,J,I1,I2
+#ifdef use_elliptic
             IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) ) THEN
                 CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(1),K,X(:,1),W(:,1))
                 gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
                 CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(2),K,X(:,2),W(:,2))
                 gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
             ELSE
-                CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1),phi_s(2),X(:,1),W(:,1))
-                X(:,2)=X(:,1)
-                W(:,2)=W(:,1)
-                gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
-                gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
+#else
+               CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1),phi_s(2),X(:,1),W(:,1))
+               X(:,2)=X(:,1)
+               W(:,2)=W(:,1)
+               gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
+               gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
+
+#endif
+#ifdef use_elliptic
             ENDIF
+#endif
 
             RES=C_ZERO
             DO I=1,2
                 c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X(:,I))/gammas(:,I)/R_TWO
-                F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas(:,I))
-                F=F-2.0_DP/gammas(:,I)*FT%CORR_MULT
+                F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,gammas(:,I))
+                F=F-R_TWO/gammas(:,I)*FT%CORR_MULT
                 S(I)=SUM(c*F*W(:,I))*SIN(theta_s(I))
             ENDDO
             RES=(S(2)-S(1))
@@ -680,42 +809,41 @@ CONTAINS
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         COMPLEX(DP)::RES
         COMPLEX(DP)::F1,F2
-        !  F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
+        F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(FT, Nphi, Ntheta_r, Ntheta_s, Iphi_r, Itheta_r, WN_phi, WN_theta)
         F2= INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(FT,Nphi,Ntheta_r,Ntheta_s,Iphi_r,Itheta_r,WN_phi,WN_theta) 
-        !  RES=F1-F2
-        RES=-F2
+        RES=F1-F2
 
     CONTAINS
-        FUNCTION INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
-            TYPE(TABLE_FUNC),INTENT(IN)::FT
-            REAL(DP),INTENT(IN)::phi_r,theta_r
-            REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
-            INTEGER,INTENT(IN)::K
+        FUNCTION INTEGRATE_BY_TABLE_ALONG_PHI_1(FT, Nphi, Ntheta_r, Ntheta_s, Iphi_r, Itheta_r, WN_phi, WN_theta) RESULT(RES)
+            TYPE(TABLE_FUNC2),INTENT(IN)::FT
+            INTEGER,INTENT(IN)::Nphi,Ntheta_r,Ntheta_s, Iphi_r, Itheta_r
+            TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
+            TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
             COMPLEX(DP)::RES
-            REAL(DP)::X(K,2),W(K,2)
-            REAL(DP)::gammas(K,2)
-            COMPLEX(DP)::F(K),c(K)
+            REAL(DP)::a(WN_phi%Ng_s),b(WN_phi%Ng_s)
+            COMPLEX(DP)::F(WN_phi%Ng_s),c(WN_phi%Ng_s)
             COMPLEX(DP)::S(2)
             INTEGER::I,J,I1,I2
-            IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) ) THEN
-                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(1),K,X(:,1),W(:,1))
-                gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
-                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(2),K,X(:,2),W(:,2))
-                gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
-            ELSE
-                CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1),phi_s(2),X(:,1),W(:,1))
-                X(:,2)=X(:,1)
-                W(:,2)=W(:,1)
-                gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
-                gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
-            ENDIF
-
             RES=C_ZERO
+
             DO I=1,2
-                c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X(:,I))/gammas(:,I)/R_TWO
-                F=CALCULATE_BY_TABLE_DERIVATIVE(FT,gammas(:,I))
-                F=F-2.0_DP/gammas(:,I)*FT%CORR_MULT
-                S(I)=SUM(c*F*W(:,I))*SIN(theta_s(I))
+
+                b=WN_theta%G_Sin_Theta_s(Ntheta_s-1+I)*&
+                    WN_phi%Q_delta_sin2(:,Iphi_r,Nphi)
+
+                a=WN_theta%G_delta_sin2(I,Itheta_r,Ntheta_s,Ntheta_r)+&
+                    b*WN_theta%Q_Sin_Theta_r(Itheta_r,Ntheta_r)
+
+                a=SQRT(a)
+
+                c=WN_theta%G_delta_sin(I,Itheta_r,Ntheta_s,Ntheta_r)/R_TWO+&
+                    b*WN_theta%Q_Cos_Theta_r(Itheta_r,Ntheta_r)
+                
+                c=c/a/R_TWO            
+                F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,a)
+                F=F-C_TWO/a*FT%CORR_MULT
+                
+                S(I)=SUM(c*F*WN_phi%Ws)*WN_theta%G_Sin_Theta_s(Ntheta_s-1+I)
             ENDDO
             RES=(S(2)-S(1))
         ENDFUNCTION
@@ -732,26 +860,17 @@ CONTAINS
             RES=C_ZERO
             S=C_ZERO
             DO Iphi_s=1,WN_phi%Ng_s
-                    a=  WN_theta%delta_sin2(:,Itheta_r,Ntheta_s,Ntheta_r)+&
-                        WN_theta%Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Sin_Theta_s(:,Ntheta_s)*&
-                        WN_phi%delta_sin2(Iphi_s,Iphi_r,Nphi)
+                    a=  WN_theta%Q_delta_sin2(:,Itheta_r,Ntheta_s,Ntheta_r)+&
+                        WN_theta%Q_Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Q_Sin_Theta_s(:,Ntheta_s)*&
+                        WN_phi%Q_delta_sin2(Iphi_s,Iphi_r,Nphi)
 
                     a=SQRT(a)
-            !        PRINT*,MINVAL(a)
-            !        PRINT*,Iphi_s,a
-             !       DO II=1,SIZE(a)
-              !          K=GET_POSITION_SINE(a(II),FT%d0(1),FT%gs(1))
-               !         PRINT*,K, UBOUND(FT%F_sin), UBOUND(FT%F_sin_der)
-                !        PRINT*,FT%F_sin(:,K)
-                 !       PRINT*,FT%F_sin_der(:,K)
-          !              PRINT*,HORNER_DERIVATIVE(FT%F_sin(:,K),a(II))
-          !              PRINT*,POL_HORNER2(FT%F_sin_der(:,K),a(II))
-                !    ENDDO
-                    c=WN_theta%delta_sin(:,Itheta_r,Ntheta_s,Ntheta_r)/R_TWO+&
-                        WN_theta%Cos_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Sin_Theta_s(:,Ntheta_s)*&
-                        WN_phi%delta_sin2(Iphi_s,Iphi_r,Nphi)
 
-                    c=c/a/R_TWO*WN_theta%Cos_Theta_s(:,Ntheta_s)
+                    c=WN_theta%Q_delta_sin(:,Itheta_r,Ntheta_s,Ntheta_r)/R_TWO+&
+                        WN_theta%Q_Cos_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Q_Sin_Theta_s(:,Ntheta_s)*&
+                        WN_phi%Q_delta_sin2(Iphi_s,Iphi_r,Nphi)
+
+                    c=c/a/R_TWO*WN_theta%Q_Cos_Theta_s(:,Ntheta_s)
 
 
                     F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,a)
@@ -788,9 +907,9 @@ CONTAINS
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP)::RES
-        RES=WN_theta%delta_sin2(Itheta_s,Itheta_r,Ntheta_s,Ntheta_r)+&
-            WN_theta%Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Sin_Theta_s(Itheta_s,Ntheta_s)*&
-            WN_phi%delta_sin2(Iphi_s,Iphi_r,Nphi)
+        RES=WN_theta%Q_delta_sin2(Itheta_s,Itheta_r,Ntheta_s,Ntheta_r)+&
+            WN_theta%Q_Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Q_Sin_Theta_s(Itheta_s,Ntheta_s)*&
+            WN_phi%Q_delta_sin2(Iphi_s,Iphi_r,Nphi)
         RES=SQRT(RES)
     ENDFUNCTION
 
@@ -801,9 +920,9 @@ CONTAINS
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP)::RES
-        RES=WN_theta%delta_sin(Itheta_s,Itheta_r,Ntheta_s,Ntheta_r)/R_TWO+&
-            WN_theta%Cos_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Sin_Theta_s(Itheta_s,Ntheta_s)*&
-            WN_phi%delta_sin2(Iphi_s,Iphi_r,Nphi)
+        RES=WN_theta%Q_delta_sin(Itheta_s,Itheta_r,Ntheta_s,Ntheta_r)/R_TWO+&
+            WN_theta%Q_Cos_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Q_Sin_Theta_s(Itheta_s,Ntheta_s)*&
+            WN_phi%Q_delta_sin2(Iphi_s,Iphi_r,Nphi)
     ENDFUNCTION
     PURE FUNCTION GET_ANGLE_SIN_HALF_PHI_DERIV_NUM_2(Nphi, Ntheta_r, Ntheta_s, &
             &Iphi_s, Iphi_r,Itheta_s, Itheta_r, WN_phi,WN_theta) RESULT(RES)
@@ -812,8 +931,8 @@ CONTAINS
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP)::RES
-        RES= WN_theta%Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Sin_Theta_s(Itheta_s,Ntheta_s)*&
-            WN_phi%delta_sin(Iphi_s,Iphi_r,Nphi)/R_TWO
+        RES= WN_theta%Q_Sin_Theta_r(Itheta_r,Ntheta_r)*WN_theta%Q_Sin_Theta_s(Itheta_s,Ntheta_s)*&
+            WN_phi%Q_delta_sin(Iphi_s,Iphi_r,Nphi)/R_TWO
     ENDFUNCTION
 
 
