@@ -5,11 +5,11 @@
 !Last Modified=Mon 23 Sep 2019 01:39:02 PM CEST
 MODULE  Lateral_Integration_Utilities
     USE PRECISION_CONTROL_MODULE
-    USE PROCESS_COEFFS_COS_MODULE, ONLY: PMAX
+    USE ANALYTICAL_INTEGRATION_MODULE, ONLY: PMAX
     USE LOGGER_MODULE
 IMPLICIT NONE
    
-    REAL(DP), PARAMETER::X_CHANGE=0.25_DP
+    REAL(DP), PARAMETER::X_CHANGE=0.125_DP
     REAL(DP), PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
     REAL(DP), PARAMETER:: GAMMA_CHANGE_DEG=R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
 
@@ -22,16 +22,17 @@ IMPLICIT NONE
         INTEGER::Ntheta=-1
         INTEGER::Nphi1,Nphi2
         INTEGER::Ntheta1,Ntheta2
-        REAL(DP)::dphi=-1
-        REAL(DP),ALLOCATABLE::thetas(:)
-        REAL(DP),ALLOCATABLE::SinPhi(:) !Nphi
-        REAL(DP),ALLOCATABLE::CosPhi(:) !Nphi
-        REAL(DP),ALLOCATABLE::SinTheta(:) !Ntheta
-        REAL(DP),ALLOCATABLE::CosTheta(:) !Ntheta
-        REAL(DP),ALLOCATABLE::SC_Phi_d(:,:,:) !Pphi,2,Nphi
-        REAL(DP),ALLOCATABLE::SC_Theta_d(:,:,:) !Ptheta,2,Ntheta
-        REAL(DP),ALLOCATABLE::SC_Phi_s(:,:,:) !Pphi,2
-        REAL(DP),ALLOCATABLE::SC_Theta_s(:,:,:) !Ptheta,2,Ntheta
+        REAL(DP)::Dphi=-1
+        REAL(DP), ALLOCATABLE :: Dtheta(:) !Ntheta
+        REAL(DP), ALLOCATABLE :: thetas(:)
+        REAL(DP), ALLOCATABLE :: SinPhi(:) !Nphi
+        REAL(DP), ALLOCATABLE :: CosPhi(:) !Nphi
+        REAL(DP), ALLOCATABLE :: SinTheta(:) !Ntheta
+        REAL(DP), ALLOCATABLE :: CosTheta(:) !Ntheta
+        REAL(DP), ALLOCATABLE :: SC_Phi_d(:,:,:) !Pphi,2,Nphi
+        REAL(DP), ALLOCATABLE :: SC_Theta_d(:,:,:) !Ptheta,2,Ntheta
+        REAL(DP), ALLOCATABLE :: SC_Phi_s(:,:,:) !Pphi,2
+        REAL(DP), ALLOCATABLE :: SC_Theta_s(:,:,:) !Ptheta,2,Ntheta
     ENDTYPE
 CONTAINS
     FUNCTION LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi) RESULT(RES)
@@ -46,6 +47,11 @@ CONTAINS
         RES%dphi=dphi
         ALLOCATE(RES%thetas(0:N))
         RES%thetas=thetas
+
+        ALLOCATE(RES%Dtheta(1:N))
+
+        RES%Dtheta=thetas(1:N)-thetas(0:N-1)
+
         ALLOCATE(RES%SinPhi(0:Nphi))
         ALLOCATE(RES%CosPhi(0:Nphi))
         ALLOCATE(RES%SinTheta(0:N))
@@ -86,6 +92,7 @@ CONTAINS
         REAL(DP) :: DISTANCES(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         REAL(DP) :: e,lg
         INTEGER :: I1,I2,J1,J2
+        INTEGER :: N1, N2
         LOGICAL :: GOOD_G
         INTEGER :: counts(3),II
         GOOD_G=.FALSE.
@@ -110,6 +117,8 @@ CONTAINS
             min_cos0=X_CHANGE
             min_cos1=min_cos0*(g_cos+R_ONE)/R_TWO
             M1=R_ONE
+            N1=GET_POSITION(R_ONE,min_cos0,lg)
+!            N2=GET_POSITION(R_ONE,min_cos1,lg)
             DO Iphi=1,GRID%Nphi
                 DO Itheta_r=1,GRID%Ntheta
                     DO Itheta_s=1,GRID%Ntheta
@@ -124,6 +133,7 @@ CONTAINS
                             ELSEIF (ABS(I1-I2)==1 ) THEN
                                 J1=GET_POSITION(Q(1),min_cos1, lg)
                                 J2=GET_POSITION(Q(2),min_cos1, lg)
+                                N1=GET_POSITION(R_ONE,min_cos1,lg)
                                 IF (J1==J2) THEN 
                                     INTERVAL_DATA(Itheta_s,Itheta_r,Iphi)=-J1
                                     counts(3)=counts(3)+1

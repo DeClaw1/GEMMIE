@@ -51,6 +51,10 @@ PROGRAM TEST
     TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
     TYPE(TABLE_FUNC)::G_ZZ_TABLE
     PROCEDURE(ASSYMP_COS_EXPAND),POINTER::LOG_COS=>EXPAND_LOG_COS
+    PROCEDURE(PREPARE_COEFFS_FOR_ANALYTICAL_INTEGRATION),&
+                    &POINTER :: PREP_GTT=>PREPARE_COEFFS_FOR_G_TT
+    PROCEDURE(PREPARE_COEFFS_FOR_ANALYTICAL_INTEGRATION),&
+                    &POINTER :: PREP_GPP=>PREPARE_COEFFS_FOR_G_PP
     TYPE(TABLE_FUNC2)::TF(5)
 
     TYPE (NODES_WEIGHTS_PHI_TYPE)::WN_phi
@@ -203,15 +207,15 @@ PROGRAM TEST
         !   ENDDO
         PRINT*,"%",s
         dds=GET_FIRST_NODE(s,512,1,t,t)
-        TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
-        TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
+        TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
+        TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
         G_LAT_P_TABLE = CREATE_TABLE(s,3,512,t,t)
         G_LAT_T_TABLE = CREATE_TABLE(s,3,512,t,t)
         G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,t,t)
         G_ZZ_TABLE = CREATE_TABLE(s,3,512,t,t)
 
         PRINT*,"%",G_LAT_P_TABLE%X(G_LAT_P_TABLE%N-1:)
-        !GpA=C_ZERO
+!        GpA=C_ZERO
 !        GPA=0
         tmp2=C_ZERO
 #ifdef QUAD
@@ -224,14 +228,19 @@ PROGRAM TEST
         !#define NOT_TABLE
 #ifndef NOT_TABLE
         CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
-        CALL FILL_TABLE2(Gt1,TF(1))
-        CALL FILL_COEFFS_FOR_G_TT(TF(1))
+        CALL FILL_TABLE(Gt1,TF(1),PREP_GTT)
         
         CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
-        CALL FILL_TABLE2(Gp1,TF(2),GpA/PI4,LOG_COS)
-        CALL FILL_COEFFS_FOR_G_PP(TF(2))
+        CALL FILL_TABLE(Gp1,TF(2),PREP_GPP,GpA/PI4,LOG_COS)
 
 #endif
+!#define validate_g0
+#ifdef validate_g0
+        CALL VALIDATE_BY_G0(TF(2),PI/180.0_DP*105,PI/180.0_DP*45,R_ZERO)
+!        CALL VALIDATE_BY_G0(TF(1),PI/4,R_ZERO,R_ZERO)
+!        STOP
+#endif
+
         dx=(R_ONE)/NP
         PRINT*,"%", GEOM_STEP, TF(1)%Nsin, TF(1)%Ncos
         PRINT*,"%AA",GpA/PI4
@@ -243,8 +252,8 @@ PROGRAM TEST
             !           ST=C_ZERO
             x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
 
-            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_T_TABLE,x)!/x/(-4.0_DP)
-            tmp1=CALCULATE_BY_TABLE_DERIVATIVE_ALL(TF(1),x)!/x/(-4.0_DP)
+            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)-R_TWO/x*GpA/PI4!/x/(-4.0_DP)
+            tmp1=CALCULATE_BY_TABLE_DERIVATIVE_ALL(TF(2),x)!/x/(-4.0_DP)
             PRINT*,x,REAL(tmp1), REAL(tmp2), AIMAG(tmp1), AIMAG(tmp2), ABS(tmp1/tmp2-1)
         ENDDO
         STOP
@@ -255,14 +264,22 @@ PROGRAM TEST
         tmp3=0
         ALLOCATE(A2A(Ntheta,Ntheta,Nphi))
         A2A=C_ZERO
-        CALL LOGGER("G_PHI_PHI")
+        CALL LOGGER("G_THETA_THETA")
         CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(GRID,INTERVALS,TF,32,1,WN_phi,WN_theta,A2A)
-        PRINT*,SUM(A2A)
+        PRINT*, "%", SUM(A2A)
         CALL LOGGER("INTEGRATION BY SCALAR DONE")
-#define TERM_WISE
+#define dump_txt
+#ifdef dump_txt
+        DO J=1,GRID%Nphi
+            DO I1=45,45!1,GRID%Ntheta
+                DO I=1,GRID%Ntheta
+                    PRINT*, (I-0.5)*t, (J-0.5)*t, REAL(A2A(I,I1,J)), AIMAG(A2A(I,I1,J))
+                ENDDO
+            ENDDO
+        ENDDO
+#endif
+!#define TERM_WISE
 #ifdef TERM_WISE
-        G_LAT_P_TABLE2=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], 5)
-        CALL FILL_TABLE(G_LAT_P_TABLE2,GpA/PI4)
         M=R_ZERO
         PRINT*,"%AA",G_LAT_P_TABLE2%CORR_MULT
         DO I1=45,45
@@ -275,25 +292,25 @@ PROGRAM TEST
                     phi_s(1)=t*J
                     phi_s(2)=t*J+t
 
-                    IF (INTERVALS(I+1,I1+1,J+1)/=0) THEN
+            !        IF (INTERVALS(I+1,I1+1,J+1)==0) THEN
                         CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
                             &theta_s(1),theta_s(2),phi_s(1),phi_s(2))
                         CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
 
                         tmp1=C_ZERO
-!                        tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
+                        tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
                         tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
- !                       tmp3=INTEGRATE_BY_TABLE_G_PP(G_LAT_P_TABLE2,SUM(phi_r)*R_HALF,&
-  !                              &SUM(theta_r)*R_HALF,phi_s,theta_s,1024)
-   !                     tmp1=tmp1+tmp3             
-                        IF ( ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE) > 1d-2 ) THEN
-                            PRINT*, I,I1,J, A2A(I+1,I1+1,J+1)/tmp1 
-                            STOP
-                        ELSE
+                        tmp3=GpA/PI4*INTEGRATE_G_PP_LOG(SUM(phi_r)*R_HALF,&
+                                &SUM(theta_r)*R_HALF,phi_s,theta_s,1024)
+                        tmp1=tmp1+tmp3             
+                      !  IF ( ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE) > 1d-2 ) THEN
+                       !     PRINT*, I,I1,J, tmp1, A2A(I+1,I1+1,J+1), ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
+!                            STOP
+                      !  ELSE
                             M=MAX(M,ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE))
-                            PRINT*, I, I1, J, dist(I+1,I1+1,J+1), tmp1, ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
-                        ENDIF
-                    ENDIF        
+                            PRINT*, I, I1, J, dist(I+1,I1+1,J+1), tmp1, A2A(I+1,I1+1,J+1),  ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
+                      !  ENDIF
+             !       ENDIF        
                 ENDDO
             ENDDO
         ENDDO

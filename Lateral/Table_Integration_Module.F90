@@ -8,7 +8,7 @@ MODULE  TABLE_INTEGRATION_MODULE
     USE EXPAND_GREEN_SCALARS_MODULE 
     USE GAUSS_INTEGRATION_MODULE
     USE Lateral_Integration_Utilities
-    USE PROCESS_COEFFS_COS_MODULE
+    USE ANALYTICAL_INTEGRATION_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -54,6 +54,12 @@ MODULE  TABLE_INTEGRATION_MODULE
         COMPLEX(DP),ALLOCATABLE::F_cos(:,:)
     ENDTYPE
 
+    TYPE COEFFS_FOR_ANALYTICAL_INTEGRATION
+        INTEGER::N
+        COMPLEX(DP), ALLOCATABLE:: C(:,:,:) !C(N,2,Ncos)
+    ENDTYPE
+
+
     TYPE TABLE_FUNC2
         REAL(DP)::d0(3)=-R_ONE
         REAL(DP)::dN(3)=-R_ONE
@@ -70,9 +76,15 @@ MODULE  TABLE_INTEGRATION_MODULE
         COMPLEX(DP),ALLOCATABLE::F_sin_der(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos1(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos2(:,:)
-        COMPLEX(DP),ALLOCATABLE::F_cos_coeffs1(:,:)
-        COMPLEX(DP),ALLOCATABLE::F_cos_coeffs2(:,:)
+        TYPE(COEFFS_FOR_ANALYTICAL_INTEGRATION), ALLOCATABLE::G(:)
     ENDTYPE
+
+    INTERFACE
+        SUBROUTINE PREPARE_COEFFS_FOR_ANALYTICAL_INTEGRATION(FT)
+            IMPORT TABLE_FUNC2
+            TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
+        ENDSUBROUTINE
+    ENDINTERFACE
 
     TYPE NODES_WEIGHTS_PHI_TYPE
         INTEGER::N1=-1,N2=-1
@@ -109,19 +121,26 @@ MODULE  TABLE_INTEGRATION_MODULE
     PUBLIC:: TABLE_FUNC2, CREATE_TABLE2, FILL_TABLE2
 
     PUBLIC::NODES_WEIGHTS_PHI_TYPE, NODES_WEIGHTS_THETA_TYPE
+
     PUBLIC:: INTEGRATE_BY_TABLE_G_PP
     PUBLIC:: INTEGRATE_BY_TABLE_G_TT
+
     PUBLIC:: CALCULATE_BY_TABLE
     PUBLIC:: CALCULATE_BY_TABLE_DERIVATIVE
-    !PUBLIC:: CALCULATE_BY_TABLE_DERIVATIVE2
     PUBLIC:: CALCULATE_BY_TABLE_DERIVATIVE_ALL
 
     PUBLIC PREPARE_PHI_WEIGHTS_NODES, PREPARE_THETA_WEIGHTS_NODES
 
     PUBLIC::GEOM_STEP, GET_FIRST_NODE
 
-    PUBLIC::FILL_COEFFS_FOR_G_PP, FILL_COEFFS_FOR_G_TT
-    PUBLIC::K_hl, K_series
+    PUBLIC:: PREPARE_COEFFS_FOR_ANALYTICAL_INTEGRATION
+    PUBLIC:: PREPARE_COEFFS_FOR_G_TT
+    PUBLIC:: PREPARE_COEFFS_FOR_G_PP
+
+    PUBLIC:: VALIDATE_BY_G0
+    PUBLIC:: INTEGRATE_G_PP_LOG
+
+    PUBLIC:: K_hl, K_series
 CONTAINS
 
 
@@ -337,12 +356,14 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE FILL_TABLE2(FC,FT,A,CORR_FUNC)
+    SUBROUTINE FILL_TABLE2(FC, FT, TRANSFORM_COEFFS, A, CORR_FUNC)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
         COMPLEX(DP),OPTIONAL,INTENT(IN)::A
         PROCEDURE(ASSYMP_COS_EXPAND),POINTER,INTENT(IN),OPTIONAL::CORR_FUNC
+        PROCEDURE(PREPARE_COEFFS_FOR_ANALYTICAL_INTEGRATION),&
+                        &POINTER, INTENT(IN):: TRANSFORM_COEFFS
         INTEGER, PARAMETER ::QP = SELECTED_REAL_KIND(30)
         REAL(DP)::W(SIZE(FC),0:MAX(MSIN,FT%Mcos))
         COMPLEX(DP)::S(0:MAX(MSIN,FT%Mcos))
@@ -394,45 +415,111 @@ CONTAINS
                  CS=C_ZERO
             ENDIF
             FT%F_cos1(:,I)=S(0:FT%Mcos)+CS
-
-            W=PROCESS_LEG_POLS_TYPE1(FT%Y2(I),FT%Y2(I+1),NF,FT%Mcos)
-            DO J=0,FT%Mcos
-                S(J)=SUM(FC*W(:,J))
-            ENDDO
-            IF (PRESENT(A)) THEN
-                 CS=A*CORR_FUNC(FT%Y2(I),FT%Y2(I+1),FT%Mcos)
-             ELSE
-                 CS=C_ZERO
+            
+            IF (UBOUND(FT%Y2,1)>=I+1) THEN
+                W=PROCESS_LEG_POLS_TYPE1(FT%Y2(I),FT%Y2(I+1),NF,FT%Mcos)
+                DO J=0,FT%Mcos
+                    S(J)=SUM(FC*W(:,J))
+                ENDDO
+                IF (PRESENT(A)) THEN
+                     CS=A*CORR_FUNC(FT%Y2(I),FT%Y2(I+1),FT%Mcos)
+                 ELSE
+                     CS=C_ZERO
+                ENDIF
+                FT%F_cos2(:,I)=S(0:FT%Mcos)+CS
             ENDIF
-            FT%F_cos2(:,I)=S(0:FT%Mcos)+CS
         ENDDO
+        CALL TRANSFORM_COEFFS(FT)
     ENDSUBROUTINE
 
-    SUBROUTINE FILL_COEFFS_FOR_G_TT(FT)
+    SUBROUTINE PREPARE_COEFFS_FOR_G_TT(FT)
         TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
-        INTEGER::I
-        ALLOCATE(FT%F_cos_coeffs1(G_TT_COEFFS_LEN,FT%Ncos))
-        ALLOCATE(FT%F_cos_coeffs2(G_TT_COEFFS_LEN,FT%Ncos))
-        DO I=1, FT%Ncos
-            FT%F_cos_coeffs1(:,I)=CONVERT_COEFFS_FOR_G_TT(&
-                &FT%F_cos1(:,I-1),FT%Y1(I-1),FT%Y1(I))
-            FT%F_cos_coeffs2(:,I)=CONVERT_COEFFS_FOR_G_TT(&
-                &FT%F_cos2(:,I-1),FT%Y2(I-1),FT%Y2(I))
+        INTEGER,PARAMETER::N_TT=2
+        INTEGER::I,J
+
+                
+        ALLOCATE(FT%G(0:N_TT))
+        DO J=0,N_TT
+            FT%G(J)%N=G_COEFFS_LEN(J)
+            ALLOCATE(FT%G(J)%C(G_COEFFS_LEN(J),2,FT%Ncos))
+            DO I=1, FT%Ncos
+                FT%G(J)%C(:,1,I)=CONVERT_COEFFS_FOR_G_CMP(J,&
+                    &FT%F_cos1(:,I-1),FT%Y1(I-1),FT%Y1(I))
+                IF (UBOUND(FT%Y2,1)>=I) THEN
+                    FT%G(J)%C(:,2,I)=CONVERT_COEFFS_FOR_G_CMP(J,&
+                        &FT%F_cos2(:,I-1),FT%Y2(I-1),FT%Y2(I))
+                ENDIF
+            ENDDO
         ENDDO
+        
     ENDSUBROUTINE
 
-    SUBROUTINE FILL_COEFFS_FOR_G_PP(FT)
+
+    SUBROUTINE PREPARE_COEFFS_FOR_G_PP(FT)
         TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
-        INTEGER::I
-        ALLOCATE(FT%F_cos_coeffs1(G_PP_COEFFS_LEN,FT%Ncos))
-        ALLOCATE(FT%F_cos_coeffs2(G_PP_COEFFS_LEN,FT%Ncos))
-        DO I=1, FT%Ncos
-            FT%F_cos_coeffs1(:,I)=CONVERT_COEFFS_FOR_G_PP(&
-                &FT%F_cos1(:,I-1),FT%Y1(I-1),FT%Y1(I))
-            FT%F_cos_coeffs2(:,I)=CONVERT_COEFFS_FOR_G_PP(&
-                &FT%F_cos2(:,I-1),FT%Y2(I-1),FT%Y2(I))
+        INTEGER,PARAMETER::N_PP=2
+        INTEGER::I,J
+
+                
+        ALLOCATE(FT%G(0:N_PP))
+        DO J=0,N_PP
+            FT%G(J)%N=G_COEFFS_LEN(J)
+            ALLOCATE(FT%G(J)%C(G_COEFFS_LEN(J),2,FT%Ncos))
+            DO I=1, FT%Ncos
+                FT%G(J)%C(:,1,I)=CONVERT_COEFFS_FOR_G_CMP(J,&
+                    &FT%F_cos1(:,I-1),FT%Y1(I-1),FT%Y1(I))
+                IF (UBOUND(FT%Y2,1)>=I) THEN
+                    FT%G(J)%C(:,2,I)=CONVERT_COEFFS_FOR_G_CMP(J,&
+                        &FT%F_cos2(:,I-1),FT%Y2(I-1),FT%Y2(I))
+                ENDIF
+            ENDDO
         ENDDO
+        
     ENDSUBROUTINE
+
+
+    SUBROUTINE VALIDATE_BY_G0(FT,x,y,z) 
+        TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
+        REAL(DP),INTENT(IN)::x,y,z
+        REAL(DP)::a,b,y1,y2,c
+        COMPLEX(DP)::R1,R2
+        INTEGER::I,J
+        REAL(DP)::SC_X(PMAX,2),SC_Y(PMAX,2),SC_Z(PMAX,3)
+        REAL(DP)::S0_X, S0_Y, S0_Z
+        REAL(DP),PARAMETER::phi=R_ZERO
+        PRINT*,x,y,z,phi
+        a=GET_ANGLE_SIN_HALF(x,y,z,phi)
+        I=GET_POSITION_ALL(a,FT%d0,FT%dN,FT%gs)
+        IF (I>=0) THEN
+            STOP "WRONG INPUT FOR VALIDATOR"
+        ELSE
+            I=-I
+            b=R_ONE-R_TWO*a**2
+            J=FT%Ncos-I!-1
+            y1=FT%Y1(J)
+            y2=FT%Y1(J+1)
+            R1=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos1(:,J),b,y1,y2)*(-4.0_DP)
+            c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(x,y,z,phi)
+            PRINT*, "c",c
+            R1=c/R_TWO*R1
+           PRINT*,I,J 
+        ENDIF
+        SC_X(:,1)=COS_KX(x,6)
+        SC_Y(:,1)=COS_KX(y,6)
+        SC_Z(:,1)=COS_KX(z-phi,6)
+        
+        SC_X(:,2)=SIN_KX(x,6)
+        SC_Y(:,2)=SIN_KX(y,6)
+        SC_Z(:,2)=SIN_KX(z-phi,6)
+
+        S0_X=R_ONE
+        S0_Y=R_ONE
+        S0_Z=R_ONE
+        R2=CALCULATE_ANALYTICALLY_G_0(S0_X, S0_Y, S0_Z,&
+                     SC_X, SC_Y, SC_Z, FT%G(0)%C(:,1,J+1)) 
+        PRINT*, R1, R2, ABS(R1/R2-R_ONE)
+    ENDSUBROUTINE
+
 
     SUBROUTINE FILL_TABLE_ZEROS(FT,A)
         TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
@@ -524,7 +611,7 @@ CONTAINS
 #else
         !    RES=HORNER_DERIVATIVE(FT%F_sin(:,I),x)
             RES=POL_HORNER2(FT%F_sin_der(:,I),x)
-            RES=RES-2.0_DP/x*FT%CORR_MULT
+            RES=RES-R_TWO/x*FT%CORR_MULT
 #endif
         ELSE
             
@@ -651,7 +738,7 @@ CONTAINS
 
     ENDFUNCTION
 
-!#define use_elliptic
+#define use_elliptic
 
     FUNCTION INTEGRATE_BY_TABLE_G_TT_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
         TYPE(TABLE_FUNC2),INTENT(IN)::FT
@@ -680,7 +767,7 @@ CONTAINS
         DO I=1,2
             gammas=GET_ANGLE_SIN_HALF(theta_r,X(:,I),phi_r,phi_s(I))
             c=GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta_r,X(:,I),phi_r,phi_s(I))/gammas/R_TWO
-            F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,gammas)
+            F=CALCULATE_BY_TABLE_DERIVATIVE_ALL(FT,gammas)
             S(I)=SUM(c*F*W(:,I))
         ENDDO
         RES=(S(2)-S(1))/SIN(theta_r)
@@ -727,7 +814,6 @@ CONTAINS
         F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
         F2=INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K)
         RES=F1-F2
-
     CONTAINS
         FUNCTION INTEGRATE_BY_TABLE_ALONG_PHI_1(FT,phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
             TYPE(TABLE_FUNC2),INTENT(IN)::FT
@@ -762,8 +848,8 @@ CONTAINS
             RES=C_ZERO
             DO I=1,2
                 c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X(:,I))/gammas(:,I)/R_TWO
-                F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,gammas(:,I))
-                F=F-R_TWO/gammas(:,I)*FT%CORR_MULT
+                F=CALCULATE_BY_TABLE_DERIVATIVE_ALL(FT,gammas(:,I))
+        !        F=F-R_TWO/gammas(:,I)*FT%CORR_MULT
                 S(I)=SUM(c*F*W(:,I))*SIN(theta_s(I))
             ENDDO
             RES=(S(2)-S(1))
@@ -794,8 +880,88 @@ CONTAINS
             RES=C_ZERO
             gammas=GET_ANGLE_SIN_HALF(theta_r,Y,phi_r,X)
             c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,Y,phi_r,X)/gammas/R_TWO*COS(Y)
-            F=CALCULATE_BY_TABLE_DERIVATIVE2(FT,gammas)
-            F=F-R_TWO/gammas*FT%CORR_MULT
+            F=CALCULATE_BY_TABLE_DERIVATIVE_ALL(FT,gammas)
+        !    F=F-R_TWO/gammas*FT%CORR_MULT
+            S=SUM(c*F*W)
+            RES=S
+        ENDFUNCTION 
+
+    ENDFUNCTION
+
+    FUNCTION INTEGRATE_G_PP_LOG(phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
+        REAL(DP),INTENT(IN)::phi_r,theta_r
+        REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
+        INTEGER,INTENT(IN)::K
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::F1,F2
+        F1=INTEGRATE_BY_TABLE_ALONG_PHI_1(phi_r,theta_r,phi_s,theta_s,K)
+        F2=INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(phi_r,theta_r,phi_s,theta_s,K)
+        RES=F1-F2
+
+    CONTAINS
+        FUNCTION INTEGRATE_BY_TABLE_ALONG_PHI_1(phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
+            REAL(DP),INTENT(IN)::phi_r,theta_r
+            REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
+            INTEGER,INTENT(IN)::K
+            COMPLEX(DP)::RES
+            REAL(DP)::X(K,2),W(K,2)
+            REAL(DP)::gammas(K,2)
+            COMPLEX(DP)::F(K),c(K)
+            COMPLEX(DP)::S(2)
+            INTEGER::I,J,I1,I2
+#ifdef use_elliptic
+            IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) ) THEN
+                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(1),K,X(:,1),W(:,1))
+                gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
+                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(2),K,X(:,2),W(:,2))
+                gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
+            ELSE
+#else
+               CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1),phi_s(2),X(:,1),W(:,1))
+               X(:,2)=X(:,1)
+               W(:,2)=W(:,1)
+               gammas(:,1)=GET_ANGLE_SIN_HALF(theta_r,theta_s(1),phi_r,X(:,1))
+               gammas(:,2)=GET_ANGLE_SIN_HALF(theta_r,theta_s(2),phi_r,X(:,2))
+
+#endif
+#ifdef use_elliptic
+            ENDIF
+#endif
+
+            RES=C_ZERO
+            DO I=1,2
+                F=-R_TWO/gammas(:,I)
+                c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,theta_s(I),phi_r,X(:,I))/gammas(:,I)/R_TWO
+                S(I)=SUM(c*F*W(:,I))*SIN(theta_s(I))
+            ENDDO
+            RES=(S(2)-S(1))
+        ENDFUNCTION
+
+        FUNCTION INTEGRATE_BY_TABLE_ALONG_THETA_PHI_1(phi_r,theta_r,phi_s,theta_s,K) RESULT(RES)
+            REAL(DP),INTENT(IN)::phi_r,theta_r
+            REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
+            INTEGER,INTENT(IN)::K
+            COMPLEX(DP)::RES
+            REAL(DP)::X(K,K),W(K,K),Y(K,K)
+            REAL(DP)::gammas(K,K),c(K,K)
+            COMPLEX(DP)::F(K,K)
+            COMPLEX(DP)::S
+            INTEGER::I1,I2
+            INTEGER::I
+            REAL(DP)::X1,X2
+            IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
+               CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
+                      phi_s(1),phi_s(2),K/2,K/2,Y,X,W)
+             ELSE
+                CALL GET_GAUSS_WEIGHTS_NODES(&
+                    &phi_s(1),phi_s(2),&
+                    &theta_s(1),theta_s(2),X,Y,W)
+             ENDIF
+
+            RES=C_ZERO
+            gammas=GET_ANGLE_SIN_HALF(theta_r,Y,phi_r,X)
+            F=-R_TWO/gammas
+            c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,Y,phi_r,X)/gammas/R_TWO*COS(Y)
             S=SUM(c*F*W)
             RES=S
         ENDFUNCTION 
