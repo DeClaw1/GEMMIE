@@ -63,6 +63,8 @@ MODULE LOGGER_MODULE
         MODULE PROCEDURE PRINT_CALC_NUMBER_INT32,PRINT_CALC_NUMBER_INT64,&
             &PRINT_CALC_NUMBER_REAL,&
             &PRINT_CALC_LOGICAL
+        MODULE PROCEDURE PRINT_T_FLOAT_T
+        MODULE PROCEDURE PRINT_T_INT_T
     END INTERFACE
 
     INTERFACE  
@@ -218,4 +220,20 @@ CONTAINS
             WRITE (message,BORDER_FMT) BORDER_STR
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
+
+        SUBROUTINE PRINT_T_FLOAT_T(text1,s,text2)
+            CHARACTER(LEN=*),INTENT(IN):: text1, text2
+            REAL(DP),INTENT(IN):: s
+            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+            WRITE (message,'(A, F10.7, A)') trim(text1), s , trim(text2)
+            CALL LOGGER(TRIM(message)) 
+        ENDSUBROUTINE
+        
+        SUBROUTINE PRINT_T_INT_T(text1, N, text2)
+            CHARACTER(LEN=*),INTENT(IN):: text1, text2
+            INTEGER,INTENT(IN):: N
+            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+            WRITE (message,'(A, I10, A)') trim(text1), N , trim(text2)
+            CALL LOGGER(TRIM(message)) 
+        ENDSUBROUTINE
     END MODULE

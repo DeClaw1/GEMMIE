@@ -12,7 +12,7 @@ PROGRAM TEST
     USE TABLE_INTEGRATION_MODULE
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE LATERAL_INTEGRATION_UTILITIES
-
+    USE OPERATORS_MODULE
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
     INTEGER,PARAMETER::N=50000
@@ -64,9 +64,12 @@ PROGRAM TEST
     TYPE (GRID_TRIGONOMETRY) :: GRID
     INTEGER::Nphi,Ntheta
     INTEGER,ALLOCATABLE::INTERVALS(:,:,:)
-    REAL(DP)::g,dds, dd0, dd1, msin
+    REAL(DP)::g,dds, dd0, dd1, msin, dphi
     REAL(DP), ALLOCATABLE :: dist(:,:,:)
     COMPLEX(DP), ALLOCATABLE::A2A(:,:,:)
+
+    TYPE (OPERATOR_A2A) ::IE_OP
+    INTEGER::CC(3)
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
     
@@ -83,19 +86,18 @@ PROGRAM TEST
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
     CALL LOGGER("PREPARE ANOMALY")
     CALL LOGGER("START TEST")
-    Ntheta=180!*4
-    Nphi=Ntheta
+    
+    Ntheta=Anomaly_Shape%Ntheta
+    Nphi=Anomaly_Shape%Nphi/2
     ALLOCATE(thetas(0:Ntheta))
-    t=PI/Ntheta
-    DO I=0, Ntheta
-        thetas(I)=I*t
-    ENDDO
-    WN_phi=PREPARE_PHI_WEIGHTS_NODES(t,0,Nphi-1,32,1)
-    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,32,1)
-    GRID=LOAD_GRID_TRIGONOMETRY(t,thetas,Nphi)
+    thetas=Anomaly_Shape%thetas
+    dphi=Anomaly_Shape%dphi
+    WN_phi=PREPARE_PHI_WEIGHTS_NODES(dphi,0,Nphi-1,1,1)
+    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,1,1)
+    GRID=LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi)
     ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
     ALLOCATE(dist(Ntheta,Ntheta,Nphi))
-    CALL PREPARE_INTERVALS(GRID, INTERVALS, g, dd0, dd1, msin,dist) 
+    CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC ,dist) 
 
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
             &s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
@@ -109,7 +111,7 @@ PROGRAM TEST
             &r0=>bkg%Layers(bkg%Nl-1)%r2,&
             &sigma1=>bkg%Layers(bkg%Nl-1)%c_sigma)
 
-
+        CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,1,1, N,IE_OP)
         !       PRINT*,z,s
         K_bkg=C_ONE
         a_bkg=[C_ZERO,-C_ONE]
@@ -206,15 +208,15 @@ PROGRAM TEST
         !       P1=P2
         !   ENDDO
         PRINT*,"%",s
-        dds=GET_FIRST_NODE(s,512,1,t,t)
+        dds=GET_FIRST_NODE(s,512,1,dphi,dphi)
         TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
         TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
-        G_LAT_P_TABLE = CREATE_TABLE(s,3,512,t,t)
-        G_LAT_T_TABLE = CREATE_TABLE(s,3,512,t,t)
-        G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,t,t)
-        G_ZZ_TABLE = CREATE_TABLE(s,3,512,t,t)
+        G_LAT_P_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
+        G_LAT_T_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
+        G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
+        G_ZZ_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
 
-        PRINT*,"%",G_LAT_P_TABLE%X(G_LAT_P_TABLE%N-1:)
+    !    PRINT*,"%",G_LAT_P_TABLE%X(G_LAT_P_TABLE%N-1:)
 !        GpA=C_ZERO
 !        GPA=0
         tmp2=C_ZERO
@@ -229,7 +231,8 @@ PROGRAM TEST
 #ifndef NOT_TABLE
         CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
         CALL FILL_TABLE(Gt1,TF(1),PREP_GTT)
-        
+       
+
         CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
         CALL FILL_TABLE(Gp1,TF(2),PREP_GPP,GpA/PI4,LOG_COS)
 
@@ -268,12 +271,15 @@ PROGRAM TEST
         CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(GRID,INTERVALS,TF,32,1,WN_phi,WN_theta,A2A)
         PRINT*, "%", SUM(A2A)
         CALL LOGGER("INTEGRATION BY SCALAR DONE")
+
+        CALL CALCULATE_A2A(anomaly,bkg,IE_OP)
 #define dump_txt
 #ifdef dump_txt
-        DO J=1,GRID%Nphi
+        DO J=1,1!GRID%Nphi
             DO I1=45,45!1,GRID%Ntheta
-                DO I=1,GRID%Ntheta
-                    PRINT*, (I-0.5)*t, (J-0.5)*t, REAL(A2A(I,I1,J)), AIMAG(A2A(I,I1,J))
+                DO I=45,45!GRID%Ntheta
+                    PRINT '(8ES12.2E3)', (I-0.5)*dphi, (J-0.5)*dphi,&
+                        IE_OP%G(1,1,I,I1,1,J), A2A(I,I1,J), IE_OP%G(1,1,I,I1,1,J)/A2A(I,I1,J)
                 ENDDO
             ENDDO
         ENDDO

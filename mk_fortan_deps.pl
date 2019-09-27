@@ -109,6 +109,13 @@ my %module_files=();
 my %used_modules=();
 my %used_includes=();
 
+my %external_incs=();
+
+$external_incs{'mpif.h'}=1;
+$external_incs{'fftw.h'}=1;
+$external_incs{'fftw3-mpi.f03'}=1;
+$external_incs{'fftw3.f03'}=1;
+$external_incs{'fftw3.f03'}=1;
 my %prog_files=();
 
 foreach my $sourcefile (@flist){
@@ -142,7 +149,9 @@ foreach my $sourcefile (@flist){
             $module_name=uc $1;
             push @modulelist,  $module_name
         }elsif ($line =~ /^[ \t]*#?include[ \t]+[\"\']([^\"\']+)[\"\']/i){
-            push @includelist, $1;
+			if (not exists $external_incs{$1}) {
+				push @includelist, $1;
+			}
         }
     }
     close(SOURCEFILE);
