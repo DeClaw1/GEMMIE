@@ -453,6 +453,7 @@ CONTAINS
     SUBROUTINE VALIDATE_BY_G0(FT,x,y,z) 
         TYPE(TABLE_FUNC2),INTENT(INOUT)::FT
         REAL(DP),INTENT(IN)::x,y,z
+#ifdef test_by_g0
         REAL(DP)::a,b,y1,y2,c
         COMPLEX(DP)::R1,R2
         INTEGER::I,J
@@ -490,6 +491,7 @@ CONTAINS
         R2=CALCULATE_ANALYTICALLY_G_0(S0_X, S0_Y, S0_Z,&
                      SC_X, SC_Y, SC_Z, FT%G(0)%C(:,1,J+1)) 
         PRINT*, R1, R2, ABS(R1/R2-R_ONE)
+#endif
     ENDSUBROUTINE
 
 

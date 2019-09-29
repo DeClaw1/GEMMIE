@@ -5,7 +5,7 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
     USE DEBUG_UTILITIES
     USE HORNER_SCHEME_MODULE
-
+    USE LOGGER_MODULE
     IMPLICIT NONE
     PRIVATE
     REAL(DP), PARAMETER, PRIVATE::SMALL_SKR_THRESHOLD=1.0_DP !!!!!!
@@ -161,15 +161,26 @@ CONTAINS
         INTEGER, INTENT(IN)::N
         COMPLEX(DP)::RES(1:N, 4)
         COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, 1:N)
+        COMPLEX(DP)::b2(2,1:N)
+        REAL(DP)::tmp
         INTEGER::I
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s)
             A0=GET_Q_COEFFS_ALL(z, s, N)
+            CALL LOGGER ("TEST NEW B")
+!            b2=CALCULATE_B_AT_LAYER(bkg%Layers,bkg%Nl-1,N)
+!            CALL LOGGER ("END TEST")
+            tmp=R_ZERO
             DO I=1, N
-                a_bkg=CALCULATE_A_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
-                b_bkg=CALCULATE_B_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
+  !              a_bkg=CALCULATE_A_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
+  !              b_bkg=CALCULATE_B_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
+                 a_bkg=BKG%a_bkg(:,I)
+                 b_bkg=BKG%b_bkg(:,I)
+ !               tmp=tmp+SUM(ABS(b2(:,I)/b_bkg-R_ONE))
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
             ENDDO
+            CALL LOGGER ("END TEST 2")
+!                PRINT*,"ttt", tmp 
         ENDASSOCIATE
     ENDFUNCTION
 
@@ -201,6 +212,7 @@ CONTAINS
                 &)
 
             W=kappa_j*kappa_h
+            CALL ZEROFY_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W)
             K_bkg=C_ONE-a_bkg*b_bkg*W
             K_bkg(1)=iwm/K_bkg(1)
             K_bkg(2)=C_ONE/K_bkg(2)

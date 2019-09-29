@@ -24,8 +24,10 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x1,x2 
         COMPLEX(DP):: RES(1: G_COEFFS_LEN(Icmp) )
         SELECT CASE(Icmp)
+#ifdef test_by_g0
         CASE(0)
             RES=CONVERT_COEFFS_FOR_G_0 (A,x1,x2)
+#endif
         CASE(1)
             RES=CONVERT_COEFFS_FOR_G_1 (A,x1,x2)
         CASE(2)
@@ -596,5 +598,7 @@ CONTAINS
     INCLUDE "../Maxima/G_2_6_TMP.F90"
 #endif 
     !==================================================================================================== !
+#ifdef test_by_g0
     INCLUDE "../Maxima/G_0_TMP.F90"
+#endif
 END MODULE  ANALYTICAL_INTEGRATION_MODULE

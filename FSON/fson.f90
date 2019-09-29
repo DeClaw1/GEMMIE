@@ -59,6 +59,7 @@ module fson
     integer :: pushed_index = 0
     character (len = 10) :: pushed_char
 
+    real(qp), parameter ::LOG_HUGE=LOG(HUGE(1.0_QP))
 contains
 
     !
@@ -413,7 +414,7 @@ contains
                         frac = frac + integral
                         if (scientific) then
                             ! apply exponent
-                            if (log(huge(frac)/frac)/log(10.0_qp) > exp_v) then
+                            if (LOG_HUGE/log(10.0_qp)-log(frac)/log(10.0_qp) > exp_v) then
                                     frac = frac * (10.0_qp ** exp_v)
                             else
                                 call error_stop("Too large value for quadruple precision at",u)

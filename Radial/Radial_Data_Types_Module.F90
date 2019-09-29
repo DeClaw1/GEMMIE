@@ -51,7 +51,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         COMPLEX(DP)::z1,z2
         COMPLEX(DP)::iwm=-1
 
-        INTEGER::N
+        INTEGER::N=-1
 
         COMPLEX(DP),ALLOCATABLE::Rj1(:)
         COMPLEX(DP),ALLOCATABLE::Rj2(:)
@@ -83,8 +83,13 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         COMPLEX(DP),ALLOCATABLE::Kappa_h(:)
     ENDTYPE
 
-    TYPE BACKGROUND_TYPE
+    TYPE :: BACKGROUND_TYPE
         INTEGER::Nl
+        REAL(DP), ALLOCATABLE ::r(:)
+        REAL(DP), ALLOCATABLE :: sigma(:)
+        INTEGER :: anomaly_borders(2)=[1,1]
+        COMPLEX(DP), ALLOCATABLE ::a_bkg(:,:)
+        COMPLEX(DP), ALLOCATABLE ::b_bkg(:,:)
         TYPE(SPHERICAL_LAYER_TYPE),ALLOCATABLE::Layers(:)
     ENDTYPE
 
@@ -105,6 +110,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
         INTEGER::Nr=-1
+        INTEGER::Mr1=-1, Mr2=-1 !Layers Mr1:Mr2 in bkg
         REAL(DP)::dphi=-R_ONE
         REAL(DP),ALLOCATABLE::thetas(:)
         REAL(DP),ALLOCATABLE::r(:)
@@ -133,4 +139,24 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
     ENDTYPE
 CONTAINS
+    FUNCTION GET_BKG_SIZE(BKG) RESULT(RES)
+        TYPE(BACKGROUND_TYPE),INTENT(IN)::BKG
+        INTEGER::RES
+        INTEGER ::N,I 
+        RES=-1
+        IF (ALLOCATED(BKG%Layers))  THEN
+            RES=0
+            DO I=0, BKG%Nl
+                N=SPHERICAL_LAYER_SIZE(BKG%Layers(I))
+                IF (N>0) RES=RES+N
+            ENDDO
+        ENDIF
+    ENDFUNCTION
+    FUNCTION SPHERICAL_LAYER_SIZE(Layer) RESULT(RES)
+        TYPE(SPHERICAL_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER::RES
+        RES=-1
+        IF (Layer%N>0 .AND. ALLOCATED(Layer%Rj2))&
+                RES=5*Layer%N*R_SIZE*2
+    ENDFUNCTION
 END MODULE  RADIAL_DATA_TYPES_MODULE

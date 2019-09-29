@@ -6,9 +6,7 @@ endif
 FC=gfortran
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors   -Wno-unused-parameter
-   
-#   -ffpe-trap=zero,underflow,overflow,denormal,invalid
+	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors   -Wno-unused-parameter   -ffpe-trap=zero,underflow,overflow,denormal,invalid
 #	-Wno-tabs  
 #	-ffpe-trap=zero,underflow,overflow,denormal
 else
@@ -21,7 +19,7 @@ OPTS+=$(USER_OPTIONS)
 
 #LIBS= -L./Radial -l_radial -L./Lateral -l_lateral -L./Numerical_Integration/ -l_gauss
 #LIBS+= -L./FSON -lfson -L./Utilities -l_utilities
-LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
+LIBS+= -L$(HOME)/lib/OpenBLAS_8/lib -lopenblas_omp
 
 
 INCLUDE= -I.

@@ -13,9 +13,10 @@ PROGRAM TEST
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE LATERAL_INTEGRATION_UTILITIES
     USE OPERATORS_MODULE
+    USE LOGGER_MODULE
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
-    INTEGER,PARAMETER::N=50000
+    INTEGER,PARAMETER::N=200000
     INTEGER,PARAMETER::NP=10000
 
     INTEGER,PARAMETER::Ngauss=8
@@ -67,9 +68,10 @@ PROGRAM TEST
     REAL(DP)::g,dds, dd0, dd1, msin, dphi
     REAL(DP), ALLOCATABLE :: dist(:,:,:)
     COMPLEX(DP), ALLOCATABLE::A2A(:,:,:)
-
+    REAL(DP),ALLOCATABLE::r3(:)
     TYPE (OPERATOR_A2A) ::IE_OP
     INTEGER::CC(3)
+    REAL(DP):: storage
     CALL InitTimer
     CALL INITILIZE_LOGGER(.FALSE.)
     
@@ -81,11 +83,14 @@ PROGRAM TEST
     CALL LOAD_FREQUENCIES_FROM_LIST(input_data,freqs)
     Anomaly_Shape=LOAD_ANOMALY_SHAPE(input_data)
     CALL LOGGER("Load") 
-    BKG=CREATE_BACKGROUND(r,sigma,R_TWO*PI*freqs(1),N)
+    CALL PREPARE_BACKGROUND(r,sigma,BKG,Anomaly_Shape)
+    CALL CALCULATE_BKG(R_TWO*PI*freqs(1), N, BKG)
+ !   BKG=CREATE_BACKGROUND(r,sigma,R_TWO*PI*freqs(1),N)
+    storage=GET_BKG_SIZE(BKG)/1024.0_DP/1024.0_DP/1024.0_DP
+    CALL PRINT_CALC_NUMBER("STORAGE SPACE FOR BACKGROUND: ",storage, " GB")
     CALL LOGGER("PREPARE BKG")
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
     CALL LOGGER("PREPARE ANOMALY")
-    CALL LOGGER("START TEST")
     
     Ntheta=Anomaly_Shape%Ntheta
     Nphi=Anomaly_Shape%Nphi/2
@@ -162,6 +167,7 @@ PROGRAM TEST
         P1=XX
         GG=INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Anomaly%Nr),N-10)
         GG=GG+INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Anomaly%Nr),N-10)
+        STOP
         DO I=1,N-10,1
             !   a1=CALCULATE_A_FOR_BKG(bkg%Layers,bkg%Nl-1,I)
             !   b1=CALCULATE_B_FOR_BKG(bkg%Layers,bkg%Nl-1,I)
