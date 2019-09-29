@@ -172,11 +172,12 @@ CONTAINS
 !            CALL LOGGER ("END TEST")
             tmp=R_ZERO
             DO I=1, N
-  !              a_bkg=CALCULATE_A_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
-  !              b_bkg=CALCULATE_B_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
-                 a_bkg=BKG%a_bkg(:,I)
-                 b_bkg=BKG%b_bkg(:,I)
+!                a_bkg=CALCULATE_A_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
+!                b_bkg=CALCULATE_B_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
+                 a_bkg=Layer%a_bkg(:,I)
+                 b_bkg=Layer%b_bkg(:,I)
  !               tmp=tmp+SUM(ABS(b2(:,I)/b_bkg-R_ONE))
+        !         IF (I <10 )        PRINT*, I, a_bkg
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
             ENDDO
             CALL LOGGER ("END TEST 2")
@@ -194,7 +195,7 @@ CONTAINS
 
         COMPLEX(DP)::Q(0:3), A(4, 5)
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
-        COMPLEX(DP)::W, K_bkg(2)
+        COMPLEX(DP)::W, K_bkg(2), W0
         REAL(DP)::r3
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
                 r=>Layer%Spherical_Layer%r2,&
@@ -212,8 +213,9 @@ CONTAINS
                 &)
 
             W=kappa_j*kappa_h
-            CALL ZEROFY_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W)
-            K_bkg=C_ONE-a_bkg*b_bkg*W
+            W0=W
+            CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
+            K_bkg=C_ONE-a_bkg*b_bkg*W0
             K_bkg(1)=iwm/K_bkg(1)
             K_bkg(2)=C_ONE/K_bkg(2)
             r3=r**3

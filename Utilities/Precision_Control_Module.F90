@@ -47,7 +47,7 @@ MODULE  PRECISION_CONTROL_MODULE
 
 CONTAINS
 #define trap_errorneous
-    SUBROUTINE ZEROFY_WRT_ONE(c,x)
+    SUBROUTINE ZEROISE_WRT_ONE(c,x)
         REAL(DP),INTENT(IN)::c
         COMPLEX(DP), INTENT(INOUT)::x
 #ifdef trap_errorneous

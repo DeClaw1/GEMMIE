@@ -1,0 +1,94 @@
+MODULE  IO_UTILITIES
+    USE  ISO_FORTRAN_ENV, ONLY: ERROR_UNIT
+    IMPLICIT NONE
+    INTERFACE ERROR_STOP
+        MODULE PROCEDURE ERROR_STOP_UNIT
+        MODULE PROCEDURE ERROR_STOP_FILE
+    ENDINTERFACE
+CONTAINS
+    FUNCTION GET_FREE_UNIT() RESULT(U)
+        INTEGER::U
+        LOGICAL::UNIT_EXIST, UNIT_OPENED
+        U=10
+        DO 
+            INQUIRE(UNIT = U, EXIST = UNIT_EXIST, OPENED=UNIT_OPENED )
+            IF (UNIT_EXIST .AND. (.NOT. UNIT_OPENED)) RETURN
+            IF (U==HUGE(U)) THEN
+                WRITE(ERROR_UNIT,*) "THERE ARE NO FREE UNITS IN THE SYSTEM"
+                STOP 10
+            ENDIF
+            U=U+1
+        END DO
+
+    ENDFUNCTION
+
+    FUNCTION OPEN_FOR_READ(path,fname) RESULT(U)
+        CHARACTER(len=*),OPTIONAL,INTENT(IN)::path
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER::U
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=2048)::fullpath
+        INTEGER::ERR
+        fullpath=fname
+        IF (PRESENT(path)) fullpath=trim(path)//'/'//trim(fname)
+        U=GET_FREE_UNIT()
+        OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "OLD",&
+                & ACTION = "READ", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
+        IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
+    ENDFUNCTION
+
+    FUNCTION OPEN_FOR_WRITE(path,fname) RESULT(U)
+        CHARACTER(len=*),OPTIONAL,INTENT(IN)::path
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER::U
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=2048)::fullpath
+        INTEGER::ERR
+        fullpath=fname
+        IF (PRESENT(path)) fullpath=trim(path)//'/'//trim(fname)
+        U=GET_FREE_UNIT()
+        OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "REPLACE",&
+                & ACTION = "WRITE", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
+        IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
+    ENDFUNCTION
+
+    SUBROUTINE ERROR_STOP_UNIT(MSG,U)
+        CHARACTER(LEN=*),INTENT(IN)::MSG
+        INTEGER,OPTIONAL,INTENT(IN)::U
+        CHARACTER(LEN=4096)::FNAME
+        INTEGER::ERR
+
+        FNAME="DEFAULT" 
+        IF (PRESENT(U)) THEN
+            IF (U>0) THEN
+                INQUIRE(UNIT=U, NAME=FNAME,IOSTAT=ERR)
+                IF (ERR==0) THEN
+                    WRITE(ERROR_UNIT,*) "ERROR IN FILE : "&
+                            &//TRIM(FNAME)//"  "
+                    WRITE(ERROR_UNIT,*)  MSG
+                    CLOSE(U)
+                ELSE
+                    WRITE(ERROR_UNIT,*)  MSG
+                    WRITE(ERROR_UNIT,*) "UNKNOWN UNIT "
+                    CLOSE(U)
+                ENDIF
+            ELSE
+                WRITE(ERROR_UNIT,*) "ERROR : ", MSG
+            ENDIF
+        ELSE 
+            WRITE(ERROR_UNIT,*) "ERROR : ", MSG
+        ENDIF
+
+        STOP 1 
+    END SUBROUTINE
+
+    SUBROUTINE ERROR_STOP_FILE(MSG,FNAME)
+        CHARACTER(LEN=*),INTENT(IN)::MSG
+        CHARACTER(LEN=*),INTENT(IN)::FNAME
+
+        WRITE(ERROR_UNIT,*) "ERROR IN FILE "//TRIM(FNAME)//" : "
+        WRITE(ERROR_UNIT,*)  MSG
+
+        STOP 1 
+    END SUBROUTINE
+END MODULE  IO_UTILITIES

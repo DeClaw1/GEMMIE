@@ -16,7 +16,7 @@ PROGRAM TEST
     USE LOGGER_MODULE
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
-    INTEGER,PARAMETER::N=200000
+    INTEGER,PARAMETER::N=50000
     INTEGER,PARAMETER::NP=10000
 
     INTEGER,PARAMETER::Ngauss=8
@@ -91,7 +91,7 @@ PROGRAM TEST
     CALL LOGGER("PREPARE BKG")
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
     CALL LOGGER("PREPARE ANOMALY")
-    
+
     Ntheta=Anomaly_Shape%Ntheta
     Nphi=Anomaly_Shape%Nphi/2
     ALLOCATE(thetas(0:Ntheta))
@@ -102,6 +102,7 @@ PROGRAM TEST
     GRID=LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi)
     ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
     ALLOCATE(dist(Ntheta,Ntheta,Nphi))
+    CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",N)
     CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC ,dist) 
 
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
@@ -116,104 +117,37 @@ PROGRAM TEST
             &r0=>bkg%Layers(bkg%Nl-1)%r2,&
             &sigma1=>bkg%Layers(bkg%Nl-1)%c_sigma)
 
+#define test_spline
+#ifndef test_spline
         CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,1,1, N,IE_OP)
-        !       PRINT*,z,s
-        K_bkg=C_ONE
-        a_bkg=[C_ZERO,-C_ONE]
-        b_bkg=C_ZERO
-        !       READ*,NNN
-        NNN=-1
-
-        phi_s=[R_ZERO,t]
-        phi_r=[R_ZERO,t]!+15.0_DP*t
-
-        !       theta_s=[HALF_PI-t,HALF_PI]!+15.0_DP*t
-        theta_r=[HALF_PI-t,HALF_PI]!+15.0_DP*t
-
-        !       theta_s=[R_ZERO,t]!+15.0_DP*t
-        !       theta_r=[R_ZERO,t]
-
-        theta_s=[t*R_TWO,t*R_TWO+t]+5.0_DP*t
-        !       theta_r=[t*R_TWO,t*R_TWO+t]!+15.0_DP*t
-
-        !   CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
-        !           &theta_s(1),theta_s(2),phi_s(1),phi_s(2))
-
-        CALL LOGGER("Lat coeffs")
+         CALL LOGGER("PREPARE A2A")
+#endif
 
 
-        x1=t
-        x2=1.25_DP*t
-
-
-        !   CALL CALCULATE_MOMENT_COEFFS_MANY2(x1,x2,N-10,5,MC)
         GpA=G_LAT_P_ASSYMPTOTIC(r0,s,sigma1)
-
-        SS1=0
-        SS0=0
-        F0=C_ZERO
-        FF=0
-        P0=R_ONE
-        F=R_ZERO
-
-        DO I=0,Np
-            tt1(I)=(I*(x2-x1))/Np+x1
-        ENDDO
-
-
-
-        XX(:,1)=R_ONE-R_TWO*tt1(:)**2!-R_HALF*t**2
-        XX(:,2)=R_ONE-R_TWO*SIN(tt1(:))**2!-R_HALF*t**2
-        P1=XX
+        GG=C_ZERO
         GG=INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Anomaly%Nr),N-10)
         GG=GG+INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Anomaly%Nr),N-10)
-        STOP
-        DO I=1,N-10,1
-            !   a1=CALCULATE_A_FOR_BKG(bkg%Layers,bkg%Nl-1,I)
-            !   b1=CALCULATE_B_FOR_BKG(bkg%Layers,bkg%Nl-1,I)
-            !   D=INTEGRATE_MATCH_SMOOTH_PART(Anomaly%Layers(Anomaly%Nr),I,a1,b1)
-            !   GG(I,:)=INTEGRATE_MATCH_SINGULAR_PART(Anomaly%Layers(Anomaly%Nr),I)
-            !   D=D+INTEGRATE_MATCH_SINGULAR_PART(Anomaly%Layers(Anomaly%Nr),I)
-            !   Gp1(I)=D(1)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4!*C0(I,:)
-            !   Gt1(I)=D(2)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4!*C0(I,:)
-            !   G3(I)=D(3)*(C_TWO*I+C_ONE)/PI4!*C0(I,:)
-            !   G4(I)=D(4)*(C_TWO*I+C_ONE)/PI4!*C0(I,:)
+!        STOP
 
+        DO I=1,N-10,1
             Gp1(I)=GG(I,1)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4!*C0(I,:)
             Gt1(I)=GG(I,2)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4!*C0(I,:)
             G3(I)=GG(I,3)*(C_TWO*I+C_ONE)/PI4!*C0(I,:)
             G4(I)=GG(I,4)*(C_TWO*I+C_ONE)/PI4!*C0(I,:)
         ENDDO
+!#define dump_scalars
+#ifdef dump_scalars
+        DO J=1,N-10
+            PRINT*,J, REAL(Gp1(J)), AIMAG(Gp1(J))
+        ENDDO
+        STOP
+#endif
 
-        CALL LOGGER("Gp")
-        !       PRINT*,SUM(G4),SUM(G3),SUM(Gt1)
-        !       PRINT*,SUM(GG(:,4)),SUM(GG(:,3)),SUM(GG(:,2))
-        !       PRINT*,"????",  B_4d(1),B_4d(1000),B_4d(N-10)
-        Q2=C_ZERO
-        Q4=C_ZERO
-        FF=C_ZERO
-        AA=C_ZERO
-        AA1=C_ZERO
-        MM5=C_ZERO
-        !   DO I=1,N-10,1
-        !       Q2(1)=Q2(1)+Gp1(I)*COLLOC_COEFFS(2,I)
-        !       Q2(2)=Q2(2)-Gp1(I)*COLLOC_COEFFS(3,I)
+        CALL LOGGER("Scalars")
 
-        !       Q4(1)=Q4(1)+B_2d(I)*Gp1(I)
-        !       Q4(2)=Q4(2)+B_3d(I)*Gp1(I)
-        !       Q4(3)=Q4(3)+B_4d(I)*Gp1(I)
-
-        !       AA=AA+Gt1(I)*COLLOC_COEFFS(1,I)
-        !       AA1=AA1+Gt1(I)*C_2d(I)
-        !SS1=SS1+D(1)*C1(I,:)
-        !       MM5=MM5+MC(I,:)*Gp1(I)
-        !       F0=F0+Gp1(I)*P1
-        !       FF=FF+Gp1(I)
-        !       P2=GET_NEXT_LEG_POL(I+1,XX,P1,P0)
-        !       P0=P1
-        !       P1=P2
-        !   ENDDO
         PRINT*,"%",s
+
         dds=GET_FIRST_NODE(s,512,1,dphi,dphi)
         TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
         TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
@@ -222,9 +156,6 @@ PROGRAM TEST
         G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
         G_ZZ_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
 
-    !    PRINT*,"%",G_LAT_P_TABLE%X(G_LAT_P_TABLE%N-1:)
-!        GpA=C_ZERO
-!        GPA=0
         tmp2=C_ZERO
 #ifdef QUAD
 #if QUAD==1
@@ -254,7 +185,6 @@ PROGRAM TEST
         PRINT*,"%", GEOM_STEP, TF(1)%Nsin, TF(1)%Ncos
         PRINT*,"%AA",GpA/PI4
         PRINT*,"%AA",TF(2)%CORR_MULT
-!#define test_spline
 #ifdef test_spline
         DO J=1,NP
             !           PRINT*,"=============== "

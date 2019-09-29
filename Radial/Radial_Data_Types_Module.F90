@@ -63,30 +63,28 @@ MODULE  RADIAL_DATA_TYPES_MODULE
     TYPE ANOMALY_LAYER_TYPE
         TYPE (SPHERICAL_LAYER_TYPE) :: Spherical_Layer
         REAL(DP),ALLOCATABLE::sn(:)
-        COMPLEX(DP),ALLOCATABLE::ChiJ(:)
-        COMPLEX(DP),ALLOCATABLE::ChiH(:)
-        COMPLEX(DP),ALLOCATABLE::MuJ(:)
-        COMPLEX(DP),ALLOCATABLE::MuH(:)
-        COMPLEX(DP),ALLOCATABLE::Qj1(:,:)
-        COMPLEX(DP),ALLOCATABLE::Qj2(:,:)
-        COMPLEX(DP),ALLOCATABLE::Qh1(:,:)
-        COMPLEX(DP),ALLOCATABLE::Qh2(:,:)
+   !     COMPLEX(DP),ALLOCATABLE::ChiJ(:)
+   !     COMPLEX(DP),ALLOCATABLE::ChiH(:)
+   !     COMPLEX(DP),ALLOCATABLE::MuJ(:)
+   !     COMPLEX(DP),ALLOCATABLE::MuH(:)
+   !     COMPLEX(DP),ALLOCATABLE::Qj1(:,:)
+   !      COMPLEX(DP),ALLOCATABLE::Qj2(:,:)
+   !      COMPLEX(DP),ALLOCATABLE::Qh1(:,:)
+   !      COMPLEX(DP),ALLOCATABLE::Qh2(:,:)
 
         COMPLEX(DP),ALLOCATABLE::Kappa_j(:)
         COMPLEX(DP),ALLOCATABLE::Kappa_h(:)
+        COMPLEX(DP),ALLOCATABLE ::a_bkg(:,:)
+        COMPLEX(DP),ALLOCATABLE ::b_bkg(:,:)
     ENDTYPE
 
-    TYPE ANOMALY_LAYER_TYPE2
-        TYPE (SPHERICAL_LAYER_TYPE) :: Spherical_Layer
-        REAL(DP),ALLOCATABLE::sn(:)
-        COMPLEX(DP),ALLOCATABLE::Kappa_j(:)
-        COMPLEX(DP),ALLOCATABLE::Kappa_h(:)
-    ENDTYPE
 
     TYPE :: BACKGROUND_TYPE
         INTEGER::Nl
+        INTEGER::N=-17
         REAL(DP), ALLOCATABLE ::r(:)
         REAL(DP), ALLOCATABLE :: sigma(:)
+        REAL(DP):: w=-R_ONE
         INTEGER :: anomaly_borders(2)=[1,1]
         COMPLEX(DP), ALLOCATABLE ::a_bkg(:,:)
         COMPLEX(DP), ALLOCATABLE ::b_bkg(:,:)
@@ -95,15 +93,11 @@ MODULE  RADIAL_DATA_TYPES_MODULE
 
     TYPE RADIAL_ANOMALY_TYPE
         INTEGER::Nr
+        INTEGER::N=-17
         REAL(DP),ALLOCATABLE::r(:)
         TYPE(ANOMALY_LAYER_TYPE),ALLOCATABLE::Layers(:)
     ENDTYPE
 
-    TYPE RADIAL_ANOMALY_TYPE2
-        INTEGER::Nr
-        REAL(DP),ALLOCATABLE::r(:)
-        TYPE(ANOMALY_LAYER_TYPE2),ALLOCATABLE::Layers(:)
-    ENDTYPE
 
     TYPE ANOMALY_SHAPE_TYPE
         LOGICAL::GLOBE=.TRUE.

@@ -18,13 +18,12 @@
 
 MODULE LOGGER_MODULE
     USE PRECISION_CONTROL_MODULE
-
-#ifdef USE_MPI	
-    USE MPI_MODULE
-#endif
+    USE IO_UTILITIES
     USE TIMER_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV 
     IMPLICIT NONE
+    PRIVATE 
+
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_FMT='(A, 1ES12.2E3, A3)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_RNG_FMT='(A, 1ES10.2E2, A, ES10.2E2 ,A)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_NUM_FMT='(A, I10)'
@@ -32,10 +31,12 @@ MODULE LOGGER_MODULE
     CHARACTER(LEN=*),PARAMETER  :: FFT_INFO_FMT = '(A36, ES10.2E3, A3, F10.3, A3)'
     !CHARACTER(LEN=*),PARAMETER  :: LOGGER_STARTED_MSG="SFÄÄRINEN  RATKAISIJA HAVE BEEN STARTED AT "
     CHARACTER(LEN=*),PARAMETER  :: LOGGER_STARTED_MSG="GEMMIE HAVE BEEN STARTED AT "
+    CHARACTER(LEN=*),PARAMETER  :: ERROR_HEADER="=========     ERROR    ==========="
+    CHARACTER(LEN=*),PARAMETER  :: ERROR_TAIL=  "=================================="
 
     !--------------------------CALC IE TENSOR--------------------!
     CHARACTER(LEN=*),PARAMETER  :: CALC_IE_FULL_TIME =  "Full time:   "
-    CHARACTER(LEN=*),PARAMETER  :: CALC_IE_WEIGHTS   =  "Weights:     "	
+    CHARACTER(LEN=*),PARAMETER  :: CALC_IE_WEIGHTS   =  "Weights:     " 
     CHARACTER(LEN=*),PARAMETER  :: CALC_IE_LINEAR    =  "Linear part: "
     CHARACTER(LEN=*),PARAMETER  :: CALC_IE_SQ        =  "Square part: "
     CHARACTER(LEN=*),PARAMETER  :: CALC_IE_FILL_TENSOR= "Fill Tensor: "
@@ -43,8 +44,9 @@ MODULE LOGGER_MODULE
     !-------------------------- FFT --------------------!
     !-------------------------- IE SOLVER --------------------!
 
-    PROCEDURE(LOGGER_SUBROUTINE),POINTER::LOGGER
-    PROCEDURE(LOGGER_SUBROUTINE),POINTER::C_LOGGER
+    PROCEDURE(LOGGER_SUBROUTINE), POINTER:: LOGGER
+    PROCEDURE(LOGGER_SUBROUTINE), POINTER:: C_LOGGER
+    PROCEDURE(LOGGER_SUBROUTINE), POINTER:: LOGGER_ERROR
 
     INTEGER,PARAMETER::LOGGER_MASTER=0
     INTEGER::LOGGER_ME=0
@@ -61,8 +63,8 @@ MODULE LOGGER_MODULE
 
     INTERFACE PRINT_CALC_NUMBER
         MODULE PROCEDURE PRINT_CALC_NUMBER_INT32,PRINT_CALC_NUMBER_INT64,&
-            &PRINT_CALC_NUMBER_REAL,&
-            &PRINT_CALC_LOGICAL
+                &PRINT_CALC_NUMBER_REAL,&
+                &PRINT_CALC_LOGICAL
         MODULE PROCEDURE PRINT_T_FLOAT_T
         MODULE PROCEDURE PRINT_T_INT_T
     END INTERFACE
@@ -77,12 +79,18 @@ MODULE LOGGER_MODULE
 
 
 
-    INTEGER,PARAMETER::LOGGER_UNIT=MAX(INPUT_UNIT,OUTPUT_UNIT,ERROR_UNIT)+20
-    PRIVATE:: LOGGER_UNIT,LOG_FILE,START_TIME,LOGGER_MASTER
+    INTEGER :: LOGGER_UNIT=OUTPUT_UNIT
+    INTEGER :: LOGGER_FILE_UNIT=OUTPUT_UNIT
+    INTEGER :: LOGGER_ERROR_UNIT=ERROR_UNIT
+
+    PUBLIC :: INITTIMER
+    PUBLIC :: LOGGER_SUBROUTINE, LOGGER, C_LOGGER, LOGGER_ERROR
+    PUBLIC :: INITILIZE_LOGGER, FINALIZE_LOGGER 
+    PUBLIC :: PRINT_CALC_NUMBER
 CONTAINS
 
 
-#ifdef USE_MPI	
+#ifdef MPI  
     SUBROUTINE INITILIZE_LOGGER(file_log,me,fname)
         INTEGER,INTENT(IN)::me
 #else
@@ -90,7 +98,7 @@ CONTAINS
 #endif
             LOGICAL,INTENT(IN)::file_log
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN),OPTIONAL:: fname
-#ifndef USE_MPI
+#ifndef MPI
             INTEGER,PARAMETER::me=0
 #endif
             INTEGER,DIMENSION(8) :: dt
@@ -100,18 +108,22 @@ CONTAINS
             ELSE
                 LOGGER=>NATIVE_LOGGER
             ENDIF
+            LOGGER_ERROR=>ERROR_LOGGER
             LOGGER_ME=me
             IF (me==LOGGER_MASTER) THEN
                 CALL DATE_AND_TIME(VALUES=dt)
                 WRITE (START_TIME,'(I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I4.4)') dt(5:7),dt(3),dt(2),dt(1)
-                IF (PRESENT(fname)) THEN
-                    LOG_FILE=fname//trim(START_TIME)//'.log'
-                ELSE
-                    CALL SYSTEM("mkdir -p logs")
-                    LOG_FILE='logs/PGIEM2G_'//trim(START_TIME)//'.log'
-                ENDIF 
+                IF (file_log) THEN 
+                    IF (PRESENT(fname)) THEN
+                        LOG_FILE=fname//trim(START_TIME)//'.log'
+                        LOGGER_FILE_UNIT=OPEN_FOR_READ("",LOG_FILE)
+                    ELSE
+                        CALL SYSTEM("mkdir -p logs")
+                        LOG_FILE='logs/PGIEM2G_'//trim(START_TIME)//'.log'
+                        LOGGER_FILE_UNIT=OPEN_FOR_READ("",LOG_FILE)
+                    ENDIF
+                ENDIF
                 WRITE (message,'(I2.2," : ",I2.2," : ",I2.2,"  (",I2.2,".",I2.2,".",I4.4,")")') dt(5:7),dt(3),dt(2),dt(1)
-                !                        WRITE (message,'(I2.2," : ",I2.2," : ",I2.2,"  ",I2.2,".",I2.2,".",I4.4)') dt(5:7),dt(3),dt(2),dt(1)
                 CALL LOGGER(LOGGER_STARTED_MSG//trim(message))
             ENDIF
         ENDSUBROUTINE
@@ -128,28 +140,46 @@ CONTAINS
             REAL(TIME_P)::t1,t2
             t1=GetTime()
             IF (LOGGER_ME==LOGGER_MASTER)THEN
-                PRINT '(A, F12.5, A, A)',"% ",t1, " s: ",TRIM(MESSAGE)
-                FLUSH(OUTPUT_UNIT)
+                WRITE (LOGGER_UNIT, '(A, F12.5, A, A)') &
+                        &"% ",t1, " s: ",TRIM(MESSAGE)
+                FLUSH(LOGGER_UNIT)
+            ENDIF
+        END SUBROUTINE
+
+        SUBROUTINE ERROR_LOGGER(MESSAGE)
+            CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
+            REAL(TIME_P)::t1,t2
+            t1=GetTime()
+            IF (LOGGER_ME==LOGGER_MASTER)THEN
+                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
+                        
+                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A, F12.5, A, A)') &
+                        &"% ",t1, " s: ",TRIM(MESSAGE)
+                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_TAIL
+                FLUSH(LOGGER_ERROR_UNIT)
             ENDIF
         END SUBROUTINE
 
         SUBROUTINE FILE_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
             REAL(TIME_P)::t1,t2
-            INTEGER::fd=LOGGER_UNIT+1
             t1=GetTime()
-            IF (LOG_FILE/="") THEN
                 IF (LOGGER_ME==LOGGER_MASTER)THEN
-                    OPEN(UNIT =FD,STATUS='unknown',action='write',FILE=trim(LOG_FILE),position="append")
-                    WRITE(UNIT=fd, FMT='(F12.5, A, A)') t1, " s: ",TRIM(MESSAGE)
-                    CLOSE(FD)
+                    WRITE(UNIT=LOGGER_FILE_UNIT, FMT='(F12.5, A, A)') t1, " s: ",TRIM(MESSAGE)
+                    FLUSH(LOGGER_FILE_UNIT)
                 ENDIF
-            ENDIF
         END SUBROUTINE
         SUBROUTINE EXTREME_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
             CALL C_LOGGER(TRIM(message)//C_NULL_CHAR)
         END SUBROUTINE
+
+        SUBROUTINE FINALIZE_LOGGER()
+            IF (LOG_FILE/="") CLOSE(LOGGER_FILE_UNIT)
+            FLUSH(LOGGER_ERROR_UNIT)
+            FLUSH(LOGGER_UNIT)
+        ENDSUBROUTINE
+
 
         SUBROUTINE PRINT_CALC_TIME(text,time)
             CHARACTER(LEN=*),INTENT(IN):: text
@@ -171,7 +201,7 @@ CONTAINS
             CHARACTER(LEN=*),INTENT(IN):: text
             REAL(TIME_P),INTENT(IN)::s
             CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s, " GB per	process"
+            WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s, " GB per   process"
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
 
@@ -179,9 +209,10 @@ CONTAINS
             CHARACTER(LEN=*),INTENT(IN):: text,text2
             REAL(TIME_P),INTENT(IN)::time1,time2
             CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_TIME_RNG_FMT) text, time1," to ",	time2,text2
+            WRITE (message,CALC_TIME_RNG_FMT) text, time1," to ",   time2,text2
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
+
         SUBROUTINE PRINT_CALC_NUMBER_INT32(text,n)
             CHARACTER(LEN=*),INTENT(IN):: text
             INTEGER(C_INT32_T),INTENT(IN)::n
@@ -189,6 +220,7 @@ CONTAINS
             WRITE (message,CALC_NUM_FMT) text, n
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
+
         SUBROUTINE PRINT_CALC_NUMBER_INT64(text,n)
             CHARACTER(LEN=*),INTENT(IN):: text
             INTEGER(C_INT64_T),INTENT(IN)::n
@@ -196,6 +228,7 @@ CONTAINS
             WRITE (message,CALC_NUM_FMT) text, n
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
+
         SUBROUTINE PRINT_CALC_NUMBER_REAL(text,a)
             CHARACTER(LEN=*),INTENT(IN):: text
             REAL(DP),INTENT(IN)::a
@@ -214,7 +247,7 @@ CONTAINS
         END SUBROUTINE
         SUBROUTINE PRINT_BORDER
             CHARACTER(LEN=*),PARAMETER  :: BORDER_STR ='******************************&
-                &******************************************************************'
+                    &******************************************************************'
             CHARACTER(LEN=*),PARAMETER  :: BORDER_FMT ='(A80)'
             CHARACTER(LEN=80,KIND=C_CHAR)::message 
             WRITE (message,BORDER_FMT) BORDER_STR
@@ -228,7 +261,7 @@ CONTAINS
             WRITE (message,'(A, F10.7, A)') trim(text1), s , trim(text2)
             CALL LOGGER(TRIM(message)) 
         ENDSUBROUTINE
-        
+
         SUBROUTINE PRINT_T_INT_T(text1, N, text2)
             CHARACTER(LEN=*),INTENT(IN):: text1, text2
             INTEGER,INTENT(IN):: N
@@ -236,4 +269,4 @@ CONTAINS
             WRITE (message,'(A, I10, A)') trim(text1), N , trim(text2)
             CALL LOGGER(TRIM(message)) 
         ENDSUBROUTINE
-    END MODULE
+END MODULE
