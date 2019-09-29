@@ -10,6 +10,14 @@ MODULE  Double_Lateral_Integration_Module
         MODULE PROCEDURE CALCULATE_G_THETA_THETA_SINGLE_A1
         MODULE PROCEDURE CALCULATE_G_THETA_THETA_SINGLE_A2
     ENDINTERFACE
+
+    INTERFACE CALCULATE_G_THETA_THETA_SINGLE
+        MODULE PROCEDURE CALCULATE_G_THETA_THETA_SINGLE_OLD_NC
+        MODULE PROCEDURE CALCULATE_G_THETA_THETA_SINGLE_OLD_C
+
+        MODULE PROCEDURE CALCULATE_G_THETA_THETA_SINGLE_NC
+        MODULE PROCEDURE CALCULATE_G_THETA_THETA_SINGLE_C
+    ENDINTERFACE
 CONTAINS
 
     SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(GRID,INTERVAL_DATA,TF,Ng_s,Ng_r,WN_phi,WN_theta,G)
@@ -26,70 +34,71 @@ CONTAINS
         G=C_ZERO
         IF (WN_phi%Ng_r>1) STOP "Wrong nodes number for single integration"
         IF (WN_theta%Ng_r>1) STOP "Wrong nodes number for single integration"
-!#define check_num1
-        DO Iphi=1,1!GRID%Nphi
+        !#define check_num1
+        DO Iphi=20, 80 !GRID%Nphi
             DO Itheta_r=45,45!GRID%Ntheta
                 DO Itheta_s=45,45!GRID%Ntheta
                     I=INTERVAL_DATA(Itheta_s,Itheta_r,Iphi)
                     SELECT CASE (I)
+!#define check_num1
 
                     CASE (:-1)
                         J=TF(2)%Ncos+I+1
 #ifdef check_num1
                         tmp1 = CALCULATE_G_THETA_THETA_SINGLE(Iphi-1,GRID%dphi,&
-                            &GRID%thetas(Itheta_s-1:Itheta_s),&
-                            &GRID%thetas(Itheta_r-1:Itheta_r),&
-                            &TF(1),TF(2),WN_phi%Ng_s,1)
+                                &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                &TF(1),TF(2),WN_phi%Ng_s,1)
 
                         tmp2  = CALCULATE_G_THETA_THETA_SINGLE_A(J,2, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                                GRID, TF(1), TF(2))
                         PRINT*, Iphi, Itheta_r, Itheta_s, tmp1, tmp2,  ABS(tmp1/tmp2 - R_ONE)
                         PRINT*, "D -1"
                         G(Itheta_s,Itheta_r,Iphi)=tmp1
 #else
                         !CALL INTEGRATE_ANALLYTICALLY(-I,2)
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE_A(J,2, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                                GRID, TF(1), TF(2))
 #endif
                     CASE (0)
                         IF (Iphi==1 .AND. Itheta_r==Itheta_s) THEN
                             G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_THETA_THETA_SINGLE(Iphi-1,GRID%dphi,&
-                                &GRID%thetas(Itheta_s-1:Itheta_s),&
-                                &GRID%thetas(Itheta_r-1:Itheta_r),&
-                                &TF(1),TF(2),Ng_s,1)
+                                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                    &TF(1),TF(2),Ng_s,1)
                         ELSE
 #ifdef check_num1
                             tmp1 = CALCULATE_G_THETA_THETA_SINGLE(Iphi-1,GRID%dphi,&
-                                &GRID%thetas(Itheta_s-1:Itheta_s),&
-                                &GRID%thetas(Itheta_r-1:Itheta_r),&
-                                &TF(1),TF(2),WN_phi%Ng_s,1)
-                            tmp2 = CALCULATE_G_THETA_THETA_SINGLE2(Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                WN_phi,WN_theta,TF(1),TF(2))
+                                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                    &TF(1),TF(2),WN_phi%Ng_s,1)
+                            tmp2 = CALCULATE_G_THETA_THETA_SINGLE(Iphi-1, Itheta_s-1, Itheta_r-1,&
+                                    WN_phi,WN_theta,TF(1),TF(2))
                             PRINT*, Iphi, Itheta_r, Itheta_s, tmp1,  tmp2,  ABS(tmp1/tmp2-1)
                             PRINT*, "D 0"
                             G(Itheta_s,Itheta_r,Iphi) = tmp1
 
 #else
-                            G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE2(Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                WN_phi,WN_theta,TF(1),TF(2))
+                            G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE(Iphi-1, Itheta_s-1, Itheta_r-1,&
+                                    WN_phi,WN_theta,TF(1),TF(2))
 #endif
                         ENDIF
                     CASE (1:)
                         J=TF(2)%Ncos-I+1
 #ifdef check_num1
                         tmp1 = CALCULATE_G_THETA_THETA_SINGLE(Iphi-1,GRID%dphi,&
-                            &GRID%thetas(Itheta_s-1:Itheta_s),&
-                            &GRID%thetas(Itheta_r-1:Itheta_r),&
-                            &TF(1),TF(2),WN_phi%Ng_s,1)
+                                &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                &TF(1),TF(2),Ng_s,1)
                         tmp2  = CALCULATE_G_THETA_THETA_SINGLE_A(J,1, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
-                        PRINT*, Iphi, Itheta_r, Itheta_s, tmp1, tmp2,  ABS(tmp1/tmp2-1)
-                    !    PRINT*,"TTT:", tmp1/TF(2)%F_cos1(1,J)*(TF(2)%Y1(J)-TF(2)%Y1(J-1)), tmp1/tmp2
+                                GRID, TF(1), TF(2))
+                        PRINT*, Iphi, Itheta_r, Itheta_s, tmp1, tmp2,  tmp1/tmp2
+                        !    PRINT*,"TTT:", tmp1/TF(2)%F_cos1(1,J)*(TF(2)%Y1(J)-TF(2)%Y1(J-1)), tmp1/tmp2
                         PRINT*, "D + 1"
                         G(Itheta_s,Itheta_r,Iphi)=tmp1
 #else
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE_A(J,1, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                                GRID, TF(1), TF(2))
 #endif
                         !CALL INTEGRATE_ANALLYTICALLY(I,1)
                     ENDSELECT
@@ -112,76 +121,76 @@ CONTAINS
         G=C_ZERO
         IF (WN_phi%Ng_r>1) STOP "Wrong nodes number for single integration"
         IF (WN_theta%Ng_r>1) STOP "Wrong nodes number for single integration"
-#define check_num2
-        DO Iphi=1,1!GRID%Nphi
-            DO Itheta_r=45,45!GRID%Ntheta
-                DO Itheta_s=45,45!GRID%Ntheta
+!#define check_num2
+        DO Iphi=1, GRID%Nphi
+            DO Itheta_r=1, GRID%Ntheta
+                DO Itheta_s=1, GRID%Ntheta
                     I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
                     SELECT CASE (I)
 
                     CASE (:-1)
                         J=TABLE%Ny2+I+1
 #ifdef check_num2
-                        tmp1 = CALCULATE_G_THETA_THETA_SINGLE31(&
+                        tmp1 = CALCULATE_G_THETA_THETA_SINGLE(&
                                 &TF,TABLE,Iphi-1,GRID%dphi,&
                                 &GRID%thetas(Itheta_s-1:Itheta_s),&
                                 &GRID%thetas(Itheta_r-1:Itheta_r),&
                                 &Ng_s)
 
-                        tmp2  = CALCULATE_G_THETA_THETA_SINGLE_A2(J,2, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                        tmp2  = CALCULATE_G_THETA_THETA_SINGLE_A(J,2, Iphi, Itheta_s, Itheta_r,&
+                                GRID, TF)
                         PRINT*, Iphi, Itheta_r, Itheta_s, tmp1, tmp2,  ABS(tmp1/tmp2 - R_ONE)
                         PRINT*, "D -1"
                         G(Itheta_s,Itheta_r,Iphi)=tmp1
 #else
                         !CALL INTEGRATE_ANALLYTICALLY(-I,2)
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE_A(J,2, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                                GRID, TF)
 #endif
                     CASE (0)
                         IF (Iphi==1 .AND. Itheta_r==Itheta_s) THEN
-                            G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_THETA_THETA_SINGLE31(&
-                                &TF,TABLE,Iphi-1,GRID%dphi,&
-                                &GRID%thetas(Itheta_s-1:Itheta_s),&
-                                &GRID%thetas(Itheta_r-1:Itheta_r),&
-                                &Ng_s)
+                            G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_THETA_THETA_SINGLE(&
+                                    &TF,TABLE,Iphi-1,GRID%dphi,&
+                                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                    &Ng_s)
                         ELSE
 #ifdef check_num2
-                            tmp1 = CALCULATE_G_THETA_THETA_SINGLE31(&
-                                &TF,TABLE,Iphi-1,GRID%dphi,&
-                                &GRID%thetas(Itheta_s-1:Itheta_s),&
-                                &GRID%thetas(Itheta_r-1:Itheta_r),&
-                                &Ng_s)
-                            tmp2 =  CALCULATE_G_THETA_THETA_SINGLE3(&
-                                &TF,TABLE,Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                WN_phi,WN_theta)
-                            PRINT*, Iphi, Itheta_r, Itheta_s, tmp1,  tmp2,  ABS(tmp1/tmp2-1)
-                            PRINT*, "D 0"
-                            G(Itheta_s,Itheta_r,Iphi) = tmp1
+                            tmp1 = CALCULATE_G_THETA_THETA_SINGLE(&
+                                    &TF,TABLE,Iphi-1,GRID%dphi,&
+                                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                    &Ng_s)
+                            tmp2 =  CALCULATE_G_THETA_THETA_SINGLE(&
+                                    &TF,TABLE,Iphi-1, Itheta_s-1, Itheta_r-1,&
+                                    WN_phi,WN_theta)
+                        !    PRINT*, Iphi, Itheta_r, Itheta_s, tmp1,  tmp2,  ABS(tmp1/tmp2-1)
+                        !    PRINT*, "D 0"
+                            G(Itheta_s,Itheta_r,Iphi) = tmp2
 
 #else
-                            G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE3(&
-                                &TF,TABLE,Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                WN_phi,WN_theta)
+                            G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE(&
+                                    &TF,TABLE,Iphi-1, Itheta_s-1, Itheta_r-1,&
+                                    WN_phi,WN_theta)
 #endif
                         ENDIF
                     CASE (1:)
                         J=TABLE%Ny1-I+1
 #ifdef check_num2
-                        tmp1 = CALCULATE_G_THETA_THETA_SINGLE31(&
+                        tmp1 = CALCULATE_G_THETA_THETA_SINGLE(&
                                 &TF,TABLE,Iphi-1,GRID%dphi,&
                                 &GRID%thetas(Itheta_s-1:Itheta_s),&
                                 &GRID%thetas(Itheta_r-1:Itheta_r),&
                                 &Ng_s)
                         tmp2  = CALCULATE_G_THETA_THETA_SINGLE_A(J,1, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
-                        PRINT*, Iphi, Itheta_r, Itheta_s, tmp1, tmp2,  ABS(tmp1/tmp2-1)
-                    !    PRINT*,"TTT:", tmp1/TF(2)%F_cos1(1,J)*(TF(2)%Y1(J)-TF(2)%Y1(J-1)), tmp1/tmp2
+                                GRID, TF)
+                        PRINT*, Iphi, Itheta_r, Itheta_s, tmp1, tmp2,  tmp1/tmp2
+                        !    PRINT*,"TTT:", tmp1/TF(2)%F_cos1(1,J)*(TF(2)%Y1(J)-TF(2)%Y1(J-1)), tmp1/tmp2
                         PRINT*, "D + 1"
-                        G(Itheta_s,Itheta_r,Iphi)=tmp2
+                        G(Itheta_s,Itheta_r,Iphi)=tmp1
 #else
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE_A(J,1, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                                GRID, TF)
 #endif
                         !CALL INTEGRATE_ANALLYTICALLY(I,1)
                     ENDSELECT
@@ -211,31 +220,31 @@ CONTAINS
                     CASE (:-1)
                         J=TF(2)%Ncos+I+1
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_DOUBLE_A(J,2, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                                GRID, TF(1), TF(2))
                     CASE (0)
                         IF (Iphi==1 .AND. Itheta_r==Itheta_s) THEN
                             G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_THETA_THETA_DOUBLE(Iphi-1,GRID%dphi,&
-                                &GRID%thetas(Itheta_s-1:Itheta_s),&
-                                &GRID%thetas(Itheta_r-1:Itheta_r),&
-                                &TF(1),TF(2),WN_phi%Ng_s,WN_phi%Ng_r)
+                                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                    &TF(1),TF(2),WN_phi%Ng_s,WN_phi%Ng_r)
                         ELSE
 #ifdef check_num1
                             tmp1 = CALCULATE_G_THETA_THETA_DOUBLE(Iphi-1,GRID%dphi,&
-                                &GRID%thetas(Itheta_s-1:Itheta_s),&
-                                &GRID%thetas(Itheta_r-1:Itheta_r),&
-                                &TF(1),TF(2),WN_phi%Ng_s,WN_phi%Ng_r)
+                                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                                    &TF(1),TF(2),WN_phi%Ng_s,WN_phi%Ng_r)
                             tmp2 = CALCULATE_G_THETA_THETA_DOUBLE2(Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                WN_phi,WN_theta,TF(1),TF(2))
+                                    WN_phi,WN_theta,TF(1),TF(2))
                             PRINT*, Iphi, Itheta_r, Itheta_s,  ABS(tmp1/tmp2-1)
 #else
                             G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_DOUBLE2(Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                WN_phi,WN_theta,TF(1),TF(2))
+                                    WN_phi,WN_theta,TF(1),TF(2))
 #endif
                         ENDIF
                     CASE (1:)
                         J=TF(2)%Ncos-I+1
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_DOUBLE_A(J,1, Iphi, Itheta_s, Itheta_r,&
-                            GRID, TF(1), TF(2))
+                                GRID, TF(1), TF(2))
                     ENDSELECT
                 ENDDO
             ENDDO
@@ -245,7 +254,7 @@ CONTAINS
 
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE(Nphi,dphi,theta_s,theta_r,&
-            &F_TT,F_PP,Ng_s,Ng_r) RESULT(RES)
+                &F_TT,F_PP,Ng_s,Ng_r) RESULT(RES)
         INTEGER,INTENT(IN)::Nphi
         REAL(DP),INTENT(IN)::dphi
         REAL(DP),INTENT(IN)::theta_s(2)
@@ -260,8 +269,8 @@ CONTAINS
         INTEGER::I
         COMPLEX(DP)::S
         CALL GET_GAUSS_WEIGHTS_NODES(&
-            &R_ZERO,dphi,&
-            &theta_r(1),theta_r(2),X,Y,W)
+                &R_ZERO,dphi,&
+                &theta_r(1),theta_r(2),X,Y,W)
         RES=C_ZERO
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
@@ -276,8 +285,8 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE2(Nphi, Ntheta_s, Ntheta_r,&
-            WN_phi,WN_theta,&
-            &F_TT,F_PP) RESULT(RES)
+                WN_phi,WN_theta,&
+                &F_TT,F_PP) RESULT(RES)
         INTEGER,INTENT(IN)::Nphi, Ntheta_s, Ntheta_r
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
@@ -292,15 +301,15 @@ CONTAINS
             DO Itheta=1,WN_theta%Ng_r
                 S=INTEGRATE_BY_TABLE_G_PP(F_PP,Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
                 S=S*WN_theta%Q_Sin_Theta_r(Itheta,Ntheta_r)+&
-                    &INTEGRATE_BY_TABLE_G_TT(F_TT,Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
+                        &INTEGRATE_BY_TABLE_G_TT(F_TT,Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
                 S1=S1+S*WN_theta%Wr(Itheta,Ntheta_r)
             ENDDO
             RES=RES+S1*WN_phi%Wr(Iphi)
         ENDDO
     ENDFUNCTION
 
-    FUNCTION CALCULATE_G_THETA_THETA_SINGLE(Nphi,dphi,theta_s,theta_r,&
-            &F_TT,F_PP,Ng_s,Ng_r) RESULT(RES)
+    FUNCTION CALCULATE_G_THETA_THETA_SINGLE_OLD_NC(Nphi,dphi,theta_s,theta_r,&
+                &F_TT,F_PP,Ng_s,Ng_r) RESULT(RES)
         INTEGER,INTENT(IN)::Nphi
         REAL(DP),INTENT(IN)::dphi
         REAL(DP),INTENT(IN)::theta_s(2)
@@ -313,8 +322,8 @@ CONTAINS
         REAL(DP)::phi_s(2)
         COMPLEX(DP)::S
         CALL GET_GAUSS_WEIGHTS_NODES(&
-            &R_ZERO,dphi,&
-            &theta_r(1),theta_r(2),X,Y,W)
+                &R_ZERO,dphi,&
+                &theta_r(1),theta_r(2),X,Y,W)
         RES=C_ZERO
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
@@ -324,9 +333,9 @@ CONTAINS
         RES=RES+S
     ENDFUNCTION
 
-    FUNCTION CALCULATE_G_THETA_THETA_SINGLE2(Nphi, Ntheta_s, Ntheta_r,&
-            WN_phi,WN_theta,&
-            &F_TT,F_PP) RESULT(RES)
+    FUNCTION CALCULATE_G_THETA_THETA_SINGLE_OLD_C(Nphi, Ntheta_s, Ntheta_r,&
+                WN_phi,WN_theta,&
+                &F_TT,F_PP) RESULT(RES)
         INTEGER,INTENT(IN)::Nphi, Ntheta_s, Ntheta_r
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
@@ -342,15 +351,15 @@ CONTAINS
                 S=C_ZERO
                 S=INTEGRATE_BY_TABLE_G_PP(F_PP,Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
                 S=S+&
-                    &INTEGRATE_BY_TABLE_G_TT(F_TT,Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)/&
-                    WN_theta%Q_Sin_Theta_r(Itheta,Ntheta_r)
+                        &INTEGRATE_BY_TABLE_G_TT(F_TT,Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)/&
+                        WN_theta%Q_Sin_Theta_r(Itheta,Ntheta_r)
                 S1=S1+S
             ENDDO
             RES=RES+S1
         ENDDO
     ENDFUNCTION
-    FUNCTION CALCULATE_G_THETA_THETA_SINGLE31(TF, TABLE, Nphi,dphi,theta_s,theta_r,&
-            &Ng_s) RESULT(RES)
+    FUNCTION CALCULATE_G_THETA_THETA_SINGLE_NC(TF, TABLE, Nphi,dphi,theta_s,theta_r,&
+                &Ng_s) RESULT(RES)
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(:)
         INTEGER,INTENT(IN)::Nphi
@@ -371,55 +380,50 @@ CONTAINS
         S=C_ZERO
         S1=C_ZERO
         S=INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-            & dphi/R_TWO,SUM(theta_r)/R_TWO,phi_s,theta_s,Ng_s, Ng_s)
+                & dphi/R_TWO,SUM(theta_r)/R_TWO,phi_s,theta_s,Ng_s, Ng_s)
 
         S=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-            & dphi/R_TWO,SUM(theta_r)/R_TWO,phi_s,theta_s, Ng_s)-S
+                & dphi/R_TWO,SUM(theta_r)/R_TWO,phi_s,theta_s, Ng_s)-S
 
         S1=&
-            &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-            & dphi/R_TWO,SUM(theta_r)/R_TWO,phi_s,theta_s,Ng_s)/SIN(SUM(theta_r)/R_TWO)
-    RES=S1(2)+S(1)
+                &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                & dphi/R_TWO,SUM(theta_r)/R_TWO,phi_s,theta_s,Ng_s)/SIN(SUM(theta_r)/R_TWO)
+        RES=S1(2)+S(1)
     ENDFUNCTION
 
-    FUNCTION CALCULATE_G_THETA_THETA_SINGLE3(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&
-            WN_phi,WN_theta ) RESULT(RES)
+    FUNCTION CALCULATE_G_THETA_THETA_SINGLE_C(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&
+                WN_phi,WN_theta ) RESULT(RES)
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(:)
         INTEGER,INTENT(IN)::Nphi, Ntheta_s, Ntheta_r
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         COMPLEX(DP)::RES
-        INTEGER::Iphi,Itheta
         COMPLEX(DP)::S(2),S1(2)
         RES=C_ZERO
-        DO Iphi=1,1
-            S1=C_ZERO
-            DO Itheta=1,1
-                S=C_ZERO
-                S=INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
-                
-                S=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)-S
+        S1=C_ZERO
+        S=C_ZERO
+        S=INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                & Nphi,Ntheta_r,Ntheta_s,1,1, WN_phi, WN_theta)
 
-                S=S+&
-                    &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
-                S1=S1+S
-            ENDDO
-            RES=RES+S1(1)
-        ENDDO
+        S=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                & Nphi, Ntheta_r, Ntheta_s, 1, 1, WN_phi,WN_theta)-S
+
+        S1=&
+                &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                & Nphi, Ntheta_r, Ntheta_s, 1, 1, WN_phi, WN_theta)/&
+                        WN_theta%Q_Sin_Theta_r(1,Ntheta_r)
+        RES=S1(2)+S(1)
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE3(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&
-            WN_phi,WN_theta) RESULT(RES)
+                WN_phi,WN_theta) RESULT(RES)
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(:)
         INTEGER,INTENT(IN)::Nphi, Ntheta_s, Ntheta_r
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
-        
+
         COMPLEX(DP)::RES
         INTEGER::Iphi,Itheta
         COMPLEX(DP)::S(2),S1(2)
@@ -429,18 +433,18 @@ CONTAINS
             DO Itheta=1,WN_theta%Ng_r
                 S=C_ZERO
                 S=INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
-                
+                        & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
+
                 S=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)-S
+                        & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)-S
 
                 S=S*WN_theta%Q_Sin_Theta_r(Itheta,Ntheta_r)
 
                 S=S+&
-                    &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
+                        &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                        & Nphi,Ntheta_r,Ntheta_s,Iphi,Itheta,WN_phi,WN_theta)
                 S1=S1+S
-                
+
                 S1=S1*WN_theta%Wr(Itheta,Ntheta_r)
             ENDDO
             RES=RES+S1(1)*WN_phi%Wr(Iphi)
@@ -448,7 +452,7 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_SINGLE_A1(Icos,II, Nphi, Ntheta_s, Ntheta_r,&
-            GRID, F_TT,F_PP) RESULT(G)
+                GRID, F_TT,F_PP) RESULT(G)
         INTEGER,INTENT(IN)::Icos, II,  Nphi, Ntheta_s, Ntheta_r
         TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
         TYPE(TABLE_FUNC2),INTENT(IN)::F_TT
@@ -457,48 +461,47 @@ CONTAINS
         COMPLEX(DP)::Gtt,Gpp
         INTEGER::I
         ASSOCIATE (SC_X=>GRID%SC_Theta_s(:,:,Ntheta_r),&  
-                SC_Y=>GRID%SC_Theta_d(:,:,Ntheta_s),&
-                SC_Z=>GRID%SC_Phi_s(:,:,Nphi),&
-                S0_X=>R_ONE,&
-                S0_Y=>GRID%Dtheta(Ntheta_s),&
-                S0_Z=>GRID%dphi&
-                &)
+                    SC_Y=>GRID%SC_Theta_d(:,:,Ntheta_s),&
+                    SC_Z=>GRID%SC_Phi_s(:,:,Nphi),&
+                    S0_X=>R_ONE,&
+                    S0_Y=>GRID%Dtheta(Ntheta_s),&
+                    S0_Z=>GRID%dphi&
+                    &)
             Gtt=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
-                SC_X, SC_Y, SC_Z, F_TT%G(1)%C(:,II,Icos)) 
+                    SC_X, SC_Y, SC_Z, F_TT%G(1)%C(:,II,Icos)) 
             Gpp=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
-                SC_X, SC_Y, SC_Z, F_PP%G(2)%C(:,II,Icos))
+                    SC_X, SC_Y, SC_Z, F_PP%G(2)%C(:,II,Icos))
         ENDASSOCIATE
-        G=Gpp+Gtt
+        G=Gtt+Gpp
         G=G/GRID%SC_Theta_s(1,2,Ntheta_r)
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_SINGLE_A2(Icos,II, Nphi, Ntheta_s, Ntheta_r,&
-            GRID, F_TT,F_PP) RESULT(G)
+                GRID, TF) RESULT(G)
         INTEGER,INTENT(IN)::Icos, II,  Nphi, Ntheta_s, Ntheta_r
         TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
-        TYPE(TABLE_FUNCTION),INTENT(IN)::F_TT
-        TYPE(TABLE_FUNCTION),INTENT(IN)::F_PP
+        TYPE(TABLE_FUNCTION),INTENT(IN)::TF(:)
         COMPLEX(DP)::G
         COMPLEX(DP)::Gtt,Gpp
         INTEGER::I
         ASSOCIATE (SC_X=>GRID%SC_Theta_s(:,:,Ntheta_r),&  
-                SC_Y=>GRID%SC_Theta_d(:,:,Ntheta_s),&
-                SC_Z=>GRID%SC_Phi_s(:,:,Nphi),&
-                S0_X=>R_ONE,&
-                S0_Y=>GRID%Dtheta(Ntheta_s),&
-                S0_Z=>GRID%dphi&
-                &)
+                    SC_Y=>GRID%SC_Theta_d(:,:,Ntheta_s),&
+                    SC_Z=>GRID%SC_Phi_s(:,:,Nphi),&
+                    S0_X=>R_ONE,&
+                    S0_Y=>GRID%Dtheta(Ntheta_s),&
+                    S0_Z=>GRID%dphi&
+                    &)
             Gtt=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
-                SC_X, SC_Y, SC_Z, F_TT%G(1)%C(:,II,Icos)) 
+                    SC_X, SC_Y, SC_Z, TF(2)%G(1)%C(:,II,Icos)) 
             Gpp=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
-                SC_X, SC_Y, SC_Z, F_PP%G(2)%C(:,II,Icos))
+                    SC_X, SC_Y, SC_Z, TF(1)%G(2)%C(:,II,Icos))
         ENDASSOCIATE
-        G=Gpp+Gtt
+        G=Gtt+Gpp
         G=G/GRID%SC_Theta_s(1,2,Ntheta_r)
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE_A(Icos,II, Nphi, Ntheta_s, Ntheta_r,&
-            GRID, F_TT,F_PP) RESULT(G)
+                GRID, F_TT,F_PP) RESULT(G)
         INTEGER,INTENT(IN)::Icos, II,  Nphi, Ntheta_s, Ntheta_r
         TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
         TYPE(TABLE_FUNC2),INTENT(IN)::F_TT
@@ -507,16 +510,16 @@ CONTAINS
         COMPLEX(DP)::Gtt,Gpp
 
         ASSOCIATE (SC_X=>GRID%SC_Theta_s(:,:,Ntheta_r),&  
-                SC_Y=>GRID%SC_Theta_d(:,:,Ntheta_s),&
-                SC_Z=>GRID%SC_Phi_s(:,:,Nphi),&
-                S0_X=>GRID%Dtheta(Ntheta_r),&
-                S0_Y=>GRID%Dtheta(Ntheta_s),&
-                S0_Z=>GRID%dphi**2&
-                &)
+                    SC_Y=>GRID%SC_Theta_d(:,:,Ntheta_s),&
+                    SC_Z=>GRID%SC_Phi_s(:,:,Nphi),&
+                    S0_X=>GRID%Dtheta(Ntheta_r),&
+                    S0_Y=>GRID%Dtheta(Ntheta_s),&
+                    S0_Z=>GRID%dphi**2&
+                    &)
             Gtt=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
-                SC_X, SC_Y, SC_Z, F_TT%G(1)%C(:,II,Icos)) 
+                    SC_X, SC_Y, SC_Z, F_TT%G(1)%C(:,II,Icos)) 
             Gpp=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
-                SC_X, SC_Y, SC_Z, F_PP%G(2)%C(:,II,Icos))
+                    SC_X, SC_Y, SC_Z, F_PP%G(2)%C(:,II,Icos))
 
         ENDASSOCIATE
         G=Gtt+Gpp

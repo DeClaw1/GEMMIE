@@ -6,7 +6,8 @@ endif
 FC=gfortran
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors   -Wno-unused-parameter -ffpe-trap=zero,underflow,overflow,denormal,invalid
+	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors 
+	# -Wno-unused-parameter -ffpe-trap=zero,underflow,overflow,denormal,invalid
 #	-Wno-tabs  
 #	-ffpe-trap=zero,underflow,overflow,denormal
 else

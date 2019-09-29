@@ -37,7 +37,7 @@ CONTAINS
     ENDFUNCTION
 #ifndef use_HOP
     PURE FUNCTION  CONVERT_COEFFS_FOR_G_1 (A,x1,x2) RESULT(U) 
-        COMPLEX(DP),INTENT(IN) :: A(0:PMAX) 
+        COMPLEX(DP),INTENT(IN) :: A(0:PMAX-1) 
         REAL(DP), INTENT(IN) :: x1,x2 
         COMPLEX(DP):: U(1: G_1_COEFFS_LEN ) 
         REAL(DP):: l, g 
@@ -235,7 +235,7 @@ CONTAINS
     ENDFUNCTION 
 !#ifdef TTTTT
     PURE FUNCTION  CONVERT_COEFFS_FOR_G_2 (A,x1,x2) RESULT(U) 
-        COMPLEX(DP),INTENT(IN) :: A(0:PMAX) 
+        COMPLEX(DP),INTENT(IN) :: A(0:PMAX-1) 
         REAL(DP), INTENT(IN) :: x1,x2 
         COMPLEX(DP):: U(1: G_2_COEFFS_LEN ) 
         REAL(DP):: l, g 

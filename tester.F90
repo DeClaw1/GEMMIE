@@ -97,8 +97,8 @@ PROGRAM TEST
     ALLOCATE(thetas(0:Ntheta))
     thetas=Anomaly_Shape%thetas
     dphi=Anomaly_Shape%dphi
-    WN_phi=PREPARE_PHI_WEIGHTS_NODES(dphi,0,Nphi-1,1,1)
-    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,1,1)
+    WN_phi=PREPARE_PHI_WEIGHTS_NODES(dphi,0,Nphi-1,32,1)
+    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,32,1)
     GRID=LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi)
     ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
     ALLOCATE(dist(Ntheta,Ntheta,Nphi))
@@ -117,10 +117,10 @@ PROGRAM TEST
             &r0=>bkg%Layers(bkg%Nl-1)%r2,&
             &sigma1=>bkg%Layers(bkg%Nl-1)%c_sigma)
 
-#define test_spline
+!#define test_spline
 #ifndef test_spline
-        CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,1,1, N,IE_OP)
-         CALL LOGGER("PREPARE A2A")
+        CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,32,1, N,IE_OP)
+        CALL LOGGER("PREPARE A2A")
 #endif
 
 
@@ -149,8 +149,8 @@ PROGRAM TEST
         PRINT*,"%",s
 
         dds=GET_FIRST_NODE(s,512,1,dphi,dphi)
-        TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
-        TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX)
+        TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX-1)
+        TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX-1)
         G_LAT_P_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
         G_LAT_T_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
         G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
@@ -165,6 +165,7 @@ PROGRAM TEST
 #endif
 #endif
         !#define NOT_TABLE
+#ifdef old_ver
 #ifndef NOT_TABLE
         CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
         CALL FILL_TABLE(Gt1,TF(1),PREP_GTT)
@@ -173,6 +174,7 @@ PROGRAM TEST
         CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
         CALL FILL_TABLE(Gp1,TF(2),PREP_GPP,GpA/PI4,LOG_COS)
 
+#endif
 #endif
 !#define validate_g0
 #ifdef validate_g0
@@ -203,32 +205,41 @@ PROGRAM TEST
         tmp3=0
         ALLOCATE(A2A(Ntheta,Ntheta,Nphi))
         A2A=C_ZERO
-        CALL LOGGER("G_THETA_THETA")
+#ifdef old_ver
+        CALL LOGGER("G_THETA_THETA TEST")
         CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(GRID,INTERVALS,TF,32,1,WN_phi,WN_theta,A2A)
         PRINT*, "%", SUM(A2A)
         CALL LOGGER("INTEGRATION BY SCALAR DONE")
-
+#endif
+        CALL LOGGER_ERROR("TEST TIME")
+        CALL LOGGER("START HYBRID INTEGRATION")
         CALL CALCULATE_A2A(anomaly,bkg,IE_OP)
-#define dump_txt
+        CALL LOGGER("INTEGRATION IS DONE")
+        CALL LOGGER_ERROR("END TEST TIME")
+!#define dump_txt
 #ifdef dump_txt
-        DO J=1,1!GRID%Nphi
-            DO I1=45,45!1,GRID%Ntheta
-                DO I=45,45!GRID%Ntheta
+        DO J=20, 80!GRID%Nphi
+            DO I1=45, 45!1,GRID%Ntheta
+                DO I=45, 45!GRID%Ntheta
                     PRINT '(8ES12.2E3)', (I-0.5)*dphi, (J-0.5)*dphi,&
-                        IE_OP%G(1,1,I,I1,1,J), A2A(I,I1,J), IE_OP%G(1,1,I,I1,1,J)/A2A(I,I1,J)
+                        IE_OP%G(1,1,I,I1,1,J), A2A(I,I1,J), ABS(IE_OP%G(1,1,I,I1,1,J)/A2A(I,I1,J)-R_ONE)
                 ENDDO
             ENDDO
         ENDDO
 #endif
-!#define TERM_WISE
+
+ !       PRINT*, dphi, anomaly_shape%dphi
+#define TERM_WISE
 #ifdef TERM_WISE
         M=R_ZERO
-        PRINT*,"%AA",G_LAT_P_TABLE2%CORR_MULT
-        DO I1=45,45
+        t=anomaly_shape%dphi
+        phi_r=[R_ZERO,t]
+        PRINT*,"%AA",GpA/PI4
+        DO I1=45, 45
             theta_r(1)=I1*t
             theta_r(2)=I1*t+t
-            DO I=0,179,1
-                DO J=0,179,1
+            DO I=0, 179, 1
+                DO J=0, 179, 1
                     theta_s(1)=I*t
                     theta_s(2)=I*t+t
                     phi_s(1)=t*J
@@ -242,15 +253,17 @@ PROGRAM TEST
                         tmp1=C_ZERO
                         tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
                         tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
-                        tmp3=GpA/PI4*INTEGRATE_G_PP_LOG(SUM(phi_r)*R_HALF,&
-                                &SUM(theta_r)*R_HALF,phi_s,theta_s,1024)
+                        tmp3=GpA/PI4*INTEGRATE_G_PP_LOG(dphi*R_HALF,&
+                                &SUM(theta_r)*R_HALF,phi_s,theta_s,32)
                         tmp1=tmp1+tmp3             
                       !  IF ( ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE) > 1d-2 ) THEN
                        !     PRINT*, I,I1,J, tmp1, A2A(I+1,I1+1,J+1), ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
 !                            STOP
                       !  ELSE
-                            M=MAX(M,ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE))
-                            PRINT*, I, I1, J, dist(I+1,I1+1,J+1), tmp1, A2A(I+1,I1+1,J+1),  ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
+                            M=MAX(M,ABS(IE_OP%G(1,1,I+1,I1+1,1,J+1)/tmp1-C_ONE))
+                            !PRINT*, I, I1, J, dist(I+1,I1+1,J+1), tmp1 , A2A(I+1,I1+1,J+1),  ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
+                            PRINT*, J, dist(I+1,I1+1,J+1), tmp1 , IE_OP%G(1,1,I+1,I1+1,1,J+1),&
+                                    &  ABS(IE_OP%G(1,1,I+1,I1+1,1,J+1)/tmp1-C_ONE)
                       !  ENDIF
              !       ENDIF        
                 ENDDO

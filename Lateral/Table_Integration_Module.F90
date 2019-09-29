@@ -225,7 +225,6 @@ CONTAINS
         RES%Nsin=SIZE(RES%X)-1
         RES%Ncos=SIZE(RES%Y1)-1
         RES%Mcos=Mcos
-
         ALLOCATE(RES%F_sin(0:MSIN,0:RES%Nsin-1))
         ALLOCATE(RES%F_sin_der(1:MSIN,0:RES%Nsin-1))
         ALLOCATE(RES%F_cos1(0:Mcos,0:RES%Ncos-1))
@@ -259,8 +258,8 @@ CONTAINS
         RES=0
         IF (x<d0(1)) THEN
             RETURN
-        !ELSEIF (x<dN(1)) THEN
-        ELSEIF (x<X_CHANGE) THEN
+        ELSEIF (x<dN(1)) THEN
+!        ELSEIF (x<X_CHANGE) THEN
             RES=INT(-(LOG(d0(1)/x))/g(1))+1
         ELSE
             RES=INT(-(LOG(d0(2)/x))/g(2))+1
@@ -298,7 +297,7 @@ CONTAINS
             I_sin=I
             IF (FT%X(I)>=X_CHANGE*GEOM_STEP) EXIT
         ENDDO
-
+        FT%F_sin(3,I_sin)=C_ZERO
         CALL FIT_BY_LEG_BASED_SPLINE(FT%X(0:I_sin+1),I_sin+1,FT%F_sin(:,0:I_sin))
 #ifdef use_monom
         DO I=0,I_sin
@@ -380,6 +379,7 @@ CONTAINS
             DO J=0,FT%Mcos
                 S(J)=SUM(FC*W(:,J))
             ENDDO
+            
             
             IF (PRESENT(A)) THEN
                  CS=A*CORR_FUNC(FT%Y1(I),FT%Y1(I+1),FT%Mcos)
