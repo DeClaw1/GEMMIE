@@ -126,7 +126,6 @@ CONTAINS
         INTEGER,INTENT(IN)::Nphi,Nrho
         REAL(DP),INTENT(OUT)::X(Nrho,Nphi,4),Y(Nrho,Nphi,4),W(Nrho,Nphi,4)
         REAL(DP),PARAMETER::PI=3.1415926535897932384626433832795029_DP
-        REAL(DP),PARAMETER::PI2=1.5707963267948966192313216916397514_DP
         REAL(DP)::Phi(Nphi),Rho(Nrho), Wphi(Nphi),Wrho(Nrho)
         INTEGER::I,N
         REAL(DP)::lx,ly,p

@@ -16,7 +16,7 @@ PROGRAM TEST
     USE LOGGER_MODULE
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
-    INTEGER,PARAMETER::N=50000
+    INTEGER,PARAMETER::N=50000*4
     INTEGER,PARAMETER::NP=10000
 
     INTEGER,PARAMETER::Ngauss=8
@@ -72,10 +72,14 @@ PROGRAM TEST
     TYPE (OPERATOR_A2A) ::IE_OP
     INTEGER::CC(3)
     REAL(DP):: storage
-    CALL InitTimer
+
+    CALL INITTIMER
     CALL INITILIZE_LOGGER(.FALSE.)
-    
-    CALL LOGGER("GEMMIE BUILD FROM "//__TIME__//" "//__DATE__)
+
+    CALL PRINT_BUILD_DATA(__TIME__//" "//__DATE__,&
+                        &COMPILER_VERSION(),&
+                        COMPILER_OPTIONS(),&
+                        trim(__FILE__))
 
     input_data => fson_parse(trim("test.json"))
     CALL Load_Background(input_data,sigma,r)
@@ -87,7 +91,7 @@ PROGRAM TEST
     CALL CALCULATE_BKG(R_TWO*PI*freqs(1), N, BKG)
  !   BKG=CREATE_BACKGROUND(r,sigma,R_TWO*PI*freqs(1),N)
     storage=GET_BKG_SIZE(BKG)/1024.0_DP/1024.0_DP/1024.0_DP
-    CALL PRINT_CALC_NUMBER("STORAGE SPACE FOR BACKGROUND: ",storage, " GB")
+    CALL PRINT_LOCAL_STORAGE_SIZE("STORAGE SPACE FOR BACKGROUND: ",storage)
     CALL LOGGER("PREPARE BKG")
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
     CALL LOGGER("PREPARE ANOMALY")
@@ -262,7 +266,7 @@ PROGRAM TEST
                       !  ELSE
                             M=MAX(M,ABS(IE_OP%G(1,1,I+1,I1+1,1,J+1)/tmp1-C_ONE))
                             !PRINT*, I, I1, J, dist(I+1,I1+1,J+1), tmp1 , A2A(I+1,I1+1,J+1),  ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
-                            PRINT*, J, dist(I+1,I1+1,J+1), tmp1 , IE_OP%G(1,1,I+1,I1+1,1,J+1),&
+                            PRINT '(6ES20.10E3)',  dist(I+1,I1+1,J+1), tmp1 , IE_OP%G(1,1,I+1,I1+1,1,J+1),&
                                     &  ABS(IE_OP%G(1,1,I+1,I1+1,1,J+1)/tmp1-C_ONE)
                       !  ENDIF
              !       ENDIF        

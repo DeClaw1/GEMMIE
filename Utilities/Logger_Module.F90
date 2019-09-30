@@ -86,7 +86,8 @@ MODULE LOGGER_MODULE
     PUBLIC :: INITTIMER
     PUBLIC :: LOGGER_SUBROUTINE, LOGGER, C_LOGGER, LOGGER_ERROR
     PUBLIC :: INITILIZE_LOGGER, FINALIZE_LOGGER 
-    PUBLIC :: PRINT_CALC_NUMBER
+    PUBLIC :: PRINT_CALC_NUMBER, PRINT_LOCAL_STORAGE_SIZE
+    PUBLIC :: PRINT_BUILD_DATA
 CONTAINS
 
 
@@ -154,8 +155,9 @@ CONTAINS
                 WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
                         
                 WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A, F12.5, A, A)') &
-                        &"% ",t1, " s: ",TRIM(MESSAGE)
+                        &"% ",t1, " s:  ",TRIM(MESSAGE)
                 WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_TAIL
+
                 FLUSH(LOGGER_ERROR_UNIT)
             ENDIF
         END SUBROUTINE
@@ -205,6 +207,26 @@ CONTAINS
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
 
+        SUBROUTINE PRINT_LOCAL_STORAGE_SIZE(text,s)
+            CHARACTER(LEN=*),INTENT(IN):: text
+            REAL(DP), INTENT(IN)::s
+            REAL(DP) ::s1
+            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+            IF (s>1d-1) THEN
+                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s, " GB "
+            ELSEIF (s>1d-4 ) THEN
+                s1=s/1024.0_DP
+                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " MB "
+            ELSEIF (s>1d-7) THEN
+                s1=s/1024.0_DP/1024.0_DP
+                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " KB "
+            ELSE
+                s1=s/1024.0_DP/1024.0_DP/1024.0_DP
+                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " B "
+            ENDIF
+
+            CALL LOGGER(TRIM(message)) 
+        END SUBROUTINE
         SUBROUTINE PRINT_CALC_RANGE(text,time1,time2,text2)
             CHARACTER(LEN=*),INTENT(IN):: text,text2
             REAL(TIME_P),INTENT(IN)::time1,time2
@@ -268,5 +290,28 @@ CONTAINS
             CHARACTER(LEN=2048,KIND=C_CHAR)::message 
             WRITE (message,'(A, I10, A)') trim(text1), N , trim(text2)
             CALL LOGGER(TRIM(message)) 
+        ENDSUBROUTINE
+
+        SUBROUTINE PRINT_BUILD_DATA(build_time, fc, fopt,fname)
+            CHARACTER(len=*),INTENT(IN) :: build_time
+            CHARACTER(len=*),INTENT(IN) :: fc
+            CHARACTER(len=*),INTENT(IN) :: fopt
+            CHARACTER(len=*),INTENT(IN) :: fname
+            CALL LOGGER("GEMMIE WAS BUILT AT:  "//build_time)
+            CALL LOGGER("COMPILER: "//fc)
+            CALL LOGGER("COMPILER OPTIONS: "//trim(RM_FNAME(fopt,fname)))
+            CONTAINS 
+                FUNCTION RM_FNAME(fopt,fname) RESULT(RES)
+                    CHARACTER(len=*), INTENT(IN)::fopt, fname
+                    CHARACTER(len=LEN_TRIM(fopt))::RES
+                    CHARACTER(len=LEN_TRIM(fname))::tmp
+                    INTEGER::I,N
+                    tmp=fname
+                    N=LEN_TRIM(fname)
+                    tmp(N-2:N)="o"
+                    I=INDEX(fopt,tmp(1:N-2))
+                    RES(1:I-1)=fopt(1:I-1)
+                    RES(I:)=trim(fopt(I+N-1:))
+                ENDFUNCTION
         ENDSUBROUTINE
 END MODULE
