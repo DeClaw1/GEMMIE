@@ -1,4 +1,5 @@
 MODULE  IO_UTILITIES
+    USE PRECISION_CONTROL_MODULE
     USE  ISO_FORTRAN_ENV, ONLY: ERROR_UNIT
     IMPLICIT NONE
     INTERFACE ERROR_STOP
@@ -49,6 +50,51 @@ CONTAINS
         U=GET_FREE_UNIT()
         OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "REPLACE",&
                 & ACTION = "WRITE", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
+        IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
+    ENDFUNCTION
+
+    SUBROUTINE DUMP_ARRAY_COMPLEX(Ndims, A, fname) 
+        INTEGER, INTENT(IN)::Ndims(:)
+        COMPLEX(DP),INTENT(IN)::A(PRODUCT(Ndims))
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER::U
+        INTEGER(C_INT32_T)::M(SIZE(Ndims)),N
+        U=OPEN_FOR_BINARY_WRITE("",fname)
+        N=SIZE(NDIMS)
+        M=INT(Ndims,KIND=C_INT32_T)
+        WRITE(UNIT=U) N
+        WRITE(UNIT=U) M
+        WRITE(UNIT=U) A
+        CLOSE(U)
+    ENDSUBROUTINE
+
+    FUNCTION OPEN_FOR_BINARY_READ(path,fname) RESULT(U)
+        CHARACTER(len=*),OPTIONAL,INTENT(IN)::path
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER::U
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=2048)::fullpath
+        INTEGER::ERR
+        fullpath=fname
+        IF (PRESENT(path)) fullpath=trim(path)//'/'//trim(fname)
+        U=GET_FREE_UNIT()
+        OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "OLD",&
+                & ACTION = "READ", FORM = "UNFORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
+        IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
+    ENDFUNCTION
+
+    FUNCTION OPEN_FOR_BINARY_WRITE(path,fname) RESULT(U)
+        CHARACTER(len=*),OPTIONAL,INTENT(IN)::path
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER::U
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=2048)::fullpath
+        INTEGER::ERR
+        fullpath=fname
+        IF (PRESENT(path)) fullpath=trim(path)//'/'//trim(fname)
+        U=GET_FREE_UNIT()
+        OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "REPLACE",&
+                & ACTION = "WRITE", FORM = "UNFORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
         IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
     ENDFUNCTION
 

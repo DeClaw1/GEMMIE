@@ -107,20 +107,19 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE2(GRID,TABLE,TF,Ng_s,Ng_r,WN_phi,WN_theta,G)
-        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
-        TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
-        TYPE(TABLE_FUNCTION),INTENT(IN)::TF(:)
+    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE2(GRID,INT_GRID,TABLE,TF,Ng_s,Ng_r,G)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID(:)
+        TYPE(TABLE_STRUCTURE), INTENT(IN)::TABLE
+        TYPE(TABLE_FUNCTION), INTENT(IN)::TF(:)
         INTEGER,INTENT(IN)::Ng_s,Ng_r
-        TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
-        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         COMPLEX(DP),INTENT(OUT)::G(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         COMPLEX(DP)::tmp1,tmp2
         INTEGER::Iphi,Itheta_r,Itheta_s
         INTEGER::I,J
         G=C_ZERO
-        IF (WN_phi%Ng_r>1) STOP "Wrong nodes number for single integration"
-        IF (WN_theta%Ng_r>1) STOP "Wrong nodes number for single integration"
+        IF (ANY(INT_GRID(:)%WN_phi%Ng_r>1)) STOP "Wrong nodes number for single integration"
+        IF (ANY(INT_GRID(:)%WN_theta%Ng_r>1)) STOP "Wrong nodes number for single integration"
 !#define check_num2
         DO Iphi=1, GRID%Nphi
             DO Itheta_r=1, GRID%Ntheta
@@ -143,11 +142,12 @@ CONTAINS
                         PRINT*, "D -1"
                         G(Itheta_s,Itheta_r,Iphi)=tmp1
 #else
-                        !CALL INTEGRATE_ANALLYTICALLY(-I,2)
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE_A(J,2, Iphi, Itheta_s, Itheta_r,&
                                 GRID, TF)
 #endif
                     CASE (0)
+                        J=1
+                        !J=J(TABLE%dist,...)
                         IF (Iphi==1 .AND. Itheta_r==Itheta_s) THEN
                             G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_THETA_THETA_SINGLE(&
                                     &TF,TABLE,Iphi-1,GRID%dphi,&
@@ -163,7 +163,7 @@ CONTAINS
                                     &Ng_s)
                             tmp2 =  CALCULATE_G_THETA_THETA_SINGLE(&
                                     &TF,TABLE,Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                    WN_phi,WN_theta)
+                                    INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
                         !    PRINT*, Iphi, Itheta_r, Itheta_s, tmp1,  tmp2,  ABS(tmp1/tmp2-1)
                         !    PRINT*, "D 0"
                             G(Itheta_s,Itheta_r,Iphi) = tmp2
@@ -171,7 +171,7 @@ CONTAINS
 #else
                             G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE(&
                                     &TF,TABLE,Iphi-1, Itheta_s-1, Itheta_r-1,&
-                                    WN_phi,WN_theta)
+                                    INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
 #endif
                         ENDIF
                     CASE (1:)
@@ -192,7 +192,6 @@ CONTAINS
                         G(Itheta_s,Itheta_r,Iphi) = CALCULATE_G_THETA_THETA_SINGLE_A(J,1, Iphi, Itheta_s, Itheta_r,&
                                 GRID, TF)
 #endif
-                        !CALL INTEGRATE_ANALLYTICALLY(I,1)
                     ENDSELECT
                 ENDDO
             ENDDO

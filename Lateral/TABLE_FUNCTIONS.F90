@@ -873,7 +873,10 @@ CONTAINS
             42 CONTINUE
         ENDDO
         max_sin=SQRT((R_ONE-M1)/R_TWO)*1.001_DP
-        IF (PRESENT(dist)) dist=SUM(DISTANCES,1)/R_TWO
+        IF (PRESENT(dist)) THEN
+            DISTANCES=SQRT( (R_ONE-DISTANCES)/R_TWO)
+            dist=MINVAL(DISTANCES,1)
+        ENDIF
 
     ENDSUBROUTINE
     FUNCTION MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s) RESULT(RES)

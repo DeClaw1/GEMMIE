@@ -20,7 +20,7 @@ MODULE  OPERATORS_MODULE
           INTEGER:: Nterms !Number of terms in series
           TYPE(ANOMALY_SHAPE_TYPE)::anomaly
           TYPE(GRID_TRIGONOMETRY) :: GRID_LAT
-          TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
+          TYPE(INTEGRATION_NODES_GRID), ALLOCATABLE :: INT_GRID_LAT(:)
           TYPE (GREEN_SCALARS_TABLE_TYPE) ::GR_TABLE
           COMPLEX(DP),ALLOCATABLE :: SC_COEFFS(:,:) !SC_COEFFS(Nterms,4)
           COMPLEX(DP), ALLOCATABLE ::G(:,:,:,:,:,:)
@@ -56,8 +56,9 @@ CONTAINS
           s=MINVAL(R_ONE-anomaly%r(0:Nr-1)/anomaly%r(1:Nr))
           IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(anomaly%dphi,anomaly%thetas,Nphi)
 
-          IE_OP%INT_GRID_LAT%WN_phi=PREPARE_PHI_WEIGHTS_NODES(anomaly%dphi,0,Nphi-1,Ng_s,Ng_r)
-          IE_OP%INT_GRID_LAT%WN_theta=PREPARE_THETA_WEIGHTS_NODES(anomaly%thetas,0, Nphi-1,0,Nt-1,Ng_s,Ng_r)
+          ALLOCATE(IE_OP%INT_GRID_LAT(1))
+          IE_OP%INT_GRID_LAT(1)%WN_phi=PREPARE_PHI_WEIGHTS_NODES(anomaly%dphi,0,Nphi-1,Ng_s,Ng_r)
+          IE_OP%INT_GRID_LAT(1)%WN_theta=PREPARE_THETA_WEIGHTS_NODES(anomaly%thetas,0, Nphi-1,0,Nt-1,Ng_s,Ng_r)
 
           IE_OP%Nterms=Nterms-10
 #ifndef MPI 
@@ -120,13 +121,13 @@ CONTAINS
 #else
                       CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE2(&
 #endif
-                          IE_OP%GRID_LAT,&
+                              IE_OP%GRID_LAT,&
+                              IE_OP%INT_GRID_LAT,&
                               IE_OP%GR_TABLE%TABLE,&
                               IE_OP%GR_TABLE%TF,&
                               32,1,&
-                              IE_OP%INT_GRID_LAT%WN_phi,&
-                              IE_OP%INT_GRID_LAT%WN_theta,G&
-                              &)
+                              G&
+                      )
 
                           IE_OP%G(Ir2,Ir1,:,:,1,:)=G
                       ENDDO
