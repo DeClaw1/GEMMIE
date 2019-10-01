@@ -4,7 +4,7 @@ MODULE GAUSS_INTEGRATION_MODULE
     PRIVATE
     INTEGER::I
     INTEGER,PARAMETER::NODES_NUMBER(27)=[(I,I=2,20),32,64,96,100,128,256,512,1024]
-
+    INTEGER:: MAX_GAUSS_QUADRATURE_ORDER=NODES_NUMBER(SIZE(NODES_NUMBER))
     INTERFACE GET_GAUSS_WEIGHTS_NODES
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_0
         MODULE PROCEDURE GET_GAUSS_WEIGHTS_NODES_1D
@@ -21,7 +21,7 @@ MODULE GAUSS_INTEGRATION_MODULE
     PUBLIC:: GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC
     PUBLIC:: GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X
     PUBLIC:: GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y
-    PUBLIC::NODES_NUMBER
+    PUBLIC:: NODES_NUMBER, MAX_GAUSS_QUADRATURE_ORDER
 CONTAINS
     FUNCTION GET_GAUSS_NODES_NUMBER(N) RESULT(RES)
         INTEGER,INTENT(IN)::N
@@ -130,6 +130,7 @@ CONTAINS
         INTEGER::I,N
         REAL(DP)::lx,ly,p
         REAL(DP)::alpha1, alpha2,  rho_max
+
         alpha1=ATAN2_SMOOTH(y2-y0,x2-x0)
         alpha2=ATAN2_SMOOTH(y2-y0,x1-x0)
         CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
@@ -140,6 +141,7 @@ CONTAINS
             Y(:,I,1)=y0+Rho*SIN(Phi(I))
             W(:,I,1)=Wrho*Wphi(I)*Rho
         ENDDO
+
         alpha1=alpha2
         alpha2=ATAN2_SMOOTH(y1-y0,x1-x0)
         CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
@@ -150,6 +152,7 @@ CONTAINS
             Y(:,I,2)=y0+Rho*SIN(Phi(I))
             W(:,I,2)=Wrho*Wphi(I)*Rho
         ENDDO
+
         alpha1=alpha2
         alpha2=ATAN2_SMOOTH(y1-y0,x2-x0)
         CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
@@ -160,6 +163,7 @@ CONTAINS
             Y(:,I,3)=y0+Rho*SIN(Phi(I))
             W(:,I,3)=Wrho*Wphi(I)*Rho
         ENDDO
+
         alpha1=alpha2
         alpha2=ATAN2_SMOOTH(y2-y0,x2-x0)+PI*2.0_DP
         CALL GET_GAUSS_WEIGHTS_NODES(alpha1,alpha2,Phi,Wphi)
@@ -177,6 +181,7 @@ CONTAINS
         INTEGER,INTENT(IN)::Nphi,Nrho
         REAL(DP),INTENT(OUT)::X(Nrho,Nphi,4),Y(Nrho,Nphi,4),W(Nrho,Nphi,4)
         CALL GET_GAUSS_WEIGHTS_NODES_2D_POLAR(x0,y0,x1,x2,y0+c*(y1-y0),y0+c*(y2-y0),Nphi,Nrho,X,Y,W)
+
         Y=y0+(Y-y0)/c
         W=W/c
     ENDSUBROUTINE
@@ -230,7 +235,7 @@ CONTAINS
         SELECT CASE (M)
         CASE(1)
             X=0.0_DP
-            W=1.0_DP
+            W=2.0_DP
         CASE(2)
             CALL LOAD_NODES(x2,X)
             CALL LOAD_WEIGHTS(w2,W)

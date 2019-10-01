@@ -19,9 +19,7 @@
 MODULE LOAD_INPUT_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV
     USE PRECISION_CONTROL_MODULE
-#ifdef USE_MPI    
-    USE MPI_MODULE
-#endif
+    USE MPI_UTILITIES_MODULE
     USE LOGGER_MODULE
     USE FSON
     USE FSON_VALUE_M, ONLY: FSON_VALUE_COUNT, FSON_VALUE_GET
@@ -38,6 +36,14 @@ MODULE LOAD_INPUT_MODULE
     CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_NAMES(*)=&
             &[PROBLEM_GLOBAL_SPH,PROBLEM_GLOBAL_DSTS,PROBLEM_GLOBAL_RHS]
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=2
+
+    TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
+        INTEGER :: Nterms
+        REAL(DP):: sin_switch
+        INTEGER, ALLOCATABLE:: Ns(:)
+        INTEGER, ALLOCATABLE:: Nr(:)
+    ENDTYPE
+
 CONTAINS
 
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
@@ -310,6 +316,25 @@ CONTAINS
             ENDSELECT
 
     ENDFUNCTION
+
+    FUNCTION READ_COMPUATATIONAL_PARAMS(input_data) RESULT(cpt)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (COMPUTATIONAL_PARAMETERS_TYPE),ALLOCATABLE :: cpt(:)
+        TYPE(FSON_VALUE), POINTER :: cpt_ptr,tmp
+        INTEGER::N,I
+        CALL FSON_GET(input_data, "Computational Parameters", cpt_ptr)
+        N=FSON_VALUE_COUNT(cpt_ptr)
+        ALLOCATE(cpt(N))
+        DO I=1,N
+            tmp=>FSON_VALUE_GET(cpt_ptr, I)
+            CALL FSON_GET(tmp, "N",cpt(I)%Nterms)
+            CALL FSON_GET(tmp, "Switch",cpt(I)%sin_switch)
+            CALL FSON_GET(tmp,"Nr",cpt(I)%Nr)
+            CALL FSON_GET(tmp,"Ns",cpt(I)%Ns)
+        ENDDO
+    ENDFUNCTION
+
+
 
 
     SUBROUTINE MK_DIR(dirname) 

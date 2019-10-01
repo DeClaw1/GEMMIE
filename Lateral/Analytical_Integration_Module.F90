@@ -2,25 +2,37 @@ MODULE  ANALYTICAL_INTEGRATION_MODULE
     USE PRECISION_CONTROL_MODULE
     IMPLICIT NONE
 
-!#define use_HOP
+#define use_HOP
 
 #ifndef use_HOP
-    INTEGER, PARAMETER :: PMAX=6
+    INTEGER, PARAMETER :: MAX_COS_ORDER=5
     INTEGER, PARAMETER:: G_1_COEFFS_LEN = 71 
     INTEGER, PARAMETER:: G_2_COEFFS_LEN = 120 
 #else
-    INTEGER, PARAMETER :: PMAX=7
-    INTEGER, PARAMETER:: G_1_COEFFS_LEN = 120
-    INTEGER, PARAMETER:: G_2_COEFFS_LEN = 187 
+  !  INTEGER, PARAMETER :: MAX_COS_ORDER=6
+  !  INTEGER, PARAMETER:: G_1_COEFFS_LEN = 120
+  !  INTEGER, PARAMETER:: G_2_COEFFS_LEN = 187 
+   INTEGER, PARAMETER :: MAX_COS_ORDER=7
+   INTEGER, PARAMETER:: G_2_COEFFS_LEN = 276 
+INTEGER, PARAMETER:: G_1_COEFFS_LEN = 187 
 #endif
 
+    INTEGER, PARAMETER :: PMAX=MAX_COS_ORDER+2
     INTEGER, PARAMETER:: G_0_COEFFS_LEN = 80 
-    INTEGER, PARAMETER :: G_COEFFS_LEN(0:2)=[G_0_COEFFS_LEN,G_1_COEFFS_LEN, G_2_COEFFS_LEN] 
+    INTEGER, PARAMETER :: G_COEFFS_LEN(0:2)=[G_0_COEFFS_LEN,G_1_COEFFS_LEN, G_2_COEFFS_LEN]
+#ifdef new
+    INTEGER, PARAMETER :: G_COEFFS_LEN(0:2,5:8)=RESHAPE([&
+                            [G_0_COEFFS_LEN_5, G_1_COEFFS_LEN_5, G_2_COEFFS_LEN_5],&
+                            [G_0_COEFFS_LEN_6, G_1_COEFFS_LEN_6, G_2_COEFFS_LEN_6],&
+                            [G_0_COEFFS_LEN_7, G_1_COEFFS_LEN_7, G_2_COEFFS_LEN_7],&
+                            [G_0_COEFFS_LEN_8, G_1_COEFFS_LEN_8, G_2_COEFFS_LEN_8],&
+                            ],[3,3])
+#endif 
 CONTAINS
 
     PURE FUNCTION CONVERT_COEFFS_FOR_G_CMP(Icmp,A,x1,x2) RESULT(RES)
         INTEGER,INTENT(IN)::Icmp
-        COMPLEX(DP),INTENT(IN) :: A(0:PMAX) 
+        COMPLEX(DP),INTENT(IN) :: A(0:MAX_COS_ORDER) 
         REAL(DP), INTENT(IN) :: x1,x2 
         COMPLEX(DP):: RES(1: G_COEFFS_LEN(Icmp) )
         SELECT CASE(Icmp)
@@ -37,7 +49,7 @@ CONTAINS
     ENDFUNCTION
 #ifndef use_HOP
     PURE FUNCTION  CONVERT_COEFFS_FOR_G_1 (A,x1,x2) RESULT(U) 
-        COMPLEX(DP),INTENT(IN) :: A(0:PMAX-1) 
+        COMPLEX(DP),INTENT(IN) :: A(0:MAX_COS_ORDER) 
         REAL(DP), INTENT(IN) :: x1,x2 
         COMPLEX(DP):: U(1: G_1_COEFFS_LEN ) 
         REAL(DP):: l, g 
@@ -235,7 +247,7 @@ CONTAINS
     ENDFUNCTION 
 !#ifdef TTTTT
     PURE FUNCTION  CONVERT_COEFFS_FOR_G_2 (A,x1,x2) RESULT(U) 
-        COMPLEX(DP),INTENT(IN) :: A(0:PMAX-1) 
+        COMPLEX(DP),INTENT(IN) :: A(0:MAX_COS_ORDER) 
         REAL(DP), INTENT(IN) :: x1,x2 
         COMPLEX(DP):: U(1: G_2_COEFFS_LEN ) 
         REAL(DP):: l, g 
@@ -593,9 +605,11 @@ CONTAINS
             &*SC_Z(4,1)+SC_X(1,1)*SC_Z(2,1)*SC_Y(3,1)*U(4)+U(1)*SC_X(1,1)*SC_Y(1,1)*SC_Z(2,1)
     ENDFUNCTION
 #else
-    INCLUDE "../Maxima/G_1_6_TMP.F90"
+     INCLUDE "../Maxima/test_G_2_7.F90"
+     INCLUDE "../Maxima/test_G_1_7.F90"
+!    INCLUDE "../Maxima/G_1_6_TMP.F90"
 
-    INCLUDE "../Maxima/G_2_6_TMP.F90"
+!    INCLUDE "../Maxima/G_2_6_TMP.F90"
 #endif 
     !==================================================================================================== !
 #ifdef test_by_g0

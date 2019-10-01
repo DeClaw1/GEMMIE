@@ -167,21 +167,12 @@ CONTAINS
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s)
             A0=GET_Q_COEFFS_ALL(z, s, N)
-            CALL LOGGER ("TEST NEW B")
-!            b2=CALCULATE_B_AT_LAYER(bkg%Layers,bkg%Nl-1,N)
-!            CALL LOGGER ("END TEST")
             tmp=R_ZERO
             DO I=1, N
-!                a_bkg=CALCULATE_A_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
-!                b_bkg=CALCULATE_B_FOR_BKG(bkg%Layers, bkg%Nl-1, I)
                  a_bkg=Layer%a_bkg(:,I)
                  b_bkg=Layer%b_bkg(:,I)
- !               tmp=tmp+SUM(ABS(b2(:,I)/b_bkg-R_ONE))
-        !         IF (I <10 )        PRINT*, I, a_bkg
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
             ENDDO
-            CALL LOGGER ("END TEST 2")
-!                PRINT*,"ttt", tmp 
         ENDASSOCIATE
     ENDFUNCTION
 

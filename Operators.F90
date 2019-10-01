@@ -38,14 +38,16 @@ MODULE  OPERATORS_MODULE
 CONTAINS
       SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms,IE_OP)
           TYPE(ANOMALY_SHAPE_TYPE), INTENT(IN)::anomaly
-          INTEGER, INTENT(IN) :: Ng_s, Ng_r
+          INTEGER, INTENT(IN) :: Ng_s(:), Ng_r(:)
           INTEGER, INTENT(IN) :: Nterms
           TYPE (OPERATOR_A2A), INTENT(OUT) :: IE_OP
           REAL(DP)::s
           INTEGER::Nt, Nr, Nphi
+          INTEGER :: I
+          INTEGER :: N_q, Ng_r_max, Ng_s_max
           Nt=SIZE(anomaly%thetas)-1
           Nr=SIZE(anomaly%r)-1
-            
+          N_q=SIZE(Ng_s)  
           IF (Anomaly%GLOBE) THEN
                 Nphi=Anomaly%Nphi/2
             ELSE
@@ -56,13 +58,22 @@ CONTAINS
           s=MINVAL(R_ONE-anomaly%r(0:Nr-1)/anomaly%r(1:Nr))
           IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(anomaly%dphi,anomaly%thetas,Nphi)
 
-          ALLOCATE(IE_OP%INT_GRID_LAT(1))
-          IE_OP%INT_GRID_LAT(1)%WN_phi=PREPARE_PHI_WEIGHTS_NODES(anomaly%dphi,0,Nphi-1,Ng_s,Ng_r)
-          IE_OP%INT_GRID_LAT(1)%WN_theta=PREPARE_THETA_WEIGHTS_NODES(anomaly%thetas,0, Nphi-1,0,Nt-1,Ng_s,Ng_r)
+          ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
 
-          IE_OP%Nterms=Nterms-10
+          Ng_s_max=MAXVAL(Ng_s)
+          Ng_r_max=MAXVAL(Ng_r)
+          DO I=1, N_q
+              IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
+                  &(anomaly%dphi,0,Nphi-1,Ng_s(I),Ng_r(I))
+              IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
+                  &(anomaly%thetas,0, Nphi-1,0,Nt-1,Ng_s(I),Ng_r(I))
+          ENDDO
+
+
+          IE_OP%Nterms=Nterms
 #ifndef MPI 
-          IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLE(IE_OP%GRID_LAT,s,IE_OP%Nterms, 0, -1,4)
+          IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLE(IE_OP%GRID_LAT,s,IE_OP%Nterms,&
+                    & 0, -1,4,Ng_s_max, Ng_r_max )
 #else
 #endif
           ALLOCATE(IE_OP%G(Nr,Nr,Nt,Nt,6,Nphi))
@@ -70,6 +81,7 @@ CONTAINS
           ! CREATE FFT PLANS ....
       ENDSUBROUTINE
 
+!#define dump_scalar
       SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
           TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
           TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
@@ -77,18 +89,25 @@ CONTAINS
           COMPLEX(DP) :: G(IE_OP%GRID_LAT%Ntheta,&
               IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Nphi)
           INTEGER::I,Ir1,Ir2,J
+          INTEGER::Ngs,Ngr
           COMPLEX(DP)::GpA
           REAL(DP)::r0
           COMPLEX(DP)::sigma0
           PROCEDURE(REAL_FUNC),POINTER :: FUNC_ZERO=>REAL_ZERO_CONST
           PROCEDURE(REAL_FUNC),POINTER :: DERIV_GPP=>SINGULARITY_GPP
           PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
+#ifdef dump_scalar
+          PROCEDURE(REAL_FUNC),POINTER :: FUNC_GPP=>SINGULARITY_GPP0
+#endif
 
+          Ngs=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_s
+          Ngr=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_r
 
           r0=bkg%Layers(bkg%Nl-1)%r2
           sigma0=bkg%Layers(bkg%Nl-1)%c_sigma
           DO Ir1=1,IE_OP%Anomaly%Nr
               DO Ir2=1,IE_OP%Anomaly%Nr
+                  CALL LOGGER("SERIES CALCULATION STARTED")
                   IF (Ir1==Ir2) THEN 
                       GpA=G_LAT_P_ASSYMPTOTIC(r0,Anomaly%Layers(Ir1)%Spherical_Layer%s,sigma0)
                       GpA=GpA/PI4
@@ -104,40 +123,60 @@ CONTAINS
                       IE_OP%SC_COEFFS(I,IE_LR) = IE_OP%SC_COEFFS(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
                       IE_OP%SC_COEFFS(I,IE_RR) = IE_OP%SC_COEFFS(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
                   ENDFORALL
+                  CALL LOGGER("SERIES ARE DONE")
+                  CALL LOGGER("START TRANSFORMATION")
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LT),&
                       IE_OP%GR_TABLE, IE_LT, IE_LT_LAT_F )
 
+
                   CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                       IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
+#ifndef dump_scalar
                       GpA, COEFFS_GPP, DERIV_GPP,FUNC_ZERO)
+#else
+                      GpA, COEFFS_GPP, DERIV_GPP,FUNC_GPP)
+#endif
                   !CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
                   !    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F 
 
                   !CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
                   !    IE_OP%GR_TABLE, IE_RR, IE_LP_LAT_F,&
-#define test_ie
-#ifndef test_ie
-                  CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(&
-#else
-                      CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE2(&
+                  CALL LOGGER("SCALARS ARE OBTAINED")
+#ifdef dump_scalar
+                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
+                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
+                STOP
 #endif
+
+#ifdef validate_spline
+                CALL VALIDATE_SPLINE(IE_OP%GR_TABLE,IE_LP,"GP_VAL.dat")
+                PRINT*, "????"
+                STOP
+#endif
+
+                  CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE2(&
                               IE_OP%GRID_LAT,&
                               IE_OP%INT_GRID_LAT,&
                               IE_OP%GR_TABLE%TABLE,&
                               IE_OP%GR_TABLE%TF,&
-                              32,1,&
+                              Ngs, Ngr,&
                               G&
                       )
-
-                          IE_OP%G(Ir2,Ir1,:,:,1,:)=G
+                  IE_OP%G(Ir1,Ir2,:,:,1,:)=G
+            CALL LOGGER("INTEGRATION IS DONE")
                       ENDDO
                   ENDDO
-
               ENDSUBROUTINE
 
               PURE FUNCTION SINGULARITY_GPP(x) RESULT(RES)
                   REAL(DP),INTENT(IN)::x
                   REAL(DP)::RES
                   RES=-R_TWO/x
+              ENDFUNCTION
+              
+              PURE FUNCTION SINGULARITY_GPP0(x) RESULT(RES)
+                  REAL(DP),INTENT(IN)::x
+                  REAL(DP)::RES
+                  RES=-R_TWO*LOG(X)-R_ONE
               ENDFUNCTION
 END MODULE  OPERATORS_MODULE

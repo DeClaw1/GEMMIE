@@ -154,7 +154,9 @@ foreach my $sourcefile (@flist){
             push @modulelist,  $module_name
         }elsif ($line =~ /^[ \t]*#?include[ \t]+[\"\']([^\"\']+)[\"\']/i){
 			if (not exists $external_incs{$1}) {
-				push @includelist, $1;
+                if ($1 =~ /Maxima/i ){  
+                    push @includelist, $1;
+                }
 			}
         }
     }

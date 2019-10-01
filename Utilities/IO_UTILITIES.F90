@@ -59,7 +59,7 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN)::fname
         INTEGER::U
         INTEGER(C_INT32_T)::M(SIZE(Ndims)),N
-        U=OPEN_FOR_BINARY_WRITE("",fname)
+        U=OPEN_FOR_BINARY_WRITE(".",fname)
         N=SIZE(NDIMS)
         M=INT(Ndims,KIND=C_INT32_T)
         WRITE(UNIT=U) N

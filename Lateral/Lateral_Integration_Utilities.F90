@@ -10,13 +10,6 @@ MODULE  Lateral_Integration_Utilities
     USE LOGGER_MODULE
 IMPLICIT NONE
    
-!    REAL(DP), PARAMETER::X_CHANGE=0.125_DP
-!    REAL(DP), PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
-!    REAL(DP), PARAMETER:: GAMMA_CHANGE_DEG=R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
-
-!    REAL(DP), PARAMETER::STEP_POW=32.0_DP
-!    REAL(DP),PARAMETER::GEOM_STEP=R_TWO**(R_ONE/STEP_POW)
-
 
     TYPE GRID_TRIGONOMETRY
         INTEGER::Nphi=-1
@@ -301,9 +294,4 @@ CONTAINS
         ENDDO
     ENDFUNCTION 
     
-    ELEMENTAL   FUNCTION GET_SIN_HALF_ANGLE(theta1,theta2,phi1,phi2) RESULT(RES)
-        REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
-        REAL(DP)::RES
-        RES=SQRT(SIN((theta1-theta2)/2.0_DP)**2+SIN(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2)
-    ENDFUNCTION
 END MODULE  Lateral_Integration_Utilities

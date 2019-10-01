@@ -2,46 +2,15 @@ MODULE  SPLINE_MODULE
     USE PRECISION_CONTROL_MODULE
     IMPLICIT NONE
     INTERFACE FIT_BY_LEG_BASED_SPLINE
-        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_FIXED_RATIO
-        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_ANY_RATIO
+        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_3RD_ORDER_CMPLX
+        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_HIGH_ORDER_CMPLX
+        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_3RD_ORDER_REAL
+        MODULE PROCEDURE CREATE_LEG_BASED_SPLINE_HIGH_ORDER_REAL
     ENDINTERFACE
 
 CONTAINS
-    SUBROUTINE CREATE_LEG_BASED_SPLINE_FIXED_RATIO(g,N,F)
-        EXTERNAL ZGESV
-        REAL(DP),INTENT(IN)::g
-        INTEGER,INTENT(IN)::N
-        COMPLEX(DP),INTENT(INOUT)::F(1:4,N)
-        COMPLEX(DP)::A(2*N,2*N),B(2*N)
-        COMPLEX(DP),PARAMETER::ODD_ROW(4)=[3.0_DP,6.0_DP,17.0_DP,17.0_DP]
-        COMPLEX(DP),PARAMETER::EVEN_ROW(4)=[1.0_DP,1.0_DP,-1.0_DP,1.0_DP]
-        INTEGER::I,K,N2
-        INTEGER::IPIV(2*N),INFO
-        A=0.0_DP
-        K=0
-        N2=2*N
-        DO I=1,N-1
-            A(2*I,K+1:K+4)=EVEN_ROW
-            A(2*I+1,K+1:K+4)=ODD_ROW
-            A(2*I+1,K+3)=3.0_DP*g
-            A(2*I+1,K+4)=-6.0_DP*g
-            K=K+2
-        ENDDO
-        A(1,2)=1.0_DP
-        A(N2,N2)=1.0_DP
-        B(1)=F(4,1)
-        DO I=1,N-1
-            B(2*I)=F(1,I+1)-F(1,I)-F(2,I+1)-F(2,I)
-            B(2*I+1)=F(2,I+1)*g-F(2,I)
-        ENDDO
-        B(N2)=F(4,N)
-        CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
-        F(3,:)=B(1:N2:2)
-        F(4,:)=B(2:N2:2)
-    ENDSUBROUTINE
-
-    SUBROUTINE CREATE_LEG_BASED_SPLINE_ANY_RATIO(X,N,F)
-        EXTERNAL ZGESV, ZGBSV
+    SUBROUTINE CREATE_LEG_BASED_SPLINE_3RD_ORDER_CMPLX(X,N,F)
+        EXTERNAL ZGBSV
         INTEGER,INTENT(IN)::N
         REAL(DP),INTENT(IN)::X(0:N)
         COMPLEX(DP),INTENT(INOUT)::F(1:4,N)
@@ -99,6 +68,179 @@ CONTAINS
         F(4,:)=B(2:N2:2)
     ENDSUBROUTINE
 
+    SUBROUTINE CREATE_LEG_BASED_SPLINE_HIGH_ORDER_CMPLX(X,N,L,F)
+        EXTERNAL ZGESV
+        INTEGER, INTENT(IN)::N, L
+        REAL(DP), INTENT(IN)::X(0:N)
+        COMPLEX(DP), INTENT(INOUT)::F(0:L,N)
+        COMPLEX(DP) :: A(2*N,2*N), B(2*N)
+        INTEGER::I, K, N2, J
+        INTEGER::IPIV( 2*N ), INFO
+        COMPLEX(DP)::ODD_ROW(4)
+        COMPLEX(DP)::EVEN_ROW(4)
+        COMPLEX(DP)::s,s1,s2
+        REAL(DP)::g, w, w_m
+        w_m=R_ONE
+        IF (MODULO(L,2)==0) w_m=-R_ONE
+        s=L
+        ODD_ROW=C_ZERO
+        s1=s*(s-R_ONE)/R_TWO
+        s2=s*(s+R_ONE)/R_TWO
+        ODD_ROW(1)=s1
+        ODD_ROW(2)=s2
+        EVEN_ROW=[1.0_DP,1.0_DP,-w_m, w_m]
+        A=C_ZERO
+        B=C_ZERO
+        K=0
+        N2=2*N
+        DO I=1,N-1
+            g=(X(I)-X(I-1))/(X(I+1)-X(I))
+            A(2*I,K+1:K+4)=EVEN_ROW
+            A(2*I+1,K+1:K+4)=ODD_ROW
+            A(2*I+1,K+3)=s1*g*w_m
+            A(2*I+1,K+4)=-s2*g*w_m
+            K=K+2
+        ENDDO
+        A(1,2)=1.0_DP
+        A(N2,N2)=1.0_DP
+
+        B(1)=F(L,1)
+        DO I=1,N-1
+            g=(X(I)-X(I-1))/(X(I+1)-X(I))
+            w=R_ONE
+            DO J=0, L-2
+                B(2*I)=B(2*I)+w*F(J,I+1)-F(J,I)
+                w=-w
+            ENDDO
+            w=R_ONE
+            DO J=1, L-2
+                B(2*I+1)=B(2*I+1)+(w*F(J,I+1)*g-F(J,I))*&
+                        J*(J+1)/R_TWO
+                w=-w
+            ENDDO
+
+        ENDDO
+        B(N2)=F(L,N)
+        CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+        F(L-1,:)=B(1:N2:2)
+        F(L,:)=B(2:N2:2)
+    ENDSUBROUTINE
+    SUBROUTINE CREATE_LEG_BASED_SPLINE_3RD_ORDER_REAL(X,N,F)
+        EXTERNAL DGBSV
+        INTEGER,INTENT(IN)::N
+        REAL(DP),INTENT(IN)::X(0:N)
+        REAL(DP),INTENT(INOUT)::F(1:4,N)
+        REAL(DP)::AB(7,2*N),B(2*N)
+        REAL(DP),PARAMETER::ODD_COL(7)=[0.0_DP,0.0_DP, 0.0_DP,  -1.0_DP,   17.0_Dp, 1.0_DP, 3.0_DP ]
+        REAL(DP),PARAMETER::EVEN_COL(7)=[0.0_DP,0.0_DP, 1.0_DP,  17.0_DP,   1.0_Dp, 6.0_DP, 0.0_DP ]
+        INTEGER::I,K,N2
+        REAL(DP)::g
+        INTEGER::IPIV(2*N),INFO
+        AB=0.0_DP
+        K=0
+        N2=2*N
+
+        AB(5,1)=0.0_DP
+        AB(6,1)=1.0_DP
+        AB(7,1)=3.0_DP
+
+        AB(4,2)=1.0_DP
+        AB(5,2)=1.0_DP
+        AB(6,2)=6.0_DP
+
+
+        DO I=1,N-2 
+            g=(X(I)-X(I-1))/(X(I+1)-X(I))
+            AB(:,2*I+1)=ODD_COL
+            AB(5,2*I+1)=3.0_DP*g
+            AB(:,2*I+2)=EVEN_COL
+            AB(4,2*I+2)=-6.0_DP*g
+
+            B(2*I)=F(1,I+1)-F(1,I)-F(2,I+1)-F(2,I)
+            B(2*I+1)=F(2,I+1)*g-F(2,I)
+        ENDDO
+
+        g=(X(N-1)-X(N-2))/(X(N)-X(N-1))
+
+        AB(3,2*N-1)=0.0_DP
+        AB(4,2*N-1)=-1.0_DP
+        AB(5,2*N-1)=3.0_DP*g
+        AB(6,2*N-1)=0.0_DP
+
+        AB(3,2*N)=1.0_DP
+        AB(4,2*N)=-6.0_DP*g
+        AB(5,2*N)=1.0_DP
+
+        B(2*N-2)=F(1,N)-F(1,N-1)-F(2,N)-F(2,N-1)
+        B(2*N-1)=F(2,N)*g-F(2,N-1)
+
+
+        B(1)=F(4,1)
+        B(N2)=F(4,N)
+
+        CALL DGBSV(N2, 2, 2, 1, AB, 7, IPIV, B, N2, info)
+
+        F(3,:)=B(1:N2:2)
+        F(4,:)=B(2:N2:2)
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_LEG_BASED_SPLINE_HIGH_ORDER_REAL(X,N,L,F)
+        EXTERNAL DGESV
+        INTEGER, INTENT(IN)::N, L
+        REAL(DP), INTENT(IN)::X(0:N)
+        REAL(DP), INTENT(INOUT)::F(0:L,N)
+        REAL(DP) :: A(2*N,2*N), B(2*N)
+        INTEGER::I, K, N2, J
+        INTEGER::IPIV( 2*N ), INFO
+        REAL(DP)::ODD_ROW(4)
+        REAL(DP)::EVEN_ROW(4)
+        REAL(DP)::s,s1,s2
+        REAL(DP)::g, w, w_m
+        w_m=R_ONE
+        IF (MODULO(L,2)==0) w_m=-R_ONE
+        s=L
+        ODD_ROW=C_ZERO
+        s1=s*(s-R_ONE)/R_TWO
+        s2=s*(s+R_ONE)/R_TWO
+        ODD_ROW(1)=s1
+        ODD_ROW(2)=s2
+        EVEN_ROW=[1.0_DP,1.0_DP,-w_m, w_m]
+        A=C_ZERO
+        B=C_ZERO
+        K=0
+        N2=2*N
+        DO I=1,N-1
+            g=(X(I)-X(I-1))/(X(I+1)-X(I))
+            A(2*I,K+1:K+4)=EVEN_ROW
+            A(2*I+1,K+1:K+4)=ODD_ROW
+            A(2*I+1,K+3)=s1*g*w_m
+            A(2*I+1,K+4)=-s2*g*w_m
+            K=K+2
+        ENDDO
+        A(1,2)=1.0_DP
+        A(N2,N2)=1.0_DP
+
+        B(1)=F(L,1)
+        DO I=1,N-1
+            g=(X(I)-X(I-1))/(X(I+1)-X(I))
+            w=R_ONE
+            DO J=0, L-2
+                B(2*I)=B(2*I)+w*F(J,I+1)-F(J,I)
+                w=-w
+            ENDDO
+            w=R_ONE
+            DO J=1, L-2
+                B(2*I+1)=B(2*I+1)+(w*F(J,I+1)*g-F(J,I))*&
+                        J*(J+1)/R_TWO
+                w=-w
+            ENDDO
+
+        ENDDO
+        B(N2)=F(L,N)
+        CALL DGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+        F(L-1,:)=B(1:N2:2)
+        F(L,:)=B(2:N2:2)
+    ENDSUBROUTINE
 
 
     ! Resulting polynomials are stored  as ones in local Legendre basis

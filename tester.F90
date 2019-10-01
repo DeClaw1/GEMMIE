@@ -14,9 +14,10 @@ PROGRAM TEST
     USE LATERAL_INTEGRATION_UTILITIES
     USE OPERATORS_MODULE
     USE LOGGER_MODULE
+    USE IO_UTILITIES
 !    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
-    INTEGER,PARAMETER::N=50000*4
+    INTEGER,PARAMETER::N=50000
     INTEGER,PARAMETER::NP=10000
 
     INTEGER,PARAMETER::Ngauss=8
@@ -62,6 +63,7 @@ PROGRAM TEST
     TYPE (NODES_WEIGHTS_THETA_TYPE)::WN_theta
     REAL(DP),ALLOCATABLE::thetas(:)
 
+    TYPE (COMPUTATIONAL_PARAMETERS_TYPE),ALLOCATABLE :: cpt(:)
     TYPE (GRID_TRIGONOMETRY) :: GRID
     INTEGER::Nphi,Ntheta
     INTEGER,ALLOCATABLE::INTERVALS(:,:,:)
@@ -72,7 +74,7 @@ PROGRAM TEST
     TYPE (OPERATOR_A2A) ::IE_OP
     INTEGER::CC(3)
     REAL(DP):: storage
-
+    CHARACTER(len=4096)::input_file
     CALL INITTIMER
     CALL INITILIZE_LOGGER(.FALSE.)
 
@@ -81,14 +83,17 @@ PROGRAM TEST
                         COMPILER_OPTIONS(),&
                         trim(__FILE__))
 
-    input_data => fson_parse(trim("test.json"))
+    CALL GET_COMMAND_ARGUMENT(1,input_file)
+    input_data => fson_parse(trim(input_file))
+
+    cpt=READ_COMPUATATIONAL_PARAMS(input_data)
     CALL Load_Background(input_data,sigma,r)
 
     CALL LOAD_FREQUENCIES_FROM_LIST(input_data,freqs)
     Anomaly_Shape=LOAD_ANOMALY_SHAPE(input_data)
     CALL LOGGER("Load") 
     CALL PREPARE_BACKGROUND(r,sigma,BKG,Anomaly_Shape)
-    CALL CALCULATE_BKG(R_TWO*PI*freqs(1), N, BKG)
+    CALL CALCULATE_BKG(R_TWO*PI*freqs(1), cpt(1)%Nterms, BKG)
  !   BKG=CREATE_BACKGROUND(r,sigma,R_TWO*PI*freqs(1),N)
     storage=GET_BKG_SIZE(BKG)/1024.0_DP/1024.0_DP/1024.0_DP
     CALL PRINT_LOCAL_STORAGE_SIZE("STORAGE SPACE FOR BACKGROUND: ",storage)
@@ -101,12 +106,12 @@ PROGRAM TEST
     ALLOCATE(thetas(0:Ntheta))
     thetas=Anomaly_Shape%thetas
     dphi=Anomaly_Shape%dphi
-    WN_phi=PREPARE_PHI_WEIGHTS_NODES(dphi,0,Nphi-1,32,1)
-    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,32,1)
+    WN_phi=PREPARE_PHI_WEIGHTS_NODES(dphi,0,Nphi-1,32,10)
+    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,32,10)
     GRID=LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi)
     ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
     ALLOCATE(dist(Ntheta,Ntheta,Nphi))
-    CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",N)
+    CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
     CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC ,dist) 
 
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
@@ -123,12 +128,13 @@ PROGRAM TEST
 
 !#define test_spline
 #ifndef test_spline
-        CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,32,1, N,IE_OP)
+        !CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,64,16, N,IE_OP)
+        CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,cpt(1)%Ns,cpt(1)%Nr, cpt(1)%Nterms, IE_OP)
         CALL LOGGER("PREPARE A2A")
 #endif
-
-
         GpA=G_LAT_P_ASSYMPTOTIC(r0,s,sigma1)
+#ifdef old_ver
+
         GG=C_ZERO
         GG=INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Anomaly%Nr),N-10)
         GG=GG+INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Anomaly%Nr),N-10)
@@ -150,7 +156,6 @@ PROGRAM TEST
 
         CALL LOGGER("Scalars")
 
-        PRINT*,"%",s
 
         dds=GET_FIRST_NODE(s,512,1,dphi,dphi)
         TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX-1)
@@ -169,7 +174,6 @@ PROGRAM TEST
 #endif
 #endif
         !#define NOT_TABLE
-#ifdef old_ver
 #ifndef NOT_TABLE
         CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
         CALL FILL_TABLE(Gt1,TF(1),PREP_GTT)
@@ -205,7 +209,6 @@ PROGRAM TEST
 #endif
 
 
-        PRINT*,"%",N
         tmp3=0
         ALLOCATE(A2A(Ntheta,Ntheta,Nphi))
         A2A=C_ZERO
@@ -220,6 +223,13 @@ PROGRAM TEST
         CALL CALCULATE_A2A(anomaly,bkg,IE_OP)
         CALL LOGGER("INTEGRATION IS DONE")
         CALL LOGGER_ERROR("END TEST TIME")
+        !CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "GTT_D_TMP.bin") 
+        DO I=90,90
+            PRINT  '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
+        ENDDO
+
+
+        STOP
 !#define dump_txt
 #ifdef dump_txt
         DO J=20, 80!GRID%Nphi
