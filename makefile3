@@ -6,16 +6,24 @@ endif
 FC=gfortran
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors 	 -Wno-unused-parameter -ffpe-trap=zero,underflow,overflow,denormal,invalid
+	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors 	 -Wno-unused-parameter
 #	-Wno-tabs  
 #	-ffpe-trap=zero,underflow,overflow,denormal
 else
-	OPTS=-g -pg  -O3 -march=native -mtune=native -flto -fwhole-program  -ffpe-trap=zero,underflow,overflow,denormal,invalid
+	OPTS=-g -pg  -O3 -march=native -mtune=native -flto -fwhole-program  
        #	-ffpe-trap=denormal,underflow
 	#zero,underflow,overflow,denormal
 endif
 
+TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid
+
+OPTS+= --param=max-vartrack-size=600000000
+
 OPTS+=$(USER_OPTIONS)
+
+ifdef use_traps
+	OPTS+=$(TRAPS)
+endif
 
 #LIBS= -L./Radial -l_radial -L./Lateral -l_lateral -L./Numerical_Integration/ -l_gauss
 #LIBS+= -L./FSON -lfson -L./Utilities -l_utilities

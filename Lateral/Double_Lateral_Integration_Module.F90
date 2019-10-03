@@ -280,15 +280,15 @@ CONTAINS
         INTEGER::I,J,KK
         G=C_ZERO
         KK=0
-#define main_diag
-#ifndef main_diag
+!#define testing
+#ifndef testing
         DO Iphi=1,GRID%Nphi
             DO Itheta_r=1,GRID%Ntheta
                 DO Itheta_s=1, GRID%Ntheta
 #else
-        DO Iphi=1,1
-            DO Itheta_r=90,90!1,GRID%Ntheta
-                DO Itheta_s=Itheta_r, Itheta_r
+        DO Iphi=1,1!GRID%Ntheta
+            DO Itheta_r=45,45!GRID%Ntheta
+                DO Itheta_s=45,45 !GRID%Ntheta
 #endif
                     I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
                     SELECT CASE (I)
@@ -313,7 +313,9 @@ CONTAINS
                             KK=KK+1
 #endif
                     CASE (0)
-                        J=CHOOSE_QUADRATURE_ORDER(TABLE%DIST(Itheta_s,Itheta_r,Iphi))
+!#define no_num
+#ifndef no_num
+                        J=CHOOSE_QUADRATURE_ORDER2(Iphi, Itheta_s, Itheta_r, TABLE%DIST(Itheta_s,Itheta_r,Iphi))
                         !J=J(TABLE%dist,...)
                         IF (Iphi==1 .AND. Itheta_r==Itheta_s) THEN
                             G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_THETA_THETA_DOUBLE(&
@@ -342,6 +344,7 @@ CONTAINS
 #endif
                         ENDIF
                             KK=KK+1
+#endif
                     CASE (1:)
                         J=TABLE%Ny1-I+1
 #ifdef check_num2
@@ -371,10 +374,22 @@ CONTAINS
         REAL(DP),INTENT(IN)::DIST
         INTEGER::RES
         RES=3
-        IF (DIST<0.125/2) RES=2
-        IF (DIST<0.125/4) RES=1
+        IF (DIST<0.036) RES=2
+        IF (DIST<0.018) RES=1
     ENDFUNCTION
 
+    FUNCTION CHOOSE_QUADRATURE_ORDER2(Iphi, Itheta1, Itheta2, d) RESULT(RES)
+        INTEGER, INTENT(IN):: Iphi, Itheta1, Itheta2
+        REAL(DP),INTENT(IN)::d
+        INTEGER :: RES
+        RES=3
+        IF (Iphi<=2 .AND. ABS(Itheta1-Itheta2)<=1) THEN
+            RES=1
+        ELSEIF (d<0.025) THEN
+            RES=2
+        ENDIF
+
+    ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE_OLD_NC(Nphi,dphi,theta_s,theta_r,&
                 &F_TT,F_PP,Ng_s,Ng_r) RESULT(RES)
@@ -512,6 +527,7 @@ CONTAINS
         S1=&
                 &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
                 & dphi/R_TWO,SUM(theta_r)/R_TWO,phi_s,theta_s,Ng_s)/SIN(SUM(theta_r)/R_TWO)
+
         RES=S1(2)+S(1)
     ENDFUNCTION
 
@@ -554,7 +570,7 @@ CONTAINS
         REAL(DP)::phi_s(2)
         INTEGER::I1,I2
         INTEGER::I
-        COMPLEX(DP)::S(2),S1(2)
+        COMPLEX(DP)::S(2,2),S1(2)
         CALL GET_GAUSS_WEIGHTS_NODES(&
             &R_ZERO,dphi,&
             &theta_r(1),theta_r(2),X,Y,W)
@@ -563,23 +579,27 @@ CONTAINS
         phi_s(2)=(Nphi+1)*dphi
         RES=C_ZERO
 
+        S=C_ZERO
         DO I1=1,Ng_r
             DO I2=1,Ng_r
-                S=C_ZERO
                 S1=C_ZERO
-                S=INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                S1=INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
                     & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
 
-                S=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & X(I1,I2),Y(I1,I2),phi_s,theta_s, Ng_s)-S
+                S1=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                    & X(I1,I2),Y(I1,I2),phi_s,theta_s, Ng_s)-S1
 
-                S=S*SIN(Y(I1,I2))
+                S1=S1*SIN(Y(I1,I2))
+                S(:,1)=S(:,1)+S1*W(I1,I2)
                 S1=&
                     &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
                     & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s)
-                RES=RES+(S1(2)+S(1))*W(I1,I2)
+                S(:,2)=S(:,2)+S1*W(I1,I2)
             ENDDO
         ENDDO
+!        PRINT*, "S(1)", S(:,1)
+!        PRINT*, "S(2)", S(:,2)
+        RES=RES+(S(2,2)+S(1,1))
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE_C(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&

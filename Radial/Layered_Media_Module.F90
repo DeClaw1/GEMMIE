@@ -257,7 +257,7 @@ CONTAINS
         DO I=1,Nr
             J=BKG%anomaly_borders(1)+I-1
             Anomaly%Layers(I)%Spherical_Layer=&
-                CREATE_SPHERICAL_LAYER(BKG%r(J),BKG%r(J+1),&
+                CREATE_SPHERICAL_LAYER2(BKG%r(J),BKG%r(J+1),&
                         &BKG%sigma(J),BKG%w,N+1)
         ENDDO
         DO I=1,Nr
@@ -277,14 +277,19 @@ CONTAINS
                         sn=>Layer%sn&
                     )
 
-                    Muj=SP_BESSEL_MU(z2,s,Rj1,Rj2,N)
-                    Muh=SP_HANKEL_MU(z2,s,Rh1,Rh2,N)
                     sn(0)=R_ONE
                     DO J=1,N
                         sn(J)=sn(J-1)*(R_ONE-s)
                     ENDDO
-                    Layer%Kappa_j=(C_ONE+Muj*z2*z2)*sn
-                    Layer%Kappa_h=(C_ONE+Muh*z2*z2)*sn*sn(1)
+                    IF (ABS(z2)>=SQRT(TINY(R_ONE))) THEN
+                        Muj=SP_BESSEL_MU(z2,s,Rj1,Rj2,N)
+                        Muh=SP_HANKEL_MU(z2,s,Rh1,Rh2,N)
+                        Layer%Kappa_j=(C_ONE+Muj*z2*z2)*sn
+                        Layer%Kappa_h=(C_ONE+Muh*z2*z2)*sn*sn(1)
+                    ELSE
+                        Layer%Kappa_j=sn
+                        Layer%Kappa_h=sn*sn(1)
+                    ENDIF
                 ENDASSOCIATE
             ENDASSOCIATE
         ENDDO
@@ -374,14 +379,15 @@ CONTAINS
                 Rh2=GENERATE_SP_HANKEL_RATIO_NRM(z2,N)
                 Kappa(0)=INIT_KAPPA(z2,s)
                 s2=(R_ONE-s)**2
-                DO I=0,N-1
-                    A=Rj1(I)*Rh2(I)/Rj2(I)/Rh1(I)*s2
+                IF (ABS(Kappa(0)) > TINY(R_ONE)) THEN
+                    DO I=0,N-1
+                        A=Rj1(I)*Rh2(I)/Rj2(I)/Rh1(I)*s2
+                        
+                        IF (CATCH_ERROR(Kappa(I),A)) EXIT
 
-                    IF (MIN(ABS(REAL(Kappa(I))),ABS(AIMAG(Kappa(I))))<&
-                            &TINY(R_ONE)/MIN(ABS(REAL(A)),ABS(AIMAG(A)))) EXIT
-
-                    Kappa(I+1)=Kappa(I)*A
-                ENDDO
+                        Kappa(I+1)=Kappa(I)*A
+                    ENDDO
+                ENDIF
             ELSEIF (r2<=R_ZERO) THEN
                 Rj1=GENERATE_SP_BESSEL_RATIO_NRM(z1,N)
                 DEALLOCATE(RES%Rj2)
@@ -422,6 +428,18 @@ CONTAINS
                 ENDIF
             ENDIF
         ENDFUNCTION
+
+        FUNCTION CATCH_ERROR(Kappa,A) RESULT(RES)
+            COMPLEX(DP), INTENT(IN):: Kappa, A
+            LOGICAL :: RES
+            REAL(DP) :: C1,C2
+            RES=.TRUE.
+            C1=ABS(REAL(Kappa))+ABS(AIMAG(Kappa))
+            C2=ABS(REAL(A))+ABS(AIMAG(A))
+            IF (C2<=R_TWO*TINY(R_ONE)) RETURN
+            IF (C1<=TINY(R_ONE)/C2) RETURN             
+            RES=.FALSE.
+        ENDFUNCTION
     ENDFUNCTION
 
     FUNCTION CREATE_SPHERICAL_LAYER2(r1,r2,sigma,w,N) RESULT(RES)
@@ -454,6 +472,7 @@ CONTAINS
         TYPE(SPHERICAL_LAYER_TYPE), INTENT(INOUT)::Layer
         COMPLEX(DP) :: A
         REAL(DP) :: s2
+        REAL(DP) ::w
         INTEGER :: I
         ASSOCIATE(  N=>Layer%N,&
                     r1=>Layer%r1,&
@@ -474,8 +493,12 @@ CONTAINS
                 s2=(R_ONE-s)**2
                 DO I=0,N-1
                     A=Rj1(I)*Rh2(I)/Rj2(I)/Rh1(I)*s2
+                    w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
+                    IF ( w < TINY(R_ONE)) EXIT
+
                     IF (KAPPA_IS_SMALL(Kappa(I),&
-                            &TINY(R_ONE)/MIN(ABS(REAL(A)),ABS(AIMAG(A))))) EXIT
+                            &TINY(R_ONE)/w))  EXIT
+
                     Kappa(I+1)=Kappa(I)*A
                     IF (KAPPA_IS_SMALL(Kappa(I),TINY(R_ONE)/EPSILON(R_ONE))) EXIT
                 ENDDO
@@ -493,8 +516,9 @@ CONTAINS
             REAL(DP), INTENT(IN):: T
             LOGICAL ::RES
             RES=.FALSE.
-            IF (MIN(ABS(REAL(Kappa)),ABS(AIMAG(Kappa)))<T)&
-                    RES=.TRUE.
+            IF (MAX(ABS(REAL(Kappa)),ABS(AIMAG(Kappa)))>T)&
+                    RETURN
+             RES=.TRUE.
         ENDFUNCTION
         PURE  FUNCTION INIT_KAPPA(z,s) RESULT(RES)
             COMPLEX(DP),INTENT(IN)::z

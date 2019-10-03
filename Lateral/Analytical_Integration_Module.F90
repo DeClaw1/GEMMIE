@@ -2,32 +2,29 @@ MODULE  ANALYTICAL_INTEGRATION_MODULE
     USE PRECISION_CONTROL_MODULE
     IMPLICIT NONE
 
-#define use_HOP
+#define use_HOP 7
 
 #ifndef use_HOP
     INTEGER, PARAMETER :: MAX_COS_ORDER=5
     INTEGER, PARAMETER:: G_1_COEFFS_LEN = 71 
     INTEGER, PARAMETER:: G_2_COEFFS_LEN = 120 
 #else
-  !  INTEGER, PARAMETER :: MAX_COS_ORDER=6
-  !  INTEGER, PARAMETER:: G_1_COEFFS_LEN = 120
-  !  INTEGER, PARAMETER:: G_2_COEFFS_LEN = 187 
+#if use_HOP==7
    INTEGER, PARAMETER :: MAX_COS_ORDER=7
-   INTEGER, PARAMETER:: G_2_COEFFS_LEN = 276 
-INTEGER, PARAMETER:: G_1_COEFFS_LEN = 187 
+    INTEGER, PARAMETER:: G_1_COEFFS_LEN = 187 
+    INTEGER, PARAMETER:: G_2_COEFFS_LEN = 276 
+#endif
+#if use_HOP==9
+  ! INTEGER, PARAMETER :: MAX_COS_ORDER=6
+   INTEGER, PARAMETER :: MAX_COS_ORDER=9
+    INTEGER, PARAMETER:: G_1_COEFFS_LEN = 385 
+    INTEGER, PARAMETER:: G_2_COEFFS_LEN = 528 
+#endif
 #endif
 
     INTEGER, PARAMETER :: PMAX=MAX_COS_ORDER+2
     INTEGER, PARAMETER:: G_0_COEFFS_LEN = 80 
     INTEGER, PARAMETER :: G_COEFFS_LEN(0:2)=[G_0_COEFFS_LEN,G_1_COEFFS_LEN, G_2_COEFFS_LEN]
-#ifdef new
-    INTEGER, PARAMETER :: G_COEFFS_LEN(0:2,5:8)=RESHAPE([&
-                            [G_0_COEFFS_LEN_5, G_1_COEFFS_LEN_5, G_2_COEFFS_LEN_5],&
-                            [G_0_COEFFS_LEN_6, G_1_COEFFS_LEN_6, G_2_COEFFS_LEN_6],&
-                            [G_0_COEFFS_LEN_7, G_1_COEFFS_LEN_7, G_2_COEFFS_LEN_7],&
-                            [G_0_COEFFS_LEN_8, G_1_COEFFS_LEN_8, G_2_COEFFS_LEN_8],&
-                            ],[3,3])
-#endif 
 CONTAINS
 
     PURE FUNCTION CONVERT_COEFFS_FOR_G_CMP(Icmp,A,x1,x2) RESULT(RES)
@@ -605,11 +602,14 @@ CONTAINS
             &*SC_Z(4,1)+SC_X(1,1)*SC_Z(2,1)*SC_Y(3,1)*U(4)+U(1)*SC_X(1,1)*SC_Y(1,1)*SC_Z(2,1)
     ENDFUNCTION
 #else
-     INCLUDE "../Maxima/test_G_2_7.F90"
-     INCLUDE "../Maxima/test_G_1_7.F90"
-!    INCLUDE "../Maxima/G_1_6_TMP.F90"
-
-!    INCLUDE "../Maxima/G_2_6_TMP.F90"
+#if use_HOP == 7
+    INCLUDE "./include/Lateral/integration_G1_7.inc"
+    INCLUDE "./include/Lateral/integration_G2_7.inc"
+#endif
+#if use_HOP == 9
+    INCLUDE "./include/Lateral/integration_G1_9.inc"
+    INCLUDE "./include/Lateral/integration_G2_9.inc"
+#endif
 #endif 
     !==================================================================================================== !
 #ifdef test_by_g0
