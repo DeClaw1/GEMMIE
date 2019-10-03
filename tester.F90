@@ -223,7 +223,7 @@ PROGRAM TEST
         CALL CALCULATE_A2A(anomaly,bkg,IE_OP)
         CALL LOGGER("INTEGRATION IS DONE")
         CALL LOGGER_ERROR("END TEST TIME")
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "GTT_D_TMP_9_GR.bin") 
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "GTT_D_TMP_9_NF2.bin") 
      !   DO I=1,179
      !       PRINT  '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
      !   ENDDO

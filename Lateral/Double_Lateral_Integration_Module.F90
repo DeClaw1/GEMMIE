@@ -280,15 +280,15 @@ CONTAINS
         INTEGER::I,J,KK
         G=C_ZERO
         KK=0
-!#define testing
+#define testing
 #ifndef testing
         DO Iphi=1,GRID%Nphi
             DO Itheta_r=1,GRID%Ntheta
                 DO Itheta_s=1, GRID%Ntheta
 #else
         DO Iphi=1,1!GRID%Ntheta
-            DO Itheta_r=45,45!GRID%Ntheta
-                DO Itheta_s=45,45 !GRID%Ntheta
+            DO Itheta_r=90,90!GRID%Ntheta
+                DO Itheta_s=90,90 !GRID%Ntheta
 #endif
                     I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
                     SELECT CASE (I)

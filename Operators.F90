@@ -9,6 +9,7 @@ MODULE  OPERATORS_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
     USE EXPAND_GREEN_SCALARS_MODULE, ONLY: SINGULARITY_GPP_COEFFS=>EXPAND_LOG_COS,&
+                                           SINGULARITY_GPP_COEFFS2=>EXPAND_LOG_SIN2,&
                                            ASSYMP_COS_EXPAND
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
 
@@ -82,6 +83,7 @@ CONTAINS
       ENDSUBROUTINE
 
 !#define dump_scalar
+!#define use_funcs
       SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
           TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
           TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
@@ -96,6 +98,7 @@ CONTAINS
           PROCEDURE(REAL_FUNC),POINTER :: FUNC_ZERO=>REAL_ZERO_CONST
           PROCEDURE(REAL_FUNC),POINTER :: DERIV_GPP=>SINGULARITY_GPP
           PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
+          PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP_SIN=>SINGULARITY_GPP_COEFFS2
 #ifdef dump_scalar
           PROCEDURE(REAL_FUNC),POINTER :: FUNC_GPP=>SINGULARITY_GPP0
 #endif
@@ -128,13 +131,18 @@ CONTAINS
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LT),&
                       IE_OP%GR_TABLE, IE_LT, IE_LT_LAT_F )
 
-
+#ifdef use_funcs
                   CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                       IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
 #ifndef dump_scalar
                       GpA, COEFFS_GPP, DERIV_GPP,FUNC_ZERO)
 #else
                       GpA, COEFFS_GPP, DERIV_GPP,FUNC_GPP)
+#endif
+#else
+                  CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
+                      IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
+                      GpA, COEFFS_GPP_SIN, COEFFS_GPP)
 #endif
                   !CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
                   !    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F 
@@ -143,8 +151,12 @@ CONTAINS
                   !    IE_OP%GR_TABLE, IE_RR, IE_LP_LAT_F,&
                   CALL LOGGER("SCALARS ARE OBTAINED")
 #ifdef dump_scalar
-                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
+!                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
+#ifdef use_funcs
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
+#else
+                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP_C.dat")
+#endif
                 STOP
 #endif
 

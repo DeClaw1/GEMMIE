@@ -44,7 +44,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC:: MOMENTS_TO_LEG_COEFFS
 
     PUBLIC :: ASSYMP_COS_EXPAND
-    PUBLIC :: EXPAND_LOG_COS
+    PUBLIC :: EXPAND_LOG_COS, EXPAND_LOG_SIN2
 
     PUBLIC::POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE
     PUBLIC:: POL_HORNER2, POL_HORNER3 
@@ -391,6 +391,31 @@ CONTAINS
         CASE DEFAULT
             PRINT*,"NOT IMPLEMENTED"
         ENDSELECT
+    ENDFUNCTION
+
+    PURE FUNCTION EXPAND_LOG_SIN2(x1,x2,M) RESULT(RES)
+        REAL(DP),INTENT(IN)::x1,x2
+        INTEGER,INTENT(IN)::M
+        REAL(DP)::RES(0:M)
+        REAL(DP)::log_g,log_x,g1
+        g1=x2/x1
+        log_g=LOG(g1)
+        log_x=LOG(x1)
+        g1=R_ONE-g1
+        RES(0) = ((-2.E+0_DP*g1*log_x)+(2.E+0_DP-2.E+0_DP*g1)*log_g+g1&
+            &)/g1
+        IF (M== 0 ) RETURN 
+        RES(1) = ((2.E+0_DP*3.E+0_DP-2.E+0_DP*3.E+0_DP*g1)&
+            &*log_g+g1*(2.E+0_DP*3.E+0_DP-3.E+0_DP*g1))/g1**2
+        IF (M== 1 ) RETURN 
+        RES(2) = ((g1*(5.E+0_DP*6.E+0_DP*g1-5.E+0_DP*1.8E&
+            &+1_DP)+5.E+0_DP*1.2E+1_DP)*log_g+g1*(g1*(5.E+0_DP*g1-5.E&
+            &+0_DP*1.2E+1_DP)+5.E+0_DP*1.2E+1_DP))/(3.E+0_DP*g1**3)
+        IF (M== 2 ) RETURN 
+        RES(3) = ((g1*(g1*(7.E+0_DP*7.2E+1_DP-7.E+0_DP&
+            &*1.2E+1_DP*g1)-7.E+0_DP*1.2E+2_DP)+7.E+0_DP*6.E+1_DP)*log_g+g1*(g1&
+            &*(g1*(7.E+0_DP*3.2E+1_DP-7.E+0_DP*g1)-7.E+0_DP*9.E+1_DP)&
+            &+7.E+0_DP*6.E+1_DP))/(6.E+0_DP*g1**4)
     ENDFUNCTION
 
 
