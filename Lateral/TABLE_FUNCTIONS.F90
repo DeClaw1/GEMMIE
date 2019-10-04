@@ -912,7 +912,7 @@ CONTAINS
             RES=S
         ENDFUNCTION
 
-        !#define use_elliptic
+#define use_elliptic
 
         FUNCTION INTEGRATE_ALONG_PHI_FUNCTION_NC(FT,DER_MASK,TABLE,phi_r,theta_r,phi_s,theta_s,Kphi) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
@@ -932,8 +932,10 @@ CONTAINS
             S=C_ZERO
 #ifdef use_elliptic
             IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) ) THEN
-                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(1),Kphi,Phi(:,1),W(:,1))
-                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),phi_s(1),phi_s(2),theta_s(2),Kphi,Phi(:,2),W(:,2))
+                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),&
+                    phi_s(1),phi_s(2),theta_s(1),Kphi,Phi(:,1),W(:,1))
+                CALL GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(phi_r,theta_r,SIN(theta_r),&
+                    phi_s(1),phi_s(2),theta_s(2),Kphi,Phi(:,2),W(:,2))
             ELSE
 #else
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1),phi_s(2),Phi(:,1),W(:,1))

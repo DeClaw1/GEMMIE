@@ -125,13 +125,13 @@ CONTAINS
             K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
             RES=C_ZERO
 
-            RES(1:K, G_LAT_P)=-INTEGRATION_FOR_SMALL_SN_G_LAT_P_HERMIT(Layer, NN(1:K))/sigma    
-            RES(1:K, G_LAT_T)=INTEGRATION_FOR_SMALL_SN_G_LAT_T_HERMIT(Layer, NN(1:K))*iwm    
+            RES(1:K, G_LAT_P)=-INTEGRATION_FOR_SMALL_SN_G_LAT_P_HERMIT(Layer, NN(1:K))/sigma
+            RES(1:K, G_LAT_T)=-INTEGRATION_FOR_SMALL_SN_G_LAT_T_HERMIT(Layer, NN(1:K))*iwm    
             RES(1:K, G_LAT_Z)=-INTEGRATION_FOR_SMALL_SN_G_LAT_Z_HERMIT(Layer, NN(1:K))/sigma    
             RES(1:K, G_ZZ)=INTEGRATION_FOR_SMALL_SN_G_ZZ_HERMIT(Layer, NN(1:K))/sigma    
 
             RES(K+1:, G_LAT_P)=-INTEGRATION_FOR_SMALL_KR_G_LAT_P(Layer, NN(K+1:))/sigma    
-            RES(K+1:, G_LAT_T)=INTEGRATION_FOR_SMALL_KR_G_LAT_T(Layer, NN(K+1:))*iwm    
+            RES(K+1:, G_LAT_T)=-INTEGRATION_FOR_SMALL_KR_G_LAT_T(Layer, NN(K+1:))*iwm    
             RES(K+1:, G_LAT_Z)=-INTEGRATION_FOR_SMALL_KR_G_LAT_Z(Layer, NN(K+1:))/sigma    
             RES(K+1:, G_ZZ)=INTEGRATION_FOR_SMALL_KR_G_ZZ(Layer, NN(K+1:))/sigma
 
@@ -207,8 +207,8 @@ CONTAINS
             W0=W
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
-            K_bkg(1)=iwm/K_bkg(1)
-            K_bkg(2)=C_ONE/K_bkg(2)
+            K_bkg(1)=iwm/K_bkg(1)*C_IONE
+            K_bkg(2)=-C_IONE/K_bkg(2)
             r3=r**3
 
             IF (PRESENT(A0)) THEN
@@ -351,7 +351,7 @@ CONTAINS
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma
         COMPLEX(DP)::RES
-        RES=-C_IONE*s*(s**2-C_THREE*s+C_THREE)*r**3/C_THREE/sigma
+        RES=-s*(s**2-C_THREE*s+C_THREE)*r**3/C_THREE/sigma
     ENDFUNCTION
 
     FUNCTION G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
@@ -359,7 +359,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)::sigma
         INTEGER, INTENT(IN)::n
         COMPLEX(DP)::RES
-        RES=-((C_IONE*(s-C_TWO)*(s**2-s+C_ONE)*r**3))/C_TWO/sigma/n
+        RES=-(((s-C_TWO)*(s**2-s+C_ONE)*r**3))/C_TWO/sigma/n
     ENDFUNCTION
 
     FUNCTION G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
@@ -370,7 +370,7 @@ CONTAINS
         COMPLEX(DP)::a1, b1
         a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
         b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
-        RES=(C_IONE*(b1*s**3-C_THREE*b1*s**2+C_THREE*b1*s-b1-a1)&
+        RES=((b1*s**3-C_THREE*b1*s**2+C_THREE*b1*s-b1-a1)&
             &*r**3)/C_TWO/sigma(2)/n
     ENDFUNCTION
 

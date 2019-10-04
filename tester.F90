@@ -75,6 +75,7 @@ PROGRAM TEST
     INTEGER::CC(3)
     REAL(DP):: storage
     CHARACTER(len=4096)::input_file
+    REAL(DP):: Earth_Radius
     CALL INITTIMER
     CALL INITILIZE_LOGGER(.FALSE.)
 
@@ -87,7 +88,7 @@ PROGRAM TEST
     input_data => fson_parse(trim(input_file))
 
     cpt=READ_COMPUATATIONAL_PARAMS(input_data)
-    CALL Load_Background(input_data,sigma,r)
+    CALL Load_Background(input_data,sigma,r,Earth_Radius)
 
     CALL LOAD_FREQUENCIES_FROM_LIST(input_data,freqs)
     Anomaly_Shape=LOAD_ANOMALY_SHAPE(input_data)
@@ -223,9 +224,12 @@ PROGRAM TEST
         CALL CALCULATE_A2A(anomaly,bkg,IE_OP)
         CALL LOGGER("INTEGRATION IS DONE")
         CALL LOGGER_ERROR("END TEST TIME")
+        PRINT*, IE_OP%G(1,1,1,1,1,1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
+        PRINT*, IE_OP%G(1,1,90,90,1,1)/Earth_Radius**2/GRID%dphi/GRID%dphi
+        STOP
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "GTT_D_TMP_9_NF2.bin") 
      !   DO I=1,179
-     !       PRINT  '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
+     !       PRINT , '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
      !   ENDDO
 
 

@@ -287,8 +287,8 @@ CONTAINS
                 DO Itheta_s=1, GRID%Ntheta
 #else
         DO Iphi=1,1!GRID%Ntheta
-            DO Itheta_r=90,90!GRID%Ntheta
-                DO Itheta_s=90,90 !GRID%Ntheta
+            DO Itheta_r=1,90,89!GRID%Ntheta
+                DO Itheta_s=Itheta_r, Itheta_r !GRID%Ntheta
 #endif
                     I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
                     SELECT CASE (I)
@@ -597,8 +597,6 @@ CONTAINS
                 S(:,2)=S(:,2)+S1*W(I1,I2)
             ENDDO
         ENDDO
-!        PRINT*, "S(1)", S(:,1)
-!        PRINT*, "S(2)", S(:,2)
         RES=RES+(S(2,2)+S(1,1))
     ENDFUNCTION
 

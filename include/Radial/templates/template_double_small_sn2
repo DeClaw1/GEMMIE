@@ -71,7 +71,7 @@
                 QQ(11)=COMPUTE_POLYNOMIAL(EXPAND_S_#NAME#_A11,ss,V,U2)
                 QQ(12)=COMPUTE_POLYNOMIAL(EXPAND_S_#NAME#_A12,ss,V,U2)
 
-                RES=SUM(W*QQ)*r**Z_POW_#NAME#_1
+                RES=SUM(W*QQ)*r**Z_POW_#NAME#_1/C_IONE
                 
             ENDASSOCIATE
     ENDFUNCTION

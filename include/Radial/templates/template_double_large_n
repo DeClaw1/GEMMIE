@@ -18,7 +18,7 @@
                 INCLUDE "include/Radial/Double/call_COEFFS_G_#NAME#_KR_15_INC.F90"
                 U2=U*U
                 C=COMPUTE_POLYNOMIAL(COEFFS,U2)
-                RES=C_IONE*C*r**Z_POW_#NAME#*k2**((Z_POW_#NAME#-CORR_K2_#NAME#)/2)
+                RES=C*r**Z_POW_#NAME#*k2**((Z_POW_#NAME#-CORR_K2_#NAME#)/2)
 
             ENDASSOCIATE
     ENDFUNCTION

@@ -116,9 +116,6 @@ $external_incs{'fftw.h'}=1;
 $external_incs{'fftw3-mpi.f03'}=1;
 $external_incs{'fftw3.f03'}=1;
 $external_incs{'fftw3.f03'}=1;
-$external_incs{'../Maxima/G_0_TMP.F90'}=1;
-$external_incs{'../Maxima/G_1_6_TMP.F90'}=1;
-$external_incs{'../Maxima/G_2_6_TMP.F90'}=1;
 
 my %prog_files=();
 
@@ -154,9 +151,7 @@ foreach my $sourcefile (@flist){
             push @modulelist,  $module_name
         }elsif ($line =~ /^[ \t]*#?include[ \t]+[\"\']([^\"\']+)[\"\']/i){
 			if (not exists $external_incs{$1}) {
-                if ($1 =~ /Maxima/i ){  
                     push @includelist, $1;
-                }
 			}
         }
     }

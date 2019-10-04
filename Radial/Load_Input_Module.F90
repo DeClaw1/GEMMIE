@@ -124,12 +124,12 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE Load_Background(input_data,sigma,r)
+    SUBROUTINE Load_Background(input_data,sigma,r, Sphere_Radius )
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         REAL(DP),ALLOCATABLE,INTENT(OUT)::r(:),sigma(:)
+        REAL(Double_P), INTENT(OUT) ::Sphere_Radius
         INTEGER::N,I
         REAL(Double_P),ALLOCATABLE::sg(:),t(:)
-        REAL(Double_P)::Sphere_Radius
         CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
         CALL FSON_GET(input_data, "Background.Conductivity", sg)
         N=SIZE(sg);
