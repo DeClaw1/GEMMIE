@@ -99,9 +99,7 @@ CONTAINS
           PROCEDURE(REAL_FUNC),POINTER :: DERIV_GPP=>SINGULARITY_GPP
           PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
           PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP_SIN=>SINGULARITY_GPP_COEFFS2
-#ifdef dump_scalar
           PROCEDURE(REAL_FUNC),POINTER :: FUNC_GPP=>SINGULARITY_GPP0
-#endif
 
           Ngs=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_s
           Ngr=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_r
@@ -134,11 +132,7 @@ CONTAINS
 #ifdef use_funcs
                   CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                       IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
-#ifndef dump_scalar
-                      GpA, COEFFS_GPP, DERIV_GPP,FUNC_ZERO)
-#else
                       GpA, COEFFS_GPP, DERIV_GPP,FUNC_GPP)
-#endif
 #else
                   CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                       IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&

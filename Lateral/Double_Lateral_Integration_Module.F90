@@ -567,37 +567,49 @@ CONTAINS
         INTEGER,INTENT(IN)::Ng_s,Ng_r
         COMPLEX(DP)::RES
         REAL(DP)::X(Ng_r,Ng_r),W(Ng_r,Ng_r),Y(Ng_r,Ng_r)
-        REAL(DP)::phi_s(2)
+        REAL(DP)::phi_s(2), phi_r(2)
         INTEGER::I1,I2
         INTEGER::I
         COMPLEX(DP)::S(2,2),S1(2)
+        COMPLEX(DP) :: TMP0(2)
+        COMPLEX(DP) :: S_PHI_THETA2(2)
+        COMPLEX(DP) :: S_PHI_2(2)
+        COMPLEX(DP) :: S_THETA_THETA(2)
+        COMPLEX(DP) :: S_PHI_PHI(2)
         CALL GET_GAUSS_WEIGHTS_NODES(&
             &R_ZERO,dphi,&
             &theta_r(1),theta_r(2),X,Y,W)
         RES=C_ZERO
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
+        phi_r(1)=R_ZERO
+        phi_r(2)=dphi
         RES=C_ZERO
 
         S=C_ZERO
+        S_PHI_THETA2=C_ZERO
+        S_PHI_2=C_ZERO
+        
         DO I1=1,Ng_r
             DO I2=1,Ng_r
-                S1=C_ZERO
-                S1=INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                TMP0=-INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
                     & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
 
-                S1=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & X(I1,I2),Y(I1,I2),phi_s,theta_s, Ng_s)-S1
+                S_PHI_THETA2=S_PHI_THETA2+TMP0*SIN(Y(I1,I2))*W(I1,I2)
 
-                S1=S1*SIN(Y(I1,I2))
-                S(:,1)=S(:,1)+S1*W(I1,I2)
-                S1=&
-                    &INTEGRATE_ALONG_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                    & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s)
-                S(:,2)=S(:,2)+S1*W(I1,I2)
+                TMP0=-INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
+                    & X(I1,I2),Y(I1,I2),phi_s,theta_s, Ng_s)
+                S_PHI_2=S_PHI_2+TMP0*COS(Y(I1,I2))*W(I1,I2)
+
             ENDDO
         ENDDO
-        RES=RES+(S(2,2)+S(1,1))
+
+        S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
+                    & phi_r, theta_r, phi_s, theta_s,Ng_s)
+        S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
+                    & phi_r, theta_r, phi_s, theta_s,Ng_s)
+
+        RES=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE_C(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&
