@@ -613,6 +613,6 @@ CONTAINS
 #endif 
     !==================================================================================================== !
 #ifdef test_by_g0
-    INCLUDE "../Maxima/G_0_TMP.F90"
+!    INCLUDE "../Maxima/G_0_TMP.F90"
 #endif
 END MODULE  ANALYTICAL_INTEGRATION_MODULE

@@ -571,7 +571,7 @@ CONTAINS
         INTEGER::I1,I2
         INTEGER::I
         COMPLEX(DP)::S(2,2),S1(2)
-        COMPLEX(DP) :: TMP0(2)
+        COMPLEX(DP) :: TMP0(2), TMP1(2)
         COMPLEX(DP) :: S_PHI_THETA2(2)
         COMPLEX(DP) :: S_PHI_2(2)
         COMPLEX(DP) :: S_THETA_THETA(2)
@@ -604,12 +604,31 @@ CONTAINS
             ENDDO
         ENDDO
 
-        S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
-                    & phi_r, theta_r, phi_s, theta_s,Ng_s)
-        S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
-                    & phi_r, theta_r, phi_s, theta_s,Ng_s)
+        IF (ALL(theta_s==theta_r) .AND. Nphi==0 ) THEN
+            S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
+                        & phi_r, theta_r, Ng_s)
+        ELSEIF (theta_s(2)==theta_r(1) .AND. Nphi==0) THEN
+            S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
+                        & phi_r, theta_r, Ng_s, theta_s)
+        ELSE
+            S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
+                        & phi_r, theta_r, phi_s, theta_s,Ng_s)
+        ENDIF
+   
+        IF (ALL(theta_s==theta_r) .AND. Nphi==0 ) THEN
+            S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
+                    & phi_r, theta_r, Ng_s)
+        ELSEIF (ALL(theta_s==theta_r) .AND. Nphi==1) THEN
+            S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
+                    & phi_r, theta_r, Ng_s, phi_s)
+        ELSE
 
-        RES=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
+            S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
+                        & phi_r, theta_r, phi_s, theta_s,Ng_s)
+        ENDIF
+        
+        !RES=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
+        RES=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE_C(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&
