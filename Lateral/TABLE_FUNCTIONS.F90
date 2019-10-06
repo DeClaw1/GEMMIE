@@ -15,6 +15,7 @@ MODULE  TABLE_FUNCTIONS
         GET_3RD_TERM_BY_COS, MOMENTS_TO_COEFFS01,&
         PROCESS_LEG_POLS_TYPE1_QP
     USE LOGGER_MODULE
+    USE POLAR_TRICKS
     USE MPI_UTILITIES_MODULE
     IMPLICIT NONE
     PRIVATE
@@ -337,7 +338,7 @@ CONTAINS
     ENDFUNCTION
 #define use_monoms
 
-!#define use_funcs
+#define use_funcs
 
 #ifdef use_funcs
     SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A, CORR_FUNC_COEFFS,&
@@ -1388,8 +1389,13 @@ CONTAINS
                         F(:,0,2)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,0),FT(2),a(:,0))
                         F(:,1,2)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,1),FT(2),a(:,1))
 
-                        F(:,0,1)=F(:,0,1)+LOG(abs(ThetaNs(:,It)-ThetaNr(:,It)))*&
-                                FT(1)%CORR_MULT*R_TWO
+!                        F(:,0,1)=F(:,0,1)+LOG(abs(ThetaNs(:,It)-ThetaNr(:,It)))*&
+!                                FT(1)%CORR_MULT*R_TWO
+                         F(:,0,1)=F(:,0,1)+FT(1)%CORR_MULT*&
+                                 &THETA_THETA_POLAR_CORR(ThetaNs(:,It), ThetaNr(:,It),R_ZERO )   
+                         F(:,1,1)=F(:,1,1)+FT(1)%CORR_MULT*&
+                                 &THETA_THETA_POLAR_CORR(ThetaNs(:,It), ThetaNr(:,It),&
+                                 SIN ((phi_r(2)-phi_r(1))/R_TWO) )   
 #endif
                         F0(:,1)=R_TWO*(F(:,0,1)-F(:,1,1)) 
                         F0(:,2)=R_TWO*(F(:,0,2)-F(:,1,2)) 
@@ -1398,8 +1404,23 @@ CONTAINS
             ENDDO
             RES=S
             IF (.NOT. PRESENT(theta_s)) THEN
-                RES(1)=RES(1)-FT(1)%CORR_MULT*R_TWO*&
-                        INT_LOG_SINGL_MATCH(theta_r(2)-theta_r(1))
+                RES(1)=RES(1)+FT(1)%CORR_MULT*R_TWO*&
+                        INTEGRATE_THETA_THETA_POLAR2(&
+                            theta_r(1), theta_r(2),&
+                            theta_r(1), theta_r(2), R_ZERO,&
+                            SIN ((phi_r(2)-phi_r(1))/R_TWO) )   
+                
+                PRINT*, "AAA",   FT(1)%CORR_MULT*R_TWO*&
+                        INTEGRATE_THETA_THETA_POLAR2(&
+                            theta_r(1), theta_r(2),&
+                            theta_r(1), theta_r(2), R_ZERO,&
+                            SIN ((phi_r(2)-phi_r(1))/R_TWO) )   
+
+!                RES(1)=RES(1)+FT(1)%CORR_MULT*R_TWO*&
+!                        INTEGRATE_THETA_THETA_POLAR(&
+!                            theta_r(1), theta_r(2),&
+!                            theta_r(1), theta_r(2),&
+!                            SIN ((phi_r(2)-phi_r(1))/R_TWO) )   
             ELSE
                 RES(1)=RES(1)-FT(1)%CORR_MULT*R_TWO*&
                         INT_LOG_SINGL_NEXT(theta_s(1),theta_s(2),theta_r(2))

@@ -628,6 +628,10 @@ CONTAINS
         ENDIF
         
         !RES=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
+        PRINT*, S_PHI_THETA2(2)
+        PRINT*, S_PHI_PHI(2)
+        PRINT*, S_PHI_2(2)
+        PRINT*, S_THETA_THETA(1)
         RES=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
     ENDFUNCTION
 
