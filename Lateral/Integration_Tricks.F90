@@ -1,15 +1,29 @@
 
-MODULE  POLAR_TRICKS
+MODULE  INTEGRATION_TRICKS
     USE PRECISION_CONTROL_MODULE
     IMPLICIT NONE
     CONTAINS
-        ELEMENTAL  FUNCTION THETA_THETA_POLAR_CORR(x,y,A) RESULT(RES)
+
+        ELEMENTAL  FUNCTION THETA_THETA_POLAR_CORR_FUNC(x,y,A) RESULT(RES)
             REAL(DP), INTENT(IN):: x, y, A
             REAL(DP) :: RES
             RES=R_ZERO
             IF ((x==y) .AND. A==0) RETURN
             RES=LOG(((x-y)/R_TWO)**2+x*y*A**2)
         ENDFUNCTION
+
+        ELEMENTAL FUNCTION LOG_CORR_LIN(x,y,q) RESULT(RES)
+            REAL(DP), INTENT(IN)::x,y, q
+            REAL(DP) ::RES
+            RES=LOG ( (x-y)**2/4.0_DP+q**2)
+        ENDFUNCTION
+
+        ELEMENTAL FUNCTION LOG_CORR_SIN(x,y,q) RESULT(RES)
+            REAL(DP), INTENT(IN)::x,y, q
+            REAL(DP) ::RES
+            RES=LOG ( SIN((x-y)/2.0_DP)**2+q**2)
+        ENDFUNCTION
+
         FUNCTION INTEGRATE_THETA_THETA_POLAR(x1,x2,y1,y2,A) RESULT(RES)
             REAL(DP), INTENT(IN):: x1, x2, y1, y2, A
             REAL(DP) :: RES
@@ -30,8 +44,8 @@ MODULE  POLAR_TRICKS
 
     
             P = log_r_x1y1+ log_r_x1y2&
-                + log_r_x2y1+ log_r_x2y2!&
-!            -(2.0_DP*log(2.0_DP)+3.0_DP)*(x2-x1)*(y2-y1)
+                + log_r_x2y1+ log_r_x2y2&
+            -(2.0_DP*LOG(2.0_DP)+3.0_DP)*(x2-x1)*(y2-y1)
             Q=R_ZERO
             IF (A /= R_ZERO ) THEN
                 A2=A*R_TWO
@@ -118,4 +132,63 @@ MODULE  POLAR_TRICKS
                     ENDIF
                 ENDFUNCTION
         ENDFUNCTION
-END MODULE  POLAR_TRICKS
+
+
+        FUNCTION INTEGRATE_LOG_CORR_LIN(x1,x2,y1,y2,q) RESULT(RES)
+            REAL(DP), INTENT(IN)::x1, x2, y1, y2, q
+            REAL(DP) ::RES
+            REAL(DP) ::A0, A1, A2
+            REAL(DP) :: log_r_x1y1
+            REAL(DP) :: log_r_x1y2
+            REAL(DP) :: log_r_x2y1
+            REAL(DP) :: log_r_x2y2
+            REAL(DP) :: q2,q4
+
+            log_r_x1y1=-LOG_DIST_CHECK(x1, y1, q)
+            log_r_x1y2= LOG_DIST_CHECK(x1, y2, q)
+            log_r_x2y1= LOG_DIST_CHECK(x2, y1, q)
+            log_r_x2y2=-LOG_DIST_CHECK(x2, y2, q)
+
+            A0 = log_r_x1y1+ log_r_x1y2&
+                + log_r_x2y1+ log_r_x2y2
+
+            A0=A0 -(LOG(4.0_DP)+3.0_DP)*(x2-x1)*(y2-y1)
+
+            A1=R_ZERO
+            A2=R_ZERO
+            IF (q/=R_ZERO) THEN
+                q2=q*R_TWO
+                q4=q**2*4.0_DP
+                IF (y2/=R_ZERO) &
+                        A1=A1+ y2*ATAN((q2*(x2-x1))/(y2*(y2-x2-x1)+x1*x2+q4))
+                IF (x2/=R_ZERO) &
+                        A1=A1 + x2*ATAN((q2*(y2-y1))/((y1-x2)*y2-x2*y1+x2**2+q4))
+                IF (x1/=R_ZERO) &
+                        A1= A1 -x1*ATAN((q2*(y2-y1))/((y1-x1)*y2-x1*y1+x1**2+q4))
+                IF (y1/=R_ZERO) &
+                        A1=A1 -y1*ATAN((q2*(x2-x1))/(y1*(y1-x2-x1)+x1*x2+q4))
+                A1=A1*4.0_DP
+                log_r_x1y1=LOG_DIST(x1, y1, q)
+                log_r_x1y2=LOG_DIST(x1, y2, q)
+                log_r_x2y1=LOG_DIST(x2, y1, q)
+                log_r_x2y2=LOG_DIST(x2, y2, q)
+                A2=2.0_DP*(log_r_x2y2-log_r_x2y1-log_r_x1y2+log_r_x1y1)
+            ENDIF
+
+            RES=q*(A2*q+A1)+A0
+
+            CONTAINS
+                FUNCTION LOG_DIST_CHECK(x,y,Q) RESULT(RES)
+                    REAL(DP), INTENT(IN)::x, y, Q
+                    REAL(DP) :: RES
+                    RES=R_ZERO
+                    IF (x==y) RETURN
+                    RES=(x-y)**2*LOG_DIST(x,y,Q)/R_TWO
+                ENDFUNCTION
+                FUNCTION LOG_DIST(x,y,Q) RESULT(RES)
+                    REAL(DP), INTENT(IN)::x, y, Q
+                    REAL(DP) :: RES
+                    RES=LOG( (x-y)**2+4.0_DP*Q**2)
+                ENDFUNCTION
+            ENDFUNCTION
+END MODULE  INTEGRATION_TRICKS

@@ -83,7 +83,7 @@ CONTAINS
       ENDSUBROUTINE
 
 !#define dump_scalar
-#define use_funcs
+!#define use_funcs
       SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
           TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
           TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
