@@ -287,7 +287,7 @@ CONTAINS
                 DO Itheta_s=1, GRID%Ntheta
 #else
         DO Iphi=1,1!GRID%Ntheta
-            DO Itheta_r=1,90,1!GRID%Ntheta
+            DO Itheta_r=1,1,1!GRID%Ntheta
                 DO Itheta_s=Itheta_r, Itheta_r !GRID%Ntheta
 #endif
                     I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
@@ -566,19 +566,22 @@ CONTAINS
         REAL(DP),INTENT(IN)::theta_r(2)
         INTEGER,INTENT(IN)::Ng_s,Ng_r
         COMPLEX(DP)::RES
-        REAL(DP)::X(Ng_r,Ng_r),W(Ng_r,Ng_r),Y(Ng_r,Ng_r)
+        REAL(DP) :: X(Ng_r,Ng_r),W(Ng_r,Ng_r),Y(Ng_r,Ng_r)
+        REAL(DP) :: Theta(Ng_s),WT(Ng_s)
         REAL(DP)::phi_s(2), phi_r(2)
         INTEGER::I1,I2
         INTEGER::I
         COMPLEX(DP)::S(2,2),S1(2)
-        COMPLEX(DP) :: TMP0(2), TMP1(2)
+        COMPLEX(DP) :: TMP0(2), TMP1(2), TMP2(2)
         COMPLEX(DP) :: S_PHI_THETA2(2)
-        COMPLEX(DP) :: S_PHI_2(2)
+        COMPLEX(DP) :: S_PHI_1(2), S_PHI_2(2)
         COMPLEX(DP) :: S_THETA_THETA(2)
         COMPLEX(DP) :: S_PHI_PHI(2)
         CALL GET_GAUSS_WEIGHTS_NODES(&
             &R_ZERO,dphi,&
             &theta_r(1),theta_r(2),X,Y,W)
+
+
         RES=C_ZERO
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
@@ -588,51 +591,77 @@ CONTAINS
 
         S=C_ZERO
         S_PHI_THETA2=C_ZERO
-        S_PHI_2=C_ZERO
-        
+        TMP2=C_ZERO
         DO I1=1,Ng_r
             DO I2=1,Ng_r
                 TMP0=-INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
                     & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
 
                 S_PHI_THETA2=S_PHI_THETA2+TMP0*SIN(Y(I1,I2))*W(I1,I2)
-
-                TMP0=-INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
-                    & X(I1,I2),Y(I1,I2),phi_s,theta_s, Ng_s)
-                S_PHI_2=S_PHI_2+TMP0*COS(Y(I1,I2))*W(I1,I2)
-
             ENDDO
+        ENDDO
+
+
+        CALL GET_GAUSS_WEIGHTS_NODES(&
+            &theta_r(1),theta_r(2),Theta,WT)
+
+        S_PHI_2=C_ZERO
+
+        DO I1=1,Ng_s
+
+            TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
+                & phi_r, theta_s, Theta(I1), Ng_s)
+            S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
+
         ENDDO
 
         IF (ALL(theta_s==theta_r) .AND. Nphi==0 ) THEN
             S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
-                        & phi_r, theta_r, Ng_s)
+                & phi_r, theta_r, Ng_s)
         ELSEIF (theta_s(2)==theta_r(1) .AND. Nphi==0) THEN
             S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
-                        & phi_r, theta_r, Ng_s, theta_s)
+                & phi_r, theta_r, Ng_s, theta_s)
         ELSE
             S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
-                        & phi_r, theta_r, phi_s, theta_s,Ng_s)
+                & phi_r, theta_r, phi_s, theta_s,Ng_s)
         ENDIF
-   
+
         IF (ALL(theta_s==theta_r) .AND. Nphi==0 ) THEN
             S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                    & phi_r, theta_r, Ng_s)
+                & phi_r, theta_s, theta_r, Ng_s)
         ELSEIF (ALL(theta_s==theta_r) .AND. Nphi==1) THEN
             S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                    & phi_r, theta_r, Ng_s, phi_s)
+                & phi_r, theta_s, theta_r, Ng_s, phi_s)
         ELSE
 
             S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
-                        & phi_r, theta_r, phi_s, theta_s,Ng_s)
+                & phi_r, theta_r, phi_s, theta_s,Ng_s)
         ENDIF
-        
+
         !RES=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
         TMP1(1)=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
         TMP1(2)=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
         RES=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
 
+
+        !  PRINT*, S_PHI_PHI(1)!/TMP1(1)
+        !  PRINT*, S_PHI_2(1)!/TMP1(1)
+        !  PRINT*, S_THETA_THETA(2)/TMP1(1)
+
+        PRINT*, S_PHI_THETA2(2) / TMP1(2)
+        PRINT*, S_PHI_PHI(2) / TMP1(2)
+        PRINT*, S_PHI_2(2) / TMP1(2)
+        PRINT*, S_THETA_THETA(1)
+
         PRINT '(4ES20.10E3)', TMP1
+    CONTAINS 
+        ELEMENTAL   FUNCTION SIN_LOG_SIN(X) RESULT(RES)
+            REAL(DP), INTENT(IN)::X
+            REAL(DP) ::RES
+            RES=R_ZERO
+            IF (X<=0) RETURN
+            RES=SIN(X)*(LOG(SIN(X))-R_ONE)
+        ENDFUNCTION
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE_C(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&
