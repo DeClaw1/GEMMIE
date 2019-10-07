@@ -1344,7 +1344,7 @@ CONTAINS
             ENDDO
             RES=S
         ENDFUNCTION
-
+#define corr
         FUNCTION INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_NC(FT,TABLE,phi_r,theta_r,&
                     Ktheta,theta_s) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
@@ -1360,6 +1360,7 @@ CONTAINS
             COMPLEX(DP) ::S(SIZE(FT))
             INTEGER :: Iphi_s,Itheta_s, II(Ktheta,0:1)
             INTEGER :: Ip1,Ip2,K, It
+            COMPLEX(DP)::TMP
             RES=C_ZERO
             S=C_ZERO
             IF ( .NOT. PRESENT(theta_s)) THEN
@@ -1389,10 +1390,9 @@ CONTAINS
                         F(:,0,2)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,0),FT(2),a(:,0))
                         F(:,1,2)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,1),FT(2),a(:,1))
 
-!                        F(:,0,1)=F(:,0,1)+LOG(abs(ThetaNs(:,It)-ThetaNr(:,It)))*&
-!                                FT(1)%CORR_MULT*R_TWO
+#ifdef corr
                          F(:,0,1)=F(:,0,1)+FT(1)%CORR_MULT*&
-                                 &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),R_ZERO )  
+                                 &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),R_ZERO )
                          IF (theta_r(2)<PI/9.0_DP) THEN
                              F(:,1,1)=F(:,1,1)+FT(1)%CORR_MULT*&
                                      &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),&
@@ -1404,16 +1404,18 @@ CONTAINS
                                         &SIN(SUM(theta_r)/R_TWO)**2)  
                          ENDIF
 #endif
+#endif
                         F0(:,1)=R_TWO*(F(:,0,1)-F(:,1,1)) 
                         F0(:,2)=R_TWO*(F(:,0,2)-F(:,1,2)) 
                         S(1)=S(1)+SUM(F0(:,1)*W(:,It))
                         S(2)=S(2)+SUM(F0(:,2)*W(:,It))
             ENDDO
             RES=S
+#ifdef corr
             IF (.NOT. PRESENT(theta_s)) THEN
                 IF (theta_r(2)<PI/9.0_DP) THEN
                     RES(1)=RES(1)+FT(1)%CORR_MULT*R_TWO*&
-                            INTEGRATE_THETA_THETA_POLAR2(&
+                            INTEGRATE_THETA_THETA_POLAR(&
                             theta_r(1), theta_r(2),&
                             theta_r(1), theta_r(2), R_ZERO,&
                             SIN ((phi_r(2)-phi_r(1))/R_TWO) )   
@@ -1434,6 +1436,7 @@ CONTAINS
                 RES(1)=RES(1)-FT(1)%CORR_MULT*R_TWO*&
                         INT_LOG_SINGL_NEXT(theta_s(1),theta_s(2),theta_r(2))
             ENDIF
+#endif
         ENDFUNCTION
 
         PURE FUNCTION INT_LOG_SINGL_MATCH(d) RESULT(RES)

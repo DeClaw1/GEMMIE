@@ -224,8 +224,8 @@ PROGRAM TEST
         CALL CALCULATE_A2A(anomaly,bkg,IE_OP)
         CALL LOGGER("INTEGRATION IS DONE")
         CALL LOGGER_ERROR("END TEST TIME")
-        PRINT*, IE_OP%G(1,1,1,1,1,1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
-        PRINT*, IE_OP%G(1,1,90,90,1,1)/Earth_Radius**2/GRID%dphi/GRID%dphi
+!        PRINT*, IE_OP%G(1,1,1,1,1,1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
+!        PRINT*, IE_OP%G(1,1,90,90,1,1)/Earth_Radius**2/GRID%dphi/GRID%dphi
         STOP
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "GTT_D_TMP_9_NF2.bin") 
      !   DO I=1,179

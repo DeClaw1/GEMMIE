@@ -287,7 +287,7 @@ CONTAINS
                 DO Itheta_s=1, GRID%Ntheta
 #else
         DO Iphi=1,1!GRID%Ntheta
-            DO Itheta_r=1,90,89!GRID%Ntheta
+            DO Itheta_r=1,90,1!GRID%Ntheta
                 DO Itheta_s=Itheta_r, Itheta_r !GRID%Ntheta
 #endif
                     I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
@@ -628,13 +628,11 @@ CONTAINS
         ENDIF
         
         !RES=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
-        PRINT*, ABS(S_PHI_THETA2(2)/S_THETA_THETA(1))
-        PRINT*, ABS(S_PHI_PHI(2)/S_THETA_THETA(1))
-        PRINT*, ABS(S_PHI_2(2)/S_THETA_THETA(1))
-        PRINT*, S_THETA_THETA(1)
-        PRINT*, "G_phi_phi:", S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
-        PRINT*, "G_theta_theta:", S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
+        TMP1(1)=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
+        TMP1(2)=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
         RES=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
+
+        PRINT '(4ES20.10E3)', TMP1
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_DOUBLE_C(TF, TABLE, Nphi, Ntheta_s, Ntheta_r,&
