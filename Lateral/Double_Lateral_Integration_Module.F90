@@ -282,11 +282,11 @@ CONTAINS
         KK=0
 #define testing
 #ifndef testing
-        DO Iphi=1,GRID%Nphi
+        DO Iphi=1,1,GRID%Nphi
             DO Itheta_r=1,GRID%Ntheta
                 DO Itheta_s=1, GRID%Ntheta
 #else
-        DO Iphi=1,1!GRID%Ntheta
+        DO Iphi=1,GRID%Nphi, 1
             DO Itheta_r=1,1,1!GRID%Ntheta
                 DO Itheta_s=Itheta_r, Itheta_r !GRID%Ntheta
 #endif
@@ -317,12 +317,16 @@ CONTAINS
 #ifndef no_num
                         J=CHOOSE_QUADRATURE_ORDER2(Iphi, Itheta_s, Itheta_r, TABLE%DIST(Itheta_s,Itheta_r,Iphi))
                         !J=J(TABLE%dist,...)
+#define no_cache
+#ifndef no_cache
                         IF (Iphi==1 .AND. Itheta_r==Itheta_s) THEN
+#endif
                             G(Itheta_s,Itheta_r,Iphi)= CALCULATE_G_THETA_THETA_DOUBLE(&
                                     &TF,TABLE,Iphi-1,GRID%dphi,&
                                     &GRID%thetas(Itheta_s-1:Itheta_s),&
                                     &GRID%thetas(Itheta_r-1:Itheta_r),&
                                     &Ng_s,Ng_r)
+#ifndef no_cache
                         ELSE
 #ifdef check_num2
                             tmp1 = CALCULATE_G_THETA_THETA_DOUBLE(&
@@ -344,6 +348,7 @@ CONTAINS
 #endif
                         ENDIF
                             KK=KK+1
+#endif
 #endif
                     CASE (1:)
                         J=TABLE%Ny1-I+1
@@ -598,6 +603,10 @@ CONTAINS
                     & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
 
                 S_PHI_THETA2=S_PHI_THETA2+TMP0*SIN(Y(I1,I2))*W(I1,I2)
+
+        !        TMP0=INTEGRATE_ALONG_PHI_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+        !                & X(I1,I2), Y(I1,I2),phi_s,theta_s,Ng_s )
+        !        TMP2=TMP2+TMP0*SIN(Y(I1,I2))*W(I1,I2)
             ENDDO
         ENDDO
 
@@ -605,42 +614,42 @@ CONTAINS
         CALL GET_GAUSS_WEIGHTS_NODES(&
             &theta_r(1),theta_r(2),Theta,WT)
 
-        S_PHI_2=C_ZERO
 
-        DO I1=1,Ng_s
-
-            TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                & phi_r, theta_s, Theta(I1), Ng_s)
-            S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
-
-        ENDDO
-
-        IF (ALL(theta_s==theta_r) .AND. Nphi==0 ) THEN
-            S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
-                & phi_r, theta_r, Ng_s)
-        ELSEIF (theta_s(2)==theta_r(1) .AND. Nphi==0) THEN
-            S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
-                & phi_r, theta_r, Ng_s, theta_s)
-        ELSE
-            S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
-                & phi_r, theta_r, phi_s, theta_s,Ng_s)
-        ENDIF
+        S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
+            & phi_r, phi_s, theta_r, theta_s, Ng_s)
 
         IF (ALL(theta_s==theta_r) .AND. Nphi==0 ) THEN
             S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
                 & phi_r, theta_s, theta_r, Ng_s)
-        ELSEIF (ALL(theta_s==theta_r) .AND. Nphi==1) THEN
+            S_PHI_2=C_ZERO
+
+            DO I1=1,Ng_s
+
+                TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
+                    & phi_r, theta_s, Theta(I1), Ng_s)
+                S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
+
+            ENDDO
+        ELSE
             S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
                 & phi_r, theta_s, theta_r, Ng_s, phi_s)
-        ELSE
 
-            S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),[.FALSE., .FALSE.],TABLE,&
-                & phi_r, theta_r, phi_s, theta_s,Ng_s)
+            S_PHI_2=C_ZERO
+
+            DO I1=1,Ng_s
+
+                TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
+                    & phi_r, theta_s, Theta(I1), Ng_s, phi_s)
+                S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
+
+            ENDDO
         ENDIF
 
         !RES=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
         TMP1(1)=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
         TMP1(2)=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
+        !TMP1(2)=S_PHI_THETA2(2)+TMP2(2)+S_THETA_THETA(1)
+ !       TMP1(2)=S_THETA_THETA(1)
         RES=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
 
 
@@ -648,11 +657,11 @@ CONTAINS
         !  PRINT*, S_PHI_2(1)!/TMP1(1)
         !  PRINT*, S_THETA_THETA(2)/TMP1(1)
 
-        PRINT*, S_PHI_THETA2(2) / TMP1(2)
-        PRINT*, S_PHI_PHI(2) / TMP1(2)
-        PRINT*, S_PHI_2(2) / TMP1(2)
-        PRINT*, S_THETA_THETA(1)
+     !   PRINT*, S_PHI_THETA2(2) / TMP1(2)
+     !   PRINT*, TMP2(2) / TMP1(2)
+     !   PRINT*, S_THETA_THETA(1) / TMP1(2)
 
+!        PRINT*, S_PHI_PHI(2)+S_PHI_2(2), TMP2(2)
         PRINT '(4ES20.10E3)', TMP1
     CONTAINS 
         ELEMENTAL   FUNCTION SIN_LOG_SIN(X) RESULT(RES)
