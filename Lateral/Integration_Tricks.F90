@@ -184,7 +184,7 @@ CONTAINS
                 RES=-q*(A2*q+A1)+A0
             A1=R_ZERO
             A2=R_ZERO
-            IF (q1>=R_ZERO) THEN
+            IF (q1>R_ZERO) THEN
                 A1=CALC_A1(x1, x2, y1, y2, q1)
                 A2=CALC_A2(x1, x2, y1, y2, q1)
             ENDIF
@@ -239,6 +239,7 @@ CONTAINS
             REAL(DP) :: log_r_x2y1
             REAL(DP) :: log_r_x2y2
             log_r_x1y1=LOG_DIST(x1, y1, q)
+!            PRINT*,x1, y2, q
             log_r_x1y2=LOG_DIST(x1, y2, q)
             log_r_x2y1=LOG_DIST(x2, y1, q)
             log_r_x2y2=LOG_DIST(x2, y2, q)

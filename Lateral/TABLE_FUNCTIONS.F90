@@ -1230,6 +1230,10 @@ CONTAINS
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1), phi_s(2),&
                     PhiNs, PhiNr, W)
                 phi_tmp=phi_s
+            ELSEIF( ALL(phi_r==phi_s)) THEN
+                CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1), phi_s(2),&
+                    PhiNs, PhiNr, W)
+                phi_tmp=phi_s
             ELSE
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1), phi_s(2), phi_r(1),&
                     phi_r(2), PhiNs, PhiNr, W)
@@ -1658,7 +1662,7 @@ CONTAINS
                     ALPHA(Ip2,Ip1)=SIN (ABS((phi_s(Ip2)-phi_r(Ip1)))/R_TWO)
                 ENDDO
             ENDDO
-            IF ( ALL(theta_r==theta_s) .AND. (theta_s(1)==R_ZERO .OR. ALL(phi_s==phi_r)) ) THEN 
+            IF ( ALL(theta_r==theta_s) ) THEN ! .AND. (theta_s(1)==R_ZERO .OR. ALL(phi_s==phi_r)) ) THEN 
                 CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
                     ThetaNs, ThetaNr, W)
                 theta_tmp=theta_s
@@ -1671,7 +1675,7 @@ CONTAINS
             IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
                 ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
             ENDIF
-!#define corr
+#define corr
             DO It=1, Ktheta
                 DO Ip1=1,2
                     DO Ip2=1,2
