@@ -153,7 +153,6 @@ CONTAINS
 #endif
                 STOP
 #endif
-
 #ifdef validate_spline
                 CALL VALIDATE_SPLINE(IE_OP%GR_TABLE,IE_LP,"GP_VAL.dat")
                 PRINT*, "????"

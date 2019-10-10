@@ -13,6 +13,16 @@ CONTAINS
         RES=LOG(((x-y)/R_TWO)**2+x*y*A**2)
     ENDFUNCTION
 
+    ELEMENTAL FUNCTION THETA_THETA_POLAR_CORR_DERIV(x,y,t) RESULT(RES)
+        REAL(DP), INTENT(IN)::x, y, t
+        REAL(DP) ::RES
+        RES=R_ZERO
+        IF (t<R_ZERO) RETURN
+        RES=((4.0_DP*t**2-2.0_DP)*x*y+2.0_DP*x**2)/(y*(y+(4.0_DP*t**2-2.0_DP)*x)+x**2)
+    ENDFUNCTION
+
+
+
     ELEMENTAL FUNCTION LOG_CORR_LIN(x,y,q) RESULT(RES)
         REAL(DP), INTENT(IN)::x,y, q
         REAL(DP) ::RES
@@ -20,7 +30,7 @@ CONTAINS
         IF (q<0) RETURN
         RES=LOG ( (x-y)**2/4.0_DP+q**2)
     ENDFUNCTION
-#define terms_8
+#define terms_4
     ELEMENTAL FUNCTION LOG_CORR_SIN(x,y,q) RESULT(RES)
         REAL(DP), INTENT(IN)::x,y, q
         REAL(DP) ::RES
@@ -143,6 +153,66 @@ CONTAINS
                 Q2=Q2+y1**2*  LOG((y1**2+C*x1*y1+x1**2)/(y1**2+C*x2*y1+x2**2))
         ENDFUNCTION
     ENDFUNCTION
+
+
+    FUNCTION INTEGRATE_THETA_THETA_POLAR_DERIV(x1,x2,y1,y2,t) RESULT(RES)
+        REAL(DP), INTENT(IN):: x1, x2, y1, y2, t
+        REAL(DP) :: RES
+        REAL(DP) ::A0, A1, A2
+        RES=R_ZERO
+        IF (t<R_ZERO) RETURN
+
+        A2=CALC_A2(x1,x2,y1,y2,t)
+        A0=-A2/R_TWO+(x2-x1)*(y2-y1)
+        A1=R_ZERO
+        if (t>R_ZERO) A1=CALC_A1(x1,x2,y1,y2,t)
+        RES=t*(A2*t+A1)+A0
+
+        CONTAINS
+            FUNCTION CALC_A2(x1,x2,y1,y2,t) RESULT(A2)
+                REAL(DP), INTENT(IN):: x1, x2, y1, y2, t
+                REAL(DP) :: A2
+                REAL(DP) ::q
+                A2=R_ZERO
+                q=4.0_DP*t**2-2.0_DP
+                IF (y2/=x2) A2=A2+(y2**2-x2**2)*LOG(y2**2+q*x2*y2+x2**2)
+                IF (y2/=x1) A2=A2+(x1**2-y2**2)*LOG(y2**2+q*x1*y2+x1**2)
+                IF (y1/=x2) A2=A2+(x2**2-y1**2)*LOG(y1**2+q*x2*y1+x2**2)
+                IF (y1/=x1) A2=A2+(y1**2-x1**2)*LOG(y1**2+q*x1*y1+x1**2)
+                A2=-A2
+            ENDFUNCTION
+
+            FUNCTION CALC_A1(x1,x2,y1,y2,t) RESULT(A1)
+                REAL(DP), INTENT(IN):: x1, x2, y1, y2, t
+                REAL(DP) ::A1
+                REAL(DP) :: B, B2
+                A1=R_ZERO
+                B=SQRT(R_ONE-t**2)
+                B2=R_TWO*B*(t**2+R_ONE)
+
+                IF (y2/=0) A1=A1+y2**2*ATAN((B2*t*(x2-x1)*y2)/(y2*((t**2*(t**2*(4.0_DP*t**2&
+                    &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*y2+&
+                    (2.0_DP*B**2*t**2-B**2)*x2+(2.0_DP*B**2*t**2-B**2)*x1)+B**2*x1*x2))
+
+                IF (x2/=0) A1=A1-x2**2*ATAN((B2*t*(y2-y1)*x2)/(x2*((t**2*(t**2*(4.0_DP*t**2&
+                    &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*x2+&
+                    (2.0_DP*B**2*t**2-B**2)*y1+(2.0_DP*B**2*t**2-B**2)*y2)+B**2*y2*y1))
+
+                IF (y1/=0) A1=A1-y1**2*ATAN((B2*t*(x2-x1)*y1)/(y1*((t**2*(t**2*(4.0_DP*t**2&
+                    &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*y1+&
+                    (2.0_DP*B**2*t**2-B**2)*x2+(2.0_DP*B**2*t**2-B**2)*x1)+B**2*x1*x2))
+
+                IF (x1/=0) A1=A1+x1**2*ATAN((B2*t*(y2-y1)*x1)/(x1*((t**2*(t**2*(4.0_DP*t**2&
+                    &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*x1+&
+                    (2.0_DP*B**2*t**2-B**2)*y1+(2.0_DP*B**2*t**2-B**2)*y2)+B**2*y2*y1))
+
+                A1=A1*B*R_TWO
+
+            ENDFUNCTION
+
+
+
+        ENDFUNCTION
 
 
     FUNCTION INTEGRATE_LOG_CORR_LIN(x1,x2,y1,y2,q,q1) RESULT(RES)

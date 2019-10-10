@@ -59,6 +59,7 @@ MODULE  TABLE_FUNCTIONS
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_NC
 !        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_NC
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_NC2
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_DERIV_NC3
     ENDINTERFACE
     
 
@@ -1724,6 +1725,69 @@ CONTAINS
                     theta_s(1),  theta_s(2),&
                     theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
             ENDIF
+#undef corr
+#endif
+        ENDFUNCTION
+
+        FUNCTION INTEGRATE_ALONG_THETA_THETA_DERIV_NC3(FT,TABLE,phi_s,phi_r, theta_s,&
+                theta_r, Ktheta) RESULT(RES)
+            TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
+            TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+            REAL(DP),INTENT(IN)::phi_s, phi_r, theta_s(2), theta_r(2)
+            INTEGER,INTENT(IN)::Ktheta
+            COMPLEX(DP)::RES(SIZE(FT))
+            REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
+            REAL(DP)::a(Ktheta), c(Ktheta)
+            COMPLEX(DP)::F(Ktheta, SIZE(FT))
+            COMPLEX(DP) ::S(SIZE(FT))
+            INTEGER :: Itheta_s, II(Ktheta)
+            INTEGER :: K, It
+            REAL(DP)::theta_tmp(2),ALPHA
+            RES=C_ZERO
+            S=C_ZERO
+
+            ALPHA=SIN (ABS(phi_s-phi_r)/R_TWO)
+
+            IF ( ALL(theta_r==theta_s) ) THEN  
+                CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
+                    ThetaNs, ThetaNr, W)
+                theta_tmp=theta_s
+            ELSE
+                CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2), theta_r(1),&
+                    theta_r(2), ThetaNs, ThetaNr, W)
+                theta_tmp=theta_r
+            ENDIF
+            
+            IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
+                ALPHA=-R_ONE
+            ENDIF
+!#define corr
+            DO It=1, Ktheta
+                     a=GET_ANGLE_SIN_HALF( ThetaNr(:,It), ThetaNs(:,It), phi_s, phi_r )
+                     c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(ThetaNr(:,It),ThetaNs(:,It),&
+                         phi_r,phi_s)/a/R_TWO*COS(ThetaNs(:,It))*SIN(ThetaNr(:,It))
+                     II=GET_POSITION_X(a, TABLE)
+                        F(:,1)=&
+                            &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(1),a)
+                        F(:,1)=F(:,1)*c
+#ifdef corr
+                        F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
+                            &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
+#endif                  
+                        F(:,2)=&
+                            &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(2),a)
+                        F(:,2)=F(:,2)*c
+
+
+                S(1)=S(1)+SUM(F(:,1)*W(:,It))
+                S(2)=S(2)+SUM(F(:,2)*W(:,It))
+            ENDDO
+            RES=S
+#ifdef corr            
+            RES(1)=RES(1)-FT(1)%CORR_MULT*&
+                INTEGRATE_THETA_THETA_POLAR_DERIV(&
+                theta_s(1),  theta_s(2),&
+                theta_tmp(1), theta_tmp(2), ALPHA)
 #endif
         ENDFUNCTION
 
@@ -1823,8 +1887,8 @@ CONTAINS
             ENDDO
             max_sin=SQRT((R_ONE-M1)/R_TWO)*1.001_DP
             IF (PRESENT(dist)) THEN
-                DISTANCES=-DIM(DISTANCES,R_ONE)/R_TWO
-                WHERE( DISTANCES>dmin/R_TWO)
+                DISTANCES=(R_ONE-DISTANCES)/R_TWO
+                WHERE( DISTANCES>R_ZERO)
                     DISTANCES=SQRT(DISTANCES)
                 ELSEWHERE
                     DISTANCES=R_ZERO

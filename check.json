@@ -1,0 +1,61 @@
+
+{
+    "Save Solution":true, 
+    "Load Solution":true, 
+    "Solve Equation":true, 
+    "Recalculate Fields":true, 
+    "Save all output":true, 
+    "IE solver output":".", 
+    "IE solver input":".", 
+    "EM output":".",
+
+    "Computational Parameters":[
+        {
+            "N":200000,
+            "Switch":0.5,
+            "Nr":[4, 4, 4],
+            "Ns":[32, 10, 8]
+        }
+    ],
+
+
+    "Optimal parameters ?":
+        {
+            "N":200000,
+            "Switch":0.5,
+            "Nr":[4, 4, 4],
+            "Ns":[32, 10, 8]
+        }
+
+
+
+    "Model Radius":6371200,
+    "Periods":[3600],
+
+    "Anomaly":{
+        "Globe":true,   
+        "Nphi"      : 360,
+        "Ntheta"    : 180,
+        "Nr"        : 1,
+        "dphi"      : 1,
+        "Thetas"        : [1],
+        "rdepths"   :[ 0.000000000000000, 
+            1000.000000000000000 
+        ],
+        "Conductivity": "test_global.dat" 
+    }
+    ,
+
+    "FGMRES":{
+        "OuterBufferSize": 50,
+        "InnerBufferSize": 50,
+        "MaxRestart":300,
+        "Tolerance":1e-8
+    },
+
+    "Background":{ 
+        "Conductivity":[    1, 1
+            ],
+            "Thickness":[ 10000 ]
+    }
+}
