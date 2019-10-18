@@ -49,21 +49,22 @@ MODULE  TABLE_FUNCTIONS
     ENDINTERFACE
 
     INTERFACE INTEGRATE_ALONG_PHI_PHI_FUNCTION
-        MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NC
-     !   MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC
+!        MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NC
+        !   MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC
         MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2
         MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC3
     ENDINTERFACE
 
     INTERFACE INTEGRATE_ALONG_THETA_THETA_FUNCTION
-        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_NC
-!        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_NC
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_NC2
-        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_DERIV_NC3
-    ENDINTERFACE
-    
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2
 
-    INTEGER,         PARAMETER :: X_CHANGE_POW=4
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_DERIV_NC3
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_DERIV_C3
+    ENDINTERFACE
+
+
+    INTEGER,         PARAMETER :: X_CHANGE_POW=1
     REAL(DP), PUBLIC, PARAMETER::X_CHANGE=R_TWO**(-X_CHANGE_POW)
 
     INTEGER,           PARAMETER::STEP_POW=32 !IT IS SAFER  NOT TO INCREASE!!!
@@ -72,6 +73,10 @@ MODULE  TABLE_FUNCTIONS
     REAL(DP), PUBLIC,  PARAMETER::LOG_GEOM_STEP=LOG(R_TWO)/STEP_POW
     REAL(DP), PUBLIC, PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
     REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG=R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
+
+    REAL(DP), PARAMETER ::SCALE_B0=R_ONE-R_TWO**(-7)
+
+    REAL(DP), PUBLIC, PROTECTED ::min_x(6)=10
 
     INTEGER,PARAMETER:: GAUSS_N_S_MAX=512
     INTEGER,PARAMETER:: GAUSS_N_R_MAX=32
@@ -124,7 +129,6 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: TABLE_STRUCTURE, GREEN_SCALARS_TABLE_TYPE, TABLE_FUNCTION
     PUBLIC :: CREATE_TABLE_STRUCTURE, PREPARE_GREENS_SCALARS_TABLE
 
-    PUBLIC :: PREPARE_MAPPER
     PUBLIC :: REAL_FUNC, COMPLEX_FUNC
 
     PUBLIC :: SERIES_TO_TABLE_FUNC
@@ -138,6 +142,8 @@ MODULE  TABLE_FUNCTIONS
 
     PUBLIC::REAL_ZERO_CONST
     PUBLIC :: DUMP_SCALAR, VALIDATE_SPLINE
+
+
 CONTAINS
 
     FUNCTION PREPARE_GREENS_SCALARS_TABLE(GRID,s, N, N_I1, N_I2, NG,    Ng_s, Ng_r, m_y) RESULT(GR_TABLE)
@@ -183,7 +189,7 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
         REAL(DP), INTENT(IN), OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
-        REAL(DP) :: tmp,d0
+        REAL(DP) :: tmp,d0, b0
         REAL(DP) :: u1, u2
         INTEGER::counts(3)
         INTEGER::I,K
@@ -199,7 +205,7 @@ CONTAINS
         IF (PRESENT(m_y)) TABLE%max_y=m_y
 
         CALL PREPARE_MAPPER(GRID,TABLE%MAPPER, TABLE%g(2) , TABLE%min_y1,&
-            & TABLE%min_y2, TABLE%max_x, counts, TABLE%dist)
+            & TABLE%min_y2, TABLE%max_x, b0, counts, TABLE%dist)
 
         TABLE%g(1)=GEOM_STEP
         TABLE%g(3)=TABLE%g(2)
@@ -212,14 +218,23 @@ CONTAINS
 
 
         !TABLE%min_x0=GET_FIRST_NODE(s, Ng_s1, Ng_r1, GRID%dphi, MINVAL(GRID%Dtheta) )
-        TABLE%min_x0=GET_FIRST_NODE(s, 512, 512, GRID%dphi, MINVAL(GRID%Dtheta) )
+      !  TABLE%min_x0=GET_FIRST_NODE(s, 512, 512, GRID%dphi, MINVAL(GRID%Dtheta) )
         
-     !   CALL CREATE_INTERVALS_SIN_POW2(TABLE)
+      TABLE%min_x0=1d-10
+
+
+        !   CALL CREATE_INTERVALS_SIN_POW2(TABLE)
         CALL CREATE_INTERVALS_SIN(TABLE%min_x0,   TABLE%X,TABLE%g(1),TABLE%max_x)
 
+!#define use_d_max
+#ifndef use_d_max
 
-        CALL CREATE_INTERVALS_COS(TABLE%min_y1, TABLE%g(2),TABLE%max_y,TABLE%Y1)
-        CALL CREATE_INTERVALS_COS(TABLE%min_y2, TABLE%g(3),TABLE%max_y,TABLE%Y2)
+        CALL CREATE_INTERVALS_COS(TABLE%min_y1, TABLE%g(2), TABLE%max_y,TABLE%Y1)
+        CALL CREATE_INTERVALS_COS(TABLE%min_y2, TABLE%g(3), TABLE%max_y,TABLE%Y2)
+#else
+        CALL CREATE_INTERVALS_COS2(TABLE%min_y1, TABLE%g(2),b0, TABLE%max_y,TABLE%Y1, TABLE%Y2)
+#endif
+
 
         TABLE%Nx=SIZE(TABLE%X)-1
         TABLE%Ny1=SIZE(TABLE%Y1)-1
@@ -227,6 +242,7 @@ CONTAINS
 
         TABLE%Mx=MAX_ORDER_X
         TABLE%My=MAX_ORDER_Y
+
 
 
         CALL LOGGER("******************* TABLE PARAMETERS ************");
@@ -241,6 +257,7 @@ CONTAINS
         tmp=counts(1)/REAL(SUM(counts))
         CALL PRINT_CALC_NUMBER("NUMERICAL INTEGRATION PORTION:   ", tmp)
 
+!        STOP "TEST"
         IF (ALLOCATED(TABLE%C_X)) DEALLOCATE(TABLE%C_X)
         IF (ALLOCATED(TABLE%C_Y1)) DEALLOCATE(TABLE%C_Y1)
         IF (ALLOCATED(TABLE%C_Y2)) DEALLOCATE(TABLE%C_Y2)
@@ -271,6 +288,9 @@ CONTAINS
         DO I=0,TABLE%Ny2-1
             TABLE%C_Y2(:,:,I)=PROCESS_LEG_POLS_TYPE1(TABLE%Y2(I),TABLE%Y2(I+1),N,TABLE%My)
         ENDDO
+        u2=R_ONE-R_TWO*TABLE%X(TABLE%Nx-1)**2
+        u1=R_ONE-R_TWO*TABLE%X(TABLE%Nx)**2
+        TABLE%C_F3(:,:)=PROCESS_LEG_POLS_TYPE1_QP(u1,u2,N,MAX_ORDER_SIN_COS)
 #else
         DO I=0,TABLE%Ny1-1
             TABLE%C_Y1(:,:,I)=PROCESS_LEG_POLS_TYPE1_QP(TABLE%Y1(I),TABLE%Y1(I+1),N,TABLE%My)
@@ -508,11 +528,11 @@ CONTAINS
                     ENDIF
                 ENDDO
                 IF (MAX_ORDER_Y>5) THEN
-                    GR_TABLE%TF(Itf)%F_cos1(MAX_ORDER_Y,0)=C_ZERO
-                    GR_TABLE%TF(Itf)%F_cos2(MAX_ORDER_Y,0)=C_ZERO
+                   GR_TABLE%TF(Itf)%F_cos1(MAX_ORDER_Y,0)=C_ZERO
+                   GR_TABLE%TF(Itf)%F_cos2(MAX_ORDER_Y,0)=C_ZERO
 
-                    GR_TABLE%TF(Itf)%F_cos1(MAX_ORDER_Y,GR_TABLE%TABLE%Ny1-1)=C_ZERO
-                    GR_TABLE%TF(Itf)%F_cos2(MAX_ORDER_Y,GR_TABLE%TABLE%Ny2-1)=C_ZERO
+                   GR_TABLE%TF(Itf)%F_cos1(MAX_ORDER_Y,GR_TABLE%TABLE%Ny1-1)=C_ZERO
+                   GR_TABLE%TF(Itf)%F_cos2(MAX_ORDER_Y,GR_TABLE%TABLE%Ny2-1)=C_ZERO
                 ENDIF
 
                 CALL FIT_BY_LEG_BASED_SPLINE(Y1, GR_TABLE%TABLE%Ny1, MAX_ORDER_Y,  GR_TABLE%TF(Itf)%F_cos1)
@@ -521,7 +541,7 @@ CONTAINS
                 CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, GR_TABLE%TF(Itf))
             END ASSOCIATE
         ENDSUBROUTINE
-!#define no_func
+        !#define no_func
         SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname)
             USE IO_UTILITIES 
             TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
@@ -533,16 +553,16 @@ CONTAINS
             COMPLEX(DP)::v1(NN),v2(NN)
             U=OPEN_FOR_WRITE(".",fname)
             !s=(GR_TABLE%TABLE%X(GR_TABLE%TABLE%Nx)-GR_TABLE%TABLE%X(0)*(R_ONE+1d-10))/NN
-            s=(4d-2)/NN
+            s=1d0/NN
             !x=[(GR_TABLE%TABLE%X(0)*(R_ONE+1d-10)+s*I,I=0,NN-1)]
-            x=[(1d-20+s*I,I=0,NN-1)]
+            x=[(1d-10+s*I,I=0,NN-1)]
 
             J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
-            v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-            !v2=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+            !v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+            v2=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
             DO I=1,NN
-!                CALL POSITION_VALIDATION(x(I),GR_TABLE%TABLE)
-                WRITE(UNIT=U,FMT='(5ES20.10E3)') x(I), v1(I)
+                !                CALL POSITION_VALIDATION(x(I),GR_TABLE%TABLE)
+                WRITE(UNIT=U,FMT='(5ES20.10E3)') x(I), v2(I)
             ENDDO
             CLOSE(U)
         ENDSUBROUTINE
@@ -931,6 +951,7 @@ CONTAINS
 
                 a=GET_ANGLE_SIN_HALF(theta_r,Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))
 
+                min_x(1)=MIN(min_x(1), MINVAL(a))
 #ifndef fast_calc
                 II=GET_POSITION_ALL(a,TABLE)
 #else
@@ -965,7 +986,7 @@ CONTAINS
             RES=S
         ENDFUNCTION
 
-!#define use_elliptic
+        !#define use_elliptic
 
         FUNCTION INTEGRATE_ALONG_PHI_FUNCTION_NC(FT,DER_MASK,TABLE,phi_r,theta_r,phi_s,theta_s,Kphi) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
@@ -1000,7 +1021,7 @@ CONTAINS
 #endif
 
             DO I=1,2
-                
+
                 IF (theta_s(I)==R_ZERO) THEN
                     S(:,I)=C_ZERO
                     CYCLE
@@ -1043,7 +1064,7 @@ CONTAINS
         ENDFUNCTION
 
         FUNCTION INTEGRATE_ALONG_PHI_PHI_FUNCTION_NC(FT,DER_MASK,TABLE,phi_r,theta_r,&
-                    phi_s,theta_s,Kphi) RESULT(RES)
+                phi_s,theta_s,Kphi) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
             LOGICAL, INTENT(IN)::DER_MASK(:)
             TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -1065,9 +1086,9 @@ CONTAINS
                 CALL GET_GAUSS_WEIGHTS_NODES_2D_POLAR(phi0,phi0,phi_s(1),phi_s(2),&
                     phi_r(1),phi_r(2),Kphi/2,Kphi/2,PhiNs,PhiNr,W)
             ELSE
-               CALL GET_GAUSS_WEIGHTS_NODES(&
-                   phi_s(1),phi_s(2),&
-                   phi_r(1),phi_r(2),PhiNs,PhiNr,W)
+                CALL GET_GAUSS_WEIGHTS_NODES(&
+                    phi_s(1),phi_s(2),&
+                    phi_r(1),phi_r(2),PhiNs,PhiNr,W)
             ENDIF
 
             DO Ip=1, Kphi
@@ -1133,7 +1154,7 @@ CONTAINS
         ENDFUNCTION
 
         FUNCTION INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC(FT,TABLE,phi_r,&
-                    &theta_r,Kphi, phi_s) RESULT(RES)
+                &theta_r,Kphi, phi_s) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
             TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
             REAL(DP), INTENT(IN)::phi_r(2), theta_r(2)
@@ -1151,22 +1172,22 @@ CONTAINS
             S=C_ZERO
             IF ( .NOT. PRESENT(phi_s)) THEN
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_r(1), phi_r(2),&
-                        PhiNs, PhiNr, W)
+                    PhiNs, PhiNr, W)
             ELSE
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_r(1), phi_r(2), phi_s(1),&
-                        phi_s(2), PhiNs, PhiNr, W)
+                    phi_s(2), PhiNs, PhiNr, W)
             ENDIF
 
             DO Ip=1, Kphi
 
                 a(:,0)=GET_ANGLE_SIN_HALF(theta_r(1),theta_r(1),&
-                        PhiNs(:,Ip),PhiNr(:,Ip))
+                    PhiNs(:,Ip),PhiNr(:,Ip))
 
                 a(:,1)=GET_ANGLE_SIN_HALF(theta_r(2),theta_r(2),&
-                        PhiNs(:,Ip),PhiNr(:,Ip))
+                    PhiNs(:,Ip),PhiNr(:,Ip))
 
                 a(:,2)=GET_ANGLE_SIN_HALF(theta_r(1),theta_r(2),&
-                        PhiNs(:,Ip),PhiNr(:,Ip))
+                    PhiNs(:,Ip),PhiNr(:,Ip))
 
                 II=GET_POSITION_X(a,TABLE)
 
@@ -1175,37 +1196,37 @@ CONTAINS
                 DO K=1, 2
 
                     F(:, 0, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,0)&
-                            , FT(K), a(:,0))
+                        , FT(K), a(:,0))
 
                     F(:, 1, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,1)&
-                            , FT(K), a(:,1))
+                        , FT(K), a(:,1))
 
                     F(:, 2, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,2)&
-                            , FT(K), a(:,2))
+                        , FT(K), a(:,2))
 
                 ENDDO
 
                 F(:,0,1)=F(:,0,1)+LOG(abs(PhiNs(:,Ip)-PhiNr(:,Ip)))*&
-                        FT(1)%CORR_MULT*R_TWO
+                    FT(1)%CORR_MULT*R_TWO
                 F(:,1,1)=F(:,1,1)+LOG(abs(PhiNs(:,Ip)-PhiNr(:,Ip)))*&
-                        FT(1)%CORR_MULT*R_TWO
+                    FT(1)%CORR_MULT*R_TWO
 
                 DO K=1, 2 
                     F0(:,K)=F(:,0,K)*SIN(theta_r(1))**2&
-                            +F(:,1,K)*SIN(theta_r(2))**2&
-                            -R_TWO*F(:,2,K)*SIN(theta_r(1))*SIN(theta_r(2))
+                        +F(:,1,K)*SIN(theta_r(2))**2&
+                        -R_TWO*F(:,2,K)*SIN(theta_r(1))*SIN(theta_r(2))
                     S(K)=S(K)+SUM(F0(:,K)*W(:,Ip))
                 ENDDO
             ENDDO
             RES=S
             IF (.NOT. PRESENT(phi_s)) THEN
                 RES(1)=RES(1)-FT(1)%CORR_MULT*&
-                        INT_LOG_SINGL_MATCH(phi_r(2)-phi_r(1))&
-                        *(SIN(theta_r(1))**2+SIN(theta_r(2))**2)
+                    INT_LOG_SINGL_MATCH(phi_r(2)-phi_r(1))&
+                    *(SIN(theta_r(1))**2+SIN(theta_r(2))**2)
             ELSE
                 RES(1)=RES(1)-FT(1)%CORR_MULT*&
-                        INT_LOG_SINGL_NEXT(phi_r(1),phi_r(2),phi_s(2))&
-                        *(SIN(theta_r(1))**2+SIN(theta_r(2))**2)
+                    INT_LOG_SINGL_NEXT(phi_r(1),phi_r(2),phi_s(2))&
+                    *(SIN(theta_r(1))**2+SIN(theta_r(2))**2)
             ENDIF
         ENDFUNCTION
 
@@ -1240,7 +1261,7 @@ CONTAINS
                     phi_r(2), PhiNs, PhiNr, W)
                 phi_tmp=phi_r
             ENDIF
-            
+
 
             DO Ip=1, Kphi
                 DO It1=0,1
@@ -1249,6 +1270,7 @@ CONTAINS
                             PhiNs(:,Ip),PhiNr(:,Ip))
                         IF (theta_s(It2)/=0 .OR. theta_r(It1)/=0 ) THEN
                             II(:,It2,It1)=GET_POSITION_X(a(:,It2,It1),TABLE)
+                            min_x(2)=MIN(min_x(2), MINVAL(a(:,It2,It1)))
                         ELSE
                             II(:,It2,It1)=0
                         ENDIF
@@ -1260,7 +1282,7 @@ CONTAINS
                         ENDIF
                     ENDDO
                 ENDDO
-              
+
 
                 F=C_ZERO
                 DO K=1, 2
@@ -1360,6 +1382,7 @@ CONTAINS
                         PhiNs(:,Ip),PhiNr(:,Ip))
                     IF (theta_s(It1)/=0 ) THEN
                         II(:,It1)=GET_POSITION_X(a(:,It1),TABLE)
+                        min_x(3)=MIN(min_x(3), MINVAL(a(:,It1)))
                     ELSE
                         II(:,It1)=0
                     ENDIF
@@ -1510,9 +1533,9 @@ CONTAINS
                 CALL GET_GAUSS_WEIGHTS_NODES_2D_POLAR(theta0,theta0,theta_s(1),theta_s(2),&
                     theta_r(1),theta_r(2),Ktheta/2,Ktheta/2,ThetaNs,ThetaNr,W)
             ELSE
-               CALL GET_GAUSS_WEIGHTS_NODES(&
-                   theta_s(1),theta_s(2),&
-                   theta_r(1),theta_r(2),ThetaNs,ThetaNr,W)
+                CALL GET_GAUSS_WEIGHTS_NODES(&
+                    theta_s(1),theta_s(2),&
+                    theta_r(1),theta_r(2),ThetaNs,ThetaNr,W)
             ENDIF
 
             DO It=1, Ktheta
@@ -1640,7 +1663,7 @@ CONTAINS
             ENDIF
 
         ENDFUNCTION
-        
+
         FUNCTION INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,phi_r, theta_s,&
                 theta_r, Ktheta) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
@@ -1672,7 +1695,7 @@ CONTAINS
                     theta_r(2), ThetaNs, ThetaNr, W)
                 theta_tmp=theta_r
             ENDIF
-            
+
             IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
                 ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
             ENDIF
@@ -1682,6 +1705,7 @@ CONTAINS
                     DO Ip2=1,2
                         a(:,Ip2,Ip1)=GET_ANGLE_SIN_HALF(ThetaNr(:,It),ThetaNs(:,It),phi_s(Ip2),phi_r(Ip1))
                         II(:,Ip2,Ip1)=GET_POSITION_X(a(:,Ip2,Ip1),TABLE)
+                        min_x(4)=MIN(min_x(4),MINVAL(a(:,Ip2,Ip1)))
                         F(:, Ip2, Ip1,1)=&
                             &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,Ip2, Ip1),FT(1),a(:,Ip2,Ip1))
 #ifdef corr
@@ -1729,6 +1753,118 @@ CONTAINS
 #endif
         ENDFUNCTION
 
+        FUNCTION INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2(FT,TABLE,phi_s,phi_r, theta_s,&
+                theta_r, Ktheta, WN_theta, I_src, I_recv) RESULT(RES)
+            TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
+            TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+            REAL(DP),INTENT(IN)::phi_s(2), phi_r(2), theta_s(2), theta_r(2)
+            INTEGER,INTENT(IN)::Ktheta
+            TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+            INTEGER,INTENT(IN):: I_src, I_recv
+            COMPLEX(DP)::RES(SIZE(FT))
+            REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
+            REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
+            REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+            REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+            REAL(DP)::a(Ktheta, 2, 2)
+            COMPLEX(DP)::F(Ktheta, 2, 2,SIZE(FT))
+            COMPLEX(DP)::F0(Ktheta,SIZE(FT))
+            COMPLEX(DP) ::S(SIZE(FT))
+            INTEGER :: Iphi_s,Itheta_s, II(Ktheta,2,2)
+            INTEGER :: Ip1,Ip2,K, It
+            REAL(DP)::theta_tmp(2),ALPHA(2,2)
+            RES=C_ZERO
+            S=C_ZERO
+            DO Ip1=1,2
+                DO Ip2=1,2
+                    ALPHA(Ip2,Ip1)=SIN (ABS((phi_s(Ip2)-phi_r(Ip1)))/R_TWO)
+                ENDDO
+            ENDDO
+            IF ( ALL(theta_r==theta_s) ) THEN ! .AND. (theta_s(1)==R_ZERO .OR. ALL(phi_s==phi_r)) ) THEN 
+                CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
+                    ThetaNs, ThetaNr, W)
+                theta_tmp=theta_s
+                !W=WN_theta%W_match(:,:,I_src)
+                Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
+                Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
+                Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
+            ELSE
+                CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2), theta_r(1),&
+                    theta_r(2), ThetaNs, ThetaNr, W)
+                theta_tmp=theta_r
+                DO It=1, WN_theta%Ng_s
+                    !W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
+                    Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
+                    Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
+                ENDDO
+                Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
+            ENDIF
+
+            IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
+                ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
+            ENDIF
+#define corr
+            DO It=1, Ktheta
+                DO Ip1=1,2
+                    DO Ip2=1,2
+
+
+                        a(:,Ip2,Ip1)= Q_delta_sin2(:,It)+&
+                            Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                            SIN((phi_s(Ip2)-phi_r(Ip1))/2.0_DP)**2
+
+                        a(:,Ip2,Ip1)=SQRT(a(:,Ip2,Ip1))
+
+
+
+                        II(:,Ip2,Ip1)=GET_POSITION_X(a(:,Ip2,Ip1),TABLE)
+                        min_x(5)=MIN(min_x(5),MINVAL(a(:,Ip2,Ip1)))
+                        F(:, Ip2, Ip1,1)=&
+                            &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,Ip2, Ip1),FT(1),a(:,Ip2,Ip1))
+#ifdef corr
+                        IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
+                            F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*&
+                                &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),ALPHA(Ip2,Ip1))
+                        ELSE
+                            F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*&
+                                &LOG_CORR_LIN(ThetaNs(:,It), ThetaNr(:,It),ALPHA(Ip2,Ip1))
+                        ENDIF
+#endif                  
+                        F(:, Ip2, Ip1,2)=&
+                            &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,Ip2, Ip1),FT(2),a(:,Ip2,Ip1))
+                    ENDDO
+                ENDDO
+
+                F0(:,1)=F(:,1,1,1)+F(:,2,2,1)-F(:,1,2,1)-F(:,2,1,1)
+                F0(:,2)=F(:,1,1,2)+F(:,2,2,2)-F(:,1,2,2)-F(:,2,1,2)
+
+                S(1)=S(1)+SUM(F0(:,1)*W(:,It))
+                S(2)=S(2)+SUM(F0(:,2)*W(:,It))
+            ENDDO
+            RES=S
+#ifdef corr            
+            IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
+                RES(1)=RES(1)+FT(1)%CORR_MULT*&
+                    INTEGRATE_THETA_THETA_POLAR(&
+                    theta_s(1),  theta_s(2),&
+                    theta_tmp(1), theta_tmp(2), ALPHA(1,1),ALPHA(2,1))
+                RES(1)=RES(1)-FT(1)%CORR_MULT*&
+                    INTEGRATE_THETA_THETA_POLAR(&
+                    theta_s(1),  theta_s(2),&
+                    theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
+            ELSE
+                RES(1)=RES(1)+FT(1)%CORR_MULT*&
+                    INTEGRATE_LOG_CORR_LIN(&
+                    theta_s(1),  theta_s(2),&
+                    theta_tmp(1), theta_tmp(2), ALPHA(1,1),ALPHA(2,1))
+                RES(1)=RES(1)-FT(1)%CORR_MULT*&
+                    INTEGRATE_LOG_CORR_LIN(&
+                    theta_s(1),  theta_s(2),&
+                    theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
+            ENDIF
+#undef corr
+#endif
+        ENDFUNCTION
         FUNCTION INTEGRATE_ALONG_THETA_THETA_DERIV_NC3(FT,TABLE,phi_s,phi_r, theta_s,&
                 theta_r, Ktheta) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
@@ -1757,26 +1893,26 @@ CONTAINS
                     theta_r(2), ThetaNs, ThetaNr, W)
                 theta_tmp=theta_r
             ENDIF
-            
+
             IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
                 ALPHA=-R_ONE
             ENDIF
-!#define corr
+            !#define corr
             DO It=1, Ktheta
-                     a=GET_ANGLE_SIN_HALF( ThetaNr(:,It), ThetaNs(:,It), phi_s, phi_r )
-                     c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(ThetaNr(:,It),ThetaNs(:,It),&
-                         phi_r,phi_s)/a/R_TWO*COS(ThetaNs(:,It))*SIN(ThetaNr(:,It))
-                     II=GET_POSITION_X(a, TABLE)
-                        F(:,1)=&
-                            &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(1),a)
-                        F(:,1)=F(:,1)*c
+                a=GET_ANGLE_SIN_HALF( ThetaNr(:,It), ThetaNs(:,It), phi_s, phi_r )
+                c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(ThetaNr(:,It),ThetaNs(:,It),&
+                    phi_r,phi_s)/a/R_TWO*COS(ThetaNs(:,It))*SIN(ThetaNr(:,It))
+                II=GET_POSITION_X(a, TABLE)
+                F(:,1)=&
+                    &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(1),a)
+                F(:,1)=F(:,1)*c
 #ifdef corr
-                        F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
-                            &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
+                F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
+                    &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
 #endif                  
-                        F(:,2)=&
-                            &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(2),a)
-                        F(:,2)=F(:,2)*c
+                F(:,2)=&
+                    &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(2),a)
+                F(:,2)=F(:,2)*c
 
 
                 S(1)=S(1)+SUM(F(:,1)*W(:,It))
@@ -1791,6 +1927,102 @@ CONTAINS
 #endif
         ENDFUNCTION
 
+        FUNCTION INTEGRATE_ALONG_THETA_THETA_DERIV_C3(FT,TABLE,sin_delta_phi, theta_s,&
+                theta_r, Ktheta, WN_theta, I_src, I_recv) RESULT(RES)
+            TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
+            TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+            REAL(DP),INTENT(IN)::sin_delta_phi, theta_s(2), theta_r(2)
+            INTEGER,INTENT(IN)::Ktheta
+            TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+            INTEGER,INTENT(IN):: I_src, I_recv
+            COMPLEX(DP)::RES(SIZE(FT))
+            REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
+            REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
+            REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
+            REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+            REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+            REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+            REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+            REAL(DP)::a(Ktheta), c(Ktheta)
+            COMPLEX(DP)::F(Ktheta, SIZE(FT))
+            COMPLEX(DP) ::S(SIZE(FT))
+            INTEGER :: Itheta_s, II(Ktheta)
+            INTEGER :: K, It
+            REAL(DP)::theta_tmp(2),ALPHA
+            RES=C_ZERO
+            S=C_ZERO
+
+            ALPHA=ABS(sin_delta_phi)
+
+            IF ( ALL(theta_r==theta_s) ) THEN  
+                CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
+                    ThetaNs, ThetaNr, W)
+                theta_tmp=theta_s
+                W=WN_theta%W_match(:,:,I_src)
+                Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
+                Q_delta_sin=WN_theta%M_delta_sin(:,:,I_src)
+                Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
+                Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
+                Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(:,:,I_src)
+                Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(:,:,I_src)
+            ELSE
+                CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2), theta_r(1),&
+                    theta_r(2), ThetaNs, ThetaNr, W)
+                theta_tmp=theta_r
+                DO It=1, WN_theta%Ng_s
+                    W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
+                    Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
+                    Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
+                    Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(:,I_src)
+                    Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(:,I_recv)
+                ENDDO
+                Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
+                Q_delta_sin=WN_theta%Q_delta_sin(:,:,I_src, I_recv)
+            ENDIF
+
+            IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
+                ALPHA=-R_ONE
+            ENDIF
+            !#define corr
+            DO It=1, Ktheta
+
+                a= Q_delta_sin2(:,It)+&
+                    Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                    sin_delta_phi**2
+
+                a=SQRT(a)
+
+                c=Q_delta_sin(:,It)/R_TWO+&
+                    Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                    sin_delta_phi**2
+
+
+                c=c/a/R_TWO*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
+                II=GET_POSITION_X(a, TABLE)
+                min_x(6)=MIN(min_x(6),MINVAL(a))
+                F(:,1)=&
+                    &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(1),a)
+                F(:,1)=F(:,1)*c
+#ifdef corr
+                F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
+                    &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
+#endif                  
+                F(:,2)=&
+                    &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(2),a)
+                F(:,2)=F(:,2)*c
+
+
+                S(1)=S(1)+SUM(F(:,1)*W(:,It))
+                S(2)=S(2)+SUM(F(:,2)*W(:,It))
+            ENDDO
+            RES=S
+#ifdef corr            
+            RES(1)=RES(1)-FT(1)%CORR_MULT*&
+                INTEGRATE_THETA_THETA_POLAR_DERIV(&
+                theta_s(1),  theta_s(2),&
+                theta_tmp(1), theta_tmp(2), ALPHA)
+#endif
+        ENDFUNCTION
         PURE FUNCTION INT_LOG_SINGL_MATCH(d) RESULT(RES)
             REAL(DP), INTENT(IN)::d
             REAL(DP)::RES
@@ -1801,21 +2033,21 @@ CONTAINS
             REAL(DP), INTENT(IN)::x1, x2, x3
             REAL(DP) :: RES
             RES=((x3-x1)**2*LOG(x3-x1)-(x3-x2)**2*LOG(x3-x2)+3.0_DP*(x1-x2)*x3&
-                    -LOG(x2-x1)*x1**2+x2*(2.0_DP*LOG(x2-x1)-3.0_DP)*x1&
-                    -x2**2*LOG(x2-x1)+3.0_DP*x2**2)!/R_TWO
+                -LOG(x2-x1)*x1**2+x2*(2.0_DP*LOG(x2-x1)-3.0_DP)*x1&
+                -x2**2*LOG(x2-x1)+3.0_DP*x2**2)!/R_TWO
         ENDFUNCTION
 
-        SUBROUTINE PREPARE_MAPPER(GRID,MAPPER, g_cos, min_cos0, min_cos1, max_sin, counts, dist) 
+        SUBROUTINE PREPARE_MAPPER(GRID,MAPPER, g_cos, min_cos0, min_cos1, max_sin, b_shift,  counts, dist) 
             TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
             INTEGER,INTENT(OUT)  :: MAPPER(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
-            REAL(DP),INTENT(OUT) :: g_cos, min_cos0, min_cos1, max_sin
+            REAL(DP),INTENT(OUT) :: g_cos, min_cos0, min_cos1, max_sin, b_shift
             INTEGER,INTENT(OUT) :: counts(3)
             REAL(DP),OPTIONAL,INTENT(OUT) :: dist(GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
             INTEGER  :: Iphi,Itheta_r,Itheta_s
             REAL(DP) :: M(2), Q(2), M0, M1
-            REAL(DP) :: D_change
+            REAL(DP) :: D_change, D_max, D, D0
             REAL(DP) :: DISTANCES(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
-            REAL(DP) ::e, lg
+            REAL(DP) ::e, lg, b, Y_max
             INTEGER :: I1,I2,J1,J2
             INTEGER :: N1, N2
             LOGICAL :: GOOD_G
@@ -1825,6 +2057,7 @@ CONTAINS
             GOOD_G=.FALSE.
             dmin=MIN(GRID%dphi,MINVAL(GRID%Dtheta))
             D_change=R_ZERO
+            D0=R_TWO
             DO Iphi=0,GRID%Nphi-1
                 DO Itheta_r=1,GRID%Ntheta
                     DO Itheta_s=1,GRID%Ntheta
@@ -1832,15 +2065,31 @@ CONTAINS
                         DISTANCES(:,Itheta_s,Itheta_r,Iphi+1)=M
                         IF (M(1)>=Y_CHANGE .AND. M(2) <=Y_CHANGE)&
                             & D_change=MAX(D_change,M(1)-M(2))
+                        IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
+                            D=PRODUCT(M)+PRODUCT(SQRT(R_ONE-M**2))
+                            IF (D0> D) THEN
+                                D0=D
+                                D_max=M(1)-M(2)
+                                Y_max=M(2)
+                            ENDIF
+                        ENDIF
                     ENDDO
                 ENDDO
             ENDDO
             e=INC_STEP
             II=0
+!#ifndef use_d_max
+            b=R_ZERO
             DO WHILE (.NOT. GOOD_G)
+!#endif
                 counts=0
                 II=II+1
+#ifndef use_d_max
                 g_cos=CALC_COS_STEP(D_change*(R_ONE+e))
+#else
+                g_cos=CALC_COS_STEP2(D_max, Y_max, b)
+#endif
+
                 lg=LOG(g_cos)
                 min_cos0=X_CHANGE
                 min_cos1=min_cos0*(g_cos+R_ONE)/R_TWO
@@ -1855,20 +2104,40 @@ CONTAINS
                                 Q=SQRT((R_ONE-M)/R_TWO)
                             ENDIF
                             IF (MINVAL(Q)>X_CHANGE) THEN
+#ifndef use_d_max
                                 I1=GET_POSITION_LOG(Q(1),min_cos0,lg)
                                 I2=GET_POSITION_LOG(Q(2),min_cos0,lg)
+#else
+                                I1=GET_POSITION_LOG2(Q(1), min_cos0, b, g_cos ,lg)+1
+                                I2=GET_POSITION_LOG2(Q(2), min_cos0, b, g_cos ,lg)+1
+#endif
                                 IF (I1==I2) THEN
                                     MAPPER(Itheta_s,Itheta_r,Iphi)=I1
                                     counts(2)=counts(2)+1
                                 ELSEIF (ABS(I1-I2)==1 ) THEN
+#ifndef use_d_max
                                     J1=GET_POSITION_LOG(Q(1),min_cos1, lg)
                                     J2=GET_POSITION_LOG(Q(2),min_cos1, lg)
+#else
+                                   J1=I1
+                                   J2=I1
+
+#endif
                                     IF (J1==J2) THEN 
                                         MAPPER(Itheta_s,Itheta_r,Iphi)=-J1
                                         counts(3)=counts(3)+1
                                     ELSE
+#ifndef use_d_max
                                         e=e*R_TWO
                                         GO TO 42
+#else
+                                        PRINT*, J1, J2
+                                        PRINT*, R_TWO*RAD2DEG(ASIN(Q))
+                                        PRINT*, R_TWO*RAD2DEG(ASIN(min_cos1)), b, g_cos
+                                        PRINT*, I1, I2 
+                                        PRINT*, R_TWO*RAD2DEG(ASIN(min_cos0))
+                                        STOP
+#endif
                                     ENDIF
                                 ELSE
                                     PRINT*,"ERROR!!", Iphi, Itheta_r, Itheta_s, I1,I2, M
@@ -1884,7 +2153,9 @@ CONTAINS
                 ENDDO
                 GOOD_G=.TRUE.
                 42 CONTINUE
+!#ifndef use_d_max
             ENDDO
+!#endif
             max_sin=SQRT((R_ONE-M1)/R_TWO)*1.001_DP
             IF (PRESENT(dist)) THEN
                 DISTANCES=(R_ONE-DISTANCES)/R_TWO
@@ -1895,8 +2166,10 @@ CONTAINS
                 ENDWHERE
                 dist=MINVAL(DISTANCES,1)
             ENDIF
-
+            b_shift=b
+            IF (b/=R_ZERO) PRINT*, b
         ENDSUBROUTINE
+
         FUNCTION MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s) RESULT(RES)
             TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
             INTEGER,INTENT(IN)::Iphi,Itheta_r,Itheta_s
@@ -1932,6 +2205,34 @@ CONTAINS
             RES=INT(-(LOG(d0/x))/log_g)+1
         ENDFUNCTION
 
+        FUNCTION GET_POSITION_LOG2(x, x0, b0, q, log_q) RESULT(RES)
+            REAL(DP),INTENT(IN)::x, x0, b0, q, log_q 
+            INTEGER::RES
+            REAL(DP)::a
+            REAL(DP) ::tmp(2)
+            RES=0
+            IF (x<x0) THEN
+                PRINT*, x, x0
+                PRINT*, "???"
+                STOP
+            ENDIF
+            IF ((x<x0+q*b0)) THEN
+                RES=0
+                tmp(1)=x0
+                tmp(2)=x0+b0*q
+            ELSE
+                a=(x-x0)*(q-R_ONE)/b0+R_ONE
+                RES=INT((LOG(a)/log_q))
+                tmp(1)=x0+b0*(q**(RES)-R_ONE)/(q-R_ONE)
+                tmp(2)=x0+b0*(q**(RES+1)-R_ONE)/(q-R_ONE)
+            ENDIF
+            IF (tmp(1)>x .OR. tmp(2) <x) THEN
+                PRINT*, x
+                PRINT*, tmp
+                PRINT*, RES, x0, b0, q
+                STOP
+            ENDIF
+        ENDFUNCTION
 
 
         FUNCTION CALC_COS_STEP(D) RESULT(RES)
@@ -1944,6 +2245,18 @@ CONTAINS
             S=REAL(INT(S*1024), KIND=DP)
             RES=S/1024.0_DP
         ENDFUNCTION
+
+        FUNCTION CALC_COS_STEP2(D_max, Y_max, b) RESULT(RES)
+            REAL(DP),INTENT(IN)::D_max, Y_max
+            REAL(DP), INTENT(OUT)::b
+            REAL(DP)::RES
+            REAL(DP)::S, dx
+            S=D_max/(SQRT(R_ONE-Y_max)+SQRT(R_ONE-Y_max-D_max))*SQRT(R_TWO)
+            dx=SQRT(R_ONE-Y_max)/SQRT(R_TWO)-X_CHANGE
+            RES=S/dx*(R_ONE-SCALE_B0)+R_ONE
+            b=S*SCALE_B0
+        ENDFUNCTION
+
 
         SUBROUTINE CREATE_INTERVALS_SIN(d0,X,g,max_x)
             REAL(DP),INTENT(INOUT)::d0
@@ -2025,6 +2338,37 @@ CONTAINS
             X=R_ONE-R_TWO*X(N:0:-1)**2
         ENDSUBROUTINE
 
+        SUBROUTINE CREATE_INTERVALS_COS2(x0, g, b0, max_x, X1, X2)
+            REAL(DP),INTENT(IN)::x0, g, b0, max_x
+            REAL(DP),ALLOCATABLE,INTENT(OUT)::X1(:), X2(:)
+            INTEGER::N,I
+            REAL(DP)::y, log_g,s
+            log_g=LOG(g)
+            N=GET_POSITION_LOG2(max_x, x0, b0, g, log_g)+1
+            ALLOCATE(X1(0:N))
+            ALLOCATE(X2(0:N-1))
+            X1(0)=x0
+            s=b0
+            DO I=1,N
+                X1(I)=X1(I-1)+s
+                s=s*g
+            ENDDO
+            X2=(X1(0:N-1)+X1(1:N))/R_TWO
+            IF (X1(N) >= max_x) THEN
+                X1(N)=max_x
+                X2(N-1)=max_x
+            ELSE
+                PRINT*,X1(N), max_x, N
+                PRINT*, "COS",g, b0, x0
+                PRINT*, "COS",x0+b0*(g**(N+1)-R_ONE)/(g-R_ONE)
+                STOP
+            ENDIF
+            PRINT*, X1
+            PRINT*, X2
+            X1=R_ONE-R_TWO*X1(N:0:-1)**2
+            X2=R_ONE-R_TWO*X2(N-1:0:-1)**2
+            PRINT*, "X1 X2"
+        ENDSUBROUTINE
 
         FUNCTION GET_FIRST_NODE(s,Ns,Nr,dtheta,dphi) RESULT(RES)
             REAL(DP),INTENT(IN)::s,dtheta,dphi
@@ -2119,4 +2463,10 @@ CONTAINS
             RES=SIN(theta1)*SIN(theta2)*SIN((phi1-phi2))/2.0_DP
         ENDFUNCTION
 
+
+        ELEMENTAL FUNCTION RAD2DEG(X) RESULT(RES)
+            REAL(DP),INTENT(IN)::X
+            REAL(DP)::RES
+            RES=X/PI*180.0_DP
+        ENDFUNCTION
     END MODULE  TABLE_FUNCTIONS

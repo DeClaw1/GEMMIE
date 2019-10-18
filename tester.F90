@@ -9,13 +9,11 @@ PROGRAM TEST
     USE DEBUG_UTILITIES
     USE LATERAL_DATA_TYPES_MODULE   
     USE GLOBAL_LATERAL_INTEGRATION_2D_MODULE
-    USE TABLE_INTEGRATION_MODULE
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE LATERAL_INTEGRATION_UTILITIES
     USE OPERATORS_MODULE
     USE LOGGER_MODULE
     USE IO_UTILITIES
-!    USE INTEGRATE_SINGULARITY_MODULE
     IMPLICIT NONE
     INTEGER,PARAMETER::N=50000
     INTEGER,PARAMETER::NP=10000
@@ -47,17 +45,7 @@ PROGRAM TEST
     TYPE(ANOMALY_SHAPE_TYPE)::Anomaly_Shape
     TYPE(CELL_RECV_TRIG_DATA)::CR
     INTEGER::NNN
-    TYPE(TABLE_FUNC)::G_LAT_P_TABLE
-    TYPE(TABLE_FUNC2)::G_LAT_P_TABLE2
-    TYPE(TABLE_FUNC)::G_LAT_T_TABLE
-    TYPE(TABLE_FUNC)::G_LAT_Z_TABLE
-    TYPE(TABLE_FUNC)::G_ZZ_TABLE
     PROCEDURE(ASSYMP_COS_EXPAND),POINTER::LOG_COS=>EXPAND_LOG_COS
-    PROCEDURE(PREPARE_COEFFS_FOR_ANALYTICAL_INTEGRATION),&
-                    &POINTER :: PREP_GTT=>PREPARE_COEFFS_FOR_G_TT
-    PROCEDURE(PREPARE_COEFFS_FOR_ANALYTICAL_INTEGRATION),&
-                    &POINTER :: PREP_GPP=>PREPARE_COEFFS_FOR_G_PP
-    TYPE(TABLE_FUNC2)::TF(5)
 
     TYPE (NODES_WEIGHTS_PHI_TYPE)::WN_phi
     TYPE (NODES_WEIGHTS_THETA_TYPE)::WN_theta
@@ -113,7 +101,7 @@ PROGRAM TEST
     ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
     ALLOCATE(dist(Ntheta,Ntheta,Nphi))
     CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
-    CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC ,dist) 
+    !CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC ,dist) 
 
     ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
             &s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
@@ -193,9 +181,6 @@ PROGRAM TEST
 #endif
 
         dx=(R_ONE)/NP
-        PRINT*,"%", GEOM_STEP, TF(1)%Nsin, TF(1)%Ncos
-        PRINT*,"%AA",GpA/PI4
-        PRINT*,"%AA",TF(2)%CORR_MULT
 #ifdef test_spline
         DO J=1,NP
             !           PRINT*,"=============== "
@@ -226,8 +211,10 @@ PROGRAM TEST
         CALL LOGGER_ERROR("END TEST TIME")
 !        PRINT*, IE_OP%G(1,1,1,1,1,1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
 !        PRINT*, IE_OP%G(1,1,90,90,1,1)/Earth_Radius**2/GRID%dphi/GRID%dphi
-        STOP
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "GTT_D_TMP_9_NF2.bin") 
+!        STOP
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_3.bin")
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_3.bin")
+       PRINT*, min_x 
      !   DO I=1,179
      !       PRINT , '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
      !   ENDDO
@@ -247,7 +234,7 @@ PROGRAM TEST
 #endif
 
  !       PRINT*, dphi, anomaly_shape%dphi
-#define TERM_WISE
+!#define TERM_WISE
 #ifdef TERM_WISE
         M=R_ZERO
         t=anomaly_shape%dphi
