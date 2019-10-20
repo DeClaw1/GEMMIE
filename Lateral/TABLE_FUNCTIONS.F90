@@ -49,8 +49,6 @@ MODULE  TABLE_FUNCTIONS
     ENDINTERFACE
 
     INTERFACE INTEGRATE_ALONG_PHI_PHI_FUNCTION
-!        MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NC
-        !   MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC
         MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2
         MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC3
     ENDINTERFACE
@@ -63,8 +61,46 @@ MODULE  TABLE_FUNCTIONS
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_DERIV_C3
     ENDINTERFACE
 
+#define only_sin
 
-    INTEGER,         PARAMETER :: X_CHANGE_POW=1
+!#define only_num_int
+
+#ifdef only_sin
+    
+#ifdef only_num_int
+#undef only_num_int
+#endif
+    INTERFACE CALCULATE_FUNC_BY_TABLE
+        MODULE PROCEDURE CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND
+    ENDINTERFACE
+
+    INTERFACE CALCULATE_DERIV_BY_TABLE
+        MODULE PROCEDURE CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND
+    ENDINTERFACE
+
+    INTERFACE GET_INTERVAL_INDEX
+        MODULE PROCEDURE GET_POSITION_X
+    ENDINTERFACE
+
+#define TBL 
+#else
+
+    INTERFACE CALCULATE_FUNC_BY_TABLE
+        MODULE PROCEDURE CALCULATE_FUNC_BY_TABLE_ALL_IND
+    ENDINTERFACE
+
+    INTERFACE CALCULATE_DERIV_BY_TABLE
+        MODULE PROCEDURE CALCULATE_DERIV_BY_TABLE_ALL_IND
+    ENDINTERFACE
+
+    INTERFACE GET_INTERVAL_INDEX
+        MODULE PROCEDURE GET_POSITION_ALL
+    ENDINTERFACE
+#define TBL TABLE,
+#endif
+
+
+    INTEGER,         PARAMETER :: X_CHANGE_POW=4
     REAL(DP), PUBLIC, PARAMETER::X_CHANGE=R_TWO**(-X_CHANGE_POW)
 
     INTEGER,           PARAMETER::STEP_POW=32 !IT IS SAFER  NOT TO INCREASE!!!
@@ -206,7 +242,9 @@ CONTAINS
 
         CALL PREPARE_MAPPER(GRID,TABLE%MAPPER, TABLE%g(2) , TABLE%min_y1,&
             & TABLE%min_y2, TABLE%max_x, b0, counts, TABLE%dist)
-
+#ifdef only_num_int
+        TABLE%MAPPER=0
+#endif
         TABLE%g(1)=GEOM_STEP
         TABLE%g(3)=TABLE%g(2)
         TABLE%lg=LOG(TABLE%g)
@@ -360,7 +398,12 @@ CONTAINS
             RES=-RES
         ENDIF
     ENDFUNCTION
-#define use_monoms
+
+
+
+
+
+!#define use_monoms
 
 !#define use_funcs
 
@@ -548,24 +591,73 @@ CONTAINS
             INTEGER, INTENT(IN) :: Itf
             CHARACTER(len=*),INTENT(IN)::fname
             INTEGER, PARAMETER::NN=10000
-            REAL(DP)::x(NN),s
+            REAL(DP)::x(NN),s,u1, u2
             INTEGER::U,I,J(NN)
             COMPLEX(DP)::v1(NN),v2(NN)
+            COMPLEX(DP)::v3(NN),v4(NN)
+            COMPLEX(DP):: CC(0:35)
             U=OPEN_FOR_WRITE(".",fname)
             !s=(GR_TABLE%TABLE%X(GR_TABLE%TABLE%Nx)-GR_TABLE%TABLE%X(0)*(R_ONE+1d-10))/NN
-            s=1d0/NN
             !x=[(GR_TABLE%TABLE%X(0)*(R_ONE+1d-10)+s*I,I=0,NN-1)]
-            x=[(1d-10+s*I,I=0,NN-1)]
-
+            !u1=DEG2RAD(1d-1)
+            !u2=DEG2RAD(9.5d0)
+!            u1=GR_TABLE%TABLE%X(0)*1.00001d0
+            u1=DEG2RAD(0.1_DP)*0.8
+            u2=DEG2RAD(3.0_DP)
+            
+            CALL SPLINE_2_POL(GR_TABLE, Itf,u1,u2,UBOUND(CC,1),CC)
+            PRINT*, u1, u2
+            PRINT*, ABS(CC/CC(0))
+            s=(u2*0.8-u1)/NN
+            x=[(u1+s*I, I=0, NN-1)]
             J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
-            !v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-            v2=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+            v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+            v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+            DO I=1,NN
+                v2(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(CC,x(I),u1,u2)
+                v4(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(CC,x(I),u1,u2)
+            ENDDO
             DO I=1,NN
                 !                CALL POSITION_VALIDATION(x(I),GR_TABLE%TABLE)
-                WRITE(UNIT=U,FMT='(5ES20.10E3)') x(I), v2(I)
+                WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
             ENDDO
             CLOSE(U)
         ENDSUBROUTINE
+
+        SUBROUTINE SPLINE_2_POL(GR_TABLE, Itf,x1,x2,N,RES)
+            TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+            INTEGER, INTENT(IN) :: Itf
+            REAL(DP), INTENT(INOUT)::x1,x2
+            INTEGER, INTENT(IN)::N
+            COMPLEX(DP), INTENT(OUT)::RES(0:N)
+            REAL(DP) :: M(1:N,0:3)
+            INTEGER::J(2), I, K
+            REAL(DP) :: u1, u2, l
+            J=GET_POSITION_ALL([x1,x2],GR_TABLE%TABLE)
+            PRINT*,"number of intervals:", J(2)-J(1)
+            ASSOCIATE(X=>GR_TABLE%TABLE%X)
+                x1=X(J(1))
+                x2=X(J(2)+1)
+                l=x2-x1
+                RES=C_ZERO
+                DO I=J(1), J(2)
+                    u1 = -(x1+x2-R_TWO*X(I))/l
+                    u2 = -(x1+x2-R_TWO*X(I+1))/l
+                    RES(0)=RES(0)+GR_TABLE%TF(Itf)%F_sin(0,I)*(X(I+1)-X(I))
+                    M=R_ZERO
+                    M=PROCESS_LEG_POLS_TYPE1(u1,u2,N,3)
+                    DO K=0, 3
+                        RES(1:)=RES(1:)+GR_TABLE%TF(Itf)%F_sin(K,I)*&
+                                M(:,K)*(X(I+1)-X(I))/(R_TWO*K+R_ONE)
+                    ENDDO
+                ENDDO
+            ENDASSOCIATE
+            DO I=0,N
+                RES(I)=RES(I)*(R_TWO*I+R_ONE)/l
+            ENDDO
+        ENDSUBROUTINE
+        
+
 
         SUBROUTINE VALIDATE_SPLINE(GR_TABLE,Itf,fname)
             USE IO_UTILITIES 
@@ -651,14 +743,15 @@ CONTAINS
             TYPE(TABLE_FUNCTION),INTENT(IN)::FT
             REAL(DP),INTENT(IN)::x(:)
             COMPLEX(DP)::RES(SIZE(x))
-            INTEGER:: I1
-            FORALL(I1=1:SIZE(I)) 
-                RES(I1)=POL_HORNER3(FT%F_sin(:,I(I1)),x(I1))
+            INTEGER:: I1, J1
+                FORALL(I1=1:SIZE(I)) 
+                    RES(I1)=POL_HORNER3(FT%F_sin(:,I(I1)),x(I1))
 #ifdef use_funcs
-                RES(I1)=RES(I1)+FT%CORR_MULT*FT%CORR_FUNC(x(I1))
+                    RES(I1)=RES(I1)+FT%CORR_MULT*FT%CORR_FUNC(x(I1))
 #endif
-            ENDFORALL
+                ENDFORALL
         ENDFUNCTION
+
         PURE FUNCTION CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND3(I,FT,x) RESULT(RES)
             INTEGER,INTENT(IN)::I(:,:,:)
             TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -713,13 +806,16 @@ CONTAINS
             TYPE(TABLE_FUNCTION),INTENT(IN)::FT
             REAL(DP),INTENT(IN)::x(:)
             COMPLEX(DP)::RES(SIZE(x))
-            INTEGER::I1
-            FORALL(I1=1:SIZE(I)) 
-                RES(I1)=POL_HORNER2(FT%F_sin_der(:,I(I1)),x(I1))
+            INTEGER::I1,J1
+!            DO J1=MINVAL(I), MAXVAL(I)
+!                FORALL(I1=1:SIZE(I), I(I1)==J1) 
+                FORALL(I1=1:SIZE(I)) 
+                    RES(I1)=POL_HORNER2(FT%F_sin_der(:,I(I1)),x(I1))
 #ifdef use_funcs
-                RES(I1)=RES(I1)+FT%CORR_MULT*FT%CORR_DERIV_FUNC(x(I1))
+                    RES(I1)=RES(I1)+FT%CORR_MULT*FT%CORR_DERIV_FUNC(x(I1))
 #endif
-            ENDFORALL
+                ENDFORALL
+ !           ENDDO
         ENDFUNCTION
 
         PURE FUNCTION CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND3(I,FT,x) RESULT(RES)
@@ -1189,20 +1285,20 @@ CONTAINS
                 a(:,2)=GET_ANGLE_SIN_HALF(theta_r(1),theta_r(2),&
                     PhiNs(:,Ip),PhiNr(:,Ip))
 
-                II=GET_POSITION_X(a,TABLE)
+                II=GET_INTERVAL_INDEX(a,TABLE)
 
                 F=C_ZERO
 
                 DO K=1, 2
 
-                    F(:, 0, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,0)&
-                        , FT(K), a(:,0))
+                    F(:, 0, K)=CALCULATE_FUNC_BY_TABLE(II(:,0)&
+                        , TBL FT(K), a(:,0))
 
-                    F(:, 1, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,1)&
-                        , FT(K), a(:,1))
+                    F(:, 1, K)=CALCULATE_FUNC_BY_TABLE(II(:,1)&
+                        , TBL FT(K), a(:,1))
 
-                    F(:, 2, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,2)&
-                        , FT(K), a(:,2))
+                    F(:, 2, K)=CALCULATE_FUNC_BY_TABLE(II(:,2)&
+                        , TBL FT(K), a(:,2))
 
                 ENDDO
 
@@ -1268,13 +1364,14 @@ CONTAINS
                     DO It2=0,1
                         a(:,It2,It1)=GET_ANGLE_SIN_HALF(theta_s(It2),theta_r(It1),&
                             PhiNs(:,Ip),PhiNr(:,Ip))
-                        IF (theta_s(It2)/=0 .OR. theta_r(It1)/=0 ) THEN
-                            II(:,It2,It1)=GET_POSITION_X(a(:,It2,It1),TABLE)
+                        !IF (theta_s(It2)/=0 .OR. theta_r(It1)/=0 ) THEN
+                        IF (SIN(theta_s(It2)) > 1d-9 .OR. SIN(theta_r(It1)) > 1d-9 ) THEN
+                            II(:,It2,It1)=GET_INTERVAL_INDEX(a(:,It2,It1),TABLE)
                             min_x(2)=MIN(min_x(2), MINVAL(a(:,It2,It1)))
                         ELSE
                             II(:,It2,It1)=0
                         ENDIF
-                        IF (theta_s(It2)/=0 .AND. theta_r(It1)/=0 ) THEN
+                        IF (SIN(theta_s(It2)) > 1d-9 .AND. SIN(theta_r(It1)) > 1d-9 ) THEN
                             ALPHA(It2,It1)=SIN (ABS((theta_s(It2)-theta_r(It1)))/R_TWO)/&
                                 SQRT(SIN(theta_s(It2))*SIN(theta_r(It1)))
                         ELSE
@@ -1289,8 +1386,8 @@ CONTAINS
                     DO It1=0,1
                         DO It2=0,1
                             IF (theta_s(It2)/=0 .OR. theta_r(It1)/=0 ) THEN
-                                F(:, It2, It1, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,It2, It1)&
-                                    , FT(K), a(:,It2, It1))
+                                F(:, It2, It1, K)=CALCULATE_FUNC_BY_TABLE(II(:,It2, It1)&
+                                    , TBL FT(K), a(:,It2, It1))
                                 IF (K==1) THEN
                                     F(:, It2, It1, K)=&
                                         F(:, It2, It1, K)+FT(1)%CORR_MULT*&
@@ -1381,7 +1478,7 @@ CONTAINS
                     a(:,It1)=GET_ANGLE_SIN_HALF(theta_s(It1),theta_r,&
                         PhiNs(:,Ip),PhiNr(:,Ip))
                     IF (theta_s(It1)/=0 ) THEN
-                        II(:,It1)=GET_POSITION_X(a(:,It1),TABLE)
+                        II(:,It1)=GET_INTERVAL_INDEX(a(:,It1),TABLE)
                         min_x(3)=MIN(min_x(3), MINVAL(a(:,It1)))
                     ELSE
                         II(:,It1)=0
@@ -1400,8 +1497,8 @@ CONTAINS
                 DO K=1, 2
                     DO It1=0,1
                         IF (theta_s(It1)/=0 ) THEN
-                            F(:, It1, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:, It1)&
-                                , FT(K), a(:, It1))
+                            F(:, It1, K)=CALCULATE_FUNC_BY_TABLE(II(:, It1)&
+                                , TBL FT(K), a(:, It1))
                             IF (K==1) THEN
                                 F(:, It1, K)=&
                                     F(:,  It1, K)+FT(1)%CORR_MULT*&
@@ -1625,14 +1722,14 @@ CONTAINS
             DO It=1, Ktheta
                 a(:,0)=GET_ANGLE_SIN_HALF(ThetaNr(:,It),ThetaNs(:,It),phi_s(1),phi_s(1))
                 a(:,1)=GET_ANGLE_SIN_HALF(ThetaNr(:,It),ThetaNs(:,It),phi_s(1),phi_s(2))
-                II=GET_POSITION_X(a,TABLE)
+                II=GET_INTERVAL_INDEX(a,TABLE)
                 F=C_ZERO
 
-                F(:,0,1)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,0),FT(1),a(:,0))
-                F(:,1,1)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,1),FT(1),a(:,1))
+                F(:,0,1)=CALCULATE_FUNC_BY_TABLE(II(:,0), TBL FT(1),a(:,0))
+                F(:,1,1)=CALCULATE_FUNC_BY_TABLE(II(:,1), TBL  FT(1),a(:,1))
 
-                F(:,0,2)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,0),FT(2),a(:,0))
-                F(:,1,2)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,1),FT(2),a(:,1))
+                F(:,0,2)=CALCULATE_FUNC_BY_TABLE(II(:,0), TBL FT(2),a(:,0))
+                F(:,1,2)=CALCULATE_FUNC_BY_TABLE(II(:,1), TBL FT(2),a(:,1))
 
                 F(:,0,1)=F(:,0,1)+FT(1)%CORR_MULT*&
                     &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),R_ZERO )
@@ -1704,10 +1801,10 @@ CONTAINS
                 DO Ip1=1,2
                     DO Ip2=1,2
                         a(:,Ip2,Ip1)=GET_ANGLE_SIN_HALF(ThetaNr(:,It),ThetaNs(:,It),phi_s(Ip2),phi_r(Ip1))
-                        II(:,Ip2,Ip1)=GET_POSITION_X(a(:,Ip2,Ip1),TABLE)
+                        II(:,Ip2,Ip1)=GET_INTERVAL_INDEX(a(:,Ip2,Ip1),TABLE)
                         min_x(4)=MIN(min_x(4),MINVAL(a(:,Ip2,Ip1)))
                         F(:, Ip2, Ip1,1)=&
-                            &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,Ip2, Ip1),FT(1),a(:,Ip2,Ip1))
+                            &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), TBL FT(1),a(:,Ip2,Ip1))
 #ifdef corr
                         IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
                             F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*&
@@ -1718,7 +1815,7 @@ CONTAINS
                         ENDIF
 #endif                  
                         F(:, Ip2, Ip1,2)=&
-                            &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,Ip2, Ip1),FT(2),a(:,Ip2,Ip1))
+                            &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), TBL FT(2),a(:,Ip2,Ip1))
                     ENDDO
                 ENDDO
 
@@ -1817,10 +1914,10 @@ CONTAINS
 
 
 
-                        II(:,Ip2,Ip1)=GET_POSITION_X(a(:,Ip2,Ip1),TABLE)
+                        II(:,Ip2,Ip1)=GET_INTERVAL_INDEX(a(:,Ip2,Ip1),TABLE)
                         min_x(5)=MIN(min_x(5),MINVAL(a(:,Ip2,Ip1)))
                         F(:, Ip2, Ip1,1)=&
-                            &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,Ip2, Ip1),FT(1),a(:,Ip2,Ip1))
+                            &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), TBL  FT(1),a(:,Ip2,Ip1))
 #ifdef corr
                         IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
                             F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*&
@@ -1831,7 +1928,7 @@ CONTAINS
                         ENDIF
 #endif                  
                         F(:, Ip2, Ip1,2)=&
-                            &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(II(:,Ip2, Ip1),FT(2),a(:,Ip2,Ip1))
+                            &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1),TBL FT(2),a(:,Ip2,Ip1))
                     ENDDO
                 ENDDO
 
@@ -1902,9 +1999,9 @@ CONTAINS
                 a=GET_ANGLE_SIN_HALF( ThetaNr(:,It), ThetaNs(:,It), phi_s, phi_r )
                 c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(ThetaNr(:,It),ThetaNs(:,It),&
                     phi_r,phi_s)/a/R_TWO*COS(ThetaNs(:,It))*SIN(ThetaNr(:,It))
-                II=GET_POSITION_X(a, TABLE)
+                II=GET_INTERVAL_INDEX(a, TABLE)
                 F(:,1)=&
-                    &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(1),a)
+                    &CALCULATE_DERIV_BY_TABLE(II, TBL FT(1),a)
                 F(:,1)=F(:,1)*c
 #ifdef corr
                 F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
@@ -1998,17 +2095,17 @@ CONTAINS
 
 
                 c=c/a/R_TWO*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
-                II=GET_POSITION_X(a, TABLE)
+                II=GET_INTERVAL_INDEX(a, TABLE)
                 min_x(6)=MIN(min_x(6),MINVAL(a))
                 F(:,1)=&
-                    &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(1),a)
+                    &CALCULATE_DERIV_BY_TABLE(II, TBL FT(1),a)
                 F(:,1)=F(:,1)*c
 #ifdef corr
                 F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
                     &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
 #endif                  
                 F(:,2)=&
-                    &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(2),a)
+                    &CALCULATE_DERIV_BY_TABLE(II, TBL  FT(2),a)
                 F(:,2)=F(:,2)*c
 
 
@@ -2457,6 +2554,7 @@ CONTAINS
             REAL(DP)::RES
             RES=SIN((theta1-theta2))/R_TWO+COS(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2
         ENDFUNCTION
+
         ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta1,theta2,phi1,phi2) RESULT(RES)
             REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
             REAL(DP)::RES
@@ -2468,5 +2566,11 @@ CONTAINS
             REAL(DP),INTENT(IN)::X
             REAL(DP)::RES
             RES=X/PI*180.0_DP
+        ENDFUNCTION
+
+        ELEMENTAL FUNCTION DEG2RAD(X) RESULT(RES)
+            REAL(DP),INTENT(IN)::X
+            REAL(DP)::RES
+            RES=X/180.0_DP*PI
         ENDFUNCTION
     END MODULE  TABLE_FUNCTIONS

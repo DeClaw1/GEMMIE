@@ -5,6 +5,7 @@ MODULE  Double_Lateral_Integration_Module
     USE LATERAL_INTEGRATION_UTILITIES
     USE ANALYTICAL_INTEGRATION_MODULE
     USE TABLE_FUNCTIONS
+    USE TIMER_MODULE
     IMPLICIT NONE
     INTERFACE CALCULATE_G_THETA_THETA_SINGLE_A
         MODULE PROCEDURE CALCULATE_G_THETA_THETA_SINGLE_A2
@@ -22,6 +23,9 @@ MODULE  Double_Lateral_Integration_Module
         MODULE PROCEDURE CALCULATE_G_ELEMENT_DOUBLE_NC
         MODULE PROCEDURE CALCULATE_G_THETA_THETA_DOUBLE_C
     ENDINTERFACE
+
+    INTEGER, PUBLIC, PROTECTED :: COUNTER2(6)=0
+    REAL(DP), PUBLIC, PROTECTED :: timers(6)=R_ZERO
 CONTAINS
 
 
@@ -133,6 +137,7 @@ CONTAINS
         COMPLEX(DP) ::G2(2)
         INTEGER::Iphi,Itheta_r,Itheta_s
         INTEGER::I,J,KK, Ns1, Nr1
+        REAL(DP)::time1
         G=C_ZERO
         KK=0
 #define testing
@@ -149,11 +154,18 @@ CONTAINS
                                 SELECT CASE (I)
 
                                 CASE (:-1)
+                                    COUNTER2(6)=COUNTER2(6)+1
                                     J=TABLE%Ny2+I+1
+                                    time1=GetTime()
                                     G2 = CALCULATE_G_ELEMENT_DOUBLE(J,2, Iphi, Itheta_s, Itheta_r,&
                                         GRID, TF)
+                                    time1=GetTime()-time1
+                                    timers(6)=timers(6)+time1
                                 CASE (0)
+                                    time1=GetTime()
                                     J=CHOOSE_QUADRATURE_ORDER(TABLE%DIST(Itheta_s,Itheta_r,Iphi))
+
+                                    COUNTER2(J)=COUNTER2(J)+1
                                     !J=J(TABLE%dist,...)
 #define no_cache
 #ifndef no_cache
@@ -179,11 +191,17 @@ CONTAINS
                                             INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
                                     ENDIF
 #endif
+                                    time1=GetTime()-time1
+                                    timers(J)=timers(J)+time1
                                 CASE (1:)
+                                    time1=GetTime()
+                                    COUNTER2(6)=COUNTER2(6)+1
                                     J=TABLE%Ny1-I+1
                                     G2 = CALCULATE_G_ELEMENT_DOUBLE(J,1, Iphi, Itheta_s, Itheta_r,&
                                         GRID, TF)
                                     KK=KK+1
+                                    time1=GetTime()-time1
+                                    timers(6)=timers(6)+time1
                                 ENDSELECT
 !                                PRINT '(4ES20.10E3)', G2
                                 G(:,Itheta_s,Itheta_r,Iphi)=G2
@@ -196,10 +214,11 @@ CONTAINS
     FUNCTION CHOOSE_QUADRATURE_ORDER(DIST) RESULT(RES)
         REAL(DP),INTENT(IN)::DIST
         INTEGER::RES
-        RES=4
-        IF (DIST<0.036) RES=2
-        IF (DIST<0.018) RES=1
+        RES=5
+        IF (DIST<0.14) RES=4
         IF (DIST<0.08) RES=3
+        IF (DIST<0.036) RES=2
+        IF (DIST<0.01) RES=1
     ENDFUNCTION
 
     FUNCTION CHOOSE_QUADRATURE_ORDER2(Iphi, Itheta1, Itheta2, d) RESULT(RES)

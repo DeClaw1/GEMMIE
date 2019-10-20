@@ -82,7 +82,8 @@ CONTAINS
         ! CREATE FFT PLANS ....
     ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
+!#define no_singl
 !#define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
@@ -128,6 +129,14 @@ CONTAINS
                 CALL LOGGER("START TRANSFORMATION")
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LT),&
                     IE_OP%GR_TABLE, IE_LT, IE_LT_LAT_F )
+#ifdef dump_scalar
+#ifdef no_singl
+            PRINT*, "% GpA=", GpA
+            GpA=C_ZERO
+#endif
+#endif
+
+
 
 #ifdef use_funcs
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&

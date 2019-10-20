@@ -498,9 +498,8 @@ CONTAINS
 
                     IF (KAPPA_IS_SMALL(Kappa(I),&
                             &TINY(R_ONE)/w))  EXIT
-
                     Kappa(I+1)=Kappa(I)*A
-                    IF (KAPPA_IS_SMALL(Kappa(I),TINY(R_ONE)/EPSILON(R_ONE))) EXIT
+                    IF (KAPPA_IS_SMALL(Kappa(I),TINY(R_ONE)/EPSILON(R_ONE)**2)) EXIT
                 ENDDO
             ELSEIF (r2<=R_ZERO) THEN
                 Rj1=GENERATE_SP_BESSEL_RATIO_NRM(z1,N)
