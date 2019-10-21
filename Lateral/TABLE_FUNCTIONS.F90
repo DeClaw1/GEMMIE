@@ -17,6 +17,7 @@ MODULE  TABLE_FUNCTIONS
     USE LOGGER_MODULE
     USE INTEGRATION_TRICKS
     USE MPI_UTILITIES_MODULE
+    USE TIMER_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -113,6 +114,10 @@ MODULE  TABLE_FUNCTIONS
     REAL(DP), PARAMETER ::SCALE_B0=R_ONE-R_TWO**(-7)
 
     REAL(DP), PUBLIC, PROTECTED ::min_x(6)=10
+
+    REAL(DP), PUBLIC, PROTECTED :: timer=0
+    INTEGER, PUBLIC, PROTECTED :: N_FUNC=0
+
 
     INTEGER,PARAMETER:: GAUSS_N_S_MAX=512
     INTEGER,PARAMETER:: GAUSS_N_R_MAX=32
@@ -405,7 +410,7 @@ CONTAINS
 
 !#define use_monoms
 
-!#define use_funcs
+#define use_funcs
 
 #ifdef use_funcs
     SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A, CORR_FUNC_COEFFS,&
@@ -587,36 +592,65 @@ CONTAINS
         !#define no_func
         SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname)
             USE IO_UTILITIES 
+            USE SPLINE_MODULE
             TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
             INTEGER, INTENT(IN) :: Itf
             CHARACTER(len=*),INTENT(IN)::fname
             INTEGER, PARAMETER::NN=10000
-            REAL(DP)::x(NN),s,u1, u2
+            REAL(DP)::x(NN),s,u1, u2, x1,x2
             INTEGER::U,I,J(NN)
             COMPLEX(DP)::v1(NN),v2(NN)
             COMPLEX(DP)::v3(NN),v4(NN)
-            COMPLEX(DP):: CC(0:35)
+            COMPLEX(DP):: CC(0:50)
             U=OPEN_FOR_WRITE(".",fname)
             !s=(GR_TABLE%TABLE%X(GR_TABLE%TABLE%Nx)-GR_TABLE%TABLE%X(0)*(R_ONE+1d-10))/NN
             !x=[(GR_TABLE%TABLE%X(0)*(R_ONE+1d-10)+s*I,I=0,NN-1)]
             !u1=DEG2RAD(1d-1)
             !u2=DEG2RAD(9.5d0)
-!            u1=GR_TABLE%TABLE%X(0)*1.00001d0
-            u1=DEG2RAD(0.1_DP)*0.8
-            u2=DEG2RAD(3.0_DP)
+            x1=GR_TABLE%TABLE%X(0)
+            x2=DEG2RAD(1.5_DP)
+
+!            u1=DEG2RAD(0.1_DP)*0.8
+!            u2=DEG2RAD(3.0_DP)
             
-            CALL SPLINE_2_POL(GR_TABLE, Itf,u1,u2,UBOUND(CC,1),CC)
-            PRINT*, u1, u2
-            PRINT*, ABS(CC/CC(0))
-            s=(u2*0.8-u1)/NN
-            x=[(u1+s*I, I=0, NN-1)]
+!            CALL SPLINE_2_POL(GR_TABLE, Itf,u1,u2,UBOUND(CC,1),CC)
+            PRINT*, x1, x2
+!            PRINT*, ABS(CC/CC(0))
+            s=(x2-x1)/NN
+            x=[(x1+s*I, I=0, NN-1)]
             J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
             v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
             v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+
+            u1=x1
+            u2=DEG2RAD(0.025_DP)
+            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
+
+            u1=u2*0.1
+            u2=DEG2RAD(0.25_DP)
+            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
+
+            u1=u2*0.4
+            u2=DEG2RAD(1.0_DP)
+            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
+
+            u1=u2*0.8
+            u2=x2*1.2
+            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
+
+!           CALL FIT_BY_LEG_BASED_SPLINE(GR_TABLE%TABLE%X, GR_TABLE%TABLE%Nx, GR_TABLE%TF(Itf)%F_sin)
+            u1=DEG2RAD(0.05_DP)
+            u2=DEG2RAD(0.2_DP)
+            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
+
             DO I=1,NN
-                v2(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(CC,x(I),u1,u2)
-                v4(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(CC,x(I),u1,u2)
+!                v2(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(CC,x(I),u1,u2)&
+!                        +GR_TABLE%TF(Itf)%CORR_MULT*GR_TABLE%TF(Itf)%CORR_FUNC(x(I))
+!                v4(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(CC,x(I),u1,u2)&
+!                        +GR_TABLE%TF(Itf)%CORR_MULT*GR_TABLE%TF(Itf)%CORR_DERIV_FUNC(x(I))
             ENDDO
+            v2=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+            v4=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
             DO I=1,NN
                 !                CALL POSITION_VALIDATION(x(I),GR_TABLE%TABLE)
                 WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
@@ -657,6 +691,50 @@ CONTAINS
             ENDDO
         ENDSUBROUTINE
         
+        SUBROUTINE SMOOTH_SPLINE(GR_TABLE, Itf,x1,x2,N)
+            TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+            INTEGER, INTENT(IN) :: Itf
+            REAL(DP), INTENT(INOUT)::x1,x2
+            INTEGER, INTENT(IN)::N
+            COMPLEX(DP)::TMP(0:N)
+            REAL(DP) :: M(1:N,0:3)
+            INTEGER::J(2), I, K
+            REAL(DP) :: u1, u2, l
+            J=GET_POSITION_ALL([x1,x2],GR_TABLE%TABLE)
+            PRINT*,"number of intervals:", J(2)-J(1)
+            ASSOCIATE(X=>GR_TABLE%TABLE%X)
+                x1=X(J(1))
+                x2=X(J(2)+1)
+                l=x2-x1
+                TMP=C_ZERO
+                DO I=J(1), J(2)
+                    u1 = -(x1+x2-R_TWO*X(I))/l
+                    u2 = -(x1+x2-R_TWO*X(I+1))/l
+                    TMP(0)=TMP(0)+GR_TABLE%TF(Itf)%F_sin(0,I)*(X(I+1)-X(I))
+                    M=R_ZERO
+                    M=PROCESS_LEG_POLS_TYPE1(u1,u2,N,3)
+                    DO K=0, 3
+                        TMP(1:)=TMP(1:)+GR_TABLE%TF(Itf)%F_sin(K,I)*&
+                                M(:,K)*(X(I+1)-X(I))/(R_TWO*K+R_ONE)
+                    ENDDO
+                ENDDO
+                DO I=0,N
+                    TMP(I)=TMP(I)*(R_TWO*I+R_ONE)/l
+                ENDDO
+                DO I=J(1), J(2)
+                    u1 = -(x1+x2-R_TWO*X(I))/l
+                    u2 = -(x1+x2-R_TWO*X(I+1))/l
+                    M=R_ZERO
+                    M=PROCESS_LEG_POLS_TYPE1(u1,u2,N,3)
+                    DO K=0, 3
+                        GR_TABLE%TF(Itf)%F_sin(K,I)=&
+                                SUM(M(:,K)*TMP(1:))
+                    ENDDO
+                    GR_TABLE%TF(Itf)%F_sin(0,I)=&
+                            GR_TABLE%TF(Itf)%F_sin(0,I)+TMP(0)
+                ENDDO
+            ENDASSOCIATE
+        ENDSUBROUTINE
 
 
         SUBROUTINE VALIDATE_SPLINE(GR_TABLE,Itf,fname)
@@ -2046,6 +2124,7 @@ CONTAINS
             INTEGER :: Itheta_s, II(Ktheta)
             INTEGER :: K, It
             REAL(DP)::theta_tmp(2),ALPHA
+            REAL(DP) ::time1
             RES=C_ZERO
             S=C_ZERO
 
@@ -2095,10 +2174,15 @@ CONTAINS
 
 
                 c=c/a/R_TWO*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
+
+                time1=GetTime()
                 II=GET_INTERVAL_INDEX(a, TABLE)
                 min_x(6)=MIN(min_x(6),MINVAL(a))
                 F(:,1)=&
                     &CALCULATE_DERIV_BY_TABLE(II, TBL FT(1),a)
+                time1=GetTime()-time1
+                timer=timer+time1
+                N_FUNC=N_FUNC+SIZE(II)
                 F(:,1)=F(:,1)*c
 #ifdef corr
                 F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
@@ -2384,7 +2468,7 @@ CONTAINS
                 X(I)=X(I+1)/gs
             ENDDO
 #ifdef use_funcs
-            X(0)=R_ZERO
+       !     X(0)=R_ZERO
 #endif
             d0=X(1)
         ENDSUBROUTINE
