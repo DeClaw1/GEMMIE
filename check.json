@@ -30,7 +30,7 @@
 
 
     "Model Radius":6371200,
-    "Periods":[3600],
+    "Periods":[1e200],
 
     "Anomaly":{
         "Globe":true,   
@@ -53,12 +53,12 @@
         "Tolerance":1e-8
     },
 
-    "Background":{ 
+    "Background1":{ 
         "Conductivity":[    1, 1
             ],
             "Thickness":[ 10000 ]
     },
-  "Background1": {
+  "Background": {
     "Conductivity": [
       0.01,
       0.00023,

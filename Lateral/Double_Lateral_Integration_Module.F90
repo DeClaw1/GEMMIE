@@ -314,7 +314,7 @@ CONTAINS
         REAL(DP) :: Phi1(Ng_r, Ng_r), Phi2(Ng_r, Ng_r), WP(Ng_r, Ng_r)
         REAL(DP)::phi_s(2), phi_r(2), sin_delta_phi
         INTEGER::I1,I2
-        INTEGER::I
+        INTEGER::I, NS
         COMPLEX(DP)::S(2,2),S1(2)
         COMPLEX(DP) :: TMP0(2), TMP1(2), TMP2(2), TMP(2)
         COMPLEX(DP) :: S_PHI_THETA2(2)
@@ -322,6 +322,7 @@ CONTAINS
         COMPLEX(DP) :: S_THETA_THETA(2)
         COMPLEX(DP) :: S_PHI_PHI(2)
 
+        NS=-1
 
 
 
@@ -335,39 +336,53 @@ CONTAINS
         S=C_ZERO
         S_PHI_THETA2=C_ZERO
         TMP2=C_ZERO
-    
-        IF (ALL(theta_s==theta_r) .AND. ALL(phi_s==phi_r)) THEN
-            CALL GET_GAUSS_WEIGHTS_NODES(&
-                &R_ZERO,dphi,&
-                &theta_r(1),theta_r(2),X,Y,W)
 
-            DO I1=1,Ng_r
-                DO I2=1,Ng_r
-                    TMP0=-INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
-                        & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
-
-                    S_PHI_THETA2=S_PHI_THETA2+TMP0*SIN(Y(I1,I2))*W(I1,I2)
-
-                ENDDO
-            ENDDO
-
-        ELSE
+        IF  (Ntheta_r/= Ntheta_s ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &R_ZERO,dphi,&
                 &phi_s(1),phi_s(2),Phi1,Phi2,WP)
-
             DO I1=1,Ng_r
                 DO I2=1,Ng_r
                     sin_delta_phi=SIN ((Phi1(I2,I1)-Phi2(I2,I1))/R_TWO)
-                    TMP0=-INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
+                    TMP0=-INTEGRATE_ALONG_THETA_THETA_DERIV_NOT_MATCH(TF(1:2),TABLE,&
                         & sin_delta_phi,theta_s, theta_r, Ng_s,&
                         &WN_theta, Ntheta_s, Ntheta_r)
                     S_PHI_THETA2=S_PHI_THETA2+TMP0*WP(I1,I2)
 
                 ENDDO
             ENDDO
+        ELSEIF (Nphi /= 0 ) THEN
+            CALL GET_GAUSS_WEIGHTS_NODES(&
+                &R_ZERO,dphi,&
+                &phi_s(1),phi_s(2),Phi1,Phi2,WP)
+            DO I1=1,Ng_r
+                DO I2=1,Ng_r
+                    sin_delta_phi=SIN ((Phi1(I2,I1)-Phi2(I2,I1))/R_TWO)
+                    TMP0=-INTEGRATE_ALONG_THETA_THETA_DERIV_MATCH_THETA(TF(1:2),TABLE,&
+                        & sin_delta_phi,theta_s, theta_r, Ng_s,&
+                        &WN_theta, Ntheta_s, Ntheta_r)
+                    S_PHI_THETA2=S_PHI_THETA2+TMP0*WP(I1,I2)
 
+                ENDDO
+            ENDDO
+        ELSE
+
+            CALL GET_GAUSS_WEIGHTS_NODES(&
+                &R_ZERO,dphi,&
+                &theta_r(1),theta_r(2),X,Y,W)
+
+            DO I1=1,Ng_r
+                DO I2=1,Ng_r
+                    !TMP0=-INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),[.TRUE., .TRUE.],TABLE,&
+                    TMP0=-INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF(1:2),TABLE,&
+                        & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
+
+                    S_PHI_THETA2=S_PHI_THETA2+TMP0*SIN(Y(I1,I2))*W(I1,I2)
+
+                ENDDO
+            ENDDO
         ENDIF
+
 
 
         CALL GET_GAUSS_WEIGHTS_NODES(&
@@ -377,32 +392,55 @@ CONTAINS
             & phi_r, phi_s, theta_r, theta_s, Ng_s,&
             WN_theta, Ntheta_r, Ntheta_s)
 
+        NS=-1
+        IF (SIN(theta_s(1))<1d-7) NS=0
+        IF (SIN(theta_s(2))<1d-7) NS=1
+
 
         IF (ALL(theta_s==theta_r) .AND. Nphi==0 ) THEN
             S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
                 & phi_r, theta_s, theta_r, Ng_s)
             S_PHI_2=C_ZERO
 
-            DO I1=1,Ng_s
+            IF (MINVAL(SIN(theta_s))>1d-7) THEN 
+                DO I1=1,Ng_s
 
-                TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                    & phi_r, theta_s, Theta(I1), Ng_s)
-                S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
+                    TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
+                        & phi_r, theta_s, Theta(I1), Ng_s)
+                    S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
 
-            ENDDO
+                ENDDO
+            ELSE
+                DO I1=1,Ng_s
+
+                    TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
+                        & phi_r, theta_s, Theta(I1),NS, Ng_s)
+                    S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
+
+                ENDDO
+            ENDIF
         ELSE
             S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
                 & phi_r, theta_s, theta_r, Ng_s, phi_s)
 
             S_PHI_2=C_ZERO
+            IF (MINVAL(SIN(theta_s))>1d-7) THEN 
+                DO I1=1,Ng_s
 
-            DO I1=1,Ng_s
+                    TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
+                        & phi_r, theta_s, Theta(I1), Ng_s, phi_s)
+                    S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
 
-                TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                    & phi_r, theta_s, Theta(I1), Ng_s, phi_s)
-                S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
+                ENDDO
+            ELSE
+                DO I1=1,Ng_s
 
-            ENDDO
+                    TMP0=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
+                        & phi_r, theta_s, Theta(I1),NS,  Ng_s, phi_s)
+                    S_PHI_2=S_PHI_2+TMP0*COS(Theta(I1))*WT(I1)
+
+                ENDDO
+            ENDIF
         ENDIF
 
         TMP1(1)=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)

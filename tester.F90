@@ -218,7 +218,7 @@ PROGRAM TEST
        PRINT*, COUNTER2
        PRINT*, timers
        PRINT*, timers/COUNTER2
-       PRINT*, N_FUNC, timer
+       PRINT*, N_FUNC, timer(1:6)
      !   DO I=1,179
      !       PRINT , '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
      !   ENDDO

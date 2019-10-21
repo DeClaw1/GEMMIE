@@ -27,7 +27,7 @@ CONTAINS
         REAL(DP), INTENT(IN)::x,y, q
         REAL(DP) ::RES
         RES=R_ZERO
-        IF (q<0) RETURN
+!        IF (q<0) RETURN
         RES=LOG ( (x-y)**2/4.0_DP+q**2)
     ENDFUNCTION
 #define terms_4
@@ -35,10 +35,10 @@ CONTAINS
         REAL(DP), INTENT(IN)::x,y, q
         REAL(DP) ::RES
         REAL(DP) :: t2, r2
-        IF (q<0) RETURN
+!        IF (q<0) RETURN
         t2=(x-y)**2/4.0_DP
         r2=t2+q**2
-        RES=LOG_CORR_LIN(x,y,q)+&
+        RES=LOG(r2)+&
 #ifdef terms_4
             (t2**2*(t2*(4.E+0_DP*r2-5.E+0_DP*t2)-3.E+1_DP&
                 &*r2))/(9.E+1_DP*r2**2)
