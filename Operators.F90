@@ -82,7 +82,7 @@ CONTAINS
         ! CREATE FFT PLANS ....
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
 !#define no_singl
 #define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)

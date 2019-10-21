@@ -62,7 +62,7 @@ MODULE  TABLE_FUNCTIONS
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_DERIV_C3
     ENDINTERFACE
 
-#define only_sin
+!#define only_sin
 
 !#define only_num_int
 
@@ -101,7 +101,7 @@ MODULE  TABLE_FUNCTIONS
 #endif
 
 
-    INTEGER,         PARAMETER :: X_CHANGE_POW=4
+    INTEGER,         PARAMETER :: X_CHANGE_POW=2
     REAL(DP), PUBLIC, PARAMETER::X_CHANGE=R_TWO**(-X_CHANGE_POW)
 
     INTEGER,           PARAMETER::STEP_POW=32 !IT IS SAFER  NOT TO INCREASE!!!
@@ -114,6 +114,10 @@ MODULE  TABLE_FUNCTIONS
     REAL(DP), PARAMETER ::SCALE_B0=R_ONE-R_TWO**(-7)
 
     REAL(DP), PUBLIC, PROTECTED ::min_x(6)=10
+
+    REAL(DP), PARAMETER :: SMOOTHING_NODES(*)=[0.025_DP, 0.1_DP,  1.5_DP, 3.0_DP, 10.0_DP, 20.0_DP,  60.0_DP] !degrees 
+
+
 
     REAL(DP), PUBLIC, PROTECTED :: timer=0
     INTEGER, PUBLIC, PROTECTED :: N_FUNC=0
@@ -129,15 +133,17 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE TABLE_STRUCTURE
         INTEGER, ALLOCATABLE :: MAPPER(:,:,:)
-        REAL(DP) :: g(3)
-        REAL(DP) :: lg(3)
+        REAL(DP) :: g(5)
+        REAL(DP) :: lg(5)
         REAL(DP) :: min_x0, max_x, min_y1, min_y2, max_y
         INTEGER  :: min_x_pow2, max_x_pow2
         INTEGER  :: N_corr
         REAL(DP) :: x_corr 
         INTEGER :: Mx, My
         INTEGER :: Nx, Ny1, Ny2
+        INTEGER ::  Ly1, Ly2
         REAL(DP), ALLOCATABLE :: X(:),Y1(:), Y2(:)
+        REAL(DP), ALLOCATABLE :: TMP_Y1(:), TMP_Y2(:)
         REAL(DP), ALLOCATABLE :: dist(:,:,:)
         INTEGER :: N
         INTEGER :: N_I1, N_I2 !to work only with intervals from N_I1 to N_I2
@@ -156,6 +162,8 @@ MODULE  TABLE_FUNCTIONS
         COMPLEX(DP),ALLOCATABLE::F_sin_der(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos1(:,:)
         COMPLEX(DP),ALLOCATABLE::F_cos2(:,:)
+        COMPLEX(DP),ALLOCATABLE::F_cos11(:,:)
+        COMPLEX(DP),ALLOCATABLE::F_cos21(:,:)
         TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:)
         PROCEDURE(REAL_FUNC),POINTER,NOPASS::CORR_FUNC=>NULL()
         PROCEDURE(REAL_FUNC),POINTER,NOPASS::CORR_DERIV_FUNC=>NULL()
@@ -216,6 +224,10 @@ CONTAINS
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos1(0:GR_TABLE%TABLE%My,0:GR_TABLE%TABLE%Ny1-1))
             ALLOCATE(GR_TABLE%TF(I)%F_cos2(0:GR_TABLE%TABLE%My,0:GR_TABLE%TABLE%Ny2-1))
+
+            ALLOCATE(GR_TABLE%TF(I)%F_cos11(0:GR_TABLE%TABLE%My,0:GR_TABLE%TABLE%Ly1-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos21(0:GR_TABLE%TABLE%My,0:GR_TABLE%TABLE%Ly2-1))
+
             GR_TABLE%TF(I)%F_sin=C_ZERO
             GR_TABLE%TF(I)%F_sin_der=C_ZERO
             GR_TABLE%TF(I)%F_cos1=C_ZERO
@@ -231,7 +243,7 @@ CONTAINS
         REAL(DP), INTENT(IN), OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
         REAL(DP) :: tmp,d0, b0
-        REAL(DP) :: u1, u2
+        REAL(DP) :: u1, u2, g_tmp
         INTEGER::counts(3)
         INTEGER::I,K
         INTEGER::Ng_s1, Ng_r1
@@ -247,13 +259,18 @@ CONTAINS
 
         CALL PREPARE_MAPPER(GRID,TABLE%MAPPER, TABLE%g(2) , TABLE%min_y1,&
             & TABLE%min_y2, TABLE%max_x, b0, counts, TABLE%dist)
+
+        TABLE%g(1)=GEOM_STEP
+        TABLE%g(3:)=TABLE%g(2)
+        
+        CALL CREATE_INTERVALS_COS(TABLE%min_y1, TABLE%g(4), TABLE%max_y,TABLE%TMP_Y1)
+        CALL CREATE_INTERVALS_COS(TABLE%min_y2, TABLE%g(5), TABLE%max_y,TABLE%TMP_Y2)
+        g_tmp=SQRT(SQRT(GEOM_STEP))
 #ifdef only_num_int
         TABLE%MAPPER=0
 #endif
-        TABLE%g(1)=GEOM_STEP
-        TABLE%g(3)=TABLE%g(2)
-        TABLE%lg=LOG(TABLE%g)
 
+        TABLE%lg=LOG(TABLE%g)
         Ng_s1=GAUSS_N_S_MAX
         Ng_r1=GAUSS_N_R_MAX
         IF (PRESENT(Ng_s)) Ng_s1=Ng_s
@@ -271,17 +288,26 @@ CONTAINS
 
 !#define use_d_max
 #ifndef use_d_max
-
+#ifdef new_cos
+        CALL CREATE_INTERVALS_COS3(TABLE%min_y1, g_tmp, TABLE%max_y,TABLE%Y1)
+        CALL CREATE_INTERVALS_COS3(TABLE%min_y2, g_tmp, TABLE%max_y,TABLE%Y2)
+#else
         CALL CREATE_INTERVALS_COS(TABLE%min_y1, TABLE%g(2), TABLE%max_y,TABLE%Y1)
         CALL CREATE_INTERVALS_COS(TABLE%min_y2, TABLE%g(3), TABLE%max_y,TABLE%Y2)
+#endif
 #else
         CALL CREATE_INTERVALS_COS2(TABLE%min_y1, TABLE%g(2),b0, TABLE%max_y,TABLE%Y1, TABLE%Y2)
 #endif
 
+!        PRINT*,RAD2DEG(ACOS(TABLE%Y1))
+!        STOP
 
         TABLE%Nx=SIZE(TABLE%X)-1
         TABLE%Ny1=SIZE(TABLE%Y1)-1
         TABLE%Ny2=SIZE(TABLE%Y2)-1
+
+        TABLE%Ly1=SIZE(TABLE%TMP_Y1)-1
+        TABLE%Ly2=SIZE(TABLE%TMP_Y2)-1
 
         TABLE%Mx=MAX_ORDER_X
         TABLE%My=MAX_ORDER_Y
@@ -408,7 +434,8 @@ CONTAINS
 
 
 
-!#define use_monoms
+#define use_monoms
+#define smooth_scalars
 
 #define use_funcs
 
@@ -541,7 +568,9 @@ CONTAINS
                     GR_TABLE%TABLE%N_I2+1)
 
                 CALL FIT_BY_LEG_BASED_SPLINE(X, GR_TABLE%TABLE%Nx, GR_TABLE%TF(Itf)%F_sin)
-
+#ifdef smooth_scalars
+                CALL SMOOTH_SCALAR(GR_TABLE,Itf)
+#endif
 #ifdef use_monoms
                 DO I=0, GR_TABLE%TABLE%Nx-1
                     GR_TABLE%TF(Itf)%F_sin(:,I)=&
@@ -582,11 +611,25 @@ CONTAINS
                    GR_TABLE%TF(Itf)%F_cos1(MAX_ORDER_Y,GR_TABLE%TABLE%Ny1-1)=C_ZERO
                    GR_TABLE%TF(Itf)%F_cos2(MAX_ORDER_Y,GR_TABLE%TABLE%Ny2-1)=C_ZERO
                 ENDIF
-
                 CALL FIT_BY_LEG_BASED_SPLINE(Y1, GR_TABLE%TABLE%Ny1, MAX_ORDER_Y,  GR_TABLE%TF(Itf)%F_cos1)
                 CALL FIT_BY_LEG_BASED_SPLINE(Y2, GR_TABLE%TABLE%Ny2, MAX_ORDER_Y,  GR_TABLE%TF(Itf)%F_cos2)
 
+!#define smooth_cos
+#ifdef smooth_cos
+                CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,GR_TABLE%TABLE%min_y1*1.000000001d0,0.5d0,100,3)
+                CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,0.4d0,0.9d0,30,3)
+                CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,0.7d0,R_ONE*(1d0-1d-14),10,3)
+                DO I=0, GR_TABLE%TABLE%Ly1-1
+                    CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,&
+                        GR_TABLE%TABLE%TMP_Y1(I),&
+                        GR_TABLE%TABLE%TMP_Y1(I+1),&
+                    30,5)
+                ENDDO
+
+#endif
+#ifndef only_num_int
                 CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, GR_TABLE%TF(Itf))
+#endif
             END ASSOCIATE
         ENDSUBROUTINE
         !#define no_func
@@ -603,56 +646,16 @@ CONTAINS
             COMPLEX(DP)::v3(NN),v4(NN)
             COMPLEX(DP):: CC(0:50)
             U=OPEN_FOR_WRITE(".",fname)
-            !s=(GR_TABLE%TABLE%X(GR_TABLE%TABLE%Nx)-GR_TABLE%TABLE%X(0)*(R_ONE+1d-10))/NN
-            !x=[(GR_TABLE%TABLE%X(0)*(R_ONE+1d-10)+s*I,I=0,NN-1)]
-            !u1=DEG2RAD(1d-1)
-            !u2=DEG2RAD(9.5d0)
             x1=GR_TABLE%TABLE%X(0)
-            x2=DEG2RAD(1.5_DP)
+            x2=GR_TABLE%TABLE%MAX_X
 
-!            u1=DEG2RAD(0.1_DP)*0.8
-!            u2=DEG2RAD(3.0_DP)
-            
-!            CALL SPLINE_2_POL(GR_TABLE, Itf,u1,u2,UBOUND(CC,1),CC)
-            PRINT*, x1, x2
-!            PRINT*, ABS(CC/CC(0))
             s=(x2-x1)/NN
             x=[(x1+s*I, I=0, NN-1)]
             J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
             v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
             v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
 
-            u1=x1
-            u2=DEG2RAD(0.025_DP)
-            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
-
-            u1=u2*0.1
-            u2=DEG2RAD(0.25_DP)
-            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
-
-            u1=u2*0.4
-            u2=DEG2RAD(1.0_DP)
-            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
-
-            u1=u2*0.8
-            u2=x2*1.2
-            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
-
-!           CALL FIT_BY_LEG_BASED_SPLINE(GR_TABLE%TABLE%X, GR_TABLE%TABLE%Nx, GR_TABLE%TF(Itf)%F_sin)
-            u1=DEG2RAD(0.05_DP)
-            u2=DEG2RAD(0.2_DP)
-            CALL SMOOTH_SPLINE(GR_TABLE, Itf,u1,u2,30)
-
             DO I=1,NN
-!                v2(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(CC,x(I),u1,u2)&
-!                        +GR_TABLE%TF(Itf)%CORR_MULT*GR_TABLE%TF(Itf)%CORR_FUNC(x(I))
-!                v4(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(CC,x(I),u1,u2)&
-!                        +GR_TABLE%TF(Itf)%CORR_MULT*GR_TABLE%TF(Itf)%CORR_DERIV_FUNC(x(I))
-            ENDDO
-            v2=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-            v4=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-            DO I=1,NN
-                !                CALL POSITION_VALIDATION(x(I),GR_TABLE%TABLE)
                 WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
             ENDDO
             CLOSE(U)
@@ -690,18 +693,41 @@ CONTAINS
                 RES(I)=RES(I)*(R_TWO*I+R_ONE)/l
             ENDDO
         ENDSUBROUTINE
-        
+       
+
+
+        SUBROUTINE SMOOTH_SCALAR(GR_TABLE,Itf)
+            USE SPLINE_MODULE
+            TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+            INTEGER, INTENT(IN) :: Itf
+            REAL(DP)::u1, u2
+            INTEGER :: I, J
+            INTEGER, PARAMETER :: MAX_POW=30
+            u1=GR_TABLE%TABLE%X(0)
+            u2=SIN(DEG2RAD(SMOOTHING_NODES(1))/R_TWO)
+            CALL SMOOTH_SPLINE(GR_TABLE, Itf, u1, u2, MAX_POW)
+            DO I=1, SIZE(SMOOTHING_NODES)-1
+                u1=SIN(0.25*DEG2RAD(SMOOTHING_NODES(I))/R_TWO)
+                u2=SIN(DEG2RAD(SMOOTHING_NODES(I+1))/R_TWO)
+                IF (u2>GR_TABLE%TABLE%max_x) EXIT
+                CALL SMOOTH_SPLINE(GR_TABLE, Itf, u1, u2, MAX_POW)
+            ENDDO
+            u2=GR_TABLE%TABLE%max_x*(R_ONE-1d-14)
+            CALL SMOOTH_SPLINE(GR_TABLE, Itf, u1, u2, MAX_POW)
+        ENDSUBROUTINE
+
         SUBROUTINE SMOOTH_SPLINE(GR_TABLE, Itf,x1,x2,N)
             TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
             INTEGER, INTENT(IN) :: Itf
             REAL(DP), INTENT(INOUT)::x1,x2
             INTEGER, INTENT(IN)::N
             COMPLEX(DP)::TMP(0:N)
-            REAL(DP) :: M(1:N,0:3)
+            INTEGER, PARAMETER :: P_IN=3
+            REAL(DP) :: M(1:N,0:MAX_ORDER_X)
             INTEGER::J(2), I, K
             REAL(DP) :: u1, u2, l
             J=GET_POSITION_ALL([x1,x2],GR_TABLE%TABLE)
-            PRINT*,"number of intervals:", J(2)-J(1)
+        !    PRINT*,"number of intervals:", J(2)-J(1)
             ASSOCIATE(X=>GR_TABLE%TABLE%X)
                 x1=X(J(1))
                 x2=X(J(2)+1)
@@ -712,8 +738,8 @@ CONTAINS
                     u2 = -(x1+x2-R_TWO*X(I+1))/l
                     TMP(0)=TMP(0)+GR_TABLE%TF(Itf)%F_sin(0,I)*(X(I+1)-X(I))
                     M=R_ZERO
-                    M=PROCESS_LEG_POLS_TYPE1(u1,u2,N,3)
-                    DO K=0, 3
+                    M(:,0:P_IN)=PROCESS_LEG_POLS_TYPE1(u1,u2,N,P_IN)
+                    DO K=0, P_IN
                         TMP(1:)=TMP(1:)+GR_TABLE%TF(Itf)%F_sin(K,I)*&
                                 M(:,K)*(X(I+1)-X(I))/(R_TWO*K+R_ONE)
                     ENDDO
@@ -726,7 +752,7 @@ CONTAINS
                     u2 = -(x1+x2-R_TWO*X(I+1))/l
                     M=R_ZERO
                     M=PROCESS_LEG_POLS_TYPE1(u1,u2,N,3)
-                    DO K=0, 3
+                    DO K=0, MAX_ORDER_X
                         GR_TABLE%TF(Itf)%F_sin(K,I)=&
                                 SUM(M(:,K)*TMP(1:))
                     ENDDO
@@ -734,6 +760,65 @@ CONTAINS
                             GR_TABLE%TF(Itf)%F_sin(0,I)+TMP(0)
                 ENDDO
             ENDASSOCIATE
+        ENDSUBROUTINE
+
+        SUBROUTINE SMOOTH_SPLINE_COS(GR_TABLE, Itf, p1, p2, N, P_IN)!, pos )
+            TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+            INTEGER, INTENT(IN) :: Itf
+            REAL(DP), INTENT(IN)::p1, p2
+            INTEGER, INTENT(IN)::N, P_IN
+     !       INTEGER, INTENT(IN), OPTIONAL :: pos
+            COMPLEX(DP)::TMP(0:N)
+            REAL(DP) :: M(1:N,0:MAX_ORDER_Y)
+            INTEGER::J(2), I, K
+            REAL(DP) :: u1, u2, l, x1, x2
+            J=GET_POSITION_ALL([p2, p1],GR_TABLE%TABLE)
+            WHERE (J>=0)
+                J=GR_TABLE%TABLE%Ny1-1
+            ELSEWHERE
+                J=GR_TABLE%TABLE%Ny1+J
+            ENDWHERE
+        !    PRINT*,"number of intervals:", J(2)-J(1)
+            
+            ASSOCIATE(Y1=>GR_TABLE%TABLE%Y1)
+                x1=Y1(J(1))
+                x2=Y1(J(2)+1)
+                l=x2-x1
+                TMP=C_ZERO
+                DO I=J(1), J(2)
+                    u1 = -(x1+x2-R_TWO*Y1(I))/l
+                    u2 = -(x1+x2-R_TWO*Y1(I+1))/l
+                    TMP(0)=TMP(0)+GR_TABLE%TF(Itf)%F_cos1(0,I)*(Y1(I+1)-Y1(I))
+                    M=R_ZERO
+                    M(:,0:P_IN)=PROCESS_LEG_POLS_TYPE1(u1,u2,N,P_IN)
+                    DO K=0, P_IN
+                        TMP(1:)=TMP(1:)+GR_TABLE%TF(Itf)%F_cos1(K,I)*&
+                                M(:,K)*(Y1(I+1)-Y1(I))/(R_TWO*K+R_ONE)
+                    ENDDO
+                ENDDO
+                DO I=0,N
+                    TMP(I)=TMP(I)*(R_TWO*I+R_ONE)/l
+                ENDDO
+                DO I=J(1), J(2)
+                    u1 = -(x1+x2-R_TWO*Y1(I))/l
+                    u2 = -(x1+x2-R_TWO*Y1(I+1))/l
+                    M=R_ZERO
+                    M=PROCESS_LEG_POLS_TYPE1(u1,u2,N,MAX_ORDER_Y)
+                    DO K=0, MAX_ORDER_Y
+                        GR_TABLE%TF(Itf)%F_cos1(K,I)=&
+                                SUM(M(:,K)*TMP(1:))
+                    ENDDO
+                    GR_TABLE%TF(Itf)%F_cos1(0,I)=&
+                            GR_TABLE%TF(Itf)%F_cos1(0,I)+TMP(0)
+                ENDDO
+            ENDASSOCIATE
+
+!            IF (PRESENT(pos)) THEN
+!                IF ((pos>0)) THEN
+!                    GR_TABLE%TF(Itf)%F_cos11(:,pos)=TMP(0:MAX_ORDER_Y)
+!                ELSE
+!                ENDIF
+!            ENDIF
         ENDSUBROUTINE
 
 
@@ -2175,14 +2260,10 @@ CONTAINS
 
                 c=c/a/R_TWO*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
 
-                time1=GetTime()
                 II=GET_INTERVAL_INDEX(a, TABLE)
                 min_x(6)=MIN(min_x(6),MINVAL(a))
                 F(:,1)=&
                     &CALCULATE_DERIV_BY_TABLE(II, TBL FT(1),a)
-                time1=GetTime()-time1
-                timer=timer+time1
-                N_FUNC=N_FUNC+SIZE(II)
                 F(:,1)=F(:,1)*c
 #ifdef corr
                 F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
@@ -2519,6 +2600,15 @@ CONTAINS
             X=R_ONE-R_TWO*X(N:0:-1)**2
         ENDSUBROUTINE
 
+        SUBROUTINE CREATE_INTERVALS_COS3(d0,g,max_x,X)
+            REAL(DP),INTENT(INOUT)::d0
+            REAL(DP),INTENT(IN)::g,max_x
+            REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
+            INTEGER::N
+            CALL CREATE_INTERVALS_SIN(d0,X,g,max_x)
+            N=UBOUND(X,1)
+            X=R_ONE-R_TWO*X(N:0:-1)**2
+        ENDSUBROUTINE
         SUBROUTINE CREATE_INTERVALS_COS2(x0, g, b0, max_x, X1, X2)
             REAL(DP),INTENT(IN)::x0, g, b0, max_x
             REAL(DP),ALLOCATABLE,INTENT(OUT)::X1(:), X2(:)

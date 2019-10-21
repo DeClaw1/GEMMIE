@@ -147,8 +147,8 @@ CONTAINS
                 DO Itheta_s=1, GRID%Ntheta
 #else
                     DO Iphi=1,GRID%Nphi
-                        DO Itheta_r=1, GRID%Ntheta
-                            DO Itheta_s=1, Itheta_r 
+                        DO Itheta_r=1,  GRID%Ntheta
+                            DO Itheta_s=1, Itheta_r
 #endif
                                 I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
                                 SELECT CASE (I)
