@@ -311,6 +311,7 @@ CONTAINS
         COMPLEX(DP)::RES(2)
         REAL(DP) :: X(Ng_r,Ng_r),W(Ng_r,Ng_r),Y(Ng_r,Ng_r)
         REAL(DP) :: Theta(Ng_s),WT(Ng_s)
+        REAL(DP) :: TrigMult(Ng_s, Ng_s, 2)
         REAL(DP) :: Phi1(Ng_r, Ng_r), Phi2(Ng_r, Ng_r), WP(Ng_r, Ng_r)
         REAL(DP)::phi_s(2), phi_r(2), sin_delta_phi
         INTEGER::I1,I2
@@ -339,14 +340,21 @@ CONTAINS
 
         IF  (Ntheta_r/= Ntheta_s ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES(&
-                &R_ZERO,dphi,&
-                &phi_s(1),phi_s(2),Phi1,Phi2,WP)
+                    &R_ZERO,dphi,&
+                    &phi_s(1),phi_s(2),Phi1,Phi2,WP)
+            DO I1=1, Ng_s
+                TrigMult(:,I1,1)=WN_theta%Q_Cos_Theta_s(:,Ntheta_s)*&
+                        WN_theta%Q_Sin_Theta_s(I1, Ntheta_r)
+            ENDDO
+
+            TrigMult(:,:,2)=TrigMult(:,:,1)
+
             DO I1=1,Ng_r
                 DO I2=1,Ng_r
                     sin_delta_phi=SIN ((Phi1(I2,I1)-Phi2(I2,I1))/R_TWO)
                     TMP0=-INTEGRATE_ALONG_THETA_THETA_DERIV_NOT_MATCH(TF(1:2),TABLE,&
-                        & sin_delta_phi,theta_s, theta_r, Ng_s,&
-                        &WN_theta, Ntheta_s, Ntheta_r)
+                            & sin_delta_phi,theta_s, theta_r, Ng_s,&
+                            &WN_theta, TrigMult, Ntheta_s, Ntheta_r)
                     S_PHI_THETA2=S_PHI_THETA2+TMP0*WP(I1,I2)
 
                 ENDDO
@@ -355,12 +363,17 @@ CONTAINS
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &R_ZERO,dphi,&
                 &phi_s(1),phi_s(2),Phi1,Phi2,WP)
+
+            TrigMult(:,:,1)=WN_theta%M_Cos_Theta_s(:,:,Ntheta_s)*&
+                    WN_theta%M_Sin_Theta_r(:,:,Ntheta_r)
+
+            TrigMult(:,:,2)=TrigMult(:,:,1)
             DO I1=1,Ng_r
                 DO I2=1,Ng_r
                     sin_delta_phi=SIN ((Phi1(I2,I1)-Phi2(I2,I1))/R_TWO)
                     TMP0=-INTEGRATE_ALONG_THETA_THETA_DERIV_MATCH_THETA(TF(1:2),TABLE,&
                         & sin_delta_phi,theta_s, theta_r, Ng_s,&
-                        &WN_theta, Ntheta_s, Ntheta_r)
+                        &WN_theta, TrigMult,  Ntheta_s, Ntheta_r)
                     S_PHI_THETA2=S_PHI_THETA2+TMP0*WP(I1,I2)
 
                 ENDDO

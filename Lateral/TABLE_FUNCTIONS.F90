@@ -2458,12 +2458,13 @@ CONTAINS
         ENDFUNCTION
 
         FUNCTION INTEGRATE_ALONG_THETA_THETA_DERIV_NOT_MATCH(FT,TABLE,sin_delta_phi, theta_s,&
-                theta_r, Ktheta, WN_theta, I_src, I_recv) RESULT(RES)
+                theta_r, Ktheta, WN_theta, TrigMult,  I_src, I_recv) RESULT(RES)
             TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
             TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
             REAL(DP),INTENT(IN)::sin_delta_phi, theta_s(2), theta_r(2)
             INTEGER,INTENT(IN)::Ktheta
             TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+            REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
             INTEGER,INTENT(IN):: I_src, I_recv
             COMPLEX(DP)::RES(SIZE(FT))
             REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
@@ -2516,7 +2517,7 @@ CONTAINS
                 sin_delta_phi**2
 
 
-            c=c/a/R_TWO*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
+            c=c/a/R_TWO
 
             II=GET_INTERVAL_INDEX(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
@@ -2524,14 +2525,14 @@ CONTAINS
                 &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL FT(1),a)
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*GPP_SINGULARITY_DERIV(a)
 
-            F(:,1)=F(:,1)*c
+            F(:,1)=F(:,1)*c*TrigMult(:,It,1)
 #ifdef corr
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
                 &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
 #endif                  
             F(:,2)=&
                 &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL  FT(2),a)
-            F(:,2)=F(:,2)*c
+            F(:,2)=F(:,2)*c*TrigMult(:,It,2)
 
 
             S(1)=S(1)+SUM(F(:,1)*W(:,It))
@@ -2547,12 +2548,13 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_THETA_THETA_DERIV_MATCH_THETA(FT,TABLE,sin_delta_phi, theta_s,&
-            theta_r, Ktheta, WN_theta, I_src, I_recv) RESULT(RES)
+            theta_r, Ktheta, WN_theta, TrigMult, I_src, I_recv) RESULT(RES)
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi, theta_s(2), theta_r(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src, I_recv
         COMPLEX(DP)::RES(SIZE(FT))
         REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
@@ -2602,7 +2604,13 @@ CONTAINS
                 sin_delta_phi**2
 
 
-            c=c/a/R_TWO*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
+            c=c/a/R_TWO!*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
+            IF (MAXVAL(ABS(Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)/TrigMult(:,It,1)-R_ONE))>1d-14) THEN
+                PRINT*, I_recv, I_src, It
+                PRINT*,TrigMult(:,It,1)
+                PRINT*,Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
+                STOP
+            ENDIF
 
             II=GET_INTERVAL_INDEX(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
@@ -2610,14 +2618,14 @@ CONTAINS
                 &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL FT(1),a)
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*GPP_SINGULARITY_DERIV(a)
 
-            F(:,1)=F(:,1)*c
+            F(:,1)=F(:,1)*c*TrigMult(:,It,1)
 #ifdef corr
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
                 &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
 #endif                  
             F(:,2)=&
                 &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL  FT(2),a)
-            F(:,2)=F(:,2)*c
+            F(:,2)=F(:,2)*c*TrigMult(:,It,2)
 
 
             S(1)=S(1)+SUM(F(:,1)*W(:,It))
