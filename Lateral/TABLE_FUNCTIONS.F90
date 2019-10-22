@@ -624,12 +624,12 @@ CONTAINS
                 CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,GR_TABLE%TABLE%min_y1*1.000000001d0,0.5d0,100,3)
                 CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,0.4d0,0.9d0,30,3)
                 CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,0.7d0,R_ONE*(1d0-1d-14),10,3)
-                DO I=0, GR_TABLE%TABLE%Ly1-1
-                    CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,&
-                        GR_TABLE%TABLE%TMP_Y1(I),&
-                        GR_TABLE%TABLE%TMP_Y1(I+1),&
-                    30,5)
-                ENDDO
+            !    DO I=0, GR_TABLE%TABLE%Ly1-1
+            !        CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,&
+            !            GR_TABLE%TABLE%TMP_Y1(I),&
+            !            GR_TABLE%TABLE%TMP_Y1(I+1),&
+            !        30,5)
+            !    ENDDO
 
 #endif
 #ifndef only_num_int
@@ -818,12 +818,6 @@ CONTAINS
                 ENDDO
             ENDASSOCIATE
 
-!            IF (PRESENT(pos)) THEN
-!                IF ((pos>0)) THEN
-!                    GR_TABLE%TF(Itf)%F_cos11(:,pos)=TMP(0:MAX_ORDER_Y)
-!                ELSE
-!                ENDIF
-!            ENDIF
         ENDSUBROUTINE
 
 
@@ -2475,7 +2469,7 @@ CONTAINS
             REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
             REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
             REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
-            REAL(DP)::a(Ktheta), c(Ktheta)
+            REAL(DP)::a(Ktheta), c(Ktheta,2)
             REAL(DP)::der_corr(Ktheta,2)
             COMPLEX(DP)::F(Ktheta, SIZE(FT))
             COMPLEX(DP) ::S(SIZE(FT))
@@ -2523,16 +2517,9 @@ CONTAINS
                 sin_delta_phi**2
 
 
-!            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)/a/R_TWO
-!            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)/a/R_TWO
+            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)/a/R_TWO
+            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)/a/R_TWO
 
-
-            c=Q_delta_sin(:,It)/R_TWO+&
-                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
-                sin_delta_phi**2
-
-
-            c=c/a/R_TWO
 
             II=GET_INTERVAL_INDEX(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
@@ -2544,11 +2531,11 @@ CONTAINS
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
                 &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
 #endif                  
-            F(:,1)=F(:,1)*c*TrigMult(:,It,1)!(:,1)
+            F(:,1)=F(:,1)*c(:,1)
 
             F(:,2)=&
                 &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL  FT(2),a)
-            F(:,2)=F(:,2)*c*TrigMult(:,It,2)!(:,2)
+            F(:,2)=F(:,2)*c(:,2)
 
 
             S(1)=S(1)+SUM(F(:,1)*W(:,It))
@@ -2564,13 +2551,14 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_THETA_THETA_DERIV_MATCH_THETA(FT,TABLE,sin_delta_phi, theta_s,&
-            theta_r, Ktheta, WN_theta, TrigMult, I_src, I_recv) RESULT(RES)
+            theta_r, Ktheta, WN_theta, TrigMult, I_der_F1, I_der_F2, I_src, I_recv) RESULT(RES)
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi, theta_s(2), theta_r(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
+        INTEGER,INTENT(IN):: I_der_F1, I_der_F2
         INTEGER,INTENT(IN):: I_src, I_recv
         COMPLEX(DP)::RES(SIZE(FT))
         REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
@@ -2580,7 +2568,8 @@ CONTAINS
         REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
-        REAL(DP)::a(Ktheta), c(Ktheta)
+        REAL(DP)::a(Ktheta), c(Ktheta,2)
+        REAL(DP)::der_corr(Ktheta,2)
         COMPLEX(DP)::F(Ktheta, SIZE(FT))
         COMPLEX(DP) ::S(SIZE(FT))
         INTEGER :: Itheta_s, II(Ktheta)
@@ -2615,18 +2604,17 @@ CONTAINS
 
             a=SQRT(a)
 
-            c=Q_delta_sin(:,It)/R_TWO+&
+            der_corr(:,1)=Q_delta_sin(:,It)/R_TWO+&
                 Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
                 sin_delta_phi**2
 
+            der_corr(:,2)=-Q_delta_sin(:,It)/R_TWO+&
+                Q_Sin_Theta_r(:,It)*Q_Cos_Theta_s(:,It)*&
+                sin_delta_phi**2
 
-            c=c/a/R_TWO!*Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
-            IF (MAXVAL(ABS(Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)/TrigMult(:,It,1)-R_ONE))>1d-14) THEN
-                PRINT*, I_recv, I_src, It
-                PRINT*,TrigMult(:,It,1)
-                PRINT*,Q_Cos_Theta_s(:,It)*Q_Sin_Theta_r(:,It)
-                STOP
-            ENDIF
+
+            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)/a/R_TWO
+            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)/a/R_TWO
 
             II=GET_INTERVAL_INDEX(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
@@ -2634,14 +2622,15 @@ CONTAINS
                 &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL FT(1),a)
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*GPP_SINGULARITY_DERIV(a)
 
-            F(:,1)=F(:,1)*c*TrigMult(:,It,1)
 #ifdef corr
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
                 &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
 #endif                  
+            F(:,1)=F(:,1)*c(:,1)
+
             F(:,2)=&
                 &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL  FT(2),a)
-            F(:,2)=F(:,2)*c*TrigMult(:,It,2)
+            F(:,2)=F(:,2)*c(:,2)
 
 
             S(1)=S(1)+SUM(F(:,1)*W(:,It))

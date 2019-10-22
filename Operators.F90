@@ -89,7 +89,7 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
         TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
-        COMPLEX(DP) :: G(2, IE_OP%GRID_LAT%Ntheta,&
+        COMPLEX(DP) :: G(3, IE_OP%GRID_LAT%Ntheta,&
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Nphi)
         INTEGER::I,Ir1,Ir2,J
         INTEGER::Ngs,Ngr
@@ -178,6 +178,7 @@ CONTAINS
                     )
                 IE_OP%G(Ir1,Ir2,:,:,1,:)=G(1,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,2,:)=G(2,:,:,:)
+                IE_OP%G(Ir1,Ir2,:,:,3,:)=G(3,:,:,:)
                 CALL LOGGER("INTEGRATION IS DONE")
             ENDDO
         ENDDO

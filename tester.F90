@@ -214,6 +214,7 @@ PROGRAM TEST
 !        STOP
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_T3.bin")
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_T3.bin")
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,3,:), "G_THETA_PHI_T3.bin")
        PRINT*, min_x
        PRINT*, COUNTER2
        PRINT*, timers
