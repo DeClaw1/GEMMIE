@@ -212,8 +212,8 @@ PROGRAM TEST
 !        PRINT*, IE_OP%G(1,1,1,1,1,1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
 !        PRINT*, IE_OP%G(1,1,90,90,1,1)/Earth_Radius**2/GRID%dphi/GRID%dphi
 !        STOP
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_T2.bin")
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_T2.bin")
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_T3.bin")
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_T3.bin")
        PRINT*, min_x
        PRINT*, COUNTER2
        PRINT*, timers

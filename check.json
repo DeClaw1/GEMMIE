@@ -30,7 +30,7 @@
 
 
     "Model Radius":6371200,
-    "Periods":[1e200],
+    "Periods":[86400],
 
     "Anomaly":{
         "Globe":true,   

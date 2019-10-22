@@ -134,7 +134,7 @@ CONTAINS
         INTEGER,INTENT(IN)::Ng_s,Ng_r
         COMPLEX(DP),INTENT(OUT)::G(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         COMPLEX(DP)::tmp1,tmp2
-        COMPLEX(DP) ::G2(2)
+        COMPLEX(DP) ::G2(3)
         INTEGER::Iphi,Itheta_r,Itheta_s
         INTEGER::I,J,KK, Ns1, Nr1
         REAL(DP)::time1
@@ -176,7 +176,7 @@ CONTAINS
                                         Nr1=INT_GRID(J)%WN_phi%Ng_r
 
 #endif
-                                        G2 = CALCULATE_G_ELEMENT_DOUBLE(&
+                                        G2(1:2) = CALCULATE_G_ELEMENT_DOUBLE(&
                                             &TF,TABLE,Iphi-1,GRID%dphi,&
                                             &GRID%thetas(Itheta_s-1:Itheta_s),&
                                             &GRID%thetas(Itheta_r-1:Itheta_r),&
@@ -204,8 +204,8 @@ CONTAINS
                                     timers(6)=timers(6)+time1
                                 ENDSELECT
 !                                PRINT '(4ES20.10E3)', G2
-                                G(:,Itheta_s,Itheta_r,Iphi)=G2
-                                G(:,Itheta_r,Itheta_s,Iphi)=G2
+                                G(:,Itheta_s,Itheta_r,Iphi)=G2(1:2)
+                                G(:,Itheta_r,Itheta_s,Iphi)=G2(1:2)
                             ENDDO
                         ENDDO
                     ENDDO
@@ -313,6 +313,7 @@ CONTAINS
         REAL(DP) :: Theta(Ng_s),WT(Ng_s)
         REAL(DP) :: TrigMult(Ng_s, Ng_s, 2)
         REAL(DP) :: Phi1(Ng_r, Ng_r), Phi2(Ng_r, Ng_r), WP(Ng_r, Ng_r)
+        REAL(DP) :: Phi3(Ng_r), WP3(Ng_r)
         REAL(DP)::phi_s(2), phi_r(2), sin_delta_phi
         INTEGER::I1,I2
         INTEGER::I, NS
@@ -354,11 +355,25 @@ CONTAINS
                     sin_delta_phi=SIN ((Phi1(I2,I1)-Phi2(I2,I1))/R_TWO)
                     TMP0=-INTEGRATE_ALONG_THETA_THETA_DERIV_NOT_MATCH(TF(1:2),TABLE,&
                             & sin_delta_phi,theta_s, theta_r, Ng_s,&
-                            &WN_theta, TrigMult, Ntheta_s, Ntheta_r)
+                            &WN_theta, TrigMult,1,1, Ntheta_s, Ntheta_r)
                     S_PHI_THETA2=S_PHI_THETA2+TMP0*WP(I1,I2)
 
                 ENDDO
             ENDDO
+            IF (Nphi /= 0) THEN
+                CALL GET_GAUSS_WEIGHTS_NODES(&
+                    &phi_s(1), phi_s(2), Phi3, WP3)
+                    DO I1=1, Ng_s
+                        TrigMult(:,I1,1)=WN_theta%Q_Sin_Theta_s(:,Ntheta_s)
+                        TrigMult(:,I1,2)=WN_theta%Q_Sin_Theta_s(:,Ntheta_r)
+                    ENDDO
+                    DO I2=1,Ng_r
+                        sin_delta_phi=SIN((phi_r(1)-Phi3(I2))/R_TWO)
+                        TMP0=-INTEGRATE_ALONG_THETA_THETA_DERIV_NOT_MATCH(TF(1:2),TABLE,&
+                                & sin_delta_phi,theta_s, theta_r, Ng_s,&
+                                &WN_theta, TrigMult,1,2, Ntheta_s, Ntheta_r)
+                   ENDDO
+            ENDIF
         ELSEIF (Nphi /= 0 ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &R_ZERO,dphi,&
@@ -531,8 +546,8 @@ CONTAINS
         INTEGER,INTENT(IN)::Icos, II,  Nphi, Ntheta_s, Ntheta_r
         TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(:)
-        COMPLEX(DP)::G(2)
-        COMPLEX(DP)::Gtt(2), Gpp(2)
+        COMPLEX(DP)::G(3)
+        COMPLEX(DP)::Gtt(3), Gpp(3)
         Gtt=C_ZERO
         Gpp=C_ZERO
         G=C_ZERO
@@ -549,15 +564,25 @@ CONTAINS
                     S0_Y=>GRID%Dtheta(Ntheta_s),&
                     S0_Z=>GRID%dphi**2&
                     &)
-            Gtt(1)=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(2)%G(1)%C(:,II,Icos)) 
             Gpp(1)=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
                     SC_X, SC_Y, SC_Z, TF(1)%G(2)%C(:,II,Icos))
 
-            Gtt(2)=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(2)%G(2)%C(:,II,Icos)) 
+            Gtt(1)=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
+                    SC_X, SC_Y, SC_Z, TF(2)%G(1)%C(:,II,Icos))
+
             Gpp(2)=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
                     SC_X, SC_Y, SC_Z, TF(1)%G(1)%C(:,II,Icos))
+
+            Gtt(2)=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
+                    SC_X, SC_Y, SC_Z, TF(2)%G(2)%C(:,II,Icos)) 
+
+
+
+            Gpp(3)=-CALCULATE_ANALYTICALLY_G_3(S0_X, S0_Y, S0_Z,& !! CHECK!
+                    SC_X, SC_Y, SC_Z, TF(1)%G(3)%C(:,II,Icos))
+                
+            Gtt(3)=-CALCULATE_ANALYTICALLY_G_3(S0_Y, S0_X, S0_Z,&
+                    SC_Y, SC_X, SC_Z, TF(2)%G(3)%C(:,II,Icos)) 
         ENDASSOCIATE
         G=Gtt+Gpp
 !#define play
