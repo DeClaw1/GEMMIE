@@ -13,7 +13,8 @@ MODULE  TABLE_FUNCTIONS
         COMPUTE_LEGENDRE_BASED_POLYNOMIAL,&
         COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE,&
         GET_3RD_TERM_BY_COS, MOMENTS_TO_COEFFS01,&
-        PROCESS_LEG_POLS_TYPE1_QP
+        PROCESS_LEG_POLS_TYPE1_QP,&
+        TRANSFORM_2_LOG_BASIS
     USE LOGGER_MODULE
     USE INTEGRATION_TRICKS
     USE MPI_UTILITIES_MODULE
@@ -439,10 +440,10 @@ CONTAINS
 
 
 
-#define use_monoms
+!#define use_monoms
 !#define smooth_scalars
 
-!#define use_funcs
+#define use_funcs
 
 #ifdef use_funcs
     SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A, CORR_FUNC_COEFFS,&
@@ -651,13 +652,20 @@ CONTAINS
             COMPLEX(DP):: CC(0:50)
             U=OPEN_FOR_WRITE(".",fname)
             x1=GR_TABLE%TABLE%X(0)
-            x2=R_ONE!GR_TABLE%TABLE%MAX_X
+            x2=GR_TABLE%TABLE%MAX_X
 
             s=(x2-x1)/NN
             x=[(x1+s*I, I=0, NN-1)]
             J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
             v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-            v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+          !  v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+            CALL LIN_2_LOG(GR_TABLE,Itf)
+            v3=C_ZERO
+            v4=C_ZERO
+            DO I=1, NN
+               v2(I)= GR_TABLE%TF(Itf)%F_sin(0,J(I))*LOG(x(I))+&
+                       GR_TABLE%TF(Itf)%F_sin(1,J(I))
+            ENDDO
 
             DO I=1,NN
                 WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
@@ -819,6 +827,17 @@ CONTAINS
 
         ENDSUBROUTINE
 
+        SUBROUTINE LIN_2_LOG(GR_TABLE, Itf)
+            TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+            INTEGER, INTENT(IN) :: Itf
+            INTEGER ::I 
+            ASSOCIATE(X=>GR_TABLE%TABLE%X)
+                DO I=0, SIZE(X)-2
+                    GR_TABLE%TF(Itf)%F_sin(0:1,I)=&
+                            TRANSFORM_2_LOG_BASIS(X(I:I+1),GR_TABLE%TF(Itf)%F_sin(0:1,I))
+                ENDDO
+            ENDASSOCIATE
+        ENDSUBROUTINE
 
         SUBROUTINE VALIDATE_SPLINE(GR_TABLE,Itf,fname)
             USE IO_UTILITIES 
@@ -860,6 +879,8 @@ CONTAINS
             !        ENDDO
             ! CLOSE(U)
         ENDSUBROUTINE
+
+        
 
 #define fast_calc
 

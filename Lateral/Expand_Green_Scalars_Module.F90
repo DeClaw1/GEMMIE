@@ -35,21 +35,26 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
         ENDFUNCTION
     ENDINTERFACE
 
-    PUBLIC:: PROCESS_LEG_POLS_TYPE1
-    PUBLIC:: PROCESS_LEG_POLS_TYPE1_QP
-    PUBLIC:: CALCULATE_MOMENTS_COEFFS
-    PUBLIC:: CALCULATE_MOMENTS_COEFFS_QP
-    PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL
-    PUBLIC:: COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE
-    PUBLIC:: MOMENTS_TO_LEG_COEFFS
+    PUBLIC :: PROCESS_LEG_POLS_TYPE1
+    PUBLIC :: PROCESS_LEG_POLS_TYPE1_QP
+
+    PUBLIC :: PROCESS_LEG_POLS_EXP
+
+    PUBLIC :: CALCULATE_MOMENTS_COEFFS
+    PUBLIC :: CALCULATE_MOMENTS_COEFFS_QP
+    PUBLIC :: COMPUTE_LEGENDRE_BASED_POLYNOMIAL
+    PUBLIC :: COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE
+    PUBLIC :: MOMENTS_TO_LEG_COEFFS
 
     PUBLIC :: ASSYMP_COS_EXPAND
     PUBLIC :: EXPAND_LOG_COS, EXPAND_LOG_SIN2, EXPAND_GRR_ASYMP_COS
 
-    PUBLIC::POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE
-    PUBLIC:: POL_HORNER2, POL_HORNER3 
-    PUBLIC:: VECTOR_POL_HORNER2, VECTOR_POL_HORNER3
-    PUBLIC:: GET_3RD_TERM_BY_COS, MOMENTS_TO_COEFFS01
+    PUBLIC :: POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE
+    PUBLIC :: POL_HORNER2, POL_HORNER3 
+    PUBLIC :: VECTOR_POL_HORNER2, VECTOR_POL_HORNER3
+    PUBLIC :: GET_3RD_TERM_BY_COS, MOMENTS_TO_COEFFS01
+
+    PUBLIC :: TRANSFORM_2_LOG_BASIS
 CONTAINS
     FUNCTION PROCESS_LEG_POLS_TYPE1(z1,z2,N,Ns) RESULT(C) !\eqref{def_C, calc_C}  (14), (15)
         INTEGER,INTENT(IN)::N,Ns
@@ -166,6 +171,80 @@ CONTAINS
 
         C_d=CMPLX(C,KIND=DP)
     ENDFUNCTION
+
+
+
+    FUNCTION PROCESS_LEG_POLS_EXP(y1,y2,N,Ns) RESULT(RES) 
+        INTEGER,INTENT(IN)::N, Ns
+        REAL(DP),INTENT(IN)::y1, y2  
+
+        REAL(DP):: RES(1:N,0:Ns)
+
+        REAL(DP)::C(-1:N,-1:Ns)
+        REAL(DP)::D(-1:N,-1:Ns+1)
+
+        REAL(DP)::PD2(0:1,-1:N+1)
+
+        REAL(DP)::l, s,  t1, t2, s2, l2, q, t3
+        REAL(DP) :: a, b
+        INTEGER::Jn,Js,K
+        C=R_ZERO
+        D=R_ZERO
+        
+        a=R_TWO*EXP(y1+y2)
+        b=y2-y1
+        
+        l=a*(EXP(-b)-EXP(b))
+        l2=l/R_TWO
+        s=R_TWO-a*(EXP(b)+EXP(-b))
+        s2=s/R_TWO
+        K=N+1
+
+
+        PD2(0,-1)=R_ZERO
+        PD2(0,0)=R_TWO/l
+        PD2(1,0)=R_ZERO
+
+        PD2(0,1)=s/l
+        PD2(1,1)=R_ONE
+
+        DO Jn=2,K
+            PD2(:,Jn)=GET_NEXT_DELTA_POL(Jn,s2,l2,PD2(:,Jn-1),PD2(:,Jn-2))
+        ENDDO
+        C(0,0)=R_ONE
+        D(0,1)=C_THREE
+
+        C(1,0)=R_ONE+l2/b
+        D(1,1)=C(1,0)*C_THREE
+        
+        DO Jn=2,N 
+            C(Jn,0)=(R_TWO*Jn-R_ONE)/Jn*C(Jn-1,0) - (Jn-R_ONE)/Jn*C(Jn-2,0)&
+                    &+(PD2(1,Jn)-PD2(1,Jn-2))/Jn/b*l2
+            D(Jn,1)=C(Jn,0)*C_THREE
+        ENDDO
+
+        IF (Ns==0) THEN
+            RES=C(1:,0:)
+            RETURN
+        ENDIF
+
+        
+        DO Js=1,Ns
+            K=1-MODULO(Js,2)
+            D(0,Js)=(1-K)*(R_TWO*Js+R_ONE)
+            DO Jn=1,N
+                C(Jn,Js)=(R_TWO*Jn-R_ONE)/Jn*C(Jn-1,Js) - (Jn-R_ONE)/Jn*C(Jn-2,Js)&
+                        +(PD2(K,Jn)-PD2(K,Jn-2))/Jn/b*l2*(R_TWO*Js+R_ONE)&
+                        - (D(Jn,Js)-D(Jn-2,Js))/Jn/b
+                D(Jn,Js+1)=(R_TWO*Js+R_THREE)*C(Jn,Js)+(R_TWO*Js+R_THREE)/(R_TWO*Js-R_ONE)*D(Jn,Js-1)
+            ENDDO
+        ENDDO
+        RES=C(1:,0:)
+    ENDFUNCTION
+
+
+
+
     FUNCTION CALCULATE_MOMENTS_COEFFS(t1,t2,N,M) RESULT(RES)
         REAL(DP),INTENT(IN)::t1,t2
         INTEGER,INTENT(IN)::N,M
@@ -623,6 +702,21 @@ CONTAINS
             &+0_DP**7)-330*1.E+0_DP**8)+165*1.E+0_DP**9)-55*1.E+0_DP**10)&
             &+11*1.E+0_DP**11)-1.E+0_DP**12)*sqrt_x)
         IF (M== 10 ) RETURN 
+    ENDFUNCTION
+
+    
+    PURE FUNCTION TRANSFORM_2_LOG_BASIS(x,c) RESULT(RES)
+        REAL(DP), INTENT(IN) ::x(2)
+        COMPLEX(DP), INTENT(IN) :: C(0:1)
+        COMPLEX(DP) :: RES(2)
+        REAL(DP)::g, log_g, log_x
+        g=x(2)/x(1)
+        log_g=LOG(g)
+        log_x=LOG(x(1))
+        RES(1)=-(R_TWO*c(1)/C_THREE*(g-R_ONE))/((R_TWO*g*log_g-g**2+R_ONE)*x(1))
+        RES(2)=R_ONE/((g-R_ONE)*x(1))*c(0)+&
+                (R_TWO*(g*log_x-log_x+g*log_g-g+R_ONE))/((R_TWO*g*log_g-g**2+R_ONE)*x(1))*c(1)/C_THREE
+        RES=RES*(x(2)-x(1))
     ENDFUNCTION
 
 
