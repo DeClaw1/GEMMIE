@@ -116,7 +116,8 @@ MODULE  TABLE_FUNCTIONS
 
     REAL(DP), PUBLIC, PROTECTED ::min_x(6)=10
 
-    REAL(DP), PARAMETER :: SMOOTHING_NODES(*)=[0.025_DP, 0.1_DP,  1.5_DP, 3.0_DP, 10.0_DP, 20.0_DP,  60.0_DP] !degrees 
+    REAL(DP), PARAMETER :: SMOOTHING_NODES(*)=[0.025_DP, 0.1_DP,  1.5_DP, 3.0_DP,&
+                                    10.0_DP, 20.0_DP,   60.0_DP] !degrees 
 
 
 
@@ -439,9 +440,9 @@ CONTAINS
 
 
 #define use_monoms
-#define smooth_scalars
+!#define smooth_scalars
 
-#define use_funcs
+!#define use_funcs
 
 #ifdef use_funcs
     SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A, CORR_FUNC_COEFFS,&
@@ -571,7 +572,7 @@ CONTAINS
                     GR_TABLE%TABLE%N_I1+1,&
                     GR_TABLE%TABLE%N_I2+1)
 
-                CALL FIT_BY_LEG_BASED_SPLINE(X, GR_TABLE%TABLE%Nx, GR_TABLE%TF(Itf)%F_sin)
+               CALL FIT_BY_LEG_BASED_SPLINE(X, GR_TABLE%TABLE%Nx, GR_TABLE%TF(Itf)%F_sin)
 #ifdef smooth_scalars
                 CALL SMOOTH_SCALAR(GR_TABLE,Itf)
 #endif
@@ -619,11 +620,9 @@ CONTAINS
                 CALL FIT_BY_LEG_BASED_SPLINE(Y1, GR_TABLE%TABLE%Ny1, MAX_ORDER_Y,  GR_TABLE%TF(Itf)%F_cos1)
                 CALL FIT_BY_LEG_BASED_SPLINE(Y2, GR_TABLE%TABLE%Ny2, MAX_ORDER_Y,  GR_TABLE%TF(Itf)%F_cos2)
 
-!#define smooth_cos
+#define smooth_cos
 #ifdef smooth_cos
-                CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,GR_TABLE%TABLE%min_y1*1.000000001d0,0.5d0,100,3)
-                CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,0.4d0,0.9d0,30,3)
-                CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,0.7d0,R_ONE*(1d0-1d-14),10,3)
+                CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,GR_TABLE%TABLE%min_y1*1.000000001d0,R_ONE*(1-1d-13),7,5)
             !    DO I=0, GR_TABLE%TABLE%Ly1-1
             !        CALL SMOOTH_SPLINE_COS(GR_TABLE, Itf,&
             !            GR_TABLE%TABLE%TMP_Y1(I),&
@@ -633,7 +632,7 @@ CONTAINS
 
 #endif
 #ifndef only_num_int
-                CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, GR_TABLE%TF(Itf))
+!                CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, GR_TABLE%TF(Itf))
 #endif
             END ASSOCIATE
         ENDSUBROUTINE
@@ -652,7 +651,7 @@ CONTAINS
             COMPLEX(DP):: CC(0:50)
             U=OPEN_FOR_WRITE(".",fname)
             x1=GR_TABLE%TABLE%X(0)
-            x2=GR_TABLE%TABLE%MAX_X
+            x2=R_ONE!GR_TABLE%TABLE%MAX_X
 
             s=(x2-x1)/NN
             x=[(x1+s*I, I=0, NN-1)]
@@ -712,7 +711,7 @@ CONTAINS
             u2=SIN(DEG2RAD(SMOOTHING_NODES(1))/R_TWO)
             CALL SMOOTH_SPLINE(GR_TABLE, Itf, u1, u2, MAX_POW)
             DO I=1, SIZE(SMOOTHING_NODES)-1
-                u1=SIN(0.25*DEG2RAD(SMOOTHING_NODES(I))/R_TWO)
+                u1=SIN(0.85*DEG2RAD(SMOOTHING_NODES(I))/R_TWO)
                 u2=SIN(DEG2RAD(SMOOTHING_NODES(I+1))/R_TWO)
                 IF (u2>GR_TABLE%TABLE%max_x) EXIT
                 CALL SMOOTH_SPLINE(GR_TABLE, Itf, u1, u2, MAX_POW)

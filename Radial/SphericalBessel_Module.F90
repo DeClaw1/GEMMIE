@@ -230,8 +230,10 @@ CONTAINS
                 z1=C_ONE/z1
                 ES=EXP_Z(ES)
                 ES1=EXP_Z(ES1)
+#ifdef trap_errorneous
                 IF (ABS(ES1) < SQRT(TINY(R_ONE))) ES1 = R_ZERO
                 IF (ABS(ES) < SQRT(TINY(R_ONE))) ES = R_ZERO
+#endif
                 A=COMPUTE_POLYNOMIAL(Mu_1_U_NUM,ES,ES1,ss,z1)
                 B=COMPUTE_POLYNOMIAL(Mu_1_U_DENOM,ES,ES1,ss,z1)
                 RES=A/B

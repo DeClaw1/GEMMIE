@@ -35,76 +35,21 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
 
     PRIVATE::LOG_DERIVATIVE_H_M, LOG_DERIVATIVE_J_M, MULT_HJ_M
-    !#    define NON_REMOVE_A
-    PUBLIC:: INTEGRATE_MATCH_SINGULAR_PART
+!#define NON_REMOVE_A
     PUBLIC:: INTEGRATE_MATCH_SINGULAR_PART_ALL
     PUBLIC:: INTEGRATE_MATCH_SMOOTH_PART2
     PUBLIC:: G_LAT_P_ASSYMPTOTIC
+    PUBLIC:: G_ZZ_SMOOTH_ASSYMPTOTIC
+    PUBLIC:: G_ZZ_SINGULAR_ASSYMPTOTIC
 CONTAINS
 
-    FUNCTION INTEGRATE_MATCH_SINGULAR_PART(Layer, n) RESULT(RES)
-        TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::RES(G_LAT_P:G_ZZ)
-        REAL(DP)::zn, sn, sz
-        COMPLEX(DP)::TMP1, TMP2
-        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
-                &s=>Layer%Spherical_Layer%s,&
-                &iwm=>Layer%Spherical_Layer%iwm,&
-                &sigma=>Layer%Spherical_Layer%c_sigma,&
-                &r=>Layer%Spherical_Layer%r2&
-                &)
-            zn=ABS(z/n)
-            sn=ABS(s*n)
-            sz=ABS(s*z)
-            IF (zn<SMALL_KRN_THRESHOLD .AND. n>MIN_N_THRESHOLD  ) THEN 
-                RES(G_LAT_P)=INTEGRATION_FOR_SMALL_KR_G_LAT_P(Layer, n)    
-                RES(G_LAT_T)=INTEGRATION_FOR_SMALL_KR_G_LAT_T(Layer, n)    
-                RES(G_LAT_Z)=INTEGRATION_FOR_SMALL_KR_G_LAT_Z(Layer, n)    
-                RES(G_ZZ)=INTEGRATION_FOR_SMALL_KR_G_ZZ(Layer, n)
 
-            ELSEIF (sn <SMALL_SN_THRESHOLD .AND. sz <SMALL_SKR_THRESHOLD ) THEN
-                RES(G_LAT_P)=INTEGRATION_FOR_SMALL_SN_G_LAT_P_HERMIT(Layer, n)    
-                RES(G_LAT_T)=INTEGRATION_FOR_SMALL_SN_G_LAT_T_HERMIT(Layer, n)    
-                RES(G_LAT_Z)=INTEGRATION_FOR_SMALL_SN_G_LAT_Z_HERMIT(Layer, n)    
-                RES(G_ZZ)=INTEGRATION_FOR_SMALL_SN_G_ZZ_HERMIT(Layer, n)
-            ELSE
-                PRINT*, s*n, s*z, z/n
-                PRINT*,"NOT IMPLEMENTED"
-                STOP
-            ENDIF
-
-            RES(G_LAT_P)=-RES(G_LAT_P)/sigma
-            RES(G_LAT_T)=RES(G_LAT_T)*iwm
-            RES(G_LAT_Z)=-RES(G_LAT_Z)/sigma
-            RES(G_ZZ)=RES(G_ZZ)/sigma
-
-
-            RES(G_LAT_P)=RES(G_LAT_P)-G_LAT_P_ASSYMPTOTIC(r, s, sigma)
-
-        ENDASSOCIATE
-    CONTAINS
-
-        !        INCLUDE 'Double/DOUBLE_SMALL_SN_G_LAT_P_INC.F90'
-        !        INCLUDE 'Double/DOUBLE_SMALL_SN_G_LAT_T_INC.F90'
-        !        INCLUDE 'Double/DOUBLE_SMALL_SN_G_LAT_Z_INC.F90'
-        !        INCLUDE 'Double/DOUBLE_SMALL_SN_G_ZZ_INC.F90'
-
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_P_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_T_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_Z_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_ZZ_INC.F90'
-
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_P_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_T_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_Z_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_ZZ_HERMIT_INC.F90'
-    ENDFUNCTION
-
-    FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, A) RESULT(RES)
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N
+        COMPLEX(DP), INTENT(OUT), OPTIONAL :: A(G_LAT_P:G_ZZ)
         COMPLEX(DP)::RES(1:N, G_LAT_P:G_ZZ)
+
         REAL(DP)::zn, sn, sz
         COMPLEX(DP)::TMP1, TMP2
         INTEGER::K, I
@@ -124,19 +69,33 @@ CONTAINS
             ENDIF
             K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
             RES=C_ZERO
-
-            RES(1:K, G_LAT_P)=-INTEGRATION_FOR_SMALL_SN_G_LAT_P_HERMIT(Layer, NN(1:K))/sigma
-            RES(1:K, G_LAT_T)=-INTEGRATION_FOR_SMALL_SN_G_LAT_T_HERMIT(Layer, NN(1:K))*iwm    
-            RES(1:K, G_LAT_Z)=-INTEGRATION_FOR_SMALL_SN_G_LAT_Z_HERMIT(Layer, NN(1:K))/sigma    
-            RES(1:K, G_ZZ)=INTEGRATION_FOR_SMALL_SN_G_ZZ_HERMIT(Layer, NN(1:K))/sigma    
-
-            RES(K+1:, G_LAT_P)=-INTEGRATION_FOR_SMALL_KR_G_LAT_P(Layer, NN(K+1:))/sigma    
-            RES(K+1:, G_LAT_T)=-INTEGRATION_FOR_SMALL_KR_G_LAT_T(Layer, NN(K+1:))*iwm    
-            RES(K+1:, G_LAT_Z)=-INTEGRATION_FOR_SMALL_KR_G_LAT_Z(Layer, NN(K+1:))/sigma    
-            RES(K+1:, G_ZZ)=INTEGRATION_FOR_SMALL_KR_G_ZZ(Layer, NN(K+1:))/sigma
+            DO I=1,K
+                RES(I, G_LAT_P)=-INTEGRATION_FOR_SMALL_SN_G_LAT_P_HERMIT(Layer, I)/sigma
+                RES(I, G_LAT_T)=-INTEGRATION_FOR_SMALL_SN_G_LAT_T_HERMIT(Layer, I)*iwm    
+                RES(I, G_LAT_Z)=-INTEGRATION_FOR_SMALL_SN_G_LAT_Z_HERMIT(Layer, I)/sigma    
+                RES(I, G_ZZ)=INTEGRATION_FOR_SMALL_SN_G_ZZ_HERMIT(Layer, I)/sigma    
+            ENDDO
+            DO I=K+1, N
+                RES(I, G_LAT_P)=-INTEGRATION_FOR_SMALL_KR_G_LAT_P(Layer, I)/sigma    
+                RES(I, G_LAT_T)=-INTEGRATION_FOR_SMALL_KR_G_LAT_T(Layer, I)*iwm    
+                RES(I, G_LAT_Z)=-INTEGRATION_FOR_SMALL_KR_G_LAT_Z(Layer, I)/sigma    
+                RES(I, G_ZZ)=INTEGRATION_FOR_SMALL_KR_G_ZZ(Layer, I)/sigma
+            ENDDO
+            IF (PRESENT(A)) THEN
+                A(G_LAT_P)=G_LAT_P_ASSYMPTOTIC(r, s, sigma)
+                A(G_ZZ)=G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
+                A(G_LAT_Z)=-G_LAT_P_ASSYMPTOTIC(r, s, sigma)/R_TWO
+            ENDIF
 
 #ifndef NON_REMOVE_A
-            RES(:, G_LAT_P)=RES(:, G_LAT_P)-G_LAT_P_ASSYMPTOTIC(r, s, sigma)
+            DO I=1, N
+                RES(I, G_LAT_P)=RES(I, G_LAT_P)-G_LAT_P_ASSYMPTOTIC(r, s, sigma)
+                RES(I, G_LAT_Z)=RES(I, G_LAT_Z)+G_LAT_P_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
+                    I/(I+R_ONE)
+                RES(I, G_ZZ)=RES(I, G_ZZ)-G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
+            ENDDO
+#else
+            IF (PRESENT(A)) A=C_ZERO 
 #endif
             !        PRINT*,"AA=complex", G_LAT_P_ASSYMPTOTIC(r, s, sigma)
         ENDASSOCIATE
@@ -154,25 +113,43 @@ CONTAINS
         INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_ZZ_HERMIT_INC.F90'
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_MATCH_SMOOTH_PART2(bkg, Layer, N) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART2(bkg, Layer, N, A) RESULT(RES)
         USE LAYERED_MEDIA_MODULE
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N
+        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(G_LAT_P:G_ZZ)
         COMPLEX(DP)::RES(1:N, 4)
         COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, 1:N)
         COMPLEX(DP)::b2(2,1:N)
+        COMPLEX(DP) :: sigma3(3)
         REAL(DP)::tmp
         INTEGER::I
+        sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
-                &s=>Layer%Spherical_Layer%s)
+                &s=>Layer%Spherical_Layer%s,&
+                r=>Layer%Spherical_Layer%r2)
             A0=GET_Q_COEFFS_ALL(z, s, N)
             tmp=R_ZERO
             DO I=1, N
-                 a_bkg=Layer%a_bkg(:,I)
-                 b_bkg=Layer%b_bkg(:,I)
+                a_bkg=Layer%a_bkg(:,I)
+                b_bkg=Layer%b_bkg(:,I)
+!                A0(:,3,I)=[1,-1,-1,1]*REAL(I)**(-2)
+!                A0(:,4,I)=[1,-1,-1,1]!*REAL(I)**(-2)
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
+#ifndef NON_REMOVE_A
+                RES(I, G_LAT_Z)=RES(I, G_LAT_Z)-G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
+                RES(I, G_ZZ)=RES(I, G_ZZ)-G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
+#endif
             ENDDO
+
+            IF (PRESENT(A)) THEN
+                A(G_LAT_Z) =  G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 1)*R_TWO 
+                A(G_ZZ) =  G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
+            ENDIF
+#ifdef NON_REMOVE_A
+            A=C_ZERO
+#endif
         ENDASSOCIATE
     ENDFUNCTION
 
@@ -359,7 +336,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)::sigma
         INTEGER, INTENT(IN)::n
         COMPLEX(DP)::RES
-        RES=-(((s-C_TWO)*(s**2-s+C_ONE)*r**3))/C_TWO/sigma/n
+        RES=-(((s-C_TWO)*(s**2-s+C_ONE)*r**3))/sigma/(R_TWO*n+R_ONE)
     ENDFUNCTION
 
     FUNCTION G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
@@ -367,11 +344,23 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)::sigma(3)
         INTEGER, INTENT(IN)::n
         COMPLEX(DP)::RES
-        COMPLEX(DP)::a1, b1
+        COMPLEX(DP)::a1, b1,s1
         a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
         b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
-        RES=((b1*s**3-C_THREE*b1*s**2+C_THREE*b1*s-b1-a1)&
-            &*r**3)/C_TWO/sigma(2)/n
+        s1=(C_ONE-s)**3
+        RES=-(a1*s1+b1)*r**3/sigma(2)/(R_TWO*n+R_ONE)
+    ENDFUNCTION
+
+    FUNCTION G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN)::sigma(3)
+        INTEGER, INTENT(IN)::n
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::a1, b1,s1
+        a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
+        b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
+        s1=(C_ONE-s)**3
+        RES=-(a1*s1-b1)*r**3/sigma(2)/n/(n+R_ONE)/R_TWO
     ENDFUNCTION
 
     ELEMENTAL FUNCTION INTEGRATE_MATCH_1_0(z, s) RESULT(RES) !assuming |z|>>0

@@ -68,6 +68,18 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
+    SUBROUTINE DUMP_ARRAY_CHARACTER(A, fname) 
+        COMPLEX(DP),INTENT(IN)::A(:)
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER::U
+        INTEGER :: I
+        U=OPEN_FOR_WRITE(".",fname)
+        DO I=1, SIZE(A)
+            WRITE(U,FMT='(2ES20.10E3)') A(I)
+        ENDDO
+        CLOSE(U)
+    ENDSUBROUTINE
+
     FUNCTION OPEN_FOR_BINARY_READ(path,fname) RESULT(U)
         CHARACTER(len=*),OPTIONAL,INTENT(IN)::path
         CHARACTER(len=*),INTENT(IN)::fname

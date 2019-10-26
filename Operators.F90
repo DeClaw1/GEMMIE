@@ -10,12 +10,15 @@ MODULE  OPERATORS_MODULE
     USE TABLE_FUNCTIONS
     USE EXPAND_GREEN_SCALARS_MODULE, ONLY: SINGULARITY_GPP_COEFFS=>EXPAND_LOG_COS,&
         SINGULARITY_GPP_COEFFS2=>EXPAND_LOG_SIN2,&
+        SINGULARITY_GRR_COEFFS=>EXPAND_GRR_ASYMP_COS,&
         ASSYMP_COS_EXPAND
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
 
     USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
+    USE IO_UTILITIES
+
     IMPLICIT NONE
     TYPE OPERATOR_A2A
         INTEGER:: Nterms !Number of terms in series
@@ -34,9 +37,10 @@ MODULE  OPERATORS_MODULE
 
     INTEGER, PARAMETER ::    IE_LT_LAT_F(*)=[1, 2, 3]!, 4]
     INTEGER, PARAMETER ::    IE_LP_LAT_F(*)=[1, 2, 3]!, 4]
-    INTEGER, PARAMETER ::    IE_LR_LAT_F(3)=[5, 6, 7]
-    INTEGER, PARAMETER ::    IE_RR_LAT_F(1)=[8]
+    INTEGER, PARAMETER ::    IE_LR_LAT_F(*)=[5, 6]
+    INTEGER, PARAMETER ::    IE_RR_F(*)=[7]
 CONTAINS
+!#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms,IE_OP)
         TYPE(ANOMALY_SHAPE_TYPE), INTENT(IN)::anomaly
         INTEGER, INTENT(IN) :: Ng_s(:), Ng_r(:)
@@ -72,19 +76,21 @@ CONTAINS
 
 
         IE_OP%Nterms=Nterms
+#ifndef dump_series
 #ifndef MPI 
         IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLE(IE_OP%GRID_LAT,s,IE_OP%Nterms,&
             & 0, -1,4,Ng_s_max, Ng_r_max )
 #else
+#endif
 #endif
         ALLOCATE(IE_OP%G(Nr,Nr,Nt,Nt,6,Nphi))
         ALLOCATE(IE_OP%SC_COEFFS(IE_OP%Nterms,4))
         ! CREATE FFT PLANS ....
     ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
 !#define no_singl
-#define use_funcs
+!#define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
         TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
@@ -93,31 +99,42 @@ CONTAINS
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Nphi)
         INTEGER::I,Ir1,Ir2,J
         INTEGER::Ngs,Ngr
-        COMPLEX(DP)::GpA
-        REAL(DP)::r0
-        COMPLEX(DP)::sigma0
+        COMPLEX(DP)::G_A1(4), G_A2(4), G_A(4)
+ !       REAL(DP)::r0
+ !       COMPLEX(DP)::sigma0
         PROCEDURE(REAL_FUNC),POINTER :: FUNC_ZERO=>REAL_ZERO_CONST
-        PROCEDURE(REAL_FUNC),POINTER :: DERIV_GPP=>SINGULARITY_GPP
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP_SIN=>SINGULARITY_GPP_COEFFS2
-        PROCEDURE(REAL_FUNC),POINTER :: FUNC_GPP=>SINGULARITY_GPP0
+        PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GRR=>SINGULARITY_GRR_COEFFS
+        PROCEDURE(REAL_FUNC),POINTER :: GPP_FUNC=>SINGULARITY_GPP
+        PROCEDURE(REAL_FUNC),POINTER :: GPP_DERIV=>SINGULARITY_GPP_DERIV
+        PROCEDURE(REAL_FUNC),POINTER :: GRR_FUNC=>SINGULARITY_GRR
 
         Ngs=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_s
         Ngr=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_r
 
-        r0=bkg%Layers(bkg%Nl-1)%r2
-        sigma0=bkg%Layers(bkg%Nl-1)%c_sigma
+!        r0=bkg%Layers(bkg%Nl-1)%r2
+!        sigma0=bkg%Layers(bkg%Nl-1)%c_sigma
+        G_A=C_ZERO
+        G_A1=C_ZERO
+        G_A2=C_ZERO
         DO Ir1=1,IE_OP%Anomaly%Nr
             DO Ir2=1,IE_OP%Anomaly%Nr
                 CALL LOGGER("SERIES CALCULATION STARTED")
                 IF (Ir1==Ir2) THEN 
-                    GpA=G_LAT_P_ASSYMPTOTIC(r0,Anomaly%Layers(Ir1)%Spherical_Layer%s,sigma0)
-                    GpA=GpA/PI4
-                    IE_OP%SC_COEFFS=INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Ir1),IE_OP%Nterms)
-                    IE_OP%SC_COEFFS=IE_OP%SC_COEFFS+&
-                        INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Ir1),IE_OP%Nterms)
+                    IE_OP%SC_COEFFS=&
+                    INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Ir1),IE_OP%Nterms,G_A1) &
+                        + &
+                        INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Ir1),IE_OP%Nterms,G_A2)
+                    G_A=G_A1+G_A2
+                    G_A=G_A/PI4
+#ifdef dump_series
+                    PRINT*,"% G_pp=complex",  G_A(IE_LP)
+                    PRINT*,"% G_lr=complex", G_A(IE_LR)
+                    PRINT*,"% G_rr=complex", G_A(IE_RR)
+#endif
                 ELSE
-                    GpA=C_ZERO
+                    G_A=C_ZERO
                 ENDIF
                 FORALL (I=1:IE_OP%Nterms)
                     IE_OP%SC_COEFFS(I,IE_LP) = IE_OP%SC_COEFFS(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
@@ -127,11 +144,24 @@ CONTAINS
                 ENDFORALL
                 CALL LOGGER("SERIES ARE DONE")
                 CALL LOGGER("START TRANSFORMATION")
+#ifdef dump_series
+                PRINT*,"% G_rp=complex", IE_OP%SC_COEFFS(IE_OP%Nterms,IE_LP)/(C_TWO*IE_OP%Nterms+C_ONE)*IE_OP%Nterms&
+                    &*(IE_OP%Nterms+C_ONE)/G_A(IE_LP)-R_ONE
+                PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms,IE_LR)&
+                    /(C_TWO*IE_OP%Nterms+C_ONE)*IE_OP%Nterms&
+                            &*(IE_OP%Nterms+C_ONE)/G_A(IE_LR)-R_ONE
+                PRINT*,"% G_rr=complex", IE_OP%SC_COEFFS(IE_OP%Nterms,IE_RR)/G_A(IE_RR)-R_ONE
+                CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LR), "S_LR.dat")
+                CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_RR), "S_RR.dat")
+                STOP "DUMP SERIES"
+#endif
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LT),&
                     IE_OP%GR_TABLE, IE_LT, IE_LT_LAT_F )
 #ifdef dump_scalar
+            PRINT*, "% G_PP=", G_A(IE_LP)
+            PRINT*, "% G_LR=", G_A(IE_LR)
+            PRINT*, "% G_RR=", G_A(IE_RR)
 #ifdef no_singl
-            PRINT*, "% GpA=", GpA
             GpA=C_ZERO
 #endif
 #endif
@@ -141,27 +171,34 @@ CONTAINS
 #ifdef use_funcs
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                     IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
-                    GpA, COEFFS_GPP, DERIV_GPP,FUNC_GPP)
+                    G_A(IE_LP), COEFFS_GPP, GPP_DERIV, GPP_FUNC)
+
+                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
+                    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F,&
+                    G_A(IE_LR), COEFFS_GPP, GPP_DERIV, GPP_FUNC)
+
+                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
+                    IE_OP%GR_TABLE, IE_RR, IE_RR_F,&
+                    G_A(IE_RR), COEFFS_GRR, FUNC_ZERO ,GRR_FUNC)
 #else
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                     IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
-                    GpA, COEFFS_GPP_SIN, COEFFS_GPP)
-#endif
-                !CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
-                !    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F 
+                    G_A(IE_LP), COEFFS_GPP_SIN, COEFFS_GPP)
 
-                !CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
-                !    IE_OP%GR_TABLE, IE_RR, IE_LP_LAT_F,&
+                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
+                    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F,&
+                    G_A(IE_LR), COEFFS_GPP_SIN, COEFFS_GPP)
+#endif
+
                 CALL LOGGER("SCALARS ARE OBTAINED")
 #ifdef dump_scalar
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
-#ifdef use_funcs
+                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
-#else
-                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP_C.dat")
+                CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
+                STOP "DUMP SCALAR"
 #endif
-                STOP
-#endif
+
 #ifdef validate_spline
                 CALL VALIDATE_SPLINE(IE_OP%GR_TABLE,IE_LP,"GP_VAL.dat")
                 PRINT*, "????"
@@ -184,15 +221,21 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    PURE FUNCTION SINGULARITY_GPP(x) RESULT(RES)
+    PURE FUNCTION SINGULARITY_GPP_DERIV(x) RESULT(RES)
         REAL(DP),INTENT(IN)::x
         REAL(DP)::RES
         RES=-R_TWO/x
     ENDFUNCTION
 
-    PURE FUNCTION SINGULARITY_GPP0(x) RESULT(RES)
+    PURE FUNCTION SINGULARITY_GPP(x) RESULT(RES)
         REAL(DP),INTENT(IN)::x
         REAL(DP)::RES
         RES=-R_TWO*LOG(X)-R_ONE
+    ENDFUNCTION
+
+    PURE FUNCTION SINGULARITY_GRR(x) RESULT(RES)
+        REAL(DP),INTENT(IN)::x
+        REAL(DP)::RES
+        RES=R_ONE/x/R_TWO-R_ONE
     ENDFUNCTION
 END MODULE  OPERATORS_MODULE

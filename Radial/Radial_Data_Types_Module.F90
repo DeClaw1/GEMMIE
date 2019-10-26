@@ -63,15 +63,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
     TYPE ANOMALY_LAYER_TYPE
         TYPE (SPHERICAL_LAYER_TYPE) :: Spherical_Layer
         REAL(DP),ALLOCATABLE::sn(:)
-   !     COMPLEX(DP),ALLOCATABLE::ChiJ(:)
-   !     COMPLEX(DP),ALLOCATABLE::ChiH(:)
-   !     COMPLEX(DP),ALLOCATABLE::MuJ(:)
-   !     COMPLEX(DP),ALLOCATABLE::MuH(:)
-   !     COMPLEX(DP),ALLOCATABLE::Qj1(:,:)
-   !      COMPLEX(DP),ALLOCATABLE::Qj2(:,:)
-   !      COMPLEX(DP),ALLOCATABLE::Qh1(:,:)
-   !      COMPLEX(DP),ALLOCATABLE::Qh2(:,:)
-
+        INTEGER :: I_bkg=-1 !position in background
         COMPLEX(DP),ALLOCATABLE::Kappa_j(:)
         COMPLEX(DP),ALLOCATABLE::Kappa_h(:)
         COMPLEX(DP),ALLOCATABLE ::a_bkg(:,:)
@@ -85,7 +77,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         REAL(DP), ALLOCATABLE ::r(:)
         REAL(DP), ALLOCATABLE :: sigma(:)
         REAL(DP):: w=-R_ONE
-        INTEGER :: anomaly_borders(2)=[1,1]
+        INTEGER :: anomaly_borders(2)=[-1,-1]
         COMPLEX(DP), ALLOCATABLE ::a_bkg(:,:)
         COMPLEX(DP), ALLOCATABLE ::b_bkg(:,:)
         TYPE(SPHERICAL_LAYER_TYPE),ALLOCATABLE::Layers(:)
