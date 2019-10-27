@@ -5,16 +5,7 @@ MODULE  TABLE_FUNCTIONS
         CONVERT_COEFFS_FOR_G_CMP , G_COEFFS_LEN
     USE Lateral_Integration_Utilities
 
-    USE EXPAND_GREEN_SCALARS_MODULE, ONLY: PROCESS_LEG_POLS_TYPE1, &
-        CALCULATE_MOMENTS_COEFFS, MOMENTS_TO_LEG_COEFFS,&
-        CALCULATE_MOMENTS_COEFFS_QP, POL_LEG3_TO_POL_MONOM,&
-        ASSYMP_COS_EXPAND,&
-        POL_HORNER2, POL_HORNER3,&
-        COMPUTE_LEGENDRE_BASED_POLYNOMIAL,&
-        COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE,&
-        GET_3RD_TERM_BY_COS, MOMENTS_TO_COEFFS01,&
-        PROCESS_LEG_POLS_TYPE1_QP,&
-        TRANSFORM_2_LOG_BASIS
+    USE EXPAND_GREEN_SCALARS_MODULE
     USE LOGGER_MODULE
     USE INTEGRATION_TRICKS
     USE MPI_UTILITIES_MODULE
@@ -103,7 +94,7 @@ MODULE  TABLE_FUNCTIONS
 #endif
 
 
-    INTEGER,         PARAMETER :: X_CHANGE_POW=2
+    INTEGER,         PARAMETER :: X_CHANGE_POW=4
     REAL(DP), PUBLIC, PARAMETER::X_CHANGE=R_TWO**(-X_CHANGE_POW)
 
     INTEGER,           PARAMETER::STEP_POW=32 !IT IS SAFER  NOT TO INCREASE!!!
@@ -139,6 +130,7 @@ MODULE  TABLE_FUNCTIONS
         REAL(DP) :: g(5)
         REAL(DP) :: lg(5)
         REAL(DP) :: min_x0, max_x, min_y1, min_y2, max_y
+        REAL(DP) :: min_y0
         INTEGER  :: min_x_pow2, max_x_pow2
         INTEGER  :: N_corr
         REAL(DP) :: x_corr 
@@ -146,11 +138,13 @@ MODULE  TABLE_FUNCTIONS
         INTEGER :: Nx, Ny1, Ny2
         INTEGER ::  Ly1, Ly2
         REAL(DP), ALLOCATABLE :: X(:),Y1(:), Y2(:)
+        REAL(DP), ALLOCATABLE :: Y0(:)
         REAL(DP), ALLOCATABLE :: TMP_Y1(:), TMP_Y2(:)
         REAL(DP), ALLOCATABLE :: dist(:,:,:)
         INTEGER :: N
         INTEGER :: N_I1, N_I2 !to work only with intervals from N_I1 to N_I2
         REAL(DP), ALLOCATABLE :: C_X(:,:,:), C_Y1(:,:,:), C_Y2(:,:,:)
+        REAL(DP), ALLOCATABLE :: C_X_LOG(:, :, :)
         REAL(DP), ALLOCATABLE :: C_F3(:,:)
         !coefficients to transfrom series to function
     ENDTYPE
@@ -161,15 +155,17 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE TABLE_FUNCTION
         COMPLEX(DP)::CORR_MULT=C_ZERO
-        COMPLEX(DP),ALLOCATABLE::F_sin(:,:)
-        COMPLEX(DP),ALLOCATABLE::F_sin_der(:,:)
-        COMPLEX(DP),ALLOCATABLE::F_cos1(:,:)
-        COMPLEX(DP),ALLOCATABLE::F_cos2(:,:)
-        COMPLEX(DP),ALLOCATABLE::F_cos11(:,:)
-        COMPLEX(DP),ALLOCATABLE::F_cos21(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_sin(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_sin_der(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos11(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos21(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_log(:,:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
         TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:)
-        PROCEDURE(REAL_FUNC),POINTER,NOPASS::CORR_FUNC=>NULL()
-        PROCEDURE(REAL_FUNC),POINTER,NOPASS::CORR_DERIV_FUNC=>NULL()
+        PROCEDURE(REAL_FUNC), POINTER,NOPASS::CORR_FUNC=>NULL()
+        PROCEDURE(REAL_FUNC), POINTER,NOPASS::CORR_DERIV_FUNC=>NULL()
     ENDTYPE
 
     TYPE GREEN_SCALARS_TABLE_TYPE
@@ -227,6 +223,9 @@ CONTAINS
         DO I=1,NG
             ALLOCATE(GR_TABLE%TF(I)%F_sin(0:GR_TABLE%TABLE%Mx,0:GR_TABLE%TABLE%Nx-1))
             ALLOCATE(GR_TABLE%TF(I)%F_sin_der(1:GR_TABLE%TABLE%Mx,0:GR_TABLE%TABLE%Nx-1))
+
+            ALLOCATE(GR_TABLE%TF(I)%F_log(0:1,1:2,0:SIZE(GR_TABLE%TABLE%Y0)-2))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:3,0:SIZE(GR_TABLE%TABLE%Y0)-2))
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos1(0:GR_TABLE%TABLE%My,0:GR_TABLE%TABLE%Ny1-1))
             ALLOCATE(GR_TABLE%TF(I)%F_cos2(0:GR_TABLE%TABLE%My,0:GR_TABLE%TABLE%Ny2-1))
@@ -291,6 +290,10 @@ CONTAINS
 
         !   CALL CREATE_INTERVALS_SIN_POW2(TABLE)
         CALL CREATE_INTERVALS_SIN(TABLE%min_x0,   TABLE%X,TABLE%g(1),TABLE%max_x)
+        TABLE%min_y0=5d-5
+        TABLE%g(4)=GEOM_STEP
+        TABLE%lg(4)=LOG(TABLE%g(4))
+        CALL CREATE_INTERVALS_COS4(TABLE%min_y0,   TABLE%Y0,TABLE%g(4),TABLE%max_x)
 
 !#define use_d_max
 #ifndef use_d_max
@@ -350,11 +353,18 @@ CONTAINS
         ALLOCATE(TABLE%C_Y1(1:N,0:TABLE%My, 0:TABLE%Ny1-1))
         ALLOCATE(TABLE%C_Y2(1:N,0:TABLE%My, 0:TABLE%Ny2-1))
 
+        ALLOCATE(TABLE%C_X_LOG(1:N,0:3,0:SIZE(TABLE%Y0)-2))
+
         ALLOCATE(TABLE%C_F3(1:N,0:MAX_ORDER_SIN_COS))
 
         DO I=N_I1,TABLE%N_I2
             TABLE%C_X(:,:,I)=CALCULATE_MOMENTS_COEFFS(TABLE%X(I),TABLE%X(I+1),N,1)
         ENDDO
+
+        DO I=0, SIZE(TABLE%Y0)-2
+            TABLE%C_X_LOG(:,:,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1),N,3)
+        ENDDO
+
 #define try_q
 #ifndef try_q
         DO I=0,TABLE%Ny1-1
@@ -437,13 +447,26 @@ CONTAINS
     ENDFUNCTION
 
 
+    !ELEMENTAL FUNCTION GET_POSITION_2(x,TABLE) RESULT(RES)
+    FUNCTION GET_POSITION_2(x,TABLE) RESULT(RES)
+        REAL(DP),INTENT(IN)::x
+        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+        INTEGER::RES
+        RES=0
+        RES=FLOOR(x/TABLE%min_y0)
+        IF (x<RES*TABLE%min_y0 .OR. x>(RES+1)*TABLE%min_y0) THEN
+            PRINT*,x, RES, TABLE%min_y0
+            PRINT*, "SSSS"
+            STOP
+        ENDIF
+    ENDFUNCTION
 
 
 
 !#define use_monoms
 !#define smooth_scalars
 
-#define use_funcs
+!#define use_funcs
 
 #ifdef use_funcs
     SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A, CORR_FUNC_COEFFS,&
@@ -587,6 +610,41 @@ CONTAINS
                     ENDDO
                 ENDDO
 #endif
+                DO I=0, SIZE(GR_TABLE%TABLE%Y0)-2
+                    DO J=0, 3
+                        Sy(J)=SUM(FC*GR_TABLE%TABLE%C_X_LOG(:,J,I))
+                    ENDDO
+                    IF (ITF==1 .AND. I>0) THEN
+                        CS=A*CORR_FUNC_COEFFS(R_ONE-GR_TABLE%TABLE%Y0(I+1),&
+                                R_ONE-GR_TABLE%TABLE%Y0(I), My)
+                        Sy(0:3)=Sy(0:3)+CS(0:3)
+                        IF ((I<5 .OR. ABS(Sy(5)/Sy(0))<=ABS((Sy(5)+CS(5))/(Sy(0)+CS(0))))) THEN
+!                            PRINT*, I
+!                            PRINT*, ABS(Sy(0:5)/Sy(0))
+!                            PRINT*, ABS((Sy(0:5)+CS(0:5))/(Sy(0)+CS(0)))
+                        ELSE
+!                            PRINT*, I
+!                            PRINT*, ABS(Sy(0:5)/Sy(0))
+!                            PRINT*, ABS((Sy(0:5)+CS(0:5))/(Sy(0)+CS(0)))
+!                            STOP
+                        ENDIF
+                    ENDIF
+                    GR_TABLE%TF(Itf)%F_cos0(:,I)=Sy(0:3)
+                    IF (PRESENT(A)) THEN
+                        IF (I==0) THEN
+                    GR_TABLE%TF(Itf)%F_log(:,:,I)=TRANSFORM_COS3_TO_LIN_LOG(&
+                            GR_TABLE%TABLE%Y0(I), GR_TABLE%TABLE%Y0(I+1), Sy(0:3))
+                            GR_TABLE%TF(Itf)%F_log(0,1,I)=&
+                                    GR_TABLE%TF(Itf)%F_log(0,1,I)-A
+                            GR_TABLE%TF(Itf)%F_log(0,2,I)=&
+                                    GR_TABLE%TF(Itf)%F_log(0,2,I)-A*(R_ONE-LOG(R_TWO))
+                        ENDIF
+                    ENDIF
+                ENDDO
+
+
+
+
                 DO I=0, GR_TABLE%TABLE%Ny1-1
                     DO J=0, My
                         Sy(J)=SUM(FC*C_Y1(:,J,I))
@@ -644,7 +702,7 @@ CONTAINS
             TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
             INTEGER, INTENT(IN) :: Itf
             CHARACTER(len=*),INTENT(IN)::fname
-            INTEGER, PARAMETER::NN=10000
+            INTEGER, PARAMETER::NN=50000
             REAL(DP)::x(NN),s,u1, u2, x1,x2
             INTEGER::U,I,J(NN)
             COMPLEX(DP)::v1(NN),v2(NN)
@@ -658,13 +716,13 @@ CONTAINS
             x=[(x1+s*I, I=0, NN-1)]
             J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
             v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-          !  v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-            CALL LIN_2_LOG(GR_TABLE,Itf)
-            v3=C_ZERO
-            v4=C_ZERO
+            v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
+!            CALL LIN_2_LOG(GR_TABLE,Itf)
+          !  v3=C_ZERO
+          !  v4=C_ZERO
             DO I=1, NN
-               v2(I)= GR_TABLE%TF(Itf)%F_sin(0,J(I))*LOG(x(I))+&
-                       GR_TABLE%TF(Itf)%F_sin(1,J(I))
+                v2(I)=CALCULATE_FUNC_BY_TABLE_LOG2(GR_TABLE%TABLE,&
+                        &GR_TABLE%TF(Itf),x(I))
             ENDDO
 
             DO I=1,NN
@@ -828,14 +886,20 @@ CONTAINS
         ENDSUBROUTINE
 
         SUBROUTINE LIN_2_LOG(GR_TABLE, Itf)
+            USE SPLINE_MODULE
             TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
             INTEGER, INTENT(IN) :: Itf
             INTEGER ::I 
+            REAL(DP) ::Z(0:SIZE(GR_TABLE%TABLE%X)-1)
             ASSOCIATE(X=>GR_TABLE%TABLE%X)
+                Z=LOG(X)
                 DO I=0, SIZE(X)-2
                     GR_TABLE%TF(Itf)%F_sin(0:1,I)=&
                             TRANSFORM_2_LOG_BASIS(X(I:I+1),GR_TABLE%TF(Itf)%F_sin(0:1,I))
                 ENDDO
+                GR_TABLE%TF(Itf)%F_sin(2:,0)=C_ZERO
+!                GR_TABLE%TF(Itf)%F_sin(3,SIZE(X)-2)=C_ZERO
+               CALL FIT_BY_LEG_BASED_SPLINE(Z, GR_TABLE%TABLE%Nx, GR_TABLE%TF(Itf)%F_sin)
             ENDASSOCIATE
         ENDSUBROUTINE
 
@@ -918,6 +982,48 @@ CONTAINS
                     &,y(I1),y1(I1),y2(I1))
             ENDFORALL
 
+        ENDFUNCTION
+
+        PURE FUNCTION CALCULATE_FUNC_BY_TABLE_ALL_IND_LOG(I,TABLE,FT,x) RESULT(RES)
+            INTEGER, INTENT(IN)::I
+            TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+            TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+            REAL(DP),INTENT(IN)::x
+            COMPLEX(DP)::RES
+            INTEGER:: I1
+            INTEGER:: J
+            REAL(DP) ::y, y1, y2
+            
+            y=LOG(x)
+            y1=LOG(TABLE%X(I))
+            y2=LOG(TABLE%X(I+1))
+            RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_sin(:,I)&
+                    &,y,y1,y2)
+
+        ENDFUNCTION
+
+        FUNCTION CALCULATE_FUNC_BY_TABLE_LOG2(TABLE,FT,x) RESULT(RES)
+            TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+            TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+            REAL(DP),INTENT(IN)::x
+            COMPLEX(DP)::RES
+            INTEGER:: I
+            INTEGER:: J
+            REAL(DP) ::y, ly,y1,y2
+
+            I=GET_POSITION_2(x,TABLE)
+            IF (I==0) THEN
+                y=R_TWO*x**2
+                ly=R_TWO*LOG(x)+LOG(R_TWO)
+                RES=(FT%F_log(0,1,I)+FT%F_log(1,1,I)*y)*ly+&
+                    (FT%F_log(0,2,I)+FT%F_log(1,2,I)*y)
+            ELSE
+                y1=R_ONE-(TABLE%Y0(I+1))
+                y2=R_ONE-(TABLE%Y0(I))
+                y=R_ONE-R_TWO*x**2
+                RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_cos0(:,I)&
+                        &,y,y1,y2)
+            ENDIF
         ENDFUNCTION
 
         PURE FUNCTION CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(I,FT,x) RESULT(RES)
@@ -2978,7 +3084,46 @@ CONTAINS
             ENDDO
             X=R_ONE-R_TWO*X(N:0:-1)**2
         ENDSUBROUTINE
-
+       
+#ifdef ttt
+        SUBROUTINE CREATE_INTERVALS_COS4(d0,X,g,max_x)
+            REAL(DP), INTENT(INOUT)::d0
+            REAL(DP), ALLOCATABLE,INTENT(OUT)::X(:)
+            REAL(DP), INTENT(IN)::g,max_x
+            INTEGER::N,I
+            INTEGER::N1
+            REAL(DP)::y,mx,log_g,gs
+            gs=g
+            log_g=LOG(g)
+            N1=INT((-LOG(max_x))/log_g)
+            mx=g**(-N1)
+            N=INT((LOG(mx)-LOG(d0))/log_g)+2
+            ALLOCATE(X(0:N))
+            X(N)=mx
+            DO I=N-1,0,-1
+                X(I)=X(I+1)/gs
+            ENDDO
+            X(0)=R_ZERO
+            d0=X(1)
+            X=R_TWO*X**2
+        ENDSUBROUTINE
+#else
+        SUBROUTINE CREATE_INTERVALS_COS4(d0,X,g,max_x)
+            REAL(DP), INTENT(INOUT)::d0
+            REAL(DP), ALLOCATABLE,INTENT(OUT)::X(:)
+            REAL(DP), INTENT(IN)::g,max_x
+            INTEGER::N,I
+            INTEGER::N1
+            REAL(DP)::y,mx,log_g,gs
+            N=CEILING(max_x/d0)
+            ALLOCATE(X(0:N))
+            X(0)=0
+            DO I=1,N
+                X(I)=X(I-1)+d0
+            ENDDO
+            X=R_TWO*X**2
+        ENDSUBROUTINE
+#endif
         SUBROUTINE CREATE_INTERVALS_COS3(d0,g,max_x,X)
             REAL(DP),INTENT(INOUT)::d0
             REAL(DP),INTENT(IN)::g,max_x
@@ -2988,6 +3133,7 @@ CONTAINS
             N=UBOUND(X,1)
             X=R_ONE-R_TWO*X(N:0:-1)**2
         ENDSUBROUTINE
+
         SUBROUTINE CREATE_INTERVALS_COS2(x0, g, b0, max_x, X1, X2)
             REAL(DP),INTENT(IN)::x0, g, b0, max_x
             REAL(DP),ALLOCATABLE,INTENT(OUT)::X1(:), X2(:)

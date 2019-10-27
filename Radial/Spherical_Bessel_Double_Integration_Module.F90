@@ -125,7 +125,7 @@ CONTAINS
         COMPLEX(DP) :: sigma3(3)
         REAL(DP)::tmp
         INTEGER::I
-        sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
+        sigma3=bkg%Layers(0:2)%c_sigma  !CRUNCH!
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
                 r=>Layer%Spherical_Layer%r2)

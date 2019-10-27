@@ -90,7 +90,7 @@ CONTAINS
 
 #define dump_scalar
 !#define no_singl
-#define use_funcs
+!#define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
         TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
@@ -161,9 +161,6 @@ CONTAINS
             PRINT*, "% G_PP=", G_A(IE_LP)
             PRINT*, "% G_LR=", G_A(IE_LR)
             PRINT*, "% G_RR=", G_A(IE_RR)
-#ifdef no_singl
-            GpA=C_ZERO
-#endif
 #endif
 
 
