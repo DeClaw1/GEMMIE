@@ -11,6 +11,7 @@ MODULE  Testing_Utilities
     USE GLOBAL_TABULAR_INTEGRATION_MODULE
     IMPLICIT NONE
 CONTAINS
+#ifdef use_testing_utilities
     SUBROUTINE TEST_DPOL()
         REAL(DP)::z(2,2)
         REAL(DP)::w(2,2)
@@ -186,5 +187,5 @@ CONTAINS
             PRINT*,K,S(K)
         ENDDO
     ENDSUBROUTINE
-
+#endif
 END MODULE  Testing_Utilities
