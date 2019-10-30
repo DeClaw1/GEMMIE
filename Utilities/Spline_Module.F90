@@ -165,7 +165,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CREATE_APPROX_SPLINE(Y,N,C,F)
+    SUBROUTINE CREATE_APPROX_SPLINE(Y,N,C,F, W, L)
         EXTERNAL ZGESV
         INTEGER, PARAMETER :: P_max=3
         INTEGER, PARAMETER :: S_max=2
@@ -173,6 +173,8 @@ CONTAINS
         REAL(DP), INTENT(IN) :: Y(0:N)
         COMPLEX(DP), INTENT(IN) :: C(0:,1:)
         COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        REAL(DP), OPTIONAL, INTENT(IN) :: W
+        INTEGER, OPTIONAL, INTENT(IN) :: L
         COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
         COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
         INTEGER::I, K, N2, J
@@ -222,6 +224,10 @@ CONTAINS
             B(4*I-1) = C(2,I)*2.E+0_DP/(y(I)-y(I-1))*5.0_DP
 
             A(4*I,4*I) = 2.E+0_DP/(y(I)-y(I-1))*7.0_DP
+            IF (PRESENT(W) .AND. PRESENT(L) .AND. y(I)>1d-7) THEN
+                A(4*I,4*I) =A(4*I,4*I)+W*(y(I)**(L+1)-y(I-1)**(L+1))/(L+R_ONE)/ (y(I)-y(I-1))**3
+            ENDIF
+
             IF (3*I-5>0 ) A(4*I,4*N+3*I-5) = 1.E+0_DP
             IF ( N2>=4*N+3*I-2) A(4*I,4*N+3*I-2) = 1.E+0_DP
             IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I) = 1.E+0_DP

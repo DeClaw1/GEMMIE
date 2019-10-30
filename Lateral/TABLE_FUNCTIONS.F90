@@ -367,11 +367,11 @@ CONTAINS
         ENDDO
 
         DO I=0, SIZE(TABLE%Y0)-2
-            TABLE%C_X_LOG(:,:,I)=PROCESS_LEG_POLS_TYPE1_QP(R_ONE-TABLE%Y0(I+1),R_ONE-TABLE%Y0(I), N, MAX_ORDER_Y0)
+!            TABLE%C_X_LOG(:,:,I)=PROCESS_LEG_POLS_TYPE1_QP(R_ONE-TABLE%Y0(I+1),R_ONE-TABLE%Y0(I), N, MAX_ORDER_Y0)
            TABLE%C_X_LOG(:,:,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0)
         ENDDO
 
-#define try_q
+!#define try_q
 #ifndef try_q
         DO I=0,TABLE%Ny1-1
             TABLE%C_Y1(:,:,I)=PROCESS_LEG_POLS_TYPE1(TABLE%Y1(I),TABLE%Y1(I+1),N,TABLE%My)
@@ -658,14 +658,19 @@ CONTAINS
 #endif
 
 #ifdef smooth_log2
-                 ! CALL CREATE_LEG_BASED_SPLINE_LOG2(GR_TABLE%TABLE%Y0, SIZE(GR_TABLE%TABLE%Y0)-1,&
-                 !     GR_TABLE%TF(Itf)%F_log)
-                 !GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
-!                 GR_TABLE%TF(Itf)%F_cos0(0,1:)=R_ONE
-                  CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), SIZE(GR_TABLE%TABLE%Y0)-2,&
-                      GR_TABLE%TF(Itf)%F_cos0(:,1:), TMP(0:MAX_ORDER_S,1:))
-                 GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
-                  GR_TABLE%TF(Itf)%F_cos0(0:MAX_ORDER_S,1:)=TMP(0:MAX_ORDER_S,1:)
+                ! CALL CREATE_LEG_BASED_SPLINE_LOG2(GR_TABLE%TABLE%Y0, SIZE(GR_TABLE%TABLE%Y0)-1,&
+                !     GR_TABLE%TF(Itf)%F_log)
+                !GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
+                !                 GR_TABLE%TF(Itf)%F_cos0(0,1:)=R_ONE
+                IF (PRESENT(A)) THEN
+                    CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), SIZE(GR_TABLE%TABLE%Y0)-2,&
+                            GR_TABLE%TF(Itf)%F_cos0(:,1:), TMP(0:MAX_ORDER_S,1:), ABS(A)/1d10, 3)
+                ELSE
+                   CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), SIZE(GR_TABLE%TABLE%Y0)-2,&
+                           GR_TABLE%TF(Itf)%F_cos0(:,1:), TMP(0:MAX_ORDER_S,1:), R_ZERO, 3)
+                ENDIF
+                GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
+                GR_TABLE%TF(Itf)%F_cos0(0:MAX_ORDER_S,1:)=TMP(0:MAX_ORDER_S,1:)
 
                 IF (Itf==1) CALL VALIDATE_SPLINE2(GR_TABLE, Itf, "")
 #endif
