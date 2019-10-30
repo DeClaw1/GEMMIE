@@ -123,7 +123,8 @@ MODULE  TABLE_FUNCTIONS
     INTEGER, PARAMETER :: MAX_ORDER_X=3
     INTEGER, PARAMETER :: MAX_ORDER_Y=MAX_COS_ORDER
 
-    INTEGER, PARAMETER :: MAX_ORDER_Y0=7
+    INTEGER, PARAMETER :: MAX_ORDER_Y0=3
+    INTEGER, PARAMETER :: MAX_ORDER_S=3
 
     INTEGER,PARAMETER :: MAX_ORDER_SIN_COS=7
 
@@ -294,7 +295,7 @@ CONTAINS
         !   CALL CREATE_INTERVALS_SIN_POW2(TABLE)
         CALL CREATE_INTERVALS_SIN(TABLE%min_x0,   TABLE%X,TABLE%g(1),TABLE%max_x)
         TABLE%min_y0=1d-5
-        TABLE%g(4)=SQRT(SQRT(2.0_DP))
+        TABLE%g(4)=SQRT(SQRT(SQRT(2.0_DP)))
         TABLE%lg(4)=LOG(TABLE%g(4))
         CALL CREATE_INTERVALS_COS21(TABLE%min_y0, TABLE%g(4), TABLE%max_x,   TABLE%Y0)
         ALLOCATE(TABLE%Y01(0:SIZE(TABLE%Y0)-1))
@@ -367,7 +368,7 @@ CONTAINS
 
         DO I=0, SIZE(TABLE%Y0)-2
             TABLE%C_X_LOG(:,:,I)=PROCESS_LEG_POLS_TYPE1_QP(R_ONE-TABLE%Y0(I+1),R_ONE-TABLE%Y0(I), N, MAX_ORDER_Y0)
-!           TABLE%C_X_LOG(:,:,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0)
+           TABLE%C_X_LOG(:,:,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0)
         ENDDO
 
 #define try_q
@@ -506,7 +507,7 @@ CONTAINS
             COMPLEX(DP)::Sy(0:GR_TABLE%TABLE%My)
             COMPLEX(DP)::CS(0:GR_TABLE%TABLE%My)
             COMPLEX(DP)::S_TMP(0:10), F3
-            COMPLEX(DP) :: TMP(0:7, 0:SIZE(GR_TABLE%TABLE%Y0)-2)
+            COMPLEX(DP) :: TMP(0:MAX_ORDER_S, 0:SIZE(GR_TABLE%TABLE%Y0)-2)
             INTEGER::I, J, N, NF
             INTEGER::I_sin,I_cos
             NF=SIZE(FC)
@@ -661,10 +662,10 @@ CONTAINS
                  !     GR_TABLE%TF(Itf)%F_log)
                  !GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
 !                 GR_TABLE%TF(Itf)%F_cos0(0,1:)=R_ONE
-                  CALL CREATE_APPROX_SPLINE76(GR_TABLE%TABLE%Y0(1:), SIZE(GR_TABLE%TABLE%Y0)-2,&
-                      GR_TABLE%TF(Itf)%F_cos0(:,1:), TMP(0:7,1:))
+                  CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), SIZE(GR_TABLE%TABLE%Y0)-2,&
+                      GR_TABLE%TF(Itf)%F_cos0(:,1:), TMP(0:MAX_ORDER_S,1:))
                  GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
-                  GR_TABLE%TF(Itf)%F_cos0(0:7,1:)=TMP(0:7,1:)
+                  GR_TABLE%TF(Itf)%F_cos0(0:MAX_ORDER_S,1:)=TMP(0:MAX_ORDER_S,1:)
 
                 IF (Itf==1) CALL VALIDATE_SPLINE2(GR_TABLE, Itf, "")
 #endif
