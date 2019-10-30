@@ -11,7 +11,7 @@
 
     "Computational Parameters":[
         {
-            "N":50000,
+            "N":200000,
             "Switch":0.5,
             "Nr":[4, 4, 4, 4, 2],
             "Ns":[32, 10, 8, 4, 4]
@@ -30,8 +30,9 @@
 
 
     "Model Radius":6371200,
-    "Periods":[600],
-    "Frequencies1" :[0],
+    "Periods1":[600],
+    "Periods1":[346896000],
+    "Frequencies" :[0],
 
     "Anomaly":{
         "Globe":true,   
@@ -62,7 +63,7 @@
     },
   "Background": {
     "Conductivity": [
-      0.0001,
+      0.001,
       0.00023,
       0.000247,
       0.000297,

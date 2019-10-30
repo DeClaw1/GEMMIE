@@ -177,7 +177,7 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: L
         COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
         COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
-        INTEGER::I, K, N2, J
+        INTEGER::I, K, N2, J 
         INTEGER::IPIV( SIZE(B) ), INFO
         REAL(DP)::g, d
 
@@ -185,7 +185,6 @@ CONTAINS
         B=C_ZERO
 
         N2=SIZE(B)
-
 
         DO I=1, N 
 
@@ -241,6 +240,13 @@ CONTAINS
             IF ( N2>=4*N+3*I) A(4*N+3*I,4*I) = 6.E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
             IF ( N2>=4*N+3*I) A(4*N+3*I,4*I+4) = 6.E+1_DP/(y(I+1)-1.E+0_DP*y(I))**2
             B(4*I) = 2.E+0_DP*C(3,I)/(y(I)-y(I-1))*7.0_DP
+            !#define weight_func
+#ifdef weight_func
+            IF (PRESENT(W) .AND. PRESENT(L) ) THEN
+                A(4*I-2:4*I,4*I-2:4*I)=A(4*I-2:4*I,4*I-2:4*I)*y(I)**(L-2)
+                B(4*I-2:4*I)=B(4*I-2:4*I)*y(I)**(L-2)
+            ENDIF
+#endif
         ENDDO
 
         CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)

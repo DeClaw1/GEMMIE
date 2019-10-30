@@ -6,7 +6,7 @@ endif
 FC=gfortran
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic -Wno-unused-variable -Wno-tabs -Wfatal-errors 	 -Wno-unused-parameter
+	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 #	-Wno-tabs  
 #	-ffpe-trap=zero,underflow,overflow,denormal
 else
@@ -15,16 +15,20 @@ else
 	#zero,underflow,overflow,denormal
 endif
 
+NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
+
+
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid
 
 OPTS+= --param=max-vartrack-size=600000000
+OPTS+= $(NO_WARN)
 
 OPTS+=$(USER_OPTIONS)
 
 ifdef use_traps
 	OPTS+=$(TRAPS)
 endif
-
+OPTS+= -D trap_errorneous
 #LIBS= -L./Radial -l_radial -L./Lateral -l_lateral -L./Numerical_Integration/ -l_gauss
 #LIBS+= -L./FSON -lfson -L./Utilities -l_utilities
 LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp

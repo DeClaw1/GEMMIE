@@ -298,6 +298,7 @@ CONTAINS
         TABLE%g(4)=SQRT(SQRT(SQRT(2.0_DP)))
         TABLE%lg(4)=LOG(TABLE%g(4))
         CALL CREATE_INTERVALS_COS21(TABLE%min_y0, TABLE%g(4), TABLE%max_x,   TABLE%Y0)
+!        TABLE%max_x=R_ONE
         ALLOCATE(TABLE%Y01(0:SIZE(TABLE%Y0)-1))
         TABLE%Y01=R_ONE-TABLE%Y0(SIZE(TABLE%Y0)-1:0-1)
 !#define use_d_max
@@ -508,7 +509,7 @@ CONTAINS
             COMPLEX(DP)::CS(0:GR_TABLE%TABLE%My)
             COMPLEX(DP)::S_TMP(0:10), F3
             COMPLEX(DP) :: TMP(0:MAX_ORDER_S, 0:SIZE(GR_TABLE%TABLE%Y0)-2)
-            INTEGER::I, J, N, NF
+            INTEGER::I, J, N, NF, NP
             INTEGER::I_sin,I_cos
             NF=SIZE(FC)
             GR_TABLE%TF(Itf)%CORR_MULT=C_ZERO
@@ -622,7 +623,7 @@ CONTAINS
                     DO J=0, MAX_ORDER_Y0
                         Sy(J)=SUM(FC*GR_TABLE%TABLE%C_X_LOG(:,J,I))
                     ENDDO
-                    IF (I>0 .AND. PRESENT(A) ) THEN
+                    IF (PRESENT(A) ) THEN
                         CS=A*CORR_FUNC_COEFFS(R_ONE-GR_TABLE%TABLE%Y0(I+1),&
                                 R_ONE-GR_TABLE%TABLE%Y0(I), My)
                         Sy(0:MAX_ORDER_Y0)=Sy(0:MAX_ORDER_Y0)+CS(0:MAX_ORDER_Y0)
@@ -662,15 +663,27 @@ CONTAINS
                 !     GR_TABLE%TF(Itf)%F_log)
                 !GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
                 !                 GR_TABLE%TF(Itf)%F_cos0(0,1:)=R_ONE
-                IF (PRESENT(A)) THEN
-                    CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), SIZE(GR_TABLE%TABLE%Y0)-2,&
-                            GR_TABLE%TF(Itf)%F_cos0(:,1:), TMP(0:MAX_ORDER_S,1:), ABS(A)/1d10, 3)
+                IF (PRESENT(A) .AND. ITF == 3 ) THEN
+!                    IF (Itf == 3) NP=3
+!#define split
+#ifndef split
+                    CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, SIZE(GR_TABLE%TABLE%Y0)-1,&
+                            GR_TABLE%TF(Itf)%F_cos0, TMP(0:MAX_ORDER_S,:),ABS(A)/1d8, 5 )
+#else
+                    NP=GET_POSITION_LOG21(0.08_DP, GR_TABLE%TABLE%min_y0, GR_TABLE%TABLE%g(4), GR_TABLE%TABLE%lg(4))
+                    PRINT*, "NP", NP, RAD2DEG(ACOS(R_ONE-GR_TABLE%TABLE%Y0(NP-2:NP+2)))
+                    CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:NP+2), NP+1,&
+                            GR_TABLE%TF(Itf)%F_cos0(:,1:NP+2), TMP(0:MAX_ORDER_S,1:NP+2),ABS(A)/1d10, 5 )
+
+                    CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(NP-2:), SIZE(GR_TABLE%TABLE%Y0(NP-2:))-1,&
+                            GR_TABLE%TF(Itf)%F_cos0(:,NP-2:), TMP(0:MAX_ORDER_S,NP-2:), ABS(A)/1d10, 5 )
+#endif
                 ELSE
-                   CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), SIZE(GR_TABLE%TABLE%Y0)-2,&
-                           GR_TABLE%TF(Itf)%F_cos0(:,1:), TMP(0:MAX_ORDER_S,1:), R_ZERO, 3)
+                   CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, SIZE(GR_TABLE%TABLE%Y0)-1,&
+                           GR_TABLE%TF(Itf)%F_cos0, TMP(0:MAX_ORDER_S,:))
                 ENDIF
-                GR_TABLE%TF(Itf)%F_cos0(:,1:)=R_ZERO
-                GR_TABLE%TF(Itf)%F_cos0(0:MAX_ORDER_S,1:)=TMP(0:MAX_ORDER_S,1:)
+                GR_TABLE%TF(Itf)%F_cos0(MAX_ORDER_S+1:,:)=R_ZERO
+                GR_TABLE%TF(Itf)%F_cos0(0:MAX_ORDER_S,:)=TMP(0:MAX_ORDER_S,:)
 
                 IF (Itf==1) CALL VALIDATE_SPLINE2(GR_TABLE, Itf, "")
 #endif
@@ -742,7 +755,7 @@ CONTAINS
             COMPLEX(DP):: CC(0:50)
             U=OPEN_FOR_WRITE(".",fname)
             x1=GR_TABLE%TABLE%X(0)
-            x2=GR_TABLE%TABLE%MAX_X
+            x2=R_ONE!GR_TABLE%TABLE%MAX_X
 
             s=(x2-x1)/NN
             x=[(x1+s*I, I=0, NN-1)]
@@ -1153,7 +1166,7 @@ CONTAINS
                 y2=R_ONE-(TABLE%Y0(I))
                 y=R_ONE-R_TWO*x**2
                 RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos0(:,I)&
-                        &,y,y1,y2)*x*(-4.0_DP)
+                        &,y,y1,y2)!*x*(-4.0_DP)
         ENDFUNCTION
 
         PURE FUNCTION CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND(I,FT,x) RESULT(RES)
@@ -3323,7 +3336,8 @@ CONTAINS
             INTEGER::N,I
             REAL(DP)::y, log_g,s
             log_g=LOG(g)
-            N=GET_POSITION_LOG21(max_x,  x0, g, log_g)+1
+            !N=GET_POSITION_LOG21(max_x,  x0, g, log_g)+1
+            N=GET_POSITION_LOG21(R_ONE,  x0, g, log_g)+1
             ALLOCATE(X(0:N))
             X(0)=0
             s=x0
@@ -3337,6 +3351,7 @@ CONTAINS
                 PRINT*, "COS",g,  x0
                 STOP
             ENDIF
+            IF (X(N)>=R_ONE) X(N)=R_ONE
             X=R_TWO*X**2
         ENDSUBROUTINE
 
