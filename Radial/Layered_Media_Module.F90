@@ -265,7 +265,7 @@ CONTAINS
                 ALLOCATE(Layer%sn(0:N))
                 ALLOCATE(Layer%Kappa_j(0:N))
                 ALLOCATE(Layer%Kappa_h(0:N))
-
+                Layer%I_bkg=bkg%anomaly_borders(1)+I-1
                 ASSOCIATE(&
                         Rj1=>Layer%Spherical_Layer%Rj1,&
                         Rh1=>Layer%Spherical_Layer%Rh1,&
@@ -276,10 +276,13 @@ CONTAINS
                         s=>Layer%Spherical_Layer%s,&
                         sn=>Layer%sn&
                     )
-
+                    sn=R_ZERO
                     sn(0)=R_ONE
                     DO J=1,N
                         sn(J)=sn(J-1)*(R_ONE-s)
+#ifdef trap_errorneous
+                        IF (sn(J)<10*TINY(R_ONE)) EXIT
+#endif
                     ENDDO
                     IF (ABS(z2)>=SQRT(TINY(R_ONE))) THEN
                         Muj=SP_BESSEL_MU(z2,s,Rj1,Rj2,N)
@@ -318,7 +321,7 @@ CONTAINS
                 Anomaly%Layers(I)%b_bkg(:,Jn)=ab
             ENDDO
         ENDDO
-
+        
     ENDFUNCTION
 #endif
 #define old_bkg

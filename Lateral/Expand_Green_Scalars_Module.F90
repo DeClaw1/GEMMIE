@@ -58,6 +58,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: GET_3RD_TERM_BY_COS, MOMENTS_TO_COEFFS01
 
     PUBLIC :: TRANSFORM_2_LOG_BASIS
+    PUBLIC :: EXPAND_ASSYMP_2
 CONTAINS
     FUNCTION PROCESS_LEG_POLS_TYPE1(z1,z2,N,Ns) RESULT(C) !\eqref{def_C, calc_C}  (14), (15)
         INTEGER,INTENT(IN)::N,Ns
@@ -798,6 +799,230 @@ CONTAINS
 
     ENDFUNCTION
 
+    PURE FUNCTION EXPAND_ASSYMP_2(y11,y21,s1, M) RESULT (RES)
+        REAL(DP), INTENT(IN) ::y11, y21, s1
+        INTEGER, INTENT(IN) :: M
+        REAL(DP) :: RES(0:M)
+        REAL(QP) :: r1, r2, y1, y2, s
+        REAL(QP) :: log_d1, log_d2, log_d3, log_d4, log_d5, log1
+        s=s1
+        y1=y11
+        y2=y21
+        r1=SQRT(s**2+R_TWO*(R_ONE-s)*y1) 
+        r2=SQRT(s**2+R_TWO*(R_ONE-s)*y2)
+
+        log_d1=log( (s**2+R_TWO*r2*s+r2**2)/(s**2+R_TWO*r1*s+r1**2))
+        log_d2=log ( (s+r2)/(s+r1))
+        log_d3=log( (R_TWO+r2-s)/(R_TWO+r1-s))
+        log_d4= log  ( ((-s**2)+R_TWO*s+r2**2+R_TWO*r2)/( (-s**2)+R_TWO*s+r1**2+R_TWO*r1) )
+        log_d5= log  ( ((-s**2)+R_TWO*s+r1**2+R_TWO*r1)/(s**2+R_TWO*s*r1+r1**2) )
+        log1 = log(s**2+R_TWO*s*r1+r1**2)
+
+        RES(0) = (1.E+0_DP*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*(log_d3+log_d2)*s-4.E+0_DP*log_d3-2.E+0_DP*log_d2)+4.E&
+            &+0_DP*log_d3)+1.E+0_DP*r2**2*(1.E+0_DP*((-1.E+0_DP&
+            &*log_d5)-1.E+0_DP*log_d4-1.E+0_DP*log1+1.3862943611198902E+0_DP)&
+            &*s+log_d1+log1-1.3862943611198902E+0_DP)+1.E+0_DP*r1**2*(1.E&
+            &+0_DP*(log_d5+log1-1.3862943611198902E+0_DP)*s-1.E+0_DP&
+            &*log1+1.3862943611198902E+0_DP)))/(1.E+0_DP*r1**2*(1.E+0_DP-1.E+0_DP*s)+1.E+0_DP*r2**2*(s-1.E+0_DP&
+            &))
+        IF (M== 0 ) RETURN 
+        RES(1) = (1.E+0_DP*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*s*(1.E+0_DP*(6.E+0_DP*log_d4-1.2E+1_DP&
+            &*log_d3-1.2E+1_DP*log_d2)*s-2.4E+1_DP*log_d4+7.2E+1_DP*log_d3&
+            &+4.8E+1_DP*log_d2-6.E+0_DP*log_d1)+4.8E+1_DP*log_d4-1.92E+2_DP&
+            &*log_d3-9.6E+1_DP*log_d2+2.4E+1_DP*log_d1)-4.8E+1_DP*log_d4+2.4E&
+            &+2_DP*log_d3+1.44E+2_DP*log_d2-4.8E+1_DP*log_d1)+2.4E+1_DP&
+            &*log_d4-1.2E+2_DP*log_d3-1.2E+2_DP*log_d2+4.8E+1_DP*log_d1)+1.E+0_DP&
+            &*r1*(1.E+0_DP*r1*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(6.E+0_DP&
+            &*log_d3+6.E+0_DP*log_d2+6.E+0_DP)*s-2.4E+1_DP&
+            &*log_d3-1.2E+1_DP*log_d2-1.8E+1_DP)+2.4E+1_DP*log_d3+1.2E+1_DP)+1.E+0_DP*r1*&
+            &*2*(3.E+0_DP-3.E+0_DP*s))+1.E+0_DP*s*(1.E+0_DP*s*(7.2E&
+            &+1_DP-2.4E+1_DP*s)-4.8E+1_DP))+1.E+0_DP*r2*(1.E+0_DP*r2*(1.E+0_DP*s&
+            &*(1.E+0_DP*s*(1.E+0_DP*(6.E+0_DP*log_d3+6.E+0_DP*log_d2-6.E&
+            &+0_DP)*s-2.4E+1_DP*log_d3-1.2E+1_DP*log_d2+1.8E+1_DP)&
+            &+2.4E+1_DP*log_d3-1.2E+1_DP)+1.E+0_DP*r1**2*(6.E+0_DP*log_d1-6.E+0_DP&
+            &*log_d4*s)+1.E+0_DP*r2**2*(3.E+0_DP*s-3.E+0_DP))+1.E+0_DP*s*(1.E&
+            &+0_DP*s*(2.4E+1_DP*s-7.2E+1_DP)+4.8E+1_DP))+4.8E&
+            &+1_DP*log_d2-2.4E+1_DP*log_d1))/(1.E+0_DP*r2**2*(1.E+0_DP*r1**2*(4.E&
+            &+0_DP-4.E+0_DP*s)+1.E+0_DP*r2**2*(2.E+0_DP*s-2.E+0_DP))+1.E+0_DP*r1*&
+            &*4*(2.E+0_DP*s-2.E+0_DP))
+        IF (M== 1 ) RETURN 
+        RES(2) = (1.E+0_DP*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP&
+            &*((-1.2E+2_DP*log_d4)+1.8E+2_DP*log_d3+1.8E+2_DP*log_d2)*s+7.2E&
+            &+2_DP*log_d4-1.44E+3_DP*log_d3-1.0800000000000001E+3_DP*log_d2&
+            &+1.2E+2_DP*log_d1)-2.16E+3_DP*log_d4+5.76E+3_DP*log_d3+3.6E&
+            &+3_DP*log_d2-7.2E+2_DP*log_d1)+3.84E+3_DP&
+            &*log_d4-1.3440000000000002E+4_DP*log_d3-8.16E+3_DP*log_d2+2.16E+3_DP*log_d1)-4.32E+3_DP&
+            &*log_d4+1.872E+4_DP*log_d3+1.2E+4_DP*log_d2-3.84E+3_DP*log_d1)&
+            &+2.88E+3_DP*log_d4-1.44E+4_DP*log_d3-1.152E+4_DP*log_d2+4.32E&
+            &+3_DP*log_d1)-9.6E+2_DP*log_d4+4.8E+3_DP*log_d3+6.72E+3_DP&
+            &*log_d2-2.88E+3_DP*log_d1)+1.E+0_DP*r2*(1.E+0_DP*r2*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(9.E+1_DP&
+            &*log_d4-1.8E+2_DP*log_d3-1.8E+2_DP*log_d2+6.E+1_DP)*s-3.6E&
+            &+2_DP*log_d4+1.0800000000000001E+3_DP*log_d3+7.2E+2_DP*log_d2-9.E+1_DP&
+            &*log_d1-3.E+2_DP)+7.2E+2_DP*log_d4-2.88E+3_DP*log_d3-1.44E+3_DP&
+            &*log_d2+3.6E+2_DP*log_d1+7.2E+2_DP)-7.2E+2_DP*log_d4+3.6E+3_DP&
+            &*log_d3+2.16E+3_DP*log_d2-7.2E+2_DP*log_d1-9.6E+2_DP)+3.6E&
+            &+2_DP*log_d4-1.8E+3_DP*log_d3-1.8E+3_DP*log_d2+7.2E+2_DP*log_d1+4.8E&
+            &+2_DP)+1.E+0_DP*r1*(1.E+0_DP*r1*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*(1.2E+2_DP*log_d3+1.2E+2_DP*log_d2)*s-4.8E+2_DP&
+            &*log_d3-2.4E+2_DP*log_d2)+4.8E+2_DP*log_d3)+1.E+0_DP*r1**2*(1.E+0_DP&
+            &*((-3.E+1_DP*log_d4)-4.5E+1_DP)*s+3.E+1_DP*log_d1+4.5E+1_DP))+1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.0800000000000001E+3_DP-3.6E+2_DP&
+            &*s)-7.2E+2_DP))+1.E+0_DP*r2*(1.E+0_DP*r2*(1.E+0_DP*s*(1.E+0_DP*s&
+            &*(1.E+0_DP*(3.E+1_DP*log_d3+3.E+1_DP*log_d2-6.E+1_DP)&
+            &*s-1.2E+2_DP*log_d3-6.E+1_DP*log_d2+1.8E+2_DP)+1.2E+2_DP*log_d3-1.2E&
+            &+2_DP)+1.E+0_DP*r1**2*(1.E+0_DP*(4.5E+1_DP-3.E+1_DP*log_d4)*s&
+            &+3.E+1_DP*log_d1-4.5E+1_DP)+1.E+0_DP*r2**2*(5.E+0_DP*s-5.E&
+            &+0_DP))+1.E+0_DP*s*(1.E+0_DP*s*(2.8E+2_DP*s-8.4E+2_DP)+5.6E&
+            &+2_DP))+7.2E+2_DP*log_d2-3.6E+2_DP*log_d1)+1.E+0_DP*s*(1.E+0_DP*s&
+            &*(1.E+0_DP*s*(1.E+0_DP*s*(2.4E+3_DP-4.8E+2_DP*s)-4.8E&
+            &+3_DP)+4.8E+3_DP)-1.92E+3_DP)+1.E+0_DP*r1**2*s*(1.E+0_DP*s&
+            &*(3.6E+2_DP*s-1.0800000000000001E+3_DP)+7.2E+2_DP))+1.E+0_DP*r1*(1.E+0_DP&
+            &*r1*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*(9.E+1_DP*log_d4-1.8E+2_DP*log_d3-1.8E+2_DP*log_d2-6.E&
+            &+1_DP)*s-3.6E+2_DP*log_d4+1.0800000000000001E+3_DP*log_d3&
+            &+7.2E+2_DP*log_d2-9.E+1_DP*log_d1+3.E+2_DP)+7.2E+2_DP&
+            &*log_d4-2.88E+3_DP*log_d3-1.44E+3_DP*log_d2+3.6E+2_DP*log_d1-7.2E&
+            &+2_DP)-7.2E+2_DP*log_d4+3.6E+3_DP*log_d3+2.16E+3_DP*log_d2-7.2E+2_DP&
+            &*log_d1+9.6E+2_DP)+3.6E+2_DP*log_d4-1.8E+3_DP*log_d3-1.8E+3_DP&
+            &*log_d2+7.2E+2_DP*log_d1-4.8E+2_DP)+1.E+0_DP*r1*(1.E+0_DP*r1*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(3.E+1_DP*log_d3+3.E+1_DP&
+            &*log_d2+6.E+1_DP)*s-1.2E+2_DP*log_d3-6.E+1_DP*log_d2-1.8E+2_DP)&
+            &+1.2E+2_DP*log_d3+1.2E+2_DP)+1.E+0_DP*r1**2*(5.E+0_DP-5.E+0_DP&
+            &*s))+1.E+0_DP*s*(1.E+0_DP*s*(8.4E+2_DP-2.8E+2_DP*s)-5.6E&
+            &+2_DP))+7.2E+2_DP*log_d2-3.6E+2_DP*log_d1)+1.E+0_DP*s*(1.E+0_DP*s&
+            &*(1.E+0_DP*s*(1.E+0_DP*s*(4.8E+2_DP*s-2.4E+3_DP)+4.8E&
+            &+3_DP)-4.8E+3_DP)+1.92E+3_DP))-1.92E+3_DP*log_d2+9.6E+2_DP&
+            &*log_d1))/(1.E+0_DP*r2**2*(1.E+0_DP*r2**2*(1.E+0_DP*r1**2*(1.8E+1_DP-1.8E&
+            &+1_DP*s)+1.E+0_DP*r2**2*(6.E+0_DP*s-6.E+0_DP))+1.E+0_DP*r1*&
+            &*4*(1.8E+1_DP*s-1.8E+1_DP))+1.E+0_DP*r1**6*(6.E+0_DP-6.E+0_DP*s))
+        IF (M== 2 ) RETURN 
+        RES(3) = (1.E+0_DP*(1.E+0_DP*r1*(1.E+0_DP*r1*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*((-1.6799999999999998E+3_DP*log_d4)+2.52E&
+            &+3_DP*log_d3+2.52E+3_DP*log_d2+4.2E+2_DP)*s+1.008E+4_DP&
+            &*log_d4-2.016E+4_DP*log_d3-1.512E+4_DP*log_d2+1.6799999999999998E&
+            &+3_DP*log_d1-2.94E+3_DP)-3.024E+4_DP*log_d4+8.064E+4_DP*log_d3&
+            &+5.04E+4_DP*log_d2-1.008E+4_DP*log_d1+1.26E+4_DP)+5.376E&
+            &+4_DP*log_d4-1.8816E+5_DP*log_d3-1.1424000000000001E+5_DP*log_d2&
+            &+3.024E+4_DP*log_d1-3.36E+4_DP)-6.048E+4_DP*log_d4+2.6208E&
+            &+5_DP*log_d3+1.6799999999999998E+5_DP*log_d2-5.376E+4_DP*log_d1+5.04E&
+            &+4_DP)+4.032E+4_DP*log_d4-2.016E+5_DP*log_d3-1.6128E+5_DP*log_d2&
+            &+6.048E+4_DP*log_d1-4.032E+4_DP)-1.3440000000000002E+4_DP*log_d4&
+            &+6.72E+4_DP*log_d3+9.408E+4_DP*log_d2-4.032E+4_DP&
+            &*log_d1+1.3440000000000002E+4_DP)+1.E+0_DP*r1*(1.E+0_DP*r1*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(5.04E+2_DP&
+            &*log_d4-1.008E+3_DP*log_d3-1.008E+3_DP*log_d2-6.3E+2_DP)*s-2.016E&
+            &+3_DP*log_d4+6.048E+3_DP*log_d3+4.032E+3_DP*log_d2-5.04E+2_DP&
+            &*log_d1+3.15E+3_DP)+4.032E+3_DP*log_d4-1.6128E+4_DP*log_d3-8.064E&
+            &+3_DP*log_d2+2.016E+3_DP*log_d1-7.56E+3_DP)-4.032E+3_DP*log_d4&
+            &+2.016E+4_DP*log_d3+1.2096E+4_DP*log_d2-4.032E+3_DP*log_d1&
+            &+1.008E+4_DP)+2.016E+3_DP*log_d4-1.008E+4_DP*log_d3-1.008E+4_DP&
+            &*log_d2+4.032E+3_DP*log_d1-5.04E+3_DP)+1.E+0_DP*r1*(1.E+0_DP*r1*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(8.400000000000001E&
+            &+1_DP*log_d3+8.400000000000001E+1_DP*log_d2+2.2399999999999998E+2_DP)&
+            &*s-3.36E+2_DP*log_d3-1.68E+2_DP*log_d2-6.72E+2_DP)+3.36E&
+            &+2_DP*log_d3+4.4799999999999995E+2_DP)+1.E+0_DP*r1**2*(7.E+0_DP-7.E+0_DP&
+            &*s))+1.E+0_DP*s*(1.E+0_DP*s*(3.6960000000000004E&
+            &+3_DP-1.232E+3_DP*s)-2.464E+3_DP))+4.032E+3_DP*log_d2-2.016E+3_DP*log_d1)&
+            &+1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(5.6E&
+            &+3_DP*s-2.8E+4_DP)+5.6E+4_DP)-5.6E+4_DP)+2.24E+4_DP))-2.688E&
+            &+4_DP*log_d2+1.3440000000000002E+4_DP*log_d1)+1.E+0_DP*s*(1.E+0_DP*s&
+            &*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s&
+            &*(3.528E+4_DP-5.04E+3_DP*s)-1.176E+5_DP)+2.352E+5_DP)-2.8224E&
+            &+5_DP)+1.8816E+5_DP)-5.376E+4_DP))+1.E+0_DP*r2*(1.E+0_DP*r2*(1.E+0_DP*s&
+            &*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s&
+            &*(1.E+0_DP*((-1.6799999999999998E+3_DP*log_d4)+2.52E+3_DP&
+            &*log_d3+2.52E+3_DP*log_d2-4.2E+2_DP)*s+1.008E+4_DP&
+            &*log_d4-2.016E+4_DP*log_d3-1.512E+4_DP*log_d2+1.6799999999999998E+3_DP&
+            &*log_d1+2.94E+3_DP)-3.024E+4_DP*log_d4+8.064E+4_DP*log_d3+5.04E&
+            &+4_DP*log_d2-1.008E+4_DP*log_d1-1.26E+4_DP)+5.376E+4_DP&
+            &*log_d4-1.8816E+5_DP*log_d3-1.1424000000000001E+5_DP*log_d2+3.024E+4_DP&
+            &*log_d1+3.36E+4_DP)-6.048E+4_DP*log_d4+2.6208E+5_DP&
+            &*log_d3+1.6799999999999998E+5_DP*log_d2-5.376E+4_DP*log_d1-5.04E+4_DP)&
+            &+4.032E+4_DP*log_d4-2.016E+5_DP*log_d3-1.6128E+5_DP*log_d2+6.048E&
+            &+4_DP*log_d1+4.032E+4_DP)-1.3440000000000002E+4_DP*log_d4+6.72E&
+            &+4_DP*log_d3+9.408E+4_DP*log_d2-4.032E+4_DP&
+            &*log_d1-1.3440000000000002E+4_DP)+1.E+0_DP*r1*(1.E+0_DP*r1*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(1.5119999999999997E&
+            &+3_DP*log_d4-3.024E+3_DP*log_d3-3.024E+3_DP*log_d2)*s-6.048E&
+            &+3_DP*log_d4+1.8144000000000002E+4_DP*log_d3+1.2096E&
+            &+4_DP*log_d2-1.5119999999999997E+3_DP*log_d1)+1.2096E+4_DP&
+            &*log_d4-4.8383999999999994E+4_DP*log_d3-2.4191999999999997E+4_DP*log_d2+6.048E&
+            &+3_DP*log_d1)-1.2096E+4_DP*log_d4+6.048E+4_DP*log_d3&
+            &+3.6288000000000004E+4_DP*log_d2-1.2096E+4_DP*log_d1)+6.048E+3_DP&
+            &*log_d4-3.024E+4_DP*log_d3-3.024E+4_DP*log_d2+1.2096E+4_DP*log_d1)+1.E+0_DP*r1&
+            &*(1.E+0_DP*r1*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP&
+            &*(7.559999999999999E+2_DP*log_d3+7.559999999999999E+2_DP*log_d2+5.88E&
+            &+2_DP)*s-3.024E+3_DP*log_d3-1.5119999999999997E+3_DP*log_d2-1.764E&
+            &+3_DP)+3.024E+3_DP*log_d3+1.176E+3_DP)+1.E+0_DP*r1**2&
+            &*(1.E+0_DP*((-8.400000000000001E+1_DP*log_d4)-1.96E+2_DP)*s&
+            &+8.400000000000001E+1_DP*log_d1+1.96E+2_DP))+1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.4784000000000003E+4_DP-4.928E+3_DP*s)-9.856E+3_DP))+1.2096E&
+            &+4_DP*log_d2-6.048E+3_DP*log_d1)+1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(6.72E+3_DP*s-3.36E+4_DP)+6.72E+4_DP)-6.72E&
+            &+4_DP)+2.688E+4_DP))+1.E+0_DP*r2*(1.E+0_DP*r2*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(5.04E+2_DP&
+            &*log_d4-1.008E+3_DP*log_d3-1.008E+3_DP*log_d2+6.3E+2_DP)*s-2.016E+3_DP&
+            &*log_d4+6.048E+3_DP*log_d3+4.032E+3_DP*log_d2-5.04E+2_DP&
+            &*log_d1-3.15E+3_DP)+4.032E+3_DP*log_d4-1.6128E+4_DP*log_d3-8.064E&
+            &+3_DP*log_d2+2.016E+3_DP*log_d1+7.56E+3_DP)-4.032E+3_DP*log_d4&
+            &+2.016E+4_DP*log_d3+1.2096E+4_DP*log_d2-4.032E+3_DP&
+            &*log_d1-1.008E+4_DP)+2.016E+3_DP*log_d4-1.008E+4_DP*log_d3-1.008E+4_DP&
+            &*log_d2+4.032E+3_DP*log_d1+5.04E+3_DP)+1.E+0_DP*r1*(1.E+0_DP*r1*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*(7.559999999999999E&
+            &+2_DP*log_d3+7.559999999999999E+2_DP*log_d2-5.88E+2_DP)&
+            &*s-3.024E+3_DP*log_d3-1.5119999999999997E+3_DP*log_d2+1.764E+3_DP)+3.024E&
+            &+3_DP*log_d3-1.176E+3_DP)+1.E+0_DP*r1**2*(2.52E+2_DP*log_d1-2.52E&
+            &+2_DP*log_d4*s))+1.E+0_DP*s*(1.E+0_DP*s*(6.048E+3_DP-2.016E&
+            &+3_DP*s)-4.032E+3_DP))+1.E+0_DP*r2*(1.E+0_DP*r2*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*(8.400000000000001E+1_DP*log_d3&
+            &+8.400000000000001E+1_DP*log_d2-2.2399999999999998E+2_DP)*s-3.36E+2_DP&
+            &*log_d3-1.68E+2_DP*log_d2+6.72E+2_DP)+3.36E&
+            &+2_DP*log_d3-4.4799999999999995E+2_DP)+1.E+0_DP*r1**2*(1.E+0_DP&
+            &*(1.96E+2_DP-8.400000000000001E+1_DP*log_d4)*s+8.400000000000001E+1_DP*log_d1-1.96E&
+            &+2_DP)+1.E+0_DP*r2**2*(7.E+0_DP*s-7.E+0_DP))+1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.232E+3_DP*s-3.6960000000000004E+3_DP)+2.464E+3_DP))&
+            &+4.032E+3_DP*log_d2-2.016E+3_DP*log_d1)+1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(2.8E+4_DP-5.6E+3_DP*s)-5.6E&
+            &+4_DP)+5.6E+4_DP)-2.24E+4_DP)+1.E+0_DP*r1**2*s*(1.E+0_DP*s&
+            &*(4.928E+3_DP*s-1.4784000000000003E+4_DP)+9.856E+3_DP))-2.688E&
+            &+4_DP*log_d2+1.3440000000000002E+4_DP*log_d1)+1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(5.04E+3_DP&
+            &*s-3.528E+4_DP)+1.176E+5_DP)-2.352E+5_DP)+2.8224E+5_DP)-1.8816E&
+            &+5_DP)+5.376E+4_DP)+1.E+0_DP*r1**2*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(3.36E+4_DP-6.72E+3_DP*s)-6.72E&
+            &+4_DP)+6.72E+4_DP)-2.688E+4_DP)+1.E+0_DP*r1**2*s*(1.E+0_DP*s&
+            &*(2.016E+3_DP*s-6.048E+3_DP)+4.032E+3_DP)))+1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*(1.26E+3_DP&
+            &*log_d4-1.6799999999999998E+3_DP*log_d3-1.6799999999999998E+3_DP*log_d2)*s-1.008E+4_DP*log_d4&
+            &+1.68E+4_DP*log_d3+1.3440000000000002E+4_DP*log_d2-1.26E&
+            &+3_DP*log_d1)+4.032E+4_DP*log_d4-8.736E+4_DP*log_d3-6.048E+4_DP&
+            &*log_d2+1.008E+4_DP*log_d1)-1.008E+5_DP*log_d4+2.8896E+5_DP*log_d3&
+            &+1.8144E+5_DP*log_d2-4.032E+4_DP*log_d1)+1.7136E+5_DP&
+            &*log_d4-6.4176E+5_DP*log_d3-3.7296E+5_DP*log_d2+1.008E+5_DP&
+            &*log_d1)-2.016E+5_DP*log_d4+9.5424E+5_DP*log_d3+5.4432E+5_DP&
+            &*log_d2-1.7136E+5_DP*log_d1)+1.6128E+5_DP*log_d4-9.1392E+5_DP*log_d3-5.6448E&
+            &+5_DP*log_d2+2.016E+5_DP*log_d1)-8.064E+4_DP*log_d4+5.1072E&
+            &+5_DP*log_d3+4.032E+5_DP*log_d2-1.6128E+5_DP*log_d1)&
+            &+2.016E+4_DP*log_d4-1.2768E+5_DP*log_d3-1.8144E+5_DP*log_d2+8.064E+4_DP&
+            &*log_d1)+4.032E+4_DP*log_d2-2.016E+4_DP*log_d1))/(1.E+0_DP*r2**2*(1.E+0_DP&
+            &*r2**2*(1.E+0_DP*r2**2*(1.E+0_DP*r1**2*(4.8E+1_DP-4.8E&
+            &+1_DP*s)+1.E+0_DP*r2**2*(1.2E+1_DP*s-1.2E+1_DP))+1.E+0_DP*r1*&
+            &*4*(7.2E+1_DP*s-7.2E+1_DP))+1.E+0_DP*r1**6*(4.8E+1_DP-4.8E+1_DP&
+            &*s))+1.E+0_DP*r1**8*(1.2E+1_DP*s-1.2E+1_DP))
+        IF (M== 3 ) RETURN 
+
+
+
+
+    ENDFUNCTION
+
+
 #ifdef monoms
     PURE FUNCTION TRANSFORM_COS3_TO_LIN_LOG(y1,y2,c) RESULT(RES) !y1=1-x1, y2=1-x2
         REAL(DP), INTENT(IN) :: y1, y2
@@ -1213,7 +1438,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION POL_HORNER3(A,x) RESULT(RES)
-        COMPLEX(DP),INTENT(IN)::A(0:3)
+        COMPLEX(DP),INTENT(IN)::A(0:)
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES
         COMPLEX(DP)::y

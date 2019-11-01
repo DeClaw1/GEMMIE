@@ -36,6 +36,7 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
     PRIVATE::LOG_DERIVATIVE_H_M, LOG_DERIVATIVE_J_M, MULT_HJ_M
 !#define NON_REMOVE_A
+!#define remove_only_pow
     PUBLIC:: INTEGRATE_MATCH_SINGULAR_PART_ALL
     PUBLIC:: INTEGRATE_MATCH_SMOOTH_PART2
     PUBLIC:: G_LAT_P_ASSYMPTOTIC
@@ -118,14 +119,14 @@ CONTAINS
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N
-        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(G_LAT_P:G_ZZ)
+        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(G_LAT_P:G_ZZ+2)
         COMPLEX(DP)::RES(1:N, 4)
         COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, 1:N)
         COMPLEX(DP)::b2(2,1:N)
         COMPLEX(DP) :: sigma3(3)
         REAL(DP)::tmp
         INTEGER::I
-        sigma3=bkg%Layers(0:2)%c_sigma  !CRUNCH!
+        sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
                 r=>Layer%Spherical_Layer%r2)
@@ -138,7 +139,11 @@ CONTAINS
 !                A0(:,4,I)=[1,-1,-1,1]!*REAL(I)**(-2)
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
 #ifndef NON_REMOVE_A
+#ifdef remove_only_pow
                 RES(I, G_LAT_Z)=RES(I, G_LAT_Z)-G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
+#else
+                RES(I, G_LAT_Z)=RES(I, G_LAT_Z)-G_LR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3,I)
+#endif
                 RES(I, G_ZZ)=RES(I, G_ZZ)-G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
 #endif
             ENDDO
@@ -146,6 +151,9 @@ CONTAINS
             IF (PRESENT(A)) THEN
                 A(G_LAT_Z) =  G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 1)*R_TWO 
                 A(G_ZZ) =  G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
+#ifndef remove_only_pow
+                A(G_ZZ+1:) = G_LR_SMOOTH_ASSYMPTOTIC_MULT(r,s,sigma3)
+#endif
             ENDIF
 #ifdef NON_REMOVE_A
             A=C_ZERO
@@ -339,6 +347,16 @@ CONTAINS
         RES=-(((s-C_TWO)*(s**2-s+C_ONE)*r**3))/sigma/(R_TWO*n+R_ONE)
     ENDFUNCTION
 
+    FUNCTION G_ZZ_SINGULAR_ASSYMPTOTIC2(r, s, sn, sigma, n) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN)::sigma
+        INTEGER, INTENT(IN)::n
+        COMPLEX(DP)::RES
+        COMPLEX(DP) :: c
+        c=G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma, n)
+        RES=c*(R_ONE+(R_TWO*(s-R_ONE)**2)/((s-R_TWO)*(s**2-s+R_ONE)*sn))
+    ENDFUNCTION
+
     FUNCTION G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma(3)
@@ -349,6 +367,28 @@ CONTAINS
         b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
         s1=(C_ONE-s)**3
         RES=-(a1*s1+b1)*r**3/sigma(2)/(R_TWO*n+R_ONE)
+    ENDFUNCTION
+
+    FUNCTION G_ZZ_SMOOTH_ASSYMPTOTIC2(r, s, sn , sigma, n) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s, sn
+        COMPLEX(DP), INTENT(IN)::sigma(3)
+        INTEGER,  INTENT(IN)::n
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::a1, b1, c, s1
+        c=G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma, n)
+        RES=C_ZERO
+        IF (ABS(c)>TINY(R_ONE) ) THEN 
+            a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
+            b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
+
+            W(0) = (R_TWO*a1*b1*s1**3)/(b1*s1**3+a1)
+            W(1) = -(s1*(R_TWO*a1*b1*s1**3-a1*s1**3+R_TWO*a1*b1-b1))&
+                /(b1*s1**3+a1)
+            W(2) = (R_TWO*(a1*b1-b1-a1)*s1**2)/(b1*s1**3+a1)
+            W(3)=C_ONE
+
+            RES=c*COMPUTE_POLYNOMIAL(W,sn)
+        ENDIF
     ENDFUNCTION
 
     FUNCTION G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
@@ -362,6 +402,48 @@ CONTAINS
         s1=(C_ONE-s)**3
         RES=-(a1*s1-b1)*r**3/sigma(2)/n/(n+R_ONE)/R_TWO
     ENDFUNCTION
+
+    FUNCTION G_LR_SMOOTH_ASSYMPTOTIC2(r, s, sn , sigma, n) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s, sn
+        COMPLEX(DP), INTENT(IN)::sigma(3)
+        INTEGER,  INTENT(IN)::n
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::a1, b1, c, s1
+        c=G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma, n)
+        RES=C_ZERO
+        IF (ABS(c)>TINY(R_ONE) ) THEN 
+            a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
+            b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
+            s1=(C_ONE-s)
+            RES=c-(R_TWO*(b1-a1)*s1**2)/(b1*s1**3-a1)*c*sn&
+                -(s1*(a1*s1**3-b1))/(b1*s1**3-a1)*c*sn**2
+        ENDIF
+    ENDFUNCTION
+    
+    FUNCTION G_LR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN)::sigma(3)
+        COMPLEX(DP)::RES(2)
+        COMPLEX(DP)::a1, b1, c, s1
+        c=G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma, 1)*R_TWO
+        RES=C_ZERO
+        IF (ABS(c)>TINY(R_ONE) ) THEN 
+            a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
+            b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
+            s1=(C_ONE-s)
+            RES(1)= -(R_TWO*(b1-a1)*s1**2)/(b1*s1**3-a1)*c
+            RES(2)= -(s1*(a1*s1**3-b1))/(b1*s1**3-a1)*c
+        ENDIF
+    ENDFUNCTION
+! SINGL
+! (2*(s-1)**2)/((s-2)*(s**2-s+1)
+
+! SMOOTH
+!WWW(1) = -(2*(a*b-b-a)*(s-1)**2)/(b*s**3-3*b*s**2+3*b*s-b-a)
+!WWW(2) = ((s-1)*(2*a*b*s**3-a*s**3-6*a*b*s**2+3*a*s**2+6*a*b*s-3*&
+!&a*s-4*a*b+b+a))/(b*s**3-3*b*s**2+3*b*s-b-a)
+!WWW(3) = (2*a*b*(s-1)**3)/(b*s**3-3*b*s**2+3*b*s-b-a)
+
 
     ELEMENTAL FUNCTION INTEGRATE_MATCH_1_0(z, s) RESULT(RES) !assuming |z|>>0
         COMPLEX(DP), INTENT(IN)::z

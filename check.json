@@ -11,7 +11,7 @@
 
     "Computational Parameters":[
         {
-            "N":200000,
+            "N":50000,
             "Switch":0.5,
             "Nr":[4, 4, 4, 4, 2],
             "Ns":[32, 10, 8, 4, 4]
@@ -30,9 +30,9 @@
 
 
     "Model Radius":6371200,
-    "Periods1":[600],
+    "Periods":[600],
     "Periods1":[346896000],
-    "Frequencies" :[0],
+    "Frequencies1":[0],
 
     "Anomaly":{
         "Globe":true,   
@@ -42,8 +42,8 @@
         "dphi"      : 1,
         "Thetas"        : [1],
         "rdepths"   :[  
-            00.000000000000000,
-		   2500	
+            0.000000000000000,
+		   1000	
         ],
         "Conductivity": "test_global.dat" 
     }
@@ -63,8 +63,7 @@
     },
   "Background": {
     "Conductivity": [
-      0.001,
-      0.00023,
+      0.01,
       0.000247,
       0.000297,
       0.000416,
@@ -113,8 +112,7 @@
       1000000
     ],
     "Thickness": [
-      2500,
-      7507.73388671875,
+      10000,
       12000,
       15000,
       15000,

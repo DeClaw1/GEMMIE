@@ -15,6 +15,9 @@ MODULE  SPLINE_MODULE
     PUBLIC :: CREATE_LEG_BASED_SPLINE_LOG3
 
     PUBLIC :: CREATE_APPROX_SPLINE
+
+    PUBLIC :: CREATE_APPROX_SPLINE_INV
+
     PUBLIC :: CREATE_APPROX_SPLINE5
     PUBLIC :: CREATE_APPROX_SPLINE52
     PUBLIC :: CREATE_APPROX_SPLINE54
@@ -165,7 +168,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CREATE_APPROX_SPLINE(Y,N,C,F, W, L)
+    SUBROUTINE CREATE_APPROX_SPLINE(Y,N,C,F, W, POW)
         EXTERNAL ZGESV
         INTEGER, PARAMETER :: P_max=3
         INTEGER, PARAMETER :: S_max=2
@@ -174,7 +177,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: C(0:,1:)
         COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
         REAL(DP), OPTIONAL, INTENT(IN) :: W
-        INTEGER, OPTIONAL, INTENT(IN) :: L
+        REAL(DP), OPTIONAL, INTENT(IN) :: POW
         COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
         COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
         INTEGER::I, K, N2, J 
@@ -185,7 +188,7 @@ CONTAINS
         B=C_ZERO
 
         N2=SIZE(B)
-
+#define only_lin
         DO I=1, N 
 
             A(4*I-3,4*I-3) = 2.E+0_DP/(y(I)-y(I-1))
@@ -207,7 +210,9 @@ CONTAINS
             IF ( N2>=4*N+3*I-1) A(4*N+3*I-1,4*I+2) = -2.E+0_DP/(y(I+1)-1.E+0_DP*y(I))
             B(4*I-2) = C(1,I)*2.E+0_DP/(y(I)-y(I-1))*3.0_DP
 
+#ifndef only_lin
             A(4*I-1,4*I-1) = 2.E+0_DP/(y(I)-y(I-1))*5.0_DP
+#endif
             IF (3*I-5>0 ) A(4*I-1,4*N+3*I-5) = 1.E+0_DP
             IF ( N2>=4*N+3*I-2) A(4*I-1,4*N+3*I-2) = -1.E+0_DP
             IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I-1) = -1.E+0_DP
@@ -220,11 +225,13 @@ CONTAINS
             IF ( N2>=4*N+3*I) A(4*I-1,4*N+3*I) = -1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
             IF ( N2>=4*N+3*I) A(4*N+3*I,4*I-1) = -1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
             IF ( N2>=4*N+3*I) A(4*N+3*I,4*I+3) = 1.2E+1_DP/(y(I+1)-1.E+0_DP*y(I))**2
+#ifndef only_lin
             B(4*I-1) = C(2,I)*2.E+0_DP/(y(I)-y(I-1))*5.0_DP
 
             A(4*I,4*I) = 2.E+0_DP/(y(I)-y(I-1))*7.0_DP
-            IF (PRESENT(W) .AND. PRESENT(L) .AND. y(I)>1d-7) THEN
-                A(4*I,4*I) =A(4*I,4*I)+W*(y(I)**(L+1)-y(I-1)**(L+1))/(L+R_ONE)/ (y(I)-y(I-1))**3
+#endif 
+            IF (PRESENT(W) .AND. PRESENT(POW) .AND. y(I)>1d-7) THEN
+                A(4*I,4*I) =A(4*I,4*I)+W*(y(I)**(POW+1)-y(I-1)**(POW+1))/(POW+R_ONE)/ (y(I)-y(I-1))**3
             ENDIF
 
             IF (3*I-5>0 ) A(4*I,4*N+3*I-5) = 1.E+0_DP
@@ -239,17 +246,53 @@ CONTAINS
             IF ( N2>=4*N+3*I) A(4*I,4*N+3*I) = 6.E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
             IF ( N2>=4*N+3*I) A(4*N+3*I,4*I) = 6.E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
             IF ( N2>=4*N+3*I) A(4*N+3*I,4*I+4) = 6.E+1_DP/(y(I+1)-1.E+0_DP*y(I))**2
+#ifndef only_lin
             B(4*I) = 2.E+0_DP*C(3,I)/(y(I)-y(I-1))*7.0_DP
-            !#define weight_func
-#ifdef weight_func
-            IF (PRESENT(W) .AND. PRESENT(L) ) THEN
-                A(4*I-2:4*I,4*I-2:4*I)=A(4*I-2:4*I,4*I-2:4*I)*y(I)**(L-2)
-                B(4*I-2:4*I)=B(4*I-2:4*I)*y(I)**(L-2)
-            ENDIF
 #endif
+
+        
         ENDDO
 
         CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+        F=RESHAPE(B(1:N*(P_max+1)),[P_max+1,N])
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_INV(Y,N,C,s,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=3
+        INTEGER, PARAMETER :: S_max=2
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        REAL(DP),  INTENT(IN) :: s
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: TT(N*(P_max+S_max+2)-S_max-1)
+        INTEGER::I, K, N2, J 
+        INTEGER::IPIV( SIZE(B) ), INFO
+        REAL(DP)::g, d, atan_dy, log_g, z, u
+
+        A=C_ZERO
+        B=C_ZERO
+        TT=C_ZERO
+        N2=SIZE(B)
+        PRINT*,N, N2, SHAPE(C)
+        INCLUDE 'Utilities/inv_spline_main.inc'
+
+        INCLUDE 'Utilities/inv_spline_cont.inc'
+       
+       PRINT*, SHAPE(A) 
+        DO I=1, N2
+ !           PRINT*, REAL(A(:,I))
+        ENDDO
+        
+!        TT=MATMUL(A,TT)-B
+!        STOP
+        CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+        
+        PRINT*,REAL(B(1:10))
+        PRINT*, "DDDD"
         F=RESHAPE(B(1:N*(P_max+1)),[P_max+1,N])
     ENDSUBROUTINE
 
@@ -367,6 +410,8 @@ CONTAINS
 
 
         CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
+
+
         F=RESHAPE(B(1:N*(P_max+1)),[P_max+1,N])
     ENDSUBROUTINE
 
