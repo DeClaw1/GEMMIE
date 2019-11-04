@@ -59,6 +59,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
 
     PUBLIC :: TRANSFORM_2_LOG_BASIS
     PUBLIC :: EXPAND_ASSYMP_2
+    PUBLIC :: EXPAND_ASSYMP_3
 CONTAINS
     FUNCTION PROCESS_LEG_POLS_TYPE1(z1,z2,N,Ns) RESULT(C) !\eqref{def_C, calc_C}  (14), (15)
         INTEGER,INTENT(IN)::N,Ns
@@ -1023,6 +1024,62 @@ CONTAINS
     ENDFUNCTION
 
 
+    FUNCTION EXPAND_ASSYMP_3(y1, y2, s1, a1, b1) RESULT(RES) !y_{1,2}=sin(gamma_{1,2}/2)
+        REAL(DP), INTENT(IN) :: y1, y2, s1 
+        COMPLEX(DP), INTENT(IN) :: a1, b1
+        COMPLEX(DP) :: RES(0:1)
+        REAL(QP) :: k1, k2, g, s
+        COMPLEX(DP) :: W(1:26), a, b
+        COMPLEX(DP) :: TMP1, TMP2, TMP3
+        a=a1
+        b=b1
+        s=s1
+        IF (y1<s) THEN
+            k1=y1/s
+            k2=y2/s
+            W=C_ZERO
+            INCLUDE "include/Lateral/expand/GLR_A_0_1"
+            RES(0)=SUM(W)
+
+            W=C_ZERO
+            INCLUDE "include/Lateral/expand/GLR_A_1_1"
+            RES(1)=SUM(W)
+        ELSE
+            k1=s/y1
+            k2=s/y2
+            g=k2/k1
+            W=C_ZERO
+            INCLUDE "include/Lateral/expand/GLR_A_0_2"
+            RES(0)=SUM(W)
+            W=C_ZERO
+            INCLUDE "include/Lateral/expand/GLR_A_1_2"
+            RES(1)=SUM(W)
+        ENDIF
+    ENDFUNCTION
+
+    ELEMENTAL FUNCTION XLOG(X) RESULT(RES)
+        REAL(QP), INTENT(IN) ::X
+        REAL(QP) :: RES
+        RES=R_ZERO
+        IF (X<TINY(X)*10) RETURN
+        RES=X*LOG(X)
+    ENDFUNCTION
+
+    ELEMENTAL FUNCTION LOG1(X,Y) RESULT(RES)
+        REAL(QP), INTENT(IN) ::X, Y
+        REAL(QP) :: RES
+        REAL(QP) :: U
+        IF (ABS(X) <10*TINY(X)) THEN
+            RES=R_ZERO
+            RETURN
+        ENDIF
+        U=X/Y
+        IF (ABS(U) < 1e-4) THEN
+            RES=(U*(U*((4.0_DP-3.0_DP*U)*U-6.0_DP)+12.0_DP))/12.0_DP
+        ELSE
+            RES=LOG(R_ONE+U)
+        ENDIF
+    ENDFUNCTION
 #ifdef monoms
     PURE FUNCTION TRANSFORM_COS3_TO_LIN_LOG(y1,y2,c) RESULT(RES) !y1=1-x1, y2=1-x2
         REAL(DP), INTENT(IN) :: y1, y2

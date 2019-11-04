@@ -163,7 +163,7 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE TABLE_FUNCTION
         COMPLEX(DP) :: CORR_MULT=C_ZERO
-        COMPLEX(DP) :: CORR_MULT2(2)=C_ZERO
+        COMPLEX(DP) :: CORR_MULT2(3)=C_ZERO
         REAL(DP)    :: s=-R_ONE
         COMPLEX(DP), ALLOCATABLE  :: F_sin(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_sin_der(:,:)
@@ -628,7 +628,7 @@ CONTAINS
                     ENDDO
                 ENDDO
 #endif
-
+#define separate
                 DO I=0, SIZE(GR_TABLE%TABLE%Y0)-2
                     DO J=0, MAX_ORDER_Y0
                         Sy(J)=SUM(FC*GR_TABLE%TABLE%C_X_LOG(:,J,I))
@@ -638,6 +638,10 @@ CONTAINS
                                 R_ONE-GR_TABLE%TABLE%Y0(I), My)
                         Sy(0:MAX_ORDER_Y0)=Sy(0:MAX_ORDER_Y0)+CS(0:MAX_ORDER_Y0)
                         IF (GR_TABLE%TF(Itf)%s>0 ) THEN
+#ifdef separate
+                            CS=A*CORR_FUNC_COEFFS(R_ONE-GR_TABLE%TABLE%Y0(I+1),&
+                                    R_ONE-GR_TABLE%TABLE%Y0(I), My)
+                            Sy(0:MAX_ORDER_Y0)=Sy(0:MAX_ORDER_Y0)+CS(0:MAX_ORDER_Y0)
                             CS(0:3)=EXPAND_ASSYMP_2(GR_TABLE%TABLE%Y0(I),&
                                     GR_TABLE%TABLE%Y0(I+1), GR_TABLE%TF(Itf)%s, 3)
 
@@ -650,6 +654,18 @@ CONTAINS
 
                             CS(0:3)=CS(0:3)*GR_TABLE%TF(Itf)%CORR_MULT2(2)
                             Sy(0:3)=Sy(0:3)+CS(0:3)
+#else
+                            IF (ABS(GR_TABLE%TF(Itf)%CORR_MULT2(3))>TINY(R_ONE)) THEN 
+                                CS(0:1)=EXPAND_ASSYMP_3(SQRT(GR_TABLE%TABLE%Y0(I)/R_TWO),&
+                                        SQRT(GR_TABLE%TABLE%Y0(I+1)/R_TWO), &
+                                        GR_TABLE%TF(Itf)%s, GR_TABLE%TF(Itf)%CORR_MULT2(1), GR_TABLE%TF(Itf)%CORR_MULT2(2))
+                                CS(0:1)=CS(0:1)*GR_TABLE%TF(Itf)%CORR_MULT2(3)
+                                !Sy(0:1)=Sy(0:1)+CS(0:1)
+                                Sy(0:1)=CS(0:1)
+                                Sy(2:)=C_ZERO
+                            ENDIF
+#endif
+                        ELSE
                         ENDIF
                     ENDIF
                     GR_TABLE%TF(Itf)%F_cos0(0:MAX_ORDER_Y0,I)=Sy(0:MAX_ORDER_Y0)

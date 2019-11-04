@@ -99,7 +99,7 @@ CONTAINS
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Nphi)
         INTEGER::I,Ir1,Ir2,J
         INTEGER::Ngs,Ngr
-        COMPLEX(DP)::G_A1(4), G_A2(6), G_A(4)
+        COMPLEX(DP)::G_A1(4), G_A2(8), G_A(4)
  !       REAL(DP)::r0
  !       COMPLEX(DP)::sigma0
         PROCEDURE(REAL_FUNC),POINTER :: FUNC_ZERO=>REAL_ZERO_CONST
@@ -163,7 +163,15 @@ CONTAINS
 #endif
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_FUNC2=>SINGULARITY_GLR
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_DERIV_FUNC2=>SINGULARITY_GLR_DERIV
-                IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2=G_A2(5:)/PI4
+#define separate
+#ifdef separate
+                IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:2)=G_A2(5:6)/PI4
+#else
+                IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:2)=G_A2(7:8)
+                IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(3)=G_A2(IE_LR)/PI4
+                G_A(IE_LR)=G_A1(IE_LR)/PI4
+#endif
+                PRINT*, IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2
                 IE_OP%GR_TABLE%TF(IE_LR)%s=s
                 
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LT),&
