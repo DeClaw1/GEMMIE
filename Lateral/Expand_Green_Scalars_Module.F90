@@ -51,6 +51,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
 
     PUBLIC :: ASSYMP_COS_EXPAND
     PUBLIC :: EXPAND_LOG_COS, EXPAND_LOG_SIN2, EXPAND_GRR_ASYMP_COS
+    PUBLIC :: EXPAND_LOG_COS2
 
     PUBLIC :: POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE
     PUBLIC :: POL_HORNER2, POL_HORNER3 
@@ -637,6 +638,93 @@ CONTAINS
             IF (M== 10 ) RETURN 
         ENDIF 
     ENDFUNCTION
+    
+    PURE FUNCTION EXPAND_LOG_COS2(y1, y2,M) RESULT(RES)
+        REAL(DP),INTENT(IN)::y1, y2
+        INTEGER,INTENT(IN)::M
+        REAL(DP)::RES(0:M)
+        REAL(DP)::log_g,log_x,g1
+        IF (ABS(y1)>SQRT(TINY(R_ONE))) THEN
+
+            log_g=LOG(y1/y2)
+            g1=R_ONE-y1/y2
+            log_x=LOG(y2)
+            RES(0) = ((-1.E+0_DP*g1*log_x)+(1.0_DP-1.E+0_DP&
+                &*g1)*log_g+6.931471805599452E-1_DP*g1)/g1
+            IF (M== 0) RETURN 
+            RES(1) = ((2.E+0_DP*3.E+0_DP-2.E+0_DP*3.E+0_DP*g1)&
+                &*log_g+g1*(2.E+0_DP*3.E+0_DP-3.E+0_DP*g1))/(2.E+0_DP*g1**2)
+            IF (M== 1) RETURN 
+            RES(2) = ((g1*(5.E+0_DP*6.E+0_DP*g1-5.E+0_DP*1.8E&
+                &+1_DP)+5.E+0_DP*1.2E+1_DP)*log_g+g1*(g1*(5.E+0_DP*g1-5.E&
+                &+0_DP*1.2E+1_DP)+5.E+0_DP*1.2E+1_DP))/(6.E+0_DP*g1**3)
+            IF (M== 2) RETURN 
+            RES(3) = ((g1*(g1*(7.E+0_DP*7.2E+1_DP-7.E+0_DP&
+                &*1.2E+1_DP*g1)-7.E+0_DP*1.2E+2_DP)+7.E+0_DP*6.E+1_DP)*log_g+g1*(g1&
+                &*(g1*(7.E+0_DP*3.2E+1_DP-7.E+0_DP*g1)-7.E+0_DP*9.E+1_DP)&
+                &+7.E+0_DP*6.E+1_DP))/(1.2E+1_DP*g1**4)
+            IF (M== 3) RETURN 
+            RES(4) = ((g1*(g1*(g1*(3.E+0_DP*6.E+1_DP*g1-3.E&
+                &+0_DP*6.E+2_DP)+3.E+0_DP*1.8E+3_DP)-3.E+0_DP*2.1E+3_DP)+3.E&
+                &+0_DP*8.4E+2_DP)*log_g+g1*(g1*(g1*(g1*(3.E+0_DP**2*g1-3.E+0_DP&
+                &*1.9E+2_DP)+3.E+0_DP*1.0300000000000001E+3_DP)-3.E&
+                &+0_DP*1.6799999999999998E+3_DP)+3.E+0_DP*8.4E+2_DP))/(2.E+1_DP*g1**5)
+            IF (M== 4) RETURN 
+            RES(5) = ((g1*(g1*(g1*(g1*(1.1000000000000001E&
+                &+1_DP*4.5E+2_DP-1.1000000000000001E+1_DP*3.E+1_DP&
+                &*g1)-1.1000000000000001E+1_DP*2.1E+3_DP)+1.1000000000000001E&
+                &+1_DP*4.2E+3_DP)-1.1000000000000001E+1_DP*3.78E+3_DP)+1.1000000000000001E+1_DP&
+                &*1.26E+3_DP)*log_g+g1*(g1*(g1*(g1*(g1&
+                &*(1.1000000000000001E+1_DP*1.0699999999999998E+2_DP-1.1000000000000001E&
+                &+1_DP*g1)-1.1000000000000001E+1_DP*9.45E+2_DP)+1.1000000000000001E&
+                &+1_DP*2.73E+3_DP)-1.1000000000000001E+1_DP*3.15E+3_DP)+1.1000000000000001E&
+                &+1_DP*1.26E+3_DP))/(3.E+1_DP*g1**6)
+            IF (M== 5) RETURN 
+            RES(6) = ((g1*(g1*(g1*(g1*(g1*(1.3E&
+                &+1_DP*2.1000000000000002E+2_DP*g1-1.3E+1_DP*4.41E+3_DP)+1.3E+1_DP*2.94E&
+                &+4_DP)-1.3E+1_DP*8.82E+4_DP)+1.3E+1_DP*1.323E+5_DP)-1.3E+1_DP&
+                &*9.702E+4_DP)+1.3E+1_DP*2.772E+4_DP)*log_g+g1*(g1*(g1*(g1*(g1*(g1&
+                &*(5.E+0_DP*1.3E+1_DP*g1-1.3E+1_DP*8.190000000000001E+2_DP)&
+                &+1.3E+1_DP*1.0689000000000001E+4_DP)-1.3E+1_DP*4.746E+4_DP)+1.3E&
+                &+1_DP*9.303E+4_DP)-1.3E+1_DP*8.316E+4_DP)+1.3E&
+                &+1_DP*2.772E+4_DP))/(2.1000000000000002E+2_DP*g1**7)
+            IF (M== 6) RETURN 
+            RES(7) = ((g1*(g1*(g1*(g1*(g1*(g1*(3.E+0_DP&
+                &*7.84E+3_DP-3.E+0_DP*2.8E+2_DP*g1)-3.E+0_DP*7.056E+4_DP)+3.E&
+                &+0_DP*2.94E+5_DP)-3.E+0_DP*6.468E+5_DP)+3.E+0_DP*7.7616E&
+                &+5_DP)-3.E+0_DP*4.8048E+5_DP)+3.E+0_DP*1.2012E+5_DP)*log_g+g1*(g1*(g1*(g1&
+                &*(g1*(g1*(g1*(3.E+0_DP*1.172E+3_DP-3.E+0_DP*5.E+0_DP&
+                &*g1)-3.E+0_DP*2.1195999999999998E+4_DP)+3.E+0_DP&
+                &*1.3322399999999998E+5_DP)-3.E+0_DP*3.8885E+5_DP)+3.E+0_DP*5.7596E+5_DP)-3.E&
+                &+0_DP*4.2042E+5_DP)+3.E+0_DP*1.2012E+5_DP))/(5.599999999999999E+1_DP*g1**8)
+            IF (M== 7) RETURN
+        ELSE
+            log_x=LOG(y2)
+
+            RES(0) = 6.931471805599452E-1_DP-1.E+0_DP*log_x
+            IF (M== 0 ) RETURN 
+            RES(1) = 1.4999999999999997E+0_DP
+            IF (M== 1 ) RETURN 
+            RES(2) = 8.333333333333334E-1_DP
+            IF (M== 2 ) RETURN 
+            RES(3) = 5.833333333333333E-1_DP
+            IF (M== 3 ) RETURN 
+            RES(4) = 4.4999999999999996E-1_DP
+            IF (M== 4 ) RETURN 
+            RES(5) = 3.6666666666666664E-1_DP
+            IF (M== 5 ) RETURN 
+            RES(6) = 3.0952380952380953E-1_DP
+            IF (M== 6 ) RETURN 
+            RES(7) = 2.6785714285714285E-1_DP
+            IF (M== 7 ) RETURN 
+            RES(8) = 2.361111111111111E-1_DP
+            IF (M== 8 ) RETURN 
+            RES(9) = 2.111111111111111E-1_DP
+            IF (M== 9 ) RETURN 
+            RES(10) = 1.9090909090909092E-1_DP
+            IF (M== 10 ) RETURN 
+        ENDIF 
+    ENDFUNCTION
 
     PURE FUNCTION EXPAND_GRR_ASYMP_COS(y1,y2,M) RESULT(RES)
         REAL(DP),INTENT(IN)::y1,y2
@@ -1029,12 +1117,13 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: a1, b1
         COMPLEX(DP) :: RES(0:1)
         REAL(QP) :: k1, k2, g, s
-        COMPLEX(DP) :: W(1:26), a, b
+        COMPLEX(QP) :: W(1:26)
+        COMPLEX(DP) ::  a, b
         COMPLEX(DP) :: TMP1, TMP2, TMP3
         a=a1
         b=b1
         s=s1
-        IF (y1<s) THEN
+        IF (y1<s*1e1) THEN
             k1=y1/s
             k2=y2/s
             W=C_ZERO
@@ -1045,15 +1134,17 @@ CONTAINS
             INCLUDE "include/Lateral/expand/GLR_A_1_1"
             RES(1)=SUM(W)
         ELSE
-            k1=s/y1
-            k2=s/y2
-            g=k2/k1
+            !k1=s/y1
+            !k2=s/y2
+            g=y2/y1!k2/k1
             W=C_ZERO
-            INCLUDE "include/Lateral/expand/GLR_A_0_2"
+            INCLUDE "include/Lateral/expand/GLR_B_0_2"
             RES(0)=SUM(W)
+
             W=C_ZERO
-            INCLUDE "include/Lateral/expand/GLR_A_1_2"
+            INCLUDE "include/Lateral/expand/GLR_B_1_2"
             RES(1)=SUM(W)
+
         ENDIF
     ENDFUNCTION
 
