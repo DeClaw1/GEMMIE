@@ -1,5 +1,6 @@
 MODULE  SPLINE_MODULE
     USE PRECISION_CONTROL_MODULE
+    USE LINEAR_SOLVERS
     IMPLICIT NONE
     PRIVATE
     INTERFACE FIT_BY_LEG_BASED_SPLINE
@@ -16,12 +17,6 @@ MODULE  SPLINE_MODULE
 
     PUBLIC :: CREATE_APPROX_SPLINE
 
-    PUBLIC :: CREATE_APPROX_SPLINE2
-
-    PUBLIC :: CREATE_APPROX_SPLINE5
-    PUBLIC :: CREATE_APPROX_SPLINE52
-    PUBLIC :: CREATE_APPROX_SPLINE54
-    PUBLIC :: CREATE_APPROX_SPLINE76
 CONTAINS
     SUBROUTINE CREATE_LEG_BASED_SPLINE_2(X,N,L,F,dir)
         INTEGER,INTENT(IN)::N,L
@@ -49,7 +44,33 @@ CONTAINS
             STOP 22
         ENDIF
 
-    ENDSUBROUTINE    
+    ENDSUBROUTINE   
+
+    SUBROUTINE CREATE_APPROX_SPLINE(X, F, L)
+        INTEGER,INTENT(IN)::L
+        REAL(DP),INTENT(IN)::X(0:)
+        COMPLEX(DP),INTENT(INOUT)::F(0:, 1:)
+        COMPLEX(DP)::TMP(0:ABS(L), SIZE(F,2) )
+        INTEGER ::N
+        N=SIZE(F,2)
+        SELECT CASE(L)
+             CASE(-3)
+                CALL CREATE_APPROX_SPLINE_3_1_SOBOLEV(X, N, F, TMP)
+             CASE(2)
+                CALL CREATE_APPROX_SPLINE_2_1_SOBOLEV(X, N, F, TMP)
+             CASE(3)
+                CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV(X, N, F, TMP)
+             CASE(5)
+                CALL CREATE_APPROX_SPLINE_5_3_SOBOLEV(X, N, F, TMP)
+             CASE(7)
+                CALL CREATE_APPROX_SPLINE_1_7(X, N, F, TMP)
+            CASE DEFAULT
+                STOP 10
+        ENDSELECT
+        F(ABS(L)+1:,:)=C_ZERO
+        F(0:ABS(L),:)=TMP
+    ENDSUBROUTINE  
+
     SUBROUTINE CREATE_LEG_BASED_SPLINE_3RD_ORDER_CMPLX(X,N,F)
         EXTERNAL ZGBSV
         INTEGER,INTENT(IN)::N
@@ -167,102 +188,7 @@ CONTAINS
         F(L,:)=B(2:N2:2)
     ENDSUBROUTINE
 
-
-    SUBROUTINE CREATE_APPROX_SPLINE(Y,N,C,F, W, POW)
-        EXTERNAL ZGESV
-        INTEGER, PARAMETER :: P_max=3
-        INTEGER, PARAMETER :: S_max=2
-        INTEGER, INTENT(IN) :: N 
-        REAL(DP), INTENT(IN) :: Y(0:N)
-        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
-        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
-        REAL(DP), OPTIONAL, INTENT(IN) :: W
-        REAL(DP), OPTIONAL, INTENT(IN) :: POW
-        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
-        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
-        INTEGER::I, K, N2, J 
-        INTEGER::IPIV( SIZE(B) ), INFO
-        REAL(DP)::g, d
-
-        A=C_ZERO
-        B=C_ZERO
-
-        N2=SIZE(B)
-#define only_lin
-!#define only_const
-
-        DO I=1, N 
-
-            A(4*I-3,4*I-3) = 2.E+0_DP!/(y(I)-y(I-1))
-            IF (3*I-5>0 ) A(4*I-3,4*N+3*I-5) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*I-3,4*N+3*I-2) = -1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I-3) = -1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I+1) = 1.E+0_DP
-            B(4*I-3) = C(0,I)*2.E+0_DP!/(y(I)-y(I-1))
-
-#ifndef only_const
-            A(4*I-2,4*I-2) = 2.E+0_DP!/(y(I)-y(I-1))*3.0_DP
-#endif
-            IF (3*I-5>0 ) A(4*I-2,4*N+3*I-5) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*I-2,4*N+3*I-2) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I-2) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I+2) = 1.E+0_DP
-            IF (3*I-4>0 ) A(4*I-2,4*N+3*I-4) = -2.E+0_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*I-2,4*N+3*I-1) = 2.E+0_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*N+3*I-1,4*I-2) = 2.E+0_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*N+3*I-1,4*I+2) = -2.E+0_DP/(y(I+1)-1.E+0_DP*y(I))
-#ifndef only_const
-            B(4*I-2) = C(1,I)*2.E+0_DP!/(y(I)-y(I-1))*3.0_DP
-#endif
-
-#ifndef only_lin
-            A(4*I-1,4*I-1) = 2.E+0_DP/(y(I)-y(I-1))*5.0_DP
-#endif
-            IF (3*I-5>0 ) A(4*I-1,4*N+3*I-5) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*I-1,4*N+3*I-2) = -1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I-1) = -1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I+3) = 1.E+0_DP
-            IF (3*I-4>0 ) A(4*I-1,4*N+3*I-4) = -6.E+0_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*I-1,4*N+3*I-1) = -6.E+0_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*N+3*I-1,4*I-1) = -6.E+0_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*N+3*I-1,4*I+3) = -6.E+0_DP/(y(I+1)-1.E+0_DP*y(I))
-            IF (3*I-3>0 ) A(4*I-1,4*N+3*I-3) = 1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
-            IF ( N2>=4*N+3*I) A(4*I-1,4*N+3*I) = -1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
-            IF ( N2>=4*N+3*I) A(4*N+3*I,4*I-1) = -1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
-            IF ( N2>=4*N+3*I) A(4*N+3*I,4*I+3) = 1.2E+1_DP/(y(I+1)-1.E+0_DP*y(I))**2
-#ifndef only_lin
-            B(4*I-1) = C(2,I)*2.E+0_DP/(y(I)-y(I-1))*5.0_DP
-
-            A(4*I,4*I) = 2.E+0_DP/(y(I)-y(I-1))*7.0_DP
-#endif 
-            IF (PRESENT(W) .AND. PRESENT(POW) .AND. y(I)>1d-7) THEN
-                A(4*I,4*I) =A(4*I,4*I)+W*(y(I)**(POW+1)-y(I-1)**(POW+1))/(POW+R_ONE)/ (y(I)-y(I-1))**3
-            ENDIF
-
-            IF (3*I-5>0 ) A(4*I,4*N+3*I-5) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*I,4*N+3*I-2) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I) = 1.E+0_DP
-            IF ( N2>=4*N+3*I-2) A(4*N+3*I-2,4*I+4) = 1.E+0_DP
-            IF (3*I-4>0 ) A(4*I,4*N+3*I-4) = -1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*I,4*N+3*I-1) = 1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*N+3*I-1,4*I) = 1.2E+1_DP/(y(I)-1.E+0_DP*y(I-1))
-            IF ( N2>=4*N+3*I-1) A(4*N+3*I-1,4*I+4) = -1.2E+1_DP/(y(I+1)-1.E+0_DP*y(I))
-            IF (3*I-3>0 ) A(4*I,4*N+3*I-3) = 6.E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
-            IF ( N2>=4*N+3*I) A(4*I,4*N+3*I) = 6.E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
-            IF ( N2>=4*N+3*I) A(4*N+3*I,4*I) = 6.E+1_DP/(y(I)-1.E+0_DP*y(I-1))**2
-            IF ( N2>=4*N+3*I) A(4*N+3*I,4*I+4) = 6.E+1_DP/(y(I+1)-1.E+0_DP*y(I))**2
-#ifndef only_lin
-            B(4*I) = 2.E+0_DP*C(3,I)/(y(I)-y(I-1))*7.0_DP
-#endif
-
-        
-        ENDDO
-
-        CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
-        F=RESHAPE(B(1:N*(P_max+1)),[P_max+1,N])
-    ENDSUBROUTINE
-
-    SUBROUTINE CREATE_APPROX_SPLINE2(Y,N,C,F)
+    SUBROUTINE CREATE_APPROX_SPLINE_0(Y,N,C,F)
         EXTERNAL ZGESV
         INTEGER, PARAMETER :: P_max=3
         INTEGER, PARAMETER :: S_max=2
@@ -286,40 +212,391 @@ CONTAINS
         
         N2=SIZE(B)
         
-   !     INCLUDE 'Utilities/inv_spline_main.inc'
-
-   !     INCLUDE 'Utilities/inv_spline_cont.inc'
-       ! STOP
-   !     CALL ZGESV (N2,1,A,N2,IPIV,B,N2,INFO)
-        
-   !     F=RESHAPE(B(1:N*(P_max+1)),[P_max+1,N])
-   !     J=1
-   !     DO I=1,N 
-   !         F(:,I)=B(J:J+P_max)
-   !         J=J+P_max+S_max+2
-   !     ENDDO
-  !      B1=B
         g=R_ONE-Y(0:N-1)/Y(1:N)
-        PRINT*, "input:", ABS(SUM(ABS(B)))
-        PRINT*, "input:", ABS(SUM(ABS(C)))
-        INCLUDE 'Utilities/inv_spline_main2.inc'
 
-        PRINT*, "input:", ABS(SUM(ABS(B)))
+        INCLUDE 'Utilities/inv_spline_main_3_2_0.inc'
 
-        INCLUDE 'Utilities/inv_spline_cont2.inc'
-        PRINT*, MAXVAL(ABS(AB)), MINVAL(ABS(AB),REAL(AB)/=R_ZERO)
-        PRINT*, "input:", ABS(SUM(ABS(B)))
+
+        INCLUDE 'Utilities/inv_spline_cont_3_2_0.inc'
+
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        PRINT*, "output:", ABS(SUM(B))
-   !     DO I=1,N
-   !         PRINT*, B1(I)/B(I)
-   !     ENDDO
+        
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
             J=J+P_max+S_max+2
         ENDDO
-        PRINT*, "output 2:", ABS(SUM(ABS(F)))
+    ENDSUBROUTINE
+
+
+
+    SUBROUTINE CREATE_APPROX_SPLINE_1(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=3
+        INTEGER, PARAMETER :: S_max=2
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        INCLUDE 'Utilities/inv_spline_main_3_2_1.inc'
+
+
+        INCLUDE 'Utilities/inv_spline_cont_3_2_1.inc'
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_3_2_SOBOLEV(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=3
+        INTEGER, PARAMETER :: S_max=2
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        REAL(DP) :: ALPHA
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        ALPHA=0d0!1d35
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+#define old
+
+#ifdef old
+        INCLUDE 'Utilities/sobolev_spline_main_3_2_1.inc'
+        INCLUDE 'Utilities/sobolev_spline_cont_3_2_1.inc'
+#else
+        INCLUDE 'Utilities/sobolev_spline2_main_3_2_1.inc'
+        INCLUDE 'Utilities/sobolev_spline2_cont_3_2_1.inc'
+#endif
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+!        CALL SOLVE_BANDED_SYSTEM(M, 2*M, AB, B)
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+#ifndef old
+        F(0,:)=F(0,:)*C(0,1:N)
+        DO I=1,P_max
+            F(I,:)=F(I,:)*C(1,1:N)
+        ENDDO
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_5_3_SOBOLEV(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=5
+        INTEGER, PARAMETER :: S_max=2
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        REAL(DP) :: ALPHA
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        ALPHA=0d0!1d35
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+        INCLUDE 'Utilities/sobolev_spline2_main_5_2_1.inc'
+        INCLUDE 'Utilities/sobolev_spline2_cont_5_2_1.inc'
+
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+!        CALL SOLVE_BANDED_SYSTEM(M, 2*M, AB, B)
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+        F(0,:)=F(0,:)*C(0,1:N)
+        DO I=1,P_max
+            F(I,:)=F(I,:)*C(1,1:N)
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_3_1_SOBOLEV(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=3
+        INTEGER, PARAMETER :: S_max=1
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        REAL(DP) :: ALPHA
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        ALPHA=0d0!1d35
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        INCLUDE 'Utilities/sobolev_spline_main_3_1_1.inc'
+
+
+        INCLUDE 'Utilities/sobolev_spline_cont_3_1_1.inc'
+
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_2_1_SOBOLEV(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=2
+        INTEGER, PARAMETER :: S_max=1
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        REAL(DP) :: ALPHA
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        ALPHA=1d20!1d35
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        INCLUDE 'Utilities/sobolev_spline_main_2_1_1.inc'
+
+
+        INCLUDE 'Utilities/sobolev_spline_cont_2_1_1.inc'
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        J=1
+        DO I=1,N 
+            F(0:P_max,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE CREATE_APPROX_SPLINE_1_5(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=5
+        INTEGER, PARAMETER :: S_max=4
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        INCLUDE 'Utilities/inv_spline_main_5_4_1.inc'
+
+
+        INCLUDE 'Utilities/inv_spline_cont_5_4_1.inc'
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_1_7(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=7
+        INTEGER, PARAMETER :: S_max=6
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        INCLUDE 'Utilities/inv_spline_main_7_6_1.inc'
+
+
+        INCLUDE 'Utilities/inv_spline_cont_7_6_1.inc'
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_2_5(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=5
+        INTEGER, PARAMETER :: S_max=4
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        INCLUDE 'Utilities/inv_spline_main_5_4_2.inc'
+
+
+        INCLUDE 'Utilities/inv_spline_cont_5_4_2.inc'
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE2_5(Y,N,C,F)
+        EXTERNAL ZGESV
+        INTEGER, PARAMETER :: P_max=3
+        INTEGER, PARAMETER :: S_max=2
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: C(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        A=C_ZERO
+        AB=C_ZERO
+        B=C_ZERO
+        
+        M=P_max+S_max+1
+        
+        N2=SIZE(B)
+        
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        INCLUDE 'Utilities/inv_spline_main2.inc'
+
+
+        INCLUDE 'Utilities/inv_spline_cont2.inc'
+        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+        
+        J=1
+        DO I=1,N 
+            F(:,I)=B(J:J+P_max)
+            J=J+P_max+S_max+2
+        ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_APPROX_SPLINE5(Y,N,C,F)
