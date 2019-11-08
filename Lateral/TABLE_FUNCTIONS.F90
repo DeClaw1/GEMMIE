@@ -1198,17 +1198,16 @@ CONTAINS
             a=GET_ANGLE_SIN_HALF(theta_r,Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))
 
             min_x(1)=MIN(min_x(1), MINVAL(a))
-            II=GET_INTERVAL_INDEX(a,TABLE)
+            II=GET_INTERVAL_INDEX_NEW(a,TABLE)
 
             c(:,1)=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,&
-                Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))/a/R_TWO*COS(Theta(:,Iphi_s))
+                Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))*R_TWO*COS(Theta(:,Iphi_s))
 
-            F(:,1)=CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II,FT(1),a)
-            F(:,1)=F(:,1)+FT(1)%CORR_MULT*GPP_SINGULARITY_DERIV(a)
+            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1), TABLE)
 
             S(1)=S(1)+SUM(c(:,1)*F(:,1)*W(:,Iphi_s))
 
-            F(:,2)=CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II,FT(2),a)
+            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(2), TABLE)
             S(2)=S(2)+SUM(c(:,1)*F(:,2)*W(:,Iphi_s))
 
         ENDDO
@@ -1382,82 +1381,6 @@ CONTAINS
         RES=S
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC(FT,TABLE,phi_r,&
-            &theta_r,Kphi, phi_s) RESULT(RES)
-        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
-        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
-        REAL(DP), INTENT(IN)::phi_r(2), theta_r(2)
-        INTEGER, INTENT(IN)::Kphi
-        REAL(DP), OPTIONAL, INTENT(IN)::phi_s(2)
-        COMPLEX(DP)::RES(SIZE(FT))
-        REAL(DP)::PhiNr(Kphi,Kphi), PhiNs(Kphi,Kphi), W(Kphi,Kphi)
-        REAL(DP)::a(Kphi,0:2)
-        COMPLEX(DP)::F(Kphi,0:2,SIZE(FT))
-        COMPLEX(DP)::F0(Kphi,SIZE(FT))
-        COMPLEX(DP) ::S(SIZE(FT))
-        INTEGER :: II(Kphi,0:2)
-        INTEGER :: It1,It2,K, Ip
-        RES=C_ZERO
-        S=C_ZERO
-        IF ( .NOT. PRESENT(phi_s)) THEN
-            CALL GET_GAUSS_WEIGHTS_NODES(phi_r(1), phi_r(2),&
-                PhiNs, PhiNr, W)
-        ELSE
-            CALL GET_GAUSS_WEIGHTS_NODES(phi_r(1), phi_r(2), phi_s(1),&
-                phi_s(2), PhiNs, PhiNr, W)
-        ENDIF
-
-        DO Ip=1, Kphi
-
-            a(:,0)=GET_ANGLE_SIN_HALF(theta_r(1),theta_r(1),&
-                PhiNs(:,Ip),PhiNr(:,Ip))
-
-            a(:,1)=GET_ANGLE_SIN_HALF(theta_r(2),theta_r(2),&
-                PhiNs(:,Ip),PhiNr(:,Ip))
-
-            a(:,2)=GET_ANGLE_SIN_HALF(theta_r(1),theta_r(2),&
-                PhiNs(:,Ip),PhiNr(:,Ip))
-
-            II=GET_INTERVAL_INDEX(a,TABLE)
-
-            F=C_ZERO
-
-            DO K=1, 2
-
-                F(:, 0, K)=CALCULATE_FUNC_BY_TABLE(II(:,0)&
-                    , TBL FT(K), a(:,0))
-
-                F(:, 1, K)=CALCULATE_FUNC_BY_TABLE(II(:,1)&
-                    , TBL FT(K), a(:,1))
-
-                F(:, 2, K)=CALCULATE_FUNC_BY_TABLE(II(:,2)&
-                    , TBL FT(K), a(:,2))
-
-            ENDDO
-
-            F(:,0,1)=F(:,0,1)+LOG(abs(PhiNs(:,Ip)-PhiNr(:,Ip)))*&
-                FT(1)%CORR_MULT*R_TWO
-            F(:,1,1)=F(:,1,1)+LOG(abs(PhiNs(:,Ip)-PhiNr(:,Ip)))*&
-                FT(1)%CORR_MULT*R_TWO
-
-            DO K=1, 2 
-                F0(:,K)=F(:,0,K)*SIN(theta_r(1))**2&
-                    +F(:,1,K)*SIN(theta_r(2))**2&
-                    -R_TWO*F(:,2,K)*SIN(theta_r(1))*SIN(theta_r(2))
-                S(K)=S(K)+SUM(F0(:,K)*W(:,Ip))
-            ENDDO
-        ENDDO
-        RES=S
-        IF (.NOT. PRESENT(phi_s)) THEN
-            RES(1)=RES(1)-FT(1)%CORR_MULT*&
-                INT_LOG_SINGL_MATCH(phi_r(2)-phi_r(1))&
-                *(SIN(theta_r(1))**2+SIN(theta_r(2))**2)
-        ELSE
-            RES(1)=RES(1)-FT(1)%CORR_MULT*&
-                INT_LOG_SINGL_NEXT(phi_r(1),phi_r(2),phi_s(2))&
-                *(SIN(theta_r(1))**2+SIN(theta_r(2))**2)
-        ENDIF
-    ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
             &theta_s, theta_r,Kphi, phi_r) RESULT(RES)
@@ -1498,7 +1421,7 @@ CONTAINS
                     a(:,It2,It1)=GET_ANGLE_SIN_HALF(theta_s(It2),theta_r(It1),&
                         PhiNs(:,Ip),PhiNr(:,Ip))
                     IF (SIN(theta_s(It2)) > 1d-9 .OR. SIN(theta_r(It1)) > 1d-9 ) THEN
-                        II(:,It2,It1)=GET_INTERVAL_INDEX(a(:,It2,It1),TABLE)
+                        II(:,It2,It1)=GET_INTERVAL_INDEX_NEW(a(:,It2,It1),TABLE)
                         min_x(2)=MIN(min_x(2), MINVAL(a(:,It2,It1)))
                     ELSE
                         II(:,It2,It1)=0
@@ -1518,12 +1441,9 @@ CONTAINS
                 DO It1=0,1
                     DO It2=0,1
                         IF (theta_s(It2)/=0 .OR. theta_r(It1)/=0 ) THEN
-                            F(:, It2, It1, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:,It2, It1)&
-                                , TBL FT(K), a(:,It2, It1))
+                            F(:, It2, It1, K)=CALCULATE_FUNC_BY_TABLE_3(II(:,It2, It1),&
+                                 a(:,It2, It1), FT(K), TABLE)
                             IF (K==1) THEN
-                                F(:, It2, It1, K)=&
-                                    F(:, It2, It1, K)+FT(1)%CORR_MULT*&
-                                    GPP_SINGULARITY_FUNC(a(:,It2,It1))
                                 F(:, It2, It1, K)=&
                                     F(:, It2, It1, K)+FT(1)%CORR_MULT*&
                                     &LOG_CORR_SIN(PhiNs(:,Ip), PhiNr(:,Ip), ALPHA(It2,It1))
@@ -1613,7 +1533,7 @@ CONTAINS
                 a(:,It1)=GET_ANGLE_SIN_HALF(theta_s(It1),theta_r,&
                     PhiNs(:,Ip),PhiNr(:,Ip))
                 IF (theta_s(It1)/=0 ) THEN
-                    II(:,It1)=GET_INTERVAL_INDEX(a(:,It1),TABLE)
+                    II(:,It1)=GET_INTERVAL_INDEX_NEW(a(:,It1),TABLE)
                     min_x(3)=MIN(min_x(3), MINVAL(a(:,It1)))
                 ELSE
                     II(:,It1)=0
@@ -1632,12 +1552,9 @@ CONTAINS
             DO K=1, 2
                 DO It1=0,1
                     IF (theta_s(It1)/=0 ) THEN
-                        F(:, It1, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:, It1)&
-                            , TBL FT(K), a(:, It1))
+                        F(:, It1, K)=CALCULATE_FUNC_BY_TABLE_3(II(:, It1),&
+                            a(:, It1), FT(K), TABLE)
                         IF (K==1) THEN
-                            F(:, It1, K)=&
-                                F(:,  It1, K)+FT(1)%CORR_MULT*GPP_SINGULARITY_FUNC(a(:,It1))
-
                             F(:, It1, K)=&
                                 F(:,  It1, K)+FT(1)%CORR_MULT*&
                                 &LOG_CORR_SIN(PhiNs(:,Ip), PhiNr(:,Ip), ALPHA(It1))
@@ -1711,7 +1628,7 @@ CONTAINS
                 a(:,It1)=GET_ANGLE_SIN_HALF(theta_s(It1),theta_r,&
                     PhiNs(:,Ip),PhiNr(:,Ip))
             ENDDO
-            II(:,1-NS)=GET_INTERVAL_INDEX(a(:,1-NS),TABLE)
+            II(:,1-NS)=GET_INTERVAL_INDEX_NEW(a(:,1-NS),TABLE)
             II(:,NS)=0
             min_x(3)=MIN(min_x(3), MINVAL(a(:,1-NS)))
             ALPHA(1-NS)=SIN (ABS((theta_s(1-NS)-theta_r))/R_TWO)/&
@@ -1720,11 +1637,9 @@ CONTAINS
 
             F=C_ZERO
             DO K=1, 2
-                F(:, 1-NS, K)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:, 1-NS)&
-                    , TBL FT(K), a(:, 1-NS))
+                F(:, 1-NS, K)=CALCULATE_FUNC_BY_TABLE_3(II(:, 1-NS),&
+                    a(:, 1-NS), FT(K), TABLE)
                 IF (K==1) THEN
-                    F(:, 1-NS, K)=&
-                        F(:,  1-NS, K)+FT(1)%CORR_MULT*GPP_SINGULARITY_FUNC(a(:,1-NS))
 
                     F(:, 1-NS, K)=&
                         F(:,  1-NS, K)+FT(1)%CORR_MULT*&
@@ -1808,7 +1723,8 @@ CONTAINS
             !      timer(3)=timer(3)+time1(2)-time1(1)
 
 
-            II=GET_INTERVAL_INDEX(a,TABLE)    ! 1.5
+            II(:,0)=GET_INTERVAL_INDEX_NEW(a(:,0),TABLE)    ! 1.5
+            II(:,1)=GET_INTERVAL_INDEX_NEW(a(:,1),TABLE)    ! 1.5
             min_x(3)=MIN(min_x(3), MINVAL(a))
 
             F=C_ZERO
@@ -1817,8 +1733,8 @@ CONTAINS
             !     timer(4)=timer(4)+time1(1)-time1(2)
 
             DO It1=0,1  !1.5
-                F(:, It1, 1)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:, It1)&
-                    , TBL FT(1), a(:, It1))
+                F(:, It1, 1)=CALCULATE_FUNC_BY_TABLE_3(II(:, It1), a(:,It1), FT(1)&
+                    , TABLE)
             ENDDO
             !    time1(2)=GetTime()
             !    timer(5)=timer(5)+time1(2)-time1(1)
@@ -1827,12 +1743,9 @@ CONTAINS
             DO It1=0,1
                 F(:, It1, 1)=&
                     F(:,  It1, 1)+FT(1)%CORR_MULT*(&
-                    GPP_SINGULARITY_FUNC(a(:,It1))+&
                     LOG_CORR_SIN(PhiNs(:,Ip), PhiNr(:,Ip), ALPHA(It1))&
                     )
             ENDDO
-#else
-            F(:,:,1)=F(:,  :, 1)+FT(1)%CORR_MULT*GPP_SINGULARITY_FUNC(a)
 
 #endif
             !   time1(1)=GetTime()
@@ -1840,8 +1753,8 @@ CONTAINS
             !  timer(6)=timer(6)+time1(1)-time1(2)
 
             DO It1=0,1  !1.5
-                F(:, It1, 2)=CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:, It1)&
-                    , TBL FT(2), a(:, It1))
+                F(:, It1, 2)=CALCULATE_FUNC_BY_TABLE_3(II(:, It1), a(:,It1), FT(2)&
+                    , TABLE)
             ENDDO
 
 
@@ -2055,14 +1968,15 @@ CONTAINS
         DO It=1, Ktheta
             a(:,0)=GET_ANGLE_SIN_HALF(ThetaNr(:,It),ThetaNs(:,It),phi_s(1),phi_s(1))
             a(:,1)=GET_ANGLE_SIN_HALF(ThetaNr(:,It),ThetaNs(:,It),phi_s(1),phi_s(2))
-            II=GET_INTERVAL_INDEX(a,TABLE)
+            II(:,0)=GET_INTERVAL_INDEX_NEW (a(:,0), TABLE)
+            II(:,1)=GET_INTERVAL_INDEX_NEW (a(:,1), TABLE)
             F=C_ZERO
 
-            F(:,0,1)=CALCULATE_FUNC_BY_TABLE(II(:,0), TBL FT(1),a(:,0))
-            F(:,1,1)=CALCULATE_FUNC_BY_TABLE(II(:,1), TBL  FT(1),a(:,1))
+            F(:,0,1)=CALCULATE_FUNC_BY_TABLE_3(II(:,0), a(:,0), FT(1), TABLE)
+            F(:,1,1)=CALCULATE_FUNC_BY_TABLE_3(II(:,1), a(:,1), FT(1), TABLE)
 
-            F(:,0,2)=CALCULATE_FUNC_BY_TABLE(II(:,0), TBL FT(2),a(:,0))
-            F(:,1,2)=CALCULATE_FUNC_BY_TABLE(II(:,1), TBL FT(2),a(:,1))
+            F(:,0,2)=CALCULATE_FUNC_BY_TABLE_3(II(:,0), a(:,0), FT(2), TABLE)
+            F(:,1,2)=CALCULATE_FUNC_BY_TABLE_3(II(:,1), a(:,1), FT(2), TABLE)
 
             F(:,0,1)=F(:,0,1)+FT(1)%CORR_MULT*&
                 &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),R_ZERO )
@@ -2134,11 +2048,10 @@ CONTAINS
             DO Ip1=1,2
                 DO Ip2=1,2
                     a(:,Ip2,Ip1)=GET_ANGLE_SIN_HALF(ThetaNr(:,It),ThetaNs(:,It),phi_s(Ip2),phi_r(Ip1))
-                    II(:,Ip2,Ip1)=GET_INTERVAL_INDEX(a(:,Ip2,Ip1),TABLE)
+                    II(:,Ip2,Ip1)=GET_INTERVAL_INDEX_NEW(a(:,Ip2,Ip1),TABLE)
                     min_x(4)=MIN(min_x(4),MINVAL(a(:,Ip2,Ip1)))
                     F(:, Ip2, Ip1,1)=&
-                        &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:,Ip2, Ip1), TBL FT(1),a(:,Ip2,Ip1))
-                    F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*GPP_SINGULARITY_FUNC(a(:,Ip2,Ip1))
+                        &CALCULATE_FUNC_BY_TABLE_3(II(:,Ip2, Ip1),a(:, Ip2, Ip1), FT(1), TABLE)
 #ifdef corr
                     IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
                         F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*&
@@ -2149,7 +2062,7 @@ CONTAINS
                     ENDIF
 #endif                  
                     F(:, Ip2, Ip1,2)=&
-                        &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:,Ip2, Ip1), TBL FT(2),a(:,Ip2,Ip1))
+                        &CALCULATE_FUNC_BY_TABLE_3(II(:,Ip2, Ip1),a(:, Ip2, Ip1), FT(2), TABLE)
                 ENDDO
             ENDDO
 
@@ -2248,11 +2161,10 @@ CONTAINS
 
 
 
-                    II(:,Ip2,Ip1)=GET_INTERVAL_INDEX(a(:,Ip2,Ip1),TABLE)
+                    II(:,Ip2,Ip1)=GET_INTERVAL_INDEX_NEW(a(:,Ip2,Ip1),TABLE)
                     min_x(5)=MIN(min_x(5),MINVAL(a(:,Ip2,Ip1)))
                     F(:, Ip2, Ip1,1)=&
-                        &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:,Ip2, Ip1), TBL  FT(1),a(:,Ip2,Ip1))
-                    F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*GPP_SINGULARITY_FUNC(a(:,Ip2,Ip1))
+                        &CALCULATE_FUNC_BY_TABLE_3(II(:,Ip2, Ip1), a(:,Ip2,Ip1), FT(1), TABLE)
 #ifdef corr
                     IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
                         F(:,Ip2,Ip1,1)=F(:,Ip2,Ip1,1)+FT(1)%CORR_MULT*&
@@ -2263,7 +2175,7 @@ CONTAINS
                     ENDIF
 #endif                  
                     F(:, Ip2, Ip1,2)=&
-                        &CALCULATE_FUNC_BY_TABLE_ONLY_SIN_IND2(II(:,Ip2, Ip1),TBL FT(2),a(:,Ip2,Ip1))
+                        &CALCULATE_FUNC_BY_TABLE_3(II(:,Ip2, Ip1), a(:,Ip2,Ip1), FT(2), TABLE)
                 ENDDO
             ENDDO
 
@@ -2333,17 +2245,15 @@ CONTAINS
         DO It=1, Ktheta
             a=GET_ANGLE_SIN_HALF( ThetaNr(:,It), ThetaNs(:,It), phi_s, phi_r )
             c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(ThetaNr(:,It),ThetaNs(:,It),&
-                phi_r,phi_s)/a/R_TWO*COS(ThetaNs(:,It))*SIN(ThetaNr(:,It))
-            II=GET_INTERVAL_INDEX(a, TABLE)
-            F(:,1)=&
-                &CALCULATE_DERIV_BY_TABLE(II, TBL FT(1),a)
+                phi_r,phi_s)*R_TWO*COS(ThetaNs(:,It))*SIN(ThetaNr(:,It))
+            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a, FT(1), TABLE)
             F(:,1)=F(:,1)*c
 #ifdef corr
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
                 &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
 #endif                  
-            F(:,2)=&
-                &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND(II,FT(2),a)
+            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a, FT(2), TABLE)
             F(:,2)=F(:,2)*c
 
 
@@ -2425,15 +2335,13 @@ CONTAINS
                 sin_delta_phi**2
 
 
-            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)/a/R_TWO
-            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)/a/R_TWO
+            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
+            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
 
 
-            II=GET_INTERVAL_INDEX(a, TABLE)
+            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
-            F(:,1)=&
-                &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL FT(1),a)
-            F(:,1)=F(:,1)+FT(1)%CORR_MULT*GPP_SINGULARITY_DERIV(a)
+            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
 
 #ifdef corr
             F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
@@ -2441,8 +2349,8 @@ CONTAINS
 #endif                  
             F(:,1)=F(:,1)*c(:,1)
 
-            F(:,2)=&
-                &CALCULATE_DERIV_BY_TABLE_ONLY_SIN_IND2(II, TBL  FT(2),a)
+            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(2), TABLE)
+            
             F(:,2)=F(:,2)*c(:,2)
 
 
@@ -2521,8 +2429,8 @@ CONTAINS
                 sin_delta_phi**2
 
 
-            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)/a/R_TWO
-            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)/a/R_TWO
+            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
+            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
 
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
@@ -2549,19 +2457,6 @@ CONTAINS
             theta_s(1),  theta_s(2),&
             theta_tmp(1), theta_tmp(2), ALPHA)
 #endif
-    ENDFUNCTION
-    PURE FUNCTION INT_LOG_SINGL_MATCH(d) RESULT(RES)
-        REAL(DP), INTENT(IN)::d
-        REAL(DP)::RES
-        RES=d**2*(R_TWO*LOG(d)-3.0_DP)!/R_TWO
-    ENDFUNCTION
-
-    PURE FUNCTION INT_LOG_SINGL_NEXT(x1,x2,x3) RESULT(RES)
-        REAL(DP), INTENT(IN)::x1, x2, x3
-        REAL(DP) :: RES
-        RES=((x3-x1)**2*LOG(x3-x1)-(x3-x2)**2*LOG(x3-x2)+3.0_DP*(x1-x2)*x3&
-            -LOG(x2-x1)*x1**2+x2*(2.0_DP*LOG(x2-x1)-3.0_DP)*x1&
-            -x2**2*LOG(x2-x1)+3.0_DP*x2**2)!/R_TWO
     ENDFUNCTION
 
     SUBROUTINE PREPARE_MAPPER(GRID, DISTANCES,  TABLE, counts) 
