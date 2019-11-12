@@ -31,7 +31,7 @@
 
     "Model Radius":6371200,
     "Periods1":[600],
-    "Periods2":[86400],
+    "Periods1":[86400],
     "Periods3":[346896000],
     "Frequencies":[0],
 
@@ -43,7 +43,7 @@
         "dphi"      : 1,
         "Thetas"        : [1],
         "rdepths"   :[  
-            00.000000000000000,
+            0.000000000000000,
 		   1000	
         ],
         "Conductivity": "test_global.dat" 

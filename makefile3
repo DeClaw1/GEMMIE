@@ -20,7 +20,6 @@ NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-
 
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid
 
-OPTS+= --param=max-vartrack-size=600000000
 OPTS+= $(NO_WARN)
 
 OPTS+=$(USER_OPTIONS)

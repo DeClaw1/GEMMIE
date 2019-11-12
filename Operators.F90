@@ -88,7 +88,7 @@ CONTAINS
         ! CREATE FFT PLANS ....
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
 !#define no_singl
 !#define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
@@ -163,40 +163,15 @@ CONTAINS
 #endif
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_FUNC2=>SINGULARITY_GLR
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_DERIV_FUNC2=>SINGULARITY_GLR_DERIV
-!#define separate
-#ifdef separate
-                IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:2)=G_A2(5:6)/PI4
-#else
+                
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:2)=G_A2(7:8)
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(3)=G_A2(IE_LR)/PI4
                 G_A(IE_LR)=G_A1(IE_LR)/PI4
-#endif
-                PRINT*, IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2
-                IE_OP%GR_TABLE%TF(IE_LR)%s=s
+                
                 
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LT),&
                     IE_OP%GR_TABLE, IE_LT, IE_LT_LAT_F )
-#ifdef dump_scalar
-            PRINT*, "% G_PP=", G_A(IE_LP)
-            PRINT*, "% G_LR=", G_A(IE_LR)
-            PRINT*, "% G_RR=", G_A(IE_RR)
-#endif
 
-
-
-#ifdef use_funcs
-                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
-                    IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
-                    G_A(IE_LP), COEFFS_GPP, GPP_DERIV, GPP_FUNC)
-
-                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
-                    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F,&
-                    G_A(IE_LR), COEFFS_GPP, GPP_DERIV, GPP_FUNC)
-
-                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
-                    IE_OP%GR_TABLE, IE_RR, IE_RR_F,&
-                    G_A(IE_RR), COEFFS_GRR, FUNC_ZERO ,GRR_FUNC)
-#else
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                     IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
                     G_A(IE_LP), COEFFS_GPP_SIN, COEFFS_GPP)
@@ -204,10 +179,16 @@ CONTAINS
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
                     IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F,&
                     G_A(IE_LR), COEFFS_GPP_SIN, COEFFS_GPP)
-#endif
+
+!                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
+!                    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F,&
+!                    G_A(IE_LR), COEFFS_GPP_SIN, COEFFS_GPP)
 
                 CALL LOGGER("SCALARS ARE OBTAINED")
 #ifdef dump_scalar
+            PRINT*, "% G_PP=", G_A(IE_LP)
+            PRINT*, "% G_LR=", G_A(IE_LR)
+            PRINT*, "% G_RR=", G_A(IE_RR)
 
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
