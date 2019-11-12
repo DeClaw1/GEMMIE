@@ -1,0 +1,250 @@
+! LENGTH= 26
+
+W(1) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(7.E+0_QP*a-1.E+0_QP*a*s)-1.9E+1_QP*a)-1.E+0_QP&
+	&*b+2.5E+1_QP*a)+4.E+0_QP*b-1.6E+1_QP*a)-4.E+0_QP*b+4.E&
+	&+0_QP*a)*log1((-1.E+0_QP*s*sqrt(1.E+0_QP*(4.E+0_QP*k2**2+1.E+0_QP)*s*&
+	&*2+1.E+0_QP*((-8.E+0_QP*k2**2)-4.E+0_QP)*s+4.E+0_QP*k2*&
+	&*2+4.E+0_QP))+2.E+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k2**2+1.E+0_QP)*s*&
+	&*2+1.E+0_QP*((-8.E+0_QP*k2**2)-4.E+0_QP)*s+4.E+0_QP*k2*&
+	&*2+4.E+0_QP)-2.E+0_QP*k2**2*s**2-1.E+0_QP*s**2+4.E+0_QP*k2**2*s&
+	&+4.E+0_QP*s-2.E+0_QP*k2**2-4.E+0_QP,2.E+0_QP*k2**2*(s-1.E&
+	&+0_QP)**2))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s&
+	&*(1.E+0_QP*s*(1.E+0_QP*s*(4.E+0_QP*b*s-2.4E+1_QP*b)+6.E&
+	&+1_QP*b)-8.E+1_QP*b+4.E+0_QP*a)+6.E+1_QP*b-1.2E+1_QP*a)-2.4E+1_QP&
+	&*b+1.2E+1_QP*a)+4.E+0_QP*b-4.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(2.4E&
+	&+1_QP*b-4.E+0_QP*b*s)-6.E+1_QP*b)+8.E+1_QP*b-4.E+0_QP*a)-6.E+1_QP&
+	&*b+1.2E+1_QP*a)+2.4E+1_QP*b-1.2E+1_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(2) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*(4.E+0_QP*a*k2**2+a)*s-2.E+1_QP*a*k2&
+	&**2-7.E+0_QP*a)+4.E+1_QP*a*k2**2+1.9E+1_QP*a)+1.E+0_QP*(4.E&
+	&+0_QP*b-4.E+1_QP*a)*k2**2+b-2.5E+1_QP*a)+1.E+0_QP*(2.E+1_QP&
+	&*a-8.E+0_QP*b)*k2**2-4.E+0_QP*b+1.6E+1_QP*a)+1.E+0_QP*(4.E&
+	&+0_QP*b-4.E+0_QP*a)*k2**2+4.E+0_QP*b-4.E+0_QP*a)*log1((-1.E+0_QP&
+	&*s*sqrt(1.E+0_QP*(4.E+0_QP*k2**2+1.E+0_QP)*s**2+1.E+0_QP*((-8.E+0_QP&
+	&*k2**2)-4.E+0_QP)*s+4.E+0_QP*k2**2+4.E+0_QP))+2.E&
+	&+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k2**2+1.E+0_QP)*s**2+1.E+0_QP*((-8.E+0_QP&
+	&*k2**2)-4.E+0_QP)*s+4.E+0_QP*k2**2+4.E+0_QP)-2.E+0_QP*k2**2&
+	&*s**2-1.E+0_QP*s**2+4.E+0_QP*k2**2*s+4.E+0_QP*s-2.E+0_QP*k2&
+	&**2-4.E+0_QP,2.E+0_QP*k2**2))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E&
+	&+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(4.E+0_QP*b&
+	&*s-2.4E+1_QP*b)+6.E+1_QP*b)-8.E+1_QP*b+4.E+0_QP*a)+6.E+1_QP&
+	&*b-1.2E+1_QP*a)-2.4E+1_QP*b+1.2E+1_QP*a)+4.E+0_QP*b-4.E+0_QP*a)&
+	&+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(2.4E+1_QP*b-4.E+0_QP*b*s)-6.E+1_QP*b)+8.E&
+	&+1_QP*b-4.E+0_QP*a)-6.E+1_QP*b+1.2E+1_QP*a)+2.4E+1_QP*b-1.2E&
+	&+1_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(3) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*a*s-9.E+0_QP*a)+3.7E+1_QP*a)+b-9.099999999999999E+1_QP*a)-6.E&
+	&+0_QP*b+1.46E+2_QP*a)+1.6E+1_QP*b-1.56E+2_QP*a)-2.4E&
+	&+1_QP*b+1.0800000000000001E+2_QP*a)+2.E+1_QP*b-4.4000000000000006E&
+	&+1_QP*a)-8.E+0_QP*b+8.E+0_QP*a)*log1(1.E+0_QP*s*(sqrt(1.E+0_QP&
+	&*(4.E+0_QP*k2**2+1.E+0_QP)*s**2+1.E+0_QP*((-8.E+0_QP*k2**2)-4.E&
+	&+0_QP)*s+4.E+0_QP*k2**2+4.E+0_QP)+s-2.E+0_QP),2.E+0_QP))/(1.E+0_QP&
+	&*k2**2*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(4.E+0_QP*b*s-2.4E+1_QP*b)+6.E+1_QP*b)-8.E+1_QP&
+	&*b+4.E+0_QP*a)+6.E+1_QP*b-1.2E+1_QP*a)-2.4E+1_QP*b+1.2E+1_QP&
+	&*a)+4.E+0_QP*b-4.E+0_QP*a)+1.E+0_QP*k1**2*s*(1.E+0_QP*s*(1.E&
+	&+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(2.4E+1_QP*b-4.E&
+	&+0_QP*b*s)-6.E+1_QP*b)+8.E+1_QP*b-4.E+0_QP*a)-6.E+1_QP*b+1.2E&
+	&+1_QP*a)+2.4E+1_QP*b-1.2E+1_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(4) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*((-4.E+0_QP*a*k2**2)-1.E+0_QP*a)*s+2.E&
+	&+1_QP*a*k2**2+7.E+0_QP*a)-4.E+1_QP*a*k2**2-1.9E+1_QP*a)&
+	&+1.E+0_QP*(4.E+1_QP*a-4.E+0_QP*b)*k2**2-1.E+0_QP*b+2.5E+1_QP*a)&
+	&+1.E+0_QP*(8.E+0_QP*b-2.E+1_QP*a)*k2**2+4.E+0_QP*b-1.6E+1_QP&
+	&*a)+1.E+0_QP*(4.E+0_QP*a-4.E+0_QP*b)*k2**2-4.E+0_QP*b+4.E&
+	&+0_QP*a)*log1((-1.E+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k2**2+1.E+0_QP)*s*&
+	&*2+1.E+0_QP*((-8.E+0_QP*k2**2)-4.E+0_QP)*s+4.E+0_QP*k2*&
+	&*2+4.E+0_QP))-2.E+0_QP*k2**2*s**3+4.E+0_QP*k2**2*s**2-2.E+0_QP*k2*&
+	&*2*s-1.E+0_QP*s+2.E+0_QP,2.E+0_QP*(s-2.E+0_QP)))/(1.E+0_QP*k2*&
+	&*2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(4.E+0_QP*b*s-1.6E&
+	&+1_QP*b)+2.4E+1_QP*b)-1.6E+1_QP*b+4.E+0_QP*a)+4.E+0_QP*b-4.E&
+	&+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s&
+	&*(1.6E+1_QP*b-4.E+0_QP*b*s)-2.4E+1_QP*b)+1.6E+1_QP*b-4.E&
+	&+0_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(5) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*a*s-7.E+0_QP*a)+1.9E+1_QP*a)&
+	&+b-2.5E+1_QP*a)-4.E+0_QP*b+1.6E+1_QP*a)+4.E+0_QP*b-4.E+0_QP&
+	&*a)*log1((-1.E+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k2**2+1.E+0_QP)*s**2&
+	&+1.E+0_QP*((-8.E+0_QP*k2**2)-4.E+0_QP)*s+4.E+0_QP*k2**2+4.E&
+	&+0_QP))-1.E+0_QP*s+2.E+0_QP,2.E+0_QP*(s-2.E+0_QP)))/(1.E+0_QP*k2*&
+	&*2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(4.E+0_QP*b*s-1.6E+1_QP&
+	&*b)+2.4E+1_QP*b)-1.6E+1_QP*b+4.E+0_QP*a)+4.E+0_QP*b-4.E+0_QP&
+	&*a)+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s&
+	&*(1.6E+1_QP*b-4.E+0_QP*b*s)-2.4E+1_QP*b)+1.6E+1_QP*b-4.E+0_QP*a)-4.E&
+	&+0_QP*b+4.E+0_QP*a))
+W(6) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*a*s-7.E+0_QP*a)+1.9E+1_QP*a)&
+	&+b-2.5E+1_QP*a)-4.E+0_QP*b+1.6E+1_QP*a)+4.E+0_QP*b-4.E+0_QP&
+	&*a)*log1((-1.E+0_QP*s*sqrt(1.E+0_QP*(4.E+0_QP*k1**2+1.E+0_QP)*s**2&
+	&+1.E+0_QP*((-8.E+0_QP*k1**2)-4.E+0_QP)*s+4.E+0_QP*k1**2+4.E&
+	&+0_QP))+2.E+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k1**2+1.E+0_QP)*s**2&
+	&+1.E+0_QP*((-8.E+0_QP*k1**2)-4.E+0_QP)*s+4.E+0_QP*k1**2+4.E&
+	&+0_QP)-2.E+0_QP*k1**2*s**2-1.E+0_QP*s**2+4.E+0_QP*k1**2*s+4.E&
+	&+0_QP*s-2.E+0_QP*k1**2-4.E+0_QP,2.E+0_QP*k1**2*(s-1.E+0_QP)*&
+	&*2))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(4.E+0_QP*b*s-2.4E+1_QP*b)+6.E+1_QP*b)-8.E+1_QP&
+	&*b+4.E+0_QP*a)+6.E+1_QP*b-1.2E+1_QP*a)-2.4E+1_QP*b+1.2E+1_QP&
+	&*a)+4.E+0_QP*b-4.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E&
+	&+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(2.4E+1_QP*b-4.E&
+	&+0_QP*b*s)-6.E+1_QP*b)+8.E+1_QP*b-4.E+0_QP*a)-6.E+1_QP*b+1.2E&
+	&+1_QP*a)+2.4E+1_QP*b-1.2E+1_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(7) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*((-4.E+0_QP*a*k1**2)-1.E+0_QP*a)*s+2.E&
+	&+1_QP*a*k1**2+7.E+0_QP*a)-4.E+1_QP*a*k1**2-1.9E+1_QP*a)&
+	&+1.E+0_QP*(4.E+1_QP*a-4.E+0_QP*b)*k1**2-1.E+0_QP*b+2.5E+1_QP*a)&
+	&+1.E+0_QP*(8.E+0_QP*b-2.E+1_QP*a)*k1**2+4.E+0_QP*b-1.6E+1_QP&
+	&*a)+1.E+0_QP*(4.E+0_QP*a-4.E+0_QP*b)*k1**2-4.E+0_QP*b+4.E&
+	&+0_QP*a)*log1((-1.E+0_QP*s*sqrt(1.E+0_QP*(4.E+0_QP*k1**2+1.E+0_QP)*s*&
+	&*2+1.E+0_QP*((-8.E+0_QP*k1**2)-4.E+0_QP)*s+4.E+0_QP*k1*&
+	&*2+4.E+0_QP))+2.E+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k1**2+1.E+0_QP)*s*&
+	&*2+1.E+0_QP*((-8.E+0_QP*k1**2)-4.E+0_QP)*s+4.E+0_QP*k1*&
+	&*2+4.E+0_QP)-2.E+0_QP*k1**2*s**2-1.E+0_QP*s**2+4.E+0_QP*k1**2*s&
+	&+4.E+0_QP*s-2.E+0_QP*k1**2-4.E+0_QP,2.E+0_QP*k1**2))/(1.E+0_QP*k2&
+	&**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E&
+	&+0_QP*s*(4.E+0_QP*b*s-2.4E+1_QP*b)+6.E+1_QP*b)-8.E+1_QP*b+4.E&
+	&+0_QP*a)+6.E+1_QP*b-1.2E+1_QP*a)-2.4E+1_QP*b+1.2E+1_QP*a)&
+	&+4.E+0_QP*b-4.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E+0_QP*s&
+	&*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(2.4E+1_QP*b-4.E+0_QP&
+	&*b*s)-6.E+1_QP*b)+8.E+1_QP*b-4.E+0_QP*a)-6.E+1_QP*b+1.2E+1_QP&
+	&*a)+2.4E+1_QP*b-1.2E+1_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(8) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(9.E&
+	&+0_QP*a-1.E+0_QP*a*s)-3.7E+1_QP*a)-1.E+0_QP*b+9.099999999999999E+1_QP&
+	&*a)+6.E+0_QP*b-1.46E+2_QP*a)-1.6E+1_QP*b+1.56E+2_QP*a)&
+	&+2.4E+1_QP*b-1.0800000000000001E+2_QP*a)-2.E+1_QP&
+	&*b+4.4000000000000006E+1_QP*a)+8.E+0_QP*b-8.E+0_QP*a)*log1(1.E+0_QP*s&
+	&*(sqrt(1.E+0_QP*(4.E+0_QP*k1**2+1.E+0_QP)*s**2+1.E+0_QP*((-8.E+0_QP*k1&
+	&**2)-4.E+0_QP)*s+4.E+0_QP*k1**2+4.E+0_QP)+s-2.E&
+	&+0_QP),2.E+0_QP))/(1.E+0_QP*k2**2*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s&
+	&*(1.E+0_QP*s*(1.E+0_QP*s*(4.E+0_QP*b*s-2.4E+1_QP*b)+6.E&
+	&+1_QP*b)-8.E+1_QP*b+4.E+0_QP*a)+6.E+1_QP*b-1.2E+1_QP*a)-2.4E+1_QP&
+	&*b+1.2E+1_QP*a)+4.E+0_QP*b-4.E+0_QP*a)+1.E+0_QP*k1**2*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(2.4E&
+	&+1_QP*b-4.E+0_QP*b*s)-6.E+1_QP*b)+8.E+1_QP*b-4.E+0_QP*a)-6.E&
+	&+1_QP*b+1.2E+1_QP*a)+2.4E+1_QP*b-1.2E+1_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(9) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(1.E+0_QP*(4.E+0_QP*a*k1**2+a)*s-2.E+1_QP*a*k1&
+	&**2-7.E+0_QP*a)+4.E+1_QP*a*k1**2+1.9E+1_QP*a)+1.E+0_QP*(4.E&
+	&+0_QP*b-4.E+1_QP*a)*k1**2+b-2.5E+1_QP*a)+1.E+0_QP*(2.E+1_QP&
+	&*a-8.E+0_QP*b)*k1**2-4.E+0_QP*b+1.6E+1_QP*a)+1.E+0_QP*(4.E&
+	&+0_QP*b-4.E+0_QP*a)*k1**2+4.E+0_QP*b-4.E+0_QP*a)*log1((-1.E&
+	&+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k1**2+1.E+0_QP)*s**2+1.E+0_QP*((-8.E+0_QP&
+	&*k1**2)-4.E+0_QP)*s+4.E+0_QP*k1**2+4.E+0_QP))-2.E+0_QP*k1**2*s&
+	&**3+4.E+0_QP*k1**2*s**2-2.E+0_QP*k1**2*s-1.E+0_QP*s&
+	&+2.E+0_QP,2.E+0_QP*(s-2.E+0_QP)))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E&
+	&+0_QP*s*(1.E+0_QP*s*(4.E+0_QP*b*s-1.6E+1_QP*b)+2.4E+1_QP&
+	&*b)-1.6E+1_QP*b+4.E+0_QP*a)+4.E+0_QP*b-4.E+0_QP*a)+1.E+0_QP*k1*&
+	&*2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.6E+1_QP*b-4.E+0_QP&
+	&*b*s)-2.4E+1_QP*b)+1.6E+1_QP*b-4.E+0_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(10) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(7.E+0_QP*a-1.E+0_QP*a*s)-1.9E+1_QP*a)-1.E+0_QP&
+	&*b+2.5E+1_QP*a)+4.E+0_QP*b-1.6E+1_QP*a)-4.E+0_QP*b+4.E&
+	&+0_QP*a)*log1((-1.E+0_QP*sqrt(1.E+0_QP*(4.E+0_QP*k1**2+1.E+0_QP)*s*&
+	&*2+1.E+0_QP*((-8.E+0_QP*k1**2)-4.E+0_QP)*s+4.E+0_QP*k1*&
+	&*2+4.E+0_QP))-1.E+0_QP*s+2.E+0_QP,2.E+0_QP*(s-2.E+0_QP)))/(1.E+0_QP&
+	&*k2**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(4.E+0_QP&
+	&*b*s-1.6E+1_QP*b)+2.4E+1_QP*b)-1.6E+1_QP*b+4.E+0_QP*a)+4.E&
+	&+0_QP*b-4.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.6E+1_QP*b-4.E+0_QP*b*s)-2.4E+1_QP*b)+1.6E+1_QP&
+	&*b-4.E+0_QP*a)-4.E+0_QP*b+4.E+0_QP*a))
+W(11) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*(4.E&
+	&+0_QP*a-4.E+0_QP*b)*k2**2*s+1.E+0_QP*(8.E+0_QP*b-8.E+0_QP*a)*k2*&
+	&*2+b-1.E+0_QP*a)+1.E+0_QP*(4.E+0_QP*a-4.E+0_QP*b)*k2**2-1.E+0_QP&
+	&*b+a)*log1(sqrt((-4.E+0_QP*k2**2*s)+4.E+0_QP*k2**2+1.E&
+	&+0_QP)-2.E+0_QP*k2**2*s**2+2.E+0_QP*k2**2*s-1.E+0_QP,2.E+0_QP))/(1.E+0_QP&
+	&*k2**2*(1.E+0_QP*s*(1.E+0_QP*s*(2.E+0_QP*b*s-6.E+0_QP&
+	&*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E+0_QP*b*s)-6.E+0_QP*b)+2.E&
+	&+0_QP*b-2.E+0_QP*a))
+W(12) = (1.E+0_QP*(1.E+0_QP*(4.E+0_QP*a-4.E+0_QP*b)*k2*&
+	&*2*s+1.E+0_QP*(4.E+0_QP*b-4.E+0_QP*a)*k2**2+b-1.E&
+	&+0_QP*a)*log1(sqrt((-4.E+0_QP*k2**2*s)+4.E+0_QP*k2**2+1.E+0_QP)+2.E+0_QP*k2&
+	&**2*s-2.E+0_QP*k2**2-1.E+0_QP,2.E+0_QP*k2**2))/(1.E+0_QP*k2&
+	&**2*(1.E+0_QP*s*(1.E+0_QP*s*(2.E+0_QP*b*s-6.E+0_QP*b)&
+	&+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP*s&
+	&*(1.E+0_QP*s*(6.E+0_QP*b-2.E+0_QP*b*s)-6.E+0_QP*b)+2.E+0_QP*b-2.E+0_QP*&
+	&a))
+W(13) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*(a-1.E+0_QP*b)&
+	&*s+4.E+0_QP*b-4.E+0_QP*a)-4.E+0_QP*b+4.E+0_QP*a)*log1(1.E&
+	&+0_QP*s*(sqrt((-4.E+0_QP*k2**2*s)+4.E+0_QP*k2**2&
+	&+1.E+0_QP)-1.E+0_QP),2.E+0_QP))/(1.E+0_QP*k2**2*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(2.E+0_QP*b*s-6.E+0_QP*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP&
+	&*a)+1.E+0_QP*k1**2*s*(1.E+0_QP*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E&
+	&+0_QP*b*s)-6.E+0_QP*b)+2.E+0_QP*b-2.E+0_QP*a))
+W(14) = (1.E+0_QP*(1.E+0_QP*(a-1.E+0_QP*b)*s+b-1.E&
+	&+0_QP*a)*log1(sqrt((-4.E+0_QP*k2**2*s)+4.E+0_QP*k2**2&
+	&+1.E+0_QP)-1.E+0_QP,2.E+0_QP))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(2.E+0_QP*b*s-6.E+0_QP*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP&
+	&*a)+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E&
+	&+0_QP*b*s)-6.E+0_QP*b)+2.E+0_QP*b-2.E+0_QP*a))
+W(15) = (1.E+0_QP*(a-1.E+0_QP*b)*log1((-1.E&
+	&+0_QP*sqrt((-4.E+0_QP*k2**2*s)+4.E+0_QP*k2**2+1.E+0_QP))-2.E+0_QP*k2**2&
+	&*s+2.E+0_QP*k2**2+1.E+0_QP,2.E+0_QP*k2**2*(s-1.E&
+	&+0_QP)))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E+0_QP*s*(2.E+0_QP*b*s-6.E+0_QP&
+	&*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E+0_QP*b*s)-6.E+0_QP*b)+2.E&
+	&+0_QP*b-2.E+0_QP*a))
+W(16) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*(4.E&
+	&+0_QP*b-4.E+0_QP*a)*k1**2*s+1.E+0_QP*(8.E+0_QP*a-8.E+0_QP*b)*k1*&
+	&*2-1.E+0_QP*b+a)+1.E+0_QP*(4.E+0_QP*b-4.E+0_QP*a)*k1**2+b-1.E&
+	&+0_QP*a)*log1(sqrt((-4.E+0_QP*k1**2*s)+4.E+0_QP*k1**2+1.E&
+	&+0_QP)-2.E+0_QP*k1**2*s**2+2.E+0_QP*k1**2*s-1.E+0_QP,2.E+0_QP))/(1.E+0_QP&
+	&*k2**2*(1.E+0_QP*s*(1.E+0_QP*s*(2.E+0_QP*b*s-6.E+0_QP&
+	&*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E+0_QP*b*s)-6.E+0_QP*b)+2.E&
+	&+0_QP*b-2.E+0_QP*a))
+W(17) = (1.E+0_QP*(1.E+0_QP*(4.E+0_QP*b-4.E+0_QP*a)*k1*&
+	&*2*s+1.E+0_QP*(4.E+0_QP*a-4.E+0_QP*b)*k1**2-1.E+0_QP&
+	&*b+a)*log1(sqrt((-4.E+0_QP*k1**2*s)+4.E+0_QP*k1**2+1.E+0_QP)+2.E+0_QP*k1&
+	&**2*s-2.E+0_QP*k1**2-1.E+0_QP,2.E+0_QP*k1**2))/(1.E+0_QP*k2&
+	&**2*(1.E+0_QP*s*(1.E+0_QP*s*(2.E+0_QP*b*s-6.E+0_QP*b)&
+	&+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP*s&
+	&*(1.E+0_QP*s*(6.E+0_QP*b-2.E+0_QP*b*s)-6.E+0_QP*b)+2.E+0_QP*b-2.E+0_QP*&
+	&a))
+W(18) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*(b-1.E+0_QP&
+	&*a)*s-4.E+0_QP*b+4.E+0_QP*a)+4.E+0_QP*b-4.E+0_QP*a)*log1(1.E&
+	&+0_QP*s*(sqrt((-4.E+0_QP*k1**2*s)+4.E+0_QP*k1**2&
+	&+1.E+0_QP)-1.E+0_QP),2.E+0_QP))/(1.E+0_QP*k2**2*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(2.E+0_QP*b*s-6.E+0_QP*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP&
+	&*a)+1.E+0_QP*k1**2*s*(1.E+0_QP*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E&
+	&+0_QP*b*s)-6.E+0_QP*b)+2.E+0_QP*b-2.E+0_QP*a))
+W(19) = (1.E+0_QP*(1.E+0_QP*(b-1.E+0_QP*a)*s-1.E+0_QP&
+	&*b+a)*log1(sqrt((-4.E+0_QP*k1**2*s)+4.E+0_QP*k1**2&
+	&+1.E+0_QP)-1.E+0_QP,2.E+0_QP))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(2.E+0_QP*b*s-6.E+0_QP*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP&
+	&*a)+1.E+0_QP*k1**2*(1.E+0_QP*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E&
+	&+0_QP*b*s)-6.E+0_QP*b)+2.E+0_QP*b-2.E+0_QP*a))
+W(20) = (1.E+0_QP*(b-1.E+0_QP*a)*log1((-1.E&
+	&+0_QP*sqrt((-4.E+0_QP*k1**2*s)+4.E+0_QP*k1**2+1.E+0_QP))-2.E+0_QP*k1**2&
+	&*s+2.E+0_QP*k1**2+1.E+0_QP,2.E+0_QP*k1**2*(s-1.E&
+	&+0_QP)))/(1.E+0_QP*k2**2*(1.E+0_QP*s*(1.E+0_QP*s*(2.E+0_QP*b*s-6.E+0_QP&
+	&*b)+6.E+0_QP*b)-2.E+0_QP*b+2.E+0_QP*a)+1.E+0_QP*k1**2*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(6.E+0_QP*b-2.E+0_QP*b*s)-6.E+0_QP*b)+2.E&
+	&+0_QP*b-2.E+0_QP*a))
+W(21) = (1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*((-1.E&
+	&+0_QP*a*s)-2.E+0_QP*b+5.E+0_QP*a)+6.E+0_QP*b-9.E+0_QP*a)-5.E&
+	&+0_QP*b+5.E+0_QP*a)*xlog(s))/(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*b*s-4.E+0_QP*b)+6.E+0_QP*b)-4.E+0_QP*b+a)+b-1.E+0_QP*a)
+W(22) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*a*s-3.E+0_QP*a)+3.E+0_QP*a)+b-1.E+0_QP*a)*log1(-1.E&
+	&+0_QP*s,s-2.E+0_QP))/(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*b*s-4.E+0_QP*b)+6.E+0_QP*b)-4.E+0_QP*b+a)+b-1.E+0_QP*a)
+W(23) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(1.E+0_QP*s*(3.4657359027997264E+0_QP&
+	&*a-6.931471805599452E-1_QP*a*s)-7.624618986159398E+0_QP&
+	&*a)-6.931471805599452E-1_QP*b+9.010913347279288E+0_QP*a)+1.3862943611198902E&
+	&+0_QP*b-5.545177444479562E+0_QP*a)-1.3862943611198902E+0_QP*b&
+	&+1.3862943611198902E+0_QP*a))/(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*b*s-4.E+0_QP*b)+6.E+0_QP*b)-4.E+0_QP*b+a)+b-1.E+0_QP*a)
+W(24) = (1.E+0_QP*(1.E+0_QP*s*(1.E+0_QP*s*(1.E+0_QP&
+	&*s*(4.E+0_QP*a-1.E+0_QP*a*s)-6.E+0_QP*a)-1.E+0_QP*b+4.E+0_QP&
+	&*a)+b-1.E+0_QP*a)*log1(-1.E+0_QP*s,2.E+0_QP))/(1.E+0_QP*s*(1.E&
+	&+0_QP*s*(1.E+0_QP*b*s-3.E+0_QP*b)+3.E+0_QP*b)-1.E+0_QP*b+a)
+W(25) = -(2.E+0_QP*k2*xlog(k2))/(k2**2-1.E+0_QP*k1**2)
+W(26) = (2.E+0_QP*k1*xlog(k1))/(k2**2-1.E+0_QP*k1**2)
+
+
