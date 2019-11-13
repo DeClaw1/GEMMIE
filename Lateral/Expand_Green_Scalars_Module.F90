@@ -54,6 +54,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: EXPAND_LOG_COS2
 
     PUBLIC :: POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE
+    PUBLIC :: POL_LEG3_TO_POL_MONOM2
     PUBLIC :: POL_HORNER2, POL_HORNER3 
     PUBLIC :: VECTOR_POL_HORNER2, VECTOR_POL_HORNER3
     PUBLIC :: GET_3RD_TERM_BY_COS, MOMENTS_TO_COEFFS01
@@ -1542,6 +1543,21 @@ CONTAINS
             (12.0_DP*a(3)-6.0_DP*a(2)+2.0_DP*a(1))*l**2)/l**3
         RES(2)=((6.0_DP*a(2)-30.0_DP*a(3))*l-60.0_DP*a(3)*x1)/l**3
         RES(3)=(20.0_DP*a(3))/l**3
+    ENDFUNCTION
+
+    PURE FUNCTION POL_LEG3_TO_POL_MONOM2(A, y1, y2) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:3)
+        REAL(DP),INTENT(IN)::y1, y2
+        COMPLEX(DP)::RES(0:3)
+        REAL(DP)::l, g
+        l=y2-y1
+        g=y1/l
+        RES(0) = g*(g*(A(3)*2.E+1_DP*g+A(3)*3.E+1_DP+A(2)&
+           &*6.E+0_DP)+A(3)*1.2E+1_DP+A(2)*6.E+0_DP+A(1)*2.E+0_DP)+A(3)+A(2)+A(1)+A(0)
+        RES(1) = (g*((-A(3)*6.E+1_DP*g)-A(3)*6.E&
+           &+1_DP-A(2)*1.2E+1_DP)-A(3)*1.2E+1_DP-A(2)*6.E+0_DP-A(1)*2.E+0_DP)/l
+        RES(2) = (A(3)*6.E+1_DP*g+A(3)*3.E+1_DP+A(2)*6.E+0_DP)/l**2
+        RES(3) = -(A(3)*2.E+1_DP)/l**3
     ENDFUNCTION
 
     PURE FUNCTION HORNER_DERIVATIVE(A,x) RESULT(RES)

@@ -38,14 +38,14 @@ CONTAINS
         G=C_ZERO
         KK=0
         DO Iphi=1,GRID%Nphi
-            DO Itheta_r=90,90 !1,  GRID%Ntheta
-                DO Itheta_s=90,90 !1, GRID%Ntheta !Itheta_r
+            DO Itheta_r=1, GRID%Ntheta
+                DO Itheta_s=1, GRID%Ntheta !Itheta_r
                     I=TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)
                     SELECT CASE (I)
 
                     CASE (:-1)
                         COUNTER2(6)=COUNTER2(6)+1
-                        J=-I-1!TABLE%Ny2+I+1
+                        J=-I
                         time1=GetTime()
                         G2 = CALCULATE_G_ELEMENT_DOUBLE(J,2, Iphi, Itheta_s, Itheta_r,&
                             GRID, TF)
@@ -86,7 +86,7 @@ CONTAINS
                     CASE (1:)
                         time1=GetTime()
                         COUNTER2(6)=COUNTER2(6)+1
-                        J=I-1!TABLE%Ny1-I+1
+                        J=I
                         G2 = CALCULATE_G_ELEMENT_DOUBLE(J,1, Iphi, Itheta_s, Itheta_r,&
                             GRID, TF)
                         KK=KK+1
@@ -336,7 +336,7 @@ CONTAINS
         TMP1(2)=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
 
 
-        RES(1)=S_PHI_THETA2(1)+S_PHI_PHI(1)+S_PHI_2(1)+S_THETA_THETA(2)
+        RES(1)=S_PHI_THETA2(1)+S_PHI_2(1)+S_PHI_PHI(1)+S_THETA_THETA(2)
         RES(2)=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
         RES(3)=S_G_THETA_PHI
         !        PRINT '(4ES20.10E3)', TMP1

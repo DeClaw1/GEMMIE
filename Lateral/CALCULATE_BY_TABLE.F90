@@ -471,7 +471,7 @@ CONTAINS
             min_x(1)=MIN(min_x(1), MINVAL(a))
             II=GET_INTERVAL_INDEX_NEW(a,TABLE)
 
-            c(:,1)=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,&
+            c(:,1)=-GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,&
                 Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))*R_TWO*COS(Theta(:,Iphi_s))
 
             F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1), TABLE)
@@ -550,8 +550,8 @@ CONTAINS
                 sin_delta_phi**2
 
 
-            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
-            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
+            c(:,1)=-der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
+            c(:,2)=-der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
 
 
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
@@ -644,8 +644,8 @@ CONTAINS
                 sin_delta_phi**2
 
 
-            c(:,1)=der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
-            c(:,2)=der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
+            c(:,1)=-der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
+            c(:,2)=-der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
 
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
@@ -657,7 +657,7 @@ CONTAINS
 #endif                  
             F(:,1)=F(:,1)*c(:,1)
 
-            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
+            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(2), TABLE)
 
             F(:,2)=F(:,2)*c(:,2)
 
@@ -910,7 +910,7 @@ CONTAINS
         !#define corr
         DO It=1, Ktheta
             a=GET_ANGLE_SIN_HALF( ThetaNr(:,It), ThetaNs(:,It), phi_s, phi_r )
-            c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(ThetaNr(:,It),ThetaNs(:,It),&
+            c=-GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(ThetaNr(:,It),ThetaNs(:,It),&
                 phi_r,phi_s)*R_TWO*COS(ThetaNs(:,It))*SIN(ThetaNr(:,It))
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
             F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a, FT(1), TABLE)
@@ -944,7 +944,8 @@ CONTAINS
         REAL(DP) ::y, ly,y1,y2, s1, v
         RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
     ENDFUNCTION
-
+#define fast
+#ifdef fast
     FUNCTION CALCULATE_FUNC_BY_TABLE_3(II, x, FT, TABLE) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
@@ -955,11 +956,12 @@ CONTAINS
         INTEGER:: J, J1(1)
         REAL(DP) ::y, ly,y1,y2, v, s1
         DO I=1,SIZE(II)
-            y1=TABLE%Y0(II(I)+1)
-            y2=TABLE%Y0(II(I))
+            !y1=TABLE%Y0(II(I)+1)
+            !y2=TABLE%Y0(II(I))
             y=R_TWO*x(I)**2
-            RES(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_cos0(:,II(I))&
-                &,y,y1,y2)
+            !RES(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_cos0(:,II(I))&
+            !    &,y,y1,y2)
+            RES(I)=POL_HORNER3(FT%F_cos(:,II(I)),y)
         ENDDO
     ENDFUNCTION
 
@@ -973,13 +975,43 @@ CONTAINS
         INTEGER:: J, J1(1)
         REAL(DP) ::y, ly,y1,y2, v, s1
         DO I=1,SIZE(II)
-            y1=TABLE%Y0(II(I)+1)
-            y2=TABLE%Y0(II(I))
+        !    y1=TABLE%Y0(II(I)+1)
+        !    y2=TABLE%Y0(II(I))
             y=R_TWO*x(I)**2
-            RES(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos0(:,II(I))&
-                &,y,y1,y2)!*x*(-4.0_DP)
+        !    RES(I)=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos0(:,II(I))&
+        !        &,y,y1,y2)!*x*(-4.0_DP)
+            RES(I)=POL_HORNER2(FT%F_cos_der(:,II(I)),y)
         ENDDO
     ENDFUNCTION
+#else
+    FUNCTION CALCULATE_FUNC_BY_TABLE_3(II, x, FT, TABLE) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::x(:)
+        TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+        COMPLEX(DP)::RES(SIZE(x))
+        INTEGER:: I
+        INTEGER:: J, J1(1)
+        REAL(DP) ::y, ly,y1,y2, v, s1
+        DO I=1,SIZE(II)
+            RES(I)=CALCULATE_FUNC_BY_TABLE_2(TABLE,FT,x(I))
+        ENDDO
+    ENDFUNCTION
+
+    FUNCTION CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, x, FT, TABLE) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::x(:)
+        TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+        COMPLEX(DP)::RES(SIZE(x))
+        INTEGER:: I
+        INTEGER:: J, J1(1)
+        REAL(DP) ::y, ly,y1,y2, v, s1
+        DO I=1,SIZE(II)
+            RES(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2(TABLE,FT,x(I))
+        ENDDO
+    ENDFUNCTION
+#endif
     ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF(theta1,theta2,phi1,phi2) RESULT(RES)
         REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
         REAL(DP)::RES

@@ -87,8 +87,8 @@ MODULE  TABLE_FUNCTIONS
         COMPLEX(DP) :: CORR_MULT=C_ZERO
         COMPLEX(DP) :: CORR_MULT2(3)=C_ZERO
         REAL(DP)    :: s=-R_ONE
-        COMPLEX(DP), ALLOCATABLE  :: F_sin(:,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_sin_der(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
@@ -113,7 +113,8 @@ MODULE  TABLE_FUNCTIONS
 
     PUBLIC :: SERIES_TO_TABLE_FUNC
 
-
+    PUBLIC :: CALCULATE_FUNC_BY_TABLE_2
+    PUBLIC :: CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2
 
     PUBLIC::REAL_ZERO_CONST
     PUBLIC :: DUMP_SCALAR, VALIDATE_SPLINE
@@ -146,6 +147,8 @@ CONTAINS
         DO I=1,NG
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_Y0, 0:SIZE(GR_TABLE%TABLE%Y0)-2))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos(0:MAX_ORDER_Y0, 0:SIZE(GR_TABLE%TABLE%Y0)-2))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos_der(1:MAX_ORDER_Y0, 0:SIZE(GR_TABLE%TABLE%Y0)-2))
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos1(0:GR_TABLE%TABLE%My, 0:GR_TABLE%TABLE%Ny1-1))
             ALLOCATE(GR_TABLE%TF(I)%F_cos2(0:GR_TABLE%TABLE%My, 0:GR_TABLE%TABLE%Ny2-1))
@@ -197,25 +200,28 @@ CONTAINS
 
 
         CALL OBTAIN_DISTANCES(GRID, dist,d0)
+        TABLE%DIST=COS_DIST_2_SIN(dist)
         TABLE%min_step_y1=GET_SIN_STEP(d0)
         PRINT*, RAD2DEG(ACOS(d0))
         PRINT*, RAD2DEG(ASIN(TABLE%min_step_y1))
-        TABLE%min_y1=X_CHANGE-TABLE%min_step_y1
+        TABLE%min_y1=X_CHANGE-TABLE%min_step_y1*3
         CALL CREATE_INTERVALS_COS22( TABLE%min_y1, R_ONE, TABLE%min_step_y1  ,&
             & TABLE%g(2), TABLE%Y1, TABLE%Y2)
 
+        TABLE%Ny1=SIZE(TABLE%Y1)-1
+        TABLE%Ny2=SIZE(TABLE%Y2)-1
+
         CALL PREPARE_MAPPER(GRID, dist, TABLE, counts)
+
+!        TABLE%MAPPER=0
 
         b0=R_ZERO
         CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
-
 
         PRINT*,TABLE%min_step_y1,TABLE%min_y1, TABLE%max_x, RAD2DEG(ACOS(d0))
 
 
         TABLE%Ny0=SIZE(TABLE%Y0)-1
-        TABLE%Ny1=SIZE(TABLE%Y1)-1
-        TABLE%Ny2=SIZE(TABLE%Y2)-1
 
 
         TABLE%My=MAX_ORDER_Y
@@ -256,11 +262,11 @@ CONTAINS
         ENDDO
 
         DO I=0,TABLE%Ny1-1
-            TABLE%C_Y1(:,0:1,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y1(I),TABLE%Y1(I+1),N, 1)
+            TABLE%C_Y1(:,0:MAX_ORDER_Y-2,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y1(I),TABLE%Y1(I+1),N, MAX_ORDER_Y-2)
         ENDDO
 
         DO I=0,TABLE%Ny2-1
-            TABLE%C_Y2(:,0:1,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y2(I),TABLE%Y2(I+1),N, 1)
+            TABLE%C_Y2(:,0:MAX_ORDER_Y-2,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y2(I),TABLE%Y2(I+1),N, MAX_ORDER_Y-2)
         ENDDO
 
         tmp=(SIZE(TABLE%C_Y0)+SIZE(TABLE%C_Y1)+SIZE(TABLE%C_Y2))*R_SIZE/1024.0_DP/1024.0_DP/1024.0_DP
@@ -386,9 +392,9 @@ CONTAINS
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y0(:,J,I))
                 ENDDO
                 IF (PRESENT(A) ) THEN
-                    CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y0(I),&
-                        GR_TABLE%TABLE%Y0(I+1), My)
-                    Sy(0:MAX_ORDER_Y0)=Sy(0:MAX_ORDER_Y0)+CS(0:MAX_ORDER_Y0)
+                    CS(0:1)=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y0(I),&
+                        GR_TABLE%TABLE%Y0(I+1), 1)
+                    Sy(0: 1)=Sy(0: 1)+CS(0: 1)
                     IF (GR_TABLE%TF(Itf)%s>0 ) THEN
                         IF (ABS(GR_TABLE%TF(Itf)%CORR_MULT2(3))>TINY(R_ONE)) THEN 
                             CS(0:1)=EXPAND_ASSYMP_3(SQRT(GR_TABLE%TABLE%Y0(I)/R_TWO),&
@@ -400,7 +406,7 @@ CONTAINS
                         ENDIF
                     ENDIF
                 ENDIF
-                GR_TABLE%TF(Itf)%F_cos0(0:MAX_ORDER_Y0,I)=Sy(0:MAX_ORDER_Y0)
+                GR_TABLE%TF(Itf)%F_cos0(0:1, I)=Sy(0:1)
 
             ENDDO
 
@@ -408,14 +414,14 @@ CONTAINS
 
             DO I=0, GR_TABLE%TABLE%Ny1-1
 
-                DO J=0, 1
+                DO J=0, MAX_ORDER_Y
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y1(:,J,I))
                 ENDDO
                
                 IF (PRESENT(A) ) THEN
                     CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y1(I),&
                         GR_TABLE%TABLE%Y1(I+1), My)
-                    Sy(0:MAX_ORDER_Y0)=Sy(0:MAX_ORDER_Y0)+CS(0:MAX_ORDER_Y0)
+                    Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
                     IF (GR_TABLE%TF(Itf)%s>0 ) THEN
                         IF (ABS(GR_TABLE%TF(Itf)%CORR_MULT2(3))>TINY(R_ONE)) THEN 
                             CS(0:1)=EXPAND_ASSYMP_3(SQRT(GR_TABLE%TABLE%Y1(I)/R_TWO),&
@@ -428,18 +434,18 @@ CONTAINS
                         ENDIF
                     ENDIF
                 ENDIF
-                GR_TABLE%TF(Itf)%F_cos1(0:MAX_ORDER_Y0,I)=Sy(0:MAX_ORDER_Y0)
+                GR_TABLE%TF(Itf)%F_cos1(0:MAX_ORDER_Y,I)=Sy(0:MAX_ORDER_Y)
             ENDDO
 
             DO I=0, GR_TABLE%TABLE%Ny2-1
-                DO J=0, 1
+                DO J=0, MAX_ORDER_Y
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y2(:,J,I))
                 ENDDO
 
                 IF (PRESENT(A) ) THEN
                     CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y2(I),&
                         GR_TABLE%TABLE%Y2(I+1), My)
-                    Sy(0:1)=Sy(0:1)+CS(0:1)
+                    Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
                     IF (GR_TABLE%TF(Itf)%s>0 ) THEN
                         IF (ABS(GR_TABLE%TF(Itf)%CORR_MULT2(3))>TINY(R_ONE)) THEN 
                             CS(0:1)=EXPAND_ASSYMP_3(SQRT(GR_TABLE%TABLE%Y2(I)/R_TWO),&
@@ -452,17 +458,17 @@ CONTAINS
                         ENDIF
                     ENDIF
                 ENDIF
-                GR_TABLE%TF(Itf)%F_cos2(0:MAX_ORDER_Y0,I)=Sy(0:MAX_ORDER_Y0)
+                GR_TABLE%TF(Itf)%F_cos2(0:MAX_ORDER_Y,I)=Sy(0:MAX_ORDER_Y)
 
 
             ENDDO
 
-!#define smooth_tail
+#define smooth_tail
 #ifdef smooth_tail
             CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
             IF (Itf/=3) THEN
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, 3)
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, 3)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, MAX_ORDER_Y)
             ELSE
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, 2)
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, 2)
@@ -472,12 +478,18 @@ CONTAINS
             GR_TABLE%TF(Itf)%F_cos1(2:,:)=C_ZERO
             GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
+            DO I=0, GR_TABLE%TABLE%Ny0-1
+                GR_TABLE%TF(Itf)%F_cos(:,I)=POL_LEG3_TO_POL_MONOM2(&
+                        &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
+                DO J=1,3
+                    GR_TABLE%TF(Itf)%F_cos_der(J,I)=-GR_TABLE%TF(Itf)%F_cos(J,I)*J
+                ENDDO
+            ENDDO
 
         END ASSOCIATE
         IF (Itf<3)  CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE,F_IND,GR_TABLE%TF(Itf))
     ENDSUBROUTINE
 
-!#define no_func
     SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname)
         USE IO_UTILITIES 
         USE SPLINE_MODULE
@@ -508,7 +520,7 @@ CONTAINS
             DO I=1, NN
                 v2(I)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
                     &GR_TABLE%TF(Itf),x(I))
-                v4(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2(GR_TABLE%TABLE,&
+                v4(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
                     &GR_TABLE%TF(Itf),x(I))
             ENDDO
         ENDIF
@@ -658,6 +670,39 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
+    FUNCTION CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(TABLE,FT,x) RESULT(RES)
+        TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES
+        INTEGER:: I
+        INTEGER:: J, J1(1)
+        REAL(DP) ::y, ly,y1,y2, v, s1
+        IF (x<X_CHANGE) THEN 
+            I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+            y1=TABLE%Y0(I+1)
+            y2=TABLE%Y0(I)
+            y=R_TWO*x**2
+            RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos0(:,I)&
+                &,y,y1,y2)!*x*(-4.0_DP)
+        ELSE
+
+            I=GET_POSITION_LOG21(x-TABLE%min_y1,TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
+            y=R_TWO*x**2
+            IF (I<TABLE%Ny1-2) THEN 
+                IF (y<TABLE%Y2(I)) I=I-1 
+                y1=TABLE%Y2(I+1)
+                y2=TABLE%Y2(I)
+                RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos2(:,I)&
+                    &,y,y1,y2)!*x*(-4.0_DP)
+            ELSE
+                y1=TABLE%Y1(I+1)
+                y2=TABLE%Y1(I)
+                RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos1(:,I)&
+                    &,y,y1,y2)!*x*(-4.0_DP)
+            ENDIF
+        ENDIF
+    ENDFUNCTION
 
     SUBROUTINE PREPARE_MAPPER(GRID, DISTANCES,  TABLE,  counts) 
         TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
@@ -682,11 +727,10 @@ CONTAINS
                     ENDIF
                     IF (MINVAL(Q)>X_CHANGE) THEN
                         II=GET_POSITION_LOG_DIST_ALL(Q, TABLE)
-                        IF (II(1)==II(2)) THEN
+                        IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
                             TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)=II(1)+1
                             counts(2)=counts(2)+1
                         ELSEIF (ABS(II(1)-II(2))==1 ) THEN
-
                             TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)=-(II(1)+1)
                             counts(3)=counts(3)+1
                         ELSE
@@ -761,6 +805,19 @@ CONTAINS
         RES=PRODUCT(M)+PRODUCT(SQRT(R_ONE-M**2))
     ENDFUNCTION
 
+    FUNCTION COS_DIST_2_SIN(DIST) RESULT(RES)
+        REAL(DP), INTENT(IN):: DIST(:,:,:,:)
+        REAL(DP) :: RES(SIZE(DIST,2),SIZE(DIST,3), SIZE(DIST,4))
+        RES=DIST(1,:,:,:)
+        RES=DIM(R_ONE,RES)/R_TWO
+        WHERE (RES>EPSILON(R_ONE))
+            RES=SQRT(RES)
+        ELSEWHERE
+            RES=R_ZERO
+        ENDWHERE
+    ENDFUNCTION
+
+
     ELEMENTAL FUNCTION GET_POSITION_LOG(x,d0,log_g) RESULT(RES)
         REAL(DP),INTENT(IN)::x,d0,log_g
         INTEGER::RES
@@ -828,12 +885,12 @@ CONTAINS
         REAL(DP),INTENT(IN)::x(:), x0,  q, log_q 
         INTEGER::RES(SIZE(x))
         REAL(DP)::a(SIZE(x))
-        WHERE(x<x0)
-            RES=0
-        ELSEWHERE
+!        WHERE(x<x0)
+!            RES=0
+!        ELSEWHERE
             a=x*(q-R_ONE)/x0+R_ONE
             RES=FLOOR((LOG(a)/log_q))
-        ENDWHERE
+!        ENDWHERE
     ENDFUNCTION
 
     FUNCTION GET_POSITION_LOG_DIST_ALL(x,TABLE) RESULT(RES)

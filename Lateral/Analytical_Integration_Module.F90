@@ -1,7 +1,8 @@
 MODULE  ANALYTICAL_INTEGRATION_MODULE
     USE PRECISION_CONTROL_MODULE
     IMPLICIT NONE
-  
+#define HOP 5
+#if HOP==3  
     INTEGER, PARAMETER :: MAX_COS_ORDER =  3 
     INTEGER, PARAMETER :: G_1_COEFFS_LEN = 17 
     INTEGER, PARAMETER :: G_2_COEFFS_LEN = 38 
@@ -10,6 +11,18 @@ MODULE  ANALYTICAL_INTEGRATION_MODULE
     INTEGER, PARAMETER :: G_5_COEFFS_LEN = 36 
     INTEGER, PARAMETER :: G_6_COEFFS_LEN = 22 
     INTEGER, PARAMETER :: G_7_COEFFS_LEN = 38
+#endif
+
+#if HOP==5  
+    INTEGER, PARAMETER :: MAX_COS_ORDER =  5 
+    INTEGER, PARAMETER:: G_1_COEFFS_LEN = 71 
+    INTEGER, PARAMETER:: G_2_COEFFS_LEN = 120 
+    INTEGER, PARAMETER:: G_3_COEFFS_LEN = 81 
+    INTEGER, PARAMETER:: G_4_COEFFS_LEN = 81 
+    INTEGER, PARAMETER:: G_5_COEFFS_LEN = 117 
+    INTEGER, PARAMETER:: G_6_COEFFS_LEN = 84 
+    INTEGER, PARAMETER:: G_7_COEFFS_LEN = 120
+#endif
 
     INTEGER, PARAMETER :: PMAX=MAX_COS_ORDER+2
     INTEGER, PARAMETER:: G_0_COEFFS_LEN = 21 
@@ -40,13 +53,25 @@ CONTAINS
         ENDSELECT 
     ENDFUNCTION
     !==================================================================================================== !
-    INCLUDE "include/Lateral/Analytical/integration_G_1.inc"
-    INCLUDE "include/Lateral/Analytical/integration_G_2.inc"
-    INCLUDE "include/Lateral/Analytical/integration_G_3.inc"
-    INCLUDE "include/Lateral/Analytical/integration_G_4.inc"
-    INCLUDE "include/Lateral/Analytical/integration_G_5.inc"
-    INCLUDE "include/Lateral/Analytical/integration_G_6.inc"
-    INCLUDE "include/Lateral/Analytical/integration_G_7.inc"
+#if HOP==3
+    INCLUDE "include/Lateral/Analytical/integration_G_1_3.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_2_3.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_3_3.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_4_3.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_5_3.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_6_3.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_7_3.inc"
+#endif
+
+#if HOP==5
+    INCLUDE "include/Lateral/Analytical/integration_G_1_5.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_2_5.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_3_5.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_4_5.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_5_5.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_6_5.inc"
+    INCLUDE "include/Lateral/Analytical/integration_G_7_5.inc"
+#endif
 #ifdef test_by_g0
     INCLUDE "include/Lateral/Analytical/test_g0.inc"
 #endif
