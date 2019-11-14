@@ -9,8 +9,6 @@ MODULE  OPERATORS_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
     USE EXPAND_GREEN_SCALARS_MODULE, ONLY: SINGULARITY_GPP_COEFFS=>EXPAND_LOG_COS2,&
-        SINGULARITY_GPP_COEFFS2=>EXPAND_LOG_SIN2,&
-        SINGULARITY_GRR_COEFFS=>EXPAND_GRR_ASYMP_COS,&
         ASSYMP_COS_EXPAND
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
 
@@ -88,7 +86,7 @@ CONTAINS
         ! CREATE FFT PLANS ....
     ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
 !#define no_singl
 !#define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
@@ -99,13 +97,11 @@ CONTAINS
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Nphi)
         INTEGER::I,Ir1,Ir2,J
         INTEGER::Ngs,Ngr
-        COMPLEX(DP)::G_A1(4), G_A2(8), G_A(4)
+        COMPLEX(DP):: G_A1(4), G_A2(8), G_A(4), G_AZZ_1(0:1), G_AZZ_2(0:3)
  !       REAL(DP)::r0
  !       COMPLEX(DP)::sigma0
         PROCEDURE(REAL_FUNC),POINTER :: FUNC_ZERO=>REAL_ZERO_CONST
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
-        PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP_SIN=>SINGULARITY_GPP_COEFFS2
-        PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GRR=>SINGULARITY_GRR_COEFFS
         PROCEDURE(REAL_FUNC),POINTER :: GPP_FUNC=>SINGULARITY_GPP
         PROCEDURE(REAL_FUNC),POINTER :: GPP_DERIV=>SINGULARITY_GPP_DERIV
         PROCEDURE(REAL_FUNC),POINTER :: GRR_FUNC=>SINGULARITY_GRR
@@ -123,17 +119,21 @@ CONTAINS
                 CALL LOGGER("SERIES CALCULATION STARTED")
                 IF (Ir1==Ir2) THEN 
                     IE_OP%SC_COEFFS=&
-                    INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Ir1),IE_OP%Nterms,G_A1) &
+                    INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Ir1),IE_OP%Nterms,G_A1, G_AZZ_1) &
                         + &
-                        INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Ir1),IE_OP%Nterms,G_A2)
+                        INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Ir1),IE_OP%Nterms,G_A2, G_AZZ_2)
                     G_A=G_A1+G_A2(1:4)
+                    G_AZZ_2(0:1)=G_AZZ_2(0:1)+G_AZZ_1
                     G_A=G_A/PI4
+                    G_AZZ_2=G_AZZ_2/PI4
                     s=Anomaly%Layers(Ir1)%Spherical_Layer%s
-#ifdef dump_series
+!#ifdef dump_series
                     PRINT*,"% G_pp=complex",  G_A(IE_LP)
                     PRINT*,"% G_lr=complex", G_A(IE_LR)
                     PRINT*,"% G_rr=complex", G_A(IE_RR)
-#endif
+                    PRINT*,"% G_rr=complex", G_AZZ_2, SUM(G_AZZ_2)
+                    PRINT*, G_A2
+!#endif
                 ELSE
                     G_A=C_ZERO
                     s=-R_ONE
@@ -166,23 +166,27 @@ CONTAINS
                 
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:2)=G_A2(7:8)
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(3)=G_A2(IE_LR)/PI4
+                IE_OP%GR_TABLE%TF(IE_LR)%s=s
                 G_A(IE_LR)=G_A1(IE_LR)/PI4
                 
+                IE_OP%GR_TABLE%TF(IE_RR)%CORR_MULT2(1:3)=G_AZZ_2(1:3)
+                IE_OP%GR_TABLE%TF(IE_RR)%s=s
+                G_A(IE_RR)=G_AZZ_2(0)
                 
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LT),&
                     IE_OP%GR_TABLE, IE_LT, IE_LT_LAT_F )
 
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
                     IE_OP%GR_TABLE, IE_LP, IE_LP_LAT_F,&
-                    G_A(IE_LP), COEFFS_GPP_SIN, COEFFS_GPP)
+                    G_A(IE_LP), COEFFS_GPP)
 
                 CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
                     IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F,&
-                    G_A(IE_LR), COEFFS_GPP_SIN, COEFFS_GPP)
+                    G_A(IE_LR), COEFFS_GPP)
 
-!                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
-!                    IE_OP%GR_TABLE, IE_LR, IE_LR_LAT_F,&
-!                    G_A(IE_LR), COEFFS_GPP_SIN, COEFFS_GPP)
+                CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
+                    IE_OP%GR_TABLE, IE_RR, IE_RR_F,&
+                    G_A(IE_RR))
 
                 CALL LOGGER("SCALARS ARE OBTAINED")
 #ifdef dump_scalar

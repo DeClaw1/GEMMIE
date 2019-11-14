@@ -56,6 +56,7 @@ MODULE  TABLE_FUNCTIONS
     INTEGER, PARAMETER :: MAX_ORDER_Y0=3
     INTEGER, PARAMETER :: MAX_ORDER_S=3
 
+    INTEGER, PARAMETER :: COMBINER_LEN=10
 
     TYPE TABLE_STRUCTURE
         INTEGER, ALLOCATABLE :: MAPPER(:,:,:)
@@ -146,12 +147,12 @@ CONTAINS
 
         DO I=1,NG
 
-            ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_Y0, 0:SIZE(GR_TABLE%TABLE%Y0)-2))
-            ALLOCATE(GR_TABLE%TF(I)%F_cos(0:MAX_ORDER_Y0, 0:SIZE(GR_TABLE%TABLE%Y0)-2))
-            ALLOCATE(GR_TABLE%TF(I)%F_cos_der(1:MAX_ORDER_Y0, 0:SIZE(GR_TABLE%TABLE%Y0)-2))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_Y0, 0: GR_TABLE%TABLE%Ny0-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos(0:MAX_ORDER_Y0, 0: GR_TABLE%TABLE%Ny0-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos_der(1:MAX_ORDER_Y0, 0: GR_TABLE%TABLE%Ny0-1))
 
-            ALLOCATE(GR_TABLE%TF(I)%F_cos1(0:GR_TABLE%TABLE%My, 0:GR_TABLE%TABLE%Ny1-1))
-            ALLOCATE(GR_TABLE%TF(I)%F_cos2(0:GR_TABLE%TABLE%My, 0:GR_TABLE%TABLE%Ny2-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos1(0:GR_TABLE%TABLE%My, -COMBINER_LEN : GR_TABLE%TABLE%Ny1-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos2(0:GR_TABLE%TABLE%My, -COMBINER_LEN : GR_TABLE%TABLE%Ny2-1))
 
 
             GR_TABLE%TF(I)%F_cos0=C_ZERO
@@ -170,11 +171,11 @@ CONTAINS
         REAL(DP) :: tmp,d0, b0
         REAL(DP) :: u1, u2, g_tmp
         REAL(DP) ::dist(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+        REAL(DP) , ALLOCATABLE :: TMP_Y1(:), TMP_Y2(:)
         INTEGER::counts(3)
         INTEGER::I,K
         INTEGER::Ng_s1, Ng_r1
         IF (ALLOCATED(TABLE%MAPPER)) DEALLOCATE(TABLE%MAPPER)
-        !        IF (ALLOCATED(TABLE%X)) DEALLOCATE(TABLE%X)
         IF (ALLOCATED(TABLE%Y1)) DEALLOCATE(TABLE%Y1)
         IF (ALLOCATED(TABLE%Y2)) DEALLOCATE(TABLE%Y2)
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
@@ -204,19 +205,36 @@ CONTAINS
         TABLE%min_step_y1=GET_SIN_STEP(d0)
         PRINT*, RAD2DEG(ACOS(d0))
         PRINT*, RAD2DEG(ASIN(TABLE%min_step_y1))
-        TABLE%min_y1=X_CHANGE-TABLE%min_step_y1*3
+        TABLE%min_y1=X_CHANGE
+        PRINT*, TABLE%min_y1
         CALL CREATE_INTERVALS_COS22( TABLE%min_y1, R_ONE, TABLE%min_step_y1  ,&
-            & TABLE%g(2), TABLE%Y1, TABLE%Y2)
+            & TABLE%g(2), TMP_Y1, TMP_Y2)
+    
+        ALLOCATE(TABLE%Y1(-COMBINER_LEN:UBOUND(TMP_Y1,1)))
+        ALLOCATE(TABLE%Y2(-COMBINER_LEN:UBOUND(TMP_Y2,1)))
+        TABLE%Y1(0:)=TMP_Y1
+        TABLE%Y2(0:)=TMP_Y2
 
-        TABLE%Ny1=SIZE(TABLE%Y1)-1
-        TABLE%Ny2=SIZE(TABLE%Y2)-1
+
+        TABLE%Ny1=UBOUND(TABLE%Y1, 1)
+        TABLE%Ny2=UBOUND(TABLE%Y2, 1)
 
         CALL PREPARE_MAPPER(GRID, dist, TABLE, counts)
+
+        TABLE%max_x=TABLE%max_x+TABLE%min_step_y1*2
 
 !        TABLE%MAPPER=0
 
         b0=R_ZERO
         CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
+
+        K=MINLOC(ABS(TABLE%Y0-TABLE%Y1(0)),1)
+        IF (TABLE%Y0(K)>TABLE%Y1(0)) K=K-1
+        TABLE%Y1(-COMBINER_LEN:-1)=TABLE%Y0(K-COMBINER_LEN+1:K)
+
+        K=MINLOC(ABS(TABLE%Y0-TABLE%Y2(0)),1)
+        IF (TABLE%Y0(K)>TABLE%Y2(0)) K=K-1
+        TABLE%Y2(-COMBINER_LEN:-1)=TABLE%Y0(K-COMBINER_LEN+1:K)
 
         PRINT*,TABLE%min_step_y1,TABLE%min_y1, TABLE%max_x, RAD2DEG(ACOS(d0))
 
@@ -253,19 +271,19 @@ CONTAINS
         ENDIF
 
         ALLOCATE(TABLE%C_Y0(1:N, 0:MAX_ORDER_Y0, 0:TABLE%Ny0-1))
-        ALLOCATE(TABLE%C_Y1(1:N,0:TABLE%My, 0:TABLE%Ny1-1))
-        ALLOCATE(TABLE%C_Y2(1:N,0:TABLE%My, 0:TABLE%Ny2-1))
+        ALLOCATE(TABLE%C_Y1(1:N,0:TABLE%My, -COMBINER_LEN : TABLE%Ny1-1))
+        ALLOCATE(TABLE%C_Y2(1:N,0:TABLE%My, -COMBINER_LEN : TABLE%Ny2-1))
 
 
         DO I=0, TABLE%Ny0-1
             TABLE%C_Y0(:,0:1,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, 1)
         ENDDO
 
-        DO I=0,TABLE%Ny1-1
+        DO I=-COMBINER_LEN, TABLE%Ny1-1
             TABLE%C_Y1(:,0:MAX_ORDER_Y-2,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y1(I),TABLE%Y1(I+1),N, MAX_ORDER_Y-2)
         ENDDO
 
-        DO I=0,TABLE%Ny2-1
+        DO I=-COMBINER_LEN, TABLE%Ny2-1
             TABLE%C_Y2(:,0:MAX_ORDER_Y-2,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y2(I),TABLE%Y2(I+1),N, MAX_ORDER_Y-2)
         ENDDO
 
@@ -349,23 +367,21 @@ CONTAINS
 
     !#define use_funcs
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A, CORR_FUNC_COEFFS_SIN,&
-            & CORR_FUNC_COEFFS)
+    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A,  CORR_FUNC_COEFFS)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         INTEGER,INTENT(IN)::F_IND(:)
         COMPLEX(DP), OPTIONAL,INTENT(IN)::A
-        PROCEDURE(ASSYMP_COS_EXPAND), POINTER,INTENT(IN),OPTIONAL::CORR_FUNC_COEFFS_SIN
-        PROCEDURE(ASSYMP_COS_EXPAND), POINTER,INTENT(IN),OPTIONAL::CORR_FUNC_COEFFS
+        PROCEDURE(ASSYMP_COS_EXPAND), POINTER,INTENT(IN), OPTIONAL::CORR_FUNC_COEFFS
         INTEGER, PARAMETER ::QP = SELECTED_REAL_KIND(30)
         REAL(DP)::xx,yy
         COMPLEX(DP)::Sx(0:1)
         COMPLEX(DP)::Sy(0:GR_TABLE%TABLE%My)
         COMPLEX(DP)::CS(0:GR_TABLE%TABLE%My)
         COMPLEX(DP)::S_TMP(0:10), F3
-        COMPLEX(DP) :: TMP(0:MAX(MAX_ORDER_S, MAX_ORDER_Y), 0:SIZE(GR_TABLE%TABLE%Y0)-2)
+        REAL(DP) :: TMP(0:3,0:3)
         INTEGER::I, J, N, NF, NP
         INTEGER::I_sin,I_cos
         NF=SIZE(FC)
@@ -392,18 +408,28 @@ CONTAINS
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y0(:,J,I))
                 ENDDO
                 IF (PRESENT(A) ) THEN
-                    CS(0:1)=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y0(I),&
-                        GR_TABLE%TABLE%Y0(I+1), 1)
-                    Sy(0: 1)=Sy(0: 1)+CS(0: 1)
-                    IF (GR_TABLE%TF(Itf)%s>0 ) THEN
+                    IF (Itf /= 4 ) THEN
+                        CS(0:1)=A*CORR_FUNC_COEFFS(Y0(I), Y0(I+1), 1)
+                        Sy(0: 1)=Sy(0: 1)+CS(0: 1)
+                    ENDIF
+                    IF (Itf==3) THEN 
                         IF (ABS(GR_TABLE%TF(Itf)%CORR_MULT2(3))>TINY(R_ONE)) THEN 
-                            CS(0:1)=EXPAND_ASSYMP_3(SQRT(GR_TABLE%TABLE%Y0(I)/R_TWO),&
-                                SQRT(GR_TABLE%TABLE%Y0(I+1)/R_TWO), &
+                            CS(0:1)=EXPAND_ASSYMP_3(SQRT(Y0(I)/R_TWO),&
+                                SQRT(Y0(I+1)/R_TWO), &
                                 GR_TABLE%TF(Itf)%s, GR_TABLE%TF(Itf)%CORR_MULT2(1), GR_TABLE%TF(Itf)%CORR_MULT2(2))
                             CS(0:1)=CS(0:1)*GR_TABLE%TF(Itf)%CORR_MULT2(3)
                             Sy(0:1)=Sy(0:1)+CS(0:1)
                             Sy(2:)=C_ZERO
                         ENDIF
+                    ELSEIF (Itf==4) THEN
+                        TMP=EXPAND_INV_SQRT_MANY(Y0(I), Y0(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
+                        CS(0)=TMP(0,0)*A+SUM(TMP(0,1:3)*GR_TABLE%TF(Itf)%CORR_MULT2)
+
+                        CS(0)=CS(0)-(A+SUM(GR_TABLE%TF(Itf)%CORR_MULT2))
+
+                        CS(1)=TMP(1,0)*A+SUM(TMP(1,1:3)*GR_TABLE%TF(Itf)%CORR_MULT2)
+                        Sy(0:1)=Sy(0:1)+CS(0:1)
+                        Sy(2:)=C_ZERO
                     ENDIF
                 ENDIF
                 GR_TABLE%TF(Itf)%F_cos0(0:1, I)=Sy(0:1)
@@ -412,66 +438,84 @@ CONTAINS
 
 
 
-            DO I=0, GR_TABLE%TABLE%Ny1-1
+            DO I=-COMBINER_LEN, GR_TABLE%TABLE%Ny1-1
 
-                DO J=0, MAX_ORDER_Y
+                DO J=0, MAX_ORDER_Y-2
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y1(:,J,I))
                 ENDDO
                
                 IF (PRESENT(A) ) THEN
-                    CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y1(I),&
-                        GR_TABLE%TABLE%Y1(I+1), My)
-                    Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
-                    IF (GR_TABLE%TF(Itf)%s>0 ) THEN
+                    IF (Itf /= 4 ) THEN
+                        CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y1(I),&
+                            GR_TABLE%TABLE%Y1(I+1), My)
+                        Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
+                    ENDIF
+                    IF (Itf==3) THEN 
                         IF (ABS(GR_TABLE%TF(Itf)%CORR_MULT2(3))>TINY(R_ONE)) THEN 
-                            CS(0:1)=EXPAND_ASSYMP_3(SQRT(GR_TABLE%TABLE%Y1(I)/R_TWO),&
-                                SQRT(GR_TABLE%TABLE%Y1(I+1)/R_TWO), &
+                            CS(0:1)=EXPAND_ASSYMP_3(SQRT(Y1(I)/R_TWO),&
+                                SQRT(Y1(I+1)/R_TWO), &
                                 GR_TABLE%TF(Itf)%s, GR_TABLE%TF(Itf)%CORR_MULT2(1),&
                                 GR_TABLE%TF(Itf)%CORR_MULT2(2))
                             CS(0:1)=CS(0:1)*GR_TABLE%TF(Itf)%CORR_MULT2(3)
                             Sy(0:1)=Sy(0:1)+CS(0:1)
                             Sy(2:)=C_ZERO
                         ENDIF
+                    ELSEIF (Itf == 4) THEN
+                        TMP=EXPAND_INV_SQRT_MANY(Y1(I), Y1(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
+                        DO J=0,  MAX_ORDER_Y-2
+                            CS(J)=TMP(J,0)*A+SUM(TMP(J,1:3)*GR_TABLE%TF(Itf)%CORR_MULT2)
+                        ENDDO
+                        CS(0)=CS(0)-(A+SUM(GR_TABLE%TF(Itf)%CORR_MULT2))
+                        Sy(0:MAX_ORDER_Y-2)=Sy(0:MAX_ORDER_Y-2)+CS(0:MAX_ORDER_Y-2)
                     ENDIF
                 ENDIF
-                GR_TABLE%TF(Itf)%F_cos1(0:MAX_ORDER_Y,I)=Sy(0:MAX_ORDER_Y)
+                GR_TABLE%TF(Itf)%F_cos1(0:MAX_ORDER_Y-2,I)=Sy(0:MAX_ORDER_Y-2)
             ENDDO
 
-            DO I=0, GR_TABLE%TABLE%Ny2-1
-                DO J=0, MAX_ORDER_Y
+            DO I=-COMBINER_LEN, GR_TABLE%TABLE%Ny2-1
+                DO J=0, MAX_ORDER_Y-2
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y2(:,J,I))
                 ENDDO
 
                 IF (PRESENT(A) ) THEN
-                    CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y2(I),&
-                        GR_TABLE%TABLE%Y2(I+1), My)
-                    Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
-                    IF (GR_TABLE%TF(Itf)%s>0 ) THEN
+                    IF (Itf /= 4 ) THEN
+                        CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y2(I),&
+                            GR_TABLE%TABLE%Y2(I+1), My)
+                        Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
+                    ENDIF
+                    IF (Itf==3) THEN
                         IF (ABS(GR_TABLE%TF(Itf)%CORR_MULT2(3))>TINY(R_ONE)) THEN 
-                            CS(0:1)=EXPAND_ASSYMP_3(SQRT(GR_TABLE%TABLE%Y2(I)/R_TWO),&
-                                SQRT(GR_TABLE%TABLE%Y2(I+1)/R_TWO), &
+                            CS(0:1)=EXPAND_ASSYMP_3(SQRT(Y2(I)/R_TWO),&
+                                SQRT(Y2(I+1)/R_TWO), &
                                 GR_TABLE%TF(Itf)%s, GR_TABLE%TF(Itf)%CORR_MULT2(1),&
                                 GR_TABLE%TF(Itf)%CORR_MULT2(2))
                             CS(0:1)=CS(0:1)*GR_TABLE%TF(Itf)%CORR_MULT2(3)
                             Sy(0:1)=Sy(0:1)+CS(0:1)
                             Sy(2:)=C_ZERO
                         ENDIF
+                    ELSEIF (Itf == 4) THEN
+                        TMP=EXPAND_INV_SQRT_MANY(Y2(I), Y2(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
+                        DO J=0,  MAX_ORDER_Y-2
+                            CS(J)=TMP(J,0)*A+SUM(TMP(J,1:3)*GR_TABLE%TF(Itf)%CORR_MULT2)
+                        ENDDO
+                        CS(0)=CS(0)-(A+SUM(GR_TABLE%TF(Itf)%CORR_MULT2))
+                        Sy(0:MAX_ORDER_Y-2)=Sy(0:MAX_ORDER_Y-2)+CS(0:MAX_ORDER_Y-2)
                     ENDIF
                 ENDIF
-                GR_TABLE%TF(Itf)%F_cos2(0:MAX_ORDER_Y,I)=Sy(0:MAX_ORDER_Y)
-
-
+                GR_TABLE%TF(Itf)%F_cos2(0:MAX_ORDER_Y-2,I)=Sy(0:MAX_ORDER_Y-2)
             ENDDO
 
 #define smooth_tail
 #ifdef smooth_tail
+            
             CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
+
             IF (Itf/=3) THEN
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, MAX_ORDER_Y)
             ELSE
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, 2)
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, 2)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, - 5)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, - 5)
             ENDIF
 #else
             GR_TABLE%TF(Itf)%F_cos0(2:,:)=C_ZERO
