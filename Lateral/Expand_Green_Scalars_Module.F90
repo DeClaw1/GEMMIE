@@ -49,7 +49,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
 
 
     PUBLIC :: EXPAND_INV_SQRT_MANY
-
+    PUBLIC :: EXPAND_LOG_MANY
 !    PUBLIC :: EXPAND_ASSYMP_2
     PUBLIC :: EXPAND_ASSYMP_3
 CONTAINS
@@ -542,6 +542,63 @@ CONTAINS
             &+0_DP**7)-330*1.E+0_DP**8)+165*1.E+0_DP**9)-55*1.E+0_DP**10)&
             &+11*1.E+0_DP**11)-1.E+0_DP**12)*sqrt_x)
         IF (M== 10 ) RETURN 
+    ENDFUNCTION
+    
+    PURE FUNCTION EXPAND_LOG_MANY(y1, y2, s, K, M) RESULT(RES)
+        REAL(DP), INTENT(IN):: y1, y2, s
+        INTEGER, INTENT(IN) :: M, K
+        REAL(DP) :: RES(0:M, 0:K)
+        REAL(DP) :: s_tmp
+        RES(:,0)=EXPAND_LOG_COS_S(y1, y2, R_ZERO, M)
+        IF (K==0) RETURN
+        RES(:,1)=EXPAND_LOG_COS_S(y1, y2, s, M)
+        IF (K==1) RETURN
+        s_tmp=-(s - R_TWO)*s
+        RES(:,2)=EXPAND_LOG_COS_S(y1, y2, s_tmp, M)
+        IF (K==2) RETURN
+        s_tmp=s*(s**2-3.0_DP*s+3.0_DP)
+        RES(:,3)=EXPAND_LOG_COS_S(y1, y2, s_tmp, M)
+        IF (K==3) RETURN
+    ENDFUNCTION
+
+
+    PURE FUNCTION EXPAND_LOG_COS_S(y1, y2, s, M) RESULT(RES)
+        REAL(DP),INTENT(IN) :: y1, y2, s
+        INTEGER,INTENT(IN) :: M
+        REAL(DP) :: RES(0:M)
+        REAL(QP) :: u1, u2, g, q, l
+        REAL(QP) ::W (36)
+        l=y2-y1
+        g=y1/l
+        q=s/l
+        W=R_ZERO
+        IF ( (ABS(y1)<TINY(y1)) .AND. ABS(s) <TINY(s)) THEN
+            u1=R_ZERO
+            u2=SQRT(R_TWO/l)
+            INCLUDE 'include/Lateral/expand/log_cos_1_1.inc'
+
+        ENDIF
+
+        u2=sqrt( q**2+R_TWO*(R_ONE-s)/l*(g+R_ONE))
+        IF ( (ABS(y1)<TINY(y1)) .AND. ABS(s) > TINY(s)) THEN
+
+            u1=q
+            INCLUDE 'include/Lateral/expand/log_cos_1_2.inc'
+
+        ENDIF
+
+        u1=sqrt( q**2+R_TWO*(R_ONE-s)/l*g)
+        IF ( (ABS(y1)>TINY(y1)) .AND. ABS(s) <TINY(s)) THEN
+
+            INCLUDE 'include/Lateral/expand/log_cos_2_1.inc'
+
+        ENDIF
+
+        IF ( (ABS(y1)>TINY(y1)) .AND. ABS(s) > TINY(s)) THEN
+            
+            INCLUDE 'include/Lateral/expand/log_cos_2_2.inc'
+
+        ENDIF
     ENDFUNCTION
 
     PURE FUNCTION EXPAND_INV_SQRT_MANY(y1, y2, s, K, M) RESULT(RES)

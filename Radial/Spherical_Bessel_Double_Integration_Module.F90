@@ -126,7 +126,7 @@ CONTAINS
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N
-        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(G_LAT_P:G_ZZ+4)
+        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(G_LAT_P:G_ZZ+5)
         COMPLEX(DP), INTENT(INOUT), OPTIONAL :: AZZ(0:3)
         COMPLEX(DP)::RES(1:N, 4)
         COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, 1:N)
@@ -162,8 +162,8 @@ CONTAINS
                 A(G_LAT_Z) =  G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 1)*R_TWO 
                 A(G_ZZ) =  G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
 #ifndef remove_only_pow
-                A(G_ZZ+1:G_ZZ+2) = G_LR_SMOOTH_ASSYMPTOTIC_MULT(r,s,sigma3)
-                A(G_ZZ+3:G_ZZ+4) = G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r,s,sigma3)
+                A(G_ZZ+1:G_ZZ+3) = G_LR_SMOOTH_ASSYMPTOTIC_MULT(r,s,sigma3)
+                A(G_ZZ+4:G_ZZ+5) = G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r,s,sigma3)
                 AZZ= G_ZZ_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma3 )
 #else
                 AZZ=C_ZERO
@@ -460,15 +460,15 @@ CONTAINS
             a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
             b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
             s1=(C_ONE-s)
-            RES=c-(R_TWO*(b1-a1)*s1**2)/(b1*s1**3-a1)*c*sn&
-                -(s1*(a1*s1**3-b1))/(b1*s1**3-a1)*c*sn**2
+            RES=c*(R_ONE-(R_TWO*(b1-a1)*s1**2)/(b1*s1**3-a1)*sn&
+                -(s1*(a1*s1**3-b1))/(b1*s1**3-a1)*sn**2)
         ENDIF
     ENDFUNCTION
     
     FUNCTION G_LR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma(3)
-        COMPLEX(DP)::RES(2)
+        COMPLEX(DP)::RES(0:2)
         COMPLEX(DP)::a1, b1, c, s1
         c=G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma, 1)*R_TWO
         RES=C_ZERO
@@ -476,8 +476,9 @@ CONTAINS
             a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
             b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
             s1=(C_ONE-s)
-            RES(1)= -(R_TWO*(b1-a1)*s1**2)/(b1*s1**3-a1)*c
-            RES(2)= -(s1*(a1*s1**3-b1))/(b1*s1**3-a1)*c
+            RES(0)= c
+            RES(1)= - c*(R_TWO*(b1-a1)*s1**2)/(b1*s1**3-a1)
+            RES(2)= - c*(s1*(a1*s1**3-b1))/(b1*s1**3-a1)
         ENDIF
     ENDFUNCTION
     

@@ -401,13 +401,14 @@ CONTAINS
                 My=>GR_TABLE%TABLE%My&
                 &)
 
-
+!#define old
 
             DO I=0, GR_TABLE%TABLE%Ny0-1
                 DO J=0, 1
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y0(:,J,I))
                 ENDDO
                 IF (PRESENT(A) ) THEN
+#ifdef old
                     IF (Itf /= 4 ) THEN
                         CS(0:1)=A*CORR_FUNC_COEFFS(Y0(I), Y0(I+1), 1)
                         Sy(0: 1)=Sy(0: 1)+CS(0: 1)
@@ -421,6 +422,21 @@ CONTAINS
                             Sy(0:1)=Sy(0:1)+CS(0:1)
                             Sy(2:)=C_ZERO
                         ENDIF
+#else
+                    IF (Itf < 3 ) THEN
+                        CS(0:1)=A*CORR_FUNC_COEFFS(Y0(I), Y0(I+1), 1)
+                        Sy(0: 1)=Sy(0: 1)+CS(0: 1)
+                    ENDIF
+                    IF (Itf==3) THEN 
+                        TMP=EXPAND_LOG_MANY(Y0(I), Y0(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
+                        CS(0)=SUM(TMP(0,0:2)*GR_TABLE%TF(Itf)%CORR_MULT2)
+
+
+                        CS(1)=SUM(TMP(1,0:2)*GR_TABLE%TF(Itf)%CORR_MULT2)
+
+                        Sy(0:1)=Sy(0:1)+CS(0:1)
+                        Sy(2:)=C_ZERO
+#endif
                     ELSEIF (Itf==4) THEN
                         TMP=EXPAND_INV_SQRT_MANY(Y0(I), Y0(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
                         CS(0)=TMP(0,0)*A+SUM(TMP(0,1:3)*GR_TABLE%TF(Itf)%CORR_MULT2)
@@ -445,6 +461,7 @@ CONTAINS
                 ENDDO
                
                 IF (PRESENT(A) ) THEN
+#ifdef old
                     IF (Itf /= 4 ) THEN
                         CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y1(I),&
                             GR_TABLE%TABLE%Y1(I+1), My)
@@ -460,6 +477,19 @@ CONTAINS
                             Sy(0:1)=Sy(0:1)+CS(0:1)
                             Sy(2:)=C_ZERO
                         ENDIF
+#else
+                    IF (Itf < 3 ) THEN
+                        CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y1(I),&
+                            GR_TABLE%TABLE%Y1(I+1), My)
+                        Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
+                    ENDIF
+                    IF (Itf==3) THEN
+                        TMP=EXPAND_LOG_MANY(Y1(I), Y1(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
+                        DO J=0,  MAX_ORDER_Y-2
+                            CS(J)=SUM(TMP(J,0:2)*GR_TABLE%TF(Itf)%CORR_MULT2)
+                        ENDDO
+                        Sy(0:MAX_ORDER_Y-2)=Sy(0:MAX_ORDER_Y-2)+CS(0:MAX_ORDER_Y-2)
+#endif
                     ELSEIF (Itf == 4) THEN
                         TMP=EXPAND_INV_SQRT_MANY(Y1(I), Y1(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
                         DO J=0,  MAX_ORDER_Y-2
@@ -478,6 +508,7 @@ CONTAINS
                 ENDDO
 
                 IF (PRESENT(A) ) THEN
+#ifdef old
                     IF (Itf /= 4 ) THEN
                         CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y2(I),&
                             GR_TABLE%TABLE%Y2(I+1), My)
@@ -493,6 +524,19 @@ CONTAINS
                             Sy(0:1)=Sy(0:1)+CS(0:1)
                             Sy(2:)=C_ZERO
                         ENDIF
+#else
+                    IF (Itf < 3 ) THEN
+                        CS=A*CORR_FUNC_COEFFS(GR_TABLE%TABLE%Y2(I),&
+                            GR_TABLE%TABLE%Y2(I+1), My)
+                        Sy(0:MAX_ORDER_Y)=Sy(0:MAX_ORDER_Y)+CS(0:MAX_ORDER_Y)
+                    ENDIF
+                    IF (Itf==3) THEN
+                        TMP=EXPAND_LOG_MANY(Y2(I), Y2(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
+                        DO J=0,  MAX_ORDER_Y-2
+                            CS(J)=SUM(TMP(J,0:2)*GR_TABLE%TF(Itf)%CORR_MULT2)
+                        ENDDO
+                        Sy(0:MAX_ORDER_Y-2)=Sy(0:MAX_ORDER_Y-2)+CS(0:MAX_ORDER_Y-2)
+#endif
                     ELSEIF (Itf == 4) THEN
                         TMP=EXPAND_INV_SQRT_MANY(Y2(I), Y2(I+1), GR_TABLE%TF(Itf)%s, 3, 3)
                         DO J=0,  MAX_ORDER_Y-2
@@ -511,11 +555,11 @@ CONTAINS
             CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
 
             IF (Itf/=3) THEN
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, MAX_ORDER_Y)
+               CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
+               CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, MAX_ORDER_Y)
             ELSE
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, - 5)
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, - 5)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1,  -  5)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2,  - 5)
             ENDIF
 #else
             GR_TABLE%TF(Itf)%F_cos0(2:,:)=C_ZERO
