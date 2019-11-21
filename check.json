@@ -30,10 +30,12 @@
 
 
     "Model Radius":6371200,
-    "Periods!":[600],
-    "Periods1":[86400],
-    "Periods3":[346896000],
-    "Frequencies":[0],
+    "Periods0":[600],
+    "Periods":[3600],
+    "Periods2":[10800],
+    "Periods3":[86400],
+    "Periods4":[346896000],
+    "Frequencies1":[0],
 
     "Anomaly":{
         "Globe":true,   
@@ -43,7 +45,7 @@
         "dphi"      : 1,
         "Thetas"        : [1],
         "rdepths"   :[  
-            00.000000000000000,
+            0.000000000000000,
 		   1000	
         ],
         "Conductivity": "test_global.dat" 

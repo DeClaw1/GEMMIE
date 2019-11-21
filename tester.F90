@@ -81,6 +81,7 @@ PROGRAM TEST
     Anomaly_Shape=LOAD_ANOMALY_SHAPE(input_data)
     CALL LOGGER("Load") 
     CALL PREPARE_BACKGROUND(r,sigma,BKG,Anomaly_Shape)
+
     CALL CALCULATE_BKG(R_TWO*PI*freqs(1), cpt(1)%Nterms, BKG)
     CALL LOGGER("PREPARE BKG")
     Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
@@ -211,6 +212,9 @@ PROGRAM TEST
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_T4.bin")
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_T4.bin")
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,3,:), "G_THETA_PHI_T4.bin")
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,4,:), "G_THETA_R_T4.bin")
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,5,:), "G_PHI_R_T4.bin")
+        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,6,:), "G_R_R_T4.bin")
        PRINT*, min_x
        PRINT*, COUNTER2
        PRINT*, timers

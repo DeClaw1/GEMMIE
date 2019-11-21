@@ -247,6 +247,9 @@ CONTAINS
             freqs=R_ONE/tmp
             DEALLOCATE(tmp)
             RETURN
+        ELSE
+            CALL LOGGER_ERROR("There are no frequency or period data in input!")
+            STOP 20
         ENDIF
     ENDSUBROUTINE
 

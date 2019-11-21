@@ -86,14 +86,14 @@ CONTAINS
         ! CREATE FFT PLANS ....
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
 !#define no_singl
 !#define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
         TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
-        COMPLEX(DP) :: G(3, IE_OP%GRID_LAT%Ntheta,&
+        COMPLEX(DP) :: G(6, IE_OP%GRID_LAT%Ntheta,&
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Nphi)
         INTEGER::I,Ir1,Ir2,J
         INTEGER::Ngs,Ngr
@@ -147,17 +147,12 @@ CONTAINS
                 CALL LOGGER("SERIES ARE DONE")
                 CALL LOGGER("START TRANSFORMATION")
 #ifdef dump_series
-                PRINT*,"% G_rp=complex", IE_OP%SC_COEFFS(IE_OP%Nterms,IE_LP)/(C_TWO*IE_OP%Nterms+C_ONE)*IE_OP%Nterms&
-                    &*(IE_OP%Nterms+C_ONE)/G_A(IE_LP)-R_ONE
-                
-                PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms,IE_LR)&
-                    /(C_TWO*IE_OP%Nterms+C_ONE)*IE_OP%Nterms&
-                            &*(IE_OP%Nterms+C_ONE)/G_A(IE_LR)-R_ONE
+                PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms, IE_LR)&
+                    *IE_OP%Nterms
 
-                PRINT*,"% G_rr=complex", IE_OP%SC_COEFFS(IE_OP%Nterms,IE_RR)/G_A(IE_RR)-R_ONE
                 CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LR), "S_LR.dat")
                 CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_RR), "S_RR.dat")
-                PRINT*, G_A2(5:)/PI4
+                PRINT*, G_A2(5)/PI4
                 PRINT*, s
                 STOP "DUMP SERIES"
 #endif
@@ -223,6 +218,9 @@ CONTAINS
                 IE_OP%G(Ir1,Ir2,:,:,1,:)=G(1,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,2,:)=G(2,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,3,:)=G(3,:,:,:)
+                IE_OP%G(Ir1,Ir2,:,:,4,:)=G(4,:,:,:)
+                IE_OP%G(Ir1,Ir2,:,:,5,:)=G(5,:,:,:)
+                IE_OP%G(Ir1,Ir2,:,:,6,:)=G(6,:,:,:)
                 CALL LOGGER("INTEGRATION IS DONE")
             ENDDO
         ENDDO

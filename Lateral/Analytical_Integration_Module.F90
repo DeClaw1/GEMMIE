@@ -49,6 +49,14 @@ CONTAINS
             RES=CONVERT_COEFFS_FOR_G_2 (A, x1, x2)
         CASE(3)
             RES=CONVERT_COEFFS_FOR_G_3 (A, x1, x2)
+        CASE(4)
+            RES=CONVERT_COEFFS_FOR_G_4 (A, x1, x2)
+        CASE(5)
+            RES=CONVERT_COEFFS_FOR_G_5 (A, x1, x2)
+        CASE(6)
+            RES=CONVERT_COEFFS_FOR_G_6 (A, x1, x2)
+        CASE(7)
+            RES=CONVERT_COEFFS_FOR_G_7 (A, x1, x2)
         CASE DEFAULT
         ENDSELECT 
     ENDFUNCTION
