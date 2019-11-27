@@ -13,9 +13,11 @@ else
 	OPTS=-g -pg  -O3 -march=native -mtune=native -flto -fwhole-program  
        #	-ffpe-trap=denormal,underflow
 	#zero,underflow,overflow,denormal
+ NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
 
-NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
+
+#
 
 
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid

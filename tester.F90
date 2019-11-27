@@ -112,64 +112,10 @@ PROGRAM TEST
             &r0=>bkg%Layers(bkg%Nl-1)%r2,&
             &sigma1=>bkg%Layers(bkg%Nl-1)%c_sigma)
 
-!#define test_spline
-#ifndef test_spline
-        !CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,64,16, N,IE_OP)
         CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,cpt(1)%Ns,cpt(1)%Nr, cpt(1)%Nterms, IE_OP)
         CALL LOGGER("PREPARE A2A")
-#endif
         GpA=G_LAT_P_ASSYMPTOTIC(r0,s,sigma1)
-#ifdef old_ver
 
-        GG=C_ZERO
-        GG=INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Anomaly%Nr),N-10)
-        GG=GG+INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Anomaly%Nr),N-10)
-!        STOP
-
-        DO I=1,N-10,1
-            Gp1(I)=GG(I,1)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4!*C0(I,:)
-            Gt1(I)=GG(I,2)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4!*C0(I,:)
-            G3(I)=GG(I,3)*(C_TWO*I+C_ONE)/PI4!*C0(I,:)
-            G4(I)=GG(I,4)*(C_TWO*I+C_ONE)/PI4!*C0(I,:)
-        ENDDO
-!#define dump_scalars
-#ifdef dump_scalars
-        DO J=1,N-10
-            PRINT*,J, REAL(Gp1(J)), AIMAG(Gp1(J))
-        ENDDO
-        STOP
-#endif
-
-        CALL LOGGER("Scalars")
-
-
-        dds=GET_FIRST_NODE(s,512,1,dphi,dphi)
-        TF(1)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX-1)
-        TF(2)=CREATE_TABLE2([dds,dd0,dd1],[msin,R_ONE,R_ONE],[GEOM_STEP,g,g], PMAX-1)
-        G_LAT_P_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
-        G_LAT_T_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
-        G_LAT_Z_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
-        G_ZZ_TABLE = CREATE_TABLE(s,3,512,dphi, dphi)
-
-        tmp2=C_ZERO
-#ifdef QUAD
-#if QUAD==1
-        GP1=CMPLX(GP1,KIND=8)
-        GT1=CMPLX(GT1,KIND=8)
-        PRINT*,"%","QUAD=",QUAD
-#endif
-#endif
-        !#define NOT_TABLE
-#ifndef NOT_TABLE
-        CALL FILL_TABLE(Gt1,G_LAT_T_TABLE)
-        CALL FILL_TABLE(Gt1,TF(1),PREP_GTT)
-       
-
-        CALL FILL_TABLE(Gp1,G_LAT_P_TABLE,GpA/PI4)
-        CALL FILL_TABLE(Gp1,TF(2),PREP_GPP,GpA/PI4,LOG_COS)
-
-#endif
-#endif
 !#define validate_g0
 #ifdef validate_g0
         CALL VALIDATE_BY_G0(TF(2),PI/180.0_DP*105,PI/180.0_DP*45,R_ZERO)
@@ -178,29 +124,12 @@ PROGRAM TEST
 #endif
 
         dx=(R_ONE)/NP
-#ifdef test_spline
-        DO J=1,NP
-            !           PRINT*,"=============== "
-            !           ST=C_ZERO
-            x=G_LAT_P_TABLE%X(LBOUND(G_LAT_P_TABLE%X,1))+J*dx
-
-            tmp2=CALCULATE_BY_TABLE_DERIVATIVE(G_LAT_P_TABLE,x)-R_TWO/x*GpA/PI4!/x/(-4.0_DP)
-            tmp1=CALCULATE_BY_TABLE_DERIVATIVE_ALL(TF(2),x)!/x/(-4.0_DP)
-            PRINT*,x,REAL(tmp1), REAL(tmp2), AIMAG(tmp1), AIMAG(tmp2), ABS(tmp1/tmp2-1)
-        ENDDO
-        STOP
-#endif
 
 
         tmp3=0
         ALLOCATE(A2A(Ntheta,Ntheta,Nphi))
         A2A=C_ZERO
-#ifdef old_ver
-        CALL LOGGER("G_THETA_THETA TEST")
-        CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(GRID,INTERVALS,TF,32,1,WN_phi,WN_theta,A2A)
-        PRINT*, "%", SUM(A2A)
-        CALL LOGGER("INTEGRATION BY SCALAR DONE")
-#endif
+        
         CALL LOGGER_ERROR("TEST TIME")
         CALL LOGGER("START HYBRID INTEGRATION")
         CALL CALCULATE_A2A(anomaly,bkg,IE_OP)

@@ -31,11 +31,11 @@
 
     "Model Radius":6371200,
     "Periods0":[600],
-    "Periods":[3600],
-    "Periods2":[10800],
+    "Periods1":[3600],
+    "Periods":[10800],
     "Periods3":[86400],
     "Periods4":[346896000],
-    "Frequencies1":[0],
+    "Frequencies0":[0],
 
     "Anomaly":{
         "Globe":true,   

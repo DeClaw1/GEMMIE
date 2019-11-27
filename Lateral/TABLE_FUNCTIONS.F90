@@ -13,36 +13,17 @@ MODULE  TABLE_FUNCTIONS
     IMPLICIT NONE
     PRIVATE
 
-    INTERFACE
-        PURE FUNCTION REAL_FUNC(x) RESULT(RES)
-            IMPORT DP
-            REAL(DP),INTENT(IN)::x
-            REAL(DP)::RES
-        ENDFUNCTION
-        PURE FUNCTION COMPLEX_FUNC(x) RESULT(RES)
-            IMPORT DP
-            REAL(DP),INTENT(IN)::x
-            COMPLEX(DP)::RES
-        ENDFUNCTION
-        PURE FUNCTION REAL_FUNC2(x,s) RESULT(RES)
-            IMPORT DP
-            REAL(DP),INTENT(IN)::x,s
-            REAL(DP)::RES
-        ENDFUNCTION
-    ENDINTERFACE
 
-
-
-
-    INTEGER,         PARAMETER :: X_CHANGE_POW=2
-    REAL(DP), PUBLIC, PARAMETER::X_CHANGE=R_TWO**(-X_CHANGE_POW)
+!    INTEGER,         PARAMETER :: X_CHANGE_POW=2
+    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG=60!R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
+    REAL(DP), PUBLIC, PARAMETER::X_CHANGE=SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
+    !REAL(DP), PUBLIC, PARAMETER::X_CHANGE=R_TWO**(-X_CHANGE_POW)
 
     INTEGER,           PARAMETER::STEP_POW=32 !IT IS SAFER  NOT TO INCREASE!!!
     REAL(DP), PUBLIC,  PARAMETER::GEOM_STEP=R_TWO**(R_ONE/STEP_POW)
 
     REAL(DP), PUBLIC,  PARAMETER::LOG_GEOM_STEP=LOG(R_TWO)/STEP_POW
     REAL(DP), PUBLIC, PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
-    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG=R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
 
     REAL(DP), PARAMETER ::SCALE_B0=R_ONE-R_TWO**(-7)
 
@@ -62,16 +43,15 @@ MODULE  TABLE_FUNCTIONS
         INTEGER, ALLOCATABLE :: MAPPER(:,:,:)
         REAL(DP) :: g(2)
         REAL(DP) :: lg(2)
+        REAL(DP) :: X_CHANGE
         REAL(DP) :: min_x0, max_x, min_y1, min_y2, max_y
         REAL(DP) :: min_y0
         REAL(DP) :: min_step_y1
-        INTEGER  :: min_x_pow2, max_x_pow2
         INTEGER  :: N_corr
         REAL(DP) :: x_corr 
         INTEGER :: My
         INTEGER :: Nx, Ny0, Ny1, Ny2
         INTEGER ::  Ly1, Ly2
-        !       REAL(DP), ALLOCATABLE :: X(:)
         REAL(DP), ALLOCATABLE :: Y0(:), Y1(:), Y2(:)
         REAL(DP), ALLOCATABLE :: dist(:,:,:)
         INTEGER :: N
@@ -94,11 +74,6 @@ MODULE  TABLE_FUNCTIONS
         COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
         TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:)
-        PROCEDURE(REAL_FUNC), POINTER,NOPASS::CORR_FUNC=>NULL()
-        PROCEDURE(REAL_FUNC), POINTER,NOPASS::CORR_DERIV_FUNC=>NULL()
-
-        PROCEDURE(REAL_FUNC2), POINTER,NOPASS::CORR_FUNC2=>NULL()
-        PROCEDURE(REAL_FUNC2), POINTER,NOPASS::CORR_DERIV_FUNC2=>NULL()
     ENDTYPE
 
     TYPE GREEN_SCALARS_TABLE_TYPE
@@ -110,15 +85,13 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: TABLE_STRUCTURE, GREEN_SCALARS_TABLE_TYPE, TABLE_FUNCTION
     PUBLIC :: CREATE_TABLE_STRUCTURE, PREPARE_GREENS_SCALARS_TABLE
 
-    PUBLIC :: REAL_FUNC, COMPLEX_FUNC
 
     PUBLIC :: SERIES_TO_TABLE_FUNC
 
     PUBLIC :: CALCULATE_FUNC_BY_TABLE_2
     PUBLIC :: CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2
 
-    PUBLIC::REAL_ZERO_CONST
-    PUBLIC :: DUMP_SCALAR, VALIDATE_SPLINE
+    PUBLIC :: DUMP_SCALAR
     PUBLIC :: GET_POSITION_LOG_DIST
 CONTAINS
 
@@ -168,8 +141,7 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
         REAL(DP), INTENT(IN), OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
-        REAL(DP) :: tmp,d0, b0
-        REAL(DP) :: u1, u2, g_tmp
+        REAL(DP) :: tmp, d0, b0
         REAL(DP) ::dist(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         REAL(DP) , ALLOCATABLE :: TMP_Y1(:), TMP_Y2(:)
         INTEGER::counts(3)
@@ -189,10 +161,8 @@ CONTAINS
         IF (PRESENT(Ng_s)) Ng_s1=Ng_s
         IF (PRESENT(Ng_r)) Ng_r1=Ng_r
 
-        !TABLE%min_x0=GET_FIRST_NODE(s, Ng_s1, Ng_r1, GRID%dphi, MINVAL(GRID%Dtheta) )
-        !  TABLE%min_x0=GET_FIRST_NODE(s, 512, 512, GRID%dphi, MINVAL(GRID%Dtheta) )
-
-        TABLE%min_y0=1d-10
+        TABLE%X_CHANGE=X_CHANGE
+        TABLE%min_y0=GET_FIRST_NODE(s, GRID%dphi, MINVAL(GRID%Dtheta)) 
 
         TABLE%g=GEOM_STEP
         TABLE%g(2)=(GEOM_STEP)
@@ -203,10 +173,9 @@ CONTAINS
         CALL OBTAIN_DISTANCES(GRID, dist,d0)
         TABLE%DIST=COS_DIST_2_SIN(dist)
         TABLE%min_step_y1=GET_SIN_STEP(d0)
-        PRINT*, RAD2DEG(ACOS(d0))
-        PRINT*, RAD2DEG(ASIN(TABLE%min_step_y1))
-        TABLE%min_y1=X_CHANGE
-        PRINT*, TABLE%min_y1
+
+        TABLE%min_y1=TABLE%X_CHANGE
+
         CALL CREATE_INTERVALS_COS22( TABLE%min_y1, R_ONE, TABLE%min_step_y1  ,&
             & TABLE%g(2), TMP_Y1, TMP_Y2)
     
@@ -236,7 +205,6 @@ CONTAINS
         IF (TABLE%Y0(K)>TABLE%Y2(0)) K=K-1
         TABLE%Y2(-COMBINER_LEN:-1)=TABLE%Y0(K-COMBINER_LEN+1:K)
 
-        PRINT*,TABLE%min_step_y1,TABLE%min_y1, TABLE%max_x, RAD2DEG(ACOS(d0))
 
 
         TABLE%Ny0=SIZE(TABLE%Y0)-1
@@ -291,32 +259,8 @@ CONTAINS
 
         CALL PRINT_LOCAL_STORAGE_SIZE("STORAGE SPACE FOR TRANSFORMATION COEFFS: ", tmp)
     ENDSUBROUTINE
-    !#define safe_search
-#define old_find_position
-    ELEMENTAL FUNCTION GET_POSITION_X(x,TABLE) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER::RES, TMP
-        REAL(DP)::u
-#ifdef safe_search
-        RES=0
-        IF (x<TABLE%min_x0) RETURN
-#endif
-#ifdef old_find_position
-        RES=INT(-(LOG(TABLE%min_x0/x))/TABLE%lg(1))+1
-#else
-        u=x/TABLE%x_corr
-        u=u*u !u**2
-        u=u*u !u**4
-        u=u*u !u**8
-        u=u*u !u**16
-        u=u*u !u**32
-        RES=EXPONENT(u)
-        RES=RES-TABLE%N_corr*STEP_POW-1
-#endif
-    ENDFUNCTION
 
-
+#ifdef validate_pos
     SUBROUTINE POSITION_VALIDATION(x,TABLE)
         REAL(DP),INTENT(IN)::x
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
@@ -329,7 +273,7 @@ CONTAINS
             PRINT *,RES, TMP, x, -(LOG(TABLE%min_x0/x))/TABLE%lg(1)
         ENDIF
     ENDSUBROUTINE
-
+#endif
 
     ELEMENTAL FUNCTION GET_POSITION_ALL(x,TABLE) RESULT(RES)
         REAL(DP),INTENT(IN)::x
@@ -347,25 +291,8 @@ CONTAINS
     ENDFUNCTION
 
 
-    !ELEMENTAL FUNCTION GET_POSITION_2(x,TABLE) RESULT(RES)
-    FUNCTION GET_POSITION_2(x,TABLE) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER::RES
-        RES=0
-        RES=FLOOR(x/TABLE%min_y0)
-        IF (x<RES*TABLE%min_y0 .OR. x>(RES+1)*TABLE%min_y0) THEN
-            PRINT*,x, RES, TABLE%min_y0
-            PRINT*, "SSSS"
-            STOP
-        ENDIF
-    ENDFUNCTION
 
 
-
-    !#define use_monoms
-
-    !#define use_funcs
 
     SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, A,  CORR_FUNC_COEFFS)
         USE SPLINE_MODULE
@@ -375,19 +302,13 @@ CONTAINS
         INTEGER,INTENT(IN)::F_IND(:)
         COMPLEX(DP), OPTIONAL,INTENT(IN)::A
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER,INTENT(IN), OPTIONAL::CORR_FUNC_COEFFS
-        INTEGER, PARAMETER ::QP = SELECTED_REAL_KIND(30)
-        REAL(DP)::xx,yy
-        COMPLEX(DP)::Sx(0:1)
         COMPLEX(DP)::Sy(0:GR_TABLE%TABLE%My)
         COMPLEX(DP)::CS(0:GR_TABLE%TABLE%My)
-        COMPLEX(DP)::S_TMP(0:10), F3
         REAL(DP) :: TMP(0:3,0:3)
-        INTEGER::I, J, N, NF, NP
-        INTEGER::I_sin,I_cos
+        INTEGER::I, J,  NF
+
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT=C_ZERO
-        GR_TABLE%TF(Itf)%CORR_FUNC=>REAL_ZERO_CONST
-        GR_TABLE%TF(Itf)%CORR_DERIV_FUNC=>REAL_ZERO_CONST
         IF (PRESENT(A)) THEN
             GR_TABLE%TF(Itf)%CORR_MULT=A
         ENDIF
@@ -586,11 +507,10 @@ CONTAINS
         INTEGER, INTENT(IN) :: Itf
         CHARACTER(len=*),INTENT(IN)::fname
         INTEGER, PARAMETER::NN=50000
-        REAL(DP)::x(NN),s,u1, u2, x1,x2
+        REAL(DP)::x(NN), s, x1, x2
         INTEGER::U,I,J(NN)
         COMPLEX(DP)::v1(NN),v2(NN)
         COMPLEX(DP)::v3(NN),v4(NN)
-        COMPLEX(DP):: CC(0:50)
         U=OPEN_FOR_WRITE(".",fname)
         x1=GR_TABLE%TABLE%Y0(1)
         x2=R_ONE!GR_TABLE%TABLE%MAX_X
@@ -622,87 +542,6 @@ CONTAINS
 
 
 
-    SUBROUTINE VALIDATE_SPLINE(GR_TABLE,Itf,fname)
-        USE IO_UTILITIES 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER, INTENT(IN) :: Itf
-        CHARACTER(len=*),INTENT(IN)::fname
-        REAL(DP)::x,y,y1,y2, ly
-        INTEGER::U,I,J(1)
-        COMPLEX(DP)::v1, v2, v3, v4
-        !  U=OPEN_FOR_WRITE(".",fname)
-
-        DO I=1,10
-            x=GR_TABLE%TABLE%Y0(I)
-            ly=LOG(x)
-            y1=R_ONE-(GR_TABLE%TABLE%Y0(I+1))
-            y2=R_ONE-(GR_TABLE%TABLE%Y0(I))
-            y=R_ONE-x
-
-           ! PRINT*, REAL(v1),  REAL(v2), REAL(v3), REAL(v4)
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE VALIDATE_SPLINE2(GR_TABLE,Itf,fname)
-        USE IO_UTILITIES 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER, INTENT(IN) :: Itf
-        CHARACTER(len=*),INTENT(IN)::fname
-        REAL(DP)::x,y,y1,y2, ly
-        INTEGER::U,I,J(1)
-        COMPLEX(DP)::v1, v2, v3, v4
-        !  U=OPEN_FOR_WRITE(".",fname)
-
-        DO I=1,10
-            x=GR_TABLE%TABLE%Y0(I)
-            ly=LOG(x)
-            y1=R_ONE-(GR_TABLE%TABLE%Y0(I+1))
-            y2=R_ONE-(GR_TABLE%TABLE%Y0(I))
-            y=R_ONE-x
-
-            v1=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(GR_TABLE%TF(ITF)%F_cos0(:,I)&
-                &,y,y1,y2)
-
-            y1=R_ONE-(GR_TABLE%TABLE%Y0(I))
-            y2=R_ONE-(GR_TABLE%TABLE%Y0(I-1))
-
-            v2=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(GR_TABLE%TF(ITF)%F_cos0(:,I-1)&
-                &,y,y1,y2)
-            !            PRINT*, REAL(GR_TABLE%TF(ITF)%F_cos0(:,I-1))
-            PRINT*, REAL(v1),  REAL(v2)! , REAL(v3), REAL(v4)
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE VALIDATE_SPLINE3(GR_TABLE, Itf, s)
-        USE IO_UTILITIES 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER, INTENT(IN) :: Itf
-        REAL(DP), INTENT(IN) :: s
-        REAL(DP)::x,y,y1,y2, ly
-        INTEGER::U,I,J(1)
-        COMPLEX(DP)::v1, v2, v3, v4
-        !  U=OPEN_FOR_WRITE(".",fname)
-
-        DO I=1, 10!SIZE(GR_TABLE%TABLE%Y0(:))-1
-            x=GR_TABLE%TABLE%Y0(I)
-            y=x!R_ONE-x
-            y=y/(y**2+s**2)
-            v1=POL_HORNER3(GR_TABLE%TF(ITF)%F_cos0(:,I), y)
-            v2=POL_HORNER3(GR_TABLE%TF(ITF)%F_cos0(:,I-1), y)
-
-            !                v3 = HORNER_DERIVATIVE(GR_TABLE%TF(ITF)%F_cos0(:,I), y) 
-            !                v4 = HORNER_DERIVATIVE(GR_TABLE%TF(ITF)%F_cos0(:,I-1), y) 
-            !            PRINT*, REAL(GR_TABLE%TF(ITF)%F_cos0(:,I-1))
-            PRINT*, REAL(v1),  REAL(v2)!, ABS(v1/v2-R_ONE) !, REAL(v3), REAL(v4)
-        ENDDO
-        STOP
-    ENDSUBROUTINE
-
-#define fast_calc
-
-
-
-
 
     FUNCTION CALCULATE_FUNC_BY_TABLE_2(TABLE,FT,x) RESULT(RES)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -710,10 +549,9 @@ CONTAINS
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES
         INTEGER:: I
-        INTEGER:: J, J1(1)
-        REAL(DP) ::y, ly,y1,y2, s1, v
+        REAL(DP) ::y,  y1, y2
 
-        IF (x<X_CHANGE) THEN 
+        IF (x<TABLE%X_CHANGE) THEN 
             I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
 
 
@@ -739,9 +577,8 @@ CONTAINS
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES
         INTEGER:: I
-        INTEGER:: J, J1(1)
-        REAL(DP) ::y, ly,y1,y2, v, s1
-        IF (x<X_CHANGE) THEN 
+        REAL(DP) ::y, y1, y2 
+        IF (x<TABLE%X_CHANGE) THEN 
             I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
             y1=TABLE%Y0(I+1)
             y2=TABLE%Y0(I)
@@ -765,9 +602,8 @@ CONTAINS
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES
         INTEGER:: I
-        INTEGER:: J, J1(1)
-        REAL(DP) ::y, ly,y1,y2, v, s1
-        IF (x<X_CHANGE) THEN 
+        REAL(DP) ::y, y1, y2
+        IF (x<TABLE%X_CHANGE) THEN 
             I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
             y1=TABLE%Y0(I+1)
             y2=TABLE%Y0(I)
@@ -800,11 +636,9 @@ CONTAINS
         INTEGER,INTENT(OUT) :: counts(3)
         INTEGER  :: Iphi,Itheta_r,Itheta_s
         REAL(DP) :: M(2), Q(2)
-        INTEGER :: N1, N2
-        LOGICAL :: GOOD_G
         INTEGER :: II(2)
         counts=0
-        TABLE%max_x=X_CHANGE
+        TABLE%max_x=TABLE%X_CHANGE
         DO Iphi=1,GRID%Nphi
             DO Itheta_r=1,GRID%Ntheta
                 DO Itheta_s=1,GRID%Ntheta
@@ -814,7 +648,7 @@ CONTAINS
                     ELSE
                         Q=SQRT((R_ONE-M)/R_TWO)
                     ENDIF
-                    IF (MINVAL(Q)>X_CHANGE) THEN
+                    IF (MINVAL(Q)>TABLE%X_CHANGE) THEN
                         II=GET_POSITION_LOG_DIST_ALL(Q, TABLE)
                         IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
                             TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)=II(1)+1
@@ -907,42 +741,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    ELEMENTAL FUNCTION GET_POSITION_LOG(x,d0,log_g) RESULT(RES)
-        REAL(DP),INTENT(IN)::x,d0,log_g
-        INTEGER::RES
-        RES=0
-        IF (x<d0) RETURN
-        RES=INT(-(LOG(d0/x))/log_g)+1
-    ENDFUNCTION
 
-    FUNCTION GET_POSITION_LOG2(x, x0, b0, q, log_q) RESULT(RES)
-        REAL(DP),INTENT(IN)::x, x0, b0, q, log_q 
-        INTEGER::RES
-        REAL(DP)::a
-        REAL(DP) ::tmp(2)
-        RES=0
-        IF (x<x0) THEN
-            PRINT*, x, x0
-            PRINT*, "???"
-            STOP
-        ENDIF
-        IF ((x<x0+q*b0)) THEN
-            RES=0
-            tmp(1)=x0
-            tmp(2)=x0+b0*q
-        ELSE
-            a=(x-x0)*(q-R_ONE)/b0+R_ONE
-            RES=INT((LOG(a)/log_q))
-            tmp(1)=x0+b0*(q**(RES)-R_ONE)/(q-R_ONE)
-            tmp(2)=x0+b0*(q**(RES+1)-R_ONE)/(q-R_ONE)
-        ENDIF
-        IF (tmp(1)>x .OR. tmp(2) <x) THEN
-            PRINT*, x
-            PRINT*, tmp
-            PRINT*, RES, x0, b0, q
-            STOP
-        ENDIF
-    ENDFUNCTION
 
 #define check_log_pos
     FUNCTION GET_POSITION_LOG21(x, x0,  q, log_q) RESULT(RES)
@@ -986,9 +785,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER ::RES(SIZE(x))
-        INTEGER:: I
-        INTEGER:: J, J1(1)
-        REAL(DP) ::y, ly,y1,y2, s1, v
         WHERE(x<TABLE%min_y1)
             RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
         ELSEWHERE
@@ -997,148 +793,15 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION CALC_COS_STEP(D) RESULT(RES)
-        REAL(DP),INTENT(IN)::D
-        REAL(DP)::RES
-        INTEGER,PARAMETER::SP=SELECTED_REAL_KIND(5)
-        REAL(SP)::TMP
-        REAL(DP)::S
-        S=SQRT(R_ONE+D/(X_CHANGE**2))
-        S=REAL(INT(S*1024), KIND=DP)
-        RES=S/1024.0_DP
-    ENDFUNCTION
-
-    FUNCTION CALC_COS_STEP2(D_max, Y_max, b) RESULT(RES)
-        REAL(DP),INTENT(IN)::D_max, Y_max
-        REAL(DP), INTENT(OUT)::b
-        REAL(DP)::RES
-        REAL(DP)::S, dx
-        S=D_max/(SQRT(R_ONE-Y_max)+SQRT(R_ONE-Y_max-D_max))*SQRT(R_TWO)
-        dx=SQRT(R_ONE-Y_max)/SQRT(R_TWO)-X_CHANGE
-        RES=S/dx*(R_ONE-SCALE_B0)+R_ONE
-        b=S*SCALE_B0
-    ENDFUNCTION
 
     FUNCTION GET_SIN_STEP(d) RESULT(RES)
         REAL(DP), INTENT(IN)::d
         REAL(DP) ::RES
-        REAL(DP) ::x1, x2
         RES=SQRT(R_TWO)*SQRT(R_ONE-d)
     ENDFUNCTION
 
 
-    SUBROUTINE CREATE_INTERVALS_SIN(d0,X,g,max_x)
-        REAL(DP),INTENT(INOUT)::d0
-        REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
-        REAL(DP),OPTIONAL,INTENT(IN)::g,max_x
-        INTEGER::N,I
-        INTEGER::N1
-        REAL(DP)::y,mx,log_g,gs
-        mx=R_ONE
-        log_g=LOG_GEOM_STEP
-        gs=GEOM_STEP
-        IF (PRESENT(g)) THEN
-            gs=g
-            log_g=LOG(g)
-        ENDIF
-        IF (PRESENT(max_x)) THEN
-            N1=INT((-LOG(max_x))/log_g)
-            mx=g**(-N1)
-            IF (mx< max_x) THEN
-                PRINT*, max_x, mx, N1, "???????"
-                STOP 1
-            ENDIF
-        ENDIF
-        N=INT((LOG(mx)-LOG(d0))/log_g)+2
-        ALLOCATE(X(0:N))
-        X(N)=mx
-        DO I=N-1,0,-1
-            X(I)=X(I+1)/gs
-        ENDDO
-#ifdef use_funcs
-        !     X(0)=R_ZERO
-#endif
-        d0=X(1)
-    ENDSUBROUTINE
 
-
-    SUBROUTINE CREATE_INTERVALS_COS(d0,g,max_x,X)
-        REAL(DP),INTENT(IN)::d0,g,max_x
-        REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
-        INTEGER::N,I
-        REAL(DP)::y
-        N=INT((LOG(max_x)-LOG(d0))/log(g))+1
-        ALLOCATE(X(0:N))
-        X(0)=d0
-        X(N)=max_x
-        DO I=1,N-1
-            X(I)=X(I-1)*g
-        ENDDO
-        X=R_ONE-R_TWO*X(N:0:-1)**2
-    ENDSUBROUTINE
-
-
-    SUBROUTINE CREATE_INTERVALS_COS2(x0, g, b0, max_x, X1, X2)
-        REAL(DP),INTENT(IN)::x0, g, b0, max_x
-        REAL(DP),ALLOCATABLE,INTENT(OUT)::X1(:), X2(:)
-        INTEGER::N,I
-        REAL(DP)::y, log_g,s
-        log_g=LOG(g)
-        N=GET_POSITION_LOG2(max_x, x0, b0, g, log_g)+1
-        ALLOCATE(X1(0:N))
-        ALLOCATE(X2(0:N-1))
-        X1(0)=x0
-        s=b0
-        DO I=1,N
-            X1(I)=X1(I-1)+s
-            s=s*g
-        ENDDO
-        X2=(X1(0:N-1)+X1(1:N))/R_TWO
-        IF (X1(N) >= max_x) THEN
-            X1(N)=max_x
-            X2(N-1)=max_x
-        ELSE
-            PRINT*,X1(N), max_x, N
-            PRINT*, "COS",g, b0, x0
-            PRINT*, "COS",x0+b0*(g**(N+1)-R_ONE)/(g-R_ONE)
-            STOP
-        ENDIF
-        PRINT*, X1
-        PRINT*, X2
-        X1=R_ONE-R_TWO*X1(N:0:-1)**2
-        X2=R_ONE-R_TWO*X2(N-1:0:-1)**2
-        PRINT*, "X1 X2"
-    ENDSUBROUTINE
-
-    SUBROUTINE CREATE_INTERVALS_COS21(x0, g,  max_x, X)
-        REAL(DP),INTENT(INOUT)::x0
-        REAL(DP),INTENT(IN):: g,  max_x
-        REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
-        INTEGER::N,I
-        REAL(DP)::y, log_g,s, u0
-        log_g=LOG(g)
-        !N=GET_POSITION_LOG21(max_x,  x0, g, log_g)+1
-        N=GET_POSITION_LOG21(R_ONE,  x0, g, log_g)+1
-        ALLOCATE(X(0:N))
-        u0=x0*(g**(N)-R_ONE)/(g-R_ONE)
-        x0=x0*R_ONE/u0
-        X(0)=0
-        s=x0
-        PRINT*, "N COS21=",N
-        DO I=1,N
-            X(I)=X(I-1)+s
-            s=s*g
-        ENDDO
-        PRINT*,x0, X(N-2:)
-        IF (X(N) < max_x) THEN
-            PRINT*,X(N), max_x, N
-            PRINT*, "COS",g,  x0
-            STOP
-        ENDIF
-        IF (X(N)>=R_ONE) X(N)=R_ONE
-        PRINT*,  FIND_STEP_LARGE(X,3.0_DP)
-        X=R_TWO*X**2
-    ENDSUBROUTINE
 
     SUBROUTINE CREATE_INTERVALS_COS22( min_x, max_x, min_step,g, X, X2)
         REAL(DP),INTENT(INOUT) :: min_x, min_step
@@ -1146,7 +809,7 @@ CONTAINS
         REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
         REAL(DP), ALLOCATABLE, INTENT(OUT), OPTIONAL::X2(:)
         INTEGER::N,I
-        REAL(DP)::y, log_g,s, u0, x1
+        REAL(DP):: log_g, s, u0, x1
         log_g=LOG(g)
         x1=max_x-min_x
         N=GET_POSITION_LOG21(x1,  min_step, g, log_g)+1
@@ -1176,37 +839,13 @@ CONTAINS
         X=R_TWO*X**2
     ENDSUBROUTINE
 
-    FUNCTION GET_FIRST_NODE(s,Ns,Nr,dtheta,dphi) RESULT(RES)
+    FUNCTION GET_FIRST_NODE(s, dtheta, dphi) RESULT(RES)
         REAL(DP),INTENT(IN)::s,dtheta,dphi
-        INTEGER,INTENT(IN)::Ns,Nr
         REAL(DP)::RES
-        REAL(DP)::X(Ns,Ns),W(Ns,Ns),Y(Ns,Ns)
-        REAL(DP)::Xr(Nr),Wr(Nr)
-        REAL(DP)::X0,Y0
-        REAL(DP)::gammas(Ns,Ns)
- !       CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dtheta,Xr,Wr)
- !       X0=MINVAL(Xr)
- !       CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Xr,Wr)
- !       Y0=MINVAL(Xr)
-
-!        CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(X0, Y0, SIN(X0), R_ZERO, dphi,&
-!            R_ZERO, dtheta, Ns/2, Ns/2, X, Y, W)
-!        gammas=GET_ANGLE_SIN_HALF(X0, X, Y0, Y)
-!        RES=MIN(MINVAL(gammas),s/100.0_DP)
-            RES=1d-10
+        RES=1d-10*MIN(dtheta/DEG2RAD(R_ONE),&
+            &dphi/DEG2RAD(R_ONE),s/1.5696e-4_DP)
     ENDFUNCTION
 
-    FUNCTION FIND_STEP_LARGE(X,d) RESULT (RES)
-        REAL(DP), INTENT(IN) ::X(:)
-        REAL(DP), INTENT(IN) ::d
-        REAL(DP) :: RES(3)
-        REAL(DP) :: g2(0:SIZE(X)-1)
-        INTEGER :: I, N
-        g2=RAD2DEG(ASIN(X)*R_TWO)
-        N=SIZE(g2)
-        I=MINLOC(ABS(g2(1:N-1)-g2(0:N-2)-d),1)
-        RES=g2(I-1:I+1)
-    ENDFUNCTION
 
 !#define test_by_g0
 
@@ -1214,7 +853,7 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER,INTENT(IN)::F_IND(:)
         TYPE(TABLE_FUNCTION),INTENT(INOUT)::FT
-        INTEGER::I,J,N1,N2,N,I0
+        INTEGER::I, J, N, I0
         N=SIZE(F_IND)
 #ifdef test_by_g0
         I0=0
@@ -1254,18 +893,6 @@ CONTAINS
 #endif
 
     ENDSUBROUTINE
-    PURE FUNCTION COMPLEX_ZERO_CONST(x) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        COMPLEX(DP)::RES
-        RES=C_ZERO
-    ENDFUNCTION
-    PURE FUNCTION REAL_ZERO_CONST(x) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        REAL(DP)::RES
-        RES=R_ZERO
-    ENDFUNCTION
-
-
 
 
     ELEMENTAL FUNCTION RAD2DEG(X) RESULT(RES)
@@ -1279,15 +906,5 @@ CONTAINS
         REAL(DP)::RES
         RES=X/180.0_DP*PI
     ENDFUNCTION
-    ELEMENTAL FUNCTION GPP_SINGULARITY_DERIV(x) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        REAL(DP)::RES
-        RES=-R_TWO/x
-    ENDFUNCTION
 
-    ELEMENTAL FUNCTION GPP_SINGULARITY_FUNC(x) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        REAL(DP)::RES
-        RES=-R_TWO*LOG(X)-R_ONE
-    ENDFUNCTION
 END MODULE  TABLE_FUNCTIONS

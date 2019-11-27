@@ -95,16 +95,12 @@ CONTAINS
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
         COMPLEX(DP) :: G(6, IE_OP%GRID_LAT%Ntheta,&
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Nphi)
-        INTEGER::I,Ir1,Ir2,J
+        INTEGER::I, Ir1, Ir2
         INTEGER::Ngs,Ngr
         COMPLEX(DP):: G_A1(4), G_A2(9), G_A(4), G_AZZ_1(0:1), G_AZZ_2(0:3)
  !       REAL(DP)::r0
  !       COMPLEX(DP)::sigma0
-        PROCEDURE(REAL_FUNC),POINTER :: FUNC_ZERO=>REAL_ZERO_CONST
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
-        PROCEDURE(REAL_FUNC),POINTER :: GPP_FUNC=>SINGULARITY_GPP
-        PROCEDURE(REAL_FUNC),POINTER :: GPP_DERIV=>SINGULARITY_GPP_DERIV
-        PROCEDURE(REAL_FUNC),POINTER :: GRR_FUNC=>SINGULARITY_GRR
         REAL(DP) :: s
         Ngs=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_s
         Ngr=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_r
@@ -127,13 +123,13 @@ CONTAINS
                     G_A=G_A/PI4
                     G_AZZ_2=G_AZZ_2/PI4
                     s=Anomaly%Layers(Ir1)%Spherical_Layer%s
-!#ifdef dump_series
+#ifdef dump_series
                     PRINT*,"% G_pp=complex",  G_A(IE_LP)
                     PRINT*,"% G_lr=complex", G_A(IE_LR)
                     PRINT*,"% G_rr=complex", G_A(IE_RR)
                     PRINT*,"% G_rr=complex", G_AZZ_2, SUM(G_AZZ_2)
                     PRINT*, G_A2
-!#endif
+#endif
                 ELSE
                     G_A=C_ZERO
                     s=-R_ONE
@@ -156,8 +152,8 @@ CONTAINS
                 PRINT*, s
                 STOP "DUMP SERIES"
 #endif
-                IE_OP%GR_TABLE%TF(IE_LR)%CORR_FUNC2=>SINGULARITY_GLR
-                IE_OP%GR_TABLE%TF(IE_LR)%CORR_DERIV_FUNC2=>SINGULARITY_GLR_DERIV
+                !IE_OP%GR_TABLE%TF(IE_LR)%CORR_FUNC2=>SINGULARITY_GLR
+               ! IE_OP%GR_TABLE%TF(IE_LR)%CORR_DERIV_FUNC2=>SINGULARITY_GLR_DERIV
 !#define old
 #ifdef old 
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:2)=G_A2(8:9)
@@ -212,7 +208,6 @@ CONTAINS
                     IE_OP%INT_GRID_LAT,&
                     IE_OP%GR_TABLE%TABLE,&
                     IE_OP%GR_TABLE%TF,&
-                    Ngs, Ngr,&
                     G&
                     )
                 IE_OP%G(Ir1,Ir2,:,:,1,:)=G(1,:,:,:)
@@ -226,39 +221,5 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    PURE FUNCTION SINGULARITY_GPP_DERIV(x) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        REAL(DP)::RES
-        RES=-R_TWO/x
-    ENDFUNCTION
-
-    PURE FUNCTION SINGULARITY_GPP(x) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        REAL(DP)::RES
-        RES=-R_TWO*LOG(X)-R_ONE
-    ENDFUNCTION
-
-    PURE FUNCTION SINGULARITY_GRR(x) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        REAL(DP)::RES
-        RES=R_ONE/x/R_TWO-R_ONE
-    ENDFUNCTION
-
-    PURE FUNCTION SINGULARITY_GLR(y,s) RESULT(RES)
-        REAL(DP),INTENT(IN)::y,s
-        REAL(DP)::RES
-        REAL(DP) ::r
-        r = sqrt(s**2-R_TWO*(s-R_ONE)*y)
-        RES= -(log(4.0_DP/(s+r)**2)+s*log(-(s**2-R_TWO*s-r**2-R_TWO*r)/4.0_DP)+s-R_ONE)/(&
-                &s-R_ONE)
-    ENDFUNCTION
-
-    PURE FUNCTION SINGULARITY_GLR_DERIV(y,s) RESULT(RES)
-        REAL(DP),INTENT(IN)::y,s
-        REAL(DP)::RES
-        REAL(DP) ::r
-        r = sqrt(s**2-R_TWO*(s-R_ONE)*y)
-        RES= (R_TWO*(r+R_TWO)*(s-R_ONE))/(r*(s-r-R_TWO)*(s+r))
-    ENDFUNCTION
 
 END MODULE  OPERATORS_MODULE

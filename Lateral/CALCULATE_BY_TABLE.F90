@@ -11,7 +11,7 @@ MODULE  CALCULATE_BY_TABLE
     IMPLICIT NONE
 
     PRIVATE
-
+#define calc_by_monoms
     INTERFACE INTEGRATE_ALONG_PHI_PHI_FUNCTION
         MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2
     ENDINTERFACE
@@ -23,6 +23,8 @@ MODULE  CALCULATE_BY_TABLE
     INTERFACE GET_INTERVAL_INDEX_NEW
         MODULE PROCEDURE GET_POSITION_3
     ENDINTERFACE
+
+    
 
     REAL(DP), PUBLIC, PROTECTED ::min_x(6)=10
 
@@ -66,6 +68,7 @@ CONTAINS
             CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1), phi_s(2),&
                 PhiNs, PhiNr, W)
             phi_tmp=phi_s
+
         ELSEIF( ALL(phi_r==phi_s)) THEN
             CALL GET_GAUSS_WEIGHTS_NODES(phi_s(1), phi_s(2),&
                 PhiNs, PhiNr, W)
@@ -82,13 +85,13 @@ CONTAINS
                 DO It2=0,1
                     a(:,It2,It1)=GET_ANGLE_SIN_HALF(theta_s(It2),theta_r(It1),&
                         PhiNs(:,Ip),PhiNr(:,Ip))
-                    IF (SIN(theta_s(It2)) > 1d-9 .OR. SIN(theta_r(It1)) > 1d-9 ) THEN
+                    IF ( .NOT. (NEAR_POLE(theta_s(It2)) .AND. NEAR_POLE(theta_r(It1))) ) THEN
                         II(:,It2,It1)=GET_INTERVAL_INDEX_NEW(a(:,It2,It1),TABLE)
                         min_x(2)=MIN(min_x(2), MINVAL(a(:,It2,It1)))
                     ELSE
                         II(:,It2,It1)=0
                     ENDIF
-                    IF (SIN(theta_s(It2)) > 1d-9 .AND. SIN(theta_r(It1)) > 1d-9 ) THEN
+                    IF ( .NOT. (NEAR_POLE(theta_s(It2)) .OR. NEAR_POLE(theta_r(It1))) ) THEN
                         ALPHA(It2,It1)=SIN (ABS((theta_s(It2)-theta_r(It1)))/R_TWO)/&
                             SQRT(SIN(theta_s(It2))*SIN(theta_r(It1)))
                     ELSE
@@ -102,7 +105,9 @@ CONTAINS
             DO K=1, 2
                 DO It1=0,1
                     DO It2=0,1
-                        IF (theta_s(It2)/=0 .OR. theta_r(It1)/=0 ) THEN
+                        IF ( .NOT. (NEAR_POLE(theta_s(It2)) .AND. NEAR_POLE(theta_r(It1))) ) THEN
+
+!                        IF (theta_s(It2)/=0 .OR. theta_r(It1)/=0 ) THEN
                             F(:, It2, It1, K)=CALCULATE_FUNC_BY_TABLE_3(II(:,It2, It1),&
                                 a(:,It2, It1), FT(K), TABLE)
                             IF (K==1) THEN
@@ -161,6 +166,16 @@ CONTAINS
                 *SIN(theta_s(0))*SIN(theta_r(1))
         ENDIF
     ENDFUNCTION
+
+    ELEMENTAL FUNCTION NEAR_POLE(X) RESULT(RES)
+        REAL(DP), INTENT(IN)::X
+        LOGICAL::RES
+        RES=.TRUE.
+        IF (ABS(X)< POLE_THRESHOLD) RETURN
+        IF (ABS(X - PI) < POLE_THRESHOLD) RETURN
+        RES=.FALSE.
+    ENDFUNCTION
+
 
     FUNCTION INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(FT,TABLE,phi_s,&
             &theta_s, theta_r, NS, Kphi, phi_r) RESULT(RES)
@@ -262,9 +277,8 @@ CONTAINS
         COMPLEX(DP)::F0(Kphi,SIZE(FT))
         COMPLEX(DP) ::S(SIZE(FT))
         INTEGER :: II(Kphi,0:1)
-        INTEGER :: It1,K, Ip, J
+        INTEGER :: It1, K, Ip
         REAL(DP) ::phi_tmp(2), ALPHA(0:1)
-        REAL(DP) :: time1(3)
         RES=C_ZERO
         S=C_ZERO
         !    time1=GetTime()
@@ -366,8 +380,8 @@ CONTAINS
         COMPLEX(DP)::F(Ktheta,SIZE(FT))
         COMPLEX(DP) ::S(SIZE(FT)+1)
 
-        INTEGER :: Iphi_s,Itheta_s, II(Ktheta)
-        INTEGER :: K
+        INTEGER :: Iphi_s, II(Ktheta)
+
         RES=C_ZERO
         S=C_ZERO
         IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
@@ -427,7 +441,7 @@ CONTAINS
 
         COMPLEX(DP)::RES(SIZE(FT)+1)
 
-        REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
+        REAL(DP) :: ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
         REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
         REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
@@ -438,10 +452,12 @@ CONTAINS
         REAL(DP)::der_corr(Ktheta,2)
         COMPLEX(DP)::F(Ktheta, SIZE(FT))
         COMPLEX(DP) ::S(SIZE(FT)+1)
-        INTEGER :: Itheta_s, II(Ktheta)
-        INTEGER :: K, It
-        REAL(DP)::theta_tmp(2),ALPHA
-        REAL(DP) ::time1
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It
+        REAL(DP)::theta_tmp(2)
+#ifdef corr
+        REAL(DP) :: ALPHA
+#endif
         RES=C_ZERO
         S=C_ZERO
 #ifdef corr
@@ -482,15 +498,17 @@ CONTAINS
                 sin_delta_phi(2)
 
 
-            c(:,1)=-der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
-            c(:,2)=-der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
-            c(:,3)= der_corr(:,1)*R_TWO*&
-                    Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
-           
-            c(:,4)=Q_Sin_Theta_r(:,It)**2*Q_Sin_Theta_s(:,It)*sin_delta_phi(1)
+            c(:,1)= - der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
+            c(:,2)= - der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
+            IF (I_der_F2 == I_der_F1) THEN
+                c(:,3)= - der_corr(:,1)*R_TWO*&
+                        Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
+               
+                c(:,4)= Q_Sin_Theta_r(:,It)*&
+                        Q_Sin_Theta_s(:,It)**2*sin_delta_phi(1)
 
-            c(:,5)=Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
-
+                c(:,5)=Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
+            ENDIF
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
             F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
@@ -508,19 +526,22 @@ CONTAINS
 
             F(:,2)=F(:,2)*c(:,2)
 
-            F(:,3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(3), TABLE)
+            IF (I_der_F2 == I_der_F1) THEN
+                F(:,3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(3), TABLE)
 
 
-            F(:,4)=CALCULATE_FUNC_BY_TABLE_3(II,a,FT(4), TABLE)
-            F(:,4)=F(:,4)*c(:,5)
-
+                F(:,4)=CALCULATE_FUNC_BY_TABLE_3(II,a,FT(4), TABLE)
+                F(:,4)=F(:,4)*c(:,5)
+            ENDIF
             S(1)=S(1)+SUM(F(:,1)*W(:,It))
             S(2)=S(2)+SUM(F(:,2)*W(:,It))
             
-            S(3)=S(3)+SUM(F(:,3)*W(:,It)*c(:,3))
-            S(4)=S(4)+SUM(F(:,3)*W(:,It)*c(:,4))
+            IF (I_der_F2 == I_der_F1) THEN
+                S(3)=S(3)+SUM(F(:,3)*W(:,It)*c(:,3))
+                S(4)=S(4)+SUM(F(:,3)*W(:,It)*c(:,4))
 
-            S(5)=S(5)+SUM(F(:,4)*W(:,It))
+                S(5)=S(5)+SUM(F(:,4)*W(:,It))
+            ENDIF
         ENDDO
         RES=S
 #ifdef corr            
@@ -532,15 +553,15 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_THETA_THETA_MATCH_THETA(FT,TABLE,sin_delta_phi, theta_s,&
-            theta_r, Ktheta, WN_theta, TrigMult, I_der_F1, I_der_F2, I_src, I_recv) RESULT(RES)
+             Ktheta, WN_theta, TrigMult, I_der_F1, I_der_F2, I_src) RESULT(RES)
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
-        REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2), theta_r(2)
+        REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_der_F1, I_der_F2
-        INTEGER,INTENT(IN):: I_src, I_recv
+        INTEGER,INTENT(IN):: I_src
         
         COMPLEX(DP)::RES(SIZE(FT)+1)
 
@@ -555,10 +576,9 @@ CONTAINS
         REAL(DP)::der_corr(Ktheta,2)
         COMPLEX(DP)::F(Ktheta, SIZE(FT))
         COMPLEX(DP) ::S(SIZE(FT)+1)
-        INTEGER :: Itheta_s, II(Ktheta)
-        INTEGER :: K, It
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It
         REAL(DP)::theta_tmp(2),ALPHA(2)
-        REAL(DP) ::time1
         RES=C_ZERO
         S=C_ZERO
 
@@ -596,18 +616,18 @@ CONTAINS
                 sin_delta_phi(2)
 
 
-            c(:,1)=-der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
-            c(:,2)=-der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
+            c(:,1) = - der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
+            c(:,2) = - der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
 
-            c(:,3)=der_corr(:,1)*R_TWO*&
+            c(:,3) = - der_corr(:,1)*R_TWO*&
                     Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
            
-            c(:,4)=Q_Sin_Theta_r(:,It)**2*&
-                Q_Sin_Theta_s(:,It)*sin_delta_phi(1)
+            c(:,4) = Q_Sin_Theta_r(:,It)*&
+                    Q_Sin_Theta_s(:,It)**2*sin_delta_phi(1)
 
 
 
-            c(:,5)=Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
+            c(:,5) = Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
 
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
             min_x(6)=MIN(min_x(6),MINVAL(a))
@@ -663,9 +683,9 @@ CONTAINS
         COMPLEX(DP)::F(Ktheta, 2, 2,SIZE(FT))
         COMPLEX(DP)::F0(Ktheta,SIZE(FT))
         COMPLEX(DP) ::S(SIZE(FT))
-        INTEGER :: Iphi_s,Itheta_s, II(Ktheta,2,2)
-        INTEGER :: Ip1,Ip2,K, It
-        REAL(DP)::theta_tmp(2),ALPHA(2,2)
+        INTEGER ::  II(Ktheta,2,2)
+        INTEGER :: Ip1, Ip2, It
+        REAL(DP)::theta_tmp(2), ALPHA(2,2)
         RES=C_ZERO
         S=C_ZERO
         DO Ip1=1,2
@@ -673,7 +693,7 @@ CONTAINS
                 ALPHA(Ip2,Ip1)=SIN (ABS((phi_s(Ip2)-phi_r(Ip1)))/R_TWO)
             ENDDO
         ENDDO
-        IF ( ALL(theta_r==theta_s) ) THEN  
+        IF ( I_src == I_recv) THEN  
             CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
                 ThetaNs, ThetaNr, W)
             theta_tmp=theta_s
@@ -756,17 +776,15 @@ CONTAINS
 #undef corr
 #endif
     ENDFUNCTION
+
     PURE FUNCTION GET_POSITION_3(x,TABLE) RESULT(RES)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER::RES(SIZE(x))
-        INTEGER:: I
-        INTEGER:: J, J1(1)
-        REAL(DP) ::y, ly,y1,y2, s1, v
         RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
     ENDFUNCTION
-#define fast
-#ifdef fast
+
+#ifdef calc_by_monoms
     FUNCTION CALCULATE_FUNC_BY_TABLE_3(II, x, FT, TABLE) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
@@ -774,8 +792,7 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         COMPLEX(DP)::RES(SIZE(x))
         INTEGER:: I
-        INTEGER:: J, J1(1)
-        REAL(DP) ::y, ly,y1,y2, v, s1
+        REAL(DP) ::y
         DO I=1,SIZE(II)
             y=R_TWO*x(I)**2
             RES(I)=POL_HORNER3(FT%F_cos(:,II(I)),y)
@@ -789,8 +806,7 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         COMPLEX(DP)::RES(SIZE(x))
         INTEGER:: I
-        INTEGER:: J, J1(1)
-        REAL(DP) ::y, ly,y1,y2, v, s1
+        REAL(DP) ::y
         DO I=1,SIZE(II)
             y=R_TWO*x(I)**2
             RES(I)=POL_HORNER2(FT%F_cos_der(:,II(I)),y)
