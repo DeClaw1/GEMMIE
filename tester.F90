@@ -15,52 +15,19 @@ PROGRAM TEST
     USE LOGGER_MODULE
     USE IO_UTILITIES
     IMPLICIT NONE
-    INTEGER,PARAMETER::N=50000
-    INTEGER,PARAMETER::NP=10000
-
-    INTEGER,PARAMETER::Ngauss=8
 
 
     REAL(DP),ALLOCATABLE::r(:),sigma(:),freqs(:)
     TYPE(FSON_VALUE), POINTER :: input_data
-    INTEGER::I,J,I1
-    COMPLEX(DP)::C(4,5),D(4),Rl1,Rl2,a0(2),a(2),b(2),a1(2),a2(2),a3(2),b1(2),b2(2)
-    COMPLEX(DP)::a_bkg(2),b_bkg(2),K_bkg(2),AA,AA1
-    REAL(DP)::C0(1:N-10,0:2),t,tt(0:NP),tt1(0:NP),XX(0:Np,2)
-    REAL(DP)::C1(0:N-9,0:2),P0(0:NP,2),P1(0:NP,2),P2(0:NP,2)
-    REAL(DP)::B_2d(1:N-10),B_3d(1:N-10),B_4d(1:N-10),C_2d(1:N-10)
-    REAL(DP)::phi_s(2),phi_r(2),theta_s(2),theta_r(2)
-    REAL(DP)::COLLOC_COEFFS(12,0:N-10)
-    REAL(DP)::MC(N-10,0:5),x1,x2,x,dx,M
-    REAL(DP),ALLOCATABLE::YY(:)
-    COMPLEX(DP)::MM3(0:3),MM4(0:4),MM5(0:5),GpA,ST(3)
-    COMPLEX(DP)::SS0(0:2),Q0,Q1,SS1(0:2),F0(0:NP,2),FF,F(1:N),Q2(3),Q4(3),DF0(0:Np)
-    COMPLEX(DP)::Gp1(1:N-10),GG(1:N-10,4)
-    COMPLEX(DP)::Gp2(1:N-10)
-    COMPLEX(DP)::Gt1(1:N-10),G3(1:N-10),G4(1:N-10),tmp
-    COMPLEX(DP),ALLOCATABLE::Gtt(:,:)
-    COMPLEX(DP)::tmp1,tmp2,tmp3
+    INTEGER::I 
     TYPE(BACKGROUND_TYPE)::BKG
     TYPE(RADIAL_ANOMALY_TYPE)::Anomaly
     TYPE(ANOMALY_SHAPE_TYPE)::Anomaly_Shape
-    TYPE(CELL_RECV_TRIG_DATA)::CR
-    INTEGER::NNN
 
-    TYPE (NODES_WEIGHTS_PHI_TYPE)::WN_phi
-    TYPE (NODES_WEIGHTS_THETA_TYPE)::WN_theta
-    REAL(DP),ALLOCATABLE::thetas(:)
 
     TYPE (COMPUTATIONAL_PARAMETERS_TYPE),ALLOCATABLE :: cpt(:)
-    TYPE (GRID_TRIGONOMETRY) :: GRID
-    INTEGER::Nphi,Ntheta
-    INTEGER,ALLOCATABLE::INTERVALS(:,:,:)
-    REAL(DP)::g,dds, dd0, dd1, msin, dphi
-    REAL(DP), ALLOCATABLE :: dist(:,:,:)
     COMPLEX(DP), ALLOCATABLE::A2A(:,:,:)
-    REAL(DP),ALLOCATABLE::r3(:)
     TYPE (OPERATOR_A2A) ::IE_OP
-    INTEGER::CC(3)
-    REAL(DP):: storage
     CHARACTER(len=4096)::input_file
     REAL(DP):: Earth_Radius
     CALL INITTIMER
@@ -84,50 +51,16 @@ PROGRAM TEST
 
     CALL CALCULATE_BKG(R_TWO*PI*freqs(1), cpt(1)%Nterms, BKG)
     CALL LOGGER("PREPARE BKG")
-    Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,5)
+    Anomaly=CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg)
     CALL LOGGER("PREPARE ANOMALY")
 
-    Ntheta=Anomaly_Shape%Ntheta
-    Nphi=Anomaly_Shape%Nphi/2
-    ALLOCATE(thetas(0:Ntheta))
-    thetas=Anomaly_Shape%thetas
-    dphi=Anomaly_Shape%dphi
-    WN_phi=PREPARE_PHI_WEIGHTS_NODES(dphi,0,Nphi-1,32,10)
-    WN_theta=PREPARE_THETA_WEIGHTS_NODES(thetas,0,Nphi-1,0,Ntheta-1,32,10)
-    GRID=LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi)
-    ALLOCATE(INTERVALS(Ntheta,Ntheta,Nphi))
-    ALLOCATE(dist(Ntheta,Ntheta,Nphi))
     CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
     !CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC ,dist) 
 
-    ASSOCIATE(z=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z2,&
-            &s=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%s,&
-            &Rj1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rj1,&
-            &Rj2=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rj2,&
-            &Rh1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rh1,&
-            &Rh2=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%Rh2,&
-            &z1=>Anomaly%Layers(Anomaly%Nr)%Spherical_Layer%z1,&
-            &kappa_j=>Anomaly%Layers(Anomaly%Nr)%kappa_j,&
-            &kappa_h=>Anomaly%Layers(Anomaly%Nr)%kappa_h,&
-            &r0=>bkg%Layers(bkg%Nl-1)%r2,&
-            &sigma1=>bkg%Layers(bkg%Nl-1)%c_sigma)
 
         CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,cpt(1)%Ns,cpt(1)%Nr, cpt(1)%Nterms, IE_OP)
         CALL LOGGER("PREPARE A2A")
-        GpA=G_LAT_P_ASSYMPTOTIC(r0,s,sigma1)
-
-!#define validate_g0
-#ifdef validate_g0
-        CALL VALIDATE_BY_G0(TF(2),PI/180.0_DP*105,PI/180.0_DP*45,R_ZERO)
-!        CALL VALIDATE_BY_G0(TF(1),PI/4,R_ZERO,R_ZERO)
-!        STOP
-#endif
-
-        dx=(R_ONE)/NP
-
-
-        tmp3=0
-        ALLOCATE(A2A(Ntheta,Ntheta,Nphi))
+        ALLOCATE(A2A(Anomaly_Shape%Ntheta, Anomaly_Shape%Ntheta, Anomaly_Shape%Nphi))
         A2A=C_ZERO
         
         CALL LOGGER_ERROR("TEST TIME")
@@ -144,75 +77,19 @@ PROGRAM TEST
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,4,:), "G_THETA_R_T4.bin")
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,5,:), "G_PHI_R_T4.bin")
         CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,6,:), "G_R_R_T4.bin")
-       PRINT*, min_x
-       PRINT*, COUNTER2
-       PRINT*, timers
-       PRINT*, timers/COUNTER2
-       PRINT*, N_FUNC, timer(1:6)
+       !PRINT*, min_x
+       !PRINT*, COUNTER2
+       !PRINT*, timers
+       !PRINT*, timers/COUNTER2
+       !PRINT*, N_FUNC, timer(1:6)
+
+       PRINT*, SUM(TC%T)
+       DO I=1,180
+           PRINT*, I, TC(I)%T/SUM(TC%T)
+       ENDDO
      !   DO I=1,179
      !       PRINT , '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
      !   ENDDO
-
-
-        STOP
-!#define dump_txt
-#ifdef dump_txt
-        DO J=20, 80!GRID%Nphi
-            DO I1=45, 45!1,GRID%Ntheta
-                DO I=45, 45!GRID%Ntheta
-                    PRINT '(8ES12.2E3)', (I-0.5)*dphi, (J-0.5)*dphi,&
-                        IE_OP%G(1,1,I,I1,1,J), A2A(I,I1,J), ABS(IE_OP%G(1,1,I,I1,1,J)/A2A(I,I1,J)-R_ONE)
-                ENDDO
-            ENDDO
-        ENDDO
-#endif
-
- !       PRINT*, dphi, anomaly_shape%dphi
-!#define TERM_WISE
-#ifdef TERM_WISE
-        M=R_ZERO
-        t=anomaly_shape%dphi
-        phi_r=[R_ZERO,t]
-        PRINT*,"%AA",GpA/PI4
-        DO I1=45, 45
-            theta_r(1)=I1*t
-            theta_r(2)=I1*t+t
-            DO I=0, 179, 1
-                DO J=0, 179, 1
-                    theta_s(1)=I*t
-                    theta_s(2)=I*t+t
-                    phi_s(1)=t*J
-                    phi_s(2)=t*J+t
-
-            !        IF (INTERVALS(I+1,I1+1,J+1)==0) THEN
-                        CR=LOAD_CELL_RECV_TRIG_DATA(SUM(theta_r)*R_HALF,SUM(phi_r)*R_HALF,&
-                            &theta_s(1),theta_s(2),phi_s(1),phi_s(2))
-                        CALL COMPUTE_ALL_INTEGRALS(N-10,CR,R_ONE,R_ZERO,COLLOC_COEFFS)
-
-                        tmp1=C_ZERO
-                        tmp1=SUM(Gp1*(COLLOC_COEFFS(2,1:)-COLLOC_COEFFS(3,1:)))
-                        tmp1=tmp1+SUM(Gt1*COLLOC_COEFFS(1,1:))
-                        tmp3=GpA/PI4*INTEGRATE_G_PP_LOG(dphi*R_HALF,&
-                                &SUM(theta_r)*R_HALF,phi_s,theta_s,32)
-                        tmp1=tmp1+tmp3             
-                      !  IF ( ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE) > 1d-2 ) THEN
-                       !     PRINT*, I,I1,J, tmp1, A2A(I+1,I1+1,J+1), ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
-!                            STOP
-                      !  ELSE
-                            M=MAX(M,ABS(IE_OP%G(1,1,I+1,I1+1,1,J+1)/tmp1-C_ONE))
-                            !PRINT*, I, I1, J, dist(I+1,I1+1,J+1), tmp1 , A2A(I+1,I1+1,J+1),  ABS(A2A(I+1,I1+1,J+1)/tmp1-C_ONE)
-                            PRINT '(6ES20.10E3)',  dist(I+1,I1+1,J+1), tmp1 , IE_OP%G(1,1,I+1,I1+1,1,J+1),&
-                                    &  ABS(IE_OP%G(1,1,I+1,I1+1,1,J+1)/tmp1-C_ONE)
-                      !  ENDIF
-             !       ENDIF        
-                ENDDO
-            ENDDO
-        ENDDO
-        CALL PRINT_CALC_NUMBER("MAX DIFF: ", M)
-        CALL LOGGER("DONE")
-        STOP
-#endif 
-    ENDASSOCIATE
 
     CALL LOGGER("MAALI")    
 ENDPROGRAM

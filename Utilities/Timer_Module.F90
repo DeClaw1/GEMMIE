@@ -25,8 +25,18 @@ MODULE TIMER_MODULE
     REAL(TIME_P)::StartTime
     INTEGER(KIND8)::StartCount
     INTEGER(KIND8)::CountRate
+
+    TYPE :: TIMER_COUNTER
+        INTEGER :: N=0
+        REAL(MAIN_P) :: T=0
+        REAL(TIME_P) :: last_time=-1
+    ENDTYPE
+
     PUBLIC:: InitTimer, GetTime
     PUBLIC::TIME_P
+
+    PUBLIC :: TIMER_COUNTER
+    PUBLIC :: START_TIMER, STOP_TIMER
 CONTAINS
 #ifndef MPI_TIMER
     SUBROUTINE InitTimer
@@ -52,10 +62,22 @@ CONTAINS
         t=t1/CountRate
     ENDFUNCTION
 #else
-    FUNCTION GetTime() RESULT(t)
+     FUNCTION GetTime() RESULT(t)
         USE MPI_MODULE
         REAL(MAIN_P)::t
         t=MPI_Wtime()
     ENDFUNCTION
 #endif
+
+   SUBROUTINE START_TIMER(TC)
+        TYPE(TIMER_COUNTER), INTENT(INOUT) :: TC
+        TC%N=TC%N+1
+        TC%last_time=GetTime()
+    ENDSUBROUTINE
+
+    SUBROUTINE STOP_TIMER(TC)
+        TYPE(TIMER_COUNTER), INTENT(INOUT) :: TC
+        TC%T=TC%T+GetTime()-TC%last_time
+        TC%last_time=0
+    ENDSUBROUTINE
 END MODULE 

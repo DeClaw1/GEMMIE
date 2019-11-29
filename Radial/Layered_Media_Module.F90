@@ -6,7 +6,11 @@ MODULE  LAYERED_MEDIA_MODULE
     USE MODIFIED_FUNCTIONS_MODULE
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
+    
     IMPLICIT NONE
+
+    PRIVATE
+
     REAL(DP), PARAMETER :: MU0=4.0_DP*PI*1E-7_DP
     REAL(DP),PARAMETER::EPS0=1.0_DP/(MU0*299792458*299792458)
     REAL(DP),PARAMETER::AIR_CONDUCTIVITY=1e-12_DP
@@ -23,7 +27,9 @@ MODULE  LAYERED_MEDIA_MODULE
         MODULE PROCEDURE CALCULATE_NEXT_A_VEC
     ENDINTERFACE
 
-
+    PUBLIC :: PREPARE_BACKGROUND
+    PUBLIC :: CALCULATE_BKG
+    PUBLIC :: CREATE_RADIAL_ANOMALY
 CONTAINS
 
     SUBROUTINE MERGE_RAD_GRIDS(r1,r2,r3)
@@ -82,12 +88,6 @@ CONTAINS
         ENDFUNCTION
     ENDSUBROUTINE
 
-    SUBROUTINE SET_ANOMALOUS_SIGMA(sigma,BKG)
-        REAL(DP), INTENT(IN)::  sigma(:)
-        TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
-        BKG%sigma(BKG%anomaly_borders(1):&
-                BKG%anomaly_borders(2))=sigma
-    ENDSUBROUTINE
 
 !#define old_c_bkg
 #ifdef old_c_bkg
@@ -126,123 +126,14 @@ CONTAINS
         BKG%N=N    
     ENDSUBROUTINE
 #endif
-    FUNCTION CREATE_BACKGROUND(r,sigma,w,N) RESULT(RES)
-        REAL(DP),INTENT(IN)::r(1:),sigma(0:)
-        REAL(DP),INTENT(IN)::w
-        INTEGER,INTENT(IN)::N
-        TYPE(BACKGROUND_TYPE)::RES
-        INTEGER::Nl,I
-        Nl=SIZE(sigma)
-        ALLOCATE(RES%Layers(0:Nl))
-        RES%Nl=Nl
-        RES%Layers(0)=CREATE_SPHERICAL_LAYER(R_ZERO,r(1),sigma(0),w,N)
-        DO I=1,Nl-1
-            RES%Layers(I)=CREATE_SPHERICAL_LAYER(r(I),r(I+1),sigma(I),w,N)
-        ENDDO
-        RES%Layers(Nl)=CREATE_SPHERICAL_LAYER(r(Nl),-R_ONE,R_ZERO,w,N)
-    ENDFUNCTION
 
-#ifdef old_c_bkg
-    FUNCTION CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,M) RESULT(Anomaly)
+
+    FUNCTION CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg) RESULT(Anomaly)
         TYPE(ANOMALY_SHAPE_TYPE),INTENT(IN)::Anomaly_Shape
         TYPE(BACKGROUND_TYPE),INTENT(IN)::bkg
-        INTEGER,INTENT(IN)::M
-        TYPE(RADIAL_ANOMALY_TYPE)::Anomaly
-        INTEGER::I,J
-        ASSOCIATE(Nr=>Anomaly_Shape%Nr,Ar=>Anomaly_Shape%r,N=>bkg%Layers(&
-                    &bkg%anomaly_borders(1))%N-M)
-            Anomaly%Nr=Nr
-            ALLOCATE(Anomaly%r(Nr+1))
-            ALLOCATE(Anomaly%Layers(Nr))
-            Anomaly%r=Ar
-            Anomaly%Layers(:)%Spherical_Layer=CREATE_ANOMALOUS_LAYERS(Ar,bkg)
-            DO I=1,Nr
-                ASSOCIATE(Layer=>Anomaly%Layers(I))
-                    !            ALLOCATE(Layer%Qj1(0:N,0:M))
-                    !            ALLOCATE(Layer%Qj2(0:N,0:M))
-                    !            ALLOCATE(Layer%Qh1(0:N,0:M))
-                    !            ALLOCATE(Layer%Qh2(0:N,0:M))
-                    ALLOCATE(Layer%Muj(0:N))
-                    ALLOCATE(Layer%Muh(0:N))
-                    ALLOCATE(Layer%sn(0:N))
-
-                    ALLOCATE(Layer%Kappa_j(0:N))
-                    ALLOCATE(Layer%Kappa_h(0:N))
-
-                    ASSOCIATE(Rj1=>Layer%Spherical_Layer%Rj1,Rh1=>Layer%Spherical_Layer%Rh1,&
-                                &Rj2=>Layer%Spherical_Layer%Rj2,Rh2=>Layer%Spherical_Layer%Rh2,&
-                                &Qj1=>Layer%Qj1,Qh1=>Layer%Qh1,&
-                                &Qj2=>Layer%Qj2,Qh2=>Layer%Qh2,&
-                                &Muj=>Layer%Muj,Muh=>Layer%Muh,&
-                                &z1=>Layer%Spherical_Layer%z1,&
-                                &z2=>Layer%Spherical_Layer%z2,&
-                                &s=>Layer%Spherical_Layer%s,&
-                                &sn=>Layer%sn)
-
-
-                        !                Qj1=GENERATE_SP_BESSEL_INTEGRALS_MODIFIED(z1,Rj1,N,M)
-                        !                Qj2=GENERATE_SP_BESSEL_INTEGRALS_MODIFIED(z2,Rj2,N,M)
-                        !                Qh1=GENERATE_SP_HANKEL_INTEGRALS_MODIFIED(z1,Rh1,N,M)
-                        !                Qh2=GENERATE_SP_HANKEL_INTEGRALS_MODIFIED(z2,Rh2,N,M)
-
-                        Muj=SP_BESSEL_MU(z2,s,Rj1,Rj2,N)
-                        Muh=SP_HANKEL_MU(z2,s,Rh1,Rh2,N)
-                        sn(0)=R_ONE
-                        DO J=1,N
-                            sn(J)=sn(J-1)*(R_ONE-s)
-                        ENDDO
-                        Layer%Kappa_j=(C_ONE+Muj*z2*z2)*sn
-                        Layer%Kappa_h=(C_ONE+Muh*z2*z2)*sn*sn(1)
-                    ENDASSOCIATE
-                ENDASSOCIATE
-            ENDDO
-        ENDASSOCIATE
-    ENDFUNCTION
-
-
-    FUNCTION CREATE_ANOMALOUS_LAYERS(r,bkg) RESULT(RES)
-        REAL(DP),INTENT(IN)::r(1:)
-        TYPE(BACKGROUND_TYPE),INTENT(IN)::bkg
-        TYPE(SPHERICAL_LAYER_TYPE)::RES(SIZE(r)-1)
-        INTEGER::I,Nr
-        REAL(DP)::sg
-        Nr=SIZE(r)-1
-        ASSOCIATE(w=>bkg%Layers(1)%omega,N=>bkg%Layers(&
-                    &bkg%anomaly_borders(1))%N)
-            sg=GET_SIGMA(bkg%Layers,(r(1)+r(2))/R_TWO)
-            RES(1)=CREATE_SPHERICAL_LAYER2(r(1),r(2),sg,w,N)
-            DO I=2,Nr
-                sg=GET_SIGMA(bkg%Layers,(r(I)+r(I+1))/R_TWO)
-                RES(I)=CREATE_SPHERICAL_LAYER2(r(I),r(I+1),sg,w,N)
-            ENDDO
-        ENDASSOCIATE
-    CONTAINS
-
-        FUNCTION    GET_SIGMA(Layers,r) RESULT(RES)
-            TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layers(0:)
-            REAL(DP),INTENT(IN)::r
-            REAL(DP)::RES
-            INTEGER::I,N
-            N=SIZE(Layers)-1
-            DO I=0,N
-                IF (r<Layers(I)%r2) THEN
-                    RES=Layers(I)%sigma
-                    RETURN
-                ENDIF
-            ENDDO
-            RES=-R_ONE
-        ENDFUNCTION
-    ENDFUNCTION
-#else
-
-    FUNCTION CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg,M) RESULT(Anomaly)
-        TYPE(ANOMALY_SHAPE_TYPE),INTENT(IN)::Anomaly_Shape
-        TYPE(BACKGROUND_TYPE),INTENT(IN)::bkg
-        INTEGER,INTENT(IN)::M
         TYPE(RADIAL_ANOMALY_TYPE)::Anomaly
         COMPLEX(DP)::Muj(0:Bkg%N),Muh(0:Bkg%N)
         INTEGER::I,J,Nr,N, Jn
-        REAL(DP)::w
         COMPLEX(DP)::ab(2)
         Nr=Anomaly_Shape%Nr
         Anomaly%Nr=Nr
@@ -323,7 +214,7 @@ CONTAINS
         ENDDO
         
     ENDFUNCTION
-#endif
+
 #define old_bkg
 
     SUBROUTINE PREPARE_SPHERICAL_LAYER(r1,r2,sigma,w,layer)
@@ -344,115 +235,12 @@ CONTAINS
         layer%N=-2
     ENDSUBROUTINE
 
-    FUNCTION CREATE_SPHERICAL_LAYER(r1,r2,sigma,w,N) RESULT(RES)
-        REAL(DP),INTENT(IN)::r1,r2,sigma
-        REAL(DP),INTENT(IN)::w
-        INTEGER,INTENT(IN)::N
-        TYPE(SPHERICAL_LAYER_TYPE)::RES
-        INTEGER::I
-        REAL(DP)::s2
-        COMPLEX(DP)::A
-        RES%r1=r1
-        RES%r2=r2
-        RES%s=R_ONE-r1/r2
-        RES%sigma=sigma
-        RES%omega=w
-        RES%c_sigma=sigma-C_IONE*w*EPS0
-        RES%iwm=C_IONE*w*MU0
-        RES%k2=C_IONE*w*MU0*sigma
-        RES%k=SQRT(C_IONE*w*MU0*sigma)
-        RES%z1=RES%k*r1
-        RES%z2=RES%k*r2
-        RES%N=N
-#ifdef old_bkg
-        ALLOCATE(RES%Rj1(0:N),RES%Rj2(0:N))
-        ALLOCATE(RES%Rh1(0:N),RES%Rh2(0:N))
-        ALLOCATE(RES%Kappa(0:N))
-        ASSOCIATE(    z1=>RES%z1,&
-                    &    z2=>RES%z2,&
-                    &    Rj1=>RES%Rj1,Rj2=>RES%Rj2,&
-                    &    Rh1=>RES%Rh1,Rh2=>RES%Rh2,&
-                    &    Kappa=>RES%Kappa,s=>RES%s&
-                    &)
-            Kappa=C_ZERO
-            IF (r1>R_ZERO .AND. r2>R_ZERO) THEN
-                Rj1=GENERATE_SP_BESSEL_RATIO_NRM(z1,N)
-                Rj2=GENERATE_SP_BESSEL_RATIO_NRM(z2,N)
-                Rh1=GENERATE_SP_HANKEL_RATIO_NRM(z1,N)
-                Rh2=GENERATE_SP_HANKEL_RATIO_NRM(z2,N)
-                Kappa(0)=INIT_KAPPA(z2,s)
-                s2=(R_ONE-s)**2
-                IF (ABS(Kappa(0)) > TINY(R_ONE)) THEN
-                    DO I=0,N-1
-                        A=Rj1(I)*Rh2(I)/Rj2(I)/Rh1(I)*s2
-                        
-                        IF (CATCH_ERROR(Kappa(I),A)) EXIT
-
-                        Kappa(I+1)=Kappa(I)*A
-                    ENDDO
-                ENDIF
-            ELSEIF (r2<=R_ZERO) THEN
-                Rj1=GENERATE_SP_BESSEL_RATIO_NRM(z1,N)
-                DEALLOCATE(RES%Rj2)
-                Rh1=GENERATE_SP_HANKEL_RATIO_NRM(z1,N)
-                DEALLOCATE(RES%Rh2)
-                Kappa=C_ZERO
-            ELSE
-                DEALLOCATE(RES%Rj1)
-                Rj2=GENERATE_SP_BESSEL_RATIO_NRM(z2,N)
-                DEALLOCATE(RES%Rh1)
-                Rh2=GENERATE_SP_HANKEL_RATIO_NRM(z2,N)
-                Kappa=C_ZERO
-            ENDIF
-        ENDASSOCIATE
-#else 
-        !    CALL PREPARE_RATIOS(RES)
-#endif
-    CONTAINS
-        FUNCTION INIT_KAPPA(z,s) RESULT(RES)
-            COMPLEX(DP),INTENT(IN)::z
-            REAL(DP),INTENT(IN)::s
-            COMPLEX(DP)::RES
-            REAL(DP),PARAMETER::Z_ABS_THRESHOLD=ACCURACY**0.2_DP
-            COMPLEX(DP)::ES,EE,ES1
-            IF (ABS(z)<Z_ABS_THRESHOLD) THEN
-                RES=(z*(z*(z*(s*(s**2*((15.0_DP-6.0_DP*s)*s-10.0_DP)+1.0_DP)*z&
-                        &+s**2*(s*(15.0_DP*C_IONE*s-30.0_DP*C_IONE)+15.0_DP*C_IONE))&
-                        &+s*(s*(30.0_DP*s-45.0_DP)+15.0_DP))&
-                        &+s*(45.0_DP*C_IONE-45.0_DP*C_IONE*s))-&
-                        &45.0_DP*s+45.0_DP)/45.0_DP
-            ELSE
-                EE=EXP_Z(C_IONE*z*C_TWO)
-                ES=EXP_Z(C_IONE*z*s*C_TWO)
-                IF  (ABS(EE)<ACCURACY) THEN
-                    RES=EE-ES
-                ELSE
-                    RES=(EE-ES)/(EE-C_ONE)
-                ENDIF
-            ENDIF
-        ENDFUNCTION
-
-        FUNCTION CATCH_ERROR(Kappa,A) RESULT(RES)
-            COMPLEX(DP), INTENT(IN):: Kappa, A
-            LOGICAL :: RES
-            REAL(DP) :: C1,C2
-            RES=.TRUE.
-            C1=ABS(REAL(Kappa))+ABS(AIMAG(Kappa))
-            C2=ABS(REAL(A))+ABS(AIMAG(A))
-            IF (C2<=R_TWO*TINY(R_ONE)) RETURN
-            IF (C1<=TINY(R_ONE)/C2) RETURN             
-            RES=.FALSE.
-        ENDFUNCTION
-    ENDFUNCTION
 
     FUNCTION CREATE_SPHERICAL_LAYER2(r1,r2,sigma,w,N) RESULT(RES)
         REAL(DP),INTENT(IN)::r1,r2,sigma
         REAL(DP),INTENT(IN)::w
         INTEGER,INTENT(IN)::N
         TYPE(SPHERICAL_LAYER_TYPE)::RES
-        INTEGER::I
-        REAL(DP)::s2
-        COMPLEX(DP)::A
         RES%r1=r1
         RES%r2=r2
         RES%s=R_ONE-r1/r2
@@ -527,7 +315,7 @@ CONTAINS
             REAL(DP),INTENT(IN)::s
             COMPLEX(DP)::RES
             REAL(DP),PARAMETER::Z_ABS_THRESHOLD=ACCURACY**0.2_DP
-            COMPLEX(DP)::ES,EE,ES1
+            COMPLEX(DP)::ES, EE 
             IF (ABS(z)<Z_ABS_THRESHOLD) THEN
                 RES=(z*(z*(z*(s*(s**2*((15.0_DP-6.0_DP*s)*s-10.0_DP)+1.0_DP)*z&
                         &+s**2*(s*(15.0_DP*C_IONE*s-30.0_DP*C_IONE)+15.0_DP*C_IONE))&
@@ -546,33 +334,6 @@ CONTAINS
         ENDFUNCTION
     ENDSUBROUTINE
 
-    FUNCTION CALCULATE_A_FOR_BKG(Layers,l,n) RESULT(RES)
-        TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layers(0:)
-        INTEGER,INTENT(IN)::n,l
-        COMPLEX(DP)::RES(2)
-        COMPLEX(DP)::a(2)
-        INTEGER::I,Nl
-        Nl=SIZE(Layers)-1
-        a=C_ZERO
-        DO I=Nl-1,l,-1
-            a=CALCULATE_NEXT_A(a,Layers(I:I+1),I,n)
-        ENDDO
-        RES=a
-    ENDFUNCTION
-
-    FUNCTION CALCULATE_A_FOR_ANOMALY(BKG,n) RESULT(RES)
-        TYPE(BACKGROUND_TYPE)::BKG
-        INTEGER,INTENT(IN)::n
-        COMPLEX(DP)::RES(2,BKG%anomaly_borders(1):BKG%anomaly_borders(2))
-        COMPLEX(DP)::a(2)
-        INTEGER::I,Nl
-        a=BKG%a_bkg(:,n)
-        DO I=BKG%anomaly_borders(2),BKG%anomaly_borders(1),-1
-            a=CALCULATE_NEXT_A(a,BKG%Layers(I:I+1),I,n)
-            RES(:,I)=a
-        ENDDO
-
-    ENDFUNCTION
     FUNCTION CALCULATE_A_AT_LAYER(Layers,l,N) RESULT(RES)
         TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layers(0:)
         INTEGER,INTENT(IN)::l,N
@@ -626,7 +387,7 @@ CONTAINS
         TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layers(0:1)
         INTEGER, INTENT(IN)::II(l:l+1)
         COMPLEX(DP)::RES(2)
-        COMPLEX(DP)::sg,u2,z2,C, W0
+        COMPLEX(DP)::sg, z2, W0
         ASSOCIATE(    r=>Layers(II(l))%r2,&
                     &    sigma2=>Layers(II(l+1))%c_sigma,&
                     &    sigma1=>Layers(II(l))%c_sigma,&
@@ -677,35 +438,6 @@ CONTAINS
     ENDFUNCTION
 
 
-
-    FUNCTION CALCULATE_B_FOR_BKG(Layers,l,n) RESULT(RES)
-        TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layers(0:)
-        INTEGER,INTENT(IN)::n,l
-        COMPLEX(DP)::RES(2)
-        COMPLEX(DP)::b(2)
-        INTEGER::I,Nl
-        Nl=SIZE(Layers)-1
-        b=C_ZERO
-        DO I=1,l
-            b=CALCULATE_NEXT_B(b,Layers(I-1:I),I,n)
-        ENDDO
-        RES=b
-    ENDFUNCTION
-
-    FUNCTION CALCULATE_B_FOR_ANOMALY(BKG,n) RESULT(RES)
-        TYPE(BACKGROUND_TYPE)::BKG
-        INTEGER,INTENT(IN)::n
-        COMPLEX(DP)::RES(2,BKG%anomaly_borders(1):BKG%anomaly_borders(2))
-        COMPLEX(DP)::b(2)
-        INTEGER::I,Nl
-        
-        b=BKG%b_bkg(:,n)
-        DO I=BKG%anomaly_borders(1),BKG%anomaly_borders(2)
-            b=CALCULATE_NEXT_B(b,BKG%Layers(I-1:I),I,n)
-            RES(:,I)=b
-        ENDDO
-
-    ENDFUNCTION
 
     FUNCTION CALCULATE_B_AT_LAYER(Layers,l,N) RESULT(RES)
         TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layers(0:)
@@ -759,7 +491,7 @@ CONTAINS
         TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layers(0:1)
         INTEGER,INTENT(IN)::II(l-1:l)
         COMPLEX(DP)::RES(2)
-        COMPLEX(DP)::sg,u2,z2,C, W0
+        COMPLEX(DP)::sg, z2, W0
         ASSOCIATE(    k2=>Layers(II(l))%k2,&
                     &    r=>Layers(II(l))%r2,&
                     &    sigma2=>Layers(II(l))%c_sigma,&

@@ -33,11 +33,57 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_1D
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_2D
     ENDINTERFACE
-    PUBLIC ::  FINALIZE_GEMMIE
-    PUBLIC ::  GATHER_ARRAY
-    PUBLIC ::  MPI_CTL_KIND 
+
+    PUBLIC :: FINALIZE_GEMMIE
+    PUBLIC :: GATHER_ARRAY
+    PUBLIC :: MPI_CTL_KIND 
     PUBLIC :: MPI_POSITION_TYPE
+    PUBLIC :: GET_SUB_ARRAY_INDEXES
+
 CONTAINS
+
+    FUNCTION GET_SUB_ARRAY_INDEXES(Na, Kp, Np) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na, Kp, Np
+        INTEGER:: RES(2)
+        INTEGER :: M, L, M1
+        M=MODULO(Na, Np)
+        M1=Np-M
+        L=(Na-M)/Np
+        IF (Kp <M1) THEN
+            RES(1)=1+Kp*L
+            RES(2)=L+Kp*L
+        ELSE
+            RES(1)=M1*L+(Kp-M1)*(L+1)+1
+            RES(2)=M1*L+(Kp-M1)*(L+1)+1+L
+        ENDIF
+    ENDFUNCTION
+
+    FUNCTION GET_PROCESS_BY_INDEX(Na, I, Np) RESULT(Kp)
+        INTEGER, INTENT(IN) :: Na, I, Np
+        INTEGER:: Kp
+        INTEGER :: M, L, M1, J
+        M=MODULO(Na, Np)
+        M1=Np-M
+        L=(Na-M)/Np
+        IF (I <M1*L) THEN
+            Kp=(I-1)/L
+        ELSE
+            J=I-M1*L
+            Kp=J/(L+1)+M1-1
+        ENDIF
+    ENDFUNCTION
+
+    FUNCTION GET_SUB_ARRAYS_LENGTHS(Na,  Np) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na,  Np
+        INTEGER:: RES(Np)
+        INTEGER :: M, L, M1
+        M=MODULO(Na, Np)
+        M1=Np-M
+        L=(Na-M)/Np
+        RES(1:M1-1)=L
+        RES(M1:)=L+1
+    ENDFUNCTION
+
     SUBROUTINE GATHER_COMPLEX_ARRAY_2D(A,K,N,N1,N2)
         INTEGER, INTENT(IN)::N,K, N1, N2
         COMPLEX(DP),INTENT(INOUT) ::A(K,N)
