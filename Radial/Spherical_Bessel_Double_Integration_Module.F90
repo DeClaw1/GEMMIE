@@ -47,18 +47,16 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 CONTAINS
 
 
-    FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, A, AZZ) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, A, AZZ) RESULT(RES)
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
-        INTEGER, INTENT(IN)::N
+        INTEGER, INTENT(IN)::N(2), Nterms
         COMPLEX(DP), INTENT(OUT), OPTIONAL :: A(G_LAT_P:G_ZZ)
         COMPLEX(DP), INTENT(OUT), OPTIONAL :: AZZ(2)
-        COMPLEX(DP)::RES(1:N, G_LAT_P:G_ZZ)
+        COMPLEX(DP)::RES(1:Nterms, G_LAT_P:G_ZZ)
 
         REAL(DP)::zn, sn, sz
         COMPLEX(DP)::TMP1, TMP2
-        INTEGER::K, I
-        INTEGER::NN(1:N)
-        NN=[(I, I=1, N, 1)]
+        INTEGER::K, I, K1, K2
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
                 &iwm=>Layer%Spherical_Layer%iwm,&
@@ -73,18 +71,21 @@ CONTAINS
             ENDIF
             K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
             RES=C_ZERO
-            DO I=1,K
+            K1=MIN(K, N(2))
+            K2=MAX(K+1,N(1))
+            DO I=N(1), K1
                 RES(I, G_LAT_P)=-INTEGRATION_FOR_SMALL_SN_G_LAT_P_HERMIT(Layer, I)/sigma
                 RES(I, G_LAT_T)=-INTEGRATION_FOR_SMALL_SN_G_LAT_T_HERMIT(Layer, I)*iwm    
                 RES(I, G_LAT_Z)=-INTEGRATION_FOR_SMALL_SN_G_LAT_Z_HERMIT(Layer, I)/sigma    
                 RES(I, G_ZZ)=INTEGRATION_FOR_SMALL_SN_G_ZZ_HERMIT(Layer, I)/sigma    
             ENDDO
-            DO I=K+1, N
+            DO I=K2, N(2)
                 RES(I, G_LAT_P)=-INTEGRATION_FOR_SMALL_KR_G_LAT_P(Layer, I)/sigma    
                 RES(I, G_LAT_T)=-INTEGRATION_FOR_SMALL_KR_G_LAT_T(Layer, I)*iwm    
                 RES(I, G_LAT_Z)=-INTEGRATION_FOR_SMALL_KR_G_LAT_Z(Layer, I)/sigma    
                 RES(I, G_ZZ)=INTEGRATION_FOR_SMALL_KR_G_ZZ(Layer, I)/sigma
             ENDDO
+            
             IF (PRESENT(A)) THEN
                 A(G_LAT_P)=G_LAT_P_ASSYMPTOTIC(r, s, sigma)
                 A(G_ZZ)=G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
@@ -93,7 +94,7 @@ CONTAINS
             ENDIF
 
 #ifndef NON_REMOVE_A
-            DO I=1, N
+            DO I=N(1), N(2)
                 RES(I, G_LAT_P)=RES(I, G_LAT_P)-G_LAT_P_ASSYMPTOTIC(r, s, sigma)
                 RES(I, G_LAT_Z)=RES(I, G_LAT_Z)+G_LAT_P_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
                     I/(I+R_ONE)
@@ -123,30 +124,28 @@ CONTAINS
         INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_ZZ_HERMIT_INC.F90'
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_MATCH_SMOOTH_PART2(bkg, Layer, N, A, AZZ) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART2(bkg, Layer, N, Nterms, A, AZZ) RESULT(RES)
         USE LAYERED_MEDIA_MODULE
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
-        INTEGER, INTENT(IN)::N
+        INTEGER, INTENT(IN)::N(2), Nterms
         COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(G_LAT_P:G_ZZ+5)
         COMPLEX(DP), INTENT(INOUT), OPTIONAL :: AZZ(0:3)
-        COMPLEX(DP)::RES(1:N, 4)
-        COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, 1:N)
-        COMPLEX(DP)::b2(2,1:N)
+        COMPLEX(DP)::RES(1:Nterms, 4)
+        COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, N(1) : N(2))
+!        COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, 1:Nterms)
+!        COMPLEX(DP)::b2(2,1:N)
         COMPLEX(DP) :: sigma3(3)
-        REAL(DP)::tmp
         INTEGER::I
         sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
                 r=>Layer%Spherical_Layer%r2)
-            A0=GET_Q_COEFFS_ALL(z, s, N)
-            tmp=R_ZERO
-            DO I=1, N
+
+            A0 =  GET_Q_COEFFS_ALL(z, s, N)
+            DO I=N(1), N(2)
                 a_bkg=Layer%a_bkg(:,I)
                 b_bkg=Layer%b_bkg(:,I)
-!                A0(:,3,I)=[1,-1,-1,1]*REAL(I)**(-2)
-!                A0(:,4,I)=[1,-1,-1,1]!*REAL(I)**(-2)
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
 #ifndef NON_REMOVE_A
 #ifdef remove_only_pow

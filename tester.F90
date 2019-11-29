@@ -14,6 +14,7 @@ PROGRAM TEST
     USE OPERATORS_MODULE
     USE LOGGER_MODULE
     USE IO_UTILITIES
+    USE MPI_UTILITIES_MODULE
     IMPLICIT NONE
 
 
@@ -30,8 +31,14 @@ PROGRAM TEST
     TYPE (OPERATOR_A2A) ::IE_OP
     CHARACTER(len=4096)::input_file
     REAL(DP):: Earth_Radius
+    INTEGER(MPI_CTL_KIND) ::me
+    CALL INITIALIZE_MPI(me)
     CALL INITTIMER
+#ifdef USE_MPI 
+    CALL INITILIZE_LOGGER(.FALSE., me)
+#else 
     CALL INITILIZE_LOGGER(.FALSE.)
+#endif
 
     CALL PRINT_BUILD_DATA(__TIME__//" "//__DATE__,&
                         &COMPILER_VERSION(),&
@@ -57,8 +64,8 @@ PROGRAM TEST
     CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
     !CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC ,dist) 
 
-
-        CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,cpt(1)%Ns,cpt(1)%Nr, cpt(1)%Nterms, IE_OP)
+ 
+        CALL PREPARE_OPERATOR_A2A(Anomaly_Shape,cpt(1)%Ns,cpt(1)%Nr, cpt(1)%Nterms, MPI_COMM_WORLD, IE_OP)
         CALL LOGGER("PREPARE A2A")
         ALLOCATE(A2A(Anomaly_Shape%Ntheta, Anomaly_Shape%Ntheta, Anomaly_Shape%Nphi))
         A2A=C_ZERO

@@ -43,19 +43,19 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION GET_Q_COEFFS_ALL(z,s,N) RESULT(RES)
+    FUNCTION GET_Q_COEFFS_ALL(z,s, N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
-        INTEGER,INTENT(IN)::N
+        INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::zz(2)
-        COMPLEX(DP)::RES(4,5,1:N)
+        COMPLEX(DP)::RES(4, 5, N(1):N(2))
         INTEGER::K,I
         K=MAX(MIN_N_THRESHOLD,INT(ABS(z/SMALL_KRN_THRESHOLD)))
         RES=C_ZERO
-        DO I=1,K
+        DO I=N(1), MIN(K, N(2))
             RES(:,:,I)=GET_Q_COEFFS_SMALL_SN(z,s,I)
         ENDDO
-        DO I=K+1,N
+        DO I=MAX(K+1, N(1)), N(2)
             RES(:,:,I)=GET_Q_COEFFS_LARGE_N(z,s,I)
         ENDDO
     ENDFUNCTION

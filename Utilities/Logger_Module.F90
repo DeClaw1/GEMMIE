@@ -91,7 +91,7 @@ MODULE LOGGER_MODULE
 CONTAINS
 
 
-#ifdef MPI  
+#ifdef USE_MPI  
     SUBROUTINE INITILIZE_LOGGER(file_log,me,fname)
         INTEGER,INTENT(IN)::me
 #else
@@ -99,7 +99,7 @@ CONTAINS
 #endif
             LOGICAL,INTENT(IN)::file_log
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN),OPTIONAL:: fname
-#ifndef MPI
+#ifndef USE_MPI
             INTEGER,PARAMETER::me=0
 #endif
             INTEGER,DIMENSION(8) :: dt

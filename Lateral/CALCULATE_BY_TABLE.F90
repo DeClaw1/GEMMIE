@@ -41,7 +41,9 @@ MODULE  CALCULATE_BY_TABLE
 
 
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS
 
     PUBLIC :: INTEGRATE_ALONG_PHI_THETA_FUNCTION
 
@@ -261,7 +263,6 @@ CONTAINS
 
     ENDFUNCTION
 
-    !#define corr
 
     FUNCTION INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(FT,TABLE,phi_s,&
             &theta_s, theta_r,Kphi, phi_r) RESULT(RES)
@@ -321,15 +322,6 @@ CONTAINS
             !    time1(2)=GetTime()
             !    timer(5)=timer(5)+time1(2)-time1(1)
 
-#ifdef corr
-            DO It1=0,1
-                F(:, It1, 1)=&
-                    F(:,  It1, 1)+FT(1)%CORR_MULT*(&
-                    LOG_CORR_SIN(PhiNs(:,Ip), PhiNr(:,Ip), ALPHA(It1))&
-                    )
-            ENDDO
-
-#endif
             !   time1(1)=GetTime()
 
             !  timer(6)=timer(6)+time1(1)-time1(2)
@@ -350,21 +342,6 @@ CONTAINS
 
         ENDDO
         RES=S
-        !    timer(2)=timer(2)+GetTime()-time1(3)
-#ifdef corr
-        RES(1)=RES(1)+FT(1)%CORR_MULT*&
-            INTEGRATE_LOG_CORR_SIN(&
-            phi_s(1),  phi_s(2),&
-            phi_tmp(1), phi_tmp(2),ALPHA(0))&
-            *SIN(theta_s(0))
-        RES(1)=RES(1)-FT(1)%CORR_MULT*&
-            INTEGRATE_LOG_CORR_SIN(&
-            phi_s(1),  phi_s(2),&
-            phi_tmp(1), phi_tmp(2),ALPHA(1))&
-            *SIN(theta_s(1))
-#undef corr
-#endif
-        !   timer(1)=timer(1)+GetTime()-time1(3)
     ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_PHI_THETA_FUNCTION(FT,TABLE,phi_r,theta_r,phi_s,theta_s,Kphi,Ktheta) RESULT(RES)
@@ -429,19 +406,108 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(FT,TABLE,sin_delta_phi, theta_s,&
-            theta_r, Ktheta, WN_theta, TrigMult, I_der_F1, I_der_F2,  I_src, I_recv) RESULT(RES)
+            theta_r, Ktheta, WN_theta, TrigMult,  I_src, I_recv) RESULT(RES)
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2), theta_r(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
-        INTEGER,INTENT(IN):: I_der_F1, I_der_F2
         INTEGER,INTENT(IN):: I_src, I_recv
 
         COMPLEX(DP)::RES(SIZE(FT)+1)
 
-        REAL(DP) :: ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
+        REAL(DP) ::  W(Ktheta,Ktheta)
+        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
+        REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+        REAL(DP)::a(Ktheta), c(Ktheta,5)
+        REAL(DP)::der_corr(Ktheta)
+        COMPLEX(DP)::F(Ktheta, SIZE(FT))
+        COMPLEX(DP) ::S(SIZE(FT)+1)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It
+        REAL(DP)::theta_tmp(2)
+        RES=C_ZERO
+        S=C_ZERO
+
+
+        theta_tmp=theta_r
+        DO It=1, WN_theta%Ng_s
+            W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
+            Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
+            Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
+            Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(:,I_src)
+            Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(:,I_recv)
+        ENDDO
+        Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
+        Q_delta_sin=WN_theta%Q_delta_sin(:,:,I_src, I_recv)
+       
+
+        DO It=1, Ktheta
+
+            a= Q_delta_sin2(:,It)+&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            a=SQRT(a)
+
+            der_corr=Q_delta_sin(:,It)/R_TWO+&
+                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+
+
+            c(:,1)= - der_corr*TrigMult(:,It,1)*R_TWO
+            c(:,2)= - der_corr*TrigMult(:,It,2)*R_TWO
+
+            c(:,3)= - der_corr*R_TWO*&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
+
+            c(:,4)= Q_Sin_Theta_r(:,It)*&
+                Q_Sin_Theta_s(:,It)**2*sin_delta_phi(1)
+
+            c(:,5)=Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
+
+            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+
+
+            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
+            F(:,1)=F(:,1)*c(:,1)
+            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(2), TABLE)
+            F(:,2)=F(:,2)*c(:,2)
+            F(:,3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(3), TABLE)
+            F(:,4)=CALCULATE_FUNC_BY_TABLE_3(II,a,FT(4), TABLE)
+            F(:,4)=F(:,4)*c(:,5)
+
+            S(1)=S(1)+SUM(F(:,1)*W(:,It))
+            S(2)=S(2)+SUM(F(:,2)*W(:,It))
+            S(3)=S(3)+SUM(F(:,3)*W(:,It)*c(:,3))
+            S(4)=S(4)+SUM(F(:,3)*W(:,It)*c(:,4))
+            S(5)=S(5)+SUM(F(:,4)*W(:,It))
+
+        ENDDO
+
+        RES=S
+
+    ENDFUNCTION
+
+    FUNCTION INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(FT,TABLE,sin_delta_phi, theta_s,&
+            theta_r, Ktheta, WN_theta, TrigMult,  I_src, I_recv) RESULT(RES)
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2), theta_r(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
+        INTEGER,INTENT(IN):: I_src, I_recv
+
+        COMPLEX(DP)::RES(SIZE(FT)+1)
+
+        REAL(DP) ::  W(Ktheta,Ktheta)
         REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
         REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
@@ -455,17 +521,10 @@ CONTAINS
         INTEGER ::  II(Ktheta)
         INTEGER ::  It
         REAL(DP)::theta_tmp(2)
-#ifdef corr
-        REAL(DP) :: ALPHA
-#endif
         RES=C_ZERO
         S=C_ZERO
-#ifdef corr
-        ALPHA=ABS(sin_delta_phi)
-#endif
 
-        CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2), theta_r(1),&
-            theta_r(2), ThetaNs, ThetaNr, W)
+
         theta_tmp=theta_r
         DO It=1, WN_theta%Ng_s
             W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
@@ -476,11 +535,8 @@ CONTAINS
         ENDDO
         Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
         Q_delta_sin=WN_theta%Q_delta_sin(:,:,I_src, I_recv)
-#ifdef corr
-        IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
-            ALPHA=-R_ONE
-        ENDIF
-#endif
+       
+
         DO It=1, Ktheta
 
             a= Q_delta_sin2(:,It)+&
@@ -498,74 +554,36 @@ CONTAINS
                 sin_delta_phi(2)
 
 
-            c(:,1)= - der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
-            c(:,2)= - der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
-            IF (I_der_F2 == I_der_F1) THEN
-                c(:,3)= - der_corr(:,1)*R_TWO*&
-                        Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
-               
-                c(:,4)= Q_Sin_Theta_r(:,It)*&
-                        Q_Sin_Theta_s(:,It)**2*sin_delta_phi(1)
-
-                c(:,5)=Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
-            ENDIF
-            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
-            min_x(6)=MIN(min_x(6),MINVAL(a))
-            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
-
-
+            c(:,1)= - der_corr(:, 1)*TrigMult(:,It,1)*R_TWO
+            c(:,2)= - der_corr(:, 2)*TrigMult(:,It,2)*R_TWO
             
 
-#ifdef corr
-            F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
-                &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
-#endif                  
+            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+
+            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
             F(:,1)=F(:,1)*c(:,1)
-
             F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(2), TABLE)
-
             F(:,2)=F(:,2)*c(:,2)
-
-            IF (I_der_F2 == I_der_F1) THEN
-                F(:,3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(3), TABLE)
-
-
-                F(:,4)=CALCULATE_FUNC_BY_TABLE_3(II,a,FT(4), TABLE)
-                F(:,4)=F(:,4)*c(:,5)
-            ENDIF
             S(1)=S(1)+SUM(F(:,1)*W(:,It))
             S(2)=S(2)+SUM(F(:,2)*W(:,It))
-            
-            IF (I_der_F2 == I_der_F1) THEN
-                S(3)=S(3)+SUM(F(:,3)*W(:,It)*c(:,3))
-                S(4)=S(4)+SUM(F(:,3)*W(:,It)*c(:,4))
-
-                S(5)=S(5)+SUM(F(:,4)*W(:,It))
-            ENDIF
         ENDDO
         RES=S
-#ifdef corr            
-        RES(1)=RES(1)-FT(1)%CORR_MULT*&
-            INTEGRATE_THETA_THETA_POLAR_DERIV(&
-            theta_s(1),  theta_s(2),&
-            theta_tmp(1), theta_tmp(2), ALPHA)
-#endif
+
     ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_THETA_THETA_MATCH_THETA(FT,TABLE,sin_delta_phi, theta_s,&
-             Ktheta, WN_theta, TrigMult, I_der_F1, I_der_F2, I_src) RESULT(RES)
+             Ktheta, WN_theta, TrigMult,  I_src) RESULT(RES)
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
-        INTEGER,INTENT(IN):: I_der_F1, I_der_F2
         INTEGER,INTENT(IN):: I_src
         
         COMPLEX(DP)::RES(SIZE(FT)+1)
 
-        REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
+        REAL(DP) :: W(Ktheta,Ktheta)
         REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
         REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
@@ -573,19 +591,16 @@ CONTAINS
         REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
         REAL(DP)::a(Ktheta), c(Ktheta,5)
-        REAL(DP)::der_corr(Ktheta,2)
+        REAL(DP)::der_corr(Ktheta)
         COMPLEX(DP)::F(Ktheta, SIZE(FT))
         COMPLEX(DP) ::S(SIZE(FT)+1)
         INTEGER ::  II(Ktheta)
         INTEGER ::  It
-        REAL(DP)::theta_tmp(2),ALPHA(2)
+        REAL(DP)::theta_tmp(2) 
         RES=C_ZERO
         S=C_ZERO
 
-        ALPHA=ABS(sin_delta_phi)
 
-        CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
-            ThetaNs, ThetaNr, W)
         theta_tmp=theta_s
         W=WN_theta%W_match(:,:,I_src)
         Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
@@ -594,11 +609,7 @@ CONTAINS
         Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
         Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(:,:,I_src)
         Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(:,:,I_src)
-#ifdef corr
-        IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
-            ALPHA=-R_ONE
-        ENDIF
-#endif
+        
         DO It=1, Ktheta
 
             a= Q_delta_sin2(:,It)+&
@@ -607,19 +618,15 @@ CONTAINS
 
             a=SQRT(a)
 
-            der_corr(:,1)=Q_delta_sin(:,It)/R_TWO+&
+            der_corr=Q_delta_sin(:,It)/R_TWO+&
                 Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
                 sin_delta_phi(2)
 
-            der_corr(:,2)=-Q_delta_sin(:,It)/R_TWO+&
-                Q_Sin_Theta_r(:,It)*Q_Cos_Theta_s(:,It)*&
-                sin_delta_phi(2)
 
+            c(:,1) = - der_corr*TrigMult(:,It,1)*R_TWO
+            c(:,2) = - der_corr*TrigMult(:,It,2)*R_TWO
 
-            c(:,1) = - der_corr(:,I_der_F1)*TrigMult(:,It,1)*R_TWO
-            c(:,2) = - der_corr(:,I_der_F2)*TrigMult(:,It,2)*R_TWO
-
-            c(:,3) = - der_corr(:,1)*R_TWO*&
+            c(:,3) = - der_corr*R_TWO*&
                     Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
            
             c(:,4) = Q_Sin_Theta_r(:,It)*&
@@ -633,10 +640,6 @@ CONTAINS
             min_x(6)=MIN(min_x(6),MINVAL(a))
             F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
 
-#ifdef corr
-            F(:,1)=F(:,1)+FT(1)%CORR_MULT*&
-                &THETA_THETA_POLAR_CORR_DERIV(ThetaNs(:,It), ThetaNr(:,It),ALPHA)
-#endif                  
             F(:,1)=F(:,1)*c(:,1)
 
             F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(2), TABLE)
@@ -657,14 +660,82 @@ CONTAINS
             S(5)=S(5)+SUM(F(:,4)*W(:,It))
         ENDDO
         RES=S
-#ifdef corr            
-        RES(1)=RES(1)-FT(1)%CORR_MULT*&
-            INTEGRATE_THETA_THETA_POLAR_DERIV(&
-            theta_s(1),  theta_s(2),&
-            theta_tmp(1), theta_tmp(2), ALPHA)
-#endif
     ENDFUNCTION
 
+    FUNCTION INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS(FT,TABLE,sin_delta_phi, theta_s,&
+             Ktheta, WN_theta, TrigMult, I_src) RESULT(RES)
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
+        INTEGER,INTENT(IN):: I_src
+        
+        COMPLEX(DP)::RES(SIZE(FT)+1)
+
+        REAL(DP) :: W(Ktheta,Ktheta)
+        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
+        REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+        REAL(DP)::a(Ktheta), c(Ktheta,5)
+        REAL(DP)::der_corr(Ktheta,2)
+        COMPLEX(DP)::F(Ktheta, SIZE(FT))
+        COMPLEX(DP) ::S(SIZE(FT)+1)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It
+        REAL(DP)::theta_tmp(2) 
+        RES=C_ZERO
+        S=C_ZERO
+
+
+        theta_tmp=theta_s
+        W=WN_theta%W_match(:,:,I_src)
+        Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
+        Q_delta_sin=WN_theta%M_delta_sin(:,:,I_src)
+        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
+        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
+        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(:,:,I_src)
+        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(:,:,I_src)
+        
+        DO It=1, Ktheta
+
+            a= Q_delta_sin2(:,It)+&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            a=SQRT(a)
+
+            der_corr(:,1)=Q_delta_sin(:,It)/R_TWO+&
+                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            der_corr(:,2)=-Q_delta_sin(:,It)/R_TWO+&
+                Q_Sin_Theta_r(:,It)*Q_Cos_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+
+            c(:,1) = - der_corr(:, 1)*TrigMult(:,It,1)*R_TWO
+            c(:,2) = - der_corr(:, 2)*TrigMult(:,It,2)*R_TWO
+
+            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+
+            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(1), TABLE)
+            F(:,1)=F(:,1)*c(:,1)
+
+            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(2), TABLE)
+            F(:,2)=F(:,2)*c(:,2)
+
+
+            S(1)=S(1)+SUM(F(:,1)*W(:,It))
+            S(2)=S(2)+SUM(F(:,2)*W(:,It))
+            
+        ENDDO
+        RES=S
+    ENDFUNCTION
 
     FUNCTION INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2(FT,TABLE,phi_s,phi_r, theta_s,&
             theta_r, Ktheta, WN_theta, I_src, I_recv) RESULT(RES)

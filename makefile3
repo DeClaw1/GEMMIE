@@ -3,7 +3,6 @@ ifndef PLATFORM
 PLATFORM=DEBUG
 endif
 
-FC=gfortran
 
 ifeq ($(PLATFORM), DEBUG)
 	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
@@ -26,6 +25,12 @@ OPTS+= $(NO_WARN)
 
 OPTS+=$(USER_OPTIONS)
 
+ifndef USE_MPI
+FC=gfortran
+else
+	FC=mpif90
+	OPTS+=-D USE_MPI
+endif
 ifdef use_traps
 	OPTS+=$(TRAPS)
 endif
