@@ -311,6 +311,7 @@ CONTAINS
         COMPLEX(DP)::Sy(0:GR_TABLE%TABLE%My)
         INTEGER::I, J,  NF
 
+        CALL LOGGER("A")
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT=C_ZERO
         IF (PRESENT(A)) THEN
@@ -359,11 +360,13 @@ CONTAINS
             CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos0, mpi_pos)
             CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi_pos)
             CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi_pos)
+            CALL LOGGER("B")
 #define smooth_tail
 #ifdef smooth_tail
             
             CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
 
+        CALL LOGGER("C")
             IF (Itf/=3) THEN
                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, MAX_ORDER_Y)
@@ -377,6 +380,7 @@ CONTAINS
             GR_TABLE%TF(Itf)%F_cos1(2:,:)=C_ZERO
             GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
+        CALL LOGGER("D")
             DO I=0, GR_TABLE%TABLE%Ny0-1
                 GR_TABLE%TF(Itf)%F_cos(:,I)=POL_LEG3_TO_POL_MONOM2(&
                         &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
@@ -385,6 +389,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
+        CALL LOGGER("E")
         END ASSOCIATE
         CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE,F_IND,GR_TABLE%TF(Itf))
     CONTAINS

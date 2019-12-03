@@ -190,9 +190,9 @@ CONTAINS
 
                 CALL LOGGER("SCALARS ARE OBTAINED")
 #ifdef dump_scalar
-            PRINT*, "% G_PP=", G_A(IE_LP)
-            PRINT*, "% G_LR=", G_A(IE_LR)
-            PRINT*, "% G_RR=", G_A(IE_RR)
+!            PRINT*, "% G_PP=", G_A(IE_LP)
+!            PRINT*, "% G_LR=", G_A(IE_LR)
+!            PRINT*, "% G_RR=", G_A(IE_RR)
 
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
@@ -200,7 +200,8 @@ CONTAINS
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
                 CALL FINALIZE_GEMMIE()
 
-                STOP "DUMP SCALAR"
+                STOP
+                !"DUMP SCALAR"
 #endif
 
 #ifdef validate_spline

@@ -188,10 +188,12 @@ CONTAINS
             ENDASSOCIATE
         ENDDO
 
+        CALL LOGGER("Anomaly 1")
         ALLOCATE(Anomaly%Layers(Nr)%a_bkg(2,N))
         Anomaly%Layers(Nr)%a_bkg=CALCULATE_A_AT_LAYER(&
                     BKG%Layers,BKG%anomaly_borders(2),N)
 
+        CALL LOGGER("Anomaly 2")
         DO I=Nr-1,1,-1
             ALLOCATE(Anomaly%Layers(I)%a_bkg(2,N))
             DO Jn=1,N
@@ -201,9 +203,11 @@ CONTAINS
             ENDDO
         ENDDO
 
+        CALL LOGGER("Anomaly 3")
         ALLOCATE(Anomaly%Layers(1)%b_bkg(2,N))
         Anomaly%Layers(1)%b_bkg=CALCULATE_B_AT_LAYER(&
                 BKG%Layers,BKG%anomaly_borders(1),N)
+        CALL LOGGER("Anomaly 4")
         DO I=2,Nr
             ALLOCATE(Anomaly%Layers(I)%b_bkg(2,N))
             DO Jn=1,N
@@ -213,6 +217,7 @@ CONTAINS
             ENDDO
         ENDDO
         
+        CALL LOGGER("Anomaly 5")
     ENDFUNCTION
 
 #define old_bkg

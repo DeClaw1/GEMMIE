@@ -52,8 +52,12 @@ CONTAINS
     SUBROUTINE ZEROISE_WRT_ONE(c,x)
         REAL(DP),INTENT(IN)::c
         COMPLEX(DP), INTENT(INOUT)::x
+        REAL(DP) ::TMP(2)
 #ifdef trap_errorneous
-        IF (ABS(x)*c<EPSILON(R_ONE)) x=C_ZERO
+        TMP=TRANSFER(x,TMP)
+        IF (ABS(TMP(1))*c<EPSILON(R_ONE)) TMP(1)=R_ZERO
+        IF (ABS(TMP(2))*c<EPSILON(R_ONE)) TMP(2)=R_ZERO
+        x=TRANSFER(TMP,x)
 #endif
     ENDSUBROUTINE
 
