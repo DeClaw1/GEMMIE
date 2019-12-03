@@ -53,7 +53,7 @@ $(warning "All fortran source files from current directory and subdirectories  w
 
 endif
 
-EXCLUDE_SRC= Radial/Exponential_Integral_Module.F90
+EXCLUDE_SRC= Radial/Exponential_Integral_Module.F90 Lateral/Testing_Utitlities.F90
 
 MAIN_PROG=./tester.F90
 DEPS=auto_deps
@@ -63,6 +63,7 @@ fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) -e $(EXCLUDE_SRC)  -t $(MAIN_PR
 ifeq ($(fobjs), ) 
 
 $(error "Error in the autogeneration of the dependences")
+else
 
 endif
 
@@ -93,14 +94,9 @@ include include/Radial/templates/mk_by_templates
 # Linking the objects
 
 # Cleaning
-clean: clean.i clean.o clean.r
+clean:  clean.o 
 	rm -rf auto_deps
 
-clean.i:
-	rm -rf *.i *.exe
 clean.o:
 	rm -rf *.o  $(fobjs)  *.mod
-clean.r:
-	rm -rf object_folder_ifort
-	rm -rf *genmod*
 

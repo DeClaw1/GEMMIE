@@ -48,7 +48,6 @@ CONTAINS
 
         CALL INIT_MPI_POSITION(IE_OP%mpi, comm)
 
-
         Nt=SIZE(anomaly%thetas)-1
         Nr=SIZE(anomaly%r)-1
         N_q=SIZE(Ng_s)  
@@ -73,11 +72,10 @@ CONTAINS
                 &(anomaly%thetas,0, Nphi-1,0,Nt-1,Ng_s(I),Ng_s(I))
         ENDDO
 
-
         IE_OP%Nterms=Nterms
 #ifndef dump_series
         IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLE(IE_OP%GRID_LAT,s,IE_OP%Nterms,&
-            & IE_OP%mpi%me, IE_OP%mpi%comm_size, 4, Ng_s_max, Ng_r_max )
+            & IE_OP%mpi, 4, Ng_s_max, Ng_r_max )
 #endif
         ALLOCATE(IE_OP%G(Nr,Nr,Nt,Nt,6,Nphi))
         ALLOCATE(IE_OP%SC_COEFFS(IE_OP%Nterms,4))

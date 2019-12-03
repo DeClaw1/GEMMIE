@@ -328,5 +328,36 @@ CONTAINS
             RES(I,2)=4.0_DP*sinkd(I)**2*sinks(I)/I/I
         ENDDO
     ENDFUNCTION 
+
+    FUNCTION PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, Int_type, Int_map) RESULT(RES)
+        TYPE (GRID_TRIGONOMETRY), INTENT(IN) :: GRID
+        INTEGER, INTENT(IN) :: Iphi, Itheta_s, Itheta_r, Int_type, Int_map
+        INTEGER(C_INT64_T) :: RES
+        RES=Iphi-1+(Itheta_s-1)*GRID%Nphi+&
+            (Itheta_r-1)*GRID%Nphi*GRID%Ntheta+&
+            Int_type*GRID%Nphi*GRID%Ntheta**2+&
+            Int_map*3**GRID%Nphi*GRID%Ntheta**2
+    ENDFUNCTION
     
+    SUBROUTINE UNPACK_GRID_COORDS(L, GRID, Iphi, Itheta_s, Itheta_r, Int_type, Int_map) 
+        INTEGER(C_INT64_T), INTENT(IN) :: L
+        TYPE (GRID_TRIGONOMETRY), INTENT(IN) :: GRID
+        INTEGER, INTENT(OUT) :: Iphi, Itheta_s, Itheta_r, Int_type, Int_map
+        INTEGER(C_INT64_T):: L1
+        L1=L
+        Iphi=MODULO(L1, GRID%Nphi)
+        L1=(L1-Iphi)/GRID%Nphi
+        Iphi=Iphi+1
+        
+        Itheta_s=MODULO(L1, GRID%Ntheta)
+        L1=(L1-Itheta_s)/GRID%Ntheta
+        Itheta_s=Itheta_s+1
+
+        Itheta_r=MODULO(L1, GRID%Ntheta)
+        L1=(L1-Itheta_r)/GRID%Ntheta
+        Itheta_r=Itheta_r+1
+        Int_type=MODULO(L1, 3)
+        Int_map=(L1-Int_type)/3
+    ENDSUBROUTINE
+
 END MODULE  Lateral_Integration_Utilities

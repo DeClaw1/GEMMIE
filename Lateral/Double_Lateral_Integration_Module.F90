@@ -58,7 +58,7 @@ CONTAINS
                         timers(SIZE(INT_GRID)+1)=timers(SIZE(INT_GRID)+1)+time1
                     CASE (0)
                         time1=GetTime()
-                        J=CHOOSE_QUADRATURE_ORDER(TABLE%DIST(Itheta_s,Itheta_r,Iphi))
+                        !J=CHOOSE_QUADRATURE_ORDER(TABLE%DIST(Itheta_s,Itheta_r,Iphi))
                         J=MIN(J, SIZE(INT_GRID))
 
                         COUNTER2(J)=COUNTER2(J)+1
