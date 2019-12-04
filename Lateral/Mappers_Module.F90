@@ -183,7 +183,6 @@ CONTAINS
         INTEGER :: N_num_group(1:6), group_pos(1:6), group_shift(1:6)
         INTEGER :: group_distrib(1:6, 0:mpi_pos%comm_size-1)
         INTEGER(C_INT64_T), ALLOCATABLE :: cells(:)
-        PRINT*, mpi_pos%me, TABLE%max_x
         N_num_group=0
 #ifdef naive
         ALLOCATE(TABLE%L_MAP%int_kind(2, GRID%Ntheta_loc(1): GRID%Ntheta_loc(2),&
@@ -242,7 +241,6 @@ CONTAINS
             ENDDO
         ENDDO
         DEALLOCATE(TABLE%DIST)
-        PRINT*, mpi_pos%me, TABLE%L_MAP%counters, SUM(TABLE%L_MAP%counters)
     CONTAINS
 
         FUNCTION CHOOSE_QUADRATURE_ORDER(d) RESULT(RES)

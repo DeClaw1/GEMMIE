@@ -85,19 +85,7 @@ PROGRAM TEST
             CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,5,:), "G_PHI_R_T4.bin")
             CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,6,:), "G_R_R_T4.bin")
         ENDIF
-       !PRINT*, min_x
-       !PRINT*, COUNTER2
-       !PRINT*, timers
-       !PRINT*, timers/COUNTER2
-       !PRINT*, N_FUNC, timer(1:6)
 
-       PRINT*, SUM(TC%T)
-       DO I=1,180
-        !   PRINT*, I, TC(I)%T/SUM(TC%T)
-       ENDDO
-     !   DO I=1,179
-     !       PRINT , '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
-     !   ENDDO
 
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()
