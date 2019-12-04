@@ -29,6 +29,10 @@ MODULE  OPERATORS_MODULE
         TYPE(MPI_POSITION_TYPE)::mpi
     ENDTYPE
 
+    INTERFACE BARRIER
+        MODULE PROCEDURE IE_OP_BARRIER
+    ENDINTERFACE
+
     INTEGER, PARAMETER ::    IE_LT_LAT_F(*)=[1, 2, 3]!, 4]
     INTEGER, PARAMETER ::    IE_LP_LAT_F(*)=[1, 2, 3]!, 4]
     INTEGER, PARAMETER ::    IE_LR_LAT_F(*)=[5, 6]
@@ -61,6 +65,12 @@ CONTAINS
         s=MINVAL(R_ONE-anomaly%r(0:Nr-1)/anomaly%r(1:Nr))
         IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(anomaly%dphi,anomaly%thetas,Nphi)
 
+        IE_OP%GRID_LAT%Ntheta_loc=GET_SUB_ARRAY_INDEXES(IE_OP%GRID_LAT%Ntheta,&
+            IE_OP%mpi%me, IE_op%mpi%comm_size)
+
+        IE_OP%GRID_LAT%Nphi_loc=GET_SUB_ARRAY_INDEXES(IE_OP%GRID_LAT%Nphi,&
+            IE_OP%mpi%me, IE_op%mpi%comm_size)
+
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
 
         Ng_s_max=MAXVAL(Ng_s)
@@ -82,7 +92,7 @@ CONTAINS
         ! CREATE FFT PLANS ....
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
 !#define no_singl
 !#define use_funcs
     SUBROUTINE CALCULATE_A2A(anomaly,bkg,IE_OP)
@@ -154,17 +164,8 @@ CONTAINS
                 PRINT*, s
                 STOP "DUMP SERIES"
 #endif
-                !IE_OP%GR_TABLE%TF(IE_LR)%CORR_FUNC2=>SINGULARITY_GLR
-               ! IE_OP%GR_TABLE%TF(IE_LR)%CORR_DERIV_FUNC2=>SINGULARITY_GLR_DERIV
-!#define old
-#ifdef old 
-                IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:2)=G_A2(8:9)
-                IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(3)=G_A2(IE_LR)/PI4
-                G_A(IE_LR)=G_A1(IE_LR)/PI4
-#else
                 G_A2(5)=G_A2(5)+G_A1(IE_LR)
                 IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:3)=G_A2(5:7)/PI4
-#endif
                 IE_OP%GR_TABLE%TF(IE_LR)%s=s
                 
                 IE_OP%GR_TABLE%TF(IE_RR)%CORR_MULT2(1:3)=G_AZZ_2(1:3)
@@ -192,10 +193,12 @@ CONTAINS
 !            PRINT*, "% G_LR=", G_A(IE_LR)
 !            PRINT*, "% G_RR=", G_A(IE_RR)
 
+            IF (IE_OP%mpi%me==0) THEN 
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
                 CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
+            ENDIF
                 CALL FINALIZE_GEMMIE()
 
                 STOP
@@ -208,11 +211,11 @@ CONTAINS
                 STOP
 #endif
 
-                CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE2(&
+                CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(&
                     IE_OP%GRID_LAT,&
                     IE_OP%INT_GRID_LAT,&
                     IE_OP%GR_TABLE%TABLE,&
-                    IE_OP%GR_TABLE%TF,&
+                    IE_OP%GR_TABLE%TF,IE_OP%mpi, &
                     G&
                     )
                 IE_OP%G(Ir1,Ir2,:,:,1,:)=G(1,:,:,:)
@@ -226,5 +229,9 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE IE_OP_BARRIER(IE_OP)
+        TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
+        CALL BARRIER(IE_OP%mpi)
+    ENDSUBROUTINE
 
 END MODULE  OPERATORS_MODULE

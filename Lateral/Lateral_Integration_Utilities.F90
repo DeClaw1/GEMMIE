@@ -14,8 +14,8 @@ IMPLICIT NONE
     TYPE GRID_TRIGONOMETRY
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
-        INTEGER::Nphi1,Nphi2
-        INTEGER::Ntheta1,Ntheta2
+        INTEGER::Nphi_loc(2)=[1,-1]
+        INTEGER::Ntheta_loc(2)=[1,-1]
         REAL(DP)::Dphi=-1
         REAL(DP), ALLOCATABLE :: Dtheta(:) !Ntheta
         REAL(DP), ALLOCATABLE :: thetas(:)
@@ -336,27 +336,29 @@ CONTAINS
         RES=Iphi-1+(Itheta_s-1)*GRID%Nphi+&
             (Itheta_r-1)*GRID%Nphi*GRID%Ntheta+&
             Int_type*GRID%Nphi*GRID%Ntheta**2+&
-            Int_map*3**GRID%Nphi*GRID%Ntheta**2
+            Int_map*3*GRID%Nphi*GRID%Ntheta**2
     ENDFUNCTION
-    
+   
     SUBROUTINE UNPACK_GRID_COORDS(L, GRID, Iphi, Itheta_s, Itheta_r, Int_type, Int_map) 
         INTEGER(C_INT64_T), INTENT(IN) :: L
         TYPE (GRID_TRIGONOMETRY), INTENT(IN) :: GRID
         INTEGER, INTENT(OUT) :: Iphi, Itheta_s, Itheta_r, Int_type, Int_map
-        INTEGER(C_INT64_T):: L1
+        INTEGER(C_INT64_T):: L1, Nphi, Ntheta
         L1=L
-        Iphi=MODULO(L1, GRID%Nphi)
-        L1=(L1-Iphi)/GRID%Nphi
+        Nphi=INT(GRID%Nphi, C_INT64_T)
+        Ntheta=INT(GRID%Ntheta, C_INT64_T)
+        Iphi=MODULO(L1, Nphi)
+        L1=(L1-Iphi)/Nphi
         Iphi=Iphi+1
         
-        Itheta_s=MODULO(L1, GRID%Ntheta)
-        L1=(L1-Itheta_s)/GRID%Ntheta
+        Itheta_s=MODULO(L1, Ntheta)
+        L1=(L1-Itheta_s)/Ntheta
         Itheta_s=Itheta_s+1
 
-        Itheta_r=MODULO(L1, GRID%Ntheta)
-        L1=(L1-Itheta_r)/GRID%Ntheta
+        Itheta_r=MODULO(L1, Ntheta)
+        L1=(L1-Itheta_r)/Ntheta
         Itheta_r=Itheta_r+1
-        Int_type=MODULO(L1, 3)
+        Int_type=MODULO(L1, INT(3, C_INT64_T))
         Int_map=(L1-Int_type)/3
     ENDSUBROUTINE
 

@@ -25,21 +25,11 @@ PROGRAM TEST
     CHARACTER(len=4096)::input_file
     REAL(DP):: Earth_Radius
     INTEGER(MPI_CTL_KIND) ::me
-    INTEGER :: A(10), loc_len, B(10)
+    INTEGER(C_INT64_T) :: A(6),  B(6)
+    INTEGER ::  loc_len
     TYPE(MPI_POSITION_TYPE) :: mpi_pos
     CALL INITIALIZE_MPI(me)
     
-    CALL INIT_MPI_POSITION(mpi_pos, MPI_COMM_WORLD)
-    loc_len=mpi_pos%me+1
-    A=1
-    A(1:loc_len)=17
-    B=[1,2,3,4,5,6,7,8,9,10]
-    !PRINT*, mpi_pos%me, "#",  A
-    CALL REDISTRIBUTE_TO_QUASI_UNIFORM(A, loc_len, mpi_pos, B)
-!    PRINT*, mpi_pos%me, "#",  A
-    PRINT*, mpi_pos%me, "#", B
-    CALL FINALIZE_GEMMIE()
-    STOP
 
     CALL INITTIMER
 #ifdef USE_MPI 
@@ -47,6 +37,7 @@ PROGRAM TEST
 #else 
     CALL INITILIZE_LOGGER(.FALSE.)
 #endif
+
 
     CALL PRINT_BUILD_DATA(__TIME__//" "//__DATE__,&
                         &COMPILER_VERSION(),&
@@ -81,17 +72,19 @@ PROGRAM TEST
         CALL LOGGER_ERROR("TEST TIME")
         CALL LOGGER("START HYBRID INTEGRATION")
         CALL CALCULATE_A2A(anomaly,bkg,IE_OP)
-        CALL LOGGER("INTEGRATION IS DONE")
         CALL LOGGER_ERROR("END TEST TIME")
+        CALL BARRIER(IE_OP)
 !        PRINT*, IE_OP%G(1,1,1,1,1,1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
 !        PRINT*, IE_OP%G(1,1,90,90,1,1)/Earth_Radius**2/GRID%dphi/GRID%dphi
 !        STOP
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_T4.bin")
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_T4.bin")
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,3,:), "G_THETA_PHI_T4.bin")
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,4,:), "G_THETA_R_T4.bin")
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,5,:), "G_PHI_R_T4.bin")
-        CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,6,:), "G_R_R_T4.bin")
+        IF (IE_OP%mpi%comm_size==1) THEN 
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,3,:), "G_THETA_PHI_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,4,:), "G_THETA_R_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,5,:), "G_PHI_R_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,6,:), "G_R_R_T4.bin")
+        ENDIF
        !PRINT*, min_x
        !PRINT*, COUNTER2
        !PRINT*, timers
@@ -100,11 +93,12 @@ PROGRAM TEST
 
        PRINT*, SUM(TC%T)
        DO I=1,180
-           PRINT*, I, TC(I)%T/SUM(TC%T)
+        !   PRINT*, I, TC(I)%T/SUM(TC%T)
        ENDDO
      !   DO I=1,179
      !       PRINT , '(2ES20.10E3)', IE_OP%G(1,1,I,I,1,1)
      !   ENDDO
 
     CALL LOGGER("MAALI")    
+    CALL FINALIZE_GEMMIE()
 ENDPROGRAM

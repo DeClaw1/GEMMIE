@@ -7,6 +7,7 @@ MODULE  Double_Lateral_Integration_Module
     USE CALCULATE_BY_TABLE
     USE TABLE_FUNCTIONS
     USE TIMER_MODULE
+    USE MAPPERS_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -21,13 +22,18 @@ MODULE  Double_Lateral_Integration_Module
 
 
     TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TC(180)
-    PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE2
+    PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE
+    PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI
 CONTAINS
 
 
 #define use_symm
 
-    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE2(GRID, INT_GRID, TABLE, TF, G)
+!#define old_mapper
+
+
+#ifdef old_mapper
+    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(GRID, INT_GRID, TABLE, TF, G)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN)::TABLE
@@ -35,7 +41,7 @@ CONTAINS
         COMPLEX(DP),INTENT(OUT)::G(6,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         COMPLEX(DP) ::G2(6)
         INTEGER::Iphi,Itheta_r,Itheta_s
-        INTEGER::I,J,KK, Ns1, Nr1, Ip
+        INTEGER::I, J , KK, Ns1, Nr1, Ip
         REAL(DP)::time1
         G=C_ZERO
         KK=0
@@ -58,7 +64,7 @@ CONTAINS
                         timers(SIZE(INT_GRID)+1)=timers(SIZE(INT_GRID)+1)+time1
                     CASE (0)
                         time1=GetTime()
-                        !J=CHOOSE_QUADRATURE_ORDER(TABLE%DIST(Itheta_s,Itheta_r,Iphi))
+                        J=CHOOSE_QUADRATURE_ORDER(TABLE%DIST(Itheta_s,Itheta_r,Iphi))
                         J=MIN(J, SIZE(INT_GRID))
 
                         COUNTER2(J)=COUNTER2(J)+1
@@ -94,6 +100,65 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+#else
+    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(GRID, INT_GRID, TABLE, TF, G)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID(:)
+        TYPE(TABLE_STRUCTURE), INTENT(IN)::TABLE
+        TYPE(TABLE_FUNCTION), INTENT(IN)::TF(:)
+        COMPLEX(DP),INTENT(OUT)::G(6,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+        COMPLEX(DP) ::G2(6)
+        INTEGER::Iphi,Itheta_r,Itheta_s
+        INTEGER::I, J , KK, Ns1, Nr1, Ip, I2(2)
+        REAL(DP)::time1
+        G=C_ZERO
+        KK=0
+        DO Iphi=1,GRID%Nphi
+            DO Itheta_r=1, GRID%Ntheta
+                DO Itheta_s=1, GRID%Ntheta !Itheta_r
+                    I2=TABLE%L_MAP%int_kind(:,Itheta_s,Itheta_r,Iphi)
+                    SELECT CASE (I2(1))
+                    CASE (0)
+                        time1=GetTime()
+                        J=I2(2)
+
+                        COUNTER2(J)=COUNTER2(J)+1
+
+                        Ip=MODULO(COUNTER2(J), SIZE(TC))+1
+                        CALL START_TIMER(TC(Ip))
+                        Ns1=INT_GRID(J)%WN_phi%Ng_s
+                        Nr1=INT_GRID(J)%WN_phi%Ng_r
+
+                        G2 = CALCULATE_G_ELEMENT_DOUBLE(&
+                            &TF,TABLE,Iphi-1,GRID%dphi,&
+                            &GRID%thetas(Itheta_s-1:Itheta_s),&
+                            &GRID%thetas(Itheta_r-1:Itheta_r),&
+                            &Ns1,Nr1,&
+                            Itheta_s-1, Itheta_r-1,&
+                            INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                        time1=GetTime()-time1
+                        timers(J)=timers(J)+time1
+                    CASE (1:2)
+                        time1=GetTime()
+                        COUNTER2(SIZE(INT_GRID)+1)=COUNTER2(SIZE(INT_GRID)+1)+1
+                        Ip=MODULO(COUNTER2(SIZE(INT_GRID)+1),SIZE(TC))+1
+                        CALL START_TIMER(TC(Ip))
+                        J=I2(2)
+                        G2 = CALCULATE_G_ELEMENT_DOUBLE(J, I2(1), Iphi, Itheta_s, Itheta_r,&
+                            GRID, TF)
+                        KK=KK+1
+                        time1=GetTime()-time1
+                        timers(SIZE(INT_GRID)+1)=timers(SIZE(INT_GRID)+1)+time1
+                    CASE DEFAULT
+                        STOP 42
+                    ENDSELECT
+                    G(:,Itheta_s,Itheta_r,Iphi)=G2
+                    CALL STOP_TIMER(TC(Ip))
+                ENDDO
+            ENDDO
+        ENDDO
+#endif
+
 #ifdef use_symm
 
         DO Iphi=1,GRID%Nphi
@@ -114,7 +179,7 @@ CONTAINS
         INTEGER::RES
         REAL(DP), PARAMETER :: SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP,&
             0.08_DP, 0.14_DP, 2.0_DP]
-        RES=MINLOC(DIM(SWITCHES, DIST), 1, .TRUE.)
+        RES=MINLOC(DIM(SWITCHES, DIST), 1, BACK=.TRUE.)
     ENDFUNCTION
 
 
@@ -134,6 +199,75 @@ CONTAINS
     ENDFUNCTION
 
 
+    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(GRID, INT_GRID, TABLE, TF, mpi_pos,  G)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID(:)
+        TYPE(TABLE_STRUCTURE), INTENT(IN)::TABLE
+        TYPE(TABLE_FUNCTION), INTENT(IN)::TF(:)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP),INTENT(OUT)::G(6,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+        COMPLEX(DP) ::G2(6)
+        INTEGER(C_INT64_T), ALLOCATABLE::cells(:)
+        COMPLEX(DP), ALLOCATABLE ::tensor_elems(:,:)
+        INTEGER :: shifts(0: mpi_pos%comm_size)
+        INTEGER::Iphi, Itheta_r,Itheta_s
+        INTEGER::I, J , KK, Ns1, Nr1, Ip, I2, Ikind
+        REAL(DP)::time1
+        G=C_ZERO
+        DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
+            CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi_pos,&
+                 [0, Ikind], cells, shifts)
+            IF (ALLOCATED(tensor_elems)) DEALLOCATE(tensor_elems)
+            ALLOCATE(tensor_elems(6, LBOUND(cells, 1): UBOUND(cells, 1)))
+            DO KK=LBOUND(cells, 1), UBOUND(cells, 1)
+                CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
+                    Itheta_r, I2, J)
+                Ns1=INT_GRID(J)%WN_phi%Ng_s
+                Nr1=INT_GRID(J)%WN_phi%Ng_r
+                G2 = CALCULATE_G_ELEMENT_DOUBLE(&
+                    &TF,TABLE,Iphi-1,GRID%dphi,&
+                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                    &Ns1,Nr1,&
+                    Itheta_s-1, Itheta_r-1,&
+                    INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                tensor_elems(:,KK)=G2
+     !           G(:, Itheta_s, Itheta_r, Iphi)=G2
+            ENDDO
+            CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi_pos, &
+            & [0, Ikind], tensor_elems, shifts, G )
+        ENDDO
+
+        CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi_pos,&
+            [1, -1], cells, shifts)
+
+        IF (ALLOCATED(tensor_elems)) DEALLOCATE(tensor_elems)
+        ALLOCATE(tensor_elems(6,LBOUND(cells,1): UBOUND(cells,1)))
+        DO KK=LBOUND(cells,1), UBOUND(cells,1)
+            CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
+                Itheta_r, I, J)
+            G2 = CALCULATE_G_ELEMENT_DOUBLE(J, I, Iphi, Itheta_s, Itheta_r,&
+                GRID, TF)
+                tensor_elems(:,KK)=G2
+    !        G(:, Itheta_s, Itheta_r, Iphi)=G2
+        ENDDO
+        CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi_pos, &
+        & [1, -1], tensor_elems, shifts, G )
+
+#ifdef use_symm
+
+        DO Iphi=1,GRID%Nphi
+            DO Itheta_r=1, GRID%Ntheta
+                DO Itheta_s=1, Itheta_r-1 
+                    G(1,Itheta_s,Itheta_r,Iphi)=G(1, Itheta_r, Itheta_s,Iphi)
+                    G(2,Itheta_s,Itheta_r,Iphi)=G(2, Itheta_r, Itheta_s,Iphi)
+                    G(6,Itheta_s,Itheta_r,Iphi)=G(6, Itheta_r, Itheta_s,Iphi)
+                ENDDO
+            ENDDO
+        ENDDO
+
+#endif
+    ENDSUBROUTINE
 
     FUNCTION CALCULATE_G_ELEMENT_DOUBLE_NUMERICAL(TF, TABLE, Nphi,dphi,theta_s,theta_r,&
             &Ng_s,Ng_r,Ntheta_s, Ntheta_r, WN_phi, WN_theta) RESULT(RES)

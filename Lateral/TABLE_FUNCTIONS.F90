@@ -10,26 +10,19 @@ MODULE  TABLE_FUNCTIONS
     USE INTEGRATION_TRICKS
     USE MPI_UTILITIES_MODULE
     USE TIMER_MODULE
+
+    USE MAPPERS_MODULE
     IMPLICIT NONE
     PRIVATE
 
-    INTERFACE COS_DIST_2_SIN
-        MODULE PROCEDURE COS_DIST_2_SIN_SC
-        MODULE PROCEDURE COS_DIST_2_SIN_VEC
-    ENDINTERFACE
 
 
 
-    !    INTEGER,         PARAMETER :: X_CHANGE_POW=2
-    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG=60!R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
-    REAL(DP), PUBLIC, PARAMETER::X_CHANGE=SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
-    !REAL(DP), PUBLIC, PARAMETER::X_CHANGE=R_TWO**(-X_CHANGE_POW)
 
     INTEGER,           PARAMETER::STEP_POW=32 !IT IS SAFER  NOT TO INCREASE!!!
     REAL(DP), PUBLIC,  PARAMETER::GEOM_STEP=R_TWO**(R_ONE/STEP_POW)
 
     REAL(DP), PUBLIC,  PARAMETER::LOG_GEOM_STEP=LOG(R_TWO)/STEP_POW
-    REAL(DP), PUBLIC, PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
 
     REAL(DP), PARAMETER ::SCALE_B0=R_ONE-R_TWO**(-7)
 
@@ -49,38 +42,6 @@ MODULE  TABLE_FUNCTIONS
     INTEGER, PARAMETER, PUBLIC ::    IE_LT=2
     INTEGER, PARAMETER, PUBLIC ::    IE_LR=3
     INTEGER, PARAMETER, PUBLIC ::    IE_RR=4
-
-    REAL(DP), PARAMETER :: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP,&
-        0.08_DP, 0.14_DP, 2.0_DP]
-
-    TYPE LOCAL_MAPPER
-        INTEGER(C_INT16_T), ALLOCATABLE :: int_kind(:,:,:,:)
-        INTEGER :: counters(1:SIZE(QUADRATURE_SWITCHES))
-    ENDTYPE
-
-    TYPE TABLE_STRUCTURE
-        TYPE(LOCAL_MAPPER) :: L_MAP
-        INTEGER, ALLOCATABLE :: MAPPER(:,:,:)
-        REAL(DP) :: g(2)
-        REAL(DP) :: lg(2)
-        REAL(DP) :: X_CHANGE
-        REAL(DP) :: min_x0, max_x, min_y1, min_y2, max_y
-        REAL(DP) :: min_y0
-        REAL(DP) :: min_step_y1
-        INTEGER  :: N_corr
-        REAL(DP) :: x_corr 
-        INTEGER :: My
-        INTEGER :: Nx, Ny0, Ny1, Ny2
-        INTEGER ::  Ly1, Ly2
-        REAL(DP), ALLOCATABLE :: Y0(:), Y1(:), Y2(:)
-        REAL(DP), ALLOCATABLE :: dist(:,:,:,:)
-        INTEGER :: N
-        INTEGER :: N_int0(2)
-        INTEGER :: N_int1(2)
-        INTEGER :: N_int2(2)
-        REAL(DP), ALLOCATABLE :: C_Y0(:,:,:), C_Y1(:,:,:), C_Y2(:,:,:)
-        !coefficients to transfrom series to function
-    ENDTYPE
 
     TYPE COMPLEX_ARRAY3
         COMPLEX(DP), ALLOCATABLE:: C(:,:,:) 
@@ -156,7 +117,6 @@ CONTAINS
             GR_TABLE%TF(I)%F_cos2=C_ZERO
         ENDDO
     ENDFUNCTION
-
     SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi_pos, TABLE,  Ng_s, Ng_r, m_y)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP), INTENT(IN)::s
@@ -165,8 +125,8 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
         REAL(DP), INTENT(IN), OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
-        REAL(DP) :: tmp, d0, b0
-        REAL(DP) ::dist(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+        REAL(DP) :: tmp, b0 !, b0
+        !REAL(DP) ::dist(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
         REAL(DP) , ALLOCATABLE :: TMP_Y1(:), TMP_Y2(:)
         INTEGER::counts(3)
         INTEGER::I,K
@@ -176,7 +136,9 @@ CONTAINS
         IF (ALLOCATED(TABLE%Y2)) DEALLOCATE(TABLE%Y2)
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
         ALLOCATE(TABLE%MAPPER(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
-!        ALLOCATE(TABLE%dist(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
+#ifdef old_mapper
+        ALLOCATE(TABLE%dist(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
+#endif
         TABLE%max_y=R_ONE  
         IF (PRESENT(m_y)) TABLE%max_y=m_y
 
@@ -194,14 +156,15 @@ CONTAINS
         TABLE%lg=LOG(TABLE%g)
         CALL LOGGER_ERROR(" SEQUENTIAL PART IS DONE ")
         CALL LOGGER_ERROR(" MPI DISTRIBUTION") 
+
+#ifdef old_mapper
+        CALL OBTAIN_DISTANCES(GRID, dist,d0)
+        TABLE%DIST=COS_DIST_2_SIN(dist)
+        TABLE%min_step_y1=GET_SIN_STEP(d0)
+        TABLE%min_y1=TABLE%X_CHANGE
+#else
         CALL PREPARE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi_pos)
-
-
-    !    CALL OBTAIN_DISTANCES(GRID, dist,d0)
-!        TABLE%DIST=COS_DIST_2_SIN(dist)
-    !    TABLE%min_step_y1=GET_SIN_STEP(d0)
-
-    !    TABLE%min_y1=TABLE%X_CHANGE
+#endif
 
         CALL CREATE_INTERVALS_COS22( TABLE%min_y1, R_ONE, TABLE%min_step_y1  ,&
             & TABLE%g(2), TMP_Y1, TMP_Y2)
@@ -215,15 +178,16 @@ CONTAINS
         TABLE%Ny1=UBOUND(TABLE%Y1, 1)
         TABLE%Ny2=UBOUND(TABLE%Y2, 1)
 
-        !CALL PREPARE_MAPPER(GRID, dist, TABLE, counts)
-
-        CALL PREPARE_DISTRIBUTED_MAPPER2(GRID, TABLE, mpi_pos) 
+#ifdef old_mapper
+        CALL PREPARE_MAPPER(GRID, dist, TABLE, counts)
+        tmp=counts(1)/REAL(SUM(counts))
+#else
+        CALL FINALIZE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi_pos)
+        tmp=-1
+#endif 
         TABLE%max_x=TABLE%max_x+TABLE%min_step_y1*2
         
-        CALL FINALIZE_GEMMIE()
-        STOP
 
-        !        TABLE%MAPPER=0
 
         b0=R_ZERO
         CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
@@ -246,18 +210,15 @@ CONTAINS
 
 
         CALL LOGGER("******************* TABLE PARAMETERS ************");
-        CALL PRINT_CALC_NUMBER("FORMAL GAMMA SWITCH:             ", GAMMA_CHANGE_DEG)
-        !        CALL PRINT_CALC_NUMBER("SWITCH FROM SINE TO COSINE AT:   ", R_TWO*ASIN(TABLE%max_x)/PI*180.0_DP)
+        CALL PRINT_CALC_NUMBER("SWITCH FROM SINE TO COSINE AT:   ", R_TWO*ASIN(Y_CHANGE)/PI*180.0_DP)
         CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT NUMERICAL PART:   ", TABLE%g(1))
         CALL PRINT_CALC_NUMBER("INTERVALS AT NUMERICAL PART       :   ", TABLE%Ny0)
         CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT ANALYTICAL PART: ", TABLE%g(2))
         CALL PRINT_CALC_NUMBER("INTERVALS AT ANALYTICAL PART:        ", TABLE%Ny1+TABLE%Ny2)
         CALL PRINT_CALC_NUMBER("POLYNOMIAL ORDER AT COSINE PART: ", TABLE%My )
+        
+        IF (tmp>0)  CALL PRINT_CALC_NUMBER("NUMERICAL INTEGRATION PORTION:   ", tmp)
 
-        tmp=counts(1)/REAL(SUM(counts))
-        CALL PRINT_CALC_NUMBER("NUMERICAL INTEGRATION PORTION:   ", tmp)
-
-        !        STOP "TEST"
         IF (ALLOCATED(TABLE%C_Y1)) DEALLOCATE(TABLE%C_Y1)
         IF (ALLOCATED(TABLE%C_Y2)) DEALLOCATE(TABLE%C_Y2)
 
@@ -273,7 +234,6 @@ CONTAINS
             mpi_pos%me, mpi_pos%comm_size)+LBOUND(TABLE%C_Y1,3)-1
         TABLE%N_int2=GET_SUB_ARRAY_INDEXES(SIZE(TABLE%C_Y2,3),&
             mpi_pos%me, mpi_pos%comm_size)+LBOUND(TABLE%C_Y2,3)-1
-
 
         DO I=TABLE%N_int0(1), TABLE%N_int0(2)
             TABLE%C_Y0(:,0:1,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, 1)
@@ -338,7 +298,6 @@ CONTAINS
         COMPLEX(DP)::Sy(0:GR_TABLE%TABLE%My)
         INTEGER::I, J,  NF
 
-        CALL LOGGER("A")
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT=C_ZERO
         IF (PRESENT(A)) THEN
@@ -366,15 +325,17 @@ CONTAINS
                 GR_TABLE%TF(Itf)%F_cos0(0:1, I)=Sy(0:1)
             ENDDO
 
+
             DO I=N_int1(1), N_int1(2)
 
                 DO J=0, MAX_ORDER_Y-2
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y1(:,J,I))
                 ENDDO
                 Sy(0:MAX_ORDER_Y-2)=Sy(0:MAX_ORDER_Y-2)+&
-                    PREPARE_ASSYMPOTIC_PART(Y1(I:I+1), MAX_ORDER_Y-2) 
+                    PREPARE_ASSYMPOTIC_PART(Y1(I:I+1), MAX_ORDER_Y-2)
                 GR_TABLE%TF(Itf)%F_cos1(0:MAX_ORDER_Y-2,I)=Sy(0:MAX_ORDER_Y-2)
             ENDDO
+
 
             DO I=N_int2(1), N_int2(2)
                 DO J=0, MAX_ORDER_Y-2
@@ -387,13 +348,12 @@ CONTAINS
             CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos0, mpi_pos)
             CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi_pos)
             CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi_pos)
-            CALL LOGGER("B")
+
 #define smooth_tail
 #ifdef smooth_tail
 
             CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
 
-            CALL LOGGER("C")
             IF (Itf/=3) THEN
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, MAX_ORDER_Y)
@@ -407,7 +367,6 @@ CONTAINS
             GR_TABLE%TF(Itf)%F_cos1(2:,:)=C_ZERO
             GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
-            CALL LOGGER("D")
             DO I=0, GR_TABLE%TABLE%Ny0-1
                 GR_TABLE%TF(Itf)%F_cos(:,I)=POL_LEG3_TO_POL_MONOM2(&
                     &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
@@ -416,7 +375,6 @@ CONTAINS
                 ENDDO
             ENDDO
 
-            CALL LOGGER("E")
         END ASSOCIATE
         CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE,F_IND,GR_TABLE%TF(Itf))
     CONTAINS
@@ -579,212 +537,6 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    SUBROUTINE PREPARE_MAPPER(GRID, DISTANCES,  TABLE,  counts) 
-        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
-        REAL(DP), INTENT(IN) :: DISTANCES(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
-        INTEGER,INTENT(OUT) :: counts(3)
-        INTEGER  :: Iphi,Itheta_r,Itheta_s
-        REAL(DP) :: M(2), Q(2)
-        INTEGER :: II(2)
-        counts=0
-        TABLE%max_x=TABLE%X_CHANGE
-        DO Iphi=1,GRID%Nphi
-            DO Itheta_r=1,GRID%Ntheta
-                DO Itheta_s=1,GRID%Ntheta
-                    M=DISTANCES(:,Itheta_s,Itheta_r,Iphi)
-                    IF (MINVAL(M)>Y_CHANGE) THEN 
-                        Q=R_ZERO
-                    ELSE
-                        Q=SQRT((R_ONE-M)/R_TWO)
-                    ENDIF
-                    IF (MINVAL(Q)>TABLE%X_CHANGE) THEN
-                        II=GET_POSITION_LOG_DIST_ALL(Q, TABLE)
-                        IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
-                            TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)=II(1)+1
-                            counts(2)=counts(2)+1
-                        ELSEIF (ABS(II(1)-II(2))==1 ) THEN
-                            TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)=-(II(1)+1)
-                            counts(3)=counts(3)+1
-                        ELSE
-                            PRINT*,"ERROR!!", Iphi, Itheta_r, Itheta_s, II, M
-                            PRINT*, R_TWO*RAD2DEG(ASIN(Q))
-                            STOP 10
-                        ENDIF
-                    ELSE
-                        TABLE%MAPPER(Itheta_s,Itheta_r,Iphi)=0
-                        TABLE%max_x=MAX(TABLE%max_x, MAXVAL(Q))
-                        counts(1)=counts(1)+1
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-
-    SUBROUTINE OBTAIN_DISTANCES(GRID, DISTANCES, D_MAX) 
-        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
-        REAL(DP), INTENT(OUT) :: DISTANCES(2,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
-        REAL(DP), INTENT(OUT) :: D_max
-        INTEGER  :: Iphi,Itheta_r,Itheta_s
-        REAL(DP) :: M(2) ,D
-        D_max=R_TWO
-        DO Iphi=0,GRID%Nphi-1
-            DO Itheta_r=1,GRID%Ntheta
-                DO Itheta_s=1,GRID%Ntheta
-                    M=MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s)
-                    DISTANCES(:,Itheta_s, Itheta_r, Iphi+1)=M
-                    IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
-                        D=COS_DIST(M)
-                        D_MAX=MIN(D_MAX,D)
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE PREPARE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi_pos) 
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
-        INTEGER  :: Iphi,Itheta_r,Itheta_s
-        INTEGER  :: Itheta_s_lim(2), I, J
-        REAL(DP) :: M(2) ,D, D_max
-
-        D_max=R_TWO
-        Itheta_s_lim=GET_SUB_ARRAY_INDEXES(GRID%Ntheta, mpi_pos%me, mpi_pos%comm_size)
-        TABLE%max_x=TABLE%X_CHANGE
-
-        ALLOCATE(TABLE%DIST(2, Itheta_s_lim(1):Itheta_s_lim(2), GRID%Ntheta, GRID%Nphi))
-        DO Iphi=0,GRID%Nphi-1
-            DO Itheta_r=1,GRID%Ntheta
-                DO Itheta_s=Itheta_s_lim(1), Itheta_s_lim(2)
-                    M=MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s)
-                    IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
-                        D=COS_DIST(M)
-                        D_MAX=MIN(D_MAX,D)
-                    ENDIF
-                    M(1)=COS_DIST_2_SIN(M(1))
-                    M(2)=COS_DIST_2_SIN(M(2))
-                    TABLE%DIST(:,Itheta_s,Itheta_r,Iphi+1)=M
-                ENDDO
-            ENDDO
-        ENDDO
-        CALL GET_MAX(D_max, mpi_pos%comm)
-        TABLE%min_step_y1=GET_SIN_STEP(D_max)
-
-        TABLE%min_y1=TABLE%X_CHANGE
-    ENDSUBROUTINE
-
-
-    SUBROUTINE PREPARE_DISTRIBUTED_MAPPER2(GRID, TABLE, mpi_pos) 
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
-        INTEGER  :: Iphi,Itheta_r,Itheta_s
-        INTEGER  :: Itheta_s_lim(2), I, J, II(2)
-        REAL(DP) :: M(2) 
-        INTEGER :: N_num_group(1:6), group_pos(1:6), group_shift(1:6)
-        INTEGER :: group_distrib(1:6, 0:mpi_pos%comm_size-1)
-        Itheta_s_lim=GET_SUB_ARRAY_INDEXES(GRID%Ntheta, mpi_pos%me, mpi_pos%comm_size)
-        TABLE%max_x=TABLE%X_CHANGE
-        N_num_group=0
-        ALLOCATE(TABLE%L_MAP%int_kind(2, Itheta_s_lim(1):Itheta_s_lim(2), GRID%Ntheta, GRID%Nphi))
-        DO Iphi=1,GRID%Nphi
-            DO Itheta_r=1,GRID%Ntheta
-                DO Itheta_s=Itheta_s_lim(1), Itheta_s_lim(2)
-                    M=TABLE%DIST(:,Itheta_s,Itheta_r,Iphi)
-                    IF (M(1)>TABLE%X_CHANGE) THEN
-                        II=GET_POSITION_LOG_DIST_ALL(M, TABLE)
-                        IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
-                            TABLE%L_MAP%int_kind(2,Itheta_s,Itheta_r,Iphi)=II(1)+1
-                        ELSEIF (ABS(II(1)-II(2))==1 ) THEN
-                            TABLE%L_MAP%int_kind(2,Itheta_s,Itheta_r,Iphi)=-(II(1)+1)
-                        ELSE
-                            PRINT*,"ERROR!!", Iphi, Itheta_r, Itheta_s, II, M
-                            PRINT*, R_TWO*RAD2DEG(ASIN(M))
-                            STOP 10
-                        ENDIF
-                        TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))=&
-                            TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))+1
-                         TABLE%L_MAP%int_kind(1,Itheta_s,Itheta_r,Iphi)=0
-                    ELSE
-                        I=CHOOSE_QUADRATURE_ORDER(M(1))
-                        TABLE%L_MAP%int_kind(1,Itheta_s,Itheta_r,Iphi)=I
-                        TABLE%L_MAP%counters(I)=&
-                            TABLE%L_MAP%counters(I)+1
-                        TABLE%L_MAP%int_kind(2,Itheta_s,Itheta_r,Iphi)=0
-                        TABLE%max_x=MAX(TABLE%max_x, M(2))
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-        CALL GET_MAX(TABLE%max_x, mpi_pos%comm)
-        DEALLOCATE(TABLE%DIST)
-        PRINT*, mpi_pos%me, TABLE%L_MAP%counters, SUM(TABLE%L_MAP%counters)
-    CONTAINS
-
-        FUNCTION CHOOSE_QUADRATURE_ORDER(d) RESULT(RES)
-            REAL(DP),INTENT(IN)::d
-            INTEGER::RES
-            RES=MINLOC(DIM(QUADRATURE_SWITCHES, d), 1, BACK=.TRUE.)
-        ENDFUNCTION
-    ENDSUBROUTINE
-
-    FUNCTION MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s) RESULT(RES)
-        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
-        INTEGER,INTENT(IN)::Iphi,Itheta_r,Itheta_s
-        REAL(DP)::RES(2)
-        REAL(DP)::TMP(0:1,0:1)
-        INTEGER::Is,Ir,I
-        I=MAX(0,Iphi-1)
-        DO Ir=0,1
-            DO Is=0,1
-                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
-                    GRID%SinTheta(Itheta_r-Ir)*GRID%SinTheta(Itheta_s-Is)*&
-                    GRID%CosPhi(I)
-
-            ENDDO
-        ENDDO
-        RES(1)=MAXVAL(TMP)
-        DO Ir=0,1
-            DO Is=0,1
-                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
-                    GRID%SinTheta(Itheta_r-Ir)*GRID%SinTheta(Itheta_s-Is)*&
-                    GRID%CosPhi(Iphi+1)
-            ENDDO
-        ENDDO
-        RES(2)=MINVAL(TMP)
-    ENDFUNCTION
-
-    FUNCTION COS_DIST(M) RESULT(RES)
-        REAL(DP), INTENT(IN) ::M(2)
-        REAL(DP) ::RES
-        RES=PRODUCT(M)+PRODUCT(SQRT(R_ONE-M**2))
-    ENDFUNCTION
-
-    FUNCTION COS_DIST_2_SIN_VEC(DIST) RESULT(RES)
-        REAL(DP), INTENT(IN):: DIST(:,:,:,:)
-        REAL(DP) :: RES(SIZE(DIST,2),SIZE(DIST,3), SIZE(DIST,4))
-        RES=DIST(1,:,:,:)
-        RES=DIM(R_ONE,RES)/R_TWO
-        WHERE (RES>EPSILON(R_ONE))
-            RES=SQRT(RES)
-        ELSEWHERE
-            RES=R_ZERO
-        ENDWHERE
-    ENDFUNCTION
-
-    FUNCTION COS_DIST_2_SIN_SC(d) RESULT(RES)
-        REAL(DP), INTENT(IN):: d
-        REAL(DP) :: RES
-        RES=DIM(R_ONE, d)/R_TWO
-        IF (RES > EPSILON(R_ONE)) THEN
-            RES=SQRT(RES)
-        ELSE
-            RES=R_ZERO
-        ENDIF
-    ENDFUNCTION
 
 
 
@@ -815,33 +567,8 @@ CONTAINS
 #endif
     ENDFUNCTION
 
-    PURE FUNCTION GET_POSITION_LOG_DIST(x, x0,  q, log_q) RESULT(RES)
-        REAL(DP),INTENT(IN)::x(:), x0,  q, log_q 
-        INTEGER::RES(SIZE(x))
-        REAL(DP)::a(SIZE(x))
-        a=x*(q-R_ONE)/x0+R_ONE
-        RES=FLOOR((LOG(a)/log_q))
-    ENDFUNCTION
 
 
-    FUNCTION GET_POSITION_LOG_DIST_ALL(x,TABLE) RESULT(RES)
-        REAL(DP), INTENT(IN) :: x(:)
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER ::RES(SIZE(x))
-        WHERE(x<TABLE%min_y1)
-            RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
-        ELSEWHERE
-            RES=GET_POSITION_LOG_DIST(x-TABLE%min_y1,TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
-        ENDWHERE
-    ENDFUNCTION
-
-
-
-    FUNCTION GET_SIN_STEP(d) RESULT(RES)
-        REAL(DP), INTENT(IN)::d
-        REAL(DP) ::RES
-        RES=SQRT(R_TWO)*SQRT(R_ONE-d)
-    ENDFUNCTION
 
 
 
@@ -938,16 +665,5 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    ELEMENTAL FUNCTION RAD2DEG(X) RESULT(RES)
-        REAL(DP),INTENT(IN)::X
-        REAL(DP)::RES
-        RES=X/PI*180.0_DP
-    ENDFUNCTION
-
-    ELEMENTAL FUNCTION DEG2RAD(X) RESULT(RES)
-        REAL(DP),INTENT(IN)::X
-        REAL(DP)::RES
-        RES=X/180.0_DP*PI
-    ENDFUNCTION
 
 END MODULE  TABLE_FUNCTIONS

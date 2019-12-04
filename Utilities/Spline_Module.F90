@@ -1,7 +1,6 @@
 MODULE  SPLINE_MODULE
     USE PRECISION_CONTROL_MODULE
     USE LINEAR_SOLVERS
-    USE LOGGER_MODULE
     IMPLICIT NONE
     PRIVATE
     INTERFACE FIT_BY_LEG_BASED_SPLINE
@@ -57,7 +56,6 @@ CONTAINS
              CASE(2)
                 CALL CREATE_APPROX_SPLINE_2_1_1(X, N, F, TMP)
              CASE(3)
-                CALL LOGGER("S A")
                 CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV2(X, N, F, TMP)
              CASE(5)
                 CALL CREATE_APPROX_SPLINE_5_4_3(X, N, F, TMP)
@@ -68,13 +66,11 @@ CONTAINS
         DO I=1,N
                 F(L1+1:,I)=C_ZERO
         ENDDO
-                CALL LOGGER("S B")
         DO I=1,N
                 DO J=0, L1
                 F(J,I)=TMP(J,I)
                 ENDDO
         ENDDO
-                CALL LOGGER("S C")
     ENDSUBROUTINE  
 
     SUBROUTINE CREATE_LEG_BASED_SPLINE_3RD_ORDER_CMPLX(X,N,F)
@@ -341,7 +337,6 @@ CONTAINS
         INTEGER::I, K, N2, J, M 
         INTEGER::IPIV( SIZE(B) ), INFO
 
-        CALL LOGGER("S0")
         M=P_max+S_max+1
         N2=SIZE(B)
         ALPHA=0d0!1d35
@@ -352,28 +347,23 @@ CONTAINS
         DO I=0, N-1
                 g(I)=R_ONE-Y(I)/Y(I+1)
         ENDDO
-        CALL LOGGER("S1")
+        
         INCLUDE 'Utilities/sobolev_spline3_main_3_2_1.inc'
-        CALL LOGGER("S2")
         INCLUDE 'Utilities/sobolev_spline3_cont_3_2_1.inc'
 
-        CALL LOGGER("S3")
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         
-        CALL LOGGER("S4")
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
             J=J+P_max+S_max+2
         ENDDO
 
-        CALL LOGGER("S5")
         F(0,:)=F(0,:)*C(0,1:N)
         DO I=1,P_max
             F(I,:)=F(I,:)*C(1,1:N)
         ENDDO
 
-        CALL LOGGER("S6")
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_APPROX_SPLINE_2_1_1(Y,N,C,F)
