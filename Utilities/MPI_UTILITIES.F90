@@ -43,7 +43,14 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_1D
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_2D
         MODULE PROCEDURE GATHER_INTEGER_ARRAY_2D
+
+        MODULE PROCEDURE GATHER_COMPLEX_ARRAY_N3
+        MODULE PROCEDURE GATHER_COMPLEX_ARRAY_N4
+        MODULE PROCEDURE GATHER_COMPLEX_ARRAY_N5
+        MODULE PROCEDURE GATHER_COMPLEX_ARRAY_N6
+        MODULE PROCEDURE GATHER_COMPLEX_ARRAY_N7
     ENDINTERFACE
+
 
     INTERFACE GET_ARRAY_SUM
         MODULE PROCEDURE GET_ARRAY_SUM_INTEGER
@@ -75,6 +82,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     PUBLIC :: REDISTRIBUTE_TO_QUASI_UNIFORM
     PUBLIC :: REDISTRIBUTE_FROM_QUASI_UNIFORM
+
 
     PUBLIC :: MPI_COMM_WORLD
     PUBLIC :: BARRIER
@@ -196,6 +204,63 @@ CONTAINS
         ENDDO
         CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi_pos%me), MPI_COMPLEX_DP, A, &
             send_count, displ , MPI_COMPLEX_DP, mpi_pos%comm, IERROR)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, N, M)
+        INTEGER, INTENT(IN) :: N, M
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP),INTENT(INOUT) ::A(1:N, 1:M)
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER ::send_count(0:mpi_pos%comm_size-1), displ(0:mpi_pos%comm_size-1)
+        INTEGER :: I
+        CALL GATHER_ARRAY(A, mpi_pos)
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N3(A, mpi_pos)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP),INTENT(INOUT) ::A(:, :, :)
+#ifdef USE_MPI
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+            PRODUCT(SHAPE(A))/SIZE(A,3), SIZE(A,3))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N4(A, mpi_pos)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP),INTENT(INOUT) ::A(:, :, :, :)
+#ifdef USE_MPI
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+            PRODUCT(SHAPE(A))/SIZE(A, 4), SIZE(A, 4))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N5(A, mpi_pos)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP),INTENT(INOUT) ::A(:, :,  :, :, :)
+#ifdef USE_MPI
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+            PRODUCT(SHAPE(A))/SIZE(A,5), SIZE(A,5))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N6(A, mpi_pos)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP),INTENT(INOUT) ::A(:, :, :,  :, :, :)
+#ifdef USE_MPI
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+            PRODUCT(SHAPE(A))/SIZE(A,6), SIZE(A,6))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N7(A, mpi_pos)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP),INTENT(INOUT) ::A(:, :, :, :, :, :, :)
+#ifdef USE_MPI
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+            PRODUCT(SHAPE(A))/SIZE(A,7), SIZE(A,7))
 #endif
     ENDSUBROUTINE
 
@@ -494,6 +559,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+#ifdef check
     SUBROUTINE VAL_GET_PROCS2(borders)
             INTEGER, INTENT(IN):: borders(0:)
             INTEGER :: I, I1, I2
@@ -506,7 +572,7 @@ CONTAINS
                    ENDIF
             ENDDO 
     ENDSUBROUTINE
-
+#endif
     FUNCTION GET_PROCS2(borders, II) RESULT(RES)
             INTEGER, INTENT(IN):: borders(0:)
             INTEGER, INTENT(IN)::II(2)

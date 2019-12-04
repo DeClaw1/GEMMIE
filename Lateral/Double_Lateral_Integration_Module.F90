@@ -116,7 +116,9 @@ CONTAINS
         DO Iphi=1,GRID%Nphi
             DO Itheta_r=1, GRID%Ntheta
                 DO Itheta_s=1, GRID%Ntheta !Itheta_r
+#ifdef naive
                     I2=TABLE%L_MAP%int_kind(:,Itheta_s,Itheta_r,Iphi)
+#endif
                     SELECT CASE (I2(1))
                     CASE (0)
                         time1=GetTime()
@@ -206,7 +208,11 @@ CONTAINS
         TYPE(TABLE_FUNCTION), INTENT(IN)::TF(:)
         TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
         COMPLEX(DP),INTENT(OUT)::G(6,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+#ifdef naive
         COMPLEX(DP) ::G2(6)
+#else
+        COMPLEX(DP) ::G2(9), G2_1(6), G2_2(6)
+#endif
         INTEGER(C_INT64_T), ALLOCATABLE::cells(:)
         COMPLEX(DP), ALLOCATABLE ::tensor_elems(:,:)
         INTEGER :: shifts(0: mpi_pos%comm_size)
@@ -218,12 +224,17 @@ CONTAINS
             CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi_pos,&
                  [0, Ikind], cells, shifts)
             IF (ALLOCATED(tensor_elems)) DEALLOCATE(tensor_elems)
+#ifdef naive
             ALLOCATE(tensor_elems(6, LBOUND(cells, 1): UBOUND(cells, 1)))
+#else
+            ALLOCATE(tensor_elems(9, LBOUND(cells, 1): UBOUND(cells, 1)))
+#endif
             DO KK=LBOUND(cells, 1), UBOUND(cells, 1)
                 CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                     Itheta_r, I2, J)
                 Ns1=INT_GRID(J)%WN_phi%Ng_s
                 Nr1=INT_GRID(J)%WN_phi%Ng_r
+#ifdef naive
                 G2 = CALCULATE_G_ELEMENT_DOUBLE(&
                     &TF,TABLE,Iphi-1,GRID%dphi,&
                     &GRID%thetas(Itheta_s-1:Itheta_s),&
@@ -231,8 +242,25 @@ CONTAINS
                     &Ns1,Nr1,&
                     Itheta_s-1, Itheta_r-1,&
                     INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+#else
+                G2_1 = CALCULATE_G_ELEMENT_DOUBLE(&
+                    &TF,TABLE,Iphi-1,GRID%dphi,&
+                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                    &Ns1,Nr1,&
+                    Itheta_s-1, Itheta_r-1,&
+                    INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                G2_2 = CALCULATE_G_ELEMENT_DOUBLE(&
+                    &TF,TABLE,Iphi-1,GRID%dphi,&
+                    &GRID%thetas(Itheta_r-1:Itheta_r),&
+                    &GRID%thetas(Itheta_s-1:Itheta_s),&
+                    &Ns1,Nr1,&
+                    Itheta_r-1, Itheta_s-1,&
+                    INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                G2(1:6)=G2_1
+                G2(7:9)=G2_2(3:5)
+#endif
                 tensor_elems(:,KK)=G2
-     !           G(:, Itheta_s, Itheta_r, Iphi)=G2
             ENDDO
             CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi_pos, &
             & [0, Ikind], tensor_elems, shifts, G )
@@ -242,14 +270,27 @@ CONTAINS
             [1, -1], cells, shifts)
 
         IF (ALLOCATED(tensor_elems)) DEALLOCATE(tensor_elems)
-        ALLOCATE(tensor_elems(6,LBOUND(cells,1): UBOUND(cells,1)))
+#ifdef naive
+            ALLOCATE(tensor_elems(6, LBOUND(cells, 1): UBOUND(cells, 1)))
+#else
+            ALLOCATE(tensor_elems(9, LBOUND(cells, 1): UBOUND(cells, 1)))
+#endif
         DO KK=LBOUND(cells,1), UBOUND(cells,1)
             CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                 Itheta_r, I, J)
+#ifdef naive
             G2 = CALCULATE_G_ELEMENT_DOUBLE(J, I, Iphi, Itheta_s, Itheta_r,&
                 GRID, TF)
+#else
+            G2_1 = CALCULATE_G_ELEMENT_DOUBLE(J, I, Iphi, Itheta_s, Itheta_r, &
+                GRID, TF)
+            G2_2 = CALCULATE_G_ELEMENT_DOUBLE(J, I, Iphi, Itheta_r, Itheta_s, &
+                GRID, TF)
+
+             G2(1:6)=G2_1
+             G2(7:9)=G2_2(3:5)
+#endif
                 tensor_elems(:,KK)=G2
-    !        G(:, Itheta_s, Itheta_r, Iphi)=G2
         ENDDO
         CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi_pos, &
         & [1, -1], tensor_elems, shifts, G )

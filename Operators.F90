@@ -48,7 +48,7 @@ CONTAINS
         REAL(DP)::s
         INTEGER::Nt, Nr, Nphi
         INTEGER :: I
-        INTEGER :: N_q, Ng_r_max, Ng_s_max
+        INTEGER :: N_q, Ng_r_max, Ng_s_max, NN
 
         CALL INIT_MPI_POSITION(IE_OP%mpi, comm)
 
@@ -69,6 +69,11 @@ CONTAINS
             IE_OP%mpi%me, IE_op%mpi%comm_size)
 
         IE_OP%GRID_LAT%Nphi_loc=GET_SUB_ARRAY_INDEXES(IE_OP%GRID_LAT%Nphi,&
+            IE_OP%mpi%me, IE_op%mpi%comm_size)
+
+        NN = (IE_OP%GRID_LAT%Ntheta*(IE_OP%GRID_LAT%Ntheta+1))/2
+        IE_OP%GRID_LAT%Ntheta2=NN
+        IE_OP%GRID_LAT%Ntheta2_loc=GET_SUB_ARRAY_INDEXES(NN,&
             IE_OP%mpi%me, IE_op%mpi%comm_size)
 
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
@@ -218,13 +223,17 @@ CONTAINS
                     IE_OP%GR_TABLE%TF,IE_OP%mpi, &
                     G&
                     )
+                CALL LOGGER("INTEGRATION IS DONE")
+#define gather_g
+#ifdef gather_g
+                CALL GATHER_ARRAY(G, IE_OP%mpi)
+#endif
                 IE_OP%G(Ir1,Ir2,:,:,1,:)=G(1,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,2,:)=G(2,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,3,:)=G(3,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,4,:)=G(4,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,5,:)=G(5,:,:,:)
                 IE_OP%G(Ir1,Ir2,:,:,6,:)=G(6,:,:,:)
-                CALL LOGGER("INTEGRATION IS DONE")
             ENDDO
         ENDDO
     ENDSUBROUTINE

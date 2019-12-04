@@ -17,7 +17,11 @@ MODULE  MAPPERS_MODULE
         0.08_DP, 0.14_DP, 2.0_DP]
 
     TYPE LOCAL_MAPPER
+#ifdef naive
         INTEGER(C_INT16_T), ALLOCATABLE :: int_kind(:,:,:,:)
+#else
+        INTEGER(C_INT16_T), ALLOCATABLE :: int_kind(:,:,:)
+#endif
         INTEGER :: counters(1:SIZE(QUADRATURE_SWITCHES))=0
     ENDTYPE
 
@@ -40,7 +44,11 @@ MODULE  MAPPERS_MODULE
 #ifdef old_mapper
         REAL(DP), ALLOCATABLE :: dist(:,:,:)
 #else
+#ifdef naive
         REAL(DP), ALLOCATABLE :: dist(:,:,:,:)
+#else
+        REAL(DP), ALLOCATABLE :: dist(:,:,:)
+#endif
 #endif
         INTEGER :: N
         INTEGER :: N_int0(2)
@@ -120,30 +128,46 @@ CONTAINS
         TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
         TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
         TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
-        INTEGER  :: Iphi,Itheta_r,Itheta_s
+        INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         INTEGER  :: I, J
-        REAL(DP) :: M(2) , D, D_min
-
+        REAL(DP) :: M(2) , D, D_min, max_x
         D_min=R_TWO
         TABLE%max_x=TABLE%X_CHANGE
 
+#ifdef naive
         ALLOCATE(TABLE%DIST(2, GRID%Ntheta_loc(1): GRID%Ntheta_loc(2),&
-            GRID%Ntheta, GRID%Nphi))
-        DO Iphi=0,GRID%Nphi-1
+            GRID%Ntheta, GRID%Nphi_loc))
+        DO Iphi=1, GRID%Nphi
             DO Itheta_r=1,GRID%Ntheta
                 DO Itheta_s=GRID%Ntheta_loc(1), GRID%Ntheta_loc(2)
-                    M=MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s)
+#else
+        ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2,&
+             GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
+        DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                DO Itheta_s=1, GRID%Ntheta
+                    DO Itheta_r=1, Itheta_s
+                        Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
+#endif
+                    M=MINMAX_COS(GRID, Iphi - 1, Itheta_r, Itheta_s)
                     IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
                         D=COS_DIST(M)
                         D_min=MIN(D_min, D)
                     ENDIF
                     M(1)=COS_DIST_2_SIN(M(1))
                     M(2)=COS_DIST_2_SIN(M(2))
-                    TABLE%DIST(:,Itheta_s,Itheta_r,Iphi+1)=M
+#ifdef naive
+                    TABLE%DIST(:,Itheta_s,Itheta_r,Iphi)=M
+#else
+                    TABLE%DIST(:,Itheta2, Iphi)=M
+#endif
+                    IF (M(1)<=TABLE%X_CHANGE) THEN
+                        TABLE%max_x=MAX(TABLE%max_x, M(2))
+                    ENDIF
                 ENDDO
             ENDDO
         ENDDO
         CALL GET_MIN(D_min, mpi_pos%comm)
+        CALL GET_MAX(TABLE%max_x, mpi_pos%comm)
         TABLE%min_step_y1=GET_SIN_STEP(D_min)
 
         TABLE%min_y1=TABLE%X_CHANGE
@@ -153,29 +177,48 @@ CONTAINS
         TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
         TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
         TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
-        INTEGER  :: Iphi,Itheta_r,Itheta_s
+        INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         INTEGER  ::  I, J, II(2)
         REAL(DP) :: M(2) 
         INTEGER :: N_num_group(1:6), group_pos(1:6), group_shift(1:6)
         INTEGER :: group_distrib(1:6, 0:mpi_pos%comm_size-1)
         INTEGER(C_INT64_T), ALLOCATABLE :: cells(:)
-        TABLE%max_x=TABLE%X_CHANGE
+        PRINT*, mpi_pos%me, TABLE%max_x
         N_num_group=0
+#ifdef naive
         ALLOCATE(TABLE%L_MAP%int_kind(2, GRID%Ntheta_loc(1): GRID%Ntheta_loc(2),&
             GRID%Ntheta, GRID%Nphi))
-        TABLE%L_MAP%counters=0
-        DO Iphi=1,GRID%Nphi
+        DO Iphi=1, GRID%Nphi
             DO Itheta_r=1,GRID%Ntheta
                 DO Itheta_s=GRID%Ntheta_loc(1), GRID%Ntheta_loc(2)
-                    M=TABLE%DIST(:,Itheta_s,Itheta_r,Iphi)
+                        M= TABLE%DIST(:,Itheta_s,Itheta_r,Iphi)
+#else
+        ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2,&
+             GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
+        DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                DO Itheta_s=1, GRID%Ntheta
+                    DO Itheta_r=1, Itheta_s
+                        Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                        M=TABLE%DIST(:, Itheta2, Iphi)
+#endif
                     IF (M(1)>TABLE%X_CHANGE) THEN
                         II=GET_POSITION_LOG_DIST_ALL(M, TABLE)
                         IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
+#ifdef naive
                             TABLE%L_MAP%int_kind(2,Itheta_s,Itheta_r,Iphi)=II(1)+1
                             TABLE%L_MAP%int_kind(1,Itheta_s,Itheta_r,Iphi)=1
+#else
+                            TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=II(1)+1
+                            TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=1
+#endif
                         ELSEIF (ABS(II(1)-II(2))==1 ) THEN
+#ifdef naive
                             TABLE%L_MAP%int_kind(2,Itheta_s,Itheta_r,Iphi)=II(1)+1
                             TABLE%L_MAP%int_kind(1,Itheta_s,Itheta_r,Iphi)=2
+#else
+                            TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=II(1)+1
+                            TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=2
+#endif
                         ELSE
                             PRINT*,"ERROR!!", Iphi, Itheta_r, Itheta_s, II, M
                             PRINT*, R_TWO*RAD2DEG(ASIN(M))
@@ -187,14 +230,17 @@ CONTAINS
                         I=CHOOSE_QUADRATURE_ORDER(M(1))
                         TABLE%L_MAP%counters(I)=&
                             TABLE%L_MAP%counters(I)+1
-                        TABLE%max_x=MAX(TABLE%max_x, M(2))
+#ifdef naive
                         TABLE%L_MAP%int_kind(2,Itheta_s,Itheta_r,Iphi)=I
                         TABLE%L_MAP%int_kind(1,Itheta_s,Itheta_r,Iphi)=0
+#else
+                        TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=I
+                        TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=0
+#endif
                     ENDIF
                 ENDDO
             ENDDO
         ENDDO
-        CALL GET_MAX(TABLE%max_x, mpi_pos%comm)
         DEALLOCATE(TABLE%DIST)
         PRINT*, mpi_pos%me, TABLE%L_MAP%counters, SUM(TABLE%L_MAP%counters)
     CONTAINS
@@ -203,14 +249,14 @@ CONTAINS
             REAL(DP),INTENT(IN)::d
             INTEGER::RES
             INTEGER::RES1
-            RES1=MINLOC(DIM(QUADRATURE_SWITCHES, d), 1, BACK=.TRUE.)
+        !    RES1=MINLOC(DIM(QUADRATURE_SWITCHES, d), 1, BACK=.TRUE.)
             RES=MAXLOC(-DIM(d, QUADRATURE_SWITCHES), 1)-1
             
-            IF (RES /= RES1 ) THEN
-                PRINT*, RES, RES1
-                PRINT*, d
-                STOP
-            ENDIF
+        !    IF (RES /= RES1 ) THEN
+        !        PRINT*, RES, RES1
+        !        PRINT*, d
+        !        STOP
+        !    ENDIF
         ENDFUNCTION
     ENDSUBROUTINE
 
@@ -225,7 +271,7 @@ CONTAINS
         INTEGER, INTENT(OUT), OPTIONAL ::shifts(0: mpi_pos%comm_size)
         INTEGER(C_INT64_T), ALLOCATABLE :: cells_loc(:)
 
-        INTEGER:: Iphi, Itheta_s, Itheta_r, KK
+        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  ::  I_int(2), int_kind2(2)
 
         INTEGER :: check(5)
@@ -239,18 +285,27 @@ CONTAINS
 
         KK=0
         ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
+#ifdef naive
             DO Iphi=1,GRID%Nphi
                 DO Itheta_r=1,GRID%Ntheta
                     DO Itheta_s=GRID%Ntheta_loc(1), GRID%Ntheta_loc(2)
                         int_kind2=INT(int_kind(:, Itheta_s,&
                             Itheta_r, Iphi))
+#else
+            DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s=1, GRID%Ntheta
+                        DO Itheta_r=1, Itheta_s
+                            Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                        int_kind2=INT(int_kind(:, Itheta2, Iphi))
+#endif
                         IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
                             (Ikind(1) > 0 .AND. int_kind2(1)>0) ) THEN
                             KK=KK+1
                             cells_loc(KK)=PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, &
                                 & int_kind2(1), int_kind2(2))
 
-                        ENDIF   
+                        ENDIF  
+
                     ENDDO
                 ENDDO
             ENDDO
@@ -273,27 +328,50 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ikind(2)
         COMPLEX(DP), INTENT(IN) :: tensors_in(:,:)
         INTEGER, INTENT(IN) ::shifts(0: mpi_pos%comm_size)
+#ifdef naive
         COMPLEX(DP), INTENT(INOUT) :: G(6, GRID%Ntheta, GRID%Ntheta, GRID%Nphi)
+#else
+        COMPLEX(DP), INTENT(INOUT) :: G(6, GRID%Ntheta, GRID%Ntheta, GRID%Nphi)
+#endif
 
-        INTEGER:: Iphi, Itheta_s, Itheta_r, KK
+        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  :: Itheta_s_lim(2), I_int(2), int_kind2(2)
 
+#ifdef naive
         COMPLEX(DP) :: tensors_out(6, shifts(mpi_pos%me+1)-shifts(mpi_pos%me))
-
+#else
+        COMPLEX(DP) :: tensors_out(9, shifts(mpi_pos%me+1)-shifts(mpi_pos%me))
+#endif
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
             & shifts, mpi_pos, tensors_out)
 
         KK=0
         ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-            DO Iphi=1, GRID%Nphi
-                DO Itheta_r = 1, GRID%Ntheta
-                    DO Itheta_s = GRID%Ntheta_loc(1), GRID%Ntheta_loc(2)
+#ifdef naive
+            DO Iphi=1,GRID%Nphi
+                DO Itheta_r=1,GRID%Ntheta
+                    DO Itheta_s=GRID%Ntheta_loc(1), GRID%Ntheta_loc(2)
                         int_kind2=INT(int_kind(:, Itheta_s,&
                             Itheta_r, Iphi))
+#else
+            DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s=1, GRID%Ntheta
+                        DO Itheta_r=1, Itheta_s
+                            Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                            int_kind2=INT(int_kind(:, Itheta2, Iphi))
+#endif
                         IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
-                            (Ikind(1) > 0 .AND. int_kind2(1)>0) ) THEN
+                            (Ikind(1) > 0 .AND. int_kind2(1) > 0) ) THEN
                             KK=KK+1
+#ifdef naive
                             G(:, Itheta_s, Itheta_r, Iphi) = tensors_out(:, KK)
+#else
+                            G(1:6, Itheta_r, Itheta_s, Iphi) = tensors_out(1:6, KK)
+                            G([1,2,6], Itheta_s, Itheta_r, Iphi) = &
+                                        tensors_out([1,2,6], KK)
+                            G(3:5, Itheta_s, Itheta_r, Iphi) = &
+                                        tensors_out(7:9, KK)
+#endif
                         ENDIF   
                     ENDDO
                 ENDDO

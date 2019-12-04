@@ -14,8 +14,10 @@ IMPLICIT NONE
     TYPE GRID_TRIGONOMETRY
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
-        INTEGER::Nphi_loc(2)=[1,-1]
-        INTEGER::Ntheta_loc(2)=[1,-1]
+        INTEGER::Nphi_loc(2)=[1, -1]
+        INTEGER::Ntheta_loc(2)=[1, -1]
+        INTEGER::Ntheta2_loc(2)=[-1, -1]
+        INTEGER :: Ntheta2
         REAL(DP)::Dphi=-1
         REAL(DP), ALLOCATABLE :: Dtheta(:) !Ntheta
         REAL(DP), ALLOCATABLE :: thetas(:)
