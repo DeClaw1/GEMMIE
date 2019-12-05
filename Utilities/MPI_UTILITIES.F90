@@ -544,6 +544,62 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    FUNCTION GET_PROCS2(borders, II) RESULT(RES)
+        INTEGER, INTENT(IN):: borders(0:)
+        INTEGER, INTENT(IN)::II(2)
+        INTEGER::RES(2)
+        RES(1)=MAXLOC(-DIM(II(1), borders - 1), 1) - 2
+        RES(2)=MAXLOC(-DIM(II(2), borders - 1), 1) - 2
+    ENDFUNCTION
+
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX(N, M, Ain, mpi_pos, Aout)
+        INTEGER, INTENT(IN) :: N, M
+        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
+#ifdef USE_MPI
+        INTEGER :: N1, M1, N2, M2
+        COMPLEX(DP) :: A_tmp1(SIZE(Ain,2), SIZE(Ain,1))
+        COMPLEX(DP) :: A_tmp2(SIZE(Aout))
+        INTEGER, DIMENSION (0: mpi_pos%comm_size-1):: loc_len_in, loc_len_out
+        INTEGER, DIMENSION (0: mpi_pos%comm_size):: gl_shift_in, gl_shift_out
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER ::  I, J, K, KK
+
+        N1=SIZE(Ain,1)
+        M1=SIZE(Ain,2)
+
+        N2=SIZE(Aout,1)
+        M2=SIZE(Aout,2)
+
+        A_tmp1=TRANSPOSE(Ain)
+
+        loc_len_in = GET_SUB_ARRAYS_LENGTHS(N,  mpi_pos%comm_size)
+        loc_len_out = GET_SUB_ARRAYS_LENGTHS(M,  mpi_pos%comm_size)
+        gl_shift_in(0)=0
+        gl_shift_out(0)=0
+        DO I=1, mpi_pos%comm_size
+            gl_shift_in(I)=gl_shift_in(I-1)+loc_len_in(I-1)
+            gl_shift_out(I)=gl_shift_out(I-1)+loc_len_out(I-1)
+        ENDDO
+
+        CALL MPI_ALLTOALLV(Atmp1, loc_len_in*M1, gl_shift_in*M1, MPI_COMPLEX_DP, &
+                Atmp2, loc_len_out*N2, gl_shift_out*N2, MPI_COMPLEX_DP, mpi_pos%comm, IERROR)
+        KK=0
+        DO J=1, mpi_pos%comm_size
+            DO I=1, N2
+                DO K=gl_shift_out(I-1), gl_shift_out(I)
+                    KK=KK+1
+                    Aout(I,K) = Atmp2(KK)
+                ENDDO
+            ENDDO
+        ENDDO
+#else
+        Aout=TRANSPOSE(Ain)
+#endif
+    ENDSUBROUTINE
+
     SUBROUTINE GLOBAL_BARRIER()
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
@@ -573,11 +629,4 @@ CONTAINS
             ENDDO 
     ENDSUBROUTINE
 #endif
-    FUNCTION GET_PROCS2(borders, II) RESULT(RES)
-            INTEGER, INTENT(IN):: borders(0:)
-            INTEGER, INTENT(IN)::II(2)
-            INTEGER::RES(2)
-            RES(1)=MAXLOC(-DIM(II(1), borders - 1), 1) - 2
-            RES(2)=MAXLOC(-DIM(II(2), borders - 1), 1) - 2
-        ENDFUNCTION
 END MODULE  MPI_UTILITIES_MODULE
