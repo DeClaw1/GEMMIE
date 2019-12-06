@@ -38,10 +38,9 @@ OPTS+= -D trap_errorneous
 #LIBS= -L./Radial -l_radial -L./Lateral -l_lateral -L./Numerical_Integration/ -l_gauss
 #LIBS+= -L./FSON -lfson -L./Utilities -l_utilities
 LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
+LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
 
-
-INCLUDE= -I.
-#./Utilities -I./Numerical_Integration  -I./Radial  -I./Lateral -I./FSON
+INCLUDE= -I.  -I$(HOME)/lib/FFTW2/include
 
 ifneq ($(use-git-files), no)
 

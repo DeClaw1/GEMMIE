@@ -26,7 +26,7 @@ MODULE  MPI_UTILITIES_MODULE
     INTEGER, PUBLIC, PARAMETER  :: MPI_COMPLEX_DP=-1
 #endif
     PRIVATE
-    TYPE MPI_POSITION_TYPE
+    TYPE MPI_STATE_TYPE
         INTEGER(MPI_CTL_KIND)::me=0
         INTEGER(MPI_CTL_KIND)::comm_size=1
         LOGICAL::master=.TRUE.
@@ -71,18 +71,38 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE MPI_POS_BARRIER
     ENDINTERFACE
 
+    INTERFACE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN
+
+    ENDINTERFACE
+    
+    INTERFACE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_S
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN
+
+    ENDINTERFACE
+
 
     PUBLIC :: FINALIZE_GEMMIE
     PUBLIC :: GATHER_ARRAY
     PUBLIC :: GET_MAX, GET_ARRAY_SUM, GET_MIN
     PUBLIC :: MPI_CTL_KIND 
-    PUBLIC :: MPI_POSITION_TYPE
+    PUBLIC :: MPI_STATE_TYPE
     PUBLIC :: GET_SUB_ARRAY_INDEXES
-    PUBLIC :: INITIALIZE_MPI, INIT_MPI_POSITION
+    PUBLIC :: INITIALIZE_MPI, INIT_MPI_STATE
 
     PUBLIC :: REDISTRIBUTE_TO_QUASI_UNIFORM
     PUBLIC :: REDISTRIBUTE_FROM_QUASI_UNIFORM
 
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_2_1
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2
+
+    PUBLIC ::  DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN
+
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN
 
     PUBLIC :: MPI_COMM_WORLD
     PUBLIC :: BARRIER
@@ -120,16 +140,16 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE INIT_MPI_POSITION(mpi_pos, comm)
-        TYPE(MPI_POSITION_TYPE), INTENT(INOUT):: mpi_pos
+    SUBROUTINE INIT_MPI_STATE(mpi, comm)
+        TYPE(MPI_STATE_TYPE), INTENT(INOUT):: mpi
         INTEGER, OPTIONAL, INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND):: IERROR, wcomm
         wcomm=MPI_COMM_WORLD
         IF (PRESENT(comm)) wcomm=comm
-        CALL MPI_COMM_RANK(wcomm, mpi_pos%me, IERROR)
-        CALL MPI_COMM_SIZE(wcomm, mpi_pos%comm_size, IERROR)
-        mpi_pos%comm=wcomm
+        CALL MPI_COMM_RANK(wcomm, mpi%me, IERROR)
+        CALL MPI_COMM_SIZE(wcomm, mpi%comm_size, IERROR)
+        mpi%comm=wcomm
 #endif
     ENDSUBROUTINE
 
@@ -189,114 +209,114 @@ CONTAINS
 #endif
     ENDFUNCTION
 
-    SUBROUTINE GATHER_COMPLEX_ARRAY_2D(A, mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE GATHER_COMPLEX_ARRAY_2D(A, mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(1:, 1:)
         INTEGER(MPI_CTL_KIND) ::  IERROR
-        INTEGER ::send_count(0:mpi_pos%comm_size-1), displ(0:mpi_pos%comm_size-1)
+        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
 #ifdef USE_MPI
-        send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A,2), mpi_pos%comm_size)
+        send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A,2), mpi%comm_size)
         send_count=send_count*SIZE(A,1) 
         displ(0)=0
-        DO I=1, mpi_pos%comm_size-1
+        DO I=1, mpi%comm_size-1
             displ(I)=displ(I-1)+send_count(I-1)
         ENDDO
-        CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi_pos%me), MPI_COMPLEX_DP, A, &
-            send_count, displ , MPI_COMPLEX_DP, mpi_pos%comm, IERROR)
+        CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi%me), MPI_COMPLEX_DP, A, &
+            send_count, displ , MPI_COMPLEX_DP, mpi%comm, IERROR)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, N, M)
+    SUBROUTINE GATHER_COMPLEX_ARRAY_NM(A, mpi, N, M)
         INTEGER, INTENT(IN) :: N, M
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(1:N, 1:M)
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
-        INTEGER ::send_count(0:mpi_pos%comm_size-1), displ(0:mpi_pos%comm_size-1)
+        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
-        CALL GATHER_ARRAY(A, mpi_pos)
+        CALL GATHER_ARRAY(A, mpi)
 #endif
     ENDSUBROUTINE
     
-    SUBROUTINE GATHER_COMPLEX_ARRAY_N3(A, mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N3(A, mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(:, :, :)
 #ifdef USE_MPI
-        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi, &
             PRODUCT(SHAPE(A))/SIZE(A,3), SIZE(A,3))
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_COMPLEX_ARRAY_N4(A, mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N4(A, mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(:, :, :, :)
 #ifdef USE_MPI
-        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi, &
             PRODUCT(SHAPE(A))/SIZE(A, 4), SIZE(A, 4))
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_COMPLEX_ARRAY_N5(A, mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N5(A, mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(:, :,  :, :, :)
 #ifdef USE_MPI
-        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi, &
             PRODUCT(SHAPE(A))/SIZE(A,5), SIZE(A,5))
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_COMPLEX_ARRAY_N6(A, mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N6(A, mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(:, :, :,  :, :, :)
 #ifdef USE_MPI
-        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi, &
             PRODUCT(SHAPE(A))/SIZE(A,6), SIZE(A,6))
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_COMPLEX_ARRAY_N7(A, mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE GATHER_COMPLEX_ARRAY_N7(A, mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(:, :, :, :, :, :, :)
 #ifdef USE_MPI
-        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi_pos, &
+        CALL GATHER_COMPLEX_ARRAY_NM(A, mpi, &
             PRODUCT(SHAPE(A))/SIZE(A,7), SIZE(A,7))
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_INTEGER_ARRAY_2D(A, mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE GATHER_INTEGER_ARRAY_2D(A, mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(INOUT) ::A(1:, 1:)
         INTEGER(MPI_CTL_KIND) ::  IERROR
-        INTEGER ::send_count(0:mpi_pos%comm_size-1), displ(0:mpi_pos%comm_size-1)
+        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
 #ifdef USE_MPI
-        send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A,2), mpi_pos%comm_size)
+        send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A,2), mpi%comm_size)
         send_count=send_count*SIZE(A,1) 
         displ(0)=0
-        DO I=1, mpi_pos%comm_size-1
+        DO I=1, mpi%comm_size-1
             displ(I)=displ(I-1)+send_count(I-1)
         ENDDO
-        CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi_pos%me), MPI_INTEGER_MAIN, A, &
-            send_count, displ , MPI_INTEGER_MAIN, mpi_pos%comm, IERROR)
+        CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi%me), MPI_INTEGER_MAIN, A, &
+            send_count, displ , MPI_INTEGER_MAIN, mpi%comm, IERROR)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_COMPLEX_ARRAY_1D(A, mpi_pos)
+    SUBROUTINE GATHER_COMPLEX_ARRAY_1D(A, mpi)
         COMPLEX(DP),INTENT(INOUT) ::A(1:)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(MPI_CTL_KIND) ::  IERROR
-        INTEGER ::send_count(0:mpi_pos%comm_size-1), displ(0:mpi_pos%comm_size-1)
+        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
 #ifdef USE_MPI
-        send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A), mpi_pos%comm_size)
+        send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A), mpi%comm_size)
         send_count=send_count 
         displ(0)=0
-        DO I=1, mpi_pos%comm_size-1
+        DO I=1, mpi%comm_size-1
             displ(I)=displ(I-1)+send_count(I-1)
         ENDDO
-        CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi_pos%me), MPI_COMPLEX_DP, A, &
-            send_count, displ , MPI_COMPLEX_DP, mpi_pos%comm, IERROR)
+        CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi%me), MPI_COMPLEX_DP, A, &
+            send_count, displ , MPI_COMPLEX_DP, mpi%comm, IERROR)
 #endif
     ENDSUBROUTINE
 
@@ -373,41 +393,41 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE REDISTRIBUTE_TO_QUASI_UNIFORM_INT64(A, loc_len, mpi_pos, B, shifts)
+    SUBROUTINE REDISTRIBUTE_TO_QUASI_UNIFORM_INT64(A, loc_len, mpi, B, shifts)
         USE ARRAYS_UTILITIES
         INTEGER(C_INT64_T), INTENT(IN) :: A(0:)
         INTEGER, INTENT(IN) :: loc_len
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(C_INT64_T), INTENT(OUT), ALLOCATABLE :: B(:)
-        INTEGER, INTENT(OUT), OPTIONAL ::shifts(0: mpi_pos%comm_size)
+        INTEGER, INTENT(OUT), OPTIONAL ::shifts(0: mpi%comm_size)
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER(MPI_CTL_KIND), ALLOCATABLE :: REQUESTS_SENDER(:)
         INTEGER(MPI_CTL_KIND), ALLOCATABLE :: REQUESTS_RECIEVER(:)
         INTEGER(MPI_CTL_KIND), ALLOCATABLE :: TMP(:)
-        INTEGER :: loc_lengths(0: mpi_pos%comm_size-1)
-        INTEGER :: global_shifts(0: mpi_pos%comm_size)
+        INTEGER :: loc_lengths(0: mpi%comm_size-1)
+        INTEGER :: global_shifts(0: mpi%comm_size)
         INTEGER :: I, tot_len 
         INTEGER :: II(2), II_b(2), II_a
         INTEGER (MPI_CTL_KIND) :: Isend(2), Irecv(2), Isend2(2)
         INTEGER ::  chunk, loc_shift
         INTEGER :: loc_len_b
 
-        loc_lengths(mpi_pos%me)=loc_len
+        loc_lengths(mpi%me)=loc_len
 
         CALL MPI_ALLGATHER(MPI_IN_PLACE, MPI_ONE, MPI_INTEGER_MAIN, loc_lengths, &
-            MPI_ONE, MPI_INTEGER_MAIN, mpi_pos%comm, IERROR)
+            MPI_ONE, MPI_INTEGER_MAIN, mpi%comm, IERROR)
 
         global_shifts(0)=0
-        DO I=1, mpi_pos%comm_size
+        DO I=1, mpi%comm_size
             global_shifts(I)=global_shifts(I-1)+loc_lengths(I-1)
         ENDDO
 
-        tot_len=global_shifts(mpi_pos%comm_size)
+        tot_len=global_shifts(mpi%comm_size)
 
 
 
-        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi_pos%me, mpi_pos%comm_size)-1
+        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
         loc_len_b=II_b(2)-II_b(1)+1
 
        ! Isend2(1)=MINLOC(DIM(global_shifts, II_b(1)), 1, BACK=.TRUE. )-1
@@ -429,27 +449,27 @@ CONTAINS
         DO I=Isend(1), Isend(2)
             chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_b-loc_shift)
             CALL MPI_IRECV(B(loc_shift : loc_shift+chunk -1 ), chunk, MPI_INTEGER_64,&
-                & I, mpi_pos%me, mpi_pos%comm, REQUESTS_RECIEVER(I), IERROR)
+                & I, mpi%me, mpi%comm, REQUESTS_RECIEVER(I), IERROR)
             loc_shift=loc_shift+chunk
             II_b(1)=global_shifts(I+1)
         ENDDO
 
 
-        Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi_pos%me)+1, mpi_pos%comm_size)
-        Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi_pos%me+1), mpi_pos%comm_size)
+        Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me)+1, mpi%comm_size)
+        Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me+1), mpi%comm_size)
 
         loc_shift=0
-        II_a=global_shifts(mpi_pos%me)
+        II_a=global_shifts(mpi%me)
 
         ALLOCATE(REQUESTS_SENDER(Irecv(1):Irecv(2)))
 
         DO I=Irecv(1), Irecv(2)
 
-            II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi_pos%comm_size)
+            II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
 
             chunk=MIN(II(2)-II_a, loc_len-loc_shift)
             CALL MPI_ISEND(A(loc_shift : loc_shift+chunk-1), chunk, MPI_INTEGER_64,&
-                & I, I, mpi_pos%comm, REQUESTS_SENDER(I), IERROR)
+                & I, I, mpi%comm, REQUESTS_SENDER(I), IERROR)
             loc_shift=loc_shift+chunk
             II_a=II_a+chunk
 
@@ -469,10 +489,10 @@ CONTAINS
 #endif
     ENDSUBROUTINE
     
-    SUBROUTINE REDISTRIBUTE_FROM_QUASI_UNIFORM_ARRAY_COMPLEX( A, global_shifts, mpi_pos, B)
+    SUBROUTINE REDISTRIBUTE_FROM_QUASI_UNIFORM_ARRAY_COMPLEX( A, global_shifts, mpi, B)
         COMPLEX(DP), INTENT(IN) :: A(:, 0:)
         INTEGER, INTENT(IN) :: global_shifts(0:)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: B(:, 0:)
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
@@ -488,23 +508,23 @@ CONTAINS
 
 
         N1=SIZE( A, 1)
-        tot_len=global_shifts(mpi_pos%comm_size)
-        loc_len=global_shifts(mpi_pos%me+1)-global_shifts(mpi_pos%me)
-        Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi_pos%me)+1, mpi_pos%comm_size)
-        Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi_pos%me+1), mpi_pos%comm_size)
+        tot_len=global_shifts(mpi%comm_size)
+        loc_len=global_shifts(mpi%me+1)-global_shifts(mpi%me)
+        Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me)+1, mpi%comm_size)
+        Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me+1), mpi%comm_size)
         loc_shift=0
-        II_a=global_shifts(mpi_pos%me)
+        II_a=global_shifts(mpi%me)
 
         ALLOCATE(REQUESTS_SENDER(Irecv(1):Irecv(2)))
 
 
         DO I=Irecv(1), Irecv(2)
 
-            II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi_pos%comm_size)
+            II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
 
             chunk=MIN(II(2)-II_a, loc_len-loc_shift)
             CALL MPI_IRECV(B(:, loc_shift : loc_shift+chunk-1), chunk*N1, MPI_COMPLEX_DP,&
-                & I, mpi_pos%me, mpi_pos%comm, REQUESTS_SENDER(I), IERROR)
+                & I, mpi%me, mpi%comm, REQUESTS_SENDER(I), IERROR)
             loc_shift=loc_shift+chunk
             II_a=II_a+chunk
 
@@ -512,7 +532,7 @@ CONTAINS
 
 
 
-        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi_pos%me, mpi_pos%comm_size)-1
+        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
         loc_len_b=II_b(2)-II_b(1)+1
 
 
@@ -527,7 +547,7 @@ CONTAINS
         DO I=Isend(1), Isend(2)
             chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_b-loc_shift)
             CALL MPI_ISEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, MPI_COMPLEX_DP,&
-                & I, I, mpi_pos%comm, REQUESTS_RECIEVER(I), IERROR)
+                & I, I, mpi%comm, REQUESTS_RECIEVER(I), IERROR)
             loc_shift=loc_shift+chunk
             II_b(1)=global_shifts(I+1)
         ENDDO
@@ -552,53 +572,175 @@ CONTAINS
         RES(2)=MAXLOC(-DIM(II(2), borders - 1), 1) - 2
     ENDFUNCTION
 
-
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX(N, M, Ain, mpi_pos, Aout)
-        INTEGER, INTENT(IN) :: N, M
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S(Ain, mpi, Aout)
         COMPLEX(DP), INTENT(IN) :: Ain (:,:)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
 #ifdef USE_MPI
-        INTEGER :: N1, M1, N2, M2
+        
         COMPLEX(DP) :: A_tmp1(SIZE(Ain,2), SIZE(Ain,1))
         COMPLEX(DP) :: A_tmp2(SIZE(Aout))
-        INTEGER, DIMENSION (0: mpi_pos%comm_size-1):: loc_len_in, loc_len_out
-        INTEGER, DIMENSION (0: mpi_pos%comm_size):: gl_shift_in, gl_shift_out
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp1, A_tmp2, Aout)        
+#else
+        Aout=Ain
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_S(Ain, mpi, Aout)
+        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
+#ifdef USE_MPI
+        COMPLEX(DP) :: A_tmp1(SIZE(Aout,2), SIZE(Aout,1))
+        COMPLEX(DP) :: A_tmp2(SIZE(Ain))
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp1, A_tmp2, Aout)        
+#else
+        Aout=Ain
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp1, A_tmp2, Aout)
+        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(SIZE(Ain,2), SIZE(Ain,1))
+        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(SIZE(Aout))
+#ifdef USE_MPI
+        INTEGER :: N_in, M_in, N_out, M_out
+        
+
+        N_in=SIZE(Ain,1)
+        M_in=SIZE(Ain,2)
+
+        N_out=SIZE(Aout,1)
+        M_out=SIZE(Aout,2)
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, Ain,&
+                 mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
+
+#else
+        Aout=Ain
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(Ain, mpi, A_tmp1, A_tmp2, Aout)
+        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(SIZE(Aout, 2), SIZE(Aout, 1))
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(SIZE(Ain))
+#ifdef USE_MPI
+        INTEGER :: N_in, M_in, N_out, M_out
+
+
+        N_in=SIZE(Ain,1)
+        M_in=SIZE(Ain,2)
+
+        N_out=SIZE(Aout,1)
+        M_out=SIZE(Aout,2)
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, Ain,&
+                 mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
+
+#else
+        Aout=Ain
+#endif
+    ENDSUBROUTINE
+
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, Ain,&
+            mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
+        INTEGER, INTENT(IN) :: N_in, M_in, N_out, M_out
+        COMPLEX(DP), INTENT(IN) :: Ain (N_in, M_in)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(M_in, N_in)
+        COMPLEX(DP), INTENT(INOUT) :: Aout(N_out, M_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(N_out*M_out)
+#ifdef USE_MPI
+        
+        
+        INTEGER, DIMENSION (0: mpi%comm_size-1):: loc_len_in, loc_len_out
+        INTEGER, DIMENSION (0: mpi%comm_size):: gl_shift_in, gl_shift_out
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER ::  I, J, K, KK
 
-        N1=SIZE(Ain,1)
-        M1=SIZE(Ain,2)
 
-        N2=SIZE(Aout,1)
-        M2=SIZE(Aout,2)
 
-        A_tmp1=TRANSPOSE(Ain)
-
-        loc_len_in = GET_SUB_ARRAYS_LENGTHS(N,  mpi_pos%comm_size)
-        loc_len_out = GET_SUB_ARRAYS_LENGTHS(M,  mpi_pos%comm_size)
+        loc_len_in = GET_SUB_ARRAYS_LENGTHS(N_in,  mpi%comm_size)
+        loc_len_out = GET_SUB_ARRAYS_LENGTHS(M_out,  mpi%comm_size)
         gl_shift_in(0)=0
         gl_shift_out(0)=0
-        DO I=1, mpi_pos%comm_size
+        DO I=1, mpi%comm_size
             gl_shift_in(I)=gl_shift_in(I-1)+loc_len_in(I-1)
             gl_shift_out(I)=gl_shift_out(I-1)+loc_len_out(I-1)
         ENDDO
 
-        CALL MPI_ALLTOALLV(Atmp1, loc_len_in*M1, gl_shift_in*M1, MPI_COMPLEX_DP, &
-                Atmp2, loc_len_out*N2, gl_shift_out*N2, MPI_COMPLEX_DP, mpi_pos%comm, IERROR)
+        A_tmp1=TRANSPOSE(Ain)
+        
+        CALL MPI_ALLTOALLV(A_tmp1, loc_len_in*M_in, gl_shift_in(0: mpi%comm_size-1)*M_in, MPI_COMPLEX_DP, &
+                A_tmp2, loc_len_out*N_out, gl_shift_out(0: mpi%comm_size-1)*N_out, MPI_COMPLEX_DP, &
+                                                             mpi%comm, IERROR)
         KK=0
-        DO J=1, mpi_pos%comm_size
-            DO I=1, N2
-                DO K=gl_shift_out(I-1), gl_shift_out(I)
+        DO J=1, mpi%comm_size
+            DO I=1, N_out
+                DO K=gl_shift_out(I-1)+1, gl_shift_out(I)
                     KK=KK+1
-                    Aout(I,K) = Atmp2(KK)
+                    Aout(I,K) = A_tmp2(KK)
                 ENDDO
             ENDDO
         ENDDO
 #else
-        Aout=TRANSPOSE(Ain)
+        Aout=Ain
 #endif
     ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, Ain,&
+            mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
+        INTEGER, INTENT(IN) :: N_in, M_in, N_out, M_out
+        COMPLEX(DP), INTENT(IN) :: Ain (N_in, M_in)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: Aout(N_out, M_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(M_out, N_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(N_in*M_in)
+#ifdef USE_MPI
+        INTEGER, DIMENSION (0: mpi%comm_size-1):: loc_len_in, loc_len_out
+        INTEGER, DIMENSION (0: mpi%comm_size):: gl_shift_in, gl_shift_out
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER ::  I, J, K, KK
+
+
+
+        loc_len_in = GET_SUB_ARRAYS_LENGTHS(M_in,  mpi%comm_size)
+        loc_len_out = GET_SUB_ARRAYS_LENGTHS(N_out,  mpi%comm_size)
+
+        gl_shift_in(0)=0
+        gl_shift_out(0)=0
+        DO I=1, mpi%comm_size
+            gl_shift_in(I)=gl_shift_in(I-1)+loc_len_in(I-1)
+            gl_shift_out(I)=gl_shift_out(I-1)+loc_len_out(I-1)
+        ENDDO
+
+        KK=0
+        DO J=1, mpi%comm_size
+            DO I=1, N_in
+                DO K=gl_shift_in(I-1)+1, gl_shift_in(I)
+                    KK=KK+1
+                    A_tmp2(KK) = Ain(I,K) 
+                ENDDO
+            ENDDO
+        ENDDO
+
+        CALL MPI_ALLTOALLV(A_tmp2, loc_len_in*N_in, gl_shift_in(0: mpi%comm_size-1)*N_in, MPI_COMPLEX_DP, &
+                A_tmp1, loc_len_out*M_out, gl_shift_out(0: mpi%comm_size-1)*M_out, MPI_COMPLEX_DP, &
+                                                             mpi%comm, IERROR)
+
+        Aout=TRANSPOSE(A_tmp1)
+#else
+        Aout=Ain
+#endif
+    ENDSUBROUTINE
+
+
 
     SUBROUTINE GLOBAL_BARRIER()
 #ifdef USE_MPI
@@ -607,11 +749,11 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE MPI_POS_BARRIER(mpi_pos)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+    SUBROUTINE MPI_POS_BARRIER(mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
-        CALL MPI_BARRIER(mpi_pos%comm, IERROR)
+        CALL MPI_BARRIER(mpi%comm, IERROR)
 #endif
     ENDSUBROUTINE
 

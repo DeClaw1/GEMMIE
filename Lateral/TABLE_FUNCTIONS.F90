@@ -78,11 +78,11 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: GET_POSITION_LOG_DIST
 CONTAINS
 
-    FUNCTION PREPARE_GREENS_SCALARS_TABLE(GRID,s, N, mpi_pos, NG,    Ng_s, Ng_r, m_y) RESULT(GR_TABLE)
+    FUNCTION PREPARE_GREENS_SCALARS_TABLE(GRID,s, N, mpi, NG,    Ng_s, Ng_r, m_y) RESULT(GR_TABLE)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP),INTENT(IN)::s
         INTEGER, INTENT(IN) :: N,  NG
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
         REAL(DP),INTENT(IN),OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
@@ -96,9 +96,9 @@ CONTAINS
         IF (PRESENT(Ng_r)) Ng_r1=Ng_r
 
         IF (PRESENT(m_y)) THEN
-            CALL CREATE_TABLE_STRUCTURE(GRID,s, N, mpi_pos, GR_TABLE%TABLE, Ng_s1, Ng_r1, m_y)
+            CALL CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, GR_TABLE%TABLE, Ng_s1, Ng_r1, m_y)
         ELSE
-            CALL CREATE_TABLE_STRUCTURE(GRID,s, N, mpi_pos, GR_TABLE%TABLE, Ng_s1, Ng_r1, R_ONE)
+            CALL CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, GR_TABLE%TABLE, Ng_s1, Ng_r1, R_ONE)
         ENDIF
         ALLOCATE(GR_TABLE%TF(NG))
 
@@ -117,11 +117,11 @@ CONTAINS
             GR_TABLE%TF(I)%F_cos2=C_ZERO
         ENDDO
     ENDFUNCTION
-    SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi_pos, TABLE,  Ng_s, Ng_r, m_y)
+    SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, TABLE,  Ng_s, Ng_r, m_y)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP), INTENT(IN)::s
         INTEGER,  INTENT(IN) :: N 
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
         REAL(DP), INTENT(IN), OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
@@ -136,9 +136,6 @@ CONTAINS
         IF (ALLOCATED(TABLE%Y2)) DEALLOCATE(TABLE%Y2)
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
         ALLOCATE(TABLE%MAPPER(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
-#ifdef old_mapper
-        ALLOCATE(TABLE%dist(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
-#endif
         TABLE%max_y=R_ONE  
         IF (PRESENT(m_y)) TABLE%max_y=m_y
 
@@ -157,14 +154,7 @@ CONTAINS
         CALL LOGGER_ERROR(" SEQUENTIAL PART IS DONE ")
         CALL LOGGER_ERROR(" MPI DISTRIBUTION") 
 
-#ifdef old_mapper
-        CALL OBTAIN_DISTANCES(GRID, dist,d0)
-        TABLE%DIST=COS_DIST_2_SIN(dist)
-        TABLE%min_step_y1=GET_SIN_STEP(d0)
-        TABLE%min_y1=TABLE%X_CHANGE
-#else
-        CALL PREPARE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi_pos)
-#endif
+        CALL PREPARE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi)
 
         CALL CREATE_INTERVALS_COS22( TABLE%min_y1, R_ONE, TABLE%min_step_y1  ,&
             & TABLE%g(2), TMP_Y1, TMP_Y2)
@@ -178,13 +168,8 @@ CONTAINS
         TABLE%Ny1=UBOUND(TABLE%Y1, 1)
         TABLE%Ny2=UBOUND(TABLE%Y2, 1)
 
-#ifdef old_mapper
-        CALL PREPARE_MAPPER(GRID, dist, TABLE, counts)
-        tmp=counts(1)/REAL(SUM(counts))
-#else
-        CALL FINALIZE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi_pos)
+        CALL FINALIZE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi)
         tmp=-1
-#endif 
         TABLE%max_x=TABLE%max_x+TABLE%min_step_y1*2
         
 
@@ -229,11 +214,11 @@ CONTAINS
 
         TABLE%N=N
         TABLE%N_int0=GET_SUB_ARRAY_INDEXES(SIZE(TABLE%C_Y0,3),&
-            mpi_pos%me, mpi_pos%comm_size)+LBOUND(TABLE%C_Y0,3)-1
+            mpi%me, mpi%comm_size)+LBOUND(TABLE%C_Y0,3)-1
         TABLE%N_int1=GET_SUB_ARRAY_INDEXES(SIZE(TABLE%C_Y1,3),&
-            mpi_pos%me, mpi_pos%comm_size)+LBOUND(TABLE%C_Y1,3)-1
+            mpi%me, mpi%comm_size)+LBOUND(TABLE%C_Y1,3)-1
         TABLE%N_int2=GET_SUB_ARRAY_INDEXES(SIZE(TABLE%C_Y2,3),&
-            mpi_pos%me, mpi_pos%comm_size)+LBOUND(TABLE%C_Y2,3)-1
+            mpi%me, mpi%comm_size)+LBOUND(TABLE%C_Y2,3)-1
 
         DO I=TABLE%N_int0(1), TABLE%N_int0(2)
             TABLE%C_Y0(:,0:1,I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, 1)
@@ -286,13 +271,13 @@ CONTAINS
 
 
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, mpi_pos,  A,  CORR_FUNC_COEFFS)
+    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, mpi,  A,  CORR_FUNC_COEFFS)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         INTEGER,INTENT(IN)::F_IND(:)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), OPTIONAL,INTENT(IN)::A
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER,INTENT(IN), OPTIONAL::CORR_FUNC_COEFFS
         COMPLEX(DP)::Sy(0:GR_TABLE%TABLE%My)
@@ -345,9 +330,9 @@ CONTAINS
                     PREPARE_ASSYMPOTIC_PART(Y2(I:I+1), MAX_ORDER_Y-2) 
                 GR_TABLE%TF(Itf)%F_cos2(0:MAX_ORDER_Y-2,I)=Sy(0:MAX_ORDER_Y-2)
             ENDDO
-            CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos0, mpi_pos)
-            CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi_pos)
-            CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi_pos)
+            CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos0, mpi)
+            CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi)
+            CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi)
 
 #define smooth_tail
 #ifdef smooth_tail

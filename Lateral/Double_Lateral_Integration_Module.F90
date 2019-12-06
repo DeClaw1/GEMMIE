@@ -202,13 +202,19 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(GRID, INT_GRID, TABLE, TF, mpi_pos,  G)
+    SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(GRID, INT_GRID, TABLE, TF, mpi,  G1_out, G2_out)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION), INTENT(IN)::TF(:)
-        TYPE(MPI_POSITION_TYPE), INTENT(IN) :: mpi_pos
-        COMPLEX(DP),INTENT(OUT)::G(6,GRID%Ntheta,GRID%Ntheta,GRID%Nphi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(OUT) :: G1_out((GRID%Ntheta*&
+            &(GRID%Ntheta+1))/2, 3, &
+            GRID%Nphi_loc(1):GRID%Nphi_loc(2))
+
+        COMPLEX(DP), INTENT(OUT) :: G2_out(GRID%Ntheta,&
+            GRID%Ntheta, 3, &
+            GRID%Nphi_loc(1) : GRID%Nphi_loc(2))
 #ifdef naive
         COMPLEX(DP) ::G2(6)
 #else
@@ -216,13 +222,13 @@ CONTAINS
 #endif
         INTEGER(C_INT64_T), ALLOCATABLE::cells(:)
         COMPLEX(DP), ALLOCATABLE ::tensor_elems(:,:)
-        INTEGER :: shifts(0: mpi_pos%comm_size)
+        INTEGER :: shifts(0: mpi%comm_size)
         INTEGER::Iphi, Itheta_r,Itheta_s
         INTEGER::I, J , KK, Ns1, Nr1, Ip, I2, Ikind
         REAL(DP)::time1
-        G=C_ZERO
+        
         DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
-            CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi_pos,&
+            CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                  [0, Ikind], cells, shifts)
             IF (ALLOCATED(tensor_elems)) DEALLOCATE(tensor_elems)
 #ifdef naive
@@ -259,15 +265,17 @@ CONTAINS
                     Itheta_r-1, Itheta_s-1,&
                     INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
                 G2(1:6)=G2_1
-                G2(7:9)=G2_2(3:5)
+                G2(7)=G2_2(E_TP)
+                G2(8)=G2_2(E_TR)
+                G2(9)=G2_2(E_PR)
 #endif
                 tensor_elems(:,KK)=G2
             ENDDO
-            CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi_pos, &
-            & [0, Ikind], tensor_elems, shifts, G )
+            CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi, &
+            & [0, Ikind], tensor_elems, shifts, G1_out, G2_out )
         ENDDO
 
-        CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi_pos,&
+        CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
             [1, -1], cells, shifts)
 
         IF (ALLOCATED(tensor_elems)) DEALLOCATE(tensor_elems)
@@ -288,27 +296,17 @@ CONTAINS
             G2_2 = CALCULATE_G_ELEMENT_DOUBLE(J, I, Iphi, Itheta_r, Itheta_s, &
                 GRID, TF)
 
-             G2(1:6)=G2_1
-             G2(7:9)=G2_2(3:5)
+            G2(1:6)=G2_1
+            G2(7)=G2_2(E_TP)
+            G2(8)=G2_2(E_TR)
+            G2(9)=G2_2(E_PR)
+            
 #endif
                 tensor_elems(:,KK)=G2
         ENDDO
-        CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi_pos, &
-        & [1, -1], tensor_elems, shifts, G )
+        CALL PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi, &
+        & [1, -1], tensor_elems, shifts, G1_out, G2_out )
 
-#ifdef use_symm
-
-        DO Iphi=1,GRID%Nphi
-            DO Itheta_r=1, GRID%Ntheta
-                DO Itheta_s=1, Itheta_r-1 
-                    G(1,Itheta_s,Itheta_r,Iphi)=G(1, Itheta_r, Itheta_s,Iphi)
-                    G(2,Itheta_s,Itheta_r,Iphi)=G(2, Itheta_r, Itheta_s,Iphi)
-                    G(6,Itheta_s,Itheta_r,Iphi)=G(6, Itheta_r, Itheta_s,Iphi)
-                ENDDO
-            ENDDO
-        ENDDO
-
-#endif
     ENDSUBROUTINE
 
     FUNCTION CALCULATE_G_ELEMENT_DOUBLE_NUMERICAL(TF, TABLE, Nphi,dphi,theta_s,theta_r,&
@@ -549,15 +547,15 @@ CONTAINS
 #endif
         timers2(2)=timers2(2)+GetTime()-time1
 
-        RES(1)=S_PHI_THETA2(1)+S_PHI_2(1)+S_PHI_PHI(1)+S_THETA_THETA(2)
-        RES(2)=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
+        RES(E_TT)=S_PHI_THETA2(1)+S_PHI_2(1)+S_PHI_PHI(1)+S_THETA_THETA(2)
+        RES(E_PP)=S_PHI_THETA2(2)+S_PHI_PHI(2)+S_PHI_2(2)+S_THETA_THETA(1)
 
-        RES(3)=S_G_THETA_PHI
+        RES(E_TP)=S_G_THETA_PHI
 
-        RES(4)=S_TR
-        RES(5)=S_PR
+        RES(E_TR)=S_TR
+        RES(E_PR)=S_PR
         
-        RES(6)=S_RR
+        RES(E_RR)=S_RR
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_THETA_THETA_SINGLE_A2(Icos,II, Nphi, Ntheta_s, Ntheta_r,&
@@ -638,15 +636,11 @@ CONTAINS
             Grr=CALCULATE_ANALYTICALLY_G_7(S0_X, S0_Y, S0_Z,&
                 SC_X, SC_Y, SC_Z, TF(4)%G(1)%C(:,II,Icos))
         ENDASSOCIATE
-        G(1:3)=Gtt+Gpp
-        G(4)=Gtr
-        G(5)=Gpr
-        G(6)=Grr
-!#define play
-#ifdef play
-        G(1)=Gtt(2)
-        G(2)=Gpp(2)
-#undef play
-#endif
+        G(E_TT)=Gtt(1)+Gpp(1)
+        G(E_PP)=Gtt(2)+Gpp(2)
+        G(E_TP)=Gtt(3)+Gpp(3)
+        G(E_TR)=Gtr
+        G(E_PR)=Gpr
+        G(E_RR)=Grr
     ENDFUNCTION
 END MODULE  Double_Lateral_Integration_Module

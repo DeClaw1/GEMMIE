@@ -27,7 +27,7 @@ PROGRAM TEST
     INTEGER(MPI_CTL_KIND) ::me
     INTEGER(C_INT64_T) :: A(6),  B(6)
     INTEGER ::  loc_len
-    TYPE(MPI_POSITION_TYPE) :: mpi_pos
+    TYPE(MPI_STATE_TYPE) :: mpi
     CALL INITIALIZE_MPI(me)
     
 
@@ -78,12 +78,12 @@ PROGRAM TEST
 !        PRINT*, IE_OP%G(1,1,90,90,1,1)/Earth_Radius**2/GRID%dphi/GRID%dphi
 !        STOP
         IF (IE_OP%mpi%me==0) THEN 
-            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,1,:), "G_THETA_THETA_T4.bin")
-            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,2,:), "G_PHI_PHI_T4.bin")
-            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,3,:), "G_THETA_PHI_T4.bin")
-            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,4,:), "G_THETA_R_T4.bin")
-            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,5,:), "G_PHI_R_T4.bin")
-            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:,6,:), "G_R_R_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:, E_TT, :), "G_THETA_THETA_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:, E_PP, :), "G_PHI_PHI_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:, E_TP, :), "G_THETA_PHI_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:, E_TR, :), "G_THETA_R_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:, E_PR, :), "G_PHI_R_T4.bin")
+            CALL DUMP_ARRAY_COMPLEX([180,180,180], IE_OP%G(1,1,:,:, E_RR, :), "G_R_R_T4.bin")
         ENDIF
 
 
