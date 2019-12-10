@@ -26,14 +26,12 @@ MODULE  OPERATORS_MODULE
         TYPE (GREEN_SCALARS_TABLE_TYPE) ::GR_TABLE
         INTEGER :: L, Ns 
         COMPLEX(DP),ALLOCATABLE :: SC_COEFFS(:,:) !SC_COEFFS(Nterms,4)
-        COMPLEX(DP), ALLOCATABLE ::G_lin(:,:,:)  !G_lin(L, 3, Nphi)
-        COMPLEX(DP), ALLOCATABLE ::G_sq(:,:,:,:) !G_sq(Ns,Ns,3, Nphi)
+        COMPLEX(DP), ALLOCATABLE ::G_lin(:,:,:)  !G_lin(L, Nphi, 3)
+        COMPLEX(DP), ALLOCATABLE ::G_sq(:,:,:,:) !G_sq(Ns,Ns, Nphi,3)
         TYPE(MPI_STATE_TYPE)::mpi
-#ifdef USE_MPI
-        TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE2) :: FFT_calc
-#else
-        TYPE( FFT_CALCULATOR_TYPE) :: FFT_calc
-#endif
+        
+        TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
+
         COMPLEX(DP), ALLOCATABLE :: G(:,:,:,:,:,:)
     ENDTYPE
 
@@ -99,16 +97,14 @@ CONTAINS
 #ifndef dump_series
         IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLE(IE_OP%GRID_LAT,s,IE_OP%Nterms,&
             & IE_OP%mpi, 4, Ng_s_max, Ng_r_max )
-#endif
         IE_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
         IE_OP%Ns=Nr*Nt
-        ALLOCATE(IE_OP%G_lin(IE_OP%L, 3, &
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2)))
-        ALLOCATE(IE_OP%G_sq(IE_OP%Ns, IE_OP%Ns, 3, &
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2)))
-#ifdef USE_MPI        
-        IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR2(Nr*Nt*3, 2,  Nphi, IE_OP%mpi)
+        ALLOCATE(IE_OP%G_lin(IE_OP%L,  &
+            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
+        ALLOCATE(IE_OP%G_sq(IE_OP%Ns, IE_OP%Ns, &
+            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
 #endif
+        IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, 2,  Nphi, IE_OP%mpi)
     ENDSUBROUTINE
 
 !#define dump_scalar
@@ -142,6 +138,8 @@ CONTAINS
         G_A=C_ZERO
         G_A1=C_ZERO
         G_A2=C_ZERO
+!#define fft_only
+#ifndef fft_only
         DO Ir1=1,IE_OP%Anomaly%Nr
             DO Ir2=1,IE_OP%Anomaly%Nr
                 CALL LOGGER("SERIES CALCULATION STARTED")
@@ -245,14 +243,20 @@ CONTAINS
                     IE_OP%G_lin, IE_OP%G_sq&
                     )
                 CALL LOGGER("INTEGRATION IS DONE")
-#define gather_g
-#ifdef gather_g
-!                CALL GATHER_ARRAY(G, IE_OP%mpi)
-                    CALL GATHER_TENSOR(IE_OP)
-
-#endif
             ENDDO
         ENDDO
+#else
+                    IE_OP%G_lin=C_ONE
+                    IE_OP%G_sq=C_TWO
+#endif
+        CALL CALC_FFT_A2A(IE_OP)
+
+        CALL LOGGER("FFT IS DONE")
+#define gather_g
+#ifdef gather_g
+        CALL GATHER_TENSOR(IE_OP)
+
+#endif
     ENDSUBROUTINE
 
     SUBROUTINE IE_OP_BARRIER(IE_OP)
@@ -260,14 +264,38 @@ CONTAINS
         CALL BARRIER(IE_OP%mpi)
     ENDSUBROUTINE
 
+
+    SUBROUTINE CALC_FFT_A2A(IE_OP)
+        TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
+    
+        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
+            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_TT)) 
+
+        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
+            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP)) 
+
+        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
+            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP))
+
+        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%Ns**2, &
+            IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_TP)) 
+
+        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%Ns**2, &
+            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_sq(:,:,:,P_E_TR))
+
+        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%Ns**2, &
+            IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_PR)) 
+    ENDSUBROUTINE
+
+
     SUBROUTINE GATHER_TENSOR(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
-        COMPLEX(DP) :: G1(IE_OP%L, 3,  IE_OP%GRID_LAT%Nphi)
-        COMPLEX(DP) :: G2(IE_OP%Ns, IE_OP%Ns, 3,  IE_OP%GRID_LAT%Nphi)
+        COMPLEX(DP) :: G1(IE_OP%L,  IE_OP%GRID_LAT%Nphi, 3)
+        COMPLEX(DP) :: G2(IE_OP%Ns, IE_OP%Ns,  IE_OP%GRID_LAT%Nphi, 3)
         INTEGER :: Ir1, Ir2, It1, It2, Iphi, Itt
         
-        G1(:,:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2))=IE_OP%G_lin
-        G2(:,:,:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2))=IE_OP%G_sq
+        G1(:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), : )=IE_OP%G_lin
+        G2(:,:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2),: )=IE_OP%G_sq
         CALL GATHER_ARRAY(G1, IE_OP%mpi)
         CALL GATHER_ARRAY(G2, IE_OP%mpi)
         ALLOCATE(IE_OP%G(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Nr,&
@@ -279,13 +307,13 @@ CONTAINS
                     Itt=It2+(It1*(It1-1))/2
                     DO Ir1=1, 1!IE_OP%Anomaly%Nr
                         DO Ir2=1, 1!IE_OP%Anomaly%Nr
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_TT, Iphi) = G1(Itt, P_E_TT, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_PP, Iphi) = G1(Itt, P_E_PP, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_RR, Iphi) = G1(Itt, P_E_RR, Iphi)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_TT, Iphi) = G1(Itt, Iphi, P_E_TT)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_PP, Iphi) = G1(Itt, Iphi, P_E_PP)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_RR, Iphi) = G1(Itt, Iphi, P_E_RR)
 
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_TP, Iphi) = G2(It1, It2, P_E_TP, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_TR, Iphi) = G2(It1, It2, P_E_TR, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_PR, Iphi) = G2(It1, It2, P_E_PR, Iphi)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_TP, Iphi) = G2(It1, It2, Iphi, P_E_TP)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_TR, Iphi) = G2(It1, It2, Iphi, P_E_TR)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_PR, Iphi) = G2(It1, It2, Iphi, P_E_PR)
                         ENDDO
                     ENDDO
 
@@ -294,13 +322,13 @@ CONTAINS
                     Itt=It1+(It2*(It2-1))/2
                     DO Ir1=1, 1!IE_OP%Anomaly%Nr
                         DO Ir2=1, 1!IE_OP%Anomaly%Nr
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_TT, Iphi) = G1(Itt, P_E_TT, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_PP, Iphi) = G1(Itt, P_E_PP, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_RR, Iphi) = G1(Itt, P_E_RR, Iphi)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_TT, Iphi) = G1(Itt, Iphi, P_E_TT)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_PP, Iphi) = G1(Itt, Iphi, P_E_PP)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_RR, Iphi) = G1(Itt, Iphi, P_E_RR)
 
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_TP, Iphi) = G2(It1, It2, P_E_TP, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_TR, Iphi) = G2(It1, It2, P_E_TR, Iphi)
-                            IE_OP%G(Ir2, Ir1, It1, It2, E_PR, Iphi) = G2(It1, It2, P_E_PR, Iphi)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_TP, Iphi) = G2(It1, It2, Iphi, P_E_TP)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_TR, Iphi) = G2(It1, It2, Iphi, P_E_TR)
+                            IE_OP%G(Ir2, Ir1, It1, It2, E_PR, Iphi) = G2(It1, It2, Iphi, P_E_PR)
                         ENDDO
                     ENDDO
                 ENDDO

@@ -209,12 +209,12 @@ CONTAINS
         TYPE(TABLE_FUNCTION), INTENT(IN)::TF(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(OUT) :: G1_out((GRID%Ntheta*&
-            &(GRID%Ntheta+1))/2, 3, &
-            GRID%Nphi_loc(1):GRID%Nphi_loc(2))
+            &(GRID%Ntheta+1))/2,  &
+            GRID%Nphi_loc(1):GRID%Nphi_loc(2), 3)
 
         COMPLEX(DP), INTENT(OUT) :: G2_out(GRID%Ntheta,&
-            GRID%Ntheta, 3, &
-            GRID%Nphi_loc(1) : GRID%Nphi_loc(2))
+            GRID%Ntheta,  &
+            GRID%Nphi_loc(1) : GRID%Nphi_loc(2), 3)
 #ifdef naive
         COMPLEX(DP) ::G2(6)
 #else

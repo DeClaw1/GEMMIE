@@ -270,12 +270,12 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: tensors_in(:,:)
         INTEGER, INTENT(IN) ::shifts(0: mpi%comm_size)
         COMPLEX(DP), INTENT(OUT) :: G1_out( (GRID%Ntheta*&
-            &(GRID%Ntheta+1))/2, 3, &
-            GRID%Nphi_loc(1):GRID%Nphi_loc(2))
+            &(GRID%Ntheta+1))/2,  &
+            GRID%Nphi_loc(1):GRID%Nphi_loc(2), 3)
 
         COMPLEX(DP), INTENT(OUT) :: G2_out(GRID%Ntheta,&
-            GRID%Ntheta, 3, &
-            GRID%Nphi_loc(1) : GRID%Nphi_loc(2))
+            GRID%Ntheta,  &
+            GRID%Nphi_loc(1) : GRID%Nphi_loc(2), 3)
 
         INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  :: Itheta_s_lim(2), I_int(2), int_kind2(2)
@@ -297,18 +297,18 @@ CONTAINS
                             KK=KK+1
 
 
-                            G1_out(Itheta2, P_E_TT, Iphi)=tensors_out(E_TT, KK)
-                            G1_out(Itheta2, P_E_PP, Iphi)=tensors_out(E_PP, KK)
-                            G1_out(Itheta2, P_E_RR, Iphi)=tensors_out(E_RR, KK)
+                            G1_out(Itheta2, Iphi, P_E_TT)=tensors_out(E_TT, KK)
+                            G1_out(Itheta2, Iphi, P_E_PP)=tensors_out(E_PP, KK)
+                            G1_out(Itheta2, Iphi, P_E_RR)=tensors_out(E_RR, KK)
 
-                            G2_out(Itheta_s, Itheta_r, P_E_TP, Iphi)=tensors_out(E_TP, KK)
-                            G2_out(Itheta_r, Itheta_s, P_E_TP, Iphi)=tensors_out(7, KK)
-                                                              
-                            G2_out(Itheta_s, Itheta_r, P_E_TR, Iphi)=tensors_out(E_TR, KK)
-                            G2_out(Itheta_r, Itheta_s, P_E_TR, Iphi)=tensors_out(8, KK)
-                                                              
-                            G2_out(Itheta_s, Itheta_r, P_E_PR, Iphi)=tensors_out(E_PR, KK)
-                            G2_out(Itheta_r, Itheta_s, P_E_PR, Iphi)=tensors_out(9, KK)
+                            G2_out(Itheta_s, Itheta_r, Iphi, P_E_TP)=tensors_out(E_TP, KK)
+                            G2_out(Itheta_r, Itheta_s, Iphi, P_E_TP)=tensors_out(7, KK)
+                                                                   
+                            G2_out(Itheta_s, Itheta_r, Iphi, P_E_TR)=tensors_out(E_TR, KK)
+                            G2_out(Itheta_r, Itheta_s, Iphi, P_E_TR)=tensors_out(8, KK)
+                                                                   
+                            G2_out(Itheta_s, Itheta_r, Iphi, P_E_PR)=tensors_out(E_PR, KK)
+                            G2_out(Itheta_r, Itheta_s, Iphi, P_E_PR)=tensors_out(9, KK)
                             
 
                         ENDIF   

@@ -100,9 +100,9 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_2_1
     PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2
 
-    PUBLIC ::  DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN
-
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN
     PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN
+
 
     PUBLIC :: MPI_COMM_WORLD
     PUBLIC :: BARRIER
@@ -224,6 +224,7 @@ CONTAINS
         ENDDO
         CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi%me), MPI_COMPLEX_DP, A, &
             send_count, displ , MPI_COMPLEX_DP, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
@@ -299,6 +300,7 @@ CONTAINS
         ENDDO
         CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi%me), MPI_INTEGER_MAIN, A, &
             send_count, displ , MPI_INTEGER_MAIN, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
@@ -317,6 +319,7 @@ CONTAINS
         ENDDO
         CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi%me), MPI_COMPLEX_DP, A, &
             send_count, displ , MPI_COMPLEX_DP, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
@@ -344,6 +347,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, MPI_REAL_DP, MPI_MAX, comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         v=TMP(1)
 #endif
     ENDSUBROUTINE
@@ -355,6 +359,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, MPI_REAL_DP, MPI_MIN, comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         v=TMP(1)
 #endif
     ENDSUBROUTINE
@@ -365,6 +370,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), MPI_INTEGER_MAIN, MPI_SUM, comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
     SUBROUTINE GET_ARRAY_SUM_DOUBLE(A, comm)
@@ -373,6 +379,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), MPI_REAL_DP, MPI_SUM, comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
     SUBROUTINE GET_ARRAY_SUM_COMPLEX(A, comm)
@@ -381,13 +388,16 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), MPI_COMPLEX_DP, MPI_SUM, comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_GEMMIE()
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND):: IERROR
+        CALL BARRIER()
         CALL MPI_FINALIZE(IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
         CALL FINALIZE_LOGGER()
     ENDSUBROUTINE
@@ -450,6 +460,7 @@ CONTAINS
             chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_b-loc_shift)
             CALL MPI_IRECV(B(loc_shift : loc_shift+chunk -1 ), chunk, MPI_INTEGER_64,&
                 & I, mpi%me, mpi%comm, REQUESTS_RECIEVER(I), IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             loc_shift=loc_shift+chunk
             II_b(1)=global_shifts(I+1)
         ENDDO
@@ -470,6 +481,7 @@ CONTAINS
             chunk=MIN(II(2)-II_a, loc_len-loc_shift)
             CALL MPI_ISEND(A(loc_shift : loc_shift+chunk-1), chunk, MPI_INTEGER_64,&
                 & I, I, mpi%comm, REQUESTS_SENDER(I), IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             loc_shift=loc_shift+chunk
             II_a=II_a+chunk
 
@@ -480,6 +492,7 @@ CONTAINS
 
         CALL MPI_WAITALL(SIZE(TMP) ,&
             TMP, MPI_STATUSES_IGNORE, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
          
         IF (PRESENT(shifts)) shifts=global_shifts
 #else
@@ -525,6 +538,7 @@ CONTAINS
             chunk=MIN(II(2)-II_a, loc_len-loc_shift)
             CALL MPI_IRECV(B(:, loc_shift : loc_shift+chunk-1), chunk*N1, MPI_COMPLEX_DP,&
                 & I, mpi%me, mpi%comm, REQUESTS_SENDER(I), IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             loc_shift=loc_shift+chunk
             II_a=II_a+chunk
 
@@ -548,6 +562,7 @@ CONTAINS
             chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_b-loc_shift)
             CALL MPI_ISEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, MPI_COMPLEX_DP,&
                 & I, I, mpi%comm, REQUESTS_RECIEVER(I), IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             loc_shift=loc_shift+chunk
             II_b(1)=global_shifts(I+1)
         ENDDO
@@ -559,6 +574,7 @@ CONTAINS
 
         CALL MPI_WAITALL(SIZE(TMP) ,&
             TMP, MPI_STATUSES_IGNORE, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #else
         B=A
 #endif
@@ -578,9 +594,8 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
 #ifdef USE_MPI
         
-        COMPLEX(DP) :: A_tmp1(SIZE(Ain,2), SIZE(Ain,1))
-        COMPLEX(DP) :: A_tmp2(SIZE(Aout))
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp1, A_tmp2, Aout)        
+        COMPLEX(DP) :: A_tmp(SIZE(Ain,2)*SIZE(Ain,1))
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp, Aout)        
 #else
         Aout=Ain
 #endif
@@ -591,21 +606,19 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
 #ifdef USE_MPI
-        COMPLEX(DP) :: A_tmp1(SIZE(Aout,2), SIZE(Aout,1))
-        COMPLEX(DP) :: A_tmp2(SIZE(Ain))
+        COMPLEX(DP) :: A_tmp(SIZE(Aout,2)*SIZE(Aout,1))
 
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp1, A_tmp2, Aout)        
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp, Aout)        
 #else
         Aout=Ain
 #endif
     ENDSUBROUTINE
     
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp1, A_tmp2, Aout)
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp, Aout)
         COMPLEX(DP), INTENT(IN) :: Ain (:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(SIZE(Ain,2), SIZE(Ain,1))
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp(SIZE(Ain,2)*SIZE(Ain,1))
         COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(SIZE(Aout))
 #ifdef USE_MPI
         INTEGER :: N_in, M_in, N_out, M_out
         
@@ -616,19 +629,18 @@ CONTAINS
         N_out=SIZE(Aout,1)
         M_out=SIZE(Aout,2)
         CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, Ain,&
-                 mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
+                 mpi, A_tmp, N_out, M_out, Aout)
 
 #else
         Aout=Ain
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(Ain, mpi, A_tmp1, A_tmp2, Aout)
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(Ain, mpi, A_tmp, Aout)
         COMPLEX(DP), INTENT(IN) :: Ain (:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(SIZE(Aout, 2), SIZE(Aout, 1))
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(SIZE(Ain))
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp(SIZE(Aout, 2)*SIZE(Aout, 1))
 #ifdef USE_MPI
         INTEGER :: N_in, M_in, N_out, M_out
 
@@ -640,22 +652,20 @@ CONTAINS
         M_out=SIZE(Aout,2)
 
         CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, Ain,&
-                 mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
+                 mpi, A_tmp, N_out, M_out, Aout)
 
 #else
         Aout=Ain
 #endif
     ENDSUBROUTINE
 
-
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, Ain,&
-            mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
-        INTEGER, INTENT(IN) :: N_in, M_in, N_out, M_out
-        COMPLEX(DP), INTENT(IN) :: Ain (N_in, M_in)
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, A_in,&
+            mpi, A_tmp_in, N_out, M_out, A_out)
+        INTEGER, INTENT(IN) ::N_in, M_in, N_out, M_out
+        COMPLEX(DP), INTENT(IN) :: A_in (N_in, M_in)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(M_in, N_in)
-        COMPLEX(DP), INTENT(INOUT) :: Aout(N_out, M_out)
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(N_out*M_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp_in(M_in*N_in)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(N_out, M_out)
 #ifdef USE_MPI
         
         
@@ -664,6 +674,10 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER ::  I, J, K, KK
 
+        IF (mpi%comm_size==1) THEN
+        !    A_out=RESHAPE(A_in,SHAPE(A_out))
+        !    return
+        ENDIF
 
 
         loc_len_in = GET_SUB_ARRAYS_LENGTHS(N_in,  mpi%comm_size)
@@ -675,38 +689,41 @@ CONTAINS
             gl_shift_out(I)=gl_shift_out(I-1)+loc_len_out(I-1)
         ENDDO
 
-        A_tmp1=TRANSPOSE(Ain)
-        
-        CALL MPI_ALLTOALLV(A_tmp1, loc_len_in*M_in, gl_shift_in(0: mpi%comm_size-1)*M_in, MPI_COMPLEX_DP, &
-                A_tmp2, loc_len_out*N_out, gl_shift_out(0: mpi%comm_size-1)*N_out, MPI_COMPLEX_DP, &
-                                                             mpi%comm, IERROR)
         KK=0
         DO J=1, mpi%comm_size
-            DO I=1, N_out
-                DO K=gl_shift_out(I-1)+1, gl_shift_out(I)
+            DO I=1, M_in
+                DO K=gl_shift_in(J-1)+1, gl_shift_in(J)
                     KK=KK+1
-                    Aout(I,K) = A_tmp2(KK)
+                    A_tmp_in(KK)= A_in(K, I)
                 ENDDO
             ENDDO
         ENDDO
+
+
+        CALL MPI_ALLTOALLV(A_tmp_in, loc_len_in*M_in, gl_shift_in(0: mpi%comm_size-1)*M_in, MPI_COMPLEX_DP, &
+            A_out, loc_len_out*N_out, gl_shift_out(0: mpi%comm_size-1)*N_out, MPI_COMPLEX_DP, &
+            mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+
 #else
-        Aout=Ain
+        A_out=A_in
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, Ain,&
-            mpi, A_tmp1, A_tmp2, N_out, M_out, Aout)
-        INTEGER, INTENT(IN) :: N_in, M_in, N_out, M_out
-        COMPLEX(DP), INTENT(IN) :: Ain (N_in, M_in)
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, A_in,&
+            mpi, A_tmp_out, N_out, M_out, A_out)
+
+        INTEGER, INTENT(IN) ::N_in, M_in, N_out, M_out
+        COMPLEX(DP), INTENT(IN) :: A_in (N_in, M_in)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: Aout(N_out, M_out)
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp1(M_out, N_out)
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp2(N_in*M_in)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(N_out, M_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp_out(M_out*N_out)
 #ifdef USE_MPI
         INTEGER, DIMENSION (0: mpi%comm_size-1):: loc_len_in, loc_len_out
         INTEGER, DIMENSION (0: mpi%comm_size):: gl_shift_in, gl_shift_out
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER ::  I, J, K, KK
+
 
 
 
@@ -720,26 +737,26 @@ CONTAINS
             gl_shift_out(I)=gl_shift_out(I-1)+loc_len_out(I-1)
         ENDDO
 
+        
+        CALL MPI_ALLTOALLV(A_in, loc_len_in*N_in, gl_shift_in(0: mpi%comm_size-1)*N_in, MPI_COMPLEX_DP, &
+                A_tmp_out, loc_len_out*M_out, gl_shift_out(0: mpi%comm_size-1)*M_out, MPI_COMPLEX_DP, &
+                                                             mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+
         KK=0
-        DO J=1, mpi%comm_size
-            DO I=1, N_in
-                DO K=gl_shift_in(I-1)+1, gl_shift_in(I)
-                    KK=KK+1
-                    A_tmp2(KK) = Ain(I,K) 
+        DO J = 1, mpi%comm_size
+            DO I = 1, M_out
+                DO K = gl_shift_out(J-1) + 1, gl_shift_out(J)
+                    KK = KK + 1
+                    A_out(K, I)=A_tmp_out(KK)
                 ENDDO
             ENDDO
         ENDDO
 
-        CALL MPI_ALLTOALLV(A_tmp2, loc_len_in*N_in, gl_shift_in(0: mpi%comm_size-1)*N_in, MPI_COMPLEX_DP, &
-                A_tmp1, loc_len_out*M_out, gl_shift_out(0: mpi%comm_size-1)*M_out, MPI_COMPLEX_DP, &
-                                                             mpi%comm, IERROR)
-
-        Aout=TRANSPOSE(A_tmp1)
 #else
-        Aout=Ain
+        A_out=A_in
 #endif
     ENDSUBROUTINE
-
 
 
     SUBROUTINE GLOBAL_BARRIER()
@@ -754,6 +771,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         CALL MPI_BARRIER(mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
@@ -771,4 +789,19 @@ CONTAINS
             ENDDO 
     ENDSUBROUTINE
 #endif
+#define CHECK_ERRORS
+    SUBROUTINE CHECK_MPI_ERRORS(IERROR, fname, ln)
+        INTEGER(MPI_CTL_KIND), INTENT(IN) :: IERROR
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER, INTENT(IN) :: ln
+#ifdef USE_MPI
+#ifdef CHECK_ERRORS
+        IF (IERROR /= MPI_SUCCESS) THEN
+        !    CALL FINALIZE_GEMMIE()
+            PRINT*, IERROR, " in ", fname, " at ", ln
+            STOP 111 
+        ENDIF
+#endif
+#endif
+    ENDSUBROUTINE
 END MODULE  MPI_UTILITIES_MODULE
