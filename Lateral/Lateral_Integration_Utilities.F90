@@ -34,18 +34,21 @@ IMPLICIT NONE
     TYPE NODES_WEIGHTS_PHI_TYPE
         INTEGER::N1=-1,N2=-1
         INTEGER::Ng_r,Ng_s
-        REAL(DP),ALLOCATABLE::Q_delta_sin2(:,:,:) !Ng_s,Ng_r,N1:N2
-        REAL(DP),ALLOCATABLE::Q_delta_sin(:,:,:) !Ng_s,Ng_r,N1:N2
-        REAL(DP),ALLOCATABLE::Ws(:) !Ng_s
-        REAL(DP),ALLOCATABLE::Wr(:) !Ng_r
-        REAL(DP),ALLOCATABLE::G_delta_sin2(:,:,:) !2,Ng_r,N1:N2
-        REAL(DP),ALLOCATABLE::G_delta_sin(:,:,:) !2,Ng_r,N1:N2
+        REAL(DP),ALLOCATABLE :: Phi(:,:) !Ng_s,N1:N2
+        REAL(DP),ALLOCATABLE :: Q_delta_sin2(:,:,:) !Ng_s,Ng_r,N1:N2
+        REAL(DP),ALLOCATABLE :: Q_delta_sin(:,:,:) !Ng_s,Ng_r,N1:N2
+        REAL(DP),ALLOCATABLE :: Ws(:) !Ng_s
+        REAL(DP),ALLOCATABLE :: Wr(:) !Ng_r
+        REAL(DP),ALLOCATABLE :: G_delta_sin2(:,:,:) !2,Ng_r,N1:N2
+        REAL(DP),ALLOCATABLE :: G_delta_sin(:,:,:) !2,Ng_r,N1:N2
     ENDTYPE
 
     TYPE NODES_WEIGHTS_THETA_TYPE
         INTEGER::Ns1=-1,Ns2=-1
         INTEGER::Nr1=-1,Nr2=-1
         INTEGER::Ng_r,Ng_s
+        REAL(DP), ALLOCATABLE :: Thetas_s(:,:) !Ng_s,Ns1:Ns2
+        REAL(DP), ALLOCATABLE :: Thetas_r(:,:) !Ng_r,Ns1:Ns2
         REAL(DP), ALLOCATABLE :: Q_delta_sin(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
         REAL(DP), ALLOCATABLE :: Q_delta_sin2(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
         REAL(DP), ALLOCATABLE :: Q_Sin_Theta_s(:,:) !Ng_s,Ns1:Ns2
@@ -128,6 +131,7 @@ CONTAINS
         RES%N2=N2
         RES%Ng_r=Ng_r
         RES%Ng_s=Ng_s
+        ALLOCATE(RES%Phi(Ng_s,N1:N2))
         ALLOCATE(RES%Q_delta_sin2(Ng_s,Ng_r,N1:N2))
         ALLOCATE(RES%Q_delta_sin(Ng_s,Ng_r,N1:N2))
         ALLOCATE(RES%G_delta_sin2(2,Ng_r,N1:N2))
@@ -138,6 +142,7 @@ CONTAINS
         DO I=N1, N2
             DO Ir=1, Ng_r
                 DO Is=1, Ng_s
+                    RES%Phi(Is,I)=Phi_s(Is)+I*dphi
                     d1=Phi_r(Ir)-(Phi_s(Is)+I*dphi)
                     d2=SIN((d1/R_TWO))**2
                     d1=SIN(d1)
@@ -180,14 +185,17 @@ CONTAINS
 
 
         ALLOCATE(RES%Wr(Ng_r,Nr1:Nr2))
+        ALLOCATE(RES%Thetas_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
         ALLOCATE(RES%Q_Sin_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
         ALLOCATE(RES%Q_Cos_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
         DO I1=Nr1, Nr2
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I1),thetas(I1+1),Theta_r(:,I1),RES%Wr(:,I1))
+            RES%Thetas_r(:,I1)=Theta_r(:,I1)
             RES%Q_Sin_Theta_r(:,I1)=SIN(Theta_r(:,I1))
             RES%Q_Cos_Theta_r(:,I1)=COS(Theta_r(:,I1))
         ENDDO
 
+        ALLOCATE(RES%Thetas_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
         ALLOCATE(RES%Q_Sin_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
         ALLOCATE(RES%Q_Cos_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
         ALLOCATE(RES%G_Sin_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
@@ -195,6 +203,7 @@ CONTAINS
         ALLOCATE(RES%Ws(Ng_s,Ns1:Ns2))
         DO I2=Ns1, Ns2
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2),thetas(I2+1),Theta_s(:,I2),RES%Ws(:,I2))
+            RES%Thetas_s(:,I2)=Theta_s(:,I2)
             RES%Q_Sin_Theta_s(:,I2)=SIN(Theta_s(:,I2))
             RES%Q_Cos_Theta_s(:,I2)=COS(Theta_s(:,I2))
             

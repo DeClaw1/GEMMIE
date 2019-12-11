@@ -88,7 +88,7 @@ CONTAINS
         Ng_r_max=MAXVAL(Ng_r)
         DO I=1, N_q
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
-                &(anomaly%dphi,0,Nphi-1,Ng_s(I),Ng_r(I))
+                &(anomaly%dphi,0,Nphi-1,Ng_r(I),Ng_r(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
                 &(anomaly%thetas,0, Nphi-1,0,Nt-1,Ng_s(I),Ng_s(I))
         ENDDO
@@ -103,8 +103,8 @@ CONTAINS
             IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
         ALLOCATE(IE_OP%G_sq(IE_OP%Ns, IE_OP%Ns, &
             IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
-#endif
         IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, 2,  Nphi, IE_OP%mpi)
+#endif
     ENDSUBROUTINE
 
 !#define dump_scalar
@@ -115,26 +115,14 @@ CONTAINS
         TYPE(RADIAL_ANOMALY_TYPE), INTENT(IN) ::Anomaly
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
 
-        COMPLEX(DP) :: G1(3, (IE_OP%GRID_LAT%Ntheta*&
-            &(IE_OP%GRID_LAT%Ntheta+1))/2,&
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2))
-        COMPLEX(DP) :: G2(3, IE_OP%GRID_LAT%Ntheta,&
-            IE_OP%GRID_LAT%Ntheta,&
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2))
-
         
         INTEGER::I, Ir1, Ir2
-        INTEGER::Ngs, Ngr, N_sc_loc(2)
+        INTEGER::N_sc_loc(2)
         COMPLEX(DP):: G_A1(4), G_A2(9), G_A(4), G_AZZ_1(0:1), G_AZZ_2(0:3)
- !       REAL(DP)::r0
- !       COMPLEX(DP)::sigma0
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
         REAL(DP) :: s
-        Ngs=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_s
-        Ngr=IE_OP%INT_GRID_LAT(1)%WN_phi%Ng_r
         N_sc_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi%me, IE_OP%mpi%comm_size)
-!        r0=bkg%Layers(bkg%Nl-1)%r2
-!        sigma0=bkg%Layers(bkg%Nl-1)%c_sigma
+
         G_A=C_ZERO
         G_A1=C_ZERO
         G_A2=C_ZERO

@@ -32,9 +32,7 @@ MODULE  MAPPERS_MODULE
         REAL(DP) :: min_step_y1
         INTEGER  :: N_corr
         REAL(DP) :: x_corr 
-        INTEGER :: My
         INTEGER :: Nx, Ny0, Ny1, Ny2
-        INTEGER ::  Ly1, Ly2
         REAL(DP), ALLOCATABLE :: Y0(:), Y1(:), Y2(:)
         REAL(DP), ALLOCATABLE :: dist(:,:,:)
         INTEGER :: N
