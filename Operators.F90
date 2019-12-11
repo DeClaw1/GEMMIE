@@ -43,6 +43,7 @@ MODULE  OPERATORS_MODULE
     INTEGER, PARAMETER ::    IE_LP_LAT_F(*)=[1, 2, 3]!, 4]
     INTEGER, PARAMETER ::    IE_LR_LAT_F(*)=[5, 6]
     INTEGER, PARAMETER ::    IE_RR_F(*)=[7]
+    INTEGER, PARAMETER ::    IE_RL_LAT_F(*)=[5, 6]
 CONTAINS
 !#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms, comm, IE_OP)
@@ -116,9 +117,9 @@ CONTAINS
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
 
         
-        INTEGER::I, Ir1, Ir2
+        INTEGER::I, Ir_s, Ir_r
         INTEGER::N_sc_loc(2)
-        COMPLEX(DP):: G_A1(4), G_A2(9), G_A(4), G_AZZ_1(0:1), G_AZZ_2(0:3)
+        COMPLEX(DP):: G_A1(4), G_A2(9), G_A(5), G_AZZ_1(0:1), G_AZZ_2(0:3)
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
         REAL(DP) :: s
         N_sc_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi%me, IE_OP%mpi%comm_size)
@@ -128,19 +129,19 @@ CONTAINS
         G_A2=C_ZERO
 !#define fft_only
 #ifndef fft_only
-        DO Ir1=1,IE_OP%Anomaly%Nr
-            DO Ir2=1,IE_OP%Anomaly%Nr
+        DO Ir_s=1, IE_OP%Anomaly%Nr
+            DO Ir_r=1, Ir_s
                 CALL LOGGER("SERIES CALCULATION STARTED")
-                IF (Ir1==Ir2) THEN 
+                IF (Ir_s == Ir_r) THEN 
                     IE_OP%SC_COEFFS=&
-                    INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Ir1), N_sc_loc, IE_OP%Nterms,G_A1, G_AZZ_1) &
+                    INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Ir_r), N_sc_loc, IE_OP%Nterms,G_A1, G_AZZ_1) &
                         + &
-                        INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Ir1), N_sc_loc, IE_OP%Nterms,G_A2, G_AZZ_2)
-                    G_A=G_A1+G_A2(1:4)
+                        INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Ir_r), N_sc_loc, IE_OP%Nterms,G_A2, G_AZZ_2)
+                    G_A(1:4)=G_A1+G_A2(1:4)
                     G_AZZ_2(0:1)=G_AZZ_2(0:1)+G_AZZ_1
                     G_A=G_A/PI4
                     G_AZZ_2=G_AZZ_2/PI4
-                    s=Anomaly%Layers(Ir1)%Spherical_Layer%s
+                    s=Anomaly%Layers(Ir_s)%Spherical_Layer%s
 #ifdef dump_series
                     PRINT*,"% G_pp=complex",  G_A(IE_LP)
                     PRINT*,"% G_lr=complex", G_A(IE_LR)
@@ -199,6 +200,12 @@ CONTAINS
                     IE_OP%GR_TABLE, IE_RR, IE_RR_F, IE_OP%mpi,&
                     G_A(IE_RR))
 
+                IF (Ir_s /= Ir_r ) THEN
+                    CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RL),&
+                        IE_OP%GR_TABLE, IE_RL, IE_RL_LAT_F, IE_OP%mpi,&
+                        G_A(IE_RL), COEFFS_GPP)
+                ENDIF
+
                 CALL LOGGER("SCALARS ARE OBTAINED")
 #ifdef dump_scalar
 !            PRINT*, "% G_PP=", G_A(IE_LP)
@@ -228,6 +235,7 @@ CONTAINS
                     IE_OP%INT_GRID_LAT,&
                     IE_OP%GR_TABLE%TABLE,&
                     IE_OP%GR_TABLE%TF,IE_OP%mpi, &
+                    Ir_s, Ir_r,&
                     IE_OP%G_lin, IE_OP%G_sq&
                     )
                 CALL LOGGER("INTEGRATION IS DONE")

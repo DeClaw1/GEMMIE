@@ -440,15 +440,8 @@ CONTAINS
         II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
         loc_len_b=II_b(2)-II_b(1)+1
 
-       ! Isend2(1)=MINLOC(DIM(global_shifts, II_b(1)), 1, BACK=.TRUE. )-1
-       ! Isend2(2)=MINLOC(DIM(global_shifts, II_b(2)), 1, BACK=.TRUE. )-1
-    
         Isend=GET_PROCS2(global_shifts, II_b)
 
-     !   IF (ANY(Isend /= Isend2 )) THEN
-     !       PRINT*, Isend, Isend2, II_b 
-     !       STOP
-     !   ENDIF
 
         IF (ALLOCATED(B)) DEALLOCATE(B)
         ALLOCATE(B(0:loc_len_b-1))    
@@ -494,11 +487,13 @@ CONTAINS
             TMP, MPI_STATUSES_IGNORE, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
          
-        IF (PRESENT(shifts)) shifts=global_shifts
 #else
         IF (ALLOCATED(B)) DEALLOCATE(B)
         ALLOCATE(B(SIZE(A)))
         B=A
+        IF (PRESENT(shifts)) THEN 
+            shifts=[0, SIZE(B)]
+        ENDIF
 #endif
     ENDSUBROUTINE
     

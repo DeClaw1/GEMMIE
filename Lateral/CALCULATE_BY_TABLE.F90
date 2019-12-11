@@ -337,18 +337,19 @@ CONTAINS
         RES=S
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_ALONG_PHI_THETA_FUNCTION(FT,TABLE,phi_r,theta_r,phi_s,theta_s,Kphi,Ktheta) RESULT(RES)
+    FUNCTION INTEGRATE_ALONG_PHI_THETA_FUNCTION(NR, FT,TABLE,phi_r,theta_r,phi_s,theta_s,Kphi,Ktheta) RESULT(RES)
+        INTEGER, INTENT(IN) :: NR
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_r,theta_r
         REAL(DP),INTENT(IN)::phi_s(2),theta_s(2)
         INTEGER,INTENT(IN)::Kphi, Ktheta
-        COMPLEX(DP)::RES(SIZE(FT)+1)
+        COMPLEX(DP)::RES(NR)
 
         REAL(DP)::Phi(Ktheta,Kphi),W(Ktheta,Kphi),Theta(Ktheta,Kphi)
         REAL(DP)::a(Ktheta),c(Ktheta,4)
-        COMPLEX(DP)::F(Ktheta,SIZE(FT))
-        COMPLEX(DP) ::S(SIZE(FT)+1)
+        COMPLEX(DP)::F(Ktheta)
+        COMPLEX(DP) ::S(NR)
 
         INTEGER :: Iphi_s, II(Ktheta)
 
@@ -380,26 +381,33 @@ CONTAINS
 
             c(:,4)=SIN(Theta(:,Iphi_s))
 
-            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1))
 
-            S(1)=S(1)+SUM(c(:,1)*F(:,1)*W(:,Iphi_s))
+            S(1)=S(1)+SUM(c(:,1)*F*W(:,Iphi_s))
 
-            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(2))
-            S(2)=S(2)+SUM(c(:,1)*F(:,2)*W(:,Iphi_s))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(2))
+            S(2)=S(2)+SUM(c(:,1)*F*W(:,Iphi_s))
 
-            F(:,3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(3))
-            S(3)=S(3)+SUM(c(:,2)*F(:,3)*W(:,Iphi_s))
-            S(4)=S(4)+SUM(c(:,3)*F(:,3)*W(:,Iphi_s))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(3))
+            S(3)=S(3)+SUM(c(:,2)*F*W(:,Iphi_s))
+            S(4)=S(4)+SUM(c(:,3)*F*W(:,Iphi_s))
 
-            F(:,4)=CALCULATE_FUNC_BY_TABLE_3(II,a,FT(4))
-            S(5)=S(5)+SUM(c(:,4)*F(:,4)*W(:,Iphi_s))
+            F=CALCULATE_FUNC_BY_TABLE_3(II,a,FT(4))
+            S(5)=S(5)+SUM(c(:,4)*F*W(:,Iphi_s))
+
+            IF (NR==7) THEN 
+                F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II,a,FT(5))
+                S(6)=S(6)+SUM(c(:,2)*F*W(:,Iphi_s))
+                S(7)=S(7)+SUM(c(:,3)*F*W(:,Iphi_s))
+            ENDIF
         ENDDO
         RES=S
 
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(FT, TABLE, sin_delta_phi, &
+    FUNCTION INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(NR, FT, TABLE, sin_delta_phi, &
              Ktheta, WN_theta, TrigMult,  I_src, I_recv) RESULT(RES)
+        INTEGER, INTENT(IN) :: NR !NR=5 or 7
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi(2)
@@ -408,7 +416,7 @@ CONTAINS
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src, I_recv
 
-        COMPLEX(DP)::RES(SIZE(FT)+1)
+        COMPLEX(DP)::RES(NR)
 
         REAL(DP) ::  W(Ktheta,Ktheta)
         REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
@@ -419,8 +427,8 @@ CONTAINS
         REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
         REAL(DP)::a(Ktheta), c(Ktheta,5)
         REAL(DP)::der_corr(Ktheta)
-        COMPLEX(DP)::F(Ktheta, SIZE(FT))
-        COMPLEX(DP) ::S(SIZE(FT)+1)
+        COMPLEX(DP)::F(Ktheta)
+        COMPLEX(DP) ::S(NR)
         INTEGER ::  II(Ktheta)
         INTEGER ::  It
         RES=C_ZERO
@@ -466,20 +474,29 @@ CONTAINS
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
 
 
-            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1))
-            F(:,1)=F(:,1)*c(:,1)
-            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(2))
-            F(:,2)=F(:,2)*c(:,2)
-            F(:,3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(3))
-            F(:,4)=CALCULATE_FUNC_BY_TABLE_3(II, a, FT(4))
-            F(:,4)=F(:,4)*c(:,5)
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1))
+            F=F*c(:,1)
+            S(1)=S(1)+SUM(F*W(:,It))
 
-            S(1)=S(1)+SUM(F(:,1)*W(:,It))
-            S(2)=S(2)+SUM(F(:,2)*W(:,It))
-            S(3)=S(3)+SUM(F(:,3)*W(:,It)*c(:,3))
-            S(4)=S(4)+SUM(F(:,3)*W(:,It)*c(:,4))
-            S(5)=S(5)+SUM(F(:,4)*W(:,It))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(2))
+            F=F*c(:,2)
+            S(2)=S(2)+SUM(F*W(:,It))
 
+
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(3))
+            S(3)=S(3)+SUM(F*W(:,It)*c(:,3))
+            S(4)=S(4)+SUM(F*W(:,It)*c(:,4))
+
+
+            F=CALCULATE_FUNC_BY_TABLE_3(II, a, FT(4))
+            F=F*c(:,5)
+            S(5)=S(5)+SUM(F*W(:,It))
+
+            IF (NR==7) THEN 
+                F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(5))
+                S(6)=S(6)+SUM(F*W(:,It)*c(:,3))
+                S(7)=S(7)+SUM(F*W(:,It)*c(:,4))
+            ENDIF
         ENDDO
 
         RES=S
@@ -560,8 +577,9 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_ALONG_THETA_THETA_MATCH_THETA(FT,TABLE,sin_delta_phi, theta_s,&
+    FUNCTION INTEGRATE_ALONG_THETA_THETA_MATCH_THETA(NR, FT,TABLE,sin_delta_phi, theta_s,&
              Ktheta, WN_theta, TrigMult,  I_src) RESULT(RES)
+        INTEGER, INTENT(IN) :: NR !NR=5 or 7
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2)
@@ -570,7 +588,7 @@ CONTAINS
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src
         
-        COMPLEX(DP)::RES(SIZE(FT)+1)
+        COMPLEX(DP)::RES(NR)
 
         REAL(DP) :: W(Ktheta,Ktheta)
         REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
@@ -581,8 +599,8 @@ CONTAINS
         REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
         REAL(DP)::a(Ktheta), c(Ktheta,5)
         REAL(DP)::der_corr(Ktheta)
-        COMPLEX(DP)::F(Ktheta, SIZE(FT))
-        COMPLEX(DP) ::S(SIZE(FT)+1)
+        COMPLEX(DP)::F(Ktheta)
+        COMPLEX(DP) ::S(NR)
         INTEGER ::  II(Ktheta)
         INTEGER ::  It
         REAL(DP)::theta_tmp(2) 
@@ -626,27 +644,28 @@ CONTAINS
             c(:,5) = Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
 
             II=GET_INTERVAL_INDEX_NEW(a, TABLE)
-            min_x(6)=MIN(min_x(6),MINVAL(a))
-            F(:,1)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1))
-
-            F(:,1)=F(:,1)*c(:,1)
-
-            F(:,2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(2))
-
-            F(:,2)=F(:,2)*c(:,2)
-
-            F(:,3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(3))
-
-            F(:,4)=CALCULATE_FUNC_BY_TABLE_3(II, a, FT(4))
-            F(:,4)=F(:,4)*c(:,5)
-
-            S(1)=S(1)+SUM(F(:,1)*W(:,It))
-            S(2)=S(2)+SUM(F(:,2)*W(:,It))
             
-            S(3)=S(3)+SUM(F(:,3)*W(:,It)*c(:,3))
-            S(4)=S(4)+SUM(F(:,3)*W(:,It)*c(:,4))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(1))
+            F=F*c(:,1)
+            S(1)=S(1)+SUM(F*W(:,It))
 
-            S(5)=S(5)+SUM(F(:,4)*W(:,It))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(2))
+            F=F*c(:,2)
+            S(2)=S(2)+SUM(F*W(:,It))
+
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(3))
+            S(3)=S(3)+SUM(F*W(:,It)*c(:,3))
+            S(4)=S(4)+SUM(F*W(:,It)*c(:,4))
+
+            F=CALCULATE_FUNC_BY_TABLE_3(II, a, FT(4))
+            F=F*c(:,5)
+            S(5)=S(5)+SUM(F*W(:,It))
+
+            IF (NR==7) THEN 
+                F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_3(II, a, FT(5))
+                S(6)=S(6)+SUM(F*W(:,It)*c(:,3))
+                S(7)=S(7)+SUM(F*W(:,It)*c(:,4))
+            ENDIF
         ENDDO
         RES=S
     ENDFUNCTION
