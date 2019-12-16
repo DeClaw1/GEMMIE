@@ -121,6 +121,9 @@ CONTAINS
             GR_TABLE%TF(I)%F_cos1=C_ZERO
             GR_TABLE%TF(I)%F_cos2=C_ZERO
         ENDDO
+        PRINT*, SIZE(GR_TABLE%TF(1)%F_cos)+SIZE(GR_TABLE%TF(1)%F_cos1)+SIZE(GR_TABLE%TF(1)%F_cos2)+&
+                SIZE(GR_TABLE%TF(1)%F_cos_der)
+        STOP
     ENDFUNCTION
     SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, TABLE,  Ng_s, Ng_r, m_y)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID

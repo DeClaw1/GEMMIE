@@ -493,33 +493,8 @@ CONTAINS
         RES(1)=a1 
         RES(2)=b1 
     ENDFUNCTION
-! SINGL
-! (2*(s-1)**2)/((s-2)*(s**2-s+1)
-
-! SMOOTH
-!WWW(1) = -(2*(a*b-b-a)*(s-1)**2)/(b*s**3-3*b*s**2+3*b*s-b-a)
-!WWW(2) = ((s-1)*(2*a*b*s**3-a*s**3-6*a*b*s**2+3*a*s**2+6*a*b*s-3*&
-!&a*s-4*a*b+b+a))/(b*s**3-3*b*s**2+3*b*s-b-a)
-!WWW(3) = (2*a*b*(s-1)**3)/(b*s**3-3*b*s**2+3*b*s-b-a)
 
 
-    ELEMENTAL FUNCTION INTEGRATE_MATCH_1_0(z, s) RESULT(RES) !assuming |z|>>0
-        COMPLEX(DP), INTENT(IN)::z
-        REAL(DP), INTENT(IN)::s
-        COMPLEX(DP)::RES
-        COMPLEX(DP)::ES, ES1, U, ES2, ES12, U2
-        U=C_ONE/z
-        U2=U*U
-        ES=EXP_Z(C_IONE*s*z)
-        ES1=EXP_Z(C_IONE*(C_ONE-s)*z)
-        ES2=ES*ES
-        ES12=ES1*ES1
-        RES=(s*(U*((C_ONE-ES12*ES2)*U-C_IONE*C_TWO)*s&
-            &+U*((ES*(C_TWO*ES-C_TWO)*ES12+C_TWO*ES-C_TWO)*U&
-            &+C_IONE*C_TWO))+(((C_TWO-ES)*ES-C_ONE)*ES12&
-            &-C_TWO*ES+C_TWO)*U2)/C_TWO
-        RES=RES/(C_ONE-s)/(C_ONE-s)
-    ENDFUNCTION
 
     ELEMENTAL    FUNCTION LOG_DERIVATIVE_J_M(Rj, z, n) RESULT(D)
         COMPLEX(DP), INTENT(IN)::Rj, z
