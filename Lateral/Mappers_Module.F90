@@ -13,12 +13,15 @@ MODULE  MAPPERS_MODULE
     REAL(DP), PUBLIC, PARAMETER::X_CHANGE=SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
     REAL(DP), PUBLIC, PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
 
+    INTEGER, PUBLIC, PARAMETER :: CHUNK_SIZE_SCALE=300
+
     REAL(DP), PARAMETER :: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP,&
         0.08_DP, 0.14_DP, 2.0_DP]
 
     TYPE LOCAL_MAPPER
         INTEGER(C_INT16_T), ALLOCATABLE :: int_kind(:,:,:)
         INTEGER :: counters(1:SIZE(QUADRATURE_SWITCHES))=0
+        INTEGER :: max_chunk_size=-1
     ENDTYPE
 
     TYPE TABLE_STRUCTURE
@@ -31,8 +34,6 @@ MODULE  MAPPERS_MODULE
         REAL(DP) :: min_y1, max_y12
         REAL(DP) :: min_x0, min_y0
         REAL(DP) :: min_step_y1
-        INTEGER  :: N_corr
-        REAL(DP) :: x_corr 
         INTEGER ::  Ny0, Ny1, Ny2
         REAL(DP), ALLOCATABLE :: Y0(:), Y1(:), Y2(:)
         REAL(DP), ALLOCATABLE :: dist(:,:,:)
@@ -153,65 +154,69 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi, Ikind, cells, shifts )
+    SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi, Ikind, chunk_start, cells, len_out, shifts )
         TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(IN) :: Ikind(2)
-        INTEGER(C_INT64_T), ALLOCATABLE, INTENT(OUT) :: cells(:)
+        INTEGER, INTENT(IN) ::  chunk_start
+        INTEGER(C_INT64_T), INTENT(OUT) :: cells(:)
+        INTEGER, INTENT(OUT) :: len_out
 
-        INTEGER, INTENT(OUT), OPTIONAL ::shifts(0: mpi%comm_size)
-        INTEGER(C_INT64_T), ALLOCATABLE :: cells_loc(:)
+        INTEGER, INTENT(OUT) :: shifts(0: mpi%comm_size)
+        INTEGER(C_INT64_T)   :: cells_loc(chunk_start:chunk_start+&
+            TABLE%L_MAP%max_chunk_size-1)
 
         INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  ::  int_kind2(2)
-
-
-        IF (ALLOCATED(cells_loc)) DEALLOCATE(cells_loc)
-        IF (Ikind(1)==0 ) THEN 
-            ALLOCATE(cells_loc(TABLE%L_MAP%counters(Ikind(2))))
-        ELSE
-            ALLOCATE(cells_loc(TABLE%L_MAP%counters(SIZE(TABLE%L_MAP%counters))))
-        ENDIF
-
+        INTEGER :: counter_size
         KK=0
-        ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-            DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                DO Itheta_s=1, GRID%Ntheta
-                    DO Itheta_r=1, Itheta_s
-                        Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                        int_kind2=INT(int_kind(:, Itheta2, Iphi))
-                        IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
-                            (Ikind(1) > 0 .AND. int_kind2(1)>0) ) THEN
-                            KK=KK+1
-                            cells_loc(KK)=PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, &
-                                & int_kind2(1), int_kind2(2))
 
-                        ENDIF  
+        counter_size=TABLE%L_MAP%counters(Ikind(2))
 
+        IF (chunk_start<=counter_size) THEN 
+            ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
+                DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s=1, GRID%Ntheta
+                        DO Itheta_r=1, Itheta_s
+                            Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                            int_kind2=INT(int_kind(:, Itheta2, Iphi))
+                            IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
+                                (Ikind(1) > 0 .AND. int_kind2(1)>0) ) THEN
+                                KK=KK+1
+                                IF (KK==chunk_start+TABLE%L_MAP%max_chunk_size) THEN
+                                    KK=KK-1
+                                    GO TO 22
+                                ELSEIF (KK>=chunk_start) THEN 
+                                    cells_loc(KK)=PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, &
+                                        & int_kind2(1), int_kind2(2))
+                                ENDIF
+
+                            ENDIF  
+
+                        ENDDO
                     ENDDO
                 ENDDO
-            ENDDO
-        ENDASSOCIATE
-
-        IF (PRESENT(shifts) ) THEN 
-            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, SIZE(cells_loc), mpi, cells, shifts)
+            ENDASSOCIATE
+            22 CONTINUE   
+            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc(:KK),&
+                & SIZE(cells_loc(:KK)), mpi, cells, len_out, shifts)
         ELSE
-            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, SIZE(cells_loc), mpi, cells)
+            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, 0, mpi, cells, len_out,  shifts)
         ENDIF
-
-
     ENDSUBROUTINE   
 
-    SUBROUTINE PROCESS_OUTPUT_OF_INTEGRATION(GRID, TABLE, mpi, &
-            &Ikind, tensors_in, shifts, Ir_s, Ir_r,  G1_out, G2_out )
+    SUBROUTINE PROCESS_OUTPUT_OF_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
+            &Ikind, chunk_start,  tensors_in, shifts, G1_out, G2_out )
+        INTEGER, INTENT(IN) :: Nr
+        INTEGER, INTENT(IN) :: pack_shifts(E_TT:E_PR_T)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(IN) :: Ikind(2)
+        INTEGER, INTENT(INOUT) :: chunk_start
         COMPLEX(DP), INTENT(IN) :: tensors_in(:,:)
         INTEGER, INTENT(IN) ::shifts(0: mpi%comm_size)
-        INTEGER, INTENT(IN) :: Ir_s, Ir_r
         COMPLEX(DP), INTENT(INOUT) :: G1_out( 1:, &
             GRID%Nphi_loc(1):, P_E_TT:)
 
@@ -219,74 +224,130 @@ CONTAINS
             1:, GRID%Nphi_loc(1) : , P_E_TP:)
 
         INTEGER :: Iphi, Itheta_s, Itheta_r, KK, Itheta2
-        INTEGER :: JJ(2,2), J_r, J_s, Jlin
+        INTEGER  :: Ir_s, Ir_r
+        INTEGER ::  J_r, J_s, Jlin, L
         INTEGER :: int_kind2(2)
+        COMPLEX(DP) :: tensors_out(SIZE(tensors_in,1), &
+            chunk_start: chunk_start+shifts(mpi%me+1)-shifts(mpi%me) - 1)
+        INTEGER :: counter_size
+        LOGICAL :: DEPLETED
 
-        COMPLEX(DP) :: tensors_out(SIZE(tensors_in,1), shifts(mpi%me+1)-shifts(mpi%me))
+
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
             & shifts, mpi, tensors_out)
+        counter_size=TABLE%L_MAP%counters(Ikind(2))
 
         KK=0
-        ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-            DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                DO Itheta_s=1, GRID%Ntheta
-                    DO Itheta_r=1, Itheta_s
-                        JJ(1, 1)=Itheta_s+GRID%Ntheta*(Ir_s-1)
-                        JJ(1, 2)=Itheta_s+GRID%Ntheta*(Ir_r-1)
-                        JJ(2, 1)=Itheta_r+GRID%Ntheta*(Ir_s-1)
-                        JJ(2, 2)=Itheta_r+GRID%Ntheta*(Ir_r-1)
+        IF (chunk_start<=counter_size) THEN 
+            ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
+                DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s=1, GRID%Ntheta
+                        DO Itheta_r=1, Itheta_s
 
-                         Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2 
+                            Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2 
 
-                        int_kind2=INT(int_kind(:, Itheta2, Iphi))
-                        IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
-                            (Ikind(1) > 0 .AND. int_kind2(1) > 0) ) THEN
-                            KK=KK+1
+                            int_kind2=INT(int_kind(:, Itheta2, Iphi))
+                            IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
+                                (Ikind(1) > 0 .AND. int_kind2(1) > 0) ) THEN
+                                KK=KK+1
+                                IF (KK==chunk_start+TABLE%L_MAP%max_chunk_size) THEN
+                                    KK=KK-1
+                                    GO TO 23
+                                ELSEIF (KK>=chunk_start) THEN
+                                    DO Ir_s=1, Nr
+                                        DO Ir_r=1, Ir_s
 
-                            J_s=JJ(1, 1)
-                            J_r=JJ(2, 2)
-                            Jlin=J_r+(J_s*(J_s-1))/2 
+                                            L=Ir_r+(Ir_s*(Ir_s-1))/2
 
-                            G1_out(Jlin, Iphi, P_E_TT)=tensors_out(E_TT, KK)
-                            G1_out(Jlin, Iphi, P_E_PP)=tensors_out(E_PP, KK)
-                            G1_out(Jlin, Iphi, P_E_RR)=tensors_out(E_RR, KK)
+                                            J_s=Itheta_s+GRID%Ntheta*(Ir_s-1)
+                                            J_r=Itheta_r+GRID%Ntheta*(Ir_r-1)
 
-                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(E_TP, KK)
-                            G2_out(J_r, J_s, Iphi, P_E_TP)=tensors_out(7, KK)
+                                            Jlin=J_r+(J_s*(J_s-1))/2
 
-                            G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(E_TR, KK)
-                            G2_out(J_r, J_s, Iphi, P_E_TR)=tensors_out(8, KK)
+                                            G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
+                                            G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
+                                            G1_out(Jlin, Iphi, P_E_RR)=tensors_out(L+pack_shifts(E_RR), KK)
 
-                            G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(E_PR, KK)
-                            G2_out(J_r, J_s, Iphi, P_E_PR)=tensors_out(9, KK)
 
-                            IF (Ir_r /= Ir_s ) THEN
-                                J_s=JJ(1, 2)
-                                J_r=JJ(2, 1)
-                                IF (J_r < J_s) THEN 
-                                    Jlin=J_r+(J_s*(J_s-1))/2 
+                                            J_s=Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            J_r=Itheta_r+GRID%Ntheta*(Ir_s-1)
 
-                                    G1_out(Jlin, Iphi, P_E_TT)=tensors_out(E_TT, KK)
-                                    G1_out(Jlin, Iphi, P_E_PP)=tensors_out(E_PP, KK)
-                                    G1_out(Jlin, Iphi, P_E_RR)=tensors_out(E_RR, KK)
-                                ENDIF
+                                            IF (J_r <= J_s) THEN
+                                                Jlin=J_r+(J_s*(J_s-1))/2
 
-                                G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(E_TP, KK)
-                                G2_out(J_r, J_s, Iphi, P_E_TP)=tensors_out(7, KK)
+                                                G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
+                                                G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
+                                                G1_out(Jlin, Iphi, P_E_RR)=tensors_out(L+pack_shifts(E_RR), KK)
+                                            ENDIF
 
-                                G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(10, KK)
-                                G2_out(J_r, J_s, Iphi, P_E_TR)=tensors_out(11, KK)
 
-                                G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(12, KK)
-                                G2_out(J_r, J_s, Iphi, P_E_PR)=tensors_out(13, KK)
-                            ENDIF
+                                            J_s=Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_r=Itheta_s+GRID%Ntheta*(Ir_r-1)
 
-                        ENDIF  
+                                            IF (J_r <= J_s) THEN
+                                                Jlin=J_r+(J_s*(J_s-1))/2
+
+                                                G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
+                                                G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
+                                                G1_out(Jlin, Iphi, P_E_RR)=tensors_out(L+pack_shifts(E_RR), KK)
+                                            ENDIF
+
+
+                                        ENDDO
+
+                                        DO Ir_r=1, Ir_s
+
+                                            L=Ir_r+(Ir_s*(Ir_s-1))/2
+
+                                            J_s=Itheta_s+GRID%Ntheta*(Ir_s-1)
+                                            J_r=Itheta_r+GRID%Ntheta*(Ir_r-1)
+
+                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
+
+                                            J_s=Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            J_r=Itheta_r+GRID%Ntheta*(Ir_s-1)
+
+                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
+
+                                            J_s=Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_r=Itheta_s+GRID%Ntheta*(Ir_r-1)
+
+                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
+
+                                            J_s=Itheta_r+GRID%Ntheta*(Ir_r-1)
+                                            J_r=Itheta_s+GRID%Ntheta*(Ir_s-1)
+
+                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
+
+                                        ENDDO
+                                        DO Ir_r=1, Nr
+
+                                            J_s=Itheta_s+GRID%Ntheta*(Ir_s-1)
+                                            J_r=Itheta_r+GRID%Ntheta*(Ir_r-1)
+
+                                            L=Ir_r+Nr*(Ir_s-1)
+                                            G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(L+pack_shifts(E_TR), KK)
+                                            G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(L+pack_shifts(E_PR), KK)
+                                            J_s=Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_r=Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(L+pack_shifts(E_TR_T), KK)
+                                            G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(L+pack_shifts(E_PR_T), KK)
+
+                                        ENDDO
+                                    ENDDO
+                                ENDIF 
+                            ENDIF 
+                        ENDDO
                     ENDDO
                 ENDDO
-            ENDDO
-        ENDASSOCIATE
+            ENDASSOCIATE
+            23  CONTINUE
+            chunk_start=KK+1
+        ENDIF
 
+        DEPLETED = chunk_start > counter_size
+        CALL GET_AND(DEPLETED, mpi%comm)
+        IF (DEPLETED) chunk_start=-1
 
     ENDSUBROUTINE     
 

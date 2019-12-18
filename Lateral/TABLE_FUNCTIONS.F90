@@ -53,15 +53,16 @@ MODULE  TABLE_FUNCTIONS
     ENDTYPE
 
     TYPE TABLE_FUNCTION
-        COMPLEX(DP) :: CORR_MULT=C_ZERO
+        INTEGER:: Nrr=-1
+        COMPLEX(DP), ALLOCATABLE :: CORR_MULT(:) !CORR_MULT(Nrr)
         COMPLEX(DP) :: CORR_MULT2(3)=C_ZERO
         REAL(DP)    :: s=-R_ONE
-        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(Nrr,0:3,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(Nrr, 1:3, :)
         COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
-        TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:)
+        TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:,:) !G(:, Nrr)
     ENDTYPE
 
     TYPE GREEN_SCALARS_TABLE_TYPE
@@ -83,16 +84,17 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: GET_POSITION_LOG_DIST
 CONTAINS
 
-    FUNCTION PREPARE_GREENS_SCALARS_TABLE(GRID,s, N, mpi, NG,    Ng_s, Ng_r, m_y) RESULT(GR_TABLE)
+    FUNCTION PREPARE_GREENS_SCALARS_TABLE(GRID,s, N, mpi, NG, len_rr,    Ng_s, Ng_r, m_y) RESULT(GR_TABLE)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP),INTENT(IN)::s
         INTEGER, INTENT(IN) :: N,  NG
+        INTEGER, INTENT(IN) :: len_rr(NG)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
         REAL(DP),INTENT(IN),OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
         INTEGER::I
-        INTEGER::Ng_s1, Ng_r1
+        INTEGER::Ng_s1, Ng_r1, Nr
 
         Ng_s1=GAUSS_N_S_MAX
         Ng_r1=GAUSS_N_R_MAX
@@ -110,20 +112,22 @@ CONTAINS
         DO I=1,NG
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
-            ALLOCATE(GR_TABLE%TF(I)%F_cos(0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
-            ALLOCATE(GR_TABLE%TF(I)%F_cos_der(1:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos(len_rr(I), 0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos_der(len_rr(I), 1:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos1(0 : MAX_ORDER_Y, -COMBINER_LEN : GR_TABLE%TABLE%Ny1-1))
             ALLOCATE(GR_TABLE%TF(I)%F_cos2(0 : MAX_ORDER_Y, -COMBINER_LEN : GR_TABLE%TABLE%Ny2-1))
 
+            ALLOCATE(GR_TABLE%TF(I)%CORR_MULT(len_rr(I)))
+            GR_TABLE%TF(I)%CORR_MULT=C_ZERO
+            GR_TABLE%TF(I)%Nrr=len_rr(I)
 
             GR_TABLE%TF(I)%F_cos0=C_ZERO
             GR_TABLE%TF(I)%F_cos1=C_ZERO
             GR_TABLE%TF(I)%F_cos2=C_ZERO
         ENDDO
-        PRINT*, SIZE(GR_TABLE%TF(1)%F_cos)+SIZE(GR_TABLE%TF(1)%F_cos1)+SIZE(GR_TABLE%TF(1)%F_cos2)+&
-                SIZE(GR_TABLE%TF(1)%F_cos_der)
-        STOP
+        Nr=INT(SQRT(REAL(len_rr(3))))
+        GR_TABLE%TABLE%L_MAP%max_chunk_size=CHUNK_SIZE_SCALE*GRID%Ntheta/Nr
     ENDFUNCTION
     SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, TABLE,  Ng_s, Ng_r, m_y)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
@@ -279,11 +283,11 @@ CONTAINS
 
 
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, F_IND, mpi,  A,  CORR_FUNC_COEFFS)
+    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, Irr, F_IND, mpi,  A,  CORR_FUNC_COEFFS)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER, INTENT(IN) :: Itf
+        INTEGER, INTENT(IN) :: Itf, Irr
         INTEGER,INTENT(IN)::F_IND(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), OPTIONAL,INTENT(IN)::A
@@ -292,9 +296,8 @@ CONTAINS
         INTEGER::I, J,  NF
 
         NF=SIZE(FC)
-        GR_TABLE%TF(Itf)%CORR_MULT=C_ZERO
         IF (PRESENT(A)) THEN
-            GR_TABLE%TF(Itf)%CORR_MULT=A
+            GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A
         ENDIF
 
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
@@ -310,11 +313,16 @@ CONTAINS
 
 
             DO I=N_int0(1), N_int0(2)
+                
                 DO J=0, MAX_ORDER_Y0
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y0(:,J,I))
                 ENDDO
-                Sy(0 : MAX_ORDER_Y0)=Sy(0 : MAX_ORDER_Y0)+&
-                    PREPARE_ASSYMPOTIC_PART(Y0(I:I+1), MAX_ORDER_Y0) 
+
+                IF (PRESENT(A)) THEN 
+                    Sy(0 : MAX_ORDER_Y0)=Sy(0 : MAX_ORDER_Y0)+&
+                        PREPARE_ASSYMPOTIC_PART(Y0(I:I+1), MAX_ORDER_Y0) 
+                ENDIF
+
                 GR_TABLE%TF(Itf)%F_cos0(0 : MAX_ORDER_Y0, I)=&
                     Sy(0 : MAX_ORDER_Y0)
             ENDDO
@@ -325,9 +333,11 @@ CONTAINS
                 DO J=0, MAX_ORDER_Y12
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y1(:,J,I))
                 ENDDO
-                Sy(0:MAX_ORDER_Y12)=Sy(0:MAX_ORDER_Y12)+&
-                    PREPARE_ASSYMPOTIC_PART(Y1(I:I+1), MAX_ORDER_Y12)
-                
+
+                IF (PRESENT(A)) THEN 
+                    Sy(0:MAX_ORDER_Y12)=Sy(0:MAX_ORDER_Y12)+&
+                        PREPARE_ASSYMPOTIC_PART(Y1(I:I+1), MAX_ORDER_Y12)
+                ENDIF 
                 GR_TABLE%TF(Itf)%F_cos1(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
             ENDDO
 
@@ -336,8 +346,10 @@ CONTAINS
                 DO J=0, MAX_ORDER_Y12
                     Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y2(:,J,I))
                 ENDDO
-                Sy(0 : MAX_ORDER_Y12)=Sy(0 : MAX_ORDER_Y12)+&
-                    PREPARE_ASSYMPOTIC_PART(Y2(I:I+1), MAX_ORDER_Y12) 
+                IF (PRESENT(A)) THEN 
+                    Sy(0 : MAX_ORDER_Y12)=Sy(0 : MAX_ORDER_Y12)+&
+                        PREPARE_ASSYMPOTIC_PART(Y2(I:I+1), MAX_ORDER_Y12) 
+                ENDIF
                 GR_TABLE%TF(Itf)%F_cos2(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
             ENDDO
             CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos0, mpi)
@@ -363,15 +375,15 @@ CONTAINS
             GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
             DO I=0, GR_TABLE%TABLE%Ny0-1
-                GR_TABLE%TF(Itf)%F_cos(:,I)=POL_LEG3_TO_POL_MONOM2(&
+                GR_TABLE%TF(Itf)%F_cos(Irr, :, I)=POL_LEG3_TO_POL_MONOM2(&
                     &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
                 DO J=1,3
-                    GR_TABLE%TF(Itf)%F_cos_der(J,I)=-GR_TABLE%TF(Itf)%F_cos(J,I)*J
+                    GR_TABLE%TF(Itf)%F_cos_der(Irr, J, I)=-GR_TABLE%TF(Itf)%F_cos(Irr,J,I)*J
                 ENDDO
             ENDDO
 
         END ASSOCIATE
-        CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE,F_IND,GR_TABLE%TF(Itf))
+        CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, Irr, GR_TABLE%TF(Itf))
     CONTAINS
         FUNCTION PREPARE_ASSYMPOTIC_PART(Y, M_order) RESULT(RES)
             REAL(DP), INTENT(IN) :: Y(2)
@@ -614,9 +626,10 @@ CONTAINS
 
     !#define test_by_g0
 
-    SUBROUTINE CREATE_EXPANSION_ALONG_THETA_PHI(TABLE,F_IND,FT)
+    SUBROUTINE CREATE_EXPANSION_ALONG_THETA_PHI(TABLE,F_IND, Irr, FT)
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER,INTENT(IN)::F_IND(:)
+        INTEGER, INTENT(IN) :: Irr
         TYPE(TABLE_FUNCTION),INTENT(INOUT)::FT
         INTEGER::I, J, N, I0
         N=SIZE(F_IND)
@@ -625,21 +638,21 @@ CONTAINS
 #else
         I0=1
 #endif
-        IF (.NOT. ALLOCATED( FT%G)) THEN 
-            ALLOCATE(FT%G(I0:N))
-            DO J=1,N
-                ALLOCATE(FT%G(J)%C(G_COEFFS_LEN(F_IND(J)),2,&
-                    MAX(TABLE%Ny1,TABLE%Ny2)))
-            ENDDO
-        ENDIF
+
+        IF (.NOT. ALLOCATED( FT%G)) ALLOCATE(FT%G(I0:N, FT%Nrr)) 
+        DO J=1,N
+            ALLOCATE(FT%G(J, Irr)%C(G_COEFFS_LEN(F_IND(J)),2,&
+                MAX(TABLE%Ny1,TABLE%Ny2)))
+        ENDDO
+
         DO J=1,N
             DO I=1, TABLE%Ny1
-                FT%G(J)%C(:,1,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
+                FT%G(J, Irr)%C(:,1,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
                     &FT%F_cos1(:,I-1),TABLE%Y1(I-1),TABLE%Y1(I))
             ENDDO
 
             DO I=1, TABLE%Ny2
-                FT%G(J)%C(:,2,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
+                FT%G(J, Irr)%C(:,2,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
                     &FT%F_cos2(:,I-1),TABLE%Y2(I-1),TABLE%Y2(I))
             ENDDO
         ENDDO
