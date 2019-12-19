@@ -11,7 +11,6 @@ MODULE  CALCULATE_BY_TABLE
     IMPLICIT NONE
 
     PRIVATE
-#define calc_by_monoms
     INTERFACE INTEGRATE_ALONG_PHI_PHI_FUNCTION
         MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2
     ENDINTERFACE
@@ -400,7 +399,7 @@ CONTAINS
                 res_r_nsym(I, 2)=SUM(F(:,I)*c(:,3)*W(:, Iphi_s))+res_r_nsym(I,2)
             ENDDO
 
-            F(:, 1:FT(IE_RR)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_RR))
+            F(:, 1:FT(IE_RR)%Nrr)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_RR))
 
             DO I=1, FT(IE_RR)%Nrr
                 res_r_symm(I, 3)=SUM(F(:,I)*c(:,4)*W(:, Iphi_s))+res_r_symm(I, 3)
@@ -501,7 +500,7 @@ CONTAINS
                 res_r_nsym(I, 2)=SUM(F(:,I)*c(:,4)*W(:, It))+res_r_nsym(I,2)
             ENDDO
 
-            F(:, 1:FT(IE_RR)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_RR))
+            F(:, 1:FT(IE_RR)%Nrr)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_RR))
 
             DO I=1, FT(IE_RR)%Nrr
                 res_r_symm(I, 3)=SUM(F(:,I)*c(:,5)*W(:, It))&
@@ -681,7 +680,7 @@ CONTAINS
                 res_r_nsym(I, 2)=SUM(F(:,I)*c(:,4)*W(:, It))+res_r_nsym(I,2)
             ENDDO
 
-            F(:, 1:FT(IE_RR)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_RR))
+            F(:, 1:FT(IE_RR)%Nrr)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_RR))
 
             DO I=1, FT(IE_RR)%Nrr
                 res_r_symm(I, 3)=SUM(F(:,I)*c(:,5)*W(:, It))&
@@ -902,12 +901,14 @@ CONTAINS
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
         COMPLEX(DP)::RES( SIZE(x), FT%Nrr)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
         REAL(DP) ::y
         DO I=1,SIZE(II)
             y=R_TWO*x(I)**2
-            RES(I, :)=POL_HORNER3(FT%Nrr, FT%F_cos(:,:,II(I)), y)
+            TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_cos(:, :, II(I)), y)
         ENDDO
+        RES=TRANSPOSE(TMP)
     ENDFUNCTION
 
     FUNCTION CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, x, FT) RESULT(RES)
@@ -915,12 +916,14 @@ CONTAINS
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
         COMPLEX(DP)::RES(SIZE(x), FT%Nrr)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
         REAL(DP) ::y
         DO I=1,SIZE(II)
             y=R_TWO*x(I)**2
-            RES(I, :)=POL_HORNER2(FT%Nrr, FT%F_cos_der(:, :,II(I)),y)
+            TMP(:, I)=POL_HORNER2(FT%Nrr, FT%F_cos_der(:, :, II(I)),y)
         ENDDO
+        RES=TRANSPOSE(TMP)
     ENDFUNCTION
 
 

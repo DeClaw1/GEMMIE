@@ -82,6 +82,7 @@ MODULE  TABLE_FUNCTIONS
 
     PUBLIC :: DUMP_SCALAR
     PUBLIC :: GET_POSITION_LOG_DIST
+    PUBLIC :: SET_MAX_CHUNK_SIZE
 CONTAINS
 
     FUNCTION PREPARE_GREENS_SCALARS_TABLE(GRID,s, N, mpi, NG, len_rr,    Ng_s, Ng_r, m_y) RESULT(GR_TABLE)
@@ -112,8 +113,11 @@ CONTAINS
         DO I=1,NG
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
-            ALLOCATE(GR_TABLE%TF(I)%F_cos(len_rr(I), 0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
-            ALLOCATE(GR_TABLE%TF(I)%F_cos_der(len_rr(I), 1:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos( 0:MAX_ORDER_F0, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
+            ALLOCATE(GR_TABLE%TF(I)%F_cos_der( 1:MAX_ORDER_F0, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
+
+!            ALLOCATE(GR_TABLE%TF(I)%F_cos(len_rr(I), 0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
+!            ALLOCATE(GR_TABLE%TF(I)%F_cos_der(len_rr(I), 1:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
 
             ALLOCATE(GR_TABLE%TF(I)%F_cos1(0 : MAX_ORDER_Y, -COMBINER_LEN : GR_TABLE%TABLE%Ny1-1))
             ALLOCATE(GR_TABLE%TF(I)%F_cos2(0 : MAX_ORDER_Y, -COMBINER_LEN : GR_TABLE%TABLE%Ny2-1))
@@ -126,8 +130,6 @@ CONTAINS
             GR_TABLE%TF(I)%F_cos1=C_ZERO
             GR_TABLE%TF(I)%F_cos2=C_ZERO
         ENDDO
-        Nr=INT(SQRT(REAL(len_rr(3))))
-        GR_TABLE%TABLE%L_MAP%max_chunk_size=CHUNK_SIZE_SCALE*GRID%Ntheta/Nr
     ENDFUNCTION
     SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, TABLE,  Ng_s, Ng_r, m_y)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
@@ -375,10 +377,10 @@ CONTAINS
             GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
             DO I=0, GR_TABLE%TABLE%Ny0-1
-                GR_TABLE%TF(Itf)%F_cos(Irr, :, I)=POL_LEG3_TO_POL_MONOM2(&
+                GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG3_TO_POL_MONOM2(&
                     &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
                 DO J=1,3
-                    GR_TABLE%TF(Itf)%F_cos_der(Irr, J, I)=-GR_TABLE%TF(Itf)%F_cos(Irr,J,I)*J
+                    GR_TABLE%TF(Itf)%F_cos_der(J, Irr, I)=-GR_TABLE%TF(Itf)%F_cos(J, Irr, I)*J
                 ENDDO
             ENDDO
 

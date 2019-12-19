@@ -48,10 +48,8 @@ CONTAINS
         INTEGER :: Iphi, Itheta_r, Itheta_s
         INTEGER :: I, J , KK, Ns1, Nr1,  I2, Ikind, K_chunk, L_chunk
         INTEGER :: pack_shifts(E_TT:E_PR_T)
-
+        
         pack_shifts=PREPARE_PACK_SHIFTS(Nr)
-        G2_1=1
-        G2_2=1
         DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
             K_chunk=1
             DO WHILE (K_chunk>0) 
@@ -400,7 +398,6 @@ CONTAINS
         RES(3*NN+1:4*NN)=S_RR
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=S_PR
-        
     ENDFUNCTION
 
     SUBROUTINE PACK_TENSOR2(Nr, G_1, G_2, G)

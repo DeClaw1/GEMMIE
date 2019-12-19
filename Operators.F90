@@ -103,6 +103,7 @@ CONTAINS
 
         IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLE(IE_OP%GRID_LAT,s,IE_OP%Nterms,&
             & IE_OP%mpi, 4, LEN_NR, Ng_s_max, Ng_r_max )
+        CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
         IE_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
         IE_OP%Ns=Nr*Nt
         ALLOCATE(IE_OP%G_lin(IE_OP%L,  &
@@ -176,7 +177,7 @@ CONTAINS
             )
         CALL LOGGER("INTEGRATION IS DONE")
 
-        CALL CALC_FFT_A2A(IE_OP)
+!        CALL CALC_FFT_A2A(IE_OP)
 
         CALL LOGGER("FFT IS DONE")
 #define gather_g
@@ -217,21 +218,32 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ir1, Ir2
         REAL(DP), INTENT(IN) :: s 
         COMPLEX(DP), INTENT(IN) :: G_A1(4), G_A2(9),  G_ARR_1(0:1), G_ARR_2(0:3)
-        COMPLEX(DP) :: B(3), G_A(IE_LP:IE_RR), B1(0:1), B2(4), B3(3)
+        COMPLEX(DP) :: B(3), G_A(IE_LP:IE_RR), B1(0:3), B2(4), B3(3)
         INTEGER :: L1, L2
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
         G_A(1:4)=G_A1+G_A2(1:4)
-        B1=G_ARR_2(0:1)+G_ARR_1
+
+        B1=G_ARR_2
+        B1(0:1)=B1(0:1)+G_ARR_1
+        B1=B1/PI4
+
         G_A=G_A/PI4
+
         B2=G_ARR_2/PI4
+
+
         B3=G_A2(5:7)
         B3(1)=B3(1)+G_A1(IE_LR)
+
         IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:3)=B3/PI4
         IE_OP%GR_TABLE%TF(IE_LR)%s=s
 
-        IE_OP%GR_TABLE%TF(IE_RR)%CORR_MULT2(1:3)=B2(1:3)
+        IE_OP%GR_TABLE%TF(IE_RR)%CORR_MULT2(1:3)=B1(1:3)
         IE_OP%GR_TABLE%TF(IE_RR)%s=s
-        G_A(IE_RR)=B1(0)/PI4
+        G_A(IE_RR)=B1(0)
+
+
+
 
         L1=Ir1+(Ir2*(Ir2-1))/2
         L2=Ir1+IE_OP%anomaly%Nr*(Ir2-1)
@@ -290,8 +302,14 @@ CONTAINS
         
         G1(:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), : )=IE_OP%G_lin
         G2(:,:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2),: )=IE_OP%G_sq
-        CALL GATHER_ARRAY(G1, IE_OP%mpi)
-        CALL GATHER_ARRAY(G2, IE_OP%mpi)
+        CALL GATHER_ARRAY(G1(:,:,1), IE_OP%mpi)
+        CALL GATHER_ARRAY(G1(:,:,2), IE_OP%mpi)
+        CALL GATHER_ARRAY(G1(:,:,3), IE_OP%mpi)
+
+        CALL GATHER_ARRAY(G2(:,:,:,1), IE_OP%mpi)
+        CALL GATHER_ARRAY(G2(:,:,:,2), IE_OP%mpi)
+        CALL GATHER_ARRAY(G2(:,:,:,3), IE_OP%mpi)
+
         ALLOCATE(IE_OP%G(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Nr,&
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta, 6, IE_OP%GRID_LAT%Nphi))
        

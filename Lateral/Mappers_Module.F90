@@ -13,7 +13,7 @@ MODULE  MAPPERS_MODULE
     REAL(DP), PUBLIC, PARAMETER::X_CHANGE=SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
     REAL(DP), PUBLIC, PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
 
-    INTEGER, PUBLIC, PARAMETER :: CHUNK_SIZE_SCALE=300
+    INTEGER, PUBLIC, PARAMETER :: CHUNK_SIZE_SCALE=30
 
     REAL(DP), PARAMETER :: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP,&
         0.08_DP, 0.14_DP, 2.0_DP]
@@ -48,6 +48,7 @@ MODULE  MAPPERS_MODULE
     PUBLIC :: TABLE_STRUCTURE,  LOCAL_MAPPER
     PUBLIC :: PREPARE_DISTRIBUTED_MAPPER, FINALIZE_DISTRIBUTED_MAPPER
 
+    PUBLIC :: SET_MAX_CHUNK_SIZE
     PUBLIC :: PREPARE_INPUT_FOR_INTEGRATION
     PUBLIC :: PROCESS_OUTPUT_OF_INTEGRATION
 
@@ -153,6 +154,14 @@ CONTAINS
         ENDFUNCTION
     ENDSUBROUTINE
 
+    SUBROUTINE SET_MAX_CHUNK_SIZE(Nr, GRID, TABLE)
+        INTEGER, INTENT(IN)::Nr
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
+        INTEGER:: loc_N
+        loc_N=GRID%Nphi_loc(2)-GRID%Nphi_loc(1)+1
+        TABLE%L_MAP%max_chunk_size=(CHUNK_SIZE_SCALE*6*GRID%Ntheta*loc_N)/(13*Nr+5)
+    ENDSUBROUTINE
 
     SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi, Ikind, chunk_start, cells, len_out, shifts )
         TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
@@ -307,7 +316,7 @@ CONTAINS
                                             J_s=Itheta_s+GRID%Ntheta*(Ir_r-1)
                                             J_r=Itheta_r+GRID%Ntheta*(Ir_s-1)
 
-                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
+                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
 
                                             J_s=Itheta_r+GRID%Ntheta*(Ir_s-1)
                                             J_r=Itheta_s+GRID%Ntheta*(Ir_r-1)
@@ -317,7 +326,7 @@ CONTAINS
                                             J_s=Itheta_r+GRID%Ntheta*(Ir_r-1)
                                             J_r=Itheta_s+GRID%Ntheta*(Ir_s-1)
 
-                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
+                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
 
                                         ENDDO
                                         DO Ir_r=1, Nr

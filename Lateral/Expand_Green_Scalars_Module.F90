@@ -920,6 +920,19 @@ CONTAINS
 
     PURE FUNCTION VECTOR_POL_HORNER2(Na, A, x) RESULT(RES)
         INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(1:3, Na)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER:: I
+        y=x
+        DO I=1, Na
+            RES(I)=y*(A(3, I)*y+A(2, I))+A(1, I)
+        ENDDO
+    ENDFUNCTION
+    
+    PURE FUNCTION VECTOR_POL_HORNER2_2(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
         COMPLEX(DP),INTENT(IN)::A(Na, 1:3)
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES(Na)
@@ -941,6 +954,19 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION VECTOR_POL_HORNER3(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(0:3, Na)
+        REAL(DP), INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER :: I
+        y=x
+        DO I=1, Na
+            RES(I) = y*(y*(A(3, I)*y+A( 2, I))+A(1, I))+A(0, I)
+        ENDDO
+    ENDFUNCTION 
+
+    PURE FUNCTION VECTOR_POL_HORNER3_1(Na, A, x) RESULT(RES)
         INTEGER, INTENT(IN) :: Na
         COMPLEX(DP),INTENT(IN)::A(Na, 0:3)
         REAL(DP), INTENT(IN)::x

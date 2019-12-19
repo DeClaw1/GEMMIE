@@ -595,7 +595,7 @@ CONTAINS
             TMP(1:M_req), MPI_STATUSES_IGNORE, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #else
-        B=A
+        B(1:SIZE(A,1),0:global_shifts(1)-1)=A(:,0:global_shifts(1)-1)
 #endif
     ENDSUBROUTINE
 
