@@ -129,12 +129,12 @@ foreach my $sourcefile (@flist){
     my @includelist=();
     while (my $line=<SOURCEFILE>){
         if ($sourcefile ne $prog_file ){
-            if ($line =~ /^[ \t]*program[ \t]*/i ){
+            if ($line =~ /^[ \t]*program[ \t]*/io ){
                 $prog_files{$sourcefile}=1;
                 last;
             }
         }
-        if ($line =~ /^[ \t]*module[ \t]+(\w+)/i ){
+        if ($line =~ /^[ \t]*module[ \t]+(\w+)/io ){
             $module_name= uc $1;
             if ($module_name ne "PROCEDURE"){
                 if (exists $module_files{$module_name} and
@@ -146,10 +146,10 @@ foreach my $sourcefile (@flist){
                 }
                 $module_files{$module_name}=$sourcefile;
             }
-        }elsif($line =~ /^[ \t]*use[ \t]+(\w+)/i ) { 
+        }elsif($line =~ /^[ \t]*use[ \t]+(\w+)/io ) { 
             $module_name=uc $1;
             push @modulelist,  $module_name
-        }elsif ($line =~ /^[ \t]*#?include[ \t]+[\"\']([^\"\']+)[\"\']/i){
+        }elsif ($line =~ /^[ \t]*#?include[ \t]+[\"\']([^\"\']+)[\"\']/io){
 			if (not exists $external_incs{$1}) {
                     push @includelist, $1;
 			}
@@ -180,14 +180,12 @@ foreach my $sourcefile (@flist){
     if (exists $prog_files{$sourcefile} ){
         next;
     }
-    my $objfile=$sourcefile;
-    $objfile=~s/\.($tails_reg)$/\.o/;
-    push @objlist, $objfile;
+    my $objfile=obj_name($sourcefile);
     my @deplist=();
     foreach  my $mf (@{$used_modules{$sourcefile}}) {
         my $obj=$module_files{$mf};
         if (defined $module_files{$mf} and $obj ne $sourcefile ) {
-            $obj=~s/\.($tails_reg)$/\.o/;
+            $obj=obj_name($obj);
             push @deplist, $obj
         }
     }
@@ -203,6 +201,9 @@ foreach my $sourcefile (@flist){
 
 if ($build_obj_list) {
     select STDOUT;
+    my %tmp=();
+    %tmp = get_target_deps($prog_file, \%used_modules, \%module_files, \%tmp);
+    @objlist =keys %tmp;
     print "@objlist \n";
 }
 
@@ -229,6 +230,10 @@ sub uniq{
     return sort keys %{{map { $_ => 1 } @_}};
 }
 
+sub obj_name{
+    (my $fname =$_[0] ) =~s/\.($tails_reg)$/\.o/o ;
+    return $fname ;
+}
 
 sub fortran_src_rec{
     my ($start_path, $not_rec) = @_;
@@ -247,4 +252,22 @@ sub fortran_src_rec{
     return @src ;
 }
 
+sub get_target_deps{
+    my $target=shift;
+    my $used_modules=shift;
+    my $module_files=shift;
+    my %res=%{shift()};
 
+    my $obj= obj_name($target);
+  
+
+    if (exists $res{$obj} ){ return %res};
+
+    foreach  my $mod (@{$$used_modules{$target}}) {
+        if ( $$module_files{$mod} ){
+            %res=get_target_deps($$module_files{$mod}, $used_modules, $module_files, \%res);
+        }
+    }
+    $res{$obj}=1;
+    return %res;
+}
