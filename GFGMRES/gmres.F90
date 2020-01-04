@@ -215,7 +215,6 @@ CONTAINS
         INTEGER,INTENT(INOUT)::jH
         REAL(REALPARM)::RES
 
-        !       COMPLEX(REALPARM),POINTER::tmpptr(:) 
         REAL(REALPARM)::bea
         INTEGER::Northo
         REAL(REALPARM)::dloo,dnormw,dnormres
@@ -239,7 +238,6 @@ CONTAINS
             M=solver%BasisSize
 
             DO    
-                !                        tmpptr(1:N)=>KrylovBasis(:,jH)
                 CALL ApplyRightPreconditioner(solver,KrylovBasis(:,jH),w, jH)
 
                 CALL ApplyOperator(solver,w,r0)
@@ -327,11 +325,10 @@ CONTAINS
 
 
     FUNCTION PrepareRestart(solver,rhs,solution,jH) RESULT(beta)
-        TYPE(FGMRES_DATA),INTENT(INOUT)::solver
+        TYPE(FGMRES_DATA), INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
-        COMPLEX(REALPARM),TARGET,INTENT(IN)::rhs(:)
-        COMPLEX(REALPARM),TARGET,INTENT(INOUT)::solution(:)
-        !       COMPLEX(REALPARM),POINTER::x(:),w(:),r0(:)
+        COMPLEX(REALPARM), INTENT(IN)::rhs(:)
+        COMPLEX(REALPARM), INTENT(INOUT)::solution(:)
         REAL(REALPARM)::beta            
         INTEGER::M,N
         INTEGER::I,J
@@ -377,12 +374,10 @@ CONTAINS
         TYPE(FGMRES_DATA),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
         REAL(REALPARM),INTENT(IN)::sPb
-        COMPLEX(REALPARM),TARGET,INTENT(IN)::rhs(:)
-        COMPLEX(REALPARM),TARGET,INTENT(INOUT)::solution(:)
+        COMPLEX(REALPARM), INTENT(IN)::rhs(:)
+        COMPLEX(REALPARM), INTENT(INOUT)::solution(:)
         REAL(REALPARM)::res
         REAL(REALPARM)::TrueResNorm
-        COMPLEX(REALPARM),POINTER::Hessenberg(:,:)
-        COMPLEX(REALPARM),POINTER::x(:),r0(:),w(:)
         INTEGER::N,M
         INTEGER::I,J
         N=solver%Nloc
@@ -403,7 +398,7 @@ CONTAINS
                 r0(I)=rhs(I)-r0(I)
                 w(I)=r0(I)
             ENDDO
-            !$OMD ENDDO
+            !$OMP ENDDO
             !$OMP END PARALLEL
 
             TrueResNorm=CalculateVectorNorm(solver,w)
@@ -420,19 +415,12 @@ CONTAINS
     SUBROUTINE  ConstructCurrentSolution(solver,jH,solution)
         TYPE(FGMRES_DATA),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
-        COMPLEX(REALPARM),TARGET,INTENT(INOUT)::solution(:)
-        !       COMPLEX(REALPARM),POINTER::Hessenberg(:,:)
-        !       COMPLEX(REALPARM),POINTER::x(:),r0(:),y(:)
+        COMPLEX(REALPARM), INTENT(INOUT)::solution(:)
         INTEGER::N,M
         INTEGER::I,J
         INTEGER::L
         N=solver%Nloc
         M=solver%BasisSize
-        !       Hessenberg=>solver%Hessenberg
-
-        !       x(1:N)=>solver%x
-        !       y(1:M)=>solver%y
-        !       r0(1:N)=>solver%r0
         ASSOCIATE(&
                 &x=>solver%x(1:N),&
                 &y=>solver%y(1:M),&
@@ -455,7 +443,7 @@ CONTAINS
                 x(I)=r0(I)+solution(I)
                 solution(I)=x(I)
             ENDDO
-            !$OMD ENDDO
+            !$OMP ENDDO
             !$OMP END PARALLEL
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -464,8 +452,6 @@ CONTAINS
     SUBROUTINE CalculateSolutionProjectionToKrylovSubspace(solver,jH)
         TYPE(FGMRES_DATA),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
-        !       COMPLEX(REALPARM),POINTER::basis(:,:)
-        !       COMPLEX(REALPARM),POINTER::x(:),y(:),r0(:)
         INTEGER::N,M
         N=solver%Nloc
         M=solver%BasisSize
@@ -491,9 +477,9 @@ CONTAINS
 
 
     RECURSIVE   SUBROUTINE ApplyRightPreconditioner(solver,v_in,v_out,K)
-        TYPE(FGMRES_DATA),TARGET,INTENT(IN)::solver
-        COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-        COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+        TYPE(FGMRES_DATA), INTENT(INOUT)::solver
+        COMPLEX(REALPARM), INTENT(IN)::v_in(:)
+        COMPLEX(REALPARM), INTENT(INOUT)::v_out(:)
         INTEGER,INTENT(IN)::K
         IF (ASSOCIATED(solver%PrecondRight)) THEN
             CALL solver%PrecondRight(solver%MRight,v_in,v_out)
@@ -507,16 +493,16 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE ApplyOperator(solver,v_in,v_out)
-        TYPE(FGMRES_DATA),TARGET,INTENT(IN)::solver
-        COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-        COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+        TYPE(FGMRES_DATA), INTENT(IN)::solver
+        COMPLEX(REALPARM), INTENT(IN)::v_in(:)
+        COMPLEX(REALPARM), INTENT(INOUT)::v_out(:)
         CALL solver%ApplyOperator(solver%A,v_in,v_out)
     ENDSUBROUTINE
 
     SUBROUTINE ApplyLeftPreconditioner(solver,v_in,v_out)
-        TYPE(FGMRES_DATA),TARGET,INTENT(IN)::solver
-        COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-        COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+        TYPE(FGMRES_DATA), INTENT(IN)::solver
+        COMPLEX(REALPARM), INTENT(IN)::v_in(:)
+        COMPLEX(REALPARM), INTENT(INOUT)::v_out(:)
         IF (ASSOCIATED(solver%PrecondLeft)) THEN
             CALL solver%PrecondLeft(solver%MLeft,v_in,v_out)
         ELSE
@@ -525,10 +511,10 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CalculateDotProduct(solver,m,v,K,res)
-        TYPE(FGMRES_DATA),TARGET,INTENT(IN)::solver
-        COMPLEX(REALPARM),INTENT(IN)::m(:,:)
-        COMPLEX(REALPARM),INTENT(IN)::v(:)
-        COMPLEX(REALPARM),INTENT(INOUT)::res(:)
+        TYPE(FGMRES_DATA), INTENT(IN)::solver
+        COMPLEX(REALPARM), INTENT(IN)::m(:,:)
+        COMPLEX(REALPARM), INTENT(IN)::v(:)
+        COMPLEX(REALPARM), INTENT(INOUT)::res(:)
         INTEGER,INTENT(IN)::K
         CALL solver%MANYDP(m,v,K,res,solver%dpinstance)
     ENDSUBROUTINE
@@ -547,7 +533,7 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION Inform(solver) RESULT(res) 
-        TYPE(FGMRES_DATA),TARGET,INTENT(IN)::solver
+        TYPE(FGMRES_DATA), INTENT(IN)::solver
         INTEGER::res
         res=NOINTERUPT
         IF (ASSOCIATED(solver%Inform)) THEN

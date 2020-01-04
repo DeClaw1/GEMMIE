@@ -32,6 +32,7 @@ MODULE SEQ_FGMRES
     PUBLIC:: SET_DP_INSTANCE
     PUBLIC:: DELETE_SEQ_FGMRES
 CONTAINS
+
     SUBROUTINE INIT_SEQ_FGMRES(solver,N,M,depth,params,l)
         TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::N,depth,M(depth)
@@ -65,6 +66,7 @@ CONTAINS
         solver%solvers(1)%params%MaxIt=params%MaxIt
         IF (PRESENT(l)) l=full_length
     ENDSUBROUTINE
+
     SUBROUTINE SET_OPERATORS(solver,apply,dp,inform,A)
         TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::apply
@@ -89,6 +91,7 @@ CONTAINS
         ENDDO
         solver%solvers(1)%Inform=>inform
     ENDSUBROUTINE
+
     SUBROUTINE SET_RIGHT_PRECONDTIONER(solver,precond_right,M2)
         TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_right
@@ -100,6 +103,7 @@ CONTAINS
         IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(gsolver%PrecondRight)
         gsolver%Mright=M2
     ENDSUBROUTINE
+
     SUBROUTINE SET_LEFT_PRECONDITIONER(solver,precond_left,M1)
         TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_left
@@ -113,6 +117,7 @@ CONTAINS
             solver%solvers(I)%MLeft=M1
         ENDDO
     ENDSUBROUTINE
+
     SUBROUTINE SET_DP_INSTANCE(solver,dpinstance)
         TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
         TYPE(C_PTR),INTENT(IN)::dpinstance
@@ -122,6 +127,7 @@ CONTAINS
             solver%solvers(I)%dpinstance=dpinstance
         ENDDO
     ENDSUBROUTINE
+
     SUBROUTINE SEQ_FGMRES_SOLVE(solver,x,x0,b,info)
         TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
         COMPLEX(REALPARM),INTENT(INOUT)::x(:)
@@ -129,6 +135,7 @@ CONTAINS
         TYPE(RESULT_INFO),INTENT(OUT)::info
         CALL GMRES_SOLVE(solver%solvers(1),x,x0,b,info)
     ENDSUBROUTINE
+
     SUBROUTINE DELETE_SEQ_FGMRES(solver)
         TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
         INTEGER::I

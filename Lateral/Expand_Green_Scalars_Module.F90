@@ -28,147 +28,35 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
         ENDFUNCTION
     ENDINTERFACE
 
-    PUBLIC :: PROCESS_LEG_POLS_TYPE1
-    PUBLIC :: PROCESS_LEG_POLS_TYPE1_QP
+    INTERFACE POL_HORNER2
+        MODULE PROCEDURE SCALAR_POL_HORNER2
+        MODULE PROCEDURE VECTOR_POL_HORNER2
+    ENDINTERFACE
 
-    PUBLIC :: PROCESS_LEG_POLS_TYPE2
+    INTERFACE POL_HORNER3
+        MODULE PROCEDURE SCALAR_POL_HORNER3
+        MODULE PROCEDURE VECTOR_POL_HORNER3
+    ENDINTERFACE
+
+
+   PUBLIC :: PROCESS_LEG_POLS_TYPE2
 
 
     PUBLIC :: COMPUTE_LEGENDRE_BASED_POLYNOMIAL
     PUBLIC :: COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE
 
     PUBLIC :: ASSYMP_COS_EXPAND
-!    PUBLIC :: EXPAND_LOG_COS,  EXPAND_GRR_ASYMP_COS
     PUBLIC :: EXPAND_LOG_COS2
 
- !   PUBLIC :: POL_LEG3_TO_POL_MONOM, HORNER_DERIVATIVE
     PUBLIC :: POL_LEG3_TO_POL_MONOM2
     PUBLIC :: POL_HORNER2, POL_HORNER3 
-!    PUBLIC :: VECTOR_POL_HORNER2, VECTOR_POL_HORNER3
-!    PUBLIC ::  MOMENTS_TO_COEFFS01
 
 
     PUBLIC :: EXPAND_INV_SQRT_MANY
     PUBLIC :: EXPAND_LOG_MANY
-!    PUBLIC :: EXPAND_ASSYMP_2
     PUBLIC :: EXPAND_ASSYMP_3
+
 CONTAINS
-    FUNCTION PROCESS_LEG_POLS_TYPE1(z1,z2,N,Ns) RESULT(C) !\eqref{def_C, calc_C}  (14), (15)
-        INTEGER,INTENT(IN)::N,Ns
-        REAL(DP),INTENT(IN)::z1,z2  
-        REAL(DP)::C(1:N,0:Ns)
-        REAL(DP)::D(0:N,0:Ns)
-        REAL(DP)::PD2(2,0:N+1)
-
-        REAL(DP)::l,s,z(2),t1,t2,s2,l2,q,t3
-        INTEGER::Jn,Js,K
-        C=R_ZERO
-        D=R_ZERO
-        z=[z1,z2]
-        l=z2-z1
-        l2=l/R_TWO
-        s=z2+z1
-        s2=s/R_TWO
-        K=N+1
-        PD2(1,0)=R_TWO/l
-        PD2(2,0)=R_ZERO
-        PD2(1,1)=s/l
-        PD2(2,1)=R_ONE
-        DO Jn=2,K
-            PD2(:,Jn)=GET_NEXT_DELTA_POL(Jn,s2,l2,PD2(:,Jn-1),PD2(:,Jn-2))
-        ENDDO
-        DO Jn=1,N 
-            C(Jn,0)=(PD2(2,Jn+1)-PD2(2,Jn-1))/(R_TWO*Jn+R_ONE)
-            D(Jn,0)=PD2(2,Jn)/Jn
-        ENDDO
-
-        IF (Ns==0) RETURN
-
-        q=l2
-        DO Js=1,Ns
-            C(Js,Js)=q!R_ONE
-            D(Js,Js)=R_ZERO
-            t3=(R_TWO*Js+R_ONE)/(R_TWO*Js-R_ONE)
-            DO Jn=Js+1,N
-                t2=R_ONE-R_ONE/Jn
-                t1=R_ONE/(R_ONE+(Js+R_ONE)/Jn)
-                D(Jn,Js)=GET_NEXT_DER_POL(Jn,C(Jn-1,Js),D(Jn-2,Js))
-                C(Jn,Js)=(-t2*D(Jn-1,Js)+s2*D(Jn,Js)+l2*t3*D(Jn,Js-1))*t1
-                !C(Jn,Js)=(-t2*D(Jn-1,Js)+s2*D(Jn,Js)+t3*D(Jn,Js-1))*t1
-            ENDDO
-            q=q*l2
-        ENDDO
-    ENDFUNCTION
-
-    FUNCTION PROCESS_LEG_POLS_TYPE1_QP(z1_d,z2_d,N,Ns) RESULT(C_d) !\eqref{def_C, calc_C}  (14), (15)
-        INTEGER,INTENT(IN)::N,Ns
-        REAL(DP),INTENT(IN)::z1_d,z2_d  
-        REAL(DP)::C_d(1:N,0:Ns)
-        REAL(QP)::C(1:N,0:Ns)
-        REAL(QP)::D(0:N,0:Ns)
-        REAL(QP)::PD2(2,0:N+1)
-        REAL(QP),PARAMETER::R_ZERO=0.0_QP
-        REAL(QP),PARAMETER::R_ONE=1.0_QP
-        REAL(QP),PARAMETER::R_TWO=2.0_QP
-        INTEGER,PARAMETER :: N_STABLE_7=200000
-        INTEGER,PARAMETER :: P_STABLE=5
-        REAL(QP)::z1,z2
-        REAL(QP)::l,s,z(2),t1,t2,s2,l2,q,t3
-        INTEGER::Jn,Js,K
-        z1=z1_d
-        z2=z2_d
-        C=R_ZERO
-        D=R_ZERO
-        z=[z1,z2]
-        l=z2-z1
-        l2=l/R_TWO
-        s=z2+z1
-        s2=s/R_TWO
-        K=N+1
-        PD2(1,0)=R_TWO/l
-        PD2(2,0)=R_ZERO
-        PD2(1,1)=s/l
-        PD2(2,1)=R_ONE
-        DO Jn=2,K
-            PD2(:,Jn)=GET_NEXT_DELTA_POL(Jn,s2,l2,PD2(:,Jn-1),PD2(:,Jn-2))
-        ENDDO
-        DO Jn=1,N 
-            C(Jn,0)=(PD2(2,Jn+1)-PD2(2,Jn-1))/(R_TWO*Jn+R_ONE)
-            D(Jn,0)=PD2(2,Jn)/Jn
-        ENDDO
-
-        IF (Ns==0) RETURN
-
-        q=l2
-        DO Js=1,MIN(Ns,P_STABLE)
-            C(Js,Js)=q!R_ONE
-            D(Js,Js)=R_ZERO
-            t3=(R_TWO*Js+R_ONE)/(R_TWO*Js-R_ONE)
-            DO Jn=Js+1,N
-                t2=R_ONE-R_ONE/Jn
-                t1=R_ONE/(R_ONE+(Js+R_ONE)/Jn)
-                D(Jn,Js)=GET_NEXT_DER_POL(Jn,C(Jn-1,Js),D(Jn-2,Js))
-                C(Jn,Js)=(-t2*D(Jn-1,Js)+s2*D(Jn,Js)+l2*t3*D(Jn,Js-1))*t1
-            ENDDO
-            q=q*l2
-        ENDDO
-
-        DO Js=P_STABLE+1, Ns
-            C(Js,Js)=q!R_ONE
-            D(Js,Js)=R_ZERO
-            t3=(R_TWO*Js+R_ONE)/(R_TWO*Js-R_ONE)
-            DO Jn=Js+1, MIN(N_STABLE_7,N)
-                t2=R_ONE-R_ONE/Jn
-                t1=R_ONE/(R_ONE+(Js+R_ONE)/Jn)
-                D(Jn,Js)=GET_NEXT_DER_POL(Jn,C(Jn-1,Js),D(Jn-2,Js))
-                C(Jn,Js)=(-t2*D(Jn-1,Js)+s2*D(Jn,Js)+l2*t3*D(Jn,Js-1))*t1
-            ENDDO
-            q=q*l2
-        ENDDO
-
-        C_d=REAL(C,KIND=DP)
-    ENDFUNCTION
-
 
 
     FUNCTION PROCESS_LEG_POLS_TYPE2(z1,z2,N,Ns) RESULT(C) !z1=1-x2, z2=1-x1
@@ -1021,7 +909,7 @@ CONTAINS
             RES=RES*x+A(I)
         ENDDO
     ENDFUNCTION
-    PURE FUNCTION POL_HORNER2(A,x) RESULT(RES)
+    PURE FUNCTION SCALAR_POL_HORNER2(A,x) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::A(1:3)
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES
@@ -1030,16 +918,33 @@ CONTAINS
         RES=y*(A(3)*y+A(2))+A(1)
     ENDFUNCTION
 
-    PURE FUNCTION VECTOR_POL_HORNER2(A,x) RESULT(RES)
-        COMPLEX(DP),INTENT(IN)::A(1:3)
-        REAL(DP),INTENT(IN)::x(:)
-        COMPLEX(DP)::RES(SIZE(x))
-        COMPLEX(DP)::y(SIZE(x))
+    PURE FUNCTION VECTOR_POL_HORNER2(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(1:3, Na)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER:: I
         y=x
-        RES=y*(A(3)*y+A(2))+A(1)
+        DO I=1, Na
+            RES(I)=y*(A(3, I)*y+A(2, I))+A(1, I)
+        ENDDO
+    ENDFUNCTION
+    
+    PURE FUNCTION VECTOR_POL_HORNER2_2(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(Na, 1:3)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER:: I
+        y=x
+        DO I=1, Na
+            RES(I)=y*(A(I, 3)*y+A(I, 2))+A(I, 1)
+        ENDDO
     ENDFUNCTION
 
-    PURE FUNCTION POL_HORNER3(A,x) RESULT(RES)
+    PURE FUNCTION SCALAR_POL_HORNER3(A,x) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::A(0:)
         REAL(DP),INTENT(IN)::x
         COMPLEX(DP)::RES
@@ -1048,13 +953,30 @@ CONTAINS
         RES=y*(y*(A(3)*y+A(2))+A(1))+A(0)
     ENDFUNCTION
 
-    PURE FUNCTION VECTOR_POL_HORNER3(A,x) RESULT(RES)
-        COMPLEX(DP),INTENT(IN)::A(0:3)
-        REAL(DP), INTENT(IN)::x(:)
-        COMPLEX(DP)::RES(SIZE(x))
-        COMPLEX(DP)::y(SIZE(x))
+    PURE FUNCTION VECTOR_POL_HORNER3(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(0:3, Na)
+        REAL(DP), INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER :: I
         y=x
-        RES=y*(y*(A(3)*y+A(2))+A(1))+A(0)
+        DO I=1, Na
+            RES(I) = y*(y*(A(3, I)*y+A( 2, I))+A(1, I))+A(0, I)
+        ENDDO
+    ENDFUNCTION 
+
+    PURE FUNCTION VECTOR_POL_HORNER3_1(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(Na, 0:3)
+        REAL(DP), INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER :: I
+        y=x
+        DO I=1, Na
+            RES(I) = y*(y*(A(I, 3)*y+A(I, 2))+A(I, 1))+A(I, 0)
+        ENDDO
     ENDFUNCTION 
 
 ENDMODULE  EXPAND_GREEN_SCALARS_MODULE
