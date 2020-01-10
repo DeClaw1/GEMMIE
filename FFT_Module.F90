@@ -218,8 +218,7 @@ CONTAINS
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_PROP(Kin, Kout, F, calc, dir, prop, F_out)
         INTEGER, INTENT(IN) :: Kin, Kout
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
-        COMPLEX(DP), INTENT(INOUT) :: F(calc%Nt, MAX(Kin, Kout), calc%Ml)
-        !!! NOTE !!! F at in is F(calc%Nt, Kin, calc%Ml) at out F(calc%Nt, Kout, calc%Ml)!!!
+        COMPLEX(DP), INTENT(INOUT) :: F(calc%Nt, Kin, calc%Ml)
         INTEGER, INTENT(IN) :: dir, prop
         COMPLEX(DP), OPTIONAL, INTENT(INOUT) ::  F_out(calc%Nt, Kout, calc%Ml)
         INTEGER :: I
@@ -280,7 +279,7 @@ CONTAINS
 
 
             CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(calc%Nt, Kin*calc%Ml, F, calc%mpi,&
-                calc%buff, calc%Nl*calc%K, calc%Mt, &
+                calc%buff, calc%Nl*Kin, calc%Mt, &
                 calc%buff2)
 #ifndef pack_mult                                 
             DO I=1, calc%Mt

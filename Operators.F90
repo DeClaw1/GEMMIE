@@ -18,6 +18,8 @@ MODULE  OPERATORS_MODULE
     USE IO_UTILITIES
     USE FFT_Module
     IMPLICIT NONE
+    PRIVATE 
+
     TYPE OPERATOR_A2A
         INTEGER:: Nterms !Number of terms in series
         TYPE(ANOMALY_SHAPE_TYPE)::anomaly
@@ -28,6 +30,10 @@ MODULE  OPERATORS_MODULE
         COMPLEX(DP),ALLOCATABLE :: SC_COEFFS(:,:) !SC_COEFFS(Nterms,4)
         COMPLEX(DP), ALLOCATABLE ::G_lin(:,:,:)  !G_lin(L, Nphi, 3)
         COMPLEX(DP), ALLOCATABLE ::G_sq(:,:,:,:) !G_sq(Ns,Ns, Nphi,3)
+        COMPLEX(DP), ALLOCATABLE :: siga(:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: sigb(:)
+        REAL(DP), ALLOCATABLE :: sq_sigb(:)
+        REAL(DP), ALLOCATABLE :: sq_v_r(:)
         TYPE(MPI_STATE_TYPE)::mpi
         
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
@@ -44,6 +50,11 @@ MODULE  OPERATORS_MODULE
     INTEGER, PARAMETER ::    IE_LR_LAT_F(*)=[5, 6]
     INTEGER, PARAMETER ::    IE_RR_F(*)=[7]
     INTEGER, PARAMETER ::    IE_RL_LAT_F(*)=[5, 6]
+
+    PUBLIC :: OPERATOR_A2A
+    PUBLIC :: PREPARE_OPERATOR_A2A
+    PUBLIC :: CALCULATE_A2A
+    PUBLIC :: BARRIER 
 CONTAINS
 !#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms, comm, IE_OP)
@@ -83,7 +94,16 @@ CONTAINS
         IE_OP%GRID_LAT%Ntheta2_loc=GET_SUB_ARRAY_INDEXES(NN,&
             IE_OP%mpi%me, IE_op%mpi%comm_size)
 
+        IF (ALLOCATED(IE_OP%INT_GRID_LAT)) DEALLOCATE(IE_OP%INT_GRID_LAT)
+        IF (ALLOCATED(IE_OP%sigb)) DEALLOCATE(IE_OP%sigb)
+        IF (ALLOCATED(IE_OP%sq_sigb)) DEALLOCATE(IE_OP%sq_sigb)
+        IF (ALLOCATED(IE_OP%sq_v_r)) DEALLOCATE(IE_OP%sq_v_r)
+        IF (ALLOCATED(IE_OP%siga))   DEALLOCATE(IE_OP%siga)
+
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
+        ALLOCATE(IE_OP%sigb(Nr))
+        ALLOCATE(IE_OP%sq_sigb(Nr))
+        ALLOCATE(IE_OP%sq_v_r(Nr))
 
         Ng_s_max=MAXVAL(Ng_s)
         Ng_r_max=MAXVAL(Ng_r)
@@ -106,10 +126,14 @@ CONTAINS
         CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
         IE_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
         IE_OP%Ns=Nr*Nt
+        IF (ALLOCATED(IE_OP%G_lin)) DEALLOCATE(IE_OP%G_lin)
+        IF (ALLOCATED(IE_OP%G_sq))  DEALLOCATE(IE_OP%G_sq)
+
         ALLOCATE(IE_OP%G_lin(IE_OP%L,  &
             IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
         ALLOCATE(IE_OP%G_sq(IE_OP%Ns, IE_OP%Ns, &
             IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
+
         IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, 2,  Nphi, IE_OP%mpi)
 #endif
     ENDSUBROUTINE
@@ -135,6 +159,9 @@ CONTAINS
         G_A2=C_ZERO
         CALL LOGGER("SERIES CALCULATION STARTED")
         DO Ir_s=1, IE_OP%Anomaly%Nr
+            IE_OP%sigb(Ir_s)=Anomaly%Layers(Ir_s)%Spherical_Layer%c_sigma
+            IE_OP%sq_sigb(Ir_s)=SQRT(Anomaly%Layers(Ir_s)%Spherical_Layer%sigma)
+            IE_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(Anomaly%Layers(Ir_s)%Spherical_Layer))
             DO Ir_r=1, Ir_s
                 IF (Ir_s == Ir_r) THEN 
                     IE_OP%SC_COEFFS=&
@@ -270,6 +297,11 @@ CONTAINS
         CALL BARRIER(IE_OP%mpi)
     ENDSUBROUTINE
 
+    FUNCTION GET_LAYER_VR(Layer) RESULT(RES)
+        TYPE(SPHERICAL_LAYER_TYPE), INTENT(IN) :: Layer
+        REAL(DP) :: RES
+        RES=(Layer%r2**3*(R_ONE-Layer%s)*(Layer%s**2+Layer%s+R_ONE))/3e0_DP
+    ENDFUNCTION
 
     SUBROUTINE CALC_FFT_A2A(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP

@@ -5,13 +5,11 @@ endif
 
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O2 -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
+	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 #	-Wno-tabs  
 #	-ffpe-trap=zero,underflow,overflow,denormal
 else
-	OPTS=-g   -O3 -march=native -mtune=native 
-   
-#   -flto -fwhole-program 
+	OPTS=-g   -O3 -march=native -mtune=native    -flto -fwhole-program 
 
    # 	-flto -fwhole-program 
 	# 
@@ -31,7 +29,7 @@ OPTS+= $(NO_WARN)
 OPTS+=$(USER_OPTIONS)
 
 ifndef USE_MPI
-FC=gfortran-8
+FC=gfortran
 else
 	FC=mpif90
 	OPTS+=-D USE_MPI

@@ -43,10 +43,10 @@ MODULE FGMRES
         PROCEDURE (MatrixVectorMult),POINTER,NOPASS::PrecondRight 
         PROCEDURE (MANYDOTPRODUCTS),POINTER,NOPASS::MANYDP
         PROCEDURE (InformAboutIteration),POINTER,NOPASS::Inform
-        TYPE(C_PTR)::A
-        TYPE(C_PTR)::MLeft
-        TYPE(C_PTR)::MRight
-        TYPE(C_PTR)::dpinstance
+        CLASS(*), POINTER :: A
+        CLASS(*), POINTER :: Mleft
+        CLASS(*), POINTER :: Mright
+        CLASS(*), POINTER ::dpinstance
     END TYPE
 
     PUBLIC:: FGMRES_DATA, GMRES_SOLVE, AllocateFGMRES,Set_FGMRES_Operators,DeallocateFGMRES
@@ -88,18 +88,18 @@ CONTAINS
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_left
         PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dp
         PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform
-        TYPE(C_PTR),INTENT(IN)::A,M1,M2
+        CLASS(*), POINTER, INTENT(INOUT) :: A, M1, M2
         solver%ApplyOperator=>apply
         solver%PrecondLeft=>precond_left
         solver%PrecondRight=>precond_Right
         IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(solver%PrecondRight)
         IF (.NOT. ASSOCIATED(precond_left)) NULLIFY(solver%PrecondLeft)
-        solver%A=A
-        solver%MLeft=M1
-        solver%MRight=M2
+        solver%A=>A
+        solver%MLeft=>M1
+        solver%MRight=>M2
         solver%MANYDP=>dp
         solver%Inform=>Inform
-        solver%dpinstance=C_NULL_PTR
+        solver%dpinstance=>NULL()
         IF (.NOT. ASSOCIATED(Inform)) NULLIFY(solver%Inform)
     ENDSUBROUTINE
 

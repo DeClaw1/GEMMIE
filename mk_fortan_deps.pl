@@ -260,7 +260,6 @@ sub get_target_deps{
 
     my $obj= obj_name($target);
   
-
     if (exists $res{$obj} ){ return %res};
 
     foreach  my $mod (@{$$used_modules{$target}}) {

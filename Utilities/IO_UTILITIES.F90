@@ -136,8 +136,9 @@ CONTAINS
         ELSE 
             WRITE(ERROR_UNIT,*) "ERROR : ", MSG
         ENDIF
+        
 
-        STOP 1 
+        STOP 2 
     END SUBROUTINE
 
     SUBROUTINE ERROR_STOP_FILE(MSG,FNAME)
@@ -146,7 +147,7 @@ CONTAINS
 
         WRITE(ERROR_UNIT,*) "ERROR IN FILE "//TRIM(FNAME)//" : "
         WRITE(ERROR_UNIT,*)  MSG
-
-        STOP 1 
+        
+        STOP 2 
     END SUBROUTINE
 END MODULE  IO_UTILITIES
