@@ -5,9 +5,9 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
     USE  RADIAL_DATA_TYPES_MODULE
     USE MODIFIED_FUNCTIONS_MODULE
-    USE DEBUG_UTILITIES
     USE HORNER_SCHEME_MODULE
     USE LOGGER_MODULE
+    USE MPI_UTILITIES_MODULE
     IMPLICIT NONE
     PRIVATE
     REAL(DP), PARAMETER, PRIVATE::SMALL_SKR_THRESHOLD=1.0_DP !!!!!!
@@ -40,15 +40,15 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 !#define NON_REMOVE_A
 !#define remove_only_pow
     PUBLIC:: INTEGRATE_MATCH_SINGULAR_PART_ALL
-    PUBLIC:: INTEGRATE_MATCH_SMOOTH_PART2
+    PUBLIC:: INTEGRATE_MATCH_SMOOTH_PART_ALL
     PUBLIC:: G_LAT_P_ASSYMPTOTIC
     PUBLIC:: G_ZZ_SMOOTH_ASSYMPTOTIC
     PUBLIC:: G_ZZ_SINGULAR_ASSYMPTOTIC
     
-    PUBLIC :: INTEGRATE_MATCH_R
+    PUBLIC :: DOUBLE_RADIAL_INTEGRATE_MATCH
 CONTAINS
 
-    FUNCTION INTEGRATE_MATCH_R(bkg, Layer, N, Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2) RESULT(RES)
+    FUNCTION DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, Layer, N, Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2) RESULT(RES)
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
@@ -60,7 +60,7 @@ CONTAINS
 
         COMPLEX(DP)::RES(1:Nterms, G_LAT_P:G_ZZ)
         RES=INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, G_A1, G_ARR_1) 
-        RES=RES+INTEGRATE_MATCH_SMOOTH_PART2(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
+        RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
     ENDFUNCTION
 
 
@@ -72,8 +72,6 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT), OPTIONAL :: AZZ(2)
         COMPLEX(DP)::RES(1:Nterms, G_LAT_P:G_ZZ)
 
-        REAL(DP)::zn, sn, sz
-        COMPLEX(DP)::TMP1, TMP2
         INTEGER::K, I, K1, K2
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
@@ -82,10 +80,7 @@ CONTAINS
                 &r=>Layer%Spherical_Layer%r2&
                 &)
             IF (CHECK_LAYER_PARAMETERS(Layer) .EQV. LAYER_WRONG) THEN
-                PRINT*, s*n, s*z, z/n
-                PRINT*,"NOT IMPLEMENTED"
-                CALL STOP_CALCUALTIONS()
-
+                CALL STOP_UNSUPPORTED(s, z)
             ENDIF
             K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
             RES=C_ZERO
@@ -142,7 +137,7 @@ CONTAINS
         INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_ZZ_HERMIT_INC.F90'
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_MATCH_SMOOTH_PART2(bkg, Layer, N, Nterms, A, AZZ) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, A, AZZ) RESULT(RES)
         USE LAYERED_MEDIA_MODULE
         TYPE (ANOMALY_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
@@ -151,8 +146,6 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT), OPTIONAL :: AZZ(0:3)
         COMPLEX(DP)::RES(1:Nterms, 4)
         COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, N(1) : N(2))
-!        COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, 1:Nterms)
-!        COMPLEX(DP)::b2(2,1:N)
         COMPLEX(DP) :: sigma3(3)
         INTEGER::I
         sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
@@ -553,5 +546,15 @@ CONTAINS
                 RETURN
             ENDIF
         ENDASSOCIATE
-    ENDFUNCTION    
+    ENDFUNCTION   
+
+    SUBROUTINE STOP_UNSUPPORTED(s,z)
+        REAL(DP), INTENT(IN) :: s
+        COMPLEX(DP), INTENT(IN) :: z
+        CHARACTER(len=1024) :: message
+        WRITE(message, * ), s, z 
+        CALL LOGGER_ERROR("Unsupported combination of conductivity, period and harmonics index: "&
+                &//TRIM(message))
+        CALL FINALIZE_GEMMIE()
+    ENDSUBROUTINE
 END MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE

@@ -34,6 +34,7 @@ MODULE  OPERATORS_MODULE
         COMPLEX(DP), ALLOCATABLE :: sigb(:)
         REAL(DP), ALLOCATABLE :: sq_sigb(:)
         REAL(DP), ALLOCATABLE :: sq_v_r(:)
+        REAL(DP), ALLOCATABLE :: sq_v_lat(:)
         TYPE(MPI_STATE_TYPE)::mpi
         
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
@@ -49,7 +50,6 @@ MODULE  OPERATORS_MODULE
     INTEGER, PARAMETER ::    IE_LP_LAT_F(*)=[1, 2, 3]!, 4]
     INTEGER, PARAMETER ::    IE_LR_LAT_F(*)=[5, 6]
     INTEGER, PARAMETER ::    IE_RR_F(*)=[7]
-    INTEGER, PARAMETER ::    IE_RL_LAT_F(*)=[5, 6]
 
     PUBLIC :: OPERATOR_A2A
     PUBLIC :: PREPARE_OPERATOR_A2A
@@ -98,12 +98,14 @@ CONTAINS
         IF (ALLOCATED(IE_OP%sigb)) DEALLOCATE(IE_OP%sigb)
         IF (ALLOCATED(IE_OP%sq_sigb)) DEALLOCATE(IE_OP%sq_sigb)
         IF (ALLOCATED(IE_OP%sq_v_r)) DEALLOCATE(IE_OP%sq_v_r)
+        IF (ALLOCATED(IE_OP%sq_v_lat)) DEALLOCATE(IE_OP%sq_v_lat)
         IF (ALLOCATED(IE_OP%siga))   DEALLOCATE(IE_OP%siga)
 
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
         ALLOCATE(IE_OP%sigb(Nr))
         ALLOCATE(IE_OP%sq_sigb(Nr))
         ALLOCATE(IE_OP%sq_v_r(Nr))
+        ALLOCATE(IE_OP%sq_v_lat(Nt))
 
         Ng_s_max=MAXVAL(Ng_s)
         Ng_r_max=MAXVAL(Ng_r)
@@ -114,6 +116,7 @@ CONTAINS
                 &(anomaly%thetas,0, Nphi-1,0,Nt-1,Ng_s(I),Ng_s(I))
         ENDDO
 
+        IE_OP%sq_v_lat=SQRT(IE_OP%GRID_LAT%SC_Theta_d(1,1,:)*IE_OP%GRID_LAT%dphi)
         IE_OP%Nterms=Nterms
 #ifndef dump_series
         LEN_NR(IE_LP)=(Nr*(Nr+1))/2
@@ -147,7 +150,7 @@ CONTAINS
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
 
         
-        INTEGER::I, Ir_s, Ir_r, L_rr1, L_rr2
+        INTEGER:: Ir_s, Ir_r
         INTEGER::N_sc_loc(2)
         COMPLEX(DP):: G_A1(4), G_A2(9), G_A(5), G_ARR_1(0:1), G_ARR_2(0:3)
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
@@ -164,10 +167,8 @@ CONTAINS
             IE_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(Anomaly%Layers(Ir_s)%Spherical_Layer))
             DO Ir_r=1, Ir_s
                 IF (Ir_s == Ir_r) THEN 
-                    IE_OP%SC_COEFFS=&
-                    INTEGRATE_MATCH_SINGULAR_PART_ALL(Anomaly%Layers(Ir_r), N_sc_loc, IE_OP%Nterms, G_A1, G_ARR_1) &
-                        + &
-                        INTEGRATE_MATCH_SMOOTH_PART2(bkg,Anomaly%Layers(Ir_r), N_sc_loc, IE_OP%Nterms, G_A2, G_ARR_2)
+                    IE_OP%SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, Anomaly%Layers(Ir_r),&
+                            N_sc_loc, IE_OP%Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2)
                     s=Anomaly%Layers(Ir_s)%Spherical_Layer%s
                     CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
 
@@ -230,6 +231,8 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
+
+#ifdef dump_series
     SUBROUTINE DUMP_SERIES(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
         PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms, IE_LR)&
@@ -239,15 +242,17 @@ CONTAINS
         CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_RR), "S_RR.dat")
         STOP "DUMP SERIES"
     ENDSUBROUTINE
-
+#endif
+    
     SUBROUTINE TRANSFORM_SERIES_MATCH(IE_OP, Ir1, Ir2, s, G_A1, G_A2, G_ARR_1, G_ARR_2)
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
         INTEGER, INTENT(IN) :: Ir1, Ir2
         REAL(DP), INTENT(IN) :: s 
         COMPLEX(DP), INTENT(IN) :: G_A1(4), G_A2(9),  G_ARR_1(0:1), G_ARR_2(0:3)
-        COMPLEX(DP) :: B(3), G_A(IE_LP:IE_RR), B1(0:3), B2(4), B3(3)
+        COMPLEX(DP) ::  G_A(IE_LP:IE_RR), B1(0:3), B2(4), B3(3)
         INTEGER :: L1, L2
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
+
         G_A(1:4)=G_A1+G_A2(1:4)
 
         B1=G_ARR_2

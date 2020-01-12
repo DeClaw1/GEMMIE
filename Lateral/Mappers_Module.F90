@@ -185,7 +185,7 @@ CONTAINS
 
         IF (chunk_start<=counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    MAIN_LOOP: DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                     DO Itheta_s=1, GRID%Ntheta
                         DO Itheta_r=1, Itheta_s
                             Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
@@ -195,7 +195,7 @@ CONTAINS
                                 KK=KK+1
                                 IF (KK==chunk_start+TABLE%L_MAP%max_chunk_size) THEN
                                     KK=KK-1
-                                    GO TO 22
+                                    EXIT MAIN_LOOP
                                 ELSEIF (KK>=chunk_start) THEN 
                                     cells_loc(KK)=PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, &
                                         & int_kind2(1), int_kind2(2))
@@ -205,9 +205,8 @@ CONTAINS
 
                         ENDDO
                     ENDDO
-                ENDDO
+                ENDDO MAIN_LOOP
             ENDASSOCIATE
-            22 CONTINUE   
             CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc(:KK),&
                 & SIZE(cells_loc(:KK)), mpi, cells, len_out, shifts)
         ELSE
@@ -249,7 +248,7 @@ CONTAINS
         KK=0
         IF (chunk_start<=counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                MAIN_LOOP: DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                     DO Itheta_s=1, GRID%Ntheta
                         DO Itheta_r=1, Itheta_s
 
@@ -261,7 +260,7 @@ CONTAINS
                                 KK=KK+1
                                 IF (KK==chunk_start+TABLE%L_MAP%max_chunk_size) THEN
                                     KK=KK-1
-                                    GO TO 23
+                                    EXIT MAIN_LOOP
                                 ELSEIF (KK>=chunk_start) THEN
                                     DO Ir_s=1, Nr
                                         DO Ir_r=1, Ir_s
@@ -348,9 +347,8 @@ CONTAINS
                             ENDIF 
                         ENDDO
                     ENDDO
-                ENDDO
+                ENDDO MAIN_LOOP
             ENDASSOCIATE
-            23  CONTINUE
             chunk_start=KK+1
         ENDIF
 
