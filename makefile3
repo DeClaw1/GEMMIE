@@ -31,7 +31,7 @@ OPTS+=$(USER_OPTIONS)
 ifndef USE_MPI
 FC=gfortran
 else
-	FC=mpif90
+	FC=mpifort
 	OPTS+=-D USE_MPI
 endif
 ifdef use_traps

@@ -11,9 +11,9 @@ MODULE  LAYERED_MEDIA_MODULE
 
     PRIVATE
 
-    REAL(DP), PARAMETER :: MU0=4.0_DP*PI*1E-7_DP
-    REAL(DP),PARAMETER::EPS0=1.0_DP/(MU0*299792458*299792458)
-    REAL(DP),PARAMETER::AIR_CONDUCTIVITY=1e-12_DP
+    REAL(DP), PUBLIC, PARAMETER :: MU0=4.0_DP*PI*1E-7_DP
+    REAL(DP), PUBLIC, PARAMETER :: EPS0=1.0_DP/(MU0*299792458*299792458)
+    REAL(DP), PUBLIC, PARAMETER :: AIR_CONDUCTIVITY=1e-12_DP
 
     REAL(DP), PARAMETER :: R_ACCURACY=1e-10_DP
 
@@ -28,6 +28,7 @@ MODULE  LAYERED_MEDIA_MODULE
     ENDINTERFACE
 
     PUBLIC :: PREPARE_BACKGROUND
+    PUBLIC :: SET_OPTIMAL_CONDUCIVITY
     PUBLIC :: CALCULATE_BKG
     PUBLIC :: CREATE_RADIAL_ANOMALY
 CONTAINS
@@ -89,22 +90,6 @@ CONTAINS
     ENDSUBROUTINE
 
 
-!#define old_c_bkg
-#ifdef old_c_bkg
-
-    SUBROUTINE CALCULATE_BKG(w,N,BKG)
-        REAL(DP),INTENT(IN)::w
-        INTEGER,INTENT(IN)::N
-        TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
-        INTEGER::I
-        ALLOCATE(BKG%Layers(0:BKG%Nl))
-        BKG%Layers(0)=CREATE_SPHERICAL_LAYER(R_ZERO,BKG%r(1),BKG%sigma(0),w,N)
-        DO I=1,BKG%Nl-1
-            BKG%Layers(I)=CREATE_SPHERICAL_LAYER(BKG%r(I),BKG%r(I+1),BKG%sigma(I),w,N)
-        ENDDO
-        BKG%Layers(BKG%Nl)=CREATE_SPHERICAL_LAYER(BKG%r(BKG%Nl),-R_ONE,R_ZERO,w,N)
-    ENDSUBROUTINE
-#else
 
     SUBROUTINE CALCULATE_BKG(w,N,BKG)
         REAL(DP),INTENT(IN)::w
@@ -120,12 +105,30 @@ CONTAINS
         ENDDO
 
         CALL PREPARE_SPHERICAL_LAYER(BKG%r(BKG%Nl),-R_ONE,R_ZERO,w,BKG%Layers(BKG%Nl))
-        !ALLOCATE(BKG%b_bkg(2,N), BKG%a_bkg(2,N))
-        !BKG%b_bkg=CALCULATE_B_AT_LAYER(BKG%Layers,BKG%anomaly_borders(1),N)
-        !BKG%a_bkg=CALCULATE_A_AT_LAYER(BKG%Layers,BKG%anomaly_borders(2)-1,N)
         BKG%N=N    
     ENDSUBROUTINE
-#endif
+
+    SUBROUTINE SET_OPTIMAL_CONDUCIVITY(siga, mpi, BKG, is_globe1)
+        REAL(DP),INTENT(IN)::siga(:,:,:)
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
+        LOGICAL, OPTIONAL, INTENT(IN) :: is_globe1
+        REAL(DP) :: sig_max, sig_min, sig
+        INTEGER :: I, J
+        LOGICAL :: is_globe
+        is_globe=.TRUE.
+        IF (PRESENT( is_globe1)) is_globe=is_globe1
+        DO I=1,SIZE(siga,1)
+            J=BKG%anomaly_borders(1)+I-1
+            sig_max=MAXVAL(siga(I,:,:))
+            IF (.NOT. is_globe)  sig_max=MAX(sig_max,BKG%sigma(J))
+            CALL GET_MAX(sig_max, mpi%comm)
+            sig_min=MINVAL(siga(I,:,:))
+            IF (.NOT. is_globe) sig_min=MIN(sig_min,BKG%sigma(J))
+            CALL GET_MIN(sig_min, mpi%comm)
+            BKG%sigma(J)=SQRT(sig_min*sig_max)
+        ENDDO
+    ENDSUBROUTINE
 
 
     FUNCTION CREATE_RADIAL_ANOMALY(Anomaly_Shape,bkg) RESULT(Anomaly)

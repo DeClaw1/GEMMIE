@@ -6,6 +6,17 @@ MODULE  IO_UTILITIES
         MODULE PROCEDURE ERROR_STOP_UNIT
         MODULE PROCEDURE ERROR_STOP_FILE
     ENDINTERFACE
+
+    INTERFACE OPEN_FOR_READ
+        MODULE PROCEDURE OPEN_FOR_READ1
+        MODULE PROCEDURE OPEN_FOR_READ2
+    ENDINTERFACE
+    
+    INTERFACE OPEN_FOR_WRITE
+        MODULE PROCEDURE OPEN_FOR_WRITE1
+        MODULE PROCEDURE OPEN_FOR_WRITE2
+    ENDINTERFACE
+
 CONTAINS
     FUNCTION GET_FREE_UNIT() RESULT(U)
         INTEGER::U
@@ -23,34 +34,52 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION OPEN_FOR_READ(path,fname) RESULT(U)
-        CHARACTER(len=*),OPTIONAL,INTENT(IN)::path
+    FUNCTION OPEN_FOR_READ1(fname) RESULT(U)
         CHARACTER(len=*),INTENT(IN)::fname
         INTEGER::U
         CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=2048)::fullpath
         INTEGER::ERR
         fullpath=fname
-        IF (PRESENT(path)) fullpath=trim(path)//'/'//trim(fname)
         U=GET_FREE_UNIT()
         OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "OLD",&
                 & ACTION = "READ", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
         IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
     ENDFUNCTION
 
-    FUNCTION OPEN_FOR_WRITE(path,fname) RESULT(U)
-        CHARACTER(len=*),OPTIONAL,INTENT(IN)::path
+    FUNCTION OPEN_FOR_WRITE1(fname) RESULT(U)
         CHARACTER(len=*),INTENT(IN)::fname
         INTEGER::U
         CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=2048)::fullpath
         INTEGER::ERR
         fullpath=fname
-        IF (PRESENT(path)) fullpath=trim(path)//'/'//trim(fname)
         U=GET_FREE_UNIT()
         OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "REPLACE",&
                 & ACTION = "WRITE", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
         IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
+    ENDFUNCTION
+
+    FUNCTION OPEN_FOR_READ2(path,fname) RESULT(U)
+        CHARACTER(len=*),INTENT(IN)::path
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER::U
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=2048)::fullpath
+        INTEGER::ERR
+        fullpath=trim(path)//'/'//trim(fname)
+        U=OPEN_FOR_READ(fullpath)
+    ENDFUNCTION
+
+    FUNCTION OPEN_FOR_WRITE2(path,fname) RESULT(U)
+        CHARACTER(len=*),INTENT(IN)::path
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER::U
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=2048)::fullpath
+        INTEGER::ERR
+        fullpath=trim(path)//'/'//trim(fname)
+        U=OPEN_FOR_WRITE(fullpath)
     ENDFUNCTION
 
     SUBROUTINE DUMP_ARRAY_COMPLEX(Ndims, A, fname) 

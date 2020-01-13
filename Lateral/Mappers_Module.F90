@@ -185,7 +185,7 @@ CONTAINS
 
         IF (chunk_start<=counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                    MAIN_LOOP: DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                MAIN_LOOP: DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                     DO Itheta_s=1, GRID%Ntheta
                         DO Itheta_r=1, Itheta_s
                             Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2

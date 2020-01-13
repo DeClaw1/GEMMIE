@@ -552,7 +552,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: s
         COMPLEX(DP), INTENT(IN) :: z
         CHARACTER(len=1024) :: message
-        WRITE(message, * ), s, z 
+        WRITE(message, * ) s, z 
         CALL LOGGER_ERROR("Unsupported combination of conductivity, period and harmonics index: "&
                 &//TRIM(message))
         CALL FINALIZE_GEMMIE()

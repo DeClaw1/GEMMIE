@@ -30,6 +30,7 @@ PROGRAM TEST
     INTEGER(C_INT64_T) :: A(6),  B(6)
     INTEGER ::  loc_len
     TYPE(MPI_STATE_TYPE) :: mpi
+    REAL(DP), ALLOCATABLE :: siga(:,:,:)
     CALL INITIALIZE_MPI(me)
     
 
@@ -52,12 +53,16 @@ PROGRAM TEST
 
 
     CALL LOGGER_ERROR(" SEQUENTIAL PART IS STARTED ") 
-    cpt=READ_COMPUATATIONAL_PARAMS(input_data)
+    cpt=READ_COMPUTATIONAL_PARAMS(input_data)
     CALL Load_Background(input_data,sigma,r,Earth_Radius)
 
     CALL LOAD_FREQUENCIES_FROM_LIST(input_data,freqs)
     Anomaly_Shape=LOAD_ANOMALY_SHAPE(input_data)
     CALL PREPARE_BACKGROUND(r,sigma,BKG,Anomaly_Shape)
+
+    CALL INIT_MPI_STATE(mpi)
+    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
+    CALL SET_OPTIMAL_CONDUCIVITY(siga, mpi, BKG, anomaly_shape%GLOBE)
 
     CALL CALCULATE_BKG(R_TWO*PI*freqs(1), cpt(1)%Nterms, BKG)
     CALL LOGGER("PREPARE BKG")

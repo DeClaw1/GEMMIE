@@ -25,17 +25,17 @@ MODULE LOAD_INPUT_MODULE
     USE FSON_VALUE_M, ONLY: FSON_VALUE_COUNT, FSON_VALUE_GET
     USE RADIAL_DATA_TYPES_MODULE
     USE CTL_TYPES
+    USE IO_UTILITIES
     IMPLICIT NONE
 
-    INTEGER, PARAMETER,PRIVATE ::Double_P = SELECTED_REAL_KIND(15)
-    INTEGER,PARAMETER::DEFAULT_UNIT=MAX(INPUT_UNIT,OUTPUT_UNIT,ERROR_UNIT)+10
+    INTEGER, PARAMETER,PRIVATE :: Double_P = SELECTED_REAL_KIND(15)
 
     INTEGER,PARAMETER,PRIVATE:: PROBLEM_NAME_LEN=50
     CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_SPH="GLOBAL SPH"
     CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_DSTS="GLOBAL DISTRIBUTED SOURCE"
     CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_GLOBAL_RHS="RHS"
     CHARACTER(LEN=PROBLEM_NAME_LEN),PARAMETER::PROBLEM_NAMES(*)=&
-            &[PROBLEM_GLOBAL_SPH,PROBLEM_GLOBAL_DSTS,PROBLEM_GLOBAL_RHS]
+        &[PROBLEM_GLOBAL_SPH,PROBLEM_GLOBAL_DSTS,PROBLEM_GLOBAL_RHS]
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=2
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
@@ -54,7 +54,7 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER :: test_item
         LOGICAL::tmp
         INTEGER:: L
-                solver_ctl%input_data=>input_data
+        solver_ctl%input_data=>input_data
         solver_ctl%PROBLEM="GLOBAL SPH"
         solver_ctl%SOLVE_EQUATION=.TRUE.
         solver_ctl%SAVE_SOLUTION=.TRUE.
@@ -68,22 +68,22 @@ CONTAINS
 
         CALL FSON_GET(input_data, "Problem type", test_item)
         IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                & "", solver_ctl%PROBLEM)
+            & "", solver_ctl%PROBLEM)
         IF (PRESENT(implemented))    THEN
             implemented=IS_IMPLEMENTED(trim(solver_ctl%PROBLEM))
             IF (.NOT. implemented) RETURN
-           ENDIF
+        ENDIF
         CALL FSON_GET(input_data, "Solve Equation", test_item)
         IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                & "", solver_ctl%SOLVE_EQUATION)
+            & "", solver_ctl%SOLVE_EQUATION)
 
         IF (solver_ctl%SOLVE_EQUATION) THEN
             CALL FSON_GET(input_data, "Save Solution", test_item)
             IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                    & "",solver_ctl%SAVE_SOLUTION)
+                & "",solver_ctl%SAVE_SOLUTION)
             CALL FSON_GET(input_data, "Load Solution", test_item)
             IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                    & "",solver_ctl%LOAD_SOLUTION)
+                & "",solver_ctl%LOAD_SOLUTION)
         ELSE
             solver_ctl%SAVE_SOLUTION=.FALSE.
             solver_ctl%LOAD_SOLUTION=.FALSE.
@@ -92,16 +92,16 @@ CONTAINS
         IF (solver_ctl%SAVE_SOLUTION) THEN
             CALL FSON_GET(input_data, "IE solver output", test_item)
             IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                    & "",solver_ctl%PATH_FOR_IE_SAVE)
+                & "",solver_ctl%PATH_FOR_IE_SAVE)
             CALL MK_DIR(solver_ctl%PATH_FOR_IE_SAVE)
         ENDIF
         CALL FSON_GET(input_data, "Recalculate Fields", test_item)
         IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                & "", solver_ctl%COMPUTE_EM_FIELD)
+            & "", solver_ctl%COMPUTE_EM_FIELD)
         IF (solver_ctl%COMPUTE_EM_FIELD ) THEN
             CALL FSON_GET(input_data, "EM output", test_item)
             IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                    & "",solver_ctl%PATH_FOR_EM_SAVE)
+                & "",solver_ctl%PATH_FOR_EM_SAVE)
             CALL MK_DIR(solver_ctl%PATH_FOR_EM_SAVE)
             CALL FSON_GET(input_data, "Save all output", test_item)
             IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item, "",tmp)
@@ -109,7 +109,7 @@ CONTAINS
             IF (.NOT. solver_ctl%SOLVE_EQUATION) solver_ctl%LOAD_SOLUTION=.TRUE.
             CALL FSON_GET(input_data, "Load Solution", test_item)
             IF (ASSOCIATED(test_item)) CALL FSON_GET(test_item,&
-                    & "",solver_ctl%LOAD_SOLUTION)
+                & "",solver_ctl%LOAD_SOLUTION)
         ENDIF
 
         IF (solver_ctl%AT_STATIONS_ONLY ) THEN
@@ -230,7 +230,7 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER :: check
         INTEGER:: Nfreq
         IF (ALLOCATED(freqs)) DEALLOCATE(freqs)
-        
+
         CALL FSON_GET(input_data, "Frequencies",check)
         IF (ASSOCIATED(check)) THEN
             CALL FSON_GET(check, "",tmp)
@@ -302,26 +302,26 @@ CONTAINS
         fgmres_ctl%fgmres_buf=buf_length
         fgmres_ctl%gmres_buf=maxit_precond
     ENDFUNCTION
-    
+
     FUNCTION IS_IMPLEMENTED(problem) RESULT(RES)
-            CHARACTER(len=*),INTENT(IN)::problem
-            LOGICAL::RES
-            INTEGER::I
+        CHARACTER(len=*),INTENT(IN)::problem
+        LOGICAL::RES
+        INTEGER::I
+        RES=.TRUE.
+        DO I=1,MIN(SIZE(PROBLEM_NAMES),NOT_IMPLEMENTED)
+            IF (TRIM(problem)==TRIM(PROBLEM_NAMES(I))) RETURN
+        ENDDO
+        !-------------------- TESTS-------------------------------------!
+        SELECT CASE(trim(problem))
+        CASE ("TEST")
             RES=.TRUE.
-            DO I=1,MIN(SIZE(PROBLEM_NAMES),NOT_IMPLEMENTED)
-                IF (TRIM(problem)==TRIM(PROBLEM_NAMES(I))) RETURN
-            ENDDO
-!-------------------- TESTS-------------------------------------!
-            SELECT CASE(trim(problem))
-                CASE ("TEST")
-                    RES=.TRUE.
-                CASE DEFAULT
-                    RES=.FALSE.
-            ENDSELECT
+        CASE DEFAULT
+            RES=.FALSE.
+        ENDSELECT
 
     ENDFUNCTION
 
-    FUNCTION READ_COMPUATATIONAL_PARAMS(input_data) RESULT(cpt)
+    FUNCTION READ_COMPUTATIONAL_PARAMS(input_data) RESULT(cpt)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (COMPUTATIONAL_PARAMETERS_TYPE),ALLOCATABLE :: cpt(:)
         TYPE(FSON_VALUE), POINTER :: cpt_ptr,tmp
@@ -339,17 +339,57 @@ CONTAINS
     ENDFUNCTION
 
 
+    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(anomaly, mpi, input_data, siga)
+        TYPE (ANOMALY_SHAPE_TYPE),INTENT(IN)::anomaly
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
+        CHARACTER(len=4096)::anomaly_sig
+        REAL(DP),ALLOCATABLE::siga1(:,:,:)
+        INTEGER :: Nloc(0:mpi%comm_size-1)
+        INTEGER::I, U, Nc
+        INTEGER :: ERR
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=1):: TMP
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
+        IF (ALLOCATED(siga)) DEALLOCATE(siga)
+        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))
+        IF (mpi%me==0) THEN  
+            ALLOCATE(siga1(anomaly%Nr, anomaly%Ntheta, MAXVAL(Nloc)))
+            CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
+            CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
+            U=OPEN_FOR_READ(anomaly_sig)
+            READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) siga
+            IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(anomaly_sig)//NEW_LINE('F')//trim(ERR_MSG))
+            DO I=1, mpi%comm_size-1
+                READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) siga1(:,:,1:Nloc(I))
+                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(anomaly_sig)//NEW_LINE('F')//trim(ERR_MSG))
+                Nc=anomaly%Nr*anomaly%Ntheta*Nloc(I)
+                IF (Nc>0) CALL SEND_REAL_ARRAY(Nc, siga1, mpi,  I, I)
+            ENDDO
+            READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) TMP
+            IF (ERR /= IOSTAT_END ) CALL LOGGER_ERROR("The conducitivity file "//trim(anomaly_sig)&
+                //" is larger than one needs for anomaly")
+            CLOSE(U)
+            DEALLOCATE(siga1)
+        ELSE
+            Nc=anomaly%Nr*anomaly%Ntheta*Nloc(mpi%me)
+            IF (Nc>0) CALL RECV_REAL_ARRAY(Nc, mpi,  0, mpi%me, siga)
+        ENDIF
+
+    ENDSUBROUTINE
 
 
     SUBROUTINE MK_DIR(dirname) 
         CHARACTER(len=*,KIND=C_CHAR),INTENT(IN)::dirname
         INTERFACE
-          FUNCTION MKDIR(PATH,MODE) BIND(C,NAME="mkdir")
-            USE ISO_C_BINDING
-            INTEGER(C_INT) :: MKDIR
-            CHARACTER(KIND=C_CHAR,LEN=1) :: PATH(*)
-            INTEGER(C_INT16_T), VALUE :: MODE
-          END FUNCTION MKDIR
+            FUNCTION MKDIR(PATH,MODE) BIND(C,NAME="mkdir")
+                USE ISO_C_BINDING
+                INTEGER(C_INT) :: MKDIR
+                CHARACTER(KIND=C_CHAR,LEN=1) :: PATH(*)
+                INTEGER(C_INT16_T), VALUE :: MODE
+            END FUNCTION MKDIR
         END INTERFACE
         INTEGER(C_INT)::ERR
         ERR = MKDIR(dirname, int(o'760',c_int16_t))
