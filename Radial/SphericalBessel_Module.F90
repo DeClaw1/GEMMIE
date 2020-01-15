@@ -22,10 +22,10 @@ MODULE SPHERICAL_BESSEL_MODULE
 CONTAINS
 
 
-    !------------------------------------------------------------- Single site  Functions ------------------------------------!
+    !------------------------------------------------------------- Single site  PURE FUNCTIONs ------------------------------------!
     !###################################        BESSEL        ################################################!
 
-    FUNCTION GENERATE_SP_BESSEL_RATIO_NRM(z,N) RESULT(RES)
+    PURE FUNCTION GENERATE_SP_BESSEL_RATIO_NRM(z,N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES(0:N)
@@ -40,7 +40,7 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    FUNCTION SP_BESSEL_RATIO_STEP_NRM(z,n,R) RESULT(RES) !provide R_{n} / z
+    PURE FUNCTION SP_BESSEL_RATIO_STEP_NRM(z,n,R) RESULT(RES) !provide R_{n} / z
         COMPLEX(DP),INTENT(IN)::z,R
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES
@@ -50,9 +50,9 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION INIT_SP_BESSEL_RATIO_NRM(z,N) RESULT(RES)
-        COMPLEX(DP),INTENT(IN)::z
-        INTEGER::N
+    PURE FUNCTION INIT_SP_BESSEL_RATIO_NRM(z,N) RESULT(RES)
+        COMPLEX(DP), INTENT(IN) :: z
+        INTEGER,     INTENT(IN) :: N
         COMPLEX(DP)::RES
         INTEGER::I,K,M
         COMPLEX(DP)::R,W,A
@@ -80,9 +80,9 @@ CONTAINS
         RES=R
     ENDFUNCTION
 
-    FUNCTION INIT_SP_BESSEL_RATIO_FRACTION_NRM(z,N) RESULT(RES)
-        COMPLEX(DP),INTENT(IN)::z
-        INTEGER::N
+    PURE FUNCTION INIT_SP_BESSEL_RATIO_FRACTION_NRM(z,N) RESULT(RES)
+        COMPLEX(DP), INTENT(IN) :: z
+        INTEGER,     INTENT(IN) :: N
         COMPLEX(DP)::RES
         INTEGER::I,K
         COMPLEX(DP)::R,W,A
@@ -98,7 +98,7 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION GET_MODIFIED_R_BESSEL(z,R,N) RESULT(RES) !\eqref{R_j_mod}  (41)
+    PURE FUNCTION GET_MODIFIED_R_BESSEL(z,R,N) RESULT(RES) !\eqref{R_j_mod}  (41)
         COMPLEX(DP),INTENT(IN)::z,R(0:)
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES
@@ -109,7 +109,7 @@ CONTAINS
 
     !###################################        HANKEL        ################################################!
 
-    FUNCTION GENERATE_SP_HANKEL_RATIO_NRM(z,N) RESULT(RES)
+    PURE FUNCTION GENERATE_SP_HANKEL_RATIO_NRM(z,N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES(0:N)
@@ -126,7 +126,7 @@ CONTAINS
 
 
 
-    FUNCTION SP_HANKEL_RATIO_STEP_NRM(z,n,R) RESULT(RES) !provide R_{n} * z
+    PURE FUNCTION SP_HANKEL_RATIO_STEP_NRM(z,n,R) RESULT(RES) !provide R_{n} * z
         COMPLEX(DP),INTENT(IN)::z,R
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES
@@ -136,14 +136,14 @@ CONTAINS
         RES=q-z2/R
     ENDFUNCTION
 
-    FUNCTION INIT_SP_HANKEL_1_RATIO_NRM(z) RESULT(RES)
+    PURE FUNCTION INIT_SP_HANKEL_1_RATIO_NRM(z) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         COMPLEX(DP)::RES
         RES=C_ONE-C_IONE*z
     ENDFUNCTION
 
 
-    FUNCTION GET_MODIFIED_R_HANKEL(z,R,N) RESULT(RES) !\eqref{R_h_mod}  (42)
+    PURE FUNCTION GET_MODIFIED_R_HANKEL(z,R,N) RESULT(RES) !\eqref{R_h_mod}  (42)
         COMPLEX(DP),INTENT(IN)::z,R(0:)
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES
@@ -151,10 +151,10 @@ CONTAINS
         RES=-C_ONE/R(N-1)
     ENDFUNCTION
     !------------------------------------------------------------------------------------------------------------------------!
-    FUNCTION COMPUTE_M(z,N,C) RESULT(RES)
+    PURE FUNCTION COMPUTE_M(z,N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         INTEGER,INTENT(IN)::N
-        COMPLEX(DP),INTENT(OUT),OPTIONAL::C(0:N)
+!        COMPLEX(DP),INTENT(OUT),OPTIONAL::C(0:N)
         COMPLEX(DP)::RES
 
         INTEGER::I
@@ -162,17 +162,17 @@ CONTAINS
         z2=C_ONE/z/z
         S=z2
         R=S
-        IF (PRESENT(C)) THEN
-            C=C_ZERO
-            C(0)=C_ONE
-        ENDIF
+!        IF (PRESENT(C)) THEN
+!            C=C_ZERO
+!            C(0)=C_ONE
+!        ENDIF
         DO I=1,N
             S=S*z2*(N-I+C_ONE)*(N+I)*(C_TWO*I-C_ONE)/I/C_TWO
             R=R+S
             IF (ABS(S/R) <ACCURACY) THEN
                 EXIT
             ENDIF
-            IF (PRESENT(C)) C(I)=S/z2
+ !           IF (PRESENT(C)) C(I)=S/z2
         ENDDO
         RES=R
     ENDFUNCTION
@@ -180,7 +180,7 @@ CONTAINS
     !------------------------------------- Two sites ratios        ---------------------------------------------------------------------------!
 
     !###################################        BESSEL        ################################################!
-    FUNCTION SP_BESSEL_MU(z,s,R1,R2,N) RESULT(RES) !\eqref{mu_j}  (36)
+    PURE FUNCTION SP_BESSEL_MU(z,s,R1,R2,N) RESULT(RES) !\eqref{mu_j}  (36)
         COMPLEX(DP),INTENT(IN)::z,R1(0:),R2(0:)
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::N
@@ -198,7 +198,7 @@ CONTAINS
         ENDDO
 
     CONTAINS
-        FUNCTION SP_BESSEL_MU_1(z,s) RESULT(RES)
+        PURE FUNCTION SP_BESSEL_MU_1(z,s) RESULT(RES)
             USE HORNER_SCHEME_MODULE
             COMPLEX(DP),INTENT(IN)::z
             REAL(DP),INTENT(IN)::s
@@ -242,7 +242,7 @@ CONTAINS
         ENDFUNCTION
     ENDFUNCTION
 
-    FUNCTION SP_BESSEL_CHI(Rx,Ry,z,s,N) RESULT(RES) !\eqref{chi_j2}  (34)
+    PURE FUNCTION SP_BESSEL_CHI(Rx,Ry,z,s,N) RESULT(RES) !\eqref{chi_j2}  (34)
         COMPLEX(DP),INTENT(IN)::Rx(0:),Ry(0:),z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::N
@@ -261,7 +261,7 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    FUNCTION INIT_SP_BESSEL_CHI(z,s,R1,R2,N) RESULT(RES)
+    PURE FUNCTION INIT_SP_BESSEL_CHI(z,s,R1,R2,N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z,R1(0:),R2(0:)
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::N
@@ -278,10 +278,10 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    FUNCTION INIT_SP_BESSEL_CHI_FRACTION(z,s,N) RESULT(RES)
+    PURE FUNCTION INIT_SP_BESSEL_CHI_FRACTION(z,s,N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
-        INTEGER::N
+        INTEGER, INTENT(IN)::N
         COMPLEX(DP)::RES
         INTEGER::I,K
         COMPLEX(DP)::R(2),W(2),A(2)
@@ -304,7 +304,7 @@ CONTAINS
     ENDFUNCTION
 
     !###################################        HANKEL        ################################################!
-    FUNCTION SP_HANKEL_MU(z,s,R1,R2,N) RESULT(RES) !\eqref{mu_h}  (37)
+    PURE FUNCTION SP_HANKEL_MU(z,s,R1,R2,N) RESULT(RES) !\eqref{mu_h}  (37)
         USE HORNER_SCHEME_MODULE
         COMPLEX(DP),INTENT(IN)::z,R1(0:),R2(0:)
         REAL(DP),INTENT(IN)::s
@@ -323,7 +323,7 @@ CONTAINS
         ENDDO
     CONTAINS
 
-        FUNCTION SP_HANKEL_MU_1(z,s) RESULT(RES)
+        PURE FUNCTION SP_HANKEL_MU_1(z,s) RESULT(RES)
             USE HORNER_SCHEME_MODULE
             COMPLEX(DP),INTENT(IN)::z
             REAL(DP),INTENT(IN)::s
@@ -361,7 +361,7 @@ CONTAINS
         ENDFUNCTION
     ENDFUNCTION
 
-    FUNCTION SP_HANKEL_CHI(Rx,Ry,z,s,N) RESULT(RES) !\eqref{chi_j2}  (34)
+    PURE FUNCTION SP_HANKEL_CHI(Rx,Ry,z,s,N) RESULT(RES) !\eqref{chi_j2}  (34)
         COMPLEX(DP),INTENT(IN)::Rx(0:),Ry(0:),z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::N
@@ -381,7 +381,7 @@ CONTAINS
                 &/(T*s2*R1*z2-C_TWO*T*s*R1*z2+T*R1*z2+C_ONE)
         ENDDO
     CONTAINS 
-        FUNCTION SP_HANKEL_CHI0(z,s) RESULT(RES)
+        PURE FUNCTION SP_HANKEL_CHI0(z,s) RESULT(RES)
             COMPLEX(DP),INTENT(IN)::z
             REAL(DP),INTENT(IN)::s
             COMPLEX(DP)::RES

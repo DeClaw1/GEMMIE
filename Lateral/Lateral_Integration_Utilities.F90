@@ -15,10 +15,9 @@ IMPLICIT NONE
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
         INTEGER::Nphi_loc(2)=[1, -1]
-        INTEGER::Ntheta_loc(2)=[1, -1]
-        INTEGER::Ntheta2_loc(2)=[-1, -1]
         INTEGER :: Ntheta2
-        REAL(DP)::Dphi=-1
+        INTEGER :: Nphi_loc_max=-1
+        REAL(DP) :: Dphi=-1
         REAL(DP), ALLOCATABLE :: Dtheta(:) !Ntheta
         REAL(DP), ALLOCATABLE :: thetas(:)
         REAL(DP), ALLOCATABLE :: SinPhi(:) !Nphi
@@ -80,7 +79,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::thetas(0:)
         INTEGER,INTENT(IN)::Nphi
         TYPE(GRID_TRIGONOMETRY)::RES
-        INTEGER::N,I,J
+        INTEGER::N, I
         N=SIZE(thetas)-1
         RES%Nphi=Nphi
         RES%Ntheta=N
@@ -358,19 +357,19 @@ CONTAINS
         L1=L
         Nphi=INT(GRID%Nphi, C_INT64_T)
         Ntheta=INT(GRID%Ntheta, C_INT64_T)
-        Iphi=MODULO(L1, Nphi)
+        Iphi=INT(MODULO(L1, Nphi))
         L1=(L1-Iphi)/Nphi
         Iphi=Iphi+1
         
-        Itheta_s=MODULO(L1, Ntheta)
+        Itheta_s=INT(MODULO(L1, Ntheta))
         L1=(L1-Itheta_s)/Ntheta
         Itheta_s=Itheta_s+1
 
-        Itheta_r=MODULO(L1, Ntheta)
+        Itheta_r=INT(MODULO(L1, Ntheta))
         L1=(L1-Itheta_r)/Ntheta
         Itheta_r=Itheta_r+1
-        Int_type=MODULO(L1, INT(3, C_INT64_T))
-        Int_map=(L1-Int_type)/3
+        Int_type=INT(MODULO(L1, INT(3, C_INT64_T)))
+        Int_map=INT((L1-Int_type)/INT(3,C_INT64_T))
     ENDSUBROUTINE
 
 END MODULE  Lateral_Integration_Utilities

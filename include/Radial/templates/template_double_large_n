@@ -1,6 +1,6 @@
 
     ELEMENTAL FUNCTION INTEGRATION_FOR_SMALL_KR_G_#NAME#(Layer,n) RESULT(RES)
-            TYPE (ANOMALY_LAYER_TYPE),INTENT(IN)::Layer
+            TYPE (OPERATOR_LAYER_TYPE),INTENT(IN)::Layer
             INTEGER,INTENT(IN)::n
             COMPLEX(DP)::RES
             INCLUDE "include/Radial/Double/COEFFS_G_#NAME#_KR_15_INC.F90"

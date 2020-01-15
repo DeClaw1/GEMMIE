@@ -1,6 +1,6 @@
 
     ELEMENTAL FUNCTION INTEGRATE_FOR_G_#NAME#_SMALL_SN(Layer,n) RESULT(RES)
-            TYPE (ANOMALY_LAYER_TYPE),INTENT(IN)::Layer
+            TYPE (OPERATOR_LAYER_TYPE),INTENT(IN)::Layer
             INTEGER,INTENT(IN)::n
             COMPLEX(DP)::RES
             INCLUDE 'include/Radial/Double/COEFFS_G_#NAME#_S_15_INC.F90'

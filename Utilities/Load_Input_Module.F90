@@ -162,9 +162,9 @@ CONTAINS
 
     FUNCTION Load_Anomaly_Shape(input_data) RESULT(Anomaly)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        TYPE(ANOMALY_SHAPE_TYPE)::Anomaly
+        TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
         TYPE(FSON_VALUE), POINTER :: ap
-        INTEGER::N,I
+        INTEGER::I
         REAL(Double_P),ALLOCATABLE::thetas(:),d(:)
         REAL(Double_P)::Sphere_Radius,phi0
         REAL(Double_P)::dtheta,dphi
@@ -340,7 +340,7 @@ CONTAINS
 
 
     SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(anomaly, mpi, input_data, siga)
-        TYPE (ANOMALY_SHAPE_TYPE),INTENT(IN)::anomaly
+        TYPE (DOMAIN_SHAPE_TYPE),INTENT(IN)::anomaly
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
@@ -351,7 +351,6 @@ CONTAINS
         INTEGER :: ERR
         CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=1):: TMP
-        INTEGER(MPI_CTL_KIND) :: IERROR
         Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
         IF (ALLOCATED(siga)) DEALLOCATE(siga)
         ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))

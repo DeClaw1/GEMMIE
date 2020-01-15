@@ -9,116 +9,116 @@ MODULE  MAPPERS_MODULE
     INTERFACE COS_DIST_2_SIN
         MODULE PROCEDURE COS_DIST_2_SIN_SC
     ENDINTERFACE
-    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG=60!R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
-    REAL(DP), PUBLIC, PARAMETER::X_CHANGE=SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
-    REAL(DP), PUBLIC, PARAMETER::Y_CHANGE=R_ONE-R_TWO*X_CHANGE**2
+    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG = 60  ! R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
+    REAL(DP), PUBLIC, PARAMETER:: X_CHANGE = SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
+    REAL(DP), PUBLIC, PARAMETER:: Y_CHANGE = R_ONE-R_TWO*X_CHANGE**2
 
-    INTEGER, PUBLIC, PARAMETER :: CHUNK_SIZE_SCALE=30
+    INTEGER, PUBLIC, PARAMETER:: CHUNK_SIZE_SCALE = 30
 
-    REAL(DP), PARAMETER :: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP,&
+    REAL(DP), PARAMETER:: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP, &
         0.08_DP, 0.14_DP, 2.0_DP]
 
     TYPE LOCAL_MAPPER
-        INTEGER(C_INT16_T), ALLOCATABLE :: int_kind(:,:,:)
-        INTEGER :: counters(1:SIZE(QUADRATURE_SWITCHES))=0
-        INTEGER :: max_chunk_size=-1
+        INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:,:)
+        INTEGER:: counters(1:SIZE(QUADRATURE_SWITCHES))=0
+        INTEGER:: max_chunk_size = -1
     ENDTYPE
 
     TYPE TABLE_STRUCTURE
-        TYPE(LOCAL_MAPPER) :: L_MAP
-        INTEGER, ALLOCATABLE :: MAPPER(:,:,:)
-        REAL(DP) :: g(2)
-        REAL(DP) :: lg(2)
-        REAL(DP) :: X_CHANGE=X_CHANGE
-        REAL(DP) :: max_x,  max_y
-        REAL(DP) :: min_y1, max_y12
-        REAL(DP) :: min_x0, min_y0
-        REAL(DP) :: min_step_y1
+        TYPE(LOCAL_MAPPER):: L_MAP
+        INTEGER, ALLOCATABLE:: MAPPER(:,:,:)
+        REAL(DP):: g(2)
+        REAL(DP):: lg(2)
+        REAL(DP):: X_CHANGE = X_CHANGE
+        REAL(DP):: max_x,  max_y
+        REAL(DP):: min_y1, max_y12
+        REAL(DP):: min_x0, min_y0
+        REAL(DP):: min_step_y1
         INTEGER ::  Ny0, Ny1, Ny2
-        REAL(DP), ALLOCATABLE :: Y0(:), Y1(:), Y2(:)
-        REAL(DP), ALLOCATABLE :: dist(:,:,:)
-        INTEGER :: N
-        INTEGER :: N_int0(2)
-        INTEGER :: N_int1(2)
-        INTEGER :: N_int2(2)
-        REAL(DP), ALLOCATABLE :: C_Y0(:,:,:), C_Y1(:,:,:), C_Y2(:,:,:)
+        REAL(DP), ALLOCATABLE:: Y0(:), Y1(:), Y2(:)
+        REAL(DP), ALLOCATABLE:: dist(:,:,:)
+        INTEGER:: N
+        INTEGER:: N_int0(2)
+        INTEGER:: N_int1(2)
+        INTEGER:: N_int2(2)
+        REAL(DP), ALLOCATABLE:: C_Y0(:,:,:), C_Y1(:,:,:), C_Y2(:,:,:)
         !coefficients to transfrom series to function
     ENDTYPE
 
-    PUBLIC :: TABLE_STRUCTURE,  LOCAL_MAPPER
-    PUBLIC :: PREPARE_DISTRIBUTED_MAPPER, FINALIZE_DISTRIBUTED_MAPPER
+    PUBLIC:: TABLE_STRUCTURE,  LOCAL_MAPPER
+    PUBLIC:: PREPARE_DISTRIBUTED_MAPPER, FINALIZE_DISTRIBUTED_MAPPER
 
-    PUBLIC :: SET_MAX_CHUNK_SIZE
-    PUBLIC :: PREPARE_INPUT_FOR_INTEGRATION
-    PUBLIC :: PROCESS_OUTPUT_OF_INTEGRATION
+    PUBLIC:: SET_MAX_CHUNK_SIZE
+    PUBLIC:: PREPARE_INPUT_FOR_INTEGRATION
+    PUBLIC:: PROCESS_OUTPUT_OF_INTEGRATION
 
-    PUBLIC :: GET_POSITION_LOG_DIST
-    PUBLIC :: DEG2RAD
+    PUBLIC:: GET_POSITION_LOG_DIST
+    PUBLIC:: DEG2RAD
 CONTAINS
 
 
     SUBROUTINE PREPARE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi) 
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
-        REAL(DP) :: M(2) , D, D_min, D_max
-        D_min=R_TWO
-        D_max=R_TWO
-        TABLE%max_x=TABLE%X_CHANGE
+        REAL(DP):: M(2), D, D_min, D_max
+        D_min = R_TWO
+        D_max = R_TWO
+        TABLE%max_x = TABLE%X_CHANGE
 
-        ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2,&
+        ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2, &
             GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
-        DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-            DO Itheta_s=1, GRID%Ntheta
-                DO Itheta_r=1, Itheta_s
-                    Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                    M=MINMAX_COS(GRID, Iphi - 1, Itheta_r, Itheta_s)
-                    D_max=MIN(D_max, M(1), M(2))
+        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+            DO Itheta_s = 1, GRID%Ntheta
+                DO Itheta_r = 1, Itheta_s
+                    Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                    M = MINMAX_COS(GRID, Iphi-1, Itheta_r, Itheta_s)
+                    D_max = MIN(D_max, M(1), M(2))
                     IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
-                        D=COS_DIST(M)
-                        D_min=MIN(D_min, D)
+                        D = COS_DIST(M)
+                        D_min = MIN(D_min, D)
                     ENDIF
                     M(1)=COS_DIST_2_SIN(M(1))
                     M(2)=COS_DIST_2_SIN(M(2))
                     TABLE%DIST(:,Itheta2, Iphi)=M
                     IF (M(1)<=TABLE%X_CHANGE) THEN
-                        TABLE%max_x=MAX(TABLE%max_x, M(2))
+                        TABLE%max_x = MAX(TABLE%max_x, M(2))
                     ENDIF
                 ENDDO
             ENDDO
         ENDDO
         CALL GET_MIN(D_min, mpi%comm)
         CALL GET_MAX(TABLE%max_x, mpi%comm)
-        TABLE%min_step_y1=GET_SIN_STEP(D_min)
+        TABLE%min_step_y1 = GET_SIN_STEP(D_min)
 
-        TABLE%min_y1=TABLE%X_CHANGE
+        TABLE%min_y1 = TABLE%X_CHANGE
 
         CALL GET_MAX(D_max, mpi%comm)
-        D_max=MAX(-R_ONE, D_max)
-        D_max=SQRT((R_ONE-D_MAX)/R_TWO)
-        D_max=MIN(D_max,R_ONE)
-        TABLE%max_y12=D_max
+        D_max = MAX(-R_ONE, D_max)
+        D_max = SQRT((R_ONE-D_MAX)/R_TWO)
+        D_max = MIN(D_max, R_ONE)
+        TABLE%max_y12 = D_max
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_DISTRIBUTED_MAPPER(GRID, TABLE) 
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         INTEGER  ::  I,  II(2)
-        REAL(DP) :: M(2) 
-        INTEGER :: N_num_group(1:6) 
-        N_num_group=0
+        REAL(DP):: M(2) 
+        INTEGER:: N_num_group(1:6) 
+        N_num_group = 0
 
-        ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2,&
+        ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2, &
             GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
-        DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-            DO Itheta_s=1, GRID%Ntheta
-                DO Itheta_r=1, Itheta_s
-                    Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                    M=TABLE%DIST(:, Itheta2, Iphi)
+        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+            DO Itheta_s = 1, GRID%Ntheta
+                DO Itheta_r = 1, Itheta_s
+                    Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                    M = TABLE%DIST(:, Itheta2, Iphi)
                     IF (M(1)>TABLE%X_CHANGE) THEN
-                        II=GET_POSITION_LOG_DIST_ALL(M, TABLE)
+                        II = GET_POSITION_LOG_DIST_ALL(M, TABLE)
                         IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
                             TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=&
                                 INT(II(1)+1, C_INT16_T)
@@ -135,7 +135,7 @@ CONTAINS
                         TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))=&
                             TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))+1
                     ELSE
-                        I=CHOOSE_QUADRATURE_ORDER(M(1))
+                        I = CHOOSE_QUADRATURE_ORDER(M(1))
                         TABLE%L_MAP%counters(I)=&
                             TABLE%L_MAP%counters(I)+1
                         TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=INT(I, C_INT16_T)
@@ -148,66 +148,62 @@ CONTAINS
     CONTAINS
 
         FUNCTION CHOOSE_QUADRATURE_ORDER(d) RESULT(RES)
-            REAL(DP),INTENT(IN)::d
-            INTEGER::RES
-            RES=MAXLOC(-DIM(d, QUADRATURE_SWITCHES), 1)-1
+            REAL(DP), INTENT(IN):: d
+            INTEGER:: RES
+            RES = MAXLOC(-DIM(d, QUADRATURE_SWITCHES), 1)-1
         ENDFUNCTION
     ENDSUBROUTINE
 
     SUBROUTINE SET_MAX_CHUNK_SIZE(Nr, GRID, TABLE)
-        INTEGER, INTENT(IN)::Nr
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
-        INTEGER:: loc_N
-        loc_N=GRID%Nphi_loc(2)-GRID%Nphi_loc(1)+1
-        TABLE%L_MAP%max_chunk_size=(CHUNK_SIZE_SCALE*6*GRID%Ntheta*loc_N)/(13*Nr+5)
+        INTEGER, INTENT(IN):: Nr
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        TABLE%L_MAP%max_chunk_size=(CHUNK_SIZE_SCALE*6*GRID%Ntheta*GRID%Nphi_loc_max)/(13*Nr+5)
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi, Ikind, chunk_start, cells, len_out, shifts )
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER, INTENT(IN) :: Ikind(2)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN):: Ikind(2)
         INTEGER, INTENT(IN) ::  chunk_start
-        INTEGER(C_INT64_T), INTENT(OUT) :: cells(:)
-        INTEGER, INTENT(OUT) :: len_out
+        INTEGER(C_INT64_T), INTENT(INOUT):: cells(:)
+        INTEGER, INTENT(OUT):: len_out
 
-        INTEGER, INTENT(OUT) :: shifts(0: mpi%comm_size)
+        INTEGER, INTENT(OUT):: shifts(0: mpi%comm_size)
         INTEGER(C_INT64_T)   :: cells_loc(chunk_start:chunk_start+&
             TABLE%L_MAP%max_chunk_size-1)
 
         INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  ::  int_kind2(2)
-        INTEGER :: counter_size
-        KK=0
+        INTEGER:: counter_size
+        KK = 0
 
-        counter_size=TABLE%L_MAP%counters(Ikind(2))
+        counter_size = TABLE%L_MAP%counters(Ikind(2))
 
-        IF (chunk_start<=counter_size) THEN 
+        IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                MAIN_LOOP: DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                    DO Itheta_s=1, GRID%Ntheta
-                        DO Itheta_r=1, Itheta_s
-                            Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                            int_kind2=INT(int_kind(:, Itheta2, Iphi))
+                LOC_PHI_LOOP: DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s = 1, GRID%Ntheta
+                        DO Itheta_r = 1, Itheta_s
+                            Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                            int_kind2 = INT(int_kind(:, Itheta2, Iphi))
                             IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
                                 (Ikind(1) > 0 .AND. int_kind2(1)>0) ) THEN
-                                KK=KK+1
-                                IF (KK==chunk_start+TABLE%L_MAP%max_chunk_size) THEN
-                                    KK=KK-1
-                                    EXIT MAIN_LOOP
-                                ELSEIF (KK>=chunk_start) THEN 
+                                KK = KK+1
+                                IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
+                                    KK = KK-1
+                                    EXIT LOC_PHI_LOOP
+                                ELSEIF (KK >= chunk_start) THEN 
                                     cells_loc(KK)=PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, &
                                         & int_kind2(1), int_kind2(2))
                                 ENDIF
-
                             ENDIF  
-
                         ENDDO
                     ENDDO
-                ENDDO MAIN_LOOP
+                ENDDO LOC_PHI_LOOP
             ENDASSOCIATE
-            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc(:KK),&
+            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc(:KK), &
                 & SIZE(cells_loc(:KK)), mpi, cells, len_out, shifts)
         ELSE
             CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, 0, mpi, cells, len_out,  shifts)
@@ -216,72 +212,72 @@ CONTAINS
 
     SUBROUTINE PROCESS_OUTPUT_OF_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
             &Ikind, chunk_start,  tensors_in, shifts, G1_out, G2_out )
-        INTEGER, INTENT(IN) :: Nr
-        INTEGER, INTENT(IN) :: pack_shifts(E_TT:E_PR_T)
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER, INTENT(IN) :: Ikind(2)
-        INTEGER, INTENT(INOUT) :: chunk_start
-        COMPLEX(DP), INTENT(IN) :: tensors_in(:,:)
-        INTEGER, INTENT(IN) ::shifts(0: mpi%comm_size)
-        COMPLEX(DP), INTENT(INOUT) :: G1_out( 1:, &
+        INTEGER, INTENT(IN):: Nr
+        INTEGER, INTENT(IN):: pack_shifts(E_TT:E_PR_T)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN):: Ikind(2)
+        INTEGER, INTENT(INOUT):: chunk_start
+        COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
+        INTEGER, INTENT(IN):: shifts(0: mpi%comm_size)
+        COMPLEX(DP), INTENT(INOUT):: G1_out( 1:, &
             GRID%Nphi_loc(1):, P_E_TT:)
 
-        COMPLEX(DP), INTENT(INOUT) :: G2_out(1:,&
+        COMPLEX(DP), INTENT(INOUT):: G2_out(1:,&
             1:, GRID%Nphi_loc(1) : , P_E_TP:)
 
-        INTEGER :: Iphi, Itheta_s, Itheta_r, KK, Itheta2
+        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  :: Ir_s, Ir_r
         INTEGER ::  J_r, J_s, Jlin, L
-        INTEGER :: int_kind2(2)
-        COMPLEX(DP) :: tensors_out(SIZE(tensors_in,1), &
-            chunk_start: chunk_start+shifts(mpi%me+1)-shifts(mpi%me) - 1)
-        INTEGER :: counter_size
-        LOGICAL :: DEPLETED
+        INTEGER:: int_kind2(2)
+        COMPLEX(DP):: tensors_out(SIZE(tensors_in, 1), &
+            & chunk_start: chunk_start+shifts(mpi%me+1)-shifts(mpi%me) - 1)
+        INTEGER:: counter_size
+        LOGICAL:: DEPLETED
 
 
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
             & shifts, mpi, tensors_out)
-        counter_size=TABLE%L_MAP%counters(Ikind(2))
+        counter_size = TABLE%L_MAP%counters(Ikind(2))
 
-        KK=0
-        IF (chunk_start<=counter_size) THEN 
+        KK = 0
+        IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                MAIN_LOOP: DO Iphi=GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                    DO Itheta_s=1, GRID%Ntheta
-                        DO Itheta_r=1, Itheta_s
+                LOC_PHI_LOOP: DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s = 1, GRID%Ntheta
+                        DO Itheta_r = 1, Itheta_s
 
-                            Itheta2=Itheta_r+(Itheta_s*(Itheta_s-1))/2 
+                            Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2 
 
-                            int_kind2=INT(int_kind(:, Itheta2, Iphi))
+                            int_kind2 = INT(int_kind(:, Itheta2, Iphi))
                             IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
                                 (Ikind(1) > 0 .AND. int_kind2(1) > 0) ) THEN
-                                KK=KK+1
-                                IF (KK==chunk_start+TABLE%L_MAP%max_chunk_size) THEN
-                                    KK=KK-1
-                                    EXIT MAIN_LOOP
-                                ELSEIF (KK>=chunk_start) THEN
-                                    DO Ir_s=1, Nr
-                                        DO Ir_r=1, Ir_s
+                                KK = KK+1
+                                IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
+                                    KK = KK-1
+                                    EXIT LOC_PHI_LOOP
+                                ELSEIF (KK >= chunk_start) THEN
+                                    DO Ir_s = 1, Nr
+                                        DO Ir_r = 1, Ir_s
 
-                                            L=Ir_r+(Ir_s*(Ir_s-1))/2
+                                            L = Ir_r+(Ir_s*(Ir_s-1))/2
 
-                                            J_s=Itheta_s+GRID%Ntheta*(Ir_s-1)
-                                            J_r=Itheta_r+GRID%Ntheta*(Ir_r-1)
+                                            J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
+                                            J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
 
-                                            Jlin=J_r+(J_s*(J_s-1))/2
+                                            Jlin = J_r+(J_s*(J_s-1))/2
 
                                             G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
                                             G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
                                             G1_out(Jlin, Iphi, P_E_RR)=tensors_out(L+pack_shifts(E_RR), KK)
 
 
-                                            J_s=Itheta_s+GRID%Ntheta*(Ir_r-1)
-                                            J_r=Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            J_r = Itheta_r+GRID%Ntheta*(Ir_s-1)
 
                                             IF (J_r <= J_s) THEN
-                                                Jlin=J_r+(J_s*(J_s-1))/2
+                                                Jlin = J_r+(J_s*(J_s-1))/2
 
                                                 G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
                                                 G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
@@ -289,11 +285,11 @@ CONTAINS
                                             ENDIF
 
 
-                                            J_s=Itheta_r+GRID%Ntheta*(Ir_s-1)
-                                            J_r=Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
 
                                             IF (J_r <= J_s) THEN
-                                                Jlin=J_r+(J_s*(J_s-1))/2
+                                                Jlin = J_r+(J_s*(J_s-1))/2
 
                                                 G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
                                                 G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
@@ -303,41 +299,42 @@ CONTAINS
 
                                         ENDDO
 
-                                        DO Ir_r=1, Ir_s
+                                        DO Ir_r = 1, Ir_s
 
-                                            L=Ir_r+(Ir_s*(Ir_s-1))/2
+                                            L = Ir_r+(Ir_s*(Ir_s-1))/2
 
-                                            J_s=Itheta_s+GRID%Ntheta*(Ir_s-1)
-                                            J_r=Itheta_r+GRID%Ntheta*(Ir_r-1)
-
-                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
-
-                                            J_s=Itheta_s+GRID%Ntheta*(Ir_r-1)
-                                            J_r=Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
+                                            J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
 
                                             G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
 
-                                            J_s=Itheta_r+GRID%Ntheta*(Ir_s-1)
-                                            J_r=Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            J_r = Itheta_r+GRID%Ntheta*(Ir_s-1)
+
+                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
+
+                                            J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
 
                                             G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
 
-                                            J_s=Itheta_r+GRID%Ntheta*(Ir_r-1)
-                                            J_r=Itheta_s+GRID%Ntheta*(Ir_s-1)
+                                            J_s = Itheta_r+GRID%Ntheta*(Ir_r-1)
+                                            J_r = Itheta_s+GRID%Ntheta*(Ir_s-1)
 
                                             G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
 
                                         ENDDO
-                                        DO Ir_r=1, Nr
 
-                                            J_s=Itheta_s+GRID%Ntheta*(Ir_s-1)
-                                            J_r=Itheta_r+GRID%Ntheta*(Ir_r-1)
+                                        DO Ir_r = 1, Nr
 
-                                            L=Ir_r+Nr*(Ir_s-1)
+                                            J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
+                                            J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
+
+                                            L = Ir_r+Nr*(Ir_s-1)
                                             G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(L+pack_shifts(E_TR), KK)
                                             G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(L+pack_shifts(E_PR), KK)
-                                            J_s=Itheta_r+GRID%Ntheta*(Ir_s-1)
-                                            J_r=Itheta_s+GRID%Ntheta*(Ir_r-1)
+                                            J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
+                                            J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
                                             G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(L+pack_shifts(E_TR_T), KK)
                                             G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(L+pack_shifts(E_PR_T), KK)
 
@@ -347,36 +344,36 @@ CONTAINS
                             ENDIF 
                         ENDDO
                     ENDDO
-                ENDDO MAIN_LOOP
+                ENDDO LOC_PHI_LOOP
             ENDASSOCIATE
-            chunk_start=KK+1
+            chunk_start = KK+1
         ENDIF
 
         DEPLETED = chunk_start > counter_size
         CALL GET_AND(DEPLETED, mpi%comm)
-        IF (DEPLETED) chunk_start=-1
+        IF (DEPLETED) chunk_start = -1
 
     ENDSUBROUTINE     
 
-    FUNCTION MINMAX_COS(GRID,Iphi,Itheta_r,Itheta_s) RESULT(RES)
-        TYPE(GRID_TRIGONOMETRY),INTENT(IN)::GRID
-        INTEGER,INTENT(IN)::Iphi,Itheta_r,Itheta_s
-        REAL(DP)::RES(2)
-        REAL(DP)::TMP(0:1,0:1)
-        INTEGER::Is,Ir,I
-        I=MAX(0,Iphi-1)
-        DO Ir=0,1
-            DO Is=0,1
-                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
+    FUNCTION MINMAX_COS(GRID, Iphi, Itheta_r, Itheta_s) RESULT(RES)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        INTEGER, INTENT(IN):: Iphi, Itheta_r, Itheta_s
+        REAL(DP):: RES(2)
+        REAL(DP):: TMP(0:1, 0:1)
+        INTEGER:: Is, Ir, I
+        I = MAX(0, Iphi-1)
+        DO Ir = 0, 1
+            DO Is = 0, 1
+                TMP(Is, Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
                     GRID%SinTheta(Itheta_r-Ir)*GRID%SinTheta(Itheta_s-Is)*&
                     GRID%CosPhi(I)
 
             ENDDO
         ENDDO
         RES(1)=MAXVAL(TMP)
-        DO Ir=0,1
-            DO Is=0,1
-                TMP(Is,Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
+        DO Ir = 0, 1
+            DO Is = 0, 1
+                TMP(Is, Ir)=GRID%CosTheta(Itheta_r-Ir)*GRID%CosTheta(Itheta_s-Is)+&
                     GRID%SinTheta(Itheta_r-Ir)*GRID%SinTheta(Itheta_s-Is)*&
                     GRID%CosPhi(Iphi+1)
             ENDDO
@@ -385,47 +382,47 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION COS_DIST(M) RESULT(RES)
-        REAL(DP), INTENT(IN) ::M(2)
-        REAL(DP) ::RES
-        RES=PRODUCT(M)+PRODUCT(SQRT(R_ONE-M**2))
+        REAL(DP), INTENT(IN):: M(2)
+        REAL(DP):: RES
+        RES = PRODUCT(M)+PRODUCT(SQRT(R_ONE-M**2))
     ENDFUNCTION
 
 
     FUNCTION COS_DIST_2_SIN_SC(d) RESULT(RES)
         REAL(DP), INTENT(IN):: d
-        REAL(DP) :: RES
-        RES=DIM(R_ONE, d)/R_TWO
+        REAL(DP):: RES
+        RES = DIM(R_ONE, d)/R_TWO
         IF (RES > EPSILON(R_ONE)) THEN
-            RES=SQRT(RES)
+            RES = SQRT(RES)
         ELSE
-            RES=R_ZERO
+            RES = R_ZERO
         ENDIF
     ENDFUNCTION
 
-    FUNCTION GET_POSITION_LOG_DIST_ALL(x,TABLE) RESULT(RES)
-        REAL(DP), INTENT(IN) :: x(:)
+    FUNCTION GET_POSITION_LOG_DIST_ALL(x, TABLE) RESULT(RES)
+        REAL(DP), INTENT(IN):: x(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER ::RES(SIZE(x))
-        WHERE(x<TABLE%min_y1)
-            RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+        INTEGER:: RES(SIZE(x))
+        WHERE(x < TABLE%min_y1)
+            RES = GET_POSITION_LOG_DIST(x, TABLE%min_y0, TABLE%g(1), TABLE%lg(1))
         ELSEWHERE
-            RES=GET_POSITION_LOG_DIST(x-TABLE%min_y1,TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
+            RES = GET_POSITION_LOG_DIST(x-TABLE%min_y1, TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
         ENDWHERE
     ENDFUNCTION
 
 
 
     FUNCTION GET_SIN_STEP(d) RESULT(RES)
-        REAL(DP), INTENT(IN)::d
-        REAL(DP) ::RES
-        RES=SQRT(R_TWO)*SQRT(R_ONE-d)
+        REAL(DP), INTENT(IN):: d
+        REAL(DP):: RES
+        RES = SQRT(R_TWO)*SQRT(R_ONE-d)
     ENDFUNCTION
 
     PURE FUNCTION GET_POSITION_LOG_DIST(x, x0,  q, log_q) RESULT(RES)
-        REAL(DP),INTENT(IN)::x(:), x0,  q, log_q 
-        INTEGER::RES(SIZE(x))
-        REAL(DP)::a(SIZE(x))
-        a=x*(q-R_ONE)/x0+R_ONE
-        RES=FLOOR((LOG(a)/log_q))
+        REAL(DP), INTENT(IN):: x(:), x0,  q, log_q 
+        INTEGER:: RES(SIZE(x))
+        REAL(DP):: a(SIZE(x))
+        a = x*(q-R_ONE)/x0+R_ONE
+        RES = FLOOR((LOG(a)/log_q))
     ENDFUNCTION
 END MODULE  MAPPERS_MODULE

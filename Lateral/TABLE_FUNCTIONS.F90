@@ -95,7 +95,7 @@ CONTAINS
         REAL(DP),INTENT(IN),OPTIONAL::m_y
         INTEGER, INTENT(IN), OPTIONAL::Ng_s, Ng_r
         INTEGER::I
-        INTEGER::Ng_s1, Ng_r1, Nr
+        INTEGER::Ng_s1, Ng_r1
 
         Ng_s1=GAUSS_N_S_MAX
         Ng_r1=GAUSS_N_R_MAX
