@@ -1,0 +1,7 @@
+{
+    "source_dirs": [".", "Lateral", "Radial", "./Utilities", "Numerical_Integration", "FSON", "GFGMRES" ],
+    "incremental_sync":true,
+    "symbol_skip_mem":false,
+    "autocomplete_no_prefix":true,
+    "use_signature_help":true
+}
