@@ -9,7 +9,10 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     IMPLICIT NONE
+    
+    
     PRIVATE
+
     REAL(DP), PARAMETER, PRIVATE::SMALL_SKR_THRESHOLD=1.0_DP !!!!!!
     REAL(DP), PARAMETER, PRIVATE::SMALL_KRN_THRESHOLD=0.25_DP
     REAL(DP), PARAMETER, PRIVATE::SMALL_SN_THRESHOLD=SMALL_SKR_THRESHOLD/SMALL_KRN_THRESHOLD
@@ -32,15 +35,13 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_RR=3
 
 
-    PRIVATE::LOG_DERIVATIVE_H_M, LOG_DERIVATIVE_J_M, MULT_HJ_M
-!#define NON_REMOVE_A
-!#define remove_only_pow
-    PUBLIC:: INTEGRATE_MATCH_SINGULAR_PART_ALL
-    PUBLIC:: INTEGRATE_MATCH_SMOOTH_PART_ALL
+    !#define NON_REMOVE_A
+    !#define remove_only_pow
+    
     PUBLIC:: G_IE_LP_ASSYMPTOTIC
     PUBLIC:: G_IE_RR_SMOOTH_ASSYMPTOTIC
     PUBLIC:: G_IE_RR_SINGULAR_ASSYMPTOTIC
-    
+
     PUBLIC :: DOUBLE_RADIAL_INTEGRATE_MATCH
 CONTAINS
 
@@ -94,7 +95,7 @@ CONTAINS
                 RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer, I)/sigma    
                 RES(I, IE_RR)= INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
-            
+
             IF (PRESENT(A)) THEN
                 A(IE_LP)=G_IE_LP_ASSYMPTOTIC(r, s, sigma)
                 A(IE_RR)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
@@ -108,9 +109,9 @@ CONTAINS
                 RES(I, IE_LP)=RES(I, IE_LP)+G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
                     I/(I+R_ONE)
 #ifdef remove_only_pow
-               RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
+                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
 #else
-              RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma,I)
+                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma,I)
 #endif
             ENDDO
 #else
@@ -218,8 +219,8 @@ CONTAINS
             W0=W
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
-            K_bkg(1)=iwm/K_bkg(1)*C_IONE
-            K_bkg(2)=-C_IONE/K_bkg(2)
+            K_bkg(1)=iwm/K_bkg(1)*C_IONE     !\eqref{t_mod}
+            K_bkg(2)=-C_IONE/K_bkg(2)        !\eqref{p_mod}  and \eqref{scalars_pol}
             r3=r**3
 
             IF (PRESENT(A0)) THEN
@@ -270,11 +271,6 @@ CONTAINS
 
     CONTAINS
 
-        PURE FUNCTION COMBINE(Q, kappa_j, W) RESULT(RES)
-            COMPLEX(DP), INTENT(IN)::Q(0:3), kappa_j, W
-            COMPLEX(DP)::RES
-            RES=Q(0)+Q(1)*kappa_j+Q(2)*W+Q(3)*W*kappa_j
-        ENDFUNCTION
 
 
         PURE FUNCTION GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
@@ -362,6 +358,11 @@ CONTAINS
         ENDFUNCTION
     ENDFUNCTION
 
+    PURE FUNCTION COMBINE(Q, kappa_j, W) RESULT(RES)
+        COMPLEX(DP), INTENT(IN)::Q(0:3), kappa_j, W
+        COMPLEX(DP)::RES
+        RES=Q(0)+Q(1)*kappa_j+Q(2)*W+Q(3)*W*kappa_j
+    ENDFUNCTION
     FUNCTION G_IE_LP_ASSYMPTOTIC(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma
@@ -386,12 +387,11 @@ CONTAINS
         c=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, n)
         RES=c*(R_ONE+sn*(R_TWO*(s-R_ONE)**2)/((s-R_TWO)*(s**2-s+R_ONE)))
     ENDFUNCTION
-    
+
     FUNCTION G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s,  sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma
         COMPLEX(DP)::RES(0:1)
-        COMPLEX(DP) :: c
         RES(0)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, 0)
         RES(1)=(R_TWO*(s-R_ONE)**2)/((s-R_TWO)*(s**2-s+R_ONE))
         RES(1)=RES(0)*RES(1)
@@ -428,7 +428,7 @@ CONTAINS
             W(3)=C_ONE
             RES=c*COMPUTE_POLYNOMIAL(W,sn)
         ENDIF
-        
+
     ENDFUNCTION
 
     FUNCTION G_IE_RR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma) RESULT(RES)
@@ -479,7 +479,7 @@ CONTAINS
                 -(s1*(a1*s1**3-b1))/(b1*s1**3-a1)*sn**2)
         ENDIF
     ENDFUNCTION
-    
+
     FUNCTION G_LR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma(3)
@@ -496,12 +496,12 @@ CONTAINS
             RES(2)= - c*(s1*(a1*s1**3-b1))/(b1*s1**3-a1)
         ENDIF
     ENDFUNCTION
-    
+
     FUNCTION G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma(3)
         COMPLEX(DP)::RES(2)
-        COMPLEX(DP)::a1, b1, c, s1
+        COMPLEX(DP)::a1, b1 
         a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
         b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
         RES(1)=a1 
@@ -557,7 +557,7 @@ CONTAINS
         CHARACTER(len=1024) :: message
         WRITE(message, * ) s, z 
         CALL LOGGER_ERROR("Unsupported combination of conductivity, period and harmonics index: "&
-                &//TRIM(message))
+            &//TRIM(message))
         CALL FINALIZE_GEMMIE()
     ENDSUBROUTINE
 END MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
