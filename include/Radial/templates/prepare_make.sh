@@ -4,7 +4,7 @@
 T_PATH=include/Radial/templates
 R_PATH=include/Radial
 
-for NM in LAT_T LAT_P LAT_Z ZZ
+for NM in IE_LT IE_LP IE_LR IE_RR
 do
 #	echo  $NM
 	echo $R_PATH"/Double/DOUBLE_SMALL_KR_G_"$NM"_INC.F90":  $T_PATH"/template_double_large_n"

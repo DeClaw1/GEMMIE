@@ -518,7 +518,6 @@ CONTAINS
 
         ENDASSOCIATE
     ENDFUNCTION
-
     PURE FUNCTION CALCULATE_NEXT_A_1(sg,z2,W,RH1,RH2,RJ1,RJ2,n,a2) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,a2(2)
         INTEGER,INTENT(IN)::n
@@ -527,7 +526,7 @@ CONTAINS
         RES(1) = ((-a2(1)*RJ2*W*sg*z2)+a2(1)*RH1*W-RH2&
             &+RH1)/((a2(1)*RJ2*W*sg-a2(1)*RJ1*W-RJ1)*z2+RH2)
 
-        n1=n+1
+        n1=n+1 
         RES(2) = ((-a2(2)*RJ2*W*sg*z2)+(((-a2(2)*W)-C_ONE)*n1+a2(2)&
             &*RH1*W+RH1)*sg+(a2(2)*W+C_ONE)*n1-RH2)/(((a2(2)*RJ2-a2(2)*RJ1)*W-RJ1)&
             &*sg*z2+(a2(2)*W+C_ONE)*n1*sg+((-a2(2)*W)-C_ONE)*n1+RH2)
@@ -656,22 +655,6 @@ CONTAINS
 
     ENDFUNCTION
 
-    PURE SUBROUTINE COPY_LAYER_PARTLY(Layer_in,Layer_out)
-        TYPE(SPHERICAL_LAYER_TYPE),INTENT(IN)::Layer_in
-        TYPE(SPHERICAL_LAYER_TYPE),INTENT(INOUT)::Layer_out
-        Layer_out%r1      =Layer_in%r1         
-        Layer_out%r2      =Layer_in%r2
-        Layer_out%s       =Layer_in%s
-        Layer_out%sigma   =Layer_in%sigma
-        Layer_out%omega   =Layer_in%omega
-        Layer_out%c_sigma =Layer_in%c_sigma
-        Layer_out%k       =Layer_in%k
-        Layer_out%k2      =Layer_in%k2
-        Layer_out%z1      =Layer_in%z1
-        Layer_out%z2      =Layer_in%z2
-        Layer_out%iwm     =Layer_in%iwm
-        Layer_out%N       =Layer_in%N
-    ENDSUBROUTINE
 
 
 END MODULE  LAYERED_MEDIA_MODULE

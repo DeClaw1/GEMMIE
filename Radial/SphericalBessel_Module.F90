@@ -25,7 +25,7 @@ CONTAINS
     !------------------------------------------------------------- Single site  PURE FUNCTIONs ------------------------------------!
     !###################################        BESSEL        ################################################!
 
-    PURE FUNCTION GENERATE_SP_BESSEL_RATIO_NRM(z,N) RESULT(RES)
+    PURE FUNCTION GENERATE_SP_BESSEL_RATIO_NRM(z,N) RESULT(RES) !\eqref{R_j_nrm}
         COMPLEX(DP),INTENT(IN)::z
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES(0:N)
@@ -40,7 +40,7 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    PURE FUNCTION SP_BESSEL_RATIO_STEP_NRM(z,n,R) RESULT(RES) !provide R_{n} / z
+    PURE FUNCTION SP_BESSEL_RATIO_STEP_NRM(z,n,R) RESULT(RES) 
         COMPLEX(DP),INTENT(IN)::z,R
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES
@@ -54,9 +54,9 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: z
         INTEGER,     INTENT(IN) :: N
         COMPLEX(DP)::RES
-        INTEGER::I,K,M
-        COMPLEX(DP)::R,W,A
-        COMPLEX(DP)::r0,rN,H,M1,M2
+        INTEGER::I, M
+        COMPLEX(DP)::R
+        COMPLEX(DP)::H, M1, M2
 
         IF (ABS(z)<N) THEN 
             RES=INIT_SP_BESSEL_RATIO_FRACTION_NRM(z,N)
@@ -98,7 +98,7 @@ CONTAINS
 
     ENDFUNCTION
 
-    PURE FUNCTION GET_MODIFIED_R_BESSEL(z,R,N) RESULT(RES) !\eqref{R_j_mod}  (41)
+    PURE FUNCTION GET_MODIFIED_R_BESSEL(z,R,N) RESULT(RES) 
         COMPLEX(DP),INTENT(IN)::z,R(0:)
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES
@@ -109,7 +109,7 @@ CONTAINS
 
     !###################################        HANKEL        ################################################!
 
-    PURE FUNCTION GENERATE_SP_HANKEL_RATIO_NRM(z,N) RESULT(RES)
+    PURE FUNCTION GENERATE_SP_HANKEL_RATIO_NRM(z,N) RESULT(RES) !\eqref{R_h_nrm}
         COMPLEX(DP),INTENT(IN)::z
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES(0:N)
@@ -143,7 +143,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    PURE FUNCTION GET_MODIFIED_R_HANKEL(z,R,N) RESULT(RES) !\eqref{R_h_mod}  (42)
+    PURE FUNCTION GET_MODIFIED_R_HANKEL(z,R,N) RESULT(RES) 
         COMPLEX(DP),INTENT(IN)::z,R(0:)
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES
@@ -154,7 +154,6 @@ CONTAINS
     PURE FUNCTION COMPUTE_M(z,N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         INTEGER,INTENT(IN)::N
-!        COMPLEX(DP),INTENT(OUT),OPTIONAL::C(0:N)
         COMPLEX(DP)::RES
 
         INTEGER::I
@@ -162,17 +161,12 @@ CONTAINS
         z2=C_ONE/z/z
         S=z2
         R=S
-!        IF (PRESENT(C)) THEN
-!            C=C_ZERO
-!            C(0)=C_ONE
-!        ENDIF
         DO I=1,N
             S=S*z2*(N-I+C_ONE)*(N+I)*(C_TWO*I-C_ONE)/I/C_TWO
             R=R+S
             IF (ABS(S/R) <ACCURACY) THEN
                 EXIT
             ENDIF
- !           IF (PRESENT(C)) C(I)=S/z2
         ENDDO
         RES=R
     ENDFUNCTION
@@ -247,7 +241,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES(0:N)
-        INTEGER::I,M
+        INTEGER::I
         COMPLEX(DP)::T,s2,z2,R1,R2,x,y
         x=(C_ONE-s)*z
         y=z
@@ -266,9 +260,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::N
         COMPLEX(DP)::RES
-        INTEGER::I,K,M
         COMPLEX(DP)::R
-        COMPLEX(DP)::s1,Y,T
 
         IF (ABS(z)<N) THEN 
             R=INIT_SP_BESSEL_CHI_FRACTION(z,s,N)

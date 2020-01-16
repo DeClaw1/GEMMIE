@@ -20,20 +20,16 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
     INTEGER, PARAMETER, PRIVATE:: MIN_N_THRESHOLD=33
 
-    INTEGER, PARAMETER::G_LAT_P=1
-    INTEGER, PARAMETER::G_LAT_T=2
-    INTEGER, PARAMETER::G_LAT_Z=3
-    INTEGER, PARAMETER::G_ZZ=4
 
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_LAT_P=2 
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_LAT_T=4 
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_LAT_Z=2 
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_ZZ=4
+    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_LP=2 
+    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_LT=4 
+    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_LR=2 
+    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_RR=4
 
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_LAT_P=3
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_LAT_T=5
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_LAT_Z=3
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_ZZ=3
+    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_LP=3
+    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_LT=5
+    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_LR=3
+    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_RR=3
 
 
     PRIVATE::LOG_DERIVATIVE_H_M, LOG_DERIVATIVE_J_M, MULT_HJ_M
@@ -41,9 +37,9 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 !#define remove_only_pow
     PUBLIC:: INTEGRATE_MATCH_SINGULAR_PART_ALL
     PUBLIC:: INTEGRATE_MATCH_SMOOTH_PART_ALL
-    PUBLIC:: G_LAT_P_ASSYMPTOTIC
-    PUBLIC:: G_ZZ_SMOOTH_ASSYMPTOTIC
-    PUBLIC:: G_ZZ_SINGULAR_ASSYMPTOTIC
+    PUBLIC:: G_IE_LP_ASSYMPTOTIC
+    PUBLIC:: G_IE_RR_SMOOTH_ASSYMPTOTIC
+    PUBLIC:: G_IE_RR_SINGULAR_ASSYMPTOTIC
     
     PUBLIC :: DOUBLE_RADIAL_INTEGRATE_MATCH
 CONTAINS
@@ -52,25 +48,25 @@ CONTAINS
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
-
-        COMPLEX(DP), INTENT(OUT) :: G_A1(G_LAT_P:G_ZZ)
+        COMPLEX(DP), INTENT(OUT) :: G_A1(IE_LP : IE_RR)
         COMPLEX(DP), INTENT(OUT) :: G_ARR_1(2)
-        COMPLEX(DP), INTENT(INOUT) :: G_A2(G_LAT_P:G_ZZ+5)
+        COMPLEX(DP), INTENT(INOUT) :: G_A2(IE_LP : IE_RR + 5)
         COMPLEX(DP), INTENT(INOUT) :: G_ARR_2(0:3)
 
-        COMPLEX(DP)::RES(1:Nterms, G_LAT_P:G_ZZ)
+        COMPLEX(DP)::RES(1:Nterms, IE_LP : IE_RR)
+
         RES=INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, G_A1, G_ARR_1) 
         RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
     ENDFUNCTION
 
 
 
-    FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, A, AZZ) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, A, ARR) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N(2), Nterms
-        COMPLEX(DP), INTENT(OUT), OPTIONAL :: A(G_LAT_P:G_ZZ)
-        COMPLEX(DP), INTENT(OUT), OPTIONAL :: AZZ(2)
-        COMPLEX(DP)::RES(1:Nterms, G_LAT_P:G_ZZ)
+        COMPLEX(DP), INTENT(OUT), OPTIONAL :: A(IE_LP : IE_RR)
+        COMPLEX(DP), INTENT(OUT), OPTIONAL :: ARR(2)
+        COMPLEX(DP)::RES(1:Nterms, IE_LP : IE_RR)
 
         INTEGER::K, I, K1, K2
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
@@ -87,68 +83,69 @@ CONTAINS
             K1=MIN(K, N(2))
             K2=MAX(K+1,N(1))
             DO I=N(1), K1
-                RES(I, G_LAT_P)=-INTEGRATION_FOR_SMALL_SN_G_LAT_P_HERMIT(Layer, I)/sigma
-                RES(I, G_LAT_T)=-INTEGRATION_FOR_SMALL_SN_G_LAT_T_HERMIT(Layer, I)*iwm    
-                RES(I, G_LAT_Z)=-INTEGRATION_FOR_SMALL_SN_G_LAT_Z_HERMIT(Layer, I)/sigma    
-                RES(I, G_ZZ)=INTEGRATION_FOR_SMALL_SN_G_ZZ_HERMIT(Layer, I)/sigma    
+                RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
+                RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
+                RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
+                RES(I, IE_RR)= INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
             DO I=K2, N(2)
-                RES(I, G_LAT_P)=-INTEGRATION_FOR_SMALL_KR_G_LAT_P(Layer, I)/sigma    
-                RES(I, G_LAT_T)=-INTEGRATION_FOR_SMALL_KR_G_LAT_T(Layer, I)*iwm    
-                RES(I, G_LAT_Z)=-INTEGRATION_FOR_SMALL_KR_G_LAT_Z(Layer, I)/sigma    
-                RES(I, G_ZZ)=INTEGRATION_FOR_SMALL_KR_G_ZZ(Layer, I)/sigma
+                RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
+                RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    
+                RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer, I)/sigma    
+                RES(I, IE_RR)= INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
             
             IF (PRESENT(A)) THEN
-                A(G_LAT_P)=G_LAT_P_ASSYMPTOTIC(r, s, sigma)
-                A(G_ZZ)=G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
-                A(G_LAT_Z)=-G_LAT_P_ASSYMPTOTIC(r, s, sigma)/R_TWO
-                AZZ=G_ZZ_SINGULAR_ASSYMPTOTIC_MULT(r, s, sigma)
+                A(IE_LP)=G_IE_LP_ASSYMPTOTIC(r, s, sigma)
+                A(IE_RR)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
+                A(IE_LR)=-G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO
+                ARR=G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s, sigma)
             ENDIF
 
 #ifndef NON_REMOVE_A
             DO I=N(1), N(2)
-                RES(I, G_LAT_P)=RES(I, G_LAT_P)-G_LAT_P_ASSYMPTOTIC(r, s, sigma)
-                RES(I, G_LAT_Z)=RES(I, G_LAT_Z)+G_LAT_P_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
+                RES(I, IE_LP)=RES(I, IE_LP)-G_IE_LP_ASSYMPTOTIC(r, s, sigma)
+                RES(I, IE_LP)=RES(I, IE_LP)+G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
                     I/(I+R_ONE)
 #ifdef remove_only_pow
-               RES(I, G_ZZ)=RES(I, G_ZZ)-G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
+               RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
 #else
-              RES(I, G_ZZ)=RES(I, G_ZZ)-G_ZZ_SINGULAR_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma,I)
+              RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma,I)
 #endif
             ENDDO
 #else
             IF (PRESENT(A)) A=C_ZERO 
-            IF (PRESENT(AZZ)) AZZ=C_ZERO 
+            IF (PRESENT(ARR)) ARR=C_ZERO 
 #endif
-            !        PRINT*,"AA=complex", G_LAT_P_ASSYMPTOTIC(r, s, sigma)
+            !        PRINT*,"AA=complex", G_IE_LP_ASSYMPTOTIC(r, s, sigma)
         ENDASSOCIATE
     CONTAINS
 
 
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_P_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_T_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_LAT_Z_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_ZZ_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_LP_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_LT_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_LR_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_RR_INC.F90'
 
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_P_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_T_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_LAT_Z_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_ZZ_HERMIT_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_LP_HERMIT_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_LT_HERMIT_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_LR_HERMIT_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_RR_HERMIT_INC.F90'
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, A, AZZ) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, A, ARR) RESULT(RES)
         USE LAYERED_MEDIA_MODULE
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
-        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(G_LAT_P:G_ZZ+5)
-        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: AZZ(0:3)
+        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(IE_LP:IE_RR+5)
+        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: ARR(0:3)
         COMPLEX(DP)::RES(1:Nterms, 4)
         COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, N(1) : N(2))
         COMPLEX(DP) :: sigma3(3)
         INTEGER::I
         sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
+
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
                 r=>Layer%Spherical_Layer%r2)
@@ -160,30 +157,30 @@ CONTAINS
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
 #ifndef NON_REMOVE_A
 #ifdef remove_only_pow
-                RES(I, G_LAT_Z)=RES(I, G_LAT_Z)-G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
-                RES(I, G_ZZ)=RES(I, G_ZZ)-G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
+                RES(I, IE_LP)=RES(I, IE_LP)-G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
+                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
 #else
-                RES(I, G_LAT_Z)=RES(I, G_LAT_Z)-G_LR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3,I)
-                RES(I, G_ZZ)=RES(I, G_ZZ)-G_ZZ_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3, I)
+                RES(I, IE_LP)=RES(I, IE_LP)-G_LR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3,I)
+                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3, I)
 #endif
 #endif
             ENDDO
 
-            AZZ=C_ZERO
+            ARR=C_ZERO
             IF (PRESENT(A)) THEN
-                A(G_LAT_Z) =  G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 1)*R_TWO 
-                A(G_ZZ) =  G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
+                A(IE_LR) =  G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 1)*R_TWO 
+                A(IE_RR) =  G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
 #ifndef remove_only_pow
-                A(G_ZZ+1:G_ZZ+3) = G_LR_SMOOTH_ASSYMPTOTIC_MULT(r,s,sigma3)
-                A(G_ZZ+4:G_ZZ+5) = G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r,s,sigma3)
-                AZZ= G_ZZ_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma3 )
+                A(IE_RR+1 : IE_RR+3) = G_LR_SMOOTH_ASSYMPTOTIC_MULT(r,s,sigma3)
+                A(IE_RR+4 : IE_RR+5) = G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r,s,sigma3)
+                ARR= G_IE_RR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma3 )
 #else
-                AZZ=C_ZERO
+                ARR=C_ZERO
 #endif
             ENDIF
 #ifdef NON_REMOVE_A
             A=C_ZERO
-            AZZ=C_ZERO
+            ARR=C_ZERO
 #endif
         ENDASSOCIATE
     ENDFUNCTION
@@ -194,11 +191,13 @@ CONTAINS
         COMPLEX(DP), INTENT(IN):: a_bkg(2), b_bkg(2)
         COMPLEX(DP), INTENT(IN), OPTIONAL::A0(4, 5)
         COMPLEX(DP)::RES(4)
-        INTEGER::I, J
 
         COMPLEX(DP)::Q(0:3), A(4, 5)
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
         COMPLEX(DP)::W, K_bkg(2), W0
+        INTEGER, PARAMETER :: modes(4)=[2,1,2,2]
+        INTEGER, PARAMETER :: L_1_s(4)=[0,1,0,0]
+        INTEGER, PARAMETER :: L_2_s(4)=[0,1,0,0]
         REAL(DP)::r3
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
                 r=>Layer%Spherical_Layer%r2,&
@@ -240,28 +239,32 @@ CONTAINS
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
 
             Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(2), b_bkg(2), s, 0, 0, 1, 1)
+                &a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)), s,&
+                L_1_s(IE_LP), L_2_s(IE_LP), 1, 1)
 
-            RES(1)=COMBINE(Q, kappa_j, W)*r3
-            RES(1)=-RES(1)*K_bkg(2)/sigma
-
-            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(1), b_bkg(1), s, 1, 1, 2, 2)
-
-            RES(2)=COMBINE(Q, kappa_j, W)*r3*r*r
-            RES(2)=RES(2)*K_bkg(1)
+            RES(IE_LP)=COMBINE(Q, kappa_j, W)*r3
+            RES(IE_LP)=-RES(IE_LP)*K_bkg(modes(IE_LP))/sigma
 
             Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(2), b_bkg(2), s, 0, 0, 3, 1)
+                &a_bkg(modes(IE_LT)), b_bkg(modes(IE_LT)), s,&
+                L_1_s(IE_LT), L_1_s(IE_LT), 2, 2)
 
-            RES(3)=COMBINE(Q, kappa_j, W)*r3
-            RES(3)=-RES(3)*K_bkg(2)/sigma
+            RES(IE_LT)=COMBINE(Q, kappa_j, W)*r3*r*r
+            RES(IE_LT)=RES(IE_LT)*K_bkg(modes(IE_LT))
 
             Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(2), b_bkg(2), s, 0, 0, 3, 4)
+                &a_bkg(modes(IE_LR)), b_bkg(modes(IE_LR)), s,&
+                L_1_s(IE_LR), L_2_s(IE_LR), 3, 1)
 
-            RES(4)=COMBINE(Q, kappa_j, W)*r3
-            RES(4)=RES(4)*K_bkg(2)/sigma
+            RES(IE_LR)=COMBINE(Q, kappa_j, W)*r3
+            RES(IE_LR)=-RES(IE_LR)*K_bkg(modes(IE_LR))/sigma
+
+            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
+                &a_bkg(modes(IE_RR)), b_bkg(modes(IE_RR)), s,&
+                L_1_s(IE_RR), L_2_s(IE_RR), 3, 4)
+
+            RES(IE_RR)=COMBINE(Q, kappa_j, W)*r3
+            RES(IE_RR)=RES(IE_RR)*K_bkg(modes(IE_RR))/sigma
 
         ENDASSOCIATE
 
@@ -359,14 +362,14 @@ CONTAINS
         ENDFUNCTION
     ENDFUNCTION
 
-    FUNCTION G_LAT_P_ASSYMPTOTIC(r, s, sigma) RESULT(RES)
+    FUNCTION G_IE_LP_ASSYMPTOTIC(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma
         COMPLEX(DP)::RES
         RES=-s*(s**2-C_THREE*s+C_THREE)*r**3/C_THREE/sigma
     ENDFUNCTION
 
-    FUNCTION G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
+    FUNCTION G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma
         INTEGER, INTENT(IN)::n
@@ -374,27 +377,27 @@ CONTAINS
         RES=-(((s-C_TWO)*(s**2-s+C_ONE)*r**3))/sigma/(R_TWO*n+R_ONE)
     ENDFUNCTION
 
-    FUNCTION G_ZZ_SINGULAR_ASSYMPTOTIC2(r, s, sn, sigma, n) RESULT(RES)
+    FUNCTION G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, sn, sigma, n) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s, sn
         COMPLEX(DP), INTENT(IN)::sigma
         INTEGER, INTENT(IN)::n
         COMPLEX(DP)::RES
         COMPLEX(DP) :: c
-        c=G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma, n)
+        c=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, n)
         RES=c*(R_ONE+sn*(R_TWO*(s-R_ONE)**2)/((s-R_TWO)*(s**2-s+R_ONE)))
     ENDFUNCTION
     
-    FUNCTION G_ZZ_SINGULAR_ASSYMPTOTIC_MULT(r, s,  sigma) RESULT(RES)
+    FUNCTION G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s,  sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma
         COMPLEX(DP)::RES(0:1)
         COMPLEX(DP) :: c
-        RES(0)=G_ZZ_SINGULAR_ASSYMPTOTIC(r, s, sigma, 0)
+        RES(0)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, 0)
         RES(1)=(R_TWO*(s-R_ONE)**2)/((s-R_TWO)*(s**2-s+R_ONE))
         RES(1)=RES(0)*RES(1)
     ENDFUNCTION
 
-    FUNCTION G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
+    FUNCTION G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma(3)
         INTEGER, INTENT(IN)::n
@@ -406,13 +409,13 @@ CONTAINS
         RES=-(a1*s1+b1)*r**3/sigma(2)/(R_TWO*n+R_ONE)
     ENDFUNCTION
 
-    FUNCTION G_ZZ_SMOOTH_ASSYMPTOTIC2(r, s, sn , sigma, n) RESULT(RES)
+    FUNCTION G_IE_RR_SMOOTH_ASSYMPTOTIC2(r, s, sn , sigma, n) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s, sn
         COMPLEX(DP), INTENT(IN)::sigma(3)
         INTEGER,  INTENT(IN)::n
         COMPLEX(DP)::RES
         COMPLEX(DP)::a1, b1, c, s1, W(0:3)
-        c=G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma, n)
+        c=G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma, n)
         RES=C_ZERO
         IF (ABS(c)>TINY(R_ONE) ) THEN 
             a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
@@ -428,12 +431,12 @@ CONTAINS
         
     ENDFUNCTION
 
-    FUNCTION G_ZZ_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma) RESULT(RES)
+    FUNCTION G_IE_RR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma(3)
         COMPLEX(DP)::RES(0:3)
         COMPLEX(DP)::a1, b1, c, s1 
-        c=G_ZZ_SMOOTH_ASSYMPTOTIC(r, s, sigma, 0)
+        c=G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma, 0)
         RES=C_ZERO
         IF (ABS(c)>TINY(R_ONE) ) THEN 
             a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))

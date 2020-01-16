@@ -1,8 +1,8 @@
-INTEGER,PARAMETER:: Z_POW_LAT_Z_1=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_1=15 
-INTEGER,PARAMETER:: S_POW_LAT_Z_1=1 
+INTEGER,PARAMETER:: Z_POW_IE_LR_1=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_1=15 
+INTEGER,PARAMETER:: S_POW_IE_LR_1=1 
 ! 1822 0.6248285322359396 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A1(18, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A1(18, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -1464,11 +1464,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A1(18, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.1330000000016298 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_2=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_2=15 
-INTEGER,PARAMETER:: S_POW_LAT_Z_2=2 
+INTEGER,PARAMETER:: Z_POW_IE_LR_2=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_2=15 
+INTEGER,PARAMETER:: S_POW_IE_LR_2=2 
 ! 1324 0.6084558823529411 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A2(17, 16, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A2(17, 16, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -2560,11 +2560,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A2(17, 16, 8)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.07899999999790452 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_3=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_3=15 
-INTEGER,PARAMETER:: S_POW_LAT_Z_3=2 
+INTEGER,PARAMETER:: Z_POW_IE_LR_3=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_3=15 
+INTEGER,PARAMETER:: S_POW_IE_LR_3=2 
 ! 1668 0.6412918108419838 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A3(17, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A3(17, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -3869,11 +3869,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A3(17, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.1099999999969441 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_4=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_4=15 
-INTEGER,PARAMETER:: S_POW_LAT_Z_4=3 
+INTEGER,PARAMETER:: Z_POW_IE_LR_4=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_4=15 
+INTEGER,PARAMETER:: S_POW_IE_LR_4=3 
 ! 1232 0.6416666666666667 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A4(16, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A4(16, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -4837,11 +4837,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A4(16, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.06599999999889405 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_5=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_5=0 
-INTEGER,PARAMETER:: S_POW_LAT_Z_5=1 
+INTEGER,PARAMETER:: Z_POW_IE_LR_5=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_5=0 
+INTEGER,PARAMETER:: S_POW_IE_LR_5=1 
 ! 2051 0.7912808641975309 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A5(16, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A5(16, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -6141,11 +6141,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A5(16, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.1130000000011933 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_6=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_6=7 
-INTEGER,PARAMETER:: S_POW_LAT_Z_6=1 
+INTEGER,PARAMETER:: Z_POW_IE_LR_6=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_6=7 
+INTEGER,PARAMETER:: S_POW_IE_LR_6=1 
 ! 1828 0.663761801016703 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A6(17, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A6(17, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -7526,11 +7526,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A6(17, 18, 9)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.1239999999997963 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_7=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_7=7 
-INTEGER,PARAMETER:: S_POW_LAT_Z_7=2 
+INTEGER,PARAMETER:: Z_POW_IE_LR_7=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_7=7 
+INTEGER,PARAMETER:: S_POW_IE_LR_7=2 
 ! 1655 0.676062091503268 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A7(16, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A7(16, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -8758,11 +8758,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A7(16, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.09799999999813735 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_8=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_8=0 
-INTEGER,PARAMETER:: S_POW_LAT_Z_8=2 
+INTEGER,PARAMETER:: Z_POW_IE_LR_8=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_8=0 
+INTEGER,PARAMETER:: S_POW_IE_LR_8=2 
 ! 1843 0.8030501089324619 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A8(15, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A8(15, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -9914,11 +9914,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A8(15, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.08799999999973807 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_9=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_9=7 
-INTEGER,PARAMETER:: S_POW_LAT_Z_9=2 
+INTEGER,PARAMETER:: Z_POW_IE_LR_9=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_9=7 
+INTEGER,PARAMETER:: S_POW_IE_LR_9=2 
 ! 1655 0.676062091503268 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A9(16, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A9(16, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP , & 
@@ -11146,11 +11146,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A9(16, 17, 9)=RESHAPE([ 0.0_DP , 0.0_DP , 
 ! 0.09699999999793363 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_10=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_10=7 
-INTEGER,PARAMETER:: S_POW_LAT_Z_10=4 
+INTEGER,PARAMETER:: Z_POW_IE_LR_10=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_10=7 
+INTEGER,PARAMETER:: S_POW_IE_LR_10=4 
 ! 1128 0.6714285714285714 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A10(14, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A10(14, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
@@ -11994,11 +11994,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A10(14, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP ,
 ! 0.05299999999988358 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_11=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_11=0 
-INTEGER,PARAMETER:: S_POW_LAT_Z_11=2 
+INTEGER,PARAMETER:: Z_POW_IE_LR_11=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_11=0 
+INTEGER,PARAMETER:: S_POW_IE_LR_11=2 
 ! 1478 0.7697916666666667 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A11(15, 16, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A11(15, 16, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
@@ -12962,11 +12962,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A11(15, 16, 8)=RESHAPE([ 0.0_DP , 0.0_DP ,
 ! 0.06499999999869033 
 
 
-INTEGER,PARAMETER:: Z_POW_LAT_Z_12=3 
-INTEGER,PARAMETER:: S1_POW_LAT_Z_12=0 
-INTEGER,PARAMETER:: S_POW_LAT_Z_12=3 
+INTEGER,PARAMETER:: Z_POW_IE_LR_12=3 
+INTEGER,PARAMETER:: S1_POW_IE_LR_12=0 
+INTEGER,PARAMETER:: S_POW_IE_LR_12=3 
 ! 1345 0.8005952380952381 
-REAL(DP),PARAMETER  :: EXPAND_S_LAT_Z_A12(14, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_LR_A12(14, 15, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 
                                                              & 0.0_DP , 0.0_DP , & 

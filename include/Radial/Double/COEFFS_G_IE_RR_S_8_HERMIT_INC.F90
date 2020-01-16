@@ -1,8 +1,8 @@
-INTEGER,PARAMETER:: Z_POW_ZZ_1=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_1=15 
-INTEGER,PARAMETER:: S_POW_ZZ_1=0 
+INTEGER,PARAMETER:: Z_POW_IE_RR_1=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_1=15 
+INTEGER,PARAMETER:: S_POW_IE_RR_1=0 
 ! 1992 0.6471734892787524 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A1(18, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A1(18, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -1545,11 +1545,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A1(18, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.1419999999998254 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_2=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_2=15 
-INTEGER,PARAMETER:: S_POW_ZZ_2=1 
+INTEGER,PARAMETER:: Z_POW_IE_RR_2=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_2=15 
+INTEGER,PARAMETER:: S_POW_IE_RR_2=1 
 ! 1586 0.6478758169934641 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A2(18, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A2(18, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -2777,11 +2777,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A2(18, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.0970000000015716 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_3=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_3=15 
-INTEGER,PARAMETER:: S_POW_ZZ_3=1 
+INTEGER,PARAMETER:: Z_POW_IE_RR_3=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_3=15 
+INTEGER,PARAMETER:: S_POW_IE_RR_3=1 
 ! 1586 0.6478758169934641 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A3(18, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A3(18, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -4009,11 +4009,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A3(18, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.09699999999793363 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_4=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_4=15 
-INTEGER,PARAMETER:: S_POW_ZZ_4=2 
+INTEGER,PARAMETER:: Z_POW_IE_RR_4=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_4=15 
+INTEGER,PARAMETER:: S_POW_IE_RR_4=2 
 ! 1064 0.6333333333333333 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A4(16, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A4(16, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -4857,11 +4857,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A4(16, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.05299999999988358 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_5=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_5=0 
-INTEGER,PARAMETER:: S_POW_ZZ_5=0 
+INTEGER,PARAMETER:: Z_POW_IE_RR_5=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_5=0 
+INTEGER,PARAMETER:: S_POW_IE_RR_5=0 
 ! 2203 0.8051900584795322 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A5(16, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A5(16, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -6233,11 +6233,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A5(16, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.1219999999993888 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_6=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_6=7 
-INTEGER,PARAMETER:: S_POW_ZZ_6=0 
+INTEGER,PARAMETER:: Z_POW_IE_RR_6=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_6=7 
+INTEGER,PARAMETER:: S_POW_IE_RR_6=0 
 ! 1981 0.6814585483316133 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A6(17, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A6(17, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -7695,11 +7695,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A6(17, 19, 9)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.1289999999971769 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_7=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_7=7 
-INTEGER,PARAMETER:: S_POW_ZZ_7=1 
+INTEGER,PARAMETER:: Z_POW_IE_RR_7=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_7=7 
+INTEGER,PARAMETER:: S_POW_IE_RR_7=1 
 ! 1449 0.6659007352941176 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A7(16, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A7(16, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -8791,11 +8791,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A7(16, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.08000000000174623 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_8=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_8=0 
-INTEGER,PARAMETER:: S_POW_ZZ_8=1 
+INTEGER,PARAMETER:: Z_POW_IE_RR_8=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_8=0 
+INTEGER,PARAMETER:: S_POW_IE_RR_8=1 
 ! 1604 0.7862745098039216 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A8(15, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A8(15, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -9819,11 +9819,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A8(15, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.07099999999991269 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_9=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_9=7 
-INTEGER,PARAMETER:: S_POW_ZZ_9=1 
+INTEGER,PARAMETER:: Z_POW_IE_RR_9=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_9=7 
+INTEGER,PARAMETER:: S_POW_IE_RR_9=1 
 ! 1417 0.6511948529411765 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A9(16, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A9(16, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
                                                          & 0.0_DP , 0.0_DP , & 
@@ -10915,11 +10915,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A9(16, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.08200000000215368 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_10=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_10=7 
-INTEGER,PARAMETER:: S_POW_ZZ_10=2 
+INTEGER,PARAMETER:: Z_POW_IE_RR_10=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_10=7 
+INTEGER,PARAMETER:: S_POW_IE_RR_10=2 
 ! 1037 0.6584126984126984 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A10(15, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A10(15, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
@@ -11711,11 +11711,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A10(15, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.04800000000250293 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_11=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_11=0 
-INTEGER,PARAMETER:: S_POW_ZZ_11=1 
+INTEGER,PARAMETER:: Z_POW_IE_RR_11=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_11=0 
+INTEGER,PARAMETER:: S_POW_IE_RR_11=1 
 ! 1604 0.7862745098039216 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A11(15, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A11(15, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
@@ -12739,11 +12739,11 @@ REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A11(15, 17, 8)=RESHAPE([ 0.0_DP , 0.0_DP , &
 ! 0.07700000000113505 
 
 
-INTEGER,PARAMETER:: Z_POW_ZZ_12=3 
-INTEGER,PARAMETER:: S1_POW_ZZ_12=0 
-INTEGER,PARAMETER:: S_POW_ZZ_12=2 
+INTEGER,PARAMETER:: Z_POW_IE_RR_12=3 
+INTEGER,PARAMETER:: S1_POW_IE_RR_12=0 
+INTEGER,PARAMETER:: S_POW_IE_RR_12=2 
 ! 1162 0.7904761904761904 
-REAL(DP),PARAMETER  :: EXPAND_S_ZZ_A12(14, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , & 
+REAL(DP),PARAMETER  :: EXPAND_S_IE_RR_A12(14, 15, 7)=RESHAPE([ 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
                                                           & 0.0_DP , 0.0_DP , & 
