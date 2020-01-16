@@ -258,7 +258,71 @@ CONTAINS
 
     ENDFUNCTION
 
+    PURE FUNCTION GET_B_CONT_COEFFICIENTS(Layer, n) RESULT(RES) !\eqref{B_cont}
+        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        RES=Layer%Kappa_j(n)*(C_ONE+Layer%b_bkg(:,n))/(C_ONE+Layer%b_bkg(:,n)*&
+            Layer%Spherical_Layer%Kappa(n))
+    ENDFUNCTION
 
+    PURE FUNCTION GET_B_LOC_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{B_adm}
+        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: Zj, Zh
+        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r2*Layer%Spherical_Layer%Rj2(n)&
+            +(n+1)/Layer%Spherical_Layer%r2
+        Zh=(-Layer%Spherical_Layer%Rh2(n)+n+1)/Layer%Spherical_Layer%r2
+
+        RES=(Zj+Zh*Layer%b_bkg(:,n))/(C_ONE+Layer%b_bkg(:,n))
+    ENDFUNCTION
+
+    PURE FUNCTION GET_B_CONT_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{B_adm}
+        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: Zj, Zh
+        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r1*Layer%Spherical_Layer%Rj1(n)&
+            +(n+1)/Layer%Spherical_Layer%r1
+        Zh=(-Layer%Spherical_Layer%Rh1(n)+n+1)/Layer%Spherical_Layer%r1
+
+        RES=Layer%Kappa_j(n)*(Zj+Zh*Layer%b_bkg(:,n))/(C_ONE+Layer%b_bkg(:,n)*&
+            Layer%Spherical_Layer%Kappa(n))
+    ENDFUNCTION
+
+    PURE FUNCTION GET_A_CONT_COEFFICIENTS(Layer, n) RESULT(RES) !\eqref{A_cont}
+        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        RES=Layer%Kappa_h(n)*(C_ONE+Layer%a_bkg(:,n))/(C_ONE+Layer%a_bkg(:,n)*&
+            Layer%Spherical_Layer%Kappa(n))
+    ENDFUNCTION
+
+    PURE FUNCTION GET_A_LOC_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{A_adm}
+        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: Zj, Zh
+        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r2*Layer%Spherical_Layer%Rj2(n)&
+            +(n+1)/Layer%Spherical_Layer%r2
+        Zh=(-Layer%Spherical_Layer%Rh2(n)+n+1)/Layer%Spherical_Layer%r2
+
+        RES=(Zh+Zj*Layer%a_bkg(:,n))/(C_ONE+Layer%a_bkg(:,n))
+    ENDFUNCTION
+
+    PURE FUNCTION GET_A_CONT_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{A_adm}
+        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: Zj, Zh
+        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r1*Layer%Spherical_Layer%Rj1(n)&
+            +(n+1)/Layer%Spherical_Layer%r1
+        Zh=(-Layer%Spherical_Layer%Rh1(n)+n+1)/Layer%Spherical_Layer%r1
+
+        RES=Layer%Kappa_h(n)*(Zh+Zj*Layer%a_bkg(:,n))/(C_ONE+Layer%a_bkg(:,n)*&
+            Layer%Spherical_Layer%Kappa(n))
+    ENDFUNCTION
 
     PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, w) RESULT(Layer)
         REAL(DP),INTENT(IN)::r1,r2,sigma
@@ -459,25 +523,28 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,a2(2)
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES(2)
+        INTEGER :: n1
         RES(1) = ((-a2(1)*RJ2*W*sg*z2)+a2(1)*RH1*W-RH2&
             &+RH1)/((a2(1)*RJ2*W*sg-a2(1)*RJ1*W-RJ1)*z2+RH2)
 
-        RES(2) = ((-a2(2)*RJ2*W*sg*z2)+(((-a2(2)*W)-C_ONE)*n+a2(2)&
-            &*RH1*W+RH1)*sg+(a2(2)*W+C_ONE)*n-RH2)/(((a2(2)*RJ2-a2(2)*RJ1)*W-RJ1)&
-            &*sg*z2+(a2(2)*W+C_ONE)*n*sg+((-a2(2)*W)-C_ONE)*n+RH2)
+        n1=n+1
+        RES(2) = ((-a2(2)*RJ2*W*sg*z2)+(((-a2(2)*W)-C_ONE)*n1+a2(2)&
+            &*RH1*W+RH1)*sg+(a2(2)*W+C_ONE)*n1-RH2)/(((a2(2)*RJ2-a2(2)*RJ1)*W-RJ1)&
+            &*sg*z2+(a2(2)*W+C_ONE)*n1*sg+((-a2(2)*W)-C_ONE)*n1+RH2)
     ENDFUNCTION
 
     PURE FUNCTION CALCULATE_NEXT_A_2(sg,z2,W,RH1,RH2,RJ1,RJ2,n,a2) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,a2(2)
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES(2)
+        INTEGER :: n1
 
         RES(1) = (a2(1)*RJ2*W*z2-a2(1)*RH1*W+RH2-RH1)/(((a2(1)&
             &*RJ1*W+RJ1)*sg-a2(1)*RJ2*W)*z2-RH2)
-
-        RES(2) = ((-a2(2)*RJ2*W*sg*z2)+((a2(2)*W+C_ONE)*n-RH2)&
-            &*sg+((-a2(2)*W)-C_ONE)*n+a2(2)*RH1*W+RH1)/(((a2(2)*RJ2-a2(2)*RJ1)*W-RJ1)&
-            &*sg*z2+(((-a2(2)*W)-C_ONE)*n+RH2)*sg+(a2(2)*W+C_ONE)*n)
+        n1=n+1
+        RES(2) = ((-a2(2)*RJ2*W*sg*z2)+((a2(2)*W+C_ONE)*n1-RH2)&
+            &*sg+((-a2(2)*W)-C_ONE)*n1+a2(2)*RH1*W+RH1)/(((a2(2)*RJ2-a2(2)*RJ1)*W-RJ1)&
+            &*sg*z2+(((-a2(2)*W)-C_ONE)*n1+RH2)*sg+(a2(2)*W+C_ONE)*n1)
     ENDFUNCTION
 
 
@@ -563,27 +630,29 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,b1(2)
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES(2)
+        INTEGER :: n1
 
         RES(1) = (((b1(1)*RJ2*W+RJ2)*sg-RJ1)*z2-b1(1)*RH1&
             &*W)/(RJ1*z2+(b1(1)*RH1-b1(1)*RH2)*W-RH2)
 
+        n1=n+1
         RES(2) = ((b1(2)*RJ2*W+RJ2-RJ1)*sg*z2+((b1(2)*W+C_ONE)&
-            &*n-b1(2)*RH1*W)*sg+((-b1(2)*W)-C_ONE)*n)/(RJ1*sg*z2+(((-b1(2)*W)-C_ONE)&
-            &*n+b1(2)*RH1*W)*sg+(b1(2)*W+C_ONE)*n-b1(2)*RH2*W-RH2)
+            &*n1-b1(2)*RH1*W)*sg+((-b1(2)*W)-C_ONE)*n1)/(RJ1*sg*z2+(((-b1(2)*W)-C_ONE)&
+            &*n1+b1(2)*RH1*W)*sg+(b1(2)*W+C_ONE)*n1-b1(2)*RH2*W-RH2)
     ENDFUNCTION
 
     PURE FUNCTION CALCULATE_NEXT_B_2(sg,z2,W,RH1,RH2,RJ1,RJ2,n,b1) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,b1(2)
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES(2)
-
+        INTEGER :: n1
         RES(1) = (((-RJ1*sg)+b1(1)*RJ2*W+RJ2)*z2-b1(1)*RH1*W)/(RJ1&
             &*sg*z2+(b1(1)*RH1-b1(1)*RH2)*W-RH2)
 
-
+        n1=n+1
         RES(2) = ((b1(2)*RJ2*W+RJ2-RJ1)*sg*z2+((-b1(2)*W)-C_ONE)&
-            &*n*sg+(b1(2)*W+C_ONE)*n-b1(2)*RH1*W)/(RJ1*sg*z2+((b1(2)*W+C_ONE)&
-            &*n-b1(2)*RH2*W-RH2)*sg+((-b1(2)*W)-C_ONE)*n+b1(2)*RH1*W)
+            &*n1*sg+(b1(2)*W+C_ONE)*n1-b1(2)*RH1*W)/(RJ1*sg*z2+((b1(2)*W+C_ONE)&
+            &*n1-b1(2)*RH2*W-RH2)*sg+((-b1(2)*W)-C_ONE)*n1+b1(2)*RH1*W)
 
     ENDFUNCTION
 
