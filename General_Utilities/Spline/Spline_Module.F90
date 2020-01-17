@@ -214,10 +214,10 @@ CONTAINS
         
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
-        INCLUDE 'Utilities/inv_spline_main_3_2_0.inc'
+        INCLUDE 'inv_spline_main_3_2_0.inc'
 
 
-        INCLUDE 'Utilities/inv_spline_cont_3_2_0.inc'
+        INCLUDE 'inv_spline_cont_3_2_0.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         
@@ -256,10 +256,10 @@ CONTAINS
         
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
-        INCLUDE 'Utilities/inv_spline_main_3_2_1.inc'
+        INCLUDE 'inv_spline_main_3_2_1.inc'
 
 
-        INCLUDE 'Utilities/inv_spline_cont_3_2_1.inc'
+        INCLUDE 'inv_spline_cont_3_2_1.inc'
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         
         J=1
@@ -298,11 +298,11 @@ CONTAINS
 #define old
 
 #ifdef old
-        INCLUDE 'Utilities/sobolev_spline_main_3_2_1.inc'
-        INCLUDE 'Utilities/sobolev_spline_cont_3_2_1.inc'
+        INCLUDE 'sobolev_spline_main_3_2_1.inc'
+        INCLUDE 'sobolev_spline_cont_3_2_1.inc'
 #else
-        INCLUDE 'Utilities/sobolev_spline2_main_3_2_1.inc'
-        INCLUDE 'Utilities/sobolev_spline2_cont_3_2_1.inc'
+        INCLUDE 'sobolev_spline2_main_3_2_1.inc'
+        INCLUDE 'sobolev_spline2_cont_3_2_1.inc'
 #endif
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         
@@ -347,8 +347,8 @@ CONTAINS
                 g(I)=R_ONE-Y(I)/Y(I+1)
         ENDDO
         
-        INCLUDE 'Utilities/sobolev_spline3_main_3_2_1.inc'
-        INCLUDE 'Utilities/sobolev_spline3_cont_3_2_1.inc'
+        INCLUDE 'sobolev_spline3_main_3_2_1.inc'
+        INCLUDE 'sobolev_spline3_cont_3_2_1.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         
@@ -392,8 +392,8 @@ CONTAINS
         
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
-        INCLUDE 'Utilities/sobolev_spline3_main_2_1_1.inc'
-        INCLUDE 'Utilities/sobolev_spline3_cont_2_1_1.inc'
+        INCLUDE 'sobolev_spline3_main_2_1_1.inc'
+        INCLUDE 'sobolev_spline3_cont_2_1_1.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         
@@ -437,8 +437,8 @@ CONTAINS
         
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
-        INCLUDE 'Utilities/sobolev_spline3_main_5_4_1.inc'
-        INCLUDE 'Utilities/sobolev_spline3_cont_5_4_1.inc'
+        INCLUDE 'sobolev_spline3_main_5_4_1.inc'
+        INCLUDE 'sobolev_spline3_cont_5_4_1.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         
@@ -482,8 +482,8 @@ CONTAINS
         
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
-        INCLUDE 'Utilities/sobolev_spline3_main_5_4_3.inc'
-        INCLUDE 'Utilities/sobolev_spline3_cont_5_4_3.inc'
+        INCLUDE 'sobolev_spline3_main_5_4_3.inc'
+        INCLUDE 'sobolev_spline3_cont_5_4_3.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
         

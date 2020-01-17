@@ -1,50 +1,42 @@
 
 ifndef PLATFORM
-PLATFORM=DEBUG
+	PLATFORM=DEBUG
 endif
 
 
 ifeq ($(PLATFORM), DEBUG)
 	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
-#	-Wno-tabs  
-#	-ffpe-trap=zero,underflow,overflow,denormal
 else
 	OPTS=-g   -O3 -march=native -mtune=native    -flto -fwhole-program 
 
-   # 	-flto -fwhole-program 
-	# 
-       #	-ffpe-trap=denormal,underflow
-	#zero,underflow,overflow,denormal
  NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
 
 
-#
-
-
-TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid
-
-OPTS+= $(NO_WARN)
-
-OPTS+=$(USER_OPTIONS)
-
 ifndef USE_MPI
-FC=gfortran
+	FC=gfortran
 else
 	FC=mpifort
 	OPTS+=-D USE_MPI
 endif
+
+TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid
+
+LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
+LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
+INCLUDE= -I.  -I$(HOME)/lib/FFTW2/include
+
+####################################################################################
+OPTS+= $(NO_WARN)
+OPTS+=$(USER_OPTIONS)
 ifdef use_traps
 	OPTS+=$(TRAPS)
 endif
 OPTS+= -D trap_errorneous
-#LIBS= -L./Radial -l_radial -L./Lateral -l_lateral -L./Numerical_Integration/ -l_gauss
-#LIBS+= -L./FSON -lfson -L./Utilities -l_utilities
-LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
-LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
 
-INCLUDE= -I.  -I$(HOME)/lib/FFTW2/include
 
+
+INCLUDE+= -I. -I./General_Utilities/Spline
 ifneq ($(use-git-files), no)
 
 SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90"|grep -v "include" )
@@ -75,7 +67,7 @@ all: $(fobjs)
 	echo "DONE!!"
 
 
-$(fobjs):	makefile3
+$(fobjs):	Makefile.develop
 
 # USE-based dependencies
 

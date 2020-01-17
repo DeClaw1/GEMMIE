@@ -11,9 +11,9 @@ include/Radial/Double/DOUBLE_SMALL_KR_G_IE_LR_INC.F90: include/Radial/templates/
 include/Radial/Double/DOUBLE_SMALL_SN_G_IE_LR_HERMIT_INC.F90: include/Radial/templates/template_double_small_sn2
 	 sed "s/#NAME#/IE_LR/g" $< >$@
 include/Radial/Double/DOUBLE_SMALL_KR_G_IE_RR_INC.F90: include/Radial/templates/template_double_large_n
-	 sed "s/#NAME#/ZZ/g" $< >$@
+	 sed "s/#NAME#/IE_RR/g" $< >$@
 include/Radial/Double/DOUBLE_SMALL_SN_G_IE_RR_HERMIT_INC.F90: include/Radial/templates/template_double_small_sn2
-	 sed "s/#NAME#/ZZ/g" $< >$@
+	 sed "s/#NAME#/IE_RR/g" $< >$@
 include/Radial/Single/SINGLE_SMALL_SN_1_INC.F90 : include/Radial/templates/template_single_small_sn
 	 sed "s/#N#/1/g" $< > $@
 include/Radial/Single/SINGLE_LARGE_N_1_INC.F90 : include/Radial/templates/template_single_large_n

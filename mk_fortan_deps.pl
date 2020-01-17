@@ -151,7 +151,7 @@ foreach my $sourcefile (@flist){
             push @modulelist,  $module_name
         }elsif ($line =~ /^[ \t]*#?include[ \t]+[\"\']([^\"\']+)[\"\']/io){
 			if (not exists $external_incs{$1}) {
-                    push @includelist, $1;
+                    push @includelist, $1 if ( -e $1);
 			}
         }
     }
@@ -263,9 +263,11 @@ sub get_target_deps{
     if (exists $res{$obj} ){ return %res};
 
     foreach  my $mod (@{$$used_modules{$target}}) {
-        if ( $$module_files{$mod} ){
-            %res=get_target_deps($$module_files{$mod}, $used_modules, $module_files, \%res);
-        }
+        if ( $$module_files{$mod}  ){
+			
+			%res=get_target_deps($$module_files{$mod}, $used_modules, $module_files, \%res) if 
+				($$module_files{$mod} ne $target)   
+		}
     }
     $res{$obj}=1;
     return %res;

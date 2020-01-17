@@ -29,8 +29,7 @@ MODULE LOGGER_MODULE
     CHARACTER(LEN=*),PARAMETER  :: CALC_NUM_FMT='(A, I10)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT='(A, F10.7)'
     CHARACTER(LEN=*),PARAMETER  :: FFT_INFO_FMT = '(A36, ES10.2E3, A3, F10.3, A3)'
-    !CHARACTER(LEN=*),PARAMETER  :: LOGGER_STARTED_MSG="SFÄÄRINEN  RATKAISIJA HAVE BEEN STARTED AT "
-    CHARACTER(LEN=*),PARAMETER  :: LOGGER_STARTED_MSG="GEMMIE HAVE BEEN STARTED AT "
+    
     CHARACTER(LEN=*),PARAMETER  :: ERROR_HEADER="=========     ERROR    ==========="
     CHARACTER(LEN=*),PARAMETER  :: ERROR_TAIL=  "=================================="
 
@@ -84,7 +83,7 @@ MODULE LOGGER_MODULE
     INTEGER :: LOGGER_ERROR_UNIT=ERROR_UNIT
 
     PUBLIC :: INITTIMER
-    PUBLIC :: LOGGER_SUBROUTINE, LOGGER, C_LOGGER, LOGGER_ERROR
+    PUBLIC :: LOGGER_SUBROUTINE, LOGGER, EXTREME_LOGGER, LOGGER_ERROR
     PUBLIC :: INITILIZE_LOGGER, FINALIZE_LOGGER 
     PUBLIC :: PRINT_CALC_NUMBER, PRINT_LOCAL_STORAGE_SIZE
     PUBLIC :: PRINT_BUILD_DATA
@@ -92,11 +91,13 @@ CONTAINS
 
 
 #ifdef USE_MPI  
-    SUBROUTINE INITILIZE_LOGGER(file_log,me,fname)
+    SUBROUTINE INITILIZE_LOGGER(start_msg, file_log,me,fname)
+        CHARACTER(len=*), INTENT(IN) :: start_msg
         INTEGER,INTENT(IN)::me
 #else
-        SUBROUTINE INITILIZE_LOGGER(file_log,fname)
+        SUBROUTINE INITILIZE_LOGGER(start_msg, file_log,fname)
 #endif
+            CHARACTER(len=*), INTENT(IN) :: start_msg
             LOGICAL,INTENT(IN)::file_log
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN),OPTIONAL:: fname
 #ifndef USE_MPI
@@ -125,20 +126,19 @@ CONTAINS
                     ENDIF
                 ENDIF
                 WRITE (message,'(I2.2," : ",I2.2," : ",I2.2,"  (",I2.2,".",I2.2,".",I4.4,")")') dt(5:7),dt(3),dt(2),dt(1)
-                CALL LOGGER(LOGGER_STARTED_MSG//trim(message))
+                CALL LOGGER(start_msg//trim(message))
             ENDIF
         ENDSUBROUTINE
 
         SUBROUTINE DOUBLE_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            REAL(TIME_P)::t1,t2
             CALL NATIVE_LOGGER(message)
             CALL FILE_LOGGER(message)
         END SUBROUTINE
 
         SUBROUTINE NATIVE_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            REAL(TIME_P)::t1,t2
+            REAL(TIME_P)::t1
             t1=GetTime()
             IF (LOGGER_ME==LOGGER_MASTER)THEN
                 WRITE (LOGGER_UNIT, '(A, F12.5, A, A)') &
@@ -149,7 +149,7 @@ CONTAINS
 
         SUBROUTINE ERROR_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            REAL(TIME_P)::t1,t2
+            REAL(TIME_P)::t1
             t1=GetTime()
             IF (LOGGER_ME==LOGGER_MASTER)THEN
                 WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
@@ -164,13 +164,14 @@ CONTAINS
 
         SUBROUTINE FILE_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            REAL(TIME_P)::t1,t2
+            REAL(TIME_P)::t1
             t1=GetTime()
                 IF (LOGGER_ME==LOGGER_MASTER)THEN
                     WRITE(UNIT=LOGGER_FILE_UNIT, FMT='(F12.5, A, A)') t1, " s: ",TRIM(MESSAGE)
                     FLUSH(LOGGER_FILE_UNIT)
                 ENDIF
         END SUBROUTINE
+        
         SUBROUTINE EXTREME_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
             CALL C_LOGGER(TRIM(message)//C_NULL_CHAR)
