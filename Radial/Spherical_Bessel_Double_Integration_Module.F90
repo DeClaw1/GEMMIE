@@ -1,44 +1,26 @@
 MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
-    USE SPHERICAL_BESSEL_MODULE
-    USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
-    USE LAYERED_MEDIA_MODULE
+
     USE RADIAL_DATA_TYPES_MODULE
-    USE MODIFIED_FUNCTIONS_MODULE
-    USE HORNER_SCHEME_MODULE
+    USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
+    USE RADIAL_DOUBLE_INT_INCLUDES
+
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
+
     IMPLICIT NONE
-    
-    
+
+
     PRIVATE
 
-    REAL(DP), PARAMETER, PRIVATE::SMALL_SKR_THRESHOLD=1.0_DP !!!!!!
-    REAL(DP), PARAMETER, PRIVATE::SMALL_KRN_THRESHOLD=0.25_DP
-    REAL(DP), PARAMETER, PRIVATE::SMALL_SN_THRESHOLD=SMALL_SKR_THRESHOLD/SMALL_KRN_THRESHOLD
-
-    LOGICAL, PARAMETER::LAYER_OK=.TRUE.
-    LOGICAL, PARAMETER::LAYER_WRONG=.FALSE.
 
 
-    INTEGER, PARAMETER, PRIVATE:: MIN_N_THRESHOLD=33
-
-
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_LP=2 
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_LT=4 
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_LR=2 
-    INTEGER, PARAMETER, PRIVATE::K_SHIFT_IE_RR=4
-
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_LP=3
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_LT=5
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_LR=3
-    INTEGER, PARAMETER, PRIVATE:: CORR_K2_IE_RR=3
 
 
     !#define NON_REMOVE_A
     !#define remove_only_pow
-    
+
     PUBLIC:: G_IE_LP_ASSYMPTOTIC
     PUBLIC:: G_IE_RR_SMOOTH_ASSYMPTOTIC
     PUBLIC:: G_IE_RR_SINGULAR_ASSYMPTOTIC
@@ -77,9 +59,7 @@ CONTAINS
                 &sigma=>Layer%Spherical_Layer%c_sigma,&
                 &r=>Layer%Spherical_Layer%r2&
                 &)
-            IF (CHECK_LAYER_PARAMETERS(Layer) .EQV. LAYER_WRONG) THEN
-                CALL STOP_UNSUPPORTED(s, z)
-            ENDIF
+            
             K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
             RES=C_ZERO
             K1=MIN(K, N(2))
@@ -121,22 +101,9 @@ CONTAINS
 #endif
             !        PRINT*,"AA=complex", G_IE_LP_ASSYMPTOTIC(r, s, sigma)
         ENDASSOCIATE
-    CONTAINS
-
-
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_LP_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_LT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_LR_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_KR_G_IE_RR_INC.F90'
-
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_LP_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_LT_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_LR_HERMIT_INC.F90'
-        INCLUDE 'include/Radial/Double/DOUBLE_SMALL_SN_G_IE_RR_HERMIT_INC.F90'
     ENDFUNCTION
 
     FUNCTION INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, A, ARR) RESULT(RES)
-        USE LAYERED_MEDIA_MODULE
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
@@ -187,14 +154,14 @@ CONTAINS
         ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_MATCH_SMOOTH_PART(Layer, n, a_bkg, b_bkg, A0) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART(Layer, n, a_bkg, b_bkg, A) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP), INTENT(IN):: a_bkg(2), b_bkg(2)
-        COMPLEX(DP), INTENT(IN), OPTIONAL::A0(4, 5)
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP), INTENT(IN) :: a_bkg(2), b_bkg(2)
+        COMPLEX(DP), INTENT(IN) :: A(4, 5)
         COMPLEX(DP)::RES(4)
 
-        COMPLEX(DP)::Q(0:3), A(4, 5)
+        COMPLEX(DP)::Q(0:3)
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
         COMPLEX(DP)::W, K_bkg(2), W0
         INTEGER, PARAMETER :: modes(4)=[2,1,2,2]
@@ -224,11 +191,6 @@ CONTAINS
             K_bkg(2)=-C_IONE/K_bkg(2)        !\eqref{p_mod}  and \eqref{scalars_pol}
             r3=r**3
 
-            IF (PRESENT(A0)) THEN
-                A=A0
-            ELSE
-                A=GET_Q_COEFFS(z2, s, n)
-            ENDIF
 
             Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
             Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
@@ -358,6 +320,23 @@ CONTAINS
 
         ENDFUNCTION
     ENDFUNCTION
+
+    PURE FUNCTION GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2,&
+            &Dh1, Dh2, kappa_j,  W,  a_bkg, b_bkg, s, L_s, L_r, I_s, J_r) RESULT(RES)
+        COMPLEX(DP), INTENT(IN)::A(4, 5)
+        COMPLEX(DP), INTENT(IN)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
+        COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
+        REAL(DP), INTENT(IN)::s
+        INTEGER, INTENT(IN)::L_s, L_r, I_s, J_r
+        COMPLEX(DP)::RES
+        REAL(DP)::s1
+        INTEGER, PARAMETER :: FUNC_X1=1
+        INTEGER, PARAMETER :: FUNC_X2=2
+        INTEGER, PARAMETER :: DER_X1=3
+        INTEGER, PARAMETER :: DER_X2=4
+        s1=R_ONE-s
+        INCLUDE 'include/Radial/Double/DOUBLE_INT_MATCH_SMOOTH_INC.F90'
+    END FUNCTION
 
     PURE FUNCTION COMBINE(Q, kappa_j, W) RESULT(RES)
         COMPLEX(DP), INTENT(IN)::Q(0:3), kappa_j, W
@@ -510,55 +489,4 @@ CONTAINS
     ENDFUNCTION
 
 
-
-    ELEMENTAL    FUNCTION LOG_DERIVATIVE_J_M(Rj, z, n) RESULT(D)
-        COMPLEX(DP), INTENT(IN)::Rj, z
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::D
-        D=-Rj*z*z+n
-    ENDFUNCTION
-
-    ELEMENTAL    FUNCTION LOG_DERIVATIVE_H_M(Rh, z, n) RESULT(D)
-        COMPLEX(DP), INTENT(IN)::Rh, z
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::D
-        D=-Rh+n
-    ENDFUNCTION
-
-    ELEMENTAL FUNCTION MULT_HJ_M(Rj, Rh, z) RESULT(HJ)
-        COMPLEX(DP), INTENT(IN)::Rj, Rh, z
-        COMPLEX(DP)::HJ
-        HJ=C_IONE/(z*z*Rj-Rh)
-    ENDFUNCTION
-
-    FUNCTION CHECK_LAYER_PARAMETERS(Layer) RESULT(RES)
-        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
-        LOGICAL::RES
-        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
-                &s=>Layer%Spherical_Layer%s,&
-                &iwm=>Layer%Spherical_Layer%iwm,&
-                &sigma=>Layer%Spherical_Layer%c_sigma,&
-                &r=>Layer%Spherical_Layer%r2&
-                &)
-            RES=LAYER_OK
-            IF (MIN_N_THRESHOLD > SMALL_SN_THRESHOLD/s) THEN
-                RES=LAYER_WRONG
-                RETURN
-            ENDIF
-            IF (ABS(z/SMALL_KRN_THRESHOLD)>    SMALL_SN_THRESHOLD/s) THEN
-                RES=LAYER_WRONG
-                RETURN
-            ENDIF
-        ENDASSOCIATE
-    ENDFUNCTION   
-
-    SUBROUTINE STOP_UNSUPPORTED(s,z)
-        REAL(DP), INTENT(IN) :: s
-        COMPLEX(DP), INTENT(IN) :: z
-        CHARACTER(len=1024) :: message
-        WRITE(message, * ) s, z 
-        CALL LOGGER_ERROR("Unsupported combination of conductivity, period and harmonics index: "&
-            &//TRIM(message))
-        CALL FINALIZE_GEMMIE()
-    ENDSUBROUTINE
 END MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE

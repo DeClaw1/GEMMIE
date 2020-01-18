@@ -13,7 +13,7 @@ my $in_inc_path_list=0;
 
 my @flist=();   #list of sources
 my %ex_hash=(); #if one provide black list of sources
-my @inc_path_list=();
+my @inc_path_list=('-I.');
 my $fpath="";
 
 my $deps_file_name="";
@@ -116,14 +116,6 @@ my %module_files=();
 my %used_modules=();
 my %used_includes=();
 
-# my %external_incs=();
-
-# $external_incs{'mpif.h'}=1;
-# $external_incs{'fftw.h'}=1;
-# $external_incs{'fftw3-mpi.f03'}=1;
-# $external_incs{'fftw3.f03'}=1;
-# $external_incs{'fftw3.f03'}=1;
-
 my %prog_files=();
 my $inc_full_path;
 
@@ -199,12 +191,14 @@ foreach my $sourcefile (@flist){
             push @deplist, $obj
         }
     }
-
-    push @deplist, @{$used_includes{$sourcefile}};
-
     if (@deplist){
+        push @deplist, @{$used_includes{$sourcefile}};
         @deplist =uniq(@deplist);
         print {$fh}  "$objfile: @deplist \n";
+    }else{
+        if (@{$used_includes{$sourcefile}}) {
+            print {$fh}  "$sourcefile: @{$used_includes{$sourcefile}} \n";
+        }
     }
 }
 

@@ -39,7 +39,8 @@ OPTS+= -D trap_errorneous
 INCLUDE+= -I. -I./General_Utilities/Spline
 ifneq ($(use-git-files), no)
 
-SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90"|grep -v "include" )
+#SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90"|grep -v "include" )
+SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" )
 
 else
 
