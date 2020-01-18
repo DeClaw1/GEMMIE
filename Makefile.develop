@@ -47,12 +47,11 @@ $(warning "All fortran source files from current directory and subdirectories  w
 
 endif
 
-EXCLUDE_SRC= Radial/Exponential_Integral_Module.F90 Lateral/Testing_Utitlities.F90
-
 MAIN_PROG=./tester.F90
+
 DEPS=auto_deps
 
-fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) -e $(EXCLUDE_SRC)  -t $(MAIN_PROG) -o $(DEPS) )
+fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $(MAIN_PROG) -o $(DEPS) )
 
 ifeq ($(fobjs), ) 
 

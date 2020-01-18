@@ -7,11 +7,13 @@ my $use_rec=1;      #find all fortran sources recoursively (default)
 my $use_path=0;     #use user-provided path to find sources
 my $use_flist=0;    # list of source files presented by user explisitly
 my $in_flist=0;
-my $ex_flist=0;     
+my $in_ex_flist=0;     
+my $in_inc_path_list=0;	
 
 
 my @flist=();   #list of sources
 my %ex_hash=(); #if one provide black list of sources
+my @inc_path_list=();
 my $fpath="";
 
 my $deps_file_name="";
@@ -27,41 +29,43 @@ while (@ARGV){
     my $arg=shift;
 
     if ($arg =~ /^-r$/){
-        $use_path=0;
+		input_flags_reset();
         $use_rec=1;
-        $use_flist=0;
-        $in_flist=0;
-        $ex_flist=0;
     }elsif ($arg =~ /^-p$/){
+		input_flags_reset();
         $use_path=1;
-        $use_rec=0;
-        $use_flist=0;
-        $in_flist=0;
-        $ex_flist=0;
         $fpath=shift;
-    }elsif ($arg =~ /^-f/){
-        $use_path=0;
-        $use_rec=0;
+    }elsif ($arg =~ /^-f$/){
+		input_flags_reset();
         $use_flist=1;
         $in_flist=1;
-        $ex_flist=0;
-    }elsif ($arg =~ /^-o/){
+        $in_ex_flist=0;
+    }elsif ($arg =~ /^-o$/){
         $deps_file_name=shift;
         $in_flist=0;
-        $ex_flist=0;
-    }elsif ($arg =~ /^-t/){
+		$in_inc_path_list=0;	
+        $in_ex_flist=0;
+    }elsif ($arg =~ /^-t$/){
         $prog_file=shift;
         $build_obj_list=1;
         $in_flist=0;
-        $ex_flist=0;
-    }elsif ($arg =~ /^-e/){
-        $ex_flist=1;
+        $in_ex_flist=0;
+		$in_inc_path_list=0;	
+    }elsif ($arg =~ /^-e$/){
+        $in_ex_flist=1;
         $in_flist=0;
+		$in_inc_path_list=0;	
+	}elsif ($arg =~ /^--include-paths$/){
+        $in_ex_flist=0;
+        $in_flist=0;
+		$in_inc_path_list=1;	
     }elsif ($in_flist and $arg =~ /\.($tails_reg)$/) { 
         push @flist, fix_paths($arg);
-    }elsif ($ex_flist and $arg =~ /\.($tails_reg)$/) { 
+    }elsif ($in_ex_flist and $arg =~ /\.($tails_reg)$/) { 
         my $epath=fix_paths($arg);
         $ex_hash{$epath}=1;
+	}elsif ($in_inc_path_list){
+        push @inc_path_list, $arg;
     }else{
         print STDERR "Wrong flag: $arg \n";
         exit -1;
@@ -103,21 +107,25 @@ if (not @flist ){
 
 
 $prog_file=fix_paths($prog_file);
+if (@inc_path_list) {@inc_path_list=uniq(@inc_path_list)};
+
+
 
 
 my %module_files=();
 my %used_modules=();
 my %used_includes=();
 
-my %external_incs=();
+# my %external_incs=();
 
-$external_incs{'mpif.h'}=1;
-$external_incs{'fftw.h'}=1;
-$external_incs{'fftw3-mpi.f03'}=1;
-$external_incs{'fftw3.f03'}=1;
-$external_incs{'fftw3.f03'}=1;
+# $external_incs{'mpif.h'}=1;
+# $external_incs{'fftw.h'}=1;
+# $external_incs{'fftw3-mpi.f03'}=1;
+# $external_incs{'fftw3.f03'}=1;
+# $external_incs{'fftw3.f03'}=1;
 
 my %prog_files=();
+my $inc_full_path;
 
 foreach my $sourcefile (@flist){
     if (not  open( SOURCEFILE, "$sourcefile")) { 
@@ -150,9 +158,12 @@ foreach my $sourcefile (@flist){
             $module_name=uc $1;
             push @modulelist,  $module_name
         }elsif ($line =~ /^[ \t]*#?include[ \t]+[\"\']([^\"\']+)[\"\']/io){
-			if (not exists $external_incs{$1}) {
-                    push @includelist, $1 if ( -e $1);
-			}
+			#if (not exists $external_incs{$1}) {
+			#        push @includelist, $1 if ( -e $1);
+			#}
+			$inc_full_path=is_inc_exists($1, \@inc_path_list);
+			
+            push @includelist, $inc_full_path if $inc_full_path;
         }
     }
     close(SOURCEFILE);
@@ -164,14 +175,13 @@ foreach my $sourcefile (@flist){
 }
 
 
-my $fh;
+open (my $fh, '>&', STDOUT);
 
 if ($deps_file_name  ne "" ){
     if (not open($fh,">",$deps_file_name) ){
-            print STDERR "Could not open main program file $deps_file_name ";
+            print STDERR "Could not create file $deps_file_name ";
             exit -1;
     }
-    select $fh;
 }
 
 my @objlist=();
@@ -194,22 +204,31 @@ foreach my $sourcefile (@flist){
 
     if (@deplist){
         @deplist =uniq(@deplist);
-        print  "$objfile: @deplist \n";
+        print {$fh}  "$objfile: @deplist \n";
     }
 }
 
 
 if ($build_obj_list) {
-    select STDOUT;
     my %tmp=();
     %tmp = get_target_deps($prog_file, \%used_modules, \%module_files, \%tmp);
     @objlist =keys %tmp;
-    print "@objlist \n";
+    print STDOUT "@objlist \n";
 }
 
 exit 0;
 
 #================== SUBROUTINES ========================
+
+sub input_flags_reset{ #operate with global variables
+	$use_rec=0;      
+	$use_path=0;     
+	$use_flist=0;    
+	
+	$in_flist=0;
+	$in_ex_flist=0;    
+   	$in_inc_path_list=0;	
+}
 
 sub fix_paths{
     my @paths=();
@@ -271,4 +290,19 @@ sub get_target_deps{
     }
     $res{$obj}=1;
     return %res;
+}
+
+sub is_inc_exists{
+    my $fname=shift;
+    my @paths_list=@{shift()};
+	my $full_path;
+	foreach my $p (@paths_list){
+		$full_path=$p;
+		$full_path =~s /-I//og ;
+		$full_path =~s /^\./\.\//og ;
+		$full_path = $full_path . '/' .$fname;
+		$full_path =fix_paths($full_path);
+		if ( -e $full_path) {return $full_path};
+	};
+	return ''
 }
