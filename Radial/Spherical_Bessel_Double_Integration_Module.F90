@@ -87,7 +87,7 @@ CONTAINS
 #ifndef NON_REMOVE_A
             DO I=N(1), N(2)
                 RES(I, IE_LP)=RES(I, IE_LP)-G_IE_LP_ASSYMPTOTIC(r, s, sigma)
-                RES(I, IE_LP)=RES(I, IE_LP)+G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
+                RES(I, IE_LR)=RES(I, IE_LR)+G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
                     I/(I+R_ONE)
 #ifdef remove_only_pow
                 RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
@@ -126,10 +126,10 @@ CONTAINS
                 RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, a_bkg, b_bkg, A0(:,:, I))
 #ifndef NON_REMOVE_A
 #ifdef remove_only_pow
-                RES(I, IE_LP)=RES(I, IE_LP)-G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
+                RES(I, IE_LR)=RES(I, IE_LR)-G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
                 RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
 #else
-                RES(I, IE_LP)=RES(I, IE_LP)-G_LR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3,I)
+                RES(I, IE_LR)=RES(I, IE_LR)-G_LR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3,I)
                 RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3, I)
 #endif
 #endif
