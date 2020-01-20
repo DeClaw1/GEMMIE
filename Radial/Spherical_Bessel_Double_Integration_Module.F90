@@ -201,7 +201,7 @@ CONTAINS
 
             HJ1=MULT_HJ_M(Rj1, Rh1, z1)
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
-#define prev
+!#define prev
 #ifdef prev
             Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
                 &a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)), s,&
@@ -232,9 +232,6 @@ CONTAINS
             RES(IE_RR)=RES(IE_RR)*K_bkg(modes(IE_RR))/sigma
 #else
 
-            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)), s,&
-                L_1_s(IE_LP), L_2_s(IE_LP), 1, 1)
 
             RES(IE_LP) = GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2,&
                 &Dh1, Dh2, kappa_j,  W,  a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)),&

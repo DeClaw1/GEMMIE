@@ -51,8 +51,8 @@ CONTAINS
         RES(1:2,5)=GET_Q_F_COEFFS_LARGE_N_TP_5(zz,n)
         RES(3:4,5)=GET_Q_DER_COEFFS_LARGE_N_TP_5(zz,n)
 
-        RES(1,:)=-RES(1,:)
-        RES(3,:)=-RES(3,:)
+        RES(1,:)=RES(1,:)
+        RES(3,:)=RES(3,:)
     CONTAINS
 
         INCLUDE  'include/Radial/Single/SINGLE_LARGE_N_1_INC.F90'
