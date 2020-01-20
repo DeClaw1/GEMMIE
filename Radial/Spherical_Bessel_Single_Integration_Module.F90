@@ -6,7 +6,9 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     IMPLICIT NONE
     PRIVATE
 
-    PUBLIC:: GET_Q_COEFFS_ALL
+    PUBLIC :: GET_Q_COEFFS_ALL
+    PUBLIC :: GET_FIELDS_AT_SRC_TOP
+    PUBLIC :: GET_FIELDS_AT_SRC_BOTTOM
 CONTAINS
 
 
@@ -27,7 +29,6 @@ CONTAINS
     ENDFUNCTION
 
 
-    !FUNCTION GET_Q_COEFFS_LARGE_N(zz,n) RESULT(RES)
     FUNCTION GET_Q_COEFFS_LARGE_N(z,s,n) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
@@ -88,5 +89,38 @@ CONTAINS
     ENDFUNCTION
 
 
+    PURE FUNCTION GET_FIELDS_AT_SRC_TOP(A,  HJ2, Dj1, Dj2,&
+            &Dh1, Dh2, kappa_j,  W,  a_bkg, b_bkg, s, L_s,  I_s) RESULT(RES) !\eqref{F_X1}
+        COMPLEX(DP), INTENT(IN)::A(4, 5)
+        COMPLEX(DP), INTENT(IN):: HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
+        COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
+        REAL(DP), INTENT(IN)::s
+        INTEGER, INTENT(IN)::L_s,  I_s
+        COMPLEX(DP)::RES
+        REAL(DP)::s1
+        INTEGER, PARAMETER :: FUNC_X1=1
+        INTEGER, PARAMETER :: FUNC_X2=2
+        INTEGER, PARAMETER :: DER_X1=3
+        INTEGER, PARAMETER :: DER_X2=4
+        s1=R_ONE-s
+        INCLUDE 'include/Radial/Single/F_X2_INC.F90' !\eqref{F_X2}
+    END FUNCTION
+
+    PURE FUNCTION GET_FIELDS_AT_SRC_BOTTOM(A, HJ1,  Dj1, Dj2,& 
+            &Dh1, Dh2, kappa_h,  W,  a_bkg, b_bkg, s, L_s,  I_s) RESULT(RES) !\eqref{F_X1}
+        COMPLEX(DP), INTENT(IN)::A(4, 5)
+        COMPLEX(DP), INTENT(IN)::HJ1,  Dj1, Dj2, Dh1, Dh2, kappa_h,  W
+        COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
+        REAL(DP), INTENT(IN)::s
+        INTEGER, INTENT(IN)::L_s, I_s
+        COMPLEX(DP)::RES
+        REAL(DP)::s1
+        INTEGER, PARAMETER :: FUNC_X1=1
+        INTEGER, PARAMETER :: FUNC_X2=2
+        INTEGER, PARAMETER :: DER_X1=3
+        INTEGER, PARAMETER :: DER_X2=4
+        s1=R_ONE-s
+        INCLUDE 'include/Radial/Single/F_X1_INC.F90' !\eqref{F_X1}
+    END FUNCTION
 
 END MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE

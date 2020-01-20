@@ -18,7 +18,7 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
 
 
-    !#define NON_REMOVE_A
+#define NON_REMOVE_A
     !#define remove_only_pow
 
     PUBLIC:: G_IE_LP_ASSYMPTOTIC
@@ -114,11 +114,11 @@ CONTAINS
         COMPLEX(DP) :: sigma3(3)
         INTEGER::I
         sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
-
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
                 r=>Layer%Spherical_Layer%r2)
 
+            PRINT*, sigma3,r, s
             A0 =  GET_Q_COEFFS_ALL(z, s, N)
             DO I=N(1), N(2)
                 a_bkg=Layer%a_bkg(:,I)
@@ -201,156 +201,41 @@ CONTAINS
 
             HJ1=MULT_HJ_M(Rj1, Rh1, z1)
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
-!#define prev
-#ifdef prev
-            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)), s,&
-                L_1_s(IE_LP), L_2_s(IE_LP), 1, 1)
-
-            RES(IE_LP)=COMBINE(Q, kappa_j, W)*r3
-            RES(IE_LP)=-RES(IE_LP)*K_bkg(modes(IE_LP))/sigma
-
-            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(modes(IE_LT)), b_bkg(modes(IE_LT)), s,&
-                L_1_s(IE_LT), L_1_s(IE_LT), 2, 2)
-
-            RES(IE_LT)=COMBINE(Q, kappa_j, W)*r3*r*r
-            RES(IE_LT)=RES(IE_LT)*K_bkg(modes(IE_LT))
-
-            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(modes(IE_LR)), b_bkg(modes(IE_LR)), s,&
-                L_1_s(IE_LR), L_2_s(IE_LR), 3, 1)
-
-            RES(IE_LR)=COMBINE(Q, kappa_j, W)*r3
-            RES(IE_LR)=-RES(IE_LR)*K_bkg(modes(IE_LR))/sigma
-
-            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
-                &a_bkg(modes(IE_RR)), b_bkg(modes(IE_RR)), s,&
-                L_1_s(IE_RR), L_2_s(IE_RR), 3, 4)
-
-            RES(IE_RR)=COMBINE(Q, kappa_j, W)*r3
-            RES(IE_RR)=RES(IE_RR)*K_bkg(modes(IE_RR))/sigma
-#else
 
 
-            RES(IE_LP) = GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2,&
+            RES(IE_LP) = GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
                 &Dh1, Dh2, kappa_j,  W,  a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)),&
                 &s, L_1_s(IE_LP), L_2_s(IE_LP), 1, 1) 
 
             RES(IE_LP)=-RES(IE_LP)*K_bkg(modes(IE_LP))/sigma*r3
 
-            RES(IE_LT)= GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
+            RES(IE_LT)= GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
                 &a_bkg(modes(IE_LT)), b_bkg(modes(IE_LT)), s,&
                 L_1_s(IE_LT), L_1_s(IE_LT), 2, 2)
 
             RES(IE_LT)=RES(IE_LT)*K_bkg(modes(IE_LT))*r3*r**2
 
-            RES(IE_LR)=GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
+            RES(IE_LR)=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
                 &a_bkg(modes(IE_LR)), b_bkg(modes(IE_LR)), s,&
                 L_1_s(IE_LR), L_2_s(IE_LR), 3, 1)
 
             RES(IE_LR)=-RES(IE_LR)*K_bkg(modes(IE_LR))/sigma*r3
 
-            RES(IE_RR)=GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
+            RES(IE_RR)=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
                 &a_bkg(modes(IE_RR)), b_bkg(modes(IE_RR)), s,&
                 L_1_s(IE_RR), L_2_s(IE_RR), 3, 4)
 
             RES(IE_RR)=RES(IE_RR)*K_bkg(modes(IE_RR))/sigma*r3
-#endif
 
         ENDASSOCIATE
 
-    CONTAINS
 
 
 
-        PURE FUNCTION GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
-                &Dh1, Dh2, a_bkg, b_bkg, s, L1, L2, I, J) RESULT(RES)
-            COMPLEX(DP), INTENT(IN)::A(4, 5)
-            COMPLEX(DP), INTENT(IN)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, a_bkg, b_bkg
-            REAL(DP), INTENT(IN)::s
-            INTEGER, INTENT(IN)::L1, L2, I, J
-            COMPLEX(DP)::RES(4)
-            REAL(DP)::s1
-            s1=R_ONE-s
-
-            RES(1) = (-A(3, I)*A(3, J)*Dh1**2*HJ1*b_bkg*s**3*s1&
-                &**(L2+L1))-A(1, I)*A(3, J)*Dh1*HJ1*b_bkg*s**3*s1**(L2+L1)-A(1, J)*A(3, I)&
-                &*Dh1*HJ1*b_bkg*s**3*s1**(L2+L1)-A(1, I)*A(1, J)*HJ1*b_bkg*s**3*s1*&
-                &*(L2+L1)+A(3, I)*A(3, J)*C_THREE*Dh1**2*HJ1*b_bkg*s**2*s1**(L2&
-                &+L1)+A(1, I)*A(3, J)*C_THREE*Dh1*HJ1*b_bkg*s**2*s1**(L2+L1)+A(1, J)&
-                &*A(3, I)*C_THREE*Dh1*HJ1*b_bkg*s**2*s1**(L2+L1)+A(1, I)*A(1, J)*C_THREE*HJ1*b_bkg*s&
-                &**2*s1**(L2+L1)-A(3, I)*A(3, J)*C_THREE*Dh1**2*HJ1*b_bkg*s*s1&
-                &**(L2+L1)-A(1, I)*A(3, J)*C_THREE*Dh1*HJ1*b_bkg*s*s1**(L2&
-                &+L1)-A(1, J)*A(3, I)*C_THREE*Dh1*HJ1*b_bkg*s*s1**(L2+L1)-A(1, I)*A(1, J)&
-                &*C_THREE*HJ1*b_bkg*s*s1**(L2+L1)+A(3, I)*A(3, J)*Dh1**2*HJ1*b_bkg*s1*&
-                &*(L2+L1)+A(1, I)*A(3, J)*Dh1*HJ1*b_bkg*s1**(L2+L1)+A(1, J)*A(3, I)*Dh1*HJ1&
-                &*b_bkg*s1**(L2+L1)+A(1, I)*A(1, J)*HJ1*b_bkg*s1**(L2+L1)+A(4, I)*A(4, J)&
-                &*Dj2**2*HJ2*a_bkg+A(2, I)*A(4, J)*Dj2*HJ2*a_bkg+A(2, J)*A(4, I)&
-                &*Dj2*HJ2*a_bkg+A(2, I)*A(2, J)*HJ2*a_bkg
-
-            RES(2) = HJ2*s1**2*(A(3, J)*A(4, I)*Dh1*Dj2*a_bkg*b_bkg*s1&
-                &**L2+A(1, J)*A(4, I)*Dj2*a_bkg*b_bkg*s1**L2+A(2, I)*A(3, J)*Dh1&
-                &*a_bkg*b_bkg*s1**L2+A(1, J)*A(2, I)*a_bkg*b_bkg*s1**L2+A(3, J)*A(4, I)&
-                &*Dh1*Dh2*b_bkg*s1**L2+A(1, J)*A(4, I)*Dh2*b_bkg*s1**L2+A(2, I)*A(3, J)&
-                &*Dh1*b_bkg*s1**L2+A(1, J)*A(2, I)*b_bkg*s1**L2+A(3, J)*A(4, I)*Dj1*Dj2*a_bkg&
-                &*s1**L2+A(1, J)*A(4, I)*Dj2*a_bkg*s1**L2+A(2, I)*A(3, J)*Dj1*a_bkg*s1&
-                &**L2+A(1, J)*A(2, I)*a_bkg*s1**L2+A(3, I)*A(4, J)*Dh1*Dj2*a_bkg*b_bkg&
-                &*s1**L1+A(1, I)*A(4, J)*Dj2*a_bkg*b_bkg*s1**L1+A(2, J)*A(3, I)&
-                &*Dh1*a_bkg*b_bkg*s1**L1+A(1, I)*A(2, J)*a_bkg*b_bkg*s1**L1+A(3, I)&
-                &*A(4, J)*Dh1*Dh2*b_bkg*s1**L1+A(1, I)*A(4, J)*Dh2*b_bkg*s1**L1+A(2, J)&
-                &*A(3, I)*Dh1*b_bkg*s1**L1+A(1, I)*A(2, J)*b_bkg*s1**L1+A(3, I)*A(4, J)&
-                &*Dj1*Dj2*a_bkg*s1**L1+A(1, I)*A(4, J)*Dj2*a_bkg*s1**L1+A(2, J)*A(3, I)&
-                &*Dj1*a_bkg*s1**L1+A(1, I)*A(2, J)*a_bkg*s1**L1)
-
-            RES(3) = (-A(3, I)*A(3, J)*C_TWO*Dh1*Dj1*HJ1*a_bkg*b_bkg*s**3&
-                &*s1**(L2+L1))-A(1, I)*A(3, J)*Dj1*HJ1*a_bkg*b_bkg*s**3*s1&
-                &**(L2+L1)-A(1, J)*A(3, I)*Dj1*HJ1*a_bkg*b_bkg*s**3*s1**(L2+L1)-A(1, I)&
-                &*A(3, J)*Dh1*HJ1*a_bkg*b_bkg*s**3*s1**(L2+L1)-A(1, J)*A(3, I)*Dh1*HJ1&
-                &*a_bkg*b_bkg*s**3*s1**(L2+L1)-A(1, I)*A(1, J)*C_TWO*HJ1*a_bkg*b_bkg*s**3&
-                &*s1**(L2+L1)-A(3, I)*A(3, J)*Dj1**2*HJ1*a_bkg*s**3*s1*&
-                &*(L2+L1)-A(1, I)*A(3, J)*Dj1*HJ1*a_bkg*s**3*s1**(L2+L1)-A(1, J)*A(3, I)*Dj1*HJ1*a_bkg&
-                &*s**3*s1**(L2+L1)-A(1, I)*A(1, J)*HJ1*a_bkg*s**3*s1**(L2+L1)&
-                &+6*A(3, I)*A(3, J)*Dh1*Dj1*HJ1*a_bkg*b_bkg*s**2*s1**(L2+L1)&
-                &+A(1, I)*A(3, J)*C_THREE*Dj1*HJ1*a_bkg*b_bkg*s**2*s1**(L2+L1)+A(1, J)&
-                &*A(3, I)*C_THREE*Dj1*HJ1*a_bkg*b_bkg*s**2*s1**(L2+L1)+A(1, I)*A(3, J)*C_THREE&
-                &*Dh1*HJ1*a_bkg*b_bkg*s**2*s1**(L2+L1)+A(1, J)*A(3, I)*C_THREE*Dh1&
-                &*HJ1*a_bkg*b_bkg*s**2*s1**(L2+L1)+6*A(1, I)*A(1, J)*HJ1*a_bkg*b_bkg*s**2&
-                &*s1**(L2+L1)+A(3, I)*A(3, J)*C_THREE*Dj1**2*HJ1*a_bkg*s**2*s1*&
-                &*(L2+L1)+A(1, I)*A(3, J)*C_THREE*Dj1*HJ1*a_bkg*s**2*s1**(L2+L1)&
-                &+A(1, J)*A(3, I)*C_THREE*Dj1*HJ1*a_bkg*s**2*s1**(L2+L1)+A(1, I)*A(1, J)&
-                &*C_THREE*HJ1*a_bkg*s**2*s1**(L2+L1)-6*A(3, I)*A(3, J)*Dh1*Dj1*HJ1*a_bkg&
-                &*b_bkg*s*s1**(L2+L1)-A(1, I)*A(3, J)*C_THREE*Dj1*HJ1*a_bkg*b_bkg*s*s1&
-                &**(L2+L1)-A(1, J)*A(3, I)*C_THREE*Dj1*HJ1*a_bkg*b_bkg*s*s1*&
-                &*(L2+L1)-A(1, I)*A(3, J)*C_THREE*Dh1*HJ1*a_bkg*b_bkg*s*s1**(L2&
-                &+L1)-A(1, J)*A(3, I)*C_THREE*Dh1*HJ1*a_bkg*b_bkg*s*s1**(L2+L1)-6*A(1, I)&
-                &*A(1, J)*HJ1*a_bkg*b_bkg*s*s1**(L2+L1)-A(3, I)*A(3, J)*C_THREE*Dj1**2*HJ1*a_bkg&
-                &*s*s1**(L2+L1)-A(1, I)*A(3, J)*C_THREE*Dj1*HJ1*a_bkg*s*s1&
-                &**(L2+L1)-A(1, J)*A(3, I)*C_THREE*Dj1*HJ1*a_bkg*s*s1**(L2&
-                &+L1)-A(1, I)*A(1, J)*C_THREE*HJ1*a_bkg*s*s1**(L2+L1)+A(3, I)*A(3, J)*C_TWO*Dh1*Dj1&
-                &*HJ1*a_bkg*b_bkg*s1**(L2+L1)+A(1, I)*A(3, J)*Dj1*HJ1*a_bkg*b_bkg*s1*&
-                &*(L2+L1)+A(1, J)*A(3, I)*Dj1*HJ1*a_bkg*b_bkg*s1**(L2+L1)+A(1, I)*A(3, J)&
-                &*Dh1*HJ1*a_bkg*b_bkg*s1**(L2+L1)+A(1, J)*A(3, I)*Dh1*HJ1*a_bkg*b_bkg&
-                &*s1**(L2+L1)+A(1, I)*A(1, J)*C_TWO*HJ1*a_bkg*b_bkg*s1**(L2&
-                &+L1)+A(3, I)*A(3, J)*Dj1**2*HJ1*a_bkg*s1**(L2+L1)+A(1, I)*A(3, J)*Dj1*HJ1*a_bkg&
-                &*s1**(L2+L1)+A(1, J)*A(3, I)*Dj1*HJ1*a_bkg*s1**(L2+L1)+A(1, I)&
-                &*A(1, J)*HJ1*a_bkg*s1**(L2+L1)+A(4, I)*A(4, J)*C_TWO*Dh2*Dj2*HJ2&
-                &*a_bkg*b_bkg+A(2, I)*A(4, J)*Dj2*HJ2*a_bkg*b_bkg+A(2, J)*A(4, I)*Dj2*HJ2&
-                &*a_bkg*b_bkg+A(2, I)*A(4, J)*Dh2*HJ2*a_bkg*b_bkg+A(2, J)*A(4, I)*Dh2&
-                &*HJ2*a_bkg*b_bkg+A(2, I)*A(2, J)*C_TWO*HJ2*a_bkg*b_bkg+A(4, I)*A(4, J)*Dh2*&
-                &*2*HJ2*b_bkg+A(2, I)*A(4, J)*Dh2*HJ2*b_bkg+A(2, J)*A(4, I)*Dh2&
-                &*HJ2*b_bkg+A(2, I)*A(2, J)*HJ2*b_bkg
-
-            RES(4) = HJ2*a_bkg*b_bkg*s1**2*(A(3, J)*A(4, I)*Dh2*Dj1*s1&
-                &**L2+A(2, I)*A(3, J)*Dj1*s1**L2+A(1, J)*A(4, I)*Dh2*s1**L2+A(1, J)*A(2, I)&
-                &*s1**L2+A(3, I)*A(4, J)*Dh2*Dj1*s1**L1+A(2, J)*A(3, I)*Dj1*s1*&
-                &*L1+A(1, I)*A(4, J)*Dh2*s1**L1+A(1, I)*A(2, J)*s1**L1)
-
-        ENDFUNCTION
     ENDFUNCTION
 
-    PURE FUNCTION GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2,&
-            &Dh1, Dh2, kappa_j,  W,  a_bkg, b_bkg, s, L_s, L_r, I_s, J_r) RESULT(RES)
+    PURE FUNCTION GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
+            &Dh1, Dh2, kappa_j,  W,  a_bkg, b_bkg, s, L_s, L_r, I_s, J_r) RESULT(RES) !\eqref{DOUBLE_INT_MATCH_SMOOTH}
         COMPLEX(DP), INTENT(IN)::A(4, 5)
         COMPLEX(DP), INTENT(IN)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
         COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
@@ -363,14 +248,44 @@ CONTAINS
         INTEGER, PARAMETER :: DER_X1=3
         INTEGER, PARAMETER :: DER_X2=4
         s1=R_ONE-s
-        INCLUDE 'include/Radial/Double/DOUBLE_INT_MATCH_SMOOTH_INC.F90'
+        INCLUDE 'include/Radial/Double/DOUBLE_INT_MATCH_SMOOTH_INC.F90' !\eqref{DOUBLE_INT_MATCH_SMOOTH}
     END FUNCTION
 
-    PURE FUNCTION COMBINE(Q, kappa_j, W) RESULT(RES)
-        COMPLEX(DP), INTENT(IN)::Q(0:3), kappa_j, W
+
+    PURE FUNCTION GET_INT_RECV_BELOW_SRC(A, Dj1, Dj2,&
+            &Dh1, Dh2, kappa_j,  W,   b_bkg, s, L_r, J_r) RESULT(RES) !\eqref{INT_2}
+        COMPLEX(DP), INTENT(IN)::A(4, 5)
+        COMPLEX(DP), INTENT(IN):: Dj1, Dj2, Dh1, Dh2, kappa_j,  W
+        COMPLEX(DP), INTENT(IN) ::   b_bkg
+        REAL(DP), INTENT(IN)::s
+        INTEGER, INTENT(IN):: L_r,  J_r
         COMPLEX(DP)::RES
-        RES=Q(0)+Q(1)*kappa_j+Q(2)*W+Q(3)*W*kappa_j
-    ENDFUNCTION
+        REAL(DP)::s1
+        INTEGER, PARAMETER :: FUNC_X1=1
+        INTEGER, PARAMETER :: FUNC_X2=2
+        INTEGER, PARAMETER :: DER_X1=3
+        INTEGER, PARAMETER :: DER_X2=4
+        s1=R_ONE-s
+        INCLUDE 'include/Radial/Single/INT_2_INC.F90' !\eqref{INT_2}
+    END FUNCTION
+
+    PURE FUNCTION GET_INT_RECV_ABOVE_SRC(A, Dj1, Dj2,&
+            &Dh1, Dh2, kappa_h,  W,  a_bkg,  s,  L_r,  J_r) RESULT(RES) !\eqref{INT_1}
+        COMPLEX(DP), INTENT(IN)::A(4, 5)
+        COMPLEX(DP), INTENT(IN):: Dj1, Dj2, Dh1, Dh2, kappa_h,  W
+        COMPLEX(DP), INTENT(IN) ::  a_bkg
+        REAL(DP), INTENT(IN)::s
+        INTEGER, INTENT(IN):: L_r,  J_r
+        COMPLEX(DP)::RES
+        REAL(DP)::s1
+        INTEGER, PARAMETER :: FUNC_X1=1
+        INTEGER, PARAMETER :: FUNC_X2=2
+        INTEGER, PARAMETER :: DER_X1=3
+        INTEGER, PARAMETER :: DER_X2=4
+        s1=R_ONE-s
+        INCLUDE 'include/Radial/Single/INT_1_INC.F90' !\eqref{INT_1}
+    END FUNCTION
+
     FUNCTION G_IE_LP_ASSYMPTOTIC(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma

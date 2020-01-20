@@ -13,8 +13,8 @@
         {
             "N" : 200000,
             "Switch":0.5,
-            "Nr":[4, 4, 4, 4, 2],
-            "Ns":[32, 10, 8, 4, 4]
+            "Nr":[20, 4, 4, 4, 2],
+            "Ns":[32, 16, 8, 4, 4]
         }
     ],
 
@@ -45,8 +45,8 @@
         "dphi"      : 1,
         "Thetas"        : [1],
         "rdepths"   :[  
-            0.000000000000000,
-		   1000	
+            1000.000000000000000,
+		   2000.0	
         ],
         "Conductivity": "test_global.dat" 
     }
@@ -59,12 +59,12 @@
         "Tolerance":1e-8
     },
 
-    "Background1":{ 
-        "Conductivity":[    1, 1
+    "Background":{ 
+        "Conductivity":[    0.01, 0.01
             ],
-            "Thickness":[ 2500 ]
+            "Thickness":[ 10000 ]
     },
-  "Background": {
+  "Background1": {
     "Conductivity": [
       0.01,
       0.000247,

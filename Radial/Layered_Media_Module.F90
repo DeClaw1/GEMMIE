@@ -501,7 +501,7 @@ CONTAINS
         CALL PREPARE_RATIOS(tmp_layers(1))
         RES=C_ZERO
         II=[0,1]
-        DO Il=Nl-1,l
+        DO Il=Nl-1,l,-1
             tmp_layers(II(0))=Layers(Il)
             tmp_layers(II(0))%N=N
             CALL PREPARE_RATIOS(tmp_layers(II(0)))

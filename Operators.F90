@@ -60,6 +60,8 @@ MODULE  OPERATORS_MODULE
     PUBLIC :: CALCULATE_A2A
     PUBLIC :: BARRIER 
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
+
+    PUBLIC :: PRINT_IE_FOR_CMP
 CONTAINS
     !#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms, comm, IE_OP)
@@ -121,7 +123,7 @@ CONTAINS
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
                 &(anomaly%thetas,0, Nphi-1, 0, IE_OP%GRID_LAT%Ntheta-1,Ng_s(I),Ng_s(I))
         ENDDO
-        IE_OP%sq_v_lat=SQRT(IE_OP%GRID_LAT%SC_Theta_d(1,1,:)*IE_OP%GRID_LAT%dphi)
+        IE_OP%sq_v_lat=SQRT(IE_OP%GRID_LAT%SC_Theta_d(1,2,:)*IE_OP%GRID_LAT%dphi)
 #ifndef dump_series
         LEN_NR(IE_LP)=(Nr*(Nr+1))/2
         LEN_NR(IE_LT)=(Nr*(Nr+1))/2
@@ -317,7 +319,7 @@ CONTAINS
     FUNCTION GET_LAYER_VR(Layer) RESULT(RES)
         TYPE(SPHERICAL_LAYER_TYPE), INTENT(IN) :: Layer
         REAL(DP) :: RES
-        RES=(Layer%r2**3*(R_ONE-Layer%s)*(Layer%s**2+Layer%s+R_ONE))/3e0_DP
+        RES=(Layer%r2**3*Layer%s*(Layer%s**2-3.0_DP*Layer%s+3.0_DP))/3e0_DP
     ENDFUNCTION
 
     SUBROUTINE CALC_FFT_A2A(IE_OP)
@@ -396,4 +398,34 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+    
+    SUBROUTINE PRINT_IE_FOR_CMP(IE_OP)
+        TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
+        REAL(DP) :: v_mult
+        INTEGER :: Itheta1, Itheta2
+        IF (IE_OP%mpi%me==0) THEN
+            v_mult=IE_OP%sq_v_r(1)**2*IE_OP%sq_v_lat(IE_OP%GRID_LAT%Ntheta/2)**2/&
+                IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
+                IE_OP%rad_op%Layers(1)%Spherical_Layer%s
+            Itheta1=IE_OP%GRID_LAT%Ntheta/2
+            Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
+            PRINT*, "=======================MATCH======================="
+            PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,1 ,P_E_TT)/v_mult
+            PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 1 ,P_E_PP)/v_mult
+            PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, 1 ,P_E_RR)/v_mult
+            PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1,  1 ,P_E_TP)/v_mult
+            PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1,  1 ,P_E_TR)/v_mult
+            PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1,  1 ,P_E_PR)/v_mult
+            PRINT*, "=====================   ========================="
+
+            Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
+            PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,2 ,P_E_TT)/v_mult
+            PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 2 ,P_E_PP)/v_mult
+            PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, 2 ,P_E_RR)/v_mult
+            PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TP)/v_mult
+            PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TR)/v_mult
+            PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_PR)/v_mult
+        ENDIF
+    ENDSUBROUTINE
+
 END MODULE  OPERATORS_MODULE
