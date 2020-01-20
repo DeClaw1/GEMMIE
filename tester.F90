@@ -82,12 +82,12 @@ PROGRAM TEST
     !        PRINT*, IE_OP%G(1, 1, 90, 90, 1, 1)/Earth_Radius**2/GRID%dphi/GRID%dphi
     !        STOP
     IF (IE_OP%mpi%me == 0) THEN 
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TT, :), "G_THETA_THETA_T98.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PP, :), "G_PHI_PHI_T98.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TP, :), "G_THETA_PHI_T98.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TR, :), "G_THETA_R_T98.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PR, :), "G_PHI_R_T98.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_RR, :), "G_R_R_T98.bin")
+        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TT, :), "G_THETA_THETA_T88.bin")
+        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PP, :), "G_PHI_PHI_T88.bin")
+        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TP, :), "G_THETA_PHI_T88.bin")
+        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TR, :), "G_THETA_R_T88.bin")
+        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PR, :), "G_PHI_R_T88.bin")
+        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_RR, :), "G_R_R_T88.bin")
     ENDIF
 
 

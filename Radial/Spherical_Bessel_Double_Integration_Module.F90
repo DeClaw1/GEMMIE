@@ -201,7 +201,8 @@ CONTAINS
 
             HJ1=MULT_HJ_M(Rj1, Rh1, z1)
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
-
+#define prev
+#ifdef prev
             Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
                 &a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)), s,&
                 L_1_s(IE_LP), L_2_s(IE_LP), 1, 1)
@@ -229,6 +230,36 @@ CONTAINS
 
             RES(IE_RR)=COMBINE(Q, kappa_j, W)*r3
             RES(IE_RR)=RES(IE_RR)*K_bkg(modes(IE_RR))/sigma
+#else
+
+            Q=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2,&
+                &a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)), s,&
+                L_1_s(IE_LP), L_2_s(IE_LP), 1, 1)
+
+            RES(IE_LP) = GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2,&
+                &Dh1, Dh2, kappa_j,  W,  a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)),&
+                &s, L_1_s(IE_LP), L_2_s(IE_LP), 1, 1) 
+
+            RES(IE_LP)=-RES(IE_LP)*K_bkg(modes(IE_LP))/sigma*r3
+
+            RES(IE_LT)= GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
+                &a_bkg(modes(IE_LT)), b_bkg(modes(IE_LT)), s,&
+                L_1_s(IE_LT), L_1_s(IE_LT), 2, 2)
+
+            RES(IE_LT)=RES(IE_LT)*K_bkg(modes(IE_LT))*r3*r**2
+
+            RES(IE_LR)=GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
+                &a_bkg(modes(IE_LR)), b_bkg(modes(IE_LR)), s,&
+                L_1_s(IE_LR), L_2_s(IE_LR), 3, 1)
+
+            RES(IE_LR)=-RES(IE_LR)*K_bkg(modes(IE_LR))/sigma*r3
+
+            RES(IE_RR)=GET_SMOOTH_MATCH_COEFFS2(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
+                &a_bkg(modes(IE_RR)), b_bkg(modes(IE_RR)), s,&
+                L_1_s(IE_RR), L_2_s(IE_RR), 3, 4)
+
+            RES(IE_RR)=RES(IE_RR)*K_bkg(modes(IE_RR))/sigma*r3
+#endif
 
         ENDASSOCIATE
 

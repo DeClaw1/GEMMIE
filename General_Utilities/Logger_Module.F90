@@ -92,7 +92,6 @@ CONTAINS
 
 #ifdef USE_MPI  
     SUBROUTINE INITILIZE_LOGGER(start_msg, file_log,me,fname)
-        CHARACTER(len=*), INTENT(IN) :: start_msg
         INTEGER,INTENT(IN)::me
 #else
         SUBROUTINE INITILIZE_LOGGER(start_msg, file_log,fname)
