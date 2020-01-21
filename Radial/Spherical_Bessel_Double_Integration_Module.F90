@@ -18,7 +18,7 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
 
 
-#define NON_REMOVE_A
+!#define NON_REMOVE_A
     !#define remove_only_pow
 
     PUBLIC:: G_IE_LP_ASSYMPTOTIC
@@ -38,9 +38,10 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: G_ARR_2(0:3)
 
         COMPLEX(DP)::RES(1:Nterms, IE_LP : IE_RR)
-
+        G_A2=C_ZERO
+        G_ARR_2=C_ZERO
         RES=INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, G_A1, G_ARR_1) 
-        RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
+ !       RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
     ENDFUNCTION
 
 
@@ -61,6 +62,8 @@ CONTAINS
                 &)
             
             K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
+            
+
             RES=C_ZERO
             K1=MIN(K, N(2))
             K2=MAX(K+1,N(1))
@@ -70,6 +73,7 @@ CONTAINS
                 RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
                 RES(I, IE_RR)= INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
+            
             DO I=K2, N(2)
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    

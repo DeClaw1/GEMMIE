@@ -200,6 +200,7 @@ CONTAINS
         ALLOCATE(RES%G_Sin_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
         ALLOCATE(RES%G_Cos_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
         ALLOCATE(RES%Ws(Ng_s,Ns1:Ns2))
+
         DO I2=Ns1, Ns2
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2),thetas(I2+1),Theta_s(:,I2),RES%Ws(:,I2))
             RES%Thetas_s(:,I2)=Theta_s(:,I2)
@@ -287,7 +288,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::X
         INTEGER,INTENT(IN)::K
         REAL(DP)::RES(1:K)
-        REAL(DP)::TMP(0:K-1)
+        REAL(DP)::TMP(0:K)
         INTEGER::I
         TMP(0)=R_ONE
         TMP(1)=COS(X)*R_TWO

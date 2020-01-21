@@ -34,8 +34,8 @@ MODULE  MAPPERS_MODULE
         REAL(DP):: max_x,  max_y
         REAL(DP):: min_y1, max_y12
         REAL(DP):: min_x0, min_y0
-        REAL(DP):: min_step_y1
-        INTEGER ::  Ny0, Ny1, Ny2
+        REAL(DP):: min_step_y1=-R_ONE
+        INTEGER ::  Ny0=-1, Ny1=-1, Ny2=-1
         REAL(DP), ALLOCATABLE:: Y0(:), Y1(:), Y2(:)
         REAL(DP), ALLOCATABLE:: dist(:,:,:)
         INTEGER:: N
@@ -64,38 +64,48 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         REAL(DP):: M(2), D, D_min, D_max
+        REAL(DP), PARAMETER :: MAGICK_SCALE=0.02_DP
         D_min = R_TWO
         D_max = R_TWO
-        TABLE%max_x = TABLE%X_CHANGE
+        TABLE%max_x = R_ZERO 
 
-        ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2, &
-            GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
-        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-            DO Itheta_s = 1, GRID%Ntheta
-                DO Itheta_r = 1, Itheta_s
-                    Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                    M = MINMAX_COS(GRID, Iphi-1, Itheta_r, Itheta_s)
-                    D_max = MIN(D_max, M(1), M(2))
-                    IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
-                        D = COS_DIST(M)
-                        D_min = MIN(D_min, D)
-                    ENDIF
-                    M(1)=COS_DIST_2_SIN(M(1))
-                    M(2)=COS_DIST_2_SIN(M(2))
-                    TABLE%DIST(:,Itheta2, Iphi)=M
-                    IF (M(1)<=TABLE%X_CHANGE) THEN
-                        TABLE%max_x = MAX(TABLE%max_x, M(2))
-                    ENDIF
+        IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
+            ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2, &
+                GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
+            DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                DO Itheta_s = 1, GRID%Ntheta
+                    DO Itheta_r = 1, Itheta_s
+                        Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                        M = MINMAX_COS(GRID, Iphi-1, Itheta_r, Itheta_s)
+                        D_max = MIN(D_max, M(1), M(2))
+                        IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
+                            D = COS_DIST(M)
+                            D_min = MIN(D_min, D)
+                        ENDIF
+
+                        M(1)=COS_DIST_2_SIN(M(1))
+                        M(2)=COS_DIST_2_SIN(M(2))
+                        TABLE%DIST(:,Itheta2, Iphi)=M
+                        IF (M(1)<=TABLE%X_CHANGE) THEN
+                            TABLE%max_x = MAX(TABLE%max_x, M(2))
+                        ENDIF
+                    ENDDO
                 ENDDO
             ENDDO
-        ENDDO
+        ENDIF
+
         CALL GET_MIN(D_min, mpi%comm)
         CALL GET_MAX(TABLE%max_x, mpi%comm)
-        TABLE%min_step_y1 = GET_SIN_STEP(D_min)
+        
+        IF (D_min < R_ONE ) THEN
+             TABLE%min_step_y1 = GET_SIN_STEP(D_min)
+        ELSE
+            TABLE%min_step_y1 = TABLE%max_x *MAGICK_SCALE
+        ENDIF
 
         TABLE%min_y1 = TABLE%X_CHANGE
 
-        CALL GET_MAX(D_max, mpi%comm)
+        CALL GET_MIN(D_max, mpi%comm)
         D_max = MAX(-R_ONE, D_max)
         D_max = SQRT((R_ONE-D_MAX)/R_TWO)
         D_max = MIN(D_max, R_ONE)
@@ -111,41 +121,43 @@ CONTAINS
         INTEGER:: N_num_group(1:6) 
         N_num_group = 0
 
-        ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2, &
-            GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
-        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-            DO Itheta_s = 1, GRID%Ntheta
-                DO Itheta_r = 1, Itheta_s
-                    Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                    M = TABLE%DIST(:, Itheta2, Iphi)
-                    IF (M(1)>TABLE%X_CHANGE) THEN
-                        II = GET_POSITION_LOG_DIST_ALL(M, TABLE)
-                        IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
-                            TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=&
-                                INT(II(1)+1, C_INT16_T)
-                            TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=1
-                        ELSEIF (ABS(II(1)-II(2))==1 ) THEN
-                            TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=&
-                                INT(II(1)+1, C_INT16_T)
-                            TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=2
+        IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
+            ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2, &
+                GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
+            DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                DO Itheta_s = 1, GRID%Ntheta
+                    DO Itheta_r = 1, Itheta_s
+                        Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                        M = TABLE%DIST(:, Itheta2, Iphi)
+                        IF (M(1)>TABLE%X_CHANGE) THEN
+                            II = GET_POSITION_LOG_DIST_ALL(M, TABLE)
+                            IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
+                                TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=&
+                                    INT(II(1)+1, C_INT16_T)
+                                TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=1
+                            ELSEIF (ABS(II(1)-II(2))==1 ) THEN
+                                TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=&
+                                    INT(II(1)+1, C_INT16_T)
+                                TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=2
+                            ELSE
+                                PRINT*,"ERROR!!", Iphi, Itheta_r, Itheta_s, II, M
+                                PRINT*, R_TWO*RAD2DEG(ASIN(M))
+                                STOP 10
+                            ENDIF
+                            TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))=&
+                                TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))+1
                         ELSE
-                            PRINT*,"ERROR!!", Iphi, Itheta_r, Itheta_s, II, M
-                            PRINT*, R_TWO*RAD2DEG(ASIN(M))
-                            STOP 10
+                            I = CHOOSE_QUADRATURE_ORDER(M(1))
+                            TABLE%L_MAP%counters(I)=&
+                                TABLE%L_MAP%counters(I)+1
+                            TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=INT(I, C_INT16_T)
+                            TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=0
                         ENDIF
-                        TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))=&
-                            TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))+1
-                    ELSE
-                        I = CHOOSE_QUADRATURE_ORDER(M(1))
-                        TABLE%L_MAP%counters(I)=&
-                            TABLE%L_MAP%counters(I)+1
-                        TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=INT(I, C_INT16_T)
-                        TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=0
-                    ENDIF
+                    ENDDO
                 ENDDO
             ENDDO
-        ENDDO
-        DEALLOCATE(TABLE%DIST)
+            DEALLOCATE(TABLE%DIST)
+        ENDIF
     CONTAINS
 
         FUNCTION CHOOSE_QUADRATURE_ORDER(d) RESULT(RES)
@@ -159,7 +171,9 @@ CONTAINS
         INTEGER, INTENT(IN):: Nr
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
-        TABLE%L_MAP%max_chunk_size=(CHUNK_SIZE_SCALE*6*GRID%Ntheta*GRID%Nphi_loc_max)/(13*Nr+5)
+        INTEGER :: mchunk
+        mchunk=(CHUNK_SIZE_SCALE*6*GRID%Ntheta*GRID%Nphi_loc_max)/(13*Nr+5)
+        TABLE%L_MAP%max_chunk_size=MAX(mchunk, 1)
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi, Ikind, chunk_start, cells, len_out, shifts )
@@ -204,7 +218,7 @@ CONTAINS
                     ENDDO
                 ENDDO LOC_PHI_LOOP
             ENDASSOCIATE
-            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc(:KK), &
+            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, &
                 & SIZE(cells_loc(:KK)), mpi, cells, len_out, shifts)
         ELSE
             CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, 0, mpi, cells, len_out,  shifts)
@@ -237,11 +251,14 @@ CONTAINS
         INTEGER:: counter_size
         LOGICAL:: DEPLETED
 
-
+        IF (shifts(mpi%comm_size) <=0 ) THEN
+            chunk_start = -1
+            RETURN 
+        ENDIF
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
             & shifts, mpi, tensors_out)
+        
         counter_size = TABLE%L_MAP%counters(Ikind(2))
-
         KK = 0
         IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
@@ -349,11 +366,9 @@ CONTAINS
             ENDASSOCIATE
             chunk_start = KK+1
         ENDIF
-
         DEPLETED = chunk_start > counter_size
         CALL GET_AND(DEPLETED, mpi%comm)
         IF (DEPLETED) chunk_start = -1
-
     ENDSUBROUTINE     
 
     FUNCTION MINMAX_COS(GRID, Iphi, Itheta_r, Itheta_s) RESULT(RES)

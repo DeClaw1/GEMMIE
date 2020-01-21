@@ -58,7 +58,7 @@ PROGRAM TEST
     CALL ADD_TO_BKG(Anomaly_Shape, BKG)
 
     CALL INIT_MPI_STATE(mpi)
-    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
+    !CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
     !   CALL SET_OPTIMAL_CONDUCIVITY(siga, mpi, BKG, anomaly_shape%GLOBE)
 
     CALL SET_FREQUENCY(R_TWO*PI*freqs(1),  BKG)
@@ -83,13 +83,15 @@ PROGRAM TEST
     !        STOP
 
     CALL PRINT_IE_FOR_CMP(IE_OP)
-    IF (IE_OP%mpi%me == 0) THEN 
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TT, :), "G_THETA_THETA_T88.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PP, :), "G_PHI_PHI_T88.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TP, :), "G_THETA_PHI_T88.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TR, :), "G_THETA_R_T88.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PR, :), "G_PHI_R_T88.bin")
-        CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_RR, :), "G_R_R_T88.bin")
+    IF (IE_OP%anomaly%Globe) THEN
+        IF (IE_OP%mpi%me == 0) THEN 
+            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TT, :), "G_THETA_THETA_T88.bin")
+            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PP, :), "G_PHI_PHI_T88.bin")
+            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TP, :), "G_THETA_PHI_T88.bin")
+            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TR, :), "G_THETA_R_T88.bin")
+            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PR, :), "G_PHI_R_T88.bin")
+            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_RR, :), "G_R_R_T88.bin")
+        ENDIF
     ENDIF
 
 

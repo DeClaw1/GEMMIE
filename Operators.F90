@@ -63,7 +63,7 @@ MODULE  OPERATORS_MODULE
 
     PUBLIC :: PRINT_IE_FOR_CMP
 CONTAINS
-    !#define dump_series
+!#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms, comm, IE_OP)
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN)::anomaly
         INTEGER, INTENT(IN) :: Ng_s(:), Ng_r(:)
@@ -95,7 +95,7 @@ CONTAINS
         IE_OP%GRID_LAT%Nphi_loc=GET_SUB_ARRAY_INDEXES(IE_OP%GRID_LAT%Nphi,&
             IE_OP%mpi%me, IE_op%mpi%comm_size)
 
-        IE_OP%GRID_LAT%Nphi_loc_max=IE_OP%GRID_LAT%Nphi_loc(2)-IE_OP%GRID_LAT%Nphi_loc(1)
+        IE_OP%GRID_LAT%Nphi_loc_max=IE_OP%GRID_LAT%Nphi_loc(2)-IE_OP%GRID_LAT%Nphi_loc(1)+1
         
         CALL GET_MAX(IE_OP%GRID_LAT%Nphi_loc_max, IE_OP%mpi%comm)
 
@@ -121,7 +121,7 @@ CONTAINS
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
                 &(anomaly%dphi,0,Nphi-1,Ng_r(I),Ng_r(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
-                &(anomaly%thetas,0, Nphi-1, 0, IE_OP%GRID_LAT%Ntheta-1,Ng_s(I),Ng_s(I))
+                &(anomaly%thetas,0, IE_OP%GRID_LAT%Ntheta-1, 0, IE_OP%GRID_LAT%Ntheta-1,Ng_s(I),Ng_s(I))
         ENDDO
         IE_OP%sq_v_lat=SQRT(IE_OP%GRID_LAT%SC_Theta_d(1,2,:)*IE_OP%GRID_LAT%dphi)
 #ifndef dump_series
@@ -133,15 +133,18 @@ CONTAINS
         IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLE(IE_OP%GRID_LAT,s,IE_OP%Nterms,&
             & IE_OP%mpi, 4, LEN_NR, Ng_s_max, Ng_r_max )
         CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
+        
         IE_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
         IE_OP%Ns=Nr*Nt
         IF (ALLOCATED(IE_OP%G_lin)) DEALLOCATE(IE_OP%G_lin)
         IF (ALLOCATED(IE_OP%G_sq))  DEALLOCATE(IE_OP%G_sq)
-
-        ALLOCATE(IE_OP%G_lin(IE_OP%L,  &
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
-        ALLOCATE(IE_OP%G_sq(IE_OP%Ns, IE_OP%Ns, &
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
+        
+        IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
+            ALLOCATE(IE_OP%G_lin(IE_OP%L,  &
+                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
+            ALLOCATE(IE_OP%G_sq(IE_OP%Ns, IE_OP%Ns, &
+                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
+        ENDIF
 
         IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, 2,  Nphi, IE_OP%mpi)
 #endif
@@ -178,6 +181,9 @@ CONTAINS
                         N_sc_loc, IE_OP%Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2)
                     s=IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%s
                     CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
+#ifdef dump_series
+                    CALL DUMP_SERIES(IE_OP)
+#endif
 
                     CALL LOGGER("SERIES ARE DONE")
                     CALL TRANSFORM_SERIES_MATCH(IE_OP, Ir_s, Ir_r, s,  G_A1, G_A2, G_ARR_1, G_ARR_2)
@@ -215,7 +221,7 @@ CONTAINS
         !        CALL CALC_FFT_A2A(IE_OP)
 
         CALL LOGGER("FFT IS DONE")
-#define gather_g
+!#define gather_g
 #ifdef gather_g
         CALL GATHER_TENSOR(IE_OP)
 
@@ -249,11 +255,13 @@ CONTAINS
 #ifdef dump_series
     SUBROUTINE DUMP_SERIES(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
-        PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms, IE_LR)&
-            *IE_OP%Nterms
+        IF (IE_OP%mpi%me==0) THEN 
+            PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms, IE_LR)&
+                *IE_OP%Nterms
 
-        CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LR), "S_LR.dat")
-        CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_RR), "S_RR.dat")
+            CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LR), "S_LR.dat")
+            CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_RR), "S_RR.dat")
+        ENDIF
         STOP "DUMP SERIES"
     ENDSUBROUTINE
 #endif
@@ -399,15 +407,27 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
+    FUNCTION AT_THIS_PROC(I, bnd) RESULT(RES)
+        INTEGER, INTENT(IN):: I
+        INTEGER, INTENT(IN) :: bnd(2)
+        LOGICAL :: RES
+        RES= I>=bnd(1) .AND. I<=bnd(2)
+    ENDFUNCTION
+
     SUBROUTINE PRINT_IE_FOR_CMP(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
         REAL(DP) :: v_mult
         INTEGER :: Itheta1, Itheta2
-        IF (IE_OP%mpi%me==0) THEN
-            v_mult=IE_OP%sq_v_r(1)**2*IE_OP%sq_v_lat(IE_OP%GRID_LAT%Ntheta/2)**2/&
+        IF (AT_THIS_PROC(1, IE_OP%GRID_LAT%Nphi_loc)) THEN
+            
+            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
+                Itheta1=IE_OP%GRID_LAT%Ntheta/2
+            ELSE
+                Itheta1=1
+            ENDIF
+            v_mult=IE_OP%sq_v_r(1)**2*IE_OP%sq_v_lat(Itheta1)**2/&
                 IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
                 IE_OP%rad_op%Layers(1)%Spherical_Layer%s
-            Itheta1=IE_OP%GRID_LAT%Ntheta/2
             Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
             PRINT*, "=======================MATCH======================="
             PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,1 ,P_E_TT)/v_mult
@@ -417,14 +437,15 @@ CONTAINS
             PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1,  1 ,P_E_TR)/v_mult
             PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1,  1 ,P_E_PR)/v_mult
             PRINT*, "=====================   ========================="
-
-            Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
-            PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,2 ,P_E_TT)/v_mult
-            PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 2 ,P_E_PP)/v_mult
-            PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, 2 ,P_E_RR)/v_mult
-            PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TP)/v_mult
-            PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TR)/v_mult
-            PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_PR)/v_mult
+            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
+                Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
+                PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,2 ,P_E_TT)/v_mult
+                PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 2 ,P_E_PP)/v_mult
+                PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, 2 ,P_E_RR)/v_mult
+                PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TP)/v_mult
+                PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TR)/v_mult
+                PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_PR)/v_mult
+            ENDIF
         ENDIF
     ENDSUBROUTINE
 

@@ -19,6 +19,7 @@
 MODULE LOAD_INPUT_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV
     USE PRECISION_CONTROL_MODULE
+    USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD
     USE MPI_UTILITIES_MODULE
     USE LOGGER_MODULE
     USE FSON
@@ -165,12 +166,15 @@ CONTAINS
         TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
         TYPE(FSON_VALUE), POINTER :: ap
         INTEGER::I
-        REAL(Double_P),ALLOCATABLE::thetas(:),d(:)
-        REAL(Double_P)::Sphere_Radius,phi0
-        REAL(Double_P)::dtheta,dphi
+        REAL(DP),ALLOCATABLE::thetas(:),d(:)
+        REAL(DP)::Sphere_Radius,phi0
+        REAL(DP)::dtheta,dphi
         TYPE(FSON_VALUE), POINTER :: check
         CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
         CALL FSON_GET(input_data, "Anomaly", ap)
+
+        CALL FSON_GET(ap, "Globe", check)
+        IF (ASSOCIATED(check))    CALL FSON_GET(check, "",Anomaly%Globe)
         CALL FSON_GET(ap, "Nphi", Anomaly%Nphi)
         CALL FSON_GET(ap, "Nr", Anomaly%Nr)
         CALL FSON_GET(ap, "Ntheta", check)
@@ -178,10 +182,9 @@ CONTAINS
 
         CALL FSON_GET(ap, "Thetas", check)
         IF (ASSOCIATED(check))    CALL FSON_GET(check, "",thetas)
-        IF (Anomaly%Ntheta<0 .AND. ALLOCATED(thetas)) THEN
+        IF (Anomaly%Ntheta<0) THEN
             Anomaly%Ntheta=SIZE(thetas)-1
-        ENDIF
-        IF (Anomaly%Ntheta>0) THEN
+        ELSEIF (Anomaly%Ntheta>0) THEN
             ALLOCATE(Anomaly%thetas(0:Anomaly%Ntheta))
         ELSE
             CALL LOGGER("Something wrong with cells along theta")
@@ -203,14 +206,16 @@ CONTAINS
             ENDIF
         ELSE
             CALL FSON_GET(ap, "dphi", dphi)
-            CALL FSON_GET(ap, "Start phi", phi0)
-            Anomaly%dphi=dphi
-            Anomaly%phi0=phi0
+            CALL FSON_GET(ap, "Start phi", check)
+            phi0=R_ZERO
+            IF (ASSOCIATED(check))    CALL FSON_GET(check, "",phi0)
+            Anomaly%dphi=DEG2RAD(dphi)
+            Anomaly%phi0=DEG2RAD(phi0)
             IF (Anomaly%Ntheta/=SIZE(thetas)-1) THEN
                 CALL LOGGER("Inconsistent data for theta")
                 STOP
             ENDIF    
-            Anomaly%thetas=thetas
+            Anomaly%thetas=DEG2RAD(thetas)
         ENDIF
         IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
         CALL FSON_GET(ap, "rdepths", d)

@@ -182,6 +182,7 @@ CONTAINS
         INTEGER:: RES(2)
         INTEGER :: M, L, M1
 #ifdef USE_MPI
+
         M=MODULO(Na, Np)
         M1=Np-M
         L=(Na-M)/Np
@@ -202,10 +203,20 @@ CONTAINS
         INTEGER, INTENT(IN) :: Na, I, Np
         INTEGER:: Kp
         INTEGER :: M, L, M1, J
+        
+        IF (I>Na) THEN
+            Kp=-2
+            RETURN
+        ENDIF
+        
 #ifdef USE_MPI
         M=MODULO(Na, Np)
         M1=Np-M
         L=(Na-M)/Np
+        IF (I<1) THEN
+            Kp=-1
+            RETURN
+        ENDIF
         IF (I <=M1*L) THEN
             Kp=(I-1)/L
         ELSE
@@ -495,22 +506,22 @@ CONTAINS
         DO I=1, mpi%comm_size
             global_shifts(I)=global_shifts(I-1)+loc_lengths(I-1)
         ENDDO
-
+       
         tot_len=global_shifts(mpi%comm_size)
 
-
+        IF (tot_len==0) THEN
+            loc_len_B=0
+            shifts=global_shifts
+            RETURN
+        ENDIF
 
         II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
         loc_len_B=II_b(2)-II_b(1)+1
-
         Isend=GET_PROCS2(global_shifts, II_b)
-
-
         I_req_recv=0
         I_req_send=0
 
         loc_shift=0
-
         DO I=Isend(1), Isend(2)
             chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
             IF (chunk > 0 ) THEN 
@@ -529,37 +540,35 @@ CONTAINS
 
         loc_shift=0
         II_a=global_shifts(mpi%me)
+        IF (ALL(Irecv>=0)) THEN
+            DO I=Irecv(1), Irecv(2)
 
+                II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
 
-        DO I=Irecv(1), Irecv(2)
+                chunk=MIN(II(2)-II_a, loc_len-loc_shift)
+                IF (chunk > 0 ) THEN 
+                    I_req_send=I_req_send+1
+                    CALL MPI_ISEND(A(loc_shift : loc_shift+chunk-1), chunk, MPI_INTEGER_64,&
+                        & I, I, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                ENDIF
+                loc_shift=loc_shift+chunk
+                II_a=II_a+chunk
 
-            II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
-
-            chunk=MIN(II(2)-II_a, loc_len-loc_shift)
-            IF (chunk > 0 ) THEN 
-                I_req_send=I_req_send+1
-                CALL MPI_ISEND(A(loc_shift : loc_shift+chunk-1), chunk, MPI_INTEGER_64,&
-                    & I, I, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-            ENDIF
-            loc_shift=loc_shift+chunk
-            II_a=II_a+chunk
-
-        ENDDO
-
+            ENDDO
+        ENDIF
         TMP(1:I_req_recv)=REQUESTS_RECIEVER(1:I_req_recv)
         TMP(I_req_recv+1: I_req_send+I_req_recv)=REQUESTS_SENDER(1:I_req_send)
         M_req=I_req_send+I_req_recv       
-
-        CALL MPI_WAITALL(M_req ,&
-            TMP(1:M_req), MPI_STATUSES_IGNORE, IERROR)
+        IF (M_req>0) &
+            CALL MPI_WAITALL(M_req, TMP(1:M_req), MPI_STATUSES_IGNORE, IERROR)
 
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         shifts=global_shifts
 #else
-        B(0:SIZE(A)-1)=A
-        shifts=[0, SIZE(A)]
-        loc_len_B=SIZE(A)
+        B(0:loc_len-1)=A(0:loc_len-1)
+        shifts=[0, loc_len-1]
+        loc_len_B=loc_len
 #endif
     ENDSUBROUTINE
 

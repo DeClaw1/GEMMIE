@@ -53,9 +53,10 @@ CONTAINS
         pack_shifts=PREPARE_PACK_SHIFTS(Nr)
         DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
             K_chunk=1
-            DO WHILE (K_chunk>0) 
+            CHUNKS_N: DO WHILE (K_chunk>0) 
                 CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                     [0, Ikind], K_chunk, cells, L_chunk, shifts)
+                IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N
                 DO KK=1, L_chunk
                     CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                         Itheta_r, I2, J)
@@ -81,15 +82,15 @@ CONTAINS
                 ENDDO
                 CALL PROCESS_OUTPUT_OF_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
                     & [0, Ikind], K_chunk, tensor_elems, shifts,  G1_out, G2_out)
-            ENDDO
+            ENDDO CHUNKS_N
         ENDDO
         
-
         K_chunk=1
-        DO WHILE (K_chunk>0)
+        CHUNKS_A: DO WHILE (K_chunk>0)
             CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                 [1, SIZE(TABLE%L_MAP%counters)], K_chunk, cells, L_chunk,  shifts)
 
+            IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_A
             DO KK=1, L_chunk
                 CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                     Itheta_r, I, J)
@@ -103,7 +104,7 @@ CONTAINS
             CALL PROCESS_OUTPUT_OF_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
                 & [1, SIZE(TABLE%L_MAP%counters)], K_chunk,& 
                 tensor_elems, shifts, G1_out, G2_out)
-        ENDDO
+        ENDDO CHUNKS_A
     ENDSUBROUTINE
 
     FUNCTION CALCULATE_G_ELEMENT_DOUBLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
