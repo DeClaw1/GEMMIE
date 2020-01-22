@@ -63,7 +63,6 @@ MODULE  OPERATORS_MODULE
 
     PUBLIC :: PRINT_IE_FOR_CMP
 
-    PUBLIC :: first_node
 CONTAINS
 !#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms, comm, IE_OP)
@@ -261,14 +260,14 @@ CONTAINS
     SUBROUTINE DUMP_SERIES(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
         IF (IE_OP%mpi%me==0) THEN 
-            PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms, IE_LR)&
-                *IE_OP%Nterms
+            
+            CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LT), "S_LT.dat")
 
             CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LP), "S_LP.dat")
             CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LR), "S_LR.dat")
             CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_RR), "S_RR.dat")
         ENDIF
-                CALL FINALIZE_GEMMIE()
+        CALL FINALIZE_GEMMIE()
         STOP "DUMP SERIES"
     ENDSUBROUTINE
 #endif

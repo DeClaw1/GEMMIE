@@ -11,10 +11,10 @@
 
     "Computational Parameters":[
         {
-            "N" : 600000,
+            "N" : 200000,
             "Switch":0.5,
-            "Nr":[64, 4, 4, 4, 2],
-            "Ns":[64, 8, 8, 4, 4]
+            "Nr":[16, 4, 4, 4, 2],
+            "Ns":[32, 8, 8, 4, 4]
         }
     ],
 
@@ -36,7 +36,7 @@
     "Periods3":[86400],
     "Periods4":[346896000],
     "Frequencies1":[0],
-    "Frequencies":[1e-4],
+    "Frequencies":[1e-2],
 
     "Anomaly":{
         "Globe":false,   
@@ -45,6 +45,7 @@
         "Nr"        : 1,
         "dphi"      : 0.01,
         "Thetas"        : [90, 90.01, 90.02],
+        "Thetas1"        : [1],
         "rdepths0"   :[  
             1000.000000000000000,
 		   2000.0	
@@ -61,12 +62,12 @@
         "Tolerance":1e-8
     },
 
-    "Background":{ 
+    "Background1":{ 
         "Conductivity":[    0.01, 0.01
             ],
             "Thickness":[ 500000 ]
     },
-  "Background1": {
+  "Background": {
     "Conductivity": [
       0.01,
       0.000247,

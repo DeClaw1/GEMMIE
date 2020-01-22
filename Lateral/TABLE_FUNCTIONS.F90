@@ -167,7 +167,7 @@ CONTAINS
 
         TABLE%X_CHANGE=X_CHANGE
         TABLE%min_y0=GET_FIRST_NODE(s, GRID%dphi, MINVAL(GRID%Dtheta)) 
-        PRINT*, "first node 1",TABLE%min_y0
+        
         TABLE%g=GEOM_STEP
         TABLE%g(2)=(GEOM_STEP)
 
@@ -198,7 +198,7 @@ CONTAINS
 
         tmp=0
 
-        TABLE%max_x=TABLE%max_x+TABLE%min_step_y1*R_TWO
+        TABLE%max_x=MIN(TABLE%max_x+TABLE%min_step_y1*R_TWO, R_ONE)
         b0=R_ZERO
         CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
 
@@ -383,7 +383,7 @@ CONTAINS
                 CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi)
             ENDIF
 
-!#define smooth_tail
+#define smooth_tail
 #ifdef smooth_tail
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
