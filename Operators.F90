@@ -84,14 +84,12 @@ CONTAINS
 
         N_q=SIZE(Ng_s)  
         IF (Anomaly%GLOBE) THEN
-            Nphi=Anomaly%Nphi/2
+            Nphi=Anomaly%Nphi/2+1
         ELSE
             Nphi=Anomaly%Nphi
         ENDIF
         IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(anomaly%dphi,anomaly%thetas,Nphi)
         Nt=IE_OP%GRID_LAT%Ntheta
-!        IE_OP%GRID_LAT%Ntheta_loc=GET_SUB_ARRAY_INDEXES(IE_OP%GRID_LAT%Ntheta,&
-!            IE_OP%mpi%me, IE_op%mpi%comm_size)
 
         IE_OP%GRID_LAT%Nphi_loc=GET_SUB_ARRAY_INDEXES(IE_OP%GRID_LAT%Nphi,&
             IE_OP%mpi%me, IE_op%mpi%comm_size)
@@ -225,7 +223,7 @@ CONTAINS
         !        CALL CALC_FFT_A2A(IE_OP)
 
         CALL LOGGER("FFT IS DONE")
-!#define gather_g
+#define gather_g
 #ifdef gather_g
         CALL GATHER_TENSOR(IE_OP)
 

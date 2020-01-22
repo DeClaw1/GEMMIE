@@ -197,7 +197,7 @@ CONTAINS
         KK = 0
 
         counter_size = TABLE%L_MAP%counters(Ikind(2))
-
+        
         IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
                 LOC_PHI_LOOP: DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)

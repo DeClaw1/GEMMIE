@@ -51,7 +51,6 @@ CONTAINS
         
         pack_shifts=PREPARE_PACK_SHIFTS(Nr)
 
-        PRINT*, TABLE%L_MAP%counters
         DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
             K_chunk=1
             CHUNKS_N: DO WHILE (K_chunk>0) 
