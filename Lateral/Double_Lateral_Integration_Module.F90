@@ -21,7 +21,7 @@ MODULE  DOUBLE_LATERAL_INTEGRATION_MODULE
     REAL(DP), PUBLIC, PROTECTED :: timers(6)=R_ZERO
     REAL(DP), PUBLIC, PROTECTED :: timers2(2)=R_ZERO
 
-
+    PUBLIC :: first_node
     TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TC(180)
     PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI
 CONTAINS
@@ -51,6 +51,8 @@ CONTAINS
         INTEGER :: pack_shifts(E_TT:E_PR_T)
         
         pack_shifts=PREPARE_PACK_SHIFTS(Nr)
+
+        PRINT*, TABLE%L_MAP%counters
         DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
             K_chunk=1
             CHUNKS_N: DO WHILE (K_chunk>0) 
@@ -60,7 +62,6 @@ CONTAINS
                 DO KK=1, L_chunk
                     CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                         Itheta_r, I2, J)
-
                     Ns1=INT_GRID(J)%WN_theta%Ng_s
                     Nr1=INT_GRID(J)%WN_phi%Ng_r
                     
@@ -289,17 +290,17 @@ CONTAINS
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &R_ZERO,dphi,&
                 &theta_r(1),theta_r(2),X,Y,W)
-
             DO I1=1,Ng_r
                 DO I2=1,Ng_r
                     !TMP0=-INTEGRATE_ALONG_PHI_THETA_FUNCTION(NR, TF, TABLE,&
                     !    & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
+                    
                     CALL INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF, TABLE,&
                         & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s,&
                         TMP_SYMM, TMP_NSYM)
                     TMP_SYMM=-TMP_SYMM
                     TMP_NSYM=-TMP_NSYM
-
+                    
                     S_PHI_THETA2=S_PHI_THETA2+TMP_SYMM(:, 1:2)*SIN(Y(I1,I2))*W(I1,I2)
 
                     S_TR=S_TR-TMP_NSYM(:, 1)*SIN(Y(I1,I2))*W(I1,I2)
@@ -400,6 +401,7 @@ CONTAINS
         RES(3*NN+1:4*NN)=S_RR
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=S_PR
+
     ENDFUNCTION
 
     SUBROUTINE PACK_TENSOR2(Nr, G_1, G_2, G)

@@ -81,7 +81,7 @@ PROGRAM TEST
     !        PRINT*, IE_OP%G(1, 1, 1, 1, 1, 1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
     !        PRINT*, IE_OP%G(1, 1, 90, 90, 1, 1)/Earth_Radius**2/GRID%dphi/GRID%dphi
     !        STOP
-
+    PRINT*, "first_node", first_node
     CALL PRINT_IE_FOR_CMP(IE_OP)
     IF (IE_OP%anomaly%Globe) THEN
         IF (IE_OP%mpi%me == 0) THEN 

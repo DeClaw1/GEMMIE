@@ -40,8 +40,10 @@ CONTAINS
         COMPLEX(DP)::RES(1:Nterms, IE_LP : IE_RR)
         G_A2=C_ZERO
         G_ARR_2=C_ZERO
+        G_A1=C_ZERO
+        G_ARR_1=C_ZERO
         RES=INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, G_A1, G_ARR_1) 
- !       RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
+        RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
     ENDFUNCTION
 
 
@@ -62,7 +64,7 @@ CONTAINS
                 &)
             
             K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
-            
+           
 
             RES=C_ZERO
             K1=MIN(K, N(2))
@@ -71,21 +73,21 @@ CONTAINS
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
                 RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
-                RES(I, IE_RR)= INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
+                RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
             
             DO I=K2, N(2)
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    
                 RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer, I)/sigma    
-                RES(I, IE_RR)= INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
+                RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
 
             IF (PRESENT(A)) THEN
                 A(IE_LP)=G_IE_LP_ASSYMPTOTIC(r, s, sigma)
                 A(IE_RR)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
                 A(IE_LR)=-G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO
-                ARR=G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s, sigma)
+                ARR=-G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s, sigma)
             ENDIF
 
 #ifndef NON_REMOVE_A
@@ -94,9 +96,9 @@ CONTAINS
                 RES(I, IE_LR)=RES(I, IE_LR)+G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
                     I/(I+R_ONE)
 #ifdef remove_only_pow
-                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
+                RES(I, IE_RR)=RES(I, IE_RR)+G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
 #else
-                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma,I)
+                RES(I, IE_RR)=RES(I, IE_RR)+G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma,I)
 #endif
             ENDDO
 #else
@@ -122,7 +124,6 @@ CONTAINS
                 &s=>Layer%Spherical_Layer%s,&
                 r=>Layer%Spherical_Layer%r2)
 
-            PRINT*, sigma3,r, s
             A0 =  GET_Q_COEFFS_ALL(z, s, N)
             DO I=N(1), N(2)
                 a_bkg=Layer%a_bkg(:,I)
@@ -131,10 +132,10 @@ CONTAINS
 #ifndef NON_REMOVE_A
 #ifdef remove_only_pow
                 RES(I, IE_LR)=RES(I, IE_LR)-G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
-                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
+                RES(I, IE_RR)=RES(I, IE_RR)+G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3,I)
 #else
                 RES(I, IE_LR)=RES(I, IE_LR)-G_LR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3,I)
-                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3, I)
+                RES(I, IE_RR)=RES(I, IE_RR)+G_IE_RR_SMOOTH_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma3, I)
 #endif
 #endif
             ENDDO
@@ -142,11 +143,11 @@ CONTAINS
             ARR=C_ZERO
             IF (PRESENT(A)) THEN
                 A(IE_LR) =  G_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 1)*R_TWO 
-                A(IE_RR) =  G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
+                A(IE_RR) = - G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
 #ifndef remove_only_pow
                 A(IE_RR+1 : IE_RR+3) = G_LR_SMOOTH_ASSYMPTOTIC_MULT(r,s,sigma3)
                 A(IE_RR+4 : IE_RR+5) = G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r,s,sigma3)
-                ARR= G_IE_RR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma3 )
+                ARR=- G_IE_RR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma3 )
 #else
                 ARR=C_ZERO
 #endif
@@ -229,7 +230,7 @@ CONTAINS
                 &a_bkg(modes(IE_RR)), b_bkg(modes(IE_RR)), s,&
                 L_1_s(IE_RR), L_2_s(IE_RR), 3, 4)
 
-            RES(IE_RR)=RES(IE_RR)*K_bkg(modes(IE_RR))/sigma*r3
+            RES(IE_RR)=-RES(IE_RR)*K_bkg(modes(IE_RR))/sigma*r3
 
         ENDASSOCIATE
 

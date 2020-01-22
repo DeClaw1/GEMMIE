@@ -567,7 +567,7 @@ CONTAINS
         shifts=global_shifts
 #else
         B(0:loc_len-1)=A(0:loc_len-1)
-        shifts=[0, loc_len-1]
+        shifts=[0, loc_len]
         loc_len_B=loc_len
 #endif
     ENDSUBROUTINE

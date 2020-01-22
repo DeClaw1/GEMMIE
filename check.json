@@ -11,10 +11,10 @@
 
     "Computational Parameters":[
         {
-            "N" : 200000,
+            "N" : 600000,
             "Switch":0.5,
-            "Nr":[8, 4, 4, 4, 2],
-            "Ns":[32, 8, 8, 4, 4]
+            "Nr":[64, 4, 4, 4, 2],
+            "Ns":[64, 8, 8, 4, 4]
         }
     ],
 
@@ -35,20 +35,21 @@
     "Periods2":[10800],
     "Periods3":[86400],
     "Periods4":[346896000],
-    "Frequencies":[0],
+    "Frequencies1":[0],
+    "Frequencies":[1e-4],
 
     "Anomaly":{
         "Globe":false,   
-        "Nphi"      : 1,
-        "Ntheta"    : 1,
+        "Nphi"      : 2,
+        "Ntheta"    : 2,
         "Nr"        : 1,
         "dphi"      : 0.01,
-        "Thetas"        : [90, 90.01],
+        "Thetas"        : [90, 90.01, 90.02],
         "rdepths0"   :[  
             1000.000000000000000,
 		   2000.0	
         ],
-        "rdepths": [0, 1111.9841730],
+        "rdepths": [0, 1111.119841730],
         "Conductivity": "test_global.dat" 
     }
     ,

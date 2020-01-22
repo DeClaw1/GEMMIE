@@ -62,6 +62,8 @@ MODULE  OPERATORS_MODULE
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
 
     PUBLIC :: PRINT_IE_FOR_CMP
+
+    PUBLIC :: first_node
 CONTAINS
 !#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms, comm, IE_OP)
@@ -142,8 +144,11 @@ CONTAINS
         IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
             ALLOCATE(IE_OP%G_lin(IE_OP%L,  &
                 IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
+
+            IE_OP%G_lin=C_ZERO
             ALLOCATE(IE_OP%G_sq(IE_OP%Ns, IE_OP%Ns, &
                 IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), 3))
+            IE_OP%G_sq=C_ZERO
         ENDIF
 
         IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, 2,  Nphi, IE_OP%mpi)
@@ -259,9 +264,11 @@ CONTAINS
             PRINT*,"% G_lr=complex",  IE_OP%SC_COEFFS(IE_OP%Nterms, IE_LR)&
                 *IE_OP%Nterms
 
+            CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LP), "S_LP.dat")
             CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_LR), "S_LR.dat")
             CALL DUMP_ARRAY_CHARACTER(IE_OP%SC_COEFFS(:,IE_RR), "S_RR.dat")
         ENDIF
+                CALL FINALIZE_GEMMIE()
         STOP "DUMP SERIES"
     ENDSUBROUTINE
 #endif
@@ -429,6 +436,7 @@ CONTAINS
                 IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
                 IE_OP%rad_op%Layers(1)%Spherical_Layer%s
             Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
+
             PRINT*, "=======================MATCH======================="
             PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,1 ,P_E_TT)/v_mult
             PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 1 ,P_E_PP)/v_mult
@@ -439,12 +447,38 @@ CONTAINS
             PRINT*, "=====================   ========================="
             IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
                 Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
+            PRINT*, "======================= NEXT THETA======================="
+            PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,1 ,P_E_TT)/v_mult
+            PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 1 ,P_E_PP)/v_mult
+            PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, 1 ,P_E_RR)/v_mult
+            PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1+1,  1 ,P_E_TP)/v_mult
+            PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  1 ,P_E_TR)/v_mult
+            PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  1 ,P_E_PR)/v_mult
+            PRINT*, "=====================   ========================="
+        ENDIF
+        ENDIF
+        CALL SLEEP(1)        
+        CALL BARRIER(IE_OP)
+        IF (AT_THIS_PROC(2, IE_OP%GRID_LAT%Nphi_loc)) THEN
+            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
+                Itheta1=IE_OP%GRID_LAT%Ntheta/2
+            ELSE
+                Itheta1=1
+            ENDIF
+            v_mult=IE_OP%sq_v_r(1)**2*IE_OP%sq_v_lat(Itheta1)**2/&
+                IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
+                IE_OP%rad_op%Layers(1)%Spherical_Layer%s
+            Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
+            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
+                Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
+            PRINT*, "======================= NEXT DIAG======================="
                 PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,2 ,P_E_TT)/v_mult
                 PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 2 ,P_E_PP)/v_mult
                 PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, 2 ,P_E_RR)/v_mult
                 PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TP)/v_mult
                 PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_TR)/v_mult
                 PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  2 ,P_E_PR)/v_mult
+            PRINT*, "=====================   ========================="
             ENDIF
         ENDIF
     ENDSUBROUTINE

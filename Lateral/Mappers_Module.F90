@@ -14,6 +14,8 @@ MODULE  MAPPERS_MODULE
     REAL(DP), PUBLIC, PARAMETER:: X_CHANGE = SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
     REAL(DP), PUBLIC, PARAMETER:: Y_CHANGE = R_ONE-R_TWO*X_CHANGE**2
 
+    REAL(DP), PARAMETER :: MIN_ANGLE_DIST_DEG=4.0_DP
+    REAL(DP), PARAMETER :: MIN_DIST_SIN=SIN(MIN_ANGLE_DIST_DEG/360.0_DP*PI)
     INTEGER, PUBLIC, PARAMETER:: CHUNK_SIZE_SCALE = 30
 
     REAL(DP), PARAMETER:: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP, &
@@ -64,14 +66,14 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         REAL(DP):: M(2), D, D_min, D_max
-        REAL(DP), PARAMETER :: MAGICK_SCALE=0.02_DP
+        REAL(DP), PARAMETER :: MAGICK_SCALE=0.1_DP
         D_min = R_TWO
         D_max = R_TWO
-        TABLE%max_x = R_ZERO 
+        TABLE%max_x = MIN_DIST_SIN 
 
         IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
             ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2, &
-                GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
+                GRID%Nphi_loc(1):GRID%Nphi_loc(2) ))
             DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                 DO Itheta_s = 1, GRID%Ntheta
                     DO Itheta_r = 1, Itheta_s
@@ -95,8 +97,8 @@ CONTAINS
         ENDIF
 
         CALL GET_MIN(D_min, mpi%comm)
-        CALL GET_MAX(TABLE%max_x, mpi%comm)
         
+        CALL GET_MAX(TABLE%max_x, mpi%comm)
         IF (D_min < R_ONE ) THEN
              TABLE%min_step_y1 = GET_SIN_STEP(D_min)
         ELSE

@@ -258,6 +258,9 @@ CONTAINS
                         Layer%Kappa_j=sn
                         Layer%Kappa_h=sn*sn(1)
                     ENDIF
+                        DO J=1,N
+                            !PRINT*, Layer%Kappa_j(J)*Layer%Kappa_h(J), Layer%Spherical_Layer%Kappa(J)
+                        ENDDO
                 ENDASSOCIATE
             ENDASSOCIATE
         ENDDO
@@ -388,8 +391,8 @@ CONTAINS
         RES%omega=w
         RES%c_sigma=sigma-C_IONE*w*EPS0
         RES%iwm=C_IONE*w*MU0
-        RES%k2=C_IONE*w*MU0*sigma
-        RES%k=SQRT(C_IONE*w*MU0*sigma)
+        RES%k2=C_IONE*w*MU0*RES%c_sigma
+        RES%k=SQRT(RES%k2)
         RES%z1=RES%k*r1
         RES%z2=RES%k*r2
         RES%N=N
@@ -466,7 +469,7 @@ CONTAINS
                 EE=EXP_Z(C_IONE*z*C_TWO)
                 ES=EXP_Z(C_IONE*z*s*C_TWO)
                 IF  (ABS(EE)<ACCURACY) THEN
-                    RES=EE-ES
+                    RES=ES-EE
                 ELSE
                     RES=(EE-ES)/(EE-C_ONE)
                 ENDIF

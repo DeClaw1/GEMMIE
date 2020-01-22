@@ -167,7 +167,7 @@ CONTAINS
 
         TABLE%X_CHANGE=X_CHANGE
         TABLE%min_y0=GET_FIRST_NODE(s, GRID%dphi, MINVAL(GRID%Dtheta)) 
-
+        PRINT*, "first node 1",TABLE%min_y0
         TABLE%g=GEOM_STEP
         TABLE%g(2)=(GEOM_STEP)
 
@@ -199,7 +199,6 @@ CONTAINS
         tmp=0
 
         TABLE%max_x=TABLE%max_x+TABLE%min_step_y1*R_TWO
-
         b0=R_ZERO
         CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
 
@@ -384,7 +383,7 @@ CONTAINS
                 CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi)
             ENDIF
 
-#define smooth_tail
+!#define smooth_tail
 #ifdef smooth_tail
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
@@ -403,9 +402,9 @@ CONTAINS
             ENDIF
 
 #else
-            GR_TABLE%TF(Itf)%F_cos0(2:,:)=C_ZERO
-            GR_TABLE%TF(Itf)%F_cos1(2:,:)=C_ZERO
-            GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
+            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0))   GR_TABLE%TF(Itf)%F_cos0(2:,:)=C_ZERO
+            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1))   GR_TABLE%TF(Itf)%F_cos1(2:,:)=C_ZERO
+            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2))   GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
                 DO I=0, GR_TABLE%TABLE%Ny0-1
@@ -457,14 +456,14 @@ CONTAINS
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         CHARACTER(len=*),INTENT(IN)::fname
-        INTEGER, PARAMETER::NN=50000
+        INTEGER, PARAMETER::NN=50000*2
         REAL(DP)::x(NN), s, x1, x2
         INTEGER::U,I,J(NN)
         COMPLEX(DP)::v1(NN),v2(NN)
         COMPLEX(DP)::v3(NN),v4(NN)
         U=OPEN_FOR_WRITE(".",fname)
         x1=GR_TABLE%TABLE%Y0(1)
-        x2=R_ONE!GR_TABLE%TABLE%MAX_X
+        x2=GR_TABLE%TABLE%MAX_X
 
         s=(x2-x1)/NN
         x=[(x1+s*I, I=0, NN-1)]
@@ -658,6 +657,7 @@ CONTAINS
         REAL(DP)::RES
         RES=1d-10*MIN(dtheta/DEG2RAD(R_ONE),&
             &dphi/DEG2RAD(R_ONE),s/1.5696e-4_DP)
+
     ENDFUNCTION
 
 
