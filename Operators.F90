@@ -15,17 +15,22 @@ MODULE  OPERATORS_MODULE
     USE LAYERED_MEDIA_MODULE
     USE IO_UTILITIES
     USE FFT_Module
+    USE CTL_TYPES
     IMPLICIT NONE
     PRIVATE 
 
     TYPE OPERATOR_A2A
-        INTEGER:: Nterms !Number of terms in series
-        TYPE(DOMAIN_SHAPE_TYPE) :: anomaly
+        TYPE(BACKGROUND_TYPE) :: BKG
+        TYPE(DOMAIN_SHAPE_TYPE) :: Anomaly
         TYPE(RADIAL_OPERATOR_TYPE) :: rad_op
+
         TYPE(GRID_TRIGONOMETRY) :: GRID_LAT
         TYPE(INTEGRATION_NODES_GRID), ALLOCATABLE :: INT_GRID_LAT(:)
-        TYPE (GREEN_SCALARS_TABLE_TYPE) ::GR_TABLE
+        
         INTEGER :: L, Ns 
+        INTEGER:: Nterms !Number of terms in series
+        TYPE (GREEN_SCALARS_TABLE_TYPE) ::GR_TABLE
+
         COMPLEX(DP),ALLOCATABLE :: SC_COEFFS(:,:) !SC_COEFFS(Nterms,4)
         COMPLEX(DP), ALLOCATABLE ::G_lin(:,:,:)  !G_lin(L, Nphi, 3)
         COMPLEX(DP), ALLOCATABLE ::G_sq(:,:,:,:) !G_sq(Ns,Ns, Nphi,3)
@@ -34,6 +39,7 @@ MODULE  OPERATORS_MODULE
         REAL(DP), ALLOCATABLE :: sq_sigb(:)
         REAL(DP), ALLOCATABLE :: sq_v_r(:)
         REAL(DP), ALLOCATABLE :: sq_v_lat(:)
+
         TYPE(MPI_STATE_TYPE)::mpi
 
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
@@ -65,10 +71,10 @@ MODULE  OPERATORS_MODULE
 
 CONTAINS
 !#define dump_series
-    SUBROUTINE PREPARE_OPERATOR_A2A(anomaly,Ng_s,Ng_r, Nterms, comm, IE_OP)
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN)::anomaly
-        INTEGER, INTENT(IN) :: Ng_s(:), Ng_r(:)
-        INTEGER, INTENT(IN) :: Nterms
+    SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, IE_OP)
+        TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        TYPE(COMPUTATIONAL_PARAMETERS_TYPE), INTENT(IN) :: cpt
         INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
         TYPE (OPERATOR_A2A), INTENT(OUT) :: IE_OP
         REAL(DP)::s
@@ -78,11 +84,14 @@ CONTAINS
         INTEGER :: LEN_NR(4)
         CALL INIT_MPI_STATE(IE_OP%mpi, comm)
         IE_OP%Anomaly=anomaly
-        IE_OP%Nterms=Nterms
+        IE_OP%Bkg=bkg
+        CALL ADD_TO_BKG(IE_OP%Anomaly, IE_OP%Bkg)
+        CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Anomaly)
+        IE_OP%Nterms=cpt%Nterms
         Nr=anomaly%Nr 
         s=MINVAL(R_ONE-anomaly%r(0:Nr-1)/anomaly%r(1:Nr))
 
-        N_q=SIZE(Ng_s)  
+        N_q=SIZE(cpt%Ns)  
         IF (Anomaly%GLOBE) THEN
             Nphi=Anomaly%Nphi/2+1
         ELSE
@@ -91,8 +100,15 @@ CONTAINS
         IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(anomaly%dphi,anomaly%thetas,Nphi)
         Nt=IE_OP%GRID_LAT%Ntheta
 
+
+        IE_OP%Anomaly%Nphi_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Anomaly%Nphi,&
+            IE_OP%mpi%me, IE_op%mpi%comm_size)
+
+
         IE_OP%GRID_LAT%Nphi_loc=GET_SUB_ARRAY_INDEXES(IE_OP%GRID_LAT%Nphi,&
             IE_OP%mpi%me, IE_op%mpi%comm_size)
+
+
 
         IE_OP%GRID_LAT%Nphi_loc_max=IE_OP%GRID_LAT%Nphi_loc(2)-IE_OP%GRID_LAT%Nphi_loc(1)+1
         
@@ -114,13 +130,13 @@ CONTAINS
         ALLOCATE(IE_OP%sq_v_r(Nr))
         ALLOCATE(IE_OP%sq_v_lat(Nt))
 
-        Ng_s_max=MAXVAL(Ng_s)
-        Ng_r_max=MAXVAL(Ng_r)
+        Ng_s_max=MAXVAL(cpt%Ns)
+        Ng_r_max=MAXVAL(cpt%Nr)
         DO I=1, N_q
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
-                &(anomaly%dphi,0,Nphi-1,Ng_r(I),Ng_r(I))
+                &(anomaly%dphi,0,Nphi-1,cpt%Nr(I), cpt%Nr(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
-                &(anomaly%thetas,0, IE_OP%GRID_LAT%Ntheta-1, 0, IE_OP%GRID_LAT%Ntheta-1,Ng_s(I),Ng_s(I))
+                &(anomaly%thetas,0, IE_OP%GRID_LAT%Ntheta-1, 0, IE_OP%GRID_LAT%Ntheta-1, cpt%Ns(I),cpt%Ns(I))
         ENDDO
         IE_OP%sq_v_lat=SQRT(IE_OP%GRID_LAT%SC_Theta_d(1,2,:)*IE_OP%GRID_LAT%dphi)
 #ifndef dump_series
@@ -148,16 +164,17 @@ CONTAINS
             IE_OP%G_sq=C_ZERO
         ENDIF
 
-        IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, 2,  Nphi, IE_OP%mpi)
+        IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, Nphi, IE_OP%mpi)
 #endif
     ENDSUBROUTINE
 
 !#define dump_scalar
     !#define no_singl
     !#define use_funcs
-    SUBROUTINE CALCULATE_A2A(bkg, IE_OP)
-        TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
+    SUBROUTINE CALCULATE_A2A(freq, IE_OP, siga)
+        REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
+        REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
         INTEGER:: Ir_s, Ir_r
         INTEGER::N_sc_loc(2)
@@ -165,76 +182,95 @@ CONTAINS
         PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
         REAL(DP) :: s
 
-        IE_OP%rad_op = CREATE_RADIAL_DOMAIN(IE_OP%anomaly, bkg, IE_OP%mpi,  IE_OP%Nterms)
+        ASSOCIATE(bkg=>IE_OP%bkg, Anomaly=>IE_OP%Anomaly, Nterms=>IE_OP%Nterms, mpi=>IE_OP%mpi)
+            IF (PRESENT(siga)) THEN
+                CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
+            ENDIF
 
-        N_sc_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi%me, IE_OP%mpi%comm_size)
-        
-        G_A=C_ZERO
-        G_A1=C_ZERO
-        G_A2=C_ZERO
-        CALL LOGGER("SERIES CALCULATION STARTED")
-        DO Ir_s=1, IE_OP%Anomaly%Nr
-            IE_OP%sigb(Ir_s)=IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%c_sigma
-            IE_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
-            IE_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer))
-            DO Ir_r=1, Ir_s
-                IF (Ir_s == Ir_r) THEN 
-                    IE_OP%SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, IE_OP%rad_op%Layers(Ir_r),&
-                        N_sc_loc, IE_OP%Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2)
-                    s=IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%s
-                    CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
+            CALL SET_FREQUENCY(freq, bkg)
+            CALL VALIDATE_FOR_INTEGRATION(Anomaly, bkg)
+            IF (PRESENT(siga)) THEN
+                CALL SET_ANOMALOUS_CONDUCTIVITY(siga, IE_OP)
+            ELSEIF (ALLOCATED(IE_OP%siga)) THEN
+                DEALLOCATE(IE_OP%siga)
+            ENDIF
+
+            IE_OP%rad_op = CREATE_RADIAL_DOMAIN(Anomaly, bkg, mpi,  Nterms)
+            N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+
+            G_A=C_ZERO
+            G_A1=C_ZERO
+            G_A2=C_ZERO
+
+            CALL LOGGER("SERIES CALCULATION STARTED")
+            DO Ir_s=1, Anomaly%Nr
+                IE_OP%sigb(Ir_s)=IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%c_sigma
+                IE_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
+                IE_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer))
+                DO Ir_r=1, Ir_s
+                    IF (Ir_s == Ir_r) THEN 
+                        IE_OP%SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, IE_OP%rad_op%Layers(Ir_r),&
+                            N_sc_loc, IE_OP%Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2)
+                        s=IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%s
+                        CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
 #ifdef dump_series
-                    CALL DUMP_SERIES(IE_OP)
+                        CALL DUMP_SERIES(IE_OP)
 #endif
 
-                    CALL LOGGER("SERIES ARE DONE")
-                    CALL TRANSFORM_SERIES_MATCH(IE_OP, Ir_s, Ir_r, s,  G_A1, G_A2, G_ARR_1, G_ARR_2)
-                ELSE
-                    G_A=C_ZERO
-                    s=-R_ONE
-                ENDIF
+                        CALL LOGGER("SERIES ARE DONE")
+                        CALL TRANSFORM_SERIES_MATCH(IE_OP, Ir_s, Ir_r, s,  G_A1, G_A2, G_ARR_1, G_ARR_2)
+                    ELSE
+                        G_A=C_ZERO
+                        s=-R_ONE
+                    ENDIF
 
 #ifdef dump_scalar
 
-                IF (IE_OP%mpi%me==0) THEN 
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
-                ENDIF
-                CALL FINALIZE_GEMMIE()
+                    IF (IE_OP%mpi%me==0) THEN 
+                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
+                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
+                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
+                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
+                    ENDIF
+                    CALL FINALIZE_GEMMIE()
 
-                STOP
+                    STOP
 #endif
 
+                ENDDO
             ENDDO
-        ENDDO
 
-        CALL LOGGER("SCALARS ARE OBTAINED")
-        CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(IE_OP%anomaly%Nr,&
-            IE_OP%GRID_LAT,&
-            IE_OP%INT_GRID_LAT,&
-            IE_OP%GR_TABLE%TABLE,&
-            IE_OP%GR_TABLE%TF,IE_OP%mpi, &
-            IE_OP%G_lin, IE_OP%G_sq&
-            )
-        CALL LOGGER("INTEGRATION IS DONE")
+            CALL LOGGER("SCALARS ARE OBTAINED")
+            CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(IE_OP%anomaly%Nr,&
+                IE_OP%GRID_LAT,&
+                IE_OP%INT_GRID_LAT,&
+                IE_OP%GR_TABLE%TABLE,&
+                IE_OP%GR_TABLE%TF,IE_OP%mpi, &
+                IE_OP%G_lin, IE_OP%G_sq&
+                )
+            CALL LOGGER("INTEGRATION IS DONE")
 
-        !        CALL CALC_FFT_A2A(IE_OP)
+            CALL CALC_FFT_A2A(IE_OP)
 
-        CALL LOGGER("FFT IS DONE")
+            CALL LOGGER("FFT IS DONE")
+            CALL BARRIER(IE_OP)
 #define gather_g
 #ifdef gather_g
-        CALL GATHER_TENSOR(IE_OP)
+            CALL GATHER_TENSOR(IE_OP)
 
 #endif
+        ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(bkg, siga, IE_OP )
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, IE_OP )
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
-        TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
-        REAL(DP), INTENT(IN) :: siga
-        IE_OP%siga=siga-C_IONE*BKG%w*EPS0
+        REAL(DP), INTENT(IN) :: siga(:,:,:)
+
+        IF (ALLOCATED(IE_OP%siga))   DEALLOCATE(IE_OP%siga)
+        ALLOCATE(IE_OP%siga(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, &
+            IE_OP%Anomaly%Nphi_loc(1): IE_OP%Anomaly%Nphi_loc(2)))
+
+        IE_OP%siga=siga-C_IONE*IE_OP%bkg%w*EPS0
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_SERIES(N_sc_loc, IE_OP)
@@ -336,24 +372,45 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_A2A(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
+        INTEGER :: N2
+        IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
+            CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_TT)) 
 
-        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
-            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_TT)) 
+            CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP)) 
 
-        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
-            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP)) 
+            CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP))
 
-        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
-            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP))
+            CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_TP)) 
 
-        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%Ns**2, &
-            IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_TP)) 
+            CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_sq(:,:,:,P_E_TR))
 
-        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%Ns**2, &
-            IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_sq(:,:,:,P_E_TR))
+            CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_PR)) 
+        ELSE
+            N2=IE_OP%Ns**2
+            CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM) 
 
-        CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%Ns**2, &
-            IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_PR)) 
+            CALL CALC_FFT_FOR_LARGE_ARRAY( IE_OP%L,&
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM) 
+
+            CALL CALC_FFT_FOR_LARGE_ARRAY( IE_OP%L,&
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM)
+
+            CALL CALC_FFT_FOR_LARGE_ARRAY(N2, &
+                IE_OP%FFT_calc, FFT_FWD, SET_ASYM) 
+
+            CALL CALC_FFT_FOR_LARGE_ARRAY(N2, &
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM)
+
+            CALL CALC_FFT_FOR_LARGE_ARRAY(N2, &
+                IE_OP%FFT_calc, FFT_FWD, SET_ASYM) 
+        ENDIF
     ENDSUBROUTINE
 
 
@@ -363,8 +420,10 @@ CONTAINS
         COMPLEX(DP) :: G2(IE_OP%Ns, IE_OP%Ns,  IE_OP%GRID_LAT%Nphi, 3)
         INTEGER :: Ir1, Ir2, It1, It2, Iphi, Itt
 
-        G1(:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), : )=IE_OP%G_lin
-        G2(:,:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2),: )=IE_OP%G_sq
+        IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
+            G1(:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), : )=IE_OP%G_lin
+            G2(:,:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2),: )=IE_OP%G_sq
+        ENDIF
         CALL GATHER_ARRAY(G1(:,:,1), IE_OP%mpi)
         CALL GATHER_ARRAY(G1(:,:,2), IE_OP%mpi)
         CALL GATHER_ARRAY(G1(:,:,3), IE_OP%mpi)

@@ -39,12 +39,6 @@ MODULE LOAD_INPUT_MODULE
         &[PROBLEM_GLOBAL_SPH,PROBLEM_GLOBAL_DSTS,PROBLEM_GLOBAL_RHS]
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=2
 
-    TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
-        INTEGER :: Nterms
-        REAL(DP):: sin_switch
-        INTEGER, ALLOCATABLE:: Ns(:)
-        INTEGER, ALLOCATABLE:: Nr(:)
-    ENDTYPE
 
 CONTAINS
 
@@ -54,7 +48,6 @@ CONTAINS
         LOGICAL,INTENT(OUT),OPTIONAL::implemented
         TYPE(FSON_VALUE), POINTER :: test_item
         LOGICAL::tmp
-        INTEGER:: L
         solver_ctl%input_data=>input_data
         solver_ctl%PROBLEM="GLOBAL SPH"
         solver_ctl%SOLVE_EQUATION=.TRUE.

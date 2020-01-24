@@ -64,6 +64,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
     TYPE :: DOMAIN_SHAPE_TYPE
         LOGICAL::GLOBE=.TRUE.
         INTEGER::Nphi=-1
+        INTEGER::Nphi_loc(2)=[1, -1]
         INTEGER::Ntheta=-1
         INTEGER::Nr=-1
         INTEGER::Mr1=-1, Mr2=-1 !Layers Mr1:Mr2 in bkg

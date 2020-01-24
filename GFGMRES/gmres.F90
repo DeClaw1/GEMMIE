@@ -81,13 +81,13 @@ CONTAINS
         IF (PRESENT(l)) l=length
     ENDSUBROUTINE
 
-    SUBROUTINE Set_FGMRES_Operators(solver,apply,precond_right,precond_left,dp,inform,A,M1,M2)
+    SUBROUTINE Set_FGMRES_Operators(solver,apply,precond_right,precond_left,dot_pr,inform_proc,A,M1,M2)
         TYPE(FGMRES_DATA),INTENT(INOUT)::solver
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::apply
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_right
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_left
-        PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dp
-        PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform
+        PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dot_pr
+        PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform_proc
         CLASS(*), POINTER, INTENT(INOUT) :: A, M1, M2
         solver%ApplyOperator=>apply
         solver%PrecondLeft=>precond_left
@@ -97,10 +97,10 @@ CONTAINS
         solver%A=>A
         solver%MLeft=>M1
         solver%MRight=>M2
-        solver%MANYDP=>dp
-        solver%Inform=>Inform
+        solver%MANYDP=>dot_pr
+        solver%Inform=>Inform_proc
         solver%dpinstance=>NULL()
-        IF (.NOT. ASSOCIATED(Inform)) NULLIFY(solver%Inform)
+        IF (.NOT. ASSOCIATED(Inform_proc)) NULLIFY(solver%Inform)
     ENDSUBROUTINE
 
 
@@ -113,7 +113,7 @@ CONTAINS
         REAL(REALPARM)::bn,sb,sPb
         REAL(REALPARM)::beta
         REAL(REALPARM)::be,bea
-        INTEGER::I,J,K,jH
+        INTEGER::I, jH
         INTEGER::N,M
         ASSOCIATE(&
                 &r0=>solver%r0,&
@@ -221,7 +221,7 @@ CONTAINS
         COMPLEX(REALPARM)::H1(1),H2(1)
 
         INTEGER::N,M
-        INTEGER::I,J
+        INTEGER::I 
         INTEGER::interp
         ASSOCIATE(&
                 &w=>solver%w,&
@@ -379,7 +379,7 @@ CONTAINS
         REAL(REALPARM)::res
         REAL(REALPARM)::TrueResNorm
         INTEGER::N,M
-        INTEGER::I,J
+        INTEGER::I 
         N=solver%Nloc
         M=solver%BasisSize
         ASSOCIATE(&
@@ -417,7 +417,7 @@ CONTAINS
         INTEGER,INTENT(IN)::jH
         COMPLEX(REALPARM), INTENT(INOUT)::solution(:)
         INTEGER::N,M
-        INTEGER::I,J
+        INTEGER::I 
         INTEGER::L
         N=solver%Nloc
         M=solver%BasisSize

@@ -16,15 +16,16 @@ MODULE  APPLY_OPERATOR_A2A_Module
 
     PUBLIC:: APPLY_OPERATOR_A2A
 CONTAINS
+
     SUBROUTINE APPLY_OPERATOR_A2A(IE_OP, E_in, E_out)
         TYPE(OPERATOR_A2A), INTENT(INOUT) :: IE_OP 
         COMPLEX(DP), INTENT(IN)::E_in(IE_OP%Ns, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT)::E_out(IE_OP%Ns, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
 
         COMPLEX(DP) :: currents(IE_OP%Ns, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
 
         COMPLEX(DP) :: currents_fft_1(IE_OP%Ns, 1:3, 1:2, &
                 IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
@@ -37,7 +38,8 @@ CONTAINS
 
         CALL CURRENTS_FFT_FORWARD(IE_OP, currents, currents_fft_1)
 
-        currents_fft_2=C_ZERO  
+        currents_fft_2=C_ZERO 
+
         DO Iphi=IE_OP%GRID_LAT%Nphi_loc(1), IE_OP%GRID_LAT%Nphi_loc(2)
             ! =================================  E_THETA ========= 
 
@@ -72,18 +74,17 @@ CONTAINS
 
         ENDDO
 
-
         CALL CURRENTS_FFT_BACKWARD(IE_OP, currents_fft_2, currents)
 
         CALL CURRENTS_TO_FIELDS_FINALIZE(IE_OP, E_in, currents, E_out)
     ENDSUBROUTINE
 
-    SUBROUTINE APPLY_PACKED_CMP(IE_OP,  F_cmp_in, F_cmp_out, Iphi,  field_in,  field_out)
+    SUBROUTINE APPLY_PACKED_CMP(IE_OP,  F_cmp_in, F_cmp_out, Iphi,  current_in,  current_out)
         TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
         INTEGER, INTENT(IN) ::  F_cmp_in, F_cmp_out, Iphi
-        COMPLEX(DP), INTENT(INOUT) :: field_in(IE_OP%Ns, 1:3, 1:2, &
+        COMPLEX(DP), INTENT(INOUT) :: current_in(IE_OP%Ns, 1:3, 1:2, &
                 IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(INOUT) :: field_out(IE_OP%Ns, 1:3, 1:2,  &
+        COMPLEX(DP), INTENT(INOUT) :: current_out(IE_OP%Ns, 1:3, 1:2,  &
                 IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
 
         INTEGER, PARAMETER ::  CMP(3,3)=RESHAPE(&
@@ -94,26 +95,26 @@ CONTAINS
 
         G_cmp=CMP(F_cmp_in, F_cmp_out)
         CALL SIMPLE_ZSPMV('U', IE_OP%Ns, C_ONE, &
-                IE_OP%G_lin(:, Iphi, G_cmp), field_in(:, F_cmp_in, 1, Iphi), &
-                field_out(:, F_cmp_out, 1, Iphi))
+                IE_OP%G_lin(:, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
+                current_out(:, F_cmp_out, 1, Iphi))
 
         CALL SIMPLE_ZSPMV('U', IE_OP%Ns, C_ONE, &
-                IE_OP%G_lin(:, Iphi, G_cmp), field_in(:, F_cmp_in, 2, Iphi), &
-                field_out(:, F_cmp_out, 2, Iphi))
+                IE_OP%G_lin(:, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
+                current_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE
 
 
     SUBROUTINE FIELDS_TO_CURRENTS_PRECOND(IE_OP, E_in, J_out)
         TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(IN) :: E_in(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(OUT):: J_out(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(IN) :: E_in(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT):: J_out(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
         COMPLEX(DP) :: asiga, dsig, gsig
         REAL(DP) ::  S
-        DO Iphi=IE_OP%GRID_LAT%Nphi_loc(1), IE_OP%GRID_LAT%Nphi_loc(2)
-            DO Itheta=1, IE_OP%GRID_LAT%Ntheta
+        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
+            DO Itheta=1, IE_OP%Anomaly%Ntheta
                 DO Ir=1, IE_OP%Anomaly%Nr
                     S=R_ONE/(IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta))
 
@@ -130,17 +131,17 @@ CONTAINS
 
     SUBROUTINE CURRENTS_TO_FIELDS_FINALIZE(IE_OP, E_in, J_in, E_out)
         TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(IN) :: E_in(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(IN) :: J_in(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(OUT):: E_out(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(IN) :: E_in(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(IN) :: J_in(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT):: E_out(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
         COMPLEX(DP) :: asiga, tmp1, tmp2
         REAL(DP) :: S
-        DO Iphi=IE_OP%GRID_LAT%Nphi_loc(1), IE_OP%GRID_LAT%Nphi_loc(2)
-            DO Itheta=1, IE_OP%GRID_LAT%Ntheta
+        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
+            DO Itheta=1, IE_OP%Anomaly%Ntheta
                 DO Ir=1, IE_OP%Anomaly%Nr
                     S=R_ONE/(IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta))
                     asiga=C_TWO*IE_OP%sq_sigb(Ir)/(IE_OP%siga(Ir, Itheta, Iphi)+CONJG(IE_OP%sigb(Ir)))
@@ -154,12 +155,12 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE APPLY_NOT_PACKED_CMP(IE_OP, F_cmp_in, F_cmp_out , Iphi, field_in,  field_out)
+    SUBROUTINE APPLY_NOT_PACKED_CMP(IE_OP, F_cmp_in, F_cmp_out , Iphi, current_in,  current_out)
         TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
         INTEGER, INTENT(IN) :: F_cmp_in, F_cmp_out, Iphi
-        COMPLEX(DP), INTENT(INOUT) :: field_in(IE_OP%Ns, 1:3, 1:2, &
+        COMPLEX(DP), INTENT(INOUT) :: current_in(IE_OP%Ns, 1:3, 1:2, &
                 IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(INOUT) :: field_out(IE_OP%Ns, 1:3, 1:2,  &
+        COMPLEX(DP), INTENT(INOUT) :: current_out(IE_OP%Ns, 1:3, 1:2,  &
                 IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
         CHARACTER(len=1), PARAMETER :: TRANS(E_THETA : E_R, E_THETA : E_R)=RESHAPE(&
                 [ 'U', 'T', 'T', &
@@ -177,32 +178,37 @@ CONTAINS
         T=TRANS(F_cmp_in, F_cmp_out)
         G_cmp=CMP(F_cmp_in, F_cmp_out)
         CALL SIMPLE_ZGEMV(T , IE_OP%Ns, C_ONE, &
-                IE_OP%G_sq(:,  :, Iphi, G_cmp), field_in(:, F_cmp_in, 1, Iphi), &
-                field_out(:, F_cmp_out, 1, Iphi))
+                IE_OP%G_sq(:,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
+                current_out(:, F_cmp_out, 1, Iphi))
 
         CALL SIMPLE_ZGEMV(T, IE_OP%Ns, ALPHAS(G_cmp), &
-                IE_OP%G_sq(:, :, Iphi, G_cmp), field_in(:, F_cmp_in, 2, Iphi), &
-                field_out(:, F_cmp_out, 2, Iphi))
+                IE_OP%G_sq(:, :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
+                current_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE
 
 
     SUBROUTINE CURRENTS_FFT_FORWARD(IE_OP, j_in, j_out)
-        TYPE(OPERATOR_A2A), INTENT(INOUT) :: IE_OP 
-        COMPLEX(DP), INTENT(INOUT) :: j_in(IE_OP%FFT_calc%Nt, 1, IE_OP%FFT_calc%Ml)
-        COMPLEX(DP), INTENT(INOUT) :: j_out(IE_OP%FFT_calc%Nt, 2, IE_OP%FFT_calc%Ml)
+        TYPE(OPERATOR_A2A), INTENT(INOUT) :: IE_OP
+        COMPLEX(DP), INTENT(INOUT) :: j_in(3*IE_OP%Ns, IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2))
+        COMPLEX(DP), INTENT(INOUT) :: j_out(3*IE_OP%Ns, 1:2,&
+                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        CALL CALC_FFT_DISTRIBUTED_INPUT(1, 2, j_in, &
-                IE_OP%FFT_calc, FFT_FWD, SET_ZEROS, j_out)
+        LOGICAL :: ADD_ZEROS
+        ADD_ZEROS= .NOT. IE_OP%Anomaly%GLOBE
+        CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
+            FFT_FWD, ADD_ZEROS, j_out)
 
     ENDSUBROUTINE
 
     SUBROUTINE CURRENTS_FFT_BACKWARD(IE_OP, j_in, j_out)
         TYPE(OPERATOR_A2A), INTENT(INOUT) :: IE_OP 
-        COMPLEX(DP), INTENT(INOUT) :: j_in(IE_OP%FFT_calc%Nt, 2, IE_OP%FFT_calc%Ml)
-        COMPLEX(DP), INTENT(INOUT) :: j_out(IE_OP%FFT_calc%Nt, 1, IE_OP%FFT_calc%Ml)
-
-        CALL CALC_FFT_DISTRIBUTED_INPUT(2, 1, j_in, &
-                IE_OP%FFT_calc, FFT_BWD, AS_IS, j_out)
+        COMPLEX(DP), INTENT(INOUT) :: j_in(3*IE_OP%Ns, 1:2,&
+                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT) :: j_out(3*IE_OP%Ns, IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2))
+        LOGICAL ::  GET_FIRST_HALF
+        GET_FIRST_HALF= .NOT. IE_OP%Anomaly%GLOBE
+        CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
+            FFT_BWD, GET_FIRST_HALF, j_out)
 
     ENDSUBROUTINE
 

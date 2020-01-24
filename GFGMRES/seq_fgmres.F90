@@ -65,11 +65,11 @@ CONTAINS
         IF (PRESENT(l)) l=full_length
     ENDSUBROUTINE
 
-    SUBROUTINE SET_OPERATORS(solver,apply,dp,inform,A)
+    SUBROUTINE SET_OPERATORS(solver,apply,dp,inform_proc,A)
         TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::apply
         PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dp
-        PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform
+        PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform_proc
         CLASS(*), POINTER,INTENT(INOUT)::A
         TYPE(FGMRES_DATA), POINTER::gsolver
         INTEGER::I,Depth
@@ -89,27 +89,26 @@ CONTAINS
             solver%solvers(I)%MANYDP=>dp
             solver%solvers(I)%Inform=>null_inform
         ENDDO
-        solver%solvers(1)%Inform=>inform
+        solver%solvers(1)%Inform=>Inform_proc
     ENDSUBROUTINE
 
-    SUBROUTINE SET_RIGHT_PRECONDTIONER(solver,precond_right,M2)
+    SUBROUTINE SET_RIGHT_PRECONDTIONER(solver,precond_right, M2)
         TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_right
         CLASS(*), POINTER, INTENT(INOUT)::M2
         TYPE(FGMRES_DATA),POINTER::gsolver
-        INTEGER::I,Depth
+        INTEGER::Depth
         Depth=solver%Depth
         gsolver=>solver%solvers(Depth)
         IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(gsolver%PrecondRight)
         gsolver%Mright=>M2
     ENDSUBROUTINE
 
-    SUBROUTINE SET_LEFT_PRECONDITIONER(solver,precond_left,M1)
+    SUBROUTINE SET_LEFT_PRECONDITIONER(solver,precond_left, M1)
         TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_left
         CLASS(*), POINTER, INTENT(INOUT)::M1
-        TYPE(FGMRES_DATA),POINTER::gsolver
-        INTEGER::I,Depth
+        INTEGER::I
 
         DO I=solver%Depth,1,-1
             solver%solvers(I)%PrecondLeft=>precond_left
@@ -151,9 +150,7 @@ CONTAINS
         CLASS(*), INTENT(INOUT) :: solver
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
         COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
-        COMPLEX(REALPARM),TARGET::v0(SIZE(v_out))
         TYPE(RESULT_INFO)::info
-        INTEGER::I,J
         SELECT TYPE(solver)
         TYPE IS (FGMRES_DATA)
             CALL GMRES_SOLVE(solver,v_out,v_in,v_in,info)

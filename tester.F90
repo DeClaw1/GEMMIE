@@ -50,37 +50,27 @@ PROGRAM TEST
 
     CALL LOGGER_ERROR(" SEQUENTIAL PART IS STARTED ") 
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
+    CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
     CALL Load_Background(input_data, sigma, r, Earth_Radius)
     BKG=CREATE_BACKGROUND(r, sigma)
 
     CALL LOAD_FREQUENCIES_FROM_LIST(input_data, freqs)
     Anomaly_Shape = LOAD_ANOMALY_SHAPE(input_data)
-    CALL ADD_TO_BKG(Anomaly_Shape, BKG)
 
     CALL INIT_MPI_STATE(mpi)
-    !CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
-    !   CALL SET_OPTIMAL_CONDUCIVITY(siga, mpi, BKG, anomaly_shape%GLOBE)
-
-    CALL SET_FREQUENCY(freqs(1),  BKG)
-    CALL LOGGER("PREPARE BKG")
-    CALL SET_BKG_INDEXES(BKG, Anomaly_Shape, .TRUE.)
-    CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
-    !CALL PREPARE_MAPPER(GRID, INTERVALS, g, dd0, dd1, msin, CC, dist) 
-
-
-    CALL PREPARE_OPERATOR_A2A(Anomaly_Shape, cpt(1)%Ns, cpt(1)%Nr, cpt(1)%Nterms, MPI_COMM_WORLD, IE_OP)
+!    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
+#ifndef USE_OPENMP 
+    CALL OPENBLAS_SET_NUM_THREADS(1)
+#endif
+    CALL PREPARE_OPERATOR_A2A(BKG, Anomaly_Shape, cpt(1), MPI_COMM_WORLD, IE_OP)
     CALL LOGGER("PREPARE A2A")
 
     CALL LOGGER_ERROR("TEST TIME")
     CALL LOGGER("START HYBRID INTEGRATION")
-    CALL CALCULATE_A2A(bkg, IE_OP)
+    CALL CALCULATE_A2A(freqs(1), IE_OP)
     CALL LOGGER_ERROR("END TEST TIME")
     CALL BARRIER(IE_OP)
 
-    !        CALL Solve_IE(IE_OP, fgmres_ctl, E_bkg, E_sol, E0)
-    !        PRINT*, IE_OP%G(1, 1, 1, 1, 1, 1)/Earth_Radius**2/GRID%dphi/R_TWO/SIN(GRID%dphi/R_TWO)**2
-    !        PRINT*, IE_OP%G(1, 1, 90, 90, 1, 1)/Earth_Radius**2/GRID%dphi/GRID%dphi
-    !        STOP
     CALL PRINT_IE_FOR_CMP(IE_OP)
 #ifdef dump_tensor
     IF (IE_OP%anomaly%Globe) THEN

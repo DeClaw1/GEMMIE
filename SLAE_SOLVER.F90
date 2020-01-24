@@ -23,10 +23,10 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:)
         COMPLEX(DP), INTENT(INOUT) :: E_sol(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E0(:,:,:,:)
-        COMPLEX(DP) ::  E_guess(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP) ::  E_rhs(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP) ::  E_guess(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+        COMPLEX(DP) ::  E_rhs(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
 
         CALL LOGGER('IE solving starts')
 
@@ -62,7 +62,7 @@ CONTAINS
         INTEGER :: MM(2)
         INTEGER :: Nloc
         INTEGER(C_INTPTR_T):: buff_size
-    CLASS(*), POINTER :: pA
+        CLASS(*), POINTER :: pA
         CHARACTER(len=1024):: message
         CHARACTER(LEN=*), PARAMETER  :: info_fmt = "(A, I6, A, ES10.2E2)"
 
@@ -113,17 +113,16 @@ CONTAINS
 
     SUBROUTINE PREPARE_RHS(IE_OP, E_in, E_out)
         TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(IN) :: E_in(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(OUT):: E_out(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(IN) :: E_in(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(OUT):: E_out(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
-        REAL(DP) :: S1, S
-        DO Iphi=IE_OP%GRID_LAT%Nphi_loc(1), IE_OP%GRID_LAT%Nphi_loc(2)
-            DO Itheta=1, IE_OP%GRID_LAT%Ntheta
-                S1=SQRT(IE_OP%GRID_LAT%SC_Theta_d(1,1,Itheta)*IE_OP%GRID_LAT%dphi)
+        REAL(DP) ::  S
+        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
+            DO Itheta=1, IE_OP%Anomaly%Ntheta
                 DO Ir=1, IE_OP%Anomaly%Nr
-                    S=S1*IE_OP%sq_v_r(Ir)
+                    S=IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta)
                     DO K=E_THETA, E_R
                         E_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*S*IE_OP%sq_sigb(Ir) ! ??
                     ENDDO
@@ -134,15 +133,15 @@ CONTAINS
 
     SUBROUTINE PREPARE_E_GUESS(IE_OP, E0, E_GUESS)
         TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(IN) :: E0(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(OUT):: E_GUESS(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(IN) :: E0(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(OUT):: E_GUESS(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
         COMPLEX(DP) :: asiga
         REAL(DP) :: S
-        DO Iphi=IE_OP%GRID_LAT%Nphi_loc(1), IE_OP%GRID_LAT%Nphi_loc(2)
-            DO Itheta=1, IE_OP%GRID_LAT%Ntheta
+        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
+            DO Itheta=1, IE_OP%Anomaly%Ntheta
                 DO Ir=1, IE_OP%Anomaly%Nr
                     S=IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta)
                     asiga=C_TWO*IE_OP%sq_sigb(Ir)/(IE_OP%siga(Ir, Itheta, Iphi)+CONJG(IE_OP%sigb(Ir)))
@@ -156,13 +155,13 @@ CONTAINS
 
     SUBROUTINE FINALIZE_SOLUTION(IE_OP, E_sol)
         TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(INOUT) :: E_sol(IE_OP%Anomaly%Nr, IE_OP%GRID_LAT%Ntheta, 1:3, &
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT) :: E_sol(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
+                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
         COMPLEX(DP) :: asiga
         REAL(DP) ::  S
-        DO Iphi=IE_OP%GRID_LAT%Nphi_loc(1), IE_OP%GRID_LAT%Nphi_loc(2)
-            DO Itheta=1, IE_OP%GRID_LAT%Ntheta
+        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
+            DO Itheta=1, IE_OP%Anomaly%Ntheta
                 DO Ir=1, IE_OP%Anomaly%Nr
                     S=IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta)
                     asiga=C_TWO*IE_OP%sq_sigb(Ir)/(IE_OP%siga(Ir, Itheta, Iphi)+CONJG(IE_OP%sigb(Ir)))
@@ -175,7 +174,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE Apply_A2A_wrapper(A,v_in,v_out)
-    CLASS(*), INTENT(INOUT) :: A 
+        CLASS(*), INTENT(INOUT) :: A 
         COMPLEX(DP), INTENT(IN)::v_in(:)
         COMPLEX(DP), INTENT(INOUT)::v_out(:)
         SELECT TYPE (A)
@@ -194,7 +193,7 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN):: v(:)
         INTEGER    ,  INTENT(IN):: K
         COMPLEX(DP),  INTENT(INOUT):: res(:)
-    CLASS(*)   ,  INTENT(INOUT)::p
+        CLASS(*)   ,  INTENT(INOUT)::p
         INTEGER::N
         INTEGER, PARAMETER :: ONE=1
         N=SIZE(v)

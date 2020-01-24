@@ -39,13 +39,13 @@
     "Frequencies":[1e-2],
 
     "Anomaly":{
-        "Globe":true,   
-        "Nphi"      : 360,
-        "Ntheta"    : 180,
+        "Globe":false,   
+        "Nphi"      : 16,
+        "Ntheta"    : 2,
         "Nr"        : 1,
         "dphi"      : 1,
-        "Thetas1"        : [90, 91, 92],
-        "Thetas"        : [1],
+        "Thetas"        : [90, 91, 92],
+        "Thetas1"        : [1],
         "rdepths0"   :[  
             1000.000000000000000,
 		   2000.0	

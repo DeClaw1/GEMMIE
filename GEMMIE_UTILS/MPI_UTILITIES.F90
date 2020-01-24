@@ -83,6 +83,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     INTERFACE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S_3
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN
 
@@ -90,6 +91,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     INTERFACE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_S
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_S_3
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN
 
@@ -118,6 +120,11 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN
     PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN
 
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_INPUT
+
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_OUTPUT
+    PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT
 
     PUBLIC :: MPI_COMM_WORLD
     PUBLIC :: BARRIER
@@ -667,29 +674,59 @@ CONTAINS
         RES(2)=MAXLOC(-DIM(II(2), borders - 1), 1) - 2
     ENDFUNCTION
 
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S(Ain, mpi, Aout)
-        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S(A_in, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A_in (:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
 #ifdef USE_MPI
 
-        COMPLEX(DP) :: A_tmp(SIZE(Ain,2)*SIZE(Ain,1))
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp, Aout)        
+        COMPLEX(DP) :: A_tmp(SIZE(A_in,2)*SIZE(A_in,1))
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(A_in, mpi, A_tmp, A_out)        
 #else
-        Aout=Ain
+        A_out=A_in
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_S(Ain, mpi, Aout)
-        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S_3(A_in, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A_in (:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
 #ifdef USE_MPI
-        COMPLEX(DP) :: A_tmp(SIZE(Aout,2)*SIZE(Aout,1))
+        COMPLEX(DP) :: A_tmp(SIZE(A_in))
+        INTEGER :: N_in, M_in, N_out, M_out
 
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(Ain, mpi, A_tmp, Aout)        
+
+        N_in=SIZE(A_in,1)*SIZE(A_in,2)
+        M_in=SIZE(A_in,3)
+
+        N_out=SIZE(A_out,1)*SIZE(A_out,2)
+        M_out=SIZE(A_out,3)
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, A_in,&
+            mpi, A_tmp, N_out, M_out, A_out)
 #else
-        Aout=Ain
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(N_in, M_in, A_in, mpi)
+        INTEGER, INTENT(IN) :: N_in, M_in
+        COMPLEX(DP), INTENT(IN) :: A_in (N_in, M_in)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+#ifdef USE_MPI
+        COMPLEX(DP) :: A_tmp(N_in*M_in)
+        COMPLEX(DP) :: NO_OUTPUT(0,0)
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(A_in, mpi, A_tmp, NO_OUTPUT)        
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_INPUT(mpi, A_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        COMPLEX(DP) :: A_tmp(0)
+        COMPLEX(DP) :: NO_INPUT(0,0)
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W(NO_INPUT, mpi, A_tmp, A_out)        
 #endif
     ENDSUBROUTINE
 
@@ -714,30 +751,7 @@ CONTAINS
         Aout=Ain
 #endif
     ENDSUBROUTINE
-
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(Ain, mpi, A_tmp, Aout)
-        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp(SIZE(Aout, 2)*SIZE(Aout, 1))
-#ifdef USE_MPI
-        INTEGER :: N_in, M_in, N_out, M_out
-
-
-        N_in=SIZE(Ain,1)
-        M_in=SIZE(Ain,2)
-
-        N_out=SIZE(Aout,1)
-        M_out=SIZE(Aout,2)
-
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, Ain,&
-            mpi, A_tmp, N_out, M_out, Aout)
-
-#else
-        Aout=Ain
-#endif
-    ENDSUBROUTINE
-
+    
     SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, A_in,&
             mpi, A_tmp_in, N_out, M_out, A_out)
         INTEGER, INTENT(IN) ::N_in, M_in, N_out, M_out
@@ -753,10 +767,6 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER ::  I, J, K, KK
 
-        IF (mpi%comm_size==1) THEN
-            !    A_out=RESHAPE(A_in,SHAPE(A_out))
-            !    return
-        ENDIF
 
 
         loc_len_in = GET_SUB_ARRAYS_LENGTHS(N_in,  mpi%comm_size)
@@ -788,6 +798,89 @@ CONTAINS
         A_out=A_in
 #endif
     ENDSUBROUTINE
+
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_S(A_in, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A_in (:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        COMPLEX(DP) :: A_tmp(SIZE(A_out,2)*SIZE(A_out,1))
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(A_in, mpi, A_tmp, A_out)        
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_S_3(A_in, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A_in (:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
+#ifdef USE_MPI
+        COMPLEX(DP) :: A_tmp(SIZE(A_out))
+        INTEGER :: N_in, M_in, N_out, M_out
+
+        N_in=SIZE(A_in,1)*SIZE(A_in,2)
+        M_in=SIZE(A_in,3)
+
+        N_out=SIZE(A_out,1)*SIZE(A_out,2)
+        M_out=SIZE(A_out,3)
+
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, A_in,&
+            mpi, A_tmp, N_out, M_out, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(N_out, M_out, mpi, A_out)
+        INTEGER, INTENT(IN) :: N_out, M_out
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A_out( N_out, M_out)
+#ifdef USE_MPI
+        COMPLEX(DP) :: A_tmp(N_out*M_out)
+        COMPLEX(DP) :: NO_INPUT(0,0)
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(NO_INPUT, mpi, A_tmp, A_out)        
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_OUTPUT(N_in, M_in, A_in,  mpi)
+        INTEGER, INTENT(IN) :: N_in, M_in
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(IN) :: A_in( N_in, M_in)
+#ifdef USE_MPI
+        COMPLEX(DP) :: A_tmp(0)
+        COMPLEX(DP) :: NO_OUTPUT(0,0)
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(A_in, mpi, A_tmp, NO_OUTPUT)        
+#endif
+    ENDSUBROUTINE
+
+
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_W(Ain, mpi, A_tmp, Aout)
+        COMPLEX(DP), INTENT(IN) :: Ain (:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: Aout(:,:)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp(SIZE(Aout, 2)*SIZE(Aout, 1))
+#ifdef USE_MPI
+        INTEGER :: N_in, M_in, N_out, M_out
+
+
+        N_in=SIZE(Ain,1)
+        M_in=SIZE(Ain,2)
+
+        N_out=SIZE(Aout,1)
+        M_out=SIZE(Aout,2)
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, Ain,&
+            mpi, A_tmp, N_out, M_out, Aout)
+
+#else
+        Aout=Ain
+#endif
+    ENDSUBROUTINE
+
 
     SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, A_in,&
             mpi, A_tmp_out, N_out, M_out, A_out)

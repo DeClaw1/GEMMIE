@@ -25,6 +25,7 @@ MODULE  LAYERED_MEDIA_MODULE
     PUBLIC :: SET_FREQUENCY
     PUBLIC :: CREATE_BACKGROUND, ADD_TO_BKG
     PUBLIC :: GET_BACKGROUND_LAYER_INDEX
+    PUBLIC :: VALIDATE_FOR_INTEGRATION
 
     INTERFACE CALCULATE_NEXT_B
         MODULE PROCEDURE CALCULATE_NEXT_B_NAIVE
@@ -122,18 +123,25 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
         TYPE(DOMAIN_SHAPE_TYPE),INTENT(INOUT)::domain
         LOGICAL, OPTIONAL, INTENT(IN) :: validate
-        INTEGER:: I
         domain%Mr1 = GET_BACKGROUND_LAYER_INDEX(domain%r(0)*(R_ONE+R_ACCURACY), BKG%r)
         domain%Mr2 = GET_BACKGROUND_LAYER_INDEX(domain%r(domain%Nr)*(R_ONE-R_ACCURACY), BKG%r)
         IF (PRESENT(validate)) THEN
             IF (validate) THEN
-                DO I=domain%Mr1, domain%Mr2
-                    IF ( .NOT. CHECK_LAYER_PARAMETERS(BKG%Layers(I))) &
-                        & CALL STOP_UNSUPPORTED(BKG%Layers(I))
-                ENDDO
+                CALL VALIDATE_FOR_INTEGRATION(domain, bkg)
             ENDIF
         ENDIF
     ENDSUBROUTINE
+
+    SUBROUTINE VALIDATE_FOR_INTEGRATION(domain, bkg)
+        TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
+        TYPE(DOMAIN_SHAPE_TYPE),INTENT(INOUT)::domain
+        INTEGER :: I
+        DO I=domain%Mr1, domain%Mr2
+            IF ( .NOT. CHECK_LAYER_PARAMETERS(BKG%Layers(I))) &
+                & CALL STOP_UNSUPPORTED(BKG%Layers(I))
+        ENDDO
+    ENDSUBROUTINE
+
 
     FUNCTION CHECK_LAYER_PARAMETERS(Layer) RESULT(RES)
         TYPE (MEDIA_LAYER_TYPE), INTENT(IN)::Layer

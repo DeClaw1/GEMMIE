@@ -20,23 +20,20 @@ MODULE  FFT_Module
     INTEGER, PARAMETER, PUBLIC :: SET_ASYM=-1
     INTEGER, PARAMETER, PUBLIC :: AS_IS = 2
 
-    TYPE FFT_CALCULATOR_TYPE
+    TYPE FFT_CALCULATOR_TYPE ! 1D FFT 
         TYPE(C_PTR) :: plan(FFT_FWD:FFT_BWD)
         TYPE(C_PTR) :: c_data, c_work
-        INTEGER :: L = - 1 !number of sequencies 
+        INTEGER :: L = - 1 !number of sequencies for FFT 
         INTEGER :: Nf = - 1 !length of FFT transform
         COMPLEX(DP), POINTER :: F(:,:)=>NULL() !F(L, Nf)
         COMPLEX(DP), POINTER :: work(:,:)=>NULL()!F(L,Nf)
     ENDTYPE
 
+
     TYPE DISTRIBUTED_FFT_CALCULATOR_TYPE
-        INTEGER :: Nt = -1,  Mt = -1 !Global size of array A(Nt, K, Ml; Mp)
-        INTEGER :: Ml = -1, Nl = -1  
-        INTEGER :: K=0       !loc_calc%Nf=K*Mt  
+        INTEGER :: Nt=-1 ! For distributed array at input A(Nt,:;mpi%comm_size)
         TYPE (MPI_STATE_TYPE) :: mpi
         TYPE (FFT_CALCULATOR_TYPE) :: loc_calc
-        COMPLEX(DP), POINTER :: buff(:, :, :)=>NULL() 
-        COMPLEX(DP), POINTER :: buff2(:, :, :)=>NULL() 
     ENDTYPE 
 
     INTERFACE CALC_FFT
@@ -44,9 +41,6 @@ MODULE  FFT_Module
         MODULE PROCEDURE CALC_FFT_GENERAL_IN_PLACE_2
         MODULE PROCEDURE CALC_FFT_GENERAL_OUT_PLACE_2
 
-        MODULE PROCEDURE CALC_FFT_PROP
-        MODULE PROCEDURE CALC_FFT_PROP_IN_PLACE
-        MODULE PROCEDURE CALC_FFT_PROP_OUT_PLACE
     ENDINTERFACE   
 
     INTERFACE CREATE_FFT_CALCULATOR 
@@ -56,24 +50,39 @@ MODULE  FFT_Module
 
     ENDINTERFACE   
 
-    INTERFACE CALC_FFT_DISTRIBUTED_INPUT
-        MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_PROP
-        MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_GENERAL
-        MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_GENERAL2
+
+    INTERFACE CALC_FFT_REPACK
+        MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_1_2
+        MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_2_1
+    ENDINTERFACE
+
+    INTERFACE CALC_FFT_IN_PLACE
+        MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_IN_PLACE_AS_IS
+        MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_IN_PLACE_PROLONGATED
     ENDINTERFACE
 
 
+    INTERFACE CALC_FFT_FOR_LARGE_ARRAY
+        MODULE PROCEDURE CALC_FFT_FOR_LARGE_ARRAY_2
+        MODULE PROCEDURE CALC_FFT_FOR_LARGE_ARRAY_3
+        MODULE PROCEDURE CALC_FFT_FOR_LARGE_ARRAY_AS_IS_2
+        MODULE PROCEDURE CALC_FFT_FOR_LARGE_ARRAY_AS_IS_3
+        MODULE PROCEDURE CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT
+        MODULE PROCEDURE CALC_FFT_FOR_LARGE_ARRAY_NO_LOCAL_DATA
+    ENDINTERFACE
 
     PUBLIC :: FFT_CALCULATOR_TYPE
     PUBLIC :: DISTRIBUTED_FFT_CALCULATOR_TYPE
-    PUBLIC :: CALC_FFT_DISTRIBUTED_INPUT
+
     PUBLIC :: CREATE_DISTRIBUTED_FFT_CALCULATOR
+
     PUBLIC :: CREATE_FFT_CALCULATOR
     PUBLIC :: CALC_FFT
     PUBLIC :: INIT_FFTW
     PUBLIC :: DELETE_FFT_CALCULATOR
-    PUBLIC :: TEST_FFT
     PUBLIC :: CALC_FFT_FOR_LARGE_ARRAY
+    PUBLIC :: CALC_FFT_REPACK
+    PUBLIC :: CALC_FFT_IN_PLACE
 CONTAINS
 
     SUBROUTINE INIT_FFTW()
@@ -82,36 +91,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE TEST_FFT()
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE) :: calc
-        INTEGER, PARAMETER:: Nf=5, Na=13, K=2
-        TYPE(MPI_STATE_TYPE) :: mpi
-        COMPLEX(DP), ALLOCATABLE :: F_in(:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: F_out(:,:,:)
-        INTEGER:: I
-        CALL INIT_MPI_STATE(mpi, MPI_COMM_WORLD)
-        calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Na, K,  Nf, mpi)
-        ALLOCATE(F_in(Na, 1 , calc%Ml))
-        ALLOCATE(F_out(Na, 1 , calc%Ml))
-        F_in=-17+mpi%me**2
-        F_in(1,1,:)=[(I, I=1, calc%Ml)]
-        F_in(2,1,:)=-[(I, I=1, calc%Ml)]
-        PRINT*, mpi%me, F_in(1,:,:)
-        CALL CALC_FFT_DISTRIBUTED_INPUT(1, 1, F_in, calc, FFT_FWD, SET_SYMM, F_out)
-        PRINT*, mpi%me, "#", (F_out(1,1,:))
-!        PRINT*, mpi%me, "#", (F_out(2,1,:))
-        !PRINT*, mpi%me, "||", (F_out(1,2,:))
-        CALL BARRIER(mpi)
-        PRINT*, "================ "
-        CALL BARRIER(mpi)
-        CALL CALC_FFT_DISTRIBUTED_INPUT(1, 1, F_out, calc, FFT_BWD, SET_SYMM, F_in)
 
-        PRINT*, mpi%me, F_in(1,:,:)
-   !     PRINT*, mpi%me, F_in(2,:,:)
-        CALL DELETE_FFT_CALCULATOR(calc%loc_calc)
-        calc%buff=>NULL()
-        calc%buff2=>NULL()
-    ENDSUBROUTINE
 
     FUNCTION CREATE_FFT_CALCULATOR_2(F) RESULT(RES)
         COMPLEX(DP), INTENT(IN) :: F(:,:)
@@ -136,7 +116,8 @@ CONTAINS
 
             CALL C_F_POINTER(RES%c_data, RES%F, [L, Nf])
             CALL C_F_POINTER(RES%c_work, RES%work, [L, Nf])
-
+        ELSE
+            ALLOCATE(RES%F(0,Nf), RES%work(0,Nf))
         ENDIF
         IF (L>0) THEN
             RES%plan(FFT_FWD)=CREATE_FFTW_PLAN_MANY_INTERLEAVED(&
@@ -171,357 +152,224 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION CREATE_DISTRIBUTED_FFT_CALCULATOR(Na, K,  Ma, mpi) RESULT(RES)
-        INTEGER, INTENT(IN) :: Na, Ma, K
+    FUNCTION CREATE_DISTRIBUTED_FFT_CALCULATOR(Na,  Nf, mpi) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na, Nf
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE) :: RES
         INTEGER :: II(2), loc_M, loc_N
         INTEGER (C_SIZE_T) :: loc_len
         RES%mpi=mpi
         RES%Nt=Na
-        RES%Mt=Ma
-        RES%K=K
-        II=GET_SUB_ARRAY_INDEXES(Ma, mpi%me, mpi%comm_size)    
-        loc_M=II(2)-II(1)+1
-        RES%Ml=loc_M
-        loc_len=loc_M*Na*K
-        II=GET_SUB_ARRAY_INDEXES(Na, mpi%me, mpi%comm_size)    
+
+        II=GET_SUB_ARRAY_INDEXES(Na, mpi)    
         loc_N=II(2)-II(1)+1
-        RES%Nl=loc_N
-        RES%loc_calc=CREATE_FFT_CALCULATOR_N(loc_N, Ma*K, loc_len)
-        CALL C_F_POINTER(RES%loc_calc%c_data, RES%buff, [loc_N, Ma, K])
-        CALL C_F_POINTER(RES%loc_calc%c_work, RES%buff2, [loc_N, K, Ma])
+        RES%loc_calc=CREATE_FFT_CALCULATOR_N(loc_N, Nf)
     ENDFUNCTION
 
-    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_GENERAL(F, calc, dir)
+
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_IN_PLACE_AS_IS(calc, dir, F)
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
-        COMPLEX(DP), INTENT(INOUT) :: F(calc%Nt, calc%K, calc%Ml)
+        COMPLEX(DP), INTENT(INOUT) :: F(:,:)
         INTEGER, INTENT(IN) :: dir
-        CALL CALC_FFT_DISTRIBUTED_INPUT_PROP(calc%K, calc%K, &
-            F, calc, dir, AS_IS)
+
+        IF (calc%loc_calc%L > 0) THEN
+            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F, calc%mpi, calc%loc_calc%F)
+
+            CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+
+            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi, F )
+        ELSE
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F,1), SIZE(F,2), F, calc%mpi)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F,1), SIZE(F,2), calc%mpi, F )
+        ENDIF
+
+
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_GENERAL2(F, calc, dir)
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_IN_PLACE_PROLONGATED(Nf_pack, calc,  dir, prolong_type ,   F)
+        INTEGER, INTENT(IN) ::Nf_pack
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
-        COMPLEX(DP), INTENT(INOUT) :: F(:, :)
+        INTEGER, INTENT(IN) :: prolong_type
+        COMPLEX(DP), INTENT(INOUT) :: F(:,:)
         INTEGER, INTENT(IN) :: dir
-        IF (calc%K==1 .AND. calc%Nt == SIZE(F,1) &
-            & .AND. calc%Ml == SIZE(F,2)) THEN
-            CALL CALC_FFT_DISTRIBUTED_INPUT_PROP(calc%K, calc%K, &
-                F, calc, dir, AS_IS)
-        ELSE
-            CALL FINALIZE_GEMMIE()
-            STOP "INCONSISTENSY IN INPUT FOR DISTRIBUTED FFT "
-        ENDIF
+        INTEGER :: I
+        COMPLEX(DP) :: tmp(calc%loc_calc%L), t
+        ASSOCIATE (Nf=>calc%loc_calc%Nf)
+            IF (calc%loc_calc%L > 0) THEN
+
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F, calc%mpi, calc%loc_calc%F(:,1:Nf_pack))
+
+                IF (Nf_pack==Nf/2) THEN
+                    calc%loc_calc%F(:, Nf/2+1)=C_ZERO 
+                ENDIF
+
+                DO I=Nf_pack+1, Nf
+                    calc%loc_calc%F(:,I)=calc%loc_calc%F(:, Nf-I+2)*prolong_type
+                ENDDO
+
+                CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+
+                IF (Nf_pack==Nf/2) THEN !In case of linear convolution
+
+                    tmp=calc%loc_calc%F(:, Nf/2+1)
+
+                    t=2*MODULO(Nf/2+1, 2)-C_ONE
+
+                    DO I=1, Nf/2
+                        calc%loc_calc%F(:,I)=calc%loc_calc%F(:,I)-t*tmp
+                        t=-t
+                    ENDDO
+
+                ENDIF
+
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F(:,1:Nf_pack), calc%mpi, F )
+            ELSE
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F,1), SIZE(F,2), F, calc%mpi)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F,1), SIZE(F,2), calc%mpi, F )
+            ENDIF
+
+        ENDASSOCIATE
+
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_PROP(Kin, Kout, F, calc, dir, prop, F_out)
-        INTEGER, INTENT(IN) :: Kin, Kout
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_1_2(Nf_pack, F_in, calc,  dir, add_zeros, F_out)
+        INTEGER, INTENT(IN) ::Nf_pack
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
-        COMPLEX(DP), INTENT(INOUT) :: F(calc%Nt, Kin, calc%Ml)
-        INTEGER, INTENT(IN) :: dir, prop
-        COMPLEX(DP), OPTIONAL, INTENT(INOUT) ::  F_out(calc%Nt, Kout, calc%Ml)
+        COMPLEX(DP), INTENT(IN) :: F_in(:,:)
+        INTEGER, INTENT(IN) :: dir
+        LOGICAL, INTENT(IN) :: add_zeros
+        COMPLEX(DP), INTENT(INOUT) :: F_out(:,:,:)
+
+        COMPLEX(DP) :: tmp(calc%loc_calc%L, 2, Nf_pack)
         INTEGER :: I
+        INTEGER :: N_out, M_out
+        N_out=SIZE(F_out,1)* SIZE(F_out,2)
+        M_out=SIZE(F_out,3)
+        
+        ASSOCIATE (Nf=>calc%loc_calc%Nf)
+            
+            IF (calc%loc_calc%L > 0) THEN
+                IF (add_zeros) THEN 
+                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F(:, 1:Nf_pack))
+                    DO I=Nf_pack+1, Nf
+                        calc%loc_calc%F(:, I)=C_ZERO
+                    ENDDO
+                ELSE
+                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
+                ENDIF
 
-        IF ( Kin == 1 .AND. Kout == 1 .AND. prop /= AS_IS ) THEN  !for IE KERNEL
+                CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
 
-            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(calc%Nt, calc%Ml, F, calc%mpi,&
-                calc%buff2, calc%Nl,&
-                calc%Mt, calc%buff)
+                tmp(:,1,1)=calc%loc_calc%F(:, 1)
+                tmp(:,2,1)=C_ZERO 
+                DO I=2, Nf_pack
+                    tmp(:, 1, I) = calc%loc_calc%F(:, I)
+                    tmp(:, 2, I) = calc%loc_calc%F(:, Nf-I+2)
+                ENDDO
 
-            CALL CALC_FFT_PROP(calc%loc_calc,  prop, dir)
-
-            IF ( .NOT. PRESENT(F_out)) THEN 
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(calc%Nl, calc%Mt, &
-                    calc%buff, calc%mpi,  calc%buff2,&
-                    calc%Nt, calc%Ml,  F )
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(tmp, calc%mpi,F_out )
             ELSE
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(calc%Nl, calc%Mt, &
-                    calc%buff, calc%mpi,  calc%buff2,&
-                    calc%Nt, calc%Ml,  F_out )
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F_in,1), SIZE(F_in,2), F_in, calc%mpi)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(N_out, M_out, calc%mpi, F_out )
             ENDIF
 
-        ELSEIF ( Kin == 1 .AND. Kout == 2 ) THEN ! FWD for E field
-
-            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(calc%Nt, calc%Ml, F, calc%mpi,&
-                calc%buff2, calc%Nl,&
-                calc%Mt, calc%buff)
-
-
-            CALL CALC_FFT_PROP(calc%loc_calc,  prop, dir)
-
-#ifndef pack_mult                                 
-            DO I=1, calc%Mt
-                calc%buff2(:, 1, I) = calc%buff(:, I, 1)
-                calc%buff2(:, 2, I) = calc%buff(:, I, 2)
-            ENDDO
-
-#else                                 
-
-            DO I=1, calc%Mt
-                calc%buff2(:,  1, I) = calc%buff(:,  I, 1)
-            ENDDO
-            calc%buff2(:, 2 , 1)=C_ZERO
-            DO I=2, calc%Mt
-                calc%buff2(:,  2, I) = calc%buff(:,  calc%Mt-I+2, 2)
-            ENDDO
-#endif
-            IF ( .NOT. PRESENT(F_out)) THEN 
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(calc%Nl*Kout, calc%Mt, &
-                    calc%buff2, calc%mpi, calc%buff,&
-                    calc%Nt, Kout*calc%Ml, F )
-            ELSE
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(calc%Nl*Kout, calc%Mt, &
-                    calc%buff2, calc%mpi, calc%buff,&
-                    calc%Nt, Kout*calc%Ml, F_out )
-            ENDIF
-        ELSEIF ( Kin == 2 .AND. Kout == 1 ) THEN ! BWD for E field
-
-
-            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(calc%Nt, Kin*calc%Ml, F, calc%mpi,&
-                calc%buff, calc%Nl*Kin, calc%Mt, &
-                calc%buff2)
-#ifndef pack_mult                                 
-            DO I=1, calc%Mt
-                calc%buff(:,  I, 1) = calc%buff2(:, 1,  I)
-                calc%buff(:,  I, 2) = calc%buff2(:, 2,  I)
-            ENDDO
-#else
-            DO I=1, calc%Mt
-                calc%buff(:,  I, 1) = calc%buff2(:,  1, I)
-            ENDDO
-            calc%buff(:, 1 , 2)=C_ZERO
-            DO I=2, calc%Mt
-                calc%buff(:,  calc%Mt-I+2, 2) = calc%buff2(:, 2, I)
-            ENDDO
-#endif
-            CALL CALC_FFT_PROP(calc%loc_calc,  prop, dir)
-
-            IF ( .NOT. PRESENT(F_out)) THEN 
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(calc%Nl, calc%Mt, &
-                    calc%buff, calc%mpi,  calc%buff2,&
-                    calc%Nt, calc%Ml,  F )
-            ELSE
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(calc%Nl, calc%Mt, &
-                    calc%buff, calc%mpi,  calc%buff2,&
-                    calc%Nt, calc%Ml,  F_out )
-            ENDIF
-
-        ELSEIF (Kin == Kout .AND. prop == AS_IS .AND. Kin == calc%K  ) THEN  ! More or less general case
-
-            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(calc%Nt, Kin*calc%Ml, F, calc%mpi,&
-                calc%buff2, calc%Nl,&
-                calc%loc_calc%Nf,  calc%buff)
-
-
-            CALL CALC_FFT_PROP(calc%loc_calc,  prop, dir)
-
-            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(calc%Nl, calc%loc_calc%Nf, &
-                calc%buff, calc%mpi, calc%buff2, &
-                calc%Nt, Kout*calc%Ml, F )
-
-        ENDIF
+        ENDASSOCIATE
 
     ENDSUBROUTINE
 
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_2_1(Nf_pack, F_in, calc,  dir, get_half, F_out)
+        INTEGER, INTENT(IN) ::Nf_pack
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        COMPLEX(DP), INTENT(IN) :: F_in(:,:,:)
+        INTEGER, INTENT(IN) :: dir
+        LOGICAL, INTENT(IN) :: get_half
+        COMPLEX(DP), INTENT(INOUT) :: F_out(:,:)
 
-    SUBROUTINE CALC_FFT_PROP(calc,  prop, dir)
-        TYPE(FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
-        INTEGER, INTENT(IN) :: prop, dir
-
+        COMPLEX(DP) :: tmp(calc%loc_calc%L, 2, Nf_pack)
         INTEGER :: I
-        COMPLEX(DP) :: tmp(calc%L), t
-        IF (calc%L<=0) RETURN 
-        SELECT CASE(prop)
-        CASE( SET_ZEROS)
-            DO I=calc%Nf/2+1, calc%Nf
-                calc%F(:, I)=C_ZERO
-            ENDDO
-            CALL CALC_FFT(calc, dir)
-            RETURN
-        CASE( SET_SYMM)
-            calc%F(:, calc%Nf/2+1)=C_ZERO
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=calc%F(:, calc%Nf-I+2)
-            ENDDO
-        CASE( SET_ASYM)
-            calc%F(:, calc%Nf/2+1)=C_ZERO
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=-calc%F(:, calc%Nf-I+2)
-            ENDDO
-        CASE (AS_IS)
-            CALL CALC_FFT(calc, dir)
-            RETURN
-        CASE DEFAULT
-            CALL FINALIZE_GEMMIE()
-            STOP 10
-        ENDSELECT
-        CALL fftw_execute_dft(calc%plan(dir), calc%F, calc%work)
-        tmp=calc%work(:, calc%Nf/2+1)
+        INTEGER :: N_in, M_in 
+        N_in=SIZE(F_in,1)*SIZE(F_in,2)
+        M_in=SIZE(F_in,3)
 
-        t=2*MODULO(calc%Nf/2+1, 2)-C_ONE
+        
+        ASSOCIATE (Nf=>calc%loc_calc%Nf)
+            IF (calc%loc_calc%L > 0) THEN
 
-        IF (dir==FFT_FWD) THEN
-            DO I=1, calc%Nf/2
-                calc%F(:,I)=calc%work(:,I)-t*tmp
-                t=-t
-            ENDDO
-        ELSE
-            DO I=1, calc%Nf/2
-                calc%F(:,I)=(calc%work(:,I)-t*tmp)/calc%Nf
-                t=-t
-            ENDDO
-        ENDIF
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, tmp)
 
+
+                DO I=2, Nf_pack
+                     calc%loc_calc%F(:, I)     = tmp(:, 1, I) 
+                     calc%loc_calc%F(:, Nf-I+2)= tmp(:, 2, I) 
+                ENDDO
+
+                calc%loc_calc%F(:, 1)=tmp(:,1,1)
+
+                CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+                IF (get_half) THEN
+                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F(:, 1:Nf_pack), calc%mpi, F_out )
+                ELSE
+                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi,F_out )
+                ENDIF
+            ELSE
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(N_in, M_in, F_in, calc%mpi)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
+            ENDIF
+
+        ENDASSOCIATE
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_FFT_PROP_IN_PLACE(F, calc,  prop, dir)
-        COMPLEX(DP), INTENT(INOUT) :: F(1:, 1:)
-        TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
-        INTEGER, INTENT(IN) :: prop, dir
-
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_ADD_ZEROS(F_in, calc,  dir,  F_out)
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        COMPLEX(DP), INTENT(IN) :: F_in(:,:)
+        INTEGER, INTENT(IN) :: dir
+        COMPLEX(DP), INTENT(INOUT) :: F_out(:,:)
         INTEGER :: I
-        COMPLEX(DP) :: tmp(calc%L), t
-
-        IF (calc%L<=0) RETURN 
-        DO I=1, calc%Nf/2
-            calc%F(:, I)=F(:, I)
-        ENDDO
-
-        SELECT CASE(prop)
-        CASE( SET_ZEROS)
-
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=C_ZERO
-            ENDDO
-
-
-        CASE( SET_SYMM)
-
-            calc%F(:, calc%Nf/2+1)=C_ZERO
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=calc%F(:, calc%Nf-I+2)
-            ENDDO
-
-        CASE( SET_ASYM)
-
-            calc%F(:, calc%Nf/2+1)=C_ZERO
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=-calc%F(:, calc%Nf-I+2)
-            ENDDO
-
-        CASE (AS_IS)
-
-            DO I=calc%Nf/2+1, calc%NF
-                calc%F(:, I)=F(:, I)
-            ENDDO
-
-        CASE DEFAULT
-            CALL FINALIZE_GEMMIE()
-            STOP 10
-        ENDSELECT
-
-        CALL fftw_execute_dft(calc%plan(dir), calc%F, calc%work)
-        IF (prop==AS_IS .OR. prop == SET_ZEROS) THEN
-            IF (dir==FFT_FWD) THEN
-                DO I=1, calc%Nf 
-                    F(:,I)=calc%work(:,I)
+        INTEGER :: N_out, M_out
+        N_out=SIZE(F_out,1)
+        M_out=SIZE(F_out,2)
+        
+        ASSOCIATE (Nf=>calc%loc_calc%Nf)
+            
+            IF (calc%loc_calc%L > 0) THEN
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F(:,1:Nf/2))
+                DO I=Nf/2, Nf
+                    calc%loc_calc%F(:, I)=C_ZERO
                 ENDDO
+                CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi, F_out )
             ELSE
-                DO I=1, calc%Nf 
-                    F(:,I)=calc%work(:,I)/calc%Nf
-                ENDDO
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F_in,1), SIZE(F_in,2), F_in, calc%mpi)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF
-        ELSE            
-            tmp=calc%work(:, calc%Nf/2+1)
-            t=C_ONE
-            IF (dir==FFT_FWD) THEN
-                DO I=1, calc%Nf/2
-                    F(:,I)=calc%work(:,I)-t*tmp
-                    t=-t
-                ENDDO
-            ELSE
-                DO I=1, calc%Nf/2
-                    F(:,I)=(calc%work(:,I)-t*tmp)/calc%Nf
-                    t=-t
-                ENDDO
-            ENDIF
-        ENDIF
+
+        ENDASSOCIATE
+
     ENDSUBROUTINE
-    SUBROUTINE CALC_FFT_PROP_OUT_PLACE(F, calc,  prop, dir, res)
-        COMPLEX(DP), INTENT(IN) :: F(1:, 1:)
-        TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
-        INTEGER, INTENT(IN) :: prop, dir
-        COMPLEX(DP), INTENT(OUT) :: res(1:, 1:)
 
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_GET_HALF(F_in, calc,  dir, F_out)
+        COMPLEX(DP), INTENT(IN) :: F_in(:,:)
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        INTEGER, INTENT(IN) :: dir
+        COMPLEX(DP), INTENT(INOUT) :: F_out(:,:)
         INTEGER :: I
-        COMPLEX(DP) :: tmp(calc%L), t
 
-        IF (calc%L<=0) RETURN 
-        DO I=1, calc%Nf/2
-            calc%F(:, I)=F(:, I)
-        ENDDO
+        ASSOCIATE (Nf=>calc%loc_calc%Nf)
+            IF (calc%loc_calc%L > 0) THEN
 
-        SELECT CASE(prop)
-        CASE( SET_ZEROS)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
 
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=C_ZERO
-            ENDDO
-
-
-        CASE( SET_SYMM)
-
-            calc%F(:, calc%Nf/2+1)=C_ZERO
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=calc%F(:, calc%Nf-I+2)
-            ENDDO
-
-        CASE( SET_ASYM)
-
-            calc%F(:, calc%Nf/2+1)=C_ZERO
-            DO I=calc%Nf/2+2, calc%Nf
-                calc%F(:, I)=-calc%F(:, calc%Nf-I+2)
-            ENDDO
-
-        CASE (AS_IS)
-
-            DO I=calc%Nf/2+1, calc%NF
-                calc%F(:, I)=F(:, I)
-            ENDDO
-
-        CASE DEFAULT
-            CALL FINALIZE_GEMMIE()
-            STOP 10
-        ENDSELECT
-
-        CALL fftw_execute_dft(calc%plan(dir), calc%F, calc%work)
-        IF (prop==AS_IS .OR. prop == SET_ZEROS) THEN
-            IF (dir==FFT_FWD) THEN
-                DO I=1, calc%Nf 
-                    res(:,I)=calc%work(:,I)
-                ENDDO
+                CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F(:, 1:Nf/2), calc%mpi, F_out )
             ELSE
-                DO I=1, calc%Nf 
-                    res(:,I)=calc%work(:,I)/calc%Nf
-                ENDDO
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F_in,1), SIZE(F_in,2), F_in, calc%mpi)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF
-        ELSE            
-            tmp=calc%work(:, calc%Nf/2+1)
-            t=C_ONE
-            IF (dir==FFT_FWD) THEN
-                DO I=1, calc%Nf/2
-                    res(:,I)=calc%work(:,I)-t*tmp
-                    t=-t
-                ENDDO
-            ELSE
-                DO I=1, calc%Nf/2
-                    res(:,I)=(calc%work(:,I)-t*tmp)/calc%Nf
-                    t=-t
-                ENDDO
-            ENDIF
-        ENDIF
+
+        ENDASSOCIATE
+
     ENDSUBROUTINE
 
 
@@ -585,30 +433,90 @@ CONTAINS
         CALL CALC_FFT(F, calc, dir, res)
     ENDSUBROUTINE   
 
-    SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY(Na, calc, dir, prop, A) 
-        INTEGER, INTENT(IN) ::Na
+    SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_2(calc, dir, prolong_type, A) 
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
-        INTEGER, INTENT(IN) :: dir, prop!ONLY AS_IS, SET_SYMM, SET_ASYM
-        COMPLEX(DP), INTENT(INOUT) :: A(Na, calc%Ml)
-        COMPLEX(DP) :: TMP(calc%Nt, calc%Ml)
-        INTEGER:: I, J, L
+        INTEGER, INTENT(IN) :: dir, prolong_type
+        COMPLEX(DP), INTENT(INOUT) :: A(:, :)
+        INTEGER  :: Na, Nf_loc
+        Na=SIZE(A,1)
+        Nf_loc=SIZE(A,2)
+        CALL CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, prolong_type, A) 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_3(calc, dir, prolong_type, A) 
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        INTEGER, INTENT(IN) :: dir, prolong_type
+        COMPLEX(DP), INTENT(INOUT) :: A(:, :, :)
+        INTEGER  :: Na, Nf_loc
+        Na=SIZE(A,1)*SIZE(A,2)
+        Nf_loc=SIZE(A,3)
+        CALL CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, prolong_type, A) 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_AS_IS_2(calc, dir, A) 
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        INTEGER, INTENT(IN) :: dir
+        COMPLEX(DP), INTENT(INOUT) :: A(:, :)
+        INTEGER  :: Na, Nf_loc
+        Na=SIZE(A,1)
+        Nf_loc=SIZE(A,2)
+        CALL CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, AS_IS, A) 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_AS_IS_3(calc, dir, A) 
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        INTEGER, INTENT(IN) :: dir
+        COMPLEX(DP), INTENT(INOUT) :: A(:, :, :)
+        INTEGER  :: Na, Nf_loc
+        Na=SIZE(A,1)*SIZE(A,2)
+        Nf_loc=SIZE(A,3)
+        CALL CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, AS_IS, A) 
+    ENDSUBROUTINE
+    
+
+    SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, prolong_type, A) 
+        INTEGER, INTENT(IN) :: Na, Nf_loc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        INTEGER, INTENT(IN) :: dir, prolong_type
+        COMPLEX(DP), INTENT(INOUT) :: A(Na, Nf_loc)
+        COMPLEX(DP) :: TMP(calc%Nt, SIZE(A,2))
+        INTEGER:: I, J, L, Nf_pack(1)
         TMP=C_ZERO
+        Nf_pack(1)=Nf_loc
+        CALL GET_ARRAY_SUM(Nf_pack, calc%mpi%comm)
         L=MIN(Na, calc%Nt)
         I=1
         DO WHILE (L>0)
-            DO J=1, calc%Ml
+            DO J=1, Nf_loc
                 TMP(1:L, J)=A(I:I+L-1, J)
             ENDDO
 
-            CALL CALC_FFT_DISTRIBUTED_INPUT_PROP(1, 1, TMP, calc, dir, prop)
+            CALL CALC_FFT_IN_PLACE(Nf_pack(1), calc, dir, prolong_type, TMP)
 
-            DO J=1, calc%Ml
+            DO J=1, Nf_loc
                 A(I:I+L-1, J)=TMP(1:L, J)
             ENDDO
 
             I=I+L
             L=MIN(Na-I-1, calc%Nt)
 
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_NO_LOCAL_DATA(Na, calc, dir, prolong_type) 
+        INTEGER, INTENT(IN) :: Na
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        INTEGER, INTENT(IN) :: dir, prolong_type
+        INTEGER:: I, J, L, Nf_pack(1)
+        COMPLEX(DP) :: TMP(0,0)
+        Nf_pack(1)=0
+        CALL GET_ARRAY_SUM(Nf_pack, calc%mpi%comm)
+        L=MIN(Na, calc%Nt)
+        I=1
+        DO WHILE (L>0)
+            CALL CALC_FFT_IN_PLACE(Nf_pack(1), calc, dir, prolong_type, TMP)
+            I=I+L
+            L=MIN(Na-I-1, calc%Nt)
         ENDDO
     ENDSUBROUTINE
 
