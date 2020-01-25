@@ -1,5 +1,3 @@
-! Copyright (c) 2012 Joseph A. Levin
-!
 ! Permission is hereby granted, free of charge, to any person obtaining a copy of this
 ! software and associated documentation files (the "Software"), to deal in the Software
 ! without restriction, including without limitation the rights to use, copy, modify, merge,
@@ -30,7 +28,6 @@
 ! 3)Building without any warnings in case of -Wall -Wextra -Wpedantic
 ! Modified on August 15, 2019
 
-! TODO: Eliminate type(fson_string) by using character(len=:),allocatable
 
 module fson
     use iso_c_binding
@@ -66,10 +63,11 @@ contains
     ! FSON PARSE
     !
     function fson_parse(file_name, opened_unit, str) result(p)
-        type(fson_value), pointer :: p
         integer, optional, intent(inout) :: opened_unit
         character(len = *), optional, intent(in) :: file_name
         character(len = *), optional, intent(in) :: str
+        type(fson_value), pointer :: p
+
         character(len=:),allocatable :: strBuffer
         integer :: u,err
         character ::c
@@ -77,6 +75,7 @@ contains
         ! init the pointer to null
         nullify(p)
         allocate(character(len=1)::strBuffer)
+        if (.not. associated (error_stop)) error_stop=>fson_error_stop
         ! select the file unit to use
         if (present(opened_unit)) then
                 if (present(file_name)) call error_stop("What should I processed unit or file:"&
@@ -153,7 +152,7 @@ contains
             case ('"')
                 ! string                                      
                 value % value_type = TYPE_STRING
-                value % value_string => parse_string(u, str)
+                value % value_string = parse_string(u, str)
             case ("t")
                 !true
                 value % value_type = TYPE_LOGICAL
@@ -203,7 +202,7 @@ contains
             return
         else if ('"' == c) then
             pair => fson_value_create()
-            pair % name => parse_string(u, str)
+            pair % name = parse_string(u, str)
         else
             call error_stop("Expecting string: '"//c//"'",u)
         end if
@@ -288,12 +287,12 @@ contains
     function parse_string(u, str) result(string)
         integer, intent(in) :: u
         character(*), intent(inout) :: str
-        type(fson_string), pointer :: string
+        type(fson_string) :: string
 
         logical :: eof, escape
         character :: c
 
-        string => fson_string_create()
+        string = fson_string_create()
         escape = .false.
 
         do

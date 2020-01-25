@@ -27,6 +27,7 @@ PROGRAM TEST
     INTEGER(MPI_CTL_KIND):: me
     TYPE(MPI_STATE_TYPE):: mpi
     REAL(DP), ALLOCATABLE:: siga(:,:,:)
+    PROCEDURE(call_error_stop), POINTER :: err_stop
     CALL INITIALIZE_MPI(me)
 
 
@@ -37,7 +38,7 @@ PROGRAM TEST
     CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG,.FALSE.)
 #endif
 
-
+    err_stop=>GEMMIE_ERR_STOP
 
     CALL PRINT_BUILD_DATA(__TIME__//" "//__DATE__, &
         &COMPILER_VERSION(), &
@@ -45,6 +46,7 @@ PROGRAM TEST
         trim(__FILE__))
 
     CALL GET_COMMAND_ARGUMENT(1, input_file)
+    CALL SET_ERROR_STOP_FUNC(err_stop)
     input_data => fson_parse(trim(input_file))
 
 

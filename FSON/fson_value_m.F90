@@ -29,7 +29,6 @@
 ! 3)Building without any warnings in case of -Wall -Wextra -Wpedantic
 ! Modified on August 15, 2019
 
-! TODO: Eliminate type(fson_string) by using character(len=:),allocatable
 module fson_value_m
 
     use fson_string_m
@@ -62,13 +61,13 @@ module fson_value_m
     ! FSON VALUE
     !
     type fson_value
-        type(fson_string), pointer :: name => null()
+        type(fson_string) :: name 
         integer :: value_type = TYPE_UNKNOWN
         logical :: value_logical
         integer(c_intmax_t) :: value_integer
         real(qp) :: value_real
         integer, private :: count = 0
-        type(fson_string), pointer :: value_string => null()
+        type(fson_string) :: value_string 
         type(fson_value), pointer :: next => null()
         type(fson_value), pointer :: parent => null()
         type(fson_value), pointer :: children => null()
@@ -85,6 +84,19 @@ module fson_value_m
         module procedure get_by_name_string
     end interface fson_value_get
 
+    abstract interface
+
+        subroutine call_error_stop(msg,u)
+            character(len=*), intent(in)  :: msg
+            integer, optional, intent(in) :: u
+        endsubroutine
+    endinterface
+        
+
+    character(len=:),allocatable :: current_file
+    procedure(call_error_stop),  pointer :: error_stop=>null()
+    public :: error_stop, fson_error_stop, call_error_stop
+    public :: set_current_file, set_error_stop_func
 contains
 
     !
@@ -118,15 +130,9 @@ contains
 
       if (associated(this)) then
 
-         if(associated(this % name)) then
-            call fson_string_destroy(this % name)
-            nullify (this % name)
-         end if
+          call fson_string_destroy(this % name)
 
-         if(associated(this % value_string)) then
-            call fson_string_destroy(this % value_string)
-            nullify (this % value_string)
-         end if
+          call fson_string_destroy(this % value_string)
 
          if(associated(this % children)) then
             do while (this % count > 0)
@@ -214,10 +220,10 @@ contains
         
         type(fson_value), pointer ::  p
 
-        type(fson_string), pointer :: string
+        type(fson_string) :: string
         
         ! convert the char array into a string
-        string => fson_string_create(name)
+        string = fson_string_create(name)
         
         p => get_by_name_string(this, string)
 
@@ -230,7 +236,7 @@ contains
     !
     function get_by_name_string(this, name) result(p)
         type(fson_value), pointer,  intent(in) :: this
-        type(fson_string), pointer, intent(in) :: name
+        type(fson_string),  intent(in) :: name
 
         type(fson_value), pointer ::  p, p_tmp
 
@@ -364,4 +370,46 @@ contains
         end select
     end subroutine fson_value_write
 
+    subroutine fson_error_stop(msg,u)
+        use  iso_fortran_env, only: error_unit
+        character(len=*),intent(in)::msg
+        integer,optional,intent(in)::u
+        integer::err
+        character(len=1024)::fname
+        if (present(u)) then
+            if (u>0) then
+                inquire(unit=u, name=fname,iostat=err)
+                if (err==0) then
+                    write(error_unit,*) "ERROR in FSON in file "&
+                        &//trim(fname)//" : "
+                    write(error_unit,*)  msg
+                    close(u)
+                else
+                    write(error_unit,*) "ERROR in FSON"
+                    write(error_unit,*)  msg
+                    write(error_unit,*)  "FILE NAME AND UNIT ARE UNKNOWN"
+                endif
+            else
+                write(error_unit,*) "ERROR in FSON: ", msg
+            endif
+        elseif (allocated(current_file)) then
+            write(error_unit,*) "ERROR in FSON in file "//trim(current_file)//" : "
+            write(error_unit,*)  msg
+        else 
+            write(error_unit,*) "ERROR in FSON: ", msg
+        endif
+
+        stop 1 
+    end subroutine
+
+    subroutine set_current_file(fname)
+        character(len=*),intent(in)::fname
+        if (allocated(current_file)) deallocate(current_file)
+        current_file=trim(fname)
+    end subroutine set_current_file
+
+    subroutine set_error_stop_func(stop_func)
+        procedure(call_error_stop), pointer, intent(in) :: stop_func
+        error_stop=>stop_func
+    endsubroutine
 end module fson_value_m

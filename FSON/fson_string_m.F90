@@ -67,13 +67,11 @@ contains
     !
     function fson_string_create(chars) result(new)
         character(len=*), optional, intent(in) :: chars
-        type(fson_string), pointer :: new
+        type(fson_string)  :: new
 
-        allocate(new)
         allocate(character(len=BLOCK_SIZE)::new%string)
         new%buff_len=BLOCK_SIZE
         new%str_len=0      
-        new%string=""  
         ! append chars if available
         if(present(chars)) then
             call append_chars(new, chars)
@@ -86,15 +84,10 @@ contains
     !
     subroutine fson_string_destroy(this)
 
-      type(fson_string), pointer, intent(inout) :: this
+      type(fson_string),  intent(inout) :: this
 
-      if (associated(this)) then
 
          if (allocated(this%string)) deallocate(this%string)   
-         deallocate(this)
-         nullify (this)
-
-      end if
 
     end subroutine fson_string_destroy
 
@@ -118,12 +111,11 @@ contains
     ! APPEND_CHARS
     !
     subroutine append_chars(str, c)
-        type(fson_string), pointer, intent(in) :: str
+        type(fson_string),  intent(inout) :: str
         character (len = *), intent(in) :: c
         character (len=:) , allocatable ::tmp
         integer :: length
         length = len(c)
-
         if (str%str_len+length <str%buff_len) then
             str%string(str%str_len+1:str%str_len+length)=c
             str%str_len=str%str_len+length
@@ -147,7 +139,7 @@ contains
     ! COPY CHARS
     !
     subroutine copy_chars(this, to)
-        type(fson_string), pointer :: this
+        type(fson_string)  :: this
         character(len = :), allocatable, intent(inout) :: to
         
         if (allocated(to)) deallocate(to)
@@ -243,14 +235,12 @@ contains
     ! EQUALS STRING
     !
     logical function equals_string(this, other) result(equals)
-        type(fson_string), pointer, intent(in) :: this, other
+        type(fson_string), intent(in) :: this, other
         equals = .false.
 
-        if (associated(this) .and. associated(other)) then
-            equals= this%string(1:this%str_len) == other%string(1:other%str_len)
-        endif
-        
-        
+        equals= this%string(1:this%str_len) == other%string(1:other%str_len)
+
+
     end function equals_string
 
 end module fson_string_m

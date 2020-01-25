@@ -84,7 +84,8 @@ MODULE LOGGER_MODULE
 
     PUBLIC :: INITTIMER
     PUBLIC :: LOGGER_SUBROUTINE, LOGGER, EXTREME_LOGGER, LOGGER_ERROR
-    PUBLIC :: INITILIZE_LOGGER, FINALIZE_LOGGER 
+    PUBLIC :: INITILIZE_LOGGER, FINALIZE_LOGGER
+    PUBLIC :: ERR_MSG_ABOUT_FILE 
     PUBLIC :: PRINT_CALC_NUMBER, PRINT_LOCAL_STORAGE_SIZE
     PUBLIC :: PRINT_BUILD_DATA
 CONTAINS
@@ -313,5 +314,32 @@ CONTAINS
                     RES(1:I-1)=fopt(1:I-1)
                     RES(I:)=trim(fopt(I+N-1:))
                 ENDFUNCTION
+        ENDSUBROUTINE
+
+        SUBROUTINE ERR_MSG_ABOUT_FILE(msg, U)
+            CHARACTER(len=*), INTENT(IN) :: msg
+            INTEGER, OPTIONAL, INTENT(IN) :: U
+            INTEGER::ERR
+            CHARACTER(LEN=1024)::fname
+            IF (PRESENT(U)) THEN
+                IF (U>0) THEN
+                    INQUIRE(UNIT=U, NAME=FNAME,IOSTAT=ERR)
+                    IF (ERR==0) THEN
+                        CALL LOGGER_ERROR("ERROR in FSON in file "//trim(fname))
+                        CALL LOGGER_ERROR(msg)
+                        CLOSE(U)
+                    ELSE
+                        CALL LOGGER_ERROR("ERROR in FSON ")
+                        CALL LOGGER_ERROR(msg)
+                        CALL LOGGER_ERROR( "FILE NAME AND UNIT ARE UNKNOWN")
+                    ENDIF
+                ELSE
+                    CALL LOGGER_ERROR("ERROR in FSON ")
+                    CALL LOGGER_ERROR(msg)
+                    CALL LOGGER_ERROR( "FILE NAME AND UNIT ARE UNKNOWN")
+                ENDIF
+            ELSE
+                CALL LOGGER_ERROR(msg)
+            ENDIF
         ENDSUBROUTINE
 END MODULE
