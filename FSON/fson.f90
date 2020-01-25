@@ -299,28 +299,28 @@ contains
         do
             c = pop_char(u, str, eof = eof, skip_ws = .false., allow_eol=.false.)
             if (eof) then
-               call error_stop("Expecting end of string",u)
+                call error_stop("Expecting end of string",u)
             else if (escape) then
-                    if (c == '"' .or. c== '\') then
-                              call fson_string_append(string,c)
-                    elseif ( c=='u' .or. c=='U') then
-                                call error_stop("Explicit unicode codes are not supported",u)
-                      else
-                               call error_stop('Unsupported escape combination: \'//c&
-                                     &//'. Only \\ and \" are supported ',u)
-                      endif
-              escape = .false.
-      elseif (iachar(c)<31) then
-              call error_stop('Invalid string: control characters from&
-                              & U+0000 through U+001F must be escaped')
-      else
-               if (c == '\') then
-                  escape = .true.
-               else if (c == '"') then
-                  exit
-               else
-                  call fson_string_append(string,c)
-               end if
+                if (c == '"' .or. c== '\') then
+                    call fson_string_append(string,c)
+                elseif ( c=='u' .or. c=='U') then
+                    call error_stop("Explicit unicode codes are not supported",u)
+                else
+                    call error_stop('Unsupported escape combination: \'//c&
+                        &//'. Only \\ and \" are supported ',u)
+                endif
+                escape = .false.
+            elseif (iachar(c)<31) then
+                call error_stop('Invalid string: control characters from&
+                    & U+0000 through U+001F must be escaped')
+            else
+                if (c == '\') then
+                    escape = .true.
+                else if (c == '"') then
+                    exit
+                else
+                    call fson_string_append(string,c)
+                end if
             end if
         end do
     end function parse_string

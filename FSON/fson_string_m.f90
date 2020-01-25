@@ -28,7 +28,6 @@
 ! 3)Building without any warnings in case of -Wall -Wextra -Wpedantic
 ! Modified on August 15, 2019
 
-! TODO: Eliminate type(fson_string) by using character(len=:),allocatable
 
 module fson_string_m
     implicit none
@@ -40,10 +39,9 @@ module fson_string_m
 
     integer, parameter :: BLOCK_SIZE = 32
 
-    type fson_string
-        character (len = BLOCK_SIZE) :: chars
-        integer :: index = 0
-        type(fson_string), pointer :: next => null()
+    type :: fson_string
+        integer :: buff_len=-1, str_len=-1
+        character(len=:), allocatable :: string
     end type fson_string
 
     interface fson_string_append
@@ -68,12 +66,14 @@ contains
     ! FSON STRING CREATE
     !
     function fson_string_create(chars) result(new)
-        character(len=*), optional :: chars
+        character(len=*), optional, intent(in) :: chars
         type(fson_string), pointer :: new
 
-        nullify(new)
         allocate(new)
-        
+        allocate(character(len=BLOCK_SIZE)::new%string)
+        new%buff_len=BLOCK_SIZE
+        new%str_len=0      
+        new%string=""  
         ! append chars if available
         if(present(chars)) then
             call append_chars(new, chars)
@@ -82,19 +82,15 @@ contains
     end function fson_string_create
     
     !
-    ! FSON STRING CREATE
+    ! FSON STRING DESTROY
     !
-    recursive subroutine fson_string_destroy(this)
+    subroutine fson_string_destroy(this)
 
-      implicit none
-      type(fson_string), pointer :: this
+      type(fson_string), pointer, intent(inout) :: this
 
       if (associated(this)) then
 
-         if(associated(this % next)) then
-            call fson_string_destroy(this % next)
-         end if
-
+         if (allocated(this%string)) deallocate(this%string)   
          deallocate(this)
          nullify (this)
 
@@ -102,36 +98,18 @@ contains
 
     end subroutine fson_string_destroy
 
-    !
-    ! ALLOCATE BLOCK
-    !
-    subroutine allocate_block(this)
-
-      implicit none
-      type(fson_string), pointer :: this
-      type(fson_string), pointer :: new
-
-      if (.not.associated(this % next)) then
-         nullify(new)
-         allocate(new)
-         this % next => new
-      end if
-
-    end subroutine allocate_block
 
 
     !
     ! APPEND_STRING
     !
     subroutine append_string(str1, str2)
-        type(fson_string), pointer :: str1, str2
-        integer length, i
+        type(fson_string), pointer, intent(in) :: str1, str2
 
-        length = string_length(str2)
-
-        do i = 1, length
-            call append_char(str1, get_char_at(str2, i))
-        end do
+        if (associated(str2)) then
+            if (allocated(str2%string)) call append_chars(str1,&
+                str2%string(1:str2%str_len))
+        endif
 
 
     end subroutine append_string
@@ -140,38 +118,30 @@ contains
     ! APPEND_CHARS
     !
     subroutine append_chars(str, c)
-        type(fson_string), pointer :: str
+        type(fson_string), pointer, intent(in) :: str
         character (len = *), intent(in) :: c
-        integer length, i
-
+        character (len=:) , allocatable ::tmp
+        integer :: length
         length = len(c)
 
-        do i = 1, length
-            call append_char(str, c(i:i))
-        end do
+        if (str%str_len+length <str%buff_len) then
+            str%string(str%str_len+1:str%str_len+length)=c
+            str%str_len=str%str_len+length
+        else
+            ALLOCATE(character(len=str%str_len+length) :: tmp)
+            tmp(1:str%str_len)=str%string(1:str%str_len)
+            tmp(str%str_len+1:str%str_len+length)=c
+            DEALLOCATE(str%string)
+            str%buff_len=MAX(2*str%buff_len, str%buff_len+length+BLOCK_SIZE)
 
-
+            ALLOCATE(character(len=str%buff_len) ::str%string)
+            str%str_len=str%str_len+length
+            str%string(1:str%str_len)=tmp
+            
+        endif
     end subroutine append_chars
 
     !
-    ! APPEND_CHAR
-    !
-    recursive subroutine append_char(str, c)
-        type(fson_string), pointer :: str
-        character, intent(in) :: c
-
-        if (str % index .GE. BLOCK_SIZE) then
-            !set down the chain
-            call allocate_block(str)
-            call append_char(str % next, c)
-
-        else
-            ! set local
-            str % index = str % index + 1
-            str % chars(str % index:str % index) = c
-        end if
-
-    end subroutine append_char
 
     !
     ! COPY CHARS
@@ -179,32 +149,26 @@ contains
     subroutine copy_chars(this, to)
         type(fson_string), pointer :: this
         character(len = :), allocatable, intent(inout) :: to
-        integer :: length, i
         
         if (allocated(to)) deallocate(to)
-        length = string_length(this)
-        allocate(character(len=length)::to)
+        allocate(character(len=this%str_len)::to)
 
-        do i = 1, length
-            to(i:i) = get_char_at(this, i)
-        end do
-
+        to=this%string(1:this%str_len)
 
     end subroutine copy_chars
 
     function convert2string(this) result(to)
         type(fson_string), pointer,intent(in) :: this
         character(len = :), allocatable  :: to
-        integer :: length, i
+        integer :: length
         
         length = string_length(this)
         allocate(character(len=length)::to)
 
-        do i = 1, length
-            to(i:i) = get_char_at(this, i)
-        end do
+        allocate(character(len=this%str_len)::to)
 
 
+        to=this%string(1:this%str_len)
       end function convert2string
 
     function convert4output(this) result(to)
@@ -240,33 +204,26 @@ contains
     !
     ! CLEAR
     !
-    recursive subroutine string_clear(this)
-        type(fson_string), pointer :: this
-
-        if (associated(this % next)) then
-            call string_clear(this % next)
-            deallocate(this % next)
-            nullify (this % next)
-        end if
-
-        this % index = 0
+    subroutine string_clear(this)
+        type(fson_string), pointer, intent(in) :: this
+        this%buff_len=-1
+        this%str_len=-1
+        deallocate(this%string)
 
     end subroutine string_clear
 
     !
     ! SIZE    
     !
-    recursive integer function string_length(str) result(count)
-        type(fson_string), pointer :: str
+    integer function string_length(str) result(res)
+        type(fson_string), pointer, intent(in) :: str
         if ( .not. associated (str) ) then
-                count=0
+                res=0
                 return
         endif
-        count = str % index
+        res = str%str_len
 
-        if (str % index == BLOCK_SIZE .AND. associated(str % next)) then
-            count = count + string_length(str % next)
-        end if
+!        end if
 
     end function string_length
 
@@ -274,15 +231,11 @@ contains
     !
     ! GET CHAR AT
     !
-    recursive character function get_char_at(this, i) result(c)
-        type(fson_string), pointer :: this
+    character function get_char_at(this, i) result(c)
+        type(fson_string), pointer, intent(in) :: this
         integer, intent(in) :: i
 
-        if (i .LE. this % index) then
-            c = this % chars(i:i)
-        else
-            c = get_char_at(this % next, i - this % index)
-        end if
+        c = this % string(i:i)
 
     end function get_char_at
 
@@ -290,26 +243,13 @@ contains
     ! EQUALS STRING
     !
     logical function equals_string(this, other) result(equals)
-        type(fson_string), pointer :: this, other
-        integer :: i
+        type(fson_string), pointer, intent(in) :: this, other
         equals = .false.
+
+        if (associated(this) .and. associated(other)) then
+            equals= this%string(1:this%str_len) == other%string(1:other%str_len)
+        endif
         
-        if(fson_string_length(this) .ne. fson_string_length(other)) then
-            equals = .false.
-            return
-        else if(fson_string_length(this) == 0) then
-            equals = .true.
-            return
-        end if
-        
-        do i=1, fson_string_length(this)
-            if(get_char_at(this, i) .ne. get_char_at(other, i)) then
-                equals = .false.
-                return
-            end if
-        end do
-        
-        equals = .true.
         
     end function equals_string
 

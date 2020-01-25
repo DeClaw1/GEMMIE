@@ -185,7 +185,6 @@ contains
     !
     integer function fson_value_count(this) result(count)
         type(fson_value), pointer :: this
-
         count = this % count
 
     end function
