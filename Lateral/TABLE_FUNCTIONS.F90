@@ -203,12 +203,10 @@ CONTAINS
         CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
 
         IF (ALLOCATED(TMP_Y1)) THEN 
-            K=MINLOC(ABS(TABLE%Y0-TABLE%Y1(0)),1)
-            IF (TABLE%Y0(K)>TABLE%Y1(0)) K=K-1
+            K=MINLOC(DIM(TABLE%Y1(0),TABLE%Y0),1)-2
             TABLE%Y1(-COMBINER_LEN:-1)=TABLE%Y0(K-COMBINER_LEN+1:K)
-
-            K=MINLOC(ABS(TABLE%Y0-TABLE%Y2(0)),1)
-            IF (TABLE%Y0(K)>TABLE%Y2(0)) K=K-1
+            
+            K=MINLOC(DIM(TABLE%Y2(0),TABLE%Y0),1)-2
             TABLE%Y2(-COMBINER_LEN:-1)=TABLE%Y0(K-COMBINER_LEN+1:K)
         ENDIF
 
@@ -252,6 +250,8 @@ CONTAINS
             ALLOCATE(TABLE%C_Y2(1 : N, 0 : MAX_ORDER_Y12, TABLE%N_int2(1):TABLE%N_int2(2)))
             DO I=TABLE%N_int1(1), TABLE%N_int1(2)
                 TABLE%C_Y1(:, 0 : MAX_ORDER_Y12, I )=PROCESS_LEG_POLS_TYPE2(TABLE%Y1(I),TABLE%Y1(I+1),N, MAX_ORDER_Y12)
+                IF (TABLE%Y1(I)>TABLE%Y1(I+1)) THEN
+                ENDIF
             ENDDO
 
             DO I=TABLE%N_int2(1), TABLE%N_int2(2)

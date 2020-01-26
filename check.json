@@ -40,17 +40,17 @@
 
     "Anomaly":{
         "Globe":false,   
-        "Nphi"      : 180,
+        "Nphi"      : 90,
         "Ntheta"    : 4,
         "Nr"        : 1,
-        "dphi"      : 1,
+        "dphi"      : 2,
         "Thetas"        : [90, 91, 92, 93, 94],
-        "Thetas1"        : [1],
+        "Thetas1"        : [2],
         "rdepths0"   :[  
             1000.000000000000000,
 		   2000.0	
         ],
-        "rdepths": [0, 1000],
+        "rdepths": [0, 10],
         "Conductivity": "test_global.dat" 
     }
     ,
