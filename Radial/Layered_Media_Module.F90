@@ -207,6 +207,39 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE ADD_LAYER_TO_DOMAIN(r, Domain_shape, bkg, New_domain, New_bkg) 
+        REAL(DP), INTENT(IN) :: r
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+        TYPE(BACKGROUND_TYPE),  INTENT(OUT) :: New_bkg
+       
+        New_bkg=bkg
+        New_domain=Domain_shape
+
+        CALL MERGE_RAD_GRIDS([r], Domain_shape%r, New_domain%r)
+        New_domain%Nr=SIZE(New_domain%r)-1
+
+        CALL ADD_TO_BKG(New_domain, New_Bkg)
+        CALL SET_BKG_INDEXES(New_bkg, New_domain)
+    ENDSUBROUTINE
+
+    SUBROUTINE MERGE_TWO_DOMAINS(Domain_1, Domain_2, bkg, New_domain, New_bkg) 
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_1, Domain_2
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+        TYPE(BACKGROUND_TYPE),  INTENT(OUT) :: New_bkg
+       
+        New_bkg=bkg
+        New_domain=Domain_1
+
+        CALL MERGE_RAD_GRIDS(Domain_1%r, Domain_2%r, New_domain%r)
+        New_domain%Nr=SIZE(New_domain%r)-1
+
+        CALL ADD_TO_BKG(New_domain, New_Bkg)
+        CALL SET_BKG_INDEXES(New_bkg, New_domain)
+    ENDSUBROUTINE
+
 
     FUNCTION CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  Nterms) RESULT(Domain)
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape

@@ -7,11 +7,8 @@ MODULE  OPERATORS_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
-    USE EXPAND_GREEN_SCALARS_MODULE, ONLY: SINGULARITY_GPP_COEFFS=>EXPAND_LOG_COS2,&
-        ASSYMP_COS_EXPAND
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
-    USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
     USE IO_UTILITIES
     USE FFT_Module
@@ -178,12 +175,9 @@ CONTAINS
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
-        INTEGER:: Ir_s, Ir_r
+        INTEGER:: Ir_s !, Ir_r
         INTEGER::N_sc_loc(2)
-        COMPLEX(DP):: G_A1(4), G_A2(9), G_A(5), G_ARR_1(0:1), G_ARR_2(0:3)
-        PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
-        REAL(DP) :: s
-
+        TYPE(ASSYMP_CORRECTORS_TYPE) :: A_CORR 
         ASSOCIATE(bkg=>IE_OP%bkg, Anomaly=>IE_OP%Anomaly, Nterms=>IE_OP%Nterms, mpi=>IE_OP%mpi)
             IF (PRESENT(siga)) THEN
                 CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
@@ -200,52 +194,59 @@ CONTAINS
             IE_OP%rad_op = CREATE_RADIAL_DOMAIN(Anomaly, bkg, mpi,  Nterms)
             N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
 
-            G_A=C_ZERO
-            G_A1=C_ZERO
-            G_A2=C_ZERO
-
-            CALL LOGGER("SERIES CALCULATION STARTED")
             DO Ir_s=1, Anomaly%Nr
                 IE_OP%sigb(Ir_s)=IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%c_sigma
                 IE_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
                 IE_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer))
-                DO Ir_r=1, Ir_s
-                    IF (Ir_s == Ir_r) THEN 
-                        IE_OP%SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, IE_OP%rad_op%Layers(Ir_r),&
-                            N_sc_loc, IE_OP%Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2)
-                        s=IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%s
-                        CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
+            ENDDO
+
+            CALL LOGGER("SERIES CALCULATION STARTED")
+            DO Ir_s=1, Anomaly%Nr
+                IE_OP%SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, IE_OP%rad_op%Layers(Ir_s),&
+                    N_sc_loc, IE_OP%Nterms, A_CORR)
+                CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
 #ifdef dump_series
-                        CALL DUMP_SERIES(IE_OP)
+                CALL DUMP_SERIES(IE_OP)
 #endif
 
-                        CALL LOGGER("SERIES ARE DONE")
-                        CALL TRANSFORM_SERIES_MATCH(IE_OP, Ir_s, Ir_r, s,  G_A1, G_A2, G_ARR_1, G_ARR_2)
-                    ELSE
-                        G_A=C_ZERO
-                        s=-R_ONE
-                    ENDIF
+                CALL LOGGER("SERIES ARE DONE")
+                CALL TRANSFORM_SERIES_MATCH(IE_OP, Ir_s, Ir_s,  A_CORR)
 
 #ifdef dump_scalar
 
-                    IF (IE_OP%mpi%me==0) THEN 
-                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
-                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
-                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
-                        CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
-                    ENDIF
-                    CALL FINALIZE_GEMMIE()
+                IF (IE_OP%mpi%me==0) THEN 
+                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
+                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
+                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
+                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
+                ENDIF
+                CALL FINALIZE_GEMMIE()
 
-                    STOP
+                STOP
 #endif
 
+#ifdef many_layers
+                CALCULATE FIELD AT BOUNDRAIES (Ir_s)
+                DO Ir_r=1, Ir_s
+                    CALCULATE SERIES
+                CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
+
+                CALL TRANSFORM_SERIES_ ? (IE_OP, Ir_s, Ir_s,  A_CORR)
                 ENDDO
+
+                DO Ir_r=Ir_s+1, Anomaly%Nr
+                    CALCUALTE SCALARS (Ir_s, Ir_r)
+                    CALCULATE SERIES
+                    CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
+
+                    CALL TRANSFORM_SERIES_ ? (IE_OP, Ir_s, Ir_s,  A_CORR)
+                ENDDO
+#endif
             ENDDO
 
             CALL LOGGER("SCALARS ARE OBTAINED")
 #define test_fft
-#define int
-#ifdef int
+
             CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(IE_OP%anomaly%Nr,&
                 IE_OP%GRID_LAT,&
                 IE_OP%INT_GRID_LAT,&
@@ -254,7 +255,7 @@ CONTAINS
                 IE_OP%G_lin, IE_OP%G_sq&
                 )
             CALL LOGGER("INTEGRATION IS DONE")
-#endif
+
 #ifdef test_fft
  !           CALL TEST_FFT_A2A(IE_OP)
             CALL DUMP_BEFORE_AFTER_FFT(IE_OP)
@@ -315,37 +316,21 @@ CONTAINS
     ENDSUBROUTINE
 #endif
 
-    SUBROUTINE TRANSFORM_SERIES_MATCH(IE_OP, Ir1, Ir2, s, G_A1, G_A2, G_ARR_1, G_ARR_2)
+    SUBROUTINE TRANSFORM_SERIES_MATCH(IE_OP, Ir1, Ir2,  A_CORR)
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
         INTEGER, INTENT(IN) :: Ir1, Ir2
-        REAL(DP), INTENT(IN) :: s 
-        COMPLEX(DP), INTENT(IN) :: G_A1(4), G_A2(9),  G_ARR_1(0:1), G_ARR_2(0:3)
-        COMPLEX(DP) ::  G_A(IE_LP:IE_RR), B1(0:3), B2(4), B3(3)
+        TYPE(ASSYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
+        COMPLEX(DP) ::  G_A(IE_LP:IE_RR)
         INTEGER :: L1, L2
-        PROCEDURE(ASSYMP_COS_EXPAND), POINTER :: COEFFS_GPP=>SINGULARITY_GPP_COEFFS
-
-        G_A(1:4)=G_A1+G_A2(1:4)
-
-        B1=G_ARR_2
-        B1(0:1)=B1(0:1)+G_ARR_1
-        B1=B1/PI4
-
-        G_A=G_A/PI4
-
-        B2=G_ARR_2/PI4
 
 
-        B3=G_A2(5:7)
-        B3(1)=B3(1)+G_A1(IE_LR)
+        IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:3)=A_CORR%G_LR
+        IE_OP%GR_TABLE%TF(IE_LR)%s=A_CORR%s
 
-        IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:3)=B3/PI4
-        IE_OP%GR_TABLE%TF(IE_LR)%s=s
+        IE_OP%GR_TABLE%TF(IE_RR)%CORR_MULT2(1:3)=A_CORR%G_RR
+        IE_OP%GR_TABLE%TF(IE_RR)%s=A_CORR%s
 
-        IE_OP%GR_TABLE%TF(IE_RR)%CORR_MULT2(1:3)=B1(1:3)
-        IE_OP%GR_TABLE%TF(IE_RR)%s=s
-        G_A(IE_RR)=B1(0)
-
-
+        G_A=A_CORR%G_A
 
 
         L1=Ir1+(Ir2*(Ir2-1))/2
@@ -356,11 +341,11 @@ CONTAINS
 
         CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LP),&
             IE_OP%GR_TABLE, IE_LP, L1,  IE_LP_LAT_F, IE_OP%mpi,&
-            G_A(IE_LP), COEFFS_GPP)
+            G_A(IE_LP))
 
         CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_LR),&
             IE_OP%GR_TABLE, IE_LR, L2, IE_LR_LAT_F, IE_OP%mpi,&
-            G_A(IE_LR), COEFFS_GPP)
+            G_A(IE_LR))
 
         CALL SERIES_TO_TABLE_FUNC(IE_OP%SC_COEFFS(:,IE_RR),&
             IE_OP%GR_TABLE, IE_RR, L1,  IE_RR_F, IE_OP%mpi,&

@@ -14,7 +14,12 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
     PRIVATE
 
-
+    TYPE :: ASSYMP_CORRECTORS_TYPE
+        COMPLEX(DP) :: G_A(IE_LP:IE_RR)=C_ZERO
+        COMPLEX(DP) :: G_LR(3)=C_ZERO
+        COMPLEX(DP) :: G_RR(3)=C_ZERO
+        REAL(DP) :: s =-R_ONE
+    ENDTYPE
 
 
 
@@ -26,17 +31,18 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     PUBLIC:: G_IE_RR_SINGULAR_ASSYMPTOTIC
 
     PUBLIC :: DOUBLE_RADIAL_INTEGRATE_MATCH
+    PUBLIC :: ASSYMP_CORRECTORS_TYPE
 CONTAINS
 
-    FUNCTION DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, Layer, N, Nterms, G_A1, G_ARR_1, G_A2, G_ARR_2) RESULT(RES)
+    FUNCTION DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, Layer, N, Nterms, A_CORR) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
-        COMPLEX(DP), INTENT(OUT) :: G_A1(IE_LP : IE_RR)
-        COMPLEX(DP), INTENT(OUT) :: G_ARR_1(2)
-        COMPLEX(DP), INTENT(INOUT) :: G_A2(IE_LP : IE_RR + 5)
-        COMPLEX(DP), INTENT(INOUT) :: G_ARR_2(0:3)
-
+        TYPE(ASSYMP_CORRECTORS_TYPE ), INTENT(OUT):: A_CORR
+        COMPLEX(DP) :: G_A1(IE_LP : IE_RR)
+        COMPLEX(DP) :: G_ARR_1(2)
+        COMPLEX(DP)  :: G_A2(7)
+        COMPLEX(DP)  :: G_ARR_2(0:3)
         COMPLEX(DP)::RES(1:Nterms, IE_LP : IE_RR)
         G_A2=C_ZERO
         G_ARR_2=C_ZERO
@@ -44,9 +50,33 @@ CONTAINS
         G_ARR_1=C_ZERO
         RES=INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, G_A1, G_ARR_1) 
         RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, G_ARR_2)
+        A_CORR=PREPARE_ASSYMP_CORRECTORS(G_A1, G_A2, G_ARR_1, G_ARR_2)
+        A_CORR%s=Layer%Spherical_Layer%s
     ENDFUNCTION
 
+    FUNCTION PREPARE_ASSYMP_CORRECTORS(G_A1, G_A2, G_ARR_1, G_ARR_2) RESULT(RES)
+        COMPLEX(DP), INTENT(IN) :: G_A1(4), G_A2(7),  G_ARR_1(0:1), G_ARR_2(0:3)
+        TYPE(ASSYMP_CORRECTORS_TYPE ):: RES
+        COMPLEX(DP) ::   B1(0:3), B2(4), B3(3)
 
+        RES%G_A=(G_A1+G_A2(1:4))/PI4
+
+        B1=G_ARR_2
+        B1(0:1)=B1(0:1)+G_ARR_1
+        
+        B1=B1/PI4
+
+
+        B2=G_ARR_2/PI4
+
+
+        B3=G_A2(5:7)
+        B3(1)=B3(1)+G_A1(IE_LR)
+        
+        RES%G_LR=B3/PI4
+        RES%G_RR=B1(1:3)
+        RES%G_A(IE_RR)=B1(0)
+    ENDFUNCTION
 
     FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, A, ARR) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
@@ -113,7 +143,7 @@ CONTAINS
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
-        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(IE_LP:IE_RR+5)
+        COMPLEX(DP), INTENT(INOUT), OPTIONAL :: A(IE_LP:IE_RR+3)
         COMPLEX(DP), INTENT(INOUT), OPTIONAL :: ARR(0:3)
         COMPLEX(DP)::RES(1:Nterms, 4)
         COMPLEX(DP):: a_bkg(2), b_bkg(2), A0(4, 5, N(1) : N(2))
@@ -146,7 +176,7 @@ CONTAINS
                 A(IE_RR) =  G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0)
 #ifndef remove_only_pow
                 A(IE_RR+1 : IE_RR+3) = G_LR_SMOOTH_ASSYMPTOTIC_MULT(r,s,sigma3)
-                A(IE_RR+4 : IE_RR+5) = G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r,s,sigma3)
+              ! A(IE_RR+4 : IE_RR+5) = G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r,s,sigma3)
                 ARR= G_IE_RR_SMOOTH_ASSYMPTOTIC_MULT(r, s, sigma3 )
 #else
                 ARR=C_ZERO
@@ -166,7 +196,6 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: A(4, 5)
         COMPLEX(DP)::RES(4)
 
-        COMPLEX(DP)::Q(0:3)
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
         COMPLEX(DP)::W, K_bkg(2), W0
         INTEGER, PARAMETER :: modes(4)=[2,1,2,2]
@@ -425,16 +454,6 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    FUNCTION G_LR_SMOOTH_ASSYMPTOTIC_MULT2(r, s, sigma) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma(3)
-        COMPLEX(DP)::RES(2)
-        COMPLEX(DP)::a1, b1 
-        a1=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
-        b1=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
-        RES(1)=a1 
-        RES(2)=b1 
-    ENDFUNCTION
 
 
 END MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE

@@ -304,7 +304,7 @@ CONTAINS
 
 
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, Irr, F_IND, mpi,  A,  CORR_FUNC_COEFFS)
+    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, Irr, F_IND, mpi,  A)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
@@ -312,7 +312,6 @@ CONTAINS
         INTEGER,INTENT(IN)::F_IND(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), OPTIONAL,INTENT(IN)::A
-        PROCEDURE(ASSYMP_COS_EXPAND), POINTER,INTENT(IN), OPTIONAL::CORR_FUNC_COEFFS
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
         INTEGER::I, J,  NF
 
@@ -365,7 +364,7 @@ CONTAINS
                     ENDIF 
                     GR_TABLE%TF(Itf)%F_cos1(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
                 ENDDO
-            CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi)
+                CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi)
             ENDIF
 
 
@@ -429,7 +428,7 @@ CONTAINS
             RES=C_ZERO
             SELECT CASE (Itf) 
             CASE(IE_LP)
-                CS=A*CORR_FUNC_COEFFS(Y(1), Y(2), M_order)
+                CS=A*EXPAND_LOG_COS2(Y(1), Y(2), M_order)
                 RES = CS
             CASE (IE_LR)
                 TMP=EXPAND_LOG_MANY(Y(1), Y(2), GR_TABLE%TF(Itf)%s, 3, 3)
