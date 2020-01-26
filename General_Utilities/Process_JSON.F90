@@ -1,0 +1,65 @@
+MODULE PROCESS_JSON
+    USE FSON
+    USE FSON_VALUE_M, ONLY: FSON_VALUE_COUNT, FSON_VALUE_GET,&
+        & CALL_ERROR_STOP, SET_ERROR_STOP_FUNC
+    USE LOGGER_MODULE
+    USE MPI_UTILITIES_MODULE
+    IMPLICIT NONE
+    PRIVATE
+    CHARACTER(len=:), ALLOCATABLE, PROTECTED :: json_fname
+    PUBLIC :: PARSE_JSON, UNSET_JSON_FNAME
+    PUBLIC :: FSON_VALUE,  FSON_VALUE_COUNT, FSON_VALUE_GET, FSON_GET
+CONTAINS
+
+    FUNCTION PARSE_JSON(fname) RESULT(RES)
+        CHARACTER(LEN=*),INTENT(IN)::fname
+        TYPE(FSON_VALUE), POINTER:: res
+        CALL SET_JSON_FNAME(fname)
+        res=>fson_parse(fname)
+    ENDFUNCTION
+
+    SUBROUTINE ERR_STOP_IN_JSON(msg, U)
+        CHARACTER(len=*), INTENT(IN) :: msg
+        INTEGER, OPTIONAL, INTENT(IN) :: U
+        INTEGER::ERR
+        CHARACTER(LEN=1024)::fname
+        IF (PRESENT(U)) THEN
+            IF (U>0) THEN
+                INQUIRE(UNIT=U, NAME=FNAME,IOSTAT=ERR)
+                IF (ERR==0) THEN
+                    CALL LOGGER_ERROR("In file "//trim(fname)//trim(msg))
+                    CLOSE(U)
+                ELSE
+                    CALL LOGGER_ERROR("In FSON: "//trim(msg))
+                    CALL LOGGER_ERROR( "FILE NAME AND UNIT ARE UNKNOWN")
+                ENDIF
+            ELSE
+                CALL LOGGER_ERROR("ERROR in FSON "//trim(msg))
+            ENDIF
+        ELSEIF (allocated(json_fname)) THEN
+            CALL LOGGER_ERROR("In file "//trim(json_fname)//" : "//trim(msg))
+        ELSE
+            CALL LOGGER_ERROR(msg)
+        ENDIF
+        CALL FINALIZE_GEMMIE()
+        STOP  6
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_JSON_FNAME(fname)
+        CHARACTER(LEN=*),INTENT(IN)::fname
+        IF (ALLOCATED(json_fname)) DEALLOCATE(json_fname)
+        ALLOCATE(CHARACTER(LEN=LEN_TRIM(fname))::json_fname)
+        json_fname=TRIM(fname)
+        CALL SET_JSON_STOP_FUNC()
+    ENDSUBROUTINE 
+
+    SUBROUTINE SET_JSON_STOP_FUNC()
+        PROCEDURE(call_error_stop), POINTER :: err_stop
+        err_stop=>ERR_STOP_IN_JSON
+        CALL SET_ERROR_STOP_FUNC(err_stop)
+    ENDSUBROUTINE
+
+    SUBROUTINE UNSET_JSON_FNAME()
+        IF (ALLOCATED(json_fname)) DEALLOCATE(json_fname)
+    ENDSUBROUTINE
+ENDMODULE

@@ -59,25 +59,6 @@ module fson_path_m
         module procedure get_array_1d_char
     end interface fson_path_get
 
-    abstract interface
-
-        subroutine array_callback_1d(element, i, count)
-            use fson_value_m
-            implicit none
-            type(fson_value), pointer,intent(in) :: element
-            integer, intent(in) :: i        ! index
-            integer, intent(in) :: count    ! size of array
-        end subroutine array_callback_1d
-
-        subroutine array_callback_2d(element, i1, i2, count1, count2)
-            use fson_value_m
-            implicit none
-            type(fson_value), pointer,intent(in) :: element
-            integer, intent(in) :: i1, i2
-            integer, intent(in) :: count1, count2
-        end subroutine array_callback_2d
-
-    endinterface
 
 contains
     !
