@@ -73,16 +73,7 @@ PROGRAM TEST
 
     CALL PRINT_IE_FOR_CMP(IE_OP)
 #ifdef dump_tensor
-    IF (IE_OP%anomaly%Globe) THEN
-        IF (IE_OP%mpi%me == 0) THEN 
-            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TT, :), "G_THETA_THETA_T88.bin")
-            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PP, :), "G_PHI_PHI_T88.bin")
-            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TP, :), "G_THETA_PHI_T88.bin")
-            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_TR, :), "G_THETA_R_T88.bin")
-            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_PR, :), "G_PHI_R_T88.bin")
-            CALL DUMP_ARRAY_COMPLEX([180, 180, 180], IE_OP%G(1, 1, :,:, E_RR, :), "G_R_R_T88.bin")
-        ENDIF
-    ENDIF
+    CALL DUMP_TENSOR_COMPONENT(IE_OP, E_TT, "G_THETA_THETA_NO_FFT.bin")
 #endif
 
     CALL LOGGER("MAALI")    

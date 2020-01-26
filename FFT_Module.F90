@@ -11,9 +11,9 @@ MODULE  FFT_Module
     INTEGER, PARAMETER, PUBLIC :: FFT_FWD=1!FFTW_FORWARD
     INTEGER, PARAMETER, PUBLIC :: FFT_BWD=2!FFTW_BACKWARD
 
-    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_PAT=IOR(FFTW_PATIENT,FFTW_DESTROY_INPUT )
-    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_MEA=IOR(FFTW_MEASURE,FFTW_DESTROY_INPUT )
-    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_CTL=FFT_MEA
+    INTEGER(KIND(FFTW_PATIENT)), PARAMETER  :: FFT_PAT=IOR(FFTW_PATIENT,FFTW_DESTROY_INPUT )
+    INTEGER(KIND(FFTW_PATIENT)), PARAMETER  :: FFT_MEA=IOR(FFTW_MEASURE,FFTW_DESTROY_INPUT )
+    INTEGER(KIND(FFTW_PATIENT)), PARAMETER  :: FFT_CTL=FFT_PAT! FFT_MEA
 
     INTEGER, PARAMETER, PUBLIC :: SET_ZEROS=0
     INTEGER, PARAMETER, PUBLIC :: SET_SYMM=1
@@ -195,6 +195,7 @@ CONTAINS
         INTEGER :: I
         COMPLEX(DP) :: tmp(calc%loc_calc%L), t
         ASSOCIATE (Nf=>calc%loc_calc%Nf)
+
             IF (calc%loc_calc%L > 0) THEN
 
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F, calc%mpi, calc%loc_calc%F(:,1:Nf_pack))
@@ -206,9 +207,7 @@ CONTAINS
                 DO I=Nf_pack+1, Nf
                     calc%loc_calc%F(:,I)=calc%loc_calc%F(:, Nf-I+2)*prolong_type
                 ENDDO
-
                 CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
-
                 IF (Nf_pack==Nf/2) THEN !In case of linear convolution
 
                     tmp=calc%loc_calc%F(:, Nf/2+1)
@@ -219,7 +218,6 @@ CONTAINS
                         calc%loc_calc%F(:,I)=calc%loc_calc%F(:,I)-t*tmp
                         t=-t
                     ENDDO
-
                 ENDIF
 
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F(:,1:Nf_pack), calc%mpi, F )
@@ -498,8 +496,8 @@ CONTAINS
             ENDDO
 
             I=I+L
-            L=MIN(Na-I-1, calc%Nt)
-
+            L=MIN(Na-I+1, calc%Nt)
+            
         ENDDO
     ENDSUBROUTINE
 

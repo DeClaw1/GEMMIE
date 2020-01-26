@@ -463,7 +463,7 @@ CONTAINS
         COMPLEX(DP)::v3(NN),v4(NN)
         U=OPEN_FOR_WRITE(".",fname)
         x1=GR_TABLE%TABLE%Y0(1)
-        x2=GR_TABLE%TABLE%MAX_X
+        x2=R_ONE!GR_TABLE%TABLE%MAX_X
 
         s=(x2-x1)/NN
         x=[(x1+s*I, I=0, NN-1)]
@@ -655,9 +655,8 @@ CONTAINS
     FUNCTION GET_FIRST_NODE(s, dtheta, dphi) RESULT(RES)
         REAL(DP),INTENT(IN)::s,dtheta,dphi
         REAL(DP)::RES
-        RES=1d-10*MIN(dtheta/DEG2RAD(R_ONE),&
+        RES=1e-10_DP*MIN(dtheta/DEG2RAD(R_ONE),&
             &dphi/DEG2RAD(R_ONE),s/1.5696e-4_DP)
-
     ENDFUNCTION
 
 

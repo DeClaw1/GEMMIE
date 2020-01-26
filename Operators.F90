@@ -67,7 +67,7 @@ MODULE  OPERATORS_MODULE
     PUBLIC :: BARRIER 
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
 
-    PUBLIC :: PRINT_IE_FOR_CMP
+    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
 !#define dump_series
@@ -78,7 +78,7 @@ CONTAINS
         INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
         TYPE (OPERATOR_A2A), INTENT(OUT) :: IE_OP
         REAL(DP)::s
-        INTEGER :: Nr, Nphi, Nt
+        INTEGER :: Nr, Nphi, Nt, len_fft
         INTEGER :: I
         INTEGER :: N_q, Ng_r_max, Ng_s_max, NN
         INTEGER :: LEN_NR(4)
@@ -94,8 +94,10 @@ CONTAINS
         N_q=SIZE(cpt%Ns)  
         IF (Anomaly%GLOBE) THEN
             Nphi=Anomaly%Nphi/2+1
+            len_fft=Anomaly%Nphi
         ELSE
             Nphi=Anomaly%Nphi
+            len_fft=2*Anomaly%Nphi
         ENDIF
         IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(anomaly%dphi,anomaly%thetas,Nphi)
         Nt=IE_OP%GRID_LAT%Ntheta
@@ -164,7 +166,7 @@ CONTAINS
             IE_OP%G_sq=C_ZERO
         ENDIF
 
-        IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, Nphi, IE_OP%mpi)
+        IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(Nr*Nt*3, len_fft, IE_OP%mpi)
 #endif
     ENDSUBROUTINE
 
@@ -241,6 +243,9 @@ CONTAINS
             ENDDO
 
             CALL LOGGER("SCALARS ARE OBTAINED")
+#define test_fft
+#define int
+#ifdef int
             CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE_MPI(IE_OP%anomaly%Nr,&
                 IE_OP%GRID_LAT,&
                 IE_OP%INT_GRID_LAT,&
@@ -249,10 +254,14 @@ CONTAINS
                 IE_OP%G_lin, IE_OP%G_sq&
                 )
             CALL LOGGER("INTEGRATION IS DONE")
+#endif
+#ifdef test_fft
+ !           CALL TEST_FFT_A2A(IE_OP)
+            CALL DUMP_BEFORE_AFTER_FFT(IE_OP)
+#endif
+!            CALL CALC_FFT_A2A(IE_OP)
 
-            CALL CALC_FFT_A2A(IE_OP)
-
-            CALL LOGGER("FFT IS DONE")
+!            CALL LOGGER("FFT IS DONE")
             CALL BARRIER(IE_OP)
 #define gather_g
 #ifdef gather_g
@@ -381,7 +390,7 @@ CONTAINS
                 IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP)) 
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_PP))
+                IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_lin(:,:,P_E_RR))
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
                 IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_TP)) 
@@ -390,7 +399,7 @@ CONTAINS
                 IE_OP%FFT_calc, FFT_FWD, SET_SYMM, IE_op%G_sq(:,:,:,P_E_TR))
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_PR)) 
+                IE_OP%FFT_calc, FFT_FWD, SET_ASYM, IE_op%G_sq(:,:,:,P_E_PR))
         ELSE
             N2=IE_OP%Ns**2
             CALL CALC_FFT_FOR_LARGE_ARRAY(IE_OP%L, &
@@ -413,6 +422,19 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE TEST_FFT_A2A(IE_OP)
+        TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
+        IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
+            IE_op%G_lin(:,:,P_E_TT)=C_ONE
+
+            IE_op%G_lin(:,:,P_E_PP)=C_ONE
+
+            IE_op%G_lin(:,:,P_E_RR)=C_ONE
+            
+            IE_op%G_sq=C_ONE
+        ENDIF
+    ENDSUBROUTINE
+
 
     SUBROUTINE GATHER_TENSOR(IE_OP)
         TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
@@ -432,6 +454,7 @@ CONTAINS
         CALL GATHER_ARRAY(G2(:,:,:,2), IE_OP%mpi)
         CALL GATHER_ARRAY(G2(:,:,:,3), IE_OP%mpi)
 
+        IF (ALLOCATED(IE_OP%G)) DEALLOCATE(IE_OP%G)
         ALLOCATE(IE_OP%G(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Nr,&
             IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta, 6, IE_OP%GRID_LAT%Nphi))
 
@@ -491,6 +514,7 @@ CONTAINS
             v_mult=IE_OP%sq_v_r(1)**2*IE_OP%sq_v_lat(Itheta1)**2/&
                 IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
                 IE_OP%rad_op%Layers(1)%Spherical_Layer%s
+
             Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
 
             PRINT*, "=======================MATCH======================="
@@ -538,5 +562,99 @@ CONTAINS
             ENDIF
         ENDIF
     ENDSUBROUTINE
+    SUBROUTINE DUMP_TENSOR_COMPONENT(IE_OP, I_cmp, fname)
+        TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        CHARACTER(len=*), INTENT(IN):: fname
+        IF (IE_OP%mpi%me == 0) THEN 
+            CALL DUMP_ARRAY_COMPLEX([IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,&
+                & IE_OP%GRID_LAT%Nphi], IE_OP%G(1, 1, :,:, I_cmp, :), fname)
+        ENDIF
+    ENDSUBROUTINE
 
+
+    SUBROUTINE DUMP_BEFORE_AFTER_FFT(IE_OP)
+        TYPE (OPERATOR_A2A), INTENT(INOUT) :: IE_OP
+
+        CALL PRINT_IE_FOR_CMP2(IE_OP, 1)
+        CALL SLEEP(1)
+        CALL BARRIER(IE_OP)
+        CALL PRINT_IE_FOR_CMP2(IE_OP, 20)
+        CALL SLEEP(1)
+        CALL BARRIER(IE_OP)
+        CALL PRINT_IE_FOR_CMP2(IE_OP, IE_OP%GRID_LAT%Nphi)
+        CALL SLEEP(1)
+        CALL BARRIER(IE_OP)
+        CALL PRINT_IE_FOR_CMP2(IE_OP, IE_OP%GRID_LAT%Nphi-1)
+
+        CALL SLEEP(1)
+        CALL BARRIER(IE_OP)
+        CALL GATHER_TENSOR(IE_OP)
+
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_TT, "G_THETA_THETA_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_PP, "G_PHI_PHI_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_RR, "G_R_R_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_TP, "G_THETA_PHI_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_TR, "G_THETA_R_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_PR, "G_PHI_R_NO_FFT.bin")
+                                          
+        CALL CALC_FFT_A2A(IE_OP)
+
+        CALL PRINT_IE_FOR_CMP2(IE_OP, 1)
+        CALL PRINT_IE_FOR_CMP2(IE_OP, 20)
+        CALL PRINT_IE_FOR_CMP2(IE_OP, IE_OP%GRID_LAT%Nphi)
+
+        CALL LOGGER("FFT IS DONE")
+        CALL GATHER_TENSOR(IE_OP)
+
+        
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_TT, "G_THETA_THETA_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_PP, "G_PHI_PHI_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_RR, "G_R_R_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_TP, "G_THETA_PHI_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_TR, "G_THETA_R_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(IE_OP, E_PR, "G_PHI_R_FFT.bin")
+        
+        CALL LOGGER("DUMP FFT BEFORE AFTER IS DONE")
+        CALL FINALIZE_GEMMIE()
+        STOP 
+    ENDSUBROUTINE
+    SUBROUTINE PRINT_IE_FOR_CMP2(IE_OP, Iphi)
+        TYPE (OPERATOR_A2A), INTENT(IN) :: IE_OP
+        INTEGER, INTENT(IN) :: Iphi
+        REAL(DP) :: v_mult
+        INTEGER :: Itheta1, Itheta2
+        IF (AT_THIS_PROC(Iphi, IE_OP%GRID_LAT%Nphi_loc)) THEN
+            
+            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
+                Itheta1=IE_OP%GRID_LAT%Ntheta/2
+            ELSE
+                Itheta1=1
+            ENDIF
+            v_mult=1
+            Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
+
+            PRINT*, "=======================AT Iphi=", Iphi
+            PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2, Iphi ,P_E_TT)
+            PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, Iphi ,P_E_PP)
+            PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, Iphi ,P_E_RR)
+            PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1,  Iphi ,P_E_TP)
+            PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1,  Iphi ,P_E_TR)
+            PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1,  Iphi ,P_E_PR)
+            PRINT*, "=====================   ========================="
+#ifdef ttt
+            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
+                Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
+                PRINT*, "======================= NEXT THETA======================="
+                PRINT*, "G_TT:",   IE_OP%G_lin(Itheta2,1 ,P_E_TT)/v_mult
+                PRINT*, "G_PP:",   IE_OP%G_lin(Itheta2, 1 ,P_E_PP)/v_mult
+                PRINT*, "G_RR:",   IE_OP%G_lin(Itheta2, 1 ,P_E_RR)/v_mult
+                PRINT*, "G_TP:",   IE_OP%G_sq(Itheta1, Itheta1+1,  1 ,P_E_TP)/v_mult
+                PRINT*, "G_TR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  1 ,P_E_TR)/v_mult
+                PRINT*, "G_PR:",   IE_OP%G_sq(Itheta1, Itheta1+1,  1 ,P_E_PR)/v_mult
+                PRINT*, "=====================   ========================="
+            ENDIF
+#endif
+        ENDIF
+    ENDSUBROUTINE
 END MODULE  OPERATORS_MODULE
