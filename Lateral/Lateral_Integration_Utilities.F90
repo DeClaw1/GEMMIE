@@ -15,7 +15,7 @@ IMPLICIT NONE
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
         INTEGER::Nphi_loc(2)=[1, -1]
-        INTEGER :: Ntheta2
+        INTEGER :: Ntheta2=-1
         INTEGER :: Nphi_loc_max=-1
         REAL(DP) :: Dphi=-1
         REAL(DP), ALLOCATABLE :: Dtheta(:) !Ntheta
@@ -83,6 +83,7 @@ CONTAINS
         N=SIZE(thetas)-1
         RES%Nphi=Nphi
         RES%Ntheta=N
+        RES%Ntheta2=(N*(N+1))/2
         RES%dphi=dphi
         ALLOCATE(RES%thetas(0:N))
         RES%thetas=thetas

@@ -33,7 +33,7 @@ MODULE  MAPPERS_MODULE
         REAL(DP):: g(2)
         REAL(DP):: lg(2)
         REAL(DP):: X_CHANGE = X_CHANGE
-        REAL(DP):: max_x,  max_y
+        REAL(DP):: max_x
         REAL(DP):: min_y1, max_y12
         REAL(DP):: min_x0, min_y0
         REAL(DP):: min_step_y1=-R_ONE

@@ -5,7 +5,7 @@ MODULE SLAE_SOLVER
     USE SEQ_FGMRES
     USE CTL_TYPES
     USE LOGGER_MODULE
-    USE OPERATORS_MODULE
+    USE A2A_OPERATOR_MODULE
     USE APPLY_OPERATOR_A2A_MODULE
     USE MPI_UTILITIES_MODULE 
     IMPLICIT NONE
@@ -17,36 +17,36 @@ MODULE SLAE_SOLVER
 
 CONTAINS
 
-    SUBROUTINE Solve_IE(IE_OP, fgmres_ctl, E_bkg, E_sol, E0)
-        TYPE(Operator_A2A),INTENT(INOUT) :: IE_OP
+    SUBROUTINE Solve_IE(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
+        TYPE(OPERATOR_D2D_MATCH),INTENT(INOUT) :: A2A_OP
         TYPE (FGMRES_CTL_TYPE),INTENT(IN)::fgmres_ctl
         COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:)
         COMPLEX(DP), INTENT(INOUT) :: E_sol(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E0(:,:,:,:)
-        COMPLEX(DP) ::  E_guess(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 3, &
-                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
-        COMPLEX(DP) ::  E_rhs(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 3, &
-                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+        COMPLEX(DP) ::  E_guess(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP) ::  E_rhs(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
 
         CALL LOGGER('IE solving starts')
 
-        CALL PREPARE_RHS(IE_OP, E_bkg, E_rhs)
+        CALL PREPARE_RHS(A2A_OP, E_bkg, E_rhs)
 
         IF (ALLOCATED(E0)) THEN
-            CALL PREPARE_E_GUESS(IE_OP, E0, E_GUESS)
+            CALL PREPARE_E_GUESS(A2A_OP, E0, E_GUESS)
         ELSE
             E_guess=E_sol
         ENDIF
 
-        CALL RUN_FGMRES(ie_op, fgmres_ctl, E_rhs, E_guess, E_sol)
+        CALL RUN_FGMRES(A2A_OP, fgmres_ctl, E_rhs, E_guess, E_sol)
 
-        CALL FINALIZE_SOLUTION(IE_OP, E_sol)
+        CALL FINALIZE_SOLUTION(A2A_OP, E_sol)
 
         CALL LOGGER('Solving has been finished')
     END SUBROUTINE
 
-    SUBROUTINE RUN_FGMRES(ie_op,fgmres_ctl, E_rhs, E_guess, E_sol)
-        TYPE(Operator_A2A), TARGET, INTENT(INOUT)::ie_op
+    SUBROUTINE RUN_FGMRES(A2A_OP,fgmres_ctl, E_rhs, E_guess, E_sol)
+        TYPE(Operator_D2D_MATCH), TARGET, INTENT(INOUT)::A2A_OP
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         COMPLEX(DP), INTENT(IN)::E_guess(:,:,:,:)
         COMPLEX(DP), INTENT(IN) ::  E_rhs(:,:,:,:)
@@ -83,7 +83,7 @@ CONTAINS
         WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
         CALL LOGGER(message)
 
-        pA=>IE_OP
+        pA=>A2A_OP
         CALL SET_OPERATORS(seq_solver,Apply,MANYDP,informMe, pA)
         CALL SET_DP_INSTANCE(seq_solver,pA)
 
@@ -94,14 +94,14 @@ CONTAINS
         SELECT CASE (info%stat) 
         CASE(CONVERGED)
             WRITE(message,info_fmt) 'GFGMRES converged in', info%Iterations, &
-                    &' iterations with misfit:',info%be 
+                &' iterations with misfit:',info%be 
         CASE(NON_TRUE_CONVERGED) 
             WRITE(message,info_fmt) 'GFGMRES  more or less converged in', info%Iterations, &
-                    &' iterations with Arnoldy misfit',info%bea, &
-                    &' and true misfit', info%be   
+                &' iterations with Arnoldy misfit',info%bea, &
+                &' and true misfit', info%be   
         CASE (NON_CONVERGED)  
             WRITE(message,info_fmt) 'GFGMRES has NOT converged in', info%Iterations, &
-                    &' iterations with Arnoldy  misfit:',info%bea  
+                &' iterations with Arnoldy  misfit:',info%bea  
         CASE DEFAULT 
             CALL LOGGER_ERROR( 'Unknown behaviour of GFGMRES')
             CALL FINALIZE_GEMMIE()
@@ -111,75 +111,84 @@ CONTAINS
     END SUBROUTINE
 
 
-    SUBROUTINE PREPARE_RHS(IE_OP, E_in, E_out)
-        TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(IN) :: E_in(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
-                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(OUT):: E_out(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
-                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+    SUBROUTINE PREPARE_RHS(A2A_OP, E_in, E_out)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
+        COMPLEX(DP), INTENT(IN) :: E_in(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(OUT):: E_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
         REAL(DP) ::  S
-        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
-            DO Itheta=1, IE_OP%Anomaly%Ntheta
-                DO Ir=1, IE_OP%Anomaly%Nr
-                    S=IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta)
-                    DO K=E_THETA, E_R
-                        E_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*S*IE_OP%sq_sigb(Ir) ! ??
+        ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
+                Nr=>A2A_OP%IE_OP%Domain%Nr)
+            DO Iphi=Nphi_a(1), Nphi_a(2)
+                DO Itheta=1, Ntheta
+                    DO Ir=1, Nr
+                        S=A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta)
+                        DO K=E_THETA, E_R
+                            E_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*S*A2A_OP%sq_sigb(Ir) ! ??
+                        ENDDO
                     ENDDO
                 ENDDO
             ENDDO
-        ENDDO
+        ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_E_GUESS(IE_OP, E0, E_GUESS)
-        TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(IN) :: E0(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
-                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(OUT):: E_GUESS(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
-                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+    SUBROUTINE PREPARE_E_GUESS(A2A_OP, E0, E_GUESS)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
+        COMPLEX(DP), INTENT(IN) :: E0(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(OUT):: E_GUESS(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
         COMPLEX(DP) :: asiga
         REAL(DP) :: S
-        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
-            DO Itheta=1, IE_OP%Anomaly%Ntheta
-                DO Ir=1, IE_OP%Anomaly%Nr
-                    S=IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta)
-                    asiga=C_TWO*IE_OP%sq_sigb(Ir)/(IE_OP%siga(Ir, Itheta, Iphi)+CONJG(IE_OP%sigb(Ir)))
-                    DO K=E_THETA, E_R
-                        E_guess(Ir, Itheta, K, Iphi)= E0(Ir, Itheta, K, Iphi)*S/asiga
+        ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
+                Nr=>A2A_OP%IE_OP%Domain%Nr, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+            DO Iphi=Nphi_a(1), Nphi_a(2)
+                DO Itheta=1, Ntheta
+                    DO Ir=1, Nr
+                        S=A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta)
+                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb(Ir)))
+                        DO K=E_THETA, E_R
+                            E_guess(Ir, Itheta, K, Iphi)= E0(Ir, Itheta, K, Iphi)*S/asiga
+                        ENDDO
                     ENDDO
                 ENDDO
             ENDDO
-        ENDDO
+        ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_SOLUTION(IE_OP, E_sol)
-        TYPE(OPERATOR_A2A), INTENT(IN) :: IE_OP 
-        COMPLEX(DP), INTENT(INOUT) :: E_sol(IE_OP%Anomaly%Nr, IE_OP%Anomaly%Ntheta, 1:3, &
-                IE_OP%Anomaly%Nphi_loc(1):IE_OP%Anomaly%Nphi_loc(2) )
+    SUBROUTINE FINALIZE_SOLUTION(A2A_OP, E_sol)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
+        COMPLEX(DP), INTENT(INOUT) :: E_sol(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
         COMPLEX(DP) :: asiga
         REAL(DP) ::  S
-        DO Iphi=IE_OP%Anomaly%Nphi_loc(1), IE_OP%Anomaly%Nphi_loc(2)
-            DO Itheta=1, IE_OP%Anomaly%Ntheta
-                DO Ir=1, IE_OP%Anomaly%Nr
-                    S=IE_OP%sq_v_r(Ir)*IE_OP%sq_v_lat(Itheta)
-                    asiga=C_TWO*IE_OP%sq_sigb(Ir)/(IE_OP%siga(Ir, Itheta, Iphi)+CONJG(IE_OP%sigb(Ir)))
-                    DO K=E_THETA, E_R
-                        E_sol(Ir, Itheta, K, Iphi)= E_sol(Ir, Itheta, K, Iphi)*asiga/S
+        ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
+                Nr=>A2A_OP%IE_OP%Domain%Nr, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+            DO Iphi=Nphi_a(1), Nphi_a(2)
+                DO Itheta=1, Ntheta
+                    DO Ir=1, Nr
+                        S=A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta)
+                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb(Ir)))
+                        DO K=E_THETA, E_R
+                            E_sol(Ir, Itheta, K, Iphi)= E_sol(Ir, Itheta, K, Iphi)*asiga/S
+                        ENDDO
                     ENDDO
                 ENDDO
             ENDDO
-        ENDDO
+        ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE Apply_A2A_wrapper(A,v_in,v_out)
+    SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
         CLASS(*), INTENT(INOUT) :: A 
         COMPLEX(DP), INTENT(IN)::v_in(:)
         COMPLEX(DP), INTENT(INOUT)::v_out(:)
         SELECT TYPE (A)
-        TYPE IS (OPERATOR_A2A)
-            CALL Apply_Operator_A2A(A, v_in, v_out)
+        TYPE IS (OPERATOR_D2D_MATCH)
+            CALL APPLY_OPERATOR_A2A(A, v_in, v_out)
         CLASS DEFAULT 
             CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
             CALL FINALIZE_GEMMIE()
@@ -193,7 +202,7 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN):: v(:)
         INTEGER    ,  INTENT(IN):: K
         COMPLEX(DP),  INTENT(INOUT):: res(:)
-        CLASS(*)   ,  INTENT(INOUT)::p
+    CLASS(*)   ,  INTENT(INOUT)::p
         INTEGER::N
         INTEGER, PARAMETER :: ONE=1
         N=SIZE(v)
@@ -201,8 +210,8 @@ CONTAINS
         CALL ZGEMV('C', N, K, C_ONE, M, N, v, ONE, C_ZERO, res, ONE)
 
         SELECT TYPE (p)
-        TYPE IS (OPERATOR_A2A)
-            CALL GET_ARRAY_SUM(RES(1:K), p%mpi%comm)
+        TYPE IS (OPERATOR_D2D_MATCH)
+            CALL GET_ARRAY_SUM(RES(1:K), p%IE_OP%mpi%comm)
         CLASS DEFAULT 
             CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
             CALL FINALIZE_GEMMIE()
@@ -216,7 +225,7 @@ CONTAINS
         INTEGER::interp
         CHARACTER(LEN=2048,KIND=C_CHAR)::message 
         WRITE (message,'(A, I7, A, ES10.3E3)') "FGMRES outer  iteration:", info%Iterations,&
-                & " Arnoldy misfit: ", info%bea
+            & " Arnoldy misfit: ", info%bea
         CALL Logger(message)
         interp=NOINTERUPT
     ENDFUNCTION

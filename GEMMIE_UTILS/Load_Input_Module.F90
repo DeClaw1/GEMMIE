@@ -183,6 +183,7 @@ CONTAINS
         ENDIF
         IF (Anomaly%Globe) THEN
             Anomaly%dphi=R_TWO*PI/Anomaly%Nphi
+            Anomaly%PHI_TYPE=PHI_GLOBE
             IF (SIZE(thetas)==1) THEN
                 dtheta=PI/Anomaly%Ntheta
                 Anomaly%thetas(0)=R_ZERO
@@ -196,6 +197,7 @@ CONTAINS
                 STOP
             ENDIF
         ELSE
+            Anomaly%PHI_TYPE=PHI_LOC_SYMM
             CALL FSON_GET(ap, "dphi", dphi)
             CALL FSON_GET(ap, "Start phi", check)
             phi0=R_ZERO

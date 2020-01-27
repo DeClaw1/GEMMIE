@@ -33,24 +33,24 @@
     "Periods0":[600],
     "Periods1":[3600],
     "Periods2":[10800],
-    "Periods3":[86400],
+    "Periods":[86400],
     "Periods4":[346896000],
-    "Frequencies":[0],
+    "Frequencies1":[0],
     "Frequencies2":[1e-2],
 
     "Anomaly":{
-        "Globe":false,   
-        "Nphi"      : 90,
-        "Ntheta"    : 4,
+        "Globe": true,   
+        "Nphi"      : 360,
+        "Ntheta"    : 180,
         "Nr"        : 1,
-        "dphi"      : 2,
-        "Thetas"        : [90, 91, 92, 93, 94],
-        "Thetas1"        : [2],
+        "dphi"      : 1,
+        "Thetas1"        : [90.0, 90.1, 90.2, 90.3, 90.4],
+        "Thetas"        : [1],
         "rdepths0"   :[  
             1000.000000000000000,
 		   2000.0	
         ],
-        "rdepths": [0, 10],
+        "rdepths": [0, 1000],
         "Conductivity": "test_global.dat" 
     }
     ,

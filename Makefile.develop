@@ -48,7 +48,7 @@ $(warning "All fortran source files from current directory and subdirectories  w
 
 endif
 
-MAIN_PROG=./tester.F90
+MAIN_PROG=./gemmie.F90
 
 DEPS=auto_deps
 
@@ -63,7 +63,7 @@ endif
 
 
 all: $(fobjs)  
-	$(FC) $(OPTS)   $(fobjs)  -o test  $(LIBS)
+	$(FC) $(OPTS)   $(fobjs)  -o gemmie  $(LIBS)
 	echo "DONE!!"
 
 
