@@ -36,7 +36,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     ENDTYPE  
 
 
-    TYPE OPERATOR_D2D_MATCH
+    TYPE ::  OPERATOR_D2D_MATCH
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
 
         INTEGER :: L, Ns, Ns2 
@@ -52,17 +52,23 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         COMPLEX(DP), ALLOCATABLE :: G(:,:,:,:,:,:)
     ENDTYPE
 
-    TYPE OPERATOR_D2O
+    TYPE :: OPERATOR_D2O
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
         REAL(DP) :: r_obs
+        INTEGER  :: Ntheta_r
+        REAL(DP), ALLOCATABLE :: theta_r(:)
 
+
+        INTEGER  :: L_obs
+        INTEGER  :: L_src(2) 
+        INTEGER  :: Nr_src
         COMPLEX(DP), ALLOCATABLE :: siga(:,:,:)
 
-        COMPLEX(DP), ALLOCATABLE :: G_E(:,:,:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: G_H(:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: G_E(:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: G_H(:,:,:,:,:)
     ENDTYPE
 
-    TYPE OPERATOR_D2D
+    TYPE :: OPERATOR_D2D
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
         TYPE(DOMAIN_SHAPE_TYPE) :: Src
         TYPE(DOMAIN_SHAPE_TYPE) :: Recv
@@ -82,7 +88,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     ENDINTERFACE
 
 
-    PUBLIC :: OPERATOR_D2D_MATCH
+    PUBLIC :: OPERATOR_D2D_MATCH, OPERATOR_D2O
     PUBLIC :: BARRIER 
     PUBLIC :: PREPARE_OPERATOR
     PUBLIC :: PREPARE_TABLES_FOR_GREENS_SCALARS
@@ -98,7 +104,7 @@ CONTAINS
         INTEGER :: Nr, Nphi, Nt, len_fft
         INTEGER :: I
         INTEGER :: N_q
-        
+
         CALL INIT_MPI_STATE(IE_OP%mpi, comm)
         IE_OP%Domain=domain
         IE_OP%Bkg=bkg
@@ -186,7 +192,7 @@ CONTAINS
         TYPE(INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         COMPLEX(DP), INTENT(IN) :: j_in(IE_OP%FFT_calc%Nt, IE_OP%Domain%Nphi_loc(1):IE_OP%Domain%Nphi_loc(2))
         COMPLEX(DP), INTENT(INOUT) :: j_out(IE_OP%FFT_calc%Nt, 1:2,&
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
 
         LOGICAL :: ADD_ZEROS
 
@@ -199,7 +205,7 @@ CONTAINS
     SUBROUTINE FFT_CURRENTS_BACKWARD(IE_OP, j_in, j_out)
         TYPE(INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP 
         COMPLEX(DP), INTENT(INOUT) :: j_in(IE_OP%FFT_calc%Nt, 1:2,&
-                IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT) :: j_out(IE_OP%FFT_calc%Nt, IE_OP%Domain%Nphi_loc(1):IE_OP%Domain%Nphi_loc(2))
         LOGICAL ::  GET_FIRST_HALF
 

@@ -14,6 +14,7 @@ IMPLICIT NONE
     TYPE GRID_TRIGONOMETRY
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
+        INTEGER :: Ntheta_obs=-1
         INTEGER::Nphi_loc(2)=[1, -1]
         INTEGER :: Ntheta2=-1
         INTEGER :: Nphi_loc_max=-1
@@ -26,6 +27,8 @@ IMPLICIT NONE
         REAL(DP), ALLOCATABLE :: CosTheta(:) !Ntheta
         REAL(DP), ALLOCATABLE :: SC_Phi_d(:,:,:) !Pphi,2,Nphi
         REAL(DP), ALLOCATABLE :: SC_Theta_d(:,:,:) !Ptheta,2,Ntheta
+
+        REAL(DP), ALLOCATABLE :: thetas_obs(:)
         REAL(DP), ALLOCATABLE :: SC_Phi_s(:,:,:) !Pphi,2
         REAL(DP), ALLOCATABLE :: SC_Theta_s(:,:,:) !Ptheta,2,Ntheta
     ENDTYPE
@@ -74,12 +77,13 @@ IMPLICIT NONE
         TYPE(NODES_WEIGHTS_THETA_TYPE) ::WN_theta
     ENDTYPE
 CONTAINS
-    FUNCTION LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi) RESULT(RES)
-        REAL(DP),INTENT(IN)::dphi
-        REAL(DP),INTENT(IN)::thetas(0:)
+    FUNCTION LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi, thetas_obs) RESULT(RES)
+        REAL (DP), INTENT(IN)::dphi
+        REAL (DP), INTENT(IN)::thetas(0:)
+        REAL (DP), INTENT(IN), OPTIONAL :: thetas_obs(1:)
         INTEGER,INTENT(IN)::Nphi
         TYPE(GRID_TRIGONOMETRY)::RES
-        INTEGER::N, I
+        INTEGER::N, I, N_obs
         N=SIZE(thetas)-1
         RES%Nphi=Nphi
         RES%Ntheta=N
@@ -96,11 +100,25 @@ CONTAINS
         ALLOCATE(RES%CosPhi(0:Nphi))
         ALLOCATE(RES%SinTheta(0:N))
         ALLOCATE(RES%CosTheta(0:N))
+        
 
-        ALLOCATE(RES%SC_Phi_d(PMAX,2,Nphi)) !Pphi,2,Nphi
-        ALLOCATE(RES%SC_Theta_d(PMAX,2,N)) !Ptheta,2,Ntheta
-        ALLOCATE(RES%SC_Phi_s(1:PMAX,2,Nphi)) !Pphi,2,Nphi
-        ALLOCATE(RES%SC_Theta_s(PMAX,2,N)) !Ptheta,2,Ntheta
+        ALLOCATE(RES%SC_Phi_d(PMAX, 2, Nphi)) !Pphi,2,Nphi
+        ALLOCATE(RES%SC_Theta_d(PMAX, 2, N)) !Ptheta,2,Ntheta
+
+        ALLOCATE(RES%SC_Phi_s(1:PMAX, 2, Nphi)) !Pphi,2,Nphi
+
+        IF (PRESENT(thetas_obs)) THEN
+            N_obs=SIZE(thetas_obs)
+            ALLOCATE(RES%thetas_obs(1:N_obs))
+            RES%thetas_obs=thetas_obs
+        ELSE
+            N_obs=N
+            ALLOCATE(RES%thetas_obs(1:N_obs))
+            RES%thetas_obs=(RES%thetas(0:N-1)+RES%thetas(1:N))/R_TWO
+        ENDIF
+        RES%Ntheta_obs=N_obs
+        ALLOCATE(RES%SC_Theta_s(PMAX, 2, N_obs)) !Ptheta,2,Ntheta
+
         RES%SinPhi(0)=R_ZERO
         RES%CosPhi(0)=R_ONE
 
@@ -114,10 +132,14 @@ CONTAINS
 
         RES%SinTheta(:)=SIN(thetas)
         RES%CosTheta(:)=COS(thetas)
+
         DO I=1,N
-            RES%SC_Theta_s(:,1,I)=COS_KX(SUM(thetas(I-1:I))/R_TWO,PMAX)
-            RES%SC_Theta_s(:,2,I)=SIN_KX(SUM(thetas(I-1:I))/R_TWO,PMAX)
             RES%SC_Theta_d(:,:,I)=INTEGRATE_K_SIN_COS(thetas(I-1),thetas(I),PMAX)
+        ENDDO
+
+        DO I=1,N_obs
+            RES%SC_Theta_s(:,1,I)=COS_KX(RES%thetas_obs(I), PMAX)
+            RES%SC_Theta_s(:,2,I)=SIN_KX(RES%thetas_obs(I), PMAX)
         ENDDO
     ENDFUNCTION
 

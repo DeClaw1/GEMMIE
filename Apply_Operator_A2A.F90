@@ -89,9 +89,9 @@ CONTAINS
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
         INTEGER, PARAMETER ::  CMP(3,3)=RESHAPE(&
-            [ P_E_TT, - 1, - 1,           &
-            & - 1, P_E_PP, - 1  , &
-            & - 1, - 1, P_E_RR], [3,3])
+            [ P_A2A_TT, - 1, - 1,           &
+            & - 1, P_A2A_PP, - 1  , &
+            & - 1, - 1, P_A2A_RR], [3,3])
         INTEGER :: G_cmp
 
         G_cmp=CMP(F_cmp_in, F_cmp_out)
@@ -173,12 +173,12 @@ CONTAINS
             [ 'U', 'T', 'T', &
             & 'N', 'U', 'T', &
             & 'N', 'N', 'U' ],[3,3])
-        COMPLEX(DP), PARAMETER :: ALPHAS(P_E_TP : P_E_PR)=[-C_ONE, -C_ONE, C_ONE]
+        COMPLEX(DP), PARAMETER :: ALPHAS(P_A2A_TP : P_A2A_PR)=[-C_ONE, -C_ONE, C_ONE]
 
         INTEGER, PARAMETER ::  CMP(3,3)=RESHAPE(&
-            [ -1, P_E_TP, P_E_TR,           &
-            & P_E_TP, - 1, P_E_PR  , &
-            & P_E_TR, P_E_PR, -1], [3,3])
+            [ -1, P_A2A_TP, P_A2A_TR,           &
+            & P_A2A_TP, - 1, P_A2A_PR  , &
+            & P_A2A_TR, P_A2A_PR, -1], [3,3])
 
         CHARACTER(len=1) ::T
         INTEGER :: G_cmp

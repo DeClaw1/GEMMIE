@@ -49,7 +49,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
     TYPE (OPERATOR_D2D_MATCH), INTENT(OUT) :: A2A_OP
     INTEGER :: Nr,  Nt
-    INTEGER :: LEN_NR(4)
+    INTEGER :: LEN_NR(N_A2A_SCALARS)
     CALL PREPARE_OPERATOR(bkg, anomaly, cpt,  comm, A2A_OP%IE_OP)
 
     Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
@@ -69,7 +69,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     LEN_NR(IE_LR)=Nr**2
     LEN_NR(IE_RR)=(Nr*(Nr+1))/2
 
-    CALL PREPARE_TABLES_FOR_GREENS_SCALARS(A2A_OP%IE_OP, 4, LEN_NR)
+    CALL PREPARE_TABLES_FOR_GREENS_SCALARS(A2A_OP%IE_OP, N_A2A_SCALARS, LEN_NR)
 
     A2A_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
     A2A_OP%Ns=Nr*Nt
@@ -80,11 +80,11 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
         IF (Nphi_op(1) <= Nphi_op(2)) THEN
             ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
-                Nphi_op(1):Nphi_op(2), 3))
+                 Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
 
             A2A_OP%G_lin=C_ZERO
             ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
-                Nphi_op(1):Nphi_op(2), 3))
+                Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
             A2A_OP%G_sq=C_ZERO
         ENDIF
     ENDASSOCIATE
@@ -304,22 +304,22 @@ ENDSUBROUTINE
                 IE_OP=>A2A_OP%IE_OP, FFT_calc=>A2A_OP%IE_OP%FFT_calc )
         IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_E_TT)) 
+                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_TT)) 
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_E_PP)) 
+                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_PP)) 
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_E_RR))
+                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_RR))
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_E_TP)) 
+                FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_A2A_TP)) 
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_sq(:,:,:,P_E_TR))
+                FFT_calc, FFT_FWD, SET_SYMM, G_sq(:,:,:,P_A2A_TR))
 
             CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_E_PR))
+                FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_A2A_PR))
         ELSE
             CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%L, &
                 FFT_calc, FFT_FWD, SET_SYMM) 
@@ -373,13 +373,13 @@ ENDSUBROUTINE
                         Itt=It2+(It1*(It1-1))/2
                         DO Ir1=1, 1!IE_OP%Anomaly%Nr
                             DO Ir2=1, 1!IE_OP%Anomaly%Nr
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_TT, Iphi) = G1(Itt, Iphi, P_E_TT)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_PP, Iphi) = G1(Itt, Iphi, P_E_PP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_RR, Iphi) = G1(Itt, Iphi, P_E_RR)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(Itt, Iphi, P_A2A_TT)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(Itt, Iphi, P_A2A_PP)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(Itt, Iphi, P_A2A_RR)
 
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_TP, Iphi) = G2(It1, It2, Iphi, P_E_TP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_TR, Iphi) = G2(It1, It2, Iphi, P_E_TR)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_PR, Iphi) = G2(It1, It2, Iphi, P_E_PR)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(It1, It2, Iphi, P_A2A_TP)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(It1, It2, Iphi, P_A2A_TR)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(It1, It2, Iphi, P_A2A_PR)
                             ENDDO
                         ENDDO
 
@@ -388,13 +388,13 @@ ENDSUBROUTINE
                         Itt=It1+(It2*(It2-1))/2
                         DO Ir1=1, 1!IE_OP%Anomaly%Nr
                             DO Ir2=1, 1!IE_OP%Anomaly%Nr
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_TT, Iphi) = G1(Itt, Iphi, P_E_TT)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_PP, Iphi) = G1(Itt, Iphi, P_E_PP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_RR, Iphi) = G1(Itt, Iphi, P_E_RR)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(Itt, Iphi, P_A2A_TT)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(Itt, Iphi, P_A2A_PP)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(Itt, Iphi, P_A2A_RR)
 
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_TP, Iphi) = G2(It1, It2, Iphi, P_E_TP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_TR, Iphi) = G2(It1, It2, Iphi, P_E_TR)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, E_PR, Iphi) = G2(It1, It2, Iphi, P_E_PR)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(It1, It2, Iphi, P_A2A_TP)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(It1, It2, Iphi, P_A2A_TR)
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(It1, It2, Iphi, P_A2A_PR)
                             ENDDO
                         ENDDO
                     ENDDO
@@ -430,22 +430,22 @@ ENDSUBROUTINE
             Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
 
             PRINT*, "=======================MATCH======================="
-            PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_E_TT)/v_mult
-            PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_E_PP)/v_mult
-            PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_E_RR)/v_mult
-            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1,  1 ,P_E_TP)/v_mult
-            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1,  1 ,P_E_TR)/v_mult
-            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1,  1 ,P_E_PR)/v_mult
+            PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_A2A_TT)/v_mult
+            PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_A2A_PP)/v_mult
+            PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_A2A_RR)/v_mult
+            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1,  1 ,P_A2A_TP)/v_mult
+            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1,  1 ,P_A2A_TR)/v_mult
+            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1,  1 ,P_A2A_PR)/v_mult
             PRINT*, "=====================   ========================="
             IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
                 Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
             PRINT*, "======================= NEXT THETA======================="
-            PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_E_TT)/v_mult
-            PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_E_PP)/v_mult
-            PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_E_RR)/v_mult
-            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  1 ,P_E_TP)/v_mult
-            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_E_TR)/v_mult
-            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_E_PR)/v_mult
+            PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_A2A_TT)/v_mult
+            PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_A2A_PP)/v_mult
+            PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_A2A_RR)/v_mult
+            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TP)/v_mult
+            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TR)/v_mult
+            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_PR)/v_mult
             PRINT*, "=====================   ========================="
         ENDIF
         ENDIF
@@ -464,12 +464,12 @@ ENDSUBROUTINE
             IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
                 Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
             PRINT*, "======================= NEXT DIAG======================="
-                PRINT*, "G_TT:",   G_lin(Itheta2,2 ,P_E_TT)/v_mult
-                PRINT*, "G_PP:",   G_lin(Itheta2, 2 ,P_E_PP)/v_mult
-                PRINT*, "G_RR:",   G_lin(Itheta2, 2 ,P_E_RR)/v_mult
-                PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  2 ,P_E_TP)/v_mult
-                PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  2 ,P_E_TR)/v_mult
-                PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  2 ,P_E_PR)/v_mult
+                PRINT*, "G_TT:",   G_lin(Itheta2,2 ,P_A2A_TT)/v_mult
+                PRINT*, "G_PP:",   G_lin(Itheta2, 2 ,P_A2A_PP)/v_mult
+                PRINT*, "G_RR:",   G_lin(Itheta2, 2 ,P_A2A_RR)/v_mult
+                PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  2 ,P_A2A_TP)/v_mult
+                PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  2 ,P_A2A_TR)/v_mult
+                PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  2 ,P_A2A_PR)/v_mult
             PRINT*, "=====================   ========================="
             ENDIF
         ENDIF
@@ -505,12 +505,12 @@ ENDSUBROUTINE
         CALL BARRIER(A2A_OP)
         CALL GATHER_TENSOR(A2A_OP)
 
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_TT, "G_THETA_THETA_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_PP, "G_PHI_PHI_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_RR, "G_R_R_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_TP, "G_THETA_PHI_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_TR, "G_THETA_R_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_PR, "G_PHI_R_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT, "G_THETA_THETA_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP, "G_PHI_PHI_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR, "G_R_R_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP, "G_THETA_PHI_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR, "G_THETA_R_NO_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR, "G_PHI_R_NO_FFT.bin")
                                           
         CALL CALC_FFT_A2A(A2A_OP)
 
@@ -522,12 +522,12 @@ ENDSUBROUTINE
         CALL GATHER_TENSOR(A2A_OP)
 
         
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_TT, "G_THETA_THETA_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_PP, "G_PHI_PHI_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_RR, "G_R_R_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_TP, "G_THETA_PHI_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_TR, "G_THETA_R_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_PR, "G_PHI_R_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT, "G_THETA_THETA_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP, "G_PHI_PHI_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR, "G_R_R_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP, "G_THETA_PHI_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR, "G_THETA_R_FFT.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR, "G_PHI_R_FFT.bin")
         
         CALL LOGGER("DUMP FFT BEFORE AFTER IS DONE")
         CALL FINALIZE_GEMMIE()
@@ -552,23 +552,23 @@ ENDSUBROUTINE
             Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
 
             PRINT*, "=======================AT Iphi=", Iphi
-            PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_E_TT)
-            PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_E_PP)
-            PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_E_RR)
-            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1,  Iphi ,P_E_TP)
-            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1,  Iphi ,P_E_TR)
-            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1,  Iphi ,P_E_PR)
+            PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)
+            PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)
+            PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)
+            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1,  Iphi ,P_A2A_TP)
+            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1,  Iphi ,P_A2A_TR)
+            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1,  Iphi ,P_A2A_PR)
             PRINT*, "=====================   ========================="
 #ifdef ttt
             IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
                 Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
                 PRINT*, "======================= NEXT THETA======================="
-                PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_E_TT)
-                PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_E_PP)
-                PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_E_RR)
-                PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  1 ,P_E_TP)
-                PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_E_TR)
-                PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_E_PR)
+                PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_A2A_TT)
+                PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_A2A_PP)
+                PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_A2A_RR)
+                PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TP)
+                PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TR)
+                PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_PR)
                 PRINT*, "=====================   ========================="
             ENDIF
 #endif

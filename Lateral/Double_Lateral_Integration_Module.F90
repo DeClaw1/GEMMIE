@@ -47,7 +47,7 @@ CONTAINS
         INTEGER :: shifts(0: mpi%comm_size)
         INTEGER :: Iphi, Itheta_r, Itheta_s
         INTEGER :: I, J , KK, Ns1, Nr1,  I2, Ikind, K_chunk, L_chunk
-        INTEGER :: pack_shifts(E_TT:E_PR_T)
+        INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
         
         pack_shifts=PREPARE_PACK_SHIFTS(Nr)
 
@@ -418,19 +418,19 @@ CONTAINS
 
     FUNCTION PREPARE_PACK_SHIFTS(Nr) RESULT(RES)
         INTEGER, INTENT(IN) :: Nr
-        INTEGER :: RES(E_TT:E_PR_T)
+        INTEGER :: RES(A2A_TT:A2A_PR_T)
         INTEGER :: N1, N2
         N1=(Nr*(Nr+1))/2
         N2=Nr**2
-        RES(E_TT)=0
-        RES(E_PP)=N1
-        RES(E_TP)=2*N1
-        RES(E_RR)=3*N1
-        RES(E_TR)=4*N1
-        RES(E_PR)=4*N1+N2
-        RES(E_TP_T)=4*N1+2*N2
-        RES(E_TR_T)=5*N1+2*N2
-        RES(E_PR_T)=5*N1+3*N2
+        RES(A2A_TT)=0
+        RES(A2A_PP)=N1
+        RES(A2A_TP)=2*N1
+        RES(A2A_RR)=3*N1
+        RES(A2A_TR)=4*N1
+        RES(A2A_PR)=4*N1+N2
+        RES(A2A_TP_T)=4*N1+2*N2
+        RES(A2A_TR_T)=5*N1+2*N2
+        RES(A2A_PR_T)=5*N1+3*N2
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_ELEMENT_DOUBLE_SEMI_ANALYTICAL(NR, Icos,II, Nphi, Ntheta_s, Ntheta_r,&

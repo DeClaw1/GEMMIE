@@ -230,7 +230,7 @@ CONTAINS
     SUBROUTINE PROCESS_OUTPUT_OF_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
             &Ikind, chunk_start,  tensors_in, shifts, G1_out, G2_out )
         INTEGER, INTENT(IN):: Nr
-        INTEGER, INTENT(IN):: pack_shifts(E_TT:E_PR_T)
+        INTEGER, INTENT(IN):: pack_shifts(A2A_TT:A2A_PR_T)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -239,10 +239,10 @@ CONTAINS
         COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
         INTEGER, INTENT(IN):: shifts(0: mpi%comm_size)
         COMPLEX(DP), INTENT(INOUT):: G1_out( 1:, &
-            GRID%Nphi_loc(1):, P_E_TT:)
+            GRID%Nphi_loc(1):, P_A2A_TT:)
 
         COMPLEX(DP), INTENT(INOUT):: G2_out(1:,&
-            1:, GRID%Nphi_loc(1) : , P_E_TP:)
+            1:, GRID%Nphi_loc(1) : , P_A2A_TP:)
 
         INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  :: Ir_s, Ir_r
@@ -288,9 +288,9 @@ CONTAINS
 
                                             Jlin = J_r+(J_s*(J_s-1))/2
 
-                                            G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
-                                            G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
-                                            G1_out(Jlin, Iphi, P_E_RR)=tensors_out(L+pack_shifts(E_RR), KK)
+                                            G1_out(Jlin, Iphi, P_A2A_TT)=tensors_out(L+pack_shifts(A2A_TT), KK)
+                                            G1_out(Jlin, Iphi, P_A2A_PP)=tensors_out(L+pack_shifts(A2A_PP), KK)
+                                            G1_out(Jlin, Iphi, P_A2A_RR)=tensors_out(L+pack_shifts(A2A_RR), KK)
 
 
                                             J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
@@ -299,9 +299,9 @@ CONTAINS
                                             IF (J_r <= J_s) THEN
                                                 Jlin = J_r+(J_s*(J_s-1))/2
 
-                                                G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
-                                                G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
-                                                G1_out(Jlin, Iphi, P_E_RR)=tensors_out(L+pack_shifts(E_RR), KK)
+                                                G1_out(Jlin, Iphi, P_A2A_TT)=tensors_out(L+pack_shifts(A2A_TT), KK)
+                                                G1_out(Jlin, Iphi, P_A2A_PP)=tensors_out(L+pack_shifts(A2A_PP), KK)
+                                                G1_out(Jlin, Iphi, P_A2A_RR)=tensors_out(L+pack_shifts(A2A_RR), KK)
                                             ENDIF
 
 
@@ -311,9 +311,9 @@ CONTAINS
                                             IF (J_r <= J_s) THEN
                                                 Jlin = J_r+(J_s*(J_s-1))/2
 
-                                                G1_out(Jlin, Iphi, P_E_TT)=tensors_out(L+pack_shifts(E_TT), KK)
-                                                G1_out(Jlin, Iphi, P_E_PP)=tensors_out(L+pack_shifts(E_PP), KK)
-                                                G1_out(Jlin, Iphi, P_E_RR)=tensors_out(L+pack_shifts(E_RR), KK)
+                                                G1_out(Jlin, Iphi, P_A2A_TT)=tensors_out(L+pack_shifts(A2A_TT), KK)
+                                                G1_out(Jlin, Iphi, P_A2A_PP)=tensors_out(L+pack_shifts(A2A_PP), KK)
+                                                G1_out(Jlin, Iphi, P_A2A_RR)=tensors_out(L+pack_shifts(A2A_RR), KK)
                                             ENDIF
 
 
@@ -326,22 +326,22 @@ CONTAINS
                                             J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
                                             J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
 
-                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP), KK)
 
                                             J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
                                             J_r = Itheta_r+GRID%Ntheta*(Ir_s-1)
 
-                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP), KK)
 
                                             J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
                                             J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
 
-                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP_T), KK)
 
                                             J_s = Itheta_r+GRID%Ntheta*(Ir_r-1)
                                             J_r = Itheta_s+GRID%Ntheta*(Ir_s-1)
 
-                                            G2_out(J_s, J_r, Iphi, P_E_TP)=tensors_out(L+pack_shifts(E_TP_T), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP_T), KK)
 
                                         ENDDO
 
@@ -351,12 +351,12 @@ CONTAINS
                                             J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
 
                                             L = Ir_r+Nr*(Ir_s-1)
-                                            G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(L+pack_shifts(E_TR), KK)
-                                            G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(L+pack_shifts(E_PR), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_TR)=tensors_out(L+pack_shifts(A2A_TR), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_PR)=tensors_out(L+pack_shifts(A2A_PR), KK)
                                             J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
                                             J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
-                                            G2_out(J_s, J_r, Iphi, P_E_TR)=tensors_out(L+pack_shifts(E_TR_T), KK)
-                                            G2_out(J_s, J_r, Iphi, P_E_PR)=tensors_out(L+pack_shifts(E_PR_T), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_TR)=tensors_out(L+pack_shifts(A2A_TR_T), KK)
+                                            G2_out(J_s, J_r, Iphi, P_A2A_PR)=tensors_out(L+pack_shifts(A2A_PR_T), KK)
 
                                         ENDDO
                                     ENDDO
