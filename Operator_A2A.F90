@@ -93,7 +93,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 #endif
 ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
     !#define no_singl
     !#define use_funcs
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
@@ -274,18 +274,18 @@ ENDSUBROUTINE
             L2=Ir1+IE_OP%Domain%Nr*(Ir2-1)
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LT),&
-                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_LAT_F, IE_OP%mpi )
+                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_LAT_F, IE_OP%mpi, IE_LT )
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LP),&
-                IE_OP%GR_TABLE, IE_LP, L1,  IE_LP_LAT_F, IE_OP%mpi,&
+                IE_OP%GR_TABLE, IE_LP, L1, IE_LP_LAT_F, IE_OP%mpi, IE_LP,&
                 G_A(IE_LP))
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LR),&
-                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_LAT_F, IE_OP%mpi,&
+                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_LAT_F, IE_OP%mpi, IE_LR,&
                 G_A(IE_LR))
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_RR),&
-                IE_OP%GR_TABLE, IE_RR, L1,  IE_RR_F, IE_OP%mpi,&
+                IE_OP%GR_TABLE, IE_RR, L1, IE_RR_F,     IE_OP%mpi, IE_RR,&
                 G_A(IE_RR))
         ENDASSOCIATE
     ENDSUBROUTINE
