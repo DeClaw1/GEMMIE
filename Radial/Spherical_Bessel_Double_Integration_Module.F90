@@ -15,9 +15,10 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     PRIVATE
 
     TYPE :: ASSYMP_CORRECTORS_TYPE
-        COMPLEX(DP) :: G_A(IE_LP:IE_RR)=C_ZERO
-        COMPLEX(DP) :: G_LR(3)=C_ZERO
-        COMPLEX(DP) :: G_RR(3)=C_ZERO
+        COMPLEX(DP) :: G_A(IE_LP:IE_RR)=C_ZERO ! ?
+        COMPLEX(DP) :: C_ASSYMP_1(0:2)=C_ZERO
+        COMPLEX(DP) :: C_ASSYMP_2(0:3)=C_ZERO
+        COMPLEX(DP) :: C_ASSYMP_3(0:3)=C_ZERO
         REAL(DP) :: s =-R_ONE
     ENDTYPE
 
@@ -65,12 +66,12 @@ CONTAINS
 
         B3=A_LR
         B3(1)=B3(1)+G_A1(IE_LR)
-        RES%G_LR=B3/PI4
+        RES%C_ASSYMP_1=B3/PI4
         
         B1=A_RR
         B1(0:1)=B1(0:1)+G_ARR_1
         B1=B1/PI4
-        RES%G_RR=B1(1:3)
+        RES%C_ASSYMP_2=B1
         RES%G_A(IE_RR)=B1(0)
     ENDFUNCTION
 
@@ -98,28 +99,29 @@ CONTAINS
             DO I=N(1), K1
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
-                RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
+                RES(I, IE_LR)=INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
             
             DO I=K2, N(2)
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    
-                RES(I, IE_LR)=-INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer, I)/sigma    
+                RES(I, IE_LR)=INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer, I)/sigma    
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
 
             IF (PRESENT(A)) THEN
                 A(IE_LP)=G_IE_LP_ASSYMPTOTIC(r, s, sigma)
                 A(IE_RR)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
-                A(IE_LR)=-G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO
+
+                A(IE_LR)=G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO
                 ARR=G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s, sigma)
             ENDIF
 
 #ifndef NON_REMOVE_A
             DO I=N(1), N(2)
                 RES(I, IE_LP)=RES(I, IE_LP)-G_IE_LP_ASSYMPTOTIC(r, s, sigma)
-                RES(I, IE_LR)=RES(I, IE_LR)+G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
+                RES(I, IE_LR)=RES(I, IE_LR)-G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
                     I/(I+R_ONE)
 #ifdef remove_only_pow
                 RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,I)
@@ -243,7 +245,7 @@ CONTAINS
                 &a_bkg(modes(IE_LR)), b_bkg(modes(IE_LR)), s,&
                 L_1_s(IE_LR), L_2_s(IE_LR), 3, 1)
 
-            RES(IE_LR)=-RES(IE_LR)*K_bkg(modes(IE_LR))/sigma*r3
+            RES(IE_LR)=RES(IE_LR)*K_bkg(modes(IE_LR))/sigma*r3
 
             RES(IE_RR)=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
                 &a_bkg(modes(IE_RR)), b_bkg(modes(IE_RR)), s,&
@@ -400,7 +402,7 @@ CONTAINS
         s1=(C_ONE-s)
         CALL GET_POLOIDAL_AB(sigma, a ,b)
 
-        RES(0) = -(((b*s1**3-a)*r**3)/n/(n+C_ONE))/C_TWO/sigma(2)
+        RES(0) = (((b*s1**3-a)*r**3)/n/(n+C_ONE))/C_TWO/sigma(2)
         RES(1) = -(R_TWO*(b-a)*s1**2)/(b*s1**3-a)
         RES(2) = -(s1*(a*s1**3-b))/(b*s1**3-a)
     ENDFUNCTION

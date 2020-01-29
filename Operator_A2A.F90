@@ -93,7 +93,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 #endif
 ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     !#define no_singl
     !#define use_funcs
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
@@ -190,10 +190,10 @@ ENDSUBROUTINE
 #ifdef test_fft
 #endif
 !            CALL CALC_FFT_A2A(A2A_OP)
-             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
+!             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
 
 !            CALL LOGGER("FFT IS DONE")
-#define gather_g
+!#define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
 
@@ -261,32 +261,21 @@ ENDSUBROUTINE
         INTEGER :: L1, L2
 
         ASSOCIATE(IE_OP=>A2A%IE_OP)
-            IE_OP%GR_TABLE%TF(IE_LR)%CORR_MULT2(1:3)=A_CORR%G_LR
-            IE_OP%GR_TABLE%TF(IE_LR)%s=A_CORR%s
-
-            IE_OP%GR_TABLE%TF(IE_RR)%CORR_MULT2(1:3)=A_CORR%G_RR
-            IE_OP%GR_TABLE%TF(IE_RR)%s=A_CORR%s
-
-            G_A=A_CORR%G_A
-
 
             L1=Ir1+(Ir2*(Ir2-1))/2
             L2=Ir1+IE_OP%Domain%Nr*(Ir2-1)
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LT),&
-                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_LAT_F, IE_OP%mpi, IE_LT )
+                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_LAT_F, IE_OP%mpi, IE_LT_ASSYMP, A_CORR)
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LP),&
-                IE_OP%GR_TABLE, IE_LP, L1, IE_LP_LAT_F, IE_OP%mpi, IE_LP,&
-                G_A(IE_LP))
+                IE_OP%GR_TABLE, IE_LP, L1, IE_LP_LAT_F, IE_OP%mpi, IE_LP_ASSYMP, A_CORR)
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LR),&
-                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_LAT_F, IE_OP%mpi, IE_LR,&
-                G_A(IE_LR))
+                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_LAT_F, IE_OP%mpi, IE_LR_ASSYMP, A_CORR)
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_RR),&
-                IE_OP%GR_TABLE, IE_RR, L1, IE_RR_F,     IE_OP%mpi, IE_RR,&
-                G_A(IE_RR))
+                IE_OP%GR_TABLE, IE_RR, L1, IE_RR_F,     IE_OP%mpi, IE_RR_ASSYMP, A_CORR)
         ENDASSOCIATE
     ENDSUBROUTINE
 

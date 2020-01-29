@@ -6,6 +6,7 @@ MODULE  TABLE_FUNCTIONS
     USE ANALYTICAL_INTEGRATION_MODULE, ONLY: MAX_COS_ORDER,&
         CONVERT_COEFFS_FOR_G_CMP , G_COEFFS_LEN
 
+    USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE, ONLY: ASSYMP_CORRECTORS_TYPE
     USE Lateral_Integration_Utilities
 
     USE EXPAND_GREEN_SCALARS_MODULE
@@ -53,8 +54,6 @@ MODULE  TABLE_FUNCTIONS
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
         COMPLEX(DP), ALLOCATABLE :: CORR_MULT(:) !CORR_MULT(Nrr)
-        COMPLEX(DP) :: CORR_MULT2(3)=C_ZERO
-        REAL(DP)    :: s=-R_ONE
         COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(Nrr,0:3,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(Nrr, 1:3, :)
         COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
@@ -279,21 +278,19 @@ CONTAINS
 
 
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, Irr, F_IND, mpi, A_type,  A)
+    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, Irr, F_IND, mpi, A_type,  A_CORR)
         USE SPLINE_MODULE
         COMPLEX(DP),INTENT(IN)::FC(1:)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf, Irr, A_type
         INTEGER,INTENT(IN)::F_IND(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), OPTIONAL,INTENT(IN)::A
+        TYPE(ASSYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
         INTEGER::I, J,  NF
 
         NF=SIZE(FC)
-        IF (PRESENT(A)) THEN
-            GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A
-        ENDIF
+        GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A_CORR%G_A(Itf)
 
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
                 Y1=>GR_TABLE%TABLE%Y1,&
@@ -314,10 +311,8 @@ CONTAINS
                         Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y0(:,J,I))
                     ENDDO
 
-                    IF (PRESENT(A)) THEN 
-                        Sy(0 : MAX_ORDER_Y0)=Sy(0 : MAX_ORDER_Y0)+&
-                            PREPARE_ASSYMPOTIC_PART(Y0(I:I+1), MAX_ORDER_Y0) 
-                    ENDIF
+                    Sy(0 : MAX_ORDER_Y0)=Sy(0 : MAX_ORDER_Y0)+&
+                        PREPARE_ASSYMPOTIC_PART(Y0(I:I+1), MAX_ORDER_Y0) 
 
                     GR_TABLE%TF(Itf)%F_cos0(0 : MAX_ORDER_Y0, I)=&
                         Sy(0 : MAX_ORDER_Y0)
@@ -333,10 +328,9 @@ CONTAINS
                         Sy(J)=SUM(FC*C_Y1(:,J,I))
                     ENDDO
 
-                    IF (PRESENT(A)) THEN 
-                        Sy(0:MAX_ORDER_Y12)=Sy(0:MAX_ORDER_Y12)+&
-                            PREPARE_ASSYMPOTIC_PART(Y1(I:I+1), MAX_ORDER_Y12)
-                    ENDIF 
+                    Sy(0:MAX_ORDER_Y12)=Sy(0:MAX_ORDER_Y12)+&
+                        PREPARE_ASSYMPOTIC_PART(Y1(I:I+1), MAX_ORDER_Y12)
+
                     GR_TABLE%TF(Itf)%F_cos1(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
                 ENDDO
                 CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi)
@@ -348,10 +342,8 @@ CONTAINS
                     DO J=0, MAX_ORDER_Y12
                         Sy(J)=SUM(FC*C_Y2(:,J,I))
                     ENDDO
-                    IF (PRESENT(A)) THEN 
-                        Sy(0 : MAX_ORDER_Y12)=Sy(0 : MAX_ORDER_Y12)+&
-                            PREPARE_ASSYMPOTIC_PART(Y2(I:I+1), MAX_ORDER_Y12) 
-                    ENDIF
+                    Sy(0 : MAX_ORDER_Y12)=Sy(0 : MAX_ORDER_Y12)+&
+                        PREPARE_ASSYMPOTIC_PART(Y2(I:I+1), MAX_ORDER_Y12) 
                     GR_TABLE%TF(Itf)%F_cos2(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
                 ENDDO
                 CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi)
@@ -402,21 +394,28 @@ CONTAINS
             REAL(DP) :: TMP(0:3,0:3)
             RES=C_ZERO
             SELECT CASE (A_type) 
-            CASE(IE_LP)
-                CS=A*EXPAND_LOG_COS2(Y(1), Y(2), M_order)
-                RES = CS
-            CASE (IE_LR)
-                TMP=EXPAND_LOG_MANY(Y(1), Y(2), GR_TABLE%TF(Itf)%s, 3, 3)
+            CASE(ASSYMP_TYPE_0)
+                RETURN
+            CASE(ASSYMP_TYPE_1_0)
+                TMP(0:M_order,0:0)=EXPAND_ASSYMP_1_MANY(Y(1), Y(2), R_ZERO, 0, M_order)
+                RES =A_CORR%G_A(Itf)* TMP(0:M_order,0)
+            CASE(ASSYMP_TYPE_1)
+                TMP=EXPAND_ASSYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
                 DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:2)*GR_TABLE%TF(Itf)%CORR_MULT2)
+                    CS(J)=SUM(TMP(J,0:2)*A_CORR%C_ASSYMP_1)
                 ENDDO
                 RES=CS
-            CASE (IE_RR)
-                TMP=EXPAND_INV_SQRT_MANY(Y(1), Y(2), GR_TABLE%TF(Itf)%s, 3, 3)
+            CASE(ASSYMP_TYPE_2)
+                TMP=EXPAND_ASSYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
                 DO J=0,  M_order
-                    CS(J)=TMP(J,0)*A+SUM(TMP(J,1:3)*GR_TABLE%TF(Itf)%CORR_MULT2)
+                    CS(J)=SUM(TMP(J,0:3)*A_CORR%C_ASSYMP_2)
                 ENDDO
-                CS(0)=CS(0)-(A+SUM(GR_TABLE%TF(Itf)%CORR_MULT2))
+                RES=CS
+            CASE(ASSYMP_TYPE_3)
+                TMP=EXPAND_ASSYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                DO J=0,  M_order
+                    CS(J)=SUM(TMP(J,0:3)*A_CORR%C_ASSYMP_3)
+                ENDDO
                 RES=CS
             CASE DEFAULT 
                 RES=C_ZERO
