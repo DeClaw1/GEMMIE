@@ -11,7 +11,7 @@ MODULE  S2O_OPERATOR_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
-    USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
+    USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
     USE IO_UTILITIES
     USE FFT_Module
@@ -131,9 +131,9 @@ CONTAINS
             CALL LOGGER("SERIES CALCULATION STARTED")
             N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
             DO Ir_s=S2O_OP%L_src(1), S2O_OP%L_src(2)
-!                SC_COEFFS=INTEGRATE_RADIAL_D2O(bkg, S2O_OP%IE_OP%rad_op, Ir_s,&
-!                      S2O_OP%L_obs,  N_sc_loc, Nterms, A_CORR)
-                CALL FINALIZE_SERIES_S2O(N_sc_loc, mpi, SC_COEFFS)
+                SC_COEFFS=INTEGRATE_RADIAL_D2O(bkg, S2O_OP%IE_OP%rad_op, Ir_s,&
+                      S2O_OP%L_obs,  N_sc_loc, A_CORR)
+                CALL FINALIZE_SERIES_S2O( mpi, SC_COEFFS)
 #ifdef dump_series
                 CALL DUMP_SERIES(SC_COEFFS, mpi)
 #endif
@@ -156,7 +156,7 @@ CONTAINS
             ENDDO
 
             CALL LOGGER("SCALARS ARE OBTAINED")
-#define test_fft
+#ifdef single_integration
 
             CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE_MPI(IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT,&
@@ -166,13 +166,8 @@ CONTAINS
                 S2O_OP%G_E, S2O_OP%G_H&
                 )
             CALL LOGGER("INTEGRATION IS DONE")
-
-#ifdef test_fft
-#endif
             CALL CALC_FFT_S2O(S2O_OP)
-            !CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
-
-            !            CALL LOGGER("FFT IS DONE")
+#endif
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -192,19 +187,12 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_SERIES_S2O(N_sc_loc, mpi, SC_COEFFS)
-        INTEGER, INTENT(IN) :: N_sc_loc(2)
+    SUBROUTINE FINALIZE_SERIES_S2O(mpi, SC_COEFFS)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT)  :: SC_COEFFS(:,:)
+        COMPLEX(DP), INTENT(INOUT)  :: SC_COEFFS(1:,1:)
         INTEGER :: I
-        FORALL (I=N_sc_loc(1) : N_sc_loc(2) )
-            SC_COEFFS(I,IE_LP) = SC_COEFFS(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-            SC_COEFFS(I,IE_LT) = SC_COEFFS(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-            SC_COEFFS(I,IE_LR) = SC_COEFFS(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
-            SC_COEFFS(I,IE_RR) = SC_COEFFS(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
-        ENDFORALL
 
-        DO I=IE_LP, IE_RR
+        DO I=1, N_S2O_SCALARS
             CALL GATHER_ARRAY(SC_COEFFS(:,I), mpi)
         ENDDO
 

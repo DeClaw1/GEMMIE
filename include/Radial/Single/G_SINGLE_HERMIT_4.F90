@@ -191,7 +191,7 @@ REAL(DP),PARAMETER::SINGLE_G_HERMIT_4_FUNC(9, 6, 7)=RESHAPE([ 0.0_DP , 0.0_DP , 
                                                             & 0.0_DP , 0.0_DP , & 
                                                             & 0.0_DP , 0.0_DP ],&
                                                             & [9, 6, 7]) 
-! 0.007000000000061846 
+! 0.007000000000005002 
 
 INTEGER,PARAMETER::SINGLE_G_HERMIT_4_S_POW_DER = 0 
 INTEGER,PARAMETER::SINGLE_G_HERMIT_4_Z_POW_DER = 0 
@@ -317,5 +317,5 @@ REAL(DP),PARAMETER::SINGLE_G_HERMIT_4_DER(8, 5, 6)=RESHAPE([ 0.0_DP , 0.0_DP , &
                                                            & 0.0_DP , 0.0_DP , & 
                                                            & 0.0_DP , 0.0_DP ],&
                                                            & [8, 5, 6]) 
-! 0.003999999999905413 
+! 0.004999999999995453 
 

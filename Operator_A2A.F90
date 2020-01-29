@@ -135,7 +135,7 @@ ENDSUBROUTINE
             DO Ir_s=1, Anomaly%Nr
                 SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, IE_OP%rad_op%Layers(Ir_s),&
                     N_sc_loc, Nterms, A_CORR)
-                CALL FINALIZE_SERIES_A2A(N_sc_loc, mpi, SC_COEFFS)
+                CALL FINALIZE_SERIES_A2A( mpi, SC_COEFFS)
 #ifdef dump_series
                 CALL DUMP_SERIES(SC_COEFFS, mpi)
 #endif
@@ -217,19 +217,12 @@ ENDSUBROUTINE
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_SERIES_A2A(N_sc_loc, mpi, SC_COEFFS)
-        INTEGER, INTENT(IN) :: N_sc_loc(2)
+    SUBROUTINE FINALIZE_SERIES_A2A(mpi, SC_COEFFS)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT)  :: SC_COEFFS(:,IE_LP:)
+        COMPLEX(DP), INTENT(INOUT)  :: SC_COEFFS(:,1:)
         INTEGER :: I
-        FORALL (I=N_sc_loc(1) : N_sc_loc(2) )
-            SC_COEFFS(I,IE_LP) = SC_COEFFS(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-            SC_COEFFS(I,IE_LT) = SC_COEFFS(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-            SC_COEFFS(I,IE_LR) = SC_COEFFS(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
-            SC_COEFFS(I,IE_RR) = SC_COEFFS(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
-        ENDFORALL
 
-        DO I=IE_LP, IE_RR
+        DO I=1, N_A2A_SCALARS
             CALL GATHER_ARRAY(SC_COEFFS(:,I), mpi)
         ENDDO
 

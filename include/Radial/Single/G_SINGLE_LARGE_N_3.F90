@@ -1,8 +1,8 @@
-! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_0_1(3)=RESHAPE([ 0.5_DP , 0.0_DP , & 
-                                                    & 0.0_DP ],&
+! 0 0.0 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_0_1(3)=RESHAPE([ 0.5_DP , -0.5_DP , & 
+                                                    & -0.5_DP ],&
                                                     & [3]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_0_1(3)=RESHAPE([ 1.0_DP , -0.5_DP , & 
@@ -11,7 +11,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_0_1(3)=RESHAPE([ 1.0_DP , -0.5_DP , &
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_0_2(3)=RESHAPE([ -0.5_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_0_2(3)=RESHAPE([ 0.5_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -23,7 +23,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_0_2(3)=RESHAPE([ 1.0_DP , -0.5_DP , &
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_1_1(3)=RESHAPE([ -0.125_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_1_1(3)=RESHAPE([ 0.125_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -36,10 +36,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_1_1(5)=RESHAPE([ 1.0_DP , -0.58333333333333
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_1_2(3)=RESHAPE([ 0.04166666666666666_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_1_2(3)=RESHAPE([ -0.04166666666666666_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_1_2(5)=RESHAPE([ 1.0_DP , -0.5833333333333334_DP , & 
@@ -49,7 +49,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_1_2(5)=RESHAPE([ 1.0_DP , -0.58333333333333
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_2_1(3)=RESHAPE([ 0.006944444444444444_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_2_1(3)=RESHAPE([ -0.006944444444444444_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -63,7 +63,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_2_1(7)=RESHAPE([ 1.0_DP , -0.61666666666666
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_2_2(3)=RESHAPE([ -0.001388888888888889_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_2_2(3)=RESHAPE([ 0.001388888888888889_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -77,7 +77,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_2_2(7)=RESHAPE([ 1.0_DP , -0.61666666666666
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_3_1(3)=RESHAPE([ -1.736111111111111e-4_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_3_1(3)=RESHAPE([ 1.736111111111111e-4_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -92,7 +92,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_3_1(9)=RESHAPE([ 1.0_DP , -0.63452380952380
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_3_2(3)=RESHAPE([ 2.48015873015873e-5_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_3_2(3)=RESHAPE([ -2.48015873015873e-5_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -107,7 +107,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_3_2(9)=RESHAPE([ 1.0_DP , -0.63452380952380
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_4_1(3)=RESHAPE([ 2.48015873015873e-6_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_4_1(3)=RESHAPE([ -2.48015873015873e-6_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -120,10 +120,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_4_1(11)=RESHAPE([ 1.0_DP , -0.6456349206349
                                                      & 4.96031746031746e-5_DP , -1.377865961199295e-6_DP , & 
                                                      & -2.755731922398589e-7_DP ],&
                                                      & [11]) 
-! 0.001000000000203727 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_4_2(3)=RESHAPE([ -2.755731922398589e-7_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_4_2(3)=RESHAPE([ 2.755731922398589e-7_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -139,7 +139,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_4_2(11)=RESHAPE([ 1.0_DP , -0.6456349206349
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_5_1(3)=RESHAPE([ -2.296443268665491e-8_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_5_1(3)=RESHAPE([ 2.296443268665491e-8_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -156,7 +156,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_5_1(13)=RESHAPE([ 1.0_DP , -0.6532106782106
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_5_2(3)=RESHAPE([ 2.08767569878681e-9_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_5_2(3)=RESHAPE([ -2.08767569878681e-9_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -173,7 +173,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_5_2(13)=RESHAPE([ 1.0_DP , -0.6532106782106
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_6_1(3)=RESHAPE([ 1.491196927704864e-10_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_6_1(3)=RESHAPE([ -1.491196927704864e-10_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -188,10 +188,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_6_1(15)=RESHAPE([ 1.0_DP , -0.6587051837051
                                                      & 5.540370123703457e-9_DP , -8.029521918410807e-11_DP , & 
                                                      & -1.147074559772972e-11_DP ],&
                                                      & [15]) 
-! 0.001000000000203727 
+! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_6_2(3)=RESHAPE([ -1.147074559772972e-11_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_6_2(3)=RESHAPE([ 1.147074559772972e-11_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -209,7 +209,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_6_2(15)=RESHAPE([ 1.0_DP , -0.6587051837051
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_7_1(3)=RESHAPE([ -7.169215998581078e-13_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_7_1(3)=RESHAPE([ 7.169215998581078e-13_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -225,10 +225,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_7_1(17)=RESHAPE([ 1.0_DP , -0.6628718503718
                                                      & -3.422105769989368e-11_DP , 3.823581865909908e-13_DP , & 
                                                      & 4.779477332387385e-14_DP ],&
                                                      & [17]) 
-! 0.001000000000203727 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_7_2(3)=RESHAPE([ 4.779477332387385e-14_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_7_2(3)=RESHAPE([ -4.779477332387385e-14_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -247,7 +247,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_7_2(17)=RESHAPE([ 1.0_DP , -0.6628718503718
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_8_1(3)=RESHAPE([ 2.655265184659659e-15_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_8_1(3)=RESHAPE([ -2.655265184659659e-15_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -267,7 +267,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_8_1(19)=RESHAPE([ 1.0_DP , -0.6661398242280
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_8_2(3)=RESHAPE([ -1.561920696858622e-16_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_8_2(3)=RESHAPE([ 1.561920696858622e-16_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -287,10 +287,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_8_2(19)=RESHAPE([ 1.0_DP , -0.6661398242280
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_9_1(3)=RESHAPE([ -7.809603484293114e-18_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_9_1(3)=RESHAPE([ 7.809603484293114e-18_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
-! 0.0 
+! 0.001000000000033197 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_9_1(21)=RESHAPE([ 1.0_DP , -0.6687714031754279_DP , & 
@@ -305,10 +305,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_9_1(21)=RESHAPE([ 1.0_DP , -0.6687714031754
                                                      & -5.692789908287348e-16_DP , 4.110317623312165e-18_DP , & 
                                                      & 4.110317623312165e-19_DP ],&
                                                      & [21]) 
-! 0.001000000000203727 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_9_2(3)=RESHAPE([ 4.110317623312165e-19_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_9_2(3)=RESHAPE([ -4.110317623312165e-19_DP , 0.0_DP , & 
                                                     & 0.0_DP ],&
                                                     & [3]) 
 ! 0.0 
@@ -326,10 +326,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_9_2(21)=RESHAPE([ 1.0_DP , -0.6687714031754
                                                      & -5.692789908287348e-16_DP , 4.110317623312165e-18_DP , & 
                                                      & 4.110317623312165e-19_DP ],&
                                                      & [21]) 
-! 0.001000000000203727 
+! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_10_1(3)=RESHAPE([ 1.86832619241462e-20_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_10_1(3)=RESHAPE([ -1.86832619241462e-20_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
 ! 0.0 
@@ -348,13 +348,13 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_10_1(23)=RESHAPE([ 1.0_DP , -0.670935905339
                                                       & 1.63434057879317e-18_DP , -9.78647053169563e-21_DP , & 
                                                       & -8.896791392450575e-22_DP ],&
                                                       & [23]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_10_2(3)=RESHAPE([ -8.896791392450575e-22_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_10_2(3)=RESHAPE([ 8.896791392450575e-22_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_10_2(23)=RESHAPE([ 1.0_DP , -0.6709359053399301_DP , & 
@@ -370,10 +370,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_10_2(23)=RESHAPE([ 1.0_DP , -0.670935905339
                                                       & 1.63434057879317e-18_DP , -9.78647053169563e-21_DP , & 
                                                       & -8.896791392450575e-22_DP ],&
                                                       & [23]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_11_1(3)=RESHAPE([ -3.706996413521073e-23_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_11_1(3)=RESHAPE([ 3.706996413521073e-23_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
 ! 0.0 
@@ -393,10 +393,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_11_1(25)=RESHAPE([ 1.0_DP , -0.672747499542
                                                       & -3.83271194406657e-21_DP , 1.934085085315342e-23_DP , & 
                                                       & 1.611737571096118e-24_DP ],&
                                                       & [25]) 
-! 0.0 
+! 0.001000000000033197 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_11_2(3)=RESHAPE([ 1.611737571096118e-24_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_11_2(3)=RESHAPE([ -1.611737571096118e-24_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
 ! 0.0 
@@ -416,13 +416,13 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_11_2(25)=RESHAPE([ 1.0_DP , -0.672747499542
                                                       & -3.83271194406657e-21_DP , 1.934085085315342e-23_DP , & 
                                                       & 1.611737571096118e-24_DP ],&
                                                       & [25]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_12_1(3)=RESHAPE([ 6.198990658061994e-26_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_12_1(3)=RESHAPE([ -6.198990658061994e-26_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
-! 0.001000000000203727 
+! 0.0 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_12_1(27)=RESHAPE([ 1.0_DP , -0.6742859610812902_DP , & 
@@ -440,10 +440,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_12_1(27)=RESHAPE([ 1.0_DP , -0.674285961081
                                                       & 7.478462329885989e-24_DP , -3.223475142192236e-26_DP , & 
                                                       & -2.479596263224798e-27_DP ],&
                                                       & [27]) 
-! 0.001000000000203727 
+! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_12_2(3)=RESHAPE([ -2.479596263224798e-27_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_12_2(3)=RESHAPE([ 2.479596263224798e-27_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
 ! 0.0 
@@ -467,7 +467,7 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_12_2(27)=RESHAPE([ 1.0_DP , -0.674285961081
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_13_1(3)=RESHAPE([ -8.855700940088562e-29_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_13_1(3)=RESHAPE([ 8.855700940088562e-29_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
 ! 0.0 
@@ -489,10 +489,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_13_1(29)=RESHAPE([ 1.0_DP , -0.675608712404
                                                       & -1.232910364214552e-26_DP , 4.591844931897773e-29_DP , & 
                                                       & 3.279889237069837e-30_DP ],&
                                                       & [29]) 
-! 0.0 
+! 0.001000000000033197 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_13_2(3)=RESHAPE([ 3.279889237069837e-30_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_13_2(3)=RESHAPE([ -3.279889237069837e-30_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
 ! 0.0 
@@ -514,13 +514,13 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_13_2(29)=RESHAPE([ 1.0_DP , -0.675608712404
                                                       & -1.232910364214552e-26_DP , 4.591844931897773e-29_DP , & 
                                                       & 3.279889237069837e-30_DP ],&
                                                       & [29]) 
-! 0.0 
+! 0.001000000000033197 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_14_1(3)=RESHAPE([ 1.093296412356613e-31_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_14_1(3)=RESHAPE([ -1.093296412356613e-31_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
-! 0.0 
+! 0.001000000000033197 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_14_1(31)=RESHAPE([ 1.0_DP , -0.6767581376913978_DP , & 
@@ -540,10 +540,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_14_1(31)=RESHAPE([ 1.0_DP , -0.676758137691
                                                       & 1.73984929069854e-29_DP , -5.654981443223858e-32_DP , & 
                                                       & -3.769987628815906e-33_DP ],&
                                                       & [31]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_14_2(3)=RESHAPE([ -3.769987628815906e-33_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_14_2(3)=RESHAPE([ 3.769987628815906e-33_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
 ! 0.0 
@@ -566,13 +566,13 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_14_2(31)=RESHAPE([ 1.0_DP , -0.676758137691
                                                       & 1.73984929069854e-29_DP , -5.654981443223858e-32_DP , & 
                                                       & -3.769987628815906e-33_DP ],&
                                                       & [31]) 
-! 9.999999997489795e-4 
+! 9.999999999763531e-4 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_15_1(3)=RESHAPE([ -1.17812113400497e-34_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_15_1(3)=RESHAPE([ 1.17812113400497e-34_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
-! 0.0 
+! 9.999999999763531e-4 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_15_1(33)=RESHAPE([ 1.0_DP , -0.6777662022075269_DP , & 
@@ -596,10 +596,10 @@ REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_15_1(33)=RESHAPE([ 1.0_DP , -0.677766202207
 ! 0.0 
 
 ! 2 0.6666666666666666 
-REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_15_2(3)=RESHAPE([ 3.800390754854743e-36_DP , 0.0_DP , & 
+REAL(DP),PARAMETER:: SINGLE_G_KR_3_A_15_2(3)=RESHAPE([ -3.800390754854743e-36_DP , 0.0_DP , & 
                                                      & 0.0_DP ],&
                                                      & [3]) 
-! 0.001000000000203727 
+! 0.0 
 
 ! 0 0.0 
 REAL(DP),PARAMETER:: SINGLE_G_KR_3_B_15_2(33)=RESHAPE([ 1.0_DP , -0.6777662022075269_DP , & 

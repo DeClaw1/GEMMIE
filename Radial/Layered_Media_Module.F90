@@ -2,7 +2,7 @@
 MODULE  LAYERED_MEDIA_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
-    USE  RADIAL_DATA_TYPES_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
     USE SPHERICAL_BESSEL_MODULE
     USE MODIFIED_FUNCTIONS_MODULE
     USE LOGGER_MODULE
@@ -37,12 +37,19 @@ MODULE  LAYERED_MEDIA_MODULE
     ENDINTERFACE
 
 
-    PUBLIC :: SET_BKG_INDEXES,  CREATE_RADIAL_DOMAIN
+    PUBLIC :: SET_BKG_INDEXES,  CREATE_RADIAL_DOMAIN, ADD_LAYER_TO_DOMAIN
     PUBLIC :: SET_OPTIMAL_CONDUCTIVITY
     PUBLIC :: SET_FREQUENCY
     PUBLIC :: CREATE_BACKGROUND, ADD_TO_BKG
     PUBLIC :: GET_BACKGROUND_LAYER_INDEX
     PUBLIC :: VALIDATE_FOR_INTEGRATION
+
+    PUBLIC :: GET_ADMITANCE_AT_LAYER_BOTTOM
+    PUBLIC :: GET_ADMITANCE_AT_LAYER_TOP
+
+    PUBLIC :: CONTINUE_FIELD_DOWN
+    PUBLIC :: CONTINUE_FIELD_UP
+
 
     INTERFACE CALCULATE_NEXT_B
         MODULE PROCEDURE CALCULATE_NEXT_B_NAIVE
@@ -782,6 +789,84 @@ CONTAINS
 
     ENDFUNCTION
 
+    FUNCTION GET_ADMITANCE_AT_LAYER_BOTTOM(Layer, n) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: Zj, Zh
+        ASSOCIATE(&
+                r=>Layer%Spherical_Layer%r1,&
+                Rj1=>Layer%Spherical_Layer%Rj1(n),&
+                Rh1=>Layer%Spherical_Layer%Rh1(n),&
+                k2=>Layer%Spherical_Layer%k2,&
+                sigma=>Layer%Spherical_Layer%c_sigma,&
+                a_bkg=>Layer%a_bkg(:,n)&
+                )
+           Zj=GET_ADMITANCE_J(Rj1, r, k2, n)
+           Zh=GET_ADMITANCE_H(Rh1, r,  n)
+           RES=(Zh+a_bkg*Zj)/(C_ONE+a_bkg)
+       ENDASSOCIATE
+    ENDFUNCTION
 
+    FUNCTION GET_ADMITANCE_AT_LAYER_TOP(Layer, n) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: Zj, Zh
+        ASSOCIATE(&
+                r=>Layer%Spherical_Layer%r2,&
+                Rj2=>Layer%Spherical_Layer%Rj2(n),&
+                Rh2=>Layer%Spherical_Layer%Rh2(n),&
+                k2=>Layer%Spherical_Layer%k2,&
+                sigma=>Layer%Spherical_Layer%c_sigma,&
+                b_bkg=>Layer%b_bkg(:,n)&
+                )
+           Zj=GET_ADMITANCE_J(Rj2, r, k2, n)
+           Zh=GET_ADMITANCE_H(Rh2, r,  n)
+           RES=(Zj+b_bkg*Zh)/(C_ONE+b_bkg)
+       ENDASSOCIATE
+    ENDFUNCTION
+
+    ELEMENTAL    FUNCTION GET_ADMITANCE_J(Rj, r, k2, n) RESULT(Y)
+        COMPLEX(DP), INTENT(IN)::Rj, k2
+        REAL(DP), INTENT(IN) :: r
+        INTEGER, INTENT(IN)::n
+        COMPLEX(DP):: Y
+        Y = -r*k2*Rj+(n+C_ONE)/r
+    ENDFUNCTION
+
+    ELEMENTAL    FUNCTION GET_ADMITANCE_H(Rh, r, n) RESULT(Y)
+        COMPLEX(DP), INTENT(IN)::Rh
+        REAL(DP), INTENT(IN) :: r
+        INTEGER, INTENT(IN)::n
+        COMPLEX(DP):: Y
+        Y = -Rh/r+(n+C_ONE)/r
+    ENDFUNCTION
+
+    FUNCTION CONTINUE_FIELD_DOWN(Layer,n) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2) 
+        ASSOCIATE(&
+                kappa_j=>Layer%Kappa_j(n),&
+                Kappa=>Layer%Spherical_Layer%Kappa(n),&
+                b_bkg=>Layer%b_bkg(:,n)&
+                )
+            RES=(b_bkg+C_ONE)*kappa_j/(C_ONE+b_bkg*Kappa)
+       ENDASSOCIATE
+    ENDFUNCTION
+
+    FUNCTION CONTINUE_FIELD_UP(Layer,n) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(2) 
+        ASSOCIATE(&
+                kappa_h=>Layer%Kappa_h(n),&
+                Kappa=>Layer%Spherical_Layer%Kappa(n),&
+                a_bkg=>Layer%a_bkg(:,n)&
+                )
+            RES=(a_bkg+C_ONE)*kappa_h/(C_ONE+a_bkg*Kappa)
+       ENDASSOCIATE
+    ENDFUNCTION
 
 END MODULE  LAYERED_MEDIA_MODULE
