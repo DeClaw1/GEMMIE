@@ -1,6 +1,8 @@
 MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
+    
+    USE SERIES_ASYMPTOTICS
 
     USE RADIAL_DATA_TYPES_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
@@ -16,62 +18,34 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
 
 
-    !#define NON_REMOVE_A
-    !#define remove_only_pow
+!#define NON_REMOVE_A
 
-    PUBLIC:: G_IE_LP_ASSYMPTOTIC
-    PUBLIC:: G_IE_RR_SMOOTH_ASSYMPTOTIC
-    PUBLIC:: G_IE_RR_SINGULAR_ASSYMPTOTIC
 
     PUBLIC :: DOUBLE_RADIAL_INTEGRATE_MATCH
-    PUBLIC :: ASSYMP_CORRECTORS_TYPE
 CONTAINS
 
     FUNCTION DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, Layer, N, Nterms, A_CORR) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
-        TYPE(ASSYMP_CORRECTORS_TYPE ), INTENT(OUT):: A_CORR
-        COMPLEX(DP) :: G_A1(IE_LP : IE_RR)
-        COMPLEX(DP) :: G_ARR_1(2)
-        COMPLEX(DP)  :: G_A2(IE_LP:IE_RR)
-        COMPLEX(DP)  :: A_LR(0:2)
-        COMPLEX(DP)  :: A_RR(0:3)
+        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(OUT):: A_CORR(IE_LP:IE_RR)
         COMPLEX(DP)::RES(1:Nterms, IE_LP : IE_RR)
-        G_A2=C_ZERO
-        G_A1=C_ZERO
-        G_ARR_1=C_ZERO
-        A_LR=C_ZERO
-        A_RR=C_ZERO
-        RES=INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, G_A1, G_ARR_1) 
-        RES=RES+INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, G_A2, A_LR, A_RR)
-        A_CORR=PREPARE_ASSYMP_CORRECTORS(G_A1, G_A2, G_ARR_1, A_LR, A_RR)
-        A_CORR%s=Layer%Spherical_Layer%s
+        INTEGER :: I
+        RES=INTEGRATE_MATCH_SINGULAR_PART(Layer, N, Nterms) 
+        RES=RES+INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N, Nterms)
+
+#ifndef NON_REMOVE_A
+        A_CORR=ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer)
+        DO I=IE_LP, IE_RR
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),Nterms, N, RES(:,I)) 
+        ENDDO
+#endif
     ENDFUNCTION
 
-    FUNCTION PREPARE_ASSYMP_CORRECTORS(G_A1, G_A2, G_ARR_1, A_LR, A_RR) RESULT(RES)
-        COMPLEX(DP), INTENT(IN) :: G_A1(4), G_A2(4),  G_ARR_1(0:1), A_LR(0:2), A_RR(0:3)
-        TYPE(ASSYMP_CORRECTORS_TYPE ):: RES
-        COMPLEX(DP) ::   B1(0:3),  B3(3)
 
-        RES%G_A=(G_A1+G_A2)/PI4
-
-        B3=A_LR
-        B3(1)=B3(1)+G_A1(IE_LR)
-        RES%C_ASSYMP_1=B3/PI4
-
-        B1=A_RR
-        B1(0:1)=B1(0:1)+G_ARR_1
-        B1=B1/PI4
-        RES%C_ASSYMP_2=B1
-        RES%G_A(IE_RR)=B1(0)
-    ENDFUNCTION
-
-    FUNCTION INTEGRATE_MATCH_SINGULAR_PART_ALL(Layer, N, Nterms, A, ARR) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SINGULAR_PART(Layer, N, Nterms) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N(2), Nterms
-        COMPLEX(DP), INTENT(OUT) :: A(IE_LP : IE_RR)
-        COMPLEX(DP), INTENT(OUT) :: ARR(2)
         COMPLEX(DP)::RES(1:Nterms, IE_LP : IE_RR)
 
         INTEGER::K, I, K1, K2
@@ -102,45 +76,20 @@ CONTAINS
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
 
-            A(IE_LP)=G_IE_LP_ASSYMPTOTIC(r, s, sigma)
-            A(IE_RR)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma,0)
 
-            A(IE_LR)=G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO
-            ARR=G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s, sigma)
-
-#ifndef NON_REMOVE_A
-            DO I=N(1), N(2)
-                RES(I, IE_LP)=RES(I, IE_LP)-G_IE_LP_ASSYMPTOTIC(r, s, sigma)
-                RES(I, IE_LR)=RES(I, IE_LR)-G_IE_LP_ASSYMPTOTIC(r, s, sigma)/R_TWO/&
-                    I/(I+R_ONE)
-                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, Layer%sn(I), sigma,I)
-
-                RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-                RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-                RES(I,IE_LR) = RES(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
-                RES(I,IE_RR) = RES(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
-            ENDDO
-#else
-            A=C_ZERO 
-            ARR=C_ZERO 
             DO I=N(1), N(2)
                 RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LR) = RES(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
                 RES(I,IE_RR) = RES(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
             ENDDO
-#endif
-            !        PRINT*,"AA=complex", G_IE_LP_ASSYMPTOTIC(r, s, sigma)
         ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_MATCH_SMOOTH_PART_ALL(bkg, Layer, N, Nterms, A, A_LR, A_RR) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N, Nterms) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2), Nterms
-        COMPLEX(DP), INTENT(INOUT) :: A(IE_LP:IE_RR)
-        COMPLEX(DP), INTENT(INOUT) :: A_LR(0:2)
-        COMPLEX(DP), INTENT(INOUT) :: A_RR(0:3)
         COMPLEX(DP)::RES(1:Nterms, 4)
         COMPLEX(DP)::  C(4,4) ,C_MAIN(4, 3, N(1) : N(2)), C_RR(4, N(1):N(2))
         COMPLEX(DP) :: sigma3(3)
@@ -158,11 +107,8 @@ CONTAINS
             DO I=N(1), N(2)
                 C(:,1:3)=C_MAIN(:,:,I)
                 C(:,4)=C_RR(:,I)
-                RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART(Layer, I, C)
-#ifndef NON_REMOVE_A
-                RES(I, IE_LR)=RES(I, IE_LR)-G_IE_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, I, Layer%sn(I))
-                RES(I, IE_RR)=RES(I, IE_RR)-G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, I, Layer%sn(I))
-#endif
+                RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART_N(Layer, I, C)
+
                 RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LR) = RES(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
@@ -170,20 +116,10 @@ CONTAINS
             ENDDO
 
 
-            A(IE_RR) =  G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma3, 0, R_ZERO)
-
-            A_LR = G_IE_LR_SMOOTH_ASSYMPTOTIC_COEFFS_BY_SN(r,s,sigma3)
-            A(IE_LR)=A_LR(1)
-            A_RR= G_IE_RR_SMOOTH_ASSYMPTOTIC_COEFFS_BY_SN(r, s, sigma3)
-#ifdef NON_REMOVE_A
-            A=C_ZERO
-            A_RR=C_ZERO
-            A_LR=C_ZERO
-#endif
         ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_MATCH_SMOOTH_PART(Layer, n, A) RESULT(RES)
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART_N(Layer, n, A) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
         COMPLEX(DP), INTENT(IN) :: A(4, 4)
@@ -314,125 +250,6 @@ CONTAINS
         s1=R_ONE-s
         INCLUDE 'include/Radial/Single/INT_1_INC.F90' !\eqref{INT_1}
     END FUNCTION
-
-    FUNCTION G_IE_LP_ASSYMPTOTIC(r, s, sigma) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma
-        COMPLEX(DP)::RES
-        RES=-s*(s**2-C_THREE*s+C_THREE)*r**3/C_THREE/sigma
-    ENDFUNCTION
-
-    FUNCTION G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, n) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::RES
-        RES=(((s-C_TWO)*(s**2-s+C_ONE)*r**3))/sigma/(R_TWO*n+R_ONE)
-    ENDFUNCTION
-
-    FUNCTION G_IE_RR_SINGULAR_ASSYMPTOTIC2(r, s, sn, sigma, n) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s, sn
-        COMPLEX(DP), INTENT(IN)::sigma
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::RES
-        COMPLEX(DP) :: c
-        c=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, n)
-        RES=c*(R_ONE+sn*(R_TWO*(s-R_ONE)**2)/((s-R_TWO)*(s**2-s+R_ONE)))
-    ENDFUNCTION
-
-    FUNCTION G_IE_RR_SINGULAR_ASSYMPTOTIC_MULT(r, s,  sigma) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma
-        COMPLEX(DP)::RES(0:1)
-        RES(0)=G_IE_RR_SINGULAR_ASSYMPTOTIC(r, s, sigma, 0)
-        RES(1)=(R_TWO*(s-R_ONE)**2)/((s-R_TWO)*(s**2-s+R_ONE))
-        RES(1)=RES(0)*RES(1)
-    ENDFUNCTION
-
-    SUBROUTINE GET_POLOIDAL_AB(sigma, a, b)
-        COMPLEX(DP), INTENT(IN) :: sigma(3)
-        COMPLEX(DP), INTENT(OUT) :: a, b
-        a=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
-        b=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
-    ENDSUBROUTINE
-
-
-    FUNCTION G_IE_RR_SMOOTH_ASSYMPTOTIC(r, s, sigma, n, sn) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s, sn
-        COMPLEX(DP), INTENT(IN)::sigma(3)
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::RES
-        COMPLEX(DP):: C, W(1:4)
-        W=G_IE_RR_SMOOTH_ASSYMPTOTIC_PARAMS(r, s, sigma, n)
-        C=W(1)
-        W=W(4:1:-1)
-        W(4)=C_ONE
-        RES=C*COMPUTE_POLYNOMIAL(W,sn)
-    ENDFUNCTION
-
-    FUNCTION G_IE_RR_SMOOTH_ASSYMPTOTIC_PARAMS(r, s, sigma, n) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma(3)
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::RES(0:3)
-        COMPLEX(DP)::a, b, s1 
-        s1=(C_ONE-s)
-        CALL GET_POLOIDAL_AB(sigma, a ,b)
-        RES(0) = ((b*s1**3+a)*r**3)/(C_TWO*n+C_ONE)/sigma(2)
-        RES(1) = (C_TWO*(a*b-b-a)*s1**2)/(b*s1**3+a)
-        RES(2) = -(s1*(C_TWO*a*b*s1**3-a*s1**3+C_TWO*a*b-b))/(b*s1**3+a)
-        RES(3) = (C_TWO*a*b*s1**3)/(b*s1**3+a)
-    ENDFUNCTION
-
-    FUNCTION G_IE_RR_SMOOTH_ASSYMPTOTIC_COEFFS_BY_SN(r,s, sigma) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma(3)
-        COMPLEX(DP)::RES(0:3)
-        RES=G_IE_RR_SMOOTH_ASSYMPTOTIC_PARAMS(r, s, sigma, 0)
-
-        RES(1:)=RES(0)*RES(1:)
-    ENDFUNCTION
-
-
-
-
-    FUNCTION G_IE_LR_SMOOTH_ASSYMPTOTIC_PARAMS(r, s, sigma, n) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma(3)
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::RES(0:2)
-        COMPLEX(DP)::a, b, s1 
-        s1=(C_ONE-s)
-        CALL GET_POLOIDAL_AB(sigma, a ,b)
-
-        RES(0) = (((b*s1**3-a)*r**3)/n/(n+C_ONE))/C_TWO/sigma(2)
-        RES(1) = -(R_TWO*(b-a)*s1**2)/(b*s1**3-a)
-        RES(2) = -(s1*(a*s1**3-b))/(b*s1**3-a)
-    ENDFUNCTION
-
-
-    FUNCTION G_IE_LR_SMOOTH_ASSYMPTOTIC(r, s, sigma, n, sn) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s, sn
-        COMPLEX(DP), INTENT(IN)::sigma(3)
-        INTEGER, INTENT(IN)::n
-        COMPLEX(DP)::RES
-        COMPLEX(DP):: C, W(1:3)
-        W=G_IE_LR_SMOOTH_ASSYMPTOTIC_PARAMS(r, s, sigma, n)
-        C=W(1)
-        W=W(3:1:-1)
-        W(3)=C_ONE
-        RES=C*COMPUTE_POLYNOMIAL(W,sn)
-    ENDFUNCTION
-
-    FUNCTION G_IE_LR_SMOOTH_ASSYMPTOTIC_COEFFS_BY_SN(r,s, sigma) RESULT(RES)
-        REAL(DP), INTENT(IN)::r, s
-        COMPLEX(DP), INTENT(IN)::sigma(3)
-        COMPLEX(DP)::RES(0:2)
-        RES=G_IE_LR_SMOOTH_ASSYMPTOTIC_PARAMS(r, s, sigma, 1)
-        RES(0)=RES(0)*R_TWO
-        RES(1:)=RES(0)*RES(1:)
-    ENDFUNCTION
-
 
 
 

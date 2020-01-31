@@ -106,7 +106,6 @@ CONTAINS
         ENDIF
 
         TABLE%min_y1 = TABLE%X_CHANGE
-
         CALL GET_MIN(D_max, mpi%comm)
         D_max = MAX(-R_ONE, D_max)
         D_max = SQRT((R_ONE-D_MAX)/R_TWO)

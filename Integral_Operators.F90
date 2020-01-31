@@ -135,7 +135,7 @@ CONTAINS
 
         IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
         Nt=IE_OP%GRID_LAT%Ntheta
-
+        
 
         IE_OP%Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Domain%Nphi,&
             IE_OP%mpi%me, IE_op%mpi%comm_size)

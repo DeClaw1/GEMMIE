@@ -5,7 +5,10 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE HORNER_SCHEME_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE RADIAL_DOUBLE_INT_INCLUDES
+    USE SERIES_ASYMPTOTICS
     USE LAYERED_MEDIA_MODULE
+    USE MPI_UTILITIES_MODULE
+    USE LOGGER_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -51,16 +54,8 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     INTEGER, PARAMETER :: RC_H_RL_SRC(2)=[FUNC_1, T_mod]
 
 
-    TYPE :: ASSYMP_CORRECTORS_TYPE
-        COMPLEX(DP) :: G_A(IE_LP:IE_RR)=C_ZERO ! ?
-        COMPLEX(DP) :: C_ASSYMP_1(0:2)=C_ZERO
-        COMPLEX(DP) :: C_ASSYMP_2(0:3)=C_ZERO
-        COMPLEX(DP) :: C_ASSYMP_3(0:3)=C_ZERO
-        REAL(DP) :: s =-R_ONE
-    ENDTYPE
 
 
-    PUBLIC :: ASSYMP_CORRECTORS_TYPE
     PUBLIC :: GET_INTEGRATION_COEFFS_MAIN, GET_INTEGRATION_COEFFS_IE_RR_MATCH 
     PUBLIC :: GET_PROXY_FIELD_AT_SRC_TOP_N, INTEGRATE_RADIAL_D2O
 CONTAINS
@@ -190,14 +185,10 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, N(2)
-        TYPE(ASSYMP_CORRECTORS_TYPE), INTENT(OUT) :: A_CORR
+        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(OUT) :: A_CORR(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: RES(1:rad_op%N, RC_E_LP: RC_H_RL)
         COMPLEX(DP) :: A(4, 3, N(1) : N(2))
         INTEGER :: I
-        A_CORR%G_A=C_ZERO
-        A_CORR%C_ASSYMP_1=C_ZERO
-        A_CORR%C_ASSYMP_2=C_ZERO
-        A_CORR%C_ASSYMP_3=C_ZERO
 
         ASSOCIATE(&
                 z=>rad_op%Layers(I_s)%Spherical_Layer%z2,&
@@ -211,7 +202,7 @@ CONTAINS
                 ENDDO
             ELSE
                 DO I=N(1), N(2)
-                    !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
+ !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
             ENDIF
         ENDASSOCIATE
@@ -234,20 +225,25 @@ CONTAINS
         INTEGER ::I , J_s, I_obs
 
         J_s=rad_op%Layers(I_s)%I_bkg
-        I_obs=L_obs-J_s+2 !??
+        I_obs=L_obs-J_s+1 !??
         ASSOCIATE(&
                 Src_Layer=>rad_op%Layers(I_s),&
-                Recv_Layer=>rad_op%Layers(I_obs)&
+                Recv_Layer=>rad_op%Layers(I_obs),&
+                sigma=>bkg%Layers(L_obs+1)%c_sigma&
                 )
+            
             src_part=GET_PROXY_FIELD_AT_SRC_TOP_N(Src_Layer, n, A)
-            Y_recv=GET_ADMITANCE_AT_LAYER_BOTTOM(Recv_Layer,n)
-            E_recv_part=GET_ELECTRICAL_FIELD_FOR_RECV_AT_LAYER_BOTTOM_MULTS_N(Recv_Layer,Y_recv, n)
-            H_recv_part=GET_MAGNETIC_FIELD_FOR_RECV_AT_LAYER_BOTTOM_MULTS_N(Recv_Layer,Y_recv, n)
+
+            Y_recv=GET_ADMITANCE_AT_LAYER_TOP(Recv_Layer, n)
+
+            E_recv_part=GET_ELECTRICAL_FIELD_FOR_RECV_AT_NEXT_LAYER_BOTTOM_MULTS_N(Recv_Layer,Y_recv, n, sigma)
+            H_recv_part=GET_MAGNETIC_FIELD_FOR_RECV_AT_NEXT_LAYER_BOTTOM_MULTS_N(Recv_Layer,Y_recv, n)
             DO I=I_s+1, I_obs-1
                 cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
                 src_part(:, T_mod)=src_part(:, T_mod)*cont(T_mod)
                 src_part(:, P_mod)=src_part(:, P_mod)*cont(P_mod)
             ENDDO
+            PRINT*, E_recv_part(RC_E_LT),src_part(RC_E_LT_SRC(1), RC_E_LT_SRC(2))
 
             RES(RC_E_LP)=E_recv_part(RC_E_LP)*src_part(RC_E_LP_SRC(1), RC_E_LP_SRC(2))
             RES(RC_E_LT)=E_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC(1), RC_E_LT_SRC(2))
@@ -262,29 +258,31 @@ CONTAINS
         ENDASSOCIATE                         
     ENDFUNCTION
 
-    FUNCTION GET_ELECTRICAL_FIELD_FOR_RECV_AT_LAYER_BOTTOM_MULTS_N(Layer,Y, n) RESULT(RES)
+
+
+    FUNCTION GET_ELECTRICAL_FIELD_FOR_RECV_AT_NEXT_LAYER_BOTTOM_MULTS_N(Layer,Y, n, sigma_next) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
-        COMPLEX(DP), INTENT(IN) :: Y(2)
+        COMPLEX(DP), INTENT(IN) :: Y(2), sigma_next
         INTEGER, INTENT(IN) :: n
         COMPLEX(DP) :: RES(RC_E_LP:RC_E_RR) 
         COMPLEX(DP) :: NRM
         ASSOCIATE(&
-                r=>Layer%Spherical_Layer%r1,&
+                r=>Layer%Spherical_Layer%r2,&
                 iwm=>Layer%Spherical_Layer%iwm,&
                 sigma=>Layer%Spherical_Layer%c_sigma&
                 )
             NRM=(C_TWO*n+C_ONE)/PI4
-            RES(RC_E_LP)=Y(P_mod)/r/sigma/n/(n+C_ONE)*NRM
-            RES(RC_E_LT)=iwm/n/(n+C_ONE)*NRM
+            RES(RC_E_LP)=-Y(P_mod)/r/sigma/n/(n+C_ONE)*NRM
+            RES(RC_E_LT)=iwm/n/r/(n+C_ONE)*NRM
             RES(RC_E_LR)=Y(P_mod)/r/sigma*NRM
-            RES(RC_E_RL)=C_ONE/r/sigma*NRM
+            RES(RC_E_RL)=C_ONE/r/sigma*NRM ! ???
             RES(RC_E_RR)=n*(n+C_ONE)/r/r/sigma*NRM  ! ???
         ENDASSOCIATE
     ENDFUNCTION
 
 
 
-    FUNCTION GET_MAGNETIC_FIELD_FOR_RECV_AT_LAYER_BOTTOM_MULTS_N(Layer, Y,  n) RESULT(RES)
+    FUNCTION GET_MAGNETIC_FIELD_FOR_RECV_AT_NEXT_LAYER_BOTTOM_MULTS_N(Layer, Y,  n) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         COMPLEX(DP), INTENT(IN) :: Y(2)
         INTEGER, INTENT(IN) :: n
@@ -294,8 +292,8 @@ CONTAINS
                 r=>Layer%Spherical_Layer%r1,&
                 iwm=>Layer%Spherical_Layer%iwm&
                 )
-            NRM=(C_TWO*n+C_ONE)*NRM
-            RES(RC_H_LP)=C_ONE/r/n/(n+C_ONE)*NRM
+            NRM=(C_TWO*n+C_ONE)/PI4
+            RES(RC_H_LP)=-C_ONE/r/n/(n+C_ONE)*NRM
             RES(RC_H_LT)=Y(T_mod)*iwm/r/n/(n+C_ONE)*NRM
             RES(RC_H_LR)=C_ONE/r*NRM
             RES(RC_H_RL)=C_ONE/r/r*NRM

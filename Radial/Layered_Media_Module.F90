@@ -44,8 +44,8 @@ MODULE  LAYERED_MEDIA_MODULE
     PUBLIC :: GET_BACKGROUND_LAYER_INDEX
     PUBLIC :: VALIDATE_FOR_INTEGRATION
 
-    PUBLIC :: GET_ADMITANCE_AT_LAYER_BOTTOM
-    PUBLIC :: GET_ADMITANCE_AT_LAYER_TOP
+    PUBLIC :: GET_ADMITANCE_AT_LAYER_BOTTOM, GET_ADMITANCE_AT_PREV_LAYER_TOP
+    PUBLIC :: GET_ADMITANCE_AT_LAYER_TOP, GET_ADMITANCE_AT_NEXT_LAYER_BOTTOM
 
     PUBLIC :: CONTINUE_FIELD_DOWN
     PUBLIC :: CONTINUE_FIELD_UP
@@ -101,10 +101,9 @@ CONTAINS
             J=GET_BACKGROUND_LAYER_INDEX(SUM(BKG%r(I:I+1))/R_TWO,r_old)
             BKG%sigma(I)=sigma_old(J)
         ENDDO
-
+        IF (SIZE(r_add)==1) RETURN
         M1 = GET_BACKGROUND_LAYER_INDEX(r_add(0)*(R_ONE+R_ACCURACY), BKG%r)
         M2 = GET_BACKGROUND_LAYER_INDEX(r_add(SIZE(r_add)-1)*(R_ONE-R_ACCURACY), BKG%r)
-
         IF (M2-M1 /= SIZE(r_add)-2) THEN
             CALL LOGGER_ERROR("Depthes of anomalous layers and background layers are inconsistent")
             CALL LOGGER_ERROR("GEMMIE IS FORCED TO HALT")
@@ -269,13 +268,16 @@ CONTAINS
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
         TYPE(BACKGROUND_TYPE),  INTENT(OUT) :: New_bkg
-       
+        REAL(DP), ALLOCATABLE :: tmp_r(:) 
         New_bkg=bkg
         New_domain=Domain_shape
+        CALL ADD_TO_BKG(r, New_bkg)
 
-        CALL MERGE_RAD_GRIDS([r], Domain_shape%r, New_domain%r)
-        New_domain%Nr=SIZE(New_domain%r)-1
-
+        CALL MERGE_RAD_GRIDS([r], Domain_shape%r, tmp_r)
+        New_domain%Nr=SIZE(tmp_r)-1
+        DEALLOCATE(New_domain%r)
+        ALLOCATE(New_domain%r(0:New_domain%Nr))
+        New_domain%r=tmp_r
         CALL ADD_TO_BKG(New_domain, New_Bkg)
         CALL SET_BKG_INDEXES(New_bkg, New_domain)
     ENDSUBROUTINE
@@ -800,11 +802,23 @@ CONTAINS
                 Rh1=>Layer%Spherical_Layer%Rh1(n),&
                 k2=>Layer%Spherical_Layer%k2,&
                 sigma=>Layer%Spherical_Layer%c_sigma,&
-                a_bkg=>Layer%a_bkg(:,n)&
+                b_bkg=>Layer%b_bkg(:,n)&
                 )
            Zj=GET_ADMITANCE_J(Rj1, r, k2, n)
            Zh=GET_ADMITANCE_H(Rh1, r,  n)
-           RES=(Zh+a_bkg*Zj)/(C_ONE+a_bkg)
+           RES=(Zj+b_bkg*Zh)/(C_ONE+b_bkg)
+       ENDASSOCIATE
+    ENDFUNCTION
+    FUNCTION GET_ADMITANCE_AT_PREV_LAYER_TOP(Layer, n, prev_sigma) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP), INTENT(IN) :: prev_sigma
+        COMPLEX(DP) :: RES(2)
+        ASSOCIATE(&
+                sigma=>Layer%Spherical_Layer%c_sigma&
+                )
+           RES=GET_ADMITANCE_AT_LAYER_BOTTOM(Layer, n)
+           RES(2)=RES(2)*prev_sigma/sigma
        ENDASSOCIATE
     ENDFUNCTION
 
@@ -819,11 +833,24 @@ CONTAINS
                 Rh2=>Layer%Spherical_Layer%Rh2(n),&
                 k2=>Layer%Spherical_Layer%k2,&
                 sigma=>Layer%Spherical_Layer%c_sigma,&
-                b_bkg=>Layer%b_bkg(:,n)&
+                a_bkg=>Layer%a_bkg(:,n)&
                 )
            Zj=GET_ADMITANCE_J(Rj2, r, k2, n)
            Zh=GET_ADMITANCE_H(Rh2, r,  n)
-           RES=(Zj+b_bkg*Zh)/(C_ONE+b_bkg)
+           RES=(Zh+a_bkg*Zj)/(C_ONE+a_bkg)
+       ENDASSOCIATE
+    ENDFUNCTION
+
+    FUNCTION GET_ADMITANCE_AT_NEXT_LAYER_BOTTOM(Layer, n, next_sigma) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP), INTENT(IN) :: next_sigma
+        COMPLEX(DP) :: RES(2)
+        ASSOCIATE(&
+                sigma=>Layer%Spherical_Layer%c_sigma&
+                )
+           RES=GET_ADMITANCE_AT_LAYER_TOP(Layer, n)
+           RES(2)=RES(2)*next_sigma/sigma
        ENDASSOCIATE
     ENDFUNCTION
 

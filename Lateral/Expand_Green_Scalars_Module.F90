@@ -29,9 +29,9 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: POL_HORNER2, POL_HORNER3 
 
 
-    PUBLIC :: EXPAND_ASSYMP_1_MANY
-    PUBLIC :: EXPAND_ASSYMP_2_MANY
-    PUBLIC :: EXPAND_ASSYMP_3_MANY
+    PUBLIC :: EXPAND_ASYMP_1_MANY
+    PUBLIC :: EXPAND_ASYMP_2_MANY
+    PUBLIC :: EXPAND_ASYMP_3_MANY
 CONTAINS
 
 
@@ -87,7 +87,7 @@ CONTAINS
 
 
 
-    PURE FUNCTION EXPAND_ASSYMP_1_MANY(y1, y2, s, K, M) RESULT(RES)
+    PURE FUNCTION EXPAND_ASYMP_1_MANY(y1, y2, s, K, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s
         INTEGER, INTENT(IN) :: M, K
         REAL(DP) :: RES(0:M, 0:K)
@@ -144,7 +144,7 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    PURE FUNCTION EXPAND_ASSYMP_2_MANY(y1, y2, s, K, M) RESULT(RES)
+    PURE FUNCTION EXPAND_ASYMP_2_MANY(y1, y2, s, K, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s
         INTEGER, INTENT(IN) :: M, K
         REAL(DP) :: RES(0:M, 0:K)
@@ -210,24 +210,24 @@ CONTAINS
         IF (M== 3 ) RETURN 
     ENDFUNCTION
 
-    PURE FUNCTION EXPAND_ASSYMP_3_MANY(y1, y2, s, K, M) RESULT(RES)
+    PURE FUNCTION EXPAND_ASYMP_3_MANY(y1, y2, s, K, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s
         INTEGER, INTENT(IN) :: M, K
         REAL(DP) :: RES(0:M, 0:K)
         REAL(DP) :: s_tmp
-        RES(:,0)=EXPAND_ASSYMP_3(y1, y2, R_ZERO, M)
+        RES(:,0)=EXPAND_ASYMP_3(y1, y2, R_ZERO, M)
         IF (K==0) RETURN
-        RES(:,1)=EXPAND_ASSYMP_3(y1, y2, s, M)
+        RES(:,1)=EXPAND_ASYMP_3(y1, y2, s, M)
         IF (K==1) RETURN
         s_tmp=-(s - R_TWO)*s
-        RES(:,2)=EXPAND_ASSYMP_3(y1, y2, s_tmp, M)
+        RES(:,2)=EXPAND_ASYMP_3(y1, y2, s_tmp, M)
         IF (K==2) RETURN
         s_tmp=s*(s**2-3.0_DP*s+3.0_DP)
-        RES(:,3)=EXPAND_ASSYMP_3(y1, y2, s_tmp, M)
+        RES(:,3)=EXPAND_ASYMP_3(y1, y2, s_tmp, M)
         IF (K==3) RETURN
     ENDFUNCTION
 
-    PURE FUNCTION EXPAND_ASSYMP_3(y1, y2, s, M) RESULT(RES)
+    PURE FUNCTION EXPAND_ASYMP_3(y1, y2, s, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s
         INTEGER, INTENT(IN) :: M
         REAL(DP) :: RES(0:M)

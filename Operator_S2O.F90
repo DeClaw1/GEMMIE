@@ -3,7 +3,7 @@ MODULE  S2O_OPERATOR_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE INTEGRAL_OPERATORS_MODULE
-
+    USE SERIES_ASYMPTOTICS
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
 
@@ -38,7 +38,7 @@ MODULE  S2O_OPERATOR_MODULE
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
-    !#define dump_series
+#define dump_series
 
     SUBROUTINE PREPARE_OPERATOR_S2O(bkg, anomaly, cpt,  comm, thetas_obs, r_obs, S2O_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
@@ -102,10 +102,10 @@ CONTAINS
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
         INTEGER:: Ir_s !, Ir_r
-        INTEGER::N_sc_loc(2)
+        INTEGER::N_sc_loc(2) , L
         COMPLEX(DP):: SC_COEFFS(1:S2O_OP%IE_OP%Nterms, N_S2O_SCALARS)
 
-        TYPE(ASSYMP_CORRECTORS_TYPE) :: A_CORR 
+        TYPE(ASYMP_CORRECTORS_TYPE) :: A_CORR(RC_E_LP:RC_H_RL) 
         ASSOCIATE(bkg=>S2O_OP%IE_OP%bkg, Domain=>S2O_OP%IE_OP%Domain,&
                 Nterms=>S2O_OP%IE_OP%Nterms, mpi=>S2O_OP%IE_OP%mpi,&
                 IE_OP=>S2O_OP%IE_OP)
@@ -127,10 +127,10 @@ CONTAINS
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
 
-
             CALL LOGGER("SERIES CALCULATION STARTED")
             N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
-            DO Ir_s=S2O_OP%L_src(1), S2O_OP%L_src(2)
+            L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
+            DO Ir_s=1, L
                 SC_COEFFS=INTEGRATE_RADIAL_D2O(bkg, S2O_OP%IE_OP%rad_op, Ir_s,&
                       S2O_OP%L_obs,  N_sc_loc, A_CORR)
                 CALL FINALIZE_SERIES_S2O( mpi, SC_COEFFS)
@@ -202,13 +202,24 @@ CONTAINS
     SUBROUTINE DUMP_SERIES(SC_COEFFS, mpi)
         COMPLEX(DP), INTENT(IN) :: SC_COEFFS(:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), PARAMETER :: fnames(9)=[ &
+                                        "RC_E_LP.dat",&
+                                        "RC_E_LT.dat",&
+                                        "RC_E_LR.dat",&
+                                        "RC_E_RL.dat",&
+                                        "RC_E_RR.dat",&
+                                        "RC_H_LP.dat",&
+                                        "RC_H_LT.dat",&
+                                        "RC_H_LR.dat",&
+                                        "RC_H_RL.dat" ]
+
+        INTEGER :: I
+
+
         IF (mpi%me==0) THEN 
-
-            CALL DUMP_ARRAY_CHARACTER(SC_COEFFS(:,IE_LT), "S_LT.dat")
-
-            CALL DUMP_ARRAY_CHARACTER(SC_COEFFS(:,IE_LP), "S_LP.dat")
-            CALL DUMP_ARRAY_CHARACTER(SC_COEFFS(:,IE_LR), "S_LR.dat")
-            CALL DUMP_ARRAY_CHARACTER(SC_COEFFS(:,IE_RR), "S_RR.dat")
+            DO I=RC_E_LP, RC_H_RL
+                CALL DUMP_ARRAY_CHARACTER(SC_COEFFS(:, I), fnames(I))
+            ENDDO
         ENDIF
         CALL FINALIZE_GEMMIE()
         STOP "DUMP SERIES"
@@ -219,7 +230,7 @@ CONTAINS
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O
         INTEGER, INTENT(IN) :: Ir
         COMPLEX(DP), INTENT(IN) :: SC_COEFFS(1: S2O%IE_OP%Nterms, N_S2O_SCALARS)
-        TYPE(ASSYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
+        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR(:)
         COMPLEX(DP) ::  G_A(IE_LP:IE_RR)
         INTEGER :: L1, L2
 

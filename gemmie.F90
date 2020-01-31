@@ -23,7 +23,8 @@ PROGRAM GEMMIE
 
 
     TYPE (COMPUTATIONAL_PARAMETERS_TYPE), ALLOCATABLE:: cpt(:)
-    TYPE (OPERATOR_D2D_MATCH):: A2A_OP
+    TYPE (OPERATOR_D2D_MATCH) :: A2A_OP
+    TYPE (OPERATOR_D2O)       :: S2O_OP
     CHARACTER(len = 4096):: input_file
     REAL(DP):: Earth_Radius
     INTEGER(MPI_CTL_KIND):: me
@@ -62,6 +63,16 @@ PROGRAM GEMMIE
 !    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
 #ifndef USE_OPENMP 
     CALL OPENBLAS_SET_NUM_THREADS(1)
+#endif
+!#define test_RC
+#ifdef test_RC
+    CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, DEG2RAD( [89.5d0, 90.5d0 ]), Earth_Radius, S2O_OP)
+
+    CALL LOGGER("PREPARE A20")
+    CALL CALCULATE_S2O(freqs(1), S2O_OP)
+    CALL LOGGER("MAALI")    
+    CALL FINALIZE_GEMMIE()
+    STOP
 #endif
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1), MPI_COMM_WORLD, A2A_OP)
     CALL LOGGER("PREPARE A2A")
