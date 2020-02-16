@@ -308,7 +308,9 @@ CONTAINS
 
         COMPLEX(DP)::Muj(0:Nterms),Muh(0:Nterms)
         INTEGER::I,J,Nr,N, Jn, N2(2)
-        COMPLEX(DP)::ab(2)
+        COMPLEX(DP)::ab(2), A
+        REAL(DP)::s1, w
+        LOGICAL :: is_zero
         Nr=Domain_shape%Nr
         Domain%Nr=Nr
         Domain%N=Nterms
@@ -342,17 +344,46 @@ CONTAINS
                         )
                     sn=R_ZERO
                     sn(0)=R_ONE
+                    s1=(R_ONE-s)
                     DO J=1,N
-                        sn(J)=sn(J-1)*(R_ONE-s)
+                        sn(J)=sn(J-1)*s1
 #ifdef trap_errorneous
                         IF (sn(J)<10*TINY(R_ONE)) EXIT
 #endif
                     ENDDO
                     IF (ABS(z2)>=SQRT(TINY(R_ONE))) THEN
+                        Layer%Kappa_j=C_ZERO
+                        Layer%Kappa_h=C_ZERO
+#ifdef old
                         Muj=SP_BESSEL_MU(z2,s,Rj1,Rj2,N)
                         Muh=SP_HANKEL_MU(z2,s,Rh1,Rh2,N)
                         Layer%Kappa_j=(C_ONE+Muj*z2*z2)*sn
                         Layer%Kappa_h=(C_ONE+Muh*z2*z2)*sn*sn(1)
+#endif
+                        Layer%Kappa_j(0)=INIT_KAPPA_J(z2,s)
+                        Layer%Kappa_h(0)=INIT_KAPPA_H(z2,s)
+#ifndef old
+                        KAPPA_J: DO J=0,N-1
+                            A=Rj1(J)/Rj2(J)*s1
+                            w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
+                            IF ( w < TINY(R_ONE)) EXIT KAPPA_J
+                            !IF (KAPPA_IS_SMALL(Layer%Kappa_j(J),&
+                            !    &TINY(R_ONE)/w))  EXIT KAPPA_J
+                            !Layer%Kappa_j(J+1)=Layer%Kappa_j(J)*A
+                            CALL MULT_ZERO(Layer%Kappa_j(J),A, Layer%Kappa_j(J+1),is_zero)
+                            IF (is_zero) EXIT KAPPA_J
+                        ENDDO KAPPA_J
+                        KAPPA_H: DO J=0,N-1
+                            A=Rh2(J)/Rh1(J)*s1
+                            w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
+                            IF ( w < TINY(R_ONE)) EXIT KAPPA_H
+                    !        IF (KAPPA_IS_SMALL(Layer%Kappa_h(J),&
+                    !            &TINY(R_ONE)/w))  EXIT KAPPA_H
+                    !        Layer%Kappa_h(J+1)=Layer%Kappa_h(J)*A
+                            CALL MULT_ZERO(Layer%Kappa_h(J),A, Layer%Kappa_h(J+1),is_zero)
+                            IF (is_zero) EXIT KAPPA_H
+                        ENDDO KAPPA_H
+#endif
                     ELSE
                         Layer%Kappa_j=sn
                         Layer%Kappa_h=sn*sn(1)
@@ -367,7 +398,6 @@ CONTAINS
         ALLOCATE(Domain%Layers(Nr)%a_bkg(2,N))
         Domain%Layers(Nr)%a_bkg=CALCULATE_A_AT_LAYER(&
             BKG%Layers,Domain_shape%Mr2,N)
-
         N2=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
         DO I=Nr-1,1,-1
             ALLOCATE(Domain%Layers(I)%a_bkg(2,N))
@@ -467,9 +497,17 @@ CONTAINS
         Layer%r1=r1
         Layer%r2=r2
         Layer%s=R_ONE-r1/r2
-        Layer%sigma=sigma
+        IF (r2>R_ZERO) THEN
+            Layer%sigma=sigma
+            Layer%c_sigma=sigma-C_IONE*w*EPS0
+        ELSEIF (IS_ABSOLUTE_INSULATOR) THEN
+            Layer%sigma=R_ZERO
+            Layer%c_sigma=C_ZERO
+        ELSE
+            Layer%sigma=OUTSIDE_CONDUCTITY
+            Layer%c_sigma=OUTSIDE_CONDUCTITY-C_IONE*w*OUTSIDE_PERMITTIVITY
+        ENDIF
         Layer%omega=w
-        Layer%c_sigma=sigma-C_IONE*w*EPS0
         Layer%iwm=C_IONE*w*MU0
         Layer%k2=C_IONE*w*MU0*sigma
         Layer%k=SQRT(C_IONE*w*MU0*sigma)
@@ -543,15 +581,6 @@ CONTAINS
             ENDIF
         END ASSOCIATE
     CONTAINS
-        PURE FUNCTION KAPPA_IS_SMALL(Kappa,T) RESULT(RES)
-            COMPLEX(DP), INTENT(IN)::Kappa
-            REAL(DP), INTENT(IN):: T
-            LOGICAL ::RES
-            RES=.FALSE.
-            IF (MAX(ABS(REAL(Kappa)),ABS(AIMAG(Kappa)))>T)&
-                RETURN
-            RES=.TRUE.
-        ENDFUNCTION
         PURE FUNCTION INIT_KAPPA(z,s) RESULT(RES)
             COMPLEX(DP),INTENT(IN)::z
             REAL(DP),INTENT(IN)::s
@@ -576,7 +605,89 @@ CONTAINS
         ENDFUNCTION
     ENDSUBROUTINE
 
-    PURE FUNCTION CALCULATE_A_AT_LAYER(Layers,l,N) RESULT(RES)
+    PURE SUBROUTINE MULT_ZERO(x,y, RES, is_zero) !y=y*x or zero if (y*x) is small
+        COMPLEX(DP), INTENT(IN)::x, y
+        COMPLEX(DP), INTENT(INOUT)::RES
+        LOGICAL, INTENT(OUT) :: is_zero
+        INTEGER, PARAMETER :: EP=EXPONENT(TINY(R_ONE))-EXPONENT(EPSILON(R_ONE))-2
+        REAL(DP):: TMP_X(2), TMP_Y(2), ex(2), ey(2), TMP_RES(2)
+        TMP_X(1)=REAL(x, DP)
+        TMP_X(2)=AIMAG(x)
+
+        TMP_Y(1)=REAL(y, DP)
+        TMP_Y(2)=AIMAG(y)
+        ex=EXPONENT(TMP_X)
+        ey=EXPONENT(TMP_Y)
+        is_zero=.TRUE.
+        TMP_RES=R_ZERO
+
+        IF (ex(1)+ey(1)>EP) THEN
+            TMP_RES(1)=TMP_X(1)*TMP_Y(1)
+            is_zero=.FALSE.
+        ENDIF
+        IF (ex(2)+ey(2)>EP) THEN
+            TMP_RES(1)=TMP_RES(1)-TMP_X(2)*TMP_Y(2)
+            is_zero=.FALSE.
+        ENDIF
+
+        IF (ex(1)+ey(2)>EP) THEN
+            TMP_RES(2)=TMP_X(1)*TMP_Y(2)
+            is_zero=.FALSE.
+        ENDIF
+        IF (ex(2)+ey(1)>EP) THEN
+            TMP_RES(2)=TMP_RES(2)+TMP_X(2)*TMP_Y(1)
+            is_zero=.FALSE.
+        ENDIF
+
+        IF (is_zero) THEN
+            RES=C_ZERO
+        ELSE
+            RES=CMPLX(TMP_RES(1), TMP_RES(2),DP)
+        ENDIF
+    ENDSUBROUTINE
+
+
+    PURE FUNCTION KAPPA_IS_SMALL(Kappa,T) RESULT(RES)
+        COMPLEX(DP), INTENT(IN)::Kappa
+        REAL(DP), INTENT(IN):: T
+        LOGICAL ::RES
+        RES=.FALSE.
+        IF (MAX(ABS(REAL(Kappa)),ABS(AIMAG(Kappa)))>T)&
+            RETURN
+        RES=.TRUE.
+    ENDFUNCTION
+
+    FUNCTION INIT_KAPPA_J(z,s) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::z
+        REAL(DP),INTENT(IN)::s
+        COMPLEX(DP)::RES
+        REAL(DP),PARAMETER::Z_ABS_THRESHOLD=ACCURACY**0.2_DP
+        COMPLEX(DP)::ES, ES1 
+        IF (ABS(z)<Z_ABS_THRESHOLD) THEN
+            RES=(z**2*(z**2*(s*(s*(s*(s*((18.0_DP-3.0_DP*s)*s-24.0_DP)-24.0_DP)+32.0_DP)+32.0_DP)*z**2+&
+                s*(s*(s*(126.0_DP*s-504.0_DP)+336.0_DP)+336.0_DP))+(5040.0_DP-2520.0_DP*s)*s)+15120.0_DP)/1.512e+4_DP
+        ELSE
+            ES=EXP_Z(C_IONE*z*s)
+            ES1=EXP_Z(C_IONE*z*(C_ONE-s))
+            IF  (ABS(ES1)<SQRT(ACCURACY)) THEN
+                !RES=ES*(C_ONE-(C_ONE-ES**2)*ES1**2)/(C_ONE-s)
+                RES=ES/(C_ONE-s)
+            ELSE
+                RES=ES*(C_ONE-ES1**2)/(C_ONE-ES**2*ES1**2)/(C_ONE-s)
+            ENDIF
+        ENDIF
+    ENDFUNCTION
+
+    PURE FUNCTION INIT_KAPPA_H(z,s) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::z
+        REAL(DP),INTENT(IN)::s
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::ES 
+        ES=EXP_Z(C_IONE*z*s)
+        RES=(C_ONE-s)*ES
+    ENDFUNCTION
+
+    FUNCTION CALCULATE_A_AT_LAYER(Layers,l,N) RESULT(RES)
         TYPE(MEDIA_LAYER_TYPE),INTENT(IN)::Layers(0:)
         INTEGER,INTENT(IN)::l,N
         COMPLEX(DP) ::RES(2,N)
@@ -601,15 +712,18 @@ CONTAINS
         tmp_layers(1)%N=N
         tmp_layers(1)%Kappa=C_ZERO
         CALL PREPARE_RATIOS(tmp_layers(1))
+        tmp_layers(1)%Kappa(0)=C_ONE
         RES=C_ZERO
         II=[0,1]
         DO Il=Nl-1,l,-1
             tmp_layers(II(0))=Layers(Il)
             tmp_layers(II(0))%N=N
             CALL PREPARE_RATIOS(tmp_layers(II(0)))
+
             DO J=1, N
                 RES(:,J)=CALCULATE_NEXT_A(RES(:,J),tmp_layers,II,Il,J)
             ENDDO
+
             II=1-II
         ENDDO
     ENDFUNCTION

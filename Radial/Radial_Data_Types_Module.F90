@@ -75,6 +75,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         REAL(DP),ALLOCATABLE::thetas(:)
         REAL(DP),ALLOCATABLE::r(:)
         REAL(DP)::phi0=-R_ONE
+        REAL(DP)::theta0=-R_ONE
     ENDTYPE
 
     INTERFACE ASSIGNMENT(=)

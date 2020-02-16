@@ -69,7 +69,7 @@ CONTAINS
         INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::RES(4, 3, N(1):N(2))
         INTEGER::K,I
-        K=MAX(MIN_N_THRESHOLD,INT(ABS(z/SMALL_KRN_THRESHOLD)))
+        K=MAX(MIN_N_THRESHOLD,INT(ABS(z/SMALL_KRN_THRESHOLD)))*2
         RES=C_ZERO
         DO I=N(1), MIN(K, N(2))
             RES(:,:,I)=GET_Q_COEFFS_SMALL_SN_MAIN(z,s,I)

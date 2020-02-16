@@ -286,10 +286,10 @@ CONTAINS
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
         INTEGER::I, J,  NF
-
+        COMPLEX(DP) :: CORR(0:3,1:3)
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A_CORR%A
-
+        CORR=A_CORR%CORR+A_CORR%CORR_SMALL
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
                 Y1=>GR_TABLE%TABLE%Y1,&
                 Y2=>GR_TABLE%TABLE%Y2,&
@@ -353,7 +353,7 @@ CONTAINS
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
             ENDIF
 
-            IF (Itf/=3) THEN
+            IF (Itf<3) THEN
                 IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1)) &
                     & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
                 IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
@@ -391,6 +391,7 @@ CONTAINS
             COMPLEX(DP) :: CS(0:M_order)
             REAL(DP) :: TMP(0:3,0:3)
             RES=C_ZERO
+            ASSOCIATE(C=>CORR)
             SELECT CASE (A_CORR%ASYMP_TYPE) 
             CASE(ASYMP_TYPE_0)
                 RETURN
@@ -400,24 +401,38 @@ CONTAINS
             CASE(ASYMP_TYPE_1)
                 TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
                 DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:2)*A_CORR%C(0:2))
+                    CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
                 ENDDO
                 RES=CS
             CASE(ASYMP_TYPE_2)
                 TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
                 DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:3)*A_CORR%C(0:3))
+                    CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
                 ENDDO
                 RES=CS
+            CASE(ASYMP_TYPE_1_2)
+                TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                DO J=0,  M_order
+                    CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
+                ENDDO
+                RES=CS
+                TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                DO J=0,  M_order
+                    CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
+                ENDDO
+                RES=RES+CS
+
             CASE(ASYMP_TYPE_3)
                 TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
                 DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:3)*A_CORR%C(0:3))
+                    CS(J)=SUM(TMP(J,0:3)*C(0:3, ASYMP_POW_p1))
                 ENDDO
                 RES=CS
             CASE DEFAULT 
                 RES=C_ZERO
             ENDSELECT
+            IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) RES(0)=RES(0)+A_CORR%A0
+        ENDASSOCIATE
         ENDFUNCTION
     ENDSUBROUTINE
 

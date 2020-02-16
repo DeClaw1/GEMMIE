@@ -39,6 +39,7 @@ MODULE  A2A_OPERATOR_MODULE
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
 
     PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
+    PUBLIC :: PRINT_IE_FOR_CMP2
 
 CONTAINS
 !#define dump_series
@@ -520,37 +521,65 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: Iphi
         REAL(DP) :: v_mult
-        INTEGER :: Itheta1, Itheta2
+        INTEGER :: Itheta1, Itheta2, It2
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
                 G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq, G=>A2A_OP%G)
         IF (AT_THIS_PROC(Iphi, Nphi_op)) THEN
             
-            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                Itheta1=IE_OP%GRID_LAT%Ntheta/2
-            ELSE
-                Itheta1=1
-            ENDIF
+            Itheta1=1
+            It2=1
             v_mult=1
-            Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
+
+            v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)*A2A_OP%sq_v_lat(It2)/&
+                IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
+                IE_OP%rad_op%Layers(1)%Spherical_Layer%s
+
+            Itheta2=Itheta1+(It2*(It2-1))/2
 
             PRINT*, "=======================AT Iphi=", Iphi
-            PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)
-            PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)
-            PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)
-            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1,  Iphi ,P_A2A_TP)
-            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1,  Iphi ,P_A2A_TR)
-            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1,  Iphi ,P_A2A_PR)
+            PRINT*, "======================= THETA:", Itheta1,  " ======================="
+            PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)/v_mult
+            PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)/v_mult
+            PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)/v_mult
+            PRINT*, "G_TP:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TP)/v_mult
+            PRINT*, "G_TR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TR)/v_mult
+            PRINT*, "G_PR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_PR)/v_mult
             PRINT*, "=====================   ========================="
+#define ttt
 #ifdef ttt
             IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
-                PRINT*, "======================= NEXT THETA======================="
-                PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_A2A_TT)
-                PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_A2A_PP)
-                PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_A2A_RR)
-                PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TP)
-                PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TR)
-                PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_PR)
+                It2=IE_OP%GRID_LAT%Ntheta/2
+                
+                v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)*A2A_OP%sq_v_lat(It2)/&
+                    IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
+                    IE_OP%rad_op%Layers(1)%Spherical_Layer%s
+
+                Itheta2=Itheta1+(It2*(It2-1))/2
+                PRINT*, "======================= THETA:", It2,  " ======================="
+                PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)/v_mult
+                PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)/v_mult
+                PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)/v_mult
+                PRINT*, "G_TP:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TP)/v_mult
+                PRINT*, "G_TR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TR)/v_mult
+                PRINT*, "G_PR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_PR)/v_mult
+                PRINT*, "=====================   ========================="
+            ENDIF
+
+            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
+                It2=IE_OP%GRID_LAT%Ntheta
+                
+                v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)*A2A_OP%sq_v_lat(It2)/&
+                    IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
+                    IE_OP%rad_op%Layers(1)%Spherical_Layer%s
+
+                Itheta2=Itheta1+(It2*(It2-1))/2
+                PRINT*, "======================= THETA:", It2,  " ======================="
+                PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)/v_mult
+                PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)/v_mult
+                PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)/v_mult
+                PRINT*, "G_TP:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TP)/v_mult
+                PRINT*, "G_TR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TR)/v_mult
+                PRINT*, "G_PR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_PR)/v_mult
                 PRINT*, "=====================   ========================="
             ENDIF
 #endif
