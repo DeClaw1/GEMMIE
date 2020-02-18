@@ -70,7 +70,7 @@
                 QQ(10)=COMPUTE_POLYNOMIAL(EXPAND_S_IE_RR_A10,ss,V,U2)
                 QQ(11)=COMPUTE_POLYNOMIAL(EXPAND_S_IE_RR_A11,ss,V,U2)
                 QQ(12)=COMPUTE_POLYNOMIAL(EXPAND_S_IE_RR_A12,ss,V,U2)
-               
+
                 RES=SUM(W*QQ)*r**Z_POW_IE_RR_1/C_IONE
                 
             ENDASSOCIATE

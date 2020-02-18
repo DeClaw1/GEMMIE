@@ -17,13 +17,13 @@ MODULE  MAPPERS_MODULE
     REAL(DP), PARAMETER :: MIN_ANGLE_DIST_DEG=0.25_DP
     REAL(DP), PARAMETER :: MIN_DIST_SIN=SIN(MIN_ANGLE_DIST_DEG/360.0_DP*PI)
     INTEGER, PUBLIC, PARAMETER:: CHUNK_SIZE_SCALE = 30
-
-    REAL(DP), PARAMETER:: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP, &
-        0.08_DP, 0.14_DP, 2.0_DP]
+    INTEGER, PARAMETER  :: N_QS=6
+!    REAL(DP), PARAMETER:: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP, &
+!        0.08_DP, 0.14_DP, 2.0_DP]
 
     TYPE LOCAL_MAPPER
         INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:,:)
-        INTEGER:: counters(1:SIZE(QUADRATURE_SWITCHES))=0
+        INTEGER:: counters(1:N_QS)=0
         INTEGER:: max_chunk_size = -1
     ENDTYPE
 
@@ -113,8 +113,9 @@ CONTAINS
         TABLE%max_y12 = D_max
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_DISTRIBUTED_MAPPER(GRID, TABLE) 
+    SUBROUTINE FINALIZE_DISTRIBUTED_MAPPER(GRID, QS, TABLE) 
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        REAL(DP), INTENT(IN) :: QS(0:)
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         INTEGER  ::  I,  II(2)
@@ -145,10 +146,10 @@ CONTAINS
                                 PRINT*, R_TWO*RAD2DEG(ASIN(M))
                                 STOP 10
                             ENDIF
-                            TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))=&
-                                TABLE%L_MAP%counters(SIZE(QUADRATURE_SWITCHES))+1
+                            TABLE%L_MAP%counters(SIZE(QS))=&
+                                TABLE%L_MAP%counters(SIZE(QS))+1
                         ELSE
-                            I = CHOOSE_QUADRATURE_ORDER(M(1))
+                            I = CHOOSE_QUADRATURE_ORDER(M(1), QS)
                             TABLE%L_MAP%counters(I)=&
                                 TABLE%L_MAP%counters(I)+1
                             TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=INT(I, C_INT16_T)
@@ -161,10 +162,11 @@ CONTAINS
         ENDIF
     CONTAINS
 
-        FUNCTION CHOOSE_QUADRATURE_ORDER(d) RESULT(RES)
+        FUNCTION CHOOSE_QUADRATURE_ORDER(d, QS) RESULT(RES)
             REAL(DP), INTENT(IN):: d
+            REAL(DP), INTENT(IN) :: QS(0:)
             INTEGER:: RES
-            RES = MAXLOC(-DIM(d, QUADRATURE_SWITCHES), 1)-1
+            RES = MAXLOC(-DIM(d, QS), 1)-1
         ENDFUNCTION
     ENDSUBROUTINE
 

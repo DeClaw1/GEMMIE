@@ -118,9 +118,11 @@ MODULE SERIES_ASYMPTOTICS
             CASE(ASYMP_TYPE_0)
                 RETURN
             CASE(ASYMP_TYPE_1_0)
-                DO I=N_loc(1),K
-                    SC_SERIES(I)=SC_SERIES(I)-A_CORR%A*(C_TWO*I+C_ONE)/I/(I+C_ONE)
-                ENDDO
+                IF (FIX_TYPE .EQV. FIX_ONLY_FIRST) THEN 
+                    DO I=N_loc(1),K
+                        SC_SERIES(I)=SC_SERIES(I)-A_CORR%A*(C_TWO*I+C_ONE)/I/(I+C_ONE)
+                    ENDDO
+                ENDIF
             CASE(ASYMP_TYPE_1)
                 s1=R_ONE-s
                 sn=s1**N_loc(1)
@@ -171,17 +173,24 @@ MODULE SERIES_ASYMPTOTICS
                 sigma3=>bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma&
                 )
 
+            A_CORR(:)%K_max=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
+
             A_CORR(:)%s=s
             A_CORR(IE_LT)%ASYMP_TYPE=IE_LT_ASYMP
 
             A_CORR(IE_LP)%ASYMP_TYPE=IE_LP_ASYMP
             A_CORR(IE_LP)%A=G_IE_LP_ASYMPTOTIC(r, s, sigma)
 
+
+
             A_CORR(IE_LR)%ASYMP_TYPE=IE_LR_ASYMP
 
             TMP_LR=G_IE_LP_ASYMPTOTIC(r, s, sigma)/R_TWO
+
+            A_CORR(IE_LR)%CORR_SMALL(0, ASYMP_POW_1)=TMP_LR
+
             A_CORR(IE_LR)%CORR(0:2, ASYMP_POW_1) = G_IE_LR_SMOOTH_ASYMPTOTIC_COEFFS_BY_SN(r,s,sigma3)
-            A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)=A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)+TMP_LR
+!           A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)=A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)+TMP_LR
             A_CORR(IE_LR)%A=A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)
 
             A_CORR(IE_RR)%ASYMP_TYPE=IE_RR_ASYMP
@@ -198,7 +207,6 @@ MODULE SERIES_ASYMPTOTICS
                 &Layer%Spherical_Layer%c_sigma/PI4    
             A_CORR(IE_RR)%A=C_ZERO
 
-            A_CORR(IE_RR)%K_max=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
         ENDASSOCIATE
     ENDFUNCTION
 

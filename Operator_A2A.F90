@@ -9,6 +9,7 @@ MODULE  A2A_OPERATOR_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
+    USE MAPPERS_MODULE
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
@@ -95,6 +96,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 ENDSUBROUTINE
 
 !#define dump_scalar
+!#define dump_scalar2
     !#define no_singl
     !#define use_funcs
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
@@ -143,7 +145,7 @@ ENDSUBROUTINE
 
                 CALL LOGGER("SERIES ARE DONE")
                 CALL TRANSFORM_SERIES_A2A(A2A_OP, Ir_s, Ir_s, SC_COEFFS,  A_CORR)
-
+                CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
 #ifdef dump_scalar
 
                 IF (IE_OP%mpi%me==0) THEN 
@@ -152,6 +154,23 @@ ENDSUBROUTINE
                     CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
                     CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
                 ENDIF
+                CALL FINALIZE_GEMMIE()
+
+                STOP
+#endif
+#ifdef dump_scalar2
+
+                IF (IE_OP%mpi%me==0) THEN 
+                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_LT, IE_OP%Domain%dphi, "GT2.dat")
+                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_LR, IE_OP%Domain%dphi, "GLR2.dat")
+                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_LP, IE_OP%Domain%dphi, "GP2.dat")
+                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_RR, IE_OP%Domain%dphi, "GRR2.dat")
+                    CALL DUMP_ARRAY_CHARACTER(IE_OP%GR_TABLE%grad_log, "alpha.dat")
+                    PRINT*, IE_OP%GR_TABLE%QUADRATURE_SWITCHES
+                ENDIF
+
+
+
                 CALL FINALIZE_GEMMIE()
 
                 STOP

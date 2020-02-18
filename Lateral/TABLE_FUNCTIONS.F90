@@ -28,6 +28,7 @@ MODULE  TABLE_FUNCTIONS
     REAL(DP), PUBLIC,  PARAMETER::LOG_GEOM_STEP=LOG(R_TWO)/STEP_POW
 
     REAL(DP), PARAMETER ::SCALE_B0=R_ONE-R_TWO**(-7)
+    REAL(DP), PARAMETER :: D_GAMMA_SCALE=0.25_DP
 
 
 
@@ -63,7 +64,11 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE GREEN_SCALARS_TABLE_TYPE
         TYPE(TABLE_STRUCTURE) :: TABLE
-        TYPE(TABLE_FUNCTION), ALLOCATABLE :: TF(:) ! 4 or 5 depends on tensor type 
+        TYPE(TABLE_FUNCTION), ALLOCATABLE :: TF(:) ! 4 or 5 depends on tensor type
+        REAL(DP) :: grad_start=-R_ONE
+        REAL(DP) :: grad_step=-R_ONE
+        REAL(DP), ALLOCATABLE :: grad_log(:) 
+        REAL(DP) :: QUADRATURE_SWITCHES(0:5)=-R_ONE
     ENDTYPE
 
 
@@ -76,7 +81,7 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: CALCULATE_FUNC_BY_TABLE_2
     PUBLIC :: CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2
 
-    PUBLIC :: DUMP_SCALAR
+    PUBLIC :: DUMP_SCALAR, DUMP_SCALAR2
     PUBLIC :: GET_POSITION_LOG_DIST
     PUBLIC :: SET_MAX_CHUNK_SIZE
 CONTAINS
@@ -88,14 +93,17 @@ CONTAINS
         INTEGER, INTENT(IN) :: len_rr(NG)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
-        INTEGER::I
+        INTEGER::I, Ngrad
 
 
         CALL CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, GR_TABLE%TABLE)
         ALLOCATE(GR_TABLE%TF(NG))
-
-
+        GR_TABLE%grad_start=MAX(GRID%dphi, MAXVAL(GRID%Dtheta))*D_GAMMA_SCALE
+        GR_TABLE%grad_step=GR_TABLE%grad_start*SQRT(R_TWO)
         IF (GR_TABLE%TABLE%Ny0 > 0 ) THEN
+            Ngrad=CEILING(MAX(DEG2RAD(GAMMA_CHANGE_DEG), R_TWO*ASIN(GR_TABLE%TABLE%max_x))  /GR_TABLE%grad_step)
+            ALLOCATE(GR_TABLE%grad_log(1:Ngrad))
+            GR_TABLE%grad_log(1:Ngrad)=R_ZERO
             DO I=1,NG
                 ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
                 ALLOCATE(GR_TABLE%TF(I)%F_cos( 0:MAX_ORDER_F0, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
@@ -167,7 +175,7 @@ CONTAINS
             TABLE%Ny2=-COMBINER_LEN-2
         ENDIF
 
-        CALL FINALIZE_DISTRIBUTED_MAPPER(GRID, TABLE)
+        !CALL FINALIZE_DISTRIBUTED_MAPPER(GRID, TABLE)
 
         tmp=0
 
@@ -381,6 +389,13 @@ CONTAINS
             ENDIF
 
         END ASSOCIATE
+            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN
+                IF (Itf /=IE_RR) THEN
+                    CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 2)
+                ELSE
+                    CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 1)
+                ENDIF
+            ENDIF
         IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1) .AND. ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
             & CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, Irr, GR_TABLE%TF(Itf))
     CONTAINS
@@ -475,8 +490,80 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
+    SUBROUTINE DUMP_SCALAR2(GR_TABLE, Itf, dgamma, fname)
+        USE IO_UTILITIES 
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER, INTENT(IN) :: Itf
+        REAL(DP), INTENT(IN) :: dgamma
+        CHARACTER(len=*),INTENT(IN)::fname
+        REAL(DP)::x,  x1
+        INTEGER::U, I
+        COMPLEX(DP)::v1, v2
+        U=OPEN_FOR_WRITE(".",fname)
+        I=1
+        !x1=dgamma
+        x1=GR_TABLE%grad_start
+        x=SIN(x1/R_TWO)
+        DO WHILE (x < GR_TABLE%TABLE%max_x)
+            v1=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
+                &GR_TABLE%TF(Itf),x)
+            v2=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
+                &GR_TABLE%TF(Itf),x)
+            WRITE(UNIT=U,FMT='(5ES20.10E3)') x,  v1, v2
+            x1=x1+GR_TABLE%grad_step 
+            x=SIN(x1/R_TWO)
+        ENDDO
+        CLOSE(U)
+    ENDSUBROUTINE
 
 
+    SUBROUTINE GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, I_f_d)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER, INTENT(IN)::  Itf, I_f_d
+        REAL(DP)::x,  x1
+        INTEGER:: I, Ng
+        COMPLEX(DP)::v(2),  u(2)
+        ASSOCIATE( step=>GR_TABLE%grad_step, alpha=>GR_TABLE%grad_log, QS=>GR_TABLE%QUADRATURE_SWITCHES)
+            I=1
+            x1=GR_TABLE%grad_start
+            x=SIN(x1/R_TWO)
+            QS(1)=MAX(QS(1),x)
+            u(1)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
+                &GR_TABLE%TF(Itf),x)
+            u(2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
+                &GR_TABLE%TF(Itf),x)
+            x1=x1+step
+            x=SIN(x1/R_TWO)
+            DO 
+                v(1)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
+                    &GR_TABLE%TF(Itf),x)
+                v(2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
+                    &GR_TABLE%TF(Itf),x)
+
+                IF (ABS(u(I_f_d))>TINY(x1)) THEN 
+                    alpha(I)=MAX(alpha(I), (ABS(LOG(ABS(v(I_f_d))/ABS(u(I_f_d))))))
+                    Ng=N_BY_GRAD_LOG(alpha(I))
+                ELSE 
+                    Ng=-1
+                ENDIF
+                x1=x1+step
+                x=SIN(x1/R_TWO)
+                IF (Ng>0)   QS(Ng)=MAX(QS(Ng),x)
+                IF (x >GR_TABLE%TABLE%max_x) EXIT
+                I=I+1
+                u=v
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    FUNCTION N_BY_GRAD_LOG(alpha) RESULT(RES)
+        REAL(DP), INTENT(IN):: alpha
+        INTEGER :: RES
+        RES=5
+        IF (alpha >0.25) RES=4
+        IF (alpha >1) RES=3
+        IF (alpha >4 ) RES=2
+    ENDFUNCTION
 
 
     FUNCTION CALCULATE_FUNC_BY_TABLE_2(TABLE,FT,x) RESULT(RES)
