@@ -32,9 +32,9 @@ MODULE SERIES_ASYMPTOTICS
 
     INTEGER, PARAMETER, PUBLIC :: RC_E_LP_ASYMP=ASYMP_TYPE_1
     INTEGER, PARAMETER, PUBLIC :: RC_E_LT_ASYMP=ASYMP_TYPE_0
-    INTEGER, PARAMETER, PUBLIC :: RC_E_LR_ASYMP=ASYMP_TYPE_2
-    INTEGER, PARAMETER, PUBLIC :: RC_E_RL_ASYMP=ASYMP_TYPE_2
-    INTEGER, PARAMETER, PUBLIC :: RC_E_RR_ASYMP=ASYMP_TYPE_3
+    INTEGER, PARAMETER, PUBLIC :: RC_E_LR_ASYMP=ASYMP_TYPE_1_2_3
+    INTEGER, PARAMETER, PUBLIC :: RC_E_RL_ASYMP=ASYMP_TYPE_1_2
+    INTEGER, PARAMETER, PUBLIC :: RC_E_RR_ASYMP=ASYMP_TYPE_1_2_3
 
     INTEGER, PARAMETER, PUBLIC :: RC_H_LP_ASYMP=ASYMP_TYPE_0
     INTEGER, PARAMETER, PUBLIC :: RC_H_LT_ASYMP=ASYMP_TYPE_0
@@ -53,12 +53,14 @@ MODULE SERIES_ASYMPTOTICS
         COMPLEX(DP) :: CORR_SMALL(0:3,1:3)=C_ZERO
         COMPLEX(DP) :: A0=C_ZERO
         REAL(DP) :: s =-R_ONE
-        INTEGER  :: K_max=-1 
+        INTEGER  :: K_max=-1
+        REAL(DP) :: s_c=-R_ONE 
     ENDTYPE
 
     PUBLIC :: ASYMP_CORRECTORS_TYPE, REMOVE_ASYMPTOTICS_FROM_SERIES
-        PUBLIC :: ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH
-    CONTAINS
+    PUBLIC :: ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH
+    PUBLIC :: ELECTRICAL_FIELD_FOR_RECV_AT_NEXT_LAYER_ASYMP
+CONTAINS
 
     SUBROUTINE REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR, N, N_loc , SC_SERIES)
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
@@ -68,34 +70,34 @@ MODULE SERIES_ASYMPTOTICS
             CALL REMOVE_ASYMPTOTICS_FROM_SERIES_ALL(A_CORR, N, N_loc, FIX_ONLY_FIRST , SC_SERIES)
         ENDIF
         CALL REMOVE_ASYMPTOTICS_FROM_SERIES_ALL(A_CORR, N, N_loc , FIX_ALL  ,SC_SERIES)
-  ENDSUBROUTINE
+    ENDSUBROUTINE
 
-  SUBROUTINE REMOVE_ASYMPTOTICS_FROM_SERIES_ALL(A_CORR, N, N_loc, FIX_TYPE , SC_SERIES)
-      TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
-      INTEGER, INTENT(IN) ::N, N_loc(2)
-      LOGICAL, INTENT(IN) :: FIX_TYPE
-      COMPLEX(DP), INTENT(INOUT) :: SC_SERIES(1:N)
-      INTEGER :: A_type
+    SUBROUTINE REMOVE_ASYMPTOTICS_FROM_SERIES_ALL(A_CORR, N, N_loc, FIX_TYPE , SC_SERIES)
+        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
+        INTEGER, INTENT(IN) ::N, N_loc(2)
+        LOGICAL, INTENT(IN) :: FIX_TYPE
+        COMPLEX(DP), INTENT(INOUT) :: SC_SERIES(1:N)
+        INTEGER :: A_type
 
-      A_type=A_CORR%ASYMP_TYPE
-      SELECT CASE (A_type) 
-      CASE(ASYMP_TYPE_0)
-          RETURN
-      CASE(ASYMP_TYPE_1_0, ASYMP_TYPE_1, ASYMP_TYPE_2, ASYMP_TYPE_3)
-          CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, A_type,   N, N_loc, FIX_TYPE , SC_SERIES)
-      CASE (ASYMP_TYPE_1_2)
-          CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_1,  N, N_loc, FIX_TYPE , SC_SERIES)
-          CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_2,  N,N_loc, FIX_TYPE , SC_SERIES)
-      CASE (ASYMP_TYPE_1_2_3)                                                      
-          CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_1,  N,N_loc, FIX_TYPE , SC_SERIES)
-          CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_2,  N,N_loc, FIX_TYPE , SC_SERIES)
-          CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_3,  N,N_loc, FIX_TYPE , SC_SERIES)
-      CASE DEFAULT
-          CALL LOGGER_ERROR("WRONG TYPE FOR ASYMPTOTICS")
-          CALL FINALIZE_GEMMIE()
-          STOP 6 
-      ENDSELECT
-  ENDSUBROUTINE
+        A_type=A_CORR%ASYMP_TYPE
+        SELECT CASE (A_type) 
+        CASE(ASYMP_TYPE_0)
+            RETURN
+        CASE(ASYMP_TYPE_1_0, ASYMP_TYPE_1, ASYMP_TYPE_2, ASYMP_TYPE_3)
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, A_type,   N, N_loc, FIX_TYPE , SC_SERIES)
+        CASE (ASYMP_TYPE_1_2)
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_1,  N, N_loc, FIX_TYPE , SC_SERIES)
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_2,  N,N_loc, FIX_TYPE , SC_SERIES)
+        CASE (ASYMP_TYPE_1_2_3)                                                      
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_1,  N,N_loc, FIX_TYPE , SC_SERIES)
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_2,  N,N_loc, FIX_TYPE , SC_SERIES)
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_3,  N,N_loc, FIX_TYPE , SC_SERIES)
+        CASE DEFAULT
+            CALL LOGGER_ERROR("WRONG TYPE FOR ASYMPTOTICS")
+            CALL FINALIZE_GEMMIE()
+            STOP 6 
+        ENDSELECT
+    ENDSUBROUTINE
 
 
     SUBROUTINE REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, A_type , N, N_loc, FIX_TYPE , SC_SERIES)
@@ -143,7 +145,7 @@ MODULE SERIES_ASYMPTOTICS
                 s1=R_ONE-s
                 sn=s1**N_loc(1)
                 DO I=N_loc(1), K
-                  SC_SERIES(I)=SC_SERIES(I)-(C_TWO*I+C_ONE)*&
+                    SC_SERIES(I)=SC_SERIES(I)-(C_TWO*I+C_ONE)*&
                         (sn*(sn*(C(3, ASYMP_POW_p1))*sn+C(2, ASYMP_POW_p1))&
                         +C(1, ASYMP_POW_p1)+C(0, ASYMP_POW_p1))
                     sn=sn*s1
@@ -190,7 +192,7 @@ MODULE SERIES_ASYMPTOTICS
             A_CORR(IE_LR)%CORR_SMALL(0, ASYMP_POW_1)=TMP_LR
 
             A_CORR(IE_LR)%CORR(0:2, ASYMP_POW_1) = G_IE_LR_SMOOTH_ASYMPTOTIC_COEFFS_BY_SN(r,s,sigma3)
-!           A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)=A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)+TMP_LR
+            !           A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)=A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)+TMP_LR
             A_CORR(IE_LR)%A=A_CORR(IE_LR)%CORR(0, ASYMP_POW_1)
 
             A_CORR(IE_RR)%ASYMP_TYPE=IE_RR_ASYMP
@@ -235,7 +237,7 @@ MODULE SERIES_ASYMPTOTICS
             z**2*(s*(s*(s*((5.0_DP-s)*s-10.0_DP)+10.0_DP)-5.0_DP))/5.0_DP
 
         RES(2)=((s-C_TWO)*(s-C_ONE)**2*s)/4.0_DP*z**2
-        
+
         RES=-RES*r**3/sigma/PI4
     ENDFUNCTION
 
@@ -359,5 +361,294 @@ MODULE SERIES_ASYMPTOTICS
         RES=G_IE_LR_SMOOTH_ASYMPTOTIC_PARAMS(r, s, sigma)
         RES(0)=RES(0)*R_TWO
         RES(1:)=RES(0)*RES(1:)
+    ENDFUNCTION
+
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_T(r,s) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP)::RES(0:1) 
+
+
+        RES(0) = -5.E-1_DP*r**2
+        RES(1) = 5.E-1_DP*(1.E+0_DP*s*(1.E+0_DP*r*&
+            &*2*s-2.E+0_DP*r**2)+r**2)
+
+    ENDFUNCTION
+
+
+    FUNCTION ELECTRICAL_FIELD_FOR_RECV_AT_NEXT_LAYER_ASYMP(Layer, sigma3) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        COMPLEX(DP), INTENT(IN) :: sigma3(3)
+        TYPE(ASYMP_CORRECTORS_TYPE) :: RES (RC_E_LP:RC_E_RR) 
+        COMPLEX(DP) :: TMP(0:2), TMP2(0:2)
+        ASSOCIATE(&
+                r=>Layer%Spherical_Layer%r2,&
+                iwm=>Layer%Spherical_Layer%iwm,&
+                sigma=>Layer%Spherical_Layer%c_sigma,&
+                s=>Layer%Spherical_Layer%s,&
+                z=>Layer%Spherical_Layer%z2&
+                )
+            RES(:)%s=s
+            !          RES(RC_E_LP)=-Y(P_mod)/r/sigma/n/(n+C_ONE)*NRM
+            RES(RC_E_LP)%ASYMP_TYPE=RC_E_LP_ASYMP
+            TMP=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_1_1_P_1(r, s,  sigma3)
+            RES(RC_E_LP)%CORR(0:2, ASYMP_POW_1)=TMP/sigma/r/r
+
+
+            RES(RC_E_LT)%ASYMP_TYPE=RC_E_LT_ASYMP
+
+            !            RES(RC_E_LT)=iwm/n/r/(n+C_ONE)*NRM
+            RES(RC_E_LR)%ASYMP_TYPE=RC_E_LR_ASYMP
+
+            RES(RC_E_LR)%CORR(0:2,ASYMP_POW_p1)=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_0(r,s, sigma3)
+            TMP=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_1(r,s, z, sigma3)
+            RES(RC_E_LR)%CORR(0:2,ASYMP_POW_0)=R_TWO*TMP
+            RES(RC_E_LR)%CORR(0:2,ASYMP_POW_1)=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_2(r,s,z, sigma3)+&
+                TMP/R_TWO
+
+            RES(RC_E_LR)%CORR=RES(RC_E_LR)%CORR/r/r/sigma
+
+            !            RES(RC_E_LR)=Y(P_mod)/r/sigma*NRM
+            RES(RC_E_RL)%ASYMP_TYPE=RC_E_RL_ASYMP
+            TMP=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_1_1_P_1(r, s,  sigma3)
+            RES(RC_E_RL)%CORR(0:2, ASYMP_POW_0)=TMP*R_TWO
+            RES(RC_E_LR)%CORR(0:2, ASYMP_POW_1)=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_1_1_P_2(r,s,z, sigma3)+&
+                TMP(0:2)/R_TWO
+            RES(RC_E_RL)%CORR=RES(RC_E_RL)%CORR/r/r/sigma
+
+            RES(RC_E_RR)%ASYMP_TYPE=RC_E_RR_ASYMP
+            TMP=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_1(r,s, z, sigma3)
+            TMP2=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_2(r,s, z, sigma3)
+
+            RES(RC_E_RR)%CORR(0:2,ASYMP_POW_p1)=TMP
+            RES(RC_E_LR)%CORR(0:2,ASYMP_POW_0)=C_TWO*(TMP+TMP2)
+            RES(RC_E_LR)%CORR(0:2,ASYMP_POW_1)=GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_2(r,s,z, sigma3)+&
+                TMP/C_TWO+TMP2*C_THREE/C_TWO
+            RES(RC_E_RL)%CORR=RES(RC_E_RL)%CORR/r/r/sigma ! ???
+            !            RES(RC_E_RR)=n*(n+C_ONE)/r/r/sigma*NRM  ! ???
+        ENDASSOCIATE
+    ENDFUNCTION
+#ifdef ttt 
+    FUNCTION GET_MAGNETIC_FIELD_FOR_RECV_AT_NEXT_LAYER_BOTTOM_MULTS_N(Layer, Y,  n) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        COMPLEX(DP), INTENT(IN) :: Y(2)
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP) :: RES(RC_H_LP:RC_H_RL) 
+        COMPLEX(DP) :: NRM
+        ASSOCIATE(&
+                r=>Layer%Spherical_Layer%r1,&
+                iwm=>Layer%Spherical_Layer%iwm&
+                )
+            NRM=(C_TWO*n+C_ONE)/PI4
+            RES(RC_H_LP)=-C_ONE/r/n/(n+C_ONE)*NRM
+            RES(RC_H_LT)=Y(T_mod)*iwm/r/n/(n+C_ONE)*NRM
+            RES(RC_H_LR)=C_ONE/r*NRM
+            RES(RC_H_RL)=C_ONE/r/r*NRM
+        ENDASSOCIATE
+    ENDFUNCTION
+#endif
+
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_1_P(r,s, sigma) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN):: sigma(3)
+        COMPLEX(DP)::RES(0:2) 
+
+        COMPLEX(DP) :: a, b
+
+        CALL GET_POLOIDAL_AB(sigma, a ,b)
+        RES=C_ZERO
+        RES(0) = 5.E-1_DP*((-1.E+0_DP*a)-1.E+0_DP)*r**3
+        RES(1) = 5.E-1_DP*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*(1.E+0_DP*(a+1.E+0_DP)*b-1.E+0_DP*a-1.E+0_DP)*r*&
+            &*3*s+1.E+0_DP*(1.E+0_DP*((-3.E+0_DP*a)-3.E+0_DP)*b+3.E+0_DP*a&
+            &+3.E+0_DP)*r**3)+1.E+0_DP*(1.E+0_DP*(3.E+0_DP*a&
+            &+3.E+0_DP)*b-3.E+0_DP*a-3.E+0_DP)*r**3)+1.E+0_DP*(1.E+0_DP*((-1.E+0_DP&
+            &*a)-1.E+0_DP)*b+a+1.E+0_DP)*r**3)
+        RES(2) = 5.E-1_DP*(1.E+0_DP*((-1.E+0_DP*a)-1.E&
+            &+0_DP)*b*r**3*s+1.E+0_DP*(a+1.E+0_DP)*b*r**3)
+
+    ENDFUNCTION
+
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_T_1(r, s) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP)::RES(0:1) ! for two modes
+
+        RES(0) = -5.E-1_DP*r**2
+        RES(1) = 5.E-1_DP*(1.E+0_DP*s*(1.E+0_DP*r*&
+            &*2*s-2.E+0_DP*r**2)+r**2)
+    ENDFUNCTION
+
+
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_0(r,s, sigma) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN):: sigma(3)
+        COMPLEX(DP)::RES(0:2) ! for two modes
+
+        COMPLEX(DP) :: a, b
+
+        CALL GET_POLOIDAL_AB(sigma, a ,b)
+        RES=C_ZERO
+        RES(0) = 5.E-1_DP*((-1.E+0_DP*a)-1.E+0_DP)*r**2
+        RES(1) = 5.E-1_DP*(1.E+0_DP*s&
+            &*(1.E+0_DP*(1.E+0_DP*((-1.E+0_DP*a)-1.E+0_DP)*b+a+1.E+0_DP)*r**2*s&
+            &+1.E+0_DP*(1.E+0_DP*(2.E+0_DP*a+2.E+0_DP)*b-2.E+0_DP*a-2.E+0_DP)*r&
+            &**2)+1.E+0_DP*(1.E+0_DP*((-1.E+0_DP*a)-1.E+0_DP)*b+a+1.E+0_DP)*r**2)
+        RES(2) = 5.E-1_DP*(1.E+0_DP*((-1.E+0_DP*a)-1.E&
+            &+0_DP)*b*r**2*s+1.E+0_DP*(a+1.E+0_DP)*b*r**2)
+
+    ENDFUNCTION
+    !  3 
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_1(r,s, z, sigma) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN) :: z 
+        COMPLEX(DP), INTENT(IN):: sigma(3)
+        COMPLEX(DP)::RES(0:2) ! for two modes
+
+        COMPLEX(DP) :: a, b
+
+        CALL GET_POLOIDAL_AB(sigma, a ,b)
+        RES(0) = 2.5E-1_DP*(1.E+0_DP*a*(a+6.E+0_DP)+5.E+0_DP)*r**2
+        RES(1) = 1.25E-1_DP*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*s*(1.E+0_DP*(1.E+0_DP*(a+1.E+0_DP)*b-1.E+0_DP*a-1.E+0_DP)&
+            &*r**2*s*z**2+1.E+0_DP*(1.E+0_DP*((-4.E+0_DP*a)-4.E&
+            &+0_DP)*b+4.E+0_DP*a+4.E+0_DP)*r**2*z**2)+1.E+0_DP*(1.E&
+            &+0_DP*(5.E+0_DP*a+5.E+0_DP)*b-5.E+0_DP*a-5.E+0_DP)*r**2*z**2+1.E&
+            &+0_DP*(1.E+0_DP*b*(1.E+0_DP*((-2.E+0_DP*a)-2.E+0_DP)*b+1.E&
+            &+0_DP*a*(2.E+0_DP*a-2.E+0_DP)-4.E+0_DP)+1.E+0_DP&
+            &*a*((-2.E+0_DP*a)-1.2E+1_DP)-1.E+1_DP)*r**2)+1.E+0_DP*(1.E+0_DP*((-2.E&
+            &+0_DP*a)-2.E+0_DP)*b+2.E+0_DP*a+2.E+0_DP)*r**2*z**2+1.E+0_DP&
+            &*(1.E+0_DP*b*(1.E+0_DP*(4.E+0_DP*a+4.E+0_DP)*b+1.E+0_DP*a&
+            &*(4.E+0_DP-4.E+0_DP*a)+8.E+0_DP)+1.E+0_DP*a*(4.E+0_DP*a+2.4E+1_DP)+2.E&
+            &+1_DP)*r**2)+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*((-2.E&
+            &+0_DP*a)-2.E+0_DP)*b+1.E+0_DP*a*(2.E+0_DP*a-2.E+0_DP)-4.E+0_DP)&
+            &+1.E+0_DP*a*((-2.E+0_DP*a)-1.2E+1_DP)-1.E+1_DP)*r**2)
+        RES(2) = 2.5E-1_DP*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*(a+1.E+0_DP)*b*r**2*s*z**2+1.E+0_DP*((-3.E+0_DP*a)-3.E&
+            &+0_DP)*b*r**2*z**2)+1.E+0_DP*(2.E+0_DP*a+2.E+0_DP)*b*r**2*z&
+            &**2+1.E+0_DP*b*(1.E+0_DP*((-1.E+0_DP*a)-1.E+0_DP)&
+            &*b+1.E+0_DP*a*(a-1.E+0_DP)-2.E+0_DP)*r**2)+1.E+0_DP*b*(1.E+0_DP*(a&
+            &+1.E+0_DP)*b+1.E+0_DP*a*(1.E+0_DP-1.E+0_DP*a)+2.E+0_DP)*r**2)
+    ENDFUNCTION
+
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_0_P_2(r, s, z, sigma) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN) :: z 
+        COMPLEX(DP), INTENT(IN):: sigma(3)
+        COMPLEX(DP)::RES(0:2) ! for two modes
+
+        COMPLEX(DP) :: a, b
+
+        CALL GET_POLOIDAL_AB(sigma, a ,b)
+        RES(0) = 3.125E-2_DP*(1.E+0_DP*z**2*(1.E&
+            &+0_DP*(a+1.E+0_DP)*r**2*z**2+1.E+0_DP*(1.E+0_DP&
+            &*a*((-4.E+0_DP*a)-2.E+1_DP)-1.6E+1_DP)*r**2)+1.E+0_DP*(1.E+0_DP*a&
+            &*(1.E+0_DP&
+            &*a*((-4.E+0_DP*a)-2.7999999999999997E+1_DP)-1.0800000000000001E+2_DP)-8.400000000000001E+1_DP)*r**2)
+        RES(1) = 3.125E-2_DP*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*z**2*(1.E+0_DP*(1.E+0_DP&
+            &*((-4.E+0_DP*a)-4.E+0_DP)*b+4.E+0_DP*a+4.E+0_DP)*r**2*z**2+1.E+0_DP&
+            &*(1.E+0_DP*b*(1.E+0_DP*((-8.E+0_DP*a)-8.E+0_DP)*b+1.E+0_DP&
+            &*a*(8.E+0_DP*a+4.8E+1_DP)+4.E+1_DP)+1.E&
+            &+0_DP*a*((-8.E+0_DP*a)-1.0400000000000001E+2_DP)-9.6E+1_DP)*r**2)+1.E+0_DP*s*z**2&
+            &*(1.E+0_DP*(1.E+0_DP*(a+1.E+0_DP)*b-1.E+0_DP*a-1.E+0_DP)*r**2*z*&
+            &*2+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*(2.E+0_DP*a+2.E+0_DP)*b&
+            &+1.E+0_DP*a*((-2.E+0_DP*a)-1.2E+1_DP)-1.E+1_DP)+1.E+0_DP*a&
+            &*(2.E+0_DP*a+2.6E+1_DP)+2.4E+1_DP)*r**2))+1.E+0_DP*z**2*(1.E+0_DP&
+            &*(1.E+0_DP*(6.E+0_DP*a+6.E+0_DP)*b-6.E+0_DP*a-6.E+0_DP)*r**2*z&
+            &**2+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*(6.E+0_DP*a+6.E&
+            &+0_DP)*b+1.E+0_DP*a*((-1.3999999999999999E&
+            &+1_DP*a)-8.400000000000001E+1_DP)-7.E+1_DP)+1.E+0_DP*a*(1.3999999999999999E&
+            &+1_DP*a+1.5E+2_DP)+1.3599999999999998E+2_DP)*r**2)+1.E+0_DP*(1.E+0_DP*b&
+            &*(1.E+0_DP*b*(1.E+0_DP*((-4.E+0_DP*a)-4.E+0_DP)*b+4.E+0_DP*a*&
+            &*2-4.E+0_DP)+1.E+0_DP*a*((-4.E+0_DP*a**2)-8.E+0_DP)-1.2E+1_DP)+1.E&
+            &+0_DP*a*(1.E+0_DP*a*(4.E&
+            &+0_DP*a+2.7999999999999997E+1_DP)+1.0800000000000001E+2_DP)+8.400000000000001E+1_DP)*r**2)+1.E+0_DP*z&
+            &**2*(1.E+0_DP*(1.E+0_DP*((-4.E+0_DP*a)-4.E+0_DP)*b+4.E+0_DP*a+4.E+0_DP)&
+            &*r**2*z**2+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*(4.E&
+            &+0_DP*a+4.E+0_DP)*b+1.E+0_DP*a*(1.2E+1_DP*a+7.2E+1_DP)&
+            &+6.E+1_DP)+1.E+0_DP*a*((-1.2E+1_DP*a)-9.199999999999999E+1_DP)-8.E+1_DP)&
+            &*r**2)+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*b*(1.E+0_DP*(8.E&
+            &+0_DP*a+8.E+0_DP)*b-8.E+0_DP*a**2+8.E+0_DP)+1.E+0_DP*a*(8.E+0_DP&
+            &*a**2+1.6E+1_DP)+2.4E+1_DP)+1.E+0_DP*a&
+            &*(1.E+0_DP*a*((-8.E+0_DP*a)-5.599999999999999E+1_DP)-2.1600000000000003E+2_DP)-1.68E&
+            &+2_DP)*r**2)+1.E+0_DP*z**2*(1.E+0_DP*(1.E+0_DP*(a&
+            &+1.E+0_DP)*b-1.E+0_DP*a-1.E+0_DP)*r**2*z**2+1.E+0_DP*(1.E+0_DP&
+            &*b*(1.E+0_DP*((-4.E+0_DP*a)-4.E+0_DP)*b+1.E+0_DP*a&
+            &*((-4.E+0_DP*a)-2.4E+1_DP)-2.E+1_DP)+1.E+0_DP*a*(4.E+0_DP*a+2.E+1_DP)+1.6E+1_DP)&
+            &*r**2)+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*b*(1.E+0_DP&
+            &*((-4.E+0_DP*a)-4.E+0_DP)*b+4.E+0_DP*a**2-4.E+0_DP)+1.E+0_DP*a&
+            &*((-4.E+0_DP*a**2)-8.E+0_DP)-1.2E+1_DP)+1.E+0_DP*a*(1.E&
+            &+0_DP*a*(4.E+0_DP*a+2.7999999999999997E&
+            &+1_DP)+1.0800000000000001E+2_DP)+8.400000000000001E+1_DP)*r**2)
+        RES(2) = 3.125E-2_DP*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*s*(1.E+0_DP*((-2.E+0_DP*a)-2.E+0_DP)*b*r**2&
+            &*s*z**4+1.E+0_DP*(1.E+1_DP*a+1.E+1_DP)*b*r**2*z**4)+1.E&
+            &+0_DP*z**2*(1.E+0_DP*((-1.6E+1_DP*a)-1.6E+1_DP)*b*r**2*z*&
+            &*2+1.E+0_DP*b*(1.E+0_DP*(4.E+0_DP*a+4.E+0_DP)*b-4.E+0_DP*a**2&
+            &+4.E+0_DP)*r**2))+1.E+0_DP*z**2*(1.E+0_DP*(8.E+0_DP*a+8.E+0_DP)*b*r*&
+            &*2*z**2+1.E+0_DP*b*(1.E+0_DP*((-1.2E+1_DP*a)-1.2E+1_DP)&
+            &*b+1.2E+1_DP*a**2-1.2E+1_DP)*r**2))+1.E+0_DP*z**2*(1.E+0_DP*(a+1.E&
+            &+0_DP)*b*r**2*z**2+1.E+0_DP*b*(1.E+0_DP*(4.E+0_DP*a&
+            &+4.E+0_DP)*b+1.E+0_DP*a*((-1.2E+1_DP*a)-2.4E+1_DP)-1.2E+1_DP)*r*&
+            &*2)+1.E+0_DP*b*(1.E+0_DP*b*(1.E+0_DP*((-4.E+0_DP*a)-4.E+0_DP)&
+            &*b+4.E+0_DP*a**2-4.E+0_DP)+1.E+0_DP*a*((-4.E+0_DP*a&
+            &**2)-8.E+0_DP)-1.2E+1_DP)*r**2)+1.E+0_DP*z**2*(1.E+0_DP*((-1.E+0_DP*a)-1.E&
+            &+0_DP)*b*r**2*z**2+1.E+0_DP*b*(1.E+0_DP*(4.E+0_DP*a+4.E&
+            &+0_DP)*b+1.E+0_DP*a*(4.E+0_DP*a+2.4E+1_DP)+2.E+1_DP)*r**2)&
+            &+1.E+0_DP*b*(1.E+0_DP*b*(1.E+0_DP*(4.E+0_DP*a+4.E+0_DP)*b-4.E+0_DP&
+            &*a**2+4.E+0_DP)+1.E+0_DP*a*(4.E+0_DP*a**2+8.E+0_DP)+1.2E+1_DP)*r**2)
+    ENDFUNCTION
+
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_1_1_P_1(r, s,  sigma) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN):: sigma(3)
+        COMPLEX(DP)::RES(0:2) ! for two modes
+
+        COMPLEX(DP) :: a, b
+
+        CALL GET_POLOIDAL_AB(sigma, a ,b)
+        RES(0) = 5.E-1_DP*((-1.E+0_DP*a)-1.E+0_DP)*r**2
+        RES(1) = 5.E-1_DP*(1.E+0_DP*s*(1.E&
+            &+0_DP*(1.E+0_DP*(a+1.E+0_DP)*b+a+1.E+0_DP)*r**2*s+1.E&
+            &+0_DP*(1.E+0_DP*((-2.E+0_DP*a)-2.E+0_DP)*b-2.E+0_DP*a-2.E+0_DP)*r**2)&
+            &+1.E+0_DP*(1.E+0_DP*(a+1.E+0_DP)*b+a+1.E+0_DP)*r**2)
+        RES(2) = 5.E-1_DP*(1.E+0_DP*(a+1.E+0_DP)*b*r&
+            &**2*s+1.E+0_DP*((-1.E+0_DP*a)-1.E+0_DP)*b*r**2)
+
+    ENDFUNCTION
+
+
+    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_1_1_P_2(r, s, z, sigma) RESULT(RES)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP), INTENT(IN) :: z 
+        COMPLEX(DP), INTENT(IN):: sigma(3)
+        COMPLEX(DP)::RES(0:2) ! for two modes
+
+        COMPLEX(DP) :: a, b
+
+        CALL GET_POLOIDAL_AB(sigma, a ,b)
+        !  2 
+
+        RES(0) = 2.5E-1_DP*(1.E+0_DP*a*(a+4.E+0_DP)+3.E+0_DP)*r**2
+        RES(1) = 1.25E-1_DP*(1.E+0_DP*s*(1.E+0_DP&
+            &*s*(1.E+0_DP*s*(1.E+0_DP*(1.E+0_DP*((-1.E+0_DP&
+            &*a)-1.E+0_DP)*b-1.E+0_DP*a-1.E+0_DP)*r**2*s*z**2+1.E+0_DP*(1.E+0_DP*(4.E&
+            &+0_DP*a+4.E+0_DP)*b+4.E+0_DP*a+4.E+0_DP)*r**2*z**2)&
+            &+1.E+0_DP*(1.E+0_DP*((-5.E+0_DP*a)-5.E+0_DP)*b-5.E+0_DP*a-5.E+0_DP)*r**2*z&
+            &**2+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*(2.E+0_DP*a+2.E+0_DP)&
+            &*b+1.E+0_DP*a*(2.E+0_DP-2.E+0_DP*a)+4.E+0_DP)+1.E&
+            &+0_DP*a*((-2.E+0_DP*a)-8.E+0_DP)-6.E+0_DP)*r**2)+1.E+0_DP*(1.E+0_DP*(2.E&
+            &+0_DP*a+2.E+0_DP)*b+2.E+0_DP*a+2.E+0_DP)*r**2*z**2+1.E&
+            &+0_DP*(1.E+0_DP*b*(1.E+0_DP*((-4.E+0_DP*a)-4.E+0_DP)*b+1.E&
+            &+0_DP*a*(4.E+0_DP*a-4.E+0_DP)-8.E+0_DP)+1.E+0_DP*a*(4.E+0_DP*a+1.6E&
+            &+1_DP)+1.2E+1_DP)*r**2)+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*(2.E&
+            &+0_DP*a+2.E+0_DP)*b+1.E+0_DP*a*(2.E+0_DP-2.E+0_DP*a)+4.E&
+            &+0_DP)+1.E+0_DP*a*((-2.E+0_DP*a)-8.E+0_DP)-6.E+0_DP)*r**2)
+        RES(2) = 2.5E-1_DP*(1.E+0_DP*s*(1.E&
+            &+0_DP*s*(1.E+0_DP*((-1.E+0_DP*a)-1.E+0_DP)*b*r**2*s*z**2+1.E&
+            &+0_DP*(3.E+0_DP*a+3.E+0_DP)*b*r**2*z**2)+1.E+0_DP*((-2.E+0_DP*a)-2.E+0_DP)*b*r&
+            &**2*z**2+1.E+0_DP*b*(1.E+0_DP*(a+1.E+0_DP)*b&
+            &+1.E+0_DP*a*(1.E+0_DP-1.E+0_DP*a)+2.E+0_DP)*r**2)+1.E+0_DP&
+            &*b*(1.E+0_DP*((-1.E+0_DP*a)-1.E+0_DP)*b+1.E+0_DP*a*(a-1.E+0_DP)-2.E+0_DP)*r**2)
+
     ENDFUNCTION
 ENDMODULE

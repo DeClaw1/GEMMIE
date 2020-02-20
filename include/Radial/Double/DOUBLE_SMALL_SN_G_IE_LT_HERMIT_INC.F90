@@ -2,7 +2,7 @@
             TYPE (OPERATOR_LAYER_TYPE),INTENT(IN)::Layer
             INTEGER,INTENT(IN)::n
             COMPLEX(DP)::RES
-            INCLUDE "include/Radial/Double/COEFFS_G_IE_LT_S_8_HERMIT_INC.F90"
+            INCLUDE "include/Radial/Double/COEFFS_G_IE_LT_S_10_HERMIT_INC.F90"
             COMPLEX(DP)::QQ(12),W(12),U2,V,ss
             COMPLEX(DP)::HJ1,HJ2,DH1,DH2,DJ1,DJ2
             ASSOCIATE(    z1=>Layer%Spherical_Layer%z1,&

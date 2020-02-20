@@ -64,7 +64,7 @@ PROGRAM GEMMIE
 #ifndef USE_OPENMP 
     CALL OPENBLAS_SET_NUM_THREADS(1)
 #endif
-!#define test_RC
+#define test_RC
 #ifdef test_RC
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, DEG2RAD( [89.5d0, 90.5d0 ]), Earth_Radius, S2O_OP)
 

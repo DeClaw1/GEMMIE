@@ -963,8 +963,12 @@ CONTAINS
         ASSOCIATE(&
                 sigma=>Layer%Spherical_Layer%c_sigma&
                 )
-           RES=GET_ADMITANCE_AT_LAYER_TOP(Layer, n)
-           RES(2)=RES(2)*next_sigma/sigma
+            IF (ABS(next_sigma) <10*TINY(R_ONE)) THEN
+                RES=-n/Layer%Spherical_Layer%r2
+            ELSE
+               RES=GET_ADMITANCE_AT_LAYER_TOP(Layer, n)
+               RES(2)=RES(2)*next_sigma/sigma
+           ENDIF
        ENDASSOCIATE
     ENDFUNCTION
 
