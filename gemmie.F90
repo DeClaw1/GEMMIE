@@ -66,7 +66,7 @@ PROGRAM GEMMIE
 #endif
 #define test_RC
 #ifdef test_RC
-    CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, DEG2RAD( [89.5d0, 90.5d0 ]), Earth_Radius, S2O_OP)
+    CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, DEG2RAD( [89.5d0, 90.5d0 ]), Earth_Radius-1000, S2O_OP)
 
     CALL LOGGER("PREPARE A20")
     CALL CALCULATE_S2O(freqs(1), S2O_OP)

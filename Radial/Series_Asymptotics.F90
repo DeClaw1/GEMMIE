@@ -18,6 +18,7 @@ MODULE SERIES_ASYMPTOTICS
 
     INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_1_2=5
     INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_1_2_3=6
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_2_3=7
 
     INTEGER, PARAMETER, PUBLIC :: ASYMP_POW_p1=3
     INTEGER, PARAMETER, PUBLIC :: ASYMP_POW_0=2
@@ -60,6 +61,7 @@ MODULE SERIES_ASYMPTOTICS
     PUBLIC :: ASYMP_CORRECTORS_TYPE, REMOVE_ASYMPTOTICS_FROM_SERIES
     PUBLIC :: ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH
     PUBLIC :: ELECTRICAL_FIELD_FOR_RECV_AT_NEXT_LAYER_ASYMP
+    PUBLIC :: ASYMPTOTTICS_FX2
 CONTAINS
 
     SUBROUTINE REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR, N, N_loc , SC_SERIES)
@@ -90,6 +92,9 @@ CONTAINS
             CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_2,  N,N_loc, FIX_TYPE , SC_SERIES)
         CASE (ASYMP_TYPE_1_2_3)                                                      
             CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_1,  N,N_loc, FIX_TYPE , SC_SERIES)
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_2,  N,N_loc, FIX_TYPE , SC_SERIES)
+            CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_3,  N,N_loc, FIX_TYPE , SC_SERIES)
+        CASE (ASYMP_TYPE_2_3)                                                      
             CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_2,  N,N_loc, FIX_TYPE , SC_SERIES)
             CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, ASYMP_TYPE_3,  N,N_loc, FIX_TYPE , SC_SERIES)
         CASE DEFAULT
@@ -146,8 +151,10 @@ CONTAINS
                 sn=s1**N_loc(1)
                 DO I=N_loc(1), K
                     SC_SERIES(I)=SC_SERIES(I)-(C_TWO*I+C_ONE)*&
-                        (sn*(sn*(C(3, ASYMP_POW_p1))*sn+C(2, ASYMP_POW_p1))&
-                        +C(1, ASYMP_POW_p1)+C(0, ASYMP_POW_p1))
+                        (sn*(sn*(C(3, ASYMP_POW_p1)*sn+C(2, ASYMP_POW_p1))&
+                        +C(1, ASYMP_POW_p1))+C(0, ASYMP_POW_p1))
+
+                !        (sn*(sn*C(2, ASYMP_POW_p1)+C(1, ASYMP_POW_p1))+C(0, ASYMP_POW_p1))
                     sn=sn*s1
                 ENDDO
             CASE DEFAULT
@@ -212,6 +219,43 @@ CONTAINS
         ENDASSOCIATE
     ENDFUNCTION
 
+    FUNCTION ASYMPTOTTICS_FX2(bkg, Layer) RESULT(A_CORR)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
+        COMPLEX(DP) :: a, b
+        COMPLEX(DP) :: Kt, Kp
+        INTEGER :: I
+        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
+                s=>Layer%Spherical_Layer%s,&
+                iwm=>Layer%Spherical_Layer%iwm,&
+                sigma=>Layer%Spherical_Layer%c_sigma,&
+                r=>Layer%Spherical_Layer%r2,&
+                sigma3=>bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma&
+                )
+
+            CALL GET_POLOIDAL_AB(sigma3, a ,b)
+            DO I=RC_E_LP, RC_H_RL
+                A_CORR(I)%CORR=C_ZERO
+                A_CORR(I)%CORR_SMALL=C_ZERO
+            ENDDO
+            INCLUDE "include/Radial/Single/ASYMP_F_X2_INC.F90"
+            Kt=iwm
+            Kp=C_ONE/sigma
+            
+            A_CORR(RC_E_LP)%CORR=A_CORR(RC_E_LP)%CORR*Kp/PI4
+            A_CORR(RC_E_LT)%CORR=A_CORR(RC_E_LT)%CORR*Kt/PI4
+            A_CORR(RC_E_LR)%CORR=A_CORR(RC_E_LR)%CORR*Kp/PI4
+            A_CORR(RC_E_RL)%CORR=A_CORR(RC_E_RL)%CORR*Kp/PI4
+            A_CORR(RC_E_RR)%CORR=A_CORR(RC_E_RR)%CORR*Kp/PI4
+
+            A_CORR(RC_H_LP)%CORR=A_CORR(RC_H_LP)%CORR*Kp/PI4
+            A_CORR(RC_H_LT)%CORR=A_CORR(RC_H_LT)%CORR*Kt/PI4
+            A_CORR(RC_H_LR)%CORR=A_CORR(RC_H_LR)%CORR*Kp/PI4
+            A_CORR(RC_H_RL)%CORR=-A_CORR(RC_H_RL)%CORR/PI4
+            
+        ENDASSOCIATE
+    ENDFUNCTION
 
     FUNCTION G_IE_LP_ASYMPTOTIC(r, s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s

@@ -195,10 +195,16 @@ CONTAINS
                 s=>rad_op%Layers(I_s)%Spherical_Layer%s&
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
+            PRINT*,rad_op%Layers(I_s)%I_bkg , L_obs
             IF (rad_op%Layers(I_s)%I_bkg <= L_obs) THEN
-
+                IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
+                    A_CORR=ASYMPTOTTICS_FX2(bkg, rad_op%Layers(I_s))
+                ENDIF
                 DO I=N(1), N(2)
                     RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
+                ENDDO
+                DO I=RC_E_LP, RC_H_RL
+                    CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I), rad_op%N, N , RES(:,I))
                 ENDDO
             ELSE
                 DO I=N(1), N(2)
@@ -243,8 +249,10 @@ CONTAINS
 
             RES(RC_E_LP)=EM_recv_part(RC_E_LP)*src_part(RC_E_LP_SRC(1), RC_E_LP_SRC(2))
             RES(RC_E_LT)=EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC(1), RC_E_LT_SRC(2))
+
             RES(RC_E_LR)=EM_recv_part(RC_E_LR)*src_part(RC_E_LR_SRC(1), RC_E_LR_SRC(2))
             RES(RC_E_RL)=EM_recv_part(RC_E_RL)*src_part(RC_E_RL_SRC(1), RC_E_RL_SRC(2))
+
             RES(RC_E_RR)=EM_recv_part(RC_E_RR)*src_part(RC_E_RR_SRC(1), RC_E_RR_SRC(2))
 
             RES(RC_H_LP)=EM_recv_part(RC_H_LP)*src_part(RC_H_LP_SRC(1), RC_H_LP_SRC(2))
@@ -268,7 +276,7 @@ CONTAINS
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
         COMPLEX(DP)::W, K_bkg(2), W0
 
-
+        REAL(DP) :: r3
         INTEGER :: I, J
 
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
@@ -301,18 +309,19 @@ CONTAINS
 
             HJ1=MULT_HJ_M(Rj1, Rh1, z1)
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
+            r3=r**3
             DO I=T_mod, P_mod
                 DO J=FUNC_1, FUNC_2
                     RES(J, I) = GET_SRC_INTEGRAL_NORMALIZED_TOP_1(A, HJ2, Dj1, Dj2,&
                         &Dh1, Dh2, kappa_j,  W,   b_bkg(I),&
-                        &s, SRC_POWS(J), SRC_TYPES(J))*r**3
+                        &s, SRC_POWS(J), SRC_TYPES(J))*r3
                 ENDDO
                 RES(DER_1, I) = GET_SRC_INTEGRAL_NORMALIZED_TOP_2(A, HJ2, Dj1, Dj2,&
                     &Dh1, Dh2, kappa_j,  W,   b_bkg(I),&
-                    &s, SRC_POWS(DER_1), SRC_TYPES(DER_1))*r**3
+                    &s, SRC_POWS(DER_1), SRC_TYPES(DER_1))*r3
             ENDDO 
         ENDASSOCIATE
-            PRINT*, RES
+            !PRINT*, RES
     ENDFUNCTION
 
     FUNCTION GET_EM_FIELD_MATCH_DEPTH_LAYER_TOP(Layer, n) RESULT(RES)
@@ -321,7 +330,7 @@ CONTAINS
         COMPLEX(DP) :: RES(RC_E_LP:RC_H_RL) 
         COMPLEX(DP) :: NRM
         COMPLEX(DP)::W, K_bkg(2), W0
-        COMPLEX(DP):: HJ2, Dj1,  Dh1, TMP
+        COMPLEX(DP):: HJ2, Dj2,  Dh2, TMP
         REAL(DP) :: r2, r3
 
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
@@ -345,44 +354,19 @@ CONTAINS
             W0=W
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
-            K_bkg(1)=C_ONE/K_bkg(1)*C_IONE     !\eqref{t_mod} normalized
-            K_bkg(2)=-C_IONE/K_bkg(2)        !\eqref{p_mod}  and \eqref{scalars_pol}
+            K_bkg(1)=C_ONE/K_bkg(1)*C_IONE    
+            K_bkg(2)=-C_IONE/K_bkg(2)/sigma   
 
-            Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
-            Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
+            Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
+            Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
 
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
             NRM=(C_TWO*n+C_ONE)/PI4
-            r2=r**2
-            r3=r**3
-
-!-------------------------------------------------------------------------------------------------------!
-            TMP=GET_MATCH_TOP_SRC_1_RECV_1( HJ2, Dj1, Dh1,   W, a_bkg(P_mod),  b_bkg(P_mod))
-            RES(RC_E_LP)=-TMP/sigma/n/(n+C_ONE)*NRM/r3*K_bkg(P_mod)
-
-            TMP=GET_MATCH_TOP_SRC_0_RECV_0( HJ2, Dj1, Dh1,   W, a_bkg(T_mod),  b_bkg(T_mod))
-            RES(RC_E_LT)=iwm*TMP/n/(n+C_ONE)*NRM/r*K_bkg(T_mod)
-
-            TMP=GET_MATCH_TOP_SRC_0_RECV_1( HJ2, Dj1, Dh1,   W, a_bkg(P_mod),  b_bkg(P_mod))
-            RES(RC_E_LR)=TMP*NRM/sigma/r3*K_bkg(P_mod)
-
-            TMP=GET_MATCH_TOP_SRC_1_RECV_0( HJ2, Dj1, Dh1,   W, a_bkg(P_mod),  b_bkg(P_mod))
-            RES(RC_E_RL)=TMP*NRM/sigma/r3*K_bkg(P_mod)
-
-            TMP=GET_MATCH_TOP_SRC_0_RECV_0( HJ2, Dj1, Dh1,   W, a_bkg(P_mod),  b_bkg(P_mod))
-            RES(RC_E_RR)=TMP*n*(n+C_ONE)*NRM/sigma/r2*K_bkg(P_mod)  ! ???
-!-------------------------------------------------------------------------------------------------------!
-            TMP=GET_MATCH_TOP_SRC_1_RECV_0( HJ2, Dj1, Dh1,   W, a_bkg(P_mod),  b_bkg(P_mod))
-            RES(RC_H_LP)=TMP/n/(n+C_ONE)*NRM/r2/sigma*K_bkg(P_mod)
-
-            TMP=GET_MATCH_TOP_SRC_0_RECV_1( HJ2, Dj1, Dh1,   W, a_bkg(T_mod),  b_bkg(T_mod))
-            RES(RC_H_LT)=TMP/n/(n+C_ONE)*NRM/r2*K_bkg(T_mod) !*iwm ???
-
-            TMP=GET_MATCH_TOP_SRC_0_RECV_0( HJ2, Dj1, Dh1,   W, a_bkg(P_mod),  b_bkg(P_mod))
-            RES(RC_H_LR)=TMP*NRM/r2*K_bkg(P_mod)
-
-            TMP=GET_MATCH_TOP_SRC_0_RECV_0( HJ2, Dj1, Dh1,   W, a_bkg(T_mod),  b_bkg(T_mod))
-            RES(RC_H_RL)=TMP*NRM/r2*K_bkg(T_mod)
+            
+            INCLUDE "include/Radial/Single/DIPOLE_MATCH_R2_INC.F90"
+            
+           RES(RC_E_LT)=RES(RC_E_LT)*iwm 
+!           RES(RC_H_LT)=RES(RC_H_LT)*iwm  !??
         ENDASSOCIATE
     ENDFUNCTION
 

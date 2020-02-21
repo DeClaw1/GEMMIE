@@ -38,7 +38,7 @@ MODULE  S2O_OPERATOR_MODULE
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
-#define dump_series
+!#define dump_series
 
     SUBROUTINE PREPARE_OPERATOR_S2O(bkg, anomaly, cpt,  comm, thetas_obs, r_obs, S2O_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
@@ -60,7 +60,7 @@ CONTAINS
 
         CALL PREPARE_OPERATOR(tmp_bkg, tmp_domain, cpt,  comm, S2O_OP%IE_OP)
 
-        S2O_OP%L_obs=GET_BACKGROUND_LAYER_INDEX(r_obs, S2O_OP%IE_OP%bkg%R)
+        S2O_OP%L_obs=GET_OBS_LAYER_INDEX(r_obs, S2O_OP%IE_OP%bkg%R)
         anom_bnd(1)=anomaly%r(0)
         anom_bnd(2)=anomaly%r(anomaly%Nr)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%R)
@@ -93,7 +93,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    !#define dump_scalar
+#define dump_scalar
     !#define no_singl
     !#define use_funcs
     SUBROUTINE CALCULATE_S2O(freq, S2O_OP, siga)
@@ -142,13 +142,7 @@ CONTAINS
                 CALL TRANSFORM_SERIES_S2O(S2O_OP, Ir_s, SC_COEFFS,  A_CORR)
 
 #ifdef dump_scalar
-
-                IF (IE_OP%mpi%me==0) THEN 
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
-                ENDIF
+                CALL DUMP_S2O_SCALARS(IE_OP%GR_TABLE,mpi)
                 CALL FINALIZE_GEMMIE()
 
                 STOP
@@ -225,6 +219,29 @@ CONTAINS
         STOP "DUMP SERIES"
     ENDSUBROUTINE
 #endif
+    SUBROUTINE DUMP_S2O_SCALARS(GR_TABLE, mpi)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), PARAMETER :: fnames(9)=[ &
+                                        "G_RC_E_LP.dat",&
+                                        "G_RC_E_LT.dat",&
+                                        "G_RC_E_LR.dat",&
+                                        "G_RC_E_RL.dat",&
+                                        "G_RC_E_RR.dat",&
+                                        "G_RC_H_LP.dat",&
+                                        "G_RC_H_LT.dat",&
+                                        "G_RC_H_LR.dat",&
+                                        "G_RC_H_RL.dat" ]
+
+        INTEGER :: I
+
+
+        IF (mpi%me==0) THEN 
+            DO I=RC_E_LP, RC_H_RL
+                CALL DUMP_SCALAR(GR_TABLE, I, fnames(I))
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE TRANSFORM_SERIES_S2O(S2O, Ir, SC_COEFFS,  A_CORR)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O
