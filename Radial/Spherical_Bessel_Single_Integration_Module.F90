@@ -195,7 +195,7 @@ CONTAINS
                 s=>rad_op%Layers(I_s)%Spherical_Layer%s&
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            PRINT*,rad_op%Layers(I_s)%I_bkg , L_obs
+            
             IF (rad_op%Layers(I_s)%I_bkg <= L_obs) THEN
                 IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
                     A_CORR=ASYMPTOTTICS_FX2(bkg, rad_op%Layers(I_s))
@@ -206,6 +206,7 @@ CONTAINS
                 DO I=RC_E_LP, RC_H_RL
                     CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I), rad_op%N, N , RES(:,I))
                 ENDDO
+                
             ELSE
                 DO I=N(1), N(2)
  !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))

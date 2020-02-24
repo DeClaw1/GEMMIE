@@ -210,7 +210,7 @@ CONTAINS
         IF (M== 3 ) RETURN 
     ENDFUNCTION
 
-    PURE FUNCTION EXPAND_ASYMP_3_MANY(y1, y2, s, K, M) RESULT(RES)
+    FUNCTION EXPAND_ASYMP_3_MANY(y1, y2, s, K, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s
         INTEGER, INTENT(IN) :: M, K
         REAL(DP) :: RES(0:M, 0:K)
@@ -227,18 +227,43 @@ CONTAINS
         IF (K==3) RETURN
     ENDFUNCTION
 
-    PURE FUNCTION EXPAND_ASYMP_3(y1, y2, s, M) RESULT(RES)
+    FUNCTION EXPAND_ASYMP_3(y1, y2, s, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s
         INTEGER, INTENT(IN) :: M
         REAL(DP) :: RES(0:M)
 
         REAL(DP) :: s1, s2, l, g
 
+    
+
+        IF (ABS(s)<TINY(s) .AND. y1>R_ZERO) THEN
+            RES=R_ZERO
+            RES(0)=-R_ONE
+            RETURN
+        ENDIF
+
+        IF (ABS(y1)<TINY(y1) .AND. ABS(s) <TINY(s)) THEN
+            RES(0) = -(y2-2.0_DP)/y2
+            IF (M== 0 ) RETURN 
+            RES(1) = 6.0_DP/y2
+            IF (M== 1 ) RETURN 
+            RES(2) = 10.0_DP/y2
+            IF (M== 2 ) RETURN 
+            RES(3) = 14.0_DP/y2
+            RETURN
+        ENDIF
+
         l=y2-y1
         g=y1/l
 
         s1=SQRT(s**2+R_TWO*(R_ONE-s)*y1)
         s2=SQRT(s**2+R_TWO*(R_ONE-s)*y2)
+
+!        PRINT*, y1, y2, s, s1, s2
+
+!        PRINT*, ((s**2-2.E+0_DP*g*l*s+2.E+0_DP*g*l)&
+!            &*(s**2-2.E+0_DP*g*l*s-2.E+0_DP*l*s+2.E+0_DP*g*l+2.E+0_DP*l)*(s2+s1))
+
 
         RES(0) = (s*(s*(s*(s*((-1.E+0_DP*s2)-1.E+0_DP*s1)&
             &+(4.E+0_DP*g+2.E+0_DP)*l*s2+(4.E+0_DP*g+2.E+0_DP)*l*s1)+(l&

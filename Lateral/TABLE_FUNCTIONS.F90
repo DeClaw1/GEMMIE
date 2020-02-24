@@ -361,7 +361,8 @@ CONTAINS
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
             ENDIF
 
-            IF (Itf<3) THEN
+            
+            IF (Itf<=RC_E_LT .OR. Itf >=RC_H_LP) THEN
                 IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1)) &
                     & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
                 IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
@@ -407,47 +408,64 @@ CONTAINS
             REAL(DP) :: TMP(0:3,0:3)
             RES=C_ZERO
             ASSOCIATE(C=>CORR)
-            SELECT CASE (A_CORR%ASYMP_TYPE) 
-            CASE(ASYMP_TYPE_0)
-                RETURN
-            CASE(ASYMP_TYPE_1_0)
-                TMP(0:M_order,0:0)=EXPAND_ASYMP_1_MANY(Y(1), Y(2), R_ZERO, 0, M_order)
-                RES =A_CORR%A* TMP(0:M_order,0)
-            CASE(ASYMP_TYPE_1)
-                TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
-                ENDDO
-                RES=CS
-            CASE(ASYMP_TYPE_2)
-                TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-                ENDDO
-                RES=CS
-            CASE(ASYMP_TYPE_1_2)
-                TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
-                ENDDO
-                RES=CS
-                TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-                ENDDO
-                RES=RES+CS
+                SELECT CASE (A_CORR%ASYMP_TYPE) 
+                CASE(ASYMP_TYPE_0)
+                    RETURN
+                CASE(ASYMP_TYPE_1_0)
+                    TMP(0:M_order,0:0)=EXPAND_ASYMP_1_MANY(Y(1), Y(2), R_ZERO, 0, M_order)
+                    RES =A_CORR%A* TMP(0:M_order,0)
+                CASE(ASYMP_TYPE_1)
+                    TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
+                    ENDDO
+                    RES=CS
+                CASE(ASYMP_TYPE_2)
+                    TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
+                    ENDDO
+                    RES=CS
 
-            CASE(ASYMP_TYPE_3)
-                TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                DO J=0,  M_order
-                    CS(J)=SUM(TMP(J,0:3)*C(0:3, ASYMP_POW_p1))
-                ENDDO
-                RES=CS
-            CASE DEFAULT 
-                RES=C_ZERO
-            ENDSELECT
-            IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) RES(0)=RES(0)+A_CORR%A0
-        ENDASSOCIATE
+                CASE(ASYMP_TYPE_3)
+                    TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:3)*C(0:3, ASYMP_POW_p1))
+                    ENDDO
+                    RES=CS
+                CASE(ASYMP_TYPE_1_2)
+                    TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
+                    ENDDO
+                    RES=CS
+                    TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
+                    ENDDO
+                    RES=RES+CS
+                CASE(ASYMP_TYPE_1_2_3)
+                    TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
+                    ENDDO
+                    RES=CS
+                    TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
+                    ENDDO
+                    RES=RES+CS
+                    TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+                    DO J=0,  M_order
+                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_p1))
+                    ENDDO
+                    
+                    RES=RES+CS
+                CASE DEFAULT 
+                    RES=C_ZERO
+                ENDSELECT
+                IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) RES(0)=RES(0)+A_CORR%A0
+            ENDASSOCIATE
         ENDFUNCTION
     ENDSUBROUTINE
 
@@ -471,19 +489,13 @@ CONTAINS
         J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
         v1=C_ZERO
         v2=C_ZERO
-        !        v1=CALCULATE_FUNC_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-        !        v3=CALCULATE_DERIV_BY_TABLE_ALL_IND(J,GR_TABLE%TABLE,GR_TABLE%TF(Itf),x)
-        !            CALL LIN_2_LOG(GR_TABLE,Itf)
-        !  v3=C_ZERO
-        !  v4=C_ZERO
-        IF (Itf/=6) THEN
-            DO I=1, NN
-                v2(I)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
-                    &GR_TABLE%TF(Itf),x(I))
-                v4(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
-                    &GR_TABLE%TF(Itf),x(I))
-            ENDDO
-        ENDIF
+        v3=C_ZERO
+        DO I=1, NN
+            v2(I)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
+                &GR_TABLE%TF(Itf),x(I))
+            v4(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
+                &GR_TABLE%TF(Itf),x(I))
+        ENDDO
         DO I=1,NN
             WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
         ENDDO
@@ -741,7 +753,11 @@ CONTAINS
         INTEGER, INTENT(IN) :: Irr
         TYPE(TABLE_FUNCTION),INTENT(INOUT)::FT
         INTEGER::I, J, N, I0
-        N=SIZE(F_IND)
+        IF (MINVAL(F_IND)>0) THEN
+            N=SIZE(F_IND)
+        ELSE
+            N=MINLOC(F_IND,1)-1
+        ENDIF
 #ifdef test_by_g0
         I0=0
 #else

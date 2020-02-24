@@ -19,6 +19,29 @@ MODULE  S2O_OPERATOR_MODULE
     IMPLICIT NONE
     PRIVATE 
 
+    INTEGER, PARAMETER ::    RC_E_LP_F(*)=[1, 2,  3]
+    INTEGER, PARAMETER ::    RC_E_LT_F(*)=[1, 2,  3]
+    INTEGER, PARAMETER ::    RC_E_LR_F(*)=[5, 6, -1]
+    INTEGER, PARAMETER ::    RC_E_RL_F(*)=[5, 6, -1]
+    INTEGER, PARAMETER ::    RC_E_RR_F(*)=[7, -1,-1]
+
+    INTEGER, PARAMETER ::    RC_H_LT_F(*)=[1, 2,  3]
+    INTEGER, PARAMETER ::    RC_H_LP_F(*)=[1, 2,  3]
+    INTEGER, PARAMETER ::    RC_H_LR_F(*)=[5, 6, -1]
+    INTEGER, PARAMETER ::    RC_H_RL_F(*)=[5, 6, -1]
+
+    INTEGER, PARAMETER :: RC_F(3,RC_E_LP:RC_H_RL)=RESHAPE([&
+        RC_E_LP_F, &
+        RC_E_LT_F, &
+        RC_E_LR_F, &
+        RC_E_RL_F, &
+        RC_E_RR_F, &
+        RC_H_LT_F, &
+        RC_H_LP_F, &
+        RC_H_LR_F, &
+        RC_H_RL_F &
+
+        ],[3,9])
 
     INTERFACE SET_ANOMALOUS_CONDUCTIVITY
         MODULE PROCEDURE SET_ANOMALOUS_CONDUCTIVITY_S2O
@@ -72,7 +95,7 @@ CONTAINS
         S2O_OP%Ntheta_r=SIZE(thetas_obs)
 
         NN=S2O_OP%Ntheta_r*Anomaly%Ntheta
-        Nr=S2O_OP%L_src(2)-S2O_OP%L_src(1)
+        Nr=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
         LEN_NR=Nr
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
@@ -243,29 +266,18 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE TRANSFORM_SERIES_S2O(S2O, Ir, SC_COEFFS,  A_CORR)
-        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O
+    SUBROUTINE TRANSFORM_SERIES_S2O(S2O_OP, Ir, SC_COEFFS,  A_CORR)
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         INTEGER, INTENT(IN) :: Ir
-        COMPLEX(DP), INTENT(IN) :: SC_COEFFS(1: S2O%IE_OP%Nterms, N_S2O_SCALARS)
-        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR(:)
-        COMPLEX(DP) ::  G_A(IE_LP:IE_RR)
-        INTEGER :: L1, L2
-
-
-!            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LT),&
-!                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_LAT_F, IE_OP%mpi )
-
-!            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LP),&
-!                IE_OP%GR_TABLE, IE_LP, L1,  IE_LP_LAT_F, IE_OP%mpi,&
-!                G_A(IE_LP))
-
-!            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LR),&
-!                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_LAT_F, IE_OP%mpi,&
-!                G_A(IE_LR))
-
-!            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_RR),&
-!                IE_OP%GR_TABLE, IE_RR, L1,  IE_RR_F, IE_OP%mpi,&
-!                G_A(IE_RR))
+        COMPLEX(DP), INTENT(IN) :: SC_COEFFS(1: S2O_OP%IE_OP%Nterms, N_S2O_SCALARS)
+        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR(RC_E_LP:RC_H_RL)
+        INTEGER :: I
+        ASSOCIATE(IE_OP=>S2O_OP%IE_OP)
+            DO I=RC_E_LP, RC_E_RR
+                CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,I),&
+                    IE_OP%GR_TABLE, I, Ir, RC_F(:,I), IE_OP%mpi,  A_CORR(I))
+            ENDDO
+        ENDASSOCIATE
     ENDSUBROUTINE
 
 

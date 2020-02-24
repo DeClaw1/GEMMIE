@@ -28,9 +28,9 @@ MODULE  A2A_OPERATOR_MODULE
         MODULE PROCEDURE PREPARE_OPERATOR_A2A
     ENDINTERFACE
 
-    INTEGER, PARAMETER ::    IE_LT_LAT_F(*)=[1, 2, 3]!, 4]
-    INTEGER, PARAMETER ::    IE_LP_LAT_F(*)=[1, 2, 3]!, 4]
-    INTEGER, PARAMETER ::    IE_LR_LAT_F(*)=[5, 6]
+    INTEGER, PARAMETER ::    IE_LT_F(*)=[1, 2, 3]!, 4]
+    INTEGER, PARAMETER ::    IE_LP_F(*)=[1, 2, 3]!, 4]
+    INTEGER, PARAMETER ::    IE_LR_F(*)=[5, 6]
     INTEGER, PARAMETER ::    IE_RR_F(*)=[7]
 
     PUBLIC :: OPERATOR_D2D_MATCH
@@ -270,7 +270,6 @@ ENDSUBROUTINE
         INTEGER, INTENT(IN) :: Ir1, Ir2
         COMPLEX(DP), INTENT(IN) :: SC_COEFFS(1: A2A%IE_OP%Nterms,IE_LP:IE_RR)
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR(IE_LP:IE_RR)
-        COMPLEX(DP) ::  G_A(IE_LP:IE_RR)
         INTEGER :: L1, L2
 
         ASSOCIATE(IE_OP=>A2A%IE_OP)
@@ -279,13 +278,13 @@ ENDSUBROUTINE
             L2=Ir1+IE_OP%Domain%Nr*(Ir2-1)
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LT),&
-                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_LAT_F, IE_OP%mpi,  A_CORR(IE_LT))
+                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_F, IE_OP%mpi,  A_CORR(IE_LT))
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LP),&
-                IE_OP%GR_TABLE, IE_LP, L1, IE_LP_LAT_F, IE_OP%mpi,  A_CORR(IE_LP))
+                IE_OP%GR_TABLE, IE_LP, L1, IE_LP_F, IE_OP%mpi,  A_CORR(IE_LP))
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LR),&
-                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_LAT_F, IE_OP%mpi,  A_CORR(IE_LR))
+                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_F, IE_OP%mpi,  A_CORR(IE_LR))
 
             CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_RR),&
                 IE_OP%GR_TABLE, IE_RR, L1, IE_RR_F,     IE_OP%mpi,  A_CORR(IE_RR))

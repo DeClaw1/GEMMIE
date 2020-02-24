@@ -238,6 +238,8 @@ CONTAINS
             DO I=RC_E_LP, RC_H_RL
                 A_CORR(I)%CORR=C_ZERO
                 A_CORR(I)%CORR_SMALL=C_ZERO
+                A_CORR(I)%A=C_ZERO
+                A_CORR(I)%A0=C_ZERO
             ENDDO
             INCLUDE "include/Radial/Single/ASYMP_F_X2_INC.F90"
             Kt=iwm
@@ -248,6 +250,7 @@ CONTAINS
             A_CORR(RC_E_LR)%CORR=A_CORR(RC_E_LR)%CORR*Kp/PI4
             A_CORR(RC_E_RL)%CORR=A_CORR(RC_E_RL)%CORR*Kp/PI4
             A_CORR(RC_E_RR)%CORR=A_CORR(RC_E_RR)%CORR*Kp/PI4
+            
 
             A_CORR(RC_H_LP)%CORR=A_CORR(RC_H_LP)%CORR*Kp/PI4
             A_CORR(RC_H_LT)%CORR=A_CORR(RC_H_LT)%CORR*Kt/PI4
