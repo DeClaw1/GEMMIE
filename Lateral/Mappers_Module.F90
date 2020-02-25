@@ -74,27 +74,57 @@ CONTAINS
         IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
             ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2, &
                 GRID%Nphi_loc(1):GRID%Nphi_loc(2) ))
-            DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                DO Itheta_s = 1, GRID%Ntheta
-                    DO Itheta_r = 1, Itheta_s
-                        Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                        M = MINMAX_COS(GRID, Iphi-1, Itheta_r, Itheta_s)
-                        D_max = MIN(D_max, M(1), M(2))
-                        IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
-                            D = COS_DIST(M)
-                            D_min = MIN(D_min, D)
-                        ENDIF
-
-                        M(1)=COS_DIST_2_SIN(M(1))
-                        M(2)=COS_DIST_2_SIN(M(2))
-                        TABLE%DIST(:,Itheta2, Iphi)=M
-                        IF (M(1)<=TABLE%X_CHANGE) THEN
-                            TABLE%max_x = MAX(TABLE%max_x, M(2))
-                        ENDIF
+            IF (GRID%Ntheta_obs<0) THEN
+                DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s = 1, GRID%Ntheta
+                        DO Itheta_r = 1, Itheta_s
+                            Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                            M = MINMAX_COS_CELL_CELL(GRID, Iphi-1, Itheta_r, Itheta_s)
+                            CALL UPDATE_DISTANCES(M, Itheta2, Iphi, TABLE,  D_max, D_min)
+                        ENDDO
                     ENDDO
                 ENDDO
-            ENDDO
+            ELSE
+                DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                    DO Itheta_s = 1, GRID%Ntheta
+                        DO Itheta_r = 1, GRID%Ntheta_obs
+                            Itheta2 = Itheta_r+(GRID%Ntheta_obs*(Itheta_s-1))
+                            M = MINMAX_COS_CELL_SITE(GRID, Iphi-1, Itheta_r, Itheta_s)
+                            CALL UPDATE_DISTANCES(M, Itheta2, Iphi, TABLE,  D_max, D_min)
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDIF
         ENDIF
+        CALL FINALIZE_DISTANCES(D_min, D_max, mpi, TABLE)
+    ENDSUBROUTINE
+
+    SUBROUTINE  UPDATE_DISTANCES(M, Itheta, Iphi, TABLE,  D_max, D_min)
+        REAL(DP), INTENT(IN) :: M(2)
+        INTEGER, INTENT(IN) :: Itheta, Iphi
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        REAL(DP), INTENT(INOUT) :: D_max, D_min
+        REAL(DP) :: D, M1(2)
+
+        D_max = MIN(D_max, M(1), M(2))
+        IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
+            D = COS_DIST(M)
+            D_min = MIN(D_min, D)
+        ENDIF
+
+        M1(1)=COS_DIST_2_SIN(M(1))
+        M1(2)=COS_DIST_2_SIN(M(2))
+        TABLE%DIST(:,Itheta, Iphi)=M1
+        IF (M(1)<=TABLE%X_CHANGE) THEN
+            TABLE%max_x = MAX(TABLE%max_x, M1(2))
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE FINALIZE_DISTANCES(D_min, D_max, mpi, TABLE)
+        REAL(DP), INTENT(INOUT) :: D_min, D_max 
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        REAL(DP), PARAMETER :: MAGICK_SCALE=0.1_DP
 
         CALL GET_MIN(D_min, mpi%comm)
         
@@ -118,7 +148,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: QS(0:)
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
-        INTEGER  ::  I,  II(2)
         REAL(DP):: M(2) 
         INTEGER:: N_num_group(1:6) 
         N_num_group = 0
@@ -127,46 +156,66 @@ CONTAINS
             ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2, &
                 GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
             DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                DO Itheta_s = 1, GRID%Ntheta
-                    DO Itheta_r = 1, Itheta_s
-                        Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
-                        M = TABLE%DIST(:, Itheta2, Iphi)
-                        IF (M(1)>TABLE%X_CHANGE) THEN
-                            II = GET_POSITION_LOG_DIST_ALL(M, TABLE)
-                            IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
-                                TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=&
-                                    INT(II(1)+1, C_INT16_T)
-                                TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=1
-                            ELSEIF (ABS(II(1)-II(2))==1 ) THEN
-                                TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=&
-                                    INT(II(1)+1, C_INT16_T)
-                                TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=2
-                            ELSE
-                                PRINT*,"ERROR!!", Iphi, Itheta_r, Itheta_s, II, M
-                                PRINT*, R_TWO*RAD2DEG(ASIN(M))
-                                STOP 10
-                            ENDIF
-                            TABLE%L_MAP%counters(SIZE(QS))=&
-                                TABLE%L_MAP%counters(SIZE(QS))+1
-                        ELSE
-                            I = CHOOSE_QUADRATURE_ORDER(M(1), QS)
-                            TABLE%L_MAP%counters(I)=&
-                                TABLE%L_MAP%counters(I)+1
-                            TABLE%L_MAP%int_kind(2, Itheta2, Iphi)=INT(I, C_INT16_T)
-                            TABLE%L_MAP%int_kind(1, Itheta2, Iphi)=0
-                        ENDIF
+                IF (GRID%Ntheta_obs<0) THEN
+                    DO Itheta_s = 1, GRID%Ntheta
+                        DO Itheta_r = 1, Itheta_s
+                            Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2
+                            M = TABLE%DIST(:, Itheta2, Iphi)
+                            CALL SET_KIND_BY_DIST(M, Itheta2, Iphi, QS, TABLE)
+                        ENDDO
                     ENDDO
-                ENDDO
+                ELSE
+                    DO Itheta_s = 1, GRID%Ntheta
+                        DO Itheta_r = 1, GRID%Ntheta_obs
+                            Itheta2 = Itheta_r+(GRID%Ntheta_obs*(Itheta_s-1))
+                            M = TABLE%DIST(:, Itheta2, Iphi)
+                            CALL SET_KIND_BY_DIST(M, Itheta2, Iphi, QS, TABLE)
+                        ENDDO
+                    ENDDO
+                ENDIF
             ENDDO
             DEALLOCATE(TABLE%DIST)
         ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE SET_KIND_BY_DIST(M, Itheta, Iphi, QS, TABLE)
+        REAL(DP), INTENT(IN) :: M(2)
+        INTEGER, INTENT(IN) :: Itheta, Iphi
+        REAL(DP), INTENT(IN) :: QS(0:)
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        INTEGER :: II(2), I
+        IF (M(1)>TABLE%X_CHANGE) THEN
+            II = GET_POSITION_LOG_DIST_ALL(M, TABLE)
+            IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
+                TABLE%L_MAP%int_kind(2, Itheta, Iphi)=&
+                    INT(II(1)+1, C_INT16_T)
+                TABLE%L_MAP%int_kind(1, Itheta, Iphi)=1
+            ELSEIF (ABS(II(1)-II(2))==1 ) THEN
+                TABLE%L_MAP%int_kind(2, Itheta, Iphi)=&
+                    INT(II(1)+1, C_INT16_T)
+                TABLE%L_MAP%int_kind(1, Itheta, Iphi)=2
+            ELSE
+                PRINT*,"ERROR!!", Iphi, Itheta, II, M
+                PRINT*, R_TWO*RAD2DEG(ASIN(M))
+                STOP 10
+            ENDIF
+            TABLE%L_MAP%counters(SIZE(QS))=&
+                TABLE%L_MAP%counters(SIZE(QS))+1
+        ELSE
+            I = CHOOSE_QUADRATURE_ORDER(M(1), QS)
+            TABLE%L_MAP%counters(I)=&
+                TABLE%L_MAP%counters(I)+1
+            TABLE%L_MAP%int_kind(2, Itheta, Iphi)=INT(I, C_INT16_T)
+            TABLE%L_MAP%int_kind(1, Itheta, Iphi)=0
+        ENDIF
     CONTAINS
 
-        FUNCTION CHOOSE_QUADRATURE_ORDER(d, QS) RESULT(RES)
+        FUNCTION CHOOSE_QUADRATURE_ORDER(d, Q) RESULT(RES)
             REAL(DP), INTENT(IN):: d
-            REAL(DP), INTENT(IN) :: QS(0:)
+            REAL(DP), INTENT(IN) :: Q(0:)
             INTEGER:: RES
-            RES = MAXLOC(-DIM(d, QS), 1)-1
+            RES = MAXLOC(-DIM(d, Q), 1)-1
         ENDFUNCTION
     ENDSUBROUTINE
 
@@ -374,7 +423,7 @@ CONTAINS
         IF (DEPLETED) chunk_start = -1
     ENDSUBROUTINE     
 
-    FUNCTION MINMAX_COS(GRID, Iphi, Itheta_r, Itheta_s) RESULT(RES)
+    FUNCTION MINMAX_COS_CELL_CELL(GRID, Iphi, Itheta_r, Itheta_s) RESULT(RES)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         INTEGER, INTENT(IN):: Iphi, Itheta_r, Itheta_s
         REAL(DP):: RES(2)
@@ -399,6 +448,29 @@ CONTAINS
         ENDDO
         RES(2)=MINVAL(TMP)
     ENDFUNCTION
+
+    FUNCTION MINMAX_COS_CELL_SITE(GRID, Iphi, Itheta_r, Itheta_s) RESULT(RES)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        INTEGER, INTENT(IN):: Iphi, Itheta_r, Itheta_s
+        REAL(DP):: RES(2)
+        REAL(DP):: TMP(0:1)
+        INTEGER:: Is,  I
+        I = MAX(0, Iphi-1)
+        DO Is = 0, 1
+            TMP(Is)=GRID%SC_Theta_s(1,1,Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
+                GRID%SC_Theta_s(1,2, Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
+                GRID%CosPhi(I)
+
+        ENDDO
+        RES(1)=MAXVAL(TMP)
+        DO Is = 0, 1
+            TMP(Is)=GRID%SC_Theta_s(1,1,Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
+                GRID%SC_Theta_s(1,2, Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
+                GRID%CosPhi(Iphi+1)
+        ENDDO
+        RES(2)=MINVAL(TMP)
+    ENDFUNCTION
+
 
     FUNCTION COS_DIST(M) RESULT(RES)
         REAL(DP), INTENT(IN):: M(2)

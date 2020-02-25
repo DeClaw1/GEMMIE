@@ -19,6 +19,7 @@
 MODULE LOAD_INPUT_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV
     USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
     USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD
     USE MPI_UTILITIES_MODULE
     USE LOGGER_MODULE
@@ -155,6 +156,7 @@ CONTAINS
     FUNCTION Load_Anomaly_Shape(input_data) RESULT(Anomaly)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
+
         TYPE(FSON_VALUE), POINTER :: ap
         INTEGER::I
         REAL(DP),ALLOCATABLE::thetas(:),d(:)
@@ -299,6 +301,42 @@ CONTAINS
         fgmres_ctl%fgmres_maxit=maxit
         fgmres_ctl%fgmres_buf=buf_length
         fgmres_ctl%gmres_buf=maxit_precond
+    ENDFUNCTION
+
+    SUBROUTINE LOAD_RECIEVERS(input_data, recv_r, theta_r)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: recv_r(:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: theta_r(:)
+        REAL(DP), ALLOCATABLE :: depths(:)
+        REAL(DP) :: Sphere_Radius
+        TYPE(FSON_VALUE), POINTER :: tmp
+        TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
+        CALL FSON_GET(input_data, "Recievers.Depths", depths)
+        CALL FSON_GET(input_data, "Model Radius", tmp)
+        IF (ASSOCIATED(tmp)) THEN
+            CALL FSON_GET(tmp, "", Sphere_Radius)
+        ELSE
+            Sphere_Radius=EARTH_MEAN_RADIUS
+        ENDIF
+        IF (ALLOCATED(recv_r)) DEALLOCATE(recv_r)
+        ALLOCATE(recv_r(SIZE(depths)))
+        recv_r=Sphere_Radius-depths
+        CALL FSON_GET(input_data, "Recievers.Thetas", tmp)
+        IF (ALLOCATED(theta_r)) DEALLOCATE(theta_r)
+        IF (ASSOCIATED(tmp)) THEN
+            CALL FSON_GET(input_data, "Recievers.Thetas", theta_r)
+            theta_r=DEG2RAD(theta_r)
+        ELSE
+            Anomaly=Load_Anomaly_Shape(input_data)
+            ALLOCATE(theta_r(Anomaly%Ntheta))
+            theta_r=GET_INTERVALS_CENTRES(Anomaly%thetas)
+        ENDIF
+    ENDSUBROUTINE
+
+    FUNCTION GET_INTERVALS_CENTRES(A) RESULT(RES)
+        REAL(DP), INTENT(IN) :: A(0:)
+        REAL(DP)             :: RES(1:SIZE(A)-1)
+        RES=(A(0:SIZE(A)-2)+A(1:SIZE(A)-1))/R_TWO
     ENDFUNCTION
 
     FUNCTION IS_IMPLEMENTED(problem) RESULT(RES)

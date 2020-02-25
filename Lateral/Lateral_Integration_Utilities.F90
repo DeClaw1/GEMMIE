@@ -111,13 +111,13 @@ CONTAINS
             N_obs=SIZE(thetas_obs)
             ALLOCATE(RES%thetas_obs(1:N_obs))
             RES%thetas_obs=thetas_obs
+            RES%Ntheta_obs=N_obs
+            RES%Ntheta2=N*N_obs
+            ALLOCATE(RES%SC_Theta_s(PMAX, 2, N_obs)) 
         ELSE
-            N_obs=N
-            ALLOCATE(RES%thetas_obs(1:N_obs))
-            RES%thetas_obs=(RES%thetas(0:N-1)+RES%thetas(1:N))/R_TWO
+            N_obs=-1
+            RES%Ntheta_obs=-1
         ENDIF
-        RES%Ntheta_obs=N_obs
-        ALLOCATE(RES%SC_Theta_s(PMAX, 2, N_obs)) !Ptheta,2,Ntheta
 
         RES%SinPhi(0)=R_ZERO
         RES%CosPhi(0)=R_ONE
@@ -136,7 +136,7 @@ CONTAINS
         DO I=1,N
             RES%SC_Theta_d(:,:,I)=INTEGRATE_K_SIN_COS(thetas(I-1),thetas(I),PMAX)
         ENDDO
-
+        
         DO I=1,N_obs
             RES%SC_Theta_s(:,1,I)=COS_KX(RES%thetas_obs(I), PMAX)
             RES%SC_Theta_s(:,2,I)=SIN_KX(RES%thetas_obs(I), PMAX)

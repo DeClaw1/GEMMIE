@@ -30,6 +30,7 @@ PROGRAM GEMMIE
     INTEGER(MPI_CTL_KIND):: me
     TYPE(MPI_STATE_TYPE):: mpi
     REAL(DP), ALLOCATABLE:: siga(:,:,:)
+    REAL(DP), ALLOCATABLE :: recv_r(:), theta_r(:) 
     CALL INITIALIZE_MPI(me)
 
 
@@ -58,6 +59,7 @@ PROGRAM GEMMIE
 
     CALL LOAD_FREQUENCIES_FROM_LIST(input_data, freqs)
     Anomaly_Shape = LOAD_ANOMALY_SHAPE(input_data)
+    CALL LOAD_RECIEVERS(input_data, recv_r, theta_r)
 
     CALL INIT_MPI_STATE(mpi)
 !    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
@@ -66,7 +68,7 @@ PROGRAM GEMMIE
 #endif
 #define test_RC
 #ifdef test_RC
-    CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, DEG2RAD( [89.5d0, 90.5d0 ]), Earth_Radius-1000, S2O_OP)
+    CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
 
     CALL LOGGER("PREPARE A20")
     CALL CALCULATE_S2O(freqs(1), S2O_OP)

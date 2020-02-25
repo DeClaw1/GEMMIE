@@ -10,6 +10,7 @@ MODULE  S2O_OPERATOR_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
+    USE MAPPERS_MODULE
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
@@ -81,7 +82,7 @@ CONTAINS
 
         CALL ADD_LAYER_TO_DOMAIN(r_obs, anomaly, bkg, tmp_domain, tmp_bkg)
 
-        CALL PREPARE_OPERATOR(tmp_bkg, tmp_domain, cpt,  comm, S2O_OP%IE_OP)
+        CALL PREPARE_OPERATOR(tmp_bkg, tmp_domain, cpt,  comm, S2O_OP%IE_OP, thetas_obs)
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(r_obs, S2O_OP%IE_OP%bkg%R)
         anom_bnd(1)=anomaly%r(0)
@@ -164,6 +165,8 @@ CONTAINS
                 CALL LOGGER("SERIES ARE DONE")
                 CALL TRANSFORM_SERIES_S2O(S2O_OP, Ir_s, SC_COEFFS,  A_CORR)
 
+                CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+                PRINT*, IE_OP%GR_TABLE%QUADRATURE_SWITCHES
 #ifdef dump_scalar
                 CALL DUMP_S2O_SCALARS(IE_OP%GR_TABLE,mpi)
                 CALL FINALIZE_GEMMIE()
@@ -273,7 +276,7 @@ CONTAINS
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR(RC_E_LP:RC_H_RL)
         INTEGER :: I
         ASSOCIATE(IE_OP=>S2O_OP%IE_OP)
-            DO I=RC_E_LP, RC_E_RR
+            DO I=RC_E_LP, RC_H_RL
                 CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,I),&
                     IE_OP%GR_TABLE, I, Ir, RC_F(:,I), IE_OP%mpi,  A_CORR(I))
             ENDDO

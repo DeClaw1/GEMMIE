@@ -362,7 +362,7 @@ CONTAINS
             ENDIF
 
             
-            IF (Itf<=RC_E_LT .OR. Itf >=RC_H_LP) THEN
+            IF (Itf<=RC_E_LT) THEN !.OR. Itf >=RC_H_LP) THEN
                 IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1)) &
                     & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
                 IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
@@ -390,13 +390,13 @@ CONTAINS
             ENDIF
 
         END ASSOCIATE
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN
-                IF (Itf /=IE_RR) THEN
-                    CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 2)
-                ELSE
-                    CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 1)
-                ENDIF
+        IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN
+            IF (F_IND(2)> 0) THEN
+                CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 2)
+            ELSE
+                CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 1)
             ENDIF
+        ENDIF
         IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1) .AND. ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
             & CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, Irr, GR_TABLE%TF(Itf))
     CONTAINS

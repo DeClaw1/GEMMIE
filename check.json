@@ -58,11 +58,14 @@
             1000.000000000000000,
 		   2000.0	
         ],
-        "rdepths": [1000, 9000],
+        "rdepths": [1000, 10000],
         "Conductivity": "test_global.dat" 
     }
     ,
-
+    "Recievers":{
+        "Thetas": [89.5],
+        "Depths": [1000]
+    },
     "FGMRES":{
         "OuterBufferSize": 50,
         "InnerBufferSize": 50,

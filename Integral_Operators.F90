@@ -95,12 +95,13 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     PUBLIC :: PREPARE_SPECTRAL_OPERATOR
     PUBLIC :: FFT_CURRENTS_FORWARD, FFT_CURRENTS_BACKWARD
 CONTAINS
-    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(bkg, domain, cpt,  comm, IE_OP)
+    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(bkg, domain, cpt,  comm, IE_OP, thetas_obs)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
         TYPE(COMPUTATIONAL_PARAMETERS_TYPE), INTENT(IN) :: cpt
         INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
+        REAL(DP), OPTIONAL, INTENT(IN) :: thetas_obs(:)
         INTEGER :: Nr, Nphi, Nt, len_fft
         INTEGER :: I
         INTEGER :: N_q
@@ -133,7 +134,11 @@ CONTAINS
             STOP 6
         ENDSELECT 
 
-        IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
+        IF ( .NOT. PRESENT(thetas_obs)) THEN 
+            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
+        ELSE
+            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, thetas_obs)
+        ENDIF
         Nt=IE_OP%GRID_LAT%Ntheta
         
 
