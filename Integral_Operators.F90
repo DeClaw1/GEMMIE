@@ -22,8 +22,8 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(DOMAIN_SHAPE_TYPE) :: Domain
         TYPE(MPI_STATE_TYPE)::mpi
         ! For computations 
-        INTEGER:: Nterms !Number of terms in series
-
+        INTEGER :: Nterms !Number of terms in series
+        INTEGER :: TENSOR_TYPE=IE_KERNEL
         TYPE(RADIAL_OPERATOR_TYPE) :: rad_op
 
         TYPE(GRID_TRIGONOMETRY) :: GRID_LAT
@@ -136,8 +136,10 @@ CONTAINS
 
         IF ( .NOT. PRESENT(thetas_obs)) THEN 
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
+            IE_OP%TENSOR_TYPE=IE_KERNEL
         ELSE
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, thetas_obs)
+            IE_OP%TENSOR_TYPE=COLLOC_KERNEL
         ENDIF
         Nt=IE_OP%GRID_LAT%Ntheta
         
@@ -176,10 +178,11 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ntables
         INTEGER, INTENT(IN) :: LEN_NR(Ntables)
         REAL(DP) :: s
+        INTEGER  :: tensor_type
         ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
             s=MINVAL(R_ONE-IE_OP%Domain%r(0:Nr-1)/Domain%r(1:Nr))
             IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s, IE_OP%Nterms,&
-                & IE_OP%mpi, Ntables, LEN_NR)
+                & IE_OP%mpi, Ntables, LEN_NR, IE_OP%TENSOR_TYPE)
             CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
         ENDASSOCIATE
 

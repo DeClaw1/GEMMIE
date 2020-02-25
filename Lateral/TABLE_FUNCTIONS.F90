@@ -54,8 +54,9 @@ MODULE  TABLE_FUNCTIONS
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
         COMPLEX(DP), ALLOCATABLE :: CORR_MULT(:) !CORR_MULT(Nrr)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(Nrr,0:3,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(Nrr, 1:3, :)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(Nrr,0:MAX_ORDER_F0,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(Nrr, 0:MAX_ORDER_F0-1, :)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos_der2(:,:,:)!F_cos_der2(Nrr, 0:MAX_ORDER_F0-2, :)
         COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
@@ -64,7 +65,8 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE GREEN_SCALARS_TABLE_TYPE
         TYPE(TABLE_STRUCTURE) :: TABLE
-        TYPE(TABLE_FUNCTION), ALLOCATABLE :: TF(:) ! 4 or 5 depends on tensor type
+        TYPE(TABLE_FUNCTION), ALLOCATABLE :: TF(:) !
+        INTEGER  :: TENSOR_TYPE=IE_KERNEL
         REAL(DP) :: grad_start=-R_ONE
         REAL(DP) :: grad_step=-R_ONE
         REAL(DP), ALLOCATABLE :: grad_log(:) 
@@ -86,12 +88,13 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: SET_MAX_CHUNK_SIZE
 CONTAINS
 
-    FUNCTION PREPARE_GREENS_SCALARS_TABLES(GRID,s, N, mpi, NG, len_rr) RESULT(GR_TABLE)
+    FUNCTION PREPARE_GREENS_SCALARS_TABLES(GRID, s, N, mpi, NG, len_rr, tensor_type) RESULT(GR_TABLE)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP),INTENT(IN)::s
         INTEGER, INTENT(IN) :: N,  NG
         INTEGER, INTENT(IN) :: len_rr(NG)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) :: tensor_type
         TYPE(GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
         INTEGER::I, Ngrad
 
@@ -113,6 +116,12 @@ CONTAINS
                 GR_TABLE%TF(I)%F_cos=C_ZERO
                 GR_TABLE%TF(I)%F_cos_der=C_ZERO
             ENDDO
+            IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
+                DO I=1,NG
+                    ALLOCATE(GR_TABLE%TF(I)%F_cos_der2( 0:MAX_ORDER_F0-2, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
+                    GR_TABLE%TF(I)%F_cos_der2=C_ZERO
+                ENDDO
+            ENDIF
         ENDIF
 
         IF (GR_TABLE%TABLE%Ny1 > -COMBINER_LEN ) THEN
@@ -293,7 +302,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
-        INTEGER::I, J,  NF
+        INTEGER::I, J,  NF, Nspline
         COMPLEX(DP) :: CORR(0:3,1:3)
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A_CORR%A
@@ -361,18 +370,12 @@ CONTAINS
                 CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
             ENDIF
 
-            
-            IF (Itf<=RC_E_LT) THEN !.OR. Itf >=RC_H_LP) THEN
-                IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1)) &
-                    & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, MAX_ORDER_Y)
-                IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
-                    & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, MAX_ORDER_Y)
-            ELSE
-                IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1)) & 
-                    & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1,  - 5)
-                IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
-                    & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2,  - 5)
-            ENDIF
+            Nspline=GET_SPLINE_ORDER(GR_TABLE,Itf)
+
+            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1)) &
+                & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, Nspline)
+            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
+                & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, Nspline)
 
 #else
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0))   GR_TABLE%TF(Itf)%F_cos0(2:,:)=C_ZERO
@@ -383,10 +386,17 @@ CONTAINS
                 DO I=0, GR_TABLE%TABLE%Ny0-1
                     GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG3_TO_POL_MONOM2(&
                         &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
-                    DO J=1,3
-                        GR_TABLE%TF(Itf)%F_cos_der(J, Irr, I)=-GR_TABLE%TF(Itf)%F_cos(J, Irr, I)*J
+                    DO J=1, MAX_ORDER_F0
+                        GR_TABLE%TF(Itf)%F_cos_der(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos(J, Irr, I)*J
                     ENDDO
                 ENDDO
+                IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
+                    DO I=0, GR_TABLE%TABLE%Ny0-1
+                        DO J=1, MAX_ORDER_F0-1
+                            GR_TABLE%TF(Itf)%F_cos_der2(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos_der(J, Irr, I)*J
+                        ENDDO
+                    ENDDO
+                ENDIF
             ENDIF
 
         END ASSOCIATE
@@ -468,6 +478,21 @@ CONTAINS
             ENDASSOCIATE
         ENDFUNCTION
     ENDSUBROUTINE
+
+    FUNCTION GET_SPLINE_ORDER(GR_TABLE, Itf) RESULT(RES)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        INTEGER, INTENT(IN) :: Itf
+        INTEGER:: RES
+        RES=MAX_ORDER_Y
+        SELECTCASE (GR_TABLE%TENSOR_TYPE)
+            CASE(IE_KERNEL)
+                IF (Itf==IE_LR .OR. Itf==IE_RR) RES=-5
+            CASE(RC_EH_KERNEL)
+                IF (Itf==RC_E_LR .OR. Itf==RC_E_RL .OR. Itf==RC_E_RR) RES=-5
+                IF (Itf==RC_H_LR .OR. Itf==RC_H_RL) RES=-5
+            CASE DEFAULT
+        ENDSELECT
+    ENDFUNCTION
 
     SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname)
         USE IO_UTILITIES 

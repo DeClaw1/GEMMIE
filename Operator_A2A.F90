@@ -56,7 +56,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 
     Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
     Nr=A2A_OP%IE_OP%Domain%Nr
-
+    A2A_OP%IE_OP%TENSOR_TYPE=IE_KERNEL
 
     IF (ALLOCATED(A2A_OP%sq_sigb)) DEALLOCATE(A2A_OP%sq_sigb)
     IF (ALLOCATED(A2A_OP%siga))   DEALLOCATE(A2A_OP%siga)

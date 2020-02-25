@@ -84,6 +84,7 @@ CONTAINS
 
         CALL PREPARE_OPERATOR(tmp_bkg, tmp_domain, cpt,  comm, S2O_OP%IE_OP, thetas_obs)
 
+        S2O_OP%IE_OP%TENSOR_TYPE=RC_EH_KERNEL
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(r_obs, S2O_OP%IE_OP%bkg%R)
         anom_bnd(1)=anomaly%r(0)
         anom_bnd(2)=anomaly%r(anomaly%Nr)
