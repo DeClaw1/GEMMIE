@@ -6,7 +6,7 @@ MODULE  FFT_Module
 #ifdef FFTW3_MPI
     INCLUDE 'fftw3-mpi.f03'
 #else
-    INCLUDE 'fftw3-mpi.f03'
+    INCLUDE 'fftw3.f03'
 #endif
     INTEGER, PARAMETER, PUBLIC :: FFT_FWD=1!FFTW_FORWARD
     INTEGER, PARAMETER, PUBLIC :: FFT_BWD=2!FFTW_BACKWARD

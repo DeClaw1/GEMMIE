@@ -356,7 +356,7 @@ contains
                 case (TYPE_NULL)
                         write(u, *) repeat(" ", spaces),  "null", last_char 
                 case (TYPE_STRING)
-                    write(u, *) repeat(" ", spaces),  '"',  convert4output(this %value_string), '"',last_char 
+                        !write(u, *) repeat(" ", spaces),  '"',  convert4output(this %value_string), '"',last_char 
                 case (TYPE_LOGICAL)
                     if (this % value_logical) then
                         write(u, *) repeat(" ", spaces),  "true", last_char 

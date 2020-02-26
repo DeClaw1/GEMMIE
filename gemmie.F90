@@ -51,7 +51,6 @@ PROGRAM GEMMIE
     CALL GET_COMMAND_ARGUMENT(1, input_file)
     input_data => PARSE_JSON(trim(input_file))
 
-
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
     CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
     CALL Load_Background(input_data, sigma, r, Earth_Radius)
@@ -62,11 +61,12 @@ PROGRAM GEMMIE
     CALL LOAD_RECIEVERS(input_data, recv_r, theta_r)
 
     CALL INIT_MPI_STATE(mpi)
+    CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
 !    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
 #ifndef USE_OPENMP 
     CALL OPENBLAS_SET_NUM_THREADS(1)
 #endif
-#define test_RC
+!#define test_RC
 #ifdef test_RC
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
 
@@ -87,11 +87,11 @@ PROGRAM GEMMIE
 
     !CALL PRINT_IE_FOR_CMP(A2A_OP)
 !    CALL PRINT_IE_FOR_CMP2(A2A_OP,1)
-    CALL PRINT_IE_FOR_CMP2(A2A_OP,1)
-    CALL SLEEP(1)
-    CALL PRINT_IE_FOR_CMP2(A2A_OP,4)
-    CALL SLEEP(1)
-    CALL PRINT_IE_FOR_CMP2(A2A_OP,8)
+   ! CALL PRINT_IE_FOR_CMP2(A2A_OP,1)
+   ! CALL SLEEP(1)
+   ! CALL PRINT_IE_FOR_CMP2(A2A_OP,4)
+   ! CALL SLEEP(1)
+   ! CALL PRINT_IE_FOR_CMP2(A2A_OP,8)
 #ifdef dump_tensor
     CALL DUMP_TENSOR_COMPONENT(A2A_OP, E_TT, "G_THETA_THETA_NO_FFT.bin")
 #endif

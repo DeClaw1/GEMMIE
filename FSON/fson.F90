@@ -214,8 +214,8 @@ contains
         else if (":" == c) then
             ! parse the value                       
             call parse_value(u, str, pair)
-            if (pair % value_type == TYPE_UNKNOWN )&
-                     & call error_stop("No value for "//trim(convert2string(pair%name)))
+            !if (pair % value_type == TYPE_UNKNOWN )&
+            !         & call error_stop("No value for "//trim(convert2string(pair%name)))
             call fson_value_add(parent, pair)
         else
             call error_stop("Expecting : and then a value. "//c,u)

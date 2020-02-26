@@ -138,7 +138,7 @@ MODULE GEMMIE_CONSTANTS
 !----------------------------------------------------------------------!
     INTERFACE
         !OPENBLAS THREAD CTL
-        PURE SUBROUTINE OPENBLAS_SET_NUM_THREADS (num_threads) BIND(C,NAME="openblas_set_num_threads")
+        SUBROUTINE OPENBLAS_SET_NUM_THREADS (num_threads) BIND(C,NAME="openblas_set_num_threads")
             IMPORT
             INTEGER(C_INT), VALUE :: num_threads
         ENDSUBROUTINE  OPENBLAS_SET_NUM_THREADS
