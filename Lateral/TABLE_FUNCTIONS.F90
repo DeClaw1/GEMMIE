@@ -38,7 +38,9 @@ MODULE  TABLE_FUNCTIONS
     INTEGER, PARAMETER :: MAX_ORDER_Y=MAX_COS_ORDER
 
     INTEGER, PARAMETER :: MAX_ORDER_Y0=1
-    INTEGER, PARAMETER :: MAX_ORDER_F0=3
+    INTEGER, PARAMETER :: MAX_ORDER_F01=-5
+
+    INTEGER, PUBLIC, PARAMETER :: MAX_ORDER_F0=ABS(MAX_ORDER_F01)
     INTEGER, PARAMETER :: MAX_ORDER_Y12=MAX_ORDER_Y-2
 
     INTEGER, PARAMETER :: MAX_ORDER_S=3
@@ -108,20 +110,21 @@ CONTAINS
             ALLOCATE(GR_TABLE%grad_log(1:Ngrad))
             GR_TABLE%grad_log(1:Ngrad)=R_ZERO
             DO I=1,NG
-                ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
-                ALLOCATE(GR_TABLE%TF(I)%F_cos( 0:MAX_ORDER_F0, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
-                ALLOCATE(GR_TABLE%TF(I)%F_cos_der( 1:MAX_ORDER_F0, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
+                !ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
+                ALLOCATE(GR_TABLE%TF(I)%F_cos0(0: MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
+                ALLOCATE(GR_TABLE%TF(I)%F_cos( 0: MAX_ORDER_F0, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
+                ALLOCATE(GR_TABLE%TF(I)%F_cos_der(0: MAX_ORDER_F0-1, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
 
                 GR_TABLE%TF(I)%F_cos0=C_ZERO
                 GR_TABLE%TF(I)%F_cos=C_ZERO
                 GR_TABLE%TF(I)%F_cos_der=C_ZERO
             ENDDO
-            IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
+!            IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
                 DO I=1,NG
                     ALLOCATE(GR_TABLE%TF(I)%F_cos_der2( 0:MAX_ORDER_F0-2, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
                     GR_TABLE%TF(I)%F_cos_der2=C_ZERO
                 ENDDO
-            ENDIF
+!            ENDIF
         ENDIF
 
         IF (GR_TABLE%TABLE%Ny1 > -COMBINER_LEN ) THEN
@@ -208,12 +211,13 @@ CONTAINS
 
 
         CALL LOGGER("******************* TABLE PARAMETERS ************");
-        CALL PRINT_CALC_NUMBER("SWITCH FROM QUADRATURES TO QUASI-ANALYTICAL: ", GAMMA_CHANGE_DEG)
+        CALL PRINT_CALC_NUMBER("SWITCH FROM QUADRATURES TO SEMIANALYTICAL:   ", GAMMA_CHANGE_DEG)
         CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT NUMERICAL PART:          ", TABLE%g(1))
-        CALL PRINT_CALC_NUMBER("INTERVALS AT NUMERICAL PART       :          ", TABLE%Ny0)
+        CALL PRINT_CALC_NUMBER("POLYNOMIAL ORDER AT NUMERICAL PART:          ", MAX_ORDER_F0 )
+        CALL PRINT_CALC_NUMBER("NUMBER OF INTERVALS AT NUMERICAL PART:       ", TABLE%Ny0)
         CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT ANALYTICAL PART:         ", TABLE%g(2))
-        CALL PRINT_CALC_NUMBER("INTERVALS AT ANALYTICAL PART:                ", MAX(TABLE%Ny1+TABLE%Ny2,0))
-        CALL PRINT_CALC_NUMBER("POLYNOMIAL ORDER AT COSINE PART: ", MAX_ORDER_Y )
+        CALL PRINT_CALC_NUMBER("NUMBER OF INTERVALS AT ANALYTICAL PART:      ", MAX(TABLE%Ny1+TABLE%Ny2,0))
+        CALL PRINT_CALC_NUMBER("POLYNOMIAL ORDER AT SEMIANALITICAL PART:     ", MAX_ORDER_Y )
         
         IF (tmp>0)  CALL PRINT_CALC_NUMBER("NUMERICAL INTEGRATION PORTION:   ", tmp)
 
@@ -302,7 +306,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
-        INTEGER::I, J,  NF, Nspline
+        INTEGER::I, J,  NF, Nspline, Nexp
         COMPLEX(DP) :: CORR(0:3,1:3)
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A_CORR%A
@@ -367,7 +371,7 @@ CONTAINS
 #define smooth_tail
 #ifdef smooth_tail
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, 3)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, MAX_ORDER_F01)
             ENDIF
 
             Nspline=GET_SPLINE_ORDER(GR_TABLE,Itf)
@@ -384,28 +388,30 @@ CONTAINS
 #endif
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
                 DO I=0, GR_TABLE%TABLE%Ny0-1
-                    GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG3_TO_POL_MONOM2(&
-                        &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
+                    IF (MAX_ORDER_F0==3) THEN 
+                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG3_TO_POL_MONOM2(&
+                            &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
+                    ELSE
+                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG5_TO_POL_MONOM2(&
+                            &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
+                    ENDIF
                     DO J=1, MAX_ORDER_F0
                         GR_TABLE%TF(Itf)%F_cos_der(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos(J, Irr, I)*J
                     ENDDO
                 ENDDO
-                IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
+!                IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
                     DO I=0, GR_TABLE%TABLE%Ny0-1
                         DO J=1, MAX_ORDER_F0-1
                             GR_TABLE%TF(Itf)%F_cos_der2(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos_der(J, Irr, I)*J
                         ENDDO
                     ENDDO
-                ENDIF
+!                ENDIF
             ENDIF
 
         END ASSOCIATE
         IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN
-            IF (F_IND(2)> 0) THEN
-                CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 2)
-            ELSE
-                CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, 1)
-            ENDIF
+            Nexp=GET_NEXP(GR_TABLE, Itf)
+            CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, Nexp)
         ENDIF
         IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1) .AND. ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
             & CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, Irr, GR_TABLE%TF(Itf))
@@ -492,6 +498,15 @@ CONTAINS
                 IF (Itf==RC_H_LR .OR. Itf==RC_H_RL) RES=-5
             CASE DEFAULT
         ENDSELECT
+    ENDFUNCTION
+
+    FUNCTION GET_NEXP(GR_TABLE, Itf) RESULT(RES)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        INTEGER, INTENT(IN) :: Itf
+        INTEGER:: RES
+        RES=2
+        IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL .AND. Itf==IE_RR) RES=1
+        IF (GR_TABLE%TENSOR_TYPE==RC_EH_KERNEL .AND. Itf==RC_E_RR) RES=1
     ENDFUNCTION
 
     SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname)

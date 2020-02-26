@@ -118,7 +118,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     !#define no_singl
     !#define use_funcs
     SUBROUTINE CALCULATE_S2O(freq, S2O_OP, siga)
@@ -177,9 +177,8 @@ CONTAINS
             ENDDO
 
             CALL LOGGER("SCALARS ARE OBTAINED")
-#ifdef single_integration
 
-            CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE_MPI(IE_OP%Domain%Nr,&
+            CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(&
                 IE_OP%GRID_LAT,&
                 IE_OP%INT_GRID_LAT,&
                 IE_OP%GR_TABLE%TABLE,&
@@ -187,8 +186,7 @@ CONTAINS
                 S2O_OP%G_E, S2O_OP%G_H&
                 )
             CALL LOGGER("INTEGRATION IS DONE")
-            CALL CALC_FFT_S2O(S2O_OP)
-#endif
+        !    CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
     ENDSUBROUTINE
 

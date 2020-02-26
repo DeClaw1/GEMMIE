@@ -21,7 +21,15 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
         MODULE PROCEDURE VECTOR_POL_HORNER3
     ENDINTERFACE
 
+    INTERFACE POL_HORNER4
+        MODULE PROCEDURE SCALAR_POL_HORNER4
+        MODULE PROCEDURE VECTOR_POL_HORNER4
+    ENDINTERFACE
 
+    INTERFACE POL_HORNER5
+        MODULE PROCEDURE SCALAR_POL_HORNER5
+        MODULE PROCEDURE VECTOR_POL_HORNER5
+    ENDINTERFACE
     PUBLIC :: PROCESS_LEG_POLS_TYPE2
 
 
@@ -30,7 +38,9 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
 
 
     PUBLIC :: POL_LEG3_TO_POL_MONOM2
+    PUBLIC :: POL_LEG5_TO_POL_MONOM2
     PUBLIC :: POL_HORNER1, POL_HORNER2, POL_HORNER3 
+    PUBLIC :: POL_HORNER4, POL_HORNER5 
 
 
     PUBLIC :: EXPAND_ASYMP_1_MANY
@@ -385,6 +395,27 @@ CONTAINS
         RES(3) = -(A(3)*2.E+1_DP)/l**3
     ENDFUNCTION
 
+    PURE FUNCTION POL_LEG5_TO_POL_MONOM2(A, y1, y2) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:5)
+        REAL(DP),INTENT(IN)::y1, y2
+        COMPLEX(DP)::RES(0:5)
+        REAL(DP)::l, g
+        l=y2-y1
+        g=y1/l
+        RES(0) = g*(g*(g*(g*(252.0_DP*A(5)*g+630.0_DP*A(5)+70.0_DP*A(4))+560.0_DP*A(5)+140.0_DP*A(&
+            &4)+20.0_DP*A(3))+210.0_DP*A(5)+90.0_DP*A(4)+30.0_DP*A(3)+6.0_DP*A(2))+30.0_DP*A(5)+20.0_DP*A(4)+12.0_DP*A&
+            &(3)+6.0_DP*A(2)+2.0_DP*A(1))+A(5)+A(4)+A(3)+A(2)+A(1)+A(0)
+        RES(1) = (g*(g*(g*((-1260.0_DP*A(5)*g)-2520.0_DP*A(5)-280.0_DP*A(4))-1680.0_DP*A(5)-4&
+            &20.0_DP*A(4)-60.0_DP*A(3))-420.0_DP*A(5)-180.0_DP*A(4)-60.0_DP*A(3)-12.0_DP*A(2))-30.0_DP*A(5)-20.0_DP*A(&
+            &4)-12.0_DP*A(3)-6.0_DP*A(2)-2.0_DP*A(1))/l
+        RES(2) = (g*(g*(2520.0_DP*A(5)*g+3780.0_DP*A(5)+420.0_DP*A(4))+1680.0_DP*A(5)+420.0_DP*A(4&
+            &)+60.0_DP*A(3))+210.0_DP*A(5)+90.0_DP*A(4)+30.0_DP*A(3)+6.0_DP*A(2))/l**2
+        RES(3) = (g*((-2520.0_DP*A(5)*g)-2520.0_DP*A(5)-280.0_DP*A(4))-560.0_DP*A(5)-140.0_DP*A(4)&
+            &-20.0_DP*A(3))/l**3
+        RES(4) = (1260.0_DP*A(5)*g+630.0_DP*A(5)+70.0_DP*A(4))/l**4
+        RES(5) = -(252.0_DP*A(5))/l**5
+    ENDFUNCTION
+
     PURE FUNCTION SCALAR_POL_HORNER1(A,x) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::A(1:2)
         REAL(DP),INTENT(IN)::x
@@ -450,6 +481,50 @@ CONTAINS
         y=x
         DO I=1, Na
             RES(I) = y*(y*(A(3, I)*y+A( 2, I))+A(1, I))+A(0, I)
+        ENDDO
+    ENDFUNCTION 
+
+    PURE FUNCTION SCALAR_POL_HORNER4(A,x) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::y
+        y=x
+        RES=y*(y*(y*(A(4)*y+A(3))+A(2))+A(1))+A(0)
+    ENDFUNCTION
+
+    PURE FUNCTION VECTOR_POL_HORNER4(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(0:4, Na)
+        REAL(DP), INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER :: I
+        y=x
+        DO I=1, Na
+            RES(I) = y*(y*(y*(A(4, I)*y+A(3, I))+A(2, I))+A(1, I))+A(0, I)
+        ENDDO
+    ENDFUNCTION 
+
+    PURE FUNCTION SCALAR_POL_HORNER5(A,x) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:)
+        REAL(DP),INTENT(IN)::x
+        COMPLEX(DP)::RES
+        COMPLEX(DP)::y
+        y=x
+        RES=y*(y*(y*(y*(A(5)*y+A(4))+A(3))+A(2))+A(1))+A(0)
+    ENDFUNCTION
+
+    PURE FUNCTION VECTOR_POL_HORNER5(Na, A, x) RESULT(RES)
+        INTEGER, INTENT(IN) :: Na
+        COMPLEX(DP),INTENT(IN)::A(0:5, Na)
+        REAL(DP), INTENT(IN)::x
+        COMPLEX(DP)::RES(Na)
+        COMPLEX(DP)::y
+        INTEGER :: I
+        y=x
+        DO I=1, Na
+            RES(I) = y*(y*(y*(y*(A(5, I)*y+A(4, I))+A(3, I))+A(2, I))+A(1, I))+A(0, I)
         ENDDO
     ENDFUNCTION 
 
