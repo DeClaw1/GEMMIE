@@ -141,15 +141,17 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT):: E_GUESS(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
-        COMPLEX(DP) :: asiga
+        COMPLEX(DP) :: asiga, sigb
+
         REAL(DP) :: S
         ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
-                Nr=>A2A_OP%IE_OP%Domain%Nr, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+                Nr=>A2A_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
                         S=A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta)
-                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb(Ir)))
+                        sigb=A2A_OP%IE_OP%BKG%Layers(Ir)%c_sigma
+                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
                             E_guess(Ir, Itheta, K, Iphi)= E0(Ir, Itheta, K, Iphi)*S/asiga
                         ENDDO
@@ -164,15 +166,16 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: E_sol(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
-        COMPLEX(DP) :: asiga
+        COMPLEX(DP) :: asiga, sigb
         REAL(DP) ::  S
         ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
-                Nr=>A2A_OP%IE_OP%Domain%Nr, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+                Nr=>A2A_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
+                        sigb=A2A_OP%IE_OP%BKG%Layers(Ir)%c_sigma
                         S=A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta)
-                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb(Ir)))
+                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
                             E_sol(Ir, Itheta, K, Iphi)= E_sol(Ir, Itheta, K, Iphi)*asiga/S
                         ENDDO

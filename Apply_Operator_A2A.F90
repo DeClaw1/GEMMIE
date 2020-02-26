@@ -112,17 +112,18 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT):: J_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
-        COMPLEX(DP) :: asiga, dsig, gsig
+        COMPLEX(DP) :: asiga, dsig, gsig, sigb
         REAL(DP) ::  S
         ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
-                Nr=>A2A_OP%IE_OP%Domain%Nr, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+                Nr=>A2A_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
                         S=R_ONE/(A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta))
+                        sigb=A2A_OP%IE_OP%BKG%Layers(Ir)%c_sigma
 
-                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb(Ir)))
-                        dsig=A2A_OP%siga(Ir, Itheta, Iphi)-sigb(Ir)
+                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
+                        dsig=A2A_OP%siga(Ir, Itheta, Iphi)-sigb
                         gsig=dsig*asiga
                         DO K=E_THETA, E_R
                             J_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*gsig*S
@@ -144,13 +145,15 @@ CONTAINS
         INTEGER :: Iphi, Ir, Itheta, K
         COMPLEX(DP) :: asiga, tmp1, tmp2
         REAL(DP) :: S
+        COMPLEX(DP) :: sigb
         ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
-                Nr=>A2A_OP%IE_OP%Domain%Nr, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+                Nr=>A2A_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
                         S=R_ONE/(A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta))
-                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb(Ir)))
+                        sigb=A2A_OP%IE_OP%BKG%Layers(Ir)%c_sigma
+                        asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
                             tmp1=E_in(Ir, Itheta, K, Iphi)*asiga
                             tmp2=tmp1-J_in(Ir, Itheta, K, Iphi)*S

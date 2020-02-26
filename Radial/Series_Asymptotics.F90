@@ -172,16 +172,17 @@ CONTAINS
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
-        COMPLEX(DP) :: TMP_LR, TMP_RR(0:1)
+        COMPLEX(DP) :: TMP_LR, TMP_RR(0:1), sigma3(3)
 
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 s=>Layer%Spherical_Layer%s,&
                 iwm=>Layer%Spherical_Layer%iwm,&
                 sigma=>Layer%Spherical_Layer%c_sigma,&
-                r=>Layer%Spherical_Layer%r2,&
-                sigma3=>bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma&
+                r=>Layer%Spherical_Layer%r2&!,&
+!                sigma3=>bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma&
                 )
 
+        sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
             A_CORR(:)%K_max=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
 
             A_CORR(:)%s=s
@@ -224,16 +225,16 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: a, b
-        COMPLEX(DP) :: Kt, Kp
+        COMPLEX(DP) :: Kt, Kp, sigma3(3)
         INTEGER :: I
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 s=>Layer%Spherical_Layer%s,&
                 iwm=>Layer%Spherical_Layer%iwm,&
                 sigma=>Layer%Spherical_Layer%c_sigma,&
-                r=>Layer%Spherical_Layer%r2,&
-                sigma3=>bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma&
+                r=>Layer%Spherical_Layer%r2&
                 )
 
+        sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
             CALL GET_POLOIDAL_AB(sigma3, a ,b)
             DO I=RC_E_LP, RC_H_RL
                 A_CORR(I)%CORR=C_ZERO
@@ -258,6 +259,7 @@ CONTAINS
             A_CORR(RC_H_RL)%CORR=-A_CORR(RC_H_RL)%CORR/PI4
             
         ENDASSOCIATE
+!#endif
     ENDFUNCTION
 
     FUNCTION G_IE_LP_ASYMPTOTIC(r, s, sigma) RESULT(RES)
