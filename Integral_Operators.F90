@@ -167,11 +167,10 @@ CONTAINS
 
         CALL LOGGER("PREPARE WEIGHTS NODES")
         DO I=1, N_q
-                PRINT*, "###", I, N_q
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
                 &(Domain%dphi,0,Nphi-1,cpt%Nr(I), cpt%Nr(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
-                &(Domain%thetas,0, IE_OP%GRID_LAT%Ntheta-1, 0, IE_OP%GRID_LAT%Ntheta-1, cpt%Ns(I),cpt%Ns(I))
+                &(Domain%thetas, cpt%Ns(I),cpt%Ns(I))
         ENDDO
          
         CALL LOGGER("FFT CALCULATOR")

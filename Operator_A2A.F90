@@ -53,7 +53,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     INTEGER :: Nr,  Nt
     INTEGER :: LEN_NR(N_A2A_SCALARS)
     CALL PREPARE_OPERATOR(bkg, anomaly, cpt,  comm, A2A_OP%IE_OP)
-    RETURN
+    
     Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
     Nr=A2A_OP%IE_OP%Domain%Nr
     A2A_OP%IE_OP%TENSOR_TYPE=IE_KERNEL
@@ -174,8 +174,8 @@ ENDSUBROUTINE
                 STOP
 #endif
 
-                !PRINT*, IE_OP%GR_TABLE%QUADRATURE_SWITCHES
                 CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+        
 #ifdef many_layers
                 CALCULATE FIELD AT BOUNDRAIES (Ir_s)
                 DO Ir_r=1, Ir_s

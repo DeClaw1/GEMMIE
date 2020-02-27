@@ -182,6 +182,7 @@ CONTAINS
         CALL MPI_COMM_RANK(wcomm, mpi%me, IERROR)
         CALL MPI_COMM_SIZE(wcomm, mpi%comm_size, IERROR)
         mpi%comm=wcomm
+        mpi%master= mpi%me==mpi%master_proc
 #endif
     ENDSUBROUTINE
 

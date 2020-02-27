@@ -150,12 +150,11 @@ contains
     end subroutine copy_chars
 
     function convert2string(this) result(to)
-        type(fson_string), pointer,intent(in) :: this
+        type(fson_string), target,intent(in) :: this
         character(len = :), allocatable  :: to
         integer :: length
         
         length = string_length(this)
-        allocate(character(len=length)::to)
 
         allocate(character(len=this%str_len)::to)
 
@@ -164,7 +163,7 @@ contains
       end function convert2string
 
     function convert4output(this) result(to)
-        type(fson_string), pointer,intent(in) :: this
+        type(fson_string), target,intent(in) :: this
         character(len = :), allocatable  :: to
         character(len = :), allocatable  :: tmp
         integer :: length,j, i

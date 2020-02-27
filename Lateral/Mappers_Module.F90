@@ -18,8 +18,8 @@ MODULE  MAPPERS_MODULE
     REAL(DP), PARAMETER :: MIN_DIST_SIN=SIN(MIN_ANGLE_DIST_DEG/360.0_DP*PI)
     INTEGER, PUBLIC, PARAMETER:: CHUNK_SIZE_SCALE = 30
     INTEGER, PARAMETER  :: N_QS=6
-!    REAL(DP), PARAMETER:: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP, &
-!        0.08_DP, 0.14_DP, 2.0_DP]
+    !    REAL(DP), PARAMETER:: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP, &
+    !        0.08_DP, 0.14_DP, 2.0_DP]
 
     TYPE LOCAL_MAPPER
         INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:,:)
@@ -127,10 +127,10 @@ CONTAINS
         REAL(DP), PARAMETER :: MAGICK_SCALE=0.1_DP
 
         CALL GET_MIN(D_min, mpi%comm)
-        
+
         CALL GET_MAX(TABLE%max_x, mpi%comm)
         IF (D_min < R_ONE ) THEN
-             TABLE%min_step_y1 = GET_SIN_STEP(D_min)
+            TABLE%min_step_y1 = GET_SIN_STEP(D_min)
         ELSE
             TABLE%min_step_y1 = TABLE%max_x *MAGICK_SCALE
         ENDIF
@@ -245,21 +245,21 @@ CONTAINS
         KK = 0
 
         counter_size = TABLE%L_MAP%counters(Ikind(2))
-        
+
         IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                LOC_PHI_LOOP: DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                    Itheta2=0
-                    DO Itheta_s = 1, GRID%Ntheta
-                        DO Itheta_r = 1, GET_NTHETA_R_MAX(GRID, Itheta_s)
-                            Itheta2 = Itheta2+1
+                Itheta2=0
+                THETA_SOURCES: DO Itheta_s = 1, GRID%Ntheta
+                    DO Itheta_r = 1, GET_NTHETA_R_MAX(GRID, Itheta_s)
+                        Itheta2 = Itheta2+1
+                        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                             int_kind2 = INT(int_kind(:, Itheta2, Iphi))
                             IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
                                 (Ikind(1) > 0 .AND. int_kind2(1)>0) ) THEN
                                 KK = KK+1
                                 IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
                                     KK = KK-1
-                                    EXIT LOC_PHI_LOOP
+                                    EXIT THETA_SOURCES
                                 ELSEIF (KK >= chunk_start) THEN 
                                     cells_loc(KK)=PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, &
                                         & int_kind2(1), int_kind2(2))
@@ -267,7 +267,7 @@ CONTAINS
                             ENDIF  
                         ENDDO
                     ENDDO
-                ENDDO LOC_PHI_LOOP
+                ENDDO THETA_SOURCES
             ENDASSOCIATE
             CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, &
                 & SIZE(cells_loc(:KK)), mpi, cells, len_out, shifts)
@@ -308,24 +308,22 @@ CONTAINS
         ENDIF
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
             & shifts, mpi, tensors_out)
-        
+
         counter_size = TABLE%L_MAP%counters(Ikind(2))
         KK = 0
         IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                LOC_PHI_LOOP: DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                    DO Itheta_s = 1, GRID%Ntheta
-                        DO Itheta_r = 1, Itheta_s
-
-                            Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2 
-
+                THETA_SOURCES: DO Itheta_s = 1, GRID%Ntheta
+                    DO Itheta_r = 1, Itheta_s
+                        Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2 
+                        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                             int_kind2 = INT(int_kind(:, Itheta2, Iphi))
                             IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
                                 (Ikind(1) > 0 .AND. int_kind2(1) > 0) ) THEN
                                 KK = KK+1
                                 IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
                                     KK = KK-1
-                                    EXIT LOC_PHI_LOOP
+                                    EXIT THETA_SOURCES
                                 ELSEIF (KK >= chunk_start) THEN
                                     DO Ir_s = 1, Nr
                                         DO Ir_r = 1, Ir_s
@@ -413,7 +411,7 @@ CONTAINS
                             ENDIF 
                         ENDDO
                     ENDDO
-                ENDDO LOC_PHI_LOOP
+                ENDDO THETA_SOURCES
             ENDASSOCIATE
             chunk_start = KK+1
         ENDIF
@@ -451,25 +449,25 @@ CONTAINS
         ENDIF
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
             & shifts, mpi, tensors_out)
-        
+
         counter_size = TABLE%L_MAP%counters(Ikind(2))
         KK = 0
         Nr=SIZE(G_E_out,1)
         IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                LOC_PHI_LOOP: DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                    DO Itheta_s = 1, GRID%Ntheta
-                        DO Itheta_r = 1, GRID%Ntheta_obs
+                THETA_SOURCES: DO Itheta_s = 1, GRID%Ntheta
+                    DO Itheta_r = 1, GRID%Ntheta_obs
 
-                            Itheta2 = Itheta_r+GRID%Ntheta_obs*(Itheta_s-1)
+                        Itheta2 = Itheta_r+GRID%Ntheta_obs*(Itheta_s-1)
 
+                        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                             int_kind2 = INT(int_kind(:, Itheta2, Iphi))
                             IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
                                 (Ikind(1) > 0 .AND. int_kind2(1) > 0) ) THEN
                                 KK = KK+1
                                 IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
                                     KK = KK-1
-                                    EXIT LOC_PHI_LOOP
+                                    EXIT THETA_SOURCES
                                 ELSEIF (KK >= chunk_start) THEN
                                     DO Jcmp=S2O_E_TT, S2O_E_RR
                                         DO Ir_s=1, Nr
@@ -485,7 +483,7 @@ CONTAINS
                             ENDIF 
                         ENDDO
                     ENDDO
-                ENDDO LOC_PHI_LOOP
+                ENDDO THETA_SOURCES
             ENDASSOCIATE
             chunk_start = KK+1
         ENDIF
