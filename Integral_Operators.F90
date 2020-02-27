@@ -134,6 +134,7 @@ CONTAINS
             STOP 6
         ENDSELECT 
 
+        CALL LOGGER("START TRIG PART")
         IF ( .NOT. PRESENT(thetas_obs)) THEN 
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
             IE_OP%TENSOR_TYPE=IE_KERNEL
@@ -141,6 +142,7 @@ CONTAINS
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, thetas_obs)
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
         ENDIF
+        CALL LOGGER("TRIG PART HAS BEEN DONE")
         Nt=IE_OP%GRID_LAT%Ntheta
         
 
@@ -160,17 +162,22 @@ CONTAINS
 
         IF (ALLOCATED(IE_OP%INT_GRID_LAT)) DEALLOCATE(IE_OP%INT_GRID_LAT)
 
+        CALL LOGGER("ALLOCATE GRID_LAT")
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
 
+        CALL LOGGER("PREPARE WEIGHTS NODES")
         DO I=1, N_q
+                PRINT*, "###", I, N_q
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
                 &(Domain%dphi,0,Nphi-1,cpt%Nr(I), cpt%Nr(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
                 &(Domain%thetas,0, IE_OP%GRID_LAT%Ntheta-1, 0, IE_OP%GRID_LAT%Ntheta-1, cpt%Ns(I),cpt%Ns(I))
         ENDDO
-
+         
+        CALL LOGGER("FFT CALCULATOR")
         IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*Nr*Nt, len_fft, IE_OP%mpi)
 
+        CALL LOGGER("PREPARATIONS ARE DONE")
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_TABLES_FOR_GREENS_SCALARS(IE_OP, Ntables, LEN_NR)

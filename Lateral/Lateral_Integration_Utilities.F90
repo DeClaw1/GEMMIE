@@ -203,7 +203,7 @@ CONTAINS
         RES%Ng_s=Ng_s
 
 
-
+        CALL LOGGER("alloc Theta nodes")
 
 
         ALLOCATE(RES%Wr(Ng_r,Nr1:Nr2))
@@ -224,6 +224,7 @@ CONTAINS
         ALLOCATE(RES%G_Cos_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
         ALLOCATE(RES%Ws(Ng_s,Ns1:Ns2))
 
+        CALL LOGGER("CALC theta nodes")
         DO I2=Ns1, Ns2
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2),thetas(I2+1),Theta_s(:,I2),RES%Ws(:,I2))
             RES%Thetas_s(:,I2)=Theta_s(:,I2)
@@ -236,6 +237,7 @@ CONTAINS
         RES%G_Sin_Theta_s(Ns2+1)=SIN(thetas(Ns2+1))
         RES%G_Cos_Theta_s(Ns2+1)=COS(thetas(Ns2+1))
 
+        CALL LOGGER("alloc Theta nodes 2")
         ALLOCATE(RES%Q_delta_sin2(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2)) 
         ALLOCATE(RES%Q_delta_sin(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2))
         ALLOCATE(RES%G_delta_sin2(2,Ng_r,Ns1:Ns2,Nr1:Nr2))
@@ -263,6 +265,7 @@ CONTAINS
             ENDDO
         ENDDO;ENDDO
 
+        CALL LOGGER("alloc Theta nodes 3")
         ALLOCATE(RES%M_Sin_Theta_s(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
         ALLOCATE(RES%M_Cos_Theta_s(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
         ALLOCATE(RES%M_Sin_Theta_r(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
@@ -272,6 +275,7 @@ CONTAINS
         ALLOCATE(RES%W_match(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
                  
         
+        CALL LOGGER("alloc Theta done")
         DO I2=Ns1,Ns2
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2),thetas(I2+1),Theta_s(:,I2),RES%Ws(:,I2))
             CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2), thetas(I2+1),&
@@ -290,6 +294,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+        CALL LOGGER(" Theta || done")
     ENDFUNCTION
 
 
