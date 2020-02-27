@@ -175,8 +175,8 @@ ENDSUBROUTINE
                 STOP
 #endif
 
-                PRINT*, IE_OP%GR_TABLE%QUADRATURE_SWITCHES
                 CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+        
 #ifdef many_layers
                 CALCULATE FIELD AT BOUNDRAIES (Ir_s)
                 DO Ir_r=1, Ir_s
@@ -214,7 +214,7 @@ ENDSUBROUTINE
 !             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
 
 !            CALL LOGGER("FFT IS DONE")
-!#define gather_g
+#define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
 

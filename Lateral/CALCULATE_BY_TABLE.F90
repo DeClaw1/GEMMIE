@@ -495,9 +495,11 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(FT, TABLE, sin_delta_phi, &
-            Ktheta, WN_theta, TrigMult,  I_src, I_recv, res_r_symm, res_r_nsym) 
+            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm, res_r_nsym) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
-        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        REAL(DP) , INTENT(IN) :: Q_delta_sin2(:, :)
+        REAL(DP) , INTENT(IN) :: Q_delta_sin(:, :)
         REAL(DP),INTENT(IN)::sin_delta_phi(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
@@ -508,8 +510,6 @@ CONTAINS
 
 
         REAL(DP) ::  W(Ktheta,Ktheta)
-        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
-        REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
@@ -530,9 +530,6 @@ CONTAINS
             Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(:,I_src)
             Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(:,I_recv)
         ENDDO
-        Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
-        Q_delta_sin=WN_theta%Q_delta_sin(:,:,I_src, I_recv)
-
 
         DO It=1, Ktheta
 
@@ -596,9 +593,11 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(FT, TABLE, sin_delta_phi,&
-            Ktheta, WN_theta, TrigMult,  I_src, I_recv, res_r_symm) 
+            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP) , INTENT(IN) :: Q_delta_sin(:, :)
+        REAL(DP) , INTENT(IN) :: Q_delta_sin2(:, :)
         REAL(DP),INTENT(IN)::sin_delta_phi(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
@@ -608,8 +607,6 @@ CONTAINS
 
 
         REAL(DP) ::  W(Ktheta,Ktheta)
-        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
-        REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
@@ -629,8 +626,8 @@ CONTAINS
             Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(:,I_src)
             Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(:,I_recv)
         ENDDO
-        Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
-        Q_delta_sin=WN_theta%Q_delta_sin(:,:,I_src, I_recv)
+        !Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
+        !Q_delta_sin=WN_theta%Q_delta_sin(:,:,I_src, I_recv)
 
 
         DO It=1, Ktheta
@@ -853,9 +850,10 @@ CONTAINS
 
 
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2(FT,TABLE,phi_s,phi_r, theta_s,&
-            theta_r, Ktheta, WN_theta, I_src, I_recv, res_r_symm) 
+            theta_r, Ktheta, WN_theta, Q_delta_sin21, I_src, I_recv, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP), INTENT(IN) :: Q_delta_sin21(:, :)
         REAL(DP),INTENT(IN)::phi_s(2), phi_r(2), theta_s(2), theta_r(2)
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
@@ -863,9 +861,9 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
 
         REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
-        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
         REAL(DP)::a(Ktheta, 2, 2)
         COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr, 2, 2, 2)
         COMPLEX(DP)::F0(Ktheta, FT(IE_LP)%Nrr)
@@ -895,7 +893,7 @@ CONTAINS
                 Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
                 Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
             ENDDO
-            Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
+            Q_delta_sin2=Q_delta_sin21
         ENDIF
 
         IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN

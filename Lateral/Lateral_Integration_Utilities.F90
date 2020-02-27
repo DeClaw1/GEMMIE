@@ -45,37 +45,52 @@ IMPLICIT NONE
         REAL(DP),ALLOCATABLE :: G_delta_sin(:,:,:) !2,Ng_r,N1:N2
     ENDTYPE
 
+    TYPE HASHED_DTHETA_SINES_ARRAY
+        INTEGER :: N_hash=-1
+        INTEGER :: M=-1
+        INTEGER :: NM=-1
+        INTEGER :: N_s=-1
+        INTEGER :: N_r=-1
+        INTEGER, ALLOCATABLE :: Itheta2(:) !Itheta2(0:N_hash-1)
+        REAL(DP), ALLOCATABLE :: SinDtheta(:) ! SinDtheta(M, 0:N_hash-1)
+        REAL(DP), ALLOCATABLE :: SinDtheta2(:)! SinDtheta2(M,0:N_hash-1)
+        INTEGER :: sin_counter=0
+        INTEGER :: call_counter=0
+    ENDTYPE
+
     TYPE NODES_WEIGHTS_THETA_TYPE
-        INTEGER::Ns1=-1,Ns2=-1
-        INTEGER::Nr1=-1,Nr2=-1
+        INTEGER :: Ntheta=-1
         INTEGER::Ng_r,Ng_s
-        REAL(DP), ALLOCATABLE :: Thetas_s(:,:) !Ng_s,Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: Thetas_r(:,:) !Ng_r,Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: Q_delta_sin(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
-        REAL(DP), ALLOCATABLE :: Q_delta_sin2(:,:,:,:) !Ng_s,Ng_r,Ns1:Ns2,Nr1:Nr2
-        REAL(DP), ALLOCATABLE :: Q_Sin_Theta_s(:,:) !Ng_s,Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: Q_Cos_Theta_s(:,:) !Ng_s,Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: Q_Sin_Theta_r(:,:) !Ng_r,Nr1:Nr2
-        REAL(DP), ALLOCATABLE :: Q_Cos_Theta_r(:,:) !Ng_r,Nr1:Nr2
+        REAL(DP), ALLOCATABLE :: Thetas_s(:,:) !Ng_s, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: Thetas_r(:,:) !Ng_r, 0:Ntheta-1
+
+
+        REAL(DP), ALLOCATABLE :: Q_Sin_Theta_s(:,:) !Ng_s,0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: Q_Cos_Theta_s(:,:) !Ng_s,0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: Q_Sin_Theta_r(:,:) !Ng_r,0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: Q_Cos_Theta_r(:,:) !Ng_r,0:Ntheta-1
         REAL(DP), ALLOCATABLE :: Wr(:,:)
         REAL(DP), ALLOCATABLE :: Ws(:,:)
-        REAL(DP), ALLOCATABLE :: G_delta_sin(:,:,:,:) !2,Ng_r,Ns1:Ns2,Nr1:Nr2
-        REAL(DP), ALLOCATABLE :: G_delta_sin2(:,:,:,:) !2,Ng_r,Ns1:Ns2,Nr1:Nr2
-        REAL(DP), ALLOCATABLE :: G_Sin_Theta_s(:) !Ns1:Ns2+1
-        REAL(DP), ALLOCATABLE :: G_Cos_Theta_s(:) !Ns1:Ns2+1
-        REAL(DP), ALLOCATABLE :: M_Sin_Theta_s(:,:,:) !Ng_s, Ng_s, Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: M_Cos_Theta_s(:,:,:) !Ng_s, Ng_s, Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: M_Sin_Theta_r(:,:,:) !Ng_s, Ng_s, Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: M_Cos_Theta_r(:,:,:) !Ng_s, Ng_s, Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: M_delta_sin(:,:,:) !Ng_s, Ng_s, Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: M_delta_sin2(:,:,:) !Ng_s, Ng_s, Ns1:Ns2
-        REAL(DP), ALLOCATABLE :: W_match(:,:,:) !Ng_s, Ng_s, Ns1:Ns2
+
+        REAL(DP), ALLOCATABLE :: G_delta_sin(:,:,:,:) !2,Ng_r,0:Ntheta-1, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: G_delta_sin2(:,:,:,:) !2,Ng_r,0:Ntheta-1, 0:Ntheta-1
+
+        REAL(DP), ALLOCATABLE :: G_Sin_Theta_s(:) !0:Ntheta
+        REAL(DP), ALLOCATABLE :: G_Cos_Theta_s(:) !0:Ntheta
+        REAL(DP), ALLOCATABLE :: M_Sin_Theta_s(:,:,:) !Ng_s, Ng_s, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: M_Cos_Theta_s(:,:,:) !Ng_s, Ng_s, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: M_Sin_Theta_r(:,:,:) !Ng_s, Ng_s, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: M_Cos_Theta_r(:,:,:) !Ng_s, Ng_s, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: M_delta_sin(:,:,:) !Ng_s, Ng_s, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: M_delta_sin2(:,:,:) !Ng_s, Ng_s, 0:Ntheta-1
+        REAL(DP), ALLOCATABLE :: W_match(:,:,:) !Ng_s, Ng_s, 0:Ntheta-1
     ENDTYPE
 
     TYPE INTEGRATION_NODES_GRID
         TYPE(NODES_WEIGHTS_PHI_TYPE) ::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE) ::WN_theta
     ENDTYPE
+
 CONTAINS
     FUNCTION LOAD_GRID_TRIGONOMETRY(dphi,thetas,Nphi, thetas_obs) RESULT(RES)
         REAL (DP), INTENT(IN)::dphi
@@ -185,47 +200,42 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    FUNCTION PREPARE_THETA_WEIGHTS_NODES(thetas,Ns1,Ns2,Nr1,Nr2,Ng_s,Ng_r) RESULT(RES)
+    FUNCTION PREPARE_THETA_WEIGHTS_NODES(thetas, Ng_s, Ng_r) RESULT(RES)
         REAL(DP),INTENT(IN)::thetas(0:)
-        INTEGER,INTENT(IN)::Ns1,Ns2,Nr1,Nr2,Ng_s,Ng_r
+        INTEGER,INTENT(IN):: Ng_s, Ng_r
         TYPE (NODES_WEIGHTS_THETA_TYPE)::RES
-        REAL(DP)::Theta_s(Ng_s,Ns1:Ns2),Theta_r(Ng_r,Nr1:Nr2),d1,d2
+        REAL(DP)::Theta_s(Ng_s,0:SIZE(thetas)-1),Theta_r(Ng_r,0:SIZE(thetas)-1),d1,d2
         REAL(DP)::M_Theta_s(Ng_s, Ng_s), M_Theta_r(Ng_s, Ng_s)
         INTEGER::I1,I2,Is,Ir
+        INTEGER :: Ntheta
 
-        RES%Ns1=Ns1
-        RES%Ns2=Ns2
-
-        RES%Nr1=Nr1
-        RES%Nr2=Nr2
-
+        Ntheta=SIZE(thetas)-1
+        RES%Ntheta=Ntheta
         RES%Ng_r=Ng_r
         RES%Ng_s=Ng_s
 
+        ALLOCATE(RES%Wr(Ng_r,Ntheta))
+        ALLOCATE(RES%Thetas_r(Ng_r,  Ntheta)) !Ng_s, Ntheta
+        ALLOCATE(RES%Q_Sin_Theta_r(Ng_r,  Ntheta)) !Ng_s, Ntheta
+        ALLOCATE(RES%Q_Cos_Theta_r(Ng_r,  Ntheta)) !Ng_s, Ntheta
 
-
-
-
-        ALLOCATE(RES%Wr(Ng_r,Nr1:Nr2))
-        ALLOCATE(RES%Thetas_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%Q_Sin_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%Q_Cos_Theta_r(Ng_r, Nr1: Nr2)) !Ng_s,Ns1:Ns2
-        DO I1=Nr1, Nr2
-            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I1),thetas(I1+1),Theta_r(:,I1),RES%Wr(:,I1))
+        DO I1=1, Ntheta
+            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I1-1),thetas(I1),Theta_r(:,I1),RES%Wr(:,I1))
             RES%Thetas_r(:,I1)=Theta_r(:,I1)
             RES%Q_Sin_Theta_r(:,I1)=SIN(Theta_r(:,I1))
             RES%Q_Cos_Theta_r(:,I1)=COS(Theta_r(:,I1))
         ENDDO
 
-        ALLOCATE(RES%Thetas_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%Q_Sin_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%Q_Cos_Theta_s(Ng_s, Ns1: Ns2)) !Ng_s,Ns1:Ns2
-        ALLOCATE(RES%G_Sin_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
-        ALLOCATE(RES%G_Cos_Theta_s( Ns1: Ns2+1)) !Ns1:Ns2
-        ALLOCATE(RES%Ws(Ng_s,Ns1:Ns2))
 
-        DO I2=Ns1, Ns2
-            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2),thetas(I2+1),Theta_s(:,I2),RES%Ws(:,I2))
+        ALLOCATE(RES%Thetas_s(Ng_s, Ntheta)) !Ng_s,0:Ntheta-1
+        ALLOCATE(RES%Q_Sin_Theta_s(Ng_s,  Ntheta)) !Ng_s,0:Ntheta-1
+        ALLOCATE(RES%Q_Cos_Theta_s(Ng_s,  Ntheta)) !Ng_s,0:Ntheta-1
+        ALLOCATE(RES%G_Sin_Theta_s(0:Ntheta)) !0:Ntheta-1
+        ALLOCATE(RES%G_Cos_Theta_s(0:Ntheta)) !0:Ntheta-1
+        ALLOCATE(RES%Ws(Ng_s, Ntheta))
+
+        DO I2=1, Ntheta
+            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2-1),thetas(I2),Theta_s(:,I2),RES%Ws(:,I2))
             RES%Thetas_s(:,I2)=Theta_s(:,I2)
             RES%Q_Sin_Theta_s(:,I2)=SIN(Theta_s(:,I2))
             RES%Q_Cos_Theta_s(:,I2)=COS(Theta_s(:,I2))
@@ -233,48 +243,43 @@ CONTAINS
             RES%G_Sin_Theta_s(I2)=SIN(thetas(I2))
             RES%G_Cos_Theta_s(I2)=COS(thetas(I2))
         ENDDO
-        RES%G_Sin_Theta_s(Ns2+1)=SIN(thetas(Ns2+1))
-        RES%G_Cos_Theta_s(Ns2+1)=COS(thetas(Ns2+1))
+        RES%G_Sin_Theta_s(0)=SIN(thetas(0))
+        RES%G_Cos_Theta_s(0)=COS(thetas(0))
 
-        ALLOCATE(RES%Q_delta_sin2(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2)) 
-        ALLOCATE(RES%Q_delta_sin(Ng_s, Ng_r, Ns1:Ns2, Nr1:Nr2))
-        ALLOCATE(RES%G_delta_sin2(2,Ng_r,Ns1:Ns2,Nr1:Nr2))
-        ALLOCATE(RES%G_delta_sin(2,Ng_r,Ns1:Ns2,Nr1:Nr2))
-        DO I1=Nr1,Nr2; DO I2=Ns1,Ns2
+
+        ALLOCATE(RES%G_delta_sin2(2,Ng_r, Ntheta, Ntheta))
+        ALLOCATE(RES%G_delta_sin(2,Ng_r,  Ntheta, Ntheta))
+
+        DO I1=1, Ntheta; DO I2=1,Ntheta
             DO Ir=1,Ng_r
-                DO Is=1,Ng_s
-                    d1=Theta_r(Ir,I1)-Theta_s(Is,I2)
-                    d2=SIN((d1/R_TWO))**2
-                    d1=SIN(d1)
-                    RES%Q_delta_sin(Is,Ir,I2,I1)=d1
-                    RES%Q_delta_sin2(Is,Ir,I2,I1)=d2
-                ENDDO
-                d1=Theta_r(Ir,I1)-thetas(I2)
+                d1=Theta_r(Ir,I1)-thetas(I2-1)
                 d2=SIN((d1/R_TWO))**2
                 d1=SIN(d1)
+
                 RES%G_delta_sin(1,Ir,I2,I1)=d1
                 RES%G_delta_sin2(1,Ir,I2,I1)=d2
 
-                d1=Theta_r(Ir,I1)-thetas(I2+1)
+                d1=Theta_r(Ir,I1)-thetas(I2)
                 d2=SIN((d1/R_TWO))**2
                 d1=SIN(d1)
+
                 RES%G_delta_sin(2,Ir,I2,I1)=d1
                 RES%G_delta_sin2(2,Ir,I2,I1)=d2
             ENDDO
         ENDDO;ENDDO
 
-        ALLOCATE(RES%M_Sin_Theta_s(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
-        ALLOCATE(RES%M_Cos_Theta_s(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
-        ALLOCATE(RES%M_Sin_Theta_r(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
-        ALLOCATE(RES%M_Cos_Theta_r(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
-        ALLOCATE(RES%M_delta_sin(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
-        ALLOCATE(RES%M_delta_sin2(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
-        ALLOCATE(RES%W_match(Ng_s, Ng_s, Ns1:Ns2)) !Ng_s, Ng_s, Ns1:Ns2
+        ALLOCATE(RES%M_Sin_Theta_s(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
+        ALLOCATE(RES%M_Cos_Theta_s(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
+        ALLOCATE(RES%M_Sin_Theta_r(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
+        ALLOCATE(RES%M_Cos_Theta_r(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
+        ALLOCATE(RES%M_delta_sin(  Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
+        ALLOCATE(RES%M_delta_sin2( Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
+        ALLOCATE(RES%W_match(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
                  
         
-        DO I2=Ns1,Ns2
-            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2),thetas(I2+1),Theta_s(:,I2),RES%Ws(:,I2))
-            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2), thetas(I2+1),&
+        DO I2=1,Ntheta
+            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2-1),thetas(I2),Theta_s(:,I2),RES%Ws(:,I2))
+            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2-1), thetas(I2),&
                 M_Theta_s, M_Theta_r,RES%W_match(:,:,I2))
             RES%M_Sin_Theta_s(:, :, I2)=SIN(M_Theta_s)
             RES%M_Cos_Theta_s(:, :, I2)=COS(M_Theta_s)
@@ -361,7 +366,73 @@ CONTAINS
             RES(I,1)=4.0_DP*sinkd(I)**2*cosks(I)/I/I
             RES(I,2)=4.0_DP*sinkd(I)**2*sinks(I)/I/I
         ENDDO
-    ENDFUNCTION 
+    ENDFUNCTION
+
+    FUNCTION INIT_HASHED_DTHETA_SINES_ARRAY(N_max, Ng_max) RESULT(RES)
+        INTEGER, INTENT(IN) :: N_max, Ng_max
+        TYPE (HASHED_DTHETA_SINES_ARRAY) :: RES
+        INTEGER :: NM
+        RES%N_hash=N_max
+        RES%M=Ng_max**2
+        NM=N_max*Ng_max**2
+        RES%NM=NM
+        RES%N_s=Ng_max
+        RES%N_r=Ng_max
+        ALLOCATE(RES%Itheta2(0:N_max-1))
+        RES%Itheta2=-1
+        ALLOCATE(RES%SinDtheta(0:NM-1))
+        ALLOCATE(RES%SinDtheta2(0:NM-1))
+        RES%SinDtheta=R_ZERO
+        RES%SinDtheta2=R_ZERO
+        RES%sin_counter=0
+        RES%call_counter=0
+    ENDFUNCTION
+
+    SUBROUTINE GET_DTHETA_SINES_AT_NODES(WN_THETA,  H_SINES, Itheta_s, Itheta_r,DTheta_Sin, DTheta_Sin2)
+        TYPE (NODES_WEIGHTS_THETA_TYPE), INTENT(IN):: WN_THETA
+        INTEGER, INTENT(IN) :: Itheta_s, Itheta_r
+        TYPE (HASHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SINES
+        REAL(DP), INTENT(INOUT) :: DTheta_Sin(WN_THETA%Ng_s, WN_THETA%Ng_r)
+        REAL(DP), INTENT(INOUT) :: DTheta_Sin2(WN_THETA%Ng_s, WN_THETA%Ng_r)
+
+        INTEGER :: I, Itheta2, Ir, Is, K, N1, N2
+        REAL(DP) :: d1, d2
+        ASSOCIATE(Ng_s=>WN_THETA%Ng_s, Ng_r=>WN_THETA%Ng_r)
+            IF (Ng_s/=H_SINES%N_s .OR. Ng_r/=H_SINES%N_r) THEN
+                H_SINES%N_r=Ng_r
+                H_SINES%N_s=Ng_s
+                H_SINES%M=Ng_s*Ng_r
+                H_SINES%Itheta2=-1
+                H_SINES%N_hash=MIN(H_SINES%NM/(Ng_r*Ng_s), SIZE(H_SINES%Itheta2))
+            ENDIF
+
+            Itheta2=Itheta_r+WN_THETA%Ntheta*(Itheta_s-1)
+            I=MODULO(Itheta2, H_SINES%N_hash)
+
+            IF (H_SINES%Itheta2(I)/=Itheta2) THEN
+                H_SINES%Itheta2(I)=Itheta2
+                K=0
+                DO Ir=1,Ng_r
+                    DO Is=1,Ng_s
+                        d1=WN_THETA%Thetas_r(Ir,Itheta_r)-WN_THETA%Thetas_s(Is,Itheta_s)
+                        d2=SIN((d1/R_TWO))**2
+                        d1=SIN(d1)
+                        H_SINES%SinDtheta(K+I*H_SINES%M)=d1
+                        H_SINES%SinDtheta2(K+I*H_SINES%M)=d2
+                        K=K+1
+                    ENDDO
+                ENDDO
+                H_SINES%sin_counter=H_SINES%sin_counter+Ng_r*Ng_s
+            ENDIF
+
+            H_SINES%call_counter=H_SINES%call_counter+Ng_r*Ng_s
+            N1=I*H_SINES%M
+            N2=I*H_SINES%M+H_SINES%M-1
+            DTheta_Sin=RESHAPE(H_SINES%SinDtheta(N1:N2),[Ng_s, Ng_r])
+            DTheta_Sin2=RESHAPE(H_SINES%SinDtheta2(N1:N2),[Ng_s, Ng_r])
+        ENDASSOCIATE
+    ENDSUBROUTINE 
+
 
     FUNCTION PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, Int_type, Int_map) RESULT(RES)
         TYPE (GRID_TRIGONOMETRY), INTENT(IN) :: GRID

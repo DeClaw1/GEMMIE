@@ -22,6 +22,10 @@ MODULE  DOUBLE_LATERAL_INTEGRATION_MODULE
         MODULE PROCEDURE CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL
     ENDINTERFACE
 
+    
+
+
+
     INTEGER, PUBLIC, PROTECTED :: COUNTER2(6)=0
     REAL(DP), PUBLIC, PROTECTED :: timers(6)=R_ZERO
     REAL(DP), PUBLIC, PROTECTED :: timers2(2)=R_ZERO
@@ -54,9 +58,10 @@ CONTAINS
         INTEGER :: Iphi, Itheta_r, Itheta_s
         INTEGER :: I, J , KK, Ns1, Nr1,  I2, Ikind, K_chunk, L_chunk
         INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
-
+        TYPE (HASHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
+        INTEGER :: tot_counter(0:2)
         pack_shifts=PREPARE_PACK_SHIFTS(Nr)
-
+        H_SIN_DTHETA=INIT_HASHED_DTHETA_SINES_ARRAY(GRID%Ntheta**2, 4)
         DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
             K_chunk=1
             CHUNKS_N: DO WHILE (K_chunk>0) 
@@ -74,22 +79,34 @@ CONTAINS
                         &GRID%thetas(Itheta_s-1:Itheta_s),&
                         &GRID%thetas(Itheta_r-1:Itheta_r),&
                         &Ns1,Nr1,&
-                        Itheta_s-1, Itheta_r-1,&
-                        INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                        Itheta_s, Itheta_r,&
+                        INT_GRID(J)%WN_phi,&
+                        INT_GRID(J)%WN_theta, H_SIN_DTHETA)
+
+
                     G2_2 = CALCULATE_G_COMPONENTS_DOUBLE(&
                         &NR, TF,TABLE,Iphi-1,GRID%dphi,&
                         &GRID%thetas(Itheta_r-1:Itheta_r),&
                         &GRID%thetas(Itheta_s-1:Itheta_s),&
                         &Ns1,Nr1,&
-                        Itheta_r-1, Itheta_s-1,&
-                        INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                        Itheta_r, Itheta_s,&
+                        INT_GRID(J)%WN_phi,&
+                        INT_GRID(J)%WN_theta, H_SIN_DTHETA)
                     CALL PACK_TENSOR2(Nr, G2_1, G2_2, tensor_elems(:,KK))
                 ENDDO
                 CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
                     & [0, Ikind], K_chunk, tensor_elems, shifts,  G1_out, G2_out)
             ENDDO CHUNKS_N
         ENDDO
-
+        tot_counter(0)=H_SIN_DTHETA%sin_counter
+        tot_counter(1)=H_SIN_DTHETA%sin_counter
+        tot_counter(2)=H_SIN_DTHETA%call_counter
+        CALL GET_MAX(tot_counter(0), mpi%comm)
+        CALL GET_ARRAY_SUM(tot_counter(1:2), mpi%comm)
+        tot_counter(0)=tot_counter(0)*mpi%comm_size 
+        IF (mpi%master) THEN 
+            PRINT *, "Hashed sines:",  tot_counter,  tot_counter(0:1)/REAL(tot_counter(2))
+        ENDIF
         K_chunk=1
         CHUNKS_A: DO WHILE (K_chunk>0)
             CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
@@ -177,7 +194,7 @@ CONTAINS
     ENDSUBROUTINE
 
     FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
-            &Ng_s,Ng_r,Ntheta_s, Ntheta_r, WN_phi, WN_theta) RESULT(RES)
+            &Ng_s,Ng_r,Ntheta_s, Ntheta_r, WN_phi, WN_theta, H_SIN_DTHETA) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(1:5)
@@ -189,6 +206,7 @@ CONTAINS
         INTEGER,INTENT(IN):: Ntheta_s, Ntheta_r
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        TYPE(HASHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA
 
         COMPLEX(DP)::RES(4*((NR*(NR+1))/2)+2*NR**2)
 
@@ -208,10 +226,14 @@ CONTAINS
         COMPLEX(DP) :: S_PHI_PHI((NR*(NR+1))/2,2)
         COMPLEX(DP) :: S_G_THETA_PHI( (NR*(NR+1))/2 )
         COMPLEX(DP) :: S_RR((NR*(NR+1))/2), S_TR(NR**2), S_PR(NR**2)
+        REAL(DP) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
+        REAL(DP) :: Q_delta_sin(WN_theta%Ng_s, WN_theta%Ng_s)
 
         POLE_NS=-1
 
 
+        CALL GET_DTHETA_SINES_AT_NODES(WN_THETA,  H_SIN_DTHETA,&
+            & Ntheta_s, Ntheta_r, Q_delta_sin, Q_delta_sin2)
 
         RES=C_ZERO
         phi_s(1)=Nphi*dphi
@@ -246,12 +268,10 @@ CONTAINS
                     sin_delta_phi(1)=SIN ((Phi1(I2,I1)-Phi2(I2,I1)))
                     sin_delta_phi(2)=(SIN ((Phi1(I2,I1)-Phi2(I2,I1))/R_TWO))**2
 
-                    !  TMP0=-INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(NR, TF,TABLE,&
-                    !      & sin_delta_phi, Ng_s,&
-                    !      &WN_theta, TrigMult, Ntheta_s, Ntheta_r)
                     CALL INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(TF,TABLE,&
                         & sin_delta_phi, Ng_s,&
-                        &WN_theta, TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM, TMP_NSYM)
+                        &WN_theta, Q_delta_sin, Q_delta_sin2,&
+                        & TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM, TMP_NSYM)
                     TMP_SYMM=-TMP_SYMM
                     TMP_NSYM=-TMP_NSYM
 
@@ -273,22 +293,19 @@ CONTAINS
                 ENDDO
                 DO I2=1, Ng_r
                     sin_delta_phi=SIN((phi_r(1)-Phi3(I2))/R_TWO)**2
-                    ! TMP0=-INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(TF,TABLE,&
-                    !     & sin_delta_phi, Ng_s,&
-                    !     &WN_theta, TrigMult, Ntheta_s, Ntheta_r)
 
                     CALL INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(TF(1:2),TABLE,&
                         & sin_delta_phi, Ng_s,&
-                        &WN_theta, TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM(:,1:2) )
+                        &WN_theta, Q_delta_sin, Q_delta_sin2, &
+                        TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM(:,1:2) )
                     S_G_THETA_PHI=S_G_THETA_PHI-(TMP_SYMM(:,1)+TMP_SYMM(:, 2))*WP3(I2)
 
                     sin_delta_phi=SIN((phi_r(2)-Phi3(I2))/R_TWO)**2
-                    !TMP0=-INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(TF,TABLE,&
-                    !    & sin_delta_phi, Ng_s,&
-                    !    &WN_theta, TrigMult, Ntheta_s, Ntheta_r)
+
                     CALL INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(TF(1:2),TABLE,&
                         & sin_delta_phi, Ng_s,&
-                        &WN_theta, TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM(:,1:2))
+                        &WN_theta, Q_delta_sin, Q_delta_sin2, &
+                        TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM(:,1:2))
 
                     S_G_THETA_PHI=S_G_THETA_PHI+(TMP_SYMM(:,1)+TMP_SYMM(:, 2))*WP3(I2)
                 ENDDO
@@ -335,9 +352,6 @@ CONTAINS
 
             DO I2=1,Ng_r
                 sin_delta_phi=SIN((phi_r(1)-Phi3(I2))/R_TWO)**2
-                !TMP0=-INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS(TF,TABLE,&
-                !    & sin_delta_phi,theta_s,  Ng_s,&
-                !    &WN_theta, TrigMult, Ntheta_s)
                 CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS(TF,TABLE,&
                     & sin_delta_phi,theta_s,  Ng_s,&
                     &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
@@ -345,9 +359,6 @@ CONTAINS
                 S_G_THETA_PHI=S_G_THETA_PHI-(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WP3(I2)
 
                 sin_delta_phi=SIN((phi_r(2)-Phi3(I2))/R_TWO)**2
-                !TMP0=-INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS(TF,TABLE,&
-                !    & sin_delta_phi,theta_s,  Ng_s,&
-                !    &WN_theta, TrigMult, Ntheta_s)
                 CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS(TF,TABLE,&
                     & sin_delta_phi,theta_s,  Ng_s,&
                     &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
@@ -360,8 +371,6 @@ CONTAINS
                 &theta_r(1),theta_r(2),X,Y,W)
             DO I1=1,Ng_r
                 DO I2=1,Ng_r
-                    !TMP0=-INTEGRATE_ALONG_PHI_THETA_FUNCTION(NR, TF, TABLE,&
-                    !    & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s)
 
                     CALL INTEGRATE_ALONG_PHI_THETA_FUNCTION(TF, TABLE,&
                         & X(I1,I2),Y(I1,I2),phi_s,theta_s,Ng_s, Ng_s,&
@@ -386,13 +395,11 @@ CONTAINS
             Theta=WN_theta%Thetas_s(:, Ntheta_r)
             WT=WN_theta%Ws(:, Ntheta_r)
 
-            !S_THETA_THETA=INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
-            !   & phi_r, phi_s, theta_r, theta_s, Ng_s,&
-            !    WN_theta, Ntheta_r, Ntheta_s)
 
             CALL INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
                 & phi_r, phi_s, theta_r, theta_s, Ng_s,&
-                WN_theta, Ntheta_r, Ntheta_s, S_THETA_THETA)
+                WN_theta,  Q_delta_sin2, &
+                 Ntheta_r, Ntheta_s, S_THETA_THETA)
 
             POLE_NS=-1
             IF (SIN(theta_s(1))<1d-7) POLE_NS=0
@@ -400,8 +407,6 @@ CONTAINS
 
 
             IF (Ntheta_r==Ntheta_s .AND. Nphi==0 ) THEN
-                !S_PHI_PHI=INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                !    & phi_r, theta_s, theta_r, Ng_s)
                 CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
                     & phi_r, theta_s, theta_r, Ng_s, S_PHI_PHI)
                 S_PHI_2=C_ZERO
@@ -409,8 +414,6 @@ CONTAINS
                 IF (POLE_NS == - 1) THEN 
                     DO I1=1,Ng_s
 
-                        ! TMP0(1:2)=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
-                        !     & phi_r, theta_s, Theta(I1), Ng_s)
                         CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
                             & phi_r, theta_s, Theta(I1), Ng_s, TMP_SYMM(:,1:2))
 
@@ -420,8 +423,6 @@ CONTAINS
                 ELSE
                     DO I1=1,Ng_s
 
-                        !TMP0(1:2)=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
-                        !    & phi_r, theta_s, Theta(I1),POLE_NS, Ng_s)
                         CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
                             & phi_r, theta_s, Theta(I1),POLE_NS, Ng_s, TMP_SYMM(:,1:2))
                         S_PHI_2=S_PHI_2-TMP_SYMM(:,1:2)*WN_theta%Q_Cos_Theta_s(I1, Ntheta_r)*WT(I1)
@@ -441,8 +442,6 @@ CONTAINS
                 IF ( POLE_NS == - 1) THEN 
                     DO I1=1,Ng_s
 
-                        !TMP0(1:2)=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
-                        !    & phi_r, theta_s, Theta(I1), Ng_s, phi_s)
                         CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
                             & phi_r, theta_s, Theta(I1), Ng_s, TMP_SYMM(:,1:2), phi_s)
                         S_PHI_2=S_PHI_2-TMP_SYMM(:,1:2)*WN_theta%Q_Cos_Theta_s(I1, Ntheta_r)*WT(I1)
@@ -451,8 +450,6 @@ CONTAINS
                 ELSE
                     DO I1=1,Ng_s
 
-                        ! TMP0(1:2)=-INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
-                        !     & phi_r, theta_s, Theta(I1),POLE_NS,  Ng_s, phi_s)
                         CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
                             & phi_r, theta_s, Theta(I1),POLE_NS,  Ng_s, TMP_SYMM(:,1:2), phi_s)
                         S_PHI_2=S_PHI_2-TMP_SYMM(:,1:2)*WN_theta%Q_Cos_Theta_s(I1, Ntheta_r)*WT(I1)
