@@ -65,27 +65,35 @@ CONTAINS
             RES=C_ZERO
             K1=MIN(K, N(2))
             K2=MAX(K+1,N(1))
+            !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=N(1), K1
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
                 RES(I, IE_LR)=INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
+            !$OMP ENDDO
 
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=K2, N(2)
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    
                 RES(I, IE_LR)=INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer, I)/sigma    
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
+            !$OMP ENDDO
 
 
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=N(1), N(2)
                 RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LR) = RES(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
                 RES(I,IE_RR) = RES(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
             ENDDO
+            !$OMP ENDDO
+            !$OMP ENDPARALLEL
         ENDASSOCIATE
     ENDFUNCTION
 
@@ -107,6 +115,8 @@ CONTAINS
 
             C_MAIN =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
             C_RR = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N)
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, C)
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=N(1), N(2)
                 C(:,1:3)=C_MAIN(:,:,I)
                 C(:,4)=C_RR(:,I)
@@ -117,12 +127,15 @@ CONTAINS
                 RES(I,IE_LR) = RES(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
                 RES(I,IE_RR) = RES(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
             ENDDO
+            !$OMP ENDDO
+            !$OMP ENDPARALLEL
 
 
         ENDASSOCIATE
     ENDFUNCTION
 
     FUNCTION INTEGRATE_MATCH_SMOOTH_PART_N(Layer, n, A) RESULT(RES)
+!        USE MULT_OR_ZERO_MODULE
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
         COMPLEX(DP), INTENT(IN) :: A(4, 4)

@@ -408,11 +408,15 @@ CONTAINS
         N2=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
         DO I=Nr-1,1,-1
             ALLOCATE(Domain%Layers(I)%a_bkg(2,N))
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jn, ab)
+            !$OMP DO SCHEDULE(GUIDED)
             DO Jn=N2(1), N2(2)
                 ab=Domain%Layers(I+1)%a_bkg(:,Jn)
                 ab=CALCULATE_NEXT_A(ab,Domain%Layers(I:I+1)%Spherical_Layer,I,Jn)
                 Domain%Layers(I)%a_bkg(:,Jn)=ab
             ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
             CALL GATHER_ARRAY(Domain%Layers(I)%a_bkg, mpi)
         ENDDO
 
@@ -421,11 +425,15 @@ CONTAINS
             BKG%Layers, Domain_shape%Mr1, N)
         DO I=2,Nr
             ALLOCATE(Domain%Layers(I)%b_bkg(2,N))
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jn, ab)
+            !$OMP DO SCHEDULE(GUIDED)
             DO Jn=N2(1), N2(2)
                 ab=Domain%Layers(I-1)%b_bkg(:,Jn)
                 ab=CALCULATE_NEXT_B(ab,Domain%Layers(I-1:I)%Spherical_Layer,I,Jn)
                 Domain%Layers(I)%b_bkg(:,Jn)=ab
             ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
             CALL GATHER_ARRAY(Domain%Layers(I)%b_bkg, mpi)
         ENDDO
 

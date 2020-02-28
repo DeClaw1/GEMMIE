@@ -213,7 +213,7 @@ ENDSUBROUTINE
 !             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
 
 !            CALL LOGGER("FFT IS DONE")
-!#define gather_g
+#define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
 

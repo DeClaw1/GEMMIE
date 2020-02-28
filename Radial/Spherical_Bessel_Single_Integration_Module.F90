@@ -71,12 +71,19 @@ CONTAINS
         INTEGER::K,I
         K=MAX(MIN_N_THRESHOLD,INT(ABS(z/SMALL_KRN_THRESHOLD)))*2
         RES=C_ZERO
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+        !$OMP DO SCHEDULE(GUIDED)
         DO I=N(1), MIN(K, N(2))
             RES(:,:,I)=GET_Q_COEFFS_SMALL_SN_MAIN(z,s,I)
         ENDDO
+        !$OMP ENDDO
+
+        !$OMP DO SCHEDULE(GUIDED)
         DO I=MAX(K+1, N(1)), N(2)
             RES(:,:,I)=GET_Q_COEFFS_LARGE_N_MAIN(z,s,I)
         ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
     ENDFUNCTION
 
 
@@ -134,12 +141,18 @@ CONTAINS
         INTEGER::K,I
         K=MAX(MIN_N_THRESHOLD,INT(ABS(z/SMALL_KRN_THRESHOLD)))
         RES=C_ZERO
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+        !$OMP DO SCHEDULE(GUIDED)
         DO I=N(1), MIN(K, N(2))
             RES(:,I)=GET_Q_COEFFS_SMALL_SN_IE_RR_MATCH(z,s,I)
         ENDDO
+        !$OMP ENDDO
+        !$OMP DO SCHEDULE(GUIDED)
         DO I=MAX(K+1, N(1)), N(2)
             RES(:,I)=GET_Q_COEFFS_LARGE_N_IE_RR_MATCH(z,s,I)
         ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
     ENDFUNCTION
 
 

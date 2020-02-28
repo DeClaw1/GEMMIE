@@ -18,7 +18,7 @@ PURE    FUNCTION _FUNCNAME1(A,X) RESULT(P)
     r=A(1)
     M=SIZE(A)
     DO I=2,M
-        r=r*y+A(I)
+        r=MULT_OR_ZERO(r,y)+A(I)
     ENDDO
     P=r
 ENDFUNCTION
@@ -36,7 +36,7 @@ PURE FUNCTION _FUNCNAME2(A,X1,X2) RESULT(P)
     M=SIZE(A,2)
     DO I=2,M
         b=COMPUTE_POLYNOMIAL(A(:,I),X1)
-        r=r*y+b
+        r=MULT_OR_ZERO(r,y)+b
     ENDDO
     P=r
 ENDFUNCTION
@@ -54,7 +54,7 @@ PURE    FUNCTION _FUNCNAME3(A,X1,X2,X3) RESULT(P)
     M=SIZE(A,3)
     DO I=2,M
         b=COMPUTE_POLYNOMIAL(A(:,:,I),X1,X2)
-        r=r*y+b
+        r=MULT_OR_ZERO(r,y)+b
     ENDDO
     P=r
 ENDFUNCTION
@@ -72,7 +72,7 @@ PURE    FUNCTION _FUNCNAME4(A,X1,X2,X3,X4) RESULT(P)
     M=SIZE(A,4)
     DO I=2,M
         b=COMPUTE_POLYNOMIAL(A(:,:,:,I),X1,X2,X3)
-        r=r*y+b
+        r=MULT_OR_ZERO(r,y)+b
     ENDDO
     P=r
 ENDFUNCTION
@@ -90,7 +90,7 @@ PURE    FUNCTION _FUNCNAME5(A,X1,X2,X3,X4,X5) RESULT(P)
     M=SIZE(A,5)
     DO I=2,M
         b=COMPUTE_POLYNOMIAL(A(:,:,:,:,I),X1,X2,X3,X4)
-        r=r*y+b
+        r=MULT_OR_ZERO(r,y)+b
     ENDDO
     P=r
 ENDFUNCTION
@@ -107,7 +107,7 @@ PURE    FUNCTION _FUNCNAME6(A,X1,X2,X3,X4,X5,X6) RESULT(P)
     M=SIZE(A,6)
     DO I=2,M
         b=COMPUTE_POLYNOMIAL(A(:,:,:,:,:,I),X1,X2,X3,X4,X5)
-        r=r*y+b
+        r=MULT_OR_ZERO(r,y)+b
     ENDDO
     P=r
 ENDFUNCTION
@@ -124,7 +124,7 @@ PURE    FUNCTION _FUNCNAME7(A,X1,X2,X3,X4,X5,X6,X7) RESULT(P)
     M=SIZE(A,7)
     DO I=2,M
         b=COMPUTE_POLYNOMIAL(A(:,:,:,:,:,:,I),X1,X2,X3,X4,X5,X6)
-        r=r*y+b
+        r=MULT_OR_ZERO(r,y)+b
     ENDDO
     P=r
 ENDFUNCTION

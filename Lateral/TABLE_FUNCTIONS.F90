@@ -228,9 +228,14 @@ CONTAINS
         TABLE%N_int0=GET_SUB_ARRAY_INDEXES(TABLE%Ny0,&
             mpi%me, mpi%comm_size)-1
         ALLOCATE(TABLE%C_Y0(1 : N, 0 : MAX_ORDER_Y0, TABLE%N_int0(1):TABLE%N_int0(2)))
+
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+        !$OMP DO SCHEDULE(GUIDED)
         DO I=TABLE%N_int0(1), TABLE%N_int0(2)
             TABLE%C_Y0(:, 0 : MAX_ORDER_Y0, I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0)
         ENDDO
+        !$OMP END DO
+        !$OMP END PARALLEL
 
         tmp=REAL(SIZE(TABLE%C_Y0), DP)
         IF (ALLOCATED(TMP_Y1)) THEN 
@@ -241,15 +246,19 @@ CONTAINS
                 mpi%me, mpi%comm_size)-COMBINER_LEN-1
             ALLOCATE(TABLE%C_Y1(1 : N, 0 : MAX_ORDER_Y12, TABLE%N_int1(1):TABLE%N_int1(2)))
             ALLOCATE(TABLE%C_Y2(1 : N, 0 : MAX_ORDER_Y12, TABLE%N_int2(1):TABLE%N_int2(2)))
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=TABLE%N_int1(1), TABLE%N_int1(2)
                 TABLE%C_Y1(:, 0 : MAX_ORDER_Y12, I )=PROCESS_LEG_POLS_TYPE2(TABLE%Y1(I),TABLE%Y1(I+1),N, MAX_ORDER_Y12)
-                IF (TABLE%Y1(I)>TABLE%Y1(I+1)) THEN
-                ENDIF
             ENDDO
+            !$OMP END DO
 
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=TABLE%N_int2(1), TABLE%N_int2(2)
                 TABLE%C_Y2(:, 0 : MAX_ORDER_Y12, I )=PROCESS_LEG_POLS_TYPE2(TABLE%Y2(I),TABLE%Y2(I+1),N, MAX_ORDER_Y12)
             ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
             tmp=tmp+REAL(SIZE(TABLE%C_Y1), DP)+REAL(SIZE(TABLE%C_Y2), DP)
         ELSE
             TABLE%N_int1=-COMBINER_LEN-2
@@ -324,6 +333,8 @@ CONTAINS
 
 
             IF (ALLOCATED(GR_TABLE%TABLE%C_Y0)) THEN
+                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Sy)
+                !$OMP DO SCHEDULE(GUIDED)
                 DO I=N_int0(1), N_int0(2)
 
                     DO J=0, MAX_ORDER_Y0
@@ -336,11 +347,15 @@ CONTAINS
                     GR_TABLE%TF(Itf)%F_cos0(0 : MAX_ORDER_Y0, I)=&
                         Sy(0 : MAX_ORDER_Y0)
                 ENDDO
+                !$OMP END DO
+                !$OMP END PARALLEL
 
                 CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos0, mpi)
             ENDIF
             
             IF (ALLOCATED(GR_TABLE%TABLE%C_Y1)) THEN
+                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Sy)
+                !$OMP DO SCHEDULE(GUIDED)
                 DO I=N_int1(1), N_int1(2)
 
                     DO J=0, MAX_ORDER_Y12
@@ -352,11 +367,15 @@ CONTAINS
 
                     GR_TABLE%TF(Itf)%F_cos1(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
                 ENDDO
+                !$OMP END DO
+                !$OMP END PARALLEL
                 CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi)
             ENDIF
 
 
             IF (ALLOCATED(GR_TABLE%TABLE%C_Y2)) THEN
+                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Sy)
+                !$OMP DO SCHEDULE(GUIDED)
                 DO I=N_int2(1), N_int2(2)
                     DO J=0, MAX_ORDER_Y12
                         Sy(J)=SUM(FC*C_Y2(:,J,I))
@@ -365,6 +384,8 @@ CONTAINS
                         PREPARE_ASYMPOTIC_PART(Y2(I:I+1), MAX_ORDER_Y12) 
                     GR_TABLE%TF(Itf)%F_cos2(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
                 ENDDO
+                !$OMP END DO
+                !$OMP END PARALLEL
                 CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi)
             ENDIF
 
@@ -387,6 +408,8 @@ CONTAINS
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2))   GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
+                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J)
+                !$OMP DO SCHEDULE(GUIDED)
                 DO I=0, GR_TABLE%TABLE%Ny0-1
                     IF (MAX_ORDER_F0==3) THEN 
                         GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG3_TO_POL_MONOM2(&
@@ -395,17 +418,17 @@ CONTAINS
                         GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG5_TO_POL_MONOM2(&
                             &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
                     ENDIF
+
                     DO J=1, MAX_ORDER_F0
                         GR_TABLE%TF(Itf)%F_cos_der(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos(J, Irr, I)*J
                     ENDDO
-                ENDDO
-!                IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
-                    DO I=0, GR_TABLE%TABLE%Ny0-1
-                        DO J=1, MAX_ORDER_F0-1
-                            GR_TABLE%TF(Itf)%F_cos_der2(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos_der(J, Irr, I)*J
-                        ENDDO
+
+                    DO J=1, MAX_ORDER_F0-1
+                        GR_TABLE%TF(Itf)%F_cos_der2(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos_der(J, Irr, I)*J
                     ENDDO
-!                ENDIF
+                ENDDO
+                !$OMP ENDDO
+                !$OMP ENDPARALLEL
             ENDIF
 
         END ASSOCIATE
@@ -811,15 +834,20 @@ CONTAINS
         ENDDO
 
         DO J=1,N
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=1, TABLE%Ny1
                 FT%G(J, Irr)%C(:,1,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
                     &FT%F_cos1(:,I-1),TABLE%Y1(I-1),TABLE%Y1(I))
             ENDDO
-
+            !$OMP ENDDO
+            !$OMP DO SCHEDULE(GUIDED)
             DO I=1, TABLE%Ny2
                 FT%G(J, Irr)%C(:,2,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
                     &FT%F_cos2(:,I-1),TABLE%Y2(I-1),TABLE%Y2(I))
             ENDDO
+            !$OMP ENDDO
+            !$OMP END PARALLEL
         ENDDO
 
 #ifdef test_by_g0

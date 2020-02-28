@@ -5,7 +5,7 @@ endif
 
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g -O3 -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
+	OPTS=-g  -O3  -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 else
 	OPTS=-g   -O3 -march=native -mtune=native    -flto -fwhole-program 
 
@@ -18,6 +18,11 @@ ifndef USE_MPI
 else
 	FC=mpifort
 	OPTS+=-D USE_MPI
+endif
+
+ifdef USE_OPENMP
+	OPTS+= -fopenmp
+	OPTS+= -D USE_OPENMP
 endif
 
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid
