@@ -31,8 +31,10 @@ MODULE  DOUBLE_LATERAL_INTEGRATION_MODULE
     INTEGER, PUBLIC, PROTECTED :: COUNTER2(6)=0
     REAL(DP), PUBLIC, PROTECTED :: timers(6)=R_ZERO
     REAL(DP), PUBLIC, PROTECTED :: timers2(2)=R_ZERO
+    
+    REAL(DP), PUBLIC, PROTECTED :: CHECK_ERR(6)=R_ZERO
 
-    TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TC(180)
+    TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TC(7)
     PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE
     PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE
 CONTAINS
@@ -98,7 +100,7 @@ CONTAINS
         tot_counter(2)=H_SIN_DTHETA%calls
         CALL GET_ARRAY_SUM(tot_counter, mpi%comm)
         IF (mpi%master) THEN 
-            PRINT *, "Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
+            PRINT *, "%Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
         ENDIF
         K_chunk=1
         CHUNKS_A: DO WHILE (K_chunk>0)
@@ -124,6 +126,8 @@ CONTAINS
                 & [1, SIZE(TABLE%L_MAP%counters)], K_chunk,& 
                 tensor_elems, shifts, G1_out, G2_out)
         ENDDO CHUNKS_A
+        CALL GET_ARRAY_SUM(TC(:)%T, mpi%comm)
+        CALL GET_ARRAY_SUM(TC(:)%N, mpi%comm)
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE(GRID, INT_GRID, TABLE, TF,&
@@ -226,7 +230,6 @@ CONTAINS
             ENDIF
         ENDASSOCIATE
         CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
-
     ENDFUNCTION
 
     FUNCTION INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
@@ -259,7 +262,13 @@ CONTAINS
         COMPLEX(DP) :: S_RR((NR*(NR+1))/2), S_TR(NR**2), S_PR(NR**2)
         REAL(DP) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
         REAL(DP) :: Q_delta_sin(WN_theta%Ng_s, WN_theta%Ng_s)
+        COMPLEX(DP) :: G_E_SYMM(TF(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM_SR(TF(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        COMPLEX(DP) :: G_E_SYMM1(TF(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM_SR1(TF(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        REAL(DP) :: theta_r1(Ng_r, Ng_r), phi_r1(Ng_r, Ng_r), Wr(Ng_r, Ng_r)
 
+        CALL START_TIMER(TC(3))
         CALL GET_DTHETA_SINES_AT_NODES(WN_THETA,  H_SIN_DTHETA,&
             & Ntheta_s, Ntheta_r, Q_delta_sin, Q_delta_sin2)
 
@@ -309,7 +318,9 @@ CONTAINS
                 S_RR=S_RR-TMP_SYMM(:,3)*WN_phi%Wsr(I1,I2)
             ENDDO
         ENDDO
+        CALL STOP_TIMER(TC(3))
 
+        CALL START_TIMER(TC(4))
         IF (Nphi /= 0) THEN
             DO I1=1, Ng_s
                 TrigMult(I1,:,1)=WN_theta%Q_Sin_Theta_s(:,Ntheta_r)
@@ -333,6 +344,7 @@ CONTAINS
             ENDDO
         ENDIF
 
+        CALL STOP_TIMER(TC(4))
 
         S_PHI_PHI=C_ZERO
         S_THETA_THETA=C_ZERO
@@ -340,8 +352,8 @@ CONTAINS
 
         IF (Ntheta_s > Ntheta_r) THEN
             CALL  GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, TF, TABLE, dphi, Nphi, theta_s, theta_r,&
-            &Ng_s,  Ntheta_s, Ntheta_r,  WN_theta, Q_delta_sin2,&
-            &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
+                &Ng_s,  Ntheta_s, Ntheta_r,  WN_theta, Q_delta_sin2,&
+                &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
 
 
         ENDIF
@@ -354,6 +366,38 @@ CONTAINS
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=S_PR
 
+        CALL GET_GAUSS_WEIGHTS_NODES(&
+            &R_ZERO,dphi,&
+            &theta_r(1), theta_r(2), phi_r1, theta_r1, Wr)
+
+        G_E_SYMM=C_ZERO
+        G_E_NSYMM_SR=C_ZERO
+
+        IF (Ntheta_s > Ntheta_r ) THEN
+            IF (Nphi>0 .OR. ABS(Ntheta_s-Ntheta_r)>1) THEN
+                CALL START_TIMER(TC(7))
+                DO I2=1,Ng_r
+                    DO I1=1,Ng_r
+                        CALL INTEGRATE_EJ_FOR_DOUBLE(TF, TABLE, phi_r1(I1,I2), theta_r1(I1,I2), phi_s,&
+                            theta_s, Ng_s, Ng_s, G_E_SYMM1, G_E_NSYMM_SR1) 
+                        G_E_SYMM=G_E_SYMM+G_E_SYMM1*Wr(I1,I2)*sin(theta_r1(I1,I2))
+                        G_E_NSYMM_SR=G_E_NSYMM_SR+G_E_NSYMM_SR1*Wr(I1,I2)*sin(theta_r1(I1,I2))
+                    ENDDO
+                ENDDO
+                CALL STOP_TIMER(TC(7))
+                CHECK_ERR(1)=MAX(CHECK_ERR(1),MAXVAL(ABS(RES(1:NN)/G_E_SYMM(:, PR_A2A_TT) -C_ONE)))
+                CHECK_ERR(2)=MAX(CHECK_ERR(2),MAXVAL(ABS(RES(NN+1:2*NN)/G_E_SYMM(:, PR_A2A_PP) -C_ONE)))
+                IF (Nphi>0) THEN
+                    CHECK_ERR(3)=MAX(CHECK_ERR(3),MAXVAL(ABS(-RES(2*NN+1:3*NN)/G_E_SYMM(:, PR_A2A_TP) -C_ONE)))
+                !    PRINT*, Nphi, Ntheta_s, Ntheta_r, RES(2*NN+1:3*NN) , G_E_SYMM(:, PR_A2A_TP)
+                ENDIF
+
+                CHECK_ERR(4)=MAX(CHECK_ERR(4),MAXVAL(ABS(RES(3*NN+1:4*NN)/G_E_SYMM(:, PR_A2A_RR) -C_ONE)))
+                CHECK_ERR(5)=MAX(CHECK_ERR(5),MAXVAL(ABS(-RES(4*NN+1:5*NN)/G_E_NSYMM_SR(:, PR_A2A_TR) -C_ONE)))
+
+                IF (Nphi>0) CHECK_ERR(6)=MAX(CHECK_ERR(6),MAXVAL(ABS(RES(5*NN+1:6*NN)/G_E_NSYMM_SR(:, PR_A2A_PR) -C_ONE)))
+            ENDIF
+        ENDIF
     ENDFUNCTION
 
     FUNCTION INTEGRATE_DOUBLE_THETA_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s,&
@@ -384,6 +428,14 @@ CONTAINS
         COMPLEX(DP) :: S_RR((NR*(NR+1))/2), S_TR(NR**2), S_PR(NR**2)
         REAL(DP) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
 
+
+        COMPLEX(DP) :: G_E_SYMM(TF(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM_SR(TF(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        COMPLEX(DP) :: G_E_SYMM1(TF(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM_SR1(TF(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        REAL(DP) :: theta_r1(Ng_r, Ng_r), phi_r1(Ng_r, Ng_r), Wr(Ng_r, Ng_r)
+
+        CALL START_TIMER(TC(2))
         RES=C_ZERO
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
@@ -457,6 +509,7 @@ CONTAINS
             &Ng_s,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
 
+        CALL STOP_TIMER(TC(2))
 
 
         NN=(NR*(NR+1))/2
@@ -467,6 +520,11 @@ CONTAINS
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=S_PR
 
+
+!        PRINT*, Nphi, Itheta_rs, ABS( RES(NN+1:2*NN)/ G_E_SYMM(:, PR_A2A_PP) -C_ONE)
+!        PRINT*, Nphi, Itheta_rs, ABS(-RES(2*NN+1:3*NN)/ G_E_SYMM(:, PR_A2A_TP)-C_ONE)
+
+!        PRINT*, Nphi, Itheta_rs, S_PR, G_E_NSYMM_SR(:, PR_A2A_PR)
     ENDFUNCTION
 
     FUNCTION INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
@@ -496,6 +554,7 @@ CONTAINS
         COMPLEX(DP) :: S_RR((NR*(NR+1))/2), S_TR(NR**2)
         REAL(DP) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
 
+        CALL START_TIMER(TC(1))
         POLE_NS=-1
         Q_delta_sin2=R_ZERO
 
@@ -536,10 +595,12 @@ CONTAINS
             ENDDO
         ENDDO
 
+        CALL START_TIMER(TC(6))
         CALL  GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, TF, TABLE, dphi, 0, theta_s,theta_r,&
             &Ng_s,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
 
+        CALL STOP_TIMER(TC(6))
         NN=(NR*(NR+1))/2
         RES(1:NN)=S_PHI_THETA2(:, 1)+S_PHI_2(:, 1)+S_PHI_PHI(:, 1)+S_THETA_THETA(:, 2)
         RES(NN+1:2*NN)=S_PHI_THETA2(:, 2)+S_PHI_2(:, 2)+S_PHI_PHI(:, 2)+S_THETA_THETA(:, 1)
@@ -548,6 +609,7 @@ CONTAINS
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=C_ZERO
 
+        CALL STOP_TIMER(TC(1))
     ENDFUNCTION
 
     SUBROUTINE GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, TF, TABLE, dphi,Nphi, theta_s,theta_r,&
@@ -573,6 +635,7 @@ CONTAINS
         INTEGER  :: POLE_NS
         COMPLEX(DP) :: TMP_SYMM(TF(1)%Nrr, 2)
 
+        CALL START_TIMER(TC(5))
         POLE_NS=-1
 
         phi_s(1)=Nphi*dphi
@@ -628,6 +691,7 @@ CONTAINS
         ENDIF
 
 
+        CALL STOP_TIMER(TC(5))
 
 
     ENDSUBROUTINE

@@ -26,21 +26,25 @@ MODULE  CALCULATE_BY_TABLE
 
     INTERFACE FINALIZE_G_E_THETA_THETA
         MODULE PROCEDURE FINALIZE_G_E_THETA_THETA_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_THETA_THETA_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_THETA_THETA_MANY_RECVS
     ENDINTERFACE
 
     INTERFACE FINALIZE_G_E_THETA_PHI
         MODULE PROCEDURE FINALIZE_G_E_THETA_PHI_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_THETA_PHI_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_THETA_PHI_MANY_RECVS
     ENDINTERFACE
 
     INTERFACE FINALIZE_G_E_PHI_THETA
         MODULE PROCEDURE FINALIZE_G_E_PHI_THETA_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_PHI_THETA_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_PHI_THETA_MANY_RECVS
     ENDINTERFACE
 
     INTERFACE FINALIZE_G_E_PHI_PHI
         MODULE PROCEDURE FINALIZE_G_E_PHI_PHI_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_PHI_PHI_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_PHI_PHI_MANY_RECVS
     ENDINTERFACE
 
@@ -66,26 +70,31 @@ MODULE  CALCULATE_BY_TABLE
 
     INTERFACE FINALIZE_G_E_THETA_R
         MODULE PROCEDURE FINALIZE_G_E_THETA_R_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_THETA_R_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_THETA_R_MANY_RECVS
     ENDINTERFACE
 
     INTERFACE FINALIZE_G_E_PHI_R
         MODULE PROCEDURE FINALIZE_G_E_PHI_R_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_PHI_R_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_PHI_R_MANY_RECVS
     ENDINTERFACE
 
     INTERFACE FINALIZE_G_E_R_THETA
         MODULE PROCEDURE FINALIZE_G_E_R_THETA_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_R_THETA_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_R_THETA_MANY_RECVS
     ENDINTERFACE
 
     INTERFACE FINALIZE_G_E_R_PHI
         MODULE PROCEDURE FINALIZE_G_E_R_PHI_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_R_PHI_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_R_PHI_MANY_RECVS
     ENDINTERFACE
 
     INTERFACE FINALIZE_G_E_R_R
         MODULE PROCEDURE FINALIZE_G_E_R_R_MANY_SRC
+        MODULE PROCEDURE FINALIZE_G_E_R_R_MANY_SRC2
         MODULE PROCEDURE FINALIZE_G_E_R_R_MANY_RECVS
     ENDINTERFACE
 
@@ -130,6 +139,8 @@ MODULE  CALCULATE_BY_TABLE
 
     PUBLIC :: INTEGRATE_ALONG_PHI_THETA_FUNCTION
     PUBLIC :: INTEGRATE_EJ_AND_HJ_TENSORS
+
+    PUBLIC ::INTEGRATE_EJ_FOR_DOUBLE
 CONTAINS
     SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
             &theta_s, theta_r, Kphi,  res_r_symm, phi_r) 
@@ -969,6 +980,50 @@ CONTAINS
 #undef corr
 #endif
     ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_EJ_FOR_DOUBLE(FT, TABLE, phi_r, theta_r, phi_s,&
+            theta_s, Kphi, Ktheta, G_E_SYMM, G_E_NSYMM_SR) !theta_s(2)<=theta_r 
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN) :: phi_r,theta_r
+        REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
+        INTEGER,INTENT(IN)  :: Kphi, Ktheta
+        COMPLEX(DP), INTENT(OUT) :: G_E_SYMM(FT(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM_SR(FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        REAL(DP)::Phi(Ktheta,Kphi), W(Ktheta,Kphi), Theta(Ktheta,Kphi)
+
+        INTEGER :: Iphi_s,  Ir, Icmp
+        COMPLEX(DP) :: E_SYMM(Ktheta, FT(IE_LP)%Nrr,PR_A2A_TT: PR_A2A_RR )
+        COMPLEX(DP) :: E_NSYMM(Ktheta, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+
+
+        IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
+            CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
+                phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
+        ELSE
+            CALL GET_GAUSS_WEIGHTS_NODES(&
+                &phi_s(1),phi_s(2),&
+                &theta_s(1),theta_s(2),Phi,Theta,W)
+        ENDIF
+        G_E_SYMM=C_ZERO
+        G_E_NSYMM_SR=C_ZERO
+        W=W*SIN(Theta)
+        DO Iphi_s=1, Kphi
+
+            CALL GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE,  phi_r, theta_r, Phi(:,Iphi_s),&
+                Theta(:,Iphi_s), E_SYMM, E_NSYMM)
+            DO Icmp=PR_A2A_TT, PR_A2A_RR
+                DO Ir=1, FT(IE_LP)%Nrr
+                    G_E_SYMM(Ir,Icmp)=G_E_SYMM(Ir, Icmp)+SUM(E_SYMM(:, Ir, Icmp)*W(:, Iphi_s))
+                ENDDO
+            ENDDO
+            DO Icmp=PR_A2A_TR, PR_A2A_PR
+                DO Ir=1, FT(IE_LR)%Nrr
+                    G_E_NSYMM_SR(Ir,Icmp)=G_E_NSYMM_SR(Ir, Icmp)+SUM(E_NSYMM(:, Ir, Icmp)*W(:, Iphi_s))
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS(FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E, G_H) 
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
@@ -1043,6 +1098,45 @@ CONTAINS
             DER_F_H, DER12_F_H, H)
     ENDSUBROUTINE
 
+    SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE,  phi_r, theta_r, phi_s,&
+            theta_s, E_SYMM, E_NSYMM) 
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN) :: phi_r,theta_r
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
+        COMPLEX(DP), INTENT(OUT) :: E_SYMM(1:SIZE(phi_s),FT(IE_LP)%Nrr,PR_A2A_TT: PR_A2A_RR )
+        COMPLEX(DP), INTENT(OUT) :: E_NSYMM(1:SIZE(phi_s),FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+        REAL(DP)::a(SIZE(phi_s))
+        INTEGER :: II (SIZE(phi_s))
+        COMPLEX(DP) :: F_RR(SIZE(phi_s),FT(IE_RR)%Nrr)
+        COMPLEX(DP) :: DER12(SIZE(phi_s), FT(IE_LP)%Nrr, 2, IE_LP:IE_LT )
+        COMPLEX(DP) :: DER(SIZE(phi_s), FT(IE_LR)%Nrr)
+
+        a=GET_ANGLE_SIN_HALF(theta_r,theta_s, phi_r, phi_s)
+
+        II=GET_INTERVAL_INDEX_NEW(a,TABLE)
+
+        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
+        CALL FINALIZE_DIPOLE_E_FIELDS_PACKED(phi_r, theta_r, phi_s, theta_s, &
+            F_RR, DER, DER12, E_SYMM, E_NSYMM)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12_PT, DER_P, F_RR)
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
+        REAL(DP), INTENT(IN):: a(:)
+        INTEGER, INTENT(IN) :: II (:)
+        COMPLEX(DP), INTENT(OUT)  :: F_RR(:,:)
+        COMPLEX(DP), INTENT(OUT)  :: DER_P(1:, 1:)
+        COMPLEX(DP), INTENT(OUT)  :: DER12_PT(1:,1:, 1:, IE_LP:)
+
+        DER12_PT(:,:,:,IE_LP)=CALCULATE_FUNC_BY_TABLE_DERIVATIVES_12(II, a, FT(IE_LP))
+        DER12_PT(:,:,:,IE_LT)=CALCULATE_FUNC_BY_TABLE_DERIVATIVES_12(II, a, FT(IE_LT))
+
+        DER_P=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LR))
+
+        F_RR(:,:)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_RR))
+    ENDSUBROUTINE
 
     SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:)
@@ -1073,6 +1167,48 @@ CONTAINS
 
         DER_F_H(:,:,RC_H_LR)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_LR))
         DER_F_H(:,:,RC_H_RL)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_RL))
+
+    ENDSUBROUTINE
+
+    SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED(phi_r, theta_r, phi_s, theta_s, &
+            F_RR, DER_P, DER12_PT, E_SYMM, E_NSYMM)
+        REAL(DP),INTENT(IN) :: phi_r,theta_r
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
+        COMPLEX(DP), INTENT(IN) :: F_RR(:,:)
+        COMPLEX(DP), INTENT(IN)  :: DER_P(1:, 1:)
+        COMPLEX(DP), INTENT(IN)  :: DER12_PT(1:,1:, 1:, IE_LP:)
+        COMPLEX(DP), INTENT(OUT) :: E_SYMM(:,:, PR_A2A_TT:)
+        COMPLEX(DP), INTENT(OUT) :: E_NSYMM(:,:, PR_A2A_TR:)
+        REAL(DP) :: sin_dphi(SIZE(phi_s)), cos_dphi(SIZE(phi_s)) 
+        REAL(DP) :: sin_theta_s(SIZE(phi_s)), cos_theta_s(SIZE(phi_s)) 
+        REAL(DP) :: cos_theta_r, sin_theta_r 
+
+        sin_dphi=SIN(phi_s-phi_r)
+        cos_dphi=COS(phi_s-phi_r)
+        sin_theta_s=SIN(theta_s)
+        cos_theta_s=COS(theta_s)
+
+        sin_theta_r=SIN(theta_r)
+        cos_theta_r=COS(theta_r)
+
+        E_SYMM(:,:, PR_A2A_TT)=FINALIZE_G_E_THETA_THETA(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            sin_theta_s, cos_theta_s, DER12_PT)  
+
+
+        E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            sin_theta_s, cos_theta_s, DER12_PT)
+
+        E_SYMM(:,:, PR_A2A_PP)=FINALIZE_G_E_PHI_PHI(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            sin_theta_s, cos_theta_s, DER12_PT)
+
+        E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            sin_theta_s, cos_theta_s, F_RR)
+
+        E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            sin_theta_s, cos_theta_s, DER_P)
+
+        E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            sin_theta_s, cos_theta_s, DER_P)
 
     ENDSUBROUTINE
 
@@ -1398,6 +1534,7 @@ CONTAINS
     ENDFUNCTION
 #endif
     INCLUDE "include/Lateral/S2O_E_INC.F90"
+    INCLUDE "include/Lateral/S2O_E_INC2.F90"
     INCLUDE "include/Lateral/S2O_H_INC.F90"
     !---------------------------------------------------------------------------------!
     !----------------------- MANY RECVS ----------------------------------------------!
