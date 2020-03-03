@@ -155,6 +155,20 @@ CONTAINS
         IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
     ENDFUNCTION
 
+    SUBROUTINE MK_DIR(dirname) 
+        CHARACTER(len=*,KIND=C_CHAR),INTENT(IN)::dirname
+        INTERFACE
+            FUNCTION MKDIR(PATH,MODE) BIND(C,NAME="mkdir")
+                USE ISO_C_BINDING
+                INTEGER(C_INT) :: MKDIR
+                CHARACTER(KIND=C_CHAR,LEN=1) :: PATH(*)
+                INTEGER(C_INT16_T), VALUE :: MODE
+            END FUNCTION MKDIR
+        END INTERFACE
+        INTEGER(C_INT)::ERR
+        ERR = MKDIR(dirname, int(o'760',c_int16_t))
+    ENDSUBROUTINE
+
     SUBROUTINE ERROR_STOP_UNIT(MSG,U)
         CHARACTER(LEN=*),INTENT(IN)::MSG
         INTEGER,OPTIONAL,INTENT(IN)::U

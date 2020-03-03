@@ -1135,6 +1135,7 @@ CONTAINS
             theta_s, DER_F_H(:,:,RC_H_RL))
     ENDSUBROUTINE
     !--------------------  MANY SOURCES ----------------------------------------!
+#ifdef not_inc
     !----------------------  LATERAL COMPONENTS --------------------------------!
     FUNCTION FINALIZE_G_E_THETA_THETA_MANY_SRC(phi_r, theta_r, phi_s, &
             theta_s, DER12_F_E) RESULT( G_E_TT)
@@ -1395,7 +1396,9 @@ CONTAINS
         COMPLEX(DP) :: G_H_RP(SIZE(phi_s), SIZE(DER_H_LT,2))
         G_H_RP=C_ZERO
     ENDFUNCTION
-
+#endif
+    INCLUDE "include/Lateral/S2O_E_INC.F90"
+    INCLUDE "include/Lateral/S2O_H_INC.F90"
     !---------------------------------------------------------------------------------!
     !----------------------- MANY RECVS ----------------------------------------------!
     FUNCTION FINALIZE_G_E_THETA_THETA_MANY_RECVS(phi_r, theta_r, phi_s, &

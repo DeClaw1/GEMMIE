@@ -87,6 +87,10 @@ MODULE LOGGER_MODULE
     PUBLIC :: INITILIZE_LOGGER, FINALIZE_LOGGER
     PUBLIC :: PRINT_CALC_NUMBER, PRINT_LOCAL_STORAGE_SIZE
     PUBLIC :: PRINT_BUILD_DATA
+
+    PUBLIC :: PRINT_CALC_TIME
+    PUBLIC :: PRINT_CALC_TIME_RANGE, PRINT_BORDER
+    PUBLIC :: PRINT_CALC_RANGE
 CONTAINS
 
 
@@ -117,11 +121,11 @@ CONTAINS
                 IF (file_log) THEN 
                     IF (PRESENT(fname)) THEN
                         LOG_FILE=fname//trim(START_TIME)//'.log'
-                        LOGGER_FILE_UNIT=OPEN_FOR_READ("",LOG_FILE)
+                        LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
                     ELSE
-                        CALL SYSTEM("mkdir -p logs")
+                        CALL MK_DIR("logs")
                         LOG_FILE='logs/PGIEM2G_'//trim(START_TIME)//'.log'
-                        LOGGER_FILE_UNIT=OPEN_FOR_READ("",LOG_FILE)
+                        LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
                     ENDIF
                 ENDIF
                 WRITE (message,'(I2.2," : ",I2.2," : ",I2.2,"  (",I2.2,".",I2.2,".",I4.4,")")') dt(5:7),dt(3),dt(2),dt(1)
@@ -292,12 +296,13 @@ CONTAINS
             CALL LOGGER(TRIM(message)) 
         ENDSUBROUTINE
 
-        SUBROUTINE PRINT_BUILD_DATA(build_time, fc, fopt,fname)
-            CHARACTER(len=*),INTENT(IN) :: build_time
-            CHARACTER(len=*),INTENT(IN) :: fc
-            CHARACTER(len=*),INTENT(IN) :: fopt
-            CHARACTER(len=*),INTENT(IN) :: fname
-            CALL LOGGER("GEMMIE WAS BUILT AT:  "//build_time)
+        SUBROUTINE PRINT_BUILD_DATA(prog, build_time, fc, fopt,fname)
+            CHARACTER(len=*), INTENT(IN) :: prog
+            CHARACTER(len=*), INTENT(IN) :: build_time
+            CHARACTER(len=*), INTENT(IN) :: fc
+            CHARACTER(len=*), INTENT(IN) :: fopt
+            CHARACTER(len=*), INTENT(IN) :: fname
+            CALL LOGGER(prog//" WAS BUILT AT:  "//build_time)
             CALL LOGGER("COMPILER: "//fc)
             CALL LOGGER("COMPILER OPTIONS: "//trim(RM_FNAME(fopt,fname)))
             CONTAINS 
@@ -310,8 +315,12 @@ CONTAINS
                     N=LEN_TRIM(fname)
                     tmp(N-2:N)="o"
                     I=INDEX(fopt,tmp(1:N-2))
-                    RES(1:I-1)=fopt(1:I-1)
-                    RES(I:)=trim(fopt(I+N-1:))
+                    IF (I>0) THEN 
+                            RES(1:I-1)=fopt(1:I-1)
+                            RES(I:)=trim(fopt(I+N-1:))
+                    ELSE
+                        RES=TRIM(fopt)
+                    ENDIF
                 ENDFUNCTION
         ENDSUBROUTINE
 

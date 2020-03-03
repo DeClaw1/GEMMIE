@@ -30,6 +30,8 @@ PROGRAM GEMMIE
     TYPE (OPERATOR_D2D_MATCH) :: A2A_OP
     TYPE (OPERATOR_D2O)       :: S2O_OP
     CHARACTER(len = 4096):: input_file
+    CHARACTER(len=10) ::log_flag
+    LOGICAL :: use_log
     REAL(DP):: Earth_Radius
     INTEGER(MPI_CTL_KIND):: me
     TYPE(MPI_STATE_TYPE):: mpi
@@ -39,21 +41,26 @@ PROGRAM GEMMIE
 
 
     CALL INITTIMER
+    CALL GET_COMMAND_ARGUMENT(1, input_file)
+    input_data => PARSE_JSON(trim(input_file))
+    use_log=.FALSE.
+    IF (COMMAND_ARGUMENT_COUNT()>1) THEN
+        CALL GET_COMMAND_ARGUMENT(2, log_flag)
+        IF (TRIM(log_flag)=="-l" .OR. TRIM(log_flag)=="-L" ) use_log=.TRUE.
+    ENDIF
 #ifdef USE_MPI 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, .FALSE., me)
+    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, me)
 #else 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG,.FALSE.)
+    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log)
 #endif
 
     CALL LOGGER("GEMMIE VERSION:"//GEMMIE_VERSION)
 
-    CALL PRINT_BUILD_DATA(__TIME__//" "//__DATE__, &
+    CALL PRINT_BUILD_DATA(PROG_NAME, __TIME__//" "//__DATE__, &
         &COMPILER_VERSION(), &
         COMPILER_OPTIONS(), &
         trim(__FILE__))
 
-    CALL GET_COMMAND_ARGUMENT(1, input_file)
-    input_data => PARSE_JSON(trim(input_file))
 
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
     CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
