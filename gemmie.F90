@@ -112,7 +112,7 @@ PROGRAM GEMMIE
         PRINT*, "%LAT ADD NOT MATCH:",TC(5)%N-TC(6)%N, TC(5)%T-TC(6)%T
         PRINT*, "%LAT ADD MATCH:", TC(6)%N, TC(6)%T
     ENDIF
-    PRINT*, A2A_OP%IE_OP%mpi%me, "||", CHECK_ERR
+    PRINT*, "%", A2A_OP%IE_OP%mpi%me, "||", CHECK_ERR
 !#define dump_tensor
 
 #ifdef dump_tensor
@@ -124,9 +124,9 @@ PROGRAM GEMMIE
 !    CALL DUMP_TENSOR_COMPONENT(A2A_OP, 2, "G_2_OLD2.bin")
 !    CALL DUMP_TENSOR_COMPONENT(A2A_OP, 3, "G_3_OLD2.bin")
 #endif
-!    CALL LOGGER("MAALI")    
-!    CALL FINALIZE_GEMMIE()
-!    STOP
+    CALL LOGGER("MAALI")    
+    CALL FINALIZE_GEMMIE()
+    STOP
     !CALL PRINT_IE_FOR_CMP(A2A_OP)
 !    CALL PRINT_IE_FOR_CMP2(A2A_OP,1)
    ! CALL PRINT_IE_FOR_CMP2(A2A_OP,1)

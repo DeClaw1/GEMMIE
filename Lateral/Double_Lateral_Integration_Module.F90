@@ -374,7 +374,7 @@ CONTAINS
         G_E_NSYMM_SR=C_ZERO
 
         IF (Ntheta_s > Ntheta_r ) THEN
-            IF (Nphi>0 .OR. ABS(Ntheta_s-Ntheta_r)>1) THEN
+            IF (Nphi+ABS(Ntheta_s-Ntheta_r)>2) THEN
                 CALL START_TIMER(TC(7))
                 DO I2=1,Ng_r
                     DO I1=1,Ng_r
@@ -386,11 +386,10 @@ CONTAINS
                 ENDDO
                 CALL STOP_TIMER(TC(7))
                 CHECK_ERR(1)=MAX(CHECK_ERR(1),MAXVAL(ABS(RES(1:NN)/G_E_SYMM(:, PR_A2A_TT) -C_ONE)))
+                PRINT*, Nphi, Ntheta_s, Ntheta_r, RES(1:NN), G_E_SYMM(:, PR_A2A_TT) , &
+                    MAXVAL(ABS(RES(1:NN)/G_E_SYMM(:, PR_A2A_TT) -C_ONE))
                 CHECK_ERR(2)=MAX(CHECK_ERR(2),MAXVAL(ABS(RES(NN+1:2*NN)/G_E_SYMM(:, PR_A2A_PP) -C_ONE)))
-                IF (Nphi>0) THEN
-                    CHECK_ERR(3)=MAX(CHECK_ERR(3),MAXVAL(ABS(-RES(2*NN+1:3*NN)/G_E_SYMM(:, PR_A2A_TP) -C_ONE)))
-                !    PRINT*, Nphi, Ntheta_s, Ntheta_r, RES(2*NN+1:3*NN) , G_E_SYMM(:, PR_A2A_TP)
-                ENDIF
+                IF (Nphi>0) CHECK_ERR(3)=MAX(CHECK_ERR(3),MAXVAL(ABS(-RES(2*NN+1:3*NN)/G_E_SYMM(:, PR_A2A_TP) -C_ONE)))
 
                 CHECK_ERR(4)=MAX(CHECK_ERR(4),MAXVAL(ABS(RES(3*NN+1:4*NN)/G_E_SYMM(:, PR_A2A_RR) -C_ONE)))
                 CHECK_ERR(5)=MAX(CHECK_ERR(5),MAXVAL(ABS(-RES(4*NN+1:5*NN)/G_E_NSYMM_SR(:, PR_A2A_TR) -C_ONE)))

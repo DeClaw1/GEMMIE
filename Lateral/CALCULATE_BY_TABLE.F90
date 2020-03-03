@@ -609,7 +609,7 @@ CONTAINS
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP) , INTENT(IN) :: Q_delta_sin(:, :)
         REAL(DP) , INTENT(IN) :: Q_delta_sin2(:, :)
-        REAL(DP),INTENT(IN)::sin_delta_phi(2)
+        REAL(DP),INTENT(IN)::sin_delta_phi
         INTEGER,INTENT(IN)::Ktheta
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
@@ -645,17 +645,17 @@ CONTAINS
 
             a= Q_delta_sin2(:,It)+&
                 Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
-                sin_delta_phi(2)
+                sin_delta_phi
 
             a=SQRT(a)
 
             der_corr(:,1)=Q_delta_sin(:,It)/R_TWO+&
                 Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
-                sin_delta_phi(2)
+                sin_delta_phi
 
             der_corr(:,2)=-Q_delta_sin(:,It)/R_TWO+&
                 Q_Sin_Theta_r(:,It)*Q_Cos_Theta_s(:,It)*&
-                sin_delta_phi(2)
+                sin_delta_phi
 
 
             c(:,1)= - der_corr(:, 1)*TrigMult(:,It,1)*R_TWO
