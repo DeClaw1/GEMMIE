@@ -71,13 +71,13 @@ CONTAINS
 
    SUBROUTINE START_TIMER(TC)
         TYPE(TIMER_COUNTER), INTENT(INOUT) :: TC
-        TC%N=TC%N+1
-        TC%last_time=GetTime()
+!        TC%N=TC%N+1
+!        TC%last_time=GetTime()
     ENDSUBROUTINE
 
     SUBROUTINE STOP_TIMER(TC)
         TYPE(TIMER_COUNTER), INTENT(INOUT) :: TC
-        TC%T=TC%T+GetTime()-TC%last_time
-        TC%last_time=0
+!        TC%T=TC%T+GetTime()-TC%last_time
+!        TC%last_time=0
     ENDSUBROUTINE
 END MODULE 

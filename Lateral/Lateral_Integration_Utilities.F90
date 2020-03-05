@@ -36,9 +36,11 @@ IMPLICIT NONE
     TYPE NODES_WEIGHTS_PHI_TYPE
         INTEGER::Nphi=-1
         INTEGER::Ng_r,Ng_s
-        REAL(DP),ALLOCATABLE :: Phi(:,:) !Ng_s,0:Nphi
+        REAL(DP),ALLOCATABLE :: Phi(:,:) !Ng_s, 1:Nphi
+        REAL(DP),ALLOCATABLE :: Phi_r(:) !Ng_r, 1:Nphi
         REAL(DP),ALLOCATABLE :: Q_delta_sin2(:,:,:) !Ng_s,Ng_r, 1:Nphi
         REAL(DP),ALLOCATABLE :: Q_delta_sin(:,:,:) !Ng_s,Ng_r,  1:Nphi
+        REAL(DP),ALLOCATABLE :: Q_delta_cos(:,:,:) !Ng_s,Ng_r,  1:Nphi
         REAL(DP),ALLOCATABLE :: Ws(:) !Ng_s
         REAL(DP),ALLOCATABLE :: Wr(:) !Ng_r
         REAL(DP),ALLOCATABLE :: Wsr(:,:) 
@@ -172,26 +174,30 @@ CONTAINS
         RES%Ng_r=Ng_r
         RES%Ng_s=Ng_s
         ALLOCATE(RES%Phi(Ng_s,1:Nphi))
+        ALLOCATE(RES%Phi_r(Ng_r))
         ALLOCATE(RES%Q_delta_sin2(Ng_s,Ng_r, 1:Nphi))
         ALLOCATE(RES%Q_delta_sin(Ng_s,Ng_r, 1:Nphi))
+        ALLOCATE(RES%Q_delta_cos(Ng_s,Ng_r, 1:Nphi))
         ALLOCATE(RES%G_delta_sin2(2,Ng_r,1:Nphi))
         ALLOCATE(RES%G_delta_sin(2,Ng_r, 1:Nphi))
         ALLOCATE(RES%Ws(Ng_s),RES%Wr(Ng_r))
-        ALLOCATE(RES%Wsr(Ng_s, Ng_r))
 
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Phi_s,RES%Ws)
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Phi_r,RES%Wr)
-        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi, R_ZERO, dphi,&
-            & Phi_rs1, Phi_rs2,RES%Wsr)
-
+        IF (Ng_s == Ng_r) THEN
+            ALLOCATE(RES%Wsr(Ng_s, Ng_r))
+            CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi, R_ZERO, dphi,&
+                & Phi_rs1, Phi_rs2,RES%Wsr)
+        ENDIF
+        RES%Phi_r=Phi_r
         DO I=1, Nphi
             DO Ir=1, Ng_r
                 DO Is=1, Ng_s
                     RES%Phi(Is,I)=Phi_s(Is)+(I-1)*dphi
                     d1=Phi_r(Ir)-(Phi_s(Is)+(I-1)*dphi)
                     d2=SIN((d1/R_TWO))**2
-                    d1=SIN(d1)
-                    RES%Q_delta_sin(Is,Ir,I)=d1
+                    RES%Q_delta_sin(Is,Ir,I)=SIN(d1)
+                    RES%Q_delta_cos(Is,Ir,I)=COS(d1)
                     RES%Q_delta_sin2(Is,Ir,I)=d2
                 ENDDO
                 d1=Phi_r(Ir)+(I-1)*dphi

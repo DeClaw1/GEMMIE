@@ -201,6 +201,7 @@ ENDSUBROUTINE
             CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT,&
                 IE_OP%INT_GRID_LAT,&
+                IE_OP%INT_GRID_LAT2,&
                 IE_OP%GR_TABLE%TABLE,&
                 IE_OP%GR_TABLE%TF,IE_OP%mpi, &
                 A2A_OP%G_lin, A2A_OP%G_sq&

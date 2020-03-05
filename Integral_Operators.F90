@@ -28,6 +28,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
         TYPE(GRID_TRIGONOMETRY) :: GRID_LAT
         TYPE(INTEGRATION_NODES_GRID), ALLOCATABLE :: INT_GRID_LAT(:)
+        TYPE(INTEGRATION_NODES_GRID), ALLOCATABLE :: INT_GRID_LAT2(:)
 
         TYPE (GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
 
@@ -164,6 +165,7 @@ CONTAINS
 
         CALL LOGGER("ALLOCATE GRID_LAT")
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
+        ALLOCATE(IE_OP%INT_GRID_LAT2(N_q))
 
         CALL LOGGER("PREPARE WEIGHTS NODES")
         DO I=1, N_q
@@ -171,6 +173,13 @@ CONTAINS
                 &(Domain%dphi,Nphi, cpt%Nr(I), cpt%Nr(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
                 &(Domain%thetas, cpt%Ns(I),cpt%Ns(I))
+        ENDDO
+
+        DO I=1, N_q
+            IE_OP%INT_GRID_LAT2(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
+                &(Domain%dphi,Nphi, cpt%Ns(I), cpt%Nr(I))
+            IE_OP%INT_GRID_LAT2(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
+                &(Domain%thetas, cpt%Ns(I),cpt%Nr(I))
         ENDDO
          
         CALL LOGGER("FFT CALCULATOR")
