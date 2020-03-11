@@ -148,8 +148,9 @@ CONTAINS
         INTEGER(C_INT64_T) :: cells(TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(17*TF(RC_E_LP)%Nrr,TABLE%L_MAP%max_chunk_size)
         INTEGER :: shifts(0: mpi%comm_size)
-        INTEGER :: Iphi, Itheta_r, Itheta_s
+        INTEGER :: Iphi, Itheta_r, Itheta_s, III
         INTEGER :: I, J , KK, Ns1, Nr1,  I2, Ikind, K_chunk, L_chunk
+        III=0
         ASSOCIATE(Nr=>TF(RC_E_LP)%Nrr)
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
                 K_chunk=1
@@ -162,7 +163,7 @@ CONTAINS
                             Itheta_r, I2, J)
                         Ns1=INT_GRID(J)%WN_theta%Ng_s
                         Nr1=INT_GRID(J)%WN_phi%Ng_r
-
+                        CALL START_TIMER(TC(2))
                         tensor_elems(:, KK) = CALCULATE_G_COMPONENTS_SINGLE(&
                             &NR, TF,TABLE,Iphi-1,GRID%dphi,&
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
@@ -171,13 +172,13 @@ CONTAINS
                             Itheta_r-1, Itheta_s-1,&
                             INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
 
+                        CALL STOP_TIMER(TC(2))
 
                     ENDDO
                     CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &
                         & [0, Ikind], K_chunk, tensor_elems, shifts,  G_E_out, G_H_out)
                 ENDDO CHUNKS_N
             ENDDO
-
             K_chunk=1
             CHUNKS_A: DO WHILE (K_chunk>0)
                 CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
@@ -768,13 +769,19 @@ SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
         phi_r=dphi/R_TWO
+        CALL START_TIMER(TC(1))
+        IF (Nphi>0 .OR. theta_r>theta_s(2) .OR. theta_r<theta_s(1)) THEN
+            CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
+                theta_s, Ng_s, Ng_s, G_E, G_H) 
+        ELSE
+            CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
+                theta_s, Ng_s, Ng_s, G_E, G_H) 
+        ENDIF
 
-        CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
-            theta_s, Ng_s, Ng_s, G_E, G_H) 
-
+        CALL STOP_TIMER(TC(1))
         N_E=TF(RC_E_LP)%Nrr*(S2O_E_RR-S2O_E_TT+1)
         N_H=TF(RC_H_LP)%Nrr*(S2O_H_RP-S2O_H_TT+1)
-
+        
         RES(1:N_E)=RESHAPE(G_E,[N_E])
         RES(N_E+1:N_E+N_H)=RESHAPE(G_H,[N_H])
     ENDFUNCTION

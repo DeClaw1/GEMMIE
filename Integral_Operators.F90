@@ -193,11 +193,10 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ntables
         INTEGER, INTENT(IN) :: LEN_NR(Ntables)
         REAL(DP) :: s
-        INTEGER  :: tensor_type
         ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
             s=MINVAL(R_ONE-IE_OP%Domain%r(0:Nr-1)/Domain%r(1:Nr))
             IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s, IE_OP%Nterms,&
-                & IE_OP%mpi, Ntables, LEN_NR, IE_OP%TENSOR_TYPE)
+                & IE_OP%mpi, Ntables, LEN_NR)
             CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
         ENDASSOCIATE
 

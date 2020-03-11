@@ -210,10 +210,10 @@ ENDSUBROUTINE
 
 #ifdef test_fft
 #endif
-!            CALL CALC_FFT_A2A(A2A_OP)
+            CALL CALC_FFT_A2A(A2A_OP)
 !             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
 
-!            CALL LOGGER("FFT IS DONE")
+            CALL LOGGER("FFT IS DONE")
 #define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)

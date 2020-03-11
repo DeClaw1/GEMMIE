@@ -24,106 +24,16 @@ MODULE  CALCULATE_BY_TABLE
         MODULE PROCEDURE GET_POSITION_3
     ENDINTERFACE
 
-    INTERFACE FINALIZE_G_E_THETA_THETA
-        MODULE PROCEDURE FINALIZE_G_E_THETA_THETA_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_THETA_THETA_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_THETA_THETA_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_THETA_PHI
-        MODULE PROCEDURE FINALIZE_G_E_THETA_PHI_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_THETA_PHI_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_THETA_PHI_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_PHI_THETA
-        MODULE PROCEDURE FINALIZE_G_E_PHI_THETA_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_PHI_THETA_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_PHI_THETA_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_PHI_PHI
-        MODULE PROCEDURE FINALIZE_G_E_PHI_PHI_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_PHI_PHI_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_PHI_PHI_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_H_THETA_THETA
-        MODULE PROCEDURE FINALIZE_G_H_THETA_THETA_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_THETA_THETA_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_H_THETA_PHI
-        MODULE PROCEDURE FINALIZE_G_H_THETA_PHI_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_THETA_PHI_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_H_PHI_THETA
-        MODULE PROCEDURE FINALIZE_G_H_PHI_THETA_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_PHI_THETA_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_H_PHI_PHI
-        MODULE PROCEDURE FINALIZE_G_H_PHI_PHI_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_PHI_PHI_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_THETA_R
-        MODULE PROCEDURE FINALIZE_G_E_THETA_R_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_THETA_R_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_THETA_R_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_PHI_R
-        MODULE PROCEDURE FINALIZE_G_E_PHI_R_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_PHI_R_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_PHI_R_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_R_THETA
-        MODULE PROCEDURE FINALIZE_G_E_R_THETA_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_R_THETA_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_R_THETA_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_R_PHI
-        MODULE PROCEDURE FINALIZE_G_E_R_PHI_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_R_PHI_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_R_PHI_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_E_R_R
-        MODULE PROCEDURE FINALIZE_G_E_R_R_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_E_R_R_MANY_SRC2
-        MODULE PROCEDURE FINALIZE_G_E_R_R_MANY_RECVS
-    ENDINTERFACE
-
-
-    INTERFACE FINALIZE_G_H_THETA_R
-        MODULE PROCEDURE FINALIZE_G_H_THETA_R_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_THETA_R_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_H_PHI_R
-        MODULE PROCEDURE FINALIZE_G_H_PHI_R_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_PHI_R_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_H_R_THETA
-        MODULE PROCEDURE FINALIZE_G_H_R_THETA_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_R_THETA_MANY_RECVS
-    ENDINTERFACE
-
-    INTERFACE FINALIZE_G_H_R_PHI
-        MODULE PROCEDURE FINALIZE_G_H_R_PHI_MANY_SRC
-        MODULE PROCEDURE FINALIZE_G_H_R_PHI_MANY_RECVS
-    ENDINTERFACE
-
+    INCLUDE 'include/Lateral/S2O_INTERFACES_CACHED_INC.F90'
+    INCLUDE 'include/Lateral/S2O_INTERFACES_NOT_CACHED_INC.F90'
+    INCLUDE 'include/Lateral/S2O_INTERFACES_SITE_TO_SITE_INC.F90'
+    
     REAL(DP), PUBLIC, PROTECTED ::min_x(6)=10
 
     REAL(DP), PUBLIC, PROTECTED :: timer(10)=0
     INTEGER, PUBLIC, PROTECTED :: N_FUNC=0
 
+    TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TA(2)
 
     PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION      
     PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE
@@ -1084,10 +994,57 @@ CONTAINS
         G_H=C_ZERO
         W=W*SIN(Theta)
         Nr=FT(RC_E_LP)%Nrr
+!        PRINT*, Ktheta, Kphi
         DO Iphi_s=1, Kphi
 
             CALL GET_EH_FIELDS_FROM_MANY_SRC(FT, TABLE,  phi_r, theta_r, Phi(:,Iphi_s),&
-                Theta(:,Iphi_s), E, H)
+                Theta(1,Iphi_s), E, H)
+            DO Icmp=S2O_E_TT, S2O_E_RR
+                DO Ir=1, Nr
+                    G_E(Ir,Icmp)=G_E(Ir, Icmp)+SUM(E(:, Ir, Icmp)*W(:, Iphi_s))
+                ENDDO
+            ENDDO
+            DO Icmp=S2O_H_TT, S2O_H_RP
+                DO Ir=1, Nr
+                    G_H(Ir,Icmp)=G_H(Ir, Icmp)+SUM(H(:, Ir, Icmp)*W(:, Iphi_s))
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(FT, TABLE, phi_r, theta_r, phi_s,&
+            theta_s, Kphi, Ktheta, G_E, G_H) 
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN) :: phi_r,theta_r
+        REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
+        INTEGER,INTENT(IN)  :: Kphi, Ktheta
+        COMPLEX(DP), INTENT(OUT) :: G_E(FT(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR ),&
+            G_H(FT(RC_H_LP)%Nrr, S2O_H_TT:S2O_H_RP)
+        REAL(DP)::Phi(Ktheta,Kphi), W(Ktheta,Kphi), Theta(Ktheta,Kphi)
+
+        INTEGER :: Iphi_s,  Ir, Icmp, Nr
+        COMPLEX(DP) :: E(Ktheta,FT(RC_E_LP)%Nrr,  DIPOLE_E_TT:DIPOLE_E_RR),&
+            H(Ktheta,FT(RC_H_LP)%Nrr, DIPOLE_H_TT:DIPOLE_H_RP)
+
+
+        IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
+            CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
+                phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
+        ELSE
+            CALL GET_GAUSS_WEIGHTS_NODES(&
+                &phi_s(1),phi_s(2),&
+                &theta_s(1),theta_s(2),Phi,Theta,W)
+        ENDIF
+        G_E=C_ZERO
+        G_H=C_ZERO
+        W=W*SIN(Theta)
+        Nr=FT(RC_E_LP)%Nrr
+!        PRINT*, Ktheta, Kphi
+        DO Iphi_s=1, Kphi
+
+            CALL GET_EH_FIELDS_FROM_MANY_SRC(FT, TABLE,  phi_r, theta_r, Phi(:,Iphi_s),&
+                Theta(1,Iphi_s), E, H)
             DO Icmp=S2O_E_TT, S2O_E_RR
                 DO Ir=1, Nr
                     G_E(Ir,Icmp)=G_E(Ir, Icmp)+SUM(E(:, Ir, Icmp)*W(:, Iphi_s))
@@ -1106,7 +1063,7 @@ CONTAINS
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s
         COMPLEX(DP), INTENT(OUT) :: E(1:SIZE(phi_s),FT(RC_E_LP)%Nrr, DIPOLE_E_TT:DIPOLE_E_RR),&
             H(1:SIZE(phi_s),FT(RC_H_LP)%Nrr, DIPOLE_H_TT:DIPOLE_H_RP)
         REAL(DP)::a(SIZE(phi_s))
@@ -1116,10 +1073,11 @@ CONTAINS
         COMPLEX(DP) :: DER_F_H(SIZE(phi_s), FT(RC_E_LP)%Nrr,  RC_H_LR:RC_H_RL)
         COMPLEX(DP) :: DER12_F_E(SIZE(phi_s), FT(RC_E_LP)%Nrr, 2, RC_E_LP:RC_E_LT)
         COMPLEX(DP) :: DER12_F_H(SIZE(phi_s), FT(RC_E_LP)%Nrr, 2, RC_H_LP:RC_H_LT)
-
+        CALL START_TIMER(TA(1))
         a=GET_ANGLE_SIN_HALF(theta_r,theta_s, phi_r, phi_s)
 
         II=GET_INTERVAL_INDEX_NEW(a,TABLE)
+
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E(FT(RC_E_LP:RC_E_RR), II, a, DER12_F_E, DER_F_E, F_RR)
         CALL FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &
@@ -1128,6 +1086,7 @@ CONTAINS
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_H(FT(RC_H_LP:RC_H_RL), II, a, DER12_F_H, DER_F_H)
         CALL FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             DER_F_H, DER12_F_H, H)
+        CALL STOP_TIMER(TA(1))
     ENDSUBROUTINE
 
     SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE, Kphi,&
@@ -1307,7 +1266,7 @@ CONTAINS
     SUBROUTINE FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             F_RR, DER_F_E, DER12_F_E, E)
         REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s
         COMPLEX(DP), INTENT(IN) :: F_RR(:,:)
         COMPLEX(DP), INTENT(IN)  :: DER_F_E(1:, 1:,  RC_E_LR:)
         COMPLEX(DP), INTENT(IN)  :: DER12_F_E(1:,1:, 1:, RC_E_LP:)
@@ -1338,7 +1297,7 @@ CONTAINS
     SUBROUTINE FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             DER_F_H, DER12_F_H, H)
         REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s
         COMPLEX(DP), INTENT(IN)  :: DER_F_H(1:, 1:,  RC_H_LR:)
         COMPLEX(DP), INTENT(IN)  :: DER12_F_H(1:,1:, 1:, RC_H_LP:)
         COMPLEX(DP), INTENT(OUT) :: H(:,:, DIPOLE_H_TT:)
@@ -1363,414 +1322,14 @@ CONTAINS
             theta_s, DER_F_H(:,:,RC_H_RL))
     ENDSUBROUTINE
     !--------------------  MANY SOURCES ----------------------------------------!
-#ifdef not_inc
-    !----------------------  LATERAL COMPONENTS --------------------------------!
-    FUNCTION FINALIZE_G_E_THETA_THETA_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_TT)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_TT(SIZE(phi_s), SIZE(DER12_F_E,2))
-        INTEGER :: I, Ir 
-        DO Ir=1,SIZE(DER12_F_E,2) 
-            DO I=1, SIZE(phi_s) 
-                G_E_TT(I,Ir) = (-DER12_F_E(I,Ir,2,RC_E_LP)*cos(theta_s(I))**2*cos&
-                    &(phi_r-phi_s(I))*sin(theta_r)**2)+DER12_F_E(I,Ir,2,RC_E_LP)*cos(t&
-                    &heta_s(I))*sin(theta_s(I))*cos(phi_r-phi_s(I))**2*cos(theta_r)*si&
-                    &n(theta_r)+DER12_F_E(I,Ir,2,RC_E_LP)*cos(theta_s(I))*sin(theta_s(&
-                    &I))*cos(theta_r)*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(theta&
-                    &_s(I))*sin(phi_r-phi_s(I))**2*sin(theta_r)+DER12_F_E(I,Ir,1,RC_E_&
-                    &LP)*sin(theta_s(I))*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LP)*sin(th&
-                    &eta_s(I))**2*cos(phi_r-phi_s(I))*cos(theta_r)**2+DER12_F_E(I,Ir,1&
-                    &,RC_E_LP)*cos(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)+DER12_&
-                    &F_E(I,Ir,1,RC_E_LT)*cos(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_THETA_PHI_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_TP)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_TP(SIZE(phi_s), SIZE(DER12_F_E,2))
-        INTEGER :: I, Ir 
-        DO Ir=1,SIZE(DER12_F_E,2) 
-            DO I=1, SIZE(phi_s) 
-                G_E_TP(I,Ir) = (-DER12_F_E(I,Ir,2,RC_E_LP)*cos(theta_s(I))*sin(ph&
-                    &i_r-phi_s(I))*sin(theta_r)**2)+DER12_F_E(I,Ir,2,RC_E_LP)*sin(thet&
-                    &a_s(I))*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*cos(theta_r)*sin(&
-                    &theta_r)+DER12_F_E(I,Ir,2,RC_E_LT)*cos(theta_s(I))*sin(theta_s(I)&
-                    &)*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*sin(theta_r)-DER12_F_E(&
-                    &I,Ir,2,RC_E_LT)*sin(theta_s(I))**2*sin(phi_r-phi_s(I))*cos(theta_&
-                    &r)+DER12_F_E(I,Ir,1,RC_E_LP)*sin(phi_r-phi_s(I))*cos(theta_r)+DER&
-                    &12_F_E(I,Ir,1,RC_E_LT)*cos(theta_s(I))*sin(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_PHI_THETA_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_PT)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_PT(SIZE(phi_s), SIZE(DER12_F_E,2))
-        INTEGER :: I, Ir 
-        DO Ir=1,SIZE(DER12_F_E,2) 
-            DO I=1, SIZE(phi_s) 
-                G_E_PT(I,Ir) = DER12_F_E(I,Ir,2,RC_E_LT)*cos(theta_s(I))*sin(phi_&
-                    &r-phi_s(I))*sin(theta_r)**2-DER12_F_E(I,Ir,2,RC_E_LT)*sin(theta_s&
-                    &(I))*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*cos(theta_r)*sin(the&
-                    &ta_r)-DER12_F_E(I,Ir,2,RC_E_LP)*cos(theta_s(I))*sin(theta_s(I))*c&
-                    &os(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*sin(theta_r)+DER12_F_E(I,I&
-                    &r,2,RC_E_LP)*sin(theta_s(I))**2*sin(phi_r-phi_s(I))*cos(theta_r)-&
-                    &DER12_F_E(I,Ir,1,RC_E_LT)*sin(phi_r-phi_s(I))*cos(theta_r)-DER12_&
-                    &F_E(I,Ir,1,RC_E_LP)*cos(theta_s(I))*sin(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_PHI_PHI_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_PP)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_PP(SIZE(phi_s), SIZE(DER12_F_E,2))
-        INTEGER :: I, Ir 
-        DO Ir=1,SIZE(DER12_F_E,2) 
-            DO I=1, SIZE(phi_s) 
-                G_E_PP(I,Ir) = (-DER12_F_E(I,Ir,2,RC_E_LT)*cos(theta_s(I))**2*cos&
-                    &(phi_r-phi_s(I))*sin(theta_r)**2)+DER12_F_E(I,Ir,2,RC_E_LT)*cos(t&
-                    &heta_s(I))*sin(theta_s(I))*cos(phi_r-phi_s(I))**2*cos(theta_r)*si&
-                    &n(theta_r)+DER12_F_E(I,Ir,2,RC_E_LT)*cos(theta_s(I))*sin(theta_s(&
-                    &I))*cos(theta_r)*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LP)*sin(theta&
-                    &_s(I))*sin(phi_r-phi_s(I))**2*sin(theta_r)+DER12_F_E(I,Ir,1,RC_E_&
-                    &LT)*sin(theta_s(I))*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(th&
-                    &eta_s(I))**2*cos(phi_r-phi_s(I))*cos(theta_r)**2+DER12_F_E(I,Ir,1&
-                    &,RC_E_LT)*cos(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)+DER12_&
-                    &F_E(I,Ir,1,RC_E_LP)*cos(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_THETA_THETA_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_TT)
-        REAL(DP),INTENT(IN) :: phi_r, theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_TT(SIZE(phi_s), SIZE(DER12_F_H,2))
-        INTEGER :: I, Ir 
-        DO Ir=1, SIZE(DER12_F_H,2) 
-            DO I=1, SIZE(phi_s) 
-                G_H_TT(I,Ir) = DER12_F_H(I,Ir,2,RC_H_LT)*cos(theta_s(I))*sin(phi_&
-                    &r-phi_s(I))*sin(theta_r)**2-DER12_F_H(I,Ir,2,RC_H_LT)*sin(theta_s&
-                    &(I))*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*cos(theta_r)*sin(the&
-                    &ta_r)-DER12_F_H(I,Ir,2,RC_H_LP)*cos(theta_s(I))*sin(theta_s(I))*c&
-                    &os(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*sin(theta_r)+DER12_F_H(I,I&
-                    &r,2,RC_H_LP)*sin(theta_s(I))**2*sin(phi_r-phi_s(I))*cos(theta_r)-&
-                    &DER12_F_H(I,Ir,1,RC_H_LT)*sin(phi_r-phi_s(I))*cos(theta_r)-DER12_&
-                    &F_H(I,Ir,1,RC_H_LP)*cos(theta_s(I))*sin(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_THETA_PHI_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_TP)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_TP(SIZE(phi_s), SIZE(DER12_F_H,2))
-        INTEGER :: I, Ir 
-        DO Ir=1, SIZE(DER12_F_H,2) 
-            DO I=1, SIZE(phi_s) 
-                G_H_TP(I,Ir) = (-DER12_F_H(I,Ir,2,RC_H_LT)*cos(theta_s(I))**2*cos&
-                    &(phi_r-phi_s(I))*sin(theta_r)**2)+DER12_F_H(I,Ir,2,RC_H_LT)*cos(t&
-                    &heta_s(I))*sin(theta_s(I))*cos(phi_r-phi_s(I))**2*cos(theta_r)*si&
-                    &n(theta_r)+DER12_F_H(I,Ir,2,RC_H_LT)*cos(theta_s(I))*sin(theta_s(&
-                    &I))*cos(theta_r)*sin(theta_r)+DER12_F_H(I,Ir,2,RC_H_LP)*sin(theta&
-                    &_s(I))*sin(phi_r-phi_s(I))**2*sin(theta_r)+DER12_F_H(I,Ir,1,RC_H_&
-                    &LT)*sin(theta_s(I))*sin(theta_r)-DER12_F_H(I,Ir,2,RC_H_LT)*sin(th&
-                    &eta_s(I))**2*cos(phi_r-phi_s(I))*cos(theta_r)**2+DER12_F_H(I,Ir,1&
-                    &,RC_H_LT)*cos(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)-DER12_&
-                    &F_H(I,Ir,1,RC_H_LP)*cos(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_PHI_THETA_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_PT)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_PT(SIZE(phi_s), SIZE(DER12_F_H,2))
-        INTEGER :: I, Ir 
-        DO Ir=1, SIZE(DER12_F_H, 2) 
-            DO I=1, SIZE(phi_s) 
-                G_H_PT(I,Ir) = DER12_F_H(I,Ir,2,RC_H_LP)*cos(theta_s(I))**2*cos(p&
-                    &hi_r-phi_s(I))*sin(theta_r)**2-DER12_F_H(I,Ir,2,RC_H_LP)*cos(thet&
-                    &a_s(I))*sin(theta_s(I))*cos(phi_r-phi_s(I))**2*cos(theta_r)*sin(t&
-                    &heta_r)-DER12_F_H(I,Ir,2,RC_H_LP)*cos(theta_s(I))*sin(theta_s(I))&
-                    &*cos(theta_r)*sin(theta_r)+DER12_F_H(I,Ir,2,RC_H_LT)*sin(theta_s(&
-                    &I))*sin(phi_r-phi_s(I))**2*sin(theta_r)-DER12_F_H(I,Ir,1,RC_H_LP)&
-                    &*sin(theta_s(I))*sin(theta_r)+DER12_F_H(I,Ir,2,RC_H_LP)*sin(theta&
-                    &_s(I))**2*cos(phi_r-phi_s(I))*cos(theta_r)**2-DER12_F_H(I,Ir,1,RC&
-                    &_H_LP)*cos(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)-DER12_F_H&
-                    &(I,Ir,1,RC_H_LT)*cos(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_PHI_PHI_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_PP)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_PP(SIZE(phi_s), SIZE(DER12_F_H,2))
-        INTEGER :: I, Ir 
-        DO Ir=1, SIZE(DER12_F_H, 2) 
-            DO I=1, SIZE(phi_s) 
-                G_H_PP(I,Ir) = DER12_F_H(I,Ir,2,RC_H_LP)*cos(theta_s(I))*sin(phi_&
-                    &r-phi_s(I))*sin(theta_r)**2-DER12_F_H(I,Ir,2,RC_H_LP)*sin(theta_s&
-                    &(I))*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*cos(theta_r)*sin(the&
-                    &ta_r)-DER12_F_H(I,Ir,2,RC_H_LT)*cos(theta_s(I))*sin(theta_s(I))*c&
-                    &os(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*sin(theta_r)+DER12_F_H(I,I&
-                    &r,2,RC_H_LT)*sin(theta_s(I))**2*sin(phi_r-phi_s(I))*cos(theta_r)-&
-                    &DER12_F_H(I,Ir,1,RC_H_LP)*sin(phi_r-phi_s(I))*cos(theta_r)-DER12_&
-                    &F_H(I,Ir,1,RC_H_LT)*cos(theta_s(I))*sin(phi_r-phi_s(I))
-            ENDDO 
-        ENDDO 
-
-    ENDFUNCTION
+    INCLUDE "include/Lateral/S2O_E_CACHED_INC.F90"
+    INCLUDE "include/Lateral/S2O_E_NOT_CACHED_INC.F90"
+    INCLUDE "include/Lateral/S2O_E_SITE_TO_SITE_INC.F90"
+    INCLUDE "include/Lateral/S2O_H_CACHED_INC.F90"
+    INCLUDE "include/Lateral/S2O_H_NOT_CACHED_INC.F90"
+    INCLUDE "include/Lateral/S2O_H_SITE_TO_SITE_INC.F90"
     !---------------------------------------------------------------------------------!
-    !----------------------  RADIAL COMPONENTS --------------------------------!
-    FUNCTION FINALIZE_G_E_THETA_R_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_TR)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:, :)
-        COMPLEX(DP) :: G_E_TR(SIZE(phi_s), SIZE(DER_E_LP,2))
-        G_E_TR=C_ZERO
-    ENDFUNCTION
 
-    FUNCTION FINALIZE_G_E_R_THETA_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_RT)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:, :)
-        COMPLEX(DP) :: G_E_RT(SIZE(phi_s), SIZE(DER_E_LP,2))
-        G_E_RT=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_PHI_R_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_PR)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:, :)
-        COMPLEX(DP) :: G_E_PR(SIZE(phi_s), SIZE(DER_E_LP,2))
-        G_E_PR=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_R_PHI_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_RP)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:,  :)
-        COMPLEX(DP) :: G_E_RP(SIZE(phi_s), SIZE(DER_E_LP,2))
-        G_E_RP=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_R_R_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, F_RR) RESULT( G_E_RR)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: F_RR(:, :)
-        COMPLEX(DP) :: G_E_RR(SIZE(phi_s), SIZE(F_RR,2))
-        G_E_RR=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_THETA_R_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LP) RESULT( G_H_TR)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_H_LP(:, :)
-        COMPLEX(DP) :: G_H_TR(SIZE(phi_s), SIZE(DER_H_LP,2))
-        G_H_TR=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_R_THETA_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LT) RESULT( G_H_RT)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_H_LT(:, :)
-        COMPLEX(DP) :: G_H_RT(SIZE(phi_s), SIZE(DER_H_LT,2))
-        G_H_RT=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_PHI_R_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LP) RESULT( G_H_PR)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_H_LP(:, :)
-        COMPLEX(DP) :: G_H_PR(SIZE(phi_s), SIZE(DER_H_LP,2))
-        G_H_PR=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_R_PHI_MANY_SRC(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LT) RESULT( G_H_RP)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN) :: DER_H_LT(:,  :)
-        COMPLEX(DP) :: G_H_RP(SIZE(phi_s), SIZE(DER_H_LT,2))
-        G_H_RP=C_ZERO
-    ENDFUNCTION
-#endif
-    INCLUDE "include/Lateral/S2O_E_INC.F90"
-    INCLUDE "include/Lateral/S2O_E_INC2.F90"
-    INCLUDE "include/Lateral/S2O_H_INC.F90"
-    !---------------------------------------------------------------------------------!
-    !----------------------- MANY RECVS ----------------------------------------------!
-    FUNCTION FINALIZE_G_E_THETA_THETA_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_TT)
-        REAL(DP),INTENT(IN) :: phi_r(:), theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s, theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_TT(SIZE(phi_r), SIZE(DER12_F_E,2))
-        G_E_TT=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_THETA_PHI_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_TP)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_TP(SIZE(phi_r), SIZE(DER12_F_E,2))
-        G_E_TP=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_PHI_THETA_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_PT)
-        REAL(DP),INTENT(IN) :: phi_r(:), theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_PT(SIZE(phi_r), SIZE(DER12_F_E,2))
-        G_E_PT=C_ZERO
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_PHI_PHI_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_E) RESULT( G_E_PP)
-        REAL(DP),INTENT(IN) :: phi_r(:), theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_E(:, :, :, RC_E_LP:)
-        COMPLEX(DP) :: G_E_PP(SIZE(phi_r), SIZE(DER12_F_E,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_THETA_THETA_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_TT)
-        REAL(DP),INTENT(IN) :: phi_r(:), theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s, theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_TT(SIZE(phi_r), SIZE(DER12_F_H,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_THETA_PHI_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_TP)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_TP(SIZE(phi_r), SIZE(DER12_F_H,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_PHI_THETA_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_PT)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_PT(SIZE(phi_r), SIZE(DER12_F_H,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_PHI_PHI_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER12_F_H) RESULT( G_H_PP)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:)
-        COMPLEX(DP) :: G_H_PP(SIZE(phi_r), SIZE(DER12_F_H,2))
-    ENDFUNCTION
-    !---------------------------------------------------------------------------------!
-    !----------------------  RADIAL COMPONENTS --------------------------------!
-    FUNCTION FINALIZE_G_E_THETA_R_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_TR)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:, :)
-        COMPLEX(DP) :: G_E_TR(SIZE(phi_r), SIZE(DER_E_LP,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_R_THETA_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_RT)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:, :)
-        COMPLEX(DP) :: G_E_RT(SIZE(phi_r), SIZE(DER_E_LP,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_PHI_R_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_PR)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:, :)
-        COMPLEX(DP) :: G_E_PR(SIZE(phi_r), SIZE(DER_E_LP,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_R_PHI_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_E_LP) RESULT( G_E_RP)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_E_LP(:,  :)
-        COMPLEX(DP) :: G_E_RP(SIZE(phi_r), SIZE(DER_E_LP,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_E_R_R_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, F_RR) RESULT( G_E_RR)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: F_RR(:, :)
-        COMPLEX(DP) :: G_E_RR(SIZE(phi_r), SIZE(F_RR,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_THETA_R_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LP) RESULT( G_H_TR)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s,theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_H_LP(:, :)
-        COMPLEX(DP) :: G_H_TR(SIZE(phi_r), SIZE(DER_H_LP,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_R_THETA_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LT) RESULT( G_H_RT)
-        REAL(DP),INTENT(IN) :: phi_r(:), theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s, theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_H_LT(:, :)
-        COMPLEX(DP) :: G_H_RT(SIZE(phi_r), SIZE(DER_H_LT,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_PHI_R_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LP) RESULT( G_H_PR)
-        REAL(DP),INTENT(IN) :: phi_r(:),theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s, theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_H_LP(:, :)
-        COMPLEX(DP) :: G_H_PR(SIZE(phi_r), SIZE(DER_H_LP,2))
-    ENDFUNCTION
-
-    FUNCTION FINALIZE_G_H_R_PHI_MANY_RECVS(phi_r, theta_r, phi_s, &
-            theta_s, DER_H_LT) RESULT( G_H_RP)
-        REAL(DP),INTENT(IN) :: phi_r(:), theta_r(:)
-        REAL(DP),INTENT(IN) :: phi_s, theta_s
-        COMPLEX(DP), INTENT(IN) :: DER_H_LT(:,  :)
-        COMPLEX(DP) :: G_H_RP(SIZE(phi_r), SIZE(DER_H_LT,2))
-    ENDFUNCTION
-
-    !---------------------------------------------------------------------------------!
 
     PURE FUNCTION GET_POSITION_3(x,TABLE) RESULT(RES)
         REAL(DP),INTENT(IN)::x(:)

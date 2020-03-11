@@ -151,7 +151,7 @@ CONTAINS
         REAL(DP):: M(2) 
         INTEGER:: N_num_group(1:6) 
         N_num_group = 0
-
+    
         IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
             ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2, &
                 GRID%Nphi_loc(1):GRID%Nphi_loc(2)))

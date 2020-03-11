@@ -63,8 +63,8 @@
     }
     ,
     "Recievers":{
-        "Thetas": [89.5],
-        "Depths": [1000]
+        "Thetas": [0.5, 89.5],
+        "Depths": [0]
     },
     "FGMRES":{
         "OuterBufferSize": 50,
