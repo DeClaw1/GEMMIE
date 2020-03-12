@@ -43,14 +43,13 @@ FUNCTION  FINALIZE_G_H_PHI_THETA_MANY_SRC_ALONG_PHI_SITE_TO_SITE &
  REAL(DP),INTENT(IN) :: phi_s, theta_s 
 COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, RC_H_LP:) 
 COMPLEX(DP) :: G_H_PT 
-G_H_PT = sin(theta_s)*((DER12_F_H(2,RC_H_LT)*sin(phi_s-phi_r)**2*&
-&sin(theta_r)**2-DER12_F_H(2,RC_H_LP)*cos(phi_s-phi_r)*cos(theta_r&
-&)**2)*sin(theta_s)+(DER12_F_H(2,RC_H_LP)*cos(phi_s-phi_r)**2+DER1&
-&2_F_H(2,RC_H_LP))*cos(theta_r)*sin(theta_r)*cos(theta_s)+(DER12_F&
-&_H(1,RC_H_LP)-DER12_F_H(1,RC_H_LT)*cos(phi_s-phi_r))*sin(theta_r)&
-&)+cos(theta_s)*(DER12_F_H(1,RC_H_LP)*cos(phi_s-phi_r)*cos(theta_r&
-&)-DER12_F_H(2,RC_H_LP)*cos(phi_s-phi_r)*sin(theta_r)**2*cos(theta&
-&_s))
+G_H_PT = sin(theta_s)*((-DER12_F_H(2,RC_H_LP)*cos(phi_s-phi_r)*co&
+&s(theta_r)**2*sin(theta_s))+(DER12_F_H(2,RC_H_LP)*cos(phi_s-phi_r&
+&)**2+DER12_F_H(2,RC_H_LP))*cos(theta_r)*sin(theta_r)*cos(theta_s)&
+&+(DER12_F_H(2,RC_H_LT)*sin(phi_s-phi_r)**2+DER12_F_H(1,RC_H_LP))*&
+&sin(theta_r))+cos(theta_s)*(DER12_F_H(1,RC_H_LP)*cos(phi_s-phi_r)&
+&*cos(theta_r)-DER12_F_H(2,RC_H_LP)*cos(phi_s-phi_r)*sin(theta_r)*&
+&*2*cos(theta_s))-DER12_F_H(1,RC_H_LT)*cos(phi_s-phi_r)
 ENDFUNCTION 
 
 FUNCTION  FINALIZE_G_H_PHI_PHI_MANY_SRC_ALONG_PHI_SITE_TO_SITE & 

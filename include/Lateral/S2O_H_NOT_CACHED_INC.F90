@@ -63,15 +63,14 @@ COMPLEX(DP) :: G_H_PT(SIZE(DER12_F_H,1), SIZE(DER12_F_H,2))
 INTEGER :: I, Ir 
 DO Ir=1, SIZE(DER12_F_H,2) 
     DO I=1,  SIZE(DER12_F_H,1) 
-G_H_PT(I,Ir) = sin(theta_s)*((DER12_F_H(I,Ir,2,RC_H_LT)*sin(phi_r&
-&-phi_s(I))**2*sin(theta_r)**2-DER12_F_H(I,Ir,2,RC_H_LP)*cos(phi_r&
-&-phi_s(I))*cos(theta_r)**2)*sin(theta_s)+(DER12_F_H(I,Ir,2,RC_H_L&
-&P)*cos(phi_r-phi_s(I))**2+DER12_F_H(I,Ir,2,RC_H_LP))*cos(theta_r)&
-&*sin(theta_r)*cos(theta_s)+(DER12_F_H(I,Ir,1,RC_H_LP)-DER12_F_H(I&
-&,Ir,1,RC_H_LT)*cos(phi_r-phi_s(I)))*sin(theta_r))+cos(theta_s)*(D&
-&ER12_F_H(I,Ir,1,RC_H_LP)*cos(phi_r-phi_s(I))*cos(theta_r)-DER12_F&
-&_H(I,Ir,2,RC_H_LP)*cos(phi_r-phi_s(I))*sin(theta_r)**2*cos(theta_&
-&s))
+G_H_PT(I,Ir) = sin(theta_s)*((-DER12_F_H(I,Ir,2,RC_H_LP)*cos(phi_&
+&r-phi_s(I))*cos(theta_r)**2*sin(theta_s))+(DER12_F_H(I,Ir,2,RC_H_&
+&LP)*cos(phi_r-phi_s(I))**2+DER12_F_H(I,Ir,2,RC_H_LP))*cos(theta_r&
+&)*sin(theta_r)*cos(theta_s)+(DER12_F_H(I,Ir,2,RC_H_LT)*sin(phi_r-&
+&phi_s(I))**2+DER12_F_H(I,Ir,1,RC_H_LP))*sin(theta_r))+cos(theta_s&
+&)*(DER12_F_H(I,Ir,1,RC_H_LP)*cos(phi_r-phi_s(I))*cos(theta_r)-DER&
+&12_F_H(I,Ir,2,RC_H_LP)*cos(phi_r-phi_s(I))*sin(theta_r)**2*cos(th&
+&eta_s))-DER12_F_H(I,Ir,1,RC_H_LT)*cos(phi_r-phi_s(I))
 ENDDO 
 ENDDO 
 ENDFUNCTION 
