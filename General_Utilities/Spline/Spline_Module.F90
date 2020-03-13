@@ -50,25 +50,26 @@ CONTAINS
         INTEGER ::N, I, J, L1
         N=SIZE(F,2)
         SELECT CASE(L)
-             CASE(-5)
-                CALL CREATE_APPROX_SPLINE_5_4_1(X, N, F, TMP)
-             CASE(2)
-                CALL CREATE_APPROX_SPLINE_2_1_1(X, N, F, TMP)
-             CASE(3)
-                CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV2(X, N, F, TMP)
-             CASE(5)
-                CALL CREATE_APPROX_SPLINE_5_4_3(X, N, F, TMP)
-            CASE DEFAULT
-                STOP 10
+        CASE(-5)
+            CALL CREATE_APPROX_SPLINE_5_4_1(X, N, F, TMP)
+        CASE(2)
+            CALL CREATE_APPROX_SPLINE_2_1_1(X, N, F, TMP)
+        CASE(3)
+            !CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV2(X, N, F, TMP)
+            CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV(X, N, F, TMP)
+        CASE(5)
+            CALL CREATE_APPROX_SPLINE_5_4_3(X, N, F, TMP)
+        CASE DEFAULT
+            STOP 10
         ENDSELECT
         L1=ABS(L)
         DO I=1,N
-                F(L1+1:,I)=C_ZERO
+            F(L1+1:,I)=C_ZERO
         ENDDO
         DO I=1,N
-                DO J=0, L1
+            DO J=0, L1
                 F(J,I)=TMP(J,I)
-                ENDDO
+            ENDDO
         ENDDO
     ENDSUBROUTINE  
 
@@ -178,7 +179,7 @@ CONTAINS
             w=R_ONE
             DO J=1, L-2
                 B(2*I+1)=B(2*I+1)+(w*F(J,I+1)*g-F(J,I))*&
-                        J*(J+1)/R_TWO
+                    J*(J+1)/R_TWO
                 w=-w
             ENDDO
 
@@ -207,11 +208,11 @@ CONTAINS
         A=C_ZERO
         AB=C_ZERO
         B=C_ZERO
-        
+
         M=P_max+S_max+1
-        
+
         N2=SIZE(B)
-        
+
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
         INCLUDE 'inv_spline_main_3_2_0.inc'
@@ -220,7 +221,7 @@ CONTAINS
         INCLUDE 'inv_spline_cont_3_2_0.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        
+
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
@@ -249,11 +250,11 @@ CONTAINS
         A=C_ZERO
         AB=C_ZERO
         B=C_ZERO
-        
+
         M=P_max+S_max+1
-        
+
         N2=SIZE(B)
-        
+
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
         INCLUDE 'inv_spline_main_3_2_1.inc'
@@ -261,7 +262,7 @@ CONTAINS
 
         INCLUDE 'inv_spline_cont_3_2_1.inc'
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        
+
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
@@ -289,11 +290,13 @@ CONTAINS
         A=C_ZERO
         AB=C_ZERO
         B=C_ZERO
-        ALPHA=0d0!1d35
+        !ALPHA=1d35
+        ALPHA=(ABS(C(1,1)))/1e10_DP
+        !PRINT*, "ALPHA=", ALPHA
         M=P_max+S_max+1
-        
+
         N2=SIZE(B)
-        
+
         g=R_ONE-Y(0:N-1)/Y(1:N)
 #define old
 
@@ -305,8 +308,8 @@ CONTAINS
         INCLUDE 'sobolev_spline2_cont_3_2_1.inc'
 #endif
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        
-!        CALL SOLVE_BANDED_SYSTEM(M, 2*M, AB, B)
+
+        !        CALL SOLVE_BANDED_SYSTEM(M, 2*M, AB, B)
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
@@ -338,20 +341,21 @@ CONTAINS
 
         M=P_max+S_max+1
         N2=SIZE(B)
-        ALPHA=0d0!1d35
+        !ALPHA=0d0!1d35!!
+        ALPHA=SQRT(ABS(F(1,1)))
         DO I=1, N2
-                AB(:,I)=C_ZERO
-                B(I)=C_ZERO
+            AB(:,I)=C_ZERO
+            B(I)=C_ZERO
         ENDDO
         DO I=0, N-1
-                g(I)=R_ONE-Y(I)/Y(I+1)
+            g(I)=R_ONE-Y(I)/Y(I+1)
         ENDDO
-        
+
         INCLUDE 'sobolev_spline3_main_3_2_1.inc'
         INCLUDE 'sobolev_spline3_cont_3_2_1.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        
+
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
@@ -385,18 +389,18 @@ CONTAINS
         A=C_ZERO
         AB=C_ZERO
         B=C_ZERO
-        ALPHA=0d0!1d35
+        ALPHA=ABS(C(1,1))
         M=P_max+S_max+1
-        
+
         N2=SIZE(B)
-        
+
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
         INCLUDE 'sobolev_spline3_main_2_1_1.inc'
         INCLUDE 'sobolev_spline3_cont_2_1_1.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        
+
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
@@ -430,18 +434,18 @@ CONTAINS
         A=C_ZERO
         AB=C_ZERO
         B=C_ZERO
-        ALPHA=0d0!1d35
+        ALPHA=0d0
         M=P_max+S_max+1
-        
+
         N2=SIZE(B)
-        
+
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
         INCLUDE 'sobolev_spline3_main_5_4_1.inc'
         INCLUDE 'sobolev_spline3_cont_5_4_1.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        
+
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
@@ -477,22 +481,22 @@ CONTAINS
         B=C_ZERO
         ALPHA=0d0!1d35
         M=P_max+S_max+1
-        
+
         N2=SIZE(B)
-        
+
         g=R_ONE-Y(0:N-1)/Y(1:N)
 
         INCLUDE 'sobolev_spline3_main_5_4_3.inc'
         INCLUDE 'sobolev_spline3_cont_5_4_3.inc'
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-        
+
         J=1
         DO I=1,N 
             F(:,I)=B(J:J+P_max)
             J=J+P_max+S_max+2
         ENDDO
-        
+
         DO I=0, 3
             F(I,:)=F(I,:)*C(I,1:N)
         ENDDO

@@ -389,9 +389,11 @@ CONTAINS
             ENDIF
 
 #define smooth_tail
+
 #ifdef smooth_tail
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, MAX_ORDER_F01)
+                Nspline=GET_SPLINE_ORDER_NUM_PART(GR_TABLE,Itf)
+                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, Nspline)
             ENDIF
 
             Nspline=GET_SPLINE_ORDER(GR_TABLE,Itf)
@@ -507,6 +509,26 @@ CONTAINS
         ENDFUNCTION
     ENDSUBROUTINE
 
+    FUNCTION GET_SPLINE_ORDER_NUM_PART(GR_TABLE, Itf) RESULT(RES)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        INTEGER, INTENT(IN) :: Itf
+        INTEGER:: RES
+        RES=MAX_ORDER_F01
+        RETURN
+        SELECTCASE (GR_TABLE%TENSOR_TYPE)
+            CASE(IE_KERNEL)
+                IF (Itf==IE_LR ) RES=3
+                IF (Itf==IE_LT ) RES=3
+            CASE(RC_EH_KERNEL)
+                IF (Itf==RC_E_LR ) RES=3
+                IF (Itf==RC_E_RL ) RES=3
+                IF (Itf==RC_E_LT ) RES=3
+                IF (Itf==RC_H_LT ) RES=3
+                IF (Itf==RC_H_LP ) RES=3
+            CASE DEFAULT
+        ENDSELECT
+    ENDFUNCTION
+
     FUNCTION GET_SPLINE_ORDER(GR_TABLE, Itf) RESULT(RES)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
@@ -537,29 +559,32 @@ CONTAINS
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         CHARACTER(len=*),INTENT(IN)::fname
-        INTEGER, PARAMETER::NN=50000*2
+        INTEGER, PARAMETER::NN=10
         REAL(DP)::x(NN), s, x1, x2
-        INTEGER::U,I,J(NN)
+        INTEGER::U,I,J(NN), K
         COMPLEX(DP)::v1(NN),v2(NN)
         COMPLEX(DP)::v3(NN),v4(NN)
         U=OPEN_FOR_WRITE(".",fname)
-        x1=GR_TABLE%TABLE%Y0(1)
         x2=MAX( GR_TABLE%TABLE%max_y12, GR_TABLE%TABLE%MAX_X)
-
-        s=(x2-x1)/NN
-        x=[(x1+s*I, I=0, NN-1)]
-        J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
-        v1=C_ZERO
-        v2=C_ZERO
-        v3=C_ZERO
-        DO I=1, NN
-            v2(I)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
-                &GR_TABLE%TF(Itf),x(I))
-            v4(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
-                &GR_TABLE%TF(Itf),x(I))
-        ENDDO
-        DO I=1,NN
-            WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
+        
+        DO K=0, GR_TABLE%TABLE%Ny0-1
+            s=(GR_TABLE%TABLE%Y0(K+1)-GR_TABLE%TABLE%Y0(K))/(NN+1)
+            x1=GR_TABLE%TABLE%Y0(K)
+            IF (x1>GR_TABLE%TABLE%max_y12) EXIT 
+            x=[(x1+s*I, I=1, NN)]
+            J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
+            v1=C_ZERO
+            v2=C_ZERO
+            v3=C_ZERO
+            DO I=1, NN
+                v2(I)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
+                    &GR_TABLE%TF(Itf),x(I))
+                v4(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
+                    &GR_TABLE%TF(Itf),x(I))
+            ENDDO
+            DO I=1,NN
+                WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
+            ENDDO
         ENDDO
         CLOSE(U)
     ENDSUBROUTINE

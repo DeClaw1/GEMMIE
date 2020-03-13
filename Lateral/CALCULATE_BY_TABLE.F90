@@ -50,6 +50,7 @@ MODULE  CALCULATE_BY_TABLE
 
     PUBLIC :: INTEGRATE_ALONG_PHI_THETA_FUNCTION
     PUBLIC :: INTEGRATE_EJ_AND_HJ_TENSORS
+    PUBLIC :: INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY
 
     PUBLIC ::INTEGRATE_EJ_FOR_DOUBLE
 CONTAINS
@@ -998,7 +999,7 @@ CONTAINS
         DO Iphi_s=1, Kphi
 
             CALL GET_EH_FIELDS_FROM_MANY_SRC(FT, TABLE,  phi_r, theta_r, Phi(:,Iphi_s),&
-                Theta(1,Iphi_s), E, H)
+                Theta(:,Iphi_s), E, H)
             DO Icmp=S2O_E_TT, S2O_E_RR
                 DO Ir=1, Nr
                     G_E(Ir,Icmp)=G_E(Ir, Icmp)+SUM(E(:, Ir, Icmp)*W(:, Iphi_s))
@@ -1022,15 +1023,17 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: G_E(FT(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR ),&
             G_H(FT(RC_H_LP)%Nrr, S2O_H_TT:S2O_H_RP)
         REAL(DP)::Phi(Ktheta,Kphi), W(Ktheta,Kphi), Theta(Ktheta,Kphi)
-
+        REAL(DP) :: SinThetaS(Ktheta), SinThetaR
         INTEGER :: Iphi_s,  Ir, Icmp, Nr
         COMPLEX(DP) :: E(Ktheta,FT(RC_E_LP)%Nrr,  DIPOLE_E_TT:DIPOLE_E_RR),&
             H(Ktheta,FT(RC_H_LP)%Nrr, DIPOLE_H_TT:DIPOLE_H_RP)
-
+        REAL(DP) :: CORR_FUNC_LP(Ktheta, Kphi,4), CORR_INT_LP(4)
+        REAL(DP) :: CORR_FUNC_LR_RL(Ktheta, Kphi,4), CORR_INT_LR_RL(4)
 
         IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
+            PRINT*, "kva-kva"
         ELSE
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &phi_s(1),phi_s(2),&
@@ -1038,23 +1041,59 @@ CONTAINS
         ENDIF
         G_E=C_ZERO
         G_H=C_ZERO
-        W=W*SIN(Theta)
         Nr=FT(RC_E_LP)%Nrr
 !        PRINT*, Ktheta, Kphi
+        CORR_FUNC_LP=GET_CORRECTORS_FOR_LP_MATCH(phi_r, theta_r, Phi, Theta)
+        CORR_INT_LP=GET_INTEGRALS_FOR_LP_MATCH(phi_r, theta_r, phi_s, theta_s)
+
+        CORR_FUNC_LR_RL=GET_CORRECTORS_FOR_LR_RL_MATCH(phi_r, theta_r, Phi, Theta)
+        CORR_INT_LR_RL=GET_INTEGRALS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s)
+        
         DO Iphi_s=1, Kphi
 
             CALL GET_EH_FIELDS_FROM_MANY_SRC(FT, TABLE,  phi_r, theta_r, Phi(:,Iphi_s),&
-                Theta(1,Iphi_s), E, H)
+                Theta(:,Iphi_s), E, H)
+            SinThetaS=SIN(Theta(:, Iphi_s))
+            DO Ir=1, Nr
+                E(:,Ir, S2O_E_TT)=E(:,Ir, S2O_E_TT)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,1)
+                E(:,Ir, S2O_E_TP)=E(:,Ir, S2O_E_TP)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,2)
+                E(:,Ir, S2O_E_PT)=E(:,Ir, S2O_E_PT)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,3)
+                E(:,Ir, S2O_E_PP)=E(:,Ir, S2O_E_PP)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,4)
+
+                E(:,Ir, S2O_E_TR)=E(:,Ir, S2O_E_TR)*SinThetaS-FT(RC_E_LR)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,1)
+                E(:,Ir, S2O_E_PR)=E(:,Ir, S2O_E_PR)*SinThetaS-FT(RC_E_LR)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,2)
+                E(:,Ir, S2O_E_RT)=E(:,Ir, S2O_E_RT)*SinThetaS-FT(RC_E_RL)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,3)
+                E(:,Ir, S2O_E_RP)=E(:,Ir, S2O_E_RP)*SinThetaS-FT(RC_E_RL)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,4)
+
+                E(:,Ir, S2O_E_RR)=E(:,Ir, S2O_E_RR)*SinThetaS
+            ENDDO
+
             DO Icmp=S2O_E_TT, S2O_E_RR
                 DO Ir=1, Nr
                     G_E(Ir,Icmp)=G_E(Ir, Icmp)+SUM(E(:, Ir, Icmp)*W(:, Iphi_s))
                 ENDDO
             ENDDO
+
+
             DO Icmp=S2O_H_TT, S2O_H_RP
                 DO Ir=1, Nr
-                    G_H(Ir,Icmp)=G_H(Ir, Icmp)+SUM(H(:, Ir, Icmp)*W(:, Iphi_s))
+                    G_H(Ir,Icmp)=G_H(Ir, Icmp)+SUM(H(:, Ir, Icmp)*W(:, Iphi_s)*SinThetaS)
                 ENDDO
             ENDDO
+        ENDDO
+
+        DO Ir=1, Nr
+!            PRINT*, FT(RC_E_LP)%CORR_MULT(Ir), CORR_INT_LP(1), G_E(Ir, S2O_E_TT)
+!            PRINT*, Kphi, Ktheta
+            G_E(Ir, S2O_E_TT)=G_E(Ir, S2O_E_TT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(1)
+            G_E(Ir, S2O_E_TP)=G_E(Ir, S2O_E_TP)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(2)
+            G_E(Ir, S2O_E_PT)=G_E(Ir, S2O_E_PT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(3)
+            G_E(Ir, S2O_E_PP)=G_E(Ir, S2O_E_PP)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(4)
+
+            G_E(Ir, S2O_E_TR)=G_E(Ir, S2O_E_TR)+FT(RC_E_LR)%CORR_MULT(Ir)*CORR_INT_LR_RL(1)
+            G_E(Ir, S2O_E_PR)=G_E(Ir, S2O_E_PR)+FT(RC_E_LR)%CORR_MULT(Ir)*CORR_INT_LR_RL(2)
+            G_E(Ir, S2O_E_RT)=G_E(Ir, S2O_E_RT)+FT(RC_E_RL)%CORR_MULT(Ir)*CORR_INT_LR_RL(3)
+            G_E(Ir, S2O_E_RP)=G_E(Ir, S2O_E_RP)+FT(RC_E_RL)%CORR_MULT(Ir)*CORR_INT_LR_RL(4)
         ENDDO
     ENDSUBROUTINE
 
@@ -1063,7 +1102,7 @@ CONTAINS
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(OUT) :: E(1:SIZE(phi_s),FT(RC_E_LP)%Nrr, DIPOLE_E_TT:DIPOLE_E_RR),&
             H(1:SIZE(phi_s),FT(RC_H_LP)%Nrr, DIPOLE_H_TT:DIPOLE_H_RP)
         REAL(DP)::a(SIZE(phi_s))
@@ -1266,7 +1305,7 @@ CONTAINS
     SUBROUTINE FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             F_RR, DER_F_E, DER12_F_E, E)
         REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(IN) :: F_RR(:,:)
         COMPLEX(DP), INTENT(IN)  :: DER_F_E(1:, 1:,  RC_E_LR:)
         COMPLEX(DP), INTENT(IN)  :: DER12_F_E(1:,1:, 1:, RC_E_LP:)
@@ -1297,7 +1336,7 @@ CONTAINS
     SUBROUTINE FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             DER_F_H, DER12_F_H, H)
         REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s
+        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(IN)  :: DER_F_H(1:, 1:,  RC_H_LR:)
         COMPLEX(DP), INTENT(IN)  :: DER12_F_H(1:,1:, 1:, RC_H_LP:)
         COMPLEX(DP), INTENT(OUT) :: H(:,:, DIPOLE_H_TT:)

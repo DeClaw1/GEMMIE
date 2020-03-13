@@ -169,7 +169,7 @@ CONTAINS
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
                             &GRID%thetas_obs(Itheta_r),&
                             &Ns1,Nr1,&
-                            Itheta_r-1, Itheta_s-1,&
+                            Itheta_s-1, Itheta_r-1,&
                             INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
 
                         CALL STOP_TIMER(TC(2))
@@ -653,7 +653,8 @@ SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
         RES(3*NN+1:4*NN)=S_RR
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=C_ZERO
-
+        
+        PRINT*, Itheta_rs, RES(1), RES(2)
         CALL STOP_TIMER(TC(1))
     ENDFUNCTION
 
@@ -773,9 +774,16 @@ SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
         IF (Nphi>0 .OR. theta_r>theta_s(2) .OR. theta_r<theta_s(1)) THEN
             CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
                 theta_s, Ng_s, Ng_s, G_E, G_H) 
+            IF (Nphi<5 .AND. Ntheta_s==89) THEN
+
+!                PRINT*, Nphi, theta_s, theta_r
+!                PRINT*, Ng_s
+                PRINT*, Nphi, G_E(1,S2O_E_TT) , Ng_s
+            ENDIF
         ELSE
-            CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
-                theta_s, Ng_s, Ng_s, G_E, G_H) 
+            CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(TF, TABLE, phi_r, theta_r, phi_s,&
+                theta_s, Ng_s, Ng_s, G_E, G_H)
+           PRINT*, Nphi, G_E(1,S2O_E_TT), Ng_s 
         ENDIF
 
         CALL STOP_TIMER(TC(1))

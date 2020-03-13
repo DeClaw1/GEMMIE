@@ -196,7 +196,7 @@ ENDSUBROUTINE
             ENDDO
 
             CALL LOGGER("SCALARS ARE OBTAINED")
-#define test_fft
+!#define test_fft
 
             CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT,&
@@ -209,11 +209,12 @@ ENDSUBROUTINE
             CALL LOGGER("INTEGRATION IS DONE")
 
 #ifdef test_fft
-#endif
             CALL CALC_FFT_A2A(A2A_OP)
 !             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
 
             CALL LOGGER("FFT IS DONE")
+#endif
+
 #define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)

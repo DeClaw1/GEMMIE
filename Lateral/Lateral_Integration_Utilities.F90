@@ -197,6 +197,7 @@ CONTAINS
                     d1=Phi_r(Ir)-(Phi_s(Is)+(I-1)*dphi)
                     d2=SIN((d1/R_TWO))**2
                     
+                    RES%Q_delta_sin(Is,Ir,I)=SIN(d1)
                     RES%Q_delta_cos(Is,Ir,I)=COS(d1)
                     RES%Q_delta_sin2(Is,Ir,I)=d2
                 ENDDO
