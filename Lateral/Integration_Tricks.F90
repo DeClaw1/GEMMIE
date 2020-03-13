@@ -467,38 +467,32 @@ CONTAINS
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(2), theta_s(2)
         REAL(DP) :: RES(4)
-        REAL(DP) :: c,a ,b ,q, dphi, dtheta
+        REAL(DP) :: c,a ,b ,q, dphi, dtheta, a1, b1
         c=SIN(theta_r)
         dphi=phi_s(2)-phi_s(1)
         dtheta=theta_s(2)-theta_s(1)
         a=(phi_r-phi_s(1))/dphi
         b=(theta_r-theta_s(1))/dtheta
         q=dtheta/dphi
+        
+        a1=R_ONE-a
+        b1=R_ONE-b
 
-        RES(1) = (2.E+0_DP*atan((1.E+0_DP&
-            &*q*(1.E+0_DP*b*(1.E+0_DP-1.E+0_DP*b)*c*q**2+1.E+0_DP*a*(a-1.E+0_DP)*c&
-            &**3))/(1.E+0_DP*q**2*(1.E+0_DP*b**2*(1.E+0_DP*b*(b-2.E+0_DP)+1.E&
-            &+0_DP)*q**2+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*(1.E&
-            &+0_DP*a*(2.E+0_DP*a-2.E+0_DP)+1.E+0_DP)*b+1.E+0_DP*a*(2.E&
-            &+0_DP-2.E+0_DP*a)-1.E+0_DP)+1.E+0_DP*a*(a-1.E+0_DP))*c**2)+1.E+0_DP*a*&
-            &*2*(1.E+0_DP*a*(a-2.E+0_DP)+1.E+0_DP)*c**4)))/c
+        RES(1) = (1.E+0_DP*(2.E+0_DP*atan((1.E&
+            &+0_DP*a1*c)/(b1*q))+2.E+0_DP*atan((1.E+0_DP*a*c)/(b1*q))&
+            &+2.E+0_DP*atan((1.E+0_DP*a1*c)/(b*q))+2.E+0_DP*atan((1.E+0_DP*a*c)/(b*q))))/c
         RES(2) = log((1.E+0_DP*(1.E+0_DP*b**2*q**2+1.E+0_DP&
-            &*a**2*c**2)*(1.E+0_DP*(b**2-2.E+0_DP*b+1.E+0_DP)*q*&
-            &*2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c**2))/((1.E+0_DP*b**2*q*&
-            &*2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c**2)*(1.E+0_DP*(b&
-            &**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*a**2*c**2)))
+            &*a**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a1**2*c**2))/((1.E&
+            &+0_DP*b**2*q**2+1.E+0_DP*a1**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a**2*c**&
+            &2)))
         RES(3) = log((1.E+0_DP*(1.E+0_DP*b**2*q**2+1.E+0_DP&
-            &*a**2*c**2)*(1.E+0_DP*(b**2-2.E+0_DP*b+1.E+0_DP)*q*&
-            &*2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c**2))/((1.E+0_DP*b**2*q*&
-            &*2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c**2)*(1.E+0_DP*(b&
-            &**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*a**2*c**2)))
-        RES(4) = 2.E+0_DP*c*atan((1.E+0_DP&
-            &*q*(1.E+0_DP*b*(b-1.E+0_DP)*c*q**2+1.E+0_DP*a*(1.E+0_DP-1.E+0_DP*a)*c&
-            &**3))/(1.E+0_DP*q**2*(1.E+0_DP*b**2*(1.E+0_DP*b*(b-2.E+0_DP)+1.E&
-            &+0_DP)*q**2+1.E+0_DP*(1.E+0_DP*b*(1.E+0_DP*(1.E&
-            &+0_DP*a*(2.E+0_DP*a-2.E+0_DP)+1.E+0_DP)*b+1.E+0_DP*a&
-            &*(2.E+0_DP-2.E+0_DP*a)-1.E+0_DP)+1.E+0_DP*a*(a-1.E+0_DP))*c**2)+1.E+0_DP*a*&
-            &*2*(1.E+0_DP*a*(a-2.E+0_DP)+1.E+0_DP)*c**4))
+            &*a**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a1**2*c**2))/((1.E&
+            &+0_DP*b**2*q**2+1.E+0_DP*a1**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a**2*c**&
+            &2)))
+        RES(4) = 2.E+0_DP*c*atan((1.E+0_DP*b1&
+            &*q)/(a1*c))+2.E+0_DP*c*atan((1.E+0_DP*b1*q)/(a*c))+2.E+0_DP&
+            &*c*atan((1.E+0_DP*b*q)/(a1*c))+2.E+0_DP*c*atan((1.E+0_DP*b*q)/(a*c))
+
         RES=RES*c
     ENDFUNCTION
 
@@ -528,7 +522,7 @@ CONTAINS
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(2), theta_s(2)
         REAL(DP) :: RES(4)
-        REAL(DP) :: c,a ,b ,q, dphi, dtheta
+        REAL(DP) :: c,a ,b ,q, dphi, dtheta, a1, b1
         c=SIN(theta_r)
         dphi=phi_s(2)-phi_s(1)
         dtheta=theta_s(2)-theta_s(1)
@@ -536,34 +530,29 @@ CONTAINS
         b=(theta_r-theta_s(1))/dtheta
         q=dtheta/dphi
 
+        a1=R_ONE-a
+        b1=R_ONE-b
+
         RES(1) = (1.E+0_DP*log((1.E+0_DP*(sqrt(1.E+0_DP*b*&
-            &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c)*(sqrt(1.E&
-            &+0_DP*(b**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*(a**2-2.E+0_DP*a&
-            &+1.E+0_DP)*c**2)+1.E+0_DP*(a-1.E+0_DP)*c))/((sqrt(1.E+0_DP*b**2*q&
-            &**2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c**2)&
-            &+1.E+0_DP*(a-1.E+0_DP)*c)*(sqrt(1.E+0_DP*(b**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*a&
-            &**2*c**2)+1.E+0_DP*a*c))))/c
+            &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c)*(sqrt(1.E+0_DP*b1*&
+            &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c))/((sqrt(1.E+0_DP*b*&
+            &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c)*(sqrt(1.E+0_DP*b1*&
+            &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c))))/c
         RES(2) = log((1.E+0_DP*(sqrt(1.E+0_DP*b**2*q**2&
-            &+1.E+0_DP*a**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*(b&
-            &**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)&
-            &*c**2)+1.E+0_DP*(b-1.E+0_DP)*q))/((sqrt(1.E+0_DP*b**2*q**2&
-            &+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c**2)+1.E+0_DP*b*q)&
-            &*(sqrt(1.E+0_DP*(b**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*a**2*c&
-            &**2)+1.E+0_DP*(b-1.E+0_DP)*q)))
+            &+1.E+0_DP*a**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2&
+            &+1.E+0_DP*a1**2*c**2)-1.E+0_DP*b1*q))/((sqrt(1.E+0_DP*b**2*q**2&
+            &+1.E+0_DP*a1**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2+1.E&
+            &+0_DP*a**2*c**2)-1.E+0_DP*b1*q)))
         RES(3) = (1.E+0_DP*log((1.E+0_DP*(sqrt(1.E+0_DP*b*&
-            &*2*q**2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c*&
-            &*2)+1.E+0_DP*(a-1.E+0_DP)*c)*(sqrt(1.E+0_DP*(b**2-2.E+0_DP*b+1.E+0_DP)*q&
-            &**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c))/((sqrt(1.E+0_DP*b**2*q*&
-            &*2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c)*(sqrt(1.E+0_DP*(b&
-            &**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)&
-            &*c**2)+1.E+0_DP*(a-1.E+0_DP)*c))))/c
+            &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c)*(sqrt(1.E+0_DP*b1*&
+            &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c))/((sqrt(1.E+0_DP*b*&
+            &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c)*(sqrt(1.E+0_DP*b1*&
+            &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c))))/c
         RES(4) = log((1.E+0_DP*(sqrt(1.E+0_DP*b**2*q*&
-            &*2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c**2)+1.E+0_DP*b&
-            &*q)*(sqrt(1.E+0_DP*(b**2-2.E+0_DP*b+1.E+0_DP)*q**2+1.E+0_DP*a**2&
-            &*c**2)+1.E+0_DP*(b-1.E+0_DP)*q))/((sqrt(1.E+0_DP*b**2*q**2+1.E+0_DP*a&
-            &**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*(b**2-2.E+0_DP*b&
-            &+1.E+0_DP)*q**2+1.E+0_DP*(a**2-2.E+0_DP*a+1.E+0_DP)*c&
-            &**2)+1.E+0_DP*(b-1.E+0_DP)*q)))
+            &*2+1.E+0_DP*a1**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2&
+            &+1.E+0_DP*a**2*c**2)-1.E+0_DP*b1*q))/((sqrt(1.E+0_DP*b**2*q**2&
+            &+1.E+0_DP*a**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2+1.E&
+            &+0_DP*a1**2*c**2)-1.E+0_DP*b1*q)))
         RES=RES*c
     ENDFUNCTION
 END MODULE  INTEGRATION_TRICKS

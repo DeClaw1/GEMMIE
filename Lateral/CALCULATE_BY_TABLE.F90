@@ -1046,6 +1046,8 @@ CONTAINS
         CORR_FUNC_LP=GET_CORRECTORS_FOR_LP_MATCH(phi_r, theta_r, Phi, Theta)
         CORR_INT_LP=GET_INTEGRALS_FOR_LP_MATCH(phi_r, theta_r, phi_s, theta_s)
 
+         PRINT*, "SSS", FT(RC_E_LP)%CORR_MULT(1), CORR_INT_LP(1)
+
         CORR_FUNC_LR_RL=GET_CORRECTORS_FOR_LR_RL_MATCH(phi_r, theta_r, Phi, Theta)
         CORR_INT_LR_RL=GET_INTEGRALS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s)
         
@@ -1083,7 +1085,6 @@ CONTAINS
         ENDDO
 
         DO Ir=1, Nr
-!            PRINT*, FT(RC_E_LP)%CORR_MULT(Ir), CORR_INT_LP(1), G_E(Ir, S2O_E_TT)
 !            PRINT*, Kphi, Ktheta
             G_E(Ir, S2O_E_TT)=G_E(Ir, S2O_E_TT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(1)
             G_E(Ir, S2O_E_TP)=G_E(Ir, S2O_E_TP)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(2)

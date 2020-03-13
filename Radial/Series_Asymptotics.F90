@@ -246,26 +246,26 @@ CONTAINS
             Kt=iwm
             Kp=C_ONE/sigma
 
-            A_CORR(RC_E_LP)%CORR=A_CORR(RC_E_LP)%CORR*Kp/PI4
+            A_CORR(RC_E_LP)%CORR=-A_CORR(RC_E_LP)%CORR*Kp/PI4
             A_CORR(RC_E_LT)%CORR=A_CORR(RC_E_LT)%CORR*Kt/PI4
-            A_CORR(RC_E_LR)%CORR=A_CORR(RC_E_LR)%CORR*Kp/PI4
-            A_CORR(RC_E_RL)%CORR=A_CORR(RC_E_RL)%CORR*Kp/PI4
-            A_CORR(RC_E_RR)%CORR=A_CORR(RC_E_RR)%CORR*Kp/PI4
+            A_CORR(RC_E_LR)%CORR=-A_CORR(RC_E_LR)%CORR*Kp/PI4
+            A_CORR(RC_E_RL)%CORR=-A_CORR(RC_E_RL)%CORR*Kp/PI4
+            A_CORR(RC_E_RR)%CORR=-A_CORR(RC_E_RR)%CORR*Kp/PI4
 
 
-            A_CORR(RC_H_LP)%CORR=A_CORR(RC_H_LP)%CORR*Kp/PI4
+            A_CORR(RC_H_LP)%CORR=-A_CORR(RC_H_LP)%CORR*Kp/PI4
             A_CORR(RC_H_LT)%CORR=A_CORR(RC_H_LT)%CORR*Kt/PI4
-            A_CORR(RC_H_LR)%CORR=A_CORR(RC_H_LR)%CORR*Kp/PI4
-            A_CORR(RC_H_RL)%CORR=-A_CORR(RC_H_RL)%CORR/PI4
+            A_CORR(RC_H_LR)%CORR=-A_CORR(RC_H_LR)%CORR*Kp/PI4
+            A_CORR(RC_H_RL)%CORR=A_CORR(RC_H_RL)%CORR/PI4
 
-            A_CORR(RC_E_LP)%A=A_CORR(RC_E_LP)%A*Kp/PI4
-            A_CORR(RC_E_LR)%A=A_CORR(RC_E_LR)%A*Kp/PI4
-            A_CORR(RC_E_RL)%A=A_CORR(RC_E_RL)%A*Kp/PI4
-            A_CORR(RC_E_RR)%A=A_CORR(RC_E_RR)%A*Kp/PI4
+            A_CORR(RC_E_LP)%A=-A_CORR(RC_E_LP)%A*Kp/PI4
+            A_CORR(RC_E_LR)%A=-A_CORR(RC_E_LR)%A*Kp/PI4
+            A_CORR(RC_E_RL)%A=-A_CORR(RC_E_RL)%A*Kp/PI4
+            A_CORR(RC_E_RR)%A=-A_CORR(RC_E_RR)%A*Kp/PI4
 
 
-            A_CORR(RC_H_LR)%A=A_CORR(RC_H_LR)%A*Kp/PI4
-            A_CORR(RC_H_RL)%A=-A_CORR(RC_H_RL)%A/PI4
+            A_CORR(RC_H_LR)%A=-A_CORR(RC_H_LR)%A*Kp/PI4
+            A_CORR(RC_H_RL)%A=A_CORR(RC_H_RL)%A/PI4
 
             PRINT*, A_CORR(RC_E_LP)%A
             PRINT*, A_CORR(RC_E_LP)%CORR(:,ASYMP_POW_1)

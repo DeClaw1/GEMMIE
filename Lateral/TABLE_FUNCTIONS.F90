@@ -318,6 +318,8 @@ CONTAINS
         COMPLEX(DP) :: CORR(0:3,1:3)
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A_CORR%A
+
+        PRINT*, Itf, GR_TABLE%TF(Itf)%CORR_MULT(Irr), A_CORR%A
         CORR=A_CORR%CORR+A_CORR%CORR_SMALL
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
                 Y1=>GR_TABLE%TABLE%Y1,&
@@ -514,7 +516,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: Itf
         INTEGER:: RES
         RES=MAX_ORDER_F01
-        RETURN
         SELECTCASE (GR_TABLE%TENSOR_TYPE)
             CASE(IE_KERNEL)
                 IF (Itf==IE_LR ) RES=3

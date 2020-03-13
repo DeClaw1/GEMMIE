@@ -369,7 +369,7 @@ CONTAINS
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
             K_bkg(1)=C_ONE/K_bkg(1)*C_IONE    
-            K_bkg(2)=-C_IONE/K_bkg(2)/sigma   
+            K_bkg(2)=C_IONE/K_bkg(2)/sigma  ! ???  
 
             Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
             Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)

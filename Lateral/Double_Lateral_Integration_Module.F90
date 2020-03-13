@@ -774,16 +774,17 @@ SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
         IF (Nphi>0 .OR. theta_r>theta_s(2) .OR. theta_r<theta_s(1)) THEN
             CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
                 theta_s, Ng_s, Ng_s, G_E, G_H) 
-            IF (Nphi<5 .AND. Ntheta_s==89) THEN
+            IF (Nphi<8 .AND. Ntheta_s==0) THEN
 
 !                PRINT*, Nphi, theta_s, theta_r
 !                PRINT*, Ng_s
-                PRINT*, Nphi, G_E(1,S2O_E_TT) , Ng_s
+                PRINT*, Nphi, G_E(1,S2O_E_TT) , Ng_s, theta_r, theta_s
             ENDIF
         ELSE
             CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(TF, TABLE, phi_r, theta_r, phi_s,&
                 theta_s, Ng_s, Ng_s, G_E, G_H)
-           PRINT*, Nphi, G_E(1,S2O_E_TT), Ng_s 
+           PRINT*, Nphi, G_E(1,S2O_E_TT), Ng_s,  theta_r, theta_s
+
         ENDIF
 
         CALL STOP_TIMER(TC(1))
