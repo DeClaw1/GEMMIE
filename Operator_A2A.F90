@@ -144,6 +144,15 @@ ENDSUBROUTINE
 
                 CALL LOGGER("SERIES ARE DONE")
                 CALL TRANSFORM_SERIES_A2A(A2A_OP, Ir_s, Ir_s, SC_COEFFS,  A_CORR)
+                PRINT*, T_A%T
+!                CALL LOGGER("A")
+!                PRINT*, 2*ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES(4))
+!                CALL CREATE_LOCAL_EXPANSION(IE_OP%GRID_LAT, IE_OP%GR_TABLE) 
+!                PRINT*, DD
+!                CALL LOGGER("B")
+                CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+                PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
+                PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
 #ifdef dump_scalar
 
                 IF (IE_OP%mpi%me==0) THEN 
@@ -174,7 +183,6 @@ ENDSUBROUTINE
                 STOP
 #endif
 
-                CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
         
 #ifdef many_layers
                 CALCULATE FIELD AT BOUNDRAIES (Ir_s)

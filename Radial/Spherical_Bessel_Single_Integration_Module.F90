@@ -69,7 +69,7 @@ CONTAINS
         INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::RES(4, 3, N(1):N(2))
         INTEGER::K,I
-        K=MAX(MIN_N_THRESHOLD,INT(ABS(z/SMALL_KRN_THRESHOLD)))*2
+        K=MAX(MIN_N_THRESHOLD,INT(ABS(z/SMALL_KRN_THRESHOLD)))
         RES=C_ZERO
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
@@ -310,7 +310,7 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
-            W=kappa_j*kappa_h
+            W=MULT_OR_ZERO(kappa_j, kappa_h)
             W0=W
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
 
@@ -364,7 +364,7 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
-            W=kappa_j*kappa_h
+            W=MULT_OR_ZERO(kappa_j, kappa_h)
             W0=W
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
@@ -421,18 +421,30 @@ CONTAINS
         COMPLEX(DP)::RES
 
         COMPLEX(DP) :: Q
+        COMPLEX(DP) :: b, W0, D1, D2
         REAL(DP)::s1
         INTEGER, PARAMETER :: FUNC_X1=1
         INTEGER, PARAMETER :: FUNC_X2=2
         INTEGER, PARAMETER :: DER_X1=3
         INTEGER, PARAMETER :: DER_X2=4
         s1=R_ONE-s
-        Q= (W*b_bkg+C_ONE)
+
+        W0=MULT_OR_ZERO(W,b_bkg)
+        CALL ZEROISE_WRT_ONE(R_ONE,W0)
+        Q= (W0+C_ONE)
+        b=b_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,b)
+        D1=Dj1/Dh1
+        D2=Dj2/Dh2
         RES = C_ZERO
-        RES = RES-(C_ONE*A(FUNC_X1,I_s)*(b_bkg+C_ONE)*kappa_j*s1**(L_s+2))/Q
+        RES = RES-(C_ONE*MULT_OR_ZERO(A(FUNC_X1,I_s),kappa_j)*(b+C_ONE)*s1**(L_s+2))/Q
         RES = RES+A(FUNC_X2,I_s)
-        RES = RES-(C_ONE*A(DER_X1,I_s)*(Dh1*b_bkg+Dj1)*kappa_j*s1**(L_s+2))/Q
-        RES = (A(DER_X2,I_s)*(Dh2*W*b_bkg+Dj2))/Q+RES
+        W0=MULT_OR_ZERO(W,b_bkg)
+        CALL ZEROISE_WRT_ONE(ABS(D2),W0)
+        b=b_bkg
+        CALL ZEROISE_WRT_ONE(ABS(D1),b)
+        RES = RES-(C_ONE*MULT_OR_ZERO(A(DER_X1,I_s), kappa_j)*Dh1*(b+D1)*s1**(L_s+2))/Q
+        RES = (A(DER_X2,I_s)*Dh2*(W0+D2))/Q+RES
     END FUNCTION
 
     FUNCTION GET_SRC_INTEGRAL_NORMALIZED_TOP_2(A,  HJ2, Dj1, Dj2,&
@@ -445,6 +457,7 @@ CONTAINS
         COMPLEX(DP)::RES
 
         COMPLEX(DP) :: Q
+        COMPLEX(DP) :: b, W0, D1, D2, DD
         REAL(DP)::s1
         INTEGER, PARAMETER :: FUNC_X1=1
         INTEGER, PARAMETER :: FUNC_X2=2
@@ -452,13 +465,30 @@ CONTAINS
         INTEGER, PARAMETER :: DER_X2=4
         s1=R_ONE-s
 
-        Q=(DH2*W*b_bkg+W*b_bkg+DJ2+C_ONE)
+        D1=Dj1/Dh1
+        D2=Dj2/Dh2
+        DD=(DJ2+C_ONE)/(DH2+C_ONE)
+
+        W0=MULT_OR_ZERO(W,b_bkg)
+        CALL ZEROISE_WRT_ONE(ABS(DD), W0)
+        b=b_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,b)
+
+        Q=C_ONE/((DH2+C_ONE)*(W0+DD))
+
+        W0=MULT_OR_ZERO(W,b_bkg)
+        CALL ZEROISE_WRT_ONE(R_ONE, W0)
 
         RES = C_ZERO
-        RES = RES-(C_ONE*A(FUNC_X1,I_s)*(b_bkg+C_ONE)*kappa_j*s1**(L_s+2))/Q
-        RES = (A(FUNC_X2,I_s)*(W*b_bkg+C_ONE))/Q+RES
-        RES = RES-(C_ONE*A(DER_X1,I_s)*(Dh1*b_bkg+Dj1)*kappa_j*s1**(L_s+2))/Q
-        RES = (A(DER_X2,I_s)*(Dh2*W*b_bkg+Dj2))/Q+RES
+        RES = RES-(C_ONE*A(FUNC_X1,I_s)*(b+C_ONE)*MULT_OR_ZERO(kappa_j, Q)*s1**(L_s+2))
+        RES = (A(FUNC_X2,I_s)*(W0+C_ONE))/Q+RES
+        
+        W0=MULT_OR_ZERO(W,b_bkg)
+        CALL ZEROISE_WRT_ONE(ABS(D2),W0)
+        b=b_bkg
+        CALL ZEROISE_WRT_ONE(ABS(D1),b)
+        RES = RES-(C_ONE*A(DER_X1,I_s)*Dh1*(b+D1)*MULT_OR_ZERO(kappa_j, Q)*s1**(L_s+2))
+        RES = (A(DER_X2,I_s)*Dh2*(W0+D2))/Q+RES
     END FUNCTION
 
 

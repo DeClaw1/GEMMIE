@@ -31,6 +31,10 @@ IMPLICIT NONE
         REAL(DP), ALLOCATABLE :: thetas_obs(:)
         REAL(DP), ALLOCATABLE :: SC_Phi_s(:,:,:) !Pphi,2
         REAL(DP), ALLOCATABLE :: SC_Theta_s(:,:,:) !Ptheta,2,Ntheta
+
+
+        REAL(DP), ALLOCATABLE :: CS_Phi_int(:,:,:)  
+        REAL(DP), ALLOCATABLE :: CS_Theta_int(:,:,:)
     ENDTYPE
 
     TYPE NODES_WEIGHTS_PHI_TYPE
@@ -126,6 +130,9 @@ CONTAINS
 
         ALLOCATE(RES%SC_Phi_s(1:PMAX, 2, Nphi)) !Pphi,2,Nphi
 
+        ALLOCATE(RES%CS_Phi_int(PMAX, 2, Nphi)) !Pphi,2,Nphi
+        ALLOCATE(RES%CS_Theta_int(PMAX, 2, N)) !Ptheta,2,Ntheta
+
         IF (PRESENT(thetas_obs)) THEN
             N_obs=SIZE(thetas_obs)
             ALLOCATE(RES%thetas_obs(1:N_obs))
@@ -147,6 +154,7 @@ CONTAINS
         DO I=1,Nphi
             RES%SC_Phi_s(:,:,I)=INTEGRATE_K_SIN_COS(dphi*(I-1.5_DP),dphi*(I-0.5_DP),PMAX)
             RES%SC_Phi_d(:,:,I)=INTEGRATE_K_SIN_COS2(dphi,I-1,PMAX)
+            RES%CS_Phi_int(:,:,I)=INTEGRATE_K_SIN_COS2(dphi,I-1,PMAX)
         ENDDO
 
         RES%SinTheta(:)=SIN(thetas)
@@ -154,6 +162,7 @@ CONTAINS
 
         DO I=1,N
             RES%SC_Theta_d(:,:,I)=INTEGRATE_K_SIN_COS(thetas(I-1),thetas(I),PMAX)
+            RES%CS_Theta_int(:,:,I)=INTEGRATE_K_SIN_COS_W(thetas(I-1),thetas(I),PMAX)
         ENDDO
         
         DO I=1,N_obs
@@ -353,13 +362,52 @@ CONTAINS
         ys=(x1+x2)/R_TWO
 
         sinkd=SIN_KX(yd,K)
+
         sinks=SIN_KX(ys,K)
-        
         cosks=COS_KX(ys,K)
+
         DO I=1,K
             RES(I,1)=R_TWO*sinkd(I)*cosks(I)/I
             RES(I,2)=R_TWO*sinkd(I)*sinks(I)/I
         ENDDO
+
+    ENDFUNCTION 
+
+    FUNCTION INTEGRATE_K_SIN_COS_W(x1,x2,K) RESULT(RES)
+        REAL(DP),INTENT(IN)::x1,x2
+        INTEGER::K
+        REAL(DP)::RES(0:K,2)
+        REAL(DP)::yd,ys
+        REAL(DP)::sinkd(K+1), sinks(K+1)
+        REAL(DP):: cosks(K+1)
+        INTEGER::I
+
+        yd=(x2-x1)/R_TWO
+        ys=(x1+x2)/R_TWO
+
+        sinkd=SIN_KX(yd,K+1)
+
+        sinks=SIN_KX(ys,K+1)
+        cosks=COS_KX(ys,K+1)
+
+        RES(0,1)=R_TWO*sinkd(1)*sinks(1)
+
+        RES(0,2)=R_ZERO
+
+        RES(1,1)=sinkd(2)*sinks(2)/(R_TWO)
+
+        RES(1,2)=(x2-x1)-&
+            sinkd(2)*cosks(2)/(R_TWO)
+
+        DO I=2,K
+
+            RES(I,1)=sinkd(I+1)*sinks(I+1)/(I+R_ONE)-&
+                sinkd(I-1)*sinks(I-1)/(I-R_ONE)
+
+            RES(I,2)=sinkd(I-1)*cosks(I-1)/(I-R_ONE)-&
+                sinkd(I+1)*cosks(I+1)/(I+R_ONE)
+        ENDDO
+
 
     ENDFUNCTION 
     

@@ -291,7 +291,7 @@ CONTAINS
         AB=C_ZERO
         B=C_ZERO
         !ALPHA=1d35
-        ALPHA=(ABS(C(1,1)))/1e10_DP
+        ALPHA=C_ZERO!(ABS(C(1,1)))/1e10_DP
         !PRINT*, "ALPHA=", ALPHA
         M=P_max+S_max+1
 

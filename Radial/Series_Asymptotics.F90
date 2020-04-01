@@ -135,27 +135,29 @@ CONTAINS
                 sn=s1**N_loc(1)
                 DO I=N_loc(1),K
                     SC_SERIES(I)=SC_SERIES(I)-(C_TWO*I+C_ONE)/I/(I+C_ONE)*&
-                        (sn*(sn*C(2, ASYMP_POW_1)+C(1, ASYMP_POW_1))+C(0, ASYMP_POW_1))
-                    sn=sn*s1
+                        (MULT_OR_ZERO(sn, (MULT_OR_ZERO(sn, C(2, ASYMP_POW_1))+C(1, ASYMP_POW_1)))&
+                        +C(0, ASYMP_POW_1))
+                    sn=MULT_OR_ZERO(sn, s1)
                 ENDDO
             CASE(ASYMP_TYPE_2)
                 s1=R_ONE-s
                 sn=s1**N_loc(1)
                 DO I=N_loc(1),K
-                    SC_SERIES(I)=SC_SERIES(I)-(sn*(sn*(C(3, ASYMP_POW_0)*sn+C(2, ASYMP_POW_0))&
-                        +C(1, ASYMP_POW_0))+C(0, ASYMP_POW_0))
-                    sn=sn*s1
+                    SC_SERIES(I)=SC_SERIES(I)-(MULT_OR_ZERO(sn,(MULT_OR_ZERO(sn,&
+                        (MULT_OR_ZERO(sn, C(3, ASYMP_POW_0))+C(2, ASYMP_POW_0)))&
+                        +C(1, ASYMP_POW_0)))+C(0, ASYMP_POW_0))
+                    sn=MULT_OR_ZERO(sn,s1)
                 ENDDO
             CASE(ASYMP_TYPE_3)
                 s1=R_ONE-s
                 sn=s1**N_loc(1)
                 DO I=N_loc(1), K
                     SC_SERIES(I)=SC_SERIES(I)-(C_TWO*I+C_ONE)*&
-                        (sn*(sn*(C(3, ASYMP_POW_p1)*sn+C(2, ASYMP_POW_p1))&
-                        +C(1, ASYMP_POW_p1))+C(0, ASYMP_POW_p1))
+                        (MULT_OR_ZERO(sn,(MULT_OR_ZERO(sn,&
+                        (MULT_OR_ZERO(sn, C(3, ASYMP_POW_p1))+C(2, ASYMP_POW_p1)))&
+                        +C(1, ASYMP_POW_p1)))+C(0, ASYMP_POW_p1))
 
-                !        (sn*(sn*C(2, ASYMP_POW_p1)+C(1, ASYMP_POW_p1))+C(0, ASYMP_POW_p1))
-                    sn=sn*s1
+                    sn=MULT_OR_ZERO(sn, s1)
                 ENDDO
             CASE DEFAULT
                 PRINT*, A_type

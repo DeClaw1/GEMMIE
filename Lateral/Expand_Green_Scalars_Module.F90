@@ -30,7 +30,10 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
         MODULE PROCEDURE SCALAR_POL_HORNER5
         MODULE PROCEDURE VECTOR_POL_HORNER5
     ENDINTERFACE
+
+
     PUBLIC :: PROCESS_LEG_POLS_TYPE2
+    PUBLIC :: GET_MATRIX_FOR_LOCAL_POLYNOMIAL
 
 
     PUBLIC :: COMPUTE_LEGENDRE_BASED_POLYNOMIAL
@@ -49,12 +52,12 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
 CONTAINS
 
 
-    FUNCTION PROCESS_LEG_POLS_TYPE2(z1,z2,N,Ns) RESULT(C) !z1=1-x2, z2=1-x1
-        INTEGER,INTENT(IN)::N,Ns
+    FUNCTION PROCESS_LEG_POLS_TYPE2(z1, z2, N, Ns, N0) RESULT(C) !z1=1-x2, z2=1-x1 \eqref{calc_C}
+        INTEGER,INTENT(IN)::N, Ns, N0
         REAL(DP),INTENT(IN)::z1,z2  
-        REAL(DP)::C(1:N,0:Ns)
-        REAL(DP)::D(0:N,0:Ns)
-        REAL(DP)::PD2(2,0:N+1)
+        REAL(DP)::C(N0:N,0:Ns)
+        REAL(DP)::D(0:N, 0:Ns)
+        REAL(DP)::PD2(2, 0:N+1)
 
         REAL(DP)::l,s,t1,t2,s2,l2,q,t3
         INTEGER::Jn,Js,K
@@ -72,6 +75,9 @@ CONTAINS
         DO Jn=2,K
             PD2(:,Jn)=GET_NEXT_DELTA_POL(Jn,s2,l2,PD2(:,Jn-1),PD2(:,Jn-2))
         ENDDO
+
+        IF (N0==0) C(0,0)=R_ONE
+
         DO Jn=1,N 
             C(Jn,0)=(PD2(2,Jn+1)-PD2(2,Jn-1))/(R_TWO*Jn+R_ONE)
             D(Jn,0)=PD2(2,Jn)/Jn
@@ -96,8 +102,66 @@ CONTAINS
     ENDFUNCTION
 
 
+    SUBROUTINE GET_MATRIX_FOR_LOCAL_POLYNOMIAL(II, K,  Y0, A)
+        INTEGER, INTENT(IN) :: II(2), K
+        REAL(DP), INTENT(IN) :: Y0(0:)
+        REAL(DP), INTENT(INOUT) :: A(0:,0:)
+        REAL(DP) :: u1, u2, z1, z2, w1, w2, l2, lw2
+        INTEGER :: Jn, Js
+        u1=Y0(II(1))
+        u2=Y0(II(2)+1)
+       
+        l2=(u2-u1)/R_TWO
+
+        z1=Y0(K)
+        z2=Y0(K+1)
+
+        w1=(z1-u1)/l2
+        w2=(z2-u1)/l2
+       
+        lw2=(z2-z1)/(u2-u1) 
+        A=PROCESS_LEG_POLS_TYPE2(w1, w2, UBOUND(A,1), UBOUND(A,2), 0)
+        DO Js=0, UBOUND(A,2)
+            DO Jn=0, UBOUND(A,1)
+                A(Jn, Js)=A(Jn, Js)*(R_TWO*Jn+R_ONE)/(R_TWO*Js+R_ONE)*lw2
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
 
 
+    SUBROUTINE GET_MATRIX_FOR_LOCAL_POLYNOMIAL2(II, K, Y0, v1, v2, A)
+        INTEGER, INTENT(IN) :: II(2), K
+        REAL(DP), INTENT(IN) :: Y0(0:)
+        REAL(DP), INTENT(IN) :: v1, v2
+        REAL(DP), INTENT(INOUT) :: A(0:,0:)
+        REAL(DP) :: u1, u2, z1, z2, w1, w2, l2, lw2
+        REAL(DP) :: Al(0:SIZE(A,1)-1,0:MINVAL(SHAPE(A))-1)
+        REAL(DP) :: As(0:SIZE(A,2)-1,0:MINVAL(SHAPE(A))-1)
+        INTEGER :: Jn, Js
+        u1=Y0(II(1))
+        u2=Y0(II(2)+1)
+       
+        l2=(u2-u1)/R_TWO
+
+
+        w1=(v1-u1)/l2
+        w2=(v2-u1)/l2
+       
+        z1=Y0(K)
+        z2=Y0(K+1)
+
+        w1=(z1-u1)/l2
+        w2=(z2-u1)/l2
+        lw2=(z2-z1)/(u2-u1) 
+        Al=PROCESS_LEG_POLS_TYPE2(w1, w2, UBOUND(Al,1), UBOUND(Al,2), 0)
+        As=PROCESS_LEG_POLS_TYPE2(w1, w2, UBOUND(As,1), UBOUND(As,2), 0)
+
+        DO Js=0, UBOUND(A,2)
+            DO Jn=0, UBOUND(A,1)
+                A(Jn, Js)=A(Jn, Js)*(R_TWO*Jn+R_ONE)/(R_TWO*Js+R_ONE)*lw2
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
 
 
 
@@ -128,15 +192,15 @@ CONTAINS
         l=y2-y1
         g=y1/l
         q=s/l
-        W=R_ZERO
+        W=0.0_QP
         IF ( (ABS(y1)<TINY(y1)) .AND. ABS(s) <TINY(s)) THEN
-            u1=R_ZERO
-            u2=SQRT(R_TWO/l)
+            u1=0.0_QP
+            u2=SQRT(2.0_QP/l)
             INCLUDE 'include/Lateral/expand/log_cos_1_1.inc'
 
         ENDIF
 
-        u2=sqrt( q**2+R_TWO*(R_ONE-s)/l*(g+R_ONE))
+        u2=sqrt( q**2+2.0_QP*(1.0_QP-s)/l*(g+1.0_QP))
         IF ( (ABS(y1)<TINY(y1)) .AND. ABS(s) > TINY(s)) THEN
 
             u1=q
@@ -144,16 +208,23 @@ CONTAINS
 
         ENDIF
 
-        u1=sqrt( q**2+R_TWO*(R_ONE-s)/l*g)
+        u1=sqrt( q**2+2.0_QP*(1.0_QP-s)/l*g)
         IF ( (ABS(y1)>TINY(y1)) .AND. ABS(s) <TINY(s)) THEN
 
-            INCLUDE 'include/Lateral/expand/log_cos_2_1.inc'
+            IF (y1>s) THEN 
+                INCLUDE 'include/Lateral/expand/log_cos_2_1.inc'
+            ELSE
+                INCLUDE 'include/Lateral/expand/log2_cos_2_1.inc'
+            ENDIF
 
         ENDIF
 
         IF ( (ABS(y1)>TINY(y1)) .AND. ABS(s) > TINY(s)) THEN
-
-            INCLUDE 'include/Lateral/expand/log_cos_2_2.inc'
+            IF (y1>s) THEN 
+                INCLUDE 'include/Lateral/expand/log_cos_2_2.inc'
+            ELSE
+                INCLUDE 'include/Lateral/expand/log2_cos_2_2.inc'
+            ENDIF
 
         ENDIF
     ENDFUNCTION

@@ -35,6 +35,7 @@ MODULE  DOUBLE_LATERAL_INTEGRATION_MODULE
     REAL(DP), PUBLIC, PROTECTED :: CHECK_ERR(6)=R_ZERO
 
     TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TC(7)
+    TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TI(7)
     PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE
     PUBLIC :: INTEGRATE_TENSOR_COMPONENTS_LATERALLY_SINGLE
 CONTAINS
@@ -73,6 +74,7 @@ CONTAINS
             MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
         DO Ikind=1, SIZE(TABLE%L_MAP%counters)-1
             K_chunk=1
+            CALL START_TIMER(TI(Ikind))
             CHUNKS_N: DO WHILE (K_chunk>0) 
                 CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                     [0, Ikind], K_chunk, cells, L_chunk, shifts)
@@ -98,6 +100,7 @@ CONTAINS
                 CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
                     & [0, Ikind], K_chunk, tensor_elems, shifts,  G1_out, G2_out)
             ENDDO CHUNKS_N
+            CALL STOP_TIMER(TI(Ikind))
         ENDDO
         tot_counter(0)=H_SIN_DTHETA%collisions
         tot_counter(1)=H_SIN_DTHETA%calcs
@@ -107,6 +110,7 @@ CONTAINS
             PRINT *, "%Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
         ENDIF
         K_chunk=1
+        CALL START_TIMER(TI(Ikind))
         CHUNKS_A: DO WHILE (K_chunk>0)
             CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                 [1, SIZE(TABLE%L_MAP%counters)], K_chunk, cells, L_chunk,  shifts)
@@ -130,6 +134,7 @@ CONTAINS
                 & [1, SIZE(TABLE%L_MAP%counters)], K_chunk,& 
                 tensor_elems, shifts, G1_out, G2_out)
         ENDDO CHUNKS_A
+        CALL STOP_TIMER(TI(Ikind))
         CALL GET_ARRAY_SUM(TC(:)%T, mpi%comm)
         CALL GET_ARRAY_SUM(TC(:)%N, mpi%comm)
     ENDSUBROUTINE
@@ -654,7 +659,7 @@ SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=C_ZERO
         
-        PRINT*, Itheta_rs, RES(1), RES(2)
+        !PRINT*, Itheta_rs, RES(1), RES(2)
         CALL STOP_TIMER(TC(1))
     ENDFUNCTION
 
@@ -778,12 +783,40 @@ SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
 
 !                PRINT*, Nphi, theta_s, theta_r
 !                PRINT*, Ng_s
-                PRINT*, Nphi, G_E(1,S2O_E_TT) , Ng_s, theta_r, theta_s
+                PRINT*, Nphi, "RE_TT" , G_E(1,S2O_E_TT), Ng_s
+                PRINT*, Nphi, "RE_TP" , G_E(1,S2O_E_TP), Ng_s
+                PRINT*, Nphi, "RE_PP" , G_E(1,S2O_E_PP), Ng_s
+                PRINT*, Nphi, "RE_TR" , G_E(1,S2O_E_TR), Ng_s
+                PRINT*, Nphi, "RE_RT" , G_E(1,S2O_E_RT), Ng_s
+                PRINT*, Nphi, "RE_PR" , G_E(1,S2O_E_PR), Ng_s
+                PRINT*, Nphi, "RE_RP" , G_E(1,S2O_E_RP), Ng_s
+
+                PRINT*, Nphi, "RH_TT" , G_H(1,S2O_H_TT), Ng_s
+                PRINT*, Nphi, "RH_TP" , G_H(1,S2O_H_TP), Ng_s
+                PRINT*, Nphi, "RH_PP" , G_H(1,S2O_H_PP), Ng_s
+                PRINT*, Nphi, "RH_TR" , G_H(1,S2O_H_TR), Ng_s
+                PRINT*, Nphi, "RH_RT" , G_H(1,S2O_H_RT), Ng_s
+                PRINT*, Nphi, "RH_PR" , G_H(1,S2O_H_PR), Ng_s
+                PRINT*, Nphi, "RH_RP" , G_H(1,S2O_H_RP), Ng_s
             ENDIF
         ELSE
             CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(TF, TABLE, phi_r, theta_r, phi_s,&
                 theta_s, Ng_s, Ng_s, G_E, G_H)
-           PRINT*, Nphi, G_E(1,S2O_E_TT), Ng_s,  theta_r, theta_s
+           PRINT*, Nphi, "RE_TT" , G_E(1,S2O_E_TT), Ng_s
+           PRINT*, Nphi, "RE_TP" , G_E(1,S2O_E_TP), Ng_s
+           PRINT*, Nphi, "RE_PP" , G_E(1,S2O_E_PP), Ng_s
+           PRINT*, Nphi, "RE_TR" , G_E(1,S2O_E_TR), Ng_s
+           PRINT*, Nphi, "RE_RT" , G_E(1,S2O_E_RT), Ng_s
+           PRINT*, Nphi, "RE_PR" , G_E(1,S2O_E_PR), Ng_s
+           PRINT*, Nphi, "RE_RP" , G_E(1,S2O_E_RP), Ng_s
+
+           PRINT*, Nphi, "RH_TT" , G_H(1,S2O_H_TT), Ng_s
+           PRINT*, Nphi, "RH_TP" , G_H(1,S2O_H_TP), Ng_s
+           PRINT*, Nphi, "RH_PP" , G_H(1,S2O_H_PP), Ng_s
+           PRINT*, Nphi, "RH_TR" , G_H(1,S2O_H_TR), Ng_s
+           PRINT*, Nphi, "RH_RT" , G_H(1,S2O_H_RT), Ng_s
+           PRINT*, Nphi, "RH_PR" , G_H(1,S2O_H_PR), Ng_s
+           PRINT*, Nphi, "RH_RP" , G_H(1,S2O_H_RP), Ng_s
 
         ENDIF
 

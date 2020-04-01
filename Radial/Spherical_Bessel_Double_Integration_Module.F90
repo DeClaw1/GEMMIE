@@ -18,7 +18,6 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
 
 
-!#define NON_REMOVE_A
 
 
     PUBLIC :: DOUBLE_RADIAL_INTEGRATE_MATCH
@@ -33,16 +32,10 @@ CONTAINS
         INTEGER :: I
         RES=INTEGRATE_MATCH_SINGULAR_PART(Layer, N, Nterms) 
         RES=RES+INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N, Nterms)
-#ifndef NON_REMOVE_A
         A_CORR=ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer)
         DO I=IE_LP, IE_RR
             CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),Nterms, N, RES(:,I)) 
         ENDDO
-#else
-            A_CORR(IE_RR)%ASYMP_TYPE=IE_RR_ASYMP
-            A_CORR(IE_RR)%A0=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, 0)/&
-                &Layer%Spherical_Layer%c_sigma/PI4    
-#endif
     ENDFUNCTION
 
 

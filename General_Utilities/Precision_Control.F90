@@ -61,7 +61,13 @@ MODULE  PRECISION_CONTROL_MODULE
         MODULE PROCEDURE ZEROISE_MULT3_REAL
     ENDINTERFACE
 
+    INTERFACE MULT_OR_ZERO
+        MODULE PROCEDURE MULT_OR_ZERO_CMPX
+        MODULE PROCEDURE MULT_OR_ZERO_REAL_CMPX
+        MODULE PROCEDURE MULT_OR_ZERO_REAL
+    ENDINTERFACE
 
+!    private :: ZEROISE_MULT
 
 CONTAINS
 !#define trap_errorneous
@@ -135,5 +141,76 @@ PURE SUBROUTINE ZEROISE_MULT3_REAL(x, y, z)
     z=CMPLX(TMP(1), TMP(2), DP)
 #endif
 ENDSUBROUTINE
+
+PURE FUNCTION MULT_OR_ZERO_CMPX(x,y) RESULT(RES)
+    COMPLEX(DP), INTENT(IN)::x, y
+    COMPLEX(DP) :: RES
+#ifdef trap_errorneous
+    REAL(DP) ::TMPX(2)
+    REAL(DP) ::TMPY(2)
+    REAL(DP) :: TMP(2)
+    INTEGER:: e(2), ex(2), ey(2)
+    INTEGER, PARAMETER :: EP=EXPONENT(TINY(R_ONE))-EXPONENT(EPSILON(R_ONE))-2
+    TMPX(1)=REAL(x, DP)
+    TMPX(2)=AIMAG(x)
+
+    TMPY(1)=REAL(y, DP)
+    TMPY(2)=AIMAG(y)
+
+    ex=EXPONENT(TMPX)
+    ey=EXPONENT(TMPY)
+
+    TMP=R_ZERO
+
+    IF (ex(1)+ey(1) > EP) THEN
+        TMP(1)=TMP(1)+TMPX(1)*TMPY(1)
+    ENDIF
+    IF (ex(2)+ey(2) > EP) THEN
+        TMP(1)=TMP(1)-TMPX(2)*TMPY(2)
+    ENDIF
+
+    IF (ex(1)+ey(2) > EP) THEN
+        TMP(2)=TMP(2)+TMPX(1)*TMPY(2)
+    ENDIF
+    IF (ex(2)+ey(1) > EP) THEN
+        TMP(2)=TMP(2)+TMPX(2)*TMPY(1)
+    ENDIF
+    RES=CMPLX(TMP(1),TMP(2), DP)
+
+#else
+    RES=x*y
+#endif
+ENDFUNCTION
+
+PURE FUNCTION MULT_OR_ZERO_REAL_CMPX(x,y) RESULT(RES)
+    REAL(DP), INTENT(IN)::x
+    COMPLEX(DP), INTENT(IN)::y
+    COMPLEX(DP) :: RES
+#ifdef trap_errorneous
+    RES=MULT_OR_ZERO(CMPLX(x,R_ZERO,DP),y)
+#else
+    RES=x*y
+#endif
+ENDFUNCTION
+
+PURE FUNCTION MULT_OR_ZERO_REAL(x,y) RESULT(RES)
+    REAL(DP), INTENT(IN)::x, y
+    REAL(DP) :: RES
+#ifdef trap_errorneous
+    INTEGER::  ex, ey
+    INTEGER, PARAMETER :: EP=EXPONENT(TINY(R_ONE))-EXPONENT(EPSILON(R_ONE))-2
+
+    ex=EXPONENT(x)
+    ey=EXPONENT(y)
+
+    RES=R_ZERO
+
+    IF (ex+ey > EP) RES=x*y
+
+#else
+    RES=x*y
+#endif
+ENDFUNCTION
+
 ENDMODULE
 

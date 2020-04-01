@@ -30,7 +30,7 @@ MODULE  TABLE_FUNCTIONS
     REAL(DP), PARAMETER ::SCALE_B0=R_ONE-R_TWO**(-7)
     REAL(DP), PARAMETER :: D_GAMMA_SCALE=0.25_DP
 
-
+    REAL(DP), PUBLIC, PROTECTED :: DD=0
 
     INTEGER,PARAMETER:: GAUSS_N_S_MAX=512
     INTEGER,PARAMETER:: GAUSS_N_R_MAX=32
@@ -38,15 +38,17 @@ MODULE  TABLE_FUNCTIONS
     INTEGER, PARAMETER :: MAX_ORDER_Y=MAX_COS_ORDER
 
     INTEGER, PARAMETER :: MAX_ORDER_Y0=1
-    INTEGER, PARAMETER :: MAX_ORDER_F01=-5
+    INTEGER, PARAMETER :: MAX_ORDER_F01=3
 
     INTEGER, PUBLIC, PARAMETER :: MAX_ORDER_F0=ABS(MAX_ORDER_F01)
     INTEGER, PARAMETER :: MAX_ORDER_Y12=MAX_ORDER_Y-2
 
     INTEGER, PARAMETER :: MAX_ORDER_S=3
+    INTEGER, PARAMETER :: MAX_ORDER_LOC_P=7
 
     INTEGER, PARAMETER :: COMBINER_LEN=10
 
+    TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: T_A
 
 
     TYPE COMPLEX_ARRAY3
@@ -56,13 +58,14 @@ MODULE  TABLE_FUNCTIONS
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
         COMPLEX(DP), ALLOCATABLE :: CORR_MULT(:) !CORR_MULT(Nrr)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(Nrr,0:MAX_ORDER_F0,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(Nrr, 0:MAX_ORDER_F0-1, :)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos_der2(:,:,:)!F_cos_der2(Nrr, 0:MAX_ORDER_F0-2, :)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(0:MAX_ORDER_F0, Nrr,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(0:MAX_ORDER_F0-1, Nrr, :)
+        COMPLEX(DP), ALLOCATABLE  :: F_cos_der2(:,:,:)!F_cos_der2(0:MAX_ORDER_F0-2, Nrr, :)
         COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
         TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:,:) !G(:, Nrr)
+        COMPLEX(DP), ALLOCATABLE :: P_loc(:,:)
     ENDTYPE
 
     TYPE GREEN_SCALARS_TABLE_TYPE
@@ -88,6 +91,8 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: DUMP_SCALAR, DUMP_SCALAR2
     PUBLIC :: GET_POSITION_LOG_DIST
     PUBLIC :: SET_MAX_CHUNK_SIZE
+
+    PUBLIC ::CREATE_LOCAL_EXPANSION
 CONTAINS
 
     FUNCTION PREPARE_GREENS_SCALARS_TABLES(GRID, s, N, mpi, NG, len_rr) RESULT(GR_TABLE)
@@ -138,6 +143,7 @@ CONTAINS
         DO I=1,NG
 
             ALLOCATE(GR_TABLE%TF(I)%CORR_MULT(len_rr(I)))
+            ALLOCATE(GR_TABLE%TF(I)%P_loc(0:MAX_ORDER_LOC_P, len_rr(I)))
             GR_TABLE%TF(I)%CORR_MULT=C_ZERO
             GR_TABLE%TF(I)%Nrr=len_rr(I)
 
@@ -192,8 +198,9 @@ CONTAINS
 
         TABLE%max_x=MIN(TABLE%max_x+TABLE%min_step_y1*R_TWO, R_ONE)
         b0=R_ZERO
-        CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
 
+        
+        CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
         IF (ALLOCATED(TMP_Y1)) THEN 
             K=MINLOC(DIM(TABLE%Y1(0),TABLE%Y0),1)-2
             TABLE%Y1(-COMBINER_LEN:-1)=TABLE%Y0(K-COMBINER_LEN+1:K)
@@ -228,13 +235,17 @@ CONTAINS
             mpi%me, mpi%comm_size)-1
         ALLOCATE(TABLE%C_Y0(1 : N, 0 : MAX_ORDER_Y0, TABLE%N_int0(1):TABLE%N_int0(2)))
 
+        CALL LOGGER("A")
+
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
         DO I=TABLE%N_int0(1), TABLE%N_int0(2)
-            TABLE%C_Y0(:, 0 : MAX_ORDER_Y0, I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0)
+            TABLE%C_Y0(:, 0 : MAX_ORDER_Y0, I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0, 1)
         ENDDO
         !$OMP END DO
         !$OMP END PARALLEL
+
+        CALL LOGGER("B")
 
         tmp=REAL(SIZE(TABLE%C_Y0), DP)
         IF (ALLOCATED(TMP_Y1)) THEN 
@@ -248,13 +259,13 @@ CONTAINS
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=TABLE%N_int1(1), TABLE%N_int1(2)
-                TABLE%C_Y1(:, 0 : MAX_ORDER_Y12, I )=PROCESS_LEG_POLS_TYPE2(TABLE%Y1(I),TABLE%Y1(I+1),N, MAX_ORDER_Y12)
+                TABLE%C_Y1(:, 0 : MAX_ORDER_Y12, I )=PROCESS_LEG_POLS_TYPE2(TABLE%Y1(I),TABLE%Y1(I+1),N, MAX_ORDER_Y12, 1)
             ENDDO
             !$OMP END DO
 
             !$OMP DO SCHEDULE(GUIDED)
             DO I=TABLE%N_int2(1), TABLE%N_int2(2)
-                TABLE%C_Y2(:, 0 : MAX_ORDER_Y12, I )=PROCESS_LEG_POLS_TYPE2(TABLE%Y2(I),TABLE%Y2(I+1),N, MAX_ORDER_Y12)
+                TABLE%C_Y2(:, 0 : MAX_ORDER_Y12, I )=PROCESS_LEG_POLS_TYPE2(TABLE%Y2(I),TABLE%Y2(I+1),N, MAX_ORDER_Y12, 1)
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
@@ -315,11 +326,11 @@ CONTAINS
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
         INTEGER::I, J,  NF, Nspline, Nexp
+        INTEGER :: KKK
         COMPLEX(DP) :: CORR(0:3,1:3)
         NF=SIZE(FC)
         GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A_CORR%A
 
-        PRINT*, Itf, GR_TABLE%TF(Itf)%CORR_MULT(Irr), A_CORR%A
         CORR=A_CORR%CORR+A_CORR%CORR_SMALL
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
                 Y1=>GR_TABLE%TABLE%Y1,&
@@ -395,7 +406,10 @@ CONTAINS
 #ifdef smooth_tail
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
                 Nspline=GET_SPLINE_ORDER_NUM_PART(GR_TABLE,Itf)
-                CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0, GR_TABLE%TF(Itf)%F_cos0, Nspline)
+                IF (Nspline /= 0) THEN
+                    CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), &
+                        & GR_TABLE%TF(Itf)%F_cos0(:,1:), Nspline)
+                ENDIF
             ENDIF
 
             Nspline=GET_SPLINE_ORDER(GR_TABLE,Itf)
@@ -410,10 +424,13 @@ CONTAINS
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1))   GR_TABLE%TF(Itf)%F_cos1(2:,:)=C_ZERO
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2))   GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
 #endif
+
+!#define loc_pol
             IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J)
                 !$OMP DO SCHEDULE(GUIDED)
                 DO I=0, GR_TABLE%TABLE%Ny0-1
+#ifndef loc_pol
                     IF (MAX_ORDER_F0==3) THEN 
                         GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG3_TO_POL_MONOM2(&
                             &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
@@ -421,7 +438,15 @@ CONTAINS
                         GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG5_TO_POL_MONOM2(&
                             &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
                     ENDIF
-
+#else
+                    IF (MAX_ORDER_F0==3) THEN 
+                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=&
+                            GR_TABLE%TF(Itf)%F_cos0(:,I) 
+                    ELSE
+                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=&
+                            &GR_TABLE%TF(Itf)%F_cos0(:,I)
+                    ENDIF
+#endif
                     DO J=1, MAX_ORDER_F0
                         GR_TABLE%TF(Itf)%F_cos_der(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos(J, Irr, I)*J
                     ENDDO
@@ -461,6 +486,8 @@ CONTAINS
                     DO J=0,  M_order
                         CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
                     ENDDO
+                    !IF (Y(2)<A_corr%s**2/10)
+                    !CS(1:)=C_ZERO
                     RES=CS
                 CASE(ASYMP_TYPE_2)
                     TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
@@ -518,14 +545,15 @@ CONTAINS
         RES=MAX_ORDER_F01
         SELECTCASE (GR_TABLE%TENSOR_TYPE)
             CASE(IE_KERNEL)
-                IF (Itf==IE_LR ) RES=3
-                IF (Itf==IE_LT ) RES=3
+                IF (Itf==IE_LR ) RES=MIN(3, RES)
+                IF (Itf==IE_LT ) RES=MIN(3, RES)
+                IF (Itf==IE_RR) RES=0
             CASE(RC_EH_KERNEL)
-                IF (Itf==RC_E_LR ) RES=3
-                IF (Itf==RC_E_RL ) RES=3
-                IF (Itf==RC_E_LT ) RES=3
-                IF (Itf==RC_H_LT ) RES=3
-                IF (Itf==RC_H_LP ) RES=3
+                IF (Itf==RC_E_LR ) RES=MIN(3, RES)
+                IF (Itf==RC_E_RL ) RES=MIN(3, RES)
+                IF (Itf==RC_E_LT ) RES=MIN(3, RES)
+                IF (Itf==RC_H_LT ) RES=MIN(3, RES)
+                IF (Itf==RC_H_LP ) RES=MIN(3, RES)
             CASE DEFAULT
         ENDSELECT
     ENDFUNCTION
@@ -561,19 +589,26 @@ CONTAINS
         INTEGER, INTENT(IN) :: Itf
         CHARACTER(len=*),INTENT(IN)::fname
         INTEGER, PARAMETER::NN=10
-        REAL(DP)::x(NN), s, x1, x2
-        INTEGER::U,I,J(NN), K
+        REAL(DP)::x(NN), s, x1, deg(0:GR_TABLE%TABLE%Ny0)
+        INTEGER::U,I, K
         COMPLEX(DP)::v1(NN),v2(NN)
         COMPLEX(DP)::v3(NN),v4(NN)
         U=OPEN_FOR_WRITE(".",fname)
-        x2=MAX( GR_TABLE%TABLE%max_y12, GR_TABLE%TABLE%MAX_X)
-        
-        DO K=0, GR_TABLE%TABLE%Ny0-1
-            s=(GR_TABLE%TABLE%Y0(K+1)-GR_TABLE%TABLE%Y0(K))/(NN+1)
-            x1=GR_TABLE%TABLE%Y0(K)
-            IF (x1>GR_TABLE%TABLE%max_y12) EXIT 
+       
+       deg=ASIN(SQRT( GR_TABLE%TABLE%Y0/R_TWO))*R_TWO
+        DO K=1, GR_TABLE%TABLE%Ny0-1
+            !s=(GR_TABLE%TABLE%Y0(K+1)-GR_TABLE%TABLE%Y0(K))/(NN+1)
+            !x1=GR_TABLE%TABLE%Y0(K)
+            s=(deg(K+1)-deg(K))/(NN+1)
+            x1=deg(K)
+            !IF (x1>GR_TABLE%TABLE%max_y12) EXIT 
             x=[(x1+s*I, I=1, NN)]
-            J=GET_POSITION_ALL(x,GR_TABLE%TABLE)
+            x=SIN(x/R_TWO)
+            IF (MAXVAL(x)>R_ONE) THEN
+                PRINT*, x
+                PRINT*, s
+                PRINT*, GR_TABLE%TABLE%Y0(K:K+1)
+            ENDIF
             v1=C_ZERO
             v2=C_ZERO
             v3=C_ZERO
@@ -647,9 +682,10 @@ CONTAINS
                     Ng=-1
                 ENDIF
                 x1=x1+step
+                IF (x1 >PI) EXIT
                 x=SIN(x1/R_TWO)
                 IF (Ng>0)   QS(Ng)=MAX(QS(Ng),x)
-                IF (x >GR_TABLE%TABLE%max_x) EXIT
+                IF (x >=GR_TABLE%TABLE%max_x) EXIT
                 I=I+1
                 u=v
             ENDDO
@@ -660,7 +696,7 @@ CONTAINS
         REAL(DP), INTENT(IN):: alpha
         INTEGER :: RES
         RES=5
-        IF (alpha >0.25) RES=4
+        IF (alpha >0.0625) RES=4
         IF (alpha >1) RES=3
         IF (alpha >4 ) RES=2
     ENDFUNCTION
@@ -674,7 +710,7 @@ CONTAINS
         INTEGER:: I
         REAL(DP) ::y,  y1, y2
 
-        IF (x<TABLE%X_CHANGE) THEN 
+        IF (x<=TABLE%X_CHANGE) THEN 
             I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
 
 
@@ -756,7 +792,7 @@ CONTAINS
 
 
 
-#define check_log_pos
+!#define check_log_pos
     FUNCTION GET_POSITION_LOG21(x, x0,  q, log_q) RESULT(RES)
         REAL(DP),INTENT(IN)::x, x0,  q, log_q 
         INTEGER::RES
@@ -797,7 +833,7 @@ CONTAINS
         REAL(DP):: log_g, s, u0, x1
         log_g=LOG(g)
         x1=max_x-min_x
-        IF (x1<0) RETURN
+        IF (x1<=EPSILON(R_ONE)) RETURN
         N=GET_POSITION_LOG21(x1,  min_step, g, log_g)+1
         ALLOCATE(X(0:N))
 
@@ -817,6 +853,13 @@ CONTAINS
             s=s*g
         ENDDO
         X(N)=max_x
+
+        IF (MAXVAL(X)>R_ONE) THEN
+            DO I=0,N
+                IF (X(I)>R_ONE) PRINT*, I, X(I)
+            ENDDO
+        ENDIF
+
         IF (PRESENT(X2)) THEN
             ALLOCATE(X2(0:N-1))
             X2=(X(1:N)+X(0:N-1))/R_TWO
@@ -851,7 +894,7 @@ CONTAINS
 #else
         I0=1
 #endif
-
+        CALL START_TIMER(T_A)
         IF (.NOT. ALLOCATED( FT%G)) ALLOCATE(FT%G(I0:N, FT%Nrr)) 
         DO J=1,N
             ALLOCATE(FT%G(J, Irr)%C(G_COEFFS_LEN(F_IND(J)),2,&
@@ -888,8 +931,97 @@ CONTAINS
         ENDDO
 #endif
 
+        CALL STOP_TIMER(T_A)
     ENDSUBROUTINE
 
 
+    SUBROUTINE CREATE_LOCAL_EXPANSION(GRID, GR_TABLE) 
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
+        REAL(DP):: M(2) 
+        INTEGER:: N_num_group(1:6) 
+        N_num_group = 0
+        ASSOCIATE(TABLE=>GR_TABLE%TABLE)    
+        IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
+            DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
+                Itheta2=0
+                DO Itheta_s = 1, GRID%Ntheta
+                    DO Itheta_r = 1, GET_NTHETA_R_MAX(GRID, Itheta_s)
+                        Itheta2 = Itheta2+1
+                        M = TABLE%DIST(:, Itheta2, Iphi)
+                        IF (MAXVAL(M)>R_ONE) THEN
+                            PRINT*, Iphi, Itheta_s, Itheta_r
+                            PRINT*, M
+                            CALL FINALIZE_GEMMIE()
+                            STOP 22
+                        ENDIF
+                        CALL CREATE_LOCAL_POLYNOMIAL(M, GR_TABLE)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    FUNCTION GET_NTHETA_R_MAX(GRID, Itheta_s) RESULT(RES)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        INTEGER, INTENT(IN) :: Itheta_s
+        INTEGER:: RES
+        RES=Itheta_s
+        IF (GRID%Ntheta_obs>0) RES=GRID%Ntheta_obs
+    ENDFUNCTION
+
+    SUBROUTINE CREATE_LOCAL_POLYNOMIAL(M, GR_TABLE)
+        REAL(DP), INTENT(IN) :: M(2)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER :: II(2), I, J, Irr
+        REAL(DP) :: A(0: MAX_ORDER_LOC_P, 0:MAX_ORDER_F0)
+        REAL(DP) ::  D
+        COMPLEX(DP) :: v1, v2, s
+        ASSOCIATE(TABLE=>GR_TABLE%TABLE)    
+            IF (M(1)>TABLE%X_CHANGE) THEN
+            ELSE
+
+                II(1)= GET_POSITION_LOG21( M(1),TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+                II(2)= GET_POSITION_LOG21( M(2),TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+
+                IF (MINVAL(M)> GR_TABLE%QUADRATURE_SWITCHES(4)) THEN
+                    S=R_ZERO
+                    DO J=1, SIZE(GR_TABLE%TF)
+                        GR_TABLE%TF(J)%P_loc=C_ZERO
+                    ENDDO
+                    DO I=II(1), II(2)
+                        CALL GET_MATRIX_FOR_LOCAL_POLYNOMIAL(II, I, &
+                            TABLE%Y0, A)
+                        DO J=1, SIZE(GR_TABLE%TF)
+                            DO Irr=1, GR_TABLE%TF(J)%Nrr
+                                GR_TABLE%TF(J)%P_loc(:, Irr)=GR_TABLE%TF(J)%P_loc(:, Irr)+&
+                                    MATMUL(A,GR_TABLE%TF(J)%F_cos(:, Irr, I ))
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                    DO J=1, SIZE(GR_TABLE%TF)
+                        v1=0
+                        v2=0
+                        s=1
+                        DO I=0, MAX_ORDER_F0
+                            v1=v1+s*GR_TABLE%TF(J)%P_loc(I, 1)
+                            v2=v2+s*GR_TABLE%TF(J)%F_cos(I, 1,  II(2))
+                            s=-s
+                        ENDDO
+                        DO I=MAX_ORDER_F0+1, MAX_ORDER_LOC_P
+                            v1=v1+s*GR_TABLE%TF(J)%P_loc(I, 1)
+                            s=-s
+                        ENDDO
+
+                        D= ABS(v1/v2-R_ONE)
+                        DD=MAX(D,DD)
+                    ENDDO
+                ENDIF
+
+            ENDIF
+        ENDASSOCIATE
+   ENDSUBROUTINE
 
 END MODULE  TABLE_FUNCTIONS
