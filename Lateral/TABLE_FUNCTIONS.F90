@@ -2,6 +2,7 @@ MODULE  TABLE_FUNCTIONS
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE SERIES_ASYMPTOTICS
+    USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE GAUSS_INTEGRATION_MODULE
     USE ANALYTICAL_INTEGRATION_MODULE, ONLY: MAX_COS_ORDER,&
         CONVERT_COEFFS_FOR_G_CMP , G_COEFFS_LEN
@@ -64,6 +65,7 @@ MODULE  TABLE_FUNCTIONS
         COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F0(:,:,:) !F_cos(0:MAX_ORDER_F0, :, Nrr)
         TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:,:) !G(:, Nrr)
         COMPLEX(DP), ALLOCATABLE :: P_loc(:,:)
     ENDTYPE
@@ -84,6 +86,7 @@ MODULE  TABLE_FUNCTIONS
 
 
     PUBLIC :: SERIES_TO_TABLE_FUNC
+    PUBLIC :: SERIES_TO_TABLE_FUNC2
 
     PUBLIC :: CALCULATE_FUNC_BY_TABLE_2
     PUBLIC :: CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2
@@ -233,14 +236,14 @@ CONTAINS
         TABLE%N=N
         TABLE%N_int0=GET_SUB_ARRAY_INDEXES(TABLE%Ny0,&
             mpi%me, mpi%comm_size)-1
-        ALLOCATE(TABLE%C_Y0(1 : N, 0 : MAX_ORDER_Y0, TABLE%N_int0(1):TABLE%N_int0(2)))
+    !    ALLOCATE(TABLE%C_Y0(1 : N, 0 : MAX_ORDER_Y0, TABLE%N_int0(1):TABLE%N_int0(2)))
 
         CALL LOGGER("A")
 
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
         DO I=TABLE%N_int0(1), TABLE%N_int0(2)
-            TABLE%C_Y0(:, 0 : MAX_ORDER_Y0, I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0, 1)
+          !  TABLE%C_Y0(:, 0 : MAX_ORDER_Y0, I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0, 1)
         ENDDO
         !$OMP END DO
         !$OMP END PARALLEL
@@ -311,9 +314,6 @@ CONTAINS
             RES=-RES
         ENDIF
     ENDFUNCTION
-
-
-
 
 
     SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, Irr, F_IND, mpi,  A_CORR)
@@ -473,6 +473,7 @@ CONTAINS
             COMPLEX(DP)::RES(0:M_order )
             COMPLEX(DP) :: CS(0:M_order)
             REAL(DP) :: TMP(0:3,0:3)
+            INTEGER :: J
             RES=C_ZERO
             ASSOCIATE(C=>CORR)
                 SELECT CASE (A_CORR%ASYMP_TYPE) 
@@ -538,6 +539,198 @@ CONTAINS
         ENDFUNCTION
     ENDSUBROUTINE
 
+#ifdef smooth_tail
+#undef smooth_tail
+#endif
+
+    SUBROUTINE SERIES_TO_TABLE_FUNC2(SERIES,  GR_TABLE, mpi)
+        USE SPLINE_MODULE
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
+        INTEGER::I, J, Jfunc, Ir,  Nspline, Nexp
+        COMPLEX (DP) :: C_Y0(1:SERIES(1)%Nterms,0:MAX_ORDER_Y0)
+        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
+                Ny0=>GR_TABLE%TABLE%Ny0,&
+                N_int0=>GR_TABLE%TABLE%N_int0,&
+                N=>SERIES(1)%Nterms,&
+                Ns=>SIZE(SERIES)&
+                &)
+            IF (ALLOCATED(GR_TABLE%TF)) DEALLOCATE(GR_TABLE%TF)
+            ALLOCATE(GR_TABLE%TF(Ns))
+
+            DO Jfunc=1, Ns
+                GR_TABLE%TF(Jfunc)%Nrr=SERIES(Jfunc)%Nrr
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F0(0:MAX_ORDER_F0,0:Ny0-1,&
+                    GR_TABLE%TF(Jfunc)%Nrr))
+                ALLOCATE(GR_TABLE%TF(Jfunc)%CORR_MULT(&
+                    GR_TABLE%TF(Jfunc)%Nrr))
+                GR_TABLE%TF(Jfunc)%F0=C_ZERO
+
+                DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
+                    GR_TABLE%TF(Jfunc)%CORR_MULT(Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
+                ENDDO
+            ENDDO
+
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, C_Y0, Sy)
+            !$OMP DO SCHEDULE(GUIDED)
+            DO I=N_int0(1), N_int0(2)
+                C_Y0=&!GR_TABLE%TABLE%C_Y0(:,:,I)
+                PROCESS_LEG_POLS_TYPE2(Y0(I),Y0(I+1), N, MAX_ORDER_Y0, 1)
+                DO Jfunc=1, Ns 
+                    DO Ir=1, SERIES(J)%Nrr
+                        DO J=0, MAX_ORDER_Y0
+                            Sy(J)=SUM(SERIES(Jfunc)%S(:,Ir)*C_Y0(:,J))
+                        ENDDO
+
+
+                        Sy(0 : MAX_ORDER_Y0)=Sy(0 : MAX_ORDER_Y0)+&
+                            PREPARE_ASYMPOTIC_PART2(Y0(I:I+1), MAX_ORDER_Y0,&
+                                SERIES(Jfunc)%A_CORR(Ir) )
+
+                        GR_TABLE%TF(Jfunc)%F0(0 : MAX_ORDER_Y0, I, Ir)=&
+                            Sy(0 : MAX_ORDER_Y0)
+
+                    ENDDO
+                ENDDO
+            ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
+            
+            CALL GATHER_TABLES(GR_TABLE, mpi)
+
+#define smooth_tail
+
+            CALL LOGGER("PIECE WISE LINEAR SCALARS")
+#ifdef smooth_tail
+            DO Jfunc=1, Ns 
+                Nspline=GET_SPLINE_ORDER_NUM_PART(GR_TABLE, Jfunc)
+                DO Ir=1, SERIES(Jfunc)%Nrr
+                    IF (Nspline /= 0) THEN
+                        CALL CREATE_APPROX_SPLINE(Y0(1:), &
+                            & GR_TABLE%TF(Jfunc)%F0(:,1:, Ir), Nspline)
+                    ENDIF
+                ENDDO
+            ENDDO
+
+            CALL LOGGER("SMOOTH SCALARS")
+#endif
+
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jfunc, I, Ir, J)
+            !$OMP DO SCHEDULE(GUIDED)
+            DO Jfunc=1, Ns 
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos(0:MAX_ORDER_F0,&
+                    SERIES(Jfunc)%Nrr, 0:Ny0-1))
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos_der(0:MAX_ORDER_F0-1,&
+                    SERIES(Jfunc)%Nrr, 0:Ny0-1))
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos_der2(0:MAX_ORDER_F0-2,&
+                    SERIES(Jfunc)%Nrr, 0:Ny0-1))
+
+                DO I=0, Ny0-1
+                    DO Ir=1, SERIES(Jfunc)%Nrr
+                        IF (MAX_ORDER_F0==3) THEN 
+                            GR_TABLE%TF(Jfunc)%F_cos(:,Ir, I)=POL_LEG3_TO_POL_MONOM2(&
+                                &GR_TABLE%TF(Jfunc)%F0(:,I, Ir),Y0(I), Y0(I+1) )
+                        ELSE
+                            GR_TABLE%TF(Jfunc)%F_cos(:,Ir, I)=POL_LEG5_TO_POL_MONOM2(&
+                                &GR_TABLE%TF(Jfunc)%F0(:,I, Ir),Y0(I), Y0(I+1) )
+                        ENDIF
+
+                        DO J=1, MAX_ORDER_F0
+                            GR_TABLE%TF(Jfunc)%F_cos_der(J-1, Ir, I)=-GR_TABLE%TF(Jfunc)%F_cos(J, Ir, I)*J
+                        ENDDO
+
+                        DO J=1, MAX_ORDER_F0-1
+                            GR_TABLE%TF(Jfunc)%F_cos_der2(J-1, Ir, I)=-GR_TABLE%TF(Jfunc)%F_cos_der(J, Ir, I)*J
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+            !$OMP ENDDO
+            !$OMP ENDPARALLEL
+
+            DO Jfunc=1, Ns 
+                Nexp=GET_NEXP(GR_TABLE, Jfunc)
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos0(0:MAX_ORDER_F0,0:Ny0-1))
+                DO Ir=1, SERIES(Jfunc)%Nrr
+                   GR_TABLE%TF(Jfunc)%F_cos0=GR_TABLE%TF(Jfunc)%F0(:,:,Ir)
+                    CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Jfunc, Nexp)
+                ENDDO
+            ENDDO
+        END ASSOCIATE
+    ENDSUBROUTINE
+
+    FUNCTION PREPARE_ASYMPOTIC_PART2(Y, M_order, A_CORR) RESULT(RES)
+        REAL(DP), INTENT(IN) :: Y(2)
+        INTEGER, INTENT(IN) :: M_order 
+        TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
+        COMPLEX(DP) :: C(0:3,1:3)
+        COMPLEX(DP)::RES(0:M_order )
+        COMPLEX(DP) :: CS(0:M_order)
+        REAL(DP) :: TMP(0:3,0:3)
+        INTEGER :: J
+        RES=C_ZERO
+        C=A_CORR%CORR+A_CORR%CORR_SMALL
+        SELECT CASE (A_CORR%ASYMP_TYPE) 
+        CASE(ASYMP_TYPE_0)
+            RETURN
+        CASE(ASYMP_TYPE_1_0)
+            TMP(0:M_order,0:0)=EXPAND_ASYMP_1_MANY(Y(1), Y(2), R_ZERO, 0, M_order)
+            RES =A_CORR%A* TMP(0:M_order,0)
+        CASE(ASYMP_TYPE_1)
+            TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
+            ENDDO
+            RES=CS
+        CASE(ASYMP_TYPE_2)
+            TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
+            ENDDO
+            RES=CS
+
+        CASE(ASYMP_TYPE_3)
+            TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:3)*C(0:3, ASYMP_POW_p1))
+            ENDDO
+            RES=CS
+        CASE(ASYMP_TYPE_1_2)
+            TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
+            ENDDO
+            RES=CS
+            TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
+            ENDDO
+            RES=RES+CS
+        CASE(ASYMP_TYPE_1_2_3)
+            TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
+            ENDDO
+            RES=CS
+            TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
+            ENDDO
+            RES=RES+CS
+            TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            DO J=0,  M_order
+                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_p1))
+            ENDDO
+
+            RES=RES+CS
+        CASE DEFAULT 
+            RES=C_ZERO
+        ENDSELECT
+        IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) RES(0)=RES(0)+A_CORR%A0
+    ENDFUNCTION
+
     FUNCTION GET_SPLINE_ORDER_NUM_PART(GR_TABLE, Itf) RESULT(RES)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
@@ -588,7 +781,7 @@ CONTAINS
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         CHARACTER(len=*),INTENT(IN)::fname
-        INTEGER, PARAMETER::NN=10
+        INTEGER, PARAMETER::NN=2
         REAL(DP)::x(NN), s, x1, deg(0:GR_TABLE%TABLE%Ny0)
         INTEGER::U,I, K
         COMPLEX(DP)::v1(NN),v2(NN)
@@ -934,6 +1127,16 @@ CONTAINS
         CALL STOP_TIMER(T_A)
     ENDSUBROUTINE
 
+    SUBROUTINE GATHER_TABLES(GR_TABLE, mpi)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: I, Ir
+        DO I=1, SIZE(GR_TABLE%TF)
+            DO Ir=1, SIZE(GR_TABLE%TF(I)%F0,3)
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F0(:,:,Ir),mpi)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE CREATE_LOCAL_EXPANSION(GRID, GR_TABLE) 
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID

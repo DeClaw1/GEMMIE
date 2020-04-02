@@ -278,7 +278,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: Y(0:N)
         COMPLEX(DP), INTENT(IN) :: C(0:,1:)
         COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
-        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
         COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
         COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
         COMPLEX(DP) ::  B1(SIZE(B))
@@ -287,7 +286,6 @@ CONTAINS
         INTEGER::I, K, N2, J, M 
         INTEGER::IPIV( SIZE(B) ), INFO
 
-        A=C_ZERO
         AB=C_ZERO
         B=C_ZERO
         !ALPHA=1d35
@@ -422,7 +420,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: Y(0:N)
         COMPLEX(DP), INTENT(IN) :: C(0:,1:)
         COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
-        COMPLEX(DP) :: A(N*(P_max+S_max+2)-S_max-1,N*(P_max+S_max+2)-S_max-1)
         COMPLEX(DP) :: B(N*(P_max+S_max+2)-S_max-1)
         COMPLEX(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
         COMPLEX(DP) ::  B1(SIZE(B))
@@ -431,7 +428,6 @@ CONTAINS
         INTEGER::I, K, N2, J, M 
         INTEGER::IPIV( SIZE(B) ), INFO
 
-        A=C_ZERO
         AB=C_ZERO
         B=C_ZERO
         ALPHA=0d0

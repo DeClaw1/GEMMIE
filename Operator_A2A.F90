@@ -12,6 +12,7 @@ MODULE  A2A_OPERATOR_MODULE
     USE MAPPERS_MODULE
     USE DOUBLE_LATERAL_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
+    USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
     USE IO_UTILITIES
     USE FFT_Module
@@ -94,7 +95,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 #endif
 ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
 !#define dump_scalar2
     !#define no_singl
     !#define use_funcs
@@ -110,7 +111,8 @@ ENDSUBROUTINE
         TYPE(ASYMP_CORRECTORS_TYPE) :: A_CORR(IE_LP:IE_RR) 
         ASSOCIATE(bkg=>A2A_OP%IE_OP%bkg, Anomaly=>A2A_OP%IE_OP%Domain,&
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
-                IE_OP=>A2A_OP%IE_OP)
+                IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
+                SERIES=>A2A_OP%IE_OP%SERIES)
             IF (PRESENT(siga)) THEN
                 CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
             ENDIF
@@ -134,55 +136,27 @@ ENDSUBROUTINE
 
             CALL LOGGER("SERIES CALCULATION STARTED")
             N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+            CALL ALLOCATE_SERIES_A2A(A2A_OP)
+!#define old_series
             DO Ir_s=1, Anomaly%Nr
+#ifdef old_series                
                 SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, IE_OP%rad_op%Layers(Ir_s),&
                     N_sc_loc, Nterms, A_CORR)
                 CALL FINALIZE_SERIES_A2A( mpi, SC_COEFFS)
 #ifdef dump_series
                 CALL DUMP_SERIES(SC_COEFFS, mpi)
 #endif
-
                 CALL LOGGER("SERIES ARE DONE")
                 CALL TRANSFORM_SERIES_A2A(A2A_OP, Ir_s, Ir_s, SC_COEFFS,  A_CORR)
-                PRINT*, T_A%T
-!                CALL LOGGER("A")
-!                PRINT*, 2*ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES(4))
-!                CALL CREATE_LOCAL_EXPANSION(IE_OP%GRID_LAT, IE_OP%GR_TABLE) 
-!                PRINT*, DD
-!                CALL LOGGER("B")
-                CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
-                PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
-                PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
-#ifdef dump_scalar
 
-                IF (IE_OP%mpi%me==0) THEN 
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LT,"GT.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LR,"GLR.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_LP,"GP.dat")
-                    CALL DUMP_SCALAR(IE_OP%GR_TABLE,IE_RR,"GRR.dat")
-                ENDIF
-                CALL FINALIZE_GEMMIE()
-
-                STOP
+#else
+                CALL DOUBLE_RADIAL_INTEGRATE_MATCH2(bkg, IE_OP%rad_op%Layers(Ir_s),&
+                    N_sc_loc,Ir_s, A2A_OP%IE_OP%SERIES)
+                CALL GATHER_SERIES(A2A_OP%IE_OP)
+#ifdef dump_series
+                CALL DUMP_SERIES_A2A_1(A2A_OP)
 #endif
-#ifdef dump_scalar2
-
-                IF (IE_OP%mpi%me==0) THEN 
-                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_LT, IE_OP%Domain%dphi, "GT2.dat")
-                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_LR, IE_OP%Domain%dphi, "GLR2.dat")
-                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_LP, IE_OP%Domain%dphi, "GP2.dat")
-                    CALL DUMP_SCALAR2(IE_OP%GR_TABLE,IE_RR, IE_OP%Domain%dphi, "GRR2.dat")
-                    CALL DUMP_ARRAY_CHARACTER(IE_OP%GR_TABLE%grad_log, "alpha.dat")
-                    PRINT*, IE_OP%GR_TABLE%QUADRATURE_SWITCHES
-                ENDIF
-
-
-
-                CALL FINALIZE_GEMMIE()
-
-                STOP
 #endif
-
         
 #ifdef many_layers
                 CALCULATE FIELD AT BOUNDRAIES (Ir_s)
@@ -202,8 +176,23 @@ ENDSUBROUTINE
                 ENDDO
 #endif
             ENDDO
+#ifndef old_series                
+            CALL LOGGER("SERIES WERE OBTAINED")
+            CALL SERIES_TO_TABLE_FUNC2(A2A_OP%IE_OP%SERIES, GR_TABLE, mpi)
+            CALL DEALLOCATE_SERIES(A2A_OP)
+            CALL LOGGER("SCALARS WERE OBTAINED")
+#endif
+            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+            PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
+            PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
+            CALL LOGGER("MAPPER WAS FINALIZED")
+#ifdef dump_scalar
+                CALL DUMP_SCALARS_A2A_1(A2A_OP)
+                CALL LOGGER("SCALARS WERE DUMPED")
+                CALL FINALIZE_GEMMIE()
 
-            CALL LOGGER("SCALARS ARE OBTAINED")
+                STOP
+#endif
 !#define test_fft
 
             CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(IE_OP%Domain%Nr,&
@@ -258,7 +247,24 @@ ENDSUBROUTINE
 
     ENDSUBROUTINE
 
-#ifdef dump_series
+    SUBROUTINE ALLOCATE_SERIES_A2A( A2A_OP)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER :: Nr1, Nr2 
+        ASSOCIATE(Nterms=>A2A_OP%IE_OP%Nterms, &
+                SERIES=>A2A_OP%IE_OP%SERIES,  Nr=>A2A_OP%IE_OP%Domain%Nr)
+            Nr1=(Nr*(Nr+1))/2
+            Nr2=Nr**2
+            ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR))
+            
+            CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_LP))
+            CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_LT))
+            CALL ALLOCATE_SERIES(Nterms, Nr2, A2A_OP%IE_OP%SERIES(IE_LR))
+            CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_RR))
+            
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+
     SUBROUTINE DUMP_SERIES(SC_COEFFS, mpi)
         COMPLEX(DP), INTENT(IN) :: SC_COEFFS(:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -273,7 +279,35 @@ ENDSUBROUTINE
         CALL FINALIZE_GEMMIE()
         STOP "DUMP SERIES"
     ENDSUBROUTINE
-#endif
+
+    SUBROUTINE DUMP_SERIES_A2A_1(A2A_OP) 
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        ASSOCIATE( SERIES=>A2A_OP%IE_OP%SERIES,&
+                mpi=>A2A_OP%IE_OP%mpi)
+            IF (mpi%master) THEN 
+            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LT)%S(:,1), "S_LT.dat")
+
+            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LP)%S(:,1), "S_LP.dat")
+            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,1), "S_LR.dat")
+            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_RR)%S(:,1), "S_RR.dat")
+            ENDIF
+        ENDASSOCIATE
+        CALL FINALIZE_GEMMIE()
+        STOP "DUMP SERIES"
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_SCALARS_A2A_1(A2A_OP) 
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        ASSOCIATE( GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
+                mpi=>A2A_OP%IE_OP%mpi)
+            IF (mpi%master) THEN 
+                CALL DUMP_SCALAR(GR_TABLE,IE_LT,"GT.dat")
+                CALL DUMP_SCALAR(GR_TABLE,IE_LR,"GLR.dat")
+                CALL DUMP_SCALAR(GR_TABLE,IE_LP,"GP.dat")
+                CALL DUMP_SCALAR(GR_TABLE,IE_RR,"GRR.dat")
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
 
     SUBROUTINE TRANSFORM_SERIES_A2A(A2A, Ir1, Ir2, SC_COEFFS,  A_CORR)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A
