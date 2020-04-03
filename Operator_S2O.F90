@@ -278,8 +278,8 @@ CONTAINS
         INTEGER :: I
         ASSOCIATE(IE_OP=>S2O_OP%IE_OP)
             DO I=RC_E_LP, RC_H_RL
-                CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,I),&
-                    IE_OP%GR_TABLE, I, Ir, RC_F(:,I), IE_OP%mpi,  A_CORR(I))
+            !    CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,I),&
+            !        IE_OP%GR_TABLE, I, Ir, RC_F(:,I), IE_OP%mpi,  A_CORR(I))
             ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE

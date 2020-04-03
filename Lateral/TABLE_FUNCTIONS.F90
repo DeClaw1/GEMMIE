@@ -38,7 +38,7 @@ MODULE  TABLE_FUNCTIONS
 
     INTEGER, PARAMETER :: MAX_ORDER_Y=MAX_COS_ORDER
 
-    INTEGER, PARAMETER :: MAX_ORDER_Y0=1
+    INTEGER, PARAMETER :: MAX_ORDER_Y0=3
     INTEGER, PARAMETER :: MAX_ORDER_F01=3
 
     INTEGER, PUBLIC, PARAMETER :: MAX_ORDER_F0=ABS(MAX_ORDER_F01)
@@ -48,6 +48,11 @@ MODULE  TABLE_FUNCTIONS
     INTEGER, PARAMETER :: MAX_ORDER_LOC_P=7
 
     INTEGER, PARAMETER :: COMBINER_LEN=10
+
+    INTEGER, PARAMETER :: CALC_FUNC=1
+    INTEGER, PARAMETER :: CALC_DERIV_1=2
+    INTEGER, PARAMETER :: CALC_DERIV_2=3
+
 
     TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: T_A
 
@@ -62,12 +67,7 @@ MODULE  TABLE_FUNCTIONS
         COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(0:MAX_ORDER_F0, Nrr,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(0:MAX_ORDER_F0-1, Nrr, :)
         COMPLEX(DP), ALLOCATABLE  :: F_cos_der2(:,:,:)!F_cos_der2(0:MAX_ORDER_F0-2, Nrr, :)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos1(:,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos2(:,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos0(:,:)
         COMPLEX(DP), ALLOCATABLE  :: F0(:,:,:) !F_cos(0:MAX_ORDER_F0, :, Nrr)
-        TYPE(COMPLEX_ARRAY3), ALLOCATABLE::G(:,:) !G(:, Nrr)
-        COMPLEX(DP), ALLOCATABLE :: P_loc(:,:)
     ENDTYPE
 
     TYPE GREEN_SCALARS_TABLE_TYPE
@@ -86,16 +86,13 @@ MODULE  TABLE_FUNCTIONS
 
 
     PUBLIC :: SERIES_TO_TABLE_FUNC
-    PUBLIC :: SERIES_TO_TABLE_FUNC2
 
-    PUBLIC :: CALCULATE_FUNC_BY_TABLE_2
-    PUBLIC :: CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2
-
-    PUBLIC :: DUMP_SCALAR, DUMP_SCALAR2
+    PUBLIC :: DUMP_SCALAR
     PUBLIC :: GET_POSITION_LOG_DIST
     PUBLIC :: SET_MAX_CHUNK_SIZE
 
-    PUBLIC ::CREATE_LOCAL_EXPANSION
+    PUBLIC :: SET_QS_BY_LAT_CMPS
+    PUBLIC :: SET_QS_BY_ALL_CMPS
 CONTAINS
 
     FUNCTION PREPARE_GREENS_SCALARS_TABLES(GRID, s, N, mpi, NG, len_rr) RESULT(GR_TABLE)
@@ -112,47 +109,13 @@ CONTAINS
         ALLOCATE(GR_TABLE%TF(NG))
         GR_TABLE%grad_start=MAX(GRID%dphi, MAXVAL(GRID%Dtheta))*D_GAMMA_SCALE
         GR_TABLE%grad_step=GR_TABLE%grad_start*SQRT(R_TWO)
-        IF (GR_TABLE%TABLE%Ny0 > 0 ) THEN
-            Ngrad=CEILING(MAX(DEG2RAD(GAMMA_CHANGE_DEG), R_TWO*ASIN(GR_TABLE%TABLE%max_x))  /GR_TABLE%grad_step)
-            ALLOCATE(GR_TABLE%grad_log(1:Ngrad))
-            GR_TABLE%grad_log(1:Ngrad)=R_ZERO
-            DO I=1,NG
-                !ALLOCATE(GR_TABLE%TF(I)%F_cos0(0:MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
-                ALLOCATE(GR_TABLE%TF(I)%F_cos0(0: MAX_ORDER_F0, 0: GR_TABLE%TABLE%Ny0-1))
-                ALLOCATE(GR_TABLE%TF(I)%F_cos( 0: MAX_ORDER_F0, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
-                ALLOCATE(GR_TABLE%TF(I)%F_cos_der(0: MAX_ORDER_F0-1, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
+        Ngrad=CEILING(MAX(DEG2RAD(GAMMA_CHANGE_DEG), R_TWO*ASIN(GR_TABLE%TABLE%max_x))  /GR_TABLE%grad_step)
+        ALLOCATE(GR_TABLE%grad_log(1:Ngrad))
+        GR_TABLE%grad_log(1:Ngrad)=R_ZERO
 
-                GR_TABLE%TF(I)%F_cos0=C_ZERO
-                GR_TABLE%TF(I)%F_cos=C_ZERO
-                GR_TABLE%TF(I)%F_cos_der=C_ZERO
-            ENDDO
-!            IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL) THEN
-                DO I=1,NG
-                    ALLOCATE(GR_TABLE%TF(I)%F_cos_der2( 0:MAX_ORDER_F0-2, len_rr(I),0: GR_TABLE%TABLE%Ny0-1))
-                    GR_TABLE%TF(I)%F_cos_der2=C_ZERO
-                ENDDO
-!            ENDIF
-        ENDIF
-
-        IF (GR_TABLE%TABLE%Ny1 > -COMBINER_LEN ) THEN
-            DO I=1,NG
-                ALLOCATE(GR_TABLE%TF(I)%F_cos1(0 : MAX_ORDER_Y, -COMBINER_LEN : GR_TABLE%TABLE%Ny1-1))
-                ALLOCATE(GR_TABLE%TF(I)%F_cos2(0 : MAX_ORDER_Y, -COMBINER_LEN : GR_TABLE%TABLE%Ny2-1))
-
-                GR_TABLE%TF(I)%F_cos1=C_ZERO
-                GR_TABLE%TF(I)%F_cos2=C_ZERO
-            ENDDO
-        ENDIF
-        DO I=1,NG
-
-            ALLOCATE(GR_TABLE%TF(I)%CORR_MULT(len_rr(I)))
-            ALLOCATE(GR_TABLE%TF(I)%P_loc(0:MAX_ORDER_LOC_P, len_rr(I)))
-            GR_TABLE%TF(I)%CORR_MULT=C_ZERO
-            GR_TABLE%TF(I)%Nrr=len_rr(I)
-
-        ENDDO
 
     ENDFUNCTION
+
     SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, TABLE)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP), INTENT(IN)::s
@@ -178,6 +141,7 @@ CONTAINS
         TABLE%lg=LOG(TABLE%g)
 
         CALL PREPARE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi)
+
         CALL CREATE_INTERVALS_COS22( TABLE%min_y1, TABLE%max_y12, TABLE%min_step_y1  ,&
             & TABLE%g(2), TMP_Y1, TMP_Y2)
         IF (ALLOCATED(TMP_Y1)) THEN 
@@ -236,21 +200,8 @@ CONTAINS
         TABLE%N=N
         TABLE%N_int0=GET_SUB_ARRAY_INDEXES(TABLE%Ny0,&
             mpi%me, mpi%comm_size)-1
-    !    ALLOCATE(TABLE%C_Y0(1 : N, 0 : MAX_ORDER_Y0, TABLE%N_int0(1):TABLE%N_int0(2)))
 
-        CALL LOGGER("A")
 
-        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
-        !$OMP DO SCHEDULE(GUIDED)
-        DO I=TABLE%N_int0(1), TABLE%N_int0(2)
-          !  TABLE%C_Y0(:, 0 : MAX_ORDER_Y0, I)=PROCESS_LEG_POLS_TYPE2(TABLE%Y0(I),TABLE%Y0(I+1), N, MAX_ORDER_Y0, 1)
-        ENDDO
-        !$OMP END DO
-        !$OMP END PARALLEL
-
-        CALL LOGGER("B")
-
-        tmp=REAL(SIZE(TABLE%C_Y0), DP)
         IF (ALLOCATED(TMP_Y1)) THEN 
             TABLE%N_int1=GET_SUB_ARRAY_INDEXES(TABLE%Ny1+COMBINER_LEN,&
                 mpi%me, mpi%comm_size)-COMBINER_LEN-1
@@ -280,9 +231,6 @@ CONTAINS
         ENDIF
 
 
-
-        tmp=tmp*R_SIZE/(R_TWO**30)
-        CALL PRINT_LOCAL_STORAGE_SIZE("STORAGE SPACE FOR TRANSFORMATION COEFFS: ", tmp)
     ENDSUBROUTINE
 
 #ifdef validate_pos
@@ -316,240 +264,14 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC(FC, GR_TABLE, Itf, Irr, F_IND, mpi,  A_CORR)
-        USE SPLINE_MODULE
-        COMPLEX(DP),INTENT(IN)::FC(1:)
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER, INTENT(IN) :: Itf, Irr
-        INTEGER,INTENT(IN)::F_IND(:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
-        COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
-        INTEGER::I, J,  NF, Nspline, Nexp
-        INTEGER :: KKK
-        COMPLEX(DP) :: CORR(0:3,1:3)
-        NF=SIZE(FC)
-        GR_TABLE%TF(Itf)%CORR_MULT(Irr)=A_CORR%A
 
-        CORR=A_CORR%CORR+A_CORR%CORR_SMALL
-        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
-                Y1=>GR_TABLE%TABLE%Y1,&
-                Y2=>GR_TABLE%TABLE%Y2,&
-                C_Y0=>GR_TABLE%TABLE%C_Y0,&
-                C_Y1=>GR_TABLE%TABLE%C_Y1,&
-                C_Y2=>GR_TABLE%TABLE%C_Y2,&
-                N_int0=>GR_TABLE%TABLE%N_int0,&
-                N_int1=>GR_TABLE%TABLE%N_int1,&
-                N_int2=>GR_TABLE%TABLE%N_int2&
-                &)
-
-
-            IF (ALLOCATED(GR_TABLE%TABLE%C_Y0)) THEN
-                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Sy)
-                !$OMP DO SCHEDULE(GUIDED)
-                DO I=N_int0(1), N_int0(2)
-
-                    DO J=0, MAX_ORDER_Y0
-                        Sy(J)=SUM(FC*GR_TABLE%TABLE%C_Y0(:,J,I))
-                    ENDDO
-
-                    Sy(0 : MAX_ORDER_Y0)=Sy(0 : MAX_ORDER_Y0)+&
-                        PREPARE_ASYMPOTIC_PART(Y0(I:I+1), MAX_ORDER_Y0) 
-
-                    GR_TABLE%TF(Itf)%F_cos0(0 : MAX_ORDER_Y0, I)=&
-                        Sy(0 : MAX_ORDER_Y0)
-                ENDDO
-                !$OMP END DO
-                !$OMP END PARALLEL
-
-                CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos0, mpi)
-            ENDIF
-            
-            IF (ALLOCATED(GR_TABLE%TABLE%C_Y1)) THEN
-                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Sy)
-                !$OMP DO SCHEDULE(GUIDED)
-                DO I=N_int1(1), N_int1(2)
-
-                    DO J=0, MAX_ORDER_Y12
-                        Sy(J)=SUM(FC*C_Y1(:,J,I))
-                    ENDDO
-
-                    Sy(0:MAX_ORDER_Y12)=Sy(0:MAX_ORDER_Y12)+&
-                        PREPARE_ASYMPOTIC_PART(Y1(I:I+1), MAX_ORDER_Y12)
-
-                    GR_TABLE%TF(Itf)%F_cos1(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
-                ENDDO
-                !$OMP END DO
-                !$OMP END PARALLEL
-                CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos1, mpi)
-            ENDIF
-
-
-            IF (ALLOCATED(GR_TABLE%TABLE%C_Y2)) THEN
-                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Sy)
-                !$OMP DO SCHEDULE(GUIDED)
-                DO I=N_int2(1), N_int2(2)
-                    DO J=0, MAX_ORDER_Y12
-                        Sy(J)=SUM(FC*C_Y2(:,J,I))
-                    ENDDO
-                    Sy(0 : MAX_ORDER_Y12)=Sy(0 : MAX_ORDER_Y12)+&
-                        PREPARE_ASYMPOTIC_PART(Y2(I:I+1), MAX_ORDER_Y12) 
-                    GR_TABLE%TF(Itf)%F_cos2(0 : MAX_ORDER_Y12, I)=Sy(0:MAX_ORDER_Y12)
-                ENDDO
-                !$OMP END DO
-                !$OMP END PARALLEL
-                CALL GATHER_ARRAY(GR_TABLE%TF(Itf)%F_cos2, mpi)
-            ENDIF
-
-#define smooth_tail
-
-#ifdef smooth_tail
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
-                Nspline=GET_SPLINE_ORDER_NUM_PART(GR_TABLE,Itf)
-                IF (Nspline /= 0) THEN
-                    CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y0(1:), &
-                        & GR_TABLE%TF(Itf)%F_cos0(:,1:), Nspline)
-                ENDIF
-            ENDIF
-
-            Nspline=GET_SPLINE_ORDER(GR_TABLE,Itf)
-
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1)) &
-                & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y1, GR_TABLE%TF(Itf)%F_cos1, Nspline)
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
-                & CALL CREATE_APPROX_SPLINE(GR_TABLE%TABLE%Y2, GR_TABLE%TF(Itf)%F_cos2, Nspline)
-
-#else
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0))   GR_TABLE%TF(Itf)%F_cos0(2:,:)=C_ZERO
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1))   GR_TABLE%TF(Itf)%F_cos1(2:,:)=C_ZERO
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos2))   GR_TABLE%TF(Itf)%F_cos2(2:,:)=C_ZERO
-#endif
-
-!#define loc_pol
-            IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN 
-                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J)
-                !$OMP DO SCHEDULE(GUIDED)
-                DO I=0, GR_TABLE%TABLE%Ny0-1
-#ifndef loc_pol
-                    IF (MAX_ORDER_F0==3) THEN 
-                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG3_TO_POL_MONOM2(&
-                            &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
-                    ELSE
-                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=POL_LEG5_TO_POL_MONOM2(&
-                            &GR_TABLE%TF(Itf)%F_cos0(:,I),Y0(I), Y0(I+1) )
-                    ENDIF
-#else
-                    IF (MAX_ORDER_F0==3) THEN 
-                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=&
-                            GR_TABLE%TF(Itf)%F_cos0(:,I) 
-                    ELSE
-                        GR_TABLE%TF(Itf)%F_cos(:,Irr, I)=&
-                            &GR_TABLE%TF(Itf)%F_cos0(:,I)
-                    ENDIF
-#endif
-                    DO J=1, MAX_ORDER_F0
-                        GR_TABLE%TF(Itf)%F_cos_der(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos(J, Irr, I)*J
-                    ENDDO
-
-                    DO J=1, MAX_ORDER_F0-1
-                        GR_TABLE%TF(Itf)%F_cos_der2(J-1, Irr, I)=-GR_TABLE%TF(Itf)%F_cos_der(J, Irr, I)*J
-                    ENDDO
-                ENDDO
-                !$OMP ENDDO
-                !$OMP ENDPARALLEL
-            ENDIF
-
-        END ASSOCIATE
-        IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos0)) THEN
-            Nexp=GET_NEXP(GR_TABLE, Itf)
-            CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, Nexp)
-        ENDIF
-        IF (ALLOCATED(GR_TABLE%TF(Itf)%F_cos1) .AND. ALLOCATED(GR_TABLE%TF(Itf)%F_cos2)) &
-            & CALL CREATE_EXPANSION_ALONG_THETA_PHI(GR_TABLE%TABLE, F_IND, Irr, GR_TABLE%TF(Itf))
-    CONTAINS
-        FUNCTION PREPARE_ASYMPOTIC_PART(Y, M_order) RESULT(RES)
-            REAL(DP), INTENT(IN) :: Y(2)
-            INTEGER, INTENT(IN) :: M_order 
-            COMPLEX(DP)::RES(0:M_order )
-            COMPLEX(DP) :: CS(0:M_order)
-            REAL(DP) :: TMP(0:3,0:3)
-            INTEGER :: J
-            RES=C_ZERO
-            ASSOCIATE(C=>CORR)
-                SELECT CASE (A_CORR%ASYMP_TYPE) 
-                CASE(ASYMP_TYPE_0)
-                    RETURN
-                CASE(ASYMP_TYPE_1_0)
-                    TMP(0:M_order,0:0)=EXPAND_ASYMP_1_MANY(Y(1), Y(2), R_ZERO, 0, M_order)
-                    RES =A_CORR%A* TMP(0:M_order,0)
-                CASE(ASYMP_TYPE_1)
-                    TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
-                    ENDDO
-                    !IF (Y(2)<A_corr%s**2/10)
-                    !CS(1:)=C_ZERO
-                    RES=CS
-                CASE(ASYMP_TYPE_2)
-                    TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-                    ENDDO
-                    RES=CS
-
-                CASE(ASYMP_TYPE_3)
-                    TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:3)*C(0:3, ASYMP_POW_p1))
-                    ENDDO
-                    RES=CS
-                CASE(ASYMP_TYPE_1_2)
-                    TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
-                    ENDDO
-                    RES=CS
-                    TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-                    ENDDO
-                    RES=RES+CS
-                CASE(ASYMP_TYPE_1_2_3)
-                    TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
-                    ENDDO
-                    RES=CS
-                    TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-                    ENDDO
-                    RES=RES+CS
-                    TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-                    DO J=0,  M_order
-                        CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_p1))
-                    ENDDO
-                    
-                    RES=RES+CS
-                CASE DEFAULT 
-                    RES=C_ZERO
-                ENDSELECT
-                IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) RES(0)=RES(0)+A_CORR%A0
-            ENDASSOCIATE
-        ENDFUNCTION
-    ENDSUBROUTINE
-
-#ifdef smooth_tail
-#undef smooth_tail
-#endif
-
-    SUBROUTINE SERIES_TO_TABLE_FUNC2(SERIES,  GR_TABLE, mpi)
-        USE SPLINE_MODULE
+    SUBROUTINE SERIES_TO_TABLE_FUNC(SERIES,  GR_TABLE, mpi)
+        USE LEGENDRE_SPLINES_MODULE
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y12)
-        INTEGER::I, J, Jfunc, Ir,  Nspline, Nexp
+        INTEGER::I, J, Jfunc, Ir,  Nspline(3), SplineInfo
         COMPLEX (DP) :: C_Y0(1:SERIES(1)%Nterms,0:MAX_ORDER_Y0)
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
                 Ny0=>GR_TABLE%TABLE%Ny0,&
@@ -602,19 +324,27 @@ CONTAINS
 
 #define smooth_tail
 
-            CALL LOGGER("PIECE WISE LINEAR SCALARS")
+            CALL LOGGER("NON CONTINIOUS SCALARS WERE COMPUTED")
 #ifdef smooth_tail
             DO Jfunc=1, Ns 
-                Nspline=GET_SPLINE_ORDER_NUM_PART(GR_TABLE, Jfunc)
+                Nspline=GET_SPLINE_PARAMS(GR_TABLE, Jfunc)
                 DO Ir=1, SERIES(Jfunc)%Nrr
-                    IF (Nspline /= 0) THEN
-                        CALL CREATE_APPROX_SPLINE(Y0(1:), &
-                            & GR_TABLE%TF(Jfunc)%F0(:,1:, Ir), Nspline)
-                    ENDIF
+                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
+                        & GR_TABLE%TF(Jfunc)%F0(:,1:, Ir), &
+                        & Nspline(1), Nspline(2), Nspline(3), &
+                        SplineInfo)!, &
                 ENDDO
             ENDDO
 
-            CALL LOGGER("SMOOTH SCALARS")
+            CALL LOGGER("SCALARS WERE SMOOTHED")
+#else
+
+            DO Jfunc=1, Ns 
+                Nspline=GET_SPLINE_PARAMS(GR_TABLE, Jfunc)
+                DO Ir=1, SERIES(Jfunc)%Nrr
+                        GR_TABLE%TF(Jfunc)%F0(Nspline(1)+1:,1:, Ir)=C_ZERO
+                ENDDO
+            ENDDO
 #endif
 
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jfunc, I, Ir, J)
@@ -649,15 +379,6 @@ CONTAINS
             ENDDO
             !$OMP ENDDO
             !$OMP ENDPARALLEL
-
-            DO Jfunc=1, Ns 
-                Nexp=GET_NEXP(GR_TABLE, Jfunc)
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos0(0:MAX_ORDER_F0,0:Ny0-1))
-                DO Ir=1, SERIES(Jfunc)%Nrr
-                   GR_TABLE%TF(Jfunc)%F_cos0=GR_TABLE%TF(Jfunc)%F0(:,:,Ir)
-                    CALL  GET_SCALAR_GRAD_LOG(GR_TABLE, Jfunc, Nexp)
-                ENDDO
-            ENDDO
         END ASSOCIATE
     ENDSUBROUTINE
 
@@ -680,6 +401,7 @@ CONTAINS
             RES =A_CORR%A* TMP(0:M_order,0)
         CASE(ASYMP_TYPE_1)
             TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            TMP(2:,:)=C_ZERO
             DO J=0,  M_order
                 CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
             ENDDO
@@ -699,6 +421,7 @@ CONTAINS
             RES=CS
         CASE(ASYMP_TYPE_1_2)
             TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
+            TMP(2:,:)=C_ZERO
             DO J=0,  M_order
                 CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
             ENDDO
@@ -738,15 +461,37 @@ CONTAINS
         RES=MAX_ORDER_F01
         SELECTCASE (GR_TABLE%TENSOR_TYPE)
             CASE(IE_KERNEL)
+                IF (Itf==IE_LT .OR. Itf==IE_LP ) RES=0
                 IF (Itf==IE_LR ) RES=MIN(3, RES)
-                IF (Itf==IE_LT ) RES=MIN(3, RES)
-                IF (Itf==IE_RR) RES=0
+                IF (Itf==IE_RR)  RES=-1
             CASE(RC_EH_KERNEL)
                 IF (Itf==RC_E_LR ) RES=MIN(3, RES)
                 IF (Itf==RC_E_RL ) RES=MIN(3, RES)
+                IF (Itf==RC_E_RL ) RES=-1
                 IF (Itf==RC_E_LT ) RES=MIN(3, RES)
                 IF (Itf==RC_H_LT ) RES=MIN(3, RES)
                 IF (Itf==RC_H_LP ) RES=MIN(3, RES)
+            CASE DEFAULT
+        ENDSELECT
+    ENDFUNCTION
+
+    FUNCTION GET_SPLINE_PARAMS(GR_TABLE, Itf) RESULT(RES)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        INTEGER, INTENT(IN) :: Itf
+        INTEGER:: RES(3)
+        RES=[MAX_ORDER_Y0, MAX_ORDER_F01, MIN(MAX_ORDER_F01-1,2) ]
+        SELECTCASE (GR_TABLE%TENSOR_TYPE)
+            CASE(IE_KERNEL)
+                IF (Itf==IE_LR )   RES=[1, 2, 1]
+                IF (Itf==IE_RR)    RES=[1, 1, 0]
+            CASE(RC_EH_KERNEL)
+
+                IF (Itf==RC_E_LR ) RES=[1, 2, 1] 
+                IF (Itf==RC_E_RL ) RES=[1, 2, 1]
+                IF (Itf==RC_E_RR ) RES=[1, 1, 0]
+                
+                IF (Itf==RC_H_LT ) RES=[MAX_ORDER_Y0, MAX_ORDER_F01, 1] 
+                IF (Itf==RC_H_LP ) RES=[MAX_ORDER_Y0, MAX_ORDER_F01, 1]
             CASE DEFAULT
         ENDSELECT
     ENDFUNCTION
@@ -766,121 +511,153 @@ CONTAINS
         ENDSELECT
     ENDFUNCTION
 
-    FUNCTION GET_NEXP(GR_TABLE, Itf) RESULT(RES)
+    FUNCTION FUNC_OR_DER(GR_TABLE, Itf) RESULT(RES)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         INTEGER:: RES
-        RES=2
-        IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL .AND. Itf==IE_RR) RES=1
-        IF (GR_TABLE%TENSOR_TYPE==RC_EH_KERNEL .AND. Itf==RC_E_RR) RES=1
+        RES=-1
+        IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL ) THEN
+            RES=CALC_DERIV_2
+            IF (Itf==IE_RR) RES=CALC_FUNC
+            IF (Itf==IE_LR) RES=CALC_DERIV_1
+        ELSEIF (GR_TABLE%TENSOR_TYPE==RC_EH_KERNEL) THEN
+            RES=CALC_DERIV_2
+            IF (Itf==RC_E_RR) RES=CALC_FUNC
+            IF (Itf==RC_E_LR .OR. Itf==RC_E_RL)   RES=CALC_DERIV_1
+            IF (Itf==RC_H_LR .OR. Itf==RC_H_RL)   RES=CALC_DERIV_1
+        ENDIF 
     ENDFUNCTION
 
     SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname)
         USE IO_UTILITIES 
-        USE SPLINE_MODULE
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         CHARACTER(len=*),INTENT(IN)::fname
-        INTEGER, PARAMETER::NN=2
-        REAL(DP)::x(NN), s, x1, deg(0:GR_TABLE%TABLE%Ny0)
-        INTEGER::U,I, K
-        COMPLEX(DP)::v1(NN),v2(NN)
-        COMPLEX(DP)::v3(NN),v4(NN)
+        INTEGER, PARAMETER::NN=10
+        REAL(DP)::x(NN), xa(NN), s, x1, angle(0:GR_TABLE%TABLE%Ny0)
+        INTEGER::U,I, K, II(NN), Jr
+        COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr,0:2)
         U=OPEN_FOR_WRITE(".",fname)
-       
-       deg=ASIN(SQRT( GR_TABLE%TABLE%Y0/R_TWO))*R_TWO
-        DO K=1, GR_TABLE%TABLE%Ny0-1
-            !s=(GR_TABLE%TABLE%Y0(K+1)-GR_TABLE%TABLE%Y0(K))/(NN+1)
-            !x1=GR_TABLE%TABLE%Y0(K)
-            s=(deg(K+1)-deg(K))/(NN+1)
-            x1=deg(K)
-            !IF (x1>GR_TABLE%TABLE%max_y12) EXIT 
-            x=[(x1+s*I, I=1, NN)]
-            x=SIN(x/R_TWO)
-            IF (MAXVAL(x)>R_ONE) THEN
-                PRINT*, x
-                PRINT*, s
-                PRINT*, GR_TABLE%TABLE%Y0(K:K+1)
-            ENDIF
-            v1=C_ZERO
-            v2=C_ZERO
-            v3=C_ZERO
-            DO I=1, NN
-                v2(I)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
-                    &GR_TABLE%TF(Itf),x(I))
-                v4(I)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
-                    &GR_TABLE%TF(Itf),x(I))
-            ENDDO
-            DO I=1,NN
-                WRITE(UNIT=U,FMT='(9ES20.10E3)') x(I), v1(I), v2(I), v3(I), v4(I)
-            ENDDO
-        ENDDO
-        CLOSE(U)
-    ENDSUBROUTINE
+        Jr=1
+        ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf))
+            angle=ASIN(SQRT( TABLE%Y0/R_TWO))*R_TWO
+            DO K=1, GR_TABLE%TABLE%Ny0-1
+                s=(angle(K+1)-angle(K))/(NN+1)
+                x1=angle(K)
+                xa=[(x1+s*I, I=1, NN)]
+                x=SIN(xa/R_TWO)
 
-    SUBROUTINE DUMP_SCALAR2(GR_TABLE, Itf, dgamma, fname)
-        USE IO_UTILITIES 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER, INTENT(IN) :: Itf
-        REAL(DP), INTENT(IN) :: dgamma
-        CHARACTER(len=*),INTENT(IN)::fname
-        REAL(DP)::x,  x1
-        INTEGER::U, I
-        COMPLEX(DP)::v1, v2
-        U=OPEN_FOR_WRITE(".",fname)
-        I=1
-        !x1=dgamma
-        x1=GR_TABLE%grad_start
-        x=SIN(x1/R_TWO)
-        DO WHILE (x < GR_TABLE%TABLE%max_x)
-            v1=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
-                &GR_TABLE%TF(Itf),x)
-            v2=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
-                &GR_TABLE%TF(Itf),x)
-            WRITE(UNIT=U,FMT='(5ES20.10E3)') x,  v1, v2
-            x1=x1+GR_TABLE%grad_step 
-            x=SIN(x1/R_TWO)
-        ENDDO
-        CLOSE(U)
+                II=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+                v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
+                DO I=1,NN
+                    WRITE(UNIT=U, FMT='(7ES20.10E3)') xa(I), v(I, Jr,0), v(I, Jr,1), v(I, Jr,2)
+                ENDDO
+            ENDDO
+            CLOSE(U)
+        ENDASSOCIATE
     ENDSUBROUTINE
 
 
-    SUBROUTINE GET_SCALAR_GRAD_LOG(GR_TABLE, Itf, I_f_d)
+    SUBROUTINE SET_QS_BY_LAT_CMPS(GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER, INTENT(IN)::  Itf, I_f_d
-        REAL(DP)::x,  x1
-        INTEGER:: I, Ng
-        COMPLEX(DP)::v(2),  u(2)
-        ASSOCIATE( step=>GR_TABLE%grad_step, alpha=>GR_TABLE%grad_log, QS=>GR_TABLE%QUADRATURE_SWITCHES)
+        INTEGER :: I, Nr
+        Nr=GR_TABLE%TF(1)%Nrr
+        GR_TABLE%grad_log=R_ZERO
+        GR_TABLE%QUADRATURE_SWITCHES=-R_ONE
+        SELECTCASE( GR_TABLE%TENSOR_TYPE)
+        CASE(IE_KERNEL)
+            DO I=IE_LP, IE_LT
+                CALL GET_SCALAR_GRAD_LOG(GR_TABLE, I)
+            ENDDO
+        CASE(RC_EH_KERNEL)
+            DO I=RC_E_LP, RC_E_LT
+                CALL GET_SCALAR_GRAD_LOG(GR_TABLE, I)
+            ENDDO
+            DO I=RC_H_LP, RC_H_LT
+                CALL GET_SCALAR_GRAD_LOG(GR_TABLE, I)
+            ENDDO
+            CALL GET_SCALAR_GRAD_LOG(GR_TABLE, RC_H_RL)
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_QS_BY_ALL_CMPS(GR_TABLE)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER :: I, Nr
+        GR_TABLE%grad_log=R_ZERO
+        GR_TABLE%QUADRATURE_SWITCHES=-R_ONE
+        DO I=1, SIZE(GR_TABLE%TF)
+            CALL GET_SCALAR_GRAD_LOG(GR_TABLE, I)
+        ENDDO
+
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_SCALAR_GRAD_LOG(GR_TABLE, Itf)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER, INTENT(IN)::  Itf
+        REAL(DP)::x,  x1, xx(1)
+        INTEGER:: I, Ng, II(1) , Jr, F_type
+        COMPLEX(DP):: f1(1, GR_TABLE%TF(Itf)%Nrr), derivs1(1,GR_TABLE%TF(Itf)%Nrr,2)
+        COMPLEX(DP)::  v1(GR_TABLE%TF(Itf)%Nrr)
+        COMPLEX(DP)::  v2(GR_TABLE%TF(Itf)%Nrr)
+        ASSOCIATE( step=>GR_TABLE%grad_step, alpha=>GR_TABLE%grad_log, &
+                 QS=>GR_TABLE%QUADRATURE_SWITCHES, &
+                 TABLE=>GR_TABLE%TABLE, &
+                 TF=>GR_TABLE%TF(Itf),&
+                 Nr=>GR_TABLE%TF(Itf)%Nrr&
+                 )
             I=1
+            F_type=FUNC_OR_DER(GR_TABLE, Itf)
             x1=GR_TABLE%grad_start
             x=SIN(x1/R_TWO)
             QS(1)=MAX(QS(1),x)
-            u(1)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
-                &GR_TABLE%TF(Itf),x)
-            u(2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
-                &GR_TABLE%TF(Itf),x)
+            xx=x
+            II=GET_POSITION_LOG_DIST(xx,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+            
+            IF (F_type==CALC_FUNC) THEN
+                f1=CALCULATE_FUNC_BY_TABLE(II, xx, TF)
+                v1=f1(1,:)
+            ELSEIF (F_type==CALC_DERIV_1) THEN
+                derivs1(:,:,1)=CALCULATE_DERIV_1_BY_TABLE(II, xx, TF)
+                v1=derivs1(1,:,1)
+            ELSEIF (F_type==CALC_DERIV_2) THEN
+                derivs1=CALCULATE_DERIV_12_BY_TABLE(II, xx, TF)
+                v1=derivs1(1,:,2)
+            ELSE
+                STOP 42
+            ENDIF
+
             x1=x1+step
             x=SIN(x1/R_TWO)
-            DO 
-                v(1)=CALCULATE_FUNC_BY_TABLE_2(GR_TABLE%TABLE,&
-                    &GR_TABLE%TF(Itf),x)
-                v(2)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(GR_TABLE%TABLE,&
-                    &GR_TABLE%TF(Itf),x)
+            DO
+                xx=x 
+                II=GET_POSITION_LOG_DIST(xx,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
 
-                IF (ABS(u(I_f_d))>TINY(x1)) THEN 
-                    alpha(I)=MAX(alpha(I), (ABS(LOG(ABS(v(I_f_d))/ABS(u(I_f_d))))))
-                    Ng=N_BY_GRAD_LOG(alpha(I))
-                ELSE 
-                    Ng=-1
+                IF (F_type==CALC_FUNC) THEN
+                    f1=CALCULATE_FUNC_BY_TABLE(II, xx, TF)
+                    v2=f1(1,:)
+                ELSEIF (F_type==CALC_DERIV_1) THEN
+                    derivs1(:,:,1)=CALCULATE_DERIV_1_BY_TABLE(II, xx, TF)
+                    v2=derivs1(1,:,1)
+                ELSEIF (F_type==CALC_DERIV_2) THEN
+                    derivs1=CALCULATE_DERIV_12_BY_TABLE(II, xx, TF)
+                    v2=derivs1(1,:,2)
                 ENDIF
+
+                DO Jr=1, Nr
+                    IF ( ABS(v1(Jr))>TINY(x1) .AND. ABS(v2(Jr))>TINY(x1) ) THEN 
+                        alpha(I)=MAX(alpha(I), ABS(LOG(ABS(v2(Jr)/v1(Jr)))))
+                        Ng=N_BY_GRAD_LOG(alpha(I))
+                    ELSE 
+                        Ng=-1
+                    ENDIF
+                ENDDO
                 x1=x1+step
                 IF (x1 >PI) EXIT
                 x=SIN(x1/R_TWO)
                 IF (Ng>0)   QS(Ng)=MAX(QS(Ng),x)
                 IF (x >=GR_TABLE%TABLE%max_x) EXIT
                 I=I+1
-                u=v
+                v1=v2
             ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -894,94 +671,102 @@ CONTAINS
         IF (alpha >4 ) RES=2
     ENDFUNCTION
 
-
-    FUNCTION CALCULATE_FUNC_BY_TABLE_2(TABLE,FT,x) RESULT(RES)
+    FUNCTION CALCULATE_FUNC_BY_TABLE(II, x, FT) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        REAL(DP),INTENT(IN)::x
-        COMPLEX(DP)::RES
+        COMPLEX(DP)::RES( SIZE(x), FT%Nrr)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
-        REAL(DP) ::y,  y1, y2
-
-        IF (x<=TABLE%X_CHANGE) THEN 
-            I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
-
-
-            y1=TABLE%Y0(I+1)
-            y2=TABLE%Y0(I)
-            y=R_TWO*x**2
-            RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_cos0(:,I)&
-                &,y,y1,y2)
+        REAL(DP) ::y
+        IF (MAX_ORDER_F0==3) THEN
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_cos(:, :, II(I)), y)
+            ENDDO
         ELSE
-            I=GET_POSITION_LOG21(x-TABLE%min_y1,TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
-            y1=TABLE%Y1(I+1)
-            y2=TABLE%Y1(I)
-            y=R_TWO*x**2
-            RES=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(FT%F_cos1(:,I)&
-                &,y,y1,y2)
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I)=POL_HORNER5(FT%Nrr, FT%F_cos(:, :, II(I)), y)
+            ENDDO
         ENDIF
+        RES=TRANSPOSE(TMP)
     ENDFUNCTION
 
-
-    FUNCTION CALCULATE_FUNC_BY_TABLE_DERIVATIVE_2(TABLE,FT,x) RESULT(RES)
+    FUNCTION CALCULATE_DERIV_1_BY_TABLE(II, x, FT) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        REAL(DP),INTENT(IN)::x
-        COMPLEX(DP)::RES
+        COMPLEX(DP)::RES(SIZE(x), FT%Nrr)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
-        REAL(DP) ::y, y1, y2 
-        IF (x<TABLE%X_CHANGE) THEN 
-            I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
-            y1=TABLE%Y0(I+1)
-            y2=TABLE%Y0(I)
-            y=R_TWO*x**2
-            RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos0(:,I)&
-                &,y,y1,y2)!*x*(-4.0_DP)
+        REAL(DP) ::y
+        IF (MAX_ORDER_F0==3) THEN
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I)=POL_HORNER2(FT%Nrr, FT%F_cos_der(:, :, II(I)),y)
+            ENDDO
         ELSE
-
-            I=GET_POSITION_LOG21(x-TABLE%min_y1,TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
-            y1=TABLE%Y1(I+1)
-            y2=TABLE%Y1(I)
-            y=R_TWO*x**2
-            RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos1(:,I)&
-                &,y,y1,y2)!*x*(-4.0_DP)
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I)=POL_HORNER4(FT%Nrr, FT%F_cos_der(:, :, II(I)),y)
+            ENDDO
         ENDIF
+        RES=TRANSPOSE(TMP)
     ENDFUNCTION
 
-    FUNCTION CALCULATE_FUNC_BY_TABLE_DERIVATIVE_21(TABLE,FT,x) RESULT(RES)
+    FUNCTION CALCULATE_DERIV_12_BY_TABLE(II, x, FT) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        REAL(DP),INTENT(IN)::x
-        COMPLEX(DP)::RES
+        COMPLEX(DP)::RES(SIZE(x), FT%Nrr,1:2)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x),1:2)
         INTEGER:: I
-        REAL(DP) ::y, y1, y2
-        IF (x<TABLE%X_CHANGE) THEN 
-            I=GET_POSITION_LOG21(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
-            y1=TABLE%Y0(I+1)
-            y2=TABLE%Y0(I)
-            y=R_TWO*x**2
-            RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos0(:,I)&
-                &,y,y1,y2)!*x*(-4.0_DP)
+        REAL(DP) ::y
+        IF (MAX_ORDER_F0==3) THEN
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I,1)=POL_HORNER2(FT%Nrr, FT%F_cos_der (:, :, II(I)),y)
+                TMP(:, I,2)=POL_HORNER1(FT%Nrr, FT%F_cos_der2(:, :, II(I)),y)
+            ENDDO
         ELSE
-
-            I=GET_POSITION_LOG21(x-TABLE%min_y1,TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
-            y=R_TWO*x**2
-            IF (I<TABLE%Ny1-2) THEN 
-                IF (y<TABLE%Y2(I)) I=I-1 
-                y1=TABLE%Y2(I+1)
-                y2=TABLE%Y2(I)
-                RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos2(:,I)&
-                    &,y,y1,y2)!*x*(-4.0_DP)
-            ELSE
-                y1=TABLE%Y1(I+1)
-                y2=TABLE%Y1(I)
-                RES=-COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(FT%F_cos1(:,I)&
-                    &,y,y1,y2)!*x*(-4.0_DP)
-            ENDIF
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I,1)=POL_HORNER4(FT%Nrr, FT%F_cos_der (:, :, II(I)),y)
+                TMP(:, I,2)=POL_HORNER3(FT%Nrr, FT%F_cos_der2(:, :, II(I)),y)
+            ENDDO
         ENDIF
+        RES(:,:,1)=TRANSPOSE(TMP(:,:,1))
+        RES(:,:,2)=TRANSPOSE(TMP(:,:,2))
     ENDFUNCTION
 
-
+    FUNCTION CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, FT) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::x(:)
+        TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+        COMPLEX(DP)::RES(SIZE(x), FT%Nrr, 0:2)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x), 0:2)
+        INTEGER:: I
+        REAL(DP) ::y
+        IF (MAX_ORDER_F0==3) THEN
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I, 0)=POL_HORNER3(FT%Nrr, FT%F_cos     (:, :, II(I)),y)
+                TMP(:, I, 1)=POL_HORNER2(FT%Nrr, FT%F_cos_der (:, :, II(I)),y)
+                TMP(:, I, 2)=POL_HORNER1(FT%Nrr, FT%F_cos_der2(:, :, II(I)),y)
+            ENDDO
+        ELSE
+            DO I=1,SIZE(II)
+                y=R_TWO*x(I)**2
+                TMP(:, I, 0)=POL_HORNER5(FT%Nrr, FT%F_cos     (:, :, II(I)),y)
+                TMP(:, I, 1)=POL_HORNER4(FT%Nrr, FT%F_cos_der (:, :, II(I)),y)
+                TMP(:, I, 2)=POL_HORNER3(FT%Nrr, FT%F_cos_der2(:, :, II(I)),y)
+            ENDDO
+        ENDIF
+        RES(:,:,0)=TRANSPOSE(TMP(:,:,0))
+        RES(:,:,1)=TRANSPOSE(TMP(:,:,1))
+        RES(:,:,2)=TRANSPOSE(TMP(:,:,2))
+    ENDFUNCTION
 
 
 
@@ -1071,62 +856,6 @@ CONTAINS
 
     !#define test_by_g0
 
-    SUBROUTINE CREATE_EXPANSION_ALONG_THETA_PHI(TABLE,F_IND, Irr, FT)
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER,INTENT(IN)::F_IND(:)
-        INTEGER, INTENT(IN) :: Irr
-        TYPE(TABLE_FUNCTION),INTENT(INOUT)::FT
-        INTEGER::I, J, N, I0
-        IF (MINVAL(F_IND)>0) THEN
-            N=SIZE(F_IND)
-        ELSE
-            N=MINLOC(F_IND,1)-1
-        ENDIF
-#ifdef test_by_g0
-        I0=0
-#else
-        I0=1
-#endif
-        CALL START_TIMER(T_A)
-        IF (.NOT. ALLOCATED( FT%G)) ALLOCATE(FT%G(I0:N, FT%Nrr)) 
-        DO J=1,N
-            ALLOCATE(FT%G(J, Irr)%C(G_COEFFS_LEN(F_IND(J)),2,&
-                MAX(TABLE%Ny1,TABLE%Ny2)))
-        ENDDO
-
-        DO J=1,N
-            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
-            !$OMP DO SCHEDULE(GUIDED)
-            DO I=1, TABLE%Ny1
-                FT%G(J, Irr)%C(:,1,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
-                    &FT%F_cos1(:,I-1),TABLE%Y1(I-1),TABLE%Y1(I))
-            ENDDO
-            !$OMP ENDDO
-            !$OMP DO SCHEDULE(GUIDED)
-            DO I=1, TABLE%Ny2
-                FT%G(J, Irr)%C(:,2,I)=CONVERT_COEFFS_FOR_G_CMP(F_IND(J),&
-                    &FT%F_cos2(:,I-1),TABLE%Y2(I-1),TABLE%Y2(I))
-            ENDDO
-            !$OMP ENDDO
-            !$OMP END PARALLEL
-        ENDDO
-
-#ifdef test_by_g0
-        ALLOCATE(FT%G(0)%C(G_COEFFS_LEN(0),2,N1))
-        DO I=1, TABLE%Ny1
-            FT%G(0)%C(:,1,I)=CONVERT_COEFFS_FOR_G_CMP(0,&
-                &FT%F_cos1(:,I-1),TABLE%Y1(I-1),TABLE%Y1(I))
-        ENDDO
-
-        DO I=1, TABLE%Ny2
-            FT%G(0)%C(:,2,I)=CONVERT_COEFFS_FOR_G_CMP(0,&
-                &FT%F_cos2(:,I-1),TABLE%Y2(I-1),TABLE%Y2(I))
-        ENDDO
-#endif
-
-        CALL STOP_TIMER(T_A)
-    ENDSUBROUTINE
-
     SUBROUTINE GATHER_TABLES(GR_TABLE, mpi)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -1138,34 +867,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE CREATE_LOCAL_EXPANSION(GRID, GR_TABLE) 
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
-        REAL(DP):: M(2) 
-        INTEGER:: N_num_group(1:6) 
-        N_num_group = 0
-        ASSOCIATE(TABLE=>GR_TABLE%TABLE)    
-        IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
-            DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                Itheta2=0
-                DO Itheta_s = 1, GRID%Ntheta
-                    DO Itheta_r = 1, GET_NTHETA_R_MAX(GRID, Itheta_s)
-                        Itheta2 = Itheta2+1
-                        M = TABLE%DIST(:, Itheta2, Iphi)
-                        IF (MAXVAL(M)>R_ONE) THEN
-                            PRINT*, Iphi, Itheta_s, Itheta_r
-                            PRINT*, M
-                            CALL FINALIZE_GEMMIE()
-                            STOP 22
-                        ENDIF
-                        CALL CREATE_LOCAL_POLYNOMIAL(M, GR_TABLE)
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDIF
-        ENDASSOCIATE
-    ENDSUBROUTINE
 
     FUNCTION GET_NTHETA_R_MAX(GRID, Itheta_s) RESULT(RES)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
@@ -1175,56 +876,5 @@ CONTAINS
         IF (GRID%Ntheta_obs>0) RES=GRID%Ntheta_obs
     ENDFUNCTION
 
-    SUBROUTINE CREATE_LOCAL_POLYNOMIAL(M, GR_TABLE)
-        REAL(DP), INTENT(IN) :: M(2)
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER :: II(2), I, J, Irr
-        REAL(DP) :: A(0: MAX_ORDER_LOC_P, 0:MAX_ORDER_F0)
-        REAL(DP) ::  D
-        COMPLEX(DP) :: v1, v2, s
-        ASSOCIATE(TABLE=>GR_TABLE%TABLE)    
-            IF (M(1)>TABLE%X_CHANGE) THEN
-            ELSE
-
-                II(1)= GET_POSITION_LOG21( M(1),TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
-                II(2)= GET_POSITION_LOG21( M(2),TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
-
-                IF (MINVAL(M)> GR_TABLE%QUADRATURE_SWITCHES(4)) THEN
-                    S=R_ZERO
-                    DO J=1, SIZE(GR_TABLE%TF)
-                        GR_TABLE%TF(J)%P_loc=C_ZERO
-                    ENDDO
-                    DO I=II(1), II(2)
-                        CALL GET_MATRIX_FOR_LOCAL_POLYNOMIAL(II, I, &
-                            TABLE%Y0, A)
-                        DO J=1, SIZE(GR_TABLE%TF)
-                            DO Irr=1, GR_TABLE%TF(J)%Nrr
-                                GR_TABLE%TF(J)%P_loc(:, Irr)=GR_TABLE%TF(J)%P_loc(:, Irr)+&
-                                    MATMUL(A,GR_TABLE%TF(J)%F_cos(:, Irr, I ))
-                            ENDDO
-                        ENDDO
-                    ENDDO
-                    DO J=1, SIZE(GR_TABLE%TF)
-                        v1=0
-                        v2=0
-                        s=1
-                        DO I=0, MAX_ORDER_F0
-                            v1=v1+s*GR_TABLE%TF(J)%P_loc(I, 1)
-                            v2=v2+s*GR_TABLE%TF(J)%F_cos(I, 1,  II(2))
-                            s=-s
-                        ENDDO
-                        DO I=MAX_ORDER_F0+1, MAX_ORDER_LOC_P
-                            v1=v1+s*GR_TABLE%TF(J)%P_loc(I, 1)
-                            s=-s
-                        ENDDO
-
-                        D= ABS(v1/v2-R_ONE)
-                        DD=MAX(D,DD)
-                    ENDDO
-                ENDIF
-
-            ENDIF
-        ENDASSOCIATE
-   ENDSUBROUTINE
 
 END MODULE  TABLE_FUNCTIONS

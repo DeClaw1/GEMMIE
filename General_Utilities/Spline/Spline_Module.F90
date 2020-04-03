@@ -50,13 +50,18 @@ CONTAINS
         INTEGER ::N, I, J, L1
         N=SIZE(F,2)
         SELECT CASE(L)
+        CASE  (0) 
+            RETURN
+        CASE (-1)
+            F(2:,:)=C_ZERO
+            RETURN
         CASE(-5)
             CALL CREATE_APPROX_SPLINE_5_4_1(X, N, F, TMP)
         CASE(2)
             CALL CREATE_APPROX_SPLINE_2_1_1(X, N, F, TMP)
         CASE(3)
             !CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV2(X, N, F, TMP)
-            CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV(X, N, F, TMP)
+            CALL CREATE_APPROX_SPLINE_3_2_SOBOLEV_R(X, N, F, TMP)
         CASE(5)
             CALL CREATE_APPROX_SPLINE_5_4_3(X, N, F, TMP)
         CASE DEFAULT
@@ -271,7 +276,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_APPROX_SPLINE_3_2_SOBOLEV(Y,N,C,F)
-        EXTERNAL ZGESV
+        EXTERNAL ZGESV, DGESV
         INTEGER, PARAMETER :: P_max=3
         INTEGER, PARAMETER :: S_max=2
         INTEGER, INTENT(IN) :: N 
@@ -289,7 +294,7 @@ CONTAINS
         AB=C_ZERO
         B=C_ZERO
         !ALPHA=1d35
-        ALPHA=C_ZERO!(ABS(C(1,1)))/1e10_DP
+        ALPHA=R_ZERO!(ABS(C(1,1)))/1e10_DP
         !PRINT*, "ALPHA=", ALPHA
         M=P_max+S_max+1
 
@@ -319,6 +324,62 @@ CONTAINS
             F(I,:)=F(I,:)*C(1,1:N)
         ENDDO
 #endif
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_3_2_SOBOLEV_R(Y,N, CZ,F)
+        EXTERNAL ZGESV, DGESV
+        INTEGER, PARAMETER :: P_max=3
+        INTEGER, PARAMETER :: S_max=2
+        INTEGER, INTENT(IN) :: N 
+        REAL(DP), INTENT(IN) :: Y(0:N)
+        COMPLEX(DP), INTENT(IN) :: CZ(0:,1:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_max, N)
+        REAL(DP) :: B(N*(P_max+S_max+2)-S_max-1)
+        REAL(DP) :: AB(3*(P_max+S_max+1)+1,SIZE(B))
+        REAL(DP) :: C(0:UBOUND(CZ,1),1:UBOUND(CZ,2))
+        !COMPLEX(DP) ::  B1(SIZE(B))
+        REAL(DP) ::g(0:N-1)
+        REAL(DP) :: ALPHA
+        INTEGER::I, K, N2, J, M 
+        INTEGER::IPIV( SIZE(B) ), INFO
+
+        AB=R_ZERO
+        B=R_ZERO
+        M=P_max+S_max+1
+
+        N2=SIZE(B)
+
+        g=R_ONE-Y(0:N-1)/Y(1:N)
+
+        C=REAL(CZ, DP)
+        INCLUDE 'sobolev_spline_main_3_2_1.inc'
+        INCLUDE 'sobolev_spline_cont_3_2_1.inc'
+
+        CALL DGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+
+        J=1
+        DO I=1,N 
+            F(:,I)=CMPLX(B(J:J+P_max),DP)
+            J=J+P_max+S_max+2
+        ENDDO
+
+        AB=R_ZERO
+        B=R_ZERO
+
+
+        ALPHA=1d2
+
+        C=AIMAG(CZ)
+        INCLUDE 'sobolev_spline_main_3_2_1.inc'
+        INCLUDE 'sobolev_spline_cont_3_2_1.inc'
+
+        CALL DGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
+
+        J=1
+        DO I=1,N 
+            F(:,I)=F(:,I)+B(J:J+P_max)*C_IONE
+            J=J+P_max+S_max+2
+        ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_APPROX_SPLINE_3_2_SOBOLEV2(Y,N,C,F)

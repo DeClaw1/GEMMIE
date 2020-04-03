@@ -872,64 +872,6 @@ SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
         Gtt=C_ZERO
         Gpp=C_ZERO
         RES=C_ZERO
-        Gtr=C_ZERO
-        Gpr=C_ZERO
-
-        ASSOCIATE (SC_X=>GRID%SC_Theta_d(:,:,Ntheta_r),&  
-                SC_Y=>GRID%SC_Theta_d(:,:,Ntheta_s),&
-                SC_Z=>GRID%SC_Phi_d(:,:,Nphi),&
-                S0_X=>GRID%Dtheta(Ntheta_r),&
-                S0_Y=>GRID%Dtheta(Ntheta_s),&
-                S0_Z=>GRID%dphi**2&
-                &)
-            !          IF (Ntheta_s >= Ntheta_r) THEN
-            DO I=1, TF(1)%Nrr
-
-                Gpp(I, 1)=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(1)%G(2, I)%C(:,II,Icos))
-                Gtt(I, 1)=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(2)%G(1, I)%C(:,II,Icos))
-
-                Gpp(I, 2)=CALCULATE_ANALYTICALLY_G_1(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(1)%G(1, I)%C(:,II,Icos))
-                Gtt(I, 2)=CALCULATE_ANALYTICALLY_G_2(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(2)%G(2, I)%C(:,II,Icos)) 
-            ENDDO
-            !          ENDIF
-            DO I=1, TF(1)%Nrr
-                Gpp(I, 3)=CALCULATE_ANALYTICALLY_G_3(S0_X, S0_Y, S0_Z,& !! CHECK!
-                    SC_X, SC_Y, SC_Z, TF(1)%G(3, I)%C(:,II,Icos))
-
-                Gtt(I, 3)=CALCULATE_ANALYTICALLY_G_3(S0_Y, S0_X, S0_Z,&
-                    SC_Y, SC_X, SC_Z, TF(2)%G(3, I)%C(:,II,Icos))
-
-            ENDDO
-
-            DO I=1, TF(3)%Nrr
-                Gtr(I)=CALCULATE_ANALYTICALLY_G_5(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(3)%G(1,I)%C(:,II,Icos))
-
-                Gpr(I)=-CALCULATE_ANALYTICALLY_G_6(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(3)%G(2,I)%C(:,II,Icos))
-            ENDDO
-            !            IF (Ntheta_s >= Ntheta_r) THEN
-            DO I=1, TF(1)%Nrr
-                Grr(I)=CALCULATE_ANALYTICALLY_G_7(S0_X, S0_Y, S0_Z,&
-                    SC_X, SC_Y, SC_Z, TF(4)%G(1, I)%C(:,II,Icos))
-
-            ENDDO
-            !            ENDIF
-        ENDASSOCIATE
-
-        NN=(NR*(NR+1))/2
-        RES(1:NN)=Gtt(:,1)+Gpp(:,1)
-        RES(NN+1:2*NN)=Gtt(:,2)+Gpp(:,2)
-
-        RES(2*NN+1:3*NN)=Gtt(:,3)+Gpp(:,3)
-        RES(3*NN+1:4*NN)=Grr
-
-        RES(4*NN+1:4*NN+NR**2)=Gtr
-        RES(4*NN+NR**2+1:)=Gpr
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_COMPONENTS_SINGLE_SEMI_ANALYTICAL(NR, Icos,II, Nphi, Ntheta_s, Ntheta_r,&

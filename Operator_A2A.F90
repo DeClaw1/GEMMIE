@@ -29,11 +29,6 @@ MODULE  A2A_OPERATOR_MODULE
         MODULE PROCEDURE PREPARE_OPERATOR_A2A
     ENDINTERFACE
 
-    INTEGER, PARAMETER ::    IE_LT_F(*)=[1, 2, 3]!, 4]
-    INTEGER, PARAMETER ::    IE_LP_F(*)=[1, 2, 3]!, 4]
-    INTEGER, PARAMETER ::    IE_LR_F(*)=[5, 6]
-    INTEGER, PARAMETER ::    IE_RR_F(*)=[7]
-
     PUBLIC :: OPERATOR_D2D_MATCH
     PUBLIC :: PREPARE_OPERATOR
     PUBLIC :: CALCULATE_A2A
@@ -96,9 +91,6 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 ENDSUBROUTINE
 
 #define dump_scalar
-!#define dump_scalar2
-    !#define no_singl
-    !#define use_funcs
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -106,9 +98,7 @@ ENDSUBROUTINE
 
         INTEGER:: Ir_s !, Ir_r
         INTEGER::N_sc_loc(2)
-        COMPLEX(DP):: SC_COEFFS(1:A2A_OP%IE_OP%Nterms, IE_LP : IE_RR)
 
-        TYPE(ASYMP_CORRECTORS_TYPE) :: A_CORR(IE_LP:IE_RR) 
         ASSOCIATE(bkg=>A2A_OP%IE_OP%bkg, Anomaly=>A2A_OP%IE_OP%Domain,&
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
@@ -137,25 +127,13 @@ ENDSUBROUTINE
             CALL LOGGER("SERIES CALCULATION STARTED")
             N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
             CALL ALLOCATE_SERIES_A2A(A2A_OP)
-!#define old_series
+            
             DO Ir_s=1, Anomaly%Nr
-#ifdef old_series                
-                SC_COEFFS=DOUBLE_RADIAL_INTEGRATE_MATCH(bkg, IE_OP%rad_op%Layers(Ir_s),&
-                    N_sc_loc, Nterms, A_CORR)
-                CALL FINALIZE_SERIES_A2A( mpi, SC_COEFFS)
-#ifdef dump_series
-                CALL DUMP_SERIES(SC_COEFFS, mpi)
-#endif
-                CALL LOGGER("SERIES ARE DONE")
-                CALL TRANSFORM_SERIES_A2A(A2A_OP, Ir_s, Ir_s, SC_COEFFS,  A_CORR)
-
-#else
                 CALL DOUBLE_RADIAL_INTEGRATE_MATCH2(bkg, IE_OP%rad_op%Layers(Ir_s),&
                     N_sc_loc,Ir_s, A2A_OP%IE_OP%SERIES)
                 CALL GATHER_SERIES(A2A_OP%IE_OP)
 #ifdef dump_series
                 CALL DUMP_SERIES_A2A_1(A2A_OP)
-#endif
 #endif
         
 #ifdef many_layers
@@ -176,12 +154,12 @@ ENDSUBROUTINE
                 ENDDO
 #endif
             ENDDO
-#ifndef old_series                
             CALL LOGGER("SERIES WERE OBTAINED")
-            CALL SERIES_TO_TABLE_FUNC2(A2A_OP%IE_OP%SERIES, GR_TABLE, mpi)
+            CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(A2A_OP)
+
             CALL LOGGER("SCALARS WERE OBTAINED")
-#endif
+            CALL SET_QS_BY_LAT_CMPS(GR_TABLE)
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
             PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
             PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
@@ -193,7 +171,6 @@ ENDSUBROUTINE
 
                 STOP
 #endif
-!#define test_fft
 
             CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT,&
@@ -205,6 +182,7 @@ ENDSUBROUTINE
                 )
             CALL LOGGER("INTEGRATION IS DONE")
 
+!#define test_fft
 #ifdef test_fft
             CALL CALC_FFT_A2A(A2A_OP)
 !             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
@@ -308,33 +286,6 @@ ENDSUBROUTINE
             ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
-
-    SUBROUTINE TRANSFORM_SERIES_A2A(A2A, Ir1, Ir2, SC_COEFFS,  A_CORR)
-        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A
-        INTEGER, INTENT(IN) :: Ir1, Ir2
-        COMPLEX(DP), INTENT(IN) :: SC_COEFFS(1: A2A%IE_OP%Nterms,IE_LP:IE_RR)
-        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR(IE_LP:IE_RR)
-        INTEGER :: L1, L2
-
-        ASSOCIATE(IE_OP=>A2A%IE_OP)
-
-            L1=Ir1+(Ir2*(Ir2-1))/2
-            L2=Ir1+IE_OP%Domain%Nr*(Ir2-1)
-
-            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LT),&
-                IE_OP%GR_TABLE, IE_LT, L1, IE_LT_F, IE_OP%mpi,  A_CORR(IE_LT))
-
-            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LP),&
-                IE_OP%GR_TABLE, IE_LP, L1, IE_LP_F, IE_OP%mpi,  A_CORR(IE_LP))
-
-            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_LR),&
-                IE_OP%GR_TABLE, IE_LR, L2, IE_LR_F, IE_OP%mpi,  A_CORR(IE_LR))
-
-            CALL SERIES_TO_TABLE_FUNC(SC_COEFFS(:,IE_RR),&
-                IE_OP%GR_TABLE, IE_RR, L1, IE_RR_F,     IE_OP%mpi,  A_CORR(IE_RR))
-        ENDASSOCIATE
-    ENDSUBROUTINE
-
 
 
     FUNCTION GET_LAYER_VR(Layer) RESULT(RES)

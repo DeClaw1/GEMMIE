@@ -220,7 +220,7 @@ CONTAINS
         ENDIF
 
         IF ( (ABS(y1)>TINY(y1)) .AND. ABS(s) > TINY(s)) THEN
-            IF (y1>s) THEN 
+            IF (y1> s /20.0_DP) THEN 
                 INCLUDE 'include/Lateral/expand/log_cos_2_2.inc'
             ELSE
                 INCLUDE 'include/Lateral/expand/log2_cos_2_2.inc'

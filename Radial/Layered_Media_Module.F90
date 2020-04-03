@@ -212,11 +212,16 @@ CONTAINS
     SUBROUTINE STOP_UNSUPPORTED(Layer)
         TYPE (MEDIA_LAYER_TYPE), INTENT(IN)::Layer
         CHARACTER(len=1024) :: message
-        WRITE(message, * ) Layer%s, Layer%z2 
+        WRITE(message, * ) Layer%s, Layer%z2
+#ifdef stop_unsupported 
         CALL LOGGER_ERROR("Unsupported combination of conductivity, period and harmonics index: "&
             &//TRIM(message))
         CALL FINALIZE_GEMMIE()
         STOP 5
+#else
+        CALL LOGGER_ERROR("HIGH POSSIBILITY FOR INCORRECT SOLUTION DUE LAYER THICKNESS AND WAVENUMBER : "&
+            &//TRIM(message))
+#endif
     ENDSUBROUTINE
 
     PURE SUBROUTINE SET_FREQUENCY(f, BKG)
