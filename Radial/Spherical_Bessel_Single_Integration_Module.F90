@@ -208,13 +208,14 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION INTEGRATE_RADIAL_D2O(bkg, rad_op, I_s, L_obs,  N, A_CORR) RESULT(RES)
+    SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_s, L_obs,  N, SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, N(2)
-        TYPE(ASYMP_CORRECTORS_TYPE), INTENT(OUT) :: A_CORR(RC_E_LP:RC_H_RL)
-        COMPLEX(DP) :: RES(1:rad_op%N, RC_E_LP: RC_H_RL)
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: A(4, 3, N(1) : N(2))
+        COMPLEX(DP) :: TMP(N(1):N(2), RC_E_LP:RC_H_RL)
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
         INTEGER :: I
 
         ASSOCIATE(&
@@ -228,10 +229,10 @@ CONTAINS
                     A_CORR=ASYMPTOTTICS_FX2(bkg, rad_op%Layers(I_s))
                 ENDIF
                 DO I=N(1), N(2)
-                    RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
                 DO I=RC_E_LP, RC_H_RL
-                    CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I), rad_op%N, N , RES(:,I))
+                    CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),  N , TMP(:,I))
                 ENDDO
                 
             ELSE
@@ -239,8 +240,12 @@ CONTAINS
  !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
             ENDIF
+            DO I=RC_E_LP, RC_H_RL
+                SERIES(I)%S(N(1):N(2),I_s)=TMP(:, I)
+                SERIES(I)%A_CORR(I_s)=A_CORR(I)
+            ENDDO
         ENDASSOCIATE
-    ENDFUNCTION
+    ENDSUBROUTINE
 
 
 
@@ -349,7 +354,6 @@ CONTAINS
                     &s, SRC_POWS(DER_1), SRC_TYPES(DER_1))*r3
             ENDDO 
         ENDASSOCIATE
-            !PRINT*, RES
     ENDFUNCTION
 
     FUNCTION GET_EM_FIELD_MATCH_DEPTH_LAYER_TOP(Layer, n) RESULT(RES)
@@ -394,35 +398,7 @@ CONTAINS
             INCLUDE "include/Radial/Single/DIPOLE_MATCH_R2_INC.F90"
             
            RES(RC_E_LT)=RES(RC_E_LT)*iwm 
-!           RES(RC_H_LT)=RES(RC_H_LT)*iwm  !??
         ENDASSOCIATE
-    ENDFUNCTION
-
-    
-
-    PURE FUNCTION GET_MATCH_TOP_SRC_0_RECV_0( HJ2, Dj1, Dh1,   W, a_bkg,  b_bkg) RESULT(RES) 
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1,  Dh1,    W
-        COMPLEX(DP), INTENT(IN) ::a_bkg,   b_bkg
-        COMPLEX(DP)::RES
-        RES = HJ2*(a_bkg+C_ONE)*(W*b_bkg+C_ONE)
-    ENDFUNCTION
-    PURE FUNCTION GET_MATCH_TOP_SRC_0_RECV_1( HJ2, Dj1, Dh1,   W, a_bkg,  b_bkg) RESULT(RES) 
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1,  Dh1,    W
-        COMPLEX(DP), INTENT(IN) ::a_bkg,   b_bkg
-        COMPLEX(DP)::RES
-        RES = HJ2*(DJ1*a_bkg+a_bkg+DH1+C_ONE)*(W*b_bkg+C_ONE)
-    ENDFUNCTION
-    PURE FUNCTION GET_MATCH_TOP_SRC_1_RECV_0( HJ2, Dj1, Dh1,    W, a_bkg,  b_bkg) RESULT(RES) 
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1,  Dh1,    W
-        COMPLEX(DP), INTENT(IN) ::a_bkg,   b_bkg
-        COMPLEX(DP)::RES
-        RES = HJ2*(a_bkg+C_ONE)*(DH1*W*b_bkg+W*b_bkg+DJ1+C_ONE)
-    ENDFUNCTION
-    PURE FUNCTION GET_MATCH_TOP_SRC_1_RECV_1(HJ2, Dj1, Dh1,    W, a_bkg,  b_bkg)  RESULT(RES) 
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1,  Dh1,   W
-        COMPLEX(DP), INTENT(IN) ::a_bkg,   b_bkg
-        COMPLEX(DP)::RES
-        RES = HJ2*(DJ1*a_bkg+a_bkg+DH1+C_ONE)*(DH1*W*b_bkg+W*b_bkg+DJ1+C_ONE)
     ENDFUNCTION
 
      FUNCTION GET_SRC_INTEGRAL_NORMALIZED_TOP_1(A,  HJ2, Dj1, Dj2,&
@@ -495,14 +471,14 @@ CONTAINS
 
         RES = C_ZERO
         RES = RES-(C_ONE*A(FUNC_X1,I_s)*(b+C_ONE)*MULT_OR_ZERO(kappa_j, Q)*s1**(L_s+2))
-        RES = (A(FUNC_X2,I_s)*(W0+C_ONE))/Q+RES
+        RES = (A(FUNC_X2,I_s)*(W0+C_ONE))*Q+RES
         
         W0=MULT_OR_ZERO(W,b_bkg)
         CALL ZEROISE_WRT_ONE(ABS(D2),W0)
         b=b_bkg
         CALL ZEROISE_WRT_ONE(ABS(D1),b)
         RES = RES-(C_ONE*A(DER_X1,I_s)*Dh1*(b+D1)*MULT_OR_ZERO(kappa_j, Q)*s1**(L_s+2))
-        RES = (A(DER_X2,I_s)*Dh2*(W0+D2))/Q+RES
+        RES = (A(DER_X2,I_s)*Dh2*(W0+D2))*Q+RES
     END FUNCTION
 
 

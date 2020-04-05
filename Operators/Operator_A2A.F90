@@ -1,16 +1,18 @@
 MODULE  A2A_OPERATOR_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
+    USE TIMER_MODULE
+    USE LOGGER_MODULE
+    
     USE INTEGRAL_OPERATORS_MODULE
  
     USE SERIES_ASYMPTOTICS    
-    USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
     USE MAPPERS_MODULE
-    USE DOUBLE_LATERAL_INTEGRATION_MODULE
+    USE LATERAL_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
@@ -47,13 +49,13 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
     TYPE (OPERATOR_D2D_MATCH), INTENT(OUT) :: A2A_OP
     INTEGER :: Nr,  Nt
-    INTEGER :: LEN_NR(N_A2A_SCALARS)
     CALL PREPARE_OPERATOR(bkg, anomaly, cpt,  comm, A2A_OP%IE_OP)
     
     Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
     Nr=A2A_OP%IE_OP%Domain%Nr
     A2A_OP%IE_OP%TENSOR_TYPE=IE_KERNEL
-
+    
+    A2A_OP%IE_OP%TN_rr=5*((Nr*(Nr+1))/2)+4*Nr**2
     IF (ALLOCATED(A2A_OP%sq_sigb)) DEALLOCATE(A2A_OP%sq_sigb)
     IF (ALLOCATED(A2A_OP%siga))   DEALLOCATE(A2A_OP%siga)
 
@@ -62,31 +64,15 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     ALLOCATE(A2A_OP%sq_v_lat(Nt))
 
 #ifndef dump_series
-    LEN_NR(IE_LP)=(Nr*(Nr+1))/2
-    LEN_NR(IE_LT)=(Nr*(Nr+1))/2
-    LEN_NR(IE_LR)=Nr**2
-    LEN_NR(IE_RR)=(Nr*(Nr+1))/2
 
-    CALL PREPARE_TABLES_FOR_GREENS_SCALARS(A2A_OP%IE_OP, N_A2A_SCALARS, LEN_NR)
+    CALL PREPARE_TABLES_FOR_GREENS_SCALARS(A2A_OP%IE_OP)
     A2A_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
     A2A_OP%Ns=Nr*Nt
     A2A_OP%Ns2=A2A_OP%Ns**2
     IF (ALLOCATED(A2A_OP%G_lin)) DEALLOCATE(A2A_OP%G_lin)
     IF (ALLOCATED(A2A_OP%G_sq))  DEALLOCATE(A2A_OP%G_sq)
 
-    ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
-        IF (Nphi_op(1) <= Nphi_op(2)) THEN
-            ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
-                 Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
-
-            A2A_OP%G_lin=C_ZERO
-            ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
-                Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
-            A2A_OP%G_sq=C_ZERO
-        ENDIF
-    ENDASSOCIATE
-
-    A2A_OP%sq_v_lat=SQRT(A2A_OP%IE_OP%GRID_LAT%SC_Theta_d(1,2,:)*A2A_OP%IE_OP%GRID_LAT%dphi)
+    A2A_OP%sq_v_lat=SQRT(A2A_OP%IE_OP%GRID_LAT%elem_sq)
 #endif
 ENDSUBROUTINE
 
@@ -129,9 +115,8 @@ ENDSUBROUTINE
             CALL ALLOCATE_SERIES_A2A(A2A_OP)
             
             DO Ir_s=1, Anomaly%Nr
-                CALL DOUBLE_RADIAL_INTEGRATE_MATCH2(bkg, IE_OP%rad_op%Layers(Ir_s),&
+                CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, IE_OP%rad_op%Layers(Ir_s),&
                     N_sc_loc,Ir_s, A2A_OP%IE_OP%SERIES)
-                CALL GATHER_SERIES(A2A_OP%IE_OP)
 #ifdef dump_series
                 CALL DUMP_SERIES_A2A_1(A2A_OP)
 #endif
@@ -140,20 +125,15 @@ ENDSUBROUTINE
                 CALCULATE FIELD AT BOUNDRAIES (Ir_s)
                 DO Ir_r=1, Ir_s
                     CALCULATE SERIES
-                CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
-
-                CALL TRANSFORM_SERIES_ ? (IE_OP, Ir_s, Ir_s,  A_CORR)
                 ENDDO
 
                 DO Ir_r=Ir_s+1, Anomaly%Nr
-                    CALCUALTE SCALARS (Ir_s, Ir_r)
                     CALCULATE SERIES
-                    CALL FINALIZE_SERIES(N_sc_loc, IE_OP)
-
-                    CALL TRANSFORM_SERIES_ ? (IE_OP, Ir_s, Ir_s,  A_CORR)
                 ENDDO
 #endif
             ENDDO
+
+            CALL GATHER_SERIES(A2A_OP%IE_OP)
             CALL LOGGER("SERIES WERE OBTAINED")
             CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(A2A_OP)
@@ -172,14 +152,7 @@ ENDSUBROUTINE
                 STOP
 #endif
 
-            CALL INTEGRATE_TENSOR_COMPONENTS_LATERALLY_DOUBLE(IE_OP%Domain%Nr,&
-                IE_OP%GRID_LAT,&
-                IE_OP%INT_GRID_LAT,&
-                IE_OP%INT_GRID_LAT2,&
-                IE_OP%GR_TABLE%TABLE,&
-                IE_OP%GR_TABLE%TF,IE_OP%mpi, &
-                A2A_OP%G_lin, A2A_OP%G_sq&
-                )
+            CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL LOGGER("INTEGRATION IS DONE")
 
 !#define test_fft
@@ -284,6 +257,88 @@ ENDSUBROUTINE
                 CALL DUMP_SCALAR(GR_TABLE,IE_LP,"GP.dat")
                 CALL DUMP_SCALAR(GR_TABLE,IE_RR,"GRR.dat")
             ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER(C_INT64_T) :: cells(A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        COMPLEX(DP) :: tensor_elems(A2A_OP%IE_OP%TN_rr,&
+                A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        INTEGER :: shifts(0: A2A_OP%IE_OP%mpi%comm_size)
+
+        INTEGER :: Iphi, Itheta_r, Itheta_s
+        INTEGER ::  J , KK,   I2, Ikind, K_chunk, L_chunk
+        INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
+        TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
+        TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
+        INTEGER :: tot_counter(0:2)
+        ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
+                Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
+                Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
+                GRID=>A2A_OP%IE_OP%GRID_LAT,&
+                INT_GRID=>A2A_OP%IE_OP%INT_GRID_LAT,&
+                INT_GRID2=>A2A_OP%IE_OP%INT_GRID_LAT2,&
+                GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
+                TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
+                mpi=>A2A_OP%IE_OP%mpi )
+
+
+            IF (Nphi_op(1) <= Nphi_op(2)) THEN
+                ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
+                    Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
+
+                A2A_OP%G_lin=C_ZERO
+                ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
+                    Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
+                A2A_OP%G_sq=C_ZERO
+            ENDIF
+
+
+            H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
+                MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
+            H_SIN_DTHETA2=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
+                MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
+
+            pack_shifts=PREPARE_PACK_SHIFTS(Nr)
+
+            DO Ikind=1, SIZE(TABLE%L_MAP%counters)
+                K_chunk=1
+                CHUNKS_N: DO WHILE (K_chunk>0) 
+                    CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
+                        [0, Ikind], K_chunk, cells, L_chunk, shifts)
+                    IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N
+                    !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I2, J) 
+                    !$OMP  DO SCHEDULE(GUIDED) 
+                    DO KK=1, L_chunk
+                        CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
+                            Itheta_r, I2, J)
+
+                        tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                            &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
+                            &GRID%thetas(Itheta_s-1:Itheta_s),&
+                            &GRID%thetas(Itheta_r-1:Itheta_r),&
+                            Itheta_s, Itheta_r,&
+                            INT_GRID(J),&
+                            INT_GRID2(J),&
+                            H_SIN_DTHETA, H_SIN_DTHETA2)
+
+                    ENDDO
+                    !$OMP END DO
+                    !$OMP END PARALLEL 
+                    CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
+                        & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
+                ENDDO CHUNKS_N
+            ENDDO
+
+            tot_counter(0)=H_SIN_DTHETA%collisions
+            tot_counter(1)=H_SIN_DTHETA%calcs
+            tot_counter(2)=H_SIN_DTHETA%calls
+            CALL GET_ARRAY_SUM(tot_counter, mpi%comm)
+            IF (mpi%master) THEN 
+                PRINT *, "%Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
+            ENDIF
+
         ENDASSOCIATE
     ENDSUBROUTINE
 

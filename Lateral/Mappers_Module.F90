@@ -10,7 +10,7 @@ MODULE  MAPPERS_MODULE
     INTERFACE COS_DIST_2_SIN
         MODULE PROCEDURE COS_DIST_2_SIN_SC
     ENDINTERFACE
-    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG = 180  ! R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
+    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG = 180.0_DP  ! R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
     REAL(DP), PUBLIC, PARAMETER:: X_CHANGE = SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
     REAL(DP), PUBLIC, PARAMETER:: Y_CHANGE = R_ONE-R_TWO*X_CHANGE**2
 
@@ -37,15 +37,11 @@ MODULE  MAPPERS_MODULE
         REAL(DP):: min_y1, max_y12
         REAL(DP):: min_x0, min_y0
         REAL(DP):: min_step_y1=-R_ONE
-        INTEGER ::  Ny0=-1, Ny1=-1, Ny2=-1
-        REAL(DP), ALLOCATABLE:: Y0(:), Y1(:), Y2(:)
+        INTEGER ::  Ny0=-1
+        REAL(DP), ALLOCATABLE:: Y0(:)
         REAL(DP), ALLOCATABLE:: dist(:,:,:)
         INTEGER:: N
         INTEGER:: N_int0(2)
-        INTEGER:: N_int1(2)
-        INTEGER:: N_int2(2)
-        REAL(DP), ALLOCATABLE:: C_Y0(:,:,:), C_Y1(:,:,:), C_Y2(:,:,:)
-        !coefficients to transfrom series to function
     ENDTYPE
 
     PUBLIC:: TABLE_STRUCTURE,  LOCAL_MAPPER
@@ -182,31 +178,12 @@ CONTAINS
         INTEGER, INTENT(IN) :: Itheta, Iphi
         REAL(DP), INTENT(IN) :: QS(0:)
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
-        INTEGER :: II(2), I
-        IF (M(1)>TABLE%X_CHANGE) THEN
-            II = GET_POSITION_LOG_DIST_ALL(M, TABLE)
-            IF (II(1)==II(2) .OR. II(1)==TABLE%Ny1-1) THEN
-                TABLE%L_MAP%int_kind(2, Itheta, Iphi)=&
-                    INT(II(1)+1, C_INT16_T)
-                TABLE%L_MAP%int_kind(1, Itheta, Iphi)=1
-            ELSEIF (ABS(II(1)-II(2))==1 ) THEN
-                TABLE%L_MAP%int_kind(2, Itheta, Iphi)=&
-                    INT(II(1)+1, C_INT16_T)
-                TABLE%L_MAP%int_kind(1, Itheta, Iphi)=2
-            ELSE
-                PRINT*,"ERROR!!", Iphi, Itheta, II, M
-                PRINT*, R_TWO*RAD2DEG(ASIN(M))
-                STOP 10
-            ENDIF
-            TABLE%L_MAP%counters(SIZE(QS))=&
-                TABLE%L_MAP%counters(SIZE(QS))+1
-        ELSE
-            I = CHOOSE_QUADRATURE_ORDER(M(1), QS)
-            TABLE%L_MAP%counters(I)=&
-                TABLE%L_MAP%counters(I)+1
-            TABLE%L_MAP%int_kind(2, Itheta, Iphi)=INT(I, C_INT16_T)
-            TABLE%L_MAP%int_kind(1, Itheta, Iphi)=0
-        ENDIF
+        INTEGER ::  I
+        I = CHOOSE_QUADRATURE_ORDER(M(1), QS)
+        TABLE%L_MAP%counters(I)=&
+            TABLE%L_MAP%counters(I)+1
+        TABLE%L_MAP%int_kind(2, Itheta, Iphi)=INT(I, C_INT16_T)
+        TABLE%L_MAP%int_kind(1, Itheta, Iphi)=0
     CONTAINS
 
         FUNCTION CHOOSE_QUADRATURE_ORDER(d, Q) RESULT(RES)
@@ -288,10 +265,10 @@ CONTAINS
         COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
         INTEGER, INTENT(IN):: shifts(0: mpi%comm_size)
         COMPLEX(DP), INTENT(INOUT):: G1_out( 1:, &
-            GRID%Nphi_loc(1):, P_A2A_TT:)
+            GRID%Nphi_loc(1):, P_A2A_TT :  )
 
         COMPLEX(DP), INTENT(INOUT):: G2_out(1:,&
-            1:, GRID%Nphi_loc(1) : , P_A2A_TP:)
+            1:, GRID%Nphi_loc(1) : , P_A2A_TP: )
 
         INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  :: Ir_s, Ir_r
@@ -421,7 +398,7 @@ CONTAINS
     ENDSUBROUTINE    
 
     SUBROUTINE REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &
-            &Ikind, chunk_start,  tensors_in, shifts, G_E_out, G_H_out )
+            &Ikind, chunk_start,  tensors_in, shifts, Nr, G_E_out, G_H_out )
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -429,14 +406,15 @@ CONTAINS
         INTEGER, INTENT(INOUT):: chunk_start
         COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
         INTEGER, INTENT(IN):: shifts(0: mpi%comm_size)
-        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:, 1:, &
-            GRID%Nphi_loc(1):, S2O_E_TT:)
+        INTEGER, INTENT(IN) :: Nr
+        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:Nr, 1: GRID%Ntheta2, &
+            GRID%Nphi_loc(1):GRID%Nphi_loc(2), S2O_E_TT:S2O_E_RR)
 
-        COMPLEX(DP), INTENT(INOUT):: G_H_out(1:, 1:,&
-            GRID%Nphi_loc(1) : , S2O_H_TT:)
+        COMPLEX(DP), INTENT(INOUT):: G_H_out(1:Nr, 1:GRID%Ntheta2,&
+            GRID%Nphi_loc(1) : GRID%Nphi_loc(2), S2O_H_TT: S2O_H_RP)
 
         INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
-        INTEGER  :: Ir_s, Nr, Jcmp
+        INTEGER  :: Ir_s,  Jcmp
         INTEGER:: int_kind2(2)
         COMPLEX(DP):: tensors_out(SIZE(tensors_in, 1), &
             & chunk_start: chunk_start+shifts(mpi%me+1)-shifts(mpi%me) - 1)
@@ -452,7 +430,6 @@ CONTAINS
 
         counter_size = TABLE%L_MAP%counters(Ikind(2))
         KK = 0
-        Nr=SIZE(G_E_out,1)
         IF (chunk_start <= counter_size) THEN 
             ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
                 THETA_SOURCES: DO Itheta_s = 1, GRID%Ntheta
@@ -527,16 +504,17 @@ CONTAINS
         REAL(DP):: TMP(0:1)
         INTEGER:: Is,  I
         I = MAX(0, Iphi-1)
+
         DO Is = 0, 1
-            TMP(Is)=GRID%SC_Theta_s(1,1,Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
-                GRID%SC_Theta_s(1,2, Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
+            TMP(Is)=GRID%CosTheta_obs(Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
+                GRID%SinTheta_obs(Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
                 GRID%CosPhi(I)
 
         ENDDO
         RES(1)=MAXVAL(TMP)
         DO Is = 0, 1
-            TMP(Is)=GRID%SC_Theta_s(1,1,Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
-                GRID%SC_Theta_s(1,2, Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
+            TMP(Is)=GRID%CosTheta_obs(Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
+                GRID%SinTheta_obs(Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
                 GRID%CosPhi(Iphi+1)
         ENDDO
         RES(2)=MINVAL(TMP)
@@ -562,16 +540,6 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    FUNCTION GET_POSITION_LOG_DIST_ALL(x, TABLE) RESULT(RES)
-        REAL(DP), INTENT(IN):: x(:)
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER:: RES(SIZE(x))
-        WHERE(x < TABLE%min_y1)
-            RES = GET_POSITION_LOG_DIST(x, TABLE%min_y0, TABLE%g(1), TABLE%lg(1))
-        ELSEWHERE
-            RES = GET_POSITION_LOG_DIST(x-TABLE%min_y1, TABLE%min_step_y1, TABLE%g(2), TABLE%lg(2))
-        ENDWHERE
-    ENDFUNCTION
 
 
 
@@ -588,4 +556,5 @@ CONTAINS
         a = x*(q-R_ONE)/x0+R_ONE
         RES = FLOOR((LOG(a)/log_q))
     ENDFUNCTION
+
 END MODULE  MAPPERS_MODULE

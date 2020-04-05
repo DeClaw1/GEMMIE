@@ -11,3 +11,9 @@ IF (M== 0 ) RETURN
 RES(1) = -(1.E+0_DP*(g*(W(12)*1.2E+1_DP*g+W(12)*1.2E&
 	&+1_DP+2.E+0_DP)+1.E+0_DP))/(g*(2.E+1_DP*g+2.E+1_DP))
 IF (M== 1 ) RETURN 
+
+RES(2) = 0.0E+0_DP
+IF (M== 2 ) RETURN 
+
+RES(3) = 0.0E+0_DP
+IF (M== 3 ) RETURN 

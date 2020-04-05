@@ -7,7 +7,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
-    USE DOUBLE_LATERAL_INTEGRATION_MODULE
+    USE LATERAL_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
@@ -23,7 +23,8 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(DOMAIN_SHAPE_TYPE) :: Domain
         TYPE(MPI_STATE_TYPE)::mpi
         ! For computations 
-        INTEGER :: Nterms !Number of terms in series
+        INTEGER :: Nterms = -1 !Number of terms in series
+        INTEGER :: TN_rr  = -1 !packed size along R in balancing during integration
         INTEGER :: TENSOR_TYPE=IE_KERNEL
         TYPE(RADIAL_OPERATOR_TYPE) :: rad_op
 
@@ -198,15 +199,13 @@ CONTAINS
         CALL LOGGER("PREPARATIONS ARE DONE")
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_TABLES_FOR_GREENS_SCALARS(IE_OP, Ntables, LEN_NR)
+    SUBROUTINE PREPARE_TABLES_FOR_GREENS_SCALARS(IE_OP)
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
-        INTEGER, INTENT(IN) :: Ntables
-        INTEGER, INTENT(IN) :: LEN_NR(Ntables)
         REAL(DP) :: s
         ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
             s=MINVAL(R_ONE-IE_OP%Domain%r(0:Nr-1)/Domain%r(1:Nr))
             IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s, IE_OP%Nterms,&
-                & IE_OP%mpi, Ntables, LEN_NR)
+                & IE_OP%mpi)
             CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
         ENDASSOCIATE
 

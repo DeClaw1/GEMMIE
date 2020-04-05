@@ -70,7 +70,7 @@ MODULE  PRECISION_CONTROL_MODULE
 !    private :: ZEROISE_MULT
 
 CONTAINS
-!#define trap_errorneous
+#define trap_errorneous
 PURE SUBROUTINE ZEROISE_WRT_ONE(c,x)
     REAL(DP),INTENT(IN)::c
     COMPLEX(DP), INTENT(INOUT)::x

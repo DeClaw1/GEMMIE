@@ -13,9 +13,9 @@ PROGRAM GEMMIE
     USE MPI_UTILITIES_MODULE
     USE SLAE_SOLVER
     USE CTL_TYPES
-    USE DOUBLE_LATERAL_INTEGRATION_MODULE
+    USE LATERAL_INTEGRATION_MODULE
     USE CALCULATE_BY_TABLE
-!    USE TAYLOR_POL_MODULE
+    USE EXPAND_GREEN_SCALARS_MODULE
 #ifdef USE_OPENMP
     USE OMP_LIB
 #endif
@@ -38,7 +38,8 @@ PROGRAM GEMMIE
     INTEGER(MPI_CTL_KIND):: me
     TYPE(MPI_STATE_TYPE):: mpi
     REAL(DP), ALLOCATABLE:: siga(:,:,:)
-    REAL(DP), ALLOCATABLE :: recv_r(:), theta_r(:) 
+    REAL(DP), ALLOCATABLE :: recv_r(:), theta_r(:)
+
     CALL INITIALIZE_MPI(me)
 
 
@@ -91,12 +92,6 @@ PROGRAM GEMMIE
         
     CALL LOGGER("CALCUALTE A2O")
     CALL CALCULATE_S2O(freqs(1), S2O_OP)
-!    PRINT*, TC(1)%N, TC(1)%T
-!    PRINT*, TC(2)%N, TC(2)%T
-!    PRINT*, TA(1)%N, TA(1)%T
-    CALL LOGGER("MAALI")    
-    CALL FINALIZE_GEMMIE()
-    STOP
 #endif
     CALL LOGGER("BEFORE A2A")
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1), MPI_COMM_WORLD, A2A_OP)
@@ -107,18 +102,6 @@ PROGRAM GEMMIE
     CALL CALCULATE_A2A(freqs(1), A2A_OP)
     CALL LOGGER_ERROR("END TEST TIME")
     CALL BARRIER(A2A_OP)
-    IF( A2A_OP%IE_OP%mpi%master) THEN
-        PRINT*, "%MATCH:",  TC(1)%N, TC(1)%T-TC(6)%T
-        PRINT*, "%MATCH THETA:" , TC(2)%N, TC(2)%T
-        PRINT*, "%MATCH THETA NEW:", TC(7)%N, TC(7)%T
-        PRINT*, "%NOT MATCH THETA 1:",TC(3)%N, TC(3)%T
-        PRINT*, "%NOT MATCH THETA 2:", TC(4)%N, TC(4)%T
-        PRINT*, "%LAT ADD NOT MATCH:",TC(5)%N-TC(6)%N, TC(5)%T-TC(6)%T
-        PRINT*, "%LAT ADD MATCH:", TC(6)%N, TC(6)%T
-
-    ENDIF
-    PRINT*, "% TI", TI(:)%T
-!    PRINT*, "%", A2A_OP%IE_OP%mpi%me, "||", CHECK_ERR
 
 #define dump_tensor
 

@@ -1543,3 +1543,9 @@ RES(1) = (u2*((u1*((l*(g*(3.E+0_DP*W(12)*g+3.E+0_DP&
 	&*g-1.E+1_DP))+g*(6.E+1_DP*g+6.E+1_DP)*l**3)+g*((-2.E+1_DP*g)-2.E+1_DP)*l*&
 	&*2))
 IF (M== 1 ) RETURN 
+
+RES(2) = 0.0E+0_DP
+IF (M== 2 ) RETURN 
+
+RES(3) = 0.0E+0_DP
+IF (M== 3 ) RETURN 

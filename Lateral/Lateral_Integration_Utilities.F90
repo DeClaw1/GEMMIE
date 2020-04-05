@@ -5,7 +5,6 @@
 !Last Modified=Mon 23 Sep 2019 01:39:02 PM CEST
 MODULE  Lateral_Integration_Utilities
     USE PRECISION_CONTROL_MODULE
-    USE ANALYTICAL_INTEGRATION_MODULE, ONLY: PMAX
     USE GAUSS_INTEGRATION_MODULE
     USE LOGGER_MODULE
 IMPLICIT NONE
@@ -25,16 +24,14 @@ IMPLICIT NONE
         REAL(DP), ALLOCATABLE :: CosPhi(:) !Nphi
         REAL(DP), ALLOCATABLE :: SinTheta(:) !Ntheta
         REAL(DP), ALLOCATABLE :: CosTheta(:) !Ntheta
-        REAL(DP), ALLOCATABLE :: SC_Phi_d(:,:,:) !Pphi,2,Nphi
-        REAL(DP), ALLOCATABLE :: SC_Theta_d(:,:,:) !Ptheta,2,Ntheta
+
+        REAL(DP), ALLOCATABLE :: elem_sq(:) !Ntheta
 
         REAL(DP), ALLOCATABLE :: thetas_obs(:)
-        REAL(DP), ALLOCATABLE :: SC_Phi_s(:,:,:) !Pphi,2
-        REAL(DP), ALLOCATABLE :: SC_Theta_s(:,:,:) !Ptheta,2,Ntheta
 
+        REAL(DP), ALLOCATABLE :: SinTheta_obs(:) !Ntheta_obs
+        REAL(DP), ALLOCATABLE :: CosTheta_obs(:) !Ntheta_obs
 
-        REAL(DP), ALLOCATABLE :: CS_Phi_int(:,:,:)  
-        REAL(DP), ALLOCATABLE :: CS_Theta_int(:,:,:)
     ENDTYPE
 
     TYPE NODES_WEIGHTS_PHI_TYPE
@@ -123,23 +120,20 @@ CONTAINS
         ALLOCATE(RES%CosPhi(0:Nphi))
         ALLOCATE(RES%SinTheta(0:N))
         ALLOCATE(RES%CosTheta(0:N))
+        ALLOCATE(RES%elem_sq(1:N))
         
 
-        ALLOCATE(RES%SC_Phi_d(PMAX, 2, Nphi)) !Pphi,2,Nphi
-        ALLOCATE(RES%SC_Theta_d(PMAX, 2, N)) !Ptheta,2,Ntheta
-
-        ALLOCATE(RES%SC_Phi_s(1:PMAX, 2, Nphi)) !Pphi,2,Nphi
-
-        ALLOCATE(RES%CS_Phi_int(PMAX, 2, Nphi)) !Pphi,2,Nphi
-        ALLOCATE(RES%CS_Theta_int(PMAX, 2, N)) !Ptheta,2,Ntheta
 
         IF (PRESENT(thetas_obs)) THEN
             N_obs=SIZE(thetas_obs)
             ALLOCATE(RES%thetas_obs(1:N_obs))
+            ALLOCATE(RES%SinTheta_obs(1:N_obs))
+            ALLOCATE(RES%CosTheta_obs(1:N_obs))
             RES%thetas_obs=thetas_obs
+            RES%SinTheta_obs=SIN(thetas_obs)
+            RES%CosTheta_obs=COS(thetas_obs)
             RES%Ntheta_obs=N_obs
             RES%Ntheta2=N*N_obs
-            ALLOCATE(RES%SC_Theta_s(PMAX, 2, N_obs)) 
         ELSE
             N_obs=-1
             RES%Ntheta_obs=-1
@@ -151,23 +145,13 @@ CONTAINS
         RES%SinPhi(1:)=SIN_KX(dphi,Nphi)
         RES%CosPhi(1:)=COS_KX(dphi,Nphi)
 
-        DO I=1,Nphi
-            RES%SC_Phi_s(:,:,I)=INTEGRATE_K_SIN_COS(dphi*(I-1.5_DP),dphi*(I-0.5_DP),PMAX)
-            RES%SC_Phi_d(:,:,I)=INTEGRATE_K_SIN_COS2(dphi,I-1,PMAX)
-            RES%CS_Phi_int(:,:,I)=INTEGRATE_K_SIN_COS2(dphi,I-1,PMAX)
-        ENDDO
 
         RES%SinTheta(:)=SIN(thetas)
         RES%CosTheta(:)=COS(thetas)
-
-        DO I=1,N
-            RES%SC_Theta_d(:,:,I)=INTEGRATE_K_SIN_COS(thetas(I-1),thetas(I),PMAX)
-            RES%CS_Theta_int(:,:,I)=INTEGRATE_K_SIN_COS_W(thetas(I-1),thetas(I),PMAX)
-        ENDDO
-        
-        DO I=1,N_obs
-            RES%SC_Theta_s(:,1,I)=COS_KX(RES%thetas_obs(I), PMAX)
-            RES%SC_Theta_s(:,2,I)=SIN_KX(RES%thetas_obs(I), PMAX)
+        DO I=1, N
+            RES%elem_sq(I)=R_TWO*dphi*SIN(RES%Dtheta(I)/R_TWO)*&
+                SIN((thetas(I)+thetas(I-1))/R_TWO)
+ 
         ENDDO
     ENDFUNCTION
 

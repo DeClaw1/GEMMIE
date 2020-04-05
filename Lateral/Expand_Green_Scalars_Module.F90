@@ -31,6 +31,11 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
         MODULE PROCEDURE VECTOR_POL_HORNER5
     ENDINTERFACE
 
+    INTERFACE GET_LEG_COEFFS_FOR_ASYMPTOTICS
+        MODULE PROCEDURE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_1
+        MODULE PROCEDURE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S
+    ENDINTERFACE
+
 
     PUBLIC :: PROCESS_LEG_POLS_TYPE2
     PUBLIC :: GET_MATRIX_FOR_LOCAL_POLYNOMIAL
@@ -45,7 +50,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: POL_HORNER1, POL_HORNER2, POL_HORNER3 
     PUBLIC :: POL_HORNER4, POL_HORNER5 
 
-
+    PUBLIC ::GET_LEG_COEFFS_FOR_ASYMPTOTICS
     PUBLIC :: EXPAND_ASYMP_1_MANY
     PUBLIC :: EXPAND_ASYMP_2_MANY
     PUBLIC :: EXPAND_ASYMP_3_MANY
@@ -163,6 +168,133 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+
+        
+    SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_1(N, y1, y2, s,  A)
+        INTEGER, INTENT(IN) :: N
+        REAL(DP), INTENT(IN):: y1, y2, s
+        REAL(DP), INTENT(INOUT) :: A(0:,1:,1:)
+        REAL(DP) :: ss(0:3)
+        ss(0)=R_ZERO
+        ss(1)=s
+        ss(2)=-(s - R_TWO)*s
+        ss(3)=s*(s**2-3.0_DP*s+3.0_DP)
+        CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(N, y1, y2, ss,  A)
+    ENDSUBROUTINE
+        
+    SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(N, y1, y2, ss,  A)
+        USE GAUSS_INTEGRATION_MODULE
+        INTEGER, INTENT(IN) :: N
+        REAL(DP), INTENT(IN):: y1, y2, ss(:)
+        REAL(DP), INTENT(INOUT) :: A(1:, 0:,1:)
+
+        INTEGER, PARAMETER :: P_max=3
+        REAL (DP) :: X0(N), W0(N), Y(N)
+        REAL (DP) :: P(0:P_max, N), t, F(N,3)
+        REAL  (DP) :: B(4, 0:3, 3) 
+        INTEGER :: I, Js
+        CALL GET_GAUSS_WEIGHTS_NODES(X0, W0)
+        Y=(y2+y1)/R_TWO-X0*(y2-y1)/R_TWO
+        P(0,: )=W0
+        P(1,: )=X0*W0
+        DO I=2, P_max
+            t=R_ONE/I
+            P(I,:)=(R_TWO-t)*X0*P(I-1,:)-(R_ONE-t)*P(I-2,:)
+        ENDDO
+
+        DO I=0, P_max
+            P(I,:)=P(I,:)*(R_TWO*I+R_ONE)/R_TWO
+        ENDDO
+        !PRINT*, y1, y2
+        DO Js=1, SIZE(ss)
+            !PRINT*, ss (Js)
+            F(:,1)=ASYMP_1(Y,ss(Js))
+            F(:,2)=ASYMP_2(Y,ss(Js))
+            F(:,3)=ASYMP_3(Y,ss(Js))
+        !    PRINT*, F(:,1)
+       !     PRINT*, F(:,2)
+       !     PRINT*, F(:,3)
+            !PRINT*, "============="
+            !A(Js, :, :)=MATMUL(P, F)
+            DO I=0, P_max
+         !       PRINT*, I
+                A(Js,I,1)=SUM(P(I,:)*F(:,1))
+                A(Js,I,2)=SUM(P(I,:)*F(:,2))
+                A(Js,I,3)=SUM(P(I,:)*F(:,3))
+            ENDDO
+        ENDDO
+        B=A
+!        A(:,:,1)=TRANSPOSE(EXPAND_ASYMP_1_MANY(y1, y2, ss(2), 3, 3))
+!        A(:,:,2)=TRANSPOSE(EXPAND_ASYMP_2_MANY(y1, y2, ss(2), 3, 3))
+        
+    !    A(:,:,1)=B(:,:,1)
+    !    A(:,:,2)=B(:,:,2)
+    CONTAINS
+
+        FUNCTION ASYMP_1(x,s) RESULT(RES)
+            REAL(DP), INTENT(IN) :: x(:), s
+            REAL (DP) :: RES(SIZE(x))
+            REAL (DP), PARAMETER :: K_SCALE=1e-3_DP
+            REAL(DP) :: K, s2
+            INTEGER :: I
+            IF (ABS(s) <TINY(s)) THEN
+                RES=log(R_TWO/x)-R_ONE
+            ELSE
+                s2=s**2
+                DO I=1, SIZE(x)
+                    K=x(I)/s2
+                    IF (K<K_SCALE) THEN
+                        RES(I)=s*(1.E+0_DP*log(s)+1)-2.E+0_DP*log(s)+k*(k*(k*(k*(k*(s&
+                            &*(s*(s*(s*(s*(2.8875E+0_DP-6.25E-3_DP*s**6)-1.2375E&
+                            &+1_DP)+2.165625E+1_DP)-1.925E+1_DP)+8.6625E+0_DP)-1.575E+0_DP)+s*(s&
+                            &*(s*(s*(1.9687499999999997E+0_DP-1.5625E-2_DP*s**5)-6.5625E&
+                            &+0_DP)+8.4375E+0_DP)-4.921875E+0_DP)+1.09375E+0_DP)+s&
+                            &*(s*(s*(1.4583333333333331E+0_DP-4.1666666666666663E-2_DP*s*&
+                            &*4)-3.5E+0_DP)+2.9166666666666663E+0_DP)-8.333333333333334E-1_DP)+s&
+                            &*(s*(1.25E+0_DP-1.25E-1_DP*s**3)-1.875E+0_DP)&
+                            &+7.499999999999999E-1_DP)+s*(1.4999999999999997E+0_DP-5.E-1_DP*s**2)-1.E+0_DP)&
+                            -1.E+0_DP
+                        RES(I)=RES(I)/(R_ONE-s)
+                    ELSE
+                        RES(I)=-(s*(log(R_TWO/(sqrt(s**2+R_TWO*(R_ONE-s)*x(I))+(R_ONE-s)*x(I)+s))-R_ONE)&
+                            &+log(((x(I)*(sqrt(s**2+R_TWO*(R_ONE-s)*x(I))+(R_ONE-s)*x(I)+s))/&
+                            (sqrt(s**2+R_TWO*(R_ONE-s)*x(I))+x(I)-s))/R_TWO)+R_ONE)/(R_ONE-s)
+                    ENDIF
+                ENDDO
+            ENDIF
+        ENDFUNCTION
+
+        PURE FUNCTION ASYMP_2(x,s) RESULT(RES)
+            REAL(DP), INTENT(IN) :: x(:), s
+            REAL (DP) :: RES(SIZE(x))
+            IF (ABS(s) <TINY(s)) THEN
+                RES=R_ONE/(sqrt(R_TWO)*sqrt(x))-R_ONE
+            ELSE
+                RES=R_ONE/sqrt(s**2+R_TWO*(R_ONE-s)*x)-R_ONE
+            ENDIF
+
+        ENDFUNCTION
+
+        PURE FUNCTION ASYMP_3(x,s) RESULT(RES)
+            REAL(DP), INTENT(IN) :: x(:), s
+            REAL (DP) :: RES(SIZE(x))
+
+            IF (ABS(s) <TINY(s)) THEN
+                RES=-R_ONE
+            ELSE
+                RES=((R_TWO*(R_ONE-s)*(x-s))/((R_TWO*s*x-R_TWO*x-s**2)*&
+                    &sqrt(s**2+R_TWO*(R_ONE-s)*x)))+R_ONE/sqrt(s**2+R_TWO*(R_ONE-s)*x)-R_ONE 
+            ENDIF
+        ENDFUNCTION
+
+        PURE FUNCTION ASYMP_4(x,s) RESULT(RES)
+            REAL(DP), INTENT(IN) :: x(:), s
+            REAL (DP) :: RES(SIZE(x))
+
+            RES=((R_TWO*(R_ONE-s)*(y-s))/((R_TWO*s*y-R_TWO*y-s**2)*&
+                &sqrt(s**2+R_TWO*(R_ONE-s)*y)))+R_ONE/sqrt(s**2+R_TWO*(R_ONE-s)*y)-R_ONE 
+        ENDFUNCTION
+    ENDSUBROUTINE
 
 
     PURE FUNCTION EXPAND_ASYMP_1_MANY(y1, y2, s, K, M) RESULT(RES)
