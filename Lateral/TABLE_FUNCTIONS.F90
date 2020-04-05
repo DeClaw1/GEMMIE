@@ -190,7 +190,8 @@ CONTAINS
         INTEGER::I, J, Jfunc, Ir
         COMPLEX (DP) :: C_Y0(1:SERIES(1)%Nterms, 0:MAX_ORDER_Y0)
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, MAXVAL(SERIES(:)%Nrr) , SIZE(SERIES))
-        COMPLEX(DP)  :: B2(0:MAX_ORDER_Y0) 
+        COMPLEX(DP)  :: B2(0:MAX_ORDER_Y0)
+        REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         REAL(DP), ALLOCATABLE  :: s_set(:,:)
         
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
@@ -200,7 +201,7 @@ CONTAINS
                 Ns=>SIZE(SERIES)&
                 &)
             CALL GET_S_DATA(SERIES, GR_TABLE, s_set)
-
+            PW=GET_P_WEIGHTS(Ng_a, MAX_ORDER_Y0)
             IF (ALLOCATED(GR_TABLE%TF)) DEALLOCATE(GR_TABLE%TF)
             ALLOCATE(GR_TABLE%TF(Ns))
             
@@ -223,26 +224,15 @@ CONTAINS
             DO I=N_int0(1), N_int0(2)
                 C_Y0=PROCESS_LEG_POLS_TYPE2(Y0(I),Y0(I+1), N, MAX_ORDER_Y0, 1)
 
-!#define old_a
-
-#ifndef old_a
-                B_CORR=PREPARE_ALL_ASYMP_PARTS(Ng_a, Y0(I:I+1), s_set, SERIES)
-#endif
+                B_CORR=PREPARE_ALL_ASYMP_PARTS(PW, Y0(I:I+1), s_set, SERIES)
 
                 DO Jfunc=1, Ns 
                     DO Ir=1, SERIES(J)%Nrr
                         DO J=0, MAX_ORDER_Y0
                             Sy(J)=SUM(SERIES(Jfunc)%S(:,Ir)*C_Y0(:,J))
                         ENDDO
-#ifdef old_a
-                        B2=PREPARE_ASYMPOTIC_PART2(Y0(I:I+1), MAX_ORDER_Y0,&
-                                SERIES(Jfunc)%A_CORR(Ir) )
-
-                        Sy(0 : MAX_ORDER_Y0)= Sy(0 : MAX_ORDER_Y0)+B2
-#else
                         Sy(0 : MAX_ORDER_Y0)= Sy(0 : MAX_ORDER_Y0)+&
                             B_CORR(:,Ir, Jfunc)
-#endif
 
                         GR_TABLE%TF(Jfunc)%F0(0 : MAX_ORDER_Y0, I, Ir)=&
                             Sy(0 : MAX_ORDER_Y0)
@@ -382,88 +372,14 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    FUNCTION PREPARE_ASYMPOTIC_PART2(Y, M_order, A_CORR) RESULT(RES)
-        REAL(DP), INTENT(IN) :: Y(2)
-        INTEGER, INTENT(IN) :: M_order 
-        TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
-        COMPLEX(DP) :: C(0:3,1:3)
-        COMPLEX(DP)::RES(0:M_order )
-        COMPLEX(DP) :: CS(0:M_order)
-        REAL(DP) :: TMP(0:3,0:3)
-        INTEGER :: J
-        RES=C_ZERO
-      
-        C=A_CORR%CORR!+A_CORR%CORR_SMALL
-        SELECT CASE (A_CORR%ASYMP_TYPE) 
-        CASE(ASYMP_TYPE_0)
-            RETURN
-        CASE(ASYMP_TYPE_1_0)
-            TMP(0:M_order,0:0)=EXPAND_ASYMP_1_MANY(Y(1), Y(2), R_ZERO, 0, M_order)
-            RES =A_CORR%A* TMP(0:M_order,0)
-        CASE(ASYMP_TYPE_1)
-            TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
-            ENDDO
-            RES=CS
-        CASE(ASYMP_TYPE_2)
-            TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-            ENDDO
-            RES=CS
 
-        CASE(ASYMP_TYPE_3)
-            TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:3)*C(0:3, ASYMP_POW_p1))
-            ENDDO
-            RES=CS
-        CASE(ASYMP_TYPE_1_2)
-            TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:3)*C(0:3, ASYMP_POW_1))
-            ENDDO
-            RES=CS
-            TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-            ENDDO
-            RES=RES+CS
-        CASE(ASYMP_TYPE_1_2_3)
-            TMP=EXPAND_ASYMP_1_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:2)*C(0:2, ASYMP_POW_1))
-            ENDDO
-            RES=CS
-            TMP=EXPAND_ASYMP_2_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_0))
-            ENDDO
-            RES=RES+CS
-            TMP=EXPAND_ASYMP_3_MANY(Y(1), Y(2), A_CORR%s, 3, 3)
-            DO J=0,  M_order
-                CS(J)=SUM(TMP(J,0:3)*C(0:3,ASYMP_POW_p1))
-            ENDDO
-
-            RES=RES+CS
-        CASE DEFAULT 
-            RES=C_ZERO
-        ENDSELECT
-        IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) RES(0)=RES(0)+A_CORR%A0
-    ENDFUNCTION
-
-
-    FUNCTION PREPARE_ALL_ASYMP_PARTS(N, Y, s,  SERIES) RESULT(RES)
-        INTEGER, INTENT(IN) :: N
+    FUNCTION PREPARE_ALL_ASYMP_PARTS(P, Y, s,  SERIES) RESULT(RES)
+        REAL(DP), INTENT(IN) :: P(:,:)
         REAL(DP), INTENT(IN) :: Y(2)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
         REAL(DP), INTENT(IN)  ::s(:,:)
 
-        INTEGER, PARAMETER :: P_max=3
-        INTEGER, PARAMETER :: PS_max=3
-        INTEGER, PARAMETER :: NF=3
-        REAL(DP) :: C(0:P_max, 0:PS_max, 1:NF )
+        REAL(DP) :: C(0:MAX_ORDER_S, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_0: ASYMP_TYPE_3 )
         INTEGER :: Ir1, Ir2, Jfunc
         INTEGER :: l
         COMPLEX(DP)::RES(0:MAX_ORDER_Y0,SIZE(s), SIZE(SERIES))
@@ -471,8 +387,7 @@ CONTAINS
         ASSOCIATE(Nr1=>SIZE(s,1), Nr2=>SIZE(s,2))
             DO Ir2=1, Nr2
                 DO Ir1=1, Nr1
-                    !PRINT*, Y, s(Ir1, Ir2)
-                    CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(N,Y(1), Y(2), s(Ir1,Ir2), C)
+                    CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P,Y(1), Y(2), s(Ir1,Ir2), C)
                     DO Jfunc=1, SIZE(SERIES)
                         IF (SERIES(Jfunc)%Nrr==(Nr1*Nr2)) THEN
                             l=Ir1+Nr1*(Ir2-1)
@@ -494,47 +409,21 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION PREPARE_ASYMPOTIC_PART_FOR_FUNC(C, A_CORR) RESULT(RES)
-        REAL(DP) :: C(0:, 0:, ASYMP_POW_1: )
+        REAL(DP) :: C(0:, 0:, ASYMP_TYPE_0: )
         TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         COMPLEX(DP)::RES(0: MAX_ORDER_Y0 )
 
-        INTEGER :: J
+        INTEGER :: J, Ia
         RES=C_ZERO
 
-        SELECT CASE (A_CORR%ASYMP_TYPE) 
-        CASE(ASYMP_TYPE_0)
-            RETURN
-        CASE(ASYMP_TYPE_1_0)
-            RES =A_CORR%A* C(0, 0:MAX_ORDER_Y0, ASYMP_POW_1)
-        CASE(ASYMP_TYPE_1)
+        DO Ia=ASYMP_TYPE_0, A_CORR%ASYMP_TYPE
             DO J=0,  MAX_ORDER_Y0
-                RES(J)=SUM(C(:, J, ASYMP_POW_1)*A_CORR%CORR(:,ASYMP_POW_1))
+                RES(J)=RES(J)+SUM(C(:, J, Ia)*A_CORR%CORR(:, Ia))
             ENDDO
-        CASE(ASYMP_TYPE_2)
-            DO J=0,  MAX_ORDER_Y0
-                RES(J)=SUM(C(:, J, ASYMP_POW_0)*A_CORR%CORR(:,ASYMP_POW_0))
-            ENDDO
-
-        CASE(ASYMP_TYPE_3)
-            RES(J)=SUM(C(:, J, ASYMP_POW_p1)*A_CORR%CORR(:,ASYMP_POW_p1))
-        CASE(ASYMP_TYPE_1_2)
-            DO J=0,  MAX_ORDER_Y0
-                RES(J)=SUM(C(:, J, ASYMP_POW_1)*A_CORR%CORR(:,ASYMP_POW_1))
-                RES(J)=RES(J)+SUM(C(:, J, ASYMP_POW_0)*A_CORR%CORR(:,ASYMP_POW_0))
-            ENDDO
-        CASE(ASYMP_TYPE_1_2_3)
-            DO J=0,  MAX_ORDER_Y0
-                RES(J)=SUM(C(:,J, ASYMP_POW_1)*A_CORR%CORR(:,ASYMP_POW_1))
-                RES(J)=RES(J)+SUM(C(:, J, ASYMP_POW_0)*A_CORR%CORR(:,ASYMP_POW_0))
-                RES(J)=RES(J)+SUM(C(:, J, ASYMP_POW_p1)*A_CORR%CORR(:,ASYMP_POW_p1))
-            ENDDO
-        CASE DEFAULT 
-            RES=C_ZERO
-        ENDSELECT
+        ENDDO
 
         IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) RES(0)=RES(0)+A_CORR%A0
 
-!        IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) PRINT*,  RES(0)
     ENDFUNCTION
 
     FUNCTION GET_SPLINE_ORDER_NUM_PART(GR_TABLE, Itf) RESULT(RES)
@@ -562,22 +451,19 @@ CONTAINS
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         INTEGER:: RES(3)
+        RES=[MAX_ORDER_Y0, MAX_ORDER_F01, MIN(MAX_ORDER_F01-1,2) ]
         SELECTCASE (GR_TABLE%TENSOR_TYPE)
             CASE(IE_KERNEL)
-                RES=[MAX_ORDER_Y0, MAX_ORDER_F01, MIN(MAX_ORDER_F01-1,2) ]
                 IF (Itf==IE_LR )  RES(3)=1
                 IF (Itf==IE_RR)   RES(3)=0
             CASE(RC_EH_KERNEL)
 
-                RES=[1, MAX_ORDER_F01, MIN(MAX_ORDER_F01-1,2) ]
-                IF (Itf==RC_E_LR ) RES=[1, 2, 1] 
-                IF (Itf==RC_E_RL ) RES=[1, 2, 1]
-                IF (Itf==RC_E_RR ) RES=[1, 1, 0]
+                IF (Itf==RC_E_LR ) RES(3) = 1 
+                IF (Itf==RC_E_RL ) RES(3) = 1
+                IF (Itf==RC_E_RR ) RES(3) = 0
                 
-                IF (Itf==RC_H_RL ) RES=[1, 2, 1]
-                IF (Itf==RC_H_LT ) RES=[MAX_ORDER_Y0, MAX_ORDER_F01, MIN(MAX_ORDER_F01-1,2) ]
-                IF (Itf==RC_H_LP ) RES=[MAX_ORDER_Y0, MAX_ORDER_F01, MIN(MAX_ORDER_F01-1,2) ]
-                IF (Itf==RC_H_RL ) RES=[1, 2, 1]
+                IF (Itf==RC_H_RL ) RES(3)=1
+                IF (Itf==RC_H_LR ) RES(3)=1
             CASE DEFAULT
         ENDSELECT
     ENDFUNCTION

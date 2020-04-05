@@ -1,10 +1,12 @@
 MODULE  EXPAND_GREEN_SCALARS_MODULE  
     USE PRECISION_CONTROL_MODULE
     USE LEGENDRE_POLYNOMIALS
+    USE SERIES_ASYMPTOTICS
     IMPLICIT NONE
     PRIVATE
 
     INTEGER, PARAMETER ::QP = SELECTED_REAL_KIND(30)
+    INTEGER, PUBLIC, PARAMETER :: MAX_SPLINE_ORDER=3
 
     INTERFACE POL_HORNER1
         MODULE PROCEDURE SCALAR_POL_HORNER1
@@ -50,6 +52,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: POL_HORNER1, POL_HORNER2, POL_HORNER3 
     PUBLIC :: POL_HORNER4, POL_HORNER5 
 
+    PUBLIC :: GET_P_WEIGHTS
     PUBLIC ::GET_LEG_COEFFS_FOR_ASYMPTOTICS
     PUBLIC :: EXPAND_ASYMP_1_MANY
     PUBLIC :: EXPAND_ASYMP_2_MANY
@@ -168,10 +171,29 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    FUNCTION GET_P_WEIGHTS(N, M) RESULT(P)
+        USE GAUSS_INTEGRATION_MODULE
+        INTEGER, INTENT(IN) :: N, M
+        REAL (DP) :: X0(N), W0(N)
+        REAL (DP) :: P(N, 0:  M)
+        REAL (DP)  :: t
+        INTEGER :: I
+        CALL GET_GAUSS_WEIGHTS_NODES(X0, W0)
+        P(:, 0 )=W0
+        P(:, 1 )=X0*W0
+        DO I=2, M
+            t=R_ONE/I
+            P(:, I)=(R_TWO-t)*X0*P(:,I-1)-(R_ONE-t)*P(:,I-2)
+        ENDDO
 
+        DO I=0, M
+            P(:, I)=P(:,I)*(R_TWO*I+R_ONE)/R_TWO
+        ENDDO
+
+    ENDFUNCTION   
         
-    SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_1(N, y1, y2, s,  A)
-        INTEGER, INTENT(IN) :: N
+    SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_1(P, y1, y2, s,  A)
+        REAL (DP), INTENT(IN) :: P(1:, 0: )
         REAL(DP), INTENT(IN):: y1, y2, s
         REAL(DP), INTENT(INOUT) :: A(0:,1:,1:)
         REAL(DP) :: ss(0:3)
@@ -179,62 +201,44 @@ CONTAINS
         ss(1)=s
         ss(2)=-(s - R_TWO)*s
         ss(3)=s*(s**2-3.0_DP*s+3.0_DP)
-        CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(N, y1, y2, ss,  A)
+        CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(P, y1, y2, ss,  A)
     ENDSUBROUTINE
         
-    SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(N, y1, y2, ss,  A)
+    SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(P, y1, y2, ss,  A)
         USE GAUSS_INTEGRATION_MODULE
-        INTEGER, INTENT(IN) :: N
+        REAL (DP), INTENT(IN) :: P(1:, 0: )
         REAL(DP), INTENT(IN):: y1, y2, ss(:)
-        REAL(DP), INTENT(INOUT) :: A(1:, 0:,1:)
+        REAL(DP), INTENT(INOUT) :: A(1:, 0:, ASYMP_TYPE_0:)
 
-        INTEGER, PARAMETER :: P_max=3
-        REAL (DP) :: X0(N), W0(N), Y(N)
-        REAL (DP) :: P(0:P_max, N), t, F(N,3)
-        REAL  (DP) :: B(4, 0:3, 3) 
-        INTEGER :: I, Js
+        REAL (DP), DIMENSION(SIZE(P,1)) :: X0, W0, Y
+        REAL (DP) :: t, F( SIZE(P,1), ASYMP_TYPE_0 : ASYMP_TYPE_3)
+        INTEGER :: I, Js, K
         CALL GET_GAUSS_WEIGHTS_NODES(X0, W0)
         Y=(y2+y1)/R_TWO-X0*(y2-y1)/R_TWO
-        P(0,: )=W0
-        P(1,: )=X0*W0
-        DO I=2, P_max
-            t=R_ONE/I
-            P(I,:)=(R_TWO-t)*X0*P(I-1,:)-(R_ONE-t)*P(I-2,:)
-        ENDDO
-
-        DO I=0, P_max
-            P(I,:)=P(I,:)*(R_TWO*I+R_ONE)/R_TWO
-        ENDDO
-        !PRINT*, y1, y2
         DO Js=1, SIZE(ss)
-            !PRINT*, ss (Js)
-            F(:,1)=ASYMP_1(Y,ss(Js))
-            F(:,2)=ASYMP_2(Y,ss(Js))
-            F(:,3)=ASYMP_3(Y,ss(Js))
-        !    PRINT*, F(:,1)
-       !     PRINT*, F(:,2)
-       !     PRINT*, F(:,3)
-            !PRINT*, "============="
-            !A(Js, :, :)=MATMUL(P, F)
-            DO I=0, P_max
-         !       PRINT*, I
-                A(Js,I,1)=SUM(P(I,:)*F(:,1))
-                A(Js,I,2)=SUM(P(I,:)*F(:,2))
-                A(Js,I,3)=SUM(P(I,:)*F(:,3))
+            F(:, ASYMP_TYPE_0)=ASYMP_0(Y,ss(Js))
+            F(:, ASYMP_TYPE_1)=ASYMP_1(Y,ss(Js))
+            F(:, ASYMP_TYPE_2)=ASYMP_2(Y,ss(Js))
+            F(:, ASYMP_TYPE_3)=ASYMP_3(Y,ss(Js))
+            DO I=0, SIZE(P,2)-1
+                DO K=ASYMP_TYPE_0, ASYMP_TYPE_3
+                    A(Js,I,K)=DOT_PRODUCT(P(:, I),F(:,K))
+                ENDDO
             ENDDO
         ENDDO
-        B=A
-!        A(:,:,1)=TRANSPOSE(EXPAND_ASYMP_1_MANY(y1, y2, ss(2), 3, 3))
-!        A(:,:,2)=TRANSPOSE(EXPAND_ASYMP_2_MANY(y1, y2, ss(2), 3, 3))
-        
-    !    A(:,:,1)=B(:,:,1)
-    !    A(:,:,2)=B(:,:,2)
     CONTAINS
 
-        FUNCTION ASYMP_1(x,s) RESULT(RES)
+        PURE FUNCTION ASYMP_0(x,s) RESULT(RES)
             REAL(DP), INTENT(IN) :: x(:), s
             REAL (DP) :: RES(SIZE(x))
-            REAL (DP), PARAMETER :: K_SCALE=1e-3_DP
+            RES=R_ZERO
+
+        ENDFUNCTION
+
+        PURE FUNCTION ASYMP_1(x,s) RESULT(RES)
+            REAL(DP), INTENT(IN) :: x(:), s
+            REAL (DP) :: RES(SIZE(x))
+            REAL (DP), PARAMETER :: K_SCALE=1e-2_DP
             REAL(DP) :: K, s2
             INTEGER :: I
             IF (ABS(s) <TINY(s)) THEN

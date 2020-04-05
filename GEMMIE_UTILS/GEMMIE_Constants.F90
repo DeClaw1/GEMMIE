@@ -154,6 +154,9 @@ MODULE GEMMIE_CONSTANTS
     INTEGER, PARAMETER :: RC_H_KERNEL=3
     INTEGER, PARAMETER :: RC_EH_KERNEL=4
 !----------------------------------------------------------------------!
+
+!---------------------------------------------------------------------!
+!---------------------------------------------------------------------!
     INTERFACE
         !OPENBLAS THREAD CTL
         SUBROUTINE OPENBLAS_SET_NUM_THREADS (num_threads) BIND(C,NAME="openblas_set_num_threads")
