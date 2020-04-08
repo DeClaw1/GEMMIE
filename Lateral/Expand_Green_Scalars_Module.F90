@@ -38,6 +38,10 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
         MODULE PROCEDURE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S
     ENDINTERFACE
 
+    INTERFACE FIX_FUNC_COEFFS_BY_DER_COEFFS
+        MODULE PROCEDURE FIX_FUNC_COEFFS_BY_DER_COEFFS_CMPLX2
+        MODULE PROCEDURE FIX_FUNC_COEFFS_BY_DER_COEFFS_REAL2
+    ENDINTERFACE
 
     PUBLIC :: PROCESS_LEG_POLS_TYPE2
     PUBLIC :: GET_MATRIX_FOR_LOCAL_POLYNOMIAL
@@ -49,6 +53,8 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
 
     PUBLIC :: POL_LEG3_TO_POL_MONOM2
     PUBLIC :: POL_LEG5_TO_POL_MONOM2
+    PUBLIC :: POL_LEGS_TO_MONOMS
+
     PUBLIC :: POL_HORNER1, POL_HORNER2, POL_HORNER3 
     PUBLIC :: POL_HORNER4, POL_HORNER5 
 
@@ -57,6 +63,9 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: EXPAND_ASYMP_1_MANY
     PUBLIC :: EXPAND_ASYMP_2_MANY
     PUBLIC :: EXPAND_ASYMP_3_MANY
+
+    PUBLIC :: GET_TRANSFORMATION_COEFFS
+    PUBLIC :: FIX_FUNC_COEFFS_BY_DER_COEFFS
 CONTAINS
 
 
@@ -109,6 +118,65 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
+    FUNCTION GET_TRANSFORMATION_COEFFS(z1, z2, N, Ns) RESULT(C)  !z1=1-x2, z2=1-x1 \eqref{calc_C}
+        INTEGER,INTENT(IN)::N, Ns
+        REAL(DP),INTENT(IN)::z1,z2 
+        REAL(DP) :: C(0:N,0:Ns, 0:2) 
+        REAL(DP)::PD2(2, 0:N+1)
+
+        REAL(DP)::l,s,t1,t2,s2,l2,q,t3
+        INTEGER::Jn,Js,K
+        C=R_ZERO
+        
+        l=z2-z1
+        l2=l/R_TWO
+        s=R_TWO-(z2+z1)
+        s2=s/R_TWO
+        K=N+1
+        PD2(1,0)=R_TWO/l
+        PD2(2,0)=R_ZERO
+        PD2(1,1)=s/l
+        PD2(2,1)=R_ONE
+        DO Jn=2,K
+            PD2(:,Jn)=GET_NEXT_DELTA_POL(Jn,s2,l2,PD2(:,Jn-1),PD2(:,Jn-2))
+        ENDDO
+
+        C(0,0,0)=R_ONE
+
+        DO Jn=1,N 
+            C(Jn, 0, 0)=(PD2(2,Jn+1)-PD2(2,Jn-1))/(R_TWO*Jn+R_ONE)
+        ENDDO
+        DO Jn=1,N 
+            C(Jn, 0, 1)=PD2(2,Jn)/Jn
+        ENDDO
+
+        DO Jn=2,N 
+            C(Jn, 0, 2)=C(Jn-1,0,1)*(R_TWO*Jn-R_ONE)*(Jn-1)+C(Jn-2,0,2)
+        ENDDO
+
+        IF (Ns==0) RETURN
+
+        q=l2
+        DO Js=1,Ns
+            C(Js, Js, 0)=q
+            C(Js, Js, 1)=R_ZERO
+            t3=(R_TWO*Js+R_ONE)/(R_TWO*Js-R_ONE)
+            DO Jn=Js+1,N
+                t2=R_ONE-R_ONE/Jn
+                t1=R_ONE/(R_ONE+(Js+R_ONE)/Jn)
+                C(Jn, Js, 1)=GET_NEXT_DER_POL(Jn,C(Jn-1,Js,0), C(Jn-2,Js,1))
+                C(Jn, Js, 2)=(R_TWO*Jn-R_ONE)*C(Jn-1,Js,1)*(Jn-1)+C(Jn-2,Js,2)
+                C(Jn, Js, 0)=(-t2*C(Jn-1,Js,1)+s2*C(Jn,Js,1)+l2*t3*C(Jn,Js-1,1))*t1
+            ENDDO
+            q=q*l2
+        ENDDO
+        DO Js=0,Ns
+            DO Jn=0,N
+                C(Jn, Js, 1)=C(Jn, Js, 1)*Jn
+            ENDDO
+        ENDDO
+    ENDFUNCTION
+
 
     SUBROUTINE GET_MATRIX_FOR_LOCAL_POLYNOMIAL(II, K,  Y0, A)
         INTEGER, INTENT(IN) :: II(2), K
@@ -118,7 +186,7 @@ CONTAINS
         INTEGER :: Jn, Js
         u1=Y0(II(1))
         u2=Y0(II(2)+1)
-       
+
         l2=(u2-u1)/R_TWO
 
         z1=Y0(K)
@@ -126,7 +194,7 @@ CONTAINS
 
         w1=(z1-u1)/l2
         w2=(z2-u1)/l2
-       
+
         lw2=(z2-z1)/(u2-u1) 
         A=PROCESS_LEG_POLS_TYPE2(w1, w2, UBOUND(A,1), UBOUND(A,2), 0)
         DO Js=0, UBOUND(A,2)
@@ -148,13 +216,13 @@ CONTAINS
         INTEGER :: Jn, Js
         u1=Y0(II(1))
         u2=Y0(II(2)+1)
-       
+
         l2=(u2-u1)/R_TWO
 
 
         w1=(v1-u1)/l2
         w2=(v2-u1)/l2
-       
+
         z1=Y0(K)
         z2=Y0(K+1)
 
@@ -191,11 +259,11 @@ CONTAINS
         ENDDO
 
     ENDFUNCTION   
-        
+
     SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_1(P, y1, y2, s,  A)
         REAL (DP), INTENT(IN) :: P(1:, 0: )
         REAL(DP), INTENT(IN):: y1, y2, s
-        REAL(DP), INTENT(INOUT) :: A(0:,1:,1:)
+        REAL(DP), INTENT(INOUT) :: A(0:,1:,1:,0:)
         REAL(DP) :: ss(0:3)
         ss(0)=R_ZERO
         ss(1)=s
@@ -203,103 +271,125 @@ CONTAINS
         ss(3)=s*(s**2-3.0_DP*s+3.0_DP)
         CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(P, y1, y2, ss,  A)
     ENDSUBROUTINE
-        
+
     SUBROUTINE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S(P, y1, y2, ss,  A)
         USE GAUSS_INTEGRATION_MODULE
         REAL (DP), INTENT(IN) :: P(1:, 0: )
         REAL(DP), INTENT(IN):: y1, y2, ss(:)
-        REAL(DP), INTENT(INOUT) :: A(1:, 0:, ASYMP_TYPE_0:)
+        REAL(DP), INTENT(INOUT) :: A(1:, 0:, ASYMP_TYPE_MIN:, 0:)
 
         REAL (DP), DIMENSION(SIZE(P,1)) :: X0, W0, Y
-        REAL (DP) :: t, F( SIZE(P,1), ASYMP_TYPE_0 : ASYMP_TYPE_3)
+        REAL (DP) :: F( SIZE(P,1), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL (DP) :: F1( SIZE(P,1), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL (DP) :: F2( SIZE(P,1), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
         INTEGER :: I, Js, K
         CALL GET_GAUSS_WEIGHTS_NODES(X0, W0)
         Y=(y2+y1)/R_TWO-X0*(y2-y1)/R_TWO
+        F1=R_ZERO
         DO Js=1, SIZE(ss)
-            F(:, ASYMP_TYPE_0)=ASYMP_0(Y,ss(Js))
-            F(:, ASYMP_TYPE_1)=ASYMP_1(Y,ss(Js))
-            F(:, ASYMP_TYPE_2)=ASYMP_2(Y,ss(Js))
-            F(:, ASYMP_TYPE_3)=ASYMP_3(Y,ss(Js))
             DO I=0, SIZE(P,2)-1
-                DO K=ASYMP_TYPE_0, ASYMP_TYPE_3
-                    A(Js,I,K)=DOT_PRODUCT(P(:, I),F(:,K))
+                DO K=ASYMP_TYPE_MIN, ASYMP_TYPE_MAX
+                    F=CALCULATE_ALL_ASYMPS(Y,ss(Js))
+                    F1=CALCULATE_ALL_ASYMPS_DIFFS1(Y,ss(Js))
+                    F2=CALCULATE_ALL_ASYMPS_DIFFS2(Y,ss(Js))
+                    A(Js,I,K,0)=DOT_PRODUCT(P(:, I),F(:,K))
+                    A(Js,I,K,1)=DOT_PRODUCT(P(:, I),F1(:,K))
+                    A(Js,I,K,2)=DOT_PRODUCT(P(:, I),F2(:,K))
                 ENDDO
             ENDDO
         ENDDO
-    CONTAINS
+        
 
-        PURE FUNCTION ASYMP_0(x,s) RESULT(RES)
-            REAL(DP), INTENT(IN) :: x(:), s
-            REAL (DP) :: RES(SIZE(x))
-            RES=R_ZERO
-
-        ENDFUNCTION
-
-        PURE FUNCTION ASYMP_1(x,s) RESULT(RES)
-            REAL(DP), INTENT(IN) :: x(:), s
-            REAL (DP) :: RES(SIZE(x))
-            REAL (DP), PARAMETER :: K_SCALE=1e-2_DP
-            REAL(DP) :: K, s2
-            INTEGER :: I
-            IF (ABS(s) <TINY(s)) THEN
-                RES=log(R_TWO/x)-R_ONE
-            ELSE
-                s2=s**2
-                DO I=1, SIZE(x)
-                    K=x(I)/s2
-                    IF (K<K_SCALE) THEN
-                        RES(I)=s*(1.E+0_DP*log(s)+1)-2.E+0_DP*log(s)+k*(k*(k*(k*(k*(s&
-                            &*(s*(s*(s*(s*(2.8875E+0_DP-6.25E-3_DP*s**6)-1.2375E&
-                            &+1_DP)+2.165625E+1_DP)-1.925E+1_DP)+8.6625E+0_DP)-1.575E+0_DP)+s*(s&
-                            &*(s*(s*(1.9687499999999997E+0_DP-1.5625E-2_DP*s**5)-6.5625E&
-                            &+0_DP)+8.4375E+0_DP)-4.921875E+0_DP)+1.09375E+0_DP)+s&
-                            &*(s*(s*(1.4583333333333331E+0_DP-4.1666666666666663E-2_DP*s*&
-                            &*4)-3.5E+0_DP)+2.9166666666666663E+0_DP)-8.333333333333334E-1_DP)+s&
-                            &*(s*(1.25E+0_DP-1.25E-1_DP*s**3)-1.875E+0_DP)&
-                            &+7.499999999999999E-1_DP)+s*(1.4999999999999997E+0_DP-5.E-1_DP*s**2)-1.E+0_DP)&
-                            -1.E+0_DP
-                        RES(I)=RES(I)/(R_ONE-s)
-                    ELSE
-                        RES(I)=-(s*(log(R_TWO/(sqrt(s**2+R_TWO*(R_ONE-s)*x(I))+(R_ONE-s)*x(I)+s))-R_ONE)&
-                            &+log(((x(I)*(sqrt(s**2+R_TWO*(R_ONE-s)*x(I))+(R_ONE-s)*x(I)+s))/&
-                            (sqrt(s**2+R_TWO*(R_ONE-s)*x(I))+x(I)-s))/R_TWO)+R_ONE)/(R_ONE-s)
-                    ENDIF
-                ENDDO
-            ENDIF
-        ENDFUNCTION
-
-        PURE FUNCTION ASYMP_2(x,s) RESULT(RES)
-            REAL(DP), INTENT(IN) :: x(:), s
-            REAL (DP) :: RES(SIZE(x))
-            IF (ABS(s) <TINY(s)) THEN
-                RES=R_ONE/(sqrt(R_TWO)*sqrt(x))-R_ONE
-            ELSE
-                RES=R_ONE/sqrt(s**2+R_TWO*(R_ONE-s)*x)-R_ONE
-            ENDIF
-
-        ENDFUNCTION
-
-        PURE FUNCTION ASYMP_3(x,s) RESULT(RES)
-            REAL(DP), INTENT(IN) :: x(:), s
-            REAL (DP) :: RES(SIZE(x))
-
-            IF (ABS(s) <TINY(s)) THEN
-                RES=-R_ONE
-            ELSE
-                RES=((R_TWO*(R_ONE-s)*(x-s))/((R_TWO*s*x-R_TWO*x-s**2)*&
-                    &sqrt(s**2+R_TWO*(R_ONE-s)*x)))+R_ONE/sqrt(s**2+R_TWO*(R_ONE-s)*x)-R_ONE 
-            ENDIF
-        ENDFUNCTION
-
-        PURE FUNCTION ASYMP_4(x,s) RESULT(RES)
-            REAL(DP), INTENT(IN) :: x(:), s
-            REAL (DP) :: RES(SIZE(x))
-
-            RES=((R_TWO*(R_ONE-s)*(y-s))/((R_TWO*s*y-R_TWO*y-s**2)*&
-                &sqrt(s**2+R_TWO*(R_ONE-s)*y)))+R_ONE/sqrt(s**2+R_TWO*(R_ONE-s)*y)-R_ONE 
-        ENDFUNCTION
     ENDSUBROUTINE
 
+    SUBROUTINE FIX_FUNC_COEFFS_BY_DER_COEFFS_CMPLX(y1,y2, B, A) 
+        REAL(DP), INTENT(IN) :: y1, y2
+        COMPLEX(DP), INTENT(IN) :: B(0:3)
+        COMPLEX(DP), INTENT(INOUT) :: A(0:3)
+        REAL(DP), PARAMETER :: FIX_THRESHOLD=1e-10_DP
+        IF (ABS(A(2)/A(0))<FIX_THRESHOLD) &
+            A(2)=-((-R_TWO*B(2)-7.0_DP*B(0))*(y2-y1)**2)/84.0_DP
+        IF (ABS(A(3)/A(1))<FIX_THRESHOLD) &
+            A(3)=-((-R_TWO*B(3)-3.0_DP*B(1))*(y2-y1)**2)/180.0_DP
+    ENDSUBROUTINE
+
+    SUBROUTINE FIX_FUNC_COEFFS_BY_DER_COEFFS_REAL(y1,y2, B, A) 
+        REAL(DP), INTENT(IN) :: y1, y2
+        REAL(DP), INTENT(IN) :: B(0:3)
+        REAL(DP), INTENT(INOUT) :: A(0:3)
+        REAL(DP), PARAMETER :: FIX_THRESHOLD=1e-12_DP
+        IF (ABS(A(2)/A(0))<FIX_THRESHOLD) &
+            A(2)=-((-R_TWO*B(2)-7.0_DP*B(0))*(y2-y1)**2)/84.0_DP
+        IF (ABS(A(3)/A(1))<FIX_THRESHOLD) &
+            A(3)=-((-R_TWO*B(3)-3.0_DP*B(1))*(y2-y1)**2)/180.0_DP
+    ENDSUBROUTINE
+
+    SUBROUTINE FIX_FUNC_COEFFS_BY_DER_COEFFS_REAL2(y1,y2, B, A) 
+        REAL(DP), INTENT(IN) :: y1, y2
+        REAL(DP), INTENT(IN) :: B(0:3)
+        REAL(DP), INTENT(INOUT) :: A(0:3)
+        REAL(DP) :: C(2:3)
+        REAL(DP), PARAMETER :: FIX_THRESHOLD=1e-10_DP
+        C(2)=-((-R_TWO*B(2)-7.0_DP*B(0))*(y2-y1)**2)/84.0_DP
+        C(3)=-((-R_TWO*B(3)-3.0_DP*B(1))*(y2-y1)**2)/180.0_DP
+        IF (ABS(A(2)) > ABS(C(2))) A(2)=C(2)
+        IF (ABS(A(3)) > ABS(C(3))) A(3)=C(3)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE FIX_FUNC_COEFFS_BY_DER_COEFFS_CMPLX2(y1,y2, B, A) 
+        REAL(DP), INTENT(IN) :: y1, y2
+        COMPLEX(DP), INTENT(IN) :: B(0:3)
+        COMPLEX(DP), INTENT(INOUT) :: A(0:3)
+        COMPLEX(DP) :: C(2:3)
+        REAL(DP) :: A0(2), C0(2)
+        REAL(DP), PARAMETER :: FIX_THRESHOLD=1e-10_DP
+        C(2)=-((-R_TWO*B(2)-7.0_DP*B(0))*(y2-y1)**2)/84.0_DP
+        C(3)=-((-R_TWO*B(3)-3.0_DP*B(1))*(y2-y1)**2)/180.0_DP
+        A0=TRANSFER(A(2),A0)
+        C0=TRANSFER(C(2),C0)
+        IF (ABS(A0(1)) > ABS(C0(1))) A0(1)=C0(1)
+        IF (ABS(A0(2)) > ABS(C0(2))) A0(2)=C0(2)
+        
+        A(2)=TRANSFER(A0,A(2))
+
+        A0=TRANSFER(A(3),A0)
+        C0=TRANSFER(C(3),C0)
+        IF (ABS(A0(1)) > ABS(C0(1))) A0(1)=C0(1)
+        IF (ABS(A0(2)) > ABS(C0(2))) A0(2)=C0(2)
+
+        A(3)=TRANSFER(A0,A(3))
+    ENDSUBROUTINE
+
+    FUNCTION CALCULATE_ALL_ASYMPS(x,s) RESULT(F)
+        REAL(DP), INTENT(IN) :: x(:), s
+        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL  (DP), PARAMETER :: K_SCALE=1e-2_DP
+        REAL (DP) :: s1, s2, sa, sb, K, a
+        REAL(DP) ::x2(SIZE(x))
+        INTEGER :: I
+        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_INC.F90'
+    ENDFUNCTION
+
+    FUNCTION CALCULATE_ALL_ASYMPS_DIFFS1(x,s) RESULT(F)
+        REAL(DP), INTENT(IN) :: x(:), s
+        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL  (DP), PARAMETER :: K_SCALE=1e-2_DP
+        REAL (DP) :: s1, s2, sa, sb, K, a
+        REAL(DP) ::x2(SIZE(x))
+        INTEGER :: I
+        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_DIFFS_1_INC.F90'
+    ENDFUNCTION
+
+    FUNCTION CALCULATE_ALL_ASYMPS_DIFFS2(x,s) RESULT(F)
+        REAL(DP), INTENT(IN) :: x(:), s
+        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL  (DP), PARAMETER :: K_SCALE=1e-4_DP
+        REAL (DP) :: s1, s2, sa, sb, K, a
+        REAL(DP) ::x2(SIZE(x))
+        INTEGER :: I
+        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_DIFFS_2_INC.F90'
+    ENDFUNCTION
 
     PURE FUNCTION EXPAND_ASYMP_1_MANY(y1, y2, s, K, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s
@@ -455,7 +545,7 @@ CONTAINS
 
         REAL(DP) :: s1, s2, l, g
 
-    
+
 
         IF (ABS(s)<TINY(s) .AND. y1>R_ZERO) THEN
             RES=R_ZERO
@@ -480,10 +570,10 @@ CONTAINS
         s1=SQRT(s**2+R_TWO*(R_ONE-s)*y1)
         s2=SQRT(s**2+R_TWO*(R_ONE-s)*y2)
 
-!        PRINT*, y1, y2, s, s1, s2
+        !        PRINT*, y1, y2, s, s1, s2
 
-!        PRINT*, ((s**2-2.E+0_DP*g*l*s+2.E+0_DP*g*l)&
-!            &*(s**2-2.E+0_DP*g*l*s-2.E+0_DP*l*s+2.E+0_DP*g*l+2.E+0_DP*l)*(s2+s1))
+        !        PRINT*, ((s**2-2.E+0_DP*g*l*s+2.E+0_DP*g*l)&
+        !            &*(s**2-2.E+0_DP*g*l*s-2.E+0_DP*l*s+2.E+0_DP*g*l+2.E+0_DP*l)*(s2+s1))
 
 
         RES(0) = (s*(s*(s*(s*((-1.E+0_DP*s2)-1.E+0_DP*s1)&
@@ -601,6 +691,34 @@ CONTAINS
         RES(2) = (A(3)*6.E+1_DP*g+A(3)*3.E+1_DP+A(2)*6.E+0_DP)/l**2
         RES(3) = -(A(3)*2.E+1_DP)/l**3
     ENDFUNCTION
+
+
+    PURE SUBROUTINE POL_LEGS_TO_MONOMS(A, y1, y2, B0, B1, B2) 
+        COMPLEX(DP),INTENT(IN)::A(0:3)
+        COMPLEX(DP),INTENT(OUT)::B0(0:3), B1(0:2), B2(0:1)
+        REAL(DP),INTENT(IN)::y1, y2
+        REAL(DP)::l, g
+        l=y2-y1
+        g=y1/l
+        B0(0) = g*(g*(A(3)*2.E+1_DP*g+A(3)*3.E+1_DP+A(2)&
+            &*6.E+0_DP)+A(3)*1.2E+1_DP+A(2)*6.E+0_DP+A(1)*2.E+0_DP)+A(3)+A(2)+A(1)+A(0)
+        B0(1) = (g*((-A(3)*6.E+1_DP*g)-A(3)*6.E&
+            &+1_DP-A(2)*1.2E+1_DP)-A(3)*1.2E+1_DP-A(2)*6.E+0_DP-A(1)*2.E+0_DP)/l
+        B0(2) = (A(3)*6.E+1_DP*g+A(3)*3.E+1_DP+A(2)*6.E+0_DP)/l**2
+        B0(3) = -(A(3)*2.E+1_DP)/l**3
+
+        B1(0) = (g*(60.0_DP*A(3)*g+60.0_DP*A(3)+12.0_DP*A(2))+12.0_DP*A(3)+6.0_DP*A(2)+2.0_DP*A(1))/l
+
+        B1(1) =((-120.0_DP*A(3)*g)-60.0_DP*A(3)-12.0_DP*A(2))/l**2
+        B1(2) =(60.0_DP*A(3))/l**3
+
+        B2(0) = (120.0_DP*A(3)*g+60.0_DP*A(3)+12.0_DP*A(2))/l**2
+        B2(1) = -(120.0_DP*A(3))/l**3
+
+    ENDSUBROUTINE
+
+
+
 
     PURE FUNCTION POL_LEG5_TO_POL_MONOM2(A, y1, y2) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::A(0:5)

@@ -10,26 +10,27 @@ MODULE SERIES_ASYMPTOTICS
     IMPLICIT NONE
 
     PRIVATE
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_0=0  ! n^(-2)
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_1=1
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_2=2
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_3=3  ! n^(+1)
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_P1=-1 ! n^(+1)
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_0=0   ! n^0
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_1=1   ! n^(-1)
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_2=2   ! n^(-2)
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_3=3   ! n^(-3)
+    
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_MIN=ASYMP_TYPE_P1  
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_MAX=ASYMP_TYPE_3  
 
-
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_POW_1=ASYMP_TYPE_2
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_POW_0=ASYMP_TYPE_2
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_POW_p1=ASYMP_TYPE_3
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_NO_ASYMP=ASYMP_TYPE_MAX+1
 
 
 
     INTEGER, PARAMETER, PUBLIC :: IE_LP_ASYMP=ASYMP_TYPE_1
-    INTEGER, PARAMETER, PUBLIC :: IE_LT_ASYMP=ASYMP_TYPE_0
+    INTEGER, PARAMETER, PUBLIC :: IE_LT_ASYMP=ASYMP_TYPE_3
     INTEGER, PARAMETER, PUBLIC :: IE_LR_ASYMP=ASYMP_TYPE_1
-    INTEGER, PARAMETER, PUBLIC :: IE_RR_ASYMP=ASYMP_TYPE_2
-
+    INTEGER, PARAMETER, PUBLIC :: IE_RR_ASYMP=ASYMP_TYPE_0
+#ifdef ff
 
     INTEGER, PARAMETER, PUBLIC :: RC_E_LP_ASYMP=ASYMP_TYPE_1
-    INTEGER, PARAMETER, PUBLIC :: RC_E_LT_ASYMP=ASYMP_TYPE_0
+    INTEGER, PARAMETER, PUBLIC :: RC_E_LT_ASYMP=ASYMP_TYPE_3
     INTEGER, PARAMETER, PUBLIC :: RC_E_LR_ASYMP=ASYMP_TYPE_3
     INTEGER, PARAMETER, PUBLIC :: RC_E_RL_ASYMP=ASYMP_TYPE_2
     INTEGER, PARAMETER, PUBLIC :: RC_E_RR_ASYMP=ASYMP_TYPE_3
@@ -38,7 +39,7 @@ MODULE SERIES_ASYMPTOTICS
     INTEGER, PARAMETER, PUBLIC :: RC_H_LT_ASYMP=ASYMP_TYPE_0
     INTEGER, PARAMETER, PUBLIC :: RC_H_LR_ASYMP=ASYMP_TYPE_1
     INTEGER, PARAMETER, PUBLIC :: RC_H_RL_ASYMP=ASYMP_TYPE_1
-
+#endif
     LOGICAL, PARAMETER :: FIX_ONLY_FIRST=.FALSE.
     LOGICAL, PARAMETER :: FIX_ALL=.TRUE.
 
@@ -46,15 +47,20 @@ MODULE SERIES_ASYMPTOTICS
     INTEGER, PARAMETER, PUBLIC :: MAX_ORDER_S=3
 
     TYPE :: ASYMP_CORRECTORS_TYPE
-        INTEGER :: ASYMP_TYPE=ASYMP_TYPE_0
+        INTEGER :: ASYMP_TYPE=ASYMP_NO_ASYMP
         COMPLEX(DP) :: A=C_ZERO 
-        COMPLEX(DP) :: CORR(0 : MAX_ORDER_S, ASYMP_TYPE_0 : ASYMP_TYPE_3)=C_ZERO
-        COMPLEX(DP) :: CORR_SMALL(0 : MAX_ORDER_S, ASYMP_TYPE_0 : ASYMP_TYPE_3)=C_ZERO
+        COMPLEX(DP) :: CORR(0 : MAX_ORDER_S, ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)=C_ZERO
+        COMPLEX(DP) :: CORR_SMALL(0 : MAX_ORDER_S, ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)=C_ZERO
         COMPLEX(DP) :: A0=C_ZERO
         REAL(DP) :: s =-R_ONE
         INTEGER  :: K_max=-1
         REAL(DP) :: s_c=-R_ONE 
     ENDTYPE
+
+    INTERFACE FIX_FIRST_N_BY_SN_POW
+        MODULE PROCEDURE FIX_FIRST_N_BY_SN_POW1
+        MODULE PROCEDURE FIX_FIRST_N_BY_SN_POW2
+    ENDINTERFACE
 
     PUBLIC :: ASYMP_CORRECTORS_TYPE, REMOVE_ASYMPTOTICS_FROM_SERIES
     PUBLIC :: ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH
@@ -79,7 +85,7 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: SC_SERIES(N_loc(1):N_loc(2) )
         INTEGER :: A_type 
 
-        DO A_type=ASYMP_TYPE_0, A_CORR%ASYMP_TYPE
+        DO A_type=A_CORR%ASYMP_TYPE, ASYMP_TYPE_MAX
             CALL REMOVE_ASYMPTOTICS_FROM_SERIES_SINGLE_TYPE(A_CORR, A_type,    N_loc, FIX_TYPE , SC_SERIES)
         ENDDO
     ENDSUBROUTINE
@@ -91,8 +97,9 @@ CONTAINS
         LOGICAL, INTENT(IN) :: FIX_TYPE
         COMPLEX(DP), INTENT(INOUT) :: SC_SERIES(N_loc(1): N_loc(2))
         REAL(DP) :: s1, sn
-        INTEGER :: I, K
-        COMPLEX(DP) :: C(0:MAX_ORDER_S, ASYMP_TYPE_0 : ASYMP_TYPE_3)
+        INTEGER :: I, K, I1
+        COMPLEX(DP) :: A
+        COMPLEX(DP) :: C(0:MAX_ORDER_S, ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
         IF (FIX_TYPE .EQV. FIX_ONLY_FIRST) THEN 
             K=MIN(N_loc(2), A_CORR%K_max)
             C=A_CORR%CORR_SMALL
@@ -102,25 +109,22 @@ CONTAINS
         ENDIF
 
         ASSOCIATE( s=>A_CORR%s)
-            SELECT CASE (A_type) 
-            CASE(ASYMP_TYPE_0)
+            SELECT CASE (A_type)
+            CASE (ASYMP_NO_ASYMP)
                 RETURN
-            CASE(ASYMP_TYPE_1)
+            CASE(ASYMP_TYPE_0:ASYMP_TYPE_MAX)
                 s1=R_ONE-s
                 sn=s1**N_loc(1)
                 DO I=N_loc(1),K
-                    SC_SERIES(I)=SC_SERIES(I)-(C_TWO*I+C_ONE)/I/(I+C_ONE)*&
-                        FIXED_HORNER(sn, C(:, A_type))
+                    A=(C_TWO+C_ONE/I)
+                    DO I1=1, A_type
+                        A=A/(I+I1)
+                    ENDDO
+                    SC_SERIES(I)=SC_SERIES(I)-A*FIXED_HORNER(sn, C(:, A_type))
                     sn=MULT_OR_ZERO(sn, s1)
                 ENDDO
-            CASE(ASYMP_TYPE_2)
-                s1=R_ONE-s
-                sn=s1**N_loc(1)
-                DO I=N_loc(1),K
-                    SC_SERIES(I)=SC_SERIES(I)-FIXED_HORNER(sn, C(:, A_type))
-                    sn=MULT_OR_ZERO(sn,s1)
-                ENDDO
-            CASE(ASYMP_TYPE_3)
+
+            CASE(ASYMP_TYPE_P1)
                 s1=R_ONE-s
                 sn=s1**N_loc(1)
                 DO I=N_loc(1), K
@@ -155,63 +159,80 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
         COMPLEX(DP) :: TMP_LR, TMP_RR(0:1), sigma3(3)
-
+        COMPLEX(DP) :: a, b
+        REAL(DP) :: r3, r5
+        INTEGER :: I
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 s=>Layer%Spherical_Layer%s,&
+                sn=>Layer%sn,&
                 iwm=>Layer%Spherical_Layer%iwm,&
                 sigma=>Layer%Spherical_Layer%c_sigma,&
                 r=>Layer%Spherical_Layer%r2&
             )
 
+            r3=r**3
+            r5=r**5
             sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
             A_CORR(:)%K_max=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
 
             CALL ZERIFY_CORRS(A_CORR)
+            INCLUDE "include/Radial/Double/SINGULARITIES_ASYMP_COEFFICIENTS.F90"
 
-            A_CORR(:)%s=s
-            A_CORR(IE_LT)%ASYMP_TYPE=IE_LT_ASYMP
+            A_CORR(IE_LP)%CORR_SMALL=  -A_CORR(IE_LP)%CORR_SMALL/PI4/sigma
+
+            A_CORR(IE_LT)%CORR_SMALL=  -A_CORR(IE_LT)%CORR_SMALL/PI4*iwm
+            A_CORR(IE_LR)%CORR_SMALL=   A_CORR(IE_LR)%CORR_SMALL/PI4/sigma
+            A_CORR(IE_RR)%CORR_SMALL=  -A_CORR(IE_RR)%CORR_SMALL/PI4/sigma
+
             
 
-            A_CORR(IE_LP)%ASYMP_TYPE=IE_LP_ASYMP
-            A_CORR(IE_LP)%CORR_SMALL(0, ASYMP_TYPE_1)=G_IE_LP_ASYMPTOTIC(r, s, sigma)
-
-
             A_CORR(IE_LP)%A=A_CORR(IE_LP)%CORR_SMALL(0, ASYMP_TYPE_1)
-
-            A_CORR(IE_LR)%ASYMP_TYPE=IE_LR_ASYMP
-
-            TMP_LR=G_IE_LP_ASYMPTOTIC(r, s, sigma)/R_TWO
-
-            A_CORR(IE_LR)%CORR_SMALL(0, ASYMP_TYPE_1)=TMP_LR
-            A_CORR(IE_LR)%CORR_SMALL(1:, ASYMP_TYPE_1)=C_ZERO
-
-            A_CORR(IE_LR)%CORR(0:2, ASYMP_TYPE_1) = G_IE_LR_SMOOTH_ASYMPTOTIC_COEFFS_BY_SN(r,s,sigma3)
-            A_CORR(IE_LR)%CORR(3, ASYMP_TYPE_1)=C_ZERO
-
-            A_CORR(IE_LR)%A=A_CORR(IE_LR)%CORR(0, ASYMP_TYPE_1)
-
-            A_CORR(IE_RR)%ASYMP_TYPE=IE_RR_ASYMP
-            TMP_RR=G_IE_RR_SINGULAR_ASYMPTOTIC_MULT_TYPE_2(r, s, sigma)
-            A_CORR(IE_RR)%CORR_SMALL(0:1, ASYMP_TYPE_2)=TMP_RR
-            TMP_RR=G_IE_RR_SINGULAR_ASYMPTOTIC_TYPE_1(r,z, s, sigma)
-            A_CORR(IE_RR)%CORR_SMALL(0:1, ASYMP_TYPE_1)=TMP_RR
-
-
-            A_CORR(IE_RR)%CORR(:,ASYMP_TYPE_2)= G_IE_RR_SMOOTH_ASYMPTOTICS_POW_0(r, s,  sigma3)
-            A_CORR(IE_RR)%CORR(:,ASYMP_TYPE_1)= G_IE_RR_SMOOTH_ASYMPTOTICS_POW_1(r, s, z,  sigma3)
 
             A_CORR(IE_RR)%A0=-(INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, 0))/&
                 &Layer%Spherical_Layer%c_sigma/PI4    
             A_CORR(IE_RR)%A=C_ZERO
 
+            CALL GET_POLOIDAL_AB(sigma3, a ,b)
+            INCLUDE "include/Radial/Double/ASYMP_DOUBLE_INT_MATCH_SMOOTH_INC.F90"
+
+            A_CORR(IE_LP)%CORR=  -A_CORR(IE_LP)%CORR/PI4/sigma
+            A_CORR(IE_LT)%CORR=  -A_CORR(IE_LT)%CORR/PI4*iwm
+            A_CORR(IE_LR)%CORR=   A_CORR(IE_LR)%CORR/PI4/sigma
+            A_CORR(IE_RR)%CORR=  -A_CORR(IE_RR)%CORR/PI4/sigma
+
+            A_CORR(IE_RR)%CORR(:, ASYMP_TYPE_2:)=C_ZERO
+
+
+            DO I=IE_LR, IE_RR
+                CALL  FIX_FIRST_N_BY_SN_POW(0, 1, sn, A_CORR(I)%CORR_SMALL(:,ASYMP_TYPE_2:),&
+                    A_CORR(I)%CORR(:, ASYMP_TYPE_2:))           
+            ENDDO
         ENDASSOCIATE
     ENDFUNCTION
+
+    SUBROUTINE FIX_FIRST_N_BY_SN_POW1(N,L, sn, CORR)
+        INTEGER, INTENT(IN):: N, L
+        REAL(DP), INTENT(IN) :: sn(0:)
+        COMPLEX(DP), INTENT(INOUT) :: CORR(0:,:)
+        CORR(2,:)=-(CORR(0,:)*(R_ONE+sn(L)+sn(2*L))+CORR(1,:)*(sn(L)+R_ONE)*sn(N+L))/sn(2*L+2*N)
+        CORR(3,:)= (CORR(0,:)*(R_ONE+sn(L))+CORR(1,:)*(sn(L+N)))/sn(2*L+3*N)
+    ENDSUBROUTINE
+
+    SUBROUTINE FIX_FIRST_N_BY_SN_POW2(N,L, sn, CORR_SMALL, CORR)
+        INTEGER, INTENT(IN):: N, L
+        REAL(DP), INTENT(IN) :: sn(0:)
+        COMPLEX(DP), INTENT(INOUT) :: CORR_SMALL(0:,:)
+        COMPLEX(DP), INTENT(INOUT) :: CORR(0:,:)
+        CORR(2,:)=CORR(2,:)-(CORR_SMALL(0,:)*(R_ONE+sn(L)+sn(2*L))+CORR_SMALL(1,:)*(sn(L)+R_ONE)*sn(N+L))/sn(2*L+2*N)
+        CORR(3,:)=CORR(3,:)+ (CORR_SMALL(0,:)*(R_ONE+sn(L))+CORR_SMALL(1,:)*(sn(L+N)))/sn(2*L+3*N)
+    ENDSUBROUTINE
 
     SUBROUTINE ZERIFY_CORRS(A_CORR)
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(INOUT):: A_CORR(:)
 
         INTEGER:: I
         DO I=1, SIZE(A_CORR)
+            A_CORR(I)%ASYMP_TYPE=ASYMP_NO_ASYMP
             A_CORR(I)%A=C_ZERO
             A_CORR(I)%A0=C_ZERO
             A_CORR(I)%CORR=C_ZERO
@@ -241,7 +262,7 @@ CONTAINS
             
             CALL ZERIFY_CORRS(A_CORR)
 
-            INCLUDE "include/Radial/Single/ASYMP_F_X2_INC.F90"
+!            INCLUDE "include/Radial/Single/ASYMP_F_X2_INC.F90"
             Kt=iwm
             Kp=C_ONE/sigma
 
@@ -267,7 +288,6 @@ CONTAINS
             A_CORR(RC_H_RL)%A=A_CORR(RC_H_RL)%A/PI4
 
         ENDASSOCIATE
-!#endif
     ENDFUNCTION
 
     FUNCTION G_IE_LP_ASYMPTOTIC(r, s, sigma) RESULT(RES)
@@ -300,7 +320,7 @@ CONTAINS
 
 
 
-    FUNCTION G_IE_RR_SINGULAR_ASYMPTOTIC_MULT_TYPE_2(r, s,  sigma) RESULT(RES)
+    FUNCTION G_IE_RR_SINGULAR_ASYMPTOTIC_MULT_TYPE_0(r, s,  sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
         COMPLEX(DP), INTENT(IN)::sigma
         COMPLEX(DP)::RES(0:1)
@@ -431,26 +451,6 @@ CONTAINS
 
     ENDFUNCTION
 
-
-#ifdef ttt 
-    FUNCTION GET_MAGNETIC_FIELD_FOR_RECV_AT_NEXT_LAYER_BOTTOM_MULTS_N(Layer, Y,  n) RESULT(RES)
-        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
-        COMPLEX(DP), INTENT(IN) :: Y(2)
-        INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(RC_H_LP:RC_H_RL) 
-        COMPLEX(DP) :: NRM
-        ASSOCIATE(&
-                r=>Layer%Spherical_Layer%r1,&
-                iwm=>Layer%Spherical_Layer%iwm&
-                )
-            NRM=(C_TWO*n+C_ONE)/PI4
-            RES(RC_H_LP)=-C_ONE/r/n/(n+C_ONE)*NRM
-            RES(RC_H_LT)=Y(T_mod)*iwm/r/n/(n+C_ONE)*NRM
-            RES(RC_H_LR)=C_ONE/r*NRM
-            RES(RC_H_RL)=C_ONE/r/r*NRM
-        ENDASSOCIATE
-    ENDFUNCTION
-#endif
 
     FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_ASYMP_0_1_P(r,s, sigma) RESULT(RES)
         REAL(DP), INTENT(IN)::r, s
