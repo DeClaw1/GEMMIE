@@ -93,6 +93,8 @@ ENDSUBROUTINE
                 CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
             ENDIF
 
+            CALL SET_MODEL_RADIUS(bkg)
+
             CALL SET_FREQUENCY(freq, bkg)
             CALL VALIDATE_FOR_INTEGRATION(Anomaly, bkg)
             IF (PRESENT(siga)) THEN
@@ -135,6 +137,12 @@ ENDSUBROUTINE
 
             CALL GATHER_SERIES(A2A_OP%IE_OP)
             CALL LOGGER("SERIES WERE OBTAINED")
+
+            CALL TEST_SERIES(A2A_OP%IE_OP%SERIES)
+
+!            CALL FINALIZE_GEMMIE()
+!            STOP "TEST"
+
             CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(A2A_OP)
 

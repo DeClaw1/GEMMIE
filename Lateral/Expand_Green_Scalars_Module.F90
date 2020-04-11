@@ -361,35 +361,6 @@ CONTAINS
         A(3)=TRANSFER(A0,A(3))
     ENDSUBROUTINE
 
-    FUNCTION CALCULATE_ALL_ASYMPS(x,s) RESULT(F)
-        REAL(DP), INTENT(IN) :: x(:), s
-        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
-        REAL  (DP), PARAMETER :: K_SCALE=1e-2_DP
-        REAL (DP) :: s1, s2, sa, sb, K, a
-        REAL(DP) ::x2(SIZE(x))
-        INTEGER :: I
-        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_INC.F90'
-    ENDFUNCTION
-
-    FUNCTION CALCULATE_ALL_ASYMPS_DIFFS1(x,s) RESULT(F)
-        REAL(DP), INTENT(IN) :: x(:), s
-        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
-        REAL  (DP), PARAMETER :: K_SCALE=1e-2_DP
-        REAL (DP) :: s1, s2, sa, sb, K, a
-        REAL(DP) ::x2(SIZE(x))
-        INTEGER :: I
-        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_DIFFS_1_INC.F90'
-    ENDFUNCTION
-
-    FUNCTION CALCULATE_ALL_ASYMPS_DIFFS2(x,s) RESULT(F)
-        REAL(DP), INTENT(IN) :: x(:), s
-        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
-        REAL  (DP), PARAMETER :: K_SCALE=1e-4_DP
-        REAL (DP) :: s1, s2, sa, sb, K, a
-        REAL(DP) ::x2(SIZE(x))
-        INTEGER :: I
-        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_DIFFS_2_INC.F90'
-    ENDFUNCTION
 
     PURE FUNCTION EXPAND_ASYMP_1_MANY(y1, y2, s, K, M) RESULT(RES)
         REAL(DP), INTENT(IN):: y1, y2, s

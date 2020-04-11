@@ -10,9 +10,9 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         REAL(DP)::sigma=-1
         REAL(DP)::omega=-1
         COMPLEX(DP)::c_sigma=-1
-        COMPLEX(DP)::k,k2
-        COMPLEX(DP)::z1,z2
-        COMPLEX(DP)::iwm=-1
+        COMPLEX(DP)::k=HUGE(R_ONE), k2=HUGE(R_ONE)
+        COMPLEX(DP)::z1=HUGE(R_ONE), z2=HUGE(R_ONE)
+        COMPLEX(DP)::iwm=HUGE(R_ONE)
 
     ENDTYPE
 
@@ -22,9 +22,10 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         REAL(DP)::sigma=-1
         REAL(DP)::omega=-1
         COMPLEX(DP)::c_sigma=-1
-        COMPLEX(DP)::k,k2
-        COMPLEX(DP)::z1,z2
-        COMPLEX(DP)::iwm=-1
+        
+        COMPLEX(DP)::k=HUGE(R_ONE), k2=HUGE(R_ONE)
+        COMPLEX(DP)::z1=HUGE(R_ONE), z2=HUGE(R_ONE)
+        COMPLEX(DP)::iwm=HUGE(R_ONE)
 
         INTEGER::N=-1
 
@@ -48,6 +49,8 @@ MODULE  RADIAL_DATA_TYPES_MODULE
 
     TYPE :: BACKGROUND_TYPE
         INTEGER::Nl
+        REAL(DP)  :: ProblemRadius=R_ONE
+        LOGICAL   :: normalized=.FALSE.
         REAL(DP), ALLOCATABLE ::r(:)
         REAL(DP), ALLOCATABLE :: sigma(:)
         REAL(DP):: w=-R_ONE
@@ -55,9 +58,8 @@ MODULE  RADIAL_DATA_TYPES_MODULE
     ENDTYPE
 
     TYPE :: RADIAL_OPERATOR_TYPE
-        INTEGER::Nr
-        INTEGER::N=-17
-        REAL(DP),ALLOCATABLE::r(:)
+        INTEGER::Nr=-1
+        INTEGER::N=-1
         TYPE(OPERATOR_LAYER_TYPE), ALLOCATABLE::Layers(:)
     ENDTYPE
 
@@ -99,26 +101,10 @@ CONTAINS
         op_layer%iwm     =med_layer%iwm
     ENDSUBROUTINE
 
-#ifdef ttt
-    FUNCTION GET_BKG_SIZE(BKG) RESULT(RES)
-        TYPE(BACKGROUND_TYPE),INTENT(IN)::BKG
-        INTEGER::RES
-        INTEGER ::N,I 
-        RES=-1
-        IF (ALLOCATED(BKG%Layers))  THEN
-            RES=0
-            DO I=0, BKG%Nl
-                N=SPHERICAL_LAYER_SIZE(BKG%Layers(I))
-                IF (N>0) RES=RES+N
-            ENDDO
-        ENDIF
-    ENDFUNCTION
-#endif
-    FUNCTION SPHERICAL_LAYER_SIZE(Layer) RESULT(RES)
-        TYPE(SPHERICAL_LAYER_TYPE), INTENT(IN)::Layer
-        INTEGER::RES
-        RES=-1
-        IF (Layer%N>0 .AND. ALLOCATED(Layer%Rj2))&
-                RES=5*Layer%N*R_SIZE*2
-    ENDFUNCTION
+    SUBROUTINE SET_MODEL_RADIUS(BKG)
+        TYPE (BACKGROUND_TYPE), INTENT(INOUT) :: BKG
+        BKG%ProblemRadius=BKG%r(UBOUND(BKG%r,1))
+        BKG%normalized=.TRUE.
+    ENDSUBROUTINE
+
 END MODULE  RADIAL_DATA_TYPES_MODULE

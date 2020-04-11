@@ -57,14 +57,15 @@ MODULE SERIES_ASYMPTOTICS
         REAL(DP) :: s_c=-R_ONE 
     ENDTYPE
 
-    INTERFACE FIX_FIRST_N_BY_SN_POW
-        MODULE PROCEDURE FIX_FIRST_N_BY_SN_POW1
-        MODULE PROCEDURE FIX_FIRST_N_BY_SN_POW2
-    ENDINTERFACE
 
     PUBLIC :: ASYMP_CORRECTORS_TYPE, REMOVE_ASYMPTOTICS_FROM_SERIES
     PUBLIC :: ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH
     PUBLIC :: ASYMPTOTTICS_FX2
+
+
+    PUBLIC :: CALCULATE_ALL_ASYMPS
+    PUBLIC :: CALCULATE_ALL_ASYMPS_DIFFS1
+    PUBLIC :: CALCULATE_ALL_ASYMPS_DIFFS2
 CONTAINS
 
     SUBROUTINE REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR,  N_loc , SC_SERIES)
@@ -153,6 +154,7 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
+
     FUNCTION ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer) RESULT(A_CORR)
         USE RADIAL_DOUBLE_INT_INCLUDES
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
@@ -160,8 +162,10 @@ CONTAINS
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
         COMPLEX(DP) :: TMP_LR, TMP_RR(0:1), sigma3(3)
         COMPLEX(DP) :: a, b
-        REAL(DP) :: r3, r5
-        INTEGER :: I
+        COMPLEX(DP) :: v_end(0:2), q(3)
+        REAL(DP) :: r3, r5, s2, s3
+        REAL(DP) :: V(1,ASYMP_TYPE_MIN:ASYMP_TYPE_MAX,0:3,0:2)
+        INTEGER :: I, J, Ic
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 s=>Layer%Spherical_Layer%s,&
                 sn=>Layer%sn,&
@@ -184,7 +188,6 @@ CONTAINS
             A_CORR(IE_LR)%CORR_SMALL=   A_CORR(IE_LR)%CORR_SMALL/PI4/sigma
             A_CORR(IE_RR)%CORR_SMALL=  -A_CORR(IE_RR)%CORR_SMALL/PI4/sigma
 
-            
 
             A_CORR(IE_LP)%A=A_CORR(IE_LP)%CORR_SMALL(0, ASYMP_TYPE_1)
 
@@ -200,32 +203,97 @@ CONTAINS
             A_CORR(IE_LR)%CORR=   A_CORR(IE_LR)%CORR/PI4/sigma
             A_CORR(IE_RR)%CORR=  -A_CORR(IE_RR)%CORR/PI4/sigma
 
-            A_CORR(IE_RR)%CORR(:, ASYMP_TYPE_2:)=C_ZERO
+            A_CORR(IE_RR)%CORR(:, ASYMP_TYPE_3:)=C_ZERO
 
 
-            DO I=IE_LR, IE_RR
-                CALL  FIX_FIRST_N_BY_SN_POW(0, 1, sn, A_CORR(I)%CORR_SMALL(:,ASYMP_TYPE_2:),&
-                    A_CORR(I)%CORR(:, ASYMP_TYPE_2:))           
+            s2=-(s - R_TWO)*s
+            s3=s*(s**2-3.0_DP*s+3.0_DP)
+
+            V(:,:,0,0)=CALCULATE_ALL_ASYMPS([R_TWO],R_ZERO)
+            V(:,:,0,1)=CALCULATE_ALL_ASYMPS_DIFFS1([R_TWO],R_ZERO)
+            V(:,:,0,2)=CALCULATE_ALL_ASYMPS_DIFFS2([R_TWO],R_ZERO)
+
+            V(:,:,1,0)=CALCULATE_ALL_ASYMPS([R_TWO], s)
+            V(:,:,1,1)=CALCULATE_ALL_ASYMPS_DIFFS1([R_TWO], s)
+            V(:,:,1,2)=CALCULATE_ALL_ASYMPS_DIFFS2([R_TWO], s)
+
+            V(:,:,2,0)=CALCULATE_ALL_ASYMPS([R_TWO], s2)
+            V(:,:,2,1)=CALCULATE_ALL_ASYMPS_DIFFS1([R_TWO], s2)
+            V(:,:,2,2)=CALCULATE_ALL_ASYMPS_DIFFS2([R_TWO], s2)
+
+            V(:,:,3,0)=CALCULATE_ALL_ASYMPS([R_TWO], s3)
+            V(:,:,3,1)=CALCULATE_ALL_ASYMPS_DIFFS1([R_TWO], s3)
+            V(:,:,3,2)=CALCULATE_ALL_ASYMPS_DIFFS2([R_TWO], s3)
+
+
+            DO Ic=IE_RR, IE_RR
+                v_end=C_ZERO
+                IF (Ic==IE_RR) v_end(0)=A_CORR(IE_RR)%A0
+                DO I=ASYMP_TYPE_0, ASYMP_TYPE_3
+                    DO J=0,3
+                        v_end=v_end+A_CORR(Ic)%CORR_SMALL(J, I)*V(1,I,J,:)
+                        v_end=v_end+A_CORR(Ic)%CORR(J, I)*V(1,I,J,:)
+                    ENDDO
+                ENDDO
+                PRINT*, Ic, v_end
+
+
+
+                q=GET_ASYMP_CORRECTORS(V,v_end)
+
+
+
+                A_CORR(Ic)%CORR(0:1, ASYMP_TYPE_3)=A_CORR(Ic)%CORR(0:1, ASYMP_TYPE_3)-q(1:2)
+
+                v_end=C_ZERO
+                IF (Ic==IE_RR) v_end(0)=A_CORR(IE_RR)%A0
+                DO I=ASYMP_TYPE_0, ASYMP_TYPE_3
+                    DO J=0,3
+                        v_end=v_end+A_CORR(Ic)%CORR_SMALL(J, I)*V(1,I,J,:)
+                        v_end=v_end+A_CORR(Ic)%CORR(J, I)*V(1,I,J,:)
+                    ENDDO
+                ENDDO
+                PRINT*, Ic, v_end 
             ENDDO
         ENDASSOCIATE
     ENDFUNCTION
 
-    SUBROUTINE FIX_FIRST_N_BY_SN_POW1(N,L, sn, CORR)
-        INTEGER, INTENT(IN):: N, L
-        REAL(DP), INTENT(IN) :: sn(0:)
-        COMPLEX(DP), INTENT(INOUT) :: CORR(0:,:)
-        CORR(2,:)=-(CORR(0,:)*(R_ONE+sn(L)+sn(2*L))+CORR(1,:)*(sn(L)+R_ONE)*sn(N+L))/sn(2*L+2*N)
-        CORR(3,:)= (CORR(0,:)*(R_ONE+sn(L))+CORR(1,:)*(sn(L+N)))/sn(2*L+3*N)
-    ENDSUBROUTINE
+    FUNCTION GET_ASYMP_CORRECTORS(V,s_end) RESULT(RES)
+        REAL(DP), INTENT(IN) :: V(1,ASYMP_TYPE_MIN:ASYMP_TYPE_MAX,0:3,0:2)
+        COMPLEX(DP), INTENT(IN) :: s_end(0:)
+        COMPLEX(DP) :: RES(0:SIZE(s_end)-1)
+        ASSOCIATE( a00=>V(1,ASYMP_TYPE_3, 0, 0), a01=>V(1,ASYMP_TYPE_3, 1, 0), &
+                   a10=>V(1,ASYMP_TYPE_3, 0, 1), a11=>V(1,ASYMP_TYPE_3, 1, 1), &
+                   a20=>V(1,ASYMP_TYPE_3, 0, 2), a21=>V(1,ASYMP_TYPE_3, 1, 2), &
+                   b0=>s_end(0), b1=>s_end(1), b2=>s_end(2)&
+                )
 
-    SUBROUTINE FIX_FIRST_N_BY_SN_POW2(N,L, sn, CORR_SMALL, CORR)
-        INTEGER, INTENT(IN):: N, L
-        REAL(DP), INTENT(IN) :: sn(0:)
-        COMPLEX(DP), INTENT(INOUT) :: CORR_SMALL(0:,:)
-        COMPLEX(DP), INTENT(INOUT) :: CORR(0:,:)
-        CORR(2,:)=CORR(2,:)-(CORR_SMALL(0,:)*(R_ONE+sn(L)+sn(2*L))+CORR_SMALL(1,:)*(sn(L)+R_ONE)*sn(N+L))/sn(2*L+2*N)
-        CORR(3,:)=CORR(3,:)+ (CORR_SMALL(0,:)*(R_ONE+sn(L))+CORR_SMALL(1,:)*(sn(L+N)))/sn(2*L+3*N)
-    ENDSUBROUTINE
+            RES(0)= -(a01*b1-a11*b0)/(a00*a11-a01*a10)
+            RES(1) = (a00*b1-a10*b0)/(a00*a11-a01*a10)
+            RES(2:)=C_ZERO
+        ENDASSOCIATE
+    ENDFUNCTION
+    
+    FUNCTION GET_ASYMP_CORRECTORS2(V,s_end) RESULT(RES)
+        REAL(DP), INTENT(IN) :: V(1,ASYMP_TYPE_MIN:ASYMP_TYPE_MAX,0:3,0:2)
+        COMPLEX(DP), INTENT(IN) :: s_end(0:2)
+        COMPLEX(DP) :: RES(0:2)
+        ASSOCIATE( a00=>V(1,ASYMP_TYPE_3, 0, 0), a01=>V(1,ASYMP_TYPE_3, 1, 0), a02=>V(1,ASYMP_TYPE_2, 1, 0), &
+                   a10=>V(1,ASYMP_TYPE_3, 0, 1), a11=>V(1,ASYMP_TYPE_3, 1, 1), a12=>V(1,ASYMP_TYPE_2, 1, 1), &
+                   a20=>V(1,ASYMP_TYPE_3, 0, 2), a21=>V(1,ASYMP_TYPE_3, 1, 2), a22=>V(1,ASYMP_TYPE_2, 1, 2), &
+                b0=>s_end(0), b1=>s_end(1), b2=>s_end(2)&
+                )
+            RES(0) = (a01*a12*b2-a02*a11*b2-a01*a22*b1+a02*a21*b1+a11*a22*b0-a1&
+                &2*a21*b0)/(a00*a11*a22-a01*a10*a22-a00*a12*a21+a02*a10*a21+a01*a1&
+                &2*a20-a02*a11*a20)
+            RES(1) = -(a00*a12*b2-a02*a10*b2-a00*a22*b1+a02*a20*b1+a10*a22*b0-a&
+                &12*a20*b0)/(a00*a11*a22-a01*a10*a22-a00*a12*a21+a02*a10*a21+a01*a&
+                &12*a20-a02*a11*a20)
+            RES(2) = (a00*a11*b2-a01*a10*b2-a00*a21*b1+a01*a20*b1+a10*a21*b0-a1&
+                &1*a20*b0)/(a00*a11*a22-a01*a10*a22-a00*a12*a21+a02*a10*a21+a01*a1&
+                &2*a20-a02*a11*a20)
+        ENDASSOCIATE
+    ENDFUNCTION
 
     SUBROUTINE ZERIFY_CORRS(A_CORR)
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(INOUT):: A_CORR(:)
@@ -655,5 +723,35 @@ CONTAINS
             &+1.E+0_DP*a*(1.E+0_DP-1.E+0_DP*a)+2.E+0_DP)*r**2)+1.E+0_DP&
             &*b*(1.E+0_DP*((-1.E+0_DP*a)-1.E+0_DP)*b+1.E+0_DP*a*(a-1.E+0_DP)-2.E+0_DP)*r**2)
 
+    ENDFUNCTION
+    
+    FUNCTION CALCULATE_ALL_ASYMPS(x,s) RESULT(F)
+        REAL(DP), INTENT(IN) :: x(:), s
+        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL  (DP), PARAMETER :: K_SCALE=1e-2_DP
+        REAL (DP) :: s1, s2, sa, sb, K, a
+        REAL(DP) ::x2(SIZE(x))
+        INTEGER :: I
+        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_INC.F90'
+    ENDFUNCTION
+
+    FUNCTION CALCULATE_ALL_ASYMPS_DIFFS1(x,s) RESULT(F)
+        REAL(DP), INTENT(IN) :: x(:), s
+        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL  (DP), PARAMETER :: K_SCALE=1e-2_DP
+        REAL (DP) :: s1, s2, sa, sb, K, a
+        REAL(DP) ::x2(SIZE(x))
+        INTEGER :: I
+        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_DIFFS_1_INC.F90'
+    ENDFUNCTION
+
+    FUNCTION CALCULATE_ALL_ASYMPS_DIFFS2(x,s) RESULT(F)
+        REAL(DP), INTENT(IN) :: x(:), s
+        REAL (DP) :: F( SIZE(x), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+        REAL  (DP), PARAMETER :: K_SCALE=1e-2_DP
+        REAL (DP) :: s1, s2, sa, sb, K, a
+        REAL(DP) ::x2(SIZE(x))
+        INTEGER :: I
+        INCLUDE 'include/Lateral/expand/CALCULATE_ASYMPTOTICS_DIFFS_2_INC.F90'
     ENDFUNCTION
 ENDMODULE

@@ -34,10 +34,10 @@
 
 
     "Model Radius":6371200,
-    "Periods":[300],
+    "Periods3":[300],
     "Periods3":[3600],
-    "Periods3":[10800],
-    "Periods2":[86400],
+    "Periods":[10800],
+    "Periods3":[86400],
     "Periods3":[259200],
     "Periods4":[346896000],
     "Periods5": [31536000],
@@ -58,7 +58,7 @@
             1000.000000000000000,
 		   2000.0	
         ],
-        "rdepths": [0, 1000],
+        "rdepths": [0, 10000],
         "Conductivity": "test_global.dat" 
     }
     ,

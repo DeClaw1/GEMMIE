@@ -32,6 +32,8 @@ MODULE  TABLE_FUNCTIONS
 
     REAL(DP), PUBLIC, PROTECTED :: DD=0
 
+    REAL(DP), PARAMETER :: I_ZETA_4=9.2393840292159016702375049404068e-1_DP
+    REAL(DP), PARAMETER :: I_ZETA_6= 9.8295259226458041980489656499392e-1_DP
 !    INTEGER,PARAMETER:: GAUSS_N_S_MAX=512
 !    INTEGER,PARAMETER:: GAUSS_N_R_MAX=32
 
@@ -90,6 +92,8 @@ MODULE  TABLE_FUNCTIONS
 
     PUBLIC :: SET_QS_BY_LAT_CMPS
     PUBLIC :: SET_QS_BY_ALL_CMPS
+    PUBLIC :: TEST_SERIES
+
 CONTAINS
 
     FUNCTION PREPARE_GREENS_SCALARS_TABLES(GRID, s, N, mpi) RESULT(GR_TABLE)
@@ -178,6 +182,31 @@ CONTAINS
     ENDFUNCTION
 
 
+    SUBROUTINE TEST_SERIES(SERIES)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
+        INTEGER :: I, J
+        COMPLEX(DP) :: S1, S2, S3, q
+        COMPLEX(DP) :: F(SERIES(1)%Nterms)
+        DO I=1, SIZE(SERIES)
+            q=-C_ONE
+            S1=C_ZERO
+            S2=C_ZERO
+            F=C_ZERO
+            DO J=1,SERIES(I)%Nterms
+                S1=S1+SERIES(I)%S(J,1)*q!*J*(J+R_ONE)/R_TWO
+                F(J)=q!*J*(J+R_ONE)/R_TWO
+                q=-q
+            ENDDO
+            q=-q
+            DO J=SERIES(I)%Nterms, 1, -1
+                S2=S2+SERIES(I)%S(J,1)*q!*J*(J+R_ONE)/R_TWO
+                q=-q
+            ENDDO
+            S3=SUM(F*SERIES(I)%S(:,1))
+            PRINT*, I, S1, S2, S3
+        ENDDO
+    ENDSUBROUTINE
+
 
     SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES,  GR_TABLE, mpi)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
@@ -187,12 +216,12 @@ CONTAINS
         INTEGER, PARAMETER :: Ng_a=1024
 
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y0,0:2)
-        INTEGER::I, J, Jfunc, Ir
+        INTEGER::I, J, Jfunc, Ir, II, Ip
         REAL (DP) :: C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2)
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0,0:2, MAXVAL(SERIES(:)%Nrr) , SIZE(SERIES))
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         REAL(DP), ALLOCATABLE  :: s_set(:,:)
-        
+        COMPLEX(DP) :: q, L 
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
                 Ny0=>GR_TABLE%TABLE%Ny0,&
                 N_int0=>GR_TABLE%TABLE%N_int0,&
@@ -241,14 +270,29 @@ CONTAINS
 
                 DO Jfunc=1, Ns 
                     DO Ir=1, SERIES(J)%Nrr
-                        DO J=0, MAX_ORDER_Y0
-                            Sy(J,0)=SUM(SERIES(Jfunc)%S(:,Ir)*C_Y0(1:,J,0))
-                            Sy(J,1)=SUM(SERIES(Jfunc)%S(:,Ir)*C_Y0(1:,J,1))
-                            Sy(J,2)=SUM(SERIES(Jfunc)%S(:,Ir)*C_Y0(1:,J,2))
+                        Sy=C_ZERO
+                        DO Ip=0,2
+                            DO J=0, MAX_ORDER_Y0
+                                DO II=N,1,-1
+                                    L=C_ONE/II
+                                    q=I_ZETA_4*L**4
+                                    !q=I_ZETA_6*L**6
+                                    Sy(J,Ip)=Sy(J,Ip)+SERIES(Jfunc)%S(II,Ir)*C_Y0(II,J,Ip)&
+                                        +q*B_CORR(J,Ip,Ir,Jfunc)
+                                ENDDO
+                            ENDDO
                         ENDDO
 
-                        Sy(0 : MAX_ORDER_Y0,:)=Sy(0 : MAX_ORDER_Y0,:)+&
-                            B_CORR(:,:,Ir, Jfunc)
+                        IF (Jfunc==IE_RR .AND.  I>N_int0(2)-10) THEN
+                            PRINT*, Y0(I), Sy(0,0), B_CORR(0,0,Ir, Jfunc)
+                        ENDIF
+!                        PRINT*, "===================="
+!                        PRINT*, Y0(I), Jfunc, Sy(0,:)
+!                        PRINT*, Y0(I), Jfunc, B_CORR(0,:,Ir,Jfunc)
+!                        PRINT*, "===================="
+
+!                        Sy(0 : MAX_ORDER_Y0,:)=Sy(0 : MAX_ORDER_Y0,:)+&
+!                            B_CORR(:,:,Ir, Jfunc)
 
                         !CALL FIX_FUNC_COEFFS_BY_DER_COEFFS(Y0(I), Y0(I+1),Sy(:,2),Sy(:,0))
 
@@ -295,7 +339,7 @@ CONTAINS
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
                         & GR_TABLE%TF(Jfunc)%F_cos(:,1:, Ir), &
-                        & Nspline(1), Nspline(2), Nspline(3), &
+                        & 1, 1, 0, &
                         SplineInfo)!, &
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
                         & GR_TABLE%TF(Jfunc)%F_cos_der(:,1:, Ir), &
@@ -401,11 +445,11 @@ CONTAINS
                         DO J=1, MAX_ORDER_F0
                             GR_TABLE%TF(Jfunc)%F_cos_der(J-1, I, Ir)=-GR_TABLE%TF(Jfunc)%F_cos(J, I, Ir)*J
                         ENDDO
-
-                        DO J=1, MAX_ORDER_F0-1
+#endif
+                        GR_TABLE%TF(Jfunc)%F_cos_der2(:, I, Ir)=C_ZERO
+                        DO J=1, MAX_ORDER_F0
                             GR_TABLE%TF(Jfunc)%F_cos_der2(J-1, I, Ir)=-GR_TABLE%TF(Jfunc)%F_cos_der(J, I, Ir)*J
                         ENDDO
-#endif
                     ENDDO
                 ENDDO
             ENDDO
@@ -430,6 +474,11 @@ CONTAINS
             DO Ir2=1, Nr2
                 DO Ir1=1, Nr1
                     CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P,Y(1), Y(2), s(Ir1,Ir2), C)
+!                    PRINT*, "====================="
+!                    PRINT*, Y(1), C(0,0,:,0)
+!                    PRINT*, Y(1), C(0,0,:,1)
+!                    PRINT*, Y(1), C(0,0,:,2)
+!                    PRINT*, "====================="
                     DO Jfunc=1, SIZE(SERIES)
                         IF (SERIES(Jfunc)%Nrr==(Nr1*Nr2)) THEN
                             l=Ir1+Nr1*(Ir2-1)
@@ -444,6 +493,13 @@ CONTAINS
                             PRINT*, SERIES(Jfunc)%Nrr, Nr1, Nr2
                             STOP 43
                         ENDIF
+
+!                        PRINT*, Y(1), Jfunc,  REAL(RES(0,0,1,Jfunc)), AIMAG(RES(0,0,1,Jfunc)), &
+!                            REAL(RES(0,1,1,Jfunc)),  AIMAG(RES(0,1,1,Jfunc)), &
+!                            REAL(RES(0,2,1,Jfunc)),  AIMAG(RES(0,2,1,Jfunc))
+
+
+
                     ENDDO
                 ENDDO
             ENDDO

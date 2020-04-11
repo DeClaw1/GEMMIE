@@ -224,23 +224,26 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    PURE SUBROUTINE SET_FREQUENCY(f, BKG)
+    SUBROUTINE SET_FREQUENCY(f, BKG)
         REAL(DP),INTENT(IN)::f
         TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
         INTEGER::I
         REAL(DP) :: w
         w=R_TWO*PI*f
+
+        IF ( .NOT. BKG%normalized)  BKG%ProblemRadius=R_ONE
+
         BKG%w=w
 
         IF ( .NOT. ALLOCATED(BKG%Layers)) ALLOCATE(BKG%Layers(0:BKG%Nl))
 
-        BKG%Layers(0)=CREATE_MEDIA_LAYER(R_ZERO, BKG%r(1), BKG%sigma(0), w)
+        BKG%Layers(0)=CREATE_MEDIA_LAYER(R_ZERO, BKG%r(1), BKG%sigma(0), w, BKG%ProblemRadius)
 
         DO I=1,BKG%Nl-1
-            BKG%Layers(I)=CREATE_MEDIA_LAYER(BKG%r(I), BKG%r(I+1), BKG%sigma(I), w)
+            BKG%Layers(I)=CREATE_MEDIA_LAYER(BKG%r(I), BKG%r(I+1), BKG%sigma(I), w, BKG%ProblemRadius)
         ENDDO
 
-        BKG%Layers(BKG%Nl)=CREATE_MEDIA_LAYER(BKG%r(BKG%Nl), -R_ONE,R_ZERO, w)
+        BKG%Layers(BKG%Nl)=CREATE_MEDIA_LAYER(BKG%r(BKG%Nl), -R_ONE,R_ZERO, w, BKG%ProblemRadius)
     ENDSUBROUTINE
 
     SUBROUTINE SET_OPTIMAL_CONDUCTIVITY_BY_DOMAIN(siga, domain_shape,  mpi, BKG)
@@ -327,15 +330,13 @@ CONTAINS
         Domain%Nr=Nr
         Domain%N=Nterms
         N=Nterms
-        ALLOCATE(Domain%r(Nr+1))
         ALLOCATE(Domain%Layers(Nr))
-        Domain%r=Domain_shape%r
 
         DO I=1,Nr
             J=Domain_shape%Mr1+I-1
             Domain%Layers(I)%Spherical_Layer=&
                 CREATE_SPHERICAL_LAYER(BKG%r(J),BKG%r(J+1),&
-                &BKG%sigma(J),BKG%w,N+1)
+                &BKG%sigma(J),BKG%w,N+1, BKG%ProblemRadius)
         ENDDO
 
         DO I=1,Nr
@@ -510,12 +511,12 @@ CONTAINS
             Layer%Spherical_Layer%Kappa(n))
     ENDFUNCTION
 
-    PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, w) RESULT(Layer)
+    PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, w, Rnrm) RESULT(Layer)
         REAL(DP),INTENT(IN)::r1,r2,sigma
-        REAL(DP),INTENT(IN)::w
+        REAL(DP),INTENT(IN)::w, Rnrm
         TYPE(MEDIA_LAYER_TYPE) :: Layer
-        Layer%r1=r1
-        Layer%r2=r2
+        Layer%r1=r1/Rnrm
+        Layer%r2=r2/Rnrm
         Layer%s=R_ONE-r1/r2
         IF (r2>R_ZERO) THEN
             Layer%sigma=sigma
@@ -528,30 +529,33 @@ CONTAINS
             Layer%c_sigma=OUTSIDE_CONDUCTITY-C_IONE*w*OUTSIDE_PERMITTIVITY
         ENDIF
         Layer%omega=w
-        Layer%iwm=C_IONE*w*MU0
-        Layer%k2=C_IONE*w*MU0*sigma
-        Layer%k=SQRT(C_IONE*w*MU0*sigma)
-        Layer%z1=layer%k*r1
-        Layer%z2=layer%k*r2
+        Layer%iwm=C_IONE*w*MU0*Rnrm**2
+        Layer%k2=C_IONE*w*MU0*sigma*Rnrm**2
+        Layer%k=SQRT(C_IONE*w*MU0*sigma)*Rnrm
+
+        Layer%z1=layer%k*Layer%r1
+        Layer%z2=layer%k*Layer%r2
     ENDFUNCTION
 
 
-    PURE FUNCTION CREATE_SPHERICAL_LAYER(r1,r2,sigma,w,N) RESULT(RES)
+    PURE FUNCTION CREATE_SPHERICAL_LAYER(r1,r2,sigma,w,N, Rnrm) RESULT(RES)
         REAL(DP),INTENT(IN)::r1,r2,sigma
         REAL(DP),INTENT(IN)::w
         INTEGER,INTENT(IN)::N
+        REAL(DP), INTENT(IN) :: Rnrm
         TYPE(SPHERICAL_LAYER_TYPE)::RES
-        RES%r1=r1
-        RES%r2=r2
+        RES%r1=r1/Rnrm
+        RES%r2=r2/Rnrm
         RES%s=R_ONE-r1/r2
         RES%sigma=sigma
         RES%omega=w
         RES%c_sigma=sigma-C_IONE*w*EPS0
-        RES%iwm=C_IONE*w*MU0
-        RES%k2=C_IONE*w*MU0*RES%c_sigma
+        RES%iwm=C_IONE*w*MU0*Rnrm**2
+        RES%k2=C_IONE*w*MU0*RES%c_sigma*Rnrm**2
         RES%k=SQRT(RES%k2)
-        RES%z1=RES%k*r1
-        RES%z2=RES%k*r2
+
+        RES%z1=RES%k*RES%r1
+        RES%z2=RES%k*RES%r2
         RES%N=N
         ALLOCATE(RES%Rj1(0:N),RES%Rj2(0:N))
         ALLOCATE(RES%Rh1(0:N),RES%Rh2(0:N))
