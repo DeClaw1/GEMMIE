@@ -235,25 +235,10 @@ CONTAINS
                         v_end=v_end+A_CORR(Ic)%CORR(J, I)*V(1,I,J,:)
                     ENDDO
                 ENDDO
-                PRINT*, Ic, v_end
-
-
 
                 q=GET_ASYMP_CORRECTORS(V,v_end)
-
-
-
                 A_CORR(Ic)%CORR(0:1, ASYMP_TYPE_3)=A_CORR(Ic)%CORR(0:1, ASYMP_TYPE_3)-q(1:2)
 
-                v_end=C_ZERO
-                IF (Ic==IE_RR) v_end(0)=A_CORR(IE_RR)%A0
-                DO I=ASYMP_TYPE_0, ASYMP_TYPE_3
-                    DO J=0,3
-                        v_end=v_end+A_CORR(Ic)%CORR_SMALL(J, I)*V(1,I,J,:)
-                        v_end=v_end+A_CORR(Ic)%CORR(J, I)*V(1,I,J,:)
-                    ENDDO
-                ENDDO
-                PRINT*, Ic, v_end 
             ENDDO
         ENDASSOCIATE
     ENDFUNCTION

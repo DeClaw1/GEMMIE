@@ -118,6 +118,7 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
+
     FUNCTION GET_TRANSFORMATION_COEFFS(z1, z2, N, Ns) RESULT(C)  !z1=1-x2, z2=1-x1 \eqref{calc_C}
         INTEGER,INTENT(IN)::N, Ns
         REAL(DP),INTENT(IN)::z1,z2 
@@ -149,11 +150,11 @@ CONTAINS
         DO Jn=1,N 
             C(Jn, 0, 1)=PD2(2,Jn)/Jn
         ENDDO
-
+#ifdef calc_pow2
         DO Jn=2,N 
             C(Jn, 0, 2)=C(Jn-1,0,1)*(R_TWO*Jn-R_ONE)*(Jn-1)+C(Jn-2,0,2)
         ENDDO
-
+#endif
         IF (Ns==0) RETURN
 
         q=l2
@@ -165,7 +166,9 @@ CONTAINS
                 t2=R_ONE-R_ONE/Jn
                 t1=R_ONE/(R_ONE+(Js+R_ONE)/Jn)
                 C(Jn, Js, 1)=GET_NEXT_DER_POL(Jn,C(Jn-1,Js,0), C(Jn-2,Js,1))
+#ifdef calc_pow2
                 C(Jn, Js, 2)=(R_TWO*Jn-R_ONE)*C(Jn-1,Js,1)*(Jn-1)+C(Jn-2,Js,2)
+#endif
                 C(Jn, Js, 0)=(-t2*C(Jn-1,Js,1)+s2*C(Jn,Js,1)+l2*t3*C(Jn,Js-1,1))*t1
             ENDDO
             q=q*l2
@@ -281,7 +284,9 @@ CONTAINS
         REAL (DP), DIMENSION(SIZE(P,1)) :: X0, W0, Y
         REAL (DP) :: F( SIZE(P,1), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
         REAL (DP) :: F1( SIZE(P,1), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+#ifdef calc_pow2
         REAL (DP) :: F2( SIZE(P,1), ASYMP_TYPE_MIN : ASYMP_TYPE_MAX)
+#endif
         INTEGER :: I, Js, K
         CALL GET_GAUSS_WEIGHTS_NODES(X0, W0)
         Y=(y2+y1)/R_TWO-X0*(y2-y1)/R_TWO
@@ -290,11 +295,14 @@ CONTAINS
             DO I=0, SIZE(P,2)-1
                 DO K=ASYMP_TYPE_MIN, ASYMP_TYPE_MAX
                     F=CALCULATE_ALL_ASYMPS(Y,ss(Js))
-                    F1=CALCULATE_ALL_ASYMPS_DIFFS1(Y,ss(Js))
-                    F2=CALCULATE_ALL_ASYMPS_DIFFS2(Y,ss(Js))
                     A(Js,I,K,0)=DOT_PRODUCT(P(:, I),F(:,K))
+                    F1=CALCULATE_ALL_ASYMPS_DIFFS1(Y,ss(Js))
                     A(Js,I,K,1)=DOT_PRODUCT(P(:, I),F1(:,K))
+#ifdef calc_pow2
+                    F2=CALCULATE_ALL_ASYMPS_DIFFS2(Y,ss(Js))
                     A(Js,I,K,2)=DOT_PRODUCT(P(:, I),F2(:,K))
+#endif
+
                 ENDDO
             ENDDO
         ENDDO
