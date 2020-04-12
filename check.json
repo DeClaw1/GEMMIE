@@ -34,7 +34,7 @@
 
 
     "Model Radius":6371200,
-    "Periodsw":[300],
+    "Periods3":[300],
     "Periods3":[3600],
     "Periods3":[10800],
     "Periods":[86400],
@@ -45,15 +45,15 @@
     "Frequencies2":[1e-2],
 
     "Anomaly":{
-        "Globe": false,   
-        "Nphi"      : 180,
-        "Ntheta"    : 8,
+        "Globe": true,   
+        "Nphi"      : 360,
+        "Ntheta"    : 180,
         "Nr"        : 1,
         "dphi"      : 1,
         "dphi1"      : 1,
-        "Thetas1"        : [86 ,  87 ,  88 ,  89 ,  90 ,  91 ,  92 ,  93 ,  94],
-        "Thetas"        : [90 ,  91 ,  92 ,  93 ,  94 ,  95 ,  96 ,  97, 98 ],
-        "Thetas1"        : [1],
+        "Thetas2"        : [86 ,  87 ,  88 ,  89 ,  90 ,  91 ,  92 ,  93 ,  94],
+        "Thetas2"        : [90 ,  91 ,  92 ,  93 ,  94 ,  95 ,  96 ,  97, 98 ],
+        "Thetas"        : [1],
         "rdepths1"   :[  
             1000.000000000000000,
 		   2000.0	

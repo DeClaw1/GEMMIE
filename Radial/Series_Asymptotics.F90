@@ -315,7 +315,7 @@ CONTAINS
             
             CALL ZERIFY_CORRS(A_CORR)
 
-!            INCLUDE "include/Radial/Single/ASYMP_F_X2_INC.F90"
+            INCLUDE "include/Radial/Single/ASYMP_F_X2_INC.F90"
             Kt=iwm
             Kp=C_ONE/sigma
 

@@ -76,7 +76,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 #endif
 ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
