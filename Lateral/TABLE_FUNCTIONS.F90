@@ -203,18 +203,17 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES,  GR_TABLE, mpi)
+    SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES, Nr1, Nr2, GR_TABLE, mpi)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
+        INTEGER, INTENT(IN) :: Nr1, Nr2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        
         INTEGER, PARAMETER :: Ng_a=256
 
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y0,0:2)
-        INTEGER::I, J, Jfunc, Ir, II, Ip
+        INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha
         REAL (DP) :: C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2)
-        REAL(DP)  :: C0(0:MAX_ORDER_S, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
-        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0,0:2, MAXVAL(SERIES(:)%Nrr) , SIZE(SERIES))
+        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0,0:2, Nr1*Nr2 , SIZE(SERIES))
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         REAL(DP), ALLOCATABLE  :: s_set(:,:)
         
@@ -224,7 +223,8 @@ CONTAINS
                 N=>SERIES(1)%Nterms,&
                 Ns=>SIZE(SERIES)&
                 &)
-            CALL GET_S_DATA(SERIES, GR_TABLE, s_set)
+            Nalpha=GET_Nalpha(SERIES)
+
             PW=GET_P_WEIGHTS(Ng_a, MAX_ORDER_Y0)
             IF (ALLOCATED(GR_TABLE%TF)) DEALLOCATE(GR_TABLE%TF)
             ALLOCATE(GR_TABLE%TF(Ns))
@@ -254,14 +254,18 @@ CONTAINS
                 ENDDO
             ENDDO
                 
-            C0=R_ZERO
             B_CORR=C_ZERO
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, C_Y0, Sy)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N_int0(1), N_int0(2)
+
                 C_Y0=GET_TRANSFORMATION_COEFFS(Y0(I),Y0(I+1), N, MAX_ORDER_Y0)
 
-                CALL PREPARE_ALL_ASYMP_PARTS(PW, Y0(I:I+1), s_set, SERIES, C0, B_CORR)
+                IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN 
+                    CALL PREPARE_ALL_ASYMP_PARTS_PACKED(Nr1, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
+                ELSE
+                    CALL PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
+                ENDIF
 
 
                 DO Jfunc=1, Ns 
@@ -327,44 +331,18 @@ CONTAINS
        END ASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE GET_S_DATA( SERIES,  GR_TABLE,  s_set)
+    FUNCTION GET_Nalpha( SERIES) RESULT(Nalpha)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
-        REAL(DP), ALLOCATABLE, INTENT(OUT)  :: s_set(:,:)
-        INTEGER :: Nrr, I1, I2,l, Jfunc, Nr1, Nr2
-        ASSOCIATE(&
-                Ns=>SIZE(SERIES)&
-                &)
-            Nrr=MAXVAL(SERIES(:)%Nrr)
-            IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN
-                Nr1=SQRT_INT(Nrr)
-                IF (Nr1 < 0) THEN
-                    PRINT*, "SOMETHING GOES WRONG ...", "IN", __FILE__, "AT", __LINE__
-                    PRINT*, Nrr, Nr1 
-                    STOP 43
-                ENDIF
-                Nr2=Nr1
-            ELSEIF(GR_TABLE%TENSOR_TYPE==RC_EH_KERNEL) THEN
-                Nr1=Nrr
-                Nr2=1
-            ELSE
+        INTEGER :: Nalpha
+        INTEGER :: Irr
+
+        Nalpha=-1
+        DO Irr=1, SERIES(1)%Nrr
+            IF (ALLOCATED(SERIES(1)%A_CORR(Irr)%alpha)) THEN
+                Nalpha=MAX(Nalpha, SIZE(SERIES(1)%A_CORR(Irr)%alpha))
             ENDIF
-
-            ALLOCATE(s_set(Nr1, Nr2))
-
-            DO Jfunc=1, Ns
-                IF (SERIES(Jfunc)%Nrr==Nrr) THEN
-                    DO I2=1, Nr2
-                        DO I1=1, Nr1
-                            l=I1+Nr1*(I2-1)
-                            s_set(I1, I2)=SERIES(Jfunc)%A_corr(l)%s
-                        ENDDO
-                    ENDDO
-                    EXIT
-                ENDIF
-            ENDDO
-        ENDASSOCIATE
-    ENDSUBROUTINE
+        ENDDO 
+    ENDFUNCTION
 
     SUBROUTINE FINALIZE_TABLE_FUNCS(GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
@@ -403,57 +381,71 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_ALL_ASYMP_PARTS(P, Y, s,  SERIES, C, B_CORR) 
+    SUBROUTINE PREPARE_ALL_ASYMP_PARTS_PACKED(Nr, Nalpha, P, Y,  SERIES, B_CORR)
+        INTEGER, INTENT(IN) :: Nr, Nalpha 
         REAL(DP), INTENT(IN) :: P(:,:)
         REAL(DP), INTENT(IN) :: Y(2)
-        REAL(DP), INTENT(IN)  ::s(:,:)
-
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
-        REAL(DP),INTENT(OUT) :: C(0:MAX_ORDER_S, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
-        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, SIZE(s), SIZE(SERIES))
+        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr**2, SIZE(SERIES))
 
+        REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
 
         INTEGER :: Ir1, Ir2, Jfunc
-        INTEGER :: l
+        INTEGER :: l, lout
         B_CORR=C_ZERO
-        ASSOCIATE(Nr1=>SIZE(s,1), Nr2=>SIZE(s,2))
-            DO Ir2=1, Nr2
-                DO Ir1=1, Nr1
-                    CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P,Y(1), Y(2), s(Ir1,Ir2), C)
-!                    PRINT*, "====================="
-!                    PRINT*, Y(1), C(0,0,:,0)
-!                    PRINT*, Y(1), C(0,0,:,1)
-!                    PRINT*, Y(1), C(0,0,:,2)
-!                    PRINT*, "====================="
-                    DO Jfunc=1, SIZE(SERIES)
-                        IF (SERIES(Jfunc)%Nrr==(Nr1*Nr2)) THEN
-                            l=Ir1+Nr1*(Ir2-1)
-                            B_CORR(:,:, l, Jfunc)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
-                                SERIES(Jfunc)%A_CORR(l))
-                        ELSEIF (SERIES(Jfunc)%Nrr==(Nr2*(Nr2+1))/2 .AND. Ir1 <= Ir2) THEN
-                            l=Ir1+(Ir2*(Ir2-1))/2
-                            B_CORR(:,:, l, Jfunc)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
-                                SERIES(Jfunc)%A_CORR(l))
-                        ELSE
-                            PRINT*, "SOMETHING GOES WRONG ...", "IN", __FILE__, "AT", __LINE__
-                            PRINT*, SERIES(Jfunc)%Nrr, Nr1, Nr2
-                            STOP 43
-                        ENDIF
+        DO Ir2=1, Nr
+            DO Ir1=1, Ir2
+                l=Ir1+(Ir2*(Ir2-1))/2
+                lout=Ir1+Nr*(Ir2-1)
+                CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P, Y(1), Y(2), SERIES(IE_LP)%A_CORR(l)%alpha, C)
 
-!                        PRINT*, Y(1), Jfunc,  REAL(B_CORR(0,0,1,Jfunc)), AIMAG(B_CORR(0,0,1,Jfunc)), &
-!                            REAL(B_CORR(0,1,1,Jfunc)),  AIMAG(B_CORR(0,1,1,Jfunc)), &
-!                            REAL(B_CORR(0,2,1,Jfunc)),  AIMAG(B_CORR(0,2,1,Jfunc))
+                B_CORR(:,:, l, IE_LP)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                    SERIES(IE_LP)%A_CORR(l))
 
+                B_CORR(:,:, l, IE_LT)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                    SERIES(IE_LT)%A_CORR(l))
 
+                B_CORR(:,:, l, IE_RR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                    SERIES(IE_RR)%A_CORR(l))
 
-                    ENDDO
-                ENDDO
+                B_CORR(:,:, lout, IE_LR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                    SERIES(IE_LR)%A_CORR(lout))
+
+                lout=Ir2+Nr*(Ir1-1)
+
+                B_CORR(:,:, lout, IE_LR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                    SERIES(IE_LR)%A_CORR(lout))
             ENDDO
-        ENDASSOCIATE
+        ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha, P, Y,  SERIES, B_CORR)
+        INTEGER, INTENT(IN) :: Nr1, Nr2, Nalpha 
+        REAL(DP), INTENT(IN) :: P(:,:)
+        REAL(DP), INTENT(IN) :: Y(2)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
+        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr1*Nr2, SIZE(SERIES))
+
+        REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
+
+        INTEGER :: Ir1, Ir2, Jfunc
+        INTEGER :: l 
+        B_CORR=C_ZERO
+        DO Ir2=1, Nr2
+            DO Ir1=1, Nr1
+                l=Ir1+Nr1*(Ir2-1)
+                CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P,Y(1), Y(2), SERIES(1)%A_CORR(l)%alpha, C)
+                DO Jfunc=1,SIZE(SERIES)
+                    B_CORR(:,:, l, Jfunc)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                        SERIES(Jfunc)%A_CORR(l))
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+
     FUNCTION PREPARE_ASYMPOTIC_PART_FOR_FUNC(C, A_CORR) RESULT(RES)
-        REAL(DP) :: C(0:, 0:, ASYMP_TYPE_MIN:,0: )
+        REAL(DP) :: C(1:, 0:, ASYMP_TYPE_MIN:,0: )
         TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         COMPLEX(DP)::RES(0: MAX_ORDER_Y0,0:2 )
 
@@ -463,7 +455,7 @@ CONTAINS
         DO Ia=A_CORR%ASYMP_TYPE, ASYMP_TYPE_MAX
             DO K=0,2
                 DO J=0,  MAX_ORDER_Y0
-                    RES(J, K)=RES(J, K)+SUM(C(:, J, Ia, K)*A_CORR%CORR(:, Ia))
+                    RES(J, K)=RES(J, K)+SUM(C(1:SIZE(A_CORR%TERMS(:, Ia)), J, Ia, K)*A_CORR%TERMS(:, Ia))
                 ENDDO
             ENDDO
         ENDDO
@@ -562,8 +554,8 @@ CONTAINS
             CALL GET_SCALAR_GRAD_LOG(GR_TABLE, RC_H_RL)
         ENDSELECT
         DO I=1, N_Q_SWITCH
-           ! GR_TABLE%QUADRATURE_SWITCHES(I)=&
-           !     MAXVAL(GR_TABLE%QUADRATURE_SWITCHES(I-1:I))
+            GR_TABLE%QUADRATURE_SWITCHES(I)=&
+                MAXVAL(GR_TABLE%QUADRATURE_SWITCHES(I-1:I))
         ENDDO
     ENDSUBROUTINE
 
