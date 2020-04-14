@@ -183,19 +183,19 @@ CONTAINS
         COMPLEX(DP) :: S1, S2, S3, q
         COMPLEX(DP) :: F(SERIES(1)%Nterms)
         DO I=1, SIZE(SERIES)
-            q=-C_ONE
+            q=C_ONE
             S1=C_ZERO
             S2=C_ZERO
             F=C_ZERO
             DO J=1,SERIES(I)%Nterms
-                S1=S1+SERIES(I)%S(J,1)*q!*J*(J+R_ONE)/R_TWO
-                F(J)=q!*J*(J+R_ONE)/R_TWO
-                q=-q
+                S1=S1+SERIES(I)%S(J,1)*q*J*(J+R_ONE)/R_TWO
+                F(J)=J*(J+R_ONE)/R_TWO
+              !  q=-q
             ENDDO
-            q=-q
+            !q=-q
             DO J=SERIES(I)%Nterms, 1, -1
-                S2=S2+SERIES(I)%S(J,1)*q!*J*(J+R_ONE)/R_TWO
-                q=-q
+                S2=S2+SERIES(I)%S(J,1)*q*J*(J+R_ONE)/R_TWO
+             !   q=-q
             ENDDO
             S3=SUM(F*SERIES(I)%S(:,1))
             PRINT*, I, S1, S2, S3
@@ -225,6 +225,7 @@ CONTAINS
                 &)
             Nalpha=GET_Nalpha(SERIES)
 
+
             PW=GET_P_WEIGHTS(Ng_a, MAX_ORDER_Y0)
             IF (ALLOCATED(GR_TABLE%TF)) DEALLOCATE(GR_TABLE%TF)
             ALLOCATE(GR_TABLE%TF(Ns))
@@ -253,20 +254,18 @@ CONTAINS
                     GR_TABLE%TF(Jfunc)%CORR_MULT(Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
                 ENDDO
             ENDDO
-                
             B_CORR=C_ZERO
+            
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, C_Y0, Sy)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N_int0(1), N_int0(2)
 
                 C_Y0=GET_TRANSFORMATION_COEFFS(Y0(I),Y0(I+1), N, MAX_ORDER_Y0)
-
                 IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN 
                     CALL PREPARE_ALL_ASYMP_PARTS_PACKED(Nr1, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
                 ELSE
                     CALL PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
                 ENDIF
-
 
                 DO Jfunc=1, Ns 
                     DO Ir=1, SERIES(J)%Nrr
@@ -274,13 +273,11 @@ CONTAINS
                         DO Ip=0,1
                             DO J=0, MAX_ORDER_Y0
                                 Sy(J,Ip)=B_CORR(J,Ip,Ir, Jfunc)
-                                !DO II=N,1,-1
                                 DO II=1,N
                                     Sy(J,Ip)=Sy(J,Ip)+SERIES(Jfunc)%S(II,Ir)*C_Y0(II,J,Ip)
                                 ENDDO
                             ENDDO
                         ENDDO
-
 
 
 
@@ -293,7 +290,6 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-            
             CALL GATHER_TABLES(GR_TABLE, mpi)
 
 
@@ -390,13 +386,15 @@ CONTAINS
 
         REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
 
-        INTEGER :: Ir1, Ir2, Jfunc
+        INTEGER :: Ir1, Ir2
         INTEGER :: l, lout
         B_CORR=C_ZERO
+        C=R_ZERO
         DO Ir2=1, Nr
             DO Ir1=1, Ir2
                 l=Ir1+(Ir2*(Ir2-1))/2
                 lout=Ir1+Nr*(Ir2-1)
+                IF (.NOT. ALLOCATED(SERIES(1)%A_CORR(l)%alpha)) CYCLE
                 CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P, Y(1), Y(2), SERIES(IE_LP)%A_CORR(l)%alpha, C)
 
                 B_CORR(:,:, l, IE_LP)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
@@ -431,11 +429,14 @@ CONTAINS
         INTEGER :: Ir1, Ir2, Jfunc
         INTEGER :: l 
         B_CORR=C_ZERO
+        C=R_ZERO
         DO Ir2=1, Nr2
             DO Ir1=1, Nr1
                 l=Ir1+Nr1*(Ir2-1)
+                IF (.NOT. ALLOCATED(SERIES(1)%A_CORR(l)%alpha)) CYCLE
                 CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P,Y(1), Y(2), SERIES(1)%A_CORR(l)%alpha, C)
                 DO Jfunc=1,SIZE(SERIES)
+
                     B_CORR(:,:, l, Jfunc)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
                         SERIES(Jfunc)%A_CORR(l))
                 ENDDO

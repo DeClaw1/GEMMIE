@@ -33,9 +33,11 @@ CONTAINS
             INT_MATCH=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
             INT_MATCH=INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N) +INT_MATCH
             A_CORR=ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer)
+
             DO I=IE_LP, IE_RR
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I), N, INT_MATCH(:,I)) 
             ENDDO
+
             Ir1=(Ir_sr*(Ir_sr+1))/2
             Ir2=Ir_sr**2
             SERIES(IE_LP)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LP)

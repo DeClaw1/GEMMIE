@@ -226,7 +226,7 @@ CONTAINS
             
             IF (rad_op%Layers(I_s)%I_bkg <= L_obs) THEN
                 IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
-                    A_CORR=ASYMPTOTTICS_FX2(bkg, rad_op%Layers(I_s))
+                    A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_s), AT_LAYER_TOP)
                 ENDIF
                 DO I=N(1), N(2)
                     TMP(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))

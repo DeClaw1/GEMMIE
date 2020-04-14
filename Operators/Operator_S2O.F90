@@ -41,7 +41,7 @@ MODULE  S2O_OPERATOR_MODULE
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
-    !#define dump_series
+!#define dump_series
 
     SUBROUTINE PREPARE_OPERATOR_S2O(bkg, anomaly, cpt,  comm, thetas_obs, r_obs, S2O_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
@@ -71,6 +71,7 @@ CONTAINS
         S2O_OP%Nr_src=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
         S2O_OP%IE_OP%TENSOR_TYPE=RC_EH_KERNEL
         S2O_OP%IE_OP%TN_rr=17*S2O_OP%Nr_src
+        
 
         IF (ALLOCATED(S2O_OP%theta_r)) DEALLOCATE(S2O_OP%theta_r)
         ALLOCATE(S2O_OP%theta_r(SIZE(thetas_obs)))
@@ -88,9 +89,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-#define dump_scalar
-    !#define no_singl
-    !#define use_funcs
+!#define dump_scalar
     SUBROUTINE CALCULATE_S2O(freq, S2O_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
@@ -111,6 +110,8 @@ CONTAINS
                     Domain%GLOBE,  mpi, BKG)
             ENDIF
 
+            CALL SET_MODEL_RADIUS(bkg)
+
             CALL SET_FREQUENCY(freq, bkg)
 
             CALL VALIDATE_FOR_INTEGRATION(S2O_OP%L_src, bkg)
@@ -130,14 +131,16 @@ CONTAINS
             DO Ir_s=1, L
                 CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s,&
                     S2O_OP%L_obs,  N_sc_loc, SERIES)
-#ifdef dump_series
-                CALL DUMP_SERIES_S2O_1(S2O_OP)
-#endif
 
             ENDDO
 
             CALL GATHER_SERIES(IE_OP)
             CALL LOGGER("SERIES WERE OBTAINED")
+#ifdef dump_series
+                CALL DUMP_SERIES_S2O_1(S2O_OP)
+#endif
+            
+
             CALL SERIES_TO_TABLE_FUNC(S2O_OP%IE_OP%SERIES, L, 1, S2O_OP%IE_OP%GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(S2O_OP)
 

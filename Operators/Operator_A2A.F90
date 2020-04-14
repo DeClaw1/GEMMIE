@@ -76,7 +76,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 #endif
 ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -104,7 +104,6 @@ ENDSUBROUTINE
             ENDIF
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
-            
 
 
             DO Ir_s=1, Anomaly%Nr
@@ -119,9 +118,6 @@ ENDSUBROUTINE
             DO Ir_s=1, Anomaly%Nr
                 CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, IE_OP%rad_op%Layers(Ir_s),&
                     N_sc_loc,Ir_s, A2A_OP%IE_OP%SERIES)
-#ifdef dump_series
-                CALL DUMP_SERIES_A2A_1(A2A_OP)
-#endif
         
 #ifdef many_layers
                 CALCULATE FIELD AT BOUNDRAIES (Ir_s)
@@ -134,10 +130,12 @@ ENDSUBROUTINE
                 ENDDO
 #endif
             ENDDO
-
+ 
             CALL GATHER_SERIES(A2A_OP%IE_OP)
             CALL LOGGER("SERIES WERE OBTAINED")
-
+#ifdef dump_series
+                CALL DUMP_SERIES_A2A_1(A2A_OP)
+#endif
 !            CALL TEST_SERIES(A2A_OP%IE_OP%SERIES)
 
 !            CALL FINALIZE_GEMMIE()

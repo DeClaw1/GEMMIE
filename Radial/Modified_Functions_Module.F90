@@ -9,7 +9,17 @@ MODULE  MODIFIED_FUNCTIONS_MODULE
         MODULE PROCEDURE DEG2RAD_REAL
     ENDINTERFACE
 
-    PUBLIC :: EXP_Z
+    INTERFACE EXP_Z
+        MODULE PROCEDURE EXP_Z_CMPLX
+        MODULE PROCEDURE EXP_Z_REAL
+    ENDINTERFACE
+
+    INTERFACE LOG_SHIFTED
+        MODULE PROCEDURE LOG_SHIFTED_REAL
+        MODULE PROCEDURE LOG_SHIFTED_CMPLX
+    ENDINTERFACE
+
+    PUBLIC :: EXP_Z, LOG_SHIFTED
     PUBLIC :: DEG2RAD
     PUBLIC :: RAD2DEG
 CONTAINS
@@ -34,7 +44,7 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    ELEMENTAL FUNCTION LOG_SHIFTED(z) RESULT(RES) !log(1+z)
+    ELEMENTAL FUNCTION LOG_SHIFTED_CMPLX(z) RESULT(RES) !log(1+z)
         COMPLEX(DP),INTENT(IN)::z
         COMPLEX(DP)::RES
         INTEGER::I
@@ -54,22 +64,50 @@ CONTAINS
             RES=R
         ENDIF
     ENDFUNCTION
-#define DEBUG
-    ELEMENTAL FUNCTION EXP_Z(z) RESULT(RES)
+
+    ELEMENTAL FUNCTION LOG_SHIFTED_REAL(z) RESULT(RES) !log(1+z)
+        REAL(DP),INTENT(IN)::z
+        REAL(DP)::RES
+        INTEGER::I
+        REAL(DP)::A,R
+        IF (ABS(z)>0.5_DP) THEN
+            RES=LOG(R_ONE+z)
+        ELSE
+            A=z
+            R=R_ZERO
+            I=1
+            DO 
+                R=R+A/I
+                A=-z*A
+                IF ( ABS(A/R)<ACCURACY/R_TWO) EXIT
+                I=I+1
+            ENDDO
+            RES=R
+        ENDIF
+    ENDFUNCTION
+    
+    ELEMENTAL FUNCTION EXP_Z_CMPLX(z) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z
         COMPLEX(DP)::RES
-#ifndef DEBUG
-        RES=EXP(z)
-#else
-        IF ((REAL(z)<EXP_ARG_LIMIT) .AND.(REAL(z)>-EXP_ARG_LIMIT)) THEN
+        IF ((REAL(z, DP)<EXP_ARG_LIMIT) .AND.(REAL(z, DP)>-EXP_ARG_LIMIT)) THEN
             RES=EXP(z)
-        ELSEIF (REAL(z)<=-EXP_ARG_LIMIT) THEN
+        ELSEIF (REAL(z, DP)<=-EXP_ARG_LIMIT) THEN
             RES=C_ZERO
         ELSE
             RES=UNDEFINED
-            !            STOP
         ENDIF
-#endif
+    ENDFUNCTION
+
+    ELEMENTAL FUNCTION EXP_Z_REAL(z) RESULT(RES)
+        REAL(DP),INTENT(IN)::z
+        REAL(DP)::RES
+        IF (z<EXP_ARG_LIMIT .AND. z>-EXP_ARG_LIMIT) THEN
+            RES=EXP(z)
+        ELSEIF (z<=-EXP_ARG_LIMIT) THEN
+            RES=C_ZERO
+        ELSE
+            RES=D_NAN
+        ENDIF
     ENDFUNCTION
 
     ELEMENTAL FUNCTION RAD2DEG(X) RESULT(RES)
