@@ -29,7 +29,6 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     INTEGER, PARAMETER :: SRC_TYPES(3)=[SRC_TYPE_0_1, SRC_TYPE_0_0, SRC_TYPE_1_1]
 !--------------------------------------------------------------------------------------------!
 
-
     INTEGER, PUBLIC, PARAMETER :: IE_LP_SRC=SRC_TYPE_1_1
     INTEGER, PUBLIC, PARAMETER :: IE_LT_SRC=SRC_TYPE_0_1
     INTEGER, PUBLIC, PARAMETER :: IE_LR_SRC=SRC_TYPE_0_0
@@ -40,7 +39,6 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     INTEGER, PUBLIC, PARAMETER :: IE_LR_RECV=SRC_TYPE_1_1
     INTEGER, PUBLIC, PARAMETER :: IE_RR_RECV=SRC_TYPE_0_0
     INTEGER, PUBLIC, PARAMETER :: IE_RR_RECV_MATCH=SRC_TYPE_2_0_M
-
 
     INTEGER, PARAMETER :: RC_E_LP_SRC(2)=[DER_1,  P_mod]
     INTEGER, PARAMETER :: RC_E_LT_SRC(2)=[FUNC_1, T_mod]
@@ -344,14 +342,9 @@ CONTAINS
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
             r3=r**3
             DO I=T_mod, P_mod
-                DO J=FUNC_1, FUNC_2
-                    RES(J, I) = GET_SRC_INTEGRAL_NORMALIZED_TOP_1(A, HJ2, Dj1, Dj2,&
-                        &Dh1, Dh2, kappa_j,  W,   b_bkg(I),&
-                        &s, SRC_POWS(J), SRC_TYPES(J))*r3
-                ENDDO
-                RES(DER_1, I) = GET_SRC_INTEGRAL_NORMALIZED_TOP_2(A, HJ2, Dj1, Dj2,&
-                    &Dh1, Dh2, kappa_j,  W,   b_bkg(I),&
-                    &s, SRC_POWS(DER_1), SRC_TYPES(DER_1))*r3
+
+                RES(:,I)=GET_SRC_PROXIES_FOR_UPPER_RECVS(A, HJ2, DJ1, DJ2, &
+                    Dh1, Dh2, kappa_j, W, b_bkg(I), s)*r3
             ENDDO 
         ENDASSOCIATE
     ENDFUNCTION
@@ -401,17 +394,16 @@ CONTAINS
         ENDASSOCIATE
     ENDFUNCTION
 
-     FUNCTION GET_SRC_INTEGRAL_NORMALIZED_TOP_1(A,  HJ2, Dj1, Dj2,&
-            &Dh1, Dh2, kappa_j,  W,  b_bkg, s, L_s,  I_s) RESULT(RES) !\eqref{F_X2}
+
+    FUNCTION GET_SRC_PROXIES_FOR_UPPER_RECVS(A,  HJ2, Dj1, Dj2,&
+            &Dh1, Dh2, kappa_j,  W,  b_bkg, s) RESULT(RES) 
         COMPLEX(DP), INTENT(IN)::A(4, 3)
         COMPLEX(DP), INTENT(IN):: HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
         COMPLEX(DP), INTENT(IN) ::   b_bkg
         REAL(DP), INTENT(IN)::s
-        INTEGER, INTENT(IN)::L_s,  I_s
-        COMPLEX(DP)::RES
+        COMPLEX(DP)::RES(FUNC_1:DER_1)
 
-        COMPLEX(DP) :: Q
-        COMPLEX(DP) :: b, W0, D1, D2
+        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1, Wb1, Wb,Q, b1, bjh1
         REAL(DP)::s1
         INTEGER, PARAMETER :: FUNC_X1=1
         INTEGER, PARAMETER :: FUNC_X2=2
@@ -419,35 +411,68 @@ CONTAINS
         INTEGER, PARAMETER :: DER_X2=4
         s1=R_ONE-s
 
-        W0=MULT_OR_ZERO(W,b_bkg)
-        CALL ZEROISE_WRT_ONE(R_ONE,W0)
-        Q= (W0+C_ONE)
-        b=b_bkg
-        CALL ZEROISE_WRT_ONE(R_ONE,b)
-        D1=Dj1/Dh1
-        D2=Dj2/Dh2
-        RES = C_ZERO
-        RES = RES-(C_ONE*MULT_OR_ZERO(A(FUNC_X1,I_s),kappa_j)*(b+C_ONE)*s1**(L_s+2))/Q
-        RES = RES+A(FUNC_X2,I_s)
-        W0=MULT_OR_ZERO(W,b_bkg)
-        CALL ZEROISE_WRT_ONE(ABS(D2),W0)
-        b=b_bkg
-        CALL ZEROISE_WRT_ONE(ABS(D1),b)
-        RES = RES-(C_ONE*MULT_OR_ZERO(A(DER_X1,I_s), kappa_j)*Dh1*(b+D1)*s1**(L_s+2))/Q
-        RES = (A(DER_X2,I_s)*Dh2*(W0+D2))/Q+RES
+        DJH1=Dj1/Dh1
+        DJH2=Dj2/Dh2
+
+        DD1=(Dj1+C_ONE)/(Dh1+C_ONE)
+        DD2=(Dj2+C_ONE)/(Dh2+C_ONE)
+
+
+
+        Wb=MULT_OR_ZERO(W,b_bkg)
+        Wb1=Wb
+        CALL ZEROISE_WRT_ONE(R_ONE,Wb1)
+        Wb1 = Wb1+C_ONE
+        b1=b_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,b1)
+        b1=b1+C_ONE
+
+        bjh1=b_bkg
+        CALL ZEROISE_WRT_ONE(REAL(DJH1, DP),bjh1)
+        bjh1=bjh1+DJH1
+
+        RES(FUNC_1) = C_ZERO
+        RES(FUNC_1) = RES(FUNC_1)-MULT_OR_ZERO(A(FUNC_X1,SRC_TYPE_0_1),kappa_j)*&
+            b1*s1**3/Wb1
+        RES(FUNC_1) = A(FUNC_X2,SRC_TYPE_0_1)+RES(FUNC_1)
+        RES(FUNC_1) = RES(FUNC_1)-(A(DER_X1,SRC_TYPE_0_1)&
+            &*Dh1*MULT_OR_ZERO((bjh1),kappa_j)*s1**3)/Wb1
+        RES(FUNC_1) = (A(DER_X2,SRC_TYPE_0_1)*Dh2*(Wb+DJH2))/Wb1&
+            &+RES(FUNC_1)
+
+        RES(FUNC_2) = C_ZERO
+
+        RES(FUNC_2) = RES(FUNC_2)-MULT_OR_ZERO(A(FUNC_X1,SRC_TYPE_0_0),kappa_j)*&
+            &b1*s1**2/Wb1
+
+        RES(FUNC_2) = A(FUNC_X2,SRC_TYPE_0_0)+RES(FUNC_2)
+        RES(FUNC_2) = RES(FUNC_2)-(A(DER_X1,SRC_TYPE_0_0)&
+            &*Dh1*MULT_OR_ZERO(bjh1, kappa_j)*s1**2)/Wb1
+        RES(FUNC_2) = (A(DER_X2,SRC_TYPE_0_0)*Dh2*(Wb+DJH2))/Wb1&
+            &+RES(FUNC_2)
+
+        Q=C_ONE/(MULT_OR_ZERO(Dh2, Wb)+Wb1+DJH2*Dh2)
+
+        RES(DER_1) = C_ZERO
+        RES(DER_1) = RES(DER_1)-MULT_OR_ZERO(A(FUNC_X1,SRC_TYPE_1_1),MULT_OR_ZERO(Q,kappa_j))*&
+            &b1*s1**2
+        RES(DER_1) = MULT_OR_ZERO(A(FUNC_X2,SRC_TYPE_1_1),Q)*Wb1+RES(DER_1)
+
+        RES(DER_1) = RES(DER_1)-MULT_OR_ZERO(MULT_OR_ZERO(A(DER_X1,SRC_TYPE_1_1), Dh1),&
+            MULT_OR_ZERO( kappa_j, Q))*bjh1*s1**2
+
+        RES(DER_1) = (A(DER_X2,SRC_TYPE_1_1)*Dh2*(Wb+DJH2))*Q+RES(DER_1)
     END FUNCTION
 
-    FUNCTION GET_SRC_INTEGRAL_NORMALIZED_TOP_2(A,  HJ2, Dj1, Dj2,&
-            &Dh1, Dh2, kappa_j,  W,  b_bkg, s, L_s,  I_s) RESULT(RES) !\eqref{F_X2}
+    FUNCTION GET_SRC_PROXIES_FOR_BELOW_RECVS(A,  HJ2, Dj1, Dj2,&
+            &Dh1, Dh2, kappa_h,  W,  a_bkg, s) RESULT(RES) 
         COMPLEX(DP), INTENT(IN)::A(4, 3)
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
-        COMPLEX(DP), INTENT(IN) ::   b_bkg
+        COMPLEX(DP), INTENT(IN):: HJ2, Dj1, Dj2, Dh1, Dh2, kappa_h,  W
+        COMPLEX(DP), INTENT(IN) ::   a_bkg
         REAL(DP), INTENT(IN)::s
-        INTEGER, INTENT(IN)::L_s,  I_s
-        COMPLEX(DP)::RES
+        COMPLEX(DP)::RES(FUNC_1:DER_1)
 
-        COMPLEX(DP) :: Q
-        COMPLEX(DP) :: b, W0, D1, D2, DD
+        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1, Wa1, Wa, Q, a1, ajh1
         REAL(DP)::s1
         INTEGER, PARAMETER :: FUNC_X1=1
         INTEGER, PARAMETER :: FUNC_X2=2
@@ -455,77 +480,56 @@ CONTAINS
         INTEGER, PARAMETER :: DER_X2=4
         s1=R_ONE-s
 
-        D1=Dj1/Dh1
-        D2=Dj2/Dh2
-        DD=(DJ2+C_ONE)/(DH2+C_ONE)
+        DJH1=Dj1/Dh1
+        DJH2=Dj2/Dh2
 
-        W0=MULT_OR_ZERO(W,b_bkg)
-        CALL ZEROISE_WRT_ONE(ABS(DD), W0)
-        b=b_bkg
-        CALL ZEROISE_WRT_ONE(R_ONE,b)
+        DD1=(Dj1+C_ONE)/(Dh1+C_ONE)
+        DD2=(Dj2+C_ONE)/(Dh2+C_ONE)
 
-        Q=C_ONE/((DH2+C_ONE)*(W0+DD))
 
-        W0=MULT_OR_ZERO(W,b_bkg)
-        CALL ZEROISE_WRT_ONE(R_ONE, W0)
 
-        RES = C_ZERO
-        RES = RES-(C_ONE*A(FUNC_X1,I_s)*(b+C_ONE)*MULT_OR_ZERO(kappa_j, Q)*s1**(L_s+2))
-        RES = (A(FUNC_X2,I_s)*(W0+C_ONE))*Q+RES
-        
-        W0=MULT_OR_ZERO(W,b_bkg)
-        CALL ZEROISE_WRT_ONE(ABS(D2),W0)
-        b=b_bkg
-        CALL ZEROISE_WRT_ONE(ABS(D1),b)
-        RES = RES-(C_ONE*A(DER_X1,I_s)*Dh1*(b+D1)*MULT_OR_ZERO(kappa_j, Q)*s1**(L_s+2))
-        RES = (A(DER_X2,I_s)*Dh2*(W0+D2))*Q+RES
+        Wa=MULT_OR_ZERO(W,a_bkg)
+        Wa1=Wa
+        CALL ZEROISE_WRT_ONE(R_ONE,Wa1)
+        Wa1 = Wa1+C_ONE
+        a1=a_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,a1)
+        a1=a1+C_ONE
+
+        ajh1=a_bkg
+        CALL ZEROISE_WRT_ONE(REAL(DJH1, DP),ajh1)
+        ajh1=ajh1+DJH1
+
+        RES(FUNC_1) = C_ZERO
+        RES(FUNC_1) = RES(FUNC_1)-A(FUNC_X1,SRC_TYPE_0_1)*s1**3
+        RES(FUNC_1) = MULT_OR_ZERO(A(FUNC_X2,SRC_TYPE_0_1), kappa_h)*a1/Wa1&
+            &+RES(FUNC_1)
+        RES(FUNC_1) = RES(FUNC_1)-(A(DER_X1,SRC_TYPE_0_1)*Dh1&
+            &*(DJH1*Wa+R_ONE)*s1**3)/Wa1
+        RES(FUNC_1) = (MULT_OR_ZERO(A(DER_X2,SRC_TYPE_0_1), kappa_h)&
+            *Dh2*(DJH2*a_bkg+R_ONE))/Wa1+RES(FUNC_1)
+
+        RES(FUNC_2) = C_ZERO
+        RES(FUNC_2) = RES(FUNC_2)-A(FUNC_X1,SRC_TYPE_0_0)*s1**3
+        RES(FUNC_2) = (MULT_OR_ZERO(A(FUNC_X2,SRC_TYPE_0_0), kappa_h)*a1*s1)/Wa1&
+            &+RES(FUNC_2)
+        RES(FUNC_2) = RES(FUNC_2)-(A(DER_X1,SRC_TYPE_0_0)*Dh1&
+            &*(DJH1*Wa+C_ONE)*s1**3)/Wa1
+        RES(FUNC_2) = (MULT_OR_ZERO(A(DER_X2,SRC_TYPE_0_0), kappa_h)*Dh2*&
+            (DJH2*a_bkg+C_ONE)*kappa_h*s1)/Wa1+RES(FUNC_2)
+
+        Q=C_ONE/(DJH1*Dh1*Wa+Wa1+Dh1)
+
+        RES(DER_1) = C_ZERO
+        RES(DER_1) = RES(DER_1)-(A(FUNC_X1,SRC_TYPE_1_1)*Wa1&
+            &*s1**3)*Q
+        RES(DER_1) =MULT_OR_ZERO(A(FUNC_X2,SRC_TYPE_1_1), MULT_OR_ZERO(Q, kappa_h))*&
+            a1*kappa_h*s1+RES(DER_1)
+        RES(DER_1) = RES(DER_1)-A(DER_X1,SRC_TYPE_1_1)*Dh1*&
+            (DJH1*Wa+C_ONE)*s1**3*Q
+        RES(DER_1) =MULT_OR_ZERO(A(DER_X2,SRC_TYPE_1_1),Dh2)*&
+            MULT_OR_ZERO(Q,kappa_h)*&
+            (DJH2*a_bkg+C_ONE)*s1+RES(DER_1)
+
     END FUNCTION
-
-
-    PURE FUNCTION GET_FIELDS_AT_SRC_TOP(A,  HJ2, Dj1, Dj2,&
-            &Dh1, Dh2, kappa_j,  W,  a_bkg, b_bkg, s, L_s,  I_s) RESULT(RES) !\eqref{F_X2}
-        COMPLEX(DP), INTENT(IN)::A(4, 3)
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
-        COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
-        REAL(DP), INTENT(IN)::s
-        INTEGER, INTENT(IN)::L_s,  I_s
-        COMPLEX(DP)::RES
-        REAL(DP)::s1
-        INTEGER, PARAMETER :: FUNC_X1=1
-        INTEGER, PARAMETER :: FUNC_X2=2
-        INTEGER, PARAMETER :: DER_X1=3
-        INTEGER, PARAMETER :: DER_X2=4
-        s1=R_ONE-s
-        !\eqref{F_X2}
-        RES = C_ZERO
-        RES = RES-C_ONE*A(FUNC_X1,I_s)*HJ2*(a_bkg+C_ONE)*(b_bkg+C_ONE)*kappa_j*s1**(L_s+2)
-        RES = A(FUNC_X2,I_s)*HJ2*(a_bkg+C_ONE)*(W*b_bkg+C_ONE)+RES
-        RES = RES-C_ONE*A(DER_X1,I_s)*HJ2*(a_bkg+C_ONE)&
-            &*(Dh1*b_bkg+Dj1)*kappa_j*s1**(L_s+2)
-        RES = A(DER_X2,I_s)*HJ2*(a_bkg+C_ONE)*(Dh2*W*b_bkg+Dj2)+RES
-    END FUNCTION
-
-    PURE FUNCTION GET_FIELDS_AT_SRC_BOTTOM(A, HJ1,  Dj1, Dj2,& 
-            &Dh1, Dh2, kappa_h,  W,  a_bkg, b_bkg, s, L_s,  I_s) RESULT(RES) !\eqref{F_X1}
-        COMPLEX(DP), INTENT(IN)::A(4, 5)
-        COMPLEX(DP), INTENT(IN)::HJ1,  Dj1, Dj2, Dh1, Dh2, kappa_h,  W
-        COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
-        REAL(DP), INTENT(IN)::s
-        INTEGER, INTENT(IN)::L_s, I_s
-        COMPLEX(DP)::RES
-        REAL(DP)::s1
-        INTEGER, PARAMETER :: FUNC_X1=1
-        INTEGER, PARAMETER :: FUNC_X2=2
-        INTEGER, PARAMETER :: DER_X1=3
-        INTEGER, PARAMETER :: DER_X2=4
-        s1=R_ONE-s
-        !\eqref{F_X1}
-        RES = C_ZERO
-        RES = RES-C_ONE*A(FUNC_X1,I_s)*HJ1*(W*a_bkg+C_ONE)*(b_bkg+C_ONE)*s1**(L_s+2)
-        RES = A(FUNC_X2,I_s)*HJ1*(a_bkg+C_ONE)*(b_bkg+C_ONE)*kappa_h+RES
-        RES = RES-C_ONE*A(DER_X1,I_s)*HJ1*(Dj1*W*a_bkg+Dh1)&
-            &*(b_bkg+C_ONE)*s1**(L_s+2)
-        RES = A(DER_X2,I_s)*HJ1*(Dj2*a_bkg+Dh2)*(b_bkg+C_ONE)*kappa_h+RES
-    END FUNCTION
-
 END MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE

@@ -103,12 +103,10 @@ CONTAINS
             RETURN
 
         CASE(ASYMP_TYPE_P1:ASYMP_TYPE_MAX)
-            alpha_1(1:)=R_ONE-A_CORR%alpha(1:)
+            alpha_1=R_ONE-A_CORR%alpha
 
-            alpha_n1(1:)=EXP_Z(LOG_SHIFTED(-A_CORR%alpha(1:))*N_loc(1))
+            alpha_n1=EXP_Z(LOG_SHIFTED(-A_CORR%alpha)*N_loc(1))
 
-            alpha_1(0)=R_ONE
-            alpha_n1(0)=R_ONE
             DO I=N_loc(1), K
                 A=C_ZERO
                 DO Ia=ASYMP_TYPE_MAX, A_CORR%ASYMP_TYPE, -1
@@ -117,10 +115,10 @@ CONTAINS
                         A0=A0/(I+I1)
                     ENDDO
                     B=MULT_OR_ZERO(alpha_n1, C(:, Ia))
-                    A=A+A0*SUM(B)
+                    A=A+MULT_OR_ZERO(A0,SUM(B))
                 ENDDO
                 SC_SERIES(I)=SC_SERIES(I)-A
-                alpha_n1(1:)=MULT_OR_ZERO(alpha_n1(1:), alpha_1(1:))
+                alpha_n1=MULT_OR_ZERO(alpha_n1, alpha_1)
             ENDDO
 
         CASE DEFAULT

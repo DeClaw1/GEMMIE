@@ -14,6 +14,7 @@ RES(RC_E_RL) = (1.E+0_DP&
 RES(RC_E_RR) = (1.E+0_DP&
 	&*HJ2*NRM*K_bkg(P_mod)*(a_bkg(P_mod)+1.E+0_DP)*(MULT_OR_ZERO(b_bkg(P_mod),W)&
 	&+1.E+0_DP)*n*(n+1.E+0_DP))/r**3
+
 RES(RC_H_LP) = (1.E+0_DP&
 	&*HJ2*NRM*K_bkg(P_mod)*(a_bkg(P_mod)+1.E&
 	&+0_DP)*(1.E+0_DP*DH2*MULT_OR_ZERO(b_bkg(P_mod),W)+MULT_OR_ZERO(b_bkg(P_mod),W)+DJ2+1.E+0_DP))/(n*(n+1.E+0_DP)*r**2)

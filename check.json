@@ -11,7 +11,7 @@
 
     "Computational Parameters":[
         {
-            "N" : 20000,
+            "N" : 600000,
             "Switch":0.5,
             "Nr":[8, 8, 4, 4, 2],
             "Ns":[32, 16, 8, 4, 2]

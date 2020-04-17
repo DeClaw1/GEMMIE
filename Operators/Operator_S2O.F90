@@ -89,7 +89,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
     SUBROUTINE CALCULATE_S2O(freq, S2O_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP

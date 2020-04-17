@@ -72,6 +72,8 @@ CONTAINS
         REAL(DP)::A,R
         IF (ABS(z)>0.5_DP) THEN
             RES=LOG(R_ONE+z)
+        ELSEIF (ABS(z) <TINY(z)) THEN
+            RES=R_ZERO
         ELSE
             A=z
             R=R_ZERO
@@ -101,6 +103,10 @@ CONTAINS
     ELEMENTAL FUNCTION EXP_Z_REAL(z) RESULT(RES)
         REAL(DP),INTENT(IN)::z
         REAL(DP)::RES
+        IF (ABS(z) <TINY(z)) THEN
+            RES=R_ONE
+            RETURN
+        ENDIF
         IF (z<EXP_ARG_LIMIT .AND. z>-EXP_ARG_LIMIT) THEN
             RES=EXP(z)
         ELSEIF (z<=-EXP_ARG_LIMIT) THEN
