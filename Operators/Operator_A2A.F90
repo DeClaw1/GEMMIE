@@ -82,13 +82,14 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
-        INTEGER:: Ir_s !, Ir_r
-        INTEGER::N_sc_loc(2)
+        INTEGER:: Ir_s , Ir_r, I
+        COMPLEX(DP) :: Src_proxy_top(3,2, A2A_OP%IE_OP%Nterms_loc(1):A2A_OP%IE_OP%Nterms_loc(2))
+        COMPLEX(DP) :: Src_proxy_bot(3,2, A2A_OP%IE_OP%Nterms_loc(1):A2A_OP%IE_OP%Nterms_loc(2))
 
         ASSOCIATE(bkg=>A2A_OP%IE_OP%bkg, Anomaly=>A2A_OP%IE_OP%Domain,&
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
-                SERIES=>A2A_OP%IE_OP%SERIES)
+                SERIES=>A2A_OP%IE_OP%SERIES, N_sc_loc=>A2A_OP%IE_OP%Nterms_loc)
             IF (PRESENT(siga)) THEN
                 CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
             ENDIF
@@ -112,25 +113,9 @@ ENDSUBROUTINE
             ENDDO
 
             CALL LOGGER("SERIES CALCULATION STARTED")
-            N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
             CALL ALLOCATE_SERIES_A2A(A2A_OP)
-            
-            DO Ir_s=1, Anomaly%Nr
-                CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, IE_OP%rad_op%Layers(Ir_s),&
-                    N_sc_loc,Ir_s, A2A_OP%IE_OP%SERIES)
-        
-#ifdef many_layers
-                CALCULATE FIELD AT BOUNDRAIES (Ir_s)
-                DO Ir_r=1, Ir_s
-                    CALCULATE SERIES
-                ENDDO
-
-                DO Ir_r=Ir_s+1, Anomaly%Nr
-                    CALCULATE SERIES
-                ENDDO
-#endif
-            ENDDO
- 
+           
+            CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, N_sc_loc, A2A_OP%IE_OP%SERIES) 
             CALL GATHER_SERIES(A2A_OP%IE_OP)
             CALL LOGGER("SERIES WERE OBTAINED")
 #ifdef dump_series
@@ -211,6 +196,7 @@ ENDSUBROUTINE
                 SERIES=>A2A_OP%IE_OP%SERIES,  Nr=>A2A_OP%IE_OP%Domain%Nr)
             Nr1=(Nr*(Nr+1))/2
             Nr2=Nr**2
+            PRINT*, NR, Nr1, Nr2
             ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR))
             
             CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_LP))
@@ -241,12 +227,13 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         ASSOCIATE( SERIES=>A2A_OP%IE_OP%SERIES,&
                 mpi=>A2A_OP%IE_OP%mpi)
+            PRINT*, SHAPE(SERIES(IE_LT)%S)
             IF (mpi%master) THEN 
-            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LT)%S(:,1), "S_LT.dat")
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LT)%S(:,2), "S_LT.dat")
 
-            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LP)%S(:,1), "S_LP.dat")
-            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,1), "S_LR.dat")
-            CALL DUMP_ARRAY_CHARACTER(SERIES(IE_RR)%S(:,1), "S_RR.dat")
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LP)%S(:,2), "S_LP.dat")
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,2), "S_LR.dat")
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_RR)%S(:,2), "S_RR.dat")
             ENDIF
         ENDASSOCIATE
         CALL FINALIZE_GEMMIE()

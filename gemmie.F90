@@ -85,7 +85,7 @@ PROGRAM GEMMIE
 #ifdef USE_OPENMP
     CALL PRINT_CALC_NUMBER("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
 #endif
-#define test_RC
+!#define test_RC
 #ifdef test_RC
     CALL LOGGER("PREPARE A2O")
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)

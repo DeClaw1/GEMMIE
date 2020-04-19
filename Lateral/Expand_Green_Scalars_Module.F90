@@ -290,7 +290,7 @@ CONTAINS
         INTEGER :: I, Js, K
         CALL GET_GAUSS_WEIGHTS_NODES(X0, W0)
         Y=(y2+y1)/R_TWO-X0*(y2-y1)/R_TWO
-        F1=R_ZERO
+        A=R_ZERO
         DO Js=1, SIZE(ss)
             DO I=0, SIZE(P,2)-1
                 DO K=ASYMP_TYPE_MIN, ASYMP_TYPE_MAX

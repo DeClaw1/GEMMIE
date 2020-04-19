@@ -213,7 +213,7 @@ CONTAINS
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y0,0:2)
         INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha
         REAL (DP) :: C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2)
-        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0,0:2, Nr1*Nr2 , SIZE(SERIES))
+        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0,0:1, Nr1*Nr2 , SIZE(SERIES))
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         REAL(DP), ALLOCATABLE  :: s_set(:,:)
         
@@ -224,7 +224,6 @@ CONTAINS
                 Ns=>SIZE(SERIES)&
                 &)
             Nalpha=GET_Nalpha(SERIES)
-
 
             PW=GET_P_WEIGHTS(Ng_a, MAX_ORDER_Y0)
             IF (ALLOCATED(GR_TABLE%TF)) DEALLOCATE(GR_TABLE%TF)
@@ -268,7 +267,7 @@ CONTAINS
                 ENDIF
 
                 DO Jfunc=1, Ns 
-                    DO Ir=1, SERIES(J)%Nrr
+                    DO Ir=1,SERIES(J)%Nrr
                         Sy=C_ZERO
                         DO Ip=0,1
                             DO J=0, MAX_ORDER_Y0
@@ -312,11 +311,11 @@ CONTAINS
             DO Jfunc=1, Ns 
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                        & GR_TABLE%TF(Jfunc)%F_cos(:,1:, Ir), &
+                        & GR_TABLE%TF(Jfunc)%F_cos(:,Ir, 1:), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                        & GR_TABLE%TF(Jfunc)%F_cos_der(:,1:, Ir), &
+                        & GR_TABLE%TF(Jfunc)%F_cos_der(:,Ir, 1:), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
                 ENDDO
@@ -382,7 +381,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: P(:,:)
         REAL(DP), INTENT(IN) :: Y(2)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
-        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr**2, SIZE(SERIES))
+        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr**2, SIZE(SERIES))
 
         REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
 
@@ -422,7 +421,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: P(:,:)
         REAL(DP), INTENT(IN) :: Y(2)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
-        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr1*Nr2, SIZE(SERIES))
+        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr1*Nr2, SIZE(SERIES))
 
         REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
 
@@ -448,13 +447,13 @@ CONTAINS
     FUNCTION PREPARE_ASYMPOTIC_PART_FOR_FUNC(C, A_CORR) RESULT(RES)
         REAL(DP) :: C(1:, 0:, ASYMP_TYPE_MIN:,0: )
         TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
-        COMPLEX(DP)::RES(0: MAX_ORDER_Y0,0:2 )
+        COMPLEX(DP)::RES(0: MAX_ORDER_Y0,0:1 )
 
         INTEGER :: J, Ia, K
         RES=C_ZERO
 
         DO Ia=A_CORR%ASYMP_TYPE, ASYMP_TYPE_MAX
-            DO K=0,2
+            DO K=0,1
                 DO J=0,  MAX_ORDER_Y0
                     RES(J, K)=RES(J, K)+SUM(C(1:SIZE(A_CORR%TERMS(:, Ia)), J, Ia, K)*A_CORR%TERMS(:, Ia))
                 ENDDO
@@ -514,7 +513,7 @@ CONTAINS
         INTEGER::U,I, K, II(NN), Jr
         COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr,0:2)
         U=OPEN_FOR_WRITE(".",fname)
-        Jr=1
+        Jr=2
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf))
             angle=ASIN(SQRT( TABLE%Y0/R_TWO))*R_TWO
             DO K=1, GR_TABLE%TABLE%Ny0-1

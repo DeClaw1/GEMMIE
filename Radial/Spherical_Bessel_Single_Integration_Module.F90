@@ -1,6 +1,7 @@
 MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
+    USE RADIAL_INTEGRATION_CTLS
     USE SPHERICAL_BESSEL_MODULE
     USE HORNER_SCHEME_MODULE
     USE RADIAL_DATA_TYPES_MODULE
@@ -12,44 +13,6 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     IMPLICIT NONE
     PRIVATE
 
-!-------------------- MUST be consisted with generated code ---------------------------------!    
-    INTEGER,  PARAMETER :: SRC_TYPE_0_1=1
-    INTEGER,  PARAMETER :: SRC_TYPE_0_0=2
-    INTEGER,  PARAMETER :: SRC_TYPE_1_1=3
-    INTEGER,  PARAMETER :: SRC_TYPE_2_0_M=4
-!---------------------------------------------------------------------------------------------!
-    INTEGER, PARAMETER :: T_mod=1
-    INTEGER, PARAMETER :: P_mod=2
-!--------------------------------------------------------------------------------------------!
-    INTEGER, PARAMETER :: FUNC_1=1
-    INTEGER, PARAMETER :: FUNC_2=2
-    INTEGER, PARAMETER :: DER_1=3
-
-    INTEGER, PARAMETER :: SRC_POWS(3)=[1, 0, 0]
-    INTEGER, PARAMETER :: SRC_TYPES(3)=[SRC_TYPE_0_1, SRC_TYPE_0_0, SRC_TYPE_1_1]
-!--------------------------------------------------------------------------------------------!
-
-    INTEGER, PUBLIC, PARAMETER :: IE_LP_SRC=SRC_TYPE_1_1
-    INTEGER, PUBLIC, PARAMETER :: IE_LT_SRC=SRC_TYPE_0_1
-    INTEGER, PUBLIC, PARAMETER :: IE_LR_SRC=SRC_TYPE_0_0
-    INTEGER, PUBLIC, PARAMETER :: IE_RR_SRC=SRC_TYPE_0_0
-
-    INTEGER, PUBLIC, PARAMETER :: IE_LP_RECV=SRC_TYPE_1_1
-    INTEGER, PUBLIC, PARAMETER :: IE_LT_RECV=SRC_TYPE_0_1
-    INTEGER, PUBLIC, PARAMETER :: IE_LR_RECV=SRC_TYPE_1_1
-    INTEGER, PUBLIC, PARAMETER :: IE_RR_RECV=SRC_TYPE_0_0
-    INTEGER, PUBLIC, PARAMETER :: IE_RR_RECV_MATCH=SRC_TYPE_2_0_M
-
-    INTEGER, PARAMETER :: RC_E_LP_SRC(2)=[DER_1,  P_mod]
-    INTEGER, PARAMETER :: RC_E_LT_SRC(2)=[FUNC_1, T_mod]
-    INTEGER, PARAMETER :: RC_E_LR_SRC(2)=[FUNC_2, P_mod]
-    INTEGER, PARAMETER :: RC_E_RL_SRC(2)=[DER_1,  P_mod]
-    INTEGER, PARAMETER :: RC_E_RR_SRC(2)=[FUNC_2, P_mod]
-
-    INTEGER, PARAMETER :: RC_H_LP_SRC(2)=[DER_1,  P_mod]
-    INTEGER, PARAMETER :: RC_H_LT_SRC(2)=[FUNC_1, T_mod]
-    INTEGER, PARAMETER :: RC_H_LR_SRC(2)=[FUNC_2, P_mod]
-    INTEGER, PARAMETER :: RC_H_RL_SRC(2)=[FUNC_1, T_mod]
 
 
 
@@ -62,7 +25,9 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
 
     PUBlIC :: TENSOR_COMPONENT_SERIES, ALLOCATE_SERIES
     PUBLIC :: GET_INTEGRATION_COEFFS_MAIN, GET_INTEGRATION_COEFFS_IE_RR_MATCH 
-    PUBLIC :: GET_PROXY_FIELD_AT_SRC_TOP_N, INTEGRATE_RADIAL_D2O
+    PUBLIC :: INTEGRATE_RADIAL_D2O
+    PUBLIC :: GET_PROXY_FIELD_AT_SRC_BND_N
+    PUBLIC :: GET_EM_FIELD_MATCH_DEPTH_LAYER_BND
 CONTAINS
 
     SUBROUTINE ALLOCATE_SERIES(Nterms, Nrr, S)
@@ -70,6 +35,7 @@ CONTAINS
         TYPE( TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: S
         ALLOCATE(S%S(Nterms, Nrr))
         ALLOCATE(S%A_CORR( Nrr))
+        S%S=C_ZERO
         S%Nterms=Nterms
         S%Nrr=Nrr
     ENDSUBROUTINE
@@ -103,6 +69,9 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
+        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_1.F90'
+        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_2.F90'
+        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_3.F90'
         COMPLEX(DP)::zz(2)
         COMPLEX(DP)::RES(4,3)
         zz=[(C_ONE-s)*z,z]
@@ -172,6 +141,7 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
+        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_4.F90'
         COMPLEX(DP)::zz(2)
         COMPLEX(DP)::RES(4)
         zz=[(C_ONE-s)*z,z]
@@ -257,7 +227,6 @@ CONTAINS
         COMPLEX(DP) :: src_part(FUNC_1:DER_1,2)
         COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: cont(2)
-        COMPLEX(DP) :: Y_recv(2)
         INTEGER ::I , J_s, I_obs
 
         J_s=rad_op%Layers(I_s)%I_bkg
@@ -268,9 +237,9 @@ CONTAINS
                 sigma=>bkg%Layers(L_obs+1)%c_sigma&
                 )
             
-            src_part=GET_PROXY_FIELD_AT_SRC_TOP_N(Src_Layer, n, A)
+            src_part=GET_PROXY_FIELD_AT_SRC_BND_N(Src_Layer, n, A, AT_LAYER_TOP)
 
-            EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_TOP(Recv_Layer, n)
+            EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
             
             DO I=I_s+1, I_obs-1
                 cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
@@ -297,18 +266,18 @@ CONTAINS
 
 
 
-
-    FUNCTION GET_PROXY_FIELD_AT_SRC_TOP_N(Layer, n, A) RESULT(RES)
+    FUNCTION GET_PROXY_FIELD_AT_SRC_BND_N(Layer, n, A, DIR) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
         COMPLEX(DP), INTENT(IN) :: A(4, 3)
+        LOGICAL, INTENT(IN) :: DIR
         COMPLEX(DP)::RES(FUNC_1:DER_1, 2) ! for two modes
-
+        
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
-        COMPLEX(DP)::W, K_bkg(2), W0
+        COMPLEX(DP)::W, W0
 
         REAL(DP) :: r3
-        INTEGER :: I, J
+        INTEGER :: I
 
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
                 r=>Layer%Spherical_Layer%r2,&
@@ -341,22 +310,29 @@ CONTAINS
             HJ1=MULT_HJ_M(Rj1, Rh1, z1)
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
             r3=r**3
-            DO I=T_mod, P_mod
-
-                RES(:,I)=GET_SRC_PROXIES_FOR_UPPER_RECVS(A, HJ2, DJ1, DJ2, &
-                    Dh1, Dh2, kappa_j, W, b_bkg(I), s)*r3
-            ENDDO 
+            IF (DIR .EQV. AT_LAYER_TOP) THEN 
+                DO I=T_mod, P_mod
+                    RES(:,I)=GET_SRC_PROXIES_FOR_UPPER_RECVS(A, Dj1, Dj2, &
+                        Dh1, Dh2, kappa_j, W, b_bkg(I), s)*r3
+                ENDDO
+            ELSE
+                DO I=T_mod, P_mod
+                    RES(:,I)=GET_SRC_PROXIES_FOR_BELOW_RECVS(A,  Dj1, Dj2, &
+                        Dh1, Dh2, kappa_h, W, a_bkg(I), s)*r3
+                ENDDO
+            ENDIF 
         ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION GET_EM_FIELD_MATCH_DEPTH_LAYER_TOP(Layer, n) RESULT(RES)
+
+    FUNCTION GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Layer, n, DIR) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
+        LOGICAL, INTENT(IN) :: DIR
         COMPLEX(DP) :: RES(RC_E_LP:RC_H_RL) 
         COMPLEX(DP) :: NRM
         COMPLEX(DP)::W, K_bkg(2), W0
-        COMPLEX(DP):: HJ2, Dj2,  Dh2, TMP
-        REAL(DP) :: r2, r3
+        COMPLEX(DP):: HJ2, HJ1, Dj1, Dj2, Dh1,  Dh2
 
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
                 r=>Layer%Spherical_Layer%r2,&
@@ -380,25 +356,34 @@ CONTAINS
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
             K_bkg(1)=C_ONE/K_bkg(1)*C_IONE    
-            K_bkg(2)=C_IONE/K_bkg(2)/sigma  ! ???  
+            K_bkg(2)=C_IONE/K_bkg(2)/sigma    
 
-            Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
-            Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
-
-            HJ2=MULT_HJ_M(Rj2, Rh2, z2)
             NRM=(C_TWO*n+C_ONE)/PI4
             
-            INCLUDE "include/Radial/Single/DIPOLE_MATCH_R2_INC.F90"
+            IF (DIR .EQV. AT_LAYER_TOP) THEN 
+
+                Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
+                Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
+                HJ2=MULT_HJ_M(Rj2, Rh2, z2)
+
+                INCLUDE "include/Radial/Single/DIPOLE_MATCH_R2_INC.F90"
+            ELSE
+                Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
+                Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
+                HJ1=MULT_HJ_M(Rj1, Rh1, z1)
+
+                INCLUDE "include/Radial/Single/DIPOLE_MATCH_R1_INC.F90"
+            ENDIF
             
            RES(RC_E_LT)=RES(RC_E_LT)*iwm 
         ENDASSOCIATE
     ENDFUNCTION
 
 
-    FUNCTION GET_SRC_PROXIES_FOR_UPPER_RECVS(A,  HJ2, Dj1, Dj2,&
+    FUNCTION GET_SRC_PROXIES_FOR_UPPER_RECVS(A,  Dj1, Dj2,&
             &Dh1, Dh2, kappa_j,  W,  b_bkg, s) RESULT(RES) 
         COMPLEX(DP), INTENT(IN)::A(4, 3)
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
+        COMPLEX(DP), INTENT(IN)::  Dj1, Dj2, Dh1, Dh2, kappa_j,  W
         COMPLEX(DP), INTENT(IN) ::   b_bkg
         REAL(DP), INTENT(IN)::s
         COMPLEX(DP)::RES(FUNC_1:DER_1)
@@ -464,15 +449,15 @@ CONTAINS
         RES(DER_1) = (A(DER_X2,SRC_TYPE_1_1)*Dh2*(Wb+DJH2))*Q+RES(DER_1)
     END FUNCTION
 
-    FUNCTION GET_SRC_PROXIES_FOR_BELOW_RECVS(A,  HJ2, Dj1, Dj2,&
+    FUNCTION GET_SRC_PROXIES_FOR_BELOW_RECVS(A,   Dj1, Dj2,&
             &Dh1, Dh2, kappa_h,  W,  a_bkg, s) RESULT(RES) 
         COMPLEX(DP), INTENT(IN)::A(4, 3)
-        COMPLEX(DP), INTENT(IN):: HJ2, Dj1, Dj2, Dh1, Dh2, kappa_h,  W
+        COMPLEX(DP), INTENT(IN)::  Dj1, Dj2, Dh1, Dh2, kappa_h,  W
         COMPLEX(DP), INTENT(IN) ::   a_bkg
         REAL(DP), INTENT(IN)::s
         COMPLEX(DP)::RES(FUNC_1:DER_1)
 
-        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1, Wa1, Wa, Q, a1, ajh1
+        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1, Wa1, Wa, Q, a1
         REAL(DP)::s1
         INTEGER, PARAMETER :: FUNC_X1=1
         INTEGER, PARAMETER :: FUNC_X2=2
@@ -496,9 +481,6 @@ CONTAINS
         CALL ZEROISE_WRT_ONE(R_ONE,a1)
         a1=a1+C_ONE
 
-        ajh1=a_bkg
-        CALL ZEROISE_WRT_ONE(REAL(DJH1, DP),ajh1)
-        ajh1=ajh1+DJH1
 
         RES(FUNC_1) = C_ZERO
         RES(FUNC_1) = RES(FUNC_1)-A(FUNC_X1,SRC_TYPE_0_1)*s1**3
@@ -516,7 +498,7 @@ CONTAINS
         RES(FUNC_2) = RES(FUNC_2)-(A(DER_X1,SRC_TYPE_0_0)*Dh1&
             &*(DJH1*Wa+C_ONE)*s1**3)/Wa1
         RES(FUNC_2) = (MULT_OR_ZERO(A(DER_X2,SRC_TYPE_0_0), kappa_h)*Dh2*&
-            (DJH2*a_bkg+C_ONE)*kappa_h*s1)/Wa1+RES(FUNC_2)
+            (DJH2*a_bkg+C_ONE)*s1)/Wa1+RES(FUNC_2)
 
         Q=C_ONE/(DJH1*Dh1*Wa+Wa1+Dh1)
 
@@ -524,7 +506,7 @@ CONTAINS
         RES(DER_1) = RES(DER_1)-(A(FUNC_X1,SRC_TYPE_1_1)*Wa1&
             &*s1**3)*Q
         RES(DER_1) =MULT_OR_ZERO(A(FUNC_X2,SRC_TYPE_1_1), MULT_OR_ZERO(Q, kappa_h))*&
-            a1*kappa_h*s1+RES(DER_1)
+            a1*s1+RES(DER_1)
         RES(DER_1) = RES(DER_1)-A(DER_X1,SRC_TYPE_1_1)*Dh1*&
             (DJH1*Wa+C_ONE)*s1**3*Q
         RES(DER_1) =MULT_OR_ZERO(A(DER_X2,SRC_TYPE_1_1),Dh2)*&

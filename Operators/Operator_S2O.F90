@@ -41,7 +41,7 @@ MODULE  S2O_OPERATOR_MODULE
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
-!#define dump_series
+#define dump_series
 
     SUBROUTINE PREPARE_OPERATOR_S2O(bkg, anomaly, cpt,  comm, thetas_obs, r_obs, S2O_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
@@ -95,8 +95,8 @@ CONTAINS
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
-        INTEGER:: Ir_s !, Ir_r
-        INTEGER::N_sc_loc(2) , L
+        INTEGER:: Ir_s 
+        INTEGER:: L
 
         CALL ALLOCATE_SERIES_S2O(S2O_OP)
 
@@ -126,11 +126,10 @@ CONTAINS
 
 
             CALL LOGGER("SERIES CALCULATION STARTED")
-            N_sc_loc=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO Ir_s=1, L
                 CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s,&
-                    S2O_OP%L_obs,  N_sc_loc, SERIES)
+                    S2O_OP%L_obs, S2O_OP%IE_OP%Nterms_loc, SERIES)
 
             ENDDO
 

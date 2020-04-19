@@ -24,6 +24,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(MPI_STATE_TYPE)::mpi
         ! For computations 
         INTEGER :: Nterms = -1 !Number of terms in series
+        INTEGER :: Nterms_loc(2)=-1 
         INTEGER :: TN_rr  = -1 !packed size along R in balancing during integration
         INTEGER :: TENSOR_TYPE=IE_KERNEL
         TYPE(RADIAL_OPERATOR_TYPE) :: rad_op
@@ -126,6 +127,7 @@ CONTAINS
         IE_OP%Nterms=cpt%Nterms
         Nr=Domain%Nr 
 
+        IE_OP%Nterms_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi)
         N_q=SIZE(cpt%Ns) 
         SELECT CASE(Domain%PHI_TYPE)
         CASE (PHI_GLOBE) 

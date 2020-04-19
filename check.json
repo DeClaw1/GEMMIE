@@ -11,7 +11,7 @@
 
     "Computational Parameters":[
         {
-            "N" : 600000,
+            "N" : 20000,
             "Switch":0.5,
             "Nr":[8, 8, 4, 4, 2],
             "Ns":[32, 16, 8, 4, 2]
@@ -48,7 +48,7 @@
         "Globe": true,   
         "Nphi"      : 360,
         "Ntheta"    : 180,
-        "Nr"        : 1,
+        "Nr"        : 2,
         "dphi"      : 1,
         "dphi1"      : 1,
         "Thetas2"        : [86 ,  87 ,  88 ,  89 ,  90 ,  91 ,  92 ,  93 ,  94],
@@ -58,7 +58,7 @@
             1000.000000000000000,
 		   2000.0	
         ],
-        "rdepths": [0, 10000],
+        "rdepths": [0, 5000, 10000],
         "Conductivity": "test_global.dat" 
     }
     ,
