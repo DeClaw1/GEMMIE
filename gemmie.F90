@@ -103,7 +103,7 @@ PROGRAM GEMMIE
     CALL LOGGER_ERROR("END TEST TIME")
     CALL BARRIER(A2A_OP)
 
-#define dump_tensor
+!#define dump_tensor
 
 #ifdef dump_tensor
 

@@ -215,7 +215,6 @@ CONTAINS
         REAL (DP) :: C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2)
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0,0:1, Nr1*Nr2 , SIZE(SERIES))
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
-        REAL(DP), ALLOCATABLE  :: s_set(:,:)
         
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
                 Ny0=>GR_TABLE%TABLE%Ny0,&
@@ -267,7 +266,7 @@ CONTAINS
                 ENDIF
 
                 DO Jfunc=1, Ns 
-                    DO Ir=1,SERIES(J)%Nrr
+                    DO Ir=1, SERIES(Jfunc)%Nrr
                         Sy=C_ZERO
                         DO Ip=0,1
                             DO J=0, MAX_ORDER_Y0
@@ -503,17 +502,19 @@ CONTAINS
         ENDIF 
     ENDFUNCTION
 
-    SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname)
+    SUBROUTINE DUMP_SCALAR(GR_TABLE,Itf,fname, Ir)
         USE IO_UTILITIES 
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf
         CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER, OPTIONAL, INTENT(IN) :: Ir
         INTEGER, PARAMETER::NN=10
         REAL(DP)::x(NN), xa(NN), s, x1, angle(0:GR_TABLE%TABLE%Ny0)
         INTEGER::U,I, K, II(NN), Jr
         COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr,0:2)
         U=OPEN_FOR_WRITE(".",fname)
-        Jr=2
+        Jr=3
+        IF (PRESENT(Ir)) Jr=Ir
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf))
             angle=ASIN(SQRT( TABLE%Y0/R_TWO))*R_TWO
             DO K=1, GR_TABLE%TABLE%Ny0-1

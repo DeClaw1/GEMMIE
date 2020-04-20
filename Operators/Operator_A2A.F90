@@ -41,7 +41,7 @@ MODULE  A2A_OPERATOR_MODULE
     PUBLIC :: PRINT_IE_FOR_CMP2
 
 CONTAINS
-!#define dump_series
+#define dump_series
 SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
     TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
@@ -132,8 +132,10 @@ ENDSUBROUTINE
             CALL LOGGER("SCALARS WERE OBTAINED")
             CALL SET_QS_BY_LAT_CMPS(GR_TABLE)
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
-            PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
-            PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
+            IF (mpi%master) THEN
+                PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
+                PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
+            ENDIF
             CALL LOGGER("MAPPER WAS FINALIZED")
 #ifdef dump_scalar
                 CALL DUMP_SCALARS_A2A_1(A2A_OP)
@@ -146,7 +148,7 @@ ENDSUBROUTINE
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL LOGGER("INTEGRATION IS DONE")
 
-!#define test_fft
+#define test_fft
 #ifdef test_fft
             CALL CALC_FFT_A2A(A2A_OP)
 !             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
@@ -154,7 +156,7 @@ ENDSUBROUTINE
             CALL LOGGER("FFT IS DONE")
 #endif
 
-#define gather_g
+!#define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
 
@@ -245,10 +247,22 @@ ENDSUBROUTINE
         ASSOCIATE( GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
                 mpi=>A2A_OP%IE_OP%mpi)
             IF (mpi%master) THEN 
-                CALL DUMP_SCALAR(GR_TABLE,IE_LT,"GT.dat")
-                CALL DUMP_SCALAR(GR_TABLE,IE_LR,"GLR.dat")
-                CALL DUMP_SCALAR(GR_TABLE,IE_LP,"GP.dat")
-                CALL DUMP_SCALAR(GR_TABLE,IE_RR,"GRR.dat")
+                CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_1"//"GT.dat",1)
+                CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_1"//"GLR.dat",1)
+                CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_1"//"GP.dat",1)
+                CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_1"//"GRR.dat",1)
+                IF (GR_TABLE%TF(1)%Nrr>1) THEN
+                    CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_2"//"GT.dat",2)
+                    CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_2"//"GLR.dat",2)
+                    CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_2"//"GP.dat",2)
+                    CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_2"//"GRR.dat",2)
+                ENDIF
+                IF (GR_TABLE%TF(1)%Nrr>2) THEN
+                    CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_3"//"GT.dat",3)
+                    CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_3"//"GLR.dat",3)
+                    CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_3"//"GP.dat",3)
+                    CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_3"//"GRR.dat",3)
+                ENDIF
             ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE

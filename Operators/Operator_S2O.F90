@@ -41,7 +41,7 @@ MODULE  S2O_OPERATOR_MODULE
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
-#define dump_series
+!#define dump_series
 
     SUBROUTINE PREPARE_OPERATOR_S2O(bkg, anomaly, cpt,  comm, thetas_obs, r_obs, S2O_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
@@ -158,7 +158,7 @@ CONTAINS
 
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION IS DONE")
-            !    CALL CALC_FFT_S2O(S2O_OP)
+            !CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -223,6 +223,8 @@ CONTAINS
             IF (mpi%master) THEN 
                 DO I=RC_E_LP, RC_H_RL
                     CALL DUMP_ARRAY_CHARACTER(SERIES(I)%S(:, 1), fnames(I))
+                    IF (SERIES(I)%Nrr>1)& 
+                        CALL DUMP_ARRAY_CHARACTER(SERIES(I)%S(:, 2), "Q2_"//fnames(I))
                 ENDDO
             ENDIF
         ENDASSOCIATE
@@ -249,7 +251,8 @@ CONTAINS
 
         IF (mpi%me==0) THEN 
             DO I=RC_E_LP, RC_H_RL
-                CALL DUMP_SCALAR(GR_TABLE, I, fnames(I))
+                CALL DUMP_SCALAR(GR_TABLE, I, "Q1_"//fnames(I),1)
+                IF (GR_TABLE%TF(1)%Nrr>1) CALL DUMP_SCALAR(GR_TABLE, I, "Q2_"//fnames(I),2)
             ENDDO
         ENDIF
     ENDSUBROUTINE

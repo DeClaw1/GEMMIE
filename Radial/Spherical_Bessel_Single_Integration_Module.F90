@@ -184,30 +184,31 @@ CONTAINS
         COMPLEX(DP) :: A(4, 3, N(1) : N(2))
         COMPLEX(DP) :: TMP(N(1):N(2), RC_E_LP:RC_H_RL)
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
-        INTEGER :: I
+        INTEGER :: I, I_r
 
         ASSOCIATE(&
                 z=>rad_op%Layers(I_s)%Spherical_Layer%z2,&
                 s=>rad_op%Layers(I_s)%Spherical_Layer%s&
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            
+            I_r=L_obs-rad_op%Layers(I_s)%I_bkg+I_s 
             IF (rad_op%Layers(I_s)%I_bkg <= L_obs) THEN
+                DO I=N(1), N(2)
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(rad_op, I_s, L_obs, I, A(:,:,I))
+                ENDDO
                 IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
                     A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_s), AT_LAYER_TOP)
+                ELSE
+                    A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_s, I_r)
                 ENDIF
-                DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
-                ENDDO
-                DO I=RC_E_LP, RC_H_RL
-                    CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),  N , TMP(:,I))
-                ENDDO
-                
             ELSE
                 DO I=N(1), N(2)
  !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
             ENDIF
+            DO I=RC_E_LP, RC_H_RL
+                CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),  N , TMP(:,I))
+            ENDDO
             DO I=RC_E_LP, RC_H_RL
                 SERIES(I)%S(N(1):N(2),I_s)=TMP(:, I)
                 SERIES(I)%A_CORR(I_s)=A_CORR(I)
@@ -217,9 +218,8 @@ CONTAINS
 
 
 
-    FUNCTION INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(bkg, rad_op, I_s, L_obs, n, A ) RESULT(RES)
+    FUNCTION INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(rad_op, I_s, L_obs, n, A ) RESULT(RES)
         ! I_s in terms of rad_op, L_obs in        terms of bkg
-        TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, n
         COMPLEX(DP), INTENT(IN) :: A(4, 3)
@@ -230,18 +230,17 @@ CONTAINS
         INTEGER ::I , J_s, I_obs
 
         J_s=rad_op%Layers(I_s)%I_bkg
-        I_obs=L_obs-J_s+1 !??
+        I_obs=L_obs-J_s+I_s 
         ASSOCIATE(&
                 Src_Layer=>rad_op%Layers(I_s),&
-                Recv_Layer=>rad_op%Layers(I_obs),&
-                sigma=>bkg%Layers(L_obs+1)%c_sigma&
+                Recv_Layer=>rad_op%Layers(I_obs)&
                 )
             
             src_part=GET_PROXY_FIELD_AT_SRC_BND_N(Src_Layer, n, A, AT_LAYER_TOP)
 
             EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
             
-            DO I=I_s+1, I_obs-1
+            DO I=I_s+1, I_obs
                 cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
                 src_part(:, T_mod)=src_part(:, T_mod)*cont(T_mod)
                 src_part(:, P_mod)=src_part(:, P_mod)*cont(P_mod)

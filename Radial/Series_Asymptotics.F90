@@ -12,14 +12,15 @@ MODULE SERIES_ASYMPTOTICS
     IMPLICIT NONE
 
     PRIVATE
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_P1=-1 ! n^(+1)
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_0=0   ! n^0
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_1=1   ! n^(-1)
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_2=2   ! n^(-2)
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_3=3   ! n^(-3)
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_4=4   ! n^(-4)
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_P2=-2 
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_P1=-1 
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_0=0   
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_1=1   
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_2=2   
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_3=3   
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_4=4   
     
-    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_MIN=ASYMP_TYPE_P1  
+    INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_MIN=ASYMP_TYPE_P2  
     INTEGER, PARAMETER, PUBLIC :: ASYMP_TYPE_MAX=ASYMP_TYPE_4  
 
     INTEGER, PARAMETER, PUBLIC :: ASYMP_NO_ASYMP=ASYMP_TYPE_MAX+1
@@ -74,6 +75,7 @@ MODULE SERIES_ASYMPTOTICS
     PUBLIC :: CALCULATE_ALL_ASYMPS_DIFFS2
 
     PUBLIC :: ASYMPTOTICS_FOR_VERTICAL_TOUCH
+    PUBLIC :: ASYMPTOTICS_NOT_TOUCH_D2O
 CONTAINS
 
     SUBROUTINE REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR,  N_loc , SC_SERIES)
@@ -134,6 +136,9 @@ CONTAINS
 
         CASE DEFAULT
             PRINT*, A_CORR%ASYMP_TYPE
+            PRINT*, A_CORR%TERMS(:, ASYMP_TYPE_P2)
+            PRINT*, A_CORR%TERMS(0,:)
+            PRINT*, A_CORR%alpha(0)
             CALL LOGGER_ERROR("WRONG TYPE FOR ASYMPTOTICS")
             CALL FINALIZE_GEMMIE()
             STOP 6 
@@ -231,7 +236,7 @@ CONTAINS
 
         v_end=C_ZERO
         IF (A_CORR%ASYMP_TYPE==IE_RR_ASYMP) v_end(0)=A_CORR%A0
-        DO I=ASYMP_TYPE_0, ASYMP_TYPE_3
+        DO I=ASYMP_TYPE_0, ASYMP_TYPE_MAX
             DO J=0,3
                 v_end=v_end+A_CORR%TERMS_HEAD(J, I)*V(1,I,J,:)
                 v_end=v_end+A_CORR%TERMS(J, I)*V(1,I,J,:)
@@ -289,7 +294,7 @@ CONTAINS
             A_CORR%A0=C_ZERO
             A_CORR%K_max=-1
             IF (PRESENT(N)) THEN
-
+                
                 ALLOCATE(A_CORR%TERMS_HEAD(0:N, ASYMP_TYPE_MIN:ASYMP_TYPE_MAX))
                 ALLOCATE(A_CORR%TERMS(0:N, ASYMP_TYPE_MIN:ASYMP_TYPE_MAX))
                 ALLOCATE(A_CORR%alpha(0:N))
@@ -306,9 +311,15 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: N
 
         INTEGER:: I
-        DO I=1, SIZE(A_CORR)
-            CALL ZERIFY_CORRS(A_CORR(I),N)
-        ENDDO
+        IF (PRESENT(N)) THEN 
+            DO I=1, SIZE(A_CORR)
+                CALL ZERIFY_CORRS(A_CORR(I),N)
+            ENDDO
+        ELSE
+            DO I=1, SIZE(A_CORR)
+                CALL ZERIFY_CORRS(A_CORR(I))
+            ENDDO
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -318,8 +329,9 @@ CONTAINS
 
         CALL ZERIFY_CORRS(RES, SIZE(A1%alpha)*SIZE(A2%alpha)-1)
         RES%alpha=MULT_ALPHAS(A1%alpha,A2%alpha)
-        RES%ASYMP_TYPE=MIN(A1%ASYMP_TYPE+A2%ASYMP_TYPE-ASYMP_TYPE_MIN, ASYMP_NO_ASYMP)
+        RES%ASYMP_TYPE=MIN(A1%ASYMP_TYPE+A2%ASYMP_TYPE+1, ASYMP_NO_ASYMP) !Due to the defenition of the ASYMP_TYPE
         ASSOCIATE(&
+                A_p2=>A1%TERMS(:,ASYMP_TYPE_P2),&
                 A_p1=>A1%TERMS(:,ASYMP_TYPE_P1),&
                 A_0=>A1%TERMS(:,ASYMP_TYPE_0),&
                 A_1=>A1%TERMS(:,ASYMP_TYPE_1),&
@@ -362,6 +374,14 @@ CONTAINS
                 6.0_DP*TENSOR_PRODUCT(A_1,B_0)+TENSOR_PRODUCT(A_0,B_3)+&
                 3.0_DP*TENSOR_PRODUCT(A_0,B_2)+6.0_DP*TENSOR_PRODUCT(A_0,B_1)+&
                 &6.0_DP*TENSOR_PRODUCT(A_0,B_0)
+
+            IF (A1%ASYMP_TYPE==ASYMP_TYPE_P2 .AND. A2%ASYMP_TYPE>=ASYMP_TYPE_0) THEN
+                C_p1 = C_p1+ TENSOR_PRODUCT(B_0,A_p2)
+                C_0 = C_0+ TENSOR_PRODUCT(B_1, A_p2)
+                C_1 = C_1+ TENSOR_PRODUCT(B_2, A_p2)-TENSOR_PRODUCT(B_1, A_p2)
+                C_2 = C_2+TENSOR_PRODUCT(B_3,A_p2)-C_TWO*TENSOR_PRODUCT(B_2, A_p2)
+                C_3 = C_3-3.0_DP*TENSOR_PRODUCT(B_3, A_p2)
+            ENDIF
         ENDASSOCIATE
     ENDFUNCTION
 
@@ -425,7 +445,6 @@ CONTAINS
             Irecv=Isrc-1
         ENDIF
         A_recv=ASYMPTOTTICS_PROXIES_AT_BOUNDARIES(bkg, Layers(Irecv), .NOT. TOP_BOT)
-
         A_CORR(IE_LP)=MULT_TWO_ASYMPTOTOTICS(A_src(RC_E_LP),A_recv(IE_LP_RECV))
         A_CORR(IE_LT)=MULT_TWO_ASYMPTOTOTICS(A_src(RC_E_LT),A_recv(IE_LT_RECV))
 
@@ -434,6 +453,83 @@ CONTAINS
 
         A_CORR(IE_RR)=MULT_TWO_ASYMPTOTOTICS(A_src(RC_E_RR),A_recv(IE_RR_RECV))
         A_CORR(IE_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO
+    ENDFUNCTION
+
+    FUNCTION ASYMPTOTICS_NOT_TOUCH_D2O(bkg, Layers, Isrc, Irecv) RESULT(A_CORR)
+        TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
+        INTEGER, INTENT(IN) :: Isrc, Irecv
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layers(:)
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
+
+        LOGICAL :: TOP_BOT
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_src(1:3)
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_match(RC_E_LP:RC_H_RL)
+        INTEGER :: I, J
+        REAL(DP):: s
+        COMPLEX(DP) :: Q, a, b, sigma3(3)
+        CALL ZERIFY_CORRS(A_CORR)
+
+        TOP_BOT=AT_LAYER_TOP
+        IF (Irecv<Isrc) TOP_BOT=AT_LAYER_BOTTOM
+
+        A_src=ASYMPTOTTICS_PROXIES_AT_BOUNDARIES(bkg, Layers(Isrc),  TOP_BOT)
+        A_match=ASYMPTOTTICS_MATCHES_AT_BOUNDARIES(bkg, Layers(Irecv),  TOP_BOT)
+        Q=C_ONE
+        s=R_ZERO
+        IF (Irecv>Isrc) THEN
+            DO J=Isrc+1, Irecv
+                s=s+Layers(J)%Spherical_Layer%s*(R_ONE-s)
+                sigma3=bkg%Layers(Layers(J)%I_bkg-1:Layers(J)%I_bkg+1)%c_sigma
+                CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)
+                Q=Q*(b+C_ONE)
+            ENDDO
+        ELSE
+            DO J=Isrc-1, Irecv, -1
+                s=s+Layers(J)%Spherical_Layer%s*(R_ONE-s)
+                sigma3=bkg%Layers(Layers(J)%I_bkg-1:Layers(J)%I_bkg+1)%c_sigma
+                CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)
+                Q=Q*(a+C_ONE)
+            ENDDO
+        ENDIF
+
+
+        A_CORR(RC_E_LP)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LP),A_src(RC_E_LP_SRC(1)))
+        A_CORR(RC_E_LT)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LT),A_src(RC_E_LT_SRC(1)))
+
+        A_CORR(RC_E_LR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LR),A_src(RC_E_LR_SRC(1)))
+        A_CORR(RC_E_RL)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_RL),A_src(RC_E_RL_SRC(1)))
+
+        A_CORR(RC_E_RR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_RR),A_src(RC_E_RR_SRC(1)))
+
+        A_CORR(RC_H_LP)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LP),A_src(RC_H_LP_SRC(1)))
+        A_CORR(RC_H_LT)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LT),A_src(RC_H_LT_SRC(1)))
+        A_CORR(RC_H_LR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LR),A_src(RC_H_LR_SRC(1)))
+        A_CORR(RC_H_RL)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_RL),A_src(RC_H_RL_SRC(1)))
+
+        DO I=RC_E_LP, RC_H_RL
+            A_CORR(I)%alpha=s+A_CORR(I)%alpha*(R_ONE-s)
+        ENDDO
+
+        A_CORR(RC_E_LP)%TERMS=A_CORR(RC_E_LP)%TERMS*Q
+        A_CORR(RC_E_LT)%TERMS=A_CORR(RC_E_LT)%TERMS
+                                                   
+        A_CORR(RC_E_LR)%TERMS=A_CORR(RC_E_LR)%TERMS*Q
+        A_CORR(RC_E_RL)%TERMS=A_CORR(RC_E_RL)%TERMS*Q
+                                                   
+        A_CORR(RC_E_RR)%TERMS=A_CORR(RC_E_RR)%TERMS*Q
+                                                   
+        A_CORR(RC_H_LP)%TERMS=A_CORR(RC_H_LP)%TERMS*Q
+        A_CORR(RC_H_LT)%TERMS=A_CORR(RC_H_LT)%TERMS
+        A_CORR(RC_H_LR)%TERMS=A_CORR(RC_H_LR)%TERMS*Q
+        A_CORR(RC_H_RL)%TERMS=A_CORR(RC_H_RL)%TERMS
+
+        A_CORR(RC_E_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO
+        A_CORR(RC_E_LR)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
+        A_CORR(RC_E_RL)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
+
+        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL))
+        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR))
+        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR))
     ENDFUNCTION
 
     FUNCTION ASYMPTOTTICS_PROXIES_AT_BOUNDARIES(bkg, Layer, TOP_BOT) RESULT(A_CORR)
@@ -505,6 +601,70 @@ CONTAINS
                 INCLUDE "include/Radial/Single/ASYMP_F_X2_INC.F90"
             ELSE
                 INCLUDE "include/Radial/Single/ASYMP_F_X1_INC.F90"
+            ENDIF
+
+            Kt=iwm
+            Kp=C_ONE/sigma
+
+            A_CORR(RC_E_LP)%TERMS=-A_CORR(RC_E_LP)%TERMS*Kp/PI4
+            A_CORR(RC_E_LT)%TERMS=-A_CORR(RC_E_LT)%TERMS*Kt/PI4
+
+            A_CORR(RC_E_LR)%TERMS=-A_CORR(RC_E_LR)%TERMS*Kp/PI4
+            A_CORR(RC_E_RL)%TERMS=-A_CORR(RC_E_RL)%TERMS*Kp/PI4
+
+            A_CORR(RC_E_RR)%TERMS=-A_CORR(RC_E_RR)%TERMS*Kp/PI4
+
+
+            A_CORR(RC_H_LP)%TERMS=-A_CORR(RC_H_LP)%TERMS*Kp/PI4
+            A_CORR(RC_H_LT)%TERMS=-A_CORR(RC_H_LT)%TERMS*C_ONE/PI4
+
+            A_CORR(RC_H_LR)%TERMS=-A_CORR(RC_H_LR)%TERMS*Kp/PI4
+            A_CORR(RC_H_RL)%TERMS=-A_CORR(RC_H_RL)%TERMS/PI4
+
+            DO I=RC_E_LP, RC_H_RL
+                A_CORR(I)%A=A_CORR(I)%TERMS(0,A_CORR(I)%ASYMP_TYPE)
+            ENDDO
+
+            A_CORR(RC_E_RR)%TERMS(:,ASYMP_TYPE_3:)=C_ZERO
+
+            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_LR))
+            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL))
+            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR))
+            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR))
+        ENDASSOCIATE
+    ENDFUNCTION
+
+    FUNCTION ASYMPTOTTICS_MATCHES_AT_BOUNDARIES(bkg, Layer, TOP_BOT) RESULT(A_CORR)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
+        LOGICAL, INTENT(IN) :: TOP_BOT
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
+        COMPLEX(DP) :: a, b
+        COMPLEX(DP) :: Kt, Kp, sigma3(3)
+        REAL(DP) :: s2, s3, r3
+        INTEGER :: I
+        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
+                s=>Layer%Spherical_Layer%s,&
+                iwm=>Layer%Spherical_Layer%iwm,&
+                sigma=>Layer%Spherical_Layer%c_sigma,&
+                r=>Layer%Spherical_Layer%r2&
+                )
+
+            sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
+
+            CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)
+            r3=r**3
+            s2=-(s - R_TWO)*s
+            s3=s*(s**2-3.0_DP*s+3.0_DP)
+
+            CALL ZERIFY_CORRS(A_CORR, ASYMP_MATCH_N_TERM)
+            DO I=RC_E_LP,  RC_H_RL
+                A_CORR(I)%alpha=[R_ZERO,s,s2,s3]
+            ENDDO
+            IF (TOP_BOT .EQV. AT_LAYER_TOP) THEN 
+                INCLUDE "include/Radial/Single/ASYMP_MATCH_R2_INC.F90"
+            ELSE
+                INCLUDE "include/Radial/Single/ASYMP_MATCH_R1_INC.F90"
             ENDIF
 
             Kt=iwm

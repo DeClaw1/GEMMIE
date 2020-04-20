@@ -11,7 +11,7 @@
 
     "Computational Parameters":[
         {
-            "N" : 20000,
+            "N" : 200000,
             "Switch":0.5,
             "Nr":[8, 8, 4, 4, 2],
             "Ns":[32, 16, 8, 4, 2]
@@ -58,7 +58,7 @@
             1000.000000000000000,
 		   2000.0	
         ],
-        "rdepths": [0, 5000, 10000],
+        "rdepths": [0,  10000, 20000],
         "Conductivity": "test_global.dat" 
     }
     ,
