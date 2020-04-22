@@ -876,7 +876,7 @@ CONTAINS
         COMPLEX(DP)::RES(2)
         COMPLEX(DP)::sg, z2, W0
         ASSOCIATE(    k2=>Layers(II(l))%k2,&
-                &    r=>Layers(II(l))%r2,&
+                &    r=>Layers(II(l))%r1,&
                 &    sigma2=>Layers(II(l))%c_sigma,&
                 &    sigma1=>Layers(II(l-1))%c_sigma,&
                 &    Rj1=>Layers(II(l-1))%Rj2(n),&
@@ -1015,26 +1015,40 @@ CONTAINS
     FUNCTION CONTINUE_FIELD_UP(Layer,n) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2) 
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: b(2), b1(2) 
         ASSOCIATE(&
                 kappa_j=>Layer%Kappa_j(n),&
                 Kappa=>Layer%Spherical_Layer%Kappa(n),&
                 b_bkg=>Layer%b_bkg(:,n)&
                 )
-            RES=(b_bkg+C_ONE)*kappa_j/(C_ONE+b_bkg*Kappa)
+            b=b_bkg
+            CALL ZEROISE_WRT_ONE(R_ONE, b)
+            b1=b+C_ONE
+            b=MULT_OR_ZERO(b_bkg,Kappa)
+            CALL ZEROISE_WRT_ONE(R_ONE, b)
+            b=b+C_ONE
+            RES=MULT_OR_ZERO(b1/b,kappa_j)
        ENDASSOCIATE
     ENDFUNCTION
 
     FUNCTION CONTINUE_FIELD_DOWN(Layer,n) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2) 
+        COMPLEX(DP) :: RES(2)
+        COMPLEX(DP) :: a(2), a1(2) 
         ASSOCIATE(&
                 kappa_h=>Layer%Kappa_h(n),&
                 Kappa=>Layer%Spherical_Layer%Kappa(n),&
                 a_bkg=>Layer%a_bkg(:,n)&
                 )
-            RES=(a_bkg+C_ONE)*kappa_h/(C_ONE+a_bkg*Kappa)
+            a=a_bkg
+            CALL ZEROISE_WRT_ONE(R_ONE, a)
+            a1=a+C_ONE
+            a=MULT_OR_ZERO(a_bkg,Kappa)
+            CALL ZEROISE_WRT_ONE(R_ONE, a)
+            a=a+C_ONE
+            RES=MULT_OR_ZERO(a1/a,kappa_h)
        ENDASSOCIATE
     ENDFUNCTION
 
