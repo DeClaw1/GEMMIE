@@ -215,17 +215,19 @@ CONTAINS
 
             A_CORR(IE_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO   !??
 
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(IE_RR))
+            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(IE_RR), ASYMP_TYPE_3)
 
         ENDASSOCIATE
     ENDFUNCTION
 
 
-    ELEMENTAL SUBROUTINE FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR)
+    SUBROUTINE FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR, A_type, corr_type)
         TYPE(ASYMP_CORRECTORS_TYPE), INTENT(INOUT):: A_CORR
+        INTEGER, INTENT(IN) :: A_type
+        INTEGER, OPTIONAL, INTENT(IN) :: corr_type
         COMPLEX(DP) :: v_end(0:2), q(3)
         REAL(DP) :: V(1,ASYMP_TYPE_MIN:ASYMP_TYPE_MAX,0: SIZE(A_CORR%alpha)-1,0:2)
-        INTEGER :: I, J
+        INTEGER :: I, J, Ic
         IF (.NOT. ALLOCATED(A_CORR%alpha)) RETURN
         DO I=0, SIZE(A_CORR%alpha)-1
             V(:,:,I,0)=CALCULATE_ALL_ASYMPS([R_TWO], A_CORR%alpha(I))
@@ -242,19 +244,27 @@ CONTAINS
                 v_end=v_end+A_CORR%TERMS(J, I)*V(1,I,J,:)
             ENDDO
         ENDDO
+        Ic=1
+        IF (PRESENT(corr_type)) Ic=corr_type
 
-        q=GET_ASYMP_CORRECTORS(V,v_end)
-        A_CORR%TERMS(0:1, ASYMP_TYPE_3)=A_CORR%TERMS(0:1, ASYMP_TYPE_3)-q(1:2)
+        IF (Ic==1) THEN 
+            q=GET_ASYMP_CORRECTORS(V,v_end, A_type)
+            A_CORR%TERMS(0:1, A_type)=A_CORR%TERMS(0:1, A_type)-q(1:2)
+        ELSE
+            q=GET_ASYMP_CORRECTORS2(V,v_end, A_type)
+            A_CORR%TERMS(0:2, A_type)=A_CORR%TERMS(0:2, A_type)-q(1:3)
+        ENDIF
 
     ENDSUBROUTINE
 
-    PURE FUNCTION GET_ASYMP_CORRECTORS(V,s_end) RESULT(RES)
+    PURE FUNCTION GET_ASYMP_CORRECTORS(V,s_end, A_type) RESULT(RES)
         REAL(DP), INTENT(IN) :: V(1,ASYMP_TYPE_MIN:ASYMP_TYPE_MAX,0:3,0:2)
         COMPLEX(DP), INTENT(IN) :: s_end(0:)
+        INTEGER, INTENT(IN) :: A_type
         COMPLEX(DP) :: RES(0:SIZE(s_end)-1)
-        ASSOCIATE( a00=>V(1,ASYMP_TYPE_3, 0, 0), a01=>V(1,ASYMP_TYPE_3, 1, 0), &
-                   a10=>V(1,ASYMP_TYPE_3, 0, 1), a11=>V(1,ASYMP_TYPE_3, 1, 1), &
-                   a20=>V(1,ASYMP_TYPE_3, 0, 2), a21=>V(1,ASYMP_TYPE_3, 1, 2), &
+        ASSOCIATE( a00=>V(1,A_type, 0, 0), a01=>V(1,A_type, 1, 0), &
+                   a10=>V(1,A_type, 0, 1), a11=>V(1,A_type, 1, 1), &
+                   a20=>V(1,A_type, 0, 2), a21=>V(1,A_type, 1, 2), &
                    b0=>s_end(0), b1=>s_end(1), b2=>s_end(2)&
                 )
 
@@ -263,14 +273,14 @@ CONTAINS
             RES(2:)=C_ZERO
         ENDASSOCIATE
     ENDFUNCTION
-    
-  PURE FUNCTION GET_ASYMP_CORRECTORS2(V,s_end) RESULT(RES)
+  PURE FUNCTION GET_ASYMP_CORRECTORS2(V,s_end, A_type) RESULT(RES)
         REAL(DP), INTENT(IN) :: V(1,ASYMP_TYPE_MIN:ASYMP_TYPE_MAX,0:3,0:2)
         COMPLEX(DP), INTENT(IN) :: s_end(0:2)
+        INTEGER, INTENT(IN) :: A_type
         COMPLEX(DP) :: RES(0:2)
-        ASSOCIATE( a00=>V(1,ASYMP_TYPE_3, 0, 0), a01=>V(1,ASYMP_TYPE_3, 1, 0), a02=>V(1,ASYMP_TYPE_2, 1, 0), &
-                   a10=>V(1,ASYMP_TYPE_3, 0, 1), a11=>V(1,ASYMP_TYPE_3, 1, 1), a12=>V(1,ASYMP_TYPE_2, 1, 1), &
-                   a20=>V(1,ASYMP_TYPE_3, 0, 2), a21=>V(1,ASYMP_TYPE_3, 1, 2), a22=>V(1,ASYMP_TYPE_2, 1, 2), &
+        ASSOCIATE( a00=>V(1,A_type, 0, 0), a01=>V(1,A_type, 1, 0), a02=>V(1,ASYMP_TYPE_2, 1, 0), &
+                   a10=>V(1,A_type, 0, 1), a11=>V(1,A_type, 1, 1), a12=>V(1,ASYMP_TYPE_2, 1, 1), &
+                   a20=>V(1,A_type, 0, 2), a21=>V(1,A_type, 1, 2), a22=>V(1,ASYMP_TYPE_2, 1, 2), &
                 b0=>s_end(0), b1=>s_end(1), b2=>s_end(2)&
                 )
             RES(0) = (a01*a12*b2-a02*a11*b2-a01*a22*b1+a02*a21*b1+a11*a22*b0-a1&
@@ -433,26 +443,31 @@ CONTAINS
         LOGICAL, INTENT(IN) :: TOP_BOT
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
 
-        TYPE(ASYMP_CORRECTORS_TYPE):: A_recv(1:3)
-        TYPE(ASYMP_CORRECTORS_TYPE):: A_src(RC_E_LP:RC_H_RL)
-        INTEGER :: Irecv
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_recv(RECV_PROXY_ASYMPS_MIN:RECV_PROXY_ASYMPS_MAX)
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_src(SRC_PROXY_ASYMPS_MIN:SRC_PROXY_ASYMPS_MAX)
+        INTEGER :: Irecv, I
         CALL ZERIFY_CORRS(A_CORR)
 
-        A_src=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, Layers(Isrc), TOP_BOT)
+        A_src=ASYMPTOTTICS_SRC_PROXIES_AT_BOUNDARIES(bkg, Layers(Isrc), TOP_BOT)
         IF (TOP_BOT .EQV. AT_LAYER_TOP) THEN
             Irecv=Isrc+1
         ELSE
             Irecv=Isrc-1
         ENDIF
-        A_recv=ASYMPTOTTICS_PROXIES_AT_BOUNDARIES(bkg, Layers(Irecv), .NOT. TOP_BOT)
-        A_CORR(IE_LP)=MULT_TWO_ASYMPTOTOTICS(A_src(RC_E_LP),A_recv(IE_LP_RECV))
-        A_CORR(IE_LT)=MULT_TWO_ASYMPTOTOTICS(A_src(RC_E_LT),A_recv(IE_LT_RECV))
 
-        A_CORR(IE_LR)=MULT_TWO_ASYMPTOTOTICS(A_src(RC_E_LR),A_recv(IE_LR_RECV))
-        A_CORR(IE_LR)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
+        A_recv=ASYMPTOTTICS_INT_RECV_PROXIES_AT_BOUNDARIES(bkg, Layers(Irecv),  TOP_BOT)
 
-        A_CORR(IE_RR)=MULT_TWO_ASYMPTOTOTICS(A_src(RC_E_RR),A_recv(IE_RR_RECV))
+        !PRINT*, A_src(SRC_PROXY_ASYMPS2(IE_LP))%TERMS(0,:)
+        !PRINT*, A_recv(RECV_PROXY_ASYMPS(IE_LP))%TERMS(0,:)
+
+        DO I=IE_LP, IE_RR
+            A_CORR(I)=MULT_TWO_ASYMPTOTOTICS(A_src(SRC_PROXY_ASYMPS2(I)),&
+                A_recv(RECV_PROXY_ASYMPS(I)))
+        ENDDO
+
+        !A_CORR(IE_LR)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
         A_CORR(IE_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO
+!        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(IE_RR),ASYMP_TYPE_3,1)
     ENDFUNCTION
 
     FUNCTION ASYMPTOTICS_NOT_TOUCH_D2O(bkg, Layers, Isrc, Irecv) RESULT(A_CORR)
@@ -493,18 +508,18 @@ CONTAINS
         ENDIF
 
 
-        A_CORR(RC_E_LP)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LP),A_src(RC_E_LP_SRC(1)))
-        A_CORR(RC_E_LT)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LT),A_src(RC_E_LT_SRC(1)))
+        A_CORR(RC_E_LP)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LP),A_src(RC_E_LP_SRC))
+        A_CORR(RC_E_LT)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LT),A_src(RC_E_LT_SRC))
 
-        A_CORR(RC_E_LR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LR),A_src(RC_E_LR_SRC(1)))
-        A_CORR(RC_E_RL)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_RL),A_src(RC_E_RL_SRC(1)))
+        A_CORR(RC_E_LR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_LR),A_src(RC_E_LR_SRC))
+        A_CORR(RC_E_RL)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_RL),A_src(RC_E_RL_SRC))
 
-        A_CORR(RC_E_RR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_RR),A_src(RC_E_RR_SRC(1)))
+        A_CORR(RC_E_RR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_E_RR),A_src(RC_E_RR_SRC))
 
-        A_CORR(RC_H_LP)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LP),A_src(RC_H_LP_SRC(1)))
-        A_CORR(RC_H_LT)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LT),A_src(RC_H_LT_SRC(1)))
-        A_CORR(RC_H_LR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LR),A_src(RC_H_LR_SRC(1)))
-        A_CORR(RC_H_RL)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_RL),A_src(RC_H_RL_SRC(1)))
+        A_CORR(RC_H_LP)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LP),A_src(RC_H_LP_SRC))
+        A_CORR(RC_H_LT)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LT),A_src(RC_H_LT_SRC))
+        A_CORR(RC_H_LR)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_LR),A_src(RC_H_LR_SRC))
+        A_CORR(RC_H_RL)=MULT_TWO_ASYMPTOTOTICS(A_match(RC_H_RL),A_src(RC_H_RL_SRC))
 
         DO I=RC_E_LP, RC_H_RL
             A_CORR(I)%alpha=s+A_CORR(I)%alpha*(R_ONE-s)
@@ -527,9 +542,9 @@ CONTAINS
         A_CORR(RC_E_LR)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
         A_CORR(RC_E_RL)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
 
-        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL))
-        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR))
-        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR))
+        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL), ASYMP_TYPE_4)
+        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR), ASYMP_TYPE_3)
+        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR), ASYMP_TYPE_4)
     ENDFUNCTION
 
     FUNCTION ASYMPTOTTICS_PROXIES_AT_BOUNDARIES(bkg, Layer, TOP_BOT) RESULT(A_CORR)
@@ -568,6 +583,101 @@ CONTAINS
             ENDIF
 
         ENDASSOCIATE
+    ENDFUNCTION
+
+    FUNCTION ASYMPTOTTICS_SRC_PROXIES_AT_BOUNDARIES(bkg, Layer, TOP_BOT) RESULT(A_CORR)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
+        LOGICAL, INTENT(IN) :: TOP_BOT
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(SRC_PROXY_ASYMPS_MIN:SRC_PROXY_ASYMPS_MAX)
+        COMPLEX(DP) :: a, b
+        COMPLEX(DP) ::  sigma3(3)
+        REAL(DP) :: s2, s3, r3
+        INTEGER :: I
+        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
+                s=>Layer%Spherical_Layer%s,&
+                iwm=>Layer%Spherical_Layer%iwm,&
+                sigma=>Layer%Spherical_Layer%c_sigma,&
+                r=>Layer%Spherical_Layer%r2&
+                )
+            r3=r**3
+            sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
+
+            CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)
+            
+            s2=-(s - R_TWO)*s
+            s3=s*(s**2-3.0_DP*s+3.0_DP)
+
+            CALL ZERIFY_CORRS(A_CORR, 3)
+
+            DO I=SRC_PROXY_ASYMPS_MIN, SRC_PROXY_ASYMPS_MAX
+                A_CORR(I)%alpha=[R_ZERO,s,s2,s3]
+            ENDDO
+
+            IF (TOP_BOT .EQV. AT_LAYER_TOP) THEN
+                INCLUDE "include/Radial/Single/ASYMP_SRC_PROXY_X2_INC.F90"
+            ELSE
+                INCLUDE "include/Radial/Single/ASYMP_SRC_PROXY_X1_INC.F90"
+            ENDIF
+
+            A_CORR(SRC_PROXY_ASYMPS(RC_E_LP))%TERMS=-&
+                A_CORR(SRC_PROXY_ASYMPS(RC_E_LP))%TERMS/PI4
+
+            A_CORR(SRC_PROXY_ASYMPS(RC_E_LR))%TERMS=-&
+                A_CORR(SRC_PROXY_ASYMPS(RC_E_LR))%TERMS/PI4
+
+            A_CORR(SRC_PROXY_ASYMPS(RC_E_RL))%TERMS=-&
+                A_CORR(SRC_PROXY_ASYMPS(RC_E_RL))%TERMS/PI4
+
+            A_CORR(SRC_PROXY_ASYMPS(RC_E_RR))%TERMS=-&
+                A_CORR(SRC_PROXY_ASYMPS(RC_E_RR))%TERMS/PI4
+
+            A_CORR(SRC_PROXY_ASYMPS(RC_E_LT))%TERMS=-&
+                A_CORR(SRC_PROXY_ASYMPS(RC_E_LT))%TERMS*iwm/PI4
+
+            A_CORR(SRC_PROXY_ASYMPS(RC_H_RL))%TERMS=-&
+                A_CORR(SRC_PROXY_ASYMPS(RC_H_RL))%TERMS/PI4
+        ENDASSOCIATE
+    ENDFUNCTION
+
+    FUNCTION ASYMPTOTTICS_INT_RECV_PROXIES_AT_BOUNDARIES(bkg, Layer, TOP_BOT) RESULT(A_CORR)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
+        LOGICAL, INTENT(IN) :: TOP_BOT
+        TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RECV_PROXY_ASYMPS_MIN:RECV_PROXY_ASYMPS_MAX)
+        COMPLEX(DP) :: a, b
+        COMPLEX(DP) ::  sigma3(3)
+        REAL(DP) :: s2, s3, r3
+        INTEGER :: I
+        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
+                s=>Layer%Spherical_Layer%s,&
+                iwm=>Layer%Spherical_Layer%iwm,&
+                sigma=>Layer%Spherical_Layer%c_sigma,&
+                r=>Layer%Spherical_Layer%r2&
+                )
+            r3=r**3
+            sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
+
+            CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)
+            
+            s2=-(s - R_TWO)*s
+            s3=s*(s**2-3.0_DP*s+3.0_DP)
+
+            CALL ZERIFY_CORRS(A_CORR, 3)
+
+            DO I=RECV_PROXY_ASYMPS_MIN, RECV_PROXY_ASYMPS_MAX
+                A_CORR(I)%alpha=[R_ZERO,s,s2,s3]
+            ENDDO
+
+            IF (TOP_BOT .EQV. AT_LAYER_TOP) THEN
+                INCLUDE "include/Radial/Single/ASYMP_INT_RECV_PROXY_X2_INC.F90"
+            ELSE
+                INCLUDE "include/Radial/Single/ASYMP_INT_RECV_PROXY_X1_INC.F90"
+            ENDIF
+            A_CORR(RECV_PROXY_ASYMPS(IE_LP))%TERMS=A_CORR(RECV_PROXY_ASYMPS(IE_LP))%TERMS/sigma
+            A_CORR(RECV_PROXY_ASYMPS(IE_RR))%TERMS=A_CORR(RECV_PROXY_ASYMPS(IE_RR))%TERMS/sigma
+        ENDASSOCIATE
+
     ENDFUNCTION
 
     FUNCTION ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, Layer, TOP_BOT) RESULT(A_CORR)
@@ -627,10 +737,10 @@ CONTAINS
 
             A_CORR(RC_E_RR)%TERMS(:,ASYMP_TYPE_3:)=C_ZERO
 
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_LR))
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL))
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR))
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_LR))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR))
         ENDASSOCIATE
     ENDFUNCTION
 
@@ -691,10 +801,10 @@ CONTAINS
 
             A_CORR(RC_E_RR)%TERMS(:,ASYMP_TYPE_3:)=C_ZERO
 
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_LR))
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL))
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR))
-            CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_LR))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RL))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_RR))
+            !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_H_LR))
         ENDASSOCIATE
     ENDFUNCTION
 

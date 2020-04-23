@@ -25,8 +25,8 @@ CONTAINS
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN):: N(2)
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR)
-        COMPLEX(DP), DIMENSION (3, 2, SIZE(rad_op%Layers)) :: Src_proxy_top, Src_proxy_bot
-        COMPLEX(DP) :: cont_up(3), cont_down(3), cont(2)
+        COMPLEX(DP), DIMENSION (3, SIZE(rad_op%Layers)) :: Src_proxy_top, Src_proxy_bot
+        COMPLEX(DP) :: cont_up(FUNC_1:DER_1), cont_down(FUNC_1:DER_1), cont(2)
         COMPLEX(DP)::  C_MAIN(4, 3, N(1) : N(2), SIZE(rad_op%Layers))
         COMPLEX(DP)::  C_RR(4, N(1):N(2), SIZE(rad_op%Layers))
         COMPLEX(DP) ::  TMP(IE_LP:IE_RR)
@@ -44,27 +44,29 @@ CONTAINS
         ENDDO
 
         DO Is=1, rad_op%Nr
+            Ir1=Is+(Is*(Is-1))/2
+            Ir2=Is+rad_op%Nr*(Is-1)
             CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
-                N, Is, C_MAIN(:,:,:,Is), C_RR(:,:,Is), SERIES)
+                N, Ir1, Ir2, C_MAIN(:,:,:,Is), C_RR(:,:,Is), SERIES)
         ENDDO
 
         IF (rad_op%Nr>1) THEN
             DO I=N(1), N(2)
                 DO Is=1, rad_op%Nr
-                    Src_proxy_top(:,:,Is)=GET_PROXY_FIELD_AT_SRC_BND_N(rad_op%Layers(Is),&
+                    Src_proxy_top(:,Is)=GET_SRC_PROXIES_BND_N(rad_op%Layers(Is),&
                         I, C_MAIN(:,:,I,Is), AT_LAYER_TOP)
-                    Src_proxy_bot(:,:,Is)=GET_PROXY_FIELD_AT_SRC_BND_N(rad_op%Layers(Is),&
+                    Src_proxy_bot(:,Is)=GET_SRC_PROXIES_BND_N(rad_op%Layers(Is),&
                         I, C_MAIN(:,:,I,Is), AT_LAYER_BOTTOM)
                 ENDDO
                 DO Is=1, rad_op%Nr
 
-                    cont_up(IE_LP_SRC)=Src_proxy_top(IE_LP_SRC,P_mod, Is)
-                    cont_up(IE_LT_SRC)=Src_proxy_top(IE_LT_SRC,T_mod, Is)
-                    cont_up(IE_LR_SRC)=Src_proxy_top(IE_LR_SRC,P_mod, Is)
+                    cont_up(IE_LP_SRC)=Src_proxy_top(IE_LP_SRC, Is)
+                    cont_up(IE_LT_SRC)=Src_proxy_top(IE_LT_SRC, Is)
+                    cont_up(IE_LR_SRC)=Src_proxy_top(IE_LR_SRC, Is)
 
-                    cont_down(IE_LP_SRC)=Src_proxy_bot(IE_LP_SRC,P_mod, Is)
-                    cont_down(IE_LT_SRC)=Src_proxy_bot(IE_LT_SRC,T_mod, Is)
-                    cont_down(IE_LR_SRC)=Src_proxy_bot(IE_LR_SRC,P_mod, Is)
+                    cont_down(IE_LP_SRC)=Src_proxy_bot(IE_LP_SRC, Is)
+                    cont_down(IE_LT_SRC)=Src_proxy_bot(IE_LT_SRC, Is)
+                    cont_down(IE_LR_SRC)=Src_proxy_bot(IE_LR_SRC, Is)
 
                     DO Ir=Is+1, rad_op%Nr
 
@@ -106,6 +108,7 @@ CONTAINS
                 Ir2=Is+rad_op%Nr*(Ir-1)
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_BOTTOM)
 
+
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
             ENDDO
@@ -115,11 +118,14 @@ CONTAINS
                 Ir2=Is+rad_op%Nr*(Ir-1)
 
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_TOP)
+
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LP), N, SERIES(IE_LP)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LT), N, SERIES(IE_LT)%S(N(1):N(2),Ir1)) 
+                
 
-                PRINT*, A_CORR(IE_RR)%TERMS(0,:)
-!                CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_RR), N, SERIES(IE_RR)%S(N(1):N(2),Ir1)) 
+
+                CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_RR), N, SERIES(IE_RR)%S(N(1):N(2),Ir1)) 
+
 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
 
@@ -133,21 +139,22 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir_sr, C_MAIN, C_RR, SERIES) 
+    SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir1, Ir2, C_MAIN, C_RR, SERIES) 
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
-        INTEGER, INTENT(IN):: N(2), Ir_sr
+        INTEGER, INTENT(IN):: N(2), Ir1, Ir2
         COMPLEX(DP), INTENT(IN) :: C_MAIN(:,:,:), C_RR(:,:)
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR)
 
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
         COMPLEX(DP)::INT_MATCH(N(1):N(2), IE_LP : IE_RR)
         COMPLEX(DP)::INT_SMOOTH(N(1):N(2), IE_LP : IE_RR)
-        INTEGER :: I, Ir1, Ir2
+        INTEGER :: I 
         ASSOCIATE (Nterms=>SERIES(IE_LP)%Nterms)
 
             INT_MATCH=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
             INT_SMOOTH=INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N, C_MAIN, C_RR)
+
             INT_MATCH=INT_MATCH+INT_SMOOTH
 
             A_CORR=ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer)
@@ -156,8 +163,6 @@ CONTAINS
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I), N, INT_MATCH(:,I)) 
             ENDDO
 
-            Ir1=(Ir_sr*(Ir_sr+1))/2
-            Ir2=Ir_sr**2
             SERIES(IE_LP)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LP)
             SERIES(IE_LT)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LT)
             SERIES(IE_LR)%S(N(1):N(2),Ir2)=INT_MATCH(N(1):N(2),IE_LR)
@@ -167,6 +172,7 @@ CONTAINS
             SERIES(IE_LT)%A_CORR(Ir1)=A_CORR(IE_LT)
             SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
             SERIES(IE_RR)%A_CORR(Ir1)=A_CORR(IE_RR)
+
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -228,15 +234,13 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)::  C_MAIN(4, 3, N(1) : N(2)), C_RR(4, N(1):N(2))
         COMPLEX(DP)::RES(N(1):N(2), 4)
         COMPLEX(DP)::  C(4,4) 
-        COMPLEX(DP) :: sigma3(3)
         INTEGER::I
-        sigma3=bkg%Layers(Layer%I_bkg-1:Layer%I_bkg+1)%c_sigma
 
 
         ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
                 &s=>Layer%Spherical_Layer%s,&
                 r=>Layer%Spherical_Layer%r2)
-
+            
 
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, C)
             !$OMP DO SCHEDULE(GUIDED)
@@ -254,7 +258,6 @@ CONTAINS
             ENDDO
             !$OMP ENDDO
             !$OMP ENDPARALLEL
-
 
         ENDASSOCIATE
     ENDFUNCTION
@@ -457,20 +460,19 @@ CONTAINS
         LOGICAL, INTENT(IN) :: DIR
         COMPLEX(DP)::RES(IE_LP:IE_RR)
 
-        COMPLEX(DP) :: match_factor(RC_E_LP:RC_H_RL)
-        COMPLEX(DP) :: Recv_proxy(3,2)
+        COMPLEX(DP) :: Recv_proxy(3)
 
-        Recv_proxy=GET_PROXY_FIELD_AT_SRC_BND_N(Layer_recv, n, A_recv,   DIR)
-        match_factor=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Layer_recv,n,  DIR)
+        Recv_proxy=GET_INT_RECV_PROXIES_BND_N(Layer_recv, n, A_recv,   DIR)
         RES=C_ZERO
-        ! IE_LR_SRC=IE_RL_RECV and vice versa
-        RES(IE_LR)=match_factor(RC_E_RL)*Src_factor(IE_LR_SRC)*Recv_proxy(IE_RL_RECV, P_mod)
+        
+        RES(IE_LR)=Src_factor(IE_LR_SRC)*Recv_proxy(IE_LR_RECV)
 
         IF ( DIR .EQV. AT_LAYER_BOTTOM ) THEN
-            RES(IE_LP)=match_factor(RC_E_LP)*Src_factor(IE_LP_SRC)*Recv_proxy(IE_LP_RECV, P_mod)
-            RES(IE_LT)=match_factor(RC_E_LT)*Src_factor(IE_LT_SRC)*Recv_proxy(IE_LT_RECV, T_mod)
-            RES(IE_RR)=match_factor(RC_E_RR)*Src_factor(IE_RR_SRC)*Recv_proxy(IE_RR_RECV, P_mod)
+            RES(IE_LP)=Src_factor(IE_LP_SRC)*Recv_proxy(IE_LP_RECV)/n/(n+C_ONE)
+            RES(IE_LT)=Src_factor(IE_LT_SRC)*Recv_proxy(IE_LT_RECV)/n/(n+C_ONE)
+            RES(IE_RR)=Src_factor(IE_RR_SRC)*Recv_proxy(IE_RR_RECV)*n*(n+C_ONE)
         ENDIF
+        RES=RES*(C_TWO*n+C_ONE)/PI4
     ENDFUNCTION
 
 END MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE

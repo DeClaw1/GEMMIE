@@ -293,7 +293,7 @@ CONTAINS
 
             CALL LOGGER("NON CONTINIOUS SCALARS WERE COMPUTED")
             CALL SMOOTH_SCALARS(GR_TABLE)
-       END ASSOCIATE
+           END ASSOCIATE
 
        CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
     ENDSUBROUTINE
@@ -512,9 +512,10 @@ CONTAINS
         REAL(DP)::x(NN), xa(NN), s, x1, angle(0:GR_TABLE%TABLE%Ny0)
         INTEGER::U,I, K, II(NN), Jr
         COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr,0:2)
-        U=OPEN_FOR_WRITE(".",fname)
         Jr=3
         IF (PRESENT(Ir)) Jr=Ir
+        IF (Jr> GR_TABLE%TF(Itf)%Nrr) RETURN
+        U=OPEN_FOR_WRITE(".",fname)
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf))
             angle=ASIN(SQRT( TABLE%Y0/R_TWO))*R_TWO
             DO K=1, GR_TABLE%TABLE%Ny0-1

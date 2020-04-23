@@ -41,7 +41,7 @@ MODULE  A2A_OPERATOR_MODULE
     PUBLIC :: PRINT_IE_FOR_CMP2
 
 CONTAINS
-#define dump_series
+!#define dump_series
 SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
     TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
@@ -76,7 +76,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 #endif
 ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -148,7 +148,7 @@ ENDSUBROUTINE
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL LOGGER("INTEGRATION IS DONE")
 
-#define test_fft
+!#define test_fft
 #ifdef test_fft
             CALL CALC_FFT_A2A(A2A_OP)
 !             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
@@ -156,7 +156,7 @@ ENDSUBROUTINE
             CALL LOGGER("FFT IS DONE")
 #endif
 
-!#define gather_g
+#define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
 
@@ -227,15 +227,21 @@ ENDSUBROUTINE
 
     SUBROUTINE DUMP_SERIES_A2A_1(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER :: K
         ASSOCIATE( SERIES=>A2A_OP%IE_OP%SERIES,&
                 mpi=>A2A_OP%IE_OP%mpi)
-            PRINT*, SHAPE(SERIES(IE_LT)%S)
-            IF (mpi%master) THEN 
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LT)%S(:,2), "S_LT.dat")
+            IF (mpi%master) THEN
+                K=2 
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LT)%S(:,K), "S_LT.dat")
 
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LP)%S(:,2), "S_LP.dat")
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,2), "S_LR.dat")
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_RR)%S(:,2), "S_RR.dat")
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LP)%S(:,K), "S_LP.dat")
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_RR)%S(:,K), "S_RR.dat")
+
+                !PRINT*, "IE_LR", SERIES(IE_LR)%S(1,:)
+                K=2
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,K), "S_LR.dat")
+                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,3), "S_LR2.dat")
+
             ENDIF
         ENDASSOCIATE
         CALL FINALIZE_GEMMIE()
@@ -407,7 +413,8 @@ ENDSUBROUTINE
         COMPLEX(DP) :: G1(A2A_OP%L,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3)
         COMPLEX(DP) :: G2(A2A_OP%Ns, A2A_OP%Ns,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3)
         INTEGER :: Ir1, Ir2, It1, It2, Iphi, Itt
-
+        INTEGER :: J1, J2, J
+        REAL(DP) :: v_mult
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
                 G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
@@ -429,30 +436,52 @@ ENDSUBROUTINE
                 DO It1=1, IE_OP%GRID_LAT%Ntheta
                     DO It2=1, It1
                         Itt=It2+(It1*(It1-1))/2
-                        DO Ir1=1, 1!IE_OP%Anomaly%Nr
-                            DO Ir2=1, 1!IE_OP%Anomaly%Nr
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(Itt, Iphi, P_A2A_TT)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(Itt, Iphi, P_A2A_PP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(Itt, Iphi, P_A2A_RR)
+                        DO Ir1=1, IE_OP%Domain%Nr
+                            DO Ir2=1, IE_OP%Domain%Nr
+                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
 
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(It1, It2, Iphi, P_A2A_TP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(It1, It2, Iphi, P_A2A_TR)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(It1, It2, Iphi, P_A2A_PR)
+                                v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
+                                    A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
+                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
+                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
+                                    A2A_OP%IE_OP%bkg%ProblemRadius
+                                v_mult=R_ONE    
+
+                                J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(J, Iphi, P_A2A_TT)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(J, Iphi, P_A2A_PP)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(J, Iphi, P_A2A_RR)/v_mult
+
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
                             ENDDO
                         ENDDO
 
                     ENDDO
                     DO It2=It1+1, IE_OP%GRID_LAT%Ntheta
                         Itt=It1+(It2*(It2-1))/2
-                        DO Ir1=1, 1!IE_OP%Anomaly%Nr
-                            DO Ir2=1, 1!IE_OP%Anomaly%Nr
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(Itt, Iphi, P_A2A_TT)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(Itt, Iphi, P_A2A_PP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(Itt, Iphi, P_A2A_RR)
+                        DO Ir1=1, IE_OP%Domain%Nr
+                            DO Ir2=1, IE_OP%Domain%Nr
+                                
+                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
 
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(It1, It2, Iphi, P_A2A_TP)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(It1, It2, Iphi, P_A2A_TR)
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(It1, It2, Iphi, P_A2A_PR)
+                                v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
+                                    A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
+                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
+                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
+                                    A2A_OP%IE_OP%bkg%ProblemRadius
+
+                                J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(J, Iphi, P_A2A_TT)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(J, Iphi, P_A2A_PP)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(J, Iphi, P_A2A_RR)/v_mult
+
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
+                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
                             ENDDO
                         ENDDO
                     ENDDO
@@ -534,17 +563,22 @@ ENDSUBROUTINE
     ENDASSOCIATE
     ENDSUBROUTINE
     
-    SUBROUTINE DUMP_TENSOR_COMPONENT(A2A_OP, I_cmp, fname)
+    SUBROUTINE DUMP_TENSOR_COMPONENT(A2A_OP, I_cmp,  fname)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: I_cmp
+        INTEGER :: N_dims(5) 
         CHARACTER(len=*), INTENT(IN):: fname
         IF (A2A_OP%IE_OP%mpi%me == 0) THEN 
-            CALL DUMP_ARRAY_COMPLEX([A2A_OP%IE_OP%GRID_LAT%Ntheta, A2A_OP%IE_OP%GRID_LAT%Ntheta,&
-                & A2A_OP%IE_OP%GRID_LAT%Nphi], A2A_OP%G(1, 1, :,:, I_cmp, :), fname)
+            N_dims(1)=SIZE(A2A_OP%G,1)
+            N_dims(2)=SIZE(A2A_OP%G,2)
+            N_dims(3)=SIZE(A2A_OP%G,3)
+            N_dims(4)=SIZE(A2A_OP%G,4)
+            N_dims(5)=SIZE(A2A_OP%G,6)
+            CALL DUMP_ARRAY_COMPLEX(N_dims, A2A_OP%G(:, :, :,:, I_cmp, :), fname)
         ENDIF
     ENDSUBROUTINE
 
-
+#ifdef old
     SUBROUTINE DUMP_BEFORE_AFTER_FFT(A2A_OP)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
 
@@ -591,7 +625,7 @@ ENDSUBROUTINE
         CALL FINALIZE_GEMMIE()
         STOP 
     ENDSUBROUTINE
-
+#endif
     SUBROUTINE PRINT_IE_FOR_CMP2(A2A_OP, Iphi)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: Iphi

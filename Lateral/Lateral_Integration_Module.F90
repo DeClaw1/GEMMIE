@@ -58,7 +58,7 @@ CONTAINS
         COMPLEX(DP) :: RES ( 5*((Nr*(Nr+1))/2)+4*Nr**2 )
 
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
-        INTEGER, PARAMETER :: N_FAR=2
+        INTEGER, PARAMETER :: N_FAR=0!2
         INTEGER :: NN
         ASSOCIATE(Ng_s=>INT_GRID%WN_theta%Ng_s, Ng_r=>INT_GRID%WN_phi%Ng_r)
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
@@ -494,7 +494,6 @@ FUNCTION INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
     RES(4*NN+1:4*NN+NR**2)=S_TR
     RES(4*NN+NR**2+1:)=C_ZERO
 
-    !PRINT*, Itheta_rs, RES(1), RES(2)
     CALL STOP_TIMER(TC(1))
 ENDFUNCTION
 
