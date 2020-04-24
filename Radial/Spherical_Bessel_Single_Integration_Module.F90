@@ -14,6 +14,7 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     PRIVATE
 
 
+    REAL(DP), PARAMETER :: SMALL_KRN_THRESHOLD_SMOOTH=0.01_DP
 
 
     TYPE :: TENSOR_COMPONENT_SERIES
@@ -574,7 +575,7 @@ CONTAINS
         ! RC_E_LR SRC_PROXY_X2 
         RES(FUNC_2) = C_ZERO
         RES(FUNC_2) = RES(FUNC_2)-MULT_OR_ZERO(A(FUNC_X1,SRC_TYPE_0_0),kappa_j)*&
-            HJ2*a1(P_mod)*b1(P_mod)*kappa_j*s1**2
+            HJ2*a1(P_mod)*b1(P_mod)*s1**2
         RES(FUNC_2) = A(FUNC_X2,SRC_TYPE_0_0)*HJ2*Wb1(P_mod)*a1(P_mod)+RES(FUNC_2)
         RES(FUNC_2) = RES(FUNC_2)-MULT_OR_ZERO(A(DER_X1,SRC_TYPE_0_0), kappa_j)*&
             Dh1*HJ2*a1(P_mod)*bjh1(P_mod)*s1**2
@@ -701,7 +702,7 @@ CONTAINS
 
 
         bjh1=b_bkg
-        CALL ZEROISE_WRT_ONE(REAL(DJH1, DP),bjh1)
+        CALL ZEROISE_WRT_ONE(ABS(DJH1),bjh1)
         bjh1=bjh1+DJH1
 
         ! RC_E_LT INT_RECV_PROXY_X1 

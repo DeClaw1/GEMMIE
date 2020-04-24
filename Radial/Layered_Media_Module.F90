@@ -1012,7 +1012,7 @@ CONTAINS
         Y = -Rh/r+(n+C_ONE)/r
     ENDFUNCTION
 
-    FUNCTION CONTINUE_FIELD_UP(Layer,n) RESULT(RES)
+    FUNCTION CONTINUE_FIELD_DOWN(Layer,n) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
         COMPLEX(DP) :: RES(2)
@@ -1020,7 +1020,8 @@ CONTAINS
         ASSOCIATE(&
                 kappa_j=>Layer%Kappa_j(n),&
                 Kappa=>Layer%Spherical_Layer%Kappa(n),&
-                b_bkg=>Layer%b_bkg(:,n)&
+                b_bkg=>Layer%b_bkg(:,n),&
+                s1=>R_ONE-Layer%Spherical_Layer%s&
                 )
             b=b_bkg
             CALL ZEROISE_WRT_ONE(R_ONE, b)
@@ -1028,11 +1029,11 @@ CONTAINS
             b=MULT_OR_ZERO(b_bkg,Kappa)
             CALL ZEROISE_WRT_ONE(R_ONE, b)
             b=b+C_ONE
-            RES=MULT_OR_ZERO(b1/b,kappa_j)
+            RES=MULT_OR_ZERO(b1/b,kappa_j)*s1
        ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION CONTINUE_FIELD_DOWN(Layer,n) RESULT(RES)
+    FUNCTION CONTINUE_FIELD_UP(Layer,n) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
         COMPLEX(DP) :: RES(2)
@@ -1040,7 +1041,8 @@ CONTAINS
         ASSOCIATE(&
                 kappa_h=>Layer%Kappa_h(n),&
                 Kappa=>Layer%Spherical_Layer%Kappa(n),&
-                a_bkg=>Layer%a_bkg(:,n)&
+                a_bkg=>Layer%a_bkg(:,n),&
+                s1=>R_ONE-Layer%Spherical_Layer%s&
                 )
             a=a_bkg
             CALL ZEROISE_WRT_ONE(R_ONE, a)
@@ -1048,7 +1050,7 @@ CONTAINS
             a=MULT_OR_ZERO(a_bkg,Kappa)
             CALL ZEROISE_WRT_ONE(R_ONE, a)
             a=a+C_ONE
-            RES=MULT_OR_ZERO(a1/a,kappa_h)
+            RES=MULT_OR_ZERO(a1/a,kappa_h)/s1
        ENDASSOCIATE
     ENDFUNCTION
 

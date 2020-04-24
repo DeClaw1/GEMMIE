@@ -186,6 +186,7 @@ CONTAINS
             DO I=IE_LP,  IE_RR
                 A_CORR(I)%alpha=[R_ZERO,s,s2,s3]
             ENDDO
+#ifndef NO_SINGULARITY
             A_CORR(:)%K_max=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
 
 
@@ -204,7 +205,8 @@ CONTAINS
             A_CORR(IE_RR)%A0=-(INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, 0))/&
                 &Layer%Spherical_Layer%c_sigma/PI4    
             A_CORR(IE_RR)%A=C_ZERO
-
+#endif
+#ifndef UNIFORM_SPACE
             CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)
             INCLUDE "include/Radial/Double/ASYMP_DOUBLE_INT_MATCH_SMOOTH_INC.F90"
 
@@ -214,7 +216,7 @@ CONTAINS
             A_CORR(IE_RR)%TERMS=  -A_CORR(IE_RR)%TERMS/PI4/sigma
 
             A_CORR(IE_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO   !??
-
+#endif
             CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(IE_RR), ASYMP_TYPE_3)
 
         ENDASSOCIATE
@@ -457,17 +459,21 @@ CONTAINS
 
         A_recv=ASYMPTOTTICS_INT_RECV_PROXIES_AT_BOUNDARIES(bkg, Layers(Irecv),  TOP_BOT)
 
-        !PRINT*, A_src(SRC_PROXY_ASYMPS2(IE_LP))%TERMS(0,:)
-        !PRINT*, A_recv(RECV_PROXY_ASYMPS(IE_LP))%TERMS(0,:)
-
         DO I=IE_LP, IE_RR
+            A_src(SRC_PROXY_ASYMPS2(I))%TERMS(1:,:)=C_ZERO
+            A_recv(SRC_PROXY_ASYMPS2(I))%TERMS(1:,:)=C_ZERO
             A_CORR(I)=MULT_TWO_ASYMPTOTOTICS(A_src(SRC_PROXY_ASYMPS2(I)),&
                 A_recv(RECV_PROXY_ASYMPS(I)))
         ENDDO
 
-        !A_CORR(IE_LR)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
+!        PRINT*,"LR ?",  A_CORR(IE_LR)%ASYMP_TYPE, A_CORR(IE_LR)%TERMS(0,:)
+!        PRINT*, A_CORR(IE_LR)%alpha
+!        A_CORR(IE_LR)%TERMS(1:, :)=C_ZERO
+!        A_CORR(IE_RR)%TERMS(1:, :)=C_ZERO
+
+        A_CORR(IE_LR)%TERMS=-A_CORR(IE_LR)%TERMS
         A_CORR(IE_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO
-!        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(IE_RR),ASYMP_TYPE_3,1)
+!        CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(IE_LR),ASYMP_TYPE_3,1)
     ENDFUNCTION
 
     FUNCTION ASYMPTOTICS_NOT_TOUCH_D2O(bkg, Layers, Isrc, Irecv) RESULT(A_CORR)
@@ -813,6 +819,8 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: a, b
         a=(sigma(3)-sigma(2))/(sigma(3)+sigma(2))
         b=(sigma(1)-sigma(2))/(sigma(1)+sigma(2))
+        IF (ABS(a) <ACCURACY) a=C_ZERO
+        IF (ABS(b) <ACCURACY) b=C_ZERO
     ENDSUBROUTINE
 
 

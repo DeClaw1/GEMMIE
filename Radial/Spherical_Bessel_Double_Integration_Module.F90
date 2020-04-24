@@ -152,9 +152,16 @@ CONTAINS
         INTEGER :: I 
         ASSOCIATE (Nterms=>SERIES(IE_LP)%Nterms)
 
+#ifndef NO_SINGULARITY
             INT_MATCH=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
+#else
+            INT_MATCH=C_ZERO
+#endif
+#ifndef UNIFORM_SPACE
             INT_SMOOTH=INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N, C_MAIN, C_RR)
-
+#else
+            INT_SMOOTH=C_ZERO
+#endif
             INT_MATCH=INT_MATCH+INT_SMOOTH
 
             A_CORR=ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer)
@@ -465,7 +472,7 @@ CONTAINS
         Recv_proxy=GET_INT_RECV_PROXIES_BND_N(Layer_recv, n, A_recv,   DIR)
         RES=C_ZERO
         
-        RES(IE_LR)=Src_factor(IE_LR_SRC)*Recv_proxy(IE_LR_RECV)
+        RES(IE_LR)=-Src_factor(IE_LR_SRC)*Recv_proxy(IE_LR_RECV)
 
         IF ( DIR .EQV. AT_LAYER_BOTTOM ) THEN
             RES(IE_LP)=Src_factor(IE_LP_SRC)*Recv_proxy(IE_LP_RECV)/n/(n+C_ONE)

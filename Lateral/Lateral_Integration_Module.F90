@@ -58,7 +58,8 @@ CONTAINS
         COMPLEX(DP) :: RES ( 5*((Nr*(Nr+1))/2)+4*Nr**2 )
 
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
-        INTEGER, PARAMETER :: N_FAR=0!2
+        COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: Q_1, Q_2
+        INTEGER, PARAMETER :: N_FAR=1
         INTEGER :: NN
         ASSOCIATE(Ng_s=>INT_GRID%WN_theta%Ng_s, Ng_r=>INT_GRID%WN_phi%Ng_r)
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
@@ -69,16 +70,20 @@ CONTAINS
             G_2=G_1
         CASE(1:N_FAR)
             IF (Ntheta_s==Ntheta_r) THEN
-                G_1=INTEGRATE_DOUBLE_THETA_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s,&
+                Q_1=INTEGRATE_DOUBLE_THETA_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s,&
                     &Ng_s, Ng_r, Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta) 
-                G_2=G_1
+            !    Q_2=Q_1
             ELSE
-                G_1= INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
+                Q_1= INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
                     &Ng_s, Ng_r, Ntheta_s, Ntheta_r, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA) 
-                G_2= INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi, theta_r, theta_s,&
-                    &Ng_s, Ng_r, Ntheta_r, Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA) 
+             !   Q_2= INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi, theta_r, theta_s,&
+             !       &Ng_s, Ng_r, Ntheta_r, Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA) 
             ENDIF
-
+            CALL  INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi,&
+                &Ntheta_s, Ntheta_r, INT_GRID2, H_SIN_DTHETA2, &
+                &G_1, G_2) 
+            NN=(NR*(NR+1))/2
+            G_1(1:2*NN)=Q_1(1:2*NN)
         CASE(N_FAR+1:)
             CALL  INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi,&
                 &Ntheta_s, Ntheta_r, INT_GRID2, H_SIN_DTHETA2, &

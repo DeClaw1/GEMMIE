@@ -137,9 +137,9 @@ ENDSUBROUTINE
                 PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
             ENDIF
             CALL LOGGER("MAPPER WAS FINALIZED")
-#ifdef dump_scalar
                 CALL DUMP_SCALARS_A2A_1(A2A_OP)
                 CALL LOGGER("SCALARS WERE DUMPED")
+#ifdef dump_scalar
                 CALL FINALIZE_GEMMIE()
 
                 STOP
@@ -231,7 +231,8 @@ ENDSUBROUTINE
         ASSOCIATE( SERIES=>A2A_OP%IE_OP%SERIES,&
                 mpi=>A2A_OP%IE_OP%mpi)
             IF (mpi%master) THEN
-                K=2 
+                K=2
+                K=MIN(K, SERIES(IE_LP)%Nrr) 
                 CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LT)%S(:,K), "S_LT.dat")
 
                 CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LP)%S(:,K), "S_LP.dat")
@@ -239,8 +240,10 @@ ENDSUBROUTINE
 
                 !PRINT*, "IE_LR", SERIES(IE_LR)%S(1,:)
                 K=2
+                K=MIN(K, SERIES(IE_LR)%Nrr) 
                 CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,K), "S_LR.dat")
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,3), "S_LR2.dat")
+                IF (SERIES(IE_LR)%Nrr>2) &
+                    CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,3), "S_LR2.dat")
 
             ENDIF
         ENDASSOCIATE
@@ -446,7 +449,8 @@ ENDSUBROUTINE
                                     IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
                                     IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
                                     A2A_OP%IE_OP%bkg%ProblemRadius
-                                v_mult=R_ONE    
+
+            !                    v_mult=R_ONE
 
                                 J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
                                 A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(J, Iphi, P_A2A_TT)/v_mult
@@ -473,6 +477,8 @@ ENDSUBROUTINE
                                     IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
                                     IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
                                     A2A_OP%IE_OP%bkg%ProblemRadius
+
+!                                v_mult=R_ONE
 
                                 J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
                                 A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(J, Iphi, P_A2A_TT)/v_mult

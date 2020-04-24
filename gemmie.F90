@@ -64,7 +64,13 @@ PROGRAM GEMMIE
         COMPILER_OPTIONS(), &
         trim(__FILE__))
 
+#ifdef NO_SINGULARITY
+    CALL LOGGER_ERROR("SPECIAL CASE: NO SINGULARITY IN KERNEL")
+#endif
 
+#ifdef UNIFORM_SPACE
+    CALL LOGGER_ERROR("SPECIAL CASE: UNIFORM_SPACE")
+#endif
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
     CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
     CALL Load_Background(input_data, sigma, r, Earth_Radius)
