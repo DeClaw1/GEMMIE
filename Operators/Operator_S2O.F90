@@ -31,13 +31,20 @@ MODULE  S2O_OPERATOR_MODULE
         MODULE PROCEDURE PREPARE_OPERATOR_S2O
     ENDINTERFACE
 
+    INTERFACE DUMP_TENSOR_COMPONENT
+        MODULE PROCEDURE DUMP_TENSOR_COMPONENT_S2O
+    ENDINTERFACE
+
+    LOGICAL, PARAMETER, PUBLIC:: DUMP_E=.TRUE.
+    LOGICAL, PARAMETER, PUBLIC:: DUMP_H= .NOT. DUMP_E
+
 
     PUBLIC :: OPERATOR_D2O
     PUBLIC :: PREPARE_OPERATOR
     PUBLIC :: CALCULATE_S2O
     PUBLIC :: BARRIER 
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
-
+    PUBLIC ::  DUMP_TENSOR_COMPONENT
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
@@ -54,7 +61,6 @@ CONTAINS
         TYPE(BACKGROUND_TYPE) :: tmp_bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: tmp_domain
         REAL(DP) :: anom_bnd(2)
-        INTEGER :: NN
 
         S2O_OP%r_obs=r_obs
 
@@ -73,10 +79,10 @@ CONTAINS
         S2O_OP%IE_OP%TN_rr=17*S2O_OP%Nr_src
         
 
-        IF (ALLOCATED(S2O_OP%theta_r)) DEALLOCATE(S2O_OP%theta_r)
-        ALLOCATE(S2O_OP%theta_r(SIZE(thetas_obs)))
-        S2O_OP%theta_r=thetas_obs    
-        S2O_OP%Ntheta_r=SIZE(thetas_obs)
+        IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
+        ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
+        S2O_OP%theta_obs=thetas_obs    
+        S2O_OP%Ntheta_obs=SIZE(thetas_obs)
 
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
@@ -89,7 +95,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     SUBROUTINE CALCULATE_S2O(freq, S2O_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
@@ -158,6 +164,11 @@ CONTAINS
 
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION IS DONE")
+#define gather_tensor
+#ifdef gather_tensor
+            CALL GATHER_TENSOR(S2O_OP)
+#endif
+
             !CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -270,6 +281,7 @@ CONTAINS
         ASSOCIATE(Nr=>S2O_OP%Nr_src,  &
                 Nphi_op=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>S2O_OP%IE_OP%GRID_LAT%Ntheta,&
+                Ntheta2=>S2O_OP%IE_OP%GRID_LAT%Ntheta2,&
                 GRID=>S2O_OP%IE_OP%GRID_LAT,&
                 INT_GRID=>S2O_OP%IE_OP%INT_GRID_LAT,&
                 GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
@@ -277,10 +289,10 @@ CONTAINS
                 mpi=>S2O_OP%IE_OP%mpi)
 
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
-                ALLOCATE(S2O_OP%G_E(Nr, Ntheta, S2O_OP%Ntheta_r, S2O_E_TT:S2O_E_RR, &
-                    Nphi_op(1):Nphi_op(2)))  
-                ALLOCATE(S2O_OP%G_H(Nr, Ntheta, S2O_OP%Ntheta_r, S2O_H_TT:S2O_H_RP, &
-                    Nphi_op(1):Nphi_op(2)))  
+                ALLOCATE(S2O_OP%G_E(Nr, Ntheta, S2O_OP%Ntheta_obs, &
+                    Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
+                ALLOCATE(S2O_OP%G_H(Nr, Ntheta, S2O_OP%Ntheta_obs, &
+                    Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))  
             ENDIF
 
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
@@ -307,7 +319,62 @@ CONTAINS
                         shifts, Nr,  S2O_OP%G_E, S2O_OP%G_H)
                 ENDDO CHUNKS_N
             ENDDO
+            S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE GATHER_TENSOR(S2O_OP)
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        COMPLEX(DP) :: G_E1(0, 0, 0, 0, S2O_E_TT:S2O_E_RR)
+        COMPLEX(DP) :: G_H1(0, 0, 0, 0, S2O_H_TT:S2O_E_RP)
+        INTEGER ::  J
+        IF (ALLOCATED(S2O_OP%G_E_tot)) DEALLOCATE(S2O_OP%G_E_tot)
+        IF (ALLOCATED(S2O_OP%G_H_tot)) DEALLOCATE(S2O_OP%G_H_tot)
+        ASSOCIATE(Nr=>S2O_OP%Nr_src,  &
+                Ntheta=>S2O_OP%IE_OP%GRID_LAT%Ntheta,&
+                G_E=>S2O_OP%G_E, G_H=>S2O_OP%G_H, &
+                mpi=>S2O_OP%IE_OP%mpi)
+
+            IF (S2O_OP%IE_OP%mpi%master) THEN
+                ALLOCATE(S2O_OP%G_E_tot(Nr, Ntheta, S2O_OP%Ntheta_obs, &
+                    1: S2O_OP%IE_OP%GRID_LAT%Nphi , S2O_E_TT:S2O_E_RR))  
+                ALLOCATE(S2O_OP%G_H_tot(Nr, Ntheta, S2O_OP%Ntheta_obs, &
+                    1: S2O_OP%IE_OP%GRID_LAT%Nphi, S2O_H_TT:S2O_H_RP))
+
+                DO J=S2O_E_TT,S2O_E_RR
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_E(:,:,:,:,J), mpi, S2O_OP%G_E_tot(:,:,:,:,J)) 
+                ENDDO
+
+                DO J=S2O_H_TT,S2O_H_RP
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_H(:,:,:,:,J), mpi, S2O_OP%G_H_tot(:,:,:,:,J)) 
+                ENDDO
+
+            ELSE
+                DO J=S2O_E_TT,S2O_E_RR
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_E(:,:,:,:,J), mpi, G_E1(:,:,:,:,J)) 
+                ENDDO
+
+                DO J=S2O_H_TT,S2O_H_RP
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_H(:,:,:,:,J), mpi, G_H1(:,:,:,:,J)) 
+                ENDDO
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_TENSOR_COMPONENT_S2O(S2O_OP, EH, I_cmp,  fname)
+        TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
+        LOGICAL, INTENT(IN) :: EH
+        INTEGER, INTENT(IN) :: I_cmp
+        INTEGER :: N_dims(5) 
+        CHARACTER(len=*), INTENT(IN):: fname
+        IF (S2O_OP%IE_OP%mpi%master) THEN 
+            IF (EH .EQV. DUMP_E ) THEN
+                N_dims=SHAPE(S2O_OP%G_E_tot)
+                CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_E_tot(:, :, :,:, I_cmp), fname)
+            ELSE
+                N_dims=SHAPE(S2O_OP%G_H_tot)
+                CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_H_tot(:, :, :,:, I_cmp), fname)
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
 ENDMODULE 

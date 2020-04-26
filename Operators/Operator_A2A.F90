@@ -31,14 +31,18 @@ MODULE  A2A_OPERATOR_MODULE
         MODULE PROCEDURE PREPARE_OPERATOR_A2A
     ENDINTERFACE
 
+    INTERFACE DUMP_TENSOR_COMPONENT
+        MODULE PROCEDURE DUMP_TENSOR_COMPONENT_A2A
+    ENDINTERFACE
+
+
     PUBLIC :: OPERATOR_D2D_MATCH
     PUBLIC :: PREPARE_OPERATOR
     PUBLIC :: CALCULATE_A2A
     PUBLIC :: BARRIER 
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
 
-    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
-    PUBLIC :: PRINT_IE_FOR_CMP2
+    PUBLIC ::  DUMP_TENSOR_COMPONENT
 
 CONTAINS
 !#define dump_series
@@ -82,9 +86,7 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
-        INTEGER:: Ir_s , Ir_r, I
-        COMPLEX(DP) :: Src_proxy_top(3,2, A2A_OP%IE_OP%Nterms_loc(1):A2A_OP%IE_OP%Nterms_loc(2))
-        COMPLEX(DP) :: Src_proxy_bot(3,2, A2A_OP%IE_OP%Nterms_loc(1):A2A_OP%IE_OP%Nterms_loc(2))
+        INTEGER:: Ir_s 
 
         ASSOCIATE(bkg=>A2A_OP%IE_OP%bkg, Anomaly=>A2A_OP%IE_OP%Domain,&
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
@@ -413,86 +415,90 @@ ENDSUBROUTINE
 
     SUBROUTINE GATHER_TENSOR(A2A_OP)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
-        COMPLEX(DP) :: G1(A2A_OP%L,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3)
-        COMPLEX(DP) :: G2(A2A_OP%Ns, A2A_OP%Ns,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3)
+        COMPLEX(DP), ALLOCATABLE :: G1(:,:, :)
+        COMPLEX(DP), ALLOCATABLE :: G2(:, :,:,:)
         INTEGER :: Ir1, Ir2, It1, It2, Iphi, Itt
         INTEGER :: J1, J2, J
         REAL(DP) :: v_mult
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
                 G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
-            IF (Nphi_op(1) <= Nphi_op(2)) THEN
-                G1(:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2), : )=G_lin
-                G2(:,:,IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2),: )=G_sq
-            ENDIF
-            CALL GATHER_ARRAY(G1(:,:,1), IE_OP%mpi)
-            CALL GATHER_ARRAY(G1(:,:,2), IE_OP%mpi)
-            CALL GATHER_ARRAY(G1(:,:,3), IE_OP%mpi)
+            IF (ALLOCATED(A2A_OP%G_tot)) DEALLOCATE(A2A_OP%G_tot)
+            IF (A2A_OP%IE_OP%mpi%master) THEN
+                ALLOCATE(G1(A2A_OP%L,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
+                ALLOCATE(G2(A2A_OP%Ns, A2A_OP%Ns,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
+                DO J=1,3
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_lin(:,:,J),IE_OP%mpi, G1(:,:,J)) 
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_sq(:,:,:,J),IE_OP%mpi, G2(:,:,:,J)) 
+                ENDDO
 
-            CALL GATHER_ARRAY(G2(:,:,:,1), IE_OP%mpi)
-            CALL GATHER_ARRAY(G2(:,:,:,2), IE_OP%mpi)
-            CALL GATHER_ARRAY(G2(:,:,:,3), IE_OP%mpi)
+                ALLOCATE(A2A_OP%G_tot(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
+                    IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  IE_OP%GRID_LAT%Nphi, 6))
+                DO Iphi=1, IE_OP%GRID_LAT%Nphi
+                    DO It1=1, IE_OP%GRID_LAT%Ntheta
+                        DO It2=1, It1
+                            Itt=It2+(It1*(It1-1))/2
+                            DO Ir1=1, IE_OP%Domain%Nr
+                                DO Ir2=1, IE_OP%Domain%Nr
+                                    J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                    J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
 
-            IF (ALLOCATED(A2A_OP%G)) DEALLOCATE(A2A_OP%G)
-            ALLOCATE(A2A_OP%G(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
-                IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta, 6, IE_OP%GRID_LAT%Nphi))
-            DO Iphi=1, IE_OP%GRID_LAT%Nphi
-                DO It1=1, IE_OP%GRID_LAT%Ntheta
-                    DO It2=1, It1
-                        Itt=It2+(It1*(It1-1))/2
-                        DO Ir1=1, IE_OP%Domain%Nr
-                            DO Ir2=1, IE_OP%Domain%Nr
-                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                                    v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
+                                        A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
+                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
+                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
+                                        A2A_OP%IE_OP%bkg%ProblemRadius
 
-                                v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
-                                    A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
-                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
-                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
-                                    A2A_OP%IE_OP%bkg%ProblemRadius
+                                    !                    v_mult=R_ONE
 
-            !                    v_mult=R_ONE
-
-                                J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(J, Iphi, P_A2A_TT)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(J, Iphi, P_A2A_PP)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(J, Iphi, P_A2A_RR)/v_mult
-
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
+                                    J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TT) = G1(J, Iphi, P_A2A_TT)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PP) = G1(J, Iphi, P_A2A_PP)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_RR) = G1(J, Iphi, P_A2A_RR)/v_mult
+                                                                         
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TP) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TR) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PR) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
+                                ENDDO
                             ENDDO
+
                         ENDDO
+                        DO It2=It1+1, IE_OP%GRID_LAT%Ntheta
+                            Itt=It1+(It2*(It2-1))/2
+                            DO Ir1=1, IE_OP%Domain%Nr
+                                DO Ir2=1, IE_OP%Domain%Nr
 
-                    ENDDO
-                    DO It2=It1+1, IE_OP%GRID_LAT%Ntheta
-                        Itt=It1+(It2*(It2-1))/2
-                        DO Ir1=1, IE_OP%Domain%Nr
-                            DO Ir2=1, IE_OP%Domain%Nr
-                                
-                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                                    J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                    J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
 
-                                v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
-                                    A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
-                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
-                                    IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
-                                    A2A_OP%IE_OP%bkg%ProblemRadius
+                                    v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
+                                        A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
+                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
+                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
+                                        A2A_OP%IE_OP%bkg%ProblemRadius
 
-!                                v_mult=R_ONE
+                                    !                                v_mult=R_ONE
 
-                                J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TT, Iphi) = G1(J, Iphi, P_A2A_TT)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PP, Iphi) = G1(J, Iphi, P_A2A_PP)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_RR, Iphi) = G1(J, Iphi, P_A2A_RR)/v_mult
-
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TP, Iphi) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_TR, Iphi) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
-                                A2A_OP%G(Ir2, Ir1, It1, It2, A2A_PR, Iphi) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
+                                    J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TT) = G1(J, Iphi, P_A2A_TT)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PP) = G1(J, Iphi, P_A2A_PP)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_RR) = G1(J, Iphi, P_A2A_RR)/v_mult
+                                                                         
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TP) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TR) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
+                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PR) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
+                                ENDDO
                             ENDDO
                         ENDDO
                     ENDDO
                 ENDDO
-            ENDDO
+            ELSE
+                ALLOCATE(G1(0,0, 3))
+                ALLOCATE(G2(0,0,0,3))
+                DO J=1,3
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_lin(:,:,J),IE_OP%mpi, G1(:,:,J)) 
+                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_sq(:,:,:,J),IE_OP%mpi, G2(:,:,:,J)) 
+                ENDDO
+            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
     
@@ -503,202 +509,16 @@ ENDSUBROUTINE
         RES= I>=bnd(1) .AND. I<=bnd(2)
     ENDFUNCTION
 
-    SUBROUTINE PRINT_IE_FOR_CMP(A2A_OP)
-        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
-        REAL(DP) :: v_mult
-        INTEGER :: Itheta1, Itheta2
-        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
-                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq, G=>A2A_OP%G)
-        IF (AT_THIS_PROC(1, Nphi_op)) THEN
-            
-            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                Itheta1=IE_OP%GRID_LAT%Ntheta/2
-            ELSE
-                Itheta1=1
-            ENDIF
-            v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)**2/&
-                IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
-                IE_OP%rad_op%Layers(1)%Spherical_Layer%s
-
-            Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
-
-            PRINT*, "=======================MATCH======================="
-            PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_A2A_TT)/v_mult
-            PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_A2A_PP)/v_mult
-            PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_A2A_RR)/v_mult
-            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1,  1 ,P_A2A_TP)/v_mult
-            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1,  1 ,P_A2A_TR)/v_mult
-            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1,  1 ,P_A2A_PR)/v_mult
-            PRINT*, "=====================   ========================="
-            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
-            PRINT*, "======================= NEXT THETA======================="
-            PRINT*, "G_TT:",   G_lin(Itheta2,1 ,P_A2A_TT)/v_mult
-            PRINT*, "G_PP:",   G_lin(Itheta2, 1 ,P_A2A_PP)/v_mult
-            PRINT*, "G_RR:",   G_lin(Itheta2, 1 ,P_A2A_RR)/v_mult
-            PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TP)/v_mult
-            PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_TR)/v_mult
-            PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  1 ,P_A2A_PR)/v_mult
-            PRINT*, "=====================   ========================="
-        ENDIF
-        ENDIF
-        CALL SLEEP(1)        
-        CALL BARRIER(IE_OP)
-        IF (AT_THIS_PROC(2, IE_OP%GRID_LAT%Nphi_loc)) THEN
-            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                Itheta1=IE_OP%GRID_LAT%Ntheta/2
-            ELSE
-                Itheta1=1
-            ENDIF
-            v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)**2/&
-                IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
-                IE_OP%rad_op%Layers(1)%Spherical_Layer%s
-            Itheta2=Itheta1+(Itheta1*(Itheta1-1))/2
-            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                Itheta2=Itheta1+(Itheta1*(Itheta1+1))/2
-            PRINT*, "======================= NEXT DIAG======================="
-                PRINT*, "G_TT:",   G_lin(Itheta2,2 ,P_A2A_TT)/v_mult
-                PRINT*, "G_PP:",   G_lin(Itheta2, 2 ,P_A2A_PP)/v_mult
-                PRINT*, "G_RR:",   G_lin(Itheta2, 2 ,P_A2A_RR)/v_mult
-                PRINT*, "G_TP:",   G_sq(Itheta1, Itheta1+1,  2 ,P_A2A_TP)/v_mult
-                PRINT*, "G_TR:",   G_sq(Itheta1, Itheta1+1,  2 ,P_A2A_TR)/v_mult
-                PRINT*, "G_PR:",   G_sq(Itheta1, Itheta1+1,  2 ,P_A2A_PR)/v_mult
-            PRINT*, "=====================   ========================="
-            ENDIF
-        ENDIF
-    ENDASSOCIATE
-    ENDSUBROUTINE
     
-    SUBROUTINE DUMP_TENSOR_COMPONENT(A2A_OP, I_cmp,  fname)
+    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: I_cmp
-        INTEGER :: N_dims(5) 
+        INTEGER :: N_dims(6) 
         CHARACTER(len=*), INTENT(IN):: fname
-        IF (A2A_OP%IE_OP%mpi%me == 0) THEN 
-            N_dims(1)=SIZE(A2A_OP%G,1)
-            N_dims(2)=SIZE(A2A_OP%G,2)
-            N_dims(3)=SIZE(A2A_OP%G,3)
-            N_dims(4)=SIZE(A2A_OP%G,4)
-            N_dims(5)=SIZE(A2A_OP%G,6)
-            CALL DUMP_ARRAY_COMPLEX(N_dims, A2A_OP%G(:, :, :,:, I_cmp, :), fname)
+        IF (A2A_OP%IE_OP%mpi%master) THEN 
+            N_dims=SHAPE(A2A_OP%G_tot)
+            CALL DUMP_ARRAY_COMPLEX(N_dims(1:5), A2A_OP%G_tot(:, :, :,:, :, I_cmp), fname)
         ENDIF
     ENDSUBROUTINE
 
-#ifdef old
-    SUBROUTINE DUMP_BEFORE_AFTER_FFT(A2A_OP)
-        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
-
-        CALL PRINT_IE_FOR_CMP2(A2A_OP, 1)
-        CALL SLEEP(1)
-        CALL BARRIER(A2A_OP)
-        CALL PRINT_IE_FOR_CMP2(A2A_OP, 20)
-        CALL SLEEP(1)
-        CALL BARRIER(A2A_OP)
-        CALL PRINT_IE_FOR_CMP2(A2A_OP, A2A_OP%IE_OP%GRID_LAT%Nphi)
-        CALL SLEEP(1)
-        CALL BARRIER(A2A_OP)
-        CALL PRINT_IE_FOR_CMP2(A2A_OP, A2A_OP%IE_OP%GRID_LAT%Nphi-1)
-
-        CALL SLEEP(1)
-        CALL BARRIER(A2A_OP)
-        CALL GATHER_TENSOR(A2A_OP)
-
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT, "G_THETA_THETA_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP, "G_PHI_PHI_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR, "G_R_R_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP, "G_THETA_PHI_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR, "G_THETA_R_NO_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR, "G_PHI_R_NO_FFT.bin")
-                                          
-        CALL CALC_FFT_A2A(A2A_OP)
-
-        CALL PRINT_IE_FOR_CMP2(A2A_OP, 1)
-        CALL PRINT_IE_FOR_CMP2(A2A_OP, 20)
-        CALL PRINT_IE_FOR_CMP2(A2A_OP, A2A_OP%IE_OP%GRID_LAT%Nphi)
-
-        CALL LOGGER("FFT IS DONE")
-        CALL GATHER_TENSOR(A2A_OP)
-
-        
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT, "G_THETA_THETA_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP, "G_PHI_PHI_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR, "G_R_R_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP, "G_THETA_PHI_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR, "G_THETA_R_FFT.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR, "G_PHI_R_FFT.bin")
-        
-        CALL LOGGER("DUMP FFT BEFORE AFTER IS DONE")
-        CALL FINALIZE_GEMMIE()
-        STOP 
-    ENDSUBROUTINE
-#endif
-    SUBROUTINE PRINT_IE_FOR_CMP2(A2A_OP, Iphi)
-        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
-        INTEGER, INTENT(IN) :: Iphi
-        REAL(DP) :: v_mult
-        INTEGER :: Itheta1, Itheta2, It2
-        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
-                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq, G=>A2A_OP%G)
-        IF (AT_THIS_PROC(Iphi, Nphi_op)) THEN
-            
-            Itheta1=1
-            It2=1
-            v_mult=1
-
-            v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)*A2A_OP%sq_v_lat(It2)/&
-                IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
-                IE_OP%rad_op%Layers(1)%Spherical_Layer%s
-
-            Itheta2=Itheta1+(It2*(It2-1))/2
-
-            PRINT*, "=======================AT Iphi=", Iphi
-            PRINT*, "======================= THETA:", Itheta1,  " ======================="
-            PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)/v_mult
-            PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)/v_mult
-            PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)/v_mult
-            PRINT*, "G_TP:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TP)/v_mult
-            PRINT*, "G_TR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TR)/v_mult
-            PRINT*, "G_PR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_PR)/v_mult
-            PRINT*, "=====================   ========================="
-#define ttt
-#ifdef ttt
-            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                It2=IE_OP%GRID_LAT%Ntheta/2
-                
-                v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)*A2A_OP%sq_v_lat(It2)/&
-                    IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
-                    IE_OP%rad_op%Layers(1)%Spherical_Layer%s
-
-                Itheta2=Itheta1+(It2*(It2-1))/2
-                PRINT*, "======================= THETA:", It2,  " ======================="
-                PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)/v_mult
-                PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)/v_mult
-                PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)/v_mult
-                PRINT*, "G_TP:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TP)/v_mult
-                PRINT*, "G_TR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TR)/v_mult
-                PRINT*, "G_PR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_PR)/v_mult
-                PRINT*, "=====================   ========================="
-            ENDIF
-
-            IF (IE_OP%GRID_LAT%Ntheta>1) THEN 
-                It2=IE_OP%GRID_LAT%Ntheta
-                
-                v_mult=A2A_OP%sq_v_r(1)**2*A2A_OP%sq_v_lat(Itheta1)*A2A_OP%sq_v_lat(It2)/&
-                    IE_OP%rad_op%Layers(1)%Spherical_Layer%r2/&
-                    IE_OP%rad_op%Layers(1)%Spherical_Layer%s
-
-                Itheta2=Itheta1+(It2*(It2-1))/2
-                PRINT*, "======================= THETA:", It2,  " ======================="
-                PRINT*, "G_TT:",   G_lin(Itheta2, Iphi ,P_A2A_TT)/v_mult
-                PRINT*, "G_PP:",   G_lin(Itheta2, Iphi ,P_A2A_PP)/v_mult
-                PRINT*, "G_RR:",   G_lin(Itheta2, Iphi ,P_A2A_RR)/v_mult
-                PRINT*, "G_TP:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TP)/v_mult
-                PRINT*, "G_TR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_TR)/v_mult
-                PRINT*, "G_PR:",   G_sq(Itheta1, It2,  Iphi ,P_A2A_PR)/v_mult
-                PRINT*, "=====================   ========================="
-            ENDIF
-#endif
-        ENDIF
-    ENDASSOCIATE
-    ENDSUBROUTINE
 ENDMODULE 

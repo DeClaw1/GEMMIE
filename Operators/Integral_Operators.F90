@@ -54,14 +54,14 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         REAL(DP), ALLOCATABLE :: sq_v_lat(:)
 
 
-        COMPLEX(DP), ALLOCATABLE :: G(:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: G_tot(:,:,:,:,:,:) !Only for dump and testing
     ENDTYPE
 
     TYPE :: OPERATOR_D2O
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
         REAL(DP) :: r_obs
-        INTEGER  :: Ntheta_r
-        REAL(DP), ALLOCATABLE :: theta_r(:)
+        INTEGER  :: Ntheta_obs
+        REAL(DP), ALLOCATABLE :: theta_obs(:)
 
 
         INTEGER  :: L_obs
@@ -71,6 +71,8 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
         COMPLEX(DP), ALLOCATABLE :: G_E(:,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: G_H(:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: G_E_tot(:,:,:,:,:) !Only for dump and testing
+        COMPLEX(DP), ALLOCATABLE :: G_H_tot(:,:,:,:,:) !Only for dump and testing
     ENDTYPE
 
     TYPE :: OPERATOR_D2D

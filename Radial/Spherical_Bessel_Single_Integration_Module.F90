@@ -14,7 +14,7 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     PRIVATE
 
 
-    REAL(DP), PARAMETER :: SMALL_KRN_THRESHOLD_SMOOTH=0.01_DP
+    REAL(DP), PARAMETER :: SMALL_KRN_THRESHOLD_SMOOTH=0.5_DP
 
 
     TYPE :: TENSOR_COMPONENT_SERIES
@@ -228,6 +228,7 @@ CONTAINS
         COMPLEX(DP) :: RES(RC_E_LP: RC_H_RL)
         COMPLEX(DP) :: src_part(FUNC_1:DER_1)
         COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
+        COMPLEX(DP) :: src_part_touch(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: cont(2)
         INTEGER ::I , J_s, I_obs
 
@@ -238,16 +239,20 @@ CONTAINS
                 Recv_Layer=>rad_op%Layers(I_obs)&
                 )
             
-            src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_TOP)
-
-            EM_recv_part=GET_RECV_PROXIES_AT_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
-            
-            DO I=I_s+1, I_obs
-                cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
-                src_part(FUNC_1)=src_part(FUNC_1)*cont(T_mod)
-                src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
-            ENDDO
-
+            IF (L_obs==J_s) THEN
+                src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_TOP)
+                EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
+                RES=src_part_touch*EM_recv_part
+                RETURN
+            ELSE
+                src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_TOP)
+                DO I=I_s+1, I_obs-1
+                    cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
+                    src_part(FUNC_1)=src_part(FUNC_1)*cont(T_mod)
+                    src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
+                ENDDO
+                EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_TOP)
+            ENDIF
             RES(RC_E_LP)=EM_recv_part(RC_E_LP)*src_part(RC_E_LP_SRC)
             RES(RC_E_LT)=EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC)
 
@@ -429,14 +434,14 @@ CONTAINS
         ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION GET_RECV_PROXIES_AT_LAYER_BND(Layer, n, DIR) RESULT(RES)
+    FUNCTION GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Layer, n, A, DIR) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
+        COMPLEX(DP), INTENT(IN) :: A(4, 3)
         LOGICAL, INTENT(IN) :: DIR
         COMPLEX(DP) :: RES(RC_E_LP:RC_H_RL) 
-        COMPLEX(DP) :: NRM
-        COMPLEX(DP):: HJ2, HJ1, Dj1, Dj2, Dh1,  Dh2, DJH1, DJH2
-        COMPLEX(DP)::  a1(T_mod:P_mod), b1(T_mod:P_mod), s1
+        COMPLEX(DP)::  Dj1, Dj2, Dh1,  Dh2
+        COMPLEX(DP)::  W
 
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
                 r=>Layer%Spherical_Layer%r2,&
@@ -455,70 +460,73 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
-            s1=C_ONE-s
-            NRM=(C_TWO*n+C_ONE)/PI4
-            
+            W=MULT_OR_ZERO(kappa_j, kappa_h)
+            Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
+            Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
+            Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
+            Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
             IF (DIR .EQV. AT_LAYER_TOP) THEN 
 
-                Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
-                Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
-                HJ2=MULT_HJ_M(Rj2, Rh2, z2)
-                DJH2=Dj2/Dh2
-                a1=a_bkg
-                CALL ZEROISE_WRT_ONE(R_ONE, a1)
-                a1=a1+C_ONE
-
-                RES(RC_E_LP) = ((DJH2*Dh2+C_ONE)&
-                    &*a_bkg(P_mod)+Dh2+C_ONE)/(a1(P_mod)*n*(n+C_ONE)*r**2)
-
-                RES(RC_E_LT) = C_ONE/(n*(n+C_ONE)*r)
-
-                RES(RC_E_LR) = ((DJH2*Dh2+C_ONE)&
-                    &*a_bkg(P_mod)+Dh2+C_ONE)/(a1(P_mod)*r**2)
-
-                RES(RC_E_RL) = C_ONE/r**2
-
-                RES(RC_E_RR) = (n*(n+C_ONE))/r**2
-
-                RES(RC_H_LP) = C_ONE/(n*(n+C_ONE)*r)
-
-                RES(RC_H_LT) = ((DJH2*Dh2+C_ONE)&
-                    &*a_bkg(T_mod)+Dh2+C_ONE)/(a1(T_mod)*n*(n+C_ONE)*r**2)
-
-                RES(RC_H_LR) = C_ONE/r
-
-                RES(RC_H_RL) = C_ONE/r**2
+                RES= GET_PROXIES_FOR_OBS_AT_LAYER_TOP(A,   Dj1, Dj2,&
+                    &Dh1, Dh2, kappa_j,  W,   a_bkg, b_bkg, r, s)  
             ELSE
-                Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
-                Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
-                HJ1=MULT_HJ_M(Rj1, Rh1, z1)
 
-                DJH1=Dj1/Dh1
-                RES(RC_E_LP) = ((Dh1+C_ONE)*b_bkg(P_mod)&
-                    &+DJH1*Dh1+C_ONE)/(b1(P_mod)*n*(n+C_ONE)*r**2*s1**2)
-
-                RES(RC_E_LT) = C_ONE/(n*(n+C_ONE)*r*s1)
-
-                RES(RC_E_LR) = ((Dh1+C_ONE)*b_bkg(P_mod)&
-                    &+DJH1*Dh1+C_ONE)/(b1(P_mod)*r**2*s1**2)
-
-                RES(RC_E_RL) = C_ONE/(r**2*s1**2)
-
-                RES(RC_E_RR) = (n*(n+C_ONE))/(r**2*s1**2)
-
-                RES(RC_H_LP) = C_ONE/(n*(n+C_ONE)*r*s1)
-
-                RES(RC_H_LT) = ((Dh1+C_ONE)*b_bkg(T_mod)&
-                    &+DJH1*Dh1+C_ONE)/(b1(T_mod)*n*(n+C_ONE)*r**2*s1**2)
-
-                RES(RC_H_LR) = C_ONE/(r*s1)
-
-                RES(RC_H_RL) = C_ONE/(r**2*s1**2)
+                RES= GET_PROXIES_FOR_OBS_AT_LAYER_BOTTOM(A,   Dj1, Dj2,&
+                    &Dh1, Dh2, kappa_h,  W,   a_bkg, b_bkg, r, s)  
 
             ENDIF
-            RES=RES*NRM 
         ENDASSOCIATE
     ENDFUNCTION
+
+    FUNCTION GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Layer, n,  DIR) RESULT(RES)
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        LOGICAL, INTENT(IN) :: DIR
+        COMPLEX(DP) :: RES(RC_E_LP:RC_H_RL) 
+        COMPLEX(DP)::  Dj1, Dj2, Dh1,  Dh2
+        COMPLEX(DP)::  W, NRM
+
+        ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
+                r=>Layer%Spherical_Layer%r2,&
+                &s=>Layer%Spherical_Layer%s,&
+                &Rj1=>Layer%Spherical_Layer%Rj1(n),&
+                &Rj2=>Layer%Spherical_Layer%Rj2(n),&
+                &Rh1=>Layer%Spherical_Layer%Rh1(n),&
+                &Rh2=>Layer%Spherical_Layer%Rh2(n),&
+                &z1=>Layer%Spherical_Layer%z1,&
+                &kappa_j=>Layer%kappa_j(n),&
+                &kappa_h=>Layer%kappa_h(n),&
+                &k2=>Layer%Spherical_Layer%k2,&
+                &iwm=>Layer%Spherical_Layer%iwm,&
+                &sigma=>Layer%Spherical_Layer%c_sigma,&
+                a_bkg=>Layer%a_bkg(:,n),&
+                b_bkg=>Layer%b_bkg(:,n)&
+                &)
+
+            W=MULT_OR_ZERO(kappa_j, kappa_h)
+            Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
+            Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
+            Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
+            Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
+            IF (DIR .EQV. AT_LAYER_TOP) THEN 
+
+                RES= GET_RECV_PROXIES_FOR_OBS_AT_LAYER_TOP(n,  Dj1, Dj2,&
+                    &Dh1, Dh2, kappa_h,  W,   a_bkg, b_bkg, r, s)  
+            ELSE
+
+                RES= GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BOTTOM(n,  Dj1, Dj2,&
+                    &Dh1, Dh2, kappa_j,  W,   a_bkg, b_bkg, r, s)  
+
+            ENDIF
+            RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])=&
+                RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])/sigma
+            RES([RC_H_LP, RC_H_LR])=&
+                RES([RC_H_LP, RC_H_LR])/sigma
+            NRM=(C_TWO*n+C_ONE)/PI4
+            RES=RES*NRM
+        ENDASSOCIATE
+    ENDFUNCTION
+
 
     FUNCTION GET_SRC_PROXIES_FOR_ABOVE_RECVS(A,  Dj1, Dj2,&
             &Dh1, Dh2, kappa_j,  W, HJ2,  a_bkg,  b_bkg, s) RESULT(RES) 
@@ -812,6 +820,403 @@ CONTAINS
             Dh2*(DJH2*a_bkg(P_mod)+C_ONE)/(Wa1(P_mod)*s1)+RES(DER_1)
 
         RES(DER_1)=RES(DER_1)*r
+
+    END FUNCTION
+
+    FUNCTION GET_PROXIES_FOR_OBS_AT_LAYER_TOP(A,  Dj1, Dj2,&
+            &Dh1, Dh2, kappa_j,  W,  a_bkg,  b_bkg, r, s) RESULT(RES) 
+        COMPLEX(DP), INTENT(IN) :: A(4, 3)
+        COMPLEX(DP), INTENT(IN) :: Dj1, Dj2, Dh1, Dh2, kappa_j,  W
+        COMPLEX(DP), INTENT(IN) ::   a_bkg(T_mod:P_mod),  b_bkg(T_mod:P_mod)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP)::RES(RC_E_LP:RC_H_RL)
+
+        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1
+        COMPLEX(DP), DIMENSION(T_mod:P_mod) ::  Wb1, Wb, b1, bjh1, a1
+        REAL(DP)::s1
+        INTEGER, PARAMETER :: FUNC_X1=1
+        INTEGER, PARAMETER :: FUNC_X2=2
+        INTEGER, PARAMETER :: DER_X1=3
+        INTEGER, PARAMETER :: DER_X2=4
+
+
+        s1=R_ONE-s
+
+        DJH1=Dj1/Dh1
+        DJH2=Dj2/Dh2
+
+        DD1=(Dj1+C_ONE)/(Dh1+C_ONE)
+        DD2=(Dj2+C_ONE)/(Dh2+C_ONE)
+
+
+
+        Wb=MULT_OR_ZERO(W,b_bkg)
+        Wb1=Wb
+        CALL ZEROISE_WRT_ONE(R_ONE,Wb1)
+        Wb1 = Wb1+C_ONE
+        b1=b_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,b1)
+        b1=b1+C_ONE
+        a1=a_bkg
+
+        CALL ZEROISE_WRT_ONE(R_ONE,a1)
+        a1=a1+C_ONE
+
+
+        bjh1=b_bkg
+        CALL ZEROISE_WRT_ONE(ABS(DJH1),bjh1)
+        bjh1=bjh1+DJH1
+
+        ! RC_E_LP INT_S2 P_mod 
+        RES(RC_E_LP) = C_ZERO
+        RES(RC_E_LP) = RES(RC_E_LP)-(MULT_OR_ZERO(A(FUNC_X1,DER_1),kappa_j)*&
+            b1(P_mod)*s1**2)/(Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_E_LP) = RES(RC_E_LP)+(A(FUNC_X2,DER_1)*Wb1(P_mod))/(Dh2*Wb(P_mod)+&
+            Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_E_LP) = RES(RC_E_LP)-(MULT_OR_ZERO(A(DER_X1,DER_1),kappa_j)*&
+            Dh1*bjh1(P_mod)*s1**2)/(Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_E_LP) = RES(RC_E_LP)+(A(DER_X2,DER_1)*Dh2*(Wb(P_mod)+DJH2))/&
+            (Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+
+        ! RC_E_LT INT_S2 T_mod 
+        RES(RC_E_LT) = C_ZERO
+        RES(RC_E_LT) = RES(RC_E_LT)-(MULT_OR_ZERO(A(FUNC_X1,FUNC_1),kappa_j)*&
+            b1(T_mod)*s1**3)/Wb1(T_mod)
+        RES(RC_E_LT) = RES(RC_E_LT)+C_ONE*A(FUNC_X2,FUNC_1)
+        RES(RC_E_LT) = RES(RC_E_LT)-(MULT_OR_ZERO(A(DER_X1,FUNC_1),kappa_j)*&
+            Dh1*bjh1(T_mod)*s1**3)/Wb1(T_mod)
+        RES(RC_E_LT) = (A(DER_X2,FUNC_1)*Dh2*(Wb(T_mod)+DJH2))/Wb1(T_mod)+RES(RC_E_LT)
+
+        ! RC_E_LR INT_S2 P_mod 
+        RES(RC_E_LR) = C_ZERO
+        RES(RC_E_LR) = RES(RC_E_LR)-(MULT_OR_ZERO(A(FUNC_X1,FUNC_2),kappa_j)*&
+            b1(P_mod)*s1**2)/Wb1(P_mod)
+        RES(RC_E_LR) = RES(RC_E_LR)+C_ONE*A(FUNC_X2,FUNC_2)
+        RES(RC_E_LR) = RES(RC_E_LR)-(MULT_OR_ZERO(A(DER_X1,FUNC_2),kappa_j)*&
+            Dh1*bjh1(P_mod)*s1**2)/Wb1(P_mod)
+        RES(RC_E_LR) = RES(RC_E_LR)+(A(DER_X2,FUNC_2)*Dh2*(Wb(P_mod)+DJH2))/Wb1(P_mod)
+
+        ! RC_E_RL INT_S2 P_mod 
+        RES(RC_E_RL) = C_ZERO
+        RES(RC_E_RL) = RES(RC_E_RL)-(MULT_OR_ZERO(A(FUNC_X1,DER_1),kappa_j)*&
+            b1(P_mod)*s1**2)/(Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_E_RL) = RES(RC_E_RL)+(A(FUNC_X2,DER_1)*Wb1(P_mod))/&
+            (Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_E_RL) = RES(RC_E_RL)-(MULT_OR_ZERO(A(DER_X1,DER_1),kappa_j)*&
+            Dh1*bjh1(P_mod)*s1**2)/(Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_E_RL) = RES(RC_E_RL)+(A(DER_X2,DER_1)*Dh2*(Wb(P_mod)+DJH2))/&
+            (Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+
+        ! RC_E_RR INT_S2 P_mod 
+        RES(RC_E_RR) = C_ZERO
+        RES(RC_E_RR) = RES(RC_E_RR)-(MULT_OR_ZERO(A(FUNC_X1,FUNC_2),kappa_j)*&
+            b1(P_mod)*s1**2)/Wb1(P_mod)
+        RES(RC_E_RR) = RES(RC_E_RR)+C_ONE*A(FUNC_X2,FUNC_2)
+        RES(RC_E_RR) = RES(RC_E_RR)-(MULT_OR_ZERO(A(DER_X1,FUNC_2),kappa_j)*&
+            Dh1*bjh1(P_mod)*s1**2)/Wb1(P_mod)
+        RES(RC_E_RR) = RES(RC_E_RR)+(A(DER_X2,FUNC_2)*Dh2*(Wb(P_mod)+DJH2))/Wb1(P_mod)
+
+        ! RC_H_LP INT_S2 P_mod 
+        RES(RC_H_LP) = C_ZERO
+        RES(RC_H_LP) = RES(RC_H_LP)-(MULT_OR_ZERO(A(FUNC_X1,DER_1),kappa_j)*&
+            b1(P_mod)*s1**2)/(Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_H_LP) = RES(RC_H_LP)+(A(FUNC_X2,DER_1)*Wb1(P_mod))/&
+            (Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_H_LP) = RES(RC_H_LP)-(MULT_OR_ZERO(A(DER_X1,DER_1),kappa_j)*&
+            Dh1*bjh1(P_mod)*s1**2)/(Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+        RES(RC_H_LP) = RES(RC_H_LP)+(A(DER_X2,DER_1)*Dh2*(Wb(P_mod)+DJH2))/&
+            (Dh2*Wb(P_mod)+Wb1(P_mod)+DJH2*Dh2)
+
+        ! RC_H_LT INT_S2 T_mod 
+        RES(RC_H_LT) = C_ZERO
+        RES(RC_H_LT) = RES(RC_H_LT)-(MULT_OR_ZERO(A(FUNC_X1,FUNC_1),kappa_j)*&
+            b1(T_mod)*s1**3)/Wb1(T_mod)
+        RES(RC_H_LT) = RES(RC_H_LT)+C_ONE*A(FUNC_X2,FUNC_1)
+        RES(RC_H_LT) = RES(RC_H_LT)-(MULT_OR_ZERO(A(DER_X1,FUNC_1),kappa_j)*&
+            Dh1*bjh1(T_mod)*s1**3)/Wb1(T_mod)
+        RES(RC_H_LT) = (A(DER_X2,FUNC_1)*Dh2*(Wb(T_mod)+DJH2))/Wb1(T_mod)+RES(RC_H_LT)
+
+        ! RC_H_LR INT_S2 P_mod 
+        RES(RC_H_LR) = C_ZERO
+        RES(RC_H_LR) = RES(RC_H_LR)-(MULT_OR_ZERO(A(FUNC_X1,FUNC_2),kappa_j)*&
+            b1(P_mod)*s1**2)/Wb1(P_mod)
+        RES(RC_H_LR) = RES(RC_H_LR)+C_ONE*A(FUNC_X2,FUNC_2)
+        RES(RC_H_LR) = RES(RC_H_LR)-(MULT_OR_ZERO(A(DER_X1,FUNC_2),kappa_j)*&
+            Dh1*bjh1(P_mod)*s1**2)/Wb1(P_mod)
+        RES(RC_H_LR) = RES(RC_H_LR)+(A(DER_X2,FUNC_2)*Dh2*(Wb(P_mod)+DJH2))/Wb1(P_mod)
+
+        ! RC_H_RL INT_S2 T_mod 
+        RES(RC_H_RL) = C_ZERO
+        RES(RC_H_RL) = RES(RC_H_RL)-(MULT_OR_ZERO(A(FUNC_X1,FUNC_1),kappa_j)*&
+            b1(T_mod)*s1**3)/Wb1(T_mod)
+        RES(RC_H_RL) = RES(RC_H_RL)+C_ONE*A(FUNC_X2,FUNC_1)
+        RES(RC_H_RL) = RES(RC_H_RL)-(MULT_OR_ZERO(A(DER_X1,FUNC_1),kappa_j)*&
+            Dh1*bjh1(T_mod)*s1**3)/Wb1(T_mod)
+        RES(RC_H_RL) = (A(DER_X2,FUNC_1)*Dh2*(Wb(T_mod)+DJH2))/Wb1(T_mod)+RES(RC_H_RL)
+        
+        RES=RES*r**3
+    END FUNCTION
+
+    FUNCTION GET_PROXIES_FOR_OBS_AT_LAYER_BOTTOM(A,   Dj1, Dj2,&
+            &Dh1, Dh2, kappa_h,  W,   a_bkg, b_bkg, r, s) RESULT(RES) 
+        COMPLEX(DP), INTENT(IN)::A(4, 3)
+        COMPLEX(DP), INTENT(IN)::  Dj1, Dj2, Dh1, Dh2, kappa_h,  W 
+        COMPLEX(DP), DIMENSION(T_mod:P_mod), INTENT(IN) ::  a_bkg, b_bkg
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP)::RES(RC_E_LP:RC_H_RL)
+
+        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1 
+        COMPLEX(DP), DIMENSION(T_mod:P_mod) ::  Wa1, Wa, b1, a1
+        REAL(DP)::s1
+        INTEGER, PARAMETER :: FUNC_X1=1
+        INTEGER, PARAMETER :: FUNC_X2=2
+        INTEGER, PARAMETER :: DER_X1=3
+        INTEGER, PARAMETER :: DER_X2=4
+        s1=R_ONE-s
+
+        DJH1=Dj1/Dh1
+        DJH2=Dj2/Dh2
+
+        DD1=(Dj1+C_ONE)/(Dh1+C_ONE)
+        DD2=(Dj2+C_ONE)/(Dh2+C_ONE)
+
+
+
+        Wa=MULT_OR_ZERO(W,a_bkg)
+        Wa1=Wa
+        CALL ZEROISE_WRT_ONE(R_ONE,Wa1)
+        Wa1 = Wa1+C_ONE
+        a1=a_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,a1)
+        a1=a1+C_ONE
+
+        b1=b_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,b1)
+        b1=b1+C_ONE
+
+        ! RC_E_LP INT_S1 P_mod 
+        RES(RC_E_LP) = C_ZERO
+        RES(RC_E_LP) = RES(RC_E_LP)-(A(FUNC_X1,DER_1)*Wa1(P_mod)*s1**3)/&
+            (DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)
+        RES(RC_E_LP) = (MULT_OR_ZERO(A(FUNC_X2,DER_1),kappa_h)*&
+            a1(P_mod)*s1)/(DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)+RES(RC_E_LP)
+        RES(RC_E_LP) = RES(RC_E_LP)-(A(DER_X1,DER_1)*Dh1*(DJH1*Wa(P_mod)+C_ONE)*&
+            s1**3)/(DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)
+        RES(RC_E_LP) = (MULT_OR_ZERO(A(DER_X2,DER_1),kappa_h)*&
+            Dh2*(DJH2*a_bkg(P_mod)+C_ONE)*s1)/(DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)&
+            +RES(RC_E_LP)
+
+        ! RC_E_LT INT_S1 T_mod 
+        RES(RC_E_LT) = C_ZERO
+        RES(RC_E_LT) = RES(RC_E_LT)-A(FUNC_X1,FUNC_1)*s1**3
+        RES(RC_E_LT) = (MULT_OR_ZERO(A(FUNC_X2,FUNC_1),kappa_h)*a1(T_mod))/Wa1(T_mod)+RES(RC_E_LT)
+        RES(RC_E_LT) = RES(RC_E_LT)-(A(DER_X1,FUNC_1)*Dh1*(DJH1*Wa(T_mod)+C_ONE)*s1**3)/Wa1(T_mod)
+        RES(RC_E_LT) = (MULT_OR_ZERO(A(DER_X2,FUNC_1),kappa_h)*Dh2*&
+            (DJH2*a_bkg(T_mod)+C_ONE))/Wa1(T_mod)+RES(RC_E_LT)
+
+        ! RC_E_LR INT_S1 P_mod 
+        RES(RC_E_LR) = C_ZERO
+        RES(RC_E_LR) = RES(RC_E_LR)-A(FUNC_X1,FUNC_2)*s1**3
+        RES(RC_E_LR) = (MULT_OR_ZERO(A(FUNC_X2,FUNC_2),kappa_h)*a1(P_mod)*s1)/Wa1(P_mod)&
+            &+RES(RC_E_LR)
+        RES(RC_E_LR) = RES(RC_E_LR)-(A(DER_X1,FUNC_2)*Dh1*(DJH1*Wa(P_mod)+C_ONE)*s1**3)/Wa1(P_mod)
+        RES(RC_E_LR) = (MULT_OR_ZERO(A(DER_X2,FUNC_2),kappa_h)*Dh2*(DJH2&
+            &*a_bkg(P_mod)+C_ONE)*s1)/Wa1(P_mod)+RES(RC_E_LR)
+
+        ! RC_E_RL INT_S1 P_mod 
+        RES(RC_E_RL) = C_ZERO
+        RES(RC_E_RL) = RES(RC_E_RL)-(A(FUNC_X1,DER_1)*Wa1(P_mod)*s1**3)/&
+            (DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)
+        RES(RC_E_RL) = (MULT_OR_ZERO(A(FUNC_X2,DER_1),kappa_h)*a1(P_mod)*s1)/&
+            (DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)+RES(RC_E_RL)
+        RES(RC_E_RL) = RES(RC_E_RL)-(A(DER_X1,DER_1)*Dh1*&
+            (DJH1*Wa(P_mod)+C_ONE)*s1**3)/(DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)
+        RES(RC_E_RL) = (MULT_OR_ZERO(A(DER_X2,DER_1),kappa_h)*Dh2*&
+            (DJH2*a_bkg(P_mod)+C_ONE)*s1)/(DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)+RES(RC_E_RL)
+
+        ! RC_E_RR INT_S1 P_mod 
+        RES(RC_E_RR) = C_ZERO
+        RES(RC_E_RR) = RES(RC_E_RR)-A(FUNC_X1,FUNC_2)*s1**3
+        RES(RC_E_RR) = (MULT_OR_ZERO(A(FUNC_X2,FUNC_2),kappa_h)*a1(P_mod)*s1)/Wa1(P_mod)&
+            &+RES(RC_E_RR)
+        RES(RC_E_RR) = RES(RC_E_RR)-(A(DER_X1,FUNC_2)*Dh1*(DJH1*Wa(P_mod)+C_ONE)*s1**3)/Wa1(P_mod)
+        RES(RC_E_RR) = (MULT_OR_ZERO(A(DER_X2,FUNC_2),kappa_h)*Dh2*(DJH2&
+            &*a_bkg(P_mod)+C_ONE)*s1)/Wa1(P_mod)+RES(RC_E_RR)
+
+        ! RC_H_LP INT_S1 P_mod 
+        RES(RC_H_LP) = C_ZERO
+        RES(RC_H_LP) = RES(RC_H_LP)-(A(FUNC_X1,DER_1)*Wa1(P_mod)*s1**3)/&
+            (DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)
+        RES(RC_H_LP) = (MULT_OR_ZERO(A(FUNC_X2,DER_1),kappa_h)*a1(P_mod)*s1)/&
+            (DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)+RES(RC_H_LP)
+        RES(RC_H_LP) = RES(RC_H_LP)-(A(DER_X1,DER_1)*Dh1*&
+            (DJH1*Wa(P_mod)+C_ONE)*s1**3)/(DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)
+        RES(RC_H_LP) = (MULT_OR_ZERO(A(DER_X2,DER_1),kappa_h)*Dh2*&
+            (DJH2*a_bkg(P_mod)+C_ONE)*s1)/(DJH1*Dh1*Wa(P_mod)+Wa1(P_mod)+Dh1)+RES(RC_H_LP)
+
+        ! RC_H_LT INT_S1 T_mod 
+        RES(RC_H_LT) = C_ZERO
+        RES(RC_H_LT) = RES(RC_H_LT)-A(FUNC_X1,FUNC_1)*s1**3
+        RES(RC_H_LT) = (MULT_OR_ZERO(A(FUNC_X2,FUNC_1),kappa_h)*a1(T_mod))/Wa1(T_mod)+RES(RC_H_LT)
+        RES(RC_H_LT) = RES(RC_H_LT)-(A(DER_X1,FUNC_1)*Dh1*(DJH1*Wa(T_mod)+C_ONE)*s1**3)/Wa1(T_mod)
+        RES(RC_H_LT) = (MULT_OR_ZERO(A(DER_X2,FUNC_1),kappa_h)*Dh2*(DJH2*a_bkg(T_mod)+C_ONE))/&
+            Wa1(T_mod)+RES(RC_H_LT)
+
+        ! RC_H_LR INT_S1 P_mod 
+        RES(RC_H_LR) = C_ZERO
+        RES(RC_H_LR) = RES(RC_H_LR)-A(FUNC_X1,FUNC_2)*s1**3
+        RES(RC_H_LR) = (MULT_OR_ZERO(A(FUNC_X2,FUNC_2),kappa_h)*&
+            a1(P_mod)*s1)/Wa1(P_mod)+RES(RC_H_LR)
+        RES(RC_H_LR) = RES(RC_H_LR)-(A(DER_X1,FUNC_2)*Dh1*(DJH1*Wa(P_mod)+C_ONE)*s1**3)/Wa1(P_mod)
+        RES(RC_H_LR) = (MULT_OR_ZERO(A(DER_X2,FUNC_2),kappa_h)*&
+            Dh2*(DJH2*a_bkg(P_mod)+C_ONE)*s1)/Wa1(P_mod)+RES(RC_H_LR)
+
+        ! RC_H_RL INT_S1 T_mod 
+        RES(RC_H_RL) = C_ZERO
+        RES(RC_H_RL) = RES(RC_H_RL)-A(FUNC_X1,FUNC_1)*s1**3
+        RES(RC_H_RL) = (MULT_OR_ZERO(A(FUNC_X2,FUNC_1),kappa_h)*&
+            a1(T_mod))/Wa1(T_mod)+RES(RC_H_RL)
+        RES(RC_H_RL) = RES(RC_H_RL)-(A(DER_X1,FUNC_1)*Dh1*&
+            (DJH1*Wa(T_mod)+C_ONE)*s1**3)/Wa1(T_mod)
+        RES(RC_H_RL) = (MULT_OR_ZERO(A(DER_X2,FUNC_1),kappa_h)*Dh2*&
+            &(DJH2*a_bkg(T_mod)+C_ONE))/Wa1(T_mod)+RES(RC_H_RL)
+
+
+        RES=RES*r**3
+    END FUNCTION
+    FUNCTION GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BOTTOM(n,  Dj1, Dj2,&
+            &Dh1, Dh2, kappa_j,  W,  a_bkg,  b_bkg, r, s) RESULT(RES) 
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP), INTENT(IN) :: Dj1, Dj2, Dh1, Dh2, kappa_j,  W
+        COMPLEX(DP), INTENT(IN) ::   a_bkg(T_mod:P_mod),  b_bkg(T_mod:P_mod)
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP)::RES(RC_E_LP:RC_H_RL)
+
+        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1
+        COMPLEX(DP), DIMENSION(T_mod:P_mod) ::  Wb1, Wb, b1, bjh1, a1
+        REAL(DP)::s1
+
+        s1=R_ONE-s
+
+        DJH1=Dj1/Dh1
+        DJH2=Dj2/Dh2
+
+        DD1=(Dj1+C_ONE)/(Dh1+C_ONE)
+        DD2=(Dj2+C_ONE)/(Dh2+C_ONE)
+
+
+
+        Wb=MULT_OR_ZERO(W,b_bkg)
+        Wb1=Wb
+        CALL ZEROISE_WRT_ONE(R_ONE,Wb1)
+        Wb1 = Wb1+C_ONE
+        b1=b_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,b1)
+        b1=b1+C_ONE
+        a1=a_bkg
+
+        CALL ZEROISE_WRT_ONE(R_ONE,a1)
+        a1=a1+C_ONE
+
+
+        bjh1=b_bkg
+        CALL ZEROISE_WRT_ONE(ABS(DJH1),bjh1)
+        bjh1=bjh1+DJH1
+
+        ! RC_E_LP SAME_LAYER_R1 P_mod 
+        RES(RC_E_LP) = MULT_OR_ZERO((Dh1*b_bkg(P_mod)+b_bkg(P_mod)+DJH1*Dh1&
+            &+C_ONE)/(Wb1(P_mod)*n*(n+C_ONE)*r**2*s1),kappa_j)
+
+        ! RC_E_LT SAME_LAYER_R1 T_mod 
+        RES(RC_E_LT) = MULT_OR_ZERO(b1(T_mod)/(Wb1(T_mod)*n*(n+C_ONE)*r),kappa_j)
+
+        ! RC_E_LR SAME_LAYER_R1 P_mod 
+        RES(RC_E_LR) = MULT_OR_ZERO((Dh1*b_bkg(P_mod)+b_bkg(P_mod)+DJH1*Dh1+C_ONE)/(Wb1(P_mod)&
+            &*r**2*s1),kappa_j)
+
+        ! RC_E_RL SAME_LAYER_R1 P_mod 
+        RES(RC_E_RL) = MULT_OR_ZERO(b1(P_mod)/(Wb1(P_mod)*r**2*s1),kappa_j)
+
+        ! RC_E_RR SAME_LAYER_R1 P_mod 
+        RES(RC_E_RR) = MULT_OR_ZERO((b1(P_mod)*n*(n+C_ONE))/(Wb1(P_mod)*r**2*s1),kappa_j)
+
+        ! RC_H_LP SAME_LAYER_R1 P_mod 
+        RES(RC_H_LP) = MULT_OR_ZERO(b1(P_mod)/(Wb1(P_mod)*n*(n+C_ONE)*r),kappa_j)
+
+        ! RC_H_LT SAME_LAYER_R1 T_mod 
+        RES(RC_H_LT) = MULT_OR_ZERO((Dh1*b_bkg(T_mod)+b_bkg(T_mod)+DJH1*Dh1&
+            &+C_ONE)/(Wb1(T_mod)*n*(n+C_ONE)*r**2*s1),kappa_j)
+
+        ! RC_H_LR SAME_LAYER_R1 P_mod 
+        RES(RC_H_LR) = MULT_OR_ZERO(b1(P_mod)/(Wb1(P_mod)*r),kappa_j)
+
+        ! RC_H_RL SAME_LAYER_R1 T_mod 
+        RES(RC_H_RL) = MULT_OR_ZERO(b1(T_mod)/(Wb1(T_mod)*r**2*s1),kappa_j)
+
+    END FUNCTION
+
+    FUNCTION GET_RECV_PROXIES_FOR_OBS_AT_LAYER_TOP(n,   Dj1, Dj2,&
+            &Dh1, Dh2, kappa_h,  W,   a_bkg, b_bkg, r, s) RESULT(RES) 
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP), INTENT(IN)::  Dj1, Dj2, Dh1, Dh2, kappa_h,  W 
+        COMPLEX(DP), DIMENSION(T_mod:P_mod), INTENT(IN) ::  a_bkg, b_bkg
+        REAL(DP), INTENT(IN)::r, s
+        COMPLEX(DP)::RES(RC_E_LP:RC_H_RL)
+
+        COMPLEX(DP) ::  DJH1, DJH2, DD2, DD1 
+        COMPLEX(DP), DIMENSION(T_mod:P_mod) ::  Wa1, Wa, b1, a1
+        REAL(DP)::s1
+        s1=R_ONE-s
+
+        DJH1=Dj1/Dh1
+        DJH2=Dj2/Dh2
+
+        DD1=(Dj1+C_ONE)/(Dh1+C_ONE)
+        DD2=(Dj2+C_ONE)/(Dh2+C_ONE)
+
+
+
+        Wa=MULT_OR_ZERO(W,a_bkg)
+        Wa1=Wa
+        CALL ZEROISE_WRT_ONE(R_ONE,Wa1)
+        Wa1 = Wa1+C_ONE
+        a1=a_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,a1)
+        a1=a1+C_ONE
+
+        b1=b_bkg
+        CALL ZEROISE_WRT_ONE(R_ONE,b1)
+        b1=b1+C_ONE
+
+        ! RC_E_LP SAME_LAYER_R2 P_mod 
+        RES(RC_E_LP) = MULT_OR_ZERO((DJH2*Dh2*a_bkg(P_mod)+a_bkg(P_mod)+Dh2&
+            &+C_ONE)/(Wa1(P_mod)*n*(n+C_ONE)*r**2*s1),kappa_h)
+
+        ! RC_E_LT SAME_LAYER_R2 T_mod 
+        RES(RC_E_LT) = MULT_OR_ZERO(a1(T_mod)/(Wa1(T_mod)*n*(n+C_ONE)*r*s1),kappa_h)
+
+        ! RC_E_LR SAME_LAYER_R2 P_mod 
+        RES(RC_E_LR) = MULT_OR_ZERO((DJH2*Dh2*a_bkg(P_mod)+a_bkg(P_mod)+Dh2+C_ONE)/(Wa1(P_mod)&
+            &*r**2*s1),kappa_h)
+
+        ! RC_E_RL SAME_LAYER_R2 P_mod 
+        RES(RC_E_RL) = MULT_OR_ZERO(a1(P_mod)/(Wa1(P_mod)*r**2*s1),kappa_h)
+
+        ! RC_E_RR SAME_LAYER_R2 P_mod 
+        RES(RC_E_RR) = MULT_OR_ZERO((a1(P_mod)*n*(n+C_ONE))/(Wa1(P_mod)*r**2*s1),kappa_h)
+
+        ! RC_H_LP SAME_LAYER_R2 P_mod 
+        RES(RC_H_LP) = MULT_OR_ZERO(a1(P_mod)/(Wa1(P_mod)*n*(n+C_ONE)*r*s1),kappa_h)
+
+        ! RC_H_LT SAME_LAYER_R2 T_mod 
+        RES(RC_H_LT) = MULT_OR_ZERO((DJH2*Dh2*a_bkg(T_mod)+a_bkg(T_mod)+Dh2&
+            &+C_ONE)/(Wa1(T_mod)*n*(n+C_ONE)*r**2*s1),kappa_h)
+
+        ! RC_H_LR SAME_LAYER_R2 P_mod 
+        RES(RC_H_LR) = MULT_OR_ZERO(a1(P_mod)/(Wa1(P_mod)*r*s1),kappa_h)
+
+        ! RC_H_RL SAME_LAYER_R2 T_mod 
+        RES(RC_H_RL) = MULT_OR_ZERO(a1(T_mod)/(Wa1(T_mod)*r**2*s1),kappa_h)
 
     END FUNCTION
 END MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE

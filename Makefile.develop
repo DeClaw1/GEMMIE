@@ -5,8 +5,7 @@ endif
 
 
 ifeq ($(PLATFORM), DEBUG)
-	#OPTS=-g  -O3  -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
-	OPTS=-g  -O3    -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
+	OPTS=-g  -O3  -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 else
 	OPTS=-g   -O3 -march=native -mtune=native    -flto -fwhole-program 
 
