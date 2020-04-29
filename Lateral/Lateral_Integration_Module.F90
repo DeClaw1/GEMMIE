@@ -41,10 +41,10 @@ CONTAINS
 
 
     FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
-            Ntheta_s, Ntheta_r, INT_GRID,INT_GRID2, H_SIN_DTHETA, H_SIN_DTHETA2) RESULT(RES)
+            Ntheta_s, Ntheta_r, INT_GRID,INT_GRID2, H_SIN_DTHETA, H_SIN_DTHETA2, Ikind) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
-        TYPE(TABLE_FUNCTION),INTENT(IN)::TF(1:5)
+        TYPE(TABLE_FUNCTION),INTENT(IN)::TF(:)
         INTEGER,INTENT(IN)::Nphi
         REAL(DP),INTENT(IN)::dphi
         REAL(DP),INTENT(IN)::theta_s(2)
@@ -54,15 +54,17 @@ CONTAINS
         TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID2
         TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA
         TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA2
+        INTEGER, INTENT(IN) :: Ikind
 
         COMPLEX(DP) :: RES ( 5*((Nr*(Nr+1))/2)+4*Nr**2 )
 
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: Q_1, Q_2
-        INTEGER, PARAMETER :: N_FAR=1
+        INTEGER, PARAMETER :: N_FAR=3
         INTEGER :: NN
         ASSOCIATE(Ng_s=>INT_GRID%WN_theta%Ng_s, Ng_r=>INT_GRID%WN_phi%Ng_r)
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
+            IF (Ikind==1) NN=MIN(NN, Ikind)
             SELECTCASE(NN)
         CASE(0)
             G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&

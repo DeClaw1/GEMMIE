@@ -93,8 +93,9 @@ ENDSUBROUTINE
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
                 SERIES=>A2A_OP%IE_OP%SERIES, N_sc_loc=>A2A_OP%IE_OP%Nterms_loc)
             IF (PRESENT(siga)) THEN
-                CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
+!                CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
             ENDIF
+
 
             CALL SET_MODEL_RADIUS(bkg)
 
@@ -107,12 +108,13 @@ ENDSUBROUTINE
             ENDIF
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
-
+            
 
             DO Ir_s=1, Anomaly%Nr
                 A2A_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
                 A2A_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer))
             ENDDO
+            
 
             CALL LOGGER("SERIES CALCULATION STARTED")
             CALL ALLOCATE_SERIES_A2A(A2A_OP)
@@ -150,19 +152,22 @@ ENDSUBROUTINE
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL LOGGER("INTEGRATION IS DONE")
 
-!#define test_fft
+#define gather_g
+
+#define test_fft
 #ifdef test_fft
             CALL CALC_FFT_A2A(A2A_OP)
-!             CALL DUMP_BEFORE_AFTER_FFT(A2A_OP)
+!            CALL GATHER_TENSOR(A2A_OP)
+
 
             CALL LOGGER("FFT IS DONE")
 #endif
 
-#define gather_g
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
 
 #endif
+
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -257,6 +262,7 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         ASSOCIATE( GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
                 mpi=>A2A_OP%IE_OP%mpi)
+!            PRINT*, GR_TABLE%TF(IE_LT)%F_cos_der
             IF (mpi%master) THEN 
                 CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_1"//"GT.dat",1)
                 CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_1"//"GLR.dat",1)
@@ -339,7 +345,7 @@ ENDSUBROUTINE
                             Itheta_s, Itheta_r,&
                             INT_GRID(J),&
                             INT_GRID2(J),&
-                            H_SIN_DTHETA, H_SIN_DTHETA2)
+                            H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
 
                     ENDDO
                     !$OMP END DO
@@ -371,45 +377,55 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         ASSOCIATE(G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq, &
                 IE_OP=>A2A_OP%IE_OP, FFT_calc=>A2A_OP%IE_OP%FFT_calc )
-        IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
-            CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_TT)) 
+            IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_TT)) 
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_PP)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_PP)) 
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_RR))
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_lin(:,:,P_A2A_RR))
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_A2A_TP)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_A2A_TP)) 
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_SYMM, G_sq(:,:,:,P_A2A_TR))
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_sq(:,:,:,P_A2A_TR))
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_A2A_PR))
-        ELSE
-            CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%L, &
-                FFT_calc, FFT_FWD, SET_SYMM) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_sq(:,:,:,P_A2A_PR))
+            ELSE
+                CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%L, &
+                    FFT_calc, FFT_FWD, SET_SYMM) 
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%L,&
-                FFT_calc, FFT_FWD, SET_SYMM) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%L,&
+                    FFT_calc, FFT_FWD, SET_SYMM) 
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%L,&
-                FFT_calc, FFT_FWD, SET_SYMM)
+                CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%L,&
+                    FFT_calc, FFT_FWD, SET_SYMM)
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%Ns2, &
-                FFT_calc, FFT_FWD, SET_ASYM) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%Ns2, &
+                    FFT_calc, FFT_FWD, SET_ASYM) 
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%Ns2, &
-                FFT_calc, FFT_FWD, SET_SYMM)
+                CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%Ns2, &
+                    FFT_calc, FFT_FWD, SET_SYMM)
 
-            CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%Ns2, &
-                FFT_calc, FFT_FWD, SET_ASYM) 
-        ENDIF
-    ENDASSOCIATE
+                CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%Ns2, &
+                    FFT_calc, FFT_FWD, SET_ASYM) 
+            ENDIF
+        ENDASSOCIATE
     ENDSUBROUTINE
+
+
+    FUNCTION TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2) RESULT(RES)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: Ir1, Ir2, It1, It2
+        REAL(DP)::RES
+        RES=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir2)*&
+            A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)
+        RES=RES**2
+    ENDFUNCTION
 
 
 
@@ -424,6 +440,7 @@ ENDSUBROUTINE
                 G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
             IF (ALLOCATED(A2A_OP%G_tot)) DEALLOCATE(A2A_OP%G_tot)
             IF (A2A_OP%IE_OP%mpi%master) THEN
+        !        CALL TEST_LEG_3(A2A_OP)
                 ALLOCATE(G1(A2A_OP%L,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
                 ALLOCATE(G2(A2A_OP%Ns, A2A_OP%Ns,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
                 DO J=1,3
@@ -442,13 +459,7 @@ ENDSUBROUTINE
                                     J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
                                     J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
 
-                                    v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
-                                        A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
-                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
-                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
-                                        A2A_OP%IE_OP%bkg%ProblemRadius
-
-                                    !                    v_mult=R_ONE
+                                   v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
 
                                     J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
                                     A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TT) = G1(J, Iphi, P_A2A_TT)/v_mult
@@ -470,13 +481,7 @@ ENDSUBROUTINE
                                     J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
                                     J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
 
-                                    v_mult=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir1)*&
-                                        A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)/&
-                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%r2/&
-                                        IE_OP%rad_op%Layers(Ir1)%Spherical_Layer%s/&
-                                        A2A_OP%IE_OP%bkg%ProblemRadius
-
-                                    !                                v_mult=R_ONE
+                                   v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
 
                                     J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
                                     A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TT) = G1(J, Iphi, P_A2A_TT)/v_mult
@@ -519,6 +524,34 @@ ENDSUBROUTINE
             N_dims=SHAPE(A2A_OP%G_tot)
             CALL DUMP_ARRAY_COMPLEX(N_dims(1:5), A2A_OP%G_tot(:, :, :,:, :, I_cmp), fname)
         ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE TEST_LEG_3(A2A_OP)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER:: It1, It2, Ip
+        COMPLEX(DP)::A(A2A_OP%IE_OP%GRID_LAT%Ntheta,&
+            A2A_OP%IE_OP%GRID_LAT%Ntheta, A2A_OP%IE_OP%GRID_LAT%Nphi)
+        DO Ip=1,A2A_OP%IE_OP%GRID_LAT%Nphi
+            DO It1=1,A2A_OP%IE_OP%GRID_LAT%Ntheta
+                DO It2=1,A2A_OP%IE_OP%GRID_LAT%Ntheta
+                    ASSOCIATE(x=>SUM(A2A_OP%IE_OP%GRID_LAT%thetas(It1-1:It1))/R_TWO,&
+                            y=>SUM(A2A_OP%IE_OP%GRID_LAT%thetas(It2-1:It2))/R_TWO,&
+                            z=>(Ip-1)*A2A_OP%IE_OP%GRID_LAT%dphi&
+                            )
+
+                    A(It2, It1, Ip)=    ((-1.5d+1)*((-cos(x)*cos(y)*cos(z))-sin(x)*sin(y))*((-sin(x)*sin(&
+                        &y)*cos(z))-cos(x)*cos(y)+1)**2)/2.d+0-15*(cos(x)*sin(y)-sin(x)*co&
+                        &s(y)*cos(z))*(sin(x)*cos(y)-cos(x)*sin(y)*cos(z))*((-sin(x)*sin(y&
+                        &)*cos(z))-cos(x)*cos(y)+1)+15*((-cos(x)*cos(y)*cos(z))-sin(x)*sin&
+                        &(y))*((-sin(x)*sin(y)*cos(z))-cos(x)*cos(y)+1)+15*(cos(x)*sin(y)-&
+                        &sin(x)*cos(y)*cos(z))*(sin(x)*cos(y)-cos(x)*sin(y)*cos(z))-6*((-c&
+                        &os(x)*cos(y)*cos(z))-sin(x)*sin(y))
+                ENDASSOCIATE
+                ENDDO
+            ENDDO
+        ENDDO
+        CALL DUMP_ARRAY_COMPLEX(SHAPE(A),A, "leg_3.bin")
     ENDSUBROUTINE
 
 ENDMODULE 

@@ -41,7 +41,7 @@
     "Periods3":[900],
     "Periods4":[346896000],
     "Periods5": [31536000],
-    "Frequencies1":[0],
+    "Frequencies333":[0],
     "Frequencies2":[1e-2],
 
     "Anomaly":{
@@ -53,14 +53,15 @@
         "dphi1"      : 1,
         "Thetas2"        : [86 ,  87 ,  88 ,  89 ,  90 ,  91 ,  92 ,  93 ,  94],
         "Thetas3"        : [90 ,  91 ,  92 ,  93 ,  94 ,  95 ,  96 ,  97, 98 ],
-        "Thetas3"        : [90 ,  91 ],
+        "Thetas2"        : [90 ,  91 ],
         "Thetas"        : [1],
         "rdepths1"   :[  
             1000.000000000000000,
 		   2000.0	
         ],
         "rdepths": [0,    10000],
-        "Conductivity": "test_global.dat" 
+        "Conductivity1": "test_global.dat", 
+        "Conductivity": "res360.dat" 
     }
     ,
     "Recievers":{
@@ -71,7 +72,7 @@
         "OuterBufferSize": 50,
         "InnerBufferSize": 50,
         "MaxRestart":300,
-        "Tolerance":1e-8
+        "Tolerance":1e-5
     },
 
     "Background_COM3D2":{ 

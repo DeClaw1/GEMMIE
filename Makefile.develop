@@ -25,7 +25,7 @@ ifdef USE_OPENMP
 	OPTS+= -D USE_OPENMP
 endif
 
-TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid
+TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid -finit-real=snan -finit-derived
 
 LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
 LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3

@@ -26,6 +26,7 @@ PROGRAM GEMMIE
     TYPE(FSON_VALUE), POINTER:: input_data
     TYPE(BACKGROUND_TYPE):: BKG
     TYPE(DOMAIN_SHAPE_TYPE):: Anomaly_Shape
+    TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
 
 
     TYPE (COMPUTATIONAL_PARAMETERS_TYPE), ALLOCATABLE:: cpt(:)
@@ -81,17 +82,18 @@ PROGRAM GEMMIE
     CALL LOAD_RECIEVERS(input_data, recv_r, theta_r)
 
     CALL INIT_MPI_STATE(mpi)
+    fgmres_ctl=Load_FGMRES_Ctl(input_data, mpi) 
 #ifdef USE_MPI
     CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
 #endif
-!    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
+    CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
 #ifndef USE_OPENMP 
     CALL OPENBLAS_SET_NUM_THREADS(1)
 #endif
 #ifdef USE_OPENMP
     CALL PRINT_CALC_NUMBER("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
 #endif
-#define test_RC
+!#define test_RC
 #ifdef test_RC
     CALL LOGGER("PREPARE A2O")
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
@@ -128,10 +130,11 @@ PROGRAM GEMMIE
     
     CALL LOGGER_ERROR("TEST TIME")
     CALL LOGGER("START HYBRID INTEGRATION")
-    CALL CALCULATE_A2A(freqs(1), A2A_OP)
+    CALL CALCULATE_A2A(freqs(1), A2A_OP, siga)
     CALL LOGGER_ERROR("END TEST TIME")
     CALL BARRIER(A2A_OP)
 
+    CALL TESTER(A2A_OP, fgmres_ctl)
 #define dump_tensor
 
 #ifdef dump_tensor

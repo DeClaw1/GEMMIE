@@ -285,22 +285,32 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    FUNCTION Load_FGMRES_Ctl(input_data) RESULT(fgmres_ctl)
+    FUNCTION Load_FGMRES_Ctl(input_data, mpi) RESULT(fgmres_ctl)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE(MPI_STATE_TYPE), OPTIONAL, INTENT(IN) :: mpi
+
         TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
 
         TYPE(FSON_VALUE), POINTER :: fgmres
         INTEGER :: buf_length,maxit,maxit_precond
         REAL(Double_P)::misfit
-        CALL FSON_GET(input_data, "FGMRES",fgmres)
-        CALL FSON_GET(fgmres, "OuterBufferSize",buf_length)
-        CALL FSON_GET(fgmres, "InnerBufferSize",maxit_precond)
-        CALL FSON_GET(fgmres, "MaxRestart",maxit)
-        CALL FSON_GET(fgmres, "Tolerance",misfit)
-        fgmres_ctl%misfit=misfit
-        fgmres_ctl%fgmres_maxit=maxit
-        fgmres_ctl%fgmres_buf=buf_length
-        fgmres_ctl%gmres_buf=maxit_precond
+        IF (ASSOCIATED(input_data)) THEN
+            CALL FSON_GET(input_data, "FGMRES",fgmres)
+            CALL FSON_GET(fgmres, "OuterBufferSize",buf_length)
+            CALL FSON_GET(fgmres, "InnerBufferSize",maxit_precond)
+            CALL FSON_GET(fgmres, "MaxRestart",maxit)
+            CALL FSON_GET(fgmres, "Tolerance",misfit)
+            fgmres_ctl%misfit=misfit
+            fgmres_ctl%fgmres_maxit=maxit
+            fgmres_ctl%fgmres_buf=buf_length
+            fgmres_ctl%gmres_buf=maxit_precond
+        ENDIF
+        IF (PRESENT(mpi)) THEN
+            CALL BROADCAST_FROM_MASTER(fgmres_ctl%misfit, mpi)
+            CALL BROADCAST_FROM_MASTER(fgmres_ctl%fgmres_maxit, mpi)
+            CALL BROADCAST_FROM_MASTER(fgmres_ctl%fgmres_buf, mpi)
+            CALL BROADCAST_FROM_MASTER(fgmres_ctl%gmres_buf, mpi)
+        ENDIF
     ENDFUNCTION
 
     SUBROUTINE LOAD_RECIEVERS(input_data, recv_r, theta_r)

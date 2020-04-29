@@ -169,7 +169,7 @@ CONTAINS
             CALL GATHER_TENSOR(S2O_OP)
 #endif
 
-            !CALL CALC_FFT_S2O(S2O_OP)
+            CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -320,6 +320,99 @@ CONTAINS
                 ENDDO CHUNKS_N
             ENDDO
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_FFT_S2O(S2O_OP)
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        INTEGER :: N
+        N=S2O_OP%IE_OP%GRID_LAT%Ntheta2*S2O_OP%Nr_src
+
+        ASSOCIATE(G_E=>S2O_OP%G_E, G_H=>S2O_OP%G_H, &
+                IE_OP=>S2O_OP%IE_OP, FFT_calc=>S2O_OP%IE_OP%FFT_calc )
+            IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_TT)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_TP))
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_TR))
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_PP)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_PT)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_PR)) 
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_RT)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_RP)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_RR)) 
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_H_TT)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_H_TP))
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_H_TR))
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_H_PT)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_H_PP)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_H_PR)) 
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_E_RT)) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_E_RP)) 
+            ELSE
+                CALL CALC_FFT_FOR_LARGE_ARRAY(N, & 
+                    FFT_calc, FFT_FWD, SET_SYMM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM )
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM )
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_SYMM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM ) 
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_SYMM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_SYMM ) 
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_SYMM )
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM )
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_SYMM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_SYMM ) 
+
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_ASYM ) 
+                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
+                    FFT_calc, FFT_FWD, SET_SYMM ) 
+            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
 
