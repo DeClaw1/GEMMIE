@@ -267,7 +267,7 @@ CONTAINS
                     dloo=DZNRM2(jH,dotproducts,ONE)
 
                     dnormw = CalculateVectorNorm(solver,w)
-                    IF ((2.0*dnormw>dloo) .OR. (Northo > NumberOfIGSIterations)) EXIT
+                    IF ((2.0_DP*dnormw>dloo) .OR. (Northo > NumberOfIGSIterations)) EXIT
                 ENDDO  
 
                 Hessenberg(jH+1, jH) = dnormw
