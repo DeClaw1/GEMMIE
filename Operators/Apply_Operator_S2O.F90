@@ -17,39 +17,57 @@ MODULE  APPLY_OPERATOR_A2O_MODULE
     COMPLEX(DP), PARAMETER :: PHI_ALPHAS_H(S2O_H_TT:S2O_H_RP)=C_ONE*S2O_H_SYMM
 
 
-    INTEGER, PARAMETER ::  CMP_E(3,3)=RESHAPE(&
+    INTEGER, PARAMETER ::  CMP_E(E_THETA:E_R, E_THETA:E_R)=TRANSPOSE(RESHAPE(&
         [S2O_E_TT, S2O_E_TP, S2O_E_TR,  &
         S2O_E_PT, S2O_E_PP, S2O_E_PR,  &
         S2O_E_RT, S2O_E_RP, S2O_E_RR  &
-        ], [3,3])
+        ], [3,3]))
 
-    INTEGER, PARAMETER ::  CMP_H(3,3)=RESHAPE(&
+    INTEGER, PARAMETER ::  CMP_H(H_THETA:H_R, E_THETA:E_R)=TRANSPOSE(RESHAPE(&
         [S2O_H_TT, S2O_H_TP, S2O_H_TR,  &
         S2O_H_PT, S2O_H_PP, S2O_H_PR,  &
         S2O_H_RT, S2O_H_RP, S2O_H_RR  &
-        ], [3,3])
+        ], [3,3]))
 
     INTEGER, PARAMETER :: ONE=1
     PUBLIC:: APPLY_OPERATOR_S2O
 
 CONTAINS
-    
+    SUBROUTINE APPLY_OPERATOR_S2O(S2O_OP, E_in, E_out, H_out, APPLY_TO_CURRENT)
+        TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP 
+        COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Ns, E_THETA:E_R, &
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+
+        COMPLEX(DP), INTENT(OUT)::E_out(S2O_OP%Ntheta_obs, 1:3,&
+               S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+
+        COMPLEX(DP), INTENT(OUT)::H_out(S2O_OP%Ntheta_obs, 1:3,&
+               S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        LOGICAL, OPTIONAL, INTENT(IN) :: APPLY_TO_CURRENT
+        IF (PRESENT(APPLY_TO_CURRENT) ) THEN
+            CALL APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out, APPLY_TO_CURRENT)
+            CALL APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out, APPLY_TO_CURRENT)
+        ELSE
+            CALL APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out)
+            CALL APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out)
+        ENDIF
+    ENDSUBROUTINE 
     SUBROUTINE APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out, APPLY_TO_CURRENT)
         TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP 
         COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        COMPLEX(DP), INTENT(IN)::E_out(S2O_OP%Ntheta_obs, 1:3,&
+        COMPLEX(DP), INTENT(OUT)::E_out(S2O_OP%Ntheta_obs, E_THETA:E_R,&
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
         LOGICAL, OPTIONAL, INTENT(IN) :: APPLY_TO_CURRENT
-        COMPLEX(DP) :: currents(S2O_OP%Ns, 1:3, &
+        COMPLEX(DP) :: currents(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        COMPLEX(DP) :: currents_fft_1(S2O_OP%Ns, 1:3, &
+        COMPLEX(DP) :: currents_fft_1(S2O_OP%Ns, E_THETA:E_R, &
             1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        COMPLEX(DP) :: fields_fft_2(S2O_OP%Ntheta_obs, 1:3, &
+        COMPLEX(DP) :: fields_fft_2(S2O_OP%Ntheta_obs, E_THETA:E_R, &
             1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
         INTEGER :: Iphi 
@@ -67,7 +85,7 @@ CONTAINS
 
         fields_fft_2=C_ZERO
 
-        ASSOCIATE(Nphi_loc=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
+        ASSOCIATE(Nphi_loc=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
 
                 CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_THETA, Iphi,  &
@@ -100,17 +118,17 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        COMPLEX(DP), INTENT(IN)::H_out(S2O_OP%Ntheta_obs, 1:3,&
+        COMPLEX(DP), INTENT(OUT)::H_out(S2O_OP%Ntheta_obs, H_THETA:H_R,&
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
         LOGICAL, OPTIONAL, INTENT(IN) :: APPLY_TO_CURRENT
-        COMPLEX(DP) :: currents(S2O_OP%Ns, 1:3, &
+        COMPLEX(DP) :: currents(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        COMPLEX(DP) :: currents_fft_1(S2O_OP%Ns, 1:3, &
+        COMPLEX(DP) :: currents_fft_1(S2O_OP%Ns, E_THETA:E_R, &
             1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        COMPLEX(DP) :: fields_fft_2(S2O_OP%Ntheta_obs, 1:3, &
+        COMPLEX(DP) :: fields_fft_2(S2O_OP%Ntheta_obs, H_THETA:H_R, &
             1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
         INTEGER :: Iphi 
@@ -128,26 +146,26 @@ CONTAINS
 
         fields_fft_2=C_ZERO
 
-        ASSOCIATE(Nphi_loc=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
+        ASSOCIATE(Nphi_loc=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
 
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_THETA, E_THETA, Iphi,  &
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_THETA, H_THETA, Iphi,  &
                     currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_PHI, E_THETA, Iphi,  &
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_PHI, H_THETA, Iphi,  &
                     currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_R, E_THETA, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
-
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_THETA, E_PHI, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_PHI, E_PHI, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_R, E_PHI, Iphi,  &
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_R, H_THETA, Iphi,  &
                     currents_fft_1,  fields_fft_2)
 
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_THETA, E_R, Iphi,  &
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_THETA, H_PHI, Iphi,  &
                     currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_PHI, E_R, Iphi,  &
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_PHI, H_PHI, Iphi,  &
+                    currents_fft_1,  fields_fft_2)
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_R, H_PHI, Iphi,  &
+                    currents_fft_1,  fields_fft_2)
+
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_THETA, H_R, Iphi,  &
+                    currents_fft_1,  fields_fft_2)
+                CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_PHI, H_R, Iphi,  &
                     currents_fft_1,  fields_fft_2)
             ENDDO
         ENDASSOCIATE
@@ -157,10 +175,10 @@ CONTAINS
 
     SUBROUTINE FIELDS_TO_CURRENTS(S2O_OP, E_in, J_out)
         TYPE(OPERATOR_D2O), INTENT(IN) :: S2O_OP 
-        COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Ns, E_THETA:E_R, &
+        COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Nr_src, S2O_OP%IE_OP%GRID_LAT%Ntheta, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        COMPLEX(DP), INTENT(INOUT) :: J_out(S2O_OP%Ns, 1:3, &
+        COMPLEX(DP), INTENT(INOUT) :: J_out(S2O_OP%Nr_src, S2O_OP%IE_OP%GRID_LAT%Ntheta, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K, L
         COMPLEX(DP) ::  dsig,sigb
@@ -185,45 +203,45 @@ CONTAINS
     SUBROUTINE APPLY_TENSOR_CMP_FOR_E(S2O_OP, F_cmp_in, F_cmp_out , Iphi, current_in,  E_out)
         TYPE(OPERATOR_D2O), INTENT(IN) :: S2O_OP 
         INTEGER, INTENT(IN) :: F_cmp_in, F_cmp_out, Iphi
-        COMPLEX(DP), INTENT(IN) :: current_in(S2O_OP%Ns, 1:3, 1:2, &
+        COMPLEX(DP), INTENT(IN) :: current_in(S2O_OP%Ns, E_THETA:E_R, 1:2, &
             S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        COMPLEX(DP), INTENT(OUT) :: E_out(S2O_OP%Ntheta_obs, 1:3, 1:2, &
+        COMPLEX(DP), INTENT(OUT) :: E_out(S2O_OP%Ntheta_obs, E_THETA:E_R, 1:2, &
             S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
 
         INTEGER :: G_cmp
-        G_cmp=CMP_E(F_cmp_in, F_cmp_out)
+        G_cmp=CMP_E(F_cmp_out, F_cmp_in)
 
         CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,C_ONE, &
-            S2O_OP%G_E(:,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
-            current_out(:, F_cmp_out, 1, Iphi))
+            S2O_OP%G_E(:,  :, :,  Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
+            E_out(:, F_cmp_out, 1, Iphi))
 
         CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs , PHI_ALPHAS_E(G_cmp), &
-            S2O_OP%G_E(:,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
-            current_out(:, F_cmp_out, 2, Iphi))
+            S2O_OP%G_E(:, :,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
+            E_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE
 
-    SUBROUTINE APPLY_TENSOR_CMP_FOR_H(S2O_OP, F_cmp_in, F_cmp_out , Iphi, current_in,  E_out)
+    SUBROUTINE APPLY_TENSOR_CMP_FOR_H(S2O_OP, F_cmp_in, F_cmp_out , Iphi, current_in,  H_out)
         TYPE(OPERATOR_D2O), INTENT(IN) :: S2O_OP 
         INTEGER, INTENT(IN) :: F_cmp_in, F_cmp_out, Iphi
-        COMPLEX(DP), INTENT(IN) :: current_in(S2O_OP%Ns, 1:3, 1:2, &
+        COMPLEX(DP), INTENT(IN) :: current_in(S2O_OP%Ns, E_THETA:E_R, 1:2, &
             S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        COMPLEX(DP), INTENT(OUT) :: E_out(S2O_OP%Ntheta_obs, 1:3, 1:2, &
+        COMPLEX(DP), INTENT(OUT) :: H_out(S2O_OP%Ntheta_obs, H_THETA:H_R, 1:2, &
             S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
 
         INTEGER :: G_cmp
-        G_cmp=CMP_H(F_cmp_in, F_cmp_out)
+        G_cmp=CMP_H(F_cmp_out, F_cmp_in)
 
         CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,C_ONE, &
-            S2O_OP%G_H(:,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
-            current_out(:, F_cmp_out, 1, Iphi))
+            S2O_OP%G_H(:, :, :, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
+            H_out(:, F_cmp_out, 1, Iphi))
 
         CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs , PHI_ALPHAS_H(G_cmp), &
-            S2O_OP%G_H(:,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
-            current_out(:, F_cmp_out, 2, Iphi))
+            S2O_OP%G_H(:, :, :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
+            H_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE
 
 

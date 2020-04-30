@@ -362,13 +362,13 @@ CONTAINS
     SUBROUTINE FFT_FIELDS_BACKWARD(S2O_OP, EH_in, EH_out)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         COMPLEX(DP), INTENT(IN) :: EH_in(S2O_OP%FFT_calc_obs%Nt, 1:2,&
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+            S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT) :: EH_out(S2O_OP%FFT_calc_obs%Nt,&
-            IE_OP%Domain%Nphi_loc(1):IE_OP%Domain%Nphi_loc(2))
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
         LOGICAL ::  GET_FIRST_HALF
 
-        GET_FIRST_HALF = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
-        CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,EH_out, S2O_OP%FFT_calc_obs,&
+        GET_FIRST_HALF = S2O_OP%IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
+        CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,EH_in, S2O_OP%FFT_calc_obs,&
             FFT_BWD, GET_FIRST_HALF, EH_out)
 
     ENDSUBROUTINE

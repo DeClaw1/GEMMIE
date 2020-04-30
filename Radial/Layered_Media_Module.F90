@@ -50,6 +50,11 @@ MODULE  LAYERED_MEDIA_MODULE
     PUBLIC :: CONTINUE_FIELD_DOWN
     PUBLIC :: CONTINUE_FIELD_UP
 
+    PUBLIC :: CALCULATE_A_AT_LAYER
+    PUBLIC :: CALCULATE_B_AT_LAYER
+
+
+    PUBLIC :: GET_LAYER_VR
 
     INTERFACE CALCULATE_NEXT_B
         MODULE PROCEDURE CALCULATE_NEXT_B_NAIVE
@@ -335,9 +340,15 @@ CONTAINS
 
         DO I=1,Nr
             J=Domain_shape%Mr1+I-1
-            Domain%Layers(I)%Spherical_Layer=&
-                CREATE_SPHERICAL_LAYER(BKG%r(J),BKG%r(J+1),&
-                &BKG%sigma(J),BKG%w,N+1, BKG%ProblemRadius)
+            IF (J<UBOUND(BKG%r,1)) THEN 
+                Domain%Layers(I)%Spherical_Layer=&
+                    CREATE_SPHERICAL_LAYER(BKG%r(J),BKG%r(J+1),&
+                    &BKG%sigma(J),BKG%w,N+1, BKG%ProblemRadius)
+            ELSE
+                Domain%Layers(I)%Spherical_Layer=&
+                    CREATE_SPHERICAL_LAYER(BKG%r(J),-R_ONE,&
+                    &R_ZERO, BKG%w,N+1, BKG%ProblemRadius)
+            ENDIF
         ENDDO
 
         DO I=1,Nr
@@ -359,59 +370,54 @@ CONTAINS
                     sn=R_ZERO
                     sn(0)=R_ONE
                     s1=(R_ONE-s)
-                    DO J=1,N
-                        sn(J)=sn(J-1)*s1
+                    IF (Layer%Spherical_Layer%r2> R_ZERO .AND. Layer%Spherical_Layer%r1 > R_ZERO) THEN
+                        DO J=1,N
+                            sn(J)=sn(J-1)*s1
 #ifdef trap_errorneous
-                        IF (sn(J)<10*TINY(R_ONE)) EXIT
+                            IF (sn(J)<10*TINY(R_ONE)) EXIT
 #endif
-                    ENDDO
+                        ENDDO
+                    ENDIF
                     IF (ABS(z2)>=SQRT(TINY(R_ONE))) THEN
                         Layer%Kappa_j=C_ZERO
                         Layer%Kappa_h=C_ZERO
-#ifdef old
-                        Muj=SP_BESSEL_MU(z2,s,Rj1,Rj2,N)
-                        Muh=SP_HANKEL_MU(z2,s,Rh1,Rh2,N)
-                        Layer%Kappa_j=(C_ONE+Muj*z2*z2)*sn
-                        Layer%Kappa_h=(C_ONE+Muh*z2*z2)*sn*sn(1)
-#endif
-                        Layer%Kappa_j(0)=INIT_KAPPA_J(z2,s)
-                        Layer%Kappa_h(0)=INIT_KAPPA_H(z2,s)
-#ifndef old
-                        KAPPA_J: DO J=0,N-1
-                            A=Rj1(J)/Rj2(J)*s1
-                            w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
-                            IF ( w < TINY(R_ONE)) EXIT KAPPA_J
-                            !IF (KAPPA_IS_SMALL(Layer%Kappa_j(J),&
-                            !    &TINY(R_ONE)/w))  EXIT KAPPA_J
-                            !Layer%Kappa_j(J+1)=Layer%Kappa_j(J)*A
-                            CALL MULT_ZERO(Layer%Kappa_j(J),A, Layer%Kappa_j(J+1),is_zero)
-                            IF (is_zero) EXIT KAPPA_J
-                        ENDDO KAPPA_J
-                        KAPPA_H: DO J=0,N-1
-                            A=Rh2(J)/Rh1(J)*s1
-                            w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
-                            IF ( w < TINY(R_ONE)) EXIT KAPPA_H
-                    !        IF (KAPPA_IS_SMALL(Layer%Kappa_h(J),&
-                    !            &TINY(R_ONE)/w))  EXIT KAPPA_H
-                    !        Layer%Kappa_h(J+1)=Layer%Kappa_h(J)*A
-                            CALL MULT_ZERO(Layer%Kappa_h(J),A, Layer%Kappa_h(J+1),is_zero)
-                            IF (is_zero) EXIT KAPPA_H
-                        ENDDO KAPPA_H
-#endif
+                        IF (Layer%Spherical_Layer%r2> R_ZERO) THEN 
+                            Layer%Kappa_j(0)=INIT_KAPPA_J(z2,s)
+                            KAPPA_J: DO J=0,N-1
+                                A=Rj1(J)/Rj2(J)*s1
+                                w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
+                                IF ( w < TINY(R_ONE)) EXIT KAPPA_J
+                                CALL MULT_ZERO(Layer%Kappa_j(J),A, Layer%Kappa_j(J+1),is_zero)
+                                IF (is_zero) EXIT KAPPA_J
+                            ENDDO KAPPA_J
+                        ENDIF
+                        IF (Layer%Spherical_Layer%r1> R_ZERO) THEN 
+                            Layer%Kappa_h(0)=INIT_KAPPA_H(z2,s)
+                            KAPPA_H: DO J=0,N-1
+                                A=Rh2(J)/Rh1(J)*s1
+                                w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
+                                IF ( w < TINY(R_ONE)) EXIT KAPPA_H
+                                CALL MULT_ZERO(Layer%Kappa_h(J),A, Layer%Kappa_h(J+1),is_zero)
+                                IF (is_zero) EXIT KAPPA_H
+                            ENDDO KAPPA_H
+                        ENDIF
                     ELSE
                         Layer%Kappa_j=sn
                         Layer%Kappa_h=sn*sn(1)
                     ENDIF
-                        DO J=1,N
-                            !PRINT*, Layer%Kappa_j(J)*Layer%Kappa_h(J), Layer%Spherical_Layer%Kappa(J)
-                        ENDDO
                 ENDASSOCIATE
             ENDASSOCIATE
         ENDDO
 
         ALLOCATE(Domain%Layers(Nr)%a_bkg(2,N))
-        Domain%Layers(Nr)%a_bkg=CALCULATE_A_AT_LAYER(&
-            BKG%Layers,Domain_shape%Mr2,N)
+
+        IF (Domain_shape%Mr2<UBOUND(BKG%r,1)) THEN 
+            Domain%Layers(Nr)%a_bkg=CALCULATE_A_AT_LAYER(&
+                BKG%Layers,Domain_shape%Mr2,N)
+        ELSE
+            Domain%Layers(Nr)%a_bkg=-R_ONE
+        ENDIF
+
         N2=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
         DO I=Nr-1,1,-1
             ALLOCATE(Domain%Layers(I)%a_bkg(2,N))
@@ -558,8 +564,8 @@ CONTAINS
         RES%z1=RES%k*RES%r1
         RES%z2=RES%k*RES%r2
         RES%N=N
-        ALLOCATE(RES%Rj1(0:N),RES%Rj2(0:N))
-        ALLOCATE(RES%Rh1(0:N),RES%Rh2(0:N))
+        ALLOCATE(RES%Rj1(0:N),RES%Rh1(0:N))
+        ALLOCATE(RES%Rj2(0:N),RES%Rh2(0:N))
         ALLOCATE(RES%Kappa(0:N))
         CALL PREPARE_RATIOS(RES)
     ENDFUNCTION
@@ -600,9 +606,13 @@ CONTAINS
             ELSEIF (r2<=R_ZERO) THEN
                 Rj1=GENERATE_SP_BESSEL_RATIO_NRM(z1,N)
                 Rh1=GENERATE_SP_HANKEL_RATIO_NRM(z1,N)
+                Rj2=C_ZERO
+                Rh2=C_ZERO
             ELSE
                 Rj2=GENERATE_SP_BESSEL_RATIO_NRM(z2,N)
                 Rh2=GENERATE_SP_HANKEL_RATIO_NRM(z2,N)
+                Rj1=C_ZERO
+                Rh1=C_ZERO
             ENDIF
         END ASSOCIATE
     CONTAINS
@@ -1011,6 +1021,12 @@ CONTAINS
         INTEGER, INTENT(IN)::n
         COMPLEX(DP):: Y
         Y = -Rh/r+(n+C_ONE)/r
+    ENDFUNCTION
+
+    FUNCTION GET_LAYER_VR(Layer) RESULT(RES)
+        TYPE(SPHERICAL_LAYER_TYPE), INTENT(IN) :: Layer
+        REAL(DP) :: RES
+        RES=(Layer%r2**3*Layer%s*(Layer%s**2-3.0_DP*Layer%s+3.0_DP))/3e0_DP
     ENDFUNCTION
 
     FUNCTION CONTINUE_FIELD_DOWN(Layer,n) RESULT(RES)
