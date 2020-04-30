@@ -35,6 +35,7 @@ MODULE  S2O_OPERATOR_MODULE
         MODULE PROCEDURE DUMP_TENSOR_COMPONENT_S2O
     ENDINTERFACE
 
+
     LOGICAL, PARAMETER, PUBLIC:: DUMP_E=.TRUE.
     LOGICAL, PARAMETER, PUBLIC:: DUMP_H= .NOT. DUMP_E
 
@@ -45,6 +46,7 @@ MODULE  S2O_OPERATOR_MODULE
     PUBLIC :: BARRIER 
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
     PUBLIC ::  DUMP_TENSOR_COMPONENT
+    PUBLIC :: FFT_FIELDS_BACKWARD
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
@@ -83,7 +85,7 @@ CONTAINS
         ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
         S2O_OP%theta_obs=thetas_obs    
         S2O_OP%Ntheta_obs=SIZE(thetas_obs)
-
+        S2O_OP%Ns=S2O_OP%Ntheta_obs*S2O_OP%Nr_src
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
 
@@ -91,6 +93,8 @@ CONTAINS
 
         CALL PREPARE_TABLES_FOR_GREENS_SCALARS(S2O_OP%IE_OP)
 
+        S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs,&
+            S2O_OP%IE_OP%FFT_calc%loc_calc%Nf, S2O_OP%IE_OP%mpi)
 
 #endif
     ENDSUBROUTINE
@@ -325,95 +329,48 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_S2O(S2O_OP)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        INTEGER :: N
+        INTEGER :: N, I
         N=S2O_OP%IE_OP%GRID_LAT%Ntheta2*S2O_OP%Nr_src
 
         ASSOCIATE(G_E=>S2O_OP%G_E, G_H=>S2O_OP%G_H, &
                 IE_OP=>S2O_OP%IE_OP, FFT_calc=>S2O_OP%IE_OP%FFT_calc )
             IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_TT)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_TP))
 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_TR))
+                DO I=S2O_E_TT, S2O_E_RR
+                    CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                        FFT_calc, FFT_FWD, S2O_E_SYMM(I), G_E(:,:,:,:, I)) 
+                ENDDO
 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_PP)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_PT)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_PR)) 
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_RT)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_E(:,:,:,:, S2O_E_RP)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_E(:,:,:,:, S2O_E_RR)) 
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_H_TT)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_H_TP))
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_H_TR))
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_H_PT)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_H_PP)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_H_PR)) 
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_ASYM, G_H(:,:,:,:, S2O_E_RT)) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( &
-                    FFT_calc, FFT_FWD, SET_SYMM, G_H(:,:,:,:, S2O_E_RP)) 
+                DO I=S2O_H_TT, S2O_H_RP
+                    CALL CALC_FFT_FOR_LARGE_ARRAY( &
+                        FFT_calc, FFT_FWD, S2O_H_SYMM(I), G_H(:,:,:,:, I)) 
+                ENDDO
             ELSE
-                CALL CALC_FFT_FOR_LARGE_ARRAY(N, & 
-                    FFT_calc, FFT_FWD, SET_SYMM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM )
+                DO I=S2O_E_TT, S2O_E_RR
+                    CALL CALC_FFT_FOR_LARGE_ARRAY(N, & 
+                        FFT_calc, FFT_FWD, S2O_E_SYMM(I) ) 
+                ENDDO
 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM )
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_SYMM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM ) 
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_SYMM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_SYMM ) 
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_SYMM )
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM )
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_SYMM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_SYMM ) 
-
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_ASYM ) 
-                CALL CALC_FFT_FOR_LARGE_ARRAY( N, &
-                    FFT_calc, FFT_FWD, SET_SYMM ) 
+                DO I=S2O_H_TT, S2O_H_RP
+                    CALL CALC_FFT_FOR_LARGE_ARRAY(N, & 
+                        FFT_calc, FFT_FWD, S2O_H_SYMM(I) ) 
+                ENDDO
             ENDIF
         ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE FFT_FIELDS_BACKWARD(S2O_OP, EH_in, EH_out)
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        COMPLEX(DP), INTENT(IN) :: EH_in(S2O_OP%FFT_calc_obs%Nt, 1:2,&
+            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT) :: EH_out(S2O_OP%FFT_calc_obs%Nt,&
+            IE_OP%Domain%Nphi_loc(1):IE_OP%Domain%Nphi_loc(2))
+        LOGICAL ::  GET_FIRST_HALF
+
+        GET_FIRST_HALF = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
+        CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,EH_out, S2O_OP%FFT_calc_obs,&
+            FFT_BWD, GET_FIRST_HALF, EH_out)
+
     ENDSUBROUTINE
 
     SUBROUTINE GATHER_TENSOR(S2O_OP)
