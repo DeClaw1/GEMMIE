@@ -88,28 +88,29 @@ CONTAINS
         ASSOCIATE(Nphi_loc=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
 
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_THETA, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_PHI, E_THETA, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_THETA, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
+!                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_THETA, Iphi,  &
+!                    currents_fft_1,  fields_fft_2)
+!                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_PHI, E_THETA, Iphi,  &
+!                    currents_fft_1,  fields_fft_2)
+!                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_THETA, Iphi,  &
+!                    currents_fft_1,  fields_fft_2)
 
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_PHI, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
+        !        CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_PHI, Iphi,  &
+        !            currents_fft_1,  fields_fft_2)
                 CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_PHI, E_PHI, Iphi,  &
                     currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_PHI, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
+         !       CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_PHI, Iphi,  &
+         !           currents_fft_1,  fields_fft_2)
 
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_R, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_PHI, E_R, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
-                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_R, Iphi,  &
-                    currents_fft_1,  fields_fft_2)
+ !               CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_R, Iphi,  &
+ !                   currents_fft_1,  fields_fft_2)
+ !               CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_PHI, E_R, Iphi,  &
+ !                   currents_fft_1,  fields_fft_2)
+ !               CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_R, Iphi,  &
+ !                   currents_fft_1,  fields_fft_2)
             ENDDO
         ENDASSOCIATE
+        CALL DUMP_ARRAY_COMPLEX(SHAPE(fields_fft_2), fields_fft_2, "E_out.bin")
         CALL FFT_FIELDS_BACKWARD(S2O_OP, fields_fft_2, E_out)
     ENDSUBROUTINE
 
@@ -248,14 +249,14 @@ CONTAINS
 
 
 
-    SUBROUTINE ZGEMV_S2O(N, M, ALPHA, G, p_in, p_out)
+    SUBROUTINE ZGEMV_S2O(M, N, ALPHA, G, p_in, p_out)
         INTEGER,INTENT(IN)::N, M
         COMPLEX(DP),INTENT(IN)::ALPHA
-        COMPLEX(DP),INTENT(IN)::G(N, M)
-        COMPLEX(DP),INTENT(IN)::p_in(1:N)
-        COMPLEX(DP),INTENT(INOUT)::p_out(1:M)
+        COMPLEX(DP),INTENT(IN)::G(M, N)
+        COMPLEX(DP),INTENT(IN)::p_in(1:M)
+        COMPLEX(DP),INTENT(INOUT)::p_out(1:N)
 
-        CALL ZGEMV('T', N, M, ALPHA, G, M, p_in, ONE, C_ONE, p_out, ONE)
+        CALL ZGEMV('T', M, N, ALPHA, G, M, p_in, ONE, C_ONE, p_out, ONE)
     ENDSUBROUTINE
 
 

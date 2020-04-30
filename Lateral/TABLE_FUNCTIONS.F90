@@ -268,10 +268,16 @@ CONTAINS
                 DO Jfunc=1, Ns 
                     DO Ir=1, SERIES(Jfunc)%Nrr
                         Sy=C_ZERO
+#ifndef first_harmonics
                         DO Ip=0,1
                             DO J=0, MAX_ORDER_Y0
                                 Sy(J,Ip)=B_CORR(J,Ip,Ir, Jfunc)
                                 DO II=1,N
+#else
+                        DO Ip=0,2
+                            DO J=0, MAX_ORDER_Y0
+                                DO II=1, first_harmonics
+#endif
                                     Sy(J,Ip)=Sy(J,Ip)+SERIES(Jfunc)%S(II,Ir)*C_Y0(II,J,Ip)
                                 ENDDO
                             ENDDO
@@ -283,6 +289,10 @@ CONTAINS
                             Sy(0 : MAX_ORDER_Y0, 0)
                         GR_TABLE%TF(Jfunc)%F_cos_der(0 : MAX_ORDER_Y0, Ir, I)=&
                             Sy(0 : MAX_ORDER_Y0, 1)
+#ifdef first_harmonics
+                        GR_TABLE%TF(Jfunc)%F_cos_der2(0 : MAX_ORDER_Y0, Ir, I)=&
+                            Sy(0 : MAX_ORDER_Y0, 2)
+#endif
                     ENDDO
                 ENDDO
             ENDDO
@@ -317,6 +327,13 @@ CONTAINS
                         & GR_TABLE%TF(Jfunc)%F_cos_der(:,Ir, 1:), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
+
+#ifdef first_harmonics
+                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
+                        & GR_TABLE%TF(Jfunc)%F_cos_der2(:,Ir, 1:), &
+                        & Nspline(1), Nspline(2), Nspline(3), &
+                        SplineInfo)!, &
+#endif
                 ENDDO
             ENDDO
 
@@ -360,12 +377,16 @@ CONTAINS
 
                         GR_TABLE%TF(Jfunc)%F_cos_der(:,Ir, I)=POL_LEG3_TO_POL_MONOM2(&
                             &GR_TABLE%TF(Jfunc)%F_cos_der(:,Ir, I),Y0(I), Y0(I+1) )
-
+#ifndef first_harmonics
                         GR_TABLE%TF(Jfunc)%F_cos_der2(:, Ir, I)=C_ZERO
                         DO J=1, MAX_ORDER_F0
                             GR_TABLE%TF(Jfunc)%F_cos_der2(J-1, Ir, I)=&
                                 -GR_TABLE%TF(Jfunc)%F_cos_der(J, Ir, I)*J
                         ENDDO
+#else
+                        GR_TABLE%TF(Jfunc)%F_cos_der2(:,Ir, I)=POL_LEG3_TO_POL_MONOM2(&
+                            &GR_TABLE%TF(Jfunc)%F_cos_der2(:,Ir, I),Y0(I), Y0(I+1) )
+#endif
                     ENDDO
                 ENDDO
             ENDDO
@@ -792,6 +813,9 @@ CONTAINS
         DO I=1, SIZE(GR_TABLE%TF)
                 CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_cos,mpi)
                 CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_cos_der,mpi)
+#ifdef first_harmonics
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_cos_der2,mpi)
+#endif
         ENDDO
     ENDSUBROUTINE
 

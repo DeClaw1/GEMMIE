@@ -199,19 +199,23 @@ CONTAINS
                 DO I=N(1), N(2)
                     TMP(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
+#ifndef first_harmonics
                 IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
                     A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_s), AT_LAYER_TOP)
                 ELSE
                     A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_s, I_r)
                 ENDIF
+#endif
             ELSE
                 DO I=N(1), N(2)
  !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
             ENDIF
+#ifndef first_harmonics
             DO I=RC_E_LP, RC_H_RL
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),  N , TMP(:,I))
             ENDDO
+#endif
             DO I=RC_E_LP, RC_H_RL
                 SERIES(I)%S(N(1):N(2),I_s)=TMP(:, I)
                 SERIES(I)%A_CORR(I_s)=A_CORR(I)

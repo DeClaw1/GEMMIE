@@ -747,6 +747,9 @@ CONTAINS
                 A_CORR(I)%A=A_CORR(I)%TERMS(0,A_CORR(I)%ASYMP_TYPE)
             ENDDO
 
+            A_CORR(RC_E_LT)%TERMS(1:,:)=C_ZERO
+            A_CORR(RC_E_LP)%TERMS(1:,:)=C_ZERO
+
             A_CORR(RC_E_RR)%TERMS(:,ASYMP_TYPE_3:)=C_ZERO
 
             !CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(RC_E_LR))

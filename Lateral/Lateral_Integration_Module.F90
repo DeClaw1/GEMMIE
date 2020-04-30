@@ -617,12 +617,18 @@ FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi, theta
     phi_s(2)=(Nphi+1)*dphi
     phi_r=dphi/R_TWO
     CALL START_TIMER(TC(1))
+
     IF (Nphi>0 .OR. theta_r>theta_s(2) .OR. theta_r<theta_s(1)) THEN
         CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H) 
     ELSE
+#ifndef first_harmonics
         CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H)
+#else
+        CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
+            theta_s, Ng_s, Ng_s, G_E, G_H) 
+#endif
     ENDIF
 
     CALL STOP_TIMER(TC(1))

@@ -984,15 +984,18 @@ CONTAINS
         COMPLEX(DP) :: E(Ktheta,FT(RC_E_LP)%Nrr,  DIPOLE_E_TT:DIPOLE_E_RR),&
             H(Ktheta,FT(RC_H_LP)%Nrr, DIPOLE_H_TT:DIPOLE_H_RP)
 
-
+#ifndef first_harmonics
         IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
         ELSE
+#endif
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &phi_s(1),phi_s(2),&
                 &theta_s(1),theta_s(2),Phi,Theta,W)
+#ifndef first_harmonics
         ENDIF
+#endif
         G_E=C_ZERO
         G_H=C_ZERO
         W=W*SIN(Theta)
@@ -1035,7 +1038,6 @@ CONTAINS
         IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
-            PRINT*, "kva-kva"
         ELSE
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &phi_s(1),phi_s(2),&
@@ -1044,11 +1046,9 @@ CONTAINS
         G_E=C_ZERO
         G_H=C_ZERO
         Nr=FT(RC_E_LP)%Nrr
-!        PRINT*, Ktheta, Kphi
+        
         CORR_FUNC_LP=GET_CORRECTORS_FOR_LP_MATCH(phi_r, theta_r, Phi, Theta)
         CORR_INT_LP=GET_INTEGRALS_FOR_LP_MATCH(phi_r, theta_r, phi_s, theta_s)
-
-         PRINT*, "SSS", FT(RC_E_LP)%CORR_MULT(1), CORR_INT_LP(1)
 
         CORR_FUNC_LR_RL=GET_CORRECTORS_FOR_LR_RL_MATCH(phi_r, theta_r, Phi, Theta)
         CORR_INT_LR_RL=GET_INTEGRALS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s)

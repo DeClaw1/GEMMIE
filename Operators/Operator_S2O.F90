@@ -85,7 +85,7 @@ CONTAINS
         ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
         S2O_OP%theta_obs=thetas_obs    
         S2O_OP%Ntheta_obs=SIZE(thetas_obs)
-        S2O_OP%Ns=S2O_OP%Ntheta_obs*S2O_OP%Nr_src
+        S2O_OP%Ns=S2O_OP%IE_OP%GRID_LAT%Ntheta*S2O_OP%Nr_src
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
 
@@ -98,8 +98,10 @@ CONTAINS
 
 #endif
     ENDSUBROUTINE
-
 !#define dump_scalar
+#ifdef first_harmonics
+!#define dump_scalar
+#endif
     SUBROUTINE CALCULATE_S2O(freq, S2O_OP, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
@@ -116,8 +118,8 @@ CONTAINS
                 SERIES=>S2O_OP%IE_OP%SERIES, GR_TABLE=>S2O_OP%IE_OP%GR_TABLE)
 
             IF (PRESENT(siga)) THEN
-                CALL SET_OPTIMAL_CONDUCTIVITY(siga, S2O_OP%L_src, &
-                    Domain%GLOBE,  mpi, BKG)
+            !    CALL SET_OPTIMAL_CONDUCTIVITY(siga, S2O_OP%L_src, &
+            !        Domain%GLOBE,  mpi, BKG)
             ENDIF
 
             CALL SET_MODEL_RADIUS(bkg)
@@ -155,8 +157,9 @@ CONTAINS
 
             CALL LOGGER("SCALARS WERE OBTAINED")
             CALL SET_QS_BY_LAT_CMPS(S2O_OP%IE_OP%GR_TABLE)
-#ifdef dump_scalar
             CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
+            CALL LOGGER("SCALARS WERE DUMPED")
+#ifdef dump_scalar
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
 #endif
@@ -165,14 +168,13 @@ CONTAINS
             PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
             CALL LOGGER("MAPPER WAS FINALIZED")
 
-
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION IS DONE")
+
 #define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif
-
             CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -317,6 +319,7 @@ CONTAINS
                             &Ns1,Nr1,&
                             Itheta_s-1, Itheta_r-1,&
                             INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                        
                     ENDDO
                     CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &
                         & [0, Ikind], K_chunk, tensor_elems, &

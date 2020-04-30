@@ -413,7 +413,7 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT):: G_H_out(1:Nr, 1:GRID%Ntheta2,&
             GRID%Nphi_loc(1) : GRID%Nphi_loc(2), S2O_H_TT: S2O_H_RP)
 
-        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
+        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2, Itheta_t
         INTEGER  :: Ir_s,  Jcmp
         INTEGER:: int_kind2(2)
         COMPLEX(DP):: tensors_out(SIZE(tensors_in, 1), &
@@ -436,7 +436,7 @@ CONTAINS
                     DO Itheta_r = 1, GRID%Ntheta_obs
 
                         Itheta2 = Itheta_r+GRID%Ntheta_obs*(Itheta_s-1)
-
+                        Itheta_t= Itheta_s+GRID%Ntheta*(Itheta_r-1)
                         DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                             int_kind2 = INT(int_kind(:, Itheta2, Iphi))
                             IF ( (Ikind (1) == 0  .AND. ALL( int_kind2 == Ikind) )  .OR. &
@@ -448,12 +448,12 @@ CONTAINS
                                 ELSEIF (KK >= chunk_start) THEN
                                     DO Jcmp=S2O_E_TT, S2O_E_RR
                                         DO Ir_s=1, Nr
-                                            G_E_out(Ir_s, Itheta2, Iphi, Jcmp )=tensors_out(Ir_s+Nr*(Jcmp-1), KK)
+                                            G_E_out(Ir_s, Itheta_t, Iphi, Jcmp )=tensors_out(Ir_s+Nr*(Jcmp-1), KK)
                                         ENDDO
                                     ENDDO
                                     DO Jcmp=S2O_H_TT, S2O_H_RP
                                         DO Ir_s=1, Nr
-                                            G_H_out(Ir_s, Itheta2, Iphi, Jcmp )=tensors_out(Ir_s+Nr*(S2O_E_RR+Jcmp-1), KK)
+                                            G_H_out(Ir_s, Itheta_t, Iphi, Jcmp )=tensors_out(Ir_s+Nr*(S2O_E_RR+Jcmp-1), KK)
                                         ENDDO
                                     ENDDO
                                 ENDIF 
@@ -501,22 +501,31 @@ CONTAINS
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         INTEGER, INTENT(IN):: Iphi, Itheta_r, Itheta_s
         REAL(DP):: RES(2)
-        REAL(DP):: TMP(0:1)
+        REAL(DP):: TMP(0:1,2)
         INTEGER:: Is,  I
         I = MAX(0, Iphi-1)
-
+       
         DO Is = 0, 1
-            TMP(Is)=GRID%CosTheta_obs(Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
+            TMP(Is,1)=GRID%CosTheta_obs(Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
                 GRID%SinTheta_obs(Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
                 GRID%CosPhi(I)
 
         ENDDO
-        RES(1)=MAXVAL(TMP)
+
         DO Is = 0, 1
-            TMP(Is)=GRID%CosTheta_obs(Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
+            TMP(Is,2)=GRID%CosTheta_obs(Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
                 GRID%SinTheta_obs(Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
                 GRID%CosPhi(Iphi+1)
         ENDDO
+
+        RES(2)=MINVAL(TMP)
+
+        IF (Iphi==0 .AND. GRID%thetas(Itheta_s-1) <= GRID%thetas_obs(Itheta_r) &
+            .AND. GRID%thetas(Itheta_s) >= GRID%thetas_obs(Itheta_r) ) THEN
+            RES(1)=R_ONE
+        ELSE
+            RES(1)=MAXVAL(TMP)
+        ENDIF
         RES(2)=MINVAL(TMP)
     ENDFUNCTION
 

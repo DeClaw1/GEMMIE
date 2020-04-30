@@ -7,67 +7,15 @@ MODULE SLAE_SOLVER
     USE LOGGER_MODULE
     USE A2A_OPERATOR_MODULE
     USE APPLY_OPERATOR_A2A_MODULE
-    USE MPI_UTILITIES_MODULE 
+    USE MPI_UTILITIES_MODULE
+    USE GLOBE_SOURCES 
     IMPLICIT NONE
     PRIVATE
 
     !For integral equation kernel!
 
     PUBLIC:: Solve_IE
-    PUBLIC :: TESTER
 CONTAINS
-    SUBROUTINE TESTER(A2A_OP, fgmres_ctl)
-        USE IO_UTILITIES
-        TYPE(OPERATOR_D2D_MATCH),INTENT(INOUT) :: A2A_OP
-        TYPE (FGMRES_CTL_TYPE),INTENT(IN)::fgmres_ctl
-        COMPLEX(DP) ::  E_sol(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
-            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        COMPLEX(DP) ::  E_bkg(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
-            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        COMPLEX(DP), ALLOCATABLE :: E0(:,:,:,:)
-        REAL(DP) :: tt(A2A_OP%IE_OP%Domain%Ntheta), qq(A2A_OP%IE_OP%Domain%Ntheta),d
-        REAL(DP) :: pp(A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2))
-        INTEGER :: I
-        E_sol=C_ZERO
-        E_bkg=C_ZERO
-
-        tt=(A2A_OP%IE_OP%GRID_LAT%thetas(1:A2A_OP%IE_OP%Domain%Ntheta)+&
-                A2A_OP%IE_OP%GRID_LAT%thetas(0:A2A_OP%IE_OP%Domain%Ntheta-1))/R_TWO
-
-        DO I=A2A_OP%IE_OP%Domain%Nphi_loc(1), A2A_OP%IE_OP%Domain%Nphi_loc(2)
-            pp(I)=A2A_OP%IE_OP%Domain%dphi*(I-0.5_DP)
-        ENDDO
-        
-        DO I=1, A2A_OP%IE_OP%Domain%Ntheta
-           d=A2A_OP%IE_OP%GRID_LAT%dtheta(I)
-         qq(I)= ((sin(d)*sin(tt(I)))/sin(d/2.d+0))/2.d+0-&
-                ((sin(d)-d)/(sin(d/2.d+0)*sin(tt(I))))/4.d+0
-        ENDDO
-
-        DO I=A2A_OP%IE_OP%Domain%Nphi_loc(1), A2A_OP%IE_OP%Domain%Nphi_loc(2)
-            E_sol(1,:,1,I)=COS(tt)*COS(pp(I))
-            E_sol(1,:,2,I)=-SIN(pp(I))
-        ENDDO
-        IF (A2A_OP%IE_OP%mpi%master) THEN
-       !     E_sol(1, 90, 1, 1)=C_ONE
-        ENDIF
-
-        IF (A2A_OP%IE_OP%mpi%master) THEN
-            CALL DUMP_ARRAY_COMPLEX(SHAPE(E_sol), E_sol, "E_input.bin")
-        ENDIF
-
-        CALL APPLY_OPERATOR_A2A(A2A_OP, E_sol, E_bkg, .TRUE.)
-        E_bkg(:,:,3,:)=C_ZERO
-        IF (A2A_OP%IE_OP%mpi%master) THEN
-            CALL DUMP_ARRAY_COMPLEX(SHAPE(E_sol), E_bkg, "E_bkg.bin")
-        ENDIF
-        E_sol=C_ZERO
-        CALL Solve_IE(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
-        IF (A2A_OP%IE_OP%mpi%master) THEN
-            CALL DUMP_ARRAY_COMPLEX(SHAPE(E_bkg), E_sol, "E_sol.bin")
-        ENDIF
-    ENDSUBROUTINE
-
 
     SUBROUTINE Solve_IE(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
         TYPE(OPERATOR_D2D_MATCH),INTENT(INOUT) :: A2A_OP

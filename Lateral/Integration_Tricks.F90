@@ -460,7 +460,10 @@ CONTAINS
             &+0_DP*theta_r+1.E+0_DP*c*phi_s-1.E+0_DP*c*phi_r))/(theta_s&
             &**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c**2*phi_s**2-2.E+0_DP*c&
             &**2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**2
-        RES=RES*c
+
+        RES(:,:,1)=RES(:,:,1)*c
+
+        RES(:,:,4)=RES(:,:,4)/c
     ENDFUNCTION
 
     FUNCTION GET_INTEGRALS_FOR_LP_MATCH(phi_r, theta_r, phi_s, theta_s) RESULT(RES)
@@ -493,7 +496,8 @@ CONTAINS
             &*q)/(a1*c))+2.E+0_DP*c*atan((1.E+0_DP*b1*q)/(a*c))+2.E+0_DP&
             &*c*atan((1.E+0_DP*b*q)/(a1*c))+2.E+0_DP*c*atan((1.E+0_DP*b*q)/(a*c))
 
-        RES=RES*c
+        RES(1)=RES(1)*c
+        RES(4)=RES(4)/c
     ENDFUNCTION
 
     FUNCTION GET_CORRECTORS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s) RESULT(RES)
@@ -515,7 +519,8 @@ CONTAINS
         RES(:,:,4) = -1.E+0_DP*c**2*(phi_s-1.E&
             &+0_DP*phi_r)*(theta_s**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c&
             &**2*phi_s**2-2.E+0_DP*c**2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**((-3.E+0)/2.E+0)
-        RES=RES*c
+        RES(:,:,1)=RES(:,:,1)*c
+        RES(:,:,3)=RES(:,:,3)*c
     ENDFUNCTION
 
     FUNCTION GET_INTEGRALS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s) RESULT(RES)
@@ -553,6 +558,7 @@ CONTAINS
             &+1.E+0_DP*a**2*c**2)-1.E+0_DP*b1*q))/((sqrt(1.E+0_DP*b**2*q**2&
             &+1.E+0_DP*a**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2+1.E&
             &+0_DP*a1**2*c**2)-1.E+0_DP*b1*q)))
-        RES=RES*c
+        RES(1)=RES(1)*c
+        RES(3)=RES(3)*c
     ENDFUNCTION
 END MODULE  INTEGRATION_TRICKS

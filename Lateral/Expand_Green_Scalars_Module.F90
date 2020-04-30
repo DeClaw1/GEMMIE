@@ -114,8 +114,9 @@ CONTAINS
             q=q*l2
         ENDDO
     ENDFUNCTION
-
-!#define calc_pow2
+#ifdef first_harmonics
+#define calc_pow2
+#endif
     FUNCTION GET_TRANSFORMATION_COEFFS(z1, z2, N, Ns) RESULT(C)  !z1=1-x2, z2=1-x1 \eqref{calc_C}
         INTEGER,INTENT(IN)::N, Ns
         REAL(DP),INTENT(IN)::z1,z2 

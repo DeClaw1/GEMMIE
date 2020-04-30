@@ -12,12 +12,9 @@ PROGRAM GEMMIE
     USE LOGGER_MODULE
     USE IO_UTILITIES
     USE MPI_UTILITIES_MODULE
-    USE SLAE_SOLVER
     USE CTL_TYPES
-    USE LATERAL_INTEGRATION_MODULE
-    USE CALCULATE_BY_TABLE
     USE EXPAND_GREEN_SCALARS_MODULE
-    USE APPLY_OPERATOR_A2O_Module
+    USE TESTER
 #ifdef USE_OPENMP
     USE OMP_LIB
 #endif
@@ -44,8 +41,8 @@ PROGRAM GEMMIE
     REAL(DP), ALLOCATABLE :: recv_r(:), theta_r(:)
 
     COMPLEX(DP) :: C(3)
+    REAL(DP), DIMENSION(8,8) :: X,Y,W
     CALL INITIALIZE_MPI(me)
-
 
     CALL INITTIMER
     CALL GET_COMMAND_ARGUMENT(1, input_file)
@@ -68,6 +65,9 @@ PROGRAM GEMMIE
         COMPILER_OPTIONS(), &
         trim(__FILE__))
 
+#ifdef first_harmonics
+    CALL LOGGER_ERROR("SPECIAL CASE: ONLY FIRST HARMONICS ARE USED TO CONSTRUCT KERNELS")
+#endif
 #ifdef NO_SINGULARITY
     CALL LOGGER_ERROR("SPECIAL CASE: NO SINGULARITY IN KERNEL")
 #endif
@@ -81,11 +81,6 @@ PROGRAM GEMMIE
     BKG=CREATE_BACKGROUND(r, sigma)
     CALL LOAD_FREQUENCIES_FROM_LIST(input_data, freqs)
 
-    C=CALCULATE_C1_RESPONSE(bkg, freqs(1), PI4)
-
-    PRINT* , C
-    CALL FINALIZE_GEMMIE()
-    STOP
     Anomaly_Shape = LOAD_ANOMALY_SHAPE(input_data)
     CALL LOAD_RECIEVERS(input_data, recv_r, theta_r)
 
@@ -101,13 +96,13 @@ PROGRAM GEMMIE
 #ifdef USE_OPENMP
     CALL PRINT_CALC_NUMBER("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
 #endif
-!#define test_RC
+#define test_RC
 #ifdef test_RC
     CALL LOGGER("PREPARE A2O")
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
         
     CALL LOGGER("CALCUALTE A2O")
-    CALL CALCULATE_S2O(freqs(1), S2O_OP)
+    CALL CALCULATE_S2O(freqs(1), S2O_OP, siga)
 
 #define dump_tensor
 
@@ -128,9 +123,6 @@ PROGRAM GEMMIE
 #undef dump_tensor
 #endif
 
-    CALL LOGGER("MAALI")    
-    CALL FINALIZE_GEMMIE()
-    STOP
 #endif
     CALL LOGGER("BEFORE A2A")
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1), MPI_COMM_WORLD, A2A_OP)
@@ -142,8 +134,8 @@ PROGRAM GEMMIE
     CALL LOGGER_ERROR("END TEST TIME")
     CALL BARRIER(A2A_OP)
 
-    CALL TESTER(A2A_OP, fgmres_ctl)
-#define dump_tensor
+    CALL TEST_GEMMIE(A2A_OP, S2O_OP, fgmres_ctl)
+!#define dump_tensor
 
 #ifdef dump_tensor
 
