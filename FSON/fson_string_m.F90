@@ -152,9 +152,10 @@ contains
     function convert2string(this) result(to)
         type(fson_string), target,intent(in) :: this
         character(len = :), allocatable  :: to
+        type(fson_string), pointer :: p
         integer :: length
-        
-        length = string_length(this)
+        p=>this
+        length = string_length(p)
 
         allocate(character(len=this%str_len)::to)
 
@@ -166,14 +167,15 @@ contains
         type(fson_string), target,intent(in) :: this
         character(len = :), allocatable  :: to
         character(len = :), allocatable  :: tmp
+        type(fson_string), pointer :: p
         integer :: length,j, i
         character::c
-        
-        length = string_length(this)
+        p=>this 
+        length = string_length(p)
         allocate(character(len=2*length)::tmp)
         j=1
         do i = 1, length
-            c=get_char_at(this, i)
+            c=get_char_at(p, i)
             select case (c)
                 case ('"')
                         tmp(j:j+1)='\"'
