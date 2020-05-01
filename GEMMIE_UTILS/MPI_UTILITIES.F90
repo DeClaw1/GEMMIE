@@ -34,7 +34,11 @@ MODULE  MPI_UTILITIES_MODULE
         INTEGER(MPI_CTL_KIND)::me=0
         INTEGER(MPI_CTL_KIND)::comm_size=1
         LOGICAL::master=.TRUE.
+#ifndef USE_MPI
         INTEGER(MPI_CTL_KIND)::comm=-1
+#else
+        INTEGER(MPI_CTL_KIND)::comm=MPI_COMM_NULL
+#endif
         INTEGER(MPI_CTL_KIND)::real_comm=-1
         INTEGER(MPI_CTL_KIND)::partner=-1
         INTEGER(MPI_CTL_KIND)::master_proc=0
@@ -292,6 +296,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) ::  IERROR
         INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
+        IF (mpi%comm_size==1) RETURN
 #ifdef USE_MPI
         send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A,2), mpi%comm_size)
         send_count=send_count*SIZE(A,1) 
@@ -314,6 +319,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) ::  IERROR
         INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
+        IF (mpi%comm_size==1) RETURN
         CALL GATHER_ARRAY(A, mpi)
 #endif
     ENDSUBROUTINE

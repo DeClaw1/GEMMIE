@@ -149,12 +149,12 @@ ENDSUBROUTINE
                 STOP
 #endif
 
- !           CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
+            CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL LOGGER("INTEGRATION IS DONE")
 
 !#define gather_g
 
-!#define calc_fft
+#define calc_fft
 #ifdef calc_fft
             CALL CALC_FFT_A2A(A2A_OP)
 !            CALL GATHER_TENSOR(A2A_OP)

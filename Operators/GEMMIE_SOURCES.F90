@@ -218,7 +218,7 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E(E_THETA:E_R,SIZE(theta_s), SIZE(phi_s)  )
         COMPLEX(DP), OPTIONAL, INTENT(OUT) :: H(H_THETA:H_R,SIZE(theta_s), SIZE(phi_s)  )
         REAL(DP) :: PM(SIZE(theta_s),0:N, 0:N)
-        REAL(DP) :: PD(SIZE(phi_s), 0:N, 0:N)
+        REAL(DP) :: PD(SIZE(theta_s), 0:N, 0:N)
         REAL(DP) :: COS_THETAS(SIZE(theta_s)), SIN_THETAS(SIZE(theta_s))
         COMPLEX(DP) :: EXP_PHI(0:N)
         INTEGER :: I_n, I_m
