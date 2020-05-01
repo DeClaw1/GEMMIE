@@ -7,14 +7,15 @@ FUNCTION  FINALIZE_G_E_THETA_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER12_F_E,2) 
         DO I=1,  SIZE(DER12_F_E,1) 
-            G_E_TT(I,Ir) = cos(theta_s(I))*(DER12_F_E(I,Ir,1,RC_E_LP)*cos(phi&
-                &_r-phi_s(I))*cos(theta_r)-DER12_F_E(I,Ir,2,RC_E_LP)*cos(theta_s(I&
-                &))*cos(phi_r-phi_s(I))*sin(theta_r)**2)+sin(theta_s(I))*(cos(thet&
-                &a_s(I))*(DER12_F_E(I,Ir,2,RC_E_LP)*cos(phi_r-phi_s(I))**2+DER12_F&
-                &_E(I,Ir,2,RC_E_LP))*cos(theta_r)*sin(theta_r)+(DER12_F_E(I,Ir,1,R&
-                &C_E_LP)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(phi_r-phi_s(I))**2)*sin(the&
-                &ta_r)-DER12_F_E(I,Ir,2,RC_E_LP)*sin(theta_s(I))*cos(phi_r-phi_s(I&
-                &))*cos(theta_r)**2)+DER12_F_E(I,Ir,1,RC_E_LT)*cos(phi_r-phi_s(I))
+            G_E_TT(I,Ir) = cos(theta_s(I))&
+                &*(DER12_F_E(I,Ir,1,RC_E_LP)&
+                &*cos(phi_r-phi_s(I))*cos(theta_r)-DER12_F_E(I,Ir,2,RC_E_LP)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r)*&
+                &*2)+sin(theta_s(I))*(cos(theta_s(I))*(DER12_F_E(I,Ir,2,RC_E_LP)*cos(phi_r-phi_s(I))&
+                &**2+DER12_F_E(I,Ir,2,RC_E_LP))&
+                &*cos(theta_r)*sin(theta_r)+(DER12_F_E(I,Ir,1,RC_E_LP)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(phi_r-phi_s(I))&
+                &**2)&
+                &*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LP)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)**2)&
+                +DER12_F_E(I,Ir,1,RC_E_LT)*cos(phi_r-phi_s(I))
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -28,14 +29,14 @@ FUNCTION  FINALIZE_G_E_THETA_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER12_F_E,2) 
         DO I=1,  SIZE(DER12_F_E,1) 
-            G_E_TP(I,Ir) = cos(theta_s(I))*(DER12_F_E(I,Ir,1,RC_E_LT)*sin(phi&
-                &_r-phi_s(I))-DER12_F_E(I,Ir,2,RC_E_LP)*sin(phi_r-phi_s(I))*sin(th&
-                &eta_r)**2)+sin(theta_s(I))*(DER12_F_E(I,Ir,2,RC_E_LP)*cos(phi_r-p&
-                &hi_s(I))*sin(phi_r-phi_s(I))*cos(theta_r)*sin(theta_r)+DER12_F_E(&
-                &I,Ir,2,RC_E_LT)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(phi_r-phi&
-                &_s(I))*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(theta_s(I))*sin&
-                &(phi_r-phi_s(I))*cos(theta_r))+DER12_F_E(I,Ir,1,RC_E_LP)*sin(phi_&
-                &r-phi_s(I))*cos(theta_r)
+            G_E_TP(I,Ir) = cos(theta_s(I))&
+                &*(DER12_F_E(I,Ir,1,RC_E_LT)&
+                &*sin(phi_r-phi_s(I))-DER12_F_E(I,Ir,2,RC_E_LP)*sin(phi_r-phi_s(I))*sin(theta_r)**2)&
+                &+sin(theta_s(I))*(DER12_F_E(I,Ir,2,RC_E_LP)*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))&
+                &*cos(theta_r)*sin(theta_r)+DER12_F_E(I,Ir,2,RC_E_LT)&
+                &*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))&
+                &*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(theta_s(I))*sin(phi_r-phi_s(I))&
+                &*cos(theta_r))+DER12_F_E(I,Ir,1,RC_E_LP)*sin(phi_r-phi_s(I))*cos(theta_r)
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -49,8 +50,8 @@ FUNCTION  FINALIZE_G_E_THETA_R_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_E_LR,2) 
         DO I=1,  SIZE(DER_E_LR,1) 
-            G_E_TR(I,Ir) = DER_E_LR(I,Ir)*sin(theta_s(I))*cos(phi_r-phi_s(I))&
-                &*cos(theta_r)-DER_E_LR(I,Ir)*cos(theta_s(I))*sin(theta_r)
+            G_E_TR(I,Ir) = DER_E_LR(I,Ir)&
+                &*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)-DER_E_LR(I,Ir)*cos(theta_s(I))*sin(theta_r)
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -64,14 +65,14 @@ FUNCTION  FINALIZE_G_E_PHI_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER12_F_E,2) 
         DO I=1,  SIZE(DER12_F_E,1) 
-            G_E_PT(I,Ir) = cos(theta_s(I))*(DER12_F_E(I,Ir,2,RC_E_LT)*sin(phi&
-                &_r-phi_s(I))*sin(theta_r)**2-DER12_F_E(I,Ir,1,RC_E_LP)*sin(phi_r-&
-                &phi_s(I)))+sin(theta_s(I))*((-DER12_F_E(I,Ir,2,RC_E_LT)*cos(phi_r&
-                &-phi_s(I))*sin(phi_r-phi_s(I))*cos(theta_r)*sin(theta_r))-DER12_F&
-                &_E(I,Ir,2,RC_E_LP)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(phi_r-&
-                &phi_s(I))*sin(theta_r)+DER12_F_E(I,Ir,2,RC_E_LP)*sin(theta_s(I))*&
-                &sin(phi_r-phi_s(I))*cos(theta_r))-DER12_F_E(I,Ir,1,RC_E_LT)*sin(p&
-                &hi_r-phi_s(I))*cos(theta_r)
+            G_E_PT(I,Ir) = cos(theta_s(I))&
+                &*(DER12_F_E(I,Ir,2,RC_E_LT)*sin(phi_r-phi_s(I))*sin(theta_r)&
+                &**2-DER12_F_E(I,Ir,1,RC_E_LP)*sin(phi_r-phi_s(I)))&
+                &+sin(theta_s(I))*((-DER12_F_E(I,Ir,2,RC_E_LT)*cos(phi_r-phi_s(I))&
+                &*sin(phi_r-phi_s(I))*cos(theta_r)*sin(theta_r))-DER12_F_E(I,Ir,2,RC_E_LP)&
+                &*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(phi_r-phi_s(I))*sin(theta_r)&
+                &+DER12_F_E(I,Ir,2,RC_E_LP)*sin(theta_s(I))&
+                &*sin(phi_r-phi_s(I))*cos(theta_r))-DER12_F_E(I,Ir,1,RC_E_LT)*sin(phi_r-phi_s(I))*cos(theta_r)
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -85,14 +86,15 @@ FUNCTION  FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER12_F_E,2) 
         DO I=1,  SIZE(DER12_F_E,1) 
-            G_E_PP(I,Ir) = cos(theta_s(I))*(DER12_F_E(I,Ir,1,RC_E_LT)*cos(phi&
-                &_r-phi_s(I))*cos(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*cos(theta_s(I&
-                &))*cos(phi_r-phi_s(I))*sin(theta_r)**2)+sin(theta_s(I))*(cos(thet&
-                &a_s(I))*(DER12_F_E(I,Ir,2,RC_E_LT)*cos(phi_r-phi_s(I))**2+DER12_F&
-                &_E(I,Ir,2,RC_E_LT))*cos(theta_r)*sin(theta_r)+(DER12_F_E(I,Ir,1,R&
-                &C_E_LT)-DER12_F_E(I,Ir,2,RC_E_LP)*sin(phi_r-phi_s(I))**2)*sin(the&
-                &ta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(theta_s(I))*cos(phi_r-phi_s(I&
-                &))*cos(theta_r)**2)+DER12_F_E(I,Ir,1,RC_E_LP)*cos(phi_r-phi_s(I))
+            G_E_PP(I,Ir) = cos(theta_s(I))&
+                &*(DER12_F_E(I,Ir,1,RC_E_LT)&
+                &*cos(phi_r-phi_s(I))*cos(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r)*&
+                &*2)+sin(theta_s(I))*(cos(theta_s(I))*(DER12_F_E(I,Ir,2,RC_E_LT)*cos(phi_r-phi_s(I))&
+                &**2+DER12_F_E(I,Ir,2,RC_E_LT))&
+                &*cos(theta_r)*sin(theta_r)+(DER12_F_E(I,Ir,1,RC_E_LT)-DER12_F_E(I,Ir,2,RC_E_LP)*sin(phi_r-phi_s(I))&
+                &**2)&
+                &*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)**2)+&
+                DER12_F_E(I,Ir,1,RC_E_LP)*cos(phi_r-phi_s(I))
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -106,8 +108,8 @@ FUNCTION  FINALIZE_G_E_PHI_R_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_E_LR,2) 
         DO I=1,  SIZE(DER_E_LR,1) 
-            G_E_PR(I,Ir) = -DER_E_LR(I,Ir)*sin(theta_s(I))*sin(phi_r-phi_s(I)&
-                &)
+            G_E_PR(I,Ir) = -DER_E_LR(I,Ir)*sin(theta_s(I))&
+                &*sin(phi_r-phi_s(I))
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -121,8 +123,8 @@ FUNCTION  FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_E_RL,2) 
         DO I=1,  SIZE(DER_E_RL,1) 
-            G_E_RT(I,Ir) = DER_E_RL(I,Ir)*sin(theta_s(I))*cos(theta_r)-DER_E_&
-                &RL(I,Ir)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r)
+            G_E_RT(I,Ir) = DER_E_RL(I,Ir)&
+                &*sin(theta_s(I))*cos(theta_r)-DER_E_RL(I,Ir)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r)
         ENDDO 
     ENDDO 
 ENDFUNCTION 

@@ -47,7 +47,8 @@ CONTAINS
         INTEGER:: N
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, Ns, Nr, external_coeffs )
-        CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H) 
+        CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
+        H=H*bkg%ProblemRadius 
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_RHS_FOR_IE(bkg, Anomaly,  Ns, external_coeffs,  E_bkg)

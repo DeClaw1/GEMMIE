@@ -396,6 +396,7 @@ CONTAINS
 
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
                 r=>Layer%Spherical_Layer%r2,&
+                r1=>Layer%Spherical_Layer%r1,&  !to compute normal field at model surface
                 &s=>Layer%Spherical_Layer%s,&
                 &Rj1=>Layer%Spherical_Layer%Rj1(n),&
                 &Rj2=>Layer%Spherical_Layer%Rj2(n),&
@@ -427,6 +428,7 @@ CONTAINS
                 HJ2=MULT_HJ_M(Rj2, Rh2, z2)
 
                 INCLUDE "include/Radial/Single/DIPOLE_MATCH_R2_INC.F90"
+
             ELSE
                 Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
                 Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
@@ -434,7 +436,6 @@ CONTAINS
 
                 INCLUDE "include/Radial/Single/DIPOLE_MATCH_R1_INC.F90"
             ENDIF
-            
            RES(RC_E_LT)=RES(RC_E_LT)*iwm 
         ENDASSOCIATE
     ENDFUNCTION

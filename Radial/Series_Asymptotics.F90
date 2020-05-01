@@ -745,10 +745,8 @@ CONTAINS
 
             DO I=RC_E_LP, RC_H_RL
                 A_CORR(I)%A=A_CORR(I)%TERMS(0,A_CORR(I)%ASYMP_TYPE)
+            !    A_CORR(I)%TERMS(1:,:)=C_ZERO
             ENDDO
-
-            A_CORR(RC_E_LT)%TERMS(1:,:)=C_ZERO
-            A_CORR(RC_E_LP)%TERMS(1:,:)=C_ZERO
 
             A_CORR(RC_E_RR)%TERMS(:,ASYMP_TYPE_3:)=C_ZERO
 

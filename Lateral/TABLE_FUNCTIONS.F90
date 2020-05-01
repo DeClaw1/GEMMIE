@@ -571,9 +571,9 @@ CONTAINS
             DO I=RC_E_LP, RC_E_LT
                 CALL GET_SCALAR_GRAD_LOG(GR_TABLE, I)
             ENDDO
-            DO I=RC_H_LP, RC_H_LT
-                CALL GET_SCALAR_GRAD_LOG(GR_TABLE, I)
-            ENDDO
+!            DO I=RC_H_LP, RC_H_LT
+!                CALL GET_SCALAR_GRAD_LOG(GR_TABLE, I)
+!            ENDDO
             CALL GET_SCALAR_GRAD_LOG(GR_TABLE, RC_H_RL)
         ENDSELECT
         GR_TABLE%QUADRATURE_SWITCHES(N_Q_SWITCH)=R_ONE
