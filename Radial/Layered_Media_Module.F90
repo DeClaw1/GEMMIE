@@ -381,7 +381,7 @@ CONTAINS
                     IF (ABS(z2)>=SQRT(TINY(R_ONE))) THEN
                         Layer%Kappa_j=C_ZERO
                         Layer%Kappa_h=C_ZERO
-                        IF (Layer%Spherical_Layer%r2> R_ZERO) THEN 
+                        IF (Layer%Spherical_Layer%r2> R_ZERO .AND. Layer%Spherical_Layer%r1> R_ZERO ) THEN 
                             Layer%Kappa_j(0)=INIT_KAPPA_J(z2,s)
                             KAPPA_J: DO J=0,N-1
                                 A=Rj1(J)/Rj2(J)*s1
@@ -390,8 +390,6 @@ CONTAINS
                                 CALL MULT_ZERO(Layer%Kappa_j(J),A, Layer%Kappa_j(J+1),is_zero)
                                 IF (is_zero) EXIT KAPPA_J
                             ENDDO KAPPA_J
-                        ENDIF
-                        IF (Layer%Spherical_Layer%r1> R_ZERO) THEN 
                             Layer%Kappa_h(0)=INIT_KAPPA_H(z2,s)
                             KAPPA_H: DO J=0,N-1
                                 A=Rh2(J)/Rh1(J)*s1
@@ -554,6 +552,7 @@ CONTAINS
         RES%r1=r1/Rnrm
         RES%r2=r2/Rnrm
         RES%s=R_ONE-r1/r2
+        IF (r1<0 .OR. r2<0) RES%s=R_ONE
         RES%sigma=sigma
         RES%omega=w
         RES%c_sigma=sigma-C_IONE*w*EPS0

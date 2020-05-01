@@ -106,6 +106,7 @@ PROGRAM GEMMIE
     CALL LOGGER("CALCUALTE A2O")
     CALL CALCULATE_S2O(freqs(1), S2O_OP, siga)
 
+!    CALL TEST_GEMMIE_S2O(S2O_OP)
 #define dump_tensor
 
 #ifdef dump_tensor
@@ -123,6 +124,9 @@ PROGRAM GEMMIE
     CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  "G_H_PHI_R.bin")
     CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  "G_H_R_PHI.bin")
 #undef dump_tensor
+!    CALL LOGGER("MAALI")    
+!    CALL FINALIZE_GEMMIE()
+!    STOP
 #endif
 
 #endif

@@ -19,6 +19,7 @@ MODULE TESTER
     !For integral equation kernel!
 
     PUBLIC :: TEST_GEMMIE
+    PUBLIC :: TEST_GEMMIE_S2O
 CONTAINS
     SUBROUTINE TEST_GEMMIE(A2A_OP, S2O_OP, fgmres_ctl)
         USE IO_UTILITIES
@@ -73,6 +74,48 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE TEST_GEMMIE_S2O(S2O_OP)
+        USE IO_UTILITIES
+        TYPE(OPERATOR_D2O),INTENT(INOUT) :: S2O_OP
+        COMPLEX(DP) ::  E_bkg(S2O_OP%IE_OP%Domain%Nr, S2O_OP%IE_OP%Domain%Ntheta, 3, &
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP) :: E_a(S2O_OP%Ntheta_obs, 1:3,&
+               S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+
+        COMPLEX(DP) :: H_a(S2O_OP%Ntheta_obs, 1:3,&
+               S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP), ALLOCATABLE :: E0(:,:,:,:)
+        COMPLEX(DP) :: e_coeffs(-1:1, 1)
+        INTEGER ::  Ns
+        COMPLEX(DP) :: E(E_THETA:E_R, S2O_OP%Ntheta_obs, 1)
+        COMPLEX(DP) :: H(H_THETA:H_R, S2O_OP%Ntheta_obs, 1)
+        E_bkg=C_ZERO
+        e_coeffs=C_ZERO
+        e_coeffs(0,1)=C_ONE
+
+        ASSOCIATE(IE_OP=>S2O_OP%IE_OP)
+            Ns=UBOUND(IE_OP%BKG%r,1)
+            CALL  CALCULATE_RHS_FOR_IE(IE_OP%bkg, IE_OP%Domain,  Ns, e_coeffs,  E_bkg)
+
+            IF (S2O_OP%IE_OP%mpi%master) THEN
+                CALL DUMP_ARRAY_COMPLEX(SHAPE(E_bkg), E_bkg, "E_bkg.bin")
+            ENDIF
+            
+
+            CALL APPLY_OPERATOR_S2O(S2O_OP, E_bkg, E_a, H_a)
+
+            IF (S2O_OP%IE_OP%mpi%master) THEN
+                CALL DUMP_ARRAY_COMPLEX(SHAPE(E_a), E_a, "E_a.bin")
+                CALL DUMP_ARRAY_COMPLEX(SHAPE(H_a), H_a, "H_a.bin")
+            ENDIF
+            CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(IE_OP%bkg, Ns, Ns, e_coeffs,&
+                S2O_OP%theta_obs, [S2O_OP%IE_OP%GRID_LAT%dphi/R_TWO], E, H) 
+            IF (S2O_OP%IE_OP%mpi%master) THEN
+                CALL DUMP_ARRAY_COMPLEX(SHAPE(E), E, "E_n.bin")
+                CALL DUMP_ARRAY_COMPLEX(SHAPE(H), H, "H_n.bin")
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
 
 
 END MODULE  
