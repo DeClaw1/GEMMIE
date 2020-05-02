@@ -378,9 +378,9 @@ CONTAINS
         DO I=1,N
             tmp=>FSON_VALUE_GET(cpt_ptr, I)
             CALL FSON_GET(tmp, "N",cpt(I)%Nterms)
-            CALL FSON_GET(tmp, "Switch",cpt(I)%sin_switch)
             CALL FSON_GET(tmp,"Nr",cpt(I)%Nr)
             CALL FSON_GET(tmp,"Ns",cpt(I)%Ns)
+            CALL FSON_GET(tmp,"Use optimal conductivity",cpt(I)%use_opt_cond)
         ENDDO
     ENDFUNCTION
 

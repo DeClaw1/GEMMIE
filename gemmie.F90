@@ -98,14 +98,13 @@ PROGRAM GEMMIE
 #endif
 #define test_RC
 #ifdef test_RC
-    CALL LOGGER("PREPARE A2O")
+    CALL LOGGER("CALCUALTE A2O")
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
         
-    CALL LOGGER("CALCUALTE A2O")
-    CALL CALCULATE_S2O(freqs(1), S2O_OP, siga)
+    CALL CALCULATE_S2O(freqs(1), S2O_OP, cpt(1)%use_opt_cond, siga)
 
 !    CALL TEST_GEMMIE_S2O(S2O_OP)
-#define dump_tensor
+!#define dump_tensor
 
 #ifdef dump_tensor
     CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA.bin")
@@ -121,24 +120,20 @@ PROGRAM GEMMIE
     CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PT,  "G_H_PHI_THETA.bin")
     CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  "G_H_PHI_R.bin")
     CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  "G_H_R_PHI.bin")
+    CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  "G_H_R_THETA.bin")
 #undef dump_tensor
 !    CALL LOGGER("MAALI")    
-!    CALL FINALIZE_GEMMIE()
-!    STOP
 #endif
 
+ !   CALL FINALIZE_GEMMIE()
+ !   STOP
 #endif
-    CALL LOGGER("BEFORE A2A")
+    CALL LOGGER("CALCULATE  A2A")
     CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1), MPI_COMM_WORLD, A2A_OP)
-    CALL LOGGER("PREPARE A2A")
     
-    CALL LOGGER_ERROR("TEST TIME")
-    CALL LOGGER("START HYBRID INTEGRATION")
-    CALL CALCULATE_A2A(freqs(1), A2A_OP, siga)
-    CALL LOGGER_ERROR("END TEST TIME")
-    CALL BARRIER(A2A_OP)
+    CALL CALCULATE_A2A(freqs(1), A2A_OP, cpt(1)%use_opt_cond, siga)
 
-    CALL TEST_GEMMIE(A2A_OP, S2O_OP, fgmres_ctl)
+    CALL TEST_GEMMIE(A2A_OP,  S2O_OP, fgmres_ctl)
 !#define dump_tensor
 
 #ifdef dump_tensor

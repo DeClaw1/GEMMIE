@@ -35,7 +35,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
         TYPE (GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
-
+        LOGICAL :: FFT_IS_DONE=.FALSE.
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
 
     ENDTYPE  
@@ -152,7 +152,6 @@ CONTAINS
             STOP 6
         ENDSELECT 
 
-        CALL LOGGER("START TRIG PART")
         IF ( .NOT. PRESENT(thetas_obs)) THEN 
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
             IE_OP%TENSOR_TYPE=IE_KERNEL
@@ -160,7 +159,6 @@ CONTAINS
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, thetas_obs)
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
         ENDIF
-        CALL LOGGER("TRIG PART HAS BEEN DONE")
         Nt=IE_OP%GRID_LAT%Ntheta
         
 
@@ -180,11 +178,9 @@ CONTAINS
 
         IF (ALLOCATED(IE_OP%INT_GRID_LAT)) DEALLOCATE(IE_OP%INT_GRID_LAT)
 
-        CALL LOGGER("ALLOCATE GRID_LAT")
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
         ALLOCATE(IE_OP%INT_GRID_LAT2(N_q))
 
-        CALL LOGGER("PREPARE WEIGHTS NODES")
         DO I=1, N_q
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
                 &(Domain%dphi,Nphi, cpt%Nr(I), cpt%Nr(I))
@@ -246,10 +242,14 @@ CONTAINS
             IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
 
         LOGICAL :: ADD_ZEROS
-
-        ADD_ZEROS = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
-        CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
-            FFT_FWD, ADD_ZEROS, j_out)
+        IF (IE_OP%FFT_IS_DONE) THEN 
+            ADD_ZEROS = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
+            CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
+                FFT_FWD, j_out, ADD_ZEROS)
+        ELSE
+            CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
+                FFT_FWD, j_out)
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -262,7 +262,7 @@ CONTAINS
 
         GET_FIRST_HALF = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
         CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
-            FFT_BWD, GET_FIRST_HALF, j_out)
+            FFT_BWD, j_out, GET_FIRST_HALF)
 
     ENDSUBROUTINE
 

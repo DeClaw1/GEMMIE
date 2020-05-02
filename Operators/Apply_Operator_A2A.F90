@@ -107,13 +107,14 @@ CONTAINS
             & - 1, P_A2A_PP, - 1  , &
             & - 1, - 1, P_A2A_RR], [3,3])
         INTEGER :: G_cmp
+        CHARACTER(len=1), PARAMETER :: T='U'
 
         G_cmp=CMP(F_cmp_in, F_cmp_out)
-        CALL SIMPLE_ZSPMV('U', A2A_OP%Ns, C_ONE, &
+        CALL SIMPLE_ZSPMV(T, A2A_OP%Ns, C_ONE, &
             A2A_OP%G_lin(:, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
             current_out(:, F_cmp_out, 1, Iphi))
 
-        CALL SIMPLE_ZSPMV('U', A2A_OP%Ns, C_ONE, &
+        CALL SIMPLE_ZSPMV(T, A2A_OP%Ns, C_ONE, &
             A2A_OP%G_lin(:, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
             current_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE
@@ -248,32 +249,33 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: current_out(A2A_OP%Ns, 1:3, 1:2,  &
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
         CHARACTER(len=1), PARAMETER :: TRANS(E_THETA : E_R, E_THETA : E_R)=RESHAPE(&
-            [ 'U', 'T', 'T', &
-            & 'N', 'U', 'T', &
-            & 'N', 'N', 'U' ],[3,3])
+            [ 'U', 'N', 'N', &
+            & 'T', 'U', 'N', &
+            & 'T', 'T', 'U' ],[3,3])
+
         COMPLEX(DP), PARAMETER :: PHI_ALPHAS(P_A2A_TP : P_A2A_PR)=[-C_ONE, C_ONE, -C_ONE]
 
         INTEGER, PARAMETER ::  CMP(3,3)=RESHAPE(&
-            [ -1, P_A2A_TP, P_A2A_TR,           &
-            & P_A2A_TP, - 1, P_A2A_PR  , &
+            [ -1,       P_A2A_TP, P_A2A_TR,           &
+            & P_A2A_TP, - 1,      P_A2A_PR  , &
             & P_A2A_TR, P_A2A_PR, -1], [3,3])
 
         COMPLEX(DP), PARAMETER ::  THETA_ALPHAS(3,3)=RESHAPE(&
-            [ C_ZERO, C_ONE, C_ONE,           &
-            & C_ONE, C_ZERO, C_ONE, &
-            & -C_ONE, -C_ONE, C_ZERO], [3,3])
+            [  C_ZERO, C_ONE,  -C_ONE,           &
+            &  -C_ONE, C_ZERO, -C_ONE, &
+            &  C_ONE, C_ONE,  C_ZERO], [3,3])
         CHARACTER(len=1) ::T
         INTEGER :: G_cmp
         COMPLEX(DP) :: ALPHA
-        T=TRANS(F_cmp_in, F_cmp_out)
-        G_cmp=CMP(F_cmp_in, F_cmp_out)
-        ALPHA=THETA_ALPHAS(F_cmp_in, F_cmp_out)
+        T=TRANS(F_cmp_out, F_cmp_in)
+        G_cmp=CMP(F_cmp_out, F_cmp_in)
+        ALPHA=THETA_ALPHAS(F_cmp_out, F_cmp_in)
 
         CALL SIMPLE_ZGEMV(T , A2A_OP%Ns,ALPHA*C_ONE, &
             A2A_OP%G_sq(:,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
             current_out(:, F_cmp_out, 1, Iphi))
 
-        CALL SIMPLE_ZGEMV(T, A2A_OP%Ns,ALPHA*PHI_ALPHAS(G_cmp), &
+        CALL SIMPLE_ZGEMV(T, A2A_OP%Ns, ALPHA*PHI_ALPHAS(G_cmp), &
             A2A_OP%G_sq(:, :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
             current_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE

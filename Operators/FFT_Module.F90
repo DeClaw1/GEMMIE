@@ -234,12 +234,12 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_1_2(Nf_pack, F_in, calc,  dir, add_zeros, F_out)
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_1_2(Nf_pack, F_in, calc,  dir, F_out, add_zeros)
         INTEGER, INTENT(IN) ::Nf_pack
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
         COMPLEX(DP), INTENT(IN) :: F_in(:,:)
         INTEGER, INTENT(IN) :: dir
-        LOGICAL, INTENT(IN) :: add_zeros
+        LOGICAL, OPTIONAL, INTENT(IN) :: add_zeros
         COMPLEX(DP), INTENT(INOUT) :: F_out(:,:,:)
 
         COMPLEX(DP) :: tmp1(2, calc%loc_calc%L, Nf_pack)
@@ -251,17 +251,21 @@ CONTAINS
         ASSOCIATE (Nf=>calc%loc_calc%Nf)
 
             IF (calc%loc_calc%L > 0) THEN
-                IF (add_zeros) THEN 
-                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F(:, 1:Nf_pack))
-                    DO I=Nf_pack+1, Nf
-                        calc%loc_calc%F(:, I)=C_ZERO
-                    ENDDO
+                IF (PRESENT(add_zeros)) THEN
+                    IF (add_zeros) THEN 
+                        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F(:, 1:Nf_pack))
+                        DO I=Nf_pack+1, Nf
+                            calc%loc_calc%F(:, I)=C_ZERO
+                        ENDDO
+                    ELSE
+                        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
+                    ENDIF
                 ELSE
-                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
+                        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
                 ENDIF
 
 
-                CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+                IF (PRESENT(add_zeros))  CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
 
 
                 tmp1(1, : , 1)=calc%loc_calc%F(:, 1)
@@ -289,12 +293,12 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_2_1(Nf_pack, F_in, calc,  dir, get_half, F_out)
+    SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_2_1(Nf_pack, F_in, calc,  dir, F_out, get_half)
         INTEGER, INTENT(IN) ::Nf_pack
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
         COMPLEX(DP), INTENT(IN) :: F_in(:,:,:)
         INTEGER, INTENT(IN) :: dir
-        LOGICAL, INTENT(IN) :: get_half
+        LOGICAL, OPTIONAL, INTENT(IN) :: get_half
         COMPLEX(DP), INTENT(INOUT) :: F_out(:,:)
 
         COMPLEX(DP) :: tmp1(2, SIZE(F_in,1), SIZE(F_in,3))
@@ -304,16 +308,16 @@ CONTAINS
         N_in=SIZE(F_in,1)*SIZE(F_in,2)
         M_in=SIZE(F_in,3)
 
+        DO K=1, SIZE(F_in,3)
+            DO I=1, SIZE(F_in,1)
+                DO J=1,2
+                    tmp1(J,I, K)=F_in(I,J, K)
+                ENDDO
+            ENDDO
+        ENDDO
         
         ASSOCIATE (Nf=>calc%loc_calc%Nf)
             IF (calc%loc_calc%L > 0) THEN
-                DO K=1, SIZE(F_in,3)
-                    DO I=1, SIZE(F_in,1)
-                        DO J=1,2
-                            tmp1(J,I, K)=F_in(I,J, K)
-                        ENDDO
-                    ENDDO
-                ENDDO
 
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(tmp1, calc%mpi, tmp2)
 
@@ -325,14 +329,15 @@ CONTAINS
 
                 calc%loc_calc%F(:, 1)=tmp2(1,:, 1)
 
-                CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+                IF (PRESENT(get_half))    CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
                 IF (get_half) THEN
                     CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F(:, 1:Nf_pack), calc%mpi, F_out )
                 ELSE
                     CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi,F_out )
                 ENDIF
             ELSE
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(N_in, M_in, F_in, calc%mpi)
+                PRINT*, "kva", calc%mpi%me
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(N_in, M_in, tmp1, calc%mpi)
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF
 

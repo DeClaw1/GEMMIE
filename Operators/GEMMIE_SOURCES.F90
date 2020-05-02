@@ -59,7 +59,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
         COMPLEX(DP), INTENT(OUT) :: E_bkg(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
-        INTEGER, PARAMETER :: Ng=1
+        INTEGER, PARAMETER :: Ng=8
         REAL(DP) :: theta_s(Ng, Anomaly%Ntheta)
         REAL(DP) :: phi_s(Ng, Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
         REAL(DP) :: W_theta(Ng, Anomaly%Ntheta)
@@ -221,7 +221,7 @@ CONTAINS
         REAL(DP) :: PM(SIZE(theta_s),0:N, 0:N)
         REAL(DP) :: PD(SIZE(theta_s), 0:N, 0:N)
         REAL(DP) :: COS_THETAS(SIZE(theta_s)), SIN_THETAS(SIZE(theta_s))
-        COMPLEX(DP) :: EXP_PHI(0:N)
+        COMPLEX(DP) :: EXP_PHI(1:N)
         INTEGER :: I_n, I_m
         INTEGER :: I_theta, I_phi
 
@@ -232,7 +232,7 @@ CONTAINS
         E=C_ZERO
         IF (PRESENT(H)) H=C_ZERO
         DO I_phi=1, SIZE(phi_s)
-            DO I_m=0, N
+            DO I_m=1, N
                 EXP_PHI(I_m)=EXP(C_IONE*I_m*phi_s(I_phi))
             ENDDO
             DO I_theta=1, SIZE(theta_s)

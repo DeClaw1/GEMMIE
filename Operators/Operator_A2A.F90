@@ -81,9 +81,10 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 ENDSUBROUTINE
 
 !#define dump_scalar
-    SUBROUTINE CALCULATE_A2A(freq, A2A_OP, siga)
+    SUBROUTINE CALCULATE_A2A(freq, A2A_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        LOGICAL, INTENT(IN) :: OPT_COND
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
         INTEGER:: Ir_s 
@@ -92,8 +93,8 @@ ENDSUBROUTINE
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
                 SERIES=>A2A_OP%IE_OP%SERIES, N_sc_loc=>A2A_OP%IE_OP%Nterms_loc)
-            IF (PRESENT(siga)) THEN
-!                CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
+            IF (PRESENT(siga) .AND. OPT_COND) THEN
+                CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
             ENDIF
 
 
@@ -409,6 +410,7 @@ ENDSUBROUTINE
                 CALL CALC_FFT_FOR_LARGE_ARRAY(A2A_OP%Ns2, &
                     FFT_calc, FFT_FWD, SET_ASYM) 
             ENDIF
+            IE_OP%FFT_IS_DONE=.TRUE.
         ENDASSOCIATE
     ENDSUBROUTINE
 
