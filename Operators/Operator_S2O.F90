@@ -19,6 +19,7 @@ MODULE  S2O_OPERATOR_MODULE
     USE IO_UTILITIES
     USE FFT_Module
     USE CTL_TYPES
+    USE GLOBE_SOURCES
     IMPLICIT NONE
     PRIVATE 
 
@@ -47,6 +48,8 @@ MODULE  S2O_OPERATOR_MODULE
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
     PUBLIC ::  DUMP_TENSOR_COMPONENT
     PUBLIC :: FFT_FIELDS_BACKWARD
+    PUBLIC :: NO_FFT_FIELDS_BACKWARD
+    PUBLIC :: NO_FFT_CURRENTS_FORWARD
     !    PUBLIC :: PRINT_IE_FOR_CMP, DUMP_TENSOR_COMPONENT
 
 CONTAINS
@@ -88,6 +91,8 @@ CONTAINS
         S2O_OP%Ns=S2O_OP%IE_OP%GRID_LAT%Ntheta*S2O_OP%Nr_src
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
+        IF (ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
+        IF (ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
 
 #ifndef dump_series
 
@@ -95,16 +100,16 @@ CONTAINS
 
         S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs,&
             S2O_OP%IE_OP%FFT_calc%loc_calc%Nf, S2O_OP%IE_OP%mpi)
-
 #endif
     ENDSUBROUTINE
 !#define dump_scalar
 #ifdef first_harmonics
 !#define dump_scalar
 #endif
-    SUBROUTINE CALCULATE_S2O(freq, S2O_OP, siga)
+    SUBROUTINE CALCULATE_S2O(freq, S2O_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        LOGICAL, INTENT(IN) :: OPT_COND
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
         INTEGER:: Ir_s 
@@ -117,9 +122,9 @@ CONTAINS
                 IE_OP=>S2O_OP%IE_OP, rad_op=>S2O_OP%IE_OP%rad_op, &
                 SERIES=>S2O_OP%IE_OP%SERIES, GR_TABLE=>S2O_OP%IE_OP%GR_TABLE)
 
-            IF (PRESENT(siga)) THEN
-            !    CALL SET_OPTIMAL_CONDUCTIVITY(siga, S2O_OP%L_src, &
-            !        Domain%GLOBE,  mpi, BKG)
+            IF (PRESENT(siga) .AND. OPT_COND) THEN
+                CALL SET_OPTIMAL_CONDUCTIVITY(siga, S2O_OP%L_src, &
+                    Domain%GLOBE,  mpi, BKG)
             ENDIF
 
             CALL SET_MODEL_RADIUS(bkg)
@@ -173,7 +178,7 @@ CONTAINS
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION IS DONE")
 
-#define gather_tensor
+!#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif
@@ -295,7 +300,7 @@ CONTAINS
                 GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
                 TABLE=>S2O_OP%IE_OP%GR_TABLE%TABLE,&
                 mpi=>S2O_OP%IE_OP%mpi)
-
+            
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(S2O_OP%G_E(Nr, Ntheta, S2O_OP%Ntheta_obs, &
                     Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
@@ -330,6 +335,7 @@ CONTAINS
             ENDDO
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
         ENDASSOCIATE
+        S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_S2O(S2O_OP)
@@ -361,7 +367,34 @@ CONTAINS
                         FFT_calc, FFT_FWD, S2O_H_SYMM(I) ) 
                 ENDDO
             ENDIF
+            IE_OP%FFT_IS_DONE=.TRUE.
         ENDASSOCIATE
+            CALL LOGGER("FFT FOR S2O WAS DONE")
+    ENDSUBROUTINE
+
+    SUBROUTINE NO_FFT_CURRENTS_FORWARD(S2O_OP, j_in, j_out)
+        TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        COMPLEX(DP), INTENT(IN) :: j_in(S2O_OP%IE_OP%FFT_calc%Nt, S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
+        COMPLEX(DP), INTENT(INOUT) :: j_out(S2O_OP%IE_OP%FFT_calc%Nt, 1:2,&
+            S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+
+
+        CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,j_in,S2O_OP%IE_OP%FFT_calc,&
+            FFT_FWD, j_out)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE NO_FFT_FIELDS_BACKWARD(S2O_OP, EH_in, EH_out)
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        COMPLEX(DP), INTENT(IN) :: EH_in(S2O_OP%FFT_calc_obs%Nt, 1:2,&
+            S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT) :: EH_out(S2O_OP%FFT_calc_obs%Nt,&
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
+        LOGICAL ::  GET_FIRST_HALF
+
+        CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,EH_in, S2O_OP%FFT_calc_obs,&
+            FFT_BWD, EH_out)
+
     ENDSUBROUTINE
 
     SUBROUTINE FFT_FIELDS_BACKWARD(S2O_OP, EH_in, EH_out)
@@ -371,10 +404,10 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: EH_out(S2O_OP%FFT_calc_obs%Nt,&
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
         LOGICAL ::  GET_FIRST_HALF
-
+        
         GET_FIRST_HALF = S2O_OP%IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
         CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,EH_in, S2O_OP%FFT_calc_obs,&
-            FFT_BWD, GET_FIRST_HALF, EH_out)
+            FFT_BWD, EH_out, GET_FIRST_HALF)
 
     ENDSUBROUTINE
 
@@ -431,5 +464,45 @@ CONTAINS
                 CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_H_tot(:, :, :,:, I_cmp), fname)
             ENDIF
         ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALC_NORMAL_FIELD(S2O_OP,  Ns, Nr, c, I_m, I_n, fname_E, fname_H)
+        TYPE(OPERATOR_D2O),INTENT(IN) :: S2O_OP
+        INTEGER, INTENT(IN) ::  Ns, Nr, I_m, I_n
+        COMPLEX(DP), INTENT(IN) :: c
+        CHARACTER(len=*), INTENT(IN) :: fname_E
+        CHARACTER(len=*), INTENT(IN) :: fname_H
+
+        COMPLEX(DP) :: E(E_THETA:E_R, S2O_OP%Ntheta_obs ,&
+            S2O_OP%IE_OP%Domain%Nphi_loc(1): S2O_OP%IE_OP%Domain%Nphi_loc(2))
+        COMPLEX(DP):: H(E_THETA:E_R, S2O_OP%Ntheta_obs ,&
+            S2O_OP%IE_OP%Domain%Nphi_loc(1): S2O_OP%IE_OP%Domain%Nphi_loc(2))
+        REAL(DP) :: phi_s(S2O_OP%IE_OP%Domain%Nphi_loc(1): S2O_OP%IE_OP%Domain%Nphi_loc(2))
+        COMPLEX(DP) :: e_coeffs(-I_n:I_n, I_n)
+
+        COMPLEX(DP) :: E1(E_THETA:E_R, S2O_OP%Ntheta_obs , S2O_OP%IE_OP%Domain%Nphi)
+        COMPLEX(DP):: H1(E_THETA:E_R, S2O_OP%Ntheta_obs ,   S2O_OP%IE_OP%Domain%Nphi)
+        INTEGER::I
+
+        e_coeffs=C_ZERO
+        e_coeffs(I_m, I_n)=c
+        e_coeffs(-I_m, I_n)=-c
+!        e_coeffs(0, I_n)=1
+        DO I=S2O_OP%IE_OP%Domain%Nphi_loc(1), S2O_OP%IE_OP%Domain%Nphi_loc(2)
+            phi_s(I)=(I-0.5_DP)*S2O_OP%IE_OP%Domain%Dphi
+        ENDDO
+        
+        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(S2O_OP%IE_OP%bkg, Ns, Nr, e_coeffs,&
+            S2O_OP%theta_obs, phi_s, E, H)
+
+
+        CALL GATHER_QUND_ARRAY_AT_MASTER(E, S2O_OP%IE_OP%mpi, E1)
+        CALL GATHER_QUND_ARRAY_AT_MASTER(H, S2O_OP%IE_OP%mpi, H1)
+        IF (S2O_OP%IE_OP%mpi%master) THEN
+            CALL DUMP_ARRAY_COMPLEX(SHAPE(E1), E1, fname_E )
+            CALL DUMP_ARRAY_COMPLEX(SHAPE(H1), H1, fname_H )
+        ENDIF
+
     ENDSUBROUTINE
 ENDMODULE 

@@ -12,10 +12,12 @@
     "Computational Parameters":[
         {
             "N" : 20000,
-            "Switch":0.5,
-            "Nr":[16, 8, 4, 4, 2],
-            "Ns": [32, 32, 32, 4, 2],
-            "Ns3": [16, 8, 4, 2, 2]
+            "Use optimal conductivity": false,
+            "Nr":[16, 8, 8, 4, 2],
+            "Ns": [32, 32, 32, 4, 4],
+            "Ns1": [2, 2, 2, 2, 2],
+            "T1": 10
+            "T2": 10
         }
     ],
 
@@ -38,8 +40,8 @@
     "Periods4":[300],
     "Periods3":[3600],
     "Periods3":[10800],
-    "Periods":[86400],
-    "Periods3":[1e6],
+    "Periods3":[86400],
+    "Periods":[21600],
     "Periods3":[900],
     "Periods4":[346896000],
     "Periods5": [31536000],
@@ -48,26 +50,26 @@
 
     "Anomaly":{
         "Globe": true,   
-        "Nphi"      : 360,
-        "Ntheta"    : 180,
+        "Nphi"      : 720,
+        "Ntheta"    : 360,
         "Nr"        : 1,
-        "dphi"      : 1,
+        "dphi"      : 0.5,
         "dphi1"      : 1,
         "Thetas2"        : [86 ,  87 ,  88 ,  89 ,  90 ,  91 ,  92 ,  93 ,  94],
         "Thetas3"        : [90 ,  91 ,  92 ,  93 ,  94 ,  95 ,  96 ,  97, 98 ],
         "Thetas2"        : [90 ,  91 ],
-        "Thetas"        : [1],
+        "Thetas"        : [0.5],
         "rdepths1"   :[  
             1000.000000000000000,
 		   2000.0	
         ],
         "rdepths": [0,    10000],
         "Conductivity1": "test_global.dat", 
-        "Conductivity": "res360.dat" 
+        "Conductivity": "res720.dat" 
     }
     ,
     "Recievers":{
-        "Thetas2": [90.5, 10.5],
+        "Thetas2": [45.0625, 60.0625, 30.0625, 70.0625],
         "Depths": [0]
     },
     "FGMRES":{

@@ -17,6 +17,9 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     IMPLICIT NONE
     PRIVATE 
 
+    REAL(DP), PUBLIC,  PARAMETER :: ZERO_FREQ=-1
+
+
     TYPE :: INTEGRAL_OPERATOR
 
         TYPE(BACKGROUND_TYPE) :: BKG
@@ -35,7 +38,9 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
         TYPE (GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
-
+        LOGICAL :: FFT_IS_DONE=.FALSE.
+        LOGICAL :: IS_COMPUTED =.FALSE.
+        REAL(DP):: Period=ZERO_FREQ-1
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
 
     ENDTYPE  
@@ -152,7 +157,6 @@ CONTAINS
             STOP 6
         ENDSELECT 
 
-        CALL LOGGER("START TRIG PART")
         IF ( .NOT. PRESENT(thetas_obs)) THEN 
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
             IE_OP%TENSOR_TYPE=IE_KERNEL
@@ -160,7 +164,6 @@ CONTAINS
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, thetas_obs)
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
         ENDIF
-        CALL LOGGER("TRIG PART HAS BEEN DONE")
         Nt=IE_OP%GRID_LAT%Ntheta
         
 
@@ -179,12 +182,11 @@ CONTAINS
 
 
         IF (ALLOCATED(IE_OP%INT_GRID_LAT)) DEALLOCATE(IE_OP%INT_GRID_LAT)
+        IF (ALLOCATED(IE_OP%INT_GRID_LAT2)) DEALLOCATE(IE_OP%INT_GRID_LAT2)
 
-        CALL LOGGER("ALLOCATE GRID_LAT")
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
         ALLOCATE(IE_OP%INT_GRID_LAT2(N_q))
 
-        CALL LOGGER("PREPARE WEIGHTS NODES")
         DO I=1, N_q
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
                 &(Domain%dphi,Nphi, cpt%Nr(I), cpt%Nr(I))
@@ -233,8 +235,15 @@ CONTAINS
 
     SUBROUTINE PREPARE_SPECTRAL_OPERATOR(IE_OP)
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
+        REAL(DP) :: T
         ASSOCIATE(Domain=>IE_OP%Domain, bkg=>IE_OP%bkg,&
                 mpi=>IE_OP%mpi, Nterms=>IE_OP%Nterms)
+            IF ( ABS(bkg%w) <TINY(T) ) THEN
+                T=ZERO_FREQ
+            ELSE
+                T=R_TWO*PI/bkg%w/3600.0_DP
+            ENDIF
+            IE_OP%Period=T
             IE_OP%rad_op = CREATE_RADIAL_DOMAIN(Domain, bkg, mpi,  Nterms)
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -246,10 +255,14 @@ CONTAINS
             IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
 
         LOGICAL :: ADD_ZEROS
-
-        ADD_ZEROS = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
-        CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
-            FFT_FWD, ADD_ZEROS, j_out)
+        IF (IE_OP%FFT_IS_DONE) THEN 
+            ADD_ZEROS = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
+            CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
+                FFT_FWD, j_out, ADD_ZEROS)
+        ELSE
+            CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
+                FFT_FWD, j_out)
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -262,7 +275,7 @@ CONTAINS
 
         GET_FIRST_HALF = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
         CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
-            FFT_BWD, GET_FIRST_HALF, j_out)
+            FFT_BWD, j_out, GET_FIRST_HALF)
 
     ENDSUBROUTINE
 

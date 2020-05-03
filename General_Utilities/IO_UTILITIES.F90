@@ -155,6 +155,7 @@ CONTAINS
         IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
     ENDFUNCTION
 
+#ifdef use_c_mkdir
     SUBROUTINE MK_DIR(dirname) 
         CHARACTER(len=*,KIND=C_CHAR),INTENT(IN)::dirname
         INTERFACE
@@ -168,7 +169,12 @@ CONTAINS
         INTEGER(C_INT)::ERR
         ERR = MKDIR(dirname, int(o'760',c_int16_t))
     ENDSUBROUTINE
-
+#else
+    SUBROUTINE MK_DIR(dirname) 
+        CHARACTER(len=*,KIND=C_CHAR),INTENT(IN)::dirname
+        CALL SYSTEM("mkdir -p "//trim(dirname))
+    ENDSUBROUTINE
+#endif
     SUBROUTINE ERROR_STOP_UNIT(MSG,U)
         CHARACTER(LEN=*),INTENT(IN)::MSG
         INTEGER,OPTIONAL,INTENT(IN)::U

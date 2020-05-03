@@ -203,6 +203,7 @@ CONTAINS
         LOGICAL::RES
         ASSOCIATE(z=>Layer%z2, s=>Layer%s)
             RES=.TRUE.
+#if check_layer_enable
             IF (MIN_N_THRESHOLD > SMALL_SN_THRESHOLD/s) THEN
                 RES=.FALSE.
                 RETURN
@@ -211,6 +212,7 @@ CONTAINS
                 RES=.FALSE.
                 RETURN
             ENDIF
+#endif
         ENDASSOCIATE
     ENDFUNCTION   
 

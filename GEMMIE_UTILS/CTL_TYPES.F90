@@ -14,9 +14,9 @@ MODULE  CTL_TYPES
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
         INTEGER :: Nterms
-        REAL(DP):: sin_switch
         INTEGER, ALLOCATABLE:: Ns(:)
         INTEGER, ALLOCATABLE:: Nr(:)
+        LOGICAL :: use_opt_cond=.FALSE.
     ENDTYPE
 
     TYPE SOLVER_CTL_TYPE

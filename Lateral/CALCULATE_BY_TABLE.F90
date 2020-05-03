@@ -1036,7 +1036,8 @@ CONTAINS
         REAL(DP) :: CORR_FUNC_LR_RL(Ktheta, Kphi,4), CORR_INT_LR_RL(4)
 
         IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
-            CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
+            !CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
+            CALL GET_GAUSS_WEIGHTS_NODES_2D_POLAR(theta_r,phi_r,theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
         ELSE
             CALL GET_GAUSS_WEIGHTS_NODES(&
