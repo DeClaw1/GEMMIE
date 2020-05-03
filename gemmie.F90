@@ -15,6 +15,7 @@ PROGRAM GEMMIE
     USE CTL_TYPES
     USE EXPAND_GREEN_SCALARS_MODULE
     USE TESTER
+    USE  CHECK_MEMORY
 #ifdef USE_OPENMP
     USE OMP_LIB
 #endif
@@ -90,6 +91,7 @@ PROGRAM GEMMIE
 
     CALL INIT_MPI_STATE(mpi)
     fgmres_ctl=Load_FGMRES_Ctl(input_data, mpi) 
+    CALL  CHECK_MEM(mpi)
 #ifdef USE_MPI
     CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
 #endif
@@ -104,9 +106,12 @@ PROGRAM GEMMIE
     DO I=1, SIZE(freqs)
 #define test_RC
 #ifdef test_RC
-        CALL LOGGER("CALCUALTE A2O")
+    CALL  CHECK_MEM(mpi)
+        CALL LOGGER("PREPARE A2O")
         CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
 
+    CALL  CHECK_MEM(mpi)
+        CALL LOGGER("CALCUALTE A2O")
         CALL CALCULATE_S2O(freqs(I), S2O_OP, cpt(1)%use_opt_cond, siga)
 
         !    CALL TEST_GEMMIE_S2O(S2O_OP)

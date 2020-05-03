@@ -20,6 +20,7 @@ MODULE  S2O_OPERATOR_MODULE
     USE FFT_Module
     USE CTL_TYPES
     USE GLOBE_SOURCES
+    USE  CHECK_MEMORY
     IMPLICIT NONE
     PRIVATE 
 
@@ -94,13 +95,19 @@ CONTAINS
         IF (ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
         IF (ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
 
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
+            CALL LOGGER("BEFORE TABLES");
 #ifndef dump_series
 
         CALL PREPARE_TABLES_FOR_GREENS_SCALARS(S2O_OP%IE_OP)
 
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
+            CALL LOGGER("BEFORE FFT");
         S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs,&
             S2O_OP%IE_OP%FFT_calc%loc_calc%Nf, S2O_OP%IE_OP%mpi)
 #endif
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
+
     ENDSUBROUTINE
 !#define dump_scalar
 #ifdef first_harmonics
@@ -141,6 +148,7 @@ CONTAINS
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 
             CALL LOGGER("SERIES CALCULATION STARTED")
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
@@ -156,14 +164,16 @@ CONTAINS
                 CALL DUMP_SERIES_S2O_1(S2O_OP)
 #endif
             
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 
             CALL SERIES_TO_TABLE_FUNC(S2O_OP%IE_OP%SERIES, L, 1, S2O_OP%IE_OP%GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(S2O_OP)
 
             CALL LOGGER("SCALARS WERE OBTAINED")
             CALL SET_QS_BY_LAT_CMPS(S2O_OP%IE_OP%GR_TABLE)
-            CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
-            CALL LOGGER("SCALARS WERE DUMPED")
+        !    CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
+        !    CALL LOGGER("SCALARS WERE DUMPED")
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 #ifdef dump_scalar
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
@@ -178,12 +188,14 @@ CONTAINS
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION IS DONE")
 
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 !#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif
             CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, IE_OP )
@@ -307,6 +319,7 @@ CONTAINS
                 ALLOCATE(S2O_OP%G_H(Nr, Ntheta, S2O_OP%Ntheta_obs, &
                     Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))  
             ENDIF
+            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
