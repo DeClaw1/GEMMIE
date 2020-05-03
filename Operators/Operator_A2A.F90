@@ -62,6 +62,8 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     A2A_OP%IE_OP%TN_rr=5*((Nr*(Nr+1))/2)+4*Nr**2
     IF (ALLOCATED(A2A_OP%sq_sigb)) DEALLOCATE(A2A_OP%sq_sigb)
     IF (ALLOCATED(A2A_OP%siga))   DEALLOCATE(A2A_OP%siga)
+    IF (ALLOCATED(A2A_OP%sq_v_r)) DEALLOCATE(A2A_OP%sq_v_r)
+    IF (ALLOCATED(A2A_OP%sq_v_lat)) DEALLOCATE(A2A_OP%sq_v_lat)
 
     ALLOCATE(A2A_OP%sq_sigb(Nr))
     ALLOCATE(A2A_OP%sq_v_r(Nr))
@@ -206,7 +208,7 @@ ENDSUBROUTINE
                 SERIES=>A2A_OP%IE_OP%SERIES,  Nr=>A2A_OP%IE_OP%Domain%Nr)
             Nr1=(Nr*(Nr+1))/2
             Nr2=Nr**2
-            PRINT*, NR, Nr1, Nr2
+            
             ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR))
             
             CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_LP))
@@ -363,7 +365,7 @@ ENDSUBROUTINE
             IF (mpi%master) THEN 
                 PRINT *, "%Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
             ENDIF
-
+            A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE
     ENDSUBROUTINE
 

@@ -196,8 +196,7 @@ CONTAINS
                 &r=>Layer%Spherical_Layer%r2&
                 &)
 
-            K=MAX(MIN_N_THRESHOLD, INT(ABS(z/SMALL_KRN_THRESHOLD)))
-
+            K=MAX_HERMIT_N_SINGULARITY(s)
             
             RES=C_ZERO
             K1=MIN(K, N(2))

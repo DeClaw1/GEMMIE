@@ -372,6 +372,7 @@ CONTAINS
         TYPE (COMPUTATIONAL_PARAMETERS_TYPE),ALLOCATABLE :: cpt(:)
         TYPE(FSON_VALUE), POINTER :: cpt_ptr,tmp
         INTEGER::N,I
+        REAL(DP) :: T1, T2
         CALL FSON_GET(input_data, "Computational Parameters", cpt_ptr)
         N=FSON_VALUE_COUNT(cpt_ptr)
         ALLOCATE(cpt(N))
@@ -381,7 +382,10 @@ CONTAINS
             CALL FSON_GET(tmp,"Nr",cpt(I)%Nr)
             CALL FSON_GET(tmp,"Ns",cpt(I)%Ns)
             CALL FSON_GET(tmp,"Use optimal conductivity",cpt(I)%use_opt_cond)
+            CALL FSON_GET(tmp,"T1", T1)
+            CALL FSON_GET(tmp,"T2", T2)
         ENDDO
+        CALL SET_SN_THRESHOLD(T1, T2)
     ENDFUNCTION
 
 

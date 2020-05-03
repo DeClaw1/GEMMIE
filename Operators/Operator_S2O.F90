@@ -91,6 +91,8 @@ CONTAINS
         S2O_OP%Ns=S2O_OP%IE_OP%GRID_LAT%Ntheta*S2O_OP%Nr_src
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
+        IF (ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
+        IF (ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
 
 #ifndef dump_series
 
@@ -136,8 +138,6 @@ CONTAINS
             ELSEIF (ALLOCATED(S2O_OP%siga)) THEN
                 DEALLOCATE(S2O_OP%siga)
             ENDIF
-            CALL CALC_NORMAL_FIELD(S2O_OP,  UBOUND(bkg%r,1), S2O_OP%L_obs+1, C_ONE, 1, 1,&
-                "E_nrm.bin", "H_nrm.bin")
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
@@ -300,7 +300,7 @@ CONTAINS
                 GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
                 TABLE=>S2O_OP%IE_OP%GR_TABLE%TABLE,&
                 mpi=>S2O_OP%IE_OP%mpi)
-
+            
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(S2O_OP%G_E(Nr, Ntheta, S2O_OP%Ntheta_obs, &
                     Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
@@ -335,6 +335,7 @@ CONTAINS
             ENDDO
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
         ENDASSOCIATE
+        S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_S2O(S2O_OP)
