@@ -14,6 +14,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     USE IO_UTILITIES
     USE FFT_Module
     USE CTL_TYPES
+    USE CHECK_MEMORY
     IMPLICIT NONE
     PRIVATE 
 
@@ -157,6 +158,9 @@ CONTAINS
             STOP 6
         ENDSELECT 
 
+        CALL  CHECK_MEM(IE_OP%mpi)
+        CALL LOGGER("BEFORE INT_GRID_TRIG")
+
         IF ( .NOT. PRESENT(thetas_obs)) THEN 
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
             IE_OP%TENSOR_TYPE=IE_KERNEL
@@ -180,6 +184,8 @@ CONTAINS
 
         CALL GET_MAX(IE_OP%GRID_LAT%Nphi_loc_max, IE_OP%mpi%comm)
 
+        CALL  CHECK_MEM(IE_OP%mpi)
+        CALL LOGGER("BEFORE INT_GRID_LAT")
 
         IF (ALLOCATED(IE_OP%INT_GRID_LAT)) DEALLOCATE(IE_OP%INT_GRID_LAT)
         IF (ALLOCATED(IE_OP%INT_GRID_LAT2)) DEALLOCATE(IE_OP%INT_GRID_LAT2)
@@ -201,9 +207,11 @@ CONTAINS
                 &(Domain%thetas, cpt%Ns(I),cpt%Nr(I))
         ENDDO
          
+        CALL  CHECK_MEM(IE_OP%mpi)
         CALL LOGGER("FFT CALCULATOR")
         IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*Nr*Nt, len_fft, IE_OP%mpi)
 
+        CALL  CHECK_MEM(IE_OP%mpi)
         CALL LOGGER("PREPARATIONS ARE DONE")
     ENDSUBROUTINE
 

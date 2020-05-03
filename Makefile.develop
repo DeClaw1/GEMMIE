@@ -5,9 +5,9 @@ endif
 
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g  -O3  -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
+	OPTS=-g  -O3 -fstack-arrays -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 else
-	OPTS=-g   -O3 -march=native -mtune=native    -flto -fwhole-program 
+	OPTS=-g   -O3 -fstack-arrays -march=native -mtune=native    -flto  
 
  NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif

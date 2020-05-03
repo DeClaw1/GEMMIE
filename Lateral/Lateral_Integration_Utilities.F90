@@ -77,8 +77,8 @@ IMPLICIT NONE
         REAL(DP), ALLOCATABLE :: Wr(:,:)
         REAL(DP), ALLOCATABLE :: Ws(:,:)
 
-        REAL(DP), ALLOCATABLE :: G_delta_sin(:,:,:,:) !2,Ng_r,1:Ntheta, 1:Ntheta
-        REAL(DP), ALLOCATABLE :: G_delta_sin2(:,:,:,:) !2,Ng_r,1:Ntheta, 1:Ntheta
+        !REAL(DP), ALLOCATABLE :: G_delta_sin(:,:,:,:) !2,Ng_r,1:Ntheta, 1:Ntheta
+        !REAL(DP), ALLOCATABLE :: G_delta_sin2(:,:,:,:) !2,Ng_r,1:Ntheta, 1:Ntheta
 
         REAL(DP), ALLOCATABLE :: G_Sin_Theta_s(:) !0:Ntheta
         REAL(DP), ALLOCATABLE :: G_Cos_Theta_s(:) !0:Ntheta
@@ -254,7 +254,7 @@ CONTAINS
         RES%G_Sin_Theta_s(0)=SIN(thetas(0))
         RES%G_Cos_Theta_s(0)=COS(thetas(0))
 
-
+#ifdef qqq
         ALLOCATE(RES%G_delta_sin2(2,Ng_r, Ntheta, Ntheta))
         ALLOCATE(RES%G_delta_sin(2,Ng_r,  Ntheta, Ntheta))
 
@@ -275,7 +275,7 @@ CONTAINS
                 RES%G_delta_sin2(2,Ir,I2,I1)=d2
             ENDDO
         ENDDO;ENDDO
-
+#endif
         ALLOCATE(RES%M_Sin_Theta_s(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
         ALLOCATE(RES%M_Cos_Theta_s(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
         ALLOCATE(RES%M_Sin_Theta_r(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
