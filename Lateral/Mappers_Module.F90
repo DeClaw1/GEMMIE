@@ -10,16 +10,11 @@ MODULE  MAPPERS_MODULE
     INTERFACE COS_DIST_2_SIN
         MODULE PROCEDURE COS_DIST_2_SIN_SC
     ENDINTERFACE
-    REAL(DP), PUBLIC, PARAMETER:: GAMMA_CHANGE_DEG = 180.0_DP  ! R_TWO*ASIN(X_CHANGE)/PI*180.0_DP
-    REAL(DP), PUBLIC, PARAMETER:: X_CHANGE = SIN(GAMMA_CHANGE_DEG/180.0_DP*PI/R_TWO)
-    REAL(DP), PUBLIC, PARAMETER:: Y_CHANGE = R_ONE-R_TWO*X_CHANGE**2
 
     REAL(DP), PARAMETER :: MIN_ANGLE_DIST_DEG=0.25_DP
     REAL(DP), PARAMETER :: MIN_DIST_SIN=SIN(MIN_ANGLE_DIST_DEG/360.0_DP*PI)
     INTEGER, PUBLIC, PARAMETER:: CHUNK_SIZE_SCALE = 30
     INTEGER, PARAMETER  :: N_QS=6
-    !    REAL(DP), PARAMETER:: QUADRATURE_SWITCHES(0:5)=[-R_ONE, 0.01_DP, 0.036_DP, &
-    !        0.08_DP, 0.14_DP, 2.0_DP]
 
     TYPE LOCAL_MAPPER
         INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:,:)
@@ -32,10 +27,8 @@ MODULE  MAPPERS_MODULE
         INTEGER, ALLOCATABLE:: MAPPER(:,:,:)
         REAL(DP):: g(2)
         REAL(DP):: lg(2)
-        REAL(DP):: X_CHANGE = X_CHANGE
         REAL(DP):: max_x
-        REAL(DP):: min_y1, max_y12
-        REAL(DP):: min_x0, min_y0
+        REAL(DP):: min_y0
         REAL(DP):: min_step_y1=-R_ONE
         INTEGER ::  Ny0=-1
         REAL(DP), ALLOCATABLE:: Y0(:)
@@ -92,7 +85,8 @@ CONTAINS
                 ENDDO
             ENDIF
         ENDIF
-        CALL FINALIZE_DISTANCES(D_min, D_max, mpi, TABLE)
+        PRINT*, "kva"
+        CALL FINALIZE_DISTANCES(D_min,  mpi, TABLE)
     ENDSUBROUTINE
 
     SUBROUTINE  UPDATE_DISTANCES(M, Itheta, Iphi, TABLE,  D_max, D_min)
@@ -103,7 +97,7 @@ CONTAINS
         REAL(DP) :: D, M1(2)
 
         D_max = MIN(D_max, M(1), M(2))
-        IF (M(2) <=Y_CHANGE .AND. MINVAL(M)>=0 ) THEN
+        IF ( MINVAL(M)>=0 ) THEN
             D = COS_DIST(M)
             D_min = MIN(D_min, D)
         ENDIF
@@ -111,13 +105,11 @@ CONTAINS
         M1(1)=COS_DIST_2_SIN(M(1))
         M1(2)=COS_DIST_2_SIN(M(2))
         TABLE%DIST(:,Itheta, Iphi)=M1
-        IF (M1(1)<=TABLE%X_CHANGE) THEN
-            TABLE%max_x = MAX(TABLE%max_x, M1(2))
-        ENDIF
+        TABLE%max_x = MAX(TABLE%max_x, M1(2))
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_DISTANCES(D_min, D_max, mpi, TABLE)
-        REAL(DP), INTENT(INOUT) :: D_min, D_max 
+    SUBROUTINE FINALIZE_DISTANCES(D_min, mpi, TABLE)
+        REAL(DP), INTENT(INOUT) :: D_min 
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         REAL(DP), PARAMETER :: MAGICK_SCALE=0.1_DP
@@ -131,12 +123,6 @@ CONTAINS
             TABLE%min_step_y1 = TABLE%max_x *MAGICK_SCALE
         ENDIF
 
-        TABLE%min_y1 = TABLE%X_CHANGE
-        CALL GET_MIN(D_max, mpi%comm)
-        D_max = MAX(-R_ONE, D_max)
-        D_max = SQRT((R_ONE-D_MAX)/R_TWO)
-        D_max = MIN(D_max, R_ONE)
-        TABLE%max_y12 = D_max
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_DISTRIBUTED_MAPPER(GRID, QS, TABLE) 
@@ -503,8 +489,8 @@ CONTAINS
         REAL(DP):: RES(2)
         REAL(DP):: TMP(0:1,2)
         INTEGER:: Is,  I
-        I = MAX(0, Iphi-1)
        
+        I = MAX(0, Iphi-1)
         DO Is = 0, 1
             TMP(Is,1)=GRID%CosTheta_obs(Itheta_r)*GRID%CosTheta(Itheta_s-Is)+&
                 GRID%SinTheta_obs(Itheta_r)*GRID%SinTheta(Itheta_s-Is)*&
@@ -519,21 +505,33 @@ CONTAINS
         ENDDO
 
         RES(2)=MINVAL(TMP)
-
-        IF (Iphi==0 .AND. GRID%thetas(Itheta_s-1) <= GRID%thetas_obs(Itheta_r) &
-            .AND. GRID%thetas(Itheta_s) >= GRID%thetas_obs(Itheta_r) ) THEN
-            RES(1)=R_ONE
+        IF (Iphi==0) THEN
+            IF (GRID%CosTheta_obs(Itheta_r) >= GRID%CosTheta(Itheta_s-1) .AND. &
+                GRID%CosTheta_obs(Itheta_r) <= GRID%CosTheta(Itheta_s)) THEN
+                RES(1)=R_ONE
+            ELSE
+                RES(1)=MAXVAL(TMP(:,1))
+            ENDIF
+        ELSEIF (GRID%CosTheta_obs(Itheta_r) >= GRID%CosTheta(Itheta_s-1) .AND. &
+                GRID%CosTheta_obs(Itheta_r) <= GRID%CosTheta(Itheta_s)) THEN
+                RES(1)=GRID%CosTheta_obs(Itheta_r)**2+ GRID%SinTheta_obs(Itheta_r)**2&
+                    *GRID%CosPhi_C(Iphi)
         ELSE
             RES(1)=MAXVAL(TMP)
         ENDIF
-        RES(2)=MINVAL(TMP)
     ENDFUNCTION
 
 
     FUNCTION COS_DIST(M) RESULT(RES)
         REAL(DP), INTENT(IN):: M(2)
         REAL(DP):: RES
-        RES = PRODUCT(M)+PRODUCT(SQRT(R_ONE-M**2))
+        REAL(DP) :: M2(2)
+        
+        M2=M**2
+        M2=R_ONE-M2
+        M2(1)=MAX(R_ZERO,M2(1))
+        RES = MULT_OR_ZERO(M(1), M(2))+PRODUCT(SQRT(M2))
+        RES = MIN(RES, R_ONE)
     ENDFUNCTION
 
 

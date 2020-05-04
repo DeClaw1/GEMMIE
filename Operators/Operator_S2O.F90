@@ -170,8 +170,8 @@ CONTAINS
 
             CALL LOGGER("SCALARS WERE OBTAINED")
             CALL SET_QS_BY_LAT_CMPS(S2O_OP%IE_OP%GR_TABLE)
-        !    CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
-        !    CALL LOGGER("SCALARS WERE DUMPED")
+            CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
+            CALL LOGGER("SCALARS WERE DUMPED")
             CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 #ifdef dump_scalar
             CALL FINALIZE_GEMMIE()
@@ -188,7 +188,7 @@ CONTAINS
             CALL LOGGER("INTEGRATION IS DONE")
 
             CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
-!#define gather_tensor
+#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif
@@ -335,9 +335,9 @@ CONTAINS
                             &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
                             &GRID%thetas_obs(Itheta_r),&
-                            &Ns1,Nr1,&
-                            Itheta_s-1, Itheta_r-1,&
-                            INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta)
+                            &Ns1, Ikind)!Nr1,&
+                        !    Itheta_s-1, Itheta_r-1,&
+                        !    INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta, I_kind)
                         
                     ENDDO
                     CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &

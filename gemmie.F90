@@ -115,7 +115,7 @@ PROGRAM GEMMIE
         CALL CALCULATE_S2O(freqs(I), S2O_OP, cpt(1)%use_opt_cond, siga)
 
         !    CALL TEST_GEMMIE_S2O(S2O_OP)
-        !#define dump_tensor
+#define dump_tensor
 
 #ifdef dump_tensor
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA.bin")
@@ -134,10 +134,11 @@ PROGRAM GEMMIE
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  "G_H_R_THETA.bin")
 #undef dump_tensor
         !    CALL LOGGER("MAALI")    
+!    CALL LOGGER("MAALI")    
+!    CALL FINALIZE_GEMMIE()
+!    STOP
 #endif
 
-        !   CALL FINALIZE_GEMMIE()
-        !   STOP
 #endif
         CALL LOGGER("CALCULATE  A2A")
         CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1), MPI_COMM_WORLD, A2A_OP)

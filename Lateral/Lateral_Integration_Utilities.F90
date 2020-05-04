@@ -25,6 +25,11 @@ IMPLICIT NONE
         REAL(DP), ALLOCATABLE :: SinTheta(:) !Ntheta
         REAL(DP), ALLOCATABLE :: CosTheta(:) !Ntheta
 
+        REAL(DP), ALLOCATABLE :: SinPhi_C(:) 
+        REAL(DP), ALLOCATABLE :: CosPhi_C(:) 
+        REAL(DP), ALLOCATABLE :: SinTheta_C(:) 
+        REAL(DP), ALLOCATABLE :: CosTheta_C(:) 
+
         REAL(DP), ALLOCATABLE :: elem_sq(:) !Ntheta
 
         REAL(DP), ALLOCATABLE :: thetas_obs(:)
@@ -122,6 +127,10 @@ CONTAINS
         ALLOCATE(RES%CosTheta(0:N))
         ALLOCATE(RES%elem_sq(1:N))
         
+        ALLOCATE(RES%SinPhi_C(Nphi))
+        ALLOCATE(RES%CosPhi_C(Nphi))
+        ALLOCATE(RES%SinTheta_C(N))
+        ALLOCATE(RES%CosTheta_C(N))
 
 
         IF (PRESENT(thetas_obs)) THEN
@@ -145,6 +154,14 @@ CONTAINS
         RES%SinPhi(1:)=SIN_KX(dphi,Nphi)
         RES%CosPhi(1:)=COS_KX(dphi,Nphi)
 
+        DO I=1, Nphi
+            RES%SinPhi_C(I)=SIN((I-0.5_DP)*dphi)
+            RES%CosPhi_C(I)=COS((I-0.5_DP)*dphi)
+        ENDDO
+
+
+        RES%SinTheta_C=SIN((thetas(1:N)+thetas(0:N-1))/R_TWO)
+        RES%CosTheta_C=COS((thetas(1:N)+thetas(0:N-1))/R_TWO)
 
         RES%SinTheta(:)=SIN(thetas)
         RES%CosTheta(:)=COS(thetas)

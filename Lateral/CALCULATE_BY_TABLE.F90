@@ -1028,16 +1028,19 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: G_E(FT(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR ),&
             G_H(FT(RC_H_LP)%Nrr, S2O_H_TT:S2O_H_RP)
         REAL(DP)::Phi(Ktheta,Kphi), W(Ktheta,Kphi), Theta(Ktheta,Kphi)
-        REAL(DP) :: SinThetaS(Ktheta), SinThetaR
+        REAL(DP) :: SinThetaS(Ktheta)
         INTEGER :: Iphi_s,  Ir, Icmp, Nr
         COMPLEX(DP) :: E(Ktheta,FT(RC_E_LP)%Nrr,  DIPOLE_E_TT:DIPOLE_E_RR),&
             H(Ktheta,FT(RC_H_LP)%Nrr, DIPOLE_H_TT:DIPOLE_H_RP)
-        REAL(DP) :: CORR_FUNC_LP(Ktheta, Kphi,4), CORR_INT_LP(4)
-        REAL(DP) :: CORR_FUNC_LR_RL(Ktheta, Kphi,4), CORR_INT_LR_RL(4)
+        REAL(DP) :: CORR_FUNC_E(Ktheta, Kphi, S2O_E_TT:S2O_E_RR)
+        REAL(DP) :: CORR_INTEGRAL_E(S2O_E_TT:S2O_E_RR)
+        REAL(DP) :: CORR_FUNC_H(Ktheta, Kphi, S2O_H_TT:S2O_H_RP)
+        REAL(DP) :: CORR_INTEGRAL_H(S2O_H_TT:S2O_H_RP)
+        
+        REAL(DP) :: c_s, c_r
 
         IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
-            !CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
-            CALL GET_GAUSS_WEIGHTS_NODES_2D_POLAR(theta_r,phi_r,theta_s(1),theta_s(2),&
+            CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
         ELSE
             CALL GET_GAUSS_WEIGHTS_NODES(&
@@ -1047,30 +1050,69 @@ CONTAINS
         G_E=C_ZERO
         G_H=C_ZERO
         Nr=FT(RC_E_LP)%Nrr
+        c_r=SIN(theta_r)
+        c_s=SIN( SUM(theta_s)/R_TWO)
         
-        CORR_FUNC_LP=GET_CORRECTORS_FOR_LP_MATCH(phi_r, theta_r, Phi, Theta)
-        CORR_INT_LP=GET_INTEGRALS_FOR_LP_MATCH(phi_r, theta_r, phi_s, theta_s)
+        CORR_FUNC_E=C_ZERO
+        CORR_FUNC_H=C_ZERO
+        CORR_INTEGRAL_E=C_ZERO
+        CORR_INTEGRAL_H=C_ZERO
 
-        CORR_FUNC_LR_RL=GET_CORRECTORS_FOR_LR_RL_MATCH(phi_r, theta_r, Phi, Theta)
-        CORR_INT_LR_RL=GET_INTEGRALS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s)
+        CALL GET_CORRECTORS_FOR_E_LP_MATCH(phi_r, theta_r, Phi, Theta, c_s, c_r, CORR_FUNC_E)
+        CALL GET_INTEGRALS_FOR_E_LP_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
         
+        CALL GET_CORRECTORS_FOR_E_LR_RL_MATCH(phi_r, theta_r, Phi, Theta, c_s, c_r, CORR_FUNC_E)
+        CALL GET_INTEGRALS_FOR_E_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
+
+        CALL GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r, Phi, Theta, c_s, c_r, CORR_FUNC_H)
+        CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_H)
+
         DO Iphi_s=1, Kphi
 
             CALL GET_EH_FIELDS_FROM_MANY_SRC(FT, TABLE,  phi_r, theta_r, Phi(:,Iphi_s),&
                 Theta(:,Iphi_s), E, H)
             SinThetaS=SIN(Theta(:, Iphi_s))
             DO Ir=1, Nr
-                E(:,Ir, S2O_E_TT)=E(:,Ir, S2O_E_TT)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,1)
-                E(:,Ir, S2O_E_TP)=E(:,Ir, S2O_E_TP)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,2)
-                E(:,Ir, S2O_E_PT)=E(:,Ir, S2O_E_PT)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,3)
-                E(:,Ir, S2O_E_PP)=E(:,Ir, S2O_E_PP)*SinThetaS-FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_LP(:,Iphi_s,4)
 
-                E(:,Ir, S2O_E_TR)=E(:,Ir, S2O_E_TR)*SinThetaS-FT(RC_E_LR)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,1)
-                E(:,Ir, S2O_E_PR)=E(:,Ir, S2O_E_PR)*SinThetaS-FT(RC_E_LR)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,2)
-                E(:,Ir, S2O_E_RT)=E(:,Ir, S2O_E_RT)*SinThetaS-FT(RC_E_RL)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,3)
-                E(:,Ir, S2O_E_RP)=E(:,Ir, S2O_E_RP)*SinThetaS-FT(RC_E_RL)%CORR_MULT(Ir)*CORR_FUNC_LR_RL(:,Iphi_s,4)
+                E(:,Ir, S2O_E_TT)=E(:,Ir, S2O_E_TT)*SinThetaS-&
+                    FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_TT)
+                E(:,Ir, S2O_E_TP)=E(:,Ir, S2O_E_TP)*SinThetaS-&
+                    FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_TP)
+                E(:,Ir, S2O_E_PT)=E(:,Ir, S2O_E_PT)*SinThetaS-&
+                    FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_PT)
+                E(:,Ir, S2O_E_PP)=E(:,Ir, S2O_E_PP)*SinThetaS-&
+                    FT(RC_E_LP)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_PP)
+
+                E(:,Ir, S2O_E_TR)=E(:,Ir, S2O_E_TR)*SinThetaS-&
+                    FT(RC_E_LR)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_TR)
+                E(:,Ir, S2O_E_PR)=E(:,Ir, S2O_E_PR)*SinThetaS-&
+                    FT(RC_E_LR)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_PR)
+
+                E(:,Ir, S2O_E_RT)=E(:,Ir, S2O_E_RT)*SinThetaS-&
+                    FT(RC_E_RL)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_RT)
+                E(:,Ir, S2O_E_RP)=E(:,Ir, S2O_E_RP)*SinThetaS-&
+                    FT(RC_E_RL)%CORR_MULT(Ir)*CORR_FUNC_E(:,Iphi_s, S2O_E_RP)
 
                 E(:,Ir, S2O_E_RR)=E(:,Ir, S2O_E_RR)*SinThetaS
+
+                H(:,Ir, S2O_H_TT)=H(:,Ir, S2O_H_TT)*SinThetaS-&
+                    FT(RC_H_LP)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_TT)
+                H(:,Ir, S2O_H_TP)=H(:,Ir, S2O_H_TP)*SinThetaS-&
+                    FT(RC_H_LP)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_TP)
+                H(:,Ir, S2O_H_PT)=H(:,Ir, S2O_H_PT)*SinThetaS-&
+                    FT(RC_H_LP)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_PT)
+                H(:,Ir, S2O_H_PP)=H(:,Ir, S2O_H_PP)*SinThetaS-&
+                    FT(RC_H_LP)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_PP)
+
+                H(:,Ir, S2O_H_TR)=H(:,Ir, S2O_H_TR)*SinThetaS-&
+                    FT(RC_H_LR)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_TR)
+                H(:,Ir, S2O_H_PR)=H(:,Ir, S2O_H_PR)*SinThetaS-&
+                    FT(RC_H_LR)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_PR)
+
+                H(:,Ir, S2O_H_RT)=H(:,Ir, S2O_H_RT)*SinThetaS-&
+                    FT(RC_H_RL)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_RT)
+                H(:,Ir, S2O_H_RP)=H(:,Ir, S2O_H_RP)*SinThetaS-&
+                    FT(RC_H_RL)%CORR_MULT(Ir)*CORR_FUNC_H(:,Iphi_s, S2O_H_RP)
             ENDDO
 
             DO Icmp=S2O_E_TT, S2O_E_RR
@@ -1082,22 +1124,31 @@ CONTAINS
 
             DO Icmp=S2O_H_TT, S2O_H_RP
                 DO Ir=1, Nr
-                    G_H(Ir,Icmp)=G_H(Ir, Icmp)+SUM(H(:, Ir, Icmp)*W(:, Iphi_s)*SinThetaS)
+                    G_H(Ir,Icmp)=G_H(Ir, Icmp)+SUM(H(:, Ir, Icmp)*W(:, Iphi_s))
                 ENDDO
             ENDDO
         ENDDO
 
         DO Ir=1, Nr
-!            PRINT*, Kphi, Ktheta
-            G_E(Ir, S2O_E_TT)=G_E(Ir, S2O_E_TT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(1)
-            G_E(Ir, S2O_E_TP)=G_E(Ir, S2O_E_TP)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(2)
-            G_E(Ir, S2O_E_PT)=G_E(Ir, S2O_E_PT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(3)
-            G_E(Ir, S2O_E_PP)=G_E(Ir, S2O_E_PP)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INT_LP(4)
+            G_E(Ir, S2O_E_TT)=G_E(Ir, S2O_E_TT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_TT)
+            G_E(Ir, S2O_E_TP)=G_E(Ir, S2O_E_TP)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_TP)
+            G_E(Ir, S2O_E_PT)=G_E(Ir, S2O_E_PT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_PT)
+            G_E(Ir, S2O_E_PP)=G_E(Ir, S2O_E_PP)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_PP)
 
-            G_E(Ir, S2O_E_TR)=G_E(Ir, S2O_E_TR)+FT(RC_E_LR)%CORR_MULT(Ir)*CORR_INT_LR_RL(1)
-            G_E(Ir, S2O_E_PR)=G_E(Ir, S2O_E_PR)+FT(RC_E_LR)%CORR_MULT(Ir)*CORR_INT_LR_RL(2)
-            G_E(Ir, S2O_E_RT)=G_E(Ir, S2O_E_RT)+FT(RC_E_RL)%CORR_MULT(Ir)*CORR_INT_LR_RL(3)
-            G_E(Ir, S2O_E_RP)=G_E(Ir, S2O_E_RP)+FT(RC_E_RL)%CORR_MULT(Ir)*CORR_INT_LR_RL(4)
+            G_E(Ir, S2O_E_TR)=G_E(Ir, S2O_E_TR)+FT(RC_E_LR)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_TR)
+            G_E(Ir, S2O_E_PR)=G_E(Ir, S2O_E_PR)+FT(RC_E_LR)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_PR)
+            G_E(Ir, S2O_E_RT)=G_E(Ir, S2O_E_RT)+FT(RC_E_RL)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_RT)
+            G_E(Ir, S2O_E_RP)=G_E(Ir, S2O_E_RP)+FT(RC_E_RL)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_RP)
+
+            G_H(Ir, S2O_H_TT)=G_H(Ir, S2O_H_TT)+FT(RC_H_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_TT)
+            G_H(Ir, S2O_H_TP)=G_H(Ir, S2O_H_TP)+FT(RC_H_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_TP)
+            G_H(Ir, S2O_H_PT)=G_H(Ir, S2O_H_PT)+FT(RC_H_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_PT)
+            G_H(Ir, S2O_H_PP)=G_H(Ir, S2O_H_PP)+FT(RC_H_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_PP)
+
+            G_H(Ir, S2O_H_TR)=G_H(Ir, S2O_H_TR)+FT(RC_H_LR)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_TR)
+            G_H(Ir, S2O_H_TP)=G_H(Ir, S2O_H_TP)+FT(RC_H_LR)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_TP)
+            G_H(Ir, S2O_H_RT)=G_H(Ir, S2O_H_RT)+FT(RC_H_RL)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_RT)
+            G_H(Ir, S2O_H_RP)=G_H(Ir, S2O_H_RP)+FT(RC_H_RL)%CORR_MULT(Ir)*CORR_INTEGRAL_H(S2O_H_RP)
         ENDDO
     ENDSUBROUTINE
 

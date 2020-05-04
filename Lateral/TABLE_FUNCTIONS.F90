@@ -104,7 +104,7 @@ CONTAINS
 
         GR_TABLE%grad_start=MAX(GRID%dphi, MAXVAL(GRID%Dtheta))*D_GAMMA_SCALE
         GR_TABLE%grad_step=GR_TABLE%grad_start*SQRT(R_TWO)
-        Ngrad=CEILING(MAX(DEG2RAD(GAMMA_CHANGE_DEG), R_TWO*ASIN(GR_TABLE%TABLE%max_x))  /GR_TABLE%grad_step)
+        Ngrad=CEILING(R_TWO*ASIN(GR_TABLE%TABLE%max_x)  /GR_TABLE%grad_step)
         ALLOCATE(GR_TABLE%grad_log(1:Ngrad))
         GR_TABLE%grad_log(1:Ngrad)=R_ZERO
 
@@ -122,7 +122,7 @@ CONTAINS
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
         ALLOCATE(TABLE%MAPPER(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
 
-        TABLE%X_CHANGE=X_CHANGE
+!        TABLE%X_CHANGE=X_CHANGE
         TABLE%min_y0=GET_FIRST_NODE(s, GRID%dphi, MINVAL(GRID%Dtheta)) 
 
         TABLE%g=GEOM_STEP
@@ -160,7 +160,7 @@ CONTAINS
 
 
     ENDSUBROUTINE
-
+#ifdef ffff
     ELEMENTAL FUNCTION GET_POSITION_ALL(x,TABLE) RESULT(RES)
         REAL(DP),INTENT(IN)::x
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
@@ -175,7 +175,7 @@ CONTAINS
             RES=-RES
         ENDIF
     ENDFUNCTION
-
+#endif
 
     SUBROUTINE TEST_SERIES(SERIES)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
@@ -675,7 +675,7 @@ CONTAINS
         RES=5
         IF (alpha >0.0625) RES=4
         IF (alpha >1) RES=3
-        IF (alpha >4 ) RES=2
+        IF (alpha >2 ) RES=2
     ENDFUNCTION
 
     FUNCTION CALCULATE_FUNC_BY_TABLE(II, x, FT) RESULT(RES)

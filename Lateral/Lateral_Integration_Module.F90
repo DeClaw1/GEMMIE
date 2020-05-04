@@ -64,7 +64,7 @@ CONTAINS
         INTEGER :: NN
         ASSOCIATE(Ng_s=>INT_GRID%WN_theta%Ng_s, Ng_r=>INT_GRID%WN_phi%Ng_r)
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
-            IF (Ikind==1) NN=MIN(NN, Ikind)
+            IF (Ikind < 3) NN=MIN(NN, 1)
             SELECTCASE(NN)
         CASE(0)
             G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
@@ -590,7 +590,7 @@ ENDSUBROUTINE
 
 
 FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
-        &Ng_s,Ng_r,Ntheta_s, Ntheta_r, WN_phi, WN_theta) RESULT(RES)
+        &Ng_s, Ikind) RESULT(RES)
     INTEGER, INTENT(IN) :: NR
     TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
     TYPE(TABLE_FUNCTION),INTENT(IN)::TF(RC_E_LP:)
@@ -598,10 +598,11 @@ FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi, theta
     REAL(DP),INTENT(IN)::dphi
     REAL(DP),INTENT(IN)::theta_s(2)
     REAL(DP),INTENT(IN)::theta_r
-    INTEGER,INTENT(IN)::Ng_s,Ng_r
-    INTEGER,INTENT(IN):: Ntheta_s, Ntheta_r
-    TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
-    TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+    INTEGER,INTENT(IN)::Ng_s!,Ng_r
+    INTEGER, INTENT(IN) :: Ikind
+!    INTEGER,INTENT(IN):: Ntheta_s, Ntheta_r
+!    TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
+!    TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
 
     COMPLEX(DP)::RES(17*NR)
 
@@ -618,9 +619,12 @@ FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi, theta
     phi_r=dphi/R_TWO
     CALL START_TIMER(TC(1))
 
-    IF (Nphi>0 .OR. theta_r>theta_s(2) .OR. theta_r<theta_s(1)) THEN
+!    IF (Nphi>2 .OR. theta_r>theta_s(2) .OR. theta_r<theta_s(1)) THEN
+!    IF ( .NOT. (Ikind<3 .OR. (Nphi<3 .AND. theta_r<theta_s(2) .AND. theta_r>theta_s(1) )) ) THEN
+    IF ( Ikind >2  ) THEN
         CALL INTEGRATE_EJ_AND_HJ_TENSORS(TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H) 
+
     ELSE
 #ifndef first_harmonics
         CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(TF, TABLE, phi_r, theta_r, phi_s,&

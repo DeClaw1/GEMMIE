@@ -1,6 +1,7 @@
 
 MODULE  INTEGRATION_TRICKS
     USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
     IMPLICIT NONE
     REAL(DP), PARAMETER :: HIGH_LATTITUDES=PI/6.0_DP
 CONTAINS
@@ -435,43 +436,45 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION GET_CORRECTORS_FOR_LP_MATCH(phi_r, theta_r, phi_s, theta_s) RESULT(RES)
+    SUBROUTINE GET_CORRECTORS_FOR_E_LP_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, RES) 
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(:,:), theta_s(:,:)
-        REAL(DP) :: RES(SIZE(phi_s,1), SIZE(phi_s,2),4)
+        REAL(DP), INTENT(IN) ::  c_r, c_s
+        REAL(DP), INTENT(INOUT) :: RES(SIZE(phi_s,1), SIZE(phi_s,2),S2O_E_TT:S2O_E_RR)
         REAL(DP) :: c
-        c=SIN(theta_r)
+        c=SQRT(c_r*c_s)
 
-        RES(:,:,1) = -(2.E+0_DP&
+        RES(:,:,S2O_E_TT) = -(2.E+0_DP&
             &*(theta_s-1.E+0_DP*theta_r-1.E+0_DP*c*phi_s+1.E+0_DP*c*phi_r)*(theta_s-1.E&
             &+0_DP*theta_r+1.E+0_DP*c*phi_s-1.E+0_DP*c*phi_r))/(theta_s&
             &**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c**2*phi_s**2-2.E+0_DP*c*&
             &*2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**2
-        RES(:,:,2) = -(4.E+0_DP*c*&
+        RES(:,:,S2O_E_TP) = -(4.E+0_DP*c*&
             &*2*(phi_s-1.E+0_DP*phi_r)*(theta_s-1.E+0_DP*theta_r))/(theta_s**2-2.E+0_DP&
             &*theta_r*theta_s+theta_r**2+1.E+0_DP*c**2*phi_s**2-2.E+0_DP*c**2*phi_r*phi_s&
             &+1.E+0_DP*c**2*phi_r**2)**2
-        RES(:,:,3) = -(4.E+0_DP*c*&
+        RES(:,:,S2O_E_PT) = -(4.E+0_DP*c*&
             &*2*(phi_s-1.E+0_DP*phi_r)*(theta_s-1.E+0_DP*theta_r))/(theta_s**2-2.E+0_DP&
             &*theta_r*theta_s+theta_r**2+1.E+0_DP*c**2*phi_s**2-2.E+0_DP*c**2*phi_r*phi_s&
             &+1.E+0_DP*c**2*phi_r**2)**2
-        RES(:,:,4) = (2.E+0_DP*c**2&
+        RES(:,:,S2O_E_PP) = (2.E+0_DP*c**2&
             &*(theta_s-1.E+0_DP*theta_r-1.E+0_DP*c*phi_s+1.E+0_DP*c*phi_r)*(theta_s-1.E&
             &+0_DP*theta_r+1.E+0_DP*c*phi_s-1.E+0_DP*c*phi_r))/(theta_s&
             &**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c**2*phi_s**2-2.E+0_DP*c&
             &**2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**2
 
-        RES(:,:,1)=RES(:,:,1)*c
+        RES(:,:,S2O_E_TT)=RES(:,:,S2O_E_TT)*c_s
+        RES(:,:,S2O_E_PT)=RES(:,:,S2O_E_PT)*c_s/c_r
+        RES(:,:,S2O_E_PP)=RES(:,:,S2O_E_PP)/c_r
+    ENDSUBROUTINE
 
-        RES(:,:,4)=RES(:,:,4)/c
-    ENDFUNCTION
-
-    FUNCTION GET_INTEGRALS_FOR_LP_MATCH(phi_r, theta_r, phi_s, theta_s) RESULT(RES)
+    SUBROUTINE GET_INTEGRALS_FOR_E_LP_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, RES)
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(2), theta_s(2)
-        REAL(DP) :: RES(4)
+        REAL(DP), INTENT(IN) :: c_s, c_r
+        REAL(DP), INTENT(INOUT) :: RES(S2O_E_TT:S2O_E_RR)
         REAL(DP) :: c,a ,b ,q, dphi, dtheta, a1, b1
-        c=SIN(theta_r)
+        c=SQRT(c_s*c_r)
         dphi=phi_s(2)-phi_s(1)
         dtheta=theta_s(2)-theta_s(1)
         a=(phi_r-phi_s(1))/dphi
@@ -481,54 +484,56 @@ CONTAINS
         a1=R_ONE-a
         b1=R_ONE-b
 
-        RES(1) = (1.E+0_DP*(2.E+0_DP*atan((1.E&
+        RES(S2O_E_TT) = (1.E+0_DP*(2.E+0_DP*atan((1.E&
             &+0_DP*a1*c)/(b1*q))+2.E+0_DP*atan((1.E+0_DP*a*c)/(b1*q))&
             &+2.E+0_DP*atan((1.E+0_DP*a1*c)/(b*q))+2.E+0_DP*atan((1.E+0_DP*a*c)/(b*q))))/c
-        RES(2) = log((1.E+0_DP*(1.E+0_DP*b**2*q**2+1.E+0_DP&
+        RES(S2O_E_TP) = log((1.E+0_DP*(1.E+0_DP*b**2*q**2+1.E+0_DP&
             &*a**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a1**2*c**2))/((1.E&
             &+0_DP*b**2*q**2+1.E+0_DP*a1**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a**2*c**&
             &2)))
-        RES(3) = log((1.E+0_DP*(1.E+0_DP*b**2*q**2+1.E+0_DP&
+        RES(S2O_E_PT) = log((1.E+0_DP*(1.E+0_DP*b**2*q**2+1.E+0_DP&
             &*a**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a1**2*c**2))/((1.E&
             &+0_DP*b**2*q**2+1.E+0_DP*a1**2*c**2)*(1.E+0_DP*b1**2*q**2+1.E+0_DP*a**2*c**&
             &2)))
-        RES(4) = 2.E+0_DP*c*atan((1.E+0_DP*b1&
+        RES(S2O_E_PP) = 2.E+0_DP*c*atan((1.E+0_DP*b1&
             &*q)/(a1*c))+2.E+0_DP*c*atan((1.E+0_DP*b1*q)/(a*c))+2.E+0_DP&
             &*c*atan((1.E+0_DP*b*q)/(a1*c))+2.E+0_DP*c*atan((1.E+0_DP*b*q)/(a*c))
 
-        RES(1)=RES(1)*c
-        RES(4)=RES(4)/c
-    ENDFUNCTION
+        RES(S2O_E_TT)=RES(S2O_E_TT)*c_s
+        RES(S2O_E_PT)=RES(S2O_E_PT)*c_s/c_r
+        RES(S2O_E_PP)=RES(S2O_E_PP)/c_r
+    ENDSUBROUTINE
 
-    FUNCTION GET_CORRECTORS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s) RESULT(RES)
+    SUBROUTINE GET_CORRECTORS_FOR_E_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, RES) 
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(:,:), theta_s(:,:)
-        REAL(DP) :: RES(SIZE(phi_s,1), SIZE(phi_s,2),4)
-        REAL(DP) :: c
-        c=SIN(theta_r)
+        REAL(DP), INTENT(IN) :: c_s, c_r
+        REAL(DP), INTENT(INOUT) :: RES(SIZE(phi_s,1), SIZE(phi_s,2),S2O_E_TT:S2O_E_RR)
+        REAL(DP) :: c2
+        REAL(DP) :: RR(size(phi_s,1), size(phi_s,2))
+        c2=c_s*c_r
 
-        RES(:,:,1) = 1.E+0_DP*(theta_s-1.E&
-            &+0_DP*theta_r)*(theta_s**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c*&
-            &*2*phi_s**2-2.E+0_DP*c**2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**((-3.E+0)/2.E+0)
-        RES(:,:,2) = 1.E+0_DP*c**2*(phi_s-1.E&
-            &+0_DP*phi_r)*(theta_s**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c&
-            &**2*phi_s**2-2.E+0_DP*c**2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**((-3.E+0)/2.E+0)
-        RES(:,:,3) = -1.E+0_DP*(theta_s-1.E&
-            &+0_DP*theta_r)*(theta_s**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c&
-            &**2*phi_s**2-2.E+0_DP*c**2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**((-3.E+0)/2.E+0)
-        RES(:,:,4) = -1.E+0_DP*c**2*(phi_s-1.E&
-            &+0_DP*phi_r)*(theta_s**2-2.E+0_DP*theta_r*theta_s+theta_r**2+1.E+0_DP*c&
-            &**2*phi_s**2-2.E+0_DP*c**2*phi_r*phi_s+1.E+0_DP*c**2*phi_r**2)**((-3.E+0)/2.E+0)
-        RES(:,:,1)=RES(:,:,1)*c
-        RES(:,:,3)=RES(:,:,3)*c
-    ENDFUNCTION
 
-    FUNCTION GET_INTEGRALS_FOR_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s) RESULT(RES)
+        RR =SQRT( ((theta_s-theta_r)**2+c2*(phi_s-phi_r)**2)**3)
+
+        RES(:,:, S2O_E_TR) = (theta_s-theta_r)/RR
+        RES(:,:, S2O_E_PR)  = (c2*(phi_s-phi_r))/RR
+        RES(:,:, S2O_E_RT)  = (theta_s-theta_r)/RR
+        RES(:,:, S2O_E_RP)  = (c2*(phi_s-phi_r))/RR
+
+
+        RES(:,:,S2O_E_TR)=RES(:,:,S2O_E_TR)*c_s
+        RES(:,:,S2O_E_PR)=RES(:,:,S2O_E_PR)*c_s/c_r
+        RES(:,:,S2O_E_RT)=RES(:,:,S2O_E_RT)*c_s
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_INTEGRALS_FOR_E_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, RES)
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(2), theta_s(2)
-        REAL(DP) :: RES(4)
+        REAL(DP), INTENT(IN):: c_s, c_r
+        REAL(DP), INTENT(INOUT) :: RES(S2O_E_TT:S2O_E_RR)
         REAL(DP) :: c,a ,b ,q, dphi, dtheta, a1, b1
-        c=SIN(theta_r)
+        c=SQRT(c_s*c_r)
         dphi=phi_s(2)-phi_s(1)
         dtheta=theta_s(2)-theta_s(1)
         a=(phi_r-phi_s(1))/dphi
@@ -538,27 +543,100 @@ CONTAINS
         a1=R_ONE-a
         b1=R_ONE-b
 
-        RES(1) = (1.E+0_DP*log((1.E+0_DP*(sqrt(1.E+0_DP*b*&
+        RES(S2O_E_TR) = (1.E+0_DP*log((1.E+0_DP*(sqrt(1.E+0_DP*b*&
             &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c)*(sqrt(1.E+0_DP*b1*&
             &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c))/((sqrt(1.E+0_DP*b*&
             &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c)*(sqrt(1.E+0_DP*b1*&
             &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c))))/c
-        RES(2) = log((1.E+0_DP*(sqrt(1.E+0_DP*b**2*q**2&
+        RES(S2O_E_PR) = log((1.E+0_DP*(sqrt(1.E+0_DP*b**2*q**2&
             &+1.E+0_DP*a**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2&
             &+1.E+0_DP*a1**2*c**2)-1.E+0_DP*b1*q))/((sqrt(1.E+0_DP*b**2*q**2&
             &+1.E+0_DP*a1**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2+1.E&
             &+0_DP*a**2*c**2)-1.E+0_DP*b1*q)))
-        RES(3) = (1.E+0_DP*log((1.E+0_DP*(sqrt(1.E+0_DP*b*&
+        RES(S2O_E_RT) = - (1.E+0_DP*log((1.E+0_DP*(sqrt(1.E+0_DP*b*&
             &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c)*(sqrt(1.E+0_DP*b1*&
             &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c))/((sqrt(1.E+0_DP*b*&
             &*2*q**2+1.E+0_DP*a**2*c**2)+1.E+0_DP*a*c)*(sqrt(1.E+0_DP*b1*&
             &*2*q**2+1.E+0_DP*a1**2*c**2)-1.E+0_DP*a1*c))))/c
-        RES(4) = log((1.E+0_DP*(sqrt(1.E+0_DP*b**2*q*&
+        RES(S2O_E_RP) = - log((1.E+0_DP*(sqrt(1.E+0_DP*b**2*q*&
             &*2+1.E+0_DP*a1**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2&
             &+1.E+0_DP*a**2*c**2)-1.E+0_DP*b1*q))/((sqrt(1.E+0_DP*b**2*q**2&
             &+1.E+0_DP*a**2*c**2)+1.E+0_DP*b*q)*(sqrt(1.E+0_DP*b1**2*q**2+1.E&
             &+0_DP*a1**2*c**2)-1.E+0_DP*b1*q)))
-        RES(1)=RES(1)*c
-        RES(3)=RES(3)*c
-    ENDFUNCTION
+
+        RES(S2O_E_TR)=RES(S2O_E_TR)*c_s
+        RES(S2O_E_PR)=RES(S2O_E_PR)*c_s/c_r
+        RES(S2O_E_RT)=RES(S2O_E_RT)*c_s
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, RES) 
+        REAL(DP), INTENT(IN):: phi_r, theta_r
+        REAL(DP), INTENT(IN):: phi_s(:,:), theta_s(:,:)
+        REAL(DP), INTENT(IN) :: c_s, c_r
+        REAL(DP), INTENT(INOUT) :: RES(SIZE(phi_s,1), SIZE(phi_s,2),S2O_H_TT:S2O_H_RP)
+        REAL(DP) :: c2
+        REAL(DP) :: RR(size(phi_s,1), size(phi_s,2))
+        c2=c_s*c_r
+
+        RR = (theta_s-theta_r)**2+c2*(phi_s-phi_r)**2
+
+        RES(:,:, S2O_H_TR ) = (R_TWO*c2*(phi_s-phi_r))/RR
+        RES(:,:, S2O_H_PR ) = -(R_TWO*(theta_s-theta_r))/RR
+        RES(:,:, S2O_H_RT ) = -(R_TWO*c2*(phi_s-phi_r))/RR
+        RES(:,:, S2O_H_RP ) = (R_TWO*(theta_s-theta_r))/RR
+
+
+        RES(:,:,S2O_H_TR)=RES(:,:,S2O_H_TR)*c_s/c_r
+        RES(:,:,S2O_H_PR)=RES(:,:,S2O_H_PR)*c_s
+        RES(:,:,S2O_H_RP)=RES(:,:,S2O_H_RP)*c_s
+
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, RES)
+        REAL(DP), INTENT(IN):: phi_r, theta_r
+        REAL(DP), INTENT(IN):: phi_s(2), theta_s(2)
+        REAL(DP), INTENT(IN):: c_s, c_r
+        REAL(DP), INTENT(INOUT) :: RES(S2O_H_TT:S2O_H_RP)
+        REAL(DP) :: c,a ,b ,q, dphi, dtheta, a1, b1
+        c=SQRT(c_s*c_r)
+        dphi=phi_s(2)-phi_s(1)
+        dtheta=theta_s(2)-theta_s(1)
+        a=(phi_r-phi_s(1))/dphi
+        b=(theta_r-theta_s(1))/dtheta
+        q=dtheta/dphi
+
+        a1=R_ONE-a
+        b1=R_ONE-b
+
+
+
+        RES(S2O_H_TR) = dphi*q*(b1*log((b1**2*q**2+a1**2*c**2)/(b1**2*q**2+a**2&
+            &*c**2))+b*log((b**2*q**2+a1**2*c**2)/(b**2*q**2+a**2*c**2)))+R_TWO*a1&
+            &*c*dphi*atan((b1*q)/(a1*c))-R_TWO*a*c*dphi*atan((b1*q)/(a*c))+R_TWO*a1*c*&
+            &dphi*atan((b*q)/(a1*c))-R_TWO*a*c*dphi*atan((b*q)/(a*c))
+
+        RES(S2O_H_PR) = (dphi*(c*log((b**2*q**2+a1**2*c**2)/(b1**2*q**2+a1**2*c&
+            &**2))+a*c*log(((b**2*q**2+a**2*c**2)*(b1**2*q**2+a1**2*c**2))/((b&
+            &**2*q**2+a1**2*c**2)*(b1**2*q**2+a**2*c**2)))+R_TWO*b*atan((a1*c)/(b1&
+            &*q))*q-R_TWO*atan((a1*c)/(b1*q))*q+R_TWO*b*atan((a*c)/(b1*q))*q-R_TWO*atan((a&
+            &*c)/(b1*q))*q+R_TWO*b*atan((a1*c)/(b*q))*q+R_TWO*b*atan((a*c)/(b*q))*q))/&
+            &c
+        RES(S2O_H_RT) = dphi*q*(b1*log((b1**2*q**2+a**2*c**2)/(b1**2*q**2+a1**2&
+            &*c**2))+b*log((b**2*q**2+a**2*c**2)/(b**2*q**2+a1**2*c**2)))-R_TWO*a1&
+            &*c*dphi*atan((b1*q)/(a1*c))+R_TWO*a*c*dphi*atan((b1*q)/(a*c))-R_TWO*a1*c*&
+            &dphi*atan((b*q)/(a1*c))+R_TWO*a*c*dphi*atan((b*q)/(a*c))
+
+        RES(S2O_H_RP) = -(dphi*(c*log((b**2*q**2+a1**2*c**2)/(b1**2*q**2+a1**2*&
+            &c**2))+a*c*log(((b**2*q**2+a**2*c**2)*(b1**2*q**2+a1**2*c**2))/((&
+            &b**2*q**2+a1**2*c**2)*(b1**2*q**2+a**2*c**2)))+R_TWO*b*atan((a1*c)/(b&
+            &1*q))*q-R_TWO*atan((a1*c)/(b1*q))*q+R_TWO*b*atan((a*c)/(b1*q))*q-R_TWO*atan((&
+            &a*c)/(b1*q))*q+R_TWO*b*atan((a1*c)/(b*q))*q+R_TWO*b*atan((a*c)/(b*q))*q))&
+            &/c
+
+
+
+        RES(S2O_H_TR)=RES(S2O_H_TR)*c_s/c_r
+        RES(S2O_H_PR)=RES(S2O_H_PR)*c_s
+        RES(S2O_H_RP)=RES(S2O_H_RP)*c_s
+    ENDSUBROUTINE
 END MODULE  INTEGRATION_TRICKS
