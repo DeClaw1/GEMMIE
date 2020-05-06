@@ -72,7 +72,7 @@ CONTAINS
         CALL ADD_LAYER_TO_DOMAIN(r_obs, anomaly, bkg, tmp_domain, tmp_bkg)
 
         CALL PREPARE_OPERATOR(tmp_bkg, tmp_domain, cpt,  comm, S2O_OP%IE_OP, thetas_obs)
-
+        
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(r_obs, S2O_OP%IE_OP%bkg%R)
         anom_bnd(1)=anomaly%r(0)
@@ -82,6 +82,7 @@ CONTAINS
         S2O_OP%Nr_src=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
         S2O_OP%IE_OP%TENSOR_TYPE=RC_EH_KERNEL
         S2O_OP%IE_OP%TN_rr=17*S2O_OP%Nr_src
+        
         
 
         IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
@@ -188,7 +189,7 @@ CONTAINS
             CALL LOGGER("INTEGRATION IS DONE")
 
             CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
-#define gather_tensor
+!#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif

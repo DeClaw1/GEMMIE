@@ -85,7 +85,6 @@ CONTAINS
                 ENDDO
             ENDIF
         ENDIF
-        PRINT*, "kva"
         CALL FINALIZE_DISTANCES(D_min,  mpi, TABLE)
     ENDSUBROUTINE
 
@@ -506,14 +505,14 @@ CONTAINS
 
         RES(2)=MINVAL(TMP)
         IF (Iphi==0) THEN
-            IF (GRID%CosTheta_obs(Itheta_r) >= GRID%CosTheta(Itheta_s-1) .AND. &
-                GRID%CosTheta_obs(Itheta_r) <= GRID%CosTheta(Itheta_s)) THEN
+            IF (GRID%CosTheta_obs(Itheta_r) <= GRID%CosTheta(Itheta_s-1) .AND. &
+                GRID%CosTheta_obs(Itheta_r) >= GRID%CosTheta(Itheta_s)) THEN
                 RES(1)=R_ONE
             ELSE
                 RES(1)=MAXVAL(TMP(:,1))
             ENDIF
-        ELSEIF (GRID%CosTheta_obs(Itheta_r) >= GRID%CosTheta(Itheta_s-1) .AND. &
-                GRID%CosTheta_obs(Itheta_r) <= GRID%CosTheta(Itheta_s)) THEN
+        ELSEIF (GRID%CosTheta_obs(Itheta_r) <= GRID%CosTheta(Itheta_s-1) .AND. &
+                GRID%CosTheta_obs(Itheta_r) >= GRID%CosTheta(Itheta_s)) THEN
                 RES(1)=GRID%CosTheta_obs(Itheta_r)**2+ GRID%SinTheta_obs(Itheta_r)**2&
                     *GRID%CosPhi_C(Iphi)
         ELSE

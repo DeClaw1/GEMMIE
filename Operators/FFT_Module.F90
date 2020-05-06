@@ -336,7 +336,6 @@ CONTAINS
                     CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi,F_out )
                 ENDIF
             ELSE
-                PRINT*, "kva", calc%mpi%me
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(N_in, M_in, tmp1, calc%mpi)
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF

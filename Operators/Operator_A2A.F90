@@ -165,6 +165,11 @@ ENDSUBROUTINE
 
 !#define gather_g
 
+#ifdef gather_g
+            CALL GATHER_TENSOR(A2A_OP)
+
+#endif
+
 #define calc_fft
 #ifdef calc_fft
             CALL CALC_FFT_A2A(A2A_OP)
@@ -175,10 +180,7 @@ ENDSUBROUTINE
 #endif
 
             CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
-#ifdef gather_g
-            CALL GATHER_TENSOR(A2A_OP)
 
-#endif
 
         ENDASSOCIATE
             CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
@@ -353,12 +355,8 @@ ENDSUBROUTINE
                             Itheta_r, I2, J)
 
                         tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
-                            &GRID%thetas(Itheta_s-1:Itheta_s),&
-                            &GRID%thetas(Itheta_r-1:Itheta_r),&
-                            Itheta_s, Itheta_r,&
-                            INT_GRID(J),&
-                            INT_GRID2(J),&
+                            &NR, GRID, INT_GRID(J), INT_GRID2(J), TABLE,  GR_TABLE%TF,&
+                            Iphi-1, Itheta_s, Itheta_r,&
                             H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
 
                     ENDDO
@@ -369,12 +367,12 @@ ENDSUBROUTINE
                 ENDDO CHUNKS_N
             ENDDO
 
-            tot_counter(0)=H_SIN_DTHETA%collisions
-            tot_counter(1)=H_SIN_DTHETA%calcs
-            tot_counter(2)=H_SIN_DTHETA%calls
-            CALL GET_ARRAY_SUM(tot_counter, mpi%comm)
+           ! tot_counter(0)=H_SIN_DTHETA%collisions
+          !  tot_counter(1)=H_SIN_DTHETA%calcs
+          !  tot_counter(2)=H_SIN_DTHETA%calls
+          !  CALL GET_ARRAY_SUM(tot_counter, mpi%comm)
             IF (mpi%master) THEN 
-                PRINT *, "%Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
+               ! PRINT *, "%Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
             ENDIF
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE
@@ -537,31 +535,5 @@ ENDSUBROUTINE
     ENDSUBROUTINE
 
 
-    SUBROUTINE TEST_LEG_3(A2A_OP)
-        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
-        INTEGER:: It1, It2, Ip
-        COMPLEX(DP)::A(A2A_OP%IE_OP%GRID_LAT%Ntheta,&
-            A2A_OP%IE_OP%GRID_LAT%Ntheta, A2A_OP%IE_OP%GRID_LAT%Nphi)
-        DO Ip=1,A2A_OP%IE_OP%GRID_LAT%Nphi
-            DO It1=1,A2A_OP%IE_OP%GRID_LAT%Ntheta
-                DO It2=1,A2A_OP%IE_OP%GRID_LAT%Ntheta
-                    ASSOCIATE(x=>SUM(A2A_OP%IE_OP%GRID_LAT%thetas(It1-1:It1))/R_TWO,&
-                            y=>SUM(A2A_OP%IE_OP%GRID_LAT%thetas(It2-1:It2))/R_TWO,&
-                            z=>(Ip-1)*A2A_OP%IE_OP%GRID_LAT%dphi&
-                            )
-
-                    A(It2, It1, Ip)=    ((-1.5d+1)*((-cos(x)*cos(y)*cos(z))-sin(x)*sin(y))*((-sin(x)*sin(&
-                        &y)*cos(z))-cos(x)*cos(y)+1)**2)/2.d+0-15*(cos(x)*sin(y)-sin(x)*co&
-                        &s(y)*cos(z))*(sin(x)*cos(y)-cos(x)*sin(y)*cos(z))*((-sin(x)*sin(y&
-                        &)*cos(z))-cos(x)*cos(y)+1)+15*((-cos(x)*cos(y)*cos(z))-sin(x)*sin&
-                        &(y))*((-sin(x)*sin(y)*cos(z))-cos(x)*cos(y)+1)+15*(cos(x)*sin(y)-&
-                        &sin(x)*cos(y)*cos(z))*(sin(x)*cos(y)-cos(x)*sin(y)*cos(z))-6*((-c&
-                        &os(x)*cos(y)*cos(z))-sin(x)*sin(y))
-                ENDASSOCIATE
-                ENDDO
-            ENDDO
-        ENDDO
-        CALL DUMP_ARRAY_COMPLEX(SHAPE(A),A, "leg_3.bin")
-    ENDSUBROUTINE
 
 ENDMODULE 
