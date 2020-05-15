@@ -68,10 +68,13 @@ CONTAINS
                 )
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
             CORR_TYPE=LONG_SPHERICAL_DIST
+#define dint2
             IF (NN==0) THEN
-!                G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
-!                    &Ng_s, Ng_r, Ntheta_s,  INT_GRID%WN_theta)
-!                G_2=G_1
+#ifdef dint2
+                G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
+                    &Ng_s, Ng_r, Ntheta_s,  INT_GRID%WN_theta)
+                G_2=G_1
+#else
                 CORR_TYPE=SHORT_CARTESIAN_DIST
                 IF (theta_s(2) <HIGH_LATTITUDES_MATCH .AND. theta_r(2) <HIGH_LATTITUDES_MATCH) THEN
                     CORR_TYPE=NEAR_NORTH_POLE_MATCH
@@ -81,6 +84,7 @@ CONTAINS
                 CALL  INTEGRATE_DOUBLE_NOT_FAR_FROM_SINGULARITY(CORR_TYPE, NR, TF, TABLE,&
                     &GRID_LAT, INT_GRID, Nphi, &
                     &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2) 
+#endif
                 CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
                 RETURN
             ENDIF
@@ -725,7 +729,7 @@ CONTAINS
             CORR_TYPE=MATCH_DIST
             IF (theta_s(1) <HIGH_LATTITUDES_MATCH .AND. theta_r <=HIGH_LATTITUDES_MATCH) THEN
                 CORR_TYPE=NEAR_NORTH_POLE_MATCH
-            ELSEIF (theta_s(2) >PI-HIGH_LATTITUDES_MATCH.AND. theta_r>PI-HIGH_LATTITUDES_MATCH) THEN
+            ELSEIF (theta_s(2) >PI-HIGH_LATTITUDES_MATCH .AND. theta_r>PI-HIGH_LATTITUDES_MATCH) THEN
                 CORR_TYPE=NEAR_SOUTH_POLE_MATCH
             ENDIF
         ELSEIF(Ikind < 3 .OR. q < 3) THEN 
@@ -744,6 +748,10 @@ CONTAINS
         CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H)
 
+        IF (Nphi==0) THEN
+            G_E(:,S2O_E_TP)=C_ZERO
+            G_E(:,S2O_E_PT)=C_ZERO
+        ENDIF
         CALL STOP_TIMER(TC(1))
         N_E=TF(RC_E_LP)%Nrr*(S2O_E_RR-S2O_E_TT+1)
         N_H=TF(RC_H_LP)%Nrr*(S2O_H_RP-S2O_H_TT+1)

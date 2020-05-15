@@ -192,16 +192,19 @@ CONTAINS
 
         ALLOCATE(IE_OP%INT_GRID_LAT(N_q))
         ALLOCATE(IE_OP%INT_GRID_LAT2(N_q))
-
+#define dint2
         DO I=1, N_q
-            !IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
-            !    &(Domain%dphi,Nphi, cpt%Nr(I), cpt%Nr(I))
-            !IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
-            !    &(Domain%thetas, cpt%Ns(I),cpt%Ns(I))
+#ifdef dint2
+            IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
+                &(Domain%dphi,Nphi, cpt%Nr(I), cpt%Nr(I))
+            IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
+                &(Domain%thetas, cpt%Ns(I),cpt%Ns(I))
+#else
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
                 &(Domain%dphi,Nphi, cpt%Ns(I), cpt%Nr(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
                 &(Domain%thetas, cpt%Ns(I),cpt%Nr(I))
+#endif
         ENDDO
 
         DO I=1, N_q

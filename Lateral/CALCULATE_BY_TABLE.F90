@@ -188,7 +188,7 @@ CONTAINS
         REAL(DP), INTENT(IN)::X
         LOGICAL::RES
         RES=.TRUE.
-        IF (ABS(X)< POLE_THRESHOLD) RETURN
+        IF (ABS(X)<  POLE_THRESHOLD) RETURN
         IF (ABS(X - PI) < POLE_THRESHOLD) RETURN
         RES=.FALSE.
     ENDFUNCTION
@@ -838,10 +838,7 @@ CONTAINS
             Q_delta_sin2=Q_delta_sin21
         ENDIF
 
-        IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
-            ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
-        ENDIF
-        IF (MIN(theta_s(1), theta_tmp(1))>PI-HIGH_LATTITUDES) THEN
+        IF (.NOT. IN_POLAR_AREA2(theta_s, theta_tmp)) THEN
             ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
         ENDIF
 #define corr
@@ -862,12 +859,12 @@ CONTAINS
                     F(:, :, Ip2, Ip1,1)=&
                         &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), a(:,Ip2,Ip1), FT(1))
 #ifdef corr
-                    IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
+                    IF (IN_NORTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
                         DO I=1, FT(1)%Nrr
                             F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(I)*&
                                 &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),ALPHA(Ip2,Ip1))
                         ENDDO
-                    ELSEIF (MIN(theta_s(1), theta_tmp(1))>PI-HIGH_LATTITUDES) THEN
+                    ELSEIF (IN_SOUTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
                         DO I=1, FT(1)%Nrr
                             F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(I)*&
                                 &THETA_THETA_POLAR_CORR_FUNC(PI-ThetaNs(:,It), PI-ThetaNr(:,It),ALPHA(Ip2,Ip1))
@@ -896,7 +893,7 @@ CONTAINS
         ENDDO
 
 #ifdef corr            
-        IF (MAX(theta_s(2), theta_tmp(2))<HIGH_LATTITUDES) THEN
+        IF (IN_NORTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 theta_s(1),  theta_s(2),&
                 theta_tmp(1), theta_tmp(2), ALPHA(1,1),ALPHA(2,1))
@@ -906,7 +903,7 @@ CONTAINS
                 theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
 
             res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(:)*tmp
-        ELSEIF (MIN(theta_s(1), theta_tmp(1))>PI-HIGH_LATTITUDES) THEN
+        ELSEIF (IN_SOUTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 PI-theta_s(2),  PI-theta_s(1),&
                PI- theta_tmp(2), PI-theta_tmp(1), ALPHA(1,1),ALPHA(2,1))
@@ -937,6 +934,7 @@ CONTAINS
 #ifdef use_int_theta_theta
 #undef old_version
 #endif
+
     SUBROUTINE INTEGRATE_EJ_FOR_DOUBLE(FT, TABLE, Iphi, Itheta, INT_GRID, Nphi, Ntheta_s, Ntheta_r, Wr, &
          Q_delta_sin2_SR, Q_delta_sin2_RS, G_E_SYMM1, G_E_NSYMM1,   G_E_SYMM2, G_E_NSYMM2)  
 
@@ -1199,7 +1197,6 @@ CONTAINS
                             INT_NODES%WN_phi%Q_delta_sin(Jphi, Iphi_r, Nphi_rs),&
                             theta_r, Theta(Itheta_s), dtheta1, c_r1, CORR_FUNC_E(:, Jphi, 1))
 
-                        TMP=TMP+CORR_FUNC_E(S2O_E_TT:S2O_E_TP, Jphi,1)*W_phi(Jphi)*W_theta(Itheta_s)
 
                         CALL GET_CORRECTORS_FOR_E_LP_POLAR(&
                             INT_NODES%WN_phi%Q_delta_sin2(Jphi, Iphi_r, Nphi_rs),&
