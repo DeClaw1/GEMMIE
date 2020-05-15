@@ -841,6 +841,9 @@ CONTAINS
         IF (MAX(theta_s(2), theta_tmp(2))>=HIGH_LATTITUDES) THEN
             ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
         ENDIF
+        IF (MIN(theta_s(1), theta_tmp(1))>PI-HIGH_LATTITUDES) THEN
+            ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
+        ENDIF
 #define corr
         DO It=1, Ktheta
             DO Ip1=1,2
@@ -863,6 +866,11 @@ CONTAINS
                         DO I=1, FT(1)%Nrr
                             F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(I)*&
                                 &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),ALPHA(Ip2,Ip1))
+                        ENDDO
+                    ELSEIF (MIN(theta_s(1), theta_tmp(1))>PI-HIGH_LATTITUDES) THEN
+                        DO I=1, FT(1)%Nrr
+                            F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(I)*&
+                                &THETA_THETA_POLAR_CORR_FUNC(PI-ThetaNs(:,It), PI-ThetaNr(:,It),ALPHA(Ip2,Ip1))
                         ENDDO
                     ELSE
                         DO I=1, FT(1)%Nrr
@@ -896,6 +904,16 @@ CONTAINS
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 theta_s(1),  theta_s(2),&
                 theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
+
+            res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(:)*tmp
+        ELSEIF (MIN(theta_s(1), theta_tmp(1))>PI-HIGH_LATTITUDES) THEN
+            tmp=INTEGRATE_THETA_THETA_POLAR(&
+                PI-theta_s(2),  PI-theta_s(1),&
+               PI- theta_tmp(2), PI-theta_tmp(1), ALPHA(1,1),ALPHA(2,1))
+            res_r_symm(:, 1)=res_r_symm(:, 1)+FT(1)%CORR_MULT(:)*tmp
+            tmp=INTEGRATE_THETA_THETA_POLAR(&
+                PI-theta_s(2),  PI-theta_s(1),&
+               PI- theta_tmp(2), PI-theta_tmp(1), ALPHA(1,2),ALPHA(2,2))
 
             res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(:)*tmp
         ELSE
@@ -1077,6 +1095,15 @@ CONTAINS
                     phi_s, theta_s2, c_s2, c_r2, CORR_INTEGRAL_H(:,2))
             ENDIF
 
+            IF (CORR_TYPE==NEAR_NORTH_POLE_MATCH) THEN  
+                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r,&
+                    phi_s, theta_s, c_r1, CORR_INTEGRAL_E(:,1))
+
+                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r2,&
+                    phi_s, theta_s2,  c_r2, CORR_INTEGRAL_E(:,2))
+
+            ENDIF
+
             IF (CORR_TYPE==NEAR_NORTH_POLE) THEN  
                 CALL GET_INTEGRALS_FOR_E_LP_POLAR(&
                     INT_NODES%Wn_phi%SinGrid(:,Iphi_r, Nphi_rs),&
@@ -1087,6 +1114,7 @@ CONTAINS
                     INT_NODES%Wn_phi%SinGrid(:,Iphi_r, Nphi_rs),&
                     INT_NODES%Wn_phi%CosGrid(:,Iphi_r, Nphi_rs),&
                     theta_r2, theta_s2, c_r2,  CORR_INTEGRAL_E(:,2))
+
 
             ENDIF
 
@@ -1101,9 +1129,20 @@ CONTAINS
                     INT_NODES%Wn_phi%CosGrid(:,Iphi_r, Nphi_rs),&
                     PI-theta_r2, PI-theta_s2([2,1]), c_r2,  CORR_INTEGRAL_E(:,2))
 
-                CORR_INTEGRAL_E(S2O_E_TP,:)=-CORR_INTEGRAL_E(S2O_E_TP,:)
+               CORR_INTEGRAL_E(S2O_E_TP,:)=-CORR_INTEGRAL_E(S2O_E_TP,:)
                 CORR_INTEGRAL_E(S2O_E_PT,:)=-CORR_INTEGRAL_E(S2O_E_PT,:)
 
+            ENDIF
+
+            IF (CORR_TYPE==NEAR_SOUTH_POLE_MATCH) THEN  
+                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, PI-theta_r,&
+                    phi_s, PI-theta_s([2,1]), c_r1, CORR_INTEGRAL_E(:,1))
+
+                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, PI-theta_r2,&
+                    phi_s, PI-theta_s2([2,1]),  c_r2, CORR_INTEGRAL_E(:,2))
+
+               CORR_INTEGRAL_E(S2O_E_TP,:)=-CORR_INTEGRAL_E(S2O_E_TP,:)
+                CORR_INTEGRAL_E(S2O_E_PT,:)=-CORR_INTEGRAL_E(S2O_E_PT,:)
             ENDIF
 
             DO Itheta_s=1, Ktheta
@@ -1129,6 +1168,28 @@ CONTAINS
 
                         CALL GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r2, Phi(Jphi),&
                             Theta2(Itheta_s), c_s2, c_r2, c2_2, CORR_FUNC_H(:, Jphi, 2))
+                    ENDDO
+                ENDIF
+                IF (CORR_TYPE==NEAR_NORTH_POLE_MATCH) THEN  
+                    DO Jphi=1, Kphi
+                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, Phi(Jphi),&
+                            Theta(Itheta_s), c_s1, c_r1, c1, CORR_FUNC_E(:, Jphi, 1))
+
+                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r2, Phi(Jphi),&
+                            Theta2(Itheta_s), c_s2, c_r2, c2, CORR_FUNC_E(:, Jphi, 2))
+
+                    ENDDO
+                ENDIF
+                IF (CORR_TYPE==NEAR_SOUTH_POLE_MATCH) THEN  
+                    DO Jphi=1, Kphi
+                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, PI- theta_r, Phi(Jphi),&
+                            PI-Theta(Itheta_s), c_s1, c_r1, c1, CORR_FUNC_E(:, Jphi, 1))
+
+                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, PI - theta_r2, Phi(Jphi),&
+                            PI-Theta2(Itheta_s), c_s2, c_r2, c2, CORR_FUNC_E(:, Jphi, 2))
+
+                        CORR_FUNC_E(S2O_E_TP, Jphi,:)=-CORR_FUNC_E(S2O_E_TP, Jphi,:)
+                        CORR_FUNC_E(S2O_E_PT, Jphi,:)=-CORR_FUNC_E(S2O_E_PT, Jphi,:)
                     ENDDO
                 ENDIF
                 IF (CORR_TYPE==NEAR_NORTH_POLE) THEN  
@@ -1225,10 +1286,10 @@ CONTAINS
                 ENDDO
             ENDDO
 
-            IF (CORR_TYPE==NEAR_NORTH_POLE) THEN  
-             !   PRINT*, Iphi_r, Itheta_r, Nphi_rs, Ntheta_r, Ntheta_s, &
-             !       CORR_INTEGRAL_E(S2O_E_TT:S2O_E_TP,1)/TMP 
+            IF (CORR_TYPE==SHORT_CARTESIAN_DIST) THEN  
+
             ENDIF
+
             DO Ir=1, FT(IE_LP)%Nrr
                 G_E_SYMM1(Ir, PR_A2A_TT)=G_E_SYMM1(Ir, PR_A2A_TT)+&
                     FT(IE_LP)%CORR_MULT(Ir)* CORR_INTEGRAL_E(S2O_E_TT,1)*Wr(1)
@@ -1335,7 +1396,9 @@ CONTAINS
         REAL(DP) :: c_s, c_r, c, c2
         INTEGER :: Jphi, Jtheta
 
-        IF (CORR_TYPE==MATCH_DIST) THEN
+        IF (CORR_TYPE==MATCH_DIST .OR. & 
+             CORR_TYPE==NEAR_NORTH_POLE_MATCH .OR. &
+                CORR_TYPE==NEAR_SOUTH_POLE_MATCH ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
         ELSE
@@ -1369,9 +1432,31 @@ CONTAINS
                 ENDDO
             ENDDO
 
-            CALL GET_INTEGRALS_FOR_E_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
             CALL GET_INTEGRALS_FOR_E_LP_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
+            CALL GET_INTEGRALS_FOR_E_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
             CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_H)
+        ELSEIF (CORR_TYPE==NEAR_NORTH_POLE_MATCH) THEN
+            DO Jphi=1, Kphi
+                DO Jtheta=1, Ktheta
+                    CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, Phi(Jtheta, Jphi),&
+                        Theta(Jtheta, Jphi), c_s, c_r, c, CORR_FUNC_E(:, Jtheta, Jphi))
+                ENDDO
+            ENDDO
+
+            CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, phi_s, theta_s,  c_r, CORR_INTEGRAL_E)
+        ELSEIF (CORR_TYPE==NEAR_SOUTH_POLE_MATCH) THEN
+            DO Jphi=1, Kphi
+                DO Jtheta=1, Ktheta
+                    CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, PI- theta_r, Phi(Jtheta, Jphi),&
+                      PI-  Theta(Jtheta, Jphi), c_s, c_r, c, CORR_FUNC_E(:, Jtheta, Jphi))
+                    CORR_FUNC_E(S2O_E_TP, Jtheta, Jphi)=-CORR_FUNC_E(S2O_E_TP, Jtheta,Jphi)
+                    CORR_FUNC_E(S2O_E_PT, Jtheta, Jphi)=-CORR_FUNC_E(S2O_E_PT, Jtheta,Jphi)
+                ENDDO
+            ENDDO
+            CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, PI- theta_r,&
+                phi_s, PI-theta_s([2,1]),  c_r, CORR_INTEGRAL_E)
+            CORR_INTEGRAL_E(S2O_E_TP)=-CORR_INTEGRAL_E(S2O_E_TP)
+            CORR_INTEGRAL_E(S2O_E_PT)=-CORR_INTEGRAL_E(S2O_E_PT)
         ELSE
             sin_dphi=SIN(phi_r-phi_s)
             cos_dphi=COS(phi_r-phi_s)
@@ -1476,6 +1561,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+
 
         DO Ir=1, Nr
             G_E(Ir, S2O_E_TT)=G_E(Ir, S2O_E_TT)+FT(RC_E_LP)%CORR_MULT(Ir)*CORR_INTEGRAL_E(S2O_E_TT)

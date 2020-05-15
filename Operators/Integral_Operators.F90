@@ -194,17 +194,21 @@ CONTAINS
         ALLOCATE(IE_OP%INT_GRID_LAT2(N_q))
 
         DO I=1, N_q
+            !IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
+            !    &(Domain%dphi,Nphi, cpt%Nr(I), cpt%Nr(I))
+            !IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
+            !    &(Domain%thetas, cpt%Ns(I),cpt%Ns(I))
             IE_OP%INT_GRID_LAT(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
-                &(Domain%dphi,Nphi, cpt%Nr(I), cpt%Nr(I))
+                &(Domain%dphi,Nphi, cpt%Ns(I), cpt%Nr(I))
             IE_OP%INT_GRID_LAT(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
-                &(Domain%thetas, cpt%Ns(I),cpt%Ns(I))
+                &(Domain%thetas, cpt%Ns(I),cpt%Nr(I))
         ENDDO
 
         DO I=1, N_q
             IE_OP%INT_GRID_LAT2(I)%WN_phi=PREPARE_PHI_WEIGHTS_NODES&
-                &(Domain%dphi,Nphi, cpt%Ns(I), cpt%Nr(I))
+                &(Domain%dphi,Nphi, cpt%Ns(I), cpt%Ns(I))
             IE_OP%INT_GRID_LAT2(I)%WN_theta=PREPARE_THETA_WEIGHTS_NODES&
-                &(Domain%thetas, cpt%Ns(I),cpt%Nr(I))
+                &(Domain%thetas, cpt%Ns(I),cpt%Ns(I))
         ENDDO
          
         CALL  CHECK_MEM(IE_OP%mpi)

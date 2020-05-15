@@ -115,7 +115,7 @@ PROGRAM GEMMIE
         CALL CALCULATE_S2O(freqs(I), S2O_OP, cpt(1)%use_opt_cond, siga)
 
         !    CALL TEST_GEMMIE_S2O(S2O_OP)
-!#define dump_tensor
+#define dump_tensor
 
 #ifdef dump_tensor
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA.bin")
@@ -145,7 +145,7 @@ PROGRAM GEMMIE
 
         CALL CALCULATE_A2A(freqs(I), A2A_OP, cpt(1)%use_opt_cond, siga)
 
-!#define dump_tensor
+#define dump_tensor
 
 #ifdef dump_tensor
 

@@ -95,8 +95,10 @@ CONTAINS
         CALL FFT_CURRENTS_FORWARD(S2O_OP%IE_OP , currents, currents_fft_1)
 
         fields_fft_2=C_ZERO
-
+        E_out=C_ZERO
+!#define testing
         ASSOCIATE(Nphi_loc=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
+#ifndef testing
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
 
                 CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_THETA, Iphi,  &
@@ -108,8 +110,10 @@ CONTAINS
 
                 CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_PHI, Iphi,  &
                     currents_fft_1,  fields_fft_2)
+
                 CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_PHI, E_PHI, Iphi,  &
                     currents_fft_1,  fields_fft_2)
+
                 CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_PHI, Iphi,  &
                     currents_fft_1,  fields_fft_2)
 
@@ -120,8 +124,50 @@ CONTAINS
                 CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_R, E_R, Iphi,  &
                     currents_fft_1,  fields_fft_2)
             ENDDO
+#endif
+#ifdef testing
+#define all
+
+#if defined(cross) || defined (all)
+            DO Iphi=Nphi_loc(1), Nphi_loc(2)
+                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_THETA, E_PHI, Iphi,  &
+                    currents_fft_1,  fields_fft_2)
+            ENDDO
+#endif
+
+#ifdef cross
+           IF (S2O_OP%IE_OP%mpi%master) CALL DUMP_ARRAY_COMPLEX(SHAPE(fields_fft_2),fields_fft_2, "cross_p.bin")
+#endif
+
+#if defined(inline) || defined (all)
+            DO Iphi=Nphi_loc(1), Nphi_loc(2)
+
+                CALL APPLY_TENSOR_CMP_FOR_E (S2O_OP,   E_PHI, E_PHI, Iphi,  &
+                    currents_fft_1,  fields_fft_2)
+            ENDDO
+#endif
+
+#ifdef inline
+                    IF (S2O_OP%IE_OP%mpi%master)     CALL DUMP_ARRAY_COMPLEX(SHAPE(fields_fft_2),fields_fft_2, "inline_p.bin")
+#endif
+
+#ifdef all
+             IF (S2O_OP%IE_OP%mpi%master)           CALL DUMP_ARRAY_COMPLEX(SHAPE(fields_fft_2),fields_fft_2, "all_p.bin")
+#endif
+#endif
         ENDASSOCIATE
         CALL FFT_FIELDS_BACKWARD(S2O_OP, fields_fft_2, E_out)
+#ifdef testing
+#ifdef cross
+        IF (S2O_OP%IE_OP%mpi%master) CALL DUMP_ARRAY_COMPLEX(SHAPE(E_out),E_out, "E_out_cross_p.bin")
+#endif
+#ifdef inline
+        IF (S2O_OP%IE_OP%mpi%master) CALL DUMP_ARRAY_COMPLEX(SHAPE(E_out),E_out, "E_out_inline_p.bin")
+#endif
+#ifdef all
+        IF (S2O_OP%IE_OP%mpi%master) CALL DUMP_ARRAY_COMPLEX(SHAPE(E_out),E_out, "E_out_all_p.bin")
+#endif
+#endif
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out, APPLY_TO_CURRENT)

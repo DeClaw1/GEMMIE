@@ -189,7 +189,7 @@ CONTAINS
             CALL LOGGER("INTEGRATION IS DONE")
 
             CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
-!#define gather_tensor
+#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif
@@ -320,7 +320,6 @@ CONTAINS
                     Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))  
             ENDIF
             CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
-
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
                 CHUNKS_N: DO WHILE (K_chunk>0) 
@@ -330,15 +329,17 @@ CONTAINS
                     DO KK=1, L_chunk
                         CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                             Itheta_r, I2, J)
+                        IF (J /= Ikind) THEN
+                            PRINT*, J, Ikind, K_chunk
+                            STOP
+                        ENDIF
                         Ns1=INT_GRID(J)%WN_theta%Ng_s
                         Nr1=INT_GRID(J)%WN_phi%Ng_r
                         tensor_elems(:, KK) = INTEGRATE_G_COMPONENTS_SINGLE(&
                             &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
                             &GRID%thetas_obs(Itheta_r),&
-                            &Ns1, Ikind)!Nr1,&
-                        !    Itheta_s-1, Itheta_r-1,&
-                        !    INT_GRID(J)%WN_phi,INT_GRID(J)%WN_theta, I_kind)
+                            &Ns1, Ikind)
                         
                     ENDDO
                     CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &

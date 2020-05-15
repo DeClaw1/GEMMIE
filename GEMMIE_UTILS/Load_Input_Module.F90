@@ -192,6 +192,7 @@ CONTAINS
                 DO I=1,Anomaly%Ntheta
                     Anomaly%thetas(I)=Anomaly%thetas(I-1)+dtheta
                 ENDDO
+                Anomaly%thetas(Anomaly%Ntheta)=PI
             ELSEIF (Anomaly%Ntheta==SIZE(thetas)-1) THEN
                 Anomaly%thetas=thetas
             ELSE 

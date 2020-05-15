@@ -58,6 +58,7 @@ CONTAINS
         COMPLEX(DP) :: RES ( 5*((Nr*(Nr+1))/2)+4*Nr**2 )
 
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
+        REAL(DP) :: HL
         INTEGER, PARAMETER :: N_FAR=5
         INTEGER :: NN, CORR_TYPE
         ASSOCIATE(Ng_s=>INT_GRID%WN_theta%Ng_s, Ng_r=>INT_GRID%WN_phi%Ng_r,&
@@ -65,17 +66,25 @@ CONTAINS
                 theta_s=>GRID_LAT%thetas(Ntheta_s-1:Ntheta_s),&
                 theta_r=>GRID_LAT%thetas(Ntheta_r-1:Ntheta_r)&
                 )
-
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
             CORR_TYPE=LONG_SPHERICAL_DIST
             IF (NN==0) THEN
-                G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
-                    &Ng_s, Ng_r, Ntheta_s,  INT_GRID%WN_theta)
-                G_2=G_1
+!                G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
+!                    &Ng_s, Ng_r, Ntheta_s,  INT_GRID%WN_theta)
+!                G_2=G_1
+                CORR_TYPE=SHORT_CARTESIAN_DIST
+                IF (theta_s(2) <HIGH_LATTITUDES_MATCH .AND. theta_r(2) <HIGH_LATTITUDES_MATCH) THEN
+                    CORR_TYPE=NEAR_NORTH_POLE_MATCH
+                ELSEIF (theta_s(1) >PI-HIGH_LATTITUDES_MATCH .AND. theta_r(1)>PI-HIGH_LATTITUDES_MATCH) THEN
+                    CORR_TYPE=NEAR_SOUTH_POLE_MATCH
+                ENDIF
+                CALL  INTEGRATE_DOUBLE_NOT_FAR_FROM_SINGULARITY(CORR_TYPE, NR, TF, TABLE,&
+                    &GRID_LAT, INT_GRID, Nphi, &
+                    &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2) 
                 CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
                 RETURN
             ENDIF
-            IF (Ikind<3) THEN
+            IF (Ikind<3 .OR. NN <2) THEN
                 IF (theta_s(2) <HIGH_LATTITUDES .AND. theta_r(2) <HIGH_LATTITUDES) THEN
                     CORR_TYPE=NEAR_NORTH_POLE
                 ELSEIF (theta_s(1) >PI-HIGH_LATTITUDES .AND. theta_r(1)>PI-HIGH_LATTITUDES) THEN
@@ -214,7 +223,6 @@ CONTAINS
             & Ntheta_s, Ntheta_r, Q_delta_sin, Q_delta_sin2_SR)
         CALL GET_DTHETA_SINES_AT_NODES(INT_GRID%WN_THETA,  H_SIN_DTHETA,&
             & Ntheta_r, Ntheta_s, Q_delta_sin, Q_delta_sin2_RS)
-
         ASSOCIATE(Ng_r=>INT_GRID%Wn_theta%Ng_r, Ng_s=>INT_GRID%Wn_theta%Ng_s, &
                 WN_phi=>INT_GRID%WN_phi, WN_theta=>INT_GRID%WN_theta )
             DO Itheta=1,Ng_r
@@ -715,10 +723,15 @@ CONTAINS
         CORR_TYPE=LONG_SPHERICAL_DIST
         IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
             CORR_TYPE=MATCH_DIST
-        ELSEIF(Ikind < 3) THEN 
-            IF (theta_s(2) <HIGH_LATTITUDES .AND. theta_r <HIGH_LATTITUDES) THEN
+            IF (theta_s(1) <HIGH_LATTITUDES_MATCH .AND. theta_r <=HIGH_LATTITUDES_MATCH) THEN
+                CORR_TYPE=NEAR_NORTH_POLE_MATCH
+            ELSEIF (theta_s(2) >PI-HIGH_LATTITUDES_MATCH.AND. theta_r>PI-HIGH_LATTITUDES_MATCH) THEN
+                CORR_TYPE=NEAR_SOUTH_POLE_MATCH
+            ENDIF
+        ELSEIF(Ikind < 3 .OR. q < 3) THEN 
+            IF (theta_s(1) <HIGH_LATTITUDES .AND. theta_r <=HIGH_LATTITUDES) THEN
                 CORR_TYPE=NEAR_NORTH_POLE
-            ELSEIF (theta_s(1) >PI-HIGH_LATTITUDES .AND. theta_r>PI-HIGH_LATTITUDES) THEN
+            ELSEIF (theta_s(2) >PI-HIGH_LATTITUDES .AND. theta_r>PI-HIGH_LATTITUDES) THEN
                 CORR_TYPE=NEAR_SOUTH_POLE
             ELSEIF (q<3) THEN
                 CORR_TYPE=SHORT_CARTESIAN_DIST

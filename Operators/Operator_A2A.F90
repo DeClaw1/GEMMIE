@@ -163,7 +163,7 @@ ENDSUBROUTINE
             CALL LOGGER("INTEGRATION IS DONE")
             CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
 
-!#define gather_g
+#define gather_g
 
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
@@ -430,8 +430,8 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: Ir1, Ir2, It1, It2
         REAL(DP)::RES
-        RES=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_r(Ir2)*&
-            A2A_OP%sq_v_lat(It1)*A2A_OP%sq_v_lat(It2)
+        RES=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_lat(It1)*&
+            A2A_OP%sq_v_r(Ir2)*A2A_OP%sq_v_lat(It2)
         RES=RES**2
     ENDFUNCTION
 
