@@ -838,7 +838,7 @@ CONTAINS
             Q_delta_sin2=Q_delta_sin21
         ENDIF
 
-        IF (.NOT. IN_POLAR_AREA2(theta_s, theta_tmp)) THEN
+        IF (.NOT. IN_POLAR_AREA(theta_s, theta_tmp)) THEN
             ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
         ENDIF
 #define corr
@@ -859,12 +859,12 @@ CONTAINS
                     F(:, :, Ip2, Ip1,1)=&
                         &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), a(:,Ip2,Ip1), FT(1))
 #ifdef corr
-                    IF (IN_NORTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
+                    IF (IN_NORTH_POLAR_AREA(theta_s, theta_tmp)) THEN
                         DO I=1, FT(1)%Nrr
                             F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(I)*&
                                 &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),ALPHA(Ip2,Ip1))
                         ENDDO
-                    ELSEIF (IN_SOUTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
+                    ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_tmp)) THEN
                         DO I=1, FT(1)%Nrr
                             F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(I)*&
                                 &THETA_THETA_POLAR_CORR_FUNC(PI-ThetaNs(:,It), PI-ThetaNr(:,It),ALPHA(Ip2,Ip1))
@@ -893,7 +893,7 @@ CONTAINS
         ENDDO
 
 #ifdef corr            
-        IF (IN_NORTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
+        IF (IN_NORTH_POLAR_AREA(theta_s, theta_tmp)) THEN
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 theta_s(1),  theta_s(2),&
                 theta_tmp(1), theta_tmp(2), ALPHA(1,1),ALPHA(2,1))
@@ -903,7 +903,7 @@ CONTAINS
                 theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
 
             res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(:)*tmp
-        ELSEIF (IN_SOUTH_POLAR_AREA2(theta_s, theta_tmp)) THEN
+        ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_tmp)) THEN
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 PI-theta_s(2),  PI-theta_s(1),&
                PI- theta_tmp(2), PI-theta_tmp(1), ALPHA(1,1),ALPHA(2,1))

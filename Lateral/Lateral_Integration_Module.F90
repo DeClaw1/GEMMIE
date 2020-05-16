@@ -76,9 +76,9 @@ CONTAINS
                 G_2=G_1
 #else
                 CORR_TYPE=SHORT_CARTESIAN_DIST
-                IF (theta_s(2) <HIGH_LATTITUDES_MATCH .AND. theta_r(2) <HIGH_LATTITUDES_MATCH) THEN
+                IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_NORTH_POLE_MATCH
-                ELSEIF (theta_s(1) >PI-HIGH_LATTITUDES_MATCH .AND. theta_r(1)>PI-HIGH_LATTITUDES_MATCH) THEN
+                ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_SOUTH_POLE_MATCH
                 ENDIF
                 CALL  INTEGRATE_DOUBLE_NOT_FAR_FROM_SINGULARITY(CORR_TYPE, NR, TF, TABLE,&
@@ -89,9 +89,9 @@ CONTAINS
                 RETURN
             ENDIF
             IF (Ikind<3 .OR. NN <2) THEN
-                IF (theta_s(2) <HIGH_LATTITUDES .AND. theta_r(2) <HIGH_LATTITUDES) THEN
+                IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_NORTH_POLE
-                ELSEIF (theta_s(1) >PI-HIGH_LATTITUDES .AND. theta_r(1)>PI-HIGH_LATTITUDES) THEN
+                ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_SOUTH_POLE
                 ELSEIF (NN<2) THEN
                     CORR_TYPE=SHORT_CARTESIAN_DIST
@@ -727,17 +727,17 @@ CONTAINS
         CORR_TYPE=LONG_SPHERICAL_DIST
         IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
             CORR_TYPE=MATCH_DIST
-            IF (theta_s(1) <HIGH_LATTITUDES_MATCH .AND. theta_r <=HIGH_LATTITUDES_MATCH) THEN
+            IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                 CORR_TYPE=NEAR_NORTH_POLE_MATCH
-            ELSEIF (theta_s(2) >PI-HIGH_LATTITUDES_MATCH .AND. theta_r>PI-HIGH_LATTITUDES_MATCH) THEN
+            ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
                 CORR_TYPE=NEAR_SOUTH_POLE_MATCH
             ENDIF
-        ELSEIF(Ikind < 3 .OR. q < 3) THEN 
-            IF (theta_s(1) <HIGH_LATTITUDES .AND. theta_r <=HIGH_LATTITUDES) THEN
+        ELSEIF(Ikind < 3 .OR. q < 2) THEN 
+            IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                 CORR_TYPE=NEAR_NORTH_POLE
-            ELSEIF (theta_s(2) >PI-HIGH_LATTITUDES .AND. theta_r>PI-HIGH_LATTITUDES) THEN
+            ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
                 CORR_TYPE=NEAR_SOUTH_POLE
-            ELSEIF (q<3) THEN
+            ELSEIF (q<2) THEN
                 CORR_TYPE=SHORT_CARTESIAN_DIST
             ENDIF
         ENDIF
