@@ -45,9 +45,11 @@ MODULE  CALCULATE_BY_TABLE
 
 
 
-    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH
+!    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TT_PP
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS
-    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA
+    !PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TT_PP
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS
 
     PUBLIC :: INTEGRATE_ALONG_PHI_THETA_FUNCTION
@@ -421,6 +423,82 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, &
+            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        REAL(DP) , INTENT(IN) :: Q_delta_sin2(:, :)
+        REAL(DP) , INTENT(IN) :: Q_delta_sin(:, :)
+        REAL(DP),INTENT(IN)::sin_delta_phi(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
+        INTEGER,INTENT(IN):: I_src, I_recv
+        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+
+
+        REAL(DP) ::  W(Ktheta,Ktheta)
+        REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+        REAL(DP)::a(Ktheta), c(Ktheta,2)
+        REAL(DP)::der_corr(Ktheta)
+        COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It, I
+
+        res_r_symm=C_ZERO
+
+        DO It=1, WN_theta%Ng_s
+            W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
+            Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
+            Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
+            Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(:,I_src)
+            Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(:,I_recv)
+        ENDDO
+
+        DO It=1, Ktheta
+
+            a= Q_delta_sin2(:,It)+&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            a=SQRT(a)
+
+            der_corr=Q_delta_sin(:,It)/R_TWO+&
+                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+
+
+            c(:,1)= - der_corr*TrigMult(:,It,1)*R_TWO
+            c(:,2)= - der_corr*TrigMult(:,It,2)*R_TWO
+
+
+            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+
+
+            F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
+
+            DO I=1, FT(IE_LP)%Nrr
+                res_r_symm(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
+                    +res_r_symm(I, IE_LP)
+            ENDDO
+
+
+            F(:, 1:FT(IE_LT)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
+
+            DO I=1, FT(IE_LT)%Nrr
+                res_r_symm(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
+                    +res_r_symm(I, IE_LT)
+            ENDDO
+
+
+        ENDDO
+
+    ENDSUBROUTINE
+
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(FT, TABLE, sin_delta_phi, &
             Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm, res_r_nsym) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
@@ -598,6 +676,81 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, theta_s,&
+            Ktheta, WN_theta, TrigMult,  I_src, res_r_symm) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
+        INTEGER,INTENT(IN):: I_src
+        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+
+        REAL(DP) :: W(Ktheta,Ktheta)
+        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
+        REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+        REAL(DP)::a(Ktheta), c(Ktheta,2)
+        REAL(DP)::der_corr(Ktheta)
+        COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It, I
+        REAL(DP)::theta_tmp(2) 
+
+        res_r_symm=C_ZERO
+
+        theta_tmp=theta_s
+        W=WN_theta%W_match(:,:,I_src)
+        Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
+        Q_delta_sin=WN_theta%M_delta_sin(:,:,I_src)
+        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
+        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
+        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(:,:,I_src)
+        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(:,:,I_src)
+
+        DO It=1, Ktheta
+
+            a= Q_delta_sin2(:,It)+&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            a=SQRT(a)
+
+            der_corr=Q_delta_sin(:,It)/R_TWO+&
+                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+
+            c(:,1) = - der_corr*TrigMult(:,It,1)*R_TWO
+            c(:,2) = - der_corr*TrigMult(:,It,2)*R_TWO
+
+
+            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+
+            F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
+
+            DO I=1, FT(IE_LP)%Nrr
+                res_r_symm(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
+                    +res_r_symm(I, IE_LP)
+            ENDDO
+
+            F(:, 1:FT(IE_LT)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
+
+            DO I=1, FT(IE_LT)%Nrr
+                res_r_symm(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
+                    +res_r_symm(I, IE_LT)
+            ENDDO
+
+
+
+        ENDDO
+    ENDSUBROUTINE
+
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_THETA(FT, TABLE, sin_delta_phi, theta_s,&
             Ktheta, WN_theta, TrigMult,  I_src, res_r_symm, res_r_nsym) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
@@ -1090,12 +1243,6 @@ CONTAINS
 
                 CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r2,&
                     phi_s, theta_s2, c_s2, c_r2, CORR_INTEGRAL_H(:,2))
-            ELSEIF (CORR_TYPE==NEAR_NORTH_POLE_MATCH) THEN  
-                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r,&
-                    phi_s, theta_s, c_r1, CORR_INTEGRAL_E(:,1))
-
-                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r2,&
-                    phi_s, theta_s2,  c_r2, CORR_INTEGRAL_E(:,2))
 
             ELSEIF(CORR_TYPE==NEAR_NORTH_POLE) THEN  
                 CALL GET_INTEGRALS_FOR_E_LP_POLAR(&
@@ -1123,15 +1270,6 @@ CONTAINS
                CORR_INTEGRAL_E(S2O_E_TP,:)=-CORR_INTEGRAL_E(S2O_E_TP,:)
                 CORR_INTEGRAL_E(S2O_E_PT,:)=-CORR_INTEGRAL_E(S2O_E_PT,:)
 
-            ELSEIF (CORR_TYPE==NEAR_SOUTH_POLE_MATCH) THEN  
-                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, PI-theta_r,&
-                    phi_s, PI-theta_s([2,1]), c_r1, CORR_INTEGRAL_E(:,1))
-
-                CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, PI-theta_r2,&
-                    phi_s, PI-theta_s2([2,1]),  c_r2, CORR_INTEGRAL_E(:,2))
-
-               CORR_INTEGRAL_E(S2O_E_TP,:)=-CORR_INTEGRAL_E(S2O_E_TP,:)
-                CORR_INTEGRAL_E(S2O_E_PT,:)=-CORR_INTEGRAL_E(S2O_E_PT,:)
             ENDIF
 
             DO Itheta_s=1, Ktheta
@@ -1148,7 +1286,6 @@ CONTAINS
                         CALL GET_CORRECTORS_FOR_E_LP_MATCH(phi_r, theta_r, Phi(Jphi),&
                             Theta(Itheta_s), c_s1, c_r1, c1, CORR_FUNC_E(:, Jphi, 1))
 
-                        TMP=TMP+CORR_FUNC_E(:, Jphi, 1)*W_theta(Itheta_s)*W_phi(Jphi)
 
                         CALL GET_CORRECTORS_FOR_E_LP_MATCH(phi_r, theta_r2, Phi(Jphi),&
                             Theta2(Itheta_s), c_s2, c_r2, c2, CORR_FUNC_E(:, Jphi, 2))
@@ -1159,26 +1296,6 @@ CONTAINS
 
                         CALL GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r2, Phi(Jphi),&
                             Theta2(Itheta_s), c_s2, c_r2, c2_2, CORR_FUNC_H(:, Jphi, 2))
-                    ENDDO
-                ELSEIF (CORR_TYPE==NEAR_NORTH_POLE_MATCH) THEN  
-                    DO Jphi=1, Kphi
-                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, Phi(Jphi),&
-                            Theta(Itheta_s), c_s1, c_r1, c1, CORR_FUNC_E(:, Jphi, 1))
-
-                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r2, Phi(Jphi),&
-                            Theta2(Itheta_s), c_s2, c_r2, c2, CORR_FUNC_E(:, Jphi, 2))
-
-                    ENDDO
-                ELSEIF (CORR_TYPE==NEAR_SOUTH_POLE_MATCH) THEN  
-                    DO Jphi=1, Kphi
-                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, PI- theta_r, Phi(Jphi),&
-                            PI-Theta(Itheta_s), c_s1, c_r1, c1, CORR_FUNC_E(:, Jphi, 1))
-
-                        CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, PI - theta_r2, Phi(Jphi),&
-                            PI-Theta2(Itheta_s), c_s2, c_r2, c2, CORR_FUNC_E(:, Jphi, 2))
-
-                        CORR_FUNC_E(S2O_E_TP, Jphi,:)=-CORR_FUNC_E(S2O_E_TP, Jphi,:)
-                        CORR_FUNC_E(S2O_E_PT, Jphi,:)=-CORR_FUNC_E(S2O_E_PT, Jphi,:)
                     ENDDO
                 ELSEIF (CORR_TYPE==NEAR_NORTH_POLE) THEN  
                     DO Jphi=1, Kphi
@@ -1271,14 +1388,6 @@ CONTAINS
                 ENDDO
             ENDDO
 
-            IF (CORR_TYPE==SHORT_CARTESIAN_DIST) THEN  
-                IF (ABS(Ntheta_s-Ntheta_r)==1 .AND. (Ntheta_r==45 .OR. Ntheta_r==181-45)) THEN
-                   ! PRINT*, Ntheta_s, Ntheta_r, Iphi_r, Itheta_r, &
-                   !      CORR_INTEGRAL_E(S2O_E_PP,1),TMP(S2O_E_PP),&
-                   !      CORR_INTEGRAL_E(S2O_E_PP,1)/TMP(S2O_E_PP)-1
-                ENDIF
-              !  CORR_INTEGRAL_E(:,1)=CORR_INTEGRAL_E(:,1)-TMP
-            ENDIF
 
             DO Ir=1, FT(IE_LP)%Nrr
                 G_E_SYMM1(Ir, PR_A2A_TT)=G_E_SYMM1(Ir, PR_A2A_TT)+&
