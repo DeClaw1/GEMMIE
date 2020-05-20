@@ -223,67 +223,82 @@ CONTAINS
         DEALLOCATE(d)
     ENDFUNCTION
 
-
-    SUBROUTINE LOAD_FREQUENCIES_FROM_LIST(input_data,freqs)
+    SUBROUTINE LOAD_SOURCES_PARAMS(input_data, SRC_PRMS, OUT_PRMS)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        REAL(DP),INTENT(INOUT),ALLOCATABLE::freqs(:)
-        REAL(Double_P),ALLOCATABLE::tmp(:)
-        TYPE(FSON_VALUE), POINTER :: check
-        INTEGER:: Nfreq
-        IF (ALLOCATED(freqs)) DEALLOCATE(freqs)
-
-        CALL FSON_GET(input_data, "Frequencies",check)
-        IF (ASSOCIATED(check)) THEN
-            CALL FSON_GET(check, "",tmp)
-            Nfreq=SIZE(tmp)
-            ALLOCATE(freqs(Nfreq))
-            freqs=tmp
-            DEALLOCATE(tmp)
-            RETURN
-        ENDIF
-        CALL FSON_GET(input_data, "Periods",check)
-        IF (ASSOCIATED(check)) THEN
-            CALL FSON_GET(check, "",tmp)
-            Nfreq=SIZE(tmp)
-            ALLOCATE(freqs(Nfreq))
-            freqs=R_ONE/tmp
-            DEALLOCATE(tmp)
-            RETURN
-        ELSE
-            CALL LOGGER_ERROR("There are no frequency or period data in input!")
-            STOP 20
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_FREQUENCIES_FROM_SOURCES(freqs,input_data)
-        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        REAL(DP),INTENT(INOUT),ALLOCATABLE::freqs(:)
+        TYPE (SOURCE_PARAMS_TYPE), ALLOCATABLE, INTENT(INOUT) :: SRC_PRMS(:)
+        TYPE (OUTPUT_PARAMS_TYPE), ALLOCATABLE, INTENT(INOUT) :: OUT_PRMS(:)
         TYPE(FSON_VALUE), POINTER :: tmp
         TYPE(FSON_VALUE), POINTER :: check1,check2
-        REAL(Double_P)::f
-        INTEGER:: Nfreq,I
-        IF (ALLOCATED(freqs))    DEALLOCATE(freqs)
+
+        CHARACTER(len=:), ALLOCATABLE :: src_path
+        CHARACTER(len=:), ALLOCATABLE :: res_path
+
+
+        REAL(DP)::f
+        INTEGER:: Nfreq, I, str_len
+
+        CALL FSON_GET(input_data, "EM output", check1)
+        IF (ASSOCIATED(check1)) THEN
+            CALL GET_TRIMMED_STR(check1,"",res_path)
+        ELSE
+            ALLOCATE(CHARACTER(len=1)::res_path)
+            res_path="."
+        ENDIF
+
+        CALL FSON_GET(input_data, "Sources path", check1)
+        IF (ASSOCIATED(check1)) THEN
+            CALL GET_TRIMMED_STR(check1,"",src_path)
+        ELSE
+            ALLOCATE(CHARACTER(len=1)::src_path)
+            src_path="."
+        ENDIF
 
         CALL FSON_GET(input_data, "Sources",tmp)
         Nfreq=FSON_VALUE_COUNT(tmp)
-        ALLOCATE(freqs(Nfreq))
+        ALLOCATE(SRC_PRMS(Nfreq))
+        ALLOCATE(OUT_PRMS(Nfreq))
+
         DO I=1,Nfreq
             check1=>FSON_VALUE_GET(tmp, I)
             CALL FSON_GET(check1, "Frequency",check2)
             IF (ASSOCIATED(check2)) THEN
                 CALL FSON_GET(check2, "",f)
-                freqs(I)=f
-                CYCLE
+                SRC_PRMS(I)%freq=f
+            ELSE
+                CALL FSON_GET(check1, "Period",check2)
+                IF (ASSOCIATED(check2)) THEN
+                    CALL FSON_GET(check2, "",f)
+                    SRC_PRMS(I)%freq=R_ONE/f
+                ELSE
+                    CALL LOGGER_ERROR("Something wrong with frequencies")
+                    CALL FINALIZE_GEMMIE()
+                    STOP
+                ENDIF
             ENDIF
-            CALL FSON_GET(check1, "Period",check2)
-            IF (ASSOCIATED(check2)) THEN
-                CALL FSON_GET(check2, "",f)
-                freqs(I)=R_ONE/f
-                CYCLE
-            ENDIF
-            CALL LOGGER("Something wrong with frequencies")
-            STOP
+            CALL GET_TRIMMED_STR(check1, "Source type", SRC_PRMS(I)%src_type)
+
+            CALL GET_TRIMMED_STR(check1, "Source file", SRC_PRMS(I)%src_fname)
+            CALL GET_TRIMMED_STR(check1, "Results file", OUT_PRMS(I)%fn_template)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(src_path)):: SRC_PRMS(I)%src_path)
+            SRC_PRMS(I)%src_path =src_path
+            ALLOCATE(CHARACTER(len=LEN_TRIM(res_path)):: OUT_PRMS(I)%out_path)
+            OUT_PRMS(I)%out_path=res_path
         ENDDO
+        CALL MK_DIR(OUT_PRMS(1)%out_path)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_TRIMMED_STR(input_data,path, res)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER(len=*), INTENT(IN) :: path
+        CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: res
+        CHARACTER(len=DEFAULT_STRING_LEN) :: str
+        INTEGER:: N
+        IF (ALLOCATED(res)) DEALLOCATE(res)
+        CALL FSON_GET(input_data, path, str)
+        str=ADJUSTL(str)
+        N=LEN_TRIM(str)
+        ALLOCATE(CHARACTER(len=N)::res)
+        res=TRIM(str)
     ENDSUBROUTINE
 
     FUNCTION Load_FGMRES_Ctl(input_data, mpi) RESULT(fgmres_ctl)

@@ -3,8 +3,10 @@ MODULE  INTEGRATION_TRICKS
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     IMPLICIT NONE
-    REAL(DP), PARAMETER :: HIGH_LATTITUDES=PI/60_DP
-    REAL(DP), PARAMETER :: HIGH_LATTITUDES_CORR=HIGH_LATTITUDES*(R_ONE+1e-6_DP)
+    REAL(DP), PARAMETER :: HIGH_LATTITUDES=PI/30_DP
+    REAL(DP), PARAMETER :: HL_CORR=1e-6_DP
+    REAL(DP), PARAMETER :: HIGH_NORTH=HIGH_LATTITUDES+HL_CORR
+    REAL(DP), PARAMETER :: HIGH_SOUTH=PI-HIGH_NORTH
 !    REAL(DP), PARAMETER :: HIGH_LATTITUDES_MATCH=PI/60.0_DP
     INTEGER, PARAMETER  :: MATCH_DIST=0
     INTEGER, PARAMETER  :: SHORT_CARTESIAN_DIST=1
@@ -35,14 +37,14 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r(2)
         LOGICAL :: RES
-        RES=(MAX(theta_s(2), theta_r(2))<=HIGH_LATTITUDES_CORR) 
+        RES=(MAX(theta_s(2), theta_r(2))<=HIGH_NORTH) 
     ENDFUNCTION
 
     PURE FUNCTION IN_SOUTH_POLAR_AREA2(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r(2)
         LOGICAL :: RES
-        RES=(MIN(theta_s(1), theta_r(1))>=PI-HIGH_LATTITUDES_CORR) 
+        RES=(MIN(theta_s(1), theta_r(1))>=HIGH_SOUTH) 
     ENDFUNCTION
 
     PURE FUNCTION IN_POLAR_AREA2(theta_s, theta_r) RESULT(RES)
@@ -57,14 +59,14 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
-        RES=(MAX(theta_s(2), theta_r)<=HIGH_LATTITUDES_CORR) 
+        RES=(MAX(theta_s(2), theta_r)<=HIGH_NORTH) 
     ENDFUNCTION
 
     PURE FUNCTION IN_SOUTH_POLAR_AREA1(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
-        RES=(MIN(theta_s(1), theta_r)>=PI-HIGH_LATTITUDES_CORR) 
+        RES=(MIN(theta_s(1), theta_r)>=HIGH_SOUTH) 
     ENDFUNCTION
 
     PURE FUNCTION IN_POLAR_AREA1(theta_s, theta_r) RESULT(RES)
@@ -564,7 +566,7 @@ CONTAINS
         x3=(b*q) /(a1*c)
         x4=(b*q) /(a*c) 
 
-        RES(S2O_E_PP) =2.0_DP*c* SUM_ATAN4(x1,x2,x3,x4)
+        RES(S2O_E_PP) = 2.0_DP*c* SUM_ATAN4(x1,x2,x3,x4)
 
         RES(S2O_E_TT)=RES(S2O_E_TT)*c_s
         RES(S2O_E_PT)=RES(S2O_E_PT)*c_s/c_r

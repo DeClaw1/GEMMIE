@@ -39,9 +39,9 @@ CONTAINS
         CALL GET_SUM(TOTAL_USAGE, mpi%comm)
 
         WRITE (message,'(A, 1ES10.2E2, A)')  "Total physical memory usage:", TOTAL_USAGE*KB2GB, " GB"
-        CALL LOGGER_ERROR(TRIM(message)) 
+        !CALL LOGGER_ERROR(TRIM(message)) 
         WRITE (message,'(A, 1ES10.2E2, A)')  "Maximum physical memory usage at one node:", MAX_USAGE*KB2GB, " GB"
-        CALL LOGGER_ERROR(TRIM(message)) 
+        !CALL LOGGER_ERROR(TRIM(message)) 
 #endif
     END SUBROUTINE
 

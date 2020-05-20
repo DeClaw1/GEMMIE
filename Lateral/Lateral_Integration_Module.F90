@@ -69,11 +69,24 @@ CONTAINS
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
             CORR_TYPE=LONG_SPHERICAL_DIST
 #define dint2
-            IF (NN==0) THEN
+            IF (NN<=1 ) THEN
 #ifdef dint2
-                G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
-                    &Ng_s, Ng_r, Ntheta_s,  INT_GRID%WN_theta)
-                G_2=G_1
+                IF (NN==0) THEN
+                    G_1=INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, TF, TABLE, dphi,theta_s,theta_r,&
+                        &Ng_s, Ng_r, Ntheta_s,  INT_GRID%WN_theta)
+                    G_2=G_1
+                ELSEIF (Nphi==0) THEN
+                    G_1 =INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
+                        &Ng_s,Ng_r,Ntheta_s, Ntheta_r, INT_GRID2%WN_phi, INT_GRID2%WN_theta, H_SIN_DTHETA)
+                    G_2 =INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
+                        &Ng_s,Ng_r,Ntheta_r, Ntheta_s, INT_GRID2%WN_phi, INT_GRID2%WN_theta, H_SIN_DTHETA)
+                ELSE
+                    G_1 =INTEGRATE_DOUBLE_THETA_MATCH(NR, TF, TABLE, Nphi,dphi,theta_s,&
+                        &Ng_s,Ng_r,Ntheta_s, INT_GRID2%WN_phi, INT_GRID2%WN_theta)
+                    G_2 =INTEGRATE_DOUBLE_THETA_MATCH(NR, TF, TABLE, Nphi,dphi,theta_s,&
+                        &Ng_s,Ng_r, Ntheta_s, INT_GRID2%WN_phi, INT_GRID2%WN_theta)
+
+                ENDIF
 #else
                 CORR_TYPE=SHORT_CARTESIAN_DIST
                 IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
@@ -93,7 +106,7 @@ CONTAINS
                     CORR_TYPE=NEAR_NORTH_POLE
                 ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_SOUTH_POLE
-                ELSEIF (NN<2) THEN
+                ELSEIF (NN<-1) THEN
                     CORR_TYPE=SHORT_CARTESIAN_DIST
                 ENDIF
             ENDIF
@@ -396,7 +409,7 @@ CONTAINS
 
 
     ENDFUNCTION
-
+#define old_version
     FUNCTION INTEGRATE_DOUBLE_THETA_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s,&
             &Ng_s, Ng_r, Itheta_rs, WN_phi, WN_theta) RESULT(RES)
         INTEGER, INTENT(IN) :: NR

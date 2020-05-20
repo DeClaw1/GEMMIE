@@ -48,7 +48,7 @@ MODULE LOGGER_MODULE
     PROCEDURE(LOGGER_SUBROUTINE), POINTER:: LOGGER_ERROR
 
     INTEGER,PARAMETER::LOGGER_MASTER=0
-    INTEGER::LOGGER_ME=0
+    INTEGER :: LOGGER_ME=0
 
     CHARACTER(LEN=:), ALLOCATABLE:: LOG_FILE
     CHARACTER(LEN=19):: START_TIME
@@ -94,44 +94,40 @@ MODULE LOGGER_MODULE
 CONTAINS
 
 
-#ifdef USE_MPI  
-    SUBROUTINE INITILIZE_LOGGER(start_msg, file_log,me,fname)
-        INTEGER,INTENT(IN)::me
-#else
-        SUBROUTINE INITILIZE_LOGGER(start_msg, file_log,fname)
-#endif
-            CHARACTER(len=*), INTENT(IN) :: start_msg
-            LOGICAL,INTENT(IN)::file_log
-            CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN),OPTIONAL:: fname
-#ifndef USE_MPI
-            INTEGER,PARAMETER::me=0
-#endif
-            INTEGER,DIMENSION(8) :: dt
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message
-            IF (file_log) THEN
-                LOGGER=>DOUBLE_LOGGER
-            ELSE
-                LOGGER=>NATIVE_LOGGER
-            ENDIF
-            LOGGER_ERROR=>ERROR_LOGGER
-            LOGGER_ME=me
-            IF (me==LOGGER_MASTER) THEN
-                CALL DATE_AND_TIME(VALUES=dt)
-                WRITE (START_TIME,'(I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I4.4)') dt(5:7),dt(3),dt(2),dt(1)
-                IF (file_log) THEN 
-                    IF (PRESENT(fname)) THEN
-                        LOG_FILE=fname//trim(START_TIME)//'.log'
-                        LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
-                    ELSE
-                        CALL MK_DIR("logs")
-                        LOG_FILE='logs/PGIEM2G_'//trim(START_TIME)//'.log'
-                        LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
-                    ENDIF
+    SUBROUTINE INITILIZE_LOGGER(start_msg, file_log, me,fname)
+        CHARACTER(len=*), INTENT(IN) :: start_msg
+        LOGICAL, INTENT(IN)::file_log
+        INTEGER, INTENT(IN), OPTIONAL ::me
+        CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN),OPTIONAL:: fname
+        INTEGER,DIMENSION(8) :: dt
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message
+        INTEGER :: me0
+        IF (file_log) THEN
+            LOGGER=>DOUBLE_LOGGER
+        ELSE
+            LOGGER=>NATIVE_LOGGER
+        ENDIF
+        LOGGER_ERROR=>ERROR_LOGGER
+        me0=0
+        IF (PRESENT(me)) me0=me
+        LOGGER_ME=me0
+        IF (me0==LOGGER_MASTER) THEN
+            CALL DATE_AND_TIME(VALUES=dt)
+            WRITE (START_TIME,'(I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I4.4)') dt(5:7),dt(3),dt(2),dt(1)
+            IF (file_log) THEN 
+                IF (PRESENT(fname)) THEN
+                    LOG_FILE=fname//trim(START_TIME)//'.log'
+                    LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
+                ELSE
+                    CALL MK_DIR("logs")
+                    LOG_FILE='logs/PGIEM2G_'//trim(START_TIME)//'.log'
+                    LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
                 ENDIF
-                WRITE (message,'(I2.2," : ",I2.2," : ",I2.2,"  (",I2.2,".",I2.2,".",I4.4,")")') dt(5:7),dt(3),dt(2),dt(1)
-                CALL LOGGER(start_msg//trim(message))
             ENDIF
-        ENDSUBROUTINE
+            WRITE (message,'(I2.2," : ",I2.2," : ",I2.2,"  (",I2.2,".",I2.2,".",I4.4,")")') dt(5:7),dt(3),dt(2),dt(1)
+            CALL LOGGER(start_msg//trim(message))
+        ENDIF
+    ENDSUBROUTINE
 
         SUBROUTINE DOUBLE_LOGGER(MESSAGE)
             CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
