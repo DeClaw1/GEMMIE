@@ -106,7 +106,7 @@ PROGRAM GEMMIE
 #endif
 
 !#define test_RC
-#define test_A2A
+!#define test_A2A
     DO I=1, SIZE(SRC_PRMS)
 #ifndef test_A2A
         CALL  CHECK_MEM(mpi)

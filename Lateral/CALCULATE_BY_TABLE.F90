@@ -1495,9 +1495,7 @@ CONTAINS
         REAL(DP) :: c_s, c_r, c, c2
         INTEGER :: Jphi, Jtheta
 
-        IF (CORR_TYPE==MATCH_DIST .OR. & 
-             CORR_TYPE==NEAR_NORTH_POLE_MATCH .OR. &
-                CORR_TYPE==NEAR_SOUTH_POLE_MATCH ) THEN
+        IF (CORR_TYPE==MATCH_DIST ) THEN 
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
         ELSE
@@ -1505,6 +1503,7 @@ CONTAINS
                 &phi_s(1),phi_s(2),&
                 &theta_s(1),theta_s(2),Phi,Theta,W)
         ENDIF
+
         G_E=C_ZERO
         G_H=C_ZERO
         Nr=FT(RC_E_LP)%Nrr
@@ -1534,28 +1533,6 @@ CONTAINS
             CALL GET_INTEGRALS_FOR_E_LP_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
             CALL GET_INTEGRALS_FOR_E_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
             CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_H)
-        ELSEIF (CORR_TYPE==NEAR_NORTH_POLE_MATCH) THEN
-            DO Jphi=1, Kphi
-                DO Jtheta=1, Ktheta
-                    CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, Phi(Jtheta, Jphi),&
-                        Theta(Jtheta, Jphi), c_s, c_r, c, CORR_FUNC_E(:, Jtheta, Jphi))
-                ENDDO
-            ENDDO
-
-            CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, phi_s, theta_s,  c_r, CORR_INTEGRAL_E)
-        ELSEIF (CORR_TYPE==NEAR_SOUTH_POLE_MATCH) THEN
-            DO Jphi=1, Kphi
-                DO Jtheta=1, Ktheta
-                    CALL GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, PI- theta_r, Phi(Jtheta, Jphi),&
-                      PI-  Theta(Jtheta, Jphi), c_s, c_r, c, CORR_FUNC_E(:, Jtheta, Jphi))
-                    CORR_FUNC_E(S2O_E_TP, Jtheta, Jphi)=-CORR_FUNC_E(S2O_E_TP, Jtheta,Jphi)
-                    CORR_FUNC_E(S2O_E_PT, Jtheta, Jphi)=-CORR_FUNC_E(S2O_E_PT, Jtheta,Jphi)
-                ENDDO
-            ENDDO
-            CALL GET_INTEGRALS_FOR_E_LP_POLAR_MATCH(phi_r, PI- theta_r,&
-                phi_s, PI-theta_s([2,1]),  c_r, CORR_INTEGRAL_E)
-            CORR_INTEGRAL_E(S2O_E_TP)=-CORR_INTEGRAL_E(S2O_E_TP)
-            CORR_INTEGRAL_E(S2O_E_PT)=-CORR_INTEGRAL_E(S2O_E_PT)
         ELSE
             sin_dphi=SIN(phi_r-phi_s)
             cos_dphi=COS(phi_r-phi_s)

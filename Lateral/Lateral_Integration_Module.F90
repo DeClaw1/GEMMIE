@@ -78,21 +78,25 @@ CONTAINS
                     G_2=G_1
                     CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
                     RETURN
-                ELSEIF (Nphi==0 .AND. .NOT. IN_POLAR_AREA(theta_s, theta_r) ) THEN
+                ELSEIF (Nphi==0) THEN 
                     Mtheta_s=MAX(Ntheta_s, Ntheta_r)
                     Mtheta_r=MIN(Ntheta_s, Ntheta_r)
                     G_3 = INTEGRATE_DOUBLE_SAME_PHI_ONLY_TT_PP(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
                         &Ng_s,Ng_r,Mtheta_s, Mtheta_r, INT_GRID2%WN_phi, INT_GRID2%WN_theta, H_SIN_DTHETA)
                     CORR_TYPE=LATERAL_TOUCH
 
-                ELSEIF ( .NOT. IN_POLAR_AREA(theta_s, theta_r)) THEN
+                ELSE
                     G_3 =INTEGRATE_DOUBLE_SAME_THETA_ONLY_TT_PP(NR, TF, TABLE, Nphi,dphi,theta_s,&
                         &Ng_s,Ng_r,Ntheta_s, INT_GRID2%WN_phi, INT_GRID2%WN_theta)
                     CORR_TYPE=LATERAL_TOUCH
                 ENDIF
+            ELSEIF  ( IS_THETA_MATCH_AT_POLE(Ntheta_s, Ntheta_r, INT_GRID2%WN_theta)) THEN
+                    G_3 =INTEGRATE_DOUBLE_SAME_THETA_ONLY_TT_PP(NR, TF, TABLE, Nphi,dphi,theta_s,&
+                        &Ng_s,Ng_r,Ntheta_s, INT_GRID2%WN_phi, INT_GRID2%WN_theta)
+                    CORR_TYPE=LATERAL_TOUCH
             ENDIF
 
-            IF (Ikind<3 ) THEN
+            IF (Ikind<3 .AND. CORR_TYPE/=LATERAL_TOUCH ) THEN
                 IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_NORTH_POLE
                 ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
@@ -126,6 +130,16 @@ CONTAINS
         ENDIF
 #endif
     ENDFUNCTION
+
+    FUNCTION IS_THETA_MATCH_AT_POLE(Ntheta_s, Ntheta_r, WN_theta) RESULT(RES)
+        INTEGER, INTENT(IN) :: Ntheta_s, Ntheta_r
+        TYPE(NODES_WEIGHTS_THETA_TYPE) ::WN_theta
+        LOGICAL :: RES
+        RES= WN_theta%G_Sin_Theta_s(Ntheta_s-1) <HL_CORR 
+        RES= RES .OR. WN_theta%G_Sin_Theta_s(Ntheta_s) <HL_CORR
+        RES= RES .AND. Ntheta_s==Ntheta_r
+    ENDFUNCTION
+
 
     SUBROUTINE INTEGRATE_DOUBLE_FAR_FROM_SINGULARITY(NR, TF, TABLE, Nphi, &
             &Ntheta_s, Ntheta_r, INT_GRID, H_SIN_DTHETA, G_1, G_2) 
@@ -641,15 +655,10 @@ CONTAINS
         CORR_TYPE=LONG_SPHERICAL_DIST
         IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
             CORR_TYPE=MATCH_DIST
-            IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
-                CORR_TYPE=NEAR_NORTH_POLE_MATCH
-            ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
-                CORR_TYPE=NEAR_SOUTH_POLE_MATCH
-            ENDIF
         ELSEIF(Ikind < 3 .OR. q < 2) THEN 
-            IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
+            IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) THEN
                 CORR_TYPE=NEAR_NORTH_POLE
-            ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
+            ELSEIF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) THEN
                 CORR_TYPE=NEAR_SOUTH_POLE
             ELSEIF (q<2) THEN
                 CORR_TYPE=SHORT_CARTESIAN_DIST
