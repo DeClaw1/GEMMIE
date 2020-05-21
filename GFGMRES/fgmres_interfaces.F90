@@ -43,10 +43,17 @@ MODULE  FGMRES_INTERFACES
         REAL(REALPARM)::tol
         LOGICAL::RESTART_RESIDUAL
     ENDTYPE
+#ifdef IBM_Bluegene
+    TYPE VOID_WRAPPER
+	CLASS(*), POINTER :: C
+    ENDTYPE
+#endif
+
     INTERFACE 
+#ifndef IBM_Bluegene
         SUBROUTINE MatrixVectorMult(A,v_in,v_out)
             USE UTILITIES,ONLY: REALPARM
-            CLASS(*), INTENT(INOUT) :: A 
+            CLASS(*), INTENT(INOUT) :: A
             COMPLEX(REALPARM),INTENT(IN)::v_in(:)
             COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         ENDSUBROUTINE
@@ -59,7 +66,25 @@ MODULE  FGMRES_INTERFACES
             COMPLEX(REALPARM),  INTENT(INOUT):: res(:)
             CLASS(*), INTENT(INOUT) :: func_inst
         ENDSUBROUTINE
+#else
+        SUBROUTINE MatrixVectorMult(solver,v_in,v_out)
+            USE UTILITIES,ONLY: REALPARM
+	    IMPORT VOID_WRAPPER
+	    TYPE(VOID_WRAPPER), INTENT(IN) :: solver 
+            COMPLEX(REALPARM),INTENT(IN)::v_in(:)
+            COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+        ENDSUBROUTINE
 
+        SUBROUTINE MANYDOTPRODUCTS(M,v,N,res,func_inst)
+            USE UTILITIES,ONLY: REALPARM
+	    IMPORT VOID_WRAPPER
+            COMPLEX(REALPARM), INTENT(IN):: M(:,:)
+            COMPLEX(REALPARM), INTENT(IN):: v(:)
+            INTEGER          , INTENT(IN):: N
+            COMPLEX(REALPARM),  INTENT(INOUT):: res(:)
+	    TYPE(VOID_WRAPPER), INTENT(IN) :: func_inst
+        ENDSUBROUTINE
+#endif
         FUNCTION InformAboutIteration(info) RESULT(interp)
             IMPORT RESULT_INFO
             TYPE(RESULT_INFO),INTENT(IN)::info
