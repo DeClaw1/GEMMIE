@@ -43,10 +43,17 @@ MODULE FGMRES
         PROCEDURE (MatrixVectorMult),POINTER,NOPASS::PrecondRight 
         PROCEDURE (MANYDOTPRODUCTS),POINTER,NOPASS::MANYDP
         PROCEDURE (InformAboutIteration),POINTER,NOPASS::Inform
+#ifndef IBM_Bluegene
         CLASS(*), POINTER :: A
         CLASS(*), POINTER :: Mleft
         CLASS(*), POINTER :: Mright
         CLASS(*), POINTER ::dpinstance
+#else
+	TYPE(VOID_WRAPPER):: A
+        TYPE(VOID_WRAPPER) :: Mleft
+        TYPE(VOID_WRAPPER) :: Mright
+        TYPE(VOID_WRAPPER) ::dpinstance
+#endif
     END TYPE
 
     PUBLIC:: FGMRES_DATA, GMRES_SOLVE, AllocateFGMRES,Set_FGMRES_Operators,DeallocateFGMRES
@@ -94,12 +101,19 @@ CONTAINS
         solver%PrecondRight=>precond_Right
         IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(solver%PrecondRight)
         IF (.NOT. ASSOCIATED(precond_left)) NULLIFY(solver%PrecondLeft)
+#ifndef IBM_Bluegene
         solver%A=>A
         solver%MLeft=>M1
         solver%MRight=>M2
+        solver%dpinstance=>NULL()
+#else
+        solver%A%C=>A
+        solver%MLeft%C=>M1
+        solver%MRight%C=>M2
+        solver%dpinstance%C=>NULL()
+#endif
         solver%MANYDP=>dot_pr
         solver%Inform=>Inform_proc
-        solver%dpinstance=>NULL()
         IF (.NOT. ASSOCIATED(Inform_proc)) NULLIFY(solver%Inform)
     ENDSUBROUTINE
 

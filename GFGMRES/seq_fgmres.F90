@@ -49,14 +49,23 @@ CONTAINS
         gsolver%params%Maxit=1
 
         NULLIFY(solver%solvers(Depth)%PrecondLeft)
+#ifndef IBM_Bluegene
         solver%solvers(Depth)%MLeft=>NULL()
+#else
+        solver%solvers(Depth)%MLeft%C=>NULL()
+#endif
         DO I=Depth-1,1,-1
             CALL  AllocateFGMRES(solver%solvers(I),N,&
                 &M(I),.TRUE.,length)
             full_length=full_length+length
             solver%solvers(I)%PrecondRight=>FGMRES_BASED_PRECONDITIONER
+#ifndef IBM_Bluegene
             solver%solvers(I)%MRight=>solver%solvers(I+1)
             solver%solvers(I)%MLeft=>NULL()
+#else
+            solver%solvers(I)%MRight%C=>solver%solvers(I+1)
+            solver%solvers(I)%MLeft%C=>NULL()
+#endif
             NULLIFY(solver%solvers(I)%PrecondLeft)
             solver%solvers(I)%params=params
             solver%solvers(I)%params%MaxIt=1
@@ -84,8 +93,13 @@ CONTAINS
         DO I=solver%Depth-1,1,-1
             solver%solvers(I)%ApplyOperator=>apply
             NULLIFY(solver%solvers(I)%PrecondLeft)
+#ifndef IBM_Bluegene
             solver%solvers(I)%A=>A
             solver%solvers(I)%MLeft=>NULL()
+#else
+            solver%solvers(I)%A%C=>A
+            solver%solvers(I)%MLeft%C=>NULL()
+#endif
             solver%solvers(I)%MANYDP=>dp
             solver%solvers(I)%Inform=>null_inform
         ENDDO
@@ -101,7 +115,11 @@ CONTAINS
         Depth=solver%Depth
         gsolver=>solver%solvers(Depth)
         IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(gsolver%PrecondRight)
+#ifndef IBM_Bluegene
         gsolver%Mright=>M2
+#else
+        gsolver%Mright%C=>M2
+#endif
     ENDSUBROUTINE
 
     SUBROUTINE SET_LEFT_PRECONDITIONER(solver,precond_left, M1)
@@ -113,7 +131,11 @@ CONTAINS
         DO I=solver%Depth,1,-1
             solver%solvers(I)%PrecondLeft=>precond_left
             IF (.NOT. ASSOCIATED(precond_left)) NULLIFY(solver%solvers(I)%PrecondLeft)
+#ifndef IBM_Bluegene
             solver%solvers(I)%MLeft=>M1
+#else
+            solver%solvers(I)%MLeft%C=>M1
+#endif
         ENDDO
     ENDSUBROUTINE
 
@@ -123,7 +145,11 @@ CONTAINS
         INTEGER::I,Depth
         Depth=solver%Depth
         DO I=1,Depth
+#ifndef IBM_Bluegene
             solver%solvers(I)%dpinstance=>dpinstance
+#else
+            solver%solvers(I)%dpinstance%C=>dpinstance
+#endif
         ENDDO
     ENDSUBROUTINE
 
@@ -146,6 +172,7 @@ CONTAINS
         solver%Depth=-1
     ENDSUBROUTINE
 
+#ifndef IBM_Bluegene
     RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER(solver,v_in,v_out)
         CLASS(*), INTENT(INOUT) :: solver
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
@@ -156,4 +183,18 @@ CONTAINS
             CALL GMRES_SOLVE(solver,v_out,v_in,v_in,info)
         ENDSELECT
     ENDSUBROUTINE
+#else
+    RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER(solver,v_in,v_out)
+	TYPE(VOID_WRAPPER), INTENT(IN) :: solver
+        COMPLEX(REALPARM),INTENT(IN)::v_in(:)
+        COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+        TYPE(RESULT_INFO)::info
+	CLASS(*), POINTER :: ptr
+	ptr=>solver%C
+        SELECT TYPE(ptr)
+        TYPE IS (FGMRES_DATA)
+            CALL GMRES_SOLVE(ptr,v_out,v_in,v_in,info)
+        ENDSELECT
+    ENDSUBROUTINE
+#endif
 ENDMODULE

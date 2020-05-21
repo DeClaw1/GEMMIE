@@ -301,19 +301,29 @@ contains
             if (eof) then
                 call error_stop("Expecting end of string",u)
             else if (escape) then
+#ifndef IBM_Bluegene
                 if (c == '"' .or. c== '\') then
+#else
+                if (c == '"' .or. c== '\\') then
+#endif
                     call fson_string_append(string,c)
                 elseif ( c=='u' .or. c=='U') then
                     call error_stop("Explicit unicode codes are not supported",u)
                 else
+#ifndef IBM_Bluegene
                     call error_stop('Unsupported escape combination: \'//c&
                         &//'. Only \\ and \" are supported ',u)
+#else
+                    call error_stop('Unsupported escape combination: '//c&
+                        &,u)
+#endif
                 endif
                 escape = .false.
             elseif (iachar(c)<31) then
                 call error_stop('Invalid string: control characters from&
                     & U+0000 through U+001F must be escaped')
             else
+#ifndef IBM_Bluegene
                 if (c == '\') then
                     escape = .true.
                 else if (c == '"') then
@@ -321,6 +331,13 @@ contains
                 else
                     call fson_string_append(string,c)
                 end if
+#else
+                if (c == '"') then
+                    exit
+                else
+                    call fson_string_append(string,c)
+                end if
+#endif
             end if
         end do
     end function parse_string

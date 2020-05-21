@@ -18,7 +18,7 @@ MODULE SPHERICAL_BESSEL_MODULE
 
 
     PUBLIC:: GENERATE_SP_BESSEL_RATIO_NRM, GENERATE_SP_HANKEL_RATIO_NRM
-    PUBLIC:: SP_BESSEL_MU, SP_HANKEL_MU
+!    PUBLIC:: SP_BESSEL_MU, SP_HANKEL_MU
 CONTAINS
 
 
@@ -172,7 +172,7 @@ CONTAINS
     ENDFUNCTION
 
     !------------------------------------- Two sites ratios        ---------------------------------------------------------------------------!
-
+#ifdef use_mu_nu
     !###################################        BESSEL        ################################################!
     PURE FUNCTION SP_BESSEL_MU(z,s,R1,R2,N) RESULT(RES) !\eqref{mu_j}  (36)
         COMPLEX(DP),INTENT(IN)::z,R1(0:),R2(0:)
@@ -387,4 +387,5 @@ CONTAINS
             ENDIF
         ENDFUNCTION
     ENDFUNCTION
+#endif
 ENDMODULE

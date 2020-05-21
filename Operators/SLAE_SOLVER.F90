@@ -62,7 +62,11 @@ CONTAINS
         INTEGER :: MM(2)
         INTEGER :: Nloc
         INTEGER(C_INTPTR_T):: buff_size
+#ifndef IBM_Bluegene
         CLASS(*), POINTER :: pA
+#else
+	TYPE(VOID_WRAPPER) :: pA
+#endif
         CHARACTER(len=1024):: message
         CHARACTER(LEN=*), PARAMETER  :: info_fmt = "(A, I6, A, ES10.2E2)"
 
@@ -83,7 +87,11 @@ CONTAINS
         WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
         CALL LOGGER(message)
 
+#ifndef IBM_Bluegene
         pA=>A2A_OP
+#else
+	pA%C=>A2A_OP
+#endif
         CALL SET_OPERATORS(seq_solver,Apply,MANYDP,informMe, pA)
         CALL SET_DP_INSTANCE(seq_solver,pA)
 
@@ -198,12 +206,24 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
-        CLASS(*), INTENT(INOUT) :: A 
+#ifndef IBM_Bluegene
+        CLASS(*), INTENT(INOUT) :: A
+#else
+	TYPE(VOID_WRAPPER), INTENT(IN) :: A
+#endif
         COMPLEX(DP), INTENT(IN)::v_in(:)
         COMPLEX(DP), INTENT(INOUT)::v_out(:)
+	CLASS(*), POINTER ::P
+#ifndef IBM_Bluegene
         SELECT TYPE (A)
         TYPE IS (OPERATOR_D2D_MATCH)
             CALL APPLY_OPERATOR_A2A(A, v_in, v_out)
+#else
+	P=>A%C
+        SELECT TYPE (P)
+        TYPE IS (OPERATOR_D2D_MATCH)
+            CALL APPLY_OPERATOR_A2A(P, v_in, v_out)
+#endif
         CLASS DEFAULT 
             CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
             CALL FINALIZE_GEMMIE()
@@ -217,16 +237,28 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN):: v(:)
         INTEGER    ,  INTENT(IN):: K
         COMPLEX(DP),  INTENT(INOUT):: res(:)
-    CLASS(*)   ,  INTENT(INOUT)::p
+#ifndef IBM_Bluegene
+	CLASS(*)   ,  INTENT(INOUT)::p
+#else
+	TYPE(VOID_WRAPPER), INTENT(IN) :: p
+	CLASS(*), POINTER ::pp
+#endif
         INTEGER::N
         INTEGER, PARAMETER :: ONE=1
         N=SIZE(v)
 
         CALL ZGEMV('C', N, K, C_ONE, M, N, v, ONE, C_ZERO, res, ONE)
 
+#ifndef IBM_Bluegene
         SELECT TYPE (p)
         TYPE IS (OPERATOR_D2D_MATCH)
             CALL GET_ARRAY_SUM(RES(1:K), p%IE_OP%mpi%comm)
+#else
+	pp=>p%C
+        SELECT TYPE (pp)
+        TYPE IS (OPERATOR_D2D_MATCH)
+            CALL GET_ARRAY_SUM(RES(1:K), pp%IE_OP%mpi%comm)
+#endif
         CLASS DEFAULT 
             CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
             CALL FINALIZE_GEMMIE()
