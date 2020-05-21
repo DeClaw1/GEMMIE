@@ -1201,12 +1201,12 @@ CONTAINS
         ASSOCIATE(Ktheta=>INT_NODES%WN_theta%Ng_s, Kphi=>INT_NODES%WN_phi%Ng_s, &
                 Theta  => INT_NODES%WN_theta%Thetas_s(:, Ntheta_s),   &
                 Theta2 => INT_NODES%WN_theta%Thetas_s(:, Ntheta_r),   &
-                W_theta =>INT_NODES%WN_theta%Ws(:, Ntheta_s), &
-                W_theta2=>INT_NODES%WN_theta%Ws(:, Ntheta_r), &
-                Phi=>INT_NODES%WN_phi%Phi(:, Nphi_rs),   &
-                W_phi=>INT_NODES%WN_phi%Ws, &
-                SinTheta =>INT_NODES%WN_theta%Q_Sin_Theta_s(:, Ntheta_s),&
-                SinTheta2=>INT_NODES%WN_theta%Q_Sin_Theta_s(:, Ntheta_r),&
+                W_theta =>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_s), &
+                W_theta2=>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_r), &
+                Phi=>INT_NODES%WN_phi%Phi(1:INT_NODES%WN_phi%Ng_s, Nphi_rs),   &
+                W_phi=>INT_NODES%WN_phi%Ws(1:INT_NODES%WN_phi%Ng_s), &
+                SinTheta =>INT_NODES%WN_theta%Q_Sin_Theta_s(1:INT_NODES%WN_theta%Ng_s, Ntheta_s),&
+                SinTheta2=>INT_NODES%WN_theta%Q_Sin_Theta_s(1:INT_NODES%WN_theta%Ng_s, Ntheta_r),&
                 phi_r=>INT_NODES%Wn_phi%Phi_r(Iphi_r),&
                 theta_r => INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_r),&
                 theta_r2=> INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_s),&
@@ -1717,7 +1717,7 @@ CONTAINS
 
        a= Q_delta_sin_SR+&
            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
-           INT_GRID%WN_phi%Q_delta_sin2(:, Iphi_r, Nphi)
+           INT_GRID%WN_phi%Q_delta_sin2(1 : Kphi, Iphi_r, Nphi)
 
        a=SQRT(a)
 
@@ -1733,7 +1733,7 @@ CONTAINS
 
        a= Q_delta_sin_RS+&
            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_r)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s)*&
-           INT_GRID%WN_phi%Q_delta_sin2(:, Iphi_r, Nphi)
+           INT_GRID%WN_phi%Q_delta_sin2(1: Kphi, Iphi_r, Nphi)
 
        a=SQRT(a)
 

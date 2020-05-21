@@ -385,22 +385,25 @@ CONTAINS
 
     FUNCTION READ_COMPUTATIONAL_PARAMS(input_data) RESULT(cpt)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        TYPE (COMPUTATIONAL_PARAMETERS_TYPE),ALLOCATABLE :: cpt(:)
+        TYPE (COMPUTATIONAL_PARAMETERS_TYPE) :: cpt
         TYPE(FSON_VALUE), POINTER :: cpt_ptr,tmp
-        INTEGER::N,I
+        
         REAL(DP) :: T1, T2
         CALL FSON_GET(input_data, "Computational Parameters", cpt_ptr)
-        N=FSON_VALUE_COUNT(cpt_ptr)
-        ALLOCATE(cpt(N))
-        DO I=1,N
-            tmp=>FSON_VALUE_GET(cpt_ptr, I)
-            CALL FSON_GET(tmp, "N",cpt(I)%Nterms)
-            CALL FSON_GET(tmp,"Nr",cpt(I)%Nr)
-            CALL FSON_GET(tmp,"Ns",cpt(I)%Ns)
-            CALL FSON_GET(tmp,"Use optimal conductivity",cpt(I)%use_opt_cond)
-            CALL FSON_GET(tmp,"T1", T1)
-            CALL FSON_GET(tmp,"T2", T2)
-        ENDDO
+        CALL FSON_GET(cpt_ptr, "N",cpt%Nterms_IE)
+
+        CALL FSON_GET(cpt_ptr, "N_RC",tmp)
+        IF (ASSOCIATED (tmp)) THEN
+            CALL FSON_GET(cpt_ptr, "N_RC",cpt%Nterms_RC)
+        ELSE
+            cpt%Nterms_RC=cpt%Nterms_IE
+        ENDIF
+
+        CALL FSON_GET(cpt_ptr,"Ngauss",cpt%Ng)
+        CALL FSON_GET(cpt_ptr,"Use optimal conductivity",cpt%use_opt_cond)
+        CALL FSON_GET(cpt_ptr,"T1", T1)
+        CALL FSON_GET(cpt_ptr,"T2", T2)
+
         CALL SET_SN_THRESHOLD(T1, T2)
     ENDFUNCTION
 

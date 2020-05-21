@@ -31,7 +31,7 @@ PROGRAM GEMMIE
     TYPE (SOURCE_PARAMS_TYPE), ALLOCATABLE :: SRC_PRMS(:)
     TYPE (OUTPUT_PARAMS_TYPE), ALLOCATABLE :: OUT_PRMS(:)
 
-    TYPE (COMPUTATIONAL_PARAMETERS_TYPE), ALLOCATABLE:: cpt(:)
+    TYPE (COMPUTATIONAL_PARAMETERS_TYPE) :: cpt
     TYPE (OPERATOR_D2D_MATCH) :: A2A_OP
     TYPE (OPERATOR_D2O)       :: S2O_OP
     CHARACTER(len = 4096):: input_file
@@ -83,7 +83,8 @@ PROGRAM GEMMIE
     CALL LOGGER_ERROR("SPECIAL CASE: UNIFORM_SPACE")
 #endif
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
-    CALL PRINT_CALC_NUMBER("NUMBER OF TERMS IN USE: ",cpt(1)%Nterms)
+    CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR IE KERNEL: ",cpt%Nterms_IE )
+    CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR RC KERNEL: ",cpt%Nterms_RC )
     CALL Load_Background(input_data, sigma, r, Earth_Radius)
     BKG=CREATE_BACKGROUND(r, sigma)
     CALL LOAD_SOURCES_PARAMS(input_data, SRC_PRMS, OUT_PRMS)
@@ -93,7 +94,6 @@ PROGRAM GEMMIE
 
     CALL INIT_MPI_STATE(mpi)
     fgmres_ctl=Load_FGMRES_Ctl(input_data, mpi) 
-    CALL  CHECK_MEM(mpi)
 #ifdef USE_MPI
     CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
 #endif
@@ -109,13 +109,11 @@ PROGRAM GEMMIE
 !#define test_A2A
     DO I=1, SIZE(SRC_PRMS)
 #ifndef test_A2A
-        CALL  CHECK_MEM(mpi)
         CALL LOGGER("PREPARE A2O")
-        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1),  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
+        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt,  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
 
-        CALL  CHECK_MEM(mpi)
         CALL LOGGER("CALCUALTE A2O")
-        CALL CALCULATE_S2O(SRC_PRMS(I)%freq, S2O_OP, cpt(1)%use_opt_cond, siga)
+        CALL CALCULATE_S2O(SRC_PRMS(I)%freq, S2O_OP, cpt%use_opt_cond, siga)
 #endif
 
 #ifdef test_RC
@@ -147,9 +145,9 @@ PROGRAM GEMMIE
 #endif
 
         CALL LOGGER("CALCULATE  A2A")
-        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt(1), MPI_COMM_WORLD, A2A_OP)
+        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt, MPI_COMM_WORLD, A2A_OP)
 
-        CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt(1)%use_opt_cond, siga)
+        CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt%use_opt_cond, siga)
 #ifdef test_A2A
 #define dump_tensor
 #endif

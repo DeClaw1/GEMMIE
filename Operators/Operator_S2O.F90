@@ -95,19 +95,15 @@ CONTAINS
         IF (ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
         IF (ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
 
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
-            CALL LOGGER("BEFORE TABLES");
 #ifndef dump_series
 
         CALL PREPARE_TABLES_FOR_GREENS_SCALARS(S2O_OP%IE_OP)
 
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
-            CALL LOGGER("BEFORE FFT");
         S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs,&
             S2O_OP%IE_OP%FFT_calc%loc_calc%Nf, S2O_OP%IE_OP%mpi)
 #endif
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 
+        CALL  CHECK_MEM("S2O HAS BEEN PREPARED", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
 !#define dump_scalar
 #ifdef first_harmonics
@@ -148,9 +144,8 @@ CONTAINS
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("SERIES CALCULATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
 
-            CALL LOGGER("SERIES CALCULATION STARTED")
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO Ir_s=1, L
                 CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s,&
@@ -164,7 +159,6 @@ CONTAINS
                 CALL DUMP_SERIES_S2O_1(S2O_OP)
 #endif
             
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
 
             CALL SERIES_TO_TABLE_FUNC(S2O_OP%IE_OP%SERIES, L, 1, S2O_OP%IE_OP%GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(S2O_OP)
@@ -172,8 +166,7 @@ CONTAINS
             CALL LOGGER("SCALARS WERE OBTAINED")
             CALL SET_QS_BY_LAT_CMPS(S2O_OP%IE_OP%GR_TABLE)
             CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
-            CALL LOGGER("SCALARS WERE DUMPED")
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
 #ifdef dump_scalar
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
@@ -183,19 +176,18 @@ CONTAINS
                 PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
                 PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
             ENDIF
-            CALL LOGGER("MAPPER WAS FINALIZED")
+            CALL LOGGER("MAPPER FOR S2O HAS BEEN FINALIZED")
 
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
-            CALL LOGGER("INTEGRATION IS DONE")
+            CALL LOGGER("INTEGRATION FOR S2O HAS BEEN DONE")
 
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
-#define gather_tensor
+!#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif
             CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
+        CALL  CHECK_MEM("S2O TENSOR HAS BEEN DONE", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, IE_OP )
@@ -302,13 +294,12 @@ CONTAINS
             S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         INTEGER :: shifts(0: S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: Iphi, Itheta_r, Itheta_s
-        INTEGER ::  J , KK, Ns1, Nr1,  I2, Ikind, K_chunk, L_chunk
+        INTEGER ::  J , KK,  Ng,  I2, Ikind, K_chunk, L_chunk
         ASSOCIATE(Nr=>S2O_OP%Nr_src,  &
                 Nphi_op=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>S2O_OP%IE_OP%GRID_LAT%Ntheta,&
                 Ntheta2=>S2O_OP%IE_OP%GRID_LAT%Ntheta2,&
                 GRID=>S2O_OP%IE_OP%GRID_LAT,&
-                INT_GRID=>S2O_OP%IE_OP%INT_GRID_LAT,&
                 GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
                 TABLE=>S2O_OP%IE_OP%GR_TABLE%TABLE,&
                 mpi=>S2O_OP%IE_OP%mpi)
@@ -319,7 +310,7 @@ CONTAINS
                 ALLOCATE(S2O_OP%G_H(Nr, Ntheta, S2O_OP%Ntheta_obs, &
                     Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))  
             ENDIF
-            CALL  CHECK_MEM(S2O_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
                 CHUNKS_N: DO WHILE (K_chunk>0) 
@@ -330,16 +321,15 @@ CONTAINS
                         CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                             Itheta_r, I2, J)
                         IF (J /= Ikind) THEN
-                            PRINT*, J, Ikind, K_chunk
+                            PRINT*, " ???",  J, Ikind, K_chunk
                             STOP
                         ENDIF
-                        Ns1=INT_GRID(J)%WN_theta%Ng_s
-                        Nr1=INT_GRID(J)%WN_phi%Ng_r
+                        Ng=S2O_OP%IE_OP%Ng_theta(Ikind)
                         tensor_elems(:, KK) = INTEGRATE_G_COMPONENTS_SINGLE(&
                             &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
                             &GRID%thetas_obs(Itheta_r),&
-                            &Ns1, Ikind)
+                            &Ng, Ikind)
                         
                     ENDDO
                     CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &
@@ -349,6 +339,7 @@ CONTAINS
             ENDDO
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
         ENDASSOCIATE
+        CALL DEALLOCATE_SCALARS(S2O_OP)
         S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
     ENDSUBROUTINE
 

@@ -23,25 +23,27 @@ MODULE CHECK_MEMORY
     REAL,PARAMETER::KB2GB=1.0/1024/1024
     INTEGER,PARAMETER::DEFAULT_UNIT=79
 CONTAINS
-    SUBROUTINE CHECK_MEM(mpi)
+    SUBROUTINE CHECK_MEM(msg,mpi)
+        CHARACTER(len=*), INTENT(IN) :: msg
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-#ifndef NO_MEMORY_CHECKING
-        CHARACTER(LEN=20) :: FILE
-        INTEGER :: SIZE=0, RESIDENT=0, SHARE=0, TEXT=0, LIB=0, DATA_LOC=0, DT=0
+        INTEGER ::  DATA_LOC=0
         INTEGER:: MAX_USAGE,TOTAL_USAGE
-        INTEGER:: IERR=0
         CHARACTER(LEN=2048)::message 
 
+#ifndef NO_MEMORY_CHECKING
         DATA_LOC=OBTAIN_PHYSICAL_MEMORY()
         MAX_USAGE=DATA_LOC
         CALL GET_MAX(MAX_USAGE, mpi%comm)
         TOTAL_USAGE=DATA_LOC
         CALL GET_SUM(TOTAL_USAGE, mpi%comm)
-
+        CALL LOGGER ("**************   "//trim(msg)//"  **********")
         WRITE (message,'(A, 1ES10.2E2, A)')  "Total physical memory usage:", TOTAL_USAGE*KB2GB, " GB"
-        !CALL LOGGER_ERROR(TRIM(message)) 
+        CALL LOGGER(TRIM(message)) 
         WRITE (message,'(A, 1ES10.2E2, A)')  "Maximum physical memory usage at one node:", MAX_USAGE*KB2GB, " GB"
-        !CALL LOGGER_ERROR(TRIM(message)) 
+        CALL LOGGER(TRIM(message)) 
+        CALL LOGGER ("*****************************")
+#else
+        CALL LOGGER (trim(msg))
 #endif
     END SUBROUTINE
 

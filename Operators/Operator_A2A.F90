@@ -82,7 +82,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
 
     A2A_OP%sq_v_lat=SQRT(A2A_OP%IE_OP%GRID_LAT%elem_sq)
 #endif
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
+    CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
 ENDSUBROUTINE
 
 !#define dump_scalar
@@ -122,14 +122,12 @@ ENDSUBROUTINE
             ENDDO
             
 
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
-            CALL LOGGER("SERIES CALCULATION STARTED")
+            CALL  CHECK_MEM("SERIES CALCULATION  FOR A2A HAS BEEN STARTED", A2A_OP%IE_OP%MPI)
             CALL ALLOCATE_SERIES_A2A(A2A_OP)
            
             CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, N_sc_loc, A2A_OP%IE_OP%SERIES) 
             CALL GATHER_SERIES(A2A_OP%IE_OP)
-            CALL LOGGER("SERIES WERE OBTAINED")
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 #ifdef dump_series
                 CALL DUMP_SERIES_A2A_1(A2A_OP)
 #endif
@@ -141,29 +139,26 @@ ENDSUBROUTINE
             CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr, GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(A2A_OP)
 
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
-            CALL LOGGER("SCALARS WERE OBTAINED")
+            CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
             CALL SET_QS_BY_LAT_CMPS(GR_TABLE)
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
             IF (mpi%master) THEN
                 PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
                 PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
             ENDIF
-            CALL LOGGER("MAPPER WAS FINALIZED")
+            CALL LOGGER("MAPPER FOR A2A HAS BEEN FINALIZED")
             CALL DUMP_SCALARS_A2A_1(A2A_OP)
-            CALL LOGGER("SCALARS WERE DUMPED")
 #ifdef dump_scalar
                 CALL FINALIZE_GEMMIE()
 
                 STOP
 #endif
 
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("SCALARS FOR A2A HAS BEEN DUMPED", A2A_OP%IE_OP%MPI)
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
-            CALL LOGGER("INTEGRATION IS DONE")
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE DONE",A2A_OP%IE_OP%MPI)
 
-#define gather_g
+!#define gather_g
 
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
@@ -175,15 +170,13 @@ ENDSUBROUTINE
             CALL CALC_FFT_A2A(A2A_OP)
 !            CALL GATHER_TENSOR(A2A_OP)
 
+            CALL  CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
 
-            CALL LOGGER("FFT IS DONE")
 #endif
 
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
 
 
         ENDASSOCIATE
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, IE_OP )
@@ -312,16 +305,21 @@ ENDSUBROUTINE
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
         INTEGER :: tot_counter(0:2)
+        TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
+        INTEGER :: Ng_max_theta, Ng_max_phi
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
                 Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
                 GRID=>A2A_OP%IE_OP%GRID_LAT,&
-                INT_GRID=>A2A_OP%IE_OP%INT_GRID_LAT,&
-                INT_GRID2=>A2A_OP%IE_OP%INT_GRID_LAT2,&
                 GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
                 TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
                 mpi=>A2A_OP%IE_OP%mpi )
-
+            
+            Ng_max_theta= MAXVAL(A2A_OP%IE_OP%Ng_theta)
+            Ng_max_phi=  MAXVAL(A2A_OP%IE_OP%Ng_phi)
+                
+            INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
+                GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
 
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
@@ -333,7 +331,7 @@ ENDSUBROUTINE
                 A2A_OP%G_sq=C_ZERO
             ENDIF
 
-            CALL  CHECK_MEM(A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("BEFORE INTEGRATION", A2A_OP%IE_OP%MPI)
 
             H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
                 MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
@@ -344,6 +342,12 @@ ENDSUBROUTINE
 
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
+                CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
+                  A2A_OP%IE_OP%Ng_phi(Ikind), Ikind==1, INT_GRID_LAT%WN_phi) 
+
+                CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
+                  A2A_OP%IE_OP%Ng_theta(Ikind), Ikind==1, INT_GRID_LAT%WN_theta) 
+
                 CHUNKS_N: DO WHILE (K_chunk>0) 
                     CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                         [0, Ikind], K_chunk, cells, L_chunk, shifts)
@@ -354,8 +358,13 @@ ENDSUBROUTINE
                         CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                             Itheta_r, I2, J)
 
+                        IF (J /= Ikind) THEN
+                            PRINT*, " ??? A2A",  J, Ikind, K_chunk
+                            STOP
+                        ENDIF
+
                         tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR, GRID, INT_GRID(J), INT_GRID2(J), TABLE,  GR_TABLE%TF,&
+                            &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, TABLE,  GR_TABLE%TF,&
                             Iphi-1, Itheta_s, Itheta_r,&
                             H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
 
@@ -366,14 +375,7 @@ ENDSUBROUTINE
                         & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
                 ENDDO CHUNKS_N
             ENDDO
-
-           ! tot_counter(0)=H_SIN_DTHETA%collisions
-          !  tot_counter(1)=H_SIN_DTHETA%calcs
-          !  tot_counter(2)=H_SIN_DTHETA%calls
-          !  CALL GET_ARRAY_SUM(tot_counter, mpi%comm)
-            IF (mpi%master) THEN 
-               ! PRINT *, "%Hashed sines:",  tot_counter,  tot_counter(0)/REAL(tot_counter(1))
-            ENDIF
+            CALL DEALLOCATE_SCALARS(A2A_OP)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE
     ENDSUBROUTINE

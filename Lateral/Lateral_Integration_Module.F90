@@ -116,19 +116,6 @@ CONTAINS
 
         ENDASSOCIATE
 
-#ifdef old_version
-
-        IF (Ntheta_s==Ntheta_r) THEN
-            G_1=INTEGRATE_DOUBLE_THETA_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s,&
-                &Ng_s, Ng_r, Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta) 
-            G_2=G_1
-        ELSE
-            G_1= INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
-                &Ng_s, Ng_r, Ntheta_s, Ntheta_r, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA) 
-            G_2= INTEGRATE_DOUBLE_THETA_NOT_MATCH(NR, TF, TABLE, Nphi,dphi, theta_r, theta_s,&
-                &Ng_s, Ng_r, Ntheta_r, Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA) 
-        ENDIF
-#endif
     ENDFUNCTION
 
     FUNCTION IS_THETA_MATCH_AT_POLE(Ntheta_s, Ntheta_r, WN_theta) RESULT(RES)
