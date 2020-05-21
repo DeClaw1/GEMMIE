@@ -152,6 +152,7 @@ PROGRAM GEMMIE
 #define dump_tensor
 #endif
 
+#define dump_tensor
 #ifdef dump_tensor
 
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin")

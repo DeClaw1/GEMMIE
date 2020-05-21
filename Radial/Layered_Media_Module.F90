@@ -281,7 +281,6 @@ CONTAINS
             IF (.NOT. GLOBE) sig_min=MIN(sig_min,BKG%sigma(J))
             CALL GET_MIN(sig_min, mpi%comm)
             BKG%sigma(J)=SQRT(sig_min*sig_max)
-            PRINT*, sig_min, sig_max
         ENDDO
     ENDSUBROUTINE
 

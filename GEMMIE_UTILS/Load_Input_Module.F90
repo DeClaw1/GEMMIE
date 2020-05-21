@@ -27,6 +27,7 @@ MODULE LOAD_INPUT_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE CTL_TYPES
     USE IO_UTILITIES
+    USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
     IMPLICIT NONE
 
     INTEGER, PARAMETER,PRIVATE :: Double_P = SELECTED_REAL_KIND(15)
@@ -388,7 +389,7 @@ CONTAINS
         TYPE (COMPUTATIONAL_PARAMETERS_TYPE) :: cpt
         TYPE(FSON_VALUE), POINTER :: cpt_ptr,tmp
         
-        REAL(DP) :: T1, T2
+        REAL(DP) :: T1, T2, HL
         CALL FSON_GET(input_data, "Computational Parameters", cpt_ptr)
         CALL FSON_GET(cpt_ptr, "N",cpt%Nterms_IE)
 
@@ -405,6 +406,13 @@ CONTAINS
         CALL FSON_GET(cpt_ptr,"T2", T2)
 
         CALL SET_SN_THRESHOLD(T1, T2)
+        CALL FSON_GET(cpt_ptr, "High lattitudes",tmp)
+        IF (ASSOCIATED (tmp)) THEN
+            CALL FSON_GET(tmp, "", HL)
+        ELSE
+            HL=6
+        ENDIF
+        CALL SET_HIGH_LATTITUDES(HL)
     ENDFUNCTION
 
 
