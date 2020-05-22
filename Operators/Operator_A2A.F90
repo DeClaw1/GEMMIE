@@ -158,7 +158,7 @@ ENDSUBROUTINE
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE DONE",A2A_OP%IE_OP%MPI)
 
-#define gather_g
+!#define gather_g
 
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)

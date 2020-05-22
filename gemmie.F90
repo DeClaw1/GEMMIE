@@ -106,7 +106,7 @@ PROGRAM GEMMIE
 #endif
 
 !#define test_RC
-!#define test_A2A
+#define test_A2A
     DO I=1, SIZE(SRC_PRMS)
 #ifndef test_A2A
         CALL LOGGER("PREPARE A2O")
@@ -149,10 +149,10 @@ PROGRAM GEMMIE
 
         CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt%use_opt_cond, siga)
 #ifdef test_A2A
-#define dump_tensor
+!#define dump_tensor
 #endif
 
-#define dump_tensor
+!#define dump_tensor
 #ifdef dump_tensor
 
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin")
@@ -164,12 +164,12 @@ PROGRAM GEMMIE
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin")
 
 #endif
-#ifndef test_A2A
+!#ifndef test_A2A
         CALL TEST_GEMMIE(A2A_OP,  S2O_OP, fgmres_ctl, OUT_PRMS(I))
-#endif
-#ifdef test_A2A
-        CALL TEST_GEMMIE2(A2A_OP,   OUT_PRMS(I))
-#endif
+!#endif
+!#ifdef test_A2A
+!        CALL TEST_GEMMIE2(A2A_OP,   OUT_PRMS(I))
+!#endif
     ENDDO
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()

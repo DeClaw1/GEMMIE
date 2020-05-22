@@ -64,14 +64,15 @@ CONTAINS
             CALL Solve_IE(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
 
             CALL SAVE_COMPLEX_ARRAY(E_sol, OUT_PRMS,"E_sol_", IE_OP%mpi) 
+            IF( S2O_OP%IE_OP%IS_COMPUTED) THEN
+                CALL APPLY_OPERATOR_S2O(S2O_OP, E_sol, E_a, H_a)
 
-            CALL APPLY_OPERATOR_S2O(S2O_OP, E_sol, E_a, H_a)
+                CALL SAVE_COMPLEX_ARRAY(E_a, OUT_PRMS,"E_a_", IE_OP%mpi) 
+                CALL SAVE_COMPLEX_ARRAY(H_a, OUT_PRMS,"H_a_", IE_OP%mpi) 
 
-            CALL SAVE_COMPLEX_ARRAY(E_a, OUT_PRMS,"E_a_", IE_OP%mpi) 
-            CALL SAVE_COMPLEX_ARRAY(H_a, OUT_PRMS,"H_a_", IE_OP%mpi) 
-
-            CALL CALC_NORMAL_FIELD(S2O_OP, Ns, Ns, C_ONE, 0, 1,&
-                "E_bkg0_", "H_bkg0_", OUT_PRMS)
+                CALL CALC_NORMAL_FIELD(S2O_OP, Ns, Ns, C_ONE, 0, 1,&
+                    "E_bkg0_", "H_bkg0_", OUT_PRMS)
+            ENDIF
 
         ENDASSOCIATE
     ENDSUBROUTINE
