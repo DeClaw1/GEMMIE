@@ -96,7 +96,7 @@ CONTAINS
                     CORR_TYPE=LATERAL_TOUCH
             ENDIF
 
-            IF (Ikind<2 .AND. CORR_TYPE/=LATERAL_TOUCH ) THEN
+            IF (Ikind<3 .AND. CORR_TYPE/=LATERAL_TOUCH ) THEN
                 IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_NORTH_POLE
                 ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
@@ -403,8 +403,8 @@ CONTAINS
 
 
 
-        TrigMult(:,:,1)=WN_theta%M_Cos_Theta_s(Ng_s, Ng_s,Itheta_rs)*&
-            WN_theta%M_Sin_Theta_r(Ng_s, Ng_s,Itheta_rs)
+        TrigMult(:,:,1)=WN_theta%M_Cos_Theta_s(1:Ng_s, 1:Ng_s, Itheta_rs)*&
+            WN_theta%M_Sin_Theta_r(1:Ng_s, 1:Ng_s, Itheta_rs)
 
         TrigMult(:,:,2)=TrigMult(:,:,1)
 

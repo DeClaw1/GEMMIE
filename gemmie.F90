@@ -152,12 +152,12 @@ PROGRAM GEMMIE
 #define dump_tensor
 #endif
 
-!#define dump_tensor
+#define dump_tensor
 #ifdef dump_tensor
 
-!        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin", OUT_PRMS(I))
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP,  "G_PHI_PHI_N_1.bin", OUT_PRMS(I))
-!        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_N_1.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_N_1.bin", OUT_PRMS(I))
         
  !       CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_N_1.bin")
   !      CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin")
