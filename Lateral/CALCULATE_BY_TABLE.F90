@@ -451,11 +451,11 @@ CONTAINS
         res_r_symm=C_ZERO
 
         DO It=1, WN_theta%Ng_s
-            W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
-            Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
-            Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
-            Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(:,I_src)
-            Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(:,I_recv)
+            W(:,It)=WN_theta%Ws(1:Ktheta,I_src)*WN_theta%Ws(It,I_recv)
+            Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_src)
+            Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_recv)
+            Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(1:Ktheta,I_src)
+            Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(1:Ktheta,I_recv)
         ENDDO
 
         DO It=1, Ktheta
@@ -705,13 +705,13 @@ CONTAINS
         res_r_symm=C_ZERO
 
         theta_tmp=theta_s
-        W=WN_theta%W_match(:,:,I_src)
-        Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
-        Q_delta_sin=WN_theta%M_delta_sin(:,:,I_src)
-        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
-        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
-        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(:,:,I_src)
-        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(:,:,I_src)
+        W=WN_theta%W_match(1:Ktheta,1:Ktheta,I_src)
+        Q_delta_sin2=WN_theta%M_delta_sin2(1:Ktheta,1:Ktheta, I_src)
+        Q_delta_sin=WN_theta%M_delta_sin(1:Ktheta,1:Ktheta, I_src)
+        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(1:Ktheta,1:Ktheta, I_src)
+        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(1:Ktheta,1:Ktheta, I_src)
+        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(1:Ktheta,1:Ktheta, I_src)
+        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(1:Ktheta,1:Ktheta, I_src)
 
         DO It=1, Ktheta
 
@@ -783,13 +783,13 @@ CONTAINS
         res_r_nsym=C_ZERO
 
         theta_tmp=theta_s
-        W=WN_theta%W_match(:,:,I_src)
-        Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
-        Q_delta_sin=WN_theta%M_delta_sin(:,:,I_src)
-        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
-        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
-        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(:,:,I_src)
-        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(:,:,I_src)
+        W=WN_theta%W_match(1:Ktheta,1:Ktheta,I_src)
+        Q_delta_sin2=WN_theta%M_delta_sin2(1:Ktheta,1:Ktheta,I_src)
+        Q_delta_sin=WN_theta%M_delta_sin(1:Ktheta,1:Ktheta,I_src)
+        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(1:Ktheta,1:Ktheta,I_src)
+        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(1:Ktheta,1:Ktheta,I_src)
+        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(1:Ktheta,1:Ktheta,I_src)
+        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(1:Ktheta,1:Ktheta,I_src)
 
         DO It=1, Ktheta
 
@@ -944,7 +944,7 @@ CONTAINS
 #endif
 
 
-    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2(FT,TABLE,phi_s,phi_r, theta_s,&
+    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2(FT, TABLE, phi_s,phi_r, theta_s,&
             theta_r, Ktheta, WN_theta, Q_delta_sin21, I_src, I_recv, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -977,16 +977,16 @@ CONTAINS
             CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
                 ThetaNs, ThetaNr, W)
             theta_tmp=theta_s
-            Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
-            Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
-            Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
+            Q_delta_sin2=WN_theta%M_delta_sin2(1:Ktheta,1:Ktheta,I_src)
+            Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(1:Ktheta,1:Ktheta,I_src)
+            Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(1:Ktheta,1:Ktheta,I_src)
         ELSE
             CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2), theta_r(1),&
                 theta_r(2), ThetaNs, ThetaNr, W)
             theta_tmp=theta_r
             DO It=1, WN_theta%Ng_s
-                Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
-                Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
+                Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_src)
+                Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_recv)
             ENDDO
             Q_delta_sin2=Q_delta_sin21
         ENDIF

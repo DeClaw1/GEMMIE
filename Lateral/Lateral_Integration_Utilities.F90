@@ -289,7 +289,7 @@ CONTAINS
 
         IF (MATCH) THEN
            CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi, R_ZERO, dphi,&
-               & Phi_rs1, Phi_rs2,WN%Wsr)
+               & Phi_rs1, Phi_rs2,WN%Wsr(1:Ng, 1:Ng))
         ENDIF
         WN%Phi_r=Phi_r
         DO I=1, Nphi

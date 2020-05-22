@@ -155,10 +155,12 @@ ENDSUBROUTINE
 #endif
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAS BEEN DUMPED", A2A_OP%IE_OP%MPI)
+!            CALL ZERIFY_SCALAR(IE_LT,A2A_OP)
+
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE DONE",A2A_OP%IE_OP%MPI)
 
-!#define gather_g
+#define gather_g
 
 #ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
@@ -177,6 +179,15 @@ ENDSUBROUTINE
 
 
         ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE ZERIFY_SCALAR(K,A2A_OP)
+        INTEGER, INTENT(IN) :: K
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        A2A_OP%IE_OP%GR_TABLE%TF(K)%F_cos=C_ZERO
+        A2A_OP%IE_OP%GR_TABLE%TF(K)%F_cos_der=C_ZERO
+        A2A_OP%IE_OP%GR_TABLE%TF(K)%F_cos_der2=C_ZERO
+        A2A_OP%IE_OP%GR_TABLE%TF(K)%CORR_MULT=C_ZERO
     ENDSUBROUTINE
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, IE_OP )
@@ -432,7 +443,7 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: Ir1, Ir2, It1, It2
         REAL(DP)::RES
-        RES=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_lat(It1)!*&
+        RES=R_ONE!A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_lat(It1)!*&
             !A2A_OP%sq_v_r(Ir2)*A2A_OP%sq_v_lat(It2)
         RES=RES**2
     ENDFUNCTION
@@ -525,14 +536,20 @@ ENDSUBROUTINE
     ENDFUNCTION
 
     
-    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname)
+    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname, O_PRMS)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: I_cmp
+        TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
         INTEGER :: N_dims(6) 
         CHARACTER(len=*), INTENT(IN):: fname
         IF (A2A_OP%IE_OP%mpi%master) THEN 
             N_dims=SHAPE(A2A_OP%G_tot)
-            CALL DUMP_ARRAY_COMPLEX(N_dims(1:5), A2A_OP%G_tot(:, :, :,:, :, I_cmp), fname)
+            IF (.NOT. PRESENT(O_PRMS) ) THEN
+                CALL DUMP_ARRAY_COMPLEX(N_dims(1:5), A2A_OP%G_tot(:, :, :,:, :, I_cmp), fname)
+            ELSE
+                CALL DUMP_ARRAY_COMPLEX(N_dims(1:5), A2A_OP%G_tot(:, :, :,:, :, I_cmp),&
+                   trim(O_PRMS%out_path)//"/"//fname)
+            ENDIF
         ENDIF
     ENDSUBROUTINE
 

@@ -106,7 +106,7 @@ PROGRAM GEMMIE
 #endif
 
 !#define test_RC
-#define test_A2A
+!#define test_A2A
     DO I=1, SIZE(SRC_PRMS)
 #ifndef test_A2A
         CALL LOGGER("PREPARE A2O")
@@ -149,19 +149,19 @@ PROGRAM GEMMIE
 
         CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt%use_opt_cond, siga)
 #ifdef test_A2A
-!#define dump_tensor
+#define dump_tensor
 #endif
 
 !#define dump_tensor
 #ifdef dump_tensor
 
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP,  "G_PHI_PHI_N_1.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_N_1.bin")
+!        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP,  "G_PHI_PHI_N_1.bin", OUT_PRMS(I))
+!        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_N_1.bin")
         
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_N_1.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin")
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin")
+ !       CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_N_1.bin")
+  !      CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin")
+   !     CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin")
 
 #endif
 !#ifndef test_A2A

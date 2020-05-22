@@ -78,7 +78,7 @@ CONTAINS
                     G_2=G_1
                     CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
                     RETURN
-                ELSEIF (Nphi==0) THEN 
+                ELSEIF (Nphi==0  ) THEN 
                     Mtheta_s=MAX(Ntheta_s, Ntheta_r)
                     Mtheta_r=MIN(Ntheta_s, Ntheta_r)
                     G_3 = INTEGRATE_DOUBLE_SAME_PHI_ONLY_TT_PP(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
@@ -96,7 +96,7 @@ CONTAINS
                     CORR_TYPE=LATERAL_TOUCH
             ENDIF
 
-            IF (Ikind<3 .AND. CORR_TYPE/=LATERAL_TOUCH ) THEN
+            IF (Ikind<2 .AND. CORR_TYPE/=LATERAL_TOUCH ) THEN
                 IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE=NEAR_NORTH_POLE
                 ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
@@ -111,7 +111,6 @@ CONTAINS
             IF (CORR_TYPE==LATERAL_TOUCH) THEN
                 G_1(1:SIZE(G_3))=G_3
             ENDIF
-
             CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
 
         ENDASSOCIATE
@@ -321,7 +320,7 @@ CONTAINS
 
 
         DO I1=1, Ng_s
-            TrigMult(:,I1,1)=WN_theta%Q_Cos_Theta_s(:,Ntheta_s)*&
+            TrigMult(:,I1,1)=WN_theta%Q_Cos_Theta_s(1:Ng_s,Ntheta_s)*&
                 WN_theta%Q_Sin_Theta_s(I1, Ntheta_r)
         ENDDO
 
@@ -356,6 +355,7 @@ CONTAINS
         ENDIF
 
         NN=(NR*(NR+1))/2
+        
 
 
         RES(1:NN)=S_PHI_THETA2(:, 1)+S_PHI_2(:, 1)+S_PHI_PHI(:, 1)+S_THETA_THETA(:, 2)
@@ -403,8 +403,8 @@ CONTAINS
 
 
 
-        TrigMult(:,:,1)=WN_theta%M_Cos_Theta_s(:,:,Itheta_rs)*&
-            WN_theta%M_Sin_Theta_r(:,:,Itheta_rs)
+        TrigMult(:,:,1)=WN_theta%M_Cos_Theta_s(Ng_s, Ng_s,Itheta_rs)*&
+            WN_theta%M_Sin_Theta_r(Ng_s, Ng_s,Itheta_rs)
 
         TrigMult(:,:,2)=TrigMult(:,:,1)
 
@@ -558,13 +558,13 @@ CONTAINS
         S_THETA_THETA=C_ZERO
         S_PHI_2=C_ZERO
 
-        Theta=WN_theta%Thetas_s(:, Itheta_r)
-        WT=WN_theta%Ws(:, Itheta_r)
+        Theta=WN_theta%Thetas_s(1:Ng_s, Itheta_r)
+        WT=WN_theta%Ws(1:Ng_s, Itheta_r)
 
         CALL INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF(1:2),TABLE,&
-            & phi_r, phi_s, theta_r, theta_s, Ng_s,&
+            & phi_s, phi_r, theta_s, theta_r, Ng_s,&
             WN_theta,  Q_delta_sin2, &
-            Itheta_r, Itheta_s, S_THETA_THETA)
+            Itheta_s, Itheta_r, S_THETA_THETA)
 
         POLE_NS=-1
 
