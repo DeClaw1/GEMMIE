@@ -43,20 +43,24 @@ CONTAINS
     SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D(x1,x2,y1,y2,X,Y,W)
         REAL(DP),INTENT(IN)::x1,x2,y1,y2
         REAL(DP),INTENT(OUT)::X(:,:),Y(:,:),W(:,:)
-        REAL(DP)::X0(SIZE(X,1)),W0(SIZE(W,1))
+        REAL(DP)::X0(SIZE(X,1)),WX0(SIZE(W,1))
+        REAL(DP)::Y0(SIZE(Y,2)),WY0(SIZE(W,2))
         INTEGER::I,N
         REAL(DP)::lx,ly,p
-        CALL GET_GAUSS_WEIGHTS_NODES(X0,W0)
+        CALL GET_GAUSS_WEIGHTS_NODES(X0,WX0)
+        CALL GET_GAUSS_WEIGHTS_NODES(Y0,WY0)
         lx=(x2-x1)*0.5_DP
         ly=(y2-y1)*0.5_DP
-        N=SIZE(X,1)
-        DO I=1,N
-            W(:,I)=W0*W0(I)*lx*ly
+        DO I=1,SIZE(Y,2)
+            W(:,I)=WX0*WY0(I)*lx*ly
         ENDDO
 
-        DO I=1,N
+        DO I=1,SIZE(X,2)
             X(:,I)=x1+(X0+1.0_DP)*lx
-            Y(I,:)=y1+(X0+1.0_DP)*ly
+        ENDDO
+
+        DO I=1,SIZE(X,1)
+            Y(I,:)=y1+(Y0+1.0_DP)*ly
         ENDDO
     ENDSUBROUTINE
 

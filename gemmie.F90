@@ -105,54 +105,60 @@ PROGRAM GEMMIE
     CALL PRINT_CALC_NUMBER("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
 #endif
 
-!#define test_RC
-!#define test_A2A
+#define test_S2O
+#define test_A2A
+#define use_S2O
+#define use_A2A
+!#define only_tensor
+
     DO I=1, SIZE(SRC_PRMS)
-#ifndef test_A2A
+#ifdef use_S2O
         CALL LOGGER("PREPARE A2O")
         CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt,  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
 
         CALL LOGGER("CALCUALTE A2O")
         CALL CALCULATE_S2O(SRC_PRMS(I)%freq, S2O_OP, cpt%use_opt_cond, siga)
-#endif
 
-#ifdef test_RC
+#ifdef test_S2O
 #define dump_tensor
+#endif
 #endif
 
 #ifdef dump_tensor
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TP,  "G_E_THETA_PHI.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PP,  "G_E_PHI_PHI.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PT,  "G_E_PHI_THETA.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PR,  "G_E_PHI_R.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RP,  "G_E_R_PHI.bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TP,  "G_E_THETA_PHI.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PP,  "G_E_PHI_PHI.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PT,  "G_E_PHI_THETA.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PR,  "G_E_PHI_R.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RP,  "G_E_R_PHI.bin", OUT_PRMS(I))
 
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TT,  "G_H_THETA_THETA.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TP,  "G_H_THETA_PHI.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PP,  "G_H_PHI_PHI.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PT,  "G_H_PHI_THETA.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  "G_H_PHI_R.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  "G_H_R_PHI.bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  "G_H_R_THETA.bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TT,  "G_H_THETA_THETA.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TP,  "G_H_THETA_PHI.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PP,  "G_H_PHI_PHI.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PT,  "G_H_PHI_THETA.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  "G_H_PHI_R.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  "G_H_R_PHI.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  "G_H_R_THETA.bin", OUT_PRMS(I))
 #undef dump_tensor
-#ifdef test_RC
-        CALL TEST_GEMMIE_S2O(S2O_OP)
-        CALL LOGGER("MAALI")    
-        CALL FINALIZE_GEMMIE()
-        STOP
+#if defined(only_tensor) && !defined(use_A2A)
+
+    CALL LOGGER("MAALI")    
+    CALL FINALIZE_GEMMIE()
+    STOP
 #endif
 #endif
 
+#ifdef use_A2A
         CALL LOGGER("CALCULATE  A2A")
         CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt, MPI_COMM_WORLD, A2A_OP)
 
         CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt%use_opt_cond, siga)
+
 #ifdef test_A2A
 #define dump_tensor
 #endif
+#endif
 
-#define dump_tensor
 #ifdef dump_tensor
 
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin", OUT_PRMS(I))
@@ -162,14 +168,9 @@ PROGRAM GEMMIE
  !       CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_N_1.bin")
   !      CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin")
    !     CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin")
-
+#undef dump_tensor
 #endif
-!#ifndef test_A2A
         CALL TEST_GEMMIE(A2A_OP,  S2O_OP, fgmres_ctl, OUT_PRMS(I))
-!#endif
-!#ifdef test_A2A
-!        CALL TEST_GEMMIE2(A2A_OP,   OUT_PRMS(I))
-!#endif
     ENDDO
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()

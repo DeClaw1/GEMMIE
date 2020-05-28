@@ -350,7 +350,7 @@ CONTAINS
 
         IF (Ntheta_s > Ntheta_r) THEN
             CALL  GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, TF, TABLE, dphi, Nphi, theta_s, theta_r,&
-                &Ng_s,  Ntheta_s, Ntheta_r,  WN_theta, Q_delta_sin2,&
+                &Ng_s, Ng_r,  Ntheta_s, Ntheta_r,  WN_theta, Q_delta_sin2,&
                 &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
         ENDIF
 
@@ -432,7 +432,7 @@ CONTAINS
         Q_delta_sin2=C_ZERO
 
         CALL  GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, TF, TABLE, dphi, Nphi, theta_s, theta_s,&
-            &Ng_s,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
+            &Ng_s, Ng_r,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
 
         NN=(NR*(NR+1))/2
@@ -508,7 +508,7 @@ CONTAINS
         ENDDO
 
         CALL  GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, TF, TABLE, dphi, 0, theta_s,theta_r,&
-            &Ng_s,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
+            &Ng_s, Ng_r,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
 
         
@@ -523,7 +523,7 @@ CONTAINS
     ENDFUNCTION
 
     SUBROUTINE GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, TF, TABLE, dphi,Nphi, theta_s,theta_r,&
-            &Ng_s,  Itheta_s, Itheta_r,  WN_theta, Q_delta_sin2,&
+            &Ng_s, Ng_r,  Itheta_s, Itheta_r,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
         INTEGER, INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
@@ -531,7 +531,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::dphi
         REAL(DP),INTENT(IN)::theta_s(2)
         REAL(DP),INTENT(IN)::theta_r(2)
-        INTEGER,INTENT(IN)::Ng_s
+        INTEGER,INTENT(IN)::Ng_s, Ng_r
         INTEGER,INTENT(IN):: Nphi, Itheta_s, Itheta_r
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
@@ -641,16 +641,12 @@ CONTAINS
 
         CORR_TYPE=LONG_SPHERICAL_DIST
         IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
-            CORR_TYPE=MATCH_DIST
-        ELSEIF(Ikind < 3 .OR. q < 2) THEN 
-            IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) THEN
-                CORR_TYPE=NEAR_NORTH_POLE
-            ELSEIF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) THEN
-                CORR_TYPE=NEAR_SOUTH_POLE
-            ELSEIF (q<2) THEN
-                CORR_TYPE=SHORT_CARTESIAN_DIST
-            ENDIF
+            CORR_TYPE=MATCH_DIST_1
+        ELSEIF (Ikind <=3 ) THEN
+            CORR_TYPE=USE_CORR_FOR_COLLOCATION
         ENDIF
+
+
 #ifdef first_harmonics
         CORR_TYPE=LONG_SPHERICAL_DIST
 #endif

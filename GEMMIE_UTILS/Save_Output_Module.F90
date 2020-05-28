@@ -36,7 +36,7 @@ MODULE SAVE_OUTPUT_MODULE
     ENDINTERFACE
 
     PUBLIC :: SAVE_COMPLEX_ARRAY
-
+    PUBLIC :: GET_FULL_NAME
 CONTAINS
 
 
@@ -84,10 +84,18 @@ CONTAINS
         CALL GATHER_QUND_ARRAY_AT_MASTER(A, mpi, A_tmp)
         IF (mpi%master) THEN
             CALL DUMP_ARRAY_COMPLEX(Ndims2, A_tmp,&
-                O_PRM%out_path//"/"//trim(fn)//O_PRM%fn_template//".bin" )
+               GET_FULL_NAME(O_PRM,fn)  )
         ENDIF
     ENDSUBROUTINE
 
+    FUNCTION GET_FULL_NAME(O_PRM,fn) RESULT(RES)
+        TYPE( OUTPUT_PARAMS_TYPE), INTENT(IN) :: O_PRM
+        CHARACTER(len=*), INTENT(IN)::fn
+        CHARACTER( len=LEN_TRIM(fn)+&
+            LEN(O_PRM%out_path)+LEN(O_PRM%fn_template)+5) :: RES
+        RES=O_PRM%out_path//"/"//trim(fn)//O_PRM%fn_template//".bin"
+    ENDFUNCTION
 
+            
 
 END MODULE

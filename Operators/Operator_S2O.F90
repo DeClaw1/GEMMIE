@@ -178,10 +178,12 @@ CONTAINS
             ENDIF
             CALL LOGGER("MAPPER FOR S2O HAS BEEN FINALIZED")
 
+!            CALL ZERIFY_SCALAR(RC_E_LT,IE_OP)
+
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION FOR S2O HAS BEEN DONE")
 
-!#define gather_tensor
+#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif
@@ -454,19 +456,32 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE DUMP_TENSOR_COMPONENT_S2O(S2O_OP, EH, I_cmp,  fname)
+    SUBROUTINE DUMP_TENSOR_COMPONENT_S2O(S2O_OP, EH, I_cmp,  fname, O_PRMS )
         TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
         LOGICAL, INTENT(IN) :: EH
         INTEGER, INTENT(IN) :: I_cmp
-        INTEGER :: N_dims(5) 
         CHARACTER(len=*), INTENT(IN):: fname
+        TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
+        INTEGER :: N_dims(5) 
         IF (S2O_OP%IE_OP%mpi%master) THEN 
-            IF (EH .EQV. DUMP_E ) THEN
-                N_dims=SHAPE(S2O_OP%G_E_tot)
-                CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_E_tot(:, :, :,:, I_cmp), fname)
+            IF (.NOT. PRESENT (O_PRMS)) THEN
+                IF (EH .EQV. DUMP_E ) THEN
+                    N_dims=SHAPE(S2O_OP%G_E_tot)
+                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_E_tot(:, :, :,:, I_cmp), fname)
+                ELSE
+                    N_dims=SHAPE(S2O_OP%G_H_tot)
+                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_H_tot(:, :, :,:, I_cmp), fname)
+                ENDIF
             ELSE
-                N_dims=SHAPE(S2O_OP%G_H_tot)
-                CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_H_tot(:, :, :,:, I_cmp), fname)
+                IF (EH .EQV. DUMP_E ) THEN
+                    N_dims=SHAPE(S2O_OP%G_E_tot)
+                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_E_tot(:, :, :,:, I_cmp), &
+                   trim(O_PRMS%out_path)//"/"//fname)
+                ELSE
+                    N_dims=SHAPE(S2O_OP%G_H_tot)
+                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_H_tot(:, :, :,:, I_cmp), &
+                        trim(O_PRMS%out_path)//"/"//fname)
+                ENDIF
             ENDIF
         ENDIF
     ENDSUBROUTINE

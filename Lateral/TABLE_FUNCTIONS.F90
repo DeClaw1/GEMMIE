@@ -54,7 +54,7 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
-        COMPLEX(DP), ALLOCATABLE :: CORR_MULT(:) !CORR_MULT(Nrr)
+        COMPLEX(DP), ALLOCATABLE  :: CORR_MULT(:,:) 
         COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) !F_cos(0:MAX_ORDER_F0, Nrr,:)
         COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)!F_cos_der(0:MAX_ORDER_F0-1, Nrr, :)
         COMPLEX(DP), ALLOCATABLE  :: F_cos_der2(:,:,:)!F_cos_der2(0:MAX_ORDER_F0-2, Nrr, :)
@@ -242,14 +242,15 @@ CONTAINS
                    GR_TABLE%TF(Jfunc)%Nrr, 0:Ny0-1))
 
                 ALLOCATE(GR_TABLE%TF(Jfunc)%CORR_MULT(&
-                    GR_TABLE%TF(Jfunc)%Nrr))
+                    2, GR_TABLE%TF(Jfunc)%Nrr))
+
 
                 GR_TABLE%TF(Jfunc)%F_cos=C_ZERO
                 GR_TABLE%TF(Jfunc)%F_cos_der=C_ZERO
                 GR_TABLE%TF(Jfunc)%F_cos_der2=C_ZERO
 
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
-                    GR_TABLE%TF(Jfunc)%CORR_MULT(Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
+                    GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
                 ENDDO
             ENDDO
             B_CORR=C_ZERO

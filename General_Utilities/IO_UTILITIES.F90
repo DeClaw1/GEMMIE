@@ -102,6 +102,23 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
+    SUBROUTINE READ_DUMPED_ARRAY_COMPLEX(fname, Ndims, A) 
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, ALLOCATABLE, INTENT(OUT)::Ndims(:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(OUT)::A(:)
+        INTEGER::U
+        INTEGER(C_INT32_T)::N
+        INTEGER(C_INT32_T), ALLOCATABLE::M(:)
+        U=OPEN_FOR_BINARY_WRITE(".",fname)
+        READ (UNIT=U) N
+        ALLOCATE(Ndims(N), M(N))
+        READ(UNIT=U) M
+        Ndims=M
+        ALLOCATE(A(PRODUCT(M)))
+        READ(UNIT=U) A
+        CLOSE(U)
+    ENDSUBROUTINE
+
     SUBROUTINE DUMP_ARRAY_CHARACTER_COMPLEX(A, fname) 
         COMPLEX(DP),INTENT(IN)::A(:)
         CHARACTER(len=*), INTENT(IN)::fname

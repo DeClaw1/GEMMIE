@@ -135,6 +135,21 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE GET_SUB_ARRAY_INDEXES_MPI
     ENDINTERFACE
 
+    INTERFACE SEND_ARRAY
+        MODULE PROCEDURE SEND_REAL_ARRAY_1
+        MODULE PROCEDURE SEND_REAL_ARRAY_2
+        MODULE PROCEDURE SEND_REAL_ARRAY_3
+        MODULE PROCEDURE SEND_REAL_ARRAY_4
+        MODULE PROCEDURE SEND_COMPLEX_ARRAY
+    ENDINTERFACE
+
+    INTERFACE RECIEVE_ARRAY
+        MODULE PROCEDURE RECV_REAL_ARRAY_1
+        MODULE PROCEDURE RECV_REAL_ARRAY_2
+        MODULE PROCEDURE RECV_REAL_ARRAY_3
+        MODULE PROCEDURE RECV_REAL_ARRAY_4
+        MODULE PROCEDURE RECV_COMPLEX_ARRAY
+    ENDINTERFACE
 
     PUBLIC :: FINALIZE_GEMMIE
 
@@ -168,8 +183,8 @@ MODULE  MPI_UTILITIES_MODULE
 
     PUBLIC :: MPI_COMM_WORLD
     PUBLIC :: BARRIER
-    PUBLIC :: SEND_REAL_ARRAY
-    PUBLIC :: RECV_REAL_ARRAY
+    PUBLIC :: SEND_ARRAY
+    PUBLIC :: RECIEVE_ARRAY
 CONTAINS
 
     SUBROUTINE INITIALIZE_MPI(me)
@@ -1264,8 +1279,86 @@ CONTAINS
         ENDDO 
     ENDSUBROUTINE
 #endif
+    SUBROUTINE SEND_REAL_ARRAY_1(Ain, mpi, Irecv, Stag)
+        REAL(DP), INTENT(IN):: Ain(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Irecv, Stag
+#ifdef USE_MPI
+        CALL SEND_REAL_ARRAY_N(SIZE(Ain), Ain, mpi, Irecv, Stag)
 
-    SUBROUTINE SEND_REAL_ARRAY(N, Ain, mpi, Irecv, Stag)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE SEND_REAL_ARRAY_2(Ain, mpi, Irecv, Stag)
+        REAL(DP), INTENT(IN):: Ain(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Irecv, Stag
+#ifdef USE_MPI
+        CALL SEND_REAL_ARRAY_N(SIZE(Ain), Ain, mpi, Irecv, Stag)
+
+#endif
+    ENDSUBROUTINE
+    SUBROUTINE SEND_REAL_ARRAY_3(Ain, mpi, Irecv, Stag)
+        REAL(DP), INTENT(IN):: Ain(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Irecv, Stag
+#ifdef USE_MPI
+        CALL SEND_REAL_ARRAY_N(SIZE(Ain), Ain, mpi, Irecv, Stag)
+
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE SEND_REAL_ARRAY_4(Ain, mpi, Irecv, Stag)
+        REAL(DP), INTENT(IN):: Ain(:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Irecv, Stag
+#ifdef USE_MPI
+        CALL SEND_REAL_ARRAY_N(SIZE(Ain), Ain, mpi, Irecv, Stag)
+
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE RECV_REAL_ARRAY_1(mpi, Isend, Stag, Aout)
+        REAL(DP), INTENT(INOUT):: Aout(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Isend, Stag
+#ifdef USE_MPI
+        CALL RECV_REAL_ARRAY_N(SIZE(Aout),  mpi, Isend, Stag, Aout)
+
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE RECV_REAL_ARRAY_2(mpi, Isend, Stag, Aout)
+        REAL(DP), INTENT(INOUT):: Aout(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Isend, Stag
+#ifdef USE_MPI
+        CALL RECV_REAL_ARRAY_N(SIZE(Aout), mpi, Isend, Stag, Aout)
+
+#endif
+    ENDSUBROUTINE
+    SUBROUTINE RECV_REAL_ARRAY_3(mpi, Isend, Stag, Aout)
+        REAL(DP), INTENT(INOUT):: Aout(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Isend, Stag
+#ifdef USE_MPI
+        CALL RECV_REAL_ARRAY_N(SIZE(Aout),  mpi, Isend, Stag, Aout)
+
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE RECV_REAL_ARRAY_4(mpi, Isend, Stag, Aout)
+        REAL(DP), INTENT(INOUT):: Aout(:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Isend, Stag
+#ifdef USE_MPI
+        CALL RECV_REAL_ARRAY_N(SIZE(Aout),  mpi, Isend, Stag, Aout)
+
+#endif
+    ENDSUBROUTINE
+
+
+    SUBROUTINE SEND_REAL_ARRAY_N(N, Ain, mpi, Irecv, Stag)
         INTEGER, INTENT(IN) :: N
         REAL(DP), INTENT(IN):: Ain(N)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
@@ -1273,10 +1366,11 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         CALL MPI_SEND(Ain, N, MPI_REAL_DP, Irecv, Stag, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE RECV_REAL_ARRAY(N, mpi, Isend, Rtag,  Aout)
+    SUBROUTINE RECV_REAL_ARRAY_N(N, mpi, Isend, Rtag,  Aout)
         INTEGER, INTENT(IN) :: N
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
         INTEGER, INTENT(IN) :: Isend, Rtag
@@ -1285,9 +1379,34 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER(MPI_CTL_KIND) :: ST(MPI_STATUS_SIZE)
         CALL MPI_RECV(Aout, N, MPI_REAL_DP, Isend, Rtag, mpi%comm, ST, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE SEND_COMPLEX_ARRAY(N, Ain, mpi, Irecv, Stag)
+        INTEGER, INTENT(IN) :: N
+        COMPLEX(DP), INTENT(IN):: Ain(N)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Irecv, Stag
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        CALL MPI_SEND(Ain, N, MPI_COMPLEX_DP, Irecv, Stag, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE RECV_COMPLEX_ARRAY(N, mpi, Isend, Rtag,  Aout)
+        INTEGER, INTENT(IN) :: N
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Isend, Rtag
+        COMPLEX(DP), INTENT(INOUT) :: Aout(N)
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER(MPI_CTL_KIND) :: ST(MPI_STATUS_SIZE)
+        CALL MPI_RECV(Aout, N, MPI_COMPLEX_DP, Isend, Rtag, mpi%comm, ST, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+#endif
+    ENDSUBROUTINE
 
 
 #define CHECK_ERRORS

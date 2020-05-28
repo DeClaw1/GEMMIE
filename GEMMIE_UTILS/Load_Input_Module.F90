@@ -40,6 +40,12 @@ MODULE LOAD_INPUT_MODULE
         &[PROBLEM_GLOBAL_SPH,PROBLEM_GLOBAL_DSTS,PROBLEM_GLOBAL_RHS]
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=2
 
+
+    INTERFACE LOAD_ARRAY_BIN
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_3
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_4
+    ENDINTERFACE
+
 CONTAINS
 
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
@@ -422,27 +428,28 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
         CHARACTER(len=4096)::anomaly_sig
-        REAL(DP),ALLOCATABLE::siga1(:,:,:)
+        REAL(DP),ALLOCATABLE::siga1(:)
         INTEGER :: Nloc(0:mpi%comm_size-1)
-        INTEGER::I, U, Nc
+        INTEGER::I, U, Nc, L
         INTEGER :: ERR
         CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=1):: TMP
         Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
         IF (ALLOCATED(siga)) DEALLOCATE(siga)
         ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))
-        IF (mpi%me==0) THEN  
-            ALLOCATE(siga1(anomaly%Nr, anomaly%Ntheta, MAXVAL(Nloc)))
+        IF (mpi%master) THEN  
+            ALLOCATE(siga1(anomaly%Nr*anomaly%Ntheta*MAXVAL(Nloc)))
             CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
             CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
             U=OPEN_FOR_READ(anomaly_sig)
             READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) siga
             IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(anomaly_sig)//NEW_LINE('F')//trim(ERR_MSG))
             DO I=1, mpi%comm_size-1
-                READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) siga1(:,:,1:Nloc(I))
+                L=anomaly%Nr*anomaly%Ntheta*Nloc(I)
+                READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) siga1(1:L)
                 IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(anomaly_sig)//NEW_LINE('F')//trim(ERR_MSG))
                 Nc=anomaly%Nr*anomaly%Ntheta*Nloc(I)
-                IF (Nc>0) CALL SEND_REAL_ARRAY(Nc, siga1, mpi,  I, I)
+                IF (Nc>0) CALL SEND_ARRAY(siga1(1:L), mpi,  I, I)
             ENDDO
             READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) TMP
             IF (ERR /= IOSTAT_END ) CALL LOGGER_ERROR("The conducitivity file "//trim(anomaly_sig)&
@@ -451,12 +458,73 @@ CONTAINS
             DEALLOCATE(siga1)
         ELSE
             Nc=anomaly%Nr*anomaly%Ntheta*Nloc(mpi%me)
-            IF (Nc>0) CALL RECV_REAL_ARRAY(Nc, mpi,  0, mpi%me, siga)
+            IF (Nc>0) CALL RECIEVE_ARRAY(mpi,  mpi%master_proc, mpi%me, siga)
         ENDIF
 
     ENDSUBROUTINE
 
 
+    SUBROUTINE LOAD_COMPLEX_ARRAY_3(fname, mpi, A)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:)
+        CALL LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi,  SHAPE(A), A)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_4(fname, mpi, A)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:)
+        CALL LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi,  SHAPE(A), A)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi, Ndims, A)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER,  INTENT(IN) :: Ndims(:)
+        COMPLEX(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
+        COMPLEX(DP), ALLOCATABLE :: A_tmp(:)
+        INTEGER :: Ndims2(SIZE(Ndims))
+        INTEGER :: K, U, N, M, L, I
+        INTEGER :: loc_sizes(0:mpi%comm_size-1)
+        N=SIZE(Ndims)
+        IF (mpi%master) THEN 
+            U=OPEN_FOR_BINARY_READ(".", fname)
+            READ(UNIT=U) K
+            IF (K /= SIZE(Ndims)) THEN
+                CALL LOGGER_ERROR("INCONSISTENT ARRAY SIZES!")
+                STOP
+            ENDIF
+            READ(UNIT=U) Ndims2
+            IF ( ANY( Ndims(1:N-1) /= Ndims2(1:N-1) ) ) THEN
+                CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
+                PRINT*, Ndims(1:N-1)
+                PRINT*, Ndims2(1:N-1)
+                STOP
+            ENDIF
+            M=Ndims2(N)
+        ENDIF
+        CALL BROADCAST_FROM_MASTER(M, mpi)
+        loc_sizes=GET_SUB_ARRAYS_LENGTHS(M, mpi%comm_size)
+        IF (loc_sizes(mpi%me) /= Ndims(N)) THEN
+                CALL LOGGER_ERROR("INCONSISTENT ARRAYS SIZES IN THE CALL OF LOAD_COMPLEX_ARRAY!")
+                STOP
+        ENDIF
+        IF (mpi%master) THEN
+            READ(UNIT=U) A
+            IF (mpi%comm_size /= 1) ALLOCATE(A_tmp(PRODUCT(Ndims(1:N-1))*MAXVAL(loc_sizes)))
+            DO I=1, mpi%comm_size-1
+                L=PRODUCT(Ndims(1:N-1))*loc_sizes(I)
+                READ(UNIT=U) A_tmp(1:L)
+                CALL SEND_ARRAY(L, A_tmp(1:L), mpi, I, I)
+            ENDDO
+            IF (ALLOCATED(A_tmp)) DEALLOCATE(A_tmp)
+        ELSE
+            L=PRODUCT(Ndims)
+            CALL RECIEVE_ARRAY(L,  mpi, mpi%master_proc, mpi%me, A(1:L))
+        ENDIF
+        IF (mpi%master) CLOSE(U)
+    ENDSUBROUTINE
 
 
 END MODULE
