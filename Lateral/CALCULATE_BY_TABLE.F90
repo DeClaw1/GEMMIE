@@ -1384,8 +1384,8 @@ CONTAINS
                     CALL GET_CORRECTORS_FOR_E_LR_RL_MATCH(phi_r, theta_r, Phi(Jtheta, Jphi),&
                         Theta(Jtheta, Jphi), c_s, c_r, c2, CORR_FUNC_E(:, Jtheta, Jphi))
 
-                    CALL GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r, Phi(Jtheta, Jphi),&
-                        Theta(Jtheta, Jphi), c_s, c_r, c2, CORR_FUNC_H(:, Jtheta, Jphi))
+        !            CALL GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r, Phi(Jtheta, Jphi),&
+        !                Theta(Jtheta, Jphi), c_s, c_r, c2, CORR_FUNC_H(:, Jtheta, Jphi))
                 ENDDO
             ENDDO
 
@@ -1394,7 +1394,7 @@ CONTAINS
 
 
             CALL GET_INTEGRALS_FOR_E_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_E)
-            CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_H)
+         !   CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, CORR_INTEGRAL_H)
         ELSE
             sin_dphi=SIN(phi_r-phi_s)
             cos_dphi=COS(phi_r-phi_s)

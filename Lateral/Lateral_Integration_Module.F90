@@ -97,6 +97,14 @@ CONTAINS
                     CALL STOP_TIMER(TC(2))
                     CORR_TYPE(2)=USE_CORR_FOR_GALERKIN
                 ENDIF
+            ELSEIF (NN==2 .AND. Nphi==1) THEN
+                Mtheta_s=MAX(Ntheta_s, Ntheta_r)
+                Mtheta_r=MIN(Ntheta_s, Ntheta_r)
+                CALL START_TIMER(TC(2))
+                G_3 = INTEGRATE_DOUBLE_SAME_PHI_ONLY_TT_PP(NR, TF, TABLE, Nphi,dphi,theta_s,theta_r,&
+                    &Ng_s,Ng_r,Mtheta_s, Mtheta_r, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA)
+                CALL STOP_TIMER(TC(2))
+                CORR_TYPE(2)=USE_CORR_FOR_GALERKIN
             ELSEIF  ( IS_THETA_MATCH_NEAR_POLE(Ntheta_s, Ntheta_r, theta_s) .AND. Ikind == 1 ) THEN
                     CALL START_TIMER(TC(2))
                     G_3 =INTEGRATE_DOUBLE_SAME_THETA_ONLY_TT_PP(NR, TF, TABLE, Nphi,dphi,theta_s,&
@@ -114,15 +122,11 @@ CONTAINS
             ENDIF
 
             CALL START_TIMER(TC(Ikind+2))
-            IF (Nphi==1 .AND. ABS(Ntheta_s-Ntheta_r)==1 .AND. CORR_TYPE(2)/=USE_CORR_FOR_GALERKIN) THEN
-                CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE(1), NR, TF, TABLE,&
-                    &GRID_LAT, INT_GRID, Nphi, &
-                    &Ntheta_s, Ntheta_r, H_SIN_DTHETA, G_1, G_2)
-            ELSE
-                CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE(1), NR, TF, TABLE,&
-                    &GRID_LAT, INT_GRID2, Nphi, &
-                    &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
-            ENDIF
+
+            CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE(1), NR, TF, TABLE,&
+                &GRID_LAT, INT_GRID2, Nphi, &
+                &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
+
             CALL STOP_TIMER(TC(Ikind+2))
             IF (CORR_TYPE(2)==USE_CORR_FOR_GALERKIN) THEN
                 G_1(1:SIZE(G_3))=G_3
@@ -591,11 +595,11 @@ CONTAINS
         IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
             CORR_TYPE(1)=MATCH_DIST_1
             CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
-        ELSEIF (Ikind <=3 ) THEN
+        ELSEIF (Ikind <=2 ) THEN
             CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
+            IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_NORTH_POLE
+            IF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_SOUTH_POLE
         ENDIF
-        IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_NORTH_POLE
-        IF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_SOUTH_POLE
 
 #ifdef first_harmonics
         CORR_TYPE=LONG_SPHERICAL_DIST
