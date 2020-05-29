@@ -15,7 +15,8 @@ MODULE  CTL_TYPES
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
         INTEGER :: Nterms_IE
         INTEGER :: Nterms_RC
-        INTEGER, ALLOCATABLE:: Ng(:)
+        INTEGER, ALLOCATABLE:: Ng_IE(:)
+        INTEGER, ALLOCATABLE:: Ng_RC(:)
         LOGICAL :: use_opt_cond=.FALSE.
     ENDTYPE
 

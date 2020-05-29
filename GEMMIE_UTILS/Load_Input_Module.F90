@@ -406,7 +406,15 @@ CONTAINS
             cpt%Nterms_RC=cpt%Nterms_IE
         ENDIF
 
-        CALL FSON_GET(cpt_ptr,"Ngauss",cpt%Ng)
+        CALL FSON_GET(cpt_ptr,"Ngauss_IE",cpt%Ng_IE)
+        CALL FSON_GET(cpt_ptr, "Ngauss_RC",tmp)
+        IF (ASSOCIATED (tmp)) THEN
+            CALL FSON_GET(tmp, "", cpt%Ng_RC)
+        ELSE
+            ALLOCATE(cpt%Ng_RC(SIZE(cpt%Ng_IE)))
+            cpt%Ng_RC=cpt%Ng_IE
+        ENDIF
+
         CALL FSON_GET(cpt_ptr,"Use optimal conductivity",cpt%use_opt_cond)
         CALL FSON_GET(cpt_ptr,"T1", T1)
         CALL FSON_GET(cpt_ptr,"T2", T2)

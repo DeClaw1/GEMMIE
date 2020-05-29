@@ -309,6 +309,7 @@ ENDSUBROUTINE
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
         INTEGER :: tot_counter(0:2)
         TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
+        TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT2
         INTEGER :: Ng_max_theta, Ng_max_phi
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
                 Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
@@ -323,6 +324,15 @@ ENDSUBROUTINE
                 
             INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
                 GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
+
+            INT_GRID_LAT2=ALLOCATE_INTEGRATION_NODES_GRID(&
+                GRID%Nphi, GRID%thetas, 2*Ng_max_phi, 2*Ng_max_theta, .TRUE.)
+
+            CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
+                2*Ng_max_phi, .TRUE., INT_GRID_LAT2%WN_phi) 
+
+            CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
+                2*Ng_max_theta, .TRUE., INT_GRID_LAT2%WN_theta) 
 
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
@@ -342,7 +352,8 @@ ENDSUBROUTINE
                 MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
 
             pack_shifts=PREPARE_PACK_SHIFTS(Nr)
-
+            TC(:)%T=R_ZERO
+            TC(:)%N=0
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
                 CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
@@ -367,7 +378,7 @@ ENDSUBROUTINE
                         ENDIF
 
                         tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, TABLE,  GR_TABLE%TF,&
+                            &NR, GRID, INT_GRID_LAT2, INT_GRID_LAT, TABLE,  GR_TABLE%TF,&
                             Iphi-1, Itheta_s, Itheta_r,&
                             H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
 
@@ -378,6 +389,8 @@ ENDSUBROUTINE
                         & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
                 ENDDO CHUNKS_N
             ENDDO
+            PRINT*, A2A_OP%IE_OP%mpi%me, "||", TC(:)%T
+            PRINT*, A2A_OP%IE_OP%mpi%me, "||", TC(:)%N
             CALL DEALLOCATE_SCALARS(A2A_OP)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE

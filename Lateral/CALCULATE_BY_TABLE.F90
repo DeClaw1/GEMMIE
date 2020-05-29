@@ -55,8 +55,7 @@ MODULE  CALCULATE_BY_TABLE
     PUBLIC :: INTEGRATE_ALONG_PHI_THETA_FUNCTION
     PUBLIC :: INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY
 
-    PUBLIC ::INTEGRATE_EJ_FOR_DOUBLE
-    PUBLIC ::INTEGRATE_EJ_FOR_DOUBLE_SHORT_DISTANCES
+    PUBLIC ::INTEGRATE_DOUBLE_EJ
 
 CONTAINS
     SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
@@ -1087,80 +1086,8 @@ CONTAINS
 #undef old_version
 #endif
 
-    SUBROUTINE INTEGRATE_EJ_FOR_DOUBLE(FT, TABLE, Iphi, Itheta, INT_GRID, Nphi, Ntheta_s, Ntheta_r, Wr, &
-         Q_delta_sin2_SR, Q_delta_sin2_RS, G_E_SYMM1, G_E_NSYMM1,   G_E_SYMM2, G_E_NSYMM2)  
 
-        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
-        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
-        INTEGER, INTENT(IN) :: Iphi, Itheta
-        INTEGER, INTENT(IN) :: Nphi, Ntheta_s, Ntheta_r
-        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
-        REAL(DP), INTENT(IN) :: Wr(2)
-        REAL(DP), INTENT(IN)  :: Q_delta_sin2_SR(INT_GRID%WN_theta%Ng_s, INT_GRID%WN_theta%Ng_r)
-        REAL(DP), INTENT(IN)  :: Q_delta_sin2_RS(INT_GRID%WN_theta%Ng_s, INT_GRID%WN_theta%Ng_r)
-        COMPLEX(DP), INTENT(INOUT) :: G_E_SYMM1(FT(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
-            G_E_NSYMM1(FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
-        COMPLEX(DP), INTENT(INOUT) :: G_E_SYMM2(FT(IE_LP)%Nrr, PR_A2A_TP:PR_A2A_TP ),&
-            G_E_NSYMM2(FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
-
-        INTEGER :: Itheta_s,  Ir, Icmp
-        COMPLEX(DP) :: E_SYMM1(INT_GRID%WN_phi%Ng_s, FT(IE_LP)%Nrr,PR_A2A_TT: PR_A2A_RR )
-        COMPLEX(DP) :: E_NSYMM1(INT_GRID%WN_phi%Ng_s, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
-
-        COMPLEX(DP) :: E_SYMM2(INT_GRID%WN_phi%Ng_s, FT(IE_LP)%Nrr,PR_A2A_TP: PR_A2A_TP )
-        COMPLEX(DP) :: E_NSYMM2(INT_GRID%WN_phi%Ng_s, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
-
-
-        ASSOCIATE(Ktheta=>INT_GRID%WN_theta%Ng_s, Kphi=>INT_GRID%WN_phi%Ng_s, &
-                Theta=>INT_GRID%WN_theta%Thetas_s(:, Ntheta_s),   &
-                W_theta=>INT_GRID%WN_theta%Ws(:, Ntheta_s), &
-                W_theta2=>INT_GRID%WN_theta%Ws(:, Ntheta_r), &
-                Phi=>INT_GRID%WN_phi%Phi(:, Nphi),   &
-                W_phi=>INT_GRID%WN_phi%Ws, &
-                SinTheta=>INT_GRID%WN_theta%Q_Sin_Theta_s(:, Ntheta_s),&
-                SinTheta2=>INT_GRID%WN_theta%Q_Sin_Theta_s(:, Ntheta_r),&
-                phi_r=>INT_GRID%Wn_phi%Phi_r(Iphi),&
-                theta_r=> INT_GRID%Wn_theta%Thetas_r(Itheta, Ntheta_r)&
-                )
-
-            
-            
-            DO Itheta_s=1, Ktheta
-
-                CALL GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE,  Kphi,&
-                    INT_GRID, Iphi, Nphi, &
-                    Itheta, Ntheta_r, Itheta_s, Ntheta_s, &
-                    Q_delta_sin2_SR(Itheta_s, Itheta),&
-                    Q_delta_sin2_RS(Itheta_s, Itheta),&
-                    E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2)
-
-                DO Icmp=PR_A2A_TT, PR_A2A_RR
-                    DO Ir=1, FT(IE_LP)%Nrr
-                        G_E_SYMM1(Ir,Icmp)=G_E_SYMM1(Ir, Icmp)+SUM(E_SYMM1(:, Ir, Icmp)*W_phi)*W_theta(Itheta_s)*&
-                            SinTheta(Itheta_s)*Wr(1)
-                    ENDDO
-                ENDDO
-                DO Icmp=PR_A2A_TR, PR_A2A_PR
-                    DO Ir=1, FT(IE_LR)%Nrr
-                        G_E_NSYMM1(Ir,Icmp)=G_E_NSYMM1(Ir, Icmp)+SUM(E_NSYMM1(:, Ir, Icmp)*W_phi)*W_theta(Itheta_s)*&
-                            SinTheta(Itheta_s)*Wr(1)
-                    ENDDO
-                ENDDO
-                DO Ir=1, FT(IE_LP)%Nrr
-                    G_E_SYMM2(Ir, PR_A2A_TP)=G_E_SYMM2(Ir, PR_A2A_TP)+SUM(E_SYMM2(:, Ir, PR_A2A_TP)*W_phi)*W_theta2(Itheta_s)*&
-                        SinTheta2(Itheta_s)*Wr(2)
-                ENDDO
-                DO Icmp=PR_A2A_TR, PR_A2A_PR
-                    DO Ir=1, FT(IE_LR)%Nrr
-                        G_E_NSYMM2(Ir,Icmp)=G_E_NSYMM2(Ir, Icmp)+SUM(E_NSYMM2(:, Ir, Icmp)*W_phi)*W_theta2(Itheta_s)*&
-                            SinTheta2(Itheta_s)*Wr(2)
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDASSOCIATE
-    ENDSUBROUTINE
-
-    SUBROUTINE INTEGRATE_EJ_FOR_DOUBLE_SHORT_DISTANCES(CORR_TYPE, GRID_LAT, INT_NODES, TABLE, FT, &
+    SUBROUTINE INTEGRATE_DOUBLE_EJ(CORR_TYPE, GRID_LAT, INT_NODES, TABLE, FT, &
             Iphi_r, Itheta_r, Nphi_rs, Ntheta_s, Ntheta_r,& 
             Wr, &
             Q_delta_sin2_SR, Q_delta_sin2_RS, &
@@ -1231,19 +1158,8 @@ CONTAINS
             CORR_INTEGRAL_H=R_ZERO
 
 
-            IF (CORR_TYPE==SHORT_CARTESIAN_DIST) THEN  
-                CALL GET_INTEGRALS_FOR_E_LP_MATCH(phi_r, theta_r,&
-                    phi_s, theta_s, c_s1, c_r1, CORR_INTEGRAL_E(:,1))
-                CALL GET_INTEGRALS_FOR_E_LP_MATCH(phi_r, theta_r2,&
-                    phi_s, theta_s2, c_s2, c_r2, CORR_INTEGRAL_E(:,2))
 
-                CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r,&
-                    phi_s, theta_s, c_s1, c_r1, CORR_INTEGRAL_H(:,1))
-
-                CALL GET_INTEGRALS_FOR_H_LR_RL_MATCH(phi_r, theta_r2,&
-                    phi_s, theta_s2, c_s2, c_r2, CORR_INTEGRAL_H(:,2))
-
-            ELSEIF(CORR_TYPE==NEAR_NORTH_POLE) THEN  
+            IF(CORR_TYPE==NEAR_NORTH_POLE) THEN  
                 CALL GET_INTEGRALS_FOR_E_LP_POLAR(&
                     INT_NODES%Wn_phi%SinGrid(:,Iphi_r, Nphi_rs),&
                     INT_NODES%Wn_phi%CosGrid(:,Iphi_r, Nphi_rs),&
@@ -1280,23 +1196,7 @@ CONTAINS
                     Q_delta_sin2_RS(Itheta_s, Itheta_r),&
                     E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2)
 
-                IF (CORR_TYPE==SHORT_CARTESIAN_DIST) THEN  
-                    DO Jphi=1, Kphi
-                        CALL GET_CORRECTORS_FOR_E_LP_MATCH(phi_r, theta_r, Phi(Jphi),&
-                            Theta(Itheta_s), c_s1, c_r1, c1, CORR_FUNC_E(:, Jphi, 1))
-
-
-                        CALL GET_CORRECTORS_FOR_E_LP_MATCH(phi_r, theta_r2, Phi(Jphi),&
-                            Theta2(Itheta_s), c_s2, c_r2, c2, CORR_FUNC_E(:, Jphi, 2))
-
-
-                        CALL GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r, Phi(Jphi),&
-                            Theta(Itheta_s), c_s1, c_r1, c1_2, CORR_FUNC_H(:, Jphi, 1))
-
-                        CALL GET_CORRECTORS_FOR_H_LR_RL_MATCH(phi_r, theta_r2, Phi(Jphi),&
-                            Theta2(Itheta_s), c_s2, c_r2, c2_2, CORR_FUNC_H(:, Jphi, 2))
-                    ENDDO
-                ELSEIF (CORR_TYPE==NEAR_NORTH_POLE) THEN  
+                IF (CORR_TYPE==NEAR_NORTH_POLE) THEN  
                     DO Jphi=1, Kphi
                         CALL GET_CORRECTORS_FOR_E_LP_POLAR(&
                             INT_NODES%WN_phi%Q_delta_sin2(Jphi, Iphi_r, Nphi_rs),&
@@ -1425,7 +1325,7 @@ CONTAINS
 
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E, G_H) 
-        INTEGER, INTENT(IN) :: CORR_TYPE
+        INTEGER, INTENT(IN) :: CORR_TYPE(2)
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
@@ -1451,8 +1351,8 @@ CONTAINS
         INTEGER :: Jphi, Jtheta
         LOGICAL :: USE_CORR
 
-        USE_CORR= CORR_TYPE==MATCH_DIST_1 .OR. CORR_TYPE==USE_CORR_FOR_COLLOCATION
-        IF (CORR_TYPE==MATCH_DIST_1 .OR. CORR_TYPE==MATCH_DIST_2 ) THEN 
+        USE_CORR= CORR_TYPE(1)==MATCH_DIST_1 .OR. CORR_TYPE(2)==USE_CORR_FOR_COLLOCATION
+        IF (CORR_TYPE(1)==MATCH_DIST_1 .OR. CORR_TYPE(1)==MATCH_DIST_2 ) THEN 
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
                 phi_s(1),phi_s(2),Kphi/2,Ktheta/2,Theta,Phi,W)
         ELSE
@@ -1475,14 +1375,11 @@ CONTAINS
         CORR_INTEGRAL_E=R_ZERO
         CORR_INTEGRAL_E2=R_ZERO
         CORR_INTEGRAL_H=R_ZERO
-        IF (CORR_TYPE==MATCH_DIST_2 .OR. CORR_TYPE==SHORT_CARTESIAN_DIST ) THEN
+        IF (CORR_TYPE(1)==MATCH_DIST_1 .OR. CORR_TYPE(1)==MATCH_DIST_2 ) THEN 
             DO Jphi=1, Kphi
                 DO Jtheta=1, Ktheta
                     CALL GET_CORRECTORS_FOR_E_LP_MATCH(phi_r, theta_r, Phi(Jtheta, Jphi),&
                         Theta(Jtheta, Jphi), c_s, c_r, c, CORR_FUNC_E(:, Jtheta, Jphi))
-            !            TMP=TMP+CORR_FUNC_E(S2O_E_PP, Jtheta, Jphi)*W(Jtheta, Jphi)
-            !        CALL GET_CORRECTORS_FOR_E_LP_MATCH2(phi_r, theta_r, Phi(Jtheta, Jphi),&
-            !            Theta(Jtheta, Jphi), c_s, c_r, c, CORR_FUNC_E2(:, Jtheta, Jphi))
 
                     CALL GET_CORRECTORS_FOR_E_LR_RL_MATCH(phi_r, theta_r, Phi(Jtheta, Jphi),&
                         Theta(Jtheta, Jphi), c_s, c_r, c2, CORR_FUNC_E(:, Jtheta, Jphi))
@@ -1504,7 +1401,7 @@ CONTAINS
             dtheta=theta_s(2)-theta_s(1)
         ENDIF
 
-        IF (CORR_TYPE==NEAR_NORTH_POLE ) THEN
+        IF (CORR_TYPE(1)==NEAR_NORTH_POLE ) THEN
             TMP_T=R_ZERO
             DO Jphi=1, Kphi
                 DO Jtheta=1, Ktheta
@@ -1518,10 +1415,9 @@ CONTAINS
                 ENDDO
             ENDDO
             CALL GET_INTEGRALS_FOR_E_LP_POLAR(sin_dphi, cos_dphi, theta_r,  theta_s, c_r, CORR_INTEGRAL_E)
-!            PRINT*, phi_s, theta_s, theta_r, TMP_T, CORR_INTEGRAL_E(S2O_E_PP)
         ENDIF
 
-        IF (CORR_TYPE==NEAR_SOUTH_POLE ) THEN
+        IF (CORR_TYPE(1)==NEAR_SOUTH_POLE ) THEN
             DO Jphi=1, Kphi
                 DO Jtheta=1, Ktheta
 
@@ -1539,6 +1435,13 @@ CONTAINS
                 PI- theta_r, PI- theta_s([2,1]), c_r, CORR_INTEGRAL_E)
             CORR_INTEGRAL_E(S2O_E_TP)=-CORR_INTEGRAL_E(S2O_E_TP)
             CORR_INTEGRAL_E(S2O_E_PT)=-CORR_INTEGRAL_E(S2O_E_PT)
+        ENDIF
+        
+        IF (CORR_TYPE(2)==USE_CORR_FOR_COLLOCATION) THEN
+            CORR_FUNC_E(S2O_E_TT,:,:)=C_ZERO
+            CORR_FUNC_E(S2O_E_PP,:,:)=C_ZERO
+            CORR_INTEGRAL_E(S2O_E_TT)=C_ZERO
+            CORR_INTEGRAL_E(S2O_E_PP)=C_ZERO
         ENDIF
 
         DO Iphi_s=1, Kphi
@@ -1634,7 +1537,7 @@ CONTAINS
             G_H(Ir, S2O_H_RP)=G_H(Ir, S2O_H_RP)+FT(RC_H_RL)%CORR_MULT(1,Ir)*CORR_INTEGRAL_H(S2O_H_RP)
         ENDDO
 
-        IF (CORR_TYPE==MATCH_DIST_1 .OR. CORR_TYPE==USE_CORR_FOR_COLLOCATION) THEN
+        IF (CORR_TYPE(1)==MATCH_DIST_1 .OR. CORR_TYPE(2)==USE_CORR_FOR_COLLOCATION) THEN
             CALL INTEGRATE_ALONG_PHI_SINGLE(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Kphi, TMP) 
             G_E(:, S2O_E_TT)=G_E(:, S2O_E_TT)+TMP(:,1)

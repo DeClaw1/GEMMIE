@@ -151,7 +151,7 @@ CONTAINS
         Nr=Domain%Nr 
 
         IE_OP%Nterms_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi)
-        N_q=SIZE(cpt%Ng) 
+        N_q=SIZE(cpt%Ng_IE) 
         SELECT CASE(Domain%PHI_TYPE)
         CASE (PHI_GLOBE) 
             Nphi=domain%Nphi/2+1
@@ -202,8 +202,13 @@ CONTAINS
         ALLOCATE(IE_OP%Ng_theta(N_q))
         ALLOCATE(IE_OP%Ng_phi(N_q))
 
-        IE_OP%Ng_theta=cpt%Ng
-        IE_OP%Ng_phi=cpt%Ng
+        IF (IE_OP%TENSOR_TYPE==IE_KERNEL) THEN
+            IE_OP%Ng_theta=cpt%Ng_IE
+            IE_OP%Ng_phi=cpt%Ng_IE
+        ELSE
+            IE_OP%Ng_theta=cpt%Ng_RC
+            IE_OP%Ng_phi=cpt%Ng_RC
+        ENDIF
 
         CALL  CHECK_MEM("BEFORE FFTW CALCULATOR CONSTRUCTION", IE_OP%mpi)
         IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*Nr*Nt, len_fft, IE_OP%mpi)
