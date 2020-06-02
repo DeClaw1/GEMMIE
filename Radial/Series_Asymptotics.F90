@@ -234,11 +234,6 @@ CONTAINS
             A_CORR(IE_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO   !??
 #endif
 
-            DO I=IE_LP,  IE_RR
-            !    A_CORR(I)%TERMS(1:,:)=C_ZERO
-            ENDDO
-            
-
             CALL FIX_CORRECTORS_FOR_HALF_CIRCLE(A_CORR(IE_RR), ASYMP_TYPE_3)
 
         ENDASSOCIATE

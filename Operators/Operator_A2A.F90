@@ -85,7 +85,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
 ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -136,7 +136,18 @@ ENDSUBROUTINE
 !            CALL FINALIZE_GEMMIE()
 !            STOP "TEST"
 
+            IF (mpi%master) THEN
+                PRINT*, A2A_OP%IE_OP%SERIES(IE_LP)%A_CORR(1)%TERMS(0:2, ASYMP_TYPE_1)  
+                PRINT*, A2A_OP%IE_OP%SERIES(IE_LP)%A_CORR(1)%TERMS(0:2, ASYMP_TYPE_2)  
+
+            ENDIF 
             CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr, GR_TABLE, mpi)
+#ifdef dump_scalar
+            IF (mpi%master) THEN 
+                CALL DUMP_SCALAR_LIN(GR_TABLE,  IE_LP, "LP_LIN.dat", 1)
+            ENDIF
+
+#endif
             CALL DEALLOCATE_SERIES(A2A_OP)
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)

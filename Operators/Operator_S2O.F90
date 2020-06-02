@@ -183,7 +183,7 @@ CONTAINS
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION FOR S2O HAS BEEN DONE")
 
-#define gather_tensor
+!#define gather_tensor
 #ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
 #endif

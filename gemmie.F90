@@ -105,11 +105,11 @@ PROGRAM GEMMIE
     CALL PRINT_CALC_NUMBER("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
 #endif
 
-#define test_S2O
+!#define test_S2O
 #define test_A2A
-#define use_S2O
+!#define use_S2O
 #define use_A2A
-!#define only_tensor
+#define only_tensor
 
     DO I=1, SIZE(SRC_PRMS)
 #ifdef use_S2O
@@ -169,6 +169,12 @@ PROGRAM GEMMIE
   !      CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin")
    !     CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin")
 #undef dump_tensor
+#endif
+#ifdef only_tensor
+
+    CALL LOGGER("MAALI")    
+    CALL FINALIZE_GEMMIE()
+    STOP
 #endif
         CALL TEST_GEMMIE(A2A_OP,  S2O_OP, fgmres_ctl, OUT_PRMS(I))
     ENDDO
