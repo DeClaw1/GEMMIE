@@ -25,8 +25,8 @@ MODULE  MAPPERS_MODULE
     TYPE TABLE_STRUCTURE
         TYPE(LOCAL_MAPPER):: L_MAP
         INTEGER, ALLOCATABLE:: MAPPER(:,:,:)
-        REAL(DP):: g(2)
-        REAL(DP):: lg(2)
+        REAL(DP):: g!(1)
+        REAL(DP):: lg!(1)
         REAL(DP):: max_x
         REAL(DP):: min_y0
         REAL(DP):: min_step_y1=-R_ONE
@@ -36,6 +36,11 @@ MODULE  MAPPERS_MODULE
         INTEGER:: N
         INTEGER:: N_int0(2)
     ENDTYPE
+
+    INTERFACE GET_POSITION_LOG_DIST
+        MODULE PROCEDURE GET_POSITION_LOG_DIST_SINGLE
+        MODULE PROCEDURE GET_POSITION_LOG_DIST_MANY
+    ENDINTERFACE
 
     PUBLIC:: TABLE_STRUCTURE,  LOCAL_MAPPER
     PUBLIC:: PREPARE_DISTRIBUTED_MAPPER, FINALIZE_DISTRIBUTED_MAPPER
@@ -555,7 +560,16 @@ CONTAINS
         RES = SQRT(R_TWO)*SQRT(R_ONE-d)
     ENDFUNCTION
 
-    PURE FUNCTION GET_POSITION_LOG_DIST(x, x0,  q, log_q) RESULT(RES)
+
+    PURE FUNCTION GET_POSITION_LOG_DIST_SINGLE(x, x0,  q, log_q) RESULT(RES)
+        REAL(DP), INTENT(IN):: x, x0,  q, log_q 
+        INTEGER:: RES
+        REAL(DP):: a
+        a = x*(q-R_ONE)/x0+R_ONE
+        RES = FLOOR((LOG(a)/log_q))
+    ENDFUNCTION
+
+    PURE FUNCTION GET_POSITION_LOG_DIST_MANY(x, x0,  q, log_q) RESULT(RES)
         REAL(DP), INTENT(IN):: x(:), x0,  q, log_q 
         INTEGER:: RES(SIZE(x))
         REAL(DP):: a(SIZE(x))

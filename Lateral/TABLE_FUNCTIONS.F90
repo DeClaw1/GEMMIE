@@ -19,9 +19,6 @@ MODULE  TABLE_FUNCTIONS
     PRIVATE
 
 
-
-
-
     INTEGER,           PARAMETER::STEP_POW=32 !IT IS SAFER  NOT TO INCREASE!!!
     REAL(DP), PUBLIC,  PARAMETER::GEOM_STEP=R_TWO**(R_ONE/STEP_POW)
 
@@ -43,23 +40,18 @@ MODULE  TABLE_FUNCTIONS
     INTEGER, PARAMETER :: CALC_DERIV_1=2
     INTEGER, PARAMETER :: CALC_DERIV_2=3
 
+    INTEGER, PARAMETER :: FUNC=1
+    INTEGER, PARAMETER :: DERIV_1=2
+    INTEGER, PARAMETER :: DERIV_2=3
+
     INTEGER, PUBLIC, PARAMETER :: N_Q_SWITCH=5
-
-    TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: T_A
-
-
-    TYPE COMPLEX_ARRAY3
-        COMPLEX(DP), ALLOCATABLE:: C(:,:,:) 
-    ENDTYPE
 
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
         INTEGER :: ASYMP_TYPE=ASYMP_NO_ASYMP
         COMPLEX(DP), ALLOCATABLE  :: CORR_MULT(:,:) 
-        COMPLEX(DP), ALLOCATABLE  :: F_cos(:,:,:) 
-        COMPLEX(DP), ALLOCATABLE  :: F_cos_der(:,:,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_cos_der2(:,:,:)
-        COMPLEX(DP), ALLOCATABLE  :: F_sin_antid(:,:,:)
+        COMPLEX(DP), ALLOCATABLE  :: F_func_der(:,:,:,:) 
+        COMPLEX(DP), ALLOCATABLE  :: F_antid(:,:,:,:) 
     ENDTYPE
 
     TYPE GREEN_SCALARS_TABLE_TYPE
@@ -73,6 +65,7 @@ MODULE  TABLE_FUNCTIONS
     ENDTYPE
 
 
+
     PUBLIC :: TABLE_STRUCTURE, GREEN_SCALARS_TABLE_TYPE, TABLE_FUNCTION
     PUBLIC :: CREATE_TABLE_STRUCTURE, PREPARE_GREENS_SCALARS_TABLES
 
@@ -82,14 +75,19 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC ::CALCULATE_DERIV_1_BY_TABLE
     PUBLIC ::CALCULATE_DERIV_12_BY_TABLE
 
+    INTERFACE GET_INTERVAL
+        MODULE PROCEDURE GET_SINGLE_INTERVAL
+        MODULE PROCEDURE GET_MANY_INTERVALS
+    ENDINTERFACE
+
 
     PUBLIC :: DUMP_SCALAR
-    PUBLIC :: GET_POSITION_LOG_DIST
+    PUBLIC :: GET_INTERVAL
     PUBLIC :: SET_MAX_CHUNK_SIZE
 
     PUBLIC :: SET_QS_BY_LAT_CMPS
     PUBLIC :: SET_QS_BY_ALL_CMPS
-    PUBLIC :: TEST_SERIES, DUMP_ASYMPS, DUMP_SCALAR_LIN
+    PUBLIC :: TEST_SERIES,  DUMP_SCALAR_LIN
 
 CONTAINS
 
@@ -118,17 +116,16 @@ CONTAINS
         INTEGER,  INTENT(IN) :: N 
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
-        REAL(DP) :: tmp, b0 
+        REAL(DP) :: tmp 
         
         IF (ALLOCATED(TABLE%MAPPER)) DEALLOCATE(TABLE%MAPPER)
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
         ALLOCATE(TABLE%MAPPER(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
 
-!        TABLE%X_CHANGE=X_CHANGE
         TABLE%min_y0=GET_FIRST_NODE(s, GRID%dphi, MINVAL(GRID%Dtheta)) 
 
         TABLE%g=GEOM_STEP
-        TABLE%g(2)=(GEOM_STEP)
+        !TABLE%g(2)=(GEOM_STEP)
 
         TABLE%lg=LOG(TABLE%g)
 
@@ -138,18 +135,15 @@ CONTAINS
         tmp=0
 
         TABLE%max_x=MIN(TABLE%max_x+TABLE%min_step_y1*R_TWO, R_ONE)
-        b0=R_ZERO
 
         
-        CALL CREATE_INTERVALS_COS22( b0, TABLE%max_x, TABLE%min_y0, TABLE%g(1), TABLE%Y0)
-
-        TABLE%Ny0=SIZE(TABLE%Y0)-1
+        CALL CREATE_INTERVALS( TABLE)
 
 
 
 
         CALL LOGGER("******************* TABLE PARAMETERS ************");
-        CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT NUMERICAL PART:          ", TABLE%g(1))
+        CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT NUMERICAL PART:          ", TABLE%g)
         CALL PRINT_CALC_NUMBER("POLYNOMIAL ORDER AT NUMERICAL PART:          ", MAX_ORDER_F0 )
         CALL PRINT_CALC_NUMBER("NUMBER OF INTERVALS AT NUMERICAL PART:       ", TABLE%Ny0)
         
@@ -162,22 +156,6 @@ CONTAINS
 
 
     ENDSUBROUTINE
-#ifdef ffff
-    ELEMENTAL FUNCTION GET_POSITION_ALL(x,TABLE) RESULT(RES)
-        REAL(DP),INTENT(IN)::x
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER::RES
-        RES=0
-        IF (x<TABLE%min_x0) THEN
-            RETURN
-        ELSEIF (x<TABLE%max_x) THEN
-            RES=INT(-(LOG(TABLE%min_x0/x))/TABLE%lg(1))+1
-        ELSE
-            RES=INT(-(LOG(TABLE%min_y1/x))/TABLE%lg(2))+1
-            RES=-RES
-        ENDIF
-    ENDFUNCTION
-#endif
 
     SUBROUTINE TEST_SERIES(SERIES)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
@@ -204,32 +182,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE TEST_ANTID(GR_TABLE, Itf)
-        USE GAUSS_INTEGRATION_MODULE
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
-        INTEGER,INTENT(IN) :: Itf
-        INTEGER,PARAMETER :: Ng=1024 
-        INTEGER,PARAMETER :: K=50
-        REAL(DP) :: X(Ng), W(Ng)
-        REAL(DP) :: y1, y2
-        COMPLEX(DP) :: v(Ng,1), u(2,1)
-        COMPLEX(DP) :: A, B
-        INTEGER :: I, II(Ng), JJ(2)
-        DO I=1, 1 !GR_TABLE%TABLE%Ny0-K-10
-            y1=SQRT(GR_TABLE%TABLE%Y0(I)/R_TWO)
-            y2=SQRT(GR_TABLE%TABLE%Y0(I+K)/R_TWO)
-            CALL GET_GAUSS_WEIGHTS_NODES(y1,y2,X,W)
-            II=GET_POSITION_LOG_DIST(X,GR_TABLE%TABLE%min_y0,GR_TABLE%TABLE%g(1), GR_TABLE%TABLE%lg(1))
-            v=CALCULATE_FUNC_BY_TABLE(II, x, GR_TABLE%TF(Itf))
-            A=SUM(v(:,1)*W)
-            JJ=GET_POSITION_LOG_DIST([y1,y2],GR_TABLE%TABLE%min_y0,GR_TABLE%TABLE%g(1), GR_TABLE%TABLE%lg(1))
-            u=CALCULATE_ANTID_BY_TABLE(JJ,[y1,y2], GR_TABLE%TF(Itf))
-            B=u(2,1)-u(1,1)
-            PRINT*, A, B
-        ENDDO
-        JJ=GET_POSITION_LOG_DIST([PI/360.0_DP, PI/180.0_DP],GR_TABLE%TABLE%min_y0,GR_TABLE%TABLE%g(1), GR_TABLE%TABLE%lg(1))
-        PRINT*, JJ 
-    ENDSUBROUTINE
 
     SUBROUTINE TEST_INT_COS(GR_TABLE, Itf)
         USE GAUSS_INTEGRATION_MODULE
@@ -238,13 +190,13 @@ CONTAINS
         INTEGER,INTENT(IN) :: Itf
         INTEGER,PARAMETER :: Ng=128 
         INTEGER,PARAMETER :: K=0
-        INTEGER, PARAMETER :: NN=500/(K+1)
+!        INTEGER, PARAMETER :: NN=500/(K+1)
         REAL(DP) :: X(Ng), W(Ng)
-        REAL(DP) :: y1, y2, c, x1, x2, ff(0:3),c1, U
+        REAL(DP) ::  c, x1, x2,c1, U
         COMPLEX(DP) :: v(Ng,1)
         COMPLEX(DP) :: A, B, A1, B1
-        INTEGER :: I, II(Ng), JJ(2), JJ2(2), KK, Js
-        TYPE( TIMER_COUNTER) :: TC(2)
+        INTEGER :: I, II(Ng), JJ(2), KK, Js
+!        TYPE( TIMER_COUNTER) :: TC(2)
         A1=C_ZERO
         B1=C_ZERO
         c1=GR_TABLE%TABLE%Y0(0)
@@ -258,7 +210,7 @@ CONTAINS
             CALL GET_GAUSS_WEIGHTS_NODES(x1, x2, X, W)
             X=FROM_ANGLE_TO_SCALAR_ARG(X,c1)
 
-            II=GET_POSITION_LOG_DIST(X,GR_TABLE%TABLE%min_y0,GR_TABLE%TABLE%g(1), GR_TABLE%TABLE%lg(1))
+            II=GET_INTERVAL(X,GR_TABLE%TABLE)
             v=CALCULATE_FUNC_BY_TABLE(II, X, GR_TABLE%TF(Itf))
             A=SUM(v(:,1)*W)
 
@@ -271,7 +223,7 @@ CONTAINS
                 Js=1
             ENDIF
             DO I=Js, JJ(2)-1
-                B=B+SUM(GR_TABLE%TF(Itf)%F_sin_antid(:,1,I)*&
+                B=B+SUM(GR_TABLE%TF(Itf)%F_func_der(:,1,I, FUNC)*&
                     EXPAND_ACOS_DIFF(c1, GR_TABLE%TABLE%Y0(I), GR_TABLE%TABLE%Y0(I+1)))
             ENDDO
             A1=A1+A
@@ -323,26 +275,13 @@ CONTAINS
             DO Jfunc=1, Ns
                 GR_TABLE%TF(Jfunc)%Nrr=SERIES(Jfunc)%Nrr
                 
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos(0:MAX_ORDER_F0,&
-                   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny0-1))
-                    
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos_der(0:MAX_ORDER_F0,&
-                   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny0-1))
-
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_cos_der2(0:MAX_ORDER_F0,&
-                   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny0-1))
-
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_sin_antid(0:MAX_ORDER_F0,&
-                   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny0-1))
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der(0:MAX_ORDER_F0,&
+                   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny0-1, FUNC:DERIV_2))
 
                 ALLOCATE(GR_TABLE%TF(Jfunc)%CORR_MULT(&
                     2, GR_TABLE%TF(Jfunc)%Nrr))
 
-
-                GR_TABLE%TF(Jfunc)%F_cos=C_ZERO
-                GR_TABLE%TF(Jfunc)%F_cos_der=C_ZERO
-                GR_TABLE%TF(Jfunc)%F_cos_der2=C_ZERO
-                GR_TABLE%TF(Jfunc)%F_sin_antid=C_ZERO
+                GR_TABLE%TF(Jfunc)%F_func_der=C_ZERO
 
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
@@ -382,12 +321,13 @@ CONTAINS
 
 
 
-                        GR_TABLE%TF(Jfunc)%F_cos(0 : MAX_ORDER_Y0, Ir, I)=&
+                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC)=&
                             Sy(0 : MAX_ORDER_Y0, 0)
-                        GR_TABLE%TF(Jfunc)%F_cos_der(0 : MAX_ORDER_Y0, Ir, I)=&
+
+                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1)=&
                             Sy(0 : MAX_ORDER_Y0, 1)
 #ifdef first_harmonics
-                        GR_TABLE%TF(Jfunc)%F_cos_der2(0 : MAX_ORDER_Y0, Ir, I)=&
+                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_2)=&
                             Sy(0 : MAX_ORDER_Y0, 2)
 #endif
                     ENDDO
@@ -395,54 +335,15 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-            CALL GATHER_TABLES(GR_TABLE, mpi)
+            CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
 
 
             CALL LOGGER("NON CONTINIOUS SCALARS WERE COMPUTED")
             CALL SMOOTH_SCALARS(GR_TABLE)
-            CALL PREPARE_ANTID_SIN_FOR_FUNCS(GR_TABLE)
            END ASSOCIATE
 
        CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
     ENDSUBROUTINE
-
-    SUBROUTINE PREPARE_ANTID_SIN_FOR_FUNCS(GR_TABLE) 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
-        INTEGER :: Ir, I, Jfunc
-        COMPLEX(DP) :: q0
-        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0,&
-                Ny0=>GR_TABLE%TABLE%Ny0,&
-                N_int0=>GR_TABLE%TABLE%N_int0,&
-                Ns=>SIZE(GR_TABLE%TF),&
-                TF=>GR_TABLE%TF&
-                &)
-            DO Jfunc=1, Ns 
-                DO I=0, Ny0-1
-                    DO Ir=1, TF(Jfunc)%Nrr
-                        TF(Jfunc)%F_sin_antid(:,Ir, I)=&
-                            GET_COEFFS_FOR_ANTID_WRT_SIN(&
-                            &TF(Jfunc)%F_cos(:,Ir, I),Y0(I), Y0(I+1) )
-                    ENDDO
-                ENDDO
-                q0=C_ZERO
-                DO Ir=1, TF(Jfunc)%Nrr
-                    q0=GET_INTEGRAL_WRT_SIN_OVER_INTERVAL(&
-                        TF(Jfunc)%F_cos(:,Ir, 0),Y0(0), Y0(1) )
-
-                    IF (TF(Jfunc)%ASYMP_TYPE==ASYMP_TYPE_1) THEN
-                        q0= TF(Jfunc)%CORR_MULT(1,Ir)*ASYMP_1_ANITD_WRT_SIN_NEAR_ZERO(Y0(1))
-                    ENDIF
-
-                    DO I=1, Ny0-1
-                        TF(Jfunc)%F_sin_antid(0, Ir, I)=&
-                            TF(Jfunc)%F_sin_antid(0, Ir, I)+q0
-                        q0=GET_INTEGRAL_WRT_SIN_OVER_INTERVAL(&
-                            TF(Jfunc)%F_cos(:,Ir, I), Y0(I), Y0(I+1) )+q0
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDASSOCIATE
-    ENDSUBROUTINE 
 
     SUBROUTINE SMOOTH_SCALARS(GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
@@ -456,17 +357,17 @@ CONTAINS
             DO Jfunc=1, Ns 
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                        & GR_TABLE%TF(Jfunc)%F_cos(:,Ir, 1:), &
+                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, FUNC), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                        & GR_TABLE%TF(Jfunc)%F_cos_der(:,Ir, 1:), &
+                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, DERIV_1), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
 
 #ifdef first_harmonics
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(0:), &
-                        & GR_TABLE%TF(Jfunc)%F_cos_der2(:,Ir, 0:), &
+                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 0:, DERIV_2), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
 #endif
@@ -508,25 +409,20 @@ CONTAINS
                 DO I=0, Ny0-1
                     DO Ir=1, TF(Jfunc)%Nrr
                         
-!                        GR_TABLE%TF(Jfunc)%F_sin_antid(:,Ir, I)=POL_LEG3_TO_POL_MONOM2(&
-!                            &GR_TABLE%TF(Jfunc)%F_sin_antid(:,Ir, I),Y0(I), Y0(I+1) )
+                        GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, FUNC)=POL_LEG3_TO_POL_MONOM2(&
+                            &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, FUNC),Y0(I), Y0(I+1) )
 
-                        GR_TABLE%TF(Jfunc)%F_sin_antid(:,Ir, I)=GR_TABLE%TF(Jfunc)%F_cos(:,Ir, I)
-
-                        GR_TABLE%TF(Jfunc)%F_cos(:,Ir, I)=POL_LEG3_TO_POL_MONOM2(&
-                            &GR_TABLE%TF(Jfunc)%F_cos(:,Ir, I),Y0(I), Y0(I+1) )
-
-                        GR_TABLE%TF(Jfunc)%F_cos_der(:,Ir, I)=POL_LEG3_TO_POL_MONOM2(&
-                            &GR_TABLE%TF(Jfunc)%F_cos_der(:,Ir, I),Y0(I), Y0(I+1) )
+                        GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1)=POL_LEG3_TO_POL_MONOM2(&
+                            &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1),Y0(I), Y0(I+1) )
 #ifndef first_harmonics
-                        GR_TABLE%TF(Jfunc)%F_cos_der2(:, Ir, I)=C_ZERO
+                        GR_TABLE%TF(Jfunc)%F_func_der(:, Ir, I, DERIV_2)=C_ZERO
                         DO J=1, MAX_ORDER_F0
-                            GR_TABLE%TF(Jfunc)%F_cos_der2(J-1, Ir, I)=&
-                                -GR_TABLE%TF(Jfunc)%F_cos_der(J, Ir, I)*J
+                            GR_TABLE%TF(Jfunc)%F_func_der(J-1, Ir, I, DERIV_2)=&
+                                -GR_TABLE%TF(Jfunc)%F_func_der(J, Ir, I, DERIV_1)*J
                         ENDDO
 #else
-                        GR_TABLE%TF(Jfunc)%F_cos_der2(:,Ir, I)=POL_LEG3_TO_POL_MONOM2(&
-                            &GR_TABLE%TF(Jfunc)%F_cos_der2(:,Ir, I),Y0(I), Y0(I+1) )
+                        GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_2)=POL_LEG3_TO_POL_MONOM2(&
+                            &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_2),Y0(I), Y0(I+1) )
 #endif
                     ENDDO
                 ENDDO
@@ -625,27 +521,6 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION GET_SPLINE_PARAMS(GR_TABLE, Itf) RESULT(RES)
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
-        INTEGER, INTENT(IN) :: Itf
-        INTEGER:: RES(3)
-        RES=[MAX_ORDER_Y0, MAX_ORDER_F01, MIN(MAX_ORDER_F01-1,2) ]
-        SELECTCASE (GR_TABLE%TENSOR_TYPE)
-            CASE(IE_KERNEL)
-                IF (Itf==IE_LR )  RES(3)=1
-                IF (Itf==IE_RR)   RES(3)=0
-            CASE(RC_EH_KERNEL)
-
-                IF (Itf==RC_E_LR ) RES(3) = 1 
-                IF (Itf==RC_E_RL ) RES(3) = 1
-                IF (Itf==RC_E_RR ) RES(3) = 0
-                
-                IF (Itf==RC_H_RL ) RES(3)=1
-                IF (Itf==RC_H_LR ) RES(3)=1
-            CASE DEFAULT
-        ENDSELECT
-    ENDFUNCTION
-
 
     FUNCTION FUNC_OR_DER(GR_TABLE, Itf) RESULT(RES)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
@@ -674,7 +549,6 @@ CONTAINS
         REAL(DP)::x(NN), xa(NN), s, x1, angle(0:GR_TABLE%TABLE%Ny0)
         INTEGER::U,I, K, II(NN), Jr
         COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr,0:2)
-        COMPLEX(DP)::ua(NN, GR_TABLE%TF(Itf)%Nrr)
         Jr=3
         IF (PRESENT(Ir)) Jr=Ir
         IF (Jr> GR_TABLE%TF(Itf)%Nrr) RETURN
@@ -687,7 +561,7 @@ CONTAINS
                 xa=[(x1+s*I, I=1, NN)]
                 x=SIN(xa/R_TWO)
 
-                II=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+                II=GET_INTERVAL(x,TABLE)
                 v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
                 DO I=1,NN
                     WRITE(UNIT=U, FMT='(7ES20.10E3)') xa(I), v(I, Jr,0), v(I, Jr,1), v(I, Jr,2)
@@ -723,11 +597,11 @@ CONTAINS
                 IF (MAXVAL(xa) >= R_TWO) EXIT
                 x=SIN(xa/R_TWO)
         
-                II=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+                II=GET_INTERVAL(x, TABLE)
                 v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
-                II=GET_POSITION_LOG_DIST(xa/R_TWO,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+                II=GET_INTERVAL(xa/R_TWO, TABLE)
                 v2=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, xa/R_TWO, TF)
-                ua=CALCULATE_ANTID_BY_TABLE(II, xa/R_TWO, TF)
+                !ua=CALCULATE_ANTID_BY_TABLE(II, xa/R_TWO, TF)
                 DO I=1,NN
                     WRITE(UNIT=U, FMT='(15ES20.10E3)') xa(I)/R_TWO, v(I, Jr,0), v2(I, Jr, 0),&
                         v(I, Jr, 1), v2(I, Jr, 1), v(I, Jr, 2), v2(I, Jr, 2), ua(I, Jr)
@@ -736,57 +610,6 @@ CONTAINS
             CLOSE(U)
         ENDASSOCIATE
     ENDSUBROUTINE
-
-    SUBROUTINE DUMP_ASYMPS(GR_TABLE, SERIES, Itf,fname, Ir)
-        USE IO_UTILITIES 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
-        TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
-        INTEGER, INTENT(IN) :: Itf
-        CHARACTER(len=*),INTENT(IN)::fname
-        INTEGER, OPTIONAL, INTENT(IN) :: Ir
-        INTEGER, PARAMETER::NN=10
-        REAL(DP)::x(NN), xa(NN), s, x1, angle(0:GR_TABLE%TABLE%Ny0)
-        REAL(DP) :: F0(NN, ASYMP_TYPE_MIN:ASYMP_TYPE_MAX, 0:2)
-        INTEGER::U,I, K, II(NN), Jr, J
-        COMPLEX(DP)::v(NN, ASYMP_TYPE_MIN:ASYMP_TYPE_MAX, 0:2)
-        Jr=3
-        IF (PRESENT(Ir)) Jr=Ir
-        IF (Jr> GR_TABLE%TF(Itf)%Nrr) RETURN
-        U=OPEN_FOR_WRITE(".",fname)
-        ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf))
-            angle=ASIN(SQRT( TABLE%Y0/R_TWO))*R_TWO
-            DO K=1, GR_TABLE%TABLE%Ny0-1
-                s=(angle(K+1)-angle(K))/(NN+1)
-                x1=angle(K)
-                xa=[(x1+s*I, I=1, NN)]
-                x=SIN(xa/R_TWO)
-                DO I=0, 2
-                    F0(:,:,I)=CALCULATE_ALL_ASYMPS(R_TWO*x**2, SERIES(Itf)%A_CORR(Ir)%alpha(I))
-                    F0(:,ASYMP_TYPE_2,I)=ASYMP_2_APP(R_TWO*x**2, SERIES(Itf)%A_CORR(Ir)%alpha(I))
-                    DO J=ASYMP_TYPE_MIN, ASYMP_TYPE_MAX
-                        v(:,J, I)=F0(:, J, I)*SERIES(IE_LP)%A_CORR(Ir)%TERMS(I, J)  
-                    ENDDO
-                ENDDO
-
-                DO I=1,NN
-                    WRITE(UNIT=U, FMT='(13ES20.10E3)') xa(I), v(I, ASYMP_TYPE_1,:), v(I, ASYMP_TYPE_2,:)
-                ENDDO
-            ENDDO
-            CLOSE(U)
-        ENDASSOCIATE
-    ENDSUBROUTINE
-
-    ELEMENTAL FUNCTION ASYMP_2_APP(u,s ) RESULT(RES)
-        REAL(DP), INTENT(IN):: u, s
-        REAL(DP) ::RES
-
-
-        RES=(s*(12*u*log(2*(u+sqrt(u)))-6*log(2*(u+sqrt(u)))+2*log(u+sqrt(u))&
-            &-12*u*log(2*u)+6*log(2*u)-2*log(u)-12*sqrt(u)+7))/2.d+0+(12*u*log&
-            &(2*(u+sqrt(u)))-6*log(2*(u+sqrt(u)))+2*log(u+sqrt(u))-12*u*log(2*&
-            &u)+6*log(2*u)-4*log(u)-12*sqrt(u)+5)/4.d+0
-
-    ENDFUNCTION
 
 
     SUBROUTINE SET_QS_BY_LAT_CMPS(GR_TABLE)
@@ -845,13 +668,14 @@ CONTAINS
                  TF=>GR_TABLE%TF(Itf),&
                  Nr=>GR_TABLE%TF(Itf)%Nrr&
                  )
+            Ng=-1
             I=1
             F_type=FUNC_OR_DER(GR_TABLE, Itf)
             x1=GR_TABLE%grad_start
             x=SIN(x1/R_TWO)
             QS(1)=MAX(QS(1),x)
             xx=x
-            II=GET_POSITION_LOG_DIST(xx,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+            II=GET_INTERVAL(xx,TABLE)
             
             IF (F_type==CALC_FUNC) THEN
                 f1=CALCULATE_FUNC_BY_TABLE(II, xx, TF)
@@ -870,7 +694,7 @@ CONTAINS
             x=SIN(x1/R_TWO)
             DO
                 xx=x 
-                II=GET_POSITION_LOG_DIST(xx,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
+                II=GET_INTERVAL(xx,TABLE)
 
                 IF (F_type==CALC_FUNC) THEN
                     f1=CALCULATE_FUNC_BY_TABLE(II, xx, TF)
@@ -911,34 +735,12 @@ CONTAINS
         IF (alpha >2 ) RES=2
     ENDFUNCTION
 
-    FUNCTION CALCULATE_ANTID_BY_TABLE(II, x, FT) RESULT(RES)
-        INTEGER, INTENT(IN)::II(:)
-        REAL(DP),INTENT(IN)::x(:)
-        TYPE(TABLE_FUNCTION),INTENT(IN)::FT
-        COMPLEX(DP)::RES( SIZE(x), FT%Nrr)
-        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
-        INTEGER:: I
-        REAL(DP) ::y
-        DO I=1,SIZE(II)
-            y=R_TWO*x(I)**2
-            TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_sin_antid(:,:, II(I)), y)
-        ENDDO
-        RES=TRANSPOSE(TMP)
-    ENDFUNCTION
-
     FUNCTION CALCULATE_FUNC_BY_TABLE(II, x, FT) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
         COMPLEX(DP)::RES( SIZE(x), FT%Nrr)
-        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
-        INTEGER:: I
-        REAL(DP) ::y
-        DO I=1,SIZE(II)
-            y=R_TWO*x(I)**2
-            TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_cos(:,:, II(I)), y)
-        ENDDO
-        RES=TRANSPOSE(TMP)
+        RES=CALCULATE_BY_TABLE(II, x, FT, FUNC)
     ENDFUNCTION
 
     FUNCTION CALCULATE_DERIV_1_BY_TABLE(II, x, FT) RESULT(RES)
@@ -946,14 +748,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
         COMPLEX(DP)::RES(SIZE(x), FT%Nrr)
-        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
-        INTEGER:: I
-        REAL(DP) ::y
-        DO I=1,SIZE(II)
-            y=R_TWO*x(I)**2
-            TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_cos_der(:,:, II(I)),y)
-        ENDDO
-        RES=TRANSPOSE(TMP)
+        RES=CALCULATE_BY_TABLE(II, x, FT, DERIV_1)
     ENDFUNCTION
 
     FUNCTION CALCULATE_DERIV_12_BY_TABLE(II, x, FT) RESULT(RES)
@@ -961,88 +756,119 @@ CONTAINS
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
         COMPLEX(DP)::RES(SIZE(x), FT%Nrr,1:2)
-        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x),1:2)
-        INTEGER:: I
-        REAL(DP) ::y
-        DO I=1,SIZE(II)
-            y=R_TWO*x(I)**2
-            TMP(:, I,1)=POL_HORNER3(FT%Nrr, FT%F_cos_der (:, :, II(I)),y)
-            TMP(:, I,2)=POL_HORNER3(FT%Nrr, FT%F_cos_der2(:, :, II(I)),y)
-        ENDDO
-        RES(:,:,1)=TRANSPOSE(TMP(:,:,1))
-        RES(:,:,2)=TRANSPOSE(TMP(:,:,2))
+        RES(:,:,1) = CALCULATE_BY_TABLE(II, x, FT, DERIV_1)
+        RES(:,:,2) = CALCULATE_BY_TABLE(II, x, FT, DERIV_2)
     ENDFUNCTION
 
     FUNCTION CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, FT) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
-        COMPLEX(DP)::RES(SIZE(x), FT%Nrr, 0:2)
-        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x), 0:2)
+        COMPLEX(DP)::RES(SIZE(x), FT%Nrr, FUNC:DERIV_2)
+        INTEGER:: I
+        DO I=FUNC, DERIV_2
+            RES(:, :, I) = CALCULATE_BY_TABLE(II, x, FT, I)
+        ENDDO
+    ENDFUNCTION
+
+
+    FUNCTION CALCULATE_BY_TABLE(II, x, FT, F_kind) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::x(:)
+        TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+        INTEGER, INTENT(IN) :: F_kind
+        COMPLEX(DP)::RES( SIZE(x), FT%Nrr)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
         REAL(DP) ::y
         DO I=1,SIZE(II)
             y=R_TWO*x(I)**2
-            TMP(:, I, 0)=POL_HORNER3(FT%Nrr, FT%F_cos     (:, :,II(I)),y)
-            TMP(:, I, 1)=POL_HORNER3(FT%Nrr, FT%F_cos_der (:, :,II(I)),y)
-            TMP(:, I, 2)=POL_HORNER3(FT%Nrr, FT%F_cos_der2(:, :,II(I)),y)
+            TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_func_der(:,:, II(I), F_kind), y)
         ENDDO
-        RES(:,:,0)=TRANSPOSE(TMP(:,:,0))
-        RES(:,:,1)=TRANSPOSE(TMP(:,:,1))
-        RES(:,:,2)=TRANSPOSE(TMP(:,:,2))
+        RES=TRANSPOSE(TMP)
+    ENDFUNCTION
+    
+    FUNCTION CALCULATE_ANTID_BY_TABLE(c, t1, t2, Isc, GR_TABLE, Itf, F_kind) RESULT(RES)
+        REAL(DP), INTENT(IN) :: c, t1, t2
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        INTEGER, INTENT(IN) :: Itf, F_kind
+        COMPLEX(DP)::RES(GR_TABLE%TF(Itf)%Nrr)
+
+        INTEGER     :: Imult, Isc(2)
+        COMPLEX(DP) :: TMP1(0:1, 0:1, 0:1)
+        COMPLEX(DP) :: TMP2(2)
+        INTEGER:: I, J1, J2, J3
+        ASSOCIATE( TABLE=>GR_TABLE%TABLE, F_antid=>GR_TABLE%TF(Itf)%F_antid, &
+                Nr=>GR_TABLE%TF(Itf)%Nrr)
+            IF (c < TABLE%Y0(1)) THEN 
+                Imult=0
+            ELSE
+                Imult=GET_INTERVAL(c, TABLE)
+            ENDIF
+
+            IF (Isc(1) < TABLE%Y0(1)) THEN 
+                Isc(1) = 0
+            ELSE
+                Isc(1)=GET_INTERVAL(c, TABLE)
+            ENDIF
+
+            Isc(2)=GET_INTERVAL(t2, TABLE)
+            DO I=1, Nr
+                DO J3=0,1
+                    DO J2=0,1
+                        DO J1=0,1
+                            TMP1(J1, J2, J3)=F_antid(Isc(2)+J2, Imult+J3, I, F_kind) - &
+                                F_antid(Isc(1)+J1, Imult+J3, I, F_kind)
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
     ENDFUNCTION
 
+    SUBROUTINE CREATE_INTERVALS(TABLE)
+        TYPE( TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
+        REAL(DP) :: min_x, min_step
+        REAL(DP) ::  max_x,  g
+        INTEGER :: N,I, N1(1)
+        REAL(DP):: log_g, s, u0, x1
+        min_x=R_ZERO
+        ASSOCIATE(log_g=>TABLE%lg, g=>TABLE%g, max_x=>TABLE%max_x,&
+                min_step=>TABLE%min_y0)
+            log_g=LOG(g)
+            x1=max_x-min_x
+            IF (x1<=EPSILON(R_ONE)) RETURN
+            N=GET_POSITION_LOG_DIST(x1,  min_step, g, log_g)+1
+            TABLE%Ny0=N
+            ALLOCATE(TABLE%Y0(0:N))
+            ASSOCIATE(X=>TABLE%Y0)
+                u0=min_step*(g**(N)-R_ONE)/(g-R_ONE)+min_x
+                IF (u0 > R_ONE ) THEN 
+                    IF (min_x-(u0-R_ONE) > R_ZERO ) THEN
+                        min_x=min_x-(u0-R_ONE)
+                    ELSE
+                        min_step=min_step*max_x/u0
+                    ENDIF 
+                ENDIF
 
+                X(0)=min_x
+                s=min_step
+                DO I=1,N
+                    X(I)=X(I-1)+s
+                    s=s*g
+                ENDDO
 
+                X(N)=max_x
 
+                IF (MAXVAL(X)>R_ONE) THEN
+                    DO I=0,N
+                        IF (X(I)>R_ONE) PRINT*, I, X(I)
+                    ENDDO
+                ENDIF
 
-
-
-
-    SUBROUTINE CREATE_INTERVALS_COS22( min_x, max_x, min_step,g, X, X2)
-        REAL(DP),INTENT(INOUT) :: min_x, min_step
-        REAL(DP),INTENT(IN)::  max_x,  g
-        REAL(DP),ALLOCATABLE,INTENT(OUT)::X(:)
-        REAL(DP), ALLOCATABLE, INTENT(OUT), OPTIONAL::X2(:)
-        INTEGER::N,I, N1(1)
-        REAL(DP):: log_g, s, u0, x1, x11(1)
-        log_g=LOG(g)
-        x1=max_x-min_x
-        IF (x1<=EPSILON(R_ONE)) RETURN
-        x11=x1
-        N1=GET_POSITION_LOG_DIST(x11,  min_step, g, log_g)+1
-        N=N1(1)
-        ALLOCATE(X(0:N))
-
-        u0=min_step*(g**(N)-R_ONE)/(g-R_ONE)+min_x
-        IF (u0 > R_ONE ) THEN 
-            IF (min_x-(u0-R_ONE) > R_ZERO ) THEN
-                min_x=min_x-(u0-R_ONE)
-            ELSE
-                min_step=min_step*max_x/u0
-            ENDIF 
-        ENDIF
-
-        X(0)=min_x
-        s=min_step
-        DO I=1,N
-            X(I)=X(I-1)+s
-            s=s*g
-        ENDDO
-        X(N)=max_x
-
-        IF (MAXVAL(X)>R_ONE) THEN
-            DO I=0,N
-                IF (X(I)>R_ONE) PRINT*, I, X(I)
-            ENDDO
-        ENDIF
-
-        IF (PRESENT(X2)) THEN
-            ALLOCATE(X2(0:N-1))
-            X2=(X(1:N)+X(0:N-1))/R_TWO
-            X2=R_TWO*X2**2
-        ENDIF
-        X=R_TWO*X**2
+                X=R_TWO*X**2
+            ENDASSOCIATE
+        ENDASSOCIATE
     ENDSUBROUTINE
 
     FUNCTION GET_FIRST_NODE(s, dtheta, dphi) RESULT(RES)
@@ -1054,44 +880,44 @@ CONTAINS
 
 
 
-    SUBROUTINE GATHER_TABLES(GR_TABLE, mpi)
+    SUBROUTINE GATHER_TABLE_FUNCS(GR_TABLE, mpi)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER :: I
         DO I=1, SIZE(GR_TABLE%TF)
-                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_cos,mpi)
-                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_cos_der,mpi)
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_func_der(:, :, :, FUNC),mpi)
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_func_der(:, :, :, DERIV_1),mpi)
 #ifdef first_harmonics
-                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_cos_der2,mpi)
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_func_der(:, :, :, DERIV_2),mpi)
 #endif
         ENDDO
     ENDSUBROUTINE
+#ifdef antids
+    SUBROUTINE GATHER_TABLE_ANTIDS(GR_TABLE, mpi)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: I
+        DO I=1, SIZE(GR_TABLE%TF)
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_antid(:, :, :, FUNC),mpi)
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_antid(:, :, :, DERIV_1),mpi)
+                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_antid(:, :, :, DERIV_2),mpi)
+        ENDDO
+    ENDSUBROUTINE
+#endif
 
-
-    FUNCTION GET_NTHETA_R_MAX(GRID, Itheta_s) RESULT(RES)
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
-        INTEGER, INTENT(IN) :: Itheta_s
-        INTEGER:: RES
-        RES=Itheta_s
-        IF (GRID%Ntheta_obs>0) RES=GRID%Ntheta_obs
+    PURE FUNCTION GET_SINGLE_INTERVAL(x,TABLE) RESULT(RES)
+        REAL(DP),INTENT(IN)::x
+        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+        INTEGER::RES
+        RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g, TABLE%lg)
     ENDFUNCTION
 
-    FUNCTION SQRT_INT(N) RESULT(M)
-            INTEGER, INTENT(IN):: N
-            INTEGER :: M
-            INTEGER :: M1, M2, M0
-            M=-1
-            IF (N<0) RETURN
-            M0=INT(SQRT(REAL(N,DP)),KIND(M))
-            M1=M0-1
-            M2=M0+1
-            IF (M0**2==N) THEN
-                M=M0
-            ELSEIF (M1**2==N) THEN
-                M=M1
-            ELSEIF (M2**2==N) THEN
-                M=M2
-            ENDIF
+    PURE FUNCTION GET_MANY_INTERVALS(x,TABLE) RESULT(RES)
+        REAL(DP),INTENT(IN)::x(:)
+        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
+        INTEGER::RES(SIZE(x))
+
+        RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g, TABLE%lg)
     ENDFUNCTION
 
 END MODULE  TABLE_FUNCTIONS

@@ -22,9 +22,6 @@ MODULE  CALCULATE_BY_TABLE
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2
     ENDINTERFACE
 
-    INTERFACE GET_INTERVAL_INDEX_NEW
-        MODULE PROCEDURE GET_POSITION_3
-    ENDINTERFACE
 
     INCLUDE 'include/Lateral/S2O_INTERFACES_CACHED_INC.F90'
     INCLUDE 'include/Lateral/S2O_INTERFACES_NOT_CACHED_INC.F90'
@@ -97,7 +94,7 @@ CONTAINS
                     a(:,It2,It1)=GET_ANGLE_SIN_HALF(theta_s(It2),theta_r(It1),&
                         PhiNs(:,Ip),PhiNr(:,Ip))
                     IF ( .NOT. (NEAR_POLE(theta_s(It2)) .AND. NEAR_POLE(theta_r(It1))) ) THEN
-                        II(:,It2,It1)=GET_INTERVAL_INDEX_NEW(a(:,It2,It1),TABLE)
+                        II(:,It2,It1)=GET_INTERVAL(a(:,It2,It1),TABLE)
                         min_x(2)=MIN(min_x(2), MINVAL(a(:,It2,It1)))
                     ELSE
                         II(:,It2,It1)=0
@@ -228,7 +225,7 @@ CONTAINS
                 a(:,It1)=GET_ANGLE_SIN_HALF(theta_s(It1),theta_r,&
                     PhiNs(:,Ip),PhiNr(:,Ip))
             ENDDO
-            II(:,1-NS)=GET_INTERVAL_INDEX_NEW(a(:,1-NS),TABLE)
+            II(:,1-NS)=GET_INTERVAL(a(:,1-NS),TABLE)
             II(:,NS)=0
 
             ALPHA(1-NS)=SIN (ABS((theta_s(1-NS)-theta_r))/R_TWO)/&
@@ -320,8 +317,8 @@ CONTAINS
             ENDDO
 
 
-            II(:,0)=GET_INTERVAL_INDEX_NEW(a(:,0),TABLE)    ! 1.5
-            II(:,1)=GET_INTERVAL_INDEX_NEW(a(:,1),TABLE)    ! 1.5
+            II(:,0)=GET_INTERVAL(a(:,0),TABLE)    ! 1.5
+            II(:,1)=GET_INTERVAL(a(:,1),TABLE)    ! 1.5
 
 
 
@@ -377,7 +374,7 @@ CONTAINS
 
             a=GET_ANGLE_SIN_HALF(theta_r,Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))
 
-            II=GET_INTERVAL_INDEX_NEW(a,TABLE)
+            II=GET_INTERVAL(a,TABLE)
 
             c(:,1)=-GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,&
                 Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))*R_TWO*COS(Theta(:,Iphi_s))
@@ -474,7 +471,7 @@ CONTAINS
             c(:,2)= - der_corr*TrigMult(:,It,2)*R_TWO
 
 
-            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+            II=GET_INTERVAL(a, TABLE)
 
 
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
@@ -559,7 +556,7 @@ CONTAINS
 
             c(:,5)=Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
 
-            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+            II=GET_INTERVAL(a, TABLE)
 
 
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
@@ -654,7 +651,7 @@ CONTAINS
             c(:,2)= - der_corr(:, 2)*TrigMult(:,It,2)*R_TWO
 
 
-            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+            II=GET_INTERVAL(a, TABLE)
 
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
@@ -728,7 +725,7 @@ CONTAINS
             c(:,2) = - der_corr*TrigMult(:,It,2)*R_TWO
 
 
-            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+            II=GET_INTERVAL(a, TABLE)
 
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
@@ -815,7 +812,7 @@ CONTAINS
 
             c(:,5) = Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)
 
-            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+            II=GET_INTERVAL(a, TABLE)
 
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
@@ -911,7 +908,7 @@ CONTAINS
             c(:,1) = - der_corr(:, 1)*TrigMult(:,It,1)*R_TWO
             c(:,2) = - der_corr(:, 2)*TrigMult(:,It,2)*R_TWO
 
-            II=GET_INTERVAL_INDEX_NEW(a, TABLE)
+            II=GET_INTERVAL(a, TABLE)
 
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
@@ -1006,7 +1003,7 @@ CONTAINS
 
 
 
-                    II(:,Ip2,Ip1)=GET_INTERVAL_INDEX_NEW(a(:,Ip2,Ip1),TABLE)
+                    II(:,Ip2,Ip1)=GET_INTERVAL(a(:,Ip2,Ip1),TABLE)
                     F(:, :, Ip2, Ip1,1)=&
                         &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), a(:,Ip2,Ip1), FT(1))
 #ifdef corr
@@ -1588,7 +1585,7 @@ CONTAINS
                 SIN((phi_s(Ip2)-phi_r)/2.0_DP)**2
             a(:,Ip2)=SQRT(a(:,Ip2))
 
-            II(:,Ip2)=GET_INTERVAL_INDEX_NEW(a(:,Ip2),TABLE)
+            II(:,Ip2)=GET_INTERVAL(a(:,Ip2),TABLE)
             F(:, :, Ip2,1)=&
                 &CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II(:,Ip2), a(:,Ip2), FT(RC_E_LP))
             F(:, : , Ip2,2)=&
@@ -1675,7 +1672,7 @@ CONTAINS
             a(:,It2)=GET_ANGLE_SIN_HALF(theta_s(It2), theta_r,&
                 PhiNs, phi_r)
 
-            II(:,It2)=GET_INTERVAL_INDEX_NEW(a(:,It2),TABLE)
+            II(:,It2)=GET_INTERVAL(a(:,It2),TABLE)
 
             F(:, :, It2, 1)=&
                 &CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II(:,It2), a(:,It2), FT(RC_E_LP))
@@ -1721,7 +1718,7 @@ CONTAINS
         CALL START_TIMER(TA(1))
         a=GET_ANGLE_SIN_HALF(theta_r,theta_s, phi_r, phi_s)
 
-        II=GET_INTERVAL_INDEX_NEW(a,TABLE)
+        II=GET_INTERVAL(a,TABLE)
 
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E(FT(RC_E_LP:RC_E_RR), II, a, DER12_F_E, DER_F_E, F_RR)
@@ -1763,7 +1760,7 @@ CONTAINS
        a=SQRT(a)
 
 
-        II=GET_INTERVAL_INDEX_NEW(a,TABLE)
+        II=GET_INTERVAL(a,TABLE)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
 
@@ -1779,7 +1776,7 @@ CONTAINS
        a=SQRT(a)
 
 
-        II=GET_INTERVAL_INDEX_NEW(a,TABLE)
+        II=GET_INTERVAL(a,TABLE)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
 
@@ -1989,13 +1986,6 @@ CONTAINS
     !---------------------------------------------------------------------------------!
 
 
-    PURE FUNCTION GET_POSITION_3(x,TABLE) RESULT(RES)
-        REAL(DP),INTENT(IN)::x(:)
-        TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
-        INTEGER::RES(SIZE(x))
-
-        RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g(1), TABLE%lg(1))
-    ENDFUNCTION
 
     ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF(theta1,theta2,phi1,phi2) RESULT(RES)
         REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2

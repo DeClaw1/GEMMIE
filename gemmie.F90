@@ -106,10 +106,10 @@ PROGRAM GEMMIE
 #endif
 
 !#define test_S2O
-#define test_A2A
-!#define use_S2O
+!#define test_A2A
+#define use_S2O
 #define use_A2A
-#define only_tensor
+!#define only_tensor
 
     DO I=1, SIZE(SRC_PRMS)
 #ifdef use_S2O
