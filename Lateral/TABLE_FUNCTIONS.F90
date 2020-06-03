@@ -188,57 +188,55 @@ CONTAINS
         USE TIMER_MODULE
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER,INTENT(IN) :: Itf
-        INTEGER,PARAMETER :: Ng=128 
+        INTEGER,PARAMETER :: Ng=1024 
         INTEGER,PARAMETER :: K=0
-!        INTEGER, PARAMETER :: NN=500/(K+1)
+        !        INTEGER, PARAMETER :: NN=500/(K+1)
         REAL(DP) :: X(Ng), W(Ng)
-        REAL(DP) ::  c, x1, x2,c1, U
+        REAL(DP) ::  c, x1, x2, t1, t2
         COMPLEX(DP) :: v(Ng,1)
-        COMPLEX(DP) :: A, B, A1, B1
+        COMPLEX(DP) :: A, B(1), A1, B1
         INTEGER :: I, II(Ng), JJ(2), KK, Js
-!        TYPE( TIMER_COUNTER) :: TC(2)
-        A1=C_ZERO
-        B1=C_ZERO
-        c1=GR_TABLE%TABLE%Y0(0)
-        c=R_ONE-c1
-        DO KK=0, K
-            JJ(1)=0
-            JJ(2)=700
-            x1=FROM_SCALAR_GRID_TO_ANGLE(GR_TABLE%TABLE%Y0(JJ(1)),c1)
-            x2=FROM_SCALAR_GRID_TO_ANGLE(GR_TABLE%TABLE%Y0(JJ(2)),c1)
-            !PRINT*, x1, x2 
-            CALL GET_GAUSS_WEIGHTS_NODES(x1, x2, X, W)
-            X=FROM_ANGLE_TO_SCALAR_ARG(X,c1)
+        !        TYPE( TIMER_COUNTER) :: TC(2)
+        REAL(DP) :: alpha1, alpha2
+        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0, alpha=>GR_TABLE%TABLE%alpha)
+            A1=C_ZERO
+            B1=C_ZERO
+            DO KK=0, K
+                JJ(1)=0
+                JJ(2)=700
+                c=Y0(0)
+                !alpha1=SUM(alpha(JJ(1):JJ(1)+1))/R_TWO
+                alpha1=alpha(JJ(1))!SUM(alpha(JJ(1):JJ(1)))/R_TWO
+                alpha2=alpha(JJ(2))!SUM(alpha(JJ(2):JJ(2)+1))/R_TWO
 
-            II=GET_INTERVAL(X,GR_TABLE%TABLE)
-            v=CALCULATE_FUNC_BY_TABLE(II, X, GR_TABLE%TF(Itf))
-            A=SUM(v(:,1)*W)
 
-            B=C_ZERO
-            Js=JJ(1)
-            IF (Js==0) THEN
-                U=FROM_SCALAR_GRID_TO_ANGLE(GR_TABLE%TABLE%Y0(1),R_ZERO)
-                B=GR_TABLE%TF(Itf)%CORR_MULT(1,1)
-                B=B*((R_TWO*log(R_TWO)+R_ONE)*U-R_TWO*U*log(U))
-                Js=1
-            ENDIF
-            DO I=Js, JJ(2)-1
-                B=B+SUM(GR_TABLE%TF(Itf)%F_func_der(:,1,I, FUNC)*&
-                    CALCULATE_CORRECTORS_FOR_TRIG_INT(c1, GR_TABLE%TABLE%Y0(I), GR_TABLE%TABLE%Y0(I+1)))
+                t1=SIN(alpha1/R_TWO)
+                t2=SIN(alpha2/R_TWO)
+
+                x1=FROM_SCALAR_GRID_TO_ANGLE(R_TWO*t1**2, c)
+                x2=FROM_SCALAR_GRID_TO_ANGLE(R_TWO*t2**2, c)
+                
+                CALL GET_GAUSS_WEIGHTS_NODES(x1, x2, X, W)
+                X=FROM_ANGLE_TO_SCALAR_ARG(X, c)
+
+                II=GET_INTERVAL(X,GR_TABLE%TABLE)
+                v=CALCULATE_FUNC_BY_TABLE(II, X, GR_TABLE%TF(Itf))
+                A=SUM(v(:,1)*W)
+                B=CALCULATE_ANTID_BY_TABLE(c, t1, t2,  GR_TABLE, Itf, FUNC)
+                A1=A1+A
+                B1=B1+B(1)
+                PRINT*, KK, JJ(1),  ABS(A/B-R_ONE), ABS(A1/B1-R_ONE)
+
             ENDDO
-            A1=A1+A
-            B1=B1+B
-            PRINT*, KK, JJ(1),  ABS(A/B-R_ONE), ABS(A1/B1-R_ONE)
-
-        ENDDO
             PRINT*, A1, B1
+        ENDASSOCIATE
     ENDSUBROUTINE
 
 
     ELEMENTAL FUNCTION FROM_SCALAR_GRID_TO_ANGLE(x,c) RESULT(RES)
         REAL(DP), INTENT(IN) :: x, c
         REAL(DP) :: RES
-        RES=R_TWO*ASIN(SQRT((x-c)/R_TWO/(R_ONE-c)))
+        RES=R_TWO*ASIN(SQRT(DIM(x,c)/R_TWO/(R_ONE-c)))
     ENDFUNCTION
 
     ELEMENTAL FUNCTION FROM_ANGLE_TO_SCALAR_ARG(x,c) RESULT(RES)
@@ -411,10 +409,12 @@ CONTAINS
             ENDDO
 
             DO Ic=N_int0(1), N_int0(2)
+                IF (Y0(Ic)>= R_ONE) EXIT
                 DO It=Ic, Ny0-1
                     C=CALCULATE_CORRECTORS_FOR_TRIG_INT(Y0(Ic), Y0(It), Y0(It+1))
+                    C=-C
                     DO Jfunc=1, SIZE(GR_TABLE%TF)
-                        DO J=FUNC, DERIV_2
+                        DO J=FUNC,  DERIV_2
                             DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                                 GR_TABLE%TF(Jfunc)%F_antid(&
                                     It, Ic, Ir, J)= SUM(GR_TABLE%TF(Jfunc)%F_func_der(:,Ir,It, J)*C)
@@ -423,24 +423,34 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-
             CALL FIX_ANTID_NEAR_ZERO(GR_TABLE)
+            CALL FINALIZE_ANTIDS(GR_TABLE)
+            CALL GATHER_TABLE_ANTIDS(GR_TABLE, mpi)
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE FINALIZE_ANTIDS(GR_TABLE)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER::Ic, It, J, Jfunc, Ir
+        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0, alpha=>GR_TABLE%TABLE%alpha,&
+                Ny0=>GR_TABLE%TABLE%Ny0,&
+                N_int0=>GR_TABLE%TABLE%N_int0)
 
             DO Jfunc=1, SIZE(GR_TABLE%TF)
                 DO J=FUNC, DERIV_2
                     DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                         DO Ic=N_int0(1), N_int0(2)
-                            DO It=Ic+1, Ny0-1
+                            DO It=Ny0-2, 0, -1
                                 GR_TABLE%TF(Jfunc)%F_antid(It, Ic, Ir, J)= &
                                     GR_TABLE%TF(Jfunc)%F_antid(It, Ic, Ir, J)+ &
-                                    GR_TABLE%TF(Jfunc)%F_antid(It-1, Ic, Ir, J)
+                                    GR_TABLE%TF(Jfunc)%F_antid(It+1, Ic, Ir, J)
                             ENDDO
                         ENDDO
                     ENDDO
                 ENDDO
             ENDDO
-
-            CALL GATHER_TABLE_ANTIDS(GR_TABLE, mpi)
+            CALL PROPAGATE_ANTID_BELOW_ZERO(GR_TABLE)
 
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -463,6 +473,30 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE PROPAGATE_ANTID_BELOW_ZERO(GR_TABLE)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER::Ic,  J, Jfunc, Ir
+        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0, alpha=>GR_TABLE%TABLE%alpha,&
+                Ny0=>GR_TABLE%TABLE%Ny0,&
+                N_int0=>GR_TABLE%TABLE%N_int0)
+
+            DO Jfunc=1, SIZE(GR_TABLE%TF)
+                DO J=FUNC, DERIV_2
+                    DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
+                        DO Ic=MAX(1, N_int0(1)), N_int0(2)
+                            GR_TABLE%TF(Jfunc)%F_antid(Ic-1, Ic, Ir, J)= &
+                                GR_TABLE%TF(Jfunc)%F_antid(Ic-1, Ic-1, Ir, J)+ &
+                                GR_TABLE%TF(Jfunc)%F_antid(Ic, Ic, Ir, J)- &
+                                GR_TABLE%TF(Jfunc)%F_antid(Ic, Ic-1, Ir, J)
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+
+
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -863,28 +897,33 @@ CONTAINS
         RES=TRANSPOSE(TMP)
     ENDFUNCTION
     
-    FUNCTION CALCULATE_ANTID_BY_TABLE(c, t1, t2, Isc, GR_TABLE, Itf, F_kind) RESULT(RES)
+    FUNCTION CALCULATE_ANTID_BY_TABLE(c, t1, t2, GR_TABLE, Itf, F_kind) RESULT(RES)
         REAL(DP), INTENT(IN) :: c, t1, t2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER, INTENT(IN) :: Itf, F_kind
         COMPLEX(DP)::RES(GR_TABLE%TF(Itf)%Nrr)
 
         INTEGER     :: Imult, Isc(2)
-        COMPLEX(DP) :: TMP1(0:1, 0:1, 0:1)
-        COMPLEX(DP) :: TMP2(2)
+        COMPLEX(DP) :: U(0:1, 0:1, 0:1)
+        REAL(DP) :: c0, x(2), y(2), z(2)
+        REAL(DP) :: x1, y1, z1
         INTEGER:: I, J1, J2, J3
         ASSOCIATE( TABLE=>GR_TABLE%TABLE, F_antid=>GR_TABLE%TF(Itf)%F_antid, &
-                Nr=>GR_TABLE%TF(Itf)%Nrr)
+                Nr=>GR_TABLE%TF(Itf)%Nrr,&
+                Y0=>GR_TABLE%TABLE%Y0,&
+                alpha=>GR_TABLE%TABLE%alpha)   
             IF (c < TABLE%Y0(1)) THEN 
                 Imult=0
+                c0=R_ZERO
             ELSE
-                Imult=GET_INTERVAL(c, TABLE)
+                c0=SQRT(c/R_TWO)
+                Imult=GET_INTERVAL(c0, TABLE)
             ENDIF
 
-            IF (Isc(1) < TABLE%Y0(1)) THEN 
+            IF (t1 < TABLE%Y0(1)) THEN 
                 Isc(1) = 0
             ELSE
-                Isc(1)=GET_INTERVAL(c, TABLE)
+                Isc(1)=GET_INTERVAL(t1, TABLE)
             ENDIF
 
             Isc(2)=GET_INTERVAL(t2, TABLE)
@@ -892,14 +931,42 @@ CONTAINS
                 DO J3=0,1
                     DO J2=0,1
                         DO J1=0,1
-                            TMP1(J1, J2, J3)=F_antid(Isc(2)+J2, Imult+J3, I, F_kind) - &
+                            U(J1, J2, J3)=F_antid(Isc(2)+J2, Imult+J3, I, F_kind) - &
                                 F_antid(Isc(1)+J1, Imult+J3, I, F_kind)
+                            PRINT*, U(J1, J2, J3)
                         ENDDO
                     ENDDO
                 ENDDO
             ENDDO
+            x=Y0(Isc(1):Isc(1)+1)
+            y=Y0(Isc(2):Isc(2)+1)
+            z=Y0(Imult:Imult+1)
+            x1=R_TWO*t1**2
+            y1=R_TWO*t2**2
+            z1=c!R_TWO*c**2
+            RES=CALCULATE_TRILINEAR_FUNC(x1, y1, z1, x, y, z,  U)
         ENDASSOCIATE
     ENDFUNCTION
+
+    FUNCTION CALCULATE_TRILINEAR_FUNC(x0, y0, z0, x, y, z,  U) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x0, y0, z0
+        REAL(DP), INTENT(IN) :: x(2), y(2), z(2)
+        COMPLEX(DP), INTENT(IN) :: U(0:1, 0:1, 0:1)
+        COMPLEX(DP) :: RES
+        REAL(DP) :: lx, ly, lz
+        REAL(DP) :: a_x, a_y, a_z
+        lx=x(2)-x(1)
+        ly=y(2)-y(1)
+        lz=z(2)-z(1)
+        a_x=(x0-x(1))/lx
+        a_y=(y0-y(1))/ly
+        a_z=(z0-z(1))/lz
+        RES=(((U(1,1,1)-U(1,1,0)-U(1,0,1)+U(1,0,0)-U(0,1,1)+U(0,1,0)+U(0,0,1)-U(0,0,0))&
+            &*a_x+U(0,1,1)-U(0,1,0)-U(0,0,1)+U(0,0,0))*a_y+(U(1,0,1)-U(1,0,0)-U(0,0,1)+U&
+            &(0,0,0))*a_x+U(0,0,1)-U(0,0,0))*a_z+((U(1,1,0)-U(1,0,0)-U(0,1,0)+U(0,0,0))*&
+            &a_x+U(0,1,0)-U(0,0,0))*a_y+(U(1,0,0)-U(0,0,0))*a_x+U(0,0,0) 
+    ENDFUNCTION
+
 
     SUBROUTINE CREATE_INTERVALS(TABLE)
         TYPE( TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
@@ -909,11 +976,11 @@ CONTAINS
         REAL(DP):: log_g, s, u0, x1
         min_x=R_ZERO
         ASSOCIATE(log_g=>TABLE%lg, g=>TABLE%g, max_x=>TABLE%max_x,&
-                min_step=>TABLE%min_y0)
+                y1=>TABLE%min_y0)
             log_g=LOG(g)
             x1=max_x-min_x
             IF (x1<=EPSILON(R_ONE)) RETURN
-            N=GET_POSITION_LOG_DIST(x1,  min_step, g, log_g)+1
+            N=GET_POSITION_LOG_DIST(x1,  y1, g, log_g)+1
             TABLE%Ny0=N
             ALLOCATE(TABLE%Y0(0:N))
             ASSOCIATE(X=>TABLE%Y0)
@@ -922,12 +989,12 @@ CONTAINS
                     IF (min_x-(u0-R_ONE) > R_ZERO ) THEN
                         min_x=min_x-(u0-R_ONE)
                     ELSE
-                        min_step=min_step*max_x/u0
+                        y1=y1*max_x/u0
                     ENDIF 
                 ENDIF
 
                 X(0)=min_x
-                s=min_step
+                s=y1/R_TWO
                 DO I=1,N
                     X(I)=X(I-1)+s
                     s=s*g

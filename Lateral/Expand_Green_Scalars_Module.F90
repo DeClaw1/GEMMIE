@@ -480,17 +480,21 @@ CONTAINS
 
 
 
-    FUNCTION CALCULATE_CORRECTORS_FOR_TRIG_INT(a1, y1, y2) RESULT(RES) 
-        REAL(DP), INTENT(IN) :: a1, y1, y2
+    FUNCTION CALCULATE_CORRECTORS_FOR_TRIG_INT(a, y1, y2) RESULT(RES) 
+        REAL(DP), INTENT(IN) :: a, y1, y2
         REAL(DP) :: RES(0:3)
-        REAL(DP) :: s1, s2, l, b, ssqrt, a, s12, s22
+        REAL(DP) :: S_THRESHOLD=R_TWO*SIN(PI/12.0_DP)**2
+        REAL(DP) :: s1, s2, l, b, ssqrt, s12, s22
         l=y2-y1
-        a=R_ONE-a1
-        s12=DIM(y1, a1)
-        s22=DIM(y2, a1)
+        s12=DIM(y1, a)
+        s22=DIM(y2, a)
+        IF (s22> S_THRESHOLD ) THEN
+            RES=R_ZERO
+            RETURN
+        ENDIF
         s1=SQRT(s12)
         s2=SQRT(s22)
-        b=SQRT(a**19)
+        b=SQRT((R_ONE-a)**19)
         ssqrt=s1+s2
         INCLUDE "include/Lateral/expand/trig_int_corr_0_19.F90"
     ENDFUNCTION

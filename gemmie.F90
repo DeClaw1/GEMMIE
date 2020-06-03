@@ -107,7 +107,7 @@ PROGRAM GEMMIE
 
 !#define test_S2O
 !#define test_A2A
-#define use_S2O
+!#define use_S2O
 #define use_A2A
 !#define only_tensor
 
