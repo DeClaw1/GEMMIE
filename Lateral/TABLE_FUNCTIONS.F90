@@ -48,7 +48,7 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
-        INTEGER :: ASYMP_TYPE=ASYMP_NO_ASYMP
+        INTEGER, ALLOCATABLE :: ASYMP_TYPE(:)
         COMPLEX(DP), ALLOCATABLE  :: CORR_MULT(:,:) 
         COMPLEX(DP), ALLOCATABLE  :: F_func_der(:,:,:,:) 
         COMPLEX(DP), ALLOCATABLE  :: F_antid(:,:,:,:) 
@@ -224,7 +224,7 @@ CONTAINS
             ENDIF
             DO I=Js, JJ(2)-1
                 B=B+SUM(GR_TABLE%TF(Itf)%F_func_der(:,1,I, FUNC)*&
-                    EXPAND_ACOS_DIFF(c1, GR_TABLE%TABLE%Y0(I), GR_TABLE%TABLE%Y0(I+1)))
+                    CALCULATE_CORRECTORS_FOR_TRIG_INT(c1, GR_TABLE%TABLE%Y0(I), GR_TABLE%TABLE%Y0(I+1)))
             ENDDO
             A1=A1+A
             B1=B1+B
@@ -281,11 +281,14 @@ CONTAINS
                 ALLOCATE(GR_TABLE%TF(Jfunc)%CORR_MULT(&
                     2, GR_TABLE%TF(Jfunc)%Nrr))
 
+                ALLOCATE(GR_TABLE%TF(Jfunc)%ASYMP_TYPE(&
+                    GR_TABLE%TF(Jfunc)%Nrr))
+
                 GR_TABLE%TF(Jfunc)%F_func_der=C_ZERO
 
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
-                    GR_TABLE%TF(Jfunc)%ASYMP_TYPE=SERIES(Jfunc)%A_CORR(Ir)%ASYMP_TYPE
+                    GR_TABLE%TF(Jfunc)%ASYMP_TYPE(Ir)=SERIES(Jfunc)%A_CORR(Ir)%ASYMP_TYPE
                 ENDDO
             ENDDO
             B_CORR=C_ZERO
@@ -339,10 +342,11 @@ CONTAINS
 
 
             CALL LOGGER("NON CONTINIOUS SCALARS WERE COMPUTED")
-            CALL SMOOTH_SCALARS(GR_TABLE)
            END ASSOCIATE
 
-       CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
+           CALL SMOOTH_SCALARS(GR_TABLE)
+           CALL PREPARE_ANTIDS(GR_TABLE, mpi)
+           CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
     ENDSUBROUTINE
 
     SUBROUTINE SMOOTH_SCALARS(GR_TABLE)
@@ -391,6 +395,77 @@ CONTAINS
             ENDIF
         ENDDO 
     ENDFUNCTION
+
+    SUBROUTINE PREPARE_ANTIDS(GR_TABLE, mpi)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER::Ic, It, J, Jfunc, Ir
+        REAL(DP):: C(0:3)
+        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0, alpha=>GR_TABLE%TABLE%alpha,&
+                Ny0=>GR_TABLE%TABLE%Ny0,&
+                N_int0=>GR_TABLE%TABLE%N_int0)
+            DO Jfunc=1, SIZE(GR_TABLE%TF)
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_antid(&
+                    0:Ny0-1, 0:Ny0-1, GR_TABLE%TF(Jfunc)%Nrr, FUNC:DERIV_2))
+                GR_TABLE%TF(Jfunc)%F_antid=C_ZERO
+            ENDDO
+
+            DO Ic=N_int0(1), N_int0(2)
+                DO It=Ic, Ny0-1
+                    C=CALCULATE_CORRECTORS_FOR_TRIG_INT(Y0(Ic), Y0(It), Y0(It+1))
+                    DO Jfunc=1, SIZE(GR_TABLE%TF)
+                        DO J=FUNC, DERIV_2
+                            DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
+                                GR_TABLE%TF(Jfunc)%F_antid(&
+                                    It, Ic, Ir, J)= SUM(GR_TABLE%TF(Jfunc)%F_func_der(:,Ir,It, J)*C)
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+
+            CALL FIX_ANTID_NEAR_ZERO(GR_TABLE)
+
+            DO Jfunc=1, SIZE(GR_TABLE%TF)
+                DO J=FUNC, DERIV_2
+                    DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
+                        DO Ic=N_int0(1), N_int0(2)
+                            DO It=Ic+1, Ny0-1
+                                GR_TABLE%TF(Jfunc)%F_antid(It, Ic, Ir, J)= &
+                                    GR_TABLE%TF(Jfunc)%F_antid(It, Ic, Ir, J)+ &
+                                    GR_TABLE%TF(Jfunc)%F_antid(It-1, Ic, Ir, J)
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+
+            CALL GATHER_TABLE_ANTIDS(GR_TABLE, mpi)
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE FIX_ANTID_NEAR_ZERO(GR_TABLE)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER:: Jfunc, Ir
+        REAL(DP)::   B
+        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y0, alpha=>GR_TABLE%TABLE%alpha,&
+                Ny0=>GR_TABLE%TABLE%Ny0,&
+                N_int0=>GR_TABLE%TABLE%N_int0)
+            IF (N_int0(1)==0) THEN
+                DO Jfunc=1, SIZE(GR_TABLE%TF)
+                    DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
+                        IF (GR_TABLE%TF(Jfunc)%ASYMP_TYPE(Ir)==ASYMP_TYPE_1) THEN
+                            B=INTEGRATE_ASYMP_1_NEAR_ZERO(alpha(1))
+                            GR_TABLE%TF(Jfunc)%F_antid(&
+                                0, 0, Ir, FUNC)=B*GR_TABLE%TF(Jfunc)%CORR_MULT(1,Ir)              
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
 
     SUBROUTINE FINALIZE_TABLE_FUNCS(GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
@@ -865,7 +940,8 @@ CONTAINS
                         IF (X(I)>R_ONE) PRINT*, I, X(I)
                     ENDDO
                 ENDIF
-
+                ALLOCATE(TABLE%alpha(0:N))
+                TABLE%alpha=R_TWO*ASIN(X)
                 X=R_TWO*X**2
             ENDASSOCIATE
         ENDASSOCIATE
@@ -892,18 +968,19 @@ CONTAINS
 #endif
         ENDDO
     ENDSUBROUTINE
-#ifdef antids
+    
     SUBROUTINE GATHER_TABLE_ANTIDS(GR_TABLE, mpi)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER :: I
+        INTEGER :: I, J, K
         DO I=1, SIZE(GR_TABLE%TF)
-                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_antid(:, :, :, FUNC),mpi)
-                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_antid(:, :, :, DERIV_1),mpi)
-                CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_antid(:, :, :, DERIV_2),mpi)
+            DO J=1, GR_TABLE%TF(I)%Nrr
+                DO K=FUNC, DERIV_2
+                    CALL GATHER_ARRAY(GR_TABLE%TF(I)%F_antid(:, :, J, K),mpi)
+                ENDDO
+            ENDDO
         ENDDO
     ENDSUBROUTINE
-#endif
 
     PURE FUNCTION GET_SINGLE_INTERVAL(x,TABLE) RESULT(RES)
         REAL(DP),INTENT(IN)::x

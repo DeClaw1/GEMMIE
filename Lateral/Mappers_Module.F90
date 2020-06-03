@@ -32,6 +32,7 @@ MODULE  MAPPERS_MODULE
         REAL(DP):: min_step_y1=-R_ONE
         INTEGER ::  Ny0=-1
         REAL(DP), ALLOCATABLE:: Y0(:)
+        REAL(DP), ALLOCATABLE:: alpha(:)
         REAL(DP), ALLOCATABLE:: dist(:,:,:)
         INTEGER:: N
         INTEGER:: N_int0(2)
