@@ -48,10 +48,10 @@ PROGRAM GEMMIE
     INTEGER :: I
 
     CALL INITIALIZE_MPI(me)
-
     CALL INITTIMER
+    CALL INIT_MPI_STATE(mpi)
     CALL GET_COMMAND_ARGUMENT(1, input_file)
-    input_data => PARSE_JSON(trim(input_file))
+    
     use_log=.FALSE.
     IF (COMMAND_ARGUMENT_COUNT()>1) THEN
         CALL GET_COMMAND_ARGUMENT(2, log_flag)
@@ -82,6 +82,9 @@ PROGRAM GEMMIE
 #ifdef UNIFORM_SPACE
     CALL LOGGER_ERROR("SPECIAL CASE: UNIFORM_SPACE")
 #endif
+    
+    input_data => PARSE_JSON(trim(input_file), mpi)
+
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
     CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR IE KERNEL: ",cpt%Nterms_IE )
     CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR RC KERNEL: ",cpt%Nterms_RC )
@@ -92,7 +95,6 @@ PROGRAM GEMMIE
     Anomaly_Shape = LOAD_ANOMALY_SHAPE(input_data)
     CALL LOAD_RECIEVERS(input_data, recv_r, theta_r)
 
-    CALL INIT_MPI_STATE(mpi)
     fgmres_ctl=Load_FGMRES_Ctl(input_data, mpi) 
 #ifdef USE_MPI
     CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
