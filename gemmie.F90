@@ -16,6 +16,7 @@ PROGRAM GEMMIE
     USE EXPAND_GREEN_SCALARS_MODULE
     USE TESTER
     USE  CHECK_MEMORY
+    USE LATERAL_INTEGRATION_MODULE
 #ifdef USE_OPENMP
     USE OMP_LIB
 #endif
@@ -106,10 +107,10 @@ PROGRAM GEMMIE
 #endif
 
 !#define test_S2O
-!#define test_A2A
+#define test_A2A
 !#define use_S2O
 #define use_A2A
-!#define only_tensor
+#define only_tensor
 
     DO I=1, SIZE(SRC_PRMS)
 #ifdef use_S2O
@@ -171,7 +172,7 @@ PROGRAM GEMMIE
 #undef dump_tensor
 #endif
 #ifdef only_tensor
-
+    PRINT*, "TT", TC2%T, TC2%T/TC2%N
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()
     STOP
