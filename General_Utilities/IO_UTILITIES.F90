@@ -119,6 +119,47 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
+    SUBROUTINE READ_WHOLE_FILE_TO_STRING(filename, str)
+        CHARACTER(LEN=*),INTENT(IN) :: FILENAME
+        CHARACTER(LEN=:),ALLOCATABLE,INTENT(OUT) :: STR
+        INTEGER :: U,ISTAT,F_SIZE
+        CHARACTER(LEN=1) :: C
+        CHARACTER(len=2048)::ERR_MSG
+
+        U=GET_FREE_UNIT()
+        OPEN(UNIT=U, FILE=filename, STATUS='OLD',&
+            FORM='UNFORMATTED', ACCESS='STREAM',IOSTAT= ISTAT, IOMSG=ERR_MSG)
+
+        IF (ISTAT==0) THEN
+            INQUIRE(UNIT=U, SIZE=F_SIZE,IOMSG=ERR_MSG )
+            IF (F_SIZE>0) THEN
+                ALLOCATE( CHARACTER(LEN=F_SIZE) :: STR )
+                READ(U, POS=1, IOSTAT=ISTAT) STR
+
+                if (ISTAT==0) then
+                    READ(U, POS=F_SIZE+1, IOSTAT=ISTAT, IOMSG=ERR_MSG) C
+                    IF (.NOT. IS_IOSTAT_END(ISTAT)) &
+                        CALL ERROR_STOP("In file "//trim(filename)//NEW_LINE('F')//&
+                         &"File was not completely read")
+                ELSE
+                    CALL ERROR_STOP("In file "//trim(filename)//NEW_LINE('F')&
+                         &//TRIM(ERR_MSG))
+                END IF
+
+                CLOSE(U)
+
+            ELSE
+                CALL ERROR_STOP("In file "//trim(filename)//NEW_LINE('F')&
+                     &// 'ERROR GETTING FILE SIZE. '//TRIM(ERR_MSG))
+            END IF
+        ELSE
+            CALL ERROR_STOP("In file "//trim(filename)//NEW_LINE('F')&
+                &//TRIM(ERR_MSG))
+        END IF
+
+    ENDSUBROUTINE 
+
+
     SUBROUTINE DUMP_ARRAY_CHARACTER_COMPLEX(A, fname) 
         COMPLEX(DP),INTENT(IN)::A(:)
         CHARACTER(len=*), INTENT(IN)::fname

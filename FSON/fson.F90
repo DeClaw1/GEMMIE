@@ -91,6 +91,8 @@ contains
             if (err/=0) call error_stop("file "//trim(file_name)//" can not be opened")
             call set_current_file(file_name)
         elseif (present(str)) then
+            IF (ALLOCATED(strBuffer)) DEALLOCATE(strBuffer)
+            ALLOCATE(CHARACTER(len=LEN(str))::strBuffer)
             strBuffer = str
             u = - 1
         else
@@ -103,7 +105,6 @@ contains
 
         ! create the value and associate the pointer        
         p => fson_value_create()
-
         ! parse as a value
         call parse_value(u = u, value = p, str = strBuffer)
         if (.not. associated(p)) call error_stop("No data at all",u)
@@ -584,8 +585,9 @@ contains
                 if (u .gt. 0) then
                     read (unit = u, fmt = "(a)", advance = "no", iostat = ios) c
                 else
-                    read (unit = str, fmt = "(a)", iostat = ios) c
+                    read (str, fmt = "(a)", iostat = ios) c
                     str = str(2:)
+                    IF (LEN_TRIM(str)==0) ios=IOSTAT_END
                 endif
             end if
             if (ios == IOSTAT_EOR) then
