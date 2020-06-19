@@ -796,7 +796,7 @@ CONTAINS
         INTEGER :: N
 #ifdef USE_MPI
         IF (mpi%master) N=LEN(STR)
-        CALL B_CAST(N, mpi)
+        CALL BROADCAST_FROM_MASTER(N, mpi)
         IF (.NOT. mpi%master) THEN
             IF (ALLOCATED(STR)) DEALLOCATE(STR)
             ALLOCATE(CHARACTER(len=N):: STR)
