@@ -12,17 +12,18 @@ MODULE PROCESS_JSON
     PUBLIC :: FSON_VALUE,  FSON_VALUE_COUNT, FSON_VALUE_GET, FSON_GET
 CONTAINS
 
-    FUNCTION PARSE_JSON(fname, mpi) RESULT(RES)
+    
+    SUBROUTINE PARSE_JSON(fname, mpi, res) 
         CHARACTER(LEN=*),INTENT(IN)::fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(FSON_VALUE), POINTER:: res
+        TYPE(FSON_VALUE), POINTER, INTENT(OUT):: res
         CHARACTER(len=:), ALLOCATABLE :: str_json
         INTEGER :: U
         CALL SET_JSON_FNAME(fname)
         CALL READ_WHOLE_FILE_TO_STRING(fname, str_json)
         CALL BROADCAST_FROM_MASTER(str_json, mpi)
         res=>fson_parse(str=str_json)
-    ENDFUNCTION
+    ENDSUBROUTINE
 
     SUBROUTINE ERR_STOP_IN_JSON(msg, U)
         CHARACTER(len=*), INTENT(IN) :: msg

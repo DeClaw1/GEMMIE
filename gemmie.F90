@@ -85,7 +85,7 @@ PROGRAM GEMMIE
     CALL LOGGER_ERROR("SPECIAL CASE: UNIFORM_SPACE")
 #endif
     
-    input_data => PARSE_JSON(trim(input_file), mpi)
+    CALL PARSE_JSON(trim(input_file), mpi, input_data)
 
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
     CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR IE KERNEL: ",cpt%Nterms_IE )
