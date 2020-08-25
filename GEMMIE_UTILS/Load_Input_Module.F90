@@ -290,6 +290,10 @@ CONTAINS
             SRC_PRMS(I)%src_path =src_path
             ALLOCATE(CHARACTER(len=LEN_TRIM(res_path)):: OUT_PRMS(I)%out_path)
             OUT_PRMS(I)%out_path=res_path
+            CALL FSON_GET(check1, "Initial guess",check2)
+            IF (ASSOCIATED(check2)) THEN
+                CALL GET_TRIMMED_STR(check1, "Initial guess", SRC_PRMS(I)%guess_path)
+            ENDIF
         ENDDO
         CALL MK_DIR(OUT_PRMS(1)%out_path)
     ENDSUBROUTINE
@@ -308,10 +312,8 @@ CONTAINS
         res=TRIM(str)
     ENDSUBROUTINE
 
-    FUNCTION Load_FGMRES_Ctl(input_data, mpi) RESULT(fgmres_ctl)
+    FUNCTION Load_FGMRES_Ctl(input_data) RESULT(fgmres_ctl)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        TYPE(MPI_STATE_TYPE), OPTIONAL, INTENT(IN) :: mpi
-
         TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
 
         TYPE(FSON_VALUE), POINTER :: fgmres
@@ -327,12 +329,6 @@ CONTAINS
             fgmres_ctl%fgmres_maxit=maxit
             fgmres_ctl%fgmres_buf=buf_length
             fgmres_ctl%gmres_buf=maxit_precond
-        ENDIF
-        IF (PRESENT(mpi)) THEN
-            CALL BROADCAST_FROM_MASTER(fgmres_ctl%misfit, mpi)
-            CALL BROADCAST_FROM_MASTER(fgmres_ctl%fgmres_maxit, mpi)
-            CALL BROADCAST_FROM_MASTER(fgmres_ctl%fgmres_buf, mpi)
-            CALL BROADCAST_FROM_MASTER(fgmres_ctl%gmres_buf, mpi)
         ENDIF
     ENDFUNCTION
 
@@ -406,29 +402,43 @@ CONTAINS
             cpt%Nterms_RC=cpt%Nterms_IE
         ENDIF
 
-        CALL FSON_GET(cpt_ptr,"Ngauss_IE",cpt%Ng_IE)
-        CALL FSON_GET(cpt_ptr, "Ngauss_RC",tmp)
-        IF (ASSOCIATED (tmp)) THEN
-            CALL FSON_GET(tmp, "", cpt%Ng_RC)
-        ELSE
-            ALLOCATE(cpt%Ng_RC(SIZE(cpt%Ng_IE)))
-            cpt%Ng_RC=cpt%Ng_IE
-        ENDIF
+        CALL FSON_GET(cpt_ptr,"Ngauss_IE_phi", cpt%Ng_IE_phi)
+        CALL FSON_GET(cpt_ptr,"Ngauss_IE_theta", cpt%Ng_IE_theta)
+        CALL FSON_GET(cpt_ptr,"Ngauss_RC_phi", cpt%Ng_RC_phi)
+        CALL FSON_GET(cpt_ptr,"Ngauss_RC_theta", cpt%Ng_RC_theta)
 
-        CALL FSON_GET(cpt_ptr,"Use optimal conductivity",cpt%use_opt_cond)
+        CALL SET_IF_DEFINED(cpt_ptr, "Use optimal conductivity",cpt%use_opt_cond)
+        CALL SET_IF_DEFINED(cpt_ptr, "Use only lateral components",cpt%use_only_lat)
+        CALL SET_IF_DEFINED(cpt_ptr, "No anomalies at poles",cpt%no_anomaly_at_poles)
+        CALL SET_IF_DEFINED(cpt_ptr, "Dump tensors",cpt%dump_tensors)
+
         CALL FSON_GET(cpt_ptr,"T1", T1)
         CALL FSON_GET(cpt_ptr,"T2", T2)
 
         CALL SET_SN_THRESHOLD(T1, T2)
-        CALL FSON_GET(cpt_ptr, "High lattitudes",tmp)
-        IF (ASSOCIATED (tmp)) THEN
-            CALL FSON_GET(tmp, "", HL)
-        ELSE
-            HL=6
-        ENDIF
+        HL=6.0_DP
+        CALL SET_IF_DEFINED(cpt_ptr, "High lattitudes", HL)
         CALL SET_HIGH_LATTITUDES(HL)
     ENDFUNCTION
 
+    SUBROUTINE SET_IF_DEFINED(input_data, key, val)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER(len=*), INTENT(IN) :: key
+        CLASS(*), INTENT(INOUT) :: val
+        TYPE(FSON_VALUE), POINTER :: check
+        
+        CALL FSON_GET(input_data, key, check)
+        IF (ASSOCIATED(check)) THEN
+            SELECTTYPE (val) 
+                TYPE IS (LOGICAL)
+                    CALL FSON_GET(input_data, key, val)
+                TYPE IS (REAL(DP))
+                    CALL FSON_GET(input_data, key, val)
+                TYPE IS (INTEGER)
+                    CALL FSON_GET(input_data, key, val)
+                ENDSELECT
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(anomaly, mpi, input_data, siga)
         TYPE (DOMAIN_SHAPE_TYPE),INTENT(IN)::anomaly
@@ -471,6 +481,55 @@ CONTAINS
 
     ENDSUBROUTINE
 
+
+
+
+    SUBROUTINE LOAD_SHS_BASED_SRC(SRC_PRMS, coeffs, mpi)
+        TYPE (SOURCE_PARAMS_TYPE), INTENT(IN) :: SRC_PRMS
+        COMPLEX(DP), INTENT(OUT), ALLOCATABLE :: coeffs(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: U
+        INTEGER :: N, M
+        INTEGER :: I, Nlines
+        REAL(DP) :: x, y
+        INTEGER :: ERR
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=LEN_TRIM(SRC_PRMS%src_path)+LEN_TRIM(SRC_PRMS%src_fname)+1) ::fname
+        IF (mpi%master) THEN
+            fname=SRC_PRMS%src_path//"/"//SRC_PRMS%src_fname
+            U=OPEN_FOR_READ(fname)
+            READ (UNIT=U, FMT=*) !Skip header
+            N=-1
+            Nlines=0
+            DO
+                READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) M
+                IF (ERR == IOSTAT_END) EXIT
+                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(fname)//NEW_LINE('F')//trim(ERR_MSG))
+                N=MAX(N, M)
+                Nlines=Nlines+1
+            ENDDO
+            IF (N<0) CALL ERROR_STOP("There are no SHS coefficients in file "//trim(fname))
+
+            ALLOCATE(coeffs(-N:N, N))
+            coeffs=C_ZERO
+            REWIND( UNIT=U, IOSTAT=ERR, IOMSG=ERR_MSG) 
+            READ (UNIT=U, FMT=*) !Skip header
+            DO I=1, Nlines
+                READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) N, M, x, y
+                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(fname)//NEW_LINE('F')//trim(ERR_MSG))
+                coeffs(M, N)= CMPLX(x,y, DP)
+            ENDDO
+
+            CLOSE(U)
+        ENDIF
+        CALL BROADCAST_FROM_MASTER(N, mpi)
+        IF (mpi%master) THEN
+            CALL BROADCAST_FROM_MASTER(coeffs, mpi)
+        ELSE
+            ALLOCATE(coeffs(-N:N, N))
+            CALL BROADCAST_FROM_MASTER(coeffs, mpi)
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE LOAD_COMPLEX_ARRAY_3(fname, mpi, A)
         CHARACTER(len=*), INTENT(IN)::fname

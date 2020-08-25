@@ -48,18 +48,24 @@ CONTAINS
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::RES(4, 3, N(1):N(2))
-        INTEGER::K,I
+        INTEGER::K, I, K1, K2
         K=MAX_HERMIT_N_SMOOTH(s)
         RES=C_ZERO
+        K1=MIN(K, N(2))
+        K2=MAX(K+1, N(1))
+#ifdef TRUNCATED_SERIES
+        K1=N(2)
+        K2=N(2)+1
+#endif
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
-        DO I=N(1), MIN(K, N(2))
+        DO I=N(1), K1
             RES(:,:,I)=GET_Q_COEFFS_SMALL_SN_MAIN(z,s,I)
         ENDDO
         !$OMP ENDDO
 
         !$OMP DO SCHEDULE(GUIDED)
-        DO I=MAX(K+1, N(1)), N(2)
+        DO I=K2, N(2)
             RES(:,:,I)=GET_Q_COEFFS_LARGE_N_MAIN(z,s,I)
         ENDDO
         !$OMP ENDDO
@@ -121,17 +127,23 @@ CONTAINS
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::RES(4, N(1):N(2))
-        INTEGER::K,I
+        INTEGER::K, I, K1, K2
         K=MAX_HERMIT_N_SINGULARITY(s)
         RES=C_ZERO
+        K1=MIN(K, N(2))
+        K2=MAX(K+1, N(1))
+#ifdef TRUNCATED_SERIES
+        K1=N(2)
+        K2=N(2)+1
+#endif
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
-        DO I=N(1), MIN(K, N(2))
+        DO I=N(1), K1
             RES(:,I)=GET_Q_COEFFS_SMALL_SN_IE_RR_MATCH(z,s,I)
         ENDDO
         !$OMP ENDDO
         !$OMP DO SCHEDULE(GUIDED)
-        DO I=MAX(K+1, N(1)), N(2)
+        DO I= K2, N(2)
             RES(:,I)=GET_Q_COEFFS_LARGE_N_IE_RR_MATCH(z,s,I)
         ENDDO
         !$OMP ENDDO
@@ -198,7 +210,7 @@ CONTAINS
                 DO I=N(1), N(2)
                     TMP(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
-#ifndef first_harmonics
+#ifndef TRUNCATED_SERIES
                 IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
                     A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_s), AT_LAYER_TOP)
                 ELSE
@@ -210,7 +222,7 @@ CONTAINS
  !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
                 ENDDO
             ENDIF
-#ifndef first_harmonics
+#ifndef TRUNCATED_SERIES
             DO I=RC_E_LP, RC_H_RL
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),  N , TMP(:,I))
             ENDDO

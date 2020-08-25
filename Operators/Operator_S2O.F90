@@ -106,9 +106,6 @@ CONTAINS
         CALL  CHECK_MEM("S2O HAS BEEN PREPARED", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
 !#define dump_scalar
-#ifdef first_harmonics
-!#define dump_scalar
-#endif
     SUBROUTINE CALCULATE_S2O(freq, S2O_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
@@ -136,13 +133,14 @@ CONTAINS
 
             CALL VALIDATE_FOR_INTEGRATION(S2O_OP%L_src, bkg)
 
+            CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
+
             IF (PRESENT(siga)) THEN
                 CALL SET_ANOMALOUS_CONDUCTIVITY(siga, S2O_OP)
             ELSEIF (ALLOCATED(S2O_OP%siga)) THEN
                 DEALLOCATE(S2O_OP%siga)
             ENDIF
 
-            CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
             CALL  CHECK_MEM("SERIES CALCULATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
 
@@ -171,10 +169,13 @@ CONTAINS
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
 #endif
-            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+            !CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+            
+            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
             IF (mpi%master) THEN
                 PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
-                PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
+                !PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
+                PRINT*, GR_TABLE%Q_NNodes
             ENDIF
             CALL LOGGER("MAPPER FOR S2O HAS BEEN FINALIZED")
 
@@ -183,28 +184,33 @@ CONTAINS
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION FOR S2O HAS BEEN DONE")
 
-!#define gather_tensor
-#ifdef gather_tensor
             CALL GATHER_TENSOR(S2O_OP)
-#endif
+
             CALL CALC_FFT_S2O(S2O_OP)
         ENDASSOCIATE
         CALL  CHECK_MEM("S2O TENSOR HAS BEEN DONE", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
-    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, IE_OP )
-        TYPE (OPERATOR_D2O), INTENT(INOUT) :: IE_OP
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, S2O_OP )
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         REAL(DP), INTENT(IN) :: siga(:,:,:)
+        INTEGER :: Ir
 
-        IF (ALLOCATED(IE_OP%siga))   DEALLOCATE(IE_OP%siga)
-        ASSOCIATE(Nr=>IE_OP%IE_OP%Domain%Nr,&
-                Nt=>IE_OP%IE_OP%Domain%Ntheta, &
-                Nphi_a=>IE_OP%IE_OP%Domain%Nphi_loc,&
-                w=>IE_OP%IE_OP%BKG%w)
-            ALLOCATE(IE_OP%siga(Nr, Nt, &
+        IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
+        ASSOCIATE(Nr=>S2O_OP%IE_OP%Domain%Nr,&
+                Nt=>S2O_OP%IE_OP%Domain%Ntheta, &
+                Nphi_a=>S2O_OP%IE_OP%Domain%Nphi_loc,&
+                w=>S2O_OP%IE_OP%BKG%w)
+            ALLOCATE(S2O_OP%siga(Nr, Nt, &
                 Nphi_a(1): Nphi_a(2)))
 
-            IE_OP%siga=siga-C_IONE*w*EPS0
+            S2O_OP%siga=siga-C_IONE*w*EPS0
+            IF (S2O_OP%IE_OP%NO_ANOMALY_AT_POLES) THEN
+                DO Ir=1, Nr
+                    S2O_OP%siga(Ir, 1, :)=S2O_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                    S2O_OP%siga(Ir, Nt, :)=S2O_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                ENDDO
+            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -290,7 +296,6 @@ CONTAINS
     SUBROUTINE INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
-
         INTEGER(C_INT64_T) :: cells(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(S2O_OP%IE_OP%TN_rr,&
             S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
@@ -315,6 +320,11 @@ CONTAINS
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
+                IF (Ikind==1) THEN
+                    Ng=S2O_OP%IE_OP%Ng_theta
+                ELSE
+                    Ng=GR_TABLE%Q_NNodes(Ikind)
+                ENDIF
                 CHUNKS_N: DO WHILE (K_chunk>0) 
                     CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                         [0, Ikind], K_chunk, cells, L_chunk, shifts)
@@ -326,7 +336,6 @@ CONTAINS
                             PRINT*, " ???",  J, Ikind, K_chunk
                             STOP
                         ENDIF
-                        Ng=S2O_OP%IE_OP%Ng_theta(Ikind)
                         tensor_elems(:, KK) = INTEGRATE_G_COMPONENTS_SINGLE(&
                             &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
@@ -425,6 +434,7 @@ CONTAINS
         INTEGER ::  J
         IF (ALLOCATED(S2O_OP%G_E_tot)) DEALLOCATE(S2O_OP%G_E_tot)
         IF (ALLOCATED(S2O_OP%G_H_tot)) DEALLOCATE(S2O_OP%G_H_tot)
+        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
         ASSOCIATE(Nr=>S2O_OP%Nr_src,  &
                 Ntheta=>S2O_OP%IE_OP%GRID_LAT%Ntheta,&
                 G_E=>S2O_OP%G_E, G_H=>S2O_OP%G_H, &
@@ -463,6 +473,8 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN):: fname
         TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
         INTEGER :: N_dims(5) 
+        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
+
         IF (S2O_OP%IE_OP%mpi%master) THEN 
             IF (.NOT. PRESENT (O_PRMS)) THEN
                 IF (EH .EQV. DUMP_E ) THEN

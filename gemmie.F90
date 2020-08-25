@@ -17,6 +17,7 @@ PROGRAM GEMMIE
     USE TESTER
     USE  CHECK_MEMORY
     USE LATERAL_INTEGRATION_MODULE
+    USE GAUSS_INTEGRATION_MODULE
 #ifdef USE_OPENMP
     USE OMP_LIB
 #endif
@@ -45,9 +46,9 @@ PROGRAM GEMMIE
     REAL(DP), ALLOCATABLE :: recv_r(:), theta_r(:)
 
     COMPLEX(DP) :: C(3)
-    REAL(DP), DIMENSION(8,8) :: X,Y,W
+    COMPLEX(DP), ALLOCATABLE :: e_coeffs(:,:)
     INTEGER :: I
-
+    
     CALL INITIALIZE_MPI(me)
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
@@ -73,8 +74,8 @@ PROGRAM GEMMIE
         trim(__FILE__))
 #endif
 
-#ifdef first_harmonics
-    CALL LOGGER_ERROR("SPECIAL CASE: ONLY FIRST HARMONICS ARE USED TO CONSTRUCT KERNELS")
+#ifdef TRUNCATED_SERIES
+    CALL LOGGER_ERROR("SPECIAL CASE: NO TRICS TO DEAL WITH SERIES ASYMPTOTICS ARE USED")
 #endif
 #ifdef NO_SINGULARITY
     CALL LOGGER_ERROR("SPECIAL CASE: NO SINGULARITY IN KERNEL")
@@ -93,10 +94,11 @@ PROGRAM GEMMIE
     BKG=CREATE_BACKGROUND(r, sigma)
     CALL LOAD_SOURCES_PARAMS(input_data, SRC_PRMS, OUT_PRMS)
 
+
     Anomaly_Shape = LOAD_ANOMALY_SHAPE(input_data)
     CALL LOAD_RECIEVERS(input_data, recv_r, theta_r)
 
-    fgmres_ctl=Load_FGMRES_Ctl(input_data, mpi) 
+    fgmres_ctl=Load_FGMRES_Ctl(input_data) 
 #ifdef USE_MPI
     CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
 #endif
@@ -109,25 +111,23 @@ PROGRAM GEMMIE
 #endif
 
 !#define test_S2O
-#define test_A2A
-!#define use_S2O
+!#define test_A2A
+
+#define use_S2O
 #define use_A2A
-#define only_tensor
+!#define only_tensor
 
     DO I=1, SIZE(SRC_PRMS)
 #ifdef use_S2O
         CALL LOGGER("PREPARE A2O")
-        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt,  MPI_COMM_WORLD, theta_r , recv_r(1), S2O_OP)
+        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt, mpi%comm, theta_r , recv_r(1), S2O_OP)
+#ifdef test_S2O
+        S2O_OP%IE_OP%DUMP_TENSOR=.TRUE.
+#endif
 
         CALL LOGGER("CALCUALTE A2O")
         CALL CALCULATE_S2O(SRC_PRMS(I)%freq, S2O_OP, cpt%use_opt_cond, siga)
 
-#ifdef test_S2O
-#define dump_tensor
-#endif
-#endif
-
-#ifdef dump_tensor
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA.bin", OUT_PRMS(I))
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TP,  "G_E_THETA_PHI.bin", OUT_PRMS(I))
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PP,  "G_E_PHI_PHI.bin", OUT_PRMS(I))
@@ -142,7 +142,7 @@ PROGRAM GEMMIE
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  "G_H_PHI_R.bin", OUT_PRMS(I))
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  "G_H_R_PHI.bin", OUT_PRMS(I))
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  "G_H_R_THETA.bin", OUT_PRMS(I))
-#undef dump_tensor
+
 #if defined(only_tensor) && !defined(use_A2A)
 
     CALL LOGGER("MAALI")    
@@ -153,33 +153,30 @@ PROGRAM GEMMIE
 
 #ifdef use_A2A
         CALL LOGGER("CALCULATE  A2A")
-        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt, MPI_COMM_WORLD, A2A_OP)
+        CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt, mpi%comm, A2A_OP)
+#ifdef test_A2A
+        A2A_OP%IE_OP%DUMP_TENSOR=.TRUE.
+#endif
 
         CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt%use_opt_cond, siga)
 
-#ifdef test_A2A
-#define dump_tensor
-#endif
-#endif
-
-#ifdef dump_tensor
 
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin", OUT_PRMS(I))
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP,  "G_PHI_PHI_N_1.bin", OUT_PRMS(I))
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_N_1.bin", OUT_PRMS(I))
         
- !       CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_N_1.bin")
-  !      CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin")
-   !     CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin")
-#undef dump_tensor
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_N_1.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin", OUT_PRMS(I))
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin", OUT_PRMS(I))
 #endif
+
 #ifdef only_tensor
-    PRINT*, "TT", TC2%T, TC2%T/TC2%N
+!    PRINT*, "TT", TC2%T, TC2%T/TC2%N
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()
     STOP
 #endif
-        CALL TEST_GEMMIE(A2A_OP,  S2O_OP, fgmres_ctl, OUT_PRMS(I))
+        CALL TEST_GEMMIE(A2A_OP,  S2O_OP, fgmres_ctl, SRC_PRMS(I), OUT_PRMS(I))
     ENDDO
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()

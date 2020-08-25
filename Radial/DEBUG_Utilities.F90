@@ -43,4 +43,18 @@ CONTAINS
         STOP
     ENDSUBROUTINE
 
+    SUBROUTINE CHECK_FOR_NANS(N,A)
+        INTEGER, INTENT(IN):: N
+        COMPLEX(DP), INTENT(IN) :: A(N)
+        REAL(DP) :: X, Y
+        INTEGER:: I
+        DO I=1, N
+            X=REAL(A(I), DP)
+            Y=AIMAG(A(I))
+            IF (ISNAN(X) .OR. ISNAN(Y)) THEN
+                PRINT*, I, A(I)
+                CALL STOP_CALCUALTIONS
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
 END MODULE  DEBUG_UTILITIES

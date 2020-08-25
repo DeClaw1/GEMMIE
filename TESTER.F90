@@ -28,11 +28,12 @@ MODULE TESTER
 CONTAINS
 
 
-    SUBROUTINE TEST_GEMMIE(A2A_OP, S2O_OP, fgmres_ctl, OUT_PRMS)
+    SUBROUTINE TEST_GEMMIE(A2A_OP, S2O_OP, fgmres_ctl, SRC_PRMS, OUT_PRMS)
         USE IO_UTILITIES
         TYPE(OPERATOR_D2D_MATCH),INTENT(INOUT) :: A2A_OP
         TYPE(OPERATOR_D2O),INTENT(INOUT) :: S2O_OP
         TYPE (FGMRES_CTL_TYPE),INTENT(IN)::fgmres_ctl
+        TYPE (SOURCE_PARAMS_TYPE), INTENT(IN) :: SRC_PRMS
         TYPE (OUTPUT_PARAMS_TYPE), INTENT(IN):: OUT_PRMS
         COMPLEX(DP), ALLOCATABLE ::  E_sol(:, :, :,:)
         COMPLEX(DP), ALLOCATABLE ::  E_bkg(:, :, :,:)
@@ -44,21 +45,24 @@ CONTAINS
         COMPLEX(DP) :: H_a(S2O_OP%Ntheta_obs, 1:3,&
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
         COMPLEX(DP), ALLOCATABLE :: E0(:,:,:,:)
-        COMPLEX(DP) :: e_coeffs(-1:1, 1)
+        COMPLEX(DP), ALLOCATABLE :: e_coeffs(:, :)
         INTEGER ::  Ns
 
 
 
-        e_coeffs=C_ZERO
-        e_coeffs(0,1)=C_ONE
-        !        e_coeffs(-1,1)=-C_ONE
 
         ASSOCIATE(IE_OP=>A2A_OP%IE_OP)
             Ns=UBOUND(IE_OP%BKG%r,1)
             IF (A2A_OP%IE_OP%IS_COMPUTED) THEN 
                 ALLOCATE (E_bkg(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
                     A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
-
+               
+                IF (SRC_PRMS%src_type=="SHS") THEN 
+                    CALL LOAD_SHS_BASED_SRC(SRC_PRMS, e_coeffs, IE_OP%mpi)
+                ELSE
+                    CALL FINALIZE_GEMMIE()
+                    STOP "UNSUPPORTED SOURCE TYPE"
+                ENDIF
 
                 E_bkg=C_ZERO
 
@@ -71,6 +75,12 @@ CONTAINS
                     A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
 
                 E_sol=C_ZERO
+               
+                IF (ALLOCATED(SRC_PRMS%guess_path))  THEN
+                    ALLOCATE (E0(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
+                        A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
+                    CALL LOAD_ARRAY_BIN(SRC_PRMS%guess_path, A2A_OP%IE_OP%mpi, E0)
+                ENDIF
 
                 CALL Solve_IE(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
 

@@ -163,23 +163,23 @@ CONTAINS
             INT_SMOOTH=C_ZERO
 #endif
             INT_MATCH=INT_MATCH+INT_SMOOTH
-
+#ifndef TRUNCATED_SERIES
             A_CORR=ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer)
 
             DO I=IE_LP, IE_RR
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I), N, INT_MATCH(:,I)) 
             ENDDO
 
-            SERIES(IE_LP)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LP)
-            SERIES(IE_LT)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LT)
-            SERIES(IE_LR)%S(N(1):N(2),Ir2)=INT_MATCH(N(1):N(2),IE_LR)
-            SERIES(IE_RR)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_RR)
             
             SERIES(IE_LP)%A_CORR(Ir1)=A_CORR(IE_LP)
             SERIES(IE_LT)%A_CORR(Ir1)=A_CORR(IE_LT)
             SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
             SERIES(IE_RR)%A_CORR(Ir1)=A_CORR(IE_RR)
-
+#endif
+            SERIES(IE_LP)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LP)
+            SERIES(IE_LT)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LT)
+            SERIES(IE_LR)%S(N(1):N(2),Ir2)=INT_MATCH(N(1):N(2),IE_LR)
+            SERIES(IE_RR)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_RR)
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -201,6 +201,10 @@ CONTAINS
             RES=C_ZERO
             K1=MIN(K, N(2))
             K2=MAX(K+1,N(1))
+#ifdef TRUNCATED_SERIES
+            K1=N(2)
+            K2=N(2)+1
+#endif
             !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N(1), K1

@@ -20,6 +20,7 @@ MODULE  CALCULATE_BY_TABLE
 
     INTERFACE INTEGRATE_ALONG_THETA_THETA_FUNCTION
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2
+        MODULE PROCEDURE  INTEGRATE_ALONG_THETA_THETA_BY_SPLINE
     ENDINTERFACE
 
 
@@ -53,6 +54,7 @@ MODULE  CALCULATE_BY_TABLE
     PUBLIC :: INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY
 
     PUBLIC ::INTEGRATE_DOUBLE_EJ
+    PUBLIC ::INTEGRATE_DOUBLE_EJ2
 
 CONTAINS
     SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
@@ -1071,6 +1073,9 @@ CONTAINS
                 theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
             res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(1, :)*tmp
         ENDIF
+
+!        PRINT*, "## old", I_src, I_recv, phi_s(1), res_r_symm(1, IE_LP)
+!        IF (I_src /= I_recv) PRINT*,"II", phi_s(1), I_src, I_recv,  res_r_symm(:, 1)
 #undef corr
 #endif
 #else
@@ -1078,6 +1083,87 @@ CONTAINS
         STOP
 #endif
     ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_BY_SPLINE(GR_TABLE, phi_s,phi_r, theta_s,&
+            theta_r, Ktheta, WN_theta, Q_delta_sin21, I_src, I_recv, res_r_symm) 
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        REAL(DP), INTENT(IN) :: Q_delta_sin21(:, :)
+        REAL(DP),INTENT(IN)::phi_s(2), phi_r(2), theta_s(2), theta_r(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        INTEGER,INTENT(IN):: I_src, I_recv
+        COMPLEX(DP), INTENT(OUT) :: res_r_symm(GR_TABLE%TF(IE_LP)%Nrr, 2)
+        REAL(DP) :: Theta(Ktheta), W(Ktheta)
+        COMPLEX(DP)::F(GR_TABLE%TF(IE_LP)%Nrr, 2, 2, IE_LP:IE_LT)
+        COMPLEX(DP)::F0(GR_TABLE%TF(IE_LP)%Nrr)
+        INTEGER :: Ip1, Ip2, It, I, J
+        REAL(DP)::  ALPHA(2,2), c, t1, t2, t3
+        REAL(DP)::  ALPHA2(2,2)
+        CALL START_TIMER(TA(1))
+        res_r_symm=C_ZERO
+
+        DO Ip2=1,2
+            DO Ip1=1,2
+                ALPHA2(Ip1,Ip2)=SIN (((phi_s(Ip2)-phi_r(Ip1))))**2
+                ALPHA(Ip1,Ip2)=SIN (ABS((phi_s(Ip2)-phi_r(Ip1)))/R_TWO)
+            ENDDO
+        ENDDO
+
+        CALL GET_GAUSS_WEIGHTS_NODES(theta_r(1), theta_r(2), Theta, W)
+        IF ( I_src == I_recv) THEN  
+            DO It=1, Ktheta
+                DO Ip2=1,2
+                    DO Ip1=1,2
+                        c=SIN(Theta(It))**2*ALPHA2(Ip1,Ip2)
+                        c=c/(R_ONE+SQRT(R_ONE-c))
+                        t1=SQRT((SIN((theta_s(1)-Theta(It))/R_TWO)**2+SIN(theta_s(1))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
+                        t2=SIN(Theta(It))*ALPHA(Ip1, Ip2)
+                        t3=SQRT((SIN((theta_s(2)-Theta(It))/R_TWO)**2+SIN(theta_s(2))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
+
+                        DO J=IE_LP, IE_LT
+                            F(:,Ip2, Ip1, J)=INTEGRATE_SPLINE_WRT_ANGLE(c, t1, t2,  GR_TABLE, J, CALC_FUNC)
+                            F(:,Ip2, Ip1, J)=INTEGRATE_SPLINE_WRT_ANGLE(c, t2, t3,  GR_TABLE, J, CALC_FUNC)+&
+                                F(:,Ip2, Ip1, J)
+                        ENDDO
+
+                    ENDDO
+                ENDDO
+                DO J=IE_LP, IE_LT
+                    F0=F(:, 1, 1, J)+F(:, 2, 2, J)-F(:, 1, 2, J)-F(:, 2, 1, J)
+                    DO I=1, GR_TABLE%TF(J)%Nrr
+                        res_r_symm(I,J)=res_r_symm(I,J)+ F0(I)*W(It)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ELSE
+            DO It=1, Ktheta
+                DO Ip1=1,2
+                    DO Ip2=1,2
+                        c=SIN(Theta(It))**2*ALPHA2(Ip1,Ip2)
+                        c=c/(R_ONE+SQRT(R_ONE-c))
+                        t1=SQRT((SIN((theta_s(1)-Theta(It))/R_TWO)**2+SIN(theta_s(1))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
+                        t3=SQRT((SIN((theta_s(2)-Theta(It))/R_TWO)**2+SIN(theta_s(2))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
+
+                        DO J=IE_LP, IE_LT
+                            F(:,Ip2, Ip1, J)=INTEGRATE_SPLINE_WRT_ANGLE(c, t1, t3,  GR_TABLE, J, CALC_FUNC)
+                        ENDDO
+
+
+                    ENDDO
+                ENDDO
+                DO J=IE_LP, IE_LT
+                    F0=F(:, 1, 1, J)+F(:, 2, 2, J)-F(:, 1, 2, J)-F(:, 2, 1, J)
+                    DO I=1, GR_TABLE%TF(J)%Nrr
+                        res_r_symm(I,J)=res_r_symm(I,J)+ F0(I)*W(It)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+        CALL STOP_TIMER(TA(1))
+!        PRINT*, "##", I_src, I_recv, phi_s(1), res_r_symm(1, IE_LP)
+    ENDSUBROUTINE
+
+
 
 #ifdef use_int_theta_theta
 #undef old_version
@@ -1318,6 +1404,131 @@ CONTAINS
     ENDSUBROUTINE
 
 
+    SUBROUTINE INTEGRATE_DOUBLE_EJ2(GRID_LAT, INT_NODES, TABLE, FT, &
+            Iphi_r, Itheta_r, Nphi_rs, Ntheta_s, Ntheta_r,& 
+            Wr, &
+            Q_delta_sin2_SR, Q_delta_sin2_RS, &
+            G_E_SYMM1, G_E_NSYMM1,   G_E_SYMM2, G_E_NSYMM2)  
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_NODES
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
+
+        INTEGER, INTENT(IN) :: Iphi_r, Itheta_r
+        INTEGER, INTENT(IN) :: Nphi_rs, Ntheta_s, Ntheta_r
+        REAL(DP), INTENT(IN) :: Wr(2)
+        REAL(DP), INTENT(IN) :: Q_delta_sin2_SR(INT_NODES%WN_theta%Ng_s, INT_NODES%WN_theta%Ng_r)
+        REAL(DP), INTENT(IN) :: Q_delta_sin2_RS(INT_NODES%WN_theta%Ng_s, INT_NODES%WN_theta%Ng_r)
+        COMPLEX(DP), INTENT(INOUT) :: G_E_SYMM1(FT(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM1(FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        COMPLEX(DP), INTENT(INOUT) :: G_E_SYMM2(FT(IE_LP)%Nrr, PR_A2A_TP:PR_A2A_TP ),&
+            G_E_NSYMM2(FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+
+        INTEGER :: Itheta_s,  Ir, Icmp, Jphi
+        COMPLEX(DP) :: E_SYMM1(INT_NODES%WN_phi%Ng_s, FT(IE_LP)%Nrr,PR_A2A_TT: PR_A2A_RR )
+        COMPLEX(DP) :: E_NSYMM1(INT_NODES%WN_phi%Ng_s, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+
+        COMPLEX(DP) :: E_SYMM2(INT_NODES%WN_phi%Ng_s, FT(IE_LP)%Nrr,PR_A2A_TP: PR_A2A_TP )
+        COMPLEX(DP) :: E_NSYMM2(INT_NODES%WN_phi%Ng_s, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+
+        
+        REAL(DP) :: c1, c1_2, c2, c2_2
+
+        REAL(DP) :: TMP(S2O_E_TT:S2O_E_RR)
+        TMP=R_ZERO
+        ASSOCIATE(Ktheta=>INT_NODES%WN_theta%Ng_s, Kphi=>INT_NODES%WN_phi%Ng_s, &
+                Theta  => INT_NODES%WN_theta%Thetas_s(:, Ntheta_s),   &
+                Theta2 => INT_NODES%WN_theta%Thetas_s(:, Ntheta_r),   &
+                W_theta =>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_s), &
+                W_theta2=>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_r), &
+                Phi=>INT_NODES%WN_phi%Phi(1:INT_NODES%WN_phi%Ng_s, Nphi_rs),   &
+                W_phi=>INT_NODES%WN_phi%Ws(1:INT_NODES%WN_phi%Ng_s), &
+                SinTheta =>INT_NODES%WN_theta%Q_Sin_Theta_s(1:INT_NODES%WN_theta%Ng_s, Ntheta_s),&
+                SinTheta2=>INT_NODES%WN_theta%Q_Sin_Theta_s(1:INT_NODES%WN_theta%Ng_s, Ntheta_r),&
+                phi_r=>INT_NODES%Wn_phi%Phi_r(Iphi_r),&
+                theta_r => INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_r),&
+                theta_r2=> INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_s),&
+                phi_s=>GRID_LAT%phis(Nphi_rs-1:Nphi_rs),&
+                theta_s=>  GRID_LAT%thetas(Ntheta_s-1:Ntheta_s),&
+                theta_s2=> GRID_LAT%thetas(Ntheta_r-1:Ntheta_r),&
+                c_r1=>INT_NODES%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r),&
+                c_r2=>INT_NODES%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s),&
+                c_s1=>GRID_LAT%SinTheta_C(Ntheta_s),&
+                c_s2=>GRID_LAT%SinTheta_C(Ntheta_r),&
+                dtheta1=>GRID_LAT%Dtheta(Ntheta_s),&
+                dtheta2=>GRID_LAT%Dtheta(Ntheta_r)&
+                )
+
+            c1_2=c_r1*c_s1
+            c2_2=c_r2*c_s2
+            c1=SQRT(c1_2) 
+            c2=SQRT(c2_2)
+
+
+
+
+
+            DO Itheta_s=1, Ktheta
+
+                CALL GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC_WITHOUT_TT_PP(FT, TABLE,  Kphi,&
+                    INT_NODES, Iphi_r, Nphi_rs, &
+                    Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
+                    Q_delta_sin2_SR(Itheta_s, Itheta_r),&
+                    Q_delta_sin2_RS(Itheta_s, Itheta_r),&
+                    E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2)
+
+
+                DO Ir=1, FT(IE_LP)%Nrr
+                    DO Jphi=1, Kphi
+
+                        E_SYMM1(Jphi, Ir, PR_A2A_TP)=E_SYMM1(Jphi, Ir, PR_A2A_TP)*SinTheta(Itheta_s)
+
+                        E_SYMM2(Jphi, Ir, PR_A2A_TP)=E_SYMM2(Jphi, Ir, PR_A2A_TP)*SinTheta2(Itheta_s)
+
+                        E_SYMM1(Jphi, Ir, PR_A2A_RR)=E_SYMM1(Jphi, Ir, PR_A2A_RR)*SinTheta(Itheta_s)
+                    ENDDO
+                ENDDO
+
+                DO Ir=1, FT(IE_LR)%Nrr
+                    DO Jphi=1, Kphi
+                        E_NSYMM1(Jphi, Ir, PR_A2A_TR)=E_NSYMM1(Jphi, Ir, PR_A2A_TR)*SinTheta(Itheta_s)
+                        
+                        E_NSYMM2(Jphi, Ir, PR_A2A_TR)=E_NSYMM2(Jphi, Ir, PR_A2A_TR)*SinTheta2(Itheta_s)
+
+                        E_NSYMM1(Jphi, Ir, PR_A2A_PR)=E_NSYMM1(Jphi, Ir, PR_A2A_PR)*SinTheta(Itheta_s)
+
+                        E_NSYMM2(Jphi, Ir, PR_A2A_PR)=E_NSYMM2(Jphi, Ir, PR_A2A_PR)*SinTheta2(Itheta_s)
+                    ENDDO
+                ENDDO
+
+                DO Ir=1, FT(IE_LP)%Nrr
+                    G_E_SYMM1(Ir, PR_A2A_TP)=G_E_SYMM1(Ir, PR_A2A_TP)+SUM(E_SYMM1(:, Ir, PR_A2A_TP)*W_phi)*&
+                        W_theta(Itheta_s)*Wr(1)
+                    G_E_SYMM1(Ir, PR_A2A_RR)=G_E_SYMM1(Ir, PR_A2A_RR)+SUM(E_SYMM1(:, Ir, PR_A2A_RR)*W_phi)*&
+                        W_theta(Itheta_s)*Wr(1)
+                ENDDO
+
+                DO Ir=1, FT(IE_LP)%Nrr
+                    G_E_SYMM2(Ir, PR_A2A_TP)=G_E_SYMM2(Ir, PR_A2A_TP)+SUM(E_SYMM2(:, Ir, PR_A2A_TP)*W_phi)*&
+                        W_theta2(Itheta_s)*Wr(2)
+                ENDDO
+
+                DO Icmp=PR_A2A_TR, PR_A2A_PR
+                    DO Ir=1, FT(IE_LR)%Nrr
+                        G_E_NSYMM1(Ir,Icmp)=G_E_NSYMM1(Ir, Icmp)+SUM(E_NSYMM1(:, Ir, Icmp)*W_phi)*&
+                            W_theta(Itheta_s)*Wr(1)
+                    ENDDO
+                ENDDO
+                DO Icmp=PR_A2A_TR, PR_A2A_PR
+                    DO Ir=1, FT(IE_LR)%Nrr
+                        G_E_NSYMM2(Ir,Icmp)=G_E_NSYMM2(Ir, Icmp)+SUM(E_NSYMM2(:, Ir, Icmp)*W_phi)*&
+                            W_theta2(Itheta_s)*Wr(2)
+                    ENDDO
+                ENDDO
+            ENDDO
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
 
 
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
@@ -1715,7 +1926,6 @@ CONTAINS
         COMPLEX(DP) :: DER_F_H(SIZE(phi_s), FT(RC_E_LP)%Nrr,  RC_H_LR:RC_H_RL)
         COMPLEX(DP) :: DER12_F_E(SIZE(phi_s), FT(RC_E_LP)%Nrr, 2, RC_E_LP:RC_E_LT)
         COMPLEX(DP) :: DER12_F_H(SIZE(phi_s), FT(RC_E_LP)%Nrr, 2, RC_H_LP:RC_H_LT)
-        CALL START_TIMER(TA(1))
         a=GET_ANGLE_SIN_HALF(theta_r,theta_s, phi_r, phi_s)
 
         II=GET_INTERVAL(a,TABLE)
@@ -1728,7 +1938,6 @@ CONTAINS
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_H(FT(RC_H_LP:RC_H_RL), II, a, DER12_F_H, DER_F_H)
         CALL FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             DER_F_H, DER12_F_H, H)
-        CALL STOP_TIMER(TA(1))
     ENDSUBROUTINE
 
     SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE, Kphi,&
@@ -1765,6 +1974,62 @@ CONTAINS
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
+            F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
+            Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
+            E_SYMM1, E_NSYMM1)
+
+       a= Q_delta_sin_RS+&
+           INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_r)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s)*&
+           INT_GRID%WN_phi%Q_delta_sin2(1: Kphi, Iphi_r, Nphi)
+
+       a=SQRT(a)
+
+
+        II=GET_INTERVAL(a,TABLE)
+
+        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
+
+        CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_SRC_UPPER_RECV( &
+            DER, DER12, INT_GRID, Iphi_r, Nphi, &
+            Itheta_r, Ntheta_s, Itheta_s, Ntheta_r, &
+            E_SYMM2, E_NSYMM2)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC_WITHOUT_TT_PP(FT, TABLE, Kphi,&
+            INT_GRID, Iphi_r, Nphi, Itheta_r, Ntheta_r, Itheta_s, Ntheta_s,&
+            Q_delta_sin_SR, Q_delta_sin_RS,&
+            E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2) 
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        INTEGER, INTENT(IN) :: Kphi
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
+        INTEGER, INTENT(IN) :: Iphi_r, Nphi
+        INTEGER, INTENT(IN) :: Itheta_r, Ntheta_r, Itheta_s, Ntheta_s
+        REAL(DP), INTENT(IN) :: Q_delta_sin_SR
+        REAL(DP), INTENT(IN) :: Q_delta_sin_RS
+        COMPLEX(DP), INTENT(OUT) :: E_SYMM1(Kphi,  FT(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR )
+        COMPLEX(DP), INTENT(OUT) :: E_NSYMM1(Kphi, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+        COMPLEX(DP), INTENT(OUT) :: E_SYMM2(Kphi,  FT(IE_LP)%Nrr, PR_A2A_TP: PR_A2A_TP )
+        COMPLEX(DP), INTENT(OUT) :: E_NSYMM2(Kphi, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+        REAL(DP)::a(Kphi)
+        INTEGER :: II (Kphi)
+        COMPLEX(DP) :: F_RR(Kphi,FT(IE_RR)%Nrr)
+        COMPLEX(DP) :: DER12(Kphi, FT(IE_LP)%Nrr, 2, IE_LP:IE_LT )
+        COMPLEX(DP) :: DER(Kphi, FT(IE_LR)%Nrr)
+
+       a= Q_delta_sin_SR+&
+           INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
+           INT_GRID%WN_phi%Q_delta_sin2(1 : Kphi, Iphi_r, Nphi)
+
+       a=SQRT(a)
+
+
+        II=GET_INTERVAL(a,TABLE)
+
+        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
+
+        CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
             F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
             Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
             E_SYMM1, E_NSYMM1)
@@ -1894,6 +2159,41 @@ CONTAINS
 
             E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, F_RR)
+            E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s, DER12_PT)
+
+            E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s, DER_P)
+
+            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s, DER_P)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
+            F_RR, DER_P, DER12_PT, INT_GRID, Iphi_r, Nphi,&
+            Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, E_SYMM, E_NSYMM)
+        COMPLEX(DP), INTENT(IN) :: F_RR(:,:)
+        COMPLEX(DP), INTENT(IN)  :: DER_P(1:, 1:)
+        COMPLEX(DP), INTENT(IN)  :: DER12_PT(1:,1:, 1:, IE_LP:)
+        INTEGER, INTENT(IN):: Iphi_r, Nphi
+        INTEGER, INTENT(IN):: Itheta_r, Itheta_s,  Ntheta_r, Ntheta_s
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
+        COMPLEX(DP), INTENT(OUT) :: E_SYMM(:,:, PR_A2A_TT:)
+        COMPLEX(DP), INTENT(OUT) :: E_NSYMM(:,:, PR_A2A_TR:)
+
+        ASSOCIATE(&
+                sin_dphi=>INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                cos_dphi=>INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_s=>INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s),&
+                cos_theta_s=>INT_GRID%WN_theta%Q_Cos_Theta_s(Itheta_s, Ntheta_s),&
+                sin_theta_r=>INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r),&
+                cos_theta_r=>INT_GRID%WN_theta%Q_Cos_Theta_r(Itheta_r, Ntheta_r)&
+                )
+
+            E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s, F_RR)
+
             E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER12_PT)
 

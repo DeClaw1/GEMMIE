@@ -56,7 +56,8 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     TYPE (OPERATOR_D2D_MATCH), INTENT(OUT) :: A2A_OP
     INTEGER :: Nr,  Nt
     CALL PREPARE_OPERATOR(bkg, anomaly, cpt,  comm, A2A_OP%IE_OP)
-    
+    A2A_OP%USE_ONLY_LATERAL_PART=cpt%use_only_lat    
+
     Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
     Nr=A2A_OP%IE_OP%Domain%Nr
     A2A_OP%IE_OP%TENSOR_TYPE=IE_KERNEL
@@ -85,7 +86,7 @@ SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
     CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
 ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -107,14 +108,14 @@ ENDSUBROUTINE
 
             CALL SET_FREQUENCY(freq, bkg)
             CALL VALIDATE_FOR_INTEGRATION(Anomaly, bkg)
+
+            CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
+            
             IF (PRESENT(siga)) THEN
                 CALL SET_ANOMALOUS_CONDUCTIVITY(siga, A2A_OP)
             ELSEIF (ALLOCATED(A2A_OP%siga)) THEN
                 DEALLOCATE(A2A_OP%siga)
             ENDIF
-
-            CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
-            
 
             DO Ir_s=1, Anomaly%Nr
                 A2A_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
@@ -136,15 +137,11 @@ ENDSUBROUTINE
 !            CALL FINALIZE_GEMMIE()
 !            STOP "TEST"
 
-            IF (mpi%master) THEN
-                PRINT*, A2A_OP%IE_OP%SERIES(IE_LP)%A_CORR(1)%TERMS(0:2, ASYMP_TYPE_1)  
-                PRINT*, A2A_OP%IE_OP%SERIES(IE_LP)%A_CORR(1)%TERMS(0:2, ASYMP_TYPE_2)  
 
-            ENDIF 
             CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr, GR_TABLE, mpi)
 #ifdef dump_scalar
             IF (mpi%master) THEN 
-                CALL DUMP_SCALAR_LIN(GR_TABLE,  IE_LP, "LP_LIN.dat", 1)
+!                CALL DUMP_SCALAR_LIN(GR_TABLE,  IE_LP, "LP_LIN.dat", 1)
             ENDIF
 
 #endif
@@ -152,10 +149,14 @@ ENDSUBROUTINE
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
             CALL SET_QS_BY_LAT_CMPS(GR_TABLE)
-            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+            !CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
+            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
             IF (mpi%master) THEN
-                PRINT*, IE_OP%GR_TABLE%TABLE%L_MAP%counters
-                PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
+                PRINT*, GR_TABLE%TABLE%L_MAP%counters
+                !PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%QUADRATURE_SWITCHES))/PI*180
+!                PRINT*, R_TWO*(ASIN(IE_OP%GR_TABLE%Q_SWITCHES))/PI*180
+                PRINT*, GR_TABLE%Q_NNodes
+                !CALL GET_QUADRATURE_ORDERS_BF(IE_OP%GR_TABLE)
             ENDIF
             CALL LOGGER("MAPPER FOR A2A HAS BEEN FINALIZED")
             CALL DUMP_SCALARS_A2A_1(A2A_OP)
@@ -166,17 +167,14 @@ ENDSUBROUTINE
 #endif
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAS BEEN DUMPED", A2A_OP%IE_OP%MPI)
-!            CALL ZERIFY_SCALAR(IE_LT,A2A_OP)
+!            CALL ZERIFY_SCALAR(IE_LP,A2A_OP%IE_OP)
 
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE DONE",A2A_OP%IE_OP%MPI)
 
-#define gather_g
 
-#ifdef gather_g
             CALL GATHER_TENSOR(A2A_OP)
 
-#endif
 
 #define calc_fft
 #ifdef calc_fft
@@ -193,19 +191,26 @@ ENDSUBROUTINE
     ENDSUBROUTINE
     
 
-    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, IE_OP )
-        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: IE_OP
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, A2A_OP )
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         REAL(DP), INTENT(IN) :: siga(:,:,:)
+        INTEGER :: Ir
 
-        IF (ALLOCATED(IE_OP%siga))   DEALLOCATE(IE_OP%siga)
-        ASSOCIATE(Nr=>IE_OP%IE_OP%Domain%Nr,&
-                Nt=>IE_OP%IE_OP%Domain%Ntheta, &
-                Nphi_a=>IE_OP%IE_OP%Domain%Nphi_loc,&
-                w=>IE_OP%IE_OP%BKG%w)
-            ALLOCATE(IE_OP%siga(Nr, Nt, &
+        IF (ALLOCATED(A2A_OP%siga))   DEALLOCATE(A2A_OP%siga)
+        ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,&
+                Nt=>A2A_OP%IE_OP%Domain%Ntheta, &
+                Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc,&
+                w=>A2A_OP%IE_OP%BKG%w)
+            ALLOCATE(A2A_OP%siga(Nr, Nt, &
                 Nphi_a(1): Nphi_a(2)))
 
-            IE_OP%siga=siga-C_IONE*w*EPS0
+            A2A_OP%siga=siga-C_IONE*w*EPS0
+            IF (A2A_OP%IE_OP%NO_ANOMALY_AT_POLES) THEN
+                DO Ir=1, Nr
+                    A2A_OP%siga(Ir, 1, :)=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                    A2A_OP%siga(Ir, Nt, :)=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                ENDDO
+            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -318,10 +323,8 @@ ENDSUBROUTINE
         INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
-        INTEGER :: tot_counter(0:2)
         TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
-        TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT2
-        INTEGER :: Ng_max_theta, Ng_max_phi
+        INTEGER :: Ng_max_theta, Ng_max_phi, Ng_t, Ng_p
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
                 Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
@@ -330,20 +333,12 @@ ENDSUBROUTINE
                 TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
                 mpi=>A2A_OP%IE_OP%mpi )
             
-            Ng_max_theta= MAXVAL(A2A_OP%IE_OP%Ng_theta)
-            Ng_max_phi=  MAXVAL(A2A_OP%IE_OP%Ng_phi)
+            Ng_max_theta= MAX(A2A_OP%IE_OP%Ng_theta, MAXVAL(GR_TABLE%Q_NNodes))
+            Ng_max_phi= MAX(A2A_OP%IE_OP%Ng_phi, MAXVAL(GR_TABLE%Q_NNodes))
                 
             INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
                 GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
 
-            INT_GRID_LAT2=ALLOCATE_INTEGRATION_NODES_GRID(&
-                GRID%Nphi, GRID%thetas, 2*Ng_max_phi, 2*Ng_max_theta, .TRUE.)
-
-            CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
-                2*Ng_max_phi, .TRUE., INT_GRID_LAT2%WN_phi) 
-
-            CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
-                2*Ng_max_theta, .TRUE., INT_GRID_LAT2%WN_theta) 
 
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
@@ -367,11 +362,18 @@ ENDSUBROUTINE
             TC(:)%N=0
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
+                IF (Ikind==1) THEN
+                    Ng_p=A2A_OP%IE_OP%Ng_phi
+                    Ng_t=Ng_max_theta
+                ELSE
+                    Ng_t=GR_TABLE%Q_NNodes(Ikind)
+                    Ng_p=GR_TABLE%Q_NNodes(Ikind)
+                ENDIF
                 CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
-                  A2A_OP%IE_OP%Ng_phi(Ikind), Ikind==1, INT_GRID_LAT%WN_phi) 
+                    Ng_p, Ikind==1, INT_GRID_LAT%WN_phi) 
 
                 CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
-                  A2A_OP%IE_OP%Ng_theta(Ikind), Ikind==1, INT_GRID_LAT%WN_theta) 
+                  Ng_t, Ikind==1, INT_GRID_LAT%WN_theta) 
 
                 CHUNKS_N: DO WHILE (K_chunk>0) 
                     CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
@@ -389,7 +391,7 @@ ENDSUBROUTINE
                         ENDIF
 
                         tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR, GRID, INT_GRID_LAT2, INT_GRID_LAT, TABLE,  GR_TABLE%TF,&
+                            &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
                             Iphi-1, Itheta_s, Itheta_r,&
                             H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
 
@@ -400,8 +402,6 @@ ENDSUBROUTINE
                         & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
                 ENDDO CHUNKS_N
             ENDDO
-            PRINT*, A2A_OP%IE_OP%mpi%me, "||", TC(:)%T
-            PRINT*, A2A_OP%IE_OP%mpi%me, "||", TC(:)%N
             CALL DEALLOCATE_SCALARS(A2A_OP)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE
@@ -459,9 +459,10 @@ ENDSUBROUTINE
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: Ir1, Ir2, It1, It2
         REAL(DP)::RES
-        RES=R_ONE!A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_lat(It1)!*&
-            !A2A_OP%sq_v_r(Ir2)*A2A_OP%sq_v_lat(It2)
-        RES=RES**2
+        RES=A2A_OP%sq_v_r(Ir1)*A2A_OP%sq_v_lat(It1)*&
+            A2A_OP%sq_v_r(Ir2)*A2A_OP%sq_v_lat(It2)
+!        PRINT*, "NN", RES
+!        RES=RES**2
     ENDFUNCTION
 
 
@@ -473,11 +474,11 @@ ENDSUBROUTINE
         INTEGER :: Ir1, Ir2, It1, It2, Iphi, Itt
         INTEGER :: J1, J2, J
         REAL(DP) :: v_mult
+        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
                 G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
             IF (ALLOCATED(A2A_OP%G_tot)) DEALLOCATE(A2A_OP%G_tot)
             IF (A2A_OP%IE_OP%mpi%master) THEN
-        !        CALL TEST_LEG_3(A2A_OP)
                 ALLOCATE(G1(A2A_OP%L,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
                 ALLOCATE(G2(A2A_OP%Ns, A2A_OP%Ns,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
                 DO J=1,3
@@ -558,6 +559,7 @@ ENDSUBROUTINE
         TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
         INTEGER :: N_dims(6) 
         CHARACTER(len=*), INTENT(IN):: fname
+        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
         IF (A2A_OP%IE_OP%mpi%master) THEN 
             N_dims=SHAPE(A2A_OP%G_tot)
             IF (.NOT. PRESENT(O_PRMS) ) THEN

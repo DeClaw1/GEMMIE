@@ -34,18 +34,18 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(RADIAL_OPERATOR_TYPE) :: rad_op
 
         TYPE(GRID_TRIGONOMETRY) :: GRID_LAT
-        !TYPE(INTEGRATION_NODES_GRID), ALLOCATABLE :: INT_GRID_LAT(:)
-        !TYPE(INTEGRATION_NODES_GRID), ALLOCATABLE :: INT_GRID_LAT2(:)
-        INTEGER, ALLOCATABLE :: Ng_theta(:)
-        INTEGER, ALLOCATABLE :: Ng_phi(:)
+        INTEGER :: Ng_theta
+        INTEGER :: Ng_phi
 
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
         TYPE (GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
-        LOGICAL :: FFT_IS_DONE=.FALSE.
-        LOGICAL :: IS_COMPUTED =.FALSE.
         REAL(DP):: Period=ZERO_FREQ-1
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
 
+        LOGICAL :: FFT_IS_DONE=.FALSE.
+        LOGICAL :: IS_COMPUTED =.FALSE.
+        LOGICAL :: DUMP_TENSOR=.FALSE.
+        LOGICAL :: NO_ANOMALY_AT_POLES=.FALSE.
     ENDTYPE  
 
 
@@ -62,6 +62,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         REAL(DP), ALLOCATABLE :: sq_v_lat(:)
 
 
+        LOGICAL :: USE_ONLY_LATERAL_PART=.FALSE.
         COMPLEX(DP), ALLOCATABLE :: G_tot(:,:,:,:,:,:) !Only for dump and testing
     ENDTYPE
 
@@ -136,9 +137,10 @@ CONTAINS
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         REAL(DP), OPTIONAL, INTENT(IN) :: thetas_obs(:)
         INTEGER :: Nr, Nphi, Nt, len_fft
-        INTEGER :: N_q
 
         CALL INIT_MPI_STATE(IE_OP%mpi, comm)
+        IE_OP%DUMP_TENSOR=cpt%dump_tensors
+        IE_OP%NO_ANOMALY_AT_POLES=cpt%no_anomaly_at_poles
         IE_OP%Domain=domain
         IE_OP%Bkg=bkg
         CALL ADD_TO_BKG(IE_OP%Domain, IE_OP%Bkg)
@@ -151,7 +153,6 @@ CONTAINS
         Nr=Domain%Nr 
 
         IE_OP%Nterms_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi)
-        N_q=SIZE(cpt%Ng_IE) 
         SELECT CASE(Domain%PHI_TYPE)
         CASE (PHI_GLOBE) 
             Nphi=domain%Nphi/2+1
@@ -196,18 +197,12 @@ CONTAINS
         CALL GET_MAX(IE_OP%GRID_LAT%Nphi_loc_max, IE_OP%mpi%comm)
 
 
-        IF ( ALLOCATED(IE_OP%Ng_theta) )  DEALLOCATE(IE_OP%Ng_theta)
-        IF ( ALLOCATED(IE_OP%Ng_phi) ) DEALLOCATE(IE_OP%Ng_phi)
-
-        ALLOCATE(IE_OP%Ng_theta(N_q))
-        ALLOCATE(IE_OP%Ng_phi(N_q))
-
         IF (IE_OP%TENSOR_TYPE==IE_KERNEL) THEN
-            IE_OP%Ng_theta=cpt%Ng_IE
-            IE_OP%Ng_phi=cpt%Ng_IE
+            IE_OP%Ng_phi=cpt%Ng_IE_phi
+            IE_OP%Ng_theta=cpt%Ng_IE_theta
         ELSE
-            IE_OP%Ng_theta=cpt%Ng_RC
-            IE_OP%Ng_phi=cpt%Ng_RC
+            IE_OP%Ng_theta=cpt%Ng_RC_theta
+            IE_OP%Ng_phi=cpt%Ng_RC_phi
         ENDIF
 
         CALL  CHECK_MEM("BEFORE FFTW CALCULATOR CONSTRUCTION", IE_OP%mpi)
@@ -331,8 +326,15 @@ CONTAINS
         IF (ALLOCATED(OP%GR_TABLE%grad_log))   DEALLOCATE(OP%GR_TABLE%grad_log)
         IF (ALLOCATED(OP%GR_TABLE%TABLE%MAPPER))  &
                 DEALLOCATE(OP%GR_TABLE%TABLE%MAPPER)
-        IF (ALLOCATED(OP%GR_TABLE%TABLE%Y0))  &
-                DEALLOCATE(OP%GR_TABLE%TABLE%Y0)
+        IF (ALLOCATED(OP%GR_TABLE%TABLE%Y))  &
+                DEALLOCATE(OP%GR_TABLE%TABLE%Y)
+
+        IF (ALLOCATED(OP%GR_TABLE%TABLE%Y22))  &
+                DEALLOCATE(OP%GR_TABLE%TABLE%Y22)
+
+        IF (ALLOCATED(OP%GR_TABLE%TABLE%alpha))  &
+                DEALLOCATE(OP%GR_TABLE%TABLE%alpha)
+
         IF (ALLOCATED(OP%GR_TABLE%TABLE%DIST))  &
                 DEALLOCATE(OP%GR_TABLE%TABLE%DIST)
         IF (ALLOCATED(OP%GR_TABLE%TABLE%L_MAP%int_kind))  &
@@ -359,6 +361,10 @@ CONTAINS
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_func_der)) &
             IE_OP%GR_TABLE%TF(K)%F_func_der=C_ZERO
+        IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_func_der_leg)) &
+            IE_OP%GR_TABLE%TF(K)%F_func_der_leg=C_ZERO
+        IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_antid)) &
+            IE_OP%GR_TABLE%TF(K)%F_antid=C_ZERO
         IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%CORR_MULT))&
             IE_OP%GR_TABLE%TF(K)%CORR_MULT=C_ZERO
     ENDSUBROUTINE

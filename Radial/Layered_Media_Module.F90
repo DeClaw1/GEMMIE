@@ -329,7 +329,7 @@ CONTAINS
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
 
         COMPLEX(DP)::Muj(0:Nterms),Muh(0:Nterms)
-        INTEGER::I,J,Nr,N, Jn, N2(2)
+        INTEGER::I, J, Nr, N, Jn, N2(2), Nsn
         COMPLEX(DP)::ab(2), A
         REAL(DP)::s1, w
         LOGICAL :: is_zero
@@ -338,7 +338,7 @@ CONTAINS
         Domain%N=Nterms
         N=Nterms
         ALLOCATE(Domain%Layers(Nr))
-
+        Nsn=MAX(N,20)
         DO I=1,Nr
             J=Domain_shape%Mr1+I-1
             IF (J<UBOUND(BKG%r,1)) THEN 
@@ -354,7 +354,7 @@ CONTAINS
 
         DO I=1,Nr
             ASSOCIATE(Layer=>Domain%Layers(I))
-                ALLOCATE(Layer%sn(0:N))
+                ALLOCATE(Layer%sn(0:Nsn))
                 ALLOCATE(Layer%Kappa_j(0:N))
                 ALLOCATE(Layer%Kappa_h(0:N))
                 Layer%I_bkg=Domain_shape%Mr1+I-1
@@ -372,7 +372,7 @@ CONTAINS
                     sn(0)=R_ONE
                     s1=(R_ONE-s)
                     IF (Layer%Spherical_Layer%r2> R_ZERO .AND. Layer%Spherical_Layer%r1 > R_ZERO) THEN
-                        DO J=1,N
+                        DO J=1,Nsn
                             sn(J)=sn(J-1)*s1
 #ifdef trap_errorneous
                             IF (sn(J)<10*TINY(R_ONE)) EXIT
@@ -401,8 +401,8 @@ CONTAINS
                             ENDDO KAPPA_H
                         ENDIF
                     ELSE
-                        Layer%Kappa_j=sn
-                        Layer%Kappa_h=sn*sn(1)
+                        Layer%Kappa_j=sn(0:N)
+                        Layer%Kappa_h=sn(0:N)*sn(1)
                     ENDIF
                 ENDASSOCIATE
             ENDASSOCIATE

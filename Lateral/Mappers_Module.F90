@@ -15,10 +15,12 @@ MODULE  MAPPERS_MODULE
     REAL(DP), PARAMETER :: MIN_DIST_SIN=SIN(MIN_ANGLE_DIST_DEG/360.0_DP*PI)
     INTEGER, PUBLIC, PARAMETER:: CHUNK_SIZE_SCALE = 30
     INTEGER, PARAMETER  :: N_QS=5
+    REAL(DP), PUBLIC, PARAMETER :: POL_CRITERIA=1.0_DP!0.5_DP
 
     TYPE LOCAL_MAPPER
         INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:,:)
-        INTEGER:: counters(1:N_QS)=0
+        !INTEGER:: counters(1:N_QS)=0
+        INTEGER, ALLOCATABLE :: counters(:)
         INTEGER:: max_chunk_size = -1
     ENDTYPE
 
@@ -30,18 +32,18 @@ MODULE  MAPPERS_MODULE
         REAL(DP):: max_x
         REAL(DP):: min_y0
         REAL(DP):: min_step_y1=-R_ONE
-        INTEGER ::  Ny0=-1
-        REAL(DP), ALLOCATABLE:: Y0(:)
+        REAL(DP):: min_pol_dist=R_TWO
+        REAL(DP):: min_pol_diam=R_TWO
+        REAL(DP) :: max_cell_diam
+        INTEGER ::  Ny=-1
+        REAL(DP), ALLOCATABLE:: Y(:)
+        REAL(DP), ALLOCATABLE:: Y22(:)
         REAL(DP), ALLOCATABLE:: alpha(:)
         REAL(DP), ALLOCATABLE:: dist(:,:,:)
-        INTEGER:: N
+       ! INTEGER:: N
         INTEGER:: N_int0(2)
     ENDTYPE
 
-    INTERFACE GET_POSITION_LOG_DIST
-        MODULE PROCEDURE GET_POSITION_LOG_DIST_SINGLE
-        MODULE PROCEDURE GET_POSITION_LOG_DIST_MANY
-    ENDINTERFACE
 
     PUBLIC:: TABLE_STRUCTURE,  LOCAL_MAPPER
     PUBLIC:: PREPARE_DISTRIBUTED_MAPPER, FINALIZE_DISTRIBUTED_MAPPER
@@ -51,7 +53,6 @@ MODULE  MAPPERS_MODULE
     PUBLIC:: REPACK_OUTPUT_OF_DOUBLE_INTEGRATION
     PUBLIC:: REPACK_OUTPUT_OF_SINGLE_INTEGRATION
 
-    PUBLIC:: GET_POSITION_LOG_DIST
     PUBLIC:: DEG2RAD
 CONTAINS
 
@@ -65,6 +66,7 @@ CONTAINS
         D_min = R_TWO
         D_max = R_TWO
         TABLE%max_x = MIN_DIST_SIN 
+        TABLE%max_cell_diam=SQRT(GRID%dphi**2+MAXVAL(GRID%dtheta)**2)
 
         IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
             ALLOCATE(TABLE%DIST(2, 1:GRID%Ntheta2, &
@@ -113,12 +115,40 @@ CONTAINS
         TABLE%max_x = MAX(TABLE%max_x, M1(2))
     ENDSUBROUTINE
 
+    FUNCTION FIND_POLY_SUITABLE_MIN_DIST(TABLE) RESULT(RES)
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        REAL(DP) :: RES(2)
+        INTEGER:: Itheta, Iphi, K
+        REAL(DP) :: d
+        RES=R_TWO
+        K=0
+        DO Iphi=LBOUND(TABLE%dist,3), UBOUND(TABLE%DIST, 3)
+            DO Itheta=LBOUND(TABLE%dist,2), UBOUND(TABLE%DIST,2)
+                d=MIN(TABLE%max_cell_diam,&
+                    ASIN(TABLE%DIST(2, Itheta, Iphi))-ASIN(TABLE%DIST(1, Itheta, Iphi)))
+                IF ( d < ASIN(TABLE%DIST(1, Itheta, Iphi))*POL_CRITERIA)  THEN
+                    RES(1)=MIN(RES(1), TABLE%DIST(1, Itheta, Iphi))
+                    RES(2)=MIN(RES(2), d)
+                ELSE
+                    K=K+1
+                ENDIF
+            ENDDO
+        ENDDO
+        PRINT*, "KK", K
+    ENDFUNCTION
+
     SUBROUTINE FINALIZE_DISTANCES(D_min, mpi, TABLE)
         REAL(DP), INTENT(INOUT) :: D_min 
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         REAL(DP), PARAMETER :: MAGICK_SCALE=0.1_DP
+        REAL(DP) :: pol_min_dist(2)
 
+        !pol_min_dist=FIND_POLY_SUITABLE_MIN_DIST(TABLE)
+        !CALL GET_MIN(pol_min_dist(1), mpi%comm)
+        !CALL GET_MIN(pol_min_dist(2), mpi%comm)
+        !TABLE%min_pol_dist=ASIN(pol_min_dist(1))*R_TWO
+        !TABLE%min_pol_diam=ASIN(pol_min_dist(2))*R_TWO
         CALL GET_MIN(D_min, mpi%comm)
 
         CALL GET_MAX(TABLE%max_x, mpi%comm)
@@ -142,13 +172,15 @@ CONTAINS
         IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
             ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2, &
                 GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
+            ALLOCATE(TABLE%L_MAP%counters(SIZE(QS)))
+            TABLE%L_MAP%counters=0
             DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                 Itheta2=0
                 DO Itheta_s = 1, GRID%Ntheta
                     DO Itheta_r = 1, GET_NTHETA_R_MAX(GRID, Itheta_s)
                         Itheta2 = Itheta2+1
                         M = TABLE%DIST(:, Itheta2, Iphi)
-                        CALL SET_KIND_BY_DIST(M, Itheta2, Iphi, QS, TABLE)
+                        CALL SET_KIND_BY_DIST2(M, Itheta2, Iphi, QS, TABLE)
                     ENDDO
                 ENDDO
             ENDDO
@@ -171,6 +203,36 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         INTEGER ::  I
         I = CHOOSE_QUADRATURE_ORDER(M(1), QS)
+        TABLE%L_MAP%counters(I)=&
+            TABLE%L_MAP%counters(I)+1
+        TABLE%L_MAP%int_kind(2, Itheta, Iphi)=INT(I, C_INT16_T)
+        TABLE%L_MAP%int_kind(1, Itheta, Iphi)=0
+    CONTAINS
+
+        FUNCTION CHOOSE_QUADRATURE_ORDER(d, Q) RESULT(RES)
+            REAL(DP), INTENT(IN):: d
+            REAL(DP), INTENT(IN) :: Q(0:)
+            INTEGER:: RES
+            RES = MAXLOC(-DIM(d, Q), 1)-1
+        ENDFUNCTION
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_KIND_BY_DIST2(M, Itheta, Iphi, QS, TABLE)
+        REAL(DP), INTENT(IN) :: M(2)
+        INTEGER, INTENT(IN) :: Itheta, Iphi
+        REAL(DP), INTENT(IN) :: QS(:)
+        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        INTEGER ::  I
+        IF (M(1) < QS(SIZE(QS))) THEN
+            I=SIZE(QS)
+        ELSE
+            I=1
+            DO WHILE (M(1)<=QS(I) .AND. I<SIZE(QS))
+                I=I+1
+            ENDDO
+            I=I-1
+        ENDIF
+        I=SIZE(QS)-I+1
         TABLE%L_MAP%counters(I)=&
             TABLE%L_MAP%counters(I)+1
         TABLE%L_MAP%int_kind(2, Itheta, Iphi)=INT(I, C_INT16_T)
@@ -559,23 +621,6 @@ CONTAINS
         REAL(DP), INTENT(IN):: d
         REAL(DP):: RES
         RES = SQRT(R_TWO)*SQRT(R_ONE-d)
-    ENDFUNCTION
-
-
-    PURE FUNCTION GET_POSITION_LOG_DIST_SINGLE(x, x0,  q, log_q) RESULT(RES)
-        REAL(DP), INTENT(IN):: x, x0,  q, log_q 
-        INTEGER:: RES
-        REAL(DP):: a
-        a = x*(q-R_ONE)/x0+R_ONE
-        RES = FLOOR((LOG(a)/log_q))
-    ENDFUNCTION
-
-    PURE FUNCTION GET_POSITION_LOG_DIST_MANY(x, x0,  q, log_q) RESULT(RES)
-        REAL(DP), INTENT(IN):: x(:), x0,  q, log_q 
-        INTEGER:: RES(SIZE(x))
-        REAL(DP):: a(SIZE(x))
-        a = x*(q-R_ONE)/x0+R_ONE
-        RES = FLOOR((LOG(a)/log_q))
     ENDFUNCTION
 
 END MODULE  MAPPERS_MODULE

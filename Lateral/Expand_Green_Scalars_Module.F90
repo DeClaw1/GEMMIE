@@ -119,9 +119,10 @@ CONTAINS
             q=q*l2
         ENDDO
     ENDFUNCTION
-#ifdef first_harmonics
+#ifdef TRUNCATED_SERIES
 #define calc_pow2
 #endif
+!#define calc_pow2
     FUNCTION GET_TRANSFORMATION_COEFFS(z1, z2, N, Ns) RESULT(C)  !z1=1-x2, z2=1-x1 \eqref{calc_C}
         INTEGER,INTENT(IN)::N, Ns
         REAL(DP),INTENT(IN)::z1,z2 
@@ -161,7 +162,7 @@ CONTAINS
         IF (Ns==0) RETURN
 
         q=l2
-        DO Js=1,Ns
+        DO Js=1, MIN(Ns, N)
             C(Js, Js, 0)=q
             C(Js, Js, 1)=R_ZERO
             t3=(R_TWO*Js+R_ONE)/(R_TWO*Js-R_ONE)
@@ -478,12 +479,12 @@ CONTAINS
             &*1.5E+1_DP)*y22)/(g+1.E+0_DP)**3
     ENDFUNCTION
 
-
-
+#define trig 5
+    
     FUNCTION CALCULATE_CORRECTORS_FOR_TRIG_INT(a, y1, y2) RESULT(RES) 
         REAL(DP), INTENT(IN) :: a, y1, y2
         REAL(DP) :: RES(0:3)
-        REAL(DP) :: S_THRESHOLD=R_TWO*SIN(PI/12.0_DP)**2
+        REAL(DP), PARAMETER :: S_THRESHOLD=R_TWO*SIN(PI/12.0_DP)**2
         REAL(DP) :: s1, s2, l, b, ssqrt, s12, s22
         l=y2-y1
         s12=DIM(y1, a)
@@ -494,9 +495,13 @@ CONTAINS
         ENDIF
         s1=SQRT(s12)
         s2=SQRT(s22)
-        b=SQRT((R_ONE-a)**19)
         ssqrt=s1+s2
+#if trig==19
         INCLUDE "include/Lateral/expand/trig_int_corr_0_19.F90"
+#endif
+#if trig==5
+        INCLUDE "include/Lateral/expand/trig_int_corr_0_5.F90"
+#endif
     ENDFUNCTION
 
 

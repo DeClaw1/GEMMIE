@@ -15,9 +15,14 @@ MODULE  CTL_TYPES
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
         INTEGER :: Nterms_IE
         INTEGER :: Nterms_RC
-        INTEGER, ALLOCATABLE:: Ng_IE(:)
-        INTEGER, ALLOCATABLE:: Ng_RC(:)
+        INTEGER :: Ng_IE_phi
+        INTEGER :: Ng_RC_phi
+        INTEGER :: Ng_IE_theta
+        INTEGER :: Ng_RC_theta
         LOGICAL :: use_opt_cond=.FALSE.
+        LOGICAL :: use_only_lat=.FALSE.
+        LOGICAL :: no_anomaly_at_poles=.FALSE.
+        LOGICAL :: dump_tensors=.FALSE.
     ENDTYPE
 
     TYPE SOLVER_CTL_TYPE
@@ -45,6 +50,7 @@ MODULE  CTL_TYPES
         CHARACTER(len=:), ALLOCATABLE :: src_type
         CHARACTER(len=:), ALLOCATABLE :: src_path
         CHARACTER(len=:), ALLOCATABLE :: src_fname
+        CHARACTER(len=:), ALLOCATABLE :: guess_path
     ENDTYPE
 
     TYPE OUTPUT_PARAMS_TYPE

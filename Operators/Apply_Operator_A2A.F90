@@ -16,7 +16,7 @@ MODULE  APPLY_OPERATOR_A2A_Module
     INTEGER, PARAMETER :: ONE=1
     PUBLIC:: APPLY_OPERATOR_A2A
 CONTAINS
-#define only_lat
+!#define only_lat
     SUBROUTINE APPLY_OPERATOR_A2A(A2A_OP, E_in, E_out, NO_PRECOND)
         TYPE(OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP 
         COMPLEX(DP), INTENT(IN)::E_in(A2A_OP%Ns, 1:3, &
@@ -33,7 +33,6 @@ CONTAINS
         COMPLEX(DP) :: currents_fft_2(A2A_OP%Ns, 1:3, 1:2, &
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        INTEGER :: Iphi 
         IF (.NOT. PRESENT(NO_PRECOND)) THEN
             CALL FIELDS_TO_CURRENTS_PRECOND(A2A_OP, E_in, currents)
         ELSE
@@ -47,41 +46,14 @@ CONTAINS
         CALL FFT_CURRENTS_FORWARD(A2A_OP%IE_OP , currents, currents_fft_1)
 
         currents_fft_2=C_ZERO
+        IF (A2A_OP%USE_ONLY_LATERAL_PART) THEN
+            CALL APPLY_FOR_SINGLE_PHI_ONLY_LAT(A2A_OP,currents_fft_1,  currents_fft_2)
+        ELSE
+            CALL APPLY_FOR_SINGLE_PHI_FULL_3D(A2A_OP,currents_fft_1,  currents_fft_2)
+        ENDIF
 
-        ASSOCIATE(Nphi_loc=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
-            DO Iphi=Nphi_loc(1), Nphi_loc(2)
-                ! =================================  E_THETA ========= 
-                CALL APPLY_PACKED_CMP(A2A_OP,   E_THETA, E_THETA, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-
-                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_PHI, E_THETA, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-#ifndef only_lat
-                CALL APPLY_NOT_PACKED_CMP(A2A_OP,   E_R, E_THETA, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-#endif
-                ! =================================  E_PHI ========= 
-                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_THETA, E_PHI, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-
-                CALL APPLY_PACKED_CMP(A2A_OP,       E_PHI, E_PHI, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-#ifndef only_lat
-                CALL APPLY_NOT_PACKED_CMP(A2A_OP,     E_R, E_PHI, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-
-                ! =================================  E_R ========= 
-                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_THETA, E_R, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-                CALL APPLY_NOT_PACKED_CMP(A2A_OP,   E_PHI, E_R, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-
-                CALL APPLY_PACKED_CMP(A2A_OP,         E_R, E_R, Iphi,  &
-                    currents_fft_1,  currents_fft_2)
-#endif
-            ENDDO
-        ENDASSOCIATE
         CALL FFT_CURRENTS_BACKWARD(A2A_OP%IE_OP, currents_fft_2, currents)
+
 
         IF (.NOT. PRESENT(NO_PRECOND)) THEN
             CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
@@ -94,10 +66,78 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+
+    SUBROUTINE APPLY_FOR_SINGLE_PHI_ONLY_LAT(A2A_OP, currents_fft_1, currents_fft_2)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP 
+        COMPLEX(DP),INTENT(IN) :: currents_fft_1(A2A_OP%Ns, 1:3, 1:2, &
+            A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT) :: currents_fft_2(A2A_OP%Ns, 1:3, 1:2, &
+            A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+        INTEGER :: Iphi
+
+        ASSOCIATE(Nphi_loc=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
+            DO Iphi=Nphi_loc(1), Nphi_loc(2)
+                ! =================================  E_THETA ========= 
+                CALL APPLY_PACKED_CMP(A2A_OP,   E_THETA, E_THETA, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_PHI, E_THETA, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+                ! =================================  E_PHI ========= 
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_THETA, E_PHI, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                CALL APPLY_PACKED_CMP(A2A_OP,       E_PHI, E_PHI, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE APPLY_FOR_SINGLE_PHI_FULL_3D(A2A_OP, currents_fft_1, currents_fft_2)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP 
+        COMPLEX(DP),INTENT(IN) :: currents_fft_1(A2A_OP%Ns, 1:3, 1:2, &
+            A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT) :: currents_fft_2(A2A_OP%Ns, 1:3, 1:2, &
+            A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+
+        INTEGER :: Iphi
+        ASSOCIATE(Nphi_loc=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
+            DO Iphi=Nphi_loc(1), Nphi_loc(2)
+                ! =================================  E_THETA ========= 
+                CALL APPLY_PACKED_CMP(A2A_OP,   E_THETA, E_THETA, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_PHI, E_THETA, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP,   E_R, E_THETA, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+                ! =================================  E_PHI ========= 
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_THETA, E_PHI, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                CALL APPLY_PACKED_CMP(A2A_OP,       E_PHI, E_PHI, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP,     E_R, E_PHI, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                ! =================================  E_R ========= 
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_THETA, E_R, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP,   E_PHI, E_R, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+
+                CALL APPLY_PACKED_CMP(A2A_OP,         E_R, E_R, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE APPLY_PACKED_CMP(A2A_OP,  F_cmp_in, F_cmp_out, Iphi,  current_in,  current_out)
         TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
         INTEGER, INTENT(IN) ::  F_cmp_in, F_cmp_out, Iphi
-        COMPLEX(DP), INTENT(INOUT) :: current_in(A2A_OP%Ns, 1:3, 1:2, &
+        COMPLEX(DP), INTENT(IN) :: current_in(A2A_OP%Ns, 1:3, 1:2, &
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT) :: current_out(A2A_OP%Ns, 1:3, 1:2,  &
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
