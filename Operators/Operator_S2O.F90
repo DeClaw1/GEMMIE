@@ -311,12 +311,10 @@ CONTAINS
                 TABLE=>S2O_OP%IE_OP%GR_TABLE%TABLE,&
                 mpi=>S2O_OP%IE_OP%mpi)
             
-            IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(S2O_OP%G_E(Nr, Ntheta, S2O_OP%Ntheta_obs, &
-                    Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
+                        Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
                 ALLOCATE(S2O_OP%G_H(Nr, Ntheta, S2O_OP%Ntheta_obs, &
-                    Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))  
-            ENDIF
+                        Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP)) 
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1

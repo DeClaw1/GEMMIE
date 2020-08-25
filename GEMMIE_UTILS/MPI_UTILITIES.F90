@@ -466,8 +466,11 @@ CONTAINS
         COMPLEX(DP),INTENT(IN) ::A_in(:, :,  :)
         COMPLEX(DP),INTENT(INOUT) ::A_out(:,  :, :)
         INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(3)
 #ifdef USE_MPI
-        N_in=PRODUCT(SHAPE(A_in))/SIZE(A_in,3)
+        IN_SHAPE=SHAPE(A_in)
+        N_in=PRODUCT(IN_SHAPE(1:2))
+
         M_in=SIZE(A_in,3)
         M_out=SIZE(A_out,3)
         IF (ANY(SHAPE(A_out)==0)) M_out=0
@@ -484,8 +487,11 @@ CONTAINS
         COMPLEX(DP),INTENT(IN) ::A_in(:, :, :, :)
         COMPLEX(DP),INTENT(INOUT) ::A_out(:, :, :, :)
         INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(4)
 #ifdef USE_MPI
-        N_in=PRODUCT(SHAPE(A_in))/SIZE(A_in,4)
+        IN_SHAPE=SHAPE(A_in)
+        N_in=PRODUCT(IN_SHAPE(1:3))
+        
         M_in=SIZE(A_in,4)
         M_out=SIZE(A_out,4)
         IF (ANY(SHAPE(A_out)==0)) M_out=0
@@ -501,8 +507,11 @@ CONTAINS
         COMPLEX(DP),INTENT(IN) ::A_in(:, :, :, :, :)
         COMPLEX(DP),INTENT(OUT) ::A_out(:, :, :, :, :)
         INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(5)
 #ifdef USE_MPI
-        N_in=PRODUCT(SHAPE(A_in))/SIZE(A_in,5)
+        IN_SHAPE=SHAPE(A_in)
+        N_in=PRODUCT(IN_SHAPE(1:4))
+
         M_in=SIZE(A_in,5)
         M_out=SIZE(A_out,5)
         IF (ANY(SHAPE(A_out)==0)) M_out=0
@@ -518,8 +527,11 @@ CONTAINS
         COMPLEX(DP),INTENT(IN) ::A_in(:, :, :, :, :, :)
         COMPLEX(DP),INTENT(OUT) ::A_out(:, :, :, :, :, :)
         INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(6)
 #ifdef USE_MPI
-        N_in=PRODUCT(SHAPE(A_in))/SIZE(A_in,6)
+        IN_SHAPE=SHAPE(A_in)
+        N_in=PRODUCT(IN_SHAPE(1:5))
+
         M_in=SIZE(A_in,6)
         M_out=SIZE(A_out,6)
         IF (ANY(SHAPE(A_out)==0)) M_out=0
@@ -535,8 +547,12 @@ CONTAINS
         COMPLEX(DP),INTENT(IN) ::A_in(:, :, :, :, :, :, :)
         COMPLEX(DP),INTENT(OUT) ::A_out(:, :, :, :, :, :, :)
         INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(7)
 #ifdef USE_MPI
-        N_in=PRODUCT(SHAPE(A_in))/SIZE(A_in,7)
+
+        IN_SHAPE=SHAPE(A_in)
+        N_in=PRODUCT(IN_SHAPE(1:6))
+
         M_in=SIZE(A_in,7)
         M_out=SIZE(A_out,7)
         IF (ANY(SHAPE(A_out)==0)) M_out=0

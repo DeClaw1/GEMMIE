@@ -169,11 +169,11 @@ CONTAINS
         INTEGER:: N_num_group(1:6) 
         N_num_group = 0
     
+        ALLOCATE(TABLE%L_MAP%counters(SIZE(QS)))
+        TABLE%L_MAP%counters=0
         IF (GRID%Nphi_loc(1) <= GRID%Nphi_loc(2)) THEN
             ALLOCATE(TABLE%L_MAP%int_kind(2, 1: GRID%Ntheta2, &
                 GRID%Nphi_loc(1):GRID%Nphi_loc(2)))
-            ALLOCATE(TABLE%L_MAP%counters(SIZE(QS)))
-            TABLE%L_MAP%counters=0
             DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
                 Itheta2=0
                 DO Itheta_s = 1, GRID%Ntheta

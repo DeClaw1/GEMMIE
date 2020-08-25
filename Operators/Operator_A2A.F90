@@ -340,15 +340,21 @@ ENDSUBROUTINE
                 GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
 
 
-            IF (Nphi_op(1) <= Nphi_op(2)) THEN
+        IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
-                    Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
+                        Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
 
                 A2A_OP%G_lin=C_ZERO
                 ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
-                    Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
+                        Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
                 A2A_OP%G_sq=C_ZERO
-            ENDIF
+        ELSE
+                ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
+                        Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
+                ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
+                        Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
+
+        ENDIF
 
             CALL  CHECK_MEM("BEFORE INTEGRATION", A2A_OP%IE_OP%MPI)
 
