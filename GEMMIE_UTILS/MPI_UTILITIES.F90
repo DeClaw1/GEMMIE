@@ -153,6 +153,9 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE RECV_COMPLEX_ARRAY
     ENDINTERFACE
 
+    INTEGER, PARAMETER :: ONE=1
+
+
     PUBLIC :: FINALIZE_GEMMIE
 
     PUBLIC :: GATHER_ARRAY
@@ -1043,16 +1046,17 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
 #ifdef USE_MPI
         COMPLEX(DP) :: A_tmp(SIZE(A_in))
-        INTEGER :: N_in, M_in, N_out, M_out
+        INTEGER :: N_in, M_in, N_out, M_out, L
 
 
-        N_in=SIZE(A_in,1)*SIZE(A_in,2)
+        L=SIZE(A_in,1)
+        N_in=SIZE(A_in,2)
         M_in=SIZE(A_in,3)
 
-        N_out=SIZE(A_out,1)*SIZE(A_out,2)
+        N_out=SIZE(A_out,2)
         M_out=SIZE(A_out,3)
 
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, A_in,&
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(L, N_in, M_in, A_in,&
             mpi, A_tmp, N_out, M_out, A_out)
 #else
         A_out=A_in
@@ -1094,7 +1098,7 @@ CONTAINS
 
         N_out=SIZE(Aout,1)
         M_out=SIZE(Aout,2)
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, Ain,&
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(ONE, N_in, M_in, Ain,&
             mpi, A_tmp, N_out, M_out, Aout)
 
 #else
@@ -1102,13 +1106,14 @@ CONTAINS
 #endif
     ENDSUBROUTINE
     
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(N_in, M_in, A_in,&
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN(L, N_in, M_in, A_in,&
             mpi, A_tmp_in, N_out, M_out, A_out)
+        INTEGER, INTENT(IN) :: L
         INTEGER, INTENT(IN) ::N_in, M_in, N_out, M_out
-        COMPLEX(DP), INTENT(IN) :: A_in (N_in, M_in)
+        COMPLEX(DP), INTENT(IN) :: A_in (L*N_in, M_in)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp_in(M_in*N_in)
-        COMPLEX(DP), INTENT(INOUT) :: A_out(N_out, M_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp_in(L*M_in*N_in)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(L*N_out, M_out)
 #ifdef USE_MPI
 
 
@@ -1119,8 +1124,8 @@ CONTAINS
 
 
 
-        loc_len_in = GET_SUB_ARRAYS_LENGTHS(N_in,  mpi%comm_size)
-        loc_len_out = GET_SUB_ARRAYS_LENGTHS(M_out,  mpi%comm_size)
+        loc_len_in = GET_SUB_ARRAYS_LENGTHS(N_in,  mpi%comm_size)*L
+        loc_len_out = GET_SUB_ARRAYS_LENGTHS(M_out,  mpi%comm_size)*L
         gl_shift_in(0)=0
         gl_shift_out(0)=0
         DO I=1, mpi%comm_size
@@ -1169,16 +1174,16 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
 #ifdef USE_MPI
         COMPLEX(DP) :: A_tmp(SIZE(A_out))
-        INTEGER :: N_in, M_in, N_out, M_out
-
-        N_in=SIZE(A_in,1)*SIZE(A_in,2)
+        INTEGER :: N_in, M_in, N_out, M_out, L
+        L=SIZE(A_in,1)
+        N_in=SIZE(A_in,2)
         M_in=SIZE(A_in,3)
 
-        N_out=SIZE(A_out,1)*SIZE(A_out,2)
+        N_out=SIZE(A_out,2)
         M_out=SIZE(A_out,3)
 
 
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, A_in,&
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(L, N_in, M_in, A_in,&
             mpi, A_tmp, N_out, M_out, A_out)
 #else
         A_out=A_in
@@ -1223,7 +1228,7 @@ CONTAINS
         N_out=SIZE(Aout,1)
         M_out=SIZE(Aout,2)
 
-        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, Ain,&
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(ONE, N_in, M_in, Ain,&
             mpi, A_tmp, N_out, M_out, Aout)
 
 #else
@@ -1232,14 +1237,14 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(N_in, M_in, A_in,&
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_WN(L,N_in, M_in, A_in,&
             mpi, A_tmp_out, N_out, M_out, A_out)
-
+        INTEGER, INTENT(IN) :: L
         INTEGER, INTENT(IN) ::N_in, M_in, N_out, M_out
-        COMPLEX(DP), INTENT(IN) :: A_in (N_in, M_in)
+        COMPLEX(DP), INTENT(IN) :: A_in (L*N_in, M_in)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: A_out(N_out, M_out)
-        COMPLEX(DP), INTENT(INOUT) :: A_tmp_out(M_out*N_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(L*N_out, M_out)
+        COMPLEX(DP), INTENT(INOUT) :: A_tmp_out(L*M_out*N_out)
 #ifdef USE_MPI
         INTEGER, DIMENSION (0: mpi%comm_size-1):: loc_len_in, loc_len_out
         INTEGER, DIMENSION (0: mpi%comm_size):: gl_shift_in, gl_shift_out
@@ -1249,8 +1254,8 @@ CONTAINS
 
 
 
-        loc_len_in = GET_SUB_ARRAYS_LENGTHS(M_in,  mpi%comm_size)
-        loc_len_out = GET_SUB_ARRAYS_LENGTHS(N_out,  mpi%comm_size)
+        loc_len_in = GET_SUB_ARRAYS_LENGTHS(M_in,  mpi%comm_size)*L
+        loc_len_out = GET_SUB_ARRAYS_LENGTHS(N_out,  mpi%comm_size)*L
 
         gl_shift_in(0)=0
         gl_shift_out(0)=0
@@ -1258,7 +1263,6 @@ CONTAINS
             gl_shift_in(I)=gl_shift_in(I-1)+loc_len_in(I-1)
             gl_shift_out(I)=gl_shift_out(I-1)+loc_len_out(I-1)
         ENDDO
-
 
         CALL MPI_ALLTOALLV(A_in, loc_len_in*N_in, gl_shift_in(0: mpi%comm_size-1)*N_in, MPI_COMPLEX_DP, &
             A_tmp_out, loc_len_out*M_out, gl_shift_out(0: mpi%comm_size-1)*M_out, MPI_COMPLEX_DP, &
