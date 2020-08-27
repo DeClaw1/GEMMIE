@@ -44,6 +44,7 @@ MODULE LOAD_INPUT_MODULE
     INTERFACE LOAD_ARRAY_BIN
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_3
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_4
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_5
     ENDINTERFACE
 
 CONTAINS
@@ -412,6 +413,17 @@ CONTAINS
         CALL SET_IF_DEFINED(cpt_ptr, "No anomalies at poles",cpt%no_anomaly_at_poles)
         CALL SET_IF_DEFINED(cpt_ptr, "Dump tensors",cpt%dump_tensors)
 
+        CALL FSON_GET(cpt_ptr, "Tensors",tmp)
+        IF (ASSOCIATED(tmp)) THEN
+            cpt%load_a2a_tensors=.TRUE.
+            CALL GET_TRIMMED_STR(tmp, "path", cpt%tensors_path)
+            CALL GET_TRIMMED_STR(tmp, "tag", cpt%tensors_tag)
+        ELSE
+            cpt%load_a2a_tensors=.FALSE.
+        ENDIF
+
+
+
         CALL FSON_GET(cpt_ptr,"T1", T1)
         CALL FSON_GET(cpt_ptr,"T2", T2)
 
@@ -545,6 +557,13 @@ CONTAINS
         CALL LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi,  SHAPE(A), A)
     ENDSUBROUTINE
 
+    SUBROUTINE LOAD_COMPLEX_ARRAY_5(fname, mpi, A)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:)
+        CALL LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi,  SHAPE(A), A)
+    ENDSUBROUTINE
+
     SUBROUTINE LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi, Ndims, A)
         CHARACTER(len=*), INTENT(IN)::fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -583,12 +602,12 @@ CONTAINS
             DO I=1, mpi%comm_size-1
                 L=PRODUCT(Ndims(1:N-1))*loc_sizes(I)
                 READ(UNIT=U) A_tmp(1:L)
-                CALL SEND_ARRAY(L, A_tmp(1:L), mpi, I, I)
+                CALL SEND_ARRAY(A_tmp(1:L), mpi, I, I)
             ENDDO
             IF (ALLOCATED(A_tmp)) DEALLOCATE(A_tmp)
         ELSE
             L=PRODUCT(Ndims)
-            CALL RECIEVE_ARRAY(L,  mpi, mpi%master_proc, mpi%me, A(1:L))
+            CALL RECIEVE_ARRAY(mpi, mpi%master_proc, mpi%me, A(1:L))
         ENDIF
         IF (mpi%master) CLOSE(U)
     ENDSUBROUTINE

@@ -23,6 +23,9 @@ MODULE  CTL_TYPES
         LOGICAL :: use_only_lat=.FALSE.
         LOGICAL :: no_anomaly_at_poles=.FALSE.
         LOGICAL :: dump_tensors=.FALSE.
+        LOGICAL :: load_a2a_tensors=.FALSE.
+        CHARACTER(len=:), ALLOCATABLE :: tensors_tag
+        CHARACTER(len=:), ALLOCATABLE :: tensors_path
     ENDTYPE
 
     TYPE SOLVER_CTL_TYPE

@@ -159,15 +159,14 @@ PROGRAM GEMMIE
 #endif
 
         CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt%use_opt_cond, siga)
+        IF ( cpt%load_a2a_tensors) THEN 
+            CALL LOAD_WHOLE_A2A_TENSOR(A2A_OP,cpt%tensors_tag,&
+                cpt%tensors_path)
+        ENDIF
 
 
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_N_1.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP,  "G_PHI_PHI_N_1.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_N_1.bin", OUT_PRMS(I))
-        
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_N_1.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_N_1.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_N_1.bin", OUT_PRMS(I))
+        CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"N_1", OUT_PRMS(I))
+
 #endif
 
 #ifdef only_tensor

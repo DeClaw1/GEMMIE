@@ -63,6 +63,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
 
         LOGICAL :: USE_ONLY_LATERAL_PART=.FALSE.
+        LOGICAL :: LOAD_TENSORS=.FALSE.
         COMPLEX(DP), ALLOCATABLE :: G_tot(:,:,:,:,:,:) !Only for dump and testing
     ENDTYPE
 
