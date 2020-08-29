@@ -726,9 +726,9 @@ CONTAINS
                                 J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
                                 J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
 
-                                v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It2, It1)
+                                v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
                                 J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
-                                G_out(J, Iphi)=G_in(Ir2, Ir1, It2, It1, Iphi)*v_mult
+                                G_out(J, Iphi)=G_in(Ir2, Ir1, It1, It2, Iphi)*v_mult
                             ENDDO
                         ENDDO
                     ENDDO

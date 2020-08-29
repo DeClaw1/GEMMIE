@@ -2,6 +2,7 @@ PROGRAM GEMMIE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE PROCESS_JSON
+    USE INFORMATION_MODULE
     USE LOAD_INPUT_MODULE
     USE LAYERED_MEDIA_MODULE
     USE DEBUG_UTILITIES
@@ -49,9 +50,14 @@ PROGRAM GEMMIE
     COMPLEX(DP), ALLOCATABLE :: e_coeffs(:,:)
     INTEGER :: I
     
+    IF (COMMAND_ARGUMENT_COUNT()==0) THEN
+        PRINT*, "NO INPUT FILE"
+        STOP 2
+    ENDIF
     CALL INITIALIZE_MPI(me)
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
+
     CALL GET_COMMAND_ARGUMENT(1, input_file)
     
     use_log=.FALSE.
@@ -60,9 +66,9 @@ PROGRAM GEMMIE
         IF (TRIM(log_flag)=="-l" .OR. TRIM(log_flag)=="-L" ) use_log=.TRUE.
     ENDIF
 #ifdef USE_MPI 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, me)
+    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, me, PROG_NAME//"_"//trim(input_file))
 #else 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log)
+    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, fname=PROG_NAME//"_"//trim(input_file))
 #endif
 
     CALL LOGGER("GEMMIE VERSION:"//GEMMIE_VERSION)
@@ -72,6 +78,16 @@ PROGRAM GEMMIE
         &COMPILER_VERSION(), &
         COMPILER_OPTIONS(), &
         trim(__FILE__))
+#endif
+
+#ifdef USE_MPI
+    CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
+#endif
+#ifndef USE_OPENMP 
+    CALL OPENBLAS_SET_NUM_THREADS(1)
+#endif
+#ifdef USE_OPENMP
+    CALL PRINT_CALC_NUMBER("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
 #endif
 
 #ifdef TRUNCATED_SERIES
@@ -87,9 +103,11 @@ PROGRAM GEMMIE
     
     CALL PARSE_JSON(trim(input_file), mpi, input_data)
 
+    CALL LOGGER( trim(input_file)//" will be is used as main input file")
+
     cpt = READ_COMPUTATIONAL_PARAMS(input_data)
-    CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR IE KERNEL: ",cpt%Nterms_IE )
-    CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR RC KERNEL: ",cpt%Nterms_RC )
+    CALL SHOW_CTL_PARAMS(cpt)
+
     CALL Load_Background(input_data, sigma, r, Earth_Radius)
     BKG=CREATE_BACKGROUND(r, sigma)
     CALL LOAD_SOURCES_PARAMS(input_data, SRC_PRMS, OUT_PRMS)
@@ -99,23 +117,14 @@ PROGRAM GEMMIE
     CALL LOAD_RECIEVERS(input_data, recv_r, theta_r)
 
     fgmres_ctl=Load_FGMRES_Ctl(input_data) 
-#ifdef USE_MPI
-    CALL PRINT_CALC_NUMBER("NUMBER OF MPI PROCESSES: ", mpi%comm_size)
-#endif
     CALL LOAD_ANOMALOUS_CONDUCTIVITY(anomaly_shape, mpi, input_data, siga)
-#ifndef USE_OPENMP 
-    CALL OPENBLAS_SET_NUM_THREADS(1)
-#endif
-#ifdef USE_OPENMP
-    CALL PRINT_CALC_NUMBER("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
-#endif
 
 !#define test_S2O
 !#define test_A2A
 
-#define use_S2O
+!#define use_S2O
 #define use_A2A
-!#define only_tensor
+#define only_tensor
 
     DO I=1, SIZE(SRC_PRMS)
 #ifdef use_S2O
@@ -128,20 +137,7 @@ PROGRAM GEMMIE
         CALL LOGGER("CALCUALTE A2O")
         CALL CALCULATE_S2O(SRC_PRMS(I)%freq, S2O_OP, cpt%use_opt_cond, siga)
 
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TP,  "G_E_THETA_PHI.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PP,  "G_E_PHI_PHI.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PT,  "G_E_PHI_THETA.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PR,  "G_E_PHI_R.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RP,  "G_E_R_PHI.bin", OUT_PRMS(I))
-
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TT,  "G_H_THETA_THETA.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TP,  "G_H_THETA_PHI.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PP,  "G_H_PHI_PHI.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PT,  "G_H_PHI_THETA.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  "G_H_PHI_R.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  "G_H_R_PHI.bin", OUT_PRMS(I))
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  "G_H_R_THETA.bin", OUT_PRMS(I))
+        CALL DUMP_WHOLE_S2O_TENSOR(S2O_OP,"", OUT_PRMS(I))
 
 #if defined(only_tensor) && !defined(use_A2A)
 

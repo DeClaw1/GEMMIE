@@ -197,8 +197,8 @@ CONTAINS
             IF (SIZE(thetas)==1) THEN
                 dtheta=PI/Anomaly%Ntheta
                 Anomaly%thetas(0)=R_ZERO
-                DO I=1,Anomaly%Ntheta
-                    Anomaly%thetas(I)=Anomaly%thetas(I-1)+dtheta
+                DO I=1, Anomaly%Ntheta-1
+                    Anomaly%thetas(I)=I*dtheta
                 ENDDO
                 Anomaly%thetas(Anomaly%Ntheta)=PI
             ELSEIF (Anomaly%Ntheta==SIZE(thetas)-1) THEN
@@ -215,11 +215,19 @@ CONTAINS
             IF (ASSOCIATED(check))    CALL FSON_GET(check, "",phi0)
             Anomaly%dphi=DEG2RAD(dphi)
             Anomaly%phi0=DEG2RAD(phi0)
-            IF (Anomaly%Ntheta/=SIZE(thetas)-1) THEN
+            IF (SIZE(thetas)==1) THEN
+                dtheta=PI/Anomaly%Ntheta
+                Anomaly%thetas(0)=R_ZERO
+                DO I=1, Anomaly%Ntheta-1
+                    Anomaly%thetas(I)=I*dtheta
+                ENDDO
+                Anomaly%thetas(Anomaly%Ntheta)=PI
+            ELSEIF (Anomaly%Ntheta/=SIZE(thetas)-1) THEN
                 CALL LOGGER("Inconsistent data for theta")
                 STOP
+            ELSE
+                Anomaly%thetas=DEG2RAD(thetas)
             ENDIF    
-            Anomaly%thetas=DEG2RAD(thetas)
         ENDIF
         IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
         CALL FSON_GET(ap, "rdepths", d)

@@ -50,6 +50,8 @@ MODULE LOGGER_MODULE
     INTEGER,PARAMETER::LOGGER_MASTER=0
     INTEGER :: LOGGER_ME=0
 
+
+    CHARACTER(LEN=*),PARAMETER  :: LOG_DIR     =  "logs"
     CHARACTER(LEN=:), ALLOCATABLE:: LOG_FILE
     CHARACTER(LEN=19):: START_TIME
 
@@ -115,12 +117,12 @@ CONTAINS
             CALL DATE_AND_TIME(VALUES=dt)
             WRITE (START_TIME,'(I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I2.2,"_",I4.4)') dt(5:7),dt(3),dt(2),dt(1)
             IF (file_log) THEN 
+                CALL MK_DIR(LOG_DIR)
                 IF (PRESENT(fname)) THEN
-                    LOG_FILE=fname//trim(START_TIME)//'.log'
+                    LOG_FILE=LOG_DIR//"/"//fname//"_"//trim(START_TIME)//'.log'
                     LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
                 ELSE
-                    CALL MK_DIR("logs")
-                    LOG_FILE='logs/PGIEM2G_'//trim(START_TIME)//'.log'
+                    LOG_FILE=LOG_DIR//"/"//'GEMMIE_'//trim(START_TIME)//'.log'
                     LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
                 ENDIF
             ENDIF

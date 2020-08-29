@@ -249,7 +249,6 @@ CONTAINS
             G_E_NSYMM2(:, PR_A2A_PR)=C_ZERO
         ENDIF
 
-
         NN=(NR*(NR+1))/2
         G_1(1:NN)=G_E_SYMM1(:,PR_A2A_TT)
         G_1(NN+1:2*NN)=G_E_SYMM1(:,PR_A2A_PP)
