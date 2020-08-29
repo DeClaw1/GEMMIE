@@ -67,10 +67,10 @@ CONTAINS
                 CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
             ENDIF
         ENDIF
-#define phi_pos 600
+#define phi_pos 150
 #ifdef phi_pos
-        IF (A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1) <=phi_pos .AND.&
-            phi_pos <= A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2)) THEN
+        IF (A2A_OP%IE_OP%Domain%Nphi_loc(1) <=phi_pos .AND.&
+            phi_pos <= A2A_OP%IE_OP%Domain%Nphi_loc(2)) THEN
             counter=counter+1
             PRINT*, counter, ABS(E_in(1, E_THETA,phi_pos)/E_in(A2A_OP%Ns, E_THETA, phi_pos)+1), &
                 ABS(E_in(1, E_PHI, phi_pos)/E_in(A2A_OP%Ns, E_PHI, phi_pos)-1)
