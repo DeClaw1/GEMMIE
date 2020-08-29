@@ -22,7 +22,7 @@ MODULE INFORMATION_MODULE
             ELSE
                 CALL LOGGER("The explicit conductivity values will be used for background")
             ENDIF
-            IF (cpt%use_opt_cond) THEN
+            IF (cpt%use_only_lat) THEN
                 CALL LOGGER("Only lateral components of Green's tensor will be used!")
             ENDIF
             IF (cpt%dump_tensors) THEN

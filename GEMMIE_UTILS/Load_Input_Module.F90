@@ -418,6 +418,7 @@ CONTAINS
 
         CALL SET_IF_DEFINED(cpt_ptr, "Use optimal conductivity",cpt%use_opt_cond)
         CALL SET_IF_DEFINED(cpt_ptr, "Use only lateral components",cpt%use_only_lat)
+
         CALL SET_IF_DEFINED(cpt_ptr, "No anomalies at poles",cpt%no_anomaly_at_poles)
         CALL SET_IF_DEFINED(cpt_ptr, "Dump tensors",cpt%dump_tensors)
 
