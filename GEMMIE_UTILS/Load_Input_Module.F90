@@ -45,6 +45,7 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_3
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_4
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_5
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_BIN_SERIAL
     ENDINTERFACE
 
 CONTAINS
@@ -584,7 +585,7 @@ CONTAINS
         INTEGER :: loc_sizes(0:mpi%comm_size-1)
         N=SIZE(Ndims)
         IF (mpi%master) THEN 
-            U=OPEN_FOR_BINARY_READ(".", fname)
+            U=OPEN_FOR_BINARY_READ(fname=fname)
             READ(UNIT=U) K
             IF (K /= SIZE(Ndims)) THEN
                 CALL LOGGER_ERROR("INCONSISTENT ARRAY SIZES!")
@@ -619,6 +620,38 @@ CONTAINS
             CALL RECIEVE_ARRAY(mpi, mpi%master_proc, mpi%me, A(1:L))
         ENDIF
         IF (mpi%master) CLOSE(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  Ndims, A)
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER,  INTENT(IN) :: Ndims(:)
+        COMPLEX(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
+        INTEGER :: Ndims2(SIZE(Ndims))
+        INTEGER :: K, U
+
+        U=OPEN_FOR_BINARY_READ(fname=fname)
+        READ(UNIT=U) K
+        
+        IF (K /= SIZE(Ndims)) THEN
+            CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS!")
+            CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(Ndims))
+            CALL PRINTF_ERR("DIMENSIONS IN FILE: ", K)
+            CALL FINALIZE_LOGGER()
+            STOP
+        ENDIF
+
+        READ(UNIT=U) Ndims2
+
+        IF ( ANY( Ndims /= Ndims2)) THEN
+            CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
+            CALL PRINTF_ERR("FIRST DIMENSIONS IN CALLER: ", Ndims)
+            CALL PRINTF_ERR("FIRST DIMENSIONS IN FILE: ", Ndims2)
+            CALL FINALIZE_LOGGER()
+            STOP
+        ENDIF
+
+        READ(UNIT=U) A
+        CLOSE(U)
     ENDSUBROUTINE
 
 

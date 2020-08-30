@@ -57,4 +57,18 @@ CONTAINS
             ENDIF
         ENDDO
     ENDSUBROUTINE
+
+
+    FUNCTION NANS_IN_ARRAY(A) RESULT(I_pos)
+        COMPLEX(DP), INTENT(IN) :: A(1:)
+        INTEGER :: I_pos
+        INTEGER :: I
+        I_pos=-1
+        DO I=1, SIZE(A)
+            IF (ISNAN(REAL(A(I))) .OR. ISNAN(AIMAG(A(I)))) THEN
+                I_pos=I
+                RETURN
+            ENDIF
+        ENDDO
+    ENDFUNCTION
 END MODULE  DEBUG_UTILITIES

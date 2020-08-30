@@ -19,7 +19,7 @@ MODULE  A2A_OPERATOR_MODULE
     USE IO_UTILITIES
     USE FFT_Module
     USE CTL_TYPES
-
+    USE Distributed_IO_Module
     USE  CHECK_MEMORY
     IMPLICIT NONE
     PRIVATE 
@@ -297,6 +297,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
+        USE DEBUG_UTILITIES
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         INTEGER(C_INT64_T) :: cells(A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(A2A_OP%IE_OP%TN_rr,&
@@ -306,6 +307,9 @@ CONTAINS
         INTEGER :: Iphi, Itheta_r, Itheta_s
         INTEGER ::  J , KK,   I2, Ikind, K_chunk, L_chunk
         INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
+
+        INTEGER :: I_nan
+
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
         TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
@@ -385,7 +389,15 @@ CONTAINS
                             &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
                             Iphi-1, Itheta_s, Itheta_r,&
                             H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
-
+#define check_for_nans
+#ifdef check_for_nans
+                        I_nan=NANS_IN_ARRAY(tensor_elems(:,KK))
+                        IF (I_nan >0) THEN
+                            PRINT*, mpi%me, "||", Iphi-1, Itheta_s, Itheta_r, Ng_t, Ng_p
+                            PRINT*, mpi%me, "||", tensor_elems(:,KK)
+                            STOP 24
+                        ENDIF
+#endif   
                     ENDDO
                     !$OMP END DO
                     !$OMP END PARALLEL 
@@ -562,6 +574,55 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A_2(A2A_OP, I_cmp,  fname, O_PRMS)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        CHARACTER(len=*), INTENT(IN):: fname
+        TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
+
+        CHARACTER(len=:), ALLOCATABLE::full_path
+        COMPLEX(DP), ALLOCATABLE :: G_tmp(:,:,:,:,:)
+        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
+
+        IF (.NOT. PRESENT(O_PRMS) ) THEN
+            full_path=fname
+        ELSE
+            full_path=trim(O_PRMS%out_path)//"/"//fname
+        ENDIF
+        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
+                mpi=>A2A_OP%IE_OP%mpi)
+            ALLOCATE(G_tmp(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
+                IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  Nphi_op(1):Nphi_op(2)))
+            CALL UNPACK_A2A_CMP(A2A_OP, I_cmp, G_tmp)
+            CALL DUMP_ARRAY_DISTRIBUTED(G_tmp, mpi, full_path)
+            DEALLOCATE(G_tmp)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_TENSOR_COMPONENT_A2A_2(A2A_OP, I_cmp,  fname, dir)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        CHARACTER(len=*), INTENT(IN):: fname
+        CHARACTER(len=*), OPTIONAl, INTENT(IN) :: dir
+
+        CHARACTER(len=:), ALLOCATABLE::full_path
+        COMPLEX(DP), ALLOCATABLE :: G_tmp(:,:,:,:,:)
+
+        IF (.NOT. PRESENT(dir) ) THEN
+            full_path=fname
+        ELSE
+            full_path=trim(dir)//"/"//fname
+        ENDIF
+        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
+                mpi=>A2A_OP%IE_OP%mpi)
+            ALLOCATE(G_tmp(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
+                IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  Nphi_op(1):Nphi_op(2)))
+            CALL LOAD_ARRAY_DISTRIBUTED(full_path, mpi, G_tmp)
+            CALL PACK_A2A_CMP(A2A_OP, I_cmp, G_tmp)
+            DEALLOCATE(G_tmp)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE LOAD_WHOLE_A2A_TENSOR(A2A_OP, tag, dir)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         CHARACTER(len=*), INTENT(IN) :: tag
@@ -708,6 +769,33 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE PACK_A2A_CMP(A2A_OP, I_cmp, G_in)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        COMPLEX(DP), INTENT(IN) :: G_in(:,:, :,:,:)
+        INTEGER  :: J_cmp
+        LOGICAL  :: symm_cmp
+        CALL GET_PACKED_INDEX(I_cmp, J_cmp, symm_cmp)
+        IF (symm_cmp) THEN
+            CALL SET_SYMM_CMP(A2A_OP, J_cmp, G_in)
+        ELSE
+            CALL SET_NSYMM_CMP(A2A_OP, J_cmp, G_in)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE UNPACK_A2A_CMP(A2A_OP, I_cmp, G_out)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        COMPLEX(DP), INTENT(OUT) :: G_out(:,:, :,:,:)
+        INTEGER  :: J_cmp
+        LOGICAL  :: symm_cmp
+        CALL GET_PACKED_INDEX(I_cmp, J_cmp, symm_cmp)
+        IF (symm_cmp) THEN
+            CALL UNPACK_SYMM_CMP(A2A_OP, J_cmp, G_out)
+        ELSE
+            CALL UNPACK_NSYMM_CMP(A2A_OP, J_cmp, G_out)
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE PACK_SYMM_CMP(A2A_OP, G_in, G_out)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
@@ -737,6 +825,63 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE SET_SYMM_CMP(A2A_OP, I_cmp, G_in)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        COMPLEX(DP), INTENT(IN) :: G_in(:,:, :,:, A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):)
+        INTEGER :: Ir1, Ir2, It1, It2, Iphi
+        INTEGER :: J1, J2, J
+        REAL(DP) :: v_mult
+        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
+                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
+            DO Iphi=Nphi_op(1), Nphi_op(2)
+                DO It1=1, IE_OP%GRID_LAT%Ntheta
+                    DO It2=1, It1
+                        DO Ir1=1, IE_OP%Domain%Nr
+                            DO Ir2=1, IE_OP%Domain%Nr
+                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+
+                                v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
+
+                                J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
+                                G_lin(J, Iphi, I_cmp)=G_in(Ir2, Ir1, It1, It2, Iphi)*v_mult
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE UNPACK_SYMM_CMP(A2A_OP, I_cmp,  G_out)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        COMPLEX(DP), INTENT(OUT) :: G_out(:,:, :,:, A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):)
+        INTEGER :: Ir1, Ir2, It1, It2, Iphi
+        INTEGER :: J1, J2, J
+        REAL(DP) :: v_mult
+        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
+                G_lin=>A2A_OP%G_lin)
+            DO Iphi=Nphi_op(1), Nphi_op(2)
+                DO It1=1, IE_OP%GRID_LAT%Ntheta
+                    DO It2=1, It1
+                        DO Ir1=1, IE_OP%Domain%Nr
+                            DO Ir2=1, IE_OP%Domain%Nr
+                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+
+                                v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
+                                J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
+                                G_out(Ir2, Ir1, It1, It2, Iphi)=G_lin(J, Iphi, I_cmp)/v_mult
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE PACK_NSYMM_CMP(A2A_OP, G_in, G_out)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         COMPLEX(DP), INTENT(IN) :: G_in(:,:, :,:,:)
@@ -755,6 +900,57 @@ CONTAINS
                                 J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
                                 v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
                                 G_out(J1, J2, Iphi)=G_in(Ir2, Ir1, It1, It2, Iphi)*v_mult
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_NSYMM_CMP(A2A_OP, I_cmp, G_in)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        COMPLEX(DP), INTENT(IN) :: G_in(:,:, :,:, A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):)
+        INTEGER :: Ir1, Ir2, It1, It2, Iphi
+        INTEGER :: J1, J2
+        REAL(DP) :: v_mult
+        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
+                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
+            DO Iphi=Nphi_op(1), Nphi_op(2)
+                DO It1=1, IE_OP%GRID_LAT%Ntheta
+                    DO It2=1, IE_OP%GRID_LAT%Ntheta
+                        DO Ir1=1, IE_OP%Domain%Nr
+                            DO Ir2=1, IE_OP%Domain%Nr
+                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                                v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
+                                G_sq(J1, J2, Iphi, I_cmp)=G_in(Ir2, Ir1, It1, It2, Iphi)*v_mult
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    SUBROUTINE UNPACK_NSYMM_CMP(A2A_OP, I_cmp, G_out)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        COMPLEX(DP), INTENT(OUT) :: G_out(:,:, :,:, A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):)
+        INTEGER :: Ir1, Ir2, It1, It2, Iphi
+        INTEGER :: J1, J2
+        REAL(DP) :: v_mult
+        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
+                 G_sq=>A2A_OP%G_sq)
+            DO Iphi=Nphi_op(1), Nphi_op(2)
+                DO It1=1, IE_OP%GRID_LAT%Ntheta
+                    DO It2=1, IE_OP%GRID_LAT%Ntheta
+                        DO Ir1=1, IE_OP%Domain%Nr
+                            DO Ir2=1, IE_OP%Domain%Nr
+                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
+                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                                v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
+                               G_out(Ir2, Ir1, It1, It2, Iphi)= G_sq(J1, J2, Iphi, I_cmp)/v_mult
                             ENDDO
                         ENDDO
                     ENDDO

@@ -28,6 +28,7 @@ MODULE LOGGER_MODULE
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_RNG_FMT='(A, 1ES10.2E2, A, ES10.2E2 ,A)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_NUM_FMT='(A, I10)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT='(A, F10.7)'
+    CHARACTER(LEN=*),PARAMETER  :: CALC_COMPLEX_FMT=CALC_TIME_RNG_FMT
     CHARACTER(LEN=*),PARAMETER  :: FFT_INFO_FMT = '(A36, ES10.2E3, A3, F10.3, A3)'
     
     CHARACTER(LEN=*),PARAMETER  :: ERROR_HEADER="=========     ERROR    ==========="
@@ -78,7 +79,13 @@ MODULE LOGGER_MODULE
         ENDSUBROUTINE
     ENDINTERFACE
 
+    INTERFACE PRINTF_LOG
+        MODULE PROCEDURE PRINTF_LOG_SCALAR, PRINTF_LOG_ARRAY
+    ENDINTERFACE
 
+    INTERFACE PRINTF_ERR
+        MODULE PROCEDURE PRINTF_ERR_SCALAR, PRINTF_ERR_ARRAY
+    ENDINTERFACE
 
     INTEGER :: LOGGER_UNIT=OUTPUT_UNIT
     INTEGER :: LOGGER_FILE_UNIT=OUTPUT_UNIT
@@ -93,6 +100,8 @@ MODULE LOGGER_MODULE
     PUBLIC :: PRINT_CALC_TIME
     PUBLIC :: PRINT_CALC_TIME_RANGE, PRINT_BORDER
     PUBLIC :: PRINT_CALC_RANGE
+
+    PUBLIC :: PRINTF_LOG, PRINTF_ERR
 CONTAINS
 
 
@@ -125,6 +134,7 @@ CONTAINS
                     LOG_FILE=LOG_DIR//"/"//'GEMMIE_'//trim(START_TIME)//'.log'
                     LOGGER_FILE_UNIT=OPEN_FOR_WRITE(".",LOG_FILE)
                 ENDIF
+        !        LOGGER_ERROR_UNIT=OPEN_FOR_WRITE(".",LOG_FILE//'.err')
             ENDIF
             WRITE (message,'(I2.2," : ",I2.2," : ",I2.2,"  (",I2.2,".",I2.2,".",I4.4,")")') dt(5:7),dt(3),dt(2),dt(1)
             CALL LOGGER(start_msg//trim(message))
@@ -179,9 +189,12 @@ CONTAINS
         END SUBROUTINE
 
         SUBROUTINE FINALIZE_LOGGER()
-            IF (ALLOCATED(LOG_FILE)) CLOSE(LOGGER_FILE_UNIT)
             FLUSH(LOGGER_ERROR_UNIT)
             FLUSH(LOGGER_UNIT)
+            IF (ALLOCATED(LOG_FILE)) THEN
+                CLOSE(LOGGER_FILE_UNIT)
+            !    CLOSE(LOGGER_ERROR_UNIT)
+            ENDIF
         ENDSUBROUTINE
 
 
@@ -237,12 +250,22 @@ CONTAINS
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
 
-        SUBROUTINE PRINT_CALC_NUMBER_INT32(text,n)
+        SUBROUTINE PRINT_CALC_NUMBER_INT32(text, n, err_log)
             CHARACTER(LEN=*),INTENT(IN):: text
             INTEGER(C_INT32_T),INTENT(IN)::n
+            LOGICAL, OPTIONAL, INTENT(IN) :: err_log
             CHARACTER(LEN=2048,KIND=C_CHAR)::message 
             WRITE (message,CALC_NUM_FMT) text, n
-            CALL LOGGER(TRIM(message)) 
+
+            IF (PRESENT(err_log)) THEN
+                IF (err_log) THEN
+                    CALL LOGGER_ERROR(TRIM(message))
+                ELSE
+                    CALL LOGGER(TRIM(message)) 
+                ENDIF
+            ELSE
+                CALL LOGGER(TRIM(message)) 
+            ENDIF
         END SUBROUTINE
 
         SUBROUTINE PRINT_CALC_NUMBER_INT64(text,n)
@@ -269,6 +292,100 @@ CONTAINS
                 CALL LOGGER(TRIM(text//" NO")) 
             ENDIF
         END SUBROUTINE
+
+        SUBROUTINE PRINTF_LOG_SCALAR(msg, val)
+            CHARACTER(len=*), INTENT(IN) :: msg
+            CLASS(*), INTENT(IN) :: val
+            CALL PRINT_TEXT_VAL_SCALAR(msg, val)
+        ENDSUBROUTINE
+
+        SUBROUTINE PRINTF_ERR_SCALAR(msg, val)
+            CHARACTER(len=*), INTENT(IN) :: msg
+            CLASS(*), INTENT(IN) :: val
+            CALL PRINT_TEXT_VAL_SCALAR(msg, val, .TRUE.)
+        ENDSUBROUTINE
+
+        SUBROUTINE PRINT_TEXT_VAL_SCALAR(msg, val, err_log)
+            CHARACTER(len=*), INTENT(IN) :: msg
+            CLASS(*), INTENT(IN) :: val
+            LOGICAL, OPTIONAL, INTENT(IN) :: err_log
+            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+            
+            SELECTTYPE (val) 
+                TYPE IS (INTEGER(C_INT16_T))
+                    WRITE (message,CALC_NUM_FMT) msg, val
+                TYPE IS (INTEGER(C_INT32_T))
+                    WRITE (message,CALC_NUM_FMT) msg, val
+                TYPE IS (INTEGER(C_INT64_T))
+                    WRITE (message,CALC_NUM_FMT) msg, val
+                TYPE IS (REAL(DP))
+                    WRITE (message, CALC_REAL_FMT) msg, val
+                TYPE IS (COMPLEX(DP))
+                    WRITE (message, CALC_COMPLEX_FMT) msg//" (", REAL(val, KIND=DP), "," , AIMAG(val), ")"
+                TYPE IS (LOGICAL)
+                    IF (val) THEN
+                        message=msg//" TRUE"
+                    ELSE
+                        message=msg//" FALSE"
+                    ENDIF
+            ENDSELECT
+
+            IF (PRESENT(err_log)) THEN
+                IF (err_log) THEN
+                    CALL LOGGER_ERROR(TRIM(message))
+                ELSE
+                    CALL LOGGER(TRIM(message)) 
+                ENDIF
+            ELSE
+                CALL LOGGER(TRIM(message)) 
+            ENDIF
+    ENDSUBROUTINE
+
+        SUBROUTINE PRINTF_LOG_ARRAY(msg, val)
+            CHARACTER(len=*), INTENT(IN) :: msg
+            CLASS(*), INTENT(IN) :: val(:)
+            CALL PRINT_TEXT_VAL_ARRAY(msg, val)
+        ENDSUBROUTINE
+
+        SUBROUTINE PRINTF_ERR_ARRAY(msg, val)
+            CHARACTER(len=*), INTENT(IN) :: msg
+            CLASS(*), INTENT(IN) :: val(:)
+            CALL PRINT_TEXT_VAL_ARRAY(msg, val, .TRUE.)
+        ENDSUBROUTINE
+    
+        SUBROUTINE PRINT_TEXT_VAL_ARRAY(msg, val, err_log)
+            CHARACTER(len=*), INTENT(IN) :: msg
+            CLASS(*), INTENT(IN) :: val(:)
+            LOGICAL, OPTIONAL, INTENT(IN) :: err_log
+            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+            
+            SELECTTYPE (val) 
+                TYPE IS (INTEGER(C_INT16_T))
+                    WRITE (message, *) msg, val
+                TYPE IS (INTEGER(C_INT32_T))
+                    WRITE (message, *) msg, val
+                TYPE IS (INTEGER(C_INT64_T))
+                    WRITE (message, *) msg, val
+                TYPE IS (REAL(DP))
+                    WRITE (message, *) msg, val
+                TYPE IS (COMPLEX(DP))
+                    WRITE (message, *) msg, val 
+                TYPE IS (LOGICAL)
+                    WRITE (message, *) msg, val 
+            ENDSELECT
+
+            IF (PRESENT(err_log)) THEN
+                IF (err_log) THEN
+                    CALL LOGGER_ERROR(TRIM(message))
+                ELSE
+                    CALL LOGGER(TRIM(message)) 
+                ENDIF
+            ELSE
+                CALL LOGGER(TRIM(message)) 
+            ENDIF
+    ENDSUBROUTINE
+
+
         SUBROUTINE PRINT_BORDER
             CHARACTER(LEN=*),PARAMETER  :: BORDER_STR ='******************************&
                     &******************************************************************'
