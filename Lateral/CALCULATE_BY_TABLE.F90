@@ -143,6 +143,12 @@ CONTAINS
 
                             F(:, :, It2, It1, K)=CALCULATE_FUNC_BY_TABLE(II(:,It2, It1),&
                                 a(:,It2, It1), FT(K))
+#ifdef check_for_nans
+                            I_nan=NANS_IN_ARRAY(F(:, :, It2, It1, K))
+                            IF (I_nan >0) THEN
+                                PRINT*, It1, It2, minval(II(:,It2, It1)), minval(a(:, It2, It1))
+                            ENDIF
+#endif
                             IF (K==1) THEN
                                 DO I=1, FT(1)%Nrr
                                     F(:, I, It2, It1, K)=&
