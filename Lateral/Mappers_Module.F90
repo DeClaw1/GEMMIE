@@ -166,8 +166,8 @@ CONTAINS
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         REAL(DP):: M(2) 
-        INTEGER:: N_num_group(1:6) 
-        N_num_group = 0
+        INTEGER:: KK
+       KK=0 
     
         ALLOCATE(TABLE%L_MAP%counters(SIZE(QS)))
         TABLE%L_MAP%counters=0
@@ -181,6 +181,7 @@ CONTAINS
                         Itheta2 = Itheta2+1
                         M = TABLE%DIST(:, Itheta2, Iphi)
                         CALL SET_KIND_BY_DIST2(M, Itheta2, Iphi, QS, TABLE)
+                        KK=KK+1
                     ENDDO
                 ENDDO
             ENDDO

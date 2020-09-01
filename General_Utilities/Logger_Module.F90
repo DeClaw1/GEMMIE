@@ -23,6 +23,9 @@ MODULE LOGGER_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV 
     IMPLICIT NONE
     PRIVATE 
+    INTEGER, PARAMETER ::PREC_SINGLE = SELECTED_REAL_KIND(5)
+    INTEGER, PARAMETER ::PREC_DOUBLE = SELECTED_REAL_KIND(15)
+    INTEGER, PARAMETER ::PREC_QUAD = SELECTED_REAL_KIND(30)
 
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_FMT='(A, 1ES12.2E3, A3)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_RNG_FMT='(A, 1ES10.2E2, A, ES10.2E2 ,A)'
@@ -318,7 +321,11 @@ CONTAINS
                     WRITE (message,CALC_NUM_FMT) msg, val
                 TYPE IS (INTEGER(C_INT64_T))
                     WRITE (message,CALC_NUM_FMT) msg, val
-                TYPE IS (REAL(DP))
+                TYPE IS (REAL(PREC_SINGLE))
+                    WRITE (message, CALC_REAL_FMT) msg, val
+                TYPE IS (REAL(PREC_DOUBLE))
+                    WRITE (message, CALC_REAL_FMT) msg, val
+                TYPE IS (REAL(PREC_QUAD))
                     WRITE (message, CALC_REAL_FMT) msg, val
                 TYPE IS (COMPLEX(DP))
                     WRITE (message, CALC_COMPLEX_FMT) msg//" (", REAL(val, KIND=DP), "," , AIMAG(val), ")"
@@ -328,6 +335,9 @@ CONTAINS
                     ELSE
                         message=msg//" FALSE"
                     ENDIF
+               CLASS DEFAULT
+                   CALL LOGGER("UNSUPPORTED VALUE FOR TEXT: "//msg)
+                RETURN
             ENDSELECT
 
             IF (PRESENT(err_log)) THEN
@@ -358,20 +368,32 @@ CONTAINS
             CLASS(*), INTENT(IN) :: val(:)
             LOGICAL, OPTIONAL, INTENT(IN) :: err_log
             CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+            CHARACTER(len=4) :: val_size
+            INTEGER :: N
+            N=SIZE(val)
+            WRITE(val_size, '(I4)') N
+            val_size=ADJUSTL(val_size)
             
             SELECTTYPE (val) 
                 TYPE IS (INTEGER(C_INT16_T))
-                    WRITE (message, *) msg, val
+                    WRITE (message, CALC_NUM_FMT(1:4)//trim(val_size)//CALC_NUM_FMT(5:)) msg, val
                 TYPE IS (INTEGER(C_INT32_T))
-                    WRITE (message, *) msg, val
+                    WRITE (message, CALC_NUM_FMT(1:4)//trim(val_size)//CALC_NUM_FMT(5:)) msg, val
                 TYPE IS (INTEGER(C_INT64_T))
-                    WRITE (message, *) msg, val
-                TYPE IS (REAL(DP))
-                    WRITE (message, *) msg, val
+                    WRITE (message, CALC_NUM_FMT(1:4)//trim(val_size)//CALC_NUM_FMT(5:)) msg, val
+                TYPE IS (REAL(PREC_SINGLE))
+                    WRITE (message, CALC_REAL_FMT(1:4)//trim(val_size)//CALC_REAL_FMT(5:)) msg, val
+                TYPE IS (REAL(PREC_DOUBLE))
+                    WRITE (message, CALC_REAL_FMT(1:4)//trim(val_size)//CALC_REAL_FMT(5:)) msg, val
+                TYPE IS (REAL(PREC_QUAD))
+                    WRITE (message, CALC_REAL_FMT(1:4)//trim(val_size)//CALC_REAL_FMT(5:)) msg, val
                 TYPE IS (COMPLEX(DP))
                     WRITE (message, *) msg, val 
                 TYPE IS (LOGICAL)
-                    WRITE (message, *) msg, val 
+                    WRITE (message, *) msg, val
+               CLASS DEFAULT
+                   CALL LOGGER("UNSUPPORTED VALUE FOR TEXT: "//msg)
+                RETURN
             ENDSELECT
 
             IF (PRESENT(err_log)) THEN

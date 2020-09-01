@@ -15,7 +15,6 @@ MODULE  APPLY_OPERATOR_A2A_Module
 
     INTEGER, PARAMETER :: ONE=1
 
-    INTEGER :: counter=0
 
     PUBLIC:: APPLY_OPERATOR_A2A
 CONTAINS
@@ -67,18 +66,6 @@ CONTAINS
                 CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
             ENDIF
         ENDIF
-#define phi_pos 150
-#ifdef phi_pos
-        IF (A2A_OP%IE_OP%Domain%Nphi_loc(1) <=phi_pos .AND.&
-            phi_pos <= A2A_OP%IE_OP%Domain%Nphi_loc(2)) THEN
-            counter=counter+1
-            PRINT*, counter, ABS(E_in(1, E_THETA,phi_pos)/E_in(A2A_OP%Ns, E_THETA, phi_pos)+1), &
-                ABS(E_in(1, E_PHI, phi_pos)/E_in(A2A_OP%Ns, E_PHI, phi_pos)-1)
-            PRINT*, counter, ABS(E_out(1, E_THETA,phi_pos)/E_out(A2A_OP%Ns, E_THETA, phi_pos)+1), &
-                ABS(E_out(1, E_PHI, phi_pos)/E_out(A2A_OP%Ns, E_PHI, phi_pos)-1)
-
-        ENDIF
-#endif
 
     ENDSUBROUTINE
 

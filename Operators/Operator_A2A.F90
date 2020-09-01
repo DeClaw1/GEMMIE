@@ -41,6 +41,10 @@ MODULE  A2A_OPERATOR_MODULE
         MODULE PROCEDURE LOAD_TENSOR_COMPONENT_A2A
     ENDINTERFACE
 
+    INTERFACE CALC_FFT_OF_TENSOR
+        MODULE PROCEDURE CALC_FFT_A2A
+    ENDINTERFACE
+
     PUBLIC :: OPERATOR_D2D_MATCH
     PUBLIC :: PREPARE_OPERATOR
     PUBLIC :: CALCULATE_A2A
@@ -49,6 +53,7 @@ MODULE  A2A_OPERATOR_MODULE
 
     PUBLIC ::  DUMP_TENSOR_COMPONENT, LOAD_TENSOR_COMPONENT
     PUBLIC ::  LOAD_WHOLE_A2A_TENSOR, DUMP_WHOLE_A2A_TENSOR
+    PUBLIC :: CALC_FFT_OF_TENSOR
 
     PUBLIC :: GATHER_TENSOR
 CONTAINS
@@ -98,7 +103,7 @@ CONTAINS
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         LOGICAL, INTENT(IN) :: OPT_COND
         REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
-
+        
         INTEGER:: Ir_s 
 
         ASSOCIATE(bkg=>A2A_OP%IE_OP%bkg, Anomaly=>A2A_OP%IE_OP%Domain,&
@@ -136,6 +141,11 @@ CONTAINS
             CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, N_sc_loc, A2A_OP%IE_OP%SERIES) 
             CALL GATHER_SERIES(A2A_OP%IE_OP)
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
+
+             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_LT, "LT.bin")
+             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_LP, "LP.bin")
+             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_LR, "LR.bin")
+             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_RR, "RR.bin")
 #ifdef dump_series
             CALL DUMP_SERIES_A2A_1(A2A_OP)
 #endif
@@ -146,12 +156,17 @@ CONTAINS
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
             CALL SET_QS_BY_LAT_CMPS(GR_TABLE)
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
-            IF (mpi%master) THEN
-                PRINT*, GR_TABLE%TABLE%L_MAP%counters
-                PRINT*, GR_TABLE%Q_NNodes
-            ENDIF
+            IE_OP%GR_TABLE%Q_NNodes(1)=MAX(A2A_OP%IE_OP%Ng_theta, A2A_OP%IE_OP%Ng_phi)
+
+            CALL SHOW_MAPPER_COUNTERS(IE_OP)
+
             CALL LOGGER("MAPPER FOR A2A HAS BEEN FINALIZED")
             CALL DUMP_SCALARS_A2A_1(A2A_OP)
+
+             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_LT, "LT.bin")
+             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_LP, "LP.bin")
+             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_LR, "LR.bin")
+             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_RR, "RR.bin")
 #ifdef dump_scalar
             CALL FINALIZE_GEMMIE()
             STOP
@@ -160,17 +175,11 @@ CONTAINS
             CALL  CHECK_MEM("SCALARS FOR A2A HAS BEEN DUMPED", A2A_OP%IE_OP%MPI)
 
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
-            CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE DONE",A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
             
 
-            CALL GATHER_TENSOR(A2A_OP)
+!            CALL GATHER_TENSOR(A2A_OP)
 
-
-#define calc_fft
-#ifdef calc_fft
-            CALL CALC_FFT_A2A(A2A_OP)
-            CALL  CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
-#endif
 
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -466,6 +475,7 @@ CONTAINS
             A2A_OP%sq_v_r(Ir2)*A2A_OP%sq_v_lat(It2)
         !        PRINT*, "NN", RES
         !        RES=RES**2
+        RES=R_ONE
     ENDFUNCTION
 
 
@@ -556,7 +566,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname, O_PRMS)
+    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A_OLD(A2A_OP, I_cmp,  fname, O_PRMS)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: I_cmp
         TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
@@ -574,7 +584,7 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A_2(A2A_OP, I_cmp,  fname, O_PRMS)
+    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname, O_PRMS)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: I_cmp
         CHARACTER(len=*), INTENT(IN):: fname
@@ -599,7 +609,7 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_TENSOR_COMPONENT_A2A_2(A2A_OP, I_cmp,  fname, dir)
+    SUBROUTINE LOAD_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname, dir)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         INTEGER, INTENT(IN) :: I_cmp
         CHARACTER(len=*), INTENT(IN):: fname
@@ -651,21 +661,16 @@ CONTAINS
             ENDIF
         ENDASSOCIATE
 
-        CALL LOAD_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_"//tag//".bin", dir)
-        CALL LOAD_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_"//tag//".bin", dir)
-        CALL LOAD_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_"//tag//".bin", dir)
+        CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_TT,  "G_THETA_THETA_"//tag//".bin", dir)
+        CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_TP,  "G_THETA_PHI_"//tag//".bin", dir)
+        CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_TR,  "G_THETA_R_"//tag//".bin", dir)
 
-        CALL LOAD_TENSOR_COMPONENT(A2A_OP, A2A_PP,  "G_PHI_PHI_"//tag//".bin", dir)
-        CALL LOAD_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_"//tag//".bin", dir)
-        CALL LOAD_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_"//tag//".bin", dir)
+        CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_PP,  "G_PHI_PHI_"//tag//".bin", dir)
+        CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_PR,  "G_PHI_R_"//tag//".bin", dir)
+        CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_RR,  "G_R_R_"//tag//".bin", dir)
 
         A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         CALL LOGGER("A2A TENSORS WITH TAG: "//tag//" were loaded from "//dir)
-        CALL GATHER_TENSOR(A2A_OP)
-#ifdef calc_fft
-        CALL CALC_FFT_A2A(A2A_OP)
-        CALL  CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
-#endif
     ENDSUBROUTINE
 
     SUBROUTINE DUMP_WHOLE_A2A_TENSOR(A2A_OP, tag, O_PRMS)
@@ -673,6 +678,7 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: tag
         TYPE (OUTPUT_PARAMS_TYPE),  INTENT(IN) :: O_PRMS
 
+        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
 
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_"//tag//".bin", O_PRMS)
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_"//tag//".bin", O_PRMS)
@@ -683,7 +689,8 @@ CONTAINS
         CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_"//tag//".bin", O_PRMS)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname, dir)
+
+    SUBROUTINE LOAD_TENSOR_COMPONENT_A2A_OLD(A2A_OP, I_cmp,  fname, dir)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         CHARACTER(len=*), INTENT(IN):: fname
         CHARACTER(len=*), INTENT(IN), OPTIONAL ::dir
@@ -698,6 +705,7 @@ CONTAINS
         LOGICAL :: symm_cmp
 
         CALL GET_PACKED_INDEX(I_cmp, J_cmp, symm_cmp)
+
         ASSOCIATE(mpi=>A2A_OP%IE_OP%mpi, IE_OP=>A2A_OP%IE_OP)
             Ndims_A2A=[IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  IE_OP%GRID_LAT%Nphi ]
@@ -865,7 +873,7 @@ CONTAINS
                 G_lin=>A2A_OP%G_lin)
             DO Iphi=Nphi_op(1), Nphi_op(2)
                 DO It1=1, IE_OP%GRID_LAT%Ntheta
-                    DO It2=1, It1
+                    DO It2=1,  IE_OP%GRID_LAT%Ntheta
                         DO Ir1=1, IE_OP%Domain%Nr
                             DO Ir2=1, IE_OP%Domain%Nr
                                 J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta

@@ -548,13 +548,11 @@ CONTAINS
         COMPLEX(DP) :: S_PHI_PHI((NR*(NR+1))/2,2)
         COMPLEX(DP) :: S_RR((NR*(NR+1))/2), S_TR(NR**2)
         REAL(DP) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
+        INTEGER :: I_nan
 
         Q_delta_sin2=R_ZERO
 
 
-        RES=C_ZERO
-        phi_s(1)=R_ZERO
-        phi_s(2)=dphi
         RES=C_ZERO
 
         S=C_ZERO
@@ -565,7 +563,10 @@ CONTAINS
         S_RR=C_ZERO
         S_TR=C_ZERO
 
+        phi_s(1)=R_ZERO
+        phi_s(2)=dphi
 
+#define check_for_nans
         CALL GET_GAUSS_WEIGHTS_NODES(&
             &R_ZERO,dphi,&
             &theta_r(1),theta_r(2), Phi, Theta, W_r)
@@ -584,6 +585,14 @@ CONTAINS
 
                     S_PHI_THETA2=S_PHI_THETA2+TMP_SYMM(:, 1:2)&
                         *SIN(THETA(I_phi, I_theta))*W_r(I_phi, I_theta)
+#ifdef check_for_nans
+                        I_nan=NANS_IN_ARRAY(S_PHI_THETA2(:,1))
+                        IF (I_nan >0) THEN
+                            PRINT*,"S_PHI_THETA2",  Itheta_rs, SIN(THETA(I_phi, I_theta)), W_r(I_phi, I_theta), I_phi, I_theta, &
+                                TMP_SYMM(:,1), Phi(I_phi, I_theta), Theta(I_phi, I_theta)
+
+                        ENDIF
+#endif
 
                     S_TR=S_TR+TMP_NSYM(:, 1)*SIN(Theta(I_phi, I_theta))*W_r(I_phi, I_theta)
 
@@ -596,7 +605,6 @@ CONTAINS
         CALL  GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, GR_TABLE, dphi, 0, theta_s,theta_r,&
             &Ng_phi, Ng_theta,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
-
         
         NN=(NR*(NR+1))/2
         RES(1:NN)=S_PHI_THETA2(:, 1)+S_PHI_2(:, 1)+S_PHI_PHI(:, 1)+S_THETA_THETA(:, 2)
@@ -630,6 +638,8 @@ CONTAINS
         INTEGER  :: POLE_NS
         COMPLEX(DP) :: TMP_SYMM(GR_TABLE%TF(1)%Nrr, 2)
 
+        INTEGER :: I_nan
+
         POLE_NS=-1
 
         phi_s(1)=Nphi*dphi
@@ -646,49 +656,65 @@ CONTAINS
         Theta=WN_theta%Thetas_s(1:Ng_theta, Itheta_r)
         WT=WN_theta%Ws(1:Ng_theta, Itheta_r)
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF)
-        CALL START_TIMER(TC2)
-      !  CALL INTEGRATE_ALONG_THETA_THETA_FUNCTION(GR_TABLE,&
-       CALL INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF, TABLE,&
-            & phi_s, phi_r, theta_s, theta_r, Ng_theta,&
-            WN_theta,  Q_delta_sin2, &
-            Itheta_s, Itheta_r, S_THETA_THETA)
-!        PRINT*, Itheta_s, Itheta_r, Nphi,  S_THETA_THETA
-        IF (ABS(Itheta_s-Itheta_r)==1) THEN
-    !        PRINT*, Itheta_s, Nphi, S_THETA_THETA(1,1),  Ng_theta , "%KVA"
-        ENDIF 
-        CALL STOP_TIMER(TC2)
-        POLE_NS=-1
-#ifndef only_tt
-        IF (WN_theta%G_Sin_Theta_s(Itheta_s-1) <HL_CORR) POLE_NS=0
-        IF (WN_theta%G_Sin_Theta_s(Itheta_s) <HL_CORR) POLE_NS=1
-        IF (Nphi==0) THEN 
-            CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                & phi_r, theta_s, theta_r, Ng_phi, S_PHI_PHI)
-        ELSE
-            CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
-                & phi_r, theta_s, theta_r, Ng_phi, S_PHI_PHI, phi_s)
-        ENDIF
-
-        S_PHI_2=C_ZERO
-        IF ( POLE_NS == - 1) THEN 
-            DO I1=1, Ng_theta
-
-                CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
-                    & phi_r, theta_s, Theta(I1), Ng_phi, TMP_SYMM(:,1:2), phi_s)
-                S_PHI_2=S_PHI_2-TMP_SYMM(:,1:2)*WN_theta%Q_Cos_Theta_s(I1, Itheta_r)*WT(I1)
-
-            ENDDO
-        ELSE
-            DO I1=1, Ng_theta
-
-                CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
-                    & phi_r, theta_s, Theta(I1),POLE_NS,  Ng_phi, TMP_SYMM(:,1:2), phi_s)
-                S_PHI_2=S_PHI_2-TMP_SYMM(:,1:2)*WN_theta%Q_Cos_Theta_s(I1, Itheta_r)*WT(I1)
-
-            ENDDO
-        ENDIF
+            CALL START_TIMER(TC2)
+            !  CALL INTEGRATE_ALONG_THETA_THETA_FUNCTION(GR_TABLE,&
+            CALL INTEGRATE_ALONG_THETA_THETA_FUNCTION(TF, TABLE,&
+                & phi_s, phi_r, theta_s, theta_r, Ng_theta,&
+                WN_theta,  Q_delta_sin2, &
+                Itheta_s, Itheta_r, S_THETA_THETA)
+            CALL STOP_TIMER(TC2)
+#ifdef check_for_nans
+            I_nan=NANS_IN_ARRAY(S_THETA_THETA(:,2))
+            IF (I_nan >0) THEN
+                PRINT*, "S_THETA_THETA", theta_s, theta_r, Ng_theta, S_THETA_THETA
+                !STOP 24
+            ENDIF
 #endif
-    ENDASSOCIATE
+
+            POLE_NS=-1
+            
+            IF (WN_theta%G_Sin_Theta_s(Itheta_s-1) <HL_CORR) POLE_NS=0
+            IF (WN_theta%G_Sin_Theta_s(Itheta_s) <HL_CORR) POLE_NS=1
+            IF (Nphi==0) THEN 
+                CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
+                    & phi_r, theta_s, theta_r, Ng_phi, S_PHI_PHI)
+            ELSE
+                CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION(TF(1:2),TABLE,&
+                    & phi_r, theta_s, theta_r, Ng_phi, S_PHI_PHI, phi_s)
+            ENDIF
+#ifdef check_for_nans
+            I_nan=NANS_IN_ARRAY(S_PHI_PHI(:,1))
+            IF (I_nan >0) THEN
+                PRINT*, "S_PHI_PHI", phi_r, theta_s, theta_r, Ng_phi, S_PHI_PHI
+            ENDIF
+#endif
+
+            S_PHI_2=C_ZERO
+            IF ( POLE_NS == - 1) THEN 
+                DO I1=1, Ng_theta
+
+                    CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(TF(1:2),TABLE,&
+                        & phi_r, theta_s, Theta(I1), Ng_phi, TMP_SYMM(:,1:2), phi_s)
+                    S_PHI_2=S_PHI_2-TMP_SYMM(:,1:2)*WN_theta%Q_Cos_Theta_s(I1, Itheta_r)*WT(I1)
+#ifdef check_for_nans
+                    I_nan=NANS_IN_ARRAY(S_PHI_2(:,1))
+                    IF (I_nan >0) THEN
+                        PRINT*, "S_PHI_2", phi_r, theta_s, theta_r, Ng_phi, S_PHI_2,&
+                        TMP_SYMM(:,1), WN_theta%Q_Cos_Theta_s(I1, Itheta_r), WT(I1), I1
+                    ENDIF
+#endif
+
+                ENDDO
+            ELSE
+                DO I1=1, Ng_theta
+
+                    CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(TF(1:2),TABLE,&
+                        & phi_r, theta_s, Theta(I1),POLE_NS,  Ng_phi, TMP_SYMM(:,1:2), phi_s)
+                    S_PHI_2=S_PHI_2-TMP_SYMM(:,1:2)*WN_theta%Q_Cos_Theta_s(I1, Itheta_r)*WT(I1)
+
+                ENDDO
+            ENDIF
+        ENDASSOCIATE
 
 
     ENDSUBROUTINE

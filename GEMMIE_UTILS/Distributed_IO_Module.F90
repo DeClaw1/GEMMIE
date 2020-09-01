@@ -64,7 +64,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: MPIERR, FH, STATUS(MPI_STATUS_SIZE)
         INTEGER(C_INT32_T) :: N, Ndims32(SIZE(Ndims))
-        INTEGER :: L_32, MPI_INTEGER_32
+        INTEGER :: L_32, MPI_INTEGER_32, L_dim
         CALL MPI_SIZEOF(N, L_32, MPIERR)
         CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
         CALL MPI_TYPE_MATCH_SIZE(MPI_TYPECLASS_INTEGER, L_32, MPI_INTEGER_32, MPIERR)
@@ -74,9 +74,13 @@ CONTAINS
             MPI_INFO_NULL, FH, MPIERR)
 
         CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+
+        L_dim=Ndims(SIZE(Ndims))
+        CALL GET_SUM(L_dim, mpi%comm)
         IF (mpi%me==0) THEN
             N=SIZE(Ndims)
             Ndims32=Ndims
+            Ndims32(N)=L_dim
 
             CALL MPI_FILE_WRITE_SHARED( FH, N, 1, MPI_INTEGER_32, status, MPIERR)
             CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)

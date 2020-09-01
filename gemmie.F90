@@ -122,7 +122,7 @@ PROGRAM GEMMIE
 !#define test_S2O
 !#define test_A2A
 
-!#define use_S2O
+#define use_S2O
 #define use_A2A
 !#define only_tensor
 
@@ -139,6 +139,8 @@ PROGRAM GEMMIE
 
         CALL DUMP_WHOLE_S2O_TENSOR(S2O_OP,"", OUT_PRMS(I))
 
+        CALL CALC_FFT_OF_TENSOR(S2O_OP)
+        CALL  CHECK_MEM("S2O TENSOR HAS BEEN DONE", S2O_OP%IE_OP%MPI)
 #if defined(only_tensor) && !defined(use_A2A)
 
     CALL LOGGER("MAALI")    
@@ -155,14 +157,21 @@ PROGRAM GEMMIE
 #endif
 
         CALL CALCULATE_A2A(SRC_PRMS(I)%freq, A2A_OP, cpt%use_opt_cond, siga)
+
         IF ( cpt%load_a2a_tensors) THEN 
             CALL LOAD_WHOLE_A2A_TENSOR(A2A_OP,cpt%tensors_tag,&
                 cpt%tensors_path)
+        ELSE
+            CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"N_1", OUT_PRMS(I))
         ENDIF
 
+#define calc_fft
+#ifdef calc_fft
+            CALL CALC_FFT_OF_TENSOR(A2A_OP)
+            CALL  CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+#endif
 
-        CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"N_1", OUT_PRMS(I))
-
+        CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", S2O_OP%IE_OP%MPI)
 #endif
 
 #ifdef only_tensor

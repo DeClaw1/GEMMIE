@@ -126,9 +126,12 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     PUBLIC :: PREPARE_SPECTRAL_OPERATOR
     PUBLIC :: GATHER_SERIES
     PUBLIC :: DEALLOCATE_SERIES, DEALLOCATE_SCALARS
+
+    PUBLIC :: SHOW_MAPPER_COUNTERS
     PUBLIC :: FFT_CURRENTS_FORWARD, FFT_CURRENTS_BACKWARD
 
-    PUBLIC :: ZERIFY_SCALAR
+    PUBLIC :: ZERIFY_SCALAR, DUMP_TF_FOR_EACH_PROCESS, &
+DUMP_SERIES_FOR_EACH_PROCESS
 CONTAINS
     SUBROUTINE PREPARE_INTEGRAL_OPERATOR(bkg, domain, cpt,  comm, IE_OP, thetas_obs)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
@@ -251,6 +254,44 @@ CONTAINS
             IE_OP%Period=T
             IE_OP%rad_op = CREATE_RADIAL_DOMAIN(Domain, bkg, mpi,  Nterms)
         ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE SHOW_MAPPER_COUNTERS(IE_OP)
+        TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
+        INTEGER :: counters(SIZE(IE_OP%GR_TABLE%Q_SWITCHES))
+        counters=IE_OP%GR_TABLE%TABLE%L_MAP%counters
+        CALL GET_ARRAY_SUM(counters, IE_OP%mpi%comm)
+        CALL PRINTF_LOG("Number of gauss nodes: ", IE_OP%GR_TABLE%Q_NNodes)
+        CALL PRINTF_LOG("Number of integrals:   ", counters)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE DUMP_TF_FOR_EACH_PROCESS(IE_OP, I_cmp, fname)
+        USE IO_UTILITIES
+        TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        CHARACTER (len=*) , INTENT(IN) :: fname
+        CHARACTER (len=4) :: me_str
+        WRITE(me_str, '(I4)') IE_OP%mpi%me
+        me_str=ADJUSTL(me_str)
+        CALL DUMP_ARRAY_COMPLEX(SHAPE(IE_OP%GR_TABLE%TF(I_cmp)%F_func_der), &
+            IE_OP%GR_TABLE%TF(I_cmp)%F_func_der, & 
+            "Proc_"//trim(me_str)//"_TF_"//fname)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, I_cmp, fname)
+        USE IO_UTILITIES
+        TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
+        INTEGER, INTENT(IN) :: I_cmp
+        CHARACTER (len=*) , INTENT(IN) :: fname
+        CHARACTER (len=4) :: me_str
+        WRITE(me_str, '(I4)') IE_OP%mpi%me
+        me_str=ADJUSTL(me_str)
+        CALL DUMP_ARRAY_COMPLEX(SHAPE(IE_OP%SERIES(I_cmp)%S), &
+            IE_OP%SERIES(I_cmp)%S, & 
+            "Proc_"//trim(me_str)//"_SERIES_"//fname)
+
     ENDSUBROUTINE
 
     SUBROUTINE FFT_CURRENTS_FORWARD(IE_OP, j_in, j_out)
