@@ -322,11 +322,23 @@ CONTAINS
                 TYPE IS (INTEGER(C_INT64_T))
                     WRITE (message,CALC_NUM_FMT) msg, val
                 TYPE IS (REAL(PREC_SINGLE))
-                    WRITE (message, CALC_REAL_FMT) msg, val
+                    IF (ABS(val) > 1d-4 ) THEN
+                        WRITE (message, CALC_REAL_FMT) msg, val
+                    ELSE
+                        WRITE (message, '(A, ES10.2E2)') msg, val
+                    ENDIF
                 TYPE IS (REAL(PREC_DOUBLE))
-                    WRITE (message, CALC_REAL_FMT) msg, val
+                    IF (ABS(val) > 1d-4 ) THEN
+                        WRITE (message, CALC_REAL_FMT) msg, val
+                    ELSE
+                        WRITE (message, '(A, ES10.2E3)') msg, val
+                    ENDIF
                 TYPE IS (REAL(PREC_QUAD))
-                    WRITE (message, CALC_REAL_FMT) msg, val
+                    IF (ABS(val) > 1d-4 ) THEN
+                        WRITE (message, CALC_REAL_FMT) msg, val
+                    ELSE
+                        WRITE (message, '(A, ES10.2E3)') msg, val
+                    ENDIF
                 TYPE IS (COMPLEX(DP))
                     WRITE (message, CALC_COMPLEX_FMT) msg//" (", REAL(val, KIND=DP), "," , AIMAG(val), ")"
                 TYPE IS (LOGICAL)

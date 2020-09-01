@@ -145,8 +145,11 @@ CONTAINS
                                 a(:,It2, It1), FT(K))
 #ifdef check_for_nans
                             I_nan=NANS_IN_ARRAY(F(:, :, It2, It1, K))
-                            IF (I_nan >0) THEN
-                                PRINT*, It1, It2, minval(II(:,It2, It1)), minval(a(:, It2, It1))
+                            IF (I_nan >0 .OR. minval(II(:,It2, It1))<1 )THEN
+                                PRINT*, "II", It1, It2, minval(II(:,It2, It1)), minval(a(:, It2, It1)), I_nan
+                                IF (I_nan <0) I_nan=MINLOC(II(:,It2, It1),1)
+                                PRINT*, a(I_nan, It2, It1),   PhiNs(I_nan,Ip),PhiNr(I_nan,Ip), Ip, theta_s(It1)
+                                STOP 25
                             ENDIF
 #endif
                             IF (K==1) THEN
@@ -428,7 +431,7 @@ CONTAINS
         REAL(DP)::a(Ktheta),c(Ktheta,4)
         COMPLEX(DP)::F(Ktheta, FT(IE_LR)%Nrr)
 
-        INTEGER :: Iphi_s, II(Ktheta), I
+        INTEGER :: Iphi_s, II(Ktheta), I, Imin
 
         res_r_symm=C_ZERO
         res_r_nsym=C_ZERO
@@ -446,6 +449,11 @@ CONTAINS
             a=GET_ANGLE_SIN_HALF(theta_r,Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))
 
             II=GET_INTERVAL(a,TABLE)
+            IF (MINVAL(II) <1) THEN
+                Imin=MINLOC(II,1)
+                PRINT*, theta_r, phi_r,  Theta(Imin, Iphi_s), Phi(Imin, Iphi_s), a(Imin), II(Imin)
+                STOP 26
+            ENDIF
 
             c(:,1)=-GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,&
                 Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))*R_TWO*COS(Theta(:,Iphi_s))
@@ -2356,11 +2364,6 @@ CONTAINS
 
 
 
-    ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF(theta1,theta2,phi1,phi2) RESULT(RES)
-        REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
-        REAL(DP)::RES
-        RES=SQRT(SIN((theta1-theta2)/2.0_DP)**2+SIN(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2)
-    ENDFUNCTION
 
     ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta1,theta2,phi1,phi2) RESULT(RES)
         REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2

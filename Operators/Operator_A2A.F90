@@ -97,7 +97,7 @@ CONTAINS
         CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
-    !#define dump_scalar
+!#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -110,10 +110,11 @@ CONTAINS
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
                 SERIES=>A2A_OP%IE_OP%SERIES, N_sc_loc=>A2A_OP%IE_OP%Nterms_loc)
+#ifndef dump_scalar
             IF (PRESENT(siga) .AND. OPT_COND) THEN
                 CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
             ENDIF
-
+#endif
 
             CALL SET_MODEL_RADIUS(bkg)
 
@@ -122,12 +123,14 @@ CONTAINS
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
+#ifndef dump_scalar
             IF (PRESENT(siga)) THEN
                 CALL SET_ANOMALOUS_CONDUCTIVITY(siga, A2A_OP)
             ELSEIF (ALLOCATED(A2A_OP%siga)) THEN
                 DEALLOCATE(A2A_OP%siga)
             ENDIF
 
+#endif
             DO Ir_s=1, Anomaly%Nr
                 A2A_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
                 A2A_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer))
@@ -142,10 +145,6 @@ CONTAINS
             CALL GATHER_SERIES(A2A_OP%IE_OP)
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 
-             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_LT, "LT.bin")
-             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_LP, "LP.bin")
-             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_LR, "LR.bin")
-             CALL DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, IE_RR, "RR.bin")
 #ifdef dump_series
             CALL DUMP_SERIES_A2A_1(A2A_OP)
 #endif
@@ -163,10 +162,6 @@ CONTAINS
             CALL LOGGER("MAPPER FOR A2A HAS BEEN FINALIZED")
             CALL DUMP_SCALARS_A2A_1(A2A_OP)
 
-             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_LT, "LT.bin")
-             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_LP, "LP.bin")
-             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_LR, "LR.bin")
-             CALL DUMP_TF_FOR_EACH_PROCESS(IE_OP, IE_RR, "RR.bin")
 #ifdef dump_scalar
             CALL FINALIZE_GEMMIE()
             STOP

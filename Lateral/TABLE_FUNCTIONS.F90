@@ -90,7 +90,7 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC ::CALCULATE_DERIV_12_BY_TABLE
     PUBLIC :: INTEGRATE_SPLINE_WRT_ANGLE
     PUBLIC :: MAP_TO_SCALARS_GRID, MAP_FROM_SCALARS_GRID
-
+    PUBLIC :: GET_ANGLE_SIN_HALF
 
     PUBLIC :: DUMP_SCALAR
     PUBLIC :: GET_INTERVAL
@@ -105,19 +105,21 @@ MODULE  TABLE_FUNCTIONS
 !#define use_pow1
 #endif
 
+#define check_dist
+
 CONTAINS
 
-    FUNCTION PREPARE_GREENS_SCALARS_TABLES(GRID, s, N, mpi) RESULT(GR_TABLE)
+    FUNCTION PREPARE_GREENS_SCALARS_TABLES(GRID, s, N, Ng_theta, Ng_phi, mpi) RESULT(GR_TABLE)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP),INTENT(IN)::s
-        INTEGER, INTENT(IN) :: N
+        INTEGER, INTENT(IN) :: N, Ng_phi, Ng_theta
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
         INTEGER:: Ngrad
         REAL(DP) :: d_cell
 
 
-        CALL CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, GR_TABLE%TABLE)
+        CALL CREATE_TABLE_STRUCTURE(GRID,s, N, Ng_theta, Ng_phi,  mpi, GR_TABLE%TABLE)
 
         d_cell=SQRT(GRID%dphi**2+MAXVAL(GRID%Dtheta)**2)
         GR_TABLE%grad_start=GR_TABLE%TABLE%min_pol_dist
@@ -128,10 +130,10 @@ CONTAINS
 
     ENDFUNCTION
 
-    SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, mpi, TABLE)
+    SUBROUTINE CREATE_TABLE_STRUCTURE(GRID,s, N, Ng_theta, Ng_phi, mpi, TABLE)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
         REAL(DP), INTENT(IN)::s
-        INTEGER,  INTENT(IN) :: N 
+        INTEGER,  INTENT(IN) :: N, Ng_phi, Ng_theta 
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
         REAL(DP) :: tmp 
@@ -140,8 +142,9 @@ CONTAINS
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
         ALLOCATE(TABLE%MAPPER(GRID%Ntheta,GRID%Ntheta,GRID%Nphi))
 
-        TABLE%min_y0=GET_FIRST_NODE(s, GRID%dphi, MINVAL(GRID%Dtheta)) 
+        TABLE%min_y0=GET_FIRST_NODE(s, GRID, Ng_theta, Ng_phi) 
 
+        CALL PRINTF_LOG("Min angle dist: ", TABLE%min_y0)
         TABLE%g=GEOM_STEP
         !TABLE%g(2)=(GEOM_STEP)
 
@@ -1401,11 +1404,47 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    FUNCTION GET_FIRST_NODE(s, dtheta, dphi) RESULT(RES)
-        REAL(DP),INTENT(IN)::s,dtheta,dphi
-        REAL(DP)::RES
-        RES=1e-10_DP*MIN(dtheta/DEG2RAD(R_ONE),&
-            &dphi/DEG2RAD(R_ONE),s/1.5696e-4_DP)
+    FUNCTION GET_FIRST_NODE(s, GRID, Ng_theta, Ng_phi) RESULT(RES)
+        USE INTEGRATION_TRICKS
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
+        REAL(DP), INTENT(IN)::s
+        INTEGER,  INTENT(IN) ::  Ng_phi, Ng_theta 
+        REAL(DP) :: RES
+        REAL(DP), DIMENSION(Ng_phi, Ng_theta) :: Phi, Theta, W_r
+        REAL(DP), DIMENSION(Ng_theta, Ng_phi) :: Phi2, Theta2, W_r2
+        INTEGER  :: I,  Ir, Jr, II(3)
+        INTEGER :: I2, J2
+        REAL(DP) :: theta_r, phi_r
+        REAL(DP), PARAMETER :: s_scale=100.0_DP
+        REAL(DP), PARAMETER :: a_scale=0.9999_DP
+        RES=R_ONE
+
+        II(1)=0
+        II(2)=MINLOC(GRID%Dtheta,1)-1
+        II(3)=GRID%Ntheta-1
+
+        DO I=1,3
+            CALL GET_GAUSS_WEIGHTS_NODES(&
+                &R_ZERO, GRID%dphi,&
+                &GRID%thetas(II(I)), GRID%thetas(II(I)+1), Phi, Theta, W_r)
+            DO Ir=1, Ng_theta
+                DO Jr=1, Ng_phi
+                    theta_r=Theta(Jr, Ir)
+                    phi_r=Phi(Jr, Ir)
+                    CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r, phi_r,SIN(theta_r),&
+                        GRID%thetas(II(I)), GRID%thetas(II(I)+1),&
+                        R_ZERO, GRID%Dphi, Ng_phi/2, Ng_theta/2,Theta2, Phi2, W_r2)
+                    DO I2=1, Ng_phi
+                        DO J2=1, Ng_theta
+                            RES=MIN(RES, GET_ANGLE_SIN_HALF(theta_r, Theta2(J2, I2),&
+                                phi_r, Phi2(J2, I2)))
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+
+        ENDDO
+        RES=MIN(RES*a_scale, s/s_scale)
     ENDFUNCTION
 
 
@@ -1436,7 +1475,11 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+#ifndef check_dist
     PURE FUNCTION GET_SINGLE_INTERVAL(x,TABLE) RESULT(RES)
+#else
+    FUNCTION GET_SINGLE_INTERVAL(x,TABLE) RESULT(RES)
+#endif
         REAL(DP),INTENT(IN)::x
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER::RES
@@ -1447,7 +1490,11 @@ CONTAINS
         RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,TABLE%g, TABLE%lg)
     ENDFUNCTION
 
+#ifndef check_dist
     PURE FUNCTION GET_MANY_INTERVALS(x,TABLE) RESULT(RES)
+#else
+    FUNCTION GET_MANY_INTERVALS(x,TABLE) RESULT(RES)
+#endif
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER::RES(SIZE(x))
@@ -1469,21 +1516,41 @@ CONTAINS
 #endif
     ENDFUNCTION
 
+#ifndef check_dist
     PURE FUNCTION GET_POSITION_LOG_DIST_SINGLE(x, x0,  q, log_q) RESULT(RES)
+#else
+     FUNCTION GET_POSITION_LOG_DIST_SINGLE(x, x0,  q, log_q) RESULT(RES)
+#endif
         REAL(DP), INTENT(IN):: x, x0,  q, log_q 
         INTEGER:: RES
         REAL(DP):: a
         a = x/x0
         RES = FLOOR((LOG(a)/log_q))+1
+#ifdef check_dist
+        IF (RES<1) THEN
+            PRINT*, x, x0, RES 
+            STOP 24
+        ENDIF
+#endif
     ENDFUNCTION
 
+#ifndef check_dist
     PURE FUNCTION GET_POSITION_LOG_DIST_MANY(x, x0,  q, log_q) RESULT(RES)
+#else
+    FUNCTION GET_POSITION_LOG_DIST_MANY(x, x0,  q, log_q) RESULT(RES)
+#endif
         REAL(DP), INTENT(IN):: x(:), x0,  q, log_q 
         INTEGER:: RES(SIZE(x))
         REAL(DP):: a(SIZE(x))
         !a = x*(q-R_ONE)/x0+R_ONE
         a = x/x0
         RES = FLOOR((LOG(a)/log_q))+1
+#ifdef check_dist
+        IF (ANY(RES<1)) THEN
+            PRINT*, x, x0, RES 
+            STOP 24
+        ENDIF
+#endif
     ENDFUNCTION
 
     PURE FUNCTION MAP_TO_SCALARS_GRID(x, TABLE) RESULT(RES)
@@ -1502,5 +1569,11 @@ CONTAINS
         REAL(DP) :: RES
         RES=EXP(x*TABLE%lg)*TABLE%min_y0
 
+    ENDFUNCTION
+
+    ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF(theta1,theta2,phi1,phi2) RESULT(RES)
+        REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
+        REAL(DP)::RES
+        RES=SQRT(SIN((theta1-theta2)/2.0_DP)**2+SIN(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2)
     ENDFUNCTION
 ENDMODULE

@@ -13,6 +13,7 @@ MODULE Distributed_IO_Module
 #endif
 #else
     USE IO_UTILITIES
+    USE LOAD_INPUT_MODULE
     IMPLICIT NONE
 #endif
 

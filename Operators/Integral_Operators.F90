@@ -215,13 +215,15 @@ CONTAINS
         CALL  CHECK_MEM("PREPARATIONS ARE DONE", IE_OP%mpi)
     ENDSUBROUTINE
 
+
+
     SUBROUTINE PREPARE_TABLES_FOR_GREENS_SCALARS(IE_OP)
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         REAL(DP) :: s
         ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
             s=MINVAL(R_ONE-IE_OP%Domain%r(0:Nr-1)/Domain%r(1:Nr))
             IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s, IE_OP%Nterms,&
-                & IE_OP%mpi)
+               IE_OP%Ng_theta, IE_OP%Ng_phi, IE_OP%mpi)
 
             IE_OP%GR_TABLE%TENSOR_TYPE=IE_OP%TENSOR_TYPE
             CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)

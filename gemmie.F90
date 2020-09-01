@@ -122,7 +122,7 @@ PROGRAM GEMMIE
 !#define test_S2O
 !#define test_A2A
 
-#define use_S2O
+!#define use_S2O
 #define use_A2A
 !#define only_tensor
 
@@ -171,8 +171,8 @@ PROGRAM GEMMIE
             CALL  CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
 #endif
 
-        CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"F_1", OUT_PRMS(I))
-        CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", S2O_OP%IE_OP%MPI)
+        !CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"F_1", OUT_PRMS(I))
+        CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
 #endif
 
 #ifdef only_tensor
