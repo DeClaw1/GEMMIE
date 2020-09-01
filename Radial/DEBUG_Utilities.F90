@@ -6,6 +6,16 @@ MODULE  DEBUG_UTILITIES
         MODULE PROCEDURE PRINT_COMPLEX_MAXIMA2
     ENDINTERFACE
 
+    INTERFACE NANS_IN_ARRAY
+        MODULE PROCEDURE NANS_IN_ARRAY_1D
+        MODULE PROCEDURE NANS_IN_ARRAY_2D
+        MODULE PROCEDURE NANS_IN_ARRAY_3D
+
+        MODULE PROCEDURE NANS_IN_ARRAY_1D_REAL
+        MODULE PROCEDURE NANS_IN_ARRAY_2D_REAL
+        MODULE PROCEDURE NANS_IN_ARRAY_3D_REAL
+    ENDINTERFACE
+
 CONTAINS
     SUBROUTINE PRINT_COMPLEX_MAXIMA1(z)
         COMPLEX(DP)::z
@@ -59,13 +69,63 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    FUNCTION NANS_IN_ARRAY(A) RESULT(I_pos)
-        COMPLEX(DP), INTENT(IN) :: A(1:)
+    FUNCTION NANS_IN_ARRAY_1D(A) RESULT(I_pos)
+        COMPLEX(DP), INTENT(IN) :: A(:)
+        INTEGER :: I_pos
+        I_pos=NANS_IN_ARRAY_N(SIZE(A), A)
+    ENDFUNCTION
+
+    FUNCTION NANS_IN_ARRAY_2D(A) RESULT(I_pos)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        INTEGER :: I_pos
+        I_pos=NANS_IN_ARRAY_N(SIZE(A), A)
+    ENDFUNCTION
+
+    FUNCTION NANS_IN_ARRAY_3D(A) RESULT(I_pos)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:)
+        INTEGER :: I_pos
+        I_pos=NANS_IN_ARRAY_N(SIZE(A), A)
+    ENDFUNCTION
+
+    FUNCTION NANS_IN_ARRAY_N(N, A) RESULT(I_pos)
+        INTEGER, INTENT(IN) :: N
+        COMPLEX(DP), INTENT(IN) :: A(N)
         INTEGER :: I_pos
         INTEGER :: I
         I_pos=-1
-        DO I=1, SIZE(A)
+        DO I=1, N
             IF (ISNAN(REAL(A(I))) .OR. ISNAN(AIMAG(A(I)))) THEN
+                I_pos=I
+                RETURN
+            ENDIF
+        ENDDO
+    ENDFUNCTION
+
+    FUNCTION NANS_IN_ARRAY_1D_REAL(A) RESULT(I_pos)
+        REAL(DP), INTENT(IN) :: A(:)
+        INTEGER :: I_pos
+        I_pos=NANS_IN_ARRAY_REAL_N(SIZE(A), A)
+    ENDFUNCTION
+
+    FUNCTION NANS_IN_ARRAY_2D_REAL(A) RESULT(I_pos)
+        REAL(DP), INTENT(IN) :: A(:,:)
+        INTEGER :: I_pos
+        I_pos=NANS_IN_ARRAY_REAL_N(SIZE(A), A)
+    ENDFUNCTION
+
+    FUNCTION NANS_IN_ARRAY_3D_REAL(A) RESULT(I_pos)
+        REAL(DP), INTENT(IN) :: A(:,:,:)
+        INTEGER :: I_pos
+        I_pos=NANS_IN_ARRAY_REAL_N(SIZE(A), A)
+    ENDFUNCTION
+    FUNCTION NANS_IN_ARRAY_REAL_N(N, A) RESULT(I_pos)
+        INTEGER, INTENT(IN) :: N
+        REAL(DP), INTENT(IN) :: A(N)
+        INTEGER :: I_pos
+        INTEGER :: I
+        I_pos=-1
+        DO I=1, N
+            IF (ISNAN(A(I)))THEN
                 I_pos=I
                 RETURN
             ENDIF

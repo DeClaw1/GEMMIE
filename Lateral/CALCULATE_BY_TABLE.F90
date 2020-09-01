@@ -57,8 +57,10 @@ MODULE  CALCULATE_BY_TABLE
     PUBLIC ::INTEGRATE_DOUBLE_EJ2
 
 CONTAINS
+#define  check_for_nans
     SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
             &theta_s, theta_r, Kphi,  res_r_symm, phi_r) 
+        USE DEBUG_UTILITIES
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP), INTENT(IN)::phi_s(2), theta_s(0:1), theta_r(0:1)
@@ -75,6 +77,7 @@ CONTAINS
         INTEGER :: II(Kphi,0:1,0:1)
         INTEGER :: It1, It2, K, Ip, I
         REAL(DP) ::phi_tmp(2), ALPHA(0:1,0:1), tmp
+        INTEGER :: I_nan
 
         res_r_symm=C_ZERO
 
@@ -89,12 +92,33 @@ CONTAINS
             phi_tmp=phi_r
         ENDIF
 
+#ifdef check_for_nans
+            I_nan=NANS_IN_ARRAY(PhiNs)
+            IF (I_nan >0) THEN
+                PRINT*, "PhiNs", I_nan
+            ENDIF
+            I_nan=NANS_IN_ARRAY(PhiNr)
+            IF (I_nan >0) THEN
+                PRINT*, "PhiNr", I_nan 
+            ENDIF
+            I_nan=NANS_IN_ARRAY(W)
+            IF (I_nan >0) THEN
+                PRINT*, "W", I_nan
+            ENDIF
+#endif
 
         DO Ip=1, Kphi
             DO It1=0,1
                 DO It2=0,1
                     a(:,It2,It1)=GET_ANGLE_SIN_HALF(theta_s(It2),theta_r(It1),&
                         PhiNs(:,Ip),PhiNr(:,Ip))
+#ifdef check_for_nans
+                    I_nan=NANS_IN_ARRAY(a(:, It2, It1))
+                    IF (I_nan >0) THEN
+                        PRINT*, "a", It1, It2, Ip, I_nan, theta_s(It2),theta_r(It1),&
+                        PhiNs(I_nan,Ip), PhiNr(I_nan,Ip)
+                    ENDIF
+#endif
                     IF ( .NOT. (NEAR_POLE(theta_s(It2)) .AND. NEAR_POLE(theta_r(It1))) ) THEN
                         II(:,It2,It1)=GET_INTERVAL(a(:,It2,It1),TABLE)
                         min_x(2)=MIN(min_x(2), MINVAL(a(:,It2,It1)))
@@ -124,6 +148,14 @@ CONTAINS
                                     F(:, I, It2, It1, K)=&
                                         F(:, I, It2, It1, K)+FT(1)%CORR_MULT(1, I)*&
                                         &LOG_CORR_SIN(PhiNs(:, Ip), PhiNr(:, Ip), ALPHA(It2, It1))
+#ifdef check_for_nans
+                                    I_nan=NANS_IN_ARRAY(F(:, I, It2, It1, 1))
+                                    IF (I_nan >0) THEN
+                                        PRINT*, "F", I, It1, It2, Ip, I_nan, &
+                                            PhiNs(:, Ip), PhiNr(:, Ip), ALPHA(It2, It1), &
+                                            FT(1)%CORR_MULT(1, I)
+                                    ENDIF
+#endif
                                 ENDDO
                             ENDIF
                         ELSE
@@ -143,6 +175,13 @@ CONTAINS
                     -F(:, :,0,1,K)*SIN(theta_s(0))*SIN(theta_r(1))
                 DO I=1, FT(K)%Nrr
                     res_r_symm(I, K)=SUM(F0(:,I)*W(:, Ip))+res_r_symm(I, K)
+#ifdef check_for_nans
+                    I_nan=NANS_IN_ARRAY(res_r_symm)
+                    IF (I_nan >0) THEN
+                        PRINT*, "RES_R_SYMM", I_nan, I, K, Ip
+                    ENDIF
+
+#endif
                 ENDDO
 
             ENDDO
@@ -155,6 +194,12 @@ CONTAINS
                 phi_tmp(1), phi_tmp(2),ALPHA(0,0))&
                 *SIN(theta_s(0))*SIN(theta_r(0))
             res_r_symm(:,1)=res_r_symm(:,1)-FT(1)%CORR_MULT(1, :)*tmp
+#ifdef check_for_nans
+                    I_nan=NANS_IN_ARRAY(res_r_symm)
+                    IF (I_nan >0) THEN
+                        PRINT*, "RES_R_SYMM 0 0",  tmp
+                    ENDIF
+#endif
         ENDIF
         IF (ALPHA(1,1)> -1 ) THEN 
             tmp=INTEGRATE_LOG_CORR_SIN(&
@@ -163,6 +208,12 @@ CONTAINS
                 *SIN(theta_s(1))*SIN(theta_r(1))
 
             res_r_symm(:,1)=res_r_symm(:,1)-FT(1)%CORR_MULT(1, :)*tmp
+#ifdef check_for_nans
+                    I_nan=NANS_IN_ARRAY(res_r_symm)
+                    IF (I_nan >0) THEN
+                        PRINT*, "RES_R_SYMM 1 1",  tmp
+                    ENDIF
+#endif
         ENDIF
 
         IF (ALPHA(1,0)> -1 ) THEN 
@@ -172,6 +223,12 @@ CONTAINS
                 *SIN(theta_s(1))*SIN(theta_r(0))
 
             res_r_symm(:,1)=res_r_symm(:,1)+FT(1)%CORR_MULT(1, :)*tmp
+#ifdef check_for_nans
+                    I_nan=NANS_IN_ARRAY(res_r_symm)
+                    IF (I_nan >0) THEN
+                        PRINT*, "RES_R_SYMM 1 0",  tmp
+                    ENDIF
+#endif
         ENDIF
         IF (ALPHA(0,1)> -1 ) THEN 
             tmp=INTEGRATE_LOG_CORR_SIN(&
@@ -180,6 +237,12 @@ CONTAINS
                 *SIN(theta_s(0))*SIN(theta_r(1))
 
             res_r_symm(:,1)=res_r_symm(:,1)+FT(1)%CORR_MULT(1, :)*tmp
+#ifdef check_for_nans
+                    I_nan=NANS_IN_ARRAY(res_r_symm)
+                    IF (I_nan >0) THEN
+                        PRINT*, "RES_R_SYMM 0 1",  tmp
+                    ENDIF
+#endif
         ENDIF
     ENDSUBROUTINE
 
