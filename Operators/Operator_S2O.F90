@@ -387,7 +387,8 @@ CONTAINS
 
     SUBROUTINE NO_FFT_CURRENTS_FORWARD(S2O_OP, j_in, j_out)
         TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        COMPLEX(DP), INTENT(IN) :: j_in(S2O_OP%IE_OP%FFT_calc%Nt, S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
+        COMPLEX(DP), INTENT(IN) :: j_in(S2O_OP%IE_OP%FFT_calc%Nt, &
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
         COMPLEX(DP), INTENT(INOUT) :: j_out(S2O_OP%IE_OP%FFT_calc%Nt, 1:2,&
             S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
@@ -534,52 +535,12 @@ CONTAINS
             full_path=trim(O_PRMS%out_path)//"/"//fname
         ENDIF
         IF (EH .EQV. DUMP_E ) THEN
-            CALL DUMP_ARRAY_DISTRIBUTED( S2O_OP%G_E(:, :, :,:, I_cmp), &
+            CALL DUMP_ARRAY( S2O_OP%G_E(:, :, :,:, I_cmp), &
                 S2O_OP%IE_OP%mpi, full_path)
         ELSE
-            CALL DUMP_ARRAY_DISTRIBUTED( S2O_OP%G_H(:, :, :,:, I_cmp), &
+            CALL DUMP_ARRAY( S2O_OP%G_H(:, :, :,:, I_cmp), &
                 S2O_OP%IE_OP%mpi, full_path)
         ENDIF
     ENDSUBROUTINE
 
-
-
-    SUBROUTINE CALC_NORMAL_FIELD(S2O_OP,  Ns, Nr, c, I_m, I_n, fname_E, fname_H)
-        TYPE(OPERATOR_D2O),INTENT(IN) :: S2O_OP
-        INTEGER, INTENT(IN) ::  Ns, Nr, I_m, I_n
-        COMPLEX(DP), INTENT(IN) :: c
-        CHARACTER(len=*), INTENT(IN) :: fname_E
-        CHARACTER(len=*), INTENT(IN) :: fname_H
-
-        COMPLEX(DP) :: E(E_THETA:E_R, S2O_OP%Ntheta_obs ,&
-            S2O_OP%IE_OP%Domain%Nphi_loc(1): S2O_OP%IE_OP%Domain%Nphi_loc(2))
-        COMPLEX(DP):: H(E_THETA:E_R, S2O_OP%Ntheta_obs ,&
-            S2O_OP%IE_OP%Domain%Nphi_loc(1): S2O_OP%IE_OP%Domain%Nphi_loc(2))
-        REAL(DP) :: phi_s(S2O_OP%IE_OP%Domain%Nphi_loc(1): S2O_OP%IE_OP%Domain%Nphi_loc(2))
-        COMPLEX(DP) :: e_coeffs(-I_n:I_n, I_n)
-
-        COMPLEX(DP) :: E1(E_THETA:E_R, S2O_OP%Ntheta_obs , S2O_OP%IE_OP%Domain%Nphi)
-        COMPLEX(DP):: H1(E_THETA:E_R, S2O_OP%Ntheta_obs ,   S2O_OP%IE_OP%Domain%Nphi)
-        INTEGER::I
-
-        e_coeffs=C_ZERO
-        e_coeffs(I_m, I_n)=c
-        e_coeffs(-I_m, I_n)=-c
-!        e_coeffs(0, I_n)=1
-        DO I=S2O_OP%IE_OP%Domain%Nphi_loc(1), S2O_OP%IE_OP%Domain%Nphi_loc(2)
-            phi_s(I)=(I-0.5_DP)*S2O_OP%IE_OP%Domain%Dphi
-        ENDDO
-        
-        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(S2O_OP%IE_OP%bkg, Ns, Nr, e_coeffs,&
-            S2O_OP%theta_obs, phi_s, E, H)
-
-
-        CALL GATHER_QUND_ARRAY_AT_MASTER(E, S2O_OP%IE_OP%mpi, E1)
-        CALL GATHER_QUND_ARRAY_AT_MASTER(H, S2O_OP%IE_OP%mpi, H1)
-        IF (S2O_OP%IE_OP%mpi%master) THEN
-            CALL DUMP_ARRAY_COMPLEX(SHAPE(E1), E1, fname_E )
-            CALL DUMP_ARRAY_COMPLEX(SHAPE(H1), H1, fname_H )
-        ENDIF
-
-    ENDSUBROUTINE
 ENDMODULE 

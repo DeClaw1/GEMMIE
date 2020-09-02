@@ -18,7 +18,6 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(FSON_VALUE), POINTER, INTENT(OUT):: res
         CHARACTER(len=:), ALLOCATABLE :: str_json
-        INTEGER :: U
         CALL SET_JSON_FNAME(fname)
         CALL READ_WHOLE_FILE_TO_STRING(fname, str_json)
         CALL BROADCAST_FROM_MASTER(str_json, mpi)

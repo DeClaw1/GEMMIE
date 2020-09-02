@@ -105,7 +105,7 @@ MODULE  TABLE_FUNCTIONS
 !#define use_pow1
 #endif
 
-#define check_dist
+!#define check_dist
 
 CONTAINS
 

@@ -41,12 +41,6 @@ MODULE LOAD_INPUT_MODULE
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=2
 
 
-    INTERFACE LOAD_ARRAY_BIN
-        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_3
-        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_4
-        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_5
-        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_BIN_SERIAL
-    ENDINTERFACE
 
 CONTAINS
 
@@ -127,7 +121,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE Load_Background(input_data,sigma,r, Sphere_Radius )
+    SUBROUTINE LOAD_BACKGROUND_DATA(input_data,sigma,r, Sphere_Radius )
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         REAL(DP),ALLOCATABLE,INTENT(OUT)::r(:),sigma(:)
         REAL(DP), INTENT(OUT) ::Sphere_Radius
@@ -461,12 +455,14 @@ CONTAINS
                 ENDSELECT
         ENDIF
     ENDSUBROUTINE
+    
 
-    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(anomaly, mpi, input_data, siga)
-        TYPE (DOMAIN_SHAPE_TYPE),INTENT(IN)::anomaly
-        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(input_data, mpi, siga)
         TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
+
+        TYPE (DOMAIN_SHAPE_TYPE) :: anomaly
         CHARACTER(len=4096)::anomaly_sig
         REAL(DP),ALLOCATABLE::siga1(:)
         INTEGER :: Nloc(0:mpi%comm_size-1)
@@ -474,6 +470,8 @@ CONTAINS
         INTEGER :: ERR
         CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=1):: TMP
+
+        anomaly = LOAD_ANOMALY_SHAPE(input_data)
         Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
         IF (ALLOCATED(siga)) DEALLOCATE(siga)
         ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))
@@ -502,7 +500,6 @@ CONTAINS
         ENDIF
 
     ENDSUBROUTINE
-
 
 
 
@@ -553,106 +550,6 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_3(fname, mpi, A)
-        CHARACTER(len=*), INTENT(IN)::fname
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi,  SHAPE(A), A)
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_COMPLEX_ARRAY_4(fname, mpi, A)
-        CHARACTER(len=*), INTENT(IN)::fname
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi,  SHAPE(A), A)
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_COMPLEX_ARRAY_5(fname, mpi, A)
-        CHARACTER(len=*), INTENT(IN)::fname
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi,  SHAPE(A), A)
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_COMPLEX_ARRAY_BIN_E(fname, mpi, Ndims, A)
-        CHARACTER(len=*), INTENT(IN)::fname
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER,  INTENT(IN) :: Ndims(:)
-        COMPLEX(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
-        COMPLEX(DP), ALLOCATABLE :: A_tmp(:)
-        INTEGER :: Ndims2(SIZE(Ndims))
-        INTEGER :: K, U, N, M, L, I
-        INTEGER :: loc_sizes(0:mpi%comm_size-1)
-        N=SIZE(Ndims)
-        IF (mpi%master) THEN 
-            U=OPEN_FOR_BINARY_READ(fname=fname)
-            READ(UNIT=U) K
-            IF (K /= SIZE(Ndims)) THEN
-                CALL LOGGER_ERROR("INCONSISTENT ARRAY SIZES!")
-                STOP
-            ENDIF
-            READ(UNIT=U) Ndims2
-            IF ( ANY( Ndims(1:N-1) /= Ndims2(1:N-1) ) ) THEN
-                CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
-                PRINT*, Ndims(1:N-1)
-                PRINT*, Ndims2(1:N-1)
-                STOP
-            ENDIF
-            M=Ndims2(N)
-        ENDIF
-        CALL BROADCAST_FROM_MASTER(M, mpi)
-        loc_sizes=GET_SUB_ARRAYS_LENGTHS(M, mpi%comm_size)
-        IF (loc_sizes(mpi%me) /= Ndims(N)) THEN
-                CALL LOGGER_ERROR("INCONSISTENT ARRAYS SIZES IN THE CALL OF LOAD_COMPLEX_ARRAY!")
-                STOP
-        ENDIF
-        IF (mpi%master) THEN
-            READ(UNIT=U) A
-            IF (mpi%comm_size /= 1) ALLOCATE(A_tmp(PRODUCT(Ndims(1:N-1))*MAXVAL(loc_sizes)))
-            DO I=1, mpi%comm_size-1
-                L=PRODUCT(Ndims(1:N-1))*loc_sizes(I)
-                READ(UNIT=U) A_tmp(1:L)
-                CALL SEND_ARRAY(A_tmp(1:L), mpi, I, I)
-            ENDDO
-            IF (ALLOCATED(A_tmp)) DEALLOCATE(A_tmp)
-        ELSE
-            L=PRODUCT(Ndims)
-            CALL RECIEVE_ARRAY(mpi, mpi%master_proc, mpi%me, A(1:L))
-        ENDIF
-        IF (mpi%master) CLOSE(U)
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  Ndims, A)
-        CHARACTER(len=*), INTENT(IN)::fname
-        INTEGER,  INTENT(IN) :: Ndims(:)
-        COMPLEX(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
-        INTEGER :: Ndims2(SIZE(Ndims))
-        INTEGER :: K, U
-
-        U=OPEN_FOR_BINARY_READ(fname=fname)
-        READ(UNIT=U) K
-        
-        IF (K /= SIZE(Ndims)) THEN
-            CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS!")
-            CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(Ndims))
-            CALL PRINTF_ERR("DIMENSIONS IN FILE: ", K)
-            CALL FINALIZE_LOGGER()
-            STOP
-        ENDIF
-
-        READ(UNIT=U) Ndims2
-
-        IF ( ANY( Ndims /= Ndims2)) THEN
-            CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
-            CALL PRINTF_ERR("FIRST DIMENSIONS IN CALLER: ", Ndims)
-            CALL PRINTF_ERR("FIRST DIMENSIONS IN FILE: ", Ndims2)
-            CALL FINALIZE_LOGGER()
-            STOP
-        ENDIF
-
-        READ(UNIT=U) A
-        CLOSE(U)
-    ENDSUBROUTINE
 
 
 END MODULE

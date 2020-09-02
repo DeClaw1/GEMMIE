@@ -213,13 +213,13 @@ CONTAINS
 #endif
         COMPLEX(DP), INTENT(IN)::v_in(:)
         COMPLEX(DP), INTENT(INOUT)::v_out(:)
-	CLASS(*), POINTER ::P
 #ifndef IBM_Bluegene
         SELECT TYPE (A)
         TYPE IS (OPERATOR_D2D_MATCH)
             CALL APPLY_OPERATOR_A2A(A, v_in, v_out)
 #else
-	P=>A%C
+        CLASS(*), POINTER ::P
+        P=>A%C
         SELECT TYPE (P)
         TYPE IS (OPERATOR_D2D_MATCH)
             CALL APPLY_OPERATOR_A2A(P, v_in, v_out)
@@ -238,10 +238,10 @@ CONTAINS
         INTEGER    ,  INTENT(IN):: K
         COMPLEX(DP),  INTENT(INOUT):: res(:)
 #ifndef IBM_Bluegene
-	CLASS(*)   ,  INTENT(INOUT)::p
+        CLASS(*)   ,  INTENT(INOUT)::p
 #else
-	TYPE(VOID_WRAPPER), INTENT(IN) :: p
-	CLASS(*), POINTER ::pp
+	    TYPE(VOID_WRAPPER), INTENT(IN) :: p
+    	CLASS(*), POINTER ::pp
 #endif
         INTEGER::N
         INTEGER, PARAMETER :: ONE=1

@@ -50,6 +50,15 @@ MODULE  FFT_Module
 
     ENDINTERFACE   
 
+    INTERFACE DELETE_FFT_CALCULATOR
+        MODULE PROCEDURE DELETE_FFT_CALCULATOR_LOCAL
+        MODULE PROCEDURE DELETE_FFT_CALCULATOR_MPI
+    ENDINTERFACE
+
+    INTERFACE DEALLOCATE_FFT_BUFFERS
+        MODULE PROCEDURE DEALLOCATE_FFT_BUFFERS_LOCAL 
+        MODULE PROCEDURE DEALLOCATE_FFT_BUFFERS_MPI
+    ENDINTERFACE
 
     INTERFACE CALC_FFT_REPACK
         MODULE PROCEDURE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_1_2
@@ -80,7 +89,7 @@ MODULE  FFT_Module
     PUBLIC :: CREATE_FFT_CALCULATOR
     PUBLIC :: CALC_FFT
     PUBLIC :: INIT_FFTW
-    PUBLIC :: DELETE_FFT_CALCULATOR
+    PUBLIC :: DELETE_FFT_CALCULATOR, DEALLOCATE_FFT_BUFFERS
     PUBLIC :: CALC_FFT_FOR_LARGE_ARRAY
     PUBLIC :: CALC_FFT_REPACK
     PUBLIC :: CALC_FFT_IN_PLACE
@@ -105,7 +114,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: L, Nf
         TYPE(FFT_CALCULATOR_TYPE) :: RES
         INTEGER (C_SIZE_T), INTENT(IN), OPTIONAL :: M1
-        INTEGER(C_INT), PARAMETER :: ONE = 1
         INTEGER (C_SIZE_T) :: M
         RES%L=L
         RES%Nf=Nf
@@ -160,8 +168,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: Na, Nf
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE) :: RES
-        INTEGER :: II(2), loc_M, loc_N
-        INTEGER (C_SIZE_T) :: loc_len
+        INTEGER :: II(2),  loc_N
         RES%mpi=mpi
         RES%Nt=Na
 
@@ -382,7 +389,6 @@ CONTAINS
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
         INTEGER, INTENT(IN) :: dir
         COMPLEX(DP), INTENT(INOUT) :: F_out(:,:)
-        INTEGER :: I
 
         ASSOCIATE (Nf=>calc%loc_calc%Nf)
             IF (calc%loc_calc%L > 0) THEN
@@ -545,7 +551,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: Na
         TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
         INTEGER, INTENT(IN) :: dir, prolong_type
-        INTEGER:: I, J, L, Nf_pack(1)
+        INTEGER:: I,  L, Nf_pack(1)
         COMPLEX(DP) :: TMP(0,0)
         Nf_pack(1)=0
         CALL GET_ARRAY_SUM(Nf_pack, calc%mpi%comm)
@@ -559,12 +565,17 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE DELETE_FFT_CALCULATOR(calc) 
+    SUBROUTINE DELETE_FFT_CALCULATOR_LOCAL(calc) 
         TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         IF (calc%L>0) THEN
             CALL fftw_destroy_plan(calc%plan(FFT_FWD))
             CALL fftw_destroy_plan(calc%plan(FFT_BWD))
         ENDIF
+        CALL DEALLOCATE_FFT_BUFFERS(calc)
+    ENDSUBROUTINE       
+
+    SUBROUTINE DEALLOCATE_FFT_BUFFERS_LOCAL(calc) 
+        TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         IF (ASSOCIATED(calc%F)) THEN
             CALL fftw_free(calc%c_data)
             CALL fftw_free(calc%c_work)
@@ -573,5 +584,17 @@ CONTAINS
         ENDIF
         calc%L=-1
         calc%Nf=-1
+    ENDSUBROUTINE       
+
+    SUBROUTINE DELETE_FFT_CALCULATOR_MPI(calc) 
+        TYPE(DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
+        CALL DELETE_FFT_CALCULATOR(calc%loc_calc)
+        calc%Nt=-1
+    ENDSUBROUTINE       
+
+    SUBROUTINE DEALLOCATE_FFT_BUFFERS_MPI(calc) 
+        TYPE(DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
+        CALL DEALLOCATE_FFT_BUFFERS(calc%loc_calc)
+        calc%Nt=-1
     ENDSUBROUTINE        
 END MODULE  FFT_Module

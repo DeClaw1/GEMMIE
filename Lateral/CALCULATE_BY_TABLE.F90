@@ -57,7 +57,7 @@ MODULE  CALCULATE_BY_TABLE
     PUBLIC ::INTEGRATE_DOUBLE_EJ2
 
 CONTAINS
-#define  check_for_nans
+!#define  check_for_nans
     SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
             &theta_s, theta_r, Kphi,  res_r_symm, phi_r) 
         USE DEBUG_UTILITIES

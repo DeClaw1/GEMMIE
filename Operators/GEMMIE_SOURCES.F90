@@ -27,7 +27,7 @@ CONTAINS
         CALL SET_FREQUENCY(freqs, bkg)
         e_coeffs=C_ZERO
         e_coeffs(0,1)=C_ONE
-        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg, Nr, Nr, e_coeffs,&
+        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg, Nr, e_coeffs,&
             [theta], [R_ZERO], E, H) 
         C=C_ZERO
         C(1)=-BKG%r(Nr)*TAN(theta)/R_TWO*H(H_R)/H(H_THETA)
@@ -35,9 +35,9 @@ CONTAINS
         !C(3)=E(E_THETA)/H(H_PHI)
     ENDFUNCTION
 
-    SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg, Ns, Nr, external_coeffs, theta_s, phi_s, E, H) 
+    SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  Nr, external_coeffs, theta_s, phi_s, E, H) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) ::  Ns, Nr
+        INTEGER, INTENT(IN) ::   Nr
         COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
         REAL(DP) :: theta_s(:), phi_s(:)
         COMPLEX(DP), INTENT(OUT) :: E(E_THETA:E_R, SIZE(theta_s), SIZE(phi_s) )
@@ -46,20 +46,21 @@ CONTAINS
         COMPLEX(DP) :: tot_coeffs(-SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2), 1:3 )
         INTEGER:: N
         N=SIZE(external_coeffs,2)
-        tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, Ns, Nr, external_coeffs )
+        tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N,  Nr, external_coeffs )
         CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
         H=H*bkg%ProblemRadius 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_RHS_FOR_IE(bkg, Anomaly,  Ns, external_coeffs,  E_bkg)
+    SUBROUTINE CALCULATE_RHS_FOR_IE(bkg, Anomaly,   external_coeffs,  E_bkg)
         USE GAUSS_INTEGRATION_MODULE
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
-        INTEGER, INTENT(IN) ::  Ns
         COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
         COMPLEX(DP), INTENT(OUT) :: E_bkg(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
-        INTEGER, PARAMETER :: Ng=8
+
+        INTEGER, PARAMETER :: Ng=16
+
         REAL(DP) :: theta_s(Ng, Anomaly%Ntheta)
         REAL(DP) :: phi_s(Ng, Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
         REAL(DP) :: W_theta(Ng, Anomaly%Ntheta)
@@ -84,7 +85,7 @@ CONTAINS
             W_phi(:, I_phi)=W_phi(:, I_phi)/Anomaly%dphi
         ENDDO
 
-        tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, Ns,  external_coeffs)
+        tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
         CALL GET_FIELDS_BY_COEFFICIENTS_AT_MANY_DEPTHS(Anomaly%Nr, SIZE(theta_s), SIZE(phi_s), N,&
             theta_s, phi_s, tot_coeffs, E)
 
@@ -106,9 +107,9 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    FUNCTION GET_TOTAL_EM_COEFFS(bkg, N, Ns, Nr, external_coeffs) RESULT (RES)
+    FUNCTION GET_TOTAL_EM_COEFFS(bkg, N, Nr, external_coeffs) RESULT (RES)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) :: N, Ns, Nr
+        INTEGER, INTENT(IN) :: N,  Nr
         COMPLEX(DP), INTENT(IN) :: external_coeffs(-N:N, 1:N)
         COMPLEX(DP) :: RES(-N:N, 1:N, 1:3 )
 
@@ -117,57 +118,39 @@ CONTAINS
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP) :: EM_recv_part(3)
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL), cont(2)
-        LOGICAL :: TOP_BOT
-        INTEGER ::  Ms, Mr
         INTEGER :: I_n, I_m, J
-        IF (Ns == Nr ) THEN
-            Domain_shape%Mr1=Ns
-            Domain_shape%Mr2=Ns+1
-            Domain_shape%Nr=1
-        ELSE
-            Domain_shape%Mr1=MIN(Ns, Nr)
-            Domain_shape%Mr2=MAX(Ns, Nr)
-        ENDIF
+
+        Domain_shape%Mr1=Nr
+        Domain_shape%Mr2=UBOUND(bkg%r,1)+1
         Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
+
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N)
-        IF (Ns>=Nr) THEN
-            Ms=Ns-Nr+1
-            Mr=1
-            TOP_BOT=AT_LAYER_BOTTOM
-        ELSE
-            Mr=Ns-Nr+1
-            Ms=1
-            TOP_BOT=AT_LAYER_TOP
-        ENDIF
+        
         EM_recv_part=C_ZERO
+
         DO I_n=1, N
-            TMP=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Domain%Layers(Mr), I_n, TOP_BOT)
+            TMP=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Domain%Layers(Domain%Nr), I_n, AT_LAYER_BOTTOM)
+
             EM_recv_part(1)=TMP(RC_E_LT)*I_n*PI4
             EM_recv_part(2)=TMP(RC_H_LT)*I_n*PI4
             EM_recv_part(3)=TMP(RC_H_RL)*I_n*PI4
-            IF (Ns> Nr) THEN
-                DO J=2, Ms
-                    cont=CONTINUE_FIELD_UP(Domain%Layers(J),n)
-                    EM_recv_part=EM_recv_part*cont(1)
-                ENDDO
-            ELSEIF (Ns <Nr) THEN  !????
-                DO J=2, Mr
-                    cont=CONTINUE_FIELD_DOWN(Domain%Layers(J),n)
-                    EM_recv_part=EM_recv_part*cont(1)
-                ENDDO
-            ENDIF
+
+            DO J=Domain%Nr-1, 1, -1
+                cont=CONTINUE_FIELD_DOWN(Domain%Layers(J),n)
+                EM_recv_part=EM_recv_part*cont(1)
+            ENDDO
 
             DO I_m=-I_n, I_n
-
                 RES(I_m, I_n,:)=external_coeffs(I_m, I_n)*EM_recv_part
             ENDDO
+
         ENDDO
     ENDFUNCTION
 
-    FUNCTION GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, Ns,  external_coeffs) RESULT (RES)
+    FUNCTION GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N,  external_coeffs) RESULT (RES)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
-        INTEGER, INTENT(IN) :: N, Ns
+        INTEGER, INTENT(IN) :: N
         COMPLEX(DP), INTENT(IN) :: external_coeffs(-N:N, 1:N)
         COMPLEX(DP) :: RES(Anomaly%Nr, -N:N, 1:N, 3)
 
@@ -178,12 +161,15 @@ CONTAINS
         COMPLEX(DP) :: recv_proxy(3)
         COMPLEX(DP) :: A(4,3,1)
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL), cont(2), E_src
-        INTEGER :: I_n,  J, L
+        INTEGER :: I_n,  J, L, Ns
+        Ns=UBOUND(bkg%r,1)
         CALL ADD_LAYER_TO_DOMAIN(bkg%r(Ns), Anomaly, bkg, Domain_shape, bkg2)
+        
         IF (Ns==Anomaly%Mr2+1) THEN
             Domain_shape%Mr2=Domain_shape%Mr2+1
             Domain_shape%Nr=Domain_shape%Nr+1
         ENDIF
+
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N)
         L=Ns-Anomaly%Mr2-1
         RES=C_ZERO
@@ -191,7 +177,7 @@ CONTAINS
             TMP=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Domain%Layers(Domain_shape%Nr), I_n, AT_LAYER_BOTTOM)
             E_src=TMP(RC_E_LT)*I_n*PI4
             DO J=Domain_shape%Nr-1, Domain_shape%Nr-L ,-1
-                cont=CONTINUE_FIELD_UP(Domain%Layers(J), I_n)
+                cont=CONTINUE_FIELD_DOWN(Domain%Layers(J), I_n)
                 E_src=E_src*cont(1)
             ENDDO 
             
@@ -205,7 +191,7 @@ CONTAINS
                 recv_proxy= GET_INT_RECV_PROXIES_BND_N(Domain%Layers(J), I_n, A(:,:,1), AT_LAYER_TOP)
                 RES(J, -I_n:I_n, I_n,1)=external_coeffs(-I_n:I_n, I_n)*E_src*recv_proxy(1)/&
                     GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
-                cont=CONTINUE_FIELD_UP(Domain%Layers(J), I_n)
+                cont=CONTINUE_FIELD_DOWN(Domain%Layers(J), I_n)
                 E_src=E_src*cont(1)
             ENDDO
         ENDDO

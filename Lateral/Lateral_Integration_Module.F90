@@ -566,7 +566,7 @@ CONTAINS
         phi_s(1)=R_ZERO
         phi_s(2)=dphi
 
-#define check_for_nans
+!#define check_for_nans
         CALL GET_GAUSS_WEIGHTS_NODES(&
             &R_ZERO,dphi,&
             &theta_r(1),theta_r(2), Phi, Theta, W_r)

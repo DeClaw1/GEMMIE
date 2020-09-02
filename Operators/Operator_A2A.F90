@@ -393,7 +393,7 @@ CONTAINS
                             &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
                             Iphi-1, Itheta_s, Itheta_r,&
                             H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
-#define check_for_nans
+!#define check_for_nans
 #ifdef check_for_nans
                         I_nan=NANS_IN_ARRAY(tensor_elems(:,KK))
                         IF (I_nan >0) THEN
@@ -599,7 +599,7 @@ CONTAINS
             ALLOCATE(G_tmp(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  Nphi_op(1):Nphi_op(2)))
             CALL UNPACK_A2A_CMP(A2A_OP, I_cmp, G_tmp)
-            CALL DUMP_ARRAY_DISTRIBUTED(G_tmp, mpi, full_path)
+            CALL DUMP_ARRAY(G_tmp, mpi, full_path)
             DEALLOCATE(G_tmp)
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -622,7 +622,7 @@ CONTAINS
                 mpi=>A2A_OP%IE_OP%mpi)
             ALLOCATE(G_tmp(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  Nphi_op(1):Nphi_op(2)))
-            CALL LOAD_ARRAY_DISTRIBUTED(full_path, mpi, G_tmp)
+            CALL LOAD_ARRAY(full_path, mpi, G_tmp)
             CALL PACK_A2A_CMP(A2A_OP, I_cmp, G_tmp)
             DEALLOCATE(G_tmp)
         ENDASSOCIATE
