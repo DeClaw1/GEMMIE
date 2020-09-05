@@ -90,12 +90,21 @@ CONTAINS
         IF ( cpt%load_a2a_tensors) THEN 
             CALL LOAD_WHOLE_A2A_TENSOR(A2A_OP,cpt%tensors_tag,&
                 cpt%tensors_path)
+            A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
+            IF (cpt%tensors_tag=="N_1") THEN
+                CALL CALC_FFT_OF_TENSOR(A2A_OP)
+                CALL CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+                CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"F_1", OUT_PRMS)
+            ELSE
+                CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"F_2", OUT_PRMS)
+                A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
+                A2A_OP%IE_OP%FFT_IS_DONE=.TRUE.
+            ENDIF
         ELSE
             CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"N_1", OUT_PRMS)
         ENDIF
-        CALL CALC_FFT_OF_TENSOR(A2A_OP)
-        CALL  CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
-        !CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP,"F_1", OUT_PRMS(I))
+
+
         CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
 
         CALL CALCULATE_FIELD_IN_ANOMALY(A2A_OP, fgmres_ctl, SRC_PRMS, OUT_PRMS, E_sol)
