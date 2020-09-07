@@ -57,7 +57,7 @@ MODULE  A2A_OPERATOR_MODULE
 
     PUBLIC :: GATHER_TENSOR
 CONTAINS
-    !#define dump_series
+!#define dump_series
     SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
@@ -97,7 +97,7 @@ CONTAINS
         CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -143,6 +143,7 @@ CONTAINS
 
             CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, N_sc_loc, A2A_OP%IE_OP%SERIES) 
             CALL GATHER_SERIES(A2A_OP%IE_OP)
+            CALL TRANSFROM_SERIES_FOR_LAPLACIAN(IE_OP,IE_RR)
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 
 #ifdef dump_series
