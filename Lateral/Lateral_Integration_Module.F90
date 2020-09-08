@@ -461,6 +461,8 @@ CONTAINS
         INTEGER  :: I1, I2
         COMPLEX(DP) :: TMP_SYMM(GR_TABLE%TF(1)%Nrr, 3)
         COMPLEX(DP) :: S_G_THETA_PHI( (NR*(NR+1))/2 )
+        COMPLEX(DP) :: S_G_THETA_PHI2( (NR*(NR+1))/2 )
+        COMPLEX(DP) :: S_G_THETA_PHI3( (NR*(NR+1))/2 )
         REAL(DP) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
         REAL(DP) :: Q_delta_sin(WN_theta%Ng_s, WN_theta%Ng_s)
 
@@ -478,6 +480,8 @@ CONTAINS
         TMP_SYMM=C_ZERO
 
         S_G_THETA_PHI=C_ZERO
+        S_G_THETA_PHI2=C_ZERO
+        S_G_THETA_PHI3=C_ZERO
 #ifndef only_tt
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF,&
                 Ng_phi=>WN_phi%Ng_r, Ng_theta=>WN_theta%Ng_r)
@@ -506,6 +510,7 @@ CONTAINS
                     S_G_THETA_PHI=S_G_THETA_PHI-(TMP_SYMM(:,1)+TMP_SYMM(:, 2))*WN_phi%Ws(I2)
                 ENDDO
             ELSE
+#ifdef old_g_tp
                 TrigMult(:,:,1)=WN_theta%M_Sin_Theta_r(:,:, Ntheta_s)
                 TrigMult(:,:,2)=WN_theta%M_Sin_Theta_s(:,:, Ntheta_s)
 
@@ -523,6 +528,41 @@ CONTAINS
                         &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
                     S_G_THETA_PHI=S_G_THETA_PHI-(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
                 ENDDO
+#endif
+                TrigMult(:,:,1)=WN_theta%M_Cos_Theta_r(:,:, Ntheta_s)
+                TrigMult(:,:,2)=WN_theta%M_Cos_Theta_s(:,:, Ntheta_s)
+
+
+                DO I2=1, Ng_phi
+
+                    CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2(TF,TABLE,&
+                        & WN_phi%G_delta_sin2(1,I2, Nphi+1), theta_s,  Ng_theta,&
+                        &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
+
+                    S_G_THETA_PHI2=S_G_THETA_PHI2+(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
+
+                    CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2(TF,TABLE,&
+                        & WN_phi%G_delta_sin2(2,I2, Nphi+1), theta_s,  Ng_theta,&
+                        &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
+                   S_G_THETA_PHI2=S_G_THETA_PHI2-(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
+                ENDDO
+
+                DO I2=1, Ng_phi
+
+                    CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3(TF,TABLE,&
+                        & WN_phi%G_delta_sin2(1,I2, Nphi+1), theta_s,  Ng_theta,&
+                        &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
+
+                    S_G_THETA_PHI3=S_G_THETA_PHI3+(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
+
+                    CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3(TF,TABLE,&
+                        & WN_phi%G_delta_sin2(2,I2, Nphi+1), theta_s,  Ng_theta,&
+                        &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
+                    S_G_THETA_PHI3=S_G_THETA_PHI3-(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
+                ENDDO
+
+                S_G_THETA_PHI=S_G_THETA_PHI3-S_G_THETA_PHI2
+
             ENDIF
         ENDIF
 

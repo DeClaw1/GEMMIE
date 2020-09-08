@@ -49,6 +49,8 @@ MODULE  CALCULATE_BY_TABLE
     !PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TT_PP
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3
 
     PUBLIC :: INTEGRATE_ALONG_PHI_THETA_FUNCTION
     PUBLIC :: INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY
@@ -1016,6 +1018,130 @@ CONTAINS
         PRINT*, "DEPRECTATED CODE FROM", __FILE__, __LINE__
         STOP
 #endif
+    ENDSUBROUTINE
+
+
+    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2(FT,TABLE,sin_delta_phi, theta_s,&
+            Ktheta, WN_theta, TrigMult, I_src, res_r_symm )
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::sin_delta_phi, theta_s(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
+        INTEGER,INTENT(IN):: I_src
+        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+
+#ifdef old_version
+
+        REAL(DP) :: W(Ktheta,Ktheta)
+        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
+        REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+        REAL(DP)::a(Ktheta), c(Ktheta,5)
+        REAL(DP)::der_corr(Ktheta,2)
+        COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It, I
+        REAL(DP)::theta_tmp(2) 
+
+        res_r_symm=C_ZERO
+
+        theta_tmp=theta_s
+        W=WN_theta%W_match(:,:,I_src)
+        Q_delta_sin2=WN_theta%M_delta_sin2(:,:,I_src)
+        Q_delta_sin=WN_theta%M_delta_sin(:,:,I_src)
+        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(:,:,I_src)
+        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(:,:,I_src)
+        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(:,:,I_src)
+        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(:,:,I_src)
+
+        DO It=1, Ktheta
+
+            a= Q_delta_sin2(:,It)+&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi
+
+            a=SQRT(a)
+
+
+            II=GET_INTERVAL(a, TABLE)
+
+            F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LP))
+
+            DO I=1, FT(IE_LP)%Nrr
+                res_r_symm(I, IE_LP)=SUM(F(:,I)*W(:, It)*TrigMult(:,It,1))&
+                    +res_r_symm(I, IE_LP)
+            ENDDO
+
+
+            F(:, 1:FT(IE_LT)%Nrr)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LT))
+
+            DO I=1, FT(IE_LT)%Nrr
+                res_r_symm(I, IE_LT)=SUM(F(:,I)*W(:, It)*TrigMult(:,It,2))&
+                    +res_r_symm(I, IE_LT)
+            ENDDO
+
+        ENDDO
+#else
+        PRINT*, "DEPRECTATED CODE FROM", __FILE__, __LINE__
+        STOP
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3(FT,TABLE,sin_delta_phi, theta_s,&
+            Ktheta, WN_theta, TrigMult, I_src, res_r_symm )
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::sin_delta_phi, theta_s(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
+        INTEGER,INTENT(IN):: I_src
+        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+
+
+        REAL(DP):: a(Ktheta)
+        COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr,2,2)
+        COMPLEX(DP)::F0(FT(IE_LP)%Nrr,2)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It, I, I1, I2
+        REAL(DP)::theta_tmp(2) 
+
+        res_r_symm=C_ZERO
+
+        theta_tmp=theta_s
+       
+        DO It=1, 2 
+
+            a=SQRT(SIN((theta_s(It)-WN_theta%Thetas_s(:,I_src))/2.0_DP)**2+&
+                WN_theta%G_Sin_Theta_s(I_src+It-2)*WN_theta%Q_Sin_Theta_s(:, I_src)*sin_delta_phi)
+
+            II=GET_INTERVAL(a, TABLE)
+
+            DO I1=IE_LP, IE_LT
+                F(:, 1:FT(IE_LP)%Nrr, I1, It)=CALCULATE_FUNC_BY_TABLE(II, a, FT(I1))
+            ENDDO
+
+        ENDDO
+
+        DO I=1, FT(IE_LP)%Nrr
+            DO I1=IE_LP, IE_LT
+
+                DO I2=1,2
+                    F0(I, I2)=SUM(F(:, I, I1, I2)*WN_theta%Ws(:,I_src))
+                ENDDO
+
+                res_r_symm(I, I1)=WN_theta%G_Sin_Theta_s(I_src)*F0(I,2)- &
+                    WN_theta%G_Sin_Theta_s(I_src-1)*F0(I,1)
+            ENDDO 
+
+        ENDDO
+        
+        
     ENDSUBROUTINE
 
 #define use_int_theta_theta

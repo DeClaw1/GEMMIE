@@ -632,16 +632,16 @@ CONTAINS
                         GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1)=POL_LEG3_TO_POL_MONOM2(&
                             &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1),Y0(I), Y0(I+1) )
 #else
-                        IF (alpha(I)<-0.00001) THEN
-                            GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1)=POL_LEG3_TO_POL_MONOM2(&
-                                &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1),Y0(I), Y0(I+1) )
-                        ELSE
+        !                IF (alpha(I)<-0.00001) THEN
+        !                    GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1)=POL_LEG3_TO_POL_MONOM2(&
+         !                       &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1),Y0(I), Y0(I+1) )
+         !               ELSE
                             GR_TABLE%TF(Jfunc)%F_func_der(J-1, Ir, I, DERIV_1)=C_ZERO
                             DO J=1, MAX_ORDER_F0
                                 GR_TABLE%TF(Jfunc)%F_func_der(J-1, Ir, I, DERIV_1)=&
                                     -GR_TABLE%TF(Jfunc)%F_func_der(J, Ir, I, FUNC)*J
                             ENDDO
-                        ENDIF
+          !              ENDIF
 
 #endif
 #ifndef use_pow2
@@ -721,7 +721,7 @@ CONTAINS
                     SERIES(IE_LT)%A_CORR(l))
 
                 B_CORR(:,:, l, IE_RR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
-                    SERIES(IE_RR)%A_CORR(l), .FALSE.)
+                    SERIES(IE_RR)%A_CORR(l), .TRUE.)
 
                 B_CORR(:,:, l, IE_RR2)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
                     SERIES(IE_RR2)%A_CORR(l))
@@ -848,7 +848,7 @@ CONTAINS
                     WRITE(UNIT=U, FMT='(9ES20.10E3)') xa(I), v(I, Jr,0), v(I, Jr,1), v(I, Jr,2), f1(I)
                 ENDDO
             ENDDO
-            PRINT*,Itf,   TF%CORR_MULT(1,Jr)
+        !    PRINT*,Itf,   TF%CORR_MULT(1,Jr)
 
             CLOSE(U)
         ENDASSOCIATE
