@@ -176,16 +176,10 @@ CONTAINS
                    4.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
                    6.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0)
 
-                GRR2%A_CORR(J)%A(1)=GRR%A_CORR(J)%A0
-!#define asymp_1
-#ifdef asymp_1
-                GRR2%A_CORR(J)%ASYMP_TYPE=ASYMP_TYPE_1
-                GRR2%A_CORR(J)%TERMS=C_ZERO
-                GRR2%A_CORR(J)%TERMS(0, ASYMP_TYPE_1)=-R_ONE
-                GRR2%A_CORR(J)%A(1)=C_ZERO
-                GRR2%A_CORR(J)%A0=C_ZERO
-                GRR2%S=C_ZERO
-#endif
+                IF (GRR2%A_CORR(J)%alpha(0)<ACCURACY) &
+                    GRR2%A_CORR(J)%A(1)=GRR2%A_CORR(J)%TERMS(0, ASYMP_TYPE_2)
+
+                GRR2%A_CORR(J)%A(2)=GRR%A_CORR(J)%A0
             ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE

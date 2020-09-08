@@ -58,12 +58,12 @@ CONTAINS
         COMPLEX(DP) :: RES ( 5*((Nr*(Nr+1))/2)+4*Nr**2 )
 
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
-        COMPLEX(DP), DIMENSION( 2*((Nr*(Nr+1))/2) ) :: G_3
+        COMPLEX(DP), DIMENSION( 3*((Nr*(Nr+1))/2) ) :: G_3
         COMPLEX(DP), DIMENSION( ((Nr*(Nr+1))/2),2) :: G_4
         REAL(DP) :: HL
         INTEGER :: NN, CORR_TYPE(2)
 
-        INTEGER :: Mtheta_s, Mtheta_r
+        INTEGER :: Mtheta_s, Mtheta_r, Nrr
 
         ASSOCIATE(Ng_theta=>INT_GRID%WN_theta%Ng_s, Ng_phi=>INT_GRID%WN_phi%Ng_r,&
                 dphi=>GRID_LAT%dphi,&
@@ -72,6 +72,7 @@ CONTAINS
                 TABLE=>GR_TABLE%TABLE,&
                 TF=>GR_TABLE%TF&
                 )
+            Nrr=(Nr*(Nr+1))/2
             CALL START_TIMER(TC(10))
             NN=Nphi+ABS(Ntheta_s-Ntheta_r)
             CORR_TYPE=LONG_SPHERICAL_DIST
@@ -146,9 +147,10 @@ CONTAINS
 
             CALL STOP_TIMER(TC(Ikind+2))
             IF (CORR_TYPE(2)==USE_CORR_FOR_GALERKIN) THEN
-                G_1(1:SIZE(G_3))=G_3
-                G_1(SIZE(G_3)+1:SIZE(G_3)+SIZE(G_4,1))=G_4(:,1)
-                G_2(SIZE(G_3)+1:SIZE(G_3)+SIZE(G_4,1))=G_4(:,2)
+                G_1(1:2*Nrr)=G_3(1:2*Nrr)
+                G_1(2*Nrr+1:3*Nrr)=G_4(:,1)
+                G_1(3*Nrr+1:4*Nrr)=G_3(2*Nrr+1:3*Nrr)
+                G_2(2*Nrr+1:3*Nrr)=G_4(:,2)
             ENDIF
             CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
 
@@ -281,7 +283,7 @@ CONTAINS
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA
 
-        COMPLEX(DP)::RES(2*((NR*(NR+1))/2))
+        COMPLEX(DP)::RES(3*((NR*(NR+1))/2))
 
         REAL(DP) :: TrigMult(Ng_theta, Ng_theta, 2)
         REAL(DP) :: phi_s(2), phi_r(2), sin_delta_phi(2)
@@ -345,7 +347,7 @@ CONTAINS
             CALL  GET_ADDITION_TERMS_FOR_LAT_COMPONENTS(NR, GR_TABLE, dphi, Nphi, theta_s, theta_r,&
                 &Ng_phi, Ng_theta,  Ntheta_s, Ntheta_r,  WN_theta, Q_delta_sin2,&
                 &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
-            PRINT*,"RR NEXT THETA", Nphi , S_THETA_THETA(:,3), S_PHI_2(:,3), S_PHI_2(:,3)+S_THETA_THETA(:,3)!+&
+        !    PRINT*,"RR NEXT THETA", Nphi , S_THETA_THETA(:,3), S_PHI_2(:,3), S_PHI_2(:,3)+S_THETA_THETA(:,3)!+&
         ENDIF
 
         NN=(NR*(NR+1))/2
@@ -354,6 +356,7 @@ CONTAINS
 
         RES(1:NN)=S_PHI_THETA2(:, 1)+S_PHI_2(:, 1)+S_PHI_PHI(:, 1)+S_THETA_THETA(:, 2)
         RES(NN+1:2*NN)=S_PHI_THETA2(:, 2)+S_PHI_2(:, 2)+S_PHI_PHI(:, 2)+S_THETA_THETA(:, 1)
+        RES(2*NN+1:3*NN)=S_PHI_2(:, 3)+S_THETA_THETA(:, 3)
 
     ENDFUNCTION
     
@@ -368,7 +371,7 @@ CONTAINS
         INTEGER,INTENT(IN):: Itheta_rs
         TYPE(NODES_WEIGHTS_PHI_TYPE),INTENT(IN)::WN_phi
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
-        COMPLEX(DP)::RES(2*((NR*(NR+1))/2))
+        COMPLEX(DP)::RES(3*((NR*(NR+1))/2))
 
         REAL(DP) :: TrigMult(Ng_theta, Ng_theta, 2)
         REAL(DP) :: phi_s(2), phi_r(2), sin_delta_phi(2)
@@ -429,13 +432,13 @@ CONTAINS
             &Ng_phi, Ng_theta,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA) 
 
-        PRINT*,"RR NEXT PHI", Nphi , S_THETA_THETA(:,3), S_PHI_2(:,3), S_PHI_2(:,3)+S_THETA_THETA(:,3)!+&
+        !PRINT*,"RR NEXT PHI", Nphi , S_THETA_THETA(:,3), S_PHI_2(:,3), S_PHI_2(:,3)+S_THETA_THETA(:,3)!+&
         !    CALC_CONST_TERM_IE_RR2(GR_TABLE, dphi, theta_s, theta_r) 
 
         NN=(NR*(NR+1))/2
         RES(1:NN)=S_PHI_THETA2(:, 1)+S_PHI_2(:, 1)+S_PHI_PHI(:, 1)+S_THETA_THETA(:, 2)
         RES(NN+1:2*NN)=S_PHI_THETA2(:, 2)+S_PHI_2(:, 2)+S_PHI_PHI(:, 2)+S_THETA_THETA(:, 1)
-
+        RES(2*NN+1:3*NN)=S_PHI_2(:,3)+S_THETA_THETA(:,3)
 
     ENDFUNCTION
 
@@ -610,15 +613,14 @@ CONTAINS
             &Ng_phi, Ng_theta,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
             &S_PHI_2, S_PHI_PHI, S_THETA_THETA)
 
-        PRINT*,"RR MATCH", S_PHI_2(:,3)+S_THETA_THETA(:,3),&
-            CALC_CONST_TERM_IE_RR2(GR_TABLE, dphi, theta_s, theta_r) ,&
-            "||", S_RR
+!        PRINT*,"RR MATCH", S_PHI_2(:,3), S_THETA_THETA(:,3), S_PHI_2(:,3)+S_THETA_THETA(:,3),&
+!            "||", S_RR
 
         NN=(NR*(NR+1))/2
         RES(1:NN)=S_PHI_THETA2(:, 1)+S_PHI_2(:, 1)+S_PHI_PHI(:, 1)+S_THETA_THETA(:, 2)
         RES(NN+1:2*NN)=S_PHI_THETA2(:, 2)+S_PHI_2(:, 2)+S_PHI_PHI(:, 2)+S_THETA_THETA(:, 1)
         RES(2*NN+1:3*NN)=C_ZERO
-        RES(3*NN+1:4*NN)=S_RR
+        RES(3*NN+1:4*NN)=S_PHI_2(:,3)+S_THETA_THETA(:,3)!S_RR
         RES(4*NN+1:4*NN+NR**2)=S_TR
         RES(4*NN+NR**2+1:)=C_ZERO
         !PRINT*, Itheta_rs, RES(1), RES(2), "%KVA", Ng_phi, Ng_theta
@@ -636,7 +638,7 @@ CONTAINS
         dtheta_r=(theta_r(2)-theta_r(1))/R_TWO
         stheta_s=SUM(theta_s)/R_TWO
         stheta_r=SUM(theta_r)/R_TWO
-        RES=GR_TABLE%TF(IE_RR2)%CORR_MULT(1,:)*dphi**2
+        RES=GR_TABLE%TF(IE_RR2)%CORR_MULT(2,:)*dphi**2
         RES=RES*4.0_DP*SIN(stheta_s)*SIN(stheta_r)*SIN(dtheta_s)*SIN(dtheta_r)
     ENDFUNCTION
 

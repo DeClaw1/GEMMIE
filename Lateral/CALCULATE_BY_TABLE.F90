@@ -1035,7 +1035,7 @@ CONTAINS
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         INTEGER,INTENT(IN):: I_src, I_recv
         COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 3)
-#ifdef old_version
+        
         REAL(DP)::ThetaNr(Ktheta,Ktheta), ThetaNs(Ktheta,Ktheta), W(Ktheta,Ktheta)
         REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
@@ -1045,26 +1045,28 @@ CONTAINS
         COMPLEX(DP)::F0(Ktheta, FT(IE_LP)%Nrr)
         INTEGER ::  II(Ktheta,2,2)
         INTEGER :: Ip1, Ip2, It, I
-        REAL(DP)::theta_tmp(2), ALPHA(2,2), tmp
+        REAL(DP):: ALPHA(2,2), ALPHA2(2,2), A_rr
 
         res_r_symm=C_ZERO
 
         DO Ip1=1,2
             DO Ip2=1,2
-                ALPHA(Ip2,Ip1)=SIN (ABS((phi_s(Ip2)-phi_r(Ip1)))/R_TWO)
+                ALPHA(Ip2, Ip1)=SIN (ABS((phi_s(Ip2)-phi_r(Ip1)))/R_TWO)
+                ALPHA2(Ip2, Ip1)=ALPHA(Ip2,Ip1)**2
             ENDDO
         ENDDO
+
+        A_rr=(ALPHA2(1,1)+ALPHA2(2,2)-ALPHA2(1,2)-ALPHA2(2,1))
+
         IF ( I_src == I_recv) THEN  
             CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
                 ThetaNs, ThetaNr, W)
-            theta_tmp=theta_s
             Q_delta_sin2=WN_theta%M_delta_sin2(1:Ktheta,1:Ktheta,I_src)
             Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(1:Ktheta,1:Ktheta,I_src)
             Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(1:Ktheta,1:Ktheta,I_src)
         ELSE
             CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2), theta_r(1),&
                 theta_r(2), ThetaNs, ThetaNr, W)
-            theta_tmp=theta_r
             DO It=1, WN_theta%Ng_s
                 Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_src)
                 Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_recv)
@@ -1072,10 +1074,10 @@ CONTAINS
             Q_delta_sin2=Q_delta_sin21
         ENDIF
 
-        IF (.NOT. IN_POLAR_AREA(theta_s, theta_tmp)) THEN
-            ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_tmp)/R_TWO))
+        IF (.NOT. IN_POLAR_AREA(theta_s, theta_r)) THEN
+            ALPHA=ALPHA*SQRT(SIN(SUM(theta_s)/R_TWO)*SIN(SUM(theta_r)/R_TWO))
         ENDIF
-#define corr
+        
         DO It=1, Ktheta
             DO Ip1=1,2
                 DO Ip2=1,2
@@ -1092,13 +1094,13 @@ CONTAINS
                     II(:,Ip2,Ip1)=GET_INTERVAL(a(:,Ip2,Ip1),TABLE)
                     F(:, :, Ip2, Ip1,1)=&
                         &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), a(:,Ip2,Ip1), FT(IE_LP))
-#ifdef corr
-                    IF (IN_NORTH_POLAR_AREA(theta_s, theta_tmp)) THEN
+                    
+                    IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                         DO I=1, FT(1)%Nrr
                             F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(1, I)*&
                                 &THETA_THETA_POLAR_CORR_FUNC(ThetaNs(:,It), ThetaNr(:,It),ALPHA(Ip2,Ip1))
                         ENDDO
-                    ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_tmp)) THEN
+                    ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
                         DO I=1, FT(1)%Nrr
                             F(:, I, Ip2,Ip1,1)=F(:, I, Ip2,Ip1,1)+FT(1)%CORR_MULT(1, I)*&
                                 &THETA_THETA_POLAR_CORR_FUNC(PI-ThetaNs(:,It), PI-ThetaNr(:,It),ALPHA(Ip2,Ip1))
@@ -1109,7 +1111,7 @@ CONTAINS
                                 &LOG_CORR_LIN(ThetaNs(:,It), ThetaNr(:,It), ALPHA(Ip2,Ip1))
                         ENDDO
                     ENDIF
-#endif                  
+                  
                     F(:, : , Ip2, Ip1,2)=&
                         &CALCULATE_FUNC_BY_TABLE(II(:,Ip2, Ip1), a(:,Ip2,Ip1), FT(IE_LT))
 
@@ -1129,50 +1131,88 @@ CONTAINS
             ENDDO
 
             F0=F(:, :,1,1, 3)+F(:, :,2,2, 3)-F(:, :,1,2,3)-F(:, :,2,1,3)
+#ifdef corr_RR
+            IF (IN_NORTH_POLAR_AREA(theta_s, theta_tmp)) THEN
+                DO I=1, FT(1)%Nrr
+                    F0(:, I)=F0(:, I)-FT(IE_RR2)%CORR_MULT(1, I)*&
+                        LOG_CORR_POLAR_RR2(ThetaNr(:, It), ThetaNs(:, It))*A_rr
+                ENDDO
+            ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_tmp)) THEN
+                DO I=1, FT(1)%Nrr
+                    F0(:, I)=F0(:, I)-FT(IE_RR2)%CORR_MULT(1, I)*&
+                        LOG_CORR_POLAR_RR2(PI-ThetaNr(:, It), PI-ThetaNs(:, It))*A_rr
+                ENDDO
+            ENDIF
+#endif
             DO I=1, FT(2)%Nrr
                 res_r_symm(I,3)=res_r_symm(I,3)+ &
                     SUM(F0(:,I)*W(:,It)*Q_Sin_Theta_r(:,It)/Q_Sin_Theta_s(:,It))
             ENDDO
         ENDDO
 
-#ifdef corr            
-        IF (IN_NORTH_POLAR_AREA(theta_s, theta_tmp)) THEN
+        CALL CORRECT_INTEGRALS_THETA_THETA(FT, theta_s, theta_r, ALPHA, A_rr, res_r_symm)
+            
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CORRECT_INTEGRALS_THETA_THETA(FT, theta_s, theta_r, ALPHA, A_rr, res_r_symm)
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        REAL(DP),INTENT(IN):: theta_s(2), theta_r(2)
+        REAL(DP), INTENT(IN) :: ALPHA(2,2), A_rr
+        COMPLEX(DP), INTENT(INOUT) :: res_r_symm(FT(IE_LP)%Nrr, 3)
+
+        REAL(DP) ::  tmp
+
+        IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 theta_s(1),  theta_s(2),&
-                theta_tmp(1), theta_tmp(2), ALPHA(1,1),ALPHA(2,1))
-            res_r_symm(:, 1)=res_r_symm(:, 1)+FT(1)%CORR_MULT(1, :)*tmp
+                theta_r(1), theta_r(2), ALPHA(1,1),ALPHA(2,1))
+            res_r_symm(:, 1)=res_r_symm(:, 1)+FT(IE_LP)%CORR_MULT(1, :)*tmp
+
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 theta_s(1),  theta_s(2),&
-                theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
+                theta_r(1), theta_r(2), ALPHA(1,2),ALPHA(2,2))
 
-            res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(1, :)*tmp
-        ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_tmp)) THEN
+            res_r_symm(:, 1)=res_r_symm(:, 1)-FT(IE_LP)%CORR_MULT(1, :)*tmp
+#ifdef corr_RR
+            tmp=INTEGRAL_CORR_POLAR_RR2(theta_r(1))*(theta_s(2)-theta_s(1))
+            res_r_symm(:,3)=res_r_symm(:,3)-FT(IE_RR2)%CORR_MULT(1,:)*tmp*A_rr
+
+            tmp=INTEGRAL_CORR_POLAR_RR2(theta_r(2))*(theta_s(2)-theta_s(1))
+
+            res_r_symm(:,3)=res_r_symm(:,3)+FT(IE_RR2)%CORR_MULT(1,:)*tmp*A_rr
+#endif
+        ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 PI-theta_s(2),  PI-theta_s(1),&
-               PI- theta_tmp(2), PI-theta_tmp(1), ALPHA(1,1),ALPHA(2,1))
-            res_r_symm(:, 1)=res_r_symm(:, 1)+FT(1)%CORR_MULT(1, :)*tmp
+                PI- theta_r(2), PI-theta_r(1), ALPHA(1,1),ALPHA(2,1))
+            res_r_symm(:, 1)=res_r_symm(:, 1)+FT(IE_LP)%CORR_MULT(1, :)*tmp
+
             tmp=INTEGRATE_THETA_THETA_POLAR(&
                 PI-theta_s(2),  PI-theta_s(1),&
-               PI- theta_tmp(2), PI-theta_tmp(1), ALPHA(1,2),ALPHA(2,2))
+                PI- theta_r(2), PI-theta_r(1), ALPHA(1,2),ALPHA(2,2))
 
-            res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(1, :)*tmp
+            res_r_symm(:, 1)=res_r_symm(:, 1)-FT(IE_LP)%CORR_MULT(1, :)*tmp
+
+#ifdef corr_RR
+            tmp=INTEGRAL_CORR_POLAR_RR2(PI-theta_r(1))*(theta_s(2)-theta_s(1))
+            res_r_symm(:,3)=res_r_symm(:,3)-FT(IE_RR2)%CORR_MULT(1,:)*tmp*A_rr
+
+            tmp=INTEGRAL_CORR_POLAR_RR2(PI-theta_r(2))*(theta_s(2)-theta_s(1))
+            res_r_symm(:,3)=res_r_symm(:,3)+FT(IE_RR2)%CORR_MULT(1,:)*tmp*A_rr
+#endif
         ELSE
             tmp= INTEGRATE_LOG_CORR_LIN(&
                 theta_s(1),  theta_s(2),&
-                theta_tmp(1), theta_tmp(2), ALPHA(1,1),ALPHA(2,1))
-            res_r_symm(:, 1)=res_r_symm(:, 1)+FT(1)%CORR_MULT(1, :)*tmp
+                theta_r(1), theta_r(2), ALPHA(1,1),ALPHA(2,1))
+            res_r_symm(:, 1)=res_r_symm(:, 1)+FT(IE_LP)%CORR_MULT(1, :)*tmp
+
             tmp= INTEGRATE_LOG_CORR_LIN(&
                 theta_s(1),  theta_s(2),&
-                theta_tmp(1), theta_tmp(2), ALPHA(1,2),ALPHA(2,2))
-            res_r_symm(:, 1)=res_r_symm(:, 1)-FT(1)%CORR_MULT(1, :)*tmp
-        ENDIF
+                theta_r(1), theta_r(2), ALPHA(1,2),ALPHA(2,2))
+            res_r_symm(:, 1)=res_r_symm(:, 1)-FT(IE_LP)%CORR_MULT(1, :)*tmp
 
-#undef corr
-#endif
-#else
-        PRINT*, "DEPRECTATED CODE FROM", __FILE__, __LINE__
-        STOP
-#endif
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_BY_SPLINE(GR_TABLE, phi_s,phi_r, theta_s,&

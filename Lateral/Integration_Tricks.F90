@@ -136,6 +136,21 @@ CONTAINS
     ENDFUNCTION
 
 
+    ELEMENTAL FUNCTION LOG_CORR_POLAR_RR2(x, y) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x,y
+        REAL(DP) :: RES
+        RES=R_ZERO
+        IF (x<TINY(x)) RETURN
+        RES=-3.0_DP*x*LOG(x)*y
+    ENDFUNCTION
+
+    ELEMENTAL FUNCTION INTEGRAL_CORR_POLAR_RR2(x) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x
+        REAL(DP) :: RES
+        RES=R_ZERO
+        IF (x<TINY(x)) RETURN
+        RES=-x**3*(LOG(x)- R_ONE/3.0_DP)
+    ENDFUNCTION
 
     ELEMENTAL FUNCTION LOG_CORR_LIN(x,y,q) RESULT(RES)
         REAL(DP), INTENT(IN)::x,y, q

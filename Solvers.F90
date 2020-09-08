@@ -88,7 +88,6 @@ CONTAINS
         CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt, mpi%comm, A2A_OP)
         CALL CALCULATE_A2A(SRC_PRMS%freq, A2A_OP, cpt%use_opt_cond, siga)
         
-        RETURN
 
         IF ( cpt%load_a2a_tensors) THEN 
             CALL LOAD_WHOLE_A2A_TENSOR(A2A_OP,cpt%tensors_tag,&

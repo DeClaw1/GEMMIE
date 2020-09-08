@@ -843,7 +843,7 @@ CONTAINS
                 x=SIN(xa/R_TWO)
                 II=GET_INTERVAL(x,TABLE)
                 v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
-                f1=-SIN(xa)**2*v(:,Jr,2)+R_TWO*COS(xa)*v(:,Jr,1)+TF%CORR_MULT(1,Jr)
+                f1=-SIN(xa)**2*v(:,Jr,2)+R_TWO*COS(xa)*v(:,Jr,1)+TF%CORR_MULT(2,Jr)
                 DO I=1,NN
                     WRITE(UNIT=U, FMT='(9ES20.10E3)') xa(I), v(I, Jr,0), v(I, Jr,1), v(I, Jr,2), f1(I)
                 ENDDO
