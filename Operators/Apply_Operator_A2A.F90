@@ -15,7 +15,6 @@ MODULE  APPLY_OPERATOR_A2A_Module
 
     INTEGER, PARAMETER :: ONE=1
     
-    INTEGER :: I_kk=0
 
     PUBLIC:: APPLY_OPERATOR_A2A
 CONTAINS
@@ -36,7 +35,6 @@ CONTAINS
         COMPLEX(DP) :: currents_fft_2(A2A_OP%Ns, 1:3, 1:2, &
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        IF (I_kk<1)  CALL DUMP_ARRAY(E_in, A2A_OP%IE_OP%MPI, "init_E_in.bin" ) 
         IF (.NOT. PRESENT(NO_PRECOND)) THEN
             CALL FIELDS_TO_CURRENTS_PRECOND(A2A_OP, E_in, currents)
         ELSE
@@ -47,10 +45,8 @@ CONTAINS
             ENDIF
         ENDIF
 
-        IF (I_kk<1)  CALL DUMP_ARRAY(currents, A2A_OP%IE_OP%MPI, "init_currents.bin" ) 
         CALL FFT_CURRENTS_FORWARD(A2A_OP%IE_OP , currents, currents_fft_1)
 
-        IF (I_kk<1)  CALL DUMP_ARRAY(currents_fft_1, A2A_OP%IE_OP%MPI, "init_currents_fft_1.bin" ) 
 
         currents_fft_2=C_ZERO
         IF (A2A_OP%USE_ONLY_LATERAL_PART) THEN
@@ -59,10 +55,8 @@ CONTAINS
             CALL APPLY_FOR_SINGLE_PHI_FULL_3D(A2A_OP,currents_fft_1,  currents_fft_2)
         ENDIF
 
-        IF (I_kk<1)  CALL DUMP_ARRAY(currents_fft_2, A2A_OP%IE_OP%MPI, "init_currents_fft_2.bin" ) 
         CALL FFT_CURRENTS_BACKWARD(A2A_OP%IE_OP, currents_fft_2, currents)
 
-        IF (I_kk<1)  CALL DUMP_ARRAY(currents, A2A_OP%IE_OP%MPI, "init_a2a_currents.bin" ) 
 
         IF (.NOT. PRESENT(NO_PRECOND)) THEN
             CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
@@ -74,8 +68,6 @@ CONTAINS
             ENDIF
         ENDIF
 
-        IF (I_kk<1)  CALL DUMP_ARRAY(E_out, A2A_OP%IE_OP%MPI, "init_E_out.bin" ) 
-        I_kk=I_kk+1
     ENDSUBROUTINE
 
 

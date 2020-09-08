@@ -49,6 +49,8 @@ CONTAINS
         ENDIF
 
         DO I=1, SIZE(SRC_PRMS)
+            CALL SHOW_IO_INFO_FOR_SINGLE_SOURCE(I, SRC_PRMS, OUT_PRMS)
+
             CALL SOLVE_IE_FOR_ONE_SOURCE(input_data, siga,  SRC_PRMS(I), OUT_PRMS(I), mpi, E_sol)
             CALL CHECK_MEM("BETWEEN A2A and A2O", mpi)
             CALL CALCUALTE_EM_FOR_ONE_SOURCE(input_data, siga,  SRC_PRMS(I), OUT_PRMS(I), mpi, E_sol)

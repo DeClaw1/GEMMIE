@@ -15,8 +15,6 @@ MODULE  LEGENDRE_SPLINES_MODULE
 
     INTERFACE CREATE_APPROX_SPLINE_X_NEAR_1
         MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_Y_NEAR_1_CMPLX_INPLACE
-        MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_LEG_EQ_WEIGHT
-
     ENDINTERFACE
 
     INTERFACE CALC_APPROX_SPLINE_COEFFS
@@ -712,46 +710,6 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_APPROX_SPLINE_COEFFS_LEG_EQ_WEIGHT(Y, C, IERROR)
-        EXTERNAL ZGESV
-        INTEGER, PARAMETER :: P_in=3, P_out=3, S_max=2
-        REAL(DP), INTENT(IN) :: Y(0:)
-        COMPLEX(DP), INTENT(INOUT) :: C(0:,1:)
-        INTEGER, INTENT(OUT), OPTIONAL :: IERROR
-        COMPLEX(DP) :: B((SIZE(Y)-1)*(P_out+S_max+2)-S_max-1)
-        COMPLEX(DP) :: AB(3*(P_out+S_max+1)+1,SIZE(B))
-        INTEGER::I,  N2,  M, J, II, N 
-        INTEGER::IPIV( SIZE(B) ), INFO
-
-        AB=C_ZERO
-        B= C_ZERO
-        M=P_out+S_max+1
-        N=SIZE(Y)-1
-        N2=SIZE(B)
-        INCLUDE 'legendre_splines_include/leg_eq_w_matrix_3_2_3.inc' 
-        INCLUDE 'legendre_splines_include/leg_eq_w_rhs_3_2_3.inc' 
-
-
-        CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
-
-        IF (info /= 0 ) THEN
-            IF (PRESENT(IERROR)) THEN
-                IERROR=info
-            ELSE
-                PRINT*, "PROBLEMS WITH SOLVING BY ZGBSV. INFO=", info
-                PRINT*, P_in, P_out, S_max
-                STOP 77 
-            ENDIF
-        ENDIF
-
-        J=1
-        DO I=1,N 
-            C(0:P_out,I)=B(J:J+P_out)
-            C(P_out+1:,I)=C_ZERO
-            J=J+P_out+S_max+2
-        ENDDO
-
-    ENDSUBROUTINE
 
 
     SUBROUTINE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT_CMPLX(Y, C, N,  P_in, P_out, sg, F, IERROR)
