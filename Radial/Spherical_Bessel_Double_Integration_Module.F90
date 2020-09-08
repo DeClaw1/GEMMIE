@@ -7,6 +7,7 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE RADIAL_DOUBLE_INT_INCLUDES
+    USE MODIFIED_FUNCTIONS_MODULE
 
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
@@ -24,7 +25,7 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN):: N(2)
-        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR)
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
         COMPLEX(DP), DIMENSION (3, SIZE(rad_op%Layers)) :: Src_proxy_top, Src_proxy_bot
         COMPLEX(DP) :: cont_up(FUNC_1:DER_1), cont_down(FUNC_1:DER_1), cont(2)
         COMPLEX(DP)::  C_MAIN(4, 3, N(1) : N(2), SIZE(rad_op%Layers))
@@ -136,7 +137,68 @@ CONTAINS
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
             ENDDO
         ENDIF
+        CALL CREATE_SERIES_FOR_IE_RR2(SERIES, N)
     ENDSUBROUTINE
+
+    SUBROUTINE CREATE_SERIES_FOR_IE_RR2(SERIES, N_loc)
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
+        INTEGER, INTENT(IN) :: N_loc(2)
+        INTEGER :: I, J, K
+        REAL(DP), DIMENSION(SIZE(SERIES(IE_RR)%A_CORR(1)%alpha)) ::  alpha_1, alpha_n1
+        COMPLEX(DP) :: a(ASYMP_TYPE_0:ASYMP_TYPE_3)
+        ASSOCIATE(GRR=>SERIES(IE_RR), GRR2=>SERIES(IE_RR2))
+            DO J=1, GRR%Nrr
+                alpha_1=R_ONE-GRR%A_CORR(J)%alpha
+                alpha_n1=EXP_Z(LOG_SHIFTED(-GRR%A_CORR(J)%alpha)*N_loc(1))
+
+                DO I=N_loc(1), N_loc(2)
+                    
+                    DO K=ASYMP_TYPE_0, ASYMP_TYPE_3
+                        a(K)=SUM(MULT_OR_ZERO(alpha_n1, GRR%A_CORR(J)%TERMS(:, K)))
+                    ENDDO
+                    
+                    GRR2%S(I,J)= (GRR%S(I,J)+ADDITIONAL_TERM_FOR_GRR2(a, I))/(I+R_ONE)/I
+
+                    alpha_n1=MULT_OR_ZERO(alpha_1, alpha_n1)
+                ENDDO
+                GRR2%A_CORR(J)=GRR%A_CORR(J)
+
+                GRR2%A_CORR(J)%ASYMP_TYPE=MIN(GRR%A_CORR(J)%ASYMP_TYPE+2, ASYMP_NO_ASYMP)
+                GRR2%A_CORR(J)%TERMS=C_ZERO
+                GRR2%A_CORR(J)%A=C_ZERO
+
+
+                GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_2)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
+                GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_3)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
+                   R_TWO* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
+
+                GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_4)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_2)+&
+                   4.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
+                   6.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0)
+
+                GRR2%A_CORR(J)%A(1)=GRR%A_CORR(J)%A0
+!#define asymp_1
+#ifdef asymp_1
+                GRR2%A_CORR(J)%ASYMP_TYPE=ASYMP_TYPE_1
+                GRR2%A_CORR(J)%TERMS=C_ZERO
+                GRR2%A_CORR(J)%TERMS(0, ASYMP_TYPE_1)=-R_ONE
+                GRR2%A_CORR(J)%A(1)=C_ZERO
+                GRR2%A_CORR(J)%A0=C_ZERO
+                GRR2%S=C_ZERO
+#endif
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    PURE FUNCTION ADDITIONAL_TERM_FOR_GRR2(a,I) RESULT(RES)
+        INTEGER, INTENT(IN) :: I
+        COMPLEX(DP), INTENT(IN) ::a(0:3)
+        COMPLEX(DP) :: RES
+
+        RES= ((a(3)+6.0_DP*a(2)+18.0_DP*a(1)+24.0_DP*a(0))*I+4.0_DP*a(3)&
+            +12.0_DP*a(2)+24.0_DP*a(1)+24.0_DP*a(0))/&
+            &(I*(I*(I*(I*(I+10.0_DP)+35.0_DP)+50.0_DP)+24.0_DP))*(2.0_DP*I+1.0_DP)
+    ENDFUNCTION
 
 
     SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir1, Ir2, C_MAIN, C_RR, SERIES) 

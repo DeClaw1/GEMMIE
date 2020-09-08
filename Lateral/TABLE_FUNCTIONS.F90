@@ -29,7 +29,8 @@ MODULE  TABLE_FUNCTIONS
 
     REAL(DP), PUBLIC, PROTECTED :: DD=0
 
-    REAL(DP), PARAMETER :: CHANGE_FOR_IE_RR=-1e-10_DP
+    REAL(DP), PARAMETER :: CHANGE_FOR_IE_RR=1!SIN(PI/180/2)**2!1e-8_DP
+    REAL(DP), PARAMETER :: IE_RR2_STAB_WEIGTH=0!1d10!R_ONE/ACCURACY!1e15_DP
 
     INTEGER, PARAMETER :: MAX_ORDER_Y0=3
     INTEGER, PARAMETER :: MAX_ORDER_F01=3
@@ -105,7 +106,7 @@ MODULE  TABLE_FUNCTIONS
 !#define use_pow1
 #endif
 
-!#define use_pow2
+!#define use_pow1
 !#define check_dist
 
 CONTAINS
@@ -289,6 +290,7 @@ CONTAINS
 
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y0,0:2)
         INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha
+        INTEGER :: K_not_smooth
         REAL (DP) :: C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2)
 #ifndef use_pow2
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:1, Nr1*Nr2 , SIZE(SERIES))
@@ -296,7 +298,7 @@ CONTAINS
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:2, Nr1*Nr2 , SIZE(SERIES))
 #endif
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
-        
+        K_not_smooth=-1
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
                 Ny=>GR_TABLE%TABLE%Ny,&
                 N_int0=>GR_TABLE%TABLE%N_int0,&
@@ -387,12 +389,32 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
+#ifdef fix_by_leg_eq
+            IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN
+                DO I=N_int0(1), N_int0(2)
+                    DO Ir=1, SERIES(IE_RR)%Nrr
+
+                        GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC)=&
+                            FIX_BY_LEG_EQ_FUNC(GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC), &
+                            GR_TABLE%TF(IE_RR)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC), &
+                            IE_RR2_STAB_WEIGTH, Y0(I), Y0(I+1))
+
+                        GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1)=&
+                            FIX_BY_LEG_EQ_DERIV1(GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1), &
+                            GR_TABLE%TF(IE_RR)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC), &
+                            R_ZERO, Y0(I), Y0(I+1))
+
+                        GR_TABLE%TF(IE_RR)%F_func_der(0 , Ir, I, FUNC)=&
+                            SERIES(IE_RR)%A_CORR(Ir)%A0+GR_TABLE%TF(IE_RR)%F_func_der(0 , Ir, I, FUNC)
+                    ENDDO
+                ENDDO
+            ENDIF 
+#endif
             CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
 
 
             CALL LOGGER("NON CONTINIOUS SCALARS WERE COMPUTED")
         END ASSOCIATE
-
            CALL SMOOTH_SCALARS(GR_TABLE)
 
 
@@ -412,22 +434,20 @@ CONTAINS
 
             Nspline=[3,3,2]
             DO Jfunc=1, Ns 
+#ifdef fix_by_leg_eq
+                IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL .AND. Jfunc==IE_RR2) CYCLE
+#endif
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
 #ifndef TRUNCATED_SERIES
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
                         & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, FUNC), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
-                    IF (Jfunc /=IE_RR ) THEN
-                        CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                            & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, DERIV_1), &
-                            & Nspline(1), Nspline(2), Nspline(3), &
-                            SplineInfo)
-                    ELSE
-                        CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                            & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, DERIV_1), &
-                            & SplineInfo)
-                    ENDIF
+                        
+                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
+                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, DERIV_1), &
+                        & Nspline(1), Nspline(2), Nspline(3), &
+                        SplineInfo)
 #ifdef use_pow2
                     CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
                         & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, DERIV_2), &
@@ -612,7 +632,7 @@ CONTAINS
                         GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1)=POL_LEG3_TO_POL_MONOM2(&
                             &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1),Y0(I), Y0(I+1) )
 #else
-                        IF (alpha(I)<0.00001) THEN
+                        IF (alpha(I)<-0.00001) THEN
                             GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1)=POL_LEG3_TO_POL_MONOM2(&
                                 &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1),Y0(I), Y0(I+1) )
                         ELSE
@@ -647,6 +667,25 @@ CONTAINS
             ENDDO
             !$OMP ENDDO
             !$OMP ENDPARALLEL
+#ifdef fix_by_leg_eq
+            IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN
+                DO I=0, Ny-1
+                    DO Ir=1, TF(IE_RR2)%Nrr
+
+                        GR_TABLE%TF(IE_RR2)%F_func_der(J-1, Ir, I, DERIV_1)=C_ZERO
+                        DO J=1, MAX_ORDER_F0
+                            GR_TABLE%TF(IE_RR2)%F_func_der(J-1, Ir, I, DERIV_1)=&
+                                -GR_TABLE%TF(IE_RR2)%F_func_der(J, Ir, I, FUNC)*J
+                        ENDDO
+                        GR_TABLE%TF(IE_RR2)%F_func_der(:, Ir, I, DERIV_2)=C_ZERO
+                        DO J=1, MAX_ORDER_F0
+                            GR_TABLE%TF(IE_RR2)%F_func_der(J-1, Ir, I, DERIV_2)=&
+                                -GR_TABLE%TF(IE_RR2)%F_func_der(J, Ir, I, DERIV_1)*J
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDIF
+#endif
         END ASSOCIATE
     ENDSUBROUTINE
 
@@ -665,11 +704,9 @@ CONTAINS
         REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
 
         INTEGER :: Ir1, Ir2
-        INTEGER :: l, lout, A_TYPE
+        INTEGER :: l, lout
         B_CORR=C_ZERO
         C=R_ZERO
-        A_TYPE=ASYMP_TYPE_1
-        IF (Y(2)<CHANGE_FOR_IE_RR) A_TYPE=ASYMP_TYPE_2
         DO Ir2=1, Nr
             DO Ir1=1, Ir2
                 l=Ir1+(Ir2*(Ir2-1))/2
@@ -683,8 +720,11 @@ CONTAINS
                 B_CORR(:,:, l, IE_LT)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
                     SERIES(IE_LT)%A_CORR(l))
 
-                B_CORR(:,:, l, IE_RR)=PREPARE_ASYMPOTIC_PART_FOR_IE_RR(C,&
-                    SERIES(IE_RR)%A_CORR(l), A_TYPE)
+                B_CORR(:,:, l, IE_RR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                    SERIES(IE_RR)%A_CORR(l), .FALSE.)
+
+                B_CORR(:,:, l, IE_RR2)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
+                    SERIES(IE_RR2)%A_CORR(l))
 
                 B_CORR(:,:, lout, IE_LR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
                     SERIES(IE_LR)%A_CORR(lout))
@@ -729,9 +769,10 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    FUNCTION PREPARE_ASYMPOTIC_PART_FOR_FUNC(C, A_CORR) RESULT(RES)
+    FUNCTION PREPARE_ASYMPOTIC_PART_FOR_FUNC(C, A_CORR, IS_IE_RR) RESULT(RES)
         REAL(DP) :: C(1:, 0:, ASYMP_TYPE_MIN:,0: )
         TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
+        LOGICAL, INTENT(IN) , OPTIONAL :: IS_IE_RR
 #ifndef use_pow2
         COMPLEX(DP)::RES(0: MAX_ORDER_Y0,0:1 )
 #else
@@ -753,36 +794,12 @@ CONTAINS
             ENDDO
         ENDDO
 
+        IF (PRESENT(IS_IE_RR)) THEN
+            IF (IS_IE_RR .AND. A_CORR%ASYMP_TYPE==ASYMP_TYPE_0)&
+                RES(0,0)=RES(0,0)+A_CORR%A0
+        ENDIF
     ENDFUNCTION
 
-    FUNCTION PREPARE_ASYMPOTIC_PART_FOR_IE_RR(C, A_CORR, A_TYPE) RESULT(RES)
-        REAL(DP) :: C(1:, 0:, ASYMP_TYPE_MIN:,0: )
-        TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
-        INTEGER, INTENT(IN) :: A_TYPE
-#ifndef use_pow2
-        COMPLEX(DP)::RES(0: MAX_ORDER_Y0,0:1 )
-#else
-        COMPLEX(DP)::RES(0: MAX_ORDER_Y0,0:2 )
-#endif
-
-        INTEGER :: J, Ia, K
-        RES=C_ZERO
-        
-        DO Ia=A_TYPE, ASYMP_TYPE_MAX
-#ifndef use_pow2
-            DO K=0, 1
-#else
-            DO K=0, 2
-#endif
-                DO J=0,  MAX_ORDER_Y0
-                    RES(J, K)=RES(J, K)+SUM(C(1:SIZE(A_CORR%TERMS(:, Ia)), J, Ia, K)*A_CORR%TERMS(:, Ia))
-                ENDDO
-            ENDDO
-        ENDDO
-
-        IF (A_TYPE==ASYMP_TYPE_0) RES(0,0)=RES(0,0)+A_CORR%A0
-
-    ENDFUNCTION
 
 
     FUNCTION FUNC_OR_DER(GR_TABLE, Itf) RESULT(RES)
@@ -812,6 +829,7 @@ CONTAINS
         REAL(DP)::x(NN), xa(NN), s, x1, y(NN)
         INTEGER::U,I, K, II(NN), Jr
         COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr,0:2), vv(1), A(0:3)
+        COMPLEX(DP) :: f1(NN)
         Jr=3
         IF (PRESENT(Ir)) Jr=Ir
         IF (Jr> GR_TABLE%TF(Itf)%Nrr) RETURN
@@ -823,18 +841,15 @@ CONTAINS
                 x1=angle(K)
                 xa=[(x1+s*I, I=1, NN)]
                 x=SIN(xa/R_TWO)
-                A=LAP_DIFF(TF%F_func_der_leg(0 : 3, 1, K, DERIV_1), Y0(K), Y0(K+1))
-                !A=TF%F_func_der_leg(0 : 3, 1, K, DERIV_1)
-                A=POL_LEG3_TO_POL_MONOM2(A,Y0(K), Y0(K+1)) 
-                y=R_TWO*x**2
                 II=GET_INTERVAL(x,TABLE)
                 v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
+                f1=-SIN(xa)**2*v(:,Jr,2)+R_TWO*COS(xa)*v(:,Jr,1)+TF%CORR_MULT(1,Jr)
                 DO I=1,NN
-                    vv=POL_HORNER3(A,y(I))
-                    IF (Y0(K+1)<CHANGE_FOR_IE_RR) vv=vv+TF%CORR_MULT(2,1)
-                    WRITE(UNIT=U, FMT='(9ES20.10E3)') xa(I), v(I, Jr,0), v(I, Jr,1), v(I, Jr,2), vv
+                    WRITE(UNIT=U, FMT='(9ES20.10E3)') xa(I), v(I, Jr,0), v(I, Jr,1), v(I, Jr,2), f1(I)
                 ENDDO
             ENDDO
+            PRINT*,Itf,   TF%CORR_MULT(1,Jr)
+
             CLOSE(U)
         ENDASSOCIATE
     ENDSUBROUTINE

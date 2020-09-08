@@ -70,7 +70,8 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: CALCULATE_CORRECTORS_FOR_TRIG_INT
 
 
-    PUBLIC :: LAP_INTEGRATION, LAP_DIFF
+    PUBLIC :: LAP_INTEGRATION, LAP_DIFF, FIX_BY_LEG_EQ_FUNC
+    PUBLIC ::  FIX_BY_LEG_EQ_DERIV1, FIX_BY_LEG_EQ_FUNC_SOB
 CONTAINS
 
 
@@ -547,6 +548,50 @@ CONTAINS
             &+0_DP*A(2)*l-A(3)*8.E+0_DP
 
 
+    ENDFUNCTION
+
+    PURE FUNCTION FIX_BY_LEG_EQ(A, B, W, y1, y2) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:3), B(0:3)
+        REAL(DP), INTENT(IN) :: W
+        REAL(DP),INTENT(IN)::y1, y2
+        COMPLEX(DP)::RES(1:4)
+        REAL(DP)::l, g
+        l=y2-y1
+        g=y1/l
+        INCLUDE "include/Lateral/lap_stab"
+    ENDFUNCTION
+
+    PURE FUNCTION FIX_BY_LEG_EQ_FUNC(A, B, W, y1, y2) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:3), B(0:3)
+        REAL(DP), INTENT(IN) :: W
+        REAL(DP),INTENT(IN)::y1, y2
+        COMPLEX(DP)::RES(1:4)
+        REAL(DP)::l, g
+        l=y2-y1
+        g=y1/l
+        INCLUDE "include/Lateral/lap_stab0"
+    ENDFUNCTION
+
+    PURE FUNCTION FIX_BY_LEG_EQ_FUNC_SOB(A, B, W, y1, y2) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:3), B(0:3)
+        REAL(DP), INTENT(IN) :: W
+        REAL(DP),INTENT(IN)::y1, y2
+        COMPLEX(DP)::RES(1:4)
+        REAL(DP)::l, g
+        l=y2-y1
+        g=y1/l
+        INCLUDE "include/Lateral/lap_stab_sob0"
+    ENDFUNCTION
+
+    PURE FUNCTION FIX_BY_LEG_EQ_DERIV1(A, B, W, y1, y2) RESULT(RES)
+        COMPLEX(DP),INTENT(IN)::A(0:3), B(0:3)
+        REAL(DP), INTENT(IN) :: W
+        REAL(DP),INTENT(IN)::y1, y2
+        COMPLEX(DP)::RES(1:4)
+        REAL(DP)::l, g
+        l=y2-y1
+        g=y1/l
+        INCLUDE "include/Lateral/lap_stab1"
     ENDFUNCTION
 
     PURE FUNCTION LAP_INTEGRATION(B, y1, y2) RESULT(RES)

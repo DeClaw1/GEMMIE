@@ -87,6 +87,9 @@ CONTAINS
 
         CALL PREPARE_OPERATOR(BKG, Anomaly_Shape, cpt, mpi%comm, A2A_OP)
         CALL CALCULATE_A2A(SRC_PRMS%freq, A2A_OP, cpt%use_opt_cond, siga)
+        
+        RETURN
+
         IF ( cpt%load_a2a_tensors) THEN 
             CALL LOAD_WHOLE_A2A_TENSOR(A2A_OP,cpt%tensors_tag,&
                 cpt%tensors_path)
@@ -108,7 +111,9 @@ CONTAINS
         ENDIF
 
 
+
         CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+
 
         CALL CALCULATE_FIELD_IN_ANOMALY(A2A_OP, fgmres_ctl, SRC_PRMS, OUT_PRMS, E_sol)
 

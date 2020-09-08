@@ -97,7 +97,7 @@ CONTAINS
         CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     SUBROUTINE CALCULATE_A2A(freq, A2A_OP, OPT_COND, siga)
         REAL(DP), INTENT(IN) :: freq
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -110,11 +110,11 @@ CONTAINS
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
                 SERIES=>A2A_OP%IE_OP%SERIES, N_sc_loc=>A2A_OP%IE_OP%Nterms_loc)
-#ifndef dump_scalar
+!#ifndef dump_scalar
             IF (PRESENT(siga) .AND. OPT_COND) THEN
                 CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
             ENDIF
-#endif
+!#endif
 
             CALL SET_MODEL_RADIUS(bkg)
 
@@ -143,7 +143,8 @@ CONTAINS
 
             CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, N_sc_loc, A2A_OP%IE_OP%SERIES) 
             CALL GATHER_SERIES(A2A_OP%IE_OP)
-            CALL TRANSFROM_SERIES_FOR_LAPLACIAN(IE_OP,IE_RR)
+
+
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 
 #ifdef dump_series
@@ -223,12 +224,13 @@ CONTAINS
             Nr1=(Nr*(Nr+1))/2
             Nr2=Nr**2
 
-            ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR))
+            ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR2))
 
             CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_LP))
             CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_LT))
             CALL ALLOCATE_SERIES(Nterms, Nr2, A2A_OP%IE_OP%SERIES(IE_LR))
             CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_RR))
+            CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_RR2))
 
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -285,6 +287,7 @@ CONTAINS
                 CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_1"//"GLR.dat",1)
                 CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_1"//"GP.dat",1)
                 CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_1"//"GRR.dat",1)
+                CALL DUMP_SCALAR(GR_TABLE,IE_RR2,"Q_1"//"GRR2.dat",1)
                 IF (GR_TABLE%TF(1)%Nrr>1) THEN
                     CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_2"//"GT.dat",2)
                     CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_2"//"GLR.dat",2)
