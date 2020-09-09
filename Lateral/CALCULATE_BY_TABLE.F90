@@ -458,11 +458,6 @@ CONTAINS
             a=GET_ANGLE_SIN_HALF(theta_r,Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))
 
             II=GET_INTERVAL(a,TABLE)
-            IF (MINVAL(II) <1) THEN
-                Imin=MINLOC(II,1)
-                PRINT*, theta_r, phi_r,  Theta(Imin, Iphi_s), Phi(Imin, Iphi_s), a(Imin), II(Imin)
-                STOP 26
-            ENDIF
 
             c(:,1)=-GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_r,&
                 Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))*R_TWO*COS(Theta(:,Iphi_s))

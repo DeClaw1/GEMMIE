@@ -26,7 +26,7 @@ MODULE  MAPPERS_MODULE
 
     TYPE TABLE_STRUCTURE
         TYPE(LOCAL_MAPPER):: L_MAP
-        INTEGER, ALLOCATABLE:: MAPPER(:,:,:)
+        !INTEGER, ALLOCATABLE:: MAPPER(:,:,:)
         REAL(DP):: g!(1)
         REAL(DP):: lg!(1)
         REAL(DP):: max_x

@@ -58,6 +58,7 @@ MODULE  A2A_OPERATOR_MODULE
     PUBLIC :: GATHER_TENSOR
 CONTAINS
 !#define dump_series
+
     SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
@@ -147,8 +148,10 @@ CONTAINS
 
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 
+#ifndef full_performance
 #ifdef dump_series
             CALL DUMP_SERIES_A2A_1(A2A_OP)
+#endif
 #endif
 
             CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr, GR_TABLE, mpi)
@@ -162,6 +165,7 @@ CONTAINS
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
             CALL LOGGER("MAPPER FOR A2A HAS BEEN FINALIZED")
+#ifndef full_performance
             CALL DUMP_SCALARS_A2A_1(A2A_OP)
 
 #ifdef dump_scalar
@@ -170,7 +174,7 @@ CONTAINS
 #endif
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAS BEEN DUMPED", A2A_OP%IE_OP%MPI)
-
+#endif
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
             
@@ -336,6 +340,7 @@ CONTAINS
             INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
                 GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
 
+            CALL  CHECK_MEM("AFTER GAUSS NODES PREPARATIONS", A2A_OP%IE_OP%MPI)
 
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
@@ -364,6 +369,7 @@ CONTAINS
             TC(:)%T=R_ZERO
             TC(:)%N=0
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
+                CALL PRINTF_LOG("Kind start: ", Ikind)
                 K_chunk=1
                 IF (Ikind==1) THEN
                     Ng_p=A2A_OP%IE_OP%Ng_phi
@@ -387,12 +393,12 @@ CONTAINS
                     DO KK=1, L_chunk
                         CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                             Itheta_r, I2, J)
-
+#ifndef full_performance
                         IF (J /= Ikind) THEN
                             PRINT*, " ??? A2A",  J, Ikind, K_chunk
                             STOP
                         ENDIF
-
+#endif
                         tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
                             &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
                             Iphi-1, Itheta_s, Itheta_r,&
@@ -412,6 +418,7 @@ CONTAINS
                     CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
                         & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
                 ENDDO CHUNKS_N
+                CALL PRINTF_LOG("Kind done: ", Ikind)
             ENDDO
             CALL DEALLOCATE_SCALARS(A2A_OP)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
