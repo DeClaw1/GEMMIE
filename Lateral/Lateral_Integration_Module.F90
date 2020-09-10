@@ -241,7 +241,7 @@ CONTAINS
                             INT_GRID%Wn_theta%Q_Sin_Theta_r(Itheta, Ntheta_s)
                         
                         CALL INTEGRATE_DOUBLE_EJ_CORR(CORR_TYPE(1), GRID_LAT, INT_GRID, TABLE, TF, &
-                        !CALL INTEGRATE_DOUBLE_EJ_NAIVE(GRID_LAT, INT_GRID, TABLE, TF, &
+                        !CALL INTEGRATE_DOUBLE_EJ_NAIVE(INT_GRID, TABLE, TF, &
                             Iphi, Itheta,  Nphi+1, Ntheta_s, Ntheta_r,&
                             Wr,  Q_delta_sin2_SR, Q_delta_sin2_RS, &
                             G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
@@ -259,7 +259,8 @@ CONTAINS
                         CALL INTEGRATE_DOUBLE_EJ2(GRID_LAT, INT_GRID, TABLE, TF, &
                             Iphi, Itheta,  Nphi+1, Ntheta_s, Ntheta_r,&
                             Wr,  Q_delta_sin2_SR, Q_delta_sin2_RS, &
-                            G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
+                            G_E_NSYMM1, G_E_NSYMM2) 
+                            !G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
                     ENDDO
                 ENDDO
             ENDIF
@@ -336,7 +337,8 @@ CONTAINS
                     Wr(2)=INT_GRID%Wn_phi%Wr(Iphi)*INT_GRID%Wn_theta%Wr(Itheta, Ntheta_s)*&
                         INT_GRID%Wn_theta%Q_Sin_Theta_r(Itheta, Ntheta_s)
 
-                    CALL INTEGRATE_DOUBLE_EJ_NAIVE( GRID_LAT, INT_GRID, TABLE, TF, &
+                    CALL INTEGRATE_DOUBLE_EJ_NAIVE(INT_GRID, TABLE, TF, &
+                    !CALL INTEGRATE_DOUBLE_EJ_CORR(LONG_SPHERICAL_DIST, GRID_LAT, INT_GRID, TABLE, TF, &
                         Iphi, Itheta,  Nphi+1, Ntheta_s, Ntheta_r,&
                         Wr,  Q_delta_sin2_SR, Q_delta_sin2_RS, &
                         G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
