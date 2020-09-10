@@ -5,6 +5,8 @@ MODULE  MAPPERS_MODULE
 
     USE Lateral_Integration_Utilities
     USE MPI_UTILITIES_MODULE
+
+
     IMPLICIT NONE
     PRIVATE 
     INTERFACE COS_DIST_2_SIN
@@ -310,7 +312,7 @@ CONTAINS
     ENDSUBROUTINE   
 
     SUBROUTINE REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-            &Ikind, chunk_start,  tensors_in, shifts, G1_out, G2_out )
+            &Ikind, chunk_start,  tensors_in, shifts, G1_out, G2_out, REQUESTS_SENDER, N_req  )
         INTEGER, INTENT(IN):: Nr
         INTEGER, INTENT(IN):: pack_shifts(A2A_TT:A2A_PR_T)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
@@ -326,6 +328,10 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT):: G2_out(1:,&
             1:, GRID%Nphi_loc(1) : , P_A2A_TP: )
 
+        INTEGER(MPI_CTL_KIND), INTENT(INOUT) :: REQUESTS_SENDER(mpi%comm_size)
+        INTEGER, INTENT(INOUT) :: N_req
+
+
         INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
         INTEGER  :: Ir_s, Ir_r
         INTEGER ::  J_r, J_s, Jlin, L
@@ -340,7 +346,7 @@ CONTAINS
             RETURN 
         ENDIF
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
-            & shifts, mpi, tensors_out)
+            & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
 
         counter_size = TABLE%L_MAP%counters(Ikind(2))
         KK = 0
@@ -476,13 +482,15 @@ CONTAINS
             & chunk_start: chunk_start+shifts(mpi%me+1)-shifts(mpi%me) - 1)
         INTEGER:: counter_size
         LOGICAL:: DEPLETED
+        INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(mpi%comm_size)
+        INTEGER :: N_req
 
         IF (shifts(mpi%comm_size) <=0 ) THEN
             chunk_start = -1
             RETURN 
         ENDIF
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
-            & shifts, mpi, tensors_out)
+            & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
 
         counter_size = TABLE%L_MAP%counters(Ikind(2))
         KK = 0
@@ -523,6 +531,7 @@ CONTAINS
         DEPLETED = chunk_start > counter_size
         CALL GET_AND(DEPLETED, mpi%comm)
         IF (DEPLETED) chunk_start = -1
+        CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
     ENDSUBROUTINE     
 
 

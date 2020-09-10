@@ -314,6 +314,8 @@ CONTAINS
 
         TYPE( TIMER_COUNTER)  :: T_COUNT(3)
         REAL(DP) :: TT(4)
+        INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(A2A_OP%IE_OP%mpi%comm_size)
+        INTEGER :: N_req
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
                 Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
@@ -357,7 +359,7 @@ CONTAINS
 
             T_COUNT(:)%T=R_ZERO
             T_COUNT(:)%N=0
-            
+            N_req=-1
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 CALL PRINTF_LOG("Kind start: ", Ikind)
                 K_chunk=1
@@ -372,13 +374,15 @@ CONTAINS
                     Ng_p, Ikind==1, INT_GRID_LAT%WN_phi) 
 
                 CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
-                    Ng_t, Ikind==1, INT_GRID_LAT%WN_theta) 
+                    Ng_t, Ikind==1, INT_GRID_LAT%WN_theta)
+
+                CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
                 IF (Ikind==1) THEN
                     CHUNKS_N: DO WHILE (K_chunk>0)
                         CALL START_TIMER(T_COUNT(1)) 
                         CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                             [0, Ikind], K_chunk, cells, L_chunk, shifts)
-
+                        CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
                         CALL STOP_TIMER(T_COUNT(1)) 
                         CALL START_TIMER(T_COUNT(2)) 
                         IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N
@@ -403,9 +407,10 @@ CONTAINS
                         !$OMP END PARALLEL 
                         
                         CALL STOP_TIMER(T_COUNT(2)) 
-                        CALL START_TIMER(T_COUNT(3)) 
+                        CALL START_TIMER(T_COUNT(3))
                         CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
+                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq, &
+                            REQUESTS_SENDER, N_req)
                         CALL STOP_TIMER(T_COUNT(3)) 
                     ENDDO CHUNKS_N
                 ELSE
@@ -414,6 +419,7 @@ CONTAINS
                         CALL START_TIMER(T_COUNT(1)) 
                         CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                             [0, Ikind], K_chunk, cells, L_chunk, shifts)
+                        CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
                         CALL STOP_TIMER(T_COUNT(1))
 
                         CALL START_TIMER(T_COUNT(2)) 
@@ -437,13 +443,13 @@ CONTAINS
                         CALL START_TIMER(T_COUNT(3)) 
 
                         CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
+                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq, &
+                            REQUESTS_SENDER, N_req)
 
                         CALL STOP_TIMER(T_COUNT(3)) 
                     ENDDO CHUNKS_N_2
                 ENDIF
                 CALL PRINTF_LOG("Kind done: ", Ikind)
-                
                 TT=[T_COUNT(:)%T, SUM(T_COUNT(:)%T)]
                 CALL PRINTF_LOG("Timers: ", TT )
                 T_COUNT(:)%T=R_ZERO
@@ -451,6 +457,7 @@ CONTAINS
             ENDDO
 
             CALL DEALLOCATE_SCALARS(A2A_OP)
+            CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE
     ENDSUBROUTINE
