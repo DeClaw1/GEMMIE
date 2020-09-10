@@ -372,18 +372,8 @@ CONTAINS
 
                         GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC)=&
                             Sy(0 : MAX_ORDER_Y0, 0)
-!#define use_lap
-#ifdef use_lap                        
-                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1)=&
-                            -LAP_DIFF(Sy(0 : MAX_ORDER_Y0, 1),Y0(I),Y0(I+1))
-
-!                        GR_TABLE%TF(Jfunc)%F_func_der(0, Ir, I, DERIV_1)=&
-!                            GR_TABLE%TF(Jfunc)%F_func_der(0, Ir, I, DERIV_1)+&
-!                            SERIES(Jfunc)%A_CORR(Ir)%A0
-#else
                         GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1)=&
                             Sy(0 : MAX_ORDER_Y0, 1)
-#endif
 
 #ifdef use_pow2
                         GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_2)=&
@@ -394,27 +384,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-#ifdef fix_by_leg_eq
-            IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN
-                DO I=N_int0(1), N_int0(2)
-                    DO Ir=1, SERIES(IE_RR)%Nrr
-
-                        GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC)=&
-                            FIX_BY_LEG_EQ_FUNC(GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC), &
-                            GR_TABLE%TF(IE_RR)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC), &
-                            IE_RR2_STAB_WEIGTH, Y0(I), Y0(I+1))
-
-                        GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1)=&
-                            FIX_BY_LEG_EQ_DERIV1(GR_TABLE%TF(IE_RR2)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1), &
-                            GR_TABLE%TF(IE_RR)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC), &
-                            R_ZERO, Y0(I), Y0(I+1))
-
-                        GR_TABLE%TF(IE_RR)%F_func_der(0 , Ir, I, FUNC)=&
-                            SERIES(IE_RR)%A_CORR(Ir)%A0+GR_TABLE%TF(IE_RR)%F_func_der(0 , Ir, I, FUNC)
-                    ENDDO
-                ENDDO
-            ENDIF 
-#endif
+            
             CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
 
 
@@ -695,7 +665,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_ALL_ASYMP_PARTS_PACKED(Nr, Nalpha, P, Y,  SERIES, B_CORR)
+   PURE SUBROUTINE PREPARE_ALL_ASYMP_PARTS_PACKED(Nr, Nalpha, P, Y,  SERIES, B_CORR)
         INTEGER, INTENT(IN) :: Nr, Nalpha 
         REAL(DP), INTENT(IN) :: P(:,:)
         REAL(DP), INTENT(IN) :: Y(2)
@@ -742,7 +712,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha, P, Y,  SERIES, B_CORR)
+   PURE SUBROUTINE PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha, P, Y,  SERIES, B_CORR)
         INTEGER, INTENT(IN) :: Nr1, Nr2, Nalpha 
         REAL(DP), INTENT(IN) :: P(:,:)
         REAL(DP), INTENT(IN) :: Y(2)
@@ -774,8 +744,8 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    FUNCTION PREPARE_ASYMPOTIC_PART_FOR_FUNC(C, A_CORR, IS_IE_RR) RESULT(RES)
-        REAL(DP) :: C(1:, 0:, ASYMP_TYPE_MIN:,0: )
+   PURE FUNCTION PREPARE_ASYMPOTIC_PART_FOR_FUNC(C, A_CORR, IS_IE_RR) RESULT(RES)
+        REAL(DP), INTENT(IN) :: C(1:, 0:, ASYMP_TYPE_MIN:,0: )
         TYPE (ASYMP_CORRECTORS_TYPE), INTENT(IN) :: A_CORR
         LOGICAL, INTENT(IN) , OPTIONAL :: IS_IE_RR
 #ifndef use_pow2
@@ -998,7 +968,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE GET_QUADRATURE_ORDERS_BF2(GR_TABLE)
+   PURE  SUBROUTINE GET_QUADRATURE_ORDERS_BF2(GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
 
         INTEGER, PARAMETER :: Ng=1024
@@ -1087,7 +1057,7 @@ CONTAINS
         IF (alpha >2 ) RES=2
     ENDFUNCTION
 
-    FUNCTION CALCULATE_FUNC_BY_TABLE(II, x, FT) RESULT(RES)
+    PURE FUNCTION CALCULATE_FUNC_BY_TABLE(II, x, FT) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -1095,7 +1065,7 @@ CONTAINS
         RES=CALCULATE_BY_TABLE_IND(II, x, FT, FUNC)
     ENDFUNCTION
 
-    FUNCTION CALCULATE_DERIV_1_BY_TABLE(II, x, FT) RESULT(RES)
+    PURE FUNCTION CALCULATE_DERIV_1_BY_TABLE(II, x, FT) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -1103,7 +1073,7 @@ CONTAINS
         RES=CALCULATE_BY_TABLE_IND(II, x, FT, DERIV_1)
     ENDFUNCTION
 
-    FUNCTION CALCULATE_DERIV_12_BY_TABLE(II, x, FT) RESULT(RES)
+    PURE   FUNCTION CALCULATE_DERIV_12_BY_TABLE(II, x, FT) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -1112,7 +1082,7 @@ CONTAINS
         RES(:,:,2) = CALCULATE_BY_TABLE_IND(II, x, FT, DERIV_2)
     ENDFUNCTION
 
-    FUNCTION CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, FT) RESULT(RES)
+    PURE  FUNCTION CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, FT) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -1124,7 +1094,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION CALCULATE_BY_TABLE_IND(II, x, FT, F_kind) RESULT(RES)
+    PURE FUNCTION CALCULATE_BY_TABLE_IND(II, x, FT, F_kind) RESULT(RES)
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -1133,13 +1103,11 @@ CONTAINS
         COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
         REAL(DP) ::y
-        !CALL START_TIMER(T_FUNC(F_kind))
         DO I=1,SIZE(II)
             y=R_TWO*x(I)**2
             TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_func_der(:,:, II(I), F_kind), y)
         ENDDO
         RES=TRANSPOSE(TMP)
-        !CALL STOP_TIMER(T_FUNC(F_kind))
     ENDFUNCTION
 
     PURE FUNCTION CALCULATE_BY_TABLE_IND2(II, y, FT, F_kind) RESULT(RES)

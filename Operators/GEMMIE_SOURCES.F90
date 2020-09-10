@@ -122,7 +122,6 @@ CONTAINS
 
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
-
         CALL GET_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi,&
            Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg)
 
@@ -410,8 +409,8 @@ CONTAINS
             COS_THETAS=COS(x)
             SIN_THETAS=SIN(x)
 
-            Stheta=R_TWO*SIN((theta_s(I_theta)-theta_s(I_theta))/R_TWO)*&
-                SIN((theta_s(I_theta)+theta_s(I_theta))/R_TWO)
+            Stheta=R_TWO*SIN((theta_s(I_theta)-theta_s(I_theta-1))/R_TWO)*&
+                SIN((theta_s(I_theta)+theta_s(I_theta-1))/R_TWO)
 
             CALL GET_ASSOCIATED_LEGENDRE_POLYNOMAILS_FOR_ANGLES(Ng,&
                 N, COS_THETAS, SIN_THETAS,  PM, PD)

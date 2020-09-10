@@ -193,12 +193,6 @@ CONTAINS
                 Nphi_a(1): Nphi_a(2)))
 
             S2O_OP%siga=siga-C_IONE*w*EPS0
-            IF (S2O_OP%IE_OP%NO_ANOMALY_AT_POLES) THEN
-                DO Ir=1, Nr
-                    S2O_OP%siga(Ir, 1, :)=S2O_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
-                    S2O_OP%siga(Ir, Nt, :)=S2O_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
-                ENDDO
-            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -420,7 +414,6 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN):: out_dir
         CHARACTER(len=MAX(1, LEN_TRIM(out_dir))+1):: path
 
-        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
 
         IF (out_dir=="") THEN
             path="./"
@@ -451,7 +444,6 @@ CONTAINS
         LOGICAL, INTENT(IN) :: EH
         INTEGER, INTENT(IN) :: I_cmp
         CHARACTER(len=*), INTENT(IN):: fname
-        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
 
 
         IF (EH .EQV. DUMP_E ) THEN

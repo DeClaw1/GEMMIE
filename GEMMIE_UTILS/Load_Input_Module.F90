@@ -305,16 +305,17 @@ CONTAINS
 
             CALL SET_IF_DEFINED(p_src, "Dump tensors", Sources(I)%dump_tensors)
 
+            Sources(I)%load_a2a_tensors=.FALSE.
+            Sources(I)%tensors_before_fft=.TRUE.
+
             CALL FSON_GET(p_src, "A2A Tensor", check1)
             IF (ASSOCIATED(check1)) THEN
                 Sources(I)%load_a2a_tensors=.TRUE.
-                CALL FSON_GET(check1, "Compute FFT", Sources(I)%tensors_before_fft)
+                CALL SET_IF_DEFINED(check1, "Compute FFT", Sources(I)%tensors_before_fft)
                 CALL FSON_GET(check1, "Path", Sources(I)%tensors_path)
                 CALL SET_IF_DEFINED(check1, "Suffix", Sources(I)%tensors_tag, "")
             ELSE
 
-                Sources(I)%load_a2a_tensors=.FALSE.
-                Sources(I)%tensors_before_fft=.TRUE.
             ENDIF
         ENDDO
         

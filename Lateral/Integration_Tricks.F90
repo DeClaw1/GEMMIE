@@ -61,7 +61,7 @@ CONTAINS
         RES=(MIN(theta_s(1), theta_r(1))>=HIGH_SOUTH) 
     ENDFUNCTION
 
-    PURE FUNCTION IN_POLAR_AREA2(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_POLAR_AREA2(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r(2)
         LOGICAL :: RES
@@ -69,35 +69,35 @@ CONTAINS
         RES=RES .OR. IN_SOUTH_POLAR_AREA(theta_s, theta_r)
     ENDFUNCTION
 
-    PURE FUNCTION IN_NORTH_POLAR_AREA1(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_NORTH_POLAR_AREA1(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
         RES=(MAX(theta_s(2), theta_r)<=HIGH_NORTH) 
     ENDFUNCTION
 
-    PURE FUNCTION IN_SOUTH_POLAR_AREA1(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_SOUTH_POLAR_AREA1(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
         RES=(MIN(theta_s(1), theta_r)>=HIGH_SOUTH) 
     ENDFUNCTION
 
-    PURE FUNCTION IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
         RES=(MAX(theta_s(2), theta_r)<=HIGH_NORTH_COLLOC) 
     ENDFUNCTION
 
-    PURE FUNCTION IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
         RES=(MIN(theta_s(1), theta_r)>=HIGH_SOUTH_COLLOC) 
     ENDFUNCTION
 
-    PURE FUNCTION IN_POLAR_AREA_COLLOC(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_POLAR_AREA_COLLOC(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
@@ -105,21 +105,21 @@ CONTAINS
         RES=RES .OR. IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)
     ENDFUNCTION
 
-    PURE FUNCTION IN_NORTH_POLAR_AREA_FOR_COLLOCATION2(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_NORTH_POLAR_AREA_FOR_COLLOCATION2(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
         RES=(MAX(theta_s(2), theta_r)<=HIGH_NORTH_COLLOC) 
     ENDFUNCTION
 
-    PURE FUNCTION IN_SOUTH_POLAR_AREA_FOR_COLLOCATION2(theta_s, theta_r) RESULT(RES)
+    PURE  FUNCTION IN_SOUTH_POLAR_AREA_FOR_COLLOCATION2(theta_s, theta_r) RESULT(RES)
         REAL(DP), INTENT(IN) :: theta_s(2)
         REAL(DP), INTENT(IN) :: theta_r
         LOGICAL :: RES
         RES=(MIN(theta_s(1), theta_r)>=HIGH_SOUTH_COLLOC) 
     ENDFUNCTION
 
-    ELEMENTAL  FUNCTION THETA_THETA_POLAR_CORR_FUNC(x,y,A) RESULT(RES)
+    ELEMENTAL FUNCTION THETA_THETA_POLAR_CORR_FUNC(x,y,A) RESULT(RES)
         REAL(DP), INTENT(IN):: x, y, A
         REAL(DP) :: RES
         RES=R_ZERO
@@ -182,7 +182,7 @@ CONTAINS
 
 
 
-    FUNCTION INTEGRATE_THETA_THETA_POLAR(x1,x2,y1,y2,A, A1) RESULT(RES)
+   PURE  FUNCTION INTEGRATE_THETA_THETA_POLAR(x1,x2,y1,y2,A, A1) RESULT(RES)
         REAL(DP), INTENT(IN):: x1, x2, y1, y2, A
         REAL(DP), OPTIONAL, INTENT(IN) ::A1
         REAL(DP) :: RES
@@ -236,21 +236,21 @@ CONTAINS
             RES=P+Q1*B*R_TWO*A+Q2*A**2
         ENDIF
     CONTAINS 
-        FUNCTION LOG_DIST(x,y,C) RESULT(RES)
+PURE FUNCTION LOG_DIST(x,y,C) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, C
             REAL(DP) :: RES
             RES=R_ZERO
             IF (x==y) RETURN
             RES=(x-y)**2*LOG(y**2+C*x*y+x**2)/R_TWO
         ENDFUNCTION
-        FUNCTION LOG_DIST2(x,y,C1, C2) RESULT(RES)
+PURE FUNCTION LOG_DIST2(x,y,C1, C2) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, C1, C2
             REAL(DP) :: RES
             RES=R_ZERO
             IF (x==y) RETURN
             RES=(x-y)**2*LOG((y**2+C2*x*y+x**2)/(y**2+C1*x*y+x**2))/R_TWO
         ENDFUNCTION
-        FUNCTION CALC_Q1(x1,x2,y1,y2,A) RESULT(Q)
+PURE FUNCTION CALC_Q1(x1,x2,y1,y2,A) RESULT(Q)
             REAL(DP), INTENT(IN):: x1, x2, y1, y2, A
             REAL(DP) :: Q
             REAL(DP) :: A2, A21,  A22
@@ -268,7 +268,7 @@ CONTAINS
                     Q=Q-y1**2*ATAN((A2*(x2-x1)*y1)/(y1*(y1+A21*x2+A21*x1)+x1*x2))
             ENDIF
         ENDFUNCTION
-        FUNCTION CALC_Q2(x1,x2,y1,y2,C) RESULT(Q2)
+PURE FUNCTION CALC_Q2(x1,x2,y1,y2,C) RESULT(Q2)
             REAL(DP), INTENT(IN):: x1, x2, y1, y2, C
             REAL(DP) :: Q2
             Q2=R_ZERO 
@@ -284,7 +284,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION INTEGRATE_THETA_THETA_POLAR_DERIV(x1,x2,y1,y2,t) RESULT(RES)
+PURE FUNCTION INTEGRATE_THETA_THETA_POLAR_DERIV(x1,x2,y1,y2,t) RESULT(RES)
         REAL(DP), INTENT(IN):: x1, x2, y1, y2, t
         REAL(DP) :: RES
         REAL(DP) ::A0, A1, A2
@@ -298,7 +298,7 @@ CONTAINS
         RES=t*(A2*t+A1)+A0
 
         CONTAINS
-            FUNCTION CALC_A2(x1,x2,y1,y2,t) RESULT(A2)
+PURE FUNCTION CALC_A2(x1,x2,y1,y2,t) RESULT(A2)
                 REAL(DP), INTENT(IN):: x1, x2, y1, y2, t
                 REAL(DP) :: A2
                 REAL(DP) ::q
@@ -311,7 +311,7 @@ CONTAINS
                 A2=-A2
             ENDFUNCTION
 
-            FUNCTION CALC_A1(x1,x2,y1,y2,t) RESULT(A1)
+PURE FUNCTION CALC_A1(x1,x2,y1,y2,t) RESULT(A1)
                 REAL(DP), INTENT(IN):: x1, x2, y1, y2, t
                 REAL(DP) ::A1
                 REAL(DP) :: B, B2
@@ -344,7 +344,7 @@ CONTAINS
         ENDFUNCTION
 
 
-    FUNCTION INTEGRATE_LOG_CORR_LIN(x1,x2,y1,y2,q,q1) RESULT(RES)
+PURE FUNCTION INTEGRATE_LOG_CORR_LIN(x1,x2,y1,y2,q,q1) RESULT(RES)
         REAL(DP), INTENT(IN)::x1, x2, y1, y2, q
         REAL(DP), OPTIONAL, INTENT(IN)::q1
         REAL(DP) ::RES
@@ -392,27 +392,27 @@ CONTAINS
             RES=q*(A2*q+A1)+A0
         ENDIF 
     CONTAINS
-        FUNCTION LOG_DIST_CHECK(x,y,Q) RESULT(RES)
+PURE FUNCTION LOG_DIST_CHECK(x,y,Q) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, Q
             REAL(DP) :: RES
             RES=R_ZERO
             IF (x==y) RETURN
             RES=(x-y)**2*LOG_DIST(x,y,Q)/R_TWO
         ENDFUNCTION
-        FUNCTION LOG_DIST(x,y,Q) RESULT(RES)
+PURE FUNCTION LOG_DIST(x,y,Q) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, Q
             REAL(DP) :: RES
             RES=LOG( (x-y)**2+4.0_DP*Q**2)
         ENDFUNCTION
 
-        FUNCTION LOG_DIST2(x, y, Q1, Q2) RESULT(RES)
+PURE FUNCTION LOG_DIST2(x, y, Q1, Q2) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, Q1, Q2
             REAL(DP) :: RES
             RES=R_ZERO
             IF (x==y) RETURN
             RES=(x-y)**2*LOG( ( (x-y)**2+4.0_DP*Q2**2)/( (x-y)**2+4.0_DP*Q1**2))/R_TWO
         ENDFUNCTION
-        FUNCTION CALC_A1(x1,x2,y1,y2,q) RESULT(A1)
+PURE FUNCTION CALC_A1(x1,x2,y1,y2,q) RESULT(A1)
             REAL(DP), INTENT(IN)::x1, x2, y1, y2, q
             REAL(DP) ::A1
             REAL(DP)::q2,q4
@@ -430,7 +430,7 @@ CONTAINS
             A1=A1*4.0_DP
         ENDFUNCTION
 
-        FUNCTION CALC_A2(x1,x2,y1,y2,q) RESULT(A2)
+PURE FUNCTION CALC_A2(x1,x2,y1,y2,q) RESULT(A2)
             REAL(DP), INTENT(IN)::x1, x2, y1, y2, q
             REAL(DP) :: A2
             REAL(DP) :: log_r_x1y1
@@ -446,7 +446,7 @@ CONTAINS
         ENDFUNCTION
     ENDFUNCTION
 
-    FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
+PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
         REAL(DP), INTENT(IN)::x1, x2, y1, y2, q
         REAL(DP) ::RES
         REAL(DP) :: T(2,2),A(2,2)
@@ -473,7 +473,7 @@ CONTAINS
             ENDIF
         ENDFUNCTION
 
-        ELEMENTAL   FUNCTION CALC_A0(t) RESULT(RES)
+        ELEMENTAL FUNCTION CALC_A0(t) RESULT(RES)
             REAL(DP), INTENT(IN) :: t
             REAL(DP) ::RES
             REAL(DP) ::t2
@@ -491,7 +491,7 @@ CONTAINS
 
 
 
-        ELEMENTAL    FUNCTION CALC_FOR_NON_ZERO_Q(t,q) RESULT(RES)
+        ELEMENTAL FUNCTION CALC_FOR_NON_ZERO_Q(t,q) RESULT(RES)
             REAL(DP), INTENT(IN) :: t,q
             REAL(DP) ::RES
             REAL(DP) ::t2
@@ -539,7 +539,7 @@ CONTAINS
 #endif
         ENDFUNCTION
 
-        ELEMENTAL       FUNCTION CALC_FOR_LARGE_Q(t,q) RESULT(RES)
+        ELEMENTAL FUNCTION CALC_FOR_LARGE_Q(t,q) RESULT(RES)
             REAL(DP), INTENT(IN) :: t,q
             REAL(DP) :: RES
             REAL(DP) :: K, K2
@@ -686,7 +686,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE SUM_ATAN_ARGS(x,y,a,shift)
+   PURE SUBROUTINE SUM_ATAN_ARGS(x,y,a,shift)
         REAL(DP), INTENT(IN)  :: x,y
         REAL(DP), INTENT(OUT) :: a
         INTEGER, INTENT(OUT) ::  shift
@@ -705,7 +705,7 @@ CONTAINS
         IF (x<0) shift=-2
     ENDSUBROUTINE
 
-    FUNCTION SUM_ATAN2(x,y) RESULT(RES)
+    PURE  FUNCTION SUM_ATAN2(x,y) RESULT(RES)
         REAL(DP), INTENT(IN):: x,y
         REAL(DP) :: RES
         REAL(DP) :: A
@@ -714,7 +714,7 @@ CONTAINS
         RES=ATAN(A)+(s*PI/R_TWO)
     ENDFUNCTION
 
-    FUNCTION SUM_ATAN4(x1,x2,x3,x4) RESULT(RES)
+    PURE  FUNCTION SUM_ATAN4(x1,x2,x3,x4) RESULT(RES)
         REAL(DP), INTENT(IN):: x1,x2,x3,x4
         REAL(DP) :: RES
         REAL(DP) :: A1, A2, A
@@ -858,7 +858,7 @@ CONTAINS
         RES(S2O_H_RP)=RES(S2O_H_RP)*c_s
     ENDSUBROUTINE
 
-    SUBROUTINE GET_CORRECTORS_FOR_E_LP_POLAR(sin_dphi2, sin_dphi,  theta_r,  theta_s, dtheta, sin_r, RES)
+   PURE SUBROUTINE GET_CORRECTORS_FOR_E_LP_POLAR(sin_dphi2, sin_dphi,  theta_r,  theta_s, dtheta, sin_r, RES)
         REAL(DP), INTENT(IN):: sin_dphi2, sin_dphi
         REAL(DP), INTENT(IN)::  theta_r, theta_s, sin_r, dtheta
         REAL(DP), INTENT(INOUT) :: RES(S2O_E_TT:S2O_E_RR)
@@ -875,7 +875,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE GET_INTEGRALS_FOR_E_LP_POLAR(sin_dphi, cos_dphi,  theta_r,  theta_s, sin_r, RES)
+ PURE   SUBROUTINE GET_INTEGRALS_FOR_E_LP_POLAR(sin_dphi, cos_dphi,  theta_r,  theta_s, sin_r, RES)
         REAL(DP), INTENT(IN)::  theta_r, sin_r
         REAL(DP), INTENT(IN):: sin_dphi(2), cos_dphi(2), theta_s(2)
         REAL(DP), INTENT(INOUT) :: RES(S2O_E_TT:S2O_E_RR)
@@ -926,7 +926,7 @@ CONTAINS
 
         ENDASSOCIATE
     ENDSUBROUTINE
-    SUBROUTINE GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, c, RES) 
+   PURE SUBROUTINE GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, c, RES) 
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s, theta_s
         REAL(DP), INTENT(IN) ::  c_r, c_s, c
@@ -1082,7 +1082,7 @@ CONTAINS
         RES(S2O_E_PP)=RES(S2O_E_PP)/sin_r
 
     ENDSUBROUTINE
-    FUNCTION GET_CORRECTORS_FOR_E_LP_TT_POLAR(phi_r, theta_r, phi_s,  theta_s) RESULT(RES)
+PURE FUNCTION GET_CORRECTORS_FOR_E_LP_TT_POLAR(phi_r, theta_r, phi_s,  theta_s) RESULT(RES)
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(2), theta_s
         REAL(DP) :: RES
@@ -1111,7 +1111,7 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION GET_INTEGRALS_FOR_E_LP_TT_POLAR(phi_r, theta_r, phi_s,  theta_s) RESULT(RES)
+PURE FUNCTION GET_INTEGRALS_FOR_E_LP_TT_POLAR(phi_r, theta_r, phi_s,  theta_s) RESULT(RES)
         REAL(DP), INTENT(IN):: phi_r, theta_r
         REAL(DP), INTENT(IN):: phi_s(2), theta_s(2)
         REAL(DP) :: RES

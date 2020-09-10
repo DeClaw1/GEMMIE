@@ -84,8 +84,9 @@ CONTAINS
         CALL PREPARE_OPERATOR(run_data, mpi, A2A_OP)
 
         CALL CALCULATE_A2A(run_data, I, A2A_OP)
-        
-        CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP, "N", run_data%solver%OUTPUT_DIR)
+
+        IF (run_data%Sources(I)%dump_tensors .AND. .NOT. run_data%Sources(I)%load_a2a_tensors ) &        
+            CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP, "N", run_data%solver%OUTPUT_DIR)
 
         IF ( run_data%Sources(I)%tensors_before_fft) THEN
             CALL CALC_FFT_OF_TENSOR(A2A_OP)
@@ -117,6 +118,10 @@ CONTAINS
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
 
+        CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi)
+
+        IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_1D) RETURN
+
         IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
 
             ALLOCATE( E_sol(S2O_OP%IE_OP%Domain%Nr, S2O_OP%IE_OP%Domain%Ntheta, 3, &
@@ -135,7 +140,8 @@ CONTAINS
 
             CALL CALCULATE_S2O(run_data, I, S2O_OP)
 
-            CALL DUMP_WHOLE_S2O_TENSOR(S2O_OP, "", run_data%solver%OUTPUT_DIR)
+            IF (run_data%Sources(I)%dump_tensors  ) &        
+                CALL DUMP_WHOLE_S2O_TENSOR(S2O_OP, "", run_data%solver%OUTPUT_DIR)
 
             CALL CALC_FFT_OF_TENSOR(S2O_OP)
 

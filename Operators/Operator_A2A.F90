@@ -191,12 +191,6 @@ CONTAINS
                 Nphi_a(1): Nphi_a(2)))
 
             A2A_OP%siga=siga-C_IONE*w*EPS0
-            IF (A2A_OP%IE_OP%NO_ANOMALY_AT_POLES) THEN
-                DO Ir=1, Nr
-                    A2A_OP%siga(Ir, 1, :)=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
-                    A2A_OP%siga(Ir, Nt, :)=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
-                ENDDO
-            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -360,19 +354,10 @@ CONTAINS
                 MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
 
             pack_shifts=PREPARE_PACK_SHIFTS(Nr)
-            TC(:)%T=R_ZERO
-            TC(:)%N=0
 
             T_COUNT(:)%T=R_ZERO
             T_COUNT(:)%N=0
-            T_A%T=R_ZERO
-            T_II%T=R_ZERO
-            T_ALL%T=R_ZERO
-            T_NAIVE%T=R_ZERO
-            T_HASH%T=R_ZERO
-            T_CALC%T=R_ZERO
-            T_SUM%T=R_ZERO
-            T_FUNC%T=R_ZERO
+            
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 CALL PRINTF_LOG("Kind start: ", Ikind)
                 K_chunk=1
@@ -425,6 +410,7 @@ CONTAINS
                     ENDDO CHUNKS_N
                 ELSE
                     CHUNKS_N_2: DO WHILE (K_chunk>0) 
+
                         CALL START_TIMER(T_COUNT(1)) 
                         CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
                             [0, Ikind], K_chunk, cells, L_chunk, shifts)
@@ -437,6 +423,7 @@ CONTAINS
                         DO KK=1, L_chunk
                             CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                                 Itheta_r, I2, J)
+
                             tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
                                 &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
                                 Iphi-1, Itheta_s, Itheta_r,&
@@ -448,8 +435,10 @@ CONTAINS
                         CALL STOP_TIMER(T_COUNT(2)) 
 
                         CALL START_TIMER(T_COUNT(3)) 
+
                         CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
                             & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
+
                         CALL STOP_TIMER(T_COUNT(3)) 
                     ENDDO CHUNKS_N_2
                 ENDIF
@@ -457,24 +446,8 @@ CONTAINS
                 
                 TT=[T_COUNT(:)%T, SUM(T_COUNT(:)%T)]
                 CALL PRINTF_LOG("Timers: ", TT )
-               ! CALL PRINTF_LOG("Distances: ", T_A%T )
-               ! CALL PRINTF_LOG("Indexes: ", T_II%T )
-              !  CALL PRINTF_LOG("CALC ", T_CALC%T )
-               ! CALL PRINTF_LOG("SUM ", T_SUM%T )
-               ! CALL PRINTF_LOG("CALC BY TABLE: ", [T_FUNC(:)%T, SUM(T_FUNC(:)%T)] )
-!                CALL PRINTF_LOG("Sin hash ", T_HASH%T )
-                !CALL PRINTF_LOG("ALL 1 ", T_ALL%T )
- !               CALL PRINTF_LOG("ALL 2 ", T_NAIVE%T )
                 T_COUNT(:)%T=R_ZERO
                 T_COUNT(:)%N=0
-                T_A%T=R_ZERO
-                T_II%T=R_ZERO
-                T_ALL%T=R_ZERO
-                T_NAIVE%T=R_ZERO
-                T_HASH%T=R_ZERO
-                T_CALC%T=R_ZERO
-                T_SUM%T=R_ZERO
-                T_FUNC%T=R_ZERO
             ENDDO
 
             CALL DEALLOCATE_SCALARS(A2A_OP)
@@ -559,7 +532,6 @@ CONTAINS
 
         CHARACTER(len=:), ALLOCATABLE::full_path
         COMPLEX(DP), ALLOCATABLE :: G_tmp(:,:,:,:,:)
-        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
 
         full_path=fname
 
@@ -644,7 +616,6 @@ CONTAINS
 
         CHARACTER(len=MAX(1, LEN_TRIM(out_dir))+1):: path
 
-        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
 
         IF (out_dir=="") THEN
             path="./"

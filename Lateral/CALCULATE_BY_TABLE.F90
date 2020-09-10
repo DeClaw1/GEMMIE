@@ -28,17 +28,7 @@ MODULE  CALCULATE_BY_TABLE
     INCLUDE 'include/Lateral/S2O_INTERFACES_NOT_CACHED_INC.F90'
     INCLUDE 'include/Lateral/S2O_INTERFACES_SITE_TO_SITE_INC.F90'
     
-    REAL(DP), PUBLIC, PROTECTED ::min_x(6)=10
 
-    REAL(DP), PUBLIC, PROTECTED :: timer(10)=0
-    INTEGER, PUBLIC, PROTECTED :: N_FUNC=0
-
-    TYPE( TIMER_COUNTER), PUBLIC :: T_A
-    TYPE( TIMER_COUNTER), PUBLIC :: T_II
-    TYPE( TIMER_COUNTER), PUBLIC :: T_ALL
-
-    TYPE( TIMER_COUNTER), PUBLIC :: T_CALC
-    TYPE( TIMER_COUNTER), PUBLIC :: T_SUM
 
     PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION      
     PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE
@@ -66,7 +56,7 @@ MODULE  CALCULATE_BY_TABLE
 
 CONTAINS
 !#define  check_for_nans
-    SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
+   PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
             &theta_s, theta_r, Kphi,  res_r_symm, phi_r) 
         USE DEBUG_UTILITIES
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
@@ -100,36 +90,15 @@ CONTAINS
             phi_tmp=phi_r
         ENDIF
 
-#ifdef check_for_nans
-            I_nan=NANS_IN_ARRAY(PhiNs)
-            IF (I_nan >0) THEN
-                PRINT*, "PhiNs", I_nan
-            ENDIF
-            I_nan=NANS_IN_ARRAY(PhiNr)
-            IF (I_nan >0) THEN
-                PRINT*, "PhiNr", I_nan 
-            ENDIF
-            I_nan=NANS_IN_ARRAY(W)
-            IF (I_nan >0) THEN
-                PRINT*, "W", I_nan
-            ENDIF
-#endif
 
         DO Ip=1, Kphi
             DO It1=0,1
                 DO It2=0,1
                     a(:,It2,It1)=GET_ANGLE_SIN_HALF(theta_s(It2),theta_r(It1),&
                         PhiNs(:,Ip),PhiNr(:,Ip))
-#ifdef check_for_nans
-                    I_nan=NANS_IN_ARRAY(a(:, It2, It1))
-                    IF (I_nan >0) THEN
-                        PRINT*, "a", It1, It2, Ip, I_nan, theta_s(It2),theta_r(It1),&
-                        PhiNs(I_nan,Ip), PhiNr(I_nan,Ip)
-                    ENDIF
-#endif
+                    
                     IF ( .NOT. (NEAR_POLE(theta_s(It2)) .AND. NEAR_POLE(theta_r(It1))) ) THEN
                         II(:,It2,It1)=GET_INTERVAL(a(:,It2,It1),TABLE)
-                        min_x(2)=MIN(min_x(2), MINVAL(a(:,It2,It1)))
                     ELSE
                         II(:,It2,It1)=0
                     ENDIF
@@ -151,28 +120,12 @@ CONTAINS
 
                             F(:, :, It2, It1, K)=CALCULATE_FUNC_BY_TABLE(II(:,It2, It1),&
                                 a(:,It2, It1), FT(K))
-#ifdef check_for_nans
-                            I_nan=NANS_IN_ARRAY(F(:, :, It2, It1, K))
-                            IF (I_nan >0 .OR. minval(II(:,It2, It1))<1 )THEN
-                                PRINT*, "II", It1, It2, minval(II(:,It2, It1)), minval(a(:, It2, It1)), I_nan
-                                IF (I_nan <0) I_nan=MINLOC(II(:,It2, It1),1)
-                                PRINT*, a(I_nan, It2, It1),   PhiNs(I_nan,Ip),PhiNr(I_nan,Ip), Ip, theta_s(It1)
-                                STOP 25
-                            ENDIF
-#endif
+                            
                             IF (K==1) THEN
                                 DO I=1, FT(1)%Nrr
                                     F(:, I, It2, It1, K)=&
                                         F(:, I, It2, It1, K)+FT(1)%CORR_MULT(1, I)*&
                                         &LOG_CORR_SIN(PhiNs(:, Ip), PhiNr(:, Ip), ALPHA(It2, It1))
-#ifdef check_for_nans
-                                    I_nan=NANS_IN_ARRAY(F(:, I, It2, It1, 1))
-                                    IF (I_nan >0) THEN
-                                        PRINT*, "F", I, It1, It2, Ip, I_nan, &
-                                            PhiNs(:, Ip), PhiNr(:, Ip), ALPHA(It2, It1), &
-                                            FT(1)%CORR_MULT(1, I)
-                                    ENDIF
-#endif
                                 ENDDO
                             ENDIF
                         ELSE
@@ -192,13 +145,6 @@ CONTAINS
                     -F(:, :,0,1,K)*SIN(theta_s(0))*SIN(theta_r(1))
                 DO I=1, FT(K)%Nrr
                     res_r_symm(I, K)=SUM(F0(:,I)*W(:, Ip))+res_r_symm(I, K)
-#ifdef check_for_nans
-                    I_nan=NANS_IN_ARRAY(res_r_symm)
-                    IF (I_nan >0) THEN
-                        PRINT*, "RES_R_SYMM", I_nan, I, K, Ip
-                    ENDIF
-
-#endif
                 ENDDO
 
             ENDDO
@@ -211,13 +157,8 @@ CONTAINS
                 phi_tmp(1), phi_tmp(2),ALPHA(0,0))&
                 *SIN(theta_s(0))*SIN(theta_r(0))
             res_r_symm(:,1)=res_r_symm(:,1)-FT(1)%CORR_MULT(1, :)*tmp
-#ifdef check_for_nans
-                    I_nan=NANS_IN_ARRAY(res_r_symm)
-                    IF (I_nan >0) THEN
-                        PRINT*, "RES_R_SYMM 0 0",  tmp
-                    ENDIF
-#endif
         ENDIF
+
         IF (ALPHA(1,1)> -1 ) THEN 
             tmp=INTEGRATE_LOG_CORR_SIN(&
                 phi_s(1),  phi_s(2),&
@@ -225,12 +166,6 @@ CONTAINS
                 *SIN(theta_s(1))*SIN(theta_r(1))
 
             res_r_symm(:,1)=res_r_symm(:,1)-FT(1)%CORR_MULT(1, :)*tmp
-#ifdef check_for_nans
-                    I_nan=NANS_IN_ARRAY(res_r_symm)
-                    IF (I_nan >0) THEN
-                        PRINT*, "RES_R_SYMM 1 1",  tmp
-                    ENDIF
-#endif
         ENDIF
 
         IF (ALPHA(1,0)> -1 ) THEN 
@@ -240,13 +175,8 @@ CONTAINS
                 *SIN(theta_s(1))*SIN(theta_r(0))
 
             res_r_symm(:,1)=res_r_symm(:,1)+FT(1)%CORR_MULT(1, :)*tmp
-#ifdef check_for_nans
-                    I_nan=NANS_IN_ARRAY(res_r_symm)
-                    IF (I_nan >0) THEN
-                        PRINT*, "RES_R_SYMM 1 0",  tmp
-                    ENDIF
-#endif
         ENDIF
+
         IF (ALPHA(0,1)> -1 ) THEN 
             tmp=INTEGRATE_LOG_CORR_SIN(&
                 phi_s(1),  phi_s(2),&
@@ -254,12 +184,6 @@ CONTAINS
                 *SIN(theta_s(0))*SIN(theta_r(1))
 
             res_r_symm(:,1)=res_r_symm(:,1)+FT(1)%CORR_MULT(1, :)*tmp
-#ifdef check_for_nans
-                    I_nan=NANS_IN_ARRAY(res_r_symm)
-                    IF (I_nan >0) THEN
-                        PRINT*, "RES_R_SYMM 0 1",  tmp
-                    ENDIF
-#endif
         ENDIF
     ENDSUBROUTINE
 
@@ -273,7 +197,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(FT,TABLE,Nphi, dphi,&
+   PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(FT,TABLE,Nphi, dphi,&
             &theta_s, theta_r, NS, Kphi,  res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -350,7 +274,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(FT,TABLE, Nphi, dphi, &
+   PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(FT,TABLE, Nphi, dphi, &
             &theta_s, theta_r,Kphi, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -411,7 +335,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE  PREPARE_WEIGHTS_NODES_PHI_PHI(Nphi, dphi, phi_s, phi_r, PhiNs, PhiNr, W)
+    PURE SUBROUTINE  PREPARE_WEIGHTS_NODES_PHI_PHI(Nphi, dphi, phi_s, phi_r, PhiNs, PhiNr, W)
         INTEGER, INTENT(IN) :: Nphi
         REAL(DP), INTENT(IN) :: dphi
 
@@ -433,20 +357,20 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_ALONG_PHI_THETA_FUNCTION(FT, TABLE, phi_r, theta_r, phi_s,&
+    PURE SUBROUTINE INTEGRATE_ALONG_PHI_THETA_FUNCTION(FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, res_r_symm, res_r_nsym) 
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
         INTEGER,INTENT(IN)  :: Kphi, Ktheta
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 3), res_r_nsym(FT(IE_LR)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2), res_r_nsym(FT(IE_LR)%Nrr, 2)
 
         REAL(DP)::Phi(Ktheta,Kphi), W(Ktheta,Kphi), Theta(Ktheta,Kphi)
-        REAL(DP)::a(Ktheta),c(Ktheta,4)
+        REAL(DP)::a(Ktheta),c(Ktheta, 3)
         COMPLEX(DP)::F(Ktheta, FT(IE_LR)%Nrr)
 
-        INTEGER :: Iphi_s, II(Ktheta), I, Imin
+        INTEGER :: Iphi_s, II(Ktheta), I
 
         res_r_symm=C_ZERO
         res_r_nsym=C_ZERO
@@ -474,8 +398,6 @@ CONTAINS
             c(:,3)=GET_ANGLE_SIN_HALF_PHI_DERIV_NUM(theta_r,&
                 Theta(:,Iphi_s),phi_r,Phi(:,Iphi_s))*R_TWO
 
-            c(:,4)=SIN(Theta(:,Iphi_s))
-
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
             DO I=1, FT(IE_LP)%Nrr
@@ -496,18 +418,13 @@ CONTAINS
                 res_r_nsym(I, 2)=SUM(F(:,I)*c(:,3)*W(:, Iphi_s))+res_r_nsym(I,2)
             ENDDO
 
-            F(:, 1:FT(IE_RR)%Nrr)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_RR))
-
-            DO I=1, FT(IE_RR)%Nrr
-                res_r_symm(I, 3)=SUM(F(:,I)*c(:,4)*W(:, Iphi_s))+res_r_symm(I, 3)
-            ENDDO
 
 
         ENDDO
 
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, &
+    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, &
             Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
@@ -583,7 +500,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(FT, TABLE, sin_delta_phi, &
+   PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(FT, TABLE, sin_delta_phi, &
             Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm, res_r_nsym) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
@@ -681,7 +598,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(FT, TABLE, sin_delta_phi,&
+    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(FT, TABLE, sin_delta_phi,&
             Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -761,7 +678,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, theta_s,&
+    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, theta_s,&
             Ktheta, WN_theta, TrigMult,  I_src, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -1152,7 +1069,7 @@ CONTAINS
 #endif
 
 
-    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2(FT, TABLE, phi_s,phi_r, theta_s,&
+   PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2(FT, TABLE, phi_s,phi_r, theta_s,&
             theta_r, Ktheta, WN_theta, Q_delta_sin21, I_src, I_recv, res_r_symm) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -1282,7 +1199,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CORRECT_INTEGRALS_THETA_THETA(FT, theta_s, theta_r, ALPHA, A_rr, res_r_symm)
+   PURE  SUBROUTINE CORRECT_INTEGRALS_THETA_THETA(FT, theta_s, theta_r, ALPHA, A_rr, res_r_symm)
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         REAL(DP),INTENT(IN):: theta_s(2), theta_r(2)
         REAL(DP), INTENT(IN) :: ALPHA(2,2), A_rr
@@ -1427,7 +1344,7 @@ CONTAINS
 #undef old_version
 #endif
 
-    SUBROUTINE INTEGRATE_DOUBLE_EJ_CORR(CORR_TYPE, GRID_LAT, INT_NODES, TABLE, FT, &
+    PURE SUBROUTINE INTEGRATE_DOUBLE_EJ_CORR(CORR_TYPE, GRID_LAT, INT_NODES, TABLE, FT, &
             Iphi_r, Itheta_r, Nphi_rs, Ntheta_s, Ntheta_r,& 
             Wr, &
             Q_delta_sin2_SR, Q_delta_sin2_RS, &
@@ -1628,35 +1545,6 @@ CONTAINS
             ENDDO
 
 
-            DO Ir=1, FT(IE_LP)%Nrr
-                G_E_SYMM1(Ir, PR_A2A_TT)=G_E_SYMM1(Ir, PR_A2A_TT)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)* CORR_INTEGRAL_E(S2O_E_TT,1)*Wr(1)
-
-                G_E_SYMM1( Ir, PR_A2A_TP)=G_E_SYMM1( Ir, PR_A2A_TP)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)* CORR_INTEGRAL_E( S2O_E_TP,1)*Wr(1)
-
-                G_E_SYMM2( Ir, PR_A2A_TP)=G_E_SYMM2( Ir, PR_A2A_TP)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)* CORR_INTEGRAL_E( S2O_E_TP,2)*Wr(2)
-
-                G_E_SYMM1( Ir, PR_A2A_PP)=G_E_SYMM1( Ir, PR_A2A_PP)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)* CORR_INTEGRAL_E( S2O_E_PP,1)*Wr(1)
-
-            ENDDO
-
-            DO Ir=1, FT(IE_LR)%Nrr
-                G_E_NSYMM1(Ir, PR_A2A_TR)=G_E_NSYMM1(Ir, PR_A2A_TR)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)*(- CORR_INTEGRAL_H(S2O_H_PR,1))*Wr(1)
-
-                G_E_NSYMM2(Ir, PR_A2A_TR)=G_E_NSYMM2(Ir, PR_A2A_TR)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)*(- CORR_INTEGRAL_H(S2O_H_PR,2))*Wr(2)
-
-                G_E_NSYMM1(Ir, PR_A2A_PR)=G_E_NSYMM1(Ir, PR_A2A_PR)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)*( CORR_INTEGRAL_H(S2O_H_TR,1))*Wr(1)
-
-                G_E_NSYMM2(Ir, PR_A2A_PR)=G_E_NSYMM2(Ir, PR_A2A_PR)+&
-                    FT(IE_LP)%CORR_MULT(1, Ir)*( CORR_INTEGRAL_H(S2O_H_TR,2))*Wr(2)
-
-            ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE
     
@@ -1750,7 +1638,7 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_DOUBLE_EJ2(GRID_LAT, INT_NODES, TABLE, FT, &
+   PURE SUBROUTINE INTEGRATE_DOUBLE_EJ2(GRID_LAT, INT_NODES, TABLE, FT, &
             Iphi_r, Itheta_r, Nphi_rs, Ntheta_s, Ntheta_r,& 
             Wr, &
             Q_delta_sin2_SR, Q_delta_sin2_RS, &
@@ -1827,11 +1715,11 @@ CONTAINS
                 DO Ir=1, FT(IE_LP)%Nrr
                     DO Jphi=1, Kphi
 
-                        E_SYMM1(Jphi, Ir, PR_A2A_TP)=E_SYMM1(Jphi, Ir, PR_A2A_TP)*SinTheta(Itheta_s)
+                     !   E_SYMM1(Jphi, Ir, PR_A2A_TP)=E_SYMM1(Jphi, Ir, PR_A2A_TP)*SinTheta(Itheta_s)
 
-                        E_SYMM2(Jphi, Ir, PR_A2A_TP)=E_SYMM2(Jphi, Ir, PR_A2A_TP)*SinTheta2(Itheta_s)
+                      !  E_SYMM2(Jphi, Ir, PR_A2A_TP)=E_SYMM2(Jphi, Ir, PR_A2A_TP)*SinTheta2(Itheta_s)
 
-                        E_SYMM1(Jphi, Ir, PR_A2A_RR)=E_SYMM1(Jphi, Ir, PR_A2A_RR)*SinTheta(Itheta_s)
+!                        E_SYMM1(Jphi, Ir, PR_A2A_RR)=E_SYMM1(Jphi, Ir, PR_A2A_RR)*SinTheta(Itheta_s)
                     ENDDO
                 ENDDO
 
@@ -1848,15 +1736,15 @@ CONTAINS
                 ENDDO
 
                 DO Ir=1, FT(IE_LP)%Nrr
-                    G_E_SYMM1(Ir, PR_A2A_TP)=G_E_SYMM1(Ir, PR_A2A_TP)+SUM(E_SYMM1(:, Ir, PR_A2A_TP)*W_phi)*&
-                        W_theta(Itheta_s)*Wr(1)
-                    G_E_SYMM1(Ir, PR_A2A_RR)=G_E_SYMM1(Ir, PR_A2A_RR)+SUM(E_SYMM1(:, Ir, PR_A2A_RR)*W_phi)*&
-                        W_theta(Itheta_s)*Wr(1)
+                  !  G_E_SYMM1(Ir, PR_A2A_TP)=G_E_SYMM1(Ir, PR_A2A_TP)+SUM(E_SYMM1(:, Ir, PR_A2A_TP)*W_phi)*&
+                  !      W_theta(Itheta_s)*Wr(1)
+    !                G_E_SYMM1(Ir, PR_A2A_RR)=G_E_SYMM1(Ir, PR_A2A_RR)+SUM(E_SYMM1(:, Ir, PR_A2A_RR)*W_phi)*&
+    !                    W_theta(Itheta_s)*Wr(1)
                 ENDDO
 
                 DO Ir=1, FT(IE_LP)%Nrr
-                    G_E_SYMM2(Ir, PR_A2A_TP)=G_E_SYMM2(Ir, PR_A2A_TP)+SUM(E_SYMM2(:, Ir, PR_A2A_TP)*W_phi)*&
-                        W_theta2(Itheta_s)*Wr(2)
+                  !  G_E_SYMM2(Ir, PR_A2A_TP)=G_E_SYMM2(Ir, PR_A2A_TP)+SUM(E_SYMM2(:, Ir, PR_A2A_TP)*W_phi)*&
+                  !      W_theta2(Itheta_s)*Wr(2)
                 ENDDO
 
                 DO Icmp=PR_A2A_TR, PR_A2A_PR
@@ -2352,7 +2240,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC_WITHOUT_TT_PP(FT, TABLE, Kphi,&
+  PURE SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC_WITHOUT_TT_PP(FT, TABLE, Kphi,&
             INT_GRID, Iphi_r, Nphi, Itheta_r, Ntheta_r, Itheta_s, Ntheta_s,&
             Q_delta_sin_SR, Q_delta_sin_RS,&
             E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2) 
@@ -2383,7 +2271,9 @@ CONTAINS
 
         II=GET_INTERVAL(a,TABLE)
 
-        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
+        !CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
+
+        DER=CALCULATE_BY_TABLE_IND2(II, a2, FT(IE_LR), CALC_DERIV_1)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
             F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
@@ -2399,7 +2289,10 @@ CONTAINS
 
         II=GET_INTERVAL(a,TABLE)
 
-        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
+        !CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
+
+
+        DER=CALCULATE_BY_TABLE_IND2(II, a2, FT(IE_LR), CALC_DERIV_1)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_SRC_UPPER_RECV( &
             DER, DER12, INT_GRID, Iphi_r, Nphi, &
@@ -2536,7 +2429,7 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
+ PURE  SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
             F_RR, DER_P, DER12_PT, INT_GRID, Iphi_r, Nphi,&
             Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, E_SYMM, E_NSYMM)
         COMPLEX(DP), INTENT(IN) :: F_RR(:,:)
@@ -2557,11 +2450,11 @@ CONTAINS
                 cos_theta_r=>INT_GRID%WN_theta%Q_Cos_Theta_r(Itheta_r, Ntheta_r)&
                 )
 
-            E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
-                sin_theta_s, cos_theta_s, F_RR)
+!            E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+!                sin_theta_s, cos_theta_s, F_RR)
 
-            E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
-                sin_theta_s, cos_theta_s, DER12_PT)
+ !           E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+ !               sin_theta_s, cos_theta_s, DER12_PT)
 
             E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
