@@ -283,7 +283,7 @@ CONTAINS
             S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         INTEGER :: shifts(0: S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: Iphi, Itheta_r, Itheta_s
-        INTEGER ::  J , KK,  Ng,  I2, Ikind, K_chunk, L_chunk
+        INTEGER ::  J , KK,  Ng,  I2, I_kind, K_chunk, L_chunk
         ASSOCIATE(Nr=>S2O_OP%Nr_src,  &
                 Nphi_op=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>S2O_OP%IE_OP%GRID_LAT%Ntheta,&
@@ -298,33 +298,33 @@ CONTAINS
                 ALLOCATE(S2O_OP%G_H(Nr, Ntheta, S2O_OP%Ntheta_obs, &
                         Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP)) 
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
-            DO Ikind=1, SIZE(TABLE%L_MAP%counters)
+            DO I_kind=1, SIZE(TABLE%L_MAP%counters)
                 K_chunk=1
-                IF (Ikind==1) THEN
+                IF (I_kind==1) THEN
                     Ng=S2O_OP%IE_OP%Ng_theta
                 ELSE
-                    Ng=GR_TABLE%Q_NNodes(Ikind)
+                    Ng=GR_TABLE%Q_NNodes(I_kind)
                 ENDIF
                 CHUNKS_N: DO WHILE (K_chunk>0) 
                     CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
-                        [0, Ikind], K_chunk, cells, L_chunk, shifts)
+                        I_kind, K_chunk, cells, L_chunk, shifts)
                     IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N
                     DO KK=1, L_chunk
                         CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                             Itheta_r, I2, J)
-                        IF (J /= Ikind) THEN
-                            PRINT*, " ???",  J, Ikind, K_chunk
+                        IF (J /= I_kind) THEN
+                            PRINT*, " ???",  J, I_kind, K_chunk
                             STOP
                         ENDIF
                         tensor_elems(:, KK) = INTEGRATE_G_COMPONENTS_SINGLE(&
                             &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
                             &GRID%thetas_obs(Itheta_r),&
-                            &Ng, Ikind)
+                            &Ng, I_kind)
                         
                     ENDDO
                     CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &
-                        & [0, Ikind], K_chunk, tensor_elems, &
+                        & I_kind, K_chunk, tensor_elems, &
                         shifts, Nr,  S2O_OP%G_E, S2O_OP%G_H)
                 ENDDO CHUNKS_N
             ENDDO

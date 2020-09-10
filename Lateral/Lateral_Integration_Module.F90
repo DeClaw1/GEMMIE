@@ -43,7 +43,7 @@ CONTAINS
 
 !#define only_tt
     FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL(NR, GRID_LAT, INT_GRID, INT_GRID2, GR_TABLE, &
-            Nphi, Ntheta_s, Ntheta_r, H_SIN_DTHETA, H_SIN_DTHETA2, Ikind) RESULT(RES)
+            Nphi, Ntheta_s, Ntheta_r, H_SIN_DTHETA, H_SIN_DTHETA2, I_kind) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
         TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
         TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
@@ -53,7 +53,7 @@ CONTAINS
         INTEGER,INTENT(IN):: Ntheta_s, Ntheta_r
         TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA
         TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA2
-        INTEGER, INTENT(IN) :: Ikind
+        INTEGER, INTENT(IN) :: I_kind
 
         COMPLEX(DP) :: RES ( 5*((Nr*(Nr+1))/2)+4*Nr**2 )
 
@@ -97,7 +97,7 @@ CONTAINS
                     
                     CORR_TYPE(2)=USE_CORR_FOR_GALERKIN
                 ENDIF
-            ELSEIF (ABS(Ntheta_s-Ntheta_r)==1  .AND. Ikind==1 ) THEN
+            ELSEIF (ABS(Ntheta_s-Ntheta_r)==1  .AND. I_kind==1 ) THEN
                 Mtheta_s=MAX(Ntheta_s, Ntheta_r)
                 Mtheta_r=MIN(Ntheta_s, Ntheta_r)
                 
@@ -105,7 +105,7 @@ CONTAINS
                     &Ng_phi, Ng_theta, Mtheta_s, Mtheta_r, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA)
 
                 CORR_TYPE(2)=USE_CORR_FOR_GALERKIN
-            ELSEIF  ( IS_THETA_MATCH_NEAR_POLE(Ntheta_s, Ntheta_r, theta_s) .AND. Ikind == 1  ) THEN
+            ELSEIF  ( IS_THETA_MATCH_NEAR_POLE(Ntheta_s, Ntheta_r, theta_s) .AND. I_kind == 1  ) THEN
                     G_3 =INTEGRATE_DOUBLE_SAME_THETA_ONLY_TT_PP(NR, GR_TABLE, Nphi,dphi,theta_s,&
                         &Ng_phi, Ng_theta,Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta)
                     CORR_TYPE(2)=USE_CORR_FOR_GALERKIN
@@ -119,7 +119,7 @@ CONTAINS
             ELSE
                 G_4=C_ZERO
             ENDIF 
-            IF (Ikind==1 ) THEN
+            IF (I_kind==1 ) THEN
                 IF (IN_NORTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE(1)=NEAR_NORTH_POLE
                 ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
@@ -873,7 +873,7 @@ CONTAINS
 
 
     FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
-            &Ng_s, Ikind) RESULT(RES)
+            &Ng_s, I_kind) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(RC_E_LP:)
@@ -882,7 +882,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::theta_s(2)
         REAL(DP),INTENT(IN)::theta_r
         INTEGER,INTENT(IN)::Ng_s!,Ng_r
-        INTEGER, INTENT(IN) :: Ikind
+        INTEGER, INTENT(IN) :: I_kind
         INTEGER :: CORR_TYPE(2)
 
         COMPLEX(DP)::RES(17*NR)
@@ -907,7 +907,7 @@ CONTAINS
         IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
             CORR_TYPE(1)=MATCH_DIST_1
             CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
-        ELSEIF (Ikind <=2 ) THEN
+        ELSEIF (I_kind <=2 ) THEN
             CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
             IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_NORTH_POLE
             IF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_SOUTH_POLE

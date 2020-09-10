@@ -107,6 +107,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     INTERFACE REDISTRIBUTE_TO_QUASI_UNIFORM
         MODULE PROCEDURE REDISTRIBUTE_TO_QUASI_UNIFORM_INT64
+        MODULE PROCEDURE REDISTRIBUTE_TO_QUASI_UNIFORM_INT16_ARRAY
     ENDINTERFACE
 
     INTERFACE REDISTRIBUTE_FROM_QUASI_UNIFORM
@@ -965,6 +966,112 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE REDISTRIBUTE_TO_QUASI_UNIFORM_INT16_ARRAY(A, loc_len, mpi, global_shifts, B, loc_len_B, IS_EMPTY)
+        USE ARRAYS_UTILITIES
+        INTEGER(C_INT16_T), INTENT(IN) :: A(:,0:)
+        INTEGER, INTENT(IN) :: loc_len
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(OUT) :: global_shifts(0: mpi%comm_size)
+        INTEGER(C_INT16_T), INTENT(INOUT) :: B(:, 0:)
+        INTEGER, INTENT(OUT) :: loc_len_B
+        LOGICAL, INTENT(OUT) :: IS_EMPTY
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER(MPI_CTL_KIND)  :: REQUESTS_SENDER(mpi%comm_size)
+        INTEGER(MPI_CTL_KIND)  :: REQUESTS_RECIEVER(mpi%comm_size)
+        INTEGER(MPI_CTL_KIND)  :: TMP(2*mpi%comm_size)
+
+        INTEGER :: I_req_send, I_req_recv, M_req
+        INTEGER :: loc_lengths(0: mpi%comm_size-1)
+        INTEGER :: I, tot_len 
+        INTEGER :: II(2), II_b(2), II_a
+        INTEGER (MPI_CTL_KIND) :: Isend(2), Irecv(2), Isend2(2)
+        INTEGER ::  chunk, loc_shift
+        INTEGER :: send_tag, recv_tag
+
+        loc_lengths(mpi%me)=loc_len
+
+        CALL MPI_ALLGATHER(MPI_IN_PLACE, MPI_ONE, MPI_INTEGER_MAIN, loc_lengths, &
+            MPI_ONE, MPI_INTEGER_MAIN, mpi%comm, IERROR)
+
+
+
+        global_shifts(0)=0
+        DO I=1, mpi%comm_size
+            global_shifts(I)=global_shifts(I-1)+loc_lengths(I-1)
+        ENDDO
+
+
+        tot_len=global_shifts(mpi%comm_size)
+        IS_EMPTY= (tot_len==0)
+
+        IF ( ALL(loc_lengths==loc_len) ) THEN
+            loc_len_B=loc_len
+            IF (loc_len >0 ) THEN
+                B(:,0:loc_len-1)=A(:, 0:loc_len-1)
+            ENDIF
+            RETURN
+        ENDIF
+
+        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
+        loc_len_B=II_b(2)-II_b(1)+1
+        Isend=GET_PROCS2(global_shifts, II_b)
+        I_req_recv=0
+        I_req_send=0
+
+        loc_shift=0
+        DO I=Isend(1), Isend(2)
+            chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
+            IF (chunk > 0 ) THEN 
+                I_req_recv=I_req_recv+1
+                CALL MPI_IRECV(B(:,loc_shift : loc_shift+chunk -1 ), 4*chunk, MPI_INTEGER_16,&
+                    & I, mpi%me+1, mpi%comm, REQUESTS_RECIEVER(I_req_recv), IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDIF
+            loc_shift=loc_shift+chunk
+            II_b(1)=global_shifts(I+1)
+        ENDDO
+
+
+        Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me)+1, mpi%comm_size)
+        Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me+1), mpi%comm_size)
+
+        loc_shift=0
+        II_a=global_shifts(mpi%me)
+        IF (ALL(Irecv>=0)) THEN
+            DO I=Irecv(1), Irecv(2)
+
+                II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
+
+                chunk=MIN(II(2)-II_a, loc_len-loc_shift)
+                IF (chunk > 0 ) THEN 
+                    I_req_send=I_req_send+1
+                    CALL MPI_ISEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, MPI_INTEGER_16,&
+                        & I, I+1, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                ENDIF
+                loc_shift=loc_shift+chunk
+                II_a=II_a+chunk
+
+            ENDDO
+        ENDIF
+
+        IF (I_req_recv>0) THEN
+            CALL MPI_WAITALL(I_req_recv, REQUESTS_RECIEVER(1:I_req_recv), &
+                MPI_STATUSES_IGNORE, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ENDIF
+
+#else
+        IS_EMPTY= (loc_len==0)
+        IF (.NOT. IS_EMPTY ) THEN
+            B(:, 0:loc_len-1)=A(:, 0:loc_len-1)
+        ENDIF
+        loc_len_B=loc_len
+        global_shifts=[0, loc_len]
+#endif
+    ENDSUBROUTINE
+
     SUBROUTINE REDISTRIBUTE_FROM_QUASI_UNIFORM_ARRAY_COMPLEX( A, global_shifts, mpi, B,&
            I_req_send, REQUESTS_SENDER )
         COMPLEX(DP), INTENT(IN) :: A(:, 0:)
@@ -989,6 +1096,18 @@ CONTAINS
         N1=SIZE( A, 1)
         tot_len=global_shifts(mpi%comm_size)
         loc_len=global_shifts(mpi%me+1)-global_shifts(mpi%me)
+        
+        IF ( ALL((global_shifts(1:mpi%comm_size)-global_shifts(0:mpi%comm_size-1))==loc_len) ) THEN
+            IF (loc_len /=0 ) THEN
+                B(1:SIZE(A,1),0:global_shifts(1)-1)=A(:,0:global_shifts(1)-1)
+            ENDIF
+            I_req_send=-1
+
+            RETURN
+        ENDIF
+
+
+
         Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me)+1, mpi%comm_size)
         Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me+1), mpi%comm_size)
         loc_shift=0

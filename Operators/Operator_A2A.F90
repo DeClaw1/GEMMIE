@@ -170,7 +170,7 @@ CONTAINS
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAS BEEN DUMPED", A2A_OP%IE_OP%MPI)
 #endif
-            CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
+            CALL INTEGRATE_A2A_COMPONENTS_LATERALLY_2(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
 
         ENDASSOCIATE
@@ -302,7 +302,7 @@ CONTAINS
         INTEGER :: shifts(0: A2A_OP%IE_OP%mpi%comm_size)
 
         INTEGER :: Iphi, Itheta_r, Itheta_s
-        INTEGER ::  J , KK,   I2, Ikind, K_chunk, L_chunk
+        INTEGER ::  J , KK,   I2, I_kind, K_chunk, L_chunk
         INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
 
         INTEGER :: I_nan
@@ -360,28 +360,28 @@ CONTAINS
             T_COUNT(:)%T=R_ZERO
             T_COUNT(:)%N=0
             N_req=-1
-            DO Ikind=1, SIZE(TABLE%L_MAP%counters)
-                CALL PRINTF_LOG("Kind start: ", Ikind)
+            DO I_kind=1, SIZE(TABLE%L_MAP%counters)
+                CALL PRINTF_LOG("Kind start: ", I_kind)
                 K_chunk=1
-                IF (Ikind==1) THEN
+                IF (I_kind==1) THEN
                     Ng_p=A2A_OP%IE_OP%Ng_phi
                     Ng_t=Ng_max_theta
                 ELSE
-                    Ng_t=GR_TABLE%Q_NNodes(Ikind)
-                    Ng_p=GR_TABLE%Q_NNodes(Ikind)
+                    Ng_t=GR_TABLE%Q_NNodes(I_kind)
+                    Ng_p=GR_TABLE%Q_NNodes(I_kind)
                 ENDIF
                 CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
-                    Ng_p, Ikind==1, INT_GRID_LAT%WN_phi) 
+                    Ng_p, I_kind==1, INT_GRID_LAT%WN_phi) 
 
                 CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
-                    Ng_t, Ikind==1, INT_GRID_LAT%WN_theta)
+                    Ng_t, I_kind==1, INT_GRID_LAT%WN_theta)
 
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
-                IF (Ikind==1) THEN
+                IF (I_kind==1) THEN
                     CHUNKS_N: DO WHILE (K_chunk>0)
                         CALL START_TIMER(T_COUNT(1)) 
                         CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
-                            [0, Ikind], K_chunk, cells, L_chunk, shifts)
+                            I_kind, K_chunk, cells, L_chunk, shifts)
                         CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
                         CALL STOP_TIMER(T_COUNT(1)) 
                         CALL START_TIMER(T_COUNT(2)) 
@@ -392,15 +392,15 @@ CONTAINS
                             CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
                                 Itheta_r, I2, J)
 #ifndef full_performance
-                            IF (J /= Ikind) THEN
-                                PRINT*, " ??? A2A",  J, Ikind, K_chunk
+                            IF (J /= I_kind) THEN
+                                PRINT*, " ??? A2A",  J, I_kind, K_chunk
                                 STOP
                             ENDIF
 #endif
                             tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
                                 &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
                                 Iphi-1, Itheta_s, Itheta_r,&
-                                H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
+                                H_SIN_DTHETA, H_SIN_DTHETA2, I_kind)
                         ENDDO
 
                         !$OMP END DO
@@ -409,7 +409,7 @@ CONTAINS
                         CALL STOP_TIMER(T_COUNT(2)) 
                         CALL START_TIMER(T_COUNT(3))
                         CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq, &
+                            & I_kind, K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq, &
                             REQUESTS_SENDER, N_req)
                         CALL STOP_TIMER(T_COUNT(3)) 
                     ENDDO CHUNKS_N
@@ -418,7 +418,7 @@ CONTAINS
 
                         CALL START_TIMER(T_COUNT(1)) 
                         CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
-                            [0, Ikind], K_chunk, cells, L_chunk, shifts)
+                            I_kind, K_chunk, cells, L_chunk, shifts)
                         CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
                         CALL STOP_TIMER(T_COUNT(1))
 
@@ -443,17 +443,171 @@ CONTAINS
                         CALL START_TIMER(T_COUNT(3)) 
 
                         CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq, &
+                            & I_kind, K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq, &
                             REQUESTS_SENDER, N_req)
 
                         CALL STOP_TIMER(T_COUNT(3)) 
                     ENDDO CHUNKS_N_2
                 ENDIF
-                CALL PRINTF_LOG("Kind done: ", Ikind)
+                CALL PRINTF_LOG("Kind done: ", I_kind)
                 TT=[T_COUNT(:)%T, SUM(T_COUNT(:)%T)]
                 CALL PRINTF_LOG("Timers: ", TT )
                 T_COUNT(:)%T=R_ZERO
                 T_COUNT(:)%N=0
+            ENDDO
+
+            CALL DEALLOCATE_SCALARS(A2A_OP)
+            CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+            A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY_2(A2A_OP)
+        USE DEBUG_UTILITIES
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER(C_INT16_T) :: cells(4, A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        COMPLEX(DP) :: tensor_elems(A2A_OP%IE_OP%TN_rr,&
+            A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        INTEGER :: shifts(0: A2A_OP%IE_OP%mpi%comm_size)
+
+        INTEGER :: Iphi, Itheta_r, Itheta_s
+        INTEGER ::  J , KK,   I2, I_kind, chunk_start, chunk_end, L_chunk
+        INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
+
+        INTEGER :: I_nan
+
+        TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
+        TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
+        TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
+        INTEGER :: Ng_max_theta, Ng_max_phi, Ng_t, Ng_p
+
+        TYPE( TIMER_COUNTER)  :: T_COUNT(3)
+        REAL(DP) :: TT(4)
+        INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(A2A_OP%IE_OP%mpi%comm_size)
+        INTEGER :: N_req
+        LOGICAL :: IS_DEPLETED
+        ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
+                Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
+                Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
+                GRID=>A2A_OP%IE_OP%GRID_LAT,&
+                GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
+                TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
+                mpi=>A2A_OP%IE_OP%mpi )
+
+            Ng_max_theta= MAX(A2A_OP%IE_OP%Ng_theta, MAXVAL(GR_TABLE%Q_NNodes))
+            Ng_max_phi= MAX(A2A_OP%IE_OP%Ng_phi, MAXVAL(GR_TABLE%Q_NNodes))
+
+            INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
+                GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
+
+            CALL  CHECK_MEM("AFTER GAUSS NODES PREPARATIONS", A2A_OP%IE_OP%MPI)
+
+            IF (Nphi_op(1) <= Nphi_op(2)) THEN
+                ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
+                    Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
+
+                A2A_OP%G_lin=C_ZERO
+                ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
+                    Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
+                A2A_OP%G_sq=C_ZERO
+            ELSE
+                ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
+                    Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
+                ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
+                    Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
+
+            ENDIF
+
+            CALL  CHECK_MEM("BEFORE INTEGRATION", A2A_OP%IE_OP%MPI)
+
+            H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
+                MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
+            H_SIN_DTHETA2=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
+                MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
+
+            pack_shifts=PREPARE_PACK_SHIFTS(Nr)
+
+            T_COUNT(:)%T=R_ZERO
+            T_COUNT(:)%N=0
+            N_req=-1
+            chunk_start=1
+
+                T_UNPACK(:)%T=0
+            DO I_kind=1, SIZE(TABLE%L_MAP%counters)
+                IS_DEPLETED=.FALSE.
+                CALL PRINTF_LOG("Kind start: ", I_kind)
+                IF (I_kind==1) THEN
+                    Ng_p=A2A_OP%IE_OP%Ng_phi
+                    Ng_t=Ng_max_theta
+                ELSE
+                    Ng_t=GR_TABLE%Q_NNodes(I_kind)
+                    Ng_p=GR_TABLE%Q_NNodes(I_kind)
+                ENDIF
+
+                CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
+                    Ng_p, I_kind==1, INT_GRID_LAT%WN_phi) 
+
+                CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
+                    Ng_t, I_kind==1, INT_GRID_LAT%WN_theta)
+
+                CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+
+
+                CHUNKS_N_2_1: DO
+                    CALL START_TIMER(T_COUNT(1))
+
+                    CALL PREPARE_INPUT_FOR_INTEGRATION_2(TABLE, mpi,&
+                        I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, IS_DEPLETED)
+
+                    CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+
+                    CALL STOP_TIMER(T_COUNT(1)) 
+
+                    IF (IS_DEPLETED) EXIT CHUNKS_N_2_1
+
+                    CALL START_TIMER(T_COUNT(2))
+
+                    !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I2, J) 
+                    !$OMP  DO SCHEDULE(GUIDED) 
+                    DO KK=1, L_chunk
+                        CALL UNPACK_GRID_COORDS_2(cells(:,KK), Iphi, Itheta_s,&
+                            Itheta_r, J)
+
+                        IF (I_kind==1) THEN
+                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                                &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
+                                Iphi-1, Itheta_s, Itheta_r,&
+                                H_SIN_DTHETA, H_SIN_DTHETA2, I_kind)
+                        ELSE
+                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                                &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
+                                Iphi-1, Itheta_s, Itheta_r,&
+                                H_SIN_DTHETA2)
+                        ENDIF
+                    ENDDO
+
+                    !$OMP END DO
+                    !$OMP END PARALLEL 
+
+                    CALL STOP_TIMER(T_COUNT(2))
+
+                    CALL START_TIMER(T_COUNT(3))
+
+                    CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION_2(Nr, pack_shifts, GRID, TABLE, mpi, &
+                        & I_kind,  tensor_elems, shifts, chunk_start, chunk_end, A2A_OP%G_lin, A2A_OP%G_sq, &
+                        REQUESTS_SENDER, N_req)
+
+                    CALL STOP_TIMER(T_COUNT(3)) 
+                ENDDO CHUNKS_N_2_1
+
+                CALL PRINTF_LOG("Kind done: ", I_kind)
+                TT=[T_COUNT(:)%T, SUM(T_COUNT(:)%T)]
+                !CALL PRINTF_LOG("Timers: ", TT )
+                PRINT*, mpi%me, "||", TT
+                PRINT*, mpi%me, "||", T_UNPACK(:)%T
+                T_COUNT(:)%T=R_ZERO
+                T_COUNT(:)%N=0
+                T_UNPACK(:)%T=0
             ENDDO
 
             CALL DEALLOCATE_SCALARS(A2A_OP)
