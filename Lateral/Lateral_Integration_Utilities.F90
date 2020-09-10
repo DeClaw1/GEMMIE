@@ -739,4 +739,24 @@ CONTAINS
         Int_map=INT((L1-Int_type)/INT(3,C_INT64_T))
     ENDSUBROUTINE
 
+    FUNCTION PACK_CELL_DATA_TO_INT_64_2(Iphi, Itheta_s, Itheta_r, Ikind) RESULT(RES)
+        INTEGER, INTENT(IN) :: Iphi, Itheta_s, Itheta_r, Ikind
+        INTEGER(C_INT16_T) :: RES(4)
+
+        RES(1)=INT(Iphi, C_INT16_T)
+        RES(2)=INT(Itheta_s, C_INT16_T)
+        RES(3)=INT(Itheta_r, C_INT16_T)
+        RES(4)=INT(Ikind, C_INT16_T)
+
+    ENDFUNCTION
+
+    SUBROUTINE UNPACK_GRID_COORDS_2(L, Iphi, Itheta_s, Itheta_r, Ikind) 
+        INTEGER(C_INT16_T), INTENT(IN) :: L(4)
+        INTEGER, INTENT(OUT) :: Iphi, Itheta_s, Itheta_r, Ikind
+        Iphi=L(1)
+        Itheta_s=L(2)
+        Itheta_r=L(3)
+        Ikind=L(4)
+    ENDSUBROUTINE
+
 END MODULE  Lateral_Integration_Utilities

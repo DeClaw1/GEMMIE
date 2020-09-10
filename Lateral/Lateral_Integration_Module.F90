@@ -15,6 +15,7 @@ MODULE  LATERAL_INTEGRATION_MODULE
 
     INTERFACE INTEGRATE_G_COMPONENTS_DOUBLE
         MODULE PROCEDURE CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL
+        MODULE PROCEDURE CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL2
     ENDINTERFACE
 
     INTERFACE INTEGRATE_G_COMPONENTS_SINGLE
@@ -24,6 +25,9 @@ MODULE  LATERAL_INTEGRATION_MODULE
     INTEGER, PUBLIC, PARAMETER :: MIN_SIN_DTHETA_CACHE_SIZE=180*180
     INTEGER, PUBLIC, PARAMETER :: SIN_DTHETA_MIN_NODES_N=4
 
+    INTEGER, PUBLIC, PROTECTED :: KK_kind=0
+    INTEGER, PUBLIC, PROTECTED :: KK2_kind=0
+
     INTEGER, PUBLIC, PROTECTED :: COUNTER2(6)=0
     REAL(DP), PUBLIC, PROTECTED :: timers(6)=R_ZERO
     REAL(DP), PUBLIC, PROTECTED :: timers2(2)=R_ZERO
@@ -32,16 +36,19 @@ MODULE  LATERAL_INTEGRATION_MODULE
 
     TYPE( TIMER_COUNTER), PUBLIC  :: TC(150)
     TYPE( TIMER_COUNTER), PUBLIC  :: TC2
+    TYPE( TIMER_COUNTER), PUBLIC  :: T_NAIVE
+    TYPE( TIMER_COUNTER), PUBLIC  :: T_HASH
 
     PUBLIC :: PREPARE_PACK_SHIFTS
 
     PUBLIC :: INTEGRATE_G_COMPONENTS_DOUBLE
     PUBLIC :: INTEGRATE_G_COMPONENTS_SINGLE
+
+    PUBLIC :: T_A, T_II, T_ALL, T_CALC, T_SUM
 CONTAINS
 
 
 !#define only_tt
-
     FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL(NR, GRID_LAT, INT_GRID, INT_GRID2, GR_TABLE, &
             Nphi, Ntheta_s, Ntheta_r, H_SIN_DTHETA, H_SIN_DTHETA2, Ikind) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
@@ -136,6 +143,12 @@ CONTAINS
                 ELSEIF (IN_SOUTH_POLAR_AREA(theta_s, theta_r)) THEN
                     CORR_TYPE(1)=NEAR_SOUTH_POLE
                 ENDIF
+            ELSE
+
+                IF (CORR_TYPE(2)==USE_CORR_FOR_GALERKIN) THEN
+                    KK_kind=KK_kind+1
+                ENDIF
+
             ENDIF
 
 #endif
@@ -158,6 +171,38 @@ CONTAINS
                     CALL STOP_TIMER(TC(10))
     ENDFUNCTION
 
+    FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL2(NR, GRID_LAT, INT_GRID, INT_GRID2, GR_TABLE, &
+            Nphi, Ntheta_s, Ntheta_r,  H_SIN_DTHETA2) RESULT(RES)
+        INTEGER, INTENT(IN) :: NR
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID2
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        INTEGER,INTENT(IN)::Nphi
+        INTEGER,INTENT(IN):: Ntheta_s, Ntheta_r
+        TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA2
+
+        COMPLEX(DP) :: RES ( 5*((Nr*(Nr+1))/2)+4*Nr**2 )
+
+        COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
+
+        ASSOCIATE(Ng_theta=>INT_GRID%WN_theta%Ng_s, Ng_phi=>INT_GRID%WN_phi%Ng_r,&
+                dphi=>GRID_LAT%dphi,&
+                theta_s=>GRID_LAT%thetas(Ntheta_s-1:Ntheta_s),&
+                theta_r=>GRID_LAT%thetas(Ntheta_r-1:Ntheta_r),&
+                TABLE=>GR_TABLE%TABLE,&
+                TF=>GR_TABLE%TF&
+                )
+
+            CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES_ALL( NR, TF, TABLE,&
+                &GRID_LAT, INT_GRID2, Nphi, &
+                &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
+
+            CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
+
+        ENDASSOCIATE
+    ENDFUNCTION
+
     FUNCTION IS_THETA_MATCH_AT_POLE(Ntheta_s, Ntheta_r, WN_theta) RESULT(RES)
         INTEGER, INTENT(IN) :: Ntheta_s, Ntheta_r
         TYPE(NODES_WEIGHTS_THETA_TYPE) ::WN_theta
@@ -174,7 +219,6 @@ CONTAINS
         RES=IN_POLAR_AREA(theta_s, theta_s)
         RES= RES .AND. Ntheta_s==Ntheta_r
     ENDFUNCTION
-
 
     SUBROUTINE INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE, NR, TF, TABLE, GRID_LAT, INT_GRID, Nphi, &
             &Ntheta_s, Ntheta_r, H_SIN_DTHETA, G_1, G_2) 
@@ -213,6 +257,8 @@ CONTAINS
         ASSOCIATE(Ng_theta=>INT_GRID%Wn_theta%Ng_r, Ng_phi=>INT_GRID%Wn_phi%Ng_r, &
                 WN_phi=>INT_GRID%WN_phi, WN_theta=>INT_GRID%WN_theta )
             IF (CORR_TYPE(2)/=USE_CORR_FOR_GALERKIN)  THEN
+                IF (CORR_TYPE(2) /=LONG_SPHERICAL_DIST ) KK2_kind=KK2_kind+1
+
                 DO Itheta=1, Ng_theta
                     DO Iphi=1, Ng_phi
                         Wr(1)=INT_GRID%Wn_phi%Wr(Iphi)*INT_GRID%Wn_theta%Wr(Itheta, Ntheta_r)*&
@@ -221,7 +267,7 @@ CONTAINS
                         Wr(2)=INT_GRID%Wn_phi%Wr(Iphi)*INT_GRID%Wn_theta%Wr(Itheta, Ntheta_s)*&
                             INT_GRID%Wn_theta%Q_Sin_Theta_r(Itheta, Ntheta_s)
 
-                        CALL INTEGRATE_DOUBLE_EJ(CORR_TYPE(1), GRID_LAT, INT_GRID, TABLE, TF, &
+                        CALL INTEGRATE_DOUBLE_EJ_CORR(CORR_TYPE(1), GRID_LAT, INT_GRID, TABLE, TF, &
                             Iphi, Itheta,  Nphi+1, Ntheta_s, Ntheta_r,&
                             Wr,  Q_delta_sin2_SR, Q_delta_sin2_RS, &
                             G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
@@ -244,6 +290,86 @@ CONTAINS
                 ENDDO
             ENDIF
         ENDASSOCIATE
+        IF (Nphi==0) THEN
+            G_E_SYMM1(:, PR_A2A_TP)=C_ZERO
+            G_E_SYMM2(:, PR_A2A_TP)=C_ZERO
+            G_E_NSYMM1(:, PR_A2A_PR)=C_ZERO
+            G_E_NSYMM2(:, PR_A2A_PR)=C_ZERO
+        ENDIF
+
+        NN=(NR*(NR+1))/2
+        G_1(1:NN)=G_E_SYMM1(:,PR_A2A_TT)
+        G_1(NN+1:2*NN)=G_E_SYMM1(:,PR_A2A_PP)
+        G_1(2*NN+1:3*NN)=G_E_SYMM1(:,PR_A2A_TP)
+        G_1(3*NN+1:4*NN)=G_E_SYMM1(:,PR_A2A_RR)
+
+        G_1(4*NN+1:4*NN+NR**2)=G_E_NSYMM1(:,PR_A2A_TR)
+        G_1(4*NN+NR**2+1:)=G_E_NSYMM1(:, PR_A2A_PR)
+
+        G_2(1:NN)=C_ZERO
+        G_2(NN+1:2*NN)=C_ZERO
+        G_2(2*NN+1:3*NN)=G_E_SYMM2(:,PR_A2A_TP)
+        G_2(3*NN+1:4*NN)=C_ZERO
+
+        G_2(4*NN+1:4*NN+NR**2)=G_E_NSYMM2(:,PR_A2A_TR)
+        G_2(4*NN+NR**2+1:)=G_E_NSYMM2(:, PR_A2A_PR)
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES_ALL(NR, TF, TABLE, GRID_LAT, INT_GRID, Nphi, &
+            &Ntheta_s, Ntheta_r, H_SIN_DTHETA, G_1, G_2) 
+        INTEGER, INTENT(IN) ::  NR
+        TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
+        TYPE(TABLE_FUNCTION),INTENT(IN)::TF(IE_LP:IE_RR)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
+        INTEGER,INTENT(IN)::Nphi
+        INTEGER,INTENT(IN):: Ntheta_s, Ntheta_r
+        TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA
+        COMPLEX(DP), INTENT(OUT), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
+
+
+        REAL(DP) ::  Wr(2)
+        INTEGER  :: Iphi, Itheta, NN
+        COMPLEX(DP) :: G_E_SYMM1(TF(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM1(TF(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        COMPLEX(DP) :: G_E_SYMM2(TF(IE_LP)%Nrr, PR_A2A_TP: PR_A2A_TP ),&
+            G_E_NSYMM2(TF(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        REAL(DP) :: Q_delta_sin2_SR(INT_GRID%WN_theta%Ng_s, INT_GRID%WN_theta%Ng_r)
+        REAL(DP) :: Q_delta_sin(INT_GRID%WN_theta%Ng_s, INT_GRID%WN_theta%Ng_r)
+        REAL(DP) :: Q_delta_sin2_RS(INT_GRID%WN_theta%Ng_s, INT_GRID%WN_theta%Ng_r)
+
+
+
+        G_E_SYMM1=C_ZERO
+        G_E_NSYMM1=C_ZERO
+        G_E_SYMM2=C_ZERO
+        G_E_NSYMM2=C_ZERO
+
+
+        CALL GET_DTHETA_SINES_AT_NODES(INT_GRID%WN_THETA,  H_SIN_DTHETA,&
+            & Ntheta_s, Ntheta_r, Q_delta_sin, Q_delta_sin2_SR)
+        CALL GET_DTHETA_SINES_AT_NODES(INT_GRID%WN_THETA,  H_SIN_DTHETA,&
+            & Ntheta_r, Ntheta_s, Q_delta_sin, Q_delta_sin2_RS)
+        
+        ASSOCIATE(Ng_theta=>INT_GRID%Wn_theta%Ng_r, Ng_phi=>INT_GRID%Wn_phi%Ng_r, &
+                WN_phi=>INT_GRID%WN_phi, WN_theta=>INT_GRID%WN_theta )
+
+            DO Itheta=1, Ng_theta
+                DO Iphi=1, Ng_phi
+                    Wr(1)=INT_GRID%Wn_phi%Wr(Iphi)*INT_GRID%Wn_theta%Wr(Itheta, Ntheta_r)*&
+                        INT_GRID%Wn_theta%Q_Sin_Theta_r(Itheta, Ntheta_r)
+
+                    Wr(2)=INT_GRID%Wn_phi%Wr(Iphi)*INT_GRID%Wn_theta%Wr(Itheta, Ntheta_s)*&
+                        INT_GRID%Wn_theta%Q_Sin_Theta_r(Itheta, Ntheta_s)
+
+                    CALL INTEGRATE_DOUBLE_EJ_NAIVE( GRID_LAT, INT_GRID, TABLE, TF, &
+                        Iphi, Itheta,  Nphi+1, Ntheta_s, Ntheta_r,&
+                        Wr,  Q_delta_sin2_SR, Q_delta_sin2_RS, &
+                        G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+
         IF (Nphi==0) THEN
             G_E_SYMM1(:, PR_A2A_TP)=C_ZERO
             G_E_SYMM2(:, PR_A2A_TP)=C_ZERO

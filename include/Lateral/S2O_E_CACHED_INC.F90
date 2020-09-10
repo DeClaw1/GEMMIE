@@ -1,4 +1,4 @@
-FUNCTION  FINALIZE_G_E_THETA_THETA_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_THETA_THETA_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER12_F_E) RESULT( G_E_TT ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -21,7 +21,7 @@ FUNCTION  FINALIZE_G_E_THETA_THETA_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_THETA_PHI_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_THETA_PHI_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER12_F_E) RESULT( G_E_TP ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -44,7 +44,7 @@ FUNCTION  FINALIZE_G_E_THETA_PHI_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_THETA_R_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_THETA_R_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER_E_LR) RESULT( G_E_TR ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -61,7 +61,7 @@ FUNCTION  FINALIZE_G_E_THETA_R_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_PHI_THETA_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_PHI_THETA_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER12_F_E) RESULT( G_E_PT ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -83,7 +83,7 @@ FUNCTION  FINALIZE_G_E_PHI_THETA_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER12_F_E) RESULT( G_E_PP ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -106,7 +106,7 @@ FUNCTION  FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_PHI_R_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_PHI_R_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER_E_LR) RESULT( G_E_PR ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -122,7 +122,7 @@ FUNCTION  FINALIZE_G_E_PHI_R_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER_E_RL) RESULT( G_E_RT ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -139,7 +139,7 @@ FUNCTION  FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_R_PHI_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_R_PHI_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, DER_E_RL) RESULT( G_E_RP ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 
@@ -155,7 +155,7 @@ FUNCTION  FINALIZE_G_E_R_PHI_MANY_SRC_ALONG_PHI_CACHED &
     ENDDO 
 ENDFUNCTION 
 
-FUNCTION  FINALIZE_G_E_R_R_MANY_SRC_ALONG_PHI_CACHED & 
+PURE FUNCTION  FINALIZE_G_E_R_R_MANY_SRC_ALONG_PHI_CACHED & 
         (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
         sin_theta_s, cos_theta_s, F_RR) RESULT( G_E_RR ) 
     REAL(DP),INTENT(IN) :: sin_dphi(:), cos_dphi(:) 

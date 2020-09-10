@@ -33,7 +33,12 @@ MODULE  CALCULATE_BY_TABLE
     REAL(DP), PUBLIC, PROTECTED :: timer(10)=0
     INTEGER, PUBLIC, PROTECTED :: N_FUNC=0
 
-    TYPE( TIMER_COUNTER), PUBLIC, PROTECTED :: TA(2)
+    TYPE( TIMER_COUNTER), PUBLIC :: T_A
+    TYPE( TIMER_COUNTER), PUBLIC :: T_II
+    TYPE( TIMER_COUNTER), PUBLIC :: T_ALL
+
+    TYPE( TIMER_COUNTER), PUBLIC :: T_CALC
+    TYPE( TIMER_COUNTER), PUBLIC :: T_SUM
 
     PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION      
     PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE
@@ -55,7 +60,8 @@ MODULE  CALCULATE_BY_TABLE
     PUBLIC :: INTEGRATE_ALONG_PHI_THETA_FUNCTION
     PUBLIC :: INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY
 
-    PUBLIC ::INTEGRATE_DOUBLE_EJ
+    PUBLIC ::INTEGRATE_DOUBLE_EJ_CORR
+    PUBLIC ::INTEGRATE_DOUBLE_EJ_NAIVE
     PUBLIC ::INTEGRATE_DOUBLE_EJ2
 
 CONTAINS
@@ -1351,7 +1357,7 @@ CONTAINS
         INTEGER :: Ip1, Ip2, It, I, J
         REAL(DP)::  ALPHA(2,2), c, t1, t2, t3
         REAL(DP)::  ALPHA2(2,2)
-        CALL START_TIMER(TA(1))
+        !CALL START_TIMER(TA(1))
         res_r_symm=C_ZERO
 
         DO Ip2=1,2
@@ -1411,7 +1417,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
-        CALL STOP_TIMER(TA(1))
+        !CALL STOP_TIMER(TA(1))
 !        PRINT*, "##", I_src, I_recv, phi_s(1), res_r_symm(1, IE_LP)
     ENDSUBROUTINE
 
@@ -1421,8 +1427,7 @@ CONTAINS
 #undef old_version
 #endif
 
-
-    SUBROUTINE INTEGRATE_DOUBLE_EJ(CORR_TYPE, GRID_LAT, INT_NODES, TABLE, FT, &
+    SUBROUTINE INTEGRATE_DOUBLE_EJ_CORR(CORR_TYPE, GRID_LAT, INT_NODES, TABLE, FT, &
             Iphi_r, Itheta_r, Nphi_rs, Ntheta_s, Ntheta_r,& 
             Wr, &
             Q_delta_sin2_SR, Q_delta_sin2_RS, &
@@ -1654,7 +1659,96 @@ CONTAINS
             ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE
+    
+    PURE SUBROUTINE INTEGRATE_DOUBLE_EJ_NAIVE(GRID_LAT, INT_NODES, TABLE, FT, &
+            Iphi_r, Itheta_r, Nphi_rs, Ntheta_s, Ntheta_r,& 
+            Wr, &
+            Q_delta_sin2_SR, Q_delta_sin2_RS, &
+            G_E_SYMM1, G_E_NSYMM1,   G_E_SYMM2, G_E_NSYMM2)  
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
+        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_NODES
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
 
+        INTEGER, INTENT(IN) :: Iphi_r, Itheta_r
+        INTEGER, INTENT(IN) :: Nphi_rs, Ntheta_s, Ntheta_r
+        REAL(DP), INTENT(IN) :: Wr(2)
+        REAL(DP), INTENT(IN) :: Q_delta_sin2_SR(INT_NODES%WN_theta%Ng_s, INT_NODES%WN_theta%Ng_r)
+        REAL(DP), INTENT(IN) :: Q_delta_sin2_RS(INT_NODES%WN_theta%Ng_s, INT_NODES%WN_theta%Ng_r)
+        COMPLEX(DP), INTENT(INOUT) :: G_E_SYMM1(FT(IE_LP)%Nrr, PR_A2A_TT: PR_A2A_RR ),&
+            G_E_NSYMM1(FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+        COMPLEX(DP), INTENT(INOUT) :: G_E_SYMM2(FT(IE_LP)%Nrr, PR_A2A_TP:PR_A2A_TP ),&
+            G_E_NSYMM2(FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR)
+
+        INTEGER :: Itheta_s,  Ir, Icmp
+        COMPLEX(DP) :: E_SYMM1(INT_NODES%WN_phi%Ng_s, FT(IE_LP)%Nrr,PR_A2A_TT: PR_A2A_RR )
+        COMPLEX(DP) :: E_NSYMM1(INT_NODES%WN_phi%Ng_s, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+
+        COMPLEX(DP) :: E_SYMM2(INT_NODES%WN_phi%Ng_s, FT(IE_LP)%Nrr,PR_A2A_TP: PR_A2A_TP )
+        COMPLEX(DP) :: E_NSYMM2(INT_NODES%WN_phi%Ng_s, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
+
+        ASSOCIATE(Ktheta=>INT_NODES%WN_theta%Ng_s, Kphi=>INT_NODES%WN_phi%Ng_s, &
+                Theta  => INT_NODES%WN_theta%Thetas_s(:, Ntheta_s),   &
+                Theta2 => INT_NODES%WN_theta%Thetas_s(:, Ntheta_r),   &
+                W_theta =>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_s), &
+                W_theta2=>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_r), &
+                Phi=>INT_NODES%WN_phi%Phi(1:INT_NODES%WN_phi%Ng_s, Nphi_rs),   &
+                W_phi=>INT_NODES%WN_phi%Ws(1:INT_NODES%WN_phi%Ng_s), &
+                SinTheta =>INT_NODES%WN_theta%Q_Sin_Theta_s(1:INT_NODES%WN_theta%Ng_s, Ntheta_s),&
+                SinTheta2=>INT_NODES%WN_theta%Q_Sin_Theta_s(1:INT_NODES%WN_theta%Ng_s, Ntheta_r),&
+                phi_r=>INT_NODES%Wn_phi%Phi_r(Iphi_r),&
+                theta_r => INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_r),&
+                theta_r2=> INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_s),&
+                phi_s=>GRID_LAT%phis(Nphi_rs-1:Nphi_rs),&
+                theta_s=>  GRID_LAT%thetas(Ntheta_s-1:Ntheta_s),&
+                theta_s2=> GRID_LAT%thetas(Ntheta_r-1:Ntheta_r),&
+                c_r1=>INT_NODES%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r),&
+                c_r2=>INT_NODES%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s),&
+                c_s1=>GRID_LAT%SinTheta_C(Ntheta_s),&
+                c_s2=>GRID_LAT%SinTheta_C(Ntheta_r),&
+                dtheta1=>GRID_LAT%Dtheta(Ntheta_s),&
+                dtheta2=>GRID_LAT%Dtheta(Ntheta_r)&
+                )
+
+
+            DO Itheta_s=1, Ktheta
+
+                CALL GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE,  Kphi,&
+                    INT_NODES, Iphi_r, Nphi_rs, &
+                    Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
+                    Q_delta_sin2_SR(Itheta_s, Itheta_r),&
+                    Q_delta_sin2_RS(Itheta_s, Itheta_r),&
+                    E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2)
+
+                DO Icmp=PR_A2A_TT, PR_A2A_RR
+                    DO Ir=1, FT(IE_LP)%Nrr
+                        G_E_SYMM1(Ir,Icmp)=G_E_SYMM1(Ir, Icmp)+SUM(E_SYMM1(:, Ir, Icmp)*W_phi)*&
+                            W_theta(Itheta_s)*Wr(1)*SinTheta(Itheta_s)
+                    ENDDO
+                ENDDO
+
+                DO Ir=1, FT(IE_LP)%Nrr
+                    G_E_SYMM2(Ir, PR_A2A_TP)=G_E_SYMM2(Ir, PR_A2A_TP)+SUM(E_SYMM2(:, Ir, PR_A2A_TP)*W_phi)*&
+                        W_theta2(Itheta_s)*Wr(2)*SinTheta2(Itheta_s)
+
+                ENDDO
+
+                DO Icmp=PR_A2A_TR, PR_A2A_PR
+                    DO Ir=1, FT(IE_LR)%Nrr
+                        G_E_NSYMM1(Ir,Icmp)=G_E_NSYMM1(Ir, Icmp)+SUM(E_NSYMM1(:, Ir, Icmp)*W_phi)*&
+                            W_theta(Itheta_s)*Wr(1)*SinTheta(Itheta_s)
+                    ENDDO
+                ENDDO
+                DO Icmp=PR_A2A_TR, PR_A2A_PR
+                    DO Ir=1, FT(IE_LR)%Nrr
+                        G_E_NSYMM2(Ir,Icmp)=G_E_NSYMM2(Ir, Icmp)+SUM(E_NSYMM2(:, Ir, Icmp)*W_phi)*&
+                            W_theta2(Itheta_s)*Wr(2)*SinTheta2(Itheta_s)
+                    ENDDO
+                ENDDO
+            ENDDO
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_DOUBLE_EJ2(GRID_LAT, INT_NODES, TABLE, FT, &
             Iphi_r, Itheta_r, Nphi_rs, Ntheta_s, Ntheta_r,& 
@@ -2192,7 +2286,7 @@ CONTAINS
             DER_F_H, DER12_F_H, H)
     ENDSUBROUTINE
 
-    SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE, Kphi,&
+   PURE  SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE, Kphi,&
             INT_GRID, Iphi_r, Nphi, Itheta_r, Ntheta_r, Itheta_s, Ntheta_s,&
             Q_delta_sin_SR, Q_delta_sin_RS,&
             E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2) 
@@ -2208,38 +2302,48 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E_NSYMM1(Kphi, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
         COMPLEX(DP), INTENT(OUT) :: E_SYMM2(Kphi,  FT(IE_LP)%Nrr, PR_A2A_TP: PR_A2A_TP )
         COMPLEX(DP), INTENT(OUT) :: E_NSYMM2(Kphi, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
-        REAL(DP)::a(Kphi)
+        REAL(DP)::a(Kphi), a2(Kphi)
         INTEGER :: II (Kphi)
         COMPLEX(DP) :: F_RR(Kphi,FT(IE_RR)%Nrr)
         COMPLEX(DP) :: DER12(Kphi, FT(IE_LP)%Nrr, 2, IE_LP:IE_LT )
         COMPLEX(DP) :: DER(Kphi, FT(IE_LR)%Nrr)
+        !CALL START_TIMER(T_A)
+        a2= Q_delta_sin_SR+&
+            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
+            INT_GRID%WN_phi%Q_delta_sin2(1 : Kphi, Iphi_r, Nphi)
 
-       a= Q_delta_sin_SR+&
-           INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
-           INT_GRID%WN_phi%Q_delta_sin2(1 : Kphi, Iphi_r, Nphi)
+        a=SQRT(a2)
+        a2=R_TWO*a2
+        !CALL STOP_TIMER(T_A)
 
-       a=SQRT(a)
-
+        !CALL START_TIMER(T_II)
 
         II=GET_INTERVAL(a,TABLE)
 
-        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
+        !CALL STOP_TIMER(T_II)
+
+        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
             F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
             Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
             E_SYMM1, E_NSYMM1)
 
-       a= Q_delta_sin_RS+&
-           INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_r)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s)*&
-           INT_GRID%WN_phi%Q_delta_sin2(1: Kphi, Iphi_r, Nphi)
+        !CALL START_TIMER(T_a)
+        a2= Q_delta_sin_RS+&
+            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_r)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s)*&
+            INT_GRID%WN_phi%Q_delta_sin2(1: Kphi, Iphi_r, Nphi)
 
-       a=SQRT(a)
+        a=SQRT(a2)
 
+        a2=R_TWO*a2
+        !CALL STOP_TIMER(T_A)
 
+        !CALL START_TIMER(T_II)
         II=GET_INTERVAL(a,TABLE)
+        !CALL STOP_TIMER(T_II)
 
-        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
+        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_SRC_UPPER_RECV( &
             DER, DER12, INT_GRID, Iphi_r, Nphi, &
@@ -2264,38 +2368,38 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E_NSYMM1(Kphi, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
         COMPLEX(DP), INTENT(OUT) :: E_SYMM2(Kphi,  FT(IE_LP)%Nrr, PR_A2A_TP: PR_A2A_TP )
         COMPLEX(DP), INTENT(OUT) :: E_NSYMM2(Kphi, FT(IE_LR)%Nrr, PR_A2A_TR:PR_A2A_PR )
-        REAL(DP)::a(Kphi)
+        REAL(DP)::a(Kphi), a2(Kphi)
         INTEGER :: II (Kphi)
         COMPLEX(DP) :: F_RR(Kphi,FT(IE_RR)%Nrr)
         COMPLEX(DP) :: DER12(Kphi, FT(IE_LP)%Nrr, 2, IE_LP:IE_LT )
         COMPLEX(DP) :: DER(Kphi, FT(IE_LR)%Nrr)
 
-       a= Q_delta_sin_SR+&
-           INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
-           INT_GRID%WN_phi%Q_delta_sin2(1 : Kphi, Iphi_r, Nphi)
+        a2= Q_delta_sin_SR+&
+            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
+            INT_GRID%WN_phi%Q_delta_sin2(1 : Kphi, Iphi_r, Nphi)
 
-       a=SQRT(a)
-
+        a=SQRT(a2)
+        a2=R_TWO*a2
 
         II=GET_INTERVAL(a,TABLE)
 
-        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
+        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
             F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
             Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
             E_SYMM1, E_NSYMM1)
 
-       a= Q_delta_sin_RS+&
-           INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_r)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s)*&
-           INT_GRID%WN_phi%Q_delta_sin2(1: Kphi, Iphi_r, Nphi)
+        a2= Q_delta_sin_RS+&
+            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_r)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s)*&
+            INT_GRID%WN_phi%Q_delta_sin2(1: Kphi, Iphi_r, Nphi)
 
-       a=SQRT(a)
-
+        a=SQRT(a2)
+        a2=R_TWO*a2
 
         II=GET_INTERVAL(a,TABLE)
 
-        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12, DER, F_RR)
+        CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_SRC_UPPER_RECV( &
             DER, DER12, INT_GRID, Iphi_r, Nphi, &
@@ -2304,7 +2408,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12_PT, DER_P, F_RR)
+    PURE SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a, DER12_PT, DER_P, F_RR)
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
         REAL(DP), INTENT(IN):: a(:)
         INTEGER, INTENT(IN) :: II (:)
@@ -2312,12 +2416,22 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT)  :: DER_P(1:, 1:)
         COMPLEX(DP), INTENT(OUT)  :: DER12_PT(1:,1:, 1:, IE_LP:)
 
-        DER12_PT(:,:,:,IE_LP)=CALCULATE_FUNC_BY_TABLE_DERIVATIVES_12(II, a, FT(IE_LP))
-        DER12_PT(:,:,:,IE_LT)=CALCULATE_FUNC_BY_TABLE_DERIVATIVES_12(II, a, FT(IE_LT))
+        !DER12_PT(:,:,:,IE_LP)=CALCULATE_FUNC_BY_TABLE_DERIVATIVES_12(II, a, FT(IE_LP))
+        !DER12_PT(:,:,:,IE_LT)=CALCULATE_FUNC_BY_TABLE_DERIVATIVES_12(II, a, FT(IE_LT))
 
-        DER_P=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LR))
+        !DER_P=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LR))
 
-        F_RR(:,:)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_RR))
+        !F_RR(:,:)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_RR))
+
+        DER12_PT(:,:,1,IE_LP)=CALCULATE_BY_TABLE_IND2(II, a, FT(IE_LP), CALC_DERIV_1)
+        DER12_PT(:,:,2,IE_LP)=CALCULATE_BY_TABLE_IND2(II, a, FT(IE_LP), CALC_DERIV_2)
+
+        DER12_PT(:,:,1,IE_LT)=CALCULATE_BY_TABLE_IND2(II, a, FT(IE_LT), CALC_DERIV_1)
+        DER12_PT(:,:,2,IE_LT)=CALCULATE_BY_TABLE_IND2(II, a, FT(IE_LT), CALC_DERIV_2)
+
+        DER_P=CALCULATE_BY_TABLE_IND2(II, a, FT(IE_LR), CALC_DERIV_1)
+
+        F_RR=CALCULATE_BY_TABLE_IND2(II, a, FT(IE_RR), CALC_FUNC)
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
@@ -2352,7 +2466,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_SRC_UPPER_RECV(&
+    PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_SRC_UPPER_RECV(&
             DER_P, DER12_PT, INT_GRID, Iphi_r, Nphi,&
             Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, E_SYMM, E_NSYMM)
         COMPLEX(DP), INTENT(IN)  :: DER_P(1:, 1:)
@@ -2382,7 +2496,7 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
+   PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
             F_RR, DER_P, DER12_PT, INT_GRID, Iphi_r, Nphi,&
             Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, E_SYMM, E_NSYMM)
         COMPLEX(DP), INTENT(IN) :: F_RR(:,:)

@@ -26,7 +26,7 @@ MODULE GEMMIE_CONSTANTS
     REAL(DP), PARAMETER :: R_ACCURACY=1e-10_DP
 
    REAL(DP), PARAMETER :: EARTH_MEAN_RADIUS=6371200.0_DP
-!--------------------------    COORDINATES SYSTEMS CONVETION W.R.T. PGIEM2G -------------------!
+!--------------------------    COORDINATES SYSTEMS CONVENTION W.R.T. PGIEM2G -------------------!
         REAL(DP), PARAMETER :: THETA_2_X =-1
         REAL(DP), PARAMETER :: PHI_2_Y =1
         REAL(DP), PARAMETER :: R_2_Z =-1
@@ -176,6 +176,13 @@ MODULE GEMMIE_CONSTANTS
     INTEGER, PARAMETER :: RC_H_KERNEL=3
     INTEGER, PARAMETER :: RC_EH_KERNEL=4
 !----------------------------------------------------------------------!
+
+    CHARACTER(len=*), PARAMETER :: prefix_E_sol="E_sol_"
+    CHARACTER(len=*), PARAMETER :: prefix_E_bkg="E_bkg_"
+    CHARACTER(len=*), PARAMETER :: prefix_E_a="Ea_"
+    CHARACTER(len=*), PARAMETER :: prefix_H_a="Ha_"
+    CHARACTER(len=*), PARAMETER :: prefix_E_n="En_"
+    CHARACTER(len=*), PARAMETER :: prefix_H_n="Hn_"
 
 !---------------------------------------------------------------------!
 !---------------------------------------------------------------------!

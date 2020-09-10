@@ -19,8 +19,10 @@ MODULE  MAPPERS_MODULE
 
     TYPE LOCAL_MAPPER
         INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:,:)
+        INTEGER(C_INT16_T), ALLOCATABLE:: coords(:,:) !coords([Iphi, Itheta_s, Itheta_r, Ikind],Ngrid_loc)
         !INTEGER:: counters(1:N_QS)=0
         INTEGER, ALLOCATABLE :: counters(:)
+        INTEGER, ALLOCATABLE :: kind_shifts(:)
         INTEGER:: max_chunk_size = -1
     ENDTYPE
 

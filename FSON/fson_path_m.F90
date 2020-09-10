@@ -385,8 +385,7 @@ contains
         type(fson_value), pointer,      intent(in) ::  this
         character(len=*), optional,     intent(in) :: path
 
-        character(len=*),intent(out) :: value        
-        character(len=:),allocatable :: tmp
+        character(len=:), allocatable, intent(inout) :: value        
         type(fson_value), pointer ::  p
 
         nullify(p)                
@@ -402,10 +401,7 @@ contains
         end if
 
         if  (p % value_type == TYPE_STRING) then            
-            call fson_string_copy(p % value_string, tmp)
-            if (len(tmp)>len(value)) call error_stop("The buffer for  value of "//trim(path)//"is smaller then value in question")
-                value=tmp
-                deallocate(tmp)          
+            call fson_string_copy(p % value_string, value)
             else
                 call error_stop("Unable to resolve value to string: "//trim(path))
             end if
@@ -423,8 +419,8 @@ contains
             class(*),intent(in)::type_marker
             class(*),allocatable,intent(out)::array(:)
 
-            type(fson_value), pointer :: p, element
-            integer :: index, count
+            type(fson_value), pointer :: p, element, p2
+            integer :: i, n, max_len
 
             nullify(p)                
 
@@ -440,27 +436,38 @@ contains
             end if
 
             if(p % value_type == TYPE_ARRAY) then            
-                count = fson_value_count(p)
+                n = fson_value_count(p)
                 element => p % children
                 select type(type_marker)
-                type is (integer(c_int32_t));   allocate(integer(c_int32_t)::array(count))
-                type is (integer(c_intmax_t));  allocate(integer(c_intmax_t)::array(count))
-                type is (real(sp));             allocate(real(sp)::array(count))
-                type is (real(dp));             allocate(real(dp)::array(count))
-                type is (real(qp));             allocate(real(qp)::array(count))
-                type is (logical);              allocate(logical::array(count))
+                type is (integer(c_int32_t));   allocate(integer(c_int32_t)::array(n))
+                type is (integer(c_intmax_t));  allocate(integer(c_intmax_t)::array(n))
+                type is (real(sp));             allocate(real(sp)::array(n))
+                type is (real(dp));             allocate(real(dp)::array(n))
+                type is (real(qp));             allocate(real(qp)::array(n))
+                type is (logical);              allocate(logical::array(n))
                 type is (character(len=*))
-                    allocate(character(len=len(type_marker))::array(count))
+                    max_len=-1
+                    p2=>element
+                    do i=1, n
+                        if (p2%value_type==TYPE_STRING) then
+                            max_len=MAX(max_len, p2%value_string%str_len)
+                        else
+                            call error_stop("Unable to resolve value to array of strings: "//trim(path))
+                        endif
+                        p2 => p2 % next
+                    enddo
+                    allocate(character(len=len(type_marker))::array(n))
                 endselect
-                do index = 1, count
+
+                do i = 1, n
                     select type(array)
-                    type is (integer(c_int32_t));  call fson_path_get(element, "", array(index))
-                    type is (integer(c_intmax_t)); call fson_path_get(element, "", array(index))
-                    type is (real(sp));            call fson_path_get(element, "", array(index))
-                    type is (real(dp));            call fson_path_get(element, "", array(index))
-                    type is (real(qp));            call fson_path_get(element, "", array(index))
-                    type is (logical);             call fson_path_get(element, "", array(index))
-                    type is (character(len=*));    call fson_path_get(element, "", array(index))
+                    type is (integer(c_int32_t));  call fson_path_get(element, "", array(i))
+                    type is (integer(c_intmax_t)); call fson_path_get(element, "", array(i))
+                    type is (real(sp));            call fson_path_get(element, "", array(i))
+                    type is (real(dp));            call fson_path_get(element, "", array(i))
+                    type is (real(qp));            call fson_path_get(element, "", array(i))
+                    type is (logical);             call fson_path_get(element, "", array(i))
+                    type is (character(len=*));    call get_chars_prealloc(element, "", array(i))
                     endselect
                    element => element % next
                end do
@@ -605,20 +612,48 @@ contains
            type(fson_value), pointer,        intent(in) :: this
            character(len=*),                 intent(in) :: path
 
-           character(len = *), allocatable, intent(out) :: arr(:)
+           character(len = :), allocatable, intent(out) :: arr(:)
 
-           character(len=len(arr))::type_marker
+           character(len= 1)::type_marker
            class(*),allocatable::tmp(:)
 
            if (allocated(arr)) deallocate(arr)
            call get_array_1d(this, path, type_marker,tmp)
            select type(tmp)
            type is (character(len=*));
-               ALLOCATE(arr(SIZE(tmp))); arr=tmp
+               ALLOCATE(character(len=LEN(tmp(1))):: arr(SIZE(tmp))); arr=tmp
            endselect
            if (allocated(tmp)) deallocate(tmp)
 
        end subroutine get_array_1d_char
 
+    subroutine get_chars_prealloc(this, path, value)
+        type(fson_value), pointer,      intent(in) ::  this
+        character(len=*), optional,     intent(in) :: path
+
+        character(len=*), intent(out) :: value        
+        type(fson_value), pointer ::  p
+        character(len=:), allocatable :: tmp
+
+        nullify(p)                
+
+        if(present(path)) then
+            call get_by_path(this=this, path=path, p=p)
+        else
+            p => this
+        end if
+
+        if(.not.associated(p)) then
+            call error_stop("Unable to resolve path: "//trim(path))
+        end if
+
+        if  (p % value_type == TYPE_STRING) then            
+            call fson_string_copy(p % value_string, tmp)
+            value=tmp
+        else
+            call error_stop("Unable to resolve value to string: "//trim(path))
+        end if
+
+        end subroutine 
 
    end module fson_path_m

@@ -13,7 +13,7 @@ PROGRAM GEMMIE
     USE LOGGER_MODULE
     USE IO_UTILITIES
     USE MPI_UTILITIES_MODULE
-    USE CTL_TYPES
+    USE CTL_TYPES_MODULE
     USE EXPAND_GREEN_SCALARS_MODULE
     USE SOLVERS
     USE  CHECK_MEMORY
@@ -25,31 +25,40 @@ PROGRAM GEMMIE
     IMPLICIT NONE
 
 
-    TYPE(FSON_VALUE), POINTER:: input_data
-
+    TYPE (RUN_INPUT) :: run_data
 
     CHARACTER(len = 4096):: input_file
     CHARACTER(len=10) ::log_flag
-    LOGICAL :: use_log
+    LOGICAL :: use_log, success
     INTEGER(MPI_CTL_KIND):: me
     TYPE(MPI_STATE_TYPE):: mpi
-
+    INTEGER :: I, N
     
-    IF (COMMAND_ARGUMENT_COUNT()==0) THEN
-        PRINT*, "NO INPUT FILE"
+    N=COMMAND_ARGUMENT_COUNT()
+    IF (N==0) THEN
+        PRINT*, "NO INPUT FILES"
         STOP 2
+    ELSE
+        CALL GET_COMMAND_ARGUMENT(N, log_flag)
+        IF (TRIM(log_flag)=="-l" .OR. TRIM(log_flag)=="-L" ) THEN
+            IF (N==1) THEN
+                PRINT*, "Input file MUST have another name than "//TRIM(log_flag)
+                CALL FINALIZE_GEMMIE()            
+                STOP 3
+            ELSE
+                use_log=.TRUE.
+                N=N-1
+            ENDIF
+        ENDIF
     ENDIF
+
     CALL INITIALIZE_MPI(me)
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
 
-    CALL GET_COMMAND_ARGUMENT(1, input_file)
     
-    use_log=.FALSE.
-    IF (COMMAND_ARGUMENT_COUNT()>1) THEN
-        CALL GET_COMMAND_ARGUMENT(2, log_flag)
-        IF (TRIM(log_flag)=="-l" .OR. TRIM(log_flag)=="-L" ) use_log=.TRUE.
-    ENDIF
+    CALL GET_COMMAND_ARGUMENT(1, input_file)
+
 #ifdef USE_MPI 
     CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, me, PROG_NAME//"_"//trim(input_file))
 #else 
@@ -85,13 +94,24 @@ PROGRAM GEMMIE
 #ifdef UNIFORM_SPACE
     CALL LOGGER_ERROR("SPECIAL CASE: UNIFORM_SPACE")
 #endif
-    
-    CALL PARSE_JSON(trim(input_file), mpi, input_data)
+    DO I=1, N   
 
-    CALL LOGGER( trim(input_file)//" will be is used as main input file")
-    
-    CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(input_data, mpi)
+        CALL GET_COMMAND_ARGUMENT(I, input_file)
+        CALL LOGGER( trim(input_file)//" is used as input file")
 
+        IF (ALLOCATED(run_data%input_file)) DEALLOCATE(run_data%input_file)
+        ALLOCATE(CHARACTER (len=LEN_TRIM(input_file))::run_data%input_file)
+        run_data%input_file=TRIM(input_file)
+
+        CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
+        CALL LOAD_RUN_INPUT(run_data, mpi, success)
+        IF ( .NOT. success ) THEN
+            CALL LOGGER("Something wrong with input data in "//run_data%input_file)
+            CALL FINALIZE_GEMMIE()
+            STOP 5
+        ENDIF
+        CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
+    ENDDO
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()
 ENDPROGRAM

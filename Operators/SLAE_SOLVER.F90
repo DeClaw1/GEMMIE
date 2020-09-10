@@ -3,12 +3,14 @@ MODULE SLAE_SOLVER
     USE GEMMIE_CONSTANTS
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
-    USE CTL_TYPES
+    USE CTL_TYPES_MODULE
     USE LOGGER_MODULE
     USE A2A_OPERATOR_MODULE
     USE APPLY_OPERATOR_A2A_MODULE
     USE MPI_UTILITIES_MODULE
-    USE GLOBE_SOURCES 
+    USE GLOBE_SOURCES
+    USE CHECK_MEMORY 
+    USE INFORMATION_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -29,6 +31,12 @@ CONTAINS
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
 
         CALL LOGGER('IE solving starts')
+        CALL SHOW_FGMRES_DATA(fgmres_ctl)
+
+        A2A_OP%Mult_counter=0
+
+        A2A_OP%FFT_TIMER%T=R_ZERO
+        A2A_OP%ZGEMV_TIMER%T=R_ZERO
 
         CALL PREPARE_RHS(A2A_OP, E_bkg, E_rhs)
 
@@ -43,6 +51,9 @@ CONTAINS
         CALL FINALIZE_SOLUTION(A2A_OP, E_sol)
 
         CALL LOGGER('Solving has been finished')
+        CALL PRINTF_LOG("Number of matrix-vector multiplications:", A2A_OP%Mult_counter)
+        CALL PRINTF_LOG("Time for FFT :", A2A_OP%FFT_TIMER%T)
+        CALL PRINTF_LOG("Time for ZGEMV :", A2A_OP%ZGEMV_TIMER%T)
     END SUBROUTINE
 
     SUBROUTINE RUN_FGMRES(A2A_OP,fgmres_ctl, E_rhs, E_guess, E_sol)
@@ -95,6 +106,7 @@ CONTAINS
         CALL SET_OPERATORS(seq_solver,Apply,MANYDP,informMe, pA)
         CALL SET_DP_INSTANCE(seq_solver,pA)
 
+        CALL CHECK_MEM("FGMRES is starting ..", A2A_OP%IE_OP%mpi)
         CALL SEQ_FGMRES_SOLVE(seq_solver, E_sol, E_guess, E_rhs, info)
 
         CALL DELETE_SEQ_FGMRES(seq_solver)
@@ -152,7 +164,7 @@ CONTAINS
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         COMPLEX(DP), INTENT(OUT):: E_GUESS(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        INTEGER :: Iphi, Ir, Itheta, K
+        INTEGER :: Iphi, Ir, Itheta, K, I_bkg
         COMPLEX(DP) :: asiga, sigb
 
         REAL(DP) :: S
@@ -162,7 +174,8 @@ CONTAINS
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
                         S=A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta)
-                        sigb=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                        I_bkg=A2A_OP%IE_OP%Domain%Mr1+Ir-1
+                        sigb=A2A_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
                         asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
 #ifndef not_use_cie
@@ -181,7 +194,7 @@ CONTAINS
         TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
         COMPLEX(DP), INTENT(INOUT) :: E_sol(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        INTEGER :: Iphi, Ir, Itheta, K
+        INTEGER :: Iphi, Ir, Itheta, K, I_bkg
         COMPLEX(DP) :: asiga, sigb
         REAL(DP) ::  S
         ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
@@ -189,7 +202,8 @@ CONTAINS
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
-                        sigb=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                        I_bkg=A2A_OP%IE_OP%Domain%Mr1+Ir-1
+                        sigb=A2A_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
                         S=A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta)
                         asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
@@ -207,7 +221,7 @@ CONTAINS
 
     SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
 #ifndef IBM_Bluegene
-        CLASS(*), INTENT(INOUT) :: A
+        CLASS(*), POINTER, INTENT(IN) :: A
 #else
 	TYPE(VOID_WRAPPER), INTENT(IN) :: A
 #endif
@@ -238,7 +252,7 @@ CONTAINS
         INTEGER    ,  INTENT(IN):: K
         COMPLEX(DP),  INTENT(INOUT):: res(:)
 #ifndef IBM_Bluegene
-        CLASS(*)   ,  INTENT(INOUT)::p
+        CLASS(*)   , POINTER,  INTENT(IN)::p
 #else
 	    TYPE(VOID_WRAPPER), INTENT(IN) :: p
     	CLASS(*), POINTER ::pp

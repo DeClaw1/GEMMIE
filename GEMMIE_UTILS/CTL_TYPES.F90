@@ -1,9 +1,14 @@
-MODULE  CTL_TYPES
+MODULE  CTL_TYPES_MODULE
     USE PRECISION_CONTROL_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
     USE FSON
     IMPLICIT NONE
-    INTEGER,PARAMETER::DEFAULT_STRING_LEN=1024
+    
     PRIVATE
+
+    CHARACTER(len=*), PUBLIC, PARAMETER :: SHS_SOURCE="SHS"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: J_SOURCE="Current system"
+    
 
     TYPE FGMRES_CTL_TYPE
         REAL(DP)::misfit
@@ -19,28 +24,23 @@ MODULE  CTL_TYPES
         INTEGER :: Ng_RC_phi
         INTEGER :: Ng_IE_theta
         INTEGER :: Ng_RC_theta
+
         LOGICAL :: use_opt_cond=.FALSE.
         LOGICAL :: use_only_lat=.FALSE.
-        LOGICAL :: no_anomaly_at_poles=.FALSE.
-        LOGICAL :: dump_tensors=.FALSE.
-        LOGICAL :: load_a2a_tensors=.FALSE.
-        CHARACTER(len=:), ALLOCATABLE :: tensors_tag
-        CHARACTER(len=:), ALLOCATABLE :: tensors_path
     ENDTYPE
 
     TYPE SOLVER_CTL_TYPE
-        CHARACTER(len=DEFAULT_STRING_LEN)::PROBLEM
-        INTEGER::PROBLEM_TYPE
-        LOGICAL::SOLVE_EQUATION
-        LOGICAL::SAVE_SOLUTION
-        LOGICAL::LOAD_SOLUTION
-        CHARACTER(len=DEFAULT_STRING_LEN)::PATH_FOR_IE_SAVE
-        CHARACTER(len=DEFAULT_STRING_LEN)::PATH_FOR_IE_LOAD
-        LOGICAL::COMPUTE_EM_FIELD
-        LOGICAL::AT_STATIONS_ONLY
-        CHARACTER(len=DEFAULT_STRING_LEN)::PATH_FOR_STATIONS
-        CHARACTER(len=DEFAULT_STRING_LEN)::PATH_FOR_EM_SAVE
-        TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
+        CHARACTER(len=:), ALLOCATABLE :: PROBLEM
+        INTEGER :: PROBLEM_TYPE
+        LOGICAL :: SOLVE_EQUATION
+        LOGICAL :: COMPUTE_EM_FIELD
+        LOGICAL :: SAVE_SOLUTION
+
+        CHARACTER(len=:), ALLOCATABLE :: OUTPUT_DIR
+        CHARACTER(len=:), ALLOCATABLE :: INPUT_DIR
+
+        LOGICAL :: binary_output=.TRUE.
+
     ENDTYPE
 
     TYPE SH_TRIPLET
@@ -48,20 +48,47 @@ MODULE  CTL_TYPES
         COMPLEX(DP) :: E
     ENDTYPE
 
-    TYPE SOURCE_PARAMS_TYPE
+    TYPE SOURCE_DATA_TYPE
         REAL(DP) :: freq=-R_ONE
         CHARACTER(len=:), ALLOCATABLE :: src_type
-        CHARACTER(len=:), ALLOCATABLE :: src_path
-        CHARACTER(len=:), ALLOCATABLE :: src_fname
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        COMPLEX(DP), ALLOCATABLE :: shs_coeffs(:,:)
+        COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
+
+
+        CHARACTER(len=:), ALLOCATABLE :: output_suffix
         CHARACTER(len=:), ALLOCATABLE :: guess_path
+
+        LOGICAL :: dump_tensors=.FALSE.
+        LOGICAL :: load_a2a_tensors=.FALSE.
+        LOGICAL :: tensors_before_fft=.TRUE.
+        CHARACTER(len=:), ALLOCATABLE :: tensors_tag
+        CHARACTER(len=:), ALLOCATABLE :: tensors_path
     ENDTYPE
 
-    TYPE OUTPUT_PARAMS_TYPE
-        CHARACTER(len=:), ALLOCATABLE :: out_path
-        CHARACTER(len=:), ALLOCATABLE :: fn_template
-        LOGICAL :: binary=.TRUE.
+    TYPE :: RECIEVERS_DATA
+        REAL(DP), ALLOCATABLE :: r (:)
+        REAL(DP), ALLOCATABLE :: depths (:)
+        REAL(DP), ALLOCATABLE :: thetas (:)
     ENDTYPE
-    PUBLIC :: DEFAULT_STRING_LEN
+
+    TYPE :: RUN_INPUT
+        CHARACTER(len=:), ALLOCATABLE :: input_file
+        TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
+        TYPE ( SOLVER_CTL_TYPE ) :: solver
+        TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt
+        TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
+
+        TYPE (BACKGROUND_TYPE) :: bkg
+        TYPE (DOMAIN_SHAPE_TYPE) :: Anomaly
+        TYPE (BACKGROUND_TYPE) :: work_bkg
+        REAL (DP), ALLOCATABLE :: siga(:,:,:)
+        TYPE (RECIEVERS_DATA) :: recvs
+        TYPE (FGMRES_CTL_TYPE ) :: fgmres_data
+    ENDTYPE
+
+
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
-    PUBLIC :: OUTPUT_PARAMS_TYPE, SOURCE_PARAMS_TYPE, SH_TRIPLET
-END MODULE  CTL_TYPES
+    PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, RECIEVERS_DATA
+
+END MODULE  

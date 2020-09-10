@@ -18,7 +18,7 @@ MODULE  A2A_OPERATOR_MODULE
     USE LAYERED_MEDIA_MODULE
     USE IO_UTILITIES
     USE FFT_Module
-    USE CTL_TYPES
+    USE CTL_TYPES_MODULE
     USE Distributed_IO_Module
     USE  CHECK_MEMORY
     IMPLICIT NONE
@@ -55,20 +55,20 @@ MODULE  A2A_OPERATOR_MODULE
     PUBLIC ::  LOAD_WHOLE_A2A_TENSOR, DUMP_WHOLE_A2A_TENSOR
     PUBLIC :: CALC_FFT_OF_TENSOR
 
-    PUBLIC :: GATHER_TENSOR
 CONTAINS
 !#define dump_series
 
-    SUBROUTINE PREPARE_OPERATOR_A2A(bkg, anomaly, cpt,  comm, A2A_OP)
-        TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
-        TYPE(COMPUTATIONAL_PARAMETERS_TYPE), INTENT(IN) :: cpt
-        INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
+    SUBROUTINE PREPARE_OPERATOR_A2A(run_data,  mpi, A2A_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (OPERATOR_D2D_MATCH), INTENT(OUT) :: A2A_OP
+
         INTEGER :: Nr,  Nt
-        CALL PREPARE_OPERATOR(bkg, anomaly, cpt,  comm, A2A_OP%IE_OP)
-        A2A_OP%USE_ONLY_LATERAL_PART=cpt%use_only_lat   
-        A2A_OP%LOAD_TENSORS=cpt%load_a2a_tensors 
+
+        CALL PREPARE_OPERATOR(run_data, run_data%Anomaly,&
+            .TRUE., mpi, A2A_OP%IE_OP)
+
+        A2A_OP%USE_ONLY_LATERAL_PART=run_data%cpt%use_only_lat   
 
         Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
         Nr=A2A_OP%IE_OP%Domain%Nr
@@ -99,45 +99,39 @@ CONTAINS
     ENDSUBROUTINE
 
 !#define dump_scalar
-    SUBROUTINE CALCULATE_A2A(freq, A2A_OP, OPT_COND, siga)
-        REAL(DP), INTENT(IN) :: freq
+    SUBROUTINE CALCULATE_A2A(run_data, I_source, A2A_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
-        LOGICAL, INTENT(IN) :: OPT_COND
-        REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
         
         INTEGER:: Ir_s 
 
         ASSOCIATE(bkg=>A2A_OP%IE_OP%bkg, Anomaly=>A2A_OP%IE_OP%Domain,&
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
-                SERIES=>A2A_OP%IE_OP%SERIES, N_sc_loc=>A2A_OP%IE_OP%Nterms_loc)
-!#ifndef dump_scalar
-            IF (PRESENT(siga) .AND. OPT_COND) THEN
-                CALL SET_OPTIMAL_CONDUCTIVITY(siga, Anomaly,  mpi, BKG)
-            ENDIF
-!#endif
+                SERIES=>A2A_OP%IE_OP%SERIES, N_sc_loc=>A2A_OP%IE_OP%Nterms_loc, &
+                freq=>run_data%Sources(I_source)%freq, siga=>run_data%siga)
 
-            CALL SET_MODEL_RADIUS(bkg)
 
-            CALL SET_FREQUENCY(freq, bkg)
-            CALL VALIDATE_FOR_INTEGRATION(Anomaly, bkg)
+            CALL SET_FREQUENCY_AND_NORMALIZE(freq, Anomaly, bkg)
+
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
 #ifndef dump_scalar
-            IF (PRESENT(siga)) THEN
-                CALL SET_ANOMALOUS_CONDUCTIVITY(siga, A2A_OP)
-            ELSEIF (ALLOCATED(A2A_OP%siga)) THEN
-                DEALLOCATE(A2A_OP%siga)
-            ENDIF
-
+            CALL SET_ANOMALOUS_CONDUCTIVITY(siga, A2A_OP)
 #endif
             DO Ir_s=1, Anomaly%Nr
                 A2A_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
                 A2A_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer))
             ENDDO
 
-            IF ( A2A_OP%LOAD_TENSORS)  RETURN
+            IF ( run_data%Sources(I_source)%load_a2a_tensors) THEN
+                CALL DELETE_RADIAL_OPERATOR(A2A_OP%IE_OP%rad_op)
+                CALL LOAD_WHOLE_A2A_TENSOR(A2A_OP, run_data%Sources(I_source)%tensors_tag,&
+                    run_data%Sources(I_source)%tensors_path)
+                RETURN
+            ENDIF
 
             CALL  CHECK_MEM("SERIES CALCULATION  FOR A2A HAS BEEN STARTED", A2A_OP%IE_OP%MPI)
             CALL ALLOCATE_SERIES_A2A(A2A_OP)
@@ -160,8 +154,9 @@ CONTAINS
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
             CALL SET_QS_BY_LAT_CMPS(GR_TABLE)
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
-            IE_OP%GR_TABLE%Q_NNodes(1)=MAX(A2A_OP%IE_OP%Ng_theta, A2A_OP%IE_OP%Ng_phi)
 
+
+            IE_OP%GR_TABLE%Q_NNodes(1)=MAX(A2A_OP%IE_OP%Ng_theta, A2A_OP%IE_OP%Ng_phi)
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
             CALL LOGGER("MAPPER FOR A2A HAS BEEN FINALIZED")
@@ -177,10 +172,6 @@ CONTAINS
 #endif
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
-            
-
-!            CALL GATHER_TENSOR(A2A_OP)
-
 
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -326,6 +317,9 @@ CONTAINS
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
         TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
         INTEGER :: Ng_max_theta, Ng_max_phi, Ng_t, Ng_p
+
+        TYPE( TIMER_COUNTER)  :: T_COUNT(3)
+        REAL(DP) :: TT(4)
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
                 Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
@@ -368,6 +362,17 @@ CONTAINS
             pack_shifts=PREPARE_PACK_SHIFTS(Nr)
             TC(:)%T=R_ZERO
             TC(:)%N=0
+
+            T_COUNT(:)%T=R_ZERO
+            T_COUNT(:)%N=0
+            T_A%T=R_ZERO
+            T_II%T=R_ZERO
+            T_ALL%T=R_ZERO
+            T_NAIVE%T=R_ZERO
+            T_HASH%T=R_ZERO
+            T_CALC%T=R_ZERO
+            T_SUM%T=R_ZERO
+            T_FUNC%T=R_ZERO
             DO Ikind=1, SIZE(TABLE%L_MAP%counters)
                 CALL PRINTF_LOG("Kind start: ", Ikind)
                 K_chunk=1
@@ -383,43 +388,95 @@ CONTAINS
 
                 CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
                     Ng_t, Ikind==1, INT_GRID_LAT%WN_theta) 
+                IF (Ikind==1) THEN
+                    CHUNKS_N: DO WHILE (K_chunk>0)
+                        CALL START_TIMER(T_COUNT(1)) 
+                        CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
+                            [0, Ikind], K_chunk, cells, L_chunk, shifts)
 
-                CHUNKS_N: DO WHILE (K_chunk>0) 
-                    CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
-                        [0, Ikind], K_chunk, cells, L_chunk, shifts)
-                    IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N
-                    !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I2, J) 
-                    !$OMP  DO SCHEDULE(GUIDED) 
-                    DO KK=1, L_chunk
-                        CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
-                            Itheta_r, I2, J)
+                        CALL STOP_TIMER(T_COUNT(1)) 
+                        CALL START_TIMER(T_COUNT(2)) 
+                        IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N
+                        !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I2, J) 
+                        !$OMP  DO SCHEDULE(GUIDED) 
+                        DO KK=1, L_chunk
+                            CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
+                                Itheta_r, I2, J)
 #ifndef full_performance
-                        IF (J /= Ikind) THEN
-                            PRINT*, " ??? A2A",  J, Ikind, K_chunk
-                            STOP
-                        ENDIF
+                            IF (J /= Ikind) THEN
+                                PRINT*, " ??? A2A",  J, Ikind, K_chunk
+                                STOP
+                            ENDIF
 #endif
-                        tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
-                            Iphi-1, Itheta_s, Itheta_r,&
-                            H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
-!#define check_for_nans
-#ifdef check_for_nans
-                        I_nan=NANS_IN_ARRAY(tensor_elems(:,KK))
-                        IF (I_nan >0) THEN
-                            PRINT*, mpi%me, "||", Iphi-1, Itheta_s, Itheta_r, Ng_t, Ng_p
-                            PRINT*, mpi%me, "||", tensor_elems(:,KK)
-                            STOP 24
-                        ENDIF
-#endif   
-                    ENDDO
-                    !$OMP END DO
-                    !$OMP END PARALLEL 
-                    CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-                        & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
-                ENDDO CHUNKS_N
+                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                                &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
+                                Iphi-1, Itheta_s, Itheta_r,&
+                                H_SIN_DTHETA, H_SIN_DTHETA2, Ikind)
+                        ENDDO
+
+                        !$OMP END DO
+                        !$OMP END PARALLEL 
+                        
+                        CALL STOP_TIMER(T_COUNT(2)) 
+                        CALL START_TIMER(T_COUNT(3)) 
+                        CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
+                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
+                        CALL STOP_TIMER(T_COUNT(3)) 
+                    ENDDO CHUNKS_N
+                ELSE
+                    CHUNKS_N_2: DO WHILE (K_chunk>0) 
+                        CALL START_TIMER(T_COUNT(1)) 
+                        CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
+                            [0, Ikind], K_chunk, cells, L_chunk, shifts)
+                        CALL STOP_TIMER(T_COUNT(1))
+
+                        CALL START_TIMER(T_COUNT(2)) 
+                        IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N_2
+                        !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I2, J) 
+                        !$OMP  DO SCHEDULE(GUIDED) 
+                        DO KK=1, L_chunk
+                            CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
+                                Itheta_r, I2, J)
+                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                                &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
+                                Iphi-1, Itheta_s, Itheta_r,&
+                                H_SIN_DTHETA2)
+                        ENDDO
+
+                        !$OMP END DO
+                        !$OMP END PARALLEL 
+                        CALL STOP_TIMER(T_COUNT(2)) 
+
+                        CALL START_TIMER(T_COUNT(3)) 
+                        CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
+                            & [0, Ikind], K_chunk, tensor_elems, shifts,  A2A_OP%G_lin, A2A_OP%G_sq)
+                        CALL STOP_TIMER(T_COUNT(3)) 
+                    ENDDO CHUNKS_N_2
+                ENDIF
                 CALL PRINTF_LOG("Kind done: ", Ikind)
+                
+                TT=[T_COUNT(:)%T, SUM(T_COUNT(:)%T)]
+                CALL PRINTF_LOG("Timers: ", TT )
+               ! CALL PRINTF_LOG("Distances: ", T_A%T )
+               ! CALL PRINTF_LOG("Indexes: ", T_II%T )
+              !  CALL PRINTF_LOG("CALC ", T_CALC%T )
+               ! CALL PRINTF_LOG("SUM ", T_SUM%T )
+               ! CALL PRINTF_LOG("CALC BY TABLE: ", [T_FUNC(:)%T, SUM(T_FUNC(:)%T)] )
+!                CALL PRINTF_LOG("Sin hash ", T_HASH%T )
+                !CALL PRINTF_LOG("ALL 1 ", T_ALL%T )
+ !               CALL PRINTF_LOG("ALL 2 ", T_NAIVE%T )
+                T_COUNT(:)%T=R_ZERO
+                T_COUNT(:)%N=0
+                T_A%T=R_ZERO
+                T_II%T=R_ZERO
+                T_ALL%T=R_ZERO
+                T_NAIVE%T=R_ZERO
+                T_HASH%T=R_ZERO
+                T_CALC%T=R_ZERO
+                T_SUM%T=R_ZERO
+                T_FUNC%T=R_ZERO
             ENDDO
+
             CALL DEALLOCATE_SCALARS(A2A_OP)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE
@@ -486,83 +543,6 @@ CONTAINS
 
 
 
-    SUBROUTINE GATHER_TENSOR(A2A_OP)
-        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
-        COMPLEX(DP), ALLOCATABLE :: G1(:,:, :)
-        COMPLEX(DP), ALLOCATABLE :: G2(:, :,:,:)
-        INTEGER :: Ir1, Ir2, It1, It2, Iphi, Itt
-        INTEGER :: J1, J2, J
-        REAL(DP) :: v_mult
-        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
-        ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
-                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
-            IF (ALLOCATED(A2A_OP%G_tot)) DEALLOCATE(A2A_OP%G_tot)
-            IF (A2A_OP%IE_OP%mpi%master) THEN
-                ALLOCATE(G1(A2A_OP%L,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
-                ALLOCATE(G2(A2A_OP%Ns, A2A_OP%Ns,  A2A_OP%IE_OP%GRID_LAT%Nphi, 3))
-                DO J=1,3
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_lin(:,:,J),IE_OP%mpi, G1(:,:,J)) 
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_sq(:,:,:,J),IE_OP%mpi, G2(:,:,:,J)) 
-                ENDDO
-
-                ALLOCATE(A2A_OP%G_tot(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
-                    IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  IE_OP%GRID_LAT%Nphi, 6))
-                DO Iphi=1, IE_OP%GRID_LAT%Nphi
-                    DO It1=1, IE_OP%GRID_LAT%Ntheta
-                        DO It2=1, It1
-                            Itt=It2+(It1*(It1-1))/2
-                            DO Ir1=1, IE_OP%Domain%Nr
-                                DO Ir2=1, IE_OP%Domain%Nr
-                                    J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                    J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
-
-                                    v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
-
-                                    J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TT) = G1(J, Iphi, P_A2A_TT)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PP) = G1(J, Iphi, P_A2A_PP)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_RR) = G1(J, Iphi, P_A2A_RR)/v_mult
-
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TP) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TR) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PR) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
-                                ENDDO
-                            ENDDO
-
-                        ENDDO
-                        DO It2=It1+1, IE_OP%GRID_LAT%Ntheta
-                            Itt=It1+(It2*(It2-1))/2
-                            DO Ir1=1, IE_OP%Domain%Nr
-                                DO Ir2=1, IE_OP%Domain%Nr
-
-                                    J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                    J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
-
-                                    v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
-
-                                    J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TT) = G1(J, Iphi, P_A2A_TT)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PP) = G1(J, Iphi, P_A2A_PP)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_RR) = G1(J, Iphi, P_A2A_RR)/v_mult
-
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TP) = G2(J1, J2, Iphi, P_A2A_TP)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_TR) = G2(J1, J2, Iphi, P_A2A_TR)/v_mult
-                                    A2A_OP%G_tot(Ir2, Ir1, It1, It2, Iphi, A2A_PR) = G2(J1, J2, Iphi, P_A2A_PR)/v_mult
-                                ENDDO
-                            ENDDO
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ELSE
-                ALLOCATE(G1(0,0, 3))
-                ALLOCATE(G2(0,0,0,3))
-                DO J=1,3
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_lin(:,:,J),IE_OP%mpi, G1(:,:,J)) 
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_sq(:,:,:,J),IE_OP%mpi, G2(:,:,:,J)) 
-                ENDDO
-            ENDIF
-        ENDASSOCIATE
-    ENDSUBROUTINE
 
     FUNCTION AT_THIS_PROC(I, bnd) RESULT(RES)
         INTEGER, INTENT(IN):: I
@@ -572,39 +552,17 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A_OLD(A2A_OP, I_cmp,  fname, O_PRMS)
-        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
-        INTEGER, INTENT(IN) :: I_cmp
-        TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
-        INTEGER :: N_dims(6) 
-        CHARACTER(len=*), INTENT(IN):: fname
-        IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
-        IF (A2A_OP%IE_OP%mpi%master) THEN 
-            N_dims=SHAPE(A2A_OP%G_tot)
-            IF (.NOT. PRESENT(O_PRMS) ) THEN
-                CALL DUMP_ARRAY_COMPLEX(N_dims(1:5), A2A_OP%G_tot(:, :, :,:, :, I_cmp), fname)
-            ELSE
-                CALL DUMP_ARRAY_COMPLEX(N_dims(1:5), A2A_OP%G_tot(:, :, :,:, :, I_cmp),&
-                    trim(O_PRMS%out_path)//"/"//fname)
-            ENDIF
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname, O_PRMS)
+    SUBROUTINE DUMP_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: I_cmp
         CHARACTER(len=*), INTENT(IN):: fname
-        TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
 
         CHARACTER(len=:), ALLOCATABLE::full_path
         COMPLEX(DP), ALLOCATABLE :: G_tmp(:,:,:,:,:)
         IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
 
-        IF (.NOT. PRESENT(O_PRMS) ) THEN
-            full_path=fname
-        ELSE
-            full_path=trim(O_PRMS%out_path)//"/"//fname
-        ENDIF
+        full_path=fname
+
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
                 mpi=>A2A_OP%IE_OP%mpi)
             ALLOCATE(G_tmp(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
@@ -679,20 +637,29 @@ CONTAINS
         CALL LOGGER("A2A TENSORS WITH TAG: "//tag//" were loaded from "//dir)
     ENDSUBROUTINE
 
-    SUBROUTINE DUMP_WHOLE_A2A_TENSOR(A2A_OP, tag, O_PRMS)
+    SUBROUTINE DUMP_WHOLE_A2A_TENSOR(A2A_OP, tag, out_dir)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         CHARACTER(len=*), INTENT(IN) :: tag
-        TYPE (OUTPUT_PARAMS_TYPE),  INTENT(IN) :: O_PRMS
+        CHARACTER(len=*), INTENT(IN) :: out_dir
+
+        CHARACTER(len=MAX(1, LEN_TRIM(out_dir))+1):: path
 
         IF (.NOT. A2A_OP%IE_OP%DUMP_TENSOR) RETURN
 
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT,  "G_THETA_THETA_"//tag//".bin", O_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP,  "G_THETA_PHI_"//tag//".bin", O_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR,  "G_THETA_R_"//tag//".bin", O_PRMS)
+        IF (out_dir=="") THEN
+            path="./"
+        ELSE
+            path=TRIM(out_dir)//"/"
+        ENDIF
+        
 
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP,  "G_PHI_PHI_"//tag//".bin", O_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR,  "G_PHI_R_"//tag//".bin", O_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR,  "G_R_R_"//tag//".bin", O_PRMS)
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TT, path//"G_THETA_THETA_"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TP, path//"G_THETA_PHI_"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_TR, path//"G_THETA_R_"//tag//".bin")
+
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PP, path//"G_PHI_PHI_"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_PR, path// "G_PHI_R_"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(A2A_OP, A2A_RR, path//"G_R_R_"//tag//".bin")
     ENDSUBROUTINE
 
 

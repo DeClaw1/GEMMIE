@@ -18,7 +18,7 @@ MODULE  S2O_OPERATOR_MODULE
     USE LAYERED_MEDIA_MODULE
     USE IO_UTILITIES
     USE FFT_Module
-    USE CTL_TYPES
+    USE CTL_TYPES_MODULE
     USE GLOBE_SOURCES
     USE  CHECK_MEMORY
     IMPLICIT NONE
@@ -34,7 +34,7 @@ MODULE  S2O_OPERATOR_MODULE
     ENDINTERFACE
 
     INTERFACE DUMP_TENSOR_COMPONENT
-        MODULE PROCEDURE DUMP_TENSOR_COMPONENT_S2O_2
+        MODULE PROCEDURE DUMP_TENSOR_COMPONENT_S2O
     ENDINTERFACE
 
     INTERFACE CALC_FFT_OF_TENSOR
@@ -60,28 +60,25 @@ MODULE  S2O_OPERATOR_MODULE
 CONTAINS
 !#define dump_series
 
-    SUBROUTINE PREPARE_OPERATOR_S2O(bkg, anomaly, cpt,  comm, thetas_obs, r_obs, S2O_OP)
-        TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
-        TYPE(COMPUTATIONAL_PARAMETERS_TYPE), INTENT(IN) :: cpt
-        INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
-        REAL(DP), INTENT(IN) :: r_obs
-        REAL(DP), INTENT(IN) :: thetas_obs(:)
+    SUBROUTINE PREPARE_OPERATOR_S2O(run_data, I_obs, mpi, S2O_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_obs
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         TYPE(BACKGROUND_TYPE) :: tmp_bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: tmp_domain
         REAL(DP) :: anom_bnd(2)
 
-        S2O_OP%r_obs=r_obs
+        S2O_OP%r_obs=run_data%recvs%r(I_obs)
 
-        CALL ADD_LAYER_TO_DOMAIN(r_obs, anomaly, bkg, tmp_domain, tmp_bkg)
+        CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs, run_data%anomaly, run_data%work_bkg, tmp_domain, tmp_bkg)
 
-        CALL PREPARE_OPERATOR(tmp_bkg, tmp_domain, cpt,  comm, S2O_OP%IE_OP, thetas_obs)
+        CALL PREPARE_OPERATOR(run_data, tmp_domain, .FALSE.,  mpi, S2O_OP%IE_OP, tmp_bkg)
         
 
-        S2O_OP%L_obs=GET_OBS_LAYER_INDEX(r_obs, S2O_OP%IE_OP%bkg%R)
-        anom_bnd(1)=anomaly%r(0)
-        anom_bnd(2)=anomaly%r(anomaly%Nr)
+        S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
+        anom_bnd(1)=run_data%anomaly%r(0)
+        anom_bnd(2)=run_data%anomaly%r(run_data%anomaly%Nr)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%R)
 
         S2O_OP%Nr_src=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
@@ -89,11 +86,14 @@ CONTAINS
         S2O_OP%IE_OP%TN_rr=17*S2O_OP%Nr_src
         
         
+        ASSOCIATE(thetas_obs=>run_data%recvs%thetas)
+            IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
 
-        IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
-        ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
-        S2O_OP%theta_obs=thetas_obs    
-        S2O_OP%Ntheta_obs=SIZE(thetas_obs)
+            ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
+            S2O_OP%theta_obs=thetas_obs    
+            S2O_OP%Ntheta_obs=SIZE(thetas_obs)
+        ENDASSOCIATE
+
         S2O_OP%Ns=S2O_OP%IE_OP%GRID_LAT%Ntheta*S2O_OP%Nr_src
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
@@ -110,12 +110,12 @@ CONTAINS
 
         CALL  CHECK_MEM("S2O HAS BEEN PREPARED", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
+
 !#define dump_scalar
-    SUBROUTINE CALCULATE_S2O(freq, S2O_OP, OPT_COND, siga)
-        REAL(DP), INTENT(IN) :: freq
+    SUBROUTINE CALCULATE_S2O(run_data, I_source, S2O_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        LOGICAL, INTENT(IN) :: OPT_COND
-        REAL(DP), INTENT(IN), OPTIONAL :: siga(:,:,:)
 
         INTEGER:: Ir_s 
         INTEGER:: L
@@ -125,26 +125,16 @@ CONTAINS
         ASSOCIATE(bkg=>S2O_OP%IE_OP%bkg, Domain=>S2O_OP%IE_OP%Domain,&
                 Nterms=>S2O_OP%IE_OP%Nterms, mpi=>S2O_OP%IE_OP%mpi,&
                 IE_OP=>S2O_OP%IE_OP, rad_op=>S2O_OP%IE_OP%rad_op, &
-                SERIES=>S2O_OP%IE_OP%SERIES, GR_TABLE=>S2O_OP%IE_OP%GR_TABLE)
-
-            IF (PRESENT(siga) .AND. OPT_COND) THEN
-                CALL SET_OPTIMAL_CONDUCTIVITY(siga, S2O_OP%L_src, &
-                    Domain%GLOBE,  mpi, BKG)
-            ENDIF
-
-            CALL SET_MODEL_RADIUS(bkg)
-
-            CALL SET_FREQUENCY(freq, bkg)
+                SERIES=>S2O_OP%IE_OP%SERIES, GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
+                freq=>run_data%Sources(I_source)%freq, siga=>run_data%siga)
+                
+            CALL SET_FREQUENCY_AND_NORMALIZE(freq, Domain, bkg)
 
             CALL VALIDATE_FOR_INTEGRATION(S2O_OP%L_src, bkg)
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
-            IF (PRESENT(siga)) THEN
-                CALL SET_ANOMALOUS_CONDUCTIVITY(siga, S2O_OP)
-            ELSEIF (ALLOCATED(S2O_OP%siga)) THEN
-                DEALLOCATE(S2O_OP%siga)
-            ENDIF
+            CALL SET_ANOMALOUS_CONDUCTIVITY(siga, S2O_OP)
 
 
             CALL  CHECK_MEM("SERIES CALCULATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
@@ -174,15 +164,14 @@ CONTAINS
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
 #endif
-            !CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%QUADRATURE_SWITCHES, IE_OP%GR_TABLE%TABLE)
             
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
 
+            IE_OP%GR_TABLE%Q_NNodes(1)=MAX(IE_OP%Ng_theta, IE_OP%Ng_phi)
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
             CALL LOGGER("MAPPER FOR S2O HAS BEEN FINALIZED")
 
-!            CALL ZERIFY_SCALAR(RC_E_LT,IE_OP)
 
             CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
             CALL LOGGER("INTEGRATION FOR S2O HAS BEEN DONE")
@@ -425,121 +414,52 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_TENSOR(S2O_OP)
-        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        COMPLEX(DP) :: G_E1(0, 0, 0, 0, S2O_E_TT:S2O_E_RR)
-        COMPLEX(DP) :: G_H1(0, 0, 0, 0, S2O_H_TT:S2O_E_RP)
-        INTEGER ::  J
-        IF (ALLOCATED(S2O_OP%G_E_tot)) DEALLOCATE(S2O_OP%G_E_tot)
-        IF (ALLOCATED(S2O_OP%G_H_tot)) DEALLOCATE(S2O_OP%G_H_tot)
-        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
-        ASSOCIATE(Nr=>S2O_OP%Nr_src,  &
-                Ntheta=>S2O_OP%IE_OP%GRID_LAT%Ntheta,&
-                G_E=>S2O_OP%G_E, G_H=>S2O_OP%G_H, &
-                mpi=>S2O_OP%IE_OP%mpi)
-
-            IF (S2O_OP%IE_OP%mpi%master) THEN
-                ALLOCATE(S2O_OP%G_E_tot(Nr, Ntheta, S2O_OP%Ntheta_obs, &
-                    1: S2O_OP%IE_OP%GRID_LAT%Nphi , S2O_E_TT:S2O_E_RR))  
-                ALLOCATE(S2O_OP%G_H_tot(Nr, Ntheta, S2O_OP%Ntheta_obs, &
-                    1: S2O_OP%IE_OP%GRID_LAT%Nphi, S2O_H_TT:S2O_H_RP))
-
-                DO J=S2O_E_TT,S2O_E_RR
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_E(:,:,:,:,J), mpi, S2O_OP%G_E_tot(:,:,:,:,J)) 
-                ENDDO
-
-                DO J=S2O_H_TT,S2O_H_RP
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_H(:,:,:,:,J), mpi, S2O_OP%G_H_tot(:,:,:,:,J)) 
-                ENDDO
-
-            ELSE
-                DO J=S2O_E_TT,S2O_E_RR
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_E(:,:,:,:,J), mpi, G_E1(:,:,:,:,J)) 
-                ENDDO
-
-                DO J=S2O_H_TT,S2O_H_RP
-                    CALL GATHER_QUND_ARRAY_AT_MASTER(G_H(:,:,:,:,J), mpi, G_H1(:,:,:,:,J)) 
-                ENDDO
-            ENDIF
-        ENDASSOCIATE
-    ENDSUBROUTINE
-
-    SUBROUTINE DUMP_WHOLE_S2O_TENSOR(S2O_OP, tag, OUT_PRMS)
+    SUBROUTINE DUMP_WHOLE_S2O_TENSOR(S2O_OP, tag, out_dir)
         TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
         CHARACTER(len=*), INTENT(IN):: tag
-        TYPE (OUTPUT_PARAMS_TYPE),  INTENT(IN) :: OUT_PRMS
+        CHARACTER(len=*), INTENT(IN):: out_dir
+        CHARACTER(len=MAX(1, LEN_TRIM(out_dir))+1):: path
 
         IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
 
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  "G_E_THETA_THETA"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TP,  "G_E_THETA_PHI"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PP,  "G_E_PHI_PHI"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PT,  "G_E_PHI_THETA"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PR,  "G_E_PHI_R"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RP,  "G_E_R_PHI"//tag//".bin", OUT_PRMS)
-
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TT,  "G_H_THETA_THETA"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TP,  "G_H_THETA_PHI"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PP,  "G_H_PHI_PHI"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PT,  "G_H_PHI_THETA"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  "G_H_PHI_R"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  "G_H_R_PHI"//tag//".bin", OUT_PRMS)
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  "G_H_R_THETA"//tag//".bin", OUT_PRMS)
-
-    ENDSUBROUTINE
-
-    SUBROUTINE DUMP_TENSOR_COMPONENT_S2O(S2O_OP, EH, I_cmp,  fname, O_PRMS )
-        TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
-        LOGICAL, INTENT(IN) :: EH
-        INTEGER, INTENT(IN) :: I_cmp
-        CHARACTER(len=*), INTENT(IN):: fname
-        TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
-        INTEGER :: N_dims(5) 
-        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
-
-        IF (S2O_OP%IE_OP%mpi%master) THEN 
-            IF (.NOT. PRESENT (O_PRMS)) THEN
-                IF (EH .EQV. DUMP_E ) THEN
-                    N_dims=SHAPE(S2O_OP%G_E_tot)
-                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_E_tot(:, :, :,:, I_cmp), fname)
-                ELSE
-                    N_dims=SHAPE(S2O_OP%G_H_tot)
-                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_H_tot(:, :, :,:, I_cmp), fname)
-                ENDIF
-            ELSE
-                IF (EH .EQV. DUMP_E ) THEN
-                    N_dims=SHAPE(S2O_OP%G_E_tot)
-                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_E_tot(:, :, :,:, I_cmp), &
-                   trim(O_PRMS%out_path)//"/"//fname)
-                ELSE
-                    N_dims=SHAPE(S2O_OP%G_H_tot)
-                    CALL DUMP_ARRAY_COMPLEX(N_dims(1:4), S2O_OP%G_H_tot(:, :, :,:, I_cmp), &
-                        trim(O_PRMS%out_path)//"/"//fname)
-                ENDIF
-            ENDIF
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE DUMP_TENSOR_COMPONENT_S2O_2(S2O_OP, EH, I_cmp,  fname, O_PRMS )
-        TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
-        LOGICAL, INTENT(IN) :: EH
-        INTEGER, INTENT(IN) :: I_cmp
-        CHARACTER(len=*), INTENT(IN):: fname
-        TYPE (OUTPUT_PARAMS_TYPE), OPTIONAl, INTENT(IN) :: O_PRMS
-        CHARACTER(len=:), ALLOCATABLE :: full_path 
-        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
-
-        IF (.NOT. PRESENT (O_PRMS)) THEN
-            full_path=fname
+        IF (out_dir=="") THEN
+            path="./"
         ELSE
-            full_path=trim(O_PRMS%out_path)//"/"//fname
+            path=TRIM(out_dir)//"/"
         ENDIF
+
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  path//"G_E_THETA_THETA"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TP,  path//"G_E_THETA_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PP,  path//"G_E_PHI_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PT,  path//"G_E_PHI_THETA"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PR,  path//"G_E_PHI_R"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RP,  path//"G_E_R_PHI"//tag//".bin")
+
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TT,  path//"G_H_THETA_THETA"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TP,  path//"G_H_THETA_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PP,  path//"G_H_PHI_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PT,  path//"G_H_PHI_THETA"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  path//"G_H_PHI_R"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  path//"G_H_R_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  path//"G_H_R_THETA"//tag//".bin")
+
+    ENDSUBROUTINE
+
+
+    SUBROUTINE DUMP_TENSOR_COMPONENT_S2O(S2O_OP, EH, I_cmp,  fname )
+        TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
+        LOGICAL, INTENT(IN) :: EH
+        INTEGER, INTENT(IN) :: I_cmp
+        CHARACTER(len=*), INTENT(IN):: fname
+        IF (.NOT. S2O_OP%IE_OP%DUMP_TENSOR) RETURN
+
+
         IF (EH .EQV. DUMP_E ) THEN
             CALL DUMP_ARRAY( S2O_OP%G_E(:, :, :,:, I_cmp), &
-                S2O_OP%IE_OP%mpi, full_path)
+                S2O_OP%IE_OP%mpi, fname)
         ELSE
             CALL DUMP_ARRAY( S2O_OP%G_H(:, :, :,:, I_cmp), &
-                S2O_OP%IE_OP%mpi, full_path)
+                S2O_OP%IE_OP%mpi, fname)
         ENDIF
     ENDSUBROUTINE
 

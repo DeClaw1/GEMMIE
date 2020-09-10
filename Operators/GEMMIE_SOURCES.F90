@@ -11,7 +11,7 @@ MODULE  GLOBE_SOURCES
     PRIVATE
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
     PUBLIC :: CALCULATE_C1_RESPONSE
-    PUBLIC :: CALCULATE_RHS_FOR_IE
+    PUBLIC :: CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
 CONTAINS
 
     FUNCTION CALCULATE_C1_RESPONSE(bkg, freqs, theta) RESULT (C)
@@ -51,7 +51,7 @@ CONTAINS
         H=H*bkg%ProblemRadius 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_RHS_FOR_IE(bkg, Anomaly,   external_coeffs,  E_bkg)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS_OLD(bkg, Anomaly,   external_coeffs,  E_bkg)
         USE GAUSS_INTEGRATION_MODULE
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
@@ -66,8 +66,8 @@ CONTAINS
         REAL(DP) :: W_theta(Ng, Anomaly%Ntheta)
         REAL(DP) :: W_phi(Ng, Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
         COMPLEX(DP) :: tot_coeffs(Anomaly%Nr, -SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2),3)
-        COMPLEX(DP):: E(Anomaly%Nr, Ng, Anomaly%Ntheta, E_THETA:E_R,&
-            &Ng, Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
+        COMPLEX(DP):: E(Anomaly%Nr, Ng,  E_THETA:E_R,&
+            &Ng)
 
         INTEGER ::  It_g, Ip_g, I_phi, I_theta, Ic, N
         N=SIZE(external_coeffs,2)
@@ -86,23 +86,45 @@ CONTAINS
         ENDDO
 
         tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
-        CALL GET_FIELDS_BY_COEFFICIENTS_AT_MANY_DEPTHS(Anomaly%Nr, SIZE(theta_s), SIZE(phi_s), N,&
-            theta_s, phi_s, tot_coeffs, E)
 
         DO I_phi=Anomaly%Nphi_loc(1), Anomaly%Nphi_loc(2)
-            DO Ic=E_THETA, E_PHI
-                DO I_theta=1, Anomaly%Ntheta
+            DO I_theta=1, Anomaly%Ntheta
+
+                CALL GET_FIELDS_BY_COEFFICIENTS_AT_MANY_DEPTHS(Anomaly%Nr, Ng, Ng, N,&
+                    theta_s(:,I_theta), phi_s(:,I_phi), tot_coeffs, E)
+
+                DO Ic=E_THETA, E_PHI
                     DO It_g=1, Ng
                         DO Ip_g=1, Ng
                             E_bkg(:,I_theta, Ic, I_phi)=E_bkg(:,I_theta, Ic,I_phi)+&
                                 W_phi(Ip_g, I_phi)*W_theta(It_g, I_theta)*&
-                                E(:,It_g, I_theta, Ic,  Ip_g, I_phi)
+                                E(:,It_g,  Ic,  Ip_g)
 
                         ENDDO
                     ENDDO
                 ENDDO
             ENDDO
         ENDDO
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, Anomaly,   external_coeffs,  E_bkg)
+        USE GAUSS_INTEGRATION_MODULE
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
+        COMPLEX(DP), INTENT(OUT) :: E_bkg(Anomaly%Nr, Anomaly%Ntheta,&
+            &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
+
+        COMPLEX(DP) :: tot_coeffs(Anomaly%Nr, -SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2),3)
+
+        INTEGER ::   N
+
+        N=SIZE(external_coeffs,2)
+        tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
+
+        CALL GET_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi,&
+           Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg)
 
     ENDSUBROUTINE
 
@@ -348,4 +370,78 @@ CONTAINS
             ENDIF
         ENDDO
     ENDSUBROUTINE
+
+    SUBROUTINE GET_E_FIELD_LAT_INTEGRALS(Nr,  N, dphi, Nphi, theta_s, coeffs, E)
+        USE GAUSS_INTEGRATION_MODULE 
+        INTEGER, INTENT(IN) :: Nr, N
+        REAL(DP), INTENT(IN) :: theta_s(0:)
+        REAL(DP), INTENT(IN) :: dphi
+        INTEGER, INTENT(IN) :: Nphi(2)
+        COMPLEX(DP), INTENT(IN) :: coeffs(Nr, -N:N, 1:N, 1:3 )
+        COMPLEX(DP), INTENT(OUT) :: E(Nr,SIZE(theta_s)-1 , E_THETA:E_R, Nphi(1):Nphi(2)  )
+
+        INTEGER, PARAMETER :: Ng=16
+        REAL(DP) :: PM(Ng, 0:N, 0:N)
+        REAL(DP) :: PD(Ng, 0:N, 0:N)
+        REAL(DP) :: COS_THETAS(Ng), SIN_THETAS(Ng)
+        REAL(DP) :: W(Ng), x(Ng)
+        REAL(DP) :: PM_INT(0:N, 0:N)
+        REAL(DP) :: PD_INT(0:N, 0:N)
+        COMPLEX(DP) :: EXP_PHI(1:N, Nphi(1):Nphi(2))
+        REAL(DP) :: dphi2, phi0
+        REAL(DP) :: Stheta
+        INTEGER :: I_n, I_m
+        INTEGER :: I_theta, I_phi, J_n
+
+        E=C_ZERO
+        dphi2=dphi/R_TWO
+        DO I_phi=Nphi(1), Nphi(2)
+            phi0=dphi*(I_phi-0.5_DP)
+            DO I_m=1, N
+                EXP_PHI(I_m, I_phi)=R_TWO*SIN(dphi2*I_m)*&
+                    EXP(C_IONE*I_m*phi0)/I_m/dphi
+            ENDDO
+
+        ENDDO
+
+        DO I_theta=1, SIZE(theta_s)-1
+            CALL GET_GAUSS_WEIGHTS_NODES(theta_s(I_theta-1),&
+                theta_s(I_theta), x, W)
+            COS_THETAS=COS(x)
+            SIN_THETAS=SIN(x)
+
+            Stheta=R_TWO*SIN((theta_s(I_theta)-theta_s(I_theta))/R_TWO)*&
+                SIN((theta_s(I_theta)+theta_s(I_theta))/R_TWO)
+
+            CALL GET_ASSOCIATED_LEGENDRE_POLYNOMAILS_FOR_ANGLES(Ng,&
+                N, COS_THETAS, SIN_THETAS,  PM, PD)
+            DO I_n=0, N
+                DO J_n=0, N
+                    PM_INT(J_n, I_n)=SUM(PM(:,J_n, I_n)*W)/Stheta
+                    PD_INT(J_n, I_n)=SUM(PD(:,J_n, I_n)*W*SIN_THETAS)/Stheta
+                ENDDO
+            ENDDO
+
+
+            DO I_phi= Nphi(1), Nphi(2)
+                DO I_n=1,N
+                    E(:, I_theta, E_PHI, I_phi)=&
+                        E(:, I_theta, E_PHI, I_phi)-coeffs(:,0,I_n,1)*PD_INT(0, I_n)
+
+                    DO I_m=1, I_n
+
+                        E(:, I_theta, E_THETA, I_phi)=E(:, I_theta, E_THETA, I_phi)&
+                            +C_IONE*I_m*coeffs(:,I_m,I_n,1)*PM_INT(I_m, I_n)*EXP_PHI(I_m, I_phi)&
+                            -C_IONE*I_m*coeffs(:,-I_m,I_n,1)*PM_INT(I_m, I_n)*CONJG(EXP_PHI(I_m, I_phi))
+
+                        E(:, I_theta,E_PHI,  I_phi)=E(:, I_theta, E_PHI, I_phi)&
+                            -coeffs(:, I_m,I_n,1)*PD_INT(I_m, I_n)*EXP_PHI(I_m, I_phi)&
+                            -coeffs(:, -I_m,I_n,1)*PD_INT(I_m, I_n)*CONJG(EXP_PHI(I_m, I_phi))
+
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
 END MODULE  GLOBE_SOURCES

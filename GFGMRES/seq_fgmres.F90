@@ -79,7 +79,7 @@ CONTAINS
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::apply
         PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dp
         PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform_proc
-        CLASS(*), POINTER,INTENT(INOUT)::A
+        CLASS(*), POINTER, INTENT(IN)::A
         TYPE(FGMRES_DATA), POINTER::gsolver
         INTEGER::I,Depth
         CLASS(*), POINTER :: TMP
@@ -174,7 +174,7 @@ CONTAINS
 
 #ifndef IBM_Bluegene
     RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER(solver,v_in,v_out)
-        CLASS(*), INTENT(INOUT) :: solver
+        CLASS(*), POINTER, INTENT(IN) :: solver
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
         COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         TYPE(RESULT_INFO)::info
@@ -189,8 +189,8 @@ CONTAINS
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
         COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         TYPE(RESULT_INFO)::info
-	CLASS(*), POINTER :: ptr
-	ptr=>solver%C
+        CLASS(*), POINTER :: ptr
+        ptr=>solver%C
         SELECT TYPE(ptr)
         TYPE IS (FGMRES_DATA)
             CALL GMRES_SOLVE(ptr,v_out,v_in,v_in,info)

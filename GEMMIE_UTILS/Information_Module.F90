@@ -2,10 +2,45 @@ MODULE INFORMATION_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE LOGGER_MODULE
-    USE CTL_TYPES
+    USE CTL_TYPES_MODULE
     PUBLIC
     CONTAINS
-        SUBROUTINE SHOW_CTL_PARAMS(cpt)
+
+        SUBROUTINE SHOW_GENERAL_INFO(run_data)
+            TYPE(RUN_INPUT), INTENT(IN) :: run_data
+            CALL SHOW_SOLVER_INFO(run_data%solver)
+            CALL SHOW_COMPUTATIONAL_INFO(run_data%cpt)
+        ENDSUBROUTINE
+
+        SUBROUTINE SHOW_SOLVER_INFO(solver)
+            TYPE (SOLVER_CTL_TYPE), INTENT(IN) ::solver
+            
+            CALL LOGGER("Problem type: "//solver%PROBLEM)
+            IF (solver%SOLVE_EQUATION) CALL LOGGER("IE equation will be solved")
+            IF (solver%COMPUTE_EM_FIELD) CALL LOGGER("Electrical and magnetic fields will be computed")
+            IF (solver%SAVE_SOLUTION) CALL LOGGER("The solution of IE will be stored to disk")
+            IF (solver%INPUT_DIR/="") THEN
+                CALL LOGGER("Input directory: "//solver%INPUT_DIR)
+            ELSE
+                CALL LOGGER("Input directory: "//".")
+            ENDIF
+
+            IF (solver%OUTPUT_DIR/="") THEN
+                CALL LOGGER("Output directory: "//solver%OUTPUT_DIR)
+            ELSE
+                CALL LOGGER("Output directory: "//".")
+            ENDIF
+
+            IF (solver%binary_output) THEN
+                CALL LOGGER("Output format: GEMMIE binary format")
+            ELSE
+                CALL LOGGER("Output format: GEMMIE ASCII format")
+            ENDIF
+
+        ENDSUBROUTINE
+
+
+        SUBROUTINE SHOW_COMPUTATIONAL_INFO(cpt)
             TYPE (COMPUTATIONAL_PARAMETERS_TYPE), INTENT(IN) :: cpt
 
             CALL PRINT_CALC_NUMBER("NUMBER OF SERIES TERMS USED FOR IE KERNEL: ",cpt%Nterms_IE )
@@ -25,42 +60,34 @@ MODULE INFORMATION_MODULE
             IF (cpt%use_only_lat) THEN
                 CALL LOGGER("Only lateral components of Green's tensor will be used!")
             ENDIF
-            IF (cpt%dump_tensors) THEN
-                CALL LOGGER("Tensors will be dumped to disk!")
-            ENDIF
-            IF (cpt%load_a2a_tensors) THEN
-                CALL LOGGER("Tensors will be loaded from to disk!")
-                CALL LOGGER(" THIS IS DEBUG ONLY OPTION!!")
-            ENDIF
         ENDSUBROUTINE
 
-        SUBROUTINE SHOW_OUTPUT_INFO(OUT_PRMS)
-            TYPE (OUTPUT_PARAMS_TYPE), INTENT(IN) :: OUT_PRMS(:)
-            CALL LOGGER("Output directory: "//OUT_PRMS(1)%out_path)
-        ENDSUBROUTINE
 
-        SUBROUTINE SHOW_IO_INFO_FOR_SINGLE_SOURCE(I, SRC_PRMS, OUT_PRMS)
+        SUBROUTINE SHOW_SOURCE_INFO(Sources, I)
             INTEGER, INTENT(IN) :: I
-            TYPE (SOURCE_PARAMS_TYPE), INTENT(IN) :: SRC_PRMS(:)
-            TYPE (OUTPUT_PARAMS_TYPE), INTENT(IN) :: OUT_PRMS(:)
+            TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Sources(:)
             CHARACTER (len=1024) :: msg
-            WRITE(msg, '(A, I4, A, I4 )') "Source ", I, " from ", SIZE(SRC_PRMS)
+            WRITE(msg, '(A, I4, A, I4 )') "Source ", I, " from ", SIZE(Sources)
             CALL LOGGER(msg)
-            CALL SHOW_FREQ_PERIOD(SRC_PRMS(I)%freq)
-            CALL LOGGER("Source type:      "//trim(SRC_PRMS(I)%src_type))
-            CALL LOGGER("Source directory: "//trim(SRC_PRMS(I)%src_path))
-            CALL LOGGER("Source file:      "//trim(SRC_PRMS(I)%src_fname))
-            IF (ALLOCATED(SRC_PRMS(I)%guess_path)) THEN
-                CALL LOGGER("Initial guess for IE solution will be loaded from"//trim(SRC_PRMS(I)%guess_path))
+            CALL SHOW_FREQ_PERIOD(Sources(I)%freq)
+
+            CALL LOGGER("Source type:      "//trim(Sources(I)%src_type))
+            CALL LOGGER("Source data file: "//trim(Sources(I)%fname))
+
+            IF (ALLOCATED(Sources(I)%guess_path)) THEN
+                CALL LOGGER("Previous IE solution will be loaded from"//trim(Sources(I)%guess_path))
             ENDIF
 
-            CALL LOGGER("Solution will be stored to directory: "//trim(OUT_PRMS(I)%out_path))
-            CALL LOGGER("in files with suffixes: "//trim(OUT_PRMS(I)%fn_template))
-            IF (OUT_PRMS(I)%binary) THEN
-                CALL LOGGER("Solution will be stored in binary format")
-            ELSE
-                CALL LOGGER("Solution will be stored in ASCII format")
-            ENDIF
+            CALL LOGGER("Results will be stored with suffixes: "//trim(Sources(I)%output_suffix))
+
+        ENDSUBROUTINE
+
+        SUBROUTINE SHOW_FGMRES_DATA(fgmres)
+            TYPE (FGMRES_CTL_TYPE), INTENT(IN) :: fgmres
+            CALL LOGGER("**************** FGMRES PARAMETERS ******************")
+            CALL PRINTF_LOG("Target relative misfit: ",fgmres%misfit)
+            CALL PRINTF_LOG("Outer iterations buffer size: ", fgmres%fgmres_buf)
+            CALL PRINTF_LOG("Inner iterations buffer size: ", fgmres%gmres_buf)
         ENDSUBROUTINE
 
         SUBROUTINE SHOW_FREQ_PERIOD(freq)

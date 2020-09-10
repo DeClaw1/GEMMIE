@@ -9,7 +9,7 @@ MODULE  APPLY_OPERATOR_A2A_Module
     USE A2A_OPERATOR_MODULE
     USE INTEGRAL_OPERATORS_MODULE
     USE Distributed_IO_Module
-
+    USE TIMER_MODULE
     IMPLICIT NONE
     PRIVATE 
 
@@ -44,18 +44,23 @@ CONTAINS
                 CALL FIELDS_TO_CURRENTS_PRECOND(A2A_OP, E_in, currents)
             ENDIF
         ENDIF
-
+        
+        CALL START_TIMER(A2A_OP%FFT_TIMER)
         CALL FFT_CURRENTS_FORWARD(A2A_OP%IE_OP , currents, currents_fft_1)
-
+        CALL STOP_TIMER(A2A_OP%FFT_TIMER)
 
         currents_fft_2=C_ZERO
+        CALL START_TIMER(A2A_OP%ZGEMV_TIMER)
         IF (A2A_OP%USE_ONLY_LATERAL_PART) THEN
             CALL APPLY_FOR_SINGLE_PHI_ONLY_LAT(A2A_OP,currents_fft_1,  currents_fft_2)
         ELSE
             CALL APPLY_FOR_SINGLE_PHI_FULL_3D(A2A_OP,currents_fft_1,  currents_fft_2)
         ENDIF
+        CALL STOP_TIMER(A2A_OP%ZGEMV_TIMER)
 
+        CALL START_TIMER(A2A_OP%FFT_TIMER)
         CALL FFT_CURRENTS_BACKWARD(A2A_OP%IE_OP, currents_fft_2, currents)
+        CALL STOP_TIMER(A2A_OP%FFT_TIMER)
 
 
         IF (.NOT. PRESENT(NO_PRECOND)) THEN
@@ -67,7 +72,7 @@ CONTAINS
                 CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
             ENDIF
         ENDIF
-
+        A2A_OP%Mult_counter=A2A_OP%Mult_counter+1
     ENDSUBROUTINE
 
 
@@ -170,7 +175,7 @@ CONTAINS
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT):: J_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        INTEGER :: Iphi, Ir, Itheta, K
+        INTEGER :: Iphi, Ir, Itheta, K, I_bkg
         COMPLEX(DP) :: asiga, dsig, gsig, sigb
         REAL(DP) ::  S
         ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
@@ -179,7 +184,9 @@ CONTAINS
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
                         S=R_ONE/(A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta))
-                        sigb=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+
+                        I_bkg=A2A_OP%IE_OP%Domain%Mr1+Ir-1
+                        sigb=A2A_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
 
                         asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         dsig=A2A_OP%siga(Ir, Itheta, Iphi)-sigb
@@ -205,7 +212,7 @@ CONTAINS
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT):: E_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        INTEGER :: Iphi, Ir, Itheta, K
+        INTEGER :: Iphi, Ir, Itheta, K, I_bkg
         COMPLEX(DP) :: asiga, tmp1, tmp2
         REAL(DP) :: S
         COMPLEX(DP) :: sigb
@@ -215,7 +222,8 @@ CONTAINS
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
                         S=R_ONE/(A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta))
-                        sigb=A2A_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                        I_bkg=A2A_OP%IE_OP%Domain%Mr1+Ir-1
+                        sigb=A2A_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
                         asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
 #ifndef not_use_cie

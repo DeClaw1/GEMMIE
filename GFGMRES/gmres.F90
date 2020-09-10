@@ -95,7 +95,7 @@ CONTAINS
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_left
         PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dot_pr
         PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform_proc
-        CLASS(*), POINTER, INTENT(INOUT) :: A, M1, M2
+        CLASS(*), POINTER, INTENT(IN) :: A, M1, M2
         solver%ApplyOperator=>apply
         solver%PrecondLeft=>precond_left
         solver%PrecondRight=>precond_Right

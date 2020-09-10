@@ -47,6 +47,8 @@ MODULE  TABLE_FUNCTIONS
 
     INTEGER, PUBLIC, PARAMETER :: N_Q_SWITCH=5
 
+    TYPE(TIMER_COUNTER) , PUBLIC :: T_FUNC(3)
+
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
         INTEGER, ALLOCATABLE :: ASYMP_TYPE(:)
@@ -89,6 +91,9 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC ::CALCULATE_FUNC_BY_TABLE
     PUBLIC ::CALCULATE_DERIV_1_BY_TABLE
     PUBLIC ::CALCULATE_DERIV_12_BY_TABLE
+
+    PUBLIC :: CALCULATE_BY_TABLE_IND2
+
     PUBLIC :: INTEGRATE_SPLINE_WRT_ANGLE
     PUBLIC :: MAP_TO_SCALARS_GRID, MAP_FROM_SCALARS_GRID
     PUBLIC :: GET_ANGLE_SIN_HALF
@@ -1029,7 +1034,7 @@ CONTAINS
 
                 QUADRATURES: DO I=1, Nq_max
                     Kq=NODES_NUMBER(I)
-                    IF (MODULO(Kq,2)==1) CYCLE QUADRATURES
+        !            IF (MODULO(Kq,2)==1) CYCLE QUADRATURES
                     CALL GET_GAUSS_WEIGHTS_NODES(y1, y2, X(1:Kq), W(1:Kq))
                     X(1:Kq)=SIN(X(1:Kq)/R_TWO)
                     II(1:Kq)=GET_INTERVAL(X(1:Kq),GR_TABLE%TABLE)
@@ -1050,7 +1055,8 @@ CONTAINS
             Nq=0
             DO I=1, Mq
                 R_DIST_BY_NQ(I)=MAXVAL(R_DIST_BY_NQ(I:))
-                IF (MODULO(NODES_NUMBER(I),2)==0) Nq=Nq+1
+         !       IF (MODULO(NODES_NUMBER(I),2)==0) Nq=Nq+1
+                    Nq=Nq+1
             ENDDO
 
             ALLOCATE(GR_TABLE%Q_SWITCHES(Nq+1))  
@@ -1058,11 +1064,11 @@ CONTAINS
 
             J=0
             DO I=1, Mq
-                IF (MODULO(NODES_NUMBER(I),2)==0) THEN
+!               IF (MODULO(NODES_NUMBER(I),2)==0) THEN
                     J=J+1
                     GR_TABLE%Q_SWITCHES(J)=R_DIST_BY_NQ(I)
                     GR_TABLE%Q_NNodes(J)=NODES_NUMBER(I)
-                ENDIF
+ !              ENDIF
             ENDDO
 
             GR_TABLE%Q_SWITCHES(Nq+1)=SIN(s/R_TWO)
@@ -1127,11 +1133,29 @@ CONTAINS
         COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
         REAL(DP) ::y
+        !CALL START_TIMER(T_FUNC(F_kind))
         DO I=1,SIZE(II)
             y=R_TWO*x(I)**2
             TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_func_der(:,:, II(I), F_kind), y)
         ENDDO
         RES=TRANSPOSE(TMP)
+        !CALL STOP_TIMER(T_FUNC(F_kind))
+    ENDFUNCTION
+
+    PURE FUNCTION CALCULATE_BY_TABLE_IND2(II, y, FT, F_kind) RESULT(RES)
+        INTEGER, INTENT(IN)::II(:)
+        REAL(DP),INTENT(IN)::y(:)
+        TYPE(TABLE_FUNCTION),INTENT(IN)::FT
+        INTEGER, INTENT(IN) :: F_kind
+        COMPLEX(DP)::RES( SIZE(y), FT%Nrr)
+        COMPLEX(DP)::TMP(FT%Nrr, SIZE(y))
+        INTEGER:: I
+        !CALL START_TIMER(T_FUNC(F_kind))
+        DO I=1,SIZE(II)
+            TMP(:, I)=POL_HORNER3(FT%Nrr, FT%F_func_der(:,:, II(I), F_kind), y(I))
+        ENDDO
+        RES=TRANSPOSE(TMP)
+        !CALL STOP_TIMER(T_FUNC(F_kind))
     ENDFUNCTION
     
     FUNCTION CALCULATE_ANTID_BY_TABLE_LIN(c, t1, t2, GR_TABLE, Itf, F_kind) RESULT(RES)

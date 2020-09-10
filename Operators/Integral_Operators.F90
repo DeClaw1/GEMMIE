@@ -13,8 +13,9 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     USE LAYERED_MEDIA_MODULE
     USE IO_UTILITIES
     USE FFT_Module
-    USE CTL_TYPES
+    USE CTL_TYPES_MODULE
     USE CHECK_MEMORY
+    USE TIMER_MODULE
     IMPLICIT NONE
     PRIVATE 
 
@@ -61,10 +62,12 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         REAL(DP), ALLOCATABLE :: sq_v_r(:)
         REAL(DP), ALLOCATABLE :: sq_v_lat(:)
 
-
         LOGICAL :: USE_ONLY_LATERAL_PART=.FALSE.
-        LOGICAL :: LOAD_TENSORS=.FALSE.
-        COMPLEX(DP), ALLOCATABLE :: G_tot(:,:,:,:,:,:) !Only for dump and testing
+
+        INTEGER :: Mult_counter=0
+        TYPE(TIMER_COUNTER) :: FFT_TIMER
+        TYPE(TIMER_COUNTER) :: ZGEMV_TIMER
+
     ENDTYPE
 
     TYPE :: OPERATOR_D2O
@@ -82,8 +85,6 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
         COMPLEX(DP), ALLOCATABLE :: G_E(:,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: G_H(:,:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: G_E_tot(:,:,:,:,:) !Only for dump and testing
-        COMPLEX(DP), ALLOCATABLE :: G_H_tot(:,:,:,:,:) !Only for dump and testing
     ENDTYPE
 
     TYPE :: OPERATOR_D2D
@@ -140,31 +141,39 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
     PUBLIC :: ZERIFY_SCALAR, DUMP_TF_FOR_EACH_PROCESS, &
         DUMP_SERIES_FOR_EACH_PROCESS,TRANSFROM_SERIES_FOR_LAPLACIAN
+
 CONTAINS
-    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(bkg, domain, cpt,  comm, IE_OP, thetas_obs)
-        TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
+
+    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(run_data, domain, VOLUME_RECVS, mpi, IE_OP, bkg)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
-        TYPE(COMPUTATIONAL_PARAMETERS_TYPE), INTENT(IN) :: cpt
-        INTEGER (MPI_CTL_KIND), INTENT(IN) :: comm
+        LOGICAL, INTENT(IN) :: VOLUME_RECVS
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
-        REAL(DP), OPTIONAL, INTENT(IN) :: thetas_obs(:)
+        TYPE (BACKGROUND_TYPE), INTENT(IN), OPTIONAL :: bkg
         INTEGER :: Nr, Nphi, Nt, len_fft
 
-        CALL INIT_MPI_STATE(IE_OP%mpi, comm)
-        IE_OP%DUMP_TENSOR=cpt%dump_tensors
-        IE_OP%NO_ANOMALY_AT_POLES=cpt%no_anomaly_at_poles
+        IE_OP%mpi=mpi
         IE_OP%Domain=domain
-        IE_OP%Bkg=bkg
+
+        IF (PRESENT(bkg)) THEN
+            IE_OP%Bkg=bkg
+        ELSE
+            IE_OP%Bkg=run_data%work_bkg
+        ENDIF
+
         CALL ADD_TO_BKG(IE_OP%Domain, IE_OP%Bkg)
         CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Domain)
-        IF ( .NOT. PRESENT(thetas_obs)) THEN 
-            IE_OP%Nterms=cpt%Nterms_IE
+
+        IF ( VOLUME_RECVS) THEN 
+            IE_OP%Nterms=run_data%cpt%Nterms_IE
         ELSE
-            IE_OP%Nterms=cpt%Nterms_RC
+            IE_OP%Nterms=run_data%cpt%Nterms_RC
         ENDIF
         Nr=Domain%Nr 
 
         IE_OP%Nterms_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi)
+
         SELECT CASE(Domain%PHI_TYPE)
         CASE (PHI_GLOBE) 
             Nphi=domain%Nphi/2+1
@@ -185,13 +194,17 @@ CONTAINS
         ENDSELECT 
 
 
-        IF ( .NOT. PRESENT(thetas_obs)) THEN 
+        IF ( VOLUME_RECVS ) THEN 
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
+
             IE_OP%TENSOR_TYPE=IE_KERNEL
         ELSE
-            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, thetas_obs)
+            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
+                run_data%recvs%thetas)
+
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
         ENDIF
+
         Nt=IE_OP%GRID_LAT%Ntheta
         
 
@@ -210,11 +223,11 @@ CONTAINS
 
 
         IF (IE_OP%TENSOR_TYPE==IE_KERNEL) THEN
-            IE_OP%Ng_phi=cpt%Ng_IE_phi
-            IE_OP%Ng_theta=cpt%Ng_IE_theta
+            IE_OP%Ng_phi=run_data%cpt%Ng_IE_phi
+            IE_OP%Ng_theta=run_data%cpt%Ng_IE_theta
         ELSE
-            IE_OP%Ng_theta=cpt%Ng_RC_theta
-            IE_OP%Ng_phi=cpt%Ng_RC_phi
+            IE_OP%Ng_theta=run_data%cpt%Ng_RC_theta
+            IE_OP%Ng_phi=run_data%cpt%Ng_RC_phi
         ENDIF
 
         CALL  CHECK_MEM("BEFORE FFTW CALCULATOR CONSTRUCTION", IE_OP%mpi)
@@ -324,12 +337,18 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE SHOW_MAPPER_COUNTERS(IE_OP)
+        USE MODIFIED_FUNCTIONS_MODULE
         TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
         INTEGER :: counters(SIZE(IE_OP%GR_TABLE%Q_SWITCHES))
+        REAL(DP) :: angles(SIZE(IE_OP%GR_TABLE%Q_SWITCHES))
         counters=IE_OP%GR_TABLE%TABLE%L_MAP%counters
         CALL GET_ARRAY_SUM(counters, IE_OP%mpi%comm)
         CALL PRINTF_LOG("Number of gauss nodes: ", IE_OP%GR_TABLE%Q_NNodes)
-        CALL PRINTF_LOG("Number of integrals:   ", counters)
+        angles=R_TWO*ASIN(IE_OP%GR_TABLE%Q_SWITCHES)
+        angles(2:)=RAD2DEG(angles(SIZE(angles):2:-1))
+        angles(1)=R_ZERO
+        CALL PRINTF_LOG("Change at distance   : ", angles)
+        CALL PRINTF_LOG("Number of integrals  : ", counters)
     ENDSUBROUTINE
 
 
