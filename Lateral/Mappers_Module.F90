@@ -559,12 +559,9 @@ CONTAINS
 
         INTEGER:: I_chunk, J_kind
 
-        CALL START_TIMER(T_UNPACK(1))
         CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
             & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
         
-        CALL STOP_TIMER(T_UNPACK(1))
-        CALL START_TIMER(T_UNPACK(2))
         DO I_chunk=chunk_start, chunk_end
 
             CALL UNPACK_GRID_COORDS_2(TABLE%L_MAP%coords(:, I_chunk), Iphi, Itheta_s,&
@@ -661,7 +658,6 @@ CONTAINS
 
         IF (chunk_start<=chunk_end) chunk_start=chunk_end+1
 
-        CALL STOP_TIMER(T_UNPACK(2))
     ENDSUBROUTINE    
 
     SUBROUTINE REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &

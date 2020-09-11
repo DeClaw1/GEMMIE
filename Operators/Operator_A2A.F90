@@ -471,10 +471,9 @@ CONTAINS
         INTEGER :: shifts(0: A2A_OP%IE_OP%mpi%comm_size)
 
         INTEGER :: Iphi, Itheta_r, Itheta_s
-        INTEGER ::  J , KK,   I2, I_kind, chunk_start, chunk_end, L_chunk
+        INTEGER ::  J , KK,  I_kind, chunk_start, chunk_end, L_chunk
         INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
 
-        INTEGER :: I_nan
 
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
@@ -554,18 +553,15 @@ CONTAINS
 
 
                 CHUNKS_N_2_1: DO
-                    CALL START_TIMER(T_COUNT(1))
 
                     CALL PREPARE_INPUT_FOR_INTEGRATION_2(TABLE, mpi,&
                         I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, IS_DEPLETED)
 
                     CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
-                    CALL STOP_TIMER(T_COUNT(1)) 
 
                     IF (IS_DEPLETED) EXIT CHUNKS_N_2_1
 
-                    CALL START_TIMER(T_COUNT(2))
 
                     !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I2, J) 
                     !$OMP  DO SCHEDULE(GUIDED) 
@@ -589,25 +585,20 @@ CONTAINS
                     !$OMP END DO
                     !$OMP END PARALLEL 
 
-                    CALL STOP_TIMER(T_COUNT(2))
-
-                    CALL START_TIMER(T_COUNT(3))
 
                     CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION_2(Nr, pack_shifts, GRID, TABLE, mpi, &
                         & I_kind,  tensor_elems, shifts, chunk_start, chunk_end, A2A_OP%G_lin, A2A_OP%G_sq, &
                         REQUESTS_SENDER, N_req)
 
-                    CALL STOP_TIMER(T_COUNT(3)) 
                 ENDDO CHUNKS_N_2_1
 
                 CALL PRINTF_LOG("Kind done: ", I_kind)
-                TT=[T_COUNT(:)%T, SUM(T_COUNT(:)%T)]
+            !    TT=[T_COUNT(:)%T, SUM(T_COUNT(:)%T)]
                 !CALL PRINTF_LOG("Timers: ", TT )
-                PRINT*, mpi%me, "||", TT
-                PRINT*, mpi%me, "||", T_UNPACK(:)%T
+                !PRINT*, mpi%me, "||", TT
+                !PRINT*, mpi%me, "||", T_UNPACK(:)%T
                 T_COUNT(:)%T=R_ZERO
                 T_COUNT(:)%N=0
-                T_UNPACK(:)%T=0
             ENDDO
 
             CALL DEALLOCATE_SCALARS(A2A_OP)
