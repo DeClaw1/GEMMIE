@@ -71,7 +71,8 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     TYPE :: OPERATOR_D2O
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
         REAL(DP) :: r_obs
-        INTEGER  :: Ntheta_obs, Ns
+        INTEGER  :: Ntheta_obs_max, Ns, Ntheta_obs
+        INTEGER  :: Ntheta_obs_loc(2)=[-1,-1]
         REAL(DP), ALLOCATABLE :: theta_obs(:)
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_obs
 
@@ -466,6 +467,8 @@ CONTAINS
                 DEALLOCATE(OP%GR_TABLE%TABLE%DIST)
         IF (ALLOCATED(OP%GR_TABLE%TABLE%L_MAP%int_kind))  &
                 DEALLOCATE(OP%GR_TABLE%TABLE%L_MAP%int_kind)
+        IF (ALLOCATED(OP%GR_TABLE%TABLE%L_MAP%coords))  &
+                DEALLOCATE(OP%GR_TABLE%TABLE%L_MAP%coords)
     ENDSUBROUTINE
 
     SUBROUTINE DEALLOCATE_SCALARS_D2D_MATCH(OP)

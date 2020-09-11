@@ -22,8 +22,6 @@ MODULE SOLVERS
     IMPLICIT NONE
     PRIVATE
 
-    !For integral equation kernel!
-
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
 CONTAINS
 
@@ -31,7 +29,7 @@ CONTAINS
     SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        
+
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
         INTEGER :: I
 
@@ -65,9 +63,9 @@ CONTAINS
         bkg=run_data%work_bkg
 
         CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq,&
-           run_data%Anomaly, bkg)
+            run_data%Anomaly, bkg)
 
-         ALLOCATE (E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+        ALLOCATE (E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
             &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
 
         IF (run_data%Sources(I)%src_type==SHS_SOURCE)  THEN
@@ -114,7 +112,11 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
 
         TYPE (OPERATOR_D2O)       :: S2O_OP
-        INTEGER :: I_obs
+        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:), H_a(:,:,:)
+
+        INTEGER :: I_obs_r,  J_theta(2)
+        CHARACTER(len=LEN(prefix_E_a)+5) :: str
+
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
 
@@ -133,27 +135,51 @@ CONTAINS
             ENDIF
 
         ENDIF
+        ASSOCIATE(N_loc_max=>S2O_OP%Ntheta_obs_max, N_theta_obs=>SIZE(run_data%recvs%thetas))
 
-        DO I_obs=1, SIZE(run_data%recvs%r)
+            ALLOCATE( E_a(1:N_theta_obs, 1:3,   run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            ALLOCATE( H_a(1:N_theta_obs,  1:3,  run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            
+            DO I_obs_r=1, SIZE(run_data%recvs%r)
 
-            CALL PRINTF_LOG("Start A2O for observations at  depth:", run_data%recvs%depths(I_obs))
+                CALL PRINTF_LOG("Start A2O for observations at  depth:", run_data%recvs%depths(I_obs_r))
 
-            CALL PREPARE_OPERATOR(run_data, I_obs,  mpi, S2O_OP)
+                CALL PREPARE_OPERATOR(run_data, I_obs_r,  mpi, S2O_OP)
 
-            CALL LOGGER("CALCUALTE A2O")
+                CALL LOGGER("CALCULATE SCALARS FOR S2O")
+                CALL CALCULATE_SCALARS_S2O(run_data, I, S2O_OP)
 
-            CALL CALCULATE_S2O(run_data, I, S2O_OP)
+                J_theta(1)=1
+                J_theta(2)=N_loc_max
 
-            IF (run_data%Sources(I)%dump_tensors  ) &        
-                CALL DUMP_WHOLE_S2O_TENSOR(S2O_OP, "", run_data%solver%OUTPUT_DIR)
+                DO WHILE(J_theta(1)<N_theta_obs)
+                        PRINT*, J_theta
+                    CALL PRINTF_LOG("CALCULATE A2O FOR THETAS IN:", run_data%recvs%thetas(J_theta))
 
-            CALL CALC_FFT_OF_TENSOR(S2O_OP)
+                    CALL CALCULATE_S2O_PART(run_data, I, S2O_OP, J_theta)
 
-            CALL  CHECK_MEM("S2O TENSOR HAS BEEN DONE", S2O_OP%IE_OP%MPI)
+                    IF (run_data%Sources(I)%dump_tensors  ) &        
+                        CALL DUMP_WHOLE_S2O_TENSOR(S2O_OP, "", run_data%solver%OUTPUT_DIR)
 
-            CALL CALCUALTE_EM_FIELDS(run_data, I, I_obs, S2O_OP, E_sol)
-            CALL DEALLOCATE_FFT_BUFFERS(S2O_OP)
-        ENDDO
+                    CALL CALC_FFT_OF_TENSOR(S2O_OP)
+
+                    CALL CHECK_MEM("S2O TENSOR PART HAS BEEN DONE", S2O_OP%IE_OP%MPI)
+                    CALL BARRIER(S2O_OP)
+                    CALL CALCULATE_EM_FIELDS( S2O_OP, E_sol, E_a, H_a)
+
+                    J_theta(1)=J_theta(2)+1
+                    J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
+                ENDDO
+
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
+                CALL DUMP_ARRAY(E_a, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
+                CALL DUMP_ARRAY(H_a, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+
+                CALL DEALLOCATE_FFT_BUFFERS(S2O_OP)
+            ENDDO
+        ENDASSOCIATE
     ENDSUBROUTINE
 
 
@@ -223,7 +249,7 @@ CONTAINS
                     A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
 
                 E_sol=C_ZERO
-               
+
                 IF (ALLOCATED(run_data%Sources(I)%guess_path))  THEN
                     ALLOCATE (E0(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
                         A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
@@ -236,30 +262,29 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCUALTE_EM_FIELDS(run_data, I, I_obs, S2O_OP, E_sol)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I, I_obs
+    SUBROUTINE CALCULATE_EM_FIELDS( S2O_OP, E_sol, E_a, H_a)
         TYPE(OPERATOR_D2O),INTENT(INOUT) :: S2O_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_sol(:, :, :,:)
-        CHARACTER(len=LEN(prefix_E_a)+5) :: str
 
-        COMPLEX(DP) :: E_a(S2O_OP%Ntheta_obs, 1:3,&
+        COMPLEX(DP), INTENT(INOUT) :: E_a(:,:,:)
+
+        COMPLEX(DP), INTENT(INOUT) :: H_a(:,:,:)
+
+        COMPLEX(DP) :: E_a_loc(S2O_OP%Ntheta_obs, 1:3,&
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        COMPLEX(DP) :: H_a(S2O_OP%Ntheta_obs, 1:3,&
-            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP) :: H_a_loc(S2O_OP%Ntheta_obs, 1:3, &
+             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+
 
         IF( S2O_OP%IE_OP%IS_COMPUTED) THEN
-            CALL APPLY_OPERATOR_S2O(S2O_OP, E_sol, E_a, H_a)
-            str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs)
-            CALL DUMP_ARRAY(E_a, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
-            str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs)
-            CALL DUMP_ARRAY(H_a, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
-
+            CALL APPLY_OPERATOR_S2O(S2O_OP, E_sol, E_a_loc, H_a_loc)
+            E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:)=E_a_loc
+            H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2), :,:)=H_a_loc
         ENDIF
 
     ENDSUBROUTINE
-    
+
     FUNCTION ADD_NUMBER_TO_PREFIX(prefix, I) RESULT(RES)
         CHARACTER(len=*), INTENT(IN) :: prefix
         INTEGER, INTENT(IN) :: I

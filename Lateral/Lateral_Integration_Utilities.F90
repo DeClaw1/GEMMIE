@@ -10,7 +10,7 @@ MODULE  Lateral_Integration_Utilities
         INTEGER::Nphi=-1
         INTEGER::Ntheta=-1
         INTEGER :: Ntheta_obs=-1
-        INTEGER::Nphi_loc(2)=[1, -1]
+        INTEGER :: Nphi_loc(2)=[1, -1]
         INTEGER :: Ntheta2=-1
         INTEGER :: Nphi_loc_max=-1
         REAL(DP) :: Dphi=-1

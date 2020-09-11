@@ -24,6 +24,7 @@ MODULE  S2O_OPERATOR_MODULE
     IMPLICIT NONE
     PRIVATE 
 
+    INTEGER, PARAMETER :: THETA_PART_SCALE=4
 
     INTERFACE SET_ANOMALOUS_CONDUCTIVITY
         MODULE PROCEDURE SET_ANOMALOUS_CONDUCTIVITY_S2O
@@ -32,6 +33,11 @@ MODULE  S2O_OPERATOR_MODULE
     INTERFACE PREPARE_OPERATOR
         MODULE PROCEDURE PREPARE_OPERATOR_S2O
     ENDINTERFACE
+
+    INTERFACE CALCULATE_S2O_PART
+        MODULE PROCEDURE INTEGRATE_S2O_COMPONENTS_LATERALLY
+    ENDINTERFACE
+
 
     INTERFACE DUMP_TENSOR_COMPONENT
         MODULE PROCEDURE DUMP_TENSOR_COMPONENT_S2O
@@ -47,13 +53,12 @@ MODULE  S2O_OPERATOR_MODULE
 
     PUBLIC :: OPERATOR_D2O
     PUBLIC :: PREPARE_OPERATOR
-    PUBLIC :: CALCULATE_S2O
+    PUBLIC :: CALCULATE_SCALARS_S2O
+    PUBLIC :: CALCULATE_S2O_PART
     PUBLIC :: BARRIER 
     PUBLIC :: SET_ANOMALOUS_CONDUCTIVITY
     PUBLIC ::  DUMP_TENSOR_COMPONENT
     PUBLIC :: FFT_FIELDS_BACKWARD
-    PUBLIC :: NO_FFT_FIELDS_BACKWARD
-    PUBLIC :: NO_FFT_CURRENTS_FORWARD
     PUBLIC :: DUMP_WHOLE_S2O_TENSOR
 
     PUBLIC :: CALC_FFT_OF_TENSOR
@@ -68,13 +73,13 @@ CONTAINS
         TYPE(BACKGROUND_TYPE) :: tmp_bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: tmp_domain
         REAL(DP) :: anom_bnd(2)
+        INTEGER :: N_theta_chunk
 
         S2O_OP%r_obs=run_data%recvs%r(I_obs)
 
         CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs, run_data%anomaly, run_data%work_bkg, tmp_domain, tmp_bkg)
 
         CALL PREPARE_OPERATOR(run_data, tmp_domain, .FALSE.,  mpi, S2O_OP%IE_OP, tmp_bkg)
-        
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
         anom_bnd(1)=run_data%anomaly%r(0)
@@ -90,11 +95,15 @@ CONTAINS
             IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
 
             ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
-            S2O_OP%theta_obs=thetas_obs    
-            S2O_OP%Ntheta_obs=SIZE(thetas_obs)
+            S2O_OP%theta_obs=thetas_obs   
+            N_theta_chunk=S2O_OP%IE_OP%GRID_LAT%Ntheta/THETA_PART_SCALE
+            N_theta_chunk=MIN(SIZE(thetas_obs), N_theta_chunk)
+            S2O_OP%Ntheta_obs_max=N_theta_chunk
+            S2O_OP%Ntheta_obs=N_theta_chunk
         ENDASSOCIATE
 
         S2O_OP%Ns=S2O_OP%IE_OP%GRID_LAT%Ntheta*S2O_OP%Nr_src
+
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
 
         IF (ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
@@ -104,7 +113,7 @@ CONTAINS
 
         CALL PREPARE_TABLES_FOR_GREENS_SCALARS(S2O_OP%IE_OP)
 
-        S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs,&
+        S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs_max,&
             S2O_OP%IE_OP%FFT_calc%loc_calc%Nf, S2O_OP%IE_OP%mpi)
 #endif
 
@@ -112,7 +121,7 @@ CONTAINS
     ENDSUBROUTINE
 
 !#define dump_scalar
-    SUBROUTINE CALCULATE_S2O(run_data, I_source, S2O_OP)
+    SUBROUTINE CALCULATE_SCALARS_S2O(run_data, I_source, S2O_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
@@ -158,9 +167,10 @@ CONTAINS
 
             CALL LOGGER("SCALARS WERE OBTAINED")
             CALL SET_QS_BY_LAT_CMPS(S2O_OP%IE_OP%GR_TABLE)
-            CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
             CALL  CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
+
 #ifdef dump_scalar
+            CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
 #endif
@@ -168,13 +178,8 @@ CONTAINS
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
 
             IE_OP%GR_TABLE%Q_NNodes(1)=MAX(IE_OP%Ng_theta, IE_OP%Ng_phi)
-            CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
-            CALL LOGGER("MAPPER FOR S2O HAS BEEN FINALIZED")
-
-
-            CALL INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
-            CALL LOGGER("INTEGRATION FOR S2O HAS BEEN DONE")
+            CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
 
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -275,69 +280,113 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_S2O_COMPONENTS_LATERALLY(S2O_OP)
-        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
-        INTEGER(C_INT64_T) :: cells(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+    SUBROUTINE INTEGRATE_S2O_COMPONENTS_LATERALLY(run_data, I_source, S2O_OP, Theta_chunk)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_source
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        INTEGER, INTENT(IN), OPTIONAL :: Theta_chunk(2)
+        INTEGER(C_INT16_T) :: cells(4, S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(S2O_OP%IE_OP%TN_rr,&
             S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         INTEGER :: shifts(0: S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: Iphi, Itheta_r, Itheta_s
-        INTEGER ::  J , KK,  Ng,  I2, I_kind, K_chunk, L_chunk
+        INTEGER ::  J , KK,  Ng,   I_kind,  L_chunk
+        INTEGER :: chunk_start, chunk_end
+        LOGICAL :: DEPLETED
+        INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2O_OP%IE_OP%mpi%comm_size)
+        INTEGER :: N_req
+
+        IF ( .NOT. ALLOCATED(S2O_OP%IE_OP%GR_TABLE%TF)) &
+           CALL CALCULATE_SCALARS_S2O(run_data, I_source, S2O_OP) 
+
+        IF (PRESENT(Theta_chunk)) THEN
+            CALL SET_Ntheta_loc(S2O_OP, Theta_chunk)
+        ELSE
+            CALL SET_Ntheta_loc(S2O_OP, [1, S2O_OP%Ntheta_obs_max])
+        ENDIF
+
         ASSOCIATE(Nr=>S2O_OP%Nr_src,  &
                 Nphi_op=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>S2O_OP%IE_OP%GRID_LAT%Ntheta,&
-                Ntheta2=>S2O_OP%IE_OP%GRID_LAT%Ntheta2,&
                 GRID=>S2O_OP%IE_OP%GRID_LAT,&
                 GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
                 TABLE=>S2O_OP%IE_OP%GR_TABLE%TABLE,&
-                mpi=>S2O_OP%IE_OP%mpi)
-            
-                ALLOCATE(S2O_OP%G_E(Nr, Ntheta, S2O_OP%Ntheta_obs, &
+                mpi=>S2O_OP%IE_OP%mpi,&
+                N_obs_loc=>S2O_OP%Ntheta_obs_loc)
+
+           IF ( ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
+           IF ( ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
+
+                ALLOCATE(S2O_OP%G_E(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
                         Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
-                ALLOCATE(S2O_OP%G_H(Nr, Ntheta, S2O_OP%Ntheta_obs, &
-                        Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP)) 
+                ALLOCATE(S2O_OP%G_H(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
+                        Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))
+
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
+            chunk_start=1
+            DEPLETED=.FALSE.
+            N_req=-1
+
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
-                K_chunk=1
+                CALL PRINTF_LOG("Kind=", I_kind)
                 IF (I_kind==1) THEN
                     Ng=S2O_OP%IE_OP%Ng_theta
                 ELSE
                     Ng=GR_TABLE%Q_NNodes(I_kind)
                 ENDIF
-                CHUNKS_N: DO WHILE (K_chunk>0) 
-                    CALL PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi,&
-                        I_kind, K_chunk, cells, L_chunk, shifts)
-                    IF (shifts(mpi%comm_size) <=0 ) EXIT CHUNKS_N
+
+                CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+                CHUNKS_N: DO 
+                    CALL PREPARE_INPUT_FOR_INTEGRATION_2(TABLE, mpi,&
+                        I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, DEPLETED)
+
+                    CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+                    IF (DEPLETED) EXIT CHUNKS_N
+
                     DO KK=1, L_chunk
-                        CALL UNPACK_GRID_COORDS(cells(KK), GRID, Iphi, Itheta_s,&
-                            Itheta_r, I2, J)
-                        IF (J /= I_kind) THEN
-                            PRINT*, " ???",  J, I_kind, K_chunk
-                            STOP
-                        ENDIF
+                        CALL UNPACK_GRID_COORDS_2(cells(:, KK),  Iphi, Itheta_s,&
+                            Itheta_r,  J)
+
                         tensor_elems(:, KK) = INTEGRATE_G_COMPONENTS_SINGLE(&
                             &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
                             &GRID%thetas(Itheta_s-1:Itheta_s),&
                             &GRID%thetas_obs(Itheta_r),&
                             &Ng, I_kind)
-                        
+
                     ENDDO
-                    CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &
-                        & I_kind, K_chunk, tensor_elems, &
-                        shifts, Nr,  S2O_OP%G_E, S2O_OP%G_H)
+                    CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION_2(GRID, TABLE, mpi, &
+                        &  tensor_elems,  shifts, Nr, N_obs_loc,&
+                        chunk_start, chunk_end,S2O_OP%G_E, S2O_OP%G_H, &
+                        REQUESTS_SENDER, N_req)
+
                 ENDDO CHUNKS_N
             ENDDO
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
+            CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+
+            IF (S2O_OP%Ntheta_obs_loc(2) == GRID%Ntheta_obs)   CALL DEALLOCATE_SCALARS(S2O_OP)
         ENDASSOCIATE
-        CALL DEALLOCATE_SCALARS(S2O_OP)
         S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
     ENDSUBROUTINE
+
+    SUBROUTINE SET_Ntheta_loc(S2O_OP, N_theta_chunk)
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        INTEGER, INTENT(IN) :: N_theta_chunk(2)
+
+        S2O_OP%Ntheta_obs_loc=N_theta_chunk
+        S2O_OP%Ntheta_obs=N_theta_chunk(2)-N_theta_chunk(1)+1
+        CALL FOCUS_DISTRIBUTED_MAPPER_S2O(S2O_OP%IE_OP%GRID_LAT,&
+            S2O_OP%IE_OP%GR_TABLE%TABLE, N_theta_chunk)
+        
+        CALL SHOW_MAPPER_COUNTERS(S2O_OP%IE_OP)
+    ENDSUBROUTINE
+
 
     SUBROUTINE CALC_FFT_S2O(S2O_OP)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         INTEGER :: N, I
-        N=S2O_OP%IE_OP%GRID_LAT%Ntheta2*S2O_OP%Nr_src
+        N=S2O_OP%Ns*S2O_OP%Ntheta_obs_max
 
         ASSOCIATE(G_E=>S2O_OP%G_E, G_H=>S2O_OP%G_H, &
                 IE_OP=>S2O_OP%IE_OP, FFT_calc=>S2O_OP%IE_OP%FFT_calc )
@@ -368,33 +417,26 @@ CONTAINS
             CALL LOGGER("FFT FOR S2O WAS DONE")
     ENDSUBROUTINE
 
-    SUBROUTINE NO_FFT_CURRENTS_FORWARD(S2O_OP, j_in, j_out)
-        TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        COMPLEX(DP), INTENT(IN) :: j_in(S2O_OP%IE_OP%FFT_calc%Nt, &
-            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
-        COMPLEX(DP), INTENT(INOUT) :: j_out(S2O_OP%IE_OP%FFT_calc%Nt, 1:2,&
-            S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-
-        CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,j_in,S2O_OP%IE_OP%FFT_calc,&
-            FFT_FWD, j_out)
-
-    ENDSUBROUTINE
-
-    SUBROUTINE NO_FFT_FIELDS_BACKWARD(S2O_OP, EH_in, EH_out)
-        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        COMPLEX(DP), INTENT(IN) :: EH_in(S2O_OP%FFT_calc_obs%Nt, 1:2,&
-            S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(INOUT) :: EH_out(S2O_OP%FFT_calc_obs%Nt,&
-            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
-        LOGICAL ::  GET_FIRST_HALF
-
-        CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,EH_in, S2O_OP%FFT_calc_obs,&
-            FFT_BWD, EH_out)
-
-    ENDSUBROUTINE
 
     SUBROUTINE FFT_FIELDS_BACKWARD(S2O_OP, EH_in, EH_out)
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        COMPLEX(DP), INTENT(IN) :: EH_in(S2O_OP%Ntheta_obs, E_THETA:E_R, &
+            1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(OUT)::EH_out(S2O_OP%Ntheta_obs, E_THETA:E_R,&
+               S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        
+        COMPLEX(DP)  :: tmp_in(S2O_OP%Ntheta_obs_max, E_THETA:E_R, &
+            1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP) ::tmp_out(S2O_OP%Ntheta_obs_max, E_THETA:E_R,&
+               S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+
+        tmp_in(1:S2O_OP%Ntheta_obs,:,:,:)=EH_in
+        CALL FFT_FIELDS_BACKWARD_MAX_SIZE(S2O_OP, tmp_in, tmp_out)
+        EH_out=tmp_out(1:S2O_OP%Ntheta_obs,:,:)
+    ENDSUBROUTINE
+
+    SUBROUTINE FFT_FIELDS_BACKWARD_MAX_SIZE(S2O_OP, EH_in, EH_out)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         COMPLEX(DP), INTENT(IN) :: EH_in(S2O_OP%FFT_calc_obs%Nt, 1:2,&
             S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
