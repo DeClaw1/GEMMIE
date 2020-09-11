@@ -123,10 +123,14 @@ CONTAINS
         IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_1D) RETURN
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
-
-            ALLOCATE( E_sol(S2O_OP%IE_OP%Domain%Nr, S2O_OP%IE_OP%Domain%Ntheta, 3, &
-                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) ))
-            CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, S2O_OP%IE_OP%mpi, E_sol)
+            IF (ALLOCATED(run_data%Sources(I)%guess_path)) THEN
+                ALLOCATE( E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta, 3, &
+                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+                CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, mpi, E_sol)
+            ELSE
+                CALL PRINTF_ERR("There are no data about IE solution for the source: ", I )
+                RETURN
+            ENDIF
 
         ENDIF
 
@@ -178,12 +182,11 @@ CONTAINS
                     phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi
                 ENDDO
 
-
                 r_obs=run_data%recvs%r(I_obs)
                 CALL ADD_LAYER_TO_DOMAIN(r_obs, &
                     run_data%anomaly, run_data%work_bkg, domain, bkg)
                 L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
-
+                CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq, domain, bkg)
                 CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
                     run_data%recvs%thetas, phi_s, E, H)
 

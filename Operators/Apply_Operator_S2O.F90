@@ -315,15 +315,16 @@ CONTAINS
 
         COMPLEX(DP), INTENT(INOUT) :: J_out(S2O_OP%Nr_src, S2O_OP%IE_OP%GRID_LAT%Ntheta, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
-        INTEGER :: Iphi, Ir, Itheta, K, L
-        COMPLEX(DP) ::  dsig,sigb
+        INTEGER :: Iphi, Ir, Itheta, K, L, I_bkg
+        COMPLEX(DP) ::  dsig, sigb
         ASSOCIATE(Nphi_a=>S2O_OP%IE_OP%Domain%Nphi_loc, Ntheta=>S2O_OP%IE_OP%Domain%Ntheta,&
                 Nr=>S2O_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, L
-                        sigb=S2O_OP%IE_OP%rad_op%Layers(Ir)%Spherical_Layer%c_sigma
+                        I_bkg=S2O_OP%IE_OP%Domain%Mr1+Ir-1
+                        sigb=S2O_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
                         dsig=S2O_OP%siga(Ir, Itheta, Iphi)-sigb
                         DO K=E_THETA, E_R
                             J_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*dsig
