@@ -37,6 +37,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(GRID_TRIGONOMETRY) :: GRID_LAT
         INTEGER :: Ng_theta
         INTEGER :: Ng_phi
+        REAL(DP):: Q_THRESHOLD=1e-5_DP
 
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
         TYPE (GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
@@ -169,6 +170,7 @@ CONTAINS
         ELSE
             IE_OP%Nterms=run_data%cpt%Nterms_RC
         ENDIF
+        IE_OP%Q_THRESHOLD=run_data%cpt%Q_THRESHOLD
         Nr=Domain%Nr 
 
 

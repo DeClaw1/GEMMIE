@@ -422,6 +422,7 @@ CONTAINS
         CALL FSON_GET(cpt_ptr,"Ngauss_RC_theta", cpt%Ng_RC_theta)
 
         CALL SET_IF_DEFINED(cpt_ptr, "Step pow", cpt%STEP_POW)
+        CALL SET_IF_DEFINED(cpt_ptr, "Q accuracy", cpt%Q_THRESHOLD)
         CALL SET_IF_DEFINED(cpt_ptr, "Use optimal conductivity",cpt%use_opt_cond)
         CALL SET_IF_DEFINED(cpt_ptr, "Use only lateral components",cpt%use_only_lat)
 

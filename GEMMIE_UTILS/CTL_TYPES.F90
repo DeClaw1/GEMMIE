@@ -26,6 +26,7 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: Ng_RC_theta
 
         INTEGER :: STEP_POW=64
+        REAL(DP):: Q_THRESHOLD=1e-5_DP
         LOGICAL :: use_opt_cond=.FALSE.
         LOGICAL :: use_only_lat=.FALSE.
     ENDTYPE

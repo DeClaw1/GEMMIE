@@ -201,12 +201,15 @@ CONTAINS
         ENDDO
 
         K=MAX_HERMIT_N_SMOOTH(rad_op%Layers(I_s)%Spherical_Layer%s)
+        K=MIN(K, SERIES(RC_E_LP)%Nterms)
 
         N=GET_SUB_ARRAY_INDEXES(K, mpi)
         CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
 
-        N=GET_SUB_ARRAY_INDEXES(SERIES(RC_E_LP)%Nterms-K, mpi)+K
-        CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
+        IF (K <SERIES(RC_E_LP)%Nterms ) THEN
+            N=GET_SUB_ARRAY_INDEXES(SERIES(RC_E_LP)%Nterms-K, mpi)+K
+            CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
+        ENDIF
 
         DO I=RC_E_LP, RC_H_RL
             CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)

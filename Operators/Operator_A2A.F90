@@ -98,7 +98,7 @@ CONTAINS
         CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
-!#define dump_scalar
+#define dump_scalar
     SUBROUTINE CALCULATE_A2A(run_data, I_source, A2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_source
@@ -118,9 +118,8 @@ CONTAINS
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
-#ifndef dump_scalar
             CALL SET_ANOMALOUS_CONDUCTIVITY(siga, A2A_OP)
-#endif
+            
             DO Ir_s=1, Anomaly%Nr
                 A2A_OP%sq_sigb(Ir_s)=SQRT(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer%sigma)
                 A2A_OP%sq_v_r(Ir_s)=SQRT(GET_LAYER_VR(IE_OP%rad_op%Layers(Ir_s)%Spherical_Layer))
@@ -151,7 +150,9 @@ CONTAINS
             CALL DEALLOCATE_SERIES(A2A_OP)
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
-            CALL SET_QS_BY_LAT_CMPS(GR_TABLE)
+            CALL PRINTF_LOG("Q:",IE_OP%Q_THRESHOLD)
+            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
+
             CALL FINALIZE_DISTRIBUTED_MAPPER_A2A(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES,&
                 IE_OP%GR_TABLE%TABLE, IE_OP%mpi)
 
@@ -159,16 +160,16 @@ CONTAINS
             IE_OP%GR_TABLE%Q_NNodes(1)=MAX(A2A_OP%IE_OP%Ng_theta, A2A_OP%IE_OP%Ng_phi)
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
-#ifndef full_performance
+!#ifndef full_performance
 
 #ifdef dump_scalar
-            CALL DUMP_SCALARS_A2A_1(A2A_OP)
+            CALL DUMP_SCALARS_A2A(A2A_OP)
 
-            CALL FINALIZE_GEMMIE()
-            STOP
+ !           CALL FINALIZE_GEMMIE()
+ !           STOP
 #endif
 
-#endif
+!#endif
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
 
@@ -239,8 +240,8 @@ CONTAINS
     ENDSUBROUTINE
 #endif
 
-#ifdef dump_scalars
-    SUBROUTINE DUMP_SCALARS_A2A_1(A2A_OP) 
+#ifdef dump_scalar
+    SUBROUTINE DUMP_SCALARS_A2A(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         ASSOCIATE( GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
                 mpi=>A2A_OP%IE_OP%mpi)
@@ -333,7 +334,6 @@ CONTAINS
             chunk_start=1
 
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
-                IS_DEPLETED=.FALSE.
                 IF (I_kind==1) THEN
                     Ng_p=A2A_OP%IE_OP%Ng_phi
                     Ng_t=Ng_max_theta
@@ -351,6 +351,7 @@ CONTAINS
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
 
+                IS_DEPLETED=.FALSE.
                 CHUNKS: DO
 
                     CALL PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi,&

@@ -164,7 +164,7 @@ CONTAINS
             CALL DEALLOCATE_SERIES(S2O_OP)
 
             CALL LOGGER("SCALARS WERE OBTAINED")
-            CALL SET_QS_BY_LAT_CMPS(S2O_OP%IE_OP%GR_TABLE)
+            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
             CALL  CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
 
 #ifdef dump_scalar
@@ -315,7 +315,6 @@ CONTAINS
 
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
             chunk_start=1
-            DEPLETED=.FALSE.
             N_req=-1
 
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
@@ -327,6 +326,7 @@ CONTAINS
 
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
+                DEPLETED=.FALSE.
                 CHUNKS: DO 
 
                     CALL PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi,&

@@ -50,15 +50,18 @@ CONTAINS
                     &r=>rad_op%Layers(Is)%Spherical_Layer%r2)
 
                 K=MAX_HERMIT_N_SINGULARITY(s)
-
+                K=MIN(K, Nterms)
                 N_1(:, Is)=GET_SUB_ARRAY_INDEXES(K, mpi)
-                N_2(:, Is)=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
 
                 C_MAIN(:, :, N_1(1,Is): N_1(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_1(:, Is))
                 C_RR(:, N_1(1,Is): N_1(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_1(:, Is))
-
-                C_MAIN(:, :, N_2(1,Is): N_2(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_2(:, Is))
-                C_RR(:, N_2(1,Is): N_2(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_2(:, Is))
+                IF (K<Nterms) THEN
+                    N_2(:, Is)=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
+                    C_MAIN(:, :, N_2(1,Is): N_2(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_2(:, Is))
+                    C_RR(:, N_2(1,Is): N_2(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_2(:, Is))
+                ELSE
+                    N_2(:,Is)=-1
+                ENDIF
             ENDASSOCIATE
         ENDDO
 
@@ -74,11 +77,13 @@ CONTAINS
                 C_RR(:,N_1(1,Is):N_1(2,Is),Is), SERIES)
             CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_1(:, Is))
 
-            CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
-                N_2(:, Is), Ir1, Ir2, C_MAIN(:,:,N_2(1,Is):N_2(2,Is),Is),&
-                C_RR(:,N_2(1,Is):N_2(2,Is),Is), SERIES)
+            IF (N_2(1, Is)>0) THEN
+                CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
+                    N_2(:, Is), Ir1, Ir2, C_MAIN(:,:,N_2(1,Is):N_2(2,Is),Is),&
+                    C_RR(:,N_2(1,Is):N_2(2,Is),Is), SERIES)
 
-            CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_2(:, Is))
+                CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_2(:, Is))
+            ENDIF
         ENDDO
 
         IF (rad_op%Nr>1) THEN
