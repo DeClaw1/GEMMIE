@@ -36,6 +36,15 @@ MODULE  LAYERED_MEDIA_MODULE
         MODULE PROCEDURE VALIDATE_FOR_INTEGRATION_LAYER
     ENDINTERFACE
 
+    INTERFACE CALCULATE_NEXT_B
+        MODULE PROCEDURE CALCULATE_NEXT_B_NAIVE
+        MODULE PROCEDURE CALCULATE_NEXT_B_VEC
+    ENDINTERFACE
+
+    INTERFACE CALCULATE_NEXT_A
+        MODULE PROCEDURE CALCULATE_NEXT_A_NAIVE
+        MODULE PROCEDURE CALCULATE_NEXT_A_VEC
+    ENDINTERFACE
 
     PUBLIC :: SET_BKG_INDEXES,  CREATE_RADIAL_DOMAIN, ADD_LAYER_TO_DOMAIN
 
@@ -56,21 +65,12 @@ MODULE  LAYERED_MEDIA_MODULE
     PUBLIC :: CALCULATE_A_AT_LAYER
     PUBLIC :: CALCULATE_B_AT_LAYER
 
-
     PUBLIC :: GET_LAYER_VR
+    PUBLIC :: MERGE_TWO_DOMAINS
 
 
 
 
-    INTERFACE CALCULATE_NEXT_B
-        MODULE PROCEDURE CALCULATE_NEXT_B_NAIVE
-        MODULE PROCEDURE CALCULATE_NEXT_B_VEC
-    ENDINTERFACE
-
-    INTERFACE CALCULATE_NEXT_A
-        MODULE PROCEDURE CALCULATE_NEXT_A_NAIVE
-        MODULE PROCEDURE CALCULATE_NEXT_A_VEC
-    ENDINTERFACE
 CONTAINS
 
     SUBROUTINE MERGE_RAD_GRIDS(r1,r2,r3)
@@ -464,71 +464,6 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    PURE FUNCTION GET_B_CONT_COEFFICIENTS(Layer, n) RESULT(RES) !\eqref{B_cont}
-        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
-        INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2)
-        RES=Layer%Kappa_j(n)*(C_ONE+Layer%b_bkg(:,n))/(C_ONE+Layer%b_bkg(:,n)*&
-            Layer%Spherical_Layer%Kappa(n))
-    ENDFUNCTION
-
-    PURE FUNCTION GET_B_LOC_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{B_adm}
-        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
-        INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2)
-        COMPLEX(DP) :: Zj, Zh
-        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r2*Layer%Spherical_Layer%Rj2(n)&
-            +(n+1)/Layer%Spherical_Layer%r2
-        Zh=(-Layer%Spherical_Layer%Rh2(n)+n+1)/Layer%Spherical_Layer%r2
-
-        RES=(Zj+Zh*Layer%b_bkg(:,n))/(C_ONE+Layer%b_bkg(:,n))
-    ENDFUNCTION
-
-    PURE FUNCTION GET_B_CONT_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{B_adm}
-        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
-        INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2)
-        COMPLEX(DP) :: Zj, Zh
-        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r1*Layer%Spherical_Layer%Rj1(n)&
-            +(n+1)/Layer%Spherical_Layer%r1
-        Zh=(-Layer%Spherical_Layer%Rh1(n)+n+1)/Layer%Spherical_Layer%r1
-
-        RES=Layer%Kappa_j(n)*(Zj+Zh*Layer%b_bkg(:,n))/(C_ONE+Layer%b_bkg(:,n)*&
-            Layer%Spherical_Layer%Kappa(n))
-    ENDFUNCTION
-
-    PURE FUNCTION GET_A_CONT_COEFFICIENTS(Layer, n) RESULT(RES) !\eqref{A_cont}
-        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
-        INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2)
-        RES=Layer%Kappa_h(n)*(C_ONE+Layer%a_bkg(:,n))/(C_ONE+Layer%a_bkg(:,n)*&
-            Layer%Spherical_Layer%Kappa(n))
-    ENDFUNCTION
-
-    PURE FUNCTION GET_A_LOC_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{A_adm}
-        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
-        INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2)
-        COMPLEX(DP) :: Zj, Zh
-        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r2*Layer%Spherical_Layer%Rj2(n)&
-            +(n+1)/Layer%Spherical_Layer%r2
-        Zh=(-Layer%Spherical_Layer%Rh2(n)+n+1)/Layer%Spherical_Layer%r2
-
-        RES=(Zh+Zj*Layer%a_bkg(:,n))/(C_ONE+Layer%a_bkg(:,n))
-    ENDFUNCTION
-
-    PURE FUNCTION GET_A_CONT_ADMITTANCE(Layer, n) RESULT(RES) !\eqref{A_adm}
-        TYPE(OPERATOR_LAYER_TYPE), INTENT(IN) :: Layer
-        INTEGER, INTENT(IN) :: n
-        COMPLEX(DP) :: RES(2)
-        COMPLEX(DP) :: Zj, Zh
-        Zj=-Layer%Spherical_Layer%k2*Layer%Spherical_Layer%r1*Layer%Spherical_Layer%Rj1(n)&
-            +(n+1)/Layer%Spherical_Layer%r1
-        Zh=(-Layer%Spherical_Layer%Rh1(n)+n+1)/Layer%Spherical_Layer%r1
-
-        RES=Layer%Kappa_h(n)*(Zh+Zj*Layer%a_bkg(:,n))/(C_ONE+Layer%a_bkg(:,n)*&
-            Layer%Spherical_Layer%Kappa(n))
-    ENDFUNCTION
 
     PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, w, Rnrm) RESULT(Layer)
         REAL(DP),INTENT(IN)::r1,r2,sigma

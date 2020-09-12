@@ -13,6 +13,11 @@ MODULE  MAPPERS_MODULE
         MODULE PROCEDURE COS_DIST_2_SIN_SC
     ENDINTERFACE
 
+    INTERFACE PACK_CELLS_WRT_KIND
+        MODULE PROCEDURE PACK_CELLS_WRT_KIND1
+        MODULE PROCEDURE PACK_CELLS_WRT_KIND2
+    ENDINTERFACE
+
     REAL(DP), PARAMETER :: MIN_ANGLE_DIST_DEG=0.25_DP
     REAL(DP), PARAMETER :: MIN_DIST_SIN=SIN(MIN_ANGLE_DIST_DEG/360.0_DP*PI)
     INTEGER, PUBLIC, PARAMETER:: CHUNK_SIZE_SCALE = 30
@@ -23,6 +28,7 @@ MODULE  MAPPERS_MODULE
         INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:)
         INTEGER(C_INT16_T), ALLOCATABLE:: coords(:,:) !coords([Iphi, Itheta_s, Itheta_r, Ikind],Ngrid_loc)
         INTEGER, ALLOCATABLE :: kind_shifts(:)
+        INTEGER, ALLOCATABLE :: kind_shifts_loc(:)
         !INTEGER:: counters(1:N_QS)=0
         INTEGER, ALLOCATABLE :: counters(:)
         INTEGER:: max_chunk_size = -1
@@ -48,7 +54,6 @@ MODULE  MAPPERS_MODULE
         INTEGER:: N_int0(2)
     ENDTYPE
 
-    TYPE(TIMER_COUNTER), PUBLIC :: T_UNPACK(2)
 
     PUBLIC:: TABLE_STRUCTURE,  LOCAL_MAPPER
     PUBLIC:: PREPARE_DISTRIBUTED_MAPPER, FINALIZE_DISTRIBUTED_MAPPER
@@ -57,11 +62,8 @@ MODULE  MAPPERS_MODULE
 
     PUBLIC:: SET_MAX_CHUNK_SIZE
     PUBLIC:: PREPARE_INPUT_FOR_INTEGRATION
-    PUBLIC:: PREPARE_INPUT_FOR_INTEGRATION_2
     PUBLIC:: REPACK_OUTPUT_OF_DOUBLE_INTEGRATION
-    PUBLIC:: REPACK_OUTPUT_OF_DOUBLE_INTEGRATION_2
     PUBLIC:: REPACK_OUTPUT_OF_SINGLE_INTEGRATION
-    PUBLIC:: REPACK_OUTPUT_OF_SINGLE_INTEGRATION_2
 
     PUBLIC:: DEG2RAD
 CONTAINS
@@ -125,40 +127,12 @@ CONTAINS
         TABLE%max_x = MAX(TABLE%max_x, M1(2))
     ENDSUBROUTINE
 
-    FUNCTION FIND_POLY_SUITABLE_MIN_DIST(TABLE) RESULT(RES)
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
-        REAL(DP) :: RES(2)
-        INTEGER:: Itheta, Iphi, K
-        REAL(DP) :: d
-        RES=R_TWO
-        K=0
-        DO Iphi=LBOUND(TABLE%dist,3), UBOUND(TABLE%DIST, 3)
-            DO Itheta=LBOUND(TABLE%dist,2), UBOUND(TABLE%DIST,2)
-                d=MIN(TABLE%max_cell_diam,&
-                    ASIN(TABLE%DIST(2, Itheta, Iphi))-ASIN(TABLE%DIST(1, Itheta, Iphi)))
-                IF ( d < ASIN(TABLE%DIST(1, Itheta, Iphi))*POL_CRITERIA)  THEN
-                    RES(1)=MIN(RES(1), TABLE%DIST(1, Itheta, Iphi))
-                    RES(2)=MIN(RES(2), d)
-                ELSE
-                    K=K+1
-                ENDIF
-            ENDDO
-        ENDDO
-        PRINT*, "KK", K
-    ENDFUNCTION
 
     SUBROUTINE FINALIZE_DISTANCES(D_min, mpi, TABLE)
         REAL(DP), INTENT(INOUT) :: D_min 
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         REAL(DP), PARAMETER :: MAGICK_SCALE=0.1_DP
-        REAL(DP) :: pol_min_dist(2)
-
-        !pol_min_dist=FIND_POLY_SUITABLE_MIN_DIST(TABLE)
-        !CALL GET_MIN(pol_min_dist(1), mpi%comm)
-        !CALL GET_MIN(pol_min_dist(2), mpi%comm)
-        !TABLE%min_pol_dist=ASIN(pol_min_dist(1))*R_TWO
-        !TABLE%min_pol_diam=ASIN(pol_min_dist(2))*R_TWO
         CALL GET_MIN(D_min, mpi%comm)
 
         CALL GET_MAX(TABLE%max_x, mpi%comm)
@@ -170,21 +144,38 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_DISTRIBUTED_MAPPER_A2A(GRID, QS, TABLE)
+    SUBROUTINE FINALIZE_DISTRIBUTED_MAPPER_A2A(GRID, QS, TABLE, mpi)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         REAL(DP), INTENT(IN) :: QS(0:)
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         CALL FINALIZE_DISTRIBUTED_MAPPER(GRID, QS, TABLE) 
         CALL PACK_CELLS_WRT_KIND(GRID, TABLE%L_MAP)
         DEALLOCATE(TABLE%L_MAP%int_kind)
+        CALL SET_LOC_KIND_SHIFTS(TABLE%L_MAP, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE FOCUS_DISTRIBUTED_MAPPER_S2O(GRID, TABLE, N_theta_loc)
+    SUBROUTINE SET_LOC_KIND_SHIFTS(L_MAP, mpi)
+        TYPE(LOCAL_MAPPER), INTENT(INOUT):: L_MAP
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: min_chunk(SIZE(L_MAP%counters)),  N
+        N=SIZE(L_MAP%counters)
+        min_chunk=L_MAP%counters
+        CALL GET_MIN(min_chunk, mpi%comm)
+        IF (ALLOCATED(L_MAP%kind_shifts_loc)) DEALLOCATE(L_MAP%kind_shifts_loc)
+        ALLOCATE(L_MAP%kind_shifts_loc(N))
+        L_MAP%kind_shifts_loc=min_chunk+L_MAP%kind_shifts(1:N)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE FOCUS_DISTRIBUTED_MAPPER_S2O(GRID, TABLE, N_theta_loc, mpi)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
         INTEGER, INTENT(IN) :: N_theta_loc(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 
-        CALL PACK_CELLS_WRT_KIND2(GRID, TABLE%L_MAP, N_theta_loc)
+        CALL PACK_CELLS_WRT_KIND(GRID, TABLE%L_MAP, N_theta_loc)
+        CALL SET_LOC_KIND_SHIFTS(TABLE%L_MAP, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_DISTRIBUTED_MAPPER(GRID, QS, TABLE) 
@@ -194,7 +185,7 @@ CONTAINS
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         REAL(DP):: M(2) 
         INTEGER:: KK
-       KK=0 
+        KK=0 
         IF (ALLOCATED(TABLE%L_MAP%counters)) DEALLOCATE(TABLE%L_MAP%counters)
         IF (ALLOCATED(TABLE%L_MAP%int_kind)) DEALLOCATE(TABLE%L_MAP%int_kind)
         ALLOCATE(TABLE%L_MAP%counters(SIZE(QS)))
@@ -218,7 +209,7 @@ CONTAINS
         
     ENDSUBROUTINE
 
-    SUBROUTINE PACK_CELLS_WRT_KIND(GRID, L_MAP)
+    SUBROUTINE PACK_CELLS_WRT_KIND1(GRID, L_MAP)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(LOCAL_MAPPER), INTENT(INOUT):: L_MAP
         INTEGER :: II(SIZE(L_MAP%counters))
@@ -316,25 +307,6 @@ CONTAINS
         IF (GRID%Ntheta_obs>0) RES=GRID%Ntheta_obs
     ENDFUNCTION
 
-    SUBROUTINE SET_KIND_BY_DIST(M, Itheta, Iphi, QS, TABLE)
-        REAL(DP), INTENT(IN) :: M(2)
-        INTEGER, INTENT(IN) :: Itheta, Iphi
-        REAL(DP), INTENT(IN) :: QS(0:)
-        TYPE(TABLE_STRUCTURE), INTENT(INOUT):: TABLE
-        INTEGER ::  I
-        I = CHOOSE_QUADRATURE_ORDER(M(1), QS)
-        TABLE%L_MAP%counters(I)=&
-            TABLE%L_MAP%counters(I)+1
-        TABLE%L_MAP%int_kind( Itheta, Iphi)=INT(I, C_INT16_T)
-    CONTAINS
-
-        FUNCTION CHOOSE_QUADRATURE_ORDER(d, Q) RESULT(RES)
-            REAL(DP), INTENT(IN):: d
-            REAL(DP), INTENT(IN) :: Q(0:)
-            INTEGER:: RES
-            RES = MAXLOC(-DIM(d, Q), 1)-1
-        ENDFUNCTION
-    ENDSUBROUTINE
 
     SUBROUTINE SET_KIND_BY_DIST2(M, Itheta, Iphi, QS, TABLE)
         REAL(DP), INTENT(IN) :: M(2)
@@ -355,14 +327,6 @@ CONTAINS
         TABLE%L_MAP%counters(I)=&
             TABLE%L_MAP%counters(I)+1
         TABLE%L_MAP%int_kind(Itheta, Iphi)=INT(I, C_INT16_T)
-    CONTAINS
-
-        FUNCTION CHOOSE_QUADRATURE_ORDER(d, Q) RESULT(RES)
-            REAL(DP), INTENT(IN):: d
-            REAL(DP), INTENT(IN) :: Q(0:)
-            INTEGER:: RES
-            RES = MAXLOC(-DIM(d, Q), 1)-1
-        ENDFUNCTION
     ENDSUBROUTINE
 
     SUBROUTINE SET_MAX_CHUNK_SIZE(Nr, GRID, TABLE)
@@ -374,56 +338,8 @@ CONTAINS
         TABLE%L_MAP%max_chunk_size=MAX(mchunk, 1)
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION(GRID, TABLE, mpi, I_kind, chunk_start, cells, len_out, shifts )
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        INTEGER, INTENT(IN) :: I_kind
-        INTEGER, INTENT(IN) ::  chunk_start
-        INTEGER(C_INT64_T), INTENT(INOUT):: cells(:)
-        INTEGER, INTENT(OUT):: len_out
 
-        INTEGER, INTENT(OUT):: shifts(0: mpi%comm_size)
-        INTEGER(C_INT64_T)   :: cells_loc(chunk_start:chunk_start+&
-            TABLE%L_MAP%max_chunk_size-1)
-
-        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
-        INTEGER  ::  int_kind2
-        INTEGER:: counter_size
-        KK = 0
-
-        counter_size = TABLE%L_MAP%counters(I_kind)
-
-        IF (chunk_start <= counter_size) THEN 
-            ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                Itheta2=0
-                THETA_SOURCES: DO Itheta_s = 1, GRID%Ntheta
-                    DO Itheta_r = 1, GET_NTHETA_R_MAX(GRID, Itheta_s)
-                        Itheta2 = Itheta2+1
-                        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                            int_kind2 = INT(int_kind(Itheta2, Iphi))
-                            IF ( int_kind2 == I_kind  ) THEN
-                                KK = KK+1
-                                IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
-                                    KK = KK-1
-                                    EXIT THETA_SOURCES
-                                ELSEIF (KK >= chunk_start) THEN 
-                                    cells_loc(KK)=PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, &
-                                        & 0, int_kind2)
-                                ENDIF
-                            ENDIF  
-                        ENDDO
-                    ENDDO
-                ENDDO THETA_SOURCES
-            ENDASSOCIATE
-            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, &
-                & SIZE(cells_loc(:KK)), mpi, cells, len_out, shifts)
-        ELSE
-            CALL REDISTRIBUTE_TO_QUASI_UNIFORM(cells_loc, 0, mpi, cells, len_out,  shifts)
-        ENDIF
-    ENDSUBROUTINE  
-
-    SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION_2(TABLE, mpi, I_kind, chunk_start, &
+    SUBROUTINE PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi, I_kind, chunk_start, &
            chunk_end, shifts, cells, len_out, DEPLETED )
         TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -434,11 +350,17 @@ CONTAINS
 
         INTEGER(C_INT16_T), INTENT(INOUT):: cells(4,TABLE%L_MAP%max_chunk_size)
         INTEGER, INTENT(OUT):: len_out
-        LOGICAL, INTENT(OUT) :: DEPLETED
+        LOGICAL, INTENT(INOUT) :: DEPLETED
 
         INTEGER :: chunk_size
 
         ASSOCIATE(coords=>TABLE%L_MAP%coords, kind_shifts=>TABLE%L_MAP%kind_shifts)
+            IF (chunk_start <TABLE%L_MAP%kind_shifts_loc(I_kind)) THEN
+                chunk_end=chunk_start
+                len_out=1
+                cells(:,1)=coords(:, chunk_start)
+                RETURN
+            ENDIF
 
             chunk_size=MIN(TABLE%L_MAP%max_chunk_size, kind_shifts(I_kind+1)-chunk_start)
             IF (chunk_size > 0 ) THEN
@@ -456,154 +378,8 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE  
 
+
     SUBROUTINE REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-            &I_kind, chunk_start,  tensors_in, shifts, G1_out, G2_out, REQUESTS_SENDER, N_req  )
-        INTEGER, INTENT(IN):: Nr
-        INTEGER, INTENT(IN):: pack_shifts(A2A_TT:A2A_PR_T)
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        INTEGER, INTENT(IN):: I_kind
-        INTEGER, INTENT(INOUT):: chunk_start
-        COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
-        INTEGER, INTENT(IN):: shifts(0: mpi%comm_size)
-        COMPLEX(DP), INTENT(INOUT):: G1_out( 1:, &
-            GRID%Nphi_loc(1):, P_A2A_TT :  )
-
-        COMPLEX(DP), INTENT(INOUT):: G2_out(1:,&
-            1:, GRID%Nphi_loc(1) : , P_A2A_TP: )
-
-        INTEGER(MPI_CTL_KIND), INTENT(INOUT) :: REQUESTS_SENDER(mpi%comm_size)
-        INTEGER, INTENT(INOUT) :: N_req
-
-
-        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2
-        INTEGER  :: Ir_s, Ir_r
-        INTEGER ::  J_r, J_s, Jlin, L
-        INTEGER:: int_kind2
-        COMPLEX(DP):: tensors_out(SIZE(tensors_in, 1), &
-            & chunk_start: chunk_start+shifts(mpi%me+1)-shifts(mpi%me) - 1)
-        INTEGER:: counter_size
-        LOGICAL:: DEPLETED
-
-        IF (shifts(mpi%comm_size) <=0 ) THEN
-            chunk_start = -1
-            RETURN 
-        ENDIF
-        CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
-            & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
-
-        counter_size = TABLE%L_MAP%counters(I_kind)
-        KK = 0
-        IF (chunk_start <= counter_size) THEN 
-            ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                THETA_SOURCES: DO Itheta_s = 1, GRID%Ntheta
-                    DO Itheta_r = 1, Itheta_s
-                        Itheta2 = Itheta_r+(Itheta_s*(Itheta_s-1))/2 
-                        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                            int_kind2 = INT(int_kind(Itheta2, Iphi))
-                            IF (  int_kind2 == I_kind ) THEN
-                                KK = KK+1
-                                IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
-                                    KK = KK-1
-                                    EXIT THETA_SOURCES
-                                ELSEIF (KK >= chunk_start) THEN
-                                    DO Ir_s = 1, Nr
-                                        DO Ir_r = 1, Ir_s
-
-                                            L = Ir_r+(Ir_s*(Ir_s-1))/2
-
-                                            J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
-                                            J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
-
-                                            Jlin = J_r+(J_s*(J_s-1))/2
-
-                                            G1_out(Jlin, Iphi, P_A2A_TT)=tensors_out(L+pack_shifts(A2A_TT), KK)
-                                            G1_out(Jlin, Iphi, P_A2A_PP)=tensors_out(L+pack_shifts(A2A_PP), KK)
-                                            G1_out(Jlin, Iphi, P_A2A_RR)=tensors_out(L+pack_shifts(A2A_RR), KK)
-
-
-                                            J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
-                                            J_r = Itheta_r+GRID%Ntheta*(Ir_s-1)
-
-                                            IF (J_r <= J_s) THEN
-                                                Jlin = J_r+(J_s*(J_s-1))/2
-
-                                                G1_out(Jlin, Iphi, P_A2A_TT)=tensors_out(L+pack_shifts(A2A_TT), KK)
-                                                G1_out(Jlin, Iphi, P_A2A_PP)=tensors_out(L+pack_shifts(A2A_PP), KK)
-                                                G1_out(Jlin, Iphi, P_A2A_RR)=tensors_out(L+pack_shifts(A2A_RR), KK)
-                                            ENDIF
-
-
-                                            J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
-                                            J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
-
-                                            IF (J_r <= J_s) THEN
-                                                Jlin = J_r+(J_s*(J_s-1))/2
-
-                                                G1_out(Jlin, Iphi, P_A2A_TT)=tensors_out(L+pack_shifts(A2A_TT), KK)
-                                                G1_out(Jlin, Iphi, P_A2A_PP)=tensors_out(L+pack_shifts(A2A_PP), KK)
-                                                G1_out(Jlin, Iphi, P_A2A_RR)=tensors_out(L+pack_shifts(A2A_RR), KK)
-                                            ENDIF
-
-
-                                        ENDDO
-
-                                        DO Ir_r = 1, Ir_s
-
-                                            L = Ir_r+(Ir_s*(Ir_s-1))/2
-
-                                            J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
-                                            J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
-
-                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP), KK)
-
-                                            J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
-                                            J_r = Itheta_r+GRID%Ntheta*(Ir_s-1)
-
-                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP), KK)
-
-                                            J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
-                                            J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
-
-                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP_T), KK)
-
-                                            J_s = Itheta_r+GRID%Ntheta*(Ir_r-1)
-                                            J_r = Itheta_s+GRID%Ntheta*(Ir_s-1)
-
-                                            G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_out(L+pack_shifts(A2A_TP_T), KK)
-
-                                        ENDDO
-
-                                        DO Ir_r = 1, Nr
-
-                                            J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
-                                            J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
-
-                                            L = Ir_r+Nr*(Ir_s-1)
-                                            G2_out(J_s, J_r, Iphi, P_A2A_TR)=tensors_out(L+pack_shifts(A2A_TR), KK)
-                                            G2_out(J_s, J_r, Iphi, P_A2A_PR)=tensors_out(L+pack_shifts(A2A_PR), KK)
-                                            J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
-                                            J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
-                                            G2_out(J_s, J_r, Iphi, P_A2A_TR)=tensors_out(L+pack_shifts(A2A_TR_T), KK)
-                                            G2_out(J_s, J_r, Iphi, P_A2A_PR)=tensors_out(L+pack_shifts(A2A_PR_T), KK)
-
-                                        ENDDO
-                                    ENDDO
-                                ENDIF 
-                            ENDIF 
-                        ENDDO
-                    ENDDO
-                ENDDO THETA_SOURCES
-            ENDASSOCIATE
-            chunk_start = KK+1
-        ENDIF
-        DEPLETED = chunk_start > counter_size
-        CALL GET_AND(DEPLETED, mpi%comm)
-        IF (DEPLETED) chunk_start = -1
-    ENDSUBROUTINE    
-
-    SUBROUTINE REPACK_OUTPUT_OF_DOUBLE_INTEGRATION_2(Nr, pack_shifts, GRID, TABLE, mpi, &
             &I_kind,  tensors_in, shifts, chunk_start, chunk_end, G1_out, G2_out, REQUESTS_SENDER, N_req  )
         INTEGER, INTENT(IN):: Nr
         INTEGER, INTENT(IN):: pack_shifts(A2A_TT:A2A_PR_T)
@@ -634,8 +410,12 @@ CONTAINS
 
         INTEGER:: I_chunk, J_kind
 
-        CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
-            & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
+        IF (chunk_start <TABLE%L_MAP%kind_shifts_loc(I_kind)) THEN
+            tensors_out=tensors_in(:,1:1)
+        ELSE
+            CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
+                & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
+        ENDIF
         
         DO I_chunk=chunk_start, chunk_end
 
@@ -735,89 +515,16 @@ CONTAINS
 
     ENDSUBROUTINE    
 
+
     SUBROUTINE REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, &
-            &I_kind, chunk_start,  tensors_in, shifts, Nr, G_E_out, G_H_out )
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
-        TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        INTEGER, INTENT(IN):: I_kind
-        INTEGER, INTENT(INOUT):: chunk_start
-        COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
-        INTEGER, INTENT(IN):: shifts(0: mpi%comm_size)
-        INTEGER, INTENT(IN) :: Nr
-        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:Nr, 1: GRID%Ntheta2, &
-            GRID%Nphi_loc(1):GRID%Nphi_loc(2), S2O_E_TT:S2O_E_RR)
-
-        COMPLEX(DP), INTENT(INOUT):: G_H_out(1:Nr, 1:GRID%Ntheta2,&
-            GRID%Nphi_loc(1) : GRID%Nphi_loc(2), S2O_H_TT: S2O_H_RP)
-
-        INTEGER:: Iphi, Itheta_s, Itheta_r, KK, Itheta2, Itheta_t
-        INTEGER  :: Ir_s,  Jcmp
-        INTEGER:: int_kind2
-        COMPLEX(DP):: tensors_out(SIZE(tensors_in, 1), &
-            & chunk_start: chunk_start+shifts(mpi%me+1)-shifts(mpi%me) - 1)
-        INTEGER:: counter_size
-        LOGICAL:: DEPLETED
-        INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(mpi%comm_size)
-        INTEGER :: N_req
-
-        IF (shifts(mpi%comm_size) <=0 ) THEN
-            chunk_start = -1
-            RETURN 
-        ENDIF
-        CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
-            & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
-
-        counter_size = TABLE%L_MAP%counters(I_kind)
-        KK = 0
-        IF (chunk_start <= counter_size) THEN 
-            ASSOCIATE(int_kind=>TABLE%L_MAP%int_kind)
-                THETA_SOURCES: DO Itheta_s = 1, GRID%Ntheta
-                    DO Itheta_r = 1, GRID%Ntheta_obs
-
-                        Itheta2 = Itheta_r+GRID%Ntheta_obs*(Itheta_s-1)
-                        Itheta_t= Itheta_s+GRID%Ntheta*(Itheta_r-1)
-                        DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
-                            int_kind2 = INT(int_kind(Itheta2, Iphi))
-                            IF (  int_kind2 == I_kind  ) THEN
-                                KK = KK+1
-                                IF (KK == chunk_start+TABLE%L_MAP%max_chunk_size) THEN
-                                    KK = KK-1
-                                    EXIT THETA_SOURCES
-                                ELSEIF (KK >= chunk_start) THEN
-                                    DO Jcmp=S2O_E_TT, S2O_E_RR
-                                        DO Ir_s=1, Nr
-                                            G_E_out(Ir_s, Itheta_t, Iphi, Jcmp )=tensors_out(Ir_s+Nr*(Jcmp-1), KK)
-                                        ENDDO
-                                    ENDDO
-                                    DO Jcmp=S2O_H_TT, S2O_H_RP
-                                        DO Ir_s=1, Nr
-                                            G_H_out(Ir_s, Itheta_t, Iphi, Jcmp )=tensors_out(Ir_s+Nr*(S2O_E_RR+Jcmp-1), KK)
-                                        ENDDO
-                                    ENDDO
-                                ENDIF 
-                            ENDIF 
-                        ENDDO
-                    ENDDO
-                ENDDO THETA_SOURCES
-            ENDASSOCIATE
-            chunk_start = KK+1
-        ENDIF
-        DEPLETED = chunk_start > counter_size
-        CALL GET_AND(DEPLETED, mpi%comm)
-        IF (DEPLETED) chunk_start = -1
-        CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
-    ENDSUBROUTINE    
-
-    SUBROUTINE REPACK_OUTPUT_OF_SINGLE_INTEGRATION_2(GRID, TABLE, mpi, &
-            &   tensors_in, shifts, Nr, N_obs_loc, chunk_start, chunk_end, G_E_out, G_H_out,&
+            &I_kind,   tensors_in, shifts, Nr, N_obs_loc, chunk_start, chunk_end, G_E_out, G_H_out,&
             REQUESTS_SENDER, N_req)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER, INTENT(INOUT):: chunk_start, chunk_end
         COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
-        INTEGER, INTENT(IN):: shifts(0: mpi%comm_size)
+        INTEGER, INTENT(IN)::I_kind, shifts(0: mpi%comm_size)
 
         INTEGER, INTENT(IN) :: Nr, N_obs_loc(2)
 
@@ -836,8 +543,12 @@ CONTAINS
             & chunk_start: chunk_end)
         INTEGER:: I, J_kind
 
-        CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
-            & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
+        IF (chunk_start <TABLE%L_MAP%kind_shifts_loc(I_kind)) THEN
+            tensors_out=tensors_in(:,1:1)
+        ELSE
+            CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
+                & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
+        ENDIF
 
         DO I=chunk_start, chunk_end
             CALL UNPACK_GRID_COORDS_2(TABLE%L_MAP%coords(:, I),  Iphi, Itheta_s,&

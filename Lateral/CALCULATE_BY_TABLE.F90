@@ -20,7 +20,6 @@ MODULE  CALCULATE_BY_TABLE
 
     INTERFACE INTEGRATE_ALONG_THETA_THETA_FUNCTION
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2
-        MODULE PROCEDURE  INTEGRATE_ALONG_THETA_THETA_BY_SPLINE
     ENDINTERFACE
 
 
@@ -1257,85 +1256,6 @@ CONTAINS
             res_r_symm(:, 1)=res_r_symm(:, 1)-FT(IE_LP)%CORR_MULT(1, :)*tmp
 
         ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_BY_SPLINE(GR_TABLE, phi_s,phi_r, theta_s,&
-            theta_r, Ktheta, WN_theta, Q_delta_sin21, I_src, I_recv, res_r_symm) 
-        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
-        REAL(DP), INTENT(IN) :: Q_delta_sin21(:, :)
-        REAL(DP),INTENT(IN)::phi_s(2), phi_r(2), theta_s(2), theta_r(2)
-        INTEGER,INTENT(IN)::Ktheta
-        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
-        INTEGER,INTENT(IN):: I_src, I_recv
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(GR_TABLE%TF(IE_LP)%Nrr, 2)
-        REAL(DP) :: Theta(Ktheta), W(Ktheta)
-        COMPLEX(DP)::F(GR_TABLE%TF(IE_LP)%Nrr, 2, 2, IE_LP:IE_LT)
-        COMPLEX(DP)::F0(GR_TABLE%TF(IE_LP)%Nrr)
-        INTEGER :: Ip1, Ip2, It, I, J
-        REAL(DP)::  ALPHA(2,2), c, t1, t2, t3
-        REAL(DP)::  ALPHA2(2,2)
-        !CALL START_TIMER(TA(1))
-        res_r_symm=C_ZERO
-
-        DO Ip2=1,2
-            DO Ip1=1,2
-                ALPHA2(Ip1,Ip2)=SIN (((phi_s(Ip2)-phi_r(Ip1))))**2
-                ALPHA(Ip1,Ip2)=SIN (ABS((phi_s(Ip2)-phi_r(Ip1)))/R_TWO)
-            ENDDO
-        ENDDO
-
-        CALL GET_GAUSS_WEIGHTS_NODES(theta_r(1), theta_r(2), Theta, W)
-        IF ( I_src == I_recv) THEN  
-            DO It=1, Ktheta
-                DO Ip2=1,2
-                    DO Ip1=1,2
-                        c=SIN(Theta(It))**2*ALPHA2(Ip1,Ip2)
-                        c=c/(R_ONE+SQRT(R_ONE-c))
-                        t1=SQRT((SIN((theta_s(1)-Theta(It))/R_TWO)**2+SIN(theta_s(1))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
-                        t2=SIN(Theta(It))*ALPHA(Ip1, Ip2)
-                        t3=SQRT((SIN((theta_s(2)-Theta(It))/R_TWO)**2+SIN(theta_s(2))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
-
-                        DO J=IE_LP, IE_LT
-                            F(:,Ip2, Ip1, J)=INTEGRATE_SPLINE_WRT_ANGLE(c, t1, t2,  GR_TABLE, J, CALC_FUNC)
-                            F(:,Ip2, Ip1, J)=INTEGRATE_SPLINE_WRT_ANGLE(c, t2, t3,  GR_TABLE, J, CALC_FUNC)+&
-                                F(:,Ip2, Ip1, J)
-                        ENDDO
-
-                    ENDDO
-                ENDDO
-                DO J=IE_LP, IE_LT
-                    F0=F(:, 1, 1, J)+F(:, 2, 2, J)-F(:, 1, 2, J)-F(:, 2, 1, J)
-                    DO I=1, GR_TABLE%TF(J)%Nrr
-                        res_r_symm(I,J)=res_r_symm(I,J)+ F0(I)*W(It)
-                    ENDDO
-                ENDDO
-            ENDDO
-        ELSE
-            DO It=1, Ktheta
-                DO Ip1=1,2
-                    DO Ip2=1,2
-                        c=SIN(Theta(It))**2*ALPHA2(Ip1,Ip2)
-                        c=c/(R_ONE+SQRT(R_ONE-c))
-                        t1=SQRT((SIN((theta_s(1)-Theta(It))/R_TWO)**2+SIN(theta_s(1))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
-                        t3=SQRT((SIN((theta_s(2)-Theta(It))/R_TWO)**2+SIN(theta_s(2))*SIN(Theta(It))*ALPHA(Ip1, Ip2)**2))
-
-                        DO J=IE_LP, IE_LT
-                            F(:,Ip2, Ip1, J)=INTEGRATE_SPLINE_WRT_ANGLE(c, t1, t3,  GR_TABLE, J, CALC_FUNC)
-                        ENDDO
-
-
-                    ENDDO
-                ENDDO
-                DO J=IE_LP, IE_LT
-                    F0=F(:, 1, 1, J)+F(:, 2, 2, J)-F(:, 1, 2, J)-F(:, 2, 1, J)
-                    DO I=1, GR_TABLE%TF(J)%Nrr
-                        res_r_symm(I,J)=res_r_symm(I,J)+ F0(I)*W(It)
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDIF
-        !CALL STOP_TIMER(TA(1))
-!        PRINT*, "##", I_src, I_recv, phi_s(1), res_r_symm(1, IE_LP)
     ENDSUBROUTINE
 
 

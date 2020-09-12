@@ -153,7 +153,6 @@ CONTAINS
                 J_theta(2)=N_loc_max
 
                 DO WHILE(J_theta(1)<N_theta_obs)
-                        PRINT*, J_theta
                     CALL PRINTF_LOG("CALCULATE A2O FOR THETAS IN:", run_data%recvs%thetas(J_theta))
 
                     CALL CALCULATE_S2O_PART(run_data, I, S2O_OP, J_theta)

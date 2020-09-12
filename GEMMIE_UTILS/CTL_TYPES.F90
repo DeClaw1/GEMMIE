@@ -25,6 +25,7 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: Ng_IE_theta
         INTEGER :: Ng_RC_theta
 
+        INTEGER :: STEP_POW=64
         LOGICAL :: use_opt_cond=.FALSE.
         LOGICAL :: use_only_lat=.FALSE.
     ENDTYPE

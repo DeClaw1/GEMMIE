@@ -29,7 +29,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(MPI_STATE_TYPE)::mpi
         ! For computations 
         INTEGER :: Nterms = -1 !Number of terms in series
-        INTEGER :: Nterms_loc(2)=-1 
+!        INTEGER :: Nterms_loc(2)=-1 
         INTEGER :: TN_rr  = -1 !packed size along R in balancing during integration
         INTEGER :: TENSOR_TYPE=IE_KERNEL
         TYPE(RADIAL_OPERATOR_TYPE) :: rad_op
@@ -171,7 +171,6 @@ CONTAINS
         ENDIF
         Nr=Domain%Nr 
 
-        IE_OP%Nterms_loc=GET_SUB_ARRAY_INDEXES(IE_OP%Nterms, IE_OP%mpi)
 
         SELECT CASE(Domain%PHI_TYPE)
         CASE (PHI_GLOBE) 
@@ -237,13 +236,14 @@ CONTAINS
 
 
 
-    SUBROUTINE PREPARE_TABLES_FOR_GREENS_SCALARS(IE_OP)
+    SUBROUTINE PREPARE_TABLES_FOR_GREENS_SCALARS(g_pow, IE_OP)
+        INTEGER, INTENT(IN) :: g_pow
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         REAL(DP) :: s
         ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
             s=MINVAL(R_ONE-IE_OP%Domain%r(0:Nr-1)/Domain%r(1:Nr))
-            IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s, IE_OP%Nterms,&
-               IE_OP%Ng_theta, IE_OP%Ng_phi, IE_OP%mpi)
+            IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s,&
+               IE_OP%Ng_theta, IE_OP%Ng_phi, g_pow,  IE_OP%mpi)
 
             IE_OP%GR_TABLE%TENSOR_TYPE=IE_OP%TENSOR_TYPE
             CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
@@ -339,15 +339,23 @@ CONTAINS
         USE MODIFIED_FUNCTIONS_MODULE
         TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
         INTEGER :: counters(SIZE(IE_OP%GR_TABLE%Q_SWITCHES))
+        INTEGER :: min_chunk(SIZE(IE_OP%GR_TABLE%Q_SWITCHES))
+        INTEGER :: max_chunk(SIZE(IE_OP%GR_TABLE%Q_SWITCHES))
         REAL(DP) :: angles(SIZE(IE_OP%GR_TABLE%Q_SWITCHES))
         counters=IE_OP%GR_TABLE%TABLE%L_MAP%counters
+        min_chunk=IE_OP%GR_TABLE%TABLE%L_MAP%counters
+        max_chunk=min_chunk
         CALL GET_ARRAY_SUM(counters, IE_OP%mpi%comm)
+        CALL GET_MIN(min_chunk, IE_OP%mpi%comm)
+        CALL GET_MAX(max_chunk, IE_OP%mpi%comm)
         CALL PRINTF_LOG("Number of gauss nodes: ", IE_OP%GR_TABLE%Q_NNodes)
         angles=R_TWO*ASIN(IE_OP%GR_TABLE%Q_SWITCHES)
         angles(2:)=RAD2DEG(angles(SIZE(angles):2:-1))
         angles(1)=R_ZERO
         CALL PRINTF_LOG("Change at distance   : ", angles)
         CALL PRINTF_LOG("Number of integrals  : ", counters)
+        CALL PRINTF_LOG("Min number of integrals  : ", min_chunk)
+        CALL PRINTF_LOG("Max number of integrals  : ", max_chunk)
     ENDSUBROUTINE
 
 
@@ -451,9 +459,6 @@ CONTAINS
     SUBROUTINE DEALLOCATE_SCALARS_IE_OP(OP)
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: OP
         IF (ALLOCATED(OP%GR_TABLE%TF))   DEALLOCATE(OP%GR_TABLE%TF)
-        IF (ALLOCATED(OP%GR_TABLE%grad_log))   DEALLOCATE(OP%GR_TABLE%grad_log)
-        !IF (ALLOCATED(OP%GR_TABLE%TABLE%MAPPER))  &
-        !        DEALLOCATE(OP%GR_TABLE%TABLE%MAPPER)
         IF (ALLOCATED(OP%GR_TABLE%TABLE%Y))  &
                 DEALLOCATE(OP%GR_TABLE%TABLE%Y)
 

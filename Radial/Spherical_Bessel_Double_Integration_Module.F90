@@ -12,43 +12,73 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE LAYERED_MEDIA_MODULE
+    USE TIMER_MODULE
     IMPLICIT NONE
 
 
     PRIVATE
 
-
     PUBLIC :: DOUBLE_INTEGRATE_RADIAL
 CONTAINS
 
-   PURE SUBROUTINE DOUBLE_INTEGRATE_RADIAL(bkg, rad_op, N, SERIES) 
+   SUBROUTINE DOUBLE_INTEGRATE_RADIAL(bkg, rad_op, mpi, SERIES) 
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
-        INTEGER, INTENT(IN):: N(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
         COMPLEX(DP), DIMENSION (3, SIZE(rad_op%Layers)) :: Src_proxy_top, Src_proxy_bot
         COMPLEX(DP) :: cont_up(FUNC_1:DER_1), cont_down(FUNC_1:DER_1), cont(2)
-        COMPLEX(DP)::  C_MAIN(4, 3, N(1) : N(2), SIZE(rad_op%Layers))
-        COMPLEX(DP)::  C_RR(4, N(1):N(2), SIZE(rad_op%Layers))
+        COMPLEX(DP)::  C_MAIN(4, 3, 1 : SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers))
+        COMPLEX(DP)::  C_RR(4, 1: SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers))
         COMPLEX(DP) ::  TMP(IE_LP:IE_RR)
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
-        INTEGER:: I, Ir, Is, Ir1, Ir2 
+        INTEGER :: N(2), N_1(2,SIZE(rad_op%Layers)), N_2(2,SIZE(rad_op%Layers)) 
+        INTEGER:: I, Ir, Is, Ir1, Ir2, Nterms, K 
+
+        Nterms=SERIES(IE_LP)%Nterms
+        N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+
+        DO I=IE_LP, IE_RR2
+            SERIES(I)%S=C_ZERO
+        ENDDO
 
         DO Is=1, rad_op%Nr
+            C_MAIN(:, :, :, Is)=C_ZERO
+            C_RR(:, :, Is)=C_ZERO
             ASSOCIATE(z=>rad_op%Layers(Is)%Spherical_Layer%z2,&
                     &s=>rad_op%Layers(Is)%Spherical_Layer%s,&
                     &r=>rad_op%Layers(Is)%Spherical_Layer%r2)
 
-                C_MAIN(:,:,:,Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-                C_RR(:,:,Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N)
+                K=MAX_HERMIT_N_SINGULARITY(s)
+
+                N_1(:, Is)=GET_SUB_ARRAY_INDEXES(K, mpi)
+                N_2(:, Is)=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
+
+                C_MAIN(:, :, N_1(1,Is): N_1(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_1(:, Is))
+                C_RR(:, N_1(1,Is): N_1(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_1(:, Is))
+
+                C_MAIN(:, :, N_2(1,Is): N_2(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_2(:, Is))
+                C_RR(:, N_2(1,Is): N_2(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_2(:, Is))
             ENDASSOCIATE
         ENDDO
+
+        CALL GET_ARRAY_SUM(C_MAIN, mpi)
+        CALL GET_ARRAY_SUM(C_RR, mpi)
 
         DO Is=1, rad_op%Nr
             Ir1=Is+(Is*(Is-1))/2
             Ir2=Is+rad_op%Nr*(Is-1)
+
             CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
-                N, Ir1, Ir2, C_MAIN(:,:,:,Is), C_RR(:,:,Is), SERIES)
+                N_1(:, Is), Ir1, Ir2, C_MAIN(:,:,N_1(1,Is):N_1(2,Is),Is),&
+                C_RR(:,N_1(1,Is):N_1(2,Is),Is), SERIES)
+            CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_1(:, Is))
+
+            CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
+                N_2(:, Is), Ir1, Ir2, C_MAIN(:,:,N_2(1,Is):N_2(2,Is),Is),&
+                C_RR(:,N_2(1,Is):N_2(2,Is),Is), SERIES)
+
+            CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_2(:, Is))
         ENDDO
 
         IF (rad_op%Nr>1) THEN
@@ -137,53 +167,53 @@ CONTAINS
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
             ENDDO
         ENDIF
-        CALL CREATE_SERIES_FOR_IE_RR2(SERIES, N)
+        DO I=IE_LP, IE_RR2
+            CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
+        ENDDO
     ENDSUBROUTINE
 
-   PURE SUBROUTINE CREATE_SERIES_FOR_IE_RR2(SERIES, N_loc)
+    PURE SUBROUTINE CREATE_SERIES_FOR_IE_RR2(SERIES, J,  N_loc)
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
-        INTEGER, INTENT(IN) :: N_loc(2)
-        INTEGER :: I, J, K
+        INTEGER, INTENT(IN) :: J, N_loc(2)
+        INTEGER :: I,  K
         REAL(DP), DIMENSION(SIZE(SERIES(IE_RR)%A_CORR(1)%alpha)) ::  alpha_1, alpha_n1
         COMPLEX(DP) :: a(ASYMP_TYPE_0:ASYMP_TYPE_3)
         ASSOCIATE(GRR=>SERIES(IE_RR), GRR2=>SERIES(IE_RR2))
-            DO J=1, GRR%Nrr
-                alpha_1=R_ONE-GRR%A_CORR(J)%alpha
-                alpha_n1=EXP_Z(LOG_SHIFTED(-GRR%A_CORR(J)%alpha)*N_loc(1))
+            alpha_1=R_ONE-GRR%A_CORR(J)%alpha
+            alpha_n1=EXP_Z(LOG_SHIFTED(-GRR%A_CORR(J)%alpha)*N_loc(1))
 
-                DO I=N_loc(1), N_loc(2)
-                    
-                    DO K=ASYMP_TYPE_0, ASYMP_TYPE_3
-                        a(K)=SUM(MULT_OR_ZERO(alpha_n1, GRR%A_CORR(J)%TERMS(:, K)))
-                    ENDDO
-                    
-                    GRR2%S(I,J)= (GRR%S(I,J)+ADDITIONAL_TERM_FOR_GRR2(a, I))/(I+R_ONE)/I
+            DO I=N_loc(1), N_loc(2)
 
-                    alpha_n1=MULT_OR_ZERO(alpha_1, alpha_n1)
+                DO K=ASYMP_TYPE_0, ASYMP_TYPE_3
+                    a(K)=SUM(MULT_OR_ZERO(alpha_n1, GRR%A_CORR(J)%TERMS(:, K)))
                 ENDDO
-                GRR2%A_CORR(J)=GRR%A_CORR(J)
 
-                GRR2%A_CORR(J)%ASYMP_TYPE=MIN(GRR%A_CORR(J)%ASYMP_TYPE+2, ASYMP_NO_ASYMP)
-                GRR2%A_CORR(J)%TERMS=C_ZERO
-                GRR2%A_CORR(J)%A=C_ZERO
+                GRR2%S(I,J)= (GRR%S(I,J)+ADDITIONAL_TERM_FOR_GRR2(a, I))/(I+R_ONE)/I
 
-
-                GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_2)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
-                GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_3)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
-                   R_TWO* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
-
-                GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_4)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_2)+&
-                   4.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
-                   6.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0)
-
-                IF (GRR2%A_CORR(J)%alpha(0)<ACCURACY) &
-                    GRR2%A_CORR(J)%A(1)=GRR2%A_CORR(J)%TERMS(0, ASYMP_TYPE_2)
-
-                GRR2%A_CORR(J)%A(2)=GRR%A_CORR(J)%A0
+                alpha_n1=MULT_OR_ZERO(alpha_1, alpha_n1)
             ENDDO
+            GRR2%A_CORR(J)=GRR%A_CORR(J)
+
+            GRR2%A_CORR(J)%ASYMP_TYPE=MIN(GRR%A_CORR(J)%ASYMP_TYPE+2, ASYMP_NO_ASYMP)
+            GRR2%A_CORR(J)%TERMS=C_ZERO
+            GRR2%A_CORR(J)%A=C_ZERO
+
+
+            GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_2)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
+            GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_3)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
+                R_TWO* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
+
+            GRR2%A_CORR(J)%TERMS(:, ASYMP_TYPE_4)=GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_2)+&
+                4.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
+                6.0_DP* GRR%A_CORR(J)%TERMS(:,ASYMP_TYPE_0)
+
+            IF (GRR2%A_CORR(J)%alpha(0)<ACCURACY) &
+                GRR2%A_CORR(J)%A(1)=GRR2%A_CORR(J)%TERMS(0, ASYMP_TYPE_2)
+
+            GRR2%A_CORR(J)%A(2)=GRR%A_CORR(J)%A0
         ENDASSOCIATE
     ENDSUBROUTINE
-    
+
     PURE FUNCTION ADDITIONAL_TERM_FOR_GRR2(a,I) RESULT(RES)
         INTEGER, INTENT(IN) :: I
         COMPLEX(DP), INTENT(IN) ::a(0:3)
@@ -195,7 +225,7 @@ CONTAINS
     ENDFUNCTION
 
 
-   PURE SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir1, Ir2, C_MAIN, C_RR, SERIES) 
+   SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir1, Ir2, C_MAIN, C_RR, SERIES) 
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN):: N(2), Ir1, Ir2
@@ -214,7 +244,7 @@ CONTAINS
             INT_MATCH=C_ZERO
 #endif
 #ifndef UNIFORM_SPACE
-            INT_SMOOTH=INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N, C_MAIN, C_RR)
+            INT_SMOOTH=INTEGRATE_MATCH_SMOOTH_PART(Layer, N, C_MAIN, C_RR)
 #else
             INT_SMOOTH=C_ZERO
 #endif
@@ -239,7 +269,7 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-   PURE FUNCTION INTEGRATE_MATCH_SINGULAR_PART(Layer, N) RESULT(RES)
+   FUNCTION INTEGRATE_MATCH_SINGULAR_PART(Layer, N) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N(2)
         COMPLEX(DP)::RES(N(1):N(2), IE_LP : IE_RR)
@@ -253,7 +283,6 @@ CONTAINS
                 &)
 
             K=MAX_HERMIT_N_SINGULARITY(s)
-            
             RES=C_ZERO
             K1=MIN(K, N(2))
             K2=MAX(K+1,N(1))
@@ -270,7 +299,6 @@ CONTAINS
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
             !$OMP ENDDO
-
             !$OMP DO SCHEDULE(GUIDED)
             DO I=K2, N(2)
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
@@ -279,7 +307,6 @@ CONTAINS
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
             !$OMP ENDDO
-
 
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N(1), N(2)
@@ -293,9 +320,8 @@ CONTAINS
         ENDASSOCIATE
     ENDFUNCTION
 
-   PURE FUNCTION INTEGRATE_MATCH_SMOOTH_PART(bkg, Layer, N,C_MAIN, C_RR) RESULT( RES) 
+   PURE FUNCTION INTEGRATE_MATCH_SMOOTH_PART( Layer, N,C_MAIN, C_RR) RESULT( RES) 
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
-        TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN)::N(2)
         COMPLEX(DP), INTENT(IN)::  C_MAIN(4, 3, N(1) : N(2)), C_RR(4, N(1):N(2))
         COMPLEX(DP)::RES(N(1):N(2), 4)
@@ -430,68 +456,6 @@ CONTAINS
                 L_1_s(IE_RR), L_2_s(IE_RR), IE_RR_SRC, IE_RR_RECV_MATCH)
 
             RES(IE_RR)=-RES(IE_RR)*K_bkg(modes(IE_RR))/sigma*r3
-
-        ENDASSOCIATE
-
-
-
-
-    ENDFUNCTION
-   PURE FUNCTION INTEGRATE_MATCH_SMOOTH_PART_IE_RR_0(Layer) RESULT(RES)
-        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
-        COMPLEX(DP)::RES
-
-        COMPLEX(DP) :: A(4, 4)
-        COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
-        COMPLEX(DP)::W, K_bkg(2), W0
-        INTEGER, PARAMETER :: modes(4)=[2,1,2,2]
-        INTEGER, PARAMETER :: L_1_s(4)=[0,1,0,0]
-        INTEGER, PARAMETER :: L_2_s(4)=[0,1,0,0]
-        REAL(DP)::r3
-        ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
-                r=>Layer%Spherical_Layer%r2,&
-                s=>Layer%Spherical_Layer%s,&
-                Rj1=>Layer%Spherical_Layer%Rj1(0),&
-                Rj2=>Layer%Spherical_Layer%Rj2(0),&
-                Rh1=>Layer%Spherical_Layer%Rh1(0),&
-                Rh2=>Layer%Spherical_Layer%Rh2(0),&
-                z1=>Layer%Spherical_Layer%z1,&
-                kappa_j=>Layer%kappa_j(0),&
-                kappa_h=>Layer%kappa_h(0),&
-                k2=>Layer%Spherical_Layer%k2,&
-                iwm=>Layer%Spherical_Layer%iwm,&
-                sigma=>Layer%Spherical_Layer%c_sigma,&
-                a_bkg=>Layer%a_bkg(:,0),&
-                b_bkg=>Layer%b_bkg(:,0)&
-                )
-
-            !W=kappa_j*kappa_h
-            W=Layer%Spherical_Layer%Kappa(0)
-            W0=W
-            CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
-            K_bkg=C_ONE-a_bkg*b_bkg*W0
-            K_bkg(1)=iwm/K_bkg(1)*C_IONE     !\eqref{t_mod}
-            K_bkg(2)=-C_IONE/K_bkg(2)        !\eqref{p_mod}  and \eqref{scalars_pol}
-            r3=r**3
-
-
-            Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, 0)
-            Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, 0)
-
-
-            Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, 0)
-            Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, 0)
-
-            HJ1=MULT_HJ_M(Rj1, Rh1, z1)
-            HJ2=MULT_HJ_M(Rj2, Rh2, z2)
-
-            A=C_ZERO
-            A(:,4:4) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z2, s, [0,0])
-            
-            RES=GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j, W,&
-                &a_bkg(modes(IE_RR)), b_bkg(modes(IE_RR)), s,&
-                L_1_s(IE_RR), L_2_s(IE_RR), IE_RR_SRC, IE_RR_RECV_MATCH)
-            RES=-RES*K_bkg(modes(IE_RR))/sigma*r3
 
         ENDASSOCIATE
 

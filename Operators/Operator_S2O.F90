@@ -111,7 +111,7 @@ CONTAINS
 
 #ifndef dump_series
 
-        CALL PREPARE_TABLES_FOR_GREENS_SCALARS(S2O_OP%IE_OP)
+        CALL PREPARE_TABLES_FOR_GREENS_SCALARS(run_data%cpt%STEP_POW, S2O_OP%IE_OP)
 
         S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs_max,&
             S2O_OP%IE_OP%FFT_calc%loc_calc%Nf, S2O_OP%IE_OP%mpi)
@@ -151,14 +151,12 @@ CONTAINS
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO Ir_s=1, L
                 CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s,&
-                    S2O_OP%L_obs, S2O_OP%IE_OP%Nterms_loc, SERIES)
-
+                    S2O_OP%L_obs, mpi, SERIES)
             ENDDO
 
-            CALL GATHER_SERIES(IE_OP)
             CALL LOGGER("SERIES WERE OBTAINED")
 #ifdef dump_series
-                CALL DUMP_SERIES_S2O_1(S2O_OP)
+                CALL DUMP_SERIES_S2O(S2O_OP)
 #endif
             
 
@@ -187,7 +185,6 @@ CONTAINS
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, S2O_OP )
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         REAL(DP), INTENT(IN) :: siga(:,:,:)
-        INTEGER :: Ir
 
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
         ASSOCIATE(Nr=>S2O_OP%IE_OP%Domain%Nr,&
@@ -215,19 +212,9 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_SERIES_S2O(mpi, SC_COEFFS)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT)  :: SC_COEFFS(1:,1:)
-        INTEGER :: I
 
-        DO I=1, N_S2O_SCALARS
-            CALL GATHER_ARRAY(SC_COEFFS(:,I), mpi)
-        ENDDO
-
-    ENDSUBROUTINE
-
-
-    SUBROUTINE DUMP_SERIES_S2O_1(S2O_OP) 
+#ifdef dump_series
+    SUBROUTINE DUMP_SERIES_S2O(S2O_OP) 
         TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
         CHARACTER(len=*), PARAMETER :: fnames(9)=[ &
             "RC_E_LP.dat",&
@@ -254,7 +241,10 @@ CONTAINS
         CALL FINALIZE_GEMMIE()
         STOP "DUMP SERIES"
     ENDSUBROUTINE
+#endif
 
+
+#ifdef dump_scalar
     SUBROUTINE DUMP_S2O_SCALARS(GR_TABLE, mpi)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -279,7 +269,7 @@ CONTAINS
             ENDDO
         ENDIF
     ENDSUBROUTINE
-
+#endif
 
     SUBROUTINE INTEGRATE_S2O_COMPONENTS_LATERALLY(run_data, I_source, S2O_OP, Theta_chunk)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -329,7 +319,6 @@ CONTAINS
             N_req=-1
 
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
-                CALL PRINTF_LOG("Kind=", I_kind)
                 IF (I_kind==1) THEN
                     Ng=S2O_OP%IE_OP%Ng_theta
                 ELSE
@@ -337,12 +326,15 @@ CONTAINS
                 ENDIF
 
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
-                CHUNKS_N: DO 
-                    CALL PREPARE_INPUT_FOR_INTEGRATION_2(TABLE, mpi,&
+
+                CHUNKS: DO 
+
+                    CALL PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi,&
                         I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, DEPLETED)
 
                     CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
-                    IF (DEPLETED) EXIT CHUNKS_N
+
+                    IF (DEPLETED) EXIT CHUNKS
 
                     DO KK=1, L_chunk
                         CALL UNPACK_GRID_COORDS_2(cells(:, KK),  Iphi, Itheta_s,&
@@ -355,13 +347,15 @@ CONTAINS
                             &Ng, I_kind)
 
                     ENDDO
-                    CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION_2(GRID, TABLE, mpi, &
+                    CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, I_kind,&
                         &  tensor_elems,  shifts, Nr, N_obs_loc,&
                         chunk_start, chunk_end,S2O_OP%G_E, S2O_OP%G_H, &
                         REQUESTS_SENDER, N_req)
 
-                ENDDO CHUNKS_N
+                ENDDO CHUNKS
+                CALL PRINTF_LOG("Kind done", I_kind)
             ENDDO
+
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
@@ -377,7 +371,7 @@ CONTAINS
         S2O_OP%Ntheta_obs_loc=N_theta_chunk
         S2O_OP%Ntheta_obs=N_theta_chunk(2)-N_theta_chunk(1)+1
         CALL FOCUS_DISTRIBUTED_MAPPER_S2O(S2O_OP%IE_OP%GRID_LAT,&
-            S2O_OP%IE_OP%GR_TABLE%TABLE, N_theta_chunk)
+            S2O_OP%IE_OP%GR_TABLE%TABLE, N_theta_chunk, S2O_OP%IE_OP%mpi)
         
         CALL SHOW_MAPPER_COUNTERS(S2O_OP%IE_OP)
     ENDSUBROUTINE

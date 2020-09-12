@@ -67,7 +67,7 @@ CONTAINS
             CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
         ELSE
             IF (NO_PRECOND) THEN 
-                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, E_in, currents, E_out)
+                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, currents, E_out)
             ELSE
                 CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
             ENDIF
@@ -266,10 +266,8 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, E_in, J_in, E_out)
+    SUBROUTINE CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, J_in, E_out)
         TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
-        COMPLEX(DP), INTENT(IN) :: E_in(A2A_OP%IE_OP%Domain%Nr,A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
-            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         COMPLEX(DP), INTENT(IN) :: J_in(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT):: E_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &

@@ -189,8 +189,31 @@ CONTAINS
         C=RES(:,4)
     ENDFUNCTION
 
+    SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_s, L_obs,  mpi, SERIES)
+        TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_s, L_obs 
+        TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
+        INTEGER :: I, N(2),K
+        DO I=RC_E_LP, RC_H_RL
+            SERIES(I)%S=C_ZERO
+        ENDDO
 
-    SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_s, L_obs,  N, SERIES)
+        K=MAX_HERMIT_N_SMOOTH(rad_op%Layers(I_s)%Spherical_Layer%s)
+
+        N=GET_SUB_ARRAY_INDEXES(K, mpi)
+        CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
+
+        N=GET_SUB_ARRAY_INDEXES(SERIES(RC_E_LP)%Nterms-K, mpi)+K
+        CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
+
+        DO I=RC_E_LP, RC_H_RL
+            CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
+        ENDDO
+        
+    ENDSUBROUTINE
+    SUBROUTINE INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, N(2)

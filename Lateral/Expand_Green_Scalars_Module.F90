@@ -38,10 +38,12 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
         MODULE PROCEDURE GET_LEG_COEFFS_FOR_ASYMPTOTICS_NUM_VEC_S
     ENDINTERFACE
 
+#ifdef use_fix_coeffs
     INTERFACE FIX_FUNC_COEFFS_BY_DER_COEFFS
         MODULE PROCEDURE FIX_FUNC_COEFFS_BY_DER_COEFFS_CMPLX2
         MODULE PROCEDURE FIX_FUNC_COEFFS_BY_DER_COEFFS_REAL2
     ENDINTERFACE
+#endif
 
     PUBLIC :: PROCESS_LEG_POLS_TYPE2
     PUBLIC :: GET_MATRIX_FOR_LOCAL_POLYNOMIAL
@@ -62,7 +64,9 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC ::GET_LEG_COEFFS_FOR_ASYMPTOTICS
 
     PUBLIC :: GET_TRANSFORMATION_COEFFS
+#ifdef use_fix_coeffs
     PUBLIC :: FIX_FUNC_COEFFS_BY_DER_COEFFS
+#endif
 
     PUBLIC :: GET_COEFFS_FOR_ANTID_WRT_SIN
     PUBLIC :: GET_INTEGRAL_WRT_SIN_OVER_INTERVAL
@@ -217,39 +221,6 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE GET_MATRIX_FOR_LOCAL_POLYNOMIAL2(II, K, Y0, v1, v2, A)
-        INTEGER, INTENT(IN) :: II(2), K
-        REAL(DP), INTENT(IN) :: Y0(0:)
-        REAL(DP), INTENT(IN) :: v1, v2
-        REAL(DP), INTENT(INOUT) :: A(0:,0:)
-        REAL(DP) :: u1, u2, z1, z2, w1, w2, l2, lw2
-        REAL(DP) :: Al(0:SIZE(A,1)-1,0:MINVAL(SHAPE(A))-1)
-        REAL(DP) :: As(0:SIZE(A,2)-1,0:MINVAL(SHAPE(A))-1)
-        INTEGER :: Jn, Js
-        u1=Y0(II(1))
-        u2=Y0(II(2)+1)
-
-        l2=(u2-u1)/R_TWO
-
-
-        w1=(v1-u1)/l2
-        w2=(v2-u1)/l2
-
-        z1=Y0(K)
-        z2=Y0(K+1)
-
-        w1=(z1-u1)/l2
-        w2=(z2-u1)/l2
-        lw2=(z2-z1)/(u2-u1) 
-        Al=PROCESS_LEG_POLS_TYPE2(w1, w2, UBOUND(Al,1), UBOUND(Al,2), 0)
-        As=PROCESS_LEG_POLS_TYPE2(w1, w2, UBOUND(As,1), UBOUND(As,2), 0)
-
-        DO Js=0, UBOUND(A,2)
-            DO Jn=0, UBOUND(A,1)
-                A(Jn, Js)=A(Jn, Js)*(R_TWO*Jn+R_ONE)/(R_TWO*Js+R_ONE)*lw2
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
 
    PURE FUNCTION GET_P_WEIGHTS(N, M) RESULT(P)
         USE GAUSS_INTEGRATION_MODULE
@@ -318,7 +289,7 @@ CONTAINS
 
 
     ENDSUBROUTINE
-
+#ifdef use_fix_coeffs
     SUBROUTINE FIX_FUNC_COEFFS_BY_DER_COEFFS_CMPLX(y1,y2, B, A) 
         REAL(DP), INTENT(IN) :: y1, y2
         COMPLEX(DP), INTENT(IN) :: B(0:3)
@@ -346,7 +317,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: B(0:3)
         REAL(DP), INTENT(INOUT) :: A(0:3)
         REAL(DP) :: C(2:3)
-        REAL(DP), PARAMETER :: FIX_THRESHOLD=1e-10_DP
+        
         C(2)=-((-R_TWO*B(2)-7.0_DP*B(0))*(y2-y1)**2)/84.0_DP
         C(3)=-((-R_TWO*B(3)-3.0_DP*B(1))*(y2-y1)**2)/180.0_DP
         IF (ABS(A(2)) > ABS(C(2))) A(2)=C(2)
@@ -377,7 +348,7 @@ CONTAINS
 
         A(3)=TRANSFER(A0,A(3))
     ENDSUBROUTINE
-
+#endif
 
     FUNCTION ASYMP_1_ANITD_WRT_SIN_NEAR_ZERO(y2) RESULT(RES)
         REAL(DP), INTENT(IN):: y2
@@ -858,17 +829,5 @@ CONTAINS
         ENDDO
     ENDFUNCTION 
 
-    PURE FUNCTION VECTOR_POL_HORNER3_1(Na, A, x) RESULT(RES)
-        INTEGER, INTENT(IN) :: Na
-        COMPLEX(DP),INTENT(IN)::A(Na, 0:3)
-        REAL(DP), INTENT(IN)::x
-        COMPLEX(DP)::RES(Na)
-        COMPLEX(DP)::y
-        INTEGER :: I
-        y=x
-        DO I=1, Na
-            RES(I) = y*(y*(A(I, 3)*y+A(I, 2))+A(I, 1))+A(I, 0)
-        ENDDO
-    ENDFUNCTION 
 
 ENDMODULE  EXPAND_GREEN_SCALARS_MODULE
