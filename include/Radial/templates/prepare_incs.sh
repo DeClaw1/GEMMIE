@@ -5,7 +5,6 @@ for NM in IE_LT IE_LP IE_LR IE_RR
 do
 	echo $NM
 	sed "s/#NAME#/$NM/g" ./template_double_large_n > ../Double/DOUBLE_SMALL_KR_G_$NM"_INC.F90"
-#	sed "s/#NAME#/$NM/g" ./template_double_small_sn > ../Double/DOUBLE_SMALL_SN_G_$NM"_INC.F90"
 	sed "s/#NAME#/$NM/g" ./template_double_small_sn2 > ../Double/DOUBLE_SMALL_SN_G_$NM"_HERMIT_INC.F90"
 done
 

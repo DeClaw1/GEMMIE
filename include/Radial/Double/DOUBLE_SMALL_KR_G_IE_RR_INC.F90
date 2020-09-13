@@ -3,7 +3,6 @@
             TYPE (OPERATOR_LAYER_TYPE),INTENT(IN)::Layer
             INTEGER,INTENT(IN)::n
             COMPLEX(DP)::RES
-            INCLUDE "include/Radial/Double/COEFFS_G_IE_RR_KR_15_INC.F90"
             COMPLEX(DP)::COEFFS(0:N_COEFF_IE_RR)
             COMPLEX(DP)::A,B,C,U,U2
             REAL(DP)::T,ss

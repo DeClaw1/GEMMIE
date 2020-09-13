@@ -6,6 +6,17 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE HORNER_SCHEME_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE RADIAL_DOUBLE_INT_INCLUDES
+
+    USE G_SINGLE_LARGE_N_1_MODULE
+    USE G_SINGLE_LARGE_N_2_MODULE
+    USE G_SINGLE_LARGE_N_3_MODULE
+    USE G_SINGLE_LARGE_N_4_MODULE
+
+    USE G_SINGLE_HERMIT_1_MODULE
+    USE G_SINGLE_HERMIT_2_MODULE
+    USE G_SINGLE_HERMIT_3_MODULE
+    USE G_SINGLE_HERMIT_4_MODULE
+
     USE SERIES_ASYMPTOTICS
     USE LAYERED_MEDIA_MODULE
     USE MPI_UTILITIES_MODULE
@@ -77,9 +88,9 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
-        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_1.F90'
-        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_2.F90'
-        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_3.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_1.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_2.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_3.F90'
         COMPLEX(DP)::zz(2)
         COMPLEX(DP)::RES(4,3)
         zz=[(C_ONE-s)*z,z]
@@ -107,9 +118,9 @@ CONTAINS
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES(4,3)
-        INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_1.F90'
-        INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_2.F90'
-        INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_3.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_1.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_2.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_3.F90'
         COMPLEX(DP)::s1,s2,z1,z2,U2(2),V2(2)
         z1=(C_ONE-s)*z
         s1=-s/(C_ONE-s)
@@ -155,7 +166,7 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
-        INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_4.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_LARGE_N_4.F90'
         COMPLEX(DP)::zz(2)
         COMPLEX(DP)::RES(4)
         zz=[(C_ONE-s)*z,z]
@@ -176,7 +187,7 @@ CONTAINS
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::C(4)
         COMPLEX(DP)::RES(4, 4:4)
-        INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_4.F90'
+        !INCLUDE 'include/Radial/Single/G_SINGLE_HERMIT_4.F90'
         COMPLEX(DP)::s1,s2,z1,z2,U2(2),V2(2)
         z1=(C_ONE-s)*z
         s1=-s/(C_ONE-s)
