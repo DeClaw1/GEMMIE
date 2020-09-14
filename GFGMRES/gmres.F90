@@ -18,7 +18,7 @@ MODULE FGMRES
     IMPLICIT NONE
 
     PRIVATE
-    REAL(REALPARM):: ZERO_THRESHOLD=1d-14
+    REAL(REALPARM):: RHS_ZERO_THRESHOLD=SQRT(TINY(1.0_REALPARM))
     INTEGER,PARAMETER:: NumberOfIGSIterations=3
 
     TYPE FGMRES_DATA
@@ -146,7 +146,7 @@ CONTAINS
 
 
             bn=CalculateVectorNorm(solver,b)
-            IF (bn< ZERO_THRESHOLD) THEN
+            IF (bn< RHS_ZERO_THRESHOLD) THEN
                 x=C_ZERO
                 info%stat=CONVERGED
                 info%Iterations=0
@@ -543,7 +543,7 @@ CONTAINS
         REAL(REALPARM)::res
         m(:,1)=v
         CALL solver%MANYDP(m,v,ONE,tt,solver%dpinstance)
-        res=SQRT(REAL(tt(1)))
+        res=SQRT(REAL(tt(1), REALPARM))
     ENDFUNCTION
 
     FUNCTION Inform(solver) RESULT(res) 

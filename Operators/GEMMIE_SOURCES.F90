@@ -6,6 +6,7 @@ MODULE  GLOBE_SOURCES
     USE LAYERED_MEDIA_MODULE
     USE MPI_UTILITIES_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
+    USE RADIAL_INTEGRATION_CTLS
 
     IMPLICIT NONE
     PRIVATE
@@ -139,7 +140,12 @@ CONTAINS
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP) :: EM_recv_part(3)
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL), cont(2)
-        INTEGER :: I_n, I_m, J
+        INTEGER :: I_n, I_m, J, Ns
+        REAL(DP) :: S_model
+
+        Ns=UBOUND(bkg%r,1)
+        S_model=bkg%r(Ns)**2
+        IF (bkg%normalized) S_model=S_model*bkg%ProblemRadius**2
 
         Domain_shape%Mr1=Nr
         Domain_shape%Mr2=UBOUND(bkg%r,1)+1
@@ -152,9 +158,9 @@ CONTAINS
         DO I_n=1, N
             TMP=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Domain%Layers(Domain%Nr), I_n, AT_LAYER_BOTTOM)
 
-            EM_recv_part(1)=TMP(RC_E_LT)*I_n*PI4
-            EM_recv_part(2)=TMP(RC_H_LT)*I_n*PI4
-            EM_recv_part(3)=TMP(RC_H_RL)*I_n*PI4
+            EM_recv_part(1)=TMP(RC_E_LT)*I_n*PI4*S_model
+            EM_recv_part(2)=TMP(RC_H_LT)*I_n*PI4*S_model
+            EM_recv_part(3)=TMP(RC_H_RL)*I_n*PI4*S_model
 
             DO J=Domain%Nr-1, 1, -1
                 cont=CONTINUE_FIELD_DOWN(Domain%Layers(J),n)
@@ -179,41 +185,34 @@ CONTAINS
         TYPE(BACKGROUND_TYPE)   :: bkg2
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         TYPE(MPI_STATE_TYPE)     :: mpi
-        COMPLEX(DP) :: recv_proxy(3)
-        COMPLEX(DP) :: A(4,3,1)
-        COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL), cont(2), E_src
-        INTEGER :: I_n,  J, L, Ns
+        COMPLEX(DP) :: TMP(RC_E_LP: RC_H_RL)
+        COMPLEX(DP) :: A(4,3,1), Et
+        REAL(DP) :: S_model
+        INTEGER :: I_n,  J,  Ns, Ns2
         Ns=UBOUND(bkg%r,1)
+
+        S_model=bkg%r(Ns)**2
+        IF (bkg%normalized) S_model=S_model*bkg%ProblemRadius**2
         CALL ADD_LAYER_TO_DOMAIN(bkg%r(Ns), Anomaly, bkg, Domain_shape, bkg2)
-        
-        IF (Ns==Anomaly%Mr2+1) THEN
-            Domain_shape%Mr2=Domain_shape%Mr2+1
-            Domain_shape%Nr=Domain_shape%Nr+1
-        ENDIF
 
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N)
-        L=Ns-Anomaly%Mr2-1
+        Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), bkg2%r)
+
         RES=C_ZERO
         DO I_n=1, N
-            TMP=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Domain%Layers(Domain_shape%Nr), I_n, AT_LAYER_BOTTOM)
-            E_src=TMP(RC_E_LT)*I_n*PI4
-            DO J=Domain_shape%Nr-1, Domain_shape%Nr-L ,-1
-                cont=CONTINUE_FIELD_DOWN(Domain%Layers(J), I_n)
-                E_src=E_src*cont(1)
-            ENDDO 
             
-            DO J=Domain_shape%Nr-L-1, 1 ,-1
+            DO J=1, Anomaly%Nr
 
                 ASSOCIATE(z=>Domain%Layers(J)%Spherical_Layer%z2,&
                         &s=>Domain%Layers(J)%Spherical_Layer%s,&
                         &r=>Domain%Layers(J)%Spherical_Layer%r2)
                     A =  GET_INTEGRATION_COEFFS_MAIN(z, s, [I_n, I_n])
+                    TMP= INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
+                       RECIEVER_ABOVE_SOURCE ) !We use reciprocity ))
+                    Et=TMP(RC_E_LT)*I_n*PI4*S_model
                 ENDASSOCIATE
-                recv_proxy= GET_INT_RECV_PROXIES_BND_N(Domain%Layers(J), I_n, A(:,:,1), AT_LAYER_TOP)
-                RES(J, -I_n:I_n, I_n,1)=external_coeffs(-I_n:I_n, I_n)*E_src*recv_proxy(1)/&
+                RES(J, -I_n:I_n, I_n, 1 )=external_coeffs(-I_n:I_n, I_n)*Et/&
                     GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
-                cont=CONTINUE_FIELD_DOWN(Domain%Layers(J), I_n)
-                E_src=E_src*cont(1)
             ENDDO
         ENDDO
     ENDFUNCTION

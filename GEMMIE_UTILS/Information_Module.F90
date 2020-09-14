@@ -78,7 +78,7 @@ MODULE INFORMATION_MODULE
             CALL LOGGER("Source data file: "//trim(Sources(I)%fname))
 
             IF (ALLOCATED(Sources(I)%guess_path)) THEN
-                CALL LOGGER("Previous IE solution will be loaded from"//trim(Sources(I)%guess_path))
+                CALL LOGGER("Previous IE solution will be loaded from "//trim(Sources(I)%guess_path))
             ENDIF
 
             CALL LOGGER("Results will be stored with suffixes: "//trim(Sources(I)%output_suffix))

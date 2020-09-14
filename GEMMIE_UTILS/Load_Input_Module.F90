@@ -135,7 +135,69 @@ CONTAINS
             solver_ctl%COMPUTE_EM_FIELD)
 
     ENDFUNCTION
+    
+    SUBROUTINE SET_NEW_BACKGROUND(sigma, r, run_data, mpi, SphereRadius) 
+        REAL(DP), INTENT(IN) :: sigma(:)
+        REAL(DP), INTENT(IN) :: r(:)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(IN), OPTIONAL :: SphereRadius
+        REAL(DP) :: Rm
+        INTEGER :: N
 
+        IF (PRESENT(SphereRadius)) THEN
+            Rm=SphereRadius
+        ELSE
+            Rm=run_data%bkg%r(UBOUND(run_data%bkg%r,1))
+        ENDIF
+        IF (ALLOCATED(run_data%bkg%sigma)) DEALLOCATE(run_data%bkg%sigma)
+        IF (ALLOCATED(run_data%bkg%r)) DEALLOCATE(run_data%bkg%r)
+        IF (ALLOCATED(run_data%bkg%Layers)) DEALLOCATE(run_data%bkg%Layers)
+
+        IF (ALLOCATED(run_data%work_bkg%sigma)) DEALLOCATE(run_data%work_bkg%sigma)
+        IF (ALLOCATED(run_data%work_bkg%r)) DEALLOCATE(run_data%work_bkg%r)
+        IF (ALLOCATED(run_data%work_bkg%Layers)) DEALLOCATE(run_data%work_bkg%Layers)
+
+        run_data%bkg%Nl=-1
+        run_data%bkg%normalized=.FALSE.
+
+        run_data%work_bkg%Nl=-1
+        run_data%work_bkg%normalized=.FALSE.
+        N=SIZE(sigma)
+
+        ALLOCATE(run_data%bkg%sigma(0:N-1))
+        run_data%bkg%sigma=sigma
+        ALLOCATE(run_data%bkg%r(N))
+        run_data%bkg%r(N)=Rm
+        run_data%bkg%r(1:N-1)=r
+
+        run_data%work_bkg=run_data%bkg
+
+        CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
+        CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
+
+        IF (run_data%cpt%use_opt_cond) THEN
+            CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,&
+                mpi, run_data%work_bkg)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_NEW_ANOMALOUS_CONDUCTIVITY(siga, run_data, mpi) 
+        REAL(DP), INTENT(IN) :: siga(:,:,:)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: N 
+        IF (ALLOCATED(run_data%siga)) DEALLOCATE(run_data%siga)
+
+        N=run_data%anomaly%Nphi_loc(2)-run_data%anomaly%Nphi_loc(1)
+
+        ALLOCATE(run_data%siga(run_data%anomaly%Nr,run_data%anomaly%Ntheta, N))
+        run_data%siga=siga
+        IF (run_data%cpt%use_opt_cond) THEN
+            CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,&
+                mpi, run_data%work_bkg)
+        ENDIF
+    ENDSUBROUTINE
 
     FUNCTION LOAD_BACKGROUND_DATA(input_data) RESULT(BKG)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -549,7 +611,7 @@ CONTAINS
             DO I=1, Nlines
                 READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) N, M, x, y
                 IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(fname)//NEW_LINE('F')//trim(ERR_MSG))
-                Source%shs_coeffs(M, N)= CMPLX(x,y, DP)
+                Source%shs_coeffs(M, N)= CMPLX(x,y, DP)*nT_to_Am
             ENDDO
 
             CLOSE(U)

@@ -69,12 +69,8 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: MPIERR, FH, STATUS(MPI_STATUS_SIZE)
         INTEGER(C_INT32_T) :: N, Ndims32(SIZE(Ndims))
-        INTEGER :: L_32, MPI_INTEGER_32, L_dim
-        CALL MPI_SIZEOF(N, L_32, MPIERR)
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
-        CALL MPI_TYPE_MATCH_SIZE(MPI_TYPECLASS_INTEGER, L_32, MPI_INTEGER_32, MPIERR)
+        INTEGER ::  L_dim
 
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
         CALL MPI_FILE_OPEN(  mpi%comm, fname,  MPI_MODE_CREATE + MPI_MODE_WRONLY,&
             MPI_INFO_NULL, FH, MPIERR)
 
@@ -87,12 +83,12 @@ CONTAINS
             Ndims32=Ndims
             Ndims32(N)=L_dim
 
-            CALL MPI_FILE_WRITE_SHARED( FH, N, 1, MPI_INTEGER_32, status, MPIERR)
+            CALL MPI_FILE_WRITE_SHARED( FH, N, 1, INTEGER_32_MPI, status, MPIERR)
             CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
-            CALL MPI_FILE_WRITE_SHARED( FH, Ndims32, SIZE(Ndims), MPI_INTEGER_32, status, MPIERR)
+            CALL MPI_FILE_WRITE_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, MPIERR)
             CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
         ENDIF
-        CALL MPI_FILE_WRITE_ORDERED( FH,  A, SIZE(A), MPI_COMPLEX_DP, status, mpierr)
+        CALL MPI_FILE_WRITE_ORDERED( FH,  A, SIZE(A), COMPLEX_DP_MPI, status, mpierr)
         CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
 
         CALL MPI_FILE_CLOSE(FH, MPIERR)
@@ -131,13 +127,9 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: MPIERR, FH, STATUS(MPI_STATUS_SIZE)
         INTEGER(C_INT32_T) :: N, Ndims32(SIZE(Ndims))
-        INTEGER :: L_32, MPI_INTEGER_32, Ldim_a, Ldim
+        INTEGER ::  Ldim_a, Ldim
         INTEGER :: loc_sizes(0:mpi%comm_size-1)
 
-        CALL MPI_SIZEOF(N, L_32, MPIERR)
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
-        CALL MPI_TYPE_MATCH_SIZE(MPI_TYPECLASS_INTEGER, L_32, MPI_INTEGER_32, MPIERR)
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
         CALL MPI_FILE_OPEN(  mpi%comm, fname,  MPI_MODE_RDONLY,&
             MPI_INFO_NULL, FH, MPIERR)
         CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
@@ -145,7 +137,7 @@ CONTAINS
         Ldim_a=Ndims(SIZE(Ndims))
         IF (mpi%me==0) THEN
 
-            CALL MPI_FILE_READ_SHARED( FH, N, 1, MPI_INTEGER_32, status, MPIERR)
+            CALL MPI_FILE_READ_SHARED( FH, N, 1, INTEGER_32_MPI, status, MPIERR)
             CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
 
             IF (N /= SIZE(Ndims)) THEN
@@ -156,7 +148,7 @@ CONTAINS
                 STOP
             ENDIF
 
-            CALL MPI_FILE_READ_SHARED( FH, Ndims32, SIZE(Ndims), MPI_INTEGER_32, status, MPIERR)
+            CALL MPI_FILE_READ_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, MPIERR)
             CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
             IF ( ANY( Ndims(1:N-1) /= Ndims32(1:N-1) ) ) THEN
                 CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
@@ -177,7 +169,7 @@ CONTAINS
                 CALL FINALIZE_LOGGER()
                 STOP
         ENDIF
-        CALL MPI_FILE_READ_ORDERED( FH,  A, SIZE(A), MPI_COMPLEX_DP, status, mpierr)
+        CALL MPI_FILE_READ_ORDERED( FH,  A, SIZE(A), COMPLEX_DP_MPI, status, mpierr)
         CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
 
         CALL MPI_FILE_CLOSE(FH, MPIERR)

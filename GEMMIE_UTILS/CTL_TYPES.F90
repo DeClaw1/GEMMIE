@@ -7,7 +7,9 @@ MODULE  CTL_TYPES_MODULE
     PRIVATE
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: SHS_SOURCE="SHS"
-    CHARACTER(len=*), PUBLIC, PARAMETER :: J_SOURCE="Current system"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: RHS_SOURCE="RHS"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: DOA_SOURCE="Distributed currents"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: SIA_SOURCE="Currents in anomaly"
     
 
     TYPE FGMRES_CTL_TYPE
@@ -37,6 +39,7 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: SOLVE_EQUATION
         LOGICAL :: COMPUTE_EM_FIELD
         LOGICAL :: SAVE_SOLUTION
+        LOGICAL :: SAVE_EM_FIELDS=.TRUE.
 
         CHARACTER(len=:), ALLOCATABLE :: OUTPUT_DIR
         CHARACTER(len=:), ALLOCATABLE :: INPUT_DIR
@@ -50,13 +53,17 @@ MODULE  CTL_TYPES_MODULE
         COMPLEX(DP) :: E
     ENDTYPE
 
+    TYPE :: DISTRIBUTED_CURRENTS
+        TYPE (DOMAIN_SHAPE_TYPE) :: Source_Domain
+        COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
+    ENDTYPE
+
     TYPE SOURCE_DATA_TYPE
         REAL(DP) :: freq=-R_ONE
         CHARACTER(len=:), ALLOCATABLE :: src_type
         CHARACTER(len=:), ALLOCATABLE :: fname
         COMPLEX(DP), ALLOCATABLE :: shs_coeffs(:,:)
-        COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
-
+        TYPE(DISTRIBUTED_CURRENTS), ALLOCATABLE :: J_data
 
         CHARACTER(len=:), ALLOCATABLE :: output_suffix
         CHARACTER(len=:), ALLOCATABLE :: guess_path

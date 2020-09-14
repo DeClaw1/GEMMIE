@@ -34,12 +34,13 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     ENDTYPE
 
     PUBLIC :: AT_LAYER_TOP, AT_LAYER_BOTTOM
-
+    
     PUBlIC :: TENSOR_COMPONENT_SERIES, ALLOCATE_SERIES
     PUBLIC :: GET_INTEGRATION_COEFFS_MAIN, GET_INTEGRATION_COEFFS_IE_RR_MATCH 
     PUBLIC :: INTEGRATE_RADIAL_D2O
     PUBLIC :: GET_SRC_PROXIES_BND_N
     PUBLIC :: GET_INT_RECV_PROXIES_BND_N
+    PUBLIC :: INTEGRATE_RADIAL_D2O_SINGLE_TERM
     PUBLIC :: GET_EM_FIELD_MATCH_DEPTH_LAYER_BND
 CONTAINS
 
@@ -245,7 +246,8 @@ CONTAINS
             I_r=L_obs-rad_op%Layers(I_s)%I_bkg+I_s 
             IF (rad_op%Layers(I_s)%I_bkg <= L_obs) THEN
                 DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(rad_op, I_s, L_obs, I, A(:,:,I))
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s,&
+                        L_obs, I, A(:,:,I), RECIEVER_ABOVE_SOURCE)
                 ENDDO
 #ifndef TRUNCATED_SERIES
                 IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
@@ -256,7 +258,8 @@ CONTAINS
 #endif
             ELSE
                 DO I=N(1), N(2)
- !                RES(I,:)=INTEGRATE_RADIAL_D2O_RECV_BELOW_SRC_N(bkg, rad_op, I_s, L_obs, I, A(:,:,I))
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s,&
+                        L_obs, I, A(:,:,I), SOURCE_ABOVE_RECIEVER)
                 ENDDO
             ENDIF
 #ifndef TRUNCATED_SERIES
@@ -273,11 +276,12 @@ CONTAINS
 
 
 
-    FUNCTION INTEGRATE_RADIAL_D2O_RECV_ABOVE_SRC_N(rad_op, I_s, L_obs, n, A ) RESULT(RES)
+    FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s, L_obs, n, A, SR_RS ) RESULT(RES)
         ! I_s in terms of rad_op, L_obs in        terms of bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, n
         COMPLEX(DP), INTENT(IN) :: A(4, 3)
+        INTEGER, INTENT(IN) :: SR_RS
         COMPLEX(DP) :: RES(RC_E_LP: RC_H_RL)
         COMPLEX(DP) :: src_part(FUNC_1:DER_1)
         COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
@@ -293,11 +297,16 @@ CONTAINS
                 )
             
             IF (L_obs==J_s) THEN
-                src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_TOP)
-                EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
-                RES=src_part_touch*EM_recv_part
+                IF (SR_RS==SOURCE_ABOVE_RECIEVER) THEN
+                    src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_BOTTOM)
+                    EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_BOTTOM)
+                ELSE
+                    src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_TOP)
+                    EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
+                ENDIF
+                    RES=src_part_touch*EM_recv_part
                 RETURN
-            ELSE
+            ELSEIF (I_obs>I_s+1) THEN
                 src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_TOP)
                 DO I=I_s+1, I_obs-1
                     cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
@@ -305,7 +314,17 @@ CONTAINS
                     src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
                 ENDDO
                 EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_TOP)
+            ELSE
+                src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_BOTTOM)
+                DO I=I_s-1, I_obs, -1
+                    cont=CONTINUE_FIELD_DOWN(rad_op%Layers(I),n)
+                    src_part(FUNC_1)=src_part(FUNC_1)*cont(T_mod)
+                    src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
+                ENDDO
+                EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_BOTTOM)
+
             ENDIF
+
             RES(RC_E_LP)=EM_recv_part(RC_E_LP)*src_part(RC_E_LP_SRC)
             RES(RC_E_LT)=EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC)
 

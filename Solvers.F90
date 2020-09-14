@@ -22,35 +22,53 @@ MODULE SOLVERS
     IMPLICIT NONE
     PRIVATE
 
+    TYPE :: OUTPUT_CONTAINER
+        COMPLEX(DP), ALLOCATABLE  ::  E_sol( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  E_bkg( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  E_n(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  E_a(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  H_n(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  H_a(:, :, :, :)
+    ENDTYPE
+
+    PUBLIC :: OUTPUT_CONTAINER
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
 CONTAINS
 
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, results, I_source)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-
+        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        INTEGER, OPTIONAL, INTENT(IN) :: I_source
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
         INTEGER :: I
 
         CALL SHOW_GENERAL_INFO(run_data)
 
-        DO I=1, SIZE(run_data%Sources)
+        SOURCES: DO I=1, SIZE(run_data%Sources)
+            IF (PRESENT(I_source)) THEN
+                IF (I<I_source) CYCLE
+                IF (I>I_source) EXIT SOURCES
+            ENDIF
+
             CALL SHOW_SOURCE_INFO(run_data%Sources, I)
 
-            CALL SOLVE_IE_FOR_ONE_SOURCE(run_data, I,  mpi, E_sol)
+            CALL SOLVE_IE_FOR_ONE_SOURCE(run_data, I,  mpi, E_sol, results)
             CALL CHECK_MEM("BETWEEN A2A and A2O", mpi)
-            CALL CALCUALTE_EM_FOR_ONE_SOURCE(run_data,  I, E_sol, mpi)
-        ENDDO
+            CALL CALCUALTE_EM_FOR_ONE_SOURCE(run_data,  I, E_sol, mpi, results)
+
+        ENDDO SOURCES
 
     ENDSUBROUTINE
 
 
-    SUBROUTINE SOLVE_IE_FOR_ONE_SOURCE(run_data, I, mpi, E_sol)
+    SUBROUTINE SOLVE_IE_FOR_ONE_SOURCE(run_data, I, mpi, E_sol, results)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
+        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
 
         COMPLEX(DP), ALLOCATABLE ::  E_bkg(:, :, :,:)
         TYPE (OPERATOR_D2D_MATCH) :: A2A_OP
@@ -62,8 +80,11 @@ CONTAINS
         CALL LOGGER("Calculate  E background")
         bkg=run_data%work_bkg
 
-        CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq,&
-            run_data%Anomaly, bkg)
+!        CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq,&
+!            run_data%Anomaly, bkg)
+
+        CALL SET_FREQUENCY(run_data%Sources(I)%freq,&
+             bkg)
 
         ALLOCATE (E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
             &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
@@ -74,6 +95,12 @@ CONTAINS
             IF (run_data%solver%SAVE_SOLUTION) THEN
                 CALL DUMP_ARRAY(E_bkg, mpi,&
                     GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg))
+            ENDIF
+            IF (ALLOCATED(results)) THEN
+                IF (ALLOCATED(results(I)%E_bkg)) DEALLOCATE(results(I)%E_bkg)
+                ALLOCATE (results(I)%E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                    &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+                results(I)%E_bkg=E_bkg
             ENDIF
         ENDIF
 
@@ -101,18 +128,26 @@ CONTAINS
             CALL DUMP_ARRAY(E_sol, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol))
         ENDIF
+        IF (ALLOCATED(results)) THEN
+            IF (ALLOCATED(results(I)%E_sol)) DEALLOCATE(results(I)%E_sol)
+            ALLOCATE (results(I)%E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            results(I)%E_sol=E_sol
+        ENDIF
 
         CALL DEALLOCATE_FFT_BUFFERS(A2A_OP)
     ENDSUBROUTINE
 
-    SUBROUTINE CALCUALTE_EM_FOR_ONE_SOURCE(run_data, I,  E_sol, mpi)
+    SUBROUTINE CALCUALTE_EM_FOR_ONE_SOURCE(run_data, I,  E_sol, mpi, results)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
 
         TYPE (OPERATOR_D2O)       :: S2O_OP
         COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:), H_a(:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: E_a_tmp(:,:,:), H_a_tmp(:,:,:)
 
         INTEGER :: I_obs_r,  J_theta(2)
         CHARACTER(len=LEN(prefix_E_a)+5) :: str
@@ -120,7 +155,7 @@ CONTAINS
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
 
-        CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi)
+        CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi, results)
 
         IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_1D) RETURN
 
@@ -139,6 +174,26 @@ CONTAINS
 
             ALLOCATE( E_a(1:N_theta_obs, 1:3,   run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
             ALLOCATE( H_a(1:N_theta_obs,  1:3,  run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+
+            IF (run_data%solver%SAVE_EM_FIELDS) THEN
+                ALLOCATE( E_a_tmp(1:3, 1:N_theta_obs,run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+                ALLOCATE( H_a_tmp(1:3, 1:N_theta_obs, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            ENDIF
+
+            IF (ALLOCATED(results)) THEN
+
+                IF (ALLOCATED(results(I)%E_a)) DEALLOCATE(results(I)%E_a)
+                IF (ALLOCATED(results(I)%H_a)) DEALLOCATE(results(I)%H_a)
+
+                ALLOCATE (results(I)%E_a(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
+                    SIZE(run_data%recvs%r),&
+                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+                ALLOCATE (results(I)%H_a(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
+                    SIZE(run_data%recvs%r),&
+                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+            ENDIF
             
             DO I_obs_r=1, SIZE(run_data%recvs%r)
 
@@ -169,23 +224,32 @@ CONTAINS
                     J_theta(1)=J_theta(2)+1
                     J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
                 ENDDO
+                IF (run_data%solver%SAVE_EM_FIELDS) THEN
 
-                str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
-                CALL DUMP_ARRAY(E_a, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                    str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
+                    E_a_tmp=RESHAPE(E_a, SHAPE(E_a_tmp), ORDER=[2,1,3])
+                    CALL DUMP_ARRAY(E_a_tmp, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
 
-                str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
-                CALL DUMP_ARRAY(H_a, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
-
+                    str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
+                    H_a_tmp=RESHAPE(H_a, SHAPE(E_a_tmp), ORDER=[2,1,3])
+                    CALL DUMP_ARRAY(H_a_tmp, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                ENDIF
+                IF (ALLOCATED(results)) THEN
+                    results(I)%E_a(:, :, I_obs_r, :)=E_a_tmp
+                    results(I)%H_a(:, :, I_obs_r, :)=H_a_tmp
+                ENDIF
                 CALL DEALLOCATE_FFT_BUFFERS(S2O_OP)
             ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE
 
 
-    SUBROUTINE CALCULATE_NORMAL_FIELD(run_data, I, mpi)
+    SUBROUTINE CALCULATE_NORMAL_FIELD(run_data, I, mpi, results)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+
         COMPLEX(DP) :: E(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
             run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2))
         COMPLEX(DP) :: H(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
@@ -199,7 +263,20 @@ CONTAINS
         INTEGER:: I_phi, I_obs, L_obs
         REAL(DP) :: r_obs
         CHARACTER(len=LEN(prefix_E_n)+5) :: str
+        IF (ALLOCATED(results)) THEN
 
+            IF (ALLOCATED(results(I)%E_n)) DEALLOCATE(results(I)%E_n)
+            IF (ALLOCATED(results(I)%H_n)) DEALLOCATE(results(I)%H_n)
+
+            ALLOCATE (results(I)%E_n(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
+                SIZE(run_data%recvs%r),&
+                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+            ALLOCATE (results(I)%H_n(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
+                SIZE(run_data%recvs%r),&
+                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+                
+        ENDIF
         DO I_obs=1, SIZE(run_data%recvs%r)
             IF (run_data%Sources(I)%src_type==SHS_SOURCE) THEN
 
@@ -211,7 +288,9 @@ CONTAINS
                 CALL ADD_LAYER_TO_DOMAIN(r_obs, &
                     run_data%anomaly, run_data%work_bkg, domain, bkg)
                 L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
-                CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq, domain, bkg)
+                !CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq, domain, bkg)
+                CALL SET_FREQUENCY(run_data%Sources(I)%freq,&
+                    bkg)
                 CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
                     run_data%recvs%thetas, phi_s, E, H)
 
@@ -220,11 +299,17 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 3 
             ENDIF
+            IF (run_data%solver%SAVE_EM_FIELDS) THEN
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs)
+                CALL DUMP_ARRAY(E, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs)
+                CALL DUMP_ARRAY(H, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str))
+            ENDIF
 
-            str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs)
-            CALL DUMP_ARRAY(E, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
-            str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs)
-            CALL DUMP_ARRAY(H, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str))
+            IF (ALLOCATED(results)) THEN
+                results(I)%E_n(:,:,I_obs,:)=E
+                results(I)%H_n(:,:,I_obs,:)=H
+            ENDIF
         ENDDO 
 
     ENDSUBROUTINE
@@ -254,7 +339,6 @@ CONTAINS
                         A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
                     CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, A2A_OP%IE_OP%mpi, E0)
                 ENDIF
-
                 CALL Solve_IE(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E0)
             ENDIF
         ENDASSOCIATE
