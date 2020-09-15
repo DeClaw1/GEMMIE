@@ -9,7 +9,7 @@ MODULE PROCESS_JSON
     PRIVATE
     CHARACTER(len=:), ALLOCATABLE, PROTECTED :: json_fname
     PUBLIC :: PARSE_JSON, UNSET_JSON_FNAME
-    PUBLIC :: FSON_VALUE,  FSON_VALUE_COUNT, FSON_VALUE_GET, FSON_GET
+    PUBLIC :: FSON_VALUE,  FSON_VALUE_COUNT, FSON_VALUE_GET, FSON_GET, FSON_DESTROY
 CONTAINS
 
     
@@ -18,8 +18,10 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(FSON_VALUE), POINTER, INTENT(OUT):: res
         CHARACTER(len=:), ALLOCATABLE :: str_json
-        CALL SET_JSON_FNAME(fname)
-        CALL READ_WHOLE_FILE_TO_STRING(fname, str_json)
+        IF (mpi%master) THEN
+            CALL SET_JSON_FNAME(fname)
+            CALL READ_WHOLE_FILE_TO_STRING(fname, str_json)
+        ENDIF
         CALL BROADCAST_FROM_MASTER(str_json, mpi)
         res=>fson_parse(str=str_json)
     ENDSUBROUTINE

@@ -74,7 +74,7 @@ MODULE INFORMATION_MODULE
             CALL LOGGER(msg)
             CALL SHOW_FREQ_PERIOD(Sources(I)%freq)
 
-            CALL LOGGER("Source type:      "//trim(Sources(I)%src_type))
+            CALL LOGGER("Source type:      "//trim(SOURCE_TYPES(Sources(I)%src_type)))
             CALL LOGGER("Source data file: "//trim(Sources(I)%fname))
 
             IF (ALLOCATED(Sources(I)%guess_path)) THEN

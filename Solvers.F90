@@ -5,6 +5,7 @@ MODULE SOLVERS
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
     USE CTL_TYPES_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
     USE LOAD_INPUT_MODULE
     USE LOGGER_MODULE
     USE A2A_OPERATOR_MODULE
@@ -71,6 +72,7 @@ CONTAINS
         TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
 
         COMPLEX(DP), ALLOCATABLE ::  E_bkg(:, :, :,:)
+        COMPLEX(DP), ALLOCATABLE ::  J_ext(:, :, :,:)
         TYPE (OPERATOR_D2D_MATCH) :: A2A_OP
         TYPE (BACKGROUND_TYPE) :: bkg 
 
@@ -80,63 +82,105 @@ CONTAINS
         CALL LOGGER("Calculate  E background")
         bkg=run_data%work_bkg
 
-!        CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq,&
-!            run_data%Anomaly, bkg)
 
         CALL SET_FREQUENCY(run_data%Sources(I)%freq,&
-             bkg)
+            bkg)
 
-        ALLOCATE (E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
-            &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
 
-        IF (run_data%Sources(I)%src_type==SHS_SOURCE)  THEN
-            CALL  CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, run_data%Anomaly,&
-                run_data%Sources(I)%shs_coeffs,  E_bkg)
+        ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR,&
+                Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc)
+
+            ALLOCATE (E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
+
+            SELECT CASE (src_type)
+            CASE(SHS_SOURCE) 
+                CALL  CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, run_data%Anomaly,&
+                    Source%shs_coeffs,  E_bkg)
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+
+            CASE (RHS_SOURCE)
+                CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, E_bkg)
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+
+            CASE(INSIDE_ANOMALY_SOURCE)
+                ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                    &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
+                CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
+
+            !CASE (OUTSIDE_ANOMALY_SOURCE)
+
+                !CALL LOAD_SRC_OUTSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
+                !CALL APPLY_OPERATOR_S2A(S2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
+                !CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+
+            CASE DEFAULT
+                CALL PRINTF_LOG("Unsupported source type for source   ", I)
+                CALL FINALIZE_GEMMIE()
+                STOP 8
+            ENDSELECT 
+
+            CALL LOGGER("Calculate  A2A")
+
+            CALL PREPARE_OPERATOR(run_data, mpi, A2A_OP)
+
+            CALL CALCULATE_A2A(run_data, I, A2A_OP)
+
+            IF (run_data%Sources(I)%dump_tensors .AND. .NOT. run_data%Sources(I)%load_a2a_tensors ) &        
+                CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP, "N", run_data%solver%OUTPUT_DIR)
+
+            IF ( run_data%Sources(I)%tensors_before_fft) THEN
+                CALL CALC_FFT_OF_TENSOR(A2A_OP)
+                CALL CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+            ELSE
+                A2A_OP%IE_OP%FFT_IS_DONE=.TRUE.
+            ENDIF
+
+            CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+
+            
+            IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
+                CALL APPLY_OPERATOR_A2A(A2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+            ENDIF
+
+            CALL CALCULATE_FIELD_IN_ANOMALY(run_data, I,  E_bkg, A2A_OP, E_sol)
+
             IF (run_data%solver%SAVE_SOLUTION) THEN
-                CALL DUMP_ARRAY(E_bkg, mpi,&
-                    GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg))
+                CALL DUMP_ARRAY(E_sol, mpi,&
+                    GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol))
             ENDIF
             IF (ALLOCATED(results)) THEN
-                IF (ALLOCATED(results(I)%E_bkg)) DEALLOCATE(results(I)%E_bkg)
-                ALLOCATE (results(I)%E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                IF (ALLOCATED(results(I)%E_sol)) DEALLOCATE(results(I)%E_sol)
+                ALLOCATE (results(I)%E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                     &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-                results(I)%E_bkg=E_bkg
+                results(I)%E_sol=E_sol
             ENDIF
-        ENDIF
-
-        CALL LOGGER("Calculate  A2A")
-
-        CALL PREPARE_OPERATOR(run_data, mpi, A2A_OP)
-
-        CALL CALCULATE_A2A(run_data, I, A2A_OP)
-
-        IF (run_data%Sources(I)%dump_tensors .AND. .NOT. run_data%Sources(I)%load_a2a_tensors ) &        
-            CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP, "N", run_data%solver%OUTPUT_DIR)
-
-        IF ( run_data%Sources(I)%tensors_before_fft) THEN
-            CALL CALC_FFT_OF_TENSOR(A2A_OP)
-            CALL CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
-        ELSE
-            A2A_OP%IE_OP%FFT_IS_DONE=.TRUE.
-        ENDIF
-
-        CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
-
-        CALL CALCULATE_FIELD_IN_ANOMALY(run_data, I,  E_bkg, A2A_OP, E_sol)
-
-        IF (run_data%solver%SAVE_SOLUTION) THEN
-            CALL DUMP_ARRAY(E_sol, mpi,&
-                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol))
-        ENDIF
-        IF (ALLOCATED(results)) THEN
-            IF (ALLOCATED(results(I)%E_sol)) DEALLOCATE(results(I)%E_sol)
-            ALLOCATE (results(I)%E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
-                &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-            results(I)%E_sol=E_sol
-        ENDIF
-
+        ENDASSOCIATE
         CALL DEALLOCATE_FFT_BUFFERS(A2A_OP)
     ENDSUBROUTINE
+
+    SUBROUTINE STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) ::  E_bkg(:, :, :,:)
+        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        IF (run_data%solver%SAVE_SOLUTION) THEN
+            CALL DUMP_ARRAY(E_bkg, mpi,&
+                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg))
+        ENDIF
+
+        IF (ALLOCATED(results)) THEN
+            IF (ALLOCATED(results(I)%E_bkg)) DEALLOCATE(results(I)%E_bkg)
+            ALLOCATE (results(I)%E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            results(I)%E_bkg=E_bkg
+        ENDIF
+    ENDSUBROUTINE
+
+
+
 
     SUBROUTINE CALCUALTE_EM_FOR_ONE_SOURCE(run_data, I,  E_sol, mpi, results)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -263,6 +307,11 @@ CONTAINS
         INTEGER:: I_phi, I_obs, L_obs
         REAL(DP) :: r_obs
         CHARACTER(len=LEN(prefix_E_n)+5) :: str
+
+        IF (run_data%Sources(I)%src_type==RHS_SOURCE) RETURN
+        IF (run_data%Sources(I)%src_type==INSIDE_ANOMALY_SOURCE) RETURN
+
+
         IF (ALLOCATED(results)) THEN
 
             IF (ALLOCATED(results(I)%E_n)) DEALLOCATE(results(I)%E_n)
@@ -288,9 +337,7 @@ CONTAINS
                 CALL ADD_LAYER_TO_DOMAIN(r_obs, &
                     run_data%anomaly, run_data%work_bkg, domain, bkg)
                 L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
-                !CALL SET_FREQUENCY_AND_NORMALIZE(run_data%Sources(I)%freq, domain, bkg)
-                CALL SET_FREQUENCY(run_data%Sources(I)%freq,&
-                    bkg)
+                CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
                 CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
                     run_data%recvs%thetas, phi_s, E, H)
 

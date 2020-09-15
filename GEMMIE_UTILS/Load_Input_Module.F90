@@ -29,18 +29,20 @@ MODULE LOAD_INPUT_MODULE
     USE CTL_TYPES_MODULE
 
     USE IO_UTILITIES
+    USE Distributed_IO_Module
     USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
     IMPLICIT NONE
-
+    
+    PRIVATE
     INTEGER, PARAMETER,PRIVATE :: Double_P = SELECTED_REAL_KIND(15)
     
     INTEGER, PARAMETER, PRIVATE :: MAX_STRING_LEN=2048
 
     INTEGER,PARAMETER,PRIVATE:: PROBLEM_NAME_LEN=50
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PARAMETER::PROBLEM_GLOBAL_3D="GLOBAL 3D"
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PARAMETER::PROBLEM_GLOBAL_1D="GLOBAL QUASI 1D"
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PARAMETER::PROBLEM_GLOBAL_TEST="TEST"
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PARAMETER::PROBLEM_NAMES(*)=&
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_3D="GLOBAL 3D"
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_1D="GLOBAL QUASI 1D"
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_TEST="TEST"
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_NAMES(*)=&
         &[PROBLEM_GLOBAL_3D, PROBLEM_GLOBAL_1D, PROBLEM_GLOBAL_TEST]
 
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=SIZE(PROBLEM_NAMES)+1
@@ -50,18 +52,24 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE SET_IF_DEFINED_STR
     ENDINTERFACE
 
+    INTERFACE GET_SOURCE_FILE_NAME
+        MODULE PROCEDURE GET_SOURCE_FILE_NAME1
+        MODULE PROCEDURE GET_SOURCE_FILE_NAME2
+    ENDINTERFACE
+    
+    PUBLIC :: LOAD_RUN_INPUT
+    PUBLIC :: LOAD_SRC_INSIDE_ANOMALY
+    PUBLIC :: SET_NEW_BACKGROUND
+    PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
 CONTAINS
 
     SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         LOGICAL, INTENT(OUT) :: success
+        INTEGER :: ierror
         run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
-        IF (.NOT. success) THEN
-            CALL LOGGER("The solver problem "//run_data%solver%PROBLEM//"is not implemented")
-            CALL FINALIZE_GEMMIE()
-            STOP
-        ENDIF
+        IF (.NOT. success) RETURN
 
         run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
         run_data%bkg=LOAD_BACKGROUND_DATA(run_data%input_data)
@@ -86,8 +94,11 @@ CONTAINS
             run_data%solver%SOLVE_EQUATION=.FALSE.
         ENDIF
 
-        CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%Sources)
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%Sources, mpi)
+        CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%Sources, ierror)
+        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+
+        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%Sources, mpi, ierror)
+        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
         run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
     ENDSUBROUTINE
@@ -96,13 +107,12 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (SOLVER_CTL_TYPE)::solver_ctl
         LOGICAL,INTENT(OUT),OPTIONAL::implemented
-        TYPE(FSON_VALUE), POINTER :: test_item
-        LOGICAL::tmp
         
         solver_ctl%SOLVE_EQUATION=.TRUE.
         solver_ctl%SAVE_SOLUTION=.TRUE.
 
         solver_ctl%COMPUTE_EM_FIELD=.TRUE.
+        solver_ctl%SAVE_SOLUTION=.TRUE.
 
         CALL SET_IF_DEFINED(input_data, "Problem type", &
             solver_ctl%PROBLEM, PROBLEM_GLOBAL_3D)
@@ -129,10 +139,12 @@ CONTAINS
                 CALL MK_DIR(solver_ctl%OUTPUT_DIR)
         ENDIF
 
-        CALL FSON_GET(input_data, "Recalculate Fields", test_item)
-
-        CALL SET_IF_DEFINED(input_data, "Recalculate Fields", &
+        CALL SET_IF_DEFINED(input_data, "Calculate EM fields", &
             solver_ctl%COMPUTE_EM_FIELD)
+
+        CALL SET_IF_DEFINED(input_data, "Save EM fields", &
+               solver_ctl%SAVE_EM_FIELDS)
+
 
     ENDFUNCTION
     
@@ -322,20 +334,22 @@ CONTAINS
         DEALLOCATE(d)
     ENDFUNCTION
 
-    SUBROUTINE LOAD_SOURCES_PARAMS(input_data, Sources)
+    SUBROUTINE LOAD_SOURCES_PARAMS(input_data, Sources, ierror)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (SOURCE_DATA_TYPE), ALLOCATABLE, INTENT(INOUT) :: Sources(:)
+        INTEGER, INTENT(INOUT) :: ierror
         TYPE(FSON_VALUE), POINTER :: src_path, p_src, check1
 
         REAL(DP)::f
         INTEGER:: Nsrc, I
-
+        CHARACTER(len=:), ALLOCATABLE :: src_type_str
+        ierror=0
         IF (ALLOCATED(Sources)) DEALLOCATE(Sources)
         
         CALL FSON_GET(input_data, "Sources", src_path)
         Nsrc=FSON_VALUE_COUNT(src_path)
         ALLOCATE(Sources(Nsrc))
-        DO I=1, Nsrc
+        SOURCES_LOOP: DO I=1, Nsrc
             p_src=>FSON_VALUE_GET(src_path, I)
             CALL FSON_GET(p_src, "Frequency", check1)
             IF (ASSOCIATED(check1)) THEN
@@ -357,7 +371,22 @@ CONTAINS
                     STOP
                 ENDIF
             ENDIF
-            CALL FSON_GET(p_src, "Type", Sources(I)%src_type)
+            CALL FSON_GET(p_src, "Type", src_type_str)
+
+            SELECT CASE (src_type_str)
+            CASE(SHS_SOURCE_NAME)
+                Sources(I)%src_type=SHS_SOURCE 
+            CASE (RHS_SOURCE_NAME)
+                Sources(I)%src_type=RHS_SOURCE 
+            CASE (INSIDE_ANOMALY_SOURCE_NAME)
+                Sources(I)%src_type=INSIDE_ANOMALY_SOURCE 
+            CASE (OUTSIDE_ANOMALY_SOURCE_NAME)
+                Sources(I)%src_type=OUTSIDE_ANOMALY_SOURCE 
+            CASE DEFAULT
+                CALL PRINTF_LOG("Unsupported source type: "//src_type_str//" in the source ", I)
+                ierror=I
+                EXIT SOURCES_LOOP
+            ENDSELECT 
             CALL FSON_GET(p_src, "File", Sources(I)%fname)
             CALL FSON_GET(p_src, "Output suffix", Sources(I)%output_suffix)
             
@@ -379,7 +408,7 @@ CONTAINS
             ELSE
 
             ENDIF
-        ENDDO
+        ENDDO SOURCES_LOOP
         
     ENDSUBROUTINE
 
@@ -561,15 +590,28 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SOURCES_DATA_VALUES(input_dir, Sources, mpi)
+    SUBROUTINE LOAD_SOURCES_DATA_VALUES(input_dir, Sources, mpi, ierror)
         CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Sources(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(OUT) :: ierror
         INTEGER :: I
-        DO I=1, SIZE(SOURCES)
-            IF (Sources(I)%src_type==SHS_SOURCE) &
-                CALL LOAD_SHS_BASED_SRC(input_dir, Sources(I), mpi)
-        ENDDO
+        ierror=0
+        SOURCES_LOOP: DO I=1, SIZE(Sources)
+            SELECTCASE (Sources(I)%src_type)
+                CASE(SHS_SOURCE) 
+                    CALL LOAD_SHS_BASED_SRC(input_dir, Sources(I), mpi)
+                CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
+                   ALLOCATE(Sources(I)%Currents_Data) 
+                CASE (OUTSIDE_ANOMALY_SOURCE)
+                   ALLOCATE(Sources(I)%Currents_Data)
+                   CALL LOAD_SOURCE_DOMAIN_DATA(input_dir, Sources(I), mpi)
+                CASE DEFAULT
+                    CALL PRINTF_LOG("Unsupported source type for source ", I)
+                    ierror=I
+                    EXIT SOURCES_LOOP
+            ENDSELECT 
+        ENDDO SOURCES_LOOP
     ENDSUBROUTINE
 
 
@@ -585,11 +627,7 @@ CONTAINS
         CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
         IF (mpi%master) THEN
-            IF (input_dir /= "" .AND. Source%fname(1:1) /= "/") THEN
-                fname=input_dir//"/"//Source%fname
-            ELSE
-                fname=Source%fname
-            ENDIF
+            fname=GET_SOURCE_FILE_NAME(input_dir, Source)
 
             U=OPEN_FOR_READ(fname)
             READ (UNIT=U, FMT=*) !Skip header
@@ -623,6 +661,53 @@ CONTAINS
         CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
     ENDSUBROUTINE
 
+    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, j_data)
+        CHARACTER(len=*), INTENT(IN) :: input_dir
+        TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: j_data(:,:,:,:)
+        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
+        fname=GET_SOURCE_FILE_NAME(input_dir, Source)
+        CALL LOAD_ARRAY(fname, mpi, J_data)
+    ENDSUBROUTINE
 
+    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA(input_dir, Source, mpi)
+        CHARACTER(len=*), INTENT(IN) :: input_dir
+        TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Source
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
+        CHARACTER(len=:), ALLOCATABLE :: fname2
+        TYPE(FSON_VALUE), POINTER :: source_data
+        fname=GET_SOURCE_FILE_NAME(input_dir, Source)
+        CALL PARSE_JSON(fname, mpi, source_data)
+        Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain")
+        CALL FSON_GET(source_data, "Source Domain.Data", fname2)
+        IF (ALLOCATED(Source%Currents_Data%path)) DEALLOCATE(Source%Currents_Data%path)
+        Source%Currents_Data%path=GET_SOURCE_FILE_NAME(input_dir, fname2)
+        IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
+        CALL FSON_DESTROY(source_data)
+    ENDSUBROUTINE
+
+    FUNCTION GET_SOURCE_FILE_NAME1(input_dir, Source) RESULT(fname)
+        CHARACTER(len=*), INTENT(IN) :: input_dir
+        TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
+        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
+        IF (input_dir /= "" .AND. Source%fname(1:1) /= "/") THEN
+            fname=input_dir//"/"//Source%fname
+        ELSE
+            fname=Source%fname
+        ENDIF
+    ENDFUNCTION
+
+    FUNCTION GET_SOURCE_FILE_NAME2(input_dir, path) RESULT(fname)
+        CHARACTER(len=*), INTENT(IN) :: input_dir
+        CHARACTER(len=*), INTENT(IN) :: path
+        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(path)+1) ::fname
+        IF (input_dir /= "" .AND. path(1:1) /= "/") THEN
+            fname=input_dir//"/"//path
+        ELSE
+            fname=path
+        ENDIF
+    ENDFUNCTION
 
 END MODULE

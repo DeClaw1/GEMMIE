@@ -447,7 +447,7 @@ CONTAINS
 
         DO I=IE_LP, IE_RR
             A_src(SRC_PROXY_ASYMPS2(I))%TERMS(1:,:)=C_ZERO
-            A_recv(SRC_PROXY_ASYMPS2(I))%TERMS(1:,:)=C_ZERO
+            A_recv(RECV_PROXY_ASYMPS(I))%TERMS(1:,:)=C_ZERO
             A_CORR(I)=MULT_TWO_ASYMPTOTOTICS(A_src(SRC_PROXY_ASYMPS2(I)),&
                 A_recv(RECV_PROXY_ASYMPS(I)))
         ENDDO
