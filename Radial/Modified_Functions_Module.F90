@@ -96,7 +96,7 @@ CONTAINS
         ELSEIF (REAL(z, DP)<=-EXP_ARG_LIMIT) THEN
             RES=C_ZERO
         ELSE
-            RES=UNDEFINED
+            RES=HUGE(EXP_ARG_LIMIT)+1
         ENDIF
     ENDFUNCTION
 
@@ -112,7 +112,7 @@ CONTAINS
         ELSEIF (z<=-EXP_ARG_LIMIT) THEN
             RES=C_ZERO
         ELSE
-            RES=D_NAN
+            RES=HUGE(RES)+1
         ENDIF
     ENDFUNCTION
 

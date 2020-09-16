@@ -23,7 +23,7 @@ MODULE SOLVERS
     IMPLICIT NONE
     PRIVATE
 
-    TYPE :: OUTPUT_CONTAINER
+    TYPE :: FIELDS_CONTAINER
         COMPLEX(DP), ALLOCATABLE  ::  E_sol( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_bkg( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_n(:, :, :, :)
@@ -32,7 +32,14 @@ MODULE SOLVERS
         COMPLEX(DP), ALLOCATABLE  ::  H_a(:, :, :, :)
     ENDTYPE
 
-    PUBLIC :: OUTPUT_CONTAINER
+    TYPE :: OPERATORS_CONTAINER
+        TYPE (OPERATOR_D2D_MATCH), ALLOCATABLE :: A2A_OP
+        TYPE (OPERATOR_D2O), ALLOCATABLE :: A2O_OP
+        TYPE (OPERATOR_D2O), ALLOCATABLE :: S2O_OP
+        TYPE (OPERATOR_D2D), ALLOCATABLE :: S2A_OP
+    ENDTYPE
+
+    PUBLIC :: FIELDS_CONTAINER
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
 CONTAINS
 
@@ -40,7 +47,7 @@ CONTAINS
     SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, results, I_source)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
         INTEGER, OPTIONAL, INTENT(IN) :: I_source
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
         INTEGER :: I
@@ -63,13 +70,12 @@ CONTAINS
 
     ENDSUBROUTINE
 
-
     SUBROUTINE SOLVE_IE_FOR_ONE_SOURCE(run_data, I, mpi, E_sol, results)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
-        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
 
         COMPLEX(DP), ALLOCATABLE ::  E_bkg(:, :, :,:)
         COMPLEX(DP), ALLOCATABLE ::  J_ext(:, :, :,:)
@@ -118,7 +124,29 @@ CONTAINS
                 CALL PRINTF_LOG("Unsupported source type for source   ", I)
                 CALL FINALIZE_GEMMIE()
                 STOP 8
-            ENDSELECT 
+            ENDSELECT
+
+            CALL CREATE_A2A_OPERATOR(run_data, I, mpi, A2A_OP)
+
+            
+            IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
+                CALL APPLY_OPERATOR_A2A(A2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+            ENDIF
+
+            CALL CALCULATE_FIELD_IN_ANOMALY(run_data, I,  E_bkg, A2A_OP, E_sol)
+
+            CALL STORE_E_SOL(run_data, I, E_sol, mpi, results)
+        ENDASSOCIATE
+        CALL DEALLOCATE_FFT_BUFFERS(A2A_OP)
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_A2A_OPERATOR(run_data, I, mpi, A2A_OP)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+
 
             CALL LOGGER("Calculate  A2A")
 
@@ -139,25 +167,6 @@ CONTAINS
             CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
 
             
-            IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
-                CALL APPLY_OPERATOR_A2A(A2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
-                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
-            ENDIF
-
-            CALL CALCULATE_FIELD_IN_ANOMALY(run_data, I,  E_bkg, A2A_OP, E_sol)
-
-            IF (run_data%solver%SAVE_SOLUTION) THEN
-                CALL DUMP_ARRAY(E_sol, mpi,&
-                    GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol))
-            ENDIF
-            IF (ALLOCATED(results)) THEN
-                IF (ALLOCATED(results(I)%E_sol)) DEALLOCATE(results(I)%E_sol)
-                ALLOCATE (results(I)%E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
-                    &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-                results(I)%E_sol=E_sol
-            ENDIF
-        ENDASSOCIATE
-        CALL DEALLOCATE_FFT_BUFFERS(A2A_OP)
     ENDSUBROUTINE
 
     SUBROUTINE STORE_E_BKG(run_data, I, E_bkg, mpi, results)
@@ -165,7 +174,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(IN) ::  E_bkg(:, :, :,:)
-        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
         IF (run_data%solver%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_bkg, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg))
@@ -180,6 +189,24 @@ CONTAINS
     ENDSUBROUTINE
 
 
+    SUBROUTINE STORE_E_SOL(run_data, I, E_sol, mpi, results)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) ::  E_sol(:, :, :,:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        IF (run_data%solver%SAVE_SOLUTION) THEN
+            CALL DUMP_ARRAY(E_sol, mpi,&
+                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol))
+        ENDIF
+
+        IF (ALLOCATED(results)) THEN
+            IF (ALLOCATED(results(I)%E_sol)) DEALLOCATE(results(I)%E_sol)
+            ALLOCATE (results(I)%E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            results(I)%E_sol=E_sol
+        ENDIF
+    ENDSUBROUTINE
 
 
     SUBROUTINE CALCUALTE_EM_FOR_ONE_SOURCE(run_data, I,  E_sol, mpi, results)
@@ -187,7 +214,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
 
         TYPE (OPERATOR_D2O)       :: S2O_OP
         COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:), H_a(:,:,:)
@@ -292,7 +319,7 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(OUTPUT_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
 
         COMPLEX(DP) :: E(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
             run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2))

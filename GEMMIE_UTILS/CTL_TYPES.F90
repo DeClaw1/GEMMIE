@@ -67,6 +67,7 @@ MODULE  CTL_TYPES_MODULE
         TYPE (DOMAIN_SHAPE_TYPE) :: Source_Domain
         CHARACTER(len=:), ALLOCATABLE :: path
         COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
+        ! J_ext may contains electrical currents or electrical field depends on source type
     ENDTYPE
 
     TYPE SOURCE_DATA_TYPE

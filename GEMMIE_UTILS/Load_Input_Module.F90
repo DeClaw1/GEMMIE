@@ -667,6 +667,10 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: j_data(:,:,:,:)
         CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
+        IF (ALLOCATED(Source%Currents_Data)) THEN
+            J_data=Source%Currents_Data%J_ext
+            RETURN
+        ENDIF
         fname=GET_SOURCE_FILE_NAME(input_dir, Source)
         CALL LOAD_ARRAY(fname, mpi, J_data)
     ENDSUBROUTINE
