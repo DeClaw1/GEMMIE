@@ -41,8 +41,8 @@ CONTAINS
         INTEGER, INTENT(IN) ::   Nr
         COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
         REAL(DP) :: theta_s(:), phi_s(:)
-        COMPLEX(DP), INTENT(OUT) :: E(E_THETA:E_R, SIZE(theta_s), SIZE(phi_s) )
-        COMPLEX(DP), INTENT(OUT) :: H(H_THETA:H_R, SIZE(theta_s), SIZE(phi_s) )
+        COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
+        COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
 
         COMPLEX(DP) :: tot_coeffs(-SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2), 1:3 )
         INTEGER:: N
@@ -222,8 +222,8 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_s(:)
         REAL(DP), INTENT(IN) :: phi_s(:)
         COMPLEX(DP), INTENT(IN) :: coeffs(-N:N, 1:N, 1:3 )
-        COMPLEX(DP), INTENT(OUT) :: E(E_THETA:E_R,SIZE(theta_s), SIZE(phi_s)  )
-        COMPLEX(DP), OPTIONAL, INTENT(OUT) :: H(H_THETA:H_R,SIZE(theta_s), SIZE(phi_s)  )
+        COMPLEX(DP), INTENT(OUT) :: E(SIZE(theta_s), E_THETA:E_R, SIZE(phi_s)  )
+        COMPLEX(DP), OPTIONAL, INTENT(OUT) :: H(SIZE(theta_s), H_THETA:H_R, SIZE(phi_s)  )
         REAL(DP) :: PM(SIZE(theta_s),0:N, 0:N)
         REAL(DP) :: PD(SIZE(theta_s), 0:N, 0:N)
         REAL(DP) :: COS_THETAS(SIZE(theta_s)), SIN_THETAS(SIZE(theta_s))
@@ -244,16 +244,16 @@ CONTAINS
             DO I_theta=1, SIZE(theta_s)
                 DO I_n=1,N
 
-                    E(E_PHI, I_theta, I_phi)=&
-                        E(E_PHI, I_theta, I_phi)-coeffs(0,I_n,1)*PD(I_theta, 0,I_n)
+                    E(I_theta, E_PHI, I_phi)=&
+                        E(I_theta, E_PHI, I_phi)-coeffs(0,I_n,1)*PD(I_theta, 0,I_n)
 
                     DO I_m=1, I_n
 
-                        E(E_THETA, I_theta, I_phi)=E(E_THETA, I_theta, I_phi)&
+                        E(I_theta, E_THETA, I_phi)=E(I_theta, E_THETA, I_phi)&
                             +C_IONE*I_m*coeffs(I_m,I_n,1)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
                             -C_IONE*I_m*coeffs(-I_m,I_n,1)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
 
-                        E(E_PHI, I_theta, I_phi)=E(E_PHI, I_theta, I_phi)&
+                        E(I_theta, E_PHI, I_phi)=E(I_theta, E_PHI, I_phi)&
                             -coeffs(I_m,I_n,1)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
                             -coeffs(-I_m,I_n,1)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
@@ -265,24 +265,24 @@ CONTAINS
                     DO I_n=1,N
 
 
-                        H(H_THETA, I_theta, I_phi)=&
-                            H(H_THETA, I_theta, I_phi)+coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
+                        H(I_theta, H_THETA, I_phi)=&
+                            H(I_theta, H_THETA, I_phi)+coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
 
-                        H(H_R, I_theta, I_phi)=&
-                            H(H_R, I_theta, I_phi)+coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
+                        H(I_theta, H_R, I_phi)=&
+                            H(I_theta, H_R, I_phi)+coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
 
                         DO I_m=1, I_n
 
 
-                            H(H_THETA, I_theta, I_phi)=H(H_THETA, I_theta, I_phi)&
+                            H(I_theta, H_THETA, I_phi)=H(I_theta, H_THETA, I_phi)&
                                 +coeffs(I_m,I_n,2)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
                                 +coeffs(-I_m,I_n,2)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
-                            H(H_PHI, I_theta, I_phi)=H(H_PHI, I_theta, I_phi)&
+                            H(I_theta, H_PHI, I_phi)=H(I_theta, H_PHI, I_phi)&
                                 +C_IONE*I_m*coeffs(I_m,I_n,2)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
                                 -C_IONE*I_m*coeffs(-I_m,I_n,2)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
 
-                            H(H_R, I_theta, I_phi)= H(H_R, I_theta, I_phi)&
+                            H(I_theta, H_R, I_phi)= H(I_theta, H_R, I_phi)&
                                 +coeffs(I_m,I_n,3)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)&
                                 +coeffs(-I_m,I_n,3)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 

@@ -49,7 +49,8 @@ MODULE  S2O_OPERATOR_MODULE
 
     LOGICAL, PARAMETER, PUBLIC:: DUMP_E=.TRUE.
     LOGICAL, PARAMETER, PUBLIC:: DUMP_H= .NOT. DUMP_E
-
+    LOGICAL, PARAMETER, PUBLIC :: SOURCE_IS_ANOMALY=.TRUE.
+    LOGICAL, PARAMETER, PUBLIC :: SOURCE_IS_NOT_ANOMALY=.NOT. SOURCE_IS_ANOMALY
 
     PUBLIC :: OPERATOR_D2O
     PUBLIC :: PREPARE_OPERATOR
@@ -65,19 +66,28 @@ MODULE  S2O_OPERATOR_MODULE
 CONTAINS
 !#define dump_series
 
-    SUBROUTINE PREPARE_OPERATOR_S2O(run_data, I_obs, mpi, S2O_OP)
+    SUBROUTINE PREPARE_OPERATOR_S2O(run_data, I_src, A_or_S, I_obs_r, mpi, S2O_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I_obs
+        INTEGER, INTENT(IN) :: I_src
+        LOGICAL, INTENT(IN) :: A_or_S
+        INTEGER, INTENT(IN) :: I_obs_r
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        
         TYPE(BACKGROUND_TYPE) :: tmp_bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: tmp_domain
         REAL(DP) :: anom_bnd(2)
         INTEGER :: N_theta_chunk
 
-        S2O_OP%r_obs=run_data%recvs%r(I_obs)
-
-        CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs, run_data%anomaly, run_data%work_bkg, tmp_domain, tmp_bkg)
+        S2O_OP%r_obs=run_data%recvs%r(I_obs_r)
+        IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN 
+            CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs, run_data%anomaly,&
+                run_data%work_bkg, tmp_domain, tmp_bkg)
+        ELSE
+            CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs,&
+                run_data%Sources(I_src)%Currents_Data%Source_Domain,&
+                run_data%work_bkg, tmp_domain, tmp_bkg)
+        ENDIF
 
         CALL PREPARE_OPERATOR(run_data, tmp_domain, .FALSE.,  mpi, S2O_OP%IE_OP, tmp_bkg)
 
@@ -143,7 +153,6 @@ CONTAINS
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
-            CALL SET_ANOMALOUS_CONDUCTIVITY(siga, S2O_OP)
 
 
             CALL  CHECK_MEM("SERIES CALCULATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
@@ -184,8 +193,9 @@ CONTAINS
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, S2O_OP )
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        REAL(DP), INTENT(IN) :: siga(:,:,:)
-
+        REAL(DP), ALLOCATABLE, INTENT(IN) :: siga(:,:,:)
+        
+        IF (.NOT. ALLOCATED(siga)) RETURN
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
         ASSOCIATE(Nr=>S2O_OP%IE_OP%Domain%Nr,&
                 Nt=>S2O_OP%IE_OP%Domain%Ntheta, &

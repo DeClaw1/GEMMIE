@@ -59,6 +59,7 @@ MODULE LOAD_INPUT_MODULE
     
     PUBLIC :: LOAD_RUN_INPUT
     PUBLIC :: LOAD_SRC_INSIDE_ANOMALY
+    PUBLIC :: LOAD_SRC_OUTSIDE_ANOMALY
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
 CONTAINS
@@ -690,6 +691,27 @@ CONTAINS
         Source%Currents_Data%path=GET_SOURCE_FILE_NAME(input_dir, fname2)
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, j_data)
+        TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: j_data(:,:,:,:)
+        INTEGER :: Nphi_loc(2)
+        IF (ALLOCATED(J_data)) RETURN
+        ASSOCIATE(Domain=>Source%Currents_Data%Source_Domain)
+            Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
+            mpi%me, mpi%comm_size)
+
+            ALLOCATE (J_data(Domain%Nr, Domain%Ntheta,&
+                &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
+
+            IF (ALLOCATED(Source%Currents_Data)) THEN
+                J_data=Source%Currents_Data%J_ext
+                RETURN
+            ENDIF
+            CALL LOAD_ARRAY(Source%Currents_Data%path, mpi, J_data)
+        ENDASSOCIATE
     ENDSUBROUTINE
 
     FUNCTION GET_SOURCE_FILE_NAME1(input_dir, Source) RESULT(fname)

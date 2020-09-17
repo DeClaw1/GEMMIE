@@ -23,6 +23,17 @@ MODULE SOLVERS
     IMPLICIT NONE
     PRIVATE
 
+    INTEGER, PARAMETER :: USE_CACHED_OPERATOR=1
+    INTEGER, PARAMETER :: CREATE_CACHED_OPERATOR=2
+    INTEGER, PARAMETER :: USE_AND_DEALLOCATE=3
+
+    TYPE NESTED_FIELDS_DATA
+        COMPLEX(DP), ALLOCATABLE  ::  E_sol_loc( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  E_rhs( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  E_a_out(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  H_a_out(:, :, :, :)
+    ENDTYPE
+
     TYPE :: FIELDS_CONTAINER
         COMPLEX(DP), ALLOCATABLE  ::  E_sol( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_bkg( :, :, :, :)
@@ -30,31 +41,44 @@ MODULE SOLVERS
         COMPLEX(DP), ALLOCATABLE  ::  E_a(:, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  H_n(:, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  H_a(:, :, :, :)
+        TYPE(NESTED_FIELDS_DATA), ALLOCATABLE :: nested(:)
     ENDTYPE
 
     TYPE :: OPERATORS_CONTAINER
         TYPE (OPERATOR_D2D_MATCH), ALLOCATABLE :: A2A_OP
-        TYPE (OPERATOR_D2O), ALLOCATABLE :: A2O_OP
-        TYPE (OPERATOR_D2O), ALLOCATABLE :: S2O_OP
+        TYPE (OPERATOR_D2O), ALLOCATABLE :: A2O_OP(:)
+        TYPE (OPERATOR_D2O), ALLOCATABLE :: S2O_OP(:)
         TYPE (OPERATOR_D2D), ALLOCATABLE :: S2A_OP
     ENDTYPE
 
-    PUBLIC :: FIELDS_CONTAINER
+    PUBLIC :: FIELDS_CONTAINER, OPERATORS_CONTAINER
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
+
+    PUBLIC :: DUMP_NORMAL_FIELDS_FROM_CONTAINER
+    PUBLIC :: DUMP_ANOMALOUS_FIELDS_FROM_CONTAINER
+
 CONTAINS
 
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, results, I_source)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, fields, OP_cache, store_ops, I_source)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE(OPERATORS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: store_ops
         INTEGER, OPTIONAL, INTENT(IN) :: I_source
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
-        INTEGER :: I
+        COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
+        INTEGER :: I, Ns, N_op
 
         CALL SHOW_GENERAL_INFO(run_data)
 
-        SOURCES: DO I=1, SIZE(run_data%Sources)
+        Ns=SIZE(run_data%Sources)
+        N_op=1
+        IF (store_ops) N_op=Ns
+        IF (.NOT. ALLOCATED (OP_cache)) ALLOCATE(OP_cache(N_op))
+        
+        SOURCES: DO I=1, Ns
             IF (PRESENT(I_source)) THEN
                 IF (I<I_source) CYCLE
                 IF (I>I_source) EXIT SOURCES
@@ -62,36 +86,87 @@ CONTAINS
 
             CALL SHOW_SOURCE_INFO(run_data%Sources, I)
 
-            CALL SOLVE_IE_FOR_ONE_SOURCE(run_data, I,  mpi, E_sol, results)
+            CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi, fields, J_ext, OP_cache, store_ops)
+            CALL SOLVE_IE_FOR_ONE_SOURCE(run_data, I,  mpi, E_sol, fields, J_ext, OP_cache, store_ops)
             CALL CHECK_MEM("BETWEEN A2A and A2O", mpi)
-            CALL CALCUALTE_EM_FOR_ONE_SOURCE(run_data,  I, E_sol, mpi, results)
+            CALL CALCULATE_ANOMALOUS_EM_FOR_ONE_SOURCE(run_data,  I, E_sol, mpi, fields, OP_cache, store_ops)
+            IF (ALLOCATED(J_ext)) DEALLOCATE(J_ext)
 
         ENDDO SOURCES
-
+        IF (.NOT. store_ops) DEALLOCATE(OP_cache)
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_IE_FOR_ONE_SOURCE(run_data, I, mpi, E_sol, results)
+    SUBROUTINE SOLVE_IE_FOR_ONE_SOURCE(run_data, I, mpi, E_sol, fields, J_ext, OP_cache, store_ops)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  J_ext(:, :, :,:)
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: store_ops
 
         COMPLEX(DP), ALLOCATABLE ::  E_bkg(:, :, :,:)
-        COMPLEX(DP), ALLOCATABLE ::  J_ext(:, :, :,:)
-        TYPE (OPERATOR_D2D_MATCH) :: A2A_OP
-        TYPE (BACKGROUND_TYPE) :: bkg 
-
+        INTEGER :: Process_OP
+        INTEGER :: J_op 
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
 
+        CALL PREPARE_E_BKG(run_data, I, mpi,  fields, J_ext, OP_cache, store_ops, E_bkg)
+        
+        J_op=1
+        IF (store_ops) J_op=I
+
+        IF (ALLOCATED(OP_cache(J_op)%A2A_OP)) THEN
+            Process_OP=USE_CACHED_OPERATOR
+        ELSE
+            ALLOCATE(OP_cache(J_op)%A2A_OP)
+            Process_OP=CREATE_CACHED_OPERATOR
+        ENDIF
+        
+
+        ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR,&
+                Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc, &
+                A2A_OP=>OP_cache(J_op)%A2A_OP)
+
+            IF  (Process_OP==CREATE_CACHED_OPERATOR) THEN
+                CALL CREATE_A2A_OPERATOR(run_data, I, mpi, A2A_OP)
+            ENDIF
+
+            IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
+                CALL APPLY_OPERATOR_A2A(A2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
+            ENDIF
+
+            CALL CALCULATE_FIELD_IN_ANOMALY(run_data, I,  E_bkg, A2A_OP, E_sol)
+
+            CALL STORE_E_SOL(run_data, I, E_sol, mpi, fields)
+        ENDASSOCIATE
+
+        IF (.NOT. store_ops) THEN
+            CALL DEALLOCATE_FFT_BUFFERS(OP_cache(J_op)%A2A_OP)
+            DEALLOCATE(OP_cache(J_op)%A2A_OP)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_E_BKG(run_data, I, mpi,  fields, J_ext, OP_cache, store_ops, E_bkg)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  J_ext(:, :, :,:)
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: store_ops
+        COMPLEX(DP), ALLOCATABLE, INTENT(OUT) ::  E_bkg(:, :, :,:)
+
+        TYPE (BACKGROUND_TYPE) :: bkg
+
+
         CALL LOGGER("Calculate  E background")
+
         bkg=run_data%work_bkg
-
-
         CALL SET_FREQUENCY(run_data%Sources(I)%freq,&
             bkg)
-
 
         ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR,&
                 Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc)
@@ -103,42 +178,48 @@ CONTAINS
             CASE(SHS_SOURCE) 
                 CALL  CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, run_data%Anomaly,&
                     Source%shs_coeffs,  E_bkg)
-                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
 
             CASE (RHS_SOURCE)
                 CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, E_bkg)
-                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
 
             CASE(INSIDE_ANOMALY_SOURCE)
-                ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
-                    &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-                CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
+                IF (.NOT. ALLOCATED(J_ext)) THEN
+                    ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                        &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
+                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
+                ENDIF
+            CASE (OUTSIDE_ANOMALY_SOURCE)
+                IF (.NOT. ALLOCATED(J_ext)) THEN
+                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext)
+                ENDIF
 
-            !CASE (OUTSIDE_ANOMALY_SOURCE)
+                CALL CALCULATE_E_BKG_BY_VOLUMETRIC_J_ext(run_data, I, mpi,  fields, J_ext,&
+                    OP_cache, store_ops, E_bkg)
 
-                !CALL LOAD_SRC_OUTSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
-                !CALL APPLY_OPERATOR_S2A(S2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
-                !CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
-
+                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
             CASE DEFAULT
                 CALL PRINTF_LOG("Unsupported source type for source   ", I)
                 CALL FINALIZE_GEMMIE()
                 STOP 8
             ENDSELECT
-
-            CALL CREATE_A2A_OPERATOR(run_data, I, mpi, A2A_OP)
-
-            
-            IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
-                CALL APPLY_OPERATOR_A2A(A2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
-                CALL STORE_E_BKG(run_data, I, E_bkg, mpi, results)
-            ENDIF
-
-            CALL CALCULATE_FIELD_IN_ANOMALY(run_data, I,  E_bkg, A2A_OP, E_sol)
-
-            CALL STORE_E_SOL(run_data, I, E_sol, mpi, results)
         ENDASSOCIATE
-        CALL DEALLOCATE_FFT_BUFFERS(A2A_OP)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_E_BKG_BY_VOLUMETRIC_J_ext(run_data, I, mpi,  fields, J_ext, OP_cache, store_ops, E_bkg)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP), INTENT(IN) ::  J_ext(:, :, :,:)
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: store_ops
+        COMPLEX(DP), ALLOCATABLE, INTENT(OUT) ::  E_bkg(:, :, :,:)
+
+        TYPE (BACKGROUND_TYPE) :: bkg
+
+
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_A2A_OPERATOR(run_data, I, mpi, A2A_OP)
@@ -169,223 +250,526 @@ CONTAINS
             
     ENDSUBROUTINE
 
-    SUBROUTINE STORE_E_BKG(run_data, I, E_bkg, mpi, results)
+    SUBROUTINE STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(IN) ::  E_bkg(:, :, :,:)
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         IF (run_data%solver%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_bkg, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg))
         ENDIF
 
-        IF (ALLOCATED(results)) THEN
-            IF (ALLOCATED(results(I)%E_bkg)) DEALLOCATE(results(I)%E_bkg)
-            ALLOCATE (results(I)%E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+        IF (ALLOCATED(fields)) THEN
+            IF (ALLOCATED(fields(I)%E_bkg)) DEALLOCATE(fields(I)%E_bkg)
+            ALLOCATE (fields(I)%E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                 &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-            results(I)%E_bkg=E_bkg
+            fields(I)%E_bkg=E_bkg
         ENDIF
     ENDSUBROUTINE
 
 
-    SUBROUTINE STORE_E_SOL(run_data, I, E_sol, mpi, results)
+    SUBROUTINE STORE_E_SOL(run_data, I, E_sol, mpi, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(IN) ::  E_sol(:, :, :,:)
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         IF (run_data%solver%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_sol, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol))
         ENDIF
 
-        IF (ALLOCATED(results)) THEN
-            IF (ALLOCATED(results(I)%E_sol)) DEALLOCATE(results(I)%E_sol)
-            ALLOCATE (results(I)%E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+        IF (ALLOCATED(fields)) THEN
+            IF (ALLOCATED(fields(I)%E_sol)) DEALLOCATE(fields(I)%E_sol)
+            ALLOCATE (fields(I)%E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                 &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-            results(I)%E_sol=E_sol
+            fields(I)%E_sol=E_sol
         ENDIF
     ENDSUBROUTINE
 
-
-    SUBROUTINE CALCUALTE_EM_FOR_ONE_SOURCE(run_data, I,  E_sol, mpi, results)
+    SUBROUTINE CALCULATE_ANOMALOUS_EM_FOR_ONE_SOURCE(run_data, I,  E_sol, mpi, fields, OP_cache, store_ops)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE(OPERATORS_CONTAINER),  INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: store_ops
 
-        TYPE (OPERATOR_D2O)       :: S2O_OP
-        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:), H_a(:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: E_a_tmp(:,:,:), H_a_tmp(:,:,:)
-
-        INTEGER :: I_obs_r,  J_theta(2)
-        CHARACTER(len=LEN(prefix_E_a)+5) :: str
-
+        LOGICAL :: success
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
-
-        CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi, results)
-
         IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_1D) RETURN
 
-        IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
-            IF (ALLOCATED(run_data%Sources(I)%guess_path)) THEN
-                ALLOCATE( E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta, 3, &
-                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-                CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, mpi, E_sol)
-            ELSE
-                CALL PRINTF_ERR("There are no data about IE solution for the source: ", I )
-                RETURN
-            ENDIF
+        CALL PREPARE_E_SOL(run_data, I,  E_sol, mpi, success)
 
+        IF (.NOT. success) RETURN
+
+        IF (store_ops) THEN
+            CALL CALCULATE_EM_FIELDS_FOR_J_ext_USE_CACHED_OP(&
+                run_data, I, SOURCE_IS_ANOMALY,  E_sol, mpi, fields, OP_cache, APPLY_TO_FIELD)
+        ELSE
+            CALL CALCULATE_EM_FIELDS_FOR_J_ext_NOT_CACHED_OP(&
+                run_data, I, SOURCE_IS_ANOMALY,  E_sol, mpi, fields, APPLY_TO_FIELD)
         ENDIF
-        ASSOCIATE(N_loc_max=>S2O_OP%Ntheta_obs_max, N_theta_obs=>SIZE(run_data%recvs%thetas))
+    ENDSUBROUTINE
 
-            ALLOCATE( E_a(1:N_theta_obs, 1:3,   run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-            ALLOCATE( H_a(1:N_theta_obs,  1:3,  run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+    
+    SUBROUTINE CALCULATE_NORMAL_EM_BY_VOLUMETRIC_J_ext(run_data, I, A_or_S, J_ext, mpi, fields,&
+            OP_cache, store_ops)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        LOGICAL, INTENT(IN) :: A_or_S
+        COMPLEX(DP), INTENT(IN) ::  J_ext(:, :, :,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE(OPERATORS_CONTAINER),  INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: store_ops
 
-            IF (run_data%solver%SAVE_EM_FIELDS) THEN
-                ALLOCATE( E_a_tmp(1:3, 1:N_theta_obs,run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-                ALLOCATE( H_a_tmp(1:3, 1:N_theta_obs, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-            ENDIF
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE :: fields2(:)
+        
+        ALLOCATE(fields2(SIZE(run_data%Sources)))
 
-            IF (ALLOCATED(results)) THEN
 
-                IF (ALLOCATED(results(I)%E_a)) DEALLOCATE(results(I)%E_a)
-                IF (ALLOCATED(results(I)%H_a)) DEALLOCATE(results(I)%H_a)
+        IF (store_ops) THEN
+            CALL CALCULATE_EM_FIELDS_FOR_J_ext_USE_CACHED_OP(&
+                run_data, I, A_or_S, J_ext, mpi, fields2, OP_cache, APPLY_TO_CURRENT)
+        ELSE
+            CALL CALCULATE_EM_FIELDS_FOR_J_ext_NOT_CACHED_OP(&
+                run_data, I, A_or_S,  J_ext, mpi, fields2, APPLY_TO_CURRENT)
+        ENDIF
 
-                ALLOCATE (results(I)%E_a(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
-                    SIZE(run_data%recvs%r),&
-                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
 
-                ALLOCATE (results(I)%H_a(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
-                    SIZE(run_data%recvs%r),&
-                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+        fields(I)%E_n=fields2(I)%E_a
+        fields(I)%H_n=fields2(I)%H_a
 
-            ENDIF
+        CALL DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields(I))
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_J_ext_NOT_CACHED_OP(&
+            run_data, I, A_or_S,  E_or_J, mpi, fields, Apply_to_EJ)
+
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        LOGICAL, INTENT(IN) :: A_or_S
+        COMPLEX(DP),  INTENT(IN) ::  E_or_J(:, :, :,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        LOGICAL, INTENT(IN) :: Apply_to_EJ
+        TYPE (OPERATOR_D2O)       :: D2O_OP
+        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:), H_a(:,:,:)
+        INTEGER :: I_obs_r,  J_theta(2), N_loc_max
+
+        ASSOCIATE( N_theta_obs=>SIZE(run_data%recvs%thetas))
+
+            CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS(run_data, I, fields, E_a, H_a)
             
             DO I_obs_r=1, SIZE(run_data%recvs%r)
 
                 CALL PRINTF_LOG("Start A2O for observations at  depth:", run_data%recvs%depths(I_obs_r))
 
-                CALL PREPARE_OPERATOR(run_data, I_obs_r,  mpi, S2O_OP)
+                CALL PREPARE_OPERATOR(run_data, I, A_or_S, I_obs_r,  mpi, D2O_OP)
+                N_loc_max=D2O_OP%Ntheta_obs_max
 
                 CALL LOGGER("CALCULATE SCALARS FOR S2O")
-                CALL CALCULATE_SCALARS_S2O(run_data, I, S2O_OP)
+
+                CALL CALCULATE_SCALARS_S2O(run_data, I, D2O_OP)
 
                 J_theta(1)=1
                 J_theta(2)=N_loc_max
 
+                IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) &
+                    CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
+
                 DO WHILE(J_theta(1)<N_theta_obs)
+
                     CALL PRINTF_LOG("CALCULATE A2O FOR THETAS IN:", run_data%recvs%thetas(J_theta))
 
-                    CALL CALCULATE_S2O_PART(run_data, I, S2O_OP, J_theta)
+                    CALL CALCULATE_S2O_PART(run_data, I, D2O_OP, J_theta)
 
-                    IF (run_data%Sources(I)%dump_tensors  ) &        
-                        CALL DUMP_WHOLE_S2O_TENSOR(S2O_OP, "", run_data%solver%OUTPUT_DIR)
+                    IF (run_data%Sources(I)%dump_tensors .AND. N_loc_max==N_theta_obs  ) &        
+                        CALL DUMP_WHOLE_S2O_TENSOR(D2O_OP, "", run_data%solver%OUTPUT_DIR)
 
-                    CALL CALC_FFT_OF_TENSOR(S2O_OP)
+                    CALL CALC_FFT_OF_TENSOR(D2O_OP)
 
-                    CALL CHECK_MEM("S2O TENSOR PART HAS BEEN DONE", S2O_OP%IE_OP%MPI)
-                    CALL BARRIER(S2O_OP)
-                    CALL CALCULATE_EM_FIELDS( S2O_OP, E_sol, E_a, H_a)
+                    CALL CHECK_MEM("D2O TENSOR PART HAS BEEN DONE", D2O_OP%IE_OP%MPI)
+                    
+
+                    CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)
 
                     J_theta(1)=J_theta(2)+1
                     J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
                 ENDDO
-                IF (run_data%solver%SAVE_EM_FIELDS) THEN
+                CALL STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_a, H_a, fields, Apply_to_EJ)
 
-                    str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
-                    E_a_tmp=RESHAPE(E_a, SHAPE(E_a_tmp), ORDER=[2,1,3])
-                    CALL DUMP_ARRAY(E_a_tmp, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+            ENDDO
+        ENDASSOCIATE
+        CALL DEALLOCATE_FFT_BUFFERS(D2O_OP)
+    ENDSUBROUTINE
 
-                    str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
-                    H_a_tmp=RESHAPE(H_a, SHAPE(E_a_tmp), ORDER=[2,1,3])
-                    CALL DUMP_ARRAY(H_a_tmp, S2O_OP%IE_OP%MPI, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_J_ext_USE_CACHED_OP(run_data, I, A_or_S,  E_or_J, mpi,&
+            fields,  OP_cache,   Apply_to_EJ)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        LOGICAL, INTENT(IN) :: A_or_S
+        COMPLEX(DP),  INTENT(IN) ::  E_or_J(:, :, :,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: Apply_to_EJ
+        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:), H_a(:,:,:)
+
+        INTEGER :: I_obs_r
+
+        CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS(run_data, I, fields, E_a, H_a)
+        ASSOCIATE(N_r_obs=>SIZE(run_data%recvs%r)) 
+            IF (A_or_S .EQV. SOURCE_IS_ANOMALY)  THEN
+                IF (.NOT. ALLOCATED(OP_cache(I)%A2O_OP)) THEN
+                    ALLOCATE(OP_cache(I)%A2O_OP(N_r_obs))
+                    CALL CREATE_D2O_OPERATORS(run_data, I, A_or_S, mpi,&
+                        OP_cache(I)%A2O_OP)
+                    IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN 
+
+                        DO I_obs_r=1, N_r_obs
+                            CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga,&
+                                OP_cache(I)%A2O_OP(I_obs_r))
+                        ENDDO
+                    ENDIF
                 ENDIF
-                IF (ALLOCATED(results)) THEN
-                    results(I)%E_a(:, :, I_obs_r, :)=E_a_tmp
-                    results(I)%H_a(:, :, I_obs_r, :)=H_a_tmp
-                ENDIF
-                CALL DEALLOCATE_FFT_BUFFERS(S2O_OP)
+            ELSEIF (.NOT. ALLOCATED(OP_cache(I)%S2O_OP)) THEN
+                ALLOCATE(OP_cache(I)%S2O_OP(N_r_obs))
+                CALL CREATE_D2O_OPERATORS(run_data, I, A_or_S, mpi,&
+                    OP_cache(I)%S2O_OP)
+            ENDIF
+
+
+            IF (A_or_S .EQV. SOURCE_IS_ANOMALY)  THEN
+                DO I_obs_r=1, N_r_obs
+                    CALL CALCULATE_EM_FIELDS( OP_cache(I)%A2O_OP(I_obs_r), E_or_J, Apply_to_EJ, E_a, H_a)
+                    CALL STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_a, H_a, fields, Apply_to_EJ)
+                ENDDO
+            ELSE
+                DO I_obs_r=1, N_r_obs
+                    CALL CALCULATE_EM_FIELDS( OP_cache(I)%S2O_OP(I_obs_r), E_or_J, Apply_to_EJ, E_a, H_a)
+                    CALL STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_a, H_a, fields, Apply_to_EJ)
+                ENDDO
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_D2O_OPERATORS(run_data, I, A_or_S, mpi, D2O_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        LOGICAL, INTENT(IN) :: A_or_S
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(OPERATOR_D2O), INTENT(OUT) :: D2O_OP(:)
+
+        INTEGER :: I_obs_r,  J_theta(2)
+
+        ASSOCIATE( N_r_obs=>SIZE(run_data%recvs%r),&
+                N_theta_obs=>SIZE(run_data%recvs%thetas))
+
+            J_theta(1)=1
+            J_theta(2)=N_theta_obs
+
+            DO I_obs_r=1, N_r_obs
+
+                CALL PRINTF_LOG("Start D2O for observations at  depth:", run_data%recvs%depths(I_obs_r))
+                CALL PREPARE_OPERATOR(run_data, I,  A_or_S, I_obs_r,  mpi, D2O_OP(I_obs_r))
+
+                CALL LOGGER("CALCULATE SCALARS FOR D2O")
+
+                CALL CALCULATE_SCALARS_S2O(run_data, I, D2O_OP(I_obs_r))
+
+                CALL PRINTF_LOG("CALCULATE D2O FOR THETAS IN:", run_data%recvs%thetas(J_theta))
+
+                CALL CALCULATE_S2O_PART(run_data, I, D2O_OP(I_obs_r), J_theta)
+                CALL CALC_FFT_OF_TENSOR(D2O_OP(I_obs_r))
+
+                CALL CHECK_MEM("A2O TENSOR PART HAS BEEN DONE", mpi)
             ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE PREPARE_E_SOL(run_data, I,  E_sol, mpi, success)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        LOGICAL, INTENT(OUT) :: success
+        success=.TRUE.
+        IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
+            IF (ALLOCATED(run_data%Sources(I)%guess_path)) THEN
+                IF (ALLOCATED(E_sol)) DEALLOCATE(E_sol)
+                ALLOCATE( E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta, 3, &
+                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+                CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, mpi, E_sol)
+            ELSE
+                CALL PRINTF_ERR("There are no data about IE solution for the source: ", I )
+                success=.FALSE.
+                RETURN
+            ENDIF
 
-    SUBROUTINE CALCULATE_NORMAL_FIELD(run_data, I, mpi, results)
+        ENDIF
+        success= ALLOCATED(E_sol)
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS(run_data, I,  fields, E_a, H_a)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+
+        COMPLEX(DP), ALLOCATABLE, INTENT(OUT) :: E_a(:,:,:), H_a(:,:,:)
+
+        ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
+
+            ALLOCATE( E_a(1:N_theta_obs, 1:3,   run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            ALLOCATE( H_a(1:N_theta_obs,  1:3,  run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+
+            IF (ALLOCATED(fields)) THEN
+
+                IF (ALLOCATED(fields(I)%E_a)) DEALLOCATE(fields(I)%E_a)
+                IF (ALLOCATED(fields(I)%H_a)) DEALLOCATE(fields(I)%H_a)
+
+                ALLOCATE (fields(I)%E_a(E_THETA:E_R, N_theta_obs, &
+                    SIZE(run_data%recvs%r),&
+                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+                ALLOCATE (fields(I)%H_a(H_THETA:H_R, N_theta_obs, &
+                    SIZE(run_data%recvs%r),&
+                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_a, H_a, fields, Apply_to_EJ)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs_r
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E_a(:,:,:), H_a(:,:,:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        LOGICAL, INTENT(IN) :: Apply_to_EJ
+
+        COMPLEX(DP), ALLOCATABLE :: E_a_tmp(:,:,:), H_a_tmp(:,:,:)
+
+        CHARACTER(len=LEN(prefix_E_a)+5) :: str
+
+
+
+        ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
+
+
+            ALLOCATE( E_a_tmp(1:3, 1:N_theta_obs,run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            ALLOCATE( H_a_tmp(1:3, 1:N_theta_obs, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            
+            E_a_tmp=RESHAPE(E_a, SHAPE(E_a_tmp), ORDER=[2,1,3])
+            H_a_tmp=RESHAPE(H_a, SHAPE(H_a_tmp), ORDER=[2,1,3])
+
+            IF (run_data%solver%SAVE_EM_FIELDS .AND. Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
+
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
+                CALL DUMP_ARRAY(E_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
+                CALL DUMP_ARRAY(H_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+
+            ENDIF
+                
+            IF (ALLOCATED(fields)) THEN
+                fields(I)%E_a(:, :, I_obs_r, :)=E_a_tmp
+                fields(I)%H_a(:, :, I_obs_r, :)=H_a_tmp
+            ENDIF
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data, I, mpi, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
+        INTEGER :: N_obs_r, J_obs
+        CHARACTER(len=LEN(prefix_E_n)+5) :: str
+        IF (run_data%solver%SAVE_EM_FIELDS) THEN
+            N_obs_r=SIZE(fields%E_n,3)
+            DO J_obs=1, N_obs_r
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_n, J_obs)
+                CALL DUMP_ARRAY(fields%E_n(:,:,J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_n, J_obs)
+                CALL DUMP_ARRAY(fields%H_n(:,:, J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_ANOMALOUS_FIELDS_FROM_CONTAINER(run_data, I, mpi, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
+        INTEGER :: N_obs_r, J_obs
+        CHARACTER(len=LEN(prefix_E_a)+5) :: str
+
+        IF (run_data%solver%SAVE_EM_FIELDS) THEN
+            N_obs_r=SIZE(fields%E_a,3)
+            DO J_obs=1, N_obs_r
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_a, J_obs)
+                CALL DUMP_ARRAY(fields%E_n(:,:,J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_a, J_obs)
+                CALL DUMP_ARRAY(fields%H_n(:,:, J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_NORMAL_FIELD(run_data, I, mpi, fields, J_ext, OP_cache, store_ops)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: results(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  J_ext(:, :, :,:)
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache(:)
+        LOGICAL, INTENT(IN) :: store_ops
 
-        COMPLEX(DP) :: E(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
-            run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2))
-        COMPLEX(DP) :: H(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
-            run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2))
+        COMPLEX(DP), ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
+
+        INTEGER::  I_obs
+
+        IF (run_data%Sources(I)%src_type==RHS_SOURCE) RETURN
+        
+        CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
+
+        ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR, &
+                Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc)
+            SELECT CASE (src_type)
+            CASE(SHS_SOURCE) 
+                DO I_obs=1, SIZE(run_data%recvs%r)
+                    CALL CALCULATE_NORMAL_FIELD_BY_SHS(run_data, I, I_obs, E_n, H_n)
+                    CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
+                ENDDO 
+            CASE (RHS_SOURCE)
+
+            CASE(INSIDE_ANOMALY_SOURCE)
+
+                IF (.NOT. ALLOCATED(J_ext)) THEN
+                    ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
+                        &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
+                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
+                ENDIF
+                CALL  CALCULATE_NORMAL_EM_BY_VOLUMETRIC_J_ext(run_data, I, SOURCE_IS_ANOMALY,&
+                    J_ext, mpi, fields,   OP_cache, store_ops)
+
+            CASE (OUTSIDE_ANOMALY_SOURCE)
+                IF (.NOT. ALLOCATED(J_ext)) THEN
+                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext)
+                ENDIF
+
+                CALL  CALCULATE_NORMAL_EM_BY_VOLUMETRIC_J_ext(run_data, I, SOURCE_IS_NOT_ANOMALY,&
+                    J_ext, mpi, fields,   OP_cache, store_ops)
+
+            CASE DEFAULT
+                CALL PRINTF_LOG("Unsupported source type for source   ", I)
+                CALL FINALIZE_GEMMIE()
+                STOP 8
+            ENDSELECT
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(OUT) ::E_n(:,:,:), H_n(:,:,:)
+        
+        ALLOCATE (E_n(SIZE(run_data%recvs%thetas), E_THETA:E_R, &
+            run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+        ALLOCATE (H_n(SIZE(run_data%recvs%thetas), H_THETA:H_R, &
+            run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+        IF (ALLOCATED(fields)) THEN
+
+            IF (ALLOCATED(fields(I)%E_n)) DEALLOCATE(fields(I)%E_n)
+            IF (ALLOCATED(fields(I)%H_n)) DEALLOCATE(fields(I)%H_n)
+
+            ALLOCATE (fields(I)%E_n(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
+                SIZE(run_data%recvs%r),&
+                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+
+            ALLOCATE (fields(I)%H_n(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
+                SIZE(run_data%recvs%r),&
+                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+                
+        ENDIF
+
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALCULATE_NORMAL_FIELD_BY_SHS(run_data, I, I_obs, E_n, H_n)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs
+
+        COMPLEX(DP),  INTENT(OUT) :: E_n(:,:,:), H_n(:,:,:)
 
 
         REAL(DP) :: phi_s(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2))
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: domain
 
-        INTEGER:: I_phi, I_obs, L_obs
+        INTEGER:: I_phi, L_obs
         REAL(DP) :: r_obs
-        CHARACTER(len=LEN(prefix_E_n)+5) :: str
 
-        IF (run_data%Sources(I)%src_type==RHS_SOURCE) RETURN
-        IF (run_data%Sources(I)%src_type==INSIDE_ANOMALY_SOURCE) RETURN
+        DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
+            phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi
+        ENDDO
+
+        r_obs=run_data%recvs%r(I_obs)
+        CALL ADD_LAYER_TO_DOMAIN(r_obs, &
+            run_data%anomaly, run_data%work_bkg, domain, bkg)
+        L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
+        CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
+            run_data%recvs%thetas, phi_s, E_n, H_n)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_NORMAL_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs_r
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E_n(:,:,:), H_n(:,:,:)
+
+        COMPLEX(DP), ALLOCATABLE :: E_n_tmp(:,:,:), H_n_tmp(:,:,:)
+
+        CHARACTER(len=LEN(prefix_E_a)+5) :: str
 
 
-        IF (ALLOCATED(results)) THEN
+        ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
 
-            IF (ALLOCATED(results(I)%E_n)) DEALLOCATE(results(I)%E_n)
-            IF (ALLOCATED(results(I)%H_n)) DEALLOCATE(results(I)%H_n)
+            ALLOCATE( E_n_tmp(1:3, 1:N_theta_obs,run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            ALLOCATE( H_n_tmp(1:3, 1:N_theta_obs, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+            
+            E_n_tmp=RESHAPE(E_n, SHAPE(E_n_tmp), ORDER=[2,1,3])
+            H_n_tmp=RESHAPE(H_n, SHAPE(H_n_tmp), ORDER=[2,1,3])
 
-            ALLOCATE (results(I)%E_n(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
-                SIZE(run_data%recvs%r),&
-                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-
-            ALLOCATE (results(I)%H_n(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
-                SIZE(run_data%recvs%r),&
-                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-                
-        ENDIF
-        DO I_obs=1, SIZE(run_data%recvs%r)
-            IF (run_data%Sources(I)%src_type==SHS_SOURCE) THEN
-
-                DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
-                    phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi
-                ENDDO
-
-                r_obs=run_data%recvs%r(I_obs)
-                CALL ADD_LAYER_TO_DOMAIN(r_obs, &
-                    run_data%anomaly, run_data%work_bkg, domain, bkg)
-                L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
-                CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-                CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
-                    run_data%recvs%thetas, phi_s, E, H)
-
-            ELSE
-                CALL LOGGER("UNSUPPORTED SOURCE TYPE")
-                CALL FINALIZE_GEMMIE()
-                STOP 3 
-            ENDIF
             IF (run_data%solver%SAVE_EM_FIELDS) THEN
-                str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs)
-                CALL DUMP_ARRAY(E, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
-                str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs)
-                CALL DUMP_ARRAY(H, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str))
+
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs_r)
+                CALL DUMP_ARRAY(E_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs_r)
+                CALL DUMP_ARRAY(H_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+
+            ENDIF
+                
+            IF (ALLOCATED(fields)) THEN
+                fields(I)%E_n(:, :, I_obs_r, :)=E_n_tmp
+                fields(I)%H_n(:, :, I_obs_r, :)=H_n_tmp
             ENDIF
 
-            IF (ALLOCATED(results)) THEN
-                results(I)%E_n(:,:,I_obs,:)=E
-                results(I)%H_n(:,:,I_obs,:)=H
-            ENDIF
-        ENDDO 
-
+        ENDASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data,I, E_bkg, A2A_OP, E_sol)
@@ -419,10 +803,10 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_EM_FIELDS( S2O_OP, E_sol, E_a, H_a)
+    SUBROUTINE CALCULATE_EM_FIELDS( S2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)
         TYPE(OPERATOR_D2O),INTENT(INOUT) :: S2O_OP
-        COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_sol(:, :, :,:)
-
+        COMPLEX(DP),  INTENT(IN) ::  E_or_J(:, :, :,:)
+        LOGICAL, INTENT(IN) :: Apply_to_EJ
         COMPLEX(DP), INTENT(INOUT) :: E_a(:,:,:)
 
         COMPLEX(DP), INTENT(INOUT) :: H_a(:,:,:)
@@ -435,7 +819,7 @@ CONTAINS
 
 
         IF( S2O_OP%IE_OP%IS_COMPUTED) THEN
-            CALL APPLY_OPERATOR_S2O(S2O_OP, E_sol, E_a_loc, H_a_loc)
+            CALL APPLY_OPERATOR_S2O(S2O_OP, E_or_J, E_a_loc, H_a_loc, Apply_to_EJ)
             E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:)=E_a_loc
             H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2), :,:)=H_a_loc
         ENDIF

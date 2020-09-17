@@ -17,6 +17,7 @@ PROGRAM GEMMIE
     TYPE (RUN_INPUT) :: run_data
 
     TYPE (FIELDS_CONTAINER), ALLOCATABLE :: RUN_RESULTS(:)
+    TYPE(OPERATORS_CONTAINER), ALLOCATABLE :: OP_cache(:)
     CHARACTER(len = 4096):: input_file
     CHARACTER(len=10) ::log_flag
     LOGICAL :: use_log, success
@@ -100,7 +101,7 @@ PROGRAM GEMMIE
             CALL FINALIZE_GEMMIE()
             STOP 5
         ENDIF
-        CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, RUN_RESULTS)
+        CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, RUN_RESULTS, OP_cache, .FALSE.)
     ENDDO
     CALL LOGGER("MAALI")    
     CALL FINALIZE_GEMMIE()

@@ -34,7 +34,7 @@ MODULE  APPLY_OPERATOR_A2O_MODULE
 !#define only_lat
 
 CONTAINS
-    SUBROUTINE APPLY_OPERATOR_S2O(S2O_OP, E_in, E_out, H_out, APPLY_TO_CURRENT)
+    SUBROUTINE APPLY_OPERATOR_S2O(S2O_OP, E_in, E_out, H_out, E_is_J)
         TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP 
         COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
@@ -44,17 +44,17 @@ CONTAINS
 
         COMPLEX(DP), INTENT(OUT)::H_out(S2O_OP%Ntheta_obs, 1:3,&
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
-        LOGICAL, OPTIONAL, INTENT(IN) :: APPLY_TO_CURRENT
-        IF (PRESENT(APPLY_TO_CURRENT) ) THEN
-                CALL APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out, APPLY_TO_CURRENT)
-                CALL APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out, APPLY_TO_CURRENT)
+        LOGICAL, OPTIONAL, INTENT(IN) :: E_is_J
+        IF (PRESENT(E_is_J) ) THEN
+                CALL APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out, E_is_J)
+                CALL APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out, E_is_J)
         ELSE
                 CALL APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out)
                 CALL APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out)
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out, APPLY_TO_CURRENT)
+    SUBROUTINE APPLY_OPERATOR_S2O_FOR_E(S2O_OP, E_in, E_out, E_is_J)
         TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP 
         COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
@@ -62,7 +62,7 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT)::E_out(S2O_OP%Ntheta_obs, E_THETA:E_R,&
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        LOGICAL, OPTIONAL, INTENT(IN) :: APPLY_TO_CURRENT
+        LOGICAL, OPTIONAL, INTENT(IN) :: E_is_J
 
         COMPLEX(DP) :: currents(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
@@ -74,10 +74,10 @@ CONTAINS
             1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
         INTEGER :: Iphi 
-        IF (.NOT. PRESENT(APPLY_TO_CURRENT)) THEN
+        IF (.NOT. PRESENT(E_is_J)) THEN
             CALL FIELDS_TO_CURRENTS(S2O_OP, E_in, currents)
         ELSE
-            IF (APPLY_TO_CURRENT) THEN
+            IF (E_is_j .EQV. APPLY_TO_CURRENT) THEN
                currents=RESHAPE(E_in, SHAPE(currents)) 
             ELSE
                 CALL FIELDS_TO_CURRENTS(S2O_OP, E_in, currents)
@@ -125,7 +125,7 @@ CONTAINS
         CALL FFT_FIELDS_BACKWARD(S2O_OP, fields_fft_2, E_out)
     ENDSUBROUTINE
 
-    SUBROUTINE APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out, APPLY_TO_CURRENT)
+    SUBROUTINE APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out, E_is_J)
         TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP 
         COMPLEX(DP), INTENT(IN)::E_in(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
@@ -133,7 +133,7 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT)::H_out(S2O_OP%Ntheta_obs, H_THETA:H_R,&
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        LOGICAL, OPTIONAL, INTENT(IN) :: APPLY_TO_CURRENT
+        LOGICAL, OPTIONAL, INTENT(IN) :: E_is_J
         COMPLEX(DP) :: currents(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
@@ -145,10 +145,10 @@ CONTAINS
 
 
         INTEGER :: Iphi 
-        IF (.NOT. PRESENT(APPLY_TO_CURRENT)) THEN
+        IF (.NOT. PRESENT(E_is_J)) THEN
             CALL FIELDS_TO_CURRENTS(S2O_OP, E_in, currents)
         ELSE
-            IF (APPLY_TO_CURRENT) THEN
+            IF (E_is_J .EQV. APPLY_TO_CURRENT) THEN
                currents=RESHAPE(E_in, SHAPE(currents)) 
             ELSE
                 CALL FIELDS_TO_CURRENTS(S2O_OP, E_in, currents)

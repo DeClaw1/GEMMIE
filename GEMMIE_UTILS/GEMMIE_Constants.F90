@@ -186,6 +186,9 @@ MODULE GEMMIE_CONSTANTS
     CHARACTER(len=*), PARAMETER :: prefix_H_a="Ha_"
     CHARACTER(len=*), PARAMETER :: prefix_E_n="En_"
     CHARACTER(len=*), PARAMETER :: prefix_H_n="Hn_"
+    
+    LOGICAL, PUBLIC, PARAMETER :: APPLY_TO_CURRENT=.TRUE. 
+    LOGICAL, PUBLIC, PARAMETER :: APPLY_TO_FIELD=.FALSE. 
 
 !---------------------------------------------------------------------!
 !---------------------------------------------------------------------!
