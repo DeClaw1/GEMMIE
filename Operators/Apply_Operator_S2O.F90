@@ -89,6 +89,8 @@ CONTAINS
         fields_fft_2=C_ZERO
         E_out=C_ZERO
         ASSOCIATE(Nphi_loc=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Iphi)
+            !$OMP DO SCHEDULE(GUIDED)
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
 
 
@@ -121,6 +123,8 @@ CONTAINS
                     currents_fft_1,  fields_fft_2)
 #endif
             ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
         ENDASSOCIATE
         CALL FFT_FIELDS_BACKWARD(S2O_OP, fields_fft_2, E_out)
     ENDSUBROUTINE
@@ -160,6 +164,8 @@ CONTAINS
         fields_fft_2=C_ZERO
 
         ASSOCIATE(Nphi_loc=>S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Iphi)
+            !$OMP DO SCHEDULE(GUIDED)
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
                 CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_THETA, H_THETA, Iphi,  &
                     currents_fft_1,  fields_fft_2)
@@ -180,6 +186,8 @@ CONTAINS
                 CALL APPLY_TENSOR_CMP_FOR_H (S2O_OP,   E_PHI, H_R, Iphi,  &
                     currents_fft_1,  fields_fft_2)
             ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
         ENDASSOCIATE
         CALL FFT_FIELDS_BACKWARD(S2O_OP, fields_fft_2, H_out)
     ENDSUBROUTINE

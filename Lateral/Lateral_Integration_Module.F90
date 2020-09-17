@@ -146,11 +146,9 @@ CONTAINS
         ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL2(NR, GRID_LAT, INT_GRID, INT_GRID2, GR_TABLE, &
+    FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL2(NR,  INT_GRID2, GR_TABLE, &
             Nphi, Ntheta_s, Ntheta_r,  H_SIN_DTHETA2) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
-        TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
         TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER,INTENT(IN)::Nphi
@@ -161,16 +159,13 @@ CONTAINS
 
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
 
-        ASSOCIATE(Ng_theta=>INT_GRID%WN_theta%Ng_s, Ng_phi=>INT_GRID%WN_phi%Ng_r,&
-                dphi=>GRID_LAT%dphi,&
-                theta_s=>GRID_LAT%thetas(Ntheta_s-1:Ntheta_s),&
-                theta_r=>GRID_LAT%thetas(Ntheta_r-1:Ntheta_r),&
+        ASSOCIATE(&
                 TABLE=>GR_TABLE%TABLE,&
                 TF=>GR_TABLE%TF&
                 )
 
             CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES_ALL( NR, TF, TABLE,&
-                &GRID_LAT, INT_GRID2, Nphi, &
+                & INT_GRID2, Nphi, &
                 &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
 
             CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
@@ -178,14 +173,6 @@ CONTAINS
         ENDASSOCIATE
     ENDFUNCTION
 
-    FUNCTION IS_THETA_MATCH_AT_POLE(Ntheta_s, Ntheta_r, WN_theta) RESULT(RES)
-        INTEGER, INTENT(IN) :: Ntheta_s, Ntheta_r
-        TYPE(NODES_WEIGHTS_THETA_TYPE) ::WN_theta
-        LOGICAL :: RES
-        RES= WN_theta%G_Sin_Theta_s(Ntheta_s-1) <HL_CORR 
-        RES= RES .OR. WN_theta%G_Sin_Theta_s(Ntheta_s) <HL_CORR
-        RES= RES .AND. Ntheta_s==Ntheta_r
-    ENDFUNCTION
 
     FUNCTION IS_THETA_MATCH_NEAR_POLE(Ntheta_s, Ntheta_r, theta_s) RESULT(RES)
         INTEGER, INTENT(IN) :: Ntheta_s, Ntheta_r
@@ -290,12 +277,11 @@ CONTAINS
         G_2(4*NN+NR**2+1:)=G_E_NSYMM2(:, PR_A2A_PR)
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES_ALL(NR, TF, TABLE, GRID_LAT, INT_GRID, Nphi, &
+    SUBROUTINE INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES_ALL(NR, TF, TABLE,  INT_GRID, Nphi, &
             &Ntheta_s, Ntheta_r, H_SIN_DTHETA, G_1, G_2) 
         INTEGER, INTENT(IN) ::  NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(IE_LP:IE_RR)
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
         TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_GRID
         INTEGER,INTENT(IN)::Nphi
         INTEGER,INTENT(IN):: Ntheta_s, Ntheta_r
@@ -338,7 +324,6 @@ CONTAINS
                         INT_GRID%Wn_theta%Q_Sin_Theta_r(Itheta, Ntheta_s)
 
                     CALL INTEGRATE_DOUBLE_EJ_NAIVE(INT_GRID, TABLE, TF, &
-                    !CALL INTEGRATE_DOUBLE_EJ_CORR(LONG_SPHERICAL_DIST, GRID_LAT, INT_GRID, TABLE, TF, &
                         Iphi, Itheta,  Nphi+1, Ntheta_s, Ntheta_r,&
                         Wr,  Q_delta_sin2_SR, Q_delta_sin2_RS, &
                         G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
@@ -692,7 +677,6 @@ CONTAINS
         COMPLEX(DP) :: S_PHI_PHI((NR*(NR+1))/2,2)
         COMPLEX(DP) :: S_RR((NR*(NR+1))/2), S_TR(NR**2)
         REAL(DP) :: Q_delta_sin2(WN_theta%Ng_s, WN_theta%Ng_s)
-        INTEGER :: I_nan
 
         Q_delta_sin2=R_ZERO
 
@@ -794,7 +778,6 @@ CONTAINS
         COMPLEX(DP) :: TMP_SYMM(GR_TABLE%TF(1)%Nrr, 3)
         COMPLEX(DP) ::A_RR(NR)
 
-        INTEGER :: I_nan
 
         POLE_NS=-1
 

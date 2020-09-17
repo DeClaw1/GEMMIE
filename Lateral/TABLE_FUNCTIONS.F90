@@ -242,7 +242,7 @@ CONTAINS
             ENDDO
             B_CORR=C_ZERO
             
-            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, C_Y0, Sy)
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Ip, II, C_Y0, Sy, B_CORR)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N_int0(1), N_int0(2)
 

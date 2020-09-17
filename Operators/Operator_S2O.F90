@@ -289,9 +289,11 @@ CONTAINS
         INTEGER(C_INT16_T) :: cells(4, S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(S2O_OP%IE_OP%TN_rr,&
             S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        COMPLEX(DP) :: tensor_elems_loc(S2O_OP%IE_OP%TN_rr, 1)
+        
         INTEGER :: shifts(0: S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: Iphi, Itheta_r, Itheta_s
-        INTEGER ::  J , KK,  Ng,   I_kind,  L_chunk
+        INTEGER ::  J , KK,  Ng,   I_kind,  L_chunk, I_kind2
         INTEGER :: chunk_start, chunk_end
         LOGICAL :: DEPLETED
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2O_OP%IE_OP%mpi%comm_size)
@@ -313,7 +315,9 @@ CONTAINS
                 GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
                 TABLE=>S2O_OP%IE_OP%GR_TABLE%TABLE,&
                 mpi=>S2O_OP%IE_OP%mpi,&
-                N_obs_loc=>S2O_OP%Ntheta_obs_loc)
+                N_obs_loc=>S2O_OP%Ntheta_obs_loc,&
+                min_chunk=>S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%min_chunk,&
+                coords=>S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
 
            IF ( ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
            IF ( ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
@@ -337,32 +341,58 @@ CONTAINS
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
                 DEPLETED=.FALSE.
-                CHUNKS: DO 
+                !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, J, I_kind2, tensor_elems_loc) 
+                !$OMP  DO SCHEDULE(GUIDED) 
+                DO KK=0, min_chunk(I_kind)-1
+                    J=chunk_start+KK
+                    CALL UNPACK_GRID_COORDS_2(coords(:, J), Iphi, Itheta_s,&
+                        Itheta_r, I_kind2)
 
-                    CALL PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi,&
-                        I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, DEPLETED)
+                    tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_SINGLE(&
+                        &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
+                        &GRID%thetas(Itheta_s-1:Itheta_s),&
+                        &GRID%thetas_obs(Itheta_r),&
+                        &Ng, I_kind)
 
-                    CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+                    CALL LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE,&
+                        &  tensor_elems_loc,  Nr, N_obs_loc,&
+                        J, J,S2O_OP%G_E, S2O_OP%G_H)
 
-                    IF (DEPLETED) EXIT CHUNKS
+                ENDDO
+                !$OMP END DO
+                !$OMP END PARALLEL 
 
-                    DO KK=1, L_chunk
-                        CALL UNPACK_GRID_COORDS_2(cells(:, KK),  Iphi, Itheta_s,&
-                            Itheta_r,  J)
+                chunk_end=TABLE%L_MAP%kind_shifts_loc(I_kind)-1
+                chunk_start=chunk_end+1
 
-                        tensor_elems(:, KK) = INTEGRATE_G_COMPONENTS_SINGLE(&
-                            &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
-                            &GRID%thetas(Itheta_s-1:Itheta_s),&
-                            &GRID%thetas_obs(Itheta_r),&
-                            &Ng, I_kind)
+                IF (mpi%comm_size>1) THEN
+                    CHUNKS: DO 
 
-                    ENDDO
-                    CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, I_kind,&
-                        &  tensor_elems,  shifts, Nr, N_obs_loc,&
-                        chunk_start, chunk_end,S2O_OP%G_E, S2O_OP%G_H, &
-                        REQUESTS_SENDER, N_req)
+                        CALL PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi,&
+                            I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, DEPLETED)
 
-                ENDDO CHUNKS
+                        CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+
+                        IF (DEPLETED) EXIT CHUNKS
+
+                        DO KK=1, L_chunk
+                            CALL UNPACK_GRID_COORDS_2(cells(:, KK),  Iphi, Itheta_s,&
+                                Itheta_r,  J)
+
+                            tensor_elems(:, KK) = INTEGRATE_G_COMPONENTS_SINGLE(&
+                                &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
+                                &GRID%thetas(Itheta_s-1:Itheta_s),&
+                                &GRID%thetas_obs(Itheta_r),&
+                                &Ng, I_kind)
+
+                        ENDDO
+                        CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, mpi, I_kind,&
+                            &  tensor_elems,  shifts, Nr, N_obs_loc,&
+                            chunk_start, chunk_end,S2O_OP%G_E, S2O_OP%G_H, &
+                            REQUESTS_SENDER, N_req)
+
+                    ENDDO CHUNKS
+                ENDIF
                 CALL PRINTF_LOG("Kind done", I_kind)
             ENDDO
 

@@ -270,40 +270,34 @@ CONTAINS
 #endif
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
-        USE DEBUG_UTILITIES
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
-        INTEGER(C_INT16_T) :: cells(4, A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(A2A_OP%IE_OP%TN_rr,&
             A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
-        INTEGER :: shifts(0: A2A_OP%IE_OP%mpi%comm_size)
 
-        INTEGER :: Iphi, Itheta_r, Itheta_s
-        INTEGER ::  J , KK,  I_kind, chunk_start, chunk_end, L_chunk
-        INTEGER :: pack_shifts(A2A_TT:A2A_PR_T)
-
-
-        TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA
-        TYPE (CACHED_DTHETA_SINES_ARRAY) :: H_SIN_DTHETA2
-        TYPE(INTEGRATION_NODES_GRID) :: INT_GRID_LAT
+        INTEGER ::   chunk_start, chunk_end
+        INTEGER ::  I_kind
+        TYPE (LATERAL_INTEGRATION_UTILITIES_CONTAINER) :: INT_UTILS
         INTEGER :: Ng_max_theta, Ng_max_phi, Ng_t, Ng_p
 
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(A2A_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req
-        LOGICAL :: IS_DEPLETED
+
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
                 Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
                 Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
                 GRID=>A2A_OP%IE_OP%GRID_LAT,&
                 GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
                 TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
-                mpi=>A2A_OP%IE_OP%mpi )
+                mpi=>A2A_OP%IE_OP%mpi,&
+                min_chunk=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%min_chunk,&
+                coords=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
+                
 
             Ng_max_theta= MAX(A2A_OP%IE_OP%Ng_theta, MAXVAL(GR_TABLE%Q_NNodes))
             Ng_max_phi= MAX(A2A_OP%IE_OP%Ng_phi, MAXVAL(GR_TABLE%Q_NNodes))
 
-            INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
+            INT_UTILS%INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
                 GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
-
 
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
@@ -323,12 +317,12 @@ CONTAINS
 
             CALL  CHECK_MEM("BEFORE INTEGRATION", A2A_OP%IE_OP%MPI)
 
-            H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
+            INT_UTILS%H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
                 MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
-            H_SIN_DTHETA2=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
+            INT_UTILS%H_SIN_DTHETA2=INIT_CACHED_DTHETA_SINES_ARRAY(MAX(GRID%Ntheta2, &
                 MIN_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MIN_NODES_N)
 
-            pack_shifts=PREPARE_PACK_SHIFTS(Nr)
+            INT_UTILS%pack_shifts=PREPARE_PACK_SHIFTS(Nr)
 
             N_req=-1
             chunk_start=1
@@ -343,55 +337,21 @@ CONTAINS
                 ENDIF
 
                 CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
-                    Ng_p, I_kind==1, INT_GRID_LAT%WN_phi) 
+                    Ng_p, I_kind==1, INT_UTILS%INT_GRID_LAT%WN_phi) 
 
                 CALL CALCULATE_THETA_WEIGHTS_NODES(GRID%thetas, &
-                    Ng_t, I_kind==1, INT_GRID_LAT%WN_theta)
+                    Ng_t, I_kind==1, INT_UTILS%INT_GRID_LAT%WN_theta)
 
+                CALL INTEGRATE_A2A_COMPONENTS_LATERALLY_SINGLE_KIND_SERIAL(A2A_OP,&
+                    I_kind, INT_UTILS, chunk_start, chunk_end)
+
+#ifdef USE_MPI
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
-
-                IS_DEPLETED=.FALSE.
-                CHUNKS: DO
-
-                    CALL PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi,&
-                        I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, IS_DEPLETED)
-
-                    CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
-
-
-                    IF (IS_DEPLETED) EXIT CHUNKS
-
-
-                    !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I2, J) 
-                    !$OMP  DO SCHEDULE(GUIDED) 
-                    DO KK=1, L_chunk
-                        CALL UNPACK_GRID_COORDS_2(cells(:,KK), Iphi, Itheta_s,&
-                            Itheta_r, J)
-
-                        IF (I_kind==1) THEN
-                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                                &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
-                                Iphi-1, Itheta_s, Itheta_r,&
-                                H_SIN_DTHETA, H_SIN_DTHETA2, I_kind)
-                        ELSE
-                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                                &NR, GRID, INT_GRID_LAT, INT_GRID_LAT, GR_TABLE,&
-                                Iphi-1, Itheta_s, Itheta_r,&
-                                H_SIN_DTHETA2)
-                        ENDIF
-                    ENDDO
-
-                    !$OMP END DO
-                    !$OMP END PARALLEL 
-
-
-                    CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, pack_shifts, GRID, TABLE, mpi, &
-                        & I_kind,  tensor_elems, shifts, chunk_start, chunk_end, A2A_OP%G_lin, A2A_OP%G_sq, &
-                        REQUESTS_SENDER, N_req)
-
-                ENDDO CHUNKS
-
+                CALL INTEGRATE_A2A_COMPONENTS_LATERALLY_SINGLE_KIND_DISTRIBUTED(A2A_OP,&
+                    I_kind, INT_UTILS,  chunk_start, chunk_end, tensor_elems, &
+                    N_req, REQUESTS_SENDER)
+#endif
                 CALL PRINTF_LOG("Kind done: ", I_kind)
             ENDDO
 
@@ -401,6 +361,133 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY_SINGLE_KIND_SERIAL(A2A_OP,&
+        I_kind, INT_UTILS,  chunk_start, chunk_end)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_kind
+
+        TYPE (LATERAL_INTEGRATION_UTILITIES_CONTAINER), INTENT(INOUT) :: INT_UTILS
+        INTEGER, INTENT(INOUT) :: chunk_start, chunk_end
+        
+        COMPLEX(DP) :: tensor_elems_loc(A2A_OP%IE_OP%TN_rr, 1)
+
+        INTEGER :: Iphi, Itheta_r, Itheta_s
+        INTEGER ::  J , KK 
+        INTEGER ::  I_kind2
+
+
+        ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
+                Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
+                Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
+                GRID=>A2A_OP%IE_OP%GRID_LAT,&
+                GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
+                TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
+                mpi=>A2A_OP%IE_OP%mpi,&
+                min_chunk=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%min_chunk,&
+                coords=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
+                
+
+                !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, J, I_kind2, tensor_elems_loc) 
+                !$OMP  DO SCHEDULE(GUIDED) 
+                DO KK=0, min_chunk(I_kind)-1
+                    J=chunk_start+KK
+                    CALL UNPACK_GRID_COORDS_2(coords(:, J), Iphi, Itheta_s,&
+                        Itheta_r, I_kind2)
+
+                    IF (I_kind==1) THEN
+                        tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                            &NR, GRID, INT_UTILS%INT_GRID_LAT, INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                            Iphi-1, Itheta_s, Itheta_r,&
+                            INT_UTILS%H_SIN_DTHETA, INT_UTILS%H_SIN_DTHETA2, I_kind)
+                    ELSE
+                        tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                            &NR,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                            Iphi-1, Itheta_s, Itheta_r,&
+                            INT_UTILS%H_SIN_DTHETA2)
+                    ENDIF
+
+                    CALL LOCAL_REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, INT_UTILS%pack_shifts,&
+                        GRID, TABLE, tensor_elems_loc,  J, J, A2A_OP%G_lin, A2A_OP%G_sq)
+                ENDDO
+
+                !$OMP END DO
+                !$OMP END PARALLEL 
+
+                chunk_end=TABLE%L_MAP%kind_shifts_loc(I_kind)-1
+                chunk_start=chunk_end+1
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY_SINGLE_KIND_DISTRIBUTED(A2A_OP,&
+            I_kind, INT_UTILS,  chunk_start, chunk_end, tensor_elems, N_req, REQUESTS_SENDER)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_kind
+        TYPE (LATERAL_INTEGRATION_UTILITIES_CONTAINER), INTENT(INOUT) :: INT_UTILS
+        INTEGER, INTENT(INOUT) :: chunk_start, chunk_end
+        COMPLEX(DP), INTENT(INOUT) :: tensor_elems(A2A_OP%IE_OP%TN_rr,&
+            A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        INTEGER(MPI_CTL_KIND), INTENT(INOUT) :: REQUESTS_SENDER(A2A_OP%IE_OP%mpi%comm_size)
+        INTEGER, INTENT(INOUT) :: N_req
+
+        INTEGER(C_INT16_T) :: cells(4, A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        INTEGER :: shifts(0: A2A_OP%IE_OP%mpi%comm_size)
+
+        INTEGER :: Iphi, Itheta_r, Itheta_s
+        INTEGER ::  KK, L_chunk 
+        INTEGER ::  I_kind2
+        LOGICAL :: IS_DEPLETED
+
+        ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
+                Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
+                Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
+                GRID=>A2A_OP%IE_OP%GRID_LAT,&
+                GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
+                TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
+                mpi=>A2A_OP%IE_OP%mpi,&
+                min_chunk=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%min_chunk,&
+                coords=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
+
+            IF (mpi%comm_size>1) THEN
+                IS_DEPLETED=.FALSE.
+                CHUNKS: DO
+
+                    CALL PREPARE_INPUT_FOR_INTEGRATION(TABLE, mpi,&
+                        I_kind, chunk_start, chunk_end, shifts, cells, L_chunk, IS_DEPLETED)
+
+                    CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
+
+                    IF (IS_DEPLETED) EXIT CHUNKS
+
+                    !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, I_kind2) 
+                    !$OMP  DO SCHEDULE(GUIDED) 
+                    DO KK=1, L_chunk
+                        CALL UNPACK_GRID_COORDS_2(cells(:,KK), Iphi, Itheta_s,&
+                            Itheta_r, I_kind2)
+
+                        IF (I_kind==1) THEN
+                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                                &NR, GRID, INT_UTILS%INT_GRID_LAT, INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                                Iphi-1, Itheta_s, Itheta_r,&
+                                INT_UTILS%H_SIN_DTHETA, INT_UTILS%H_SIN_DTHETA2, I_kind)
+                        ELSE
+                            tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                                &NR,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                                Iphi-1, Itheta_s, Itheta_r,&
+                                INT_UTILS%H_SIN_DTHETA2)
+                        ENDIF
+                    ENDDO
+
+                    !$OMP END DO
+                    !$OMP END PARALLEL 
+
+                    CALL REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, INT_UTILS%pack_shifts, GRID, TABLE, mpi, &
+                        & I_kind,  tensor_elems, shifts, chunk_start, chunk_end, A2A_OP%G_lin, A2A_OP%G_sq, &
+                        REQUESTS_SENDER, N_req)
+
+                ENDDO CHUNKS
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
 
 
     SUBROUTINE CALC_FFT_A2A(A2A_OP)

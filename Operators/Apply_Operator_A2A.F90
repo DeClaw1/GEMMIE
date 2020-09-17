@@ -85,6 +85,8 @@ CONTAINS
         INTEGER :: Iphi
 
         ASSOCIATE(Nphi_loc=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Iphi)
+            !$OMP DO SCHEDULE(GUIDED)
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
                 ! =================================  E_THETA ========= 
                 CALL APPLY_PACKED_CMP(A2A_OP,   E_THETA, E_THETA, Iphi,  &
@@ -99,6 +101,8 @@ CONTAINS
                 CALL APPLY_PACKED_CMP(A2A_OP,       E_PHI, E_PHI, Iphi,  &
                     currents_fft_1,  currents_fft_2)
             ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -111,6 +115,8 @@ CONTAINS
 
         INTEGER :: Iphi
         ASSOCIATE(Nphi_loc=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc)
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Iphi)
+            !$OMP DO SCHEDULE(GUIDED)
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
                 ! =================================  E_THETA ========= 
                 CALL APPLY_PACKED_CMP(A2A_OP,   E_THETA, E_THETA, Iphi,  &
@@ -140,6 +146,8 @@ CONTAINS
                 CALL APPLY_PACKED_CMP(A2A_OP,         E_R, E_R, Iphi,  &
                     currents_fft_1,  currents_fft_2)
             ENDDO
+            !$OMP END DO
+            !$OMP END PARALLEL
         ENDASSOCIATE
     ENDSUBROUTINE
 
