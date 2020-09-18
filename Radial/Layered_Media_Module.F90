@@ -541,11 +541,11 @@ CONTAINS
         ENDIF
         Layer%omega=w
         Layer%iwm=C_IONE*w*MU0*Rnrm**2
-        Layer%k2=C_IONE*w*MU0*sigma*Rnrm**2
-        Layer%k=SQRT(C_IONE*w*MU0*sigma)*Rnrm
+        Layer%k2=C_IONE*w*MU0*Layer%c_sigma*Rnrm**2
+        Layer%k=SQRT(C_IONE*w*MU0*Layer%c_sigma)*Rnrm
 
-        Layer%z1=layer%k*Layer%r1
-        Layer%z2=layer%k*Layer%r2
+        Layer%z1=Layer%k*Layer%r1
+        Layer%z2=Layer%k*Layer%r2
     ENDFUNCTION
 
 
@@ -919,12 +919,12 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,b1(2)
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES(2)
-        INTEGER :: n1
+        COMPLEX(DP) :: n1
 
         RES(1) = (((b1(1)*RJ2*W+RJ2)*sg-RJ1)*z2-b1(1)*RH1&
             &*W)/(RJ1*z2+(b1(1)*RH1-b1(1)*RH2)*W-RH2)
 
-        n1=n+1
+        n1=n+C_ONE
         RES(2) = ((b1(2)*RJ2*W+RJ2-RJ1)*sg*z2+((b1(2)*W+C_ONE)&
             &*n1-b1(2)*RH1*W)*sg+((-b1(2)*W)-C_ONE)*n1)/(RJ1*sg*z2+(((-b1(2)*W)-C_ONE)&
             &*n1+b1(2)*RH1*W)*sg+(b1(2)*W+C_ONE)*n1-b1(2)*RH2*W-RH2)
@@ -934,11 +934,11 @@ CONTAINS
         COMPLEX(DP),INTENT(IN)::sg,z2,W,RH1,RH2,RJ1,RJ2,b1(2)
         INTEGER,INTENT(IN)::n
         COMPLEX(DP)::RES(2)
-        INTEGER :: n1
+        COMPLEX(DP) :: n1
         RES(1) = (((-RJ1*sg)+b1(1)*RJ2*W+RJ2)*z2-b1(1)*RH1*W)/(RJ1&
             &*sg*z2+(b1(1)*RH1-b1(1)*RH2)*W-RH2)
 
-        n1=n+1
+        n1=n+C_ONE
         RES(2) = ((b1(2)*RJ2*W+RJ2-RJ1)*sg*z2+((-b1(2)*W)-C_ONE)&
             &*n1*sg+(b1(2)*W+C_ONE)*n1-b1(2)*RH1*W)/(RJ1*sg*z2+((b1(2)*W+C_ONE)&
             &*n1-b1(2)*RH2*W-RH2)*sg+((-b1(2)*W)-C_ONE)*n1+b1(2)*RH1*W)
