@@ -46,6 +46,12 @@ MODULE  LAYERED_MEDIA_MODULE
         MODULE PROCEDURE CALCULATE_NEXT_A_VEC
     ENDINTERFACE
 
+    INTERFACE MERGE_RAD_GRIDS
+        MODULE PROCEDURE MERGE_RAD_GRIDS2
+        MODULE PROCEDURE MERGE_RAD_GRIDS3
+    ENDINTERFACE
+
+
     PUBLIC :: SET_BKG_INDEXES,  CREATE_RADIAL_DOMAIN, ADD_LAYER_TO_DOMAIN
 
     PUBLIC :: DELETE_RADIAL_OPERATOR
@@ -73,7 +79,7 @@ MODULE  LAYERED_MEDIA_MODULE
 
 CONTAINS
 
-    SUBROUTINE MERGE_RAD_GRIDS(r1,r2,r3)
+    SUBROUTINE MERGE_RAD_GRIDS2(r1, r2, r3)
         USE ARRAYS_UTILITIES
         REAL(DP),              INTENT(IN)::r1(1:)
         REAL(DP),              INTENT(IN)::r2(1:)
@@ -92,6 +98,27 @@ CONTAINS
         ALLOCATE(r3(1:K))
         r3(1)=tmp_r(1)
         r3(2:)=PACK(tmp_r(2:), mask)
+    ENDSUBROUTINE
+
+    SUBROUTINE MERGE_RAD_GRIDS3(r1, r2, r3, r_out)
+        USE ARRAYS_UTILITIES
+        REAL(DP),              INTENT(IN)::r1(1:)
+        REAL(DP),              INTENT(IN)::r2(1:)
+        REAL(DP),              INTENT(IN)::r3(1:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: r_out(:)
+        REAL(DP) ::tmp_r(SIZE(r1)+SIZE(r2)+SIZE(r3))
+        LOGICAL :: mask(SIZE(r1)+SIZE(r2)+SIZE(r3)-1)
+        INTEGER::K
+        IF (ALLOCATED(r_out)) DEALLOCATE(r_out)
+        tmp_r=[r1, r2, r3]
+        CALL SORT_ARRAY(tmp_r)
+        K=SIZE(tmp_r)
+        tmp_r=tmp_r(K:1:-1)
+        mask=.NOT. (ABS(R_ONE-tmp_r(2:)/tmp_r(:K-1))<R_ACCURACY)! to avoid division by zero
+        K=COUNT(mask)+1
+        ALLOCATE(r_out(1:K))
+        r_out(1)=tmp_r(1)
+        r_out(2:)=PACK(tmp_r(2:), mask)
     ENDSUBROUTINE
 
 
@@ -116,10 +143,10 @@ CONTAINS
         M1 = GET_BACKGROUND_LAYER_INDEX(r_add(0)*(R_ONE+R_ACCURACY), BKG%r)
         M2 = GET_BACKGROUND_LAYER_INDEX(r_add(SIZE(r_add)-1)*(R_ONE-R_ACCURACY), BKG%r)
         IF (M2-M1 /= SIZE(r_add)-2) THEN
-            CALL LOGGER_ERROR("Depthes of anomalous layers and background layers are inconsistent")
-            CALL LOGGER_ERROR("GEMMIE IS FORCED TO HALT")
-            CALL FINALIZE_GEMMIE()
-            STOP 4
+            !CALL LOGGER_ERROR("Depthes of anomalous layers and background layers are inconsistent")
+            !CALL LOGGER_ERROR("GEMMIE IS FORCED TO HALT")
+            !CALL FINALIZE_GEMMIE()
+            !STOP 4
         ENDIF
     ENDSUBROUTINE
 
@@ -291,7 +318,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_LAYER_TO_DOMAIN(r, Domain_shape, bkg, New_domain, New_bkg) 
+    SUBROUTINE ADD_LAYER_TO_DOMAIN1(r, Domain_shape, bkg, New_domain, New_bkg) 
         REAL(DP), INTENT(IN) :: r
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
@@ -311,20 +338,50 @@ CONTAINS
         CALL SET_BKG_INDEXES(New_bkg, New_domain)
     ENDSUBROUTINE
 
-    SUBROUTINE MERGE_TWO_DOMAINS(Domain_1, Domain_2, bkg, New_domain, New_bkg) 
+    SUBROUTINE ADD_LAYER_TO_DOMAIN(r, Domain,  bkg, New_domain, bkg2)
+        REAL(DP), INTENT(IN) :: r 
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+
+        TYPE(BACKGROUND_TYPE),  OPTIONAL,  INTENT(INOUT) :: bkg2
+        CALL ADD_LAYERS_TO_DOMAIN([r], Domain,  bkg, New_domain)
+        IF (PRESENT(bkg2)) THEN
+            bkg2=bkg
+            CALL ADD_TO_BKG(New_domain, Bkg2)
+            CALL SET_BKG_INDEXES(Bkg2, New_domain)
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_LAYERS_TO_DOMAIN(r, Domain,  bkg, New_domain)
+        REAL(DP), INTENT(IN) :: r(1:) 
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+        REAL(DP), ALLOCATABLE :: r_tmp(:)
+        REAL(DP) :: r_min, r_max
+        INTEGER :: I_l(2)
+       
+        r_min=MIN(Domain%r(0), r(1))
+        r_max=MAX(Domain%r(Domain%Nr), r(SIZE(r)))
+        New_domain=Domain
+
+        CALL MERGE_RAD_GRIDS(Domain%r, r, bkg%r, r_tmp)
+        I_l(1) = GET_BACKGROUND_LAYER_INDEX(r_min*(R_ONE+R_ACCURACY), r_tmp)
+        I_l(2) = GET_BACKGROUND_LAYER_INDEX(r_max*(R_ONE-R_ACCURACY), r_tmp)
+        New_domain%Nr=I_l(2)-I_l(1)+1
+        DEALLOCATE(New_domain%r)
+        ALLOCATE(New_domain%r(0:New_domain%Nr))
+        New_domain%r=r_tmp(I_l(1):I_l(2)+1)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE MERGE_TWO_DOMAINS(Domain_1, Domain_2, bkg, New_domain) 
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_1, Domain_2
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
-        TYPE(BACKGROUND_TYPE),  INTENT(OUT) :: New_bkg
-       
-        New_bkg=bkg
-        New_domain=Domain_1
-
-        CALL MERGE_RAD_GRIDS(Domain_1%r, Domain_2%r, New_domain%r)
-        New_domain%Nr=SIZE(New_domain%r)-1
-
-        CALL ADD_TO_BKG(New_domain, New_Bkg)
-        CALL SET_BKG_INDEXES(New_bkg, New_domain)
+        CALL ADD_LAYERS_TO_DOMAIN(Domain_2%r, Domain_1, bkg, New_domain)
     ENDSUBROUTINE
 
 

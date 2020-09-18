@@ -28,7 +28,13 @@ endif
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid -finit-real=snan -finit-derived
 
 LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
-LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
+
+ifdef USE_FFTW_OPENMP
+	LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3_omp -lfftw3
+	OPTS+= -D USE_FFTW_OPENMP
+else
+	LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
+endif
 INCLUDE= -I.  -I$(HOME)/lib/FFTW2/include
 
 ####################################################################################

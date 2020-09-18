@@ -27,13 +27,12 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(BACKGROUND_TYPE) :: BKG
         TYPE(DOMAIN_SHAPE_TYPE) :: Domain
         TYPE(MPI_STATE_TYPE)::mpi
-        ! For computations 
+        ! For computations
+        INTEGER :: len_fft=-1 
         INTEGER :: Nterms = -1 !Number of terms in series
-!        INTEGER :: Nterms_loc(2)=-1 
         INTEGER :: TN_rr  = -1 !packed size along R in balancing during integration
         INTEGER :: TENSOR_TYPE=IE_KERNEL
         TYPE(RADIAL_OPERATOR_TYPE) :: rad_op
-
         TYPE(GRID_TRIGONOMETRY) :: GRID_LAT
         INTEGER :: Ng_theta
         INTEGER :: Ng_phi
@@ -42,7 +41,6 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
         TYPE (GREEN_SCALARS_TABLE_TYPE) :: GR_TABLE
         REAL(DP):: Period=ZERO_FREQ-1
-        TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc
 
         LOGICAL :: FFT_IS_DONE=.FALSE.
         LOGICAL :: IS_COMPUTED =.FALSE.
@@ -51,6 +49,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
     TYPE ::  OPERATOR_D2D_MATCH
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
+        TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_a2a
 
         INTEGER :: L, Ns, Ns2 
         COMPLEX(DP), ALLOCATABLE ::G_lin(:,:,:)  !G_lin(L, Nphi, 3)
@@ -75,10 +74,12 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         INTEGER  :: Ntheta_obs_max, Ns, Ntheta_obs
         INTEGER  :: Ntheta_obs_loc(2)=[-1,-1]
         REAL(DP), ALLOCATABLE :: theta_obs(:)
+        TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_dom
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_obs
 
 
         INTEGER  :: L_obs
+        INTEGER  :: L_obs_r_op
         INTEGER  :: L_src(2) 
         INTEGER  :: Nr_src
         COMPLEX(DP), ALLOCATABLE :: siga(:,:,:)
@@ -89,8 +90,14 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
     TYPE :: OPERATOR_D2D
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
+        TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_dom_src
+        TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_dom_recv
         TYPE(DOMAIN_SHAPE_TYPE) :: Src
         TYPE(DOMAIN_SHAPE_TYPE) :: Recv
+        INTEGER :: N_theta_recv_chunk =-1
+        INTEGER :: N_theta_recv_max =-1
+
+        LOGICAL :: USE_ONLY_LATERAL_PART=.FALSE.
 
         COMPLEX(DP), ALLOCATABLE :: G(:,:,:,:,:,:)
     ENDTYPE
@@ -121,9 +128,9 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     ENDINTERFACE
 
     INTERFACE DEALLOCATE_FFT_BUFFERS
-        MODULE PROCEDURE DEALLOCATE_FFT_BUFFERS_IE_OP
         MODULE PROCEDURE DEALLOCATE_FFT_BUFFERS_D2D_MATCH
         MODULE PROCEDURE DEALLOCATE_FFT_BUFFERS_D2O
+        MODULE PROCEDURE DEALLOCATE_FFT_BUFFERS_D2D
     ENDINTERFACE
 
 
@@ -136,7 +143,6 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     PUBLIC :: DEALLOCATE_SERIES, DEALLOCATE_SCALARS
 
     PUBLIC :: SHOW_MAPPER_COUNTERS
-    PUBLIC :: FFT_CURRENTS_FORWARD, FFT_CURRENTS_BACKWARD
     PUBLIC :: DEALLOCATE_FFT_BUFFERS
 
     PUBLIC :: ZERIFY_SCALAR, DUMP_TF_FOR_EACH_PROCESS, &
@@ -144,23 +150,18 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
 CONTAINS
 
-    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(run_data, domain, VOLUME_RECVS, mpi, IE_OP, bkg)
+    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(run_data, domain, VOLUME_RECVS, mpi, IE_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
         LOGICAL, INTENT(IN) :: VOLUME_RECVS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
-        TYPE (BACKGROUND_TYPE), INTENT(IN), OPTIONAL :: bkg
-        INTEGER :: Nr, Nphi, Nt, len_fft
+        INTEGER :: Nr, Nphi, Nt
 
         IE_OP%mpi=mpi
         IE_OP%Domain=domain
 
-        IF (PRESENT(bkg)) THEN
-            IE_OP%Bkg=bkg
-        ELSE
-            IE_OP%Bkg=run_data%work_bkg
-        ENDIF
+        IE_OP%Bkg=run_data%work_bkg
 
         CALL ADD_TO_BKG(IE_OP%Domain, IE_OP%Bkg)
         CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Domain)
@@ -177,13 +178,13 @@ CONTAINS
         SELECT CASE(Domain%PHI_TYPE)
         CASE (PHI_GLOBE) 
             Nphi=domain%Nphi/2+1
-            len_fft=domain%Nphi
+            IE_OP%len_fft=domain%Nphi
         CASE (PHI_LOC_SYMM) 
             Nphi=domain%Nphi
-            len_fft=2*domain%Nphi
+            IE_OP%len_fft=2*domain%Nphi
         CASE (PHI_LOC_NO_SYMM) 
             Nphi=2*domain%Nphi
-            len_fft=2*domain%Nphi
+            IE_OP%len_fft=2*domain%Nphi
             CALL LOGGER_ERROR("UNSUPPORTED FEATURE ") 
             CALL FINALIZE_GEMMIE()
             STOP 6
@@ -230,10 +231,8 @@ CONTAINS
             IE_OP%Ng_phi=run_data%cpt%Ng_RC_phi
         ENDIF
 
-        CALL  CHECK_MEM("BEFORE FFTW CALCULATOR CONSTRUCTION", IE_OP%mpi)
-        IE_OP%FFT_calc=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*Nr*Nt, len_fft, IE_OP%mpi)
 
-        CALL  CHECK_MEM("PREPARATIONS ARE DONE", IE_OP%mpi)
+        CALL PREPARE_TABLES_FOR_GREENS_SCALARS(run_data%cpt%STEP_POW, IE_OP)
     ENDSUBROUTINE
 
 
@@ -389,36 +388,6 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE FFT_CURRENTS_FORWARD(IE_OP, j_in, j_out)
-        TYPE(INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
-        COMPLEX(DP), INTENT(IN) :: j_in(IE_OP%FFT_calc%Nt, IE_OP%Domain%Nphi_loc(1):IE_OP%Domain%Nphi_loc(2))
-        COMPLEX(DP), INTENT(INOUT) :: j_out(IE_OP%FFT_calc%Nt, 1:2,&
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-
-        LOGICAL :: ADD_ZEROS
-        IF (IE_OP%FFT_IS_DONE) THEN 
-            ADD_ZEROS = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
-            CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
-                FFT_FWD, j_out, ADD_ZEROS)
-        ELSE
-            CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
-                FFT_FWD, j_out)
-        ENDIF
-
-    ENDSUBROUTINE
-
-    SUBROUTINE FFT_CURRENTS_BACKWARD(IE_OP, j_in, j_out)
-        TYPE(INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP 
-        COMPLEX(DP), INTENT(IN) :: j_in(IE_OP%FFT_calc%Nt, 1:2,&
-            IE_OP%GRID_LAT%Nphi_loc(1):IE_OP%GRID_LAT%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(INOUT) :: j_out(IE_OP%FFT_calc%Nt, IE_OP%Domain%Nphi_loc(1):IE_OP%Domain%Nphi_loc(2))
-        LOGICAL ::  GET_FIRST_HALF
-
-        GET_FIRST_HALF = IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
-        CALL CALC_FFT_REPACK(IE_OP%GRID_LAT%Nphi,j_in, IE_OP%FFT_calc,&
-            FFT_BWD, j_out, GET_FIRST_HALF)
-
-    ENDSUBROUTINE
 
     SUBROUTINE OP_BARRIER(OP)
         TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: OP
@@ -493,21 +462,24 @@ CONTAINS
         CALL DEALLOCATE_SCALARS(OP%IE_OP)
     ENDSUBROUTINE
 
-    SUBROUTINE DEALLOCATE_FFT_BUFFERS_IE_OP(OP)
-        TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: OP
-        CALL DEALLOCATE_FFT_BUFFERS(OP%FFT_calc)
-    ENDSUBROUTINE
 
     SUBROUTINE DEALLOCATE_FFT_BUFFERS_D2D_MATCH(OP)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: OP
-        CALL DEALLOCATE_FFT_BUFFERS(OP%IE_OP%FFT_calc)
+        CALL DEALLOCATE_FFT_BUFFERS(OP%FFT_calc_a2a)
     ENDSUBROUTINE
 
     SUBROUTINE DEALLOCATE_FFT_BUFFERS_D2O(OP)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: OP
-        CALL DEALLOCATE_FFT_BUFFERS(OP%IE_OP%FFT_calc)
+        CALL DEALLOCATE_FFT_BUFFERS(OP%FFT_calc_dom)
         CALL DEALLOCATE_FFT_BUFFERS(OP%FFT_calc_obs)
     ENDSUBROUTINE
+
+    SUBROUTINE DEALLOCATE_FFT_BUFFERS_D2D(OP)
+        TYPE (OPERATOR_D2D), INTENT(INOUT) :: OP
+        CALL DEALLOCATE_FFT_BUFFERS(OP%FFT_calc_dom_src)
+        CALL DEALLOCATE_FFT_BUFFERS(OP%FFT_calc_dom_recv)
+    ENDSUBROUTINE
+
     SUBROUTINE ZERIFY_SCALAR(K, IE_OP)
         INTEGER, INTENT(IN) :: K
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP

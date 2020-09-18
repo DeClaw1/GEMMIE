@@ -46,7 +46,7 @@ CONTAINS
         ENDIF
         
         CALL START_TIMER(A2A_OP%FFT_TIMER)
-        CALL FFT_CURRENTS_FORWARD(A2A_OP%IE_OP , currents, currents_fft_1)
+        CALL FFT_CURRENTS_FORWARD_A2A(A2A_OP , currents, currents_fft_1)
         CALL STOP_TIMER(A2A_OP%FFT_TIMER)
 
         currents_fft_2=C_ZERO
@@ -59,7 +59,7 @@ CONTAINS
         CALL STOP_TIMER(A2A_OP%ZGEMV_TIMER)
 
         CALL START_TIMER(A2A_OP%FFT_TIMER)
-        CALL FFT_CURRENTS_BACKWARD(A2A_OP%IE_OP, currents_fft_2, currents)
+        CALL FFT_CURRENTS_BACKWARD_A2A(A2A_OP, currents_fft_2, currents)
         CALL STOP_TIMER(A2A_OP%FFT_TIMER)
 
 

@@ -98,7 +98,8 @@ CONTAINS
         CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%Sources, mpi, ierror)
+        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%Sources,&
+             mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
         run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
@@ -262,9 +263,10 @@ CONTAINS
         REAL(DP)::Sphere_Radius,phi0
         REAL(DP)::dtheta,dphi
         TYPE(FSON_VALUE), POINTER :: check
-        CALL FSON_GET(input_data, "Model Radius", Sphere_Radius)
+        Sphere_Radius=EARTH_MEAN_RADIUS
         CALL FSON_GET(input_data, domain_name, ap)
         
+        CALL SET_IF_DEFINED(ap, "Radius of "//domain_name, Sphere_Radius)
         Domain%Globe=.TRUE.
         CALL SET_IF_DEFINED(ap, "Globe", Domain%Globe)
 
@@ -706,7 +708,7 @@ CONTAINS
             ALLOCATE (J_data(Domain%Nr, Domain%Ntheta,&
                 &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
 
-            IF (ALLOCATED(Source%Currents_Data)) THEN
+            IF (ALLOCATED(Source%Currents_Data%J_ext)) THEN
                 J_data=Source%Currents_Data%J_ext
                 RETURN
             ENDIF

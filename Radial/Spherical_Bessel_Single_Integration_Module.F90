@@ -208,10 +208,10 @@ CONTAINS
         C=RES(:,4)
     ENDFUNCTION
 
-    SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_s, L_obs,  mpi, SERIES)
+    SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_rad_op, J_src, L_obs,  mpi, SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
-        INTEGER, INTENT(IN) :: I_s, L_obs 
+        INTEGER, INTENT(IN) :: I_rad_op, J_src, L_obs 
         TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
         INTEGER :: I, N(2),K
@@ -219,15 +219,15 @@ CONTAINS
             SERIES(I)%S=C_ZERO
         ENDDO
 
-        K=MAX_HERMIT_N_SMOOTH(rad_op%Layers(I_s)%Spherical_Layer%s)
+        K=MAX_HERMIT_N_SMOOTH(rad_op%Layers(I_rad_op)%Spherical_Layer%s)
         K=MIN(K, SERIES(RC_E_LP)%Nterms)
 
         N=GET_SUB_ARRAY_INDEXES(K, mpi)
-        CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
+        CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
 
         IF (K <SERIES(RC_E_LP)%Nterms ) THEN
             N=GET_SUB_ARRAY_INDEXES(SERIES(RC_E_LP)%Nterms-K, mpi)+K
-            CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
+            CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
         ENDIF
 
         DO I=RC_E_LP, RC_H_RL
@@ -235,10 +235,10 @@ CONTAINS
         ENDDO
         
     ENDSUBROUTINE
-    SUBROUTINE INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_s, L_obs,  N, SERIES)
+    SUBROUTINE INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
-        INTEGER, INTENT(IN) :: I_s, L_obs, N(2)
+        INTEGER, INTENT(IN) :: I_rad_op, J_src, L_obs, N(2)
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: A(4, 3, N(1) : N(2))
         COMPLEX(DP) :: TMP(N(1):N(2), RC_E_LP:RC_H_RL)
@@ -246,28 +246,31 @@ CONTAINS
         INTEGER :: I, I_r
 
         ASSOCIATE(&
-                z=>rad_op%Layers(I_s)%Spherical_Layer%z2,&
-                s=>rad_op%Layers(I_s)%Spherical_Layer%s&
+                z=>rad_op%Layers(I_rad_op)%Spherical_Layer%z2,&
+                s=>rad_op%Layers(I_rad_op)%Spherical_Layer%s&
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            I_r=L_obs-rad_op%Layers(I_s)%I_bkg+I_s 
-            IF (rad_op%Layers(I_s)%I_bkg <= L_obs) THEN
+            I_r=L_obs
+            !I_r=GET_I_obs(rad_op, I_rad_op, L_obs)
+            !IF (rad_op%Layers(I_rad_op)%I_bkg <= L_obs) THEN
+            IF (I_rad_op <= L_obs) THEN
                 DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s,&
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
                         L_obs, I, A(:,:,I), RECIEVER_ABOVE_SOURCE)
                 ENDDO
 #ifndef TRUNCATED_SERIES
-                IF (rad_op%Layers(I_s)%I_bkg == L_obs ) THEN
-                    A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_s), AT_LAYER_TOP)
+                IF (rad_op%Layers(I_rad_op)%I_bkg == L_obs ) THEN
+                    A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), AT_LAYER_TOP)
                 ELSE
-                    A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_s, I_r)
+!                    A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
                 ENDIF
 #endif
             ELSE
                 DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s,&
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
                         L_obs, I, A(:,:,I), SOURCE_ABOVE_RECIEVER)
                 ENDDO
+!                    A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
             ENDIF
 #ifndef TRUNCATED_SERIES
             DO I=RC_E_LP, RC_H_RL
@@ -275,16 +278,22 @@ CONTAINS
             ENDDO
 #endif
             DO I=RC_E_LP, RC_H_RL
-                SERIES(I)%S(N(1):N(2),I_s)=TMP(:, I)
-                SERIES(I)%A_CORR(I_s)=A_CORR(I)
+                SERIES(I)%S(N(1):N(2), J_src)=TMP(:, I)
+                SERIES(I)%A_CORR(J_src)=A_CORR(I)
             ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE
 
-
+    PURE FUNCTION GET_I_obs(rad_op, I_rad_op, L_obs) RESULT(I_obs)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_rad_op, L_obs
+        INTEGER :: I_obs
+        INTEGER :: J_s
+        J_s=rad_op%Layers(I_rad_op)%I_bkg
+        I_obs=L_obs-J_s+I_rad_op+1 
+    ENDFUNCTION
 
     FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s, L_obs, n, A, SR_RS ) RESULT(RES)
-        ! I_s in terms of rad_op, L_obs in        terms of bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, n
         COMPLEX(DP), INTENT(IN) :: A(4, 3)
@@ -294,16 +303,15 @@ CONTAINS
         COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: src_part_touch(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: cont(2)
-        INTEGER ::I , J_s, I_obs
+        INTEGER ::I , J_s
 
         J_s=rad_op%Layers(I_s)%I_bkg
-        I_obs=L_obs-J_s+I_s 
         ASSOCIATE(&
                 Src_Layer=>rad_op%Layers(I_s),&
-                Recv_Layer=>rad_op%Layers(I_obs)&
+                Recv_Layer=>rad_op%Layers(L_obs)&
                 )
             
-            IF (L_obs==J_s) THEN
+            IF (L_obs==I_s) THEN
                 IF (SR_RS==SOURCE_ABOVE_RECIEVER) THEN
                     src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_BOTTOM)
                     EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_BOTTOM)
@@ -313,9 +321,9 @@ CONTAINS
                 ENDIF
                     RES=src_part_touch*EM_recv_part
                 RETURN
-            ELSEIF (I_obs>I_s+1) THEN
+            ELSEIF (L_obs>I_s) THEN
                 src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_TOP)
-                DO I=I_s+1, I_obs-1
+                DO I=I_s+1, L_obs-1
                     cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
                     src_part(FUNC_1)=src_part(FUNC_1)*cont(T_mod)
                     src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
@@ -323,7 +331,7 @@ CONTAINS
                 EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_TOP)
             ELSE
                 src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_BOTTOM)
-                DO I=I_s-1, I_obs, -1
+                DO I=I_s-1, L_obs+1, -1
                     cont=CONTINUE_FIELD_DOWN(rad_op%Layers(I),n)
                     src_part(FUNC_1)=src_part(FUNC_1)*cont(T_mod)
                     src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
@@ -332,8 +340,9 @@ CONTAINS
 
             ENDIF
 
+
             RES(RC_E_LP)=EM_recv_part(RC_E_LP)*src_part(RC_E_LP_SRC)
-            RES(RC_E_LT)=EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC)
+            RES(RC_E_LT)=0!EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC)
 
             RES(RC_E_LR)=EM_recv_part(RC_E_LR)*src_part(RC_E_LR_SRC)
             RES(RC_E_RL)=EM_recv_part(RC_E_RL)*src_part(RC_E_RL_SRC)
@@ -341,7 +350,7 @@ CONTAINS
             RES(RC_E_RR)=EM_recv_part(RC_E_RR)*src_part(RC_E_RR_SRC)
 
             RES(RC_H_LP)=EM_recv_part(RC_H_LP)*src_part(RC_H_LP_SRC)
-            RES(RC_H_LT)=EM_recv_part(RC_H_LT)*src_part(RC_H_LT_SRC)
+            RES(RC_H_LT)=0!EM_recv_part(RC_H_LT)*src_part(RC_H_LT_SRC)
             RES(RC_H_LR)=EM_recv_part(RC_H_LR)*src_part(RC_H_LR_SRC)
             RES(RC_H_RL)=EM_recv_part(RC_H_RL)*src_part(RC_H_RL_SRC)
         ENDASSOCIATE                         
@@ -600,8 +609,6 @@ CONTAINS
             ENDIF
             RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])=&
                 RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])/sigma
-            RES([RC_H_LP, RC_H_LR])=&
-                RES([RC_H_LP, RC_H_LR])/sigma
             NRM=(C_TWO*n+C_ONE)/PI4
             RES=RES*NRM
         ENDASSOCIATE

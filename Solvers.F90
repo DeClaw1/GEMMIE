@@ -10,6 +10,7 @@ MODULE SOLVERS
     USE LOGGER_MODULE
     USE A2A_OPERATOR_MODULE
     USE S2O_OPERATOR_MODULE
+    USE S2A_OPERATOR_MODULE
     USE APPLY_OPERATOR_A2A_MODULE
     USE MPI_UTILITIES_MODULE
     USE GLOBE_SOURCES
@@ -341,11 +342,17 @@ CONTAINS
                 run_data, I, A_or_S,  J_ext, mpi, fields2, APPLY_TO_CURRENT)
         ENDIF
 
+        IF (ALLOCATED(fields)) THEN
+            fields(I)%E_n=fields2(I)%E_a
+            fields(I)%H_n=fields2(I)%H_a
 
-        fields(I)%E_n=fields2(I)%E_a
-        fields(I)%H_n=fields2(I)%H_a
-
-        CALL DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields(I))
+            CALL DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields(I))
+        ELSE
+            
+            fields2(I)%E_n=fields2(I)%E_a
+            fields2(I)%H_n=fields2(I)%H_a
+            CALL DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields2(I))
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -371,7 +378,7 @@ CONTAINS
 
                 CALL PRINTF_LOG("Start A2O for observations at  depth:", run_data%recvs%depths(I_obs_r))
 
-                CALL PREPARE_OPERATOR(run_data, I, A_or_S, I_obs_r,  mpi, D2O_OP)
+                CALL PREPARE_OPERATOR(run_data, I, A_or_S, I_obs_r,  mpi, .FALSE., D2O_OP)
                 N_loc_max=D2O_OP%Ntheta_obs_max
 
                 CALL LOGGER("CALCULATE SCALARS FOR S2O")
@@ -478,7 +485,7 @@ CONTAINS
             DO I_obs_r=1, N_r_obs
 
                 CALL PRINTF_LOG("Start D2O for observations at  depth:", run_data%recvs%depths(I_obs_r))
-                CALL PREPARE_OPERATOR(run_data, I,  A_or_S, I_obs_r,  mpi, D2O_OP(I_obs_r))
+                CALL PREPARE_OPERATOR(run_data, I,  A_or_S, I_obs_r,  mpi, .TRUE., D2O_OP(I_obs_r))
 
                 CALL LOGGER("CALCULATE SCALARS FOR D2O")
 

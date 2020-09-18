@@ -84,7 +84,7 @@ CONTAINS
             ENDIF
         ENDIF
 
-        CALL FFT_CURRENTS_FORWARD(S2O_OP%IE_OP , currents, currents_fft_1)
+        CALL FFT_CURRENTS_FORWARD_S2O(S2O_OP , currents, currents_fft_1)
 
         fields_fft_2=C_ZERO
         E_out=C_ZERO
@@ -126,7 +126,7 @@ CONTAINS
             !$OMP END DO
             !$OMP END PARALLEL
         ENDASSOCIATE
-        CALL FFT_FIELDS_BACKWARD(S2O_OP, fields_fft_2, E_out)
+        CALL FFT_FIELDS_BACKWARD_S2O(S2O_OP, fields_fft_2, E_out)
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_OPERATOR_S2O_FOR_H(S2O_OP, E_in, H_out, E_is_J)
@@ -159,7 +159,7 @@ CONTAINS
             ENDIF
         ENDIF
         
-        CALL FFT_CURRENTS_FORWARD(S2O_OP%IE_OP , currents, currents_fft_1)
+        CALL FFT_CURRENTS_FORWARD_S2O(S2O_OP , currents, currents_fft_1)
 
         fields_fft_2=C_ZERO
 
@@ -189,7 +189,7 @@ CONTAINS
             !$OMP END DO
             !$OMP END PARALLEL
         ENDASSOCIATE
-        CALL FFT_FIELDS_BACKWARD(S2O_OP, fields_fft_2, H_out)
+        CALL FFT_FIELDS_BACKWARD_S2O(S2O_OP, fields_fft_2, H_out)
     ENDSUBROUTINE
     
 
