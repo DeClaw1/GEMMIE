@@ -25,7 +25,9 @@ MODULE  CALCULATE_BY_TABLE
 
     INCLUDE 'include/Lateral/S2O_INTERFACES_CACHED_INC.F90'
     INCLUDE 'include/Lateral/S2O_INTERFACES_NOT_CACHED_INC.F90'
+#ifdef site2site
     INCLUDE 'include/Lateral/S2O_INTERFACES_SITE_TO_SITE_INC.F90'
+#endif
     
 
 
@@ -2769,7 +2771,7 @@ CONTAINS
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_H(FT(RC_H_LP:RC_H_RL), II, a, DER12_F_H, DER_F_H, F_RR)
 
         IF (USE_CORR) THEN
-            CALL FINALIZE_DIPOLE_H_FIELDS2(phi_r, theta_r, phi_s, theta_s, &
+            CALL FINALIZE_DIPOLE_H_FIELDS_CORR(phi_r, theta_r, phi_s, theta_s, &
                 F_RR, DER_F_H, DER12_F_H, H)
         ELSE
             CALL FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
