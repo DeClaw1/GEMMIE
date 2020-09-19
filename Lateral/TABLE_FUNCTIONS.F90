@@ -4,6 +4,7 @@ MODULE  TABLE_FUNCTIONS
     USE SERIES_ASYMPTOTICS
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE GAUSS_INTEGRATION_MODULE
+    USE MODIFIED_FUNCTIONS_MODULE
 
     USE Lateral_Integration_Utilities
 
@@ -102,7 +103,7 @@ MODULE  TABLE_FUNCTIONS
 !#define use_pow1
 #endif
 
-!#define use_pow1
+!#define use_pow2
 !#define check_dist
 
 CONTAINS
@@ -128,6 +129,7 @@ CONTAINS
         
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
 
+
         TABLE%min_y0=GET_FIRST_NODE(s, GRID, Ng_theta, Ng_phi) 
 
         CALL PRINTF_LOG("Min angle dist: ", TABLE%min_y0)
@@ -137,7 +139,6 @@ CONTAINS
 
         CALL PREPARE_DISTRIBUTED_MAPPER(GRID, TABLE, mpi)
 
-
         tmp=0
 
         TABLE%max_x=MIN(TABLE%max_x+TABLE%min_step_y1*R_TWO, R_ONE)
@@ -146,12 +147,13 @@ CONTAINS
         CALL CREATE_INTERVALS( TABLE)
 
 
+        TABLE%N_kind_1=GET_INTERVAL(SIN(TABLE%max_cell_diam/4.0_DP), TABLE)
 
 
         CALL LOGGER("******************* TABLE PARAMETERS ************");
-        CALL PRINT_CALC_NUMBER("GEOMETRICAL STEP AT NUMERICAL PART:          ", TABLE%g)
-        CALL PRINT_CALC_NUMBER("POLYNOMIAL ORDER AT NUMERICAL PART:          ", MAX_ORDER_F0 )
-        CALL PRINT_CALC_NUMBER("NUMBER OF INTERVALS AT NUMERICAL PART:       ", TABLE%Ny)
+        CALL PRINTF_LOG("GEOMETRICAL STEP AT NUMERICAL PART:          ", TABLE%g)
+        CALL PRINTF_LOG("POLYNOMIAL ORDER AT NUMERICAL PART:          ", MAX_ORDER_F0 )
+        CALL PRINTF_LOG("NUMBER OF INTERVALS AT NUMERICAL PART:       ", TABLE%Ny)
         
 
 !        TABLE%N=N
@@ -299,9 +301,6 @@ CONTAINS
 
 
            CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
-#ifdef use_antids
-           CALL PREPARE_ANTIDS(GR_TABLE, mpi)
-#endif
     ENDSUBROUTINE
 
     SUBROUTINE SMOOTH_SCALARS(GR_TABLE)
@@ -309,7 +308,8 @@ CONTAINS
         INTEGER::Jfunc, Ir,  Nspline(3), SplineInfo
         
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
-                Ns=>SIZE(GR_TABLE%TF)&
+                Ns=>SIZE(GR_TABLE%TF),&
+                N1=>GR_TABLE%TABLE%N_kind_1&
                 &)
 
             Nspline=[3,3,2]
@@ -319,18 +319,18 @@ CONTAINS
 #endif
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
 #ifndef TRUNCATED_SERIES
-                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, FUNC), &
+                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(N1:), &
+                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, N1:, FUNC), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
                         
-                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, DERIV_1), &
+                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(N1:), &
+                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, N1:, DERIV_1), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)
 #ifdef use_pow2
-                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(1:), &
-                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, 1:, DERIV_2), &
+                    CALL CREATE_APPROX_SPLINE_X_NEAR_1(Y0(N1:), &
+                        & GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, N1:, DERIV_2), &
                         & Nspline(1), Nspline(2), Nspline(3), &
                         SplineInfo)!, &
 #endif
@@ -464,9 +464,9 @@ CONTAINS
         REAL(DP), INTENT(IN) :: Y(2)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
 #ifndef use_pow2
-        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr**2, SIZE(SERIES))
+        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr**2, SIZE(SERIES))
 #else
-        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr**2, SIZE(SERIES))
+        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr**2, SIZE(SERIES))
 #endif
 
         REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
@@ -511,9 +511,9 @@ CONTAINS
         REAL(DP), INTENT(IN) :: Y(2)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
 #ifndef use_pow2
-        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr1*Nr2, SIZE(SERIES))
+        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr1*Nr2, SIZE(SERIES))
 #else
-        COMPLEX(DP), INTENT(OUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr1*Nr2, SIZE(SERIES))
+        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr1*Nr2, SIZE(SERIES))
 #endif
 
         REAL(DP) :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
@@ -608,7 +608,7 @@ CONTAINS
 
 
 
-   PURE  SUBROUTINE SET_QS_BY_LAT_CMPS(Q_THRESHOLD, GR_TABLE)
+  PURE SUBROUTINE SET_QS_BY_LAT_CMPS(Q_THRESHOLD, GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         REAL(DP), INTENT(IN) :: Q_THRESHOLD
 
@@ -622,7 +622,7 @@ CONTAINS
         COMPLEX(DP):: v(Ng, GR_TABLE%TF(1)%Nrr)
         INTEGER :: I, J, II(Ng), Kq, Mq, Nq
         REAL(DP) ::   s, y1, y2
-        R_DIST_BY_NQ=R_ZERO!3.0_DP*PI
+        R_DIST_BY_NQ=R_ZERO
         Mq=0
         ASSOCIATE(  &
                 TABLE=>GR_TABLE%TABLE, &
@@ -632,7 +632,6 @@ CONTAINS
             s=GR_TABLE%TABLE%max_cell_diam/SQRT(R_TWO)
             y1=s
             y2=y1+s
-
             DO WHILE( y2 <TABLE%alpha(TABLE%Ny) )
                 CALL GET_GAUSS_WEIGHTS_NODES(y1, y2, X, W)
                 X=SIN(X/R_TWO)
@@ -644,7 +643,6 @@ CONTAINS
 
                 QUADRATURES: DO I=1, Nq_max
                     Kq=NODES_NUMBER(I)
-        !            IF (MODULO(Kq,2)==1) CYCLE QUADRATURES
                     CALL GET_GAUSS_WEIGHTS_NODES(y1, y2, X(1:Kq), W(1:Kq))
                     X(1:Kq)=SIN(X(1:Kq)/R_TWO)
                     II(1:Kq)=GET_INTERVAL(X(1:Kq),GR_TABLE%TABLE)
@@ -665,7 +663,6 @@ CONTAINS
             Nq=0
             DO I=1, Mq
                 R_DIST_BY_NQ(I)=MAXVAL(R_DIST_BY_NQ(I:))
-         !       IF (MODULO(NODES_NUMBER(I),2)==0) Nq=Nq+1
                     Nq=Nq+1
             ENDDO
 
@@ -674,11 +671,9 @@ CONTAINS
 
             J=0
             DO I=1, Mq
-!               IF (MODULO(NODES_NUMBER(I),2)==0) THEN
                     J=J+1
                     GR_TABLE%Q_SWITCHES(J)=R_DIST_BY_NQ(I)
                     GR_TABLE%Q_NNodes(J)=NODES_NUMBER(I)
- !              ENDIF
             ENDDO
 
             GR_TABLE%Q_SWITCHES(Nq+1)=SIN(s/R_TWO)

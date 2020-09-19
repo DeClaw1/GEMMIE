@@ -53,6 +53,7 @@ MODULE  MAPPERS_MODULE
         REAL(DP), ALLOCATABLE:: dist(:,:,:)
        ! INTEGER:: N
         INTEGER:: N_int0(2)
+        INTEGER :: N_kind_1
     ENDTYPE
 
 

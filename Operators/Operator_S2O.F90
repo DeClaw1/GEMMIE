@@ -179,11 +179,10 @@ CONTAINS
 
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             J_rs=1
-            PRINT*, S2O_OP%L_obs_r_op,"#",  rad_op%Layers(:)%I_bkg
+            
             DO Ir_s=1, rad_op%Nr
                 J_bkg=rad_op%Layers(Ir_s)%I_bkg
                 IF (J_bkg>=S2O_OP%L_src(1) .AND. J_bkg<=S2O_OP%L_src(2)) THEN
-                    PRINT*, J_rs, Ir_s
                     CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
                         S2O_OP%L_obs_r_op, mpi, SERIES)
                     J_rs=J_rs+1
@@ -213,7 +212,6 @@ CONTAINS
             IE_OP%GR_TABLE%Q_NNodes(1)=MAX(IE_OP%Ng_theta, IE_OP%Ng_phi)
 
             CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
-
         ENDASSOCIATE
     ENDSUBROUTINE
 

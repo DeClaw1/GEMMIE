@@ -484,14 +484,14 @@ CONTAINS
         Q=C_ONE
         s=R_ZERO
         IF (Irecv>Isrc) THEN
-            DO J=Isrc+1, Irecv
+            DO J=Isrc+1, Irecv-1
                 s=s+Layers(J)%Spherical_Layer%s*(R_ONE-s)
                 sigma3=bkg%Layers(Layers(J)%I_bkg-1:Layers(J)%I_bkg+1)%c_sigma
                 CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)
                 Q=Q*(b+C_ONE)
             ENDDO
         ELSE
-            DO J=Isrc-1, Irecv, -1
+            DO J=Isrc-1, Irecv+1, -1
                 s=s+Layers(J)%Spherical_Layer%s*(R_ONE-s)
                 sigma3=bkg%Layers(Layers(J)%I_bkg-1:Layers(J)%I_bkg+1)%c_sigma
                 CALL GET_ASYMPTOTICAL_AB(sigma3, a ,b)

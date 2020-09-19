@@ -262,7 +262,7 @@ CONTAINS
                 IF (rad_op%Layers(I_rad_op)%I_bkg == L_obs ) THEN
                     A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), AT_LAYER_TOP)
                 ELSE
-!                    A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
+             !       A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
                 ENDIF
 #endif
             ELSE
@@ -272,6 +272,7 @@ CONTAINS
                 ENDDO
 !                    A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
             ENDIF
+
 #ifndef TRUNCATED_SERIES
             DO I=RC_E_LP, RC_H_RL
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(I),  N , TMP(:,I))
@@ -340,9 +341,8 @@ CONTAINS
 
             ENDIF
 
-
             RES(RC_E_LP)=EM_recv_part(RC_E_LP)*src_part(RC_E_LP_SRC)
-            RES(RC_E_LT)=0!EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC)
+            RES(RC_E_LT)=EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC)
 
             RES(RC_E_LR)=EM_recv_part(RC_E_LR)*src_part(RC_E_LR_SRC)
             RES(RC_E_RL)=EM_recv_part(RC_E_RL)*src_part(RC_E_RL_SRC)
@@ -350,7 +350,7 @@ CONTAINS
             RES(RC_E_RR)=EM_recv_part(RC_E_RR)*src_part(RC_E_RR_SRC)
 
             RES(RC_H_LP)=EM_recv_part(RC_H_LP)*src_part(RC_H_LP_SRC)
-            RES(RC_H_LT)=0!EM_recv_part(RC_H_LT)*src_part(RC_H_LT_SRC)
+            RES(RC_H_LT)=EM_recv_part(RC_H_LT)*src_part(RC_H_LT_SRC)
             RES(RC_H_LR)=EM_recv_part(RC_H_LR)*src_part(RC_H_LR_SRC)
             RES(RC_H_RL)=EM_recv_part(RC_H_RL)*src_part(RC_H_RL_SRC)
         ENDASSOCIATE                         
