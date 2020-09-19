@@ -900,7 +900,7 @@ CONTAINS
         CORR_TYPE=LONG_SPHERICAL_DIST
 #endif
 
-        CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
+        CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY2(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H)
 
         IF (Nphi==0) THEN
