@@ -49,7 +49,7 @@ CONTAINS
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N,  Nr, external_coeffs )
         CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
-        H=H*bkg%ProblemRadius 
+        H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS_OLD(bkg, Anomaly,   external_coeffs,  E_bkg)
@@ -145,7 +145,7 @@ CONTAINS
 
         Ns=UBOUND(bkg%r,1)
         S_model=bkg%r(Ns)**2
-        IF (bkg%normalized) S_model=S_model*bkg%ProblemRadius**2
+        IF (bkg%normalized) S_model=S_model*bkg%MainSphereRadius**2
 
         Domain_shape%Mr1=Nr
         Domain_shape%Mr2=UBOUND(bkg%r,1)+1
@@ -192,7 +192,7 @@ CONTAINS
         Ns=UBOUND(bkg%r,1)
 
         S_model=bkg%r(Ns)**2
-        IF (bkg%normalized) S_model=S_model*bkg%ProblemRadius**2
+        IF (bkg%normalized) S_model=S_model*bkg%MainSphereRadius**2
         CALL ADD_LAYER_TO_DOMAIN(bkg%r(Ns), Anomaly, bkg, Domain_shape, bkg2)
 
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N)

@@ -418,7 +418,7 @@ CONTAINS
                 CALL PRINTF_LOG("Kind done", I_kind)
             ENDDO
 
-            S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%ProblemRadius
+            S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%MainSphereRadius
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
             IF (S2O_OP%Ntheta_obs_loc(2) == GRID%Ntheta_obs)   CALL DEALLOCATE_SCALARS(S2O_OP)
@@ -537,18 +537,27 @@ CONTAINS
 
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TT,  path//"G_E_THETA_THETA"//tag//".bin")
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TP,  path//"G_E_THETA_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_TR,  path//"G_E_THETA_R"//tag//".bin")
+
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PP,  path//"G_E_PHI_PHI"//tag//".bin")
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PT,  path//"G_E_PHI_THETA"//tag//".bin")
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_PR,  path//"G_E_PHI_R"//tag//".bin")
+
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RT,  path//"G_E_R_THETA"//tag//".bin")
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RP,  path//"G_E_R_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_E, S2O_E_RR,  path//"G_E_R_R"//tag//".bin")
 
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TT,  path//"G_H_THETA_THETA"//tag//".bin")
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TP,  path//"G_H_THETA_PHI"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_TR,  path//"G_H_THETA_R"//tag//".bin")
+
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PP,  path//"G_H_PHI_PHI"//tag//".bin")
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PT,  path//"G_H_PHI_THETA"//tag//".bin")
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_PR,  path//"G_H_PHI_R"//tag//".bin")
-        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  path//"G_H_R_PHI"//tag//".bin")
+
         CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RT,  path//"G_H_R_THETA"//tag//".bin")
+        CALL DUMP_TENSOR_COMPONENT(S2O_OP, DUMP_H, S2O_H_RP,  path//"G_H_R_PHI"//tag//".bin")
+
 
     ENDSUBROUTINE
 
@@ -558,14 +567,23 @@ CONTAINS
         LOGICAL, INTENT(IN) :: EH
         INTEGER, INTENT(IN) :: I_cmp
         CHARACTER(len=*), INTENT(IN):: fname
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
 
         IF (EH .EQV. DUMP_E ) THEN
             CALL DUMP_ARRAY( S2O_OP%G_E(:, :, :,:, I_cmp), &
-                S2O_OP%IE_OP%mpi, fname)
+                S2O_OP%IE_OP%mpi, fname, IERROR, ERR_MSG)
         ELSE
             CALL DUMP_ARRAY( S2O_OP%G_H(:, :, :,:, I_cmp), &
-                S2O_OP%IE_OP%mpi, fname)
+                S2O_OP%IE_OP%mpi, fname, IERROR, ERR_MSG)
+        ENDIF
+
+        IF (IERROR/=0) THEN
+            CALL LOGGER_ERROR("During saving tensor component to "//fname//":")
+            CALL LOGGER_ERROR(TRIM(ERR_MSG))
+            CALL FINALIZE_LOGGER()
+            STOP 1
         ENDIF
     ENDSUBROUTINE
 

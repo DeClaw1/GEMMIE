@@ -19,143 +19,498 @@ MODULE Distributed_IO_Module
     PRIVATE
 
     INTERFACE LOAD_ARRAY
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_1_DISTRIBUTED
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_2_DISTRIBUTED
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_3_DISTRIBUTED
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_4_DISTRIBUTED
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_5_DISTRIBUTED
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_6_DISTRIBUTED
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_7_DISTRIBUTED
 
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_1
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_2
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_3
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_4
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_5
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_6
+        MODULE PROCEDURE LOAD_COMPLEX_ARRAY_7
+
+        MODULE PROCEDURE LOAD_REAL_ARRAY_1_DISTRIBUTED
+        MODULE PROCEDURE LOAD_REAL_ARRAY_2_DISTRIBUTED
+        MODULE PROCEDURE LOAD_REAL_ARRAY_3_DISTRIBUTED
+        MODULE PROCEDURE LOAD_REAL_ARRAY_4_DISTRIBUTED
+        MODULE PROCEDURE LOAD_REAL_ARRAY_5_DISTRIBUTED
+        MODULE PROCEDURE LOAD_REAL_ARRAY_6_DISTRIBUTED
+        MODULE PROCEDURE LOAD_REAL_ARRAY_7_DISTRIBUTED
+
+        MODULE PROCEDURE LOAD_REAL_ARRAY_1
+        MODULE PROCEDURE LOAD_REAL_ARRAY_2
+        MODULE PROCEDURE LOAD_REAL_ARRAY_3
+        MODULE PROCEDURE LOAD_REAL_ARRAY_4
+        MODULE PROCEDURE LOAD_REAL_ARRAY_5
+        MODULE PROCEDURE LOAD_REAL_ARRAY_6
+        MODULE PROCEDURE LOAD_REAL_ARRAY_7
+
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_BIN_SERIAL
+        MODULE PROCEDURE LOAD_REAL_ARRAY_BIN_SERIAL
     ENDINTERFACE
 
     INTERFACE DUMP_ARRAY
+        MODULE PROCEDURE DUMP_COMPLEX_ARRAY_1_DISTRIBUTED
+        MODULE PROCEDURE DUMP_COMPLEX_ARRAY_2_DISTRIBUTED
         MODULE PROCEDURE DUMP_COMPLEX_ARRAY_3_DISTRIBUTED
         MODULE PROCEDURE DUMP_COMPLEX_ARRAY_4_DISTRIBUTED
         MODULE PROCEDURE DUMP_COMPLEX_ARRAY_5_DISTRIBUTED
+        MODULE PROCEDURE DUMP_COMPLEX_ARRAY_6_DISTRIBUTED
+        MODULE PROCEDURE DUMP_COMPLEX_ARRAY_7_DISTRIBUTED
+
+        MODULE PROCEDURE DUMP_REAL_ARRAY_1_DISTRIBUTED
+        MODULE PROCEDURE DUMP_REAL_ARRAY_2_DISTRIBUTED
+        MODULE PROCEDURE DUMP_REAL_ARRAY_3_DISTRIBUTED
+        MODULE PROCEDURE DUMP_REAL_ARRAY_4_DISTRIBUTED
+        MODULE PROCEDURE DUMP_REAL_ARRAY_5_DISTRIBUTED
+        MODULE PROCEDURE DUMP_REAL_ARRAY_6_DISTRIBUTED
+        MODULE PROCEDURE DUMP_REAL_ARRAY_7_DISTRIBUTED
+
+        
+        MODULE PROCEDURE DUMP_COMPLEX_ARRAY_BIN_SERIAL
+        MODULE PROCEDURE DUMP_REAL_ARRAY_BIN_SERIAL
     ENDINTERFACE
 
     PUBLIC :: DUMP_ARRAY
     PUBLIC :: LOAD_ARRAY
 CONTAINS
+    SUBROUTINE DUMP_COMPLEX_ARRAY_1_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        COMPLEX(DP), INTENT(IN) :: A(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
 
-    SUBROUTINE DUMP_COMPLEX_ARRAY_3_DISTRIBUTED(A, mpi, fname)
+    SUBROUTINE DUMP_COMPLEX_ARRAY_2_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_COMPLEX_ARRAY_3_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
         COMPLEX(DP), INTENT(IN) :: A(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         CHARACTER(len=*), INTENT(IN)::fname
-        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE DUMP_COMPLEX_ARRAY_4_DISTRIBUTED(A, mpi, fname)
+    SUBROUTINE DUMP_COMPLEX_ARRAY_4_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
         COMPLEX(DP), INTENT(IN) :: A(:,:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         CHARACTER(len=*), INTENT(IN)::fname
-        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE DUMP_COMPLEX_ARRAY_5_DISTRIBUTED(A, mpi, fname)
+    SUBROUTINE DUMP_COMPLEX_ARRAY_5_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
         COMPLEX(DP), INTENT(IN) :: A(:,:,:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         CHARACTER(len=*), INTENT(IN)::fname
-        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(Ndims, A, mpi, fname)
+    SUBROUTINE DUMP_COMPLEX_ARRAY_6_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_COMPLEX_ARRAY_7_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_1_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        REAL(DP), INTENT(IN) :: A(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_REAL_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_2_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        REAL(DP), INTENT(IN) :: A(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_REAL_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_3_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        REAL(DP), INTENT(IN) :: A(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_REAL_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_4_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        REAL(DP), INTENT(IN) :: A(:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_REAL_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_5_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        REAL(DP), INTENT(IN) :: A(:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_REAL_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_6_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        REAL(DP), INTENT(IN) :: A(:,:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_REAL_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_7_DISTRIBUTED(A, mpi, fname, IERROR, ERR_MSG)
+        REAL(DP), INTENT(IN) :: A(:,:,:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL DUMP_REAL_ARRAY_DISTRIBUTED_N(SHAPE(A), A,  mpi, fname, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_COMPLEX_ARRAY_DISTRIBUTED_N(Ndims, A, mpi, fname, IERROR, ERR_MSG)
         INTEGER,  INTENT(IN) :: Ndims(:)
         COMPLEX(DP),  INTENT(IN) :: A(PRODUCT(Ndims))
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         CHARACTER(len=*), INTENT(IN)::fname
-
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        INTEGER, INTENT(OUT) :: IERROR
 #ifdef USE_MPI
-        INTEGER :: MPIERR, FH, STATUS(MPI_STATUS_SIZE)
-        INTEGER(C_INT32_T) :: N, Ndims32(SIZE(Ndims))
+        INTEGER :: FH, STATUS(MPI_STATUS_SIZE)
+        INTEGER(C_INT32_T) :: N
+        INTEGER(C_INT32_T) :: Ndims32(SIZE(Ndims))
         INTEGER ::  L_dim
-
+        INTEGER :: IERROR2, MSG_LEN
+        IF (mpi%comm_size==1) THEN
+            CALL DUMP_ARRAY(Ndims, A, fname, IERROR, ERR_MSG)
+            RETURN
+        ENDIF
+        IERROR=0
         CALL MPI_FILE_OPEN(  mpi%comm, fname,  MPI_MODE_CREATE + MPI_MODE_WRONLY,&
-            MPI_INFO_NULL, FH, MPIERR)
-
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+            MPI_INFO_NULL, FH, IERROR)
+        
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
 
         L_dim=Ndims(SIZE(Ndims))
         CALL GET_SUM(L_dim, mpi%comm)
         IF (mpi%me==0) THEN
-            N=SIZE(Ndims)
+            N=INT(SIZE(Ndims), C_INT32_T)
             Ndims32=Ndims
             Ndims32(N)=L_dim
 
-            CALL MPI_FILE_WRITE_SHARED( FH, N, 1, INTEGER_32_MPI, status, MPIERR)
-            CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
-            CALL MPI_FILE_WRITE_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, MPIERR)
-            CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+            CALL MPI_FILE_WRITE_SHARED( FH, N, 1, INTEGER_32_MPI, status, IERROR)
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                ERR_MSG=ERR_MSG(1:MSG_LEN)
+                RETURN
+            ENDIF
+            CALL MPI_FILE_WRITE_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, IERROR)
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                ERR_MSG=ERR_MSG(1:MSG_LEN)
+                RETURN
+            ENDIF
         ENDIF
-        CALL MPI_FILE_WRITE_ORDERED( FH,  A, SIZE(A), COMPLEX_DP_MPI, status, mpierr)
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+        CALL MPI_FILE_WRITE_ORDERED( FH,  A, SIZE(A), COMPLEX_DP_MPI, status, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
 
-        CALL MPI_FILE_CLOSE(FH, MPIERR)
+        CALL MPI_FILE_CLOSE(FH, IERROR)
+
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
 #else
-        CALL DUMP_ARRAY_COMPLEX(Ndims, A, fname)
+        CALL DUMP_ARRAY(Ndims, A, fname, IERROR, ERR_MSG)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_3_DISTRIBUTED(fname, mpi, A)
+    SUBROUTINE DUMP_REAL_ARRAY_DISTRIBUTED_N(Ndims, A, mpi, fname, IERROR, ERR_MSG)
+        INTEGER,  INTENT(IN) :: Ndims(:)
+        REAL(DP),  INTENT(IN) :: A(PRODUCT(Ndims))
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+#ifdef USE_MPI
+        INTEGER :: FH, STATUS(MPI_STATUS_SIZE)
+        INTEGER(C_INT32_T) :: N
+        INTEGER(C_INT32_T) :: Ndims32(SIZE(Ndims))
+        INTEGER ::  L_dim
+        INTEGER :: IERROR2, MSG_LEN
+        IF (mpi%comm_size==1) THEN
+            CALL DUMP_ARRAY(Ndims, A, fname, IERROR, ERR_MSG)
+            RETURN
+        ENDIF
+        IERROR=0
+        CALL MPI_FILE_OPEN(  mpi%comm, fname,  MPI_MODE_CREATE + MPI_MODE_WRONLY,&
+            MPI_INFO_NULL, FH, IERROR)
+        
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
+
+        L_dim=Ndims(SIZE(Ndims))
+        CALL GET_SUM(L_dim, mpi%comm)
+        IF (mpi%me==0) THEN
+            N=INT(SIZE(Ndims), C_INT32_T)
+            Ndims32=Ndims
+            Ndims32(N)=L_dim
+
+            CALL MPI_FILE_WRITE_SHARED( FH, N, 1, INTEGER_32_MPI, status, IERROR)
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                ERR_MSG=ERR_MSG(1:MSG_LEN)
+                RETURN
+            ENDIF
+
+            CALL MPI_FILE_WRITE_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, IERROR)
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                ERR_MSG=ERR_MSG(1:MSG_LEN)
+                RETURN
+            ENDIF
+        ENDIF
+        CALL MPI_FILE_WRITE_ORDERED( FH,  A, SIZE(A), REAL_DP_MPI, status, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
+
+        CALL MPI_FILE_CLOSE(FH, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
+#else
+        CALL DUMP_ARRAY(Ndims, A, fname, IERROR, ERR_MSG)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_COMPLEX_ARRAY_BIN_SERIAL(Ndims, A, fname, IERROR, ERR_MSG) 
+        INTEGER, INTENT(IN)::Ndims(:)
+        COMPLEX(DP),INTENT(IN)::A(PRODUCT(Ndims))
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        INTEGER::U
+        INTEGER(C_INT32_T)::M(SIZE(Ndims))
+        INTEGER (C_INT32_T) :: N
+        IERROR=0
+        U=OPEN_FOR_BINARY_WRITE(fname=fname)
+        N=SIZE(NDIMS)
+        M=INT(Ndims,KIND=C_INT32_T)
+        WRITE(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) N
+        IF (IERROR /=0) RETURN
+        WRITE(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) M
+        IF (IERROR /=0) RETURN
+        WRITE(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) A
+        IF (IERROR /=0) RETURN
+        CLOSE(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_REAL_ARRAY_BIN_SERIAL(Ndims, A, fname, IERROR, ERR_MSG) 
+        INTEGER, INTENT(IN)::Ndims(:)
+        REAL(DP),INTENT(IN)::A(PRODUCT(Ndims))
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        INTEGER::U
+        INTEGER(C_INT32_T)::M(SIZE(Ndims))
+        INTEGER (C_INT32_T) :: N
+        IERROR=0
+        U=OPEN_FOR_BINARY_WRITE(fname=fname)
+        N=-SIZE(NDIMS)
+        M=INT(Ndims,KIND=C_INT32_T)
+        WRITE(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) N
+        IF (IERROR /=0) RETURN
+        WRITE(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) M
+        IF (IERROR /=0) RETURN
+        WRITE(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) A
+        IF (IERROR /=0) RETURN
+        CLOSE(U)
+    ENDSUBROUTINE
+!---------------------------------------------------------------------------------
+    SUBROUTINE LOAD_COMPLEX_ARRAY_1_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A(:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_2_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_3_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: A(:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_4_DISTRIBUTED(fname, mpi, A)
+    SUBROUTINE LOAD_COMPLEX_ARRAY_4_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_5_DISTRIBUTED(fname, mpi, A)
+    SUBROUTINE LOAD_COMPLEX_ARRAY_5_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname,  mpi, Ndims, A)
+    SUBROUTINE LOAD_COMPLEX_ARRAY_6_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_7_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_DISTRIBUTED_N(fname,  mpi, Ndims, A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER,  INTENT(IN) :: Ndims(:)
         COMPLEX(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
 
 #ifdef USE_MPI
-        INTEGER :: MPIERR, FH, STATUS(MPI_STATUS_SIZE)
-        INTEGER(C_INT32_T) :: N, Ndims32(SIZE(Ndims))
+        INTEGER ::  FH, STATUS(MPI_STATUS_SIZE)
+        INTEGER(C_INT32_T) :: N
+        INTEGER(C_INT32_T) ::  Ndims32(SIZE(Ndims))
         INTEGER ::  Ldim_a, Ldim
         INTEGER :: loc_sizes(0:mpi%comm_size-1)
+        INTEGER :: IERROR2, MSG_LEN
+
+        IF (mpi%comm_size==1) THEN
+            CALL LOAD_ARRAY(fname, Ndims, A, IERROR, ERR_MSG)
+            RETURN
+        ENDIF
 
         CALL MPI_FILE_OPEN(  mpi%comm, fname,  MPI_MODE_RDONLY,&
-            MPI_INFO_NULL, FH, MPIERR)
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+            MPI_INFO_NULL, FH, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
 
         Ldim_a=Ndims(SIZE(Ndims))
         IF (mpi%me==0) THEN
 
-            CALL MPI_FILE_READ_SHARED( FH, N, 1, INTEGER_32_MPI, status, MPIERR)
-            CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+            CALL MPI_FILE_READ_SHARED( FH, N, 1, INTEGER_32_MPI, status, IERROR)
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                ERR_MSG=ERR_MSG(1:MSG_LEN)
+                RETURN
+            ENDIF
+            
+            IF (N<0) THEN
+                ERR_MSG="WRONG ARRAY TYPE"//NEW_LINE('F')//"File "//fname//&
+                    " contains real valued array instead of complex valued one!"
+                IERROR=-1
+                RETURN
+            ENDIF
 
             IF (N /= SIZE(Ndims)) THEN
                 CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS!")
                 CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(Ndims))
                 CALL PRINTF_ERR("DIMENSIONS IN FILE: ", N)
-                CALL FINALIZE_LOGGER()
-                STOP
+                IERROR=-2
+                RETURN
             ENDIF
 
-            CALL MPI_FILE_READ_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, MPIERR)
-            CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+            CALL MPI_FILE_READ_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, IERROR)
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                RETURN
+            ENDIF
             IF ( ANY( Ndims(1:N-1) /= Ndims32(1:N-1) ) ) THEN
                 CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
                 CALL PRINTF_ERR("FIRST DIMENSIONS IN CALLER: ", Ndims(1:N-1))
                 CALL PRINTF_ERR("FIRST DIMENSIONS IN FILE: ", Ndims32(1:N-1))
-                CALL FINALIZE_LOGGER()
-                STOP
+                IERROR=-3
+                RETURN
             ENDIF
             Ldim=Ndims32(N)
         ENDIF
@@ -164,66 +519,399 @@ CONTAINS
 
         loc_sizes=GET_SUB_ARRAYS_LENGTHS(Ldim, mpi%comm_size)
         IF (loc_sizes(mpi%me) /= Ldim_a) THEN
-                CALL LOGGER_ERROR("INCONSISTENT ARRAYS SIZES IN THE CALL OF LOAD_COMPLEX_ARRAY!")
-                CALL LOGGER_ERROR("In file "//fname)
-                CALL FINALIZE_LOGGER()
-                STOP
+            ERR_MSG="INCONSISTENT ARRAYS SIZES IN THE CALL OF LOAD_COMPLEX_ARRAY!"//" in file "//fname
+            IERROR=-4
+            RETURN
         ENDIF
-        CALL MPI_FILE_READ_ORDERED( FH,  A, SIZE(A), COMPLEX_DP_MPI, status, mpierr)
-        CALL CHECK_MPI_ERRORS(MPIERR, __FILE__, __LINE__)
+        CALL MPI_FILE_READ_ORDERED( FH,  A, SIZE(A), COMPLEX_DP_MPI, status, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
 
-        CALL MPI_FILE_CLOSE(FH, MPIERR)
+        CALL MPI_FILE_CLOSE(FH, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
 #else
-        CALL LOAD_ARRAY(fname, Ndims, A)
+        CALL LOAD_ARRAY(fname, Ndims, A, IERROR, ERR_MSG)
 #endif
     ENDSUBROUTINE
-    SUBROUTINE LOAD_COMPLEX_ARRAY_3(fname,  A)
+
+    SUBROUTINE LOAD_REAL_ARRAY_1_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: A(:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_2_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: A(:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_3_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: A(:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_4_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_5_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_6_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_7_DISTRIBUTED(fname, mpi, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_DISTRIBUTED_N(fname, mpi,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_DISTRIBUTED_N(fname,  mpi, Ndims, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER,  INTENT(IN) :: Ndims(:)
+        REAL(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+
+#ifdef USE_MPI
+        INTEGER ::  FH, STATUS(MPI_STATUS_SIZE)
+        INTEGER(C_INT32_T) :: N
+        INTEGER(C_INT32_T) ::  Ndims32(SIZE(Ndims))
+        INTEGER ::  Ldim_a, Ldim
+        INTEGER :: loc_sizes(0:mpi%comm_size-1)
+        INTEGER(MPI_CTL_KIND) :: IERROR2
+        INTEGER :: MSG_LEN
+        IF (mpi%comm_size==1) THEN
+            CALL LOAD_ARRAY(fname, Ndims, A, IERROR, ERR_MSG)
+            RETURN
+        ENDIF
+
+        CALL MPI_FILE_OPEN(  mpi%comm, fname,  MPI_MODE_RDONLY,&
+            MPI_INFO_NULL, FH, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
+
+        Ldim_a=Ndims(SIZE(Ndims))
+        IF (mpi%me==0) THEN
+
+            CALL MPI_FILE_READ_SHARED( FH, N, 1, INTEGER_32_MPI, status, IERROR)
+
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                ERR_MSG=ERR_MSG(1:MSG_LEN)
+                RETURN
+            ENDIF
+
+            IF (IERROR /=MPI_SUCCESS) RETURN 
+            IF (N>0) THEN
+                CALL LOGGER_ERROR("WRONG ARRAY TYPE")
+                CALL LOGGER_ERROR("File "//fname//" contains real valued array instead of complex valued one!")
+                IERROR=-1
+                RETURN
+            ENDIF
+
+            N=-N
+            IF (N /= SIZE(Ndims)) THEN
+                CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS!")
+                CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(Ndims))
+                CALL PRINTF_ERR("DIMENSIONS IN FILE: ", N)
+                IERROR=-2
+                RETURN
+            ENDIF
+
+            CALL MPI_FILE_READ_SHARED( FH, Ndims32, SIZE(Ndims), INTEGER_32_MPI, status, IERROR)
+            
+            IF (IERROR /= MPI_SUCCESS) THEN
+                CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+                ERR_MSG=ERR_MSG(1:MSG_LEN)
+                RETURN
+            ENDIF
+
+            IF ( ANY( Ndims(1:N-1) /= Ndims32(1:N-1) ) ) THEN
+                CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
+                CALL PRINTF_ERR("FIRST DIMENSIONS IN CALLER: ", Ndims(1:N-1))
+                CALL PRINTF_ERR("FIRST DIMENSIONS IN FILE: ", Ndims32(1:N-1))
+                IERROR=-3
+                RETURN
+            ENDIF
+            Ldim=Ndims32(N)
+        ENDIF
+
+        CALL BROADCAST_FROM_MASTER(Ldim, mpi)
+
+        loc_sizes=GET_SUB_ARRAYS_LENGTHS(Ldim, mpi%comm_size)
+        IF (loc_sizes(mpi%me) /= Ldim_a) THEN
+                CALL LOGGER_ERROR("INCONSISTENT ARRAYS SIZES IN THE CALL OF LOAD_REAL_ARRAY!")
+                CALL LOGGER_ERROR("In file "//fname)
+                IERROR=-4
+                RETURN
+        ENDIF
+        CALL MPI_FILE_READ_ORDERED( FH,  A, SIZE(A), REAL_DP_MPI, status, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
+
+        CALL MPI_FILE_CLOSE(FH, IERROR)
+        IF (IERROR /= MPI_SUCCESS) THEN
+            CALL MPI_ERROR_STRING(IERROR, ERR_MSG, MSG_LEN, IERROR2)
+            ERR_MSG=ERR_MSG(1:MSG_LEN)
+            RETURN
+        ENDIF
+#else
+        CALL LOAD_ARRAY(fname, Ndims, A, IERROR, ERR_MSG)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_1(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        COMPLEX(DP), INTENT(INOUT) :: A(:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_2(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_3(fname,  A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         COMPLEX(DP), INTENT(INOUT) :: A(:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_4(fname,  A)
+    SUBROUTINE LOAD_COMPLEX_ARRAY_4(fname,  A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_5(fname,  A)
+    SUBROUTINE LOAD_COMPLEX_ARRAY_5(fname,  A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:)
-        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  Ndims, A)
+    SUBROUTINE LOAD_COMPLEX_ARRAY_6(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_7(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+
+
+    SUBROUTINE LOAD_COMPLEX_ARRAY_BIN_SERIAL(fname,  Ndims, A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         INTEGER,  INTENT(IN) :: Ndims(:)
         COMPLEX(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
-        INTEGER :: Ndims2(SIZE(Ndims))
-        INTEGER :: K, U
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        INTEGER(C_INT32_T) :: Ndims2(SIZE(Ndims))
+        INTEGER(C_INT32_T) :: K
+        INTEGER :: U
 
         U=OPEN_FOR_BINARY_READ(fname=fname)
-        READ(UNIT=U) K
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) K
+        IF (IERROR /=0) RETURN
         
+        IF (K<0) THEN
+            CALL LOGGER_ERROR("WRONG ARRAY TYPE")
+            CALL LOGGER_ERROR("File "//fname//" contains real valued array instead of complex valued one!")
+            IERROR=-1
+            RETURN
+        ENDIF
+
+         
         IF (K /= SIZE(Ndims)) THEN
             CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS!")
             CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(Ndims))
             CALL PRINTF_ERR("DIMENSIONS IN FILE: ", K)
-            CALL FINALIZE_LOGGER()
-            STOP
+            IERROR=-2
+            RETURN
         ENDIF
 
-        READ(UNIT=U) Ndims2
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) Ndims2
+        IF (IERROR /=0) RETURN
 
         IF ( ANY( Ndims /= Ndims2)) THEN
             CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
             CALL PRINTF_ERR("FIRST DIMENSIONS IN CALLER: ", Ndims)
             CALL PRINTF_ERR("FIRST DIMENSIONS IN FILE: ", Ndims2)
-            CALL FINALIZE_LOGGER()
-            STOP
+            IERROR=-3
+            RETURN
         ENDIF
 
-        READ(UNIT=U) A
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) A
+        IF (IERROR /=0) RETURN
+        CLOSE(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_1(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        REAL(DP), INTENT(INOUT) :: A(:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_2(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        REAL(DP), INTENT(INOUT) :: A(:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_3(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        REAL(DP), INTENT(INOUT) :: A(:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_4(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_5(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_6(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_7(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        REAL(DP), INTENT(INOUT) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REAL_ARRAY_BIN_SERIAL(fname,  Ndims, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER,  INTENT(IN) :: Ndims(:)
+        REAL(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        INTEGER(C_INT32_T) :: Ndims2(SIZE(Ndims))
+        INTEGER(C_INT32_T) :: K
+        INTEGER :: U
+
+        U=OPEN_FOR_BINARY_READ(fname=fname)
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) K
+
+        IF (IERROR /=0) RETURN
+
+        IF (K>0) THEN
+            CALL LOGGER_ERROR("WRONG ARRAY TYPE")
+            CALL LOGGER_ERROR("File "//fname//" contains complex valued array instead of real valued one!")
+            IERROR=-1
+            RETURN
+        ENDIF
+        
+        K=-K
+         
+        IF (K /= SIZE(Ndims)) THEN
+            CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS!")
+            CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(Ndims))
+            CALL PRINTF_ERR("DIMENSIONS IN FILE: ", K)
+            IERROR=-2
+            RETURN
+        ENDIF
+
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) Ndims2
+        IF (IERROR /=0) RETURN
+
+        IF ( ANY( Ndims /= Ndims2)) THEN
+            CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
+            CALL PRINTF_ERR("FIRST DIMENSIONS IN CALLER: ", Ndims)
+            CALL PRINTF_ERR("FIRST DIMENSIONS IN FILE: ", Ndims2)
+            IERROR=-3
+            RETURN
+        ENDIF
+
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) A
+
+        IF (IERROR /=0) RETURN
         CLOSE(U)
     ENDSUBROUTINE
 ENDMODULE

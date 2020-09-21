@@ -568,7 +568,8 @@ CONTAINS
 
         CHARACTER(len=:), ALLOCATABLE::full_path
         COMPLEX(DP), ALLOCATABLE :: G_tmp(:,:,:,:,:)
-
+        INTEGER:: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
         full_path=fname
 
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
@@ -576,7 +577,14 @@ CONTAINS
             ALLOCATE(G_tmp(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  Nphi_op(1):Nphi_op(2)))
             CALL UNPACK_A2A_CMP(A2A_OP, I_cmp, G_tmp)
-            CALL DUMP_ARRAY(G_tmp, mpi, full_path)
+           
+            CALL DUMP_ARRAY(G_tmp, mpi, full_path, IERROR, ERR_MSG)
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During saving tensor component to "//full_path//":")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_LOGGER()
+                STOP 1
+            ENDIF
             DEALLOCATE(G_tmp)
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -589,6 +597,8 @@ CONTAINS
 
         CHARACTER(len=:), ALLOCATABLE::full_path
         COMPLEX(DP), ALLOCATABLE :: G_tmp(:,:,:,:,:)
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
         IF (.NOT. PRESENT(dir) ) THEN
             full_path=fname
@@ -599,7 +609,13 @@ CONTAINS
                 mpi=>A2A_OP%IE_OP%mpi)
             ALLOCATE(G_tmp(IE_OP%Domain%Nr, IE_OP%Domain%Nr,&
                 IE_OP%GRID_LAT%Ntheta, IE_OP%GRID_LAT%Ntheta,  Nphi_op(1):Nphi_op(2)))
-            CALL LOAD_ARRAY(full_path, mpi, G_tmp)
+            CALL LOAD_ARRAY(full_path, mpi, G_tmp, IERROR, ERR_MSG)
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During loading tensor component from "//full_path//":")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_LOGGER()
+                STOP 1
+            ENDIF
             CALL PACK_A2A_CMP(A2A_OP, I_cmp, G_tmp)
             DEALLOCATE(G_tmp)
         ENDASSOCIATE

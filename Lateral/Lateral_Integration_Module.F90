@@ -890,7 +890,7 @@ CONTAINS
         IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
             CORR_TYPE(1)=MATCH_DIST_1
             CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
-        ELSEIF (I_kind <=2 ) THEN
+        ELSEIF (I_kind ==1 ) THEN
             CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
             IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_NORTH_POLE
             IF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_SOUTH_POLE

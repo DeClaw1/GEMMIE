@@ -94,6 +94,11 @@ PROGRAM GEMMIE
 #ifdef UNIFORM_SPACE
     CALL LOGGER_ERROR("SPECIAL CASE: UNIFORM_SPACE")
 #endif
+
+
+    
+
+
     DO I=1, N   
 
         CALL GET_COMMAND_ARGUMENT(I, input_file)
@@ -105,6 +110,8 @@ PROGRAM GEMMIE
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
+
+
         IF ( .NOT. success ) THEN
             CALL LOGGER("Something wrong with input data in "//run_data%input_file)
             CALL FINALIZE_GEMMIE()

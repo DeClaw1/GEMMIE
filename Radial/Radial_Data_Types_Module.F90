@@ -50,10 +50,11 @@ MODULE  RADIAL_DATA_TYPES_MODULE
 
     TYPE :: BACKGROUND_TYPE
         INTEGER::Nl
-        REAL(DP)  :: ProblemRadius=R_ONE
+        REAL(DP)  :: MainSphereRadius=R_ONE
         LOGICAL   :: normalized=.FALSE.
         REAL(DP), ALLOCATABLE ::r(:)
         REAL(DP), ALLOCATABLE :: sigma(:)
+        REAL(DP) :: OUTSIDE_CONDUCTITY
         REAL(DP):: w=-R_ONE
         TYPE(MEDIA_LAYER_TYPE),ALLOCATABLE::Layers(:)
     ENDTYPE
@@ -104,7 +105,7 @@ CONTAINS
 
     SUBROUTINE SET_MODEL_RADIUS(BKG)
         TYPE (BACKGROUND_TYPE), INTENT(INOUT) :: BKG
-        BKG%ProblemRadius=BKG%r(UBOUND(BKG%r,1))
+        BKG%MainSphereRadius=BKG%r(UBOUND(BKG%r,1))
         BKG%normalized=.TRUE.
     ENDSUBROUTINE
 

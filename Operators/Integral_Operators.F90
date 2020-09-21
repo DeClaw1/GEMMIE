@@ -145,8 +145,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     PUBLIC :: SHOW_MAPPER_COUNTERS
     PUBLIC :: DEALLOCATE_FFT_BUFFERS
 
-    PUBLIC :: ZERIFY_SCALAR, DUMP_TF_FOR_EACH_PROCESS, &
-        DUMP_SERIES_FOR_EACH_PROCESS,TRANSFROM_SERIES_FOR_LAPLACIAN
+    PUBLIC :: ZERIFY_SCALAR
 
 CONTAINS
 
@@ -264,62 +263,6 @@ CONTAINS
     ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE TRANSFROM_SERIES_FOR_LAPLACIAN(IE_OP, Ns)
-        USE SERIES_ASYMPTOTICS
-        TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
-        INTEGER, INTENT(IN) :: Ns
-        INTEGER :: I, J, K
-        TYPE (ASYMP_CORRECTORS_TYPE) :: A_TMP 
-        REAL(DP):: sn(4), sn0(4)
-        COMPLEX(DP) :: a(ASYMP_TYPE_0:ASYMP_TYPE_3)
-        ASSOCIATE(SERIES=>IE_OP%SERIES(Ns))
-!            SERIES%S=C_ZERO
-
-!            SERIES%A_CORR(1)%TERMS(:, ASYMP_TYPE_1:)=C_ZERO
-!            SERIES%A_CORR(1)%A0=C_ZERO
-            !RETURN
-            DO J=1, SERIES%Nrr
-                sn=R_ONE-SERIES%A_CORR(J)%alpha
-                sn0=sn
-
-                DO I=1, SERIES%Nterms
-                    
-                    DO K=ASYMP_TYPE_0, ASYMP_TYPE_3
-                        a(K)=SUM(MULT_OR_ZERO(sn,SERIES%A_CORR(J)%TERMS(:, K)))
-                    ENDDO
-                    
-                    SERIES%S(I,J)= SERIES%S(I,J)+&
-  !                      ((a(2)+4.0_DP*a(1)+6.0_DP*a(0))*I+a(3)+3.0_DP*a(2)+6.0_DP*a(1)+6.0_DP*a(0))/&
-  !                      (I*(I*(I*(I+6.0_DP)+11.0_DP)+6.0_DP))*(2.0_DP*I+1.0_DP)
-                    ((a(3)+6.0_DP*a(2)+18.0_DP*a(1)+24.0_DP*a(0))*I+4.0_DP*a(3)+12.0_DP*a(2)+24.0_DP*a(1)+24.0_DP*a(0))/&
-                        &(I*(I*(I*(I*(I+10.0_DP)+35.0_DP)+50.0_DP)+24.0_DP))*(2.0_DP*I+1.0_DP)
-
-                    SERIES%S(I,J)=SERIES%S(I,J)/I/(I+R_ONE)
-                    sn=MULT_OR_ZERO(sn0,sn)
-                ENDDO
-                A_TMP=SERIES%A_CORR(J)
-                PRINT*, SERIES%A_CORR(J)%A0, SERIES%A_CORR(J)%TERMS(0,:)
-            !    A_TMP%A0=C_ZERO
-                A_TMP%ASYMP_TYPE=MIN(SERIES%A_CORR(J)%ASYMP_TYPE+2, ASYMP_NO_ASYMP)
-                A_TMP%TERMS=C_ZERO
-                A_TMP%A=C_ZERO
-
-                A_TMP%TERMS(0, ASYMP_TYPE_1)=-SERIES%A_CORR(J)%A0
-
-                A_TMP%TERMS(:, ASYMP_TYPE_2)=SERIES%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
-                A_TMP%TERMS(:, ASYMP_TYPE_3)=SERIES%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
-                   R_TWO* SERIES%A_CORR(J)%TERMS(:,ASYMP_TYPE_0) 
-
-                A_TMP%TERMS(:, ASYMP_TYPE_4)=SERIES%A_CORR(J)%TERMS(:,ASYMP_TYPE_2)+&
-                   4.0_DP* SERIES%A_CORR(J)%TERMS(:,ASYMP_TYPE_1)+&
-                   6.0_DP* SERIES%A_CORR(J)%TERMS(:,ASYMP_TYPE_0)
-
-                A_TMP%A(1)=A_TMP%TERMS(0, A_TMP%ASYMP_TYPE)
-                A_TMP%A(2)=SERIES%A_CORR(J)%A0!A_TMP%TERMS(0, MIN(A_TMP%ASYMP_TYPE+1, ASYMP_TYPE_MAX))
-                SERIES%A_CORR(J)=A_TMP
-            ENDDO
-        ENDASSOCIATE
-    ENDSUBROUTINE
 
     SUBROUTINE PREPARE_SPECTRAL_OPERATOR(IE_OP)
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
@@ -357,35 +300,6 @@ CONTAINS
         CALL PRINTF_LOG("Number of integrals  : ", counters)
         CALL PRINTF_LOG("Min number of integrals  : ", min_chunk)
         CALL PRINTF_LOG("Max number of integrals  : ", max_chunk)
-    ENDSUBROUTINE
-
-
-    SUBROUTINE DUMP_TF_FOR_EACH_PROCESS(IE_OP, I_cmp, fname)
-        USE IO_UTILITIES
-        TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
-        INTEGER, INTENT(IN) :: I_cmp
-        CHARACTER (len=*) , INTENT(IN) :: fname
-        CHARACTER (len=4) :: me_str
-        WRITE(me_str, '(I4)') IE_OP%mpi%me
-        me_str=ADJUSTL(me_str)
-        CALL DUMP_ARRAY_COMPLEX(SHAPE(IE_OP%GR_TABLE%TF(I_cmp)%F_func_der), &
-            IE_OP%GR_TABLE%TF(I_cmp)%F_func_der, & 
-            "Proc_"//trim(me_str)//"_TF_"//fname)
-
-    ENDSUBROUTINE
-
-    SUBROUTINE DUMP_SERIES_FOR_EACH_PROCESS(IE_OP, I_cmp, fname)
-        USE IO_UTILITIES
-        TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
-        INTEGER, INTENT(IN) :: I_cmp
-        CHARACTER (len=*) , INTENT(IN) :: fname
-        CHARACTER (len=4) :: me_str
-        WRITE(me_str, '(I4)') IE_OP%mpi%me
-        me_str=ADJUSTL(me_str)
-        CALL DUMP_ARRAY_COMPLEX(SHAPE(IE_OP%SERIES(I_cmp)%S), &
-            IE_OP%SERIES(I_cmp)%S, & 
-            "Proc_"//trim(me_str)//"_SERIES_"//fname)
-
     ENDSUBROUTINE
 
 

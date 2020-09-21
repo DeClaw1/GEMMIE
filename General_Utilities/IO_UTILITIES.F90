@@ -87,20 +87,6 @@ CONTAINS
         U=OPEN_FOR_WRITE(fullpath)
     ENDFUNCTION
 
-    SUBROUTINE DUMP_ARRAY_COMPLEX(Ndims, A, fname) 
-        INTEGER, INTENT(IN)::Ndims(:)
-        COMPLEX(DP),INTENT(IN)::A(PRODUCT(Ndims))
-        CHARACTER(len=*), INTENT(IN)::fname
-        INTEGER::U
-        INTEGER(C_INT32_T)::M(SIZE(Ndims)),N
-        U=OPEN_FOR_BINARY_WRITE(".",fname)
-        N=SIZE(NDIMS)
-        M=INT(Ndims,KIND=C_INT32_T)
-        WRITE(UNIT=U) N
-        WRITE(UNIT=U) M
-        WRITE(UNIT=U) A
-        CLOSE(U)
-    ENDSUBROUTINE
 
     SUBROUTINE READ_DUMPED_ARRAY_COMPLEX(fname, Ndims, A) 
         CHARACTER(len=*), INTENT(IN)::fname

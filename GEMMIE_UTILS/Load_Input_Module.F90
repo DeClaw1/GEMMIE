@@ -98,7 +98,7 @@ CONTAINS
         CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%Sources,&
+        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%bkg%MainSphereRadius, run_data%Sources,&
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
@@ -224,6 +224,14 @@ CONTAINS
         Sphere_Radius=EARTH_MEAN_RADIUS
 
         CALL SET_IF_DEFINED(input_data, "Model Radius", Sphere_Radius)
+        bkg%OUTSIDE_CONDUCTITY=OUTSIDE_CONDUCTITY
+        CALL SET_IF_DEFINED(input_data, "Background.Space conductivity", bkg%OUTSIDE_CONDUCTITY )
+
+        IF (IS_ABSOLUTE_INSULATOR .AND. bkg%OUTSIDE_CONDUCTITY /=R_ZERO) THEN
+            CALL LOGGER("GEMMIE _ENFORCE_ ZERO conductivity and permittivity for the outspace!")
+            CALL LOGGER("The value in Background.Space conductivty will be ignored !")
+        ENDIF
+
         CALL FSON_GET(input_data, "Background.Conductivity", sg)
         N=SIZE(sg);
         ALLOCATE(BKG%sigma(0:N-1))
@@ -250,11 +258,13 @@ CONTAINS
             ENDDO
             DEALLOCATE(t)
         ENDIF
+        BKG%MainSphereRadius=BKG%r(N)
     ENDFUNCTION
 
-    FUNCTION Load_Domain_Shape(input_data, domain_name) RESULT(Domain)
+    FUNCTION Load_Domain_Shape(input_data, domain_name, RE) RESULT(Domain)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         CHARACTER (len=*), INTENT(IN) :: domain_name
+        REAL(DP), OPTIONAL, INTENT(IN) :: RE
         TYPE(DOMAIN_SHAPE_TYPE)::Domain
 
         TYPE(FSON_VALUE), POINTER :: ap
@@ -264,9 +274,22 @@ CONTAINS
         REAL(DP)::dtheta,dphi
         TYPE(FSON_VALUE), POINTER :: check
         Sphere_Radius=EARTH_MEAN_RADIUS
+
+        IF (PRESENT(RE)) Sphere_Radius=RE
+
+        CALL SET_IF_DEFINED(input_data, "Model Radius", Sphere_Radius)
         CALL FSON_GET(input_data, domain_name, ap)
         
         CALL SET_IF_DEFINED(ap, "Radius of "//domain_name, Sphere_Radius)
+
+        IF (PRESENT(RE)) THEN
+            IF (Sphere_Radius>RE) THEN
+                CALL LOGGER("The radius of "//domain_name//" MUST be not larger than Model Radius!")
+                CALL FINALIZE_GEMMIE()
+                STOP 18
+            ENDIF
+        ENDIF
+
         Domain%Globe=.TRUE.
         CALL SET_IF_DEFINED(ap, "Globe", Domain%Globe)
 
@@ -459,11 +482,12 @@ CONTAINS
         REAL(DP) :: Sphere_Radius
         TYPE(FSON_VALUE), POINTER :: tmp
         TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
-
-        CALL FSON_GET(input_data, "Recievers.Depths", recvs%depths)
         
         Sphere_Radius=EARTH_MEAN_RADIUS
         CALL SET_IF_DEFINED(input_data, "Model Radius", Sphere_Radius)
+        CALL SET_IF_DEFINED(input_data, "Recievers.Radius of Recievers Domain", Sphere_Radius)
+
+        CALL FSON_GET(input_data, "Recievers.Depths", recvs%depths)
 
         ALLOCATE(recvs%r(SIZE(recvs%depths)))
 
@@ -548,6 +572,25 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
    
+    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY_BIN(input_data, anomaly, mpi, siga, IERROR, ERR_MSG)
+        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
+        TYPE (DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
+
+        CHARACTER(len=:), ALLOCATABLE::anomaly_sig
+        INTEGER :: Nloc(0:mpi%comm_size-1)
+
+        Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
+        IF (ALLOCATED(siga)) DEALLOCATE(siga)
+        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))
+        CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
+        CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
+        CALL LOAD_ARRAY(trim(anomaly_sig), mpi, siga, IERROR, ERR_MSG)
+
+    ENDSUBROUTINE
 
 
     SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(input_data, anomaly, mpi, siga)
@@ -593,8 +636,9 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SOURCES_DATA_VALUES(input_dir, Sources, mpi, ierror)
+    SUBROUTINE LOAD_SOURCES_DATA_VALUES(input_dir, RE, Sources, mpi,  ierror)
         CHARACTER(len=*), INTENT(IN) :: input_dir
+        REAL(DP), INTENT(IN) :: RE
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Sources(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(OUT) :: ierror
@@ -608,7 +652,7 @@ CONTAINS
                    ALLOCATE(Sources(I)%Currents_Data) 
                 CASE (OUTSIDE_ANOMALY_SOURCE)
                    ALLOCATE(Sources(I)%Currents_Data)
-                   CALL LOAD_SOURCE_DOMAIN_DATA(input_dir, Sources(I), mpi)
+                   CALL LOAD_SOURCE_DOMAIN_DATA(input_dir, Sources(I), mpi, RE)
                 CASE DEFAULT
                     CALL PRINTF_LOG("Unsupported source type for source ", I)
                     ierror=I
@@ -664,30 +708,34 @@ CONTAINS
         CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, j_data)
+    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, j_data, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: j_data(:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
         CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
+        IERROR=0
         IF (ALLOCATED(Source%Currents_Data)) THEN
             J_data=Source%Currents_Data%J_ext
             RETURN
         ENDIF
         fname=GET_SOURCE_FILE_NAME(input_dir, Source)
-        CALL LOAD_ARRAY(fname, mpi, J_data)
+        CALL LOAD_ARRAY(fname, mpi, J_data, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA(input_dir, Source, mpi)
+    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA(input_dir, Source, mpi, RE)
         CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(IN) :: RE
         CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
         CHARACTER(len=:), ALLOCATABLE :: fname2
         TYPE(FSON_VALUE), POINTER :: source_data
         fname=GET_SOURCE_FILE_NAME(input_dir, Source)
         CALL PARSE_JSON(fname, mpi, source_data)
-        Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain")
+        Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE)
         CALL FSON_GET(source_data, "Source Domain.Data", fname2)
         IF (ALLOCATED(Source%Currents_Data%path)) DEALLOCATE(Source%Currents_Data%path)
         Source%Currents_Data%path=GET_SOURCE_FILE_NAME(input_dir, fname2)
@@ -695,11 +743,14 @@ CONTAINS
         CALL FSON_DESTROY(source_data)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, j_data)
+    SUBROUTINE LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, j_data, IERROR, ERR_MSG)
         TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: j_data(:,:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
         INTEGER :: Nphi_loc(2)
+        IERROR=0
         IF (ALLOCATED(J_data)) RETURN
         ASSOCIATE(Domain=>Source%Currents_Data%Source_Domain)
             Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
@@ -712,7 +763,7 @@ CONTAINS
                 J_data=Source%Currents_Data%J_ext
                 RETURN
             ENDIF
-            CALL LOAD_ARRAY(Source%Currents_Data%path, mpi, J_data)
+            CALL LOAD_ARRAY(Source%Currents_Data%path, mpi, J_data, IERROR, ERR_MSG)
         ENDASSOCIATE
     ENDSUBROUTINE
 
