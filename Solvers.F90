@@ -161,7 +161,8 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE, INTENT(OUT) ::  E_bkg(:, :, :,:)
 
         TYPE (BACKGROUND_TYPE) :: bkg
-
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
         CALL LOGGER("Calculate  E background")
 
@@ -182,18 +183,36 @@ CONTAINS
                 CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
 
             CASE (RHS_SOURCE)
-                CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, E_bkg)
+                CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, E_bkg, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During loading RHS")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
                 CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
 
             CASE(INSIDE_ANOMALY_SOURCE)
                 IF (.NOT. ALLOCATED(J_ext)) THEN
                     ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                         &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
+                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext, IERROR, ERR_MSG)
+                ENDIF
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During loading currents")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
                 ENDIF
             CASE (OUTSIDE_ANOMALY_SOURCE)
                 IF (.NOT. ALLOCATED(J_ext)) THEN
-                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext)
+                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
+                ENDIF
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During loading currents")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
                 ENDIF
 
                 CALL CALCULATE_E_BKG_BY_VOLUMETRIC_J_ext(run_data, I, mpi,  fields, J_ext,&
@@ -257,9 +276,17 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(IN) ::  E_bkg(:, :, :,:)
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
         IF (run_data%solver%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_bkg, mpi,&
-                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg))
+                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg), IERROR, ERR_MSG)
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During saving E_bkg field to  "//GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg)//":")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
+            ENDIF
         ENDIF
 
         IF (ALLOCATED(fields)) THEN
@@ -277,9 +304,17 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(IN) ::  E_sol(:, :, :,:)
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
         IF (run_data%solver%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_sol, mpi,&
-                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol))
+                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol), IERROR, ERR_MSG)
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During saving E_sol")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
+            ENDIF
         ENDIF
 
         IF (ALLOCATED(fields)) THEN
@@ -507,13 +542,21 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         LOGICAL, INTENT(OUT) :: success
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
         success=.TRUE.
         IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
             IF (ALLOCATED(run_data%Sources(I)%guess_path)) THEN
                 IF (ALLOCATED(E_sol)) DEALLOCATE(E_sol)
                 ALLOCATE( E_sol(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta, 3, &
                     run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-                CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, mpi, E_sol)
+                CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, mpi, E_sol, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During loading E_sol")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
             ELSE
                 CALL PRINTF_ERR("There are no data about IE solution for the source: ", I )
                 success=.FALSE.
@@ -565,6 +608,8 @@ CONTAINS
 
         CHARACTER(len=LEN(prefix_E_a)+5) :: str
 
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
 
         ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
@@ -579,9 +624,21 @@ CONTAINS
             IF (run_data%solver%SAVE_EM_FIELDS .AND. Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
 
                 str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
-                CALL DUMP_ARRAY(E_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(E_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving E_a")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
                 str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
-                CALL DUMP_ARRAY(H_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(H_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving H_a")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
 
             ENDIF
                 
@@ -600,13 +657,27 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
         INTEGER :: N_obs_r, J_obs
         CHARACTER(len=LEN(prefix_E_n)+5) :: str
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
         IF (run_data%solver%SAVE_EM_FIELDS) THEN
             N_obs_r=SIZE(fields%E_n,3)
             DO J_obs=1, N_obs_r
                 str=ADD_NUMBER_TO_PREFIX(prefix_E_n, J_obs)
-                CALL DUMP_ARRAY(fields%E_n(:,:,J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(fields%E_n(:,:,J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving E_n")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
                 str=ADD_NUMBER_TO_PREFIX(prefix_H_n, J_obs)
-                CALL DUMP_ARRAY(fields%H_n(:,:, J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(fields%H_n(:,:, J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving H_n")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
             ENDDO
         ENDIF
     ENDSUBROUTINE
@@ -618,14 +689,28 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
         INTEGER :: N_obs_r, J_obs
         CHARACTER(len=LEN(prefix_E_a)+5) :: str
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
         IF (run_data%solver%SAVE_EM_FIELDS) THEN
             N_obs_r=SIZE(fields%E_a,3)
             DO J_obs=1, N_obs_r
                 str=ADD_NUMBER_TO_PREFIX(prefix_E_a, J_obs)
-                CALL DUMP_ARRAY(fields%E_n(:,:,J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(fields%E_n(:,:,J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving E_a")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
                 str=ADD_NUMBER_TO_PREFIX(prefix_H_a, J_obs)
-                CALL DUMP_ARRAY(fields%H_n(:,:, J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(fields%H_n(:,:, J_obs,:), mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving H_a")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
             ENDDO
         ENDIF
     ENDSUBROUTINE
@@ -642,6 +727,8 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
 
         INTEGER::  I_obs
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
         IF (run_data%Sources(I)%src_type==RHS_SOURCE) RETURN
         
@@ -662,14 +749,26 @@ CONTAINS
                 IF (.NOT. ALLOCATED(J_ext)) THEN
                     ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                         &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext)
+                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    IF (IERROR/=0) THEN
+                        CALL LOGGER_ERROR("During loading currents")
+                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                        CALL FINALIZE_GEMMIE()
+                        STOP 1
+                    ENDIF
                 ENDIF
                 CALL  CALCULATE_NORMAL_EM_BY_VOLUMETRIC_J_ext(run_data, I, SOURCE_IS_ANOMALY,&
                     J_ext, mpi, fields,   OP_cache, store_ops)
 
             CASE (OUTSIDE_ANOMALY_SOURCE)
                 IF (.NOT. ALLOCATED(J_ext)) THEN
-                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext)
+                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
+                    IF (IERROR/=0) THEN
+                        CALL LOGGER_ERROR("During loading currents")
+                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                        CALL FINALIZE_GEMMIE()
+                        STOP 1
+                    ENDIF
                 ENDIF
 
                 CALL  CALCULATE_NORMAL_EM_BY_VOLUMETRIC_J_ext(run_data, I, SOURCE_IS_NOT_ANOMALY,&
@@ -752,6 +851,8 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE :: E_n_tmp(:,:,:), H_n_tmp(:,:,:)
 
         CHARACTER(len=LEN(prefix_E_a)+5) :: str
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
 
         ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
@@ -765,9 +866,21 @@ CONTAINS
             IF (run_data%solver%SAVE_EM_FIELDS) THEN
 
                 str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs_r)
-                CALL DUMP_ARRAY(E_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(E_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG ) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving E_n field to  "//GET_FULL_OUTPUT_NAME(run_data, I, str)//":")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
                 str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs_r)
-                CALL DUMP_ARRAY(H_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str)) 
+                CALL DUMP_ARRAY(H_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG ) 
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving H_n field to  "//GET_FULL_OUTPUT_NAME(run_data, I, str)//":")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
 
             ENDIF
                 
@@ -787,6 +900,8 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
 
         COMPLEX(DP), ALLOCATABLE :: E0(:,:,:,:)
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
 
         IF (ALLOCATED(E_sol)) DEALLOCATE(E_sol)
 
@@ -802,7 +917,14 @@ CONTAINS
                 IF (ALLOCATED(run_data%Sources(I)%guess_path))  THEN
                     ALLOCATE (E0(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
                         A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
-                    CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, A2A_OP%IE_OP%mpi, E0)
+                    CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, A2A_OP%IE_OP%mpi, E0, IERROR, ERR_MSG)
+                    IF (IERROR/=0) THEN
+                        CALL LOGGER_ERROR("During loading field from  "//run_data%Sources(I)%guess_path//":")
+                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                        CALL FINALIZE_GEMMIE()
+                        STOP 1
+                    ENDIF
+
                 ENDIF
                 CALL Solve_IE(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E0)
             ENDIF

@@ -272,19 +272,22 @@ CONTAINS
         REAL(DP) :: w
         w=R_TWO*PI*f
 
-        IF ( .NOT. BKG%normalized)  BKG%ProblemRadius=R_ONE
+        IF ( .NOT. BKG%normalized)  BKG%MainSphereRadius=R_ONE
 
         BKG%w=w
 
         IF ( .NOT. ALLOCATED(BKG%Layers)) ALLOCATE(BKG%Layers(0:BKG%Nl))
 
-        BKG%Layers(0)=CREATE_MEDIA_LAYER(R_ZERO, BKG%r(1), BKG%sigma(0), w, BKG%ProblemRadius)
+        BKG%Layers(0)=CREATE_MEDIA_LAYER(R_ZERO, BKG%r(1), BKG%sigma(0), w,&
+            BKG%MainSphereRadius, BKG%OUTSIDE_CONDUCTITY)
 
         DO I=1,BKG%Nl-1
-            BKG%Layers(I)=CREATE_MEDIA_LAYER(BKG%r(I), BKG%r(I+1), BKG%sigma(I), w, BKG%ProblemRadius)
+            BKG%Layers(I)=CREATE_MEDIA_LAYER(BKG%r(I), BKG%r(I+1), BKG%sigma(I), w,&
+                BKG%MainSphereRadius, BKG%OUTSIDE_CONDUCTITY)
         ENDDO
 
-        BKG%Layers(BKG%Nl)=CREATE_MEDIA_LAYER(BKG%r(BKG%Nl), -R_ONE,R_ZERO, w, BKG%ProblemRadius)
+        BKG%Layers(BKG%Nl)=CREATE_MEDIA_LAYER(BKG%r(BKG%Nl), -R_ONE,R_ZERO, w,&
+            BKG%MainSphereRadius, BKG%OUTSIDE_CONDUCTITY)
     ENDSUBROUTINE
 
     SUBROUTINE SET_OPTIMAL_CONDUCTIVITY_BY_DOMAIN(siga, domain_shape,  mpi, BKG)
@@ -407,11 +410,11 @@ CONTAINS
             IF (J<UBOUND(BKG%r,1)) THEN 
                 Domain%Layers(I)%Spherical_Layer=&
                     CREATE_SPHERICAL_LAYER(BKG%r(J),BKG%r(J+1),&
-                    &BKG%sigma(J),BKG%w,N+1, BKG%ProblemRadius)
+                    &BKG%sigma(J),BKG%w,N+1, BKG%MainSphereRadius)
             ELSE
                 Domain%Layers(I)%Spherical_Layer=&
                     CREATE_SPHERICAL_LAYER(BKG%r(J),-R_ONE,&
-                    &R_ZERO, BKG%w,N+1, BKG%ProblemRadius)
+                    &R_ZERO, BKG%w,N+1, BKG%MainSphereRadius)
             ENDIF
         ENDDO
 
@@ -522,22 +525,24 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, w, Rnrm) RESULT(Layer)
+    PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, w, Rnrm, sig0) RESULT(Layer)
         REAL(DP),INTENT(IN)::r1,r2,sigma
-        REAL(DP),INTENT(IN)::w, Rnrm
+        REAL(DP),INTENT(IN)::w, Rnrm, sig0
         TYPE(MEDIA_LAYER_TYPE) :: Layer
         Layer%r1=r1/Rnrm
         Layer%r2=r2/Rnrm
-        Layer%s=R_ONE-r1/r2
         IF (r2>R_ZERO) THEN
+            Layer%s=R_ONE-r1/r2
             Layer%sigma=sigma
             Layer%c_sigma=sigma-C_IONE*w*EPS0
         ELSEIF (IS_ABSOLUTE_INSULATOR) THEN
+            Layer%s=R_ONE
             Layer%sigma=R_ZERO
             Layer%c_sigma=C_ZERO
         ELSE
-            Layer%sigma=OUTSIDE_CONDUCTITY
-            Layer%c_sigma=OUTSIDE_CONDUCTITY-C_IONE*w*OUTSIDE_PERMITTIVITY
+            Layer%s=R_ONE
+            Layer%sigma=sig0
+            Layer%c_sigma=sig0-C_IONE*w*EPS0
         ENDIF
         Layer%omega=w
         Layer%iwm=C_IONE*w*MU0*Rnrm**2
@@ -549,7 +554,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    PURE FUNCTION CREATE_SPHERICAL_LAYER(r1,r2,sigma,w,N, Rnrm) RESULT(RES)
+    FUNCTION CREATE_SPHERICAL_LAYER(r1,r2,sigma,w,N, Rnrm) RESULT(RES)
         REAL(DP),INTENT(IN)::r1,r2,sigma
         REAL(DP),INTENT(IN)::w
         INTEGER,INTENT(IN)::N
@@ -575,7 +580,7 @@ CONTAINS
         CALL PREPARE_RATIOS(RES)
     ENDFUNCTION
 
-    PURE SUBROUTINE PREPARE_RATIOS(Layer)
+    SUBROUTINE PREPARE_RATIOS(Layer)
         TYPE(SPHERICAL_LAYER_TYPE), INTENT(INOUT)::Layer
         COMPLEX(DP) :: A
         REAL(DP) :: s2
@@ -603,9 +608,9 @@ CONTAINS
                     w=(ABS(REAL(A))+ABS(AIMAG(A)))/R_TWO
                     IF ( w < TINY(R_ONE)) EXIT
 
-                    IF (KAPPA_IS_SMALL(Kappa(I),&
-                        &TINY(R_ONE)/w))  EXIT
-                    Kappa(I+1)=Kappa(I)*A
+                    !IF (KAPPA_IS_SMALL(Kappa(I),&
+                    !    &TINY(R_ONE)/w))  EXIT
+                    Kappa(I+1)=MULT_OR_ZERO(Kappa(I), A)
                     IF (KAPPA_IS_SMALL(Kappa(I),TINY(R_ONE)/EPSILON(R_ONE)**2)) EXIT
                 ENDDO
             ELSEIF (r2<=R_ZERO) THEN
@@ -838,7 +843,7 @@ CONTAINS
 
 
 
-    PURE FUNCTION CALCULATE_B_AT_LAYER(Layers,l,N) RESULT(RES)
+    FUNCTION CALCULATE_B_AT_LAYER(Layers,l,N) RESULT(RES)
         TYPE(MEDIA_LAYER_TYPE),INTENT(IN)::Layers(0:)
         INTEGER,INTENT(IN)::l,N
         COMPLEX(DP) ::RES(2,N)

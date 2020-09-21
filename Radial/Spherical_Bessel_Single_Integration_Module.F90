@@ -326,33 +326,33 @@ CONTAINS
                 src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_TOP)
                 DO I=I_s+1, L_obs-1
                     cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
-                    src_part(FUNC_1)=src_part(FUNC_1)*cont(T_mod)
-                    src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
+                    src_part(FUNC_1)=MULT_OR_ZERO(src_part(FUNC_1), cont(T_mod))
+                    src_part(FUNC_2:)=MULT_OR_ZERO(src_part(FUNC_2:), cont(P_mod) )
                 ENDDO
                 EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_TOP)
             ELSE
                 src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, A, AT_LAYER_BOTTOM)
                 DO I=I_s-1, L_obs+1, -1
                     cont=CONTINUE_FIELD_DOWN(rad_op%Layers(I),n)
-                    src_part(FUNC_1)=src_part(FUNC_1)*cont(T_mod)
-                    src_part(FUNC_2:)=src_part(FUNC_2:)*cont(P_mod)
+                    src_part(FUNC_1)=MULT_OR_ZERO(src_part(FUNC_1), cont(T_mod))
+                    src_part(FUNC_2:)=MULT_OR_ZERO(src_part(FUNC_2:), cont(P_mod))
                 ENDDO
                 EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_BOTTOM)
 
             ENDIF
 
-            RES(RC_E_LP)=EM_recv_part(RC_E_LP)*src_part(RC_E_LP_SRC)
-            RES(RC_E_LT)=EM_recv_part(RC_E_LT)*src_part(RC_E_LT_SRC)
+            RES(RC_E_LP)=MULT_OR_ZERO(EM_recv_part(RC_E_LP), src_part(RC_E_LP_SRC))
+            RES(RC_E_LT)=MULT_OR_ZERO(EM_recv_part(RC_E_LT), src_part(RC_E_LT_SRC))
 
-            RES(RC_E_LR)=EM_recv_part(RC_E_LR)*src_part(RC_E_LR_SRC)
-            RES(RC_E_RL)=EM_recv_part(RC_E_RL)*src_part(RC_E_RL_SRC)
+            RES(RC_E_LR)=MULT_OR_ZERO(EM_recv_part(RC_E_LR), src_part(RC_E_LR_SRC))
+            RES(RC_E_RL)=MULT_OR_ZERO(EM_recv_part(RC_E_RL), src_part(RC_E_RL_SRC))
 
-            RES(RC_E_RR)=EM_recv_part(RC_E_RR)*src_part(RC_E_RR_SRC)
+            RES(RC_E_RR)=MULT_OR_ZERO(EM_recv_part(RC_E_RR), src_part(RC_E_RR_SRC))
 
-            RES(RC_H_LP)=EM_recv_part(RC_H_LP)*src_part(RC_H_LP_SRC)
-            RES(RC_H_LT)=EM_recv_part(RC_H_LT)*src_part(RC_H_LT_SRC)
-            RES(RC_H_LR)=EM_recv_part(RC_H_LR)*src_part(RC_H_LR_SRC)
-            RES(RC_H_RL)=EM_recv_part(RC_H_RL)*src_part(RC_H_RL_SRC)
+            RES(RC_H_LP)=MULT_OR_ZERO(EM_recv_part(RC_H_LP), src_part(RC_H_LP_SRC))
+            RES(RC_H_LT)=MULT_OR_ZERO(EM_recv_part(RC_H_LT), src_part(RC_H_LT_SRC))
+            RES(RC_H_LR)=MULT_OR_ZERO(EM_recv_part(RC_H_LR), src_part(RC_H_LR_SRC))
+            RES(RC_H_RL)=MULT_OR_ZERO(EM_recv_part(RC_H_RL), src_part(RC_H_RL_SRC))
         ENDASSOCIATE                         
     ENDFUNCTION
 

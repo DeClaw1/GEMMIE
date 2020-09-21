@@ -190,11 +190,24 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE FIX_TINY_VALUES_AT_SERIES(SERIES, T)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
+        REAL(DP), INTENT(IN) :: T
+        INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha
+        ASSOCIATE(N=>SERIES(1)%Nterms,&
+                Ns=>SIZE(SERIES)&
+                &)
+            DO Jfunc=1, Ns
+                CALL ZEROISE_IF_SMALL(T, SERIES(Jfunc)%S)
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
 
 
 
     SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES, Nr1, Nr2, GR_TABLE, mpi)
-        TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
         INTEGER, INTENT(IN) :: Nr1, Nr2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -211,6 +224,9 @@ CONTAINS
 #endif
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         K_not_smooth=-1
+
+        CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
+
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
                 Ny=>GR_TABLE%TABLE%Ny,&
                 N_int0=>GR_TABLE%TABLE%N_int0,&
@@ -271,7 +287,7 @@ CONTAINS
 #else 
                                 HARMONICS: DO II=N, 1, -1
 #endif
-                                    Sy(J,Ip)=Sy(J,Ip)+SERIES(Jfunc)%S(II,Ir)*C_Y0(II,J,Ip)
+                                    Sy(J,Ip)=Sy(J,Ip)+SERIES(Jfunc)%S(II,Ir)* C_Y0(II,J,Ip)
                                 ENDDO HARMONICS
                             ENDDO ORDERS
                         ENDDO POWS
@@ -608,7 +624,7 @@ CONTAINS
 
 
 
-  PURE SUBROUTINE SET_QS_BY_LAT_CMPS(Q_THRESHOLD, GR_TABLE)
+  SUBROUTINE SET_QS_BY_LAT_CMPS(Q_THRESHOLD, GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         REAL(DP), INTENT(IN) :: Q_THRESHOLD
 
@@ -640,7 +656,6 @@ CONTAINS
                 DO J=1, Nr
                     F0(J)=SUM(v(:, J)*W)
                 ENDDO
-
                 QUADRATURES: DO I=1, Nq_max
                     Kq=NODES_NUMBER(I)
                     CALL GET_GAUSS_WEIGHTS_NODES(y1, y2, X(1:Kq), W(1:Kq))
