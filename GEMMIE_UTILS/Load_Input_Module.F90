@@ -68,7 +68,8 @@ CONTAINS
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         LOGICAL, INTENT(OUT) :: success
-        INTEGER :: ierror
+        INTEGER :: IERROR
+        CHARACTER (len=2048) :: ERR_MSG
         run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
         IF (.NOT. success) RETURN
 
@@ -86,15 +87,20 @@ CONTAINS
 
             CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
             CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
-            CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data%input_data, run_data%Anomaly, &
-                mpi, run_data%siga)
+            CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
+                mpi, run_data%siga, IERROR, ERR_MSG)
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 2
+            ENDIF
             IF (run_data%cpt%use_opt_cond) THEN
                 CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
             ENDIF
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
         ENDIF
-
         CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
@@ -283,7 +289,7 @@ CONTAINS
         CALL FSON_GET(input_data, domain_name, ap)
         
         CALL SET_IF_DEFINED(ap, "Radius of "//domain_name, Sphere_Radius)
-
+        
         IF (PRESENT(RE)) THEN
             IF (Sphere_Radius>RE) THEN
                 CALL LOGGER("The radius of "//domain_name//" MUST be not larger than Model Radius!")
@@ -291,7 +297,6 @@ CONTAINS
                 STOP 18
             ENDIF
         ENDIF
-
         Domain%Globe=.TRUE.
         CALL SET_IF_DEFINED(ap, "Globe", Domain%Globe)
 
@@ -705,12 +710,12 @@ CONTAINS
             ENDDO
 
             CLOSE(U)
-            CALL BROADCAST_FROM_MASTER(N, mpi)
+            IF (mpi%comm_size/=1)   CALL BROADCAST_FROM_MASTER(N, mpi)
         ELSE
-            CALL BROADCAST_FROM_MASTER(N, mpi)
+            IF (mpi%comm_size/=1) CALL BROADCAST_FROM_MASTER(N, mpi)
             ALLOCATE(Source%shs_coeffs(-N:N, N))
         ENDIF
-        CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
+        IF (mpi%comm_size/=1) CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_data, IERROR, ERR_MSG)

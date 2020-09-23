@@ -307,7 +307,7 @@ CONTAINS
         DO I=1, FT(1)%Nrr
 !-------------------------------- G^E_TT
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_E_LT)*Q_sin_phi(Ip2)
+                F0(Ip2)=-F(Ip2, I, RC_E_LT)*Q_sin_phi(Ip2)
             ENDDO
             
             G_E(I ,S2O_E_TT)=F0(2)-F0(1)
@@ -315,7 +315,7 @@ CONTAINS
 
 !-------------------------------- G^E_TP
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_E_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
+                F0(Ip2)=F(Ip2, I, RC_E_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
                 F0(Ip2)=F0(Ip2)-F(Ip2, I, RC_E_LP)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
             ENDDO
             G_E(I, S2O_E_TP)=F0(2)-F0(1)
@@ -325,7 +325,7 @@ CONTAINS
 
 !-------------------------------- G^E_PT
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_E_LT)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
+                F0(Ip2)=-F(Ip2, I, RC_E_LT)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
                 F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_E_LP)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
             ENDDO
 
@@ -369,7 +369,7 @@ CONTAINS
         DO I=1, FT(1)%Nrr
 !-------------------------------- G^H_TT
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_H_LT)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
+                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
                 F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_H_LP)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
             ENDDO
             
@@ -389,13 +389,13 @@ CONTAINS
 
 !-------------------------------- G^H_PT
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_LT)*Q_sin_phi(Ip2)
+                F0(Ip2)=-F(Ip2, I, RC_H_LT)*Q_sin_phi(Ip2)
             ENDDO
 
             G_H(I ,S2O_H_PT)=F0(2)-F0(1)
 !-------------------------------- G^H_PP
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_H_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
+                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
                 F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_H_LP)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
             ENDDO
             
@@ -403,7 +403,7 @@ CONTAINS
 !-------------------------------- G^H_RT
 
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_H_RL)/Q_Sin_Theta_s
+                F0(Ip2)=F(Ip2, I, RC_H_RL)/Q_Sin_Theta_s
             ENDDO
             G_H(I, S2O_H_RT)=F0(2)-F0(1)
         ENDDO
@@ -482,7 +482,7 @@ CONTAINS
 !-------------------------------- G^E_PP
 
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_E_LT)*D_theta_r_mult(Ip2)*Q_Sin_Theta_s(Ip2)
+                F0(Ip2)=F(Ip2, I, RC_E_LT)*D_theta_r_mult(Ip2)*Q_Sin_Theta_s(Ip2)
             ENDDO
 
             G_E(I ,S2O_E_PP)=F0(2)-F0(1)
@@ -517,7 +517,7 @@ CONTAINS
             !G_H(I, S2O_H_TT)=C_ZERO
 !-------------------------------- G^H_TP
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_r_mult(Ip2)*Q_Sin_Theta_s(Ip2)
+                F0(Ip2)=-F(Ip2, I, RC_H_LT)*D_theta_r_mult(Ip2)*Q_Sin_Theta_s(Ip2)
             ENDDO
             G_H(I, S2O_H_TP)=F0(2)-F0(1)
 

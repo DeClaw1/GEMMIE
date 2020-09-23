@@ -52,7 +52,6 @@ PURE FUNCTION  FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED &
                 &*sin(theta_r)-DER12_F_E(I,Ir,2,RC_E_LT)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)**2)
         ENDDO 
     ENDDO 
-    G_E_PP=-G_E_PP
 ENDFUNCTION 
 
 PURE FUNCTION  FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED & 

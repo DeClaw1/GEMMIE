@@ -24,7 +24,7 @@ MODULE  CALCULATE_BY_TABLE
 
 
     INCLUDE 'include/Lateral/S2O_INTERFACES_CACHED_INC.F90'
-    INCLUDE 'include/Lateral/S2O_INTERFACES_NOT_CACHED_INC.F90'
+!    INCLUDE 'include/Lateral/S2O_INTERFACES_NOT_CACHED_INC.F90'
 #ifdef site2site
     INCLUDE 'include/Lateral/S2O_INTERFACES_SITE_TO_SITE_INC.F90'
 #endif
@@ -3068,6 +3068,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)  :: DER12_F_E(1:,1:, 1:, RC_E_LP:)
         COMPLEX(DP), INTENT(OUT) :: E(:,:, DIPOLE_E_TT:)
         LOGICAL,  INTENT(IN) :: USE_CORR
+#ifdef old2
 #ifdef use_old_finalizers
         IF ( .NOT. USE_CORR) THEN
             E(:,:, DIPOLE_E_TT)=FINALIZE_G_E_THETA_THETA(phi_r,theta_r, phi_s,&
@@ -3100,6 +3101,7 @@ CONTAINS
         E(:,:, DIPOLE_E_RR)=FINALIZE_G_E_R_R  (phi_r,theta_r, phi_s,&
             theta_s, F_RR)
 #endif
+#endif
     ENDSUBROUTINE
 
     PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS2(phi_r, theta_r, phi_s, theta_s, &
@@ -3112,6 +3114,7 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E(:,:, DIPOLE_E_TT:)
         LOGICAL,  INTENT(IN) :: USE_CORR
         
+#ifdef old2
 #ifndef use_old_finalizers
         E=C_ZERO
         IF ( .NOT. USE_CORR) THEN
@@ -3146,6 +3149,7 @@ CONTAINS
                 theta_s, F_RR)
         ENDIF
 #endif
+#endif
     ENDSUBROUTINE
 
    PURE SUBROUTINE FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
@@ -3156,6 +3160,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)  :: DER12_F_H(1:,1:, 1:, RC_H_LP:)
         COMPLEX(DP), INTENT(OUT) :: H(:,:, DIPOLE_H_TT:)
 
+#ifdef old2
         H(:,:, DIPOLE_H_TT)=FINALIZE_G_H_THETA_THETA(phi_r,theta_r, phi_s,&
             theta_s, DER12_F_H)
         H(:,:, DIPOLE_H_TP)=FINALIZE_G_H_THETA_PHI  (phi_r,theta_r, phi_s,&
@@ -3174,6 +3179,7 @@ CONTAINS
             theta_s, DER_F_H(:,:,RC_H_RL))
         H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
             theta_s, DER_F_H(:,:,RC_H_RL))
+#endif
     ENDSUBROUTINE
 
    PURE  SUBROUTINE FINALIZE_DIPOLE_H_FIELDS_CORR(phi_r, theta_r, phi_s, theta_s, &
@@ -3184,7 +3190,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)  :: DER_F_H(1:, 1:,  RC_H_LR:)
         COMPLEX(DP), INTENT(IN)  :: DER12_F_H(1:,1:, 1:, RC_H_LP:)
         COMPLEX(DP), INTENT(OUT) :: H(:,:, DIPOLE_H_TT:)
-
+#ifdef old2
         H=C_ZERO
 #ifndef use_old_finalizers
         H(:,:, DIPOLE_H_TP)=FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
@@ -3200,16 +3206,17 @@ CONTAINS
         H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
             theta_s, F_RR)
 #endif
+#endif
     ENDSUBROUTINE
     !--------------------  MANY SOURCES ----------------------------------------!
     INCLUDE "include/Lateral/S2O_E_CACHED_INC.F90"
 
 #ifdef use_old_finalizers
-    INCLUDE "include/Lateral/S2O_E_NOT_CACHED_INC.F90"
-    INCLUDE "include/Lateral/S2O_E_CORR_INC.F90"
+!    INCLUDE "include/Lateral/S2O_E_NOT_CACHED_INC.F90"
+!    INCLUDE "include/Lateral/S2O_E_CORR_INC.F90"
 #else
-    INCLUDE "include/Lateral/NO_PHI_DIFF_E_NOT_CACHED_INC.F90"
-    INCLUDE "include/Lateral/NO_PHI_DIFF_C_E_CORR_INC.F90"
+!    INCLUDE "include/Lateral/NO_PHI_DIFF_E_NOT_CACHED_INC.F90"
+!    INCLUDE "include/Lateral/NO_PHI_DIFF_C_E_CORR_INC.F90"
 #endif
 
 #ifdef site2site
@@ -3218,10 +3225,10 @@ CONTAINS
 
     INCLUDE "include/Lateral/S2O_H_CACHED_INC.F90"
 #ifdef use_old_finalizers
-    INCLUDE "include/Lateral/S2O_H_NOT_CACHED_INC.F90"
+ !   INCLUDE "include/Lateral/S2O_H_NOT_CACHED_INC.F90"
 #else
-    INCLUDE "include/Lateral/NO_PHI_DIFF_H_NOT_CACHED_INC.F90"
-    INCLUDE "include/Lateral/NO_PHI_DIFF_H_CORR_INC.F90"
+ !   INCLUDE "include/Lateral/NO_PHI_DIFF_H_NOT_CACHED_INC.F90"
+ !   INCLUDE "include/Lateral/NO_PHI_DIFF_H_CORR_INC.F90"
 #endif
 #ifdef site2site
     INCLUDE "include/Lateral/S2O_H_SITE_TO_SITE_INC.F90"

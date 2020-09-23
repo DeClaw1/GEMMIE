@@ -7,7 +7,7 @@ PURE FUNCTION  FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_CORR &
     COMPLEX(DP) :: G_H_TP(SIZE(DER_H_LT,1), SIZE(DER_H_LT,2)) 
     INTEGER :: Ir 
     DO Ir=1, SIZE(DER_H_LT,2) 
-        G_H_TP(:,Ir) = - DER_H_LT(:,Ir)&
+        G_H_TP(:,Ir) =  DER_H_LT(:,Ir)&
             &*cos(theta_s)*(cos(phi_s-phi_r)*cos(theta_r)*sin(theta_s)-sin(theta_r)*cos(theta_s))
     ENDDO 
 ENDFUNCTION 
@@ -48,7 +48,7 @@ PURE FUNCTION  FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR &
     COMPLEX(DP) :: G_H_RP(SIZE(F_RP,1), SIZE(F_RP,2)) 
     INTEGER :: Ir 
     DO Ir=1, SIZE(F_RP,2) 
-        G_H_RP(:,Ir) =- F_RP(:,Ir)*cos(theta_s)
+        G_H_RP(:,Ir) = F_RP(:,Ir)*cos(theta_s)
     ENDDO 
 ENDFUNCTION 
 

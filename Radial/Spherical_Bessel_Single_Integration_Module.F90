@@ -393,7 +393,7 @@ CONTAINS
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             
             K_bkg=C_ONE-a_bkg*b_bkg*W0
-            K_bkg(T_mod)=-C_IONE/K_bkg(T_mod)   ! SIGN ? 
+            K_bkg(T_mod)=C_IONE/K_bkg(T_mod)   ! SIGN ? 
             K_bkg(P_mod)=-C_IONE/K_bkg(P_mod)   ! SIGN ?
 
             Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
@@ -413,10 +413,7 @@ CONTAINS
                     Dh1, Dh2, kappa_h, W, HJ1,  a_bkg, b_bkg , s)
             ENDIF
 
-            !RES(FUNC_1)=RES(FUNC_1)*r**3*K_bkg(T_mod) 
-            !RES(FUNC_2:)=RES(FUNC_2:)*r**2*K_bkg(P_mod)
-
-            RES(FUNC_1)=RES(FUNC_1)*r*K_bkg(T_mod) 
+            RES(FUNC_1)=RES(FUNC_1)*r**3*K_bkg(T_mod) ! ???? 
             RES(FUNC_2:)=RES(FUNC_2:)*r**2*K_bkg(P_mod)
         ENDASSOCIATE
     ENDFUNCTION
@@ -502,7 +499,7 @@ CONTAINS
             W0=W
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
-            K_bkg(1)=C_ONE/K_bkg(1)*C_IONE    
+            K_bkg(1)=-C_IONE/K_bkg(1)
             K_bkg(2)=C_IONE/K_bkg(2)/sigma    
 
             NRM=(C_TWO*n+C_ONE)/PI4
@@ -612,7 +609,6 @@ CONTAINS
             ENDIF
             RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])=&
                 RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])/sigma
-
             RES(RC_E_LT)=RES(RC_E_LT)*iwm
 
             NRM=(C_TWO*n+C_ONE)/PI4

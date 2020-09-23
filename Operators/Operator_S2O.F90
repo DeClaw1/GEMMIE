@@ -183,6 +183,7 @@ CONTAINS
             DO Ir_s=1, rad_op%Nr
                 J_bkg=rad_op%Layers(Ir_s)%I_bkg
                 IF (J_bkg>=S2O_OP%L_src(1) .AND. J_bkg<=S2O_OP%L_src(2)) THEN
+
                     CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
                         S2O_OP%L_obs_r_op, mpi, SERIES)
                     J_rs=J_rs+1
@@ -226,13 +227,12 @@ CONTAINS
         
         IF (.NOT. ALLOCATED(siga)) RETURN
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
-        ASSOCIATE(Nr=>S2O_OP%IE_OP%Domain%Nr,&
+        ASSOCIATE(Nr=>S2O_OP%Nr_src,&
                 Nt=>S2O_OP%IE_OP%Domain%Ntheta, &
                 Nphi_a=>S2O_OP%IE_OP%Domain%Nphi_loc,&
                 w=>S2O_OP%IE_OP%BKG%w)
             ALLOCATE(S2O_OP%siga(Nr, Nt, &
                 Nphi_a(1): Nphi_a(2)))
-
             S2O_OP%siga=siga-C_IONE*w*EPS0
         ENDASSOCIATE
     ENDSUBROUTINE

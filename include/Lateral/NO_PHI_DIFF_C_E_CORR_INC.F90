@@ -34,7 +34,7 @@ PURE FUNCTION  FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_CORR &
     COMPLEX(DP) :: G_E_PP(SIZE(DER_E_LT,1), SIZE(DER_E_LT,2)) 
     INTEGER :: Ir 
     DO Ir=1, SIZE(DER_E_LT, 2) 
-        G_E_PP(:,Ir) =  DER_E_LT(:,Ir)&
+        G_E_PP(:,Ir) = - DER_E_LT(:,Ir)&
             &*cos(theta_s)*(cos(phi_s-phi_r)*cos(theta_r)*sin(theta_s)-sin(theta_r)*cos(theta_s))
     ENDDO 
 ENDFUNCTION 

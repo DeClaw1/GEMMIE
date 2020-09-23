@@ -196,7 +196,7 @@ CONTAINS
         CALL ADD_LAYER_TO_DOMAIN(bkg%r(Ns), Anomaly, bkg, Domain_shape, bkg2)
 
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N)
-        Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), bkg2%r)
+        Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), Domain_shape%r)
 
         RES=C_ZERO
         DO I_n=1, N

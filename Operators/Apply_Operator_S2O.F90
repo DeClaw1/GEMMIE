@@ -202,6 +202,8 @@ CONTAINS
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K, L, I_bkg
         COMPLEX(DP) ::  dsig, sigb
+
+
         ASSOCIATE(Nphi_a=>S2O_OP%IE_OP%Domain%Nphi_loc, Ntheta=>S2O_OP%IE_OP%Domain%Ntheta,&
                 Nr=>S2O_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1

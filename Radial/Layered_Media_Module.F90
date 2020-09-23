@@ -313,10 +313,10 @@ CONTAINS
             J=II(1)+I-1
             sig_max=MAXVAL(siga(I,:,:))
             IF (.NOT. GLOBE)  sig_max=MAX(sig_max,BKG%sigma(J))
-            CALL GET_MAX(sig_max, mpi%comm)
+            IF (mpi%comm_size>1 ) CALL GET_MAX(sig_max, mpi%comm)
             sig_min=MINVAL(siga(I,:,:))
             IF (.NOT. GLOBE) sig_min=MIN(sig_min,BKG%sigma(J))
-            CALL GET_MIN(sig_min, mpi%comm)
+            IF (mpi%comm_size>1 ) CALL GET_MIN(sig_min, mpi%comm)
             BKG%sigma(J)=SQRT(sig_min*sig_max)
         ENDDO
     ENDSUBROUTINE
