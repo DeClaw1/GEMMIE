@@ -22,7 +22,7 @@ CONTAINS
             CALL SET_JSON_FNAME(fname)
             CALL READ_WHOLE_FILE_TO_STRING(fname, str_json)
         ENDIF
-        CALL BROADCAST_FROM_MASTER(str_json, mpi)
+        IF (mpi%comm_size/=1) CALL BROADCAST_FROM_MASTER(str_json, mpi)
         res=>fson_parse(str=str_json)
     ENDSUBROUTINE
 

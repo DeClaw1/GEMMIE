@@ -3,7 +3,10 @@ MODULE  LATERAL_INTEGRATION_MODULE
     USE GEMMIE_CONSTANTS
     USE GAUSS_INTEGRATION_MODULE
     USE LATERAL_INTEGRATION_UTILITIES
-    USE CALCULATE_BY_TABLE
+!    USE CALCULATE_BY_TABLE
+    USE INTEGRATE_RECV_INSIDE_SOURCE_MODULE
+    USE INTEGRATE_RECV_OUTSIDE_SOURCE_MODULE
+    USE INTEGRATE_RECV_IS_SOURCE_MODULE
     USE TABLE_FUNCTIONS
     USE TIMER_MODULE
     USE MAPPERS_MODULE
@@ -853,9 +856,13 @@ CONTAINS
 
 
     ENDSUBROUTINE
+!#define use_old
 
-
+#ifndef use_old
     FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
+#else
+    FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL2(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
+#endif
             &Ng_s, I_kind) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
@@ -900,7 +907,71 @@ CONTAINS
         CORR_TYPE=LONG_SPHERICAL_DIST
 #endif
 
-        CALL INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY2(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
+        CALL INTEGRATE_EJ_AND_HJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
+            theta_s, Ng_s, Ng_s, G_E, G_H)
+
+        IF (Nphi==0) THEN
+            G_E(:,S2O_E_TP)=C_ZERO
+            G_E(:,S2O_E_PT)=C_ZERO
+        ENDIF
+        N_E=TF(RC_E_LP)%Nrr*(S2O_E_RR-S2O_E_TT+1)
+        N_H=TF(RC_H_LP)%Nrr*(S2O_H_RP-S2O_H_TT+1)
+
+        RES(1:N_E)=RESHAPE(G_E,[N_E])
+        RES(N_E+1:N_E+N_H)=RESHAPE(G_H,[N_H])
+    ENDFUNCTION
+
+
+#ifdef use_old
+    FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
+#else
+    FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL2(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
+#endif
+            &Ng_s, I_kind) RESULT(RES)
+        INTEGER, INTENT(IN) :: NR
+        TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
+        TYPE(TABLE_FUNCTION),INTENT(IN)::TF(RC_E_LP:)
+        INTEGER,INTENT(IN)::Nphi
+        REAL(DP),INTENT(IN)::dphi
+        REAL(DP),INTENT(IN)::theta_s(2)
+        REAL(DP),INTENT(IN)::theta_r
+        INTEGER,INTENT(IN)::Ng_s!,Ng_r
+        INTEGER, INTENT(IN) :: I_kind
+        INTEGER :: CORR_TYPE(2)
+
+        COMPLEX(DP)::RES(17*NR)
+
+        REAL(DP) :: phi_s(2), phi_r, dtheta, q
+        COMPLEX(DP) :: G_E(TF(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR ),&
+            G_H(TF(RC_H_LP)%Nrr, S2O_H_TT:S2O_H_RP)
+        INTEGER :: N_E, N_H
+
+
+
+        RES=C_ZERO
+        phi_s(1)=Nphi*dphi
+        phi_s(2)=(Nphi+1)*dphi
+        phi_r=dphi/R_TWO
+
+        dtheta=theta_s(2)-theta_s(1)
+
+        q=SQRT((Nphi**2*dphi**2+(theta_r-SUM(theta_s)/R_TWO)**2)/dphi/dtheta)
+
+        CORR_TYPE=LONG_SPHERICAL_DIST
+        IF (Nphi==0 .AND. theta_r< theta_s(2) .AND. theta_r > theta_s(1)) THEN
+            CORR_TYPE(1)=MATCH_DIST_1
+            CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
+        ELSEIF (I_kind ==1 ) THEN
+            CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
+            IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_NORTH_POLE
+            IF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_SOUTH_POLE
+        ENDIF
+
+#ifdef  TRUNCATED_SERIES
+        CORR_TYPE=LONG_SPHERICAL_DIST
+#endif
+
+        CALL INTEGRATE_EJ_AND_HJ_TENSORS_RECV_INSIDE_SRC(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H)
 
         IF (Nphi==0) THEN

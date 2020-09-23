@@ -66,7 +66,6 @@ MODULE  A2A_OPERATOR_MODULE
     PUBLIC :: CALC_FFT_OF_TENSOR
     PUBLIC :: FFT_CURRENTS_FORWARD_A2A, FFT_CURRENTS_BACKWARD_A2A
 CONTAINS
-!#define dump_series
 
     SUBROUTINE PREPARE_OPERATOR_A2A(run_data,  mpi, A2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -94,7 +93,6 @@ CONTAINS
         ALLOCATE(A2A_OP%sq_v_r(Nr))
         ALLOCATE(A2A_OP%sq_v_lat(Nt))
 
-#ifndef dump_series
 
         A2A_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
         A2A_OP%Ns=Nr*Nt
@@ -107,11 +105,10 @@ CONTAINS
         CALL  CHECK_MEM("BEFORE FFTW CALCULATOR CONSTRUCTION", A2A_OP%IE_OP%mpi)
         A2A_OP%FFT_calc_a2a=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*Nr*Nt,&
             A2A_OP%IE_OP%len_fft, A2A_OP%IE_OP%mpi)
-#endif
         CALL  CHECK_MEM("A2A HAS BEEN PREPARED", A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
-#define dump_scalar
+!#define dump_scalar
     SUBROUTINE CALCULATE_A2A(run_data, I_source, A2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_source
@@ -153,10 +150,11 @@ CONTAINS
 
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 
-#ifndef full_performance
+            IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A(A2A_OP)
+
 #ifdef dump_series
-            CALL DUMP_SERIES_A2A(A2A_OP)
-#endif
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SERIES"
 #endif
 
             CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr, GR_TABLE, mpi)
@@ -173,16 +171,14 @@ CONTAINS
             IE_OP%GR_TABLE%Q_NNodes(1)=MAX(A2A_OP%IE_OP%Ng_theta, A2A_OP%IE_OP%Ng_phi)
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
-!#ifndef full_performance
+
+            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_SCALARS_A2A(A2A_OP)
 
 #ifdef dump_scalar
-            CALL DUMP_SCALARS_A2A(A2A_OP)
-
- !           CALL FINALIZE_GEMMIE()
- !           STOP
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SCALARS"
 #endif
 
-!#endif
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
 
@@ -225,7 +221,6 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-#ifdef dump_series
     SUBROUTINE DUMP_SERIES_A2A(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER :: K
@@ -248,12 +243,8 @@ CONTAINS
 
             ENDIF
         ENDASSOCIATE
-        CALL FINALIZE_GEMMIE()
-        STOP "DUMP SERIES"
     ENDSUBROUTINE
-#endif
 
-#ifdef dump_scalar
     SUBROUTINE DUMP_SCALARS_A2A(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         ASSOCIATE( GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
@@ -280,7 +271,6 @@ CONTAINS
             ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
-#endif
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP

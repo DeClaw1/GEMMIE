@@ -29,7 +29,8 @@ PURE FUNCTION  FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED &
                 &*2)-DER12_F_H(I,Ir,2,RC_H_LT))*cos(theta_r)*sin(theta_r)-DER12_F_H(I,Ir,1,RC_H_LT)*sin(theta_r)&
                 &+DER12_F_H(I,Ir,2,RC_H_LT)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)**2)
         ENDDO 
-    ENDDO 
+    ENDDO
+    G_H_TP=-G_H_TP
 ENDFUNCTION 
 
 PURE FUNCTION  FINALIZE_G_H_THETA_R_MANY_SRC_ALONG_PHI_NOT_CACHED & 
@@ -63,7 +64,7 @@ PURE FUNCTION  FINALIZE_G_H_PHI_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED &
                 &*cos(theta_r)*sin(theta_r)+DER12_F_H(I,Ir,1,RC_H_LP)&
                 &*sin(theta_r)-DER12_F_H(I,Ir,2,RC_H_LP)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)**2)
         ENDDO 
-    ENDDO 
+    ENDDO
 ENDFUNCTION 
 
 PURE FUNCTION  FINALIZE_G_H_PHI_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED & 
@@ -89,8 +90,8 @@ PURE FUNCTION  FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_H_LR,2) 
         DO I=1,  SIZE(DER_H_LR,1) 
-            G_H_PR(I,Ir) = DER_H_LR(I,Ir)&
-                &*cos(theta_s(I))*sin(theta_r)-DER_H_LR(I,Ir)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)
+            G_H_PR(I,Ir) = - DER_H_LR(I,Ir)&
+                &*cos(theta_s(I))*sin(theta_r)+DER_H_LR(I,Ir)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -118,8 +119,8 @@ PURE FUNCTION  FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_H_RL,2) 
         DO I=1,  SIZE(DER_H_RL,1) 
-            G_H_RP(I,Ir) = DER_H_RL(I,Ir)&
-                &*sin(theta_s(I))*cos(theta_r)-DER_H_RL(I,Ir)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r)
+            G_H_RP(I,Ir) = - DER_H_RL(I,Ir)&
+                &*sin(theta_s(I))*cos(theta_r)+DER_H_RL(I,Ir)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r)
         ENDDO 
     ENDDO 
 ENDFUNCTION 

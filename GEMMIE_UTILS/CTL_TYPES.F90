@@ -63,6 +63,7 @@ MODULE  CTL_TYPES_MODULE
 
         LOGICAL :: binary_output=.TRUE.
 
+        LOGICAL :: ONLY_CALC_TENSORS=.FALSE.
     ENDTYPE
 
     TYPE SH_TRIPLET
@@ -88,6 +89,8 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: guess_path
 
         LOGICAL :: dump_tensors=.FALSE.
+        LOGICAL :: dump_scalars=.FALSE.
+        LOGICAL :: dump_series=.FALSE.
         LOGICAL :: load_a2a_tensors=.FALSE.
         LOGICAL :: tensors_before_fft=.TRUE.
         CHARACTER(len=:), ALLOCATABLE :: tensors_tag

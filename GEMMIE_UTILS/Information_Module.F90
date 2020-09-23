@@ -37,6 +37,12 @@ MODULE INFORMATION_MODULE
                 CALL LOGGER("Output format: GEMMIE ASCII format")
             ENDIF
 
+            IF (solver%ONLY_CALC_TENSORS) THEN
+                CALL LOGGER_ERROR("DEBUGGING OPTION IS ENABLED!")
+                CALL LOGGER("PROBLEM WILL NOT BE SOLVED")
+                CALL LOGGER("ONLY TENSORS WILL BE CALCULATED")
+            ENDIF
+
         ENDSUBROUTINE
 
 
@@ -77,12 +83,19 @@ MODULE INFORMATION_MODULE
             CALL LOGGER("Source type:      "//trim(SOURCE_TYPES(Sources(I)%src_type)))
             CALL LOGGER("Source data file: "//trim(Sources(I)%fname))
 
+            IF (Sources(I)%src_type /=SHS_SOURCE) THEN
+                CALL LOGGER("Currents are will be loaded from "//Sources(I)%Currents_Data%path)
+            ENDIF
+
             IF (ALLOCATED(Sources(I)%guess_path)) THEN
                 CALL LOGGER("Previous IE solution will be loaded from "//trim(Sources(I)%guess_path))
             ENDIF
 
             CALL LOGGER("Results will be stored with suffixes: "//trim(Sources(I)%output_suffix))
-
+            
+            IF (Sources(I)%dump_tensors) CALL LOGGER("Tensors will be stored to disk")
+            IF (Sources(I)%dump_scalars) CALL LOGGER("Scalars will be stored to disk")
+            IF (Sources(I)%dump_series) CALL LOGGER("Series will be stored to disk")
         ENDSUBROUTINE
 
         SUBROUTINE SHOW_FGMRES_DATA(fgmres)

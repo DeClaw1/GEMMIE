@@ -147,6 +147,8 @@ CONTAINS
         CALL SET_IF_DEFINED(input_data, "Save EM fields", &
                solver_ctl%SAVE_EM_FIELDS)
 
+        CALL SET_IF_DEFINED(input_data, "Calculate tensors only", &
+            solver_ctl%ONLY_CALC_TENSORS)
 
     ENDFUNCTION
     
@@ -421,6 +423,9 @@ CONTAINS
                 CALL FSON_GET(check1, "", Sources(I)%guess_path)
 
             CALL SET_IF_DEFINED(p_src, "Dump tensors", Sources(I)%dump_tensors)
+
+            CALL SET_IF_DEFINED(p_src, "Dump series", Sources(I)%dump_series)
+            CALL SET_IF_DEFINED(p_src, "Dump scalars", Sources(I)%dump_scalars)
 
             Sources(I)%load_a2a_tensors=.FALSE.
             Sources(I)%tensors_before_fft=.TRUE.
@@ -708,21 +713,28 @@ CONTAINS
         CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, j_data, IERROR, ERR_MSG)
+    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_data, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: j_data(:,:,:,:)
+        COMPLEX(DP), INTENT(INOUT) :: J_data(:,:,:,:)
         INTEGER, INTENT(OUT) :: IERROR
         CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
         CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
+        COMPLEX(DP), ALLOCATABLE  :: J_tmp(:,:,:,:)
         IERROR=0
         IF (ALLOCATED(Source%Currents_Data)) THEN
             J_data=Source%Currents_Data%J_ext
             RETURN
         ENDIF
+
         fname=GET_SOURCE_FILE_NAME(input_dir, Source)
-        CALL LOAD_ARRAY(fname, mpi, J_data, IERROR, ERR_MSG)
+        ALLOCATE (J_tmp(SIZE(J_data,3), SIZE(J_data,1), SIZE(J_data,2),&
+            SIZE(J_data,4)))
+
+        CALL LOAD_ARRAY(fname, mpi, J_tmp, IERROR, ERR_MSG)
+        J_data=RESHAPE(J_tmp, SHAPE(J_data), ORDER=[3, 1, 2, 4]);
+        DEALLOCATE(J_tmp)
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_SOURCE_DOMAIN_DATA(input_dir, Source, mpi, RE)
@@ -750,6 +762,7 @@ CONTAINS
         INTEGER, INTENT(OUT) :: IERROR
         CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
         INTEGER :: Nphi_loc(2)
+        COMPLEX(DP), ALLOCATABLE  :: j_tmp(:,:,:,:)
         IERROR=0
         IF (ALLOCATED(J_data)) RETURN
         ASSOCIATE(Domain=>Source%Currents_Data%Source_Domain)
@@ -763,7 +776,12 @@ CONTAINS
                 J_data=Source%Currents_Data%J_ext
                 RETURN
             ENDIF
-            CALL LOAD_ARRAY(Source%Currents_Data%path, mpi, J_data, IERROR, ERR_MSG)
+
+            ALLOCATE (J_tmp(1:3, Domain%Nr, Domain%Ntheta,&
+                 Nphi_loc(1): Nphi_loc(2)))
+            CALL LOAD_ARRAY(Source%Currents_Data%path, mpi, J_tmp, IERROR, ERR_MSG)
+            J_data=RESHAPE(J_tmp,SHAPE(J_data),ORDER=[3, 1, 2, 4]);
+            DEALLOCATE(J_tmp)
         ENDASSOCIATE
     ENDSUBROUTINE
 

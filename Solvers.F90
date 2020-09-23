@@ -134,6 +134,8 @@ CONTAINS
                 CALL CREATE_A2A_OPERATOR(run_data, I, mpi, A2A_OP)
             ENDIF
 
+            IF (run_data%solver%ONLY_CALC_TENSORS) RETURN
+
             IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
                 CALL APPLY_OPERATOR_A2A(A2A_OP, J_ext, E_bkg, APPLY_TO_CURRENT)
                 CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
@@ -339,9 +341,10 @@ CONTAINS
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
         IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_1D) RETURN
 
-        CALL PREPARE_E_SOL(run_data, I,  E_sol, mpi, success)
-
-        IF (.NOT. success) RETURN
+        IF ( .NOT. run_data%solver%ONLY_CALC_TENSORS) THEN
+            CALL PREPARE_E_SOL(run_data, I,  E_sol, mpi, success)
+            IF (.NOT. success) RETURN
+        ENDIF
 
         IF (store_ops) THEN
             CALL CALCULATE_EM_FIELDS_FOR_J_ext_USE_CACHED_OP(&
@@ -376,6 +379,8 @@ CONTAINS
             CALL CALCULATE_EM_FIELDS_FOR_J_ext_NOT_CACHED_OP(&
                 run_data, I, A_or_S,  J_ext, mpi, fields2, APPLY_TO_CURRENT)
         ENDIF
+
+        IF (run_data%solver%ONLY_CALC_TENSORS) RETURN
 
         IF (ALLOCATED(fields)) THEN
             fields(I)%E_n=fields2(I)%E_a
@@ -432,13 +437,14 @@ CONTAINS
 
                     CALL CALCULATE_S2O_PART(run_data, I, D2O_OP, J_theta)
 
-                    IF (run_data%Sources(I)%dump_tensors .AND. N_loc_max==N_theta_obs  ) &        
+                    IF (run_data%Sources(I)%dump_tensors) &        
                         CALL DUMP_WHOLE_S2O_TENSOR(D2O_OP, "", run_data%solver%OUTPUT_DIR)
 
                     CALL CALC_FFT_OF_TENSOR(D2O_OP)
 
                     CALL CHECK_MEM("D2O TENSOR PART HAS BEEN DONE", D2O_OP%IE_OP%MPI)
                     
+                    IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
 
                     CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)
 
@@ -487,6 +493,7 @@ CONTAINS
                     OP_cache(I)%S2O_OP)
             ENDIF
 
+            IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
 
             IF (A_or_S .EQV. SOURCE_IS_ANOMALY)  THEN
                 DO I_obs_r=1, N_r_obs
@@ -729,7 +736,6 @@ CONTAINS
         INTEGER::  I_obs
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
-
         IF (run_data%Sources(I)%src_type==RHS_SOURCE) RETURN
         
         CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)

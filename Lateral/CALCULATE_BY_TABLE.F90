@@ -1996,7 +1996,7 @@ CONTAINS
         INTEGER :: Jphi, Jtheta, I_cmp
         LOGICAL :: USE_CORR
 
-        USE_CORR= .TRUE.  ! CORR_TYPE(2)==USE_CORR_FOR_COLLOCATION
+        USE_CORR=  CORR_TYPE(2)==USE_CORR_FOR_COLLOCATION
         
         IF (CORR_TYPE(1)==MATCH_DIST_1 .OR. CORR_TYPE(1)==MATCH_DIST_2 ) THEN 
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r, phi_r, SIN(theta_r), theta_s(1), theta_s(2),&
@@ -2753,7 +2753,7 @@ CONTAINS
         LOGICAL,  INTENT(IN) :: USE_CORR
         REAL(DP)::a(SIZE(phi_s))
         INTEGER :: II (SIZE(phi_s))
-        COMPLEX(DP) :: F_RR(SIZE(phi_s),FT(RC_E_LP)%Nrr), F_LR(SIZE(phi_s), FT(RC_E_LP)%Nrr)
+        COMPLEX(DP) :: F_RR(SIZE(phi_s),FT(RC_E_LP)%Nrr), F_RL(SIZE(phi_s), FT(RC_E_RL)%Nrr)
         COMPLEX(DP) :: DER_F_E(SIZE(phi_s), FT(RC_E_LP)%Nrr,  RC_E_LR:RC_E_RL)
         COMPLEX(DP) :: DER_F_H(SIZE(phi_s), FT(RC_E_LP)%Nrr,  RC_H_LR:RC_H_RL)
         COMPLEX(DP) :: DER12_F_E(SIZE(phi_s), FT(RC_E_LP)%Nrr, 2, RC_E_LP:RC_E_LT)
@@ -2765,9 +2765,9 @@ CONTAINS
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E(FT(RC_E_LP:RC_E_RR), II, a, DER12_F_E, DER_F_E, F_RR)
 
-        IF (USE_CORR)   F_LR=CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_LR))
+        IF (USE_CORR)   F_RL=CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_RL))
         CALL FINALIZE_DIPOLE_E_FIELDS2(phi_r, theta_r, phi_s, theta_s, &
-            F_LR, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
+            F_RL, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_H(FT(RC_H_LP:RC_H_RL), II, a, DER12_F_H, DER_F_H, F_RR)
 
@@ -3103,10 +3103,10 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS2(phi_r, theta_r, phi_s, theta_s, &
-            F_LR, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
+            F_RL, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN)  :: F_LR(:,:), F_RR(:,:)
+        COMPLEX(DP), INTENT(IN)  :: F_RL(:,:), F_RR(:,:)
         COMPLEX(DP), INTENT(IN)  :: DER_F_E(1:, 1:,  RC_E_LR:)
         COMPLEX(DP), INTENT(IN)  :: DER12_F_E(1:,1:, 1:, RC_E_LP:)
         COMPLEX(DP), INTENT(OUT) :: E(:,:, DIPOLE_E_TT:)
@@ -3140,7 +3140,7 @@ CONTAINS
                 theta_s, DER12_F_E(:,:,1,RC_E_LT))
 
             E(:,:, DIPOLE_E_RT)=FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
-                theta_s,  F_LR)
+                theta_s,  F_RL)
 
             E(:,:, DIPOLE_E_RR)=FINALIZE_G_E_R_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
                 theta_s, F_RR)

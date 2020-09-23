@@ -121,7 +121,7 @@ CONTAINS
 
             ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
             S2O_OP%theta_obs=thetas_obs 
-            IF (store_op) THEN
+            IF (store_op .OR. run_data%Sources(I_src)%dump_tensors) THEN
                 N_theta_chunk=SIZE(thetas_obs)
             ELSE 
                 N_theta_chunk=S2O_OP%IE_OP%GRID_LAT%Ntheta/THETA_PART_SCALE
@@ -189,8 +189,11 @@ CONTAINS
                 ENDIF
             ENDDO
             CALL LOGGER("SERIES WERE OBTAINED")
+            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_SERIES_S2O(S2O_OP)
+
 #ifdef dump_series
-                CALL DUMP_SERIES_S2O(S2O_OP)
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SERIES"
 #endif
             
 
@@ -201,7 +204,9 @@ CONTAINS
             CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
             CALL  CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
 
-            CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
+            
+            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
+
 #ifdef dump_scalar
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
@@ -247,7 +252,6 @@ CONTAINS
     ENDSUBROUTINE
 
 
-#ifdef dump_series
     SUBROUTINE DUMP_SERIES_S2O(S2O_OP) 
         TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
         CHARACTER(len=*), PARAMETER :: fnames(9)=[ &
@@ -272,10 +276,7 @@ CONTAINS
                 ENDDO
             ENDIF
         ENDASSOCIATE
-        CALL FINALIZE_GEMMIE()
-        STOP "DUMP SERIES"
     ENDSUBROUTINE
-#endif
 
 
     SUBROUTINE DUMP_S2O_SCALARS(GR_TABLE, mpi)
