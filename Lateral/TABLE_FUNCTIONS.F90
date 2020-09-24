@@ -900,7 +900,7 @@ CONTAINS
 #else
         DO I=1, SIZE(x)
             IF (x(I) >= TABLE%Y(1)) THEN
-                RES(I)=GET_POSITION_LOG_DIST(x(I),TABLE%min_y0,TABLE%g, TABLE%lg)
+                RES(I)=GET_POSITION_LOG_DIST(x(I),TABLE%min_y0, TABLE%lg)
             ELSE
                 RES(I)=0
             ENDIF

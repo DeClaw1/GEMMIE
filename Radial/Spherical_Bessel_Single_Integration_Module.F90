@@ -251,8 +251,6 @@ CONTAINS
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
             I_r=L_obs
-            !I_r=GET_I_obs(rad_op, I_rad_op, L_obs)
-            !IF (rad_op%Layers(I_rad_op)%I_bkg <= L_obs) THEN
             IF (I_rad_op <= L_obs) THEN
                 DO I=N(1), N(2)
                     TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
@@ -499,8 +497,8 @@ CONTAINS
             W0=W
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
-            K_bkg(1)=-C_IONE/K_bkg(1)
-            K_bkg(2)=C_IONE/K_bkg(2)/sigma    
+            K_bkg(1)=C_IONE/K_bkg(1)
+            K_bkg(2)=-C_IONE/K_bkg(2)/sigma    
 
             NRM=(C_TWO*n+C_ONE)/PI4
             

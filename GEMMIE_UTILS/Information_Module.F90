@@ -85,6 +85,12 @@ MODULE INFORMATION_MODULE
 
             IF (Sources(I)%src_type /=SHS_SOURCE) THEN
                 CALL LOGGER("Currents are will be loaded from "//Sources(I)%Currents_Data%path)
+            ELSE
+
+                CALL LOGGER("ATTENTION !!!")
+                CALL LOGGER("Harmonics' coefficients must represent scalar POTENTIAL of external magentic field !!")
+                CALL LOGGER("Harmonics' coefficients are assumed be in nT !!")
+                CALL LOGGER("Spherical  harmonics' are assumed be Schmidt-normalized !!")
             ENDIF
 
             IF (ALLOCATED(Sources(I)%guess_path)) THEN

@@ -31,17 +31,17 @@ CONTAINS
                     SQRT(a-b)*PM(:, I_m, I_n-2))/SQRT(a)
             ENDDO
         ENDDO
-        PD(:,0,1)=SIN_X
+
+        PD(:,0,1)=-SIN_X
         DO I_n=2,N
-            PD(:,0,I_n)=(R_TWO*I_n-R_ONE)*PM(:,0,I_n-1)*SIN_X+PD(:,0,I_n-2)
+            PD(:,0,I_n)=-(R_TWO*I_n-R_ONE)*PM(:,0,I_n-1)*SIN_X+PD(:,0,I_n-2)
         ENDDO
         DO I_n=1, N
             DO I_m=1, I_n-1
-                PD(:,I_m,I_n)=0.5_DP*(SQRT((I_n+I_m)*(I_n-I_m+R_ONE))*PM(:,I_m-1,I_n)-&
+                PD(:,I_m,I_n)=-0.5_DP*(SQRT((I_n+I_m)*(I_n-I_m+R_ONE))*PM(:,I_m-1,I_n)+&
                     SQRT((I_n+I_m+1.D0)*(I_n-I_m))*PM(:,I_m+1, I_n))
             ENDDO
-            PD(:,I_n,I_n)=0.5_DP*(SQRT(R_TWO*I_n*(R_TWO*I_n-R_ONE)))*PM(:,I_n-1,I_n)
+            PD(:,I_n,I_n)=-0.5_DP*SQRT(R_TWO*I_n)*PM(:,I_m-1,I_n)
         ENDDO
-        PD=-PD
     ENDSUBROUTINE
 ENDMODULE

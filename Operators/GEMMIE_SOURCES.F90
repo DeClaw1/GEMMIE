@@ -166,7 +166,6 @@ CONTAINS
                 cont=CONTINUE_FIELD_DOWN(Domain%Layers(J),n)
                 EM_recv_part=EM_recv_part*cont(1)
             ENDDO
-
             DO I_m=-I_n, I_n
                 RES(I_m, I_n,:)=external_coeffs(I_m, I_n)*EM_recv_part
             ENDDO
@@ -245,17 +244,17 @@ CONTAINS
                 DO I_n=1,N
 
                     E(I_theta, E_PHI, I_phi)=&
-                        E(I_theta, E_PHI, I_phi)-coeffs(0,I_n,1)*PD(I_theta, 0,I_n)
+                        E(I_theta, E_PHI, I_phi)+coeffs(0,I_n,1)*PD(I_theta, 0,I_n)
 
                     DO I_m=1, I_n
 
                         E(I_theta, E_THETA, I_phi)=E(I_theta, E_THETA, I_phi)&
-                            +C_IONE*I_m*coeffs(I_m,I_n,1)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
-                            -C_IONE*I_m*coeffs(-I_m,I_n,1)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
+                            -C_IONE*I_m*coeffs(I_m,I_n,1)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
+                            +C_IONE*I_m*coeffs(-I_m,I_n,1)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
 
                         E(I_theta, E_PHI, I_phi)=E(I_theta, E_PHI, I_phi)&
-                            -coeffs(I_m,I_n,1)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
-                            -coeffs(-I_m,I_n,1)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
+                            +coeffs(I_m,I_n,1)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
+                            +coeffs(-I_m,I_n,1)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
                     ENDDO
                 ENDDO
@@ -266,25 +265,24 @@ CONTAINS
 
 
                         H(I_theta, H_THETA, I_phi)=&
-                            H(I_theta, H_THETA, I_phi)+coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
+                            H(I_theta, H_THETA, I_phi)-coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
 
                         H(I_theta, H_R, I_phi)=&
-                            H(I_theta, H_R, I_phi)+coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
-
+                            H(I_theta, H_R, I_phi)-coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
                         DO I_m=1, I_n
 
 
                             H(I_theta, H_THETA, I_phi)=H(I_theta, H_THETA, I_phi)&
-                                +coeffs(I_m,I_n,2)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
-                                +coeffs(-I_m,I_n,2)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
+                                -coeffs(I_m,I_n,2)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
+                                -coeffs(-I_m,I_n,2)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
                             H(I_theta, H_PHI, I_phi)=H(I_theta, H_PHI, I_phi)&
-                                +C_IONE*I_m*coeffs(I_m,I_n,2)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
-                                -C_IONE*I_m*coeffs(-I_m,I_n,2)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
+                                -C_IONE*I_m*coeffs(I_m,I_n,2)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
+                                +C_IONE*I_m*coeffs(-I_m,I_n,2)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
 
                             H(I_theta, H_R, I_phi)= H(I_theta, H_R, I_phi)&
-                                +coeffs(I_m,I_n,3)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)&
-                                +coeffs(-I_m,I_n,3)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
+                                -coeffs(I_m,I_n,3)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)&
+                                -coeffs(-I_m,I_n,3)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
                         ENDDO
                     ENDDO

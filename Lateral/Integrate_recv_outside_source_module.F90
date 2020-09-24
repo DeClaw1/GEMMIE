@@ -164,7 +164,8 @@ CONTAINS
 
         G_E=G_E+TMP_E
         G_H=G_H+TMP_H
-        
+       
+
     ENDSUBROUTINE
 
    PURE SUBROUTINE INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
@@ -540,10 +541,10 @@ CONTAINS
 !-------------------------------- G^H_RP
 
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_RL)*Q_Sin_Theta_s(Ip2)
+             !   F0(Ip2)=F(Ip2, I, RC_H_RL)*Q_Sin_Theta_s(Ip2)
             ENDDO
 
-            G_H(I ,S2O_H_RP)=F0(2)-F0(1)
+            !G_H(I ,S2O_H_RP)=F0(2)-F0(1)
         ENDDO
         
     ENDSUBROUTINE
@@ -704,6 +705,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)  :: DER_F_H(1:, 1:,  RC_H_LR:)
         COMPLEX(DP), INTENT(IN)  :: DER12_F_H(1:,1:, 1:, RC_H_LP:)
         COMPLEX(DP), INTENT(OUT) :: H(:,:, DIPOLE_H_TT:)
+        INTEGER :: I
 
         H=C_ZERO
         H(:,:, DIPOLE_H_TP)=FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
@@ -716,8 +718,14 @@ CONTAINS
         H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
             theta_s, DER_F_H(:,:,RC_H_LR))
 
-        H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
-            theta_s, F_RR)
+        !H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
+        !    theta_s, F_RR)
+        H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
+            theta_s, DER_F_H(:,:,RC_H_RL))
+
+        DO I=1, SIZE(H,2)
+            H(:,I, DIPOLE_H_RP)= H(:,I, DIPOLE_H_RP)*SIN(theta_s)
+        ENDDO
     ENDSUBROUTINE
     !--------------------  MANY SOURCES ----------------------------------------!
 
