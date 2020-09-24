@@ -291,81 +291,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE GET_FIELDS_BY_COEFFICIENTS_AT_MANY_DEPTHS(Nr,Nt, Np, N,theta_s, phi_s, coeffs, E, H) 
-        INTEGER, INTENT(IN) :: Nr, N, Nt, Np
-        REAL(DP), INTENT(IN) :: theta_s(Nt)
-        REAL(DP), INTENT(IN) :: phi_s(Np)
-        COMPLEX(DP), INTENT(IN) :: coeffs(Nr, -N:N, 1:N, 1:3 )
-        COMPLEX(DP), INTENT(OUT) :: E(Nr, Nt, E_THETA:E_R, Np  )
-        COMPLEX(DP), OPTIONAL, INTENT(OUT) :: H(Nr, Nt, H_THETA:H_R, Np )
-        REAL(DP) :: PM(Nt, 0:N, 0:N)
-        REAL(DP) :: PD(Nt, 0:N, 0:N)
-        REAL(DP) :: COS_THETAS(Nt), SIN_THETAS(Nt)
-        COMPLEX(DP) :: EXP_PHI(1:N)
-        INTEGER :: I_n, I_m
-        INTEGER :: I_theta, I_phi
-
-        COS_THETAS=COS(theta_s)
-        SIN_THETAS=SIN(theta_s)
-        CALL GET_ASSOCIATED_LEGENDRE_POLYNOMAILS_FOR_ANGLES(Nt,&
-            N, COS_THETAS, SIN_THETAS,  PM, PD)
-        E=C_ZERO
-        IF (PRESENT(H)) H=C_ZERO
-        DO I_phi=1, Np
-            DO I_m=1, N
-                EXP_PHI(I_m)=EXP(C_IONE*I_m*phi_s(I_phi))
-            ENDDO
-            DO I_theta=1, Nt
-                DO I_n=1,N
-
-                    E(:, I_theta, E_PHI, I_phi)=&
-                        E(:, I_theta, E_PHI, I_phi)-coeffs(:,0,I_n,1)*PD(I_theta, 0,I_n)
-
-                    DO I_m=1, I_n
-
-                        E(:, I_theta, E_THETA, I_phi)=E(:, I_theta, E_THETA, I_phi)&
-                            +C_IONE*I_m*coeffs(:,I_m,I_n,1)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
-                            -C_IONE*I_m*coeffs(:,-I_m,I_n,1)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
-
-                        E(:, I_theta,E_PHI,  I_phi)=E(:, I_theta, E_PHI, I_phi)&
-                            -coeffs(:, I_m,I_n,1)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
-                            -coeffs(:, -I_m,I_n,1)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
-
-                    ENDDO
-                ENDDO
-            ENDDO
-            IF (PRESENT(H)) THEN
-                DO I_theta=1, SIZE(theta_s)
-                    DO I_n=1,N
-
-
-                        H(:, I_theta, H_THETA,  I_phi)=&
-                            H(:, I_theta, H_THETA,  I_phi)+coeffs(:, 0,I_n,2)*PD(I_theta, 0,I_n)
-
-                        H(:, I_theta, H_R, I_phi)=&
-                            H(:, I_theta, H_R, I_phi)+coeffs(:, 0,I_n,3)*PM(I_theta, 0,I_n)
-
-                        DO I_m=1, I_n
-
-
-                            H(:, I_theta, H_THETA, I_phi)=H(:, I_theta, H_THETA, I_phi)&
-                                +coeffs(:, I_m,I_n,2)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
-                                +coeffs(:, -I_m,I_n,2)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
-
-                            H(:, I_theta, H_PHI, I_phi)=H(:, I_theta, H_PHI, I_phi)&
-                                +C_IONE*I_m*coeffs(:, I_m,I_n,2)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
-                                -C_IONE*I_m*coeffs(:, -I_m,I_n,2)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
-
-                            H(:,I_theta, H_R, I_phi)= H(:, I_theta, H_R, I_phi)&
-                                +coeffs(:, I_m,I_n,3)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)&
-                                +coeffs(:, -I_m,I_n,3)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
-
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ENDIF
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE GET_E_FIELD_LAT_INTEGRALS(Nr,  N, dphi, Nphi, theta_s, coeffs, E)
         USE GAUSS_INTEGRATION_MODULE 
@@ -422,17 +347,17 @@ CONTAINS
             DO I_phi= Nphi(1), Nphi(2)
                 DO I_n=1,N
                     E(:, I_theta, E_PHI, I_phi)=&
-                        E(:, I_theta, E_PHI, I_phi)-coeffs(:,0,I_n,1)*PD_INT(0, I_n)
+                        E(:, I_theta, E_PHI, I_phi)+coeffs(:,0,I_n,1)*PD_INT(0, I_n)
 
                     DO I_m=1, I_n
 
                         E(:, I_theta, E_THETA, I_phi)=E(:, I_theta, E_THETA, I_phi)&
-                            +C_IONE*I_m*coeffs(:,I_m,I_n,1)*PM_INT(I_m, I_n)*EXP_PHI(I_m, I_phi)&
-                            -C_IONE*I_m*coeffs(:,-I_m,I_n,1)*PM_INT(I_m, I_n)*CONJG(EXP_PHI(I_m, I_phi))
+                            -C_IONE*I_m*coeffs(:,I_m,I_n,1)*PM_INT(I_m, I_n)*EXP_PHI(I_m, I_phi)&
+                            +C_IONE*I_m*coeffs(:,-I_m,I_n,1)*PM_INT(I_m, I_n)*CONJG(EXP_PHI(I_m, I_phi))
 
                         E(:, I_theta,E_PHI,  I_phi)=E(:, I_theta, E_PHI, I_phi)&
-                            -coeffs(:, I_m,I_n,1)*PD_INT(I_m, I_n)*EXP_PHI(I_m, I_phi)&
-                            -coeffs(:, -I_m,I_n,1)*PD_INT(I_m, I_n)*CONJG(EXP_PHI(I_m, I_phi))
+                            +coeffs(:, I_m,I_n,1)*PD_INT(I_m, I_n)*EXP_PHI(I_m, I_phi)&
+                            +coeffs(:, -I_m,I_n,1)*PD_INT(I_m, I_n)*CONJG(EXP_PHI(I_m, I_phi))
 
                     ENDDO
                 ENDDO
