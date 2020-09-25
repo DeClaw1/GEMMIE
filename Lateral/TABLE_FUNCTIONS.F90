@@ -225,7 +225,7 @@ CONTAINS
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         K_not_smooth=-1
 
-        CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
+!        CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
 
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
                 Ny=>GR_TABLE%TABLE%Ny,&
@@ -256,6 +256,7 @@ CONTAINS
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
                     GR_TABLE%TF(Jfunc)%ASYMP_TYPE(Ir)=SERIES(Jfunc)%A_CORR(Ir)%ASYMP_TYPE
+
                 ENDDO
             ENDDO
             B_CORR=C_ZERO

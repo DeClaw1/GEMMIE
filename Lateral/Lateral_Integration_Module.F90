@@ -898,9 +898,13 @@ CONTAINS
             CORR_TYPE(1)=MATCH_DIST_1
             CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
         ELSEIF (I_kind ==1 ) THEN
-            CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
-            IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_NORTH_POLE
-            IF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r)) CORR_TYPE(1)=NEAR_SOUTH_POLE
+            
+                CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
+            !IF (IN_NORTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r))&
+            !    CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
+            !IF (IN_SOUTH_POLAR_AREA_FOR_COLLOCATION(theta_s, theta_r))&
+            !    CORR_TYPE(2)=USE_CORR_FOR_COLLOCATION
+
         ENDIF
 
 #ifdef  TRUNCATED_SERIES

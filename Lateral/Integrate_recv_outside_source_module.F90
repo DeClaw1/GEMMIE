@@ -134,7 +134,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDIF
-
+            
             DO Icmp=S2O_E_TT, S2O_E_RR
                 DO Ir=1, Nr
                     G_E(Ir,Icmp)=G_E(Ir, Icmp)+SUM(E(:, Ir, Icmp)*W(:, Itheta_s))
@@ -159,17 +159,84 @@ CONTAINS
             G_H=G_H+TMP_H
         ENDIF
 
-        CALL INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
+        CALL INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(.FALSE., FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Ktheta, TMP_E, TMP_H) ! ???
 
         G_E=G_E+TMP_E
         G_H=G_H+TMP_H
-       
 
     ENDSUBROUTINE
 
-   PURE SUBROUTINE INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
+
+    PURE SUBROUTINE CORRECT_G_E_FUNC_NEAR_POLES(FT, phi_r, theta_r, phi_s,&
+            theta_s, Phi, Theta, J_theta, G_E) 
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
+        REAL(DP), INTENT(IN)  :: phi_r,theta_r
+        REAL(DP), INTENT(IN) :: Phi(:, :), Theta(:, :)
+        REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
+        INTEGER, INTENT(IN) :: J_theta
+        COMPLEX(DP), INTENT(OUT) :: G_E(:, :, S2O_E_TT:)
+
+        REAL(DP) :: CORR_FUNC_E(S2O_E_TT:S2O_E_RR)
+        REAL(DP) :: sin_dphi(2), sin_dphi2, cos_dphi(2), dtheta, sin_site
+        REAL(DP) ::  c_r
+        INTEGER :: J_phi, Ir
+
+        c_r=SIN(theta_r)
+        dtheta=theta_s(2)-theta_s(1)
+        DO Ir=1, SIZE(G_E,2)
+            DO J_phi=1, SIZE(G_E,1)
+                sin_dphi2=SIN ( (phi_r-Phi(J_theta, J_phi))/R_TWO)**2
+                sin_site = SIN (phi_r- Phi(J_theta, J_phi))
+
+                CALL GET_CORRECTORS_FOR_E_LP_POLAR(&
+                    sin_dphi2, sin_site,  theta_r, Theta(J_theta, J_phi),&
+                    dtheta, c_r, CORR_FUNC_E(:))
+
+ !               G_E(J_phi, Ir, S2O_E_TT)=G_E(J_phi, Ir, S2O_E_TT)-&
+  !                  FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_TT)
+
+                G_E(J_phi, Ir, S2O_E_TP)=G_E(J_phi, Ir, S2O_E_TP)-&
+                    FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_TP)
+
+                G_E(J_phi, Ir, S2O_E_PT)=G_E(J_phi, Ir, S2O_E_PT)-&
+                    FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_PT)
+
+!                G_E(J_phi, Ir, S2O_E_PP)=G_E(J_phi, Ir, S2O_E_PP)-&
+!                    FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_PP)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+   PURE SUBROUTINE CORRECT_G_E_INTEGRAL_NEAR_POLES(FT, phi_r, theta_r, phi_s,&
+            theta_s, G_E) 
+        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
+        REAL(DP),INTENT(IN) :: phi_r,theta_r
+        REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
+        COMPLEX(DP), INTENT(INOUT) :: G_E(FT(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR )
+
+        REAL(DP) :: CORR_INTEGRAL_E(S2O_E_TT:S2O_E_RR)
+        REAL(DP) :: sin_dphi(2), sin_dphi2, cos_dphi(2), dtheta, sin_site
+        REAL(DP) :: c_s, c_r, c, c2
+        INTEGER :: Ir
+        
+        c_r=SIN(theta_r)
+
+        sin_dphi=SIN(phi_r-phi_s)
+        cos_dphi=COS(phi_r-phi_s)
+        CALL GET_INTEGRALS_FOR_E_LP_POLAR(sin_dphi, cos_dphi, theta_r,  theta_s, c_r, CORR_INTEGRAL_E)
+
+        DO Ir=1, SIZE(G_E,1)
+        !    G_E(Ir, S2O_E_TT)=G_E(Ir, S2O_E_TT)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_TT)
+            G_E(Ir, S2O_E_TP)=G_E(Ir, S2O_E_TP)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_TP)
+            G_E(Ir, S2O_E_PT)=G_E(Ir, S2O_E_PT)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_PT)
+         !   G_E(Ir, S2O_E_PP)=G_E(Ir, S2O_E_PP)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_PP)
+        ENDDO
+    ENDSUBROUTINE
+
+   PURE SUBROUTINE INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(USE_CORR, FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Ktheta, G_E, G_H) 
+        LOGICAL, INTENT(IN) :: USE_CORR
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s(2), theta_r
@@ -197,15 +264,31 @@ CONTAINS
             CALL GET_GAUSS_WEIGHTS_NODES(theta_s(1), theta_s(2),&
                 Theta,  W)
         ENDIF
-
         SinTheta=SIN(Theta)
-        DO J_theta=1, Ktheta
-            CALL INTEGRATE_ALONG_PHI_S_ANALYTICALLY(FT, TABLE, phi_s, phi_r, Theta(J_theta),&
-            theta_r, G_E1, G_H1)
+        IF (.NOT. USE_CORR) THEN
+            DO J_theta=1, Ktheta
+                CALL INTEGRATE_ALONG_PHI_S_ANALYTICALLY(FT, TABLE, phi_s, phi_r, Theta(J_theta),&
+                    theta_r, G_E1, G_H1)
 
-            G_E=G_E+G_E1*W(J_theta)*SinTheta(J_theta)
-            G_H=G_H+G_H1*W(J_theta)*SinTheta(J_theta)
-        ENDDO
+                G_E=G_E+G_E1*W(J_theta)!*SinTheta(J_theta)
+                G_H=G_H+G_H1*W(J_theta)!*SinTheta(J_theta)
+            ENDDO
+        ELSE
+            DO J_theta=1, Ktheta
+                CALL INTEGRATE_ALONG_PHI_S_ANALYTICALLY_CORR(FT, TABLE, phi_s, phi_r, Theta(J_theta),&
+                    theta_r, G_E1, G_H1)
+
+                G_E=G_E+G_E1*W(J_theta)
+                G_H=G_H+G_H1*W(J_theta)
+            ENDDO
+                CALL INTEGRATE_ALONG_PHI_THETA_ANALYTICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
+                    theta_r, G_E1, G_H1) 
+                G_E(:,S2O_E_TP)=G_E(:,S2O_E_TP)+G_E1(:, S2O_E_TP)
+                G_E(:,S2O_E_PT)=G_E(:,S2O_E_PT)+G_E1(:, S2O_E_PT)
+
+                G_H(:,S2O_H_TT)=G_H(:,S2O_H_TT)+G_H1(:, S2O_H_TT)
+                G_H(:,S2O_H_PP)=G_H(:,S2O_H_PP)+G_H1(:, S2O_H_PP)
+        ENDIF
     ENDSUBROUTINE
 
 
@@ -308,7 +391,7 @@ CONTAINS
         DO I=1, FT(1)%Nrr
 !-------------------------------- G^E_TT
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_E_LT)*Q_sin_phi(Ip2)
+                F0(Ip2)=-F(Ip2, I, RC_E_LT)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
             ENDDO
             
             G_E(I ,S2O_E_TT)=F0(2)-F0(1)
@@ -316,8 +399,8 @@ CONTAINS
 
 !-------------------------------- G^E_TP
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_E_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
-                F0(Ip2)=F0(Ip2)-F(Ip2, I, RC_E_LP)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
+                F0(Ip2)=F(Ip2, I, RC_E_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r*Q_Sin_Theta_s
+                F0(Ip2)=F0(Ip2)-F(Ip2, I, RC_E_LP)*D_theta_r_mult(Ip2)
             ENDDO
             G_E(I, S2O_E_TP)=F0(2)-F0(1)
 
@@ -326,22 +409,23 @@ CONTAINS
 
 !-------------------------------- G^E_PT
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_E_LT)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
-                F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_E_LP)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
+                F0(Ip2)=-F(Ip2, I, RC_E_LT)*D_theta_r_mult(Ip2)
+                F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_E_LP)*D_theta_s_mult(Ip2)&
+                    /Q_Sin_Theta_r*Q_Sin_Theta_s
             ENDDO
 
             G_E(I, S2O_E_PT)=F0(2)-F0(1)
 
 !-------------------------------- G^E_PP
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_E_LP)*Q_sin_phi(Ip2)
+                F0(Ip2)=F(Ip2, I, RC_E_LP)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
             ENDDO
             
             G_E(I ,S2O_E_PP)=F0(2)-F0(1)
 
 !-------------------------------- G^E_PR
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_E_LR)/Q_Sin_Theta_r
+                F0(Ip2)=F(Ip2, I, RC_E_LR)/Q_Sin_Theta_r*Q_Sin_Theta_s
             ENDDO
             
             G_E(I ,S2O_E_PR)=F0(2)-F0(1)
@@ -351,7 +435,7 @@ CONTAINS
 
 !-------------------------------- G^E_RP
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_E_RL)/Q_Sin_Theta_s
+                F0(Ip2)=F(Ip2, I, RC_E_RL)
             ENDDO
             
             G_E(I ,S2O_E_RP)=F0(2)-F0(1)
@@ -370,43 +454,315 @@ CONTAINS
         DO I=1, FT(1)%Nrr
 !-------------------------------- G^H_TT
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
-                F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_H_LP)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
+                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_r_mult(Ip2)
+                F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_H_LP)*D_theta_s_mult(Ip2)&
+                    /Q_Sin_Theta_r*Q_Sin_Theta_s
             ENDDO
             
             G_H(I ,S2O_H_TT)=F0(2)-F0(1)
 
 !-------------------------------- G^H_TP
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_LP)*Q_sin_phi(Ip2)
+                F0(Ip2)=F(Ip2, I, RC_H_LP)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
             ENDDO
             G_H(I, S2O_H_TP)=F0(2)-F0(1)
 
 !-------------------------------- G^H_TR
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_LR)/Q_Sin_Theta_r
+                F0(Ip2)=F(Ip2, I, RC_H_LR)/Q_Sin_Theta_r*Q_Sin_Theta_s
             ENDDO
             G_H(I, S2O_H_TR)=F0(2)-F0(1)
 
 !-------------------------------- G^H_PT
             DO Ip2=1,2
-                F0(Ip2)=-F(Ip2, I, RC_H_LT)*Q_sin_phi(Ip2)
+                F0(Ip2)=-F(Ip2, I, RC_H_LT)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
             ENDDO
 
             G_H(I ,S2O_H_PT)=F0(2)-F0(1)
 !-------------------------------- G^H_PP
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r
-                F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_H_LP)*D_theta_r_mult(Ip2)/Q_Sin_Theta_s
+                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_s_mult(Ip2)/Q_Sin_Theta_r*Q_Sin_Theta_s
+                F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_H_LP)*D_theta_r_mult(Ip2)
             ENDDO
             
             G_H(I ,S2O_H_PP)=F0(2)-F0(1)
 !-------------------------------- G^H_RT
 
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_H_RL)/Q_Sin_Theta_s
+                F0(Ip2)=F(Ip2, I, RC_H_RL)
             ENDDO
             G_H(I, S2O_H_RT)=F0(2)-F0(1)
+        ENDDO
+        
+    ENDSUBROUTINE
+
+   PURE SUBROUTINE INTEGRATE_ALONG_PHI_S_ANALYTICALLY_CORR(FT, TABLE, phi_s, phi_r, theta_s,&
+            theta_r, G_E, G_H) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s, theta_r
+        COMPLEX(DP), INTENT(OUT) :: G_E(FT(1)%Nrr, S2O_E_TT: S2O_E_RR)
+        COMPLEX(DP), INTENT(OUT) :: G_H(FT(1)%Nrr, S2O_H_TT: S2O_H_RP)
+        REAL(DP) :: Q_Sin_Theta_r
+        REAL(DP) :: Q_Sin_Theta_s
+        REAL(DP) :: Q_Cos_Theta_r
+        REAL(DP) :: Q_Cos_Theta_s
+        REAL(DP) :: Q_delta_sin2
+        REAL(DP) :: Q_sin_phi(2)
+        REAL(DP) :: Q_cos_phi(2)
+        REAL(DP) :: D_theta_r_mult(2)
+        REAL(DP) :: D_theta_s_mult(2)
+        REAL(DP)::a(2)
+        COMPLEX(DP)::F(2, FT(1)%Nrr, 1: 9)
+        COMPLEX(DP)::F_C(2, FT(1)%Nrr, 1: 2)
+        COMPLEX(DP)::F0(2)
+        INTEGER ::  II(2)
+        INTEGER ::  Ip2,  I
+
+        G_E=C_ZERO
+        G_H=C_ZERO
+
+        Q_Sin_Theta_r=SIN(theta_r)
+        Q_Sin_Theta_s=SIN(theta_s)
+
+        Q_Cos_Theta_r=COS(theta_r)
+        Q_Cos_Theta_s=COS(theta_s)
+
+        Q_delta_sin2=SIN((theta_r-theta_s)/R_TWO)**2
+
+        Q_sin_phi=SIN(phi_r-phi_s)
+        Q_cos_phi=COS(phi_r-phi_s)
+
+        D_theta_r_mult=-Q_Sin_Theta_r*Q_Cos_Theta_s+&
+            Q_Cos_Theta_r*Q_Sin_Theta_s*Q_cos_phi
+
+        D_theta_s_mult=-Q_Sin_Theta_s*Q_Cos_Theta_r+&
+            Q_Cos_Theta_s*Q_Sin_Theta_r*Q_cos_phi
+
+        DO Ip2=1,2
+            a(Ip2)=Q_delta_sin2+Q_Sin_Theta_r*Q_Sin_Theta_s*&
+                SIN((phi_s(Ip2)-phi_r)/2.0_DP)**2
+        ENDDO
+        a=SQRT(a)
+
+        II=GET_INTERVAL(a, TABLE)
+
+
+        F(:, :, RC_E_LT) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_E_LT))
+        F(:, :, RC_E_LP) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_E_LP))
+        F(:, :, RC_E_LR) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_LR))
+        F(:, :, RC_E_RL) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_RL))
+
+        F_C(:, :, 1) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_LP))
+        F_C(:, :, 2) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_LT))
+
+        DO I=1, FT(1)%Nrr
+!-------------------------------- G^E_TT
+            DO Ip2=1,2
+                F0(Ip2)=-F(Ip2, I, RC_E_LT)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
+            ENDDO
+            
+            G_E(I ,S2O_E_TT)=F0(2)-F0(1)
+
+
+!-------------------------------- G^E_TP
+            DO Ip2=1,2
+                F0(Ip2)=-F_C(Ip2, I, 2)/Q_Sin_Theta_r*Q_Cos_Theta_s
+                F0(Ip2)=F0(Ip2)-F(Ip2, I, RC_E_LP)*D_theta_r_mult(Ip2)
+            ENDDO
+            G_E(I, S2O_E_TP)=F0(2)-F0(1)
+
+!-------------------------------- G^E_TR
+           ! G_E(I, S2O_E_TR)=C_ZERO
+
+!-------------------------------- G^E_PT
+            DO Ip2=1,2
+                F0(Ip2)=-F(Ip2, I, RC_E_LT)*D_theta_r_mult(Ip2)
+                F0(Ip2)=F0(Ip2)-F_C(Ip2, I, 1)/Q_Sin_Theta_r*Q_Cos_Theta_s
+            ENDDO
+
+            G_E(I, S2O_E_PT)=F0(2)-F0(1)
+
+!-------------------------------- G^E_PP
+            DO Ip2=1,2
+                F0(Ip2)=F(Ip2, I, RC_E_LP)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
+            ENDDO
+            
+            G_E(I ,S2O_E_PP)=F0(2)-F0(1)
+
+!-------------------------------- G^E_PR
+            DO Ip2=1,2
+                F0(Ip2)=F(Ip2, I, RC_E_LR)/Q_Sin_Theta_r*Q_Sin_Theta_s
+            ENDDO
+            
+            G_E(I ,S2O_E_PR)=F0(2)-F0(1)
+            
+!-------------------------------- G^E_RT
+           ! G_E(I, S2O_E_RT)=C_ZERO
+
+!-------------------------------- G^E_RP
+            DO Ip2=1,2
+                F0(Ip2)=F(Ip2, I, RC_E_RL)
+            ENDDO
+            
+            G_E(I ,S2O_E_RP)=F0(2)-F0(1)
+
+!-------------------------------- G^E_RR
+
+           ! G_E(I, S2O_E_RR)=C_ZERO
+!==============================================================================!
+        ENDDO
+        
+        F(:, :, RC_H_LT) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_LT))
+        F(:, :, RC_H_LP) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_LP))
+        F(:, :, RC_H_LR) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_LR))
+        F(:, :, RC_H_RL) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_RL))
+
+        F_C(:, :, 1) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_LP))
+        F_C(:, :, 2) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_LT))
+
+        DO I=1, FT(1)%Nrr
+!-------------------------------- G^H_TT
+            DO Ip2=1,2
+                F0(Ip2)=F(Ip2, I, RC_H_LT)*D_theta_r_mult(Ip2)
+                F0(Ip2)=F0(Ip2)-F_C(Ip2, I, 1)/Q_Sin_Theta_r*Q_Cos_Theta_s
+            ENDDO
+            
+            G_H(I ,S2O_H_TT)=F0(2)-F0(1)
+
+!-------------------------------- G^H_TP
+            DO Ip2=1,2
+                F0(Ip2)=F(Ip2, I, RC_H_LP)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
+            ENDDO
+            G_H(I, S2O_H_TP)=F0(2)-F0(1)
+
+!-------------------------------- G^H_TR
+            DO Ip2=1,2
+                F0(Ip2)=F(Ip2, I, RC_H_LR)/Q_Sin_Theta_r*Q_Sin_Theta_s
+            ENDDO
+            G_H(I, S2O_H_TR)=F0(2)-F0(1)
+
+!-------------------------------- G^H_PT
+            DO Ip2=1,2
+                F0(Ip2)=-F(Ip2, I, RC_H_LT)*Q_sin_phi(Ip2)*Q_Sin_Theta_s
+            ENDDO
+
+            G_H(I ,S2O_H_PT)=F0(2)-F0(1)
+!-------------------------------- G^H_PP
+            DO Ip2=1,2
+                F0(Ip2)=-F_C(Ip2, I, 2)/Q_Sin_Theta_r*Q_Cos_Theta_s
+                F0(Ip2)=F0(Ip2)+F(Ip2, I, RC_H_LP)*D_theta_r_mult(Ip2)
+            ENDDO
+            
+            G_H(I ,S2O_H_PP)=F0(2)-F0(1)
+!-------------------------------- G^H_RT
+
+            DO Ip2=1,2
+                F0(Ip2)=F(Ip2, I, RC_H_RL)
+            ENDDO
+            G_H(I, S2O_H_RT)=F0(2)-F0(1)
+        ENDDO
+        
+    ENDSUBROUTINE
+
+   PURE SUBROUTINE INTEGRATE_ALONG_PHI_THETA_ANALYTICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
+            theta_r, G_E, G_H) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s(2), theta_r
+        COMPLEX(DP), INTENT(OUT) :: G_E(FT(1)%Nrr, S2O_E_TT: S2O_E_RR)
+        COMPLEX(DP), INTENT(OUT) :: G_H(FT(1)%Nrr, S2O_H_TT: S2O_H_RP)
+        REAL(DP) :: Q_Sin_Theta_r
+        REAL(DP) :: Q_Sin_Theta_s(2)
+        REAL(DP) :: Q_Cos_Theta_r
+        REAL(DP) :: Q_Cos_Theta_s(2)
+        REAL(DP) :: Q_delta_sin2(2)
+        REAL(DP) :: Q_sin_phi(2)
+        REAL(DP) :: Q_cos_phi(2)
+        REAL(DP) :: D_theta_r_mult(2)
+        REAL(DP) :: D_theta_s_mult(2)
+        REAL(DP)::a(2)
+        COMPLEX(DP)::F_C(2, FT(1)%Nrr, 1:2, 1:4)
+        COMPLEX(DP)::F0(2,2)
+        INTEGER ::  II(2)
+        INTEGER ::  Ip2, It2,  I
+
+        G_E=C_ZERO
+        G_H=C_ZERO
+
+        Q_Sin_Theta_r=SIN(theta_r)
+        Q_Sin_Theta_s=SIN(theta_s)
+
+        Q_Cos_Theta_r=COS(theta_r)
+        Q_Cos_Theta_s=COS(theta_s)
+
+        Q_delta_sin2=SIN((theta_r-theta_s)/R_TWO)**2
+
+        Q_sin_phi=SIN(phi_r-phi_s)
+        Q_cos_phi=COS(phi_r-phi_s)
+
+        DO It2=1,2
+            DO Ip2=1,2
+                a(Ip2)=Q_delta_sin2(It2)+Q_Sin_Theta_r*Q_Sin_Theta_s(It2)*&
+                    SIN((phi_s(Ip2)-phi_r)/2.0_DP)**2
+            ENDDO
+            a=SQRT(a)
+            II=GET_INTERVAL(a, TABLE)
+            F_C(:, :, It2, 1) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_LP))
+            F_C(:, :, It2, 2) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_LT))
+
+            F_C(:, :, It2, 3) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_LP))
+            F_C(:, :, It2, 4) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_LT))
+        ENDDO
+
+
+
+        DO I=1, FT(1)%Nrr
+            !-------------------------------- G^E_TT
+
+
+            !-------------------------------- G^E_TP
+            DO It2=1,2
+                DO Ip2=1,2
+                    F0(Ip2, It2)=F_C(Ip2, I, It2, 2)/Q_Sin_Theta_r*Q_Sin_Theta_s(It2)
+                ENDDO
+            ENDDO
+            G_E(I, S2O_E_TP)=(F0(2, 2)-F0(1, 2))-(F0(2, 1)-F0(1, 1))
+
+            !-------------------------------- G^E_TR
+            ! G_E(I, S2O_E_TR)=C_ZERO
+
+            !-------------------------------- G^E_PT
+            DO It2=1,2
+                DO Ip2=1,2
+                    F0(Ip2, It2)=F_C(Ip2, I, It2, 1)/Q_Sin_Theta_r*Q_Sin_Theta_s(It2)
+                ENDDO
+            ENDDO
+
+            G_E(I, S2O_E_PT)=(F0(2, 2)-F0(1, 2))-(F0(2, 1)-F0(1, 1))
+
+!==============================================================================!
+        ENDDO
+        DO I=1, FT(1)%Nrr
+!-------------------------------- G^H_TT
+            DO It2=1,2
+            DO Ip2=1,2
+                F0(Ip2, It2)=F_C(Ip2, I, It2, 3)/Q_Sin_Theta_r*Q_Sin_Theta_s(It2)
+            ENDDO
+            ENDDO
+            
+            G_H(I, S2O_H_TT)=(F0(2, 2)-F0(1, 2))-(F0(2, 1)-F0(1, 1))
+
+!-------------------------------- G^H_PP
+            DO It2=1,2
+            DO Ip2=1,2
+                F0(Ip2, It2)=F_C(Ip2, I, It2, 4)/Q_Sin_Theta_r*Q_Sin_Theta_s(It2)
+            ENDDO
+            ENDDO
+            
+            G_H(I, S2O_H_PP)=(F0(2, 2)-F0(1, 2))-(F0(2, 1)-F0(1, 1))
+!-------------------------------- G^H_RT
+
         ENDDO
         
     ENDSUBROUTINE
