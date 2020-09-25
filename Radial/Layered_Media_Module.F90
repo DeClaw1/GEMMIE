@@ -563,7 +563,11 @@ CONTAINS
         RES%r1=r1/Rnrm
         RES%r2=r2/Rnrm
         RES%s=R_ONE-r1/r2
+        !-----------------------------  set some strange values ----------------!
         IF (r1<0 .OR. r2<0) RES%s=R_ONE
+        IF (r2 < 0) RES%r2=-r1  
+        IF (r1 < 0) RES%r1=-r2
+        !----------------------------------------------------------------------!
         RES%sigma=sigma
         RES%omega=w
         RES%c_sigma=sigma-C_IONE*w*EPS0

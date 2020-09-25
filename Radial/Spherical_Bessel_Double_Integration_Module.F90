@@ -90,9 +90,9 @@ CONTAINS
             DO I=N(1), N(2)
                 DO Is=1, rad_op%Nr
                     Src_proxy_top(:,Is)=GET_SRC_PROXIES_BND_N(rad_op%Layers(Is),&
-                        I, C_MAIN(:,:,I,Is), AT_LAYER_TOP)
+                        I, AT_LAYER_TOP, C_MAIN(:,:,I,Is))
                     Src_proxy_bot(:,Is)=GET_SRC_PROXIES_BND_N(rad_op%Layers(Is),&
-                        I, C_MAIN(:,:,I,Is), AT_LAYER_BOTTOM)
+                        I, AT_LAYER_BOTTOM, C_MAIN(:,:,I,Is))
                 ENDDO
                 DO Is=1, rad_op%Nr
 

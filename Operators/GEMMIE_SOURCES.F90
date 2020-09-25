@@ -52,63 +52,6 @@ CONTAINS
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS_OLD(bkg, Anomaly,   external_coeffs,  E_bkg)
-        USE GAUSS_INTEGRATION_MODULE
-        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
-        COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
-        COMPLEX(DP), INTENT(OUT) :: E_bkg(Anomaly%Nr, Anomaly%Ntheta,&
-            &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
-
-        INTEGER, PARAMETER :: Ng=16
-
-        REAL(DP) :: theta_s(Ng, Anomaly%Ntheta)
-        REAL(DP) :: phi_s(Ng, Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
-        REAL(DP) :: W_theta(Ng, Anomaly%Ntheta)
-        REAL(DP) :: W_phi(Ng, Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
-        COMPLEX(DP) :: tot_coeffs(Anomaly%Nr, -SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2),3)
-        COMPLEX(DP):: E(Anomaly%Nr, Ng,  E_THETA:E_R,&
-            &Ng)
-
-        INTEGER ::  It_g, Ip_g, I_phi, I_theta, Ic, N
-        N=SIZE(external_coeffs,2)
-        E_bkg=C_ZERO
-        DO I_theta=1, Anomaly%Ntheta
-            CALL GET_GAUSS_WEIGHTS_NODES(Anomaly%thetas(I_theta-1),&
-                Anomaly%thetas(I_theta),theta_s(:, I_theta),W_theta(:, I_theta))
-            W_theta(:, I_theta)=W_theta(:, I_theta)*SIN(theta_s(:, I_theta))
-            W_theta(:, I_theta)=W_theta(:, I_theta)/SUM(W_theta(:,I_theta))
-        ENDDO
-
-        DO I_phi=Anomaly%Nphi_loc(1), Anomaly%Nphi_loc(2)
-            CALL GET_GAUSS_WEIGHTS_NODES((I_phi-1)*Anomaly%dphi,&
-                (I_phi)*Anomaly%dphi, phi_s(:, I_phi),W_phi(:, I_phi))
-            W_phi(:, I_phi)=W_phi(:, I_phi)/Anomaly%dphi
-        ENDDO
-
-        tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
-
-        DO I_phi=Anomaly%Nphi_loc(1), Anomaly%Nphi_loc(2)
-            DO I_theta=1, Anomaly%Ntheta
-
-                CALL GET_FIELDS_BY_COEFFICIENTS_AT_MANY_DEPTHS(Anomaly%Nr, Ng, Ng, N,&
-                    theta_s(:,I_theta), phi_s(:,I_phi), tot_coeffs, E)
-
-                DO Ic=E_THETA, E_PHI
-                    DO It_g=1, Ng
-                        DO Ip_g=1, Ng
-                            E_bkg(:,I_theta, Ic, I_phi)=E_bkg(:,I_theta, Ic,I_phi)+&
-                                W_phi(Ip_g, I_phi)*W_theta(It_g, I_theta)*&
-                                E(:,It_g,  Ic,  Ip_g)
-
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDDO
-
-    ENDSUBROUTINE
-
     SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, Anomaly,   external_coeffs,  E_bkg)
         USE GAUSS_INTEGRATION_MODULE
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
@@ -140,7 +83,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP) :: EM_recv_part(3)
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL), cont(2)
-        INTEGER :: I_n, I_m, J, Ns
+        INTEGER :: I_n, I_m, J, Ns, Nr2
         REAL(DP) :: S_model
 
         Ns=UBOUND(bkg%r,1)
@@ -152,20 +95,17 @@ CONTAINS
         Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
 
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N)
-        
-        EM_recv_part=C_ZERO
+        Nr2=1
 
+        EM_recv_part=C_ZERO
         DO I_n=1, N
-            TMP=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Domain%Layers(Domain%Nr), I_n, AT_LAYER_BOTTOM)
+            TMP= SITE_TO_SITE_RADIAL_D2O_SINGLE_TERM(Domain, Domain_shape%Nr, Nr2,&
+                I_n, SOURCE_ABOVE_RECIEVER)
 
             EM_recv_part(1)=TMP(RC_E_LT)*I_n*PI4*S_model
             EM_recv_part(2)=TMP(RC_H_LT)*I_n*PI4*S_model
             EM_recv_part(3)=TMP(RC_H_RL)*I_n*PI4*S_model
 
-            DO J=Domain%Nr-1, 1, -1
-                cont=CONTINUE_FIELD_DOWN(Domain%Layers(J),n)
-                EM_recv_part=EM_recv_part*cont(1)
-            ENDDO
             DO I_m=-I_n, I_n
                 RES(I_m, I_n,:)=external_coeffs(I_m, I_n)*EM_recv_part
             ENDDO
