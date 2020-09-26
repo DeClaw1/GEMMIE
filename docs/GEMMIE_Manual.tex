@@ -1,0 +1,137 @@
+\documentclass[a4paper,14pt]{extarticle}
+
+\usepackage{lineno,hyperref}
+\usepackage{amsfonts,amssymb,amsmath,textcomp}
+\usepackage{color}
+\usepackage{listings}
+\usepackage{xspace} 
+\usepackage{comment}
+\usepackage{verbatim}
+\begin{document}
+\section{Prerequisites}
+The following libraries are necessary for using of GEMMIE:
+\begin{itemize}
+	\item FFTW3 (http://www.fftw.org/download.html)
+	\item OpenBlas (https://github.com/xianyi/OpenBLAS) (recommended) or other modern implementation of BLAS/LAPACK
+	\item MPI subsystem if you want to use MPI parallelization
+\end{itemize}
+\section{Installation}
+\subsection{For Linux}
+
+make -j -f Makefile.my\_favorite\_makefile
+
+\begin{itemize}
+	\item Add  \verb|USE_MPI=true| to enable MPI-parallelization to  command above
+	\item Add \verb|USE_OPENMP=true| to enable MPI-parallelization to  command above
+\end{itemize}
+TBA
+
+\subsection{For Windows}
+I have never try to do it
+
+
+\section{Using}
+\begin{itemize}
+	\item Example of input format (json-based): \verb|Examples/WE_hemosphere/WE_hemosphere_1x1.json|
+\end{itemize}
+
+\section{GEMMIE Control Parameters Structures}
+All control parameters are set in the input file which is the first argument of the GEMMIE. This file has json-like format, i.e. keys and values. See \verb|Examples/WE_hemosphere/WE_hemosphere_1x1.json|
+\verb|tests/comm3d_nx22ny28nz6.json| as example.
+
+\subsection{Parameters to  control GEMMIE behaviour}
+\begin{itemize}
+	\item ``Problem type'': can be ``GLOBAL 3D'' (default), ``GLOBAL QUASI 1D''.
+	\item  ``Save Solution'': \textit{true} or  \textit{false} if set to true, the electrical field in the anomaly  will be saved to disk for future use. By default, this option is set to true
+	\item   ``Solve Equation'': \textit{true} or  \textit{false} if set to true calculate (by constructing and solving corresponding system of linear equations) the piece-wise approximation of the electrical field inside the anomaly. By default, this option is set to true
+	\item   ``Calculate EM fields'': \textit{true} or  \textit{false} if set to true calculate electrical and magnetic fields at the receivers by using solution from previous option or from the loaded file (see below).
+
+
+	\item  ``Output directory'': ``.'',  Specifies the path to GEMMIE output. By default, it is set to ``.'', which means that outputs will be saved on the same folder from which GEMMIE is run
+	\item ``Input directory'': ``.'',  Specifies the directory with other input files (i.e. sources' data). By default, it is set to ``.''
+
+\end{itemize}
+
+\subsection{Modelling parameters}
+
+All distances are set in meters, periods in seconds, frequencies in hz.
+
+
+\begin{itemize}
+	\item
+	      ``Model Radius'':6381200, \par
+	      Specify the \textit{external} radius of all model things: layered structures, anomaly, sources and recievers. Default value: 6371200
+	\item
+	      ``Background'': \{ \par
+	      ``Conductivity'': [\par
+	      1e-15,\par
+	      1e-05,\par
+	      1e-05,\par
+	      0.0001,\par
+	      0.001\par
+	      ], \par
+	      ``Thickness'': [\par
+	      10000,\par
+	      1000,\par
+	      9000,\par
+	      20000\par
+	      ]\par
+	      \},\par
+
+	      The ``Background'' key specifies properties of the background layers.	The ``Conductivity'' key specifies the conductivity values of background layers and the ``Thickness'' key specifies their thicknesses. The number of elements in the conductivity array must be equal to the number of elements in thickness array + 1.
+	\item
+	      ``Anomaly'': \{ \par
+	      ``Radius of Anomaly'': 6371200,
+	      ``Globe'': true,
+	      ``Nphi'': 360, \par
+	      ``Ntheta'': 180,\par
+	      ``Nr'': 1,\par
+	      ``rdepths'': [\par
+	      0,  1000\par
+	      ],\par
+	      ``Conductivity'': ``conductivity.bin''\par
+	      \},\par
+	      \begin{itemize}
+		      \item ``Nphi'', ``Nr'', ``Ntheta'' specify the number of cells in anomaly in the corresponding directions.
+		      \item ``dphi''.
+		      \item ``rdepths'' specify the array containing depths of cells starting from ``Radius of Anomaly''.
+		      \item ``Conductivity'': Specifies the name of the binary file contains the anomalous conductivity
+	      \end{itemize}
+
+	\item ``Recievers'': \{ \par
+
+	      ``Radius of Recievers Domain'': 6371200, \par
+
+	      ``Thetas'': [ 80.500,  81.500],  \par
+
+	      ``Depths'': [0] \par
+	      ``Phis'' :[0.5, 100.5] \par
+	      \}\par
+
+	      ``Receivers'' specifies position of observation points.
+
+	\item
+	      ``FGMRES'': \{ \par
+	      ``OuterBufferSize'': 100, \par
+	      ``InnerBufferSize'': 100, \par
+	      ``MaxRestart'': 300, \par
+	      ``Tolerance'': 1e-07 \par
+	      \} \par
+	      Parameters controlling the Flexible Generalized Minimal Residual Method (FGMRES) used to solve the linear system of equations in GEMMIE. It is not recommended to change these parameters, except for experienced users.
+\end{itemize}
+
+\subsection{Sources}
+
+``Sources'': [ \par
+\{ ``Period'': 10000, \par
+``Type'': ``Distributed currents'', \par
+``File'': ``MT\_tippers\_pol\_1.json'', \par
+``Output suffix'': ``MT\_10000\_s\_pol\_1''
+\}, \par
+\dots \par
+]\par
+
+\subsubsection{Source files for SHS}
+\subsubsection{Source files for distributed currents outside of anomaly}
+\section{GEMMIE binary format}
+\end{document}

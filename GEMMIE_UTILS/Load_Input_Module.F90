@@ -147,7 +147,6 @@ CONTAINS
         solver_ctl%SAVE_SOLUTION=.TRUE.
 
         solver_ctl%COMPUTE_EM_FIELD=.TRUE.
-        solver_ctl%SAVE_SOLUTION=.TRUE.
 
         CALL SET_IF_DEFINED(input_data, "Problem type", &
             solver_ctl%PROBLEM, PROBLEM_GLOBAL_3D)
