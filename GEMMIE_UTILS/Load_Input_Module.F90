@@ -578,9 +578,14 @@ CONTAINS
             ELSEIF (ASSOCIATED(pAnomaly)) THEN
                 Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE)
             ENDIF
-        ELSEIF (ASSOCIATED(tmp)) THEN
-            CALL LOGGER_WRN("Values from Recievers.Phis are ignored for 3D problem!")
-            CALL LOGGER_WRN("Phi coordinates of recievers are set to the anomaly cells centres")
+        ELSE
+            IF (ASSOCIATED(pAnomaly)) THEN
+                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE)
+            ENDIF
+            IF (ASSOCIATED(tmp)) THEN
+                CALL LOGGER_WRN("Values from Recievers.Phis are ignored for 3D problem!")
+                CALL LOGGER_WRN("Phi coordinates of recievers are set to the anomaly cells centres")
+            ENDIF
         ENDIF
 
 
