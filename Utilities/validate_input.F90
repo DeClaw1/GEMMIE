@@ -86,9 +86,9 @@ PROGRAM VALIDATE_GEMMIE_INPUT
                     Source=>run_data%Sources(J),&
                     Nphi_loc=>run_data%Anomaly%Nphi_loc)
 
-
+                IERROR=0
                 SELECT CASE (src_type)
-                CASE(SHS_SOURCE) 
+                CASE(SHS_SOURCE)
                 CASE (RHS_SOURCE)
                     CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, J_ext, IERROR, ERR_MSG)
                 CASE(INSIDE_ANOMALY_SOURCE)
