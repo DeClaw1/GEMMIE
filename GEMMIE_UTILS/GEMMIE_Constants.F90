@@ -8,11 +8,27 @@ MODULE GEMMIE_CONSTANTS
     
     CHARACTER(LEN=*), PARAMETER  :: GEMMIE_VERSION="0.15"
 
+    INTEGER, PARAMETER :: N_terms_IE_DEFAULT=100000
+    INTEGER, PARAMETER :: N_terms_RC_DEFAULT=N_terms_IE_DEFAULT
+
+    INTEGER, PARAMETER :: N_gauss_IE_DEFAULT=16
+    INTEGER, PARAMETER :: N_gauss_RC_DEFAULT=32
+
+    INTEGER, PARAMETER :: STEP_POW_DEFAULT=16
+    REAL(DP), PARAMETER :: Q_THRESHOLD_DEFAULT=1e-4_DP
+
     REAL(DP), PARAMETER :: SMALL_SKR_THRESHOLD=1.0_DP ! ???
     REAL(DP), PARAMETER :: SMALL_KRN_THRESHOLD=0.5! series expansion works
 
-    REAL(DP), PUBLIC, PROTECTED :: SMALL_SN_THRESHOLD_SINGULARITY=5.0 ! Integrals by hermit polynomials more-or-less works
-    REAL(DP), PUBLIC, PROTECTED :: SMALL_SN_THRESHOLD_SMOOTH=10.0 ! Integrals by hermit polynomials more-or-less works
+    REAL(DP), PUBLIC, PARAMETER :: SMALL_SN_THRESHOLD_SINGULARITY_DEFAULT=5.0 ! Integrals by hermit polynomials more-or-less works
+    REAL(DP), PUBLIC, PARAMETER :: SMALL_SN_THRESHOLD_SMOOTH_DEFAULT=5.0 ! Integrals by hermit polynomials more-or-less works
+    REAL(DP), PUBLIC, PARAMETER :: HIGH_LATTITUDES_THRESHOLD_DEFAULT=12.0 ! Integrals by hermit polynomials more-or-less works
+
+    REAL(DP), PUBLIC, PROTECTED :: SMALL_SN_THRESHOLD_SINGULARITY=&
+        SMALL_SN_THRESHOLD_SINGULARITY_DEFAULT        ! Integrals by hermit polynomials more-or-less works
+
+    REAL(DP), PUBLIC, PROTECTED :: SMALL_SN_THRESHOLD_SMOOTH=&
+        SMALL_SN_THRESHOLD_SMOOTH_DEFAULT        ! Integrals by hermit polynomials more-or-less works
 
     INTEGER, PARAMETER :: MIN_N_THRESHOLD=33
 

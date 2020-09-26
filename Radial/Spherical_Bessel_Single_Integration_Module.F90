@@ -246,6 +246,7 @@ CONTAINS
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
             I_r=L_obs
+            PRINT*, "SS", I_rad_op, L_obs
             IF (I_rad_op <= L_obs) THEN
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)
@@ -263,6 +264,7 @@ CONTAINS
                 ENDIF
 #endif
             ELSE
+                PRINT*, "kva-kva"
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)
@@ -286,7 +288,7 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-   PURE FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s, L_obs, n, A, SR_RS ) RESULT(RES)
+    FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s, L_obs, n, A, SR_RS ) RESULT(RES)
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, n
         COMPLEX(DP), INTENT(IN) :: A(4, 3)
@@ -539,7 +541,7 @@ CONTAINS
             CALL ZEROISE_WRT_ONE(MAXVAL(abs(a_bkg*b_bkg)),W0)
             K_bkg=C_ONE-a_bkg*b_bkg*W0
             K_bkg(T_mod)=C_IONE/K_bkg(T_mod)  !multiply to iwm if necessary later
-            K_bkg(P_mod)=-C_IONE/K_bkg(P_mod) !divide to sigma if necessary later  
+            K_bkg(P_mod)=C_IONE/K_bkg(P_mod) !divide to sigma if necessary later  
         ENDASSOCIATE
     ENDSUBROUTINE 
 

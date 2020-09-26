@@ -37,25 +37,26 @@ MODULE  CTL_TYPES_MODULE
     END TYPE
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
-        INTEGER :: Nterms_IE
-        INTEGER :: Nterms_RC
-        INTEGER :: Ng_IE_phi
-        INTEGER :: Ng_RC_phi
-        INTEGER :: Ng_IE_theta
-        INTEGER :: Ng_RC_theta
+        INTEGER :: Nterms_IE=N_terms_IE_DEFAULT
+        INTEGER :: Nterms_RC=N_terms_IE_DEFAULT
+        INTEGER :: Ng_IE_phi=N_gauss_IE_DEFAULT
+        INTEGER :: Ng_RC_phi=N_gauss_RC_DEFAULT
 
-        INTEGER :: STEP_POW=64
-        REAL(DP):: Q_THRESHOLD=1e-5_DP
+        INTEGER :: Ng_IE_theta=N_gauss_IE_DEFAULT
+        INTEGER :: Ng_RC_theta=N_gauss_RC_DEFAULT
+
+        INTEGER :: STEP_POW=STEP_POW_DEFAULT
+        REAL(DP):: Q_THRESHOLD=Q_THRESHOLD_DEFAULT
         LOGICAL :: use_opt_cond=.FALSE.
         LOGICAL :: use_only_lat=.FALSE.
     ENDTYPE
 
     TYPE SOLVER_CTL_TYPE
         CHARACTER(len=:), ALLOCATABLE :: PROBLEM
-        INTEGER :: PROBLEM_TYPE
-        LOGICAL :: SOLVE_EQUATION
-        LOGICAL :: COMPUTE_EM_FIELD
-        LOGICAL :: SAVE_SOLUTION
+        INTEGER :: PROBLEM_TYPE=-1
+        LOGICAL :: SOLVE_EQUATION=.TRUE.
+        LOGICAL :: COMPUTE_EM_FIELD=.TRUE.
+        LOGICAL :: SAVE_SOLUTION=.FALSE.
         LOGICAL :: SAVE_EM_FIELDS=.TRUE.
 
         CHARACTER(len=:), ALLOCATABLE :: OUTPUT_DIR
@@ -80,7 +81,7 @@ MODULE  CTL_TYPES_MODULE
 
     TYPE SOURCE_DATA_TYPE
         REAL(DP) :: freq=-R_ONE
-        INTEGER :: src_type
+        INTEGER :: src_type=-1
         CHARACTER(len=:), ALLOCATABLE :: fname
         COMPLEX(DP), ALLOCATABLE :: shs_coeffs(:,:)
         TYPE (DISTRIBUTED_CURRENTS), ALLOCATABLE :: Currents_Data
@@ -101,6 +102,7 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP), ALLOCATABLE :: r (:)
         REAL(DP), ALLOCATABLE :: depths (:)
         REAL(DP), ALLOCATABLE :: thetas (:)
+        LOGICAL :: thetas_by_source=.FALSE.
     ENDTYPE
 
     TYPE :: RUN_INPUT

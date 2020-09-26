@@ -11,7 +11,6 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     USE SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE LAYERED_MEDIA_MODULE
-    USE IO_UTILITIES
     USE FFT_Module
     USE CTL_TYPES_MODULE
     USE CHECK_MEMORY
@@ -155,6 +154,7 @@ CONTAINS
         LOGICAL, INTENT(IN) :: VOLUME_RECVS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
+        REAL(DP),   ALLOCATABLE :: thetas_tmp(:)
         INTEGER :: Nr, Nphi, Nt
 
         IE_OP%mpi=mpi
@@ -199,8 +199,15 @@ CONTAINS
 
             IE_OP%TENSOR_TYPE=IE_KERNEL
         ELSE
-            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
-                run_data%recvs%thetas)
+            IF (run_data%recvs%thetas_by_source) THEN
+                ALLOCATE(thetas_tmp(Domain%Ntheta))
+                thetas_tmp=GET_INTERVALS_CENTRES(Domain%thetas)
+                IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
+                    thetas_tmp)
+            ELSE
+                IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
+                    run_data%recvs%thetas)
+            ENDIF
 
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
         ENDIF
@@ -406,4 +413,10 @@ CONTAINS
         IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%CORR_MULT))&
             IE_OP%GR_TABLE%TF(K)%CORR_MULT=C_ZERO
     ENDSUBROUTINE
+
+    FUNCTION GET_INTERVALS_CENTRES(A) RESULT(RES)
+        REAL(DP), INTENT(IN) :: A(0:)
+        REAL(DP)             :: RES(1:SIZE(A)-1)
+        RES=(A(0:SIZE(A)-2)+A(1:SIZE(A)-1))/R_TWO
+    ENDFUNCTION
 ENDMODULE 

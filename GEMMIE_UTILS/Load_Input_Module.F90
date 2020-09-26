@@ -56,7 +56,23 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE GET_SOURCE_FILE_NAME1
         MODULE PROCEDURE GET_SOURCE_FILE_NAME2
     ENDINTERFACE
+
+    INTERFACE STOP_IF_NOT_POSITIVE
+        MODULE PROCEDURE STOP_IF_NOT_POSITIVE_REAL
+        MODULE PROCEDURE STOP_IF_NOT_POSITIVE_INT
+    ENDINTERFACE
+
+    INTERFACE GET_OR_STOP_IF_NOT_POSITIVE
+        MODULE PROCEDURE GET_OR_STOP_IF_NOT_POSITIVE_INT
+        MODULE PROCEDURE GET_OR_STOP_IF_NOT_POSITIVE_REAL
+        MODULE PROCEDURE GET_OR_STOP_IF_NOT_POSITIVE_REAL_ARRAY
+    ENDINTERFACE
     
+    INTERFACE SET_OR_STOP_IF_NOT_POSITIVE
+        MODULE PROCEDURE SET_OR_STOP_IF_NOT_POSITIVE_INT
+        MODULE PROCEDURE SET_OR_STOP_IF_NOT_POSITIVE_REAL
+    ENDINTERFACE
+
     PUBLIC :: LOAD_RUN_INPUT
     PUBLIC :: LOAD_SRC_INSIDE_ANOMALY
     PUBLIC :: LOAD_SRC_OUTSIDE_ANOMALY
@@ -75,15 +91,17 @@ CONTAINS
 
         run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
         run_data%bkg=LOAD_BACKGROUND_DATA(run_data%input_data)
-        run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly")
-
-        run_data%Anomaly%Nphi_loc=GET_SUB_ARRAY_INDEXES(run_data%Anomaly%Nphi,&
-            mpi%me, mpi%comm_size)
 
         run_data%work_bkg=run_data%bkg
-        run_data%recvs=LOAD_RECIEVERS(run_data%input_data)
+        IF (run_data%solver%COMPUTE_EM_FIELD) &
+            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius)
 
         IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
+
+            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",run_data%bkg%MainSphereRadius)
+
+            run_data%Anomaly%Nphi_loc=GET_SUB_ARRAY_INDEXES(run_data%Anomaly%Nphi,&
+                mpi%me, mpi%comm_size)
 
             CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
             CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
@@ -104,11 +122,15 @@ CONTAINS
         CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
+        CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
+        IF (.NOT. success)  RETURN
+
         CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%bkg%MainSphereRadius, run_data%Sources,&
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
-
-        run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
+        
+        IF (run_data%solver%SOLVE_EQUATION) &
+            run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
     ENDSUBROUTINE
 
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
@@ -231,7 +253,9 @@ CONTAINS
         REAL(Double_P),ALLOCATABLE::sg(:),t(:)
         Sphere_Radius=EARTH_MEAN_RADIUS
 
-        CALL SET_IF_DEFINED(input_data, "Model Radius", Sphere_Radius)
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(input_data, "Model Radius", &
+            "Model Radius", Sphere_Radius)
+
         bkg%OUTSIDE_CONDUCTITY=OUTSIDE_CONDUCTITY
         CALL SET_IF_DEFINED(input_data, "Background.Space conductivity", bkg%OUTSIDE_CONDUCTITY )
 
@@ -240,30 +264,27 @@ CONTAINS
             CALL LOGGER("The value in Background.Space conductivty will be ignored !")
         ENDIF
 
-        CALL FSON_GET(input_data, "Background.Conductivity", sg)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Background.Conductivity", &
+            "Conductivity of background layers", sg)
+
         N=SIZE(sg);
         ALLOCATE(BKG%sigma(0:N-1))
         BKG%sigma=sg(N: 1 :-1)
         ALLOCATE(BKG%r(N))
         BKG%r(N)=Sphere_Radius
         IF (N>1) THEN
-            CALL FSON_GET(input_data, "Background.Thickness", t)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Background.Thickness",&
+               "Thickness of background layers", t)
+
             IF ( (N-SIZE(t))/=1 )    THEN
                 CALL LOGGER("INCONSISTENT BACKGROUND!")
                 STOP
             ENDIF
-            IF (t(1)<0) THEN
-                BKG%r(N)=Sphere_Radius-t(1)
-                t(1)=-t(1)
-            ENDIF
-            DO I=1,N 
-                IF (t(I)>0) EXIT
-                BKG%r(N)=BKG%r(N)-t(I)
-                t(I)=-t(I)
-            ENDDO
+
             DO I=N-1,1,-1
                 BKG%r(I)=BKG%r(I+1)-t(N-I)
             ENDDO
+
             DEALLOCATE(t)
         ENDIF
         BKG%MainSphereRadius=BKG%r(N)
@@ -272,43 +293,48 @@ CONTAINS
     FUNCTION Load_Domain_Shape(input_data, domain_name, RE) RESULT(Domain)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         CHARACTER (len=*), INTENT(IN) :: domain_name
-        REAL(DP), OPTIONAL, INTENT(IN) :: RE
+        REAL(DP),  INTENT(IN) :: RE
         TYPE(DOMAIN_SHAPE_TYPE)::Domain
 
         TYPE(FSON_VALUE), POINTER :: ap
         INTEGER::I
         REAL(DP),ALLOCATABLE::thetas(:),d(:)
-        REAL(DP)::Sphere_Radius,phi0
-        REAL(DP)::dtheta,dphi
+        REAL(DP)::Sphere_Radius, phi0, dR
+        REAL(DP)::dtheta, dphi
         TYPE(FSON_VALUE), POINTER :: check
-        Sphere_Radius=EARTH_MEAN_RADIUS
 
-        IF (PRESENT(RE)) Sphere_Radius=RE
+        Sphere_Radius=RE
 
-        CALL SET_IF_DEFINED(input_data, "Model Radius", Sphere_Radius)
         CALL FSON_GET(input_data, domain_name, ap)
         
-        CALL SET_IF_DEFINED(ap, "Radius of "//domain_name, Sphere_Radius)
-        
-        IF (PRESENT(RE)) THEN
-            IF (Sphere_Radius>RE) THEN
-                CALL LOGGER("The radius of "//domain_name//" MUST be not larger than Model Radius!")
-                CALL FINALIZE_GEMMIE()
-                STOP 18
-            ENDIF
-        ENDIF
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(ap, "Radius of "//domain_name, &
+           "Radius of "//domain_name, Sphere_Radius)
+
+       CALL STOP_IF_LARGE_RADIUS("The external radius of "//domain_name, &
+            Sphere_Radius, RE)
+
+        dR=RE-Sphere_Radius
+        IF (ABS(dR) <=EPSILON(RE)*10.0_DP) dR=R_ZERO
         Domain%Globe=.TRUE.
         CALL SET_IF_DEFINED(ap, "Globe", Domain%Globe)
 
-        CALL FSON_GET(ap, "Nphi", Domain%Nphi)
-        CALL FSON_GET(ap, "Nr", Domain%Nr)
-        
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Nphi",&
+            "Number of cells in Phi direction in"//domain_name, Domain%Nphi)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Nr",&
+            "Number of layers in"//domain_name, Domain%Nr)
 
         Domain%Ntheta=-1
-        CALL SET_IF_DEFINED(ap, "Ntheta",Domain%Ntheta)
+        CALL FSON_GET(ap, "Ntheta", check)
+
+        IF (ASSOCIATED(check)) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Ntheta", &
+                "Number of cells in Theta direction in"//domain_name, Domain%Ntheta)
+        ENDIF
 
         CALL FSON_GET(ap, "Thetas", check)
-        IF (ASSOCIATED(check))    CALL FSON_GET(check, "",thetas)
+        IF (ASSOCIATED(check)) &
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "", "Thetas", thetas)
+
         IF (Domain%Ntheta<0) THEN
             Domain%Ntheta=SIZE(thetas)-1
         ELSEIF (Domain%Ntheta>0) THEN
@@ -317,6 +343,7 @@ CONTAINS
             CALL LOGGER("Something wrong with cells along theta")
             STOP
         ENDIF
+
         IF (Domain%Globe) THEN
             Domain%dphi=R_TWO*PI/Domain%Nphi
             Domain%PHI_TYPE=PHI_GLOBE
@@ -330,15 +357,20 @@ CONTAINS
             ELSEIF (Domain%Ntheta==SIZE(thetas)-1) THEN
                 Domain%thetas=thetas
             ELSE 
-                CALL LOGGER("Inconsistent data for theta")
-                STOP
+                CALL LOGGER_ERROR("Inconsistent data for theta")
+                CALL PRINTF_ERR("Ntheta: " , Domain%Ntheta)
+                CALL PRINTF_ERR("Number of cells: ", SIZE(thetas)-1)
+                CALL FINALIZE_GEMMIE()
+                STOP 20
             ENDIF
         ELSE
             Domain%PHI_TYPE=PHI_LOC_SYMM
-            CALL FSON_GET(ap, "dphi", dphi)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "dphi", "Cell size along phi",  dphi)
             CALL FSON_GET(ap, "Start phi", check)
             phi0=R_ZERO
-            IF (ASSOCIATED(check))    CALL FSON_GET(check, "",phi0)
+            IF (ASSOCIATED(check))  &
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "", "Start phi" ,phi0)
+
             Domain%dphi=DEG2RAD(dphi)
             Domain%phi0=DEG2RAD(phi0)
 
@@ -350,15 +382,20 @@ CONTAINS
                 ENDDO
                 Domain%thetas(Domain%Ntheta)=PI
             ELSEIF (Domain%Ntheta/=SIZE(thetas)-1) THEN
-                CALL LOGGER("Inconsistent data for theta")
-                STOP
+                CALL LOGGER_ERROR("Inconsistent data for theta")
+                CALL PRINTF_ERR("Ntheta: " , Domain%Ntheta)
+                CALL PRINTF_ERR("Number of cells: ", SIZE(thetas)-1)
+                CALL FINALIZE_GEMMIE()
+                STOP 20
             ELSE
                 Domain%thetas=DEG2RAD(thetas)
             ENDIF    
         ENDIF
         IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
 
-        CALL FSON_GET(ap, "rdepths", d)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "rdepths",&
+            "Depths of "//domain_name//" layers", d, -dR)
+
         ALLOCATE(Domain%r(0:Domain%Nr))
         DO I=0,Domain%Nr
             Domain%r(I)=Sphere_Radius-d(I+1)
@@ -386,22 +423,17 @@ CONTAINS
             p_src=>FSON_VALUE_GET(src_path, I)
             CALL FSON_GET(p_src, "Frequency", check1)
             IF (ASSOCIATED(check1)) THEN
-                CALL FSON_GET(check1, "",f)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(check1, "", "Frequency", f, R_ZERO)
                 Sources(I)%freq=f
             ELSE
                 CALL FSON_GET(p_src, "Period", check1)
                 IF (ASSOCIATED(check1)) THEN
-                    CALL FSON_GET(check1, "",f)
-                    IF (f<TINY(R_ONE)) THEN
-                        CALL LOGGER_ERROR("Period must be LARGER than zero!")
-                        CALL FINALIZE_GEMMIE()
-                        STOP
-                    ENDIF
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(check1, "", "Period", f)
                     Sources(I)%freq=R_ONE/f
                 ELSE
                     CALL LOGGER_ERROR("Something wrong with frequencies")
                     CALL FINALIZE_GEMMIE()
-                    STOP
+                    STOP 21
                 ENDIF
             ENDIF
             CALL FSON_GET(p_src, "Type", src_type_str)
@@ -474,10 +506,15 @@ CONTAINS
         REAL(Double_P)::misfit
         IF (ASSOCIATED(input_data)) THEN
             CALL FSON_GET(input_data, "FGMRES",fgmres)
-            CALL FSON_GET(fgmres, "OuterBufferSize",buf_length)
-            CALL FSON_GET(fgmres, "InnerBufferSize",maxit_precond)
-            CALL FSON_GET(fgmres, "MaxRestart",maxit)
-            CALL FSON_GET(fgmres, "Tolerance",misfit)
+
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "OuterBufferSize", &
+                "Size of outer buffer for FGMRES", buf_length)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "InnerBufferSize",&
+                "Size of inner buffer for FGMRES", maxit_precond)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "MaxRestart", &
+                "Maximal number of FGMRES restarts", maxit)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "Tolerance", &
+                "Tolerance for FGMRES", misfit)
             fgmres_ctl%misfit=misfit
             fgmres_ctl%fgmres_maxit=maxit
             fgmres_ctl%fgmres_buf=buf_length
@@ -485,33 +522,70 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    FUNCTION LOAD_RECIEVERS(input_data) RESULT(recvs)
+    FUNCTION LOAD_RECIEVERS(input_data, RE) RESULT(recvs)
         TYPE (FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (RECIEVERS_DATA) :: recvs
+        REAL(DP), INTENT(IN) :: RE
 
-        REAL(DP) :: Sphere_Radius
+        REAL(DP) :: Sphere_Radius, dR
         TYPE(FSON_VALUE), POINTER :: tmp
         TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
+        CHARACTER(len=:), ALLOCATABLE :: p_type
+        LOGICAL :: theta_unknown
+        INTEGER :: I
         
-        Sphere_Radius=EARTH_MEAN_RADIUS
-        CALL SET_IF_DEFINED(input_data, "Model Radius", Sphere_Radius)
-        CALL SET_IF_DEFINED(input_data, "Recievers.Radius of Recievers Domain", Sphere_Radius)
+        Sphere_Radius=RE
 
-        CALL FSON_GET(input_data, "Recievers.Depths", recvs%depths)
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(input_data, "Recievers.Radius of Recievers Domain",&
+            "External radius of Recievers Domain", Sphere_Radius)
+        CALL STOP_IF_LARGE_RADIUS("The external radius of Recievers Domain", &
+            Sphere_Radius, RE)
+        dR=RE-Sphere_Radius
+        IF (ABS(dR) <=EPSILON(RE)*10) dR=R_ZERO
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Recievers.Depths", &
+            "Reciever depth", recvs%depths, -dR)
 
         ALLOCATE(recvs%r(SIZE(recvs%depths)))
 
         recvs%r=Sphere_Radius-recvs%depths
 
         CALL FSON_GET(input_data, "Recievers.Thetas", tmp)
-        
+        theta_unknown=.FALSE.
         IF (ASSOCIATED(tmp)) THEN
-            CALL FSON_GET(input_data, "Recievers.Thetas", recvs%thetas)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Recievers.Thetas",&
+               "Theta coordinate of reciever", recvs%thetas)
             recvs%thetas=DEG2RAD(recvs%thetas)
         ELSE
-            Anomaly=Load_Domain_Shape(input_data, "Anomaly")
-            ALLOCATE(recvs%thetas(Anomaly%Ntheta))
-            recvs%thetas=GET_INTERVALS_CENTRES(Anomaly%thetas)
+            CALL FSON_GET(input_data, "Anomaly", tmp)
+            IF (ASSOCIATED(tmp)) THEN
+                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE)
+                ALLOCATE(recvs%thetas(Anomaly%Ntheta))
+                recvs%thetas=GET_INTERVALS_CENTRES(Anomaly%thetas)
+            ELSE
+                CALL FSON_GET(input_data, "Problem type", tmp)
+                IF (ASSOCIATED(tmp)) THEN
+                    CALL FSON_GET(tmp, "", p_type)
+                    IF (p_type==PROBLEM_GLOBAL_1D) THEN
+                        CALL LOGGER("GEMMIE have to try to determine the recievers positions by source domains later")
+                        CALL LOGGER("This may be correct, but are you sure in your setup?")
+                        recvs%thetas_by_source=.TRUE.
+                    ELSE
+                        theta_unknown=.TRUE.
+                    ENDIF
+                ELSE
+                    theta_unknown=.TRUE.
+                ENDIF
+            ENDIF
+        ENDIF
+
+        IF (theta_unknown) THEN
+            CALL LOGGER_ERROR("GEMMIE can not determine the positions of recievers!")
+            CALL LOGGER_ERROR("They are not set in Recievers section")
+            CALL LOGGER_ERROR("There are no Anomaly section to use centers of cells")
+            CALL LOGGER_ERROR("The problem type is not quasi 1D to use only source domain")
+            CALL FINALIZE_GEMMIE()
+            STOP 23
         ENDIF
 
     ENDFUNCTION
@@ -539,27 +613,47 @@ CONTAINS
         
         REAL(DP) :: T1, T2, HL
         CALL FSON_GET(input_data, "Computational Parameters", cpt_ptr)
+        IF (.NOT. ASSOCIATED(cpt_ptr)) THEN
+            CALL LOGGER("You didn't specify section Computational Parameters at all")
+            CALL LOGGER("This is OK. The default values will be used")
+            RETURN
+        ENDIF
 
-        CALL FSON_GET(cpt_ptr, "N",cpt%Nterms_IE)
-        cpt%Nterms_RC=cpt%Nterms_IE
-        CALL SET_IF_DEFINED(cpt_ptr, "N_RC", cpt%Nterms_RC)
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "N", "Number of terms for IE", cpt%Nterms_IE)
 
-        CALL FSON_GET(cpt_ptr,"Ngauss_IE_phi", cpt%Ng_IE_phi)
-        CALL FSON_GET(cpt_ptr,"Ngauss_IE_theta", cpt%Ng_IE_theta)
-        CALL FSON_GET(cpt_ptr,"Ngauss_RC_phi", cpt%Ng_RC_phi)
-        CALL FSON_GET(cpt_ptr,"Ngauss_RC_theta", cpt%Ng_RC_theta)
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "N_RC", "Number of terms for RC",cpt%Nterms_RC)
 
-        CALL SET_IF_DEFINED(cpt_ptr, "Step pow", cpt%STEP_POW)
-        CALL SET_IF_DEFINED(cpt_ptr, "Q accuracy", cpt%Q_THRESHOLD)
-        CALL SET_IF_DEFINED(cpt_ptr, "Use optimal conductivity",cpt%use_opt_cond)
-        CALL SET_IF_DEFINED(cpt_ptr, "Use only lateral components",cpt%use_only_lat)
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "Ngauss_IE_phi", &
+            "Order of Gauss quadratures along phi for IE",  cpt%Ng_IE_phi)
 
-        CALL FSON_GET(cpt_ptr,"T1", T1)
-        CALL FSON_GET(cpt_ptr,"T2", T2)
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr,"Ngauss_IE_theta",&
+            "Order of Gauss quadratures along theta for IE", cpt%Ng_IE_theta)
+
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr,"Ngauss_RC_phi",&
+            "Order of Gauss quadratures along phi for RC",cpt%Ng_RC_phi)
+
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr,"Ngauss_RC_theta",&
+            "Order of Gauss quadratures along phi for RC",cpt%Ng_RC_theta)
+
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "Step pow", &
+            "Step power parameter for intervals",cpt%STEP_POW)
+
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "Q accuracy",&
+           "Q accuracy parameter for adaptive quadratures", cpt%Q_THRESHOLD)
+
+        CALL SET_IF_DEFINED(cpt_ptr, "Use optimal conductivity", cpt%use_opt_cond)
+        CALL SET_IF_DEFINED(cpt_ptr, "Use only lateral components", cpt%use_only_lat)
+
+        T1=SMALL_SN_THRESHOLD_SINGULARITY_DEFAULT
+        T2=SMALL_SN_THRESHOLD_SMOOTH_DEFAULT
+
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "T1","Threshold for switching from radial integration methods for IE", T1)
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "T2","Threshold for switching from radial integration methods for RC", T2)
 
         CALL SET_SN_THRESHOLD(T1, T2)
-        HL=6.0_DP
-        CALL SET_IF_DEFINED(cpt_ptr, "High lattitudes", HL)
+        HL=HIGH_LATTITUDES_THRESHOLD_DEFAULT
+
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "High lattitudes", "Threshold for high lattitidues correction", HL)
         CALL SET_HIGH_LATTITUDES(HL)
     ENDFUNCTION
 
@@ -812,4 +906,132 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
+    SUBROUTINE STOP_IF_NOT_POSITIVE_INT(val_name, val)
+        CHARACTER(len=*), INTENT(IN) :: val_name
+        INTEGER, INTENT(IN) :: val
+        IF (val <=0 ) THEN
+            CALL LOGGER_ERROR("The "//val_name//" MUST be POSITIVE!")
+            CALL PRINTF_ERR(val_name//": ", val)
+            CALL FINALIZE_GEMMIE()
+            STOP 19
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE STOP_IF_NOT_POSITIVE_REAL(val_name, val)
+        CHARACTER(len=*), INTENT(IN) :: val_name
+        REAL(DP), INTENT(IN) :: val
+
+        IF (val <=R_ZERO ) THEN
+            CALL LOGGER_ERROR("The "//val_name//" MUST be POSITIVE!")
+            CALL PRINTF_ERR(val_name//": ", val)
+            CALL FINALIZE_GEMMIE()
+            STOP 19
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE STOP_IF_SMALLER_THAN_REAL(val_name, val, T)
+        CHARACTER(len=*), INTENT(IN) :: val_name
+        REAL(DP), INTENT(IN) :: val
+        REAL(DP), INTENT(IN) :: T
+        CHARACTER(len=LEN(val_name)+100) :: msg
+        WRITE(msg, *) "The "//trim(val_name)//" MUST be not smaller than", T
+        msg=ADJUSTL(msg)
+        IF (val < T ) THEN
+            CALL LOGGER_ERROR(trim(msg))
+            CALL PRINTF_ERR(val_name//": ", val)
+            CALL PRINTF_ERR("Threshold: ", T)
+            CALL FINALIZE_GEMMIE()
+            STOP 19
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_INT(p_data, field_name, text_name, val)
+        TYPE(FSON_VALUE), POINTER :: p_data
+        CHARACTER(len=*), INTENT(IN) :: field_name
+        CHARACTER(len=*), INTENT(IN) :: text_name
+        INTEGER, INTENT(INOUT) :: val
+        CALL FSON_GET(p_data, field_name, val)
+        CALL STOP_IF_NOT_POSITIVE(text_name, val)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_REAL(p_data, field_name, text_name, val, T)
+        TYPE(FSON_VALUE), POINTER :: p_data
+        CHARACTER(len=*), INTENT(IN) :: field_name
+        CHARACTER(len=*), INTENT(IN) :: text_name
+        REAL(DP), INTENT(INOUT) :: val
+        REAL(DP), INTENT(IN), OPTIONAL :: T
+        CALL FSON_GET(p_data, field_name, val)
+        IF (PRESENT(T)) THEN
+            CALL STOP_IF_SMALLER_THAN_REAL(text_name, val, T)
+        ELSE
+            CALL STOP_IF_NOT_POSITIVE(text_name, val)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_REAL_ARRAY(p_data, field_name, text_name, val, T)
+        TYPE(FSON_VALUE), POINTER :: p_data
+        CHARACTER(len=*), INTENT(IN) :: field_name
+        CHARACTER(len=*), INTENT(IN) :: text_name
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: val(:)
+        REAL(DP), INTENT(IN), OPTIONAL :: T
+        INTEGER :: I
+        CALL FSON_GET(p_data, field_name, val)
+        IF (PRESENT(T)) THEN
+            DO I=1, SIZE(val)
+                CALL STOP_IF_SMALLER_THAN_REAL(text_name, val(I), T)
+            ENDDO
+        ELSE
+            DO I=1, SIZE(val)
+                CALL STOP_IF_NOT_POSITIVE(text_name, val(I))
+            ENDDO
+        ENDIF
+        
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_OR_STOP_IF_NOT_POSITIVE_INT(p_data, field_name, text_name, val)
+        TYPE(FSON_VALUE), POINTER :: p_data
+        CHARACTER(len=*), INTENT(IN) :: field_name
+        CHARACTER(len=*), INTENT(IN) :: text_name
+        INTEGER, INTENT(INOUT) :: val
+        CALL SET_IF_DEFINED(p_data, field_name, val)
+        CALL STOP_IF_NOT_POSITIVE(text_name, val)
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_OR_STOP_IF_NOT_POSITIVE_REAL(p_data, field_name, text_name, val)
+        TYPE(FSON_VALUE), POINTER :: p_data
+        CHARACTER(len=*), INTENT(IN) :: field_name
+        CHARACTER(len=*), INTENT(IN) :: text_name
+        REAL(DP), INTENT(INOUT) :: val
+        CALL SET_IF_DEFINED(p_data, field_name, val)
+        CALL STOP_IF_NOT_POSITIVE(text_name, val)
+    ENDSUBROUTINE
+
+    SUBROUTINE STOP_IF_LARGE_RADIUS(r_name, r_val, r_m)
+        CHARACTER(len=*), INTENT(IN) :: r_name
+        REAL(DP), INTENT(IN) :: r_val, r_m
+
+        IF (r_val > r_m ) THEN
+            CALL LOGGER_ERROR(r_name//" MUST be not larger than Model Radius!")
+            CALL PRINTF_ERR(r_name//": ", r_val)
+            CALL PRINTF_ERR("Model Radius: ", r_m)
+            CALL FINALIZE_GEMMIE()
+            STOP 18
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        LOGICAL, INTENT(OUT) :: success
+        INTEGER :: I
+        success=.TRUE.
+        IF (.NOT. run_data%recvs%thetas_by_source) RETURN
+        DO I=1, SIZE(run_data%Sources)
+            IF (run_data%Sources(I)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
+                CALL LOGGER_ERROR("GEMMIE can not determine recievers positions by source of type "//&
+                    SOURCE_TYPES(run_data%Sources(I)%src_type))
+                success=.FALSE.
+                RETURN
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
 END MODULE

@@ -706,7 +706,7 @@ CONTAINS
             ENDIF
 
             Kt=iwm
-            Kp=C_ONE/sigma
+            Kp=-C_ONE/sigma
 
             A_CORR(RC_E_LP)%TERMS=A_CORR(RC_E_LP)%TERMS*Kp/PI4
             A_CORR(RC_E_LT)%TERMS=A_CORR(RC_E_LT)%TERMS*Kt/PI4

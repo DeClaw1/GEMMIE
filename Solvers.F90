@@ -743,7 +743,13 @@ CONTAINS
         ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR, &
                 Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc)
             SELECT CASE (src_type)
-            CASE(SHS_SOURCE) 
+            CASE(SHS_SOURCE)
+                IF (run_data%recvs%thetas_by_source) THEN
+                    CALL LOGGER_ERROR("Can't determine recievers postions by SHS input")
+                    CALL FINALIZE_GEMMIE()
+                    STOP 24
+                    RETURN
+                ENDIF
                 DO I_obs=1, SIZE(run_data%recvs%r)
                     CALL CALCULATE_NORMAL_FIELD_BY_SHS(run_data, I, I_obs, E_n, H_n)
                     CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)

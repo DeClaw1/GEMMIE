@@ -5,7 +5,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE PROCESS_JSON
     USE LOAD_INPUT_MODULE
     USE LOGGER_MODULE
-    USE MPI_UTILITIES_MODULE, ONLY: MPI_STATE_TYPE
+    USE MPI_UTILITIES_MODULE
     USE CTL_TYPES_MODULE
     USE INFORMATION_MODULE
     IMPLICIT NONE
@@ -22,6 +22,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
     INTEGER :: IERROR
     CHARACTER(len=2048) :: ERR_MSG
+    CHARACTER(len=*), PARAMETER :: VAL_NAME="Validator for "
 
     N=COMMAND_ARGUMENT_COUNT()
     IF (N==0) THEN
@@ -45,8 +46,15 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
     CALL GET_COMMAND_ARGUMENT(1, input_file)
 
-    CALL INITTIMER()
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, fname=PROG_NAME//"_"//trim(input_file))
+    CALL INITIALIZE_MPI(mpi%me)
+    CALL INITTIMER
+    CALL INIT_MPI_STATE(mpi)
+    
+#ifdef USE_MPI 
+    CALL INITILIZE_LOGGER(VAL_NAME//GEMMIE_STARTED_MSG, use_log, me, fname="Validator_for_"//PROG_NAME//"_"//trim(input_file))
+#else 
+    CALL INITILIZE_LOGGER(VAL_NAME//GEMMIE_STARTED_MSG, use_log,fname="Validator_for_"//PROG_NAME//"_"//trim(input_file))
+#endif
 
     CALL LOGGER("GEMMIE VERSION:"//GEMMIE_VERSION)
 
@@ -64,7 +72,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
         IF ( .NOT. success ) THEN
             CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
-            CALL FINALIZE_LOGGER()
+            CALL FINALIZE_GEMMIE()
             STOP 1
         ENDIF
         CALL SHOW_GENERAL_INFO(run_data)
@@ -96,7 +104,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
                 IF (IERROR/=0) THEN
                     CALL LOGGER_ERROR("During loading currents")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_LOGGER()
+                    CALL FINALIZE_GEMMIE()
                     STOP 1
                 ENDIF
                 IF (ALLOCATED(J_ext))  DEALLOCATE(J_ext)
@@ -104,4 +112,5 @@ PROGRAM VALIDATE_GEMMIE_INPUT
             CALL LOGGER("=============================================")
         ENDDO SOURCES
     ENDDO
+    CALL FINALIZE_GEMMIE()
 ENDPROGRAM
