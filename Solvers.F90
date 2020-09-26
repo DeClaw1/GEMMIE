@@ -127,7 +127,7 @@ CONTAINS
         ENDIF
 
 
-        ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR,&
+        ASSOCIATE(src_type=>run_data%Sources(I)%src_type ,&
                 Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc, &
                 A2A_OP=>OP_cache(J_op)%A2A_OP)
 
@@ -173,7 +173,7 @@ CONTAINS
         CALL SET_FREQUENCY(run_data%Sources(I)%freq,&
             bkg)
 
-        ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR,&
+        ASSOCIATE(src_type=>run_data%Sources(I)%src_type ,&
                 Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc)
 
             ALLOCATE (E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
@@ -186,7 +186,7 @@ CONTAINS
                 CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
 
             CASE (RHS_SOURCE)
-                CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, E_bkg, IERROR, ERR_MSG)
+                CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, E_bkg, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
                     CALL LOGGER_ERROR("During loading RHS")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
@@ -199,7 +199,8 @@ CONTAINS
                 IF (.NOT. ALLOCATED(J_ext)) THEN
                     ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                         &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source,&
+                            mpi, J_ext, IERROR, ERR_MSG)
                 ENDIF
                 IF (IERROR/=0) THEN
                     CALL LOGGER_ERROR("During loading currents")
@@ -735,7 +736,7 @@ CONTAINS
 
         CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
 
-        ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR, &
+        ASSOCIATE(src_type=>run_data%Sources(I)%src_type , &
                 Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc)
             SELECT CASE (src_type)
             CASE(SHS_SOURCE)
@@ -756,7 +757,7 @@ CONTAINS
                 IF (.NOT. ALLOCATED(J_ext)) THEN
                     ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                         &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, J_ext, IERROR, ERR_MSG)
                     IF (IERROR/=0) THEN
                         CALL LOGGER_ERROR("During loading currents")
                         CALL LOGGER_ERROR(TRIM(ERR_MSG))

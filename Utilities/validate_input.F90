@@ -83,7 +83,6 @@ PROGRAM VALIDATE_GEMMIE_INPUT
             CALL SHOW_SOURCE_INFO(run_data%Sources, J)
 
             ASSOCIATE(src_type=>run_data%Sources(J)%src_type, &
-                    input_dir=>run_data%solver%INPUT_DIR, &
                     Source=>run_data%Sources(J),&
                     Nphi_loc=>run_data%Anomaly%Nphi_loc)
 
@@ -91,9 +90,9 @@ PROGRAM VALIDATE_GEMMIE_INPUT
                 SELECT CASE (src_type)
                 CASE(SHS_SOURCE) 
                 CASE (RHS_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, J_ext, IERROR, ERR_MSG)
                 CASE(INSIDE_ANOMALY_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, J_ext, IERROR, ERR_MSG)
                 CASE (OUTSIDE_ANOMALY_SOURCE)
                     CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
                 CASE DEFAULT
