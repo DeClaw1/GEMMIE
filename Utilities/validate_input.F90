@@ -44,23 +44,23 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     mpi%me=0
     mpi%comm_size=1
 
-    CALL GET_COMMAND_ARGUMENT(1, input_file)
 
     CALL INITIALIZE_MPI(mpi%me)
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
     
+    CALL GET_COMMAND_ARGUMENT(1, input_file)
 #ifdef USE_MPI 
-    CALL INITILIZE_LOGGER(VAL_NAME//GEMMIE_STARTED_MSG, use_log, me, fname="Validator_for_"//PROG_NAME//"_"//trim(input_file))
+    CALL INITILIZE_LOGGER(VAL_NAME//GEMMIE_STARTED_MSG, use_log, mpi%me, fname="Validator_for_"//PROG_NAME//"_"//trim(input_file))
 #else 
     CALL INITILIZE_LOGGER(VAL_NAME//GEMMIE_STARTED_MSG, use_log,fname="Validator_for_"//PROG_NAME//"_"//trim(input_file))
 #endif
 
-    CALL LOGGER("GEMMIE VERSION:"//GEMMIE_VERSION)
+    CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
 
     DO I=1, N   
-
+        IF (I==1) CALL LOGGER("############################################################ ")
         CALL GET_COMMAND_ARGUMENT(I, input_file)
         CALL LOGGER( trim(input_file)//" is used as input file")
 
@@ -77,8 +77,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
         ENDIF
         CALL SHOW_GENERAL_INFO(run_data)
 
-        CALL LOGGER("=============================================")
-
+        CALL LOGGER("============== Checking Sources =================")
         SOURCES: DO J=1, SIZE(run_data%Sources)
 
             CALL SHOW_SOURCE_INFO(run_data%Sources, J)
@@ -111,6 +110,10 @@ PROGRAM VALIDATE_GEMMIE_INPUT
             ENDASSOCIATE
             CALL LOGGER("=============================================")
         ENDDO SOURCES
+        CALL LOGGER("############################################################ ")
     ENDDO
+    CALL LOGGER("As far as this version of "//VAL_NAME//PROG_NAME//" can see the input is OK!")
+    CALL LOGGER("You can run "//PROG_NAME//" with this input")
+    CALL LOGGER("Have a nice run!")
     CALL FINALIZE_GEMMIE()
 ENDPROGRAM

@@ -95,6 +95,11 @@ CONTAINS
         run_data%work_bkg=run_data%bkg
         IF (run_data%solver%COMPUTE_EM_FIELD) &
             run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius)
+    
+        IF (ALLOCATED(run_data%recvs%phis)) THEN
+            run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
+                mpi%me, mpi%comm_size)
+        ENDIF
 
         IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
 
@@ -529,8 +534,10 @@ CONTAINS
 
         REAL(DP) :: Sphere_Radius, dR
         TYPE(FSON_VALUE), POINTER :: tmp
+        TYPE(FSON_VALUE), POINTER :: pAnomaly
+        TYPE(FSON_VALUE), POINTER :: pType
         TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
-        CHARACTER(len=:), ALLOCATABLE :: p_type
+        CHARACTER(len=:), ALLOCATABLE :: problem_type
         LOGICAL :: theta_unknown
         INTEGER :: I
         
@@ -550,33 +557,52 @@ CONTAINS
 
         recvs%r=Sphere_Radius-recvs%depths
 
+        CALL FSON_GET(input_data, "Anomaly", pAnomaly)
+        CALL FSON_GET(input_data, "Problem type", pType)
+
+        IF (ASSOCIATED(pType)) & 
+            CALL FSON_GET(input_data, "Problem type", problem_type)
+
+        CALL FSON_GET(input_data, "Recievers.Phis", tmp)
+
+        IF( ASSOCIATED(pType)) THEN
+            IF (problem_type==PROBLEM_GLOBAL_1D) THEN
+                IF (ASSOCIATED(tmp)) THEN
+                    CALL FSON_GET(input_data, "Recievers.Phis", recvs%phis)
+                    recvs%phis=DEG2RAD(recvs%phis)
+                    NULLIFY(tmp)
+                ENDIF
+
+                IF (ASSOCIATED(pAnomaly)) NULLIFY(pAnomaly)
+
+            ELSEIF (ASSOCIATED(pAnomaly)) THEN
+                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE)
+            ENDIF
+        ELSEIF (ASSOCIATED(tmp)) THEN
+            CALL LOGGER_WRN("Values from Recievers.Phis are ignored for 3D problem!")
+            CALL LOGGER_WRN("Phi coordinates of recievers are set to the anomaly cells centres")
+        ENDIF
+
+
         CALL FSON_GET(input_data, "Recievers.Thetas", tmp)
         theta_unknown=.FALSE.
         IF (ASSOCIATED(tmp)) THEN
             CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Recievers.Thetas",&
-               "Theta coordinate of reciever", recvs%thetas)
+                "Theta coordinate of reciever", recvs%thetas)
             recvs%thetas=DEG2RAD(recvs%thetas)
-        ELSE
-            CALL FSON_GET(input_data, "Anomaly", tmp)
-            IF (ASSOCIATED(tmp)) THEN
-                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE)
-                ALLOCATE(recvs%thetas(Anomaly%Ntheta))
-                recvs%thetas=GET_INTERVALS_CENTRES(Anomaly%thetas)
+        ELSEIF (ASSOCIATED(pAnomaly)) THEN
+            ALLOCATE(recvs%thetas(Anomaly%Ntheta))
+            recvs%thetas=GET_INTERVALS_CENTRES(Anomaly%thetas)
+        ELSEIF (ASSOCIATED(pType)) THEN
+            IF (problem_type==PROBLEM_GLOBAL_1D) THEN
+                CALL LOGGER_WRN("GEMMIE have to try to determine the recievers positions by source domains later")
+                CALL LOGGER_WRN("This may be correct, but are you sure in your setup?")
+                recvs%thetas_by_source=.TRUE.
             ELSE
-                CALL FSON_GET(input_data, "Problem type", tmp)
-                IF (ASSOCIATED(tmp)) THEN
-                    CALL FSON_GET(tmp, "", p_type)
-                    IF (p_type==PROBLEM_GLOBAL_1D) THEN
-                        CALL LOGGER("GEMMIE have to try to determine the recievers positions by source domains later")
-                        CALL LOGGER("This may be correct, but are you sure in your setup?")
-                        recvs%thetas_by_source=.TRUE.
-                    ELSE
-                        theta_unknown=.TRUE.
-                    ENDIF
-                ELSE
-                    theta_unknown=.TRUE.
-                ENDIF
+                theta_unknown=.TRUE.
             ENDIF
+        ELSE
+            theta_unknown=.TRUE.
         ENDIF
 
         IF (theta_unknown) THEN
@@ -847,6 +873,11 @@ CONTAINS
         fname=GET_SOURCE_FILE_NAME(input_dir, Source)
         CALL PARSE_JSON(fname, mpi, source_data)
         Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE)
+
+        Source%Currents_Data%Source_Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(&
+            Source%Currents_Data%Source_Domain%Nphi,&
+            mpi%me, mpi%comm_size)
+
         CALL FSON_GET(source_data, "Source Domain.Data", fname2)
         IF (ALLOCATED(Source%Currents_Data%path)) DEALLOCATE(Source%Currents_Data%path)
         Source%Currents_Data%path=GET_SOURCE_FILE_NAME(input_dir, fname2)
@@ -1023,15 +1054,41 @@ CONTAINS
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         LOGICAL, INTENT(OUT) :: success
         INTEGER :: I
+
         success=.TRUE.
-        IF (.NOT. run_data%recvs%thetas_by_source) RETURN
+        IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) RETURN
+
         DO I=1, SIZE(run_data%Sources)
-            IF (run_data%Sources(I)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
-                CALL LOGGER_ERROR("GEMMIE can not determine recievers positions by source of type "//&
-                    SOURCE_TYPES(run_data%Sources(I)%src_type))
+            IF (run_data%Sources(I)%src_type==RHS_SOURCE) THEN
+                CALL LOGGER_ERROR("Source of type "//RHS_SOURCE_NAME//" can be used only for 3D problem")
                 success=.FALSE.
                 RETURN
+            ELSEIF (run_data%Sources(I)%src_type==INSIDE_ANOMALY_SOURCE) THEN
+                CALL LOGGER_ERROR("Source of type "//INSIDE_ANOMALY_SOURCE_NAME//&
+                    " can be used only for 3D problem")
+                success=.FALSE.
+                RETURN
+            ELSEIF(run_data%Sources(I)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
+                IF (.NOT. ALLOCATED(run_data%recvs%phis)) THEN
+                    CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Phi by source of type "//&
+                        SOURCE_TYPES(run_data%Sources(I)%src_type))
+                    success=.FALSE.
+                    RETURN
+                ENDIF
+                IF (run_data%recvs%thetas_by_source) THEN
+                    CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Theta by source of type "//&
+                        SOURCE_TYPES(run_data%Sources(I)%src_type))
+                    success=.FALSE.
+                    RETURN
+                ENDIF
+            ELSE
+                IF ( ALLOCATED(run_data%recvs%phis)) THEN
+                    CALL LOGGER_WRN("Values from Recievers.Phis are ignored for the source "//&
+                        SOURCE_TYPES(run_data%Sources(I)%src_type))
+                    CALL LOGGER_WRN("Phi coordinates of recievers are set to the source cells centres")
+                ENDIF
             ENDIF
         ENDDO
+
     ENDSUBROUTINE
 END MODULE

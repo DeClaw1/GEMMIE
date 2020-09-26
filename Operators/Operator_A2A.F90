@@ -161,14 +161,14 @@ CONTAINS
             CALL DEALLOCATE_SERIES(A2A_OP)
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
-            CALL PRINTF_LOG("Q:",IE_OP%Q_THRESHOLD)
+            
             CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
+            CALL SET_FIRST_Q_NNODES(IE_OP)
 
             CALL FINALIZE_DISTRIBUTED_MAPPER_A2A(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES,&
                 IE_OP%GR_TABLE%TABLE, IE_OP%mpi)
 
 
-            IE_OP%GR_TABLE%Q_NNodes(1)=MAX(A2A_OP%IE_OP%Ng_theta, A2A_OP%IE_OP%Ng_phi)
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
 
@@ -280,7 +280,7 @@ CONTAINS
         INTEGER ::   chunk_start, chunk_end
         INTEGER ::  I_kind
         TYPE (LATERAL_INTEGRATION_UTILITIES_CONTAINER) :: INT_UTILS
-        INTEGER :: Ng_max_theta, Ng_max_phi, Ng_t, Ng_p
+        INTEGER :: Ng_t, Ng_p
 
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(A2A_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req
@@ -296,11 +296,10 @@ CONTAINS
                 coords=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
                 
 
-            Ng_max_theta= MAX(A2A_OP%IE_OP%Ng_theta, MAXVAL(GR_TABLE%Q_NNodes))
-            Ng_max_phi= MAX(A2A_OP%IE_OP%Ng_phi, MAXVAL(GR_TABLE%Q_NNodes))
 
             INT_UTILS%INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
-                GRID%Nphi, GRID%thetas, Ng_max_phi, Ng_max_theta, .TRUE.)
+                GRID%Nphi, GRID%thetas,&
+                GR_TABLE%Q_NNodes(1), GR_TABLE%Q_NNodes(1), .TRUE.)
 
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
                 ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
@@ -331,13 +330,8 @@ CONTAINS
             chunk_start=1
 
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
-                IF (I_kind==1) THEN
-                    Ng_p=A2A_OP%IE_OP%Ng_phi
-                    Ng_t=Ng_max_theta
-                ELSE
-                    Ng_t=GR_TABLE%Q_NNodes(I_kind)
-                    Ng_p=GR_TABLE%Q_NNodes(I_kind)
-                ENDIF
+                Ng_t=GR_TABLE%Q_NNodes(I_kind)
+                Ng_p=GR_TABLE%Q_NNodes(I_kind)
 
                 CALL CALCULATE_PHI_WEIGHTS_NODES(GRID%dphi, GRID%Nphi, &
                     Ng_p, I_kind==1, INT_UTILS%INT_GRID_LAT%WN_phi) 

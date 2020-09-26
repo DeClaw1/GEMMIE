@@ -246,7 +246,6 @@ CONTAINS
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
             I_r=L_obs
-            PRINT*, "SS", I_rad_op, L_obs
             IF (I_rad_op <= L_obs) THEN
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)

@@ -102,6 +102,8 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP), ALLOCATABLE :: r (:)
         REAL(DP), ALLOCATABLE :: depths (:)
         REAL(DP), ALLOCATABLE :: thetas (:)
+        REAL(DP), ALLOCATABLE :: phis (:)
+        INTEGER :: Nphi_loc(2)
         LOGICAL :: thetas_by_source=.FALSE.
     ENDTYPE
 

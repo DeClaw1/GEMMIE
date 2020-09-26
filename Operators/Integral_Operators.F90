@@ -141,7 +141,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     PUBLIC :: GATHER_SERIES
     PUBLIC :: DEALLOCATE_SERIES, DEALLOCATE_SCALARS
 
-    PUBLIC :: SHOW_MAPPER_COUNTERS
+    PUBLIC :: SET_FIRST_Q_NNODES, SHOW_MAPPER_COUNTERS
     PUBLIC :: DEALLOCATE_FFT_BUFFERS
 
     PUBLIC :: ZERIFY_SCALAR
@@ -286,6 +286,24 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE SET_FIRST_Q_NNODES(IE_OP)
+        TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
+        INTEGER :: Ng, Ng_max
+        Ng=MIN(IE_OP%Ng_theta, IE_OP%Ng_phi)
+        Ng_max=MAXVAL(IE_OP%GR_TABLE%Q_NNodes(2:))
+        IE_OP%GR_TABLE%Q_NNodes(1)=&
+            MAX(IE_OP%Ng_theta, IE_OP%Ng_phi)
+
+        IF (Ng_max>Ng) THEN
+            CALL LOGGER("GEMMIE assumed that you set up too small value for gauss nodes number")
+            CALL PRINTF_LOG("Gauss node number for close distances:", Ng)
+            CALL PRINTF_LOG("Maximal gauss node number for far distances:", Ng_max)
+            CALL LOGGER("GEMMIE _increase_ number of gauss nodes at short distances!!!")
+            IF (MODULO(Ng_max,2)==1) Ng_max=Ng_max+1
+            IE_OP%GR_TABLE%Q_NNodes(1)=Ng_max
+        ENDIF
+    ENDSUBROUTINE
+
     SUBROUTINE SHOW_MAPPER_COUNTERS(IE_OP)
         USE MODIFIED_FUNCTIONS_MODULE
         TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
@@ -314,6 +332,7 @@ CONTAINS
         TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: OP
         CALL BARRIER(OP%mpi)
     ENDSUBROUTINE
+
     SUBROUTINE D2D_MATCH_BARRIER(OP)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: OP
         CALL BARRIER(OP%IE_OP)

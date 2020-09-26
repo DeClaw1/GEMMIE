@@ -21,6 +21,7 @@ MODULE SOLVERS
     USE CHECK_MEMORY
     USE INFORMATION_MODULE
     USE Distributed_IO_Module
+    USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD, RAD2DEG
     IMPLICIT NONE
     PRIVATE
 
@@ -78,7 +79,7 @@ CONTAINS
         N_op=1
         IF (store_ops) N_op=Ns
         IF (.NOT. ALLOCATED (OP_cache)) ALLOCATE(OP_cache(N_op))
-        
+
         SOURCES: DO I=1, Ns
             IF (PRESENT(I_source)) THEN
                 IF (I<I_source) CYCLE
@@ -114,7 +115,7 @@ CONTAINS
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
 
         CALL PREPARE_E_BKG(run_data, I, mpi,  fields, J_ext, OP_cache, store_ops, E_bkg)
-        
+
         J_op=1
         IF (store_ops) J_op=I
 
@@ -124,7 +125,7 @@ CONTAINS
             ALLOCATE(OP_cache(J_op)%A2A_OP)
             Process_OP=CREATE_CACHED_OPERATOR
         ENDIF
-        
+
 
         ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR,&
                 Source=>run_data%Sources(I), Nphi_loc=>run_data%Anomaly%Nphi_loc, &
@@ -251,25 +252,25 @@ CONTAINS
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
 
 
-            CALL LOGGER("Calculate  A2A")
+        CALL LOGGER("Calculate  A2A")
 
-            CALL PREPARE_OPERATOR(run_data, mpi, A2A_OP)
+        CALL PREPARE_OPERATOR(run_data, mpi, A2A_OP)
 
-            CALL CALCULATE_A2A(run_data, I, A2A_OP)
+        CALL CALCULATE_A2A(run_data, I, A2A_OP)
 
-            IF (run_data%Sources(I)%dump_tensors .AND. .NOT. run_data%Sources(I)%load_a2a_tensors ) &        
-                CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP, "N", run_data%solver%OUTPUT_DIR)
+        IF (run_data%Sources(I)%dump_tensors .AND. .NOT. run_data%Sources(I)%load_a2a_tensors ) &        
+            CALL DUMP_WHOLE_A2A_TENSOR(A2A_OP, "N", run_data%solver%OUTPUT_DIR)
 
-            IF ( run_data%Sources(I)%tensors_before_fft) THEN
-                CALL CALC_FFT_OF_TENSOR(A2A_OP)
-                CALL CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
-            ELSE
-                A2A_OP%IE_OP%FFT_IS_DONE=.TRUE.
-            ENDIF
+        IF ( run_data%Sources(I)%tensors_before_fft) THEN
+            CALL CALC_FFT_OF_TENSOR(A2A_OP)
+            CALL CHECK_MEM("FFT FOR A2A HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+        ELSE
+            A2A_OP%IE_OP%FFT_IS_DONE=.TRUE.
+        ENDIF
 
-            CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+        CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
 
-            
+
     ENDSUBROUTINE
 
     SUBROUTINE STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
@@ -355,7 +356,7 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    
+
     SUBROUTINE CALCULATE_NORMAL_EM_BY_VOLUMETRIC_J_ext(run_data, I, A_or_S, J_ext, mpi, fields,&
             OP_cache, store_ops)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -368,7 +369,7 @@ CONTAINS
         LOGICAL, INTENT(IN) :: store_ops
 
         TYPE(FIELDS_CONTAINER), ALLOCATABLE :: fields2(:)
-        
+
         ALLOCATE(fields2(SIZE(run_data%Sources)))
 
 
@@ -388,7 +389,7 @@ CONTAINS
 
             CALL DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields(I))
         ELSE
-            
+
             fields2(I)%E_n=fields2(I)%E_a
             fields2(I)%H_n=fields2(I)%H_a
             CALL DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields2(I))
@@ -409,52 +410,50 @@ CONTAINS
         TYPE (OPERATOR_D2O)       :: D2O_OP
         COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:), H_a(:,:,:)
         INTEGER :: I_obs_r,  J_theta(2), N_loc_max
+        INTEGER :: N_theta_obs
+        CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS(run_data, I, fields, E_a, H_a)
 
-        ASSOCIATE( N_theta_obs=>SIZE(run_data%recvs%thetas))
+        DO I_obs_r=1, SIZE(run_data%recvs%r)
 
-            CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS(run_data, I, fields, E_a, H_a)
-            
-            DO I_obs_r=1, SIZE(run_data%recvs%r)
+            CALL PRINTF_LOG("Start A2O for observations at  depth:", run_data%recvs%depths(I_obs_r))
 
-                CALL PRINTF_LOG("Start A2O for observations at  depth:", run_data%recvs%depths(I_obs_r))
+            CALL PREPARE_OPERATOR(run_data, I, A_or_S, I_obs_r,  mpi, .FALSE., D2O_OP)
+            N_loc_max=D2O_OP%Ntheta_obs_max
+            N_theta_obs=SIZE(D2O_OP%theta_obs)
 
-                CALL PREPARE_OPERATOR(run_data, I, A_or_S, I_obs_r,  mpi, .FALSE., D2O_OP)
-                N_loc_max=D2O_OP%Ntheta_obs_max
+            CALL LOGGER("CALCULATE SCALARS FOR S2O")
 
-                CALL LOGGER("CALCULATE SCALARS FOR S2O")
+            CALL CALCULATE_SCALARS_S2O(run_data, I, D2O_OP)
 
-                CALL CALCULATE_SCALARS_S2O(run_data, I, D2O_OP)
+            J_theta(1)=1
+            J_theta(2)=N_loc_max
 
-                J_theta(1)=1
-                J_theta(2)=N_loc_max
+            IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) &
+                CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
 
-                IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) &
-                    CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
+            DO WHILE(J_theta(1)<N_theta_obs)
 
-                DO WHILE(J_theta(1)<N_theta_obs)
+                CALL PRINTF_LOG("CALCULATE A2O FOR THETAS BETWEEN: ", &
+                    RAD2DEG(D2O_OP%theta_obs(J_theta)))
+                CALL CALCULATE_S2O_PART(run_data, I, D2O_OP, J_theta)
 
-                    CALL PRINTF_LOG("CALCULATE A2O FOR THETAS IN:", run_data%recvs%thetas(J_theta))
+                IF (run_data%Sources(I)%dump_tensors) &        
+                    CALL DUMP_WHOLE_S2O_TENSOR(D2O_OP, "", run_data%solver%OUTPUT_DIR)
 
-                    CALL CALCULATE_S2O_PART(run_data, I, D2O_OP, J_theta)
+                CALL CALC_FFT_OF_TENSOR(D2O_OP)
 
-                    IF (run_data%Sources(I)%dump_tensors) &        
-                        CALL DUMP_WHOLE_S2O_TENSOR(D2O_OP, "", run_data%solver%OUTPUT_DIR)
+                CALL CHECK_MEM("D2O TENSOR PART HAS BEEN DONE", D2O_OP%IE_OP%MPI)
 
-                    CALL CALC_FFT_OF_TENSOR(D2O_OP)
+                IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
 
-                    CALL CHECK_MEM("D2O TENSOR PART HAS BEEN DONE", D2O_OP%IE_OP%MPI)
-                    
-                    IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
+                CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)
 
-                    CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)
-
-                    J_theta(1)=J_theta(2)+1
-                    J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
-                ENDDO
-                CALL STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_a, H_a, fields, Apply_to_EJ)
-
+                J_theta(1)=J_theta(2)+1
+                J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
             ENDDO
-        ENDASSOCIATE
+            CALL STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_a, H_a, fields, Apply_to_EJ)
+
+        ENDDO
         CALL DEALLOCATE_FFT_BUFFERS(D2O_OP)
     ENDSUBROUTINE
 
@@ -580,27 +579,25 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
         COMPLEX(DP), ALLOCATABLE, INTENT(OUT) :: E_a(:,:,:), H_a(:,:,:)
+        INTEGER :: N_theta_obs, Nphi_loc(2)
 
-        ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
+        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
 
-            ALLOCATE( E_a(1:N_theta_obs, 1:3,   run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-            ALLOCATE( H_a(1:N_theta_obs,  1:3,  run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
+        ALLOCATE( E_a(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2) ))
+        ALLOCATE( H_a(1:N_theta_obs,  1:3,  Nphi_loc(1): Nphi_loc(2) ))
 
-            IF (ALLOCATED(fields)) THEN
+        IF (ALLOCATED(fields)) THEN
 
-                IF (ALLOCATED(fields(I)%E_a)) DEALLOCATE(fields(I)%E_a)
-                IF (ALLOCATED(fields(I)%H_a)) DEALLOCATE(fields(I)%H_a)
+            IF (ALLOCATED(fields(I)%E_a)) DEALLOCATE(fields(I)%E_a)
+            IF (ALLOCATED(fields(I)%H_a)) DEALLOCATE(fields(I)%H_a)
 
-                ALLOCATE (fields(I)%E_a(E_THETA:E_R, N_theta_obs, &
-                    SIZE(run_data%recvs%r),&
-                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            ALLOCATE (fields(I)%E_a(E_THETA:E_R, N_theta_obs, &
+                SIZE(run_data%recvs%r), Nphi_loc(1): Nphi_loc(2)))
 
-                ALLOCATE (fields(I)%H_a(H_THETA:H_R, N_theta_obs, &
-                    SIZE(run_data%recvs%r),&
-                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            ALLOCATE (fields(I)%H_a(H_THETA:H_R, N_theta_obs, &
+                SIZE(run_data%recvs%r), Nphi_loc(1): Nphi_loc(2)))
 
-            ENDIF
-        ENDASSOCIATE
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_a, H_a, fields, Apply_to_EJ)
@@ -616,45 +613,43 @@ CONTAINS
         CHARACTER(len=LEN(prefix_E_a)+5) :: str
 
         INTEGER :: IERROR
+        INTEGER :: E_SHAPE(3)
         CHARACTER(len=2048) :: ERR_MSG
 
+        E_SHAPE=SHAPE(E_a)
 
-        ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
+        ALLOCATE( E_a_tmp(E_SHAPE(2), E_SHAPE(1), E_SHAPE(3)))
+        ALLOCATE( H_a_tmp(E_SHAPE(2), E_SHAPE(1), E_SHAPE(3)))
 
+        E_a_tmp=RESHAPE(E_a, SHAPE(E_a_tmp), ORDER=[2,1,3])
+        H_a_tmp=RESHAPE(H_a, SHAPE(H_a_tmp), ORDER=[2,1,3])
 
-            ALLOCATE( E_a_tmp(1:3, 1:N_theta_obs,run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-            ALLOCATE( H_a_tmp(1:3, 1:N_theta_obs, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-            
-            E_a_tmp=RESHAPE(E_a, SHAPE(E_a_tmp), ORDER=[2,1,3])
-            H_a_tmp=RESHAPE(H_a, SHAPE(H_a_tmp), ORDER=[2,1,3])
+        IF (run_data%solver%SAVE_EM_FIELDS .AND. Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
 
-            IF (run_data%solver%SAVE_EM_FIELDS .AND. Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
-
-                str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
-                CALL DUMP_ARRAY(E_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
-                IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving E_a")
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 1
-                ENDIF
-                str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
-                CALL DUMP_ARRAY(H_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
-                IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving H_a")
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 1
-                ENDIF
-
+            str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
+            CALL DUMP_ARRAY(E_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During saving E_a")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
             ENDIF
-                
-            IF (ALLOCATED(fields)) THEN
-                fields(I)%E_a(:, :, I_obs_r, :)=E_a_tmp
-                fields(I)%H_a(:, :, I_obs_r, :)=H_a_tmp
+            str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
+            CALL DUMP_ARRAY(H_a_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During saving H_a")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
             ENDIF
 
-        ENDASSOCIATE
+        ENDIF
+
+        IF (ALLOCATED(fields)) THEN
+            fields(I)%E_a(:, :, I_obs_r, :)=E_a_tmp
+            fields(I)%H_a(:, :, I_obs_r, :)=H_a_tmp
+        ENDIF
+
     ENDSUBROUTINE
 
     SUBROUTINE DUMP_NORMAL_FIELDS_FROM_CONTAINER(run_data, I, mpi, fields)
@@ -737,7 +732,7 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         IF (run_data%Sources(I)%src_type==RHS_SOURCE) RETURN
-        
+
         CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
 
         ASSOCIATE(src_type=>run_data%Sources(I)%src_type, input_dir=>run_data%solver%INPUT_DIR, &
@@ -795,31 +790,58 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta, N_phi)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        INTEGER, INTENT(OUT) :: N_theta, N_phi(2)
+
+        IF (run_data%recvs%thetas_by_source) THEN
+            N_theta=run_data%Sources(I)%Currents_Data%Source_Domain%Ntheta
+            N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc
+        ELSE
+            N_theta=SIZE(run_data%recvs%thetas)
+            IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
+                N_phi=run_data%Anomaly%Nphi_loc
+            ELSEIF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
+                N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc
+            ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN
+                N_phi=run_data%recvs%Nphi_loc
+            ELSE
+                CALL LOGGER_ERROR("There are no way to determine phi coordinate of recievers")
+                CALL FINALIZE_GEMMIE()
+                STOP 39
+            ENDIF
+        ENDIF
+
+    ENDSUBROUTINE
+
+
     SUBROUTINE ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        COMPLEX(DP), ALLOCATABLE, INTENT(OUT) ::E_n(:,:,:), H_n(:,:,:)
-        
-        ALLOCATE (E_n(SIZE(run_data%recvs%thetas), E_THETA:E_R, &
-            run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+        COMPLEX(DP), ALLOCATABLE, INTENT(OUT) :: E_n(:,:,:), H_n(:,:,:)
+        INTEGER :: N_theta_obs, Nphi_loc(2)
 
-        ALLOCATE (H_n(SIZE(run_data%recvs%thetas), H_THETA:H_R, &
-            run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
+
+        ALLOCATE (E_n(N_theta_obs, E_THETA: E_R,  Nphi_loc(1): Nphi_loc(2)))
+        ALLOCATE (H_n(N_theta_obs, H_THETA: H_R,  Nphi_loc(1): Nphi_loc(2)))
+
 
         IF (ALLOCATED(fields)) THEN
 
             IF (ALLOCATED(fields(I)%E_n)) DEALLOCATE(fields(I)%E_n)
             IF (ALLOCATED(fields(I)%H_n)) DEALLOCATE(fields(I)%H_n)
 
-            ALLOCATE (fields(I)%E_n(E_THETA:E_R, SIZE(run_data%recvs%thetas),&
+            ALLOCATE (fields(I)%E_n(E_THETA:E_R, N_theta_obs,&
                 SIZE(run_data%recvs%r),&
-                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+                Nphi_loc(1): Nphi_loc(2)))
 
-            ALLOCATE (fields(I)%H_n(H_THETA:H_R, SIZE(run_data%recvs%thetas),&
+            ALLOCATE (fields(I)%H_n(H_THETA:H_R, N_theta_obs,&
                 SIZE(run_data%recvs%r),&
-                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-                
+                Nphi_loc(1): Nphi_loc(2)))
+
         ENDIF
 
     ENDSUBROUTINE
@@ -832,22 +854,35 @@ CONTAINS
         COMPLEX(DP),  INTENT(OUT) :: E_n(:,:,:), H_n(:,:,:)
 
 
-        REAL(DP) :: phi_s(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2))
+        REAL(DP), ALLOCATABLE :: phi_s(:)
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: domain
 
-        INTEGER:: I_phi, L_obs
+        INTEGER:: I_phi, L_obs, Nphi_loc(2)
         REAL(DP) :: r_obs
 
-        DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
-            phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi
-        ENDDO
+        IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
+            ALLOCATE(phi_s(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
+                phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi
+            ENDDO
+        ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN
+            Nphi_loc=run_data%recvs%Nphi_loc
+            ALLOCATE(phi_s(Nphi_loc(1):Nphi_loc(2)))
+            phi_s=run_data%recvs%phis(Nphi_loc(1):Nphi_loc(2))
+        ELSE
+            CALL LOGGER_ERROR("There are no way to determine phi coordinate of recievers")
+            CALL FINALIZE_GEMMIE()
+            STOP 39
+        ENDIF
 
         r_obs=run_data%recvs%r(I_obs)
-        CALL ADD_LAYER_TO_DOMAIN(r_obs, &
-            run_data%anomaly, run_data%work_bkg, domain, bkg)
+        CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%anomaly, run_data%work_bkg, domain, bkg)
+
         L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
+
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+
         CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
             run_data%recvs%thetas, phi_s, E_n, H_n)
 
@@ -864,44 +899,42 @@ CONTAINS
 
         CHARACTER(len=LEN(prefix_E_a)+5) :: str
         INTEGER :: IERROR
+        INTEGER :: E_SHAPE(3)
         CHARACTER(len=2048) :: ERR_MSG
 
+        E_SHAPE=SHAPE(E_n)
 
-        ASSOCIATE(N_theta_obs=>SIZE(run_data%recvs%thetas))
+        ALLOCATE( E_n_tmp(E_SHAPE(2), E_SHAPE(1), E_SHAPE(3))) 
+        ALLOCATE( H_n_tmp(E_SHAPE(2), E_SHAPE(1), E_SHAPE(3)))
 
-            ALLOCATE( E_n_tmp(1:3, 1:N_theta_obs,run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-            ALLOCATE( H_n_tmp(1:3, 1:N_theta_obs, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2) ))
-            
-            E_n_tmp=RESHAPE(E_n, SHAPE(E_n_tmp), ORDER=[2,1,3])
-            H_n_tmp=RESHAPE(H_n, SHAPE(H_n_tmp), ORDER=[2,1,3])
+        E_n_tmp=RESHAPE(E_n, SHAPE(E_n_tmp), ORDER=[2,1,3])
+        H_n_tmp=RESHAPE(H_n, SHAPE(H_n_tmp), ORDER=[2,1,3])
 
-            IF (run_data%solver%SAVE_EM_FIELDS) THEN
+        IF (run_data%solver%SAVE_EM_FIELDS) THEN
 
-                str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs_r)
-                CALL DUMP_ARRAY(E_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG ) 
-                IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving E_n field to  "//GET_FULL_OUTPUT_NAME(run_data, I, str)//":")
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 1
-                ENDIF
-                str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs_r)
-                CALL DUMP_ARRAY(H_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG ) 
-                IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving H_n field to  "//GET_FULL_OUTPUT_NAME(run_data, I, str)//":")
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 1
-                ENDIF
-
+            str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs_r)
+            CALL DUMP_ARRAY(E_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG ) 
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During saving E_n field to  "//GET_FULL_OUTPUT_NAME(run_data, I, str)//":")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
             ENDIF
-                
-            IF (ALLOCATED(fields)) THEN
-                fields(I)%E_n(:, :, I_obs_r, :)=E_n_tmp
-                fields(I)%H_n(:, :, I_obs_r, :)=H_n_tmp
+            str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs_r)
+            CALL DUMP_ARRAY(H_n_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG ) 
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During saving H_n field to  "//GET_FULL_OUTPUT_NAME(run_data, I, str)//":")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
             ENDIF
 
-        ENDASSOCIATE
+        ENDIF
+
+        IF (ALLOCATED(fields)) THEN
+            fields(I)%E_n(:, :, I_obs_r, :)=E_n_tmp
+            fields(I)%H_n(:, :, I_obs_r, :)=H_n_tmp
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data,I, E_bkg, A2A_OP, E_sol)
@@ -956,7 +989,7 @@ CONTAINS
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
         COMPLEX(DP) :: H_a_loc(S2O_OP%Ntheta_obs, 1:3, &
-             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
 
         IF( S2O_OP%IE_OP%IS_COMPUTED) THEN

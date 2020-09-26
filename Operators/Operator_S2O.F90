@@ -116,20 +116,18 @@ CONTAINS
         S2O_OP%IE_OP%TN_rr=17*S2O_OP%Nr_src
         
         
-        ASSOCIATE(thetas_obs=>run_data%recvs%thetas)
-            IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
+        IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
 
-            ALLOCATE(S2O_OP%theta_obs(SIZE(thetas_obs)))
-            S2O_OP%theta_obs=thetas_obs 
-            IF (store_op .OR. run_data%Sources(I_src)%dump_tensors) THEN
-                N_theta_chunk=SIZE(thetas_obs)
-            ELSE 
-                N_theta_chunk=S2O_OP%IE_OP%GRID_LAT%Ntheta/THETA_PART_SCALE
-                N_theta_chunk=MIN(SIZE(thetas_obs), N_theta_chunk)
-            ENDIF
-            S2O_OP%Ntheta_obs_max=N_theta_chunk
-            S2O_OP%Ntheta_obs=N_theta_chunk
-        ENDASSOCIATE
+        ALLOCATE(S2O_OP%theta_obs(S2O_OP%IE_OP%GRID_LAT%Ntheta_obs))
+        S2O_OP%theta_obs=S2O_OP%IE_OP%GRID_LAT%thetas_obs 
+        IF (store_op .OR. run_data%Sources(I_src)%dump_tensors) THEN
+            N_theta_chunk=SIZE(S2O_OP%theta_obs)
+        ELSE 
+            N_theta_chunk=S2O_OP%IE_OP%GRID_LAT%Ntheta/THETA_PART_SCALE
+            N_theta_chunk=MIN(SIZE(S2O_OP%theta_obs), N_theta_chunk)
+        ENDIF
+        S2O_OP%Ntheta_obs_max=N_theta_chunk
+        S2O_OP%Ntheta_obs=N_theta_chunk
 
         S2O_OP%Ns=S2O_OP%IE_OP%GRID_LAT%Ntheta*S2O_OP%Nr_src
 
@@ -201,9 +199,10 @@ CONTAINS
             CALL SERIES_TO_TABLE_FUNC(S2O_OP%IE_OP%SERIES, L, 1, S2O_OP%IE_OP%GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(S2O_OP)
 
-            CALL LOGGER("SCALARS WERE OBTAINED")
-            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
             CALL  CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
+
+            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
+            CALL SET_FIRST_Q_NNODES(IE_OP)
 
             
             IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
@@ -214,8 +213,6 @@ CONTAINS
 #endif
             
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
-
-            IE_OP%GR_TABLE%Q_NNodes(1)=MAX(IE_OP%Ng_theta, IE_OP%Ng_phi)
 
             CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
         ENDASSOCIATE
@@ -345,10 +342,10 @@ CONTAINS
            IF ( ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
            IF ( ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
 
-                ALLOCATE(S2O_OP%G_E(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
-                        Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
-                ALLOCATE(S2O_OP%G_H(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
-                        Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))
+           ALLOCATE(S2O_OP%G_E(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
+               Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
+           ALLOCATE(S2O_OP%G_H(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
+               Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))
 
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
             chunk_start=1

@@ -31,10 +31,12 @@ MODULE LOGGER_MODULE
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_RNG_FMT='(A, 1ES10.2E2, A, ES10.2E2 ,A)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_NUM_FMT='(A, I10)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT='(A, G12.7)'
-    CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT_SC='(A, G12.72)'
+    CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT_SC='(A, G12.7)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_COMPLEX_FMT=CALC_TIME_RNG_FMT
     CHARACTER(LEN=*),PARAMETER  :: FFT_INFO_FMT = '(A36, ES10.2E3, A3, F10.3, A3)'
     
+    CHARACTER(LEN=*),PARAMETER  :: LOG_PREFIX=''
+    CHARACTER(LEN=*),PARAMETER  :: LOG_ERR_PREFIX='ERR: '
     CHARACTER(LEN=*),PARAMETER  :: ERROR_HEADER="=========     ERROR    ==========="
     CHARACTER(LEN=*),PARAMETER  :: ERROR_TAIL=  "=================================="
 
@@ -105,7 +107,7 @@ MODULE LOGGER_MODULE
     PUBLIC :: PRINT_CALC_TIME_RANGE, PRINT_BORDER
     PUBLIC :: PRINT_CALC_RANGE
 
-    PUBLIC :: PRINTF_LOG, PRINTF_ERR
+    PUBLIC :: PRINTF_LOG, PRINTF_ERR, LOGGER_WRN
 CONTAINS
 
     SUBROUTINE LOGGER(msg)
@@ -116,6 +118,11 @@ CONTAINS
     SUBROUTINE LOGGER_ERROR(msg)
         CHARACTER(len=*), INTENT(IN) :: msg
         IF (ASSOCIATED(p_LOGGER_ERROR)) CALL p_LOGGER_ERROR(msg)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOGGER_WRN(msg)
+        CHARACTER(len=*), INTENT(IN) :: msg
+        IF (ASSOCIATED(p_LOGGER)) CALL p_LOGGER("WARNING: "//msg)
     ENDSUBROUTINE
 
     SUBROUTINE INITILIZE_LOGGER(start_msg, file_log, me,fname)
@@ -166,7 +173,7 @@ CONTAINS
             t1=GetTime()
             IF (LOGGER_ME==LOGGER_MASTER)THEN
                 WRITE (LOGGER_UNIT, '(A, F12.5, A, A)') &
-                        &"% ",t1, " s: ",TRIM(MESSAGE)
+                        &LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
                 FLUSH(LOGGER_UNIT)
             ENDIF
         END SUBROUTINE
@@ -176,13 +183,18 @@ CONTAINS
             REAL(TIME_P)::t1
             t1=GetTime()
             IF (LOGGER_ME==LOGGER_MASTER)THEN
-                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
+!                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
                         
                 WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A, F12.5, A, A)') &
-                        &"% ",t1, " s:  ",TRIM(MESSAGE)
-                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_TAIL
+                        &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
+!                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_TAIL
 
                 FLUSH(LOGGER_ERROR_UNIT)
+                IF (ALLOCATED(LOG_FILE)) THEN
+                    WRITE (UNIT=LOGGER_FILE_UNIT, FMT='(A, F12.5, A, A)') &
+                        &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
+                    FLUSH(LOGGER_FILE_UNIT)
+                ENDIF
             ENDIF
         END SUBROUTINE
 
@@ -191,7 +203,8 @@ CONTAINS
             REAL(TIME_P)::t1
             t1=GetTime()
                 IF (LOGGER_ME==LOGGER_MASTER)THEN
-                    WRITE(UNIT=LOGGER_FILE_UNIT, FMT='(F12.5, A, A)') t1, " s: ",TRIM(MESSAGE)
+                    WRITE(UNIT=LOGGER_FILE_UNIT, FMT='(A, F12.5, A, A)') &
+                        LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
                     FLUSH(LOGGER_FILE_UNIT)
                 ENDIF
         END SUBROUTINE
@@ -201,7 +214,6 @@ CONTAINS
             FLUSH(LOGGER_UNIT)
             IF (ALLOCATED(LOG_FILE)) THEN
                 CLOSE(LOGGER_FILE_UNIT)
-            !    CLOSE(LOGGER_ERROR_UNIT)
             ENDIF
         ENDSUBROUTINE
 
