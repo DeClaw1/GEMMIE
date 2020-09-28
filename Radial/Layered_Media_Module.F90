@@ -72,7 +72,7 @@ MODULE  LAYERED_MEDIA_MODULE
     PUBLIC :: CALCULATE_B_AT_LAYER
 
     PUBLIC :: GET_LAYER_VR
-    PUBLIC :: MERGE_TWO_DOMAINS
+    PUBLIC :: MERGE_TWO_DOMAINS, GET_RAD_OP_INDEXES, GET_SUB_DOMAIN_INDEXES
 
 
 
@@ -197,6 +197,24 @@ CONTAINS
             ENDIF
         ENDIF
     ENDSUBROUTINE
+
+    FUNCTION GET_RAD_OP_INDEXES(rad_op, domain) RESULT(RES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN)::rad_op
+        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::domain
+        INTEGER  :: RES(2)
+
+        RES(1) = GET_BACKGROUND_LAYER_INDEX(domain%r(0)*(R_ONE+R_ACCURACY), rad_op%Layers(:)%Spherical_Layer%r1)
+        RES(2) = GET_BACKGROUND_LAYER_INDEX(domain%r(domain%Nr)*(R_ONE-R_ACCURACY), rad_op%Layers(:)%Spherical_Layer%r1)
+    ENDFUNCTION
+
+    FUNCTION GET_SUB_DOMAIN_INDEXES(main_domain, sub_domain) RESULT(RES)
+        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::main_domain
+        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::sub_domain
+        INTEGER  :: RES(2)
+
+        RES(1) = GET_BACKGROUND_LAYER_INDEX(sub_domain%r(0)*(R_ONE+R_ACCURACY), main_domain%r)
+        RES(2) = GET_BACKGROUND_LAYER_INDEX(sub_domain%r(sub_domain%Nr)*(R_ONE-R_ACCURACY), main_domain%r)
+    ENDFUNCTION
 
     SUBROUTINE VALIDATE_FOR_INTEGRATION_DOMAIN(domain, bkg)
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG

@@ -38,7 +38,7 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
 
     PUBlIC :: TENSOR_COMPONENT_SERIES, ALLOCATE_SERIES
     PUBLIC :: GET_INTEGRATION_COEFFS_MAIN, GET_INTEGRATION_COEFFS_IE_RR_MATCH 
-    PUBLIC :: INTEGRATE_RADIAL_D2O
+    PUBLIC :: INTEGRATE_RADIAL_D2O, INTEGRATE_RADIAL_D2D
     PUBLIC :: GET_SRC_PROXIES_BND_N
     PUBLIC :: GET_INT_RECV_PROXIES_BND_N
     PUBLIC :: INTEGRATE_RADIAL_D2O_SINGLE_TERM
@@ -202,6 +202,138 @@ CONTAINS
         C=RES(:,4)
     ENDFUNCTION
 
+    SUBROUTINE INTEGRATE_RADIAL_D2D(rad_op, I_src, I_recv, J_rs,  mpi, SERIES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_recv, I_src, J_rs
+        TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_E_RR)
+        COMPLEX(DP) :: A_src(4, 3, 1 : SERIES(RC_E_LP)%Nterms)
+        COMPLEX(DP) :: A_recv(4, 3, 1 : SERIES(RC_E_LP)%Nterms)
+        INTEGER :: I, N(2), K, Nterms
+
+        IF (I_src==I_recv) THEN
+            CALL LOGGER_ERROR("UNSUPPORTED LAYERS COMBINATION FOR D2D")
+            CALL PRINTF_ERR("I_src: ", I_src)
+            CALL PRINTF_ERR("I_recv: ", I_recv)
+            CALL FINALIZE_GEMMIE()
+            STOP 56
+        ENDIF
+
+        DO I=RC_E_LP, RC_E_RR
+            SERIES(I)%S=C_ZERO
+        ENDDO
+
+        A_src=C_ZERO
+        A_recv=C_ZERO
+        Nterms=SERIES(RC_E_LP)%Nterms
+
+        CALL PREPARE_A_COEFFS(rad_op, I_src, Nterms , mpi, A_src)
+        CALL PREPARE_A_COEFFS(rad_op, I_recv, Nterms, mpi, A_recv)
+        
+
+        N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+
+        CALL INTEGRATE_RADIAL_D2D_CHUNK(rad_op, I_src, I_recv, J_rs, A_src, A_recv, N, SERIES)
+
+        DO I=RC_E_LP, RC_E_RR
+            CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
+        ENDDO
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_A_COEFFS(rad_op, I, Nterms, mpi, A)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I, Nterms
+        TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(OUT) :: A(4, 3, 1:Nterms)
+        INTEGER :: K, N(2)
+        ASSOCIATE(&
+                z=>rad_op%Layers(I)%Spherical_Layer%z2,&
+                s=>rad_op%Layers(I)%Spherical_Layer%s&
+                )
+            A=C_ZERO
+
+            K=MAX_HERMIT_N_SMOOTH(s)
+            K=MIN(K, Nterms)
+            N=GET_SUB_ARRAY_INDEXES(K, mpi)
+            A(:,:, N(1):N(2)) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
+            IF (K <Nterms) THEN
+                N=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
+                A(:,:, N(1):N(2)) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
+            ENDIF
+
+        ENDASSOCIATE
+        CALL GET_ARRAY_SUM(A, mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_RADIAL_D2D_CHUNK(rad_op, I_src, I_recv, J_sr, A_src, A_recv, N, SERIES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_src, I_recv, J_sr,  N(2)
+        COMPLEX(DP), INTENT(IN) :: A_src(:,:,:), A_recv(:,:,:)
+
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_E_RR)
+        COMPLEX(DP) :: TMP(N(1):N(2), RC_E_LP:RC_E_RR)
+        INTEGER :: I
+        REAL(DP) :: d
+        d= GET_LAYER_VR(rad_op%Layers(I_recv)%Spherical_Layer)
+        
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+        !$OMP DO SCHEDULE(GUIDED)
+        DO I=N(1), N(2)
+            TMP(I,:)=INTEGRATE_RADIAL_D2D_SINGLE_TERM(rad_op, I_src, I_recv, I, A_src(:, :, I), A_recv(:, :, I))
+        ENDDO
+        !$OMP ENDDO
+        !$OMP END PARALLEL
+
+        DO I=RC_E_LP, RC_E_RR
+            SERIES(I)%S(N(1):N(2), J_sr)=TMP(:, I)/d
+        ENDDO
+    ENDSUBROUTINE
+
+
+    FUNCTION INTEGRATE_RADIAL_D2D_SINGLE_TERM(rad_op, I_src, I_recv, n, A_src, A_recv ) RESULT(RES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_src, I_recv, n
+        COMPLEX(DP), INTENT(IN) :: A_src(4, 3), A_recv(4, 3)
+        COMPLEX(DP) :: RES(RC_E_LP: RC_E_RR)
+
+        COMPLEX(DP) :: src_part(FUNC_1:DER_1)
+        COMPLEX(DP) :: recv_part(FUNC_1:DER_1)
+        COMPLEX(DP) :: cont(2)
+        INTEGER ::I , J_s
+
+        ASSOCIATE(&
+                Src_Layer=>rad_op%Layers(I_src),&
+                Recv_Layer=>rad_op%Layers(I_recv)&
+                )
+
+            IF (I_recv>I_src) THEN
+                src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, AT_LAYER_TOP, A_src)
+                DO I=I_src+1, I_recv-1
+                    cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
+                    CALL PROLONG_SRC_PART(src_part, cont)
+                ENDDO
+                recv_part=GET_INT_RECV_PROXIES_BND_N(Recv_Layer, n, A_recv, AT_LAYER_BOTTOM)
+            ELSE
+                src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, AT_LAYER_BOTTOM, A_src)
+                DO I=I_src-1, I_recv+1, -1
+                    cont=CONTINUE_FIELD_DOWN(rad_op%Layers(I),n)
+                    CALL PROLONG_SRC_PART(src_part, cont)
+                ENDDO
+                recv_part=GET_INT_RECV_PROXIES_BND_N(Recv_Layer, n, A_recv, AT_LAYER_TOP)
+            ENDIF
+
+            RES(RC_E_LP)=src_part(IE_LP_SRC)*recv_part(IE_LP_RECV)/n/(n+R_ONE)
+            RES(RC_E_LT)=src_part(IE_LT_SRC)*recv_part(IE_LT_RECV)/n/(n+R_ONE)
+            RES(RC_E_LR)=src_part(IE_LR_SRC)*recv_part(IE_LR_RECV)
+            RES(RC_E_RL)=src_part(IE_RL_SRC)*recv_part(IE_RL_RECV)
+            RES(RC_E_RR)=src_part(IE_RR_SRC)*recv_part(IE_RR_RECV)*n*(n+R_ONE)
+
+            RES=RES*(C_TWO*n+C_ONE)/PI4
+        ENDASSOCIATE                         
+    ENDFUNCTION
+
+
     SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_rad_op, J_src, L_obs,  mpi, SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
@@ -229,6 +361,7 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
+
 
     SUBROUTINE INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
@@ -263,7 +396,6 @@ CONTAINS
                 ENDIF
 #endif
             ELSE
-                PRINT*, "kva-kva"
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)

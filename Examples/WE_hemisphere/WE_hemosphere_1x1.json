@@ -22,33 +22,25 @@
 		"Ngauss_RC_phi"   : 32,
 		"Ngauss_RC_theta" : 32,
 
-		"High lattitudes" : 12,
+		"Step pow": 8,
+		"Q accuracy": 1e-4
 
-         "Step pow": 8,
-		 "Q accuracy": 1e-4,
-
-		"T1":5,
-		"T2":5
 	},
+
 	"Model Radius":6371200,
 
 	"Anomaly":{
-		"Radius of Anomaly1":6371200,
 		"Globe": true,   
 		"Nphi"      : 360,
 		"Ntheta"    : 180,
 		"Nr"        : 1,
 		"dphi"      : 1,
-		"Thetas2"    : [89, 90, 91],
-		"Thetas1"   : [0, 1],
 		"Thetas"    : [1],
 		"rdepths": [0,   1000],
 		"Conductivity": "WE_hemosphere_1x1.bin" 
 	}
 	,
 	"Recievers":{
-		"Radius of Recievers Domain1": 6371200,
-		"Thetas2": [ 89.5],
 		"Depths": [0]
 	},
 
@@ -56,10 +48,7 @@
 		{ "Period":86400,
 			"Type" : "SHS",
 			"File" : "shs_01.dat",
-			"Output suffix": "WE_24_h",
-			"Dump scalars": true,
-			"Dump series": false,
-			"IE solution": "RES/E_sol_WE_24_h.bin"
+			"Output suffix": "WE_24_h"
 		}
 	],
 

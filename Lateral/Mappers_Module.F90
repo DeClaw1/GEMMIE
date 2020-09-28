@@ -69,6 +69,9 @@ MODULE  MAPPERS_MODULE
 
     PUBLIC :: REPACK_OUTPUT_OF_SINGLE_INTEGRATION
     PUBLIC :: LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION
+
+    PUBLIC :: REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D
+    PUBLIC :: LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D
     PUBLIC:: DEG2RAD
 CONTAINS
 
@@ -619,6 +622,76 @@ CONTAINS
 
     ENDSUBROUTINE     
 
+    SUBROUTINE REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D(GRID, TABLE, mpi, &
+            &I_kind,   tensors_in, shifts, Nr1, Nr2, N_obs_loc, chunk_start, chunk_end, G_E_out,&
+            REQUESTS_SENDER, N_req)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(INOUT):: chunk_start, chunk_end
+        COMPLEX(DP), INTENT(IN):: tensors_in(:,:)
+        INTEGER, INTENT(IN)::I_kind, shifts(0: mpi%comm_size)
+
+        INTEGER, INTENT(IN) :: Nr1, Nr2,  N_obs_loc(2)
+
+        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:Nr1, 1: GRID%Ntheta, 1:Nr2, N_obs_loc(1):N_obs_loc(2), &
+            GRID%Nphi_loc(1):GRID%Nphi_loc(2), S2O_E_TT:S2O_E_RR)
+
+
+        INTEGER(MPI_CTL_KIND), INTENT(INOUT) :: REQUESTS_SENDER(mpi%comm_size)
+        INTEGER, INTENT(INOUT) :: N_req
+
+        COMPLEX(DP):: tensors_out(SIZE(tensors_in, 1), &
+            & chunk_start: chunk_end)
+
+        IF (chunk_start <TABLE%L_MAP%kind_shifts_loc(I_kind)) THEN
+            tensors_out=tensors_in(:,1:1)
+        ELSE
+            CALL REDISTRIBUTE_FROM_QUASI_UNIFORM( tensors_in, &
+                & shifts, mpi, tensors_out, N_req, REQUESTS_SENDER)
+        ENDIF
+
+        CALL LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D(GRID, TABLE, &
+            &  tensors_out,  Nr1, Nr2, N_obs_loc, chunk_start, chunk_end, G_E_out)
+
+        IF (chunk_start<=chunk_end) chunk_start=chunk_end+1
+    ENDSUBROUTINE    
+
+    SUBROUTINE LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D(GRID, TABLE, &
+            &  tensors_in,  Nr1, Nr2, N_obs_loc, chunk_start, chunk_end, G_E_out)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
+        TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
+        INTEGER, INTENT(IN):: chunk_start, chunk_end
+        COMPLEX(DP), INTENT(IN):: tensors_in(:, chunk_start:)
+
+        INTEGER, INTENT(IN) :: Nr1, Nr2, N_obs_loc(2)
+
+        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:Nr1, 1: GRID%Ntheta, 1:Nr2, N_obs_loc(1):N_obs_loc(2), &
+            GRID%Nphi_loc(1):GRID%Nphi_loc(2), S2O_E_TT:S2O_E_RR)
+
+
+
+        INTEGER:: Iphi, Itheta_s, Itheta_r
+        INTEGER  :: Ir1, Ir2,  Jcmp, Ir, Nr
+        INTEGER:: I, J_kind
+        Nr=Nr1*Nr2
+        DO I=chunk_start, chunk_end
+            CALL UNPACK_GRID_COORDS_2(TABLE%L_MAP%coords(:, I),  Iphi, Itheta_s,&
+                Itheta_r,  J_kind)
+
+            DO Jcmp=S2A_E_TT, S2A_E_RR
+                Ir=1
+                DO Ir1=1, Nr1
+                    DO Ir2=1, Nr2
+                        G_E_out(Ir1, Itheta_s, Ir2, Itheta_r, Iphi, Jcmp )=&
+                            tensors_in(Ir+Nr*(Jcmp-1), I)
+                        Ir=Ir+1
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+
+    ENDSUBROUTINE     
 
 
    PURE FUNCTION MINMAX_COS_CELL_CELL(GRID, Iphi, Itheta_r, Itheta_s) RESULT(RES)

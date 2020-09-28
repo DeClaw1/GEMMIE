@@ -121,6 +121,21 @@ MODULE GEMMIE_CONSTANTS
     INTEGER, PARAMETER :: RC_H_LR=8
     INTEGER, PARAMETER :: RC_H_RL=9
 !-----------------------------------------------------
+
+    INTEGER, PARAMETER :: S2A_E_TT=1
+    INTEGER, PARAMETER :: S2A_E_TP=2
+    INTEGER, PARAMETER :: S2A_E_TR=3
+
+    INTEGER, PARAMETER :: S2A_E_PT=4
+    INTEGER, PARAMETER :: S2A_E_PP=5
+    INTEGER, PARAMETER :: S2A_E_PR=6
+
+    INTEGER, PARAMETER :: S2A_E_RT=7
+    INTEGER, PARAMETER :: S2A_E_RP=8
+    INTEGER, PARAMETER :: S2A_E_RR=9
+
+
+!-----------------------------------------------------
     INTEGER, PARAMETER :: S2O_E_TT=1
     INTEGER, PARAMETER :: S2O_E_TP=2
     INTEGER, PARAMETER :: S2O_E_TR=3
@@ -157,6 +172,9 @@ MODULE GEMMIE_CONSTANTS
         [ASYM, SYMM, ASYM,&
         SYMM, ASYM, SYMM, &
         ASYM, SYMM]
+
+
+    INTEGER, PARAMETER :: S2A_E_SYMM(S2A_E_TT:S2A_E_RR)=S2O_E_SYMM
 
 !-----------------------------------------------------
     INTEGER, PARAMETER :: DIPOLE_E_TT=1

@@ -99,7 +99,7 @@ CONTAINS
             anom_bnd(2)=run_data%Sources(I_src)%Currents_Data%Source_Domain%r(Mr)
         ENDIF
 
-        CALL PREPARE_OPERATOR(run_data, tmp_domain, .FALSE.,  mpi, S2O_OP%IE_OP)
+        CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%r)
@@ -188,7 +188,7 @@ CONTAINS
                 ENDIF
             ENDDO
             CALL LOGGER("SERIES WERE OBTAINED")
-            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_SERIES_S2O(S2O_OP)
+            IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_S2O(S2O_OP)
 
 #ifdef dump_series
             CALL FINALIZE_GEMMIE()

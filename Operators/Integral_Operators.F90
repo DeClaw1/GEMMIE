@@ -93,8 +93,11 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_dom_recv
         TYPE(DOMAIN_SHAPE_TYPE) :: Src
         TYPE(DOMAIN_SHAPE_TYPE) :: Recv
+
+        INTEGER  :: Ntheta_recv_loc(2)=[-1,-1]
         INTEGER :: N_theta_recv_chunk =-1
         INTEGER :: N_theta_recv_max =-1
+        INTEGER :: N_src, N_recv
 
         LOGICAL :: USE_ONLY_LATERAL_PART=.FALSE.
 
@@ -133,6 +136,11 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     ENDINTERFACE
 
 
+    INTEGER, PUBLIC, PARAMETER :: VOLUME_RECVS=1
+    INTEGER, PUBLIC, PARAMETER :: THETAS_BY_RECVS=2
+    INTEGER, PUBLIC, PARAMETER :: THETAS_BY_ANOMALY=3
+
+
     PUBLIC :: OPERATOR_D2D_MATCH, OPERATOR_D2O, OPERATOR_D2D
     PUBLIC :: BARRIER 
     PUBLIC :: PREPARE_OPERATOR
@@ -148,10 +156,10 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
 CONTAINS
 
-    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(run_data, domain, VOLUME_RECVS, mpi, IE_OP)
+    SUBROUTINE PREPARE_INTEGRAL_OPERATOR(run_data, domain, RECVS_TYPE, mpi, IE_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
-        LOGICAL, INTENT(IN) :: VOLUME_RECVS
+        INTEGER, INTENT(IN) :: RECVS_TYPE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         REAL(DP),   ALLOCATABLE :: thetas_tmp(:)
@@ -165,7 +173,7 @@ CONTAINS
         CALL ADD_TO_BKG(IE_OP%Domain, IE_OP%Bkg)
         CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Domain)
 
-        IF ( VOLUME_RECVS) THEN 
+        IF ( RECVS_TYPE==VOLUME_RECVS) THEN 
             IE_OP%Nterms=run_data%cpt%Nterms_IE
         ELSE
             IE_OP%Nterms=run_data%cpt%Nterms_RC
@@ -194,11 +202,18 @@ CONTAINS
         ENDSELECT 
 
 
-        IF ( VOLUME_RECVS ) THEN 
+        IF ( RECVS_TYPE==VOLUME_RECVS ) THEN 
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi)
 
             IE_OP%TENSOR_TYPE=IE_KERNEL
-        ELSE
+        ELSEIF (RECVS_TYPE==THETAS_BY_ANOMALY) THEN
+            ALLOCATE(thetas_tmp(Domain%Ntheta))
+            thetas_tmp=GET_INTERVALS_CENTRES(Domain%thetas)
+            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
+                thetas_tmp)
+            IE_OP%TENSOR_TYPE=COLLOC_KERNEL
+
+        ELSEIF (RECVS_TYPE==THETAS_BY_RECVS) THEN
             IF (run_data%recvs%thetas_by_source) THEN
                 ALLOCATE(thetas_tmp(Domain%Ntheta))
                 thetas_tmp=GET_INTERVALS_CENTRES(Domain%thetas)
@@ -210,6 +225,8 @@ CONTAINS
             ENDIF
 
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
+        ELSE
+            STOP 149
         ENDIF
 
         Nt=IE_OP%GRID_LAT%Ntheta

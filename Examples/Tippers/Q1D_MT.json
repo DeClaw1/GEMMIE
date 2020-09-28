@@ -1,33 +1,33 @@
 
 {
-	"Problem type": "GLOBAL QUASI 1D",
+	"Problem type": "GLOBAL QUASI 3D",
 
 	"Solve Equation":true, 
 	"Save Solution":true, 
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "Test2", 
+	"Output directory": "Test11", 
 	"Input  directory": "", 
 
 	"Computational Parameters":
 	{
 		"N" : 200000,
-		"N_RC" : 100000,
-		"Use optimal conductivity" : false,
+		"N_RC" : 200000,
+		"Use optimal conductivity" : true,
 		"Use only lateral components": false,
 
 
-		"Ngauss_IE_phi"   : 8,
-		"Ngauss_IE_theta" : 8,
+		"Ngauss_IE_phi"   : 32,
+		"Ngauss_IE_theta" : 32,
 
-		"Ngauss_RC_phi"   : 32,
-		"Ngauss_RC_theta" : 32,
+		"Ngauss_RC_phi"   : 64,
+		"Ngauss_RC_theta" : 64,
 
 		"High lattitudes" : 12,
 
 		"Step pow": 32, 
-		"Q accuracy": 1e-4,
+		"Q accuracy": 1e-5,
 
 		"T1":5,
 		"T2":5
@@ -41,11 +41,9 @@
 		"Ntheta"    : 180,
 		"Nr"        : 1,
 		"dphi"      : 1,
-		"Thetas2"    : [89, 90, 91],
-		"Thetas1"   : [0, 1],
 		"Thetas"    : [1],
 		"rdepths": [0,    1000],
-		"Conductivity": "HEM_EW_1km.dat" 
+		"Conductivity": "shell_earth_1x1.bin" 
 	}
 	,
 	"Recievers":{
