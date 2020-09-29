@@ -236,5 +236,10 @@ In case of distributed currents ``File'' should be json-like file, describing th
 
 The meaning of the keys is practically the same as for ``Anomaly''. The main difference is that ``Data'' should contains the path to binary file with currents.
 \section{GEMMIE binary format}
-GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes contains number of array dimenstions ($N$). If $N$ is positive that means complex-valued array, negative ~---~ real valued one. Next $N$ 32-bit integers contains the size of array along these dimenstions. The array in a Fortran convention is placed next. See Utilities/read\_GEMMIE\_bin\_array.m and write\_GEMMIE\_bin\_array.m as examples for matlab code to read/write arrays in this format.
+GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes contains number of array dimenstions ($N$). If $N$ is positive that means complex-valued array, negative ~---~ real valued one. Next $N$ 32-bit integers contains the size of array along these dimenstions. The array in a Fortran convention is placed next. See Utilities/read\_GEMMIE\_bin\_array.m and write\_GEMMIE\_bin\_array.m as examples for matlab code to read/write arrays in this format. Thus
+\begin{itemize}
+	\item Conductivity is stored as $\sigma(N_r, N_\vartheta, N_\varphi)$ real-valued array
+	\item Currents, normal and anomalous fields are stored as $J_{ext}(3, N_r, N_\vartheta, N_\varphi)$ complex-valued arrays. The first dimension specify vector component: 1 is $\vartheta$, 2 is $\varphi$, 3 is $r$.
+\end{itemize}
+
 \end{document}
