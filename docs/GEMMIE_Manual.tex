@@ -1,4 +1,4 @@
-\documentclass[a4paper,14pt]{extarticle}
+\documentclass[a4paper,12pt]{extarticle}
 
 \usepackage{lineno,hyperref}
 \usepackage{amsfonts,amssymb,amsmath,textcomp}
@@ -31,28 +31,84 @@ I have never try to do it
 
 
 \section{Using}
+
+\begin{verbatim}
+gemmie my_input.json
+\end{verbatim}
+
+
 \begin{itemize}
 	\item Example of input format (json-based): \verb|Examples/WE_hemosphere/WE_hemosphere_1x1.json|
 \end{itemize}
+
+There are many parameters one can set and one should set, so it is highly recomened to use validate\_gemmie\_input program before main run:
+
+\begin{verbatim}
+validate_gemmie_input my_input.json
+\end{verbatim}
+
+
 
 \section{GEMMIE Control Parameters Structures}
 All control parameters are set in the input file which is the first argument of the GEMMIE. This file has json-like format, i.e. keys and values. See \verb|Examples/WE_hemosphere/WE_hemosphere_1x1.json|
 \verb|tests/comm3d_nx22ny28nz6.json| as example.
 
-\subsection{Parameters to  control GEMMIE behaviour}
+\section{Parameters to  control GEMMIE behaviour}
 \begin{itemize}
-	\item ``Problem type'': can be ``GLOBAL 3D'' (default), ``GLOBAL QUASI 1D''.
-	\item  ``Save Solution'': \textit{true} or  \textit{false} if set to true, the electrical field in the anomaly  will be saved to disk for future use. By default, this option is set to true
-	\item   ``Solve Equation'': \textit{true} or  \textit{false} if set to true calculate (by constructing and solving corresponding system of linear equations) the piece-wise approximation of the electrical field inside the anomaly. By default, this option is set to true
-	\item   ``Calculate EM fields'': \textit{true} or  \textit{false} if set to true calculate electrical and magnetic fields at the receivers by using solution from previous option or from the loaded file (see below).
-
+	\item ``Problem type'':  ``GLOBAL 3D'' (default), ``GLOBAL QUASI 1D''. Specify problem type.
+	\item  ``Save Solution'': \textit{true} (default) or  \textit{false} if set to true, the electrical field in the anomaly  will be saved to disk for future use.
+	\item   ``Solve Equation'': \textit{true} (default) or  \textit{false} if set to true calculate (by constructing and solving corresponding system of linear equations) the piece-wise approximation of the electrical field inside the anomaly.
+	\item   ``Calculate EM fields'': \textit{true} (default) or  \textit{false} if set to true calculate electrical and magnetic fields at the receivers by using solution from previous option or from the loaded file (see below).
 
 	\item  ``Output directory'': ``.'',  Specifies the path to GEMMIE output. By default, it is set to ``.'', which means that outputs will be saved on the same folder from which GEMMIE is run
-	\item ``Input directory'': ``.'',  Specifies the directory with other input files (i.e. sources' data). By default, it is set to ``.''
+	\item ``Input directory'': ``.'',  Specifies the directory  with  sources' data files. By default, it is set to ``.''
+\end{itemize}
+
+
+\section{Numerical parameters}
+
+``Computational Parameters'':\{ \par
+``N'' : 100000,\par
+``N\_RC'' : 100000,\par
+``Use optimal conductivity'' : true,\par
+``Use only lateral components'': false,\par
+
+
+``Ngauss\_IE\_phi''   : 16,\par
+``Ngauss\_IE\_theta'' : 16,\par
+
+``Ngauss\_RC\_phi''   : 64,\par
+``Ngauss\_RC\_theta'' : 64,\par
+
+``Step pow'': 8,\par
+``Q accuracy'': 1e-4\par
+
+\}, \par
+
+
+This section is used to set specific parameters to Green's tensors calcualtions. Every parameter has default value and can be absent. The whole section may be absent too.
+
+\begin{itemize}
+	\item ``N'': number of terms in series for IE kernel
+	\item ``N\_RC'': number of terms in sries for continuation functions
+	\item ``Use optimal conductivity'': may be \textit{true}(default) or \textit{false} ~---~use optimal conductivity to get faster convergence
+	\item ``Use only lateral components'': may be \textit{true} or \textit{false} (default)~---~if set to true, the IE kernel will be contain only lateral tensor components.
+
+	\item ``Ngauss\_IE\_phi'':  	Order of Gaussian quadratures  along $\varphi$ in matrix coefficients calculation at short distances for IE kernel
+	\item ``Ngauss\_IE\_theta'':  Order of Gaussian quadratures along $\vartheta$ in matrix coefficients calculation at short distances for IE kernel
+
+
+
+	\item ``Ngauss\_RC\_phi'':	Order of Gaussian quadratures along $\varphi$ in matrix coefficients calculation at short distances for continuation
+	\item ``Ngauss\_RC\_theta'':  Order of Gaussian quadratures along $\vartheta$ in matrix coefficients calculation at short distances for continuation
+
+	\item ``Step pow'': specify number of intervals during scalars construction. Don't change if you are not expert!
+	\item ``Q accuracy'': specify a threshold for halfepmiric algorithm to find optimal quadrature order at not short distances.
 
 \end{itemize}
 
-\subsection{Modelling parameters}
+
+\section{Simulation parameters}
 
 All distances are set in meters, periods in seconds, frequencies in hz.
 
@@ -60,31 +116,28 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 \begin{itemize}
 	\item
 	      ``Model Radius'':6381200, \par
-	      Specify the \textit{external} radius of all model things: layered structures, anomaly, sources and recievers. Default value: 6371200
+	      Specify the \textit{external} radius of the whole model.  Default value: 6371200\,m
 	\item
 	      ``Background'': \{ \par
-	      ``Conductivity'': [\par
-	      1e-15,\par
-	      1e-05,\par
-	      1e-05,\par
-	      0.0001,\par
-	      0.001\par
+	      ``Conductivity'': [ \par
+	      1e-4, \par
+	      0.01, \par
+	      0.1, \par
+	      2 \par
 	      ], \par
-	      ``Thickness'': [\par
-	      10000,\par
-	      1000,\par
-	      9000,\par
-	      20000\par
-	      ]\par
-	      \},\par
+	      ``Thickness'': [ \par
+	      100000,  300000, 250000 \par
+	      ] \par
+	      \} \par
 
-	      The ``Background'' key specifies properties of the background layers.	The ``Conductivity'' key specifies the conductivity values of background layers and the ``Thickness'' key specifies their thicknesses. The number of elements in the conductivity array must be equal to the number of elements in thickness array + 1.
+	      The ``Background'' key specifies properties of the background layers.	The ``Conductivity'' key specifies the conductivity values of background layers and the ``Thickness'' key specifies their thicknesses. The number of elements in the conductivity array must be equal to the number of elements in thickness array + 1. Note, that first layer means the closest one to the outside.
 	\item
 	      ``Anomaly'': \{ \par
 	      ``Radius of Anomaly'': 6371200,
 	      ``Globe'': true,
 	      ``Nphi'': 360, \par
 	      ``Ntheta'': 180,\par
+	      ``thetas'':[1], \par
 	      ``Nr'': 1,\par
 	      ``rdepths'': [\par
 	      0,  1000\par
@@ -92,11 +145,16 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 	      ``Conductivity'': ``conductivity.bin''\par
 	      \},\par
 	      \begin{itemize}
-		      \item ``Nphi'', ``Nr'', ``Ntheta'' specify the number of cells in anomaly in the corresponding directions.
-		      \item ``dphi''.
-		      \item ``rdepths'' specify the array containing depths of cells starting from ``Radius of Anomaly''.
-		      \item ``Conductivity'': Specifies the name of the binary file contains the anomalous conductivity
+		      \item ``Radius of Anomaly'' ~---~specify the external radius of anomaly. By default is the same as ``Model Radius''. Used as origin for ``rdepths''
+		      \item ``Globe'' ~---~ \textit{true} or \textit{false}. False means that anomaly is only part of sphere
+		      \item ``Nphi'', ``Nr'', ``Ntheta'' ~---~ specify the number of cells in anomaly in the corresponding directions
+		      \item ``dphi'' ~---~specify cell size in $\varphi$ direction
+		      \item ``thetas''~---~specify cells \textit{boundaries} in $\vartheta$ direction. If ``Globe'' is true and length of ``thetas'' is one than GEMMIE use uniform grid with step $\frac{\pi}{Ntheta}$ along $\vartheta$. Otherwise length of ``thetas'' must be $Ntheta+1$.
+		      \item ``rdepths'' specify the array containing depths of cells boundaries. The origin is at the ``Radius of Anomaly''. Length of ``rdepths'' is $Nr+1$.
+		      \item ``Conductivity'': Specifies the name of the binary file  containing the anomalous conductivity
 	      \end{itemize}
+
+	      This values for ``Anomaly'' are totaly ignored if ``Problem type'' is set to ``GLOBAL QUASI 1D''.
 
 	\item ``Recievers'': \{ \par
 
@@ -108,7 +166,14 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 	      ``Phis'' :[0.5, 100.5] \par
 	      \}\par
 
-	      ``Receivers'' specifies position of observation points.
+	      ``Receivers'' specifies positions of observation points.
+	      \begin{itemize}
+		      \item ``Radius of Recievers Domain'' ~---~specify the external radius of recievers. By default is the same as ``Model Radius''. Used as origin for ``Depths''
+		      \item ``Thetas'' specify $\vartheta$ coordinates of recievers. If absent the centres of anomalous cells (in case of 3D) or the source cells (in case of 1D) are used .
+		      \item ``Depths'' specify the array containing depths recievers. Their origin is at the ``Radius of Recievers Domain''.
+		      \item ``Phis'  specify $\varphi$ coordinates of recievers. Used \textit{ONLY} in case of of ``GLOBAL QUASI 1D'' problem and ``SHS'' sources.
+	      \end{itemize}
+
 
 	\item
 	      ``FGMRES'': \{ \par
@@ -117,7 +182,7 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 	      ``MaxRestart'': 300, \par
 	      ``Tolerance'': 1e-07 \par
 	      \} \par
-	      Parameters controlling the Flexible Generalized Minimal Residual Method (FGMRES) used to solve the linear system of equations in GEMMIE. It is not recommended to change these parameters, except for experienced users.
+	      Used only in case of 3D problem. Parameters controlling the Flexible Generalized Minimal Residual Method (FGMRES) used to solve the linear system of equations in GEMMIE. It is not recommended to change these parameters, except for experienced users.
 \end{itemize}
 
 \subsection{Sources}
@@ -131,7 +196,45 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 \dots \par
 ]\par
 
+``Sources'' specify the array of the structtures, describing the sources. For each source one should set
+\begin{itemize}
+	\item ``Period'' in seconds or ``Frequency'' in hz. Zero frequency is allowed.
+	\item ``Type'' specify source type. The following type are supported now:
+	      \begin{itemize}
+		      \item ``SHS''  ~---~Spherical Harmonics System, see section below about format of the ``File''
+		      \item ``RHS'' ~---~ Explicit RHS of the integral equation. ``File'' means the path to the binary file containing this RHS
+		      \item ``Distributed currents''~---~Volumetric distributed currents flows \textit{outside} of anomaly. See corresponding section below about ``File'' meaning
+		      \item ``Currents in anomaly''~---~Volumetric distributed currents flows \textit{inside} the anomaly. ``File'' means the path to the binary file containing these currents
+	      \end{itemize}
+	\item ``Output suffix'' specify the suffix of the output files corresponding to this source
+	\item ``IE solution'' ~---~ if present specify the path to the binary file containing the solution of IE. Will be used as initial guess if ``Solve equation'' is set to \textit{true} or as IE solution for the continuation fields to the recievers otherwise. May be absent.
+	\item ``Dump tensors'': \textit{true} or \textit{false}(default)~---~ dump Green's tensors to the disk. Debugging option, may be absent.
+	\item ``Dump scalars'': \textit{true} or \textit{false}(default)~---~ dump Green's scalars to the disk. Debugging option, may be absent.
+	\item ``Dump series'':  \textit{true} or \textit{false}(default) ~---~ dump Green's series to the disk. Debugging option, may be absent.
+\end{itemize}
+
 \subsubsection{Source files for SHS}
+In case of the SHS source the ``File'' means path to the plain text file with the following format: first line is a header and can be anything. Then there are 4 columns. First column specify $n$, second $m$, third means real part of $\varepsilon_n^m$, and fourth means imaginary part of $\varepsilon_n^m$. Note the values of $\varepsilon_n^m$ are assumed being in nT. See Examples/WE\_hemosphere/shs\_01.dat
+
 \subsubsection{Source files for distributed currents outside of anomaly}
+In case of distributed currents ``File'' should be json-like file, describing the source domain (see Examples/Tippers/MT\_tippers\_pol\_1.json):
+
+\{ \par
+
+``Source Domain'':{ \par
+``Radius of Source Domain'': 6371200,\par
+``Globe'': true,   \par
+``Nphi''      : 360,\par
+``Ntheta''    : 180,\par
+``Nr''        : 1,\par
+``dphi''      : 1,\par
+``Thetas''    : [1],\par
+``rdepths'': [0,    1],\par
+``Data'': ``MT\_J\_theta\_pol\_1.bin'' \par
+\}\par
+\} \par
+
+The meaning of the keys is practically the same as for ``Anomaly''. The main difference is that ``Data'' should contains the path to binary file with currents.
 \section{GEMMIE binary format}
+GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes contains number of array dimenstions ($N$). If $N$ is positive that means complex-valued array, negative ~---~ real valued one. Next $N$ 32-bit integers contains the size of array along these dimenstions. The array in a Fortran convention is placed next. See Utilities/read\_GEMMIE\_bin\_array.m and write\_GEMMIE\_bin\_array.m as examples for matlab code to read/write arrays in this format.
 \end{document}
