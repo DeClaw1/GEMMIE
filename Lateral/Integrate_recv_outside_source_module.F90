@@ -168,6 +168,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
+!#define use_corr_hr
     SUBROUTINE INTEGRATE_EJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E) 
         INTEGER, INTENT(IN) :: CORR_TYPE(2)
@@ -242,72 +243,6 @@ CONTAINS
 
     ENDSUBROUTINE
 
-
-    PURE SUBROUTINE CORRECT_G_E_FUNC_NEAR_POLES(FT, phi_r, theta_r, phi_s,&
-            theta_s, Phi, Theta, J_theta, G_E) 
-        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
-        REAL(DP), INTENT(IN)  :: phi_r,theta_r
-        REAL(DP), INTENT(IN) :: Phi(:, :), Theta(:, :)
-        REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
-        INTEGER, INTENT(IN) :: J_theta
-        COMPLEX(DP), INTENT(OUT) :: G_E(:, :, S2O_E_TT:)
-
-        REAL(DP) :: CORR_FUNC_E(S2O_E_TT:S2O_E_RR)
-        REAL(DP) :: sin_dphi(2), sin_dphi2, cos_dphi(2), dtheta, sin_site
-        REAL(DP) ::  c_r
-        INTEGER :: J_phi, Ir
-
-        c_r=SIN(theta_r)
-        dtheta=theta_s(2)-theta_s(1)
-        DO Ir=1, SIZE(G_E,2)
-            DO J_phi=1, SIZE(G_E,1)
-                sin_dphi2=SIN ( (phi_r-Phi(J_theta, J_phi))/R_TWO)**2
-                sin_site = SIN (phi_r- Phi(J_theta, J_phi))
-
-                CALL GET_CORRECTORS_FOR_E_LP_POLAR(&
-                    sin_dphi2, sin_site,  theta_r, Theta(J_theta, J_phi),&
-                    dtheta, c_r, CORR_FUNC_E(:))
-
- !               G_E(J_phi, Ir, S2O_E_TT)=G_E(J_phi, Ir, S2O_E_TT)-&
-  !                  FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_TT)
-
-                G_E(J_phi, Ir, S2O_E_TP)=G_E(J_phi, Ir, S2O_E_TP)-&
-                    FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_TP)
-
-                G_E(J_phi, Ir, S2O_E_PT)=G_E(J_phi, Ir, S2O_E_PT)-&
-                    FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_PT)
-
-!                G_E(J_phi, Ir, S2O_E_PP)=G_E(J_phi, Ir, S2O_E_PP)-&
-!                    FT(RC_E_LP)%CORR_MULT(1, Ir)*CORR_FUNC_E(S2O_E_PP)
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-   PURE SUBROUTINE CORRECT_G_E_INTEGRAL_NEAR_POLES(FT, phi_r, theta_r, phi_s,&
-            theta_s, G_E) 
-        TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
-        COMPLEX(DP), INTENT(INOUT) :: G_E(FT(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR )
-
-        REAL(DP) :: CORR_INTEGRAL_E(S2O_E_TT:S2O_E_RR)
-        REAL(DP) :: sin_dphi(2), sin_dphi2, cos_dphi(2), dtheta, sin_site
-        REAL(DP) :: c_s, c_r, c, c2
-        INTEGER :: Ir
-        
-        c_r=SIN(theta_r)
-
-        sin_dphi=SIN(phi_r-phi_s)
-        cos_dphi=COS(phi_r-phi_s)
-        CALL GET_INTEGRALS_FOR_E_LP_POLAR(sin_dphi, cos_dphi, theta_r,  theta_s, c_r, CORR_INTEGRAL_E)
-
-        DO Ir=1, SIZE(G_E,1)
-        !    G_E(Ir, S2O_E_TT)=G_E(Ir, S2O_E_TT)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_TT)
-            G_E(Ir, S2O_E_TP)=G_E(Ir, S2O_E_TP)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_TP)
-            G_E(Ir, S2O_E_PT)=G_E(Ir, S2O_E_PT)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_PT)
-         !   G_E(Ir, S2O_E_PP)=G_E(Ir, S2O_E_PP)+FT(RC_E_LP)%CORR_MULT(1,Ir)*CORR_INTEGRAL_E(S2O_E_PP)
-        ENDDO
-    ENDSUBROUTINE
 
    PURE SUBROUTINE INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(USE_CORR, FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Ktheta, G_E, G_H) 
@@ -1006,11 +941,13 @@ CONTAINS
 
                 !-------------------------------- G^H_RP
 
+#ifdef use_corr_hr
                 DO Ip2=1,2
-                    !   F0(Ip2)=F(Ip2, I, RC_H_RL)*Q_Sin_Theta_s(Ip2)
+                       F0(Ip2)=F(Ip2, I, RC_H_RL)*Q_Sin_Theta_s(Ip2)
                 ENDDO
 
-                !G_H(I ,S2O_H_RP)=F0(2)-F0(1)
+                G_H(I ,S2O_H_RP)=F0(2)-F0(1)
+#endif
             ENDDO
         ENDIF
     ENDSUBROUTINE
@@ -1184,15 +1121,17 @@ CONTAINS
 
         H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
             theta_s, DER_F_H(:,:,RC_H_LR))
-
-        !H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
-        !    theta_s, F_RR)
+#ifdef use_corr_hr
+        H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
+            theta_s, F_RR)
+#else
         H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
             theta_s, DER_F_H(:,:,RC_H_RL))
-
+        
         DO I=1, SIZE(H,2)
             H(:,I, DIPOLE_H_RP)= H(:,I, DIPOLE_H_RP)*SIN(theta_s)
         ENDDO
+#endif
     ENDSUBROUTINE
     !--------------------  MANY SOURCES ----------------------------------------!
 

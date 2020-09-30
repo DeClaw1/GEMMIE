@@ -153,7 +153,10 @@ CONTAINS
 
         IF (PRESENT(implemented))    THEN
             implemented=IS_IMPLEMENTED(trim(solver_ctl%PROBLEM))
-            IF (.NOT. implemented) RETURN
+            IF (.NOT. implemented) THEN
+                CALL LOGGER_ERROR("Unsupported problem type: "//trim(solver_ctl%PROBLEM))
+                RETURN
+            ENDIF
         ENDIF
 
         CALL SET_IF_DEFINED(input_data, "Solve Equation", &

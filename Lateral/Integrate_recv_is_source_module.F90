@@ -22,6 +22,26 @@ MODULE  INTEGRATE_RECV_IS_SOURCE_MODULE
         MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_FUNCTION_SPECIAL_C2
     ENDINTERFACE
 
+    INTERFACE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_TT_PP_TR
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TR
+    ENDINTERFACE
+
+    INTERFACE INTEGRATE_ALONG_THETA_THETA_MATCH
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_MATCH_TT_PP_TR
+        MODULE PROCEDURE INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TR
+    ENDINTERFACE
+
+    INTERFACE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NO_POLE
+        MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NO_POLE_DIAG_TR
+        MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NO_POLE_TR
+    ENDINTERFACE
+
+    INTERFACE INTEGRATE_ALONG_PHI_PHI_FUNCTION_POLE
+        MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_POLE_DIAG_TR
+        MODULE PROCEDURE INTEGRATE_ALONG_PHI_PHI_FUNCTION_POLE_TR
+    ENDINTERFACE
+
     INTERFACE FINALIZE_G_E_THETA_THETA 
         MODULE PROCEDURE FINALIZE_G_E_THETA_THETA_MANY_SRC_ALONG_PHI_CACHED 
     END INTERFACE 
@@ -53,18 +73,18 @@ MODULE  INTEGRATE_RECV_IS_SOURCE_MODULE
 
 
     PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION      
-    PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE
-    PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE
+    PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION_POLE
+    PUBLIC :: INTEGRATE_ALONG_PHI_PHI_FUNCTION_NO_POLE
 
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_FUNCTION
 
 
 
 !    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH
-    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TT_PP
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS
     !PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA
-    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TT_PP
+    PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2
     PUBLIC :: INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3
@@ -217,26 +237,27 @@ CONTAINS
         RES=.FALSE.
     ENDFUNCTION
 
-
-   PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_POLE(FT,TABLE,Nphi, dphi,&
-            &theta_s, theta_r, NS, Kphi,  res_r_symm) 
+   PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_POLE_DIAG_TR(FT,TABLE,Nphi, dphi,&
+            &theta_s, theta_r, NS, Kphi, G_DIAG, G_TR) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         INTEGER, INTENT(IN) :: Nphi
         REAL(DP), INTENT(IN) :: dphi, theta_s(0:1), theta_r
         INTEGER, INTENT(IN) :: NS
         INTEGER, INTENT(IN) :: Kphi
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 3)
+        COMPLEX(DP), INTENT(OUT) :: G_DIAG(FT(IE_LP)%Nrr, 3)
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
 
         REAL(DP)::PhiNr(Kphi,Kphi), PhiNs(Kphi,Kphi), W(Kphi,Kphi)
         REAL(DP)::a(Kphi), c(Kphi)
-        COMPLEX(DP)::F(Kphi, FT(IE_LP)%Nrr,  3)
+        COMPLEX(DP)::F_DIAG(Kphi, FT(IE_LP)%Nrr,  3)
+        COMPLEX(DP)::F_TR(Kphi, FT(IE_LR)%Nrr)
         INTEGER :: II(Kphi)
         INTEGER :: It1,K, Ip, I
         REAL(DP) :: phi_s(2), phi_r(2), ALPHA, tmp
         REAL(DP) :: theta_sin
-        res_r_symm=C_ZERO
-
+        G_DIAG=C_ZERO
+        G_TR=C_ZERO
         ALPHA=-R_ONE
 
         CALL PREPARE_WEIGHTS_NODES_PHI_PHI(Nphi, dphi, phi_s, phi_r, PhiNs, PhiNr, W)
@@ -244,43 +265,47 @@ CONTAINS
         W=(1-2*NS)*W*theta_sin
 
         DO Ip=1, Kphi
-            DO It1=0,1
-                a=GET_ANGLE_SIN_HALF(theta_s(1-NS),theta_r,&
-                    PhiNs(:,Ip),PhiNr(:,Ip))
-            ENDDO
+            a=GET_ANGLE_SIN_HALF(theta_s(1-NS),theta_r,&
+                PhiNs(:,Ip),PhiNr(:,Ip))
+
             II=GET_INTERVAL(a,TABLE)
 
             ALPHA=SIN (ABS((theta_s(1-NS)-theta_r))/R_TWO)/&
                 SQRT(theta_sin*SIN(theta_r))
 
-            F=C_ZERO
+            F_DIAG=C_ZERO
 
             DO K=1, 2
-                F(:, :, K)=CALCULATE_FUNC_BY_TABLE(II, a, FT(K))
+                F_DIAG(:, :, K)=CALCULATE_FUNC_BY_TABLE(II, a, FT(K))
                 IF (K==1) THEN
                     DO I=1, FT(1)%Nrr
-                        F(:, I, K)=&
-                            F(:, I, K)+FT(1)%CORR_MULT(1, I)*&
+                        F_DIAG(:, I, K)=&
+                            F_DIAG(:, I, K)+FT(1)%CORR_MULT(1, I)*&
                             &LOG_CORR_SIN(PhiNs(:,Ip), PhiNr(:,Ip), ALPHA)
                     ENDDO
                 ENDIF
             ENDDO
 
-            F(:, :, 3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_RR2))
+            F_DIAG(:, :, 3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_RR2))
 
             c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_s(1-NS),&
                 theta_r, PhiNs(:, Ip),PhiNr(:,Ip))*R_TWO
 
             DO I=1, FT(K)%Nrr
-                F(:, I,  3)=F(:,I,  3)*c 
+                F_DIAG(:, I,  3)=F_DIAG(:,I,  3)*c 
             ENDDO
 
             DO K=1, 3
                 DO I=1, FT(K)%Nrr
-                    res_r_symm(I, K)=SUM(F(:,I,K)*W(:, Ip))+res_r_symm(I, K)
+                    G_DIAG(I, K)=SUM(F_DIAG(:,I,K)*W(:, Ip))+G_DIAG(I, K)
                 ENDDO
             ENDDO
+            
+            F_TR=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
 
+            DO I=1, FT(IE_LR)%Nrr
+                G_TR(I)=SUM(F_TR(:,I)*W(:, Ip))+G_TR(I)
+            ENDDO
         ENDDO
 
         tmp=INTEGRATE_LOG_CORR_SIN(&
@@ -288,33 +313,75 @@ CONTAINS
             phi_r(1), phi_r(2),ALPHA)&
             *theta_sin
 
-        res_r_symm(:,1)=res_r_symm(:, 1)&
+        G_DIAG(:,1)=G_DIAG(:, 1)&
             -FT(1)%CORR_MULT(1, :)*tmp*(R_ONE-2*NS)
 
 
     ENDSUBROUTINE
 
+   PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_POLE_TR(FT,TABLE,Nphi, dphi,&
+            &theta_s, theta_r, NS, Kphi,  G_TR) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        INTEGER, INTENT(IN) :: Nphi
+        REAL(DP), INTENT(IN) :: dphi, theta_s(0:1), theta_r
+        INTEGER, INTENT(IN) :: NS
+        INTEGER, INTENT(IN) :: Kphi
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
 
-   PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NO_POLE(FT,TABLE, Nphi, dphi, &
-            &theta_s, theta_r,Kphi, res_r_symm) 
+        REAL(DP)::PhiNr(Kphi,Kphi), PhiNs(Kphi,Kphi), W(Kphi,Kphi)
+        REAL(DP)::a(Kphi), c(Kphi)
+        COMPLEX(DP)::F_TR(Kphi, FT(IE_LR)%Nrr)
+        INTEGER :: II(Kphi)
+        INTEGER :: It1,K, Ip, I
+        REAL(DP) :: phi_s(2), phi_r(2), ALPHA, tmp
+        REAL(DP) :: theta_sin
+        G_TR=C_ZERO
+
+        CALL PREPARE_WEIGHTS_NODES_PHI_PHI(Nphi, dphi, phi_s, phi_r, PhiNs, PhiNr, W)
+        theta_sin=SIN(theta_s(1-NS))
+        W=(1-2*NS)*W*theta_sin
+
+        DO Ip=1, Kphi
+            a=GET_ANGLE_SIN_HALF(theta_s(1-NS),theta_r,&
+                PhiNs(:,Ip),PhiNr(:,Ip))
+            II=GET_INTERVAL(a,TABLE)
+            
+            F_TR=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
+
+            DO I=1, FT(IE_LR)%Nrr
+                G_TR(I)=SUM(F_TR(:,I)*W(:, Ip))+G_TR(I)
+            ENDDO
+        ENDDO
+
+
+    ENDSUBROUTINE
+
+
+    PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NO_POLE_DIAG_TR(FT,TABLE, Nphi, dphi, &
+            &theta_s, theta_r,Kphi, G_DIAG, G_TR) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         INTEGER, INTENT(IN) :: Nphi
         REAL(DP), INTENT(IN):: dphi, theta_s(0:1), theta_r
         INTEGER, INTENT(IN)::Kphi
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 3)
+        COMPLEX(DP), INTENT(OUT) :: G_DIAG(FT(IE_LP)%Nrr, 3)
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
 
         REAL(DP) ::phi_s(2), phi_r(2)
         REAL(DP)::PhiNr(Kphi,Kphi), PhiNs(Kphi,Kphi), W(Kphi,Kphi)
         REAL(DP)::a(Kphi,0:1), c(Kphi)
-        COMPLEX(DP)::F(Kphi, FT(IE_LP)%Nrr, 0:1, 3)
+        REAL(DP) :: SinTheta(0:1)
+        COMPLEX(DP)::F_DIAG(Kphi, FT(IE_LP)%Nrr, 0:1, 3)
+        COMPLEX(DP)::F_TR(Kphi, FT(IE_LR)%Nrr, 0:1)
         COMPLEX(DP)::F0(Kphi, FT(IE_LP)%Nrr )
+        COMPLEX(DP)::F0_TR(Kphi, FT(IE_LR)%Nrr )
         INTEGER :: II(Kphi,0:1)
         INTEGER :: It1, K, Ip, I 
-        res_r_symm=C_ZERO
-
+        G_DIAG=C_ZERO
+        G_TR=C_ZERO
         CALL PREPARE_WEIGHTS_NODES_PHI_PHI(Nphi, dphi, phi_s, phi_r, PhiNs, PhiNr, W)
-
+        SinTheta=SIN(theta_s)
         DO Ip=1, Kphi
             DO It1=0,1
                 a(:,It1)=GET_ANGLE_SIN_HALF(theta_s(It1),theta_r,&   !1.6
@@ -327,34 +394,88 @@ CONTAINS
 
 
             DO It1=0,1  
-                F(:, :, It1, 1)=CALCULATE_FUNC_BY_TABLE(II(:, It1), a(:,It1), FT(IE_LP))
-                F(:, :, It1, 2)=CALCULATE_FUNC_BY_TABLE(II(:, It1), a(:,It1), FT(IE_LT))
-                F(:, :, It1, 3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II(:, It1), a(:,It1), FT(IE_RR2))
+                F_DIAG(:, :, It1, 1)=CALCULATE_FUNC_BY_TABLE(II(:, It1), a(:,It1), FT(IE_LP))
+                F_DIAG(:, :, It1, 2)=CALCULATE_FUNC_BY_TABLE(II(:, It1), a(:,It1), FT(IE_LT))
+                F_DIAG(:, :, It1, 3)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II(:, It1), a(:,It1), FT(IE_RR2))
+
+                F_TR(:, :, It1)=CALCULATE_FUNC_BY_TABLE(II(:, It1), a(:,It1), FT(IE_LR))
             ENDDO
 
             DO It1=0,1  
 
                 c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_s(It1),&
-                theta_r, PhiNs(:, Ip),PhiNr(:,Ip))*R_TWO
+                    theta_r, PhiNs(:, Ip),PhiNr(:,Ip))*R_TWO
 
                 DO I=1, FT(K)%Nrr
-                   F(:, I, It1, 3)=F(:,I, It1, 3)*c 
+                    F_DIAG(:, I, It1, 3)=F_DIAG(:,I, It1, 3)*c 
                 ENDDO
             ENDDO
 
             DO K=1, 3
 
-                F0=  F(:, :, 1, K)*SIN(theta_s(1))&
-                    -F(:, :, 0, K)*SIN(theta_s(0))
+                F0=  F_DIAG(:, :, 1, K)*SinTheta(1)&
+                    -F_DIAG(:, :, 0, K)*SinTheta(0)
 
                 DO I=1, FT(K)%Nrr
-                    res_r_symm(I, K)=SUM(F0(:,I)*W(:, Ip))+res_r_symm(I, K)
+                    G_DIAG(I, K)=SUM(F0(:,I)*W(:, Ip))+G_DIAG(I, K)
                 ENDDO
+            ENDDO
+
+            F0_TR=  F_TR(:, :, 1)*SinTheta(1)&
+                -F_TR(:, :, 0)*SinTheta(0)
+
+            DO I=1, FT(IE_LR)%Nrr
+                G_TR(I)=SUM(F0_TR(:,I)*W(:, Ip))+G_TR(I)
             ENDDO
 
         ENDDO
     ENDSUBROUTINE
 
+    PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_NO_POLE_TR(FT,TABLE, Nphi, dphi, &
+            &theta_s, theta_r,Kphi,  G_TR) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        INTEGER, INTENT(IN) :: Nphi
+        REAL(DP), INTENT(IN):: dphi, theta_s(0:1), theta_r
+        INTEGER, INTENT(IN)::Kphi
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
+
+        REAL(DP) ::phi_s(2), phi_r(2)
+        REAL(DP)::PhiNr(Kphi,Kphi), PhiNs(Kphi,Kphi), W(Kphi,Kphi)
+        REAL(DP)::a(Kphi,0:1), c(Kphi)
+        REAL(DP) :: SinTheta(0:1)
+        COMPLEX(DP)::F_TR(Kphi, FT(IE_LR)%Nrr, 0:1)
+        COMPLEX(DP)::F0_TR(Kphi, FT(IE_LR)%Nrr )
+        INTEGER :: II(Kphi,0:1)
+        INTEGER :: It1, Ip, I 
+        
+        G_TR=C_ZERO
+        CALL PREPARE_WEIGHTS_NODES_PHI_PHI(Nphi, dphi, phi_s, phi_r, PhiNs, PhiNr, W)
+        SinTheta=SIN(theta_s)
+        DO Ip=1, Kphi
+            DO It1=0,1
+                a(:,It1)=GET_ANGLE_SIN_HALF(theta_s(It1),theta_r,&   
+                    PhiNs(:,Ip),PhiNr(:,Ip))
+            ENDDO
+
+
+            II(:,0)=GET_INTERVAL(a(:,0),TABLE)    
+            II(:,1)=GET_INTERVAL(a(:,1),TABLE)    
+
+
+            DO It1=0,1  
+                F_TR(:, :, It1)=CALCULATE_FUNC_BY_TABLE(II(:, It1), a(:,It1), FT(IE_LR))
+            ENDDO
+
+            F0_TR=  F_TR(:, :, 1)*SinTheta(1)&
+                -F_TR(:, :, 0)*SinTheta(0)
+
+            DO I=1, FT(IE_LR)%Nrr
+                G_TR(I)=SUM(F0_TR(:,I)*W(:, Ip))+G_TR(I)
+            ENDDO
+
+        ENDDO
+    ENDSUBROUTINE
 
     PURE SUBROUTINE  PREPARE_WEIGHTS_NODES_PHI_PHI(Nphi, dphi, phi_s, phi_r, PhiNs, PhiNr, W)
         INTEGER, INTENT(IN) :: Nphi
@@ -379,13 +500,13 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE SUBROUTINE INTEGRATE_ALONG_PHI_THETA_FUNCTION(FT, TABLE, phi_r, theta_r, phi_s,&
-            theta_s, Kphi, Ktheta, res_r_symm, res_r_nsym) 
+            theta_s, Kphi, Ktheta, G_TT_PP, G_TR) 
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
         INTEGER,INTENT(IN)  :: Kphi, Ktheta
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2), res_r_nsym(FT(IE_LR)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_TT_PP(FT(IE_LP)%Nrr, 2), G_TR(FT(IE_LR)%Nrr)
 
         REAL(DP)::Phi(Ktheta,Kphi), W(Ktheta,Kphi), Theta(Ktheta,Kphi)
         REAL(DP)::a(Ktheta),c(Ktheta, 3)
@@ -393,8 +514,8 @@ CONTAINS
 
         INTEGER :: Iphi_s, II(Ktheta), I
 
-        res_r_symm=C_ZERO
-        res_r_nsym=C_ZERO
+        G_TT_PP=C_ZERO
+        G_TR=C_ZERO
 
         IF (phi_r>phi_s(1) .AND. phi_r <phi_s(2) .AND. theta_r>theta_s(1) .AND. theta_r <theta_s(2) ) THEN
             CALL GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(theta_r,phi_r,SIN(theta_r),theta_s(1),theta_s(2),&
@@ -422,21 +543,21 @@ CONTAINS
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
             DO I=1, FT(IE_LP)%Nrr
-                res_r_symm(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, Iphi_s))+res_r_symm(I, IE_LP)
+               G_TT_PP(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, Iphi_s))+G_TT_PP(I, IE_LP)
             ENDDO
 
             F(:, 1:FT(IE_LT)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
 
             DO I=1, FT(IE_LT)%Nrr
-                res_r_symm(I, IE_LT)=SUM(F(:,I)*c(:,1)*W(:, Iphi_s))+res_r_symm(I, IE_LT)
+                G_TT_PP(I, IE_LT)=SUM(F(:,I)*c(:,1)*W(:, Iphi_s))+G_TT_PP(I, IE_LT)
             ENDDO
 
 
-            F(:, 1:FT(IE_LR)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LR))
+            !F(:, 1:FT(IE_LR)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LR))
+            F(:, 1:FT(IE_LR)%Nrr)=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
 
             DO I=1, FT(IE_LR)%Nrr
-                res_r_nsym(I, 1)=SUM(F(:,I)*c(:,2)*W(:, Iphi_s))+res_r_nsym(I,1)
-                res_r_nsym(I, 2)=SUM(F(:,I)*c(:,3)*W(:, Iphi_s))+res_r_nsym(I,2)
+                G_TR(I)=SUM(F(:,I)*SIN(Theta(:,Iphi_s))*W(:, Iphi_s))+G_TR(I)
             ENDDO
 
 
@@ -445,8 +566,9 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, &
-            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm) 
+    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_TT_PP_TR(FT, TABLE, sin_delta_phi, &
+            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv,&
+            G_TT_PP, G_TR) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         REAL(DP) , INTENT(IN) :: Q_delta_sin2(:, :)
@@ -456,7 +578,8 @@ CONTAINS
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src, I_recv
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_TT_PP(FT(IE_LP)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
 
 
         REAL(DP) ::  W(Ktheta,Ktheta)
@@ -467,10 +590,12 @@ CONTAINS
         REAL(DP)::a(Ktheta), c(Ktheta,2)
         REAL(DP)::der_corr(Ktheta)
         COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr)
+        COMPLEX(DP)::F2(Ktheta, FT(IE_LR)%Nrr)
         INTEGER ::  II(Ktheta)
         INTEGER ::  It, I
 
-        res_r_symm=C_ZERO
+        G_TT_PP=C_ZERO
+        G_TR=C_ZERO
 
         DO It=1, WN_theta%Ng_s
             W(:,It)=WN_theta%Ws(1:Ktheta,I_src)*WN_theta%Ws(It,I_recv)
@@ -501,21 +626,86 @@ CONTAINS
             II=GET_INTERVAL(a, TABLE)
 
 
-            F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
             DO I=1, FT(IE_LP)%Nrr
-                res_r_symm(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
-                    +res_r_symm(I, IE_LP)
+                G_TT_PP(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
+                    +G_TT_PP(I, IE_LP)
             ENDDO
 
 
-            F(:, 1:FT(IE_LT)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
 
             DO I=1, FT(IE_LT)%Nrr
-                res_r_symm(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
-                    +res_r_symm(I, IE_LT)
+               G_TT_PP(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
+                    +G_TT_PP(I, IE_LT)
             ENDDO
 
+            F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
+
+            DO I=1, FT(IE_LR)%Nrr
+               G_TR(I)=SUM(F2(:,I)*W(:, It)*Q_Sin_Theta_s(:,It)*Q_Cos_Theta_r(:,It))&
+                   +G_TR(I)
+            ENDDO
+
+        ENDDO
+
+    ENDSUBROUTINE
+
+    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_ONLY_TR(FT, TABLE, sin_delta_phi, &
+            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, I_src, I_recv,  G_TR) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
+        REAL(DP) , INTENT(IN) :: Q_delta_sin2(:, :)
+        REAL(DP) , INTENT(IN) :: Q_delta_sin(:, :)
+        REAL(DP),INTENT(IN)::sin_delta_phi(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        INTEGER,INTENT(IN):: I_src, I_recv
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
+
+
+        REAL(DP) ::  W(Ktheta,Ktheta)
+        REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+        REAL(DP)::a(Ktheta)
+        REAL(DP)::der_corr(Ktheta)
+        COMPLEX(DP)::F2(Ktheta, FT(IE_LR)%Nrr)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It, I
+    
+        G_TR=C_ZERO
+
+        DO It=1, WN_theta%Ng_s
+            W(:,It)=WN_theta%Ws(1:Ktheta,I_src)*WN_theta%Ws(It,I_recv)
+            Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_src)
+            Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(1:Ktheta,I_recv)
+            Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(1:Ktheta,I_src)
+            Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(1:Ktheta,I_recv)
+        ENDDO
+
+        DO It=1, Ktheta
+
+            a= Q_delta_sin2(:,It)+&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            a=SQRT(a)
+
+            der_corr=Q_delta_sin(:,It)/R_TWO+&
+                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            II=GET_INTERVAL(a, TABLE)
+
+            F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
+
+            DO I=1, FT(IE_LR)%Nrr
+               G_TR(I)=SUM(F2(:,I)*W(:, It)*Q_Sin_Theta_s(:,It)*Q_Cos_Theta_r(:,It))&
+                   +G_TR(I)
+            ENDDO
 
         ENDDO
 
@@ -620,7 +810,8 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(FT, TABLE, sin_delta_phi,&
-            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv, res_r_symm) 
+            Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv,&
+            res_r_symm, G_IE_PR) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP) , INTENT(IN) :: Q_delta_sin(:, :)
@@ -631,6 +822,7 @@ CONTAINS
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src, I_recv
         COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_IE_PR(FT(IE_LR)%Nrr)
 
 
         REAL(DP) ::  W(Ktheta,Ktheta)
@@ -641,11 +833,12 @@ CONTAINS
         REAL(DP)::a(Ktheta), c(Ktheta,5)
         REAL(DP)::der_corr(Ktheta,2)
         COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr)
+        COMPLEX(DP)::F2(Ktheta, FT(IE_LR)%Nrr)
         INTEGER ::  II(Ktheta)
         INTEGER ::  It, I
 
         res_r_symm=C_ZERO
-
+        G_IE_PR=C_ZERO
         DO It=1, WN_theta%Ng_s
             W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
             Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
@@ -695,12 +888,19 @@ CONTAINS
                     +res_r_symm(I, IE_LT)
             ENDDO
 
+            F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
+
+            DO I=1, FT(IE_LR)%Nrr
+                G_IE_PR(I)=SUM(F2(:,I)*W(:, It)*WN_theta%Q_Sin_Theta_s(:, I_src))&
+                    +G_IE_PR(I)
+            ENDDO
+
         ENDDO
 
     ENDSUBROUTINE
 
-    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TT_PP(FT, TABLE, sin_delta_phi, theta_s,&
-            Ktheta, WN_theta, TrigMult,  I_src, res_r_symm) 
+    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_TT_PP_TR(FT, TABLE, sin_delta_phi, theta_s,&
+            Ktheta, WN_theta, TrigMult,  I_src, G_TT_PP, G_TR) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2)
@@ -708,7 +908,8 @@ CONTAINS
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_TT_PP(FT(IE_LP)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
 
         REAL(DP) :: W(Ktheta,Ktheta)
         REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
@@ -720,11 +921,13 @@ CONTAINS
         REAL(DP)::a(Ktheta), c(Ktheta,2)
         REAL(DP)::der_corr(Ktheta)
         COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr)
+        COMPLEX(DP)::F2(Ktheta, FT(IE_LR)%Nrr)
         INTEGER ::  II(Ktheta)
         INTEGER ::  It, I
         REAL(DP)::theta_tmp(2) 
 
-        res_r_symm=C_ZERO
+        G_TT_PP=C_ZERO
+        G_TR=C_ZERO
 
         theta_tmp=theta_s
         W=WN_theta%W_match(1:Ktheta,1:Ktheta,I_src)
@@ -754,20 +957,89 @@ CONTAINS
 
             II=GET_INTERVAL(a, TABLE)
 
-            F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
             DO I=1, FT(IE_LP)%Nrr
-                res_r_symm(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
-                    +res_r_symm(I, IE_LP)
+               G_TT_PP(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
+                    +G_TT_PP(I, IE_LP)
             ENDDO
 
-            F(:, 1:FT(IE_LT)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
+            F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
 
             DO I=1, FT(IE_LT)%Nrr
-                res_r_symm(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
-                    +res_r_symm(I, IE_LT)
+               G_TT_PP(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
+                    +G_TT_PP(I, IE_LT)
             ENDDO
 
+            F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
+
+            DO I=1, FT(IE_LR)%Nrr
+               G_TR(I)=SUM(F2(:,I)*W(:, It)*Q_Sin_Theta_s(:,It)*Q_Cos_Theta_r(:,It))&
+                   +G_TR(I)
+            ENDDO
+
+
+        ENDDO
+    ENDSUBROUTINE
+
+    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_ONLY_TR(FT, TABLE, sin_delta_phi, theta_s,&
+            Ktheta, WN_theta,  I_src,  G_TR) 
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
+        TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
+        REAL(DP),INTENT(IN)::sin_delta_phi(2), theta_s(2)
+        INTEGER,INTENT(IN)::Ktheta
+        TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
+        INTEGER,INTENT(IN):: I_src
+        COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
+
+        REAL(DP) :: W(Ktheta,Ktheta)
+        REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
+        REAL(DP) :: Q_delta_sin(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
+        REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
+        REAL(DP)::a(Ktheta), c(Ktheta,2)
+        REAL(DP)::der_corr(Ktheta)
+        COMPLEX(DP)::F2(Ktheta, FT(IE_LR)%Nrr)
+        INTEGER ::  II(Ktheta)
+        INTEGER ::  It, I
+        REAL(DP)::theta_tmp(2) 
+
+        G_TR=C_ZERO
+
+        theta_tmp=theta_s
+        W=WN_theta%W_match(1:Ktheta,1:Ktheta,I_src)
+        Q_delta_sin2=WN_theta%M_delta_sin2(1:Ktheta,1:Ktheta, I_src)
+        Q_delta_sin=WN_theta%M_delta_sin(1:Ktheta,1:Ktheta, I_src)
+        Q_Sin_Theta_s=WN_theta%M_Sin_Theta_s(1:Ktheta,1:Ktheta, I_src)
+        Q_Sin_Theta_r=WN_theta%M_Sin_Theta_r(1:Ktheta,1:Ktheta, I_src)
+        Q_Cos_Theta_s=WN_theta%M_Cos_Theta_s(1:Ktheta,1:Ktheta, I_src)
+        Q_Cos_Theta_r=WN_theta%M_Cos_Theta_r(1:Ktheta,1:Ktheta, I_src)
+
+        DO It=1, Ktheta
+
+            a= Q_delta_sin2(:,It)+&
+                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+            a=SQRT(a)
+
+            der_corr=Q_delta_sin(:,It)/R_TWO+&
+                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                sin_delta_phi(2)
+
+
+
+
+            II=GET_INTERVAL(a, TABLE)
+
+            F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
+
+            DO I=1, FT(IE_LR)%Nrr
+               G_TR(I)=SUM(F2(:,I)*W(:, It)*Q_Sin_Theta_s(:,It)*Q_Cos_Theta_r(:,It))&
+                   +G_TR(I)
+            ENDDO
 
 
         ENDDO
@@ -961,8 +1233,8 @@ CONTAINS
 
 
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2(FT,TABLE,sin_delta_phi, theta_s,&
-            Ktheta, WN_theta, TrigMult, I_src, res_r_symm )
-        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
+            Ktheta, WN_theta, TrigMult, I_src, res_r_symm, G_IE_PR )
+        TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::sin_delta_phi, theta_s(2)
         INTEGER,INTENT(IN)::Ktheta
@@ -970,8 +1242,8 @@ CONTAINS
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src
         COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_IE_PR(FT(IE_LR)%Nrr)
 
-#ifdef old_version
 
         REAL(DP) :: W(Ktheta,Ktheta)
         REAL(DP) :: Q_delta_sin2(Ktheta, Ktheta)
@@ -980,9 +1252,9 @@ CONTAINS
         REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
-        REAL(DP)::a(Ktheta), c(Ktheta,5)
-        REAL(DP)::der_corr(Ktheta,2)
+        REAL(DP)::a(Ktheta)
         COMPLEX(DP)::F(Ktheta, FT(IE_LP)%Nrr)
+        COMPLEX(DP)::F2(Ktheta, FT(IE_LR)%Nrr)
         INTEGER ::  II(Ktheta)
         INTEGER ::  It, I
         REAL(DP)::theta_tmp(2) 
@@ -1024,11 +1296,14 @@ CONTAINS
                     +res_r_symm(I, IE_LT)
             ENDDO
 
+            F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
+
+            DO I=1, FT(IE_LR)%Nrr
+                G_IE_PR(I)=SUM(F2(:,I)*W(:, It)*Q_Sin_Theta_s(:, It))&
+                    +G_IE_PR(I)
+            ENDDO
+
         ENDDO
-#else
-        PRINT*, "DEPRECTATED CODE FROM", __FILE__, __LINE__
-        STOP
-#endif
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3(FT,TABLE,sin_delta_phi, theta_s,&
@@ -1857,7 +2132,6 @@ CONTAINS
 
         II=GET_INTERVAL(a,TABLE)
 
-        !CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
         DER=CALCULATE_BY_TABLE_IND2(II, a2, FT(IE_LR), CALC_DERIV_1)
 
@@ -1874,9 +2148,6 @@ CONTAINS
         a2=R_TWO*a2
 
         II=GET_INTERVAL(a,TABLE)
-
-        !CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
-
 
         DER=CALCULATE_BY_TABLE_IND2(II, a2, FT(IE_LR), CALC_DERIV_1)
 

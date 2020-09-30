@@ -312,7 +312,7 @@ CONTAINS
             MAX(IE_OP%Ng_theta, IE_OP%Ng_phi)
 
         IF (Ng_max>Ng) THEN
-            CALL LOGGER("GEMMIE assumed that you set up too small value for gauss nodes number")
+            CALL LOGGER("GEMMIE suspect that you set up too small value for gauss nodes number")
             CALL PRINTF_LOG("Gauss node number for close distances:", Ng)
             CALL PRINTF_LOG("Maximal gauss node number for far distances:", Ng_max)
             CALL LOGGER("GEMMIE _increase_ number of gauss nodes at short distances!!!")

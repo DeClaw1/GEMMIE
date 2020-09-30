@@ -5,25 +5,25 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "RES_2", 
+	"Output directory": "RES_HOST8", 
 	"Input  directory": "", 
 
 	"Computational Parameters":
 	{
 		"N" : 100000,
 		"N_RC" : 100000,
-		"Use optimal conductivity" : true,
+		"Use optimal conductivity" : false,
 		"Use only lateral components": false,
 
 
-		"Ngauss_IE_phi"   : 16,
-		"Ngauss_IE_theta" : 16,
+		"Ngauss_IE_phi"   : 8,
+		"Ngauss_IE_theta" : 8,
 
 		"Ngauss_RC_phi"   : 32,
 		"Ngauss_RC_theta" : 32,
 
-		"Step pow": 8,
-		"Q accuracy": 1e-4
+		"Step pow": 32,
+		"Q accuracy": 1e-3
 
 	},
 
