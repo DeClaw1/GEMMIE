@@ -57,23 +57,48 @@ MODULE SOLVERS
         INTEGER :: Op_by_Src=-1
     ENDTYPE
 
+    INTERFACE SOLVE_PROBLEM_FOR_ALL_SOURCES
+        MODULE PROCEDURE SOLVE_PROBLEM_FOR_MANY_SOURCES_INTERNAL_CACHE
+        MODULE PROCEDURE SOLVE_PROBLEM_FOR_MANY_SOURCES_EXTERNAL_CACHE
+        MODULE PROCEDURE SOLVE_PROBLEM_FOR_SINGLE_SOURCE_NO_OP_CACHE
+    ENDINTERFACE
+
+
     PUBLIC :: FIELDS_CONTAINER, OPERATORS_CONTAINER
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
-    PUBLIC :: SOLVE_PROBLEM_FOR_MANY_SOURCES_LESS_FREQS
 
     PUBLIC :: DUMP_NORMAL_FIELDS_FROM_CONTAINER
     PUBLIC :: DUMP_ANOMALOUS_FIELDS_FROM_CONTAINER
 
 CONTAINS
 
-
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, fields, OP_cache, store_ops, I_source)
+    SUBROUTINE SOLVE_PROBLEM_FOR_MANY_SOURCES_INTERNAL_CACHE(run_data, mpi, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        TYPE(OPERATORS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: OP_cache(:)
-        LOGICAL, INTENT(IN) :: store_ops
+
+        IF (run_data%solver%ALLOW_STORE_TENSORS_IN_RAM) THEN
+            CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_OPS(run_data, mpi, fields)
+        ELSE
+            CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_NO_OP_CACHE(run_data, mpi, fields)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SOLVE_PROBLEM_FOR_SINGLE_SOURCE_NO_OP_CACHE(run_data, mpi, fields, I_source)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER, INTENT(IN) :: I_source
+        CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_NO_OP_CACHE(run_data, mpi, fields, I_source)
+    ENDSUBROUTINE
+
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_NO_OP_CACHE(run_data, mpi, fields, I_source)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER, OPTIONAL, INTENT(IN) :: I_source
+        
+        TYPE(OPERATORS_CONTAINER), ALLOCATABLE :: OP_cache(:)
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
         COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
         INTEGER :: I, Ns, N_op
@@ -82,8 +107,7 @@ CONTAINS
 
         Ns=SIZE(run_data%Sources)
         N_op=1
-        IF (store_ops) N_op=Ns
-        IF (.NOT. ALLOCATED (OP_cache)) ALLOCATE(OP_cache(N_op))
+        ALLOCATE(OP_cache(N_op))
 
         SOURCES: DO I=1, Ns
             IF (PRESENT(I_source)) THEN
@@ -93,22 +117,20 @@ CONTAINS
 
             CALL SHOW_SOURCE_INFO(run_data%Sources, I)
 
-            CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi, fields, J_ext, OP_cache, store_ops)
-            CALL SOLVE_IE_FOR_ONE_SOURCE(run_data, I,  mpi, E_sol, fields, J_ext, OP_cache, store_ops)
+            CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi, fields, J_ext, OP_cache, .FALSE.)
+            CALL SOLVE_IE_FOR_ONE_SOURCE(run_data, I,  mpi, E_sol, fields, J_ext, OP_cache, .FALSE.)
             CALL CHECK_MEM("BETWEEN A2A and A2O", mpi)
-            CALL CALCULATE_ANOMALOUS_EM_FOR_ONE_SOURCE(run_data,  I, E_sol, mpi, fields, OP_cache, store_ops)
+            CALL CALCULATE_ANOMALOUS_EM_FOR_ONE_SOURCE(run_data,  I, E_sol, mpi, fields, OP_cache, .FALSE.)
             IF (ALLOCATED(J_ext)) DEALLOCATE(J_ext)
 
         ENDDO SOURCES
-        IF (.NOT. store_ops) DEALLOCATE(OP_cache)
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_MANY_SOURCES_LESS_FREQS(run_data, mpi, fields, OP_cache, II_freqs)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_OPS(run_data, mpi, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        TYPE(OPERATORS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: OP_cache(:)
-        INTEGER,  INTENT(IN) :: II_freqs(:)
+        TYPE(OPERATORS_CONTAINER), ALLOCATABLE  :: OP_cache(:)
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
         COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
         INTEGER :: I, Ns, N_op
@@ -116,13 +138,36 @@ CONTAINS
         CALL SHOW_GENERAL_INFO(run_data)
 
         Ns=SIZE(run_data%Sources)
-        N_op=Ns
-        IF (.NOT. ALLOCATED (OP_cache)) THEN
-            ALLOCATE(OP_cache(N_op))
-            DO I=1, Ns
-                OP_cache(I)%Op_by_Src=II_freqs(I)
-            ENDDO
-        ENDIF
+        ALLOCATE(OP_cache(Ns))
+        OP_cache(:)%Op_by_Src=run_data%Op_by_Freqs
+
+        SOURCES: DO I=1, Ns
+
+            CALL SHOW_SOURCE_INFO(run_data%Sources, I)
+            IF (I/=OP_cache(I)%Op_by_Src) CALL PRINTF_LOG("REUSE TENSORS FROM SOURCE ", OP_cache(I)%Op_by_Src )
+            CALL CALCULATE_NORMAL_FIELD(run_data, I, mpi, fields, J_ext, OP_cache, .TRUE.)
+            CALL SOLVE_IE_FOR_ONE_SOURCE(run_data, I,  mpi, E_sol, fields, J_ext, OP_cache, .TRUE.)
+            CALL CHECK_MEM("BETWEEN A2A and A2O", mpi)
+            CALL CALCULATE_ANOMALOUS_EM_FOR_ONE_SOURCE(run_data,  I, E_sol, mpi, fields, OP_cache, .TRUE.)
+            IF (ALLOCATED(J_ext)) DEALLOCATE(J_ext)
+        ENDDO SOURCES
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SOLVE_PROBLEM_FOR_MANY_SOURCES_EXTERNAL_CACHE(run_data, mpi, fields, OP_cache)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE(OPERATORS_CONTAINER), ALLOCATABLE, INTENT(INOUT)  :: OP_cache(:)
+        COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
+        COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
+        INTEGER :: I, Ns, N_op
+
+        CALL SHOW_GENERAL_INFO(run_data)
+
+        Ns=SIZE(run_data%Sources)
+        IF (.NOT. ALLOCATED(OP_cache))   ALLOCATE(OP_cache(Ns))
+        OP_cache(:)%Op_by_Src=run_data%Op_by_Freqs
 
         SOURCES: DO I=1, Ns
 

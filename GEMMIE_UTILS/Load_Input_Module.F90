@@ -133,7 +133,7 @@ CONTAINS
         CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%bkg%MainSphereRadius, run_data%Sources,&
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
-        
+        CALL  SET_OP_BY_FREQS(run_data)       
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
     ENDSUBROUTINE
@@ -181,6 +181,9 @@ CONTAINS
 
         CALL SET_IF_DEFINED(input_data, "Save EM fields", &
                solver_ctl%SAVE_EM_FIELDS)
+
+        CALL SET_IF_DEFINED(input_data, "Reuse tensors", &
+               solver_ctl%ALLOW_STORE_TENSORS_IN_RAM)
 
         CALL SET_IF_DEFINED(input_data, "Calculate tensors only", &
             solver_ctl%ONLY_CALC_TENSORS)
@@ -1099,4 +1102,31 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
+
+    SUBROUTINE SET_OP_BY_FREQS(run_data)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        INTEGER :: N, I, J
+        N=SIZE(run_data%Sources)
+        ALLOCATE(run_data%Op_by_Freqs(N))
+        DO I=1, N
+            DO J=1, I
+                IF (EQ_FREQS(run_data%Sources(J)%freq, run_data%Sources(I)%freq)) THEN
+                    run_data%Op_by_Freqs(I)=J
+                    EXIT 
+                ENDIF
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    FUNCTION EQ_FREQS(freq1, freq2) RESULT(RES)
+        REAL(DP), INTENT(IN) ::freq1, freq2
+        LOGICAL :: RES
+        IF (ABS(freq1) < TINY(freq1) .AND. ABS(freq2) <TINY(freq2)) THEN
+            RES=.TRUE.
+        ELSEIF (ABS(freq1/freq2-R_ONE)<EPSILON(R_ONE)*10.0_DP) THEN
+            RES=.TRUE.
+        ELSE
+            RES=.FALSE.
+        ENDIF
+    ENDFUNCTION
 END MODULE

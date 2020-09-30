@@ -37,6 +37,12 @@ MODULE INFORMATION_MODULE
                 CALL LOGGER("Output format: GEMMIE ASCII format")
             ENDIF
 
+            IF (solver%ALLOW_STORE_TENSORS_IN_RAM) THEN
+                CALL LOGGER("To speedup solving different problems at the same frequency")
+                CALL LOGGER("ALL TENSORS WILL BE STORED IN RAM AT SAME TIME!")
+                CALL LOGGER("The memory consumption will be HUGE")
+            ENDIF
+
             IF (solver%ONLY_CALC_TENSORS) THEN
                 CALL LOGGER_ERROR("DEBUGGING OPTION IS ENABLED!")
                 CALL LOGGER("PROBLEM WILL NOT BE SOLVED")
