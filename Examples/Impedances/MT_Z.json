@@ -1,0 +1,176 @@
+
+{
+	"Problem type": "GLOBAL 3D",
+
+	"Solve Equation":true, 
+	"Save Solution":true, 
+
+	"Recalculate Fields":true, 
+
+	"Output directory": "RES5", 
+	"Input  directory": "", 
+
+	"Reuse tensors": true,
+
+	"Computational Parameters":
+	{
+		"N" : 200000,
+		"N_RC" : 200000,
+		"Use optimal conductivity" : true,
+		"Use only lateral components": false,
+
+
+		"Ngauss_IE_phi"   : 16,
+		"Ngauss_IE_theta" : 16,
+
+		"Ngauss_RC_phi"   : 64,
+		"Ngauss_RC_theta" : 64,
+
+		"High lattitudes" : 12,
+
+		"Step pow": 16, 
+		"Q accuracy": 1e-4,
+
+		"T1":5,
+		"T2":5
+	},
+	"Model Radius":6371200,
+
+	"Anomaly":{
+		"Radius of Anomaly": 6371200,
+		"Globe": true,   
+		"Nphi"      : 360,
+		"Ntheta"    : 180,
+		"Nr"        : 1,
+		"dphi"      : 1,
+		"Thetas"    : [1],
+		"rdepths": [0,    1000],
+		"Conductivity": "shell_earth_1x1.bin" 
+	}
+	,
+	"Recievers":{
+
+		"Radius of Recievers Domain": 6371200,
+
+		"Depths": [0]
+	},
+
+	"Sources":[
+		{ "Period": 10000, "Type": "SHS", "File": "shs_10.dat",	"Output suffix": "MT_10000_s_shs_10"},
+		{ "Period": 10000, "Type": "SHS", "File": "shs_11_1.dat",	"Output suffix": "MT_10000_s_shs_11_1"},
+		{ "Period": 10000, "Type": "SHS", "File": "shs_11_2.dat",	"Output suffix": "MT_10000_s_shs_11_2"}
+
+	],
+
+	"FGMRES":{
+		"OuterBufferSize": 100,
+		"InnerBufferSize": 100,
+		"MaxRestart":300,
+		"Tolerance":1e-7
+	},
+
+
+	"Background":{ 
+
+			"Thickness":[1000 , 
+				9000,  
+				12000, 
+				15000, 
+				15000, 
+				13000, 
+				15000, 
+				95000, 
+				17000, 
+				20000, 
+				23000, 
+				25000, 
+				30000, 
+				35000, 
+				35000, 
+				40000, 
+				40000, 
+				40000, 
+				40000, 
+				50000, 
+				60000, 
+				50000, 
+				60000, 
+				70000, 
+				70000, 
+				80000, 
+				100000 ,
+				100000 ,
+				110000 ,
+				110000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000 ,
+				100000,
+				100000,
+				100000,
+				100000,
+				100000],
+
+
+		"Conductivity":[
+					4.0e-01			,
+					2.3000435e-04   ,
+					2.4673088e-04   ,
+					2.9715050e-04   ,
+					4.1647003e-04   ,
+					6.5259895e-04   ,
+					1.1422920e-03   ,
+					2.1429444e-03   ,
+					4.1624486e-03   ,
+					8.3051266e-03   ,
+					1.6047484e-02   ,
+					2.8326743e-02   ,
+					4.3435379e-02   ,
+					5.7136175e-02   ,
+					6.7812081e-02   ,
+					7.6691716e-02   ,
+					8.6450680e-02   ,
+					9.8966475e-02   ,
+					1.1987457e-01   ,
+					1.6353003e-01   ,
+					2.7166712e-01   ,
+					5.2970148e-01   ,
+					1.0264511e+00   ,
+					1.3528502e+00   ,
+					1.4294607e+00	,
+					1.4411691e+00   ,
+					1.4466367e+00   ,
+					1.4617728e+00   ,
+					1.4816176e+00   ,
+					1.5404567e+00   ,
+					1.6009596e+00   ,
+					2.1072768e+00   ,
+					2.5612506e+00   ,
+					2.9785582e+00   ,
+					3.3019260e+00   ,
+					3.5066918e+00   ,
+					3.6441032e+00   ,
+					3.6827616e+00   ,
+					3.7037784e+00   ,
+					3.7079017e+00   ,
+					3.6977695e+00   ,
+					3.6937433e+00   ,
+					3.6880968e+00   ,
+					3.6829816e+00   ,
+					3.6740640e+00   ,
+					1.0000000e+06   ,
+					1.0000000e+06   ,
+					1.0000000e+06  ] 
+
+
+	}
+}
