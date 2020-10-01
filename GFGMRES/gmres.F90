@@ -16,7 +16,6 @@ MODULE FGMRES
     USE UTILITIES
     USE FGMRES_INTERFACES
     IMPLICIT NONE
-
     PRIVATE
     REAL(REALPARM):: RHS_ZERO_THRESHOLD=SQRT(TINY(1.0_REALPARM))
     INTEGER,PARAMETER:: NumberOfIGSIterations=3
@@ -43,7 +42,7 @@ MODULE FGMRES
         PROCEDURE (MatrixVectorMult),POINTER,NOPASS::PrecondRight 
         PROCEDURE (MANYDOTPRODUCTS),POINTER,NOPASS::MANYDP
         PROCEDURE (InformAboutIteration),POINTER,NOPASS::Inform
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         CLASS(*), POINTER :: A
         CLASS(*), POINTER :: Mleft
         CLASS(*), POINTER :: Mright
@@ -101,7 +100,7 @@ CONTAINS
         solver%PrecondRight=>precond_Right
         IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(solver%PrecondRight)
         IF (.NOT. ASSOCIATED(precond_left)) NULLIFY(solver%PrecondLeft)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         solver%A=>A
         solver%MLeft=>M1
         solver%MRight=>M2
@@ -237,6 +236,7 @@ CONTAINS
         INTEGER::N,M
         INTEGER::I 
         INTEGER::interp
+        REAL(DP) ::DZNRM2
         ASSOCIATE(&
                 &w=>solver%w,&
                 &r0=>solver%r0,&

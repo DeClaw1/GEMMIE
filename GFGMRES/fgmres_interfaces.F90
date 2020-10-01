@@ -43,14 +43,14 @@ MODULE  FGMRES_INTERFACES
         REAL(REALPARM)::tol
         LOGICAL::RESTART_RESIDUAL
     ENDTYPE
-#ifdef IBM_Bluegene
+#ifdef IBM_Bluegene1
     TYPE VOID_WRAPPER
 	CLASS(*), POINTER :: C
     ENDTYPE
 #endif
 
     INTERFACE 
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         SUBROUTINE MatrixVectorMult(A,v_in,v_out)
             USE UTILITIES,ONLY: REALPARM
             CLASS(*), POINTER, INTENT(IN) :: A

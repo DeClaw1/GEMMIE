@@ -73,7 +73,7 @@ CONTAINS
         INTEGER :: MM(2)
         INTEGER :: Nloc
         INTEGER(C_INTPTR_T):: buff_size
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         CLASS(*), POINTER :: pA
 #else
 	TYPE(VOID_WRAPPER) :: pA
@@ -98,7 +98,7 @@ CONTAINS
         WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
         CALL LOGGER(message)
 
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         pA=>A2A_OP
 #else
 	pA%C=>A2A_OP
@@ -220,14 +220,14 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         CLASS(*), POINTER, INTENT(IN) :: A
 #else
 	TYPE(VOID_WRAPPER), INTENT(IN) :: A
 #endif
         COMPLEX(DP), INTENT(IN)::v_in(:)
         COMPLEX(DP), INTENT(INOUT)::v_out(:)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         SELECT TYPE (A)
         TYPE IS (OPERATOR_D2D_MATCH)
             CALL APPLY_OPERATOR_A2A(A, v_in, v_out)
@@ -251,7 +251,7 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN):: v(:)
         INTEGER    ,  INTENT(IN):: K
         COMPLEX(DP),  INTENT(INOUT):: res(:)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         CLASS(*)   , POINTER,  INTENT(IN)::p
 #else
 	    TYPE(VOID_WRAPPER), INTENT(IN) :: p
@@ -263,7 +263,7 @@ CONTAINS
 
         CALL ZGEMV('C', N, K, C_ONE, M, N, v, ONE, C_ZERO, res, ONE)
 
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         SELECT TYPE (p)
         TYPE IS (OPERATOR_D2D_MATCH)
             CALL GET_ARRAY_SUM(RES(1:K), p%IE_OP%mpi%comm)

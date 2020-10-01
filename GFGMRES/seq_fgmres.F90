@@ -49,7 +49,7 @@ CONTAINS
         gsolver%params%Maxit=1
 
         NULLIFY(solver%solvers(Depth)%PrecondLeft)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         solver%solvers(Depth)%MLeft=>NULL()
 #else
         solver%solvers(Depth)%MLeft%C=>NULL()
@@ -59,7 +59,7 @@ CONTAINS
                 &M(I),.TRUE.,length)
             full_length=full_length+length
             solver%solvers(I)%PrecondRight=>FGMRES_BASED_PRECONDITIONER
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
             solver%solvers(I)%MRight=>solver%solvers(I+1)
             solver%solvers(I)%MLeft=>NULL()
 #else
@@ -93,7 +93,7 @@ CONTAINS
         DO I=solver%Depth-1,1,-1
             solver%solvers(I)%ApplyOperator=>apply
             NULLIFY(solver%solvers(I)%PrecondLeft)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
             solver%solvers(I)%A=>A
             solver%solvers(I)%MLeft=>NULL()
 #else
@@ -115,7 +115,7 @@ CONTAINS
         Depth=solver%Depth
         gsolver=>solver%solvers(Depth)
         IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(gsolver%PrecondRight)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
         gsolver%Mright=>M2
 #else
         gsolver%Mright%C=>M2
@@ -131,7 +131,7 @@ CONTAINS
         DO I=solver%Depth,1,-1
             solver%solvers(I)%PrecondLeft=>precond_left
             IF (.NOT. ASSOCIATED(precond_left)) NULLIFY(solver%solvers(I)%PrecondLeft)
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
             solver%solvers(I)%MLeft=>M1
 #else
             solver%solvers(I)%MLeft%C=>M1
@@ -145,7 +145,7 @@ CONTAINS
         INTEGER::I,Depth
         Depth=solver%Depth
         DO I=1,Depth
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
             solver%solvers(I)%dpinstance=>dpinstance
 #else
             solver%solvers(I)%dpinstance%C=>dpinstance
@@ -172,7 +172,7 @@ CONTAINS
         solver%Depth=-1
     ENDSUBROUTINE
 
-#ifndef IBM_Bluegene
+#ifndef IBM_Bluegene1
     RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER(solver,v_in,v_out)
         CLASS(*), POINTER, INTENT(IN) :: solver
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
