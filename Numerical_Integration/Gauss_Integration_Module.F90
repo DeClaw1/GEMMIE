@@ -371,7 +371,10 @@ CONTAINS
             CALL LOAD_NODES(x1024,X)
             CALL LOAD_WEIGHTS(w1024,W)
         CASE DEFAULT
+
+#ifdef __GFORTRAN__
             STOP
+#endif
         ENDSELECT
     ENDSUBROUTINE
    PURE SUBROUTINE LOAD_NODES(X,Xout)
