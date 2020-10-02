@@ -291,12 +291,12 @@ CONTAINS
             c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_s(1-NS),&
                 theta_r, PhiNs(:, Ip),PhiNr(:,Ip))*R_TWO
 
-            DO I=1, FT(K)%Nrr
+            DO I=1, FT(IE_RR2)%Nrr
                 F_DIAG(:, I,  3)=F_DIAG(:,I,  3)*c 
             ENDDO
 
             DO K=1, 3
-                DO I=1, FT(K)%Nrr
+                DO I=1, FT(1)%Nrr
                     G_DIAG(I, K)=SUM(F_DIAG(:,I,K)*W(:, Ip))+G_DIAG(I, K)
                 ENDDO
             ENDDO
@@ -406,7 +406,7 @@ CONTAINS
                 c=GET_ANGLE_SIN_HALF_THETA_DERIV_NUM(theta_s(It1),&
                     theta_r, PhiNs(:, Ip),PhiNr(:,Ip))*R_TWO
 
-                DO I=1, FT(K)%Nrr
+                DO I=1, FT(IE_RR2)%Nrr
                     F_DIAG(:, I, It1, 3)=F_DIAG(:,I, It1, 3)*c 
                 ENDDO
             ENDDO
@@ -416,7 +416,7 @@ CONTAINS
                 F0=  F_DIAG(:, :, 1, K)*SinTheta(1)&
                     -F_DIAG(:, :, 0, K)*SinTheta(0)
 
-                DO I=1, FT(K)%Nrr
+                DO I=1, FT(1)%Nrr
                     G_DIAG(I, K)=SUM(F0(:,I)*W(:, Ip))+G_DIAG(I, K)
                 ENDDO
             ENDDO

@@ -236,7 +236,9 @@ CONTAINS
         INTEGER::N,M
         INTEGER::I 
         INTEGER::interp
+#ifdef IBM_polus
         REAL(DP) ::DZNRM2
+#endif
         ASSOCIATE(&
                 &w=>solver%w,&
                 &r0=>solver%r0,&
