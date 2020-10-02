@@ -28,7 +28,7 @@
 		"High lattitudes" : 12,
 
 		"Step pow": 16, 
-		"Q accuracy": 1e-3,
+		"Q accuracy": 1e-4,
 
 		"T1":5,
 		"T2":5
