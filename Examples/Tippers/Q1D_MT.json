@@ -7,8 +7,9 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "TT_15", 
+	"Output directory": "TT_24", 
 	"Input  directory": "", 
+	"Reuse tensors": true,
 
 	"Computational Parameters":
 	{
@@ -18,8 +19,8 @@
 		"Use only lateral components": false,
 
 
-		"Ngauss_IE_phi"   : 8,
-		"Ngauss_IE_theta" : 8,
+		"Ngauss_IE_phi"   : 16,
+		"Ngauss_IE_theta" : 16,
 
 		"Ngauss_RC_phi"   : 64,
 		"Ngauss_RC_theta" : 64,
@@ -27,7 +28,7 @@
 		"High lattitudes" : 12,
 
 		"Step pow": 16, 
-		"Q accuracy": 1e-4,
+		"Q accuracy": 1e-3,
 
 		"T1":5,
 		"T2":5
