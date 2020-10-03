@@ -74,10 +74,23 @@ CONTAINS
         ALLOCATE(solver%KrylovBasis(n,m+1))
         ALLOCATE(solver%x(n),solver%y(m),solver%w(n),solver%r0(n))
         ALLOCATE(solver%GivensRotCos(m),solver%GivensRotSin(m))
+
+        solver%dotproducts=R_ZERO
+        solver%Hessenberg=R_ZERO
+        solver%KrylovBasis=R_ZERO
+        solver%x=R_ZERO
+        solver%y=R_ZERO
+        solver%w=R_ZERO
+        solver%w=R_ZERO
+        solver%r0=R_ZERO
+        solver%GivensRotSin=R_ZERO
+        solver%GivensRotCos=R_ZERO
+
         length=4*m+(m+1)**2+n*(m+1)+3*n
         IF (PRESENT(flex)) THEN
             IF(flex .EQV. FLEXIBLE) THEN
                 ALLOCATE(solver%PrecondKrylovBasis(n,m))
+                solver%PrecondKrylovBasis=R_ZERO
                 length=length+m*n
             ENDIF
             solver%FLEX=flex

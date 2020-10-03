@@ -21,10 +21,11 @@ MODULE  S2A_OPERATOR_MODULE
     USE CTL_TYPES_MODULE
     USE Distributed_IO_Module
     USE  CHECK_MEMORY
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE 
 
-    INTEGER, PARAMETER :: S2A_SCALE=10
+    INTEGER, PARAMETER :: S2A_SCALE=6
 
 
     INTERFACE PREPARE_OPERATOR
@@ -62,7 +63,7 @@ CONTAINS
         TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
         LOGICAL, INTENT(IN) :: store_op
         TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
-        INTEGER :: N_src, N_recv,   N_theta_chunk
+        INTEGER :: N_src, N_recv,   N_theta_chunk, M, T_SCALE
 
         CALL MERGE_TWO_DOMAINS(run_data%Anomaly, &
             run_data%Sources(I_src)%Currents_Data%Source_Domain,&
@@ -89,9 +90,15 @@ CONTAINS
 
         N_theta_chunk=S2A_OP%Recv%Ntheta
         IF ( .NOT. store_op) THEN
+            M=3*S2A_OP%Recv%Ntheta*S2A_OP%Recv%Nr+1
+            T_SCALE=S2A_SCALE
+
+            DO WHILE (MODULO(M, T_SCALE*S2A_OP%Src%Nr)/=0 .AND. T_SCALE <= 8)
+                T_SCALE=T_SCALE+1
+            ENDDO
+
             N_theta_chunk=MIN(N_theta_chunk,&
-                (3*S2A_OP%Recv%Ntheta*S2A_OP%Recv%Nr+1)/S2A_OP%Src%Nr/&
-                S2A_SCALE)
+                M/S2A_OP%Src%Nr/T_SCALE)
         ENDIF
         S2A_OP%N_theta_recv_max=N_theta_chunk
         S2A_OP%N_theta_recv_chunk=N_theta_chunk
@@ -190,6 +197,7 @@ CONTAINS
         LOGICAL :: DEPLETED
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2A_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req, Nr
+        INTEGER :: G_BNDS(6,2)
 
         IF ( .NOT. ALLOCATED(S2A_OP%IE_OP%GR_TABLE%TF)) &
            CALL CALCULATE_SCALARS_S2A(run_data, I_source, S2A_OP) 
@@ -212,12 +220,15 @@ CONTAINS
                 Nr_src=>S2A_OP%Src%Nr,&
                 Nr_recv=>S2A_OP%Recv%Nr)
 
-           IF ( ALLOCATED(S2A_OP%G)) DEALLOCATE(S2A_OP%G)
 
-           Nr=Nr_src*Nr_recv
+            Nr=Nr_src*Nr_recv
 
-           ALLOCATE(S2A_OP%G(S2A_OP%Src%Nr, Ntheta, S2A_OP%Recv%Nr ,N_recv_loc(1):N_recv_loc(2), &
-               Nphi_op(1):Nphi_op(2), S2A_E_TT : S2A_E_RR))  
+            G_BNDS(:,1)=[1, 1, 1, N_recv_loc(1), Nphi_op(1), S2O_E_TT]
+            G_BNDS(:,2)=[S2A_OP%Src%Nr, Ntheta, S2A_OP%Recv%Nr,N_recv_loc(2), &
+                Nphi_op(2), S2A_E_RR]
+
+
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(S2A_OP%G, G_BNDS)
 
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2A HAS BEEN STARTED", S2A_OP%IE_OP%MPI)
             chunk_start=1

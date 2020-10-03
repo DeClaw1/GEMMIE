@@ -108,6 +108,7 @@ CONTAINS
 
         CALL CHECK_MEM("FGMRES is starting ..", A2A_OP%IE_OP%mpi)
         CALL SEQ_FGMRES_SOLVE(seq_solver, E_sol, E_guess, E_rhs, info)
+        CALL CHECK_MEM("SOLVED", A2A_OP%IE_OP%mpi)
 
         CALL DELETE_SEQ_FGMRES(seq_solver)
 

@@ -30,6 +30,7 @@ MODULE LOAD_INPUT_MODULE
 
     USE IO_UTILITIES
     USE Distributed_IO_Module
+    USE ARRAYS_UTILITIES
     USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
     IMPLICIT NONE
     
@@ -904,14 +905,18 @@ CONTAINS
         CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
         INTEGER :: Nphi_loc(2)
         COMPLEX(DP), ALLOCATABLE  :: j_tmp(:,:,:,:)
+        INTEGER :: J_BNDS(4,2)
         IERROR=0
-        IF (ALLOCATED(J_data)) RETURN
         ASSOCIATE(Domain=>Source%Currents_Data%Source_Domain)
             Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
             mpi%me, mpi%comm_size)
 
             ALLOCATE (J_data(Domain%Nr, Domain%Ntheta,&
                 &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
+
+            J_BNDS(:,1)=[1,1, E_THETA, Nphi_loc(1)]
+            J_BNDS(:,2)=[Domain%Nr, Domain%Ntheta, E_R, Nphi_loc(2)]
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_data, J_BNDS)
 
             IF (ALLOCATED(Source%Currents_Data%J_ext)) THEN
                 J_data=Source%Currents_Data%J_ext

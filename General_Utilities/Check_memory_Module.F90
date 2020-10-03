@@ -23,6 +23,7 @@ MODULE CHECK_MEMORY
     IMPLICIT NONE
     REAL,PARAMETER::KB2GB=1.0/1024/1024
     INTEGER,PARAMETER::DEFAULT_UNIT=79
+    REAL(DP), PROTECTED :: MAX_MEM(2)=0
 CONTAINS
     SUBROUTINE CHECK_MEM(msg,mpi)
         CHARACTER(len=*), INTENT(IN) :: msg
@@ -37,6 +38,8 @@ CONTAINS
         CALL GET_MAX(MAX_USAGE, mpi%comm)
         TOTAL_USAGE=DATA_LOC
         CALL GET_SUM(TOTAL_USAGE, mpi%comm)
+        MAX_MEM(1)=MAX(MAX_MEM(1), TOTAL_USAGE*KB2GB)
+        MAX_MEM(2)=MAX(MAX_MEM(2), DATA_LOC*KB2GB)
         CALL LOGGER ("**************   "//trim(msg)//"  **********")
         WRITE (message,'(A, 1ES10.2E2, A)')  "Total physical memory usage:", TOTAL_USAGE*KB2GB, " GB"
         CALL LOGGER(TRIM(message)) 
@@ -75,8 +78,10 @@ CONTAINS
         REAL(DP) :: MEM
         REAL(DP) :: ALL_MEM(mpi%comm_size)
         INTEGER:: I, FD
-        MEM=OBTAIN_PEAK_MEMORY()*KB2GB
-        PRINT*, MEM
+
+        CALL PRINTF_LOG("TOTAL PEAK MEMORY", MAX_MEM(1))
+!        MEM=OBTAIN_PEAK_MEMORY()*KB2GB
+        MEM=MAX_MEM(2)
         ALL_MEM=-1
         CALL GATHER_AT_MASTER(MEM, mpi, ALL_MEM)
         IF (mpi%master) THEN

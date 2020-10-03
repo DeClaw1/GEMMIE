@@ -21,10 +21,12 @@ MODULE  S2O_OPERATOR_MODULE
     USE CTL_TYPES_MODULE
     USE GLOBE_SOURCES
     USE  CHECK_MEMORY
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE 
 
-    INTEGER, PARAMETER :: THETA_PART_SCALE=8
+    INTEGER, PARAMETER :: THETA_PART_SCALE=6
+    INTEGER, PARAMETER :: THETA_PART_SCALE_MAX=20
 
     INTERFACE SET_ANOMALOUS_CONDUCTIVITY
         MODULE PROCEDURE SET_ANOMALOUS_CONDUCTIVITY_S2O
@@ -81,6 +83,7 @@ CONTAINS
         REAL(DP) :: anom_bnd(2)
         INTEGER :: N_theta_chunk
         INTEGER :: N_src, Mr
+        INTEGER :: T_SCALE
 
         S2O_OP%r_obs=run_data%recvs%r(I_obs_r)
         IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN 
@@ -122,7 +125,12 @@ CONTAINS
         IF (store_op .OR. run_data%Sources(I_src)%dump_tensors) THEN
             N_theta_chunk=SIZE(S2O_OP%theta_obs)
         ELSE 
-            N_theta_chunk=S2O_OP%IE_OP%GRID_LAT%Ntheta/THETA_PART_SCALE
+            T_SCALE=THETA_PART_SCALE
+            DO WHILE (MODULO(S2O_OP%IE_OP%GRID_LAT%Ntheta, T_SCALE)/=0&
+                    .AND. T_SCALE <= THETA_PART_SCALE_MAX)
+                T_SCALE=T_SCALE+1
+            ENDDO
+            N_theta_chunk=S2O_OP%IE_OP%GRID_LAT%Ntheta/T_SCALE
             N_theta_chunk=MIN(SIZE(S2O_OP%theta_obs), N_theta_chunk)
         ENDIF
         S2O_OP%Ntheta_obs_max=N_theta_chunk
@@ -318,6 +326,7 @@ CONTAINS
         LOGICAL :: DEPLETED
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req
+        INTEGER :: G_E_BNDS(5, 2), G_H_BNDS(5, 2)
 
         IF ( .NOT. ALLOCATED(S2O_OP%IE_OP%GR_TABLE%TF)) &
            CALL CALCULATE_SCALARS_S2O(run_data, I_source, S2O_OP) 
@@ -339,15 +348,16 @@ CONTAINS
                 min_chunk=>S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%min_chunk,&
                 coords=>S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
 
-           IF ( ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
-           IF ( ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
+            G_E_BNDS(:,1)=[1, 1, N_obs_loc(1), Nphi_op(1), S2O_E_TT]
+            G_E_BNDS(:,2)=[Nr, Ntheta, N_obs_loc(2), Nphi_op(2), S2O_E_RR]
 
+            G_H_BNDS(:,1)=[1, 1, N_obs_loc(1), Nphi_op(1), S2O_H_TT]
+            G_H_BNDS(:,2)=[Nr, Ntheta, N_obs_loc(2), Nphi_op(2), S2O_H_RP]
            CALL  CHECK_MEM("BEFORE S2O TENSORS ALLOCATION", S2O_OP%IE_OP%MPI)
-           ALLOCATE(S2O_OP%G_E(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
-               Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
-           ALLOCATE(S2O_OP%G_H(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
-               Nphi_op(1):Nphi_op(2), S2O_H_TT:S2O_H_RP))
-
+           CALL REALLOCATE_IF_SHAPE_DIFFERENT(S2O_OP%G_E, G_E_BNDS)
+           CALL REALLOCATE_IF_SHAPE_DIFFERENT(S2O_OP%G_H, G_H_BNDS)
+            S2O_OP%G_E=C_ZERO
+            S2O_OP%G_H=C_ZERO
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
             chunk_start=1
             N_req=-1
@@ -420,7 +430,6 @@ CONTAINS
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%MainSphereRadius
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
-            IF (S2O_OP%Ntheta_obs_loc(2) == GRID%Ntheta_obs)   CALL DEALLOCATE_SCALARS(S2O_OP)
         ENDASSOCIATE
         S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
         CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN DONE", S2O_OP%IE_OP%MPI)

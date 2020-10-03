@@ -5,10 +5,12 @@ MODULE CONTAINERS_MODULE
     USE DISTRIBUTED_IO_MODULE
     USE A2A_OPERATOR_MODULE
     USE S2O_OPERATOR_MODULE
+    USE APPLY_OPERATOR_A2O_MODULE
     USE S2A_OPERATOR_MODULE
     USE CTL_TYPES_MODULE
     USE LOAD_INPUT_MODULE
     USE LOGGER_MODULE
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE
 
@@ -41,16 +43,136 @@ MODULE CONTAINERS_MODULE
         INTEGER :: Op_by_Src=-1
     ENDTYPE
 
+    LOGICAL, PUBLIC, PARAMETER :: STORE_ANOMALOUS_FIELD=APPLY_TO_FIELD
+    LOGICAL, PUBLIC, PARAMETER :: STORE_NORMAL_FIELD=APPLY_TO_CURRENT
+
     PUBLIC :: FIELDS_CONTAINER, OPERATORS_CONTAINER
     PUBLIC :: CURRENTS_CONTAINER
     PUBLIC :: STORE_NORMAL_FIELDS_FROM_CONTAINER
     PUBLIC :: STORE_CONTAINER
     PUBLIC :: STORE_E_BKG_FROM_CONTAINER
     PUBLIC :: STORE_E_SOL_FROM_CONTAINER
+    PUBLIC :: ALLOCATE_AN_FIELDS_IN_CONTAINER
+
+    PUBLIC :: STORE_AN_EM_FIELDS
+    PUBLIC :: STORE_NORMAL_EM_FIELDS
+    PUBLIC :: STORE_ANOMALOUS_EM_FIELDS
 
     PUBLIC :: ADD_NUMBER_TO_PREFIX
     PUBLIC :: GET_FULL_OUTPUT_NAME
+    PUBLIC :: GET_FIELDS_LOCAL_DIMENSIONS
 CONTAINS
+
+    SUBROUTINE ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I, N_or_A, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        LOGICAL, INTENT(IN) :: N_or_A
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: N_theta_obs, Nphi_loc(2)
+        INTEGER :: F_E_BNDS(4,2), F_H_BNDS(4,2)
+
+        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
+
+        IF (ALLOCATED(fields)) THEN
+            
+            F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
+            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+
+            F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
+            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+
+            IF (N_or_A .EQV. STORE_NORMAL_FIELD) THEN
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_n, F_E_BNDS)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%H_n, F_H_BNDS)
+            ELSE
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_a, F_E_BNDS)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%H_a, F_H_BNDS)
+            ENDIF
+
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_NORMAL_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs_r
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP),  INTENT(IN) :: E_n(:,:,:), H_n(:,:,:)
+        CALL STORE_AN_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, STORE_NORMAL_FIELD, fields)
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_ANOMALOUS_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs_r
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        COMPLEX(DP),  INTENT(IN) :: E_n(:,:,:), H_n(:,:,:)
+        CALL STORE_AN_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, STORE_ANOMALOUS_FIELD, fields)
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_AN_EM_FIELDS(run_data, I, I_obs_r, mpi,  E, H, N_or_A, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs_r
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) :: E(:,:,:), H(:,:,:)
+        LOGICAL, INTENT(IN) :: N_or_A
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+
+        COMPLEX(DP), DIMENSION(SIZE(E,2), SIZE(E,1), SIZE(E,3)) :: E_tmp, H_tmp
+
+        CHARACTER(len=LEN(prefix_E_a)+5) :: str
+
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
+
+
+        E_tmp=RESHAPE(E, SHAPE(E_tmp), ORDER=[2,1,3])
+        H_tmp=RESHAPE(H, SHAPE(H_tmp), ORDER=[2,1,3])
+
+        IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+
+            IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
+            ELSE
+                str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs_r)
+            ENDIF
+            CALL DUMP_ARRAY(E_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+            IF (IERROR/=0) THEN
+                CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
+            ENDIF
+            IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
+            ELSE
+                str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs_r)
+            ENDIF
+
+            CALL DUMP_ARRAY(H_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+            IF (IERROR/=0) THEN
+                CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
+            ENDIF
+
+        ENDIF
+
+        IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
+            IF (ALLOCATED(fields)) THEN
+                fields(I)%E_a(:, :, I_obs_r, :)=E_tmp
+                fields(I)%H_a(:, :, I_obs_r, :)=H_tmp
+            ENDIF
+        ELSE
+            IF (ALLOCATED(fields)) THEN
+                fields(I)%E_n(:, :, I_obs_r, :)=E_tmp
+                fields(I)%H_n(:, :, I_obs_r, :)=H_tmp
+            ENDIF
+        ENDIF
+
+    ENDSUBROUTINE
+
 
     SUBROUTINE STORE_CONTAINER(run_data, I, mpi, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -227,4 +349,28 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
+    SUBROUTINE GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta, N_phi)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        INTEGER, INTENT(OUT) :: N_theta, N_phi(2)
+
+        IF (run_data%recvs%thetas_by_source) THEN
+            N_theta=run_data%Sources(I)%Currents_Data%Source_Domain%Ntheta
+            N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc
+        ELSE
+            N_theta=SIZE(run_data%recvs%thetas)
+            IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
+                N_phi=run_data%Anomaly%Nphi_loc
+            ELSEIF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
+                N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc
+            ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN
+                N_phi=run_data%recvs%Nphi_loc
+            ELSE
+                CALL LOGGER_ERROR("There are no way to determine phi coordinate of recievers")
+                CALL FINALIZE_GEMMIE()
+                STOP 39
+            ENDIF
+        ENDIF
+
+    ENDSUBROUTINE
 ENDMODULE

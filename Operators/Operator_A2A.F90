@@ -21,6 +21,7 @@ MODULE  A2A_OPERATOR_MODULE
     USE CTL_TYPES_MODULE
     USE Distributed_IO_Module
     USE  CHECK_MEMORY
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE 
 
@@ -280,6 +281,7 @@ CONTAINS
 
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(A2A_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req
+        INTEGER :: G_LIN_BNDS(3,2), G_SQ_BNDS(4,2)
 
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
                 Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
@@ -299,20 +301,17 @@ CONTAINS
                 GRID%Nphi, GRID%thetas,&
                 GR_TABLE%Q_NNodes(1), GR_TABLE%Q_NNodes(1), .TRUE.)
 
+            G_LIN_BNDS(:,1)=[1, Nphi_op(1), P_A2A_TT]
+            G_LIN_BNDS(:,2)=[A2A_OP%L, Nphi_op(2), P_A2A_RR]
+
+            G_SQ_BNDS(:,1)=[1, 1, Nphi_op(1), P_A2A_TT]
+            G_SQ_BNDS(:,2)=[A2A_OP%Ns, A2A_OP%Ns, Nphi_op(2), P_A2A_RR]
+
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(A2A_OP%G_lin, G_LIN_BNDS)
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(A2A_OP%G_sq, G_SQ_BNDS)
             IF (Nphi_op(1) <= Nphi_op(2)) THEN
-                ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
-                    Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
-
                 A2A_OP%G_lin=C_ZERO
-                ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
-                    Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
                 A2A_OP%G_sq=C_ZERO
-            ELSE
-                ALLOCATE(A2A_OP%G_lin(A2A_OP%L,  &
-                    Nphi_op(1):Nphi_op(2),  P_A2A_TT:P_A2A_RR))
-                ALLOCATE(A2A_OP%G_sq(A2A_OP%Ns, A2A_OP%Ns, &
-                    Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
-
             ENDIF
 
 

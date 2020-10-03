@@ -48,12 +48,21 @@ MODULE ARRAYS_UTILITIES
 #endif
     ENDINTERFACE
 
+    INTERFACE REALLOCATE_IF_SHAPE_DIFFERENT
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_INT_1D
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_INT_16_2D
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_INT_32_2D
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_3D
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_4D
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_5D
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_6D
+    ENDINTERFACE
 
 
     PUBLIC :: SORT_ARRAY
     PUBLIC :: SORT_UNIQ
     PUBLIC :: GET_POSITION
-
+    PUBLIC :: REALLOCATE_IF_SHAPE_DIFFERENT
 CONTAINS
 
       SUBROUTINE SORT_INT(A)
@@ -243,4 +252,128 @@ CONTAINS
         RES=MINLOC(DIM(A,x),1)-1
     ENDFUNCTION
 #endif
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_INT_1D(A, A_BND)
+        INTEGER, ALLOCATABLE, INTENT(INOUT) :: A(:)
+        INTEGER, INTENT(IN) :: A_BND(1,2)
+        INTEGER :: S1(1), S2(1)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(1,2)-A_BND(1,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2)))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2)))
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_INT_16_2D(A, A_BND)
+        INTEGER(C_INT16_T), ALLOCATABLE, INTENT(INOUT) :: A(:,:)
+        INTEGER, INTENT(IN) :: A_BND(2,2)
+        INTEGER :: S1(2), S2(2)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(:,2)-A_BND(:,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2)))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2)))
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_INT_32_2D(A, A_BND)
+        INTEGER(C_INT32_T), ALLOCATABLE, INTENT(INOUT) :: A(:,:)
+        INTEGER, INTENT(IN) :: A_BND(2,2)
+        INTEGER :: S1(2), S2(2)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(:,2)-A_BND(:,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2)))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2)))
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_3D(A, A_BND)
+        COMPLEX(C_DOUBLE), ALLOCATABLE, INTENT(INOUT) :: A(:,:,:)
+        INTEGER, INTENT(IN) :: A_BND(3,2)
+        INTEGER :: S1(3), S2(3)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(:,2)-A_BND(:,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                    A_BND(3,1):A_BND(3,2)))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                A_BND(3,1):A_BND(3,2)))
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_4D(A, A_BND)
+        COMPLEX(C_DOUBLE), ALLOCATABLE, INTENT(INOUT) :: A(:,:,:,:)
+        INTEGER, INTENT(IN) :: A_BND(4,2)
+        INTEGER :: S1(4), S2(4)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(:,2)-A_BND(:,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                    A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2)))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2)))
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_5D(A, A_BND)
+        COMPLEX(C_DOUBLE), ALLOCATABLE, INTENT(INOUT) :: A(:,:,:,:,:)
+        INTEGER, INTENT(IN) :: A_BND(5,2)
+        INTEGER :: S1(5), S2(5)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(:,2)-A_BND(:,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                    A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2),&
+                    A_BND(5,1):A_BND(5,2) ))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2),&
+                A_BND(5,1):A_BND(5,2) ))
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_6D(A, A_BND)
+        COMPLEX(C_DOUBLE), ALLOCATABLE, INTENT(INOUT) :: A(:,:,:,:,:,:)
+        INTEGER, INTENT(IN) :: A_BND(6,2)
+        INTEGER :: S1(6), S2(6)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(:,2)-A_BND(:,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                    A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2),&
+                    A_BND(5,1):A_BND(5,2), A_BND(6,1):A_BND(6,2)))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2),&
+                A_BND(5,1):A_BND(5,2), A_BND(6,1):A_BND(6,2)))
+        ENDIF
+    ENDSUBROUTINE
 ENDMODULE

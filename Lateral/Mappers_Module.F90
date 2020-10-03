@@ -7,6 +7,7 @@ MODULE  MAPPERS_MODULE
     USE MPI_UTILITIES_MODULE
 
     USE TIMER_MODULE
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE 
     INTERFACE COS_DIST_2_SIN
@@ -167,12 +168,20 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER ::  N
         N=SIZE(L_MAP%counters)
-        IF (ALLOCATED(L_MAP%min_chunk)) DEALLOCATE(L_MAP%min_chunk)
-        ALLOCATE(L_MAP%min_chunk(N))
+!        IF (ALLOCATED(L_MAP%min_chunk)) DEALLOCATE(L_MAP%min_chunk)
+!        ALLOCATE(L_MAP%min_chunk(N))
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%min_chunk,&
+            RESHAPE([1,N],[1,2]))
+
         L_MAP%min_chunk=L_MAP%counters
         CALL GET_MIN(L_MAP%min_chunk, mpi%comm)
-        IF (ALLOCATED(L_MAP%kind_shifts_loc)) DEALLOCATE(L_MAP%kind_shifts_loc)
-        ALLOCATE(L_MAP%kind_shifts_loc(N))
+
+!        IF (ALLOCATED(L_MAP%kind_shifts_loc)) DEALLOCATE(L_MAP%kind_shifts_loc)
+!        ALLOCATE(L_MAP%kind_shifts_loc(N))
+
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%kind_shifts_loc,&
+            RESHAPE([1,N],[1,2]))
+
         L_MAP%kind_shifts_loc=L_MAP%min_chunk+L_MAP%kind_shifts(1:N)
     ENDSUBROUTINE
 
@@ -226,8 +235,11 @@ CONTAINS
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         INTEGER :: I_kind, N
         N=SIZE(L_MAP%counters)
-        ALLOCATE(L_MAP%coords(4, SUM(L_MAP%counters)))
-        ALLOCATE(L_MAP%kind_shifts(N+1))
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%coords, &
+            RESHAPE([1, 1, 4, SUM(L_MAP%counters)],[2,2]))
+!        ALLOCATE(L_MAP%coords(4, SUM(L_MAP%counters)))
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%kind_shifts,&
+            RESHAPE([1, N+1],[1,2]))
         II(1)=1
         DO I=2, N
             II(I)=II(I-1)+L_MAP%counters(I-1)
@@ -261,8 +273,9 @@ CONTAINS
         INTEGER  :: Iphi, Itheta_r, Itheta_s, Itheta2
         INTEGER :: I_kind, N
         N=SIZE(L_MAP%counters)
-        IF (ALLOCATED(L_MAP%kind_shifts)) DEALLOCATE(L_MAP%kind_shifts)
-        ALLOCATE(L_MAP%kind_shifts(N+1))
+
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%kind_shifts,&
+            RESHAPE([1, N+1],[1,2]))
         L_MAP%counters=0
 
         DO Iphi = GRID%Nphi_loc(1), GRID%Nphi_loc(2)
@@ -278,11 +291,18 @@ CONTAINS
             ENDDO
         ENDDO
 
-        IF (ALLOCATED(L_MAP%coords)) DEALLOCATE(L_MAP%coords)
-        IF (ALLOCATED(L_MAP%kind_shifts)) DEALLOCATE(L_MAP%kind_shifts)
+        !IF (ALLOCATED(L_MAP%coords)) DEALLOCATE(L_MAP%coords)
+        !IF (ALLOCATED(L_MAP%kind_shifts)) DEALLOCATE(L_MAP%kind_shifts)
 
-        ALLOCATE(L_MAP%coords(4, SUM(L_MAP%counters)))
-        ALLOCATE(L_MAP%kind_shifts(N+1))
+        !ALLOCATE(L_MAP%coords(4, SUM(L_MAP%counters)))
+        !ALLOCATE(L_MAP%kind_shifts(N+1))
+
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%coords, &
+            RESHAPE([1, 1, 4, SUM(L_MAP%counters)],[2,2]))
+!        ALLOCATE(L_MAP%coords(4, SUM(L_MAP%counters)))
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%kind_shifts,&
+            RESHAPE([1, N+1],[1,2]))
+
         II(1)=1
         DO I=2, N
             II(I)=II(I-1)+L_MAP%counters(I-1)
