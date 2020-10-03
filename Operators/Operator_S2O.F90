@@ -77,7 +77,6 @@ CONTAINS
         LOGICAL, INTENT(IN) :: store_op
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         
-        TYPE(BACKGROUND_TYPE) :: tmp_bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: tmp_domain
         REAL(DP) :: anom_bnd(2)
         INTEGER :: N_theta_chunk
@@ -343,6 +342,7 @@ CONTAINS
            IF ( ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
            IF ( ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
 
+           CALL  CHECK_MEM("BEFORE S2O TENSORS ALLOCATION", S2O_OP%IE_OP%MPI)
            ALLOCATE(S2O_OP%G_E(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
                Nphi_op(1):Nphi_op(2), S2O_E_TT:S2O_E_RR))  
            ALLOCATE(S2O_OP%G_H(Nr, Ntheta, N_obs_loc(1):N_obs_loc(2), &
@@ -423,6 +423,7 @@ CONTAINS
             IF (S2O_OP%Ntheta_obs_loc(2) == GRID%Ntheta_obs)   CALL DEALLOCATE_SCALARS(S2O_OP)
         ENDASSOCIATE
         S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
+        CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN DONE", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
     SUBROUTINE SET_Ntheta_loc(S2O_OP, N_theta_chunk)
@@ -440,7 +441,7 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_S2O(S2O_OP)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        INTEGER :: N, I, N_src
+        INTEGER :: N, I 
         N=S2O_OP%Ns*S2O_OP%Ntheta_obs_max
 
 
@@ -470,7 +471,8 @@ CONTAINS
             ENDIF
             IE_OP%FFT_IS_DONE=.TRUE.
         ENDASSOCIATE
-            CALL LOGGER("FFT FOR S2O WAS DONE")
+        CALL CHECK_MEM("FFT FOR S2O WAS DONE", S2O_OP%IE_OP%MPI)
+!            CALL LOGGER("FFT FOR S2O WAS DONE")
     ENDSUBROUTINE
 
     SUBROUTINE FFT_CURRENTS_FORWARD_S2O(S2O_OP, j_in, j_out)
