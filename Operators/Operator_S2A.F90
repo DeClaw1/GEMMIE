@@ -24,7 +24,7 @@ MODULE  S2A_OPERATOR_MODULE
     IMPLICIT NONE
     PRIVATE 
 
-    INTEGER, PARAMETER :: THETA_RECV_SCALE=4
+    INTEGER, PARAMETER :: S2A_SCALE=10
 
 
     INTERFACE PREPARE_OPERATOR
@@ -90,7 +90,8 @@ CONTAINS
         N_theta_chunk=S2A_OP%Recv%Ntheta
         IF ( .NOT. store_op) THEN
             N_theta_chunk=MIN(N_theta_chunk,&
-                (3*S2A_OP%Recv%Ntheta*S2A_OP%Recv%Nr+1)/S2A_OP%Src%Nr/6)
+                (3*S2A_OP%Recv%Ntheta*S2A_OP%Recv%Nr+1)/S2A_OP%Src%Nr/&
+                S2A_SCALE)
         ENDIF
         S2A_OP%N_theta_recv_max=N_theta_chunk
         S2A_OP%N_theta_recv_chunk=N_theta_chunk

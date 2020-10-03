@@ -1107,14 +1107,19 @@ CONTAINS
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         INTEGER :: N, I, J
         N=SIZE(run_data%Sources)
-        ALLOCATE(run_data%Op_by_Freqs(N))
+        ALLOCATE(run_data%ANOMALY_OP_HASH(N))
+        ALLOCATE(run_data%SRC_OP_HASH(N))
         DO I=1, N
             DO J=1, I
                 IF (EQ_FREQS(run_data%Sources(J)%freq, run_data%Sources(I)%freq)) THEN
-                    run_data%Op_by_Freqs(I)=J
+                    run_data%ANOMALY_OP_HASH(I)=J
                     EXIT 
                 ENDIF
             ENDDO
+        ENDDO
+
+        DO I=1, N
+            run_data%SRC_OP_HASH(I)=run_data%ANOMALY_OP_HASH(I)
         ENDDO
     ENDSUBROUTINE
 

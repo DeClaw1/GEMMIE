@@ -18,7 +18,6 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     LOGICAL :: use_log, success
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER :: I, N, J
-    COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
     COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
     INTEGER :: IERROR
     CHARACTER(len=2048) :: ERR_MSG
