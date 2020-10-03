@@ -136,14 +136,7 @@ CONTAINS
         IF (ALLOCATED(S2O_OP%G_E)) DEALLOCATE(S2O_OP%G_E)
         IF (ALLOCATED(S2O_OP%G_H)) DEALLOCATE(S2O_OP%G_H)
 
-#ifndef dump_series
         
-        S2O_OP%FFT_calc_dom=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*N_src,&
-            S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
-
-        S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*S2O_OP%Ntheta_obs_max,&
-            S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
-#endif
 
         CALL  CHECK_MEM("S2O HAS BEEN PREPARED", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
@@ -155,7 +148,7 @@ CONTAINS
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
         INTEGER:: Ir_s 
-        INTEGER:: L, J_bkg, J_rs
+        INTEGER:: L, J_bkg, J_rs, N_src
 
         CALL ALLOCATE_SERIES_S2O(S2O_OP)
 
@@ -215,6 +208,14 @@ CONTAINS
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
 
             CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
+            N_src=S2O_OP%Nr_src*S2O_OP%IE_OP%Domain%Ntheta
+
+            S2O_OP%FFT_calc_dom=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+                3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
+
+            S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+                3*S2O_OP%Ntheta_obs_max,&
+                S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -439,8 +440,9 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_S2O(S2O_OP)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        INTEGER :: N, I
+        INTEGER :: N, I, N_src
         N=S2O_OP%Ns*S2O_OP%Ntheta_obs_max
+
 
         ASSOCIATE(G_E=>S2O_OP%G_E, G_H=>S2O_OP%G_H, &
                 IE_OP=>S2O_OP%IE_OP, FFT_calc=>S2O_OP%FFT_calc_dom )

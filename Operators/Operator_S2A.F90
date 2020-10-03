@@ -62,7 +62,7 @@ CONTAINS
         TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
         LOGICAL, INTENT(IN) :: store_op
         TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
-        INTEGER :: N_src, N_recv,  Nt, N_theta_chunk
+        INTEGER :: N_src, N_recv,   N_theta_chunk
 
         CALL MERGE_TWO_DOMAINS(run_data%Anomaly, &
             run_data%Sources(I_src)%Currents_Data%Source_Domain,&
@@ -96,12 +96,6 @@ CONTAINS
         S2A_OP%N_theta_recv_max=N_theta_chunk
         S2A_OP%N_theta_recv_chunk=N_theta_chunk
 
-        S2A_OP%FFT_calc_dom_src=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*N_src,&
-            S2A_OP%IE_OP%len_fft, mpi)
-
-        S2A_OP%FFT_calc_dom_recv=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-            3*S2A_OP%N_theta_recv_max*S2A_OP%Recv%Nr,&
-            S2A_OP%IE_OP%len_fft, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_SCALARS_S2A(run_data, I_source, S2A_OP)
@@ -110,7 +104,7 @@ CONTAINS
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
 
         INTEGER:: Ir_recv, Ir_src 
-        INTEGER:: L, J_bkg, J_rs, J
+        INTEGER::   J_rs, N_src
         INTEGER :: Src_ind(2)
         INTEGER :: Recv_ind(2)
 
@@ -169,6 +163,14 @@ CONTAINS
 
             CALL LOGGER("MAPPER FOR S2A HAS BEEN CREATED")
         ENDASSOCIATE
+        N_src=S2A_OP%Src%Nr*S2A_OP%Src%Ntheta
+
+        S2A_OP%FFT_calc_dom_src=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*N_src,&
+            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
+
+        S2A_OP%FFT_calc_dom_recv=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+            3*S2A_OP%N_theta_recv_max*S2A_OP%Recv%Nr,&
+            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_S2A_COMPONENTS_LATERALLY(run_data, I_source, S2A_OP, Theta_chunk)
@@ -188,7 +190,6 @@ CONTAINS
         LOGICAL :: DEPLETED
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2A_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req, Nr
-        REAL(DP) :: theta_r
 
         IF ( .NOT. ALLOCATED(S2A_OP%IE_OP%GR_TABLE%TF)) &
            CALL CALCULATE_SCALARS_S2A(run_data, I_source, S2A_OP) 
@@ -369,9 +370,10 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_S2A(S2A_OP)
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
-        INTEGER :: N, I
+        INTEGER :: N, I, N_src
 
         N=SIZE(S2A_OP%G,1)*SIZE(S2A_OP%G,2)*SIZE(S2A_OP%G,3)*SIZE(S2A_OP%G,4)
+
 
         ASSOCIATE(G=>S2A_OP%G, &
                 IE_OP=>S2A_OP%IE_OP, FFT_calc=>S2A_OP%FFT_calc_dom_src)

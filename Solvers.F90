@@ -109,7 +109,7 @@ CONTAINS
         TYPE(OPERATORS_CONTAINER), ALLOCATABLE  :: OP_cache(:)
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
         COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
-        INTEGER :: I, Ns, N_op
+        INTEGER :: I, Ns
 
         CALL SHOW_GENERAL_INFO(run_data)
 
@@ -137,7 +137,7 @@ CONTAINS
         TYPE(OPERATORS_CONTAINER), ALLOCATABLE, INTENT(INOUT)  :: OP_cache(:)
         COMPLEX(DP), ALLOCATABLE  ::  E_sol(:, :, :,:)
         COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
-        INTEGER :: I, Ns, N_op
+        INTEGER :: I, Ns
 
         CALL SHOW_GENERAL_INFO(run_data)
 
@@ -662,7 +662,7 @@ CONTAINS
         TYPE (OPERATOR_D2D)       :: D2D_OP
         COMPLEX(DP), ALLOCATABLE ::  E_loc(:, :, :,:)
 
-        INTEGER :: I_obs_r,  J_theta(2), N_loc_max
+        INTEGER ::   J_theta(2), N_loc_max
         INTEGER :: N_theta_obs, N
 
 
@@ -880,7 +880,7 @@ CONTAINS
         TYPE (OPERATOR_D2D)       :: D2D_OP
         COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
 
-        INTEGER :: I_src, J_src, K_op
+        INTEGER :: I_src, K_op
         INTEGER :: J_theta(2), N_loc_max, Ns
         INTEGER :: N_theta_obs, N
         INTEGER :: OP_HASH
@@ -1140,7 +1140,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(OPERATOR_D2O), INTENT(OUT) :: D2O_OP(:)
 
-        INTEGER :: I_obs_r,  J_theta(2)
+        INTEGER :: I_obs_r
 
         ASSOCIATE( N_r_obs=>SIZE(run_data%recvs%r))
 
@@ -1409,7 +1409,6 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
         LOGICAL :: store_currents
-        INTEGER :: I
 
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, fields)
 

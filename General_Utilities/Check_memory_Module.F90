@@ -19,6 +19,7 @@
 MODULE CHECK_MEMORY
     USE MPI_UTILITIES_MODULE
     USE LOGGER_MODULE
+    USE IO_UTILITIES
     IMPLICIT NONE
     REAL,PARAMETER::KB2GB=1.0/1024/1024
     INTEGER,PARAMETER::DEFAULT_UNIT=79
@@ -53,7 +54,8 @@ CONTAINS
         CHARACTER(LEN=256)::line
         CHARACTER(LEN=*),PARAMETER::stat_file='/proc/self/status'
         INTEGER::IERR
-        INTEGER::FD=DEFAULT_UNIT
+        INTEGER::FD
+        FD=GET_FREE_UNIT()
         OPEN(UNIT=FD,FILE=stat_file,FORM='FORMATTED',STATUS='OLD',ACTION='READ',IOSTAT=IERR)
         IF (IERR < 0) THEN
             WRITE(*,*)'PROBLEM READING /proc/self/status !!!'
@@ -62,6 +64,45 @@ CONTAINS
             READ(UNIT=FD,FMT='(A)') line
             IF (line(1:5)=="VmRSS") THEN
                 READ(line(7:),*) MEM
+                EXIT
+            ENDIF
+        ENDDO
+        CLOSE(FD)
+    ENDFUNCTION
+    
+    SUBROUTINE PRINT_PEAK_MEMORY(mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        REAL(DP) :: MEM
+        REAL(DP) :: ALL_MEM(mpi%comm_size)
+        INTEGER:: I, FD
+        MEM=OBTAIN_PEAK_MEMORY()*KB2GB
+        PRINT*, MEM
+        ALL_MEM=-1
+        CALL GATHER_AT_MASTER(MEM, mpi, ALL_MEM)
+        IF (mpi%master) THEN
+            FD=OPEN_FOR_WRITE("GEMMIE_PEAK_MEM")
+            DO I=0, mpi%comm_size-1
+                WRITE(FD,*) "Process ", I, "consume", ALL_MEM(I+1), "at peak"
+            ENDDO
+            CLOSE(FD)
+        ENDIF
+    ENDSUBROUTINE
+
+    FUNCTION OBTAIN_PEAK_MEMORY() RESULT(MEM)!RESULT IS IN KB!!
+        INTEGER::MEM
+        CHARACTER(LEN=256)::line
+        CHARACTER(LEN=*),PARAMETER::stat_file='/proc/self/status'
+        INTEGER::IERR
+        INTEGER::FD
+        FD=GET_FREE_UNIT()
+        OPEN(UNIT=FD,FILE=stat_file,FORM='FORMATTED',STATUS='OLD',ACTION='READ',IOSTAT=IERR)
+        IF (IERR < 0) THEN
+            WRITE(*,*)'PROBLEM READING /proc/self/status !!!'
+        ENDIF
+        DO
+            READ(UNIT=FD,FMT='(A)') line
+            IF (line(1:6)=="VmPeak") THEN
+                READ(line(8:),*) MEM
                 EXIT
             ENDIF
         ENDDO
