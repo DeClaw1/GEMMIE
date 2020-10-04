@@ -43,7 +43,7 @@ OPTS+=$(USER_OPTIONS)
 ifdef use_traps
 	OPTS+=$(TRAPS)
 endif
-#OPTS+= -D trap_errorneous
+OPTS+= -D trap_errorneous
 
 
 

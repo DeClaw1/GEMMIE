@@ -1163,6 +1163,7 @@ CONTAINS
         REAL(DP)::theta_tmp(2) 
 
         res_r_symm=C_ZERO
+        G_IE_PR=C_ZERO
 
         theta_tmp=theta_s
         W=WN_theta%W_match(:,:,I_src)
