@@ -11,6 +11,7 @@ MODULE  INTEGRATE_RECV_OUTSIDE_SOURCE_MODULE
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE TIMER_MODULE
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
 
     PRIVATE
@@ -76,6 +77,7 @@ CONTAINS
 
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E, G_H) 
+        !$ACC ROUTINE
         INTEGER, INTENT(IN) :: CORR_TYPE(2)
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
@@ -106,16 +108,15 @@ CONTAINS
                &theta_s(1), theta_s(2), Phi, Theta, W)
         ENDIF
 
-        G_E=C_ZERO
-        G_H=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
+!        G_E=C_ZERO
+!        G_H=C_ZERO
         Nr=FT(RC_E_LP)%Nrr
 
-
         DO Itheta_s=1, Ktheta
-
             CALL GET_EH_FIELDS_FROM_MANY_SRC(USE_CORR, FT, TABLE,  phi_r, theta_r, Phi(:,Itheta_s),&
                 Theta(:,Itheta_s), E, H)
-
             SinTheta=SIN(Theta(:, Itheta_s))
 
             IF ( .NOT. USE_CORR) THEN
@@ -151,7 +152,6 @@ CONTAINS
         ENDDO
 
 
-
         IF (USE_CORR) THEN    
             CALL INTEGRATE_ALONG_PHI_SINGLE_NUMERICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
                 theta_r, Kphi, TMP_E, TMP_H)
@@ -167,6 +167,8 @@ CONTAINS
         G_H=G_H+TMP_H
 
     ENDSUBROUTINE
+
+    
 
 !#define use_corr_hr
     SUBROUTINE INTEGRATE_EJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
@@ -246,6 +248,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(USE_CORR, FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Ktheta, G_E, G_H) 
+        !$ACC ROUTINE
         LOGICAL, INTENT(IN) :: USE_CORR
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -273,9 +276,9 @@ CONTAINS
                 Theta,  W)
         ENDIF
         SinTheta=SIN(Theta)
-        G_E=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
         IF (PRESENT(G_H)) THEN
-            G_H=C_ZERO
+            CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
             IF (.NOT. USE_CORR) THEN
                 DO J_theta=1, Ktheta
                     CALL INTEGRATE_ALONG_PHI_S_ANALYTICALLY(FT, TABLE, phi_s, phi_r, Theta(J_theta),&
@@ -324,6 +327,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_SINGLE_NUMERICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Kphi, G_E, G_H) 
+        !$ACC ROUTINE
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s(2), theta_r
@@ -350,9 +354,9 @@ CONTAINS
                 Phi,  W)
         ENDIF
 
-        G_E=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
         IF (PRESENT(G_H)) THEN
-            G_H=C_ZERO
+            CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
             DO J_phi=1, Kphi
                 CALL INTEGRATE_ALONG_THETA_S_ANALYTICALLY(FT, TABLE, theta_s, theta_r, Phi(J_phi),&
                     phi_r, G_E1, G_H1)
@@ -371,6 +375,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_S_ANALYTICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, G_E, G_H) 
+        !$ACC ROUTINE
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s, theta_r
@@ -392,7 +397,7 @@ CONTAINS
         INTEGER ::  II(2)
         INTEGER ::  Ip2,  I
 
-        G_E=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
 
         Q_Sin_Theta_r=SIN(theta_r)
         Q_Sin_Theta_s=SIN(theta_s)
@@ -487,7 +492,7 @@ CONTAINS
         ENDDO
 
         IF (PRESENT(G_H)) THEN 
-            G_H=C_ZERO
+            CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
             F(:, :, RC_H_LT) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_LT))
             F(:, :, RC_H_LP) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_LP))
             F(:, :, RC_H_LR) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_LR))
@@ -540,6 +545,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_S_ANALYTICALLY_CORR(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, G_E, G_H) 
+        !$ACC ROUTINE
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s, theta_r
@@ -587,7 +593,7 @@ CONTAINS
 
         II=GET_INTERVAL(a, TABLE)
 
-        G_E=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
 
         F(:, :, RC_E_LT) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_E_LT))
         F(:, :, RC_E_LP) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_E_LP))
@@ -655,7 +661,8 @@ CONTAINS
         ENDDO
        
         IF (PRESENT(G_H)) THEN 
-            G_H=C_ZERO
+            CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
+
             F(:, :, RC_H_LT) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_LT))
             F(:, :, RC_H_LP) = CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(RC_H_LP))
             F(:, :, RC_H_LR) = CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_H_LR))
@@ -709,7 +716,8 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_THETA_ANALYTICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
-            theta_r, G_E, G_H) 
+            theta_r, G_E, G_H)
+        !$ACC ROUTINE 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s(2), theta_r
@@ -730,7 +738,7 @@ CONTAINS
         INTEGER ::  II(2)
         INTEGER ::  Ip2, It2,  I
 
-        G_E=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
 
         Q_Sin_Theta_r=SIN(theta_r)
         Q_Sin_Theta_s=SIN(theta_s)
@@ -786,7 +794,7 @@ CONTAINS
 !==============================================================================!
         ENDDO
         IF (PRESENT(G_H)) THEN
-            G_H=C_ZERO
+            CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
             DO I=1, FT(1)%Nrr
                 !-------------------------------- G^H_TT
                 DO It2=1,2
@@ -813,6 +821,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_THETA_S_ANALYTICALLY(FT, TABLE, theta_s, theta_r,phi_s, phi_r,&
              G_E, G_H) 
+        !$ACC ROUTINE
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s, phi_r, theta_s(2), theta_r
@@ -833,8 +842,8 @@ CONTAINS
         INTEGER ::  II(2)
         INTEGER ::  Ip2,  I 
 
-        G_E=C_ZERO
-        IF (PRESENT(G_H))  G_H=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
+        IF (PRESENT(G_H)) CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
 
         Q_Sin_Theta_r=SIN(theta_r)
         Q_Sin_Theta_s=SIN(theta_s)
@@ -952,8 +961,9 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-   PURE SUBROUTINE GET_EH_FIELDS_FROM_MANY_SRC(USE_CORR, FT, TABLE,  phi_r, theta_r, phi_s,&
+   SUBROUTINE GET_EH_FIELDS_FROM_MANY_SRC(USE_CORR, FT, TABLE,  phi_r, theta_r, phi_s,&
             theta_s, E, H) 
+        !$ACC ROUTINE
         LOGICAL,  INTENT(IN) :: USE_CORR
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
@@ -974,7 +984,9 @@ CONTAINS
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
 
-        IF (USE_CORR)   F_RL=CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_RL))
+        IF (USE_CORR) THEN
+            F_RL=CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_RL))
+        ENDIF
 
         CALL FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             F_RL, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
@@ -993,6 +1005,7 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE  SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
+        !$ACC ROUTINE
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:)
         REAL(DP), INTENT(IN)::a(:)
         INTEGER, INTENT(IN) :: II (:)
@@ -1010,6 +1023,7 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_H(FT, II, a, DER12_F_H, DER_F_H, F_RL)
+        !$ACC ROUTINE
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:)
         REAL(DP), INTENT(IN)::a(:)
         INTEGER, INTENT(IN) :: II (:)
@@ -1028,6 +1042,7 @@ CONTAINS
 
     PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             F_RL, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
+        !$ACC ROUTINE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(IN)  :: F_RL(:,:), F_RR(:,:)
@@ -1073,6 +1088,7 @@ CONTAINS
 
    PURE SUBROUTINE FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             F_RL, DER_F_H, DER12_F_H, H)
+        !$ACC ROUTINE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(IN)  :: F_RL(:,:),  DER_F_H(1:, 1:,  RC_H_LR:)
@@ -1103,6 +1119,7 @@ CONTAINS
 
    PURE  SUBROUTINE FINALIZE_DIPOLE_H_FIELDS_CORR(phi_r, theta_r, phi_s, theta_s, &
            F_RR, DER_F_H, DER12_F_H, H)
+        !$ACC ROUTINE
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(IN)  :: F_RR(1:,1:)

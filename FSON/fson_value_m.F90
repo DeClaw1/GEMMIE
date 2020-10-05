@@ -51,10 +51,18 @@ module fson_value_m
     integer, public, parameter :: TYPE_INTEGER = 4
     integer, public, parameter :: TYPE_REAL = 5
     integer, public, parameter :: TYPE_LOGICAL = 6
+#ifdef __PGI
+#define NO_QP
+#endif
+
 
     integer, public, parameter ::sp = selected_real_kind(5)
     integer, public, parameter ::dp = selected_real_kind(15)
+#ifndef NO_QP
     integer, public, parameter ::qp = selected_real_kind(30)
+#else
+    integer, public, parameter ::qp = selected_real_kind(15)
+#endif
 
 
     !

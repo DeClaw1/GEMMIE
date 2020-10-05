@@ -14,12 +14,20 @@ MODULE  APPLY_OPERATOR_S2A_MODULE
 
     COMPLEX(DP), PARAMETER :: PHI_ALPHAS_E(S2A_E_TT:S2A_E_RR)=C_ONE*S2A_E_SYMM
 
-
+#ifndef __PGI
     INTEGER, PARAMETER ::  CMP_E(E_THETA:E_R, E_THETA:E_R)=TRANSPOSE(RESHAPE(&
         [S2A_E_TT, S2A_E_TP, S2A_E_TR,  &
         S2A_E_PT, S2A_E_PP, S2A_E_PR,  &
         S2A_E_RT, S2A_E_RP, S2A_E_RR  &
         ], [3,3]))
+#else
+
+    INTEGER, PARAMETER ::  CMP_E(E_THETA:E_R, E_THETA:E_R)=(RESHAPE(&
+        [S2A_E_TT, S2A_E_PT, S2A_E_RT,  &
+        S2A_E_TP, S2A_E_PP, S2A_E_RP,  &
+        S2A_E_TR, S2A_E_PR, S2A_E_RR  &
+        ], [3,3]))
+#endif
 
 
     INTEGER, PARAMETER :: ONE=1

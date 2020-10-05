@@ -23,9 +23,14 @@ MODULE LOGGER_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV 
     IMPLICIT NONE
     PRIVATE 
+#ifdef __PGI
+#define NO_QP
+#endif
     INTEGER, PARAMETER ::PREC_SINGLE = SELECTED_REAL_KIND(5)
     INTEGER, PARAMETER ::PREC_DOUBLE = SELECTED_REAL_KIND(15)
+#ifndef NO_QP
     INTEGER, PARAMETER ::PREC_QUAD = SELECTED_REAL_KIND(30)
+#endif
 
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_FMT='(A, 1ES12.2E3, A3)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_RNG_FMT='(A, 1ES10.2E2, A, ES10.2E2 ,A)'
@@ -351,12 +356,14 @@ CONTAINS
                     ELSE
                         WRITE (message, '(A, ES10.2E3)') msg, val
                     ENDIF
+#ifndef NO_QP
                 TYPE IS (REAL(PREC_QUAD))
                     IF (ABS(val) > 1d-4 ) THEN
                         WRITE (message, CALC_REAL_FMT) msg, val
                     ELSE
                         WRITE (message, '(A, ES10.2E3)') msg, val
                     ENDIF
+#endif
                 TYPE IS (COMPLEX(DP))
                     WRITE (message, CALC_COMPLEX_FMT) msg//" (", REAL(val, KIND=DP), "," , AIMAG(val), ")"
                 TYPE IS (LOGICAL)
@@ -403,7 +410,6 @@ CONTAINS
             N=SIZE(val)
             WRITE(val_size, '(I4)') N
             val_size=ADJUSTL(val_size)
-            
             SELECTTYPE (val) 
                 TYPE IS (INTEGER(C_INT16_T))
                     WRITE (message, CALC_NUM_FMT(1:4)//trim(val_size)//CALC_NUM_FMT(5:)) msg, val
@@ -415,8 +421,10 @@ CONTAINS
                     WRITE (message, CALC_REAL_FMT_SC(1:4)//trim(val_size)//CALC_REAL_FMT_SC(5:)) msg, val
                 TYPE IS (REAL(PREC_DOUBLE))
                     WRITE (message, CALC_REAL_FMT_SC(1:4)//trim(val_size)//CALC_REAL_FMT_SC(5:)) msg, val
+#ifndef NO_QP
                 TYPE IS (REAL(PREC_QUAD))
                     WRITE (message, CALC_REAL_FMT_SC(1:4)//trim(val_size)//CALC_REAL_FMT_SC(5:)) msg, val
+#endif
                 TYPE IS (COMPLEX(DP))
                     WRITE (message, *) msg, val 
                 TYPE IS (LOGICAL)

@@ -604,6 +604,7 @@ CONTAINS
 
     SUBROUTINE LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE, &
             &  tensors_in,  Nr, N_obs_loc, chunk_start, chunk_end, G_E_out, G_H_out)
+        !$ACC ROUTINE
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
         INTEGER, INTENT(IN):: chunk_start, chunk_end

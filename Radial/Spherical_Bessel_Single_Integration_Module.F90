@@ -65,7 +65,8 @@ CONTAINS
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::RES(4, 3, N(1):N(2))
-        INTEGER::K, I, K1, K2
+        INTEGER::K, I, K1, K2, N1, N2
+        COMPLEX(DP) :: TMP(4, 3 )
         K=MAX_HERMIT_N_SMOOTH(s)
         RES=C_ZERO
         K1=MIN(K, N(2))
@@ -74,23 +75,53 @@ CONTAINS
         K1=N(2)
         K2=N(2)+1
 #endif
+        N1=N(1)
+        N2=N(2)
+
+#ifdef USE_OPEN_ACC
+#undef USE_OPEN_ACC
+#endif
+
+
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
-        DO I=N(1), K1
-            RES(:,:,I)=GET_Q_COEFFS_SMALL_SN_MAIN(z,s,I)
+#endif
+#ifdef USE_OPEN_ACC
+        !$ACC ENTER DATA CREATE(RES) COPYIN(z,s)
+        !$ACC KERNELS PRESENT(RES, z, s) 
+        !$ACC LOOP INDEPENDENT PRIVATE(TMP) 
+#endif
+        DO I=N1, K1
+           RES(:,:,I)=GET_Q_COEFFS_SMALL_SN_MAIN(z,s,I)
         ENDDO
-        !$OMP ENDDO
+#ifdef USE_OPEN_ACC
+        !$ACC END LOOP
+        !$ACC LOOP INDEPENDENT PRIVATE(TMP) 
+#endif
 
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+        !$OMP ENDDO
         !$OMP DO SCHEDULE(GUIDED)
-        DO I=K2, N(2)
+#endif
+        DO I=K2, N2
             RES(:,:,I)=GET_Q_COEFFS_LARGE_N_MAIN(z,s,I)
         ENDDO
+#ifdef USE_OPEN_ACC
+        !$ACC END LOOP
+        !$ACC END KERNELS
+        !$ACC UPDATE HOST(RES)
+#endif
+
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
         !$OMP ENDPARALLEL
+#endif
     ENDFUNCTION
 
 
     PURE FUNCTION GET_Q_COEFFS_LARGE_N_MAIN(z,s,n) RESULT(RES)
+        !$ACC ROUTINE SEQ
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -117,6 +148,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION GET_Q_COEFFS_SMALL_SN_MAIN(z,s,n) RESULT(RES)
+        !$ACC ROUTINE SEQ
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -142,7 +174,7 @@ CONTAINS
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::RES(4, N(1):N(2))
-        INTEGER::K, I, K1, K2
+        INTEGER::K, I, K1, K2, N1, N2
         K=MAX_HERMIT_N_SINGULARITY(s)
         RES=C_ZERO
         K1=MIN(K, N(2))
@@ -151,22 +183,46 @@ CONTAINS
         K1=N(2)
         K2=N(2)+1
 #endif
+        N1=N(1)
+        N2=N(2)
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
-        DO I=N(1), K1
+#endif
+#ifdef USE_OPEN_ACC
+        !$ACC ENTER DATA CREATE(RES) COPYIN(z,s)
+        !$ACC KERNELS PRESENT(RES, z, s) 
+        !$ACC LOOP INDEPENDENT
+#endif 
+        DO I=N1, K1
             RES(:,I)=GET_Q_COEFFS_SMALL_SN_IE_RR_MATCH(z,s,I)
         ENDDO
+#ifdef USE_OPEN_ACC
+        !$ACC END LOOP
+        !$ACC LOOP INDEPENDENT
+#endif
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
         !$OMP DO SCHEDULE(GUIDED)
-        DO I= K2, N(2)
+#endif
+        DO I= K2, N2
             RES(:,I)=GET_Q_COEFFS_LARGE_N_IE_RR_MATCH(z,s,I)
         ENDDO
+#ifdef USE_OPEN_ACC
+        !$ACC END LOOP
+        !$ACC END KERNELS
+        !$ACC UPDATE HOST(RES)
+#endif
+
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
         !$OMP ENDPARALLEL
+#endif
     ENDFUNCTION
 
 
     PURE FUNCTION GET_Q_COEFFS_LARGE_N_IE_RR_MATCH(z,s,n) RESULT(RES)
+        !$ACC ROUTINE SEQ
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -185,6 +241,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION GET_Q_COEFFS_SMALL_SN_IE_RR_MATCH(z,s,n) RESULT(C)
+        !$ACC ROUTINE
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -377,6 +434,7 @@ CONTAINS
                 z=>rad_op%Layers(I_rad_op)%Spherical_Layer%z2,&
                 s=>rad_op%Layers(I_rad_op)%Spherical_Layer%s&
                 )
+
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
             I_r=L_obs
             IF (I_rad_op <= L_obs) THEN
@@ -396,14 +454,14 @@ CONTAINS
                 ENDIF
 #endif
             ELSE
-                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
-                !$OMP DO SCHEDULE(GUIDED)
+              !  !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+             !   !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)
                     TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
                         L_obs, I, A(:,:,I), SOURCE_ABOVE_RECIEVER)
                 ENDDO
-                !$OMP ENDDO
-                !$OMP END PARALLEL
+              !  !$OMP ENDDO
+              !  !$OMP END PARALLEL
                 !A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
             ENDIF
 

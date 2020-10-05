@@ -20,6 +20,14 @@ MODULE FGMRES
     REAL(REALPARM):: RHS_ZERO_THRESHOLD=SQRT(TINY(1.0_REALPARM))
     INTEGER,PARAMETER:: NumberOfIGSIterations=3
 
+    TYPE FUNCS_CONTAINER
+        PROCEDURE (MatrixVectorMult),POINTER,NOPASS::ApplyOperator=>NULL()  
+        PROCEDURE (MatrixVectorMult),POINTER,NOPASS::PrecondLeft =>NULL()
+        PROCEDURE (MatrixVectorMult),POINTER,NOPASS::PrecondRight =>NULL()
+        PROCEDURE (MANYDOTPRODUCTS),POINTER,NOPASS::MANYDP=>NULL()
+        PROCEDURE (InformAboutIteration),POINTER,NOPASS::Inform=>NULL()
+    ENDTYPE
+
     TYPE FGMRES_DATA
         LOGICAL::FLEX
         COMPLEX(REALPARM),ALLOCATABLE::x(:)
@@ -37,12 +45,8 @@ MODULE FGMRES
         INTEGER::Iternum
         TYPE(GMRES_PARAMETERS)::params
         TYPE(RESULT_INFO)::info
-        PROCEDURE (MatrixVectorMult),POINTER,NOPASS::ApplyOperator  
-        PROCEDURE (MatrixVectorMult),POINTER,NOPASS::PrecondLeft 
-        PROCEDURE (MatrixVectorMult),POINTER,NOPASS::PrecondRight 
-        PROCEDURE (MANYDOTPRODUCTS),POINTER,NOPASS::MANYDP
-        PROCEDURE (InformAboutIteration),POINTER,NOPASS::Inform
-#ifndef IBM_Bluegene1
+        TYPE (FUNCS_CONTAINER ) :: FF
+#ifndef WRAP_VOID_POINTER
         CLASS(*), POINTER :: A
         CLASS(*), POINTER :: Mleft
         CLASS(*), POINTER :: Mright
@@ -107,26 +111,30 @@ CONTAINS
         PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_left
         PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dot_pr
         PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform_proc
+#ifndef WRAP_VOID_POINTER
         CLASS(*), POINTER, INTENT(IN) :: A, M1, M2
-        solver%ApplyOperator=>apply
-        solver%PrecondLeft=>precond_left
-        solver%PrecondRight=>precond_Right
-        IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(solver%PrecondRight)
-        IF (.NOT. ASSOCIATED(precond_left)) NULLIFY(solver%PrecondLeft)
-#ifndef IBM_Bluegene1
+#else
+            TYPE(VOID_WRAPPER), INTENT(IN) :: A, M1, M2
+#endif
+        solver%FF%ApplyOperator=>apply
+        solver%FF%PrecondLeft=>precond_left
+        solver%FF%PrecondRight=>precond_Right
+        IF (.NOT. ASSOCIATED(precond_right)) NULLIFY(solver%FF%PrecondRight)
+        IF (.NOT. ASSOCIATED(precond_left)) NULLIFY(solver%FF%PrecondLeft)
+#ifndef WRAP_VOID_POINTER
         solver%A=>A
         solver%MLeft=>M1
         solver%MRight=>M2
-        solver%dpinstance=>NULL()
+        NULLIFY(solver%dpinstance)
 #else
-        solver%A%C=>A
-        solver%MLeft%C=>M1
-        solver%MRight%C=>M2
-        solver%dpinstance%C=>NULL()
+        solver%A%C=>A%C
+        solver%MLeft%C=>M1%C
+        solver%MRight%C=>M2%C
+        NULLIFY(solver%dpinstance%C)
 #endif
-        solver%MANYDP=>dot_pr
-        solver%Inform=>Inform_proc
-        IF (.NOT. ASSOCIATED(Inform_proc)) NULLIFY(solver%Inform)
+        solver%FF%MANYDP=>dot_pr
+        solver%FF%Inform=>Inform_proc
+        IF (.NOT. ASSOCIATED(Inform_proc)) NULLIFY(solver%FF%Inform)
     ENDSUBROUTINE
 
 
@@ -510,8 +518,8 @@ CONTAINS
         COMPLEX(REALPARM), INTENT(IN)::v_in(:)
         COMPLEX(REALPARM), INTENT(INOUT)::v_out(:)
         INTEGER,INTENT(IN)::K
-        IF (ASSOCIATED(solver%PrecondRight)) THEN
-            CALL solver%PrecondRight(solver%MRight,v_in,v_out)
+        IF (ASSOCIATED(solver%FF%PrecondRight)) THEN
+            CALL solver%FF%PrecondRight(solver%MRight,v_in,v_out)
         ELSE
             CALL ZCOPY(solver%Nloc,v_in,ONE,v_out,ONE)
         ENDIF
@@ -522,18 +530,18 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE ApplyOperator(solver,v_in,v_out)
-        TYPE(FGMRES_DATA), INTENT(IN)::solver
+        TYPE(FGMRES_DATA), INTENT(INOUT)::solver
         COMPLEX(REALPARM), INTENT(IN)::v_in(:)
         COMPLEX(REALPARM), INTENT(INOUT)::v_out(:)
-        CALL solver%ApplyOperator(solver%A,v_in,v_out)
+        CALL solver%FF%ApplyOperator(solver%A,v_in,v_out)
     ENDSUBROUTINE
 
     SUBROUTINE ApplyLeftPreconditioner(solver,v_in,v_out)
-        TYPE(FGMRES_DATA), INTENT(IN)::solver
+        TYPE(FGMRES_DATA), INTENT(INOUT)::solver
         COMPLEX(REALPARM), INTENT(IN)::v_in(:)
         COMPLEX(REALPARM), INTENT(INOUT)::v_out(:)
-        IF (ASSOCIATED(solver%PrecondLeft)) THEN
-            CALL solver%PrecondLeft(solver%MLeft,v_in,v_out)
+        IF (ASSOCIATED(solver%FF%PrecondLeft)) THEN
+            CALL solver%FF%PrecondLeft(solver%MLeft,v_in,v_out)
         ELSE
             CALL ZCOPY(solver%Nloc,v_in,ONE,v_out,ONE)
         ENDIF
@@ -545,7 +553,7 @@ CONTAINS
         COMPLEX(REALPARM), INTENT(IN)::v(:)
         COMPLEX(REALPARM), INTENT(INOUT)::res(:)
         INTEGER,INTENT(IN)::K
-        CALL solver%MANYDP(m,v,K,res,solver%dpinstance)
+        CALL solver%FF%MANYDP(m,v,K,res,solver%dpinstance)
     ENDSUBROUTINE
 
 
@@ -557,7 +565,7 @@ CONTAINS
         COMPLEX(REALPARM)::tt(1)
         REAL(REALPARM)::res
         m(:,1)=v
-        CALL solver%MANYDP(m,v,ONE,tt,solver%dpinstance)
+        CALL solver%FF%MANYDP(m,v,ONE,tt,solver%dpinstance)
         res=SQRT(REAL(tt(1), REALPARM))
     ENDFUNCTION
 
@@ -565,8 +573,8 @@ CONTAINS
         TYPE(FGMRES_DATA), INTENT(IN)::solver
         INTEGER::res
         res=NOINTERUPT
-        IF (ASSOCIATED(solver%Inform)) THEN
-            res=solver%Inform(solver%info)
+        IF (ASSOCIATED(solver%FF%Inform)) THEN
+            res=solver%FF%Inform(solver%info)
         ENDIF
     ENDFUNCTION
 

@@ -38,6 +38,9 @@ module fson_path_m
     implicit none
     private
 
+#ifdef __PGI
+#define NO_QP
+#endif
 
     public :: fson_path_get
 
@@ -47,14 +50,18 @@ module fson_path_m
         module procedure get_integer64
         module procedure get_real_sp
         module procedure get_real_dp
+#ifndef NO_QP
         module procedure get_real_qp
+#endif
         module procedure get_logical
         module procedure get_chars
         module procedure get_array_1d_integer32
         module procedure get_array_1d_integer64
         module procedure get_array_1d_real_sp
         module procedure get_array_1d_real_dp
+#ifndef NO_QP
         module procedure get_array_1d_real_qp
+#endif
         module procedure get_array_1d_logical
         module procedure get_array_1d_char
     end interface fson_path_get
@@ -313,6 +320,7 @@ contains
 
     end subroutine get_real_dp
 
+#ifndef NO_QP
     subroutine get_real_qp(this, path, value)
         type(fson_value), pointer,      intent(in) ::  this
         character(len=*), optional,     intent(in) :: path
@@ -343,7 +351,7 @@ contains
         end if
 
     end subroutine get_real_qp
-
+#endif
 
     !
     ! GET LOGICAL
@@ -443,7 +451,9 @@ contains
                 type is (integer(c_intmax_t));  allocate(integer(c_intmax_t)::array(n))
                 type is (real(sp));             allocate(real(sp)::array(n))
                 type is (real(dp));             allocate(real(dp)::array(n))
+#ifndef NO_QP
                 type is (real(qp));             allocate(real(qp)::array(n))
+#endif
                 type is (logical);              allocate(logical::array(n))
                 type is (character(len=*))
                     max_len=-1
@@ -465,7 +475,9 @@ contains
                     type is (integer(c_intmax_t)); call fson_path_get(element, "", array(i))
                     type is (real(sp));            call fson_path_get(element, "", array(i))
                     type is (real(dp));            call fson_path_get(element, "", array(i))
+#ifndef NO_QP
                     type is (real(qp));            call fson_path_get(element, "", array(i))
+#endif
                     type is (logical);             call fson_path_get(element, "", array(i))
                     type is (character(len=*));    call get_chars_prealloc(element, "", array(i))
                     endselect
@@ -562,6 +574,7 @@ contains
 
        end subroutine get_array_1d_real_dp
 
+#ifndef NO_QP
        subroutine get_array_1d_real_qp(this, path, arr)
            type(fson_value), pointer, intent(in) :: this
            character(len=*),          intent(in) :: path   
@@ -580,7 +593,7 @@ contains
            if (allocated(tmp)) deallocate(tmp)
 
        end subroutine get_array_1d_real_qp
-
+#endif
 
 
        !

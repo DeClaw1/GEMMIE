@@ -326,7 +326,7 @@ CONTAINS
         LOGICAL :: DEPLETED
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req
-        INTEGER :: G_E_BNDS(5, 2), G_H_BNDS(5, 2)
+        INTEGER :: G_E_BNDS(5, 2), G_H_BNDS(5, 2), N_chunk
 
         IF ( .NOT. ALLOCATED(S2O_OP%IE_OP%GR_TABLE%TF)) &
            CALL CALCULATE_SCALARS_S2O(run_data, I_source, S2O_OP) 
@@ -361,7 +361,19 @@ CONTAINS
             CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
             chunk_start=1
             N_req=-1
-
+#ifdef USE_OPEN_ACC
+            !$ACC ENTER DATA COPYIN(S2O_OP)
+            !$ACC ENTER DATA COPYIN(GR_TABLE)
+            !$ACC ENTER DATA COPYIN(GR_TABLE%TF)
+            !$ACC ENTER DATA COPYIN(GR_TABLE%TF%F_func_der)
+            !$ACC ENTER DATA COPYIN(TABLE)
+            !$ACC ENTER DATA COPYIN(coords)
+            !$ACC ENTER DATA COPYIN(GRID)
+            !$ACC ENTER DATA COPYIN(GRID%thetas)
+            !$ACC ENTER DATA COPYIN(GRID%thetas_obs)
+            !$ACC ENTER DATA COPYIN(S2O_OP%G_E)
+            !$ACC ENTER DATA COPYIN(S2O_OP%G_H)
+#endif
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
                 IF (I_kind==1) THEN
                     Ng=S2O_OP%IE_OP%Ng_theta
@@ -372,26 +384,55 @@ CONTAINS
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
                 DEPLETED=.FALSE.
+                N_chunk=min_chunk(I_kind)
+#if defined(USE_OMP)  && !defined(USE_OPEN_ACC)
                 !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, J, I_kind2, tensor_elems_loc) 
                 !$OMP  DO SCHEDULE(GUIDED) 
-                DO KK=0, min_chunk(I_kind)-1
+#endif
+                
+#ifdef USE_OPEN_ACC
+                !$ACC PARALLEL PRESENT(&
+                !$ACC& coords, &
+                !$ACC& GR_TABLE, &
+                !$ACC& GR_TABLE%TF, &
+                !$ACC& GR_TABLE%TF%F_func_der, &
+                !$ACC& TABLE, &
+                !$ACC& TABLE%L_MAP%COORDS, &
+                !$ACC& GRID, &
+                !$ACC& GRID%thetas, &
+                !$ACC& GRID%thetas_obs, &
+                !$ACC& S2O_OP%G_E, &
+                !$ACC& S2O_OP%G_H, S2O_OP ) COPYIN(chunk_start, Ng)
+                !$ACC LOOP INDEPENDENT PRIVATE(KK, J, Iphi, Itheta_s, Itheta_r, I_kind2) 
+#endif
+                DO KK=0, N_chunk -1
                     J=chunk_start+KK
                     CALL UNPACK_GRID_COORDS_2(coords(:, J), Iphi, Itheta_s,&
                         Itheta_r, I_kind2)
-
+                    !I_kind2=TT(Iphi-1,GRID%thetas(Itheta_s-1:Itheta_s), GRID%thetas_obs(Itheta_r))
+                    !PRINT*, I_kind2, "DD"
                     tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_SINGLE(&
-                        &NR, GR_TABLE%TF,TABLE,Iphi-1,GRID%dphi,&
+                        &NR, GR_TABLE%TF, TABLE, Iphi-1, GRID%dphi,&
                         &GRID%thetas(Itheta_s-1:Itheta_s),&
                         &GRID%thetas_obs(Itheta_r),&
                         &Ng, I_kind)
-
+                    !PRINT*, "V", Iphi, Itheta_s, Itheta_r, I_kind2
                     CALL LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE,&
                         &  tensor_elems_loc,  Nr, N_obs_loc,&
                         J, J,S2O_OP%G_E, S2O_OP%G_H)
 
+                    !PRINT*, "W", Iphi, Itheta_s, Itheta_r, I_kind2
                 ENDDO
+#ifdef USE_OPEN_ACC
+                !$ACC END LOOP
+                !$ACC END PARALLEL
+#endif
+
+                    PRINT*, "A", N_chunk
+#if defined(USE_OMP)  && !defined(USE_OPEN_ACC)
                 !$OMP END DO
-                !$OMP END PARALLEL 
+                !$OMP END PARALLEL
+#endif 
 
                 chunk_end=TABLE%L_MAP%kind_shifts_loc(I_kind)-1
                 chunk_start=chunk_end+1
@@ -426,6 +467,10 @@ CONTAINS
                 ENDIF
                 CALL PRINTF_LOG("Kind done", I_kind)
             ENDDO
+#ifdef USE_OPEN_ACC
+            !$ACC UPDATE HOST(S2O_OP%G_E)
+            !$ACC UPDATE HOST(S2O_OP%G_H)
+#endif
 
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%MainSphereRadius
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
@@ -434,6 +479,19 @@ CONTAINS
         S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
         CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN DONE", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
+
+
+    FUNCTION TT( Nphi, theta_s, theta_r) RESULT(RES)
+        !$ACC ROUTINE
+        INTEGER,INTENT(IN)::Nphi
+        REAL(DP),INTENT(IN)::theta_s(2)
+        REAL(DP),INTENT(IN)::theta_r
+        INTEGER ::RES
+
+        PRINT*, Nphi, theta_s(1),  theta_r
+        RES=Nphi
+        RETURN
+    ENDFUNCTION
 
     SUBROUTINE SET_Ntheta_loc(S2O_OP, N_theta_chunk)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP

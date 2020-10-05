@@ -13,6 +13,7 @@ MODULE  LATERAL_INTEGRATION_MODULE
     USE MPI_UTILITIES_MODULE
     USE INTEGRATION_TRICKS
     !USE DEBUG_UTILITIES
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE
 
@@ -944,6 +945,7 @@ ENDSUBROUTINE
     FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL2(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
 #endif
             &Ng_s, I_kind) RESULT(RES)
+        !$ACC ROUTINE
         INTEGER, INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(RC_E_LP:)
@@ -962,9 +964,7 @@ ENDSUBROUTINE
             G_H(TF(RC_H_LP)%Nrr, S2O_H_TT:S2O_H_RP)
         INTEGER :: N_E, N_H
 
-
-
-        RES=C_ZERO
+        CALL ZERIFY_ARRAY_COMPLEX(SIZE(RES),RES)
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
         phi_r=dphi/R_TWO
@@ -991,16 +991,17 @@ ENDSUBROUTINE
         CORR_TYPE=LONG_SPHERICAL_DIST
 #endif
 
+!        PRINT*, "AA"
         CALL INTEGRATE_EJ_AND_HJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H)
-
+        !PRINT*, "BB"
         IF (Nphi==0) THEN
             G_E(:,S2O_E_TP)=C_ZERO
             G_E(:,S2O_E_PT)=C_ZERO
         ENDIF
         N_E=TF(RC_E_LP)%Nrr*(S2O_E_RR-S2O_E_TT+1)
         N_H=TF(RC_H_LP)%Nrr*(S2O_H_RP-S2O_H_TT+1)
-
+ !       PRINT*, "BB"
         RES(1:N_E)=RESHAPE(G_E,[N_E])
         RES(N_E+1:N_E+N_H)=RESHAPE(G_H,[N_H])
     ENDFUNCTION

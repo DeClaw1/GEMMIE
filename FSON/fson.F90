@@ -41,6 +41,9 @@ module fson
     private
 
     public :: fson_parse, fson_value, fson_get, fson_print, fson_destroy, fson_write
+#ifdef __PGI
+#define NO_QP
+#endif
 
     ! FILE IOSTAT CODES
     integer, parameter :: end_of_file = IOSTAT_END
@@ -55,8 +58,11 @@ module fson
     ! POP/PUSH CHARACTER
     integer :: pushed_index = 0
     character (len = 10) :: pushed_char
-
+#ifndef NO_QP
     real(qp), parameter ::LOG_HUGE=LOG(HUGE(1.0_QP))
+#else
+    real(dp), parameter ::LOG_HUGE=LOG(HUGE(1.0_DP))
+#endif
 contains
 
     !
@@ -302,7 +308,7 @@ contains
             if (eof) then
                 call error_stop("Expecting end of string",u)
             else if (escape) then
-#ifndef IBM_Bluegene
+#if !(defined(IBM_Bluegene) || defined(__PGI))
                 if (c == '"' .or. c== '\') then
 #else
                 if (c == '"' .or. c== '\\') then
@@ -311,7 +317,7 @@ contains
                 elseif ( c=='u' .or. c=='U') then
                     call error_stop("Explicit unicode codes are not supported",u)
                 else
-#ifndef IBM_Bluegene
+#if !(defined(IBM_Bluegene) || defined(__PGI))
                     call error_stop('Unsupported escape combination: \'//c&
                         &//'. Only \\ and \" are supported ',u)
 #else
@@ -324,7 +330,8 @@ contains
                 call error_stop('Invalid string: control characters from&
                     & U+0000 through U+001F must be escaped')
             else
-#ifndef IBM_Bluegene
+
+#if !(defined(IBM_Bluegene) || defined(__PGI))
                 if (c == '\') then
                     escape = .true.
                 else if (c == '"') then
@@ -398,7 +405,7 @@ contains
         decimal = .false.
         scientific = .false.
         exp_v = 0
-        frac = 0.0_qp
+        frac = 0
 
         do
             ! first character is either - or a digit        

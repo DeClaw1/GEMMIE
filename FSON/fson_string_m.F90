@@ -180,10 +180,12 @@ contains
                 case ('"')
                         tmp(j:j+1)='\"'
                         j=j+2
-#ifndef IBM_Bluegene
+#ifndef  IBM_Bluegene 
+#ifndef __PGI
                 case ("\")
                         tmp(j:j+1)="\\"
                         j=j+2
+#endif
 #endif
                case default 
                         tmp(j:j)=c

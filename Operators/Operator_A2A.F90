@@ -146,7 +146,7 @@ CONTAINS
 
 
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
-
+!                STOP
             IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A(A2A_OP)
 
 #ifdef dump_series

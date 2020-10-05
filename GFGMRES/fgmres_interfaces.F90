@@ -43,23 +43,23 @@ MODULE  FGMRES_INTERFACES
         REAL(REALPARM)::tol
         LOGICAL::RESTART_RESIDUAL
     ENDTYPE
-#ifdef IBM_Bluegene1
+#ifdef WRAP_VOID_POINTER
     TYPE VOID_WRAPPER
 	CLASS(*), POINTER :: C
     ENDTYPE
 #endif
 
     INTERFACE 
-#ifndef IBM_Bluegene1
+#ifndef WRAP_VOID_POINTER
         SUBROUTINE MatrixVectorMult(A,v_in,v_out)
-            USE UTILITIES,ONLY: REALPARM
-            CLASS(*), POINTER, INTENT(IN) :: A
+            IMPORT REALPARM
+            CLASS(*), POINTER, INTENT(INOUT) :: A
             COMPLEX(REALPARM),INTENT(IN)::v_in(:)
             COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         ENDSUBROUTINE
 
         SUBROUTINE MANYDOTPRODUCTS(M,v,N,res,func_inst)
-            USE UTILITIES,ONLY: REALPARM
+            IMPORT  REALPARM
             COMPLEX(REALPARM), INTENT(IN):: M(:,:)
             COMPLEX(REALPARM), INTENT(IN):: v(:)
             INTEGER          , INTENT(IN):: N
@@ -94,4 +94,5 @@ MODULE  FGMRES_INTERFACES
 
     END INTERFACE
     PRIVATE:: REALPARM
+
 ENDMODULE

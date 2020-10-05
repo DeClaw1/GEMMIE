@@ -85,7 +85,6 @@ CONTAINS
                 CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_2(:, Is))
             ENDIF
         ENDDO
-
         IF (rad_op%Nr>1) THEN
             DO I=N(1), N(2)
                 DO Is=1, rad_op%Nr
@@ -239,15 +238,36 @@ CONTAINS
 
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
         COMPLEX(DP)::INT_MATCH(N(1):N(2), IE_LP : IE_RR)
+        COMPLEX(DP)::INT_MATCH_ACC(N(1):N(2), IE_LP : IE_RR)
         COMPLEX(DP)::INT_SMOOTH(N(1):N(2), IE_LP : IE_RR)
         INTEGER :: I 
         ASSOCIATE (Nterms=>SERIES(IE_LP)%Nterms)
+
+#ifdef USE_OPEN_ACC
+            !$ACC enter data  copyin(Layer)
+            !$ACC enter data  copyin(Layer%Spherical_Layer)
+            !$ACC enter data  copyin(Layer%Spherical_Layer%Rj1)
+            !$ACC enter data  copyin(Layer%Spherical_Layer%Rh1)
+            !$ACC enter data  copyin(Layer%Spherical_Layer%Rj2)
+            !$ACC enter data  copyin(Layer%Spherical_Layer%Rh2)
+            !$ACC enter data  copyin(Layer%Kappa_j)
+            !$ACC enter data  copyin(Layer%Kappa_h)
+            !$ACC enter data  copyin(Layer%a_bkg)
+            !$ACC enter data  copyin(Layer%b_bkg)
+            !$ACC enter data  copyin(Layer%sn)
+            !$ACC ENTER DATA COPYIN(C_MAIN, C_RR)
+
+#endif
 
 #ifndef NO_SINGULARITY
             INT_MATCH=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
 #else
             INT_MATCH=C_ZERO
 #endif
+
+
+
+
 #ifndef UNIFORM_SPACE
             INT_SMOOTH=INTEGRATE_MATCH_SMOOTH_PART(Layer, N, C_MAIN, C_RR)
 #else
@@ -274,18 +294,31 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-   FUNCTION INTEGRATE_MATCH_SINGULAR_PART(Layer, N) RESULT(RES)
+    SUBROUTINE DUMP_SERIES(S1, S2, fname)
+        USE IO_UTILITIES
+        COMPLEX(DP), INTENT(IN) :: S1(:,:), S2(:,:)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER :: U, I 
+        U=OPEN_FOR_WRITE(fname)
+        DO I=1, SIZE(S1,1)
+            WRITE(U, '(5ES15.5)') S1(I,1), S2(I,1), ABS(S1(I,1)/S2(I,1)-1)
+        ENDDO
+        CLOSE(U)
+    ENDSUBROUTINE
+
+
+
+    FUNCTION INTEGRATE_MATCH_SINGULAR_PART(Layer, N) RESULT(RES) 
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N(2)
-        COMPLEX(DP)::RES(N(1):N(2), IE_LP : IE_RR)
+        COMPLEX(DP) :: RES(N(1):N(2), IE_LP : IE_RR)
+        INTEGER::K, I, K1, K2, nn ,N1, N2
+        COMPLEX(DP) :: sigma, iwm
+        REAL(DP) :: s
 
-        INTEGER::K, I, K1, K2
-        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
-                &s=>Layer%Spherical_Layer%s,&
-                &iwm=>Layer%Spherical_Layer%iwm,&
-                &sigma=>Layer%Spherical_Layer%c_sigma,&
-                &r=>Layer%Spherical_Layer%r2&
-                &)
+            iwm=Layer%Spherical_Layer%iwm
+            sigma=Layer%Spherical_Layer%c_sigma
+            s=Layer%Spherical_Layer%s
 
             K=MAX_HERMIT_N_SINGULARITY(s)
             RES=C_ZERO
@@ -295,74 +328,140 @@ CONTAINS
             K1=N(2)
             K2=N(2)+1
 #endif
+            N1=N(1)
+            N2=N(2)
+
+#ifdef USE_OPEN_ACC
+            !$ACC ENTER DATA COPYIN(sigma, iwm)
+            !$ACC ENTER DATA COPYIN(RES)
+            !$ACC  PARALLEL PRESENT(RES, Layer, sigma, iwm, Layer%Spherical_Layer, &
+            !$ACC& Layer%Spherical_Layer%Rj1, &
+            !$ACC& Layer%Spherical_Layer%Rh1,&
+            !$ACC& Layer%Spherical_Layer%Rj2,&
+            !$ACC& Layer%Spherical_Layer%Rh2,&
+            !$ACC& Layer%Kappa_j,&
+            !$ACC& Layer%Kappa_h,&
+            !$ACC& Layer%a_bkg,&
+            !$ACC& Layer%b_bkg,&
+            !$ACC& Layer%sn)
+            !$ACC  LOOP INDEPENDENT 
+#endif
+
+#if defined (USE_OMP) && !defined(USE_OPEN_ACC)
             !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
             !$OMP DO SCHEDULE(GUIDED)
-            DO I=N(1), K1
-                RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
-                RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
-                RES(I, IE_LR)=INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
-                RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
+#endif 
+            DO I=N1,  K1
+               RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
+               RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
+               RES(I, IE_LR)=INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer, I)/sigma    
+               RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
+#ifdef USE_OPEN_ACC
+            !$ACC END LOOP
+            !$ACC LOOP INDEPENDENT 
+#endif
+
+#if defined (USE_OMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
-            DO I=K2, N(2)
+#endif
+            DO I=K2, N2
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    
                 RES(I, IE_LR)=INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer, I)/sigma    
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
-            !$OMP ENDDO
+#ifdef USE_OPEN_ACC
+            !$ACC END LOOP
+            !$ACC LOOP INDEPENDENT 
+#endif
 
+#if defined (USE_OMP) && !defined(USE_OPEN_ACC)
+            !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
-            DO I=N(1), N(2)
+#endif
+            DO I=N1, N2
                 RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LR) = RES(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
                 RES(I,IE_RR) = RES(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
             ENDDO
+#ifdef USE_OPEN_ACC
+            !$ACC END LOOP
+            !$ACC END PARALLEL
+            !$ACC UPDATE HOST(RES)
+#endif
+
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP ENDPARALLEL
-        ENDASSOCIATE
+#endif
     ENDFUNCTION
+
+    SUBROUTINE TT(I)
+!$ACC ROUTINE
+        INTEGER, INTENT(IN) :: I
+        PRINT*, "SS", I
+    ENDSUBROUTINE
+
 #ifndef USE_OPENMP 
-   PURE FUNCTION INTEGRATE_MATCH_SMOOTH_PART( Layer, N,C_MAIN, C_RR) RESULT( RES) 
+    FUNCTION INTEGRATE_MATCH_SMOOTH_PART( Layer, N,C_MAIN, C_RR) RESULT( RES) 
 #else
-        FUNCTION INTEGRATE_MATCH_SMOOTH_PART( Layer, N,C_MAIN, C_RR) RESULT( RES) 
+        FUNCTION INTEGRATE_MATCH_SMOOTH_PART( Layer, N,C_MAIN, C_RR) RESULT( RES)
 #endif
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N(2)
         COMPLEX(DP), INTENT(IN)::  C_MAIN(4, 3, N(1) : N(2)), C_RR(4, N(1):N(2))
         COMPLEX(DP)::RES(N(1):N(2), 4)
-        COMPLEX(DP)::  C(4,4) 
-        INTEGER::I
+        COMPLEX(DP)::  C(4,4), TMP(4) 
+        INTEGER::I, N1, N2
 
-
-        ASSOCIATE(z=>Layer%Spherical_Layer%z2,&
-                &s=>Layer%Spherical_Layer%s,&
-                r=>Layer%Spherical_Layer%r2)
-            
-
+        RES=C_ZERO
+            N1=N(1) !FOR THE SAKE OF GPU !!! ??
+            N2=N(2) 
+#ifdef USE_OPEN_ACC
+            !$ACC ENTER DATA CREATE(RES)
+            !$ACC  PARALLEL PRESENT(RES, Layer, Layer%Spherical_Layer, &
+            !$ACC& Layer%Spherical_Layer%Rj1, &
+            !$ACC& Layer%Spherical_Layer%Rh1,&
+            !$ACC& Layer%Spherical_Layer%Rj2,&
+            !$ACC& Layer%Spherical_Layer%Rh2,&
+            !$ACC& Layer%Kappa_j,&
+            !$ACC& Layer%Kappa_h,&
+            !$ACC& Layer%a_bkg,&
+            !$ACC& Layer%b_bkg,&
+            !$ACC& Layer%sn, C_MAIN, C_RR) 
+            !$ACC  LOOP INDEPENDENT   PRIVATE(C, I, TMP)
+#endif
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, C)
             !$OMP DO SCHEDULE(GUIDED)
-            DO I=N(1), N(2)
+#endif
+            DO I=N1, N2
                 C(:,1:3)=C_MAIN(:,:,I)
                 C(:,4)=C_RR(:,I)
-                RES(I,:)=INTEGRATE_MATCH_SMOOTH_PART_N(Layer, I, C)
+                TMP=INTEGRATE_MATCH_SMOOTH_PART_N(Layer, I, C)
 
-                RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-                RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
-                RES(I,IE_LR) = RES(I,IE_LR)*(C_TWO*I+C_ONE)/PI4
-                RES(I,IE_RR) = RES(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
+                RES(I,IE_LP) = TMP(IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
+                RES(I,IE_LT) = TMP(IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
+                RES(I,IE_LR) = TMP(IE_LR)*(C_TWO*I+C_ONE)/PI4
+                RES(I,IE_RR) = TMP(IE_RR)*(C_TWO*I+C_ONE)/PI4
 
 
             ENDDO
+#ifdef USE_OPEN_ACC
+            !$ACC END PARALLEL
+            !$ACC UPDATE HOST(RES)
+#endif
+#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP ENDPARALLEL
-
-        ENDASSOCIATE
+#endif
     ENDFUNCTION
 
    PURE FUNCTION INTEGRATE_MATCH_SMOOTH_PART_N(Layer, n, A) RESULT(RES)
+       !$ACC ROUTINE SEQ
 !        USE MULT_OR_ZERO_MODULE
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
@@ -372,36 +471,29 @@ CONTAINS
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
         COMPLEX(DP)::W, K_bkg(2), W0, W1, W2
         INTEGER, PARAMETER :: modes(4)=[2,1,2,2]
+!$acc declare create(modes)
         INTEGER, PARAMETER :: L_1_s(4)=[0,1,0,0]
+!$acc declare create(L_1_s)
         INTEGER, PARAMETER :: L_2_s(4)=[0,1,0,0]
+!$acc declare create(L_2_s)
         REAL(DP)::r3
         COMPLEX(DP) :: a_bkg0(2), b_bkg0(2), kappa_j0
+        COMPLEX(DP) :: a_bkg(2), b_bkg(2)
         ASSOCIATE(z2=>Layer%Spherical_Layer%z2,&
                 r=>Layer%Spherical_Layer%r2,&
                 s=>Layer%Spherical_Layer%s,&
-                Rj1=>Layer%Spherical_Layer%Rj1(n),&
-                Rj2=>Layer%Spherical_Layer%Rj2(n),&
-                Rh1=>Layer%Spherical_Layer%Rh1(n),&
-                Rh2=>Layer%Spherical_Layer%Rh2(n),&
                 z1=>Layer%Spherical_Layer%z1,&
                 kappa_j=>Layer%kappa_j(n),&
                 kappa_h=>Layer%kappa_h(n),&
                 k2=>Layer%Spherical_Layer%k2,&
                 iwm=>Layer%Spherical_Layer%iwm,&
-                sigma=>Layer%Spherical_Layer%c_sigma,&
-                a_bkg=>Layer%a_bkg(:,n),&
-                b_bkg=>Layer%b_bkg(:,n)&
+                sigma=>Layer%Spherical_Layer%c_sigma&
                 )
 
-            Dj1=LOG_DERIVATIVE_J_M(Rj1, z1, n)
-            Dj2=LOG_DERIVATIVE_J_M(Rj2, z2, n)
+            a_bkg=Layer%a_bkg(:,n)
+            b_bkg=Layer%b_bkg(:,n)
 
-
-            Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
-            Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
-
-            HJ1=MULT_HJ_M(Rj1, Rh1, z1)
-            HJ2=MULT_HJ_M(Rj2, Rh2, z2)
+            CALL CALCULATE_D_HJ_M(Layer, n, Dj1, Dh1, Dj2, Dh2, HJ1, HJ2)
 
             W=kappa_j*kappa_h
             W0=W
@@ -437,10 +529,6 @@ CONTAINS
             K_bkg(2)=-C_IONE/K_bkg(2)        !\eqref{p_mod}  and \eqref{scalars_pol}
             r3=r**3
 
-
-
-
-
             RES(IE_LP) = GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
                 &Dh1, Dh2, kappa_j,  W2,  a_bkg(modes(IE_LP)), b_bkg(modes(IE_LP)),&
                 &s, L_1_s(IE_LP), L_2_s(IE_LP), IE_LP_SRC, IE_LP_RECV) 
@@ -467,13 +555,37 @@ CONTAINS
 
         ENDASSOCIATE
 
-
-
-
     ENDFUNCTION
 
-    PURE FUNCTION GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
+    PURE SUBROUTINE CALCULATE_D_HJ_M(Layer, n, Dj1, Dh1, Dj2, Dh2, HJ1, HJ2)
+        !$ACC ROUTINE SEQ
+        TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
+        INTEGER, INTENT(IN) :: n
+        COMPLEX(DP), INTENT(OUT)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
+
+        Dj1=LOG_DERIVATIVE_J_M(Layer%Spherical_Layer%Rj1(n), &
+            Layer%Spherical_Layer%z1, n)
+
+        Dj2=LOG_DERIVATIVE_J_M(Layer%Spherical_Layer%Rj2(n), &
+            Layer%Spherical_Layer%z2, n)
+
+        Dh1=LOG_DERIVATIVE_H_M(Layer%Spherical_Layer%Rh1(n), &
+            Layer%Spherical_Layer%z1, n)
+
+        Dh2=LOG_DERIVATIVE_H_M(Layer%Spherical_Layer%Rh2(n), &
+            Layer%Spherical_Layer%z2, n)
+
+        HJ1=MULT_HJ_M(Layer%Spherical_Layer%Rj1(n), &
+            Layer%Spherical_Layer%Rh1(n), Layer%Spherical_Layer%z1)
+
+        HJ2=MULT_HJ_M(Layer%Spherical_Layer%Rj2(n), &
+            Layer%Spherical_Layer%Rh2(n), Layer%Spherical_Layer%z2)
+
+    ENDSUBROUTINE
+
+   PURE FUNCTION GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
             &Dh1, Dh2, kappa_j,  W,  a_bkg, b_bkg, s, L_s, L_r, I_s, J_r) RESULT(RES) !\eqref{DOUBLE_INT_MATCH_SMOOTH}
+!$ACC ROUTINE SEQ
         COMPLEX(DP), INTENT(IN)::A(4, 4)
         COMPLEX(DP), INTENT(IN)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
         COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
@@ -482,9 +594,13 @@ CONTAINS
         COMPLEX(DP)::RES
         REAL(DP)::s1
         INTEGER, PARAMETER :: FUNC_X1=1
+!$acc declare create(FUNC_X1)
         INTEGER, PARAMETER :: FUNC_X2=2
+!$acc declare create(FUNC_X2)
         INTEGER, PARAMETER :: DER_X1=3
+!$acc declare create(DER_X1)
         INTEGER, PARAMETER :: DER_X2=4
+!$acc declare create(DER_X2)
         s1=R_ONE-s
         INCLUDE 'include/Radial/Double/DOUBLE_INT_MATCH_SMOOTH_INC.F90' !\eqref{DOUBLE_INT_MATCH_SMOOTH}
     END FUNCTION

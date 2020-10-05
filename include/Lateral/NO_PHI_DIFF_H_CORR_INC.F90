@@ -1,6 +1,7 @@
 
 PURE FUNCTION  FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_CORR & 
         (phi_r, theta_r, phi_s,  theta_s, DER_H_LT) RESULT( G_H_TP ) 
+   !$ACC ROUTINE 
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER_H_LT(:, :) 
@@ -14,6 +15,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_PHI_THETA_MANY_SRC_ALONG_PHI_CORR & 
         (phi_r, theta_r, phi_s,  theta_s, DER_H_LP) RESULT( G_H_PT ) 
+   !$ACC ROUTINE 
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER_H_LP(:, :) 
@@ -28,6 +30,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR & 
         (phi_r, theta_r, phi_s,  theta_s, DER_H_LR) RESULT( G_H_PR ) 
+   !$ACC ROUTINE 
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER_H_LR(:, :) 
@@ -42,6 +45,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR & 
         (phi_r, theta_r, phi_s,  theta_s, F_RP) RESULT( G_H_RP ) 
+   !$ACC ROUTINE 
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: F_RP(:, :) 

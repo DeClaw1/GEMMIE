@@ -738,9 +738,11 @@ CONTAINS
                     ENDIF
                 ENDIF
 
-                IF (I_src==1) &
-                    CALL PRINTF_LOG(" Start tensor calculations for observations at  depth:",&
-                    run_data%recvs%depths(I_obs_r))
+                IF (I_src==1) THEN
+                    !CALL PRINTF_LOG("Start tensor calculations for observations at  depth:",&
+                    PRINT*, "Start tensor calculations for observations at  depth:",&
+                        run_data%recvs%depths(I_obs_r)!)
+                ENDIF
 
                 OP_HASH=GET_OP_HASH(run_data, I_src, A_or_S)
 

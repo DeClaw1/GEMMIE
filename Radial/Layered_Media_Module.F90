@@ -597,6 +597,7 @@ CONTAINS
         RES%c_sigma=sigma-C_IONE*w*EPS0
         RES%iwm=C_IONE*w*MU0*Rnrm**2
         RES%k2=C_IONE*w*MU0*RES%c_sigma*Rnrm**2
+
         RES%k=SQRT(RES%k2)
 
         RES%z1=RES%k*RES%r1
@@ -682,7 +683,11 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)::x, y
         COMPLEX(DP), INTENT(INOUT)::RES
         LOGICAL, INTENT(OUT) :: is_zero
+#ifndef __PGI
         INTEGER, PARAMETER :: EP=EXPONENT(TINY(R_ONE))-EXPONENT(EPSILON(R_ONE))-2
+#else
+        INTEGER, PARAMETER :: EP=-972
+#endif
         REAL(DP):: TMP_X(2), TMP_Y(2), ex(2), ey(2), TMP_RES(2)
         TMP_X(1)=REAL(x, DP)
         TMP_X(2)=AIMAG(x)

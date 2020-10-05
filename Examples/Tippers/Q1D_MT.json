@@ -1,13 +1,13 @@
 
 {
-	"Problem type": "GLOBAL 3D",
+	"Problem type": "GLOBAL QUASI 1D",
 
 	"Solve Equation":true, 
 	"Save Solution":true, 
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "TT_24", 
+	"Output directory": "NV_1D", 
 	"Input  directory": "", 
 	"Reuse tensors": true,
 

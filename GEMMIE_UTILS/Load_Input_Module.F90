@@ -32,6 +32,7 @@ MODULE LOAD_INPUT_MODULE
     USE Distributed_IO_Module
     USE ARRAYS_UTILITIES
     USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     
     PRIVATE
@@ -43,7 +44,7 @@ MODULE LOAD_INPUT_MODULE
     CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_3D="GLOBAL 3D"
     CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_1D="GLOBAL QUASI 1D"
     CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_TEST="TEST"
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_NAMES(*)=&
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_NAMES(3)=&
         &[PROBLEM_GLOBAL_3D, PROBLEM_GLOBAL_1D, PROBLEM_GLOBAL_TEST]
 
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=SIZE(PROBLEM_NAMES)+1
@@ -92,11 +93,11 @@ CONTAINS
 
         run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
         run_data%bkg=LOAD_BACKGROUND_DATA(run_data%input_data)
-
+        
         run_data%work_bkg=run_data%bkg
         IF (run_data%solver%COMPUTE_EM_FIELD) &
             run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius)
-    
+
         IF (ALLOCATED(run_data%recvs%phis)) THEN
             run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
                 mpi%me, mpi%comm_size)
@@ -280,7 +281,7 @@ CONTAINS
 
         N=SIZE(sg);
         ALLOCATE(BKG%sigma(0:N-1))
-        BKG%sigma=sg(N: 1 :-1)
+        BKG%sigma=REVERSE_ARRAY(sg)
         ALLOCATE(BKG%r(N))
         BKG%r(N)=Sphere_Radius
         IF (N>1) THEN
@@ -409,9 +410,10 @@ CONTAINS
 
         ALLOCATE(Domain%r(0:Domain%Nr))
         DO I=0,Domain%Nr
-            Domain%r(I)=Sphere_Radius-d(I+1)
+!            Domain%r(I)=Sphere_Radius-d(I+1)
+            Domain%r(I)=Sphere_Radius-d(Domain%Nr-I+1)
         ENDDO
-        Domain%r=Domain%r(Domain%Nr:0:-1)
+!        Domain%r=Domain%r(Domain%Nr:0:-1)
         DEALLOCATE(d)
     ENDFUNCTION
 
@@ -558,11 +560,11 @@ CONTAINS
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Recievers.Depths", &
             "Reciever depth", recvs%depths, -dR)
+       
 
         ALLOCATE(recvs%r(SIZE(recvs%depths)))
 
         recvs%r=Sphere_Radius-recvs%depths
-
         CALL FSON_GET(input_data, "Anomaly", pAnomaly)
         CALL FSON_GET(input_data, "Problem type", pType)
 

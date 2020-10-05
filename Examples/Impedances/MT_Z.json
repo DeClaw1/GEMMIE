@@ -7,7 +7,7 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "RES5", 
+	"Output directory": "NV", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -56,7 +56,7 @@
 	},
 
 	"Sources":[
-		{ "Period": 10000, "Type": "SHS", "File": "shs_10.dat",	"Output suffix": "MT_10000_s_shs_10"},
+		{ "Period": 10000, "Type": "SHS", "File": "shs_10.dat",	"Output suffix": "MT_10000_s_shs_10", "Dump series": true},
 		{ "Period": 10000, "Type": "SHS", "File": "shs_11_1.dat",	"Output suffix": "MT_10000_s_shs_11_1"},
 		{ "Period": 10000, "Type": "SHS", "File": "shs_11_2.dat",	"Output suffix": "MT_10000_s_shs_11_2"}
 

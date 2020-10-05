@@ -16,6 +16,7 @@ MODULE  TABLE_FUNCTIONS
     USE TIMER_MODULE
 
     USE MAPPERS_MODULE
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE
 
@@ -657,6 +658,7 @@ CONTAINS
                 DO J=1, Nr
                     F0(J)=SUM(v(:, J)*W)
                 ENDDO
+
                 QUADRATURES: DO I=1, Nq_max
                     Kq=NODES_NUMBER(I)
                     CALL GET_GAUSS_WEIGHTS_NODES(y1, y2, X(1:Kq), W(1:Kq))
@@ -675,7 +677,6 @@ CONTAINS
                 y1=y2
                 y2=y1+s
             ENDDO
-
             Nq=0
             DO I=1, Mq
                 R_DIST_BY_NQ(I)=MAXVAL(R_DIST_BY_NQ(I:))
@@ -695,11 +696,13 @@ CONTAINS
             GR_TABLE%Q_SWITCHES(Nq+1)=SIN(s/R_TWO)
             GR_TABLE%Q_SWITCHES(1)=GR_TABLE%TABLE%max_x
             GR_TABLE%Q_NNodes(Nq+1)=-1
-            GR_TABLE%Q_NNodes=GR_TABLE%Q_NNodes(Nq+1:1:-1)
+            !GR_TABLE%Q_NNodes=GR_TABLE%Q_NNodes(Nq+1:1:-1)
+            GR_TABLE%Q_NNodes=REVERSE_ARRAY(GR_TABLE%Q_NNodes)
         ENDASSOCIATE
     ENDSUBROUTINE
 
     PURE FUNCTION CALCULATE_FUNC_BY_TABLE(II, x, FT) RESULT(RES)
+        !$ACC ROUTINE
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -708,6 +711,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION CALCULATE_DERIV_1_BY_TABLE(II, x, FT) RESULT(RES)
+        !$ACC ROUTINE
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -716,6 +720,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE   FUNCTION CALCULATE_DERIV_12_BY_TABLE(II, x, FT) RESULT(RES)
+        !$ACC ROUTINE
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -725,6 +730,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE  FUNCTION CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, FT) RESULT(RES)
+        !$ACC ROUTINE
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -737,6 +743,7 @@ CONTAINS
 
 
     PURE FUNCTION CALCULATE_BY_TABLE_IND(II, x, FT, F_kind) RESULT(RES)
+        !$ACC ROUTINE
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -753,6 +760,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION CALCULATE_BY_TABLE_IND2(II, y, FT, F_kind) RESULT(RES)
+        !$ACC ROUTINE
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::y(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
@@ -873,6 +881,7 @@ CONTAINS
 #else
     FUNCTION GET_SINGLE_INTERVAL(x,TABLE) RESULT(RES)
 #endif
+        !$ACC ROUTINE
         REAL(DP),INTENT(IN)::x
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER::RES
@@ -888,6 +897,7 @@ CONTAINS
 #else
     FUNCTION GET_MANY_INTERVALS(x,TABLE) RESULT(RES)
 #endif
+        !$ACC ROUTINE
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER::RES(SIZE(x))
@@ -914,6 +924,7 @@ CONTAINS
 #else
      FUNCTION GET_POSITION_LOG_DIST_SINGLE(x, x0, log_q) RESULT(RES)
 #endif
+        !$ACC ROUTINE
         REAL(DP), INTENT(IN):: x, x0, log_q 
         INTEGER:: RES
         REAL(DP):: a
@@ -932,6 +943,7 @@ CONTAINS
 #else
     FUNCTION GET_POSITION_LOG_DIST_MANY(x, x0,  log_q) RESULT(RES)
 #endif
+        !$ACC ROUTINE
         REAL(DP), INTENT(IN):: x(:), x0,   log_q 
         INTEGER:: RES(SIZE(x))
         REAL(DP):: a(SIZE(x))
@@ -965,6 +977,7 @@ CONTAINS
     ENDFUNCTION
 
     ELEMENTAL   FUNCTION GET_ANGLE_SIN_HALF(theta1,theta2,phi1,phi2) RESULT(RES)
+        !$ACC ROUTINE
         REAL(DP),INTENT(IN)::theta1,theta2,phi1,phi2
         REAL(DP)::RES
         RES=SQRT(SIN((theta1-theta2)/2.0_DP)**2+SIN(theta1)*SIN(theta2)*SIN((phi1-phi2)/2.0_DP)**2)

@@ -1,4 +1,5 @@
     PURE FUNCTION INTEGRATION_FOR_SMALL_SN_G_IE_LR_HERMIT(Layer,n) RESULT(RES)
+!$acc routine seq
             TYPE (OPERATOR_LAYER_TYPE),INTENT(IN)::Layer
             INTEGER,INTENT(IN)::n
             COMPLEX(DP)::RES
