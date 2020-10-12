@@ -1,4 +1,9 @@
 MODULE  A2A_OPERATOR_MODULE
+
+#ifdef USE_OPEN_ACC
+#undef USE_OPEN_ACC
+#endif
+
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE TIMER_MODULE
@@ -424,7 +429,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND), INTENT(INOUT) :: REQUESTS_SENDER(A2A_OP%IE_OP%mpi%comm_size)
         INTEGER, INTENT(INOUT) :: N_req
 
-        INTEGER(C_INT16_T) :: cells(4, A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        INTEGER(COORDS_KIND) :: cells(4, A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         INTEGER :: shifts(0: A2A_OP%IE_OP%mpi%comm_size)
 
         INTEGER :: Iphi, Itheta_r, Itheta_s

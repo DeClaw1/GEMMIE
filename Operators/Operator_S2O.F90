@@ -314,7 +314,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         INTEGER, INTENT(IN), OPTIONAL :: Theta_chunk(2)
-        INTEGER(C_INT16_T) :: cells(4, S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        INTEGER(COORDS_KIND) :: cells(4, S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(S2O_OP%IE_OP%TN_rr,&
             S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems_loc(S2O_OP%IE_OP%TN_rr, 1)
@@ -327,6 +327,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req
         INTEGER :: G_E_BNDS(5, 2), G_H_BNDS(5, 2), N_chunk
+        REAL(DP) :: theta_s
 
         IF ( .NOT. ALLOCATED(S2O_OP%IE_OP%GR_TABLE%TF)) &
            CALL CALCULATE_SCALARS_S2O(run_data, I_source, S2O_OP) 
@@ -363,16 +364,25 @@ CONTAINS
             N_req=-1
 #ifdef USE_OPEN_ACC
             !$ACC ENTER DATA COPYIN(S2O_OP)
-            !$ACC ENTER DATA COPYIN(GR_TABLE)
-            !$ACC ENTER DATA COPYIN(GR_TABLE%TF)
-            !$ACC ENTER DATA COPYIN(GR_TABLE%TF%F_func_der)
-            !$ACC ENTER DATA COPYIN(TABLE)
-            !$ACC ENTER DATA COPYIN(coords)
-            !$ACC ENTER DATA COPYIN(GRID)
-            !$ACC ENTER DATA COPYIN(GRID%thetas)
-            !$ACC ENTER DATA COPYIN(GRID%thetas_obs)
+            !$ACC ENTER DATA COPYIN(S2O_OP%Ntheta_obs_loc)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TF)
+
+            DO J=RC_E_LP, RC_H_RL
+                !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TF(J)%F_func_der) 
+            ENDDO
+
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TABLE)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT%thetas)
+            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT%thetas_obs)
             !$ACC ENTER DATA COPYIN(S2O_OP%G_E)
             !$ACC ENTER DATA COPYIN(S2O_OP%G_H)
+            CALL INCREASE_CUDA_HEAP()
 #endif
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
                 IF (I_kind==1) THEN
@@ -384,7 +394,7 @@ CONTAINS
                 CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
                 DEPLETED=.FALSE.
-                N_chunk=min_chunk(I_kind)
+                N_chunk=min_chunk(I_kind)-1
 #if defined(USE_OMP)  && !defined(USE_OPEN_ACC)
                 !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, J, I_kind2, tensor_elems_loc) 
                 !$OMP  DO SCHEDULE(GUIDED) 
@@ -392,43 +402,55 @@ CONTAINS
                 
 #ifdef USE_OPEN_ACC
                 !$ACC PARALLEL PRESENT(&
-                !$ACC& coords, &
-                !$ACC& GR_TABLE, &
-                !$ACC& GR_TABLE%TF, &
-                !$ACC& GR_TABLE%TF%F_func_der, &
-                !$ACC& TABLE, &
-                !$ACC& TABLE%L_MAP%COORDS, &
-                !$ACC& GRID, &
-                !$ACC& GRID%thetas, &
-                !$ACC& GRID%thetas_obs, &
+                !$ACC& S2O_OP, &
+                !$ACC& S2O_OP%Ntheta_obs_loc, &
+                !$ACC& S2O_OP%IE_OP, &
+                !$ACC& S2O_OP%IE_OP%GR_TABLE, &
+                !$ACC& S2O_OP%IE_OP%GR_TABLE%TF, &
+                !$ACC& S2O_OP%IE_OP%GR_TABLE%TF%F_func_der, &
+                !$ACC& S2O_OP%IE_OP%GR_TABLE%TABLE, &
+                !$ACC& S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP, &
+                !$ACC& S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords, &
+                !$ACC& S2O_OP%IE_OP%GRID_LAT, &
+                !$ACC& S2O_OP%IE_OP%GRID_LAT%Nphi_loc, &
+                !$ACC& S2O_OP%IE_OP%GRID_LAT%thetas, &
+                !$ACC& S2O_OP%IE_OP%GRID_LAT%thetas_obs, &
                 !$ACC& S2O_OP%G_E, &
-                !$ACC& S2O_OP%G_H, S2O_OP ) COPYIN(chunk_start, Ng)
-                !$ACC LOOP INDEPENDENT PRIVATE(KK, J, Iphi, Itheta_s, Itheta_r, I_kind2) 
+                !$ACC& S2O_OP%G_H ) COPYIN(chunk_start, Ng, I_kind)
+                !$ACC LOOP INDEPENDENT PRIVATE(KK, J, Iphi, Itheta_s, Itheta_r, I_kind2,&
+                !$ACC& theta_s, tensor_elems_loc) 
 #endif
-                DO KK=0, N_chunk -1
+                DO KK=0, N_chunk
                     J=chunk_start+KK
-                    CALL UNPACK_GRID_COORDS_2(coords(:, J), Iphi, Itheta_s,&
-                        Itheta_r, I_kind2)
+                   ! CALL UNPACK_GRID_COORDS_2(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(:, J),&
+                    !    Iphi, Itheta_s,  Itheta_r, I_kind2)
+                    Iphi=S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(1, J)
+                    Itheta_s=S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(2, J)
+                    Itheta_r=S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(3, J)
                     !I_kind2=TT(Iphi-1,GRID%thetas(Itheta_s-1:Itheta_s), GRID%thetas_obs(Itheta_r))
                     !PRINT*, I_kind2, "DD"
-                    tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_SINGLE(&
-                        &NR, GR_TABLE%TF, TABLE, Iphi-1, GRID%dphi,&
-                        &GRID%thetas(Itheta_s-1:Itheta_s),&
-                        &GRID%thetas_obs(Itheta_r),&
-                        &Ng, I_kind)
-                    !PRINT*, "V", Iphi, Itheta_s, Itheta_r, I_kind2
-                    CALL LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION(GRID, TABLE,&
-                        &  tensor_elems_loc,  Nr, N_obs_loc,&
-                        J, J,S2O_OP%G_E, S2O_OP%G_H)
 
-                    !PRINT*, "W", Iphi, Itheta_s, Itheta_r, I_kind2
+                    tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_SINGLE(&
+                        NR, S2O_OP%IE_OP%GR_TABLE%TF, S2O_OP%IE_OP%GR_TABLE%TABLE, &
+                        Iphi-1, S2O_OP%IE_OP%GRID_LAT%dphi,&
+                        S2O_OP%IE_OP%GRID_LAT%thetas(Itheta_s-1:Itheta_s),&
+                        S2O_OP%IE_OP%GRID_LAT%thetas_obs(Itheta_r),&
+                        Ng, I_kind)
+                    !PRINT*, "V", Iphi, Itheta_s, Itheta_r, I_kind2
+
+
+                    CALL LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION(S2O_OP%IE_OP%GRID_LAT,&
+                        S2O_OP%IE_OP%GR_TABLE%TABLE,&
+                        tensor_elems_loc,  Nr, S2O_OP%Ntheta_obs_loc,&
+                        J, J, S2O_OP%G_E, S2O_OP%G_H)
+
+                   ! PRINT*, "W", Iphi, Itheta_s, Itheta_r, I_kind2
                 ENDDO
 #ifdef USE_OPEN_ACC
                 !$ACC END LOOP
                 !$ACC END PARALLEL
 #endif
 
-                    PRINT*, "A", N_chunk
 #if defined(USE_OMP)  && !defined(USE_OPEN_ACC)
                 !$OMP END DO
                 !$OMP END PARALLEL
@@ -478,6 +500,21 @@ CONTAINS
         ENDASSOCIATE
         S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
         CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN DONE", S2O_OP%IE_OP%MPI)
+    ENDSUBROUTINE
+
+    SUBROUTINE INCREASE_CUDA_HEAP()
+#ifdef USE_CUDA
+    USE CUDAFOR
+
+    integer(kind=cuda_count_kind) :: lim, err, lim2
+    err= cudaDeviceGetLimit(lim, cudaLimitMallocHeapSize)
+    lim2=lim*100 
+    err= cudaDeviceSetLimit(cudaLimitMallocHeapSize, lim2)
+
+    err= cudaDeviceGetLimit(lim, cudaLimitStackSize)
+    lim2=lim*10 
+    err= cudaDeviceSetLimit(cudaLimitStackSize, lim2)
+#endif
     ENDSUBROUTINE
 
 

@@ -81,9 +81,9 @@ CONTAINS
         INTEGER, INTENT(IN) :: CORR_TYPE(2)
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(2),theta_s(2)
-        INTEGER,INTENT(IN)  :: Kphi, Ktheta
+        REAL(DP), VALUE,  INTENT(IN) :: phi_r,theta_r
+        REAL(DP), INTENT(IN) :: phi_s(2),theta_s(2)
+        INTEGER, VALUE,  INTENT(IN)  :: Kphi, Ktheta
         COMPLEX(DP), INTENT(OUT) :: G_E(FT(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR ),&
             G_H(FT(RC_H_LP)%Nrr, S2O_H_TT:S2O_H_RP)
 
@@ -117,6 +117,7 @@ CONTAINS
         DO Itheta_s=1, Ktheta
             CALL GET_EH_FIELDS_FROM_MANY_SRC(USE_CORR, FT, TABLE,  phi_r, theta_r, Phi(:,Itheta_s),&
                 Theta(:,Itheta_s), E, H)
+            return
             SinTheta=SIN(Theta(:, Itheta_s))
 
             IF ( .NOT. USE_CORR) THEN
@@ -967,8 +968,8 @@ CONTAINS
         LOGICAL,  INTENT(IN) :: USE_CORR
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
+        REAL(DP), VALUE, INTENT(IN) :: phi_r,theta_r
+        REAL(DP),   INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(OUT) :: E(1:SIZE(phi_s),FT(RC_E_LP)%Nrr, DIPOLE_E_TT:DIPOLE_E_RR)
         COMPLEX(DP), OPTIONAL, INTENT(OUT) :: H(1:SIZE(phi_s),FT(RC_H_LP)%Nrr, DIPOLE_H_TT:DIPOLE_H_RP)
         REAL(DP)::a(SIZE(phi_s))
@@ -983,7 +984,7 @@ CONTAINS
         II=GET_INTERVAL(a,TABLE)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
-
+        return
         IF (USE_CORR) THEN
             F_RL=CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_RL))
         ENDIF

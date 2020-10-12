@@ -747,7 +747,7 @@ CONTAINS
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::x(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
-        INTEGER, INTENT(IN) :: F_kind
+        INTEGER, VALUE, INTENT(IN) :: F_kind
         COMPLEX(DP)::RES( SIZE(x), FT%Nrr)
         COMPLEX(DP)::TMP(FT%Nrr, SIZE(x))
         INTEGER:: I
@@ -764,7 +764,7 @@ CONTAINS
         INTEGER, INTENT(IN)::II(:)
         REAL(DP),INTENT(IN)::y(:)
         TYPE(TABLE_FUNCTION),INTENT(IN)::FT
-        INTEGER, INTENT(IN) :: F_kind
+        INTEGER, VALUE, INTENT(IN) :: F_kind
         COMPLEX(DP)::RES( SIZE(y), FT%Nrr)
         COMPLEX(DP)::TMP(FT%Nrr, SIZE(y))
         INTEGER:: I

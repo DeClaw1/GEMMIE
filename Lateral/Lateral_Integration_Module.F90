@@ -946,15 +946,15 @@ ENDSUBROUTINE
 #endif
             &Ng_s, I_kind) RESULT(RES)
         !$ACC ROUTINE
-        INTEGER, INTENT(IN) :: NR
+        INTEGER, VALUE,  INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(RC_E_LP:)
-        INTEGER,INTENT(IN)::Nphi
-        REAL(DP),INTENT(IN)::dphi
-        REAL(DP),INTENT(IN)::theta_s(2)
-        REAL(DP),INTENT(IN)::theta_r
+        INTEGER, VALUE, INTENT(IN)::Nphi
+        REAL(DP), INTENT(IN)::dphi
+        REAL(DP), INTENT(IN)::theta_s(2)
+        REAL(DP), VALUE, INTENT(IN)::theta_r
         INTEGER,INTENT(IN)::Ng_s!,Ng_r
-        INTEGER, INTENT(IN) :: I_kind
+        INTEGER, VALUE, INTENT(IN) :: I_kind
         INTEGER :: CORR_TYPE(2)
 
         COMPLEX(DP)::RES(17*NR)
@@ -963,7 +963,8 @@ ENDSUBROUTINE
         COMPLEX(DP) :: G_E(TF(RC_E_LP)%Nrr, S2O_E_TT: S2O_E_RR ),&
             G_H(TF(RC_H_LP)%Nrr, S2O_H_TT:S2O_H_RP)
         INTEGER :: N_E, N_H
-
+        !PRINT *, "???", theta_s(1), theta_s(2), Nphi
+        !RETURN
         CALL ZERIFY_ARRAY_COMPLEX(SIZE(RES),RES)
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi

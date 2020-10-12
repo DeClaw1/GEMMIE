@@ -185,7 +185,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
         INTEGER, INTENT(IN), OPTIONAL :: Theta_chunk(2)
-        INTEGER(C_INT16_T) :: cells(4, S2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+        INTEGER(COORDS_KIND) :: cells(4, S2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems(S2A_OP%IE_OP%TN_rr,&
             S2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
         COMPLEX(DP) :: tensor_elems_loc(S2A_OP%IE_OP%TN_rr, 1)

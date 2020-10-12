@@ -775,13 +775,13 @@ CONTAINS
 
     PURE FUNCTION VECTOR_POL_HORNER3(Na, A, x) RESULT(RES)
         !$ACC ROUTINE
-        INTEGER, INTENT(IN) :: Na
-        COMPLEX(DP),INTENT(IN)::A(0:3, Na)
-        REAL(DP), INTENT(IN)::x
+        INTEGER, VALUE, INTENT(IN) :: Na
+        COMPLEX(DP), INTENT(IN)::A(0:3, Na)
+        REAL(DP), VALUE, INTENT(IN)::x
         COMPLEX(DP)::RES(Na)
         COMPLEX(DP)::y
         INTEGER :: I
-        y=x
+        y=CMPLX(x,0.0_DP)
         DO I=1, Na
             RES(I) = y*(y*(A(3, I)*y+A( 2, I))+A(1, I))+A(0, I)
         ENDDO

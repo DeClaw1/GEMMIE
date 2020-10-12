@@ -951,11 +951,11 @@ CONTAINS
 
     SUBROUTINE REDISTRIBUTE_TO_QUASI_UNIFORM_INT16_ARRAY(A, loc_len, mpi, global_shifts, B, loc_len_B, IS_EMPTY)
         USE ARRAYS_UTILITIES
-        INTEGER(C_INT16_T), INTENT(IN) :: A(:,0:)
+        INTEGER(COORDS_KIND), INTENT(IN) :: A(:,0:)
         INTEGER, INTENT(IN) :: loc_len
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(OUT) :: global_shifts(0: mpi%comm_size)
-        INTEGER(C_INT16_T), INTENT(INOUT) :: B(:, 0:)
+        INTEGER(COORDS_KIND), INTENT(INOUT) :: B(:, 0:)
         INTEGER, INTENT(OUT) :: loc_len_B
         LOGICAL, INTENT(OUT) :: IS_EMPTY
 #ifdef USE_MPI

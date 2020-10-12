@@ -760,7 +760,7 @@ CONTAINS
 
     SUBROUTINE UNPACK_GRID_COORDS_2(L, Iphi, Itheta_s, Itheta_r, Ikind) 
         !$ACC ROUTINE
-        INTEGER(C_INT16_T), INTENT(IN) :: L(4)
+        INTEGER(COORDS_KIND), INTENT(IN) :: L(4)
         INTEGER, INTENT(OUT) :: Iphi, Itheta_s, Itheta_r, Ikind
         Iphi=L(1)
         Itheta_s=L(2)

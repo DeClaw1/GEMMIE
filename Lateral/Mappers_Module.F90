@@ -25,9 +25,10 @@ MODULE  MAPPERS_MODULE
     INTEGER, PARAMETER  :: N_QS=5
     REAL(DP), PUBLIC, PARAMETER :: POL_CRITERIA=1.0_DP!0.5_DP
 
+
     TYPE LOCAL_MAPPER
         INTEGER(C_INT16_T), ALLOCATABLE:: int_kind(:,:)
-        INTEGER(C_INT16_T), ALLOCATABLE:: coords(:,:) !coords([Iphi, Itheta_s, Itheta_r, Ikind],Ngrid_loc)
+        INTEGER(COORDS_KIND), ALLOCATABLE:: coords(:,:) !coords([Iphi, Itheta_s, Itheta_r, Ikind],Ngrid_loc)
         INTEGER, ALLOCATABLE :: kind_shifts(:)
         INTEGER, ALLOCATABLE :: kind_shifts_loc(:)
         !INTEGER:: counters(1:N_QS)=0
@@ -377,7 +378,7 @@ CONTAINS
         INTEGER, INTENT(INOUT):: chunk_end 
         INTEGER, INTENT(INOUT):: shifts(0:mpi%comm_size) 
 
-        INTEGER(C_INT16_T), INTENT(INOUT):: cells(4,TABLE%L_MAP%max_chunk_size)
+        INTEGER(COORDS_KIND), INTENT(INOUT):: cells(4,TABLE%L_MAP%max_chunk_size)
         INTEGER, INTENT(OUT):: len_out
         LOGICAL, INTENT(INOUT) :: DEPLETED
 
@@ -607,25 +608,35 @@ CONTAINS
         !$ACC ROUTINE
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
-        INTEGER, INTENT(IN):: chunk_start, chunk_end
+        INTEGER, VALUE, INTENT(IN):: chunk_start, chunk_end
         COMPLEX(DP), INTENT(IN):: tensors_in(:, chunk_start:)
 
-        INTEGER, INTENT(IN) :: Nr, N_obs_loc(2)
-
+        INTEGER, VALUE,  INTENT(IN) :: Nr
+        INTEGER,  INTENT(IN) ::  N_obs_loc(2)
+#ifndef USE_OPEN_ACC
         COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:Nr, 1: GRID%Ntheta, N_obs_loc(1):N_obs_loc(2), &
             GRID%Nphi_loc(1):GRID%Nphi_loc(2), S2O_E_TT:S2O_E_RR)
 
         COMPLEX(DP), INTENT(INOUT):: G_H_out(1:Nr, 1:GRID%Ntheta, N_obs_loc(1):N_obs_loc(2),&
             GRID%Nphi_loc(1) : GRID%Nphi_loc(2), S2O_H_TT: S2O_H_RP)
+#else
+        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:, 1: , N_obs_loc(1):, &
+            GRID%Nphi_loc(1):, S2O_E_TT:)
 
-
+        COMPLEX(DP), INTENT(INOUT):: G_H_out(1:, 1:, N_obs_loc(1):,&
+            GRID%Nphi_loc(1): , S2O_H_TT: )
+#endif
         INTEGER:: Iphi, Itheta_s, Itheta_r
         INTEGER  :: Ir_s,  Jcmp
         INTEGER:: I, J_kind
-
+       
         DO I=chunk_start, chunk_end
             CALL UNPACK_GRID_COORDS_2(TABLE%L_MAP%coords(:, I),  Iphi, Itheta_s,&
                 Itheta_r,  J_kind)
+
+  !          Iphi=     TABLE%L_MAP%coords(1, I)
+  !          Itheta_s= TABLE%L_MAP%coords(2, I)
+  !          Itheta_r= TABLE%L_MAP%coords(3, I)
 
             DO Jcmp=S2O_E_TT, S2O_E_RR
                 DO Ir_s=1, Nr
@@ -640,7 +651,6 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-
     ENDSUBROUTINE     
 
     SUBROUTINE REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D(GRID, TABLE, mpi, &

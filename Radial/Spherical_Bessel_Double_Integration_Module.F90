@@ -20,7 +20,9 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
     PUBLIC :: DOUBLE_INTEGRATE_RADIAL
 CONTAINS
-
+#ifdef USE_OPEN_ACC
+#undef USE_OPEN_ACC
+#endif
    SUBROUTINE DOUBLE_INTEGRATE_RADIAL(bkg, rad_op, mpi, SERIES) 
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
@@ -229,7 +231,8 @@ CONTAINS
     ENDFUNCTION
 
 
-   SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir1, Ir2, C_MAIN, C_RR, SERIES) 
+   SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir1, Ir2, C_MAIN, C_RR, SERIES)
+      USE OPENACC 
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN):: N(2), Ir1, Ir2
@@ -244,23 +247,28 @@ CONTAINS
         ASSOCIATE (Nterms=>SERIES(IE_LP)%Nterms)
 
 #ifdef USE_OPEN_ACC
-            !$ACC enter data  copyin(Layer)
-            !$ACC enter data  copyin(Layer%Spherical_Layer)
-            !$ACC enter data  copyin(Layer%Spherical_Layer%Rj1)
-            !$ACC enter data  copyin(Layer%Spherical_Layer%Rh1)
-            !$ACC enter data  copyin(Layer%Spherical_Layer%Rj2)
-            !$ACC enter data  copyin(Layer%Spherical_Layer%Rh2)
-            !$ACC enter data  copyin(Layer%Kappa_j)
-            !$ACC enter data  copyin(Layer%Kappa_h)
-            !$ACC enter data  copyin(Layer%a_bkg)
-            !$ACC enter data  copyin(Layer%b_bkg)
-            !$ACC enter data  copyin(Layer%sn)
+            !$ACC ENTER DATA  COPYIN(Layer)
+            !$ACC ENTER DATA  COPYIN(Layer%Spherical_Layer)
+            !$ACC ENTER DATA  COPYIN(Layer%Spherical_Layer%Rj1)
+            !$ACC ENTER DATA  COPYIN(Layer%Spherical_Layer%Rh1)
+            !$ACC ENTER DATA  COPYIN(Layer%Spherical_Layer%Rj2)
+            !$ACC ENTER DATA  COPYIN(Layer%Spherical_Layer%Rh2)
+            !$ACC ENTER DATA  COPYIN(Layer%Kappa_j)
+            !$ACC ENTER DATA  COPYIN(Layer%Kappa_h)
+            !$ACC ENTER DATA  COPYIN(Layer%a_bkg)
+            !$ACC ENTER DATA  COPYIN(Layer%b_bkg)
+            !$ACC ENTER DATA  COPYIN(Layer%sn)
             !$ACC ENTER DATA COPYIN(C_MAIN, C_RR)
 
 #endif
 
 #ifndef NO_SINGULARITY
+            CALL acc_set_num_cores(4) 
             INT_MATCH=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
+            CALL acc_set_num_cores(8) 
+            INT_MATCH_ACC=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
+            CALL DUMP_SERIES(INT_MATCH, INT_MATCH_ACC, "MC")
+            STOP
 #else
             INT_MATCH=C_ZERO
 #endif
@@ -351,6 +359,7 @@ CONTAINS
             !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
             !$OMP DO SCHEDULE(GUIDED)
 #endif 
+            !$ACC PARALLEL LOOP
             DO I=N1,  K1
                RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
                RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
@@ -366,6 +375,7 @@ CONTAINS
             !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
 #endif
+            !$ACC PARALLEL LOOP
             DO I=K2, N2
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    
@@ -381,6 +391,7 @@ CONTAINS
             !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
 #endif
+            !$ACC PARALLEL LOOP
             DO I=N1, N2
                 RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
@@ -435,9 +446,10 @@ CONTAINS
             !$ACC  LOOP INDEPENDENT   PRIVATE(C, I, TMP)
 #endif
 #if defined(USE_OMP) && !defined(USE_OPEN_ACC)
-            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, C)
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, C, TMP)
             !$OMP DO SCHEDULE(GUIDED)
 #endif
+            !$ACC PARALLEL LOOP PRIVATE(C, TMP, I)
             DO I=N1, N2
                 C(:,1:3)=C_MAIN(:,:,I)
                 C(:,4)=C_RR(:,I)
@@ -447,7 +459,6 @@ CONTAINS
                 RES(I,IE_LT) = TMP(IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LR) = TMP(IE_LR)*(C_TWO*I+C_ONE)/PI4
                 RES(I,IE_RR) = TMP(IE_RR)*(C_TWO*I+C_ONE)/PI4
-
 
             ENDDO
 #ifdef USE_OPEN_ACC
