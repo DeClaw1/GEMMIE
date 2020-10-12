@@ -85,6 +85,7 @@ CONTAINS
 
         A2A_OP%USE_ONLY_LATERAL_PART=run_data%cpt%use_only_lat   
 
+
         Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
         Nr=A2A_OP%IE_OP%Domain%Nr
         A2A_OP%IE_OP%TENSOR_TYPE=IE_KERNEL
@@ -153,6 +154,7 @@ CONTAINS
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 !                STOP
             IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A(A2A_OP)
+
 
 #ifdef dump_series
             CALL FINALIZE_GEMMIE()
@@ -263,6 +265,7 @@ CONTAINS
                     CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_2"//"GLR.dat",2)
                     CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_2"//"GP.dat",2)
                     CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_2"//"GRR.dat",2)
+                    CALL DUMP_SCALAR(GR_TABLE,IE_RR2,"Q_2"//"GRR2.dat",1)
                 ENDIF
                 IF (GR_TABLE%TF(1)%Nrr>2) THEN
                     CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_3"//"GT.dat",3)

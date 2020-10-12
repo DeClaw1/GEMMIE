@@ -422,13 +422,8 @@ CONTAINS
 #endif
                 DO KK=0, N_chunk
                     J=chunk_start+KK
-                   ! CALL UNPACK_GRID_COORDS_2(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(:, J),&
-                    !    Iphi, Itheta_s,  Itheta_r, I_kind2)
-                    Iphi=S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(1, J)
-                    Itheta_s=S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(2, J)
-                    Itheta_r=S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(3, J)
-                    !I_kind2=TT(Iphi-1,GRID%thetas(Itheta_s-1:Itheta_s), GRID%thetas_obs(Itheta_r))
-                    !PRINT*, I_kind2, "DD"
+                    CALL UNPACK_GRID_COORDS_2(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords(:, J),&
+                        Iphi, Itheta_s,  Itheta_r, I_kind2)
 
                     tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_SINGLE(&
                         NR, S2O_OP%IE_OP%GR_TABLE%TF, S2O_OP%IE_OP%GR_TABLE%TABLE, &
@@ -436,15 +431,12 @@ CONTAINS
                         S2O_OP%IE_OP%GRID_LAT%thetas(Itheta_s-1:Itheta_s),&
                         S2O_OP%IE_OP%GRID_LAT%thetas_obs(Itheta_r),&
                         Ng, I_kind)
-                    !PRINT*, "V", Iphi, Itheta_s, Itheta_r, I_kind2
-
 
                     CALL LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION(S2O_OP%IE_OP%GRID_LAT,&
                         S2O_OP%IE_OP%GR_TABLE%TABLE,&
                         tensor_elems_loc,  Nr, S2O_OP%Ntheta_obs_loc,&
                         J, J, S2O_OP%G_E, S2O_OP%G_H)
 
-                   ! PRINT*, "W", Iphi, Itheta_s, Itheta_r, I_kind2
                 ENDDO
 #ifdef USE_OPEN_ACC
                 !$ACC END LOOP
@@ -502,6 +494,7 @@ CONTAINS
         CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN DONE", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
+#ifdef USE_OPEN_ACC
     SUBROUTINE INCREASE_CUDA_HEAP()
 #ifdef USE_CUDA
     USE CUDAFOR
@@ -516,19 +509,8 @@ CONTAINS
     err= cudaDeviceSetLimit(cudaLimitStackSize, lim2)
 #endif
     ENDSUBROUTINE
+#endif
 
-
-    FUNCTION TT( Nphi, theta_s, theta_r) RESULT(RES)
-        !$ACC ROUTINE
-        INTEGER,INTENT(IN)::Nphi
-        REAL(DP),INTENT(IN)::theta_s(2)
-        REAL(DP),INTENT(IN)::theta_r
-        INTEGER ::RES
-
-        PRINT*, Nphi, theta_s(1),  theta_r
-        RES=Nphi
-        RETURN
-    ENDFUNCTION
 
     SUBROUTINE SET_Ntheta_loc(S2O_OP, N_theta_chunk)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP

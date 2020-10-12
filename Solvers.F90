@@ -739,9 +739,8 @@ CONTAINS
                 ENDIF
 
                 IF (I_src==1) THEN
-                    !CALL PRINTF_LOG("Start tensor calculations for observations at  depth:",&
-                    PRINT*, "Start tensor calculations for observations at  depth:",&
-                        run_data%recvs%depths(I_obs_r)!)
+                    CALL PRINTF_LOG("Start tensor calculations for observations at  depth:",&
+                      run_data%recvs%depths(I_obs_r))
                 ENDIF
 
                 OP_HASH=GET_OP_HASH(run_data, I_src, A_or_S)
@@ -1337,7 +1336,7 @@ CONTAINS
 
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, fields)
 
-        store_currents=run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D
+        store_currents= .TRUE. ! run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi, fields,&
             Currents, store_currents)
  

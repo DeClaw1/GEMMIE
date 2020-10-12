@@ -315,11 +315,11 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
         INTEGER :: II(2)
         II(1)=domain_shape%Mr1
-        II(1)=domain_shape%Mr2
+        II(2)=domain_shape%Mr2
         CALL SET_OPTIMAL_CONDUCTIVITY(siga, II, domain_shape%GLOBE, mpi, BKG)
     ENDSUBROUTINE
     
-    SUBROUTINE SET_OPTIMAL_CONDUCTIVITY_BY_INDICIES(siga,II, GLOBE,  mpi, BKG)
+    SUBROUTINE SET_OPTIMAL_CONDUCTIVITY_BY_INDICIES(siga, II, GLOBE,  mpi, BKG)
         REAL(DP),INTENT(IN)::siga(:,:,:)
         INTEGER, INTENT(IN) :: II(2)
         LOGICAL, INTENT(IN) :: GLOBE
@@ -327,7 +327,7 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
         REAL(DP) :: sig_max, sig_min
         INTEGER :: I, J
-        DO I=1,SIZE(siga,1)
+        DO I=1, SIZE(siga,1)
             J=II(1)+I-1
             sig_max=MAXVAL(siga(I,:,:))
             IF (.NOT. GLOBE)  sig_max=MAX(sig_max,BKG%sigma(J))

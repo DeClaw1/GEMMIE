@@ -808,7 +808,7 @@ ENDSUBROUTINE
         INTEGER  :: POLE_NS
         COMPLEX(DP) :: DIAG_TMP(GR_TABLE%TF(1)%Nrr, 3)
         COMPLEX(DP) :: TR_TMP(GR_TABLE%TF(IE_LR)%Nrr)
-        COMPLEX(DP) ::A_RR(NR)
+        COMPLEX(DP) ::A_RR((NR*(NR+1)/2))
 
 
         POLE_NS=-1
@@ -992,17 +992,14 @@ ENDSUBROUTINE
         CORR_TYPE=LONG_SPHERICAL_DIST
 #endif
 
-!        PRINT*, "AA"
         CALL INTEGRATE_EJ_AND_HJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, TF, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Ng_s, Ng_s, G_E, G_H)
-        !PRINT*, "BB"
         IF (Nphi==0) THEN
             G_E(:,S2O_E_TP)=C_ZERO
             G_E(:,S2O_E_PT)=C_ZERO
         ENDIF
         N_E=TF(RC_E_LP)%Nrr*(S2O_E_RR-S2O_E_TT+1)
         N_H=TF(RC_H_LP)%Nrr*(S2O_H_RP-S2O_H_TT+1)
- !       PRINT*, "BB"
         RES(1:N_E)=RESHAPE(G_E,[N_E])
         RES(N_E+1:N_E+N_H)=RESHAPE(G_H,[N_H])
     ENDFUNCTION

@@ -703,13 +703,15 @@ CONTAINS
         COMPLEX(DP)::RES(FUNC_1:DER_1) 
 
 
-        ASSOCIATE(sigma=>Layer%Spherical_Layer%c_sigma  )
+        ASSOCIATE(sigma=>Layer%Spherical_Layer%c_sigma, &
+                    iwm=>Layer%Spherical_Layer%iwm  )
 
             IF (DIR .EQV. AT_LAYER_TOP) THEN 
                 RES=GET_INT_RECV_PROXIES_FOR_ABOVE_SRCS(Layer, n, A)
             ELSE
                 RES=GET_INT_RECV_PROXIES_FOR_BELOW_SRCS(Layer, n, A)
             ENDIF
+            RES(FUNC_1)=RES(FUNC_1)*iwm
             RES(FUNC_2:)=RES(FUNC_2:)/sigma
         ENDASSOCIATE
     ENDFUNCTION

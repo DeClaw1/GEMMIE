@@ -65,8 +65,6 @@ MODULE  MPI_UTILITIES_MODULE
     ENDINTERFACE
 
     INTERFACE GATHER_ARRAY
-        MODULE PROCEDURE GATHER_REAL_ARRAY_1D
-        MODULE PROCEDURE GATHER_REAL_ARRAY_2D
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_1D
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_2D
         MODULE PROCEDURE GATHER_INTEGER_ARRAY_2D
@@ -366,9 +364,6 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(INOUT) ::A(1:N, 1:M)
 #ifdef USE_MPI
-        INTEGER(MPI_CTL_KIND) ::  IERROR
-        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
-        INTEGER :: I
         IF (mpi%comm_size==1) RETURN
         CALL GATHER_ARRAY(A, mpi)
 #endif
@@ -641,19 +636,6 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_REAL_ARRAY_2D(A,K,N,N1,N2)
-        INTEGER, INTENT(IN)::N,K, N1, N2
-        REAL(DP),INTENT(INOUT) ::A(K,N)
-#ifdef USE_MPI
-#endif
-    ENDSUBROUTINE
-
-    SUBROUTINE GATHER_REAL_ARRAY_1D(A,N,N1,N2)
-        INTEGER, INTENT(IN)::N, N1, N2
-        REAL(DP),INTENT(INOUT) ::A(N)
-#ifdef USE_MPI
-#endif
-    ENDSUBROUTINE
 
     SUBROUTINE GET_SUM_INT(v, comm)
         INTEGER, INTENT(INOUT) :: v
@@ -869,7 +851,7 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: X
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(MPI_CTL_KIND) ::  IERROR
-        COMPLEX :: X1(1)
+        COMPLEX(DP) :: X1(1)
 #ifdef USE_MPI
         X1=X
         CALL MPI_BCAST(X1, 1, COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
@@ -962,15 +944,13 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER(MPI_CTL_KIND)  :: REQUESTS_SENDER(mpi%comm_size)
         INTEGER(MPI_CTL_KIND)  :: REQUESTS_RECIEVER(mpi%comm_size)
-        INTEGER(MPI_CTL_KIND)  :: TMP(2*mpi%comm_size)
 
-        INTEGER :: I_req_send, I_req_recv, M_req
+        INTEGER :: I_req_send, I_req_recv
         INTEGER :: loc_lengths(0: mpi%comm_size-1)
         INTEGER :: I, tot_len 
         INTEGER :: II(2), II_b(2), II_a
-        INTEGER (MPI_CTL_KIND) :: Isend(2), Irecv(2), Isend2(2)
+        INTEGER (MPI_CTL_KIND) :: Isend(2), Irecv(2)
         INTEGER ::  chunk, loc_shift
-        INTEGER :: send_tag, recv_tag
 
         loc_lengths(mpi%me)=loc_len
 
@@ -1066,8 +1046,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER(MPI_CTL_KIND)  :: REQUESTS_RECIEVER(mpi%comm_size)
-        INTEGER(MPI_CTL_KIND)  :: TMP(2*mpi%comm_size)
-        INTEGER :: I_req_recv, M_req
+        INTEGER :: I_req_recv
         INTEGER :: I, tot_len, loc_len 
         INTEGER :: II(2), II_b(2), II_a
         INTEGER(MPI_CTL_KIND) :: Isend(2), Irecv(2)

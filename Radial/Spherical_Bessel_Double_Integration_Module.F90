@@ -34,8 +34,8 @@ CONTAINS
         COMPLEX(DP)::  C_RR(4, 1: SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers))
         COMPLEX(DP) ::  TMP(IE_LP:IE_RR)
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
-        INTEGER :: N(2), N_1(2,SIZE(rad_op%Layers)), N_2(2,SIZE(rad_op%Layers)) 
-        INTEGER:: I, Ir, Is, Ir1, Ir2, Nterms, K 
+        INTEGER :: N(2) 
+        INTEGER:: I, Ir, Is, Ir1, Ir2, Nterms 
 
         Nterms=SERIES(IE_LP)%Nterms
         N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
@@ -44,49 +44,10 @@ CONTAINS
             SERIES(I)%S=C_ZERO
         ENDDO
 
-        DO Is=1, rad_op%Nr
-            C_MAIN(:, :, :, Is)=C_ZERO
-            C_RR(:, :, Is)=C_ZERO
-            ASSOCIATE(z=>rad_op%Layers(Is)%Spherical_Layer%z2,&
-                    &s=>rad_op%Layers(Is)%Spherical_Layer%s,&
-                    &r=>rad_op%Layers(Is)%Spherical_Layer%r2)
+        CALL PREPARE_QUADRATURE_COEFFS(rad_op, mpi, Nterms, C_MAIN, C_RR)
+        CALL DOUBLE_INTEGRATE_MATCH(bkg, rad_op, mpi, C_MAIN, C_RR, SERIES) 
 
-                K=MAX_HERMIT_N_SINGULARITY(s)
-                K=MIN(K, Nterms)
-                N_1(:, Is)=GET_SUB_ARRAY_INDEXES(K, mpi)
 
-                C_MAIN(:, :, N_1(1,Is): N_1(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_1(:, Is))
-                C_RR(:, N_1(1,Is): N_1(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_1(:, Is))
-                IF (K<Nterms) THEN
-                    N_2(:, Is)=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
-                    C_MAIN(:, :, N_2(1,Is): N_2(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_2(:, Is))
-                    C_RR(:, N_2(1,Is): N_2(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_2(:, Is))
-                ELSE
-                    N_2(:,Is)=-1
-                ENDIF
-            ENDASSOCIATE
-        ENDDO
-
-        CALL GET_ARRAY_SUM(C_MAIN, mpi)
-        CALL GET_ARRAY_SUM(C_RR, mpi)
-
-        DO Is=1, rad_op%Nr
-            Ir1=Is+(Is*(Is-1))/2
-            Ir2=Is+rad_op%Nr*(Is-1)
-
-            CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
-                N_1(:, Is), Ir1, Ir2, C_MAIN(:,:,N_1(1,Is):N_1(2,Is),Is),&
-                C_RR(:,N_1(1,Is):N_1(2,Is),Is), SERIES)
-            CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_1(:, Is))
-
-            IF (N_2(1, Is)>0) THEN
-                CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
-                    N_2(:, Is), Ir1, Ir2, C_MAIN(:,:,N_2(1,Is):N_2(2,Is),Is),&
-                    C_RR(:,N_2(1,Is):N_2(2,Is),Is), SERIES)
-
-                CALL CREATE_SERIES_FOR_IE_RR2(SERIES, Is, N_2(:, Is))
-            ENDIF
-        ENDDO
         IF (rad_op%Nr>1) THEN
             DO I=N(1), N(2)
                 DO Is=1, rad_op%Nr
@@ -140,15 +101,16 @@ CONTAINS
 
                 ENDDO
             ENDDO
+
             DO Is=2, rad_op%Nr
                 Ir=Is-1
                 Ir2=Is+rad_op%Nr*(Ir-1)
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_BOTTOM)
 
-
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
             ENDDO
+
             DO Is=1, rad_op%Nr-1
                 Ir=Is+1
                 Ir1=Is+(Ir*(Ir-1))/2
@@ -158,23 +120,120 @@ CONTAINS
 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LP), N, SERIES(IE_LP)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LT), N, SERIES(IE_LT)%S(N(1):N(2),Ir1)) 
-                
-
-
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_RR), N, SERIES(IE_RR)%S(N(1):N(2),Ir1)) 
-
-
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
 
                 SERIES(IE_LP)%A_CORR(Ir1)=A_CORR(IE_LP)
                 SERIES(IE_LT)%A_CORR(Ir1)=A_CORR(IE_LT)
                 SERIES(IE_RR)%A_CORR(Ir1)=A_CORR(IE_RR)
-
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
+                
             ENDDO
         ENDIF
-        DO I=IE_LP, IE_RR2
+        DO I=IE_LP, IE_RR
             CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
+        ENDDO
+        CALL ALL_SERIES_FOR_IE_RR2(SERIES, N)
+        CALL GET_ARRAY_SUM(SERIES(IE_RR2)%S, mpi)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE ALL_SERIES_FOR_IE_RR2(SERIES, N)
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
+        INTEGER, INTENT(IN) :: N(2)
+        INTEGER :: J
+        DO J=1, SERIES(IE_RR)%Nrr
+            CALL CREATE_SERIES_FOR_IE_RR2(SERIES, J, N)
+        ENDDO 
+    ENDSUBROUTINE
+        
+
+    SUBROUTINE PREPARE_QUADRATURE_COEFFS(rad_op, mpi, Nterms, C_MAIN, C_RR) 
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) :: Nterms
+        COMPLEX(DP), INTENT(OUT)::  C_MAIN(:, :, :, :)
+        COMPLEX(DP), INTENT(OUT)::  C_RR(:, :, :)
+        INTEGER ::  N_1(2,SIZE(rad_op%Layers)), N_2(2,SIZE(rad_op%Layers)) 
+        INTEGER::  Is 
+
+
+        CALL CALC_N_RANGES_FOR_ALL_LAYERS(rad_op, mpi, Nterms, N_1, N_2 ) 
+
+        DO Is=1, rad_op%Nr
+            C_MAIN(:, :, :, Is)=C_ZERO
+            C_RR(:, :, Is)=C_ZERO
+            ASSOCIATE(z=>rad_op%Layers(Is)%Spherical_Layer%z2,&
+                    &s=>rad_op%Layers(Is)%Spherical_Layer%s,&
+                    &r=>rad_op%Layers(Is)%Spherical_Layer%r2)
+
+
+                C_MAIN(:, :, N_1(1,Is): N_1(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_1(:, Is))
+                C_RR(:, N_1(1,Is): N_1(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_1(:, Is))
+                IF (N_2(1, Is)>0) THEN
+                    C_MAIN(:, :, N_2(1,Is): N_2(2,Is), Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N_2(:, Is))
+                    C_RR(:, N_2(1,Is): N_2(2,Is), Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N_2(:, Is))
+                ENDIF
+            ENDASSOCIATE
+        ENDDO
+
+        CALL GET_ARRAY_SUM(C_MAIN, mpi)
+        CALL GET_ARRAY_SUM(C_RR, mpi)
+
+    ENDSUBROUTINE
+
+
+
+    SUBROUTINE DOUBLE_INTEGRATE_MATCH(bkg, rad_op, mpi, C_MAIN, C_RR, SERIES) 
+        TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
+        COMPLEX(DP), INTENT(IN) ::  C_MAIN(:, :,  : , :)
+        COMPLEX(DP), INTENT(IN)::  C_RR(:,:,:)
+        INTEGER ::  N_1(2,SIZE(rad_op%Layers)), N_2(2,SIZE(rad_op%Layers)) 
+        INTEGER::  Is, Ir1, Ir2, Nterms
+
+        Nterms=SERIES(IE_LP)%Nterms
+
+        CALL CALC_N_RANGES_FOR_ALL_LAYERS(rad_op, mpi, Nterms, N_1, N_2 ) 
+
+        DO Is=1, rad_op%Nr
+            Ir1=Is+(Is*(Is-1))/2
+            Ir2=Is+rad_op%Nr*(Is-1)
+
+            CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
+                N_1(:, Is), Ir1, Ir2, C_MAIN(:,:,N_1(1,Is):N_1(2,Is),Is),&
+                C_RR(:,N_1(1,Is):N_1(2,Is),Is), SERIES)
+
+            IF (N_2(1, Is)>0) THEN
+                CALL DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, rad_op%Layers(Is),&
+                    N_2(:, Is), Ir1, Ir2, C_MAIN(:,:,N_2(1,Is):N_2(2,Is),Is),&
+                    C_RR(:,N_2(1,Is):N_2(2,Is),Is), SERIES)
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALC_N_RANGES_FOR_ALL_LAYERS(rad_op, mpi, Nterms, N_1, N_2 ) 
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: Nterms
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(OUT) ::  N_1(2,SIZE(rad_op%Layers)), N_2(2,SIZE(rad_op%Layers)) 
+        INTEGER::  Is, K 
+
+        DO Is=1, rad_op%Nr
+            ASSOCIATE(s=>rad_op%Layers(Is)%Spherical_Layer%s)
+
+                K=MAX_HERMIT_N_SINGULARITY(s)
+                K=MIN(K, Nterms)
+                N_1(:, Is)=GET_SUB_ARRAY_INDEXES(K, mpi)
+                IF (K<Nterms) THEN
+                    N_2(:, Is)=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
+                ELSE
+                    N_2(:,Is)=-1
+                ENDIF
+            ENDASSOCIATE
         ENDDO
     ENDSUBROUTINE
 
@@ -182,7 +241,7 @@ CONTAINS
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
         INTEGER, INTENT(IN) :: J, N_loc(2)
         INTEGER :: I,  K
-        REAL(DP), DIMENSION(SIZE(SERIES(IE_RR)%A_CORR(1)%alpha)) ::  alpha_1, alpha_n1
+        REAL(DP), DIMENSION(SIZE(SERIES(IE_RR)%A_CORR(J)%alpha)) ::  alpha_1, alpha_n1
         COMPLEX(DP) :: a(ASYMP_TYPE_0:ASYMP_TYPE_3)
         ASSOCIATE(GRR=>SERIES(IE_RR), GRR2=>SERIES(IE_RR2))
             alpha_1=R_ONE-GRR%A_CORR(J)%alpha
@@ -232,7 +291,9 @@ CONTAINS
 
 
    SUBROUTINE DOUBLE_INTEGRATE_RADIAL_MATCH(bkg, Layer, N, Ir1, Ir2, C_MAIN, C_RR, SERIES)
-      USE OPENACC 
+#ifdef USE_OPEN_ACC
+      USE OPENACC
+#endif 
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg
         INTEGER, INTENT(IN):: N(2), Ir1, Ir2
@@ -241,7 +302,6 @@ CONTAINS
 
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
         COMPLEX(DP)::INT_MATCH(N(1):N(2), IE_LP : IE_RR)
-        COMPLEX(DP)::INT_MATCH_ACC(N(1):N(2), IE_LP : IE_RR)
         COMPLEX(DP)::INT_SMOOTH(N(1):N(2), IE_LP : IE_RR)
         INTEGER :: I 
         ASSOCIATE (Nterms=>SERIES(IE_LP)%Nterms)
@@ -263,12 +323,7 @@ CONTAINS
 #endif
 
 #ifndef NO_SINGULARITY
-            CALL acc_set_num_cores(4) 
             INT_MATCH=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
-            CALL acc_set_num_cores(8) 
-            INT_MATCH_ACC=INTEGRATE_MATCH_SINGULAR_PART(Layer, N) 
-            CALL DUMP_SERIES(INT_MATCH, INT_MATCH_ACC, "MC")
-            STOP
 #else
             INT_MATCH=C_ZERO
 #endif
@@ -320,7 +375,7 @@ CONTAINS
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N(2)
         COMPLEX(DP) :: RES(N(1):N(2), IE_LP : IE_RR)
-        INTEGER::K, I, K1, K2, nn ,N1, N2
+        INTEGER::K, I, K1, K2, N1, N2
         COMPLEX(DP) :: sigma, iwm
         REAL(DP) :: s
 
@@ -410,11 +465,6 @@ CONTAINS
 #endif
     ENDFUNCTION
 
-    SUBROUTINE TT(I)
-!$ACC ROUTINE
-        INTEGER, INTENT(IN) :: I
-        PRINT*, "SS", I
-    ENDSUBROUTINE
 
 #ifndef USE_OPENMP 
     FUNCTION INTEGRATE_MATCH_SMOOTH_PART( Layer, N,C_MAIN, C_RR) RESULT( RES) 

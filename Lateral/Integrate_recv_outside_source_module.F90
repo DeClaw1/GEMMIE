@@ -110,14 +110,12 @@ CONTAINS
 
         CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_E), G_E)
         CALL ZERIFY_ARRAY_COMPLEX(SIZE(G_H), G_H)
-!        G_E=C_ZERO
-!        G_H=C_ZERO
         Nr=FT(RC_E_LP)%Nrr
 
         DO Itheta_s=1, Ktheta
             CALL GET_EH_FIELDS_FROM_MANY_SRC(USE_CORR, FT, TABLE,  phi_r, theta_r, Phi(:,Itheta_s),&
                 Theta(:,Itheta_s), E, H)
-            return
+            
             SinTheta=SIN(Theta(:, Itheta_s))
 
             IF ( .NOT. USE_CORR) THEN
@@ -984,7 +982,7 @@ CONTAINS
         II=GET_INTERVAL(a,TABLE)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
-        return
+
         IF (USE_CORR) THEN
             F_RL=CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_RL))
         ENDIF

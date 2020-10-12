@@ -101,7 +101,7 @@ CONTAINS
 #ifndef WRAP_VOID_POINTER
         pA=>A2A_OP
 #else
-	pA%C=>A2A_OP
+        pA%C=>A2A_OP
 #endif
         CALL SET_OPERATORS(seq_solver,Apply,MANYDP,informMe, pA)
         CALL SET_DP_INSTANCE(seq_solver,pA)

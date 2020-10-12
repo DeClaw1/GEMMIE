@@ -781,7 +781,7 @@ CONTAINS
         COMPLEX(DP)::RES(Na)
         COMPLEX(DP)::y
         INTEGER :: I
-        y=CMPLX(x,0.0_DP)
+        y=CMPLX(x, 0.0_DP, DP)
         DO I=1, Na
             RES(I) = y*(y*(A(3, I)*y+A( 2, I))+A(1, I))+A(0, I)
         ENDDO

@@ -634,10 +634,6 @@ CONTAINS
             CALL UNPACK_GRID_COORDS_2(TABLE%L_MAP%coords(:, I),  Iphi, Itheta_s,&
                 Itheta_r,  J_kind)
 
-  !          Iphi=     TABLE%L_MAP%coords(1, I)
-  !          Itheta_s= TABLE%L_MAP%coords(2, I)
-  !          Itheta_r= TABLE%L_MAP%coords(3, I)
-
             DO Jcmp=S2O_E_TT, S2O_E_RR
                 DO Ir_s=1, Nr
                     G_E_out(Ir_s, Itheta_s, Itheta_r, Iphi, Jcmp )=&

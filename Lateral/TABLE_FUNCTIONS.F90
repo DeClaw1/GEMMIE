@@ -104,7 +104,7 @@ MODULE  TABLE_FUNCTIONS
 !#define use_pow1
 #endif
 
-!#define use_pow2
+!#define use_pow1
 !#define check_dist
 
 CONTAINS
@@ -194,7 +194,8 @@ CONTAINS
     SUBROUTINE FIX_TINY_VALUES_AT_SERIES(SERIES, T)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
         REAL(DP), INTENT(IN) :: T
-        INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha
+#ifdef trap_errorneous
+        INTEGER:: Jfunc
         ASSOCIATE(N=>SERIES(1)%Nterms,&
                 Ns=>SIZE(SERIES)&
                 &)
@@ -202,6 +203,7 @@ CONTAINS
                 CALL ZEROISE_IF_SMALL(T, SERIES(Jfunc)%S)
             ENDDO
         ENDASSOCIATE
+#endif
     ENDSUBROUTINE
 
 
@@ -318,7 +320,7 @@ CONTAINS
            CALL SMOOTH_SCALARS(GR_TABLE)
 
 
-           CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
+           CALL FINALIZE_TABLE_FUNCS2(GR_TABLE)
     ENDSUBROUTINE
 
     SUBROUTINE SMOOTH_SCALARS(GR_TABLE)
@@ -453,28 +455,64 @@ CONTAINS
             ENDDO
             !$OMP ENDDO
             !$OMP ENDPARALLEL
-#ifdef fix_by_leg_eq
-            IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN
-                DO I=0, Ny-1
-                    DO Ir=1, TF(IE_RR2)%Nrr
-
-                        GR_TABLE%TF(IE_RR2)%F_func_der(J-1, Ir, I, DERIV_1)=C_ZERO
-                        DO J=1, MAX_ORDER_F0
-                            GR_TABLE%TF(IE_RR2)%F_func_der(J-1, Ir, I, DERIV_1)=&
-                                -GR_TABLE%TF(IE_RR2)%F_func_der(J, Ir, I, FUNC)*J
-                        ENDDO
-                        GR_TABLE%TF(IE_RR2)%F_func_der(:, Ir, I, DERIV_2)=C_ZERO
-                        DO J=1, MAX_ORDER_F0
-                            GR_TABLE%TF(IE_RR2)%F_func_der(J-1, Ir, I, DERIV_2)=&
-                                -GR_TABLE%TF(IE_RR2)%F_func_der(J, Ir, I, DERIV_1)*J
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ENDIF
-#endif
         END ASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE FINALIZE_TABLE_FUNCS2(GR_TABLE)
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER::I, J, Jfunc, Ir
+        ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
+                Ny=>GR_TABLE%TABLE%Ny,&
+                N_int0=>GR_TABLE%TABLE%N_int0,&
+                Ns=>SIZE(GR_TABLE%TF),&
+                TF=>GR_TABLE%TF,&
+                alpha=>GR_TABLE%TABLE%alpha&
+                &)
+
+            DO Jfunc=1, Ns 
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der_leg(0:MAX_ORDER_F0,&
+                    GR_TABLE%TF(Jfunc)%Nrr, 0:Ny-1, FUNC:DERIV_2))
+
+                GR_TABLE%TF(Jfunc)%F_func_der_leg=GR_TABLE%TF(Jfunc)%F_func_der
+
+                DO I=0, Ny-1
+                    DO Ir=1, TF(Jfunc)%Nrr
+                        GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, FUNC)=POL_LEG3_TO_POL_MONOM2(&
+                            &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, FUNC),Y0(I), Y0(I+1) )
+                    ENDDO
+                ENDDO
+
+                IF (GR_TABLE%TENSOR_TYPE/=IE_KERNEL .OR. Jfunc/=IE_LR) THEN
+                    DO I=0, Ny-1
+                        DO Ir=1, TF(Jfunc)%Nrr
+                            GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1)=POL_LEG3_TO_POL_MONOM2(&
+                                &GR_TABLE%TF(Jfunc)%F_func_der(:,Ir, I, DERIV_1),Y0(I), Y0(I+1) )
+                        ENDDO
+                    ENDDO
+                ELSE
+                    DO I=0, Ny-1
+                        DO Ir=1, TF(Jfunc)%Nrr
+                            GR_TABLE%TF(Jfunc)%F_func_der(:, Ir, I, DERIV_1)=C_ZERO
+                            DO J=1, MAX_ORDER_F0
+                                GR_TABLE%TF(Jfunc)%F_func_der(J-1, Ir, I, DERIV_1)=&
+                                    -GR_TABLE%TF(Jfunc)%F_func_der(J, Ir, I, FUNC)*J
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDIF
+                DO I=0, Ny-1
+                    DO Ir=1, TF(Jfunc)%Nrr
+
+                        GR_TABLE%TF(Jfunc)%F_func_der(:, Ir, I, DERIV_2)=C_ZERO
+                        DO J=1, MAX_ORDER_F0
+                            GR_TABLE%TF(Jfunc)%F_func_der(J-1, Ir, I, DERIV_2)=&
+                                -GR_TABLE%TF(Jfunc)%F_func_der(J, Ir, I, DERIV_1)*J
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        END ASSOCIATE
+    ENDSUBROUTINE
 
    PURE SUBROUTINE PREPARE_ALL_ASYMP_PARTS_PACKED(Nr, Nalpha, P, Y,  SERIES, B_CORR)
         INTEGER, INTENT(IN) :: Nr, Nalpha 
