@@ -92,11 +92,11 @@ CONTAINS
                 CALL APPLY_PACKED_CMP(A2A_OP,   E_THETA, E_THETA, Iphi,  &
                     currents_fft_1,  currents_fft_2)
 
-            !    CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_PHI, E_THETA, Iphi,  &
-            !        currents_fft_1,  currents_fft_2)
-                ! =================================  E_PHI ========= 
-            !    CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_THETA, E_PHI, Iphi,  &
-            !        currents_fft_1,  currents_fft_2)
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_PHI, E_THETA, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
+               ! =================================  E_PHI ========= 
+                CALL APPLY_NOT_PACKED_CMP(A2A_OP, E_THETA, E_PHI, Iphi,  &
+                    currents_fft_1,  currents_fft_2)
 
                 CALL APPLY_PACKED_CMP(A2A_OP,       E_PHI, E_PHI, Iphi,  &
                     currents_fft_1,  currents_fft_2)

@@ -229,7 +229,6 @@ CONTAINS
         K_not_smooth=-1
 
         CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
-
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
                 Ny=>GR_TABLE%TABLE%Ny,&
                 N_int0=>GR_TABLE%TABLE%N_int0,&
@@ -259,9 +258,9 @@ CONTAINS
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
                     GR_TABLE%TF(Jfunc)%ASYMP_TYPE(Ir)=SERIES(Jfunc)%A_CORR(Ir)%ASYMP_TYPE
-
                 ENDDO
             ENDDO
+
             B_CORR=C_ZERO
             
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Ip, II, C_Y0, Sy, B_CORR)
@@ -295,8 +294,7 @@ CONTAINS
                                 ENDDO HARMONICS
                             ENDDO ORDERS
                         ENDDO POWS
-
-
+                    
                         GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC)=&
                             Sy(0 : MAX_ORDER_Y0, 0)
                         GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1)=&

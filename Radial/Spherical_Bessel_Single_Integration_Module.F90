@@ -398,9 +398,6 @@ CONTAINS
         TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
         INTEGER :: I, N(2),K
-        DO I=RC_E_LP, RC_H_RL
-            SERIES(I)%S=C_ZERO
-        ENDDO
 
         K=MAX_HERMIT_N_SMOOTH(rad_op%Layers(I_rad_op)%Spherical_Layer%s)
         K=MIN(K, SERIES(RC_E_LP)%Nterms)
@@ -413,9 +410,6 @@ CONTAINS
             CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
         ENDIF
 
-        DO I=RC_E_LP, RC_H_RL
-            CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
-        ENDDO
 
     ENDSUBROUTINE
 

@@ -122,6 +122,8 @@ CONTAINS
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LT), N, SERIES(IE_LT)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_RR), N, SERIES(IE_RR)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
+                
+                A_CORR(IE_LP)%A=A_CORR(IE_LP)%TERMS(0, ASYMP_TYPE_1)
 
                 SERIES(IE_LP)%A_CORR(Ir1)=A_CORR(IE_LP)
                 SERIES(IE_LT)%A_CORR(Ir1)=A_CORR(IE_LT)
@@ -143,7 +145,9 @@ CONTAINS
         INTEGER, INTENT(IN) :: N(2)
         INTEGER :: J
         DO J=1, SERIES(IE_RR)%Nrr
-            CALL CREATE_SERIES_FOR_IE_RR2(SERIES, J, N)
+            IF (ALLOCATED(SERIES(IE_RR)%A_CORR(J)%alpha)) THEN
+                CALL CREATE_SERIES_FOR_IE_RR2(SERIES, J, N)
+            ENDIF
         ENDDO 
     ENDSUBROUTINE
         

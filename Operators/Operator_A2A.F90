@@ -718,14 +718,14 @@ CONTAINS
         INTEGER :: J1, J2, J
         REAL(DP) :: v_mult
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
-                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
+                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq, Nr=>A2A_OP%IE_OP%Domain%Nr)
             DO Iphi=Nphi_op(1), Nphi_op(2)
                 DO It1=1, IE_OP%GRID_LAT%Ntheta
                     DO It2=1, It1
                         DO Ir1=1, IE_OP%Domain%Nr
                             DO Ir2=1, IE_OP%Domain%Nr
-                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                                J1=Ir1+Nr*(It1-1)
+                                J2=Ir2+Nr*(It2-1)
 
                                 v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
 
@@ -747,14 +747,14 @@ CONTAINS
         INTEGER :: J1, J2, J
         REAL(DP) :: v_mult
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
-                G_lin=>A2A_OP%G_lin)
+                G_lin=>A2A_OP%G_lin, Nr=>A2A_OP%IE_OP%Domain%Nr)
             DO Iphi=Nphi_op(1), Nphi_op(2)
                 DO It1=1, IE_OP%GRID_LAT%Ntheta
                     DO It2=1,  IE_OP%GRID_LAT%Ntheta
-                        DO Ir1=1, IE_OP%Domain%Nr
-                            DO Ir2=1, IE_OP%Domain%Nr
-                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                        DO Ir1=1, Nr
+                            DO Ir2=1, Nr
+                                J1=Ir1+Nr*(It1-1)
+                                J2=Ir2+Nr*(It2-1)
 
                                 v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
                                 J=MIN(J1,J2)+((MAX(J1,J2)*(MAX(J1,J2)-1)))/2
@@ -776,14 +776,14 @@ CONTAINS
         INTEGER :: J1, J2
         REAL(DP) :: v_mult
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
-                G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq)
+                 G_sq=>A2A_OP%G_sq, Nr=>A2A_OP%IE_OP%Domain%Nr)
             DO Iphi=Nphi_op(1), Nphi_op(2)
                 DO It1=1, IE_OP%GRID_LAT%Ntheta
                     DO It2=1, IE_OP%GRID_LAT%Ntheta
                         DO Ir1=1, IE_OP%Domain%Nr
                             DO Ir2=1, IE_OP%Domain%Nr
-                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                                J1=Ir1+Nr*(It1-1)
+                                J2=Ir2+Nr*(It2-1)
                                 v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
                                 G_sq(J1, J2, Iphi, I_cmp)=G_in(Ir2, Ir1, It1, It2, Iphi)*v_mult
                             ENDDO
@@ -801,16 +801,16 @@ CONTAINS
         INTEGER :: J1, J2
         REAL(DP) :: v_mult
         ASSOCIATE(Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, IE_OP=>A2A_OP%IE_OP,&
-                 G_sq=>A2A_OP%G_sq)
+                G_sq=>A2A_OP%G_sq, Nr=>A2A_OP%IE_OP%Domain%Nr)
             DO Iphi=Nphi_op(1), Nphi_op(2)
                 DO It1=1, IE_OP%GRID_LAT%Ntheta
                     DO It2=1, IE_OP%GRID_LAT%Ntheta
-                        DO Ir1=1, IE_OP%Domain%Nr
-                            DO Ir2=1, IE_OP%Domain%Nr
-                                J1=It1+(Ir1-1)*IE_OP%GRID_LAT%Ntheta
-                                J2=It2+(Ir2-1)*IE_OP%GRID_LAT%Ntheta
+                        DO Ir1=1, Nr
+                            DO Ir2=1, Nr
+                                J1=Ir1+Nr*(It1-1)
+                                J2=Ir2+Nr*(It2-1)
                                 v_mult=TENSOR_NORMALIZER(A2A_OP,Ir1, Ir2, It1, It2)
-                               G_out(Ir2, Ir1, It1, It2, Iphi)= G_sq(J1, J2, Iphi, I_cmp)/v_mult
+                                G_out(Ir2, Ir1, It1, It2, Iphi)= G_sq(J1, J2, Iphi, I_cmp)/v_mult
                             ENDDO
                         ENDDO
                     ENDDO

@@ -113,6 +113,8 @@ CONTAINS
         ENDIF
 
         S2O_OP%Nr_src=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
+
+
         N_src=S2O_OP%Nr_src*S2O_OP%IE_OP%Domain%Ntheta
         S2O_OP%IE_OP%TENSOR_TYPE=RC_EH_KERNEL
         S2O_OP%IE_OP%TN_rr=17*S2O_OP%Nr_src
@@ -155,7 +157,7 @@ CONTAINS
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
         INTEGER:: Ir_s 
-        INTEGER:: L, J_bkg, J_rs, N_src
+        INTEGER:: L, J_bkg, J_rs, N_src, I
 
         CALL ALLOCATE_SERIES_S2O(S2O_OP)
 
@@ -187,6 +189,11 @@ CONTAINS
                     J_rs=J_rs+1
                 ENDIF
             ENDDO
+
+            DO I=RC_E_LP, RC_H_RL
+                CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
+            ENDDO
+
             CALL LOGGER("SERIES WERE OBTAINED")
             IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_S2O(S2O_OP)
 
@@ -327,7 +334,6 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: REQUESTS_SENDER(S2O_OP%IE_OP%mpi%comm_size)
         INTEGER :: N_req
         INTEGER :: G_E_BNDS(5, 2), G_H_BNDS(5, 2), N_chunk
-        REAL(DP) :: theta_s
 
         IF ( .NOT. ALLOCATED(S2O_OP%IE_OP%GR_TABLE%TF)) &
            CALL CALCULATE_SCALARS_S2O(run_data, I_source, S2O_OP) 

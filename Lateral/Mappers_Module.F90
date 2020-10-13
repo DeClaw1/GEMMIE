@@ -479,23 +479,27 @@ CONTAINS
             CALL UNPACK_GRID_COORDS_2(TABLE%L_MAP%coords(:, I_chunk), Iphi, Itheta_s,&
                 Itheta_r, J_kind)
 
-            DO Ir_s = 1, Nr
-                DO Ir_r = 1, Ir_s
+            DO Ir_r = 1, Nr
+                DO Ir_s = 1, Ir_r
 
-                    L = Ir_r+(Ir_s*(Ir_s-1))/2
-
-                    J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
-                    J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
-
-                    Jlin = J_r+(J_s*(J_s-1))/2
-
-                    G1_out(Jlin, Iphi, P_A2A_TT)=tensors_in(L+pack_shifts(A2A_TT), I_chunk)
-                    G1_out(Jlin, Iphi, P_A2A_PP)=tensors_in(L+pack_shifts(A2A_PP), I_chunk)
-                    G1_out(Jlin, Iphi, P_A2A_RR)=tensors_in(L+pack_shifts(A2A_RR), I_chunk)
+                    L = Ir_s+(Ir_r*(Ir_r-1))/2
 
 
-                    J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
-                    J_r = Itheta_r+GRID%Ntheta*(Ir_s-1)
+                    J_s = Ir_r+Nr*(Itheta_s-1)
+                    J_r = Ir_s+Nr*(Itheta_r-1)
+
+                    IF (J_r <= J_s) THEN
+
+                        Jlin = J_r+(J_s*(J_s-1))/2
+
+                        G1_out(Jlin, Iphi, P_A2A_TT)=tensors_in(L+pack_shifts(A2A_TT), I_chunk)
+                        G1_out(Jlin, Iphi, P_A2A_PP)=tensors_in(L+pack_shifts(A2A_PP), I_chunk)
+                        G1_out(Jlin, Iphi, P_A2A_RR)=tensors_in(L+pack_shifts(A2A_RR), I_chunk)
+                    ENDIF
+
+
+                    J_s = Ir_s+Nr*(Itheta_s-1)
+                    J_r = Ir_r+Nr*(Itheta_r-1)
 
                     IF (J_r <= J_s) THEN
                         Jlin = J_r+(J_s*(J_s-1))/2
@@ -506,8 +510,9 @@ CONTAINS
                     ENDIF
 
 
-                    J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
-                    J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
+
+                    J_s = Ir_r+Nr*(Itheta_r-1)
+                    J_r = Ir_s+Nr*(Itheta_s-1)
 
                     IF (J_r <= J_s) THEN
                         Jlin = J_r+(J_s*(J_s-1))/2
@@ -517,45 +522,53 @@ CONTAINS
                         G1_out(Jlin, Iphi, P_A2A_RR)=tensors_in(L+pack_shifts(A2A_RR), I_chunk)
                     ENDIF
 
-
                 ENDDO
 
-                DO Ir_r = 1, Ir_s
+                DO Ir_s = 1, Ir_r
 
-                    L = Ir_r+(Ir_s*(Ir_s-1))/2
+                    L = Ir_s+(Ir_r*(Ir_r-1))/2
 
-                    J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
-                    J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
+
+                    J_s = Ir_s+Nr*(Itheta_s-1)
+                    J_r = Ir_r+Nr*(Itheta_r-1)
 
                     G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_in(L+pack_shifts(A2A_TP), I_chunk)
 
-                    J_s = Itheta_s+GRID%Ntheta*(Ir_r-1)
-                    J_r = Itheta_r+GRID%Ntheta*(Ir_s-1)
+
+                    J_s = Ir_r+Nr*(Itheta_s-1)
+                    J_r = Ir_s+Nr*(Itheta_r-1)
 
                     G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_in(L+pack_shifts(A2A_TP), I_chunk)
 
-                    J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
-                    J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
+
+                    J_s = Ir_s+Nr*(Itheta_r-1)
+                    J_r = Ir_r+Nr*(Itheta_s-1)
 
                     G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_in(L+pack_shifts(A2A_TP_T), I_chunk)
 
-                    J_s = Itheta_r+GRID%Ntheta*(Ir_r-1)
-                    J_r = Itheta_s+GRID%Ntheta*(Ir_s-1)
+
+                    J_s = Ir_r+Nr*(Itheta_r-1)
+                    J_r = Ir_s+Nr*(Itheta_s-1)
 
                     G2_out(J_s, J_r, Iphi, P_A2A_TP)=tensors_in(L+pack_shifts(A2A_TP_T), I_chunk)
 
                 ENDDO
 
-                DO Ir_r = 1, Nr
+                DO Ir_s = 1, Nr
 
-                    J_s = Itheta_s+GRID%Ntheta*(Ir_s-1)
-                    J_r = Itheta_r+GRID%Ntheta*(Ir_r-1)
+                    L = Ir_s+Nr*(Ir_r-1)
 
-                    L = Ir_r+Nr*(Ir_s-1)
+                    J_s = Ir_s+Nr*(Itheta_s-1)
+                    J_r = Ir_r+Nr*(Itheta_r-1)
+
+
                     G2_out(J_s, J_r, Iphi, P_A2A_TR)=tensors_in(L+pack_shifts(A2A_TR), I_chunk)
                     G2_out(J_s, J_r, Iphi, P_A2A_PR)=tensors_in(L+pack_shifts(A2A_PR), I_chunk)
-                    J_s = Itheta_r+GRID%Ntheta*(Ir_s-1)
-                    J_r = Itheta_s+GRID%Ntheta*(Ir_r-1)
+
+
+                    J_s = Ir_s+Nr*(Itheta_r-1)
+                    J_r = Ir_r+Nr*(Itheta_s-1)
+
                     G2_out(J_s, J_r, Iphi, P_A2A_TR)=tensors_in(L+pack_shifts(A2A_TR_T), I_chunk)
                     G2_out(J_s, J_r, Iphi, P_A2A_PR)=tensors_in(L+pack_shifts(A2A_PR_T), I_chunk)
 
