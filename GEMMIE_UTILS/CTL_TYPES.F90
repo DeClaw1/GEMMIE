@@ -75,7 +75,7 @@ MODULE  CTL_TYPES_MODULE
 
     TYPE :: DISTRIBUTED_CURRENTS
         TYPE (DOMAIN_SHAPE_TYPE) :: Source_Domain
-        CHARACTER(len=:), ALLOCATABLE :: path
+        CHARACTER(len=:), ALLOCATABLE :: fname
         COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
         ! J_ext may contains electrical currents or electrical field depends on source type
     ENDTYPE
@@ -83,7 +83,7 @@ MODULE  CTL_TYPES_MODULE
     TYPE SOURCE_DATA_TYPE
         REAL(DP) :: freq=-R_ONE
         INTEGER :: src_type=-1
-        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=:), ALLOCATABLE :: Source_Data
         COMPLEX(DP), ALLOCATABLE :: shs_coeffs(:,:)
         TYPE (DISTRIBUTED_CURRENTS), ALLOCATABLE :: Currents_Data
 

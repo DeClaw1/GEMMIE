@@ -54,8 +54,8 @@
 
 	"Sources":[
 		{ "Period":86400,
-			"Type" : "SHS",
-			"File" : "shs_01.dat",
+			"Source Type" : "SHS",
+			"Source Data" : "shs_1_0.shs",
 			"Output suffix": "NS_24_h"
 		}
 	],

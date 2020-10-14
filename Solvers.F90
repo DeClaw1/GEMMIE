@@ -368,7 +368,7 @@ CONTAINS
                 CALL STORE_E_BKG(run_data, I, E_bkg, mpi, fields)
 
             CASE (RHS_SOURCE)
-                CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, E_bkg, IERROR, ERR_MSG)
+                CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, E_bkg, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
                     CALL LOGGER_ERROR("During loading RHS")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
@@ -381,7 +381,7 @@ CONTAINS
                 IF (.NOT. ALLOCATED(J_ext)) THEN
                     ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                         &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source,&
+                    CALL LOAD_SRC_INSIDE_ANOMALY(Source,&
                         mpi, J_ext, IERROR, ERR_MSG)
                     IF (IERROR/=0) THEN
                         CALL LOGGER_ERROR("During loading currents")
@@ -1040,8 +1040,7 @@ CONTAINS
             E_R, run_data%Anomaly%Nphi_loc(2)]
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_ext, J_BNDS)
 
-        CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR,&
-            run_data%Sources(I), mpi, J_ext, IERROR, ERR_MSG)
+        CALL LOAD_SRC_INSIDE_ANOMALY(run_data%Sources(I), mpi, J_ext, IERROR, ERR_MSG)
         IF (IERROR/=0) THEN
             CALL LOGGER_ERROR("During loading currents inside anomaly")
             CALL LOGGER_ERROR(TRIM(ERR_MSG))
@@ -1293,7 +1292,7 @@ CONTAINS
                 IF (.NOT. ALLOCATED(J_ext)) THEN
                     ALLOCATE (J_ext(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                         &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
                     IF (IERROR/=0) THEN
                         CALL LOGGER_ERROR("During loading currents")
                         CALL LOGGER_ERROR(TRIM(ERR_MSG))

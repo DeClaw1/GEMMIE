@@ -7,8 +7,9 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "RETEST_Nr4", 
+	"Output directory": "RETEST_Nr4_2", 
 	"Input  directory": "", 
+
 	"Reuse tensors": true,
 
 	"Computational Parameters":
@@ -54,9 +55,27 @@
 	},
 
 	"Sources":[
-		{ "Period": 10000, "Type": "Distributed currents", "File": "MT_tippers_pol_1.json",	"Output suffix": "MT_10000_s_pol_1"},
-		{ "Period": 10000, "Type": "Distributed currents", "File": "MT_tippers_pol_2.json",	"Output suffix": "MT_10000_s_pol_2"},
-		{ "Period": 10000, "Type": "Distributed currents", "File": "MT_tippers_pol_3.json",	"Output suffix": "MT_10000_s_pol_3"}
+		{ 
+			"Period": 10000,
+		   	"Source Type": "Distributed currents",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Source Data": "MT_J_theta_pol_1.bin" ,
+			"Output suffix": "MT_10000_s_pol_1"
+		},
+		{ 
+			"Period": 10000,
+		   	"Source Type": "Distributed currents",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Source Data": "MT_J_theta_pol_2.bin" ,
+			"Output suffix": "MT_10000_s_pol_2"
+		},
+		{ 
+			"Period": 10000,
+		   	"Source Type": "Distributed currents",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Source Data": "MT_J_theta_pol_3.bin" ,
+			"Output suffix": "MT_10000_s_pol_3"
+		}
 
 	],
 

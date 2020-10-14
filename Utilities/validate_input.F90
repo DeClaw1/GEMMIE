@@ -89,9 +89,9 @@ PROGRAM VALIDATE_GEMMIE_INPUT
                 SELECT CASE (src_type)
                 CASE(SHS_SOURCE)
                 CASE (RHS_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
                 CASE(INSIDE_ANOMALY_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY(run_data%solver%INPUT_DIR, Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
                 CASE (OUTSIDE_ANOMALY_SOURCE)
                     CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
                 CASE DEFAULT

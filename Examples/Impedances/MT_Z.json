@@ -56,9 +56,9 @@
 	},
 
 	"Sources":[
-		{ "Period": 10000, "Type": "SHS", "File": "shs_10.dat",	"Output suffix": "MT_10000_s_shs_10", "Dump series": true},
-		{ "Period": 10000, "Type": "SHS", "File": "shs_11_1.dat",	"Output suffix": "MT_10000_s_shs_11_1"},
-		{ "Period": 10000, "Type": "SHS", "File": "shs_11_2.dat",	"Output suffix": "MT_10000_s_shs_11_2"}
+		{ "Period": 10000, "Source Type": "SHS", "Source Data": "shs_1_0.shs",	"Output suffix": "MT_10000_s_shs_10"},
+		{ "Period": 10000, "Source Type": "SHS", "Source Data": "shs_1_1_1.shs",	"Output suffix": "MT_10000_s_shs_11_1"},
+		{ "Period": 10000, "Source Type": "SHS", "Source Data": "shs_1_1_2.shs",	"Output suffix": "MT_10000_s_shs_11_2"}
 
 	],
 

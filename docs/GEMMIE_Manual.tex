@@ -138,7 +138,6 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 	      ``Nphi'': 360, \par
 	      ``Ntheta'': 180,\par
 	      ``thetas'':[1], \par
-	      ``Nr'': 1,\par
 	      ``rdepths'': [\par
 	      0,  1000\par
 	      ],\par
@@ -147,10 +146,10 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 	      \begin{itemize}
 		      \item ``Radius of Anomaly'' ~---~specify the external radius of anomaly. By default is the same as ``Model Radius''. Used as origin for ``rdepths''
 		      \item ``Globe'' ~---~ \textit{true} or \textit{false}. False means that anomaly is only part of sphere
-		      \item ``Nphi'', ``Nr'', ``Ntheta'' ~---~ specify the number of cells in anomaly in the corresponding directions
+		      \item ``Nphi'', ``Ntheta'' ~---~ specify the number of cells in anomaly in the corresponding directions
 		      \item ``dphi'' ~---~specify cell size in $\varphi$ direction
 		      \item ``thetas''~---~specify cells \textit{boundaries} in $\vartheta$ direction. If ``Globe'' is true and length of ``thetas'' is one than GEMMIE use uniform grid with step $\frac{\pi}{Ntheta}$ along $\vartheta$. Otherwise length of ``thetas'' must be $Ntheta+1$.
-		      \item ``rdepths'' specify the array containing depths of cells boundaries. The origin is at the ``Radius of Anomaly''. Length of ``rdepths'' is $Nr+1$.
+		      \item ``rdepths'' specify the array containing depths of cells boundaries. The origin is at the ``Radius of Anomaly''.
 		      \item ``Conductivity'': Specifies the name of the binary file  containing the anomalous conductivity
 	      \end{itemize}
 
@@ -189,22 +188,24 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 
 ``Sources'': [ \par
 \{ ``Period'': 10000, \par
-``Type'': ``Distributed currents'', \par
-``File'': ``MT\_tippers\_pol\_1.json'', \par
+``Source Type'': ``Distributed currents'', \par
+``Source Data'': ``MT\_tippers\_pol\_1.bin'', \par
+``Source Domain'': ``Tippers\_J\_Domain.json'', \par
 ``Output suffix'': ``MT\_10000\_s\_pol\_1''
 \}, \par
 \dots \par
 ]\par
 
-``Sources'' specify the array of the structtures, describing the sources. For each source one should set
+``Sources'' specify the array of the structures, describing the sources. For each source one should set
 \begin{itemize}
 	\item ``Period'' in seconds or ``Frequency'' in hz. Zero frequency is allowed.
-	\item ``Type'' specify source type. The following type are supported now:
+	\item ``Source Type'' specify source type. The following type are supported now:
 	      \begin{itemize}
-		      \item ``SHS''  ~---~Spherical Harmonics System, see section below about format of the ``File''
-		      \item ``RHS'' ~---~ Explicit RHS of the integral equation. ``File'' means the path to the binary file containing this RHS
-		      \item ``Distributed currents''~---~Volumetric distributed currents flows \textit{outside} of anomaly. See corresponding section below about ``File'' meaning
-		      \item ``Currents in anomaly''~---~Volumetric distributed currents flows \textit{inside} the anomaly. ``File'' means the path to the binary file containing these currents
+		      \item ``SHS''  ~---~Spherical Harmonics System, see section below about format of the ``Source Data'' file in that case
+		      \item ``RHS'' ~---~ Explicit RHS of the integral equation. ``Source Data'' means the path to the binary file containing this RHS
+		      \item ``Distributed currents''~---~Volumetric distributed currents flows \textit{outside} of anomaly. The  ``Source Domain'' key is used only for this type of source (see below). ``Source Data'' means the path to the binary file containing these currents.
+
+		      \item ``Currents in anomaly''~---~Volumetric distributed currents flows \textit{inside} the anomaly. ``Source Data'' means the path to the binary file containing these currents
 	      \end{itemize}
 	\item ``Output suffix'' specify the suffix of the output files corresponding to this source
 	\item ``IE solution'' ~---~ if present specify the path to the binary file containing the solution of IE. Will be used as initial guess if ``Solve equation'' is set to \textit{true} or as IE solution for the continuation fields to the recievers otherwise. May be absent.
@@ -214,10 +215,10 @@ All distances are set in meters, periods in seconds, frequencies in hz.
 \end{itemize}
 
 \subsubsection{Source files for SHS}
-In case of the SHS source the ``File'' means path to the plain text file with the following format: first line is a header and can be anything. Then there are 4 columns. First column specify $n$, second $m$, third means real part of $\varepsilon_n^m$, and fourth means imaginary part of $\varepsilon_n^m$. Note the values of $\varepsilon_n^m$ are assumed being in nT. See Examples/WE\_hemosphere/shs\_01.dat
+In case of the SHS source the ``Source Data'' means path to the plain text file with the following format: first line is a header and can be anything. Then there are 4 columns. First column specify $n$, second $m$, third means real part of $\varepsilon_n^m$, and fourth means imaginary part of $\varepsilon_n^m$. Note the values of $\varepsilon_n^m$ are assumed being in nT. See Examples/WE\_hemosphere/shs\_01.dat
 
 \subsubsection{Source files for distributed currents outside of anomaly}
-In case of distributed currents ``File'' should be json-like file, describing the source domain (see Examples/Tippers/MT\_tippers\_pol\_1.json):
+In case of distributed currents ``Source Domain'' should be json-like file, describing the source domain (see Examples/Tippers/Tippers\_J\_Domain.json):
 
 \{ \par
 
@@ -226,17 +227,17 @@ In case of distributed currents ``File'' should be json-like file, describing th
 ``Globe'': true,   \par
 ``Nphi''      : 360,\par
 ``Ntheta''    : 180,\par
-``Nr''        : 1,\par
 ``dphi''      : 1,\par
 ``Thetas''    : [1],\par
-``rdepths'': [0,    1],\par
-``Data'': ``MT\_J\_theta\_pol\_1.bin'' \par
-\}\par
+``rdepths'': [0,    1]\par
 \} \par
 
-The meaning of the keys is practically the same as for ``Anomaly''. The main difference is that ``Data'' should contains the path to binary file with currents.
+The meaning of the keys is practically the same as for ``Anomaly''. The main difference is that there are no section for conductivity.
+
+
+
 \section{GEMMIE binary format}
-GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes contains number of array dimenstions ($N$). If $N$ is positive that means complex-valued array, negative ~---~ real valued one. Next $N$ 32-bit integers contains the size of array along these dimenstions. The array in a Fortran convention is placed next. See Utilities/read\_GEMMIE\_bin\_array.m and write\_GEMMIE\_bin\_array.m as examples for matlab code to read/write arrays in this format. Thus
+GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes (32-bit signed integer) contains number of array dimenstions ($N$). If $N$ is positive that means complex-valued array, negative ~---~ real valued one. Next $N$ 32-bit integers contains the size of array along these dimenstions. The array in a Fortran convention is placed next. See Utilities/read\_GEMMIE\_bin\_array.m and write\_GEMMIE\_bin\_array.m as examples for matlab code to read/write arrays in this format. Thus
 \begin{itemize}
 	\item Conductivity is stored as $\sigma(N_r, N_\vartheta, N_\varphi)$ real-valued array
 	\item Currents, normal and anomalous fields are stored as $J_{ext}(3, N_r, N_\vartheta, N_\varphi)$ complex-valued arrays. The first dimension specify vector component: 1 is $\vartheta$, 2 is $\varphi$, 3 is $r$.\

@@ -39,8 +39,7 @@ MODULE INFORMATION_MODULE
 
             IF (solver%ALLOW_STORE_TENSORS_IN_RAM) THEN
                 CALL LOGGER("To speedup solving different problems at the same frequency")
-                CALL LOGGER("ALL TENSORS WILL BE STORED IN RAM AT SAME TIME!")
-                CALL LOGGER("The memory consumption will be HUGE")
+                CALL LOGGER("The order of calculation may be changed for the sake of reusing tensors")
             ENDIF
 
             IF (solver%ONLY_CALC_TENSORS) THEN
@@ -87,12 +86,15 @@ MODULE INFORMATION_MODULE
             CALL SHOW_FREQ_PERIOD(Sources(I)%freq)
 
             CALL LOGGER("Source type:      "//trim(SOURCE_TYPES(Sources(I)%src_type)))
-            CALL LOGGER("Source data file: "//trim(Sources(I)%fname))
 
             IF (Sources(I)%src_type /=SHS_SOURCE) THEN
-                CALL LOGGER("Currents are will be loaded from "//Sources(I)%Currents_Data%path)
+                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
+                IF (Sources(I)%src_type ==OUTSIDE_ANOMALY_SOURCE) THEN
+                    CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
+                ENDIF
             ELSE
 
+                CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data))
                 CALL LOGGER("ATTENTION !!!")
                 CALL LOGGER("Harmonics' coefficients must represent scalar POTENTIAL of external magentic field !!")
                 CALL LOGGER("Harmonics' coefficients are assumed be in nT !!")

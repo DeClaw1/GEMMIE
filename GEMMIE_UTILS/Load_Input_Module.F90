@@ -126,13 +126,13 @@ CONTAINS
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
         ENDIF
-        CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%Sources, ierror)
+        CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%solver%INPUT_DIR, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
         CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
         IF (.NOT. success)  RETURN
 
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%INPUT_DIR, run_data%bkg%MainSphereRadius, run_data%Sources,&
+        CALL LOAD_SOURCES_DATA_VALUES(run_data%bkg%MainSphereRadius, run_data%Sources,&
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
         CALL  SET_OP_BY_FREQS(run_data)       
@@ -412,8 +412,9 @@ CONTAINS
         DEALLOCATE(d)
     ENDFUNCTION
 
-    SUBROUTINE LOAD_SOURCES_PARAMS(input_data, Sources, ierror)
+    SUBROUTINE LOAD_SOURCES_PARAMS(input_data, input_dir, Sources, ierror)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), ALLOCATABLE, INTENT(INOUT) :: Sources(:)
         INTEGER, INTENT(INOUT) :: ierror
         TYPE(FSON_VALUE), POINTER :: src_path, p_src, check1
@@ -444,7 +445,7 @@ CONTAINS
                     STOP 21
                 ENDIF
             ENDIF
-            CALL FSON_GET(p_src, "Type", src_type_str)
+            CALL FSON_GET(p_src, "Source Type", src_type_str)
 
             SELECT CASE (src_type_str)
             CASE(SHS_SOURCE_NAME)
@@ -459,8 +460,16 @@ CONTAINS
                 CALL PRINTF_LOG("Unsupported source type: "//src_type_str//" in the source ", I)
                 ierror=I
                 EXIT SOURCES_LOOP
-            ENDSELECT 
-            CALL FSON_GET(p_src, "File", Sources(I)%fname)
+            ENDSELECT
+
+            CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data)
+            CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data)
+            IF (Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
+                ALLOCATE(Sources(I)%Currents_Data)
+                CALL FSON_GET(p_src, "Source Domain", Sources(I)%Currents_Data%fname)
+                CALL ADD_INPUT_DIR(input_dir, Sources(I)%Currents_Data%fname)
+            ENDIF
+
             CALL FSON_GET(p_src, "Output suffix", Sources(I)%output_suffix)
             
             CALL FSON_GET(p_src, "IE solution", check1)
@@ -731,8 +740,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE LOAD_SOURCES_DATA_VALUES(input_dir, RE, Sources, mpi,  ierror)
-        CHARACTER(len=*), INTENT(IN) :: input_dir
+    SUBROUTINE LOAD_SOURCES_DATA_VALUES(RE, Sources, mpi,  ierror)
         REAL(DP), INTENT(IN) :: RE
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Sources(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -742,12 +750,10 @@ CONTAINS
         SOURCES_LOOP: DO I=1, SIZE(Sources)
             SELECTCASE (Sources(I)%src_type)
                 CASE(SHS_SOURCE) 
-                    CALL LOAD_SHS_BASED_SRC(input_dir, Sources(I), mpi)
+                    CALL LOAD_SHS_BASED_SRC(Sources(I), mpi)
                 CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
-                   ALLOCATE(Sources(I)%Currents_Data) 
                 CASE (OUTSIDE_ANOMALY_SOURCE)
-                   ALLOCATE(Sources(I)%Currents_Data)
-                   CALL LOAD_SOURCE_DOMAIN_DATA(input_dir, Sources(I), mpi, RE)
+                   CALL LOAD_SOURCE_DOMAIN_DATA(Sources(I), mpi, RE)
                 CASE DEFAULT
                     CALL PRINTF_LOG("Unsupported source type for source ", I)
                     ierror=I
@@ -757,8 +763,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE LOAD_SHS_BASED_SRC(input_dir, Source, mpi)
-        CHARACTER(len=*), INTENT(IN) :: input_dir
+    SUBROUTINE LOAD_SHS_BASED_SRC(Source, mpi)
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER :: U
@@ -767,22 +772,21 @@ CONTAINS
         REAL(DP) :: x, y
         INTEGER :: ERR
         CHARACTER(len=2048)::ERR_MSG
-        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
         IF (mpi%master) THEN
-            fname=GET_SOURCE_FILE_NAME(input_dir, Source)
 
-            U=OPEN_FOR_READ(fname)
+            U=OPEN_FOR_READ(Source%Source_Data)
             READ (UNIT=U, FMT=*) !Skip header
             N=-1
             Nlines=0
             DO
                 READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) M
                 IF (ERR == IOSTAT_END) EXIT
-                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(fname)//NEW_LINE('F')//trim(ERR_MSG))
+                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(Source%Source_Data)//NEW_LINE('F')&
+                    &//trim(ERR_MSG))
                 N=MAX(N, M)
                 Nlines=Nlines+1
             ENDDO
-            IF (N<0) CALL ERROR_STOP("There are no SHS coefficients in file "//trim(fname))
+            IF (N<0) CALL ERROR_STOP("There are no SHS coefficients in file "//trim(Source%Source_Data))
 
             ALLOCATE(Source%shs_coeffs(-N:N, N))
             Source%shs_coeffs=C_ZERO
@@ -790,7 +794,8 @@ CONTAINS
             READ (UNIT=U, FMT=*) !Skip header
             DO I=1, Nlines
                 READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) N, M, x, y
-                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(fname)//NEW_LINE('F')//trim(ERR_MSG))
+                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(Source%Source_Data)&
+                    //NEW_LINE('F')//trim(ERR_MSG))
                 Source%shs_coeffs(M, N)= CMPLX(x,y, DP)*nT_to_Am
             ENDDO
 
@@ -803,14 +808,12 @@ CONTAINS
         IF (mpi%comm_size/=1) CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(input_dir, Source, mpi, J_data, IERROR, ERR_MSG)
-        CHARACTER(len=*), INTENT(IN) :: input_dir
+    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(Source, mpi, J_data, IERROR, ERR_MSG)
         TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: J_data(:,:,:,:)
         INTEGER, INTENT(OUT) :: IERROR
         CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
-        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
         COMPLEX(DP), ALLOCATABLE  :: J_tmp(:,:,:,:)
         IERROR=0
         IF (ALLOCATED(Source%Currents_Data)) THEN
@@ -818,34 +821,27 @@ CONTAINS
             RETURN
         ENDIF
 
-        fname=GET_SOURCE_FILE_NAME(input_dir, Source)
         ALLOCATE (J_tmp(SIZE(J_data,3), SIZE(J_data,1), SIZE(J_data,2),&
             SIZE(J_data,4)))
 
-        CALL LOAD_ARRAY(fname, mpi, J_tmp, IERROR, ERR_MSG)
+        CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
         J_data=RESHAPE(J_tmp, SHAPE(J_data), ORDER=[3, 1, 2, 4]);
         DEALLOCATE(J_tmp)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA(input_dir, Source, mpi, RE)
-        CHARACTER(len=*), INTENT(IN) :: input_dir
+    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA( Source, mpi, RE)
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), INTENT(IN) :: RE
-        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
-        CHARACTER(len=:), ALLOCATABLE :: fname2
         TYPE(FSON_VALUE), POINTER :: source_data
-        fname=GET_SOURCE_FILE_NAME(input_dir, Source)
-        CALL PARSE_JSON(fname, mpi, source_data)
+
+        CALL PARSE_JSON(Source%Currents_Data%fname, mpi, source_data)
         Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE)
 
         Source%Currents_Data%Source_Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(&
             Source%Currents_Data%Source_Domain%Nphi,&
             mpi%me, mpi%comm_size)
 
-        CALL FSON_GET(source_data, "Source Domain.Data", fname2)
-        IF (ALLOCATED(Source%Currents_Data%path)) DEALLOCATE(Source%Currents_Data%path)
-        Source%Currents_Data%path=GET_SOURCE_FILE_NAME(input_dir, fname2)
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)
     ENDSUBROUTINE
@@ -878,20 +874,35 @@ CONTAINS
 
             ALLOCATE (J_tmp(1:3, Domain%Nr, Domain%Ntheta,&
                  Nphi_loc(1): Nphi_loc(2)))
-            CALL LOAD_ARRAY(Source%Currents_Data%path, mpi, J_tmp, IERROR, ERR_MSG)
+            CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
             J_data=RESHAPE(J_tmp,SHAPE(J_data),ORDER=[3, 1, 2, 4]);
             DEALLOCATE(J_tmp)
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE ADD_INPUT_DIR(input_dir, path) 
+        CHARACTER(len=*), INTENT(IN) :: input_dir
+        CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: path
+        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(path)+1) ::fname
+        path=ADJUSTL(path)
+        IF (input_dir /= "" .AND. path(1:1) /= "/") THEN
+            fname=TRIM(ADJUSTL(input_dir))//"/"//TRIM(path)
+            DEALLOCATE(path)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(fname))::path)
+            path=TRIM(fname)
+        ELSE
+            fname=path
+        ENDIF
+    ENDSUBROUTINE
+
     FUNCTION GET_SOURCE_FILE_NAME1(input_dir, Source) RESULT(fname)
         CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
-        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%fname)+1) ::fname
-        IF (input_dir /= "" .AND. Source%fname(1:1) /= "/") THEN
-            fname=input_dir//"/"//Source%fname
+        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%Source_Data)+1) ::fname
+        IF (input_dir /= "" .AND. Source%Source_Data(1:1) /= "/") THEN
+            fname=input_dir//"/"//Source%Source_Data
         ELSE
-            fname=Source%fname
+            fname=Source%Source_Data
         ENDIF
     ENDFUNCTION
 
@@ -1077,7 +1088,16 @@ CONTAINS
         ENDDO
 
         DO I=1, N
-            run_data%SRC_OP_HASH(I)=run_data%ANOMALY_OP_HASH(I)
+            DO J=1, I
+                IF (run_data%ANOMALY_OP_HASH(I)==J .AND. &
+                    & run_data%Sources(J)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
+                    IF (TRIM(run_data%Sources(J)%Currents_Data%fname)&
+                        &==TRIM(run_data%Sources(I)%Currents_Data%fname)) THEN
+                        run_data%SRC_OP_HASH(I)=J
+                        EXIT 
+                    ENDIF
+                ENDIF
+            ENDDO
         ENDDO
     ENDSUBROUTINE
 
