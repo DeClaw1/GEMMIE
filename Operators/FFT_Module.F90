@@ -213,24 +213,24 @@ CONTAINS
         INTEGER, INTENT(IN) :: prolong_type
         COMPLEX(DP), INTENT(INOUT) :: F(:,:)
         INTEGER, INTENT(IN) :: dir
-        INTEGER :: I
+        INTEGER :: I, J_shift
         COMPLEX(DP) :: tmp(calc%loc_calc%L), t
         ASSOCIATE (Nf=>calc%loc_calc%Nf)
 
             IF (calc%loc_calc%L > 0) THEN
 
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F, calc%mpi, calc%loc_calc%F(:,1:Nf_pack))
-
+                J_shift=1
                 IF (Nf_pack==Nf/2) THEN
-                    calc%loc_calc%F(:, Nf/2+1)=C_ZERO 
+                    calc%loc_calc%F(:, Nf/2+1)=C_ZERO
+                    J_shift=2 
                 ENDIF
 
-                DO I=Nf_pack+1, Nf
+                DO I=Nf_pack+J_shift, Nf
                     calc%loc_calc%F(:,I)=calc%loc_calc%F(:, Nf-I+2)*prolong_type
                 ENDDO
                 CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
                 IF (Nf_pack==Nf/2) THEN !In case of linear convolution
-
                     tmp=calc%loc_calc%F(:, Nf/2+1)
 
                     t=2*MODULO(Nf/2+1, 2)-C_ONE
@@ -347,12 +347,14 @@ CONTAINS
                 ENDDO
 
                 calc%loc_calc%F(:, 1)=tmp2(1,:, 1)
-
-                IF (PRESENT(get_half))    CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
-                IF (get_half) THEN
-                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F(:, 1:Nf_pack), calc%mpi, F_out )
-                ELSE
-                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi,F_out )
+                IF (PRESENT(get_half)) THEN
+                    IF (get_half) calc%loc_calc%F(:,Nf/2+1)=C_ZERO 
+                    CALL CALC_FFT_PRELOADED(calc%loc_calc, dir)
+                    IF (get_half) THEN
+                        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F(:, 1:Nf_pack), calc%mpi, F_out )
+                    ELSE
+                        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi,F_out )
+                    ENDIF
                 ENDIF
             ELSE
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(N_in, M_in, tmp1, calc%mpi)

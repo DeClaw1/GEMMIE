@@ -575,7 +575,7 @@ CONTAINS
 
         LOGICAL :: ADD_ZEROS
 
-        ADD_ZEROS = S2O_OP%IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
+        ADD_ZEROS = S2O_OP%IE_OP%Domain%PHI_TYPE /= PHI_GLOBE
         CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,j_in, S2O_OP%FFT_calc_dom,&
             FFT_FWD, j_out, ADD_ZEROS)
 
