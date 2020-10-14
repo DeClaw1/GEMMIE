@@ -271,9 +271,8 @@ CONTAINS
         bkg%OUTSIDE_CONDUCTITY=OUTSIDE_CONDUCTITY
         CALL SET_IF_DEFINED(input_data, "Background.Space conductivity", bkg%OUTSIDE_CONDUCTITY )
 
-        IF (IS_ABSOLUTE_INSULATOR .AND. bkg%OUTSIDE_CONDUCTITY /=R_ZERO) THEN
+        IF (IS_ABSOLUTE_INSULATOR) THEN
             CALL LOGGER("GEMMIE _ENFORCE_ ZERO conductivity and permittivity for the outspace!")
-            CALL LOGGER("The value in Background.Space conductivty will be ignored !")
         ENDIF
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Background.Conductivity", &
@@ -332,8 +331,6 @@ CONTAINS
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Nphi",&
             "Number of cells in Phi direction in"//domain_name, Domain%Nphi)
-        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Nr",&
-            "Number of layers in"//domain_name, Domain%Nr)
 
         Domain%Ntheta=-1
         CALL FSON_GET(ap, "Ntheta", check)
@@ -407,13 +404,11 @@ CONTAINS
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "rdepths",&
             "Depths of "//domain_name//" layers", d, -dR)
-
-        ALLOCATE(Domain%r(0:Domain%Nr))
+        Domain%Nr=SIZE(d)-1
+        ALLOCATE(Domain%r(0:SIZE(d)-1))
         DO I=0,Domain%Nr
-!            Domain%r(I)=Sphere_Radius-d(I+1)
             Domain%r(I)=Sphere_Radius-d(Domain%Nr-I+1)
         ENDDO
-!        Domain%r=Domain%r(Domain%Nr:0:-1)
         DEALLOCATE(d)
     ENDFUNCTION
 
@@ -547,7 +542,6 @@ CONTAINS
         TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
         CHARACTER(len=:), ALLOCATABLE :: problem_type
         LOGICAL :: theta_unknown
-        INTEGER :: I
         
         Sphere_Radius=RE
 
@@ -736,49 +730,6 @@ CONTAINS
 
     ENDSUBROUTINE
 
-
-    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(input_data, anomaly, mpi, siga)
-        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
-        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
-
-        TYPE (DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
-        CHARACTER(len=:), ALLOCATABLE::anomaly_sig
-        REAL(DP),ALLOCATABLE::siga1(:)
-        INTEGER :: Nloc(0:mpi%comm_size-1)
-        INTEGER::I, U, Nc, L
-        INTEGER :: ERR
-        CHARACTER(len=2048)::ERR_MSG
-        CHARACTER(len=1):: TMP
-
-        Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
-        IF (ALLOCATED(siga)) DEALLOCATE(siga)
-        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))
-        IF (mpi%master) THEN  
-            ALLOCATE(siga1(anomaly%Nr*anomaly%Ntheta*MAXVAL(Nloc)))
-            CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
-            CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
-            U=OPEN_FOR_READ(anomaly_sig)
-            READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) siga
-            IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(anomaly_sig)//NEW_LINE('F')//trim(ERR_MSG))
-            DO I=1, mpi%comm_size-1
-                L=anomaly%Nr*anomaly%Ntheta*Nloc(I)
-                READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) siga1(1:L)
-                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(anomaly_sig)//NEW_LINE('F')//trim(ERR_MSG))
-                Nc=anomaly%Nr*anomaly%Ntheta*Nloc(I)
-                IF (Nc>0) CALL SEND_ARRAY(siga1(1:L), mpi,  I, I)
-            ENDDO
-            READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) TMP
-            IF (ERR /= IOSTAT_END ) CALL LOGGER_ERROR("The conducitivity file "//trim(anomaly_sig)&
-                //" is larger than one needs for anomaly")
-            CLOSE(U)
-            DEALLOCATE(siga1)
-        ELSE
-            Nc=anomaly%Nr*anomaly%Ntheta*Nloc(mpi%me)
-            IF (Nc>0) CALL RECIEVE_ARRAY(mpi,  mpi%master_proc, mpi%me, siga)
-        ENDIF
-
-    ENDSUBROUTINE
 
     SUBROUTINE LOAD_SOURCES_DATA_VALUES(input_dir, RE, Sources, mpi,  ierror)
         CHARACTER(len=*), INTENT(IN) :: input_dir

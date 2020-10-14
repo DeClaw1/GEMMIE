@@ -893,8 +893,6 @@ ENDSUBROUTINE
         INTEGER  :: I1 
         INTEGER  :: POLE_NS
         COMPLEX(DP) :: TR_TMP(GR_TABLE%TF(IE_LR)%Nrr)
-        COMPLEX(DP) ::A_RR(NR)
-
 
         POLE_NS=-1
 

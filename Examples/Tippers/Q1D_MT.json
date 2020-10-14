@@ -1,13 +1,13 @@
 
 {
-	"Problem type": "GLOBAL QUASI 1D",
+	"Problem type": "GLOBAL 3D",
 
 	"Solve Equation":true, 
 	"Save Solution":true, 
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "RETEST", 
+	"Output directory": "RETEST_Nr4", 
 	"Input  directory": "", 
 	"Reuse tensors": true,
 
@@ -40,11 +40,10 @@
 		"Globe": true,   
 		"Nphi"      : 360,
 		"Ntheta"    : 180,
-		"Nr"        : 1,
 		"dphi"      : 1,
 		"Thetas"    : [1],
-		"rdepths": [0,    1000],
-		"Conductivity": "shell_earth_1x1.bin" 
+		"rdepths": [0,  250, 500, 750,   1000],
+		"Conductivity": "shell4.bin" 
 	}
 	,
 	"Recievers":{

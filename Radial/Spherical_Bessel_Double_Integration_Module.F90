@@ -361,20 +361,6 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE DUMP_SERIES(S1, S2, fname)
-        USE IO_UTILITIES
-        COMPLEX(DP), INTENT(IN) :: S1(:,:), S2(:,:)
-        CHARACTER(len=*), INTENT(IN) :: fname
-        INTEGER :: U, I 
-        U=OPEN_FOR_WRITE(fname)
-        DO I=1, SIZE(S1,1)
-            WRITE(U, '(5ES15.5)') S1(I,1), S2(I,1), ABS(S1(I,1)/S2(I,1)-1)
-        ENDDO
-        CLOSE(U)
-    ENDSUBROUTINE
-
-
-
     FUNCTION INTEGRATE_MATCH_SINGULAR_PART(Layer, N) RESULT(RES) 
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN)::N(2)

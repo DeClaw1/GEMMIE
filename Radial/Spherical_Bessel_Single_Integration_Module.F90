@@ -69,7 +69,6 @@ CONTAINS
         INTEGER,INTENT(IN):: N(2)
         COMPLEX(DP)::RES(4, 3, N(1):N(2))
         INTEGER::K, I, K1, K2, N1, N2
-        COMPLEX(DP) :: TMP(4, 3 )
         K=MAX_HERMIT_N_SMOOTH(s)
         RES=C_ZERO
         K1=MIN(K, N(2))
@@ -266,7 +265,7 @@ CONTAINS
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_E_RR)
         COMPLEX(DP) :: A_src(4, 3, 1 : SERIES(RC_E_LP)%Nterms)
         COMPLEX(DP) :: A_recv(4, 3, 1 : SERIES(RC_E_LP)%Nterms)
-        INTEGER :: I, N(2), K, Nterms
+        INTEGER ::  N(2),  Nterms
 
         IF (I_src==I_recv) THEN
             CALL LOGGER_ERROR("UNSUPPORTED LAYERS COMBINATION FOR D2D")
@@ -276,12 +275,10 @@ CONTAINS
             STOP 56
         ENDIF
 
-        DO I=RC_E_LP, RC_E_RR
-            SERIES(I)%S=C_ZERO
-        ENDDO
 
         A_src=C_ZERO
         A_recv=C_ZERO
+
         Nterms=SERIES(RC_E_LP)%Nterms
 
         CALL PREPARE_A_COEFFS(rad_op, I_src, Nterms , mpi, A_src)
@@ -292,9 +289,6 @@ CONTAINS
 
         CALL INTEGRATE_RADIAL_D2D_CHUNK(rad_op, I_src, I_recv, J_rs, A_src, A_recv, N, SERIES)
 
-        DO I=RC_E_LP, RC_E_RR
-            CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
-        ENDDO
 
     ENDSUBROUTINE
 
@@ -357,7 +351,7 @@ CONTAINS
         COMPLEX(DP) :: src_part(FUNC_1:DER_1)
         COMPLEX(DP) :: recv_part(FUNC_1:DER_1)
         COMPLEX(DP) :: cont(2)
-        INTEGER ::I , J_s
+        INTEGER ::I 
 
         ASSOCIATE(&
                 Src_Layer=>rad_op%Layers(I_src),&
@@ -397,7 +391,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_rad_op, J_src, L_obs 
         TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
-        INTEGER :: I, N(2),K
+        INTEGER :: N(2),K
 
         K=MAX_HERMIT_N_SMOOTH(rad_op%Layers(I_rad_op)%Spherical_Layer%s)
         K=MIN(K, SERIES(RC_E_LP)%Nterms)

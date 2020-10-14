@@ -82,8 +82,8 @@ CONTAINS
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP) :: EM_recv_part(3)
-        COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL), cont(2)
-        INTEGER :: I_n, I_m, J, Ns, Nr2
+        COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
+        INTEGER :: I_n, I_m,  Ns, Nr2
         REAL(DP) :: S_model
 
         Ns=UBOUND(bkg%r,1)

@@ -698,32 +698,33 @@ CONTAINS
     ENDSUBROUTINE    
 
     SUBROUTINE LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D(GRID, TABLE, &
-            &  tensors_in,  Nr1, Nr2, N_obs_loc, chunk_start, chunk_end, G_E_out)
+            &  tensors_in,  Nr_recv, Nr_src, N_obs_loc, chunk_start, chunk_end, G_E_out)
         TYPE(GRID_TRIGONOMETRY), INTENT(IN):: GRID
         TYPE(TABLE_STRUCTURE), INTENT(IN):: TABLE
         INTEGER, INTENT(IN):: chunk_start, chunk_end
         COMPLEX(DP), INTENT(IN):: tensors_in(:, chunk_start:)
 
-        INTEGER, INTENT(IN) :: Nr1, Nr2, N_obs_loc(2)
+        INTEGER, INTENT(IN) :: Nr_recv, Nr_src, N_obs_loc(2)
 
-        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:Nr1, 1: GRID%Ntheta, 1:Nr2, N_obs_loc(1):N_obs_loc(2), &
+        COMPLEX(DP), INTENT(INOUT):: G_E_out( 1:Nr_src, 1: GRID%Ntheta,&
+            1:Nr_recv, N_obs_loc(1):N_obs_loc(2), &
             GRID%Nphi_loc(1):GRID%Nphi_loc(2), S2O_E_TT:S2O_E_RR)
 
 
 
         INTEGER:: Iphi, Itheta_s, Itheta_r
-        INTEGER  :: Ir1, Ir2,  Jcmp, Ir, Nr
+        INTEGER  :: Ir_src, Ir_recv,  Jcmp, Ir, Nr
         INTEGER:: I, J_kind
-        Nr=Nr1*Nr2
+        Nr=Nr_recv*Nr_src
         DO I=chunk_start, chunk_end
             CALL UNPACK_GRID_COORDS_2(TABLE%L_MAP%coords(:, I),  Iphi, Itheta_s,&
                 Itheta_r,  J_kind)
 
             DO Jcmp=S2A_E_TT, S2A_E_RR
                 Ir=1
-                DO Ir1=1, Nr1
-                    DO Ir2=1, Nr2
-                        G_E_out(Ir1, Itheta_s, Ir2, Itheta_r, Iphi, Jcmp )=&
+                DO Ir_recv=1, Nr_recv
+                    DO Ir_src=1, Nr_src
+                        G_E_out(Ir_src, Itheta_s, Ir_recv, Itheta_r, Iphi, Jcmp )=&
                             tensors_in(Ir+Nr*(Jcmp-1), I)
                         Ir=Ir+1
                     ENDDO

@@ -116,7 +116,6 @@ CONTAINS
         INTEGER :: II(Kphi,0:1,0:1)
         INTEGER :: It1, It2, K, Ip, I
         REAL(DP) ::phi_tmp(2), ALPHA(0:1,0:1), tmp
-        INTEGER :: I_nan
 
         res_r_symm=C_ZERO
 
@@ -253,7 +252,7 @@ CONTAINS
         COMPLEX(DP)::F_DIAG(Kphi, FT(IE_LP)%Nrr,  3)
         COMPLEX(DP)::F_TR(Kphi, FT(IE_LR)%Nrr)
         INTEGER :: II(Kphi)
-        INTEGER :: It1,K, Ip, I
+        INTEGER :: K, Ip, I
         REAL(DP) :: phi_s(2), phi_r(2), ALPHA, tmp
         REAL(DP) :: theta_sin
         G_DIAG=C_ZERO
@@ -330,11 +329,11 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: G_TR(FT(IE_LR)%Nrr)
 
         REAL(DP)::PhiNr(Kphi,Kphi), PhiNs(Kphi,Kphi), W(Kphi,Kphi)
-        REAL(DP)::a(Kphi), c(Kphi)
+        REAL(DP)::a(Kphi)
         COMPLEX(DP)::F_TR(Kphi, FT(IE_LR)%Nrr)
         INTEGER :: II(Kphi)
-        INTEGER :: It1,K, Ip, I
-        REAL(DP) :: phi_s(2), phi_r(2), ALPHA, tmp
+        INTEGER ::  Ip, I
+        REAL(DP) :: phi_s(2), phi_r(2)
         REAL(DP) :: theta_sin
         G_TR=C_ZERO
 
@@ -442,7 +441,7 @@ CONTAINS
 
         REAL(DP) ::phi_s(2), phi_r(2)
         REAL(DP)::PhiNr(Kphi,Kphi), PhiNs(Kphi,Kphi), W(Kphi,Kphi)
-        REAL(DP)::a(Kphi,0:1), c(Kphi)
+        REAL(DP)::a(Kphi,0:1)
         REAL(DP) :: SinTheta(0:1)
         COMPLEX(DP)::F_TR(Kphi, FT(IE_LR)%Nrr, 0:1)
         COMPLEX(DP)::F0_TR(Kphi, FT(IE_LR)%Nrr )
@@ -902,7 +901,7 @@ CONTAINS
         REAL(DP) :: Q_Sin_Theta_s(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_r(Ktheta, Ktheta)
         REAL(DP) :: Q_Cos_Theta_s(Ktheta, Ktheta)
-        REAL(DP)::a(Ktheta), c(Ktheta,2)
+        REAL(DP)::a(Ktheta)
         REAL(DP)::der_corr(Ktheta)
         COMPLEX(DP)::F2(Ktheta, FT(IE_LR)%Nrr)
         INTEGER ::  II(Ktheta)

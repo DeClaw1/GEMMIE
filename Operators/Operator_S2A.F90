@@ -110,7 +110,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
 
-        INTEGER:: Ir_recv, Ir_src 
+        INTEGER:: Ir_recv, Ir_src, I 
         INTEGER::   J_rs, N_src
         INTEGER :: Src_ind(2)
         INTEGER :: Recv_ind(2)
@@ -139,6 +139,10 @@ CONTAINS
                     CALL INTEGRATE_RADIAL_D2D(rad_op, Ir_src, Ir_recv, J_rs, mpi, SERIES)
                     J_rs=J_rs+1
                 ENDDO
+            ENDDO
+
+            DO I=RC_E_LP, RC_E_RR
+                CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
             ENDDO
 
             CALL LOGGER("SERIES WERE OBTAINED")
@@ -255,7 +259,7 @@ CONTAINS
                         &Ng, I_kind)
 
                     CALL LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D(GRID, TABLE,&
-                        &  tensor_elems_loc,  Nr_src, Nr_recv, N_recv_loc,&
+                        &  tensor_elems_loc,  Nr_recv, Nr_src, N_recv_loc,&
                         J, J, S2A_OP%G)
 
                 ENDDO
@@ -287,7 +291,7 @@ CONTAINS
 
                         ENDDO
                         CALL REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D(GRID, TABLE, mpi, I_kind,&
-                            &  tensor_elems,  shifts, Nr_src, Nr_recv, N_recv_loc,&
+                            &  tensor_elems,  shifts, Nr_recv, Nr_src, N_recv_loc,&
                             chunk_start, chunk_end,S2A_OP%G, &
                             REQUESTS_SENDER, N_req)
 
@@ -381,7 +385,7 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_S2A(S2A_OP)
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
-        INTEGER :: N, I, N_src
+        INTEGER :: N, I
 
         N=SIZE(S2A_OP%G,1)*SIZE(S2A_OP%G,2)*SIZE(S2A_OP%G,3)*SIZE(S2A_OP%G,4)
 

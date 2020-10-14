@@ -729,8 +729,6 @@ CONTAINS
         REAL(DP) :: Q_delta_sin2(2)
         REAL(DP) :: Q_sin_phi(2)
         REAL(DP) :: Q_cos_phi(2)
-        REAL(DP) :: D_theta_r_mult(2)
-        REAL(DP) :: D_theta_s_mult(2)
         REAL(DP)::a(2)
         COMPLEX(DP)::F_C(2, FT(1)%Nrr, 1:2, 1:4)
         COMPLEX(DP)::F0(2,2)
@@ -1112,8 +1110,6 @@ CONTAINS
             theta_s, DER_F_H(:,:,RC_H_RL))
         H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
             theta_s, DER_F_H(:,:,RC_H_RL))
-       ! H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
-       !     theta_s, F_RL)
     ENDSUBROUTINE
 
    PURE  SUBROUTINE FINALIZE_DIPOLE_H_FIELDS_CORR(phi_r, theta_r, phi_s, theta_s, &
