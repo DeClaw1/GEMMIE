@@ -400,7 +400,7 @@ CONTAINS
             !$ACC  LOOP INDEPENDENT 
 #endif
 
-#if defined (USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
             !$OMP DO SCHEDULE(GUIDED)
 #endif 
@@ -416,7 +416,7 @@ CONTAINS
             !$ACC LOOP INDEPENDENT 
 #endif
 
-#if defined (USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
 #endif
@@ -432,7 +432,7 @@ CONTAINS
             !$ACC LOOP INDEPENDENT 
 #endif
 
-#if defined (USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
 #endif
@@ -449,7 +449,7 @@ CONTAINS
             !$ACC UPDATE HOST(RES)
 #endif
 
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP ENDPARALLEL
 #endif
@@ -485,7 +485,7 @@ CONTAINS
             !$ACC& Layer%sn, C_MAIN, C_RR) 
             !$ACC  LOOP INDEPENDENT   PRIVATE(C, I, TMP)
 #endif
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, C, TMP)
             !$OMP DO SCHEDULE(GUIDED)
 #endif
@@ -505,7 +505,7 @@ CONTAINS
             !$ACC END PARALLEL
             !$ACC UPDATE HOST(RES)
 #endif
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP ENDPARALLEL
 #endif

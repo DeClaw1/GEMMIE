@@ -82,7 +82,7 @@ CONTAINS
 
 
 
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
 #endif
@@ -99,7 +99,7 @@ CONTAINS
         !$ACC LOOP INDEPENDENT PRIVATE(TMP) 
 #endif
 
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
         !$OMP DO SCHEDULE(GUIDED)
 #endif
@@ -112,7 +112,7 @@ CONTAINS
         !$ACC UPDATE HOST(RES)
 #endif
 
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
         !$OMP ENDPARALLEL
 #endif
@@ -184,7 +184,7 @@ CONTAINS
 #endif
         N1=N(1)
         N2=N(2)
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
         !$OMP DO SCHEDULE(GUIDED)
 #endif
@@ -200,7 +200,7 @@ CONTAINS
         !$ACC END LOOP
         !$ACC LOOP INDEPENDENT
 #endif
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
         !$OMP DO SCHEDULE(GUIDED)
 #endif
@@ -213,7 +213,7 @@ CONTAINS
         !$ACC UPDATE HOST(RES)
 #endif
 
-#if defined(USE_OMP) && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
         !$OMP ENDPARALLEL
 #endif
