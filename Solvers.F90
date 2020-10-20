@@ -858,12 +858,11 @@ CONTAINS
 
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
 
+        bkg=run_data%work_bkg
         DO I=1, Ns
             IF (run_data%Sources(I)%src_type/=SHS_SOURCE) CYCLE
             ALLOCATE (fields(I)%E_bkg(run_data%Anomaly%Nr, run_data%Anomaly%Ntheta,&
                 &E_THETA:E_R, run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-            bkg=run_data%work_bkg
-
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
             CALL  CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, run_data%Anomaly,&
                 run_data%Sources(I)%shs_coeffs,  fields(I)%E_bkg)

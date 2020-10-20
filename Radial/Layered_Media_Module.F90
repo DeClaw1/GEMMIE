@@ -294,7 +294,9 @@ CONTAINS
 
         BKG%w=w
 
-        IF ( .NOT. ALLOCATED(BKG%Layers)) ALLOCATE(BKG%Layers(0:BKG%Nl))
+        IF ( .NOT. ALLOCATED(BKG%Layers)) THEN
+                ALLOCATE(BKG%Layers(0:BKG%Nl))
+        ENDIF
 
         BKG%Layers(0)=CREATE_MEDIA_LAYER(R_ZERO, BKG%r(1), BKG%sigma(0), w,&
             BKG%MainSphereRadius, BKG%OUTSIDE_CONDUCTITY)
