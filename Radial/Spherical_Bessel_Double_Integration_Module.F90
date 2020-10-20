@@ -49,6 +49,11 @@ CONTAINS
 
 
         IF (rad_op%Nr>1) THEN
+#if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
+            !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I, Is, Ir, Ir1, Ir2, Src_proxy_top, Src_proxy_bot, &
+            !$OMP& cont_down, cont_up, TMP, cont)
+            !$OMP DO SCHEDULE(GUIDED)
+#endif 
             DO I=N(1), N(2)
                 DO Is=1, rad_op%Nr
                     Src_proxy_top(:,Is)=GET_SRC_PROXIES_BND_N(rad_op%Layers(Is),&
@@ -101,14 +106,22 @@ CONTAINS
 
                 ENDDO
             ENDDO
+#if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
+            !$OMP ENDDO
+            !$OMP ENDPARALLEL
+#endif
 
             DO Is=2, rad_op%Nr
                 Ir=Is-1
                 Ir2=Is+rad_op%Nr*(Ir-1)
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_BOTTOM)
 
+#ifndef no_asymp
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
+#endif
+                !PRINT*, A_CORR(IE_LR)%TERMS(0,:)
+                !PRINT*, "LLL"
             ENDDO
 
             DO Is=1, rad_op%Nr-1
@@ -117,19 +130,18 @@ CONTAINS
                 Ir2=Is+rad_op%Nr*(Ir-1)
 
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_TOP)
-
+#ifndef no_asymp
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LP), N, SERIES(IE_LP)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LT), N, SERIES(IE_LT)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_RR), N, SERIES(IE_RR)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
-                
                 A_CORR(IE_LP)%A=A_CORR(IE_LP)%TERMS(0, ASYMP_TYPE_1)
 
                 SERIES(IE_LP)%A_CORR(Ir1)=A_CORR(IE_LP)
                 SERIES(IE_LT)%A_CORR(Ir1)=A_CORR(IE_LT)
                 SERIES(IE_RR)%A_CORR(Ir1)=A_CORR(IE_RR)
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
-                
+#endif
             ENDDO
         ENDIF
         DO I=IE_LP, IE_RR

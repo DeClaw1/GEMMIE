@@ -49,6 +49,7 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP):: Q_THRESHOLD=Q_THRESHOLD_DEFAULT
         LOGICAL :: use_opt_cond=.FALSE.
         LOGICAL :: use_only_lat=.FALSE.
+        LOGICAL :: only_scalars=.FALSE.
     ENDTYPE
 
     TYPE SOLVER_CTL_TYPE

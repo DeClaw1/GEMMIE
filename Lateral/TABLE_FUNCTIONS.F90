@@ -215,7 +215,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: Nr1, Nr2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER, PARAMETER :: Ng_a=256
+        INTEGER, PARAMETER :: Ng_a=1024
 
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y0,0:2)
         INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha

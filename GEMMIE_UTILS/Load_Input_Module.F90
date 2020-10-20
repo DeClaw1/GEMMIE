@@ -112,16 +112,18 @@ CONTAINS
 
             CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
             CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
-            CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
-                mpi, run_data%siga, IERROR, ERR_MSG)
-            IF (IERROR/=0) THEN
-                CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
-                CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                CALL FINALIZE_GEMMIE()
-                STOP 2
-            ENDIF
-            IF (run_data%cpt%use_opt_cond) THEN
-                CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
+            IF (.NOT. run_data%cpt%only_scalars) THEN
+                CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
+                    mpi, run_data%siga, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 2
+                ENDIF
+                IF (run_data%cpt%use_opt_cond) THEN
+                    CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
+                ENDIF
             ENDIF
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
@@ -698,6 +700,9 @@ CONTAINS
 
         CALL SET_OR_STOP_IF_NOT_POSITIVE(cpt_ptr, "High lattitudes", "Threshold for high lattitidues correction", HL)
         CALL SET_HIGH_LATTITUDES(HL)
+
+
+        CALL SET_IF_DEFINED(cpt_ptr, "Only scalars", cpt%only_scalars)
     ENDFUNCTION
 
     SUBROUTINE SET_IF_DEFINED_NOT_STR(input_data, key, val)
