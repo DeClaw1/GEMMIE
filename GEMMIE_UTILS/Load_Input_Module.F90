@@ -124,6 +124,7 @@ CONTAINS
                 IF (run_data%cpt%use_opt_cond) THEN
                     CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
                 ENDIF
+                PRINT*, run_data%work_bkg%sigma
             ENDIF
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.

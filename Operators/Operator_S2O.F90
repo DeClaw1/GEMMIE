@@ -400,7 +400,7 @@ CONTAINS
 
                 DEPLETED=.FALSE.
                 N_chunk=min_chunk(I_kind)-1
-#if defined(USE_OMP)  && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP)  && !defined(USE_OPEN_ACC)
                 !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, J, I_kind2, tensor_elems_loc) 
                 !$OMP  DO SCHEDULE(GUIDED) 
 #endif
@@ -448,7 +448,7 @@ CONTAINS
                 !$ACC END PARALLEL
 #endif
 
-#if defined(USE_OMP)  && !defined(USE_OPEN_ACC)
+#if defined(USE_OPENMP)  && !defined(USE_OPEN_ACC)
                 !$OMP END DO
                 !$OMP END PARALLEL
 #endif 

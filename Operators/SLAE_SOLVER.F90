@@ -43,7 +43,7 @@ CONTAINS
         IF (ALLOCATED(E0)) THEN
             CALL PREPARE_E_GUESS(A2A_OP, E0, E_GUESS)
         ELSE
-            E_guess=E_rhs
+            E_guess=C_ZERO!E_rhs
         ENDIF
 
         CALL RUN_FGMRES(A2A_OP, fgmres_ctl, E_rhs, E_guess, E_sol)

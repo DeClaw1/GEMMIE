@@ -1268,6 +1268,7 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         IF (run_data%Sources(I)%src_type==RHS_SOURCE) RETURN
 
+        IF ( .NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
         CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
 
         ASSOCIATE(src_type=>run_data%Sources(I)%src_type , &
@@ -1332,6 +1333,7 @@ CONTAINS
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
         LOGICAL :: store_currents
 
+        IF ( .NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, fields)
 
         store_currents= .TRUE. ! run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D

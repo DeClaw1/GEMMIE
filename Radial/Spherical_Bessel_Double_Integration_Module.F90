@@ -159,6 +159,8 @@ CONTAINS
         DO J=1, SERIES(IE_RR)%Nrr
             IF (ALLOCATED(SERIES(IE_RR)%A_CORR(J)%alpha)) THEN
                 CALL CREATE_SERIES_FOR_IE_RR2(SERIES, J, N)
+            ELSE
+                CALL CREATE_SERIES_FOR_IE_RR2_NO_ASYMP(SERIES, J, N)
             ENDIF
         ENDDO 
     ENDSUBROUTINE
@@ -292,6 +294,21 @@ CONTAINS
                 GRR2%A_CORR(J)%A(1)=GRR2%A_CORR(J)%TERMS(0, ASYMP_TYPE_2)
 
             GRR2%A_CORR(J)%A(2)=GRR%A_CORR(J)%A0
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    PURE SUBROUTINE CREATE_SERIES_FOR_IE_RR2_NO_ASYMP(SERIES, J,  N_loc)
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
+        INTEGER, INTENT(IN) :: J, N_loc(2)
+        INTEGER :: I
+        ASSOCIATE(GRR=>SERIES(IE_RR), GRR2=>SERIES(IE_RR2))
+
+            DO I=N_loc(1), N_loc(2)
+
+                GRR2%S(I,J)= GRR%S(I,J)/(I+R_ONE)/I
+
+            ENDDO
+            GRR2%A_CORR(J)=GRR%A_CORR(J)
         ENDASSOCIATE
     ENDSUBROUTINE
 

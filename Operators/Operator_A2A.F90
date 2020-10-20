@@ -229,23 +229,20 @@ CONTAINS
 
     SUBROUTINE DUMP_SERIES_A2A(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
-        INTEGER :: K
+        INTEGER :: K, I
+        CHARACTER (len=2) :: tag
+        CHARACTER (len=4), PARAMETER :: S_NAME(4)=["S_LP", "S_LT", "S_LR", "S_RR"]
+
         ASSOCIATE( SERIES=>A2A_OP%IE_OP%SERIES,&
                 mpi=>A2A_OP%IE_OP%mpi)
             IF (mpi%master) THEN
-                K=2
-                K=MIN(K, SERIES(IE_LP)%Nrr) 
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LT)%S(:,K), "S_LT.dat")
-
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LP)%S(:,K), "S_LP.dat")
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_RR)%S(:,K), "S_RR.dat")
-
-                !PRINT*, "IE_LR", SERIES(IE_LR)%S(1,:)
-                K=2
-                K=MIN(K, SERIES(IE_LR)%Nrr) 
-                CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,K), "S_LR.dat")
-                IF (SERIES(IE_LR)%Nrr>2) &
-                    CALL DUMP_ARRAY_CHARACTER(SERIES(IE_LR)%S(:,3), "S_LR2.dat")
+                DO I=IE_LP, IE_RR
+                    DO K=1, SIZE(SERIES(I)%S,2) 
+                        WRITE(tag,'(I2)') K
+                        tag=ADJUSTL(tag)
+                        CALL DUMP_ARRAY_CHARACTER(SERIES(I)%S(:,K), S_NAME(I)//trim(tag)//".dat")
+                    ENDDO
+                ENDDO
 
             ENDIF
         ENDASSOCIATE
@@ -253,28 +250,31 @@ CONTAINS
 
     SUBROUTINE DUMP_SCALARS_A2A(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER :: I1, I2, I, J
+        CHARACTER (len=5) :: tag
         ASSOCIATE( GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
-                mpi=>A2A_OP%IE_OP%mpi)
+                mpi=>A2A_OP%IE_OP%mpi, Nr=>A2A_OP%IE_OP%Domain%Nr)
             !            PRINT*, GR_TABLE%TF(IE_LT)%F_cos_der
-            IF (mpi%master) THEN 
-                CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_1"//"GT.dat",1)
-                CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_1"//"GLR.dat",1)
-                CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_1"//"GP.dat",1)
-                CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_1"//"GRR.dat",1)
-                CALL DUMP_SCALAR(GR_TABLE,IE_RR2,"Q_1"//"GRR2.dat",1)
-                IF (GR_TABLE%TF(1)%Nrr>1) THEN
-                    CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_2"//"GT.dat",2)
-                    CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_2"//"GLR.dat",2)
-                    CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_2"//"GP.dat",2)
-                    CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_2"//"GRR.dat",2)
-                    CALL DUMP_SCALAR(GR_TABLE,IE_RR2,"Q_2"//"GRR2.dat",1)
-                ENDIF
-                IF (GR_TABLE%TF(1)%Nrr>2) THEN
-                    CALL DUMP_SCALAR(GR_TABLE,IE_LT,"Q_3"//"GT.dat",3)
-                    CALL DUMP_SCALAR(GR_TABLE,IE_LR,"Q_3"//"GLR.dat",3)
-                    CALL DUMP_SCALAR(GR_TABLE,IE_LP,"Q_3"//"GP.dat",3)
-                    CALL DUMP_SCALAR(GR_TABLE,IE_RR,"Q_3"//"GRR.dat",3)
-                ENDIF
+            IF (mpi%master) THEN
+                DO I1=1, Nr
+                    DO I2=1, I1
+                        I=I2+(I1*(I1-1))/2
+                        J=I2+(I1-1)*Nr
+                        WRITE(tag, '(I1, A1, I1)') I2, "_", I1
+                        tag=ADJUSTL(tag)
+                        CALL DUMP_SCALAR(GR_TABLE, IE_LT, "Q_"//trim(tag)//"_GT.dat",I)
+                        CALL DUMP_SCALAR(GR_TABLE, IE_LR, "Q_"//trim(tag)//"_GLR.dat",J)
+                        CALL DUMP_SCALAR(GR_TABLE, IE_LP, "Q_"//trim(tag)//"_GP.dat",I)
+                        CALL DUMP_SCALAR(GR_TABLE, IE_RR, "Q_"//trim(tag)//"_GRR.dat",I)
+                        CALL DUMP_SCALAR(GR_TABLE, IE_RR2, "Q_"//trim(tag)//"_GRR2.dat",I)
+                    ENDDO
+                    DO I2=I1+1, Nr
+                        WRITE(tag, '(I1, A1, I1)') I2, "_", I1
+                        tag=ADJUSTL(tag)
+                        J=I2+(I1-1)*Nr
+                        CALL DUMP_SCALAR(GR_TABLE, IE_LR, "Q_"//trim(tag)//"_GLR.dat",J)
+                    ENDDO
+                ENDDO
             ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
