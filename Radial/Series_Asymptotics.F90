@@ -448,8 +448,6 @@ CONTAINS
         A_recv=ASYMPTOTTICS_INT_RECV_PROXIES_AT_BOUNDARIES(bkg, Layers(Irecv),  TOP_BOT)
 
         DO I=IE_LP, IE_RR
-            !A_src(SRC_PROXY_ASYMPS2(I))%TERMS(2:,:)=C_ZERO
-            !A_recv(RECV_PROXY_ASYMPS(I))%TERMS(2:,:)=C_ZERO
             A_CORR(I)=MULT_TWO_ASYMPTOTOTICS(A_src(SRC_PROXY_ASYMPS2(I)),&
                 A_recv(RECV_PROXY_ASYMPS(I)))
         ENDDO
@@ -627,6 +625,12 @@ CONTAINS
 
             A_CORR(SRC_PROXY_ASYMPS(RC_H_RL))%TERMS=-&
                 A_CORR(SRC_PROXY_ASYMPS(RC_H_RL))%TERMS/PI4
+
+            IF (s>S_MAX_THRESHOLD_ASYMP) THEN
+                DO I=SRC_PROXY_ASYMPS_MIN, SRC_PROXY_ASYMPS_MAX
+                    A_CORR(I)%TERMS(1:,:)=C_ZERO
+                ENDDO
+            ENDIF
         ENDASSOCIATE
     ENDFUNCTION
 
@@ -666,6 +670,12 @@ CONTAINS
             ENDIF
             A_CORR(RECV_PROXY_ASYMPS(IE_LP))%TERMS=A_CORR(RECV_PROXY_ASYMPS(IE_LP))%TERMS/sigma
             A_CORR(RECV_PROXY_ASYMPS(IE_RR))%TERMS=A_CORR(RECV_PROXY_ASYMPS(IE_RR))%TERMS/sigma
+
+            IF (s>S_MAX_THRESHOLD_ASYMP) THEN
+                DO I=RECV_PROXY_ASYMPS_MIN, RECV_PROXY_ASYMPS_MAX
+                    A_CORR(I)%TERMS(1:,:)=C_ZERO
+                ENDDO
+            ENDIF
         ENDASSOCIATE
 
     ENDFUNCTION

@@ -93,7 +93,7 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: MAP_TO_SCALARS_GRID, MAP_FROM_SCALARS_GRID
     PUBLIC :: GET_ANGLE_SIN_HALF
 
-    PUBLIC :: DUMP_SCALAR
+    PUBLIC :: DUMP_SCALAR, DUMP_SCALAR_BIN
     PUBLIC :: GET_INTERVAL
     PUBLIC :: SET_MAX_CHUNK_SIZE
 
@@ -662,6 +662,36 @@ CONTAINS
     ENDSUBROUTINE
 
 
+    SUBROUTINE DUMP_SCALAR_BIN(GR_TABLE, Itf, fname)
+        USE Distributed_IO_Module 
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
+        INTEGER, INTENT(IN) :: Itf
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER, PARAMETER::NN=10
+        INTEGER :: IERROR
+        CHARACTER (len=1024) :: ERR_MSG
+        REAL(DP)::x(NN), xa(NN), s, x1
+        INTEGER::I, K, II(NN), J, JJ
+        COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr, 0:2)
+        COMPLEX(DP)::u(NN*GR_TABLE%TABLE%Ny, 0:2, GR_TABLE%TF(Itf)%Nrr)
+        ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf), angle=>GR_TABLE%TABLE%alpha, &
+                Y0=>GR_TABLE%TABLE%Y22)
+            JJ=1
+            DO K=0, GR_TABLE%TABLE%Ny-1
+                s=(angle(K+1)-angle(K))/(NN+1)
+                x1=angle(K)
+                xa=[(x1+s*I, I=1, NN)]
+                x=SIN(xa/R_TWO)
+                II=GET_INTERVAL(x,TABLE)
+                v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
+                DO J=1, NN
+                    U(JJ,:,:)=TRANSPOSE(v(J,:,:))
+                    JJ=JJ+1
+                ENDDO
+            ENDDO
+            CALL DUMP_ARRAY(U, fname, IERROR, ERR_MSG)
+        ENDASSOCIATE
+    ENDSUBROUTINE
 
   SUBROUTINE SET_QS_BY_LAT_CMPS(Q_THRESHOLD, GR_TABLE)
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE

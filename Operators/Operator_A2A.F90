@@ -111,7 +111,6 @@ CONTAINS
         
     ENDSUBROUTINE
 
-#define dump_scalar
     SUBROUTINE CALCULATE_A2A(run_data, I_source, A2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_source
@@ -155,7 +154,7 @@ CONTAINS
 
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 !                STOP
-            IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A(A2A_OP)
+            IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A_BIN(A2A_OP)
 
 !#define dump_series
 #ifdef dump_series
@@ -178,7 +177,7 @@ CONTAINS
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
 
-            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_SCALARS_A2A(A2A_OP)
+            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_SCALARS_A2A_BIN(A2A_OP)
             
             IF (run_data%cpt%only_scalars) THEN
                 CALL FINALIZE_GEMMIE()
@@ -248,6 +247,39 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE DUMP_SERIES_A2A_SUM(A2A_OP) 
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER :: I
+        CHARACTER (len=4), PARAMETER :: S_NAME(4)=["S_LP", "S_LT", "S_LR", "S_RR"]
+
+        ASSOCIATE( SERIES=>A2A_OP%IE_OP%SERIES,&
+                mpi=>A2A_OP%IE_OP%mpi)
+            IF (mpi%master) THEN
+                DO I=IE_LP, IE_RR
+                    CALL DUMP_ARRAY_CHARACTER(SUM(SERIES(I)%S(:,:),2), S_NAME(I)//"_sum"//".dat")
+                ENDDO
+
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_SERIES_A2A_BIN(A2A_OP) 
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER :: I
+        CHARACTER (len=4), PARAMETER :: S_NAME(4)=["S_LP", "S_LT", "S_LR", "S_RR"]
+        INTEGER :: IERROR
+        CHARACTER(len=1024) :: ERR_MSG
+        ASSOCIATE( SERIES=>A2A_OP%IE_OP%SERIES,&
+                mpi=>A2A_OP%IE_OP%mpi)
+            IF (mpi%master) THEN
+                DO I=IE_LP, IE_RR
+                    CALL DUMP_ARRAY(SERIES(I)%S, S_NAME(I)//".bin", IERROR, ERR_MSG)
+                ENDDO
+
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE DUMP_SCALARS_A2A(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER :: I1, I2, I, J
@@ -274,6 +306,21 @@ CONTAINS
                         J=I2+(I1-1)*Nr
                         CALL DUMP_SCALAR(GR_TABLE, IE_LR, "Q_"//trim(tag)//"_GLR.dat",J)
                     ENDDO
+                ENDDO
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE DUMP_SCALARS_A2A_BIN(A2A_OP) 
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER :: I1
+        CHARACTER (len=4), PARAMETER :: S_NAME(4)=["G_LP", "G_LT", "G_LR", "G_RR"]
+        ASSOCIATE( GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
+                mpi=>A2A_OP%IE_OP%mpi, Nr=>A2A_OP%IE_OP%Domain%Nr)
+            !            PRINT*, GR_TABLE%TF(IE_LT)%F_cos_der
+            IF (mpi%master) THEN
+                DO I1=IE_LP, IE_RR
+                        CALL DUMP_SCALAR_BIN(GR_TABLE, I1, S_NAME(I1)//".bin")
                 ENDDO
             ENDIF
         ENDASSOCIATE

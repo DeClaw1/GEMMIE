@@ -10,6 +10,7 @@ MODULE PROCESS_JSON
     CHARACTER(len=:), ALLOCATABLE, PROTECTED :: json_fname
     PUBLIC :: PARSE_JSON, UNSET_JSON_FNAME
     PUBLIC :: FSON_VALUE,  FSON_VALUE_COUNT, FSON_VALUE_GET, FSON_GET, FSON_DESTROY
+    PUBLIC :: IS_STRING_VALUE, IS_REAL_VALUE, IS_ARRAY_VALUE
 CONTAINS
 
     
@@ -70,4 +71,38 @@ CONTAINS
     SUBROUTINE UNSET_JSON_FNAME()
         IF (ALLOCATED(json_fname)) DEALLOCATE(json_fname)
     ENDSUBROUTINE
+
+
+    FUNCTION GET_VALUE_TYPE(p_json, path) RESULT(RES)
+        TYPE(fson_value),POINTER, INTENT(IN) :: p_json
+        CHARACTER(len=*), INTENT(IN) :: path
+        INTEGER :: RES
+        TYPE(fson_value),POINTER :: tmp
+        CALL FSON_GET(p_json, path, tmp)
+        RES=tmp%value_type
+    ENDFUNCTION
+
+    FUNCTION IS_STRING_VALUE(p_json, path) RESULT(RES)
+        USE FSON_VALUE_M
+        TYPE(fson_value),POINTER, INTENT(IN) :: p_json
+        CHARACTER(len=*), INTENT(IN) :: path
+        LOGICAL :: RES
+        RES=GET_VALUE_TYPE(p_json, path)==TYPE_STRING
+    ENDFUNCTION
+
+    FUNCTION IS_REAL_VALUE(p_json, path) RESULT(RES)
+        USE FSON_VALUE_M
+        TYPE(fson_value),POINTER, INTENT(IN) :: p_json
+        CHARACTER(len=*), INTENT(IN) :: path
+        LOGICAL :: RES
+        RES=GET_VALUE_TYPE(p_json, path)==TYPE_REAL
+    ENDFUNCTION
+
+    FUNCTION IS_ARRAY_VALUE(p_json, path) RESULT(RES)
+        USE FSON_VALUE_M
+        TYPE(fson_value),POINTER, INTENT(IN) :: p_json
+        CHARACTER(len=*), INTENT(IN) :: path
+        LOGICAL :: RES
+        RES=GET_VALUE_TYPE(p_json, path)==TYPE_ARRAY
+    ENDFUNCTION
 ENDMODULE

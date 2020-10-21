@@ -20,6 +20,9 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
     PUBLIC :: DOUBLE_INTEGRATE_RADIAL
 CONTAINS
+
+!#define no_asymp
+
 #ifdef USE_OPEN_ACC
 #undef USE_OPEN_ACC
 #endif
@@ -164,7 +167,6 @@ CONTAINS
             ENDIF
         ENDDO 
     ENDSUBROUTINE
-        
 
     SUBROUTINE PREPARE_QUADRATURE_COEFFS(rad_op, mpi, Nterms, C_MAIN, C_RR) 
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
@@ -371,6 +373,7 @@ CONTAINS
 #endif
             INT_MATCH=INT_MATCH+INT_SMOOTH
 #ifndef TRUNCATED_SERIES
+#ifndef no_asymp
             A_CORR=ASYMPTOTTICS_DOUBLE_INTEGRATION_MATCH(bkg, Layer)
 
             DO I=IE_LP, IE_RR
@@ -382,6 +385,7 @@ CONTAINS
             SERIES(IE_LT)%A_CORR(Ir1)=A_CORR(IE_LT)
             SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
             SERIES(IE_RR)%A_CORR(Ir1)=A_CORR(IE_RR)
+#endif
 #endif
             SERIES(IE_LP)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LP)
             SERIES(IE_LT)%S(N(1):N(2),Ir1)=INT_MATCH(N(1):N(2),IE_LT)

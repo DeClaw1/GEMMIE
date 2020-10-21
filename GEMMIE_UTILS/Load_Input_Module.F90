@@ -735,13 +735,21 @@ CONTAINS
 
         CHARACTER(len=:), ALLOCATABLE::anomaly_sig
         INTEGER :: Nloc(0:mpi%comm_size-1)
+        REAL(DP) :: uniform_sig
 
         Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
         IF (ALLOCATED(siga)) DEALLOCATE(siga)
         ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))
-        CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
-        CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
-        CALL LOAD_ARRAY(trim(anomaly_sig), mpi, siga, IERROR, ERR_MSG)
+        IERROR=0
+        IF (IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
+            CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
+            CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
+            CALL LOAD_ARRAY(trim(anomaly_sig), mpi, siga, IERROR, ERR_MSG)
+        ELSE
+            CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
+            CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
+            siga=uniform_sig
+        ENDIF
 
     ENDSUBROUTINE
 

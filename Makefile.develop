@@ -6,8 +6,9 @@ endif
 
 ifeq ($(PLATFORM), DEBUG)
 	OPTS=-g  -O3 -fstack-arrays -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
+	OPTS+= -D trap_errorneous
 else
-	OPTS=-g   -O3 -fstack-arrays -march=native -mtune=native    -flto  
+	OPTS=-g   -Ofast -ffast-math -fstack-arrays -march=native -mtune=native    -flto  
 	OPTS+= -D full_performance
  NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
@@ -43,7 +44,6 @@ OPTS+=$(USER_OPTIONS)
 ifdef use_traps
 	OPTS+=$(TRAPS)
 endif
-OPTS+= -D trap_errorneous
 
 
 
