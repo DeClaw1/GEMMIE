@@ -562,6 +562,10 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE :: fields2(:)
 
         ALLOCATE(fields2(SIZE(run_data%Sources)))
+        CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I,&
+            STORE_NORMAL_FIELD, fields2)
+        CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I,&
+            STORE_ANOMALOUS_FIELD, fields2)
 
 
         IF (store_ops) THEN
@@ -575,6 +579,8 @@ CONTAINS
         IF (run_data%solver%ONLY_CALC_TENSORS) RETURN
 
         IF (ALLOCATED(fields)) THEN
+            CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I,&
+                STORE_NORMAL_FIELD, fields)
             fields(I)%E_n=fields2(I)%E_a
             fields(I)%H_n=fields2(I)%H_a
 
@@ -1382,27 +1388,27 @@ CONTAINS
 
         INTEGER:: I_phi, L_obs, Nphi_loc(2)
         REAL(DP) :: r_obs
-
+        
+        r_obs=run_data%recvs%r(I_obs)
         IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
             ALLOCATE(phi_s(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
             DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
                 phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi
             ENDDO
+            CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%anomaly, run_data%work_bkg, domain, bkg)
         ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN
             Nphi_loc=run_data%recvs%Nphi_loc
             ALLOCATE(phi_s(Nphi_loc(1):Nphi_loc(2)))
             phi_s=run_data%recvs%phis(Nphi_loc(1):Nphi_loc(2))
+            bkg=run_data%work_bkg
         ELSE
-            CALL LOGGER_ERROR("There are no way to determine phi coordinate of recievers")
+            CALL LOGGER_ERROR("There are no way to determine phi coordinates of the recievers")
             CALL FINALIZE_GEMMIE()
             STOP 39
         ENDIF
 
-        r_obs=run_data%recvs%r(I_obs)
-        CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%anomaly, run_data%work_bkg, domain, bkg)
 
         L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
-
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
 
         CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&

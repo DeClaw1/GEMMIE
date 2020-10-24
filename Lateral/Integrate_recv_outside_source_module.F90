@@ -74,6 +74,8 @@ MODULE  INTEGRATE_RECV_OUTSIDE_SOURCE_MODULE
 
 CONTAINS
 
+#define use_corr_for_E_RT
+!#define use_corr_for_H_RP
 
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E, G_H) 
@@ -169,7 +171,6 @@ CONTAINS
 
     
 
-!#define use_corr_hr
     SUBROUTINE INTEGRATE_EJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E) 
         INTEGER, INTENT(IN) :: CORR_TYPE(2)
@@ -899,11 +900,13 @@ CONTAINS
 
 !-------------------------------- G^E_RT
 
+#ifdef use_corr_for_E_RT
             DO Ip2=1,2
-                F0(Ip2)=F(Ip2, I, RC_E_RL)*Q_Sin_Theta_s(Ip2)
+                F0(Ip2)=-F(Ip2, I, RC_E_RL)*Q_Sin_Theta_s(Ip2)
             ENDDO
 
             G_E(I ,S2O_E_RT)=F0(2)-F0(1)
+#endif
 
 !-------------------------------- G^E_RP
 
@@ -947,7 +950,7 @@ CONTAINS
 
                 !-------------------------------- G^H_RP
 
-#ifdef use_corr_hr
+#ifdef use_corr_for_H_R
                 DO Ip2=1,2
                        F0(Ip2)=F(Ip2, I, RC_H_RL)*Q_Sin_Theta_s(Ip2)
                 ENDDO
@@ -980,11 +983,11 @@ CONTAINS
         II=GET_INTERVAL(a,TABLE)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
-
+#ifdef use_corr_for_E_RT
         IF (USE_CORR) THEN
             F_RL=CALCULATE_FUNC_BY_TABLE(II, a, FT(RC_E_RL))
         ENDIF
-
+#endif
         CALL FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             F_RL, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
 
@@ -1047,6 +1050,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN)  :: DER12_F_E(1:,1:, 1:, RC_E_LP:)
         COMPLEX(DP), INTENT(OUT) :: E(:,:, DIPOLE_E_TT:)
         LOGICAL,  INTENT(IN) :: USE_CORR
+        INTEGER :: I
         
         E=C_ZERO
         IF ( .NOT. USE_CORR) THEN
@@ -1074,8 +1078,17 @@ CONTAINS
             E(:,:, DIPOLE_E_PP)=FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
                 theta_s, DER12_F_E(:,:,1,RC_E_LT))
 
+#ifdef use_corr_for_E_RT
             E(:,:, DIPOLE_E_RT)=FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
                 theta_s,  F_RL)
+#else
+            E(:,:, DIPOLE_E_RT)=FINALIZE_G_E_R_THETA(phi_r,theta_r, phi_s,&
+                theta_s, DER_F_E(:,:,RC_E_RL))
+
+            DO I=1, SIZE(E,2)
+                E(:,I, DIPOLE_E_RT)= E(:,I, DIPOLE_H_RT)*SIN(theta_s)
+            ENDDO
+#endif
 
             E(:,:, DIPOLE_E_RR)=FINALIZE_G_E_R_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
                 theta_s, F_RR)
@@ -1133,7 +1146,7 @@ CONTAINS
 
         H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
             theta_s, DER_F_H(:,:,RC_H_LR))
-#ifdef use_corr_hr
+#ifdef use_corr_for_H_RP
         H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
             theta_s, F_RR)
 #else
