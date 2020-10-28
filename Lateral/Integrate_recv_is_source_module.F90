@@ -565,7 +565,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_TT_PP_TR(FT, TABLE, sin_delta_phi, &
+    SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_TT_PP_TR(FT, TABLE, sin_delta_phi, &
             Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv,&
             G_TT_PP, G_TR) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
@@ -623,7 +623,7 @@ CONTAINS
 
 
             II=GET_INTERVAL(a, TABLE)
-
+            
 
             F=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 

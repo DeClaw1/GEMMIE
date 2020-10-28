@@ -71,13 +71,17 @@ CONTAINS
 
    SUBROUTINE START_TIMER(TC)
         TYPE(TIMER_COUNTER), INTENT(INOUT) :: TC
+        !$OMP MASTER
         TC%N=TC%N+1
         TC%last_time=GetTime()
+        !$OMP ENDMASTER
     ENDSUBROUTINE
 
     SUBROUTINE STOP_TIMER(TC)
         TYPE(TIMER_COUNTER), INTENT(INOUT) :: TC
+        !$OMP MASTER
         TC%T=TC%T+GetTime()-TC%last_time
         TC%last_time=0
+        !$OMP ENDMASTER
     ENDSUBROUTINE
 END MODULE 

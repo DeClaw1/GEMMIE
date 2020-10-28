@@ -312,7 +312,7 @@ CONTAINS
 
         TYPE(FSON_VALUE), POINTER :: ap
         INTEGER::I
-        REAL(DP),ALLOCATABLE::thetas(:),d(:)
+        REAL(DP),ALLOCATABLE::thetas(:), d(:), thetas_rng(:)
         REAL(DP)::Sphere_Radius, phi0, dR
         REAL(DP)::dtheta, dphi
         TYPE(FSON_VALUE), POINTER :: check
@@ -344,8 +344,11 @@ CONTAINS
         ENDIF
 
         CALL FSON_GET(ap, "Thetas", check)
-        IF (ASSOCIATED(check)) &
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "", "Thetas", thetas)
+        IF (ASSOCIATED(check)) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "", "Thetas", thetas, 0d0)
+        ELSEIF (.NOT. Domain%Globe) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Thetas range",  "Thetas range", thetas_rng, 0d0)
+        ENDIF
 
         IF (Domain%Ntheta<0) THEN
             Domain%Ntheta=SIZE(thetas)-1
@@ -359,6 +362,7 @@ CONTAINS
         IF (Domain%Globe) THEN
             Domain%dphi=R_TWO*PI/Domain%Nphi
             Domain%PHI_TYPE=PHI_GLOBE
+
             IF (SIZE(thetas)==1) THEN
                 dtheta=PI/Domain%Ntheta
                 Domain%thetas(0)=R_ZERO
@@ -367,7 +371,7 @@ CONTAINS
                 ENDDO
                 Domain%thetas(Domain%Ntheta)=PI
             ELSEIF (Domain%Ntheta==SIZE(thetas)-1) THEN
-                Domain%thetas=thetas
+                Domain%thetas=DEG2RAD(thetas)
             ELSE 
                 CALL LOGGER_ERROR("Inconsistent data for theta")
                 CALL PRINTF_ERR("Ntheta: " , Domain%Ntheta)
@@ -385,24 +389,24 @@ CONTAINS
 
             Domain%dphi=DEG2RAD(dphi)
             Domain%phi0=DEG2RAD(phi0)
-
-            IF (SIZE(thetas)==1) THEN
-                dtheta=PI/Domain%Ntheta
-                Domain%thetas(0)=R_ZERO
-                DO I=1, Domain%Ntheta-1
-                    Domain%thetas(I)=I*dtheta
+            IF (ALLOCATED(thetas_rng)) THEN
+                dtheta=(thetas_rng(2)-thetas_rng(1))/Domain%Ntheta
+                DO I=0, Domain%Ntheta-1
+                    Domain%thetas(I)=thetas_rng(1)+I*dtheta
                 ENDDO
-                Domain%thetas(Domain%Ntheta)=PI
-            ELSEIF (Domain%Ntheta/=SIZE(thetas)-1) THEN
+                Domain%thetas(Domain%Ntheta)=thetas_rng(2)
+                Domain%thetas=DEG2RAD(Domain%thetas)
+            ELSEIF (Domain%Ntheta==SIZE(thetas)-1) THEN
+                Domain%thetas=DEG2RAD(thetas)
+            ELSE
                 CALL LOGGER_ERROR("Inconsistent data for theta")
                 CALL PRINTF_ERR("Ntheta: " , Domain%Ntheta)
                 CALL PRINTF_ERR("Number of cells: ", SIZE(thetas)-1)
                 CALL FINALIZE_GEMMIE()
                 STOP 20
-            ELSE
-                Domain%thetas=DEG2RAD(thetas)
             ENDIF    
         ENDIF
+
         IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "rdepths",&

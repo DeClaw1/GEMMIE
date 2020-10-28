@@ -581,14 +581,14 @@ CONTAINS
         IF (ALLOCATED(fields)) THEN
             CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I,&
                 STORE_NORMAL_FIELD, fields)
-            fields(I)%E_n=fields2(I)%E_a
-            fields(I)%H_n=fields2(I)%H_a
+            fields(I)%E_n=fields2(I)%E_n
+            fields(I)%H_n=fields2(I)%H_n
 
             CALL STORE_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields(I))
         ELSE
 
-            fields2(I)%E_n=fields2(I)%E_a
-            fields2(I)%H_n=fields2(I)%H_a
+!            fields2(I)%E_n=fields2(I)%E_a
+!            fields2(I)%H_n=fields2(I)%H_a
             CALL STORE_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields2(I))
         ENDIF
 

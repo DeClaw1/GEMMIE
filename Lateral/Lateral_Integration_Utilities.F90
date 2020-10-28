@@ -641,16 +641,16 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    FUNCTION INIT_CACHED_DTHETA_SINES_ARRAY(N_max, Ng_max) RESULT(RES)
-        INTEGER, INTENT(IN) :: N_max, Ng_max
+    FUNCTION INIT_CACHED_DTHETA_SINES_ARRAY(N_max, Ng_min, Ng_max) RESULT(RES)
+        INTEGER, INTENT(IN) :: N_max, Ng_min, Ng_max
         TYPE (CACHED_DTHETA_SINES_ARRAY) :: RES
         INTEGER :: NM
         RES%N_hash=N_max
-        RES%M=Ng_max**2
-        NM=N_max*Ng_max**2
+        RES%M=Ng_min**2
+        NM=MAX(N_max*Ng_min**2, Ng_max**2)
         RES%NM=NM
-        RES%N_s=Ng_max
-        RES%N_r=Ng_max
+        RES%N_s=Ng_min
+        RES%N_r=Ng_min
         ALLOCATE(RES%Itheta2(0:N_max-1))
         RES%Itheta2=-1
         ALLOCATE(RES%SinDtheta(0:NM-1))
@@ -682,8 +682,8 @@ CONTAINS
             ENDIF
 
             Itheta2=Itheta_r+WN_THETA%Ntheta*(Itheta_s-1)
+            
             I=MODULO(Itheta2, H_SINES%N_hash)
-
             IF (H_SINES%Itheta2(I)/=Itheta2) THEN
                 IF (H_SINES%Itheta2(I)>-1) H_SINES%collisions=H_SINES%collisions+Ng_r*Ng_s
                 H_SINES%Itheta2(I)=Itheta2

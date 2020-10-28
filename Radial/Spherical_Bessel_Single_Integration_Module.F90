@@ -438,19 +438,21 @@ CONTAINS
                 IF (I_rad_op == L_obs ) THEN
                     A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), AT_LAYER_TOP)
                 ELSE
-                    !       A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
+!                    A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
                 ENDIF
 #endif
             ELSE
-              !  !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
-             !   !$OMP DO SCHEDULE(GUIDED)
+              !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+                !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)
                     TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
                         L_obs, I, A(:,:,I), SOURCE_ABOVE_RECIEVER)
                 ENDDO
-              !  !$OMP ENDDO
-              !  !$OMP END PARALLEL
-                !A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
+                !$OMP ENDDO
+                !$OMP END PARALLEL
+#ifndef TRUNCATED_SERIES
+!                A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
+#endif
             ENDIF
 
 #ifndef TRUNCATED_SERIES

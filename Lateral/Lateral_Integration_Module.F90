@@ -31,8 +31,8 @@ MODULE  LATERAL_INTEGRATION_MODULE
 
     ENDINTERFACE
 
-    INTEGER, PUBLIC, PARAMETER :: MIN_SIN_DTHETA_CACHE_SIZE=180*180
-    INTEGER, PUBLIC, PARAMETER :: SIN_DTHETA_MIN_NODES_N=4
+    INTEGER, PUBLIC, PARAMETER :: MAX_SIN_DTHETA_CACHE_SIZE=180*180
+    INTEGER, PUBLIC, PARAMETER :: SIN_DTHETA_MAX_NODES_N=4
 
 
     INTEGER, PUBLIC, PROTECTED :: COUNTER2(6)=0
@@ -148,11 +148,14 @@ CONTAINS
             ENDIF
 
 #endif
-
-            IF (CORR_TYPE(2)/=USE_CORR_FOR_GALERKIN) THEN
                 CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE, NR, TF, TABLE,&
                     &GRID_LAT, INT_GRID2, Nphi, &
                     &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
+
+            IF (CORR_TYPE(2)/=USE_CORR_FOR_GALERKIN) THEN
+               ! CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE, NR, TF, TABLE,&
+                !    &GRID_LAT, INT_GRID2, Nphi, &
+                !    &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
             ELSE
                 G_1(1:Nrr)=G_DIAG(:,1)
                 G_1(Nrr+1:2*Nrr)=G_DIAG(:,2)
@@ -160,10 +163,10 @@ CONTAINS
                 G_1(2*Nrr+1:3*Nrr)=G_TP(:,1)
                 G_1(3*Nrr+1:4*Nrr)=G_DIAG(:,3)
 
-                G_1(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,1)
+           !     G_1(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,1)
                 G_1(4*Nrr+NR**2+1:)=G_PR(:,1)
                 G_2(2*Nrr+1:3*Nrr)=G_TP(:,2)
-                G_2(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,2)
+            !    G_2(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,2)
                 G_2(4*Nrr+NR**2+1:)=G_PR(:,2)
             ENDIF
 
@@ -418,6 +421,7 @@ CONTAINS
 
         CALL GET_DTHETA_SINES_AT_NODES(WN_THETA,  H_SIN_DTHETA,&
             & Ntheta_s, Ntheta_r, Q_delta_sin, Q_delta_sin2)
+
 
         phi_s(1)=Nphi*dphi
         phi_s(2)=(Nphi+1)*dphi
@@ -691,7 +695,7 @@ CONTAINS
     ENDASSOCIATE
 ENDSUBROUTINE
 
-    PURE FUNCTION INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, GR_TABLE, dphi,theta_s,theta_r,&
+     FUNCTION INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, GR_TABLE, dphi,theta_s,theta_r,&
             &Ng_phi, Ng_theta, Itheta_rs,  WN_theta) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
@@ -753,7 +757,6 @@ ENDSUBROUTINE
              !       S_RR=S_RR-TMP_SYMM(:, 3)*SIN(Theta(I_phi, I_theta))*W_r(I_phi, I_theta)
                 ENDDO
             ENDDO
-
         ENDASSOCIATE
 
         CALL  GET_ADDITION_TERMS_FOR_DIAG_COMPONENTS(NR, GR_TABLE, dphi, 0, theta_s,theta_r,&
@@ -871,7 +874,7 @@ ENDSUBROUTINE
             ENDIF
 
         ENDASSOCIATE
-
+        
 
     ENDSUBROUTINE
 

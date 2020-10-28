@@ -443,10 +443,10 @@ CONTAINS
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_func_der)) &
             IE_OP%GR_TABLE%TF(K)%F_func_der=C_ZERO
-        IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_func_der_leg)) &
-            IE_OP%GR_TABLE%TF(K)%F_func_der_leg=C_ZERO
-        IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_antid)) &
-            IE_OP%GR_TABLE%TF(K)%F_antid=C_ZERO
+        !IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_func_der_leg)) &
+        !    IE_OP%GR_TABLE%TF(K)%F_func_der_leg=C_ZERO
+        !IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%F_antid)) &
+        !    IE_OP%GR_TABLE%TF(K)%F_antid=C_ZERO
         IF (ALLOCATED(IE_OP%GR_TABLE%TF(K)%CORR_MULT))&
             IE_OP%GR_TABLE%TF(K)%CORR_MULT=C_ZERO
     ENDSUBROUTINE

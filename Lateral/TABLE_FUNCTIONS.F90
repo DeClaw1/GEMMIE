@@ -54,11 +54,11 @@ MODULE  TABLE_FUNCTIONS
 
     TYPE TABLE_FUNCTION
         INTEGER:: Nrr=-1
-        INTEGER, ALLOCATABLE :: ASYMP_TYPE(:)
+!        INTEGER, ALLOCATABLE :: ASYMP_TYPE(:)
         COMPLEX(DP), ALLOCATABLE  :: CORR_MULT(:,:) 
         COMPLEX(DP), ALLOCATABLE  :: F_func_der(:,:,:,:) 
-        COMPLEX(DP), ALLOCATABLE  :: F_func_der_leg(:,:,:,:) 
-        COMPLEX(DP), ALLOCATABLE  :: F_antid(:,:,:,:) 
+!        COMPLEX(DP), ALLOCATABLE  :: F_func_der_leg(:,:,:,:) 
+!        COMPLEX(DP), ALLOCATABLE  :: F_antid(:,:,:,:) 
     ENDTYPE
 
     TYPE GREEN_SCALARS_TABLE_TYPE
@@ -227,8 +227,8 @@ CONTAINS
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:2, Nr1*Nr2 , SIZE(SERIES))
 #endif
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
+        TYPE (TIMER_COUNTER) :: TC(3)
         K_not_smooth=-1
-
         CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
                 Ny=>GR_TABLE%TABLE%Ny,&
@@ -251,14 +251,14 @@ CONTAINS
                 ALLOCATE(GR_TABLE%TF(Jfunc)%CORR_MULT(&
                     2, GR_TABLE%TF(Jfunc)%Nrr))
 
-                ALLOCATE(GR_TABLE%TF(Jfunc)%ASYMP_TYPE(&
-                    GR_TABLE%TF(Jfunc)%Nrr))
+                !ALLOCATE(GR_TABLE%TF(Jfunc)%ASYMP_TYPE(&
+                !    GR_TABLE%TF(Jfunc)%Nrr))
 
                 GR_TABLE%TF(Jfunc)%F_func_der=C_ZERO
 
                 DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
                     GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
-                    GR_TABLE%TF(Jfunc)%ASYMP_TYPE(Ir)=SERIES(Jfunc)%A_CORR(Ir)%ASYMP_TYPE
+                !    GR_TABLE%TF(Jfunc)%ASYMP_TYPE(Ir)=SERIES(Jfunc)%A_CORR(Ir)%ASYMP_TYPE
                 ENDDO
             ENDDO
 
@@ -268,13 +268,18 @@ CONTAINS
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N_int0(1), N_int0(2)
 
+                CALL START_TIMER(TC(1))
                 C_Y0=GET_TRANSFORMATION_COEFFS(Y0(I),Y0(I+1), N, MAX_ORDER_Y0)
+                CALL STOP_TIMER(TC(1))
 #ifndef TRUNCATED_SERIES
+                CALL START_TIMER(TC(2))
                 IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN 
                     CALL PREPARE_ALL_ASYMP_PARTS_PACKED(Nr1, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
                 ELSE
                     CALL PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
                 ENDIF
+                CALL STOP_TIMER(TC(2))
+                CALL START_TIMER(TC(3))
 #endif
                 DO Jfunc=1, Ns 
                     DO Ir=1, SERIES(Jfunc)%Nrr
@@ -307,10 +312,12 @@ CONTAINS
 #endif
                     ENDDO
                 ENDDO
+                CALL STOP_TIMER(TC(3))
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-            
+!            CALL PRINTF_LOG("TIMER AT MASTER:", TC(1:3)%T )           
+            PRINT*, TC(1:3)%T
             CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
 
 
@@ -319,7 +326,7 @@ CONTAINS
            CALL SMOOTH_SCALARS(GR_TABLE)
 
 
-           CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
+           CALL FINALIZE_TABLE_FUNCS2(GR_TABLE)
     ENDSUBROUTINE
 
     SUBROUTINE SMOOTH_SCALARS(GR_TABLE)
@@ -405,10 +412,10 @@ CONTAINS
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jfunc, I, Ir, J)
             !$OMP DO SCHEDULE(GUIDED)
             DO Jfunc=1, Ns 
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der_leg(0:MAX_ORDER_F0,&
-                   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny-1, FUNC:DERIV_2))
+                !ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der_leg(0:MAX_ORDER_F0,&
+                !   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny-1, FUNC:DERIV_2))
 
-               GR_TABLE%TF(Jfunc)%F_func_der_leg=GR_TABLE%TF(Jfunc)%F_func_der
+!               GR_TABLE%TF(Jfunc)%F_func_der_leg=GR_TABLE%TF(Jfunc)%F_func_der
                 DO I=0, Ny-1
                     DO Ir=1, TF(Jfunc)%Nrr
                         
@@ -469,10 +476,10 @@ CONTAINS
                 &)
 
             DO Jfunc=1, Ns 
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der_leg(0:MAX_ORDER_F0,&
-                    GR_TABLE%TF(Jfunc)%Nrr, 0:Ny-1, FUNC:DERIV_2))
+                !ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der_leg(0:MAX_ORDER_F0,&
+                !    GR_TABLE%TF(Jfunc)%Nrr, 0:Ny-1, FUNC:DERIV_2))
 
-                GR_TABLE%TF(Jfunc)%F_func_der_leg=GR_TABLE%TF(Jfunc)%F_func_der
+                !GR_TABLE%TF(Jfunc)%F_func_der_leg=GR_TABLE%TF(Jfunc)%F_func_der
 
                 DO I=0, Ny-1
                     DO Ir=1, TF(Jfunc)%Nrr
