@@ -710,6 +710,25 @@ CONTAINS
         !$OMP ENDCRITICAL (SIN_THETA_CACHE)
     ENDSUBROUTINE 
 
+    SUBROUTINE GET_DTHETA_SINES_AT_NODES2(WN_THETA, Itheta_s, Itheta_r, DTheta_Sin2)
+        TYPE (NODES_WEIGHTS_THETA_TYPE), INTENT(IN):: WN_THETA
+        INTEGER, INTENT(IN) :: Itheta_s, Itheta_r
+        REAL(DP), INTENT(INOUT) :: DTheta_Sin2(WN_THETA%Ng_s, WN_THETA%Ng_r)
+
+        REAL(DP) :: d1, d2
+        INTEGER :: Ir, Is
+        ASSOCIATE(Ng_s=>WN_THETA%Ng_s, Ng_r=>WN_THETA%Ng_r)
+            
+                DO Ir=1,Ng_r
+                    DO Is=1,Ng_s
+                        d1=WN_THETA%Thetas_r(Ir,Itheta_r)-WN_THETA%Thetas_s(Is,Itheta_s)
+                        d2=SIN((d1/R_TWO))**2
+                        d1=SIN(d1)
+                        DTheta_Sin2(Is, Ir)=d2
+                    ENDDO
+                ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE 
 
     FUNCTION PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, Int_type, Int_map) RESULT(RES)
         TYPE (GRID_TRIGONOMETRY), INTENT(IN) :: GRID

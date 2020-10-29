@@ -453,7 +453,7 @@ CONTAINS
                             INT_UTILS%H_SIN_DTHETA, INT_UTILS%H_SIN_DTHETA2, I_kind)
                     ELSE
                         tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                            &NR, GRID,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
                             Iphi-1, Itheta_s, Itheta_r,&
                             INT_UTILS%H_SIN_DTHETA2)
                     ENDIF
@@ -523,7 +523,7 @@ CONTAINS
                                 INT_UTILS%H_SIN_DTHETA, INT_UTILS%H_SIN_DTHETA2, I_kind)
                         ELSE
                             tensor_elems(:,KK) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                                &NR,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                                &NR, GRID,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
                                 Iphi-1, Itheta_s, Itheta_r,&
                                 INT_UTILS%H_SIN_DTHETA2)
                         ENDIF

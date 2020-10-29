@@ -239,7 +239,7 @@ CONTAINS
         ENDIF
 
         CALL INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(.FALSE., FT, TABLE, phi_s, phi_r, theta_s,&
-            theta_r, Ktheta, TMP_E) ! ???
+            theta_r, MAGICK_N_THETA, TMP_E) ! ???
 
         G_E=G_E+TMP_E
 
@@ -284,8 +284,8 @@ CONTAINS
                     CALL INTEGRATE_ALONG_PHI_S_ANALYTICALLY(FT, TABLE, phi_s, phi_r, Theta(J_theta),&
                         theta_r, G_E1, G_H1)
 
-                    G_E=G_E+G_E1*W(J_theta)!*SinTheta(J_theta)
-                    G_H=G_H+G_H1*W(J_theta)!*SinTheta(J_theta)
+                    G_E=G_E+G_E1*W(J_theta)
+                    G_H=G_H+G_H1*W(J_theta)
                 ENDDO
             ELSE
                 DO J_theta=1, Ktheta
@@ -308,7 +308,7 @@ CONTAINS
                 DO J_theta=1, Ktheta
                     CALL INTEGRATE_ALONG_PHI_S_ANALYTICALLY(FT, TABLE, phi_s, phi_r, Theta(J_theta),&
                         theta_r, G_E1)
-                    G_E=G_E+G_E1*W(J_theta)!*SinTheta(J_theta)
+                    G_E=G_E+G_E1*W(J_theta)
                 ENDDO
             ELSE
                 DO J_theta=1, Ktheta
@@ -994,13 +994,8 @@ CONTAINS
         IF (PRESENT(H)) THEN
             CALL PREPARE_SCALARS_DERIVATIVES_FOR_H(FT, II, a, DER12_F_H, DER_F_H, F_RR)
 
-            IF (USE_CORR) THEN
-                CALL FINALIZE_DIPOLE_H_FIELDS_CORR(phi_r, theta_r, phi_s, theta_s, &
-                    F_RR, DER_F_H, DER12_F_H, H)
-            ELSE
-                CALL FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
-                    F_RR, DER_F_H, DER12_F_H, H)
-            ENDIF
+            CALL FINALIZE_DIPOLE_H_FIELDS(USE_CORR, phi_r, theta_r, phi_s, theta_s, &
+                F_RR, DER_F_H, DER12_F_H, H)
         ENDIF
     ENDSUBROUTINE
 
@@ -1096,38 +1091,11 @@ CONTAINS
     
     ENDSUBROUTINE
 
-   PURE SUBROUTINE FINALIZE_DIPOLE_H_FIELDS(phi_r, theta_r, phi_s, theta_s, &
-            F_RL, DER_F_H, DER12_F_H, H)
-        !$ACC ROUTINE
-        REAL(DP),INTENT(IN) :: phi_r,theta_r
-        REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
-        COMPLEX(DP), INTENT(IN)  :: F_RL(:,:),  DER_F_H(1:, 1:,  RC_H_LR:)
-        COMPLEX(DP), INTENT(IN)  :: DER12_F_H(1:,1:, 1:, RC_H_LP:)
-        COMPLEX(DP), INTENT(OUT) :: H(:,:, DIPOLE_H_TT:)
 
-        H(:,:, DIPOLE_H_TT)=FINALIZE_G_H_THETA_THETA(phi_r,theta_r, phi_s,&
-            theta_s, DER12_F_H)
-        H(:,:, DIPOLE_H_TP)=FINALIZE_G_H_THETA_PHI  (phi_r,theta_r, phi_s,&
-            theta_s, DER12_F_H)
-        H(:,:, DIPOLE_H_TR)=FINALIZE_G_H_THETA_R    (phi_r,theta_r, phi_s,&
-            theta_s, DER_F_H(:,:,RC_H_LR))
-
-        H(:,:, DIPOLE_H_PT)=FINALIZE_G_H_PHI_THETA(phi_r,theta_r, phi_s,&
-            theta_s, DER12_F_H)
-        H(:,:, DIPOLE_H_PP)=FINALIZE_G_H_PHI_PHI(phi_r,theta_r, phi_s,&
-            theta_s, DER12_F_H)
-        H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R   (phi_r,theta_r, phi_s,&
-            theta_s, DER_F_H(:,:,RC_H_LR))
-
-        H(:,:, DIPOLE_H_RT)=FINALIZE_G_H_R_THETA(phi_r,theta_r, phi_s,&
-            theta_s, DER_F_H(:,:,RC_H_RL))
-        H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
-            theta_s, DER_F_H(:,:,RC_H_RL))
-    ENDSUBROUTINE
-
-   PURE  SUBROUTINE FINALIZE_DIPOLE_H_FIELDS_CORR(phi_r, theta_r, phi_s, theta_s, &
+   PURE  SUBROUTINE FINALIZE_DIPOLE_H_FIELDS(USE_CORR, phi_r, theta_r, phi_s, theta_s, &
            F_RR, DER_F_H, DER12_F_H, H)
         !$ACC ROUTINE
+        LOGICAL, INTENT(IN) :: USE_CORR
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(IN)  :: F_RR(1:,1:)
@@ -1137,26 +1105,42 @@ CONTAINS
         INTEGER :: I
 
         H=C_ZERO
-        H(:,:, DIPOLE_H_TP)=FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
-            theta_s, DER12_F_H(:,:, 1,RC_H_LT))
+        IF ( .NOT. USE_CORR) THEN
+            
+            H(:,:, DIPOLE_H_TP)=FINALIZE_G_H_THETA_PHI  (phi_r,theta_r, phi_s,&
+                theta_s, DER12_F_H)
 
+            H(:,:, DIPOLE_H_PT)=FINALIZE_G_H_PHI_THETA(phi_r,theta_r, phi_s,&
+                theta_s, DER12_F_H)
 
-        H(:,:, DIPOLE_H_PT)=FINALIZE_G_H_PHI_THETA_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
-            theta_s, DER12_F_H(:,:, 1, RC_H_LP))
+            H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R   (phi_r,theta_r, phi_s,&
+                theta_s, DER_F_H(:,:,RC_H_LR))
 
-        H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
-            theta_s, DER_F_H(:,:,RC_H_LR))
+            H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
+                theta_s, DER_F_H(:,:,RC_H_RL))
+
+        ELSE
+            H(:,:, DIPOLE_H_TP)=FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
+                theta_s, DER12_F_H(:,:, 1,RC_H_LT))
+
+            H(:,:, DIPOLE_H_PT)=FINALIZE_G_H_PHI_THETA_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
+                theta_s, DER12_F_H(:,:, 1, RC_H_LP))
+
+            H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
+                theta_s, DER_F_H(:,:,RC_H_LR))
 #ifdef use_corr_for_H_RP
-        H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
-            theta_s, F_RR)
+            H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
+                theta_s, F_RR)
 #else
-        H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
-            theta_s, DER_F_H(:,:,RC_H_RL))
-        
-        DO I=1, SIZE(H,2)
-            H(:,I, DIPOLE_H_RP)= H(:,I, DIPOLE_H_RP)*SIN(theta_s)
-        ENDDO
+            H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI(phi_r,theta_r, phi_s,&
+                theta_s, DER_F_H(:,:,RC_H_RL))
+
+            DO I=1, SIZE(H,2)
+                H(:,I, DIPOLE_H_RP)= H(:,I, DIPOLE_H_RP)*SIN(theta_s)
+            ENDDO
 #endif
+
+        ENDIF
     ENDSUBROUTINE
     !--------------------  MANY SOURCES ----------------------------------------!
 
