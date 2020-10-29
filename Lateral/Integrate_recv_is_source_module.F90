@@ -699,7 +699,7 @@ CONTAINS
 
     PURE SUBROUTINE INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(FT, TABLE, sin_delta_phi,&
             Ktheta, WN_theta, Q_delta_sin, Q_delta_sin2, TrigMult,  I_src, I_recv,&
-            res_r_symm, G_IE_PR) 
+            G_IE_TP_PT, G_IE_PR) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP) , INTENT(IN) :: Q_delta_sin(:, :)
@@ -709,7 +709,7 @@ CONTAINS
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         REAL(DP), INTENT(IN) ::TrigMult(:,:,:)
         INTEGER,INTENT(IN):: I_src, I_recv
-        COMPLEX(DP), INTENT(OUT) :: res_r_symm(FT(IE_LP)%Nrr, 2)
+        COMPLEX(DP), INTENT(OUT) :: G_IE_TP_PT(FT(IE_LP)%Nrr, 2)
         COMPLEX(DP), INTENT(OUT) :: G_IE_PR(FT(IE_LR)%Nrr)
 
 
@@ -725,8 +725,9 @@ CONTAINS
         INTEGER ::  II(Ktheta)
         INTEGER ::  It, I
 
-        res_r_symm=C_ZERO
+        G_IE_TP_PT=C_ZERO
         G_IE_PR=C_ZERO
+
         DO It=1, WN_theta%Ng_s
             W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
             Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
@@ -740,18 +741,21 @@ CONTAINS
 
         DO It=1, Ktheta
 
-            a= Q_delta_sin2(:,It)+&
-                Q_Sin_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+            a= Q_delta_sin2(1:Ktheta, It)+&
+                WN_theta%Q_Sin_Theta_s(1:Ktheta,I_src)*&
+                WN_theta%Q_Sin_Theta_s(It, I_recv)*&
                 sin_delta_phi
 
             a=SQRT(a)
 
             der_corr(:,1)=Q_delta_sin(:,It)/R_TWO+&
-                Q_Cos_Theta_r(:,It)*Q_Sin_Theta_s(:,It)*&
+                WN_theta%Q_Sin_Theta_s(1:Ktheta,I_src)*&
+                WN_theta%Q_Cos_Theta_s(It, I_recv)*&
                 sin_delta_phi
 
             der_corr(:,2)=-Q_delta_sin(:,It)/R_TWO+&
-                Q_Sin_Theta_r(:,It)*Q_Cos_Theta_s(:,It)*&
+                WN_theta%Q_Cos_Theta_s(1:Ktheta,I_src)*&
+                WN_theta%Q_Sin_Theta_s(It, I_recv)*&
                 sin_delta_phi
 
 
@@ -764,16 +768,16 @@ CONTAINS
             F(:, 1:FT(IE_LP)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LP))
 
             DO I=1, FT(IE_LP)%Nrr
-                res_r_symm(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
-                    +res_r_symm(I, IE_LP)
+               G_IE_TP_PT(I, IE_LP)=SUM(F(:,I)*c(:,1)*W(:, It))&
+                    +G_IE_TP_PT(I, IE_LP)
             ENDDO
 
 
             F(:, 1:FT(IE_LT)%Nrr)=CALCULATE_FUNC_BY_TABLE_DERIVATIVE(II, a, FT(IE_LT))
 
             DO I=1, FT(IE_LT)%Nrr
-                res_r_symm(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
-                    +res_r_symm(I, IE_LT)
+               G_IE_TP_PT(I, IE_LT)=SUM(F(:,I)*c(:,2)*W(:, It))&
+                    +G_IE_TP_PT(I, IE_LT)
             ENDDO
 
             F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))

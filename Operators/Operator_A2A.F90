@@ -437,36 +437,36 @@ CONTAINS
                 mpi=>A2A_OP%IE_OP%mpi,&
                 min_chunk=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%min_chunk,&
                 coords=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
-                
 
-                !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, J, I_kind2, tensor_elems_loc) 
-                !$OMP  DO SCHEDULE(GUIDED) 
-                DO KK=0, min_chunk(I_kind)-1
-                    J=chunk_start+KK
-                    CALL UNPACK_GRID_COORDS_2(coords(:, J), Iphi, Itheta_s,&
-                        Itheta_r, I_kind2)
 
-                    IF (I_kind==1) THEN
-                        tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR, GRID, INT_UTILS%INT_GRID_LAT, INT_UTILS%INT_GRID_LAT, GR_TABLE,&
-                            Iphi-1, Itheta_s, Itheta_r,&
-                            INT_UTILS%H_SIN_DTHETA, INT_UTILS%H_SIN_DTHETA2, I_kind)
-                    ELSE
-                        tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_DOUBLE(&
-                            &NR, GRID,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
-                            Iphi-1, Itheta_s, Itheta_r,&
-                            INT_UTILS%H_SIN_DTHETA2)
-                    ENDIF
+            !$OMP  PARALLEL DEFAULT(SHARED), PRIVATE(KK, Iphi, Itheta_s, Itheta_r, J, I_kind2, tensor_elems_loc) 
+            !$OMP  DO SCHEDULE(GUIDED) 
+            DO KK=0, min_chunk(I_kind)-1
+                J=chunk_start+KK
+                CALL UNPACK_GRID_COORDS_2(coords(:, J), Iphi, Itheta_s,&
+                    Itheta_r, I_kind2)
 
-                    CALL LOCAL_REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, INT_UTILS%pack_shifts,&
-                        GRID, TABLE, tensor_elems_loc,  J, J, A2A_OP%G_lin, A2A_OP%G_sq)
-                ENDDO
+                IF (I_kind==1) THEN
+                    tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                        &NR, GRID, INT_UTILS%INT_GRID_LAT, INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                        Iphi-1, Itheta_s, Itheta_r,&
+                        INT_UTILS%H_SIN_DTHETA, INT_UTILS%H_SIN_DTHETA2, I_kind)
+                ELSE
+                    tensor_elems_loc(:, 1) = INTEGRATE_G_COMPONENTS_DOUBLE(&
+                        &NR, GRID,  INT_UTILS%INT_GRID_LAT, GR_TABLE,&
+                        Iphi-1, Itheta_s, Itheta_r,&
+                        INT_UTILS%H_SIN_DTHETA2)
+                ENDIF
 
-                !$OMP END DO
-                !$OMP END PARALLEL 
+                CALL LOCAL_REPACK_OUTPUT_OF_DOUBLE_INTEGRATION(Nr, INT_UTILS%pack_shifts,&
+                    GRID, TABLE, tensor_elems_loc,  J, J, A2A_OP%G_lin, A2A_OP%G_sq)
+            ENDDO
 
-                chunk_end=TABLE%L_MAP%kind_shifts_loc(I_kind)-1
-                chunk_start=chunk_end+1
+            !$OMP END DO
+            !$OMP END PARALLEL 
+
+            chunk_end=TABLE%L_MAP%kind_shifts_loc(I_kind)-1
+            chunk_start=chunk_end+1
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -599,7 +599,7 @@ CONTAINS
             A2A_OP%sq_v_r(Ir2)*A2A_OP%sq_v_lat(It2)
         !        PRINT*, "NN", RES
         !        RES=RES**2
-        RES=R_ONE
+        !RES=R_ONE
     ENDFUNCTION
 
 

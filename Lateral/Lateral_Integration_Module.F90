@@ -49,7 +49,8 @@ MODULE  LATERAL_INTEGRATION_MODULE
     PUBLIC :: INTEGRATE_G_E_COMPONENTS_SINGLE
 CONTAINS
 
-
+!#define TR_by_func
+#define TP_PR_by_func
     FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL(NR, GRID_LAT, INT_GRID, INT_GRID2, GR_TABLE, &
             Nphi, Ntheta_s, Ntheta_r, H_SIN_DTHETA, H_SIN_DTHETA2, I_kind) RESULT(RES)
         INTEGER, INTENT(IN) :: NR
@@ -123,14 +124,21 @@ CONTAINS
                         G_DIAG, G_TR)
                     CORR_TYPE(2)=USE_CORR_FOR_GALERKIN
             ENDIF
-            
-            IF (CORR_TYPE(2)==USE_CORR_FOR_GALERKIN .AND. Nphi>0) THEN
-                CALL INTEGRATE_DOUBLE_TP_PR(NR, GR_TABLE, Nphi,dphi,theta_s,&
-                    &Ntheta_s, Ntheta_r, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA,&
-                    G_TP(:,1), G_PR(:,1))
-                CALL INTEGRATE_DOUBLE_TP_PR(NR, GR_TABLE, Nphi,dphi,theta_s,&
-                    &Ntheta_r, Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA,&
-                    G_TP(:,2), G_PR(:,2))
+           
+            IF (Nphi>0) THEN
+
+#ifndef TP_PR_by_func
+                IF (CORR_TYPE(2)==USE_CORR_FOR_GALERKIN) THEN
+#endif
+                    CALL INTEGRATE_DOUBLE_TP_PR(NR, GR_TABLE, Nphi,dphi,theta_s,&
+                        &Ntheta_s, Ntheta_r, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA, 1,&
+                        G_TP(:,1), G_PR(:,1))
+                    CALL INTEGRATE_DOUBLE_TP_PR(NR, GR_TABLE, Nphi,dphi,theta_s,&
+                        &Ntheta_r, Ntheta_s, INT_GRID%WN_phi, INT_GRID%WN_theta, H_SIN_DTHETA, 1,&
+                        G_TP(:,2), G_PR(:,2))
+#ifndef TP_PR_by_func
+                ENDIF
+#endif
             ELSE
                 G_TP=C_ZERO
                 G_PR=C_ZERO
@@ -146,18 +154,19 @@ CONTAINS
             ENDIF
 
 #endif
-            CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE, NR, TF, TABLE,&
-                &GRID_LAT, INT_GRID2, Nphi, &
-                &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
-                
-            !IF (CORR_TYPE(2)==USE_CORR_FOR_GALERKIN) THEN
-            !    PRINT*, Mtheta_s, Mtheta_r, Nphi, G_TR
-            !    PRINT*, Mtheta_s, Mtheta_r, Nphi, G_TR
-           ! ENDIF
+
+#ifndef TR_by_func
+                CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE, NR, TF, TABLE,&
+                    &GRID_LAT, INT_GRID2, Nphi, &
+                    &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
+#endif
 
             IF (CORR_TYPE(2)/=USE_CORR_FOR_GALERKIN) THEN
-                
 #ifdef TR_by_func
+                CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES(CORR_TYPE, NR, TF, TABLE,&
+                    &GRID_LAT, INT_GRID2, Nphi, &
+                    &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
+                
                 CALL INTEGRATE_DOUBLE_TR(NR, GR_TABLE, Nphi,dphi,theta_s,theta_r,&
                     &Ng_phi, Ng_theta, Mtheta_s, Mtheta_r, INT_GRID%WN_phi,&
                     INT_GRID%WN_theta, H_SIN_DTHETA, 1,&
@@ -165,6 +174,13 @@ CONTAINS
                 G_1(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,1)
                 G_2(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,2)
 
+#endif
+#ifdef TP_PR_by_func
+                
+                G_1(2*Nrr+1:3*Nrr)=G_TP(:,1)
+                G_1(4*Nrr+NR**2+1:)=G_PR(:,1)
+                G_2(2*Nrr+1:3*Nrr)=G_TP(:,2)
+                G_2(4*Nrr+NR**2+1:)=G_PR(:,2)
 #endif
             ELSE
                 G_1(1:Nrr)=G_DIAG(:,1)
@@ -205,6 +221,7 @@ CONTAINS
         COMPLEX(DP), DIMENSION( 4*((Nr*(Nr+1))/2)+2*Nr**2 ) :: G_1, G_2
 
         COMPLEX(DP), DIMENSION( Nr**2, 2) :: G_PR, G_TR
+        COMPLEX(DP), DIMENSION( ((Nr*(Nr+1))/2),2) :: G_TP
         INTEGER :: Mtheta_s, Mtheta_r, Nrr
         ASSOCIATE(&
                 Ng_theta=>INT_GRID2%WN_theta%Ng_s, Ng_phi=>INT_GRID2%WN_phi%Ng_r,&
@@ -218,20 +235,39 @@ CONTAINS
             CALL  INTEGRATE_DOUBLE_NUMERICAL_BY_EXPLICIT_DERIVATIVES_ALL( NR, TF, TABLE,&
                 & INT_GRID2, Nphi, &
                 &Ntheta_s, Ntheta_r, H_SIN_DTHETA2, G_1, G_2)
-#ifdef TR_by_func
+            Nrr=(Nr*(Nr+1))/2
             Mtheta_s=MAX(Ntheta_s, Ntheta_r)
             Mtheta_r=MIN(Ntheta_s, Ntheta_r)
+
+#ifdef TR_by_func
 
             CALL INTEGRATE_DOUBLE_TR(NR, GR_TABLE, Nphi,dphi,theta_s,theta_r,&
                 &Ng_phi, Ng_theta, Mtheta_s, Mtheta_r, INT_GRID2%WN_phi,&
                 INT_GRID2%WN_theta, H_SIN_DTHETA2, 2,&
                 G_TR)
 
-            Nrr=(Nr*(Nr+1))/2
-            !PRINT*, G_1(4*Nrr+1),"##", G_TR(1,1), "||", &
-            !Mtheta_s, Mtheta_r, Nphi, Ng_theta
             G_1(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,1)
             G_2(4*Nrr+1:4*Nrr+NR**2)=G_TR(:,2)
+#endif
+!#undef TP_PR_by_func
+#ifdef TP_PR_by_func
+            IF (Nphi>0) THEN
+                CALL INTEGRATE_DOUBLE_TP_PR(NR, GR_TABLE, Nphi, dphi, theta_s,&
+                    &Mtheta_s, Mtheta_r, INT_GRID2%WN_phi, INT_GRID2%WN_theta, H_SIN_DTHETA2, 2,&
+                    G_TP(:,1), G_PR(:,1))
+
+                CALL INTEGRATE_DOUBLE_TP_PR(NR, GR_TABLE, Nphi, dphi, theta_s,&
+                    &Mtheta_r, Mtheta_s, INT_GRID2%WN_phi, INT_GRID2%WN_theta, H_SIN_DTHETA2, 2, &
+                    G_TP(:,2), G_PR(:,2))
+!                PRINT*, G_1(2*Nrr+1), G_TP(1,1), "#", G_TP(1,2) ,"||", Nphi, Ntheta_s, Ntheta_r
+                G_1(2*Nrr+1:3*Nrr)=G_TP(:,1)
+  !              PRINT*, G_1(4*Nrr+NR**2+1), G_PR(1,1), "#", G_PR(1,2) ,"||", Nphi, Ntheta_s, Ntheta_r
+
+                G_1(4*Nrr+NR**2+1:)=G_PR(:,1)
+
+                G_2(2*Nrr+1:3*Nrr)=G_TP(:,2)
+                G_2(4*Nrr+NR**2+1:)=G_PR(:,2)
+            ENDIF
 #endif
             CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
 
@@ -730,7 +766,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_DOUBLE_TP_PR(NR, GR_TABLE, Nphi,dphi,theta_s,&
-            & Ntheta_s, Ntheta_r, WN_phi, WN_theta, H_SIN_DTHETA, S_G_THETA_PHI, S_G_PHI_R )
+            & Ntheta_s, Ntheta_r, WN_phi, WN_theta, H_SIN_DTHETA, Ikind, S_G_THETA_PHI, S_G_PHI_R )
         INTEGER, INTENT(IN) :: NR
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN)  :: GR_TABLE
         INTEGER,INTENT(IN)::Nphi
@@ -741,6 +777,7 @@ CONTAINS
         TYPE(NODES_WEIGHTS_THETA_TYPE),INTENT(IN)::WN_theta
         TYPE(CACHED_DTHETA_SINES_ARRAY), INTENT(INOUT) :: H_SIN_DTHETA
 
+        INTEGER, INTENT(IN) :: Ikind
         COMPLEX(DP), INTENT(OUT) :: S_G_THETA_PHI( (NR*(NR+1))/2 )
         COMPLEX(DP), INTENT(OUT) :: S_G_PHI_R(NR**2)
 
@@ -772,7 +809,7 @@ CONTAINS
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF,&
                 Ng_phi=>WN_phi%Ng_r, Ng_theta=>WN_theta%Ng_r)
         IF (Nphi /= 0) THEN
-            IF (Ntheta_s /= Ntheta_r) THEN 
+            IF (Ntheta_s /= Ntheta_r .OR. Ikind/=1 ) THEN 
                 DO I1=1, Ng_theta
                     TrigMult(I1,:,1)=WN_theta%Q_Sin_Theta_s(:,Ntheta_r)
                     TrigMult(:,I1,2)=WN_theta%Q_Sin_Theta_s(:,Ntheta_s)
@@ -781,7 +818,7 @@ CONTAINS
                 DO I2=1, Ng_phi
 
                     CALL INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(TF, TABLE,&
-                        & WN_phi%G_delta_sin2(1,I2, Nphi+1), Ng_theta,&
+                        & WN_phi%G_delta_sin2(1, I2, Nphi+1), Ng_theta,&
                         &WN_theta, Q_delta_sin, Q_delta_sin2, &
                         TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM(:,1:2), S_G_PHI_R_TMP )
                     S_G_THETA_PHI=S_G_THETA_PHI+(TMP_SYMM(:,1)+TMP_SYMM(:, 2))*WN_phi%Ws(I2)
@@ -789,7 +826,7 @@ CONTAINS
 
 
                     CALL INTEGRATE_ALONG_THETA_THETA_NOT_MATCH_CROSS(TF,TABLE,&
-                        & WN_phi%G_delta_sin2(2,I2, Nphi+1), Ng_theta,&
+                        & WN_phi%G_delta_sin2(2, I2, Nphi+1), Ng_theta,&
                         &WN_theta, Q_delta_sin, Q_delta_sin2, &
                         TrigMult, Ntheta_s, Ntheta_r, TMP_SYMM(:,1:2), S_G_PHI_R_TMP)
 
@@ -805,14 +842,14 @@ CONTAINS
                 DO I2=1, Ng_phi
 
                     CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2(TF,TABLE,&
-                        & WN_phi%G_delta_sin2(1,I2, Nphi+1), theta_s,  Ng_theta,&
+                        & WN_phi%G_delta_sin2(1, I2, Nphi+1), theta_s,  Ng_theta,&
                         &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2), S_G_PHI_R_TMP)
 
                     S_G_THETA_PHI2=S_G_THETA_PHI2+(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
                     S_G_PHI_R=S_G_PHI_R-S_G_PHI_R_TMP *WN_phi%Ws(I2)
 
                     CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS2(TF,TABLE,&
-                        & WN_phi%G_delta_sin2(2,I2, Nphi+1), theta_s,  Ng_theta,&
+                        & WN_phi%G_delta_sin2(2, I2, Nphi+1), theta_s,  Ng_theta,&
                         &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2), S_G_PHI_R_TMP)
 
                     S_G_THETA_PHI2=S_G_THETA_PHI2-(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
@@ -822,13 +859,13 @@ CONTAINS
                 DO I2=1, Ng_phi
 
                     CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3(TF,TABLE,&
-                        & WN_phi%G_delta_sin2(1,I2, Nphi+1), theta_s,  Ng_theta,&
+                        & WN_phi%G_delta_sin2(1, I2, Nphi+1), theta_s,  Ng_theta,&
                         &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
 
                     S_G_THETA_PHI3=S_G_THETA_PHI3+(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
 
                     CALL INTEGRATE_ALONG_THETA_THETA_MATCH_THETA_CROSS3(TF,TABLE,&
-                        & WN_phi%G_delta_sin2(2,I2, Nphi+1), theta_s,  Ng_theta,&
+                        & WN_phi%G_delta_sin2(2, I2, Nphi+1), theta_s,  Ng_theta,&
                         &WN_theta, TrigMult, Ntheta_s, TMP_SYMM(:,1:2))
                     S_G_THETA_PHI3=S_G_THETA_PHI3-(TMP_SYMM(:,1)+TMP_SYMM(:,2))*WN_phi%Ws(I2)
                 ENDDO
