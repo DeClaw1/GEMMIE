@@ -320,7 +320,7 @@ CONTAINS
         COMPLEX(DP), PARAMETER ::  THETA_ALPHAS(3,3)=RESHAPE(&
             [  C_ZERO, C_ONE,  -C_ONE,           &
             &  -C_ONE, C_ZERO, -C_ONE, &
-            &  C_ONE, C_ONE,  C_ZERO], [3,3])
+            &  -C_ONE, C_ONE,  C_ZERO], [3,3])
         CHARACTER(len=1) ::T
         INTEGER :: G_cmp
         COMPLEX(DP) :: ALPHA
