@@ -55,8 +55,8 @@ PURE FUNCTION  FINALIZE_G_E_THETA_R_MANY_SRC_ALONG_PHI_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_E_LR,2) 
         DO I=1,  SIZE(DER_E_LR,1) 
-            G_E_TR(I,Ir) = cos_dphi(I)&
-                &*DER_E_LR(I,Ir)*cos_theta_r*sin_theta_s-DER_E_LR(I,Ir)*cos_theta_s*sin_theta_r
+            G_E_TR(I,Ir) = -DER_E_LR(I,Ir)*(cos_dphi(I)*cos_theta_r*sin_theta_s&
+                -cos_theta_s*sin_theta_r)
         ENDDO 
     ENDDO 
 ENDFUNCTION 

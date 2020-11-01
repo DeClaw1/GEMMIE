@@ -531,14 +531,14 @@ CONTAINS
                         & TrigMult, Ntheta_s, Ntheta_r, TT_PP_TMP, TR_TMP)
 
                     S_PHI_THETA2=S_PHI_THETA2-TT_PP_TMP*WN_phi%Wsr(I1,I2)
-                    S_THETA_R(:, 1)=S_THETA_R(:, 1)-TR_TMP*WN_phi%Wsr(I1,I2)
+                    S_THETA_R(:, 1)=S_THETA_R(:, 1)+TR_TMP*WN_phi%Wsr(I1,I2)
 
                     CALL INTEGRATE_ALONG_THETA_THETA_NOT_MATCH(TF,TABLE,&
                         & sin_delta_phi, Ng_theta,&
                         &WN_theta, Q_delta_sin2_T,&
                         & Ntheta_r, Ntheta_s, TR_TMP)
 
-                    S_THETA_R(:, 2)=S_THETA_R(:, 2)-TR_TMP*WN_phi%Wsr(I1,I2)
+                    S_THETA_R(:, 2)=S_THETA_R(:, 2)+TR_TMP*WN_phi%Wsr(I1,I2)
                 ENDDO
             ENDDO
         ENDASSOCIATE
@@ -739,7 +739,7 @@ CONTAINS
                         &WN_theta, TrigMult, Itheta_rs, TT_PP_TMP, TR_TMP)
 
                     S_PHI_THETA2=S_PHI_THETA2-TT_PP_TMP*WN_phi%Wsr(I1,I2)
-                    S_THETA_R=S_THETA_R-TR_TMP*WN_phi%Wsr(I1,I2)
+                    S_THETA_R=S_THETA_R+TR_TMP*WN_phi%Wsr(I1,I2)
 
                 ENDDO
             ENDDO
@@ -934,7 +934,7 @@ ENDSUBROUTINE
 
                     S_PHI_THETA2=S_PHI_THETA2-TT_PP_TMP*SIN(THETA(I_phi, I_theta))*W_r(I_phi, I_theta)
 
-                    S_TR=S_TR-TR_TMP*COS(Theta(I_phi, I_theta))*W_r(I_phi, I_theta)
+                    S_TR=S_TR+TR_TMP*COS(Theta(I_phi, I_theta))*W_r(I_phi, I_theta)
 
              !       S_RR=S_RR-TMP_SYMM(:, 3)*SIN(Theta(I_phi, I_theta))*W_r(I_phi, I_theta)
                 ENDDO
@@ -1104,7 +1104,7 @@ ENDSUBROUTINE
                     CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_NO_POLE(TF,TABLE, Nphi, dphi,&
                         &theta_r, Theta(I1), Ng_phi, TR_TMP)
                 
-                    S_THETA_R=S_THETA_R+TR_TMP*WN_theta%Q_Sin_Theta_s(I1, Itheta_s)*WT(I1)
+                    S_THETA_R=S_THETA_R-TR_TMP*WN_theta%Q_Sin_Theta_s(I1, Itheta_s)*WT(I1)
                 ENDDO
             ELSE
                 DO I1=1, Ng_theta
@@ -1112,7 +1112,7 @@ ENDSUBROUTINE
                     CALL INTEGRATE_ALONG_PHI_PHI_FUNCTION_POLE(TF,TABLE, Nphi, dphi, &
                         & theta_r, Theta(I1),POLE_NS,  Ng_phi,  TR_TMP)
 
-                    S_THETA_R=S_THETA_R+TR_TMP*WN_theta%Q_Sin_Theta_s(I1, Itheta_s)*WT(I1)
+                    S_THETA_R=S_THETA_R-TR_TMP*WN_theta%Q_Sin_Theta_s(I1, Itheta_s)*WT(I1)
                 ENDDO
             ENDIF
 

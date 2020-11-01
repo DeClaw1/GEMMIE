@@ -29,8 +29,8 @@ PURE FUNCTION  FINALIZE_G_E_THETA_R_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_E_LR,2) 
         DO I=1,  SIZE(DER_E_LR,1) 
-            G_E_TR(I,Ir) = DER_E_LR(I,Ir)&
-                &*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)-DER_E_LR(I,Ir)*cos(theta_s(I))*sin(theta_r)
+            G_E_TR(I,Ir) =  DER_E_LR(I,Ir)*(cos(theta_s(I))*sin(theta_r)&
+                -sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r))
         ENDDO 
     ENDDO 
 ENDFUNCTION 
@@ -66,8 +66,8 @@ PURE FUNCTION  FINALIZE_G_E_R_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_E_RL,2) 
         DO I=1,  SIZE(DER_E_RL,1) 
-            G_E_RT(I,Ir) =  DER_E_RL(I,Ir)&
-                &*sin(theta_s(I))*cos(theta_r)-DER_E_RL(I,Ir)*cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r)
+            G_E_RT(I,Ir) =  DER_E_RL(I,Ir)*(sin(theta_s(I))*cos(theta_r)&
+                -cos(theta_s(I))*cos(phi_r-phi_s(I))*sin(theta_r))
         ENDDO 
     ENDDO 
 ENDFUNCTION 

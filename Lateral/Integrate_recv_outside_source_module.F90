@@ -1067,7 +1067,7 @@ CONTAINS
             E(:,:, DIPOLE_E_TT)=FINALIZE_G_E_THETA_THETA_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
                 theta_s, DER12_F_E(:,:,1, RC_E_LP))
 
-            E(:,:, DIPOLE_E_TR)=FINALIZE_G_E_THETA_R_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
+            E(:,:, DIPOLE_E_TR)=FINALIZE_G_E_THETA_R(phi_r,theta_r, phi_s,&
                 theta_s, DER_F_E(:,:,RC_E_LR))
 
             E(:,:, DIPOLE_E_PP)=FINALIZE_G_E_PHI_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
@@ -1081,12 +1081,18 @@ CONTAINS
                 theta_s, DER_F_E(:,:,RC_E_RL))
 
             DO I=1, SIZE(E,2)
-                E(:,I, DIPOLE_E_RT)= E(:,I, DIPOLE_H_RT)*SIN(theta_s)
+                E(:,I, DIPOLE_E_RT)= E(:,I, DIPOLE_E_RT)*SIN(theta_s)
             ENDDO
 #endif
 
-            E(:,:, DIPOLE_E_RR)=FINALIZE_G_E_R_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
+            E(:,:, DIPOLE_E_RR)=FINALIZE_G_E_R_R (phi_r,theta_r, phi_s,&
                 theta_s, F_RR)
+
+
+            DO I=1, SIZE(E,2)
+                E(:,I, DIPOLE_E_TR)= E(:,I, DIPOLE_E_TR)*SIN(theta_s)
+                E(:,I, DIPOLE_E_RR)= E(:,I, DIPOLE_E_RR)*SIN(theta_s)
+            ENDDO
         ENDIF
     
     ENDSUBROUTINE
