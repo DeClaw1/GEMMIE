@@ -23,7 +23,7 @@ endif
 
 ifdef USE_OPENMP
 	OPTS+= -fopenmp
-	OPTS+= -D USE_OPENMP
+	OPTS+= -D USE_OPENMP 
 endif
 
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid -finit-real=snan -finit-derived

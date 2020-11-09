@@ -109,6 +109,13 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: thetas_by_source=.FALSE.
     ENDTYPE
 
+    TYPE :: NESTED_GRID_LOCATION
+        INTEGER :: Nphi(2)
+        INTEGER :: Ntheta(2)
+        INTEGER :: Nr(2)
+        CHARACTER(len=:), ALLOCATABLE ::nested_input_file
+    ENDTYPE
+
     TYPE :: RUN_INPUT
         CHARACTER(len=:), ALLOCATABLE :: input_file
         TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
@@ -117,6 +124,7 @@ MODULE  CTL_TYPES_MODULE
         TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
         INTEGER, ALLOCATABLE :: SRC_OP_HASH(:)
         INTEGER, ALLOCATABLE :: ANOMALY_OP_HASH(:)
+        TYPE(NESTED_GRID_LOCATION), ALLOCATABLE :: Nested_grid(:)
 
         TYPE (BACKGROUND_TYPE) :: bkg
         TYPE (DOMAIN_SHAPE_TYPE) :: Anomaly

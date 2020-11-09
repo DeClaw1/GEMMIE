@@ -53,11 +53,12 @@ MODULE CONTAINERS_MODULE
     PUBLIC :: STORE_E_BKG_FROM_CONTAINER
     PUBLIC :: STORE_E_SOL_FROM_CONTAINER
     PUBLIC :: ALLOCATE_AN_FIELDS_IN_CONTAINER
+    PUBLIC :: ALLOCATE_A_NESTED_FIELDS_IN_CONTAINER, STORE_NESTED_EM_FIELDS
 
     PUBLIC :: STORE_AN_EM_FIELDS
     PUBLIC :: STORE_NORMAL_EM_FIELDS
     PUBLIC :: STORE_ANOMALOUS_EM_FIELDS
-
+    PUBLIC :: STORE_NESTED_E_RHS_FROM_CONTAINER
     PUBLIC :: ADD_NUMBER_TO_PREFIX
     PUBLIC :: GET_FULL_OUTPUT_NAME
     PUBLIC :: GET_FIELDS_LOCAL_DIMENSIONS
@@ -88,6 +89,35 @@ CONTAINS
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_a, F_E_BNDS)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%H_a, F_H_BNDS)
             ENDIF
+
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_A_NESTED_FIELDS_IN_CONTAINER(run_data, I, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: N_theta_obs, Nphi_loc(2)
+        INTEGER :: F_E_BNDS(4,2), F_H_BNDS(4,2)
+        INTEGER :: N_nested, I_nested
+
+        IF (.NOT. (ALLOCATED(run_data%Nested_grid))) RETURN
+
+        N_nested=SIZE(run_data%Nested_grid)
+        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
+
+        IF (ALLOCATED(fields)) THEN
+            
+            F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
+            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+
+            F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
+            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+
+            DO I_nested=1, N_nested
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%nested(I_nested)%E_a_out, F_E_BNDS)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%nested(I_nested)%H_a_out, F_H_BNDS)
+            ENDDO
 
         ENDIF
     ENDSUBROUTINE
@@ -173,6 +203,52 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE STORE_NESTED_EM_FIELDS(run_data, I, I_obs_r, mpi,  E, H,  fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs_r
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) :: E(:,:,:,:), H(:,:,:,:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+
+        COMPLEX(DP), DIMENSION(SIZE(E,2), SIZE(E,1), SIZE(E,3)) :: E_tmp, H_tmp
+
+        CHARACTER(len=LEN(prefix_E_a)+17) :: str
+
+        INTEGER :: I_nested
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
+
+        DO I_nested=1, SIZE(run_data%Nested_grid)
+
+            E_tmp=RESHAPE(E(:,:,:,I_nested), SHAPE(E_tmp), ORDER=[2,1,3])
+            H_tmp=RESHAPE(H(:,:,:,I_nested), SHAPE(H_tmp), ORDER=[2,1,3])
+
+            IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+
+                str=ADD_NUMBER_TO_PREFIX2(prefix_E_a, I_obs_r, I_nested)
+                CALL DUMP_ARRAY(E_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
+                str=ADD_NUMBER_TO_PREFIX2(prefix_H_a, I_obs_r, I_nested)
+
+                CALL DUMP_ARRAY(H_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
+
+            ENDIF
+
+            fields(I)%nested(I_nested)%E_a_out(:, :, I_obs_r, :)=E_tmp
+            fields(I)%nested(I_nested)%H_a_out(:, :, I_obs_r, :)=H_tmp
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE STORE_CONTAINER(run_data, I, mpi, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -321,6 +397,31 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE STORE_NESTED_E_RHS_FROM_CONTAINER(run_data, I, mpi, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
+        CHARACTER(len=:), ALLOCATABLE :: str
+        INTEGER :: IERROR
+        CHARACTER(len=2048) :: ERR_MSG
+        INTEGER :: I_nested
+        CHARACTER(len=LEN(prefix_E_sol)+17) :: str1
+        IF (.NOT. ALLOCATED(run_data%Nested_grid)) RETURN
+        IF (ALLOCATED(fields%E_sol)) THEN
+            DO I_nested=1, SIZE(fields%nested)
+                str1=ADD_NUMBER_TO_PREFIX2(prefix_E_sol, 0, I_nested)
+                str=GET_FULL_OUTPUT_NAME(run_data, I, str1)
+                CALL DUMP_ARRAY(fields%E_sol, mpi, str, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving nested E_sol field to  "//str//" :")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
 
     FUNCTION ADD_NUMBER_TO_PREFIX(prefix, I) RESULT(RES)
         CHARACTER(len=*), INTENT(IN) :: prefix
@@ -329,6 +430,18 @@ CONTAINS
         INTEGER :: J       
 
         WRITE(RES, "(A, I4, A)") prefix, I, "_"
+        DO J=1, LEN(RES) 
+            IF (RES(J:J)==" ") RES(J:J)="0"
+        ENDDO
+    ENDFUNCTION
+
+    FUNCTION ADD_NUMBER_TO_PREFIX2(prefix, I, K) RESULT(RES)
+        CHARACTER(len=*), INTENT(IN) :: prefix
+        INTEGER, INTENT(IN) :: I, K
+        CHARACTER(len=LEN(prefix)+17) :: RES
+        INTEGER :: J       
+
+        WRITE(RES, "(A, I4, A, I4, A)") prefix, I, "_nested_", K, "_"
         DO J=1, LEN(RES) 
             IF (RES(J:J)==" ") RES(J:J)="0"
         ENDDO

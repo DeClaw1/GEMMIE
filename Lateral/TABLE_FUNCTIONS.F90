@@ -680,11 +680,11 @@ CONTAINS
         REAL(DP)::x(NN), xa(NN), s, x1
         INTEGER::I, K, II(NN), J, JJ
         COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr, 0:2)
-        COMPLEX(DP)::u(NN*GR_TABLE%TABLE%Ny, 0:2, GR_TABLE%TF(Itf)%Nrr)
+        COMPLEX(DP)::U(NN*GR_TABLE%TABLE%Ny, -1:2, GR_TABLE%TF(Itf)%Nrr)
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf), angle=>GR_TABLE%TABLE%alpha, &
                 Y0=>GR_TABLE%TABLE%Y22)
             JJ=1
-            DO K=0, GR_TABLE%TABLE%Ny-1
+            DO K=1, GR_TABLE%TABLE%Ny-1
                 s=(angle(K+1)-angle(K))/(NN+1)
                 x1=angle(K)
                 xa=[(x1+s*I, I=1, NN)]
@@ -692,7 +692,9 @@ CONTAINS
                 II=GET_INTERVAL(x,TABLE)
                 v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
                 DO J=1, NN
-                    U(JJ,:,:)=TRANSPOSE(v(J,:,:))
+                    U(JJ,0:,:)=TRANSPOSE(v(J,:,:))
+                    U(JJ,-1,:)=0
+                    U(JJ,-1,1)=xa(J)/PI*180.0_DP
                     JJ=JJ+1
                 ENDDO
             ENDDO

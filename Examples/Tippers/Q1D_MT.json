@@ -5,17 +5,17 @@
 	"Solve Equation":true, 
 	"Save Solution":true, 
 
-	"Recalculate Fields":true, 
+	"Calculate EM fields":false, 
 
-	"Output directory": "RETEST_Nr4_2", 
+	"Output directory": "Sediments_Nr5_nested_test2", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
-
+	
 	"Computational Parameters":
 	{
-		"N" : 200000,
-		"N_RC" : 200000,
+		"N" : 400000,
+		"N_RC" : 40000,
 		"Use optimal conductivity" : true,
 		"Use only lateral components": false,
 
@@ -32,7 +32,9 @@
 		"Q accuracy": 1e-4,
 
 		"T1":5,
-		"T2":5
+		"T2":5,
+
+		"Only scalars":true
 	},
 	"Model Radius":6381200,
 
@@ -43,8 +45,8 @@
 		"Ntheta"    : 180,
 		"dphi"      : 1,
 		"Thetas"    : [1],
-		"rdepths": [0,  250, 500, 750,   1000],
-		"Conductivity": "shell4.bin" 
+		"rdepths": [  0.0000000000000000  ,      250.00000000000000   ,     1069.9874800000000   ,     3271.0663100000002  ,      7500.0000000000000   ,     10000.000000000000],
+		"Conductivity": "Earth_sediments_60min_Nr5.bin" 
 	}
 	,
 	"Recievers":{
@@ -54,29 +56,16 @@
 		"Depths": [0]
 	},
 
+
 	"Sources":[
 		{ 
-			"Period": 10000,
+			"Period": 300,
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_1.bin" ,
-			"Output suffix": "MT_10000_s_pol_1"
-		},
-		{ 
-			"Period": 10000,
-		   	"Source Type": "Distributed currents",
-			"Source Domain": "Tippers_J_Domain.json",
-			"Source Data": "MT_J_theta_pol_2.bin" ,
-			"Output suffix": "MT_10000_s_pol_2"
-		},
-		{ 
-			"Period": 10000,
-		   	"Source Type": "Distributed currents",
-			"Source Domain": "Tippers_J_Domain.json",
-			"Source Data": "MT_J_theta_pol_3.bin" ,
-			"Output suffix": "MT_10000_s_pol_3"
+			"Output suffix": "MT_300_s_pol_1",
+			"Dump scalars": true
 		}
-
 	],
 
 	"FGMRES":{
@@ -91,8 +80,7 @@
 
 			"Thickness":[
 				1e4,
-				1000 , 
-				9000,  
+				10803,
 				12000, 
 				15000, 
 				15000, 
@@ -142,7 +130,6 @@
 
 		"Conductivity":[
 					1e-12,
-					4.0e-01			,
 					2.3000435e-04   ,
 					2.4673088e-04   ,
 					2.9715050e-04   ,

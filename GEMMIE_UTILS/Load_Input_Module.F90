@@ -66,6 +66,7 @@ MODULE LOAD_INPUT_MODULE
 
     INTERFACE GET_OR_STOP_IF_NOT_POSITIVE
         MODULE PROCEDURE GET_OR_STOP_IF_NOT_POSITIVE_INT
+        MODULE PROCEDURE GET_OR_STOP_IF_NOT_POSITIVE_INT_ARRAY
         MODULE PROCEDURE GET_OR_STOP_IF_NOT_POSITIVE_REAL
         MODULE PROCEDURE GET_OR_STOP_IF_NOT_POSITIVE_REAL_ARRAY
     ENDINTERFACE
@@ -112,7 +113,7 @@ CONTAINS
 
             CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
             CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
-            IF (.NOT. run_data%cpt%only_scalars) THEN
+            IF (.NOT. run_data%cpt%only_scalars .OR. run_data%cpt%use_opt_cond) THEN
                 CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
                     mpi, run_data%siga, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
@@ -125,6 +126,7 @@ CONTAINS
                     CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
                 ENDIF
             ENDIF
+            CALL GET_NESTED_DATA(run_data)
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
         ENDIF
@@ -140,6 +142,8 @@ CONTAINS
         CALL  SET_OP_BY_FREQS(run_data)       
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
+
+
     ENDSUBROUTINE
 
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
@@ -254,6 +258,36 @@ CONTAINS
         IF (run_data%cpt%use_opt_cond) THEN
             CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,&
                 mpi, run_data%work_bkg)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_NESTED_DATA(run_data)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (fson_value), POINTER :: nested, tmp
+        INTEGER :: Nn, I
+        INTEGER, ALLOCATABLE :: MM(:)
+
+        CALL FSON_GET(run_data%input_data, "Nested grids", nested)
+        IF (ASSOCIATED(nested)) THEN
+            Nn=FSON_VALUE_COUNT(nested)
+            ALLOCATE(run_data%Nested_grid(Nn))
+            DO I=1, Nn
+                tmp=>fson_value_get(nested, I)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Ntheta", &
+                    "N theta", MM)
+                run_data%Nested_grid(I)%Ntheta=MM
+
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Nphi", &
+                    "N phi", MM)
+                run_data%Nested_grid(I)%Nphi=MM
+
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Nr", &
+                    "Nr", MM)
+                run_data%Nested_grid(I)%Nr=MM
+            
+                CALL FSON_GET(tmp, "Nested problem", &
+                    run_data%Nested_grid(I)%nested_input_file)
+            ENDDO
         ENDIF
     ENDSUBROUTINE
 
@@ -878,9 +912,6 @@ CONTAINS
             Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
             mpi%me, mpi%comm_size)
 
-            ALLOCATE (J_data(Domain%Nr, Domain%Ntheta,&
-                &E_THETA:E_R, Nphi_loc(1): Nphi_loc(2)))
-
             J_BNDS(:,1)=[1,1, E_THETA, Nphi_loc(1)]
             J_BNDS(:,2)=[Domain%Nr, Domain%Ntheta, E_R, Nphi_loc(2)]
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_data, J_BNDS)
@@ -974,6 +1005,22 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE STOP_IF_SMALLER_THAN_INT(val_name, val, T)
+        CHARACTER(len=*), INTENT(IN) :: val_name
+        INTEGER, INTENT(IN) :: val
+        INTEGER,  INTENT(IN) :: T
+        CHARACTER(len=LEN(val_name)+100) :: msg
+        WRITE(msg, *) "The "//trim(val_name)//" MUST be not smaller than", T
+        msg=ADJUSTL(msg)
+        IF (val < T ) THEN
+            CALL LOGGER_ERROR(trim(msg))
+            CALL PRINTF_ERR(val_name//": ", val)
+            CALL PRINTF_ERR("Threshold: ", T)
+            CALL FINALIZE_GEMMIE()
+            STOP 19
+        ENDIF
+    ENDSUBROUTINE
+
     SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_INT(p_data, field_name, text_name, val)
         TYPE(FSON_VALUE), POINTER :: p_data
         CHARACTER(len=*), INTENT(IN) :: field_name
@@ -1008,6 +1055,26 @@ CONTAINS
         IF (PRESENT(T)) THEN
             DO I=1, SIZE(val)
                 CALL STOP_IF_SMALLER_THAN_REAL(text_name, val(I), T)
+            ENDDO
+        ELSE
+            DO I=1, SIZE(val)
+                CALL STOP_IF_NOT_POSITIVE(text_name, val(I))
+            ENDDO
+        ENDIF
+        
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_INT_ARRAY(p_data, field_name, text_name, val, T)
+        TYPE(FSON_VALUE), POINTER :: p_data
+        CHARACTER(len=*), INTENT(IN) :: field_name
+        CHARACTER(len=*), INTENT(IN) :: text_name
+        INTEGER, ALLOCATABLE, INTENT(INOUT) :: val(:)
+        INTEGER, INTENT(IN), OPTIONAL :: T
+        INTEGER :: I
+        CALL FSON_GET(p_data, field_name, val)
+        IF (PRESENT(T)) THEN
+            DO I=1, SIZE(val)
+                CALL STOP_IF_SMALLER_THAN_INT(text_name, val(I), T)
             ENDDO
         ELSE
             DO I=1, SIZE(val)
