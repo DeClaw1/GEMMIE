@@ -405,6 +405,9 @@ CONTAINS
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
         CALL ADD_LAYERS_TO_DOMAIN(Domain_2%r, Domain_1, bkg, New_domain)
+        New_domain%GLOBE=Domain_1%GLOBE .OR. Domain_2%GLOBE
+        New_domain%PHI_TYPE=MIN(Domain_1%PHI_TYPE, Domain_2%PHI_TYPE)
+
     ENDSUBROUTINE
 
 

@@ -5,9 +5,9 @@
 	"Solve Equation":true, 
 	"Save Solution":true, 
 
-	"Calculate EM fields":false, 
+	"Calculate EM fields":true, 
 
-	"Output directory": "Sediments_Nr5_nested_test2", 
+	"Output directory": "Sediments_Nr5_test2", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -15,7 +15,7 @@
 	"Computational Parameters":
 	{
 		"N" : 400000,
-		"N_RC" : 40000,
+		"N_RC" : 400000,
 		"Use optimal conductivity" : true,
 		"Use only lateral components": false,
 
@@ -34,7 +34,7 @@
 		"T1":5,
 		"T2":5,
 
-		"Only scalars":true
+		"Only scalars":false
 	},
 	"Model Radius":6381200,
 
@@ -45,15 +45,17 @@
 		"Ntheta"    : 180,
 		"dphi"      : 1,
 		"Thetas"    : [1],
-		"rdepths": [  0.0000000000000000  ,      250.00000000000000   ,     1069.9874800000000   ,     3271.0663100000002  ,      7500.0000000000000   ,     10000.000000000000],
-		"Conductivity": "Earth_sediments_60min_Nr5.bin" 
+		"rdepths": [ 0.0000000000000000  ,      250.00000000000000  ,      2069.9874799999998   ,
+	   		5271.0663100000002  ,      8000.0000000000000   ,     10000.000000000000],
+		   
+		"Conductivity": "Earth_ocean_60min_Nr5.bin" 
 	}
 	,
 	"Recievers":{
 
 		"Radius of Recievers Domain": 6371200,
 
-		"Depths": [0]
+		"Depths": [0, 250]
 	},
 
 
@@ -63,9 +65,23 @@
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_1.bin" ,
-			"Output suffix": "MT_300_s_pol_1",
-			"Dump scalars": true
+			"Output suffix": "MT_300_s_pol_1"
+		},
+		{ 
+			"Period": 300,
+		   	"Source Type": "Distributed currents",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Source Data": "MT_J_theta_pol_2.bin" ,
+			"Output suffix": "MT_300_s_pol_2"
+		},
+		{ 
+			"Period": 300,
+		   	"Source Type": "Distributed currents",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Source Data": "MT_J_theta_pol_3.bin" ,
+			"Output suffix": "MT_300_s_pol_3"
 		}
+
 	],
 
 	"FGMRES":{

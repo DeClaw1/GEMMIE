@@ -66,7 +66,7 @@ CONTAINS
 
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
-        CALL GET_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi,&
+        CALL GET_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
            Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg)
 
     ENDSUBROUTINE
@@ -232,11 +232,11 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE GET_E_FIELD_LAT_INTEGRALS(Nr,  N, dphi, Nphi, theta_s, coeffs, E)
+    SUBROUTINE GET_E_FIELD_LAT_INTEGRALS(Nr,  N, dphi, start_phi,  Nphi, theta_s, coeffs, E)
         USE GAUSS_INTEGRATION_MODULE 
         INTEGER, INTENT(IN) :: Nr, N
         REAL(DP), INTENT(IN) :: theta_s(0:)
-        REAL(DP), INTENT(IN) :: dphi
+        REAL(DP), INTENT(IN) :: dphi, start_phi
         INTEGER, INTENT(IN) :: Nphi(2)
         COMPLEX(DP), INTENT(IN) :: coeffs(Nr, -N:N, 1:N, 1:3 )
         COMPLEX(DP), INTENT(OUT) :: E(Nr,SIZE(theta_s)-1 , E_THETA:E_R, Nphi(1):Nphi(2)  )
@@ -257,7 +257,7 @@ CONTAINS
         E=C_ZERO
         dphi2=dphi/R_TWO
         DO I_phi=Nphi(1), Nphi(2)
-            phi0=dphi*(I_phi-0.5_DP)
+            phi0=dphi*(I_phi-0.5_DP)+start_phi
             DO I_m=1, N
                 EXP_PHI(I_m, I_phi)=R_TWO*SIN(dphi2*I_m)*&
                     EXP(C_IONE*I_m*phi0)/I_m/dphi

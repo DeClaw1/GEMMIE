@@ -171,6 +171,12 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE RECV_COMPLEX_ARRAY_N
     ENDINTERFACE
 
+    INTERFACE REBALANCE_ARRAY_SUBSECTION
+        MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION2
+        MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION4
+    ENDINTERFACE
+
+
     INTEGER, PARAMETER :: ONE=1
 
 
@@ -209,6 +215,7 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: BARRIER
     PUBLIC :: SEND_ARRAY
     PUBLIC :: RECIEVE_ARRAY
+    PUBLIC :: REBALANCE_ARRAY_SUBSECTION
 CONTAINS
 
     SUBROUTINE INITIALIZE_MPI(me)
@@ -1457,6 +1464,7 @@ CONTAINS
         ENDDO 
     ENDSUBROUTINE
 #endif
+
     SUBROUTINE SEND_REAL_ARRAY_1(Ain, mpi, Irecv, Stag)
         REAL(DP), INTENT(IN):: Ain(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
@@ -1476,6 +1484,7 @@ CONTAINS
 
 #endif
     ENDSUBROUTINE
+
     SUBROUTINE SEND_REAL_ARRAY_3(Ain, mpi, Irecv, Stag)
         REAL(DP), INTENT(IN):: Ain(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
@@ -1661,6 +1670,91 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: ST(MPI_STATUS_SIZE)
         CALL MPI_RECV(Aout, N, COMPLEX_DP_MPI, Isend, Rtag, mpi%comm, ST, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REBALANCE_ARRAY_SUBSECTION4(A, M, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:)
+        INTEGER, INTENT(IN) :: M(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:)
+        INTEGER :: N1, N2, K1, K2
+        N2=SIZE(A,4)
+        N1=SIZE(A)/N2
+
+        K2=SIZE(A_out,4)
+        K1=SIZE(A_out)/K2
+        CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
+        INTEGER, INTENT(IN) :: N1, N2, K1, K2
+        COMPLEX(DP), INTENT(IN) :: A(N1, N2)
+        INTEGER, INTENT(IN) :: M(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(K1, K2)
+
+        CALL REBALANCE_ARRAY_SUBSECTION2(A, M, mpi, A_out)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE REBALANCE_ARRAY_SUBSECTION2(A, M, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        INTEGER, INTENT(IN) :: M(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
+        INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
+
+        INTEGER :: I, N(2), L, M2(2), L2, I_precv, I_recv, Isr
+
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:, M(1):M(2))
+            RETURN
+        ENDIF
+
+        L=SIZE(A,2)
+        CALL GET_SUM(L, mpi%comm)
+        N=GET_SUB_ARRAY_INDEXES(L, mpi)
+
+        L2=M(2)-M(1)+1
+        M2=GET_SUB_ARRAY_INDEXES(L2, mpi)
+        DO I=1, SIZE(A_out,2)
+            CALL MPI_IRECV(A_out(:,I), SIZE(A_out,1), COMPLEX_DP_MPI,&
+                & MPI_ANY_SOURCE, M2(1)+I-1, mpi%comm,  recv_requests(I), IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ENDDO
+
+        Isr=0
+
+        DO I=1, SIZE(A, 2)
+            IF (N(1)+I-1>=M(1) .AND. N(1)+I-1<=M(2)) THEN
+                I_recv=N(1)+I-M(1)
+                I_precv=GET_PROCESS_BY_INDEX(L2, I_recv, mpi%comm_size) 
+                Isr=Isr+1
+                CALL MPI_ISEND(A(:, I), SIZE(A, 1), COMPLEX_DP_MPI,&
+                    & I_precv, I_recv, mpi%comm, send_requests(Isr), IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDIF
+        ENDDO
+        
+        IF (SIZE(A_out)>0) THEN
+            CALL MPI_WAITALL(SIZE(A_out,2), recv_requests, &
+                MPI_STATUSES_IGNORE, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        ENDIF
+
+        IF (Isr>0 ) THEN
+            CALL MPI_WAITALL(Isr, send_requests(1:Isr), &
+                MPI_STATUSES_IGNORE, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        ENDIF
+
+#else
+        A_out=A(:, M(1):M(2))
 #endif
     ENDSUBROUTINE
 

@@ -95,6 +95,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(DOMAIN_SHAPE_TYPE) :: Recv
 
         INTEGER  :: Ntheta_recv_loc(2)=[-1,-1]
+        INTEGER  :: Nphi_recv_ind(2)=[-1,1]
         INTEGER :: N_theta_recv_chunk =-1
         INTEGER :: N_theta_recv_max =-1
         INTEGER :: N_src, N_recv
@@ -139,6 +140,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     INTEGER, PUBLIC, PARAMETER :: VOLUME_RECVS=1
     INTEGER, PUBLIC, PARAMETER :: THETAS_BY_RECVS=2
     INTEGER, PUBLIC, PARAMETER :: THETAS_BY_ANOMALY=3
+    INTEGER, PUBLIC, PARAMETER :: THETAS_BY_RECV_DOMAIN=4
 
 
     PUBLIC :: OPERATOR_D2D_MATCH, OPERATOR_D2O, OPERATOR_D2D
@@ -207,8 +209,8 @@ CONTAINS
 
             IE_OP%TENSOR_TYPE=IE_KERNEL
         ELSEIF (RECVS_TYPE==THETAS_BY_ANOMALY) THEN
-            ALLOCATE(thetas_tmp(Domain%Ntheta))
-            thetas_tmp=GET_INTERVALS_CENTRES(Domain%thetas)
+            ALLOCATE(thetas_tmp(run_data%Anomaly%Ntheta))
+            thetas_tmp=GET_INTERVALS_CENTRES(run_data%Anomaly%thetas)
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
                 thetas_tmp)
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL

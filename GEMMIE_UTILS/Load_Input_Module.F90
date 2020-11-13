@@ -1119,6 +1119,8 @@ CONTAINS
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         LOGICAL, INTENT(OUT) :: success
         INTEGER :: I
+        REAL(DP) :: dphi1, dphi2
+        INTEGER :: Nphi1, Nphi2
 
         success=.TRUE.
         IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) RETURN
@@ -1153,6 +1155,30 @@ CONTAINS
                     CALL LOGGER_WRN("Phi coordinates of recievers are set to the source cells centres")
                 ENDIF
             ENDIF
+
+
+            IF (run_data%Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
+                dphi1=run_data%Sources(I)%Currents_Data%Source_Domain%dphi
+                dphi2=run_data%Anomaly%dphi
+
+                Nphi1=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi
+                Nphi2=run_data%Anomaly%Nphi
+
+                IF (ABS(dphi1/dphi2-R_ONE) >1.0e-10_DP)THEN
+                    CALL PRINTF_ERR("For source: ", I)
+                    CALL PRINTF_ERR("Inconsistent discretization along phi in source and anomaly:", [dphi1, dphi2])
+                    success=.FALSE.
+                    RETURN
+                ENDIF
+
+                IF (Nphi1<Nphi2) THEN
+                    CALL PRINTF_ERR("For source: ", I)
+                    CALL PRINTF_ERR("The source size in phi directions MUST be not smaller than anomaly:", [Nphi1, Nphi2])
+                    success=.FALSE.
+                    RETURN
+                ENDIF
+            ENDIF
+
         ENDDO
 
     ENDSUBROUTINE

@@ -700,7 +700,7 @@ CONTAINS
         J_theta(2)=N_loc_max
 
         ALLOCATE (E_loc(run_data%Anomaly%Nr, N_loc_max, E_THETA:E_R, &
-            run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            D2D_OP%Src%Nphi_loc(1): D2D_OP%Src%Nphi_loc(2)))
 
         DO WHILE(J_theta(1)<N_theta_obs)
 
@@ -722,6 +722,14 @@ CONTAINS
             CALL APPLY_OPERATOR_S2A(D2D_OP, J_ext, E_loc(:,1:N,:,:))
 
             E_bkg(:, J_theta(1):J_theta(2),:,:)=E_loc(:,1:N,:,:)
+            IF (ALL(run_data%Anomaly%Nphi_loc==D2D_OP%Src%Nphi_loc)) THEN
+               E_bkg(:, J_theta(1):J_theta(2),:,:)= E_loc(:,1:N,:,:)
+            ELSE
+                CALL REBALANCE_ARRAY_SUBSECTION(E_loc(:,1:N,:,:), &
+                    D2D_OP%Nphi_recv_ind, mpi,&
+                    E_bkg(:, J_theta(1):J_theta(2),:,:))
+            ENDIF
+
             J_theta(1)=J_theta(2)+1
             J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
         ENDDO
@@ -1028,10 +1036,10 @@ CONTAINS
             J_theta(2)=N_loc_max
             
             ALLOCATE (E_loc(run_data%Anomaly%Nr, N_loc_max, E_THETA:E_R, &
-                run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+                D2D_OP%Src%Nphi_loc(1): D2D_OP%Src%Nphi_loc(2)))
 
 
-            THETAS: DO WHILE(J_theta(1)<N_theta_obs)
+            THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
                 N=J_theta(2)-J_theta(1)+1
 
                 CALL PRINTF_LOG("CALCULATE S2A FOR THETAS BETWEEN: ", &
@@ -1065,7 +1073,14 @@ CONTAINS
                         run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
                     ENDIF
 
-                    fields(K_op)%E_bkg(:, J_theta(1):J_theta(2),:,:)=E_loc(:,1:N,:,:)
+                    IF (run_data%Anomaly%Nphi==D2D_OP%Src%Nphi) THEN
+                        fields(K_op)%E_bkg(:, J_theta(1):J_theta(2),:,:)=E_loc(:,1:N,:,:)
+                    ELSE
+                        CALL REBALANCE_ARRAY_SUBSECTION(E_loc(:,1:N,:,:), &
+                            D2D_OP%Nphi_recv_ind, mpi,&
+                            fields(K_op)%E_bkg(:, J_theta(1):J_theta(2),:,:))
+                    ENDIF
+
                 ENDDO
 
                 J_theta(1)=J_theta(2)+1
@@ -1107,7 +1122,7 @@ CONTAINS
                 ALLOCATE (fields(K_op)%E_sol(run_data%Anomaly%Nr,&
                     run_data%Anomaly%Ntheta, E_THETA:E_R, &
                     run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-
+                
                 CALL CALCULATE_FIELD_IN_ANOMALY(run_data, K_op,  fields(K_op)%E_bkg,&
                     A2A_OP, fields(K_op)%E_sol)
                 CALL STORE_E_SOL_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
@@ -1256,7 +1271,7 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN) ::  J_ext(:, :, :,:)
         COMPLEX(DP),  INTENT(OUT) ::  E_bkg(:, :, :,:)
         TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache(:)
-
+        COMPLEX(DP), ALLOCATABLE :: E_tmp(:,:,:,:)
         INTEGER ::  I_op
 
         I_op=OP_cache(I)%Op_by_Src
@@ -1276,7 +1291,17 @@ CONTAINS
 
             IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
         ENDIF
-        CALL APPLY_OPERATOR_S2A(OP_cache(I_op)%S2A_OP, J_ext, E_bkg)
+        IF (run_data%Anomaly%Nphi==OP_cache(I_op)%S2A_OP%Src%Nphi) THEN
+            CALL APPLY_OPERATOR_S2A(OP_cache(I_op)%S2A_OP, J_ext, E_bkg)
+        ELSE
+            ALLOCATE (E_tmp(SIZE(E_bkg,1), SIZE(E_bkg,2), E_THETA:E_R, &
+                OP_cache(I_op)%S2A_OP%Src%Nphi_loc(1): OP_cache(I_op)%S2A_OP%Src%Nphi_loc(2)))
+
+            CALL APPLY_OPERATOR_S2A(OP_cache(I_op)%S2A_OP, J_ext, E_tmp)
+
+            CALL REBALANCE_ARRAY_SUBSECTION(E_tmp, &
+                OP_cache(I_op)%S2A_OP%Nphi_recv_ind, mpi,E_bkg)
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -1645,7 +1670,8 @@ CONTAINS
         IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
             ALLOCATE(phi_s(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
             DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
-                phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi
+                phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi+&
+                    run_data%Anomaly%phi0
             ENDDO
             CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%anomaly, run_data%work_bkg, domain, bkg)
         ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN

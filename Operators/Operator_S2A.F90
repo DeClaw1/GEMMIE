@@ -65,12 +65,19 @@ CONTAINS
         TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
         INTEGER :: N_src, N_recv,   N_theta_chunk, M, T_SCALE
 
-        CALL MERGE_TWO_DOMAINS(run_data%Anomaly, &
-            run_data%Sources(I_src)%Currents_Data%Source_Domain,&
-             run_data%work_bkg, TMP_domain)
+        CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%Source_Domain,&
+            run_data%Anomaly, &
+            run_data%work_bkg, TMP_domain)
 
         S2A_OP%Src=run_data%Sources(I_src)%Currents_Data%Source_Domain
         S2A_OP%Recv=run_data%Anomaly
+    
+        IF ((S2A_OP%Recv%Nphi==S2A_OP%Src%Nphi)) THEN
+            S2A_OP%Nphi_recv_ind=[1, S2A_OP%Src%Nphi]
+        ELSE
+            S2A_OP%Nphi_recv_ind(1)=FLOOR(S2A_OP%Recv%phi0/S2A_OP%Recv%dphi)+1
+            S2A_OP%Nphi_recv_ind(2)=S2A_OP%Nphi_recv_ind(1)+S2A_OP%Recv%Nphi-1
+        ENDIF
 
         CALL PREPARE_OPERATOR(run_data, TMP_domain,&
             THETAS_BY_ANOMALY, mpi, S2A_OP%IE_OP)
@@ -230,7 +237,6 @@ CONTAINS
             G_BNDS(:,1)=[1, 1, 1, N_recv_loc(1), Nphi_op(1), S2O_E_TT]
             G_BNDS(:,2)=[S2A_OP%Src%Nr, Ntheta, S2A_OP%Recv%Nr,N_recv_loc(2), &
                 Nphi_op(2), S2A_E_RR]
-
 
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(S2A_OP%G, G_BNDS)
 
