@@ -749,6 +749,8 @@ CONTAINS
         INTEGER :: I_nested
         Ns=SIZE(run_data%Sources)
 
+        IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
+
         R_OBS: DO I_obs_r=1, SIZE(run_data%recvs%r)
             ALL_SOURCES: DO I_src=1, Ns
 
