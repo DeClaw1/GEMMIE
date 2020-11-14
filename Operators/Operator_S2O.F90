@@ -602,7 +602,9 @@ CONTAINS
             1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
         COMPLEX(DP) ::tmp_out(S2O_OP%Ntheta_obs_max, E_THETA:E_R,&
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
-
+        
+       CALL LOGGER("===================")
+       CALL BARRIER(S2O_OP)
         tmp_in(1:S2O_OP%Ntheta_obs,:,:,:)=EH_in
         tmp_in(S2O_OP%Ntheta_obs+1:,:,:,:)=C_ZERO
         CALL FFT_FIELDS_BACKWARD_MAX_SIZE(S2O_OP, tmp_in, tmp_out)
@@ -617,7 +619,8 @@ CONTAINS
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2))
         LOGICAL ::  GET_FIRST_HALF
         
-        GET_FIRST_HALF = S2O_OP%IE_OP%Domain%PHI_TYPE /= PHI_GLOBE 
+        GET_FIRST_HALF = S2O_OP%IE_OP%Domain%PHI_TYPE /= PHI_GLOBE
+
         CALL CALC_FFT_REPACK(S2O_OP%IE_OP%GRID_LAT%Nphi,EH_in, S2O_OP%FFT_calc_obs,&
             FFT_BWD, EH_out, GET_FIRST_HALF)
 

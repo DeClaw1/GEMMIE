@@ -126,7 +126,7 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S_3
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_W
         MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_WN
-
+        MODULE PROCEDURE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT_3
     ENDINTERFACE
 
     INTERFACE DISTRIBUTED_TRANSPOSE_COMPLEX_1_2
@@ -1224,6 +1224,16 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT_3(A_in, mpi)
+        COMPLEX(DP), INTENT(IN) :: A_in (:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+#ifdef USE_MPI
+        COMPLEX(DP) :: NO_OUTPUT(0, 0, 0)
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_S_3(A_in, mpi, NO_OUTPUT)
+
+#endif
+    ENDSUBROUTINE
+
     SUBROUTINE DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_INPUT(mpi, A_out)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
@@ -1273,7 +1283,6 @@ CONTAINS
         INTEGER ::  I, J, K, KK
 
 
-
         loc_len_in = GET_SUB_ARRAYS_LENGTHS(N_in,  mpi%comm_size)*L
         loc_len_out = GET_SUB_ARRAYS_LENGTHS(M_out,  mpi%comm_size)*L
         gl_shift_in(0)=0
@@ -1293,7 +1302,6 @@ CONTAINS
             ENDDO
         ENDDO
         
-
         CALL MPI_ALLTOALLV(A_tmp_in, loc_len_in*M_in, gl_shift_in(0: mpi%comm_size-1)*M_in, COMPLEX_DP_MPI, &
             A_out, loc_len_out*N_out, gl_shift_out(0: mpi%comm_size-1)*N_out, COMPLEX_DP_MPI, &
             mpi%comm, IERROR)

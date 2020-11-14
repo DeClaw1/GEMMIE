@@ -357,7 +357,7 @@ CONTAINS
                     ENDIF
                 ENDIF
             ELSE
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(N_in, M_in, tmp1, calc%mpi)
+                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1( tmp1, calc%mpi)
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF
 
@@ -597,8 +597,12 @@ CONTAINS
     SUBROUTINE DEALLOCATE_FFT_BUFFERS_LOCAL(calc) 
         TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         IF (ASSOCIATED(calc%F)) THEN
-            CALL fftw_free(calc%c_data)
-            CALL fftw_free(calc%c_work)
+            IF (SIZE(calc%F)>0) THEN
+                CALL fftw_free(calc%c_data)
+                CALL fftw_free(calc%c_work)
+            ELSE
+                DEALLOCATE(calc%F, calc%work)
+            ENDIF
             calc%F=>NULL()
             calc%work=>NULL()
         ENDIF
