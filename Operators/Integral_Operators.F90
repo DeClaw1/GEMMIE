@@ -73,6 +73,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         REAL(DP) :: r_obs
         INTEGER  :: Ntheta_obs_max, Ns, Ntheta_obs
         INTEGER  :: Ntheta_obs_loc(2)=[-1,-1]
+        INTEGER  :: Nphi_recv_ind(2)=[-1,1]
         REAL(DP), ALLOCATABLE :: theta_obs(:)
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_dom
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_obs

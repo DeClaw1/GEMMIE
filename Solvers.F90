@@ -1743,19 +1743,33 @@ CONTAINS
 
         COMPLEX(DP), INTENT(INOUT) :: H_a(:,:,:)
 
-        COMPLEX(DP) :: E_a_loc(S2O_OP%Ntheta_obs, 1:3,&
-            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP), ALLOCATABLE :: E_a_loc(:,:,:), H_a_loc(:,:,:)
 
-        COMPLEX(DP) :: H_a_loc(S2O_OP%Ntheta_obs, 1:3, &
-            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        ALLOCATE( E_a_loc(S2O_OP%Ntheta_obs, 1:3,&
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) ))
 
+        ALLOCATE( H_a_loc(S2O_OP%Ntheta_obs, 1:3, &
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) ))
 
         IF( S2O_OP%IE_OP%IS_COMPUTED) THEN
             CALL APPLY_OPERATOR_S2O(S2O_OP, E_or_J, E_a_loc, H_a_loc, Apply_to_EJ)
-            E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:)=E_a_loc
-            H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2), :,:)=H_a_loc
+            
+            IF (S2O_OP%Nphi_recv_ind(1)==1 .AND. S2O_OP%Nphi_recv_ind(2)==S2O_OP%IE_OP%Domain%Nphi) THEN
+                E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:)=E_a_loc
+                H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2), :,:)=H_a_loc
+            ELSE
+                CALL REBALANCE_ARRAY_SUBSECTION(E_a_loc, &
+                    S2O_OP%Nphi_recv_ind, S2O_OP%IE_OP%mpi,&
+                    E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:))
+
+                CALL REBALANCE_ARRAY_SUBSECTION(H_a_loc, &
+                    S2O_OP%Nphi_recv_ind, S2O_OP%IE_OP%mpi,&
+                    H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:))
+            ENDIF
+
         ENDIF
 
+        DEALLOCATE(E_a_loc, H_a_loc)
     ENDSUBROUTINE
 
     FUNCTION GET_OP_HASH(run_data, I_src, A_or_S) RESULT(OP_HASH)

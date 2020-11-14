@@ -267,7 +267,7 @@ CONTAINS
        !     PRINT*,  SERIES(IE_LR)%A_CORR(2)%TERMS(0,:)
        !     PRINT*,  SERIES(IE_LR)%A_CORR(3)%TERMS(0,:)
 
-            CALL CHECK_MEM("BBB", mpi)
+       !     CALL CHECK_MEM("BBB", mpi)
 
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Ip, II, C_Y0, Sy, B_CORR)
             !$OMP DO SCHEDULE(GUIDED)
@@ -322,8 +322,8 @@ CONTAINS
             !$OMP END DO
             !$OMP END PARALLEL
 !            CALL PRINTF_LOG("TIMER AT MASTER:", TC(1:3)%T )           
-            CALL CHECK_MEM("CCC", mpi)
-            PRINT*, TC(1:3)%T
+!            CALL CHECK_MEM("CCC", mpi)
+!            PRINT*, TC(1:3)%T
             CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
             
 

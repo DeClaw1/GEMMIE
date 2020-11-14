@@ -100,7 +100,15 @@ CONTAINS
             anom_bnd(2)=run_data%Sources(I_src)%Currents_Data%Source_Domain%r(Mr)
         ENDIF
 
+
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
+
+        IF (tmp_domain%Nphi==run_data%anomaly%Nphi) THEN
+            S2O_OP%Nphi_recv_ind=[1, tmp_domain%Nphi]
+        ELSE
+            S2O_OP%Nphi_recv_ind(1)=FLOOR(run_data%anomaly%phi0/tmp_domain%dphi)+1
+            S2O_OP%Nphi_recv_ind(2)=S2O_OP%Nphi_recv_ind(1)+run_data%anomaly%Nphi-1
+        ENDIF
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%r)

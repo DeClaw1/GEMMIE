@@ -173,6 +173,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     INTERFACE REBALANCE_ARRAY_SUBSECTION
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION2
+        MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION3
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION4
     ENDINTERFACE
 
@@ -1673,6 +1674,21 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE REBALANCE_ARRAY_SUBSECTION3(A, M, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:)
+        INTEGER, INTENT(IN) :: M(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
+        INTEGER :: N1, N2, K1, K2
+        N2=SIZE(A,3)
+        N1=SIZE(A)/N2
+
+        K2=SIZE(A_out,3)
+        K1=SIZE(A_out)/K2
+        CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
+
+    ENDSUBROUTINE
+
     SUBROUTINE REBALANCE_ARRAY_SUBSECTION4(A, M, mpi, A_out)
         COMPLEX(DP), INTENT(IN) :: A(:,:,:,:)
         INTEGER, INTENT(IN) :: M(2)
@@ -1722,6 +1738,15 @@ CONTAINS
 
         L2=M(2)-M(1)+1
         M2=GET_SUB_ARRAY_INDEXES(L2, mpi)
+        
+        IF (SIZE(A_out,2)/=M2(2)-M2(1)+1) THEN
+            PRINT*, "Inconsistent arrays' size in REBALANCE ARRAY SECTION:" 
+            PRINT*, SIZE(A_out,2), M2(2)-M2(1)+1
+            PRINT*, "In "//__FILE__, "at ", __LINE__
+            STOP 112
+        ENDIF
+
+
         DO I=1, SIZE(A_out,2)
             CALL MPI_IRECV(A_out(:,I), SIZE(A_out,1), COMPLEX_DP_MPI,&
                 & MPI_ANY_SOURCE, M2(1)+I-1, mpi%comm,  recv_requests(I), IERROR)
