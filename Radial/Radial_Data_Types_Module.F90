@@ -108,4 +108,51 @@ CONTAINS
         BKG%normalized=.TRUE.
     ENDSUBROUTINE
 
+    FUNCTION CALC_RADIAL_OPERATOR_MEM(rad_op) RESULT(RES)
+        TYPE(RADIAL_OPERATOR_TYPE):: rad_op
+        REAL(DP) :: RES
+        INTEGER :: I
+        RES=R_ZERO
+        IF (ALLOCATED(rad_op%Layers)) THEN
+            DO I=1, SIZE(rad_OP%Layers)
+                IF (ALLOCATED(rad_op%Layers(I)%Kappa_j)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%Kappa_j)*R_SIZE_GB*R_TWO
+                ENDIF
+                IF (ALLOCATED(rad_op%Layers(I)%Kappa_h)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%Kappa_h)*R_SIZE_GB*R_TWO
+                ENDIF
+                IF (ALLOCATED(rad_op%Layers(I)%a_bkg)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%a_bkg)*R_SIZE_GB*R_TWO
+                ENDIF
+                IF (ALLOCATED(rad_op%Layers(I)%b_bkg)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%b_bkg)*R_SIZE_GB*R_TWO
+                ENDIF
+                
+                IF (ALLOCATED(rad_op%Layers(I)%sn)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%sn)*R_SIZE_GB
+                ENDIF
+
+                IF (ALLOCATED(rad_op%Layers(I)%Spherical_Layer%Rj1)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%Spherical_Layer%Rj1)*R_SIZE_GB*R_TWO
+                ENDIF
+
+                IF (ALLOCATED(rad_op%Layers(I)%Spherical_Layer%Rj2)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%Spherical_Layer%Rj2)*R_SIZE_GB*R_TWO
+                ENDIF
+
+                IF (ALLOCATED(rad_op%Layers(I)%Spherical_Layer%Rh1)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%Spherical_Layer%Rh1)*R_SIZE_GB*R_TWO
+                ENDIF
+
+                IF (ALLOCATED(rad_op%Layers(I)%Spherical_Layer%Rh2)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%Spherical_Layer%Rh2)*R_SIZE_GB*R_TWO
+                ENDIF
+
+                IF (ALLOCATED(rad_op%Layers(I)%Spherical_Layer%kappa)) THEN
+                    RES=RES+SIZE(rad_op%Layers(I)%Spherical_Layer%kappa)*R_SIZE_GB*R_TWO
+                ENDIF
+            ENDDO
+        ENDIF
+    ENDFUNCTION
+
 END MODULE  RADIAL_DATA_TYPES_MODULE
