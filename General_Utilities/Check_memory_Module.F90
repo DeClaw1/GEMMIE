@@ -29,13 +29,17 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: msg
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER ::  DATA_LOC=0
-        REAL(DP):: MAX_USAGE,TOTAL_USAGE
+        REAL(DP):: MAX_USAGE,TOTAL_USAGE, MIN_USAGE
         CHARACTER(LEN=2048)::message 
 
 #ifndef NO_MEMORY_CHECKING
         DATA_LOC=OBTAIN_PHYSICAL_MEMORY()
         MAX_USAGE=DATA_LOC*KB2GB
         CALL GET_MAX(MAX_USAGE, mpi%comm)
+
+        MIN_USAGE=DATA_LOC*KB2GB
+        CALL GET_MIN(MIN_USAGE, mpi%comm)
+
         TOTAL_USAGE=DATA_LOC*KB2GB
         CALL GET_SUM(TOTAL_USAGE, mpi%comm)
         MAX_MEM(1)=MAX(MAX_MEM(1), TOTAL_USAGE)
@@ -44,6 +48,8 @@ CONTAINS
         WRITE (message,'(A, 1ES10.2E2, A)')  "Total physical memory usage:", TOTAL_USAGE, " GB"
         CALL LOGGER(TRIM(message)) 
         WRITE (message,'(A, 1ES10.2E2, A)')  "Maximum physical memory usage at one node:", MAX_USAGE, " GB"
+        CALL LOGGER(TRIM(message)) 
+        WRITE (message,'(A, 1ES10.2E2, A)')  "Minimum physical memory usage at one node:", MIN_USAGE, " GB"
         CALL LOGGER(TRIM(message)) 
         CALL LOGGER ("*****************************")
 #else

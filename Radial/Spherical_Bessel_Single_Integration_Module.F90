@@ -263,8 +263,8 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_recv, I_src, J_rs
         TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_E_RR)
-        COMPLEX(DP) :: A_src(4, 3, 1 : SERIES(RC_E_LP)%Nterms)
-        COMPLEX(DP) :: A_recv(4, 3, 1 : SERIES(RC_E_LP)%Nterms)
+        COMPLEX(DP), ALLOCATABLE :: A_src(:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: A_recv(:, :,:)
         INTEGER ::  N(2),  Nterms
 
         IF (I_src==I_recv) THEN
@@ -275,6 +275,8 @@ CONTAINS
             STOP 56
         ENDIF
 
+        ALLOCATE( A_src(4, 3, 1 : SERIES(RC_E_LP)%Nterms))
+        ALLOCATE( A_recv(4, 3, 1 : SERIES(RC_E_LP)%Nterms))
 
         A_src=C_ZERO
         A_recv=C_ZERO
@@ -289,7 +291,7 @@ CONTAINS
 
         CALL INTEGRATE_RADIAL_D2D_CHUNK(rad_op, I_src, I_recv, J_rs, A_src, A_recv, N, SERIES)
 
-
+        DEALLOCATE(A_src, A_recv)
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_A_COEFFS(rad_op, I, Nterms, mpi, A)

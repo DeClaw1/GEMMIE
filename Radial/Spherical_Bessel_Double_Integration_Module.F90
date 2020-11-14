@@ -13,6 +13,7 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
     USE MPI_UTILITIES_MODULE
     USE LAYERED_MEDIA_MODULE
     USE TIMER_MODULE
+    USE CHECK_MEMORY
     IMPLICIT NONE
 
 
@@ -33,13 +34,17 @@ CONTAINS
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
         COMPLEX(DP), DIMENSION (3, SIZE(rad_op%Layers)) :: Src_proxy_top, Src_proxy_bot
         COMPLEX(DP) :: cont_up(FUNC_1:DER_1), cont_down(FUNC_1:DER_1), cont(2)
-        COMPLEX(DP)::  C_MAIN(4, 3, 1 : SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers))
-        COMPLEX(DP)::  C_RR(4, 1: SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers))
+        !COMPLEX(DP)::  C_MAIN(4, 3, 1 : SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers))
+        !COMPLEX(DP)::  C_RR(4, 1: SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers))
+        COMPLEX(DP),    ALLOCATABLE::  C_MAIN(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE ::  C_RR(:,:,:)
         COMPLEX(DP) ::  TMP(IE_LP:IE_RR)
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(IE_LP:IE_RR)
         INTEGER :: N(2) 
         INTEGER:: I, Ir, Is, Ir1, Ir2, Nterms 
 
+        ALLOCATE( C_MAIN(4, 3, 1 : SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers)))
+        ALLOCATE( C_RR(4, 1: SERIES(IE_LP)%Nterms, SIZE(rad_op%Layers)))
         Nterms=SERIES(IE_LP)%Nterms
         N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
 
@@ -117,16 +122,13 @@ CONTAINS
             DO Is=2, rad_op%Nr
                 Ir=Is-1
                 Ir2=Is+rad_op%Nr*(Ir-1)
+#ifndef no_asymp
+
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_BOTTOM)
             
-#ifndef no_asymp
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
 #endif
-               ! PRINT*, "LLL 0", A_CORR(IE_RR)%TERMS(0,:)
-               ! PRINT*, "LLL 1", A_CORR(IE_RR)%TERMS(1,:)
-                !PRINT*, "AAA LL", A_CORR(IE_RR)%alpha 
- !               PRINT*, "LLL", Ir2
             ENDDO
 
             DO Is=1, rad_op%Nr-1
@@ -134,14 +136,9 @@ CONTAINS
                 Ir1=Is+(Ir*(Ir-1))/2
                 Ir2=Is+rad_op%Nr*(Ir-1)
 
+#ifndef no_asymp
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_TOP)
 
-!                PRINT*, "RRR 0", A_CORR(IE_RR)%TERMS(0,:)
-!                PRINT*, "RRR 1", A_CORR(IE_RR)%TERMS(1,:)
-                !PRINT*, "AAA RR", A_CORR(IE_RR)%alpha
-!                A_CORR(IE_LR)%TERMS(0,:)=-17 
-!                PRINT*, "RRR", Ir2
-#ifndef no_asymp
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LP), N, SERIES(IE_LP)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LT), N, SERIES(IE_LT)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_RR), N, SERIES(IE_RR)%S(N(1):N(2),Ir1)) 

@@ -211,6 +211,7 @@ CONTAINS
 
 
     SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES, Nr1, Nr2, GR_TABLE, mpi)
+        USE CHECK_MEMORY
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
         INTEGER, INTENT(IN) :: Nr1, Nr2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
@@ -265,6 +266,9 @@ CONTAINS
             B_CORR=C_ZERO
        !     PRINT*,  SERIES(IE_LR)%A_CORR(2)%TERMS(0,:)
        !     PRINT*,  SERIES(IE_LR)%A_CORR(3)%TERMS(0,:)
+
+            CALL CHECK_MEM("BBB", mpi)
+
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Ip, II, C_Y0, Sy, B_CORR)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N_int0(1), N_int0(2)
@@ -318,11 +322,12 @@ CONTAINS
             !$OMP END DO
             !$OMP END PARALLEL
 !            CALL PRINTF_LOG("TIMER AT MASTER:", TC(1:3)%T )           
+            CALL CHECK_MEM("CCC", mpi)
             PRINT*, TC(1:3)%T
             CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
+            
 
-
-            CALL LOGGER("NON CONTINIOUS SCALARS WERE COMPUTED")
+            CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
         END ASSOCIATE
            CALL SMOOTH_SCALARS(GR_TABLE)
 
