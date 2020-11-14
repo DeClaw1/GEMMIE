@@ -118,13 +118,15 @@ CONTAINS
                 Ir=Is-1
                 Ir2=Is+rad_op%Nr*(Ir-1)
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_BOTTOM)
-
+            
 #ifndef no_asymp
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LR), N, SERIES(IE_LR)%S(N(1):N(2),Ir2)) 
                 SERIES(IE_LR)%A_CORR(Ir2)=A_CORR(IE_LR)
 #endif
-                !PRINT*, A_CORR(IE_LR)%TERMS(0,:)
-                !PRINT*, "LLL"
+               ! PRINT*, "LLL 0", A_CORR(IE_RR)%TERMS(0,:)
+               ! PRINT*, "LLL 1", A_CORR(IE_RR)%TERMS(1,:)
+                !PRINT*, "AAA LL", A_CORR(IE_RR)%alpha 
+ !               PRINT*, "LLL", Ir2
             ENDDO
 
             DO Is=1, rad_op%Nr-1
@@ -133,6 +135,12 @@ CONTAINS
                 Ir2=Is+rad_op%Nr*(Ir-1)
 
                 A_CORR=ASYMPTOTICS_FOR_VERTICAL_TOUCH(bkg, rad_op%Layers, Is, AT_LAYER_TOP)
+
+!                PRINT*, "RRR 0", A_CORR(IE_RR)%TERMS(0,:)
+!                PRINT*, "RRR 1", A_CORR(IE_RR)%TERMS(1,:)
+                !PRINT*, "AAA RR", A_CORR(IE_RR)%alpha
+!                A_CORR(IE_LR)%TERMS(0,:)=-17 
+!                PRINT*, "RRR", Ir2
 #ifndef no_asymp
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LP), N, SERIES(IE_LP)%S(N(1):N(2),Ir1)) 
                 CALL REMOVE_ASYMPTOTICS_FROM_SERIES(A_CORR(IE_LT), N, SERIES(IE_LT)%S(N(1):N(2),Ir1)) 

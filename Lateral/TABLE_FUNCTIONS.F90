@@ -263,7 +263,8 @@ CONTAINS
             ENDDO
 
             B_CORR=C_ZERO
-            
+       !     PRINT*,  SERIES(IE_LR)%A_CORR(2)%TERMS(0,:)
+       !     PRINT*,  SERIES(IE_LR)%A_CORR(3)%TERMS(0,:)
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Ip, II, C_Y0, Sy, B_CORR)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N_int0(1), N_int0(2)
@@ -387,14 +388,16 @@ CONTAINS
     FUNCTION GET_Nalpha( SERIES) RESULT(Nalpha)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
         INTEGER :: Nalpha
-        INTEGER :: Irr
+        INTEGER :: Irr, I
 
         Nalpha=-1
-        DO Irr=1, SERIES(1)%Nrr
-            IF (ALLOCATED(SERIES(1)%A_CORR(Irr)%alpha)) THEN
-                Nalpha=MAX(Nalpha, SIZE(SERIES(1)%A_CORR(Irr)%alpha))
-            ENDIF
-        ENDDO 
+        DO I=1, SIZE(SERIES)
+            DO Irr=1, SERIES(I)%Nrr
+                IF (ALLOCATED(SERIES(I)%A_CORR(Irr)%alpha)) THEN
+                    Nalpha=MAX(Nalpha, SIZE(SERIES(I)%A_CORR(Irr)%alpha))
+                ENDIF
+            ENDDO 
+        ENDDO
     ENDFUNCTION
 
 
@@ -558,11 +561,19 @@ CONTAINS
 
                 B_CORR(:,:, lout, IE_LR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
                     SERIES(IE_LR)%A_CORR(lout))
+            ENDDO
+        ENDDO
 
-                lout=Ir2+Nr*(Ir1-1)
+        DO Ir2=1, Nr
+            DO Ir1=Ir2+1, Nr
 
+                lout=Ir1+Nr*(Ir2-1)
+                IF (.NOT. ALLOCATED(SERIES(IE_LR)%A_CORR(lout)%alpha)) CYCLE
+                
+                CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P, Y(1), Y(2), SERIES(IE_LR)%A_CORR(lout)%alpha, C)
                 B_CORR(:,:, lout, IE_LR)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(C,&
                     SERIES(IE_LR)%A_CORR(lout))
+
             ENDDO
         ENDDO
     ENDSUBROUTINE
@@ -680,7 +691,7 @@ CONTAINS
         REAL(DP)::x(NN), xa(NN), s, x1
         INTEGER::I, K, II(NN), J, JJ
         COMPLEX(DP)::v(NN, GR_TABLE%TF(Itf)%Nrr, 0:2)
-        COMPLEX(DP)::U(NN*GR_TABLE%TABLE%Ny, -1:2, GR_TABLE%TF(Itf)%Nrr)
+        COMPLEX(DP)::U(NN*(GR_TABLE%TABLE%Ny-1), -1:2, GR_TABLE%TF(Itf)%Nrr)
         ASSOCIATE(TABLE=>GR_TABLE%TABLE, TF=>GR_TABLE%TF(Itf), angle=>GR_TABLE%TABLE%alpha, &
                 Y0=>GR_TABLE%TABLE%Y22)
             JJ=1
