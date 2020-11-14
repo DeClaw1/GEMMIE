@@ -174,12 +174,18 @@ CONTAINS
         DEALLOCATE(C_MAIN, C_RR)
         CALL LOGGER("BEFORE TRANSFER")
         DO I=IE_LP, IE_RR
-            CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
+            DO Ir=1, SERIES(I)%Nrr
+                CALL GET_ARRAY_SUM(SERIES(I)%S(:, Ir), mpi)
+            ENDDO
         ENDDO
         CALL LOGGER("AFTER TRANSFER")
         CALL ALL_SERIES_FOR_IE_RR2(SERIES, N)
         CALL LOGGER("IE RR2")
         CALL GET_ARRAY_SUM(SERIES(IE_RR2)%S, mpi)
+
+        DO Ir=1, SERIES(IE_RR2)%Nrr
+            CALL GET_ARRAY_SUM(SERIES(IE_RR2)%S(:, Ir), mpi)
+        ENDDO
     ENDSUBROUTINE
 
 
