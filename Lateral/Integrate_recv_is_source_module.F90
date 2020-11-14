@@ -729,11 +729,11 @@ CONTAINS
         G_IE_PR=C_ZERO
 
         DO It=1, WN_theta%Ng_s
-            W(:,It)=WN_theta%Ws(:,I_src)*WN_theta%Ws(It,I_recv)
-            Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(:,I_src)
-            Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(:,I_recv)
-            Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(:,I_src)
-            Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(:,I_recv)
+            W(:,It)=WN_theta%Ws(1:Ktheta, I_src)*WN_theta%Ws(It,I_recv)
+            Q_Sin_Theta_s(:,It)=WN_theta%Q_Sin_Theta_s(1:Ktheta, I_src)
+            Q_Sin_Theta_r(It,:)=WN_theta%Q_Sin_Theta_s(1:Ktheta, I_recv)
+            Q_Cos_Theta_s(:,It)=WN_theta%Q_Cos_Theta_s(1:Ktheta, I_src)
+            Q_Cos_Theta_r(It,:)=WN_theta%Q_Cos_Theta_s(1:Ktheta, I_recv)
         ENDDO
         !Q_delta_sin2=WN_theta%Q_delta_sin2(:,:,I_src, I_recv)
         !Q_delta_sin=WN_theta%Q_delta_sin(:,:,I_src, I_recv)
@@ -783,7 +783,7 @@ CONTAINS
             F2=CALCULATE_FUNC_BY_TABLE(II, a, FT(IE_LR))
 
             DO I=1, FT(IE_LR)%Nrr
-                G_IE_PR(I)=SUM(F2(:,I)*W(:, It)*WN_theta%Q_Sin_Theta_s(:, I_src))&
+                G_IE_PR(I)=SUM(F2(:,I)*W(:, It)*WN_theta%Q_Sin_Theta_s(1:Ktheta, I_src))&
                     +G_IE_PR(I)
             ENDDO
 

@@ -633,7 +633,7 @@ CONTAINS
             IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) &
                 CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
 
-            DO WHILE(J_theta(1)<N_theta_obs)
+            THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
 
                 CALL PRINTF_LOG("CALCULATE A2O FOR THETAS BETWEEN: ", &
                     RAD2DEG(D2O_OP%theta_obs(J_theta)))
@@ -663,7 +663,7 @@ CONTAINS
 
                 J_theta(1)=J_theta(2)+1
                 J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
-            ENDDO
+            ENDDO THETAS
 
             CALL STORE_AN_EM_FIELDS(run_data, I, I_obs_r, mpi, &
                 E_a, H_a, Apply_to_EJ, fields)
@@ -796,7 +796,7 @@ CONTAINS
                 IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) &
                     CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
 
-                THETAS: DO WHILE(J_theta(1)<N_theta_obs)
+                THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
 
                     CALL PRINTF_LOG("CALCULATE A2O FOR THETAS BETWEEN: ", &
                         RAD2DEG(D2O_OP%theta_obs(J_theta)))
@@ -843,7 +843,7 @@ CONTAINS
 
                 DO K_op=1, Ns
                     IF (GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH) CYCLE
-
+                    
                     CALL STORE_AN_EM_FIELDS(run_data, K_op, I_obs_r, mpi, &
                         E_a(:,:,:,K_op), H_a(:,:,:, K_op), Apply_to_EJ, fields)
                     IF (ALLOCATED(run_data%Nested_grid) .AND. (Apply_to_EJ .EQV. APPLY_TO_FIELD)  ) THEN

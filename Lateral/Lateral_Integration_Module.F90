@@ -811,8 +811,8 @@ CONTAINS
         IF (Nphi /= 0) THEN
             IF (Ntheta_s /= Ntheta_r .OR. Ikind/=1 ) THEN 
                 DO I1=1, Ng_theta
-                    TrigMult(I1,:,1)=WN_theta%Q_Sin_Theta_s(:,Ntheta_r)
-                    TrigMult(:,I1,2)=WN_theta%Q_Sin_Theta_s(:,Ntheta_s)
+                    TrigMult(I1,:,1)=WN_theta%Q_Sin_Theta_s(1 : WN_theta%Ng_s, Ntheta_r)
+                    TrigMult(:,I1,2)=WN_theta%Q_Sin_Theta_s(1 : WN_theta%Ng_s, Ntheta_s)
                 ENDDO
 
                 DO I2=1, Ng_phi
