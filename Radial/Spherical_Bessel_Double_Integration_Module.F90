@@ -49,7 +49,7 @@ CONTAINS
 
         CALL PREPARE_QUADRATURE_COEFFS(rad_op, mpi, Nterms, C_MAIN, C_RR)
         CALL DOUBLE_INTEGRATE_MATCH(bkg, rad_op, mpi, C_MAIN, C_RR, SERIES) 
-
+        CALL LOGGER("DOUBLE MATCH WERE DONE ")
 
         IF (rad_op%Nr>1) THEN
 #if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
@@ -147,10 +147,13 @@ CONTAINS
 #endif
             ENDDO
         ENDIF
+        CALL LOGGER("BEFORE TRANSFER")
         DO I=IE_LP, IE_RR
             CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
         ENDDO
+        CALL LOGGER("AFTER TRANSFER")
         CALL ALL_SERIES_FOR_IE_RR2(SERIES, N)
+        CALL LOGGER("IE RR2")
         CALL GET_ARRAY_SUM(SERIES(IE_RR2)%S, mpi)
     ENDSUBROUTINE
 
@@ -231,6 +234,7 @@ CONTAINS
                     N_2(:, Is), Ir1, Ir2, C_MAIN(:,:,N_2(1,Is):N_2(2,Is),Is),&
                     C_RR(:,N_2(1,Is):N_2(2,Is),Is), SERIES)
             ENDIF
+            CALL PRINTF_LOG("MATCH: ", Is)
         ENDDO
     ENDSUBROUTINE
 
