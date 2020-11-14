@@ -353,6 +353,7 @@ CONTAINS
                 A_3=>A1%TERMS(:,ASYMP_TYPE_3),&
                 A_4=>A1%TERMS(:,ASYMP_TYPE_4),&
 
+                B_p2=>A2%TERMS(:,ASYMP_TYPE_P2),&
                 B_p1=>A2%TERMS(:,ASYMP_TYPE_P1),&
                 B_0=>A2%TERMS(:,ASYMP_TYPE_0),&
                 B_1=>A2%TERMS(:,ASYMP_TYPE_1),&
@@ -395,6 +396,14 @@ CONTAINS
                 C_1 = C_1+ TENSOR_PRODUCT(B_2, A_p2)-TENSOR_PRODUCT(B_1, A_p2)
                 C_2 = C_2+TENSOR_PRODUCT(B_3,A_p2)-C_TWO*TENSOR_PRODUCT(B_2, A_p2)
                 C_3 = C_3-3.0_DP*TENSOR_PRODUCT(B_3, A_p2)
+            ELSEIF (A2%ASYMP_TYPE==ASYMP_TYPE_P2 .AND. A1%ASYMP_TYPE>=ASYMP_TYPE_0) THEN
+
+                C_p1 = C_p1+ TENSOR_PRODUCT(B_p2,A_0)
+                C_0 = C_0+ TENSOR_PRODUCT(B_p2, A_1)
+                C_1 = C_1+ TENSOR_PRODUCT(B_p2, A_2)-TENSOR_PRODUCT(B_p2, A_1)
+                C_2 = C_2+TENSOR_PRODUCT(B_p2, A_3)-C_TWO*TENSOR_PRODUCT(B_p2, A_2)
+                C_3 = C_3-3.0_DP*TENSOR_PRODUCT(B_p2, A_3)
+
             ENDIF
         ENDASSOCIATE
     ENDFUNCTION
@@ -456,6 +465,7 @@ CONTAINS
 
         A_CORR(IE_LP)%TERMS(:, ASYMP_TYPE_4:)=C_ZERO
         A_CORR(IE_LR)%TERMS=-A_CORR(IE_LR)%TERMS
+        A_CORR(IE_LR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO
         A_CORR(IE_RR)%TERMS(:, ASYMP_TYPE_3:)=C_ZERO
     ENDFUNCTION
 
