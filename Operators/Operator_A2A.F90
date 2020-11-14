@@ -330,7 +330,10 @@ CONTAINS
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
-
+#ifdef USE_MPI
+        COMPLEX(DP) :: tensor_elems(A2A_OP%IE_OP%TN_rr,&
+            A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%max_chunk_size)
+#endif
         INTEGER ::   chunk_start, chunk_end
         INTEGER ::  I_kind
         TYPE (LATERAL_INTEGRATION_UTILITIES_CONTAINER) :: INT_UTILS
