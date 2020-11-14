@@ -603,8 +603,6 @@ CONTAINS
         COMPLEX(DP) ::tmp_out(S2O_OP%Ntheta_obs_max, E_THETA:E_R,&
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
         
-       CALL LOGGER("===================")
-       CALL BARRIER(S2O_OP)
         tmp_in(1:S2O_OP%Ntheta_obs,:,:,:)=EH_in
         tmp_in(S2O_OP%Ntheta_obs+1:,:,:,:)=C_ZERO
         CALL FFT_FIELDS_BACKWARD_MAX_SIZE(S2O_OP, tmp_in, tmp_out)

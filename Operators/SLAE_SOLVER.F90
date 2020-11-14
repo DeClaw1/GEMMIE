@@ -267,12 +267,12 @@ CONTAINS
 #ifndef WRAP_VOID_POINTER
         SELECT TYPE (p)
         TYPE IS (OPERATOR_D2D_MATCH)
-            CALL GET_ARRAY_SUM(RES(1:K), p%IE_OP%mpi%comm)
+            CALL GET_ARRAY_SUM(RES(1:K), p%IE_OP%mpi)
 #else
         pp=>p%C
         SELECT TYPE (pp)
         TYPE IS (OPERATOR_D2D_MATCH)
-            CALL GET_ARRAY_SUM(RES(1:K), pp%IE_OP%mpi%comm)
+            CALL GET_ARRAY_SUM(RES(1:K), pp%IE_OP%mpi)
 #endif
         CLASS DEFAULT 
             CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
