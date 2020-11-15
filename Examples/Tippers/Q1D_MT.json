@@ -2,12 +2,12 @@
 {
 	"Problem type": "GLOBAL 3D",
 
-	"Solve Equation":true, 
+	"Solve Equation":false, 
 	"Save Solution":true, 
 
 	"Calculate EM fields":true, 
 
-	"Output directory": "Sediments_Nr5_test2", 
+	"Output directory": "Sediments_Nr5_test3", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -55,7 +55,7 @@
 
 		"Radius of Recievers Domain": 6371200,
 
-		"Depths": [0, 250]
+		"Depths": [0]
 	},
 
 
@@ -65,21 +65,25 @@
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_1.bin" ,
-			"Output suffix": "MT_300_s_pol_1"
+			"Output suffix": "MT_300_s_pol_1",
+			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_1.bin",
+			"Dump scalars": true
 		},
 		{ 
 			"Period": 300,
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_2.bin" ,
-			"Output suffix": "MT_300_s_pol_2"
+			"Output suffix": "MT_300_s_pol_2",
+			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_2.bin"
 		},
 		{ 
 			"Period": 300,
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_3.bin" ,
-			"Output suffix": "MT_300_s_pol_3"
+			"Output suffix": "MT_300_s_pol_3",
+			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_3.bin"
 		}
 
 	],

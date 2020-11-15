@@ -278,7 +278,7 @@ CONTAINS
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_E_RR)
         COMPLEX(DP), ALLOCATABLE :: A_src(:,:,:)
         COMPLEX(DP), ALLOCATABLE :: A_recv(:, :,:)
-        INTEGER ::  N(2),  Nterms
+        INTEGER ::  N(2)
 
         IF (I_src==I_recv) THEN
             CALL LOGGER_ERROR("UNSUPPORTED LAYERS COMBINATION FOR D2D")
@@ -287,55 +287,39 @@ CONTAINS
             CALL FINALIZE_GEMMIE()
             STOP 56
         ENDIF
-
-        ALLOCATE( A_src(4, 3, 1 : SERIES(RC_E_LP)%Nterms))
-        ALLOCATE( A_recv(4, 3, 1 : SERIES(RC_E_LP)%Nterms))
+        N=SERIES(RC_E_LP)%N_loc
+        ALLOCATE( A_src(4, 3, N(1):N(2)))
+        ALLOCATE( A_recv(4, 3, N(1) : N(2)))
 
         A_src=C_ZERO
         A_recv=C_ZERO
 
-        Nterms=SERIES(RC_E_LP)%Nterms
 
-        CALL PREPARE_A_COEFFS(rad_op, I_src, Nterms , mpi, A_src)
-        CALL PREPARE_A_COEFFS(rad_op, I_recv, Nterms, mpi, A_recv)
+        CALL PREPARE_A_COEFFS(rad_op, I_src, N , A_src)
+        CALL PREPARE_A_COEFFS(rad_op, I_recv, N, A_recv)
         
-
-        N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
-
         CALL INTEGRATE_RADIAL_D2D_CHUNK(rad_op, I_src, I_recv, J_rs, A_src, A_recv, N, SERIES)
 
         DEALLOCATE(A_src, A_recv)
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_A_COEFFS(rad_op, I, Nterms, mpi, A)
+    SUBROUTINE PREPARE_A_COEFFS(rad_op, I, N, A)
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
-        INTEGER, INTENT(IN) :: I, Nterms
-        TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(OUT) :: A(4, 3, 1:Nterms)
-        INTEGER :: K, N(2)
+        INTEGER, INTENT(IN) :: I, N(2)
+        COMPLEX(DP), INTENT(OUT) :: A(:, :, :)
         ASSOCIATE(&
                 z=>rad_op%Layers(I)%Spherical_Layer%z2,&
                 s=>rad_op%Layers(I)%Spherical_Layer%s&
                 )
-            A=C_ZERO
-
-            K=MAX_HERMIT_N_SMOOTH(s)
-            K=MIN(K, Nterms)
-            N=GET_SUB_ARRAY_INDEXES(K, mpi)
-            A(:,:, N(1):N(2)) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            IF (K <Nterms) THEN
-                N=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
-                A(:,:, N(1):N(2)) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            ENDIF
+            A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
 
         ENDASSOCIATE
-        CALL GET_ARRAY_SUM(A, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_RADIAL_D2D_CHUNK(rad_op, I_src, I_recv, J_sr, A_src, A_recv, N, SERIES)
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_src, I_recv, J_sr,  N(2)
-        COMPLEX(DP), INTENT(IN) :: A_src(:,:,:), A_recv(:,:,:)
+        COMPLEX(DP), INTENT(IN) :: A_src(:,:,N(1):), A_recv(:,:,N(1):)
 
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_E_RR)
         COMPLEX(DP) :: TMP(N(1):N(2), RC_E_LP:RC_E_RR)
@@ -350,7 +334,6 @@ CONTAINS
         ENDDO
         !$OMP ENDDO
         !$OMP END PARALLEL
-
         DO I=RC_E_LP, RC_E_RR
             SERIES(I)%S(N(1):N(2), J_sr)=TMP(:, I)/d
         ENDDO
@@ -406,18 +389,11 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_rad_op, J_src, L_obs 
         TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
-        INTEGER :: N(2),K
+        INTEGER :: N(2)
 
-        K=MAX_HERMIT_N_SMOOTH(rad_op%Layers(I_rad_op)%Spherical_Layer%s)
-        K=MIN(K, SERIES(RC_E_LP)%Nterms)
-
-        N=GET_SUB_ARRAY_INDEXES(K, mpi)
+        N=SERIES(RC_E_LP)%N_loc
         CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
 
-        IF (K <SERIES(RC_E_LP)%Nterms ) THEN
-            N=GET_SUB_ARRAY_INDEXES(SERIES(RC_E_LP)%Nterms-K, mpi)+K
-            CALL INTEGRATE_RADIAL_D2O_CHUNK(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
-        ENDIF
 
 
     ENDSUBROUTINE

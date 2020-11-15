@@ -122,7 +122,6 @@ CONTAINS
         INTEGER :: Src_ind(2)
         INTEGER :: Recv_ind(2)
 
-        CALL ALLOCATE_SERIES_S2A(S2A_OP)
 
         ASSOCIATE(bkg=>S2A_OP%IE_OP%bkg, Domain=>S2A_OP%IE_OP%Domain,&
                 Nterms=>S2A_OP%IE_OP%Nterms, mpi=>S2A_OP%IE_OP%mpi,&
@@ -140,17 +139,16 @@ CONTAINS
             Recv_ind= GET_SUB_DOMAIN_INDEXES(Domain, S2A_OP%Recv)
             J_rs=1
 
+            CALL ALLOCATE_SERIES_S2A(S2A_OP)
 
             DO Ir_recv=Recv_ind(1), Recv_ind(2)
                 DO Ir_src=Src_ind(1), Src_ind(2)
-                    CALL INTEGRATE_RADIAL_D2D(rad_op, Ir_src, Ir_recv, J_rs, mpi, SERIES)
+                    CALL INTEGRATE_RADIAL_D2D(rad_op, Ir_src, Ir_recv, J_rs, mpi, &
+                       S2A_OP%IE_OP%SERIES)
                     J_rs=J_rs+1
                 ENDDO
             ENDDO
 
-            DO I=RC_E_LP, RC_E_RR
-                CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
-            ENDDO
 
             CALL LOGGER("SERIES WERE OBTAINED")
             IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_S2A(S2A_OP)
@@ -160,8 +158,10 @@ CONTAINS
             STOP "DUMP SERIES"
 #endif
             
+            CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
+            IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
 
-            CALL SERIES_TO_TABLE_FUNC(S2A_OP%IE_OP%SERIES, S2A_OP%Src%Nr, S2A_OP%Recv%Nr, S2A_OP%IE_OP%GR_TABLE, mpi)
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2A_OP%IE_OP%SERIES, S2A_OP%IE_OP%GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(S2A_OP)
 
             CALL  CHECK_MEM("SCALARS FOR S2A  HAS BEEN  OBTAINED", S2A_OP%IE_OP%MPI)
@@ -330,16 +330,18 @@ CONTAINS
 
     SUBROUTINE ALLOCATE_SERIES_S2A( S2A_OP)
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
-        INTEGER :: I, L 
+        INTEGER :: I, L, N(2) 
         INTEGER :: N_src, N_recv
         ASSOCIATE(Nterms=>S2A_OP%IE_OP%Nterms)
+
+            N=GET_SUB_ARRAY_INDEXES(Nterms, S2A_OP%IE_OP%mpi)
 
             ALLOCATE(S2A_OP%IE_OP%SERIES(RC_E_LP:RC_E_RR))
             N_src=S2A_OP%Src%Nr
             N_recv=S2A_OP%Recv%Nr
             L=N_src*N_recv
             DO I=RC_E_LP, RC_E_RR
-                CALL ALLOCATE_SERIES(Nterms, L, S2A_OP%IE_OP%SERIES(I))
+                CALL ALLOCATE_SERIES2(Nterms, L, N, S2A_OP%IE_OP%SERIES(I))
             ENDDO
 
         ENDASSOCIATE

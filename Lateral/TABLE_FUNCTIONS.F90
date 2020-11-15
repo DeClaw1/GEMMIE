@@ -211,21 +211,21 @@ CONTAINS
 
 
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES, Nr1, Nr2, GR_TABLE, mpi)
+    SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES, GR_TABLE, mpi)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
-        INTEGER, INTENT(IN) :: Nr1, Nr2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
        
         INTEGER:: shift_Ir(SIZE(SERIES))
-
+        INTEGER :: Nrr
         
         CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
         CALL ALLOCATE_TABLE_FUNCS( SERIES,  GR_TABLE)
         
         shift_Ir=0
 
-        CALL SERIES_TO_LOCAL_POLS_LEG( SERIES, Nr1, Nr2, GR_TABLE, shift_Ir)
+        Nrr=MAXVAL(SERIES(:)%Nrr)
+        CALL SERIES_TO_LOCAL_POLS_LEG( SERIES, Nrr, GR_TABLE, shift_Ir)
 
         CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
         CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
@@ -236,9 +236,8 @@ CONTAINS
         CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
     ENDSUBROUTINE
 
-    SUBROUTINE SERIES_TO_TABLE_FUNC_BY_PARTS( SERIES, Nr1, Nr2, GR_TABLE, mpi, Nr_chunk_max2)
+    SUBROUTINE SERIES_TO_TABLE_FUNC_BY_PARTS( SERIES, GR_TABLE, mpi, Nr_chunk_max2)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
-        INTEGER, INTENT(IN) :: Nr1, Nr2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, OPTIONAL, INTENT(IN) ::Nr_chunk_max2
@@ -247,24 +246,20 @@ CONTAINS
         INTEGER:: shift_Ir(SIZE(SERIES))
         INTEGER :: I, Nr_chunk_max, N_loc(2), Ns, Nr_max, Nrr
         INTEGER :: chunk_dim(2,SIZE(SERIES)), Ir, Jr
-!#define old
-#ifndef old
         IF (mpi%comm_size==1 ) THEN
-#endif
-            CALL SERIES_TO_TABLE_FUNC( SERIES, Nr1, Nr2, GR_TABLE, mpi)
+            CALL SERIES_TO_TABLE_FUNC( SERIES,  GR_TABLE, mpi)
             RETURN
-#ifndef old
         ENDIF
-#endif
         
         CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
         CALL ALLOCATE_TABLE_FUNCS( SERIES,  GR_TABLE)
         
         shift_Ir=0
         
-        Nr_chunk_max=Nr1
-        IF (PRESENT(Nr_chunk_max2)) Nr_chunk_max=Nr_chunk_max2
         Nr_max=MAXVAL(SERIES(:)%Nrr)
+        Nr_chunk_max=MAX(FLOOR(SQRT(Nr_max*R_ONE)),1)
+
+        IF (PRESENT(Nr_chunk_max2)) Nr_chunk_max=Nr_chunk_max2
         N_loc=SERIES(1)%N_loc
         Ns=SIZE(SERIES)
         DO I=1, Ns
@@ -290,7 +285,7 @@ CONTAINS
                 chunk_dim(2,I)=MIN(chunk_dim(2,I)+Nr_chunk_max, SERIES(I)%Nrr)
             ENDDO
 
-            CALL SERIES_TO_LOCAL_POLS_LEG( SERIES_FULL, Nrr, 1, GR_TABLE, shift_Ir)
+            CALL SERIES_TO_LOCAL_POLS_LEG( SERIES_FULL, Nrr, GR_TABLE, shift_Ir)
         ENDDO  
 
         CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
@@ -335,9 +330,9 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE SERIES_TO_LOCAL_POLS_LEG( SERIES, Nr1, Nr2, GR_TABLE, shift_Ir)
+    SUBROUTINE SERIES_TO_LOCAL_POLS_LEG( SERIES, Nrr, GR_TABLE, shift_Ir)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
-        INTEGER, INTENT(IN) :: Nr1, Nr2
+        INTEGER, INTENT(IN) :: Nrr
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         INTEGER,  INTENT(IN) :: shift_Ir(:)
        
@@ -348,9 +343,9 @@ CONTAINS
 
         REAL (DP), ALLOCATABLE :: C_Y0(:, :, :)
 #ifndef use_pow2
-        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:1, Nr1*Nr2 , SIZE(SERIES))
+        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:1, Nrr , SIZE(SERIES))
 #else
-        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:2, Nr1*Nr2 , SIZE(SERIES))
+        COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:2, Nrr , SIZE(SERIES))
 #endif
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         TYPE (TIMER_COUNTER) :: TC(3)
@@ -749,7 +744,7 @@ CONTAINS
 
         l_un=1
 
-        DO Ic=IE_LP, IE_RR2
+        DO Ic=1, SIZE(SERIES)
             DO l=1, SERIES(Ic)%Nrr
                 IF (ALLOCATED(SERIES(Ic)%A_CORR(l)%alpha)) THEN
                     Na=SIZE(SERIES(Ic)%A_CORR(l)%alpha)

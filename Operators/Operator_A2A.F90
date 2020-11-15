@@ -165,7 +165,7 @@ CONTAINS
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SERIES"
 #endif
-            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr,&
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(A2A_OP%IE_OP%SERIES, &
                 GR_TABLE, mpi, Nr_chunk_size)
 
             CALL DEALLOCATE_SERIES(A2A_OP)

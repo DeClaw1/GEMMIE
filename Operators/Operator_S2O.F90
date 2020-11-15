@@ -164,9 +164,8 @@ CONTAINS
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
         INTEGER:: Ir_s 
-        INTEGER:: L, J_bkg, J_rs, N_src, I
+        INTEGER:: L, J_bkg, J_rs, N_src
 
-        CALL ALLOCATE_SERIES_S2O(S2O_OP)
 
         ASSOCIATE(bkg=>S2O_OP%IE_OP%bkg, Domain=>S2O_OP%IE_OP%Domain,&
                 Nterms=>S2O_OP%IE_OP%Nterms, mpi=>S2O_OP%IE_OP%mpi,&
@@ -180,6 +179,7 @@ CONTAINS
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
+            CALL ALLOCATE_SERIES_S2O(S2O_OP)
 
 
             CALL  CHECK_MEM("SERIES CALCULATION FOR S2O HAS BEEN STARTED", S2O_OP%IE_OP%MPI)
@@ -192,14 +192,13 @@ CONTAINS
                 IF (J_bkg>=S2O_OP%L_src(1) .AND. J_bkg<=S2O_OP%L_src(2)) THEN
 
                     CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
-                        S2O_OP%L_obs_r_op, mpi, SERIES)
+                        S2O_OP%L_obs_r_op, mpi, S2O_OP%IE_OP%SERIES)
                     J_rs=J_rs+1
                 ENDIF
             ENDDO
 
-            DO I=RC_E_LP, RC_H_RL
-                CALL GET_ARRAY_SUM(SERIES(I)%S, mpi)
-            ENDDO
+            CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
+            IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
 
             CALL LOGGER("SERIES WERE OBTAINED")
             IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_S2O(S2O_OP)
@@ -210,7 +209,7 @@ CONTAINS
 #endif
             
 
-            CALL SERIES_TO_TABLE_FUNC(S2O_OP%IE_OP%SERIES, L, 1, S2O_OP%IE_OP%GR_TABLE, mpi)
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2O_OP%IE_OP%SERIES, S2O_OP%IE_OP%GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(S2O_OP)
 
             CALL  CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
@@ -258,13 +257,15 @@ CONTAINS
 
     SUBROUTINE ALLOCATE_SERIES_S2O( S2O_OP)
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
-        INTEGER :: I,L 
+        INTEGER :: I, L, N2(2) 
         ASSOCIATE(Nterms=>S2O_OP%IE_OP%Nterms, &
                 SERIES=>S2O_OP%IE_OP%SERIES,  Nr=>S2O_OP%IE_OP%Domain%Nr)
             ALLOCATE(S2O_OP%IE_OP%SERIES(RC_E_LP:RC_H_RL))
+            
+            N2=GET_SUB_ARRAY_INDEXES(Nterms, S2O_OP%IE_OP%mpi)
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO I=RC_E_LP, RC_H_RL
-                CALL ALLOCATE_SERIES(Nterms, L, S2O_OP%IE_OP%SERIES(I))
+                CALL ALLOCATE_SERIES2(Nterms, L, N2, S2O_OP%IE_OP%SERIES(I))
             ENDDO
 
         ENDASSOCIATE
