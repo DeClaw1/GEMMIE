@@ -60,16 +60,12 @@ CONTAINS
 
         Nr1=(rad_op%Nr*(rad_op%Nr+1))/2
         Nr2=(rad_op%Nr)**2
-
-        CALL ALLOCATE_SERIES(Nterms, Nr1, SERIES(IE_LP))
-        CALL ALLOCATE_SERIES(Nterms, Nr1, SERIES(IE_LT))
-        CALL ALLOCATE_SERIES(Nterms, Nr2, SERIES(IE_LR))
-        CALL ALLOCATE_SERIES(Nterms, Nr1, SERIES(IE_RR))
-        CALL ALLOCATE_SERIES(Nterms, Nr1, SERIES(IE_RR2))
-
-        DO I=IE_LP, IE_RR2
-            SERIES(I)%S=C_ZERO
-        ENDDO
+        
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LP))
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LT))
+        CALL ALLOCATE_SERIES2(Nterms, Nr2, N, SERIES(IE_LR))
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR))
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR2))
 
         CALL DOUBLE_INTEGRATE_MATCH2(bkg, rad_op, N,  C_MAIN, C_RR, mpi, SERIES) 
 
@@ -171,21 +167,11 @@ CONTAINS
 #endif
             ENDDO
         ENDIF
-        DEALLOCATE(C_MAIN, C_RR)
-        CALL LOGGER("BEFORE TRANSFER")
-        DO I=IE_LP, IE_RR
-            DO Ir=1, SERIES(I)%Nrr
-                CALL GET_ARRAY_SUM(SERIES(I)%S(:, Ir), mpi)
-            ENDDO
-        ENDDO
-        CALL LOGGER("AFTER TRANSFER")
-        CALL ALL_SERIES_FOR_IE_RR2(SERIES, N)
-        CALL LOGGER("IE RR2")
-        CALL GET_ARRAY_SUM(SERIES(IE_RR2)%S, mpi)
 
-        DO Ir=1, SERIES(IE_RR2)%Nrr
-            CALL GET_ARRAY_SUM(SERIES(IE_RR2)%S(:, Ir), mpi)
-        ENDDO
+        DEALLOCATE(C_MAIN, C_RR)
+
+        CALL ALL_SERIES_FOR_IE_RR2(SERIES, N)
+
     ENDSUBROUTINE
 
 
@@ -208,17 +194,38 @@ CONTAINS
         INTEGER, INTENT(IN) :: Nterms
         COMPLEX(DP), INTENT(OUT)::  C_MAIN(:, :, :, :)
         COMPLEX(DP), INTENT(OUT)::  C_RR(:, :, :)
+        INTEGER::  Is, N(2) 
+
+        N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+
+        DO Is=1, rad_op%Nr
+            ASSOCIATE(z=>rad_op%Layers(Is)%Spherical_Layer%z2,&
+                    &s=>rad_op%Layers(Is)%Spherical_Layer%s,&
+                    &r=>rad_op%Layers(Is)%Spherical_Layer%r2)
+
+                C_MAIN(:,:,:, Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
+                C_RR(:, :, Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N)
+            ENDASSOCIATE
+        ENDDO
+
+    ENDSUBROUTINE
+
+
+    SUBROUTINE PREPARE_QUADRATURE_COEFFS2(rad_op, mpi, Nterms, C_MAIN, C_RR) 
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) :: Nterms
+        COMPLEX(DP), INTENT(OUT)::  C_MAIN(:, :, :, :)
+        COMPLEX(DP), INTENT(OUT)::  C_RR(:, :, :)
         INTEGER ::  N_1(2), N_2(2) 
         INTEGER::  Is, N(2) 
         COMPLEX(DP),    ALLOCATABLE::  T_MAIN(:,:,:)
         COMPLEX(DP), ALLOCATABLE ::  T_RR(:,:)
 
+        N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+
         ALLOCATE( T_MAIN(4, 3, 1 :Nterms))
         ALLOCATE( T_RR(4, 1: Nterms))
-
-
-
-        N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
 
         DO Is=1, rad_op%Nr
             T_MAIN=C_ZERO

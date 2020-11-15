@@ -115,8 +115,8 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
-        
-        INTEGER:: Ir_s 
+        INTEGER:: Ir_s, Jr_s
+        INTEGER :: Nr_chunk_size 
 
         ASSOCIATE(bkg=>A2A_OP%IE_OP%bkg, Anomaly=>A2A_OP%IE_OP%Domain,&
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
@@ -130,6 +130,7 @@ CONTAINS
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
+            CALL PRINTF_LOG("RAM consumed by background: ",  IE_OP%MEM_COUNTER(MEM_SPEC_OP))
             IF (.NOT. run_data%cpt%only_scalars) THEN
                 CALL SET_ANOMALOUS_CONDUCTIVITY(siga, A2A_OP)
             ENDIF
@@ -146,35 +147,33 @@ CONTAINS
                 RETURN
             ENDIF
 
-            !CALL ALLOCATE_SERIES_A2A(A2A_OP)
-
             CALL  CHECK_MEM("SERIES CALCULATION  FOR A2A HAS BEEN STARTED", A2A_OP%IE_OP%MPI)
-!            PRINT*, A2A_OP%IE_OP%MEM_COUNTER
 
             ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR2))
+
             CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, IE_OP%Nterms, mpi, A2A_OP%IE_OP%SERIES) 
 
-            CALL CALC_MEM_FOR_SERIES(A2A_OP%IE_OP)
-            CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
-            IE_OP%MEM_COUNTER(MEM_SPEC_OP)=R_ZERO
-
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
-!                STOP
+
+            Nr_chunk_size=GET_NRR_MAX_CHUNK(A2A_OP)
+
+            CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
+            
             IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A_BIN(A2A_OP)
 
-!#define dump_series
 #ifdef dump_series
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SERIES"
 #endif
-
-            CALL SERIES_TO_TABLE_FUNC(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr, GR_TABLE, mpi)
-            CALL CALC_MEM_FOR_SCALARS(IE_OP)
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(A2A_OP%IE_OP%SERIES, Anomaly%Nr,Anomaly%Nr,&
+                GR_TABLE, mpi, Nr_chunk_size)
 
             CALL DEALLOCATE_SERIES(A2A_OP)
+
+            CALL CALC_MEM_FOR_SCALARS(IE_OP)
+
             IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
 
-!            PRINT*, A2A_OP%IE_OP%MEM_COUNTER
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
             
             CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
@@ -200,6 +199,17 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+
+    FUNCTION GET_NRR_MAX_CHUNK(A2A_OP) RESULT(RES)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER :: RES
+        INTEGER :: N1
+        N1=SIZE(A2A_OP%IE_OP%SERIES)
+
+        RES=MAX(FLOOR(A2A_OP%IE_OP%MEM_COUNTER(MEM_SPEC_OP)/&
+            N1/A2A_OP%IE_OP%Nterms/R_SIZE_GB/R_TWO),1)
+
+    ENDFUNCTION
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, A2A_OP )
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -235,6 +245,27 @@ CONTAINS
             CALL CALC_MEM_FOR_SERIES(A2A_OP%IE_OP)
         ENDASSOCIATE
     ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_TMP_SERIES_A2A(Nterms,  Nrr, SERIES)
+        INTEGER, INTENT(IN) ::Nterms, Nrr
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
+        INTEGER ::  I 
+        
+        DO I=IE_LP, IE_RR2
+            CALL ALLOCATE_SERIES(Nterms, Nrr, SERIES(I))
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE DEALLOCATE_TMP_SERIES_A2A(SERIES)
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
+        INTEGER ::  I 
+        
+        DO I=IE_LP, IE_RR2
+            DEALLOCATE(SERIES(I)%S)
+            DEALLOCATE(SERIES(I)%A_CORR)
+        ENDDO
+    ENDSUBROUTINE
+
 
     SUBROUTINE DUMP_SERIES_A2A(A2A_OP) 
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP

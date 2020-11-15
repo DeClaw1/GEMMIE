@@ -94,10 +94,12 @@ CONTAINS
     FUNCTION CMP_INT(x,y) RESULT(RES) BIND(C,NAME='cmp_int')
         INTEGER(C_INT32_T), INTENT(IN)::x,y
         INTEGER(C_INT)::RES
-        RES=y-x
+        RES=0
+        IF (x>y) RES=-1
+        IF (x<y) RES=1
     ENDFUNCTION
 
-      SUBROUTINE SORT_INT64(A)
+    SUBROUTINE SORT_INT64(A)
         INTEGER(C_INTPTR_T), TARGET, INTENT(INOUT)::A(1:)
         TYPE(C_PTR)::pA
         INTEGER(C_SIZE_T)::l,s
@@ -110,7 +112,9 @@ CONTAINS
     FUNCTION CMP_INT64(x,y) RESULT(RES) BIND(C,NAME='cmp_int64')
         INTEGER(C_INTPTR_T), INTENT(IN)::x,y
         INTEGER(C_INT)::RES
-        RES=INT(y-x,KIND=C_INT)
+        RES=0
+        IF (x>y) RES=-1
+        IF (x<y) RES=1
     ENDFUNCTION
 
       SUBROUTINE SORT_SP(A)

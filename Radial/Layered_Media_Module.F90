@@ -497,20 +497,21 @@ CONTAINS
             ENDASSOCIATE
         ENDDO
 
-        ALLOCATE(Domain%Layers(Nr)%a_bkg(2,N))
-
         N2=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+
+        ALLOCATE(Domain%Layers(Nr)%a_bkg(2,N2(1):N2(2)))
+
 
         IF (Domain_shape%Mr2<UBOUND(BKG%r,1)) THEN 
             Domain%Layers(Nr)%a_bkg=CALCULATE_A_AT_LAYER(&
                 BKG%Layers,Domain_shape%Mr2, N, N2)
-            CALL GATHER_ARRAY(Domain%Layers(Nr)%a_bkg, mpi)
+            !CALL GATHER_ARRAY(Domain%Layers(Nr)%a_bkg, mpi)
         ELSE
             Domain%Layers(Nr)%a_bkg=-R_ONE
         ENDIF
 
         DO I=Nr-1,1,-1
-            ALLOCATE(Domain%Layers(I)%a_bkg(2,N))
+            ALLOCATE(Domain%Layers(I)%a_bkg(2,N2(1):N2(2)))
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jn, ab)
             !$OMP DO SCHEDULE(GUIDED)
             DO Jn=N2(1), N2(2)
@@ -522,15 +523,15 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-            CALL GATHER_ARRAY(Domain%Layers(I)%a_bkg, mpi)
+            !CALL GATHER_ARRAY(Domain%Layers(I)%a_bkg, mpi)
         ENDDO
 
-        ALLOCATE(Domain%Layers(1)%b_bkg(2,N))
+        ALLOCATE(Domain%Layers(1)%b_bkg(2,N2(1):N2(2)))
         Domain%Layers(1)%b_bkg=CALCULATE_B_AT_LAYER(&
             BKG%Layers, Domain_shape%Mr1, N, N2) ! [1, N])
-        CALL GATHER_ARRAY(Domain%Layers(1)%b_bkg, mpi)
+!        CALL GATHER_ARRAY(Domain%Layers(1)%b_bkg, mpi)
         DO I=2,Nr
-            ALLOCATE(Domain%Layers(I)%b_bkg(2,N))
+            ALLOCATE(Domain%Layers(I)%b_bkg(2, N2(1):N2(2)))
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jn, ab)
             !$OMP DO SCHEDULE(GUIDED)
             DO Jn=N2(1), N2(2)
@@ -541,7 +542,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-            CALL GATHER_ARRAY(Domain%Layers(I)%b_bkg, mpi)
+!            CALL GATHER_ARRAY(Domain%Layers(I)%b_bkg, mpi)
         ENDDO
 
     ENDFUNCTION
@@ -773,7 +774,7 @@ CONTAINS
     FUNCTION CALCULATE_A_AT_LAYER(Layers, l, N, M) RESULT(RES)
         TYPE(MEDIA_LAYER_TYPE),INTENT(IN)::Layers(0:)
         INTEGER,INTENT(IN)::l, N, M(2)
-        COMPLEX(DP) ::RES(2,N)
+        COMPLEX(DP) ::RES(2,M(1):M(2))
         TYPE(SPHERICAL_LAYER_TYPE) :: tmp_layers(0:1)
         INTEGER  ::  J, Il, II(0:1),Nl
 
@@ -915,7 +916,7 @@ CONTAINS
     FUNCTION CALCULATE_B_AT_LAYER(Layers,l, N, M) RESULT(RES)
         TYPE(MEDIA_LAYER_TYPE),INTENT(IN)::Layers(0:)
         INTEGER,INTENT(IN)::l, N, M(2)
-        COMPLEX(DP) ::RES(2,N)
+        COMPLEX(DP) ::RES(2, M(1):M(2))
         TYPE(SPHERICAL_LAYER_TYPE) :: tmp_layers(0:1)
         INTEGER  ::  J, Il, II(0:1)
 

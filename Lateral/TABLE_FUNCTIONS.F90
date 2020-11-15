@@ -14,6 +14,7 @@ MODULE  TABLE_FUNCTIONS
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE TIMER_MODULE
+    USE CHECK_MEMORY
 
     USE MAPPERS_MODULE
     USE ARRAYS_UTILITIES
@@ -83,7 +84,7 @@ MODULE  TABLE_FUNCTIONS
     PUBLIC :: CREATE_TABLE_STRUCTURE, PREPARE_GREENS_SCALARS_TABLES
 
 
-    PUBLIC :: SERIES_TO_TABLE_FUNC
+    PUBLIC :: SERIES_TO_TABLE_FUNC, SERIES_TO_TABLE_FUNC_BY_PARTS
     PUBLIC ::CALCULATE_FUNC_BY_TABLE
     PUBLIC ::CALCULATE_DERIV_1_BY_TABLE
     PUBLIC ::CALCULATE_DERIV_12_BY_TABLE
@@ -211,17 +212,138 @@ CONTAINS
 
 
     SUBROUTINE SERIES_TO_TABLE_FUNC( SERIES, Nr1, Nr2, GR_TABLE, mpi)
-        USE CHECK_MEMORY
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
         INTEGER, INTENT(IN) :: Nr1, Nr2
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+       
+        INTEGER:: shift_Ir(SIZE(SERIES))
+
+        
+        CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
+        CALL ALLOCATE_TABLE_FUNCS( SERIES,  GR_TABLE)
+        
+        shift_Ir=0
+
+        CALL SERIES_TO_LOCAL_POLS_LEG( SERIES, Nr1, Nr2, GR_TABLE, shift_Ir)
+
+        CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
+        CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
+
+        CALL SMOOTH_SCALARS(GR_TABLE)
+
+
+        CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
+    ENDSUBROUTINE
+
+    SUBROUTINE SERIES_TO_TABLE_FUNC_BY_PARTS( SERIES, Nr1, Nr2, GR_TABLE, mpi, Nr_chunk_max2)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
+        INTEGER, INTENT(IN) :: Nr1, Nr2
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, OPTIONAL, INTENT(IN) ::Nr_chunk_max2
+       
+        TYPE(TENSOR_COMPONENT_SERIES) :: SERIES_FULL(SIZE(SERIES))
+        INTEGER:: shift_Ir(SIZE(SERIES))
+        INTEGER :: I, Nr_chunk_max, N_loc(2), Ns, Nr_max
+        INTEGER :: chunk_dim(2,SIZE(SERIES)), Ir, Jr
+!#define old
+#ifndef old
+        IF (mpi%comm_size==1 ) THEN
+#endif
+            CALL SERIES_TO_TABLE_FUNC( SERIES, Nr1, Nr2, GR_TABLE, mpi)
+            RETURN
+#ifndef old
+        ENDIF
+#endif
+        
+        CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
+        CALL ALLOCATE_TABLE_FUNCS( SERIES,  GR_TABLE)
+        
+        shift_Ir=0
+        
+        Nr_chunk_max=Nr1
+        IF (PRESENT(Nr_chunk_max2)) Nr_chunk_max=Nr_chunk_max2
+        Nr_max=MAXVAL(SERIES(:)%Nrr)
+        N_loc=SERIES(1)%N_loc
+        Ns=SIZE(SERIES)
+        DO I=1, Ns
+            CALL ALLOCATE_SERIES(SERIES(1)%Nterms, Nr_chunk_max, SERIES_FULL(I))
+            chunk_dim(1,I)=1
+            chunk_dim(2,I)=MIN(Nr_chunk_max, SERIES(I)%Nrr)
+        ENDDO
+
+        DO WHILE(ANY (chunk_dim(1,:)<=SERIES(:)%Nrr))  
+            DO I=1, Ns
+                DO Ir=chunk_dim(1,I), chunk_dim(2,I)
+                    Jr=Ir-chunk_dim(1,I)+1
+                    SERIES_FULL(I)%S(N_loc(1):N_loc(2),Jr)=&
+                        SERIES(I)%S(N_loc(1):N_loc(2),Ir)
+                    SERIES_FULL(I)%A_CORR(Jr)=SERIES(I)%A_CORR(Ir)
+                    CALL GATHER_ARRAY(SERIES_FULL(I)%S(:,Jr), mpi)
+                ENDDO
+                SERIES_FULL(I)%Nrr=chunk_dim(2,I)-chunk_dim(1,I)+1
+                shift_Ir=chunk_dim(1,I)-1
+                chunk_dim(1,I)=chunk_dim(2,I)+1
+                chunk_dim(2,I)=MIN(chunk_dim(2,I)+Nr_chunk_max, SERIES(I)%Nrr)
+            ENDDO
+            CALL SERIES_TO_LOCAL_POLS_LEG( SERIES_FULL, Nr1, Nr2, GR_TABLE, shift_Ir)
+        ENDDO  
+
+        CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
+
+        DO I=1, Ns
+            DEALLOCATE(SERIES_FULL(I)%S, SERIES_FULL(I)%A_CORR)
+        ENDDO
+
+        CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
+
+        CALL SMOOTH_SCALARS(GR_TABLE)
+
+        CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_TABLE_FUNCS( SERIES,  GR_TABLE)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER::Jfunc, Ir
+        ASSOCIATE(&
+                Ny=>GR_TABLE%TABLE%Ny,&
+                Ns=>SIZE(SERIES)&
+                &)
+
+            IF (ALLOCATED(GR_TABLE%TF)) DEALLOCATE(GR_TABLE%TF)
+            ALLOCATE(GR_TABLE%TF(Ns))
+            DO Jfunc=1, Ns
+                GR_TABLE%TF(Jfunc)%Nrr=SERIES(Jfunc)%Nrr
+
+                ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der(0:MAX_ORDER_F0,&
+                    GR_TABLE%TF(Jfunc)%Nrr, 0:Ny-1, FUNC:DERIV_2))
+
+                ALLOCATE(GR_TABLE%TF(Jfunc)%CORR_MULT(&
+                    2, GR_TABLE%TF(Jfunc)%Nrr))
+
+                GR_TABLE%TF(Jfunc)%F_func_der=C_ZERO
+
+                DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
+                    GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE SERIES_TO_LOCAL_POLS_LEG( SERIES, Nr1, Nr2, GR_TABLE, shift_Ir)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(:) 
+        INTEGER, INTENT(IN) :: Nr1, Nr2
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT)  :: GR_TABLE
+        INTEGER,  INTENT(IN) :: shift_Ir(:)
+       
         INTEGER, PARAMETER :: Ng_a=256
 
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y0,0:2)
-        INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha
-        INTEGER :: K_not_smooth
-        REAL (DP) :: C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2)
+        INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha, Jr
+
+        REAL (DP), ALLOCATABLE :: C_Y0(:, :, :)
 #ifndef use_pow2
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:1, Nr1*Nr2 , SIZE(SERIES))
 #else
@@ -229,45 +351,21 @@ CONTAINS
 #endif
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
         TYPE (TIMER_COUNTER) :: TC(3)
-        K_not_smooth=-1
-        CALL FIX_TINY_VALUES_AT_SERIES(SERIES, SQRT(TINY(R_ONE)))
+        
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
                 Ny=>GR_TABLE%TABLE%Ny,&
                 N_int0=>GR_TABLE%TABLE%N_int0,&
                 N=>SERIES(1)%Nterms,&
                 Ns=>SIZE(SERIES)&
                 &)
+
             Nalpha=GET_Nalpha(SERIES)
 
             PW=GET_P_WEIGHTS(Ng_a, MAX_ORDER_Y0)
-            IF (ALLOCATED(GR_TABLE%TF)) DEALLOCATE(GR_TABLE%TF)
-            ALLOCATE(GR_TABLE%TF(Ns))
-            
-            DO Jfunc=1, Ns
-                GR_TABLE%TF(Jfunc)%Nrr=SERIES(Jfunc)%Nrr
-                
-                ALLOCATE(GR_TABLE%TF(Jfunc)%F_func_der(0:MAX_ORDER_F0,&
-                   GR_TABLE%TF(Jfunc)%Nrr, 0:Ny-1, FUNC:DERIV_2))
 
-                ALLOCATE(GR_TABLE%TF(Jfunc)%CORR_MULT(&
-                    2, GR_TABLE%TF(Jfunc)%Nrr))
-
-                !ALLOCATE(GR_TABLE%TF(Jfunc)%ASYMP_TYPE(&
-                !    GR_TABLE%TF(Jfunc)%Nrr))
-
-                GR_TABLE%TF(Jfunc)%F_func_der=C_ZERO
-
-                DO Ir=1, GR_TABLE%TF(Jfunc)%Nrr
-                    GR_TABLE%TF(Jfunc)%CORR_MULT(:,Ir)=SERIES(Jfunc)%A_CORR(Ir)%A
-                !    GR_TABLE%TF(Jfunc)%ASYMP_TYPE(Ir)=SERIES(Jfunc)%A_CORR(Ir)%ASYMP_TYPE
-                ENDDO
-            ENDDO
+            ALLOCATE(C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2))
 
             B_CORR=C_ZERO
-       !     PRINT*,  SERIES(IE_LR)%A_CORR(2)%TERMS(0,:)
-       !     PRINT*,  SERIES(IE_LR)%A_CORR(3)%TERMS(0,:)
-
-       !     CALL CHECK_MEM("BBB", mpi)
 
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Ip, II, C_Y0, Sy, B_CORR)
             !$OMP DO SCHEDULE(GUIDED)
@@ -279,7 +377,11 @@ CONTAINS
 #ifndef TRUNCATED_SERIES
                 CALL START_TIMER(TC(2))
                 IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN 
+#ifdef old
                     CALL PREPARE_ALL_ASYMP_PARTS_PACKED(Nr1, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
+#else
+                    CALL PREPARE_ALL_ASYMP_PARTS_PACKED2(Nr1,PW, Y0(I:I+1), SERIES, B_CORR)
+#endif
                 ELSE
                     CALL PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
                 ENDIF
@@ -305,14 +407,15 @@ CONTAINS
                                 ENDDO HARMONICS
                             ENDDO ORDERS
                         ENDDO POWS
-                    
-                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, FUNC)=&
-                            Sy(0 : MAX_ORDER_Y0, 0)
-                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_1)=&
-                            Sy(0 : MAX_ORDER_Y0, 1)
 
+                        Jr=Ir+shift_Ir(Jfunc)
+
+                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Jr, I, FUNC)=&
+                            Sy(0 : MAX_ORDER_Y0, 0)
+                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Jr, I, DERIV_1)=&
+                            Sy(0 : MAX_ORDER_Y0, 1)
 #ifdef use_pow2
-                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Ir, I, DERIV_2)=&
+                        GR_TABLE%TF(Jfunc)%F_func_der(0 : MAX_ORDER_Y0, Jr, I, DERIV_2)=&
                             Sy(0 : MAX_ORDER_Y0, 2)
 #endif
                     ENDDO
@@ -321,18 +424,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-!            CALL PRINTF_LOG("TIMER AT MASTER:", TC(1:3)%T )           
-!            CALL CHECK_MEM("CCC", mpi)
-!            PRINT*, TC(1:3)%T
-            CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
-            
-
-            CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
         END ASSOCIATE
-           CALL SMOOTH_SCALARS(GR_TABLE)
-
-
-           CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
     ENDSUBROUTINE
 
     SUBROUTINE SMOOTH_SCALARS(GR_TABLE)
@@ -528,6 +620,59 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE GET_UNIQUE_ALPHAS(SERIES, UN_ALPHAS, IND_ALPHAS, N_alpha_loc_max)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT) :: UN_ALPHAS(:) 
+        INTEGER, ALLOCATABLE, INTENT(OUT) :: IND_ALPHAS(:)
+        INTEGER, INTENT(OUT) :: N_alpha_loc_max
+        INTEGER(C_INTPTR_T), ALLOCATABLE :: TMP_ALPHAS(:) 
+        INTEGER(C_INTPTR_T), ALLOCATABLE :: TMP_UN(:) 
+        INTEGER ::  I, J, Na, K, L, Nu, M
+        Na=0
+        N_alpha_loc_max=0
+        DO I=1, SIZE(SERIES)
+            DO J=1, SERIES(I)%Nrr
+                IF (.NOT. ALLOCATED(SERIES(I)%A_CORR(J)%alpha)) CYCLE
+                Na=Na+SIZE(SERIES(I)%A_CORR(J)%alpha)
+                N_alpha_loc_max=MAX(N_alpha_loc_max,SIZE(SERIES(I)%A_CORR(J)%alpha))
+            ENDDO
+        ENDDO
+        IF (Na>0) THEN
+            L=1
+            ALLOCATE(TMP_ALPHAS(Na), TMP_UN(Na))
+            DO I=1, SIZE(SERIES)
+                DO J=1, SERIES(I)%Nrr
+                    IF (.NOT. ALLOCATED(SERIES(I)%A_CORR(J)%alpha)) CYCLE
+                    DO K=1, SIZE(SERIES(I)%A_CORR(J)%alpha)
+                        TMP_ALPHAS(L)=TRANSFER(SERIES(I)%A_CORR(J)%alpha(K-1),INT(1, C_INTPTR_T))
+                        L=L+1
+                    ENDDO
+                ENDDO
+            ENDDO
+            TMP_UN=SORT_UNIQ(TMP_ALPHAS, Nu)
+            ALLOCATE(UN_ALPHAS(Nu), IND_ALPHAS(Na))
+            IND_ALPHAS=-1
+            
+            DO M=1, Nu
+                L=1
+                UN_ALPHAS(M)=TRANSFER(TMP_UN(M), R_ONE)
+                DO I=1, SIZE(SERIES)
+                    DO J=1, SERIES(I)%Nrr
+                        IF (.NOT. ALLOCATED(SERIES(I)%A_CORR(J)%alpha)) CYCLE
+                        DO K=1, SIZE(SERIES(I)%A_CORR(J)%alpha)
+                            IF (TMP_ALPHAS(L)==TMP_UN(M)) THEN
+                                IND_ALPHAS(L)=M
+                            ENDIF
+                            L=L+1
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ELSE
+            ALLOCATE(UN_ALPHAS(0), IND_ALPHAS(0))
+        ENDIF
+    ENDSUBROUTINE
+
    PURE SUBROUTINE PREPARE_ALL_ASYMP_PARTS_PACKED(Nr, Nalpha, P, Y,  SERIES, B_CORR)
         INTEGER, INTENT(IN) :: Nr, Nalpha 
         REAL(DP), INTENT(IN) :: P(:,:)
@@ -581,6 +726,52 @@ CONTAINS
 
             ENDDO
         ENDDO
+    ENDSUBROUTINE
+
+   SUBROUTINE PREPARE_ALL_ASYMP_PARTS_PACKED2(Nr, P, Y,  SERIES, B_CORR)
+        INTEGER, INTENT(IN) :: Nr 
+        REAL(DP), INTENT(IN) :: P(:,:)
+        REAL(DP), INTENT(IN) :: Y(2)
+        TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
+#ifndef use_pow2
+        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr**2, SIZE(SERIES))
+#else
+        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr**2, SIZE(SERIES))
+#endif
+
+        !REAL(DP), ALLOCATABLE :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
+        REAL(DP), ALLOCATABLE :: C( :, : , :, : )
+        REAL(DP), ALLOCATABLE :: alphas(:)
+        REAL(DP), ALLOCATABLE :: C2(:, :, :,:)
+        INTEGER, ALLOCATABLE  :: ind_alpha(:)
+
+        INTEGER ::  Nalpha, Ic
+        INTEGER :: l, l_un, Na_max, Na, J
+        B_CORR=C_ZERO
+
+        CALL GET_UNIQUE_ALPHAS(SERIES, alphas, ind_alpha, Na_max)
+        Nalpha=SIZE(alphas)
+        ALLOCATE(C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 ))
+        ALLOCATE(C2(Na_max, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 ))
+
+        CALL GET_LEG_COEFFS_FOR_ASYMPTOTICS(P, Y(1), Y(2), alphas, C)
+
+        l_un=1
+
+        DO Ic=IE_LP, IE_RR2
+            DO l=1, SERIES(Ic)%Nrr
+                IF (ALLOCATED(SERIES(Ic)%A_CORR(l)%alpha)) THEN
+                    Na=SIZE(SERIES(Ic)%A_CORR(l)%alpha)
+                    DO J=1, Na
+                        C2(J, :,:,:)=C(ind_alpha(l_un),:,:,:)
+                        l_un=l_un+1
+                    ENDDO
+                    B_CORR(:,:, l, Ic)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(&
+                        C2, SERIES(Ic)%A_CORR(l), Ic==IE_RR)
+                ENDIF
+            ENDDO
+        ENDDO
+
     ENDSUBROUTINE
 
    PURE SUBROUTINE PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha, P, Y,  SERIES, B_CORR)
