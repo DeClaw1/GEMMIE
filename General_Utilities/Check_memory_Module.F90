@@ -86,8 +86,8 @@ CONTAINS
         INTEGER:: I, FD
 
         CALL PRINTF_LOG("TOTAL PEAK MEMORY", MAX_MEM(1))
-!        MEM=OBTAIN_PEAK_MEMORY()*KB2GB
-        MEM=MAX_MEM(2)
+        MEM=OBTAIN_PEAK_MEMORY()*KB2GB
+!        MEM=MAX_MEM(2)
         ALL_MEM=-1
         CALL GATHER_AT_MASTER(MEM, mpi, ALL_MEM)
         IF (mpi%master) THEN

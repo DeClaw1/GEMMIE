@@ -2,8 +2,8 @@
 {
 	"Problem type": "GLOBAL 3D",
 
-	"Solve Equation":false, 
-	"Save Solution":true, 
+	"Solve Equation": true, 
+	"Save Solution": true, 
 
 	"Calculate EM fields":true, 
 
@@ -66,8 +66,7 @@
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_1.bin" ,
 			"Output suffix": "MT_300_s_pol_1",
-			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_1.bin",
-			"Dump scalars": true
+			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_1.bin"
 		},
 		{ 
 			"Period": 300,
