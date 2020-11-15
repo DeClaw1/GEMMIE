@@ -295,7 +295,8 @@ CONTAINS
             IF (K<Nterms) THEN
                 N_2=GET_SUB_ARRAY_INDEXES(Nterms-K, mpi)+K
             ELSE
-                N_2=-1
+                N_2(1)=1
+                N_2(2)=-1
             ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -441,7 +442,7 @@ CONTAINS
         INTEGER :: M1(2), M2(2)
         COMPLEX(DP) :: sigma, iwm
         REAL(DP) :: s
-#ifndef NO_SINGULARITY
+#ifdef NO_SINGULARITY
         RES=C_ZERO
         RETURN
 #endif
@@ -449,7 +450,7 @@ CONTAINS
         sigma=Layer%Spherical_Layer%c_sigma
         s=Layer%Spherical_Layer%s
         ALLOCATE(TMP(Nterms))
-        CALL CALC_N_RANGES_FOR_MATCH_LAYER(Layer, Nterms, mpi, M1, M2)
+        CALL CALC_N_RANGES_FOR_LAYER_SINGULARITY(Layer, Nterms, mpi, M1, M2)
 
 #ifdef TRUNCATED_SERIES
         M1=N
