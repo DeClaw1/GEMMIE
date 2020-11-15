@@ -245,7 +245,7 @@ CONTAINS
        
         TYPE(TENSOR_COMPONENT_SERIES) :: SERIES_FULL(SIZE(SERIES))
         INTEGER:: shift_Ir(SIZE(SERIES))
-        INTEGER :: I, Nr_chunk_max, N_loc(2), Ns, Nr_max
+        INTEGER :: I, Nr_chunk_max, N_loc(2), Ns, Nr_max, Nrr
         INTEGER :: chunk_dim(2,SIZE(SERIES)), Ir, Jr
 !#define old
 #ifndef old
@@ -274,6 +274,7 @@ CONTAINS
         ENDDO
 
         DO WHILE(ANY (chunk_dim(1,:)<=SERIES(:)%Nrr))  
+            Nrr=0
             DO I=1, Ns
                 DO Ir=chunk_dim(1,I), chunk_dim(2,I)
                     Jr=Ir-chunk_dim(1,I)+1
@@ -283,11 +284,13 @@ CONTAINS
                     CALL GATHER_ARRAY(SERIES_FULL(I)%S(:,Jr), mpi)
                 ENDDO
                 SERIES_FULL(I)%Nrr=chunk_dim(2,I)-chunk_dim(1,I)+1
-                shift_Ir=chunk_dim(1,I)-1
+                Nrr=MAX(Nrr,SERIES_FULL(I)%Nrr)
+                shift_Ir(I)=chunk_dim(1,I)-1
                 chunk_dim(1,I)=chunk_dim(2,I)+1
                 chunk_dim(2,I)=MIN(chunk_dim(2,I)+Nr_chunk_max, SERIES(I)%Nrr)
             ENDDO
-            CALL SERIES_TO_LOCAL_POLS_LEG( SERIES_FULL, Nr1, Nr2, GR_TABLE, shift_Ir)
+
+            CALL SERIES_TO_LOCAL_POLS_LEG( SERIES_FULL, Nrr, 1, GR_TABLE, shift_Ir)
         ENDDO  
 
         CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
@@ -341,7 +344,7 @@ CONTAINS
         INTEGER, PARAMETER :: Ng_a=256
 
         COMPLEX(DP)::Sy(0:MAX_ORDER_Y0,0:2)
-        INTEGER::I, J, Jfunc, Ir, II, Ip, Nalpha, Jr
+        INTEGER::I, J, Jfunc, Ir, II, Ip,  Jr
 
         REAL (DP), ALLOCATABLE :: C_Y0(:, :, :)
 #ifndef use_pow2
@@ -359,7 +362,6 @@ CONTAINS
                 Ns=>SIZE(SERIES)&
                 &)
 
-            Nalpha=GET_Nalpha(SERIES)
 
             PW=GET_P_WEIGHTS(Ng_a, MAX_ORDER_Y0)
 
@@ -376,16 +378,10 @@ CONTAINS
                 CALL STOP_TIMER(TC(1))
 #ifndef TRUNCATED_SERIES
                 CALL START_TIMER(TC(2))
-                IF (GR_TABLE%TENSOR_TYPE==IE_KERNEL) THEN 
-#ifdef old
-                    CALL PREPARE_ALL_ASYMP_PARTS_PACKED(Nr1, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
-#else
-                    CALL PREPARE_ALL_ASYMP_PARTS_PACKED2(Nr1,PW, Y0(I:I+1), SERIES, B_CORR)
-#endif
-                ELSE
-                    CALL PREPARE_ALL_ASYMP_PARTS_NOT_PACKED(Nr1, Nr2, Nalpha,PW, Y0(I:I+1), SERIES, B_CORR)
-                ENDIF
+
+                CALL PREPARE_ALL_ASYMP_PARTS(PW, Y0(I:I+1), SERIES, GR_TABLE%TENSOR_TYPE==IE_KERNEL, B_CORR)
                 CALL STOP_TIMER(TC(2))
+
                 CALL START_TIMER(TC(3))
 #endif
                 DO Jfunc=1, Ns 
@@ -728,18 +724,13 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-   SUBROUTINE PREPARE_ALL_ASYMP_PARTS_PACKED2(Nr, P, Y,  SERIES, B_CORR)
-        INTEGER, INTENT(IN) :: Nr 
+   SUBROUTINE PREPARE_ALL_ASYMP_PARTS(P, Y,  SERIES, FIX_IE_RR, B_CORR)
         REAL(DP), INTENT(IN) :: P(:,:)
         REAL(DP), INTENT(IN) :: Y(2)
         TYPE (TENSOR_COMPONENT_SERIES), INTENT(IN) :: SERIES(:) 
-#ifndef use_pow2
-        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:1, Nr**2, SIZE(SERIES))
-#else
-        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:MAX_ORDER_Y0, 0:2, Nr**2, SIZE(SERIES))
-#endif
+        LOGICAL, INTENT(IN) :: FIX_IE_RR
+        COMPLEX(DP), INTENT(INOUT)::B_CORR(0:, 0:, 1:, 1:)
 
-        !REAL(DP), ALLOCATABLE :: C(Nalpha, 0 : MAX_SPLINE_ORDER, ASYMP_TYPE_MIN: ASYMP_TYPE_MAX, 0:2 )
         REAL(DP), ALLOCATABLE :: C( :, : , :, : )
         REAL(DP), ALLOCATABLE :: alphas(:)
         REAL(DP), ALLOCATABLE :: C2(:, :, :,:)
@@ -767,7 +758,7 @@ CONTAINS
                         l_un=l_un+1
                     ENDDO
                     B_CORR(:,:, l, Ic)=PREPARE_ASYMPOTIC_PART_FOR_FUNC(&
-                        C2, SERIES(Ic)%A_CORR(l), Ic==IE_RR)
+                        C2, SERIES(Ic)%A_CORR(l), Ic==IE_RR .AND. FIX_IE_RR)
                 ENDIF
             ENDDO
         ENDDO
