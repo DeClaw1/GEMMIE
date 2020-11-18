@@ -400,7 +400,6 @@ CONTAINS
                 GRID%Nphi, GRID%thetas,&
                 GR_TABLE%Q_NNodes(1), GR_TABLE%Q_NNodes(1), .TRUE.)
 
-            CALL  CHECK_MEM(" A 1", A2A_OP%IE_OP%MPI)
             G_LIN_BNDS(:,1)=[1, Nphi_op(1), P_A2A_TT]
             G_LIN_BNDS(:,2)=[A2A_OP%L, Nphi_op(2), P_A2A_RR]
 
@@ -414,7 +413,6 @@ CONTAINS
                 A2A_OP%G_sq=C_ZERO
             ENDIF
 
-            CALL  CHECK_MEM(" A 2", A2A_OP%IE_OP%MPI)
 
             INT_UTILS%H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MIN(GRID%Ntheta2, &
                 MAX_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MAX_NODES_N, GR_TABLE%Q_NNodes(1))

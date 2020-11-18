@@ -15,7 +15,7 @@ MODULE CONTAINERS_MODULE
     PRIVATE
 
     TYPE NESTED_FIELDS_DATA
-        COMPLEX(DP), ALLOCATABLE  ::  E_sol_loc( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  J_loc( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_rhs( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_a_out(:, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  H_a_out(:, :, :, :)
@@ -101,9 +101,9 @@ CONTAINS
         INTEGER :: F_E_BNDS(4,2), F_H_BNDS(4,2)
         INTEGER :: N_nested, I_nested
 
-        IF (.NOT. (ALLOCATED(run_data%Nested_grid))) RETURN
+        IF (.NOT. (ALLOCATED(run_data%Nested_domain))) RETURN
 
-        N_nested=SIZE(run_data%Nested_grid)
+        N_nested=SIZE(run_data%Nested_domain)
         CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
 
         IF (ALLOCATED(fields)) THEN
@@ -191,13 +191,13 @@ CONTAINS
 
         IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
             IF (ALLOCATED(fields)) THEN
-                fields(I)%E_a(:, :, I_obs_r, :)=E_tmp
-                fields(I)%H_a(:, :, I_obs_r, :)=H_tmp
+                CALL ADD_TO(fields(I)%E_a(:, :, I_obs_r, :), E_tmp)
+                CALL ADD_TO(fields(I)%H_a(:, :, I_obs_r, :), H_tmp)
             ENDIF
         ELSE
             IF (ALLOCATED(fields)) THEN
-                fields(I)%E_n(:, :, I_obs_r, :)=E_tmp
-                fields(I)%H_n(:, :, I_obs_r, :)=H_tmp
+                CALL ADD_TO(fields(I)%E_n(:, :, I_obs_r, :), E_tmp)
+                CALL ADD_TO(fields(I)%H_n(:, :, I_obs_r, :), H_tmp)
             ENDIF
         ENDIF
 
@@ -218,7 +218,7 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
 
-        DO I_nested=1, SIZE(run_data%Nested_grid)
+        DO I_nested=1, SIZE(run_data%Nested_domain)
 
             E_tmp=RESHAPE(E(:,:,:,I_nested), SHAPE(E_tmp), ORDER=[2,1,3])
             H_tmp=RESHAPE(H(:,:,:,I_nested), SHAPE(H_tmp), ORDER=[2,1,3])
@@ -406,15 +406,26 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         INTEGER :: I_nested
-        CHARACTER(len=LEN(prefix_E_sol)+17) :: str1
-        IF (.NOT. ALLOCATED(run_data%Nested_grid)) RETURN
+        CHARACTER(len=LEN(prefix_J_loc_NIE)+5) :: str_J_loc
+        CHARACTER(len=LEN(prefix_E_rhs_NIE)+5) :: str_rhs_NIE
+        IF (.NOT. ALLOCATED(run_data%Nested_domain)) RETURN
         IF (ALLOCATED(fields%E_sol)) THEN
             DO I_nested=1, SIZE(fields%nested)
-                str1=ADD_NUMBER_TO_PREFIX2(prefix_E_sol, 0, I_nested)
-                str=GET_FULL_OUTPUT_NAME(run_data, I, str1)
-                CALL DUMP_ARRAY(fields%E_sol, mpi, str, IERROR, ERR_MSG)
+                str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE,  I_nested)
+                str=GET_FULL_OUTPUT_NAME(run_data, I, str_J_loc)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc, mpi, str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested E_sol field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested J_loc currents to  "//str//" :")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
+
+                str_rhs_NIE=ADD_NUMBER_TO_PREFIX(prefix_E_rhs_NIE,  I_nested)
+                str=GET_FULL_OUTPUT_NAME(run_data, I, str_rhs_NIE)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs, mpi, str, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving nested E_rhs field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -429,10 +440,7 @@ CONTAINS
         CHARACTER(len=LEN(prefix)+5) :: RES
         INTEGER :: J       
 
-        WRITE(RES, "(A, I4, A)") prefix, I, "_"
-        DO J=1, LEN(RES) 
-            IF (RES(J:J)==" ") RES(J:J)="0"
-        ENDDO
+        WRITE(RES, "(A, I4.4, A)") prefix, I, "_"
     ENDFUNCTION
 
     FUNCTION ADD_NUMBER_TO_PREFIX2(prefix, I, K) RESULT(RES)
@@ -441,10 +449,7 @@ CONTAINS
         CHARACTER(len=LEN(prefix)+17) :: RES
         INTEGER :: J       
 
-        WRITE(RES, "(A, I4, A, I4, A)") prefix, I, "_nested_", K, "_"
-        DO J=1, LEN(RES) 
-            IF (RES(J:J)==" ") RES(J:J)="0"
-        ENDDO
+        WRITE(RES, "(A, I4.4, A, I4.4, A)") prefix, I, "_nested_", K, "_"
     ENDFUNCTION
 
     FUNCTION GET_FULL_OUTPUT_NAME(run_data, I, fn) RESULT(RES)

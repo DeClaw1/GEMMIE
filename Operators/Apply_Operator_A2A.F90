@@ -14,19 +14,28 @@ MODULE  APPLY_OPERATOR_A2A_Module
     PRIVATE 
 
     INTEGER, PARAMETER :: ONE=1
-   
 
-    PUBLIC:: APPLY_OPERATOR_A2A
+    INTEGER, PUBLIC, PARAMETER :: APPLY_FULL_OPERATOR_PRECOND=1
+    INTEGER, PUBLIC, PARAMETER :: APPLY_GREENS_TENSOR_TO_CURRENT=2   
+    INTEGER, PUBLIC, PARAMETER :: APPLY_GREENS_TENSOR_TO_FIELD=3   
+    INTEGER, PUBLIC, PARAMETER :: APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO=4
+    
+    INTERFACE GET_DSIG
+        MODULE PROCEDURE GET_DSIG_A2A
+    ENDINTERFACE
+
+
+    PUBLIC:: APPLY_OPERATOR_A2A, GET_DSIG
 CONTAINS
 !#define only_lat
-    SUBROUTINE APPLY_OPERATOR_A2A(A2A_OP, E_in, E_out, NO_PRECOND)
+    SUBROUTINE APPLY_OPERATOR_A2A(A2A_OP, E_in, E_out, OP_TYPE)
         TYPE(OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP 
         COMPLEX(DP), INTENT(IN)::E_in(A2A_OP%Ns, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         COMPLEX(DP), INTENT(INOUT)::E_out(A2A_OP%Ns, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        LOGICAL, OPTIONAL, INTENT(IN) :: NO_PRECOND
+        INTEGER,  INTENT(IN) :: OP_TYPE
         COMPLEX(DP) :: currents(A2A_OP%Ns, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
 
@@ -35,15 +44,17 @@ CONTAINS
         COMPLEX(DP) :: currents_fft_2(A2A_OP%Ns, 1:3, 1:2, &
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-        IF (.NOT. PRESENT(NO_PRECOND)) THEN
-            CALL FIELDS_TO_CURRENTS_PRECOND(A2A_OP, E_in, currents)
-        ELSE
-            IF (NO_PRECOND .EQV. APPLY_TO_CURRENT) THEN 
-                CALL FIELDS_TO_CURRENTS_NO_PRECOND(A2A_OP, E_in, currents)
-            ELSE
+        SELECT CASE(OP_TYPE)
+            CASE (APPLY_FULL_OPERATOR_PRECOND)
                 CALL FIELDS_TO_CURRENTS_PRECOND(A2A_OP, E_in, currents)
-            ENDIF
-        ENDIF
+            CASE (APPLY_GREENS_TENSOR_TO_FIELD)
+                CALL FIELDS_TO_CURRENTS_NO_PRECOND(A2A_OP, E_in, currents)
+            CASE (APPLY_GREENS_TENSOR_TO_CURRENT, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                CALL SCALE_INPUT_CURRENTS(A2A_OP, E_in, currents)
+            CASE  DEFAULT
+                CALL PRINTF_ERR("Wrong operator type for A2A: ", OP_TYPE)
+                STOP 222
+        ENDSELECT
         
         CALL START_TIMER(A2A_OP%FFT_TIMER)
         CALL FFT_CURRENTS_FORWARD_A2A(A2A_OP , currents, currents_fft_1)
@@ -62,16 +73,20 @@ CONTAINS
         CALL FFT_CURRENTS_BACKWARD_A2A(A2A_OP, currents_fft_2, currents)
         CALL STOP_TIMER(A2A_OP%FFT_TIMER)
 
-
-        IF (.NOT. PRESENT(NO_PRECOND)) THEN
-            CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
-        ELSE
-            IF (NO_PRECOND) THEN 
-                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, currents, E_out)
-            ELSE
+        SELECT CASE(OP_TYPE)
+            CASE (APPLY_FULL_OPERATOR_PRECOND)
                 CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
-            ENDIF
-        ENDIF
+            CASE (APPLY_GREENS_TENSOR_TO_FIELD, APPLY_GREENS_TENSOR_TO_CURRENT)
+                E_out=C_ZERO
+                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, currents, E_out)
+            CASE (APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, currents, E_out)
+            CASE  DEFAULT
+                CALL PRINTF_ERR("Wrong operator type for A2A: ", OP_TYPE)
+                STOP 222
+        ENDSELECT
+        
+
         A2A_OP%Mult_counter=A2A_OP%Mult_counter+1
     ENDSUBROUTINE
 
@@ -257,16 +272,48 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT):: J_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
-        REAL(DP) ::  S
+        COMPLEX(DP) ::  dsig
         ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
-                Nr=>A2A_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+                Nr=>A2A_OP%IE_OP%Domain%Nr)
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
-                        S=R_ONE!/(A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta))
-
+                        dsig=GET_DSIG(A2A_OP, Ir, Itheta, Iphi)
                         DO K=E_THETA, E_R
-                            J_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*S
+                            J_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*dsig
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    FUNCTION GET_DSIG_A2A(A2A_OP, Ir, Itheta, Iphi) RESULT(RES)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: Ir, Itheta, Iphi
+        COMPLEX(DP) :: RES 
+        INTEGER :: I_bkg
+        COMPLEX(DP) :: sigb
+        I_bkg=A2A_OP%IE_OP%Domain%Mr1+Ir-1
+        sigb=A2A_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
+        RES=A2A_OP%siga(Ir, Itheta, Iphi)-sigb
+    ENDFUNCTION
+
+
+    SUBROUTINE SCALE_INPUT_CURRENTS(A2A_OP, J_in, J_out)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
+        COMPLEX(DP), INTENT(IN) :: J_in(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP), INTENT(INOUT):: J_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
+        INTEGER :: Iphi, Ir, Itheta, K
+        ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
+                Nr=>A2A_OP%IE_OP%Domain%Nr)
+            DO Iphi=Nphi_a(1), Nphi_a(2)
+                DO Itheta=1, Ntheta
+                    DO Ir=1, Nr
+                        DO K=E_THETA, E_R
+                            J_out(Ir, Itheta, K, Iphi)= J_in(Ir, Itheta, K, Iphi)
                         ENDDO
                     ENDDO
                 ENDDO
@@ -289,8 +336,8 @@ CONTAINS
                     DO Ir=1, Nr
                         S=R_ONE/(A2A_OP%sq_v_r(Ir)*A2A_OP%sq_v_lat(Itheta))**2
                         DO K=E_THETA, E_R
-                            E_out(Ir, Itheta, K, Iphi)=&
-                            J_in(Ir, Itheta, K, Iphi)*S
+                            E_out(Ir, Itheta, K, Iphi)=E_out(Ir, Itheta, K, Iphi)+&
+                                J_in(Ir, Itheta, K, Iphi)*S
                         ENDDO
                     ENDDO
                 ENDDO

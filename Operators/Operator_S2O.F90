@@ -103,7 +103,7 @@ CONTAINS
 
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
-        IF (tmp_domain%Nphi==run_data%anomaly%Nphi) THEN
+        IF (tmp_domain%Nphi==run_data%anomaly%Nphi .OR. run_data%solver%PROBLEM/=PROBLEM_GLOBAL_3D) THEN
             S2O_OP%Nphi_recv_ind=[1, tmp_domain%Nphi]
         ELSE
             S2O_OP%Nphi_recv_ind(1)=FLOOR(run_data%anomaly%phi0/tmp_domain%dphi)+1

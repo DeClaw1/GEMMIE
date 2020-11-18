@@ -1687,9 +1687,10 @@ CONTAINS
         INTEGER, INTENT(IN) :: M(2)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
         COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
-        INTEGER :: N1, N2, K1, K2
+        INTEGER :: NN(3), N1, N2, K1, K2
+        NN=SHAPE(A)
         N2=SIZE(A,3)
-        N1=SIZE(A)/N2
+        N1=PRODUCT(NN(1:2))
 
         K2=SIZE(A_out,3)
         K1=SIZE(A_out)/K2
@@ -1702,11 +1703,12 @@ CONTAINS
         INTEGER, INTENT(IN) :: M(2)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
         COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:)
-        INTEGER :: N1, N2, K1, K2
-        N2=SIZE(A,4)
-        N1=SIZE(A)/N2
+        INTEGER :: NN(4),  N1, N2, K1, K2
+        NN=SHAPE(A)
+        N2=SIZE(A, 4)
+        N1=PRODUCT(NN(1:3))
 
-        K2=SIZE(A_out,4)
+        K2=SIZE(A_out, 4)
         K1=SIZE(A_out)/K2
         CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
 
@@ -1733,7 +1735,8 @@ CONTAINS
         INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
         INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
 
-        INTEGER :: I, N(2), L, M2(2), L2, I_precv, I_recv, Isr
+        INTEGER :: I, N, L(1), M2(2), L2, I_precv, I_recv, Isr
+        INTEGER :: Lengths(-1:mpi%comm_size-1)
 
         IF (mpi%comm_size==1) THEN
             A_out=A(:, M(1):M(2))
@@ -1741,8 +1744,13 @@ CONTAINS
         ENDIF
 
         L=SIZE(A,2)
-        CALL GET_SUM(L, mpi%comm)
-        N=GET_SUB_ARRAY_INDEXES(L, mpi)
+
+        Lengths(-1)=1
+        CALL MPI_ALLGATHER(L, INT(1, MPI_CTL_KIND), INTEGER_MAIN_MPI, &
+            Lengths(0:), INT(1, MPI_CTL_KIND),INTEGER_MAIN_MPI, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        
+        N=SUM(Lengths(:mpi%me-1))
 
         L2=M(2)-M(1)+1
         M2=GET_SUB_ARRAY_INDEXES(L2, mpi)
@@ -1764,8 +1772,8 @@ CONTAINS
         Isr=0
 
         DO I=1, SIZE(A, 2)
-            IF (N(1)+I-1>=M(1) .AND. N(1)+I-1<=M(2)) THEN
-                I_recv=N(1)+I-M(1)
+            IF (N+I-1>=M(1) .AND. N+I-1<=M(2)) THEN
+                I_recv=N+I-M(1)
                 I_precv=GET_PROCESS_BY_INDEX(L2, I_recv, mpi%comm_size) 
                 Isr=Isr+1
                 CALL MPI_ISEND(A(:, I), SIZE(A, 1), COMPLEX_DP_MPI,&

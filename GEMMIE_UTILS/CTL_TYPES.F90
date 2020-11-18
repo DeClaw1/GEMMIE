@@ -20,14 +20,17 @@ MODULE  CTL_TYPES_MODULE
         INSIDE_ANOMALY_SOURCE_NAME, VERTICAL_LINE_SOURCE_NAME, LINE_ALONG_PHI_SOURCE_NAME, &
         LINE_ALONG_THETA_SOURCE_NAME]
 
+   
     
     INTEGER, PUBLIC,  PARAMETER :: SHS_SOURCE=1
     INTEGER, PUBLIC,  PARAMETER :: RHS_SOURCE=2
     INTEGER, PUBLIC,  PARAMETER :: OUTSIDE_ANOMALY_SOURCE=3
     INTEGER, PUBLIC,  PARAMETER :: INSIDE_ANOMALY_SOURCE=4
+!--------------------------- NOT IMPLEMENTED YET ---------------------------------------------------!
     INTEGER, PUBLIC,  PARAMETER :: VERTICAL_LINE_SOURCE=5
     INTEGER, PUBLIC,  PARAMETER :: LINE_ALONG_PHI_SOURCE=6
     INTEGER, PUBLIC,  PARAMETER :: LINE_ALONG_THETA_SOURCE=7
+!---------------------------------------------------------------------------------------------------!
 
     TYPE FGMRES_CTL_TYPE
         REAL(DP)::misfit
@@ -59,7 +62,7 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: COMPUTE_EM_FIELD=.TRUE.
         LOGICAL :: SAVE_SOLUTION=.FALSE.
         LOGICAL :: SAVE_EM_FIELDS=.TRUE.
-        LOGICAL :: ALLOW_STORE_TENSORS_IN_RAM=.FALSE.
+        LOGICAL :: ALLOW_REUSE_TENSORS=.TRUE.
 
         CHARACTER(len=:), ALLOCATABLE :: OUTPUT_DIR
         CHARACTER(len=:), ALLOCATABLE :: INPUT_DIR
@@ -109,10 +112,21 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: thetas_by_source=.FALSE.
     ENDTYPE
 
-    TYPE :: NESTED_GRID_LOCATION
-        INTEGER :: Nphi(2)
-        INTEGER :: Ntheta(2)
-        INTEGER :: Nr(2)
+    TYPE :: NESTED_DOMAIN_LOCATION
+        !----- LOC_PLUS DOMAIN---------!
+        INTEGER :: Nphi_loc_plus(2)
+        INTEGER :: Ntheta_loc_plus(2)
+        INTEGER :: Nr_loc_plus(2)
+        !------ LOCAL DOMAIN-----------!
+
+        INTEGER :: Nphi_loc(2)
+        INTEGER :: Ntheta_loc(2)
+        INTEGER :: Nr_loc(2)
+
+        INTEGER :: Nphi_rim(2)
+        INTEGER :: Ntheta_rim(2)
+        INTEGER :: Nr_rim(2)
+
         CHARACTER(len=:), ALLOCATABLE ::nested_input_file
     ENDTYPE
 
@@ -124,7 +138,7 @@ MODULE  CTL_TYPES_MODULE
         TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
         INTEGER, ALLOCATABLE :: SRC_OP_HASH(:)
         INTEGER, ALLOCATABLE :: ANOMALY_OP_HASH(:)
-        TYPE(NESTED_GRID_LOCATION), ALLOCATABLE :: Nested_grid(:)
+        TYPE(NESTED_DOMAIN_LOCATION), ALLOCATABLE :: Nested_domain(:)
 
         TYPE (BACKGROUND_TYPE) :: bkg
         TYPE (DOMAIN_SHAPE_TYPE) :: Anomaly
@@ -137,5 +151,5 @@ MODULE  CTL_TYPES_MODULE
 
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
     PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, RECIEVERS_DATA
-
+    PUBLIC :: NESTED_DOMAIN_LOCATION
 END MODULE  

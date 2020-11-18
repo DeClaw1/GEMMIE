@@ -11,6 +11,13 @@ MODULE GEMMIE_CONSTANTS
     CHARACTER(LEN=*), PARAMETER  :: GEMMIE_VERSION ="0.15" 
 !$acc declare create(GEMMIE_VERSION)
 
+    INTEGER,PARAMETER,PRIVATE:: PROBLEM_NAME_LEN=50
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_3D="GLOBAL 3D"
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_1D="GLOBAL QUASI 1D"
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_TEST="TEST"
+    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_NAMES(3)=&
+        &[PROBLEM_GLOBAL_3D, PROBLEM_GLOBAL_1D, PROBLEM_GLOBAL_TEST]
+
     INTEGER, PARAMETER :: N_terms_IE_DEFAULT =100000 
 !$acc declare create(N_terms_IE_DEFAULT)
     INTEGER, PARAMETER :: N_terms_RC_DEFAULT =N_terms_IE_DEFAULT 
@@ -352,7 +359,11 @@ MODULE GEMMIE_CONSTANTS
 !$acc declare create(RC_EH_KERNEL)
 !----------------------------------------------------------------------!
 
-    CHARACTER(len=*), PARAMETER :: prefix_E_sol ="E_sol_" 
+    CHARACTER(len=*), PARAMETER :: prefix_E_sol ="E_sol_"
+
+    CHARACTER(len=*), PARAMETER :: prefix_J_loc_NIE ="J_loc_NIE_" 
+
+    CHARACTER(len=*), PARAMETER :: prefix_E_rhs_NIE ="E_add_rhs_NIE_" 
 !$acc declare create(prefix_E_sol)
     CHARACTER(len=*), PARAMETER :: prefix_E_bkg ="E_bkg_" 
 !$acc declare create(prefix_E_bkg)

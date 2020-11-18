@@ -37,7 +37,7 @@ MODULE INFORMATION_MODULE
                 CALL LOGGER("Output format: GEMMIE ASCII format")
             ENDIF
 
-            IF (solver%ALLOW_STORE_TENSORS_IN_RAM) THEN
+            IF (solver%ALLOW_REUSE_TENSORS) THEN
                 CALL LOGGER("To speedup solving different problems at the same frequency")
                 CALL LOGGER("The order of calculation may be changed for the sake of reusing tensors")
             ENDIF

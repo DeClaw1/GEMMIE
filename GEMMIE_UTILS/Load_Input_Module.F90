@@ -40,12 +40,6 @@ MODULE LOAD_INPUT_MODULE
     
     INTEGER, PARAMETER, PRIVATE :: MAX_STRING_LEN=2048
 
-    INTEGER,PARAMETER,PRIVATE:: PROBLEM_NAME_LEN=50
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_3D="GLOBAL 3D"
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_1D="GLOBAL QUASI 1D"
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_GLOBAL_TEST="TEST"
-    CHARACTER(LEN=PROBLEM_NAME_LEN), PUBLIC, PARAMETER::PROBLEM_NAMES(3)=&
-        &[PROBLEM_GLOBAL_3D, PROBLEM_GLOBAL_1D, PROBLEM_GLOBAL_TEST]
 
     INTEGER,PARAMETER,PRIVATE::NOT_IMPLEMENTED=SIZE(PROBLEM_NAMES)+1
 
@@ -76,12 +70,35 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE SET_OR_STOP_IF_NOT_POSITIVE_REAL
     ENDINTERFACE
 
-    PUBLIC :: LOAD_RUN_INPUT
+    PUBLIC :: LOAD_RUN_INPUT, READ_RUN_DATA_FROM_JSON
     PUBLIC :: LOAD_SRC_INSIDE_ANOMALY
     PUBLIC :: LOAD_SRC_OUTSIDE_ANOMALY
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
 CONTAINS
+
+    SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        LOGICAL, INTENT(IN) :: READ_FOR_NIE_STEP
+        LOGICAL :: success
+
+        run_data%input_file=TRIM(fname)
+
+        CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
+        IF (READ_FOR_NIE_STEP) THEN
+            CALL LOAD_RUN_INPUT_FOR_NIE(run_data, mpi, success)
+        ELSE
+            CALL LOAD_RUN_INPUT(run_data, mpi, success)
+        ENDIF
+
+        IF ( .NOT. success ) THEN
+            CALL LOGGER("Something wrong with input data in "//run_data%input_file)
+            CALL FINALIZE_GEMMIE()
+            STOP 5
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
@@ -146,6 +163,66 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE LOAD_RUN_INPUT_FOR_NIE(run_data, mpi, success)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        LOGICAL, INTENT(OUT) :: success
+        INTEGER :: IERROR
+        CHARACTER (len=2048) :: ERR_MSG
+        run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
+        IF (.NOT. success) RETURN
+
+        run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
+        
+        IF (run_data%solver%COMPUTE_EM_FIELD) &
+            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius)
+
+        IF (ALLOCATED(run_data%recvs%phis)) THEN
+            run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
+                mpi%me, mpi%comm_size)
+        ENDIF
+
+        IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
+
+            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",run_data%bkg%MainSphereRadius)
+
+            run_data%Anomaly%Nphi_loc=GET_SUB_ARRAY_INDEXES(run_data%Anomaly%Nphi,&
+                mpi%me, mpi%comm_size)
+
+            CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
+            CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
+
+            CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
+                mpi, run_data%siga, IERROR, ERR_MSG)
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 2
+            ENDIF
+            CALL GET_NESTED_DATA(run_data)
+
+        ELSE
+            run_data%solver%SOLVE_EQUATION=.FALSE.
+        ENDIF
+
+        CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%solver%INPUT_DIR, run_data%Sources, ierror)
+        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+
+        CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
+        IF (.NOT. success)  RETURN
+
+        CALL LOAD_SOURCES_DATA_VALUES(run_data%bkg%MainSphereRadius, run_data%Sources,&
+             mpi, ierror)
+        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+        
+            CALL  SET_OP_BY_FREQS(run_data)       
+        IF (run_data%solver%SOLVE_EQUATION) &
+            run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
+
+
+    ENDSUBROUTINE
+
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (SOLVER_CTL_TYPE)::solver_ctl
@@ -191,7 +268,7 @@ CONTAINS
                solver_ctl%SAVE_EM_FIELDS)
 
         CALL SET_IF_DEFINED(input_data, "Reuse tensors", &
-               solver_ctl%ALLOW_STORE_TENSORS_IN_RAM)
+               solver_ctl%ALLOW_REUSE_TENSORS)
 
         CALL SET_IF_DEFINED(input_data, "Calculate tensors only", &
             solver_ctl%ONLY_CALC_TENSORS)
@@ -267,26 +344,77 @@ CONTAINS
         INTEGER :: Nn, I
         INTEGER, ALLOCATABLE :: MM(:)
 
-        CALL FSON_GET(run_data%input_data, "Nested grids", nested)
+        CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
         IF (ASSOCIATED(nested)) THEN
             Nn=FSON_VALUE_COUNT(nested)
-            ALLOCATE(run_data%Nested_grid(Nn))
+            ALLOCATE(run_data%Nested_domain(Nn))
             DO I=1, Nn
                 tmp=>fson_value_get(nested, I)
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Ntheta", &
-                    "N theta", MM)
-                run_data%Nested_grid(I)%Ntheta=MM
 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Nphi", &
-                    "N phi", MM)
-                run_data%Nested_grid(I)%Nphi=MM
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_theta plus", &
+                    "N_theta plus", MM)
+                run_data%Nested_domain(I)%Ntheta_loc_plus=MM
 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Nr", &
-                    "Nr", MM)
-                run_data%Nested_grid(I)%Nr=MM
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_theta rim", &
+                    "N_theta rim", MM, 0)
+                run_data%Nested_domain(I)%Ntheta_rim=MM
+
+                run_data%Nested_domain(I)%Ntheta_loc(1)=&
+                    run_data%Nested_domain(I)%Ntheta_loc_plus(1)&
+                    +run_data%Nested_domain(I)%Ntheta_rim(1)
+
+                run_data%Nested_domain(I)%Ntheta_loc(2)=&
+                    run_data%Nested_domain(I)%Ntheta_loc_plus(2)&
+                    -run_data%Nested_domain(I)%Ntheta_rim(2)
+
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_phi plus", &
+                    "N_phi plus", MM)
+                run_data%Nested_domain(I)%Nphi_loc_plus=MM
+
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_phi rim", &
+                    "N_phi rim", MM, 0)
+                run_data%Nested_domain(I)%Nphi_rim=MM
+
+                run_data%Nested_domain(I)%Nphi_loc(1)=&
+                    run_data%Nested_domain(I)%Nphi_loc_plus(1)&
+                    +run_data%Nested_domain(I)%Nphi_rim(1)
+
+                run_data%Nested_domain(I)%Nphi_loc(2)=&
+                    run_data%Nested_domain(I)%Nphi_loc_plus(2)&
+                    -run_data%Nested_domain(I)%Nphi_rim(2)
+                
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_r plus", &
+                    "N_r plus", MM)
+                run_data%Nested_domain(I)%Nr_loc_plus=MM
+
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_r rim", &
+                    "N_r rim", MM, 0)
+                run_data%Nested_domain(I)%Nr_rim=MM
+
+                run_data%Nested_domain(I)%Nr_loc(1)=&
+                    run_data%Nested_domain(I)%Nr_loc_plus(1)&
+                    +run_data%Nested_domain(I)%Nr_rim(1)
+
+                run_data%Nested_domain(I)%Nr_loc(2)=&
+                    run_data%Nested_domain(I)%Nr_loc_plus(2)&
+                    -run_data%Nested_domain(I)%Nr_rim(2)
             
                 CALL FSON_GET(tmp, "Nested problem", &
-                    run_data%Nested_grid(I)%nested_input_file)
+                    run_data%Nested_domain(I)%nested_input_file)
+
+                CALL PRINTF_LOG("Nested domain ", I)
+
+                CALL PRINTF_LOG("Loc plus R bounaries:", run_data%Nested_domain(I)%Nr_loc_plus)
+                CALL PRINTF_LOG("Loc plus Theta bounaries:", run_data%Nested_domain(I)%Ntheta_loc_plus)
+                CALL PRINTF_LOG("Loc plus Phi bounaries:", run_data%Nested_domain(I)%Nphi_loc_plus)
+
+                CALL PRINTF_LOG("Rim size R :", run_data%Nested_domain(I)%Nr_rim)
+                CALL PRINTF_LOG("Rim size Theta :", run_data%Nested_domain(I)%Ntheta_rim)
+                CALL PRINTF_LOG("Rim size Phi :", run_data%Nested_domain(I)%Nphi_rim)
+
+                CALL PRINTF_LOG("R bounaries:", run_data%Nested_domain(I)%Nr_loc)
+                CALL PRINTF_LOG("Theta bounaries:", run_data%Nested_domain(I)%Ntheta_loc)
+                CALL PRINTF_LOG("Phi bounaries:", run_data%Nested_domain(I)%Nphi_loc)
             ENDDO
         ENDIF
     ENDSUBROUTINE
@@ -1189,6 +1317,11 @@ CONTAINS
         N=SIZE(run_data%Sources)
         ALLOCATE(run_data%ANOMALY_OP_HASH(N))
         ALLOCATE(run_data%SRC_OP_HASH(N))
+        IF (.NOT. run_data%solver%ALLOW_REUSE_TENSORS) THEN
+            run_data%ANOMALY_OP_HASH=[(I, I=1, N)]
+            run_data%SRC_OP_HASH=[(I, I=1, N)]
+            RETURN
+        ENDIF
         DO I=1, N
             DO J=1, I
                 IF (EQ_FREQS(run_data%Sources(J)%freq, run_data%Sources(I)%freq)) THEN

@@ -5,9 +5,9 @@
 	"Solve Equation": true, 
 	"Save Solution": true, 
 
-	"Calculate EM fields":true, 
+	"Calculate EM fields":false, 
 
-	"Output directory": "Sediments_Nr5_test3", 
+	"Output directory": "Sediments_Nr5_test4", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -57,6 +57,18 @@
 
 		"Depths": [0]
 	},
+
+	"Nested Domains":[
+		{
+			"N_theta plus": [80, 109],
+			"N_theta rim":  [2,2],
+			"N_phi plus": [80, 109],
+			"N_phi rim":  [2,2],
+			"N_r plus" :   [1,5],
+			"N_r rim" :   [0,0],
+			"Nested problem" :"Q1D_MT2.json"
+		}
+	],
 
 
 	"Sources":[

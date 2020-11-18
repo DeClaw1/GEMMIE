@@ -50,7 +50,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
 
     TYPE :: BACKGROUND_TYPE
         INTEGER::Nl
-        REAL(DP)  :: MainSphereRadius=R_ONE
+        REAL(DP)  :: MainSphereRadius=-R_ONE
         LOGICAL   :: normalized=.FALSE.
         REAL(DP), ALLOCATABLE ::r(:)
         REAL(DP), ALLOCATABLE :: sigma(:)

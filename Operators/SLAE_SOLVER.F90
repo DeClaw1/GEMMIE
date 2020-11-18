@@ -231,13 +231,13 @@ CONTAINS
 #ifndef WRAP_VOID_POINTER
         SELECT TYPE (A)
         TYPE IS (OPERATOR_D2D_MATCH)
-            CALL APPLY_OPERATOR_A2A(A, v_in, v_out)
+            CALL APPLY_OPERATOR_A2A(A, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
 #else
         CLASS(*), POINTER ::P
         P=>A%C
         SELECT TYPE (P)
         TYPE IS (OPERATOR_D2D_MATCH)
-            CALL APPLY_OPERATOR_A2A(P, v_in, v_out)
+            CALL APPLY_OPERATOR_A2A(P, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
 #endif
         CLASS DEFAULT 
             CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
