@@ -101,9 +101,9 @@ CONTAINS
         INTEGER :: F_E_BNDS(4,2), F_H_BNDS(4,2)
         INTEGER :: N_nested, I_nested
 
-        IF (.NOT. (ALLOCATED(run_data%Nested_domain))) RETURN
+        IF (.NOT. (ALLOCATED(run_data%NIE_DATA))) RETURN
 
-        N_nested=SIZE(run_data%Nested_domain)
+        N_nested=SIZE(run_data%NIE_DATA)
         CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
 
         IF (ALLOCATED(fields)) THEN
@@ -218,7 +218,7 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
 
-        DO I_nested=1, SIZE(run_data%Nested_domain)
+        DO I_nested=1, SIZE(run_data%NIE_DATA)
 
             E_tmp=RESHAPE(E(:,:,:,I_nested), SHAPE(E_tmp), ORDER=[2,1,3])
             H_tmp=RESHAPE(H(:,:,:,I_nested), SHAPE(H_tmp), ORDER=[2,1,3])
@@ -408,7 +408,7 @@ CONTAINS
         INTEGER :: I_nested
         CHARACTER(len=LEN(prefix_J_loc_NIE)+5) :: str_J_loc
         CHARACTER(len=LEN(prefix_E_rhs_NIE)+5) :: str_rhs_NIE
-        IF (.NOT. ALLOCATED(run_data%Nested_domain)) RETURN
+        IF (.NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
         IF (ALLOCATED(fields%E_sol)) THEN
             DO I_nested=1, SIZE(fields%nested)
                 str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE,  I_nested)

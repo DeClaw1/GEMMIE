@@ -33,6 +33,7 @@ MODULE LOAD_INPUT_MODULE
     USE ARRAYS_UTILITIES
     USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
     USE ARRAYS_UTILITIES
+    USE NIE_UTILITIES
     IMPLICIT NONE
     
     PRIVATE
@@ -341,83 +342,109 @@ CONTAINS
     SUBROUTINE GET_NESTED_DATA(run_data)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (fson_value), POINTER :: nested, tmp
-        INTEGER :: Nn, I
+        INTEGER :: Nn, I 
         INTEGER, ALLOCATABLE :: MM(:)
+        REAL(DP), ALLOCATABLE :: BB(:)
+        REAL(DP) :: RR(2), dR
 
-        CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
-        IF (ASSOCIATED(nested)) THEN
-            Nn=FSON_VALUE_COUNT(nested)
-            ALLOCATE(run_data%Nested_domain(Nn))
-            DO I=1, Nn
-                tmp=>fson_value_get(nested, I)
+        ASSOCIATE(Anomaly=>run_data%Anomaly)
 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_theta plus", &
-                    "N_theta plus", MM)
-                run_data%Nested_domain(I)%Ntheta_loc_plus=MM
+            CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_theta rim", &
-                    "N_theta rim", MM, 0)
-                run_data%Nested_domain(I)%Ntheta_rim=MM
+            IF (ASSOCIATED(nested)) THEN
+                Nn=FSON_VALUE_COUNT(nested)
+                ALLOCATE(run_data%NIE_DATA(Nn))
+                DO I=1, Nn
+                    tmp=>fson_value_get(nested, I)
+                    ASSOCIATE(NIE_DATA=>run_data%NIE_DATA(I))
+                        
+                        NIE_DATA%Main_domain=Anomaly
+                        !------------------- R------------------------------------!
+                        dR=run_data%bkg%MainSphereRadius-Anomaly%Domain_Radius
+                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths range", &
+                            "Depths range", BB, -dR)
 
-                run_data%Nested_domain(I)%Ntheta_loc(1)=&
-                    run_data%Nested_domain(I)%Ntheta_loc_plus(1)&
-                    +run_data%Nested_domain(I)%Ntheta_rim(1)
+                        RR(1)=Anomaly%Domain_Radius-BB(2)
+                        RR(2)=Anomaly%Domain_Radius-BB(1)
+                        NIE_DATA%R_plus_bnd=RR
 
-                run_data%Nested_domain(I)%Ntheta_loc(2)=&
-                    run_data%Nested_domain(I)%Ntheta_loc_plus(2)&
-                    -run_data%Nested_domain(I)%Ntheta_rim(2)
+                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths rim", &
+                            "R rim", MM, 0)
 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_phi plus", &
-                    "N_phi plus", MM)
-                run_data%Nested_domain(I)%Nphi_loc_plus=MM
 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_phi rim", &
-                    "N_phi rim", MM, 0)
-                run_data%Nested_domain(I)%Nphi_rim=MM
+                        NIE_DATA%Nr_rim(1)=MM(2)
+                        NIE_DATA%Nr_rim(2)=MM(1)
 
-                run_data%Nested_domain(I)%Nphi_loc(1)=&
-                    run_data%Nested_domain(I)%Nphi_loc_plus(1)&
-                    +run_data%Nested_domain(I)%Nphi_rim(1)
+                        NIE_DATA%Nr_loc_plus=GET_CELL_INDEX(NIE_DATA%R_plus_bnd, Anomaly%r)
 
-                run_data%Nested_domain(I)%Nphi_loc(2)=&
-                    run_data%Nested_domain(I)%Nphi_loc_plus(2)&
-                    -run_data%Nested_domain(I)%Nphi_rim(2)
-                
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_r plus", &
-                    "N_r plus", MM)
-                run_data%Nested_domain(I)%Nr_loc_plus=MM
+                        NIE_DATA%Nr_loc(1)= NIE_DATA%Nr_loc_plus(1)&
+                            +NIE_DATA%Nr_rim(1)
 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "N_r rim", &
-                    "N_r rim", MM, 0)
-                run_data%Nested_domain(I)%Nr_rim=MM
+                        NIE_DATA%Nr_loc(2)= NIE_DATA%Nr_loc_plus(2)&
+                            -NIE_DATA%Nr_rim(2)
 
-                run_data%Nested_domain(I)%Nr_loc(1)=&
-                    run_data%Nested_domain(I)%Nr_loc_plus(1)&
-                    +run_data%Nested_domain(I)%Nr_rim(1)
 
-                run_data%Nested_domain(I)%Nr_loc(2)=&
-                    run_data%Nested_domain(I)%Nr_loc_plus(2)&
-                    -run_data%Nested_domain(I)%Nr_rim(2)
-            
-                CALL FSON_GET(tmp, "Nested problem", &
-                    run_data%Nested_domain(I)%nested_input_file)
+                        CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus)
+                        CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc)
 
-                CALL PRINTF_LOG("Nested domain ", I)
+                        !-------------------  Theta ------------------------------------!
 
-                CALL PRINTF_LOG("Loc plus R bounaries:", run_data%Nested_domain(I)%Nr_loc_plus)
-                CALL PRINTF_LOG("Loc plus Theta bounaries:", run_data%Nested_domain(I)%Ntheta_loc_plus)
-                CALL PRINTF_LOG("Loc plus Phi bounaries:", run_data%Nested_domain(I)%Nphi_loc_plus)
+                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Theta range", &
+                            "Theta range", BB, R_ZERO)
 
-                CALL PRINTF_LOG("Rim size R :", run_data%Nested_domain(I)%Nr_rim)
-                CALL PRINTF_LOG("Rim size Theta :", run_data%Nested_domain(I)%Ntheta_rim)
-                CALL PRINTF_LOG("Rim size Phi :", run_data%Nested_domain(I)%Nphi_rim)
+                        NIE_DATA%Theta_plus_bnd=DEG2RAD(BB)
 
-                CALL PRINTF_LOG("R bounaries:", run_data%Nested_domain(I)%Nr_loc)
-                CALL PRINTF_LOG("Theta bounaries:", run_data%Nested_domain(I)%Ntheta_loc)
-                CALL PRINTF_LOG("Phi bounaries:", run_data%Nested_domain(I)%Nphi_loc)
-            ENDDO
-        ENDIF
+                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Theta rim", &
+                            "Theta rim", MM, 0)
+
+                        NIE_DATA%Ntheta_rim=MM
+
+                        NIE_DATA%Ntheta_loc_plus=GET_CELL_INDEX(NIE_DATA%Theta_plus_bnd, Anomaly%thetas)
+
+                        NIE_DATA%Ntheta_loc(1)= NIE_DATA%Ntheta_loc_plus(1)&
+                            +NIE_DATA%Ntheta_rim(1)
+
+                        NIE_DATA%Ntheta_loc(2)= NIE_DATA%Ntheta_loc_plus(2)&
+                            -NIE_DATA%Ntheta_rim(2)
+
+
+                        CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus)
+                        CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc)
+
+                        !-------------------  Phi ------------------------------------!
+
+                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Phi range", &
+                            "Phi range", BB, R_ZERO)
+
+                        run_data%NIE_DATA(I)%Phi_plus_bnd=DEG2RAD(BB)
+
+                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Phi rim", &
+                            "Phi rim", MM, 0)
+
+                        NIE_DATA%Nphi_rim=MM
+                        NIE_DATA%Nphi_loc_plus=GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, Anomaly%phis)
+
+                        NIE_DATA%Nphi_loc(1)= NIE_DATA%Nphi_loc_plus(1)&
+                            +NIE_DATA%Nphi_rim(1)
+
+                        NIE_DATA%Nphi_loc(2)= NIE_DATA%Nphi_loc_plus(2)&
+                            -NIE_DATA%Nphi_rim(2)
+
+
+                        CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus)
+                        CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc)
+
+                        CALL FSON_GET(tmp, "Nested problem", &
+                            run_data%NIE_DATA(I)%NIE_input_file)
+
+                    ENDASSOCIATE
+                ENDDO
+            ENDIF
+        ENDASSOCIATE
     ENDSUBROUTINE
+
+    
+
 
     FUNCTION LOAD_BACKGROUND_DATA(input_data) RESULT(BKG)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -474,7 +501,7 @@ CONTAINS
 
         TYPE(FSON_VALUE), POINTER :: ap
         INTEGER::I
-        REAL(DP),ALLOCATABLE::thetas(:), d(:), thetas_rng(:)
+        REAL(DP),ALLOCATABLE::thetas(:), d(:), theta_rng(:), phi_rng(:)
         REAL(DP)::Sphere_Radius, phi0, dR
         REAL(DP)::dtheta, dphi
         TYPE(FSON_VALUE), POINTER :: check
@@ -506,78 +533,83 @@ CONTAINS
         ENDIF
 
         CALL FSON_GET(ap, "Thetas", check)
+
         IF (ASSOCIATED(check)) THEN
             CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "", "Thetas", thetas, 0d0)
-        ELSEIF (.NOT. Domain%Globe) THEN
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Thetas range",  "Thetas range", thetas_rng, 0d0)
-        ENDIF
-
-        IF (Domain%Ntheta<0) THEN
+            thetas=DEG2RAD(thetas)
+            IF ( Domain%Globe) THEN
+                IF (thetas(1)>TINY(R_ONE) .OR. ABS(thetas(SIZE(thetas))/PI-R_ONE) >R_ACCURACY ) THEN
+                    CALL LOGGER_ERROR("Thetas values are inconsinsten with GLOBAL model ")
+                    CALL PRINTF_ERR("North theta boundary :", thetas(1))
+                    CALL PRINTF_ERR("South theta boundary :", thetas(SIZE(thetas)))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 18
+                ELSE
+                    thetas(1)=R_ZERO
+                    thetas(SIZE(thetas))=PI
+                ENDIF
+            ENDIF
             Domain%Ntheta=SIZE(thetas)-1
-        ELSEIF (Domain%Ntheta>0) THEN
             ALLOCATE(Domain%thetas(0:Domain%Ntheta))
+            Domain%thetas=thetas
+        ELSEIF (Domain%Ntheta>0) THEN
+            IF (.NOT. Domain%Globe) THEN
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Theta range",  "Theta range", theta_rng, 0d0)
+                IF ( SIZE(theta_rng)/=2 ) THEN
+                    CALL LOGGER_ERROR("There must be exactly TWO values in Theta range")
+                    CALL PRINTF_ERR("Theta range :", theta_rng)
+                    CALL FINALIZE_GEMMIE()
+                    STOP 18
+                ENDIF
+                theta_rng=DEG2RAD(theta_rng)
+            ELSE
+                ALLOCATE(theta_rng(2))
+                theta_rng(1)=R_ZERO
+                theta_rng(2)=PI
+            ENDIF
+            dtheta=(theta_rng(2)-theta_rng(1))/Domain%Ntheta
+            ALLOCATE(Domain%thetas(0:Domain%Ntheta))
+            Domain%thetas=theta_rng(1)+[(dtheta*I, I=0, Domain%Ntheta)]
         ELSE
-            CALL LOGGER("Something wrong with cells along theta")
-            STOP
+            CALL LOGGER_ERROR("You MUST set cells boundaries in theta direction or their numeber for uniform grid ")
+            CALL FINALIZE_GEMMIE()
+            STOP 18
         ENDIF
 
         IF (Domain%Globe) THEN
-            Domain%dphi=R_TWO*PI/Domain%Nphi
             Domain%PHI_TYPE=PHI_GLOBE
-
-            IF (SIZE(thetas)==1) THEN
-                dtheta=PI/Domain%Ntheta
-                Domain%thetas(0)=R_ZERO
-                DO I=1, Domain%Ntheta-1
-                    Domain%thetas(I)=I*dtheta
-                ENDDO
-                Domain%thetas(Domain%Ntheta)=PI
-            ELSEIF (Domain%Ntheta==SIZE(thetas)-1) THEN
-                Domain%thetas=DEG2RAD(thetas)
-            ELSE 
-                CALL LOGGER_ERROR("Inconsistent data for theta")
-                CALL PRINTF_ERR("Ntheta: " , Domain%Ntheta)
-                CALL PRINTF_ERR("Number of cells: ", SIZE(thetas)-1)
-                CALL FINALIZE_GEMMIE()
-                STOP 20
-            ENDIF
+            ALLOCATE(phi_rng(2))
+            phi_rng(1)=R_ZERO
+            phi_rng(2)=R_TWO*PI
         ELSE
             Domain%PHI_TYPE=PHI_LOC_SYMM
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "dphi", "Cell size along phi",  dphi)
-            CALL FSON_GET(ap, "Start phi", check)
-            phi0=R_ZERO
-            IF (ASSOCIATED(check))  &
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "", "Start phi" ,phi0)
-
-            Domain%dphi=DEG2RAD(dphi)
-            Domain%phi0=DEG2RAD(phi0)
-            IF (ALLOCATED(thetas_rng)) THEN
-                dtheta=(thetas_rng(2)-thetas_rng(1))/Domain%Ntheta
-                DO I=0, Domain%Ntheta-1
-                    Domain%thetas(I)=thetas_rng(1)+I*dtheta
-                ENDDO
-                Domain%thetas(Domain%Ntheta)=thetas_rng(2)
-                Domain%thetas=DEG2RAD(Domain%thetas)
-            ELSEIF (Domain%Ntheta==SIZE(thetas)-1) THEN
-                Domain%thetas=DEG2RAD(thetas)
-            ELSE
-                CALL LOGGER_ERROR("Inconsistent data for theta")
-                CALL PRINTF_ERR("Ntheta: " , Domain%Ntheta)
-                CALL PRINTF_ERR("Number of cells: ", SIZE(thetas)-1)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Phi range",  "Phi range", phi_rng, 0d0)
+            IF ( SIZE(theta_rng)/=2 ) THEN
+                CALL LOGGER_ERROR("There must be exactly TWO values in Phi range")
+                CALL PRINTF_ERR("Phi range :", phi_rng)
                 CALL FINALIZE_GEMMIE()
-                STOP 20
-            ENDIF    
+                STOP 18
+            ENDIF
+            phi_rng=DEG2RAD(phi_rng)
         ENDIF
+
+        Domain%phi0=phi_rng(1)
+        Domain%dphi=(phi_rng(2)-phi_rng(1))/Domain%Nphi
+
+        ALLOCATE(Domain%phis(0:Domain%Nphi))
+        Domain%phis=Domain%phi0+[(Domain%dphi*I, I=0, Domain%Nphi)]
 
         IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "rdepths",&
             "Depths of "//domain_name//" layers", d, -dR)
+
         Domain%Nr=SIZE(d)-1
         ALLOCATE(Domain%r(0:SIZE(d)-1))
         DO I=0,Domain%Nr
             Domain%r(I)=Sphere_Radius-d(Domain%Nr-I+1)
         ENDDO
+        Domain%Domain_Radius=Sphere_Radius
         DEALLOCATE(d)
     ENDFUNCTION
 

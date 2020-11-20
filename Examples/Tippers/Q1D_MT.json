@@ -5,7 +5,7 @@
 	"Solve Equation": true, 
 	"Save Solution": true, 
 
-	"Calculate EM fields":false, 
+	"Calculate EM fields":true, 
 
 	"Output directory": "Sediments_Nr5_test4", 
 	"Input  directory": "", 
@@ -43,8 +43,6 @@
 		"Globe": true,   
 		"Nphi"      : 360,
 		"Ntheta"    : 180,
-		"dphi"      : 1,
-		"Thetas"    : [1],
 		"rdepths": [ 0.0000000000000000  ,      250.00000000000000  ,      2069.9874799999998   ,
 	   		5271.0663100000002  ,      8000.0000000000000   ,     10000.000000000000],
 		   
@@ -60,12 +58,14 @@
 
 	"Nested Domains":[
 		{
-			"N_theta plus": [80, 109],
-			"N_theta rim":  [2,2],
-			"N_phi plus": [80, 109],
-			"N_phi rim":  [2,2],
-			"N_r plus" :   [1,5],
-			"N_r rim" :   [0,0],
+			"Theta range": [80, 110],
+			"Theta rim" : [2, 2],
+			"Phi range" :[30, 50],
+			"Phi rim" : [1, 1],
+
+			"Depths range": [0, 8000],
+			"Depths rim":  [0, 1],
+
 			"Nested problem" :"Q1D_MT2.json"
 		}
 	],

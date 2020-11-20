@@ -2,7 +2,7 @@
 MODULE  RADIAL_DATA_TYPES_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
-
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
 
     TYPE :: MEDIA_LAYER_TYPE
@@ -68,22 +68,30 @@ MODULE  RADIAL_DATA_TYPES_MODULE
     
 
     TYPE :: DOMAIN_SHAPE_TYPE
-        LOGICAL::GLOBE=.TRUE.
+        LOGICAL :: GLOBE=.TRUE.
         INTEGER :: PHI_TYPE=PHI_GLOBE ! to exploit symmetries in FFT
-        INTEGER::Nphi=-1
-        INTEGER::Nphi_loc(2)=[1, -1]
-        INTEGER::Ntheta=-1
-        INTEGER::Nr=-1
-        INTEGER::Mr1=-1, Mr2=-1 !Layers Mr1:Mr2 in bkg
-        REAL(DP)::dphi=-R_ONE
-        REAL(DP),ALLOCATABLE::thetas(:)
-        REAL(DP),ALLOCATABLE::r(:)
-        REAL(DP)::phi0=R_ZERO
+        INTEGER :: Nphi=-1
+        INTEGER :: Nphi_loc(2)=[1, -1]
+        INTEGER :: Ntheta=-1
+        INTEGER :: Nr=-1
+        INTEGER :: Mr1=-1, Mr2=-1 !Layers Mr1:Mr2 in bkg
+        REAL(DP) :: dphi=-R_ONE
+        REAL(DP) :: phi0=R_ZERO
+        REAL(DP) :: Domain_Radius=-R_ONE
+        REAL(DP), ALLOCATABLE :: r(:)
+        REAL(DP), ALLOCATABLE :: thetas(:)
+        REAL(DP), ALLOCATABLE :: phis(:)
     ENDTYPE
 
     INTERFACE ASSIGNMENT(=)
         MODULE PROCEDURE SET_MEDIA_TO_OPERATOR
     ENDINTERFACE
+
+    INTERFACE GET_CELL_INDEX
+        MODULE PROCEDURE GET_CELL_INDEX1
+        MODULE PROCEDURE GET_CELL_INDEX2
+    ENDINTERFACE
+
 CONTAINS
 
     PURE SUBROUTINE SET_MEDIA_TO_OPERATOR(op_layer, med_layer)
@@ -107,6 +115,30 @@ CONTAINS
         BKG%MainSphereRadius=BKG%r(UBOUND(BKG%r,1))
         BKG%normalized=.TRUE.
     ENDSUBROUTINE
+
+
+    FUNCTION GET_CELL_INDEX1(x, D) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x
+        REAL(DP), INTENT(IN) :: D(0:)
+        INTEGER :: RES
+        IF (x<D(0)) THEN
+            RES=0
+        ELSEIF(x>D(SIZE(D)-1)) THEN
+            RES=-SIZE(D)
+        ELSE
+            RES=MINLOC(DIM(x, D),1)-1
+            RES=MAX(RES,1)
+            IF (x>=D(RES)) RES=RES+1
+        ENDIF
+    ENDFUNCTION
+
+    FUNCTION GET_CELL_INDEX2(x, D) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x(2)
+        REAL(DP), INTENT(IN) :: D(0:)
+        INTEGER :: RES(2)
+        RES(1)=GET_CELL_INDEX(x(1)*(R_ONE+R_ACCURACY),D)
+        RES(2)=GET_CELL_INDEX(x(2)*(R_ONE-R_ACCURACY),D)
+    ENDFUNCTION
 
     FUNCTION CALC_RADIAL_OPERATOR_MEM(rad_op) RESULT(RES)
         TYPE(RADIAL_OPERATOR_TYPE):: rad_op
@@ -155,4 +187,5 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
+    
 END MODULE  RADIAL_DATA_TYPES_MODULE

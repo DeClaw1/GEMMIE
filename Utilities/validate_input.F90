@@ -7,6 +7,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE CTL_TYPES_MODULE
+    USE NIE_UTILITIES
     USE INFORMATION_MODULE
     IMPLICIT NONE
 
@@ -69,7 +70,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
-        PRINT*, "ddd"
+   
         IF ( .NOT. success ) THEN
             CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
             CALL FINALIZE_GEMMIE()
@@ -77,42 +78,94 @@ PROGRAM VALIDATE_GEMMIE_INPUT
         ENDIF
         CALL SHOW_GENERAL_INFO(run_data)
 
-        CALL LOGGER("============== Checking Sources =================")
-        SOURCES: DO J=1, SIZE(run_data%Sources)
+        CALL CHECK_SOURCES(run_data, mpi)
+        CALL VALIDATE_NESTED_IE(run_data, mpi)
 
-            CALL SHOW_SOURCE_INFO(run_data%Sources, J)
-
-            ASSOCIATE(src_type=>run_data%Sources(J)%src_type, &
-                    Source=>run_data%Sources(J),&
-                    Nphi_loc=>run_data%Anomaly%Nphi_loc)
-
-                IERROR=0
-                SELECT CASE (src_type)
-                CASE(SHS_SOURCE)
-                CASE (RHS_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
-                CASE(INSIDE_ANOMALY_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
-                CASE (OUTSIDE_ANOMALY_SOURCE)
-                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
-                CASE DEFAULT
-                    CALL PRINTF_ERR("Unsupported source type for source   ", J)
-                    STOP 8
-                ENDSELECT
-                IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During loading currents")
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 1
-                ENDIF
-                IF (ALLOCATED(J_ext))  DEALLOCATE(J_ext)
-            ENDASSOCIATE
-            CALL LOGGER("=============================================")
-        ENDDO SOURCES
-        CALL LOGGER("############################################################ ")
     ENDDO
     CALL LOGGER("As far as this version of "//VAL_NAME//PROG_NAME//" can see the input is OK!")
     CALL LOGGER("You can run "//PROG_NAME//" with this input")
     CALL LOGGER("Have a nice run!")
     CALL FINALIZE_GEMMIE()
+
+    CONTAINS
+
+        SUBROUTINE CHECK_SOURCES(run_data, mpi)
+            TYPE (RUN_INPUT), INTENT(IN) :: run_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            INTEGER ::  J
+            COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
+            INTEGER :: IERROR
+            CHARACTER(len=2048) :: ERR_MSG
+            CALL LOGGER("============== Checking Sources =================")
+            SOURCES: DO J=1, SIZE(run_data%Sources)
+
+                CALL SHOW_SOURCE_INFO(run_data%Sources, J)
+
+                ASSOCIATE(src_type=>run_data%Sources(J)%src_type, &
+                        Source=>run_data%Sources(J),&
+                        Nphi_loc=>run_data%Anomaly%Nphi_loc)
+
+                    IERROR=0
+                    SELECT CASE (src_type)
+                    CASE(SHS_SOURCE)
+                    CASE (RHS_SOURCE)
+                        CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CASE(INSIDE_ANOMALY_SOURCE)
+                        CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CASE (OUTSIDE_ANOMALY_SOURCE)
+                        CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CASE DEFAULT
+                        CALL PRINTF_ERR("Unsupported source type for source   ", J)
+                        STOP 8
+                    ENDSELECT
+                    IF (IERROR/=0) THEN
+                        CALL LOGGER_ERROR("During loading currents")
+                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                        CALL FINALIZE_GEMMIE()
+                        STOP 1
+                    ENDIF
+                    IF (ALLOCATED(J_ext))  DEALLOCATE(J_ext)
+                ENDASSOCIATE
+                CALL LOGGER("=============================================")
+            ENDDO SOURCES
+            CALL LOGGER("############################################################ ")
+        ENDSUBROUTINE
+
+
+    RECURSIVE SUBROUTINE VALIDATE_NESTED_IE(run_data_prev, mpi)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+
+        TYPE(RUN_INPUT)  :: run_data
+        INTEGER :: I_n
+        LOGICAL :: success
+        
+        IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) RETURN
+
+        DO I_n=1, SIZE(run_data_prev%NIE_DATA)
+
+            run_data%bkg=run_data_prev%bkg
+            run_data%work_bkg=run_data_prev%work_bkg
+            CALL READ_RUN_DATA_FROM_JSON(&
+                run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
+                run_data, mpi, .TRUE.)
+            
+            IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%Anomaly) ) THEN
+                CALL LOGGER_ERROR("Following domains are inconsistent:")
+                CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
+                CALL FINALIZE_GEMMIE()
+                STOP 111
+            ENDIF
+
+            CALL SHOW_GENERAL_INFO(run_data)
+
+            CALL CHECK_SOURCES(run_data, mpi)
+
+            IF ( ALLOCATED(run_data%NIE_DATA)) &
+                CALL VALIDATE_NESTED_IE(run_data, mpi)
+
+        ENDDO
+    ENDSUBROUTINE
+
 ENDPROGRAM

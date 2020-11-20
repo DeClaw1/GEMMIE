@@ -1,6 +1,7 @@
 MODULE  CTL_TYPES_MODULE
     USE PRECISION_CONTROL_MODULE
     USE RADIAL_DATA_TYPES_MODULE
+    USE NIE_UTILITIES
     USE FSON
     IMPLICIT NONE
     
@@ -112,23 +113,6 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: thetas_by_source=.FALSE.
     ENDTYPE
 
-    TYPE :: NESTED_DOMAIN_LOCATION
-        !----- LOC_PLUS DOMAIN---------!
-        INTEGER :: Nphi_loc_plus(2)
-        INTEGER :: Ntheta_loc_plus(2)
-        INTEGER :: Nr_loc_plus(2)
-        !------ LOCAL DOMAIN-----------!
-
-        INTEGER :: Nphi_loc(2)
-        INTEGER :: Ntheta_loc(2)
-        INTEGER :: Nr_loc(2)
-
-        INTEGER :: Nphi_rim(2)
-        INTEGER :: Ntheta_rim(2)
-        INTEGER :: Nr_rim(2)
-
-        CHARACTER(len=:), ALLOCATABLE ::nested_input_file
-    ENDTYPE
 
     TYPE :: RUN_INPUT
         CHARACTER(len=:), ALLOCATABLE :: input_file
@@ -138,7 +122,7 @@ MODULE  CTL_TYPES_MODULE
         TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
         INTEGER, ALLOCATABLE :: SRC_OP_HASH(:)
         INTEGER, ALLOCATABLE :: ANOMALY_OP_HASH(:)
-        TYPE(NESTED_DOMAIN_LOCATION), ALLOCATABLE :: Nested_domain(:)
+        TYPE(NIE_DATA_TYPE), ALLOCATABLE :: NIE_DATA(:)
 
         TYPE (BACKGROUND_TYPE) :: bkg
         TYPE (DOMAIN_SHAPE_TYPE) :: Anomaly
@@ -151,5 +135,5 @@ MODULE  CTL_TYPES_MODULE
 
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
     PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, RECIEVERS_DATA
-    PUBLIC :: NESTED_DOMAIN_LOCATION
+    PUBLIC :: NIE_DATA_TYPE
 END MODULE  
