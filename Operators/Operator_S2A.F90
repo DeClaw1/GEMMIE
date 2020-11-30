@@ -22,6 +22,7 @@ MODULE  S2A_OPERATOR_MODULE
     USE Distributed_IO_Module
     USE  CHECK_MEMORY
     USE ARRAYS_UTILITIES
+    USE GLOBE_SOURCES
     IMPLICIT NONE
     PRIVATE 
 
@@ -121,8 +122,9 @@ CONTAINS
         INTEGER::   J_rs, N_src
         INTEGER :: Src_ind(2)
         INTEGER :: Recv_ind(2)
+        REAL(DP), ALLOCATABLE :: TMP_A(:)
 
-
+        CALL ALLOCATE_SERIES_S2A(S2A_OP)
         ASSOCIATE(bkg=>S2A_OP%IE_OP%bkg, Domain=>S2A_OP%IE_OP%Domain,&
                 Nterms=>S2A_OP%IE_OP%Nterms, mpi=>S2A_OP%IE_OP%mpi,&
                 IE_OP=>S2A_OP%IE_OP, rad_op=>S2A_OP%IE_OP%rad_op, &
@@ -139,7 +141,6 @@ CONTAINS
             Recv_ind= GET_SUB_DOMAIN_INDEXES(Domain, S2A_OP%Recv)
             J_rs=1
 
-            CALL ALLOCATE_SERIES_S2A(S2A_OP)
 
             DO Ir_recv=Recv_ind(1), Recv_ind(2)
                 DO Ir_src=Src_ind(1), Src_ind(2)
@@ -160,6 +161,16 @@ CONTAINS
             
             CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
             IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
+
+!#define dump_scalar
+ !           ALLOCATE(TMP_A(0:IE_OP%Nterms))
+
+  !          CALL TIPPERS_SERIES_CORRECTORS(TMP_A)
+
+      !      DO I=SERIES(1)%N_loc(1), SERIES(1)%N_loc(2)
+   !                SERIES(RC_E_LP)%S(I,:)=SERIES(RC_E_LP)%S(I,:)*TMP_A(I)
+    !               SERIES(RC_E_RL)%S(I,:)=SERIES(RC_E_RL)%S(I,:)*TMP_A(I)
+     !       ENDDO
 
             CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2A_OP%IE_OP%SERIES, S2A_OP%IE_OP%GR_TABLE, mpi)
             CALL DEALLOCATE_SERIES(S2A_OP)

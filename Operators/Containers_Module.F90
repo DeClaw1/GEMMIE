@@ -24,6 +24,7 @@ MODULE CONTAINERS_MODULE
     TYPE :: FIELDS_CONTAINER
         COMPLEX(DP), ALLOCATABLE  ::  E_sol( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_bkg( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  ::  E_bkg_add( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_n(:, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_a(:, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  H_n(:, :, :, :)

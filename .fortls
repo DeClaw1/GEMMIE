@@ -2,7 +2,7 @@
     "source_dirs": [".", "Lateral", "Radial", "General_Utilities", 
         "GEMMIE_UTILS", "General_Utilities/Spline", "Operators", 
         "General_Utilities/LegendreSplines",
-        "Numerical_Integration", "FSON", "GFGMRES" ],
+        "Numerical_Integration", "FSON", "GFGMRES", "Nested_IE" ],
     "incremental_sync":true,
     "symbol_skip_mem":false,
     "autocomplete_no_prefix":true,

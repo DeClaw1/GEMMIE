@@ -34,6 +34,7 @@ MODULE SOLVERS
     INTEGER, PARAMETER :: CREATE_CACHED_OPERATOR=2
     INTEGER, PARAMETER :: USE_AND_DEALLOCATE=3
 
+    INTEGER :: II_Inside_rim=0
 
     INTERFACE SOLVE_PROBLEM_FOR_ALL_SOURCES
         MODULE PROCEDURE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS
@@ -159,8 +160,9 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 111
             ENDIF
+            CALL PRINT_NESTED_DATA(run_data_prev%NIE_DATA(I_n))
             CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n), run_data)
-
+            II_Inside_rim=1
 
             CALL SHOW_GENERAL_INFO(run_data)
         
@@ -181,13 +183,15 @@ CONTAINS
                         run_data%Anomaly, fields_prev(I_src)%Nested(I_n)%J_loc,&
                         mpi, NIE_Currents(I_src)%J_ext)
 
-                    CALL ALLOCATE_SAME_SHAPE(fields(I_src)%E_bkg, E_RHS_c2f)
+!                   CALL ALLOCATE_SAME_SHAPE(fields(I_src)%E_bkg, E_RHS_c2f)
+                    CALL ALLOCATE_SAME_SHAPE(fields(I_src)%E_bkg, fields(I_src)%E_bkg_add)
                     
-                    CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                   ! CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                    CALL QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
                        run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
-                       mpi, E_RHS_c2f)
+                       mpi, fields(I_src)%E_bkg_add)
 
-                    CALL ADD_TO(fields(I_src)%E_bkg, E_RHS_c2f)
+!                    CALL ADD_TO(fields(I_src)%E_bkg, E_RHS_c2f)
 
                 ENDDO
 
@@ -222,7 +226,7 @@ CONTAINS
     SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM(NIE_domain, run_data)
         TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
-        INTEGER :: Iphi, Itheta, Ir, Jphi, I_bkg
+        INTEGER :: Iphi, Itheta, Ir, I_bkg
         REAL(DP) :: r, theta, phi
 
 
@@ -234,7 +238,7 @@ CONTAINS
                     r=SUM(run_data%Anomaly%r(Ir-1:Ir))/R_TWO
                     IF (INSIDE_RIM_DOMAIN(NIE_domain,r, theta, phi)) THEN
                         I_bkg=run_data%Anomaly%Mr1+Ir-1
-                        run_data%siga(Ir, Itheta, Jphi)=run_data%work_bkg%sigma(I_bkg)
+                        run_data%siga(Ir, Itheta, Iphi)=run_data%work_bkg%sigma(I_bkg)
                     ENDIF
                 ENDDO
             ENDDO
@@ -282,6 +286,120 @@ CONTAINS
         Nphi2(2)=(NIE_domain%Nphi_loc_plus(2)-NIE_domain%Nphi_loc_plus(1)+1)*Kphi
         CALL REBALANCE_ARRAY_SUBSECTION(TMP, Nphi2, mpi, field_out)
     ENDSUBROUTINE
+
+    SUBROUTINE QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(NIE_domain, Anomaly, field_in, mpi, field_out)
+        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE (DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        COMPLEX(DP), INTENT(IN) :: field_in(:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(INOUT) :: field_out(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:)
+        INTEGER :: Nphi, Kphi, Nphi2(2)
+        INTEGER :: Ir, Itheta, Iphi
+        INTEGER :: Jr, Jtheta, Jphi
+        REAL(DP) ::  theta, r, phi
+
+        IF (mpi%comm_size/=1) THEN
+            PRINT*, "NOT IMPLEMENTED"
+            STOP 56
+        ENDIF 
+        Nphi=NIE_domain%Nphi_loc_plus(2)-NIE_domain%Nphi_loc_plus(1)+1
+        CALL CHECK_NESTED(Anomaly%Nphi, Nphi, "Phi")
+        Kphi= Anomaly%Nphi/ Nphi
+
+        ALLOCATE(TMP(SIZE(field_out, 1), SIZE(field_out,2), &
+            & E_THETA:E_R, SIZE(field_in,4)*Kphi))
+    
+        IF (SIZE(field_in,4)>0) THEN
+            DO Iphi=1, SIZE(TMP,4)
+                Jphi=(Iphi-1)/Kphi+1
+                DO Itheta=1, SIZE(field_out,2)
+                    theta=SUM(Anomaly%thetas(Itheta-1:Itheta))/R_TWO
+                    Jtheta=THETA_COORD_IN_LOC_PLUS_DOMAIN(NIE_domain, theta)
+                    DO Ir=1, SIZE(field_out,1)
+                        r=SUM(Anomaly%r(Ir-1:Ir))/R_TWO
+                        Jr=R_COORD_IN_LOC_PLUS_DOMAIN(NIE_domain, r)
+
+                        phi=SUM(Anomaly%phis(Iphi-1:Iphi))/R_TWO
+                        TMP(Ir, Itheta,:, Iphi)=QD_BILINEAR(r, phi, theta, Jr,  NIE_domain, field_in)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+
+        Nphi2(1)=1
+        Nphi2(2)=(NIE_domain%Nphi_loc_plus(2)-NIE_domain%Nphi_loc_plus(1)+1)*Kphi
+        CALL REBALANCE_ARRAY_SUBSECTION(TMP, Nphi2, mpi, field_out)
+    ENDSUBROUTINE
+
+    FUNCTION QD_BILINEAR(r, phi, theta, Jr,  NIE_domain, field_in) RESULT(RES)
+        REAL(DP), INTENT(IN) ::r, phi, theta
+        INTEGER, INTENT(IN) :: Jr
+        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(IN) :: field_in(:,:,:,:)
+        COMPLEX(DP) :: RES(3)
+        INTEGER :: Jphi, Jtheta, Ic, Jphi1
+        REAL(DP) :: theta_c, phi_c
+        REAL(DP) :: theta_in(2), phi_in(2)
+        COMPLEX(DP) :: U(2,2)
+
+        IF (INSIDE_RIM_DOMAIN(NIE_domain,r, theta, phi)) THEN
+            RES=C_ZERO
+            RETURN
+        ENDIF
+
+        Jtheta=THETA_COORD_IN_MAIN_DOMAIN(NIE_domain, theta)
+        IF (Jtheta < NIE_domain%Ntheta_loc(1)) THEN
+            PRINT*, Jtheta, NIE_domain%Ntheta_loc(1), NIE_domain%Ntheta_loc_plus(1)
+            PRINT*, INSIDE_RIM_DOMAIN(NIE_domain,r, theta, phi)
+            STOP
+        ENDIF
+        Jphi=PHI_COORD_IN_MAIN_DOMAIN(NIE_domain, phi)
+        theta_c=SUM(NIE_domain%Main_Domain%thetas(Jtheta-1:Jtheta))/R_TWO
+        phi_c=SUM(NIE_domain%Main_Domain%phis(Jphi-1:Jphi))/R_TWO
+
+        IF (theta <  theta_c) Jtheta=Jtheta-1
+        IF (phi <  phi_c) Jphi=Jphi-1
+        theta_in(1)=SUM(NIE_domain%Main_Domain%thetas(Jtheta-1:Jtheta))/R_TWO
+        theta_in(2)=SUM(NIE_domain%Main_Domain%thetas(Jtheta:Jtheta+1))/R_TWO
+        
+        phi_in(1)=SUM(NIE_domain%Main_Domain%phis(Jphi-1:Jphi))/R_TWO
+        phi_in(2)=SUM(NIE_domain%Main_Domain%phis(Jphi:Jphi+1))/R_TWO
+
+
+        Jphi=Jphi-NIE_domain%Nphi_loc_plus(1)+1
+        Jtheta=Jtheta-NIE_domain%Ntheta_loc_plus(1)+1
+        
+
+        Jphi1=Jphi-NIE_domain%Main_Domain%Nphi_loc(1)+1
+
+        IF (theta<theta_in(1) .OR. theta>theta_in(2)) THEN
+            PRINT*, theta_in, theta
+            STOP 27
+        ENDIF
+
+        IF (phi<phi_in(1) .OR. phi>phi_in(2)) THEN
+                PRINT*, phi_in, phi
+            STOP 27
+        ENDIF
+        DO Ic=1,3
+            U(1 , 1)=field_in(Jr,Jtheta ,Ic, Jphi1)
+            U(1 , 2)=field_in(Jr,Jtheta ,Ic, Jphi1+1)
+            U(2 , 1)=field_in(Jr,Jtheta+1 ,Ic, Jphi1)
+            U(2 , 2)=field_in(Jr,Jtheta+1 ,Ic, Jphi1+1)
+            
+            RES(Ic)=(U(2,2)*phi*theta-U(2,1)*phi*theta-U(1,2)*phi*theta&
+                +U(1,1)*phi*theta-phi_in(1)*U(2,2)*theta+phi_in(2)*U(2,1)*theta&
+                -U(1,1)*phi_in(2)*theta+phi_in(1)*U(1,2)*theta&
+                -theta_in(1)*U(2,2)*phi+theta_in(1)*U(2,1)*phi+U(1,2)*theta_in(2)*phi&
+                -U(1,1)*theta_in(2)*phi+phi_in(1)*theta_in(1)*U(2,2)&
+                -theta_in(1)*phi_in(2)*U(2,1)+U(1,1)*phi_in(2)*theta_in(2)&
+                -phi_in(1)*U(1,2)*theta_in(2))&
+                /((phi_in(2)-phi_in(1))*(theta_in(2)-theta_in(1)))
+        ENDDO
+    ENDFUNCTION
+
+
 
     SUBROUTINE CHECK_NESTED(L1, L2, dir) 
         INTEGER, INTENT(IN) :: L1, L2
@@ -841,7 +959,7 @@ CONTAINS
 
         COMPLEX(DP), ALLOCATABLE :: E_a_rim(:,:,:), H_a_rim(:,:,:)
 
-        INTEGER :: I_obs_r, I_src,  K_op
+        INTEGER :: I_obs_r, I_src,  K_op, I_nested
         INTEGER :: J_theta(2), N_loc_max, Ns
         INTEGER :: N_theta_obs
         INTEGER :: OP_HASH
@@ -933,6 +1051,21 @@ CONTAINS
                                    CALL ADD_TO(H_a(D2O_OP%Ntheta_obs_loc(1):&
                                        D2O_OP%Ntheta_obs_loc(2),:,:,K_op), &
                                        H_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
+
+
+                                   IF ( ALLOCATED(run_data%NIE_DATA)) THEN
+                                       DO I_nested=1, SIZE(run_data%NIE_DATA)
+
+                                           CALL ADD_TO(E_a_nested(D2O_OP%Ntheta_obs_loc(1):&
+                                               D2O_OP%Ntheta_obs_loc(2),:,:,I_nested,K_op), &
+                                               E_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
+
+                                           CALL ADD_TO(H_a_nested(D2O_OP%Ntheta_obs_loc(1):&
+                                               D2O_OP%Ntheta_obs_loc(2),:,:,I_nested,K_op), &
+                                               H_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
+
+                                       ENDDO
+                                   ENDIF
                                 ENDIF
                             ENDIF
 
@@ -1337,9 +1470,13 @@ CONTAINS
                 IF (ALLOCATED(Currents_add)) THEN
                     IF (ALLOCATED(Currents_add(K_op)%J_ext)) THEN
                         CALL APPLY_OPERATOR_A2A(A2A_OP, Currents_add(K_op)%J_ext,&
-                            fields(K_op)%E_bkg, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                            fields(K_op)%E_bkg_add, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                        CALL ADD_TO(fields(K_op)%E_bkg, fields(K_op)%E_bkg_add)
                         CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
                     ENDIF
+                ELSEIF (ALLOCATED(fields(K_op)%E_bkg_add)) THEN
+                        CALL ADD_TO(fields(K_op)%E_bkg, fields(K_op)%E_bkg_add)
+                        CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
                 ENDIF
                 
                 CALL CALCULATE_FIELD_IN_ANOMALY(run_data, K_op,  fields(K_op)%E_bkg,&
@@ -1385,7 +1522,9 @@ CONTAINS
 
                 CALL APPLY_OPERATOR_A2A(A2A_OP, TMP,&
                     TMP2, APPLY_GREENS_TENSOR_TO_FIELD)
-
+                IF (ALLOCATED(fields%E_bkg_add)) THEN
+                    TMP2=TMP2+fields%E_bkg_add
+                ENDIF
                 CALL CUT_FIELD_WRT_LOCAL_DOMAIN(run_data, I_nested, TMP2,&
                    fields%nested(I_nested)%E_rhs)
 

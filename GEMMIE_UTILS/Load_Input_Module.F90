@@ -932,12 +932,10 @@ CONTAINS
         CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
 
         CHARACTER(len=:), ALLOCATABLE::anomaly_sig
-        INTEGER :: Nloc(0:mpi%comm_size-1)
         REAL(DP) :: uniform_sig
 
-        Nloc=GET_SUB_ARRAYS_LENGTHS(anomaly%Nphi, mpi%comm_size)
         IF (ALLOCATED(siga)) DEALLOCATE(siga)
-        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta,Nloc(mpi%me)))
+        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
         IERROR=0
         IF (IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
             CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)

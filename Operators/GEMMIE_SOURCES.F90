@@ -13,6 +13,7 @@ MODULE  GLOBE_SOURCES
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
     PUBLIC :: CALCULATE_C1_RESPONSE
     PUBLIC :: CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
+    PUBLIC :: TIPPERS_SERIES_CORRECTORS
 CONTAINS
 
     FUNCTION CALCULATE_C1_RESPONSE(bkg, freqs, theta) RESULT (C)
@@ -302,6 +303,22 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE TIPPERS_SERIES_CORRECTORS(A)
+        REAL(DP), INTENT(INOUT) :: A(0:)
+        REAL(DP), ALLOCATABLE :: B(:)
+        INTEGER :: I, N
+        N=UBOUND(A,1)
+        ALLOCATE(B(0:N))
+        A(0)=R_ZERO
+        A(1)=-PI/R_TWO
+        B(0)=PI
+        B(1)=R_ZERO
+        DO I=2, N
+            A(I)=-( (R_TWO*I-R_ONE)*B(I-1)+ (I-R_TWO)*A(I-2))/(I+R_ONE)
+            B(I)=-((R_TWO*I-R_ONE)*A(I-1)+(I-R_ONE)*B(I-2))/I
         ENDDO
     ENDSUBROUTINE
 

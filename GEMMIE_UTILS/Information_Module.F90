@@ -3,6 +3,7 @@ MODULE INFORMATION_MODULE
     USE GEMMIE_CONSTANTS
     USE LOGGER_MODULE
     USE CTL_TYPES_MODULE
+    USE NIE_UTILITIES
     PUBLIC
     CONTAINS
 
@@ -119,6 +120,24 @@ MODULE INFORMATION_MODULE
             CALL PRINTF_LOG("Outer iterations buffer size: ", fgmres%fgmres_buf)
             CALL PRINTF_LOG("Inner iterations buffer size: ", fgmres%gmres_buf)
         ENDSUBROUTINE
+
+        SUBROUTINE PRINT_NESTED_DATA(NIE_DATA)
+            TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_DATA
+
+            CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus)
+            CALL PRINTF_LOG("R bnd+: ",NIE_DATA%R_plus_bnd)
+            CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc)
+
+            CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus)
+            CALL PRINTF_LOG("Theta bnd+: ",NIE_DATA%Theta_plus_bnd)
+            CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc)
+
+            CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus)
+            CALL PRINTF_LOG("Phi bnd+: ",NIE_DATA%Phi_plus_bnd)
+            CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc)
+
+        ENDSUBROUTINE
+
 
         SUBROUTINE SHOW_FREQ_PERIOD(freq)
             REAL(DP), INTENT(IN) :: freq

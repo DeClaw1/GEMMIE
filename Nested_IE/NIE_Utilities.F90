@@ -74,22 +74,28 @@ MODULE NIE_UTILITIES
 
         ENDFUNCTION
 
+       PURE FUNCTION INSIDE_LOCAL_PLUS_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)
+            TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+            REAL(DP), INTENT(IN) :: r, theta, phi
+            LOGICAL :: RES
+
+            RES= r>=NIE%Main_domain%r(NIE%Nr_loc_plus(1)-1) 
+            RES= r<=NIE%Main_domain%r(NIE%Nr_loc_plus(2)) .AND. RES 
+
+            RES= theta>=NIE%Main_domain%thetas(NIE%Ntheta_loc_plus(1)-1) .AND. RES 
+            RES= theta<=NIE%Main_domain%thetas(NIE%Ntheta_loc_plus(2)) .AND. RES 
+
+            RES= phi>=NIE%Main_domain%phis(NIE%Nphi_loc_plus(1)-1) .AND. RES
+            RES= phi<=NIE%Main_domain%phis(NIE%Nphi_loc_plus(2)) .AND. RES
+
+        ENDFUNCTION
+
        PURE FUNCTION INSIDE_RIM_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)
             TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
             REAL(DP), INTENT(IN) :: r, theta, phi
             LOGICAL :: RES
             RES= .NOT. INSIDE_LOCAL_DOMAIN_COORDS(NIE, r, theta, phi)
-
-            IF ( .NOT. RES) RETURN
-
-            RES= r>=NIE%R_plus_bnd(1) .AND. RES 
-            RES= r<=NIE%R_plus_bnd(2) .AND. RES 
-
-            RES= theta>=NIE%Theta_plus_bnd(1) .AND. RES 
-            RES= theta<=NIE%Theta_plus_bnd(2) .AND. RES 
-
-            RES= phi>=NIE%Theta_plus_bnd(1) .AND. RES 
-            RES= phi<=NIE%Theta_plus_bnd(2) .AND. RES 
+            RES= RES .AND. INSIDE_LOCAL_PLUS_DOMAIN_COORDS(NIE, r, theta, phi)
         ENDFUNCTION
 
        PURE FUNCTION INSIDE_LOCAL_DOMAIN_COARSE_GRID(NIE, Ir, Itheta, Iphi) RESULT(RES)
@@ -169,13 +175,13 @@ MODULE NIE_UTILITIES
             RES= ABS(theta2/NIE_domain%Theta_plus_bnd(2)-R_ONE) <R_ACCURACY .AND. RES
             RES= ABS(phi2/NIE_domain%Phi_plus_bnd(2)-R_ONE) <R_ACCURACY .AND. RES
 
-            IF (Anomaly%phis(0)>R_ACCURACY) THEN
+            IF ( MIN(Anomaly%phis(0), NIE_domain%Phi_plus_bnd(1)) > R_ACCURACY) THEN
                 RES= ABS(Anomaly%phis(0)/NIE_domain%Phi_plus_bnd(1)-R_ONE) <R_ACCURACY .AND. RES
             ELSE
                 RES=ABS(Anomaly%phis(0)-NIE_domain%Phi_plus_bnd(1))<R_ACCURACY .AND. RES
             ENDIF
 
-            IF (Anomaly%thetas(0)>R_ACCURACY) THEN
+            IF (MIN(Anomaly%thetas(0), NIE_domain%Theta_plus_bnd(1))>R_ACCURACY) THEN
                 RES= ABS(Anomaly%thetas(0)/NIE_domain%Theta_plus_bnd(1)-R_ONE) <R_ACCURACY .AND. RES
             ELSE
                 RES=ABS(Anomaly%thetas(0)-NIE_domain%Theta_plus_bnd(1))<R_ACCURACY .AND. RES
