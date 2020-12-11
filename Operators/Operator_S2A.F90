@@ -96,22 +96,44 @@ CONTAINS
 
         S2A_OP%USE_ONLY_LATERAL_PART=run_data%cpt%use_only_lat  
 
-        N_theta_chunk=S2A_OP%Recv%Ntheta
         IF ( .NOT. store_op) THEN
-            M=3*S2A_OP%Recv%Ntheta*S2A_OP%Recv%Nr+1
-            T_SCALE=S2A_SCALE
-
-            DO WHILE (MODULO(M, T_SCALE*S2A_OP%Src%Nr)/=0 .AND. T_SCALE <= 8)
-                T_SCALE=T_SCALE+1
-            ENDDO
-
-            N_theta_chunk=MIN(N_theta_chunk,&
-                M/S2A_OP%Src%Nr/T_SCALE)
+            CALL SET_N_theta_recv_chunk(S2A_OP)
+        ELSE
+            S2A_OP%N_theta_recv_max=S2A_OP%Recv%Ntheta
+            S2A_OP%N_theta_recv_chunk=S2A_OP%Recv%Ntheta
         ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_N_theta_recv_chunk(S2A_OP)
+        TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
+        INTEGER :: N_theta_chunk
+        REAL(DP) :: S
+
+        S=MEM_REQ_S2A_TENSOR(S2A_OP)/MEM_REQ_A2A_TENSOR(S2A_OP)
+        S=MAX(R_ONE, S)
+        N_theta_chunk=INT(S2A_OP%Recv%Ntheta/S)
+        N_theta_chunk=MAX(N_theta_chunk, 1)
         S2A_OP%N_theta_recv_max=N_theta_chunk
         S2A_OP%N_theta_recv_chunk=N_theta_chunk
 
     ENDSUBROUTINE
+
+    FUNCTION MEM_REQ_S2A_TENSOR(S2A_OP) RESULT(RES)
+        TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
+        REAL(DP) :: RES
+        RES=9.0_DP*S2A_OP%Src%Nr*S2A_OP%Src%Nphi*S2A_OP%Src%Ntheta &
+            *S2A_OP%Recv%Nr*S2A_OP%Recv%Ntheta
+        IF (S2A_OP%Src%GLOBE) RES=RES/R_TWO
+    ENDFUNCTION
+
+    FUNCTION MEM_REQ_A2A_TENSOR(S2A_OP) RESULT(RES)
+        TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
+        REAL(DP) :: RES
+        RES=4.5_DP*S2A_OP%Recv%Nphi &
+            *S2A_OP%Recv%Nr**2*S2A_OP%Recv%Ntheta**2
+        IF (S2A_OP%Recv%GLOBE) RES=RES/R_TWO
+    ENDFUNCTION
 
     SUBROUTINE CALCULATE_SCALARS_S2A(run_data, I_source, S2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
