@@ -1692,8 +1692,9 @@ CONTAINS
         N2=SIZE(A,3)
         N1=PRODUCT(NN(1:2))
 
+        NN=SHAPE(A_out)
         K2=SIZE(A_out,3)
-        K1=SIZE(A_out)/K2
+        K1=PRODUCT(NN(1:2))
         CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
 
     ENDSUBROUTINE
@@ -1708,8 +1709,9 @@ CONTAINS
         N2=SIZE(A, 4)
         N1=PRODUCT(NN(1:3))
 
-        K2=SIZE(A_out, 4)
-        K1=SIZE(A_out)/K2
+        NN=SHAPE(A_out)
+        K2=SIZE(A_out,4)
+        K1=PRODUCT(NN(1:3))
         CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
 
     ENDSUBROUTINE
