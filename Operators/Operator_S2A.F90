@@ -64,7 +64,7 @@ CONTAINS
         TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
         LOGICAL, INTENT(IN) :: store_op
         TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
-        INTEGER :: N_src, N_recv,   N_theta_chunk, M, T_SCALE
+        INTEGER :: N_src, N_recv
 
         CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%Source_Domain,&
             run_data%Anomaly, &
@@ -106,7 +106,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE SET_N_theta_recv_chunk(S2A_OP)
-        TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
+        TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
         INTEGER :: N_theta_chunk
         REAL(DP) :: S
 
@@ -116,11 +116,10 @@ CONTAINS
         N_theta_chunk=MAX(N_theta_chunk, 1)
         S2A_OP%N_theta_recv_max=N_theta_chunk
         S2A_OP%N_theta_recv_chunk=N_theta_chunk
-
     ENDSUBROUTINE
 
     FUNCTION MEM_REQ_S2A_TENSOR(S2A_OP) RESULT(RES)
-        TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
+        TYPE (OPERATOR_D2D), INTENT(IN) :: S2A_OP
         REAL(DP) :: RES
         RES=9.0_DP*S2A_OP%Src%Nr*S2A_OP%Src%Nphi*S2A_OP%Src%Ntheta &
             *S2A_OP%Recv%Nr*S2A_OP%Recv%Ntheta
@@ -128,7 +127,7 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION MEM_REQ_A2A_TENSOR(S2A_OP) RESULT(RES)
-        TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
+        TYPE (OPERATOR_D2D), INTENT(IN) :: S2A_OP
         REAL(DP) :: RES
         RES=4.5_DP*S2A_OP%Recv%Nphi &
             *S2A_OP%Recv%Nr**2*S2A_OP%Recv%Ntheta**2
