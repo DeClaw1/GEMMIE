@@ -348,9 +348,10 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(INOUT) :: F_out(1:, 1:,&
             1:, 1:, 0:, NIE_domain%Nphi_loc(1):)
-        INTEGER :: K
+        INTEGER :: K, FS(6)
         IF (NIE_domain%Nphi_loc_dom(2)-NIE_domain%Nphi_loc_dom(1)==0) RETURN
-        K=SIZE(F_out)/SIZE(F_out,6)/SIZE(F_out,5)
+        FS=SHAPE(F_out)
+        K=PRODUCT(FS(1:4))
         IF (mpi%comm_size==1) THEN
             CALL INTERP_ALONG_PHI_SERIAL(NIE_domain,K, F_out)
             RETURN
