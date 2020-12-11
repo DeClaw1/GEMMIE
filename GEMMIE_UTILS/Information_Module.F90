@@ -124,17 +124,17 @@ MODULE INFORMATION_MODULE
         SUBROUTINE PRINT_NESTED_DATA(NIE_DATA)
             TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_DATA
 
-            CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus)
+            CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus_dom)
             CALL PRINTF_LOG("R bnd+: ",NIE_DATA%R_plus_bnd)
-            CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc)
+            CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc_dom)
 
-            CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus)
+            CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus_dom)
             CALL PRINTF_LOG("Theta bnd+: ",NIE_DATA%Theta_plus_bnd)
-            CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc)
+            CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc_dom)
 
-            CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus)
+            CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus_dom)
             CALL PRINTF_LOG("Phi bnd+: ",NIE_DATA%Phi_plus_bnd)
-            CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc)
+            CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc_dom)
 
         ENDSUBROUTINE
 

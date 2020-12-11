@@ -115,7 +115,7 @@ CONTAINS
         
         run_data%work_bkg=run_data%bkg
         IF (run_data%solver%COMPUTE_EM_FIELD) &
-            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius)
+            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
 
         IF (ALLOCATED(run_data%recvs%phis)) THEN
             run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
@@ -124,10 +124,8 @@ CONTAINS
 
         IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
 
-            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",run_data%bkg%MainSphereRadius)
-
-            run_data%Anomaly%Nphi_loc=GET_SUB_ARRAY_INDEXES(run_data%Anomaly%Nphi,&
-                mpi%me, mpi%comm_size)
+            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
+                run_data%bkg%MainSphereRadius, mpi)
 
             CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
             CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
@@ -144,7 +142,7 @@ CONTAINS
                     CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
                 ENDIF
             ENDIF
-            CALL GET_NESTED_DATA(run_data)
+            CALL GET_NESTED_DATA(run_data, mpi)
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
         ENDIF
@@ -176,7 +174,7 @@ CONTAINS
         run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
         
         IF (run_data%solver%COMPUTE_EM_FIELD) &
-            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius)
+            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
 
         IF (ALLOCATED(run_data%recvs%phis)) THEN
             run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
@@ -185,10 +183,8 @@ CONTAINS
 
         IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
 
-            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",run_data%bkg%MainSphereRadius)
-
-            run_data%Anomaly%Nphi_loc=GET_SUB_ARRAY_INDEXES(run_data%Anomaly%Nphi,&
-                mpi%me, mpi%comm_size)
+            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
+                run_data%bkg%MainSphereRadius, mpi)
 
             CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
             CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
@@ -201,7 +197,7 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 2
             ENDIF
-            CALL GET_NESTED_DATA(run_data)
+            CALL GET_NESTED_DATA(run_data, mpi)
 
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
@@ -217,7 +213,7 @@ CONTAINS
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
         
-            CALL  SET_OP_BY_FREQS(run_data)       
+        CALL  SET_OP_BY_FREQS(run_data)       
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
 
@@ -339,10 +335,11 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE GET_NESTED_DATA(run_data)
+    SUBROUTINE GET_NESTED_DATA(run_data, mpi)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (fson_value), POINTER :: nested, tmp
-        INTEGER :: Nn, I 
+        INTEGER :: Nn, I, Nphi
         INTEGER, ALLOCATABLE :: MM(:)
         REAL(DP), ALLOCATABLE :: BB(:)
         REAL(DP) :: RR(2), dR
@@ -375,17 +372,17 @@ CONTAINS
                         NIE_DATA%Nr_rim(1)=MM(2)
                         NIE_DATA%Nr_rim(2)=MM(1)
 
-                        NIE_DATA%Nr_loc_plus=GET_CELL_INDEX(NIE_DATA%R_plus_bnd, Anomaly%r)
+                        NIE_DATA%Nr_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%R_plus_bnd, Anomaly%r)
 
-                        NIE_DATA%Nr_loc(1)= NIE_DATA%Nr_loc_plus(1)&
+                        NIE_DATA%Nr_loc_dom(1)= NIE_DATA%Nr_loc_plus_dom(1)&
                             +NIE_DATA%Nr_rim(1)
 
-                        NIE_DATA%Nr_loc(2)= NIE_DATA%Nr_loc_plus(2)&
+                        NIE_DATA%Nr_loc_dom(2)= NIE_DATA%Nr_loc_plus_dom(2)&
                             -NIE_DATA%Nr_rim(2)
 
 
-                        CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus)
-                        CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc)
+                        CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus_dom)
+                        CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc_dom)
 
                         !-------------------  Theta ------------------------------------!
 
@@ -399,17 +396,18 @@ CONTAINS
 
                         NIE_DATA%Ntheta_rim=MM
 
-                        NIE_DATA%Ntheta_loc_plus=GET_CELL_INDEX(NIE_DATA%Theta_plus_bnd, Anomaly%thetas)
+                        NIE_DATA%Ntheta_loc_plus_dom=&
+                            GET_CELL_INDEX(NIE_DATA%Theta_plus_bnd, Anomaly%thetas)
 
-                        NIE_DATA%Ntheta_loc(1)= NIE_DATA%Ntheta_loc_plus(1)&
+                        NIE_DATA%Ntheta_loc_dom(1)= NIE_DATA%Ntheta_loc_plus_dom(1)&
                             +NIE_DATA%Ntheta_rim(1)
 
-                        NIE_DATA%Ntheta_loc(2)= NIE_DATA%Ntheta_loc_plus(2)&
+                        NIE_DATA%Ntheta_loc_dom(2)= NIE_DATA%Ntheta_loc_plus_dom(2)&
                             -NIE_DATA%Ntheta_rim(2)
 
 
-                        CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus)
-                        CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc)
+                        CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus_dom)
+                        CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc_dom)
 
                         !-------------------  Phi ------------------------------------!
 
@@ -422,21 +420,24 @@ CONTAINS
                             "Phi rim", MM, 0)
 
                         NIE_DATA%Nphi_rim=MM
-                        NIE_DATA%Nphi_loc_plus=GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, Anomaly%phis)
+                        NIE_DATA%Nphi_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, Anomaly%phis)
 
-                        NIE_DATA%Nphi_loc(1)= NIE_DATA%Nphi_loc_plus(1)&
+                        NIE_DATA%Nphi_loc_dom(1)= NIE_DATA%Nphi_loc_plus_dom(1)&
                             +NIE_DATA%Nphi_rim(1)
 
-                        NIE_DATA%Nphi_loc(2)= NIE_DATA%Nphi_loc_plus(2)&
+                        NIE_DATA%Nphi_loc_dom(2)= NIE_DATA%Nphi_loc_plus_dom(2)&
                             -NIE_DATA%Nphi_rim(2)
 
-
-                        CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus)
-                        CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc)
+                        CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus_dom)
+                        CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc_dom)
 
                         CALL FSON_GET(tmp, "Nested problem", &
                             run_data%NIE_DATA(I)%NIE_input_file)
+                        
+                        Nphi=NIE_DATA%Nphi_loc_dom(2)-NIE_DATA%Nphi_loc_dom(1)+1
+                        NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
 
+                        CALL SET_IF_DEFINED(tmp, "P interp", NIE_DATA%P_INTERP)
                     ENDASSOCIATE
                 ENDDO
             ENDIF
@@ -493,10 +494,11 @@ CONTAINS
         BKG%Nl=N
     ENDFUNCTION
 
-    FUNCTION Load_Domain_Shape(input_data, domain_name, RE) RESULT(Domain)
+    FUNCTION Load_Domain_Shape(input_data, domain_name, RE, mpi) RESULT(Domain)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         CHARACTER (len=*), INTENT(IN) :: domain_name
         REAL(DP),  INTENT(IN) :: RE
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(DOMAIN_SHAPE_TYPE)::Domain
 
         TYPE(FSON_VALUE), POINTER :: ap
@@ -611,6 +613,8 @@ CONTAINS
         ENDDO
         Domain%Domain_Radius=Sphere_Radius
         DEALLOCATE(d)
+        Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
+                mpi%me, mpi%comm_size)
     ENDFUNCTION
 
     SUBROUTINE LOAD_SOURCES_PARAMS(input_data, input_dir, Sources, ierror)
@@ -740,10 +744,12 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    FUNCTION LOAD_RECIEVERS(input_data, RE) RESULT(recvs)
+    FUNCTION LOAD_RECIEVERS(input_data, RE, mpi) RESULT(recvs)
         TYPE (FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        TYPE (RECIEVERS_DATA) :: recvs
         REAL(DP), INTENT(IN) :: RE
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+
+        TYPE (RECIEVERS_DATA) :: recvs
 
         REAL(DP) :: Sphere_Radius, dR
         TYPE(FSON_VALUE), POINTER :: tmp
@@ -788,11 +794,11 @@ CONTAINS
                 IF (ASSOCIATED(pAnomaly)) NULLIFY(pAnomaly)
 
             ELSEIF (ASSOCIATED(pAnomaly)) THEN
-                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE)
+                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE, mpi)
             ENDIF
         ELSE
             IF (ASSOCIATED(pAnomaly)) THEN
-                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE)
+                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE, mpi)
             ENDIF
             IF (ASSOCIATED(tmp)) THEN
                 CALL LOGGER_WRN("Values from Recievers.Phis are ignored for 3D problem!")
@@ -1046,11 +1052,7 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER :: source_data
 
         CALL PARSE_JSON(Source%Currents_Data%fname, mpi, source_data)
-        Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE)
-
-        Source%Currents_Data%Source_Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(&
-            Source%Currents_Data%Source_Domain%Nphi,&
-            mpi%me, mpi%comm_size)
+        Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE, mpi)
 
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)

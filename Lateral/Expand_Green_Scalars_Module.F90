@@ -63,7 +63,7 @@ MODULE  EXPAND_GREEN_SCALARS_MODULE
     PUBLIC :: GET_P_WEIGHTS
     PUBLIC ::GET_LEG_COEFFS_FOR_ASYMPTOTICS
 
-    PUBLIC :: GET_TRANSFORMATION_COEFFS
+    PUBLIC :: GET_TRANSFORMATION_COEFFS, GET_PROJECTION_COEFFS
 #ifdef use_fix_coeffs
     PUBLIC :: FIX_FUNC_COEFFS_BY_DER_COEFFS
 #endif
@@ -193,6 +193,17 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
+    PURE FUNCTION GET_PROJECTION_COEFFS(s1, s2, q1, q2,  N_in, N_out) RESULT(C)
+        INTEGER,INTENT(IN)::N_in, N_out
+        REAL(DP),INTENT(IN)::s1, s2, q1, q2 
+        REAL(DP) :: C(0:N_in, 0:N_out) 
+        REAL(DP) :: D(0:N_in, 0:N_out, 0:2)
+        REAL(DP) :: z1, z2
+        z1=R_ONE-R_TWO*(s2-(q1+q2)/R_TWO)/(q2-q1) 
+        z2=R_ONE-R_TWO*(s1-(q1+q2)/R_TWO)/(q2-q1)
+        D=GET_TRANSFORMATION_COEFFS(z1, z2, N_in, N_out)
+        C=D(:,:,0)
+    ENDFUNCTION
 
     SUBROUTINE GET_MATRIX_FOR_LOCAL_POLYNOMIAL(II, K,  Y0, A)
         INTEGER, INTENT(IN) :: II(2), K

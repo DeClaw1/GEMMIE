@@ -5,6 +5,7 @@ MODULE  LEGENDRE_SPLINES_MODULE
 
     REAL(DP), PARAMETER :: R_ZERO=0.0_DP
     REAL(DP), PARAMETER :: C_ZERO=CMPLX(R_ZERO, R_ZERO, DP)
+#define compile_all
 #ifdef compile_all
     INTERFACE CREATE_APPROX_SPLINE
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CMPLX
@@ -45,6 +46,15 @@ CONTAINS
         COMPLEX(DP),INTENT(INOUT) :: A(0:, 1:) 
         INTEGER, OPTIONAL, INTENT (OUT) :: IERROR
         COMPLEX(DP) :: C(0:P_out, 1:SIZE(X)-1)
+        IF (SIZE(X)/=SIZE(A,2)+1) THEN
+            IF (PRESENT(IERROR) ) THEN
+                IERROR=-3
+                RETURN
+            ELSE
+                PRINT*, "NUMBER OF INTERVALS IS INCONSISTENT WITH SHAPE OF A:", SIZE(X)-1, SIZE(A, 1)
+                STOP 31
+            ENDIF
+        ENDIF
         IF (P_out >SIZE(A,1)) THEN
             IF (PRESENT(IERROR) ) THEN
                 IERROR=-2
@@ -832,6 +842,15 @@ CONTAINS
         REAL(DP),INTENT(INOUT) :: A(0:, 1:) 
         INTEGER, OPTIONAL, INTENT (OUT) :: IERROR
         REAL(DP) :: C(0:P_out, 1:SIZE(X)-1)
+        IF (SIZE(X)/=SIZE(A,2)+1) THEN
+            IF (PRESENT(IERROR) ) THEN
+                IERROR=-3
+                RETURN
+            ELSE
+                PRINT*, "NUMBER OF INTERVALS IS INCONSISTENT WITH SHAPE OF A:", SIZE(X)-1, SIZE(A, 1)
+                STOP 31
+            ENDIF
+        ENDIF
         IF (P_out >SIZE(A,1)) THEN
             IF (PRESENT(IERROR) ) THEN
                 IERROR=-2
