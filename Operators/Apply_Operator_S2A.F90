@@ -129,11 +129,11 @@ CONTAINS
 
         INTEGER :: G_cmp
         G_cmp=CMP_E(F_cmp_out, F_cmp_in)
-        CALL ZGEMV_S2A(S2A_OP%N_src, S2A_OP%N_recv ,PHI_ALPHAS_E(G_cmp), &
+        CALL ZGEMV_S2A(S2A_OP%N_src, S2A_OP%N_recv , C_ONE , &
             S2A_OP%G(:,  :, :, :,  Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
             E_out(:, F_cmp_out, 1, Iphi))
 
-        CALL ZGEMV_S2A(S2A_OP%N_src, S2A_OP%N_recv , C_ONE , &
+        CALL ZGEMV_S2A(S2A_OP%N_src, S2A_OP%N_recv ,PHI_ALPHAS_E(G_cmp), &
             S2A_OP%G(:, :,:,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
             E_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE

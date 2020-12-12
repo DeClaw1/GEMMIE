@@ -31,6 +31,11 @@ MODULE  LATERAL_INTEGRATION_MODULE
 
     ENDINTERFACE
 
+    INTERFACE GET_PHI_S_R
+        MODULE PROCEDURE GET_PHI_SR1
+        MODULE PROCEDURE GET_PHI_SR2
+    ENDINTERFACE
+
     INTEGER, PUBLIC, PARAMETER :: MAX_SIN_DTHETA_CACHE_SIZE=180*180
     INTEGER, PUBLIC, PARAMETER :: SIN_DTHETA_MAX_NODES_N=4
 
@@ -499,10 +504,7 @@ CONTAINS
         Q_delta_sin2_T=TRANSPOSE(Q_delta_sin2)
         Q_delta_sin_T=TRANSPOSE(Q_delta_sin)
 
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r(1)=R_ZERO
-        phi_r(2)=dphi
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
 
         S=C_ZERO
         S_PHI_THETA2=C_ZERO
@@ -609,11 +611,8 @@ CONTAINS
         
         Q_delta_sin2_T=TRANSPOSE(Q_delta_sin2)
 
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r(1)=R_ZERO
-        phi_r(2)=dphi
 
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
         TR_TMP=C_ZERO
         S_THETA_R=C_ZERO
         S_THETA_R2=C_ZERO
@@ -711,11 +710,8 @@ CONTAINS
 
 
 
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r(1)=R_ZERO
-        phi_r(2)=dphi
 
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
         S=C_ZERO
         S_PHI_THETA2=C_ZERO
         S_THETA_R=C_ZERO
@@ -782,7 +778,6 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: S_G_PHI_R(NR**2)
 
         REAL(DP) :: TrigMult(WN_theta%Ng_s, WN_theta%Ng_s, 2)
-        REAL(DP) :: phi_s(2), phi_r(2)
         INTEGER  :: I1, I2
         COMPLEX(DP) :: TMP_SYMM(GR_TABLE%TF(1)%Nrr, 3)
         COMPLEX(DP) :: S_G_THETA_PHI2( (NR*(NR+1))/2 )
@@ -794,10 +789,6 @@ CONTAINS
         CALL GET_DTHETA_SINES_AT_NODES(WN_THETA,  H_SIN_DTHETA,&
             & Ntheta_s, Ntheta_r, Q_delta_sin, Q_delta_sin2)
 
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r(1)=R_ZERO
-        phi_r(2)=dphi
 
         TMP_SYMM=C_ZERO
 
@@ -998,11 +989,8 @@ ENDSUBROUTINE
 
         POLE_NS=-1
 
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r(1)=R_ZERO
-        phi_r(2)=dphi
 
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
 
         S_PHI_PHI=C_ZERO
         S_THETA_THETA=C_ZERO
@@ -1081,11 +1069,8 @@ ENDSUBROUTINE
 
         POLE_NS=-1
 
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r(1)=R_ZERO
-        phi_r(2)=dphi
 
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
 
         S_THETA_R=C_ZERO
 
@@ -1149,10 +1134,7 @@ ENDSUBROUTINE
         !PRINT *, "???", theta_s(1), theta_s(2), Nphi
         !RETURN
         CALL ZERIFY_ARRAY_COMPLEX(SIZE(RES),RES)
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r=dphi/R_TWO
-
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
         dtheta=theta_s(2)-theta_s(1)
 
         q=SQRT((Nphi**2*dphi**2+(theta_r-SUM(theta_s)/R_TWO)**2)/dphi/dtheta)
@@ -1208,10 +1190,7 @@ ENDSUBROUTINE
 
 
         RES=C_ZERO
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r=dphi/R_TWO
-
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
         dtheta=theta_s(2)-theta_s(1)
 
         q=SQRT((Nphi**2*dphi**2+(theta_r-SUM(theta_s)/R_TWO)**2)/dphi/dtheta)
@@ -1267,9 +1246,7 @@ ENDSUBROUTINE
 
 
         RES=C_ZERO
-        phi_s(1)=Nphi*dphi
-        phi_s(2)=(Nphi+1)*dphi
-        phi_r=dphi/R_TWO
+        CALL GET_PHI_S_R(Nphi, dphi, phi_s, phi_r)
 
         dtheta=theta_s(2)-theta_s(1)
 
@@ -1334,5 +1311,27 @@ ENDSUBROUTINE
         RES(A2A_PR_T)=5*N1+3*N2
     ENDFUNCTION
 
+    SUBROUTINE GET_PHI_SR1(Nphi, dphi, phi_s, phi_r)
+        INTEGER, INTENT(IN) :: Nphi
+        REAL(DP), INTENT(IN) :: dphi
+        REAL(DP), INTENT(OUT) :: phi_s(2)
+        REAL(DP), INTENT(OUT) :: phi_r
 
+        phi_s(1)=R_ZERO
+        phi_s(2)=dphi
+        phi_r=(Nphi+R_HALF)*dphi
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_PHI_SR2(Nphi, dphi, phi_s, phi_r)
+        INTEGER, INTENT(IN) :: Nphi
+        REAL(DP), INTENT(IN) :: dphi
+        REAL(DP), INTENT(OUT) :: phi_s(2)
+        REAL(DP), INTENT(OUT) :: phi_r(2)
+
+        phi_s(1)=R_ZERO
+        phi_s(2)=dphi
+        phi_r(1)=Nphi*dphi
+        phi_r(2)=(Nphi+1)*dphi
+
+    ENDSUBROUTINE
 END MODULE  

@@ -180,69 +180,6 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    FUNCTION PREPARE_PHI_WEIGHTS_NODES(dphi, Nphi, Ng_s, Ng_r) RESULT(RES)
-        REAL(DP),INTENT(IN)::dphi
-        INTEGER,INTENT(IN)::Nphi, Ng_s, Ng_r
-        TYPE (NODES_WEIGHTS_PHI_TYPE)::RES
-        REAL(DP)::Phi_s(Ng_s), Phi_r(Ng_r),d1,d2
-        REAL(DP) :: Phi_rs1(Ng_s, Ng_r), Phi_rs2(Ng_s, Ng_r)
-
-        INTEGER::I,Is,Ir
-        RES%Nphi=Nphi
-        RES%Ng_r=Ng_r
-        RES%Ng_s=Ng_s
-        ALLOCATE(RES%Phi(Ng_s,1:Nphi))
-        ALLOCATE(RES%Phi_r(Ng_r))
-        ALLOCATE(RES%Q_delta_sin2(Ng_s,Ng_r, 1:Nphi))
-        ALLOCATE(RES%Q_delta_sin(Ng_s,Ng_r, 1:Nphi))
-        ALLOCATE(RES%Q_delta_cos(Ng_s,Ng_r, 1:Nphi))
-        ALLOCATE(RES%G_delta_sin2(2,Ng_r,1:Nphi))
-        ALLOCATE(RES%G_delta_sin(2,Ng_r, 1:Nphi))
-        ALLOCATE(RES%Ws(Ng_s),RES%Wr(Ng_r))
-
-        ALLOCATE(RES%SinGrid(2,Ng_r,1:Nphi))
-        ALLOCATE(RES%CosGrid(2,Ng_r, 1:Nphi))
-
-        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Phi_s,RES%Ws)
-        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi,Phi_r,RES%Wr)
-        IF (Ng_s == Ng_r) THEN
-            ALLOCATE(RES%Wsr(Ng_s, Ng_r))
-            CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,dphi, R_ZERO, dphi,&
-                & Phi_rs1, Phi_rs2,RES%Wsr)
-        ENDIF
-        RES%Phi_r=Phi_r
-        DO I=1, Nphi
-            DO Ir=1, Ng_r
-                DO Is=1, Ng_s
-                    RES%Phi(Is,I)=Phi_s(Is)+(I-1)*dphi
-                    d1=Phi_r(Ir)-(Phi_s(Is)+(I-1)*dphi)
-                    d2=SIN((d1/R_TWO))**2
-
-                    RES%Q_delta_sin(Is,Ir,I)=SIN(d1)
-                    RES%Q_delta_cos(Is,Ir,I)=COS(d1)
-                    RES%Q_delta_sin2(Is,Ir,I)=d2
-                ENDDO
-                d1=Phi_r(Ir)+(I-1)*dphi
-                d2=SIN((d1/R_TWO))**2
-
-                RES%SinGrid(1,Ir,I)=SIN(Phi_r(Ir)-(I-1)*dphi)
-                RES%CosGrid(1,Ir,I)=COS(Phi_r(Ir)-(I-1)*dphi)
-
-
-                RES%G_delta_sin(1,Ir,I)=SIN(d1)
-                RES%G_delta_sin2(1,Ir,I)=d2
-
-                d1=Phi_r(Ir)+(I-1)*dphi-dphi
-                d2=SIN((d1/R_TWO))**2
-
-                RES%SinGrid(2,Ir,I)=SIN(Phi_r(Ir)-(I)*dphi)
-                RES%CosGrid(2,Ir,I)=COS(Phi_r(Ir)-(I)*dphi)
-
-                RES%G_delta_sin(2,Ir,I)=SIN(d1)
-                RES%G_delta_sin2(2,Ir,I)=d2
-            ENDDO
-        ENDDO
-    ENDFUNCTION
     
     FUNCTION ALLOCATE_INTEGRATION_NODES_GRID(Nphi, thetas, Ng_phi, Ng_theta, MATCH) RESULT(RES)
         INTEGER,INTENT(IN)::Nphi
@@ -302,16 +239,16 @@ CONTAINS
         WN%Phi_r=Phi_r
         DO I=1, Nphi
             DO Ir=1, Ng
+                WN%Phi(Ir,I)=Phi_r(Ir)+(I-1)*dphi
                 DO Is=1, Ng
-                    WN%Phi(Is,I)=Phi_s(Is)+(I-1)*dphi
-                    d1=Phi_r(Ir)-(Phi_s(Is)+(I-1)*dphi)
+                    d1=WN%Phi(Ir,I)-Phi_s(Is)
                     d2=SIN((d1/R_TWO))**2
 
                     WN%Q_delta_sin(Is,Ir,I)=SIN(d1)
                     WN%Q_delta_cos(Is,Ir,I)=COS(d1)
                     WN%Q_delta_sin2(Is,Ir,I)=d2
                 ENDDO
-                d1=Phi_r(Ir)+(I-1)*dphi
+                d1=Phi_r(Ir)+(I-1)*dphi 
                 d2=SIN((d1/R_TWO))**2
 
                 WN%SinGrid(1,Ir,I)=SIN(Phi_r(Ir)-(I-1)*dphi)
@@ -333,106 +270,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    FUNCTION PREPARE_THETA_WEIGHTS_NODES(thetas, Ng_s, Ng_r) RESULT(RES)
-        REAL(DP),INTENT(IN)::thetas(0:)
-        INTEGER,INTENT(IN):: Ng_s, Ng_r
-        TYPE (NODES_WEIGHTS_THETA_TYPE)::RES
-        REAL(DP)::Theta_s(Ng_s,0:SIZE(thetas)-1),Theta_r(Ng_r,0:SIZE(thetas)-1),d1,d2
-        REAL(DP)::M_Theta_s(Ng_s, Ng_s), M_Theta_r(Ng_s, Ng_s)
-        INTEGER::I1,I2,Is,Ir
-        INTEGER :: Ntheta
-
-        Ntheta=SIZE(thetas)-1
-        RES%Ntheta=Ntheta
-        RES%Ng_r=Ng_r
-        RES%Ng_s=Ng_s
-
-        ALLOCATE(RES%Wr(Ng_r,Ntheta))
-        ALLOCATE(RES%Thetas_r(Ng_r,  Ntheta)) !Ng_s, Ntheta
-        ALLOCATE(RES%Q_Sin_Theta_r(Ng_r,  Ntheta)) !Ng_s, Ntheta
-        ALLOCATE(RES%Q_Cos_Theta_r(Ng_r,  Ntheta)) !Ng_s, Ntheta
-
-        DO I1=1, Ntheta
-            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I1-1),thetas(I1),Theta_r(:,I1),RES%Wr(:,I1))
-            RES%Thetas_r(:,I1)=Theta_r(:,I1)
-            RES%Q_Sin_Theta_r(:,I1)=SIN(Theta_r(:,I1))
-            RES%Q_Cos_Theta_r(:,I1)=COS(Theta_r(:,I1))
-        ENDDO
-
-
-        ALLOCATE(RES%Thetas_s(Ng_s, Ntheta)) !Ng_s,0:Ntheta-1
-        ALLOCATE(RES%Q_Sin_Theta_s(Ng_s,  Ntheta)) !Ng_s,0:Ntheta-1
-        ALLOCATE(RES%Q_Cos_Theta_s(Ng_s,  Ntheta)) !Ng_s,0:Ntheta-1
-        ALLOCATE(RES%G_Sin_Theta_s(0:Ntheta)) !0:Ntheta-1
-        ALLOCATE(RES%G_Cos_Theta_s(0:Ntheta)) !0:Ntheta-1
-        ALLOCATE(RES%Ws(Ng_s, Ntheta))
-
-        DO I2=1, Ntheta
-            CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2-1),thetas(I2),Theta_s(:,I2),RES%Ws(:,I2))
-            RES%Thetas_s(:,I2)=Theta_s(:,I2)
-            RES%Q_Sin_Theta_s(:,I2)=SIN(Theta_s(:,I2))
-            RES%Q_Cos_Theta_s(:,I2)=COS(Theta_s(:,I2))
-
-            RES%G_Sin_Theta_s(I2)=SIN(thetas(I2))
-            RES%G_Cos_Theta_s(I2)=COS(thetas(I2))
-        ENDDO
-        RES%G_Sin_Theta_s(0)=SIN(thetas(0))
-        RES%G_Cos_Theta_s(0)=COS(thetas(0))
-
-#ifdef qqq
-        ALLOCATE(RES%G_delta_sin2(2,Ng_r, Ntheta, Ntheta))
-        ALLOCATE(RES%G_delta_sin(2,Ng_r,  Ntheta, Ntheta))
-
-        DO I1=1, Ntheta; DO I2=1,Ntheta
-            DO Ir=1,Ng_r
-                d1=Theta_r(Ir,I1)-thetas(I2-1)
-                d2=SIN((d1/R_TWO))**2
-                d1=SIN(d1)
-
-                RES%G_delta_sin(1,Ir,I2,I1)=d1
-                RES%G_delta_sin2(1,Ir,I2,I1)=d2
-
-                d1=Theta_r(Ir,I1)-thetas(I2)
-                d2=SIN((d1/R_TWO))**2
-                d1=SIN(d1)
-
-                RES%G_delta_sin(2,Ir,I2,I1)=d1
-                RES%G_delta_sin2(2,Ir,I2,I1)=d2
-            ENDDO
-        ENDDO;ENDDO
-#endif
-        !#ifdef tmp
-        IF (Ng_s>1) THEN
-
-            ALLOCATE(RES%M_Sin_Theta_s(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
-            ALLOCATE(RES%M_Cos_Theta_s(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
-            ALLOCATE(RES%M_Sin_Theta_r(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
-            ALLOCATE(RES%M_Cos_Theta_r(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
-            ALLOCATE(RES%M_delta_sin(  Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
-            ALLOCATE(RES%M_delta_sin2( Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
-            ALLOCATE(RES%W_match(Ng_s, Ng_s, Ntheta)) !Ng_s, Ng_s, 0:Ntheta-1
-
-            DO I2=1,Ntheta
-                CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2-1),thetas(I2),Theta_s(:,I2),RES%Ws(:,I2))
-                CALL GET_GAUSS_WEIGHTS_NODES(thetas(I2-1), thetas(I2),&
-                    M_Theta_s, M_Theta_r,RES%W_match(:,:,I2))
-                RES%M_Sin_Theta_s(:, :, I2)=SIN(M_Theta_s)
-                RES%M_Cos_Theta_s(:, :, I2)=COS(M_Theta_s)
-                RES%M_Sin_Theta_r(:, :, I2)=SIN(M_Theta_r)
-                RES%M_Cos_Theta_r(:, :, I2)=COS(M_Theta_r)
-                DO Ir=1,Ng_s
-                    DO Is=1,Ng_s
-                        d1=M_Theta_r(Is,Ir)-M_Theta_s(Is,Ir)
-                        d2=SIN((d1/R_TWO))**2
-                        d1=SIN(d1)
-                        RES%M_delta_sin(Is,Ir,I2)=d1
-                        RES%M_delta_sin2(Is,Ir,I2)=d2
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDIF
-        !#endif
-    ENDFUNCTION
 
     FUNCTION ALLOCATE_THETA_WEIGHTS_NODES(thetas, Ng, MATCH) RESULT(RES)
         REAL(DP),INTENT(IN)::thetas(0:)

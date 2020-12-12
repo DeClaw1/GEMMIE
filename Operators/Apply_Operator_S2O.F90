@@ -248,11 +248,11 @@ CONTAINS
 
         INTEGER :: G_cmp
         G_cmp=CMP_E(F_cmp_out, F_cmp_in)
-        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,PHI_ALPHAS_E(G_cmp), &
+        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs , C_ONE , &
             S2O_OP%G_E(:,  :, :,  Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
             E_out(:, F_cmp_out, 1, Iphi))
 
-        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs , C_ONE , &
+        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,PHI_ALPHAS_E(G_cmp), &
             S2O_OP%G_E(:, :,  :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
             E_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE
@@ -270,11 +270,13 @@ CONTAINS
         INTEGER :: G_cmp
         G_cmp=CMP_H(F_cmp_out, F_cmp_in)
 
-        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,PHI_ALPHAS_H(G_cmp), &
+        !CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,PHI_ALPHAS_H(G_cmp), &
+        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,C_ONE , &
             S2O_OP%G_H(:, :, :, Iphi, G_cmp), current_in(:, F_cmp_in, 1, Iphi), &
             H_out(:, F_cmp_out, 1, Iphi))
 
-        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,C_ONE , &
+        !CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,C_ONE , &
+        CALL ZGEMV_S2O(S2O_OP%Ns, S2O_OP%Ntheta_obs ,PHI_ALPHAS_H(G_cmp), &
             S2O_OP%G_H(:, :, :, Iphi, G_cmp), current_in(:, F_cmp_in, 2, Iphi), &
             H_out(:, F_cmp_out, 2, Iphi))
     ENDSUBROUTINE
