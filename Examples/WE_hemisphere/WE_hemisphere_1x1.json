@@ -3,28 +3,28 @@
 	"Solve Equation":true, 
 	"Save Solution":true, 
 
-	"Recalculate Fields":true, 
+	"Calculate EM Fields":true, 
 
-	"Output directory": "RES_HOST8", 
+	"Output directory": "opt_bkg", 
 	"Input  directory": "", 
 
 	"Computational Parameters":
 	{
-		"N" : 100000,
-		"N_RC" : 100000,
-		"Use optimal conductivity" : false,
+		"N" : 200000,
+		"N_RC" : 200000,
+		"Use optimal conductivity" : true,
 		"Use only lateral components": false,
 
 
-		"Ngauss_IE_phi"   : 8,
-		"Ngauss_IE_theta" : 8,
+		"Ngauss_IE_phi"   : 16,
+		"Ngauss_IE_theta" : 16,
 
-		"Ngauss_RC_phi"   : 32,
-		"Ngauss_RC_theta" : 32,
+		"Ngauss_RC_phi"   : 128,
+		"Ngauss_RC_theta" : 128,
 
-		"Step pow": 32,
-		"Q accuracy": 1e-3
-
+		"Step pow": 16,
+		"Q accuracy": 1e-5,
+		"High lattitudes1":30
 	},
 
 	"Model Radius":6371200,
@@ -33,11 +33,8 @@
 		"Globe": true,   
 		"Nphi"      : 360,
 		"Ntheta"    : 180,
-		"Nr"        : 1,
-		"dphi"      : 1,
-		"Thetas"    : [1],
 		"rdepths": [0,   1000],
-		"Conductivity": "WE_hemosphere_1x1.bin" 
+		"Conductivity": "WE_hemisphere_1x1.bin" 
 	}
 	,
 	"Recievers":{

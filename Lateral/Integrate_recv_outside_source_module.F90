@@ -75,7 +75,7 @@ MODULE  INTEGRATE_RECV_OUTSIDE_SOURCE_MODULE
 CONTAINS
 
 #define use_corr_for_E_RT
-!#define use_corr_for_H_RP
+#define use_corr_for_H_RP
 
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E, G_H) 
@@ -950,9 +950,9 @@ CONTAINS
 
                 !-------------------------------- G^H_RP
 
-#ifdef use_corr_for_H_R
+#ifdef use_corr_for_H_RP
                 DO Ip2=1,2
-                       F0(Ip2)=F(Ip2, I, RC_H_RL)*Q_Sin_Theta_s(Ip2)
+                       F0(Ip2)=-F(Ip2, I, RC_H_RL)*Q_Sin_Theta_s(Ip2)
                 ENDDO
 
                 G_H(I ,S2O_H_RP)=F0(2)-F0(1)
