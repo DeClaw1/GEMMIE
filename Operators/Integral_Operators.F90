@@ -138,6 +138,11 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         MODULE PROCEDURE DEALLOCATE_FFT_BUFFERS_D2D
     ENDINTERFACE
 
+    INTERFACE MEM_REQ_A2A_TENSOR
+        MODULE PROCEDURE MEM_REQ_A2A_TENSOR_A
+        MODULE PROCEDURE MEM_REQ_A2A_TENSOR_A2A
+        MODULE PROCEDURE MEM_REQ_A2A_TENSOR_S2A
+    ENDINTERFACE
 
     INTEGER, PUBLIC, PARAMETER :: VOLUME_RECVS=1
     INTEGER, PUBLIC, PARAMETER :: THETAS_BY_RECVS=2
@@ -164,6 +169,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     PUBLIC :: ZERIFY_SCALAR
     PUBLIC :: CALC_MEM_FOR_SERIES, CALC_MEM_FOR_SCALARS
 
+    PUBLIC :: MEM_REQ_S2O_TENSOR, MEM_REQ_S2A_TENSOR, MEM_REQ_A2A_TENSOR
 CONTAINS
 
     SUBROUTINE PREPARE_INTEGRAL_OPERATOR(run_data, domain, RECVS_TYPE, mpi, IE_OP)
@@ -502,5 +508,62 @@ CONTAINS
         REAL(DP), INTENT(IN) :: A(0:)
         REAL(DP)             :: RES(1:SIZE(A)-1)
         RES=(A(0:SIZE(A)-2)+A(1:SIZE(A)-1))/R_TWO
+    ENDFUNCTION
+
+    FUNCTION MEM_REQ_S2O_TENSOR(S2O_OP) RESULT(RES)
+        TYPE (OPERATOR_D2O), INTENT(IN) :: S2O_OP
+        REAL(DP) :: RES
+        INTEGER :: Nr_src, Ntheta, Nphi
+        Nr_src=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
+        Ntheta=S2O_OP%IE_OP%Domain%Ntheta
+        Nphi=S2O_OP%IE_OP%Domain%Nphi
+        IF (S2O_OP%IE_OP%Domain%GLOBE) THEN
+            RES=17.0_DP*Nr_src*Ntheta*(Nphi+1) &
+                *SIZE(S2O_OP%theta_obs)/R_TWO
+        ELSE
+            RES=17.0_DP*Nr_src*Ntheta*(Nphi) &
+                *SIZE(S2O_OP%theta_obs)
+        ENDIF
+        RES=RES*R_TWO*R_SIZE_GB;
+    ENDFUNCTION
+
+    FUNCTION MEM_REQ_S2A_TENSOR(S2A_OP) RESULT(RES)
+        TYPE (OPERATOR_D2D), INTENT(IN) :: S2A_OP
+        REAL(DP) :: RES
+        IF (S2A_OP%Src%GLOBE) THEN
+            RES=9.0_DP*S2A_OP%Src%Nr*(S2A_OP%Src%Nphi+1)*S2A_OP%Src%Ntheta &
+                *S2A_OP%Recv%Nr*S2A_OP%Recv%Ntheta/R_TWO
+        ELSE
+            RES=9.0_DP*S2A_OP%Src%Nr*(S2A_OP%Src%Nphi)*S2A_OP%Src%Ntheta &
+                *S2A_OP%Recv%Nr*S2A_OP%Recv%Ntheta
+        ENDIF
+        RES=RES*R_TWO*R_SIZE_GB;
+    ENDFUNCTION
+
+    FUNCTION MEM_REQ_A2A_TENSOR_S2A(S2A_OP) RESULT(RES)
+        TYPE (OPERATOR_D2D), INTENT(IN) :: S2A_OP
+        REAL(DP) :: RES
+        RES=MEM_REQ_A2A_TENSOR_A(S2A_OP%Recv)
+    ENDFUNCTION
+
+    FUNCTION MEM_REQ_A2A_TENSOR_A2A(A2A_OP) RESULT(RES)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        REAL(DP) :: RES
+        RES=MEM_REQ_A2A_TENSOR_A(A2A_OP%IE_OP%Domain)
+    ENDFUNCTION
+
+    FUNCTION MEM_REQ_A2A_TENSOR_A(Anomaly) RESULT(RES)
+        TYPE(DOMAIN_SHAPE_TYPE) :: Anomaly
+        REAL(DP) :: RES
+
+        IF (Anomaly%GLOBE) THEN
+            RES=3.0_DP*(3.0_DP*Anomaly%Ntheta*Anomaly%Nr+R_ONE)&
+                *Anomaly%Ntheta*Anomaly%Nr*(Anomaly%Nphi+1)/4.0_DP;
+        ELSE
+            RES=3.0_DP*(3.0_DP*Anomaly%Ntheta*Anomaly%Nr+R_ONE)&
+                *Anomaly%Ntheta*Anomaly%Nr*Anomaly%Nphi/2.0_DP;
+        ENDIF
+
+        RES=RES*R_TWO*R_SIZE_GB;
     ENDFUNCTION
 ENDMODULE 

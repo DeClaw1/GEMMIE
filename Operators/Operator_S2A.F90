@@ -118,21 +118,7 @@ CONTAINS
         S2A_OP%N_theta_recv_chunk=N_theta_chunk
     ENDSUBROUTINE
 
-    FUNCTION MEM_REQ_S2A_TENSOR(S2A_OP) RESULT(RES)
-        TYPE (OPERATOR_D2D), INTENT(IN) :: S2A_OP
-        REAL(DP) :: RES
-        RES=9.0_DP*S2A_OP%Src%Nr*S2A_OP%Src%Nphi*S2A_OP%Src%Ntheta &
-            *S2A_OP%Recv%Nr*S2A_OP%Recv%Ntheta
-        IF (S2A_OP%Src%GLOBE) RES=RES/R_TWO
-    ENDFUNCTION
 
-    FUNCTION MEM_REQ_A2A_TENSOR(S2A_OP) RESULT(RES)
-        TYPE (OPERATOR_D2D), INTENT(IN) :: S2A_OP
-        REAL(DP) :: RES
-        RES=4.5_DP*S2A_OP%Recv%Nphi &
-            *S2A_OP%Recv%Nr**2*S2A_OP%Recv%Ntheta**2
-        IF (S2A_OP%Recv%GLOBE) RES=RES/R_TWO
-    ENDFUNCTION
 
     SUBROUTINE CALCULATE_SCALARS_S2A(run_data, I_source, S2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data

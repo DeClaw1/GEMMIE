@@ -133,7 +133,11 @@ CONTAINS
         S2O_OP%theta_obs=S2O_OP%IE_OP%GRID_LAT%thetas_obs 
         IF (store_op .OR. run_data%Sources(I_src)%dump_tensors) THEN
             N_theta_chunk=SIZE(S2O_OP%theta_obs)
-        ELSE 
+            S2O_OP%Ntheta_obs_max=N_theta_chunk
+            S2O_OP%Ntheta_obs=N_theta_chunk
+        ELSEIF ( run_data%solver%PROBLEM == PROBLEM_GLOBAL_3D) THEN 
+            CALL SET_N_theta_recv_chunk(run_data%Anomaly, S2O_OP)
+        ELSE
             T_SCALE=THETA_PART_SCALE
             DO WHILE (MODULO(S2O_OP%IE_OP%GRID_LAT%Ntheta, T_SCALE)/=0&
                     .AND. T_SCALE <= THETA_PART_SCALE_MAX)
@@ -141,9 +145,9 @@ CONTAINS
             ENDDO
             N_theta_chunk=S2O_OP%IE_OP%GRID_LAT%Ntheta/T_SCALE
             N_theta_chunk=MIN(SIZE(S2O_OP%theta_obs), N_theta_chunk)
+            S2O_OP%Ntheta_obs_max=N_theta_chunk
+            S2O_OP%Ntheta_obs=N_theta_chunk
         ENDIF
-        S2O_OP%Ntheta_obs_max=N_theta_chunk
-        S2O_OP%Ntheta_obs=N_theta_chunk
 
         S2O_OP%Ns=S2O_OP%IE_OP%GRID_LAT%Ntheta*S2O_OP%Nr_src
 
@@ -156,6 +160,21 @@ CONTAINS
 
         CALL  CHECK_MEM("S2O HAS BEEN PREPARED", S2O_OP%IE_OP%MPI)
     ENDSUBROUTINE
+
+    SUBROUTINE SET_N_theta_recv_chunk(Anomaly, S2O_OP)
+        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+        INTEGER :: N_theta_chunk
+        REAL(DP) :: S
+
+        S=MEM_REQ_S2O_TENSOR(S2O_OP)/MEM_REQ_A2A_TENSOR(Anomaly)
+        S=MAX(R_ONE, S)
+        N_theta_chunk=INT(SIZE(S2O_OP%theta_obs)/S)
+        N_theta_chunk=MAX(N_theta_chunk, 1)
+        S2O_OP%Ntheta_obs_max=N_theta_chunk
+        S2O_OP%Ntheta_obs=N_theta_chunk
+    ENDSUBROUTINE
+
 
 !#define dump_scalar
     SUBROUTINE CALCULATE_SCALARS_S2O(run_data, I_source, S2O_OP)
