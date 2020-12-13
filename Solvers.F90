@@ -137,7 +137,6 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE :: fields(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: NIE_Currents(:)
-        COMPLEX(DP), ALLOCATABLE :: E_RHS_c2f(:,:,:,:)
         INTEGER :: I_n, I_src, Ns
         LOGICAL :: success
         
@@ -151,8 +150,8 @@ CONTAINS
 
             CALL READ_RUN_DATA_FROM_JSON(&
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
-                run_data, mpi, .TRUE.)
-            
+                run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+           
             IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%Anomaly) ) THEN
                 CALL LOGGER_ERROR("Following domains are inconsistent:")
                 CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))

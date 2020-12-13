@@ -10,21 +10,20 @@
 
 	"Computational Parameters":
 	{
-		"N" : 200000,
-		"N_RC" : 200000,
+		"N" : 100000,
+		"N_RC" : 100000,
 		"Use optimal conductivity" : true,
 		"Use only lateral components": false,
 
 
-		"Ngauss_IE_phi"   : 16,
-		"Ngauss_IE_theta" : 16,
+		"Ngauss_IE_phi"   : 8,
+		"Ngauss_IE_theta" : 8,
 
-		"Ngauss_RC_phi"   : 128,
-		"Ngauss_RC_theta" : 128,
+		"Ngauss_RC_phi"   : 32,
+		"Ngauss_RC_theta" : 32,
 
 		"Step pow": 16,
-		"Q accuracy": 1e-5,
-		"High lattitudes1":30
+		"Q accuracy": 1e-4
 	},
 
 	"Model Radius":6371200,

@@ -148,7 +148,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
             run_data%work_bkg=run_data_prev%work_bkg
             CALL READ_RUN_DATA_FROM_JSON(&
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
-                run_data, mpi, .TRUE.)
+                run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
             
             IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%Anomaly) ) THEN
                 CALL LOGGER_ERROR("Following domains are inconsistent:")

@@ -78,18 +78,20 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
 CONTAINS
 
-    SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP)
+    SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         LOGICAL, INTENT(IN) :: READ_FOR_NIE_STEP
+        CHARACTER(len=*),  INTENT(IN) :: main_dir
         LOGICAL :: success
 
         run_data%input_file=TRIM(fname)
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
+
         IF (READ_FOR_NIE_STEP) THEN
-            CALL LOAD_RUN_INPUT_FOR_NIE(run_data, mpi, success)
+            CALL LOAD_RUN_INPUT_FOR_NIE(run_data, mpi,  main_dir, success)
         ELSE
             CALL LOAD_RUN_INPUT(run_data, mpi, success)
         ENDIF
@@ -162,13 +164,14 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_RUN_INPUT_FOR_NIE(run_data, mpi, success)
+    SUBROUTINE LOAD_RUN_INPUT_FOR_NIE(run_data, mpi,  main_dir, success)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN) :: main_dir
         LOGICAL, INTENT(OUT) :: success
         INTEGER :: IERROR
         CHARACTER (len=2048) :: ERR_MSG
-        run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
+        run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success, main_dir)
         IF (.NOT. success) RETURN
 
         run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
@@ -220,10 +223,11 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    FUNCTION LOAD_SOLVER_CTL(input_data,implemented) RESULT(solver_ctl)
+    FUNCTION LOAD_SOLVER_CTL(input_data,implemented, main_dir) RESULT(solver_ctl)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (SOLVER_CTL_TYPE)::solver_ctl
         LOGICAL,INTENT(OUT),OPTIONAL::implemented
+        CHARACTER(len=*), INTENT(IN), OPTIONAL :: main_dir
         
         solver_ctl%SOLVE_EQUATION=.TRUE.
         solver_ctl%SAVE_SOLUTION=.TRUE.
@@ -247,22 +251,37 @@ CONTAINS
         CALL SET_IF_DEFINED(input_data, "Save Solution", &
                solver_ctl%SAVE_SOLUTION)
 
+        CALL SET_IF_DEFINED(input_data, "Calculate EM fields", &
+            solver_ctl%COMPUTE_EM_FIELD)
+        CALL SET_IF_DEFINED(input_data, "Save EM fields", &
+               solver_ctl%SAVE_EM_FIELDS)
+
         CALL SET_IF_DEFINED(input_data, "Input directory", &
             solver_ctl%INPUT_DIR, "")
 
         CALL SET_IF_DEFINED(input_data, "Output directory", &
             solver_ctl%OUTPUT_DIR, "")
 
-        IF (solver_ctl%SAVE_SOLUTION) THEN
-            IF (solver_ctl%OUTPUT_DIR /= "") &
+        IF (solver_ctl%SAVE_SOLUTION .OR. solver_ctl%SAVE_EM_FIELDS) THEN
+            IF (PRESENT(main_dir)) THEN
+
+                IF (solver_ctl%OUTPUT_DIR /= "") THEN
+                    IF (solver_ctl%OUTPUT_DIR(1:1) /= "/" ) THEN
+                        solver_ctl%OUTPUT_DIR=main_dir//"/"&
+                            //solver_ctl%OUTPUT_DIR
+                    ENDIF
+                ELSEIF (main_dir /= "") THEN
+                    solver_ctl%OUTPUT_DIR=main_dir
+                ENDIF
+
                 CALL MK_DIR(solver_ctl%OUTPUT_DIR)
+            ELSE
+                IF (solver_ctl%OUTPUT_DIR /= "") &
+                    CALL MK_DIR(solver_ctl%OUTPUT_DIR)
+            ENDIF
         ENDIF
 
-        CALL SET_IF_DEFINED(input_data, "Calculate EM fields", &
-            solver_ctl%COMPUTE_EM_FIELD)
 
-        CALL SET_IF_DEFINED(input_data, "Save EM fields", &
-               solver_ctl%SAVE_EM_FIELDS)
 
         CALL SET_IF_DEFINED(input_data, "Reuse tensors", &
                solver_ctl%ALLOW_REUSE_TENSORS)
