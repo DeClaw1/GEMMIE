@@ -961,11 +961,18 @@ CONTAINS
         INTEGER ::  chunk, loc_shift
 
         loc_lengths(mpi%me)=loc_len
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "allgather  before"
+#endif
 
         CALL MPI_ALLGATHER(MPI_IN_PLACE, MPI_ONE, INTEGER_MAIN_MPI, loc_lengths, &
             MPI_ONE, INTEGER_MAIN_MPI, mpi%comm, IERROR)
 
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 
+#ifdef print_wait
+        CALL PRINTF_LOG("ALLGATHER DONE", loc_lengths)
+#endif
 
         global_shifts(0)=0
         DO I=1, mpi%comm_size
@@ -1028,9 +1035,15 @@ CONTAINS
         ENDIF
 
         IF (I_req_recv>0) THEN
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "wait reqvs  before"
+#endif
             CALL MPI_WAITALL(I_req_recv, REQUESTS_RECIEVER(1:I_req_recv), &
                 MPI_STATUSES_IGNORE, IERROR)
             CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "wait reqvs  after"
+#endif
         ENDIF
 
 #else
@@ -1157,9 +1170,15 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         IF (N>0) THEN
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "wait senders before"
+#endif
             CALL MPI_WAITALL(N ,&
                 send_requests(1:N), MPI_STATUSES_IGNORE, IERROR)
             CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "wait senders after"
+#endif
         ENDIF
 #endif
         N=-1
