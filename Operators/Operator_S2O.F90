@@ -484,6 +484,7 @@ CONTAINS
                 chunk_end=TABLE%L_MAP%kind_shifts_loc(I_kind)-1
                 chunk_start=chunk_end+1
 
+                CALL PRINTF_LOG("Serial part of kind done", I_kind)
                 IF (mpi%comm_size>1) THEN
                     CHUNKS: DO 
 

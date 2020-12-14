@@ -5,20 +5,24 @@ MODULE  LEGENDRE_SPLINES_MODULE
 
     REAL(DP), PARAMETER :: R_ZERO=0.0_DP
     REAL(DP), PARAMETER :: C_ZERO=CMPLX(R_ZERO, R_ZERO, DP)
-#define compile_all
-#ifdef compile_all
+!#define compile_all
     INTERFACE CREATE_APPROX_SPLINE
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CMPLX
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CMPLX_INPLACE
+#ifdef compile_all
         MODULE PROCEDURE CREATE_APPROX_SPLINE_REAL
         MODULE PROCEDURE CREATE_APPROX_SPLINE_REAL_INPLACE
+#endif
     ENDINTERFACE
     
     INTERFACE CALC_APPROX_SPLINE_COEFFS
         MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_CMPLX
+#ifdef compile_all
         MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_REAL
+#endif
     ENDINTERFACE
 
+#ifdef compile_all
     INTERFACE CREATE_APPROX_SPLINE_CONT_WEIGHT
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CONT_WEIGHT_CMPLX
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CONT_WEIGHT_REAL
@@ -28,8 +32,9 @@ MODULE  LEGENDRE_SPLINES_MODULE
         MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT_CMPLX
         MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT_REAL
     ENDINTERFACE
-
+#endif
     PUBLIC :: CREATE_APPROX_SPLINE
+#ifdef compile_all
     PUBLIC :: CREATE_APPROX_SPLINE_CONT_WEIGHT
 #endif
 
@@ -39,7 +44,6 @@ MODULE  LEGENDRE_SPLINES_MODULE
 
     PUBLIC :: CREATE_APPROX_SPLINE_X_NEAR_1
 CONTAINS
-#ifdef compile_all
     SUBROUTINE CREATE_APPROX_SPLINE_CMPLX_INPLACE(X, A, P_in, P_out, S_max, IERROR)
         INTEGER,INTENT(IN) ::  P_in, P_out, S_max
         REAL(DP),INTENT(IN) :: X(0:) 
@@ -133,6 +137,7 @@ CONTAINS
         C(0:P_out, : )=TMP
     ENDSUBROUTINE 
 
+#ifdef compile_all
     SUBROUTINE CREATE_APPROX_SPLINE_CONT_WEIGHT_CMPLX(X, A, P_in, P_out, W,  RES, IERROR)
         INTEGER,INTENT(IN) ::  P_in, P_out
         REAL(DP),INTENT(IN) :: X(0:) 
@@ -200,6 +205,7 @@ CONTAINS
         RES(P_out+1:, : )=R_ZERO
         RES(0:P_out, : )=TMP
     ENDSUBROUTINE 
+#endif
 
     SUBROUTINE CALC_APPROX_SPLINE_COEFFS_CMPLX(Y, C, N,  P_in, P_out, S_max, F, IERROR)
         EXTERNAL ZGESV
@@ -220,6 +226,7 @@ CONTAINS
         N2=SIZE(B)
         II = S_max+25*P_out+5*P_in
         SELECT CASE(II) 
+#ifdef compile_all
         CASE(25) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_1_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_1_0_0.inc' 
@@ -276,10 +283,12 @@ CONTAINS
             INCLUDE 'legendre_splines_include/approx_spline_rhs_3_0_3.inc' 
         CASE(91) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_3_1_3.inc' 
-            INCLUDE 'legendre_splines_include/approx_spline_rhs_3_1_3.inc' 
+            INCLUDE 'legendre_splines_include/approx_spline_rhs_3_1_3.inc'
+#endif
         CASE(92) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_3_2_3.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_3_2_3.inc' 
+#ifdef compile_all
         CASE(100) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_4_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_4_0_0.inc' 
@@ -430,6 +439,7 @@ CONTAINS
         CASE(154) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_5_4_5.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_5_4_5.inc'
+#endif
         CASE DEFAULT 
             IF (PRESENT(IERROR)) THEN
                 IERROR=1
@@ -459,7 +469,6 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
-#endif
 
     SUBROUTINE CALC_APPROX_SPLINE_COEFFS_Y_NEAR_1_CMPLX_INPLACE(Y, C,  P_in, P_out, S_max,IERROR)
         EXTERNAL ZGESV
@@ -478,11 +487,9 @@ CONTAINS
         N=SIZE(Y)-1
         N2=SIZE(B)
         II = S_max+25*P_out+5*P_in
-#ifdef compile_all    
         SELECT CASE(II)
 
         CASE(92) 
-#endif
             INCLUDE 'legendre_splines_include/approx_spline_x_near_1_matrix_3_2_3.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_x_near_1_rhs_3_2_3.inc' 
 #ifdef compile_all
@@ -693,6 +700,7 @@ CONTAINS
         CASE(154) 
             INCLUDE 'legendre_splines_include/approx_spline_x_near_1_matrix_5_4_5.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_x_near_1_rhs_5_4_5.inc' 
+#endif
         CASE DEFAULT 
             IF (PRESENT(IERROR)) THEN
                 IERROR=-1
@@ -702,7 +710,6 @@ CONTAINS
                 STOP 77 
             ENDIF
         END SELECT 
-#endif
 
         CALL ZGBSV(N2, M, M, 1, AB, 3*M+1, ipiv, B, N2, info)
 
@@ -725,8 +732,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-#ifdef compile_all
 
+#ifdef compile_all
     SUBROUTINE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT_CMPLX(Y, C, N,  P_in, P_out, sg, F, IERROR)
         EXTERNAL ZGESV
         INTEGER, INTENT(IN) :: N, P_in, P_out
