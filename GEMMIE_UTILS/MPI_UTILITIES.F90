@@ -958,7 +958,7 @@ CONTAINS
         INTEGER :: I, tot_len 
         INTEGER :: II(2), II_b(2), II_a
         INTEGER (MPI_CTL_KIND) :: Isend(2), Irecv(2)
-        INTEGER ::  chunk, loc_shift
+        INTEGER ::  chunk, loc_shift, same_proc_chunk(2)
 
         loc_lengths(mpi%me)=loc_len
 #ifdef print_wait
@@ -1001,10 +1001,15 @@ CONTAINS
         DO I=Isend(1), Isend(2)
             chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
             IF (chunk > 0 ) THEN 
-                I_req_recv=I_req_recv+1
-                CALL MPI_IRECV(B(:,loc_shift : loc_shift+chunk -1 ), 4*chunk, INTEGER_16_MPI,&
-                    & I, mpi%me+1, mpi%comm, REQUESTS_RECIEVER(I_req_recv), IERROR)
-                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                IF (I/=mpi%me) THEN 
+                    I_req_recv=I_req_recv+1
+                    CALL MPI_IRECV(B(:,loc_shift : loc_shift+chunk -1 ), 4*chunk, INTEGER_16_MPI,&
+                        & I, mpi%me+1, mpi%comm, REQUESTS_RECIEVER(I_req_recv), IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                ELSE
+                    same_proc_chunk(1)=loc_shift 
+                    same_proc_chunk(2)= loc_shift+chunk -1
+                ENDIF
             ENDIF
             loc_shift=loc_shift+chunk
             II_b(1)=global_shifts(I+1)
@@ -1022,11 +1027,16 @@ CONTAINS
                 II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
 
                 chunk=MIN(II(2)-II_a, loc_len-loc_shift)
-                IF (chunk > 0 ) THEN 
-                    I_req_send=I_req_send+1
-                    CALL MPI_ISEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
-                        & I, I+1, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                IF (chunk > 0 ) THEN
+                    IF (I/=mpi%me) THEN 
+                        I_req_send=I_req_send+1
+                        CALL MPI_ISEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
+                            & I, I+1, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
+                        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    ELSE
+                        B(:,same_proc_chunk(1):same_proc_chunk(2))=&
+                            A(:, loc_shift : loc_shift+chunk-1)
+                    ENDIF
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_a=II_a+chunk
@@ -1071,7 +1081,7 @@ CONTAINS
         INTEGER :: I, tot_len, loc_len 
         INTEGER :: II(2), II_b(2), II_a
         INTEGER(MPI_CTL_KIND) :: Isend(2), Irecv(2)
-        INTEGER::  chunk, loc_shift
+        INTEGER::  chunk, loc_shift, same_proc_chunk(2)
         INTEGER :: loc_len_B
         INTEGER :: N1
 
@@ -1097,7 +1107,6 @@ CONTAINS
         II_a=global_shifts(mpi%me)
 
         I_req_recv=0
-        I_req_send=0
 
         IF (ALL(Irecv>=0)) THEN
             DO I=Irecv(1), Irecv(2)
@@ -1106,10 +1115,15 @@ CONTAINS
 
                 chunk=MIN(II(2)-II_a, loc_len-loc_shift)
                 IF (chunk > 0)  THEN
-                    I_req_recv=I_req_recv+1
-                    CALL MPI_IRECV(B(:, loc_shift : loc_shift+chunk-1), chunk*N1, COMPLEX_DP_MPI,&
-                        & I, mpi%me+1+mpi%comm_size, mpi%comm, REQUESTS_RECIEVER(I_req_recv), IERROR)
-                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    IF (I/=mpi%me) THEN
+                        I_req_recv=I_req_recv+1
+                        CALL MPI_IRECV(B(:, loc_shift : loc_shift+chunk-1), chunk*N1, COMPLEX_DP_MPI,&
+                            & I, mpi%me+1+mpi%comm_size, mpi%comm, REQUESTS_RECIEVER(I_req_recv), IERROR)
+                        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    ELSE
+                        same_proc_chunk(1)=loc_shift 
+                        same_proc_chunk(2)= loc_shift+chunk -1
+                    ENDIF
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_a=II_a+chunk
@@ -1129,14 +1143,20 @@ CONTAINS
 
 
         loc_shift=0
+        I_req_send=0
         IF (ALL(Isend>=0)) THEN
             DO I=Isend(1), Isend(2)
                 chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
                 IF (chunk>0) THEN
-                    I_req_send=I_req_send+1
-                    CALL MPI_ISEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, COMPLEX_DP_MPI,&
-                        & I, I+1+mpi%comm_size, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    IF (I/=mpi%me) THEN
+                        I_req_send=I_req_send+1
+                        CALL MPI_ISEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, COMPLEX_DP_MPI,&
+                            & I, I+1+mpi%comm_size, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
+                        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    ELSE
+                        B(:,same_proc_chunk(1):same_proc_chunk(2))=&
+                            A(:, loc_shift : loc_shift+chunk-1)
+                    ENDIF
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_b(1)=global_shifts(I+1)
