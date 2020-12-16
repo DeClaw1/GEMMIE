@@ -447,6 +447,8 @@ CONTAINS
                     N_req, REQUESTS_SENDER)
 #endif
                 CALL PRINTF_LOG("Kind done: ", I_kind)
+                CALL CHECK_AG_K(mpi)
+
             ENDDO
 
             CALL DEALLOCATE_SCALARS(A2A_OP)

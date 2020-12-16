@@ -32,6 +32,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     INTEGER(MPI_CTL_KIND), PARAMETER :: CELLS_LIST=1
     INTEGER(MPI_CTL_KIND), PARAMETER :: CELLS_DATA=2
+    INTEGER :: AG_K=0
 #else
     INTEGER, PARAMETER::MPI_CTL_KIND=KIND(1)
     INTEGER, PARAMETER::MPI_COMM_WORLD=0
@@ -220,6 +221,7 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: SEND_ARRAY
     PUBLIC :: RECIEVE_ARRAY
     PUBLIC :: REBALANCE_ARRAY_SUBSECTION
+    PUBLIC :: CHECK_AG_K
 CONTAINS
 
     SUBROUTINE INITIALIZE_MPI(me)
@@ -942,6 +944,19 @@ CONTAINS
         CALL FINALIZE_LOGGER()
     ENDSUBROUTINE
 
+
+    SUBROUTINE CHECK_AG_K(mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+#ifdef USE_MPI
+        INTEGER :: min_ak, max_ak
+        min_ak=AG_K
+        max_ak=AG_K
+        CALL GET_MIN(min_ak, mpi%comm)
+        CALL GET_MAX(max_ak, mpi%comm)
+        CALL PRINTF_LOG("AG_K", [min_ak, max_ak])
+#endif
+    ENDSUBROUTINE
+
     SUBROUTINE REDISTRIBUTE_TO_QUASI_UNIFORM_INT16_ARRAY(A, loc_len, mpi, global_shifts, B, loc_len_B, IS_EMPTY)
         USE ARRAYS_UTILITIES
         INTEGER(COORDS_KIND), INTENT(IN) :: A(:,0:)
@@ -965,14 +980,14 @@ CONTAINS
 
         loc_lengths(mpi%me)=loc_len
 #ifdef print_wait
-        PRINT*, mpi%me, "||", "allgather  before"
+        PRINT*, mpi%me, "||", "allgather  before", AG_K
 #endif
 
         CALL MPI_ALLGATHER(MPI_IN_PLACE, MPI_ONE, INTEGER_MAIN_MPI, loc_lengths, &
             MPI_ONE, INTEGER_MAIN_MPI, mpi%comm, IERROR)
 
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-
+        AG_K=AG_K+1
 #ifdef print_wait
         CALL PRINTF_LOG("ALLGATHER DONE", loc_lengths)
 #endif
