@@ -450,6 +450,7 @@ CONTAINS
                 CALL CHECK_AG_K(mpi)
 
             ENDDO
+            CALL DETACH_BUFF()
 
             CALL DEALLOCATE_SCALARS(A2A_OP)
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)

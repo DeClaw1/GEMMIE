@@ -33,6 +33,9 @@ MODULE  MPI_UTILITIES_MODULE
     INTEGER(MPI_CTL_KIND), PARAMETER :: CELLS_LIST=1
     INTEGER(MPI_CTL_KIND), PARAMETER :: CELLS_DATA=2
     INTEGER :: AG_K=0
+
+    INTEGER(MPI_CTL_KIND) :: BSEND_BUFF_SIZE=0
+    INTEGER(C_INT8_T), ALLOCATABLE :: BSEND_BUFF(:)
 #else
     INTEGER, PARAMETER::MPI_CTL_KIND=KIND(1)
     INTEGER, PARAMETER::MPI_COMM_WORLD=0
@@ -222,6 +225,7 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: RECIEVE_ARRAY
     PUBLIC :: REBALANCE_ARRAY_SUBSECTION
     PUBLIC :: CHECK_AG_K
+    PUBLIC :: DETACH_BUFF
 CONTAINS
 
     SUBROUTINE INITIALIZE_MPI(me)
@@ -957,6 +961,99 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE DETACH_BUFF()
+#ifdef USE_MPI
+        INTEGER :: BUF_LEN, BUF(1)
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (ALLOCATED(BSEND_BUFF)) THEN
+            CALL MPI_BUFFER_DETACH(BUF, BUF_LEN, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            DEALLOCATE(BSEND_BUFF)
+            BSEND_BUFF_SIZE=0
+        ENDIF
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_BUF_1(loc_len, tot_len, global_shifts, Irecv, mpi, N, D_type)
+        INTEGER, INTENT(IN) :: loc_len, tot_len
+        INTEGER, INTENT(IN) :: global_shifts(0:)
+        INTEGER, INTENT(IN) :: Irecv(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) :: N
+        INTEGER(MPI_CTL_KIND), INTENT(IN) :: D_type
+#ifdef USE_MPI
+        INTEGER :: loc_shift, II_a, II(2), I
+        INTEGER :: chunk
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER :: msg_size, max_buff_size
+        loc_shift=0
+        II_a=global_shifts(mpi%me)
+        max_buff_size=0
+        IF (ALL(Irecv>=0)) THEN
+            DO I=Irecv(1), Irecv(2)
+                II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
+                chunk=MIN(II(2)-II_a, loc_len-loc_shift)
+                IF (chunk > 0 ) THEN
+                    CALL MPI_PACK_SIZE(chunk*N, D_type, mpi%comm, msg_size, IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    max_buff_size=max_buff_size+msg_size+MPI_BSEND_OVERHEAD
+                ENDIF
+                loc_shift=loc_shift+chunk
+                II_a=II_a+chunk
+            ENDDO
+            IF (max_buff_size>BSEND_BUFF_SIZE) THEN
+                CALL DETACH_BUFF()
+                BSEND_BUFF_SIZE=max_buff_size
+                ALLOCATE(BSEND_BUFF(max_buff_size))
+                CALL MPI_BUFFER_ATTACH(BSEND_BUFF, BSEND_BUFF_SIZE, IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDIF
+        ENDIF
+        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE 
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_BUF_2(loc_len, tot_len, global_shifts, Irecv, mpi, N, D_type)
+        INTEGER, INTENT(IN) :: loc_len, tot_len
+        INTEGER, INTENT(IN) :: global_shifts(0:)
+        INTEGER, INTENT(IN) :: Irecv(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) :: N
+        INTEGER(MPI_CTL_KIND), INTENT(IN) :: D_type
+#ifdef USE_MPI
+        INTEGER :: loc_shift, II_b(2), II(2), I
+        INTEGER :: chunk
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER :: msg_size, max_buff_size
+        loc_shift=0
+        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
+        max_buff_size=0
+        
+       
+        IF (ALL(Irecv>=0)) THEN
+            DO I=Irecv(1), Irecv(2)
+                chunk=MIN(global_shifts(I+1)-II_b(1), loc_len-loc_shift)
+                IF (chunk > 0 ) THEN
+                    CALL MPI_PACK_SIZE(chunk*N, D_type, mpi%comm, msg_size, IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    max_buff_size=max_buff_size+msg_size+MPI_BSEND_OVERHEAD
+                ENDIF
+                loc_shift=loc_shift+chunk
+                II_b(1)=global_shifts(I+1)
+            ENDDO
+            IF (max_buff_size>BSEND_BUFF_SIZE) THEN
+                CALL DETACH_BUFF()
+                BSEND_BUFF_SIZE=max_buff_size
+                ALLOCATE(BSEND_BUFF(max_buff_size))
+                CALL MPI_BUFFER_ATTACH(BSEND_BUFF, BSEND_BUFF_SIZE, IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDIF
+        ENDIF
+        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE 
+#endif
+    ENDSUBROUTINE
+
+
     SUBROUTINE REDISTRIBUTE_TO_QUASI_UNIFORM_INT16_ARRAY(A, loc_len, mpi, global_shifts, B, loc_len_B, IS_EMPTY)
         USE ARRAYS_UTILITIES
         INTEGER(COORDS_KIND), INTENT(IN) :: A(:,0:)
@@ -1014,6 +1111,8 @@ CONTAINS
 
         Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me)+1, mpi%comm_size)
         Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me+1), mpi%comm_size)
+        
+        CALL PREPARE_BUF_1(loc_len, tot_len, global_shifts, Irecv, mpi, 4, INTEGER_16_MPI)
 
         loc_shift=0
         II_a=global_shifts(mpi%me)
@@ -1027,7 +1126,7 @@ CONTAINS
 #ifdef print_wait
         PRINT*, mpi%me, "||", "cells send to ", I, chunk
 #endif
-                    CALL MPI_ISEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
+                    CALL MPI_IBSEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
                         & I, CELLS_LIST, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
                     CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
                 ENDIF
@@ -1104,6 +1203,9 @@ CONTAINS
         II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
         loc_len_B=II_b(2)-II_b(1)+1
         Isend=GET_PROCS2(global_shifts, II_b)
+
+        CALL PREPARE_BUF_2(loc_len_B, tot_len, global_shifts, Isend, mpi, N1, COMPLEX_DP_MPI)
+
         loc_shift=0
         I_req_send=0
         IF (ALL(Isend>=0)) THEN
@@ -1114,7 +1216,7 @@ CONTAINS
 #ifdef print_wait
         PRINT*, mpi%me, "||", "data send to ", I, chunk
 #endif
-                    CALL MPI_ISEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, COMPLEX_DP_MPI,&
+                    CALL MPI_IBSEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, COMPLEX_DP_MPI,&
                         & I, CELLS_DATA, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
                     CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
                 ENDIF

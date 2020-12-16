@@ -329,6 +329,8 @@ CONTAINS
 
             IF (S2A_OP%Ntheta_recv_loc(2) == GRID%Ntheta_obs)   CALL DEALLOCATE_SCALARS(S2A_OP)
         ENDASSOCIATE
+        CALL DETACH_BUFF()
+
         S2A_OP%IE_OP%IS_COMPUTED=.TRUE.
     ENDSUBROUTINE
 
