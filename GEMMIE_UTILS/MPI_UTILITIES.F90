@@ -15,6 +15,7 @@ MODULE  MPI_UTILITIES_MODULE
     IMPLICIT NONE
 #endif
 
+    PRIVATE
 
 #ifdef USE_MPI
     INTEGER,PARAMETER::MPI_CTL_KIND=KIND(MPI_COMM_WORLD)
@@ -28,11 +29,13 @@ MODULE  MPI_UTILITIES_MODULE
     INTEGER, PUBLIC, PROTECTED :: INTEGER_16_MPI=MPI_INTEGER2
 
     INTEGER (MPI_CTL_KIND), PARAMETER:: MPI_ONE=1
+
+    INTEGER(MPI_CTL_KIND), PARAMETER :: CELLS_LIST=1
+    INTEGER(MPI_CTL_KIND), PARAMETER :: CELLS_DATA=2
 #else
     INTEGER, PARAMETER::MPI_CTL_KIND=KIND(1)
     INTEGER, PARAMETER::MPI_COMM_WORLD=0
 #endif
-    PRIVATE
 
     TYPE MPI_STATE_TYPE
         INTEGER(MPI_CTL_KIND)::me=0
@@ -991,29 +994,7 @@ CONTAINS
             RETURN
         ENDIF
 
-        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
-        loc_len_B=II_b(2)-II_b(1)+1
-        Isend=GET_PROCS2(global_shifts, II_b)
-        I_req_recv=0
         I_req_send=0
-
-        loc_shift=0
-        DO I=Isend(1), Isend(2)
-            chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
-            IF (chunk > 0 ) THEN 
-                IF (I/=mpi%me) THEN 
-                    I_req_recv=I_req_recv+1
-                    CALL MPI_IRECV(B(:,loc_shift : loc_shift+chunk -1 ), 4*chunk, INTEGER_16_MPI,&
-                        & I, mpi%me+1, mpi%comm, REQUESTS_RECIEVER(I_req_recv), IERROR)
-                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-                ELSE
-                    same_proc_chunk(1)=loc_shift 
-                    same_proc_chunk(2)= loc_shift+chunk -1
-                ENDIF
-            ENDIF
-            loc_shift=loc_shift+chunk
-            II_b(1)=global_shifts(I+1)
-        ENDDO
 
 
         Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me)+1, mpi%comm_size)
@@ -1025,18 +1006,15 @@ CONTAINS
             DO I=Irecv(1), Irecv(2)
 
                 II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
-
                 chunk=MIN(II(2)-II_a, loc_len-loc_shift)
                 IF (chunk > 0 ) THEN
-                    IF (I/=mpi%me) THEN 
-                        I_req_send=I_req_send+1
-                        CALL MPI_ISEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
-                            & I, I+1, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-                    ELSE
-                        B(:,same_proc_chunk(1):same_proc_chunk(2))=&
-                            A(:, loc_shift : loc_shift+chunk-1)
-                    ENDIF
+                    I_req_send=I_req_send+1
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "cells send to ", I, chunk
+#endif
+                    CALL MPI_ISEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
+                        & I, CELLS_LIST, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_a=II_a+chunk
@@ -1044,17 +1022,26 @@ CONTAINS
             ENDDO
         ENDIF
 
-        IF (I_req_recv>0) THEN
+        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
+        loc_len_B=II_b(2)-II_b(1)+1
+        Isend=GET_PROCS2(global_shifts, II_b)
+        I_req_recv=0
+        loc_shift=0
+        DO I=Isend(1), Isend(2)
+            chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
+            IF (chunk > 0 ) THEN 
 #ifdef print_wait
-        PRINT*, mpi%me, "||", "wait reqvs  before"
+        PRINT*, mpi%me, "||", "cells reqvs from ", I, chunk
 #endif
-            CALL MPI_WAITALL(I_req_recv, REQUESTS_RECIEVER(1:I_req_recv), &
-                MPI_STATUSES_IGNORE, IERROR)
-            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-#ifdef print_wait
-        PRINT*, mpi%me, "||", "wait reqvs  after"
-#endif
-        ENDIF
+                CALL MPI_RECV(B(:,loc_shift : loc_shift+chunk -1 ), 4*chunk, INTEGER_16_MPI,&
+                    & I, CELLS_LIST, mpi%comm, MPI_STATUS_IGNORE, IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDIF
+            loc_shift=loc_shift+chunk
+            II_b(1)=global_shifts(I+1)
+        ENDDO
+
+        CALL WAIT_SENDERS(mpi,REQUESTS_SENDER, I_req_send)
 
 #else
         IS_EMPTY= (loc_len==0)
@@ -1099,7 +1086,27 @@ CONTAINS
             RETURN
         ENDIF
 
-
+        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
+        loc_len_B=II_b(2)-II_b(1)+1
+        Isend=GET_PROCS2(global_shifts, II_b)
+        loc_shift=0
+        I_req_send=0
+        IF (ALL(Isend>=0)) THEN
+            DO I=Isend(1), Isend(2)
+                chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
+                IF (chunk>0) THEN
+                    I_req_send=I_req_send+1
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "data send to ", I, chunk
+#endif
+                    CALL MPI_ISEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, COMPLEX_DP_MPI,&
+                        & I, CELLS_DATA, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                ENDIF
+                loc_shift=loc_shift+chunk
+                II_b(1)=global_shifts(I+1)
+            ENDDO
+        ENDIF
 
         Irecv(1)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me)+1, mpi%comm_size)
         Irecv(2)=GET_PROCESS_BY_INDEX(tot_len, global_shifts(mpi%me+1), mpi%comm_size)
@@ -1115,15 +1122,12 @@ CONTAINS
 
                 chunk=MIN(II(2)-II_a, loc_len-loc_shift)
                 IF (chunk > 0)  THEN
-                    IF (I/=mpi%me) THEN
-                        I_req_recv=I_req_recv+1
-                        CALL MPI_IRECV(B(:, loc_shift : loc_shift+chunk-1), chunk*N1, COMPLEX_DP_MPI,&
-                            & I, mpi%me+1+mpi%comm_size, mpi%comm, REQUESTS_RECIEVER(I_req_recv), IERROR)
-                        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-                    ELSE
-                        same_proc_chunk(1)=loc_shift 
-                        same_proc_chunk(2)= loc_shift+chunk -1
-                    ENDIF
+#ifdef print_wait
+        PRINT*, mpi%me, "||", "data recv from ", I, chunk
+#endif
+                    CALL MPI_RECV(B(:, loc_shift : loc_shift+chunk-1), chunk*N1, COMPLEX_DP_MPI,&
+                        & I, CELLS_DATA, mpi%comm, MPI_STATUS_IGNORE, IERROR)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_a=II_a+chunk
@@ -1131,53 +1135,7 @@ CONTAINS
             ENDDO
         ENDIF
 
-
-
-        II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
-        loc_len_B=II_b(2)-II_b(1)+1
-
-
-        Isend=GET_PROCS2(global_shifts, II_b)
-
-
-
-
-        loc_shift=0
-        I_req_send=0
-        IF (ALL(Isend>=0)) THEN
-            DO I=Isend(1), Isend(2)
-                chunk=MIN(global_shifts(I+1)-II_b(1), loc_len_B-loc_shift)
-                IF (chunk>0) THEN
-                    IF (I/=mpi%me) THEN
-                        I_req_send=I_req_send+1
-                        CALL MPI_ISEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, COMPLEX_DP_MPI,&
-                            & I, I+1+mpi%comm_size, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-                    ELSE
-                        B(:,same_proc_chunk(1):same_proc_chunk(2))=&
-                            A(:, loc_shift : loc_shift+chunk-1)
-                    ENDIF
-                ENDIF
-                loc_shift=loc_shift+chunk
-                II_b(1)=global_shifts(I+1)
-            ENDDO
-        ENDIF
-
-
-!        TMP(1:I_req_recv)=REQUESTS_RECIEVER(1:I_req_recv)
-!        TMP(I_req_recv+1: I_req_send+I_req_recv)=REQUESTS_SENDER(1:I_req_send)
-!        M_req=I_req_send+I_req_recv       
-        
-        !IF (M_req>0) &
-        !    CALL MPI_WAITALL(M_req ,&
-        !    TMP(1:M_req), MPI_STATUSES_IGNORE, IERROR)
-
-        IF (I_req_recv>0) THEN
-            CALL MPI_WAITALL(I_req_recv ,&
-                REQUESTS_RECIEVER(1:I_req_recv), MPI_STATUSES_IGNORE, IERROR)
-           
-            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
-        ENDIF
+        CALL WAIT_SENDERS(mpi,REQUESTS_SENDER, I_req_send)
 #else
         B(1:SIZE(A,1),0:global_shifts(1)-1)=A(:,0:global_shifts(1)-1)
 #endif
