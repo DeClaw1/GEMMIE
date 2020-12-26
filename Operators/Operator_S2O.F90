@@ -126,6 +126,7 @@ CONTAINS
         S2O_OP%IE_OP%TENSOR_TYPE=RC_EH_KERNEL
         S2O_OP%IE_OP%TN_rr=17*S2O_OP%Nr_src
         
+        CALL PREPARE_TABLES_FOR_GREENS_SCALARS(run_data%cpt%STEP_POW, S2O_OP%IE_OP)
         
         IF (ALLOCATED(S2O_OP%theta_obs)) DEALLOCATE(S2O_OP%theta_obs)
 

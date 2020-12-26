@@ -91,6 +91,8 @@ CONTAINS
 
         S2A_OP%IE_OP%TN_rr=9*S2A_OP%Src%Nr*S2A_OP%Recv%Nr
 
+        CALL PREPARE_TABLES_FOR_GREENS_SCALARS(run_data%cpt%STEP_POW, S2A_OP%IE_OP)
+
         N_src=S2A_OP%Src%Nr*S2A_OP%Src%Ntheta
         N_recv=S2A_OP%Recv%Nr*S2A_OP%Recv%Ntheta
 
