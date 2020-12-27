@@ -35,6 +35,7 @@ MODULE  MPI_UTILITIES_MODULE
     INTEGER :: AG_K=0
 
     INTEGER(MPI_CTL_KIND) :: BSEND_BUFF_SIZE=0
+    INTEGER, PARAMETER :: MIN_BUFF_SIZE=1024*1024
     INTEGER(C_INT8_T), ALLOCATABLE :: BSEND_BUFF(:)
 #else
     INTEGER, PARAMETER::MPI_CTL_KIND=KIND(1)
@@ -988,7 +989,7 @@ CONTAINS
         INTEGER :: msg_size, max_buff_size
         loc_shift=0
         II_a=global_shifts(mpi%me)
-        max_buff_size=0
+        max_buff_size=MIN_BUFF_SIZE
         IF (ALL(Irecv>=0)) THEN
             DO I=Irecv(1), Irecv(2)
                 II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
@@ -1009,7 +1010,6 @@ CONTAINS
                 CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             ENDIF
         ENDIF
-        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE 
 #endif
     ENDSUBROUTINE
 
@@ -1027,7 +1027,7 @@ CONTAINS
         INTEGER :: msg_size, max_buff_size
         loc_shift=0
         II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
-        max_buff_size=0
+        max_buff_size=MIN_BUFF_SIZE
         
        
         IF (ALL(Irecv>=0)) THEN
@@ -1049,7 +1049,7 @@ CONTAINS
                 CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             ENDIF
         ENDIF
-        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE 
+!        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE, N, loc_len 
 #endif
     ENDSUBROUTINE
 
@@ -1930,6 +1930,8 @@ CONTAINS
             CALL MPI_ERROR_STRING(IERROR, msg, msg_len, IERROR2)
             PRINT*, trim(msg)
             PRINT*, " in ", fname, " at ", ln
+            CALL MPI_ABORT(MPI_COMM_WORLD, 111, IERROR2)
+            CALL MPI_FINALIZE(IERROR2)
             STOP 111 
         ENDIF
 #endif
