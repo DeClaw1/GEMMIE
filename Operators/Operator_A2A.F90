@@ -89,8 +89,10 @@ CONTAINS
         Nt=A2A_OP%IE_OP%GRID_LAT%Ntheta
         Nr=A2A_OP%IE_OP%Domain%Nr
         A2A_OP%IE_OP%TENSOR_TYPE=IE_KERNEL
-
         A2A_OP%IE_OP%TN_rr=5*((Nr*(Nr+1))/2)+4*Nr**2
+
+        CALL PREPARE_TABLES_FOR_GREENS_SCALARS(run_data%cpt%STEP_POW, A2A_OP%IE_OP)
+
         IF (ALLOCATED(A2A_OP%sq_sigb)) DEALLOCATE(A2A_OP%sq_sigb)
         IF (ALLOCATED(A2A_OP%siga))   DEALLOCATE(A2A_OP%siga)
         IF (ALLOCATED(A2A_OP%sq_v_r)) DEALLOCATE(A2A_OP%sq_v_r)

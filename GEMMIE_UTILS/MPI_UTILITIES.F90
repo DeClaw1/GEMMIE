@@ -35,6 +35,7 @@ MODULE  MPI_UTILITIES_MODULE
     INTEGER :: AG_K=0
 
     INTEGER(MPI_CTL_KIND) :: BSEND_BUFF_SIZE=0
+    INTEGER, PARAMETER :: MIN_BUFF_SIZE=1024*1024
     INTEGER(C_INT8_T), ALLOCATABLE :: BSEND_BUFF(:)
 #else
     INTEGER, PARAMETER::MPI_CTL_KIND=KIND(1)
@@ -988,7 +989,7 @@ CONTAINS
         INTEGER :: msg_size, max_buff_size
         loc_shift=0
         II_a=global_shifts(mpi%me)
-        max_buff_size=0
+        max_buff_size=MIN_BUFF_SIZE
         IF (ALL(Irecv>=0)) THEN
             DO I=Irecv(1), Irecv(2)
                 II=GET_SUB_ARRAY_INDEXES(tot_len, I, mpi%comm_size)
@@ -1026,7 +1027,7 @@ CONTAINS
         INTEGER :: msg_size, max_buff_size
         loc_shift=0
         II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
-        max_buff_size=1024*1024
+        max_buff_size=MIN_BUFF_SIZE
         
        
         IF (ALL(Irecv>=0)) THEN
@@ -1126,7 +1127,7 @@ CONTAINS
 #endif
                     CALL MPI_IBSEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
                         & I, CELLS_LIST, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__, mpi)
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_a=II_a+chunk

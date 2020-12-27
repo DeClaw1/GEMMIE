@@ -381,6 +381,8 @@ MODULE GEMMIE_CONSTANTS
     LOGICAL, PUBLIC, PARAMETER :: APPLY_TO_FIELD =.FALSE.  
 !$acc declare create(APPLY_TO_FIELD)
 
+    LOGICAL, PARAMETER, PUBLIC :: SOURCE_IS_ANOMALY=.TRUE.
+    LOGICAL, PARAMETER, PUBLIC :: SOURCE_IS_NOT_ANOMALY=.NOT. SOURCE_IS_ANOMALY
 !---------------------------------------------------------------------!
 !---------------------------------------------------------------------!
     INTERFACE

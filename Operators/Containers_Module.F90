@@ -63,6 +63,8 @@ MODULE CONTAINERS_MODULE
     PUBLIC :: ADD_NUMBER_TO_PREFIX
     PUBLIC :: GET_FULL_OUTPUT_NAME
     PUBLIC :: GET_FIELDS_LOCAL_DIMENSIONS
+    PUBLIC :: DEALLOCATE_FIELDS_BY_OP_HASH
+
 CONTAINS
 
     SUBROUTINE ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I, N_or_A, fields)
@@ -434,6 +436,26 @@ CONTAINS
             ENDDO
         ENDIF
     ENDSUBROUTINE
+
+    SUBROUTINE DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: fields(:)
+        INTEGER :: I
+        IF (SRC_HASH<=0) RETURN
+        DO I=1, SIZE(run_data%Sources)
+            IF (SRC_HASH/=GET_OP_HASH(run_data,I)) CYCLE
+            IF (ALLOCATED(fields(I)%E_sol)) DEALLOCATE(fields(I)%E_sol)
+            IF (ALLOCATED(fields(I)%E_bkg)) DEALLOCATE(fields(I)%E_bkg)
+            IF (ALLOCATED(fields(I)%E_bkg_add)) DEALLOCATE(fields(I)%E_bkg_add)
+            IF (ALLOCATED(fields(I)%E_n)) DEALLOCATE(fields(I)%E_n)
+            IF (ALLOCATED(fields(I)%E_a)) DEALLOCATE(fields(I)%E_a)
+            IF (ALLOCATED(fields(I)%H_n)) DEALLOCATE(fields(I)%H_n)
+            IF (ALLOCATED(fields(I)%H_a)) DEALLOCATE(fields(I)%H_a)
+            IF (ALLOCATED(fields(I)%nested)) DEALLOCATE(fields(I)%nested)
+        ENDDO
+    ENDSUBROUTINE
+
 
     FUNCTION ADD_NUMBER_TO_PREFIX(prefix, I) RESULT(RES)
         CHARACTER(len=*), INTENT(IN) :: prefix
