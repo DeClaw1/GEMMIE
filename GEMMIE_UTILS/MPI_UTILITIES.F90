@@ -1009,7 +1009,6 @@ CONTAINS
                 CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             ENDIF
         ENDIF
-        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE 
 #endif
     ENDSUBROUTINE
 
@@ -1027,7 +1026,7 @@ CONTAINS
         INTEGER :: msg_size, max_buff_size
         loc_shift=0
         II_b=GET_SUB_ARRAY_INDEXES(tot_len, mpi%me, mpi%comm_size)-1
-        max_buff_size=0
+        max_buff_size=1024*1024
         
        
         IF (ALL(Irecv>=0)) THEN
@@ -1049,7 +1048,6 @@ CONTAINS
                 CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             ENDIF
         ENDIF
-        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE 
 #endif
     ENDSUBROUTINE
 
@@ -1214,11 +1212,11 @@ CONTAINS
                 IF (chunk>0) THEN
                     I_req_send=I_req_send+1
 #ifdef print_wait
-        PRINT*, mpi%me, "||", "data send to ", I, chunk
+        PRINT*, mpi%me, "||", "data send to ", I, chunk, ALLOCATED(BSEND_BUFF), SIZE(BSEND_BUFF)
 #endif
                     CALL MPI_IBSEND(A(:,loc_shift : loc_shift+chunk -1 ), chunk*N1, COMPLEX_DP_MPI,&
                         & I, CELLS_DATA, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__, mpi)
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_b(1)=global_shifts(I+1)
@@ -1917,10 +1915,11 @@ CONTAINS
 
 
 #define CHECK_ERRORS
-    SUBROUTINE CHECK_MPI_ERRORS(IERROR, fname, ln)
+    SUBROUTINE CHECK_MPI_ERRORS(IERROR, fname, ln, mpi)
         INTEGER(MPI_CTL_KIND), INTENT(IN) :: IERROR
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER, INTENT(IN) :: ln
+        TYPE(MPI_STATE_TYPE), OPTIONAL, INTENT(IN):: mpi
 #ifdef USE_MPI
 #ifdef CHECK_ERRORS
         CHARACTER(len=MPI_MAX_ERROR_STRING) :: msg
@@ -1928,8 +1927,12 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR2
         IF (IERROR /= MPI_SUCCESS) THEN
             CALL MPI_ERROR_STRING(IERROR, msg, msg_len, IERROR2)
-            PRINT*, trim(msg)
-            PRINT*, " in ", fname, " at ", ln
+            IF (PRESENT(mpi)) THEN
+                    PRINT*, mpi%me, "||", trim(msg), " in ", fname, " at ", ln
+            ELSE
+                    PRINT*, trim(msg)
+                    PRINT*, " in ", fname, " at ", ln
+            ENDIF
             STOP 111 
         ENDIF
 #endif

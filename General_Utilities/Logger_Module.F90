@@ -410,12 +410,13 @@ CONTAINS
             CHARACTER(len=*), INTENT(IN) :: msg
             CLASS(*), INTENT(IN) :: val(:)
             LOGICAL, OPTIONAL, INTENT(IN) :: err_log
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+            CHARACTER(LEN=:,KIND=C_CHAR), ALLOCATABLE::message 
             CHARACTER(len=4) :: val_size
             INTEGER :: N
             N=SIZE(val)
             WRITE(val_size, '(I4)') N
             val_size=ADJUSTL(val_size)
+            ALLOCATE(CHARACTER(len=MAX(20*N,1024))::message)
             SELECTTYPE (val) 
                 TYPE IS (INTEGER(C_INT16_T))
                     WRITE (message, CALC_NUM_FMT(1:4)//trim(val_size)//CALC_NUM_FMT(5:)) msg, val

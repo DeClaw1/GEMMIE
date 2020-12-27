@@ -95,7 +95,7 @@ CONTAINS
         CALL SHOW_GENERAL_INFO(run_data)
 
         CALL CHECK_MEM("START", mpi)
-        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) &
+!        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) &
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, fields, Currents_src)
 
         CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
@@ -167,7 +167,7 @@ CONTAINS
             CALL SHOW_GENERAL_INFO(run_data)
         
             CALL CHECK_MEM("START", mpi)
-            IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) &
+ !           IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) &
                 CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, fields, Currents)
 
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
