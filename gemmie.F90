@@ -113,10 +113,8 @@ PROGRAM GEMMIE
 
 #ifdef CALL_PGIEM2G
         TMP_LOGGER=>LOGGER
-        PRINT*, "UU"
         CALL RUN_PGIEM2G(TMP_LOGGER, mpi%comm, input_file)
         CALL LOGGER("MAALI")   
-        CALL PRINT_PEAK_MEMORY(mpi) 
         CALL FINALIZE_GEMMIE()
         STOP
 #endif

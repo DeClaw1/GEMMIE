@@ -150,7 +150,7 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE :: fields(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: NIE_Currents(:)
-        INTEGER :: I_n, I_src, Ns, I
+        INTEGER :: I_n, I_src, Ns
         LOGICAL :: success
 
         IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) RETURN
@@ -182,68 +182,66 @@ CONTAINS
             Ns=SIZE(run_data%Sources)
             ALLOCATE(NIE_Currents(Ns))
 
-            ALL_SOURCES: DO I=1, Ns
 
-                CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, fields, Currents, SRC_HASH)
+            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, fields, Currents, SRC_HASH)
 
-                CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
+            CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
 
-                CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  Currents,  mpi, fields, SRC_HASH)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  Currents,  mpi, fields, SRC_HASH)
 
-                DO I_src=1, Ns
-                    IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
-                    CALL ALLOCATE_SAME_SHAPE(fields(I_src)%E_bkg, NIE_Currents(I_src)%J_ext)
+            DO I_src=1, Ns
+                IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
+                CALL ALLOCATE_SAME_SHAPE(fields(I_src)%E_bkg, NIE_Currents(I_src)%J_ext)
 
+                CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                    run_data%Anomaly, fields_prev(I_src)%Nested(I_n)%J_loc,&
+                    mpi, NIE_Currents(I_src)%J_ext)
+
+                CALL ALLOCATE_SAME_SHAPE(fields(I_src)%E_bkg, fields(I_src)%E_bkg_add)
+
+                IF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==-1) THEN
+                    CALL QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                        run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
+                        mpi, fields(I_src)%E_bkg_add)
+                ELSEIF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==0) THEN
                     CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                        run_data%Anomaly, fields_prev(I_src)%Nested(I_n)%J_loc,&
-                        mpi, NIE_Currents(I_src)%J_ext)
-
-                    CALL ALLOCATE_SAME_SHAPE(fields(I_src)%E_bkg, fields(I_src)%E_bkg_add)
-
-                    IF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==-1) THEN
-                        CALL QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                            run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
-                            mpi, fields(I_src)%E_bkg_add)
-                    ELSEIF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==0) THEN
-                        CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                            run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
-                            mpi, fields(I_src)%E_bkg_add)
-                    ELSE
-                        CALL PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                            run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
-                            mpi, fields(I_src)%E_bkg_add)
-                    ENDIF
-
-
-                ENDDO
-
-                CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
-                CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents, NIE_Currents, fields, SRC_HASH)
-
-                CALL CHECK_MEM("AFTER SOLVING", mpi)
-
-                IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
-                    DO I_src=1, SIZE(run_data%Sources)
-                        IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
-                        CALL PREPARE_E_SOL(run_data, I_src,  fields(I_src)%E_sol, mpi, success)
-                        IF (.NOT. success)  THEN
-                            CALL LOGGER_ERROR("Can't work without these data")
-                            CALL FINALIZE_GEMMIE()
-                            STOP 33
-                        ENDIF
-                    ENDDO
+                        run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
+                        mpi, fields(I_src)%E_bkg_add)
+                ELSE
+                    CALL PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                        run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
+                        mpi, fields(I_src)%E_bkg_add)
                 ENDIF
 
-                CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
-                    run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
-                    mpi, fields, APPLY_TO_FIELD, SRC_HASH)
-                CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
-                IF ( ALLOCATED(run_data%NIE_DATA)) &
-                    CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi,&
-                    fields, SRC_HASH)
-                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, fields)
-            ENDDO ALL_SOURCES
+            ENDDO
+
+            CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
+            CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents, NIE_Currents, fields, SRC_HASH)
+
+            CALL CHECK_MEM("AFTER SOLVING", mpi)
+
+            IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
+                DO I_src=1, SIZE(run_data%Sources)
+                    IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
+                    CALL PREPARE_E_SOL(run_data, I_src,  fields(I_src)%E_sol, mpi, success)
+                    IF (.NOT. success)  THEN
+                        CALL LOGGER_ERROR("Can't work without these data")
+                        CALL FINALIZE_GEMMIE()
+                        STOP 33
+                    ENDIF
+                ENDDO
+            ENDIF
+
+            CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
+                run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
+                mpi, fields, APPLY_TO_FIELD, SRC_HASH)
+            CALL CHECK_MEM("AFTER CONTINUATION", mpi)
+
+            IF ( ALLOCATED(run_data%NIE_DATA)) &
+                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi,&
+                fields, SRC_HASH)
+            CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, fields)
         ENDDO
 
 
