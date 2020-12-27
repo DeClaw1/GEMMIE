@@ -1049,7 +1049,6 @@ CONTAINS
                 CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
             ENDIF
         ENDIF
-!        PRINT*,mpi%me, "||",max_buff_size, BSEND_BUFF_SIZE, N, loc_len 
 #endif
     ENDSUBROUTINE
 
@@ -1128,7 +1127,7 @@ CONTAINS
 #endif
                     CALL MPI_IBSEND(A(:, loc_shift : loc_shift+chunk-1), 4*chunk, INTEGER_16_MPI,&
                         & I, CELLS_LIST, mpi%comm, REQUESTS_SENDER(I_req_send), IERROR)
-                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+                    CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__, mpi)
                 ENDIF
                 loc_shift=loc_shift+chunk
                 II_a=II_a+chunk
@@ -1917,10 +1916,11 @@ CONTAINS
 
 
 #define CHECK_ERRORS
-    SUBROUTINE CHECK_MPI_ERRORS(IERROR, fname, ln)
+    SUBROUTINE CHECK_MPI_ERRORS(IERROR, fname, ln, mpi)
         INTEGER(MPI_CTL_KIND), INTENT(IN) :: IERROR
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER, INTENT(IN) :: ln
+        TYPE(MPI_STATE_TYPE), OPTIONAL, INTENT(IN):: mpi
 #ifdef USE_MPI
 #ifdef CHECK_ERRORS
         CHARACTER(len=MPI_MAX_ERROR_STRING) :: msg
@@ -1928,8 +1928,13 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: IERROR2
         IF (IERROR /= MPI_SUCCESS) THEN
             CALL MPI_ERROR_STRING(IERROR, msg, msg_len, IERROR2)
-            PRINT*, trim(msg)
-            PRINT*, " in ", fname, " at ", ln
+            IF (PRESENT(mpi)) THEN
+                    PRINT*, mpi%me, "||", trim(msg), " in ", fname, " at ", ln
+            ELSE
+                    PRINT*, trim(msg)
+                    PRINT*, " in ", fname, " at ", ln
+            ENDIF
+
             CALL MPI_ABORT(MPI_COMM_WORLD, 111, IERROR2)
             CALL MPI_FINALIZE(IERROR2)
             STOP 111 
