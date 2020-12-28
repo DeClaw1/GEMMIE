@@ -168,7 +168,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
 
     PUBLIC :: ZERIFY_SCALAR
     PUBLIC :: CALC_MEM_FOR_SERIES, CALC_MEM_FOR_SCALARS
-
+    PUBLIC :: GET_MIN_S
     PUBLIC :: MEM_REQ_S2O_TENSOR, MEM_REQ_S2A_TENSOR, MEM_REQ_A2A_TENSOR
 CONTAINS
 
@@ -281,7 +281,7 @@ CONTAINS
         REAL(DP) :: s
         ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
 
-            s=MINVAL(R_ONE-IE_OP%Domain%r(0:Nr-1)/Domain%r(1:Nr))
+            s=GET_MIN_S(IE_OP)
             IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s,&
                IE_OP%Ng_theta, IE_OP%Ng_phi, g_pow,  IE_OP%mpi)
 
@@ -291,7 +291,16 @@ CONTAINS
         ENDASSOCIATE
 
     ENDSUBROUTINE
-    
+   
+    PURE FUNCTION GET_MIN_S(IE_OP) RESULT(RES)
+        TYPE (INTEGRAL_OPERATOR), INTENT(IN) :: IE_OP
+        REAL(DP) :: RES
+
+        ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
+            RES=MINVAL(R_ONE-IE_OP%Domain%r(0:Nr-1)/Domain%r(1:Nr))
+        ENDASSOCIATE
+    ENDFUNCTION
+
     SUBROUTINE CALC_MEM_FOR_SERIES(IE_OP)
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
         INTEGER :: I

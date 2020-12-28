@@ -40,7 +40,6 @@ MODULE  MAPPERS_MODULE
 
     TYPE TABLE_STRUCTURE
         TYPE(LOCAL_MAPPER):: L_MAP
-        !INTEGER, ALLOCATABLE:: MAPPER(:,:,:)
         REAL(DP):: g!(1)
         REAL(DP):: lg!(1)
         REAL(DP):: max_x
@@ -54,7 +53,6 @@ MODULE  MAPPERS_MODULE
         REAL(DP), ALLOCATABLE:: Y22(:)
         REAL(DP), ALLOCATABLE:: alpha(:)
         REAL(DP), ALLOCATABLE:: dist(:,:,:)
-       ! INTEGER:: N
         INTEGER:: N_int0(2)
         INTEGER :: N_kind_1
     ENDTYPE
@@ -75,7 +73,7 @@ MODULE  MAPPERS_MODULE
 
     PUBLIC :: REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D
     PUBLIC :: LOCAL_REPACK_OUTPUT_OF_SINGLE_INTEGRATION_D2D
-    PUBLIC:: DEG2RAD
+    PUBLIC :: DEG2RAD
 CONTAINS
 
 
@@ -170,16 +168,12 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER ::  N
         N=SIZE(L_MAP%counters)
-!        IF (ALLOCATED(L_MAP%min_chunk)) DEALLOCATE(L_MAP%min_chunk)
-!        ALLOCATE(L_MAP%min_chunk(N))
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%min_chunk,&
             RESHAPE([1,N],[1,2]))
 
         L_MAP%min_chunk=L_MAP%counters
         CALL GET_MIN(L_MAP%min_chunk, mpi%comm)
 
-!        IF (ALLOCATED(L_MAP%kind_shifts_loc)) DEALLOCATE(L_MAP%kind_shifts_loc)
-!        ALLOCATE(L_MAP%kind_shifts_loc(N))
 
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(L_MAP%kind_shifts_loc,&
             RESHAPE([1,N],[1,2]))

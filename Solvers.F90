@@ -134,6 +134,7 @@ CONTAINS
 
             IF ( ALLOCATED(run_data%NIE_DATA)) &
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, fields, SRC_HASH)
+
             CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, fields)
         ENDDO ALL_SOURCES
 
@@ -1518,7 +1519,20 @@ CONTAINS
             N_theta_obs=D2D_OP%Recv%Ntheta
 
             CALL LOGGER("CALCULATE SCALARS FOR S2A")
+            !--------
+            K_op=I_src
+            IF (.NOT. ALLOCATED(fields(K_op)%E_bkg)) THEN
+                ALLOCATE (fields(K_op)%E_bkg(run_data%Anomaly%Nr,&
+                    run_data%Anomaly%Ntheta, E_THETA:E_R,&
+                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            ENDIF
+            CALL CALCULATE_RHS_FOR_IE_TIPPERS_SRC(run_data, I_src, mpi, &
+                DEG2RAD(135), DEG2RAD(270), fields(K_op)%E_bkg)
+            CALL STORE_E_BKG_FROM_CONTAINER(run_data, I_src, mpi, fields(I_src))
 
+            CALL FINALIZE_GEMMIE()
+            STOP "TEST"
+!----------
             CALL CALCULATE_SCALARS_S2A(run_data, OP_HASH, D2D_OP)
 
             J_theta(1)=1

@@ -82,6 +82,7 @@ MODULE  TABLE_FUNCTIONS
 
     PUBLIC :: TABLE_STRUCTURE, GREEN_SCALARS_TABLE_TYPE, TABLE_FUNCTION
     PUBLIC :: CREATE_TABLE_STRUCTURE, PREPARE_GREENS_SCALARS_TABLES
+    PUBLIC :: CREATE_SYMM_TABLE_STRUCTURE
 
 
     PUBLIC :: SERIES_TO_TABLE_FUNC, SERIES_TO_TABLE_FUNC_BY_PARTS
@@ -165,6 +166,46 @@ CONTAINS
 
 
 
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_SYMM_TABLE_STRUCTURE(GRID, s,  Ng_theta, Ng_phi, g_pow, mpi, TABLE)
+        TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
+        REAL(DP), INTENT(IN)::s
+        INTEGER,  INTENT(IN) ::  Ng_phi, Ng_theta, g_pow 
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
+        REAL(DP) :: tmp 
+       
+        IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
+
+
+        TABLE%min_y0=GET_FIRST_NODE(s, GRID, Ng_theta, Ng_phi) 
+
+        CALL PRINTF_LOG("Min angle dist: ", TABLE%min_y0)
+        TABLE%g=R_TWO**(R_ONE/g_pow)
+
+        TABLE%lg=LOG(TABLE%g)
+
+
+
+        tmp=0
+
+        TABLE%max_x=R_ONE
+        
+        CALL CREATE_INTERVALS_SYMM( TABLE)
+
+
+        TABLE%N_kind_1=0
+
+
+        CALL LOGGER("******************* TABLE PARAMETERS ************");
+        CALL PRINTF_LOG("GEOMETRICAL STEP AT NUMERICAL PART:          ", TABLE%g)
+        CALL PRINTF_LOG("POLYNOMIAL ORDER AT NUMERICAL PART:          ", MAX_ORDER_F0 )
+        CALL PRINTF_LOG("NUMBER OF INTERVALS AT NUMERICAL PART:       ", TABLE%Ny)
+        
+        TABLE%N_int0=GET_SUB_ARRAY_INDEXES(TABLE%Ny,&
+            mpi%me, mpi%comm_size)-1
 
     ENDSUBROUTINE
 
@@ -849,6 +890,7 @@ CONTAINS
                 xa=[(x1+s*I, I=1, NN)]
                 x=SIN(xa/R_TWO)
                 II=GET_INTERVAL(x,TABLE)
+!                PRINT*, MINVAL(II)
                 v=CALCULATE_FUNC_AND_DERIVS_BY_TABLE(II, x, TF)
                 f1=-SIN(xa)**2*v(:,Jr,2)+R_TWO*COS(xa)*v(:,Jr,1)+TF%CORR_MULT(2,Jr)
                 DO I=1,NN
@@ -1086,6 +1128,54 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE CREATE_INTERVALS_SYMM(TABLE)
+        TYPE( TABLE_STRUCTURE), INTENT(INOUT) :: TABLE
+        REAL(DP) :: min_x, max_x2
+        INTEGER :: N, I, N2
+        min_x=R_ZERO
+        ASSOCIATE(log_g=>TABLE%lg, g=>TABLE%g, max_x=>TABLE%max_x,&
+                min_step=>TABLE%min_y0)
+            log_g=LOG(g)
+            max_x2=SIN(ASIN(max_x)/R_TWO)
+            N2=GET_POSITION_LOG_DIST(max_x2,  min_step, log_g)+1
+            N=N2+10
+            TABLE%Ny=N
+            ALLOCATE(TABLE%Y(0:N))
+            ALLOCATE(TABLE%Y22(0:N))
+            ALLOCATE(TABLE%alpha(0:N))
+            ASSOCIATE(X=>TABLE%Y)
+
+                X(0)=R_ZERO
+                !X(1)=min_step
+                !s=min_step
+                X(N2)=max_x2
+
+                DO I=N2-1,1,-1
+                    X(I)=X(I+1)/g
+                ENDDO
+
+                DO I=N2+1,N
+                    X(I)=SQRT(R_ONE-X(2*N2-I)**2)
+                ENDDO
+
+             !   X(N)=max_x
+
+                TABLE%min_y0=X(1)
+
+                IF (MAXVAL(X)>R_ONE) THEN
+                    DO I=0,N
+                        IF (X(I)>R_ONE) PRINT*, I, X(I)
+                    ENDDO
+                ENDIF
+
+                TABLE%alpha=R_TWO*ASIN(X)
+                TABLE%Y=X
+                TABLE%Y22=R_TWO*X**2
+                !PRINT*, X
+            ENDASSOCIATE
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
     FUNCTION GET_FIRST_NODE(s, GRID, Ng_theta, Ng_phi) RESULT(RES)
         USE INTEGRATION_TRICKS
         TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
@@ -1104,7 +1194,6 @@ CONTAINS
         II(1)=0
         II(2)=MINLOC(GRID%Dtheta,1)-1
         II(3)=GRID%Ntheta-1
-
         DO I=1,3
             CALL GET_GAUSS_WEIGHTS_NODES(&
                 &R_ZERO, GRID%dphi,&
@@ -1154,10 +1243,8 @@ CONTAINS
         REAL(DP),INTENT(IN)::x
         TYPE(TABLE_STRUCTURE), INTENT(IN)  :: TABLE
         INTEGER::RES
-#ifdef TRUNCATED_SERIES
         RES=0
         IF (x<TABLE%Y(1)) RETURN
-#endif
         RES=GET_POSITION_LOG_DIST(x,TABLE%min_y0,  TABLE%lg)
     ENDFUNCTION
 

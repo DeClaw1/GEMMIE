@@ -5,9 +5,9 @@
 	"Solve Equation": true, 
 	"Save Solution": true, 
 
-	"Calculate EM fields":true, 
+	"Calculate EM fields":false, 
 
-	"Output directory": "Sediments_Nr5_test4", 
+	"Output directory": "Sediments_Nr5_test6", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -56,7 +56,7 @@
 		"Depths": [0]
 	},
 
-	"Nested Domains":[
+	"Nested Domains1":[
 		{
 			"Theta range": [80, 110],
 			"Theta rim" : [2, 2],

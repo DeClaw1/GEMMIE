@@ -20,9 +20,9 @@ MODULE  S2A_OPERATOR_MODULE
     USE FFT_Module
     USE CTL_TYPES_MODULE
     USE Distributed_IO_Module
-    USE  CHECK_MEMORY
+    USE CHECK_MEMORY
     USE ARRAYS_UTILITIES
-    USE GLOBE_SOURCES
+    
     IMPLICIT NONE
     PRIVATE 
 
@@ -53,7 +53,7 @@ MODULE  S2A_OPERATOR_MODULE
 
     PUBLIC :: FFT_CURRENTS_FORWARD_S2A
     PUBLIC :: FFT_FIELDS_BACKWARD_S2A
-
+    PUBLIC :: CALCULATE_SERIES_S2A, DUMP_S2A_SCALARS
 CONTAINS
 !#define dump_series
 
@@ -120,9 +120,7 @@ CONTAINS
         S2A_OP%N_theta_recv_chunk=N_theta_chunk
     ENDSUBROUTINE
 
-
-
-    SUBROUTINE CALCULATE_SCALARS_S2A(run_data, I_source, S2A_OP)
+    SUBROUTINE CALCULATE_SCALARS_TIPPER_SRC(run_data, I_source, S2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
@@ -132,6 +130,130 @@ CONTAINS
         INTEGER :: Src_ind(2)
         INTEGER :: Recv_ind(2)
         REAL(DP), ALLOCATABLE :: TMP_A(:)
+        REAL(DP) :: s
+
+        CALL ALLOCATE_SERIES_S2A(S2A_OP)
+        ASSOCIATE(bkg=>S2A_OP%IE_OP%bkg, Domain=>S2A_OP%IE_OP%Domain,&
+                Nterms=>S2A_OP%IE_OP%Nterms, mpi=>S2A_OP%IE_OP%mpi,&
+                IE_OP=>S2A_OP%IE_OP, rad_op=>S2A_OP%IE_OP%rad_op, &
+                SERIES=>S2A_OP%IE_OP%SERIES, GR_TABLE=>S2A_OP%IE_OP%GR_TABLE,&
+                freq=>run_data%Sources(I_source)%freq)
+           
+            s=GET_MIN_S(S2A_OP%IE_OP)    
+
+            CALL CREATE_SYMM_TABLE_STRUCTURE(IE_OP%GRID_LAT, s, IE_OP%Ng_theta, &
+                IE_OP%Ng_phi, run_data%cpt%STEP_POW, mpi, GR_TABLE%TABLE)
+
+            CALL SET_FREQUENCY_AND_NORMALIZE(freq, Domain, bkg)
+
+            CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
+
+            CALL  CHECK_MEM("SERIES CALCULATION FOR S2A HAS BEEN STARTED", S2A_OP%IE_OP%MPI)
+
+            Src_ind= GET_SUB_DOMAIN_INDEXES(Domain, S2A_OP%Src)
+            Recv_ind= GET_SUB_DOMAIN_INDEXES(Domain, S2A_OP%Recv)
+            J_rs=1
+
+
+            DO Ir_recv=Recv_ind(1), Recv_ind(2)
+                DO Ir_src=Src_ind(1), Src_ind(2)
+                    CALL INTEGRATE_RADIAL_D2D(rad_op, Ir_src, Ir_recv, J_rs, mpi, &
+                       S2A_OP%IE_OP%SERIES)
+                    J_rs=J_rs+1
+                ENDDO
+            ENDDO
+
+
+            CALL LOGGER("SERIES WERE OBTAINED")
+            IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_S2A(S2A_OP)
+
+#ifdef dump_series
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SERIES"
+#endif
+            
+            CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
+            IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
+
+!#define dump_scalar
+            ALLOCATE(TMP_A(0:IE_OP%Nterms))
+
+            CALL TIPPERS_SERIES_CORRECTORS(TMP_A)
+
+            DO I=SERIES(1)%N_loc(1), SERIES(1)%N_loc(2)
+                   SERIES(RC_E_LP)%S(I,:)=SERIES(RC_E_LP)%S(I,:)*TMP_A(I)
+                   SERIES(RC_E_RL)%S(I,:)=SERIES(RC_E_RL)%S(I,:)*TMP_A(I)
+            ENDDO
+
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2A_OP%IE_OP%SERIES, S2A_OP%IE_OP%GR_TABLE, mpi)
+            CALL DEALLOCATE_SERIES(S2A_OP)
+
+            CALL  CHECK_MEM("SCALARS FOR S2A  HAS BEEN  OBTAINED", S2A_OP%IE_OP%MPI)
+
+
+            
+             CALL DUMP_S2A_SCALARS(GR_TABLE, mpi)
+
+!#ifdef dump_scalar
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SCALARS"
+!#endif
+            
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALCULATE_SCALARS_S2A(run_data, I_source, S2A_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_source
+        TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
+
+        INTEGER::  N_src
+
+        CALL CALCULATE_SERIES_S2A(run_data, I_source, S2A_OP)
+
+        ASSOCIATE(IE_OP=>S2A_OP%IE_OP, SERIES=>S2A_OP%IE_OP%SERIES, &
+                mpi=>S2A_OP%IE_OP%mpi, GR_TABLE=>S2A_OP%IE_OP%GR_TABLE)
+
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2A_OP%IE_OP%SERIES, S2A_OP%IE_OP%GR_TABLE, mpi)
+            CALL DEALLOCATE_SERIES(S2A_OP)
+
+            CALL  CHECK_MEM("SCALARS FOR S2A  HAS BEEN  OBTAINED", S2A_OP%IE_OP%MPI)
+
+            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
+            CALL SET_FIRST_Q_NNODES(IE_OP)
+
+            
+            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_S2A_SCALARS(GR_TABLE, mpi)
+
+#ifdef dump_scalar
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SCALARS"
+#endif
+            
+            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
+
+            CALL LOGGER("MAPPER FOR S2A HAS BEEN CREATED")
+        ENDASSOCIATE
+        N_src=S2A_OP%Src%Nr*S2A_OP%Src%Ntheta
+
+        S2A_OP%FFT_calc_dom_src=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*N_src,&
+            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
+
+        S2A_OP%FFT_calc_dom_recv=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+            3*S2A_OP%N_theta_recv_max*S2A_OP%Recv%Nr,&
+            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_SERIES_S2A(run_data, I_source, S2A_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_source
+        TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
+
+        INTEGER:: Ir_recv, Ir_src 
+        INTEGER::   J_rs
+        INTEGER :: Src_ind(2)
+        INTEGER :: Recv_ind(2)
 
         CALL ALLOCATE_SERIES_S2A(S2A_OP)
         ASSOCIATE(bkg=>S2A_OP%IE_OP%bkg, Domain=>S2A_OP%IE_OP%Domain,&
@@ -170,45 +292,7 @@ CONTAINS
             
             CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
             IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
-
-!#define dump_scalar
- !           ALLOCATE(TMP_A(0:IE_OP%Nterms))
-
-  !          CALL TIPPERS_SERIES_CORRECTORS(TMP_A)
-
-      !      DO I=SERIES(1)%N_loc(1), SERIES(1)%N_loc(2)
-   !                SERIES(RC_E_LP)%S(I,:)=SERIES(RC_E_LP)%S(I,:)*TMP_A(I)
-    !               SERIES(RC_E_RL)%S(I,:)=SERIES(RC_E_RL)%S(I,:)*TMP_A(I)
-     !       ENDDO
-
-            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2A_OP%IE_OP%SERIES, S2A_OP%IE_OP%GR_TABLE, mpi)
-            CALL DEALLOCATE_SERIES(S2A_OP)
-
-            CALL  CHECK_MEM("SCALARS FOR S2A  HAS BEEN  OBTAINED", S2A_OP%IE_OP%MPI)
-
-            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
-            CALL SET_FIRST_Q_NNODES(IE_OP)
-
-            
-            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_S2A_SCALARS(GR_TABLE, mpi)
-
-#ifdef dump_scalar
-            CALL FINALIZE_GEMMIE()
-            STOP "DUMP SCALARS"
-#endif
-            
-            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
-
-            CALL LOGGER("MAPPER FOR S2A HAS BEEN CREATED")
         ENDASSOCIATE
-        N_src=S2A_OP%Src%Nr*S2A_OP%Src%Ntheta
-
-        S2A_OP%FFT_calc_dom_src=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*N_src,&
-            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
-
-        S2A_OP%FFT_calc_dom_recv=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-            3*S2A_OP%N_theta_recv_max*S2A_OP%Recv%Nr,&
-            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_S2A_COMPONENTS_LATERALLY(run_data, I_source, S2A_OP, Theta_chunk)
@@ -358,7 +442,6 @@ CONTAINS
         ASSOCIATE(Nterms=>S2A_OP%IE_OP%Nterms)
 
             N=GET_SUB_ARRAY_INDEXES(Nterms, S2A_OP%IE_OP%mpi)
-
             ALLOCATE(S2A_OP%IE_OP%SERIES(RC_E_LP:RC_E_RR))
             N_src=S2A_OP%Src%Nr
             N_recv=S2A_OP%Recv%Nr

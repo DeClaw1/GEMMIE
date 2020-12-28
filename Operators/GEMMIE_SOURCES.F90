@@ -7,13 +7,22 @@ MODULE  GLOBE_SOURCES
     USE MPI_UTILITIES_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE RADIAL_INTEGRATION_CTLS
+    USE CTL_TYPES_MODULE
+    USE S2A_OPERATOR_MODULE
+    USE S2O_OPERATOR_MODULE
+    USE INTEGRAL_OPERATORS_MODULE
+    USE CHECK_MEMORY
+    USE TABLE_FUNCTIONS
+    USE Lateral_Integration_Utilities
+
 
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
     PUBLIC :: CALCULATE_C1_RESPONSE
     PUBLIC :: CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
-    PUBLIC :: TIPPERS_SERIES_CORRECTORS
+    PUBLIC :: SCALARS_FOR_TIPPERS
+    PUBLIC :: CALCULATE_RHS_FOR_IE_TIPPERS_SRC
 CONTAINS
 
     FUNCTION CALCULATE_C1_RESPONSE(bkg, freqs, theta) RESULT (C)
@@ -306,6 +315,196 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_RHS_FOR_IE_TIPPERS_SRC(run_data, I_src, mpi, theta_p, phi_p, E_bkg)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        COMPLEX(DP), INTENT(OUT) :: E_bkg(:,:,:, &
+            run_data%Anomaly%Nphi_loc(1):)
+        TYPE (GREEN_SCALARS_TABLE_TYPE) :: SCALARS
+
+        COMPLEX(DP)::v(1, SIZE(E_bkg,1))
+        COMPLEX(DP) :: E_angle(SIZE(E_bkg,1))
+        COMPLEX(DP) :: E_t(SIZE(E_bkg,1))
+        COMPLEX(DP) :: E_p(SIZE(E_bkg,1))
+
+        INTEGER, PARAMETER :: Ng=8
+        REAL(DP) :: thetas(Ng), phis(Ng), Wt(Ng), Wp(Ng), W0, W1
+        INTEGER :: Itheta, Iphi
+        INTEGER :: Jphi, Jtheta
+        INTEGER :: II(1)
+        REAL(DP) :: sin_alpha2, sin_alpha(1), cos_alpha2, deriv_corr
+        REAL(DP) :: dtheta, stheta, func_corr
+        CALL SCALARS_FOR_TIPPERS(run_data, I_src,  mpi, SCALARS)
+        ASSOCIATE(Nphi_loc=>run_data%Anomaly%Nphi_loc, Ntheta=>run_data%Anomaly%Ntheta, &
+            theta_r=>run_data%Anomaly%thetas, phi_r=>run_data%Anomaly%phis, &
+            dphi=>run_data%Anomaly%dphi)
+            E_bkg=C_ZERO
+            DO Iphi=Nphi_loc(1), Nphi_loc(2)
+                CALL GET_GAUSS_WEIGHTS_NODES(phi_r(Iphi-1),&
+                    phi_r(Iphi), phis, Wp)
+                DO Itheta=1, run_data%Anomaly%Ntheta
+                    CALL GET_GAUSS_WEIGHTS_NODES(theta_r(Itheta-1),&
+                        theta_r(Itheta), thetas, Wt)
+                    Wt=Wt*SIN(thetas)
+                    dtheta=(theta_r(Itheta)-theta_r(Itheta-1))/R_TWO
+                    stheta=(theta_r(Itheta)+theta_r(Itheta-1))/R_TWO
+                    W0=dphi*R_TWO*SIN(dtheta)*SIN(stheta)
+                    DO Jphi=1, Ng
+                        DO Jtheta=1,Ng
+                            W1=Wt(Jtheta)*Wp(Jphi)/W0
+
+                            CALL GET_SIN2_COS2(theta_p, thetas(Jtheta),&
+                                phi_p, phis(Jphi), sin_alpha2, cos_alpha2)
+
+                            func_corr=SIGN(R_ONE, cos_alpha2-sin_alpha2)
+                            sin_alpha=SQRT(MIN(sin_alpha2, cos_alpha2))
+                            deriv_corr=R_TWO*SQRT(sin_alpha2*cos_alpha2)
+
+                            II=GET_INTERVAL(sin_alpha, SCALARS%TABLE)
+                            v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SCALARS%TF(RC_E_LP))
+                            E_angle=v(1,:)*deriv_corr*W1
+
+                            CALL ROTATE_VEC(theta_p, phi_p, thetas(Jtheta),&
+                                phis(Jphi), E_angle, E_t, E_p)
+
+
+                            E_bkg(:, Itheta, E_THETA, Iphi)= &
+                                E_bkg(:, Itheta, E_THETA, Iphi)+E_t
+
+                            E_bkg(:, Itheta, E_PHI, Iphi)= &
+                                E_bkg(:, Itheta, E_PHI, Iphi)+E_p
+
+                            v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SCALARS%TF(RC_E_RL))
+                            E_bkg(:, Itheta, E_R, Iphi)= &
+                                E_bkg(:, Itheta, E_R, Iphi)+v(1,:)*func_corr*W1
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_SIN2_COS2(theta1, theta2, phi1, phi2, sin_a2, cos_a2)
+        REAL(DP), INTENT(IN) :: theta1, theta2, phi1, phi2
+        REAL(DP), INTENT(OUT) :: sin_a2, cos_a2
+        REAL(DP) :: sin_z2, ss
+        sin_z2=SIN((phi1-phi2)/R_TWO)**2
+        ss=SIN(theta1)*SIN(theta2)*sin_z2
+
+        sin_a2=SIN((theta1-theta2)/R_TWO)**2+ss
+        cos_a2=COS((theta1-theta2)/R_TWO)**2-ss
+    ENDSUBROUTINE
+
+    SUBROUTINE ROTATE_VEC(theta_p, phi_p, theta, phi, E, Et, Ep)
+        REAL(DP), INTENT(IN) :: theta_p, phi_p, theta, phi
+        COMPLEX(DP), INTENT(IN) ::  E(:)
+        COMPLEX(DP), INTENT(OUT) :: Et(:), Ep(:)
+        REAL(DP) :: sin_a2, cos_a2
+        REAL(DP) :: cos_alpha, sin_alpha, z
+        REAL(DP) :: a, b, c
+        z=phi-phi_p
+
+        a=SIN(theta-theta_p)+R_TWO*COS(theta)*SIN(theta_p)*SIN(z/R_TWO)**2
+        b=SIN(theta_p)*SIN(z)
+        CALL GET_SIN2_COS2(theta_p, theta, phi_p, phi, sin_a2, cos_a2)
+
+        c=R_TWO*SQRT(sin_a2*cos_a2)
+        cos_alpha=a/c
+        sin_alpha=b/c
+        Et=E*cos_alpha
+        Ep=E*sin_alpha
+    ENDSUBROUTINE
+
+    SUBROUTINE SCALARS_FOR_TIPPERS(run_data, I_src,  mpi, SCALARS)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(OUT) :: SCALARS
+
+        TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
+        TYPE (OPERATOR_D2D) :: S2A_OP
+        REAL(DP) :: s
+        INTEGER, PARAMETER :: Ng=8
+        CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%Source_Domain,&
+            run_data%Anomaly, &
+            run_data%work_bkg, TMP_domain)
+
+        ASSOCIATE(IE_OP=>S2A_OP%IE_OP)
+
+            S2A_OP%Src=run_data%Sources(I_src)%Currents_Data%Source_Domain
+            S2A_OP%Recv=run_data%Anomaly
+
+            IE_OP%mpi=mpi
+            IE_OP%Domain=TMP_domain
+
+            IE_OP%Bkg=run_data%work_bkg
+
+            CALL ADD_TO_BKG(IE_OP%Domain, IE_OP%Bkg)
+            CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Domain)
+
+            IE_OP%Nterms=run_data%cpt%Nterms_RC
+
+            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(S2A_OP%Recv%dphi, &
+                S2A_OP%Recv%thetas, S2A_OP%Recv%Nphi)
+
+            S2A_OP%IE_OP%TENSOR_TYPE=COLLOC_KERNEL
+
+            CALL SET_BKG_INDEXES(S2A_OP%IE_OP%bkg, S2A_OP%Src)
+            CALL SET_BKG_INDEXES(S2A_OP%IE_OP%bkg, S2A_OP%Recv)
+
+            S2A_OP%IE_OP%TN_rr=9*S2A_OP%Src%Nr*S2A_OP%Recv%Nr
+
+            s=GET_MIN_S(S2A_OP%IE_OP)    
+
+            CALL CREATE_SYMM_TABLE_STRUCTURE(IE_OP%GRID_LAT, s, Ng, &
+                Ng, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
+        ENDASSOCIATE
+        CALL CALCULATE_SCALARS_FOR_TIPPERS_S2A(run_data, I_src, S2A_OP, SCALARS)
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_SCALARS_FOR_TIPPERS_S2A(run_data, I_source, S2A_OP, SCALARS)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_source
+        TYPE (OPERATOR_D2D), INTENT(INOUT) :: S2A_OP
+        TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(INOUT) :: SCALARS
+
+        INTEGER:: I 
+        REAL(DP), ALLOCATABLE :: C_MULTS(:)
+
+
+        CALL CALCULATE_SERIES_S2A(run_data, I_source, S2A_OP)  
+
+        ASSOCIATE(IE_OP=>S2A_OP%IE_OP, SERIES=>S2A_OP%IE_OP%SERIES, &
+                mpi=>S2A_OP%IE_OP%mpi, GR_TABLE=>S2A_OP%IE_OP%GR_TABLE)
+            ALLOCATE(C_MULTS(0:IE_OP%Nterms))
+
+            CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
+
+            DO I=SERIES(1)%N_loc(1), SERIES(1)%N_loc(2)
+                SERIES(RC_E_LP)%S(I,:)=SERIES(RC_E_LP)%S(I,:)*C_MULTS(I)
+                SERIES(RC_E_RL)%S(I,:)=SERIES(RC_E_RL)%S(I,:)*C_MULTS(I)
+            ENDDO
+
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2A_OP%IE_OP%SERIES, SCALARS, mpi)
+            CALL DEALLOCATE_SERIES(S2A_OP)
+
+            CALL CHECK_MEM("SCALARS FOR SOURCE FOR TIPPERS HAS BEEN  OBTAINED", S2A_OP%IE_OP%MPI)
+
+            CALL DUMP_S2A_SCALARS(SCALARS, mpi)
+
+#ifdef dump_scalar
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SCALARS"
+#endif
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+
     SUBROUTINE TIPPERS_SERIES_CORRECTORS(A)
         REAL(DP), INTENT(INOUT) :: A(0:)
         REAL(DP), ALLOCATABLE :: B(:)
@@ -313,12 +512,12 @@ CONTAINS
         N=UBOUND(A,1)
         ALLOCATE(B(0:N))
         A(0)=R_ZERO
-        A(1)=-PI/R_TWO
-        B(0)=PI
+        A(1)=PI**2
+        B(0)=-R_TWO*PI**2
         B(1)=R_ZERO
         DO I=2, N
             A(I)=-( (R_TWO*I-R_ONE)*B(I-1)+ (I-R_TWO)*A(I-2))/(I+R_ONE)
-            B(I)=-((R_TWO*I-R_ONE)*A(I-1)+(I-R_ONE)*B(I-2))/I
+            B(I)=-( (R_TWO*I-R_ONE)*A(I-1)+(I-R_ONE)*B(I-2))/I
         ENDDO
     ENDSUBROUTINE
 
