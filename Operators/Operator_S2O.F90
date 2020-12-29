@@ -62,7 +62,8 @@ MODULE  S2O_OPERATOR_MODULE
     PUBLIC :: FFT_CURRENTS_FORWARD_S2O
     PUBLIC :: FFT_FIELDS_BACKWARD_S2O
     PUBLIC :: DUMP_WHOLE_S2O_TENSOR
-
+    PUBLIC :: DUMP_S2O_SCALARS
+    PUBLIC :: CALCULATE_SERIES_S2O
     PUBLIC :: CALC_FFT_OF_TENSOR
 CONTAINS
 !#define dump_series
@@ -181,8 +182,53 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
+        INTEGER :: N_src
+
+        CALL CALCULATE_SERIES_S2O(run_data, I_source, S2O_OP)
+
+        ASSOCIATE(bkg=>S2O_OP%IE_OP%bkg, Domain=>S2O_OP%IE_OP%Domain,&
+                Nterms=>S2O_OP%IE_OP%Nterms, mpi=>S2O_OP%IE_OP%mpi,&
+                IE_OP=>S2O_OP%IE_OP, rad_op=>S2O_OP%IE_OP%rad_op, &
+                SERIES=>S2O_OP%IE_OP%SERIES, GR_TABLE=>S2O_OP%IE_OP%GR_TABLE,&
+                freq=>run_data%Sources(I_source)%freq, siga=>run_data%siga)
+
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2O_OP%IE_OP%SERIES, S2O_OP%IE_OP%GR_TABLE, mpi)
+            CALL DEALLOCATE_SERIES(S2O_OP)
+
+            CALL CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
+
+            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
+            CALL SET_FIRST_Q_NNODES(IE_OP)
+
+            
+            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
+
+#ifdef dump_scalar
+            CALL FINALIZE_GEMMIE()
+            STOP "DUMP SCALARS"
+#endif
+            
+            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
+
+            CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
+            N_src=S2O_OP%Nr_src*S2O_OP%IE_OP%Domain%Ntheta
+
+            S2O_OP%FFT_calc_dom=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+                3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
+
+            S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+                3*S2O_OP%Ntheta_obs_max,&
+                S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_SERIES_S2O(run_data, I_source, S2O_OP)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_source
+        TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
+
         INTEGER:: Ir_s 
-        INTEGER:: L, J_bkg, J_rs, N_src
+        INTEGER:: L, J_bkg, J_rs
 
 
         ASSOCIATE(bkg=>S2O_OP%IE_OP%bkg, Domain=>S2O_OP%IE_OP%Domain,&
@@ -225,35 +271,7 @@ CONTAINS
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SERIES"
 #endif
-            
 
-            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(S2O_OP%IE_OP%SERIES, S2O_OP%IE_OP%GR_TABLE, mpi)
-            CALL DEALLOCATE_SERIES(S2O_OP)
-
-            CALL  CHECK_MEM("SCALARS FOR S2O  HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
-
-            CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
-            CALL SET_FIRST_Q_NNODES(IE_OP)
-
-            
-            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_S2O_SCALARS(GR_TABLE, mpi)
-
-#ifdef dump_scalar
-            CALL FINALIZE_GEMMIE()
-            STOP "DUMP SCALARS"
-#endif
-            
-            CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
-
-            CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
-            N_src=S2O_OP%Nr_src*S2O_OP%IE_OP%Domain%Ntheta
-
-            S2O_OP%FFT_calc_dom=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-                3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
-
-            S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-                3*S2O_OP%Ntheta_obs_max,&
-                S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
 

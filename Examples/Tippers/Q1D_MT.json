@@ -5,9 +5,9 @@
 	"Solve Equation": true, 
 	"Save Solution": true, 
 
-	"Calculate EM fields":false, 
+	"Calculate EM fields":true, 
 
-	"Output directory": "Sediments_Nr5_test6", 
+	"Output directory": "Sediments_Nr5_test8", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -77,24 +77,45 @@
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_1.bin" ,
-			"Output suffix": "MT_300_s_pol_1",
-			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_1.bin"
+			"Output suffix": "MT_300_s_pol_1"
 		},
 		{ 
 			"Period": 300,
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_2.bin" ,
-			"Output suffix": "MT_300_s_pol_2",
-			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_2.bin"
+			"Output suffix": "MT_300_s_pol_2"
 		},
 		{ 
 			"Period": 300,
 		   	"Source Type": "Distributed currents",
 			"Source Domain": "Tippers_J_Domain.json",
 			"Source Data": "MT_J_theta_pol_3.bin" ,
-			"Output suffix": "MT_300_s_pol_3",
-			"IE solution": "Sediments_Nr5_test3/E_sol_MT_300_s_pol_3.bin"
+			"Output suffix": "MT_300_s_pol_3"
+		},
+		{ 
+			"Period": 300,
+		   	"Source Type": "Source for tippers",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Pole Theta": 0,
+			"Pole Phi": 0,
+			"Output suffix": "MT_300_s_pol_1_t"
+		},
+		{ 
+			"Period": 300,
+		   	"Source Type": "Source for tippers",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Pole Theta": 135,
+			"Pole Phi": 180,
+			"Output suffix": "MT_300_s_pol_2_t"
+		},
+		{ 
+			"Period": 300,
+		   	"Source Type": "Source for tippers",
+			"Source Domain": "Tippers_J_Domain.json",
+			"Pole Theta": 135,
+			"Pole Phi": 270,
+			"Output suffix": "MT_300_s_pol_3_t"
 		}
 
 	],

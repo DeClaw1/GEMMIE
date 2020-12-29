@@ -25,7 +25,7 @@ MODULE SOLVERS
     USE Distributed_IO_Module
     USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD, RAD2DEG
     USE CONTAINERS_MODULE
-
+    USE TABLE_FUNCTIONS
     USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE
@@ -80,16 +80,19 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, fields, ONE_BY_ONE)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        LOGICAL, INTENT(IN) :: ONE_BY_ONE
+        LOGICAL :: ONE_BY_ONE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
-        INTEGER :: I, SRC_HASH, SRC_HASH_PREV
+        INTEGER :: I, SRC_HASH, SRC_HASH_PREV, Ns
         LOGICAL :: success
 
+        ONE_BY_ONE=ALL(run_data%ANOMALY_OP_HASH==run_data%SRC_OP_HASH)
+        IF (.NOT. ONE_BY_ONE) &
+            CALL LOGGER("Step by step")
 
         CALL SHOW_GENERAL_INFO(run_data)
 
@@ -101,7 +104,9 @@ CONTAINS
         ENDIF
 
         SRC_HASH_PREV=0
-        ALL_SOURCES: DO I=1, SIZE(run_data%Sources)
+        Ns=SIZE(run_data%Sources)
+        IF (.NOT. ONE_BY_ONE) Ns=1
+        ALL_SOURCES: DO I=1, Ns
             IF (ONE_BY_ONE) THEN
                 SRC_HASH=GET_OP_HASH(run_data, I)
                 IF (SRC_HASH==SRC_HASH_PREV) CYCLE ALL_SOURCES
@@ -553,6 +558,52 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, fields, SRC_HASH)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER, INTENT(IN) :: SRC_HASH
+
+        INTEGER :: I_src, K_op, I_obs
+        INTEGER :: Ns
+        INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ
+        TYPE (GREEN_SCALARS_TABLE_TYPE) :: SCALARS
+        COMPLEX(DP), ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
+        REAL(DP), ALLOCATABLE :: phi_recv(:)
+        Ns=SIZE(run_data%Sources)
+
+        PREV_HASH=-1
+        CALL OBTAIN_PHI_RECV(run_data, phi_recv)
+        ALL_SOURCES: DO I_src=1, Ns
+
+            IF (run_data%Sources(I_src)%src_type/=TIPPERS_SOURCE) CYCLE ALL_SOURCES
+            OP_HASH=GET_OP_HASH(run_data, I_src, SOURCE_IS_NOT_ANOMALY)
+            OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
+            IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES
+
+            IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
+            PREV_HASH=OP_HASH
+
+            CALL PRINTF_LOG("Start calculations  for tippers source:", I_src)
+
+            DO I_obs=1, SIZE(run_data%recvs%r)
+                CALL SCALARS_FOR_TIPPERS_S2O(run_data, I_src, I_obs,  mpi, SCALARS)
+
+                DO K_op=1, Ns
+                    IF (GET_OP_HASH(run_data, K_op, SOURCE_IS_NOT_ANOMALY)/=OP_HASH) CYCLE
+                    IF (run_data%Sources(K_op)%src_type/=TIPPERS_SOURCE) CYCLE 
+
+                    CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, K_op, fields, E_n, H_n)
+                    CALL CALCULATE_EM_FIELDS_FOR_TIPPERS_SRC(run_data, K_op, &
+                        SCALARS, run_data%recvs%thetas, phi_recv, E_n, H_n)
+                    CALL STORE_NORMAL_EM_FIELDS(run_data, K_op, I_obs, mpi,  E_n, H_n, fields)
+
+                ENDDO
+            ENDDO
+
+        ENDDO ALL_SOURCES
+
+    ENDSUBROUTINE
 
 
 
@@ -1089,30 +1140,26 @@ CONTAINS
         INTEGER :: I_obs_r, I_src,  K_op, I_nested
         INTEGER :: J_theta(2), N_loc_max, Ns
         INTEGER :: N_theta_obs
-        INTEGER :: OP_HASH
+        INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ
         
         Ns=SIZE(run_data%Sources)
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
 
         R_OBS: DO I_obs_r=1, SIZE(run_data%recvs%r)
+            PREV_HASH=-1
             ALL_SOURCES: DO I_src=1, Ns
-
-                IF (A_or_S  .EQV. SOURCE_IS_NOT_ANOMALY) THEN 
-                    IF (run_data%Sources(I_src)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
-                        CYCLE ALL_SOURCES
-                    ENDIF
-                ELSEIF (Apply_to_EJ .EQV. APPLY_TO_CURRENT) THEN
-                    IF (run_data%Sources(I_src)%src_type/=INSIDE_ANOMALY_SOURCE) THEN
-                        CYCLE ALL_SOURCES
-                    ENDIF
-                ENDIF
+                IF (IS_NOT_DIST_SOURCE(run_data, I_src,  A_or_S, Apply_to_EJ)) CYCLE ALL_SOURCES
 
 
                 OP_HASH=GET_OP_HASH(run_data, I_src, A_or_S)
+                OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
 
-                IF (OP_HASH/=I_src) CYCLE ALL_SOURCES
-                IF (SRC_HASH>0 .AND. OP_HASH/=SRC_HASH) CYCLE ALL_SOURCES
+
+                IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES
+
+                IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
+                PREV_HASH=OP_HASH
 
                 IF (I_src==1 .OR. SRC_HASH>0 ) THEN
                     CALL PRINTF_LOG("Start tensor calculations for observations at  depth:",&
@@ -1151,13 +1198,14 @@ CONTAINS
                     IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
 
                     DO K_op=1, Ns
+                        IF (IS_NOT_DIST_SOURCE(run_data, K_op,  A_or_S, Apply_to_EJ)) CYCLE
+
                         IF ( GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH ) CYCLE
 
                         CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
                             fields, E_a, H_a, Apply_to_EJ)
 
                         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
-                           
 
                             CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol, &
                                 APPLY_TO_FIELD, E_a(:,:,:,K_op), H_a(:,:,:,K_op))
@@ -1218,6 +1266,8 @@ CONTAINS
                 ENDDO THETAS
 
                 DO K_op=1, Ns
+                    
+                    IF (IS_NOT_DIST_SOURCE(run_data, K_op,  A_or_S, Apply_to_EJ)) CYCLE
                     IF (GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH) CYCLE
                     
                     CALL STORE_AN_EM_FIELDS(run_data, K_op, I_obs_r, mpi, &
@@ -1229,12 +1279,34 @@ CONTAINS
                             H_a_nested(:,:,:,:,K_op),  fields)
                     ENDIF
                 ENDDO
+
                 CALL DEALLOCATE_FFT_BUFFERS(D2O_OP)
             ENDDO ALL_SOURCES
         ENDDO R_OBS
 
         CALL DEALLOCATE_SCALARS(D2O_OP)
     ENDSUBROUTINE
+
+
+    FUNCTION IS_NOT_DIST_SOURCE(run_data, I_src,  A_or_S, Apply_to_EJ) RESULT(RES)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER , INTENT(IN) :: I_src
+        LOGICAL, INTENT(IN) :: A_or_S
+        LOGICAL, INTENT(IN) :: Apply_to_EJ
+        LOGICAL :: RES
+
+        RES=.FALSE.
+
+        IF (A_or_S  .EQV. SOURCE_IS_NOT_ANOMALY) THEN 
+            IF (run_data%Sources(I_src)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
+                RES=.TRUE.
+            ENDIF
+        ELSEIF (Apply_to_EJ .EQV. APPLY_TO_CURRENT) THEN
+            IF (run_data%Sources(I_src)%src_type/=INSIDE_ANOMALY_SOURCE) THEN
+                RES=.TRUE.
+            ENDIF
+        ENDIF
+    ENDFUNCTION
 
 
     SUBROUTINE CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, E_a, H_a, SINGLE)
@@ -1465,7 +1537,7 @@ CONTAINS
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER, INTENT(IN) :: SRC_HASH
-        INTEGER :: I, Ns, K1, K2
+        INTEGER :: I, Ns 
         TYPE (BACKGROUND_TYPE) :: bkg
         Ns=SIZE(run_data%Sources)
 
@@ -1501,14 +1573,16 @@ CONTAINS
         INTEGER :: I_src, K_op
         INTEGER :: J_theta(2), N_loc_max, Ns
         INTEGER :: N_theta_obs, N
-        INTEGER :: OP_HASH
+        INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ
         Ns=SIZE(run_data%Sources)
-
+        PREV_HASH=-1
         ALL_SOURCES: DO I_src=1, Ns
             IF (run_data%Sources(I_src)%src_type/=OUTSIDE_ANOMALY_SOURCE) CYCLE ALL_SOURCES
-            OP_HASH=GET_OP_HASH(run_data, I_src)
-            IF (SRC_HASH>0 .AND. OP_HASH/=SRC_HASH) CYCLE ALL_SOURCES
-            IF (OP_HASH/=I_src) CYCLE ALL_SOURCES
+            OP_HASH=GET_OP_HASH(run_data, I_src, SOURCE_IS_NOT_ANOMALY)
+            OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
+            IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES
+            IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
+            PREV_HASH=OP_HASH
             IF (ALLOCATED(J_ext)) DEALLOCATE(J_ext)
             IF (ALLOCATED(E_loc)) DEALLOCATE(E_loc)
 
@@ -1519,20 +1593,6 @@ CONTAINS
             N_theta_obs=D2D_OP%Recv%Ntheta
 
             CALL LOGGER("CALCULATE SCALARS FOR S2A")
-            !--------
-            K_op=I_src
-            IF (.NOT. ALLOCATED(fields(K_op)%E_bkg)) THEN
-                ALLOCATE (fields(K_op)%E_bkg(run_data%Anomaly%Nr,&
-                    run_data%Anomaly%Ntheta, E_THETA:E_R,&
-                    run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-            ENDIF
-            CALL CALCULATE_RHS_FOR_IE_TIPPERS_SRC(run_data, I_src, mpi, &
-                DEG2RAD(135), DEG2RAD(270), fields(K_op)%E_bkg)
-            CALL STORE_E_BKG_FROM_CONTAINER(run_data, I_src, mpi, fields(I_src))
-
-            CALL FINALIZE_GEMMIE()
-            STOP "TEST"
-!----------
             CALL CALCULATE_SCALARS_S2A(run_data, OP_HASH, D2D_OP)
 
             J_theta(1)=1
@@ -1560,7 +1620,8 @@ CONTAINS
                 IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
 
                 DO K_op=1, Ns
-                    IF (GET_OP_HASH(run_data, K_op)/=OP_HASH) CYCLE
+                    IF (run_data%Sources(K_op)%src_type/=OUTSIDE_ANOMALY_SOURCE) CYCLE 
+                    IF (GET_OP_HASH(run_data, K_op, SOURCE_IS_NOT_ANOMALY)/=OP_HASH) CYCLE
 
                     IF (ALLOCATED( Currents)) THEN
                         CALL APPLY_OPERATOR_S2A(D2D_OP, Currents(K_op)%J_ext, E_loc(:,1:N,:,:))
@@ -1593,6 +1654,52 @@ CONTAINS
 
         CALL DEALLOCATE_FFT_BUFFERS(D2D_OP)
         CALL DEALLOCATE_SCALARS(D2D_OP)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, fields, SRC_HASH)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER, INTENT(IN) :: SRC_HASH
+
+        INTEGER :: I_src, K_op
+        INTEGER :: Ns
+        INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ
+        TYPE (GREEN_SCALARS_TABLE_TYPE) :: SCALARS
+        Ns=SIZE(run_data%Sources)
+        
+        PREV_HASH=-1
+        ALL_SOURCES: DO I_src=1, Ns
+
+            IF (run_data%Sources(I_src)%src_type/=TIPPERS_SOURCE) CYCLE ALL_SOURCES
+            OP_HASH=GET_OP_HASH(run_data, I_src, SOURCE_IS_NOT_ANOMALY)
+            OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
+            IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES
+
+            IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
+            PREV_HASH=OP_HASH
+
+            CALL PRINTF_LOG("Start calculations  for tippers source:", OP_HASH)
+
+            CALL SCALARS_FOR_TIPPERS_S2A(run_data, I_src,  mpi, SCALARS)
+
+            DO K_op=1, Ns
+                IF (GET_OP_HASH(run_data, K_op, SOURCE_IS_NOT_ANOMALY)/=OP_HASH) CYCLE
+                IF (run_data%Sources(K_op)%src_type/=TIPPERS_SOURCE) CYCLE 
+
+                IF (.NOT. ALLOCATED(fields(K_op)%E_bkg)) THEN
+                    ALLOCATE (fields(K_op)%E_bkg(run_data%Anomaly%Nr,&
+                        run_data%Anomaly%Ntheta, E_THETA:E_R,&
+                        run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+                ENDIF
+
+                CALL CALCULATE_RHS_FOR_IE_TIPPERS_SRC(run_data, K_op, SCALARS,&
+                    fields(K_op)%E_bkg)
+
+            ENDDO
+
+        ENDDO ALL_SOURCES
+
     ENDSUBROUTINE
     
     SUBROUTINE SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add, fields, SRC_HASH)
@@ -2123,6 +2230,7 @@ CONTAINS
 
         IF ( .NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, fields, SRC_HASH)
+        CALL CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, fields, SRC_HASH)
 
         store_currents= .TRUE. ! run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi, fields,&
@@ -2168,28 +2276,17 @@ CONTAINS
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(DOMAIN_SHAPE_TYPE) :: domain
 
-        INTEGER:: I_phi, L_obs, Nphi_loc(2)
+        INTEGER  :: L_obs
         REAL(DP) :: r_obs
         
         r_obs=run_data%recvs%r(I_obs)
-        IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
-            ALLOCATE(phi_s(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
-            DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
-                phi_s(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi+&
-                    run_data%Anomaly%phi0
-            ENDDO
-            CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%anomaly, run_data%work_bkg, domain, bkg)
-        ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN
-            Nphi_loc=run_data%recvs%Nphi_loc
-            ALLOCATE(phi_s(Nphi_loc(1):Nphi_loc(2)))
-            phi_s=run_data%recvs%phis(Nphi_loc(1):Nphi_loc(2))
-            bkg=run_data%work_bkg
-        ELSE
-            CALL LOGGER_ERROR("There are no way to determine phi coordinates of the recievers")
-            CALL FINALIZE_GEMMIE()
-            STOP 39
-        ENDIF
+        CALL OBTAIN_PHI_RECV(run_data, phi_s)
 
+        IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
+            CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%anomaly, run_data%work_bkg, domain, bkg)
+        ELSE
+            bkg=run_data%work_bkg
+        ENDIF
 
         L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
@@ -2199,6 +2296,30 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(INOUT) , ALLOCATABLE :: phi_recv(:)
+
+        INTEGER:: I_phi,  Nphi_loc(2)
+        IF (ALLOCATED(phi_recv)) DEALLOCATE(phi_recv)
+
+        IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
+            ALLOCATE(phi_recv(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
+            DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
+                phi_recv(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi+&
+                    run_data%Anomaly%phi0
+            ENDDO
+        ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN
+            Nphi_loc=run_data%recvs%Nphi_loc
+            ALLOCATE(phi_recv(Nphi_loc(1):Nphi_loc(2)))
+            phi_recv=run_data%recvs%phis(Nphi_loc(1):Nphi_loc(2))
+        ELSE
+            CALL LOGGER_ERROR("There are no way to determine phi coordinates of the recievers")
+            CALL FINALIZE_GEMMIE()
+            STOP 39
+        ENDIF
+
+    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data,I, E_bkg, A2A_OP, E_sol)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data

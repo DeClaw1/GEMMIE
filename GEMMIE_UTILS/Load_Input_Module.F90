@@ -679,19 +679,36 @@ CONTAINS
             CASE (INSIDE_ANOMALY_SOURCE_NAME)
                 Sources(I)%src_type=INSIDE_ANOMALY_SOURCE 
             CASE (OUTSIDE_ANOMALY_SOURCE_NAME)
-                Sources(I)%src_type=OUTSIDE_ANOMALY_SOURCE 
+                Sources(I)%src_type=OUTSIDE_ANOMALY_SOURCE
+            CASE (TIPPERS_SOURCE_NAME)
+                Sources(I)%src_type=TIPPERS_SOURCE
             CASE DEFAULT
                 CALL PRINTF_LOG("Unsupported source type: "//src_type_str//" in the source ", I)
                 ierror=I
                 EXIT SOURCES_LOOP
             ENDSELECT
 
-            CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data)
+            IF (Sources(I)%src_type/=TIPPERS_SOURCE) THEN
+                CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data)
+            ENDIF
+
             CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data)
             IF (Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
                 ALLOCATE(Sources(I)%Currents_Data)
                 CALL FSON_GET(p_src, "Source Domain", Sources(I)%Currents_Data%fname)
                 CALL ADD_INPUT_DIR(input_dir, Sources(I)%Currents_Data%fname)
+            ENDIF
+
+            IF (Sources(I)%src_type==TIPPERS_SOURCE) THEN
+                ALLOCATE(Sources(I)%Currents_Data)
+                CALL FSON_GET(p_src, "Source Domain", Sources(I)%Currents_Data%fname)
+                CALL ADD_INPUT_DIR(input_dir, Sources(I)%Currents_Data%fname)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(p_src, "Pole Theta", "Pole Theta",&
+                    Sources(I)%Currents_Data%pole_theta, R_ZERO)
+
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(p_src, "Pole Phi", "Pole Phi",&
+                    Sources(I)%Currents_Data%pole_phi, R_ZERO)
+                Sources(I)%Currents_Data%CURRENT_BY_EQ=.TRUE.
             ENDIF
 
             CALL FSON_GET(p_src, "Output suffix", Sources(I)%output_suffix)
@@ -987,7 +1004,7 @@ CONTAINS
                 CASE(SHS_SOURCE) 
                     CALL LOAD_SHS_BASED_SRC(Sources(I), mpi)
                 CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
-                CASE (OUTSIDE_ANOMALY_SOURCE)
+                CASE (OUTSIDE_ANOMALY_SOURCE, TIPPERS_SOURCE)
                    CALL LOAD_SOURCE_DOMAIN_DATA(Sources(I), mpi, RE)
                 CASE DEFAULT
                     CALL PRINTF_LOG("Unsupported source type for source ", I)
@@ -1368,9 +1385,9 @@ CONTAINS
         N=SIZE(run_data%Sources)
         ALLOCATE(run_data%ANOMALY_OP_HASH(N))
         ALLOCATE(run_data%SRC_OP_HASH(N))
+        run_data%ANOMALY_OP_HASH=[(I, I=1, N)]
+        run_data%SRC_OP_HASH=[(I, I=1, N)]
         IF (.NOT. run_data%solver%ALLOW_REUSE_TENSORS) THEN
-            run_data%ANOMALY_OP_HASH=[(I, I=1, N)]
-            run_data%SRC_OP_HASH=[(I, I=1, N)]
             RETURN
         ENDIF
         DO I=1, N
@@ -1384,13 +1401,23 @@ CONTAINS
 
         DO I=1, N
             DO J=1, I
-                IF (run_data%ANOMALY_OP_HASH(I)==J .AND. &
-                    & run_data%Sources(J)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
-                    IF (TRIM(run_data%Sources(J)%Currents_Data%fname)&
-                        &==TRIM(run_data%Sources(I)%Currents_Data%fname)) THEN
+                IF (run_data%ANOMALY_OP_HASH(I)==J) THEN
+                    SELECT CASE (run_data%Sources(I)%src_type)
+                    CASE (OUTSIDE_ANOMALY_SOURCE)
+                        IF (TRIM(run_data%Sources(J)%Currents_Data%fname)&
+                            &==TRIM(run_data%Sources(I)%Currents_Data%fname)) THEN
+                            run_data%SRC_OP_HASH(I)=J
+                            EXIT 
+                        ENDIF
+                    CASE (TIPPERS_SOURCE)
+                        IF (TRIM(run_data%Sources(J)%Currents_Data%fname)&
+                            &==TRIM(run_data%Sources(I)%Currents_Data%fname)) THEN
+                            run_data%SRC_OP_HASH(I)=J
+                            EXIT 
+                        ENDIF
+                    CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
                         run_data%SRC_OP_HASH(I)=J
-                        EXIT 
-                    ENDIF
+                    ENDSELECT
                 ENDIF
             ENDDO
         ENDDO

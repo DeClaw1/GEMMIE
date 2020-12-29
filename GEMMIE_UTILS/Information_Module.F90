@@ -87,20 +87,23 @@ MODULE INFORMATION_MODULE
             CALL SHOW_FREQ_PERIOD(Sources(I)%freq)
 
             CALL LOGGER("Source type:      "//trim(SOURCE_TYPES(Sources(I)%src_type)))
-
-            IF (Sources(I)%src_type /=SHS_SOURCE) THEN
-                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
-                IF (Sources(I)%src_type ==OUTSIDE_ANOMALY_SOURCE) THEN
-                    CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
-                ENDIF
-            ELSE
-
+            SELECT CASE(Sources(I)%src_type)
+            CASE (SHS_SOURCE)
                 CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data))
                 CALL LOGGER("ATTENTION !!!")
                 CALL LOGGER("Harmonics' coefficients must represent scalar POTENTIAL of external magentic field !!")
                 CALL LOGGER("Harmonics' coefficients are assumed be in nT !!")
                 CALL LOGGER("Spherical  harmonics' are assumed be Schmidt-normalized !!")
-            ENDIF
+            CASE (OUTSIDE_ANOMALY_SOURCE)
+                CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
+                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
+            CASE (INSIDE_ANOMALY_SOURCE)
+                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
+            CASE (TIPPERS_SOURCE)
+                CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
+            CASE  DEFAULT
+                CALL LOGGER_ERROR("Unsupported source")
+            ENDSELECT
 
             IF (ALLOCATED(Sources(I)%guess_path)) THEN
                 CALL LOGGER("Previous IE solution will be loaded from "//trim(Sources(I)%guess_path))
