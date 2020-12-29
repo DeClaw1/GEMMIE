@@ -1501,6 +1501,7 @@ CONTAINS
         INTEGER :: I, Ns
         IF ( .NOT. run_data%solver%SOLVE_EQUATION ) RETURN
         CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, fields, SRC_HASH)
+        CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, fields, SRC_HASH)
         CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data,  Currents,  mpi, fields, SRC_HASH)
 
         CALL CHECK_MEM(" BEFORE STORAGE", mpi)
