@@ -335,7 +335,8 @@ CONTAINS
                         CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%r(&
                             NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)),&
                             F_out(:,:, Itp, It, Ipp, Ip), csigma, &
-                           NIE_domain%P_INTERP, NIE_domain%P_INTERP, IERROR)
+                           0, 1, IERROR)
+                           !NIE_domain%P_INTERP, NIE_domain%P_INTERP, IERROR)
                         IF (IERROR/=0) THEN
                             PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
                             STOP 45

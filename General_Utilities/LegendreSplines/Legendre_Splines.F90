@@ -277,10 +277,12 @@ CONTAINS
 #ifdef compile_all
         CASE(25) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_1_0_0.inc' 
-            INCLUDE 'legendre_splines_include/approx_spline_rhs_1_0_0.inc' 
+            INCLUDE 'legendre_splines_include/approx_spline_rhs_1_0_0.inc'
+#endif 
         CASE(30) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_1_0_1.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_1_0_1.inc' 
+#ifdef compile_all
         CASE(50) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_2_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_2_0_0.inc' 
@@ -787,7 +789,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: Y(0:N)
         COMPLEX(DP), INTENT(IN) :: C(0:,1:)
         COMPLEX(DP), INTENT(IN) :: sg(1:)
-        COMPLEX(DP), INTENT(INOUT)::F(0:P_out, N)
+        COMPLEX(DP), INTENT(INOUT)::F(0:, 1:)
         INTEGER, INTENT(OUT), OPTIONAL :: IERROR
         COMPLEX(DP) :: B(N*(P_out+2)-1)
         COMPLEX(DP) :: AB(3*(P_out+1)+1,SIZE(B))
@@ -802,13 +804,13 @@ CONTAINS
 
         II = 5*P_out+P_in
         SELECT CASE(II) 
-#ifdef compile_all
         CASE(5) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_1_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_1_0_0.inc' 
         CASE(6) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_1_0_1.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_1_0_1.inc' 
+#ifdef compile_all
         CASE(10) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_2_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_2_0_0.inc' 
