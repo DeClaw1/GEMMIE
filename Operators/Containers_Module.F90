@@ -19,6 +19,7 @@ MODULE CONTAINERS_MODULE
         COMPLEX(DP), ALLOCATABLE  ::  E_rhs( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  E_a_out(:, :, :, :)
         COMPLEX(DP), ALLOCATABLE  ::  H_a_out(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE  :: sig_b(:)
     ENDTYPE
 
     TYPE :: FIELDS_CONTAINER

@@ -7,7 +7,7 @@
 
 	"Calculate EM fields":true, 
 
-	"Output directory": "Sediments_Nr5_test8", 
+	"Output directory": "Sediments_Nr5_test9", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -56,7 +56,7 @@
 		"Depths": [0]
 	},
 
-	"Nested Domains1":[
+	"Nested Domains":[
 		{
 			"Theta range": [80, 110],
 			"Theta rim" : [2, 2],
@@ -72,27 +72,6 @@
 
 
 	"Sources":[
-		{ 
-			"Period": 300,
-		   	"Source Type": "Distributed currents",
-			"Source Domain": "Tippers_J_Domain.json",
-			"Source Data": "MT_J_theta_pol_1.bin" ,
-			"Output suffix": "MT_300_s_pol_1"
-		},
-		{ 
-			"Period": 300,
-		   	"Source Type": "Distributed currents",
-			"Source Domain": "Tippers_J_Domain.json",
-			"Source Data": "MT_J_theta_pol_2.bin" ,
-			"Output suffix": "MT_300_s_pol_2"
-		},
-		{ 
-			"Period": 300,
-		   	"Source Type": "Distributed currents",
-			"Source Domain": "Tippers_J_Domain.json",
-			"Source Data": "MT_J_theta_pol_3.bin" ,
-			"Output suffix": "MT_300_s_pol_3"
-		},
 		{ 
 			"Period": 300,
 		   	"Source Type": "Source for tippers",

@@ -9,6 +9,8 @@ MODULE  LEGENDRE_SPLINES_MODULE
     INTERFACE CREATE_APPROX_SPLINE
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CMPLX
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CMPLX_INPLACE
+        MODULE PROCEDURE CREATE_APPROX_SPLINE_CONT_WEIGHT_CMPLX
+        MODULE PROCEDURE CREATE_APPROX_SPLINE_CMPLX_CONT_WEIGHT_INPLACE
 #ifdef compile_all
         MODULE PROCEDURE CREATE_APPROX_SPLINE_REAL
         MODULE PROCEDURE CREATE_APPROX_SPLINE_REAL_INPLACE
@@ -22,17 +24,20 @@ MODULE  LEGENDRE_SPLINES_MODULE
 #endif
     ENDINTERFACE
 
-#ifdef compile_all
     INTERFACE CREATE_APPROX_SPLINE_CONT_WEIGHT
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CONT_WEIGHT_CMPLX
+        MODULE PROCEDURE CREATE_APPROX_SPLINE_CMPLX_CONT_WEIGHT_INPLACE
+#ifdef compile_all
         MODULE PROCEDURE CREATE_APPROX_SPLINE_CONT_WEIGHT_REAL
+#endif
     ENDINTERFACE
 
     INTERFACE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT
         MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT_CMPLX
+#ifdef compile_all
         MODULE PROCEDURE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT_REAL
-    ENDINTERFACE
 #endif
+    ENDINTERFACE
     PUBLIC :: CREATE_APPROX_SPLINE
 #ifdef compile_all
     PUBLIC :: CREATE_APPROX_SPLINE_CONT_WEIGHT
@@ -55,7 +60,7 @@ CONTAINS
                 IERROR=-3
                 RETURN
             ELSE
-                PRINT*, "NUMBER OF INTERVALS IS INCONSISTENT WITH SHAPE OF A:", SIZE(X)-1, SIZE(A, 1)
+                PRINT*, "NUMBER OF INTERVALS IS INCONSISTENT WITH SHAPE OF A:", SIZE(X)-1, SIZE(A, 2)
                 STOP 31
             ENDIF
         ENDIF
@@ -76,6 +81,51 @@ CONTAINS
         ENDIF
         A(P_out+1:, : )=C_ZERO
         A(0:P_out, 1: SIZE(X)-1 )=C
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_APPROX_SPLINE_CMPLX_CONT_WEIGHT_INPLACE(X, A, W, P_in, P_out, IERROR)
+        REAL(DP),INTENT(IN) :: X(0:) 
+        COMPLEX(DP),INTENT(INOUT) :: A(0:, 1:) 
+        COMPLEX(DP), INTENT(IN) :: W(1:)
+        INTEGER,INTENT(IN) ::  P_in, P_out
+        INTEGER, OPTIONAL, INTENT (OUT) :: IERROR
+        COMPLEX(DP) :: C(0:P_out, 1:SIZE(X)-1)
+        IF (SIZE(X)/=SIZE(A,2)+1) THEN
+            IF (PRESENT(IERROR) ) THEN
+                IERROR=-3
+                RETURN
+            ELSE
+                PRINT*, "NUMBER OF INTERVALS IS INCONSISTENT WITH SHAPE OF A:", SIZE(X)-1, SIZE(A, 2)
+                STOP 31
+            ENDIF
+        ENDIF
+        IF (SIZE(W)/=SIZE(A,2)) THEN
+            IF (PRESENT(IERROR) ) THEN
+                IERROR=-4
+                RETURN
+            ELSE
+                PRINT*, "NUMBER OF WEIGHTS IS INCONSISTENT WITH SHAPE OF A:", SIZE(W), SIZE(A, 2)
+                STOP 31
+            ENDIF
+        ENDIF
+        IF (P_out >SIZE(A,1)) THEN
+            IF (PRESENT(IERROR) ) THEN
+                IERROR=-2
+                RETURN
+            ELSE
+                PRINT*, "VALUE FOR THE ORDER OF OUTPUT IS INCONSISTENT WITH SHAPE OF A:", P_out, SIZE(A, 1)
+                STOP 30
+            ENDIF
+        ELSE
+            IF (PRESENT(IERROR)) THEN
+                CALL CREATE_APPROX_SPLINE_CONT_WEIGHT_CMPLX(X, A, P_in, P_out, W,  C, IERROR)
+            ELSE
+                CALL CREATE_APPROX_SPLINE_CONT_WEIGHT_CMPLX(X, A, P_in, P_out, W,  C)
+            ENDIF
+        ENDIF
+        A(P_out+1:, : )=C_ZERO
+        A(0:P_out, 1: SIZE(X)-1 )=C
+
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_APPROX_SPLINE_CMPLX(X, A, P_in, P_out, S_max,  C, IERROR)
@@ -137,7 +187,6 @@ CONTAINS
         C(0:P_out, : )=TMP
     ENDSUBROUTINE 
 
-#ifdef compile_all
     SUBROUTINE CREATE_APPROX_SPLINE_CONT_WEIGHT_CMPLX(X, A, P_in, P_out, W,  RES, IERROR)
         INTEGER,INTENT(IN) ::  P_in, P_out
         REAL(DP),INTENT(IN) :: X(0:) 
@@ -205,7 +254,6 @@ CONTAINS
         RES(P_out+1:, : )=R_ZERO
         RES(0:P_out, : )=TMP
     ENDSUBROUTINE 
-#endif
 
     SUBROUTINE CALC_APPROX_SPLINE_COEFFS_CMPLX(Y, C, N,  P_in, P_out, S_max, F, IERROR)
         EXTERNAL ZGESV
@@ -733,7 +781,6 @@ CONTAINS
     ENDSUBROUTINE
 
 
-#ifdef compile_all
     SUBROUTINE CALC_APPROX_SPLINE_COEFFS_CONT_WEIGHT_CMPLX(Y, C, N,  P_in, P_out, sg, F, IERROR)
         EXTERNAL ZGESV
         INTEGER, INTENT(IN) :: N, P_in, P_out
@@ -755,6 +802,7 @@ CONTAINS
 
         II = 5*P_out+P_in
         SELECT CASE(II) 
+#ifdef compile_all
         CASE(5) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_1_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_1_0_0.inc' 
@@ -778,10 +826,12 @@ CONTAINS
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_3_0_1.inc' 
         CASE(17) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_3_0_2.inc' 
-            INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_3_0_2.inc' 
+            INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_3_0_2.inc'
+#endif 
         CASE(18) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_3_0_3.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_3_0_3.inc' 
+#ifdef compile_all
         CASE(20) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_4_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_4_0_0.inc' 
@@ -814,7 +864,8 @@ CONTAINS
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_5_0_4.inc' 
         CASE(30) 
             INCLUDE 'legendre_splines_include/approx_spline_cont_weight_matrix_5_0_5.inc' 
-            INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_5_0_5.inc' 
+            INCLUDE 'legendre_splines_include/approx_spline_cont_weight_rhs_5_0_5.inc'
+#endif 
         CASE DEFAULT 
             IF (PRESENT(IERROR)) THEN
                 IERROR=1
@@ -843,6 +894,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
+#ifdef compile_all
     SUBROUTINE CREATE_APPROX_SPLINE_REAL_INPLACE(X, A, P_in, P_out, S_max, IERROR)
         INTEGER,INTENT(IN) ::  P_in, P_out, S_max
         REAL(DP),INTENT(IN) :: X(0:) 

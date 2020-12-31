@@ -215,7 +215,8 @@ CONTAINS
                         mpi, fields(I_src)%E_bkg_add)
                 ELSE
                     CALL PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                        run_data%Anomaly,  fields_prev(I_src)%Nested(I_n)%E_rhs, &
+                        run_data%Anomaly, fields_prev(I_src)%Nested(I_n)%sig_b,&
+                        fields_prev(I_src)%Nested(I_n)%E_rhs, &
                         mpi, fields(I_src)%E_bkg_add)
                 ENDIF
 
@@ -436,13 +437,15 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    SUBROUTINE PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(NIE_domain, Anomaly, field_in, mpi, field_out)
+    SUBROUTINE PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(NIE_domain, Anomaly, sig_b, field_in, mpi, field_out)
         TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE (DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        COMPLEX(DP), INTENT(IN) :: sig_b(NIE_domain%Nr_loc_dom(1):)
         COMPLEX(DP), INTENT(IN) :: field_in(NIE_domain%Nr_loc_plus_dom(1):,&
             NIE_domain%Ntheta_loc_plus_dom(1):, E_THETA:, :)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(INOUT) :: field_out(:,:,:,:)
+
         COMPLEX(DP), ALLOCATABLE :: F_interp(:,:,:,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:)
         INTEGER :: Nphi, Kphi, Nphi2(2)
@@ -469,7 +472,7 @@ CONTAINS
             0:NIE_domain%P_INTERP, NIE_domain%Ntheta_loc_dom(1): NIE_domain%Ntheta_loc_dom(2), &
             0:NIE_domain%P_INTERP, NIE_domain%Nphi_loc(1): NIE_domain%Nphi_loc(2), E_THETA:E_R))
 
-        CALL PREPARE_INTERPOLANT(NIE_domain, TMP, mpi, F_interp)
+        CALL PREPARE_INTERPOLANT(NIE_domain, TMP, sig_b, mpi, F_interp)
 
         DEALLOCATE(TMP)
 
@@ -1492,6 +1495,33 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE SET_SIGMA_BKG(run_data, I_nested, A2A_OP, sig_b )
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_nested
+        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: sig_b(:)
+        INTEGER ::   SIG_BNDS(1,2)
+        INTEGER ::  Ir
+        
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+
+        ASSOCIATE( &
+                Nr_loc=>run_data%NIE_DATA(I_nested)%Nr_loc_dom&
+                )
+
+            SIG_BNDS(:,1)=[Nr_loc(1)]
+            SIG_BNDS(:,2)=[Nr_loc(2)]
+
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(sig_b, SIG_BNDS)
+            
+            DO Ir=Nr_loc(1), Nr_loc(2)
+                sig_b(Ir)=GET_SIGB(A2A_OP, Ir)
+            ENDDO
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  Currents,  mpi, fields, SRC_HASH)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
@@ -1799,12 +1829,13 @@ CONTAINS
 
                 CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, fields%E_sol, &
                     A2A_OP, fields%nested(I_nested)%J_loc)
+                CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP, fields%nested(I_nested)%sig_b )
 
             ENDDO
         ENDIF
     ENDSUBROUTINE
 
-
+    
 
 
 

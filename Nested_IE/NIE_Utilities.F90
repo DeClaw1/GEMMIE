@@ -256,10 +256,11 @@ CONTAINS
     ENDFUNCTION
     
 
-    SUBROUTINE PREPARE_INTERPOLANT(NIE_domain, F_in, mpi, F_out)
+    SUBROUTINE PREPARE_INTERPOLANT(NIE_domain, F_in, sig_b, mpi, F_out)
         TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(IN) :: F_in(NIE_domain%Nr_loc_dom(1):,&
             NIE_domain%NTheta_loc_dom(1):, E_THETA:, NIE_domain%Nphi_loc(1):)
+        COMPLEX(DP), INTENT(IN) :: sig_b(NIE_domain%Nr_loc_dom(1):)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(OUT) :: F_out(0:, NIE_domain%Nr_loc_dom(1):,&
             0:, NIE_domain%NTheta_loc_dom(1):, 0:, NIE_domain%Nphi_loc(1):, E_THETA:)
@@ -285,7 +286,7 @@ CONTAINS
 
         CALL INTERP_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_R)) 
         CALL INTERP_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_R)) 
-        CALL INTERP_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_R)) 
+        CALL INTERP_ALONG_R_W_COND(NIE_domain, sig_b, F_out(:,:,:,:,:,:, E_R)) 
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_R(NIE_domain, F_out) 
@@ -305,6 +306,36 @@ CONTAINS
                             NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)),&
                             F_out(:,:, Itp, It, Ipp, Ip), &
                            NIE_domain%P_INTERP, NIE_domain%P_INTERP, S, IERROR)
+                        IF (IERROR/=0) THEN
+                            PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
+                            STOP 45
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE INTERP_ALONG_R_W_COND(NIE_domain, csigma, F_out) 
+        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(IN) :: csigma(:)
+        COMPLEX(DP), INTENT(INOUT) :: F_out(0:, NIE_domain%Nr_loc_plus_dom(1):,&
+            1:, 1:, 1:, 1:)
+        INTEGER :: IERROR
+        INTEGER :: Itp, It, Ipp, Ip, S
+        IF (NIE_domain%Nr_loc_dom(2)-NIE_domain%Nr_loc_dom(1)==0) RETURN
+
+        S=MAX(NIE_domain%P_INTERP-1,0)
+        DO Ip=1,SIZE(F_out, 6)
+            DO Ipp=1, SIZE(F_out, 5)
+                DO It=1, SIZE(F_out, 4)
+                    DO Itp=1, SIZE(F_out, 3) 
+                        CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%r(&
+                            NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)),&
+                            F_out(:,:, Itp, It, Ipp, Ip), csigma, &
+                           NIE_domain%P_INTERP, NIE_domain%P_INTERP, IERROR)
                         IF (IERROR/=0) THEN
                             PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
                             STOP 45

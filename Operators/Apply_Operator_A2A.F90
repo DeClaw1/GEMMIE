@@ -24,8 +24,11 @@ MODULE  APPLY_OPERATOR_A2A_Module
         MODULE PROCEDURE GET_DSIG_A2A
     ENDINTERFACE
 
+    INTERFACE GET_SIGB
+        MODULE PROCEDURE GET_SIGB_A2A
+    ENDINTERFACE
 
-    PUBLIC:: APPLY_OPERATOR_A2A, GET_DSIG
+    PUBLIC:: APPLY_OPERATOR_A2A, GET_DSIG, GET_SIGB
 CONTAINS
 !#define only_lat
     SUBROUTINE APPLY_OPERATOR_A2A(A2A_OP, E_in, E_out, OP_TYPE)
@@ -292,11 +295,18 @@ CONTAINS
         TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: Ir, Itheta, Iphi
         COMPLEX(DP) :: RES 
-        INTEGER :: I_bkg
         COMPLEX(DP) :: sigb
+        sigb=GET_SIGB_A2A(A2A_OP, Ir)
+        RES=A2A_OP%siga(Ir, Itheta, Iphi)-sigb
+    ENDFUNCTION
+
+    FUNCTION GET_SIGB_A2A(A2A_OP, Ir) RESULT(sigb)
+        TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: Ir
+        COMPLEX(DP) :: sigb
+        INTEGER :: I_bkg
         I_bkg=A2A_OP%IE_OP%Domain%Mr1+Ir-1
         sigb=A2A_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
-        RES=A2A_OP%siga(Ir, Itheta, Iphi)-sigb
     ENDFUNCTION
 
 
