@@ -286,8 +286,10 @@ CONTAINS
 
         CALL INTERP_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_R)) 
         CALL INTERP_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_R))
-        IF (ALL( (ABS(sig_b/sig_b(1)-R_ONE)<1e-10_DP))) THEN
-            CALL INTERP_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_R)) 
+        IF (ALL( (ABS(sig_b/sig_b(NIE_domain%Nr_loc_dom(1))-C_ONE)<1e-10_DP))) THEN
+            CALL INTERP_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_R))
+        ELSE
+            CALL INTERP_ALONG_R_W_COND(NIE_domain, sig_b, F_out(:,:,:,:,:,:, E_R))
         ENDIF
     ENDSUBROUTINE
 
@@ -337,8 +339,7 @@ CONTAINS
                         CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%r(&
                             NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)),&
                             F_out(:,:, Itp, It, Ipp, Ip), csigma, &
-                           0, 1, IERROR)
-                           !NIE_domain%P_INTERP, NIE_domain%P_INTERP, IERROR)
+                            NIE_domain%P_INTERP, NIE_domain%P_INTERP, IERROR)
                         IF (IERROR/=0) THEN
                             PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
                             STOP 45

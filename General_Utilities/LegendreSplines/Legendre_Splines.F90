@@ -788,8 +788,8 @@ CONTAINS
         INTEGER, INTENT(IN) :: N, P_in, P_out
         REAL(DP), INTENT(IN) :: Y(0:N)
         COMPLEX(DP), INTENT(IN) :: C(0:,1:)
-        COMPLEX(DP), INTENT(IN) :: sg(1:)
-        COMPLEX(DP), INTENT(INOUT)::F(0:, 1:)
+        COMPLEX(DP), INTENT(IN) :: sg(0:)
+        COMPLEX(DP), INTENT(INOUT)::F(0:P_out, N)
         INTEGER, INTENT(OUT), OPTIONAL :: IERROR
         COMPLEX(DP) :: B(N*(P_out+2)-1)
         COMPLEX(DP) :: AB(3*(P_out+1)+1,SIZE(B))
