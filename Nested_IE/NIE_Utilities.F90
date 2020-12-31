@@ -285,8 +285,10 @@ CONTAINS
         CALL INTERP_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_PHI)) 
 
         CALL INTERP_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_R)) 
-        CALL INTERP_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_R)) 
-        CALL INTERP_ALONG_R_W_COND(NIE_domain, sig_b, F_out(:,:,:,:,:,:, E_R)) 
+        CALL INTERP_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_R))
+        IF (ALL( (ABS(sig_b/sig_b(1)-R_ONE)<1e-10_DP))) THEN
+            CALL INTERP_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_R)) 
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_R(NIE_domain, F_out) 
