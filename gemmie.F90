@@ -26,7 +26,7 @@ PROGRAM GEMMIE
 
     TYPE (RUN_INPUT) :: run_data
 
-    TYPE (FIELDS_CONTAINER), ALLOCATABLE :: RUN_RESULTS(:)
+    TYPE (FIELDS_TREE)  :: RUN_RESULTS
     CHARACTER(len = 4096):: input_file
     CHARACTER(len=10) ::log_flag
     LOGICAL :: use_log, success

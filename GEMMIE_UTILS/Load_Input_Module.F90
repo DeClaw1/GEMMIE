@@ -690,9 +690,9 @@ CONTAINS
 
             IF (Sources(I)%src_type/=TIPPERS_SOURCE) THEN
                 CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data)
+                CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data)
             ENDIF
 
-            CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data)
             IF (Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
                 ALLOCATE(Sources(I)%Currents_Data)
                 CALL FSON_GET(p_src, "Source Domain", Sources(I)%Currents_Data%fname)

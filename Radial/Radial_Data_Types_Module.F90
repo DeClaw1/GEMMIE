@@ -49,6 +49,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
 
 
     TYPE :: BACKGROUND_TYPE
+
         INTEGER::Nl
         REAL(DP)  :: MainSphereRadius=-R_ONE
         LOGICAL   :: normalized=.FALSE.
@@ -78,9 +79,9 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         REAL(DP) :: dphi=-R_ONE
         REAL(DP) :: phi0=R_ZERO
         REAL(DP) :: Domain_Radius=-R_ONE
-        REAL(DP), ALLOCATABLE :: r(:)
-        REAL(DP), ALLOCATABLE :: thetas(:)
-        REAL(DP), ALLOCATABLE :: phis(:)
+        REAL(DP), ALLOCATABLE :: r(:)      !cells boundaries
+        REAL(DP), ALLOCATABLE :: thetas(:) !cells boundaries
+        REAL(DP), ALLOCATABLE :: phis(:)   !cells boundaries
     ENDTYPE
 
     INTERFACE ASSIGNMENT(=)
