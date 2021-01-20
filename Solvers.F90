@@ -780,7 +780,6 @@ CONTAINS
         INTEGER :: N_theta_obs
         INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ
         LOGICAL :: USE_CACHED_OP
-
         Ns=SIZE(run_data%Sources)
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
@@ -808,20 +807,27 @@ CONTAINS
 
                 CALL SHOW_SOURCE_INFO(run_data%Sources, OP_HASH)
                 IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN
-                    IF (ASSOCIATED(OP_cache%A2O_OP)) THEN
-                        D2O_OP=>OP_cache%A2O_OP(OP_HASH_FREQ, I_obs_r)
+                    IF (ALLOCATED(OP_cache%A2O_OP)) THEN
+                        SELECT TYPE (p_tmp=> OP_cache%A2O_OP(OP_HASH_FREQ, I_obs_r)%p )
+                        TYPEIS (OPERATOR_D2O)
+                            D2O_OP=>p_tmp
+                        CLASS DEFAULT
+                            STOP 222
+                        ENDSELECT
                         USE_CACHED_OP=.TRUE.
-                    ELSEIF (.NOT. ASSOCIATED(D2O_OP)) THEN
-                        ALLOCATE(D2O_OP)
                     ENDIF
-                ELSE
-                    IF (ASSOCIATED(OP_cache%S2O_OP)) THEN
-                        D2O_OP=>OP_cache%S2O_OP(OP_HASH, I_obs_r)
+                ELSEIF (ALLOCATED(OP_cache%S2O_OP)) THEN
+                        SELECT TYPE (p_tmp=> OP_cache%S2O_OP(OP_HASH_FREQ, I_obs_r)%p )
+                        TYPEIS (OPERATOR_D2O)
+                        D2O_OP=>p_tmp
+                        CLASS DEFAULT
+                            STOP 222
+                        ENDSELECT
+
                         USE_CACHED_OP=.TRUE.
-                    ELSEIF (.NOT. ASSOCIATED(D2O_OP)) THEN
-                        ALLOCATE(D2O_OP)
-                    ENDIF
                 ENDIF 
+
+                IF (.NOT. ASSOCIATED(D2O_OP)) ALLOCATE(D2O_OP)
 
                 IF (.NOT. D2O_OP%IE_OP%FFT_IS_DONE .OR. .NOT. USE_CACHED_OP ) THEN 
                     CALL PREPARE_OPERATOR(run_data, OP_HASH, A_or_S, I_obs_r,  mpi, USE_CACHED_OP, D2O_OP)
@@ -1283,11 +1289,16 @@ CONTAINS
             IF (ALLOCATED(J_ext)) DEALLOCATE(J_ext)
             IF (ALLOCATED(E_loc)) DEALLOCATE(E_loc)
 
-            IF (ASSOCIATED(OP_cache%S2A_OP)) THEN
-                D2D_OP=>OP_cache%S2A_OP(OP_HASH)
-            ELSE
-                ALLOCATE(D2D_OP)
+            IF (ALLOCATED(OP_cache%S2A_OP)) THEN
+                SELECTTYPE (p_tmp=>OP_cache%S2A_OP(OP_HASH)%p)
+                TYPEIS (OPERATOR_D2D)
+                    D2D_OP=>p_tmp
+                CLASS DEFAULT
+                    STOP 222
+                ENDSELECT
             ENDIF
+
+            IF (.NOT. ASSOCIATED(D2D_OP)) ALLOCATE(D2D_OP)
 
             IF (.NOT. USE_CACHED_OP .AND. .NOT. D2D_OP%IE_OP%FFT_IS_DONE) THEN
                 CALL PRINTF_LOG("Start S2A calculation for source:", OP_HASH)
@@ -1436,12 +1447,17 @@ CONTAINS
             OP_HASH=run_data%ANOMALY_OP_HASH(I_src)
             IF (OP_HASH/=I_src) CYCLE ALL_SOURCES
             IF (SRC_HASH>0 .AND. OP_HASH/=SRC_HASH) CYCLE ALL_SOURCES
-            IF (ASSOCIATED(OP_cache%A2A_OP)) THEN
-                A2A_OP=>OP_cache%A2A_OP(OP_HASH)
+            IF (ALLOCATED(OP_cache%A2A_OP)) THEN
+                SELECTTYPE (p_tmp=> OP_cache%A2A_OP(OP_HASH)%p)
+                TYPEIS (OPERATOR_D2D_MATCH)
+                A2A_OP=>p_tmp
+                CLASS DEFAULT
+                    STOP 222
+                ENDSELECT
                 DEALLOC_AT_EXIT=.FALSE.
-            ELSEIF ( .NOT. ASSOCIATED(A2A_OP)) THEN
-                ALLOCATE(A2A_OP)
             ENDIF
+
+            IF ( .NOT. ASSOCIATED(A2A_OP)) ALLOCATE(A2A_OP)
 
             CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_OP)
 
@@ -1450,8 +1466,10 @@ CONTAINS
             DO K_op=1, Ns
                 IF (GET_OP_HASH(run_data, K_op)/=OP_HASH) CYCLE
                 IF (run_data%Sources(K_op)%src_type==INSIDE_ANOMALY_SOURCE) THEN
+
                     CALL APPLY_OPERATOR_A2A(A2A_OP, Currents_src(K_op)%J_ext,&
                         fields(K_op)%E_bkg, APPLY_GREENS_TENSOR_TO_CURRENT)
+
                     CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
                 ENDIF
 
@@ -1460,8 +1478,10 @@ CONTAINS
                     CALL BARRIER(A2A_OP)
                     IF (ALLOCATED(Currents_add(K_op)%J_ext)) THEN
                         CALL BARRIER(A2A_OP)
+
                         CALL APPLY_OPERATOR_A2A(A2A_OP, Currents_add(K_op)%J_ext,&
                             fields(K_op)%E_bkg_add, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+
                         CALL ADD_TO(fields(K_op)%E_bkg, fields(K_op)%E_bkg_add)
 
                         CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
@@ -1737,7 +1757,7 @@ CONTAINS
     SUBROUTINE CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_cache, fields, Currents)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
+        TYPE(OPERATORS_CONTAINER),  INTENT(INOUT) :: OP_cache
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
         INTEGER, INTENT(IN) :: SRC_HASH

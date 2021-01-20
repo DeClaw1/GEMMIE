@@ -77,6 +77,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
         CALL CHECK_SOURCES(run_data, mpi)
         CALL VALIDATE_NESTED_IE(run_data, mpi)
+        CALL PRINT_WORK_BKG(run_data)                                                                                                                                                    
 
     ENDDO
     CALL LOGGER("As far as this version of "//VAL_NAME//PROG_NAME//" can see the input is OK!")
@@ -165,4 +166,27 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+     SUBROUTINE PRINT_WORK_BKG(run_data)                                                                                                                                                    
+         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+         INTEGER :: I, Nl
+         REAL(DP) :: d(SIZE(run_data%work_bkg%r)-1)
+         PRINT*, ' "Background":{ '
+         Nl=SIZE(run_data%work_bkg%r)-1
+         d=run_data%work_bkg%r(2:Nl+1)-run_data%work_bkg%r(1:Nl)
+         PRINT*, ' "Thickness":['
+         DO I=Nl, 2, -1
+             PRINT*, d(I), ","
+         ENDDO
+
+         PRINT*, d(1), "],"
+ 
+         PRINT*, ' "Conductivity":['
+         DO I=SIZE(run_data%work_bkg%sigma)-1, 1, -1
+             PRINT*, run_data%work_bkg%sigma(I), ","
+         ENDDO
+         PRINT*, run_data%work_bkg%sigma(0), "]"
+ 
+         PRINT*, '}'
+ 
+     ENDSUBROUTINE
 ENDPROGRAM
