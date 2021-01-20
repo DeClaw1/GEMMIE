@@ -127,8 +127,8 @@ CONTAINS
         Ns=SIZE(run_data_prev%Sources)
         N_n= SIZE(run_data_prev%NIE_DATA)
 
-        IF (.NOT. ALLOCATED(OP_tree_prev%Nested_OPs)) ALLOCATE(OP_tree_prev%Nested_OPs(N_n))
-        IF (.NOT. ALLOCATED(results_prev%Nested_Fields)) ALLOCATE(results_prev%Nested_Fields(N_n))
+        IF (.NOT. ASSOCIATED(OP_tree_prev%Nested_OPs)) ALLOCATE(OP_tree_prev%Nested_OPs(N_n))
+        IF (.NOT. ASSOCIATED(results_prev%Nested_Fields)) ALLOCATE(results_prev%Nested_Fields(N_n))
 
         DO I_n=1, SIZE(run_data_prev%NIE_DATA)
             IF (ALLOCATED(NIE_Currents)) DEALLOCATE(NIE_Currents)

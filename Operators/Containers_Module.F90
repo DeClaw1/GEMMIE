@@ -35,7 +35,8 @@ MODULE CONTAINERS_MODULE
 
     TYPE :: FIELDS_TREE
         TYPE (FIELDS_CONTAINER), ALLOCATABLE :: fields(:)
-        TYPE (FIELDS_TREE), ALLOCATABLE :: Nested_Fields(:)
+        TYPE (FIELDS_TREE), POINTER :: Nested_Fields(:)=>NULL() !For the sake of some compilers
+
     ENDTYPE
 
     TYPE :: CURRENTS_CONTAINER
@@ -55,7 +56,7 @@ MODULE CONTAINERS_MODULE
 
     TYPE :: OPERATORS_TREE
         TYPE (OPERATORS_CONTAINER) :: Cached_OP
-        TYPE (OPERATORS_TREE), ALLOCATABLE  :: Nested_OPs(:)
+        TYPE (OPERATORS_TREE), POINTER  :: Nested_OPs(:)=>NULL() !For the sake of some compilers
     ENDTYPE
 
     LOGICAL, PUBLIC, PARAMETER :: STORE_ANOMALOUS_FIELD=APPLY_TO_FIELD
