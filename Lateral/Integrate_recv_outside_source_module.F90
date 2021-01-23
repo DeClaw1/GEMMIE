@@ -1132,8 +1132,15 @@ CONTAINS
             H(:,:, DIPOLE_H_PT)=FINALIZE_G_H_PHI_THETA_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
                 theta_s, DER12_F_H(:,:, 1, RC_H_LP))
 
-            H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
+            !H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_CORR (phi_r,theta_r, phi_s,&
+            !    theta_s, DER_F_H(:,:,RC_H_LR))
+
+            H(:,:, DIPOLE_H_PR)=FINALIZE_G_H_PHI_R   (phi_r,theta_r, phi_s,&
                 theta_s, DER_F_H(:,:,RC_H_LR))
+
+            DO I=1, SIZE(H,2)
+                H(:,I, DIPOLE_H_PR)= H(:,I, DIPOLE_H_PR)*SIN(theta_s)
+            ENDDO
 #ifdef use_corr_for_H_RP
             H(:,:, DIPOLE_H_RP)=FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_CORR(phi_r,theta_r, phi_s,&
                 theta_s, F_RR)

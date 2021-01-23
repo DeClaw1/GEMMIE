@@ -96,8 +96,8 @@ PURE FUNCTION  FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_NOT_CACHED &
     INTEGER :: I, Ir 
     DO Ir=1, SIZE(DER_H_LR,2) 
         DO I=1,  SIZE(DER_H_LR,1) 
-            G_H_PR(I,Ir) =  DER_H_LR(I,Ir)&
-                &*cos(theta_s(I))*sin(theta_r)+DER_H_LR(I,Ir)*sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r)
+            G_H_PR(I,Ir) =  DER_H_LR(I,Ir)*(&
+                cos(theta_s(I))*sin(theta_r)-sin(theta_s(I))*cos(phi_r-phi_s(I))*cos(theta_r))
         ENDDO 
     ENDDO 
 ENDFUNCTION 
