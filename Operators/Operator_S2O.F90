@@ -209,7 +209,8 @@ CONTAINS
             CALL FINALIZE_GEMMIE()
             STOP "DUMP SCALARS"
 #endif
-            
+           
+
             CALL FINALIZE_DISTRIBUTED_MAPPER(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES, IE_OP%GR_TABLE%TABLE)
 
             CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
@@ -230,7 +231,7 @@ CONTAINS
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
         INTEGER:: Ir_s 
-        INTEGER:: L, J_bkg, J_rs
+        INTEGER:: L, J_bkg, J_rs, TOUCH_DIR
         REAL(DP) ::r_obs_n
 
 
@@ -259,13 +260,22 @@ CONTAINS
             DO Ir_s=1, rad_op%Nr
                 J_bkg=rad_op%Layers(Ir_s)%I_bkg
                 IF (J_bkg>=S2O_OP%L_src(1) .AND. J_bkg<=S2O_OP%L_src(2)) THEN
-                    IF (Ir_s==S2O_OP%L_obs_r_op .AND. r_obs_n< rad_op%Layers(Ir_s)%Spherical_Layer%r2) THEN
-                        CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
-                            S2O_OP%L_obs_r_op-1, mpi, S2O_OP%IE_OP%SERIES)
-                    ELSE
-                        CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
-                            S2O_OP%L_obs_r_op, mpi, S2O_OP%IE_OP%SERIES)
+
+                    TOUCH_DIR=NO_TOUCH
+
+                    IF (Ir_s==S2O_OP%L_obs_r_op ) THEN
+                        IF ( r_obs_n< rad_op%Layers(Ir_s)%Spherical_Layer%r2) THEN
+                            TOUCH_DIR=SOURCE_ABOVE_RECIEVER
+                        ELSE
+                            TOUCH_DIR=RECIEVER_ABOVE_SOURCE
+                        ENDIF
                     ENDIF
+                    
+                    PRINT*, J_bkg, Ir_s, S2O_OP%L_obs_r_op, rad_op%Layers(Ir_s)%Spherical_Layer%sigma, &
+                        rad_op%Layers(S2O_OP%L_obs_r_op)%Spherical_Layer%sigma, TOUCH_DIR
+
+                    CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
+                        S2O_OP%L_obs_r_op, mpi, TOUCH_DIR, S2O_OP%IE_OP%SERIES)
                     J_rs=J_rs+1
                 ENDIF
             ENDDO

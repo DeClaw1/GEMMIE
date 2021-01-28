@@ -39,6 +39,8 @@ MODULE  SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     ENDTYPE
 
     PUBLIC :: AT_LAYER_TOP, AT_LAYER_BOTTOM
+    PUBLIC :: RECIEVER_ABOVE_SOURCE, SOURCE_ABOVE_RECIEVER, NO_TOUCH
+
 
     PUBlIC :: TENSOR_COMPONENT_SERIES, ALLOCATE_SERIES, ALLOCATE_SERIES2
     PUBLIC :: GET_INTEGRATION_COEFFS_MAIN, GET_INTEGRATION_COEFFS_IE_RR_MATCH 
@@ -383,16 +385,17 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_rad_op, J_src, L_obs,  mpi, SERIES)
+    SUBROUTINE INTEGRATE_RADIAL_D2O(bkg, rad_op, I_rad_op, J_src, L_obs,  mpi, TOUCH_DIR , SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_rad_op, J_src, L_obs 
         TYPE(MPI_STATE_TYPE) , INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) :: TOUCH_DIR
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
         INTEGER :: N(2)
 
         N=SERIES(RC_E_LP)%N_loc
-        CALL INTEGRATE_RADIAL_D2O_CHUNK2(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
+        CALL INTEGRATE_RADIAL_D2O_CHUNK2(bkg, rad_op, I_rad_op, J_src, L_obs,  N, TOUCH_DIR, SERIES)
 
 
 
@@ -458,15 +461,17 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_RADIAL_D2O_CHUNK2(bkg, rad_op, I_rad_op, J_src, L_obs,  N, SERIES)
+    SUBROUTINE INTEGRATE_RADIAL_D2O_CHUNK2(bkg, rad_op, I_rad_op, J_src, L_obs,  N, TOUCH_DIR, SERIES)
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_rad_op, J_src, L_obs, N(2)
+        INTEGER, INTENT(IN) :: TOUCH_DIR
         TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: A(4, 3, N(1) : N(2))
         COMPLEX(DP) :: TMP(N(1):N(2), RC_E_LP:RC_H_RL)
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
         INTEGER :: I
+        LOGICAL :: TB
 
         ASSOCIATE(&
                 z=>rad_op%Layers(I_rad_op)%Spherical_Layer%z2,&
@@ -474,7 +479,22 @@ CONTAINS
                 )
 
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            IF (I_rad_op <= L_obs) THEN
+            IF (I_rad_op==L_obs) THEN
+                IF (TOUCH_DIR==NO_TOUCH) THEN
+                    PRINT*, "WTF ??"
+                    STOP 33
+                ENDIF
+
+                DO I=N(1), N(2)
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
+                        L_obs, I, A(:,:,I), TOUCH_DIR)
+                ENDDO
+
+                TB=TOUCH_DIR==RECIEVER_ABOVE_SOURCE
+#ifndef TRUNCATED_SERIES
+                A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), TB)
+#endif
+            ELSEIF (I_rad_op < L_obs) THEN
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)
@@ -483,24 +503,6 @@ CONTAINS
                 ENDDO
                 !$OMP ENDDO
                 !$OMP END PARALLEL
-#ifndef TRUNCATED_SERIES
-                IF (I_rad_op == L_obs ) THEN
-                    A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), AT_LAYER_TOP)
-                ENDIF
-#endif
-            ELSEIF(I_rad_op==L_obs+1) THEN
-                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
-                !$OMP DO SCHEDULE(GUIDED)
-                DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
-                        I_rad_op, I, A(:,:,I), SOURCE_ABOVE_RECIEVER)
-                ENDDO
-                !$OMP ENDDO
-                !$OMP END PARALLEL
-#ifndef TRUNCATED_SERIES
-                A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), AT_LAYER_BOTTOM)
-#endif
-
             ELSE
               !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)
@@ -510,9 +512,6 @@ CONTAINS
                 ENDDO
                 !$OMP ENDDO
                 !$OMP END PARALLEL
-#ifndef TRUNCATED_SERIES
-!                A_CORR=ASYMPTOTICS_NOT_TOUCH_D2O(bkg, rad_op%Layers, I_rad_op, I_r)
-#endif
             ENDIF
 
 #ifndef TRUNCATED_SERIES
@@ -814,7 +813,7 @@ CONTAINS
                 &)
 
             CALL PREPARE_MULTIPLIERS(Layer, n, K_bkg, W, W0)
-            K_bkg(P_mod)=K_bkg(P_mod)/sigma 
+            !K_bkg(P_mod)=K_bkg(P_mod)/sigma 
 
             NRM=(C_TWO*n+C_ONE)/PI4
 
@@ -834,6 +833,8 @@ CONTAINS
                 INCLUDE "include/Radial/Single/DIPOLE_MATCH_R1_INC.F90"
             ENDIF
             RES(RC_E_LT)=RES(RC_E_LT)*iwm 
+            RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])=&
+                RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])/sigma
         ENDASSOCIATE
     ENDFUNCTION
 
