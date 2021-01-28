@@ -187,6 +187,9 @@ CONTAINS
         IE_OP%Bkg=run_data%work_bkg
 
         CALL ADD_TO_BKG(IE_OP%Domain, IE_OP%Bkg)
+
+        PRINT*, IE_OP%BKG%r
+        PRINT*, IE_OP%BKG%sigma
         CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Domain)
 
         IF ( RECVS_TYPE==VOLUME_RECVS) THEN 

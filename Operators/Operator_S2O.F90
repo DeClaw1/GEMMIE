@@ -98,7 +98,7 @@ CONTAINS
             Mr=run_data%Sources(I_src)%Currents_Data%Source_Domain%Nr
             anom_bnd(2)=run_data%Sources(I_src)%Currents_Data%Source_Domain%r(Mr)
         ENDIF
-
+        
 
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
@@ -112,11 +112,13 @@ CONTAINS
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%r)
 
+
         IF (S2O_OP%r_obs<=S2O_OP%IE_OP%Domain%r(1)) THEN
             S2O_OP%L_obs_r_op=1
         ELSE
             S2O_OP%L_obs_r_op=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%Domain%r)
         ENDIF
+
 
         S2O_OP%Nr_src=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
 
@@ -250,6 +252,7 @@ CONTAINS
 
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             J_rs=1
+           
             
             DO Ir_s=1, rad_op%Nr
                 J_bkg=rad_op%Layers(Ir_s)%I_bkg

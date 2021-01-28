@@ -218,12 +218,12 @@ CONTAINS
 
 
         ASSOCIATE(Nphi_a=>S2O_OP%IE_OP%Domain%Nphi_loc, Ntheta=>S2O_OP%IE_OP%Domain%Ntheta,&
-                Nr=>S2O_OP%IE_OP%Domain%Nr)!, sigb=>A2A_OP%IE_OP%BKG%Layers(:)%c_sigma)
+                Nr=>S2O_OP%IE_OP%Domain%Nr)
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, L
-                        I_bkg=S2O_OP%IE_OP%Domain%Mr1+Ir-1
+                        I_bkg=S2O_OP%L_src(1)+Ir-1
                         sigb=S2O_OP%IE_OP%Bkg%Layers(I_bkg)%c_sigma
                         dsig=S2O_OP%siga(Ir, Itheta, Iphi)-sigb
                         DO K=E_THETA, E_R

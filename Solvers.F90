@@ -54,6 +54,7 @@ CONTAINS
         LOGICAL :: success
 
         ONE_BY_ONE=ALL(run_data%ANOMALY_OP_HASH==run_data%SRC_OP_HASH)
+        ONE_BY_ONE=.FALSE.
         IF (.NOT. ONE_BY_ONE) &
             CALL LOGGER("Step by step")
 
@@ -661,7 +662,7 @@ CONTAINS
             DO I=1, Ns
                 IF (run_data%Sources(I)%src_type/=S_T(K)) CYCLE
                 IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
-                CALL STORE_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields(I))
+         !       CALL STORE_NORMAL_FIELDS_FROM_CONTAINER(run_data,I, mpi, fields(I))
             ENDDO
         ENDDO
 
