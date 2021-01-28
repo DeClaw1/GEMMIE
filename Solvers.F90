@@ -54,7 +54,6 @@ CONTAINS
         LOGICAL :: success
 
         ONE_BY_ONE=ALL(run_data%ANOMALY_OP_HASH==run_data%SRC_OP_HASH)
-        ONE_BY_ONE=.FALSE.
         IF (.NOT. ONE_BY_ONE) &
             CALL LOGGER("Step by step")
 

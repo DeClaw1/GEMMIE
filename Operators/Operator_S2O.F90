@@ -231,6 +231,7 @@ CONTAINS
 
         INTEGER:: Ir_s 
         INTEGER:: L, J_bkg, J_rs
+        REAL(DP) ::r_obs_n
 
 
         ASSOCIATE(bkg=>S2O_OP%IE_OP%bkg, Domain=>S2O_OP%IE_OP%Domain,&
@@ -253,13 +254,18 @@ CONTAINS
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             J_rs=1
            
+            r_obs_n=S2O_OP%r_obs/bkg%MainSphereRadius
             
             DO Ir_s=1, rad_op%Nr
                 J_bkg=rad_op%Layers(Ir_s)%I_bkg
                 IF (J_bkg>=S2O_OP%L_src(1) .AND. J_bkg<=S2O_OP%L_src(2)) THEN
-
-                    CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
-                        S2O_OP%L_obs_r_op, mpi, S2O_OP%IE_OP%SERIES)
+                    IF (Ir_s==S2O_OP%L_obs_r_op .AND. r_obs_n< rad_op%Layers(Ir_s)%Spherical_Layer%r2) THEN
+                        CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
+                            S2O_OP%L_obs_r_op-1, mpi, S2O_OP%IE_OP%SERIES)
+                    ELSE
+                        CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
+                            S2O_OP%L_obs_r_op, mpi, S2O_OP%IE_OP%SERIES)
+                    ENDIF
                     J_rs=J_rs+1
                 ENDIF
             ENDDO
