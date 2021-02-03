@@ -801,7 +801,7 @@ CONTAINS
                 PREV_HASH=OP_HASH
 
                 IF (I_src==1 .OR. SRC_HASH>0 ) THEN
-                    CALL PRINTF_LOG("Start tensor calculations for observations at  depth:",&
+                    CALL PRINTF_LOG("Start tensor calculations for observations at  depth: ",&
                         run_data%recvs%depths(I_obs_r))
                 ENDIF
 

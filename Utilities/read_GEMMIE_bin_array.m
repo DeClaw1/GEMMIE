@@ -1,7 +1,11 @@
-function G=read_GEMMIE_bin_array(fname)
+function G=read_GEMMIE_bin_array(fname, NN)
 	fname
     fd=fopen(fname,"r");
-    N1=fread(fd,1,'int32');
+	if exist("NN", "var") 
+		N1=NN;
+	else
+		N1=fread(fd,1,'int32');
+	end
 	N=abs(N1)
 	if (N1<0) 
 		M=fread(fd,N,'int32');

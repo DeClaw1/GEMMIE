@@ -263,19 +263,18 @@ CONTAINS
 
                     TOUCH_DIR=NO_TOUCH
 
-                    IF (Ir_s==S2O_OP%L_obs_r_op ) THEN
-                        IF ( r_obs_n< rad_op%Layers(Ir_s)%Spherical_Layer%r2) THEN
-                            TOUCH_DIR=SOURCE_ABOVE_RECIEVER
-                        ELSE
-                            TOUCH_DIR=RECIEVER_ABOVE_SOURCE
-                        ENDIF
+                    IF (J_bkg==S2O_OP%L_obs ) THEN
+                        TOUCH_DIR=RECIEVER_ABOVE_SOURCE
+                    ELSEIF (J_bkg==S2O_OP%L_obs+1) THEN
+                        TOUCH_DIR=SOURCE_ABOVE_RECIEVER
                     ENDIF
                     
-                    PRINT*, J_bkg, Ir_s, S2O_OP%L_obs_r_op, rad_op%Layers(Ir_s)%Spherical_Layer%sigma, &
-                        rad_op%Layers(S2O_OP%L_obs_r_op)%Spherical_Layer%sigma, TOUCH_DIR
+                    CALL PRINTF_LOG("TEST: ",&
+                        [J_bkg, Ir_s, S2O_OP%L_obs_r_op,  S2O_OP%L_obs,  TOUCH_DIR])
 
                     CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
                         S2O_OP%L_obs_r_op, mpi, TOUCH_DIR, S2O_OP%IE_OP%SERIES)
+
                     J_rs=J_rs+1
                 ENDIF
             ENDDO

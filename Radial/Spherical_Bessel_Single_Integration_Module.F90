@@ -479,20 +479,17 @@ CONTAINS
                 )
 
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            IF (I_rad_op==L_obs) THEN
-                IF (TOUCH_DIR==NO_TOUCH) THEN
-                    PRINT*, "WTF ??"
-                    STOP 33
-                ENDIF
+            IF (TOUCH_DIR/=NO_TOUCH) THEN
 
                 DO I=N(1), N(2)
                     TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
-                        L_obs, I, A(:,:,I), TOUCH_DIR)
+                       I_rad_op, I, A(:,:,I), TOUCH_DIR)
                 ENDDO
 
                 TB=TOUCH_DIR==RECIEVER_ABOVE_SOURCE
+
 #ifndef TRUNCATED_SERIES
-                A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), TB)
+                A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(L_obs), TB)
 #endif
             ELSEIF (I_rad_op < L_obs) THEN
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)

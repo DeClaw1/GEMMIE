@@ -2,12 +2,16 @@ function write_GEMMIE_bin_array(A, fname, force_cmplx)
     fd=fopen(fname,"w+");
 	M=size(A);
 	N=length(M);
+
 	realA=isreal(A) & ~exist("force_cmplx", "var");
 
 	if realA
 		N=-N;
 	end
-    fwrite(fd,N,'int32');
+	
+	if isreal(A) | ~exist("force_cmplx", "var");
+		fwrite(fd,N,'int32');
+	end
     fwrite(fd,M,'int32');
 	A=A(:);
 	if realA

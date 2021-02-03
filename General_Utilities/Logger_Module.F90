@@ -35,8 +35,8 @@ MODULE LOGGER_MODULE
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_FMT='(A, 1ES12.2E3, A3)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_TIME_RNG_FMT='(A, 1ES10.2E2, A, ES10.2E2 ,A)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_NUM_FMT='(A, I10)'
-    CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT='(A, G12.7)'
-    CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT_SC='(A, G12.7)'
+    CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT='(A, G15.8)'
+    CHARACTER(LEN=*),PARAMETER  :: CALC_REAL_FMT_SC='(A, G15.8)'
     CHARACTER(LEN=*),PARAMETER  :: CALC_COMPLEX_FMT=CALC_TIME_RNG_FMT
     CHARACTER(LEN=*),PARAMETER  :: FFT_INFO_FMT = '(A36, ES10.2E3, A3, F10.3, A3)'
     
@@ -350,25 +350,12 @@ CONTAINS
                 TYPE IS (INTEGER(C_INT64_T))
                     WRITE (message,CALC_NUM_FMT) msg, val
                 TYPE IS (REAL(PREC_SINGLE))
-                    IF (ABS(val) > 1d-4 ) THEN
                         WRITE (message, CALC_REAL_FMT) msg, val
-                    ELSE
-                        WRITE (message, '(A, ES10.2E2)') msg, val
-                    ENDIF
                 TYPE IS (REAL(PREC_DOUBLE))
-                    IF (ABS(val) > 1d-4 ) THEN
-                        !WRITE (message, CALC_REAL_FMT) msg, val
-                        WRITE (message, '(A, ES10.2E3)') msg, val
-                    ELSE
-                        WRITE (message, '(A, ES10.2E3)') msg, val
-                    ENDIF
+                        WRITE (message, CALC_REAL_FMT) msg, val
 #ifndef NO_QP
                 TYPE IS (REAL(PREC_QUAD))
-                    IF (ABS(val) > 1d-4 ) THEN
                         WRITE (message, CALC_REAL_FMT) msg, val
-                    ELSE
-                        WRITE (message, '(A, ES10.2E3)') msg, val
-                    ENDIF
 #endif
                 TYPE IS (COMPLEX(DP))
                     WRITE (message, CALC_COMPLEX_FMT) msg//" (", REAL(val, KIND=DP), "," , AIMAG(val), ")"
