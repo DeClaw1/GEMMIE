@@ -9,7 +9,7 @@ function write_GEMMIE_bin_array(A, fname, force_cmplx)
 		N=-N;
 	end
 	
-	if isreal(A) | ~exist("force_cmplx", "var");
+	if  ~exist("force_cmplx", "var") | force_cmplx>0;
 		fwrite(fd,N,'int32');
 	end
     fwrite(fd,M,'int32');

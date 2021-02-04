@@ -471,7 +471,6 @@ CONTAINS
         COMPLEX(DP) :: TMP(N(1):N(2), RC_E_LP:RC_H_RL)
         TYPE(ASYMP_CORRECTORS_TYPE):: A_CORR(RC_E_LP:RC_H_RL)
         INTEGER :: I
-        LOGICAL :: TB
 
         ASSOCIATE(&
                 z=>rad_op%Layers(I_rad_op)%Spherical_Layer%z2,&
@@ -479,37 +478,54 @@ CONTAINS
                 )
 
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
-            IF (TOUCH_DIR/=NO_TOUCH) THEN
 
+
+            IF (TOUCH_DIR==RECIEVER_ABOVE_SOURCE)  THEN
+                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+                !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
-                       I_rad_op, I, A(:,:,I), TOUCH_DIR)
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM_RECV_ABOVE_SRC_TOUCH(rad_op, I_rad_op,&
+                        I, A(:,:,I))
                 ENDDO
-
-                TB=TOUCH_DIR==RECIEVER_ABOVE_SOURCE
-
+                !$OMP ENDDO
+                !$OMP END PARALLEL
 #ifndef TRUNCATED_SERIES
-                A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(L_obs), TB)
+                A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), AT_LAYER_TOP)
+#endif
+            ELSEIF (TOUCH_DIR==SOURCE_ABOVE_RECIEVER) THEN
+                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+                !$OMP DO SCHEDULE(GUIDED)
+                DO I=N(1), N(2)
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM_SRC_ABOVE_RECV_TOUCH(rad_op, I_rad_op,&
+                        I, A(:,:,I))
+                ENDDO
+                !$OMP ENDDO
+                !$OMP END PARALLEL
+#ifndef TRUNCATED_SERIES
+                A_CORR=ASYMPTOTTICS_FIELDS_AT_BOUNDARIES(bkg, rad_op%Layers(I_rad_op), AT_LAYER_BOTTOM)
 #endif
             ELSEIF (I_rad_op < L_obs) THEN
                 !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
-                        L_obs, I, A(:,:,I), RECIEVER_ABOVE_SOURCE)
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM_RECV_ABOVE_SRC_NO_TOUCH(rad_op, I_rad_op,&
+                        L_obs, I, A(:,:,I))
                 ENDDO
                 !$OMP ENDDO
                 !$OMP END PARALLEL
             ELSE
-              !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
+                !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I)
                 !$OMP DO SCHEDULE(GUIDED)
                 DO I=N(1), N(2)
-                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_rad_op,&
-                        L_obs, I, A(:,:,I), SOURCE_ABOVE_RECIEVER)
+                    TMP(I,:)=INTEGRATE_RADIAL_D2O_SINGLE_TERM_SRC_ABOVE_RECV_NO_TOUCH(rad_op, I_rad_op,&
+                        L_obs, I, A(:,:,I))
                 ENDDO
                 !$OMP ENDDO
                 !$OMP END PARALLEL
+
             ENDIF
+             
+
 
 #ifndef TRUNCATED_SERIES
             DO I=RC_E_LP, RC_H_RL
@@ -523,6 +539,91 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+
+    FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM_SRC_ABOVE_RECV_TOUCH(rad_op, I_s, n, A ) RESULT(RES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_s, n
+        COMPLEX(DP), INTENT(IN) :: A(4, 3)
+        COMPLEX(DP) :: RES(RC_E_LP: RC_H_RL)
+        COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
+        COMPLEX(DP) :: src_part_touch(RC_E_LP:RC_H_RL)
+
+        ASSOCIATE(&
+                Recv_Layer=>rad_op%Layers(I_s)&
+                )
+            src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_BOTTOM)
+            EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_BOTTOM)
+            RES=src_part_touch*EM_recv_part
+        ENDASSOCIATE
+        ENDFUNCTION
+
+    FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM_RECV_ABOVE_SRC_TOUCH(rad_op, I_s, n, A ) RESULT(RES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_s, n
+        COMPLEX(DP), INTENT(IN) :: A(4, 3)
+        COMPLEX(DP) :: RES(RC_E_LP: RC_H_RL)
+        COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
+        COMPLEX(DP) :: src_part_touch(RC_E_LP:RC_H_RL)
+
+        ASSOCIATE(&
+                Recv_Layer=>rad_op%Layers(I_s)&
+                )
+            src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_TOP)
+            EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
+            RES=src_part_touch*EM_recv_part
+        ENDASSOCIATE
+    ENDFUNCTION
+
+    FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM_RECV_ABOVE_SRC_NO_TOUCH(rad_op, I_s, L_obs, n, A ) RESULT(RES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_s, L_obs, n
+        COMPLEX(DP), INTENT(IN) :: A(4, 3)
+        COMPLEX(DP) :: RES(RC_E_LP: RC_H_RL)
+        COMPLEX(DP) :: src_part(FUNC_1:DER_1)
+        COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
+        COMPLEX(DP) :: cont(2)
+        INTEGER ::I, J_src 
+
+        ASSOCIATE(&
+                Src_Layer=>rad_op%Layers(I_s),&
+                Recv_Layer=>rad_op%Layers(L_obs)&
+                )
+            src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, AT_LAYER_TOP, A)
+            DO I=I_s+1, L_obs-1
+                cont=CONTINUE_FIELD_UP(rad_op%Layers(I),n)
+                CALL PROLONG_SRC_PART(src_part, cont)
+            ENDDO
+            EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_TOP)
+        ENDASSOCIATE                       
+
+        RES=MULT_SRC_PART_RECV_PART(src_part, EM_recv_part)
+    ENDFUNCTION
+
+    FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM_SRC_ABOVE_RECV_NO_TOUCH(rad_op, I_s, L_obs, n, A ) RESULT(RES)
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
+        INTEGER, INTENT(IN) :: I_s, L_obs, n
+        COMPLEX(DP), INTENT(IN) :: A(4, 3)
+        COMPLEX(DP) :: RES(RC_E_LP: RC_H_RL)
+        COMPLEX(DP) :: src_part(FUNC_1:DER_1)
+        COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
+        COMPLEX(DP) :: cont(2)
+        INTEGER  :: I 
+
+        ASSOCIATE(&
+                Src_Layer=>rad_op%Layers(I_s),&
+                Recv_Layer=>rad_op%Layers(L_obs)&
+                )
+            src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, AT_LAYER_BOTTOM, A)
+            DO I=I_s-1, L_obs+1, -1
+                cont=CONTINUE_FIELD_DOWN(rad_op%Layers(I),n)
+                CALL PROLONG_SRC_PART(src_part, cont)
+            ENDDO
+            EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_BOTTOM)
+        ENDASSOCIATE                       
+
+        RES=MULT_SRC_PART_RECV_PART(src_part, EM_recv_part)
+    ENDFUNCTION
+
     FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM(rad_op, I_s, L_obs, n, A, SR_RS ) RESULT(RES)
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: I_s, L_obs, n
@@ -533,9 +634,9 @@ CONTAINS
         COMPLEX(DP) :: EM_recv_part(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: src_part_touch(RC_E_LP:RC_H_RL)
         COMPLEX(DP) :: cont(2)
-        INTEGER ::I , J_s
+        INTEGER ::I , J_src, J_recv
 
-        J_s=rad_op%Layers(I_s)%I_bkg
+        J_src=rad_op%Layers(I_s)%I_bkg
         ASSOCIATE(&
                 Src_Layer=>rad_op%Layers(I_s),&
                 Recv_Layer=>rad_op%Layers(L_obs)&
@@ -561,7 +662,7 @@ CONTAINS
                 EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_TOP)
             ELSE
                 src_part=GET_SRC_PROXIES_BND_N(Src_Layer, n, AT_LAYER_BOTTOM, A)
-                DO I=I_s-1, L_obs+1, -1
+                DO I=I_s-1, L_obs+2, -1
                     cont=CONTINUE_FIELD_DOWN(rad_op%Layers(I),n)
                     CALL PROLONG_SRC_PART(src_part, cont)
                 ENDDO

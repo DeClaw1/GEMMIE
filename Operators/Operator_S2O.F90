@@ -230,7 +230,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_source
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
 
-        INTEGER:: Ir_s 
+        INTEGER:: Ir_s, J_obs 
         INTEGER:: L, J_bkg, J_rs, TOUCH_DIR
         REAL(DP) ::r_obs_n
 
@@ -268,12 +268,17 @@ CONTAINS
                     ELSEIF (J_bkg==S2O_OP%L_obs+1) THEN
                         TOUCH_DIR=SOURCE_ABOVE_RECIEVER
                     ENDIF
-                    
+                   
+                    J_obs=S2O_OP%L_obs_r_op
+                    IF (Ir_s >  S2O_OP%L_obs_r_op .AND. r_obs_n >rad_op%Layers(1)%Spherical_Layer%r1) THEN
+                        J_obs=J_obs+1
+                    ENDIF
+
                     CALL PRINTF_LOG("TEST: ",&
-                        [J_bkg, Ir_s, S2O_OP%L_obs_r_op,  S2O_OP%L_obs,  TOUCH_DIR])
+                        [J_bkg, Ir_s, S2O_OP%L_obs_r_op,  S2O_OP%L_obs, J_obs,  TOUCH_DIR])
 
                     CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
-                        S2O_OP%L_obs_r_op, mpi, TOUCH_DIR, S2O_OP%IE_OP%SERIES)
+                        J_obs, mpi, TOUCH_DIR, S2O_OP%IE_OP%SERIES)
 
                     J_rs=J_rs+1
                 ENDIF
