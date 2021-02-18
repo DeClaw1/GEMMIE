@@ -289,6 +289,14 @@ CONTAINS
         CALL SET_IF_DEFINED(input_data, "Calculate tensors only", &
             solver_ctl%ONLY_CALC_TENSORS)
 
+        SELECTCASE( solver_ctl%PROBLEM)
+        CASE(PROBLEM_GLOBAL_3D, PROBLEM_CARTESIAN_3D)
+            solver_ctl%PROBLEM_TYPE=PROBLEM_3D
+        CASE(PROBLEM_GLOBAL_1D, PROBLEM_CARTESIAN_1D)
+            solver_ctl%PROBLEM_TYPE=PROBLEM_1D
+        ENDSELECT
+
+
     ENDFUNCTION
     
     SUBROUTINE SET_NEW_BACKGROUND(sigma, r, run_data, mpi, SphereRadius) 
