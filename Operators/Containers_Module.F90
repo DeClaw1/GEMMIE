@@ -14,33 +14,54 @@ MODULE CONTAINERS_MODULE
     IMPLICIT NONE
     PRIVATE
 
-    TYPE NESTED_FIELDS_DATA
-        COMPLEX(DP), ALLOCATABLE  ::  J_loc( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  E_rhs( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  E_a_out(:, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  H_a_out(:, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  :: sig_b(:)
+    TYPE :: NESTED_FIELDS_DATA
+        COMPLEX(DP), ALLOCATABLE :: J_loc( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_rhs( :, :, :, :)
+!-----------------------------------------------
+        COMPLEX(DP), ALLOCATABLE :: J_loc_cart( :, :, :, :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_rhs_cart( :, :, :, :, :, :, :)
+!----------------------------------------------
+        COMPLEX(DP), ALLOCATABLE :: E_a_out(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: H_a_out(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: sig_b(:)
     ENDTYPE
 
     TYPE :: FIELDS_CONTAINER
-        COMPLEX(DP), ALLOCATABLE  ::  E_sol( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  E_bkg( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  E_bkg_add( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  E_n(:, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  E_a(:, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  H_n(:, :, :, :)
-        COMPLEX(DP), ALLOCATABLE  ::  H_a(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_sol( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_bkg( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_bkg_add( :, :, :, :)
+!-----------------------------------------------
+        COMPLEX(DP), ALLOCATABLE :: E_sol_cart( :, :, :, :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_bkg_cart( :, :, :, :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_bkg_add_cart( :, :, :, :,: ,:, :)
+!----------------------------------------------
+        COMPLEX(DP), ALLOCATABLE :: E_n(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_a(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: H_n(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: H_a(:, :, :, :)
         TYPE(NESTED_FIELDS_DATA), ALLOCATABLE :: nested(:)
+    ENDTYPE
+
+    TYPE :: TMP_EM_FIELDS_SPH
+        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:, :), H_a(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: E_a_nested(:,:,:, :,:), H_a_nested(:,:,:,:,:)
+    ENDTYPE
+
+    TYPE :: TMP_EM_FIELDS_CART
+        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:, :,:), H_a(:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: E_a_nested(:,:,:,:,:, :), H_a_nested(:,:,:,:,:,:)
     ENDTYPE
 
     TYPE :: FIELDS_TREE
         TYPE (FIELDS_CONTAINER), ALLOCATABLE :: fields(:)
         TYPE (FIELDS_TREE), POINTER :: Nested_Fields(:)=>NULL() !For the sake of some compilers
-
     ENDTYPE
 
     TYPE :: CURRENTS_CONTAINER
-        COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: J_ext(:, :, :, :)
+!-----------------------------------------------
+        COMPLEX(DP), ALLOCATABLE :: J_ext_cart(:, :, :, :, :, :, :)
+!----------------------------------------------
     ENDTYPE
 
     TYPE POINTER_TO_OPERATOR
@@ -56,7 +77,7 @@ MODULE CONTAINERS_MODULE
 
     TYPE :: OPERATORS_TREE
         TYPE (OPERATORS_CONTAINER) :: Cached_OP
-        TYPE (OPERATORS_TREE), POINTER  :: Nested_OPs(:)=>NULL() !For the sake of some compilers
+        TYPE (OPERATORS_TREE), POINTER :: Nested_OPs(:)=>NULL() !For the sake of some compilers
     ENDTYPE
 
     LOGICAL, PUBLIC, PARAMETER :: STORE_ANOMALOUS_FIELD=APPLY_TO_FIELD
@@ -65,6 +86,9 @@ MODULE CONTAINERS_MODULE
     PUBLIC :: FIELDS_CONTAINER, FIELDS_TREE
     PUBLIC :: OPERATORS_CONTAINER, OPERATORS_TREE
     PUBLIC :: CURRENTS_CONTAINER
+
+    PUBLIC :: TMP_EM_FIELDS_SPH, TMP_EM_FIELDS_CART
+
     PUBLIC :: STORE_NORMAL_FIELDS_FROM_CONTAINER
     PUBLIC :: STORE_CONTAINER
     PUBLIC :: STORE_E_BKG_FROM_CONTAINER

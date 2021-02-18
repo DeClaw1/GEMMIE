@@ -216,6 +216,7 @@ CONTAINS
             CALL LOGGER("MAPPER FOR S2O HAS BEEN CREATED")
             N_src=S2O_OP%Nr_src*S2O_OP%IE_OP%Domain%Ntheta
 
+            CALL DEALLOCATE_FFT_BUFFERS(S2O_OP)
             S2O_OP%FFT_calc_dom=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
                 3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
 

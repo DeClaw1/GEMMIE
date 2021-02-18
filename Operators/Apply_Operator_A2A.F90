@@ -28,10 +28,10 @@ MODULE  APPLY_OPERATOR_A2A_Module
         MODULE PROCEDURE GET_SIGB_A2A
     ENDINTERFACE
 
-    PUBLIC:: APPLY_OPERATOR_A2A, GET_DSIG, GET_SIGB
+    PUBLIC:: APPLY_OPERATOR_A2A_SPH, GET_DSIG, GET_SIGB
 CONTAINS
 !#define only_lat
-    SUBROUTINE APPLY_OPERATOR_A2A(A2A_OP, E_in, E_out, OP_TYPE)
+    SUBROUTINE APPLY_OPERATOR_A2A_SPH(A2A_OP, E_in, E_out, OP_TYPE)
         TYPE(OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP 
         COMPLEX(DP), INTENT(IN)::E_in(A2A_OP%Ns, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
@@ -39,9 +39,9 @@ CONTAINS
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
 
         INTEGER,  INTENT(IN) :: OP_TYPE
+
         COMPLEX(DP) :: currents(A2A_OP%Ns, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-
         COMPLEX(DP) :: currents_fft_1(A2A_OP%Ns, 1:3, 1:2, &
             A2A_OP%IE_OP%GRID_LAT%Nphi_loc(1):A2A_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
         COMPLEX(DP) :: currents_fft_2(A2A_OP%Ns, 1:3, 1:2, &
