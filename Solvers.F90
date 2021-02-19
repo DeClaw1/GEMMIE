@@ -1339,14 +1339,12 @@ CONTAINS
         Ns=SIZE(run_data%Sources)
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
 
-        IF (run_data%solver%PROBLEM(1:6)=="GLOBAL") THEN
+        IF (run_data%solver%SPHERICAL) THEN
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi, SRC_HASH,  Currents,  OP_cache, fields)
-        ELSEIF (run_data%solver%PROBLEM(1:9)=="CARTESIAN") THEN
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_CARTESIAN(run_data,  mpi, SRC_HASH, OP_cache,   Currents, fields)
         ELSE
-            STOP "NOT IMPEMENTED"
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_CARTESIAN(run_data,  mpi, SRC_HASH, OP_cache,   Currents, fields)
         ENDIF
 
         CALL CHECK_MEM(" BEFORE STORAGE", mpi)
@@ -1643,16 +1641,14 @@ CONTAINS
                 DEALLOC_AT_EXIT=.FALSE.
             ENDIF
 
-            IF (run_data%solver%PROBLEM(1:6)=="GLOBAL") THEN
+            IF (run_data%solver%SPHERICAL) THEN
                 IF ( .NOT. ASSOCIATED(A2A_OP)) ALLOCATE(A2A_SPH)
                 A2A_OP=>A2A_SPH
                 CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_SPH)
-            ELSEIF (run_data%solver%PROBLEM(1:9)=="CARTESIAN") THEN
+            ELSE 
                 IF ( .NOT. ASSOCIATED(A2A_CART)) ALLOCATE(A2A_CART)
                 A2A_OP=>A2A_CART
                 CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_CART)
-            ELSE
-                STOP "WRONG OPERATOR TYPE"
             ENDIF
 
             IF (run_data%solver%ONLY_CALC_TENSORS) CYCLE ALL_SOURCES
@@ -1869,21 +1865,6 @@ CONTAINS
         success= ALLOCATED(E_sol)
     ENDSUBROUTINE
 
-    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS(run_data, I,  fields, E_a, H_a)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-
-        COMPLEX(DP), ALLOCATABLE, INTENT(OUT) :: E_a(:,:,:), H_a(:,:,:)
-        INTEGER :: N_theta_obs, Nphi_loc(2)
-
-        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
-
-        ALLOCATE( E_a(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2) ))
-        ALLOCATE( H_a(1:N_theta_obs,  1:3,  Nphi_loc(1): Nphi_loc(2) ))
-        CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I,&
-            STORE_ANOMALOUS_FIELD, fields)
-    ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_BUFFERS_FOR_TMP_EM_FIELDS(run_data, I, E_a, H_a)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -1919,17 +1900,17 @@ CONTAINS
             ALLOCATE( H_a(1:N_theta_obs,  1:3,  Nphi_loc(1): Nphi_loc(2) , Ns))
         ELSE
             IF (SIZE(E_a,1)/=N_theta_obs) THEN
-                CALL LOGGER_ERROR(" Inconsistent tensor size")
+                CALL LOGGER_ERROR("Inconsistent tensor size")
                 CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
                 STOP 34
             ENDIF
             IF (LBOUND(E_a,3)/=Nphi_loc(1)) THEN
-                CALL LOGGER_ERROR(" Inconsistent tensor size")
+                CALL LOGGER_ERROR("Inconsistent tensor size")
                 CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
                 STOP 34
             ENDIF
             IF (UBOUND(E_a,3)/=Nphi_loc(2)) THEN
-                CALL LOGGER_ERROR(" Inconsistent tensor size")
+                CALL LOGGER_ERROR("Inconsistent tensor size")
                 CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
                 STOP 34
             ENDIF
@@ -1999,16 +1980,14 @@ CONTAINS
         IF ( .NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(SIZE(run_data%Sources)))
         store_currents= .TRUE. 
-        IF (run_data%solver%PROBLEM(1:6)=="GLOBAL") THEN
+        IF (run_data%solver%SPHERICAL) THEN
             CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, SRC_HASH, fields)
             CALL CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
 
             CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi,  store_currents, SRC_HASH, &
                 OP_cache, fields,   Currents)
-        ELSEIF (run_data%solver%PROBLEM(1:9)=="CARTESIAN") THEN
-            CALL CALCULATE_ALL_NORMAL_FIELDS_CARTESIAN(run_data, mpi, SRC_HASH, OP_cache, fields, Currents)
         ELSE
-            STOP "NOT IMPEMENTED"
+            CALL CALCULATE_ALL_NORMAL_FIELDS_CARTESIAN(run_data, mpi, SRC_HASH, OP_cache, fields, Currents)
         ENDIF
 
     ENDSUBROUTINE
@@ -2065,7 +2044,7 @@ CONTAINS
         r_obs=run_data%recvs%r(I_obs)
         CALL OBTAIN_PHI_RECV(run_data, phi_s)
 
-        IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
+        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
             CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%anomaly, run_data%work_bkg, domain, bkg)
         ELSE
             bkg=run_data%work_bkg
@@ -2086,7 +2065,7 @@ CONTAINS
         INTEGER:: I_phi,  Nphi_loc(2)
         IF (ALLOCATED(phi_recv)) DEALLOCATE(phi_recv)
 
-        IF (run_data%solver%PROBLEM==PROBLEM_GLOBAL_3D) THEN 
+        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
             ALLOCATE(phi_recv(run_data%Anomaly%Nphi_loc(1): run_data%Anomaly%Nphi_loc(2)))
             DO I_phi=run_data%Anomaly%Nphi_loc(1), run_data%Anomaly%Nphi_loc(2)
                 phi_recv(I_phi)=(I_phi-0.5_DP)*run_data%Anomaly%dphi+&

@@ -540,7 +540,7 @@ CONTAINS
             N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc
         ELSE
             N_theta=SIZE(run_data%recvs%thetas)
-            IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
+            IF (run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_1D) THEN
                 N_phi=run_data%Anomaly%Nphi_loc
             ELSEIF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
                 N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc

@@ -1,13 +1,13 @@
 
 {
-	"Problem type": "GLOBAL 3D",
+	"Problem type": "SPHERICAL 3D",
 
 	"Solve Equation":true, 
 	"Save Solution":true, 
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "RETEST", 
+	"Output directory": "RETEST2", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
@@ -42,8 +42,6 @@
 		"Nphi"      : 360,
 		"Ntheta"    : 180,
 		"Nr"        : 1,
-		"dphi"      : 1,
-		"Thetas"    : [1],
 		"rdepths": [0,    1000],
 		"Conductivity": "shell_earth_1x1.bin" 
 	}

@@ -102,7 +102,7 @@ CONTAINS
 
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
-        IF (tmp_domain%Nphi==run_data%anomaly%Nphi .OR. run_data%solver%PROBLEM/=PROBLEM_GLOBAL_3D) THEN
+        IF (tmp_domain%Nphi==run_data%anomaly%Nphi .OR. run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_3D) THEN
             S2O_OP%Nphi_recv_ind=[1, tmp_domain%Nphi]
         ELSE
             S2O_OP%Nphi_recv_ind(1)=FLOOR(run_data%anomaly%phi0/tmp_domain%dphi)+1
@@ -137,7 +137,7 @@ CONTAINS
             N_theta_chunk=SIZE(S2O_OP%theta_obs)
             S2O_OP%Ntheta_obs_max=N_theta_chunk
             S2O_OP%Ntheta_obs=N_theta_chunk
-        ELSEIF ( run_data%solver%PROBLEM == PROBLEM_GLOBAL_3D) THEN 
+        ELSEIF ( run_data%solver%PROBLEM == PROBLEM_SPHERICAL_3D) THEN 
             CALL SET_N_theta_recv_chunk(run_data%Anomaly, S2O_OP)
         ELSE
             T_SCALE=THETA_PART_SCALE

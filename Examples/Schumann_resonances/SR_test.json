@@ -1,6 +1,6 @@
 
 {
-	"Problem type": "GLOBAL QUASI 1D",
+	"Problem type": "SPHERICAL QUASI 1D",
 
 	"Solve Equation":true, 
 	"Save Solution":true, 

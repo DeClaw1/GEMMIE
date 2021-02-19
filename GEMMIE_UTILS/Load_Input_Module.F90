@@ -91,7 +91,7 @@ CONTAINS
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
 
         IF (READ_FOR_NIE_STEP) THEN
-            CALL LOAD_RUN_INPUT_FOR_NIE(run_data, mpi,  main_dir, success)
+            CALL LOAD_RUN_INPUT(run_data, mpi, success, READ_FOR_NIE_STEP, main_dir)
         ELSE
             CALL LOAD_RUN_INPUT(run_data, mpi, success)
         ENDIF
@@ -103,105 +103,78 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success)
+    SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success, NIE_STEP, main_dir)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         LOGICAL, INTENT(OUT) :: success
+        LOGICAL, OPTIONAL, INTENT(IN) :: NIE_STEP
+        CHARACTER(len=*), OPTIONAL, INTENT(IN) :: main_dir
         INTEGER :: IERROR
         CHARACTER (len=2048) :: ERR_MSG
-        run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
-        IF (.NOT. success) RETURN
 
-        run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
-        run_data%bkg=LOAD_BACKGROUND_DATA(run_data%input_data)
-        
-        run_data%work_bkg=run_data%bkg
-        IF (run_data%solver%COMPUTE_EM_FIELD) &
-            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
+        LOGICAL :: LOAD_FOR_NIE_STEP
 
-        IF (ALLOCATED(run_data%recvs%phis)) THEN
-            run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
-                mpi%me, mpi%comm_size)
+        LOAD_FOR_NIE_STEP=.FALSE.
+
+        IF (PRESENT(NIE_STEP)) THEN
+            LOAD_FOR_NIE_STEP=NIE_STEP
         ENDIF
 
-        IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
-
-            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
-                run_data%bkg%MainSphereRadius, mpi)
-
-            CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
-            CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
-            IF (.NOT. run_data%cpt%only_scalars .OR. run_data%cpt%use_opt_cond) THEN
-                CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
-                    mpi, run_data%siga, IERROR, ERR_MSG)
-                IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 2
-                ENDIF
-                IF (run_data%cpt%use_opt_cond) THEN
-                    CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
-                ENDIF
-            ENDIF
-            CALL GET_NESTED_DATA(run_data, mpi)
+        IF (LOAD_FOR_NIE_STEP) THEN
+            run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success, main_dir)
         ELSE
-            run_data%solver%SOLVE_EQUATION=.FALSE.
+            run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
         ENDIF
-        CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%solver%INPUT_DIR, run_data%Sources, ierror)
-        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
-        CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
-        IF (.NOT. success)  RETURN
-
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%bkg%MainSphereRadius, run_data%Sources,&
-             mpi, ierror)
-        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
-        CALL  SET_OP_BY_FREQS(run_data)       
-        IF (run_data%solver%SOLVE_EQUATION) &
-            run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
-
-
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_RUN_INPUT_FOR_NIE(run_data, mpi,  main_dir, success)
-        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
-        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
-        CHARACTER(len=*), INTENT(IN) :: main_dir
-        LOGICAL, INTENT(OUT) :: success
-        INTEGER :: IERROR
-        CHARACTER (len=2048) :: ERR_MSG
-        run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success, main_dir)
         IF (.NOT. success) RETURN
-
-        run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
         
-        IF (run_data%solver%COMPUTE_EM_FIELD) &
-            run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
+        IF (run_data%solver%SPHERICAL) THEN
+            run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
+        ENDIF
+
+        IF (.NOT. LOAD_FOR_NIE_STEP) THEN
+            run_data%bkg=LOAD_BACKGROUND_DATA(run_data%input_data)
+            run_data%work_bkg=run_data%bkg
+        ELSE
+            run_data%cpt%use_opt_cond=.FALSE.
+        ENDIF
+        
+        IF (run_data%solver%COMPUTE_EM_FIELD) THEN
+            IF (run_data%solver%SPHERICAL) THEN
+                run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
+            ELSE
+            ENDIF
+        ENDIF
 
         IF (ALLOCATED(run_data%recvs%phis)) THEN
             run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
                 mpi%me, mpi%comm_size)
         ENDIF
 
-        IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) THEN
+        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
 
-            run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
-                run_data%bkg%MainSphereRadius, mpi)
+            IF (run_data%solver%SPHERICAL) THEN
+                run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
+                    run_data%bkg%MainSphereRadius, mpi)
 
-            CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
-            CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
-
-            CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
-                mpi, run_data%siga, IERROR, ERR_MSG)
-            IF (IERROR/=0) THEN
-                CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
-                CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                CALL FINALIZE_GEMMIE()
-                STOP 2
+                CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
+                CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
+                IF (.NOT. run_data%cpt%only_scalars .OR. run_data%cpt%use_opt_cond) THEN
+                    CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
+                        mpi, run_data%siga, IERROR, ERR_MSG)
+                    IF (IERROR/=0) THEN
+                        CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
+                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                        CALL FINALIZE_GEMMIE()
+                        STOP 2
+                    ENDIF
+                    IF (run_data%cpt%use_opt_cond) THEN
+                        CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
+                    ENDIF
+                ENDIF
+                CALL GET_NESTED_DATA(run_data, mpi)
+            ELSE
             ENDIF
-            CALL GET_NESTED_DATA(run_data, mpi)
-
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
         ENDIF
@@ -215,13 +188,14 @@ CONTAINS
         CALL LOAD_SOURCES_DATA_VALUES(run_data%bkg%MainSphereRadius, run_data%Sources,&
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
-        
+
         CALL  SET_OP_BY_FREQS(run_data)       
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
 
 
     ENDSUBROUTINE
+
 
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented, main_dir) RESULT(solver_ctl)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -235,7 +209,7 @@ CONTAINS
         solver_ctl%COMPUTE_EM_FIELD=.TRUE.
 
         CALL SET_IF_DEFINED(input_data, "Problem type", &
-            solver_ctl%PROBLEM, PROBLEM_GLOBAL_3D)
+            solver_ctl%PROBLEM, PROBLEM_SPHERICAL_3D)
 
         IF (PRESENT(implemented))    THEN
             implemented=IS_IMPLEMENTED(trim(solver_ctl%PROBLEM))
@@ -290,10 +264,18 @@ CONTAINS
             solver_ctl%ONLY_CALC_TENSORS)
 
         SELECTCASE( solver_ctl%PROBLEM)
-        CASE(PROBLEM_GLOBAL_3D, PROBLEM_CARTESIAN_3D)
-            solver_ctl%PROBLEM_TYPE=PROBLEM_3D
-        CASE(PROBLEM_GLOBAL_1D, PROBLEM_CARTESIAN_1D)
-            solver_ctl%PROBLEM_TYPE=PROBLEM_1D
+            CASE(PROBLEM_SPHERICAL_3D)
+                solver_ctl%PROBLEM_TYPE=PROBLEM_3D
+                solver_ctl%SPHERICAL=.TRUE.
+            CASE(PROBLEM_SPHERICAL_1D)
+                solver_ctl%PROBLEM_TYPE=PROBLEM_1D
+                solver_ctl%SPHERICAL=.TRUE.
+            CASE( PROBLEM_CARTESIAN_3D)
+                solver_ctl%PROBLEM_TYPE=PROBLEM_3D
+                solver_ctl%SPHERICAL=.FALSE.
+            CASE( PROBLEM_CARTESIAN_1D)
+                solver_ctl%PROBLEM_TYPE=PROBLEM_1D
+                solver_ctl%SPHERICAL=.FALSE.
         ENDSELECT
 
 
@@ -690,13 +672,17 @@ CONTAINS
                 Sources(I)%src_type=OUTSIDE_ANOMALY_SOURCE
             CASE (TIPPERS_SOURCE_NAME)
                 Sources(I)%src_type=TIPPERS_SOURCE
+            CASE (MT_PX_SOURCE_NAME)
+                Sources(I)%src_type=MT_PX_SOURCE
+            CASE (MT_PY_SOURCE_NAME)
+                Sources(I)%src_type=MT_PY_SOURCE
             CASE DEFAULT
                 CALL PRINTF_LOG("Unsupported source type: "//src_type_str//" in the source ", I)
                 ierror=I
                 EXIT SOURCES_LOOP
             ENDSELECT
 
-            IF (Sources(I)%src_type/=TIPPERS_SOURCE) THEN
+            IF (Sources(I)%src_type>0) THEN
                 CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data)
                 CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data)
             ENDIF
@@ -828,7 +814,7 @@ CONTAINS
         CALL FSON_GET(input_data, "Recievers.Phis", tmp)
 
         IF( ASSOCIATED(pType)) THEN
-            IF (problem_type==PROBLEM_GLOBAL_1D) THEN
+            IF (problem_type==PROBLEM_SPHERICAL_1D) THEN
                 IF (ASSOCIATED(tmp)) THEN
                     CALL FSON_GET(input_data, "Recievers.Phis", recvs%phis)
                     recvs%phis=DEG2RAD(recvs%phis)
@@ -861,7 +847,7 @@ CONTAINS
             ALLOCATE(recvs%thetas(Anomaly%Ntheta))
             recvs%thetas=GET_INTERVALS_CENTRES(Anomaly%thetas)
         ELSEIF (ASSOCIATED(pType)) THEN
-            IF (problem_type==PROBLEM_GLOBAL_1D) THEN
+            IF (problem_type==PROBLEM_SPHERICAL_1D) THEN
                 CALL LOGGER_WRN("GEMMIE have to try to determine the recievers positions by source domains later")
                 CALL LOGGER_WRN("This may be correct, but are you sure in your setup?")
                 recvs%thetas_by_source=.TRUE.
@@ -1327,7 +1313,7 @@ CONTAINS
         INTEGER :: Nphi1, Nphi2
 
         success=.TRUE.
-        IF (run_data%solver%PROBLEM/=PROBLEM_GLOBAL_1D) RETURN
+        IF (run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_1D) RETURN
 
         DO I=1, SIZE(run_data%Sources)
             IF (run_data%Sources(I)%src_type==RHS_SOURCE) THEN
