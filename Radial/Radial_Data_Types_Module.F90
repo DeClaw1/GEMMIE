@@ -68,7 +68,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
 
     
 
-    TYPE :: DOMAIN_SHAPE_TYPE
+    TYPE :: SPH_DOMAIN_SHAPE_TYPE
         LOGICAL :: GLOBE=.TRUE.
         INTEGER :: PHI_TYPE=PHI_GLOBE ! to exploit symmetries in FFT
         INTEGER :: Nphi=-1

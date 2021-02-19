@@ -63,15 +63,15 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (OPERATOR_D2D), INTENT(OUT) :: S2A_OP
         LOGICAL, INTENT(IN) :: store_op
-        TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: TMP_domain
         INTEGER :: N_src, N_recv
 
-        CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%Source_Domain,&
-            run_data%Anomaly, &
+        CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
+            run_data%SPH_Anomaly, &
             run_data%work_bkg, TMP_domain)
 
-        S2A_OP%Src=run_data%Sources(I_src)%Currents_Data%Source_Domain
-        S2A_OP%Recv=run_data%Anomaly
+        S2A_OP%Src=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain
+        S2A_OP%Recv=run_data%SPH_Anomaly
     
         IF ((S2A_OP%Recv%Nphi==S2A_OP%Src%Nphi)) THEN
             S2A_OP%Nphi_recv_ind=[1, S2A_OP%Src%Nphi]

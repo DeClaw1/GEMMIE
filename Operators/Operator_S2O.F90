@@ -77,36 +77,36 @@ CONTAINS
         LOGICAL, INTENT(IN) :: store_op
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         
-        TYPE(DOMAIN_SHAPE_TYPE) :: tmp_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: tmp_domain
         REAL(DP) :: anom_bnd(2)
         INTEGER :: N_theta_chunk
         INTEGER :: N_src, Mr
         INTEGER :: T_SCALE
 
-        S2O_OP%r_obs=run_data%recvs%r(I_obs_r)
+        S2O_OP%r_obs=run_data%sph_recvs%r(I_obs_r)
         IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN 
-            CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs, run_data%anomaly,&
+            CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs, run_data%SPH_Anomaly,&
                 run_data%work_bkg, tmp_domain)
-            anom_bnd(1)=run_data%anomaly%r(0)
-            anom_bnd(2)=run_data%anomaly%r(run_data%anomaly%Nr)
+            anom_bnd(1)=run_data%SPH_Anomaly%r(0)
+            anom_bnd(2)=run_data%SPH_Anomaly%r(run_data%SPH_Anomaly%Nr)
         ELSE
             CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs,&
-                run_data%Sources(I_src)%Currents_Data%Source_Domain,&
+                run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
                 run_data%work_bkg, tmp_domain)
 
-            anom_bnd(1)=run_data%Sources(I_src)%Currents_Data%Source_Domain%r(0)
-            Mr=run_data%Sources(I_src)%Currents_Data%Source_Domain%Nr
-            anom_bnd(2)=run_data%Sources(I_src)%Currents_Data%Source_Domain%r(Mr)
+            anom_bnd(1)=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%r(0)
+            Mr=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%Nr
+            anom_bnd(2)=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%r(Mr)
         ENDIF
         
 
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
-        IF (tmp_domain%Nphi==run_data%anomaly%Nphi .OR. run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_3D) THEN
+        IF (tmp_domain%Nphi==run_data%SPH_Anomaly%Nphi .OR. run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_3D) THEN
             S2O_OP%Nphi_recv_ind=[1, tmp_domain%Nphi]
         ELSE
-            S2O_OP%Nphi_recv_ind(1)=FLOOR(run_data%anomaly%phi0/tmp_domain%dphi)+1
-            S2O_OP%Nphi_recv_ind(2)=S2O_OP%Nphi_recv_ind(1)+run_data%anomaly%Nphi-1
+            S2O_OP%Nphi_recv_ind(1)=FLOOR(run_data%SPH_Anomaly%phi0/tmp_domain%dphi)+1
+            S2O_OP%Nphi_recv_ind(2)=S2O_OP%Nphi_recv_ind(1)+run_data%SPH_Anomaly%Nphi-1
         ENDIF
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
@@ -138,7 +138,7 @@ CONTAINS
             S2O_OP%Ntheta_obs_max=N_theta_chunk
             S2O_OP%Ntheta_obs=N_theta_chunk
         ELSEIF ( run_data%solver%PROBLEM == PROBLEM_SPHERICAL_3D) THEN 
-            CALL SET_N_theta_recv_chunk(run_data%Anomaly, S2O_OP)
+            CALL SET_N_theta_recv_chunk(run_data%SPH_Anomaly, S2O_OP)
         ELSE
             T_SCALE=THETA_PART_SCALE
             DO WHILE (MODULO(S2O_OP%IE_OP%GRID_LAT%Ntheta, T_SCALE)/=0&
@@ -164,7 +164,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE SET_N_theta_recv_chunk(Anomaly, S2O_OP)
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         INTEGER :: N_theta_chunk
         REAL(DP) :: S

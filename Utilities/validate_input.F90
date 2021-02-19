@@ -101,7 +101,7 @@ CONTAINS
 
             ASSOCIATE(src_type=>run_data%Sources(J)%src_type, &
                     Source=>run_data%Sources(J),&
-                    Nphi_loc=>run_data%Anomaly%Nphi_loc)
+                    Nphi_loc=>run_data%SPH_Anomaly%Nphi_loc)
 
                 IERROR=0
                 SELECT CASE (src_type)
@@ -148,7 +148,7 @@ CONTAINS
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
                 run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
 
-            IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%Anomaly) ) THEN
+            IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
                 CALL LOGGER_ERROR("Following domains are inconsistent:")
                 CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
                 CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))

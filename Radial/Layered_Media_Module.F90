@@ -157,7 +157,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE ADD_DOMAIN_TO_BKG(domain_shape, BKG)
-        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::domain_shape
+        TYPE(SPH_DOMAIN_SHAPE_TYPE),INTENT(IN)::domain_shape
         TYPE(BACKGROUND_TYPE), INTENT(INOUT)::BKG
         CALL ADD_GRID_NODES_TO_BACKGROUND(domain_shape%r, BKG)
     ENDSUBROUTINE
@@ -187,7 +187,7 @@ CONTAINS
 
     SUBROUTINE SET_BKG_INDEXES(bkg, domain, validate)
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
-        TYPE(DOMAIN_SHAPE_TYPE),INTENT(INOUT)::domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE),INTENT(INOUT)::domain
         LOGICAL, OPTIONAL, INTENT(IN) :: validate
         domain%Mr1 = GET_BACKGROUND_LAYER_INDEX(domain%r(0)*(R_ONE+R_ACCURACY), BKG%r)
         domain%Mr2 = GET_BACKGROUND_LAYER_INDEX(domain%r(domain%Nr)*(R_ONE-R_ACCURACY), BKG%r)
@@ -200,7 +200,7 @@ CONTAINS
 
     FUNCTION GET_RAD_OP_INDEXES(rad_op, domain) RESULT(RES)
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN)::rad_op
-        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE),INTENT(IN)::domain
         INTEGER  :: RES(2)
 
         RES(1) = GET_BACKGROUND_LAYER_INDEX(domain%r(0)*(R_ONE+R_ACCURACY), rad_op%Layers(:)%Spherical_Layer%r1)
@@ -208,8 +208,8 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION GET_SUB_DOMAIN_INDEXES(main_domain, sub_domain) RESULT(RES)
-        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::main_domain
-        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::sub_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE),INTENT(IN)::main_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE),INTENT(IN)::sub_domain
         INTEGER  :: RES(2)
 
         RES(1) = GET_BACKGROUND_LAYER_INDEX(sub_domain%r(0)*(R_ONE+R_ACCURACY), main_domain%r)
@@ -218,7 +218,7 @@ CONTAINS
 
     SUBROUTINE VALIDATE_FOR_INTEGRATION_DOMAIN(domain, bkg)
         TYPE(BACKGROUND_TYPE), INTENT(IN)::BKG
-        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE),INTENT(IN)::domain
         INTEGER :: II(2)
         II=[domain%Mr1, domain%Mr2]
         CALL VALIDATE_FOR_INTEGRATION(II, bkg)
@@ -274,7 +274,7 @@ CONTAINS
 
     SUBROUTINE SET_FREQUENCY_AND_NORMALIZE(freq, domain, BKG)
         REAL(DP),INTENT(IN)::freq
-        TYPE(DOMAIN_SHAPE_TYPE),INTENT(IN)::domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE),INTENT(IN)::domain
         TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
 
         CALL SET_MODEL_RADIUS(bkg)
@@ -313,7 +313,7 @@ CONTAINS
     SUBROUTINE SET_OPTIMAL_CONDUCTIVITY_BY_DOMAIN(siga, domain_shape,  mpi, BKG)
         REAL(DP),INTENT(IN)::siga(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) ::domain_shape
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) ::domain_shape
         TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: BKG
         INTEGER :: II(2)
         II(1)=domain_shape%Mr1
@@ -343,9 +343,9 @@ CONTAINS
 
     SUBROUTINE ADD_LAYER_TO_DOMAIN1(r, Domain_shape, bkg, New_domain, New_bkg) 
         REAL(DP), INTENT(IN) :: r
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
         TYPE(BACKGROUND_TYPE),  INTENT(OUT) :: New_bkg
         REAL(DP), ALLOCATABLE :: tmp_r(:) 
         New_bkg=bkg
@@ -363,9 +363,9 @@ CONTAINS
 
     SUBROUTINE ADD_LAYER_TO_DOMAIN(r, Domain,  bkg, New_domain, bkg2)
         REAL(DP), INTENT(IN) :: r 
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
 
         TYPE(BACKGROUND_TYPE),  OPTIONAL,  INTENT(INOUT) :: bkg2
         CALL ADD_LAYERS_TO_DOMAIN([r], Domain,  bkg, New_domain)
@@ -379,9 +379,9 @@ CONTAINS
 
     SUBROUTINE ADD_LAYERS_TO_DOMAIN(r, Domain,  bkg, New_domain)
         REAL(DP), INTENT(IN) :: r(1:) 
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
         REAL(DP), ALLOCATABLE :: r_tmp(:)
         REAL(DP) :: r_min, r_max
         INTEGER :: I_l(2)
@@ -401,9 +401,9 @@ CONTAINS
 
 
     SUBROUTINE MERGE_TWO_DOMAINS(Domain_1, Domain_2, bkg, New_domain) 
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_1, Domain_2
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_1, Domain_2
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(OUT) :: New_domain
         CALL ADD_LAYERS_TO_DOMAIN(Domain_2%r, Domain_1, bkg, New_domain)
         New_domain%GLOBE=Domain_1%GLOBE .OR. Domain_2%GLOBE
         New_domain%PHI_TYPE=MIN(Domain_1%PHI_TYPE, Domain_2%PHI_TYPE)
@@ -412,7 +412,7 @@ CONTAINS
 
 
     FUNCTION CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  Nterms) RESULT(Domain)
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(MPI_STATE_TYPE),    INTENT(IN) :: mpi
         INTEGER,                 INTENT(IN) :: Nterms

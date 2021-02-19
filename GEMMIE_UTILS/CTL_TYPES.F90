@@ -1,6 +1,7 @@
 MODULE  CTL_TYPES_MODULE
     USE PRECISION_CONTROL_MODULE
     USE RADIAL_DATA_TYPES_MODULE
+    USE CARTESIAN_OPERATORS_MODULE
     USE NIE_UTILITIES
     USE FSON
     IMPLICIT NONE
@@ -89,7 +90,8 @@ MODULE  CTL_TYPES_MODULE
     ENDTYPE
 
     TYPE :: DISTRIBUTED_CURRENTS
-        TYPE (DOMAIN_SHAPE_TYPE) :: Source_Domain
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Source_Domain
+        TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: Cart_Source_Domain
         CHARACTER(len=:), ALLOCATABLE :: fname
         COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
         ! J_ext may contains electrical currents or electrical field depends on source type
@@ -117,7 +119,7 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: tensors_path
     ENDTYPE
 
-    TYPE :: RECIEVERS_DATA
+    TYPE :: SPH_RECIEVERS_TYPE
         REAL(DP), ALLOCATABLE :: r (:)
         REAL(DP), ALLOCATABLE :: depths (:)
         REAL(DP), ALLOCATABLE :: thetas (:)
@@ -131,24 +133,28 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: input_file
         TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
         TYPE ( SOLVER_CTL_TYPE ) :: solver
-        TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt
         TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
         INTEGER, ALLOCATABLE :: SRC_OP_HASH(:)
         INTEGER, ALLOCATABLE :: ANOMALY_OP_HASH(:)
-        TYPE(NIE_DATA_TYPE), ALLOCATABLE :: NIE_DATA(:)
+        TYPE(S2S_NIE_DATA_TYPE), ALLOCATABLE :: NIE_DATA(:)
 
         TYPE (BACKGROUND_TYPE) :: bkg
-        TYPE (DOMAIN_SHAPE_TYPE) :: Anomaly
         TYPE (BACKGROUND_TYPE) :: work_bkg
         REAL (DP), ALLOCATABLE :: siga(:,:,:)
-        TYPE (RECIEVERS_DATA) :: recvs
         TYPE (FGMRES_CTL_TYPE ) :: fgmres_data
+        !---------------------------- SPHERICAL ---------------------------!
+        TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Anomaly
+        TYPE (SPH_RECIEVERS_TYPE), ALLOCATABLE :: sph_recvs
+        !---------------------------- CARTESIAN ---------------------------!
+        TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: CART_Anomaly
+        TYPE (CART_RECIEVERS_TYPE), ALLOCATABLE ::  Cart_recvs
     ENDTYPE
 
 
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
-    PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, RECIEVERS_DATA
-    PUBLIC :: NIE_DATA_TYPE
+    PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_RECIEVERS_TYPE
+    PUBLIC :: S2S_NIE_DATA_TYPE
     PUBLIC :: GET_OP_HASH
     CONTAINS
 

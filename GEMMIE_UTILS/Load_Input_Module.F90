@@ -27,6 +27,7 @@ MODULE LOAD_INPUT_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE LAYERED_MEDIA_MODULE
     USE CTL_TYPES_MODULE
+    USE CARTESIAN_OPERATORS_MODULE
 
     USE IO_UTILITIES
     USE Distributed_IO_Module
@@ -141,26 +142,28 @@ CONTAINS
         
         IF (run_data%solver%COMPUTE_EM_FIELD) THEN
             IF (run_data%solver%SPHERICAL) THEN
-                run_data%recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
+                ALLOCATE(run_data%sph_recvs)
+                run_data%sph_recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
             ELSE
             ENDIF
         ENDIF
 
-        IF (ALLOCATED(run_data%recvs%phis)) THEN
-            run_data%recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%recvs%phis),&
+        IF (ALLOCATED(run_data%sph_recvs%phis)) THEN
+            run_data%sph_recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%sph_recvs%phis),&
                 mpi%me, mpi%comm_size)
         ENDIF
 
         IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
 
             IF (run_data%solver%SPHERICAL) THEN
-                run_data%Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
+                ALLOCATE(run_data%SPH_Anomaly)
+                run_data%SPH_Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
                     run_data%bkg%MainSphereRadius, mpi)
 
-                CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
-                CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
+                CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
+                CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
                 IF (.NOT. run_data%cpt%only_scalars .OR. run_data%cpt%use_opt_cond) THEN
-                    CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%Anomaly, &
+                    CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%SPH_Anomaly, &
                         mpi, run_data%siga, IERROR, ERR_MSG)
                     IF (IERROR/=0) THEN
                         CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
@@ -169,7 +172,7 @@ CONTAINS
                         STOP 2
                     ENDIF
                     IF (run_data%cpt%use_opt_cond) THEN
-                        CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,  mpi, run_data%work_bkg)
+                        CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
                     ENDIF
                 ENDIF
                 CALL GET_NESTED_DATA(run_data, mpi)
@@ -179,13 +182,15 @@ CONTAINS
             run_data%solver%SOLVE_EQUATION=.FALSE.
         ENDIF
 
-        CALL LOAD_SOURCES_PARAMS(run_data%input_data, run_data%solver%INPUT_DIR, run_data%Sources, ierror)
+        CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
+            run_data%solver%INPUT_DIR, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
         CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
         IF (.NOT. success)  RETURN
 
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%bkg%MainSphereRadius, run_data%Sources,&
+        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
+            run_data%bkg%MainSphereRadius, run_data%Sources,&
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
@@ -318,11 +323,11 @@ CONTAINS
 
         run_data%work_bkg=run_data%bkg
 
-        CALL ADD_TO_BKG(run_data%Anomaly, run_data%work_bkg)
-        CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%anomaly)
+        CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
+        CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
 
         IF (run_data%cpt%use_opt_cond) THEN
-            CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,&
+            CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,&
                 mpi, run_data%work_bkg)
         ENDIF
     ENDSUBROUTINE
@@ -334,12 +339,12 @@ CONTAINS
         INTEGER :: N 
         IF (ALLOCATED(run_data%siga)) DEALLOCATE(run_data%siga)
 
-        N=run_data%anomaly%Nphi_loc(2)-run_data%anomaly%Nphi_loc(1)
+        N=run_data%SPH_Anomaly%Nphi_loc(2)-run_data%SPH_Anomaly%Nphi_loc(1)
 
-        ALLOCATE(run_data%siga(run_data%anomaly%Nr,run_data%anomaly%Ntheta, N))
+        ALLOCATE(run_data%siga(run_data%SPH_Anomaly%Nr,run_data%SPH_Anomaly%Ntheta, N))
         run_data%siga=siga
         IF (run_data%cpt%use_opt_cond) THEN
-            CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%Anomaly,&
+            CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,&
                 mpi, run_data%work_bkg)
         ENDIF
     ENDSUBROUTINE
@@ -353,7 +358,7 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: BB(:)
         REAL(DP) :: RR(2), dR
 
-        ASSOCIATE(Anomaly=>run_data%Anomaly)
+        ASSOCIATE(Anomaly=>run_data%SPH_Anomaly)
 
             CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
 
@@ -364,7 +369,7 @@ CONTAINS
                     tmp=>fson_value_get(nested, I)
                     ASSOCIATE(NIE_DATA=>run_data%NIE_DATA(I))
                         
-                        NIE_DATA%Main_domain=Anomaly
+                        NIE_DATA%SPH_Main_domain=Anomaly
                         !------------------- R------------------------------------!
                         dR=run_data%bkg%MainSphereRadius-Anomaly%Domain_Radius
                         CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths range", &
@@ -508,7 +513,7 @@ CONTAINS
         CHARACTER (len=*), INTENT(IN) :: domain_name
         REAL(DP),  INTENT(IN) :: RE
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(DOMAIN_SHAPE_TYPE)::Domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE)::Domain
 
         TYPE(FSON_VALUE), POINTER :: ap
         INTEGER::I
@@ -626,7 +631,8 @@ CONTAINS
                 mpi%me, mpi%comm_size)
     ENDFUNCTION
 
-    SUBROUTINE LOAD_SOURCES_PARAMS(input_data, input_dir, Sources, ierror)
+    SUBROUTINE LOAD_SOURCES_PARAMS(SPH, input_data, input_dir, Sources, ierror)
+        LOGICAL, INTENT(IN) :: SPH
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), ALLOCATABLE, INTENT(INOUT) :: Sources(:)
@@ -664,6 +670,11 @@ CONTAINS
             SELECT CASE (src_type_str)
             CASE(SHS_SOURCE_NAME)
                 Sources(I)%src_type=SHS_SOURCE 
+                IF (.NOT. SPH ) THEN
+                    CALL LOGGER("Source type "//src_type_str//" is inconsistent with CARTESIAN problem")
+                    ierror=I
+                    EXIT SOURCES_LOOP
+                ENDIF
             CASE (RHS_SOURCE_NAME)
                 Sources(I)%src_type=RHS_SOURCE 
             CASE (INSIDE_ANOMALY_SOURCE_NAME)
@@ -672,10 +683,25 @@ CONTAINS
                 Sources(I)%src_type=OUTSIDE_ANOMALY_SOURCE
             CASE (TIPPERS_SOURCE_NAME)
                 Sources(I)%src_type=TIPPERS_SOURCE
+                IF (.NOT. SPH ) THEN
+                    CALL LOGGER("Source type "//src_type_str//" is inconsistent with CARTESIAN problem")
+                    ierror=I
+                    EXIT SOURCES_LOOP
+                ENDIF
             CASE (MT_PX_SOURCE_NAME)
                 Sources(I)%src_type=MT_PX_SOURCE
+                IF ( SPH ) THEN
+                    CALL LOGGER("Source type "//src_type_str//" is inconsistent with SPHERICAL problem")
+                    ierror=I
+                    EXIT SOURCES_LOOP
+                ENDIF
             CASE (MT_PY_SOURCE_NAME)
                 Sources(I)%src_type=MT_PY_SOURCE
+                IF (SPH ) THEN
+                    CALL LOGGER("Source type "//src_type_str//" is inconsistent with SPHERICAL problem")
+                    ierror=I
+                    EXIT SOURCES_LOOP
+                ENDIF
             CASE DEFAULT
                 CALL PRINTF_LOG("Unsupported source type: "//src_type_str//" in the source ", I)
                 ierror=I
@@ -779,13 +805,13 @@ CONTAINS
         REAL(DP), INTENT(IN) :: RE
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
 
-        TYPE (RECIEVERS_DATA) :: recvs
+        TYPE (SPH_RECIEVERS_TYPE) :: recvs
 
         REAL(DP) :: Sphere_Radius, dR
         TYPE(FSON_VALUE), POINTER :: tmp
         TYPE(FSON_VALUE), POINTER :: pAnomaly
         TYPE(FSON_VALUE), POINTER :: pType
-        TYPE(DOMAIN_SHAPE_TYPE)::Anomaly
+        TYPE(SPH_DOMAIN_SHAPE_TYPE)::Anomaly
         CHARACTER(len=:), ALLOCATABLE :: problem_type
         LOGICAL :: theta_unknown
         
@@ -961,7 +987,7 @@ CONTAINS
    
     SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY_BIN(input_data, anomaly, mpi, siga, IERROR, ERR_MSG)
         TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
-        TYPE (DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
         INTEGER, INTENT(OUT) :: IERROR
@@ -986,7 +1012,8 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE LOAD_SOURCES_DATA_VALUES(RE, Sources, mpi,  ierror)
+    SUBROUTINE LOAD_SOURCES_DATA_VALUES(SPH, RE, Sources, mpi,  ierror)
+        LOGICAL, INTENT(IN) :: SPH
         REAL(DP), INTENT(IN) :: RE
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Sources(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -997,9 +1024,12 @@ CONTAINS
             SELECTCASE (Sources(I)%src_type)
                 CASE(SHS_SOURCE) 
                     CALL LOAD_SHS_BASED_SRC(Sources(I), mpi)
-                CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
+                CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE, MT_PX_SOURCE, MT_PY_SOURCE)
                 CASE (OUTSIDE_ANOMALY_SOURCE, TIPPERS_SOURCE)
-                   CALL LOAD_SOURCE_DOMAIN_DATA(Sources(I), mpi, RE)
+                    IF (SPH) THEN
+                        CALL LOAD_SOURCE_DOMAIN_DATA_SPH(Sources(I), mpi, RE)
+                    ELSE
+                    ENDIF
                 CASE DEFAULT
                     CALL PRINTF_LOG("Unsupported source type for source ", I)
                     ierror=I
@@ -1075,14 +1105,19 @@ CONTAINS
         DEALLOCATE(J_tmp)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA( Source, mpi, RE)
+    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA_SPH( Source, mpi, RE)
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Source
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), INTENT(IN) :: RE
         TYPE(FSON_VALUE), POINTER :: source_data
 
         CALL PARSE_JSON(Source%Currents_Data%fname, mpi, source_data)
-        Source%Currents_Data%Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE, mpi)
+
+        IF (ALLOCATED(Source%Currents_Data%SPH_Source_Domain)) &
+            DEALLOCATE(Source%Currents_Data%SPH_Source_Domain)
+
+        ALLOCATE(Source%Currents_Data%SPH_Source_Domain)
+        Source%Currents_Data%SPH_Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE, mpi)
 
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)
@@ -1098,7 +1133,7 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE  :: j_tmp(:,:,:,:)
         INTEGER :: J_BNDS(4,2)
         IERROR=0
-        ASSOCIATE(Domain=>Source%Currents_Data%Source_Domain)
+        ASSOCIATE(Domain=>Source%Currents_Data%SPH_Source_Domain)
             Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
             mpi%me, mpi%comm_size)
 
@@ -1326,20 +1361,20 @@ CONTAINS
                 success=.FALSE.
                 RETURN
             ELSEIF(run_data%Sources(I)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
-                IF (.NOT. ALLOCATED(run_data%recvs%phis)) THEN
+                IF (.NOT. ALLOCATED(run_data%sph_recvs%phis)) THEN
                     CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Phi by source of type "//&
                         SOURCE_TYPES(run_data%Sources(I)%src_type))
                     success=.FALSE.
                     RETURN
                 ENDIF
-                IF (run_data%recvs%thetas_by_source) THEN
+                IF (run_data%sph_recvs%thetas_by_source) THEN
                     CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Theta by source of type "//&
                         SOURCE_TYPES(run_data%Sources(I)%src_type))
                     success=.FALSE.
                     RETURN
                 ENDIF
             ELSE
-                IF ( ALLOCATED(run_data%recvs%phis)) THEN
+                IF ( ALLOCATED(run_data%sph_recvs%phis)) THEN
                     CALL LOGGER_WRN("Values from Recievers.Phis are ignored for the source "//&
                         SOURCE_TYPES(run_data%Sources(I)%src_type))
                     CALL LOGGER_WRN("Phi coordinates of recievers are set to the source cells centres")
@@ -1348,11 +1383,11 @@ CONTAINS
 
 
             IF (run_data%Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
-                dphi1=run_data%Sources(I)%Currents_Data%Source_Domain%dphi
-                dphi2=run_data%Anomaly%dphi
+                dphi1=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%dphi
+                dphi2=run_data%SPH_Anomaly%dphi
 
-                Nphi1=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi
-                Nphi2=run_data%Anomaly%Nphi
+                Nphi1=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Nphi
+                Nphi2=run_data%SPH_Anomaly%Nphi
 
                 IF (ABS(dphi1/dphi2-R_ONE) >1.0e-10_DP)THEN
                     CALL PRINTF_ERR("For source: ", I)

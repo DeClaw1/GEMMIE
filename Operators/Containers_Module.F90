@@ -120,10 +120,10 @@ CONTAINS
         IF (ALLOCATED(fields)) THEN
             
             F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
-            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
 
             F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
-            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
 
             IF (N_or_A .EQV. STORE_NORMAL_FIELD) THEN
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_n, F_E_BNDS)
@@ -152,10 +152,10 @@ CONTAINS
         IF (ALLOCATED(fields)) THEN
             
             F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
-            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
 
             F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
-            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%recvs%r), Nphi_loc(2)]
+            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
 
             DO I_nested=1, N_nested
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%nested(I_nested)%E_a_out, F_E_BNDS)
@@ -535,17 +535,17 @@ CONTAINS
         INTEGER, INTENT(IN) :: I
         INTEGER, INTENT(OUT) :: N_theta, N_phi(2)
 
-        IF (run_data%recvs%thetas_by_source) THEN
-            N_theta=run_data%Sources(I)%Currents_Data%Source_Domain%Ntheta
-            N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc
+        IF (run_data%sph_recvs%thetas_by_source) THEN
+            N_theta=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Ntheta
+            N_phi=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Nphi_loc
         ELSE
-            N_theta=SIZE(run_data%recvs%thetas)
+            N_theta=SIZE(run_data%sph_recvs%thetas)
             IF (run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_1D) THEN
-                N_phi=run_data%Anomaly%Nphi_loc
+                N_phi=run_data%SPH_Anomaly%Nphi_loc
             ELSEIF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
-                N_phi=run_data%Sources(I)%Currents_Data%Source_Domain%Nphi_loc
-            ELSEIF (ALLOCATED(run_data%recvs%phis)) THEN
-                N_phi=run_data%recvs%Nphi_loc
+                N_phi=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Nphi_loc
+            ELSEIF (ALLOCATED(run_data%sph_recvs%phis)) THEN
+                N_phi=run_data%sph_recvs%Nphi_loc
             ELSE
                 CALL LOGGER_ERROR("There are no way to determine phi coordinate of recievers")
                 CALL FINALIZE_GEMMIE()

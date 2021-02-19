@@ -24,7 +24,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     TYPE :: INTEGRAL_OPERATOR
 
         TYPE(BACKGROUND_TYPE) :: BKG
-        TYPE(DOMAIN_SHAPE_TYPE) :: Domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain
         TYPE(MPI_STATE_TYPE)::mpi
         ! For computations
         INTEGER :: len_fft=-1 
@@ -93,8 +93,8 @@ MODULE  INTEGRAL_OPERATORS_MODULE
         TYPE(INTEGRAL_OPERATOR) :: IE_OP
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_dom_src
         TYPE( DISTRIBUTED_FFT_CALCULATOR_TYPE) :: FFT_calc_dom_recv
-        TYPE(DOMAIN_SHAPE_TYPE) :: Src
-        TYPE(DOMAIN_SHAPE_TYPE) :: Recv
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Src
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Recv
 
         INTEGER  :: Ntheta_recv_loc(2)=[-1,-1]
         INTEGER  :: Nphi_recv_ind(2)=[-1,1]
@@ -174,7 +174,7 @@ CONTAINS
 
     SUBROUTINE PREPARE_INTEGRAL_OPERATOR(run_data, domain, RECVS_TYPE, mpi, IE_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
         INTEGER, INTENT(IN) :: RECVS_TYPE
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (INTEGRAL_OPERATOR), INTENT(INOUT) :: IE_OP
@@ -224,21 +224,21 @@ CONTAINS
 
             IE_OP%TENSOR_TYPE=IE_KERNEL
         ELSEIF (RECVS_TYPE==THETAS_BY_ANOMALY) THEN
-            ALLOCATE(thetas_tmp(run_data%Anomaly%Ntheta))
-            thetas_tmp=GET_INTERVALS_CENTRES(run_data%Anomaly%thetas)
+            ALLOCATE(thetas_tmp(run_data%SPH_Anomaly%Ntheta))
+            thetas_tmp=GET_INTERVALS_CENTRES(run_data%SPH_Anomaly%thetas)
             IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
                 thetas_tmp)
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
 
         ELSEIF (RECVS_TYPE==THETAS_BY_RECVS) THEN
-            IF (run_data%recvs%thetas_by_source) THEN
+            IF (run_data%sph_recvs%thetas_by_source) THEN
                 ALLOCATE(thetas_tmp(Domain%Ntheta))
                 thetas_tmp=GET_INTERVALS_CENTRES(Domain%thetas)
                 IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
                     thetas_tmp)
             ELSE
                 IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(Domain%dphi, Domain%thetas, Nphi, &
-                    run_data%recvs%thetas)
+                    run_data%sph_recvs%thetas)
             ENDIF
 
             IE_OP%TENSOR_TYPE=COLLOC_KERNEL
@@ -562,7 +562,7 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION MEM_REQ_A2A_TENSOR_A(Anomaly) RESULT(RES)
-        TYPE(DOMAIN_SHAPE_TYPE) :: Anomaly
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Anomaly
         REAL(DP) :: RES
 
         IF (Anomaly%GLOBE) THEN

@@ -10,7 +10,9 @@ MODULE INFORMATION_MODULE
         SUBROUTINE SHOW_GENERAL_INFO(run_data)
             TYPE(RUN_INPUT), INTENT(IN) :: run_data
             CALL SHOW_SOLVER_INFO(run_data%solver)
-            CALL SHOW_COMPUTATIONAL_INFO(run_data%cpt)
+            IF (run_data%solver%SPHERICAL) THEN
+                CALL SHOW_COMPUTATIONAL_INFO(run_data%cpt)
+            ENDIF
         ENDSUBROUTINE
 
         SUBROUTINE SHOW_SOLVER_INFO(solver)
@@ -86,7 +88,7 @@ MODULE INFORMATION_MODULE
             CALL LOGGER(msg)
             CALL SHOW_FREQ_PERIOD(Sources(I)%freq)
 
-            CALL LOGGER("Source type:      "//trim(SOURCE_TYPES(Sources(I)%src_type)))
+            CALL LOGGER("Source type:      "//trim(SOURCE_TYPES(ABS(Sources(I)%src_type))))
             SELECT CASE(Sources(I)%src_type)
             CASE (SHS_SOURCE)
                 CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data))
@@ -101,6 +103,7 @@ MODULE INFORMATION_MODULE
                 CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
             CASE (TIPPERS_SOURCE)
                 CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
+            CASE (MT_PX_SOURCE, MT_PY_SOURCE)
             CASE  DEFAULT
                 CALL LOGGER_ERROR("Unsupported source")
             ENDSELECT
@@ -125,7 +128,7 @@ MODULE INFORMATION_MODULE
         ENDSUBROUTINE
 
         SUBROUTINE PRINT_NESTED_DATA(NIE_DATA)
-            TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_DATA
+            TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_DATA
 
             CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus_dom)
             CALL PRINTF_LOG("R bnd+: ",NIE_DATA%R_plus_bnd)

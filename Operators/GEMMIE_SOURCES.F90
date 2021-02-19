@@ -68,7 +68,7 @@ CONTAINS
     SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, Anomaly,   external_coeffs,  E_bkg)
         USE GAUSS_INTEGRATION_MODULE
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
         COMPLEX(DP), INTENT(OUT) :: E_bkg(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
@@ -91,7 +91,7 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: external_coeffs(-N:N, 1:N)
         COMPLEX(DP) :: RES(-N:N, 1:N, 1:3 )
 
-        TYPE(DOMAIN_SHAPE_TYPE) :: Domain_shape
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP) :: EM_recv_part(3)
@@ -128,12 +128,12 @@ CONTAINS
 
     FUNCTION GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N,  external_coeffs) RESULT (RES)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         INTEGER, INTENT(IN) :: N
         COMPLEX(DP), INTENT(IN) :: external_coeffs(-N:N, 1:N)
         COMPLEX(DP) :: RES(Anomaly%Nr, -N:N, 1:N, 3)
 
-        TYPE(DOMAIN_SHAPE_TYPE) :: Domain_shape
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
         TYPE(BACKGROUND_TYPE)   :: bkg2
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         TYPE(MPI_STATE_TYPE)     :: mpi
@@ -323,7 +323,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_src
         TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(IN) :: SCALARS
         COMPLEX(DP), INTENT(OUT) :: E_bkg(:,:,:, &
-            run_data%Anomaly%Nphi_loc(1):)
+            run_data%SPH_Anomaly%Nphi_loc(1):)
 
         REAL(DP) :: theta_p, phi_p
         COMPLEX(DP)::v(1, SIZE(E_bkg,1))
@@ -342,14 +342,14 @@ CONTAINS
         theta_p=DEG2RAD(run_data%Sources(I_src)%Currents_Data%pole_theta)
         phi_p=DEG2RAD(run_data%Sources(I_src)%Currents_Data%pole_phi)
 
-        ASSOCIATE(Nphi_loc=>run_data%Anomaly%Nphi_loc, Ntheta=>run_data%Anomaly%Ntheta, &
-            theta_r=>run_data%Anomaly%thetas, phi_r=>run_data%Anomaly%phis, &
-            dphi=>run_data%Anomaly%dphi)
+        ASSOCIATE(Nphi_loc=>run_data%SPH_Anomaly%Nphi_loc, Ntheta=>run_data%SPH_Anomaly%Ntheta, &
+            theta_r=>run_data%SPH_Anomaly%thetas, phi_r=>run_data%SPH_Anomaly%phis, &
+            dphi=>run_data%SPH_Anomaly%dphi)
             E_bkg=C_ZERO
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_r(Iphi-1),&
                     phi_r(Iphi), phis, Wp)
-                DO Itheta=1, run_data%Anomaly%Ntheta
+                DO Itheta=1, run_data%SPH_Anomaly%Ntheta
                     CALL GET_GAUSS_WEIGHTS_NODES(theta_r(Itheta-1),&
                         theta_r(Itheta), thetas, Wt)
                     Wt=Wt*SIN(thetas)
@@ -469,18 +469,18 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(OUT) :: SCALARS
 
-        TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: TMP_domain
         TYPE (OPERATOR_D2D) :: S2A_OP
         REAL(DP) :: s
         INTEGER, PARAMETER :: Ng=8
-        CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%Source_Domain,&
-            run_data%Anomaly, &
+        CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
+            run_data%SPH_Anomaly, &
             run_data%work_bkg, TMP_domain)
 
         ASSOCIATE(IE_OP=>S2A_OP%IE_OP)
 
-            S2A_OP%Src=run_data%Sources(I_src)%Currents_Data%Source_Domain
-            S2A_OP%Recv=run_data%Anomaly
+            S2A_OP%Src=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain
+            S2A_OP%Recv=run_data%SPH_Anomaly
 
             IE_OP%mpi=mpi
             IE_OP%Domain=TMP_domain
@@ -610,21 +610,21 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(OUT) :: SCALARS
 
-        TYPE(DOMAIN_SHAPE_TYPE) :: TMP_domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: TMP_domain
         TYPE (OPERATOR_D2O) :: S2O_OP
         REAL(DP) :: s
         REAL(DP) :: anom_bnd(2)
         INTEGER :: Mr
         INTEGER, PARAMETER :: Ng=4
-        S2O_OP%r_obs=run_data%recvs%r(I_obs_r)
+        S2O_OP%r_obs=run_data%sph_recvs%r(I_obs_r)
 
         CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs,&
-            run_data%Sources(I_src)%Currents_Data%Source_Domain,&
+            run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
             run_data%work_bkg, tmp_domain)
 
-        anom_bnd(1)=run_data%Sources(I_src)%Currents_Data%Source_Domain%r(0)
-        Mr=run_data%Sources(I_src)%Currents_Data%Source_Domain%Nr
-        anom_bnd(2)=run_data%Sources(I_src)%Currents_Data%Source_Domain%r(Mr)
+        anom_bnd(1)=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%r(0)
+        Mr=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%Nr
+        anom_bnd(2)=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%r(Mr)
 
         ASSOCIATE(IE_OP=>S2O_OP%IE_OP)
 

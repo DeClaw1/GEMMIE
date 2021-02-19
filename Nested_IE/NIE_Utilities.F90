@@ -6,12 +6,13 @@ MODULE NIE_UTILITIES
     USE EXPAND_GREEN_SCALARS_MODULE  
     USE MPI_UTILITIES_MODULE
     USE LEGENDRE_POLYNOMIALS
+    USE CARTESIAN_OPERATORS_MODULE
     IMPLICIT NONE
     PRIVATE
 
-    TYPE :: NIE_DATA_TYPE
+    TYPE :: S2S_NIE_DATA_TYPE
 
-        TYPE (DOMAIN_SHAPE_TYPE) :: Main_Domain
+        TYPE (SPH_DOMAIN_SHAPE_TYPE) :: SPH_Main_Domain
 
         !----- LOC PLUS DOMAIN LOCATION---------!
         REAL(DP) :: R_plus_bnd(2)=-R_ONE
@@ -53,7 +54,7 @@ MODULE NIE_UTILITIES
         MODULE PROCEDURE INSIDE_RIM_DOMAIN_COORDS
     ENDINTERFACE
 
-    PUBLIC :: NIE_DATA_TYPE
+    PUBLIC :: S2S_NIE_DATA_TYPE
     PUBLIC :: INSIDE_LOCAL_DOMAIN
     PUBLIC :: INSIDE_RIM_DOMAIN
 
@@ -71,39 +72,39 @@ CONTAINS
 
 
     PURE FUNCTION INSIDE_LOCAL_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: r, theta, phi
         LOGICAL :: RES
 
-        RES= r>=NIE%Main_domain%r(NIE%Nr_loc_dom(1)-1) 
-        RES= r<=NIE%Main_domain%r(NIE%Nr_loc_dom(2)) .AND. RES 
+        RES= r>=NIE%SPH_Main_domain%r(NIE%Nr_loc_dom(1)-1) 
+        RES= r<=NIE%SPH_Main_domain%r(NIE%Nr_loc_dom(2)) .AND. RES 
 
-        RES= theta>=NIE%Main_domain%thetas(NIE%Ntheta_loc_dom(1)-1) .AND. RES 
-        RES= theta<=NIE%Main_domain%thetas(NIE%Ntheta_loc_dom(2)) .AND. RES 
+        RES= theta>=NIE%SPH_Main_domain%thetas(NIE%Ntheta_loc_dom(1)-1) .AND. RES 
+        RES= theta<=NIE%SPH_Main_domain%thetas(NIE%Ntheta_loc_dom(2)) .AND. RES 
 
-        RES= phi>=NIE%Main_domain%phis(NIE%Nphi_loc_dom(1)-1) .AND. RES
-        RES= phi<=NIE%Main_domain%phis(NIE%Nphi_loc_dom(2)) .AND. RES
+        RES= phi>=NIE%SPH_Main_domain%phis(NIE%Nphi_loc_dom(1)-1) .AND. RES
+        RES= phi<=NIE%SPH_Main_domain%phis(NIE%Nphi_loc_dom(2)) .AND. RES
 
     ENDFUNCTION
 
     PURE FUNCTION INSIDE_LOCAL_PLUS_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: r, theta, phi
         LOGICAL :: RES
 
-        RES= r>=NIE%Main_domain%r(NIE%Nr_loc_plus_dom(1)-1) 
-        RES= r<=NIE%Main_domain%r(NIE%Nr_loc_plus_dom(2)) .AND. RES 
+        RES= r>=NIE%SPH_Main_domain%r(NIE%Nr_loc_plus_dom(1)-1) 
+        RES= r<=NIE%SPH_Main_domain%r(NIE%Nr_loc_plus_dom(2)) .AND. RES 
 
-        RES= theta>=NIE%Main_domain%thetas(NIE%Ntheta_loc_plus_dom(1)-1) .AND. RES 
-        RES= theta<=NIE%Main_domain%thetas(NIE%Ntheta_loc_plus_dom(2)) .AND. RES 
+        RES= theta>=NIE%SPH_Main_domain%thetas(NIE%Ntheta_loc_plus_dom(1)-1) .AND. RES 
+        RES= theta<=NIE%SPH_Main_domain%thetas(NIE%Ntheta_loc_plus_dom(2)) .AND. RES 
 
-        RES= phi>=NIE%Main_domain%phis(NIE%Nphi_loc_plus_dom(1)-1) .AND. RES
-        RES= phi<=NIE%Main_domain%phis(NIE%Nphi_loc_plus_dom(2)) .AND. RES
+        RES= phi>=NIE%SPH_Main_domain%phis(NIE%Nphi_loc_plus_dom(1)-1) .AND. RES
+        RES= phi<=NIE%SPH_Main_domain%phis(NIE%Nphi_loc_plus_dom(2)) .AND. RES
 
     ENDFUNCTION
 
     PURE FUNCTION INSIDE_RIM_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: r, theta, phi
         LOGICAL :: RES
         RES= .NOT. INSIDE_LOCAL_DOMAIN_COORDS(NIE, r, theta, phi)
@@ -111,7 +112,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION INSIDE_LOCAL_DOMAIN_COARSE_GRID(NIE, Ir, Itheta, Iphi) RESULT(RES)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         INTEGER, INTENT(IN) :: Ir, Itheta, Iphi
         LOGICAL :: RES
 
@@ -127,28 +128,28 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION R_COORD_IN_MAIN_DOMAIN(NIE, r) RESULT(RES) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: r
         INTEGER :: RES
-        RES=GET_CELL_INDEX(r, NIE%Main_Domain%r)
+        RES=GET_CELL_INDEX(r, NIE%SPH_Main_domain%r)
     ENDFUNCTION
 
     FUNCTION THETA_COORD_IN_MAIN_DOMAIN(NIE, theta) RESULT(RES) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: theta
         INTEGER :: RES
-        RES=GET_CELL_INDEX(theta, NIE%Main_Domain%thetas)
+        RES=GET_CELL_INDEX(theta, NIE%SPH_Main_domain%thetas)
     ENDFUNCTION
 
     FUNCTION PHI_COORD_IN_MAIN_DOMAIN(NIE, phi) RESULT(RES) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: phi
         INTEGER :: RES
-        RES=GET_CELL_INDEX(phi, NIE%Main_Domain%phis)
+        RES=GET_CELL_INDEX(phi, NIE%SPH_Main_domain%phis)
     ENDFUNCTION
 
     FUNCTION R_COORD_IN_LOC_PLUS_DOMAIN(NIE, r) RESULT(RES) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: r
         INTEGER :: RES
         RES=R_COORD_IN_MAIN_DOMAIN(NIE, r)
@@ -156,7 +157,7 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION THETA_COORD_IN_LOC_PLUS_DOMAIN(NIE, theta) RESULT(RES) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: theta
         INTEGER :: RES
         RES=THETA_COORD_IN_MAIN_DOMAIN(NIE, theta)
@@ -164,7 +165,7 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION PHI_COORD_IN_LOC_PLUS_DOMAIN(NIE, phi) RESULT(RES) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: phi
         INTEGER :: RES
         RES=PHI_COORD_IN_MAIN_DOMAIN(NIE, phi)
@@ -172,8 +173,8 @@ CONTAINS
     ENDFUNCTION
 
     FUNCTION ARE_CONSISTED_DOMAINS(NIE_domain, Anomaly) RESULT(RES)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
-        TYPE (DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         LOGICAL :: RES
         REAL(DP) :: phi2, theta2, r2
         INTEGER :: Nphi2
@@ -207,7 +208,7 @@ CONTAINS
 
     FUNCTION CALCULATE_BY_INTERPOLANT(r, theta, phi, NIE_domain, F) RESULT(RES)
         REAL(DP), INTENT(IN) ::r(2), theta(2), phi(2)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(IN) :: F(0:, 1:,&
             0:, 1:, 0:, NIE_domain%Nphi_loc(1):, E_THETA:)
         COMPLEX(DP) :: RES(3)
@@ -229,9 +230,9 @@ CONTAINS
         Itheta=THETA_COORD_IN_MAIN_DOMAIN(NIE_domain, theta0)
         Iphi=PHI_COORD_IN_MAIN_DOMAIN(NIE_domain, phi0)
     
-        r_main=NIE_domain%Main_Domain%r(Ir-1:Ir)
-        theta_main=NIE_domain%Main_Domain%thetas(Itheta-1:Itheta)
-        phi_main=NIE_domain%Main_Domain%phis(Iphi-1:Iphi)
+        r_main=NIE_domain%SPH_Main_domain%r(Ir-1:Ir)
+        theta_main=NIE_domain%SPH_Main_domain%thetas(Itheta-1:Itheta)
+        phi_main=NIE_domain%SPH_Main_domain%phis(Iphi-1:Iphi)
 
         Wr=GET_PROJECTION_COEFFS(r(1), r(2),r_main(1), r_main(2), NIE_domain%P_INTERP, 0)
         Wtheta=GET_PROJECTION_COEFFS(theta(1), theta(2), theta_main(1), theta_main(2), NIE_domain%P_INTERP, 0)
@@ -257,7 +258,7 @@ CONTAINS
     
 
     SUBROUTINE PREPARE_INTERPOLANT(NIE_domain, F_in, sig_b, mpi, F_out)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(IN) :: F_in(NIE_domain%Nr_loc_dom(1):,&
             NIE_domain%NTheta_loc_dom(1):, E_THETA:, NIE_domain%Nphi_loc(1):)
         COMPLEX(DP), INTENT(IN) :: sig_b(NIE_domain%Nr_loc_dom(1):)
@@ -294,7 +295,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_R(NIE_domain, F_out) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(INOUT) :: F_out(0:, NIE_domain%Nr_loc_plus_dom(1):,&
             1:, 1:, 1:, 1:)
         INTEGER :: IERROR
@@ -306,7 +307,7 @@ CONTAINS
             DO Ipp=1, SIZE(F_out, 5)
                 DO It=1, SIZE(F_out, 4)
                     DO Itp=1, SIZE(F_out, 3) 
-                        CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%r(&
+                        CALL CREATE_APPROX_SPLINE(NIE_domain%SPH_Main_domain%r(&
                             NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)),&
                             F_out(:,:, Itp, It, Ipp, Ip), &
                            NIE_domain%P_INTERP, NIE_domain%P_INTERP, S, IERROR)
@@ -323,7 +324,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_R_W_COND(NIE_domain, csigma, F_out) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(IN) :: csigma(:)
         COMPLEX(DP), INTENT(INOUT) :: F_out(0:, NIE_domain%Nr_loc_plus_dom(1):,&
             1:, 1:, 1:, 1:)
@@ -336,7 +337,7 @@ CONTAINS
             DO Ipp=1, SIZE(F_out, 5)
                 DO It=1, SIZE(F_out, 4)
                     DO Itp=1, SIZE(F_out, 3) 
-                        CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%r(&
+                        CALL CREATE_APPROX_SPLINE(NIE_domain%SPH_Main_domain%r(&
                             NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)),&
                             F_out(:,:, Itp, It, Ipp, Ip), csigma, &
                             NIE_domain%P_INTERP, NIE_domain%P_INTERP, IERROR)
@@ -353,7 +354,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_THETA(NIE_domain, F_out) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(INOUT) :: F_out(1:, 1:,&
             0:, NIE_domain%NTheta_loc_plus_dom(1):, 1:, 1:)
         INTEGER :: IERROR
@@ -364,7 +365,7 @@ CONTAINS
             DO Ipp=1, SIZE(F_out, 5)
                 DO Ir=1, SIZE(F_out, 2)
                     DO Irp=1, SIZE(F_out, 1) 
-                        CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%thetas(&
+                        CALL CREATE_APPROX_SPLINE(NIE_domain%SPH_Main_domain%thetas(&
                             NIE_domain%Ntheta_loc_dom(1)-1:NIE_domain%Ntheta_loc_dom(2)),&
                             F_out(Irp, Ir,:, :, Ipp, Ip), &
                             NIE_domain%P_INTERP, NIE_domain%P_INTERP, S, IERROR)
@@ -379,7 +380,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_PHI(NIE_domain, mpi, F_out)
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(INOUT) :: F_out(1:, 1:,&
             1:, 1:, 0:, NIE_domain%Nphi_loc(1):)
@@ -395,7 +396,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_PHI_MPI(NIE_domain, K,  mpi, F_out) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         INTEGER, INTENT(IN) ::K
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(INOUT) :: F_out(K, 0: NIE_domain%P_INTERP,&
@@ -419,7 +420,7 @@ CONTAINS
 
         S=MAX(NIE_domain%P_INTERP-1,0)
         DO Ik=K_loc(1), K_loc(2)
-            CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%phis(&
+            CALL CREATE_APPROX_SPLINE(NIE_domain%SPH_Main_domain%phis(&
                 NIE_domain%Nphi_loc_dom(1)-1:NIE_domain%Nphi_loc_dom(2)),&
                 TMP2(:,Ik, : ),&
                 NIE_domain%P_INTERP, NIE_domain%P_INTERP, S, IERROR)
@@ -437,7 +438,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE INTERP_ALONG_PHI_SERIAL(NIE_domain, K, F_out) 
-        TYPE(NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         INTEGER, INTENT(IN) :: K
         COMPLEX(DP), INTENT(INOUT) :: F_out(K, 0: NIE_domain%P_INTERP, &
             NIE_domain%Nphi_loc_dom(1): NIE_domain%Nphi_loc_dom(2))
@@ -446,7 +447,7 @@ CONTAINS
         IF (NIE_domain%Nphi_loc_dom(2)-NIE_domain%Nphi_loc_dom(1)==0) RETURN
         S=MAX(NIE_domain%P_INTERP-1,0)
         DO Ik=1, K
-            CALL CREATE_APPROX_SPLINE(NIE_domain%Main_Domain%phis(&
+            CALL CREATE_APPROX_SPLINE(NIE_domain%SPH_Main_domain%phis(&
                 NIE_domain%Nphi_loc_dom(1)-1:NIE_domain%Nphi_loc_dom(2)),&
                 F_out(Ik, :, : ),&
                 NIE_domain%P_INTERP, NIE_domain%P_INTERP, S, IERROR)

@@ -80,7 +80,7 @@ CONTAINS
 
         INTEGER :: Nr,  Nt
 
-        CALL PREPARE_OPERATOR(run_data, run_data%Anomaly,&
+        CALL PREPARE_OPERATOR(run_data, run_data%SPH_Anomaly,&
             VOLUME_RECVS, mpi, A2A_OP%IE_OP)
 
         A2A_OP%USE_ONLY_LATERAL_PART=run_data%cpt%use_only_lat   
