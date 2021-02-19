@@ -144,14 +144,14 @@ CONTAINS
             IF (run_data%solver%SPHERICAL) THEN
                 ALLOCATE(run_data%sph_recvs)
                 run_data%sph_recvs=LOAD_RECIEVERS(run_data%input_data, run_data%bkg%MainSphereRadius, mpi)
+                IF (ALLOCATED(run_data%sph_recvs%phis)) THEN
+                    run_data%sph_recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%sph_recvs%phis),&
+                        mpi%me, mpi%comm_size)
+                ENDIF
             ELSE
             ENDIF
         ENDIF
 
-        IF (ALLOCATED(run_data%sph_recvs%phis)) THEN
-            run_data%sph_recvs%Nphi_loc=GET_SUB_ARRAY_INDEXES(SIZE(run_data%sph_recvs%phis),&
-                mpi%me, mpi%comm_size)
-        ENDIF
 
         IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
 
