@@ -794,11 +794,8 @@ CONTAINS
         INTEGER :: N_theta_obs
         INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ
         LOGICAL :: USE_CACHED_OP
-        LOGICAL :: SPHERICAL_PROBLEM
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
-
-        SPHERICAL_PROBLEM=run_data%solver%PROBLEM(1:6)=="GLOBAL"
 
         D2O_OP=>NULL()
         USE_CACHED_OP=.FALSE.
@@ -824,7 +821,7 @@ CONTAINS
 
                 CALL SHOW_SOURCE_INFO(run_data%Sources, OP_HASH )
                 
-                IF (SPHERICAL_PROBLEM) THEN
+                IF (run_data%solver%SPHERICAL) THEN
                     CALL PREPARE_D2O_OP (A_or_S,  OP_cache, I_obs_r, &
                         OP_HASH, OP_HASH_FREQ, USE_CACHED_OP, D2O_OP)
 
@@ -832,15 +829,16 @@ CONTAINS
                         USE_CACHED_OP, D2O_OP, N_loc_max, N_theta_obs)
                     J_theta(1)=1
                     J_theta(2)=N_loc_max
+                    IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
+                        CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
+                    ENDIF
                 ELSE
                 ENDIF
 
-                IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) &
-                    CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
 
                 THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
 
-                    IF (SPHERICAL_PROBLEM) THEN
+                    IF (run_data%solver%SPHERICAL) THEN
                         CALL FINALIZE_S2O_PART(run_data,OP_HASH, J_theta, USE_CACHED_OP,  D2O_OP)
                     ENDIF
 
@@ -851,7 +849,7 @@ CONTAINS
 
                         IF ( GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH ) CYCLE
 
-                        IF (SPHERICAL_PROBLEM) THEN
+                        IF (run_data%solver%SPHERICAL) THEN
                             CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS(&
                                 run_data, D2O_OP, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
                         ELSE
@@ -861,10 +859,10 @@ CONTAINS
 
                     J_theta(1)=J_theta(2)+1
                     J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
-                    IF ( .NOT. SPHERICAL_PROBLEM) EXIT THETAS
+                    IF ( .NOT. run_data%solver%SPHERICAL) EXIT THETAS
                 ENDDO THETAS
 
-                IF (SPHERICAL_PROBLEM) THEN
+                IF ( run_data%solver%SPHERICAL) THEN
                     CALL STORE_CALCULATED_EM_FIELDS(run_data,  A_or_S, I_obs_r, OP_HASH, &
                         mpi, Apply_to_EJ, EM_TMP, fields)
                 ELSE
@@ -872,10 +870,10 @@ CONTAINS
                 ENDIF
 
             ENDDO ALL_SOURCES
-            IF ( .NOT. SPHERICAL_PROBLEM) EXIT R_OBS
+            IF ( .NOT.  run_data%solver%SPHERICAL) EXIT R_OBS
         ENDDO R_OBS
 
-        IF (SPHERICAL_PROBLEM) THEN
+        IF ( run_data%solver%SPHERICAL) THEN
             IF (ASSOCIATED (D2O_OP)) THEN
                 CALL DEALLOCATE_SCALARS(D2O_OP)
                 IF (.NOT. USE_CACHED_OP) THEN
