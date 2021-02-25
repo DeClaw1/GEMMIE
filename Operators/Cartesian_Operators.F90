@@ -11,6 +11,11 @@ MODULE  CARTESIAN_OPERATORS_MODULE
 
 
     TYPE :: CART_DOMAIN_SHAPE_TYPE
+        INTEGER  :: Nx,Ny,Nz
+        INTEGER  :: Ny_loc(2)=[-1,-2]
+        INTEGER :: Px, Py, Pz
+        REAL(DP) :: dx,dy
+        REAL(DP), ALLOCATABLE :: z(:)
     ENDTYPE
 
     TYPE :: CART_RECIEVERS_TYPE

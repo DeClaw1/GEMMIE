@@ -157,13 +157,13 @@ CONTAINS
 
             IF (run_data%solver%SPHERICAL) THEN
                 ALLOCATE(run_data%SPH_Anomaly)
-                run_data%SPH_Anomaly=Load_Domain_Shape(run_data%input_data, "Anomaly",&
+                run_data%SPH_Anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(run_data%input_data, "Anomaly",&
                     run_data%bkg%MainSphereRadius, mpi)
 
                 CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
                 CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
                 IF (.NOT. run_data%cpt%only_scalars .OR. run_data%cpt%use_opt_cond) THEN
-                    CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN(run_data%input_data, run_data%SPH_Anomaly, &
+                    CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN_SPH(run_data%input_data, run_data%SPH_Anomaly, &
                         mpi, run_data%siga, IERROR, ERR_MSG)
                     IF (IERROR/=0) THEN
                         CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
@@ -177,6 +177,16 @@ CONTAINS
                 ENDIF
                 CALL GET_NESTED_DATA(run_data, mpi)
             ELSE
+                ALLOCATE(run_data%CART_Anomaly)
+                run_data%CART_Anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(run_data%input_data, "Anomaly")
+                CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN_CART(run_data%input_data, run_data%CART_Anomaly, &
+                    mpi, run_data%siga, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 2
+                ENDIF
             ENDIF
         ELSE
             run_data%solver%SOLVE_EQUATION=.FALSE.
@@ -508,7 +518,59 @@ CONTAINS
         BKG%Nl=N
     ENDFUNCTION
 
-    FUNCTION Load_Domain_Shape(input_data, domain_name, RE, mpi) RESULT(Domain)
+    FUNCTION LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, domain_name) RESULT(Domain)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER (len=*), INTENT(IN) :: domain_name
+        TYPE(CART_DOMAIN_SHAPE_TYPE)::Domain
+        
+        TYPE(FSON_VALUE), POINTER :: ap
+        REAL(DP) :: lx, ly
+        REAL(DP), ALLOCATABLE:: z0(:)
+        TYPE(FSON_VALUE), POINTER :: check
+
+
+        CALL FSON_GET(input_data, domain_name, ap)
+        
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Nx",&
+            "Number of cells in X direction in"//domain_name, Domain%Nx)
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Ny",&
+            "Number of cells in Y direction in"//domain_name, Domain%Ny)
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Lx",&
+            domain_name//" size in X direction", lx)
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Ly",&
+            domain_name//" size in Y direction", ly)
+
+        Domain%dx=lx/Domain%Nx
+        Domain%dy=ly/Domain%Ny
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "zborders", "Cells' boundaries", z0, 0d0)
+        Domain%Nz=size(z0)-1;
+        ALLOCATE(Domain%z(0:Domain%Nz))
+        Domain%z=z0
+
+        CALL FSON_GET(input_data, "Polynomial orders", check)
+        IF (ASSOCIATED(check)) THEN
+
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "X",&
+                "Polynomial order in X direction", Domain%Px, 0)
+
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "Y",&
+                "Polynomial order in Y direction", Domain%Py, 0)
+
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(check, "Z",&
+                "Polynomial order in z direction", Domain%Pz, 0)
+        ELSE
+            Domain%Px=0
+            Domain%Py=0
+            Domain%Pz=0
+        ENDIF
+    ENDFUNCTION
+
+    FUNCTION LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, domain_name, RE, mpi) RESULT(Domain)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         CHARACTER (len=*), INTENT(IN) :: domain_name
         REAL(DP),  INTENT(IN) :: RE
@@ -850,11 +912,11 @@ CONTAINS
                 IF (ASSOCIATED(pAnomaly)) NULLIFY(pAnomaly)
 
             ELSEIF (ASSOCIATED(pAnomaly)) THEN
-                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE, mpi)
+                Anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, "Anomaly", RE, mpi)
             ENDIF
         ELSE
             IF (ASSOCIATED(pAnomaly)) THEN
-                Anomaly=Load_Domain_Shape(input_data, "Anomaly", RE, mpi)
+                Anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, "Anomaly", RE, mpi)
             ENDIF
             IF (ASSOCIATED(tmp)) THEN
                 CALL LOGGER_WRN("Values from Recievers.Phis are ignored for 3D problem!")
@@ -985,9 +1047,38 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
    
-    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY_BIN(input_data, anomaly, mpi, siga, IERROR, ERR_MSG)
+    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY_BIN_SPH(input_data, anomaly, mpi, siga, IERROR, ERR_MSG)
         TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
         TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
+
+        CHARACTER(len=:), ALLOCATABLE::anomaly_sig
+        REAL(DP), ALLOCATABLE :: tmp_sig(:,:,:)
+        REAL(DP) :: uniform_sig
+
+        IF (ALLOCATED(siga)) DEALLOCATE(siga)
+        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
+        IERROR=0
+        IF (IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
+            CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
+            CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
+            ALLOCATE(tmp_sig(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
+            CALL LOAD_ARRAY(trim(anomaly_sig), mpi, tmp_sig, IERROR, ERR_MSG)
+            siga=tmp_sig(anomaly%Nr::-1,:,:)
+        ELSE
+            CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
+            CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
+            siga=uniform_sig
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY_BIN_CART(input_data, anomaly, mpi, siga, IERROR, ERR_MSG)
+        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
         INTEGER, INTENT(OUT) :: IERROR
@@ -997,7 +1088,7 @@ CONTAINS
         REAL(DP) :: uniform_sig
 
         IF (ALLOCATED(siga)) DEALLOCATE(siga)
-        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
+        ALLOCATE(siga(anomaly%Nz, anomaly%Nx, anomaly%Ny_loc(1):anomaly%Ny_loc(2)))
         IERROR=0
         IF (IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
             CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
@@ -1029,6 +1120,7 @@ CONTAINS
                     IF (SPH) THEN
                         CALL LOAD_SOURCE_DOMAIN_DATA_SPH(Sources(I), mpi, RE)
                     ELSE
+                        CALL LOAD_SOURCE_DOMAIN_DATA_CART(Sources(I), mpi)
                     ENDIF
                 CASE DEFAULT
                     CALL PRINTF_LOG("Unsupported source type for source ", I)
@@ -1116,8 +1208,32 @@ CONTAINS
         IF (ALLOCATED(Source%Currents_Data%SPH_Source_Domain)) &
             DEALLOCATE(Source%Currents_Data%SPH_Source_Domain)
 
+        IF (ALLOCATED(Source%Currents_Data%CART_Source_Domain)) &
+            DEALLOCATE(Source%Currents_Data%CART_Source_Domain)
+
         ALLOCATE(Source%Currents_Data%SPH_Source_Domain)
-        Source%Currents_Data%SPH_Source_Domain=Load_Domain_Shape(source_data, "Source Domain", RE, mpi)
+        Source%Currents_Data%SPH_Source_Domain=&
+            LOAD_SPHERICAL_DOMAIN_SHAPE(source_data, "Source Domain", RE, mpi)
+
+        IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
+        CALL FSON_DESTROY(source_data)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_SOURCE_DOMAIN_DATA_CART( Source, mpi)
+        TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Source
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(FSON_VALUE), POINTER :: source_data
+
+        CALL PARSE_JSON(Source%Currents_Data%fname, mpi, source_data)
+
+        IF (ALLOCATED(Source%Currents_Data%SPH_Source_Domain)) &
+            DEALLOCATE(Source%Currents_Data%SPH_Source_Domain)
+        IF (ALLOCATED(Source%Currents_Data%CART_Source_Domain)) &
+            DEALLOCATE(Source%Currents_Data%CART_Source_Domain)
+
+        ALLOCATE(Source%Currents_Data%Cart_Source_Domain)
+        Source%Currents_Data%CART_Source_Domain=&
+            LOAD_CARTESIAN_DOMAIN_SHAPE(source_data, "Source Domain")
 
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)
@@ -1246,13 +1362,18 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_INT(p_data, field_name, text_name, val)
+    SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_INT(p_data, field_name, text_name, val, T)
         TYPE(FSON_VALUE), POINTER :: p_data
         CHARACTER(len=*), INTENT(IN) :: field_name
         CHARACTER(len=*), INTENT(IN) :: text_name
         INTEGER, INTENT(INOUT) :: val
+        INTEGER, INTENT(IN), OPTIONAL :: T
         CALL FSON_GET(p_data, field_name, val)
-        CALL STOP_IF_NOT_POSITIVE(text_name, val)
+        IF (PRESENT(T)) THEN
+            CALL STOP_IF_SMALLER_THAN_INT(text_name, val, T)
+        ELSE
+            CALL STOP_IF_NOT_POSITIVE(text_name, val)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_REAL(p_data, field_name, text_name, val, T)
