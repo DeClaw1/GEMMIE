@@ -201,13 +201,14 @@ CONTAINS
             run_data%solver%INPUT_DIR, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
-        CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
-        IF (.NOT. success)  RETURN
 
         CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
             run_data%bkg%MainSphereRadius, run_data%Sources,&
              mpi, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+
+        CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
+        IF (.NOT. success)  RETURN
 
         CALL  SET_OP_BY_FREQS(run_data)       
         IF (run_data%solver%SOLVE_EQUATION) &
@@ -1262,7 +1263,6 @@ CONTAINS
         ALLOCATE(Source%Currents_Data%SPH_Source_Domain)
         Source%Currents_Data%SPH_Source_Domain=&
             LOAD_SPHERICAL_DOMAIN_SHAPE(source_data, "Source Domain", RE, mpi)
-
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)
     ENDSUBROUTINE
@@ -1455,7 +1455,7 @@ CONTAINS
                 CALL STOP_IF_NOT_POSITIVE(text_name, val(I))
             ENDDO
         ENDIF
-        
+
     ENDSUBROUTINE
 
     SUBROUTINE GET_OR_STOP_IF_NOT_POSITIVE_INT_ARRAY(p_data, field_name, text_name, val, T)
@@ -1475,7 +1475,7 @@ CONTAINS
                 CALL STOP_IF_NOT_POSITIVE(text_name, val(I))
             ENDDO
         ENDIF
-        
+
     ENDSUBROUTINE
 
     SUBROUTINE SET_OR_STOP_IF_NOT_POSITIVE_INT(p_data, field_name, text_name, val)
@@ -1517,62 +1517,65 @@ CONTAINS
         INTEGER :: Nphi1, Nphi2
 
         success=.TRUE.
-        IF (run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_1D) RETURN
 
         DO I=1, SIZE(run_data%Sources)
-            IF (run_data%Sources(I)%src_type==RHS_SOURCE) THEN
-                CALL LOGGER_ERROR("Source of type "//RHS_SOURCE_NAME//" can be used only for 3D problem")
-                success=.FALSE.
-                RETURN
-            ELSEIF (run_data%Sources(I)%src_type==INSIDE_ANOMALY_SOURCE) THEN
-                CALL LOGGER_ERROR("Source of type "//INSIDE_ANOMALY_SOURCE_NAME//&
-                    " can be used only for 3D problem")
-                success=.FALSE.
-                RETURN
-            ELSEIF(run_data%Sources(I)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
-                IF (.NOT. ALLOCATED(run_data%sph_recvs%phis)) THEN
-                    CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Phi by source of type "//&
-                        SOURCE_TYPES(run_data%Sources(I)%src_type))
+            IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_1D)  THEN
+                IF (run_data%Sources(I)%src_type==RHS_SOURCE) THEN
+                    CALL LOGGER_ERROR("Source of type "//RHS_SOURCE_NAME//" can be used only for 3D problem")
                     success=.FALSE.
                     RETURN
-                ENDIF
-                IF (run_data%sph_recvs%thetas_by_source) THEN
-                    CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Theta by source of type "//&
-                        SOURCE_TYPES(run_data%Sources(I)%src_type))
+                ELSEIF (run_data%Sources(I)%src_type==INSIDE_ANOMALY_SOURCE) THEN
+                    CALL LOGGER_ERROR("Source of type "//INSIDE_ANOMALY_SOURCE_NAME//&
+                        " can be used only for 3D problem")
                     success=.FALSE.
                     RETURN
+                ELSEIF(run_data%Sources(I)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
+                    IF (.NOT. ALLOCATED(run_data%sph_recvs%phis)) THEN
+                        CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Phi by source of type "//&
+                            SOURCE_TYPES(run_data%Sources(I)%src_type))
+                        success=.FALSE.
+                        RETURN
+                    ENDIF
+                    IF (run_data%sph_recvs%thetas_by_source) THEN
+                        CALL LOGGER_ERROR("GEMMIE can not determine recievers positions along Theta by source of type "//&
+                            SOURCE_TYPES(run_data%Sources(I)%src_type))
+                        success=.FALSE.
+                        RETURN
+                    ENDIF
+                ELSE
+                    IF ( ALLOCATED(run_data%sph_recvs%phis)) THEN
+                        CALL LOGGER_WRN("Values from Recievers.Phis are ignored for the source "//&
+                            SOURCE_TYPES(run_data%Sources(I)%src_type))
+                        CALL LOGGER_WRN("Phi coordinates of recievers are set to the source cells centres")
+                    ENDIF
                 ENDIF
+
             ELSE
-                IF ( ALLOCATED(run_data%sph_recvs%phis)) THEN
-                    CALL LOGGER_WRN("Values from Recievers.Phis are ignored for the source "//&
-                        SOURCE_TYPES(run_data%Sources(I)%src_type))
-                    CALL LOGGER_WRN("Phi coordinates of recievers are set to the source cells centres")
+
+                IF (run_data%Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
+                    IF (run_data%solver%SPHERICAL) THEN
+                        dphi1=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%dphi
+                        dphi2=run_data%SPH_Anomaly%dphi
+
+                        Nphi1=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Nphi
+                        Nphi2=run_data%SPH_Anomaly%Nphi
+
+                        IF (ABS(dphi1/dphi2-R_ONE) >1.0e-10_DP)THEN
+                            CALL PRINTF_ERR("For source: ", I)
+                            CALL PRINTF_ERR("Inconsistent discretization along phi in source and anomaly:", [dphi1, dphi2])
+                            success=.FALSE.
+                            RETURN
+                        ENDIF
+
+                        IF (Nphi1<Nphi2) THEN
+                            CALL PRINTF_ERR("For source: ", I)
+                            CALL PRINTF_ERR("The source size in phi directions MUST be not smaller than anomaly:", [Nphi1, Nphi2])
+                            success=.FALSE.
+                            RETURN
+                        ENDIF
+                    ENDIF
                 ENDIF
             ENDIF
-
-
-            IF (run_data%Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
-                dphi1=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%dphi
-                dphi2=run_data%SPH_Anomaly%dphi
-
-                Nphi1=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Nphi
-                Nphi2=run_data%SPH_Anomaly%Nphi
-
-                IF (ABS(dphi1/dphi2-R_ONE) >1.0e-10_DP)THEN
-                    CALL PRINTF_ERR("For source: ", I)
-                    CALL PRINTF_ERR("Inconsistent discretization along phi in source and anomaly:", [dphi1, dphi2])
-                    success=.FALSE.
-                    RETURN
-                ENDIF
-
-                IF (Nphi1<Nphi2) THEN
-                    CALL PRINTF_ERR("For source: ", I)
-                    CALL PRINTF_ERR("The source size in phi directions MUST be not smaller than anomaly:", [Nphi1, Nphi2])
-                    success=.FALSE.
-                    RETURN
-                ENDIF
-            ENDIF
-
         ENDDO
 
     ENDSUBROUTINE

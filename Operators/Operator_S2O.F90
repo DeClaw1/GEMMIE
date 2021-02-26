@@ -82,6 +82,8 @@ CONTAINS
         INTEGER :: N_theta_chunk
         INTEGER :: N_src, Mr
         INTEGER :: T_SCALE
+        LOGICAL :: cut_part
+
 
         S2O_OP%r_obs=run_data%sph_recvs%r(I_obs_r)
         IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN 
@@ -102,11 +104,18 @@ CONTAINS
 
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
-        IF (tmp_domain%Nphi==run_data%SPH_Anomaly%Nphi .OR. run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_3D) THEN
-            S2O_OP%Nphi_recv_ind=[1, tmp_domain%Nphi]
-        ELSE
+        cut_part=.FALSE.
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+            IF (tmp_domain%Nphi==run_data%SPH_Anomaly%Nphi) THEN
+                cut_part=.TRUE.
+            ENDIF
+        ENDIF
+
+        IF (cut_part) THEN
             S2O_OP%Nphi_recv_ind(1)=FLOOR(run_data%SPH_Anomaly%phi0/tmp_domain%dphi)+1
             S2O_OP%Nphi_recv_ind(2)=S2O_OP%Nphi_recv_ind(1)+run_data%SPH_Anomaly%Nphi-1
+        ELSE
+            S2O_OP%Nphi_recv_ind=[1, tmp_domain%Nphi]
         ENDIF
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
