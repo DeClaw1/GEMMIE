@@ -104,6 +104,7 @@ MODULE CONTAINERS_MODULE
     PUBLIC :: GET_FULL_OUTPUT_NAME
     PUBLIC :: GET_FIELDS_LOCAL_DIMENSIONS
     PUBLIC :: DEALLOCATE_FIELDS_BY_OP_HASH
+    PUBLIC :: DEALLOCATE_CURRENTS_BY_OP_HASH
 
 CONTAINS
 
@@ -405,9 +406,13 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         IF (run_data%solver%SAVE_SOLUTION) THEN
-            IF (ALLOCATED(fields%E_bkg)) THEN
+            IF (ALLOCATED(fields%E_bkg) .OR. ALLOCATED(fields%E_bkg_cart)  ) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg)
-                CALL DUMP_ARRAY(fields%E_bkg, mpi, str, IERROR, ERR_MSG)
+                IF (run_data%solver%SPHERICAL) THEN
+                    CALL DUMP_ARRAY(fields%E_bkg, mpi, str, IERROR, ERR_MSG)
+                ELSE
+                    CALL DUMP_ARRAY(fields%E_bkg_cart, mpi, str, IERROR, ERR_MSG)
+                ENDIF
                 IF (IERROR/=0) THEN
                     CALL LOGGER_ERROR("During saving E_bkg field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
@@ -427,9 +432,15 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         IF (run_data%solver%SAVE_SOLUTION) THEN
-            IF (ALLOCATED(fields%E_sol)) THEN
+            IF (ALLOCATED(fields%E_sol) .OR. ALLOCATED(fields%E_sol_cart)) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol)
-                CALL DUMP_ARRAY(fields%E_sol, mpi, str, IERROR, ERR_MSG)
+
+                IF (run_data%solver%SPHERICAL) THEN
+                    CALL DUMP_ARRAY(fields%E_sol, mpi, str, IERROR, ERR_MSG)
+                ELSE
+                    CALL DUMP_ARRAY(fields%E_sol_cart, mpi, str, IERROR, ERR_MSG)
+                ENDIF
+
                 IF (IERROR/=0) THEN
                     CALL LOGGER_ERROR("During saving E_sol field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
@@ -496,6 +507,18 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(Currents_CONTAINER), INTENT(INOUT) :: Currents(:)
+        INTEGER :: I
+        IF (SRC_HASH<=0) RETURN
+        DO I=1, SIZE(run_data%Sources)
+            IF (SRC_HASH/=GET_OP_HASH(run_data,I)) CYCLE
+            IF (ALLOCATED(Currents(I)%J_ext)) DEALLOCATE(Currents(I)%J_ext)
+            IF (ALLOCATED(Currents(I)%J_ext_cart)) DEALLOCATE(Currents(I)%J_ext_cart)
+        ENDDO
+    ENDSUBROUTINE
 
     FUNCTION ADD_NUMBER_TO_PREFIX(prefix, I) RESULT(RES)
         CHARACTER(len=*), INTENT(IN) :: prefix

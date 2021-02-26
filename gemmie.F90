@@ -18,7 +18,7 @@ PROGRAM GEMMIE
 #endif
 #endif
 
-#ifdef CALL_PGIEM2G
+#ifdef MERGE_PGIEM2G
     USE PGIEM2G_API_MODULE
 #endif
     IMPLICIT NONE
@@ -111,12 +111,13 @@ PROGRAM GEMMIE
         CALL LOGGER( trim(input_file)//" is used as input file")
 
 
-#ifdef CALL_PGIEM2G
+#ifdef MERGE_PGIEM2G
         TMP_LOGGER=>LOGGER
-        CALL RUN_PGIEM2G(TMP_LOGGER, mpi%comm, input_file)
-        CALL LOGGER("MAALI")   
-        CALL FINALIZE_GEMMIE()
-        STOP
+        PRINT*, "kva"
+!        CALL RUN_PGIEM2G(TMP_LOGGER, mpi%comm, input_file)
+!        CALL LOGGER("MAALI")   
+!        CALL FINALIZE_GEMMIE()
+!        STOP
 #endif
 
         IF (ALLOCATED(run_data%input_file)) DEALLOCATE(run_data%input_file)

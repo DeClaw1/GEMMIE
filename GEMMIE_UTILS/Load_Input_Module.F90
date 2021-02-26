@@ -27,6 +27,7 @@ MODULE LOAD_INPUT_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE LAYERED_MEDIA_MODULE
     USE CTL_TYPES_MODULE
+    USE CARTESIAN_DATA_TYPES
     USE CARTESIAN_OPERATORS_MODULE
 
     USE IO_UTILITIES
@@ -134,7 +135,11 @@ CONTAINS
         ENDIF
 
         IF (.NOT. LOAD_FOR_NIE_STEP) THEN
-            run_data%bkg=LOAD_BACKGROUND_DATA(run_data%input_data)
+            IF (run_data%solver%SPHERICAL) THEN
+                run_data%bkg=LOAD_BACKGROUND_DATA_SPH(run_data%input_data)
+            ELSE
+                run_data%bkg=LOAD_BACKGROUND_DATA_CART(run_data%input_data)
+            ENDIF
             run_data%work_bkg=run_data%bkg
         ELSE
             run_data%cpt%use_opt_cond=.FALSE.
@@ -178,7 +183,7 @@ CONTAINS
                 CALL GET_NESTED_DATA(run_data, mpi)
             ELSE
                 ALLOCATE(run_data%CART_Anomaly)
-                run_data%CART_Anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(run_data%input_data, "Anomaly")
+                run_data%CART_Anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(run_data%input_data, "Anomaly", mpi)
                 CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN_CART(run_data%input_data, run_data%CART_Anomaly, &
                     mpi, run_data%siga, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
@@ -208,7 +213,9 @@ CONTAINS
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
 
-
+        IF ( .NOT. run_data%solver%SPHERICAL) THEN
+            CALL INIT_PGIEM2G(mpi)
+        ENDIF
     ENDSUBROUTINE
 
 
@@ -471,7 +478,7 @@ CONTAINS
     
 
 
-    FUNCTION LOAD_BACKGROUND_DATA(input_data) RESULT(BKG)
+    FUNCTION LOAD_BACKGROUND_DATA_SPH(input_data) RESULT(BKG)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (BACKGROUND_TYPE ) :: BKG
 
@@ -518,9 +525,46 @@ CONTAINS
         BKG%Nl=N
     ENDFUNCTION
 
-    FUNCTION LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, domain_name) RESULT(Domain)
+    FUNCTION LOAD_BACKGROUND_DATA_CART(input_data) RESULT(BKG)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (BACKGROUND_TYPE ) :: BKG
+
+        INTEGER::N,I
+
+        REAL(Double_P),ALLOCATABLE::sg(:),t(:)
+
+        bkg%OUTSIDE_CONDUCTITY=OUTSIDE_CONDUCTITY
+        CALL SET_IF_DEFINED(input_data, "Background.Space conductivity", bkg%OUTSIDE_CONDUCTITY )
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Background.Conductivity", &
+            "Conductivity of background layers", sg)
+
+        N=SIZE(sg);
+        BKG%Nl=N
+        ALLOCATE(BKG%sigma(0:N-1))
+        BKG%sigma=sg
+        ALLOCATE(BKG%r(N-1))
+        IF (N>1) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Background.Thickness",&
+               "Thickness of background layers", t)
+
+            IF ( (N-SIZE(t))/=1 )    THEN
+                CALL LOGGER("INCONSISTENT BACKGROUND!")
+                STOP
+            ENDIF
+            bkg%r(1)=t(1)
+            DO I=2,N-1
+                bkg%r(I)=bkg%r(I-1)+t(I)
+            END DO
+
+            DEALLOCATE(t)
+        ENDIF
+    ENDFUNCTION
+
+    FUNCTION LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, domain_name, mpi) RESULT(Domain)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         CHARACTER (len=*), INTENT(IN) :: domain_name
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(CART_DOMAIN_SHAPE_TYPE)::Domain
         
         TYPE(FSON_VALUE), POINTER :: ap
@@ -551,6 +595,11 @@ CONTAINS
         Domain%Nz=size(z0)-1;
         ALLOCATE(Domain%z(0:Domain%Nz))
         Domain%z=z0
+
+        Domain%Ny_loc=GET_SUB_ARRAY_INDEXES(Domain%Ny, mpi)
+
+        CALL SET_IF_DEFINED(ap, "Origin.X", Domain%X_origin)
+        CALL SET_IF_DEFINED(ap, "Origin.Y", Domain%Y_origin)
 
         CALL FSON_GET(input_data, "Polynomial orders", check)
         IF (ASSOCIATED(check)) THEN
@@ -689,8 +738,7 @@ CONTAINS
         ENDDO
         Domain%Domain_Radius=Sphere_Radius
         DEALLOCATE(d)
-        Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
-                mpi%me, mpi%comm_size)
+        Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi, mpi)
     ENDFUNCTION
 
     SUBROUTINE LOAD_SOURCES_PARAMS(SPH, input_data, input_dir, Sources, ierror)
@@ -1067,7 +1115,7 @@ CONTAINS
             CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
             ALLOCATE(tmp_sig(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
             CALL LOAD_ARRAY(trim(anomaly_sig), mpi, tmp_sig, IERROR, ERR_MSG)
-            siga=tmp_sig(anomaly%Nr::-1,:,:)
+            siga=tmp_sig(anomaly%Nr:1:-1,:,:)
         ELSE
             CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
             CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
@@ -1233,7 +1281,7 @@ CONTAINS
 
         ALLOCATE(Source%Currents_Data%Cart_Source_Domain)
         Source%Currents_Data%CART_Source_Domain=&
-            LOAD_CARTESIAN_DOMAIN_SHAPE(source_data, "Source Domain")
+            LOAD_CARTESIAN_DOMAIN_SHAPE(source_data, "Source Domain", mpi)
 
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)
