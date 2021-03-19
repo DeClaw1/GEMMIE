@@ -28,7 +28,6 @@ MODULE LOAD_INPUT_MODULE
     USE LAYERED_MEDIA_MODULE
     USE CTL_TYPES_MODULE
     USE CARTESIAN_DATA_TYPES
-    USE CARTESIAN_OPERATORS_MODULE
 
     USE IO_UTILITIES
     USE Distributed_IO_Module
@@ -214,9 +213,6 @@ CONTAINS
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
 
-        IF ( .NOT. run_data%solver%SPHERICAL) THEN
-            CALL INIT_PGIEM2G(mpi)
-        ENDIF
     ENDSUBROUTINE
 
 

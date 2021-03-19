@@ -100,18 +100,20 @@ MODULE GEMMIE_CONSTANTS
 
 !--------------------- Field componenets
     INTEGER, PARAMETER :: E_THETA =1 
-!$acc declare create(E_THETA)
     INTEGER, PARAMETER :: E_PHI =2 
-!$acc declare create(E_PHI)
     INTEGER, PARAMETER :: E_R =3 
-!$acc declare create(E_R)
 
     INTEGER, PARAMETER :: H_THETA =4 
-!$acc declare create(H_THETA)
     INTEGER, PARAMETER :: H_PHI =5 
-!$acc declare create(H_PHI)
     INTEGER, PARAMETER :: H_R =6 
-!$acc declare create(H_R)
+
+    INTEGER, PARAMETER :: E_X =1 
+    INTEGER, PARAMETER :: E_Y =2 
+    INTEGER, PARAMETER :: E_Z =3 
+
+    INTEGER, PARAMETER :: H_X =4 
+    INTEGER, PARAMETER :: H_Y =5 
+    INTEGER, PARAMETER :: H_Z =6 
 !------------------------- DOUBLE IE KERNEL INTEGRATED SCALARS
 
     INTEGER, PARAMETER, PUBLIC :: IE_LP =1 

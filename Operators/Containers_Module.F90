@@ -42,14 +42,27 @@ MODULE CONTAINERS_MODULE
         TYPE(NESTED_FIELDS_DATA), ALLOCATABLE :: nested(:)
     ENDTYPE
 
+    TYPE COMPLEX_ARRAY_3
+        COMPLEX(DP), ALLOCATABLE :: A(:,:,:)
+    ENDTYPE
+
+    TYPE COMPLEX_ARRAY_4
+        COMPLEX(DP), ALLOCATABLE :: A(:,:,:,:)
+    ENDTYPE
+
+    TYPE COMPLEX_ARRAY_5
+        COMPLEX(DP), ALLOCATABLE :: A(:,:,:,:,:)
+    ENDTYPE
+
+
     TYPE :: TMP_EM_FIELDS_SPH
-        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:, :), H_a(:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: E_a_nested(:,:,:, :,:), H_a_nested(:,:,:,:,:)
+        TYPE(COMPLEX_ARRAY_3), ALLOCATABLE :: E_a(:), H_a(:)
+        TYPE(COMPLEX_ARRAY_3), ALLOCATABLE :: E_a_nested(:,:), H_a_nested(:,:)
     ENDTYPE
 
     TYPE :: TMP_EM_FIELDS_CART
-        COMPLEX(DP), ALLOCATABLE :: E_a(:,:,:, :,:), H_a(:,:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: E_a_nested(:,:,:,:,:, :), H_a_nested(:,:,:,:,:,:)
+        TYPE(COMPLEX_ARRAY_4), ALLOCATABLE :: E_a(:), H_a(:)
+        TYPE(COMPLEX_ARRAY_4), ALLOCATABLE :: E_a_nested(:,:), H_a_nested(:,:)
     ENDTYPE
 
     TYPE :: FIELDS_TREE
@@ -251,10 +264,10 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I, I_obs_r
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        COMPLEX(DP), INTENT(IN) :: E(:,:,:,:), H(:,:,:,:)
+        TYPE(COMPLEX_ARRAY_3), INTENT(IN) :: E(:), H(:)
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        COMPLEX(DP), DIMENSION(SIZE(E,2), SIZE(E,1), SIZE(E,3)) :: E_tmp, H_tmp
+        COMPLEX(DP), DIMENSION(SIZE(E(1)%A,2), SIZE(E(1)%A,1), SIZE(E(1)%A,3)) :: E_tmp, H_tmp
 
         CHARACTER(len=LEN(prefix_E_a)+17) :: str
 
@@ -264,8 +277,8 @@ CONTAINS
 
         DO I_nested=1, SIZE(run_data%NIE_DATA)
 
-            E_tmp=RESHAPE(E(:,:,:,I_nested), SHAPE(E_tmp), ORDER=[2,1,3])
-            H_tmp=RESHAPE(H(:,:,:,I_nested), SHAPE(H_tmp), ORDER=[2,1,3])
+            E_tmp=RESHAPE(E(I_nested)%A, SHAPE(E_tmp), ORDER=[2,1,3])
+            H_tmp=RESHAPE(H(I_nested)%A, SHAPE(H_tmp), ORDER=[2,1,3])
 
             IF (run_data%solver%SAVE_EM_FIELDS ) THEN
 

@@ -28,7 +28,13 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         PGIEM2G_SOLVE_EQUATION=>SOLVEEQUATION,&
         PGIEM2G_FGMRES_CTL_TYPE=>FGMRES_CTL_TYPE, &
         PGIEM2G_APPLY_GREENS_OPERATOR=>APPLY_GREENS_OPERATOR,&
-        PGIEM2G_APPLY_SRC_TO_ANOMALY_OPERATOR=>APPLY_SRC_TO_ANOMALY_OPERATOR
+        PGIEM2G_APPLY_SRC_TO_ANOMALY_OPERATOR=>APPLY_SRC_TO_ANOMALY_OPERATOR, &
+        PGIEM2G_ALLOCATE_E=>ALLOCATE_E, &
+        PGIEM2G_OPERATOR_A2O=>OPERATOR_A2O,&
+        PGIEM2G_ALLOCATE_EH=>ALLOCATE_EH, &
+        PGIEM2G_PREPARE_OPERATOR_A2O=>PREPARE_OPERATOR_A2O, &
+        PGIEM2G_CalcRecalculationGreenTensor=>CalcRecalculationGreenTensor,&
+        PGIEM2G_CALC_FFT_OF_A2O_KERNEL=>CALC_FFT_OF_A2O_KERNEL
 #endif
     IMPLICIT NONE
     PRIVATE 
@@ -47,20 +53,20 @@ MODULE  CARTESIAN_OPERATORS_MODULE
 #ifdef MERGE_PGIEM2G
         TYPE (PGIEM2G_OPERATOR_A2A) ::IE_OP 
 #endif
+        TYPE(MPI_STATE_TYPE):: mpi
         LOGICAL :: IS_ALLOCATED=.FALSE.
         LOGICAL :: IS_COMPUTED=.FALSE.
         REAL(DP), POINTER :: siga(:,:,:)=>NULL()
-        COMPLEX(DP), POINTER :: pEbkg(:,:,:,:,:,:,:)=>NULL()
-        COMPLEX(DP), POINTER :: pEsol(:,:,:,:,:,:,:)=>NULL()
-        COMPLEX(DP), POINTER :: pE0(:,:,:,:,:,:,:)=>NULL()
     ENDTYPE 
 
     TYPE :: OPERATOR_D2O_CART
 #ifdef MERGE_PGIEM2G
-!        TYPE (PGIEM2G_OPERATOR_A2A) ::IE_OP 
+        TYPE (PGIEM2G_OPERATOR_A2O) ::IE_OP 
 #endif
+        TYPE(MPI_STATE_TYPE):: mpi
         LOGICAL :: IS_ALLOCATED=.FALSE.
         LOGICAL :: IS_COMPUTED=.FALSE.
+        REAL(DP), POINTER :: siga(:,:,:)=>NULL()
     ENDTYPE
 
     PUBLIC :: OPERATOR_D2D_MATCH_CART, OPERATOR_D2D_CART, OPERATOR_D2O_CART
@@ -69,16 +75,16 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC :: APPLY_OPERATOR_S2A_CART
 
 
-    PUBLIC  :: CREATE_A2A_OPERATOR_PGIEM2G
+    PUBLIC  :: CREATE_A2A_OPERATOR_PGIEM2G, DEALLOCATE_A2A_CART
     PUBLIC  :: SOLVE_IE_PGIEM2G
     PUBLIC  :: INIT_PGIEM2G
+    PUBLIC :: ALLOCATE_E_CART_ARRAY
 CONTAINS 
 
-    SUBROUTINE INIT_PGIEM2G(mpi)
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+    SUBROUTINE INIT_PGIEM2G()
         IF (.NOT. PGIEM2G_INITIATED) THEN
 #ifdef MERGE_PGIEM2G
-            CALL PREPARE_PGIEM2G_RUN(mpi%comm)
+            CALL PREPARE_PGIEM2G_RUN()
 #endif
             PGIEM2G_INITIATED=.TRUE.
         ENDIF
@@ -86,26 +92,49 @@ CONTAINS
 
     SUBROUTINE APPLY_OPERATOR_A2A_CART(A2A_OP, E_in, E_out, OP_TYPE)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP 
-        COMPLEX(DP), TARGET, INTENT(IN)::E_in(:,:,:,:,:,:,: )
-        COMPLEX(DP), TARGET, INTENT(INOUT)::E_out(:,:,:,:,:,:,:)
-        COMPLEX(DP), POINTER :: E_tmp(:,:,:,:,:,:,:)
+        COMPLEX(DP),  INTENT(IN)::E_in(:,:,:,:,:,:,: )
+        COMPLEX(DP),  INTENT(INOUT)::E_out(:,:,:,:,:,:,:)
         INTEGER,  INTENT(IN) :: OP_TYPE
+        COMPLEX(DP),  ALLOCATABLE :: E_tmp(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: pE_in(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: pE_out(:,:,:,:,:,:,:)
+        INTEGER ::ES(7)
+#ifdef MERGE_PGIEM2G
+        pE_out=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
+        pE_in=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
+        CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E_in, A2A_OP%mpi, pE_in)
+#endif
         SELECT CASE(OP_TYPE)
             CASE (APPLY_FULL_OPERATOR_PRECOND)
+                CALL PRINTF_ERR("NOT IMPLEMENTED YET: ", OP_TYPE)
+                STOP 222
             CASE (APPLY_GREENS_TENSOR_TO_FIELD)
+                CALL PRINTF_ERR("NOT IMPLEMENTED YET: ", OP_TYPE)
+                STOP 222
             CASE (APPLY_GREENS_TENSOR_TO_CURRENT)
 #ifdef MERGE_PGIEM2G
-            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, E_in, E_out)
+
+            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_in, pE_out)
+            CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_out, A2A_OP%mpi, E_out)
 #endif
             CASE (APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
 #ifdef MERGE_PGIEM2G
-            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, E_in, E_tmp)
+            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_in, pE_out)
+            ES=SHAPE(E_out)
+            ALLOCATE(E_tmp(ES(1),ES(2), ES(3), ES(4), ES(5), ES(6),ES(7)))
+            CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_out, A2A_OP%mpi, E_tmp)
             E_out=E_out+E_tmp
+            DEALLOCATE(E_tmp)
 #endif
             CASE  DEFAULT
                 CALL PRINTF_ERR("Wrong operator type for A2A: ", OP_TYPE)
                 STOP 222
         ENDSELECT
+
+#ifdef MERGE_PGIEM2G
+        IF (ASSOCIATED(pE_in)) DEALLOCATE(pE_in)
+        IF (ASSOCIATED(pE_out)) DEALLOCATE(pE_out)
+#endif
 
         STOP "NOT IMPLEMENTED"
     ENDSUBROUTINE
@@ -157,6 +186,7 @@ CONTAINS
 
         CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%ie_op, A2A_OP%siga, run_data%Sources(I_src)%freq)
         A2A_OP%IS_COMPUTED=.TRUE.
+        A2A_OP%mpi=mpi
 #endif
     ENDSUBROUTINE
 
@@ -167,34 +197,49 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E0(:, :, :,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:,:,:,:)
 
+        COMPLEX(DP), POINTER :: pE_bkg(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: pE_sol(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: pE0(:,:,:,:,:,:,:)
+
 #ifdef MERGE_PGIEM2G
         TYPE( PGIEM2G_FGMRES_CTL_TYPE)  :: fgmres
-        IF (ALLOCATED(E_sol)) DEALLOCATE(E_sol)
-        IF (ASSOCIATED(A2A_OP%pEbkg)) DEALLOCATE(A2A_OP%pEbkg)
-        IF (ASSOCIATED(A2A_OP%pEsol)) DEALLOCATE(A2A_OP%pEsol)
-        IF (ASSOCIATED(A2A_OP%pE0)) DEALLOCATE(A2A_OP%pE0)
+        pE_bkg=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
+        pE_sol=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
+    
+        CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E_bkg, A2A_op%mpi, pE_bkg)
 
         fgmres%misfit           = fgmres_ctl%misfit
         fgmres%fgmres_maxit     = fgmres_ctl%fgmres_maxit
         fgmres%gmres_buf        = fgmres_ctl%gmres_buf
         fgmres%fgmres_buf       = fgmres_ctl%fgmres_buf
 
-        IF (ALLOCATED(E_sol)) THEN
-            IF (ALLOCATED(E0)) THEN
-                CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, A2A_OP%pEbkg, A2A_OP%pEsol, A2A_OP%pE0)
-            ELSE
-                CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, A2A_OP%pEbkg, A2A_OP%pEsol)
-            ENDIF
-        ENDIF
+        IF (ALLOCATED(E0)) THEN
 
-        IF (ASSOCIATED(A2A_OP%pEbkg)) DEALLOCATE(A2A_OP%pEbkg)
-        IF (ASSOCIATED(A2A_OP%pEsol)) DEALLOCATE(A2A_OP%pEsol)
-        IF (ASSOCIATED(A2A_OP%pE0)) DEALLOCATE(A2A_OP%pE0)
-        A2A_OP%pEbkg=>NULL()
-        A2A_OP%pEsol=>NULL()
-        A2A_OP%pE0=>NULL()
+            pE0=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
+            CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E0, A2A_op%mpi, pE0)
+            CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
+        ELSE
+            CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol)
+            pE0=>NULL()
+        ENDIF
+        CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_sol, A2A_OP%mpi, E_sol)
+
+        IF (ASSOCIATED(pE_bkg)) DEALLOCATE(pE_bkg)
+        IF (ASSOCIATED(pE_sol)) DEALLOCATE(pE_sol)
+        IF (ASSOCIATED(pE0)) DEALLOCATE(pE0)
 #endif
     ENDSUBROUTINE
+
+    SUBROUTINE DEALLOCATE_A2A_CART(A2A_OP)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+#ifdef MERGE_PGIEM2G
+        CALL PGIEM2G_DELETE_OPERATOR_A2A(A2A_OP%IE_OP)
+#endif
+        A2A_OP%IS_ALLOCATED=.FALSE.
+        A2A_OP%IS_COMPUTED=.FALSE.
+        IF (ASSOCIATED(A2A_OP%siga)) DEALLOCATE(A2A_OP%siga)
+    ENDSUBROUTINE
+
 #ifdef MERGE_PGIEM2G
     FUNCTION  GET_PGIEM2G_BKG(run_data) RESULT(bkg)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -239,9 +284,60 @@ CONTAINS
             ALLOCATE(domain%z(0:CART_Anomaly%Nz), domain%Lnumber(0:CART_Anomaly%Nz))
             ALLOCATE(domain%dz(1:CART_Anomaly%Nz))
             domain%z=CART_Anomaly%z
-            domain%dz=domain%z(2:domain%Nz)-domain%z(1:domain%Nz-1)
+            domain%dz=domain%z(1:domain%Nz)-domain%z(0:domain%Nz-1)
 
         ENDASSOCIATE
     ENDFUNCTION
 #endif
+    SUBROUTINE ALLOCATE_E_CART_ARRAY(run_data, E)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E(:,:,:,:,:,:,:)
+        IF (ALLOCATED(E)) DEALLOCATE(E)
+        ALLOCATE(&
+            E(run_data%CART_Anomaly%Nz, E_X:E_Z, &
+            0:run_data%CART_Anomaly%Px, &
+            0:run_data%CART_Anomaly%Py, &
+            0:run_data%CART_Anomaly%Pz, &
+            run_data%CART_Anomaly%Nx,&
+            run_data%CART_Anomaly%Ny_loc(1): run_data%CART_Anomaly%Ny_loc(2)) &
+            )
+        E=C_ZERO
+    ENDSUBROUTINE
+
+    SUBROUTINE CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E_bkg, mpi, pE_bkg)
+        COMPLEX(DP),  INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), POINTER, INTENT(IN) :: pE_bkg(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: ptmp(:,:,:,:,:,:,:)
+        INTEGER :: ES(7)
+        IF (ASSOCIATED(pE_bkg)) THEN
+            ES=CSHIFT(SHAPE(pE_bkg),-1)
+            ALLOCATE(ptmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
+        ELSE
+            ptmp=>NULL()
+        ENDIF
+        CALL MOVE_ARRAY_TO_FIRST_HALF(E_bkg, mpi, ptmp)
+        IF (ASSOCIATED(ptmp)) THEN
+            pE_bkg=RESHAPE(ptmp,SHAPE(pE_bkg), ORDER=[7,1,2,3,4,5,6])
+            DEALLOCATE(ptmp)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_sol, mpi, E_sol)
+        COMPLEX(DP), POINTER, INTENT(IN) :: pE_sol(:,:,:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP),  INTENT(INOUT) :: E_sol(:,:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: tmp(:,:,:,:,:,:,:)
+        INTEGER :: ES(7)
+        IF (ASSOCIATED(pE_sol)) THEN
+            ES=CSHIFT(SHAPE(pE_sol),-1)
+            ALLOCATE(tmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
+            tmp=RESHAPE(pE_sol, ES, ORDER=[7,1,2,3,4,5,6])
+        ELSE
+            ALLOCATE(tmp(0,0,0,0,0,0,0))
+        ENDIF
+
+        CALL REBALANCE_ARRAY_SUBSECTION(tmp, [-1,-1], mpi, E_sol)
+        DEALLOCATE(tmp)
+    ENDSUBROUTINE
 ENDMODULE 

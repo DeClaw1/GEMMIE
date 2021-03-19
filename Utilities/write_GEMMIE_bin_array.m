@@ -3,6 +3,10 @@ function write_GEMMIE_bin_array(A, fname, force_cmplx)
 	M=size(A);
 	N=length(M);
 
+	if M(end)==1
+		N=N-1;
+		M=M(1:end-1);
+	end
 	realA=isreal(A) & ~exist("force_cmplx", "var");
 
 	if realA

@@ -8,7 +8,8 @@ ifeq ($(PLATFORM), DEBUG)
 	OPTS=-g  -O3 -fstack-arrays -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 	OPTS+= -D trap_errorneous
 else
-	OPTS=-g   -Ofast -ffast-math -fstack-arrays -march=native -mtune=native    -flto  
+	OPTS=-g   -Ofast -ffast-math  -march=native -mtune=native 
+ #	-flto  -fstack-arrays
 	OPTS+= -D full_performance
 	
  NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
@@ -64,7 +65,7 @@ INCLUDE+= -I. -I./General_Utilities
 
 ifdef USE_PGIEM2G
 	INCLUDE+= $(PGIEM2G_INC)
-	LIBS+= $(PGIEM2G_LIB)
+	#LIBS+= $(PGIEM2G_LIB)
 endif
 
 ifneq ($(use-git-files), no)
@@ -95,34 +96,48 @@ else
 
 endif
 
-VALIDATE_INPUT=./Utilities/validate_input.F90
+VALIDATATOR_PROG=./Utilities/validate_input.F90
 VAL_DEPS=val_deps
 
-validate_objs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $(VALIDATE_INPUT) -o $(VAL_DEPS) )
+validate_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(VALIDATOR_PROG) -o $(VAL_DEPS) )
 
+TESTER_PROG=./Utilities/tester.F90
+TESTER_DEPS=tester_deps
+
+tester_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(TESTER_PROG) -o $(TESTER_DEPS) )
 
 LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic
 
 all: gemmie validate
 
-gemmie: $(fobjs)
-	$(FC) $(OPTS)   $(fobjs)  -o gemmie  $(LIBS)
+gemmie: $(fobjs) 
+	$(FC) $(OPTS)   $(fobjs)  -o gemmie $(PGIEM2G_LIB) $(LIBS)
 	echo "DONE!!"
 
 validate: $(validate_objs)
 	$(FC) $(OPTS)   $(validate_objs)  -o validate_gemmie_input  $(LIBS)
 	echo "DONE!!"
 
-$(fobjs):	Makefile.develop
+tester: $(tester_objs)
+	echo "TEST"
+	$(FC) $(OPTS)   $(tester_objs)  -o tester  $(LIBS)
 
+$(fobjs):	 Makefile.develop
+
+pgiem2g: 
+ifdef USE_PGIEM2G
+	cd $(PGIEM2G_DIR) && $(MAKE) -j PLATFORM=GNU_MAIN libgiem2g.a
+endif
 # USE-based dependencies
 
 
 include $(DEPS)
 include $(VAL_DEPS)
+include $(TESTER_DEPS)
 
 include include/Radial/templates/mk_by_templates
 
+Cartesian/Cartesian_Operators.o: pgiem2g
 
 %.o : %.f90 
 	$(FC) $(OPTS)  -c $*.f90 -o $*.o  $(INCLUDE)

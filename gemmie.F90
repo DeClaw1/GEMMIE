@@ -10,6 +10,7 @@ PROGRAM GEMMIE
     USE SOLVERS
     USE RADIAL_DATA_TYPES_MODULE
     USE LAYERED_MEDIA_MODULE
+    USE CARTESIAN_OPERATORS_MODULE
     USE CHECK_MEMORY
 #ifdef USE_OPENMP
     USE OMP_LIB
@@ -111,22 +112,15 @@ PROGRAM GEMMIE
         CALL LOGGER( trim(input_file)//" is used as input file")
 
 
-#ifdef MERGE_PGIEM2G
-        TMP_LOGGER=>LOGGER
-        PRINT*, "kva"
-!        CALL RUN_PGIEM2G(TMP_LOGGER, mpi%comm, input_file)
-!        CALL LOGGER("MAALI")   
-!        CALL FINALIZE_GEMMIE()
-!        STOP
-#endif
-
         IF (ALLOCATED(run_data%input_file)) DEALLOCATE(run_data%input_file)
         ALLOCATE(CHARACTER (len=LEN_TRIM(input_file))::run_data%input_file)
         run_data%input_file=TRIM(input_file)
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
-
+        IF ( .NOT. run_data%solver%SPHERICAL) THEN
+            CALL INIT_PGIEM2G()
+        ENDIF
 
         IF ( .NOT. success ) THEN
             CALL LOGGER("Something wrong with input data in "//run_data%input_file)

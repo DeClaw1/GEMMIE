@@ -30,6 +30,7 @@ MODULE SOLVERS
     USE CONTAINERS_MODULE
     USE TABLE_FUNCTIONS
     USE ARRAYS_UTILITIES
+
     IMPLICIT NONE
     PRIVATE
 
@@ -40,6 +41,7 @@ MODULE SOLVERS
     INTERFACE CREATE_A2A_OPERATOR
         MODULE PROCEDURE CREATE_A2A_OPERATOR_SPHERICAL
         MODULE PROCEDURE CREATE_A2A_OPERATOR_CARTESIAN
+        MODULE PROCEDURE CREATE_A2A_OPERATOR_GENERAL
     ENDINTERFACE
 
 
@@ -158,6 +160,10 @@ CONTAINS
             CALL READ_RUN_DATA_FROM_JSON(&
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
                 run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+
+            IF ( .NOT. run_data%solver%SPHERICAL) THEN
+                CALL INIT_PGIEM2G()
+            ENDIF
             
             !CALL CHECK_SRC_CONSISTENCY_WITH_NESTED_PROBLEM(run_data_prev, run_data)
 
@@ -797,7 +803,9 @@ CONTAINS
         TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        TYPE (OPERATOR_D2O), POINTER    :: D2O_OP
+        
+        TYPE (OPERATOR_D2O), POINTER :: D2O_OP_SPH
+        TYPE (OPERATOR_D2O_CART), POINTER :: D2O_OP_CART
         TYPE (TMP_EM_FIELDS_SPH) :: EM_TMP
         INTEGER :: I_obs_r, I_src,  K_op
         INTEGER :: J_theta(2), N_loc_max, Ns
@@ -807,10 +815,8 @@ CONTAINS
 
         IF (.NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
 
-        D2O_OP=>NULL()
-        USE_CACHED_OP=.FALSE.
-
         Ns=SIZE(run_data%Sources)
+
         IF (run_data%solver%SPHERICAL) THEN
             Nr=SIZE(run_data%sph_recvs%r)
         ELSE
@@ -818,6 +824,10 @@ CONTAINS
             J_theta=1
             N_theta_obs=1
         ENDIF
+
+        D2O_OP_SPH=>NULL()
+        D2O_OP_CART=>NULL()
+
         R_OBS: DO I_obs_r=1, Nr 
             PREV_HASH=-1
             ALL_SOURCES: DO I_src=1, Ns
@@ -840,16 +850,17 @@ CONTAINS
 
                 CALL SHOW_SOURCE_INFO(run_data%Sources, OP_HASH )
                 
-                IF (run_data%solver%SPHERICAL) THEN
-                    CALL PREPARE_D2O_OP (A_or_S,  OP_cache, I_obs_r, &
-                        OP_HASH, OP_HASH_FREQ, USE_CACHED_OP, D2O_OP)
+                CALL PREPARE_D2O_OP (run_data%solver%SPHERICAL, A_or_S,  OP_cache, I_obs_r, &
+                    OP_HASH, OP_HASH_FREQ, USE_CACHED_OP,&
+                    D2O_OP_SPH, D2O_OP_CART)
 
+                IF (run_data%solver%SPHERICAL) THEN
                     CALL  CALCULATE_S2O_SCALARS(run_data,  A_or_S,  mpi, I_obs_r, OP_HASH, &
-                        USE_CACHED_OP, D2O_OP, N_loc_max, N_theta_obs)
+                        USE_CACHED_OP, D2O_OP_SPH, N_loc_max, N_theta_obs)
                     J_theta(1)=1
                     J_theta(2)=N_loc_max
                     IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
-                        CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP)
+                        CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP_SPH)
                     ENDIF
                 ELSE
                     CALL LOGGER(" TENSORS FOR CARTESIAN CONTINUATION ")
@@ -859,7 +870,7 @@ CONTAINS
                 THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
 
                     IF (run_data%solver%SPHERICAL) THEN
-                        CALL FINALIZE_S2O_PART(run_data,OP_HASH, J_theta, USE_CACHED_OP,  D2O_OP)
+                        CALL FINALIZE_S2O_PART(run_data,OP_HASH, J_theta, USE_CACHED_OP,  D2O_OP_SPH)
                     ENDIF
 
                     IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
@@ -871,7 +882,7 @@ CONTAINS
 
                         IF (run_data%solver%SPHERICAL) THEN
                             CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS(&
-                                run_data, D2O_OP, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+                                run_data, D2O_OP_SPH, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
                         ELSE
                             CALL LOGGER(" CARTESIAN CONTINUATION ")
                         ENDIF 
@@ -887,7 +898,7 @@ CONTAINS
                         mpi, Apply_to_EJ, EM_TMP, fields)
                 ELSE
 
-                            CALL LOGGER(" STORAGE FOR CARTESIAN ")
+                     CALL LOGGER(" STORAGE FOR CARTESIAN ")
                 ENDIF
 
             ENDDO ALL_SOURCES
@@ -895,11 +906,11 @@ CONTAINS
         ENDDO R_OBS
 
         IF ( run_data%solver%SPHERICAL) THEN
-            IF (ASSOCIATED (D2O_OP)) THEN
-                CALL DEALLOCATE_SCALARS(D2O_OP)
+            IF (ASSOCIATED (D2O_OP_SPH)) THEN
+                CALL DEALLOCATE_SCALARS(D2O_OP_SPH)
                 IF (.NOT. USE_CACHED_OP) THEN
-                    CALL DEALLOCATE_FFT_BUFFERS(D2O_OP)
-                    DEALLOCATE(D2O_OP)
+                    CALL DEALLOCATE_FFT_BUFFERS(D2O_OP_SPH)
+                    DEALLOCATE(D2O_OP_SPH)
                 ENDIF
             ENDIF
         ELSE
@@ -907,19 +918,25 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_D2O_OP (A_or_S,  OP_cache, I_obs_r, OP_HASH, OP_HASH_FREQ, USE_CACHED_OP ,D2O_OP)
+    SUBROUTINE PREPARE_D2O_OP (SPH, A_or_S,  OP_cache, I_obs_r, OP_HASH, OP_HASH_FREQ, USE_CACHED_OP ,&
+            D2O_OP_SPH, D2O_OP_CART)
+        LOGICAL, INTENT(IN) :: SPH
         LOGICAL, INTENT(IN) :: A_or_S
         TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
         INTEGER, INTENT(IN) :: I_obs_r, OP_HASH, OP_HASH_FREQ
-        TYPE (OPERATOR_D2O), POINTER, INTENT(INOUT)   :: D2O_OP
+        TYPE(OPERATOR_D2O), POINTER, INTENT(INOUT)   :: D2O_OP_SPH
+        TYPE(OPERATOR_D2O_CART), POINTER, INTENT(INOUT)   :: D2O_OP_CART
         LOGICAL, INTENT(INOUT) :: USE_CACHED_OP
-
+        
+        USE_CACHED_OP=.FALSE.
 
         IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN
             IF (ALLOCATED(OP_cache%A2O_OP)) THEN
                 SELECT TYPE (p_tmp=> OP_cache%A2O_OP(OP_HASH_FREQ, I_obs_r)%p )
                 TYPEIS (OPERATOR_D2O)
-                    D2O_OP=>p_tmp
+                    D2O_OP_SPH=>p_tmp
+                TYPEIS (OPERATOR_D2O_CART)
+                    D2O_OP_CART=>p_tmp
                 CLASS DEFAULT
                     STOP 222
                 ENDSELECT
@@ -928,14 +945,22 @@ CONTAINS
         ELSEIF (ALLOCATED(OP_cache%S2O_OP)) THEN
             SELECT TYPE (p_tmp=> OP_cache%S2O_OP(OP_HASH, I_obs_r)%p )
             TYPEIS (OPERATOR_D2O)
-                D2O_OP=>p_tmp
+                D2O_OP_SPH=>p_tmp
+            TYPEIS (OPERATOR_D2O_CART)
+                D2O_OP_CART=>p_tmp
             CLASS DEFAULT
                 STOP 222
             ENDSELECT
             USE_CACHED_OP=.TRUE.
         ENDIF 
 
-        IF (.NOT. ASSOCIATED(D2O_OP)) ALLOCATE(D2O_OP)
+        IF (.NOT. USE_CACHED_OP) THEN
+            IF (SPH) THEN
+                ALLOCATE( D2O_OP_SPH)
+            ELSE
+                ALLOCATE( D2O_OP_CART)
+            ENDIF
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -946,7 +971,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         LOGICAL, INTENT(IN) :: USE_CACHED_OP
         INTEGER, INTENT(IN) :: I_obs_r, OP_HASH
-        TYPE (OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
+        TYPE(OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
         INTEGER, INTENT(INOUT) :: N_loc_max, N_theta_obs
 
 
@@ -954,9 +979,7 @@ CONTAINS
             CALL PREPARE_OPERATOR(run_data, OP_HASH, A_or_S, I_obs_r,  mpi, USE_CACHED_OP, D2O_OP)
             N_loc_max=D2O_OP%Ntheta_obs_max
             N_theta_obs=SIZE(D2O_OP%theta_obs)
-
             CALL LOGGER("CALCULATE SCALARS FOR S2O")
-
             CALL CALCULATE_SCALARS_S2O(run_data, OP_HASH, D2O_OP)
         ENDIF
 
@@ -996,22 +1019,22 @@ CONTAINS
         TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
 
         CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
-            fields, EM_TMP%E_a, EM_TMP%H_a, Apply_to_EJ)
+            fields, EM_TMP, Apply_to_EJ)
 
         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
 
             CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol, &
-                APPLY_TO_FIELD, EM_TMP%E_a(:,:,:,K_op), EM_TMP%H_a(:,:,:,K_op))
+                APPLY_TO_FIELD, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
 
             CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, &
-                EM_TMP%E_a_nested, EM_TMP%H_a_nested)
+                EM_TMP)
 
             CALL ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,  &
-                K_op, EM_TMP%E_a, EM_TMP%H_a, EM_TMP%E_a_nested, EM_TMP%H_a_nested)
+                K_op, EM_TMP)
 
         ELSEIF (ALLOCATED(E_or_J)) THEN
             CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext, &
-                Apply_to_EJ, EM_TMP%E_a(:,:,:,K_op), EM_TMP%H_a(:,:,:,K_op))
+                Apply_to_EJ, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
 
         ELSE
             STOP "SOMETHING WRONG AT "//__FILE__
@@ -1019,15 +1042,14 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,       &
-            K_op, E_a, H_a, E_a_nested, H_a_nested)
+            K_op, EM_TMP)
 
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
 
         TYPE (OPERATOR_D2O),  INTENT(INOUT)     :: D2O_OP
         INTEGER, INTENT(IN) :: K_op
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_a(:,:,:, :), H_a(:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_a_nested(:,:,:, :,:), H_a_nested(:,:,:,:,:)
+        TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
 
         COMPLEX(DP), ALLOCATABLE :: E_a_rim(:,:,:), H_a_rim(:,:,:)
 
@@ -1042,23 +1064,23 @@ CONTAINS
                 CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext, &
                     APPLY_TO_CURRENT, E_a_rim, H_a_rim)
 
-                CALL ADD_TO(E_a(D2O_OP%Ntheta_obs_loc(1):&
-                    D2O_OP%Ntheta_obs_loc(2),:,:,K_op), &
+                CALL ADD_TO(EM_TMP%E_a(K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
+                    D2O_OP%Ntheta_obs_loc(2),:,:), &
                     E_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
 
-                CALL ADD_TO(H_a(D2O_OP%Ntheta_obs_loc(1):&
-                    D2O_OP%Ntheta_obs_loc(2),:,:,K_op), &
+                CALL ADD_TO(EM_TMP%H_a(K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
+                    D2O_OP%Ntheta_obs_loc(2),:,:), &
                     H_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
 
                 IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                     DO I_nested=1, SIZE(run_data%NIE_DATA)
 
-                        CALL ADD_TO(E_a_nested(D2O_OP%Ntheta_obs_loc(1):&
-                            D2O_OP%Ntheta_obs_loc(2),:,:,I_nested,K_op), &
+                        CALL ADD_TO(EM_TMP%E_a_nested(I_nested, K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
+                            D2O_OP%Ntheta_obs_loc(2),:,:), &
                             E_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
 
-                        CALL ADD_TO(H_a_nested(D2O_OP%Ntheta_obs_loc(1):&
-                            D2O_OP%Ntheta_obs_loc(2),:,:,I_nested,K_op), &
+                        CALL ADD_TO(EM_TMP%H_a_nested(I_nested, K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
+                            D2O_OP%Ntheta_obs_loc(2),:,:), &
                             H_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
 
                     ENDDO
@@ -1088,12 +1110,12 @@ CONTAINS
             IF (GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH) CYCLE
 
             CALL STORE_AN_EM_FIELDS(run_data, K_op, I_obs_r, mpi, &
-                EM_TMP%E_a(:,:,:,K_op), EM_TMP%H_a(:,:,:, K_op), Apply_to_EJ, fields)
+                EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A, Apply_to_EJ, fields)
 
             IF (ALLOCATED(run_data%NIE_DATA) .AND. (Apply_to_EJ .EQV. APPLY_TO_FIELD)  ) THEN
                 CALL STORE_NESTED_EM_FIELDS(run_data, K_op,&
-                    I_obs_r, mpi,  EM_TMP%E_a_nested(:,:,:,:,K_op),&
-                    EM_TMP%H_a_nested(:,:,:,:,K_op),  fields)
+                    I_obs_r, mpi,  EM_TMP%E_a_nested(:,K_op),&
+                    EM_TMP%H_a_nested(:,K_op),  fields)
             ENDIF
         ENDDO
 
@@ -1135,12 +1157,12 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, E_a, H_a, SINGLE)
+    SUBROUTINE CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, EM_TMP, SINGLE)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: K_op
         TYPE (OPERATOR_D2O), INTENT(INOUT)  :: D2O_OP
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_a(:,:,:, :,:), H_a(:,:,:,:,:)
+        TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
         LOGICAL, OPTIONAL, INTENT(IN):: SINGLE
         INTEGER :: I_nested, KK
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:)
@@ -1150,15 +1172,15 @@ CONTAINS
             IF (SINGLE) THEN
                 KK=1
                 CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, K_op, &
-                    fields, E_a, H_a, SINGLE)
+                    fields, EM_TMP, SINGLE)
             ELSE
                 CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, K_op, &
-                    fields, E_a, H_a)
+                    fields, EM_TMP)
                 KK=K_op
             ENDIF 
         ELSE
             CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, K_op, &
-                fields, E_a, H_a)
+                fields, EM_TMP)
             KK=K_op
         ENDIF
 
@@ -1175,7 +1197,7 @@ CONTAINS
 
             CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields(K_op), TMP)
             CALL CALCULATE_EM_FIELDS(D2O_OP, TMP, &
-                APPLY_TO_FIELD, E_a(:,:,:, I_nested, KK), H_a(:,:,:, I_nested, KK))
+                APPLY_TO_FIELD, EM_TMP%E_a_nested(I_nested, KK)%A, EM_TMP%H_a_nested(I_nested, KK)%A)
         ENDDO
     ENDSUBROUTINE
 
@@ -1402,8 +1424,8 @@ CONTAINS
                 &E_THETA:E_R, run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
             fields(I)%E_bkg=C_ZERO
         ELSE
-            IF (ALLOCATED(fields(I)%E_bkg_cart)) DEALLOCATE(fields(I)%E_bkg_cart)
-            fields(I)%E_bkg_cart=C_ZERO
+            CALL ALLOCATE_E_CART_ARRAY(run_data, fields(I)%E_bkg_cart)
+            fields(I)%E_bkg_cart(:,1, 0,0,0,:,:)=1
         ENDIF
     ENDSUBROUTINE
 
@@ -1624,6 +1646,25 @@ CONTAINS
         TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ, Ns, I_src, K_op
+        Ns=SIZE(run_data%Sources)
+
+        PREV_HASH=-1
+        ALL_SOURCES: DO I_src=1, Ns
+
+            OP_HASH=GET_OP_HASH(run_data, I_src)
+            OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
+            IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES
+
+            IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
+            PREV_HASH=OP_HASH
+
+            DO K_op=1, Ns
+                IF (GET_OP_HASH(run_data, K_op, SOURCE_IS_NOT_ANOMALY)/=OP_HASH) CYCLE
+                CALL ALLOCATE_E_BKG(run_data, K_op, fields)
+            ENDDO
+
+        ENDDO ALL_SOURCES
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add, SRC_HASH, OP_cache, fields)
@@ -1653,27 +1694,9 @@ CONTAINS
             OP_HASH=run_data%ANOMALY_OP_HASH(I_src)
             IF (OP_HASH/=I_src) CYCLE ALL_SOURCES
             IF (SRC_HASH>0 .AND. OP_HASH/=SRC_HASH) CYCLE ALL_SOURCES
-            IF (ALLOCATED(OP_cache%A2A_OP)) THEN
-                SELECTTYPE (p_tmp=> OP_cache%A2A_OP(OP_HASH)%p)
-                TYPEIS (OPERATOR_D2D_MATCH)
-                A2A_SPH=>p_tmp
-                TYPEIS (OPERATOR_D2D_MATCH_CART)
-                A2A_CART=>p_tmp
-                CLASS DEFAULT
-                    STOP 222
-                ENDSELECT
-                DEALLOC_AT_EXIT=.FALSE.
-            ENDIF
 
-            IF (run_data%solver%SPHERICAL) THEN
-                IF ( .NOT. ASSOCIATED(A2A_OP)) ALLOCATE(A2A_SPH)
-                A2A_OP=>A2A_SPH
-                CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_SPH)
-            ELSE 
-                IF ( .NOT. ASSOCIATED(A2A_CART)) ALLOCATE(A2A_CART)
-                A2A_OP=>A2A_CART
-                CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_CART)
-            ENDIF
+            CALL CREATE_A2A_OPERATOR(run_data, mpi, OP_HASH, OP_cache, A2A_SPH, &
+                A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
 
             IF (run_data%solver%ONLY_CALC_TENSORS) CYCLE ALL_SOURCES
 
@@ -1700,9 +1723,50 @@ CONTAINS
                 CALL STORE_NESTED_E_RHS_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
             ENDDO
         ENDDO ALL_SOURCES
-        IF (DEALLOC_AT_EXIT) DEALLOCATE(A2A_OP)
+
+        IF (DEALLOC_AT_EXIT) THEN
+            IF (run_data%solver%SPHERICAL) THEN
+                DEALLOCATE(A2A_SPH)
+            ELSE 
+                CALL DEALLOCATE_A2A_CART(A2A_CART)
+            ENDIF
+        ENDIF 
     ENDSUBROUTINE
 
+    SUBROUTINE CREATE_A2A_OPERATOR_GENERAL(run_data, mpi, OP_HASH, OP_cache, A2A_SPH, A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: OP_HASH
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
+
+        TYPE (OPERATOR_D2D_MATCH), POINTER, INTENT(INOUT) :: A2A_SPH
+        TYPE (OPERATOR_D2D_MATCH_CART), POINTER , INTENT(INOUT):: A2A_CART
+        CLASS (*), POINTER , INTENT(INOUT):: A2A_OP
+        LOGICAL, INTENT(OUT) :: DEALLOC_AT_EXIT
+
+        DEALLOC_AT_EXIT=.TRUE.
+        IF (ALLOCATED(OP_cache%A2A_OP)) THEN
+            SELECTTYPE (p_tmp=> OP_cache%A2A_OP(OP_HASH)%p)
+            TYPEIS (OPERATOR_D2D_MATCH)
+                A2A_SPH=>p_tmp
+            TYPEIS (OPERATOR_D2D_MATCH_CART)
+                A2A_CART=>p_tmp
+            CLASS DEFAULT
+                STOP 222
+            ENDSELECT
+            DEALLOC_AT_EXIT=.FALSE.
+        ENDIF
+
+        IF (run_data%solver%SPHERICAL) THEN
+            IF ( .NOT. ASSOCIATED(A2A_OP)) ALLOCATE(A2A_SPH)
+            A2A_OP=>A2A_SPH
+            CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_SPH)
+        ELSE 
+            IF ( .NOT. ASSOCIATED(A2A_CART)) ALLOCATE(A2A_CART)
+            A2A_OP=>A2A_CART
+            CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_CART)
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE UPDATE_E_BKG(A2A_OP, I_op, Currents, fields)
         CLASS (*), POINTER, INTENT(IN) :: A2A_OP
@@ -1963,34 +2027,37 @@ CONTAINS
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(H_a, BNDS)
     ENDSUBROUTINE
 
-    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, I,  fields, E_a, H_a, &
+    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, I,  fields, EM_TMP, &
             Apply_to_EJ)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_a(:,:,:,:), H_a(:,:,:,:)
+        TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
         LOGICAL, INTENT(IN) :: Apply_to_EJ
         INTEGER :: N_theta_obs, Nphi_loc(2), Ns
 
         CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
 
         Ns=SIZE(run_data%Sources)
-        IF (.NOT. ALLOCATED (E_a)) THEN
-            ALLOCATE( E_a(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2) , Ns))
-            ALLOCATE( H_a(1:N_theta_obs,  1:3,  Nphi_loc(1): Nphi_loc(2) , Ns))
+        IF (.NOT. ALLOCATED (EM_TMP%E_a)) THEN
+            ALLOCATE(EM_TMP%E_a(Ns), EM_TMP%H_a(Ns)) 
+        ENDIF
+            
+        IF (.NOT. ALLOCATED (EM_TMP%E_a(I)%A)) THEN
+            ALLOCATE( EM_TMP%E_a(I)%A(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2)))
+            ALLOCATE( EM_TMP%H_a(I)%A(1:N_theta_obs,  1:3,  Nphi_loc(1): Nphi_loc(2)))
         ELSE
-            IF (SIZE(E_a,1)/=N_theta_obs) THEN
+            IF (SIZE(EM_TMP%E_a(I)%A, 1)/=N_theta_obs) THEN
                 CALL LOGGER_ERROR("Inconsistent tensor size")
                 CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
                 STOP 34
             ENDIF
-            IF (LBOUND(E_a,3)/=Nphi_loc(1)) THEN
+            IF (LBOUND(EM_TMP%E_a(I)%A, 3)/=Nphi_loc(1)) THEN
                 CALL LOGGER_ERROR("Inconsistent tensor size")
                 CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
                 STOP 34
             ENDIF
-            IF (UBOUND(E_a,3)/=Nphi_loc(2)) THEN
+            IF (UBOUND(EM_TMP%E_a(I)%A, 3)/=Nphi_loc(2)) THEN
                 CALL LOGGER_ERROR("Inconsistent tensor size")
                 CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
                 STOP 34
@@ -2001,48 +2068,57 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, I,  fields, E_a, H_a, SINGLE)
+    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, I,  fields, EM_TMP, SINGLE)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_a(:,:,:,:,:), H_a(:,:,:,:,:)
+        TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
         LOGICAL, OPTIONAL, INTENT(IN) :: SINGLE
-        INTEGER :: N_theta_obs, Nphi_loc(2), Ns, N_nested
+        INTEGER :: N_theta_obs, Nphi_loc(2), Ns, N_nested, K, I_nested
 
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
         N_nested=SIZE(run_data%NIE_DATA)
         CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
-
+        K=I
         IF (PRESENT(SINGLE)) THEN
             IF (SINGLE) THEN
                 Ns=1
+                K=1 
             ELSE
                 Ns=SIZE(run_data%Sources)
             ENDIF
         ELSE
             Ns=SIZE(run_data%Sources)
         ENDIF
-        IF (.NOT. ALLOCATED (E_a)) THEN
-            ALLOCATE( E_a(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2), N_nested, Ns))
-            ALLOCATE( H_a(1:N_theta_obs,  1:3,  Nphi_loc(1): Nphi_loc(2), N_nested, Ns))
-        ELSE
-            IF (SIZE(E_a,1)/=N_theta_obs) THEN
-                CALL LOGGER_ERROR(" Inconsistent tensor size")
-                CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
-                STOP 34
-            ENDIF
-            IF (LBOUND(E_a,3)/=Nphi_loc(1)) THEN
-                CALL LOGGER_ERROR(" Inconsistent tensor size")
-                CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
-                STOP 34
-            ENDIF
-            IF (UBOUND(E_a,3)/=Nphi_loc(2)) THEN
-                CALL LOGGER_ERROR(" Inconsistent tensor size")
-                CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
-                STOP 34
-            ENDIF
+
+        IF (.NOT. ALLOCATED (EM_TMP%E_a_nested)) THEN
+            ALLOCATE( EM_TMP%E_a_nested(N_nested, Ns))
+            ALLOCATE( EM_TMP%H_a_nested(N_nested, Ns))
         ENDIF
+
+        DO I_nested=1, N_nested
+            IF (.NOT. ALLOCATED (EM_TMP%E_a_nested(I_nested, K)%A)) THEN
+                ALLOCATE( EM_TMP%E_a_nested(I_nested, K)%A(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2)))
+                ALLOCATE( EM_TMP%H_a_nested(I_nested, K)%A(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2)))
+            ELSE
+                IF (SIZE(EM_TMP%E_a_nested(I_nested, K)%A, 1)/=N_theta_obs) THEN
+                    CALL LOGGER_ERROR(" Inconsistent tensor size")
+                    CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
+                    STOP 34
+                ENDIF
+                IF (LBOUND(EM_TMP%E_a_nested(I_nested, K)%A, 3)/=Nphi_loc(1)) THEN
+                    CALL LOGGER_ERROR(" Inconsistent tensor size")
+                    CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
+                    STOP 34
+                ENDIF
+                IF (UBOUND(EM_TMP%E_a_nested(I_nested, K)%A, 3)/=Nphi_loc(2)) THEN
+                    CALL LOGGER_ERROR(" Inconsistent tensor size")
+                    CALL PRINTF_ERR("In file: "//__FILE__, __LINE__)
+                    STOP 34
+                ENDIF
+            ENDIF
+        ENDDO
 
         CALL ALLOCATE_A_NESTED_FIELDS_IN_CONTAINER(run_data, I, fields)
 
@@ -2251,7 +2327,7 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
 
-        IF (ALLOCATED(E_sol)) DEALLOCATE(E_sol)
+        CALL ALLOCATE_E_CART_ARRAY(run_data, E_sol)
         CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E0)
 
         CALL LOGGER("SOLVER CARTESIAN IE")
