@@ -423,6 +423,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: dir
         calc%F=F
         CALL CALC_FFT_PRELOADED(calc, dir)
+        F=calc%F
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_GENERAL_OUT_PLACE_2(F, calc, dir, res)

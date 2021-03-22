@@ -8,7 +8,7 @@ ifeq ($(PLATFORM), DEBUG)
 	OPTS=-g  -O3 -fstack-arrays -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 	OPTS+= -D trap_errorneous
 else
-	OPTS=-g   -Ofast -ffast-math  -march=native -mtune=native 
+	OPTS=-g   -Ofast -ffast-math  -march=native -mtune=native  -flto
  #	-flto  -fstack-arrays
 	OPTS+= -D full_performance
 	
