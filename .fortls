@@ -1,7 +1,7 @@
 {
     "source_dirs": [".", "Lateral", "Radial", "General_Utilities", 
         "GEMMIE_UTILS", "General_Utilities/Spline", "Operators", 
-        "General_Utilities/LegendreSplines", "Cartesian", "HDF5_TOOLS",
+        "General_Utilities/LegendreSplines", "Cartesian", "GAMERA_UTILITIES",
         "Numerical_Integration", "FSON", "GFGMRES", "Nested_IE" ],
     "incremental_sync":true,
     "symbol_skip_mem":false,

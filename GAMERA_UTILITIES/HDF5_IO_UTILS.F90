@@ -2,28 +2,31 @@ MODULE HDF5_IO_UTILITIES_MODULE
     USE PRECISION_CONTROL_MODULE
     USE HDF5 ! This module contains all necessary modules 
     IMPLICIT NONE
+    PRIVATE 
 
+    PUBLIC ::  LOAD_B_CMP_FROM_GAMERA_OUTPUT
+    PUBLIC :: ADD_STRING_ATTRIBUTE, ADD_DOUBLE_ATTRIBUTE, ADD_DOUBLE_DATA_SET_3
 CONTAINS
 
 
-    SUBROUTINE LOAD_BR_FROM_GAMERA_OUTPUT(fname, Nr,  Br, dt)
+    SUBROUTINE LOAD_B_CMP_FROM_GAMERA_OUTPUT(fname, Nr, cmp,  Bcmp, dt)
 
         CHARACTER(LEN=*), INTENT(IN) :: fname
         INTEGER, INTENT(IN) :: Nr
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: Br(:,:,:)
+        CHARACTER(LEN=*), INTENT(IN) :: cmp
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: Bcmp(:,:,:)
         REAL(DP), INTENT(OUT) :: dt
 
-        CHARACTER(LEN=20) :: name_buffer ! Buffer to hold object's name
-        CHARACTER(LEN=20) :: name_buffer2 ! Buffer to hold object's name
+        REAL(DP), ALLOCATABLE :: TMP(:,:)
         INTEGER :: tp ! Type of the object
         INTEGER :: nmembers ! Number of group members
         INTEGER :: nm2 ! Number of group members
-
+        CHARACTER(len=128) :: step_name
         INTEGER(HID_T) :: file_id        ! File identifier 
         INTEGER(HID_T) :: group_id, time_id      
         INTEGER(HID_T) :: B_set_id, dspace_id, memspace     
 
-        INTEGER     ::  i, j
+        INTEGER     ::  I, J
 
         INTEGER     ::   h5_error ! Error flag
 
@@ -36,10 +39,12 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: time_steps(:)
         INTEGER :: I_ts, Max_ts, K_ts, Min_ts
 
-        IF (ALLOCATED(Br)) DEALLOCATE(Br)
+        IF (ALLOCATED(Bcmp)) DEALLOCATE(Bcmp)
 
         CALL h5open_f(h5_error) 
         CALL h5fopen_f (fname, H5F_ACC_RDONLY_F, file_id, h5_error)
+        IF (h5_error/=0) STOP 23
+        
 
         CALL h5gn_members_f(file_id, "/", nmembers, h5_error)
         Max_ts=-HUGE(Max_ts)
@@ -47,10 +52,10 @@ CONTAINS
         K_ts=0
 
         DO I = 0, nmembers - 1
-            CALL h5gget_obj_info_idx_f(file_id, "/", I, name_buffer, tp, &
+            CALL h5gget_obj_info_idx_f(file_id, "/", I, step_name, tp, &
                 h5_error)
-            IF (name_buffer(1:5 )=="Step#") THEN
-                READ(name_buffer(6:), *) I_ts
+            IF (step_name(1:5 )=="Step#") THEN
+                READ(step_name(6:), *) I_ts
                 Max_ts=MAX(I_ts, Max_ts)
                 Min_ts=MIN(I_ts, Min_ts)
                 K_ts=K_ts+1
@@ -70,12 +75,13 @@ CONTAINS
         DO I=1, K_ts
             group_id=GET_GROUP_ID_FOR_STEP_N(file_id, I-1)
             time_steps(I)=GET_TIME_STEP(group_id)
-            CALL h5dopen_f(group_id, "dBr", B_set_id, h5_error)
+            CALL h5dopen_f(group_id, cmp, B_set_id, h5_error)
 
             CALL h5dget_space_f(B_set_id, dspace_id, h5_error)
             CALL h5sget_simple_extent_dims_f(dspace_id, dims1, max_dims, h5_error)
             IF (I==1) THEN
-                ALLOCATE(Br(dims1(1), dims1(2), K_ts))
+                ALLOCATE(Bcmp(dims1(1), dims1(2), K_ts))
+                ALLOCATE(TMP(dims1(1), dims1(2)))
                 dims0=dims1
                 chunk_size=dims1
                 chunk_size(3)=1
@@ -86,7 +92,8 @@ CONTAINS
 
             CALL h5screate_simple_f(2, chunk_size(1:2), memspace, h5_error)
             CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_size , h5_error)   
-            CALL h5dread_f(B_set_id, H5T_NATIVE_DOUBLE, Br(:,:,I) , chunk_size, h5_error,memspace, dspace_id)    
+            CALL h5dread_f(B_set_id, H5T_NATIVE_DOUBLE, TMP , chunk_size, h5_error,memspace, dspace_id)    
+            Bcmp(:,:,I)=TMP(dims1(1):1:-1,:)
             CALL h5dclose_f(B_set_id, h5_error)
             CALL h5gclose_f(group_id, h5_error)
         ENDDO
