@@ -36,9 +36,9 @@ endif
 
 ifdef USE_OPENMP
 	OPTS+= -D USE_OPENMP 
+	OPTS+= -fopenmp
 endif
 
-	OPTS+= -fopenmp
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid -finit-real=snan -finit-derived
 
 LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
@@ -50,6 +50,8 @@ else
 	LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
 endif
 INCLUDE= -I.  -I$(HOME)/lib/FFTW2/include
+HDF5_LIBS =-L/home/kruglyakovms/Job/src/HDF5/hdf5-1.10.5/hdf5/lib64  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
+HDF5_INCS=-I/home/kruglyakovms/Job/src/HDF5/hdf5-1.10.5/hdf5/include
 
 ####################################################################################
 OPTS+= $(NO_WARN)
@@ -66,6 +68,7 @@ INCLUDE+= -I. -I./General_Utilities
 ifdef USE_PGIEM2G
 	INCLUDE+= $(PGIEM2G_INC)
 	#LIBS+= $(PGIEM2G_LIB)
+	OPTS+= -fopenmp
 endif
 
 ifneq ($(use-git-files), no)
@@ -78,15 +81,16 @@ else
 $(warning "All fortran source files from current directory and subdirectories  will be used in building dependencies")
 
 endif
+ifeq ($(MAKECMDGOALS),clean)
+	CLEAN_O:=$(SRC:%.F90=%.o)
+endif
 
 
 
+ifeq ($(MAKECMDGOALS), gemmie)
 
 MAIN_PROG=./gemmie.F90
-
-
-DEPS=auto_deps
-
+DEPS=auto.deps
 fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $(MAIN_PROG) -o $(DEPS) )
 
 ifeq ($(fobjs), ) 
@@ -95,32 +99,48 @@ $(error "Error in the autogeneration of the dependences")
 else
 
 endif
+endif
 
+ifeq ($(MAKECMDGOALS), validator)
 VALIDATATOR_PROG=./Utilities/validate_input.F90
-VAL_DEPS=val_deps
-
+VAL_DEPS=val.deps
 validate_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(VALIDATOR_PROG) -o $(VAL_DEPS) )
+endif
 
+ifeq ($(MAKECMDGOALS), tester)
 TESTER_PROG=./Utilities/tester.F90
-TESTER_DEPS=tester_deps
-
+TESTER_DEPS=tester.deps
 tester_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(TESTER_PROG) -o $(TESTER_DEPS) )
+endif
+
+ifeq ($(MAKECMDGOALS), prepare_grid)
+PG_PROG=./HDF5_TOOLS/prepare_grid.F90
+PG_DEPS=pg.deps
+pg_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PG_PROG) -o $(PG_DEPS) )
+LIBS+= $(HDF5_LIBS)
+USE_HDF5:=1
+endif
 
 LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic
 
-all: gemmie validate
+ifeq ($(USE_HDF5), 1)
+	INCLUDE+= $(HDF5_INCS)
+	LIBS+= -lz -ldl
+endif
 
 gemmie: $(fobjs) 
 	$(FC) $(OPTS)   $(fobjs)  -o gemmie $(PGIEM2G_LIB) $(LIBS)
 	echo "DONE!!"
 
-validate: $(validate_objs)
+validator: $(validate_objs)
 	$(FC) $(OPTS)   $(validate_objs)  -o validate_gemmie_input  $(LIBS)
 	echo "DONE!!"
 
 tester: $(tester_objs)
-	echo "TEST"
 	$(FC) $(OPTS)   $(tester_objs)  -o tester  $(LIBS)
+
+prepare_grid: $(pg_objs)
+	$(FC) $(OPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
 
 $(fobjs):	 Makefile.develop
 
@@ -134,6 +154,7 @@ endif
 include $(DEPS)
 include $(VAL_DEPS)
 include $(TESTER_DEPS)
+include $(PG_DEPS)
 
 include include/Radial/templates/mk_by_templates
 
@@ -150,9 +171,8 @@ Cartesian/Cartesian_Operators.o: pgiem2g
 # Linking the objects
 
 # Cleaning
-clean:  clean.o 
-	rm -rf auto_deps
+clean:  
+	rm -rf $(CLEAN_O)	
+	rm -rf *.deps
 
-clean.o:
-	rm -rf *.o  $(fobjs)  *.mod
 
