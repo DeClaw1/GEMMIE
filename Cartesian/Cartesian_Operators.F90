@@ -32,9 +32,12 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         PGIEM2G_ALLOCATE_E=>ALLOCATE_E, &
         PGIEM2G_OPERATOR_A2O=>OPERATOR_A2O,&
         PGIEM2G_ALLOCATE_EH=>ALLOCATE_EH, &
-        PGIEM2G_PREPARE_OPERATOR_A2O=>PREPARE_OPERATOR_A2O, &
+        PGIEM2G_ALLOCATE_OPERATOR_A2O=>ALLOCATE_OPERATOR_A2O, &
         PGIEM2G_CalcRecalculationGreenTensor=>CalcRecalculationGreenTensor,&
-        PGIEM2G_CALC_FFT_OF_A2O_KERNEL=>CALC_FFT_OF_A2O_KERNEL
+        PGIEM2G_CALC_FFT_OF_A2O_KERNEL=>CALC_FFT_OF_A2O_KERNEL,&
+        PGIEM2G_APPLY_S2O_OP=>ReCalculation,&
+        PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O=>SET_FAKE_CONDUCTIVITY
+
 #endif
     IMPLICIT NONE
     PRIVATE 
@@ -76,6 +79,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
 
 
     PUBLIC  :: CREATE_A2A_OPERATOR_PGIEM2G, DEALLOCATE_A2A_CART
+    PUBLIC  :: CREATE_A2O_OPERATOR_PGIEM2G, DEALLOCATE_A2O_CART
     PUBLIC  :: SOLVE_IE_PGIEM2G
     PUBLIC  :: INIT_PGIEM2G
     PUBLIC :: ALLOCATE_E_CART_ARRAY
@@ -151,6 +155,8 @@ CONTAINS
 #endif
 
     ENDSUBROUTINE
+
+
 
     SUBROUTINE CREATE_A2A_OPERATOR_PGIEM2G(run_data, I_src, mpi, A2A_OP)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -237,7 +243,80 @@ CONTAINS
 #endif
         A2A_OP%IS_ALLOCATED=.FALSE.
         A2A_OP%IS_COMPUTED=.FALSE.
-        IF (ASSOCIATED(A2A_OP%siga)) DEALLOCATE(A2A_OP%siga)
+        IF (ASSOCIATED(A2A_OP%siga)) THEN
+            DEALLOCATE(A2A_OP%siga)
+            A2A_OP%siga=>NULL()
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_A2O_OPERATOR_PGIEM2G(run_data, A_or_S, Apply_to_EJ, mpi, I_src, USE_CACHED_OP, A2O_OP)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        LOGICAL, INTENT(IN) :: A_or_S, Apply_to_EJ
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: I_src
+        LOGICAL, INTENT(IN) :: USE_CACHED_OP
+        TYPE (OPERATOR_D2O_CART), INTENT(INOUT) :: A2O_OP
+#ifdef MERGE_PGIEM2G
+        TYPE (PGIEM2G_ANOMALY_TYPE) :: src_domain
+        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        TYPE (PGIEM2G_POL_ORDER_TYPE) :: porder
+        INTEGER :: N, I
+
+        IF (.NOT. A2O_OP%IS_COMPUTED .OR. .NOT. USE_CACHED_OP ) THEN 
+            IF ( .NOT. A2O_OP%IS_ALLOCATED) THEN
+                porder=PGIEM2G_CREATE_POL_DATA(run_data%CART_Anomaly%Px,&
+                    run_data%CART_Anomaly%Py, run_data%CART_Anomaly%Pz)
+
+                bkg=GET_PGIEM2G_BKG(run_data)
+
+                IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN 
+                    src_domain= GET_PGIEM2G_ANOMALY(run_data, bkg)
+                ELSE
+                    src_domain=GET_PGIEM2G_DOMAIN_SRC(run_data, bkg, I_src)
+                ENDIF
+
+                CALL PGIEM2G_ALLOCATE_OPERATOR_A2O(run_data%Cart_recvs%depths, &
+                    run_data%Cart_recvs%xshifts, run_data%Cart_recvs%yshifts, &
+                    src_domain, bkg, porder, mpi%comm , .TRUE., A2O_OP%ie_op)
+
+                IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
+                    IF (A2O_OP%ie_op%real_space) THEN
+                        ALLOCATE(A2O_OP%siga(A2O_OP%ie_op%col%Nz, A2O_OP%ie_op%Nx, A2O_OP%ie_op%Ny_loc))
+                    ELSE
+                        A2O_OP%siga=>NULL()
+                    ENDIF
+                    CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2O_OP%siga)
+                ENDIF
+                A2O_OP%IS_ALLOCATED=.TRUE.
+            ENDIF
+
+            CALL PGIEM2G_Set_Freq(A2O_OP%ie_op%col%bkg, run_data%Sources(I_src)%freq)
+            CALL PGIEM2G_CalcRecalculationGreenTensor(A2O_OP%ie_op)
+            CALL PGIEM2G_CALC_FFT_OF_A2O_KERNEL(A2O_OP%ie_op)
+
+            IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
+                CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2O_OP%ie_op, A2O_OP%siga, run_data%Sources(I_src)%freq)
+            ELSE
+                CALL PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O(A2O_OP%ie_op)
+            ENDIF
+
+            A2O_OP%IS_COMPUTED=.TRUE.
+            A2O_OP%mpi=mpi
+        ENDIF
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE DEALLOCATE_A2O_CART(A2O_OP)
+        TYPE(OPERATOR_D2O_CART), INTENT(INOUT) :: A2O_OP
+#ifdef MERGE_PGIEM2G
+        CALL PGIEM2G_DELETE_OPERATOR_A2O(A2O_OP%IE_OP)
+#endif
+        A2O_OP%IS_ALLOCATED=.FALSE.
+        A2O_OP%IS_COMPUTED=.FALSE.
+        IF (ASSOCIATED(A2O_OP%siga)) THEN
+            DEALLOCATE(A2O_OP%siga)
+            A2O_OP%siga=>NULL()
+        ENDIF
     ENDSUBROUTINE
 
 #ifdef MERGE_PGIEM2G
@@ -266,27 +345,35 @@ CONTAINS
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE (PGIEM2G_BKG_DATA_TYPE), INTENT(IN) :: bkg
         TYPE (PGIEM2G_ANOMALY_TYPE) :: anomaly
-        anomaly=GET_PGIEM2G_DOMAIN(run_data)
+        anomaly=GET_PGIEM2G_DOMAIN(run_data%Cart_Anomaly)
         CALL PGIEM2G_SET_BKG_LAYERS(bkg, anomaly)
     ENDFUNCTION
 
-    FUNCTION  GET_PGIEM2G_DOMAIN(run_data) RESULT(domain)
+    FUNCTION  GET_PGIEM2G_DOMAIN_SRC(run_data, bkg, I_src) RESULT(domain)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE (PGIEM2G_BKG_DATA_TYPE), INTENT(IN) :: bkg
+        INTEGER, INTENT(IN) :: I_src
         TYPE (PGIEM2G_ANOMALY_TYPE) :: domain
         INTEGER :: N, I
-        ASSOCIATE(Cart_Anomaly=>run_data%CART_Anomaly)
+        domain=GET_PGIEM2G_DOMAIN(run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain)
+        CALL PGIEM2G_SET_BKG_LAYERS(bkg, domain)
+    ENDFUNCTION
 
-            domain%Nx=CART_Anomaly%Nx
-            domain%Ny=CART_Anomaly%Ny
-            domain%Nz=CART_Anomaly%Nz
-            domain%dx=CART_Anomaly%dx
-            domain%dy=CART_Anomaly%dy
-            ALLOCATE(domain%z(0:CART_Anomaly%Nz), domain%Lnumber(0:CART_Anomaly%Nz))
-            ALLOCATE(domain%dz(1:CART_Anomaly%Nz))
-            domain%z=CART_Anomaly%z
-            domain%dz=domain%z(1:domain%Nz)-domain%z(0:domain%Nz-1)
+    FUNCTION  GET_PGIEM2G_DOMAIN(Cart_domain) RESULT(PGIEM2G_domain)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        TYPE (PGIEM2G_ANOMALY_TYPE) :: PGIEM2G_domain
+        INTEGER :: N, I
 
-        ENDASSOCIATE
+        PGIEM2G_domain%Nx=CART_Domain%Nx
+        PGIEM2G_domain%Ny=CART_Domain%Ny
+        PGIEM2G_domain%Nz=CART_Domain%Nz
+        PGIEM2G_domain%dx=CART_Domain%dx
+        PGIEM2G_domain%dy=CART_Domain%dy
+        ALLOCATE(PGIEM2G_domain%z(0:CART_Domain%Nz), PGIEM2G_domain%Lnumber(0:CART_Domain%Nz))
+        ALLOCATE(PGIEM2G_domain%dz(1:CART_Domain%Nz))
+        PGIEM2G_domain%z=CART_Domain%z
+        PGIEM2G_domain%dz=PGIEM2G_domain%z(1:PGIEM2G_domain%Nz)-PGIEM2G_domain%z(0:PGIEM2G_domain%Nz-1)
+
     ENDFUNCTION
 #endif
     SUBROUTINE ALLOCATE_E_CART_ARRAY(run_data, E)

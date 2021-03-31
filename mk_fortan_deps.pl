@@ -24,6 +24,7 @@ my $build_obj_list=0;
 my @tailslist=("for","f90","FOR","F90");
 my $tails_reg = join "|", @tailslist;
 
+my @ARGV_TMP=@ARGV;
 while (@ARGV){
 
     my $arg=shift;
@@ -67,7 +68,8 @@ while (@ARGV){
 	}elsif ($in_inc_path_list){
         push @inc_path_list, $arg;
     }else{
-        print STDERR "Wrong flag: $arg \n";
+        print STDERR "Wrong flag for mk_fortran_deps.pl : $arg \n";
+		print STDERR "@ARGV_TMP \n";
         exit -1;
     }
 
@@ -178,11 +180,21 @@ if ($deps_file_name  ne "" ){
 
 my @objlist=();
 
+my %objs=();
+if ($build_obj_list) {
+    %objs = get_target_deps($prog_file, \%used_modules, \%module_files, \%objs);
+    @objlist =keys %objs;
+    print STDOUT "@objlist \n";
+}
+
 foreach my $sourcefile (@flist){
     if (exists $prog_files{$sourcefile} ){
         next;
     }
     my $objfile=obj_name($sourcefile);
+	if ( not exists $objs{$objfile}){
+		next;
+	}
     my @deplist=();
     foreach  my $mf (@{$used_modules{$sourcefile}}) {
         my $obj=$module_files{$mf};
@@ -203,12 +215,6 @@ foreach my $sourcefile (@flist){
 }
 
 
-if ($build_obj_list) {
-    my %tmp=();
-    %tmp = get_target_deps($prog_file, \%used_modules, \%module_files, \%tmp);
-    @objlist =keys %tmp;
-    print STDOUT "@objlist \n";
-}
 
 exit 0;
 

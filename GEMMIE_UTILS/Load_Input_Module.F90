@@ -48,6 +48,7 @@ MODULE LOAD_INPUT_MODULE
     INTERFACE SET_IF_DEFINED
         MODULE PROCEDURE SET_IF_DEFINED_NOT_STR
         MODULE PROCEDURE SET_IF_DEFINED_STR
+        MODULE PROCEDURE SET_IF_DEFINED_REAL_ARRAY
     ENDINTERFACE
 
     INTERFACE GET_SOURCE_FILE_NAME
@@ -153,6 +154,7 @@ CONTAINS
                         mpi%me, mpi%comm_size)
                 ENDIF
             ELSE
+                run_data%Cart_recvs=LOAD_RECIEVERS_CART(run_data%input_data)
             ENDIF
         ENDIF
 
@@ -1002,6 +1004,43 @@ CONTAINS
 
     ENDFUNCTION
 
+    FUNCTION LOAD_RECIEVERS_CART(input_data) RESULT(recvs)
+        TYPE (FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (CART_RECIEVERS_TYPE) :: recvs
+        TYPE (FSON_VALUE), POINTER :: pA, item
+        INTEGER :: N, I
+
+        CALL FSON_GET(input_data, "Recievers", pA)
+        IF (.NOT. ASSOCIATED(pA)) THEN
+            ALLOCATE(recvs%xshifts(1), recvs%yshifts(1), recvs%depths(1))
+            recvs%depths=R_ZERO
+            recvs%xshifts=R_ZERO
+            recvs%yshifts=R_ZERO
+            RETURN
+        ENDIF
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Recievers.Depths", &
+            "Reciever depth", recvs%depths, R_ZERO)
+
+        CALL FSON_GET(input_data, "Recievers.Areas", pA)
+        IF (ASSOCIATED(pA)) THEN
+            N=FSON_VALUE_COUNT(pA)
+            ALLOCATE(recvs%xshifts(N), recvs%yshifts(N))
+            DO I=1, N
+                item => FSON_VALUE_GET(pA, I)
+                CALL FSON_GET(item, "X shift",recvs%xshifts(I) )
+                CALL FSON_GET(item, "Y shift",recvs%yshifts(I) )
+            ENDDO
+        ELSE
+            ALLOCATE(recvs%xshifts(1), recvs%yshifts(1))
+            recvs%xshifts=R_ZERO
+            recvs%yshifts=R_ZERO
+        ENDIF
+
+        CALL SET_IF_DEFINED(input_data, "Recievers.X boundaries", recvs%x_bnd)
+        CALL SET_IF_DEFINED(input_data, "Recievers.Y boundaries", recvs%x_bnd)
+    ENDFUNCTION
+
     FUNCTION GET_INTERVALS_CENTRES(A) RESULT(RES)
         REAL(DP), INTENT(IN) :: A(0:)
         REAL(DP)             :: RES(1:SIZE(A)-1)
@@ -1089,6 +1128,27 @@ CONTAINS
                 TYPE IS (INTEGER)
                     CALL FSON_GET(input_data, key, val)
                 ENDSELECT
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_IF_DEFINED_REAL_ARRAY(input_data, key, val)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER(len=*), INTENT(IN) :: key
+        REAL(DP), INTENT(INOUT) :: val(:)
+        TYPE(FSON_VALUE), POINTER :: check
+        REAL(DP), ALLOCATABLE :: tmp(:)
+        
+        CALL FSON_GET(input_data, key, check)
+        IF (ASSOCIATED(check)) THEN
+            CALL FSON_GET(input_data, key, tmp)
+            IF (SIZE(tmp)==SIZE(val)) THEN
+                val=tmp
+            ELSE
+                CALL PRINTF_ERR("The length of "//key//" is incorrect: ", SIZE(tmp))
+                CALL PRINTF_ERR("Correct length: ", SIZE(val))
+                CALL FINALIZE_GEMMIE()
+                STOP 19
+            ENDIF
         ENDIF
     ENDSUBROUTINE
    

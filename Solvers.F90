@@ -841,10 +841,13 @@ CONTAINS
                 IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
                 PREV_HASH=OP_HASH
 
-                IF (run_data%solver%SPHERICAL) THEN
-                    IF (I_src==1 .OR. SRC_HASH>0 ) THEN
+                IF (I_src==1 .OR. SRC_HASH>0 ) THEN
+                    IF (run_data%solver%SPHERICAL) THEN
                         CALL PRINTF_LOG("Start tensor calculations for observations at  depth: ",&
                             run_data%sph_recvs%depths(I_obs_r))
+                    ELSE
+                        CALL PRINTF_LOG("Start tensor calculations for observations at  depths:",&
+                            run_data%cart_recvs%depths)
                     ENDIF
                 ENDIF
 
@@ -863,7 +866,8 @@ CONTAINS
                         CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP_SPH)
                     ENDIF
                 ELSE
-                    CALL LOGGER(" TENSORS FOR CARTESIAN CONTINUATION ")
+                    CALL CREATE_A2O_OPERATOR_PGIEM2G(run_data, A_or_S, Apply_to_EJ, mpi, OP_HASH, &
+                        USE_CACHED_OP, D2O_OP_CART)
                 ENDIF
 
 

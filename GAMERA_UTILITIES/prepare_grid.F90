@@ -20,13 +20,7 @@ PROGRAM PREPARE_GRID
     INTEGER :: h5_error
     REAL(DP), ALLOCATABLE :: Br(:,:,:)
 
-    !EAD*, fname
-    fname="/home/kruglyakovms/Job/Modelling/SpaceWeather/Kaiju/geo/2/msphere.deltab.h5"
-    Nr=2
-    CALL LOAD_BR_FROM_GAMERA_OUTPUT(fname, Nr,  Br, dt)
-    PRINT*, dt
-    PRINT*, SHAPE(Br)
-    STOP
+    READ*, fname
     READ*, Ntheta, Nphi, Nr
     ALLOCATE( Xcc(Ntheta, Nphi, Nr), Ycc(Ntheta, Nphi, Nr), Zcc(Ntheta, Nphi, Nr))
     ALLOCATE( X(Ntheta+1, Nphi+1, Nr+1), Y(Ntheta+1, Nphi+1, Nr+1), Z(Ntheta+1, Nphi+1, Nr+1))

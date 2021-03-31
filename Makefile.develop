@@ -15,16 +15,6 @@ else
  NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
 
-ifdef USE_PGIEM2G
-	USE_MPI=1
-	PGIEM2G_DIR=/home/kruglyakovms/Job/src/PGIEM2G
-	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g -L$(HOME)/lib/FFTW2/lib64 -lfftw3_mpi -lfftw3_omp -lfftw3
-	PGIEM2G_INC= -I$(PGIEM2G_DIR) -I$(PGIEM2G_DIR)/generated/Vertical
-	PGIEM2G_INC+= 	-I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
-  	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Templates
-
-	OPTS+=-D MERGE_PGIEM2G
-endif
 
 
 ifndef USE_MPI
@@ -49,9 +39,24 @@ ifdef USE_FFTW_OPENMP
 else
 	LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
 endif
+
 INCLUDE= -I.  -I$(HOME)/lib/FFTW2/include
 HDF5_LIBS =-L/home/kruglyakovms/Job/src/HDF5/hdf5-1.10.5/hdf5/lib64  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
 HDF5_INCS=-I/home/kruglyakovms/Job/src/HDF5/hdf5-1.10.5/hdf5/include
+
+ifdef USE_PGIEM2G
+	USE_MPI=1
+	USE_OPENMP=1
+	USE_FFTW_OPENMP=1
+
+	PGIEM2G_DIR=/home/kruglyakovms/Job/src/PGIEM2G
+	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g -L$(HOME)/lib/FFTW2/lib64 -lfftw3_mpi -lfftw3_omp -lfftw3
+	PGIEM2G_INC= -I$(PGIEM2G_DIR) -I$(PGIEM2G_DIR)/generated/Vertical
+	PGIEM2G_INC+= 	-I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
+  	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Templates
+
+	OPTS+=-D MERGE_PGIEM2G
+endif
 
 ####################################################################################
 OPTS+= $(NO_WARN)
@@ -61,19 +66,15 @@ ifdef use_traps
 endif
 
 
-
 INCLUDE+= -I. -I./General_Utilities
-
 
 ifdef USE_PGIEM2G
 	INCLUDE+= $(PGIEM2G_INC)
-	#LIBS+= $(PGIEM2G_LIB)
 	OPTS+= -fopenmp
 endif
 
 ifneq ($(use-git-files), no)
 
-#SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90"|grep -v "include" )
 SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" )
 
 else
@@ -81,18 +82,39 @@ else
 $(warning "All fortran source files from current directory and subdirectories  will be used in building dependencies")
 
 endif
+
 ifeq ($(MAKECMDGOALS),clean)
 	CLEAN_O:=$(SRC:%.F90=%.o)
 endif
 
+ifeq ($(filter gemmie, $(MAKECMDGOALS)), gemmie)
+ifdef USE_HDF5_IO
+	OPTS+=-D USE_HDF5_IO
+	USE_HDF5:=1
+endif
+endif
+
+ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
+	USE_HDF5:=1
+endif
+
+ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
+	USE_HDF5:=1
+endif
+
+ifneq ($(USE_HDF5), 1)
+	EXCLUDE_MODULES+= ./GAMERA_UTILITIES/HDF5_IO_UTILS.F90
+endif
+
+ifneq ($(NETCDF_IO), 1)
+	EXCLUDE_MODULES+= ./GAMERA_UTILITIES/NETCDF_IO_UTILS.F90
+endif
 
 
-ifeq ($(MAKECMDGOALS), gemmie)
-
+ifeq ($(filter gemmie, $(MAKECMDGOALS)), gemmie)
 MAIN_PROG=./gemmie.F90
 DEPS=auto.deps
-fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $(MAIN_PROG) -o $(DEPS) )
-
+fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $(MAIN_PROG) -o $(DEPS)  -e $(EXCLUDE_MODULES))
 ifeq ($(fobjs), ) 
 
 $(error "Error in the autogeneration of the dependences")
@@ -101,32 +123,32 @@ else
 endif
 endif
 
-ifeq ($(MAKECMDGOALS), validator)
-VALIDATATOR_PROG=./Utilities/validate_input.F90
-VAL_DEPS=val.deps
-validate_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(VALIDATOR_PROG) -o $(VAL_DEPS) )
+ifeq ($(filter validator, $(MAKECMDGOALS)), validator)
+	VALIDATOR_PROG:=./Utilities/validate_input.F90
+	VAL_DEPS:=validator.deps
+	validate_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(VALIDATOR_PROG) -o $(VAL_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
-ifeq ($(MAKECMDGOALS), tester)
-TESTER_PROG=./Utilities/tester.F90
-TESTER_DEPS=tester.deps
-tester_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(TESTER_PROG) -o $(TESTER_DEPS) )
+ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
+	TESTER_PROG=./Utilities/tester.F90
+	TESTER_DEPS=tester.deps
+	tester_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(TESTER_PROG) -o $(TESTER_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
-ifeq ($(MAKECMDGOALS), prepare_grid)
-PG_PROG=./GAMERA_UTILITIES/prepare_grid.F90
-PG_DEPS=pg.deps
-pg_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PG_PROG) -o $(PG_DEPS) )
-LIBS+= $(HDF5_LIBS)
-USE_HDF5:=1
+ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
+	PG_PROG=./GAMERA_UTILITIES/prepare_grid.F90
+	PG_DEPS=pg.deps
+	pg_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PG_PROG) -o $(PG_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
-ifeq ($(MAKECMDGOALS), convert_br)
-CBR_PROG=./GAMERA_UTILITIES/Convert_Br.F90
-CBR_DEPS=cbr.deps
-cbr_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CBR_PROG) -o $(CBR_DEPS) )
-LIBS+= $(HDF5_LIBS)
-USE_HDF5:=1
+ifeq ($(filter convert_br, $(MAKECMDGOALS)), convert_br)
+	CBR_PROG=./GAMERA_UTILITIES/Convert_Br.F90
+	CBR_DEPS=cbr.deps
+	cbr_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CBR_PROG) -o $(CBR_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
+ifeq ($(USE_HDF5), 1)
+	LIBS+= $(HDF5_LIBS)
 endif
 
 LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic
@@ -163,7 +185,7 @@ endif
 
 
 include $(DEPS)
-include $(VAL_DEPS)
+#include $(VAL_DEPS)
 include $(TESTER_DEPS)
 include $(PG_DEPS)
 
@@ -171,15 +193,8 @@ include include/Radial/templates/mk_by_templates
 
 Cartesian/Cartesian_Operators.o: pgiem2g
 
-%.o : %.f90 
-	$(FC) $(OPTS)  -c $*.f90 -o $*.o  $(INCLUDE)
-
 %.o : %.F90 
 	$(FC) $(OPTS)  -c $*.F90 -o $*.o $(INCLUDE)
-
-
-
-# Linking the objects
 
 # Cleaning
 clean:  

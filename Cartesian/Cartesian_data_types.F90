@@ -21,6 +21,11 @@ MODULE  CARTESIAN_DATA_TYPES
     ENDTYPE
 
     TYPE :: CART_RECIEVERS_TYPE
+        REAL(DP), ALLOCATABLE :: depths(:)
+        REAL(DP), ALLOCATABLE :: xshifts(:)
+        REAL(DP), ALLOCATABLE :: yshifts(:)
+        REAL(DP) :: x_bnd(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
+        REAL(DP) :: y_bnd(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
     ENDTYPE
 
 

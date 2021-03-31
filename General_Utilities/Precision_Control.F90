@@ -3,23 +3,26 @@ MODULE  PRECISION_CONTROL_MODULE
     IMPLICIT NONE
 #ifdef SINGLE
     INTEGER, PARAMETER :: DP  = SELECTED_REAL_KIND(5) 
-!$acc declare create(DP)
-    !    REAL(DP), PARAMETER :: D_NAN = TRANSFER(Z'FFFFFFFF', 1.0_DP)
     INTEGER, PARAMETER :: R_SIZE =4 
-!$acc declare create(R_SIZE)
 #else
 #ifdef QUAD
     INTEGER, PARAMETER :: DP  = SELECTED_REAL_KIND(30) 
-!$acc declare create(DP)
-    !    REAL(DP), PARAMETER :: D_NAN = TRANSFER([Z'FFFFFFFFFFFFFFFF', Z'FFFFFFFFFFFFFFFF'],1.0_DP)!WRONG
     INTEGER, PARAMETER :: R_SIZE =16 
-!$acc declare create(R_SIZE)
 #else
     INTEGER, PARAMETER :: DP  = SELECTED_REAL_KIND(15) 
-!$acc declare create(DP)
-    !    REAL(DP), PARAMETER :: D_NAN = TRANSFER(INT(Z'FFFFFFFFFFFFFFFF', C_INT64_T), 1.0_DP)
     INTEGER, PARAMETER :: R_SIZE =8 
-!$acc declare create(R_SIZE)
+#endif
+#endif
+
+    INTEGER, PUBLIC, PARAMETER :: SAVE_AS_DOUBLE=0
+    INTEGER, PUBLIC, PARAMETER :: SAVE_AS_REAL=1
+#ifdef SINGLE
+    INTEGER, PUBLIC, PARAMETER :: SAVE_AS_DEFAULT=SAVE_AS_REAL
+#else
+#ifdef SINGLE_IN_OUTPUT
+    INTEGER, PUBLIC, PARAMETER :: SAVE_AS_DEFAULT=SAVE_AS_REAL
+#else
+    INTEGER, PUBLIC, PARAMETER :: SAVE_AS_DEFAULT=SAVE_AS_DOUBLE
 #endif
 #endif
 
@@ -29,53 +32,32 @@ MODULE  PRECISION_CONTROL_MODULE
 
 
     INTEGER,PARAMETER:: L_INT  = SELECTED_INT_KIND(7) 
-!$acc declare create(L_INT)
     INTEGER,PARAMETER:: W_INT  = SELECTED_INT_KIND(4) 
-!$acc declare create(W_INT)
 
     REAL(DP),PARAMETER:: R_ZERO =0.0_DP 
-!$acc declare create(R_ZERO)
     REAL(DP),PARAMETER:: R_TWO =2.0_DP 
-!$acc declare create(R_TWO)
     REAL(DP),PARAMETER:: R_THREE =3.0_DP 
-!$acc declare create(R_THREE)
     REAL(DP),PARAMETER:: R_ONE =1.0_DP 
-!$acc declare create(R_ONE)
     REAL(DP),PARAMETER:: R_HALF =0.5_DP 
-!$acc declare create(R_HALF)
 
     REAL(DP),PARAMETER:: ACCURACY =EPSILON(R_ONE) 
-!$acc declare create(ACCURACY)
     REAL(DP),PARAMETER:: LOG_ACCURACY =LOG(ACCURACY) 
-!$acc declare create(LOG_ACCURACY)
     REAL(DP),PARAMETER:: EXP_ARG_LIMIT =LOG(HUGE(R_ONE))*(1.0_DP-1.0e-1_DP) !!????? 
-!$acc declare create(EXP_ARG_LIMIT)
 
     COMPLEX(DP),PARAMETER:: C_ZERO =(0.0_DP,0.0_DP) 
-!$acc declare create(C_ZERO)
     COMPLEX(DP),PARAMETER:: C_ONE =(1.0_DP,0.0_DP) 
-!$acc declare create(C_ONE)
     COMPLEX(DP),PARAMETER:: C_IONE =(0.0_DP,1.0_DP) 
-!$acc declare create(C_IONE)
     COMPLEX(DP),PARAMETER:: C_TWO =(2.0_DP,0.0_DP) 
-!$acc declare create(C_TWO)
     COMPLEX(DP),PARAMETER:: C_THREE =(3.0_DP,0.0_DP) 
-!$acc declare create(C_THREE)
     COMPLEX(DP),PARAMETER:: C_HALF =(0.5_DP,0.0_DP) 
-!$acc declare create(C_HALF)
 
 
     REAL(DP), PARAMETER:: PI =3.1415926535897932384626433832795029_DP 
-!$acc declare create(PI)
     REAL(DP), PARAMETER:: HALF_PI =PI/R_TWO 
-!$acc declare create(HALF_PI)
     REAL(DP), PARAMETER:: PI4 =PI*4.0_DP 
-!$acc declare create(PI4)
 
     REAL(DP), PUBLIC, PARAMETER :: MU0 =4.0_DP*PI*1E-7_DP 
-!$acc declare create(MU0)
     REAL(DP), PUBLIC, PARAMETER :: EPS0 =1.0_DP/(MU0*299792458*299792458) 
-!$acc declare create(EPS0)
 
 
     INTERFACE ZEROISE_MULT
