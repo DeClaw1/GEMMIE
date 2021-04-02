@@ -31,6 +31,10 @@ MODULE LOAD_INPUT_MODULE
 
     USE IO_UTILITIES
     USE Distributed_IO_Module
+#ifdef USE_HDF5_IO
+    USE HDF5_IO_UTILITIES_MODULE
+#endif
+
     USE ARRAYS_UTILITIES
     USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
     USE ARRAYS_UTILITIES
@@ -816,7 +820,8 @@ CONTAINS
                 ierror=I
                 EXIT SOURCES_LOOP
             ENDSELECT
-
+            ALLOCATE(CHARACTER(len=LEN(src_type_str)):: Sources(I)%src_type_name)
+            Sources(I)%src_type_name=src_type_str
             IF (Sources(I)%src_type>0) THEN
                 CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data)
                 CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data)

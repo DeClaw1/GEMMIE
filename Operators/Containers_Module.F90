@@ -3,6 +3,7 @@ MODULE CONTAINERS_MODULE
     USE GEMMIE_CONSTANTS
     USE MPI_UTILITIES_MODULE
     USE DISTRIBUTED_IO_MODULE
+
     USE A2A_OPERATOR_MODULE
     USE S2O_OPERATOR_MODULE
     USE APPLY_OPERATOR_A2O_MODULE
@@ -92,6 +93,12 @@ MODULE CONTAINERS_MODULE
         TYPE (OPERATORS_CONTAINER) :: Cached_OP
         TYPE (OPERATORS_TREE), POINTER :: Nested_OPs(:)=>NULL() !For the sake of some compilers
     ENDTYPE
+
+    INTERFACE GET_FULL_OUTPUT_NAME
+        MODULE PROCEDURE GET_FULL_OUTPUT_NAME_NUM
+        MODULE PROCEDURE GET_FULL_OUTPUT_NAME_AS_IS
+    ENDINTERFACE
+
 
     LOGICAL, PUBLIC, PARAMETER :: STORE_ANOMALOUS_FIELD=APPLY_TO_FIELD
     LOGICAL, PUBLIC, PARAMETER :: STORE_NORMAL_FIELD=APPLY_TO_CURRENT
@@ -501,6 +508,7 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+
     SUBROUTINE DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: SRC_HASH
@@ -551,7 +559,7 @@ CONTAINS
         WRITE(RES, "(A, I4.4, A, I4.4, A)") prefix, I, "_nested_", K, "_"
     ENDFUNCTION
 
-    FUNCTION GET_FULL_OUTPUT_NAME(run_data, I, fn) RESULT(RES)
+    FUNCTION GET_FULL_OUTPUT_NAME_NUM(run_data, I, fn) RESULT(RES)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         CHARACTER(len=*), INTENT(IN)::fn
@@ -562,6 +570,20 @@ CONTAINS
             RES=trim(fn)//run_data%Sources(I)%output_suffix//".bin"
         ELSE
             RES=run_data%solver%OUTPUT_DIR//"/"//trim(fn)//&
+                run_data%Sources(I)%output_suffix//".bin"
+        ENDIF
+    ENDFUNCTION
+
+    FUNCTION GET_FULL_OUTPUT_NAME_AS_IS(run_data, I) RESULT(RES)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        CHARACTER( len=&
+            LEN(run_data%solver%OUTPUT_DIR)+&
+            LEN(run_data%Sources(I)%output_suffix)+5) :: RES
+        IF (run_data%solver%OUTPUT_DIR=="") THEN
+            RES=run_data%Sources(I)%output_suffix//".bin"
+        ELSE
+            RES=run_data%solver%OUTPUT_DIR//"/"//&
                 run_data%Sources(I)%output_suffix//".bin"
         ENDIF
     ENDFUNCTION

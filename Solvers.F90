@@ -26,6 +26,7 @@ MODULE SOLVERS
     USE CHECK_MEMORY
     USE INFORMATION_MODULE
     USE Distributed_IO_Module
+    USE HDF5_IO
     USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD, RAD2DEG
     USE CONTAINERS_MODULE
     USE TABLE_FUNCTIONS
@@ -84,10 +85,12 @@ CONTAINS
             ELSE
                 SRC_HASH=-1
             ENDIF
+            CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
 
             IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) THEN
                 CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, &
                     All_results%fields, Currents_src)
+                CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
                 CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)
                 CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
                 IF (SRC_HASH <0) THEN
@@ -98,12 +101,15 @@ CONTAINS
             ENDIF
 
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, All_results%fields, Currents_src)
+            CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP ,  Currents_src, All_results%fields)
+            CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
 
             CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
             CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
                 SRC_HASH, OP_tree%Cached_OP, All_results%fields)
+            CALL WRITE_E_SOL_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
 
             CALL CHECK_MEM("AFTER SOLVING", mpi)
             IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
@@ -118,6 +124,7 @@ CONTAINS
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data,  SOURCE_IS_ANOMALY, Currents_add, &
                 mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree%Cached_OP, All_results%fields)
+            CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) &
@@ -184,9 +191,10 @@ CONTAINS
             ALLOCATE(NIE_Currents(Ns))
 
 
+            CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
                 results_prev%Nested_Fields(I_n)%fields, Currents)
-
+            CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
 
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH,  OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
@@ -243,6 +251,7 @@ CONTAINS
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
                 mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, results_prev%Nested_Fields(I_n)%fields)
+            CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) &
@@ -1791,7 +1800,7 @@ CONTAINS
                 CALL ADD_TO(fields(I_op)%E_bkg_cart, fields(I_op)%E_bkg_add_cart)
             ENDIF
         CLASS DEFAULT
-        STOP 222
+            STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
@@ -2235,30 +2244,6 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        REAL(DP), INTENT(INOUT) , ALLOCATABLE :: phi_recv(:)
-
-        INTEGER:: I_phi,  Nphi_loc(2)
-        IF (ALLOCATED(phi_recv)) DEALLOCATE(phi_recv)
-
-        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
-            ALLOCATE(phi_recv(run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-            DO I_phi=run_data%SPH_Anomaly%Nphi_loc(1), run_data%SPH_Anomaly%Nphi_loc(2)
-                phi_recv(I_phi)=(I_phi-0.5_DP)*run_data%SPH_Anomaly%dphi+&
-                    run_data%SPH_Anomaly%phi0
-            ENDDO
-        ELSEIF (ALLOCATED(run_data%sph_recvs%phis)) THEN
-            Nphi_loc=run_data%sph_recvs%Nphi_loc
-            ALLOCATE(phi_recv(Nphi_loc(1):Nphi_loc(2)))
-            phi_recv=run_data%sph_recvs%phis(Nphi_loc(1):Nphi_loc(2))
-        ELSE
-            CALL LOGGER_ERROR("There are no way to determine phi coordinates of the recievers")
-            CALL FINALIZE_GEMMIE()
-            STOP 39
-        ENDIF
-
-    ENDSUBROUTINE
 
 
     SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, I_op, fields)

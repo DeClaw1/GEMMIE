@@ -3,7 +3,8 @@ PROGRAM PREPARE_GRID
     USE PRECISION_CONTROL_MODULE
     USE GAUSS_INTEGRATION_MODULE
     USE HDF5_IO_UTILITIES_MODULE     
-
+    USE LOGGER_MODULE
+    USE TIMER_MODULE
     USE HDF5
     IMPLICIT NONE
 
@@ -11,6 +12,7 @@ PROGRAM PREPARE_GRID
 
     INTEGER :: Ntheta, Nphi, Nr
     REAL(DP), ALLOCATABLE :: X(:,:,:), Y(:,:,:), Z(:,:,:), R(:)
+    REAL(DP), ALLOCATABLE :: X2(:,:,:)
     REAL(DP), ALLOCATABLE :: Xcc(:,:,:), Ycc(:,:,:), Zcc(:,:,:), Rcc(:), h(:)
     REAL(DP) :: RE, dt
     CHARACTER(len=1024) :: fname
@@ -19,11 +21,14 @@ PROGRAM PREPARE_GRID
     CHARACTER(LEN=*), PARAMETER :: coords_val = "GEO" 
     INTEGER :: h5_error
     REAL(DP), ALLOCATABLE :: Br(:,:,:)
+    
+    CALL INITTIMER()
+    CALL INITILIZE_LOGGER("Grid generator started at ", .FALSE.,  fname="Prepare grid")
 
     READ*, fname
     READ*, Ntheta, Nphi, Nr
     ALLOCATE( Xcc(Ntheta, Nphi, Nr), Ycc(Ntheta, Nphi, Nr), Zcc(Ntheta, Nphi, Nr))
-    ALLOCATE( X(Ntheta+1, Nphi+1, Nr+1), Y(Ntheta+1, Nphi+1, Nr+1), Z(Ntheta+1, Nphi+1, Nr+1))
+    ALLOCATE( X(Ntheta+1, Nphi+1, Nr+1), Y(Ntheta+1, Nphi+1, Nr+1), Z(Ntheta+1, Nphi+1, Nr+1), X2(Ntheta+1, Nphi+1, Nr+1))
     ALLOCATE(Rcc(Nr), R(Nr+1), h(Nr))
     READ*, RE
     READ*, h
@@ -31,22 +36,31 @@ PROGRAM PREPARE_GRID
     CALL GENERATE_GRID_SITES_GAUSS(Nphi, Ntheta, Rcc, RE , X, Y, Z, Xcc, Ycc, Zcc)
     CALL h5open_f(h5_error) 
     CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
-    CALL ADD_STRING_ATTRIBUTE(file_id, coords_name, coords_val)
-    CALL ADD_DOUBLE_ATTRIBUTE(file_id, "Re", RE)
-    CALL ADD_STRING_ATTRIBUTE(file_id, "Latitude grid", "Gauss-Legendre nodes")
-    CALL ADD_STRING_ATTRIBUTE(file_id, "Longitude grid", "Uniform")
+    CALL ADD_ATTRIBUTE(file_id, coords_name, coords_val)
+    CALL ADD_ATTRIBUTE(file_id, "Re", RE)
+    CALL ADD_ATTRIBUTE(file_id, "Latitude grid", "Gauss-Legendre nodes")
+    CALL ADD_ATTRIBUTE(file_id, "Longitude grid", "Uniform")
 
 
-    CALL ADD_DOUBLE_DATA_SET_3(file_id, "Xcc", Xcc)
-    CALL ADD_DOUBLE_DATA_SET_3(file_id, "Ycc", Ycc)
-    CALL ADD_DOUBLE_DATA_SET_3(file_id, "Zcc", Zcc)
+    CALL WRITE_ARRAY(Xcc, "Xcc", file_id)
+    CALL WRITE_ARRAY(Ycc, "Ycc", file_id)
+    CALL WRITE_ARRAY(Zcc, "Zcc", file_id)
 
-    CALL ADD_DOUBLE_DATA_SET_3(file_id, "X", X)
-    CALL ADD_DOUBLE_DATA_SET_3(file_id, "Y", Y)
-    CALL ADD_DOUBLE_DATA_SET_3(file_id, "Z", Z)
+    CALL WRITE_ARRAY(X, "X", file_id)
+    CALL WRITE_ARRAY(Y, "Y", file_id)
+    CALL WRITE_ARRAY(Z, "Z", file_id)
+
+    CALL ADD_ATTRIBUTE(file_id, "Xcc", "Units", "Re")
+    CALL ADD_ATTRIBUTE(file_id, "Ycc", "Units", "Re")
+    CALL ADD_ATTRIBUTE(file_id, "Zcc", "Units", "Re")
+
+    CALL ADD_ATTRIBUTE(file_id, "X", "Units", "Re")
+    CALL ADD_ATTRIBUTE(file_id, "Y", "Units", "Re")
+    CALL ADD_ATTRIBUTE(file_id, "Z", "Units", "Re")
 
     CALL h5fclose_f(file_id, h5_error)
-    CALL h5close_f(h5_error) 
+    CALL h5close_f(h5_error)
+    CALL LOGGER("MAALI") 
     CONTAINS
 
     SUBROUTINE GENERATE_GRID_SITES_GAUSS(Nphi, Ntheta, Rcc, RE , X, Y, Z, Xcc, Ycc, Zcc)

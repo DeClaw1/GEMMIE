@@ -49,7 +49,7 @@ MODULE  MPI_UTILITIES_MODULE
 #ifndef USE_MPI
         INTEGER(MPI_CTL_KIND)::comm=-1
 #else
-        INTEGER(MPI_CTL_KIND)::comm=MPI_COMM_NULL
+        INTEGER(MPI_CTL_KIND)::comm=MPI_COMM_SELF
 #endif
         INTEGER(MPI_CTL_KIND)::master_proc=0
     ENDTYPE
@@ -663,6 +663,10 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: Y(mpi%comm_size)
         REAL(DP) :: X0(1)
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) THEN
+            Y=X
+            RETURN
+        ENDIF
         X0=X
         CALL MPI_GATHER(X0, 1, REAL_DP_MPI, Y, 1, &
             REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
@@ -680,6 +684,10 @@ CONTAINS
         INTEGER, INTENT(OUT) :: Y(mpi%comm_size)
         INTEGER :: X0(1)
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) THEN
+            Y=X
+            RETURN
+        ENDIF
         X0=X
         CALL MPI_GATHER(X0, 1, INTEGER_MAIN_MPI, Y, 1, &
             INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)

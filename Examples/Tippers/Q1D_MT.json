@@ -7,7 +7,7 @@
 
 	"Calculate EM fields":true, 
 
-	"Output directory": "Sediments_Nr5_test10", 
+	"Output directory": "Sediments_Nr5_test11", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,

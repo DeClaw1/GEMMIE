@@ -94,6 +94,9 @@ ifdef USE_HDF5_IO
 endif
 endif
 
+ifeq ($(filter convert_br, $(MAKECMDGOALS)), convert_br)
+	USE_HDF5:=1
+endif
 ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
 	USE_HDF5:=1
 endif
@@ -103,17 +106,17 @@ ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
 endif
 
 ifneq ($(USE_HDF5), 1)
-	EXCLUDE_MODULES+= ./GAMERA_UTILITIES/HDF5_IO_UTILS.F90
+	EXCLUDE_MODULES+= ./GEMMIE_UTILS/HDF5_IO_UTILS.F90
 endif
 
 ifneq ($(NETCDF_IO), 1)
-	EXCLUDE_MODULES+= ./GAMERA_UTILITIES/NETCDF_IO_UTILS.F90
+	EXCLUDE_MODULES+= ./GEMMIE_UTILS/NETCDF_IO_UTILS.F90
 endif
 
 
 ifeq ($(filter gemmie, $(MAKECMDGOALS)), gemmie)
 MAIN_PROG=./gemmie.F90
-DEPS=auto.deps
+DEPS=gemmie.deps
 fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $(MAIN_PROG) -o $(DEPS)  -e $(EXCLUDE_MODULES))
 ifeq ($(fobjs), ) 
 

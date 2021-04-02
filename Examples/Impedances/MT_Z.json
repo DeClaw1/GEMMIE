@@ -7,7 +7,7 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "RETEST2", 
+	"Output directory": "RETEST3", 
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
