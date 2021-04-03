@@ -15,12 +15,14 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     TYPE (RUN_INPUT) :: run_data
 
     CHARACTER(len = 4096):: input_file
-    CHARACTER(len=10) ::log_flag
-    LOGICAL :: use_log, success
+    CHARACTER(len=128) ::log_flag
+    LOGICAL :: use_log, success, print_bkg
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER :: I, N
     CHARACTER(len=*), PARAMETER :: VAL_NAME="Validator for "
 
+    use_log=.FALSE.
+    print_bkg=.FALSE.
     N=COMMAND_ARGUMENT_COUNT()
     IF (N==0) THEN
         PRINT*, "NO INPUT FILES"
@@ -33,6 +35,16 @@ PROGRAM VALIDATE_GEMMIE_INPUT
                 STOP 3
             ELSE
                 use_log=.TRUE.
+                N=N-1
+            ENDIF
+        ENDIF
+        CALL GET_COMMAND_ARGUMENT(N, log_flag)
+        IF (TRIM(log_flag)=="--print_bkg" .OR. TRIM(log_flag)=="--print-bkg" ) THEN
+            IF (N==1) THEN
+                PRINT*, "Input file MUST have another name than "//TRIM(log_flag)
+                STOP 3
+            ELSE
+                print_bkg=.TRUE.
                 N=N-1
             ENDIF
         ENDIF
@@ -77,8 +89,8 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
         CALL CHECK_SOURCES(run_data, mpi)
         CALL VALIDATE_NESTED_IE(run_data, mpi)
-        CALL PRINT_WORK_BKG(run_data)                                                                                                                                                    
-
+        IF (print_bkg) CALL PRINT_WORK_BKG(run_data)                                                                                                                                                    
+        CALL CLEAN_RUN_DATA(run_data)
     ENDDO
     CALL LOGGER("As far as this version of "//VAL_NAME//PROG_NAME//" can see the input is OK!")
     CALL LOGGER("You can run "//PROG_NAME//" with this input")
@@ -141,7 +153,7 @@ CONTAINS
         IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) RETURN
 
         DO I_n=1, SIZE(run_data_prev%NIE_DATA)
-
+            CALL CLEAN_RUN_DATA(run_data)
             run_data%bkg=run_data_prev%bkg
             run_data%work_bkg=run_data_prev%work_bkg
             CALL READ_RUN_DATA_FROM_JSON(&

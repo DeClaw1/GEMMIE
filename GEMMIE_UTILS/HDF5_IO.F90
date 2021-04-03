@@ -6,18 +6,21 @@ MODULE HDF5_IO
 #ifdef USE_HDF5_IO
     USE HDF5_IO_UTILITIES_MODULE
 #endif
+    USE RECIEVES_UTILS_MODULE
     USE CTL_TYPES_MODULE
     USE LOGGER_MODULE
     USE CONTAINERS_MODULE
     IMPLICIT NONE
     PRIVATE
 
+
     PUBLIC :: CREATE_FILES_FOR_SRCS
     PUBLIC :: WRITE_NORMAL_FIELDS_FOR_SRCS
     PUBLIC :: WRITE_E_BKG_FOR_SRCS
     PUBLIC :: WRITE_E_SOL_FOR_SRCS
     PUBLIC :: WRITE_ANOMALOUS_FIELD_FOR_SRCS
-
+    PUBLIC :: LOAD_CONDUCTIVITY
+    PUBLIC :: LOAD_CURRENTS_SPH
     CONTAINS
 
 #ifndef USE_HDF5_IO
@@ -53,6 +56,16 @@ MODULE HDF5_IO
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+    ENDSUBROUTINE
+    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        REAL(DP), INTENT(OUT):: sig(:,:,:)
+        TYPE(MPI_STATE_TYPE) :: mpi
+    ENDSUBROUTINE
+    SUBROUTINE LOAD_CURRENTS_SPH(fname, mpi, J)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MPI_STATE_TYPE) :: mpi
+        COMPLEX(DP), INTENT(OUT):: J(:,:,:,:)
     ENDSUBROUTINE
 #else
     SUBROUTINE CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
@@ -158,6 +171,10 @@ MODULE HDF5_IO
                 nm=names_cart
             ENDIF
             IF (A_or_N .EQV. STORE_ANOMALOUS_FIELD) THEN
+                IF (.NOT. ALLOCATED(fields(I)%E_a)) THEN
+                    CALL LOGGER_ERROR("Something strange. Why do you want to save anomalous field if it hasn't been computed?")
+                    RETURN
+                ENDIF
                 S=SHAPE(fields(I)%E_a)
                 ALLOCATE(EH_cmp(S(3), S(2), S(4)))
                 Ik=1
@@ -177,6 +194,10 @@ MODULE HDF5_IO
                     Ik=Ik+1
                 ENDDO
             ELSE
+                IF (.NOT. ALLOCATED(fields(I)%E_n)) THEN
+                    CALL LOGGER_ERROR("Something strange. Why do you want to save normal field if it hasn't been computed?")
+                    RETURN
+                ENDIF
                 S=SHAPE(fields(I)%E_n)
                 ALLOCATE(EH_cmp(S(3), S(2), S(4)))
                 Ik=1
@@ -272,7 +293,7 @@ MODULE HDF5_IO
                     CALL ADD_ATTRIBUTE(file_id, "Depth", "direction", "down")
                 ENDIF
             ELSE
-                ! get_coords
+                CALL GET_OBS_COORDS_CART(run_data, I, x_theta, y_phi, z_r)
                 CALL WRITE_ARRAY_AS_1D(file_id, "X", x_theta, mpi)
                 CALL WRITE_ARRAY_AS_1D(file_id, "Y", y_phi, mpi)
                 CALL WRITE_ARRAY_AS_1D(file_id, "Z", z_r, mpi)
@@ -286,6 +307,36 @@ MODULE HDF5_IO
             
             CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        REAL(DP), INTENT(OUT):: sig(:,:,:)
+        TYPE(MPI_STATE_TYPE) :: mpi
+        INTEGER(HID_T) :: file_id
+        CHARACTER(len=*), PARAMETER :: COND_NAME="Conductivity"
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        CALL READ_ARRAY(file_id, COND_NAME, mpi, sig)
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_CURRENTS_SPH(fname, mpi, J_ext)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MPI_STATE_TYPE) :: mpi
+        COMPLEX(DP), INTENT(OUT):: J_ext(:,:,:,:)
+        INTEGER(HID_T) :: file_id
+        COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:)
+        INTEGER :: S(4)
+        S=SHAPE(J_ext)
+        ALLOCATE(TMP(S(1), S(2), S(4)))
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        CALL READ_ARRAY(file_id, "J_theta", mpi, TMP)
+        J_ext(:, :, E_THETA, :)=TMP
+        CALL READ_ARRAY(file_id, "J_phi", mpi, TMP)
+        J_ext(:, :, E_PHI, :)=TMP
+        CALL READ_ARRAY(file_id, "J_r", mpi, TMP)
+        J_ext(:, :, E_R, :)=TMP
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
 #endif
 

@@ -34,11 +34,14 @@ MODULE INFORMATION_MODULE
                 CALL LOGGER("Output directory: "//".")
             ENDIF
 
-            IF (solver%binary_output) THEN
-                CALL LOGGER("Output format: GEMMIE binary format")
-            ELSE
-                CALL LOGGER("Output format: GEMMIE ASCII format")
-            ENDIF
+
+            SELECTCASE (solver%IO_format)
+                CASE (GEMMIE_BIN_FORMAT)
+                    CALL LOGGER("Output format: GEMMIE binary format")
+                CASE (HDF5_FORMAT)
+                    CALL LOGGER("Output format: HDF5 based binary format")
+                CASE DEFAULT
+            ENDSELECT
 
             IF (solver%ALLOW_REUSE_TENSORS) THEN
                 CALL LOGGER("To speedup solving different problems at the same frequency")

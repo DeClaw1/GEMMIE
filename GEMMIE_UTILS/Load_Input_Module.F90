@@ -31,11 +31,8 @@ MODULE LOAD_INPUT_MODULE
 
     USE IO_UTILITIES
     USE Distributed_IO_Module
-#ifdef USE_HDF5_IO
-    USE HDF5_IO_UTILITIES_MODULE
-#endif
+    USE HDF5_IO
 
-    USE ARRAYS_UTILITIES
     USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
     USE ARRAYS_UTILITIES
     USE NIE_UTILITIES
@@ -158,54 +155,19 @@ CONTAINS
                         mpi%me, mpi%comm_size)
                 ENDIF
             ELSE
+                ALLOCATE(run_data%Cart_recvs)
                 run_data%Cart_recvs=LOAD_RECIEVERS_CART(run_data%input_data)
             ENDIF
         ENDIF
 
+        CALL LOAD_ANOMALY(run_data, mpi, IERROR)
+        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
 
-        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
-
-            IF (run_data%solver%SPHERICAL) THEN
-                ALLOCATE(run_data%SPH_Anomaly)
-                run_data%SPH_Anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(run_data%input_data, "Anomaly",&
-                    run_data%bkg%MainSphereRadius, mpi)
-
-                CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
-                CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
-                IF (.NOT. run_data%cpt%only_scalars .OR. run_data%cpt%use_opt_cond) THEN
-                    CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN_SPH(run_data%input_data, run_data%SPH_Anomaly, &
-                        mpi, run_data%siga, IERROR, ERR_MSG)
-                    IF (IERROR/=0) THEN
-                        CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
-                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                        CALL FINALIZE_GEMMIE()
-                        STOP 2
-                    ENDIF
-                    IF (run_data%cpt%use_opt_cond) THEN
-                        CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
-                    ENDIF
-                ENDIF
-                CALL GET_NESTED_DATA(run_data, mpi)
-            ELSE
-                ALLOCATE(run_data%CART_Anomaly)
-                run_data%CART_Anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(run_data%input_data, "Anomaly", mpi)
-                CALL LOAD_ANOMALOUS_CONDUCTIVITY_BIN_CART(run_data%input_data, run_data%CART_Anomaly, &
-                    mpi, run_data%siga, IERROR, ERR_MSG)
-                IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 2
-                ENDIF
-            ENDIF
-        ELSE
-            run_data%solver%SOLVE_EQUATION=.FALSE.
-        ENDIF
+        CALL GET_NESTED_DATA(run_data, mpi)
 
         CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
             run_data%solver%INPUT_DIR, run_data%Sources, ierror)
         IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
-
 
         CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
             run_data%bkg%MainSphereRadius, run_data%Sources,&
@@ -216,6 +178,7 @@ CONTAINS
         IF (.NOT. success)  RETURN
 
         CALL  SET_OP_BY_FREQS(run_data)       
+
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
 
@@ -227,7 +190,7 @@ CONTAINS
         TYPE (SOLVER_CTL_TYPE)::solver_ctl
         LOGICAL,INTENT(OUT),OPTIONAL::implemented
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: main_dir
-        
+        CHARACTER(len=:), ALLOCATABLE :: IO_FMT 
         solver_ctl%SOLVE_EQUATION=.TRUE.
         solver_ctl%SAVE_SOLUTION=.TRUE.
 
@@ -303,6 +266,29 @@ CONTAINS
                 solver_ctl%SPHERICAL=.FALSE.
         ENDSELECT
 
+        CALL SET_IF_DEFINED(input_data, "IO FORMAT", &
+            IO_FMT, "GEMMIE BIN")
+
+        SELECTCASE (IO_FMT)
+            CASE ("GEMMIE BIN")
+                solver_ctl%IO_format=GEMMIE_BIN_FORMAT
+            CASE ("HDF5")
+#ifdef USE_HDF5_IO
+            solver_ctl%IO_format=HDF5_FORMAT
+#else
+            CALL LOGGER_ERROR("HDF5 FORMAT IS UNSUPPORTED IN THE CURRENT BUILD")   
+            CALL LOGGER_ERROR("GEMMIE HAVE TO HALT")
+            CALL FINALIZE_LOGGER()
+            CALL FINALIZE_GEMMIE()
+            STOP 5
+#endif
+
+         CASE DEFAULT
+             CALL LOGGER_ERROR("USUPPORTED INPUT-OUTPUT FORMAT: "//IO_FMT)   
+             CALL LOGGER_ERROR("GEMMIE HAVE TO HALT")
+             CALL FINALIZE_LOGGER()
+             CALL FINALIZE_GEMMIE()
+        ENDSELECT
 
     ENDFUNCTION
     
@@ -378,6 +364,11 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: BB(:)
         REAL(DP) :: RR(2), dR
 
+        IF ( .NOT. run_data%solver%SPHERICAL) THEN
+            CALL LOGGER("Nested approach is unsupported for the Cartesian case in GEMMIE")
+            CALL LOGGER("Stay tuned")
+            RETURN
+        ENDIF
         ASSOCIATE(Anomaly=>run_data%SPH_Anomaly)
 
             CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
@@ -872,6 +863,37 @@ CONTAINS
         
     ENDSUBROUTINE
 
+    SUBROUTINE LOAD_ANOMALY(run_data, mpi, IERROR)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER (len=2048) :: ERR_MSG
+        IERROR=0
+        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
+
+            IF (run_data%solver%SPHERICAL) THEN
+                ALLOCATE(run_data%SPH_Anomaly)
+                run_data%SPH_Anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(run_data%input_data, "Anomaly",&
+                    run_data%bkg%MainSphereRadius, mpi)
+                CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
+                CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
+                CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+                IF (run_data%cpt%use_opt_cond .AND. IERROR/=0) THEN
+                    CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
+                ENDIF
+            ELSE
+                ALLOCATE(run_data%CART_Anomaly)
+                run_data%CART_Anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(run_data%input_data, "Anomaly", mpi)
+                CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+            ENDIF
+
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("Error during loading anomalous conductivity:")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+
     SUBROUTINE SET_IF_DEFINED_STR(input_data, key, res, def_value)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         CHARACTER(len=*), INTENT(IN) :: key
@@ -1157,60 +1179,55 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
    
-    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY_BIN_SPH(input_data, anomaly, mpi, siga, IERROR, ERR_MSG)
-        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
-        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
-        INTEGER, INTENT(OUT) :: IERROR
-        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
-
-        CHARACTER(len=:), ALLOCATABLE::anomaly_sig
-        REAL(DP), ALLOCATABLE :: tmp_sig(:,:,:)
-        REAL(DP) :: uniform_sig
-
-        IF (ALLOCATED(siga)) DEALLOCATE(siga)
-        ALLOCATE(siga(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
-        IERROR=0
-        IF (IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
-            CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
-            CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
-            ALLOCATE(tmp_sig(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
-            CALL LOAD_ARRAY(trim(anomaly_sig), mpi, tmp_sig, IERROR, ERR_MSG)
-            siga=tmp_sig(anomaly%Nr:1:-1,:,:)
-        ELSE
-            CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
-            CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
-            siga=uniform_sig
-        ENDIF
-
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_ANOMALOUS_CONDUCTIVITY_BIN_CART(input_data, anomaly, mpi, siga, IERROR, ERR_MSG)
-        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
-        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
-        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
         INTEGER, INTENT(OUT) :: IERROR
         CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
 
         CHARACTER(len=:), ALLOCATABLE::anomaly_sig
         REAL(DP) :: uniform_sig
 
-        IF (ALLOCATED(siga)) DEALLOCATE(siga)
-        ALLOCATE(siga(anomaly%Nz, anomaly%Nx, anomaly%Ny_loc(1):anomaly%Ny_loc(2)))
         IERROR=0
-        IF (IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
-            CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
-            CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
-            CALL LOAD_ARRAY(trim(anomaly_sig), mpi, siga, IERROR, ERR_MSG)
+        IF (ALLOCATED(run_data%siga)) DEALLOCATE(run_data%siga)
+
+        IF (run_data%solver%SPHERICAL) THEN
+            ASSOCIATE(anomaly=>run_data%SPH_Anomaly)
+                ALLOCATE(run_data%siga(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
+            ENDASSOCIATE
         ELSE
-            CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
-            CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
-            siga=uniform_sig
+            ASSOCIATE(anomaly=>run_data%CART_Anomaly)
+                ALLOCATE(run_data%siga(anomaly%Nz,anomaly%Nx, anomaly%Ny_loc(1):anomaly%Ny_loc(2)))
+            ENDASSOCIATE
         ENDIF
 
+
+        ASSOCIATE(siga=>run_data%siga, input_data=>run_data%input_data)
+            IF ( .NOT. IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
+                CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
+                CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
+                run_data%siga=uniform_sig
+                RETURN
+            ENDIF
+            CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
+            CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
+            IF (run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
+                CALL LOAD_ARRAY(trim(anomaly_sig), mpi, siga, IERROR, ERR_MSG)
+            ELSEIF (run_data%solver%IO_format==HDF5_FORMAT) THEN
+                CALL LOAD_CONDUCTIVITY(trim(anomaly_sig), siga, mpi)
+            ELSE
+                CALL LOGGER_ERROR("NOT IMPLEMENTED")
+                CALL FINALIZE_LOGGER()
+                CALL FINALIZE_GEMMIE()
+                STOP 3
+            ENDIF
+            IF (run_data%solver%SPHERICAL) THEN
+                CALL REVERSE_FIRST_DIM_INPLACE(siga)
+            ENDIF
+        ENDASSOCIATE
+
     ENDSUBROUTINE
+
 
 
     SUBROUTINE LOAD_SOURCES_DATA_VALUES(SPH, RE, Sources, mpi,  ierror)
@@ -1579,8 +1596,8 @@ CONTAINS
 
         success=.TRUE.
 
-        DO I=1, SIZE(run_data%Sources)
-            IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_1D)  THEN
+        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_1D)  THEN
+            DO I=1, SIZE(run_data%Sources)
                 IF (run_data%Sources(I)%src_type==RHS_SOURCE) THEN
                     CALL LOGGER_ERROR("Source of type "//RHS_SOURCE_NAME//" can be used only for 3D problem")
                     success=.FALSE.
@@ -1610,9 +1627,10 @@ CONTAINS
                         CALL LOGGER_WRN("Phi coordinates of recievers are set to the source cells centres")
                     ENDIF
                 ENDIF
+            ENDDO
+        ELSE
 
-            ELSE
-
+            DO I=1, SIZE(run_data%Sources)
                 IF (run_data%Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
                     IF (run_data%solver%SPHERICAL) THEN
                         dphi1=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%dphi
@@ -1636,8 +1654,8 @@ CONTAINS
                         ENDIF
                     ENDIF
                 ENDIF
-            ENDIF
-        ENDDO
+            ENDDO
+        ENDIF
 
     ENDSUBROUTINE
 

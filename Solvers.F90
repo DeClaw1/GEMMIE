@@ -27,6 +27,7 @@ MODULE SOLVERS
     USE INFORMATION_MODULE
     USE Distributed_IO_Module
     USE HDF5_IO
+    USE RECIEVES_UTILS_MODULE
     USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD, RAD2DEG
     USE CONTAINERS_MODULE
     USE TABLE_FUNCTIONS
@@ -161,6 +162,7 @@ CONTAINS
         DO I_n=1, SIZE(run_data_prev%NIE_DATA)
             IF (ALLOCATED(NIE_Currents)) DEALLOCATE(NIE_Currents)
 
+            CALL CLEAN_RUN_DATA(run_data)
             run_data%bkg=run_data_prev%bkg    
             run_data%work_bkg=run_data_prev%work_bkg    
 
@@ -1981,12 +1983,21 @@ CONTAINS
             E_R, run_data%SPH_Anomaly%Nphi_loc(2)]
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_ext, J_BNDS)
 
-        CALL LOAD_SRC_INSIDE_ANOMALY(run_data%Sources(I), mpi, J_ext, IERROR, ERR_MSG)
-        IF (IERROR/=0) THEN
-            CALL LOGGER_ERROR("During loading currents inside anomaly")
-            CALL LOGGER_ERROR(TRIM(ERR_MSG))
-            CALL FINALIZE_GEMMIE()
-            STOP 1
+        IF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
+            J_ext=run_data%Sources(I)%Currents_Data%J_ext
+            RETURN
+        ENDIF
+
+        IF (run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
+            CALL LOAD_SRC_INSIDE_ANOMALY(run_data%Sources(I), mpi, J_ext, IERROR, ERR_MSG)
+            IF (IERROR/=0) THEN
+                CALL LOGGER_ERROR("During loading currents inside anomaly")
+                CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                CALL FINALIZE_GEMMIE()
+                STOP 1
+            ENDIF
+        ELSEIF (run_data%solver%IO_format==HDF5_FORMAT) THEN
+            CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data, mpi, J_ext)
         ENDIF
 
     ENDSUBROUTINE

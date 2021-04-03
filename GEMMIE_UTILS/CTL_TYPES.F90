@@ -43,7 +43,11 @@ MODULE  CTL_TYPES_MODULE
 
     INTEGER, PUBLIC,  PARAMETER :: MT_PX_SOURCE=-9
     INTEGER, PUBLIC,  PARAMETER :: MT_PY_SOURCE=-10
-
+!-----------------------------------------------------------------------------------------------------!
+    INTEGER, PUBLIC, PARAMETER :: TXT_FORMAT=0
+    INTEGER, PUBLIC, PARAMETER :: GEMMIE_BIN_FORMAT=1
+    INTEGER, PUBLIC, PARAMETER :: HDF5_FORMAT=2
+    INTEGER, PUBLIC, PARAMETER :: NETCDF_FORMAT=3
     TYPE FGMRES_CTL_TYPE
         REAL(DP)::misfit
         INTEGER::fgmres_maxit
@@ -80,7 +84,7 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: INPUT_DIR
 
         LOGICAL :: SPHERICAL=.TRUE.
-        LOGICAL :: binary_output=.TRUE.
+        INTEGER :: IO_format=GEMMIE_BIN_FORMAT
 
         LOGICAL :: ONLY_CALC_TENSORS=.FALSE.
     ENDTYPE
@@ -158,8 +162,7 @@ MODULE  CTL_TYPES_MODULE
     PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_RECIEVERS_TYPE
     PUBLIC :: S2S_NIE_DATA_TYPE
     PUBLIC :: GET_OP_HASH
-
-    PUBLIC :: OBTAIN_PHI_RECV, GET_OBS_COORDS_SPH
+    PUBLIC :: CLEAN_RUN_DATA
     CONTAINS
 
     FUNCTION GET_OP_HASH(run_data, I_src, A_or_S) RESULT(OP_HASH)
@@ -175,82 +178,22 @@ MODULE  CTL_TYPES_MODULE
         ENDIF
     ENDFUNCTION
 
-    SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        REAL(DP), INTENT(INOUT) , ALLOCATABLE :: phi_recv(:)
-
-        INTEGER:: I_phi,  Nphi_loc(2)
-        IF (ALLOCATED(phi_recv)) DEALLOCATE(phi_recv)
-
-        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
-            ALLOCATE(phi_recv(run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-            DO I_phi=run_data%SPH_Anomaly%Nphi_loc(1), run_data%SPH_Anomaly%Nphi_loc(2)
-                phi_recv(I_phi)=(I_phi-0.5_DP)*run_data%SPH_Anomaly%dphi+&
-                    run_data%SPH_Anomaly%phi0
-            ENDDO
-        ELSEIF (ALLOCATED(run_data%sph_recvs%phis)) THEN
-            Nphi_loc=run_data%sph_recvs%Nphi_loc
-            ALLOCATE(phi_recv(Nphi_loc(1):Nphi_loc(2)))
-            phi_recv=run_data%sph_recvs%phis(Nphi_loc(1):Nphi_loc(2))
+    SUBROUTINE CLEAN_RUN_DATA(run_data)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        IF (ALLOCATED(run_data%input_file)) DEALLOCATE(run_data%input_file)
+        IF (ASSOCIATED(run_data%input_data)) THEN
+            CALL FSON_DESTROY(run_data%input_data)
+            run_data%input_data=>NULL()
         ENDIF
-
+        IF (ALLOCATED(run_data%Sources)) DEALLOCATE(run_data%Sources)
+        IF (ALLOCATED(run_data%SRC_OP_HASH)) DEALLOCATE(run_data%SRC_OP_HASH)
+        IF (ALLOCATED(run_data%ANOMALY_OP_HASH)) DEALLOCATE(run_data%ANOMALY_OP_HASH)
+        IF (ALLOCATED(run_data%NIE_DATA)) DEALLOCATE(run_data%NIE_DATA)
+        IF (ALLOCATED(run_data%siga)) DEALLOCATE(run_data%siga)
+        IF (ALLOCATED(run_data%SPH_Anomaly)) DEALLOCATE(run_data%SPH_Anomaly)
+        IF (ALLOCATED(run_data%SPH_recvs)) DEALLOCATE(run_data%SPH_recvs)
+        CALL CLEAN_BACKGROUND(run_data%bkg)
+        IF (ALLOCATED(run_data%CART_Anomaly)) DEALLOCATE(run_data%CART_Anomaly)
+        IF (ALLOCATED(run_data%Cart_recvs)) DEALLOCATE(run_data%Cart_recvs)
     ENDSUBROUTINE
-
-    SUBROUTINE GET_OBS_COORDS_SPH(run_data,I, thetas, phis, depths)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
-        REAL(DP), INTENT(INOUT) , ALLOCATABLE :: thetas(:), phis(:), depths(:)
-        REAL(DP),  ALLOCATABLE :: phi_recv(:), thetas_recv(:)
-        INTEGER :: Nt, Nr, Np_loc, It, Ip, Ir, N, J
-        IF (ALLOCATED(thetas)) DEALLOCATE(thetas)
-        IF (ALLOCATED(phis)) DEALLOCATE(phis)
-        IF (ALLOCATED(depths)) DEALLOCATE(depths)
-
-        IF (ALLOCATED(run_data%sph_recvs%phis)) THEN
-            Np_loc=run_data%sph_recvs%Nphi_loc(2)-run_data%sph_recvs%Nphi_loc(1)+1
-            ALLOCATE(phi_recv(Np_loc))
-            phi_recv=run_data%sph_recvs%phis
-        ELSE
-            CALL OBTAIN_PHI_RECV(run_data, phi_recv)
-            Np_loc=SIZE(phi_recv)
-        ENDIF
-
-        IF (ALLOCATED(run_data%sph_recvs%thetas)) THEN
-            Nt=SIZE(run_data%sph_recvs%thetas)
-            ALLOCATE(thetas_recv(Nt))
-            thetas_recv=run_data%sph_recvs%thetas
-        ELSEIF (run_data%sph_recvs%thetas_by_source) THEN
-            Nt=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Ntheta
-            ALLOCATE(thetas_recv(Nt))
-            thetas_recv=GET_INTERVALS_CENTRES(run_data%Sources(I)%Currents_Data%SPH_Source_Domain%thetas)
-        ELSE
-            Nt=run_data%SPH_Anomaly%Ntheta
-            ALLOCATE(thetas_recv(Nt))
-            thetas_recv=GET_INTERVALS_CENTRES(run_data%SPH_Anomaly%thetas)
-        ENDIF
-
-        phi_recv=RAD2DEG(phi_recv)
-        thetas_recv=RAD2DEG(thetas_recv)
-
-        Nr=SIZE(run_data%sph_recvs%depths)
-        N=Nt*Np_loc*Nr
-        ALLOCATE(thetas(N), phis(N), depths(N))
-        J=1
-        DO Ip=LBOUND(phi_recv,1), UBOUND(phi_recv,1)
-            DO It=1, Nt
-                DO Ir=1, Nr
-                    thetas(J)=thetas_recv(It)
-                    phis(J)=phi_recv(Ip)
-                    depths(J)=run_data%sph_recvs%depths(Ir)
-                    J=J+1
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-    FUNCTION GET_INTERVALS_CENTRES(A) RESULT(RES)
-        REAL(DP), INTENT(IN) :: A(0:)
-        REAL(DP)             :: RES(1:SIZE(A)-1)
-        RES=(A(0:SIZE(A)-2)+A(1:SIZE(A)-1))/R_TWO
-    ENDFUNCTION
 END MODULE  
