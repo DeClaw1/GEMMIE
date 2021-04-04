@@ -284,9 +284,6 @@ CONTAINS
                         J_obs=J_obs+1
                     ENDIF
 
-                    CALL PRINTF_LOG("TEST: ",&
-                        [J_bkg, Ir_s, S2O_OP%L_obs_r_op,  S2O_OP%L_obs, J_obs,  TOUCH_DIR])
-
                     CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
                         J_obs, mpi, TOUCH_DIR, S2O_OP%IE_OP%SERIES)
 

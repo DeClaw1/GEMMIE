@@ -878,7 +878,7 @@ CONTAINS
                 CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
                 CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
                 CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
-                IF (run_data%cpt%use_opt_cond .AND. IERROR/=0) THEN
+                IF (run_data%cpt%use_opt_cond .AND. IERROR==0) THEN
                     CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
                 ENDIF
             ELSE
@@ -1221,7 +1221,7 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 3
             ENDIF
-            IF (run_data%solver%SPHERICAL) THEN
+            IF (run_data%solver%SPHERICAL .AND. IERROR==0) THEN
                 CALL REVERSE_FIRST_DIM_INPLACE(siga)
             ENDIF
         ENDASSOCIATE
