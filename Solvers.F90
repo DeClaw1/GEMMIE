@@ -971,9 +971,9 @@ CONTAINS
 
         IF (.NOT. USE_CACHED_OP) THEN
             IF (SPH) THEN
-                ALLOCATE( D2O_OP_SPH)
+                IF (.NOT. ASSOCIATED(D2O_OP_SPH))  ALLOCATE( D2O_OP_SPH)
             ELSE
-                ALLOCATE( D2O_OP_CART)
+                IF (.NOT. ASSOCIATED(D2O_OP_CART))  ALLOCATE( D2O_OP_CART)
             ENDIF
         ENDIF
 
