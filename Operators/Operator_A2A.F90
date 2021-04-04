@@ -91,6 +91,12 @@ CONTAINS
         A2A_OP%IE_OP%TENSOR_TYPE=IE_KERNEL
         A2A_OP%IE_OP%TN_rr=5*((Nr*(Nr+1))/2)+4*Nr**2
 
+        A2A_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
+        A2A_OP%Ns=Nr*Nt
+        A2A_OP%Ns2=A2A_OP%Ns**2
+        
+        CALL ALLOCATE_A2A_COMPONENTS(A2A_OP, .TRUE.)
+
         CALL PREPARE_TABLES_FOR_GREENS_SCALARS(run_data%cpt%STEP_POW, A2A_OP%IE_OP)
 
         IF (ALLOCATED(A2A_OP%sq_sigb)) DEALLOCATE(A2A_OP%sq_sigb)
@@ -103,11 +109,6 @@ CONTAINS
         ALLOCATE(A2A_OP%sq_v_lat(Nt))
 
 
-        A2A_OP%L=((Nr*Nt+1)*(Nr*Nt))/2
-        A2A_OP%Ns=Nr*Nt
-        A2A_OP%Ns2=A2A_OP%Ns**2
-        IF (ALLOCATED(A2A_OP%G_lin)) DEALLOCATE(A2A_OP%G_lin)
-        IF (ALLOCATED(A2A_OP%G_sq))  DEALLOCATE(A2A_OP%G_sq)
 
         A2A_OP%sq_v_lat=SQRT(A2A_OP%IE_OP%GRID_LAT%elem_sq)
         
@@ -155,11 +156,11 @@ CONTAINS
 
             CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, IE_OP%Nterms, mpi, A2A_OP%IE_OP%SERIES) 
 
-            CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
-
             Nr_chunk_size=GET_NRR_MAX_CHUNK(A2A_OP)
 
             CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
+            CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
+
             
             IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A_BIN(A2A_OP)
 
@@ -173,7 +174,7 @@ CONTAINS
             CALL DEALLOCATE_SERIES(A2A_OP)
 
             CALL CALC_MEM_FOR_SCALARS(IE_OP)
-
+            CALL PRINTF_LOG("MEMORY FOR SCALARS: ", IE_OP%MEM_COUNTER(MEM_SCALARS))
             IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
 
             CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
@@ -401,19 +402,7 @@ CONTAINS
             INT_UTILS%INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
                 GRID%Nphi, GRID%thetas,&
                 GR_TABLE%Q_NNodes(1), GR_TABLE%Q_NNodes(1), .TRUE.)
-
-            G_LIN_BNDS(:,1)=[1, Nphi_op(1), P_A2A_TT]
-            G_LIN_BNDS(:,2)=[A2A_OP%L, Nphi_op(2), P_A2A_RR]
-
-            G_SQ_BNDS(:,1)=[1, 1, Nphi_op(1), P_A2A_TT]
-            G_SQ_BNDS(:,2)=[A2A_OP%Ns, A2A_OP%Ns, Nphi_op(2), P_A2A_RR]
-
-            CALL REALLOCATE_IF_SHAPE_DIFFERENT(A2A_OP%G_lin, G_LIN_BNDS)
-            CALL REALLOCATE_IF_SHAPE_DIFFERENT(A2A_OP%G_sq, G_SQ_BNDS)
-            IF (Nphi_op(1) <= Nphi_op(2)) THEN
-                A2A_OP%G_lin=C_ZERO
-                A2A_OP%G_sq=C_ZERO
-            ENDIF
+            CALL ALLOCATE_A2A_COMPONENTS(A2A_OP, .FALSE.)
 
 
             INT_UTILS%H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MIN(GRID%Ntheta2, &
@@ -458,6 +447,45 @@ CONTAINS
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
         ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_A2A_COMPONENTS(A2A_OP, TEST)
+        TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        LOGICAL, INTENT(IN) :: TEST
+
+        INTEGER :: G_LIN_BNDS(3,2), G_SQ_BNDS(4,2)
+
+        ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,  &
+                Nphi_op=>A2A_OP%IE_OP%GRID_LAT%Nphi_loc, &
+                Ntheta=>A2A_OP%IE_OP%GRID_LAT%Ntheta,&
+                GRID=>A2A_OP%IE_OP%GRID_LAT,&
+                GR_TABLE=>A2A_OP%IE_OP%GR_TABLE,&
+                TABLE=>A2A_OP%IE_OP%GR_TABLE%TABLE,&
+                mpi=>A2A_OP%IE_OP%mpi,&
+                min_chunk=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%min_chunk,&
+                coords=>A2A_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
+
+            CALL BARRIER(A2A_OP)
+
+            CALL  CHECK_MEM("BEFORE TENSORS ALLOCATION", A2A_OP%IE_OP%MPI)
+
+            G_LIN_BNDS(:,1)=[1, Nphi_op(1), P_A2A_TT]
+            G_LIN_BNDS(:,2)=[A2A_OP%L, Nphi_op(2), P_A2A_RR]
+
+            G_SQ_BNDS(:,1)=[1, 1, Nphi_op(1), P_A2A_TT]
+            G_SQ_BNDS(:,2)=[A2A_OP%Ns, A2A_OP%Ns, Nphi_op(2), P_A2A_RR]
+
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(A2A_OP%G_lin, G_LIN_BNDS)
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(A2A_OP%G_sq, G_SQ_BNDS)
+            IF (Nphi_op(1) <= Nphi_op(2)) THEN
+                A2A_OP%G_lin=C_ZERO
+                A2A_OP%G_sq=C_ZERO
+            ENDIF
+        ENDASSOCIATE
+        IF (TEST) THEN
+            IF (ALLOCATED(A2A_OP%G_lin)) DEALLOCATE(A2A_OP%G_lin)
+            IF (ALLOCATED(A2A_OP%G_sq)) DEALLOCATE(A2A_OP%G_sq)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY_SINGLE_KIND_SERIAL(A2A_OP,&
