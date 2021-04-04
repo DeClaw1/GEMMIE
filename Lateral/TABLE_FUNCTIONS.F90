@@ -272,7 +272,8 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, OPTIONAL, INTENT(IN) ::Nr_chunk_max2
        
-        TYPE(TENSOR_COMPONENT_SERIES) :: SERIES_FULL(SIZE(SERIES))
+        !TYPE(TENSOR_COMPONENT_SERIES) :: SERIES_FULL(SIZE(SERIES))
+        TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES_FULL(:)
         INTEGER:: shift_Ir(SIZE(SERIES))
         INTEGER :: I, Nr_chunk_max, N_loc(2), Ns, Nr_max, Nrr
         INTEGER :: chunk_dim(2,SIZE(SERIES)), Ir, Jr
@@ -292,12 +293,14 @@ CONTAINS
         IF (PRESENT(Nr_chunk_max2)) Nr_chunk_max=Nr_chunk_max2
         N_loc=SERIES(1)%N_loc
         Ns=SIZE(SERIES)
+        ALLOCATE(SERIES_FULL(Ns))
         DO I=1, Ns
             CALL ALLOCATE_SERIES(SERIES(1)%Nterms, Nr_chunk_max, SERIES_FULL(I))
             chunk_dim(1,I)=1
             chunk_dim(2,I)=MIN(Nr_chunk_max, SERIES(I)%Nrr)
         ENDDO
 
+        CALL CHECK_MEM("ALLOCATE SERIES FULL", mpi)
         DO WHILE(ANY (chunk_dim(1,:)<=SERIES(:)%Nrr))  
             Nrr=0
             DO I=1, Ns
@@ -319,16 +322,19 @@ CONTAINS
         ENDDO  
 
         CALL CHECK_MEM("NON CONTINIOUS SCALARS WERE COMPUTED", mpi)
-
+        DEALLOCATE(SERIES_FULL)
         DO I=1, Ns
-            DEALLOCATE(SERIES_FULL(I)%S, SERIES_FULL(I)%A_CORR)
+!            DEALLOCATE(SERIES_FULL(I)%S, SERIES_FULL(I)%A_CORR)
         ENDDO
-
+        CALL CHECK_MEM(" 1 ", mpi)
         CALL GATHER_TABLE_FUNCS(GR_TABLE, mpi)
 
+        CALL CHECK_MEM(" 2 ", mpi)
         CALL SMOOTH_SCALARS(GR_TABLE)
 
+        CALL CHECK_MEM(" 3 ", mpi)
         CALL FINALIZE_TABLE_FUNCS(GR_TABLE)
+        CALL CHECK_MEM(" 4 ", mpi)
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_TABLE_FUNCS( SERIES,  GR_TABLE)

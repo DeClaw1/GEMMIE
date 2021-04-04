@@ -526,11 +526,16 @@ CONTAINS
         REAL(DP), INTENT(IN) :: Y(0:)
         COMPLEX(DP), INTENT(INOUT) :: C(0:,1:)
         INTEGER, INTENT(OUT), OPTIONAL :: IERROR
-        COMPLEX(DP) :: B((SIZE(Y)-1)*(P_out+S_max+2)-S_max-1)
-        COMPLEX(DP) :: AB(3*(P_out+S_max+1)+1,SIZE(B))
-        INTEGER::I,  N2,  M, J, II, N 
-        INTEGER::IPIV( SIZE(B) ), INFO
-
+        !COMPLEX(DP) :: B((SIZE(Y)-1)*(P_out+S_max+2)-S_max-1)
+        !COMPLEX(DP) :: AB(3*(P_out+S_max+1)+1,SIZE(B))
+        COMPLEX(DP), ALLOCATABLE :: B(:)
+        COMPLEX(DP), ALLOCATABLE :: AB(:,:)
+        INTEGER::I,  N2,  M, J, II, N, INFO 
+        !INTEGER::IPIV( SIZE(B) )
+        INTEGER, ALLOCATABLE ::IPIV(: )
+        ALLOCATE(B((SIZE(Y)-1)*(P_out+S_max+2)-S_max-1))
+        ALLOCATE(AB(3*(P_out+S_max+1)+1,SIZE(B)))
+        ALLOCATE(IPIV(SIZE(B)))
         AB=C_ZERO
         B= C_ZERO
         M=P_out+S_max+1
@@ -779,7 +784,7 @@ CONTAINS
             C(P_out+1:,I)=C_ZERO
             J=J+P_out+S_max+2
         ENDDO
-
+        DEALLOCATE(AB, B, IPIV)
     ENDSUBROUTINE
 
 
