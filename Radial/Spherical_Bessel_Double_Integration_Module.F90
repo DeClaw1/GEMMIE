@@ -26,14 +26,35 @@ MODULE  SPHERICAL_BESSEL_DOUBLE_INTEGRATION_MODULE
 
 
     PUBLIC :: DOUBLE_INTEGRATE_RADIAL
+    PUBLIC :: PREALLOCATE_DOUBLE_SERIES
 CONTAINS
 
-!#define no_asymp
+    !#define no_asymp
 
 #ifdef USE_OPEN_ACC
 #undef USE_OPEN_ACC
 #endif
-   SUBROUTINE DOUBLE_INTEGRATE_RADIAL(bkg, rad_op,  Nterms, mpi, SERIES) 
+
+    SUBROUTINE PREALLOCATE_DOUBLE_SERIES( domain,  Nterms, mpi, SERIES) 
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
+        INTEGER, INTENT(IN) :: Nterms
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(TENSOR_COMPONENT_SERIES), INTENT(INOUT) :: SERIES(IE_LP:IE_RR2)
+        INTEGER :: N(2), Nr1, Nr2 
+
+        N=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
+
+        Nr1=(domain%Nr*(domain%Nr+1))/2
+        Nr2=(domain%Nr)**2
+
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LP))
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LT))
+        CALL ALLOCATE_SERIES2(Nterms, Nr2, N, SERIES(IE_LR))
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR))
+        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR2))
+    ENDSUBROUTINE
+
+    SUBROUTINE DOUBLE_INTEGRATE_RADIAL(bkg, rad_op,  Nterms, mpi, SERIES) 
         TYPE(BACKGROUND_TYPE), INTENT(IN) :: bkg
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(IN) :: rad_op
         INTEGER, INTENT(IN) :: Nterms
@@ -61,11 +82,11 @@ CONTAINS
         Nr1=(rad_op%Nr*(rad_op%Nr+1))/2
         Nr2=(rad_op%Nr)**2
         
-        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LP))
-        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LT))
-        CALL ALLOCATE_SERIES2(Nterms, Nr2, N, SERIES(IE_LR))
-        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR))
-        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR2))
+!        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LP))
+!        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_LT))
+!        CALL ALLOCATE_SERIES2(Nterms, Nr2, N, SERIES(IE_LR))
+!        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR))
+!        CALL ALLOCATE_SERIES2(Nterms, Nr1, N, SERIES(IE_RR2))
 
         CALL DOUBLE_INTEGRATE_MATCH2(bkg, rad_op, N,  C_MAIN, C_RR, mpi, SERIES) 
 

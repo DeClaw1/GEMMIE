@@ -80,7 +80,7 @@ CONTAINS
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
         CALL GET_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
-           Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg)
+            Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg)
 
     ENDSUBROUTINE
 
@@ -152,7 +152,7 @@ CONTAINS
 
         RES=C_ZERO
         DO I_n=1, N
-            
+
             DO J=1, Anomaly%Nr
 
                 ASSOCIATE(z=>Domain%Layers(J)%Spherical_Layer%z2,&
@@ -160,7 +160,7 @@ CONTAINS
                         &r=>Domain%Layers(J)%Spherical_Layer%r2)
                     A =  GET_INTEGRATION_COEFFS_MAIN(z, s, [I_n, I_n])
                     TMP= INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
-                       RECIEVER_ABOVE_SOURCE ) !We use reciprocity ))
+                        RECIEVER_ABOVE_SOURCE ) !We use reciprocity ))
                     Et=TMP(RC_E_LT)*I_n*PI4*S_model
                 ENDASSOCIATE
                 RES(J, -I_n:I_n, I_n, 1 )=external_coeffs(-I_n:I_n, I_n)*Et/&
@@ -343,8 +343,8 @@ CONTAINS
         phi_p=DEG2RAD(run_data%Sources(I_src)%Currents_Data%pole_phi)
 
         ASSOCIATE(Nphi_loc=>run_data%SPH_Anomaly%Nphi_loc, Ntheta=>run_data%SPH_Anomaly%Ntheta, &
-            theta_r=>run_data%SPH_Anomaly%thetas, phi_r=>run_data%SPH_Anomaly%phis, &
-            dphi=>run_data%SPH_Anomaly%dphi)
+                theta_r=>run_data%SPH_Anomaly%thetas, phi_r=>run_data%SPH_Anomaly%phis, &
+                dphi=>run_data%SPH_Anomaly%dphi)
             E_bkg=C_ZERO
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_r(Iphi-1),&
@@ -375,7 +375,7 @@ CONTAINS
 
                             E_t=v(1,:)*cos_beta*W1
                             E_p=v(1,:)*sin_beta*W1
-                            
+
                             E_bkg(:, Itheta, E_THETA, Iphi)= &
                                 E_bkg(:, Itheta, E_THETA, Iphi)+E_t
 
@@ -474,11 +474,11 @@ CONTAINS
         REAL(DP) :: s
         INTEGER, PARAMETER :: Ng=8
         !CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
-         !   run_data%SPH_Anomaly, &
-          !  run_data%work_bkg, TMP_domain)
-          CALL MERGE_TWO_DOMAINS(run_data%SPH_Anomaly, &
-              run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
-              run_data%work_bkg, TMP_domain)
+        !   run_data%SPH_Anomaly, &
+        !  run_data%work_bkg, TMP_domain)
+        CALL MERGE_TWO_DOMAINS(run_data%SPH_Anomaly, &
+            run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
+            run_data%work_bkg, TMP_domain)
 
         ASSOCIATE(IE_OP=>S2A_OP%IE_OP)
 
@@ -526,27 +526,32 @@ CONTAINS
 
         ASSOCIATE(IE_OP=>S2A_OP%IE_OP, SERIES=>S2A_OP%IE_OP%SERIES, &
                 mpi=>S2A_OP%IE_OP%mpi, GR_TABLE=>S2A_OP%IE_OP%GR_TABLE)
+
+
+            CALL ALLOCATE_SERIES2(SERIES(1)%Nterms, SERIES(1)%Nrr,&
+                SERIES(1)%N_loc, TIPPERS_SERIES(1))
+
+            CALL ALLOCATE_SERIES2(SERIES(1)%Nterms, SERIES(1)%Nrr,&
+                SERIES(1)%N_loc, TIPPERS_SERIES(2))
+
             ALLOCATE(C_MULTS(0:IE_OP%Nterms))
 
             CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
-
-            CALL ALLOCATE_SERIES2(SERIES(1)%Nterms, SERIES(1)%Nrr,&
-               SERIES(1)%N_loc, TIPPERS_SERIES(1))
-
-            CALL ALLOCATE_SERIES2(SERIES(1)%Nterms, SERIES(1)%Nrr,&
-               SERIES(1)%N_loc, TIPPERS_SERIES(2))
-
             DO I=SERIES(1)%N_loc(1), SERIES(1)%N_loc(2)
                 TIPPERS_SERIES(1)%S(I,:)=SERIES(RC_E_LP)%S(I,:)*C_MULTS(I)
                 TIPPERS_SERIES(2)%S(I,:)=SERIES(RC_E_RL)%S(I,:)*C_MULTS(I)
             ENDDO
-            CALL CHECK_MEM("BEFORE DEALLOC", S2A_OP%IE_OP%MPI)
-            CALL DEALLOCATE_SERIES(S2A_OP)
+
+            DEALLOCATE(C_MULTS)
 
             CALL SERIES_TO_TABLE_FUNC_BY_PARTS(TIPPERS_SERIES, SCALARS, mpi)
 
             CALL CHECK_MEM("SCALARS FOR SOURCE FOR TIPPERS HAS BEEN  OBTAINED", S2A_OP%IE_OP%MPI)
 
+            DEALLOCATE(TIPPERS_SERIES(2)%A_CORR, TIPPERS_SERIES(2)%S)
+            DEALLOCATE(TIPPERS_SERIES(1)%A_CORR, TIPPERS_SERIES(1)%S)
+
+            CALL DEALLOCATE_SERIES(S2A_OP)
             IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_S2A_SCALARS(SCALARS, mpi)
 
 #ifdef dump_scalar
@@ -572,14 +577,15 @@ CONTAINS
 
         ASSOCIATE(IE_OP=>S2O_OP%IE_OP, SERIES=>S2O_OP%IE_OP%SERIES, &
                 mpi=>S2O_OP%IE_OP%mpi, GR_TABLE=>S2O_OP%IE_OP%GR_TABLE)
-            ALLOCATE(C_MULTS(0:IE_OP%Nterms))
 
-            CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
-            
             DO I=1,3
                 CALL ALLOCATE_SERIES2(SERIES(1)%Nterms, SERIES(1)%Nrr,&
                     SERIES(1)%N_loc, TIPPERS_SERIES(I))
             ENDDO
+
+            ALLOCATE(C_MULTS(0:IE_OP%Nterms))
+
+            CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
 
             DO I=SERIES(1)%N_loc(1), SERIES(1)%N_loc(2)
                 TIPPERS_SERIES(1)%S(I,:)=SERIES(RC_E_LP)%S(I,:)*C_MULTS(I)
@@ -588,8 +594,14 @@ CONTAINS
                     *IE_OP%bkg%MainSphereRadius
             ENDDO
 
-            CALL DEALLOCATE_SERIES(S2O_OP)
+            DEALLOCATE(C_MULTS)
             CALL SERIES_TO_TABLE_FUNC_BY_PARTS(TIPPERS_SERIES, SCALARS, mpi)
+
+            DO I=3,1,-1
+                DEALLOCATE(TIPPERS_SERIES(I)%A_CORR, TIPPERS_SERIES(I)%S )
+            ENDDO
+
+            CALL DEALLOCATE_SERIES(S2O_OP)
 
             CALL CHECK_MEM("SCALARS FOR SOURCE FOR TIPPERS HAS BEEN  OBTAINED", S2O_OP%IE_OP%MPI)
 
@@ -615,7 +627,6 @@ CONTAINS
         REAL(DP) :: s
         REAL(DP) :: anom_bnd(2)
         INTEGER :: Mr
-        INTEGER, PARAMETER :: Ng=4
         S2O_OP%r_obs=run_data%sph_recvs%r(I_obs_r)
 
         CALL ADD_LAYER_TO_DOMAIN(S2O_OP%r_obs,&
