@@ -129,6 +129,9 @@ CONTAINS
 
 
             CALL SET_FREQUENCY_AND_NORMALIZE(freq, Anomaly, bkg)
+            
+            ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR2))
+            CALL PREALLOCATE_DOUBLE_SERIES(Anomaly, IE_OP%Nterms, mpi, A2A_OP%IE_OP%SERIES) 
 
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
@@ -145,6 +148,7 @@ CONTAINS
 
             IF ( run_data%Sources(I_source)%load_a2a_tensors) THEN
                 CALL DELETE_RADIAL_OPERATOR(A2A_OP%IE_OP%rad_op)
+                CALL DEALLOCATE_SERIES(A2A_OP)
                 CALL LOAD_WHOLE_A2A_TENSOR(A2A_OP, run_data%Sources(I_source)%tensors_tag,&
                     run_data%Sources(I_source)%tensors_path)
                 RETURN
@@ -152,13 +156,15 @@ CONTAINS
 
             CALL  CHECK_MEM("SERIES CALCULATION  FOR A2A HAS BEEN STARTED", A2A_OP%IE_OP%MPI)
 
-            ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR2))
 
             CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, IE_OP%Nterms, mpi, A2A_OP%IE_OP%SERIES) 
 
             Nr_chunk_size=GET_NRR_MAX_CHUNK(A2A_OP)
 
             CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
+
+            CALL CALC_MEM_FOR_SERIES(IE_OP)
+            CALL PRINTF_LOG("MEMORY FOR SERIES: ", IE_OP%MEM_COUNTER(MEM_SERIES))
             CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
 
             

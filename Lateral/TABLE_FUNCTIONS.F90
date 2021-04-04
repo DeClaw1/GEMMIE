@@ -277,6 +277,7 @@ CONTAINS
         INTEGER:: shift_Ir(SIZE(SERIES))
         INTEGER :: I, Nr_chunk_max, N_loc(2), Ns, Nr_max, Nrr
         INTEGER :: chunk_dim(2,SIZE(SERIES)), Ir, Jr
+        REAL(DP) :: mem
         IF (mpi%comm_size==1 ) THEN
             CALL SERIES_TO_TABLE_FUNC( SERIES,  GR_TABLE, mpi)
             RETURN
@@ -294,12 +295,14 @@ CONTAINS
         N_loc=SERIES(1)%N_loc
         Ns=SIZE(SERIES)
         ALLOCATE(SERIES_FULL(Ns))
+        mem=R_ZERO
         DO I=1, Ns
             CALL ALLOCATE_SERIES(SERIES(1)%Nterms, Nr_chunk_max, SERIES_FULL(I))
             chunk_dim(1,I)=1
             chunk_dim(2,I)=MIN(Nr_chunk_max, SERIES(I)%Nrr)
+            mem=mem+SIZE(SERIES_FULL(I)%S)*R_TWO*R_SIZE_GB
         ENDDO
-
+        CALL PRINTF_LOG("MEMORY FOR FULL SERIES: ", mem)
         CALL CHECK_MEM("ALLOCATE SERIES FULL", mpi)
         DO WHILE(ANY (chunk_dim(1,:)<=SERIES(:)%Nrr))  
             Nrr=0
