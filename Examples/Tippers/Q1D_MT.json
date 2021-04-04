@@ -14,7 +14,7 @@
 	
 	"Computational Parameters":
 	{
-		"N" : 400000,
+		"N"    : 400000,
 		"N_RC" : 400000,
 		"Use optimal conductivity" : true,
 		"Use only lateral components": false,
