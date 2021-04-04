@@ -105,8 +105,8 @@ CONTAINS
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
         cut_part=.FALSE.
-        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
-            IF (tmp_domain%Nphi==run_data%SPH_Anomaly%Nphi) THEN
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D .AND. A_or_S .EQV. SOURCE_IS_NOT_ANOMALY) THEN
+            IF (tmp_domain%Nphi/=run_data%SPH_Anomaly%Nphi) THEN
                 cut_part=.TRUE.
             ENDIF
         ENDIF
@@ -283,9 +283,6 @@ CONTAINS
                     IF (Ir_s >  S2O_OP%L_obs_r_op .AND. r_obs_n >rad_op%Layers(1)%Spherical_Layer%r1) THEN
                         J_obs=J_obs+1
                     ENDIF
-
-                    CALL PRINTF_LOG("TEST: ",&
-                        [J_bkg, Ir_s, S2O_OP%L_obs_r_op,  S2O_OP%L_obs, J_obs,  TOUCH_DIR])
 
                     CALL INTEGRATE_RADIAL_D2O(bkg, rad_op, Ir_s, J_rs,&
                         J_obs, mpi, TOUCH_DIR, S2O_OP%IE_OP%SERIES)

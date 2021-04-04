@@ -1040,7 +1040,6 @@ CONTAINS
 
             CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol, &
                 APPLY_TO_FIELD, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
-
             CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, &
                 EM_TMP)
 
@@ -1078,7 +1077,6 @@ CONTAINS
 
                 CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext, &
                     APPLY_TO_CURRENT, E_a_rim, H_a_rim)
-
                 CALL ADD_TO(EM_TMP%E_a(K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
                     D2O_OP%Ntheta_obs_loc(2),:,:), &
                     E_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
@@ -2087,7 +2085,6 @@ CONTAINS
                 STOP 34
             ENDIF
         ENDIF
-
         CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I, Apply_to_EJ, fields)
 
     ENDSUBROUTINE

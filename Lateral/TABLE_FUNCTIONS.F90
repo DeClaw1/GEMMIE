@@ -169,35 +169,24 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CREATE_SYMM_TABLE_STRUCTURE(GRID, s,  Ng_theta, Ng_phi, g_pow, mpi, TABLE)
-        TYPE(GRID_TRIGONOMETRY), INTENT(IN)::GRID
+    SUBROUTINE CREATE_SYMM_TABLE_STRUCTURE(s,   g_pow, mpi, TABLE)
         REAL(DP), INTENT(IN)::s
-        INTEGER,  INTENT(IN) ::  Ng_phi, Ng_theta, g_pow 
+        INTEGER,  INTENT(IN) ::   g_pow 
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(TABLE_STRUCTURE), INTENT(OUT)  :: TABLE
-        REAL(DP) :: tmp 
-       
+        REAL(DP), PARAMETER :: MIN_Y0=1e-8_DP 
         IF (ALLOCATED(TABLE%dist)) DEALLOCATE(TABLE%dist)
-
-
-        TABLE%min_y0=GET_FIRST_NODE(s, GRID, Ng_theta, Ng_phi) 
-
+        
+        TABLE%min_y0=MIN(MIN_Y0, s)
         CALL PRINTF_LOG("Min angle dist: ", TABLE%min_y0)
         TABLE%g=R_TWO**(R_ONE/g_pow)
 
         TABLE%lg=LOG(TABLE%g)
-
-
-
-        tmp=0
-
         TABLE%max_x=R_ONE
         
         CALL CREATE_INTERVALS_SYMM( TABLE)
 
-
         TABLE%N_kind_1=0
-
 
         CALL LOGGER("******************* TABLE PARAMETERS ************");
         CALL PRINTF_LOG("GEOMETRICAL STEP AT NUMERICAL PART:          ", TABLE%g)

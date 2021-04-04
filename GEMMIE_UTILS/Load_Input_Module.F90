@@ -735,6 +735,25 @@ CONTAINS
         Domain%Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi, mpi)
     ENDFUNCTION
 
+    FUNCTION DOMAIN_SHAPE_FOR_TIPPERS( RE) RESULT(Domain)
+        REAL(DP),  INTENT(IN) :: RE
+        TYPE(SPH_DOMAIN_SHAPE_TYPE)::Domain
+        REAL(DP), PARAMETER :: TIPPERS_THICK=R_ONE-1e-7_DP
+        Domain%Globe=.TRUE.
+
+        Domain%Ntheta=-1
+        Domain%Nphi=-1
+        Domain%PHI_TYPE=PHI_GLOBE
+
+        Domain%phi0=R_ZERO
+        Domain%dphi=R_ZERO
+        Domain%Nr=1
+        ALLOCATE(Domain%r(0:1))
+        Domain%r(0)=RE
+        Domain%r(1)=RE*TIPPERS_THICK
+        Domain%Domain_Radius=RE
+    ENDFUNCTION
+
     SUBROUTINE LOAD_SOURCES_PARAMS(SPH, input_data, input_dir, Sources, ierror)
         LOGICAL, INTENT(IN) :: SPH
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -826,8 +845,6 @@ CONTAINS
 
             IF (Sources(I)%src_type==TIPPERS_SOURCE) THEN
                 ALLOCATE(Sources(I)%Currents_Data)
-                CALL FSON_GET(p_src, "Source Domain", Sources(I)%Currents_Data%fname)
-                CALL ADD_INPUT_DIR(input_dir, Sources(I)%Currents_Data%fname)
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(p_src, "Pole Theta", "Pole Theta",&
                     Sources(I)%Currents_Data%pole_theta, R_ZERO)
 
@@ -878,7 +895,7 @@ CONTAINS
                 CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
                 CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
                 CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
-                IF (run_data%cpt%use_opt_cond .AND. IERROR/=0) THEN
+                IF (run_data%cpt%use_opt_cond .AND. IERROR==0) THEN
                     CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
                 ENDIF
             ELSE
@@ -1221,7 +1238,7 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 3
             ENDIF
-            IF (run_data%solver%SPHERICAL) THEN
+            IF (run_data%solver%SPHERICAL .AND. IERROR==0) THEN
                 CALL REVERSE_FIRST_DIM_INPLACE(siga)
             ENDIF
         ENDASSOCIATE
@@ -1243,7 +1260,10 @@ CONTAINS
                 CASE(SHS_SOURCE) 
                     CALL LOAD_SHS_BASED_SRC(Sources(I), mpi)
                 CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE, MT_PX_SOURCE, MT_PY_SOURCE)
-                CASE (OUTSIDE_ANOMALY_SOURCE, TIPPERS_SOURCE)
+                CASE (TIPPERS_SOURCE)
+                    ALLOCATE(Sources(I)%Currents_Data%SPH_Source_Domain)
+                    Sources(I)%Currents_Data%SPH_Source_Domain=DOMAIN_SHAPE_FOR_TIPPERS(RE)
+                CASE (OUTSIDE_ANOMALY_SOURCE)
                     IF (SPH) THEN
                         CALL LOAD_SOURCE_DOMAIN_DATA_SPH(Sources(I), mpi, RE)
                     ELSE
@@ -1329,7 +1349,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), INTENT(IN) :: RE
         TYPE(FSON_VALUE), POINTER :: source_data
-
+        
         CALL PARSE_JSON(Source%Currents_Data%fname, mpi, source_data)
 
         IF (ALLOCATED(Source%Currents_Data%SPH_Source_Domain)) &

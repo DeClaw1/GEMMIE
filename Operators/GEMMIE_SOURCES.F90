@@ -473,9 +473,12 @@ CONTAINS
         TYPE (OPERATOR_D2D) :: S2A_OP
         REAL(DP) :: s
         INTEGER, PARAMETER :: Ng=8
-        CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
-            run_data%SPH_Anomaly, &
-            run_data%work_bkg, TMP_domain)
+        !CALL MERGE_TWO_DOMAINS(run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
+         !   run_data%SPH_Anomaly, &
+          !  run_data%work_bkg, TMP_domain)
+          CALL MERGE_TWO_DOMAINS(run_data%SPH_Anomaly, &
+              run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain,&
+              run_data%work_bkg, TMP_domain)
 
         ASSOCIATE(IE_OP=>S2A_OP%IE_OP)
 
@@ -492,9 +495,6 @@ CONTAINS
 
             IE_OP%Nterms=run_data%cpt%Nterms_RC
 
-            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(S2A_OP%Recv%dphi, &
-                S2A_OP%Recv%thetas, S2A_OP%Recv%Nphi)
-
             S2A_OP%IE_OP%TENSOR_TYPE=COLLOC_KERNEL
 
             CALL SET_BKG_INDEXES(S2A_OP%IE_OP%bkg, S2A_OP%Src)
@@ -504,8 +504,7 @@ CONTAINS
 
             s=GET_MIN_S(S2A_OP%IE_OP)    
 
-            CALL CREATE_SYMM_TABLE_STRUCTURE(IE_OP%GRID_LAT, s, Ng, &
-                Ng, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
+            CALL CREATE_SYMM_TABLE_STRUCTURE(s, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
         ENDASSOCIATE
         CALL CALCULATE_SCALARS_FOR_TIPPERS_S2A(run_data, I_src, S2A_OP, SCALARS)
 
@@ -637,15 +636,12 @@ CONTAINS
 
             IE_OP%Nterms=run_data%cpt%Nterms_RC
 
-            IE_OP%GRID_LAT=LOAD_GRID_TRIGONOMETRY(tmp_domain%dphi, &
-                tmp_domain%thetas, tmp_domain%Nphi)
 
             S2O_OP%IE_OP%TENSOR_TYPE=COLLOC_KERNEL
 
             s=1e-2_DP    
 
-            CALL CREATE_SYMM_TABLE_STRUCTURE(IE_OP%GRID_LAT, s, Ng, &
-                Ng, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
+            CALL CREATE_SYMM_TABLE_STRUCTURE( s, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
 
         ENDASSOCIATE
 
