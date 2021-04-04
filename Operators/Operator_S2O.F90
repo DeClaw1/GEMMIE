@@ -105,8 +105,8 @@ CONTAINS
         CALL PREPARE_OPERATOR(run_data, tmp_domain, THETAS_BY_RECVS,  mpi, S2O_OP%IE_OP)
 
         cut_part=.FALSE.
-        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
-            IF (tmp_domain%Nphi==run_data%SPH_Anomaly%Nphi) THEN
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D .AND. A_or_S .EQV. SOURCE_IS_NOT_ANOMALY) THEN
+            IF (tmp_domain%Nphi/=run_data%SPH_Anomaly%Nphi) THEN
                 cut_part=.TRUE.
             ENDIF
         ENDIF

@@ -75,7 +75,6 @@
 		{ 
 			"Period": 300,
 		   	"Source Type": "Source for tippers",
-			"Source Domain": "Tippers_J_Domain.json",
 			"Pole Theta": 0,
 			"Pole Phi": 0,
 			"Output suffix": "MT_300_s_pol_1_t"
@@ -83,7 +82,6 @@
 		{ 
 			"Period": 300,
 		   	"Source Type": "Source for tippers",
-			"Source Domain": "Tippers_J_Domain.json",
 			"Pole Theta": 135,
 			"Pole Phi": 180,
 			"Output suffix": "MT_300_s_pol_2_t"
@@ -91,7 +89,6 @@
 		{ 
 			"Period": 300,
 		   	"Source Type": "Source for tippers",
-			"Source Domain": "Tippers_J_Domain.json",
 			"Pole Theta": 135,
 			"Pole Phi": 270,
 			"Output suffix": "MT_300_s_pol_3_t"
