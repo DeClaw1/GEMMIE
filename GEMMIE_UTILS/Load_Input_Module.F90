@@ -79,6 +79,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: LOAD_SRC_OUTSIDE_ANOMALY
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
+    PUBLIC :: CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -738,7 +739,7 @@ CONTAINS
     FUNCTION DOMAIN_SHAPE_FOR_TIPPERS( RE) RESULT(Domain)
         REAL(DP),  INTENT(IN) :: RE
         TYPE(SPH_DOMAIN_SHAPE_TYPE)::Domain
-        REAL(DP), PARAMETER :: TIPPERS_THICK=R_ONE-1e-7_DP
+        REAL(DP), PARAMETER :: TIPPERS_THICK=R_ONE-1e-8_DP
         Domain%Globe=.TRUE.
 
         Domain%Ntheta=-1
@@ -749,8 +750,8 @@ CONTAINS
         Domain%dphi=R_ZERO
         Domain%Nr=1
         ALLOCATE(Domain%r(0:1))
-        Domain%r(0)=RE
-        Domain%r(1)=RE*TIPPERS_THICK
+        Domain%r(0)=RE*TIPPERS_THICK
+        Domain%r(1)=RE
         Domain%Domain_Radius=RE
     ENDFUNCTION
 
@@ -1723,8 +1724,41 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    FUNCTION EQ_FREQS(freq1, freq2) RESULT(RES)
-        REAL(DP), INTENT(IN) ::freq1, freq2
+    SUBROUTINE CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data, run_data_nie)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_nie
+        INTEGER :: Ns1, Ns2, I
+        Ns1=SIZE(run_data%Sources)
+        Ns2=SIZE(run_data_nie%Sources)
+        IF (Ns1/=Ns2) THEN
+            CALL PRINTF_ERR("Inconsistent number of sources in main and nested problems:", [Ns1, Ns2])
+            CALL FINALIZE_GEMMIE()
+            STOP 81
+        ENDIF
+        DO I=1, Ns1
+            IF ( run_data%Sources(I)%src_type/=run_data_nie%Sources(I)%src_type) THEN
+                CALL PRINTF_ERR("Inconsistent source types in main and nested problems for source", I)
+                CALL LOGGER_ERROR("Main problem is from file: "//TRIM(run_data%input_file))
+                CALL PRINTF_ERR("Source type in main problem: ", run_data%Sources(I)%src_type_name)
+                CALL LOGGER_ERROR("Nested problem is from file: "//TRIM(run_data_nie%input_file))
+                CALL PRINTF_ERR("Source type in nested problem: ", run_data_nie%Sources(I)%src_type_name)
+                CALL FINALIZE_GEMMIE()
+                STOP 81
+            ENDIF
+            IF ( .NOT. EQ_FREQS(run_data%Sources(I)%freq, run_data_nie%Sources(I)%freq) ) THEN
+                CALL PRINTF_ERR("Inconsistent frequencies in main and nested problems for source ", I)
+                CALL LOGGER_ERROR("Main problem is from file: "//TRIM(run_data%input_file))
+                CALL PRINTF_ERR("Frequency in main problem: ", run_data%Sources(I)%freq)
+                CALL LOGGER_ERROR("Nested problem is from file: "//TRIM(run_data_nie%input_file))
+                CALL PRINTF_ERR("Frequency in nested problem: ", run_data_nie%Sources(I)%freq)
+                CALL FINALIZE_GEMMIE()
+                STOP 81
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
+
+   ELEMENTAL FUNCTION EQ_FREQS(freq1, freq2) RESULT(RES)
+        REAL(DP),   INTENT(IN) ::freq1, freq2
         LOGICAL :: RES
         IF (ABS(freq1) < TINY(freq1) .AND. ABS(freq2) <TINY(freq2)) THEN
             RES=.TRUE.

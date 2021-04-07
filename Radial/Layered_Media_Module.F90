@@ -516,20 +516,17 @@ CONTAINS
             !$OMP DO SCHEDULE(GUIDED)
             DO Jn=N2(1), N2(2)
                 ab=Domain%Layers(I+1)%a_bkg(:,Jn)
-                !ab=CALCULATE_NEXT_A(ab,Domain%Layers(I:I+1)%Spherical_Layer,I,Jn)
                 ab=CALCULATE_NEXT_A_VEC2(ab,Domain%Layers(I)%Spherical_Layer,&
                     Domain%Layers(I+1)%Spherical_Layer, Jn)
                 Domain%Layers(I)%a_bkg(:,Jn)=ab
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-            !CALL GATHER_ARRAY(Domain%Layers(I)%a_bkg, mpi)
         ENDDO
 
         ALLOCATE(Domain%Layers(1)%b_bkg(2,N2(1):N2(2)))
         Domain%Layers(1)%b_bkg=CALCULATE_B_AT_LAYER(&
             BKG%Layers, Domain_shape%Mr1, N, N2) ! [1, N])
-!        CALL GATHER_ARRAY(Domain%Layers(1)%b_bkg, mpi)
         DO I=2,Nr
             ALLOCATE(Domain%Layers(I)%b_bkg(2, N2(1):N2(2)))
             !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Jn, ab)
@@ -542,7 +539,6 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-!            CALL GATHER_ARRAY(Domain%Layers(I)%b_bkg, mpi)
         ENDDO
 
     ENDFUNCTION
