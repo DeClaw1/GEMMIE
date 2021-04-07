@@ -91,7 +91,7 @@ MODULE INFORMATION_MODULE
             CALL LOGGER(msg)
             CALL SHOW_FREQ_PERIOD(Sources(I)%freq)
 
-            CALL LOGGER("Source type:      "//trim(SOURCE_TYPES(ABS(Sources(I)%src_type))))
+            CALL LOGGER("Source type:      "//Sources(I)%src_type_name)
             SELECT CASE(Sources(I)%src_type)
             CASE (SHS_SOURCE)
                 CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data))
@@ -105,7 +105,8 @@ MODULE INFORMATION_MODULE
             CASE (INSIDE_ANOMALY_SOURCE)
                 CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
             CASE (TIPPERS_SOURCE)
-                CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
+                CALL PRINTF_LOG("Pole coordinates are ", [Sources(I)%Currents_Data%pole_theta, &
+                    Sources(I)%Currents_Data%pole_phi])
             CASE (MT_PX_SOURCE, MT_PY_SOURCE)
             CASE  DEFAULT
                 CALL LOGGER_ERROR("Unsupported source")
@@ -166,15 +167,19 @@ MODULE INFORMATION_MODULE
                 RETURN
             ELSEIF (freq <=FREQ_ONE_YEAR) THEN
                 T=R_ONE/freq/ONE_YEAR
-                WRITE(msg, '(A, F10.3, A)') "Period: ", T, " years"
+                WRITE(msg, '(A, G15.8, A)') "Period: ", T, " years"
                 CALL LOGGER(msg)
             ELSEIF (freq <=FREQ_ONE_DAY) THEN
                 T=R_ONE/freq/ONE_DAY
-                WRITE(msg, '(A, F7.3, A)') "Period: ", T, " days"
+                WRITE(msg, '(A, G15.8, A)') "Period: ", T, " days"
                 CALL LOGGER(msg)
             ELSEIF (freq <=FREQ_ONE_HOUR) THEN
                 T=R_ONE/freq/ONE_HOUR
-                WRITE(msg, '(A, F6.3, A)') "Period: ", T, " hours"
+                WRITE(msg, '(A, G15.8, A)') "Period: ", T, " hours"
+                CALL LOGGER(msg)
+            ELSEIF (freq <= R_ONE) THEN
+                T=R_ONE/freq
+                WRITE(msg, '(A, G15.8, A)') "Period: ", T, " seconds"
                 CALL LOGGER(msg)
             ELSE
                 WRITE(msg, '(A, 1ES10.2E2, A)') "Frequency: ", freq, " Hz"

@@ -159,7 +159,7 @@ CONTAINS
             CALL READ_RUN_DATA_FROM_JSON(&
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
                 run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
-
+            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
             IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
                 CALL LOGGER_ERROR("Following domains are inconsistent:")
                 CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))

@@ -438,7 +438,6 @@ CONTAINS
 
                 H(Itheta, H_THETA, Iphi)=v(1,1)*sin_beta
                 H(Itheta, H_PHI, Iphi)=-v(1,1)*cos_beta
-
             ENDDO
         ENDDO
     ENDSUBROUTINE
@@ -582,9 +581,8 @@ CONTAINS
                 CALL ALLOCATE_SERIES2(SERIES(1)%Nterms, SERIES(1)%Nrr,&
                     SERIES(1)%N_loc, TIPPERS_SERIES(I))
             ENDDO
-
             ALLOCATE(C_MULTS(0:IE_OP%Nterms))
-
+        
             CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
 
             DO I=SERIES(1)%N_loc(1), SERIES(1)%N_loc(2)
@@ -595,6 +593,7 @@ CONTAINS
             ENDDO
 
             DEALLOCATE(C_MULTS)
+
             CALL SERIES_TO_TABLE_FUNC_BY_PARTS(TIPPERS_SERIES, SCALARS, mpi)
 
             DO I=3,1,-1
@@ -645,7 +644,6 @@ CONTAINS
 
             CALL ADD_TO_BKG(IE_OP%Domain, IE_OP%Bkg)
             CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Domain)
-
             IE_OP%Nterms=run_data%cpt%Nterms_RC
 
 
@@ -659,7 +657,6 @@ CONTAINS
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%r)
-
         IF (S2O_OP%r_obs<=S2O_OP%IE_OP%Domain%r(1)) THEN
             S2O_OP%L_obs_r_op=1
         ELSE

@@ -278,7 +278,6 @@ CONTAINS
                     ELSEIF (J_bkg==S2O_OP%L_obs+1) THEN
                         TOUCH_DIR=SOURCE_ABOVE_RECIEVER
                     ENDIF
-                   
                     J_obs=S2O_OP%L_obs_r_op
                     IF (Ir_s >  S2O_OP%L_obs_r_op .AND. r_obs_n >rad_op%Layers(1)%Spherical_Layer%r1) THEN
                         J_obs=J_obs+1

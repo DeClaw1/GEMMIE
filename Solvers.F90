@@ -46,7 +46,9 @@ MODULE SOLVERS
         MODULE PROCEDURE CREATE_A2A_OPERATOR_GENERAL
     ENDINTERFACE
 
-
+    INTERFACE REWIND_IE_OP
+        MODULE PROCEDURE REWIND_OPERATOR
+    ENDINTERFACE
 
     PUBLIC :: FIELDS_TREE, OPERATORS_TREE
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
@@ -174,7 +176,7 @@ CONTAINS
                 CALL INIT_PGIEM2G()
             ENDIF
             
-            !CALL CHECK_SRC_CONSISTENCY_WITH_NESTED_PROBLEM(run_data_prev, run_data)
+            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
 
             IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
                 CALL LOGGER_ERROR("Following domains are inconsistent:")
@@ -268,28 +270,6 @@ CONTAINS
 
 
 
-    SUBROUTINE CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data, run_data_nie)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_nie
-        INTEGER :: Ns1, Ns2
-        Ns1=SIZE(run_data%Sources)
-        Ns2=SIZE(run_data_nie%Sources)
-        IF (Ns1/=Ns2) THEN
-            CALL PRINTF_ERR("Inconsistent number of sources in main and nested problems:", [Ns1, Ns2])
-            CALL FINALIZE_GEMMIE()
-            STOP 81
-        ENDIF
-        IF (ANY( run_data%Sources(:)%src_type/=run_data_nie%Sources(:)%src_type)) THEN
-            CALL LOGGER_ERROR("Inconsistent source types in main and nested problems")
-            CALL FINALIZE_GEMMIE()
-            STOP 81
-        ENDIF
-        IF (ANY( ABS(run_data%Sources(:)%freq-run_data_nie%Sources(:)%freq)>1e-16_DP ) ) THEN
-            CALL LOGGER_ERROR("Inconsistent periods in main and nested problems")
-            CALL FINALIZE_GEMMIE()
-            STOP 81
-        ENDIF
-    ENDSUBROUTINE
 
 
     SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM(NIE_domain, run_data)
@@ -646,10 +626,6 @@ CONTAINS
 
     ENDSUBROUTINE
 
-
-
-
-
     SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi, cache_currents, SRC_HASH, & 
             OP_cache, fields,    Currents)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -730,8 +706,32 @@ CONTAINS
                 A2A_OP%IE_OP%FFT_IS_DONE=.TRUE.
             ENDIF
 
-
             CALL  CHECK_MEM("A2A TENSOR HAS BEEN DONE", A2A_OP%IE_OP%MPI)
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE REWIND_OPERATOR(IE_OP, REWIND_OP)
+        CLASS(*), POINTER, INTENT(IN) :: IE_OP
+        LOGICAL, INTENT(IN) :: REWIND_OP
+        IF (REWIND_OP) THEN
+            SELECTTYPE (IE_OP)
+                TYPEIS (OPERATOR_D2O)
+                    CALL REWIND_IE_OP(IE_OP)
+                TYPEIS (OPERATOR_D2D)
+                    CALL REWIND_IE_OP(IE_OP)
+                TYPEIS (OPERATOR_D2D_MATCH)
+                    CALL REWIND_IE_OP(IE_OP)
+                TYPEIS (OPERATOR_D2D_MATCH_CART)
+                    CALL REWIND_IE_OP(IE_OP)
+                TYPEIS (OPERATOR_D2D_CART)
+                    CALL REWIND_IE_OP(IE_OP)
+                TYPEIS (OPERATOR_D2O_CART)
+                    CALL REWIND_IE_OP(IE_OP)
+                CLASS DEFAULT
+                    CALL LOGGER_ERROR("WRONG OPERATOR TYPE FOR REWIND")
+                    STOP 222
+            ENDSELECT
         ENDIF
 
     ENDSUBROUTINE
@@ -814,7 +814,7 @@ CONTAINS
         TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        
+        CLASS(*), POINTER :: D2O_OP
         TYPE (OPERATOR_D2O), POINTER :: D2O_OP_SPH
         TYPE (OPERATOR_D2O_CART), POINTER :: D2O_OP_CART
         TYPE (TMP_EM_FIELDS_SPH) :: EM_TMP
@@ -876,9 +876,11 @@ CONTAINS
                     IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
                         CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP_SPH)
                     ENDIF
+                    D2O_OP=>D2O_OP_SPH
                 ELSE
                     CALL CREATE_A2O_OPERATOR_PGIEM2G(run_data, A_or_S, Apply_to_EJ, mpi, OP_HASH, &
                         USE_CACHED_OP, D2O_OP_CART)
+                    D2O_OP=>D2O_OP_CART
                 ENDIF
 
 
@@ -915,6 +917,8 @@ CONTAINS
 
                      CALL LOGGER(" STORAGE FOR CARTESIAN ")
                 ENDIF
+
+                CALL REWIND_OPERATOR(D2O_OP, .NOT. USE_CACHED_OP)
 
             ENDDO ALL_SOURCES
             IF ( .NOT.  run_data%solver%SPHERICAL) EXIT R_OBS
@@ -1736,6 +1740,7 @@ CONTAINS
 
                 CALL STORE_NESTED_E_RHS_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
             ENDDO
+            CALL REWIND_OPERATOR(A2A_OP, DEALLOC_AT_EXIT)
         ENDDO ALL_SOURCES
 
         IF (DEALLOC_AT_EXIT) THEN
