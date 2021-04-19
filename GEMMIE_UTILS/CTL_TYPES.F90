@@ -163,6 +163,7 @@ MODULE  CTL_TYPES_MODULE
     PUBLIC :: S2S_NIE_DATA_TYPE
     PUBLIC :: GET_OP_HASH
     PUBLIC :: CLEAN_RUN_DATA
+    PUBLIC :: SRC_NOT_DEPENDS_ON_GRID
     CONTAINS
 
     FUNCTION GET_OP_HASH(run_data, I_src, A_or_S) RESULT(OP_HASH)
@@ -175,6 +176,26 @@ MODULE  CTL_TYPES_MODULE
             IF (A_or_S  .EQV. SOURCE_IS_NOT_ANOMALY) THEN 
                 OP_HASH=run_data%SRC_OP_HASH(I_src)
             ENDIF
+        ENDIF
+    ENDFUNCTION
+
+    
+
+    ELEMENTAL FUNCTION SRC_NOT_DEPENDS_ON_GRID(src_type) RESULT(RES)
+        INTEGER, INTENT(IN) :: src_type
+        LOGICAL :: RES
+        RES=.TRUE.
+        IF (src_type==RHS_SOURCE) THEN
+            RES=.FALSE.
+            RETURN
+        ENDIF
+        IF (src_type==OUTSIDE_ANOMALY_SOURCE) THEN
+            RES=.FALSE.
+            RETURN
+        ENDIF
+        IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
+            RES=.FALSE.
+            RETURN
         ENDIF
     ENDFUNCTION
 

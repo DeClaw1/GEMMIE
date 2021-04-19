@@ -166,14 +166,22 @@ CONTAINS
 
         CALL GET_NESTED_DATA(run_data, mpi)
 
-        CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
-            run_data%solver%INPUT_DIR, run_data%Sources, ierror)
-        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+        IF (.NOT. LOAD_FOR_NIE_STEP .OR. .NOT. ALLOCATED(run_data%Sources)) THEN
+            CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
+                run_data%solver%INPUT_DIR, run_data%Sources, ierror)
+            IF (ierror/=0) THEN 
+                success=.FALSE.
+                RETURN
+            ENDIF
 
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
-            run_data%bkg%MainSphereRadius, run_data%Sources,&
-             mpi, ierror)
-        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+            CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
+                run_data%bkg%MainSphereRadius, run_data%Sources,&
+                mpi, ierror)
+            IF (ierror/=0) THEN
+                success=.FALSE.
+                RETURN
+            ENDIF
+        ENDIF
 
         CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
         IF (.NOT. success)  RETURN

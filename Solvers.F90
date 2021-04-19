@@ -166,7 +166,11 @@ CONTAINS
 
             CALL CLEAN_RUN_DATA(run_data)
             run_data%bkg=run_data_prev%bkg    
-            run_data%work_bkg=run_data_prev%work_bkg    
+            run_data%work_bkg=run_data_prev%work_bkg   
+            IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
+                ALLOCATE(run_data%Sources(Ns))
+                run_data%Sources=run_data_prev%Sources
+            ENDIF
 
             CALL READ_RUN_DATA_FROM_JSON(&
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
