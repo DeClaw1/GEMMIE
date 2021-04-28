@@ -21,6 +21,7 @@ MODULE HDF5_IO
     PUBLIC :: WRITE_ANOMALOUS_FIELD_FOR_SRCS
     PUBLIC :: LOAD_CONDUCTIVITY
     PUBLIC :: LOAD_CURRENTS_SPH
+    PUBLIC :: LOAD_CURRENTS_CART
     CONTAINS
 
 #ifndef USE_HDF5_IO
@@ -66,6 +67,11 @@ MODULE HDF5_IO
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP), INTENT(OUT):: J(:,:,:,:)
+    ENDSUBROUTINE
+    SUBROUTINE LOAD_CURRENTS_CART(fname, mpi, J)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MPI_STATE_TYPE) :: mpi
+        COMPLEX(DP), INTENT(OUT):: J(:,:,:,:,:,:,:)
     ENDSUBROUTINE
 #else
     SUBROUTINE CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
@@ -336,6 +342,32 @@ MODULE HDF5_IO
         J_ext(:, :, E_PHI, :)=TMP
         CALL READ_ARRAY(file_id, "J_r", mpi, TMP)
         J_ext(:, :, E_R, :)=TMP
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+    SUBROUTINE LOAD_CURRENTS_CART(fname, mpi, J_ext)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MPI_STATE_TYPE) :: mpi
+        COMPLEX(DP), INTENT(OUT):: J_ext(:,:,:,:,:,:,:)
+        INTEGER(HID_T) :: file_id
+        COMPLEX(DP), ALLOCATABLE :: TMP(:, :, :, :, :, :)
+        INTEGER :: S(7), S2(6)
+        INTEGER, PARAMETER :: PERM(6)=[4, 1, 2, 3, 5, 6 ]
+        S=SHAPE(J_ext)
+        S2=[S(1), S(3:)]
+
+
+        ALLOCATE(TMP(S(3), S(4), S(5), S(1), S(6), S(7)))
+
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        CALL READ_ARRAY(file_id, "J_x", mpi, TMP)
+        J_ext(:, E_X, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
+
+        CALL READ_ARRAY(file_id, "J_y", mpi, TMP)
+        J_ext(:, E_Y, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
+
+        CALL READ_ARRAY(file_id, "J_z", mpi, TMP)
+        J_ext(:, E_Z, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
+
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
 #endif

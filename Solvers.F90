@@ -6,6 +6,8 @@ MODULE SOLVERS
     USE RADIAL_DATA_TYPES_MODULE
     USE NIE_UTILITIES
     USE LOAD_INPUT_MODULE
+    USE SAVE_LOAD_DATA_ARRAYS_MODULE
+
     USE LOGGER_MODULE
     USE A2A_OPERATOR_MODULE
     USE APPLY_OPERATOR_A2A_MODULE
@@ -670,7 +672,7 @@ CONTAINS
                     IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
                     IF (run_data%Sources(I)%src_type/=S_T(K)) CYCLE
 
-                    CALL LOAD_AND_CHECK_J_ext(run_data, I,&
+                    CALL LOAD_VECTOR_FIELD(run_data, I,&
                         mpi, S_A(K), Currents(I))
                 ENDDO
             ENDIF
@@ -902,9 +904,11 @@ CONTAINS
                         IF ( GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH ) CYCLE
 
                         IF (run_data%solver%SPHERICAL) THEN
-                            CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS(&
+                            CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
                                 run_data, D2O_OP_SPH, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
                         ELSE
+                            CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
+                                run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
                             CALL LOGGER(" CARTESIAN CONTINUATION ")
                         ENDIF 
                     ENDDO
@@ -1030,7 +1034,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS(&
+    SUBROUTINE CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
             run_data, D2O_OP, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
@@ -1057,6 +1061,38 @@ CONTAINS
         ELSEIF (ALLOCATED(E_or_J)) THEN
             CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext, &
                 Apply_to_EJ, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
+
+        ELSE
+            STOP "SOMETHING WRONG AT "//__FILE__
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
+            run_data, D2O_OP, K_op,  E_or_J,  Apply_to_EJ, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE (OPERATOR_D2O_CART), INTENT(INOUT)    :: D2O_OP
+        INTEGER, INTENT(IN) :: K_op
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
+        LOGICAL, INTENT(IN) :: Apply_to_EJ
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+
+        CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, K_op, Apply_to_EJ, fields)
+
+        IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
+            CALL APPLY_OPERATOR_A2O_CART( D2O_OP, fields(K_op)%E_sol_cart, &
+                fields(K_op)%E_a, fields(K_op)%H_a, Apply_to_EJ)
+
+ !           CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol, &
+!                APPLY_TO_FIELD, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
+!            CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, &
+!                EM_TMP)
+
+ !           CALL ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,  &
+  !              K_op, EM_TMP)
+
+        ELSEIF (ALLOCATED(E_or_J)) THEN
+            CALL APPLY_OPERATOR_A2O_CART( D2O_OP, E_or_J(K_op)%J_ext_cart, &
+                fields(K_op)%E_n, fields(K_op)%H_n, Apply_to_EJ)
 
         ELSE
             STOP "SOMETHING WRONG AT "//__FILE__
@@ -1417,10 +1453,13 @@ CONTAINS
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             ENDIF
             IF (run_data%Sources(I)%src_type==RHS_SOURCE) THEN
-                CALL LOAD_AND_CHECK_E_bkg_RHS(run_data, I, mpi, fields(I))
+                !CALL LOAD_AND_CHECK_E_bkg_RHS(run_data, I, mpi, fields(I))
+                CALL LOGGER("RHS IS UNSUPPORTED")
+                CALL FINALIZE_GEMMIE()
+                STOP 44
             ELSEIF(run_data%Sources(I)%src_type==INSIDE_ANOMALY_SOURCE) THEN
                 IF (.NOT. ALLOCATED(Currents)) ALLOCATE(Currents(Ns))
-                CALL LOAD_AND_CHECK_J_ext(run_data, I, mpi, SOURCE_IS_ANOMALY, Currents(I))
+                CALL LOAD_VECTOR_FIELD(run_data, I, mpi, SOURCE_IS_ANOMALY, Currents(I))
                 CALL ALLOCATE_E_BKG(run_data, I, fields)
             ENDIF
         ENDDO
@@ -1441,11 +1480,10 @@ CONTAINS
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         IF (run_data%solver%SPHERICAL) THEN
             IF (ALLOCATED(fields(I)%E_bkg)) DEALLOCATE(fields(I)%E_bkg)
-            ALLOCATE(fields(I)%E_bkg(run_data%SPH_Anomaly%Nr, run_data%SPH_Anomaly%Ntheta,&
-                &E_THETA:E_R, run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-            fields(I)%E_bkg=C_ZERO
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly,fields(I)%E_bkg)
         ELSE
-            CALL ALLOCATE_E_CART_ARRAY(run_data, fields(I)%E_bkg_cart)
+            IF (ALLOCATED(fields(I)%E_bkg_cart)) DEALLOCATE(fields(I)%E_bkg_cart)
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly,fields(I)%E_bkg_cart)
             fields(I)%E_bkg_cart(:,1, 0,0,0,:,:)=1
         ENDIF
     ENDSUBROUTINE
@@ -1595,7 +1633,7 @@ CONTAINS
                 IF (ALLOCATED( Currents)) THEN
                     CALL APPLY_OPERATOR_S2A(D2D_OP, Currents(K_op)%J_ext, E_loc(:,1:N,:,:))
                 ELSE
-                    CALL LOAD_AND_CHECK_J_ext_SPH(run_data, K_op, mpi,&
+                    CALL LOAD_VECTOR_FIELD(run_data, K_op, mpi,&
                         SOURCE_IS_NOT_ANOMALY, J_ext)
                     CALL APPLY_OPERATOR_S2A(D2D_OP, J_ext, E_loc(:,1:N,:,:))
                 ENDIF
@@ -1910,103 +1948,6 @@ CONTAINS
             ENDIF
 
         ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_AND_CHECK_J_ext(run_data, I, mpi, S_A, Currents)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        LOGICAL, INTENT(IN) :: S_A
-        TYPE(CURRENTS_CONTAINER),  INTENT(INOUT) :: Currents
-        IF (run_data%solver%SPHERICAL) THEN
-           CALL LOAD_AND_CHECK_J_ext_SPH(run_data, I, mpi, S_A, Currents%J_ext)
-        ELSE
-           CALL LOAD_AND_CHECK_J_ext_CART(run_data, I, mpi, S_A, Currents%J_ext_cart)
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_AND_CHECK_E_bkg_RHS(run_data, I, mpi, fields)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields
-        IF (run_data%solver%SPHERICAL) THEN
-            CALL LOAD_AND_CHECK_INSIDE_J_ext(run_data, I, mpi, fields%E_bkg)
-        ELSE
-            STOP "NOT IMPLEMENTED"
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_AND_CHECK_J_ext_CART(run_data, I, mpi, S_A, J_ext)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        LOGICAL, INTENT(IN) :: S_A
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_ext(:,:,:,:,:,:,:)
-        CALL LOGGER("LOAD CURRENTS FOR PGIEM2G")
-    ENDSUBROUTINE
-
-
-
-    SUBROUTINE LOAD_AND_CHECK_J_ext_SPH(run_data, I, mpi, S_A, J_ext)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        LOGICAL, INTENT(IN) :: S_A
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_ext(:,:,:,:)
-        IF (S_A .EQV. SOURCE_IS_ANOMALY) THEN
-            CALL LOAD_AND_CHECK_INSIDE_J_ext(run_data, I, mpi, J_ext)
-        ELSE
-            CALL LOAD_AND_CHECK_OUTSIDE_J_ext(run_data%Sources(I), mpi, J_ext)
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_AND_CHECK_OUTSIDE_J_ext(Source, mpi, J_ext)
-        TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: j_ext(:,:,:,:)
-        INTEGER :: IERROR
-        CHARACTER(len=2048) :: ERR_MSG
-        CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
-        IF (IERROR/=0) THEN
-            CALL LOGGER_ERROR("During loading currents outside anomaly")
-            CALL LOGGER_ERROR(TRIM(ERR_MSG))
-            CALL FINALIZE_GEMMIE()
-            STOP 1
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_AND_CHECK_INSIDE_J_ext(run_data, I, mpi, J_ext)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: j_ext(:,:,:,:)
-        INTEGER :: IERROR
-        CHARACTER(len=2048) :: ERR_MSG
-        INTEGER :: J_BNDS(4,2)
-
-        J_BNDS(:,1)=[1,1,E_THETA, run_data%SPH_Anomaly%Nphi_loc(1)]
-        J_BNDS(:,2)=[run_data%SPH_Anomaly%Nr, run_data%SPH_Anomaly%Ntheta,&
-            E_R, run_data%SPH_Anomaly%Nphi_loc(2)]
-        CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_ext, J_BNDS)
-
-        IF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
-            J_ext=run_data%Sources(I)%Currents_Data%J_ext
-            RETURN
-        ENDIF
-
-        IF (run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
-            CALL LOAD_SRC_INSIDE_ANOMALY(run_data%Sources(I), mpi, J_ext, IERROR, ERR_MSG)
-            IF (IERROR/=0) THEN
-                CALL LOGGER_ERROR("During loading currents inside anomaly")
-                CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                CALL FINALIZE_GEMMIE()
-                STOP 1
-            ENDIF
-        ELSEIF (run_data%solver%IO_format==HDF5_FORMAT) THEN
-            CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data, mpi, J_ext)
-        ENDIF
-
     ENDSUBROUTINE
 
 
@@ -2333,7 +2274,8 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
 
-        CALL ALLOCATE_E_CART_ARRAY(run_data, E_sol)
+
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol)
         CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E0)
 
         CALL LOGGER("SOLVER CARTESIAN IE")

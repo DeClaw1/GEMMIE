@@ -135,16 +135,26 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: N_theta_obs, Nphi_loc(2)
         INTEGER :: F_E_BNDS(4,2), F_H_BNDS(4,2)
-
-        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
+        INTEGER :: Nd, Nx, Ny(2)
 
         IF (ALLOCATED(fields)) THEN
-            
-            F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
-            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
+           
+            IF (run_data%solver%SPHERICAL) THEN
+                CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
+                F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
+                F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
 
-            F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
-            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
+                F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
+                F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
+            ELSE
+                CALL GET_FIELDS_LOCAL_DIMENSIONS_CART(run_data, I, Nd, Nx, Ny)
+
+                F_E_BNDS(:,1)=[1, E_X, 1, Ny(1)]
+                F_E_BNDS(:,2)=[Nd, E_Z, Nx, Ny(2)]
+
+                F_H_BNDS(:,1)=[1, H_X, 1, Ny(1)]
+                F_H_BNDS(:,2)=[Nd, H_Z, Nx, Ny(2)]
+            ENDIF
 
             IF (N_or_A .EQV. STORE_NORMAL_FIELD) THEN
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_n, F_E_BNDS)
@@ -611,5 +621,24 @@ CONTAINS
             ENDIF
         ENDIF
 
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_FIELDS_LOCAL_DIMENSIONS_CART(run_data, I, Nd, Nx, Ny)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        INTEGER, INTENT(OUT) :: Nd, Nx, Ny(2)
+
+        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
+            Ny=run_data%CART_Anomaly%Ny_loc
+            Nx=run_data%CART_Anomaly%Nx
+        ELSEIF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
+            Ny=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Ny_loc
+            Nx=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Nx
+        ELSE
+            CALL LOGGER_ERROR("UNSUPPORTED IN"//__FILE__)
+            CALL FINALIZE_GEMMIE()
+            STOP 43
+        ENDIF
+        Nd=SIZE(run_data%Cart_recvs%depths)*SIZE(run_data%Cart_recvs%xshifts)
     ENDSUBROUTINE
 ENDMODULE

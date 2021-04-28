@@ -949,7 +949,7 @@ CONTAINS
             CALL PREPARE_FOR_READING(file_id, Re_prefix//TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
                 dset_id(1), dspace_id(1), memspace(1))
             CALL PREPARE_FOR_READING(file_id, Im_prefix//TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
-                dset_id(1), dspace_id(2), memspace(2))
+                dset_id(2), dspace_id(2), memspace(2))
 
             chunk_dims=v_dim
             offset=0
