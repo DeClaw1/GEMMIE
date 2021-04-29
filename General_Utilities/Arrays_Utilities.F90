@@ -67,6 +67,7 @@ MODULE ARRAYS_UTILITIES
         MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_4D
         MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_5D
         MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_6D
+        MODULE PROCEDURE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_7D
     ENDINTERFACE
 
     INTERFACE REVERSE_ARRAY
@@ -445,6 +446,28 @@ CONTAINS
             ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
                 A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2),&
                 A_BND(5,1):A_BND(5,2), A_BND(6,1):A_BND(6,2)))
+        ENDIF
+        A=0
+    ENDSUBROUTINE
+
+    SUBROUTINE REALLOCATE_IF_SHAPE_DIFFERENT_COMPLEX_DP_7D(A, A_BND)
+        COMPLEX(C_DOUBLE), ALLOCATABLE, INTENT(INOUT) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(IN) :: A_BND(7,2)
+        INTEGER :: S1(7), S2(7)
+        IF (ALLOCATED(A)) THEN
+            S1=SHAPE(A)
+            S2=A_BND(:,2)-A_BND(:,1)+1
+            IF (ANY(S1/=S2)) THEN
+                DEALLOCATE(A)
+                ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                    A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2),&
+                    A_BND(5,1):A_BND(5,2), A_BND(6,1):A_BND(6,2), &
+                    A_BND(7,1):A_BND(7,2)))
+            ENDIF
+        ELSE
+            ALLOCATE(A(A_BND(1,1):A_BND(1,2), A_BND(2,1):A_BND(2,2),&
+                A_BND(3,1):A_BND(3,2), A_BND(4,1):A_BND(4,2),&
+                A_BND(5,1):A_BND(5,2), A_BND(6,1):A_BND(6,2), A_BND(7,1):A_BND(7,2)))
         ENDIF
         A=0
     ENDSUBROUTINE

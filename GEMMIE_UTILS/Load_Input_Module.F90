@@ -75,8 +75,6 @@ MODULE LOAD_INPUT_MODULE
     ENDINTERFACE
 
     PUBLIC :: LOAD_RUN_INPUT, READ_RUN_DATA_FROM_JSON
-    PUBLIC :: LOAD_SRC_INSIDE_ANOMALY
-    PUBLIC :: LOAD_SRC_OUTSIDE_ANOMALY
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
     PUBLIC :: CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM
@@ -166,14 +164,22 @@ CONTAINS
 
         CALL GET_NESTED_DATA(run_data, mpi)
 
-        CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
-            run_data%solver%INPUT_DIR, run_data%Sources, ierror)
-        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+        IF (.NOT. LOAD_FOR_NIE_STEP .OR. .NOT. ALLOCATED(run_data%Sources)) THEN
+            CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
+                run_data%solver%INPUT_DIR, run_data%Sources, ierror)
+            IF (ierror/=0) THEN 
+                success=.FALSE.
+                RETURN
+            ENDIF
 
-        CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
-            run_data%bkg%MainSphereRadius, run_data%Sources,&
-             mpi, ierror)
-        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
+            CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
+                run_data%bkg%MainSphereRadius, run_data%Sources,&
+                mpi, ierror)
+            IF (ierror/=0) THEN
+                success=.FALSE.
+                RETURN
+            ENDIF
+        ENDIF
 
         CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
         IF (.NOT. success)  RETURN
@@ -1324,26 +1330,6 @@ CONTAINS
         IF (mpi%comm_size/=1) CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_SRC_INSIDE_ANOMALY(Source, mpi, J_data, IERROR, ERR_MSG)
-        TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), INTENT(INOUT) :: J_data(:,:,:,:)
-        INTEGER, INTENT(OUT) :: IERROR
-        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
-        COMPLEX(DP), ALLOCATABLE  :: J_tmp(:,:,:,:)
-        IERROR=0
-        IF (ALLOCATED(Source%Currents_Data)) THEN
-            J_data=Source%Currents_Data%J_ext
-            RETURN
-        ENDIF
-
-        ALLOCATE (J_tmp(SIZE(J_data,3), SIZE(J_data,1), SIZE(J_data,2),&
-            SIZE(J_data,4)))
-
-        CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
-        J_data=RESHAPE(J_tmp, SHAPE(J_data), ORDER=[3, 1, 2, 4]);
-        DEALLOCATE(J_tmp)
-    ENDSUBROUTINE
 
     SUBROUTINE LOAD_SOURCE_DOMAIN_DATA_SPH( Source, mpi, RE)
         TYPE (SOURCE_DATA_TYPE), INTENT(INOUT) :: Source
@@ -1384,37 +1370,6 @@ CONTAINS
 
         IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
         CALL FSON_DESTROY(source_data)
-    ENDSUBROUTINE
-
-    SUBROUTINE LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, j_data, IERROR, ERR_MSG)
-        TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: j_data(:,:,:,:)
-        INTEGER, INTENT(OUT) :: IERROR
-        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
-        INTEGER :: Nphi_loc(2)
-        COMPLEX(DP), ALLOCATABLE  :: j_tmp(:,:,:,:)
-        INTEGER :: J_BNDS(4,2)
-        IERROR=0
-        ASSOCIATE(Domain=>Source%Currents_Data%SPH_Source_Domain)
-            Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
-            mpi%me, mpi%comm_size)
-
-            J_BNDS(:,1)=[1,1, E_THETA, Nphi_loc(1)]
-            J_BNDS(:,2)=[Domain%Nr, Domain%Ntheta, E_R, Nphi_loc(2)]
-            CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_data, J_BNDS)
-
-            IF (ALLOCATED(Source%Currents_Data%J_ext)) THEN
-                J_data=Source%Currents_Data%J_ext
-                RETURN
-            ENDIF
-
-            ALLOCATE (J_tmp(1:3, Domain%Nr, Domain%Ntheta,&
-                 Nphi_loc(1): Nphi_loc(2)))
-            CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
-            J_data=RESHAPE(J_tmp,SHAPE(J_data),ORDER=[3, 1, 2, 4]);
-            DEALLOCATE(J_tmp)
-        ENDASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ADD_INPUT_DIR(input_dir, path) 

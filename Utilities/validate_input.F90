@@ -147,15 +147,20 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
 
         TYPE(RUN_INPUT)  :: run_data
-        INTEGER :: I_n
+        INTEGER :: I_n, Ns
         LOGICAL :: success
 
         IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) RETURN
+        Ns=SIZE(run_data_prev%Sources)
 
         DO I_n=1, SIZE(run_data_prev%NIE_DATA)
             CALL CLEAN_RUN_DATA(run_data)
             run_data%bkg=run_data_prev%bkg
             run_data%work_bkg=run_data_prev%work_bkg
+            IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
+                ALLOCATE(run_data%Sources(Ns))
+                run_data%Sources=run_data_prev%Sources
+            ENDIF
             CALL READ_RUN_DATA_FROM_JSON(&
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
                 run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)

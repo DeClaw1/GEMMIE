@@ -112,7 +112,7 @@ CONTAINS
         ENDIF
 
         IF (cut_part) THEN
-            S2O_OP%Nphi_recv_ind(1)=FLOOR(run_data%SPH_Anomaly%phi0/tmp_domain%dphi)+1
+            S2O_OP%Nphi_recv_ind(1)=NINT(run_data%SPH_Anomaly%phi0/tmp_domain%dphi)+1
             S2O_OP%Nphi_recv_ind(2)=S2O_OP%Nphi_recv_ind(1)+run_data%SPH_Anomaly%Nphi-1
         ELSE
             S2O_OP%Nphi_recv_ind=[1, tmp_domain%Nphi]
