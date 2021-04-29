@@ -957,10 +957,11 @@ CONTAINS
 
         IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN
             IF (ALLOCATED(OP_cache%A2O_OP)) THEN
-                SELECT TYPE (p_tmp=> OP_cache%A2O_OP(OP_HASH_FREQ, I_obs_r)%p )
-                TYPEIS (OPERATOR_D2O)
+                SELECT TYPE (p_tmp=> OP_cache%A2O_OP&
+                        (OP_HASH_FREQ, I_obs_r)%p )
+                TYPE IS (OPERATOR_D2O)
                     D2O_OP_SPH=>p_tmp
-                TYPEIS (OPERATOR_D2O_CART)
+                TYPE IS (OPERATOR_D2O_CART)
                     D2O_OP_CART=>p_tmp
                 CLASS DEFAULT
                     STOP 222
@@ -969,9 +970,9 @@ CONTAINS
             ENDIF
         ELSEIF (ALLOCATED(OP_cache%S2O_OP)) THEN
             SELECT TYPE (p_tmp=> OP_cache%S2O_OP(OP_HASH, I_obs_r)%p )
-            TYPEIS (OPERATOR_D2O)
+            TYPE IS (OPERATOR_D2O)
                 D2O_OP_SPH=>p_tmp
-            TYPEIS (OPERATOR_D2O_CART)
+            TYPE IS (OPERATOR_D2O_CART)
                 D2O_OP_CART=>p_tmp
             CLASS DEFAULT
                 STOP 222
@@ -1823,9 +1824,9 @@ CONTAINS
         DEALLOC_AT_EXIT=.TRUE.
         IF (ALLOCATED(OP_cache%A2A_OP)) THEN
             SELECTTYPE (p_tmp=> OP_cache%A2A_OP(OP_HASH)%p)
-            TYPEIS (OPERATOR_D2D_MATCH)
+            TYPE IS (OPERATOR_D2D_MATCH)
                 A2A_SPH=>p_tmp
-            TYPEIS (OPERATOR_D2D_MATCH_CART)
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
                 A2A_CART=>p_tmp
             CLASS DEFAULT
                 STOP 222
@@ -1850,13 +1851,13 @@ CONTAINS
         TYPE (CURRENTS_CONTAINER),  INTENT(IN) :: Currents(:)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         SELECTTYPE (A2A_OP)
-        TYPEIS (OPERATOR_D2D_MATCH)
+        TYPE IS (OPERATOR_D2D_MATCH)
             IF (ALLOCATED(Currents(I_op)%J_ext)) THEN
                 CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, Currents(I_op)%J_ext,&
                     fields(I_op)%E_bkg_add, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
                 CALL ADD_TO(fields(I_op)%E_bkg, fields(I_op)%E_bkg_add)
             ENDIF
-        TYPEIS (OPERATOR_D2D_MATCH_CART)
+        TYPE IS (OPERATOR_D2D_MATCH_CART)
             IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
                 CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
                     fields(I_op)%E_bkg_add_cart, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
@@ -1874,12 +1875,12 @@ CONTAINS
         TYPE (CURRENTS_CONTAINER),  INTENT(IN) :: Currents(:)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         SELECTTYPE (A2A_OP)
-        TYPEIS (OPERATOR_D2D_MATCH)
+        TYPE IS (OPERATOR_D2D_MATCH)
             IF (ALLOCATED(Currents(I_op)%J_ext)) THEN
                 CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, Currents(I_op)%J_ext,&
                     fields(I_op)%E_bkg, APPLY_GREENS_TENSOR_TO_CURRENT)
             ENDIF
-        TYPEIS (OPERATOR_D2D_MATCH_CART)
+        TYPE IS (OPERATOR_D2D_MATCH_CART)
             IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
                 CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
                     fields(I_op)%E_bkg_cart, APPLY_GREENS_TENSOR_TO_CURRENT)
@@ -1896,9 +1897,9 @@ CONTAINS
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields
 
         SELECTTYPE (A2A_OP)
-        TYPEIS (OPERATOR_D2D_MATCH)
+        TYPE IS (OPERATOR_D2D_MATCH)
             CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(run_data,  A2A_OP,  fields)
-        TYPEIS (OPERATOR_D2D_MATCH_CART)
+        TYPE IS (OPERATOR_D2D_MATCH_CART)
             CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data,  A2A_OP,  fields)
         CLASS DEFAULT
         STOP 222
@@ -2227,10 +2228,10 @@ CONTAINS
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
 
         SELECTTYPE (A2A_OP)
-        TYPEIS (OPERATOR_D2D_MATCH)
+        TYPE IS (OPERATOR_D2D_MATCH)
             CALL CALCULATE_FIELD_IN_ANOMALY_SPH(run_data, I_op,  fields(I_op)%E_bkg,&
                 A2A_OP, fields(I_op)%E_sol)
-        TYPEIS (OPERATOR_D2D_MATCH_CART)
+        TYPE IS (OPERATOR_D2D_MATCH_CART)
             CALL CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_op,  fields(I_op)%E_bkg_cart,&
                 A2A_OP, fields(I_op)%E_sol_cart)
         CLASS DEFAULT
