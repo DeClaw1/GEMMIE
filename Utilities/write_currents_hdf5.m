@@ -1,3 +1,9 @@
+%J* are arrays of the following format 
+%In spherical case J(Nr, Ntheta, Nphi)
+%In Cartesian case J(Pz+1, Px+1, Py+1, Nz, Nx, Ny); P* state for polynomial orders
+%fname - name of the output hdf5 file
+%d_names - cell-array of names for the current components in hdf5 file. Default names are {'J_theta', 'J_phi', 'J_r'} i.e. spherical case
+%for Cartesian case d_names should be {'J_x', 'J_y', 'J_z'}
 function write_currents_hdf5(Jtheta, Jphi, Jr, fname, d_names)
 	if exist(fname, 'file')
 		delete(fname);

@@ -8,12 +8,16 @@ function G=read_GEMMIE_bin_array(fname, NN)
 	end
 	N=abs(N1)
 	if (N1<0) 
-		M=fread(fd,N,'int32');
+		M=fread(fd,N,'int32')
 		A=fread(fd,prod(M),'double');
 		fclose(fd);    
 		G=reshape(A,M);
 	else
 		M=fread(fd,N,'int32');
+		
+		if exist("NN", "var")
+			M=shift(M,1);
+		end	
 		A=fread(fd,2*prod(M),'double');
 		fclose(fd);    
 		A=complex(A(1:2:end),A(2:2:end));
