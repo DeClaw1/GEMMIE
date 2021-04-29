@@ -909,7 +909,6 @@ CONTAINS
                         ELSE
                             CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
                                 run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
-                            CALL LOGGER(" CARTESIAN CONTINUATION ")
                         ENDIF 
                     ENDDO
 
@@ -923,7 +922,6 @@ CONTAINS
                         mpi, Apply_to_EJ, EM_TMP, fields)
                 ELSE
 
-                     CALL LOGGER(" STORAGE FOR CARTESIAN ")
                 ENDIF
 
                 CALL REWIND_OPERATOR(D2O_OP, .NOT. USE_CACHED_OP)
@@ -1440,11 +1438,9 @@ CONTAINS
         IF (run_data%solver%SPHERICAL) THEN
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
-            CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi, SRC_HASH,  Currents,  OP_cache, fields)
-        ELSE
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_CARTESIAN(run_data,  mpi, SRC_HASH, OP_cache,   Currents, fields)
         ENDIF
 
+        CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi, SRC_HASH,  Currents,  OP_cache, fields)
         CALL CHECK_MEM(" BEFORE STORAGE", mpi)
 
 
@@ -1522,52 +1518,62 @@ CONTAINS
         TYPE (OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
         TYPE (FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        TYPE (OPERATOR_D2D), POINTER       :: D2D_OP
-        COMPLEX(DP), ALLOCATABLE ::  E_loc(:, :, :,:)
-        COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
-
+        TYPE (OPERATOR_D2D), POINTER       :: D2D_OP_SPH
+        TYPE (OPERATOR_D2D_CART), POINTER       :: D2D_OP_CART
+        
         INTEGER :: I_src
         INTEGER ::   Ns
         INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ
         LOGICAL :: USE_CACHED_OP
         Ns=SIZE(run_data%Sources)
         PREV_HASH=-1
-        D2D_OP=>NULL()
+        D2D_OP_SPH=>NULL()
+        D2D_OP_CART=>NULL()
         USE_CACHED_OP=.FALSE.
         ALL_SOURCES: DO I_src=1, Ns
+
             IF (run_data%Sources(I_src)%src_type/=OUTSIDE_ANOMALY_SOURCE) CYCLE ALL_SOURCES
             OP_HASH=GET_OP_HASH(run_data, I_src, SOURCE_IS_NOT_ANOMALY)
             OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
             IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES
             IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
             PREV_HASH=OP_HASH
-            IF (ALLOCATED(J_ext)) DEALLOCATE(J_ext)
-            IF (ALLOCATED(E_loc)) DEALLOCATE(E_loc)
 
             IF (ALLOCATED(OP_cache%S2A_OP)) THEN
                 SELECTTYPE (p_tmp=>OP_cache%S2A_OP(OP_HASH)%p)
                 TYPEIS (OPERATOR_D2D)
-                    D2D_OP=>p_tmp
+                    D2D_OP_SPH=>p_tmp
+                    USE_CACHED_OP=.TRUE.
+                TYPEIS (OPERATOR_D2D_CART)
+                    D2D_OP_CART=>p_tmp
                     USE_CACHED_OP=.TRUE.
                 CLASS DEFAULT
                     STOP 222
                 ENDSELECT
+            ELSEIF (run_data%solver%SPHERICAL) THEN
+                ALLOCATE(D2D_OP_SPH)
+            ELSE
+                ALLOCATE(D2D_OP_CART)
             ENDIF
 
-            IF (.NOT. ASSOCIATED(D2D_OP)) ALLOCATE(D2D_OP)
-
-            CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_SPH(run_data, D2D_OP,  mpi, &
-                Currents, OP_HASH, fields)
-
+            IF (run_data%solver%SPHERICAL) THEN
+                CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_SPH(run_data, D2D_OP_SPH,  mpi, &
+                    Currents, OP_HASH, fields)
+                IF (.NOT. USE_CACHED_OP)  CALL REWIND_IE_OP(D2D_OP_SPH)
+            ELSE
+                CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_CART(run_data, D2D_OP_CART,  mpi, &
+                    Currents, OP_HASH, fields)
+                IF (.NOT. USE_CACHED_OP)  CALL REWIND_IE_OP(D2D_OP_CART)
+            ENDIF
 
         ENDDO ALL_SOURCES
 
-        IF (ASSOCIATED(D2D_OP)) THEN 
-            IF (.NOT. USE_CACHED_OP)   CALL DEALLOCATE_FFT_BUFFERS(D2D_OP)
-
-            CALL DEALLOCATE_SCALARS(D2D_OP)
-
-            IF (.NOT. USE_CACHED_OP)   DEALLOCATE(D2D_OP)
+        IF (ASSOCIATED(D2D_OP_SPH)) THEN 
+            IF (.NOT. USE_CACHED_OP)   CALL DEALLOCATE_FFT_BUFFERS(D2D_OP_SPH)
+            CALL DEALLOCATE_SCALARS(D2D_OP_SPH)
+            IF (.NOT. USE_CACHED_OP)   DEALLOCATE(D2D_OP_SPH)
+        ELSEIF (.NOT. USE_CACHED_OP)   THEN
+            CALL DEALLOCATE_S2A_CART(D2D_OP_CART)
         ENDIF
     ENDSUBROUTINE
 
@@ -1656,6 +1662,44 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_CART(run_data, D2D_OP,  mpi, &
+            Currents, OP_HASH, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE (OPERATOR_D2D_CART), INTENT(INOUT) :: D2D_OP
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents(:)
+        INTEGER, INTENT(IN) :: OP_HASH
+        TYPE (FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+
+        INTEGER :: K_op
+        INTEGER ::  Ns
+
+        Ns=SIZE(run_data%Sources)
+        IF ( .NOT. D2D_OP%IS_COMPUTED) THEN
+            CALL PRINTF_LOG("Start S2A calculation for source:", OP_HASH)
+
+            CALL CREATE_S2A_OPERATOR_PGIEM2G(run_data, OP_HASH, mpi, D2D_OP)
+            CALL CHECK_MEM("S2A TENSOR  HAS BEEN DONE", D2D_OP%mpi)
+        ENDIF
+
+
+        DO K_op=1, Ns
+            IF (run_data%Sources(K_op)%src_type/=OUTSIDE_ANOMALY_SOURCE) CYCLE 
+            IF (GET_OP_HASH(run_data, K_op, SOURCE_IS_NOT_ANOMALY)/=OP_HASH) CYCLE
+
+            CALL ALLOCATE_E_BKG(run_data, K_op, fields)
+            IF (ALLOCATED( Currents)) THEN
+                CALL APPLY_OPERATOR_S2A_CART(D2D_OP, Currents(K_op)%J_ext_cart, fields(K_op)%E_bkg_cart)
+            ELSE
+                CALL LOGGER_ERROR("Currents were not loaded")
+                CALL FINALIZE_GEMMIE()
+                STOP 43
+            ENDIF
+        ENDDO
+
+
+    ENDSUBROUTINE
+
     SUBROUTINE CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -1696,34 +1740,6 @@ CONTAINS
 
         ENDDO ALL_SOURCES
 
-    ENDSUBROUTINE
-
-    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_CARTESIAN(run_data,  mpi, SRC_HASH, OP_cache,   Currents, fields)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
-        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        INTEGER :: OP_HASH, PREV_HASH, OP_HASH_FREQ, Ns, I_src, K_op
-        Ns=SIZE(run_data%Sources)
-
-        PREV_HASH=-1
-        ALL_SOURCES: DO I_src=1, Ns
-
-            OP_HASH=GET_OP_HASH(run_data, I_src)
-            OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
-            IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES
-
-            IF (OP_HASH==PREV_HASH) CYCLE ALL_SOURCES
-            PREV_HASH=OP_HASH
-
-            DO K_op=1, Ns
-                IF (GET_OP_HASH(run_data, K_op, SOURCE_IS_NOT_ANOMALY)/=OP_HASH) CYCLE
-                CALL ALLOCATE_E_BKG(run_data, K_op, fields)
-            ENDDO
-
-        ENDDO ALL_SOURCES
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add, SRC_HASH, OP_cache, fields)
