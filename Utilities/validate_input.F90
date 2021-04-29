@@ -4,6 +4,12 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE GEMMIE_CONSTANTS 
     USE PROCESS_JSON
     USE LOAD_INPUT_MODULE
+    USE CONTAINERS_MODULE
+    USE SAVE_LOAD_DATA_ARRAYS_MODULE
+#ifdef USE_HDF5_IO
+    USE HDF5_IO_UTILITIES_MODULE, ONLY: INIT_WORK_WITH_HDF5, &
+        FINALIZE_WORK_WITH_HDF5
+#endif
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE CTL_TYPES_MODULE
@@ -67,6 +73,9 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
+#ifdef USE_HDF5_IO
+    CALL INIT_WORK_WITH_HDF5()
+#endif
 
     DO I=1, N   
         IF (I==1) CALL LOGGER("############################################################ ")
@@ -95,6 +104,9 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     CALL LOGGER("As far as this version of "//VAL_NAME//PROG_NAME//" can see the input is OK!")
     CALL LOGGER("You can run "//PROG_NAME//" with this input")
     CALL LOGGER("Have a nice run!")
+#ifdef USE_HDF5_IO
+    CALL FINALIZE_WORK_WITH_HDF5()
+#endif
     CALL FINALIZE_GEMMIE()
 
 CONTAINS
@@ -103,7 +115,7 @@ CONTAINS
         TYPE (RUN_INPUT), INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER ::  J
-        COMPLEX(DP), ALLOCATABLE  ::  J_ext(:, :, :,:)
+        TYPE(CURRENTS_CONTAINER) :: Currents
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         CALL LOGGER("============== Checking Sources =================")
@@ -118,12 +130,10 @@ CONTAINS
                 IERROR=0
                 SELECT CASE (src_type)
                 CASE(SHS_SOURCE, TIPPERS_SOURCE)
-                CASE (RHS_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
-                CASE(INSIDE_ANOMALY_SOURCE)
-                    CALL LOAD_SRC_INSIDE_ANOMALY( Source, mpi, J_ext, IERROR, ERR_MSG)
+                CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
+                    CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_ANOMALY, Currents)
                 CASE (OUTSIDE_ANOMALY_SOURCE)
-                    CALL LOAD_SRC_OUTSIDE_ANOMALY(Source, mpi, J_ext, IERROR, ERR_MSG)
+                    CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_NOT_ANOMALY, Currents)
                 CASE DEFAULT
                     CALL PRINTF_ERR("Unsupported source type for source   ", J)
                     STOP 8
@@ -134,7 +144,8 @@ CONTAINS
                     CALL FINALIZE_GEMMIE()
                     STOP 1
                 ENDIF
-                IF (ALLOCATED(J_ext))  DEALLOCATE(J_ext)
+                IF (ALLOCATED(Currents%J_ext))  DEALLOCATE(Currents%J_ext)
+                IF (ALLOCATED(Currents%J_ext_cart))  DEALLOCATE(Currents%J_ext_cart)
             ENDASSOCIATE
             CALL LOGGER("=============================================")
         ENDDO SOURCES
