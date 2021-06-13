@@ -380,7 +380,6 @@ CONTAINS
         COMPLEX(DP)  :: B_CORR(0:MAX_ORDER_Y0, 0:2, Nrr , SIZE(SERIES))
 #endif
         REAL(DP) :: PW(Ng_a,0:MAX_ORDER_Y0) 
-        TYPE (TIMER_COUNTER) :: TC(3)
         
         ASSOCIATE(Y0=>GR_TABLE%TABLE%Y22,&
                 Ny=>GR_TABLE%TABLE%Ny,&
@@ -392,24 +391,17 @@ CONTAINS
 
             PW=GET_P_WEIGHTS(Ng_a, MAX_ORDER_Y0)
 
+
+
+            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Jr, Ip, II, C_Y0, Sy, B_CORR)
             ALLOCATE(C_Y0(0:SERIES(1)%Nterms, 0:MAX_ORDER_Y0,0:2))
-
             B_CORR=C_ZERO
-
-            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I, J, Jfunc, Ir, Ip, II, C_Y0, Sy, B_CORR)
             !$OMP DO SCHEDULE(GUIDED)
             DO I=N_int0(1), N_int0(2)
-
-                CALL START_TIMER(TC(1))
                 C_Y0=GET_TRANSFORMATION_COEFFS(Y0(I),Y0(I+1), N, MAX_ORDER_Y0)
-                CALL STOP_TIMER(TC(1))
 #ifndef TRUNCATED_SERIES
-                CALL START_TIMER(TC(2))
 
                 CALL PREPARE_ALL_ASYMP_PARTS(PW, Y0(I:I+1), SERIES, GR_TABLE%TENSOR_TYPE==IE_KERNEL, B_CORR)
-                CALL STOP_TIMER(TC(2))
-
-                CALL START_TIMER(TC(3))
 #endif
                 DO Jfunc=1, Ns 
                     DO Ir=1, SERIES(Jfunc)%Nrr
@@ -443,9 +435,9 @@ CONTAINS
 #endif
                     ENDDO
                 ENDDO
-                CALL STOP_TIMER(TC(3))
             ENDDO
             !$OMP END DO
+            DEALLOCATE(C_Y0)
             !$OMP END PARALLEL
         END ASSOCIATE
     ENDSUBROUTINE

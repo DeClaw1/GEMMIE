@@ -7,29 +7,25 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE SPHERICAL_HARMONICS
-    USE GAUSS_INTEGRATION_MODULE
-    USE LEGENDRE_POLYNOMIALS
     USE HDF5_IO_UTILITIES_MODULE
     IMPLICIT NONE
 
 
 
     CHARACTER(len = 4096):: br_file
-    CHARACTER(len=1024) ::fout_name
-    LOGICAL :: use_log, success
+    CHARACTER(len=1024) ::fout_name, src_name, out_name
+    LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER :: N, Ntheta, Nphi, Ntime, I
-    COMPLEX(DP), ALLOCATABLE :: Br(:,:,:), Br1(:,:,:), Jphi(:,:,:), Jtheta(:,:,:)
-    COMPLEX(DP), ALLOCATABLE :: Bp(:,:,:), Bt(:,:,:)
-    COMPLEX(DP), ALLOCATABLE :: Bp1(:,:,:), Bt1(:,:,:), Jr(:,:,:)
+    INTEGER :: N, Ntheta, Nphi, Nfreq, I, B_s(3)
+    COMPLEX(DP), ALLOCATABLE :: Br(:,:,:),  Jphi(:,:,:), Jtheta(:,:,:), J_eqv(:,:,:,:)
+    COMPLEX(DP), ALLOCATABLE :: Bt(:,:,:),  Bp(:,:,:)
     REAL(DP), ALLOCATABLE :: A(:,:,:)
-    REAL(DP), ALLOCATABLE :: theta_s025(:), phi_s025(:)
-    COMPLEX(DP), ALLOCATABLE :: coeffs(:,:,:), coeffs2(:,:,:)
-    REAL(DP) ::q, dt
-    COMPLEX(DP) :: Vp1, Vp2, Vt1, Vt2
+    REAL(DP), ALLOCATABLE :: theta_s(:), phi_s(:), freqs(:)
+    COMPLEX(DP), ALLOCATABLE :: coeffs(:,:,:)
+    REAL(DP) ::q, dt, dphi, dtheta
     INTEGER :: IERROR
     CHARACTER(len=128) ::ERR_MSG
-
+    CHARACTER(len=128) :: dir_name, src_domain 
     CALL INITTIMER
 
     CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log,fname="Convert Br")
@@ -40,86 +36,156 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     mpi%comm_size=1
 
 
-    READ*, br_file
-    READ*, N, Ntheta, Nphi
+    READ*, br_file 
+    READ*,  N
+    READ*, dir_name
     READ*, fout_name
-    
-    CALL LOAD_B_CMP_FROM_GAMERA_OUTPUT(TRIM(br_file), 2, "dBr",   A, dt)
-    CALL LOGGER("Br has been Loaded")
-    ALLOCATE(Br(SIZE(A,1), SIZE(A,2), SIZE(A,3)))
-    Br=A
-    !DEALLOCATE(A)
+    READ*, src_domain
 
-    Ntime=SIZE(A,3)
-    Ntheta=720
-    Nphi=1440
-    ALLOCATE(theta_s025(Ntheta), phi_s025(Nphi))
+    CALL PREPARE_B_CMP(TRIM(br_file), "dBr", 2,  Br, dt)
 
-    DO I=0, Ntheta-1
-        theta_s025(I+1)=PI/R_TWO/Ntheta+I*PI/Ntheta
-    ENDDO
-    DO I=0, Nphi-1
-        phi_s025(I+1)=PI/Nphi+I*PI/Nphi*R_TWO
-    ENDDO
+    Ntheta=SIZE(Br,1)
+    Nphi=SIZE(Br,2)
+    Nfreq=SIZE(Br,3)
+
+    dphi=R_TWO*PI/Nphi
+    dtheta=PI/Ntheta
 
 
-    ALLOCATE(coeffs(-N:N,1:N, Ntime))
-    ALLOCATE(coeffs2(-N:N,1:N, Ntime))
-    
+
+
+    ALLOCATE(coeffs(-N:N,1:N, Nfreq))
+
     CALL GET_EPS_N_M_BY_BR(N, Br, FEJER_QUADRATURE, coeffs)
     CALL LOGGER("Coefficients by Br    has been obtained")
-    CALL DUMP_ARRAY(coeffs, mpi,  "Coeffs_Br_"//TRIM(fout_name)//".bin", IERROR, ERR_MSG)
+    ALLOCATE(theta_s(Ntheta), phi_s(Nphi), freqs(Nfreq))
+
+    DO I=1, Ntheta
+        theta_s(I)=dtheta/R_TWO+(I-1)*dtheta
+    ENDDO
+
+    DO I=1, Nphi
+        phi_s(I)=dphi/R_TWO+(I-1)*dphi
+    ENDDO
+
+    DO I=1, Nfreq
+        freqs(I)=I/dt/Nfreq/R_TWO
+    ENDDO
+
+    q=R_ONE
 
 
-    q=R_ONE!0.990683154259519_DP
-    Br=C_ZERO
-    CALL CALCULATE_BR(N, coeffs, theta_s025, phi_s025, q, Br)
-    CALL LOGGER ("Br at ground  DONE")
+    ALLOCATE(Jphi(Ntheta, Nphi, Nfreq))
+    ALLOCATE(Jtheta(Ntheta, Nphi, Nfreq))
 
-    A=REAL(Br, DP)
-    CALL DUMP_ARRAY(A, mpi,  "Br_"//TRIM(fout_name)//".bin", IERROR, ERR_MSG)
-    DEALLOCATE(A, Br)
-    ALLOCATE(Bp(Ntheta, Nphi, Ntime))
-    ALLOCATE(Bt(Ntheta, Nphi, Ntime))
-    
-    CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs, theta_s025,&
-        phi_s025, q, Bp, Bt )
+    DO I=1, N
+        coeffs(:,I,:)=coeffs(:,I,:)*(R_TWO*I+R_ONE)/(I+R_ONE)
+    ENDDO
+    CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs, theta_s,&
+        phi_s, q, Jtheta, Jphi )
 
-    CALL LOGGER ("Potential part of Bt, Bp at ground  DONE")
+    ALLOCATE (J_eqv(1:3, 1, Ntheta,  Nphi))
 
-    ALLOCATE(A(Ntheta, Nphi, Ntime))
-    A=REAL(Bt, DP)
-    CALL DUMP_ARRAY(A, mpi,  "Vt_"//TRIM(fout_name)//".bin", IERROR, ERR_MSG)
+    CALL LOGGER ("Currents   DONE")
 
-    A=REAL(Bp, DP)
-    CALL DUMP_ARRAY(A, mpi,  "Vp_"//TRIM(fout_name)//".bin", IERROR, ERR_MSG)
+    PRINT*,'"Sources":['
+    DO I=1, Nfreq
+        J_eqv(E_THETA, 1, :, :)=Jtheta(:,:,I)/MU0*1e-9_DP
+        J_eqv(E_PHI, 1, :, :)=-Jphi(:,:,I)/MU0*1e-9_DP
+        J_eqv(E_R, 1, :, :)=C_ZERO
 
-    CALL LOAD_B_CMP_FROM_GAMERA_OUTPUT(TRIM(br_file), 2, "dBp",   A, dt)
+        src_name=TRIM(fout_name)//"_"//INT_2_STR(I)//".bin"
+        out_name="RES"//"_"//INT_2_STR(I)
+        CALL DUMP_ARRAY(J_eqv, TRIM(dir_name)//"/"//src_name , IERROR, ERR_MSG)
+        PRINT*, "{"
+        PRINT*, '"Frequency": ', freqs(I), ',',  '	"Source Type": "Distributed currents",'
+        PRINT*, '"Source Data": ', '"'//trim(src_name)//'",'
+        PRINT*, '"Output suffix": ', '"'//trim(out_name)//'",'
+        PRINT*, '"Source Domain": ', '"'//trim(src_domain)//'"'
+        IF (I/=Nfreq) THEN
+            PRINT*, "},"
+        ELSE
+            PRINT*, "}"
+        ENDIF
+    ENDDO
 
-    Bp=A-Bp
+    PRINT*, "]"
 
-    CALL LOAD_B_CMP_FROM_GAMERA_OUTPUT(TRIM(br_file), 2, "dBt",   A, dt)
+    CALL PREPARE_B_CMP(TRIM(br_file), "dBr", 1,  Br, dt)
 
-    Bt=Bt-A
+    CALL GET_EPS_N_M_BY_BR(N, Br, FEJER_QUADRATURE, coeffs)
+    B_s=SHAPE(Br)
+    DEALLOCATE(Br)
+    ALLOCATE(Bp(Ntheta, Nphi, Nfreq), Bt(Ntheta, Nphi, Nfreq))
+    CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs, theta_s,&
+        phi_s, q, Bp, Bt )
+    !CALL DUMP_ARRAY(Br, TRIM(dir_name)//"/Br_ground.bin" , IERROR, ERR_MSG)
 
-    DEALLOCATE(A)
+    !CALL PREPARE_B_CMP(TRIM(br_file), "dBp", 1,  Br, dt)
+    !CALL DUMP_ARRAY(Br, TRIM(dir_name)//"/Bp_ground.bin" , IERROR, ERR_MSG)
 
-    CALL GET_EPS_N_M_BY_Bt_Bp(N, Bp, Bt,  FEJER_QUADRATURE, coeffs2)
+    !CALL PREPARE_B_CMP(TRIM(br_file), "dBt", 1,  Br, dt)
+    !CALL DUMP_ARRAY(Br, TRIM(dir_name)//"/Bt_ground.bin" , IERROR, ERR_MSG)
 
-    CALL DUMP_ARRAY(coeffs2, mpi,  "Coeffs_W_"//TRIM(fout_name)//".bin", IERROR, ERR_MSG)
-    CALL LOGGER("Coefficients for W    has been obtained")
-
-    Bt=C_ZERO
-    Bp=C_ZERO
-    CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs2, theta_s025,&
-        phi_s025, R_ONE, Bt, Bp )
-
-    ALLOCATE(A(Ntheta, Nphi, Ntime))
-    A=REAL(Bp, DP)
-    CALL DUMP_ARRAY(A, mpi,  "Wp_"//TRIM(fout_name)//".bin", IERROR, ERR_MSG)
-
-    A=-REAL(Bt, DP)
-    CALL DUMP_ARRAY(A, mpi,  "Wt_"//TRIM(fout_name)//".bin", IERROR, ERR_MSG)
-
+    CALL DUMP_ARRAY(Bp, TRIM(dir_name)//"/Bp_ground_grad.bin" , IERROR, ERR_MSG)
+    CALL DUMP_ARRAY(Bt, TRIM(dir_name)//"/Bt_ground_grad.bin" , IERROR, ERR_MSG)
     CALL LOGGER("MAALI")
+
+CONTAINS
+
+    SUBROUTINE PREPARE_B_CMP(fname, cmp, Ir, Bout, dt)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        CHARACTER(len=*), INTENT(IN) :: cmp
+        INTEGER, INTENT(IN) :: Ir
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: Bout(:,:,:)
+        REAL(DP), INTENT(OUT) :: dt
+        REAL(DP), ALLOCATABLE :: A(:,:,:)
+        CALL LOAD_B_CMP_FROM_GAMERA_OUTPUT(TRIM(fname), Ir, cmp,   A, dt)
+        CALL LOGGER(cmp//" has been Loaded")
+        CALL DETREND(A)
+        IF (ALLOCATED(Bout)) DEALLOCATE(Bout)
+        ALLOCATE(Bout(SIZE(A,1), SIZE(A,2), SIZE(A,3)/2))
+        CALL CONVERT_FROM_TIME_TO_FREQ(A, Bout)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CONVERT_FROM_TIME_TO_FREQ(Bin, Bout)
+        USE FFT_Module
+        REAL(DP), INTENT(IN) :: Bin(:,:,:)
+        COMPLEX(DP), INTENT(OUT) :: Bout(:,:,:)
+        TYPE(FFT_CALCULATOR_TYPE) :: FFT_calc
+        INTEGER :: S(3)
+        COMPLEX(DP) :: Btmp(SIZE(Bin,1)*SIZE(Bin,2), SIZE(Bin,3))
+        S=SHAPE(Bin)
+        Btmp=RESHAPE(Bin,[S(1)*S(2), S(3)])
+        FFT_calc=CREATE_FFT_CALCULATOR(Btmp)
+        CALL CALC_FFT(Btmp, FFT_calc, FFT_BWD)
+        CALL DELETE_FFT_CALCULATOR(FFT_calc)
+        Bout=RESHAPE(Btmp(:,2:S(3)/2+1),[S(1), S(2), S(3)/2]);
+    ENDSUBROUTINE
+
+    SUBROUTINE DETREND(B)
+        REAL(DP), INTENT(INOUT) :: B(:,:,:)
+        INTEGER :: L,  I1, I2
+        REAL(DP) :: X1, X2, alpha, beta
+        REAL(DP) :: TMP(SIZE(B,3))
+        TMP=[(I1, I1=1, SIZE(B,3))]
+        L=SIZE(B, 3)
+        DO I2=1, SIZE(B,2)
+            DO I1=1, SIZE(B,1)
+                X1=SUM(B(I1, I2, :)*TMP)
+                X2=SUM(B(I1, I2, :))
+                alpha = -(6.0_DP*(L*X2+X2-2.0_DP*X1))/((L-R_ONE)*L*(L+R_ONE))
+                beta = (2.0_DP*(2.0_DP*L*X2+X2-3.0_DP*X1))/((L-R_ONE)*L)
+                B(I1,I2, :)=B(I1, I2, :)-alpha*TMP-beta
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    FUNCTION INT_2_STR(I) RESULT(RES)
+        INTEGER, INTENT(IN) :: I
+        CHARACTER(len=4) :: RES
+        WRITE(RES,'(I4.4)') I
+    ENDFUNCTION
+
 ENDPROGRAM
