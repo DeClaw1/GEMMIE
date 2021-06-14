@@ -80,14 +80,15 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE FINALIZE_WORK_WITH_FILE_MPI
     ENDINTERFACE
 
-    INTEGER, PARAMETER :: COMPRESSION_LEVEL=6
+    INTEGER, PARAMETER :: COMPRESSION_LEVEL=9
     CHARACTER(len=*), PARAMETER :: Re_prefix="Re_"
     CHARACTER(len=*), PARAMETER :: Im_prefix="Im_"
     
 
     PUBLIC ::  LOAD_B_CMP_FROM_GAMERA_OUTPUT
     PUBLIC :: ADD_ATTRIBUTE
-
+    
+    PUBLIC :: WRITE_CURRENTS_TO_FILE
     PUBLIC :: WRITE_ARRAY, WRITE_ARRAY_AS_1D, READ_ARRAY
     PUBLIC :: ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET
     PUBLIC :: INIT_WORK_WITH_HDF5, INIT_WORK_WITH_FILE, CREATE_EMPTY_FILE
@@ -129,8 +130,6 @@ CONTAINS
 
         IF (ALLOCATED(Bcmp)) DEALLOCATE(Bcmp)
 
-        CALL h5open_f(h5_error) 
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
         CALL h5fopen_f (fname, H5F_ACC_RDONLY_F, file_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
 
@@ -199,8 +198,6 @@ CONTAINS
         CALL GET_CADENCE(time_steps, dt)
 
         CALL h5fclose_f(file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-        CALL h5close_f(h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
@@ -1165,6 +1162,26 @@ CONTAINS
                 STOP 4
             ENDIF
         ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE WRITE_CURRENTS_TO_FILE(Jtheta, Jphi, Jr, mpi, fname)
+        COMPLEX(DP), INTENT(IN) :: Jtheta(:,:,:), Jphi(:,:,:), Jr(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T) :: file_id
+        INTEGER :: h5_error
+        IF (mpi%master) THEN
+            CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ENDIF
+
+        CALL WRITE_ARRAY(Jtheta, mpi, "J_theta" , file_id)
+        CALL WRITE_ARRAY(Jphi, mpi, "J_phi" , file_id)
+        CALL WRITE_ARRAY(Jr, mpi, "J_r" , file_id)
+        IF (mpi%master) THEN
+            CALL h5fclose_f (file_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ENDIF
     ENDSUBROUTINE
 
 

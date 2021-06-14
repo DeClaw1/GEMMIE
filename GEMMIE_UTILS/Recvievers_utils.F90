@@ -15,23 +15,33 @@ MODULE RECIEVES_UTILS_MODULE
     PUBLIC :: GET_INTERVALS_CENTRES
 CONTAINS
 
-    SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv)
+    SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv, I_src)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         REAL(DP), INTENT(INOUT) , ALLOCATABLE :: phi_recv(:)
+        INTEGER, INTENT(IN), OPTIONAL :: I_src
 
         INTEGER:: I_phi,  Nphi_loc(2)
+        REAL(DP) :: phi0, dphi
         IF (ALLOCATED(phi_recv)) DEALLOCATE(phi_recv)
 
-        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
-            ALLOCATE(phi_recv(run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-            DO I_phi=run_data%SPH_Anomaly%Nphi_loc(1), run_data%SPH_Anomaly%Nphi_loc(2)
-                phi_recv(I_phi)=(I_phi-0.5_DP)*run_data%SPH_Anomaly%dphi+&
-                    run_data%SPH_Anomaly%phi0
-            ENDDO
-        ELSEIF (ALLOCATED(run_data%sph_recvs%phis)) THEN
+        IF (ALLOCATED(run_data%sph_recvs%phis)) THEN
             Nphi_loc=run_data%sph_recvs%Nphi_loc
             ALLOCATE(phi_recv(Nphi_loc(1):Nphi_loc(2)))
             phi_recv=run_data%sph_recvs%phis(Nphi_loc(1):Nphi_loc(2))
+        ELSE
+            IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN
+                Nphi_loc=run_data%SPH_Anomaly%Nphi_loc
+                phi0=run_data%SPH_Anomaly%phi0
+                dphi=run_data%SPH_Anomaly%dphi
+            ELSE
+                Nphi_loc=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%Nphi_loc
+                phi0=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%phi0
+                dphi=run_data%Sources(I_src)%Currents_Data%SPH_Source_Domain%dphi
+            ENDIF 
+            ALLOCATE(phi_recv(Nphi_loc(1):Nphi_loc(2)))
+            DO I_phi=Nphi_loc(1), Nphi_loc(2)
+                phi_recv(I_phi)=(I_phi-0.5_DP)*dphi+phi0
+            ENDDO
         ENDIF
 
     ENDSUBROUTINE
@@ -46,14 +56,8 @@ CONTAINS
         IF (ALLOCATED(phis)) DEALLOCATE(phis)
         IF (ALLOCATED(depths)) DEALLOCATE(depths)
 
-        IF (ALLOCATED(run_data%sph_recvs%phis)) THEN
-            Np_loc=run_data%sph_recvs%Nphi_loc(2)-run_data%sph_recvs%Nphi_loc(1)+1
-            ALLOCATE(phi_recv(Np_loc))
-            phi_recv=run_data%sph_recvs%phis
-        ELSE
-            CALL OBTAIN_PHI_RECV(run_data, phi_recv)
-            Np_loc=SIZE(phi_recv)
-        ENDIF
+        CALL OBTAIN_PHI_RECV(run_data, phi_recv, I)
+        Np_loc=SIZE(phi_recv)
 
         IF (ALLOCATED(run_data%sph_recvs%thetas)) THEN
             Nt=SIZE(run_data%sph_recvs%thetas)

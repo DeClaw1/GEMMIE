@@ -600,10 +600,12 @@ CONTAINS
         Ns=SIZE(run_data%Sources)
 
         PREV_HASH=-1
-        CALL OBTAIN_PHI_RECV(run_data, phi_recv)
         ALL_SOURCES: DO I_src=1, Ns
 
             IF (run_data%Sources(I_src)%src_type/=TIPPERS_SOURCE) CYCLE ALL_SOURCES
+
+            IF (.NOT. ALLOCATED(phi_recv)) CALL OBTAIN_PHI_RECV(run_data, phi_recv)
+
             OP_HASH=GET_OP_HASH(run_data, I_src, SOURCE_IS_NOT_ANOMALY)
             OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
             IF (SRC_HASH>0 .AND. OP_HASH_FREQ/=SRC_HASH) CYCLE ALL_SOURCES

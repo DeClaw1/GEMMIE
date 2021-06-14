@@ -12,14 +12,18 @@ PROGRAM CONVERT_BR_FROM_GAMERA
 
 
 
+    REAL(DP), PARAMETER :: CNV=1e-9_DP/MU0
     CHARACTER(len = 4096):: br_file
     CHARACTER(len=1024) ::fout_name, src_name, out_name
     LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER :: N, Ntheta, Nphi, Nfreq, I, B_s(3)
-    COMPLEX(DP), ALLOCATABLE :: Br(:,:,:),  Jphi(:,:,:), Jtheta(:,:,:), J_eqv(:,:,:,:)
+    INTEGER :: N, Ntheta, Nphi, Nfreq, I
+    COMPLEX(DP), ALLOCATABLE :: Br(:,:,:),  Jphi(:,:,:), Jtheta(:,:,:)!, J_eqv(:,:,:,:)
+    COMPLEX(DP), ALLOCATABLE ::  J_eqv_t(:,:,:), J_eqv_p(:,:,:), J_eqv_r(:,:,:)
+#ifdef validate
+    INTEGER :: B_s(3)
     COMPLEX(DP), ALLOCATABLE :: Bt(:,:,:),  Bp(:,:,:)
-    REAL(DP), ALLOCATABLE :: A(:,:,:)
+#endif
     REAL(DP), ALLOCATABLE :: theta_s(:), phi_s(:), freqs(:)
     COMPLEX(DP), ALLOCATABLE :: coeffs(:,:,:)
     REAL(DP) ::q, dt, dphi, dtheta
@@ -31,6 +35,8 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log,fname="Convert Br")
 
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+    CALL INIT_WORK_WITH_HDF5()
+
     use_log=.FALSE.
     mpi%me=0
     mpi%comm_size=1
@@ -55,7 +61,6 @@ PROGRAM CONVERT_BR_FROM_GAMERA
 
 
     ALLOCATE(coeffs(-N:N,1:N, Nfreq))
-
     CALL GET_EPS_N_M_BY_BR(N, Br, FEJER_QUADRATURE, coeffs)
     CALL LOGGER("Coefficients by Br    has been obtained")
     ALLOCATE(theta_s(Ntheta), phi_s(Nphi), freqs(Nfreq))
@@ -84,19 +89,22 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs, theta_s,&
         phi_s, q, Jtheta, Jphi )
 
-    ALLOCATE (J_eqv(1:3, 1, Ntheta,  Nphi))
+    !ALLOCATE (J_eqv(1:3, 1, Ntheta,  Nphi))
+    ALLOCATE (J_eqv_t(1, Ntheta,  Nphi), J_eqv_p(1, Ntheta, Nphi), J_eqv_r(1, Ntheta, Nphi))
 
     CALL LOGGER ("Currents   DONE")
 
     PRINT*,'"Sources":['
+    J_eqv_r=C_ZERO
     DO I=1, Nfreq
-        J_eqv(E_THETA, 1, :, :)=Jtheta(:,:,I)/MU0*1e-9_DP
-        J_eqv(E_PHI, 1, :, :)=-Jphi(:,:,I)/MU0*1e-9_DP
-        J_eqv(E_R, 1, :, :)=C_ZERO
+        J_eqv_t(1, :, :)=CSHIFT(Jtheta(:,:,I), Nphi/2, 2)*CNV
+        J_eqv_p(1, :, :)=-CSHIFT(Jphi(:,:,I), Nphi/2, 2)*CNV
 
-        src_name=TRIM(fout_name)//"_"//INT_2_STR(I)//".bin"
+        src_name=TRIM(fout_name)//"_"//INT_2_STR(I)//".h5"
         out_name="RES"//"_"//INT_2_STR(I)
-        CALL DUMP_ARRAY(J_eqv, TRIM(dir_name)//"/"//src_name , IERROR, ERR_MSG)
+        !CALL DUMP_ARRAY(J_eqv, TRIM(dir_name)//"/"//src_name , IERROR, ERR_MSG)
+        CALL WRITE_CURRENTS_TO_FILE(J_eqv_t, J_eqv_p, J_eqv_r, mpi, TRIM(dir_name)//"/"//src_name)
+
         PRINT*, "{"
         PRINT*, '"Frequency": ', freqs(I), ',',  '	"Source Type": "Distributed currents",'
         PRINT*, '"Source Data": ', '"'//trim(src_name)//'",'
@@ -111,6 +119,7 @@ PROGRAM CONVERT_BR_FROM_GAMERA
 
     PRINT*, "]"
 
+#ifdef validate
     CALL PREPARE_B_CMP(TRIM(br_file), "dBr", 1,  Br, dt)
 
     CALL GET_EPS_N_M_BY_BR(N, Br, FEJER_QUADRATURE, coeffs)
@@ -129,6 +138,9 @@ PROGRAM CONVERT_BR_FROM_GAMERA
 
     CALL DUMP_ARRAY(Bp, TRIM(dir_name)//"/Bp_ground_grad.bin" , IERROR, ERR_MSG)
     CALL DUMP_ARRAY(Bt, TRIM(dir_name)//"/Bt_ground_grad.bin" , IERROR, ERR_MSG)
+#endif
+    CALL FINALIZE_WORK_WITH_HDF5()
+
     CALL LOGGER("MAALI")
 
 CONTAINS
@@ -146,6 +158,7 @@ CONTAINS
         IF (ALLOCATED(Bout)) DEALLOCATE(Bout)
         ALLOCATE(Bout(SIZE(A,1), SIZE(A,2), SIZE(A,3)/2))
         CALL CONVERT_FROM_TIME_TO_FREQ(A, Bout)
+        CALL LOGGER(cmp//" has been Processed")
     ENDSUBROUTINE
 
 

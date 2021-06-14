@@ -82,6 +82,8 @@ MODULE HDF5_IO
         INTEGER (HID_T) :: file_id
         INTEGER :: dt(8)
         CHARACTER(LEN=40):: RUN_TIME
+
+        IF (run_data%solver%IO_format/= HDF5_FORMAT) RETURN
         Ns=SIZE(run_data%Sources)
 
         DO I=1, Ns
