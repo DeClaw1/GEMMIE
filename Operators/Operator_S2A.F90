@@ -57,7 +57,7 @@ MODULE  S2A_OPERATOR_MODULE
 CONTAINS
 !#define dump_series
 
-    SUBROUTINE PREPARE_OPERATOR_S2A(run_data, I_src,  mpi, store_op, S2A_OP)
+    SUBROUTINE PREPARE_OPERATOR_S2A(run_data,  I_src,  mpi, store_op, S2A_OP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_src
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi

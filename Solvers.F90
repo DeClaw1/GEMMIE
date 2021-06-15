@@ -59,14 +59,15 @@ MODULE SOLVERS
 
 CONTAINS
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, All_results)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, All_results, Ext_cache)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_TREE),  INTENT(INOUT) :: all_results
+        TYPE(OPERATORS_TREE), OPTIONAL, INTENT(INOUT), TARGET :: Ext_cache
         LOGICAL :: ONE_BY_ONE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
-        TYPE(OPERATORS_TREE) :: OP_tree
+        TYPE(OPERATORS_TREE), POINTER :: OP_tree
         INTEGER :: I, SRC_HASH, SRC_HASH_PREV, Ns
         LOGICAL :: success
 
@@ -78,10 +79,19 @@ CONTAINS
 
         CALL CHECK_MEM("START", mpi)
         Ns=SIZE(run_data%Sources)
+        IF (ALLOCATED(all_results%fields)) DEALLOCATE(all_results%fields)
         ALLOCATE(all_results%fields(Ns))
 
         SRC_HASH_PREV=0
-        
+
+        IF (PRESENT(Ext_cache)) THEN
+            OP_tree=>Ext_cache
+            CALL PREPARE_OP_CACHE(run_data, Op_tree%Cached_OP)
+        ELSE
+            ALLOCATE(OP_tree)
+        ENDIF
+
+
         ALL_SOURCES: DO I=1, Ns
             IF (ONE_BY_ONE) THEN
                 SRC_HASH=GET_OP_HASH(run_data, I)
@@ -140,6 +150,9 @@ CONTAINS
             IF (SRC_HASH <0) EXIT ALL_SOURCES
         ENDDO ALL_SOURCES
 
+        IF ( .NOT. PRESENT(Ext_cache)) THEN
+            DEALLOCATE(OP_tree)
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -200,8 +213,17 @@ CONTAINS
 
             ALLOCATE(NIE_Currents(Ns))
 
+            IF (ALLOCATED(OP_tree_prev%Cached_OP%A2A_OP)) THEN
+                CALL PREPARE_OP_CACHE(run_data, OP_tree_prev%Nested_OPs(I_n)%Cached_OP)
+            ENDIF
 
             CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
+
+            IF (ALLOCATED(results_prev%Nested_Fields(I_n)%fields)) THEN
+                DEALLOCATE(results_prev%Nested_Fields(I_n)%fields)
+            ENDIF
+            ALLOCATE(results_prev%Nested_Fields(I_n)%fields(Ns))
+
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
                 results_prev%Nested_Fields(I_n)%fields, Currents)
             CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
@@ -875,7 +897,6 @@ CONTAINS
                 CALL PREPARE_D2O_OP (run_data%solver%SPHERICAL, A_or_S,  OP_cache, I_obs_r, &
                     OP_HASH, OP_HASH_FREQ, USE_CACHED_OP,&
                     D2O_OP_SPH, D2O_OP_CART)
-
                 IF (run_data%solver%SPHERICAL) THEN
                     CALL  CALCULATE_S2O_SCALARS(run_data,  A_or_S,  mpi, I_obs_r, OP_HASH, &
                         USE_CACHED_OP, D2O_OP_SPH, N_loc_max, N_theta_obs)
@@ -891,15 +912,11 @@ CONTAINS
                     D2O_OP=>D2O_OP_CART
                 ENDIF
 
-
                 THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
 
                     IF (run_data%solver%SPHERICAL) THEN
                         CALL FINALIZE_S2O_PART(run_data,OP_HASH, J_theta, USE_CACHED_OP,  D2O_OP_SPH)
                     ENDIF
-
-                    IF ( run_data%solver%ONLY_CALC_TENSORS) RETURN
-
                     DO K_op=1, Ns
                         IF (IS_NOT_DIST_SOURCE(run_data, K_op,  A_or_S, Apply_to_EJ)) CYCLE
 
@@ -913,7 +930,6 @@ CONTAINS
                                 run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
                         ENDIF 
                     ENDDO
-
                     J_theta(1)=J_theta(2)+1
                     J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
                     IF ( .NOT. run_data%solver%SPHERICAL) EXIT THETAS
@@ -959,8 +975,20 @@ CONTAINS
 
         IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN
             IF (ALLOCATED(OP_cache%A2O_OP)) THEN
+                USE_CACHED_OP=.TRUE.
+                IF (.NOT. ASSOCIATED(OP_cache%A2O_OP(OP_HASH_FREQ, I_obs_r)%p)) THEN
+                    IF (SPH) THEN
+                        ALLOCATE( D2O_OP_SPH)
+                        OP_cache%A2O_OP(OP_HASH_FREQ, I_obs_r)%p=>D2O_OP_SPH
+                    ELSE
+                        ALLOCATE( D2O_OP_CART)
+                        OP_cache%A2O_OP(OP_HASH_FREQ, I_obs_r)%p=>D2O_OP_CART
+                    ENDIF
+                    RETURN
+                ENDIF
+
                 SELECT TYPE (p_tmp=> OP_cache%A2O_OP&
-                        (OP_HASH_FREQ, I_obs_r)%p )
+                    (OP_HASH_FREQ, I_obs_r)%p )
                 TYPE IS (OPERATOR_D2O)
                     D2O_OP_SPH=>p_tmp
                 TYPE IS (OPERATOR_D2O_CART)
@@ -968,9 +996,20 @@ CONTAINS
                 CLASS DEFAULT
                     STOP 222
                 ENDSELECT
-                USE_CACHED_OP=.TRUE.
             ENDIF
         ELSEIF (ALLOCATED(OP_cache%S2O_OP)) THEN
+            USE_CACHED_OP=.TRUE.
+            IF (.NOT. ASSOCIATED(OP_cache%S2O_OP(OP_HASH_FREQ, I_obs_r)%p)) THEN
+                IF (SPH) THEN
+                    ALLOCATE( D2O_OP_SPH)
+                    OP_cache%S2O_OP(OP_HASH_FREQ, I_obs_r)%p=>D2O_OP_SPH
+                ELSE
+                    ALLOCATE( D2O_OP_CART)
+                    OP_cache%S2O_OP(OP_HASH_FREQ, I_obs_r)%p=>D2O_OP_CART
+                ENDIF
+                RETURN
+            ENDIF
+
             SELECT TYPE (p_tmp=> OP_cache%S2O_OP(OP_HASH, I_obs_r)%p )
             TYPE IS (OPERATOR_D2O)
                 D2O_OP_SPH=>p_tmp
@@ -979,14 +1018,13 @@ CONTAINS
             CLASS DEFAULT
                 STOP 222
             ENDSELECT
-            USE_CACHED_OP=.TRUE.
         ENDIF 
 
         IF (.NOT. USE_CACHED_OP) THEN
             IF (SPH) THEN
-                IF (.NOT. ASSOCIATED(D2O_OP_SPH))  ALLOCATE( D2O_OP_SPH)
+                IF (.NOT. ASSOCIATED(D2O_OP_SPH))  ALLOCATE(D2O_OP_SPH)
             ELSE
-                IF (.NOT. ASSOCIATED(D2O_OP_CART))  ALLOCATE( D2O_OP_CART)
+                IF (.NOT. ASSOCIATED(D2O_OP_CART))  ALLOCATE(D2O_OP_CART)
             ENDIF
         ENDIF
 
@@ -1542,16 +1580,25 @@ CONTAINS
             PREV_HASH=OP_HASH
 
             IF (ALLOCATED(OP_cache%S2A_OP)) THEN
-                SELECTTYPE (p_tmp=>OP_cache%S2A_OP(OP_HASH)%p)
-                TYPEIS (OPERATOR_D2D)
-                    D2D_OP_SPH=>p_tmp
-                    USE_CACHED_OP=.TRUE.
-                TYPEIS (OPERATOR_D2D_CART)
-                    D2D_OP_CART=>p_tmp
-                    USE_CACHED_OP=.TRUE.
-                CLASS DEFAULT
-                    STOP 222
-                ENDSELECT
+                USE_CACHED_OP=.TRUE.
+                IF ( .NOT. ASSOCIATED(OP_cache%S2A_OP(OP_HASH)%p)) THEN
+                    IF (run_data%solver%SPHERICAL) THEN
+                        ALLOCATE(D2D_OP_SPH)
+                        OP_cache%S2A_OP(OP_HASH)%p=>D2D_OP_SPH
+                    ELSE
+                        ALLOCATE(D2D_OP_CART)
+                        OP_cache%S2A_OP(OP_HASH)%p=>D2D_OP_CART
+                    ENDIF
+                ELSE
+                    SELECTTYPE (p_tmp=>OP_cache%S2A_OP(OP_HASH)%p)
+                    TYPEIS (OPERATOR_D2D)
+                        D2D_OP_SPH=>p_tmp
+                    TYPEIS (OPERATOR_D2D_CART)
+                        D2D_OP_CART=>p_tmp
+                    CLASS DEFAULT
+                        STOP 222
+                    ENDSELECT
+                ENDIF
             ELSEIF (run_data%solver%SPHERICAL) THEN
                 ALLOCATE(D2D_OP_SPH)
             ELSE
@@ -1559,8 +1606,8 @@ CONTAINS
             ENDIF
 
             IF (run_data%solver%SPHERICAL) THEN
-                CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_SPH(run_data, D2D_OP_SPH,  mpi, &
-                    Currents, OP_HASH, fields)
+                CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_SPH(run_data, USE_CACHED_OP, &
+                    D2D_OP_SPH,  mpi,    Currents, OP_HASH, fields)
                 IF (.NOT. USE_CACHED_OP)  CALL REWIND_IE_OP(D2D_OP_SPH)
             ELSE
                 CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_CART(run_data, D2D_OP_CART,  mpi, &
@@ -1579,9 +1626,10 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_SPH(run_data, D2D_OP,  mpi, &
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES_SPH(run_data, USE_CACHED_OP, D2D_OP,  mpi, &
             Currents, OP_HASH, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        LOGICAL, INTENT(IN) :: USE_CACHED_OP
         TYPE (OPERATOR_D2D), INTENT(INOUT) :: D2D_OP
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents(:)
@@ -1599,7 +1647,7 @@ CONTAINS
         IF ( .NOT. D2D_OP%IE_OP%FFT_IS_DONE) THEN
             CALL PRINTF_LOG("Start S2A calculation for source:", OP_HASH)
 
-            CALL PREPARE_OPERATOR(run_data, OP_HASH, mpi, .FALSE., D2D_OP)
+            CALL PREPARE_OPERATOR(run_data, OP_HASH, mpi, USE_CACHED_OP, D2D_OP)
 
             CALL LOGGER("CALCULATE SCALARS FOR S2A")
             CALL CALCULATE_SCALARS_S2A(run_data, OP_HASH, D2D_OP)
@@ -1827,19 +1875,29 @@ CONTAINS
 
         DEALLOC_AT_EXIT=.TRUE.
         IF (ALLOCATED(OP_cache%A2A_OP)) THEN
-            SELECTTYPE (p_tmp=> OP_cache%A2A_OP(OP_HASH)%p)
-            TYPE IS (OPERATOR_D2D_MATCH)
-                A2A_SPH=>p_tmp
-            TYPE IS (OPERATOR_D2D_MATCH_CART)
-                A2A_CART=>p_tmp
-            CLASS DEFAULT
-                STOP 222
-            ENDSELECT
             DEALLOC_AT_EXIT=.FALSE.
+            IF (.NOT. ASSOCIATED(OP_cache%A2A_OP(OP_HASH)%p)) THEN
+                IF (run_data%solver%SPHERICAL) THEN
+                     ALLOCATE(A2A_SPH)
+                     OP_cache%A2A_OP(OP_HASH)%p=>A2A_SPH
+                ELSE 
+                     ALLOCATE(A2A_CART)
+                     OP_cache%A2A_OP(OP_HASH)%p=>A2A_CART
+                ENDIF
+            ELSE
+                SELECTTYPE (p_tmp=> OP_cache%A2A_OP(OP_HASH)%p)
+                    TYPE IS (OPERATOR_D2D_MATCH)
+                        A2A_SPH=>p_tmp
+                    TYPE IS (OPERATOR_D2D_MATCH_CART)
+                        A2A_CART=>p_tmp
+                    CLASS DEFAULT
+                        STOP 222
+                ENDSELECT
+            ENDIF
         ENDIF
 
         IF (run_data%solver%SPHERICAL) THEN
-            IF ( .NOT. ASSOCIATED(A2A_OP)) ALLOCATE(A2A_SPH)
+            IF ( .NOT. ASSOCIATED(A2A_SPH)) ALLOCATE(A2A_SPH)
             A2A_OP=>A2A_SPH
             CALL CREATE_A2A_OPERATOR(run_data, OP_HASH, mpi, A2A_SPH)
         ELSE 
@@ -1890,7 +1948,7 @@ CONTAINS
                     fields(I_op)%E_bkg_cart, APPLY_GREENS_TENSOR_TO_CURRENT)
             ENDIF
         CLASS DEFAULT
-        STOP 222
+            STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
@@ -1906,10 +1964,11 @@ CONTAINS
         TYPE IS (OPERATOR_D2D_MATCH_CART)
             CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data,  A2A_OP,  fields)
         CLASS DEFAULT
-        STOP 222
+            STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
+
     SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(run_data,  A2A_OP,  fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
@@ -2339,5 +2398,46 @@ CONTAINS
         DEALLOCATE(E_a_loc, H_a_loc)
     ENDSUBROUTINE
 
+
+    SUBROUTINE PREPARE_OP_CACHE(run_data, Op_cache)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
+        INTEGER :: Ns, Nr, Ir, Is
+
+        Ns=SIZE(run_data%Sources)
+        IF (run_data%solver%SPHERICAL) THEN
+            Nr=SIZE(run_data%sph_recvs%r)
+        ELSE
+            Nr=1
+        ENDIF
+        IF (.NOT. ALLOCATED(Op_cache%A2A_OP)) THEN
+            ALLOCATE(OP_cache%A2A_OP(Ns))
+            DO Is=1, Ns
+                OP_cache%A2A_OP(Is)%p=>NULL()
+            ENDDO
+        ENDIF
+        IF (.NOT. ALLOCATED(Op_cache%A2O_OP)) THEN
+            ALLOCATE(OP_cache%A2O_OP(Ns, Nr))
+            DO Ir=1, Nr
+                DO Is=1, Ns
+                    OP_cache%A2O_OP(Is, Ir)%p=>NULL()
+                ENDDO
+            ENDDO
+        ENDIF
+        IF (.NOT. ALLOCATED(Op_cache%S2O_OP)) THEN
+            ALLOCATE(OP_cache%S2O_OP(Ns, Nr))
+            DO Ir=1, Nr
+                DO Is=1, Ns
+                    OP_cache%S2O_OP(Is, Ir)%p=>NULL()
+                ENDDO
+            ENDDO
+        ENDIF
+        IF (.NOT. ALLOCATED(Op_cache%S2A_OP)) THEN
+            ALLOCATE(OP_cache%S2A_OP(Ns))
+            DO Is=1, Ns
+                OP_cache%S2A_OP(Is)%p=>NULL()
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
 
 END MODULE  
