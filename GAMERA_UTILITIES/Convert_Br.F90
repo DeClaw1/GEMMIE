@@ -18,7 +18,7 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER :: N, Ntheta, Nphi, Nfreq, I
-    COMPLEX(DP), ALLOCATABLE :: Br(:,:,:),  Jphi(:,:,:), Jtheta(:,:,:)!, J_eqv(:,:,:,:)
+    COMPLEX(DP), ALLOCATABLE :: Br(:,:,:),  Jphi(:,:,:), Jtheta(:,:,:), J_eqv(:,:,:,:)
     COMPLEX(DP), ALLOCATABLE ::  J_eqv_t(:,:,:), J_eqv_p(:,:,:), J_eqv_r(:,:,:)
 #ifdef validate
     INTEGER :: B_s(3)
@@ -89,7 +89,10 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs, theta_s,&
         phi_s, q, Jtheta, Jphi )
 
-    !ALLOCATE (J_eqv(1:3, 1, Ntheta,  Nphi))
+#ifdef binary_output
+    ALLOCATE (J_eqv(1:3, 1, Ntheta,  Nphi))
+#endif
+
     ALLOCATE (J_eqv_t(1, Ntheta,  Nphi), J_eqv_p(1, Ntheta, Nphi), J_eqv_r(1, Ntheta, Nphi))
 
     CALL LOGGER ("Currents   DONE")
@@ -97,13 +100,23 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     PRINT*,'"Sources":['
     J_eqv_r=C_ZERO
     DO I=1, Nfreq
+        
         J_eqv_t(1, :, :)=CSHIFT(Jtheta(:,:,I), Nphi/2, 2)*CNV
         J_eqv_p(1, :, :)=-CSHIFT(Jphi(:,:,I), Nphi/2, 2)*CNV
+#ifdef binary_output
+        J_eqv(1,:,:,:)=J_eqv_t
+        J_eqv(2,:,:,:)=J_eqv_p
+        J_eqv(3,:,:,:)=J_eqv_r
+#endif
+
 
         src_name=TRIM(fout_name)//"_"//INT_2_STR(I)//".h5"
         out_name="RES"//"_"//INT_2_STR(I)
-        !CALL DUMP_ARRAY(J_eqv, TRIM(dir_name)//"/"//src_name , IERROR, ERR_MSG)
-        CALL WRITE_CURRENTS_TO_FILE(J_eqv_t, J_eqv_p, J_eqv_r, mpi, TRIM(dir_name)//"/"//src_name)
+#ifdef binary_output
+        CALL DUMP_ARRAY(J_eqv, TRIM(dir_name)//"/"//TRIM(src_name)//".bin" , IERROR, ERR_MSG)
+#endif
+
+        CALL WRITE_CURRENTS_TO_FILE(J_eqv_t, J_eqv_p, J_eqv_r, mpi, TRIM(dir_name)//"/"//TRIM(src_name))
 
         PRINT*, "{"
         PRINT*, '"Frequency": ', freqs(I), ',',  '	"Source Type": "Distributed currents",'

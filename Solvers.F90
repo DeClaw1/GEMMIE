@@ -1483,7 +1483,6 @@ CONTAINS
         ELSE
             IF (ALLOCATED(fields(I)%E_bkg_cart)) DEALLOCATE(fields(I)%E_bkg_cart)
             CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly,fields(I)%E_bkg_cart)
-            fields(I)%E_bkg_cart(:,1, 0,0,0,:,:)=1
         ENDIF
     ENDSUBROUTINE
 
@@ -1646,8 +1645,10 @@ CONTAINS
                         SOURCE_IS_NOT_ANOMALY, J_ext)
                     CALL APPLY_OPERATOR_S2A(D2D_OP, J_ext, E_loc(:,1:N,:,:))
                 ENDIF
-
-                CALL ALLOCATE_E_BKG(run_data, K_op, fields)
+                
+                IF (J_theta(1)==1) THEN
+                    CALL ALLOCATE_E_BKG(run_data, K_op, fields)
+                ENDIF
 
                 IF (run_data%SPH_Anomaly%Nphi==D2D_OP%Src%Nphi) THEN
                     fields(K_op)%E_bkg(:, J_theta(1):J_theta(2),:,:)=E_loc(:,1:N,:,:)
@@ -1661,6 +1662,7 @@ CONTAINS
 
             J_theta(1)=J_theta(2)+1
             J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
+            D2D_OP%IE_OP%FFT_IS_DONE=J_theta(1)>N_theta_obs
         ENDDO THETAS
 
     ENDSUBROUTINE
