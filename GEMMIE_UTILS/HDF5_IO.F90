@@ -113,6 +113,7 @@ MODULE HDF5_IO
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER :: Ns, I
 
+        IF (run_data%solver%IO_format/= HDF5_FORMAT) RETURN
         Ns=SIZE(run_data%Sources)
 
         DO I=1, Ns
@@ -145,6 +146,7 @@ MODULE HDF5_IO
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER :: Ns, I
 
+        IF (run_data%solver%IO_format/= HDF5_FORMAT) RETURN
         Ns=SIZE(run_data%Sources)
 
         DO I=1, Ns
