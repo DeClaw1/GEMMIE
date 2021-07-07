@@ -35,10 +35,12 @@ MODULE HDF5_IO_UTILITIES_MODULE
     ENDINTERFACE
 
     INTERFACE READ_ARRAY
+        MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_1
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_3
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_2
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_6
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_7
+        MODULE PROCEDURE GET_COMPLEX_DATA_SET_1
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_3
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_2
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_6
@@ -88,7 +90,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
     PUBLIC ::  LOAD_B_CMP_FROM_GAMERA_OUTPUT
     PUBLIC :: ADD_ATTRIBUTE
     
-    PUBLIC :: WRITE_CURRENTS_TO_FILE
+    PUBLIC :: WRITE_CURRENTS_TO_FILE, READ_FIELD_FROM_FILE
     PUBLIC :: WRITE_ARRAY, WRITE_ARRAY_AS_1D, READ_ARRAY
     PUBLIC :: ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET
     PUBLIC :: INIT_WORK_WITH_HDF5, INIT_WORK_WITH_FILE, CREATE_EMPTY_FILE
@@ -356,6 +358,14 @@ CONTAINS
         CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
     ENDSUBROUTINE
 
+    SUBROUTINE GET_COMPLEX_DATA_SET_DIST_1(file_id, val_name, mpi, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(OUT) :: val(:)
+        CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
     SUBROUTINE GET_COMPLEX_DATA_SET_DIST_3(file_id, val_name, mpi, val)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -445,6 +455,14 @@ CONTAINS
         CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
     ENDSUBROUTINE
 
+    SUBROUTINE GET_COMPLEX_DATA_SET_1(file_id, val_name, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        COMPLEX(DP), INTENT(OUT) :: val(:)
+        TYPE(MPI_STATE_TYPE):: mpi
+        CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
     SUBROUTINE GET_COMPLEX_DATA_SET_3(file_id, val_name, val)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -452,7 +470,6 @@ CONTAINS
         TYPE(MPI_STATE_TYPE):: mpi
         CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
-
 
     SUBROUTINE ADD_COMPLEX_DATA_SET_6(val, val_name, file_id, out_type)
         INTEGER(HID_T) , INTENT(IN):: file_id         
@@ -1184,6 +1201,48 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE READ_FIELD_FROM_FILE(fname, EH, mpi, Ftheta, Fphi, Fr);
+        CHARACTER(len=*), INTENT(IN) :: fname
+        CHARACTER(len=*), INTENT(IN) :: EH
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP),  INTENT(OUT) :: Ftheta(:,:,:), Fphi(:,:,:), Fr(:,:,:)
+        INTEGER(HID_T) :: file_id
+        INTEGER :: h5_error
+        COMPLEX(DP) :: TMP(SIZE(Ftheta))
+        CALL OPEN_FILE_RD(fname, file_id)
+
+        IF (LEN_TRIM(EH)==2) THEN
+            CALL READ_ARRAY(file_id, TRIM(EH)//"_theta", mpi, TMP) 
+            Ftheta=RESHAPE(TMP, SHAPE(Ftheta))
+
+            CALL READ_ARRAY(file_id, TRIM(EH)//"_phi", mpi, TMP) 
+            Fphi=RESHAPE(TMP, SHAPE(Ftheta))
+
+            CALL READ_ARRAY(file_id, TRIM(EH)//"_r", mpi, TMP) 
+            Fr=RESHAPE(TMP, SHAPE(Fr))
+        ELSEIF (LEN_TRIM(EH)==1) THEN
+            CALL READ_ARRAY(file_id, TRIM(EH)//"n_theta", mpi, TMP) 
+            Ftheta=RESHAPE(TMP, SHAPE(Ftheta))
+
+            CALL READ_ARRAY(file_id, TRIM(EH)//"n_phi", mpi, TMP) 
+            Fphi=RESHAPE(TMP, SHAPE(Ftheta))
+
+            CALL READ_ARRAY(file_id, TRIM(EH)//"n_r", mpi, TMP) 
+            Fr=RESHAPE(TMP, SHAPE(Fr))
+
+            CALL READ_ARRAY(file_id, TRIM(EH)//"a_theta", mpi, TMP) 
+            Ftheta=RESHAPE(TMP, SHAPE(Ftheta))+Ftheta
+
+            CALL READ_ARRAY(file_id, TRIM(EH)//"a_phi", mpi, TMP) 
+            Fphi=RESHAPE(TMP, SHAPE(Ftheta))+Fphi
+
+            CALL READ_ARRAY(file_id, TRIM(EH)//"a_r", mpi, TMP) 
+            Fr=RESHAPE(TMP, SHAPE(Fr))+Fr
+        ENDIF
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
 
     SUBROUTINE INIT_WORK_WITH_HDF5()
         INTEGER     ::   h5_error 
@@ -1262,6 +1321,7 @@ CONTAINS
         INTEGER(HID_T), INTENT(IN) :: file_id
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         IF (mpi%master) CALL FINALIZE_WORK_WITH_FILE(file_id)
+        CALL BARRIER(mpi)
     ENDSUBROUTINE
 
     SUBROUTINE CHECK_STOP(h5_error, fname, line)

@@ -39,13 +39,19 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         PGIEM2G_CalcRecalculationGreenTensor=>CalcRecalculationGreenTensor,&
         PGIEM2G_CALC_FFT_OF_A2O_KERNEL=>CALC_FFT_OF_A2O_KERNEL,&
         PGIEM2G_APPLY_S2O_OP=>ReCalculation,&
-        PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O=>SET_FAKE_CONDUCTIVITY
+        PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O=>SET_FAKE_CONDUCTIVITY, &
+        PGIME2G_MT_NORMAL_FILED=>PLANE_WAVE,&
+        PGIEM2G_MT_RHS=>PlaneWaveIntegralP2, &
+        PGIEM2G_EX=>EX, PGIEM2G_EY=>EY, PGIEM2G_EZ=>EZ,&
+        PGIEM2G_HX=>HX, PGIEM2G_HY=>HY, PGIEM2G_HZ=>HZ
+
 
 #endif
     IMPLICIT NONE
     PRIVATE 
 
     INTEGER, PARAMETER ::PERM_G_TO_P(7)=[7,1,2,3,4,5,6]
+    INTEGER, PARAMETER ::PERM_P_TO_G(7)=[2,3,4,5,6,7,1]
 
     LOGICAL :: PGIEM2G_INITIATED=.FALSE.
 
@@ -107,6 +113,9 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC  :: CREATE_A2O_OPERATOR_PGIEM2G, DEALLOCATE_A2O_CART
     PUBLIC  :: REWIND_IE_OP
     PUBLIC  :: SOLVE_IE_PGIEM2G
+
+    PUBLIC  :: CALCULATE_MT_NORMAL_FIELD, CALCULATE_MT_RHS
+
     PUBLIC  :: INIT_PGIEM2G
 
 CONTAINS 
@@ -499,7 +508,66 @@ CONTAINS
             A2O_OP%siga=>NULL()
         ENDIF
     ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_MT_NORMAL_FIELD(run_data, I_src,  E_n, H_n)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        COMPLEX(DP),  INTENT(INOUT)::E_n(:,:,:,:)
+        COMPLEX(DP),  INTENT(INOUT)::H_n(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: F0(:,:,:,:)
+#ifdef MERGE_PGIEM2G
+        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        INTEGER :: N, I
+        
+        bkg=GET_PGIEM2G_BKG(run_data)
+        CALL PGIEM2G_Set_Freq(bkg, run_data%Sources(I_src)%freq)
+        IF (run_data%Sources(I_src)%src_type==MT_PX_SOURCE) THEN
+            ALLOCATE(F0(SIZE(E_n,1), PGIEM2G_EX:PGIEM2G_HZ, SIZE(E_n,3), SIZE(E_n,4)))
+            F0=C_ZERO
+            CALL PGIME2G_MT_NORMAL_FILED (PGIEM2G_EX,bkg, run_data%Cart_recvs%depths, F0)  
+            E_n=F0(:, PGIEM2G_EX:PGIEM2G_EZ,:,:)
+            H_n=F0(:, PGIEM2G_HX:PGIEM2G_HZ,:,:)
+        ENDIF
 
+        IF (run_data%Sources(I_src)%src_type==MT_PY_SOURCE) THEN
+            ALLOCATE(F0(SIZE(E_n,1), PGIEM2G_EX:PGIEM2G_HZ, SIZE(E_n,3), SIZE(E_n,4)))
+            F0=C_ZERO
+            CALL PGIME2G_MT_NORMAL_FILED (PGIEM2G_EY,bkg, run_data%Cart_recvs%depths, F0)  
+            E_n=F0(:, PGIEM2G_EX:PGIEM2G_EZ,:,:)
+            H_n=F0(:, PGIEM2G_HX:PGIEM2G_HZ,:,:)
+        ENDIF
+#endif
+    ENDSUBROUTINE 
+
+    SUBROUTINE CALCULATE_MT_RHS(run_data, I_src,  E_bkg)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        COMPLEX(DP),INTENT(OUT)::E_bkg(:,:,:,:,:,:,:)
+#ifdef MERGE_PGIEM2G
+        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
+
+        COMPLEX(DP), ALLOCATABLE::tmp(:,:,:,:,:,:,:)
+        INTEGER :: N, I, ES(7)
+        
+        bkg=GET_PGIEM2G_BKG(run_data)
+        CALL PGIEM2G_Set_Freq(bkg, run_data%Sources(I_src)%freq)
+        anomaly= GET_PGIEM2G_ANOMALY(run_data, bkg)
+
+        IF (run_data%Sources(I_src)%src_type==MT_PX_SOURCE) THEN
+            ES=CSHIFT(SHAPE(E_bkg), 1)
+            ALLOCATE(tmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
+            CALL PGIEM2G_MT_RHS (PGIEM2G_EX,bkg, anomaly, tmp )
+            E_bkg=RESHAPE(tmp, SHAPE(E_bkg), ORDER=PERM_P_TO_G)
+
+        ELSEIF (run_data%Sources(I_src)%src_type==MT_PY_SOURCE) THEN
+            ES=CSHIFT(SHAPE(E_bkg), 1)
+            ALLOCATE(tmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
+            CALL PGIEM2G_MT_RHS  (PGIEM2G_EY,bkg, anomaly, tmp )  
+            E_bkg=RESHAPE(tmp, SHAPE(E_bkg), ORDER=PERM_P_TO_G)
+        ENDIF
+#endif
+    ENDSUBROUTINE 
 #ifdef MERGE_PGIEM2G
     FUNCTION  GET_PGIEM2G_BKG(run_data) RESULT(bkg)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -587,7 +655,7 @@ CONTAINS
         IF (ASSOCIATED(pE_sol)) THEN
             ES=CSHIFT(SHAPE(pE_sol),-1)
             ALLOCATE(tmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
-            tmp=RESHAPE(pE_sol, ES, ORDER=PERM_G_TO_P)
+            tmp=RESHAPE(pE_sol, ES, ORDER=PERM_P_TO_G)
         ELSE
             ALLOCATE(tmp(0,0,0,0,0,0,0))
         ENDIF

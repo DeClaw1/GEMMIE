@@ -119,8 +119,9 @@ CONTAINS
             CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP ,  Currents_src, All_results%fields)
-            CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
 
+            CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+            
             CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
             CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
                 SRC_HASH, OP_tree%Cached_OP, All_results%fields)
@@ -1479,8 +1480,9 @@ CONTAINS
         IF (run_data%solver%SPHERICAL) THEN
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
+        ELSE
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
         ENDIF
-
         CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi, SRC_HASH,  Currents,  OP_cache, fields)
         CALL CHECK_MEM(" BEFORE STORAGE", mpi)
 
@@ -1546,6 +1548,28 @@ CONTAINS
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
             CALL  CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, run_data%SPH_Anomaly,&
                 run_data%Sources(I)%shs_coeffs,  fields(I)%E_bkg)
+        ENDDO
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: I, Ns 
+        TYPE (BACKGROUND_TYPE) :: bkg
+        Ns=SIZE(run_data%Sources)
+
+        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+
+        DO I=1, Ns
+            IF (SRC_HASH>0) THEN
+                IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+            ENDIF
+            IF (run_data%Sources(I)%src_type/=MT_PX_SOURCE .AND. run_data%Sources(I)%src_type/=MT_PY_SOURCE) CYCLE
+            CALL ALLOCATE_E_BKG(run_data, I, fields)
+            CALL CALCULATE_MT_RHS(run_data, I,  fields(I)%E_bkg_cart)
+
         ENDDO
 
     ENDSUBROUTINE
@@ -1621,7 +1645,7 @@ CONTAINS
             IF (.NOT. USE_CACHED_OP)   CALL DEALLOCATE_FFT_BUFFERS(D2D_OP_SPH)
             CALL DEALLOCATE_SCALARS(D2D_OP_SPH)
             IF (.NOT. USE_CACHED_OP)   DEALLOCATE(D2D_OP_SPH)
-        ELSEIF (.NOT. USE_CACHED_OP)   THEN
+        ELSEIF (.NOT. USE_CACHED_OP .AND. ASSOCIATED(D2D_OP_CART))   THEN
             CALL DEALLOCATE_S2A_CART(D2D_OP_CART)
         ENDIF
     ENDSUBROUTINE
@@ -2192,7 +2216,7 @@ CONTAINS
             CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, SRC_HASH, fields)
             CALL CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
         ELSE
-            CALL CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, mpi, SRC_HASH, fields)
+            CALL CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, SRC_HASH, fields)
         ENDIF
 
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi,  store_currents, SRC_HASH, &
@@ -2200,9 +2224,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, mpi, SRC_HASH, fields)
+    SUBROUTINE CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, SRC_HASH, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER, INTENT(IN) :: SRC_HASH
         INTEGER :: I, Ns
@@ -2223,6 +2246,9 @@ CONTAINS
             IF (run_data%Sources(I)%src_type==MT_PY_SOURCE) THEN
                 CALL LOGGER("CALCULATE NORMAL FIELD FOR MT Y polarization")
             ENDIF
+            CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I, STORE_NORMAL_FIELD, fields)
+            CALL CALCULATE_MT_NORMAL_FIELD(run_data, I,  fields(I)%E_n, fields(I)%H_n)
+
         ENDDO
     ENDSUBROUTINE
 

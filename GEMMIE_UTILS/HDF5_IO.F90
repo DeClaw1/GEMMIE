@@ -170,15 +170,17 @@ MODULE HDF5_IO
         CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
         CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
         CHARACTER(len=6) :: nm(3)
-        INTEGER :: Icmp, Ik
+        INTEGER :: Icmp, Ik, I_bnd
         INTEGER :: S(4)
         IF (run_data%solver%SAVE_EM_FIELDS ) THEN
 
             CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
             IF (run_data%solver%SPHERICAL) THEN
                 nm=names_sph
+                I_bnd=1
             ELSE
                 nm=names_cart
+                I_bnd=2
             ENDIF
             IF (A_or_N .EQV. STORE_ANOMALOUS_FIELD) THEN
                 IF (.NOT. ALLOCATED(fields(I)%E_a)) THEN
@@ -186,18 +188,31 @@ MODULE HDF5_IO
                     RETURN
                 ENDIF
                 S=SHAPE(fields(I)%E_a)
-                ALLOCATE(EH_cmp(S(3), S(2), S(4)))
+                IF (run_data%solver%SPHERICAL) THEN
+                    ALLOCATE(EH_cmp(S(3), S(2), S(4)))
+                ELSE
+                    ALLOCATE(EH_cmp(S(1), S(3), S(4)))
+                ENDIF
                 Ik=1
-                DO Icmp=LBOUND(fields(I)%E_a,1), UBOUND(fields(I)%E_a,1)
-                    EH_cmp=RESHAPE(fields(I)%E_a(Icmp,:,:,:), SHAPE(EH_cmp), ORDER=[2, 1, 3])
+                DO Icmp=LBOUND(fields(I)%E_a, I_bnd), UBOUND(fields(I)%E_a, I_bnd)
+                    IF (run_data%solver%SPHERICAL) THEN
+                        EH_cmp=RESHAPE(fields(I)%E_a(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
+                    ELSE
+                        EH_cmp=RESHAPE(fields(I)%E_a(:,Icmp,:,:), SHAPE(EH_cmp))
+                    ENDIF
+
                     CALL WRITE_ARRAY_AS_1D(file_id, TRIM("Ea"//nm(Ik)), EH_cmp, mpi)
                     CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("Ea"//nm(Ik)), &
                         "units", "V/m", mpi)
                     Ik=Ik+1
                 ENDDO
                 Ik=1
-                DO Icmp=LBOUND(fields(I)%H_a,1), UBOUND(fields(I)%H_a,1)
-                    EH_cmp=RESHAPE(fields(I)%H_a(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
+                DO Icmp=LBOUND(fields(I)%H_a, I_bnd), UBOUND(fields(I)%H_a, I_bnd)
+                    IF (run_data%solver%SPHERICAL) THEN
+                        EH_cmp=RESHAPE(fields(I)%H_a(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
+                    ELSE
+                        EH_cmp=RESHAPE(fields(I)%H_a(:,Icmp,:,:), SHAPE(EH_cmp))
+                    ENDIF
                     CALL WRITE_ARRAY_AS_1D(file_id, TRIM("Ha"//nm(Ik)), EH_cmp, mpi)
                     CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("Ha"//nm(Ik)), &
                         "units", "A/m", mpi)
@@ -209,18 +224,30 @@ MODULE HDF5_IO
                     RETURN
                 ENDIF
                 S=SHAPE(fields(I)%E_n)
-                ALLOCATE(EH_cmp(S(3), S(2), S(4)))
+                IF (run_data%solver%SPHERICAL) THEN
+                    ALLOCATE(EH_cmp(S(3), S(2), S(4)))
+                ELSE
+                    ALLOCATE(EH_cmp(S(1), S(3), S(4)))
+                ENDIF
                 Ik=1
-                DO Icmp=LBOUND(fields(I)%E_n,1), UBOUND(fields(I)%E_n,1)
-                    EH_cmp=RESHAPE(fields(I)%E_n(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
+                DO Icmp=LBOUND(fields(I)%E_n, I_bnd), UBOUND(fields(I)%E_n, I_bnd)
+                    IF (run_data%solver%SPHERICAL) THEN
+                        EH_cmp=RESHAPE(fields(I)%E_n(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
+                    ELSE
+                        EH_cmp=RESHAPE(fields(I)%E_n(:,Icmp,:,:), SHAPE(EH_cmp))
+                    ENDIF
                     CALL WRITE_ARRAY_AS_1D(file_id, TRIM("En"//nm(Ik)), EH_cmp, mpi)
                     CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("En"//nm(Ik)), &
                         "units", "V/m", mpi)
                     Ik=Ik+1
                 ENDDO
                 Ik=1
-                DO Icmp=LBOUND(fields(I)%H_n,1), UBOUND(fields(I)%H_n,1)
-                    EH_cmp=RESHAPE(fields(I)%H_n(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
+                DO Icmp=LBOUND(fields(I)%H_n, I_bnd), UBOUND(fields(I)%H_n, I_bnd)
+                    IF (run_data%solver%SPHERICAL) THEN
+                        EH_cmp=RESHAPE(fields(I)%H_n(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
+                    ELSE
+                        EH_cmp=RESHAPE(fields(I)%H_n(:,Icmp,:,:), SHAPE(EH_cmp))
+                    ENDIF
                     CALL WRITE_ARRAY_AS_1D(file_id, TRIM("Hn"//nm(Ik)), EH_cmp, mpi)
                     CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("Hn"//nm(Ik)), &
                         "units", "A/m", mpi)
@@ -243,7 +270,7 @@ MODULE HDF5_IO
         CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
         CHARACTER(len=6) :: nm(3), num
         CHARACTER(len=20) :: nm2
-        INTEGER :: Icmp, Ik, I_nested
+        INTEGER :: Icmp, Ik, I_nested, I_bnd
         INTEGER :: S(4)
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
         IF (run_data%solver%SAVE_EM_FIELDS ) THEN
@@ -251,8 +278,10 @@ MODULE HDF5_IO
             CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
             IF (run_data%solver%SPHERICAL) THEN
                 nm=names_sph
+                I_bnd=1
             ELSE
                 nm=names_cart
+                I_bnd=2
             ENDIF
             S=SHAPE(fields(I)%nested(1)%E_a_out)
             ALLOCATE(EH_cmp(S(3), S(2), S(4)))

@@ -17,17 +17,17 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     CHARACTER(len=1024) ::fout_name, src_name, out_name
     LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER :: N, Ntheta, Nphi, Nfreq, I
+    INTEGER :: N, Ntheta, Nphi, Nfreq, I, Narg 
     COMPLEX(DP), ALLOCATABLE :: Br(:,:,:),  Jphi(:,:,:), Jtheta(:,:,:), J_eqv(:,:,:,:)
     COMPLEX(DP), ALLOCATABLE ::  J_eqv_t(:,:,:), J_eqv_p(:,:,:), J_eqv_r(:,:,:)
-#ifdef validate
     INTEGER :: B_s(3)
     COMPLEX(DP), ALLOCATABLE :: Bt(:,:,:),  Bp(:,:,:)
-#endif
+
     REAL(DP), ALLOCATABLE :: theta_s(:), phi_s(:), freqs(:)
-    COMPLEX(DP), ALLOCATABLE :: coeffs(:,:,:)
+    COMPLEX(DP), ALLOCATABLE :: coeffs(:,:,:), coeffs2(:,:,:)
     REAL(DP) ::q, dt, dphi, dtheta
     INTEGER :: IERROR
+    CHARACTER(len=128) :: FT
     CHARACTER(len=128) ::ERR_MSG
     CHARACTER(len=128) :: dir_name, src_domain 
     CALL INITTIMER
@@ -37,16 +37,45 @@ PROGRAM CONVERT_BR_FROM_GAMERA
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
     CALL INIT_WORK_WITH_HDF5()
 
+    Narg=COMMAND_ARGUMENT_COUNT()
+
     use_log=.FALSE.
     mpi%me=0
     mpi%comm_size=1
-
 
     READ*, br_file 
     READ*,  N
     READ*, dir_name
     READ*, fout_name
     READ*, src_domain
+
+    IF (Narg>0) THEN
+        CALL GET_COMMAND_ARGUMENT(1, FT)
+        Ntheta=720
+        Nphi=1440
+        ALLOCATE(Bt(Ntheta,Nphi,1), Bp(Ntheta, Nphi,1), Br(Ntheta, Nphi,1))
+        
+        IF (FT=="T") THEN
+            CALL READ_FIELD_FROM_FILE(TRIM(br_file), "H", mpi, Bt, Bp, Br);
+        ELSE
+            CALL READ_FIELD_FROM_FILE(TRIM(br_file), "Hn", mpi, Bt, Bp, Br);
+        ENDIF
+
+
+
+        ALLOCATE(coeffs(-N:N,1:N, 1))
+        ALLOCATE(coeffs2(-N:N,1:N, 1))
+        CALL GET_EPS_N_M_BY_BR(N, Br, FEJER_QUADRATURE, coeffs)
+        CALL GET_EPS_N_M_BY_Bt_Bp(N, Bt, Bp, FEJER_QUADRATURE, coeffs2)
+
+
+        CALL DUMP_ARRAY(coeffs, TRIM(dir_name)//"/"//TRIM(fout_name)//"_r.bin" , IERROR, ERR_MSG)
+        CALL DUMP_ARRAY(coeffs2, TRIM(dir_name)//"/"//TRIM(fout_name)//"_t.bin" , IERROR, ERR_MSG)
+        CALL FINALIZE_WORK_WITH_HDF5()
+        STOP
+    ENDIF
+
+
 
     CALL PREPARE_B_CMP(TRIM(br_file), "dBr", 2,  Br, dt)
 
