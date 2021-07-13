@@ -56,18 +56,21 @@ MODULE SOLVERS
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS
 
-
+    PUBLIC :: ALLOCATE_E_BKG, ALLOCATE_E_sol, ALLOCATE_E_guess
+    PUBLIC :: CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES
+    PUBLIC :: SOLVE_IE_FOR_ALL_SOURCES
 CONTAINS
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, All_results, Ext_cache)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, results_cache, Ext_cache)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(FIELDS_TREE),  INTENT(INOUT) :: all_results
-        TYPE(OPERATORS_TREE), OPTIONAL, INTENT(INOUT), TARGET :: Ext_cache
+        TYPE(FIELDS_TREE), OPTIONAL, TARGET,  INTENT(INOUT) :: results_cache 
+        TYPE(OPERATORS_TREE), OPTIONAL, TARGET,  INTENT(INOUT) :: Ext_cache
         LOGICAL :: ONE_BY_ONE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
         TYPE(OPERATORS_TREE), POINTER :: OP_tree
+        TYPE(FIELDS_TREE),  POINTER :: all_results
         INTEGER :: I, SRC_HASH, SRC_HASH_PREV, Ns
         LOGICAL :: success
 
@@ -79,8 +82,16 @@ CONTAINS
 
         CALL CHECK_MEM("START", mpi)
         Ns=SIZE(run_data%Sources)
-        IF (ALLOCATED(all_results%fields)) DEALLOCATE(all_results%fields)
-        ALLOCATE(all_results%fields(Ns))
+
+        IF (PRESENT(results_cache)) THEN
+            all_results=>results_cache
+        ELSE
+            ALLOCATE(all_results)
+        ENDIF
+        IF ( .NOT. ALLOCATED(all_results%fields)) THEN
+            ALLOCATE(all_results%fields(Ns))
+            all_results%fields(:)%SPHERICAL=run_data%solver%SPHERICAL
+        ENDIF
 
         SRC_HASH_PREV=0
 
@@ -144,9 +155,13 @@ CONTAINS
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) &
-                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH, OP_tree,  All_results)
+                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH, OP_tree, &
+                All_results, .NOT. PRESENT(results_cache))
 
-            CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)
+            IF ( .NOT. PRESENT(results_cache)) THEN
+                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)
+            ENDIF
+
             CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
             IF (SRC_HASH <0) EXIT ALL_SOURCES
         ENDDO ALL_SOURCES
@@ -158,11 +173,12 @@ CONTAINS
     ENDSUBROUTINE
 
     RECURSIVE SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data_prev, mpi,&
-            SRC_HASH, OP_tree_prev, results_prev)
+            SRC_HASH, OP_tree_prev, results_prev, clean_res)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
         TYPE(OPERATORS_TREE),  INTENT(INOUT) :: OP_tree_prev
+        TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
+        LOGICAL, INTENT(IN) :: clean_res
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(RUN_INPUT)  :: run_data
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents(:)
@@ -220,10 +236,11 @@ CONTAINS
 
             CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
 
-            IF (ALLOCATED(results_prev%Nested_Fields(I_n)%fields)) THEN
-                DEALLOCATE(results_prev%Nested_Fields(I_n)%fields)
+            IF ( .NOT. ALLOCATED(results_prev%Nested_Fields(I_n)%fields)) THEN
+                ALLOCATE(results_prev%Nested_Fields(I_n)%fields(Ns))
+                results_prev%Nested_Fields(I_n)%fields(:)%SPHERICAL= &
+                    run_data%solver%SPHERICAL
             ENDIF
-            ALLOCATE(results_prev%Nested_Fields(I_n)%fields(Ns))
 
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
                 results_prev%Nested_Fields(I_n)%fields, Currents)
@@ -289,9 +306,10 @@ CONTAINS
 
             IF ( ALLOCATED(run_data%NIE_DATA)) &
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH,&
-                OP_tree_prev%Nested_OPs(I_n),  results_prev%Nested_Fields(I_n))
-
-            CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, results_prev%Nested_Fields(I_n)%fields)
+                OP_tree_prev%Nested_OPs(I_n),  results_prev%Nested_Fields(I_n), clean_res)
+            IF (clean_res) THEN
+                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, results_prev%Nested_Fields(I_n)%fields)
+            ENDIF
         ENDDO
 
 
@@ -724,6 +742,8 @@ CONTAINS
             CALL PREPARE_OPERATOR(run_data, mpi, A2A_OP)
 
             CALL CALCULATE_A2A(run_data, I, A2A_OP)
+        ELSE
+            CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, A2A_OP)
         ENDIF
 
         IF (run_data%Sources(I)%dump_tensors .AND. .NOT. run_data%Sources(I)%load_a2a_tensors ) &        
@@ -922,27 +942,36 @@ CONTAINS
                         IF (IS_NOT_DIST_SOURCE(run_data, K_op,  A_or_S, Apply_to_EJ)) CYCLE
 
                         IF ( GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH ) CYCLE
-
-                        IF (run_data%solver%SPHERICAL) THEN
-                            CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
-                                run_data, D2O_OP_SPH, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+                        IF (.NOT. run_data%Adjoint_problem) THEN
+                            IF (run_data%solver%SPHERICAL) THEN
+                                CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
+                                    run_data, D2O_OP_SPH, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+                            ELSE
+                                CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
+                                    run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
+                            ENDIF 
                         ELSE
-                            CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
-                                run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
-                        ENDIF 
+                            IF (run_data%solver%SPHERICAL) THEN
+                                CALL CALCULATE_E_BKG_BY_ADJOINT_SPH(run_data, D2O_OP_SPH, K_op,  I_obs_r,  fields)
+                            ELSE
+                                CALL CALCULATE_E_BKG_BY_ADJOINT_CART( D2O_OP_CART, fields(K_op)%E_a, fields(K_op)%H_a, &
+                                         fields(K_op)%E_bkg_cart)
+                            ENDIF 
+                        ENDIF
                     ENDDO
                     J_theta(1)=J_theta(2)+1
                     J_theta(2)=MIN(J_theta(2)+N_loc_max, N_theta_obs)
                     IF ( .NOT. run_data%solver%SPHERICAL) EXIT THETAS
                 ENDDO THETAS
 
-                IF ( run_data%solver%SPHERICAL) THEN
-                    CALL STORE_CALCULATED_EM_FIELDS(run_data,  A_or_S, I_obs_r, OP_HASH, &
-                        mpi, Apply_to_EJ, EM_TMP, fields)
-                ELSE
+                IF (.NOT. run_data%Adjoint_problem) THEN
+                    IF ( run_data%solver%SPHERICAL) THEN
+                        CALL STORE_CALCULATED_EM_FIELDS(run_data,  A_or_S, I_obs_r, OP_HASH, &
+                            mpi, Apply_to_EJ, EM_TMP, fields)
+                    ELSE
 
+                    ENDIF
                 ENDIF
-
                 CALL REWIND_OPERATOR(D2O_OP, .NOT. USE_CACHED_OP)
 
             ENDDO ALL_SOURCES
@@ -1085,6 +1114,7 @@ CONTAINS
 
         TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
 
+                
         CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
             fields, EM_TMP, Apply_to_EJ)
 
@@ -1137,6 +1167,28 @@ CONTAINS
         ELSE
             STOP "SOMETHING WRONG AT "//__FILE__
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_E_BKG_BY_ADJOINT_SPH(run_data, D2O_OP, K_op,  I_obs_r,  fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE (OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
+        INTEGER, INTENT(IN) :: K_op, I_obs_r
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+
+        COMPLEX(DP), ALLOCATABLE :: E_a_loc(:,:,:), H_a_loc(:,:,:)
+
+        ALLOCATE( E_a_loc(D2O_OP%Ntheta_obs, 1:3,&
+            D2O_OP%IE_OP%Domain%Nphi_loc(1):D2O_OP%IE_OP%Domain%Nphi_loc(2) ))
+
+        ALLOCATE( H_a_loc(D2O_OP%Ntheta_obs, 1:3, &
+            D2O_OP%IE_OP%Domain%Nphi_loc(1):D2O_OP%IE_OP%Domain%Nphi_loc(2) ))
+    
+        E_a_loc=RESHAPE(fields(K_op)%E_a(:,:,I_obs_r,:), SHAPE(E_a_loc), ORDER=[2, 1, 3])        
+        H_a_loc=RESHAPE(fields(K_op)%H_a(:,:,I_obs_r,:), SHAPE(H_a_loc), ORDER=[2, 1, 3])      
+
+        IF (I_obs_r==1) fields(K_op)%E_bkg=C_ZERO
+        CALL APPLY_OPERATOR_S2O_ADJOINT(D2O_OP, E_BASED_SRC,  E_a_loc, fields(K_op)%E_bkg) 
+        CALL APPLY_OPERATOR_S2O_ADJOINT(D2O_OP, H_BASED_SRC,  H_a_loc, fields(K_op)%E_bkg) 
     ENDSUBROUTINE
 
     SUBROUTINE ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,       &
@@ -1241,6 +1293,8 @@ CONTAINS
         LOGICAL :: RES
 
         RES=.FALSE.
+
+        IF (run_data%Adjoint_problem) RETURN
 
         IF (A_or_S  .EQV. SOURCE_IS_NOT_ANOMALY) THEN 
             IF (run_data%Sources(I_src)%src_type/=OUTSIDE_ANOMALY_SOURCE) THEN
@@ -1513,18 +1567,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE ALLOCATE_E_BKG(run_data,  I, fields)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
-        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
-        IF (run_data%solver%SPHERICAL) THEN
-            IF (ALLOCATED(fields(I)%E_bkg)) DEALLOCATE(fields(I)%E_bkg)
-            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly,fields(I)%E_bkg)
-        ELSE
-            IF (ALLOCATED(fields(I)%E_bkg_cart)) DEALLOCATE(fields(I)%E_bkg_cart)
-            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly,fields(I)%E_bkg_cart)
-        ENDIF
-    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -2319,22 +2361,23 @@ CONTAINS
         SELECTTYPE (A2A_OP)
         TYPE IS (OPERATOR_D2D_MATCH)
             CALL CALCULATE_FIELD_IN_ANOMALY_SPH(run_data, I_op,  fields(I_op)%E_bkg,&
-                A2A_OP, fields(I_op)%E_sol)
+                A2A_OP, fields(I_op)%E_sol, fields(I_op)%E_guess)
         TYPE IS (OPERATOR_D2D_MATCH_CART)
             CALL CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_op,  fields(I_op)%E_bkg_cart,&
-                A2A_OP, fields(I_op)%E_sol_cart)
+                A2A_OP, fields(I_op)%E_sol_cart, fields(I_op)%E_guess_cart)
         CLASS DEFAULT
         STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_SPH(run_data,I, E_bkg, A2A_OP, E_sol)
+    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_SPH(run_data,I, E_bkg, A2A_OP, E_sol, E_guess)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_bkg(:, :, :,:)
         TYPE(OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_guess(:, :, :,:)
 
         COMPLEX(DP), ALLOCATABLE :: E0(:,:,:,:)
         INTEGER :: IERROR
@@ -2350,39 +2393,42 @@ CONTAINS
                     A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
 
                 E_sol=C_ZERO
+                IF (ALLOCATED (E_guess)) THEN
+                    CALL Solve_IE(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E_guess)
+                ELSE
+                    IF (ALLOCATED(run_data%Sources(I)%guess_path))  THEN
+                        ALLOCATE (E0(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
+                            A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
+                        CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, A2A_OP%IE_OP%mpi, E0, IERROR, ERR_MSG)
+                        IF (IERROR/=0) THEN
+                            CALL LOGGER_ERROR("During loading field from  "//run_data%Sources(I)%guess_path//":")
+                            CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                            CALL FINALIZE_GEMMIE()
+                            STOP 1
+                        ENDIF
 
-                IF (ALLOCATED(run_data%Sources(I)%guess_path))  THEN
-                    ALLOCATE (E0(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
-                        A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) ))
-                    CALL LOAD_ARRAY(run_data%Sources(I)%guess_path, A2A_OP%IE_OP%mpi, E0, IERROR, ERR_MSG)
-                    IF (IERROR/=0) THEN
-                        CALL LOGGER_ERROR("During loading field from  "//run_data%Sources(I)%guess_path//":")
-                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                        CALL FINALIZE_GEMMIE()
-                        STOP 1
                     ENDIF
-
+                    CALL Solve_IE(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E0)
                 ENDIF
-                CALL Solve_IE(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E0)
             ENDIF
         ENDASSOCIATE
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_CART(run_data,I, E_bkg, A2A_OP, E_sol)
+    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_CART(run_data,I, E_bkg, A2A_OP, E_sol, E_guess)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_bkg(:, :, :,:, :,:,:)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol(:, :, :,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_guess(:, :, :,:,:,:,:)
 
-        COMPLEX(DP), ALLOCATABLE :: E0(:,:,:,:,:,:,:)
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
 
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol)
-        CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E0)
+        CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E_guess)
 
         CALL LOGGER("SOLVER CARTESIAN IE")
     ENDSUBROUTINE
@@ -2424,6 +2470,38 @@ CONTAINS
         DEALLOCATE(E_a_loc, H_a_loc)
     ENDSUBROUTINE
 
+    SUBROUTINE ALLOCATE_E_BKG(run_data,  I, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly,fields(I)%E_bkg)
+        ELSE
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly,fields(I)%E_bkg_cart)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_E_sol(run_data,  I, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly,fields(I)%E_bkg)
+        ELSE
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly,fields(I)%E_bkg_cart)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_E_guess(run_data,  I, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly,fields(I)%E_guess)
+        ELSE
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly,fields(I)%E_guess_cart)
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE PREPARE_OP_CACHE(run_data, Op_cache)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data

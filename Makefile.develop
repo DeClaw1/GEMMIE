@@ -196,8 +196,11 @@ include include/Radial/templates/mk_by_templates
 
 Cartesian/Cartesian_Operators.o: pgiem2g
 
+%.o : %.for 
+	$(FC) $(OPTS)  -c $*.for -o $*.o $(INCLUDE)
 %.o : %.F90 
 	$(FC) $(OPTS)  -c $*.F90 -o $*.o $(INCLUDE)
+
 
 # Cleaning
 clean:  

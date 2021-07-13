@@ -44,10 +44,10 @@ MODULE  CTL_TYPES_MODULE
     INTEGER, PUBLIC,  PARAMETER :: MT_PX_SOURCE=-9
     INTEGER, PUBLIC,  PARAMETER :: MT_PY_SOURCE=-10
 !-----------------------------------------------------------------------------------------------------!
-    INTEGER, PUBLIC, PARAMETER :: TXT_FORMAT=0
+    INTEGER, PUBLIC, PARAMETER :: TXT_FORMAT=0  !NOT IMPLEMENTED
     INTEGER, PUBLIC, PARAMETER :: GEMMIE_BIN_FORMAT=1
     INTEGER, PUBLIC, PARAMETER :: HDF5_FORMAT=2
-    INTEGER, PUBLIC, PARAMETER :: NETCDF_FORMAT=3
+    INTEGER, PUBLIC, PARAMETER :: NETCDF_FORMAT=3 !NOT IMPLEMENTED
     TYPE FGMRES_CTL_TYPE
         REAL(DP)::misfit
         INTEGER::fgmres_maxit
@@ -155,6 +155,8 @@ MODULE  CTL_TYPES_MODULE
         !---------------------------- CARTESIAN ---------------------------!
         TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: CART_Anomaly
         TYPE (CART_RECIEVERS_TYPE), ALLOCATABLE ::  Cart_recvs
+        !-------------------------- MISC ---------------------------------!
+        LOGICAL :: Adjoint_problem=.FALSE.
     ENDTYPE
 
 
@@ -172,6 +174,7 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL, OPTIONAL, INTENT(IN) :: A_or_S
         INTEGER :: OP_HASH
         OP_HASH=run_data%ANOMALY_OP_HASH(I_src)
+        IF (run_data%Adjoint_problem) RETURN
         IF (PRESENT(A_or_S)) THEN
             IF (A_or_S  .EQV. SOURCE_IS_NOT_ANOMALY) THEN 
                 OP_HASH=run_data%SRC_OP_HASH(I_src)

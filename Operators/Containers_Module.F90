@@ -9,7 +9,6 @@ MODULE CONTAINERS_MODULE
     USE APPLY_OPERATOR_A2O_MODULE
     USE S2A_OPERATOR_MODULE
     USE CTL_TYPES_MODULE
-    !USE LOAD_INPUT_MODULE
     USE LOGGER_MODULE
     USE ARRAYS_UTILITIES
     IMPLICIT NONE
@@ -28,11 +27,14 @@ MODULE CONTAINERS_MODULE
     ENDTYPE
 
     TYPE :: FIELDS_CONTAINER
+        LOGICAL :: SPHERICAL=.TRUE.
         COMPLEX(DP), ALLOCATABLE :: E_sol( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_guess( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_bkg( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_bkg_add( :, :, :, :)
 !-----------------------------------------------
         COMPLEX(DP), ALLOCATABLE :: E_sol_cart( :, :, :, :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_guess_cart( :, :, :, :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_bkg_cart( :, :, :, :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_bkg_add_cart( :, :, :, :,: ,:, :)
 !----------------------------------------------
@@ -195,6 +197,7 @@ CONTAINS
 
         ENDIF
     ENDSUBROUTINE
+
 
     SUBROUTINE STORE_NORMAL_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data

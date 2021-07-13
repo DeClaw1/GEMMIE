@@ -1,75 +1,177 @@
-MODULE GRADIENT_CALCULATION_MODULE
+MODULE INVERSE_SOLVER_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE CTL_TYPES_MODULE
 
     USE LOGGER_MODULE
 
-    USE CARTESIAN_OPERATORS_MODULE
-
     USE MPI_UTILITIES_MODULE
     USE CHECK_MEMORY
     USE Distributed_IO_Module
     USE HDF5_IO
     USE RECIEVES_UTILS_MODULE
-    USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD, RAD2DEG
     USE CONTAINERS_MODULE
     USE ARRAYS_UTILITIES
 
     USE SOLVERS
-    USE GRADIENT_CALCULATION_MODULE
+    USE LBFGSB_MODULE
+
+    IMPLICIT NONE
     PRIVATE
 
     TYPE FORWARD_PROBLEM
         TYPE (RUN_INPUT) :: run_data
         TYPE (FIELDS_TREE)  :: res_fields
         TYPE(MPI_STATE_TYPE) :: mpi
-        TYPE(OPERATORS_TREE), POINTER :: OP_tree=>NULL()
+        TYPE(OPERATORS_TREE) :: OP_tree
     ENDTYPE
 
-    TYPE RESPONSES
+    TYPE RESPONSES_GEN
+        INTEGER :: resp_kind
+        COMPLEX(DP) ::val(2,2)=C_ZERO
+    ENDTYPE
+
+    TYPE MODEL_DOMAIN_TYPE
+        REAL(DP), ALLOCATABLE :: m(:)
+        INTEGER,  ALLOCATABLE :: mask(:,:,:) !sigma(Iz,Ix, Iy)=F((m(mask(Iz, Ix, Iy)))
+        REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
+        REAL(DP) :: sigma0=R_ONE
     ENDTYPE
 
     TYPE INVERSE_PROBLEM
-!        TYPE (RESPONSES) :: resp
+        TYPE (MODEL_DOMAIN_TYPE) :: m_data
         TYPE (FORWARD_PROBLEM) :: fwd_problem
-        TYPE (FIELDS_TREE), ALLOCATABLE  :: adjoint_fields(:)
+        TYPE (FIELDS_TREE)  :: adjoint_fields
         REAL(DP) :: lambda
-        REAL(DP), ALLOCATABLE :: m_data(:)
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP) :: misfit
     ENDTYPE
 
+    INTERFACE SIGMA_BY_M
+        MODULE PROCEDURE Sigma_By_M_ALL
+        MODULE PROCEDURE Sigma_By_M_index
+    ENDINTERFACE
+
+
     PUBLIC :: INVERSE_PROBLEM, FORWARD_PROBLEM 
 
     PUBLIC :: CALCULATE_TAGRET_FUNCION, CALCULATE_GRADIENT
+    PUBLIC :: TEST_GRADIENT
 CONTAINS
 
         SUBROUTINE CALCULATE_TAGRET_FUNCION(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
 
             !Update run_data%siga by m_data  ??
-            IF (.NOT. ASSOCIATED(inv_problem%fwd_problem%OP_tree)) &
-                ALLOCATE(inv_problem%fwd_problem%OP_tree)
+            
             ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                     mpi=>inv_problem%fwd_problem%mpi, &
                     res_fields=>inv_problem%fwd_problem%res_fields)
 
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi, &
                     res_fields,inv_problem%fwd_problem%OP_tree)
-
+                CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
             ENDASSOCIATE
+
             ! CALL CALCULATE_MISFIT(inv_problem)
             ! CALL CALCULATE_STABILIZER(inv_problem)
             ! ....
+            PRINT*, "TARGET DONE"
+        ENDSUBROUTINE
+
+        SUBROUTINE TEST_GRADIENT(run_data, mpi)
+            TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            TYPE(INVERSE_PROBLEM) :: inv_problem
+            INTEGER :: loc_size(3)
+            INTEGER :: Iz
+            REAL(DP) :: dz
+            COMPLEX(DP) :: E1, E2
+            REAL(DP) :: step
+            ALLOCATE(inv_problem%grad(2))
+            ALLOCATE(inv_problem%m_data%m(2))
+            loc_size=SHAPE(run_data%siga)
+            ALLOCATE(inv_problem%m_data%mask(loc_size(1),loc_size(2), &
+                LBOUND(run_data%siga,3):UBOUND(run_data%siga,3)))
+            ALLOCATE(inv_problem%m_data%cell_volume(loc_size(1),loc_size(2), &
+                LBOUND(run_data%siga,3):UBOUND(run_data%siga,3)))
+
+            inv_problem%m_data%mask=-1
+
+            IF (mpi%master) THEN
+                inv_problem%m_data%mask(1,1,1)=1
+                inv_problem%m_data%mask(1,5,1)=2
+            ENDIF
+
+            DO Iz=1,run_data%CART_Anomaly%Nz
+                dz=run_data%CART_Anomaly%z(Iz)-run_data%CART_Anomaly%z(Iz-1)
+                inv_problem%m_data%cell_volume(Iz,:,:)=run_data%CART_Anomaly%dx* &
+                    run_data%CART_Anomaly%dy*dz
+&
+            ENDDO
+            inv_problem%fwd_problem%run_data=run_data
+            inv_problem%fwd_problem%mpi=mpi
+
+            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+            CALL CALCULATE_GRADIENT(inv_problem)
+
+            IF (mpi%master) THEN
+                E1=inv_problem%fwd_problem%res_fields%fields(1)%E_a(1,1,5,5)
+            ENDIF
+
+            step=1.e-5_DP
+            
+            IF (mpi%master) THEN
+                inv_problem%fwd_problem%run_data%siga(1,1,1)=inv_problem%fwd_problem%run_data%siga(1,1,1)+step
+            ENDIF
+
+            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+            IF (mpi%master) THEN
+                E2=inv_problem%fwd_problem%res_fields%fields(1)%E_a(1,1,5,5)
+                PRINT*, (ABS(E2-C_ONE)**2-ABS(E1-C_ONE)**2)/step
+                PRINT*, inv_problem%grad(1)
+                PRINT*, (ABS(E2-C_ONE)**2-ABS(E1-C_ONE)**2)/step/inv_problem%grad(1)
+            ENDIF
+
+            IF (mpi%master) THEN
+                inv_problem%fwd_problem%run_data%siga(1,1,1)=inv_problem%fwd_problem%run_data%siga(1,1,1)-step
+                inv_problem%fwd_problem%run_data%siga(1,5,1)=inv_problem%fwd_problem%run_data%siga(1,5,1)+step
+            ENDIF
+
+            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+            IF (mpi%master) THEN
+                E2=inv_problem%fwd_problem%res_fields%fields(1)%E_a(1,1,5,5)
+                PRINT*, (ABS(E2-C_ONE)**2-ABS(E1-C_ONE)**2)/step
+                PRINT*, (ABS(E2-C_ONE)**2-ABS(E1-C_ONE)**2)/step/inv_problem%grad(2)
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE CP_SOLUTION_TO_GUESS(fields)
+            TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+            INTEGER :: I, Ns
+            INTEGER :: BND_SPH(4,2), BND_CART(7,2)
+            Ns=SIZE(fields)
+            DO I=1, Ns
+                IF (fields(I)%SPHERICAL) THEN
+                    BND_SPH(:,1)=LBOUND(fields(I)%E_sol)
+                    BND_SPH(:,2)=UBOUND(fields(I)%E_sol)
+                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_guess, BND_SPH)
+                    fields(I)%E_guess=fields(I)%E_sol
+                ELSE
+                    BND_CART(:,1)=LBOUND(fields(I)%E_sol_cart)
+                    BND_CART(:,2)=UBOUND(fields(I)%E_sol_cart)
+                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_guess_cart, BND_CART)
+                    fields(I)%E_guess_cart=fields(I)%E_sol_cart
+                ENDIF
+            ENDDO
         ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_GRADIENT(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             CALL PREPARE_ADJOINT_SOURCES(inv_problem)
             CALL CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( inv_problem%fwd_problem, &
-                inv_problem%adjoint_fields, inv_problem%grad)
-            !CALL CALCUALTE_STABILIZER_GRADIENT(inv_problem)
+                inv_problem%m_data, inv_problem%adjoint_fields%fields, inv_problem%grad)
+            !CALL CALCULATE_STABILIZER_GRADIENT(inv_problem)
         ENDSUBROUTINE
 
 
@@ -77,49 +179,83 @@ CONTAINS
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             INTEGER :: I_src, Ns
             Ns=SIZE(inv_problem%fwd_problem%run_data%Sources)
-            IF (.NOT. ALLOCATED(inv_problem%adjoint_fields)) ALLOCATE(inv_problem%adjoint_fields(Ns))
-            DO I_src=1, Ns
-                ! inv_problem%adjoint_fields(I_src)%E_a=....
-                ! inv_problem%adjoint_fields(I_src)%H_a=....
-            ENDDO
+
+            IF (.NOT. ALLOCATED(inv_problem%adjoint_fields%fields)) THEN
+                ALLOCATE(inv_problem%adjoint_fields%fields(Ns))
+                inv_problem%adjoint_fields%fields(:)%SPHERICAL= &
+                    inv_problem%fwd_problem%run_data%solver%SPHERICAL
+            ENDIF
+
+
+            ASSOCIATE(fields=>inv_problem%adjoint_fields%fields, &
+                    run_data=>inv_problem%fwd_problem%run_data)
+                DO I_src=1, Ns
+
+                    CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I_src, STORE_ANOMALOUS_FIELD, &
+                        inv_problem%adjoint_fields%fields)
+
+                    inv_problem%adjoint_fields%fields(I_src)%E_a(:,:,:,:)=C_ZERO
+                    inv_problem%adjoint_fields%fields(I_src)%H_a(:,:,:,:)=C_ZERO
+                    IF (inv_problem%fwd_problem%mpi%master) THEN
+                        inv_problem%adjoint_fields%fields(I_src)%E_a(1,1,5,5)= &
+                            (CONJG(inv_problem%fwd_problem%res_fields%&
+                            &fields(I_src)%E_a(1,1,5,5))-C_ONE)
+                    ENDIF
+                ENDDO
+            ENDASSOCIATE
+
         ENDSUBROUTINE
 
-        SUBROUTINE CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( fwd_problem, grad_fields, gradient)
+        SUBROUTINE CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( fwd_problem, m_data, adjoint_fields, gradient)
             TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
-            TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: grad_fields(:)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: adjoint_fields(:)
             REAL(DP), INTENT(INOUT) :: gradient(:)
 
             TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
             TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
-            INTEGER :: Ns, Isrc
+            INTEGER :: Ns, Isrc, I
             INTEGER :: SRC_HASH, SRC_HASH_PREV
 
             Ns=SIZE(fwd_problem%run_data%Sources)
-            IF (.NOT. ALLOCATED(grad_fields)) ALLOCATE(grad_fields(Ns))
+            IF (.NOT. ALLOCATED(adjoint_fields)) THEN
+                ALLOCATE(adjoint_fields(Ns))
+                adjoint_fields(:)%SPHERICAL=fwd_problem%run_data%solver%SPHERICAL
+            ENDIF
 
             fwd_problem%run_data%Adjoint_problem=.TRUE.
             SRC_HASH_PREV=0
             ASSOCIATE(run_data=>fwd_problem%run_data, mpi=>fwd_problem%mpi, &
-                    fields=>fwd_problem%res_fields, OP_cache=>fwd_problem%OP_tree%Cached_OP)
+                    fwd_fields=>fwd_problem%res_fields, OP_cache=>fwd_problem%OP_tree%Cached_OP)
                 ALL_SOURCES: DO Isrc=1, Ns
                     SRC_HASH=GET_OP_HASH(run_data, Isrc)
                     IF (SRC_HASH==SRC_HASH_PREV) CYCLE ALL_SOURCES
                     SRC_HASH_PREV=SRC_HASH
-                    CALL CALCULATE_ADJOINT_RHS(run_data, mpi, SRC_HASH, OP_cache, grad_fields)
+                    CALL CALCULATE_ADJOINT_RHS(run_data, mpi, SRC_HASH, OP_cache, adjoint_fields)
 
                     CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
-                        SRC_HASH, OP_cache, grad_fields)
+                        SRC_HASH, OP_cache, adjoint_fields)
 
                 ENDDO  ALL_SOURCES
 
+                gradient=C_ZERO
                 DO Isrc=1, Ns
-
-                    ! gradient=gradient+fields(Isrc)%E_sol*grad_fields(Isrc)%E_sol
+                    CALL UPDATE_GRADIENT( fwd_fields%fields, adjoint_fields, Isrc, m_data, gradient)
                 ENDDO
+
+                CALL CP_SOLUTION_TO_GUESS(adjoint_fields)
+                fwd_problem%run_data%Adjoint_problem=.FALSE.
+
+                CALL GET_SUM_AT_MASTER(gradient, mpi)
+                IF (mpi%master) THEN
+                    DO I=1, SIZE(gradient)
+                        gradient(I)=gradient(I)*Diff_Sigma_By_M(m_data, I)
+                    ENDDO
+                ENDIF
+
             ENDASSOCIATE
 
 
-            fwd_problem%run_data%Adjoint_problem=.FALSE.
         ENDSUBROUTINE 
 
         SUBROUTINE CALCULATE_ADJOINT_RHS(run_data, mpi, SRC_HASH, OP_cache, fields)
@@ -130,10 +266,163 @@ CONTAINS
             TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
             TYPE (CURRENTS_CONTAINER), ALLOCATABLE :: E_or_J(:)
+            INTEGER :: I, Ns
+            Ns=SIZE(run_data%Sources)
 
+            DO I=1, Ns
+                IF (SRC_HASH>0) THEN
+                    IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+                ENDIF
+                CALL ALLOCATE_E_BKG(run_data, I, fields)
+            ENDDO
+            CALL BARRIER()
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data, SOURCE_IS_ANOMALY, E_or_J,  mpi, APPLY_TO_FIELD,&
                 SRC_HASH, OP_cache, fields)
 
         ENDSUBROUTINE 
+
+        SUBROUTINE UPDATE_GRADIENT( fields, fields_adjoint, I_src, m_data, gradient)
+            TYPE(FIELDS_CONTAINER),  INTENT(IN) :: fields(:)
+            TYPE(FIELDS_CONTAINER),  INTENT(IN) :: fields_adjoint(:)
+            INTEGER, INTENT(IN) :: I_src
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            REAL(DP), INTENT(INOUT) :: gradient(:)
+            IF (fields(I_src)%SPHERICAL) THEN
+                CALL INTEGRATE_FIELDS_PRODUCT_SPH(fields(I_src)%E_sol, fields_adjoint(I_src)%E_sol,&
+                    m_data, gradient)
+            ELSE
+                CALL INTEGRATE_FIELDS_PRODUCT_CART(fields(I_src)%E_sol_cart, fields_adjoint(I_src)%E_sol_cart,&
+                    m_data, gradient)
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE INTEGRATE_FIELDS_PRODUCT_SPH(E_sol, E_adjoint, m_data, res)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            COMPLEX(DP), INTENT(IN) :: E_sol(:,:,:,LBOUND(m_data%mask,3):)
+            COMPLEX(DP), INTENT(IN) :: E_adjoint(:,:,:,LBOUND(m_data%mask,3):)
+            REAL(DP), INTENT(INOUT) :: res(:)
+
+            COMPLEX(DP) :: a
+            INTEGER :: Iz, Ix, Iy, Ny_loc(2), L
+            Ny_loc(1)=LBOUND(m_data%mask,3)
+            Ny_loc(2)=UBOUND(m_data%mask,3)
+            DO Iy=Ny_loc(1), Ny_loc(2)
+                DO Ix=1, SIZE(m_data%mask,2)
+                    DO Iz=1, SIZE(m_data%mask,1)
+                        a=SUM(E_sol(Iz,Ix,:,Iy)*E_adjoint(Iz, Ix, :, Iy))
+                        L=m_data%mask(Iz, Ix, Iy)
+                        IF (L>0) THEN
+                            res(L)=res(L)+R_TWO*REAL(a, DP)*m_data%cell_volume(Iz, Ix, Iy)
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO 
+
+        ENDSUBROUTINE
+
+        SUBROUTINE INTEGRATE_FIELDS_PRODUCT_CART(E_sol, E_adjoint, m_data, res)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            COMPLEX(DP), INTENT(IN) :: E_sol    (:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+            COMPLEX(DP), INTENT(IN) :: E_adjoint(:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+            REAL(DP), INTENT(INOUT) :: res(:)
+
+            COMPLEX(DP) :: a
+            INTEGER :: Iz, Ix, Iy, Ny_loc(2), L
+            Ny_loc(1)=LBOUND(m_data%mask,3)
+            Ny_loc(2)=UBOUND(m_data%mask,3)
+            DO Iy=Ny_loc(1), Ny_loc(2)
+                DO Ix=1, SIZE(m_data%mask,2)
+                    DO Iz=1, SIZE(m_data%mask,1)
+                        a=SUM(E_sol(Iz,:,:,:,:,Ix,Iy)*E_adjoint(Iz,:,:,:,:, Ix, Iy))
+                        a=INTEGRATE_FIELDS_PRODUCT_CART_CELL(E_sol(Iz,:,:,:,:,Ix, Iy),&
+                            E_adjoint(Iz,:,:,:,:, Ix, Iy))
+                        L=m_data%mask(Iz, Ix, Iy)
+                        IF (L>0) THEN
+                            res(L)=res(L)+R_TWO*REAL(a, DP)*m_data%cell_volume(Iz, Ix, Iy)
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO 
+
+        ENDSUBROUTINE
+
+        FUNCTION INTEGRATE_FIELDS_PRODUCT_CART_CELL(E1, E2) RESULT(RES)
+            COMPLEX(DP), INTENT(IN) :: E1(1:,0:,0:,0:)
+            COMPLEX(DP), INTENT(IN) :: E2(1:,0:,0:,0:)
+            COMPLEX(DP) :: res
+
+            INTEGER  :: Iz, Ix, Iy, Ic
+            REAL(DP) :: S
+            RES=C_ZERO
+            DO Iy=0, UBOUND(E1,4)
+                DO Ix=0, UBOUND(E1,3)
+                    DO Iz=0, UBOUND(E1,2)
+                        S=(R_TWO*Iz+R_ONE)*(R_TWO*Ix+R_ONE)*(R_TWO*Iy+R_ONE)
+                        DO Ic=1, UBOUND(E1,1)
+                            RES=RES+E1(Ic,Iz, Ix, Iy)*E2(Ic, Iz, Ix, Iy)/S
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDFUNCTION
+         
+
+
+        SUBROUTINE Sigma_By_M_ALL(m_data, siga)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            REAL(DP), INTENT(INOUT) :: siga(1:,1:, LBOUND(m_data%mask,3):)
+            INTEGER ::I, J, K, L
+            DO I=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+                DO J=1, SIZE(m_data%mask,2)
+                    DO K=1, SIZE(m_data%mask,1)
+                        L=m_data%mask(K,J,I)
+                        IF (L>0) THEN
+                            siga(K,J,I)=m_data%sigma0*EXP(m_data%m(L)) 
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE Sigma_By_M_index(m_data, I, J, K, siga)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            INTEGER, INTENT(IN) ::I, J, K
+            REAL(DP), INTENT(INOUT) :: siga
+            INTEGER :: L
+            L=m_data%mask(K,J,I)
+            IF (L>0) THEN
+                siga=m_data%sigma0*EXP(m_data%m(L))
+            ENDIF 
+        ENDSUBROUTINE
+
+        FUNCTION Diff_Sigma_By_M(m_data, L) RESULT(diff_sig)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            INTEGER, INTENT(IN) :: L
+            REAL(DP) :: diff_sig
+            diff_sig=m_data%sigma0*EXP(m_data%m(L))
+        ENDFUNCTION
+
+        SUBROUTINE Init_M_by_Sigma(siga, mask, sigma0, m_vals)
+            REAL(DP), INTENT(IN) :: siga(1:,1:, 1:)
+            INTEGER, INTENT(IN) :: mask(1:,1:, 1:)
+            REAL(DP), INTENT(IN) :: sigma0
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_vals(:) 
+            INTEGER ::I, J, K, L
+            IF (.NOT. ALLOCATED(m_vals)) THEN
+                L=MAXVAL(mask)
+                ALLOCATE(m_vals(L))
+            ENDIF
+            DO I=LBOUND(mask,3), UBOUND(mask,3)
+                DO J=1, SIZE(mask,2)
+                    DO K=1, SIZE(mask,1)
+                        L=mask(K,J,I)
+                        IF (L>0) THEN
+                           m_vals(L)=LOG( siga(K,J,I)/sigma0)
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDSUBROUTINE
+
 ENDMODULE

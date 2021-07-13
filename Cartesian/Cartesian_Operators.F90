@@ -42,6 +42,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O=>SET_FAKE_CONDUCTIVITY, &
         PGIME2G_MT_NORMAL_FILED=>PLANE_WAVE,&
         PGIEM2G_MT_RHS=>PlaneWaveIntegralP2, &
+        PGIME2G_ADJOINT_RHS=>Calculate_Adjoint_RHS, &
         PGIEM2G_EX=>EX, PGIEM2G_EY=>EY, PGIEM2G_EZ=>EZ,&
         PGIEM2G_HX=>HX, PGIEM2G_HY=>HY, PGIEM2G_HZ=>HZ
 
@@ -100,6 +101,10 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         MODULE PROCEDURE CONVERT_FIELD_PGIEM2G_TO_GEMMIE_4
     ENDINTERFACE
 
+    INTERFACE CONVERT_FIELD_GEMMIE_TO_PGIEM2G
+        MODULE PROCEDURE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_7
+        MODULE PROCEDURE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_4
+    ENDINTERFACE
 
     PUBLIC :: OPERATOR_D2D_MATCH_CART, OPERATOR_D2D_CART, OPERATOR_D2O_CART
 
@@ -115,6 +120,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC  :: SOLVE_IE_PGIEM2G
 
     PUBLIC  :: CALCULATE_MT_NORMAL_FIELD, CALCULATE_MT_RHS
+    PUBLIC  :: CALCULATE_E_BKG_BY_ADJOINT_CART
 
     PUBLIC  :: INIT_PGIEM2G
 
@@ -240,6 +246,31 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_E_BKG_BY_ADJOINT_CART(A2O_OP, E, H, E_int)
+        TYPE(OPERATOR_D2O_CART), INTENT(INOUT) :: A2O_OP 
+        COMPLEX(DP),  INTENT(INOUT)::E_int(:,:,:,:,:,:,: )
+        COMPLEX(DP),  INTENT(IN)::E(:,:,:,:)
+        COMPLEX(DP),  INTENT(IN)::H(:,:,:,:)
+        
+        COMPLEX(DP),  ALLOCATABLE :: E_tmp(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: pE_int(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: pE(:,:,:,:)
+        COMPLEX(DP), POINTER :: pH(:,:,:,:)
+        INTEGER ::ES(7)
+#ifdef MERGE_PGIEM2G
+        CALL PGIEM2G_ALLOCATE_EH(A2O_OP%IE_OP, pE, pH)
+        pE_int=>PGIEM2G_ALLOCATE_E(A2O_OP%IE_OP)
+
+        CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E, A2O_OP%mpi, pE)
+        CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(H, A2O_OP%mpi, pH)
+
+        CALL PGIME2G_ADJOINT_RHS(A2O_OP%ie_op,pE, pH, pE_int)
+        IF (ASSOCIATED(pE)) DEALLOCATE(pE)
+        IF (ASSOCIATED(pH)) DEALLOCATE(pH)
+
+        CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_int, A2O_OP%mpi,E_int)
+#endif
+    ENDSUBROUTINE
 
     SUBROUTINE CREATE_A2A_OPERATOR_PGIEM2G(run_data, I_src, mpi, A2A_OP)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -253,6 +284,7 @@ CONTAINS
         INTEGER :: N, I
 
         IF ( .NOT. A2A_OP%IS_ALLOCATED) THEN
+            A2A_OP%mpi=mpi
             porder=PGIEM2G_CREATE_POL_DATA(run_data%CART_Anomaly%Px,&
                 run_data%CART_Anomaly%Py, run_data%CART_Anomaly%Pz)
 
@@ -264,18 +296,20 @@ CONTAINS
             ELSE
                 A2A_OP%siga=>NULL()
             ENDIF
-            CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2A_OP%siga)
             A2A_OP%IS_ALLOCATED=.TRUE.
         ENDIF
 
-        CALL PGIEM2G_Set_Freq(A2A_OP%ie_op%col%bkg, run_data%Sources(I_src)%freq)
-        CALL PGIEM2G_CALC_A2A_TENSOR(A2A_OP%ie_op)
 
-        CALL PGIEM2G_CALC_FFT_OF_A2A_KERNEL(A2A_OP%ie_op)
+        IF ( .NOT. A2A_OP%IS_COMPUTED) THEN
+            CALL PGIEM2G_Set_Freq(A2A_OP%ie_op%col%bkg, run_data%Sources(I_src)%freq)
+            CALL PGIEM2G_CALC_A2A_TENSOR(A2A_OP%ie_op)
 
+            CALL PGIEM2G_CALC_FFT_OF_A2A_KERNEL(A2A_OP%ie_op)
+            A2A_OP%IS_COMPUTED=.TRUE.
+        ENDIF
+
+        CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2A_OP%siga)
         CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%ie_op, A2A_OP%siga, run_data%Sources(I_src)%freq)
-        A2A_OP%IS_COMPUTED=.TRUE.
-        A2A_OP%mpi=mpi
 #endif
     ENDSUBROUTINE
 
@@ -373,8 +407,6 @@ CONTAINS
             IF ( .NOT. A2O_OP%IS_ALLOCATED) THEN
                 bkg=GET_PGIEM2G_BKG(run_data)
 
-
-
                 IF ( A_or_S .EQV. SOURCE_IS_ANOMALY) THEN 
                     porder=PGIEM2G_CREATE_POL_DATA(run_data%CART_Anomaly%Px,&
                         run_data%CART_Anomaly%Py, run_data%CART_Anomaly%Pz)
@@ -406,8 +438,8 @@ CONTAINS
                     ELSE
                         A2O_OP%siga=>NULL()
                     ENDIF
-                    CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2O_OP%siga)
                 ENDIF
+
                 A2O_OP%IS_ALLOCATED=.TRUE.
                 CALL SET_LATERAL_LIMITS_FOR_OUTPUT(run_data, A_or_S,  I_src,  A2O_OP%Lx, A2O_OP%Ly)
 
@@ -417,15 +449,17 @@ CONTAINS
             CALL PGIEM2G_CalcRecalculationGreenTensor(A2O_OP%ie_op)
             CALL PGIEM2G_CALC_FFT_OF_A2O_KERNEL(A2O_OP%ie_op)
 
-            IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
-                CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2O_OP%ie_op, A2O_OP%siga, run_data%Sources(I_src)%freq)
-            ELSE
-                CALL PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O(A2O_OP%ie_op)
-            ENDIF
             A2O_OP%OP_TYPE=Apply_to_EJ
             A2O_OP%freq=run_data%Sources(I_src)%freq
             A2O_OP%IS_COMPUTED=.TRUE.
             A2O_OP%mpi=mpi
+        ENDIF
+
+        IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
+            CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2O_OP%siga)
+            CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2O_OP%ie_op, A2O_OP%siga, run_data%Sources(I_src)%freq)
+        ELSE
+            CALL PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O(A2O_OP%ie_op)
         ENDIF
 #endif
     ENDSUBROUTINE
@@ -626,7 +660,7 @@ CONTAINS
     ENDFUNCTION
 #endif
 
-    SUBROUTINE CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E_bkg, mpi, pE_bkg)
+    SUBROUTINE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_7(E_bkg, mpi, pE_bkg)
         COMPLEX(DP),  INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), POINTER, INTENT(IN) :: pE_bkg(:,:,:,:,:,:,:)
@@ -643,6 +677,13 @@ CONTAINS
             pE_bkg=RESHAPE(ptmp, SHAPE(pE_bkg), ORDER=PERM_G_TO_P)
             DEALLOCATE(ptmp)
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_4(E, mpi, pE)
+        COMPLEX(DP),  INTENT(IN) :: E(:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), POINTER, INTENT(IN) :: pE(:,:,:,:)
+        CALL MOVE_ARRAY_TO_FIRST_HALF(E, mpi, pE)
     ENDSUBROUTINE
 
     SUBROUTINE CONVERT_FIELD_PGIEM2G_TO_GEMMIE_7(pE_sol, mpi, E_sol, Lx, Ly)
