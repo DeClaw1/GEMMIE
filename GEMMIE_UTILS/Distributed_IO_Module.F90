@@ -542,7 +542,7 @@ CONTAINS
             Ldim=Ndims32(N)
         ENDIF
 
-        CALL BROADCAST_FROM_MASTER(Ldim, mpi)
+        CALL BROADCAST(Ldim, mpi)
 
         loc_sizes=GET_SUB_ARRAYS_LENGTHS(Ldim, mpi%comm_size)
         IF (loc_sizes(mpi%me) /= Ldim_a) THEN
@@ -706,7 +706,7 @@ CONTAINS
             Ldim=Ndims32(N)
         ENDIF
 
-        CALL BROADCAST_FROM_MASTER(Ldim, mpi)
+        CALL BROADCAST(Ldim, mpi)
 
         loc_sizes=GET_SUB_ARRAYS_LENGTHS(Ldim, mpi%comm_size)
         IF (loc_sizes(mpi%me) /= Ldim_a) THEN

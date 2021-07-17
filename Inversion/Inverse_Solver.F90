@@ -14,6 +14,8 @@ MODULE INVERSE_SOLVER_MODULE
     USE ARRAYS_UTILITIES
 
     USE SOLVERS
+    USE RESPONSES_MODULE
+
     USE LBFGSB_MODULE
 
     IMPLICIT NONE
@@ -26,10 +28,6 @@ MODULE INVERSE_SOLVER_MODULE
         TYPE(OPERATORS_TREE) :: OP_tree
     ENDTYPE
 
-    TYPE RESPONSES_GEN
-        INTEGER :: resp_kind
-        COMPLEX(DP) ::val(2,2)=C_ZERO
-    ENDTYPE
 
     TYPE MODEL_DOMAIN_TYPE
         REAL(DP), ALLOCATABLE :: m(:)
@@ -38,7 +36,20 @@ MODULE INVERSE_SOLVER_MODULE
         REAL(DP) :: sigma0=R_ONE
     ENDTYPE
 
+    TYPE STATION_TYPE
+        INTEGER :: N !Global station  number
+        REAL(DP) :: coords(3) ! x,y,z, or theta, phi, r
+        INTEGER  :: grid_coords(3)
+        TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
+        TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
+        INTEGER :: N_base=-1   !Number in the base stations array
+    ENDTYPE
+
     TYPE INVERSE_PROBLEM
+        INTEGER :: Nst_loc(2)=[-1,-2]
+        TYPE (STATION_TYPE), ALLOCATABLE :: stations(:)
+        INTEGER, ALLOCATABLE :: Base_stations(:) 
+        INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
         TYPE (MODEL_DOMAIN_TYPE) :: m_data
         TYPE (FORWARD_PROBLEM) :: fwd_problem
         TYPE (FIELDS_TREE)  :: adjoint_fields
@@ -73,7 +84,7 @@ CONTAINS
                 CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
             ENDASSOCIATE
 
-            ! CALL CALCULATE_MISFIT(inv_problem)
+            CALL CALCULATE_MISFIT(inv_problem)
             ! CALL CALCULATE_STABILIZER(inv_problem)
             ! ....
             PRINT*, "TARGET DONE"
@@ -174,10 +185,174 @@ CONTAINS
             !CALL CALCULATE_STABILIZER_GRADIENT(inv_problem)
         ENDSUBROUTINE
 
+        SUBROUTINE CALCULATE_MISFIT(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ist,  Irp
+
+            CALL CALCULATE_ALL_INSITE_RESPONSES(inv_problem)
+            CALL CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
+
+            ASSOCIATE(mpi=>inv_problem%fwd_problem%mpi, &
+                    Stations=>inv_problem%stations, &
+                    mfit=>inv_problem%misfit)
+                mfit=R_ZERO
+                IF (ALLOCATED(inv_problem%stations)) THEN
+                    DO Ist=1, SIZE(Stations)
+                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                            mfit=mfit+ WEIGHTED_DIFFERENCE2(&
+                                Stations(Ist)%obs_data(Irp)%W, &
+                                Stations(Ist)%obs_data(Irp)%val, &
+                                Stations(Ist)%modelled_data(Irp)%val)
+                        ENDDO
+                    ENDDO
+                ENDIF
+                
+                CALL GET_SUM(mfit, mpi%comm)    
+
+            ENDASSOCIATE
+
+        ENDSUBROUTINE
+
+
+        SUBROUTINE CALCULATE_ALL_INSITE_RESPONSES(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ist,  Irp
+            
+            IF (ALLOCATED(inv_problem%stations)) THEN 
+                ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                        mpi=>inv_problem%fwd_problem%mpi, &
+                        res_fields=>inv_problem%fwd_problem%res_fields, &
+                        Stations=>inv_problem%stations,&
+                        N_loc=>inv_problem%Nst_loc)
+                    DO Ist=N_loc(1), N_loc(2)
+                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                            IF (Stations(Ist)%modelled_data(Irp)%I_base==INSITE_RESP) THEN
+                                CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
+                                    res_fields%fields, Irp, Stations(Ist))
+                            ENDIF
+                        ENDDO
+                    ENDDO
+                ENDASSOCIATE
+            ENDIF
+
+        ENDSUBROUTINE
+
+        SUBROUTINE CALCULATE_INTERSITE_RESPONSES_FIXED_BASE(F_b, Ibase, inv_problem)
+            COMPLEX(DP), INTENT(IN) :: F_b(:,:)
+            INTEGER, INTENT(IN) :: Ibase
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ist,  Irp
+            IF (ALLOCATED(inv_problem%stations)) THEN 
+                ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                        mpi=>inv_problem%fwd_problem%mpi, &
+                        res_fields=>inv_problem%fwd_problem%res_fields, &
+                        Stations=>inv_problem%stations, &
+                        N_loc=>inv_problem%Nst_loc)
+                    DO Ist=N_loc(1), N_loc(2)
+                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                            IF (Stations(Ist)%modelled_data(Irp)%I_base==Ibase) THEN
+                                CALL CALCULATE_INTERSITE_RESPONSE_AT_STATION( &
+                                    res_fields%fields, F_b, Irp, Stations(Ist))
+                            ENDIF
+                        ENDDO
+                    ENDDO
+                ENDASSOCIATE
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ibase, I_src
+            COMPLEX(DP) :: F_b(6, SIZE(inv_problem%fwd_problem%run_data%Sources))
+            COMPLEX(DP) :: E(3), H(3)
+
+            IF (.NOT. ALLOCATED(inv_problem%Base_stations)) RETURN
+            ASSOCIATE(mpi=>inv_problem%fwd_problem%mpi, &
+                    fields=>inv_problem%fwd_problem%res_fields%fields, &
+                    Base_stations=>inv_problem%Base_stations, &
+                    Base_stations_proc=>inv_problem%Base_stations_proc, &
+                    Stations=>inv_problem%stations )
+                DO Ibase=1, SIZE(Base_stations)
+                    IF (Base_stations_proc(Ibase)==mpi%me) THEN
+                        DO I_src=1, SIZE(F_b,2)
+                            CALL EXTRACT_TOTAL_FIELDS_AT_STATION(&
+                                inv_problem%Stations(Ibase),&
+                                I_src, fields, E, H)
+                            F_b(1:3, I_src)=E
+                            F_b(4:6, I_src)=H
+                        ENDDO
+                    ENDIF
+                    CALL BROADCAST(F_b, mpi, Base_stations_proc(Ibase))
+                    CALL CALCULATE_INTERSITE_RESPONSES_FIXED_BASE(F_b, Ibase, inv_problem)
+                ENDDO
+            ENDASSOCIATE
+        ENDSUBROUTINE
+
+        SUBROUTINE CALCULATE_INSITE_RESPONSE_AT_STATION(fields, Irp, Station)
+            TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+            INTEGER, INTENT(IN) :: Irp
+            TYPE (STATION_TYPE), INTENT(INOUT) :: Station
+            COMPLEX(DP) :: E_t(3, SIZE(Station%modelled_data(Irp)%I_src))
+            COMPLEX(DP) :: H_t(3, SIZE(Station%modelled_data(Irp)%I_src))
+            INTEGER :: Ns, I
+            ASSOCIATE(RESP=>Station%modelled_data(Irp))
+                Ns=SIZE(RESP%I_src)
+                DO I=1, Ns
+                    CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, RESP%I_src(I),&
+                        fields, E_t(:,I), H_t(:,I))
+                ENDDO
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, RESP)
+            ENDASSOCIATE
+
+        ENDSUBROUTINE
+
+        SUBROUTINE CALCULATE_INTERSITE_RESPONSE_AT_STATION(fields, F_b, Irp,  Station)
+            TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+            COMPLEX(DP), INTENT(IN) :: F_b(:,:)
+            INTEGER, INTENT(IN) :: Irp
+            TYPE (STATION_TYPE), INTENT(INOUT) :: Station
+            COMPLEX(DP) :: E_t(3, SIZE(Station%modelled_data(Irp)%I_src))
+            COMPLEX(DP) :: H_t(3, SIZE(Station%modelled_data(Irp)%I_src))
+            COMPLEX(DP) :: E_b(3, SIZE(Station%modelled_data(Irp)%I_src))
+            COMPLEX(DP) :: H_b(3, SIZE(Station%modelled_data(Irp)%I_src))
+            INTEGER :: Ns, I
+            ASSOCIATE(RESP=>Station%modelled_data(Irp))
+                Ns=SIZE(RESP%I_src)
+                DO I=1, Ns
+                    CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, RESP%I_src(I),&
+                        fields, E_t(:,I), H_t(:,I))
+                    E_b(:,I)=F_b(:, RESP%I_src(I))
+                    H_b(:,I)=H_b(:, RESP%I_src(I))
+                ENDDO
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, E_b, H_b, RESP)
+            ENDASSOCIATE
+
+        ENDSUBROUTINE
+
+        SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION(Station, I_src, fields, E, H)
+            TYPE (STATION_TYPE), INTENT(IN) :: Station
+            INTEGER, INTENT(IN) :: I_src
+            TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+            COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
+
+            ASSOCIATE(&
+                    Iz=>Station%grid_coords(1), &
+                    Ix=>Station%grid_coords(2), &
+                    Iy=>Station%grid_coords(3))
+
+                E=fields(I_src)%E_a(:,Iz, Ix, Iy)+&
+                    fields(I_src)%E_n(:,Iz, Ix, Iy)
+                H=fields(I_src)%H_a(:,Iz, Ix, Iy)+&
+                    fields(I_src)%H_n(:,Iz, Ix, Iy)
+
+            ENDASSOCIATE
+        ENDSUBROUTINE
 
         SUBROUTINE PREPARE_ADJOINT_SOURCES(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-            INTEGER :: I_src, Ns
+            INTEGER :: I_src, Ns, Ist, Irp, Nb, Ib
+            COMPLEX(DP), ALLOCATABLE  :: E(:,:), H(:,:)
+            COMPLEX(DP), ALLOCATABLE :: E_b(:,:,:), H_b(:,:,:)
             Ns=SIZE(inv_problem%fwd_problem%run_data%Sources)
 
             IF (.NOT. ALLOCATED(inv_problem%adjoint_fields%fields)) THEN
@@ -188,23 +363,200 @@ CONTAINS
 
 
             ASSOCIATE(fields=>inv_problem%adjoint_fields%fields, &
-                    run_data=>inv_problem%fwd_problem%run_data)
-                DO I_src=1, Ns
+                    run_data=>inv_problem%fwd_problem%run_data, &
+                    mpi=>inv_problem%fwd_problem%mpi,&
+                    Stations=>inv_problem%stations, &
+                    N_loc=>inv_problem%Nst_loc, &
+                    Base_stations=>inv_problem%Base_stations, &
+                    Base_stations_proc=>inv_problem%Base_stations_proc)
 
+                DO I_src=1, Ns
                     CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I_src, STORE_ANOMALOUS_FIELD, &
                         inv_problem%adjoint_fields%fields)
-
-                    inv_problem%adjoint_fields%fields(I_src)%E_a(:,:,:,:)=C_ZERO
-                    inv_problem%adjoint_fields%fields(I_src)%H_a(:,:,:,:)=C_ZERO
-                    IF (inv_problem%fwd_problem%mpi%master) THEN
-                        inv_problem%adjoint_fields%fields(I_src)%E_a(1,1,5,5)= &
-                            (CONJG(inv_problem%fwd_problem%res_fields%&
-                            &fields(I_src)%E_a(1,1,5,5))-C_ONE)
-                    ENDIF
+                    inv_problem%adjoint_fields%fields(I_src)%E_a=C_ZERO
+                    inv_problem%adjoint_fields%fields(I_src)%H_a=C_ZERO
                 ENDDO
+
+                IF (ALLOCATED(inv_problem%Base_stations)) THEN
+                    Nb=SIZE(inv_problem%Base_stations)
+                    ALLOCATE(E_b(E_X:E_Z, Ns, Nb), H_b(H_X:H_Z, Ns, Nb))
+                    E_b=C_ZERO
+                    H_b=C_ZERO
+                ELSE
+                    Nb=0
+                ENDIF
+
+
+                IF (ALLOCATED(inv_problem%stations)) THEN
+                    ALLOCATE(E(E_X:E_Z, Ns), H(H_X:H_Z, Ns))
+                    DO Ist=N_loc(1), N_loc(2)
+                        E=C_ZERO
+                        H=C_ZERO
+                        E_b=C_ZERO
+                        H_b=C_ZERO
+                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                            CALL CALCULATE_ADJOINT_SOURCES_VALUES(&
+                                Stations(Ist)%obs_data(Irp),&
+                                Stations(Ist)%modelled_data(Irp), &
+                                E, H, E_b, H_b)
+                        ENDDO
+                        CALL ADD_SRC_TO_FIELDS(Stations(Ist), E, H,  fields)
+                    ENDDO
+                ENDIF
+
+                IF (Nb>0) THEN
+                    CALL GET_ARRAY_SUM(E_b, mpi)
+                    CALL GET_ARRAY_SUM(H_b, mpi)
+                    IF (ALLOCATED(inv_problem%stations)) THEN
+                        DO Ib=1, Nb
+                            IF (Base_stations_proc(Ib)==mpi%me) THEN
+                                Ist=Base_stations(Ib)
+                                CALL ADD_SRC_TO_FIELDS(Stations(Ist),&
+                                    E_b(:,:,Ib), H_b(:,:,Ib),  fields)
+                            ENDIF
+                        ENDDO
+                    ENDIF
+                ENDIF
+
+            ENDASSOCIATE
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_SRC_TO_FIELDS(Station, E, H,  adjoint_fields)
+            TYPE (STATION_TYPE), INTENT(IN) :: Station
+            TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: adjoint_fields(:)
+            COMPLEX(DP), INTENT(IN) :: E(E_X:,:), H(H_X:,:)
+            INTEGER :: I
+
+            ASSOCIATE(Iz=>Station%grid_coords(1),&
+                    Ix=>Station%grid_coords(2), &
+                    Iy=>Station%grid_coords(3))
+                DO I=1, SIZE(E,2)
+                    CALL ADD_TO(adjoint_fields(I)%E_a(:, Iz, Ix, Iy), E(:,I))
+                    CALL ADD_TO(adjoint_fields(I)%H_a(:, Iz, Ix, Iy), H(:,I))
+                ENDDO
+            ENDASSOCIATE
+        ENDSUBROUTINE
+
+        SUBROUTINE CALCULATE_INSITE_ADJOINT_SRC( coords, obs_data, model_data, fields)
+            INTEGER, INTENT(IN) :: coords(3)
+            TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
+            TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+            TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: fields(:)
+            COMPLEX(DP) :: U(SIZE(model_data%val,1), SIZE(model_data%val,2))
+            COMPLEX(DP) :: V(SIZE(model_data%val,2), SIZE(model_data%val,2))
+            INTEGER :: Ns, I, Ic
+            ASSOCIATE(Iz=>coords(1), Ix=>coords(2), Iy=>coords(3),&
+                    I_src=>model_data%I_src)
+                Ns=SIZE(model_data%I_src)
+                DO I=1, Ns
+                    DO Ic=1, SIZE(model_data%val,1)
+                        U(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                            *model_data%dval_u(:,:,Ic, I))
+                    ENDDO
+                    DO Ic=1, SIZE(model_data%val,2)
+                        V(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                            *model_data%dval_v(:,:,Ic, I))
+                    ENDDO
+                ENDDO
+
+                SELECTCASE (model_data%resp_kind)
+
+                    CASE (Tipper)
+                        CALL ADD_TO(fields(I_src(1))%H_a(H_X:H_Y, Iz, Ix, Iy), V(:,1))
+                        CALL ADD_TO(fields(I_src(2))%H_a(H_X:H_Y, Iz, Ix, Iy), V(:,2))
+                        CALL ADD_TO(fields(I_src(1))%H_a(H_Z, Iz, Ix, Iy),     U(1,1))
+                        CALL ADD_TO(fields(I_src(2))%H_a(H_Z, Iz, Ix, Iy),     U(1,2))
+                    CASE (Impedance_Tenzor)
+                        DO I=1, Ns
+                            CALL ADD_TO(fields(I_src(I))%E_a(E_X:E_Y, Iz, Ix, Iy), U(:,I))
+                            CALL ADD_TO(fields(I_src(I))%H_a(H_X:H_Y, Iz, Ix, Iy), V(:,I))
+                        ENDDO
+
+                    CASE (Generalized_Impedance)
+                        DO I=1, Ns
+                            CALL ADD_TO(fields(I_src(I))%E_a(E_X:E_Y, Iz, Ix, Iy), U(:,I))
+                            CALL ADD_TO(fields(I_src(I))%H_a(H_X:H_Z, Iz, Ix, Iy), V(:,I))
+                        ENDDO
+
+                    CASE DEFAULT
+                        CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                        STOP 25
+                ENDSELECT
             ENDASSOCIATE
 
         ENDSUBROUTINE
+
+        SUBROUTINE CALCULATE_ADJOINT_SOURCES_VALUES(obs_data, model_data, E, H, E_b, H_b)
+            TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
+            TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+            COMPLEX(DP), INTENT(INOUT) :: E(E_X:,:)
+            COMPLEX(DP), INTENT(INOUT) :: H(H_X:,:)
+            COMPLEX(DP), INTENT(INOUT) :: E_b(E_X:,:,:)
+            COMPLEX(DP), INTENT(INOUT) :: H_b(H_X:,:,:)
+            COMPLEX(DP) :: U(SIZE(model_data%val,1), SIZE(model_data%val,2))
+            COMPLEX(DP) :: V(SIZE(model_data%val,2), SIZE(model_data%val,2))
+            INTEGER :: Ns, I, Ic 
+
+            ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%I_base)
+                Ns=SIZE(model_data%I_src)
+                DO I=1, Ns
+                    DO Ic=1, SIZE(model_data%val,1)
+                        U(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                            *model_data%dval_u(:,:,Ic, I))
+                    ENDDO
+                    DO Ic=1, SIZE(model_data%val,2)
+                        V(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                            *model_data%dval_v(:,:,Ic, I))
+                    ENDDO
+                ENDDO
+                
+                SELECTCASE (model_data%resp_kind)
+
+                    CASE (Tipper)
+                        DO I=1, Ns
+                            CALL ADD_TO(H(H_X:H_Y, I_src(I)), V(:,I))
+                            CALL ADD_TO(H(H_Z, I_src(I)), U(1,I))
+                        ENDDO
+
+                    CASE (Impedance_Tenzor)
+                        IF (model_data%I_base==INSITE_RESP) THEN
+                            DO I=1, Ns
+                                CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
+                                CALL ADD_TO(H (H_X:H_Y, I_src(I)), V(:,I))
+                            ENDDO
+                        ELSE
+                            DO I=1, Ns
+                                CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
+                                CALL ADD_TO(H_b (H_X:H_Y, I_src(I), I_b), V(:,I))
+                            ENDDO
+                        ENDIF
+
+                    CASE (Horizontal_Electric_Tenzor)
+                        DO I=1, Ns
+                            CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
+                            CALL ADD_TO(E_b(E_X:E_Y, I_src(I), I_b), V(:,I))
+                        ENDDO
+
+                    CASE (Horizontal_Magnetic_Tenzor)
+                        DO I=1, Ns
+                            CALL ADD_TO(E (H_X:E_Y, I_src(I)), U(:,I))
+                            CALL ADD_TO(E_b(H_X:E_Y, I_src(I), I_b), V(:,I))
+                        ENDDO
+
+                    CASE (Generalized_Impedance)
+                        DO I=1, Ns
+                            CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
+                            CALL ADD_TO(H (H_X:H_Z, I_src(I)), V(:,I))
+                        ENDDO
+
+                    CASE DEFAULT
+                        CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                        STOP 25
+                ENDSELECT
+            ENDASSOCIATE
+
+        ENDSUBROUTINE
+
 
         SUBROUTINE CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( fwd_problem, m_data, adjoint_fields, gradient)
             TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
@@ -425,4 +777,17 @@ CONTAINS
             ENDDO
         ENDSUBROUTINE
 
+        FUNCTION WEIGHTED_DIFFERENCE2(W, A, B) RESULT(RES)
+            REAL(DP), INTENT(IN) :: W(:,:)
+            COMPLEX(DP), INTENT(IN) :: A(:,:), B(:,:)
+            REAL(DP) :: RES
+            RES=SUM(W*(ABS(A-B)**2))
+        ENDFUNCTION
+
+        FUNCTION IS_STATION_AT_PROC(inv_problem, Ib) RESULT(RES)
+            TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+            INTEGER, INTENT(IN) :: Ib
+            LOGICAL :: RES
+            RES= Ib >=inv_problem%Nst_loc(1) .AND. Ib <=inv_problem%Nst_loc(2)
+        ENDFUNCTION
 ENDMODULE

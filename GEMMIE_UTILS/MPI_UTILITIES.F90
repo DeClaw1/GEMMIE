@@ -98,7 +98,7 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE GATHER_COMPLEX_QUN_ARRAY_N7_AT_MASTER
     ENDINTERFACE
 
-    INTERFACE BROADCAST_FROM_MASTER
+    INTERFACE BROADCAST
         MODULE PROCEDURE B_CAST_INTEGER_SCALAR
         MODULE PROCEDURE B_CAST_INTEGER_VECTOR
         MODULE PROCEDURE B_CAST_REAL_SCALAR
@@ -238,7 +238,7 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_OUTPUT
     PUBLIC :: DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT
 
-    PUBLIC :: BROADCAST_FROM_MASTER
+    PUBLIC :: BROADCAST
     PUBLIC :: GATHER_AT_MASTER
   !  PUBLIC :: MPI_COMM_WORLD
     PUBLIC :: BARRIER
@@ -902,99 +902,139 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_INTEGER_SCALAR(M, mpi)
+    SUBROUTINE B_CAST_INTEGER_SCALAR(M, mpi, root)
         INTEGER, INTENT(INOUT) :: M
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, OPTIONAL, INTENT(IN) :: root
+#ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         INTEGER :: M1(1)
-#ifdef USE_MPI
         M1=M
-        CALL MPI_BCAST(M1, 1, INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(M1, 1, INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(M1, 1, INTEGER_MAIN_MPI, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         M=M1(1)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_INTEGER_VECTOR(M, mpi)
+    SUBROUTINE B_CAST_INTEGER_VECTOR(M, mpi, root)
         INTEGER, INTENT(INOUT) :: M(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
-        CALL MPI_BCAST(M, SIZE(M), INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(M, SIZE(M), INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(M, SIZE(M), INTEGER_MAIN_MPI, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_COMPLEX_SCALAR(X, mpi)
+    SUBROUTINE B_CAST_COMPLEX_SCALAR(X, mpi, root)
         COMPLEX(DP), INTENT(INOUT) :: X
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, OPTIONAL, INTENT(IN) :: root
+#ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         COMPLEX(DP) :: X1(1)
-#ifdef USE_MPI
         X1=X
-        CALL MPI_BCAST(X1, 1, COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(X1, 1, COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(X1, 1, COMPLEX_DP_MPI, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         X=X1(1)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_COMPLEX_VECTOR(X, mpi)
+    SUBROUTINE B_CAST_COMPLEX_VECTOR(X, mpi, root)
         COMPLEX(DP), INTENT(INOUT) :: X(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
-        CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_COMPLEX_ARRAY_2D(X, mpi)
+    SUBROUTINE B_CAST_COMPLEX_ARRAY_2D(X, mpi, root)
         COMPLEX(DP), INTENT(INOUT) :: X(:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
-        CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_REAL_SCALAR(X, mpi)
+    SUBROUTINE B_CAST_REAL_SCALAR(X, mpi, root)
         REAL(DP), INTENT(INOUT) :: X
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, OPTIONAL, INTENT(IN) :: root
+#ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         REAL(DP) :: X1(1)
-#ifdef USE_MPI
         X1=X
-        CALL MPI_BCAST(X1, 1, REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(X1, 1, REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(X1, 1, REAL_DP_MPI, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         X=X1(1)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_REAL_VECTOR(X, mpi)
+    SUBROUTINE B_CAST_REAL_VECTOR(X, mpi, root)
         REAL(DP), INTENT(INOUT) :: X(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
-        CALL MPI_BCAST(X, SIZE(X), REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(X, SIZE(X), REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(X, SIZE(X), REAL_DP_MPI, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE B_CAST_STRING_SCALAR(STR, mpi)
+    SUBROUTINE B_CAST_STRING_SCALAR(STR, mpi, root)
         CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: STR
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, OPTIONAL, INTENT(IN) :: root
+#ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         INTEGER :: N
-#ifdef USE_MPI
         IF (mpi%master) N=LEN(STR)
-        CALL BROADCAST_FROM_MASTER(N, mpi)
+        CALL BROADCAST(N, mpi)
         IF (.NOT. mpi%master) THEN
             IF (ALLOCATED(STR)) DEALLOCATE(STR)
             ALLOCATE(CHARACTER(len=N):: STR)
         ENDIF
         
-        CALL MPI_BCAST(STR, N, MPI_CHARACTER, mpi%master_proc, mpi%comm, IERROR)
+        IF (.NOT. PRESENT(root)) THEN
+            CALL MPI_BCAST(STR, N, MPI_CHARACTER, mpi%master_proc, mpi%comm, IERROR)
+        ELSE
+            CALL MPI_BCAST(STR, N, MPI_CHARACTER, root, mpi%comm, IERROR)
+        ENDIF
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
     ENDSUBROUTINE

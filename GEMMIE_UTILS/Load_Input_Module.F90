@@ -1322,12 +1322,12 @@ CONTAINS
             ENDDO
 
             CLOSE(U)
-            IF (mpi%comm_size/=1)   CALL BROADCAST_FROM_MASTER(N, mpi)
+            IF (mpi%comm_size/=1)   CALL BROADCAST(N, mpi)
         ELSE
-            IF (mpi%comm_size/=1) CALL BROADCAST_FROM_MASTER(N, mpi)
+            IF (mpi%comm_size/=1) CALL BROADCAST(N, mpi)
             ALLOCATE(Source%shs_coeffs(-N:N, N))
         ENDIF
-        IF (mpi%comm_size/=1) CALL BROADCAST_FROM_MASTER(Source%shs_coeffs, mpi)
+        IF (mpi%comm_size/=1) CALL BROADCAST(Source%shs_coeffs, mpi)
     ENDSUBROUTINE
 
 
