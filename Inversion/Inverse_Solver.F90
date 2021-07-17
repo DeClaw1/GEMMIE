@@ -217,6 +217,7 @@ CONTAINS
         SUBROUTINE CALCULATE_ALL_INSITE_RESPONSES(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             INTEGER :: Ist,  Irp
+            REAL(DP) :: add_prm
             
             IF (ALLOCATED(inv_problem%stations)) THEN 
                 ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
@@ -227,8 +228,9 @@ CONTAINS
                     DO Ist=N_loc(1), N_loc(2)
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
                             IF (Stations(Ist)%modelled_data(Irp)%I_base==INSITE_RESP) THEN
+                                add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
                                 CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
-                                    res_fields%fields, Irp, Stations(Ist))
+                                    res_fields%fields, Irp, Stations(Ist), add_prm)
                             ENDIF
                         ENDDO
                     ENDDO
@@ -236,6 +238,25 @@ CONTAINS
             ENDIF
 
         ENDSUBROUTINE
+
+        FUNCTION GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp) RESULT(RES)
+            TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+            INTEGER :: Ist, Irp
+            REAL(DP) :: RES
+            RES=R_ZERO
+            ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                    Station=>inv_problem%stations(Ist),&
+                    Resp=>inv_problem%stations(Ist)%modelled_data(Irp))
+                SELECTCASE (Resp%resp_kind)
+                    CASE (C_response)
+                        !RES=GET_ANGLE_TO_BETWEEN_POLES(Station)
+                    CASE (Apparent_Resistivity)
+                        RES=run_data%Sources(Resp%I_src(1))%freq*PI*R_TWO
+                    CASE DEFAULT
+                        !YOU NEVER KNOW ...
+                ENDSELECT
+            ENDASSOCIATE
+        ENDFUNCTION
 
         SUBROUTINE CALCULATE_INTERSITE_RESPONSES_FIXED_BASE(F_b, Ibase, inv_problem)
             COMPLEX(DP), INTENT(IN) :: F_b(:,:)
@@ -288,10 +309,11 @@ CONTAINS
             ENDASSOCIATE
         ENDSUBROUTINE
 
-        SUBROUTINE CALCULATE_INSITE_RESPONSE_AT_STATION(fields, Irp, Station)
+        SUBROUTINE CALCULATE_INSITE_RESPONSE_AT_STATION(fields, Irp, Station, add_prm)
             TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
             INTEGER, INTENT(IN) :: Irp
             TYPE (STATION_TYPE), INTENT(INOUT) :: Station
+            REAL(DP), INTENT(IN) :: add_prm
             COMPLEX(DP) :: E_t(3, SIZE(Station%modelled_data(Irp)%I_src))
             COMPLEX(DP) :: H_t(3, SIZE(Station%modelled_data(Irp)%I_src))
             INTEGER :: Ns, I
@@ -301,7 +323,7 @@ CONTAINS
                     CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, RESP%I_src(I),&
                         fields, E_t(:,I), H_t(:,I))
                 ENDDO
-                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, RESP)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, RESP, add_prm)
             ENDASSOCIATE
 
         ENDSUBROUTINE

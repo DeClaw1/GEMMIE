@@ -8,6 +8,12 @@ MODULE RESPONSES_MODULE
 
     PRIVATE
 
+    INTEGER, PARAMETER :: BND1(2,2)=RESHAPE( [1,1,1,1],[2,2])
+    INTEGER, PARAMETER :: BND1_DU(4,2)=RESHAPE( [1,1,1,1,&
+        1,1,1,1],[4,2])
+    INTEGER, PARAMETER :: BND1_DV(4,2)=RESHAPE( [1,1,1,1,&
+        1,1,2,1],[4,2])
+
     INTEGER, PARAMETER :: BND2(2,2)=RESHAPE( [1,1,2,1],[2,2])
     INTEGER, PARAMETER :: BND2_DU(4,2)=RESHAPE( [1,1,1,1,&
         1,2,1,2],[4,2])
@@ -26,6 +32,8 @@ MODULE RESPONSES_MODULE
     INTEGER, PUBLIC, PARAMETER :: Horizontal_Magnetic_Tenzor=4
 
     INTEGER, PUBLIC, PARAMETER :: Generalized_Impedance=5
+    INTEGER, PUBLIC, PARAMETER :: Apparent_Resistivity=6
+    INTEGER, PUBLIC, PARAMETER :: Impedance_Phase=7
 
     INTEGER, PUBLIC, PARAMETER :: C_response=-1
 
@@ -35,7 +43,7 @@ MODULE RESPONSES_MODULE
         INTEGER :: resp_kind=UNDEFINED_RESPONSE
         INTEGER :: I_base=INSITE_RESP   !Base station number. -1 means insite response
         COMPLEX(DP), ALLOCATABLE :: val(:,:)
-        REAL(DP), ALLOCATABLE :: W(:,:) !Weights
+        REAL(DP), ALLOCATABLE :: W(:,:) 
     ENDTYPE
 
     TYPE RESPONSES_TYPE
@@ -57,10 +65,11 @@ MODULE RESPONSES_MODULE
     PUBLIC :: RESPONSES_TYPE, CALCULATE_RESPONSE_AND_DERIVATIVES
 CONTAINS
 
-    SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE(E, H, RESP) 
+    SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE(E, H, RESP, add_prm) 
         COMPLEX(DP), INTENT(IN) :: E(:,:)
         COMPLEX(DP), INTENT(IN) :: H(:,:)
         TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
+        REAL(DP), INTENT(IN) :: add_prm
         
         SELECTCASE (RESP%resp_kind)
             CASE (Tipper)
@@ -70,23 +79,72 @@ CONTAINS
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(3:3, 1:2), &
                     H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
 
-            CASE (Impedance_Tenzor)
+            CASE (Impedance_Tenzor, Apparent_Resistivity, Impedance_Phase)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%val, BND4)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%dval_u, BND4_D)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%dval_v, BND4_D)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
                     H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
-
+                IF(RESP%resp_kind==Apparent_Resistivity) THEN
+                    CALL IMPEDANCE_TO_APPARENT_RESISTIVITY(RESP, add_prm)
+                ELSEIF (RESP%resp_kind==Impedance_Phase) THEN
+                    CALL IMPEDANCE_TO_PHASE(RESP)
+                ENDIF
             CASE (Generalized_Impedance)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%val, BND6)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%dval_u, BND6_D)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%dval_v, BND6_D)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H, &
                      RESP%val, RESP%dval_u, RESP%dval_v)
+           CASE (C_response)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%val, BND1)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%dval_u, BND1_DU)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(RESP%dval_v, BND1_DV)
+                !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, RESP%dval_u, RESP%dval_v)
+                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+
             CASE DEFAULT
                 CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
                 STOP 25
         ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE IMPEDANCE_TO_APPARENT_RESISTIVITY(RESP, w)
+        TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
+        REAL(DP), INTENT(IN) :: w
+        REAL(DP) :: val(2,2)
+        COMPLEX(DP) :: dE(2,2,2,2)
+        COMPLEX(DP) :: dH(2,2,2,2)
+        INTEGER :: I, J
+        val=ABS(RESP%val)**2/w/MU0
+        DO I=1,2
+            DO J=1,2
+                dE(:,:,J,I)=C_TWO*CONJG(RESP%val)/w/MU0*RESP%dval_u(:,:,J,I)
+                dH(:,:,J,I)=C_TWO*CONJG(RESP%val)/w/MU0*RESP%dval_v(:,:,J,I)
+            ENDDO
+        ENDDO
+
+        RESP%val=CMPLX(val, KIND=DP)
+        RESP%dval_u=dE
+        RESP%dval_v=dH
+    ENDSUBROUTINE
+
+    SUBROUTINE IMPEDANCE_TO_PHASE(RESP)
+        TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
+        REAL(DP) :: val(2,2)
+        COMPLEX(DP) :: dE(2,2,2,2)
+        COMPLEX(DP) :: dH(2,2,2,2)
+        INTEGER :: I, J
+        val=ATAN2(AIMAG(RESP%val), REAL(RESP%val,DP))
+        DO I=1,2
+            DO J=1,2
+                dE(:,:,J,I)=-C_IONE/RESP%val*RESP%dval_u(:,:,J,I)
+                dH(:,:,J,I)=-C_IONE/RESP%val*RESP%dval_v(:,:,J,I)
+            ENDDO
+        ENDDO
+        RESP%val=CMPLX(val, KIND=DP)
+        RESP%dval_u=dE
+        RESP%dval_v=dH
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INTERSITE(E, H, E_b, H_b, RESP) 
