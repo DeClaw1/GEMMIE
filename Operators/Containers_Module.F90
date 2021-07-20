@@ -205,6 +205,8 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         COMPLEX(DP),  INTENT(IN) :: E_n(:,:,:), H_n(:,:,:)
+
+        IF ( .NOT. run_data%STORE_TO_DISK) RETURN
         CALL STORE_AN_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, STORE_NORMAL_FIELD, fields)
     ENDSUBROUTINE
 
@@ -214,6 +216,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         COMPLEX(DP),  INTENT(IN) :: E_n(:,:,:), H_n(:,:,:)
+        IF ( .NOT. run_data%STORE_TO_DISK) RETURN
         CALL STORE_AN_EM_FIELDS(run_data, I, I_obs_r, mpi,  E_n, H_n, STORE_ANOMALOUS_FIELD, fields)
     ENDSUBROUTINE
 
@@ -231,6 +234,10 @@ CONTAINS
 
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
+
+        IF ( .NOT. run_data%STORE_TO_DISK) RETURN
+
+        IF (  run_data%solver%IO_format/=GEMMIE_BIN_FORMAT) RETURN
 
 
         E_tmp=RESHAPE(E, SHAPE(E_tmp), ORDER=[2,1,3])
@@ -294,6 +301,9 @@ CONTAINS
         INTEGER :: I_nested
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
+
+        IF ( .NOT. run_data%STORE_TO_DISK) RETURN
+        IF (  run_data%solver%IO_format/=GEMMIE_BIN_FORMAT) RETURN
 
         DO I_nested=1, SIZE(run_data%NIE_DATA)
 
@@ -438,6 +448,7 @@ CONTAINS
         CHARACTER(len=:), ALLOCATABLE :: str
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
+        IF (.NOT. run_data%STORE_TO_DISK) RETURN
         IF (run_data%solver%SAVE_SOLUTION) THEN
             IF (ALLOCATED(fields%E_bkg) .OR. ALLOCATED(fields%E_bkg_cart)  ) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg)
@@ -464,6 +475,8 @@ CONTAINS
         CHARACTER(len=:), ALLOCATABLE :: str
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
+
+        IF (.NOT. run_data%STORE_TO_DISK) RETURN
         IF (run_data%solver%SAVE_SOLUTION) THEN
             IF (ALLOCATED(fields%E_sol) .OR. ALLOCATED(fields%E_sol_cart)) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol)

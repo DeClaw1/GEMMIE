@@ -1671,7 +1671,7 @@ CONTAINS
                             run_data%SRC_OP_HASH(I)=J
                             EXIT 
                         ENDIF
-                    CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
+                    CASE DEFAULT
                         run_data%SRC_OP_HASH(I)=J
                     ENDSELECT
                 ENDIF

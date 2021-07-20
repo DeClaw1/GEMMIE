@@ -157,6 +157,7 @@ MODULE  CTL_TYPES_MODULE
         TYPE (CART_RECIEVERS_TYPE), ALLOCATABLE ::  Cart_recvs
         !-------------------------- MISC ---------------------------------!
         LOGICAL :: Adjoint_problem=.FALSE.
+        LOGICAL :: STORE_TO_DISK=.TRUE.
     ENDTYPE
 
 

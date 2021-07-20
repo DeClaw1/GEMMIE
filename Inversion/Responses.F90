@@ -14,7 +14,7 @@ MODULE RESPONSES_MODULE
     INTEGER, PARAMETER :: BND1_DV(4,2)=RESHAPE( [1,1,1,1,&
         1,1,2,1],[4,2])
 
-    INTEGER, PARAMETER :: BND2(2,2)=RESHAPE( [1,1,2,1],[2,2])
+    INTEGER, PARAMETER :: BND2(2,2)=RESHAPE( [1,1,1,2],[2,2])
     INTEGER, PARAMETER :: BND2_DU(4,2)=RESHAPE( [1,1,1,1,&
         1,2,1,2],[4,2])
     INTEGER, PARAMETER :: BND4(2,2)=RESHAPE( [1,1,2,2],[2,2])
@@ -44,6 +44,7 @@ MODULE RESPONSES_MODULE
         INTEGER :: I_base=INSITE_RESP   !Base station number. -1 means insite response
         COMPLEX(DP), ALLOCATABLE :: val(:,:)
         REAL(DP), ALLOCATABLE :: W(:,:) 
+        INTEGER, ALLOCATABLE :: I_src(:) !Indexes in run_data%Sources
     ENDTYPE
 
     TYPE RESPONSES_TYPE
@@ -63,6 +64,7 @@ MODULE RESPONSES_MODULE
 
     PUBLIC :: OBSERVED_RESPONSES
     PUBLIC :: RESPONSES_TYPE, CALCULATE_RESPONSE_AND_DERIVATIVES
+    PUBLIC :: PREPARE_MODELLED_RESPONSES
 CONTAINS
 
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE(E, H, RESP, add_prm) 
@@ -233,6 +235,39 @@ CONTAINS
             ENDDO
         ENDIF
     ENDSUBROUTINE
+
+    ELEMENTAL SUBROUTINE PREPARE_MODELLED_RESPONSES(obs, modelled)
+        TYPE(OBSERVED_RESPONSES), INTENT(IN) :: obs
+        TYPE(RESPONSES_TYPE), INTENT(INOUT) :: modelled
+        modelled%resp_kind=obs%resp_kind
+        modelled%I_base=obs%I_base
+        ALLOCATE(modelled%I_src(SIZE(obs%I_src)))
+        modelled%I_src=obs%I_src
+
+        SELECTCASE (obs%resp_kind)
+            CASE (Tipper)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND2)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND2_DU)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
+
+            CASE (Impedance_Tenzor, Apparent_Resistivity, Impedance_Phase, &
+                    Horizontal_Electric_Tenzor, Horizontal_Magnetic_Tenzor)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND4)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
+            CASE (Generalized_Impedance)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND6)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND6_D)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND6_D)
+           CASE (C_response)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND1)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND1_DU)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND1_DV)
+            CASE DEFAULT
+        ENDSELECT
+    ENDSUBROUTINE
+
+
 
     FUNCTION INV_M(A) RESULT(RES)
         COMPLEX(DP), INTENT(IN) ::A(:,:)

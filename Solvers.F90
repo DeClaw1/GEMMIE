@@ -94,7 +94,6 @@ CONTAINS
         ENDIF
 
         SRC_HASH_PREV=0
-
         IF (PRESENT(Ext_cache)) THEN
             OP_tree=>Ext_cache
             CALL PREPARE_OP_CACHE(run_data, Op_tree%Cached_OP)
@@ -111,12 +110,14 @@ CONTAINS
             ELSE
                 SRC_HASH=-1
             ENDIF
-            CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
+            IF (run_data%STORE_TO_DISK) &
+                CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
 
             IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) THEN
                 CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, &
                     All_results%fields, Currents_src)
-                CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+                IF (run_data%STORE_TO_DISK) &
+                    CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
                 CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)
                 CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
                 IF (SRC_HASH <0) THEN
@@ -127,16 +128,21 @@ CONTAINS
             ENDIF
 
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, All_results%fields, Currents_src)
-            CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+
+            IF (run_data%STORE_TO_DISK) &
+                CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP ,  Currents_src, All_results%fields)
 
-            CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+            IF (run_data%STORE_TO_DISK) &
+                CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
             
             CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
             CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
                 SRC_HASH, OP_tree%Cached_OP, All_results%fields)
-            CALL WRITE_E_SOL_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+            IF (run_data%STORE_TO_DISK) &
+                CALL WRITE_E_SOL_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
 
             CALL CHECK_MEM("AFTER SOLVING", mpi)
             IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
@@ -151,7 +157,9 @@ CONTAINS
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data,  SOURCE_IS_ANOMALY, Currents_add, &
                 mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree%Cached_OP, All_results%fields)
-            CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+
+            IF (run_data%STORE_TO_DISK) &
+                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) &
@@ -234,7 +242,8 @@ CONTAINS
                 CALL PREPARE_OP_CACHE(run_data, OP_tree_prev%Nested_OPs(I_n)%Cached_OP)
             ENDIF
 
-            CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
+            IF (run_data%STORE_TO_DISK) &
+                CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
 
             IF ( .NOT. ALLOCATED(results_prev%Nested_Fields(I_n)%fields)) THEN
                 ALLOCATE(results_prev%Nested_Fields(I_n)%fields(Ns))
@@ -244,7 +253,8 @@ CONTAINS
 
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
                 results_prev%Nested_Fields(I_n)%fields, Currents)
-            CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
+            IF (run_data%STORE_TO_DISK) &
+                CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
 
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH,  OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
@@ -301,7 +311,8 @@ CONTAINS
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
                 mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, results_prev%Nested_Fields(I_n)%fields)
-            CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
+            IF (run_data%STORE_TO_DISK) &
+                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) &
