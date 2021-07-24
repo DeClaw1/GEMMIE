@@ -1,4 +1,4 @@
-MODULE RECIEVES_UTILS_MODULE
+MODULE RECIEVERS_UTILS_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
@@ -10,9 +10,22 @@ MODULE RECIEVES_UTILS_MODULE
     IMPLICIT NONE
     PRIVATE
 
+    REAL(DP), PARAMETER ::GROUND_LEVEL_THRESHOLD=1E-9_DP  !1 nanometer
+
+    INTERFACE GET_RECV_POSITION
+        MODULE PROCEDURE GET_COORDS_BY_GRID_ARRAY
+        MODULE PROCEDURE GET_COORDS_BY_GRID_SITE
+    ENDINTERFACE
+
+    INTERFACE GET_RECV_GRID_POSITION
+        MODULE PROCEDURE GET_GRID_COORDS_ARRAY
+        MODULE PROCEDURE GET_GRID_COORDS_SITE
+    ENDINTERFACE
+
     PUBLIC :: OBTAIN_PHI_RECV
     PUBLIC :: GET_OBS_COORDS_SPH, GET_OBS_COORDS_CART
     PUBLIC :: GET_INTERVALS_CENTRES
+    PUBLIC :: GET_RECV_POSITION, GET_RECV_GRID_POSITION
 CONTAINS
 
     SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv, I_src)
@@ -120,8 +133,8 @@ CONTAINS
         J=1
         DO Iy=Ny_loc(1), Ny_loc(2)
             DO Ix=1,Nx
-                DO Im=1, Nm
-                    DO Iz=1, Nd
+                DO Iz=1, Nd
+                    DO Im=1, Nm
                         depths(J)=run_data%Cart_recvs%depths(Iz)
                         x(J)=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)
                         y(J)=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)
@@ -130,6 +143,169 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_COORDS_BY_GRID_ARRAY(run_data, grid_coords, coords, I_src)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: grid_coords(3)
+        REAL(DP), INTENT(OUT) :: coords(3)
+        INTEGER, OPTIONAL, INTENT(IN) :: I_src
+        REAL(DP) :: x, y, z
+        INTEGER :: Ix, Iy, Iz
+
+        Iz=grid_coords(1)
+        Ix=grid_coords(2)
+        Iy=grid_coords(3)
+
+        IF (PRESENT(I_src)) THEN
+            CALL GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x, y, z, I_src)
+        ELSE
+            CALL GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x, y, z)
+        ENDIF
+
+        coords(1)=x
+        coords(2)=y
+        coords(3)=z
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x, y, z, I_src)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: Ix, Iy, Iz
+        REAL(DP), INTENT(OUT) :: x, y, z
+        INTEGER, OPTIONAL, INTENT(IN) :: I_src
+        IF (run_data%solver%SPHERICAL) THEN
+        ELSE
+            IF (PRESENT(I_src)) THEN
+                CALL GET_COORDS_BY_GRID_CART(run_data, Ix, Iy, Iz, x, y, z, I_src)
+            ELSE
+                CALL GET_COORDS_BY_GRID_CART(run_data, Ix, Iy, Iz, x, y, z)
+            ENDIF
+
+        ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE GET_COORDS_BY_GRID_CART(run_data, Ix, Iy, Iz, x, y, z, I_src)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: Ix, Iy, Iz
+        REAL(DP), INTENT(OUT) :: x, y, z
+        INTEGER, OPTIONAL, INTENT(IN) :: I_src
+        INTEGER::  Nx, Ny, Id, Im, Nd
+        REAL(DP) :: dx, dy
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+            Nx=run_data%CART_Anomaly%Nx
+            Ny=run_data%CART_Anomaly%Nx
+            dx=run_data%CART_Anomaly%dx
+            dy=run_data%CART_Anomaly%dy
+        ELSE
+            Nx=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%Nx
+            Ny=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%Ny
+            dx=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dx
+            dy=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dy
+        ENDIF
+        Nd=SIZE(run_data%Cart_recvs%depths)
+        Im=MODULO(Iz, Nd)
+        Id=(Iz-Im)/Nd+1
+        z=run_data%Cart_recvs%depths(Id)
+        IF (ABS(z) < GROUND_LEVEL_THRESHOLD) z=R_ZERO
+        x=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)
+        y=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_GRID_COORDS_ARRAY(run_data, coords, grid_coords, I_src)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(IN) :: coords(3)
+        INTEGER, INTENT(OUT) :: grid_coords(3)
+        INTEGER, OPTIONAL, INTENT(IN) :: I_src
+        REAL(DP) :: x, y, z
+        INTEGER :: Ix, Iy, Iz
+        x=coords(1)
+        y=coords(2)
+        z=coords(3)
+        IF (PRESENT(I_src)) THEN
+            CALL GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz, I_src)
+        ELSE
+            CALL GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz)
+        ENDIF
+        grid_coords(1)=Iz
+        grid_coords(2)=Ix
+        grid_coords(3)=Iy
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz, I_src)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(IN) :: x, y, z
+        INTEGER, INTENT(OUT) :: Ix, Iy, Iz
+        INTEGER, OPTIONAL, INTENT(IN) :: I_src
+        IF (run_data%solver%SPHERICAL) THEN
+        ELSE
+            IF (PRESENT(I_src)) THEN
+                CALL GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, I_src)
+            ELSE
+                CALL GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz)
+            ENDIF
+
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, I_src)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(IN) :: x, y, z
+        INTEGER, INTENT(OUT) :: Ix, Iy, Iz
+        INTEGER, OPTIONAL, INTENT(IN) :: I_src
+        INTEGER::  Nx, Ny, Id, Im
+        REAL(DP) :: dx, dy
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+            Nx=run_data%CART_Anomaly%Nx
+            Ny=run_data%CART_Anomaly%Nx
+            dx=run_data%CART_Anomaly%dx
+            dy=run_data%CART_Anomaly%dy
+        ELSE
+            Nx=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%Nx
+            Ny=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%Ny
+            dx=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dx
+            dy=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dy
+        ENDIF
+        Id=POS_SEARCH(z, run_data%Cart_recvs%depths)
+        CALL POS_SEARCH_LAT(x, dx, Nx, run_data%Cart_recvs%xshifts, Ix, Im)
+        CALL POS_SEARCH_LAT(y, dy, Ny, run_data%Cart_recvs%yshifts, Iy, Im)
+        Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%depths)
+    ENDSUBROUTINE
+
+    FUNCTION POS_SEARCH(x, A) RESULT(Ipos)
+        REAL(DP), INTENT(IN) :: x
+        REAL(DP), INTENT(IN) :: A(:)
+        INTEGER :: Ipos
+        REAL(DP) :: y, d
+        INTEGER :: I
+        y=HUGE(y)
+        Ipos=-1
+        DO I=1, SIZE(A)
+            d=ABS(A(I)-x)
+            IF (d<y) THEN
+                y=d
+                Ipos=I
+            ENDIF
+        ENDDO 
+    ENDFUNCTION
+
+    SUBROUTINE POS_SEARCH_LAT(x, dx, Nx, xshifts, I_pos_x, I_pos_m)
+       REAL(DP), INTENT(IN) :: x, dx, xshifts(:)
+       INTEGER, INTENT(IN) :: Nx
+       INTEGER, INTENT(OUT) :: I_pos_x, I_pos_m  
+       REAL(DP) :: d_min, d
+       INTEGER :: Ix, Im
+       d_min=HUGE(d_min)
+       DO Ix=1, Nx
+           DO Im=1, SIZE(xshifts)
+               d=ABS(dx*Ix-dx/R_TWO+xshifts(Im)-x)
+               IF (d<d_min) THEN
+                   d_min=d
+                   I_pos_x=Ix
+                   I_pos_m=Im
+               ENDIF
+           ENDDO
+       ENDDO 
     ENDSUBROUTINE
 
     FUNCTION GET_INTERVALS_CENTRES(A) RESULT(RES)

@@ -20,16 +20,18 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_DIST_2
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_DIST_6
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_DIST_7
-        MODULE PROCEDURE ADD_COMPLEX_DATA_SET_3
+        MODULE PROCEDURE ADD_COMPLEX_DATA_SET_1
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_2
+        MODULE PROCEDURE ADD_COMPLEX_DATA_SET_3
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_6
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_7
-        MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_3
         MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_2
+        MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_3
         MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_6
         MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_7
-        MODULE PROCEDURE ADD_REAL_DATA_SET_3
+        MODULE PROCEDURE ADD_REAL_DATA_SET_1
         MODULE PROCEDURE ADD_REAL_DATA_SET_2
+        MODULE PROCEDURE ADD_REAL_DATA_SET_3
         MODULE PROCEDURE ADD_REAL_DATA_SET_6
         MODULE PROCEDURE ADD_REAL_DATA_SET_7
     ENDINTERFACE
@@ -58,6 +60,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
     INTERFACE ADD_ATTRIBUTE
         MODULE PROCEDURE ADD_STRING_ATTRIBUTE_BY_ID
         MODULE PROCEDURE ADD_REAL_ATTRIBUTE_BY_ID
+        MODULE PROCEDURE ADD_INTEGER_ATTRIBUTE_BY_ID
         MODULE PROCEDURE ADD_STRING_ATTRIBUTE_BY_NAME
         MODULE PROCEDURE ADD_REAL_ATTRIBUTE_BY_NAME
     ENDINTERFACE
@@ -71,6 +74,12 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE OPEN_FILE_RW_SERIAL
         MODULE PROCEDURE OPEN_FILE_RW_MPI
     ENDINTERFACE
+    
+    INTERFACE CREATE_GROUP
+        MODULE PROCEDURE CREATE_GROUP_BY_TEMPLATE
+        MODULE PROCEDURE CREATE_GROUP_BY_NAME
+    ENDINTERFACE
+
 
     INTERFACE OPEN_FILE_RD
         MODULE PROCEDURE OPEN_FILE_RD_SERIAL
@@ -89,7 +98,8 @@ MODULE HDF5_IO_UTILITIES_MODULE
 
     PUBLIC ::  LOAD_B_CMP_FROM_GAMERA_OUTPUT
     PUBLIC :: ADD_ATTRIBUTE
-    
+   
+    PUBLIC :: CREATE_GROUP, CLOSE_GROUP 
     PUBLIC :: WRITE_CURRENTS_TO_FILE, READ_FIELD_FROM_FILE
     PUBLIC :: WRITE_ARRAY, WRITE_ARRAY_AS_1D, READ_ARRAY
     PUBLIC :: ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET
@@ -135,24 +145,7 @@ CONTAINS
         CALL h5fopen_f (fname, H5F_ACC_RDONLY_F, file_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
 
-
-        CALL h5gn_members_f(file_id, "/", nmembers, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-        Max_ts=-HUGE(Max_ts)
-        Min_ts=HUGE(Min_ts)
-        K_ts=0
-
-        DO I = 0, nmembers - 1
-            CALL h5gget_obj_info_idx_f(file_id, "/", I, step_name, tp, &
-                h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-            IF (step_name(1:5 )=="Step#") THEN
-                READ(step_name(6:), *) I_ts
-                Max_ts=MAX(I_ts, Max_ts)
-                Min_ts=MIN(I_ts, Min_ts)
-                K_ts=K_ts+1
-            ENDIF
-        END DO
+        CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, "Step#", Min_ts, Max_ts, K_ts )
 
         IF (K_ts/=Max_ts-Min_ts+1) THEN
             PRINT*, "There are gaps between time steps:", K_ts, Max_ts, Min_ts
@@ -165,7 +158,8 @@ CONTAINS
         offset(3)=Nr-1
         ALLOCATE(time_steps(K_ts))
         DO I=1, K_ts
-            group_id=GET_GROUP_ID_FOR_STEP_N(file_id, I-1)
+
+            group_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, "/Step#", I-1)
             time_steps(I)=GET_TIME_STEP(group_id)
             CALL h5dopen_f(group_id, cmp, B_set_id, h5_error)
             CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
@@ -203,6 +197,64 @@ CONTAINS
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
+    SUBROUTINE GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, template, min_num, max_num, gr_num )
+
+        INTEGER(HID_T), INTENT(IN) :: file_id         
+        CHARACTER(LEN=*), INTENT(IN) :: template
+        INTEGER, INTENT(OUT) :: min_num, max_num, gr_num
+        INTEGER :: tp 
+        INTEGER :: nmembers 
+        INTEGER(HID_T) :: group_id      
+        INTEGER     ::  I, J, K, Nt, I_grp
+        INTEGER     ::   h5_error 
+        CHARACTER(LEN=LEN(template)+128) :: group_name
+
+        CALL h5gn_members_f(file_id, "/", nmembers, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        max_num=-HUGE(max_num)
+        min_num=HUGE(min_num)
+        Nt=LEN_TRIM(template)
+        K=0
+        DO I = 0, nmembers - 1
+            CALL h5gget_obj_info_idx_f(file_id, "/", I, group_name, tp, &
+                h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            IF (group_name(1:Nt )==template) THEN
+                READ(group_name(Nt+1:), *) I_grp
+                max_num=MAX(I_grp, max_num)
+                min_num=MIN(I_grp, min_num)
+                K=K+1
+            ENDIF
+        ENDDO
+        gr_num=K
+    ENDSUBROUTINE
+
+    FUNCTION OBJECT_EXISTS(file_id, obj_name) RESULT(RES)
+        INTEGER(HID_T), INTENT(IN) :: file_id 
+        CHARACTER(len=*), INTENT(IN) :: obj_name
+        LOGICAL :: RES       
+        INTEGER     ::   h5_error
+        INTEGER :: cset 
+        INTEGER :: corder 
+        LOGICAL :: f_corder_valid 
+        INTEGER :: link_type 
+        INTEGER(HADDR_T) :: address  
+        INTEGER(SIZE_T) :: val_size 
+
+        CALL h5eset_auto_f(0, h5_error) 
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+
+        CALL h5lget_info_f(file_id, obj_name, &
+            cset, corder, f_corder_valid, link_type, address, val_size, &
+            h5_error)
+
+        RES= h5_error==0
+
+        CALL h5eset_auto_f(1, h5_error) 
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+    ENDFUNCTION
+
+
     FUNCTION GET_TIME_STEP(group_id) RESULT(RES)
         INTEGER(HID_T), INTENT(IN) :: group_id        ! File identifier 
         REAL(DP) :: RES
@@ -219,19 +271,47 @@ CONTAINS
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDFUNCTION
 
-    FUNCTION GET_GROUP_ID_FOR_STEP_N(file_id, N) RESULT(RES)
+    FUNCTION GET_GROUP_ID_BY_TEMPLATE_N(file_id, template, N) RESULT(RES)
         INTEGER(HID_T), INTENT(IN) :: file_id       
+        CHARACTER(len=*), INTENT(IN):: template
         INTEGER, INTENT(IN) :: N
         INTEGER(HID_T) :: RES
         CHARACTER(len=20) :: num
-        CHARACTER(len=20) :: gr_name
+        CHARACTER(len=20+LEN_TRIM(template)) :: gr_name
         INTEGER     ::   h5_error 
-        CHARACTER(len=*), PARAMETER :: step_name="/Step#"
         WRITE(num, *)  N
-        gr_name=step_name//ADJUSTL(num)
+        gr_name=TRIM(template)//ADJUSTL(num)
         CALL h5gopen_f(file_id, trim(gr_name), RES, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDFUNCTION
+
+    SUBROUTINE CREATE_GROUP_BY_TEMPLATE(file_id, template, N, gr_id)
+        INTEGER(HID_T), INTENT(IN) :: file_id       
+        CHARACTER(len=*), INTENT(IN):: template
+        INTEGER, INTENT(IN) :: N
+        INTEGER(HID_T), INTENT(OUT) :: gr_id       
+        CHARACTER(len=20) :: num
+        CHARACTER(len=20+LEN_TRIM(template)) :: gr_name
+        WRITE(num, *)  N
+        gr_name=TRIM(template)//ADJUSTL(num)
+        CALL CREATE_GROUP_BY_NAME(file_id, TRIM(gr_name), gr_id)
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_GROUP_BY_NAME(file_id, gr_name, gr_id)
+        INTEGER(HID_T), INTENT(IN) :: file_id       
+        CHARACTER(len=*), INTENT(IN):: gr_name
+        INTEGER(HID_T), INTENT(OUT) :: gr_id       
+        INTEGER :: h5_error
+        CALL h5gcreate_f(file_id, trim(gr_name), gr_id, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+    ENDSUBROUTINE
+
+    SUBROUTINE CLOSE_GROUP(gr_id)
+        INTEGER(HID_T), INTENT(IN) :: gr_id       
+        INTEGER :: h5_error
+        CALL h5gclose_f(gr_id, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+    ENDSUBROUTINE
 
     SUBROUTINE ADD_STRING_ATTRIBUTE_BY_ID(dset_id, attr_name, attr_val)
         INTEGER(HID_T) , INTENT(IN):: dset_id         
@@ -274,6 +354,30 @@ CONTAINS
         CALL h5screate_simple_f(0, adims, aspace_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
         CALL h5tcopy_f(H5T_NATIVE_DOUBLE, atype_id, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL h5acreate_f(dset_id, TRIM(ADJUSTL(attr_name)), atype_id, aspace_id, attr_id, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL h5awrite_f(attr_id, atype_id, attr_val, adims, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL h5aclose_f(attr_id, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL h5sclose_f(aspace_id, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_INTEGER_ATTRIBUTE_BY_ID(dset_id, attr_name, attr_val)
+        INTEGER(HID_T) , INTENT(IN):: dset_id         
+        CHARACTER(LEN=*), INTENT(IN) ::attr_name
+        INTEGER, INTENT(IN) ::attr_val
+        INTEGER :: h5_error
+        INTEGER(HSIZE_T) :: adims(1)
+        INTEGER(HID_T) :: attr_id       
+        INTEGER(HID_T) :: aspace_id     
+        INTEGER(HID_T) :: atype_id      
+        adims=0
+        CALL h5screate_simple_f(0, adims, aspace_id, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL h5tcopy_f(H5T_NATIVE_INTEGER, atype_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
         CALL h5acreate_f(dset_id, TRIM(ADJUSTL(attr_name)), atype_id, aspace_id, attr_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
@@ -419,6 +523,20 @@ CONTAINS
         CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
+    SUBROUTINE ADD_COMPLEX_DATA_SET_1(val, val_name, file_id, out_type)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        COMPLEX(DP), INTENT(IN) :: val(:)
+        INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        TYPE(MPI_STATE_TYPE) :: mpi
+        INTEGER :: K
+        K=SAVE_AS_DEFAULT
+        IF (PRESENT(out_type)) THEN
+            K=out_type
+        ENDIF
+        CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+    ENDSUBROUTINE
+
     SUBROUTINE ADD_COMPLEX_DATA_SET_2(val, val_name, file_id, out_type)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -431,6 +549,14 @@ CONTAINS
             K=out_type
         ENDIF
         CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_COMPLEX_DATA_SET_1(file_id, val_name, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        COMPLEX(DP), INTENT(OUT) :: val(:)
+        TYPE(MPI_STATE_TYPE) :: mpi
+        CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE GET_COMPLEX_DATA_SET_2(file_id, val_name, val)
@@ -455,13 +581,6 @@ CONTAINS
         CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
     ENDSUBROUTINE
 
-    SUBROUTINE GET_COMPLEX_DATA_SET_1(file_id, val_name, val)
-        INTEGER(HID_T) , INTENT(IN):: file_id         
-        CHARACTER(LEN=*), INTENT(IN) ::val_name
-        COMPLEX(DP), INTENT(OUT) :: val(:)
-        TYPE(MPI_STATE_TYPE):: mpi
-        CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
-    ENDSUBROUTINE
 
     SUBROUTINE GET_COMPLEX_DATA_SET_3(file_id, val_name, val)
         INTEGER(HID_T) , INTENT(IN):: file_id         
@@ -689,6 +808,20 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), INTENT(OUT) :: val(:,:,:,:,:,:,:)
         CALL GET_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_REAL_DATA_SET_1(val, val_name, file_id, out_type)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        REAL(DP), INTENT(IN) :: val(:)
+        INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        TYPE(MPI_STATE_TYPE):: mpi
+        INTEGER :: K
+        K=SAVE_AS_DEFAULT
+        IF (PRESENT(out_type)) THEN
+            K=out_type
+        ENDIF
+        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_REAL_DATA_SET_2(val, val_name, file_id, out_type)

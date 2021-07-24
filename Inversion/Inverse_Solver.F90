@@ -9,12 +9,13 @@ MODULE INVERSE_SOLVER_MODULE
     USE CHECK_MEMORY
     USE Distributed_IO_Module
     USE HDF5_IO
-    USE RECIEVES_UTILS_MODULE
+    USE RECIEVERS_UTILS_MODULE
     USE CONTAINERS_MODULE
     USE ARRAYS_UTILITIES
 
     USE SOLVERS
     USE RESPONSES_MODULE
+    USE RESPONSES_IO
 
     USE LBFGSB_MODULE
 
@@ -36,14 +37,6 @@ MODULE INVERSE_SOLVER_MODULE
         REAL(DP) :: sigma0=R_ONE
     ENDTYPE
 
-    TYPE STATION_TYPE
-        INTEGER :: N !Global station  number
-        REAL(DP) :: coords(3) ! x,y,z, or theta, phi, r
-        INTEGER  :: grid_coords(3)
-        TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
-        TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
-        INTEGER :: N_base=-1   !Number in the base stations array
-    ENDTYPE
 
     TYPE INVERSE_PROBLEM
         INTEGER :: Nst_loc(2)=[-1,-2]
@@ -72,7 +65,6 @@ CONTAINS
 
         SUBROUTINE CALCULATE_TAGRET_FUNCION(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-
             !Update run_data%siga by m_data  ??
             
             ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
@@ -87,7 +79,7 @@ CONTAINS
             CALL CALCULATE_MISFIT(inv_problem)
             ! CALL CALCULATE_STABILIZER(inv_problem)
             ! ....
-            PRINT*, "TARGET DONE"
+            CALL LOGGER("TARGET DONE")
         ENDSUBROUTINE
 
         SUBROUTINE TEST_GRADIENT(run_data, mpi)
@@ -95,63 +87,96 @@ CONTAINS
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
             TYPE(INVERSE_PROBLEM) :: inv_problem
             INTEGER ::  Nf, I, K
-            COMPLEX(DP) :: E1, E2
             REAL(DP) :: step, m1, m2
 
+            CALL LOGGER (" TEST GRADIENT !!!!")
             inv_problem%fwd_problem%run_data=run_data
             inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
             inv_problem%fwd_problem%mpi=mpi
 
+            ALLOCATE(inv_problem%Base_stations(2))
+            ALLOCATE(inv_problem%Base_stations_proc(2))
+            inv_problem%Base_stations=[1,2]
+            inv_problem%Base_stations_proc=[0,1]
             DO K=1, mpi%comm_size
                 IF (mpi%me==K-1) THEN
                     ALLOCATE(inv_problem%stations(K:K))
+                    inv_problem%stations(K)%N=K
+                    inv_problem%stations(K)%grid_coords=[1,1+3*K,&
+                        run_data%CART_Anomaly%Ny_loc(1)+1+K]
 
-                    inv_problem%stations(K)%grid_coords=[1,1+2*K,&
-                        run_data%CART_Anomaly%Ny_loc(1)+1]
+                    CALL GET_RECV_POSITION(run_data, inv_problem%stations(K)%grid_coords, &
+                        inv_problem%stations(K)%coords)
 
                     Nf=SIZE(run_data%Sources)/2
                     
-                    ALLOCATE(inv_problem%stations(K)%obs_data(Nf))
-                    ALLOCATE(inv_problem%stations(K)%modelled_data(Nf))
+                    ALLOCATE(inv_problem%stations(K)%obs_data(3*Nf))
 
                     DO I=1, Nf
 !
-            !            inv_problem%stations(K)%obs_data(I)%resp_kind=Impedance_Tenzor
-            !            ALLOCATE(inv_problem%stations(K)%obs_data(I)%val(2,2))
-            !            ALLOCATE(inv_problem%stations(K)%obs_data(I)%W(2,2))
-!
-!
-                        inv_problem%stations(K)%obs_data(I)%resp_kind=Tipper
-                        ALLOCATE(inv_problem%stations(K)%obs_data(I)%val(1,2))
-                        ALLOCATE(inv_problem%stations(K)%obs_data(I)%W(1,2))
-!
+                        inv_problem%stations(K)%obs_data(I)%resp_kind=Horizontal_Magnetic_Tenzor!Apparent_Resistivity
+                        inv_problem%stations(K)%obs_data(I)%I_base=2
+                        ALLOCATE(inv_problem%stations(K)%obs_data(I)%val(2,2))
+                        ALLOCATE(inv_problem%stations(K)%obs_data(I)%W(2,2))
+
+                        inv_problem%stations(K)%obs_data(I+Nf)%resp_kind=Apparent_Resistivity!Impedance_Tensor
+!                        inv_problem%stations(K)%obs_data(I+Nf)%I_base=1
+                        ALLOCATE(inv_problem%stations(K)%obs_data(I+Nf)%val(2,2))
+                        ALLOCATE(inv_problem%stations(K)%obs_data(I+Nf)%W(2,2))
+
+
+                        inv_problem%stations(K)%obs_data(I+2*Nf)%resp_kind=Tipper
+                        ALLOCATE(inv_problem%stations(K)%obs_data(I+2*Nf)%val(1,2))
+                        ALLOCATE(inv_problem%stations(K)%obs_data(I+2*Nf)%W(1,2))
+
                         inv_problem%stations(K)%obs_data(I)%val=C_ZERO
                         inv_problem%stations(K)%obs_data(I)%W=C_ZERO
+                        inv_problem%stations(K)%obs_data(I+Nf)%val=C_ZERO
+                        inv_problem%stations(K)%obs_data(I+Nf)%W=C_ZERO
 
-                        inv_problem%stations(K)%obs_data(I)%val=CMPLX(7.06261762412813566E-004, &
-                            -1.07163502471311809E-003, DP)
+                        inv_problem%stations(K)%obs_data(I+2*Nf)%val=C_ZERO
+                        inv_problem%stations(K)%obs_data(I+2*Nf)%W=C_ZERO
+
+
+                        inv_problem%stations(K)%obs_data(I)%val=R_ONE
                         inv_problem%stations(K)%obs_data(I)%W=R_ONE
-                        ALLOCATE(inv_problem%stations(K)%obs_data(I)%I_src(2))
 
-                        inv_problem%stations(K)%obs_data(I)%I_src=[2*I-1,2*I]
+                        inv_problem%stations(K)%obs_data(I)%freq=&
+                            run_data%Sources(2*I-1)%freq
+
+                        inv_problem%stations(K)%obs_data(I+Nf)%val=R_ONE
+                        inv_problem%stations(K)%obs_data(I+Nf)%W=R_ONE
+
+                        inv_problem%stations(K)%obs_data(I+Nf)%freq=&
+                            run_data%Sources(2*I-1)%freq
+
+                        inv_problem%stations(K)%obs_data(I+2*Nf)%val=CMPLX(7.06261762412813566E-004, &
+                            -1.07163502471311809E-003, DP)
+                        inv_problem%stations(K)%obs_data(I+2*Nf)%W=R_ZERO
+
+
+                        inv_problem%stations(K)%obs_data(I+2*Nf)%freq=&
+                            run_data%Sources(2*I-1)%freq
                     ENDDO
-                    CALL PREPARE_MODELLED_RESPONSES(inv_problem%stations(K)%obs_data, &
-                        inv_problem%stations(K)%modelled_data)
 
                     inv_problem%Nst_loc=[K,K]
                 ENDIF
 
             ENDDO
 
+            IF (ALLOCATED(inv_problem%stations)) THEN
+                CALL PREPARE_MODELLED_RESPONSES(run_data, inv_problem%stations)
+            ENDIF
             CALL INITIALAIZE_M(inv_problem)
 
             CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+
+            CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, "TEST_INV/Test_resp.h5")
             m1=inv_problem%misfit
-            PRINT*, "m1=", m1
             CALL CALCULATE_GRADIENT(inv_problem)
 
 
-            step=1.e-5_DP
+            step=1.e-4_DP
             IF (mpi%master) THEN
                 inv_problem%m_data%m(1)=inv_problem%m_data%m(1)+step
             ENDIF
@@ -162,23 +187,29 @@ CONTAINS
             m2=inv_problem%misfit
 
             IF (mpi%master) THEN
+
+                PRINT*, "m1=", m1
+                PRINT*, "m2=", m2
                 PRINT*, (m2-m1)/step
                 PRINT*, inv_problem%grad(1)
                 PRINT*, (m2-m1)/step/inv_problem%grad(1)
             ENDIF
 
-            RETURN
 
             IF (mpi%master) THEN
-                inv_problem%fwd_problem%run_data%siga(1,1,1)=inv_problem%fwd_problem%run_data%siga(1,1,1)-step
-                inv_problem%fwd_problem%run_data%siga(1,5,1)=inv_problem%fwd_problem%run_data%siga(1,5,1)+step
+                inv_problem%m_data%m(1)=inv_problem%m_data%m(1)-step
+                inv_problem%m_data%m(2)=inv_problem%m_data%m(2)+step
             ENDIF
 
+            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+            m2=inv_problem%misfit
             IF (mpi%master) THEN
-                E2=inv_problem%fwd_problem%res_fields%fields(1)%E_a(1,1,5,5)
-                PRINT*, (ABS(E2-C_ONE)**2-ABS(E1-C_ONE)**2)/step
-                PRINT*, (ABS(E2-C_ONE)**2-ABS(E1-C_ONE)**2)/step/inv_problem%grad(2)
+                PRINT*, "m1=", m1
+                PRINT*, "m2=", m2
+                PRINT*, (m2-m1)/step
+                PRINT*, inv_problem%grad(2)
+                PRINT*, (m2-m1)/step/inv_problem%grad(2)
             ENDIF
         ENDSUBROUTINE
 
@@ -324,7 +355,7 @@ CONTAINS
                     IF (Base_stations_proc(Ibase)==mpi%me) THEN
                         DO I_src=1, SIZE(F_b,2)
                             CALL EXTRACT_TOTAL_FIELDS_AT_STATION(&
-                                inv_problem%Stations(Ibase),&
+                                inv_problem%Stations(Base_stations(Ibase)),&
                                 I_src, fields, E, H)
                             F_b(1:3, I_src)=E
                             F_b(4:6, I_src)=H
@@ -370,8 +401,8 @@ CONTAINS
                 DO I=1, Ns
                     CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, RESP%I_src(I),&
                         fields, E_t(:,I), H_t(:,I))
-                    E_b(:,I)=F_b(:, RESP%I_src(I))
-                    H_b(:,I)=H_b(:, RESP%I_src(I))
+                    E_b(:,I)=F_b(1:3, RESP%I_src(I))
+                    H_b(:,I)=F_b(4:6, RESP%I_src(I))
                 ENDDO
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, E_b, H_b, RESP)
             ENDASSOCIATE
@@ -529,7 +560,7 @@ CONTAINS
                             CALL ADD_TO(H(H_Z, I_src(I)), U(1,I))
                         ENDDO
 
-                    CASE (Impedance_Tenzor)
+                    CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
                         IF (model_data%I_base==INSITE_RESP) THEN
                             DO I=1, Ns
                                 CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
@@ -550,8 +581,8 @@ CONTAINS
 
                     CASE (Horizontal_Magnetic_Tenzor)
                         DO I=1, Ns
-                            CALL ADD_TO(E (H_X:E_Y, I_src(I)), U(:,I))
-                            CALL ADD_TO(E_b(H_X:E_Y, I_src(I), I_b), V(:,I))
+                            CALL ADD_TO(H (H_X:H_Y, I_src(I)), U(:,I))
+                            CALL ADD_TO(H_b(H_X:H_Y, I_src(I), I_b), V(:,I))
                         ENDDO
 
                     CASE (Generalized_Impedance)
@@ -787,11 +818,11 @@ CONTAINS
                 ALLOCATE(m_data%cell_volume(loc_size(1),loc_size(2), &
                     LBOUND(siga,3):UBOUND(siga,3)))
 
-                inv_problem%m_data%mask=1
+                inv_problem%m_data%mask=-1
 
                 IF (mpi%master) THEN
-!                    inv_problem%m_data%mask(1,1,1)=1
-!                    inv_problem%m_data%mask(1,5,1)=2
+                    inv_problem%m_data%mask(1,1,1)=1
+                    inv_problem%m_data%mask(1,5,1)=2
                 ENDIF
             !--------------------
                 L=MAXVAL(m_data%mask)
