@@ -28,8 +28,8 @@ MODULE RESPONSES_MODULE
     INTEGER, PUBLIC, PARAMETER :: UNDEFINED_RESPONSE=0
     INTEGER, PUBLIC, PARAMETER :: Impedance_Tensor=1
     INTEGER, PUBLIC, PARAMETER :: Tipper=2
-    INTEGER, PUBLIC, PARAMETER :: Horizontal_Electric_Tenzor=3
-    INTEGER, PUBLIC, PARAMETER :: Horizontal_Magnetic_Tenzor=4
+    INTEGER, PUBLIC, PARAMETER :: Horizontal_Electric_Tensor=3
+    INTEGER, PUBLIC, PARAMETER :: Horizontal_Magnetic_Tensor=4
 
     INTEGER, PUBLIC, PARAMETER :: Generalized_Impedance=5
     INTEGER, PUBLIC, PARAMETER :: Apparent_Resistivity=6
@@ -53,6 +53,7 @@ MODULE RESPONSES_MODULE
     TYPE RESPONSES_TYPE
         INTEGER :: resp_kind=UNDEFINED_RESPONSE
         INTEGER :: I_base=INSITE_RESP !Base station number.
+        INTEGER :: J_base_ind=-1  !index of base station in base stations array
         REAL(DP) :: freq =-R_ONE
         COMPLEX(DP), ALLOCATABLE :: val(:,:)
         COMPLEX(DP), ALLOCATABLE :: dval_u(:,:,:,:)
@@ -63,7 +64,7 @@ MODULE RESPONSES_MODULE
     TYPE STATION_TYPE
         INTEGER :: N !Global station  number
         REAL(DP) :: coords(3) ! x,y,z, or theta, phi, r
-        INTEGER  :: grid_coords(3) !z, y, z or r, theta, phi
+        INTEGER  :: grid_coords(3)=-HUGE(1) !z, x, y or r, theta, phi
         TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
         TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
     !    INTEGER :: N_base=-1   !Number in the base stations array
@@ -77,7 +78,7 @@ MODULE RESPONSES_MODULE
 
     PUBLIC :: OBSERVED_RESPONSES, STATION_TYPE
     PUBLIC :: RESPONSES_TYPE, CALCULATE_RESPONSE_AND_DERIVATIVES
-    PUBLIC :: PREPARE_MODELLED_RESPONSES
+    PUBLIC :: PREPARE_MODELLED_RESPONSES, ALLOCATE_OBSERVED_RESPONSE
 CONTAINS
 
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE(E, H, RESP, add_prm) 
@@ -163,10 +164,10 @@ CONTAINS
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
                     H_b(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
 
-            CASE (Horizontal_Electric_Tenzor)
+            CASE (Horizontal_Electric_Tensor)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
                     E_b(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
-            CASE (Horizontal_Magnetic_Tenzor)
+            CASE (Horizontal_Magnetic_Tensor)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(1:2, 1:2), &
                     H_b(1:2, 1:2), RESP%val, RESP%dval_u, RESP%dval_v)
 
@@ -261,10 +262,11 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_MODELLED_RESPONSES(run_data, Stations)
+    SUBROUTINE PREPARE_MODELLED_RESPONSES(run_data, base_stations, Stations)
         TYPE (RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, ALLOCATABLE, INTENT(IN) :: base_stations(:)
         TYPE (STATION_TYPE), INTENT(INOUT) :: Stations(:)
-        INTEGER :: Ist, Irp
+        INTEGER :: Ist, Irp, Ib
         DO Ist=1, SIZE(Stations)
             IF (ALLOCATED(Stations(Ist)%obs_data)) THEN
                 ALLOCATE(Stations(Ist)%modelled_data(SIZE(Stations(Ist)%obs_data)))
@@ -274,6 +276,16 @@ CONTAINS
 
                         modelled%resp_kind=obs%resp_kind
                         modelled%I_base=obs%I_base
+
+                        IF (modelled%I_base/=INSITE_RESP) THEN
+                            IF (ALLOCATED(base_stations)) THEN
+                                DO Ib=1, SIZE(base_stations) 
+                                    IF (modelled%I_base==base_stations(Ib)) &
+                                        modelled%J_base_ind=Ib
+                                ENDDO
+                            ENDIF
+                        ENDIF
+
                         modelled%freq=obs%freq
                         SELECTCASE (obs%resp_kind)
                             CASE (Tipper)
@@ -282,7 +294,7 @@ CONTAINS
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
 
                             CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase, &
-                                    Horizontal_Electric_Tenzor, Horizontal_Magnetic_Tenzor)
+                                    Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND4)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
@@ -306,6 +318,27 @@ CONTAINS
     ENDSUBROUTINE
 
 
+    SUBROUTINE ALLOCATE_OBSERVED_RESPONSE(obs)
+        TYPE(OBSERVED_RESPONSES), INTENT(INOUT) :: obs
+        SELECTCASE (obs%resp_kind)
+            CASE (Tipper)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%val, BND2)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%W, BND2)
+            CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase, &
+                    Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%val, BND4)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%W, BND4)
+            CASE (Generalized_Impedance)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%val, BND6)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%W, BND6)
+            CASE (C_response)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%val, BND1)
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%W, BND1)
+            CASE DEFAULT
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
+                STOP 25
+        ENDSELECT
+    ENDSUBROUTINE
 
     FUNCTION INV_M(A) RESULT(RES)
         COMPLEX(DP), INTENT(IN) ::A(:,:)

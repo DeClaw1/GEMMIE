@@ -51,8 +51,9 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE GET_REAL_DATA_SET_DIST_2
         MODULE PROCEDURE GET_REAL_DATA_SET_DIST_6
         MODULE PROCEDURE GET_REAL_DATA_SET_DIST_7
-        MODULE PROCEDURE GET_REAL_DATA_SET_3
+        MODULE PROCEDURE GET_REAL_DATA_SET_1
         MODULE PROCEDURE GET_REAL_DATA_SET_2
+        MODULE PROCEDURE GET_REAL_DATA_SET_3
         MODULE PROCEDURE GET_REAL_DATA_SET_6
         MODULE PROCEDURE GET_REAL_DATA_SET_7
     ENDINTERFACE
@@ -63,6 +64,12 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE ADD_INTEGER_ATTRIBUTE_BY_ID
         MODULE PROCEDURE ADD_STRING_ATTRIBUTE_BY_NAME
         MODULE PROCEDURE ADD_REAL_ATTRIBUTE_BY_NAME
+    ENDINTERFACE
+
+    INTERFACE READ_ATTRIBUTE_IF_DEFINED
+        MODULE PROCEDURE READ_REAL_ATTRIBUTE_BY_NAME
+        MODULE PROCEDURE READ_INTEGER_ATTRIBUTE_BY_NAME
+        MODULE PROCEDURE READ_STRING_ATTRIBUTE_BY_NAME
     ENDINTERFACE
 
     INTERFACE CREATE_EMPTY_FILE
@@ -99,7 +106,9 @@ MODULE HDF5_IO_UTILITIES_MODULE
     PUBLIC ::  LOAD_B_CMP_FROM_GAMERA_OUTPUT
     PUBLIC :: ADD_ATTRIBUTE
    
-    PUBLIC :: CREATE_GROUP, CLOSE_GROUP 
+    PUBLIC :: CREATE_GROUP, CLOSE_GROUP, OBJECT_EXISTS
+    PUBLIC :: GET_GROUPS_NUMBER_BY_TEMPLATE, GET_GROUP_ID_BY_TEMPLATE_N
+    PUBLIC :: READ_ATTRIBUTE_IF_DEFINED
     PUBLIC :: WRITE_CURRENTS_TO_FILE, READ_FIELD_FROM_FILE
     PUBLIC :: WRITE_ARRAY, WRITE_ARRAY_AS_1D, READ_ARRAY
     PUBLIC :: ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET
@@ -209,14 +218,15 @@ CONTAINS
         INTEGER     ::   h5_error 
         CHARACTER(LEN=LEN(template)+128) :: group_name
 
-        CALL h5gn_members_f(file_id, "/", nmembers, h5_error)
+        !CALL h5gn_members_f(file_id, "/", nmembers, h5_error)
+        CALL h5gn_members_f(file_id, ".", nmembers, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
         max_num=-HUGE(max_num)
         min_num=HUGE(min_num)
         Nt=LEN_TRIM(template)
         K=0
         DO I = 0, nmembers - 1
-            CALL h5gget_obj_info_idx_f(file_id, "/", I, group_name, tp, &
+            CALL h5gget_obj_info_idx_f(file_id, ".", I, group_name, tp, &
                 h5_error)
             CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
             IF (group_name(1:Nt )==template) THEN
@@ -254,33 +264,89 @@ CONTAINS
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDFUNCTION
 
+    SUBROUTINE READ_REAL_ATTRIBUTE_BY_NAME(group_id, attr_name, val) 
+        INTEGER(HID_T), INTENT(IN) :: group_id 
+        CHARACTER(LEN=*), INTENT(IN) :: attr_name        
+        REAL(DP), INTENT(INOUT) :: val        
+        INTEGER(HID_T) :: attr_id
+        INTEGER(HSIZE_T), DIMENSION(0) :: tmp_dims
+        INTEGER     ::   h5_error 
+        LOGICAL :: attr_exists 
+        CALL h5aexists_f(group_id, attr_name, attr_exists, h5_error)
+        IF (attr_exists) THEN
+            CALL h5aopen_f(group_id, attr_name, attr_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5aread_f( attr_id, H5T_NATIVE_DOUBLE, val, tmp_dims, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5aclose_f(attr_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_INTEGER_ATTRIBUTE_BY_NAME(group_id, attr_name, val) 
+        INTEGER(HID_T), INTENT(IN) :: group_id 
+        CHARACTER(LEN=*), INTENT(IN) :: attr_name        
+        INTEGER, INTENT(INOUT) :: val        
+        INTEGER(HID_T) :: attr_id
+        INTEGER(HSIZE_T), DIMENSION(0) :: tmp_dims
+        INTEGER     ::   h5_error
+        LOGICAL :: attr_exists 
+        CALL h5aexists_f(group_id, attr_name, attr_exists, h5_error)
+        IF (attr_exists) THEN
+            CALL h5aopen_f(group_id, attr_name, attr_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5aread_f( attr_id, H5T_NATIVE_INTEGER, val, tmp_dims, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5aclose_f(attr_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_STRING_ATTRIBUTE_BY_NAME(group_id, attr_name, val) 
+        INTEGER(HID_T), INTENT(IN) :: group_id 
+        CHARACTER(LEN=*), INTENT(IN) :: attr_name        
+        CHARACTER(LEN=*), INTENT(INOUT) :: val        
+        INTEGER(HID_T) :: attr_id
+        INTEGER(HSIZE_T), DIMENSION(0) :: tmp_dims
+        INTEGER     ::   h5_error 
+        LOGICAL :: attr_exists 
+        INTEGER (HID_T) :: attr_type
+        CALL h5aexists_f(group_id, attr_name, attr_exists, h5_error)
+        IF (attr_exists) THEN
+            CALL h5aopen_f(group_id, attr_name, attr_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL H5Aget_type_f(attr_id, attr_type, h5_error)
+
+            CALL h5aread_f( attr_id, attr_type, val, tmp_dims, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5aclose_f(attr_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ENDIF
+    ENDSUBROUTINE
+
 
     FUNCTION GET_TIME_STEP(group_id) RESULT(RES)
         INTEGER(HID_T), INTENT(IN) :: group_id        ! File identifier 
         REAL(DP) :: RES
         CHARACTER(LEN=*), PARAMETER :: time_step_attr = "time" 
-        INTEGER(HID_T) :: time_id
-        INTEGER(HSIZE_T), DIMENSION(0) :: tmp_dims
-        INTEGER     ::   h5_error 
-
-        CALL h5aopen_f(group_id, time_step_attr, time_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-        CALL h5aread_f( time_id, H5T_NATIVE_DOUBLE, RES, tmp_dims, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-        CALL h5aclose_f(time_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL READ_ATTRIBUTE_IF_DEFINED(group_id, time_step_attr, RES)
     ENDFUNCTION
 
-    FUNCTION GET_GROUP_ID_BY_TEMPLATE_N(file_id, template, N) RESULT(RES)
+    FUNCTION GET_GROUP_ID_BY_TEMPLATE_N(file_id, template, N, check) RESULT(RES)
         INTEGER(HID_T), INTENT(IN) :: file_id       
         CHARACTER(len=*), INTENT(IN):: template
         INTEGER, INTENT(IN) :: N
+        LOGICAL, INTENT(OUT), OPTIONAL :: check
         INTEGER(HID_T) :: RES
         CHARACTER(len=20) :: num
         CHARACTER(len=20+LEN_TRIM(template)) :: gr_name
         INTEGER     ::   h5_error 
         WRITE(num, *)  N
         gr_name=TRIM(template)//ADJUSTL(num)
+        IF (PRESENT(check)) THEN
+            check=OBJECT_EXISTS(file_id, trim(gr_name))
+            IF (.NOT. check) RETURN 
+        ENDIF
         CALL h5gopen_f(file_id, trim(gr_name), RES, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDFUNCTION
@@ -836,6 +902,14 @@ CONTAINS
             K=out_type
         ENDIF
         CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_REAL_DATA_SET_1(file_id, val_name, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        REAL(DP), INTENT(OUT) :: val(:)
+        TYPE(MPI_STATE_TYPE) :: mpi
+        CALL GET_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE GET_REAL_DATA_SET_2(file_id, val_name, val)

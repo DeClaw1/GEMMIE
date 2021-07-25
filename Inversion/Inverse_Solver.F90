@@ -39,7 +39,6 @@ MODULE INVERSE_SOLVER_MODULE
 
 
     TYPE INVERSE_PROBLEM
-        INTEGER :: Nst_loc(2)=[-1,-2]
         TYPE (STATION_TYPE), ALLOCATABLE :: stations(:)
         INTEGER, ALLOCATABLE :: Base_stations(:) 
         INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
@@ -87,13 +86,22 @@ CONTAINS
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
             TYPE(INVERSE_PROBLEM) :: inv_problem
             INTEGER ::  Nf, I, K
+            INTEGER :: Js, Jr
             REAL(DP) :: step, m1, m2
 
             CALL LOGGER (" TEST GRADIENT !!!!")
+            CALL LOAD_ALL_STATIONS("TEST_INV/Test_resp.h5", mpi, run_data, inv_problem%Stations, &
+                inv_problem%Base_stations)
+
             inv_problem%fwd_problem%run_data=run_data
             inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
             inv_problem%fwd_problem%mpi=mpi
 
+            CALL SET_BASE_STATIONS_PROC(inv_problem)
+            PRINT*, mpi%me, "||", inv_problem%Base_stations_proc
+            !RETURN           
+
+#ifdef rrrr
             ALLOCATE(inv_problem%Base_stations(2))
             ALLOCATE(inv_problem%Base_stations_proc(2))
             inv_problem%Base_stations=[1,2]
@@ -114,13 +122,13 @@ CONTAINS
 
                     DO I=1, Nf
 !
-                        inv_problem%stations(K)%obs_data(I)%resp_kind=Horizontal_Magnetic_Tenzor!Apparent_Resistivity
+                        inv_problem%stations(K)%obs_data(I)%resp_kind=Horizontal_Magnetic_Tensor!Apparent_Resistivity
                         inv_problem%stations(K)%obs_data(I)%I_base=2
                         ALLOCATE(inv_problem%stations(K)%obs_data(I)%val(2,2))
                         ALLOCATE(inv_problem%stations(K)%obs_data(I)%W(2,2))
 
-                        inv_problem%stations(K)%obs_data(I+Nf)%resp_kind=Apparent_Resistivity!Impedance_Tensor
-!                        inv_problem%stations(K)%obs_data(I+Nf)%I_base=1
+                        inv_problem%stations(K)%obs_data(I+Nf)%resp_kind=Impedance_Tensor
+                        inv_problem%stations(K)%obs_data(I+Nf)%I_base=1
                         ALLOCATE(inv_problem%stations(K)%obs_data(I+Nf)%val(2,2))
                         ALLOCATE(inv_problem%stations(K)%obs_data(I+Nf)%W(2,2))
 
@@ -159,19 +167,20 @@ CONTAINS
                             run_data%Sources(2*I-1)%freq
                     ENDDO
 
-                    inv_problem%Nst_loc=[K,K]
                 ENDIF
 
             ENDDO
-
+#endif
             IF (ALLOCATED(inv_problem%stations)) THEN
-                CALL PREPARE_MODELLED_RESPONSES(run_data, inv_problem%stations)
+                CALL PREPARE_MODELLED_RESPONSES(run_data, inv_problem%Base_stations, &
+                    inv_problem%stations)
             ENDIF
             CALL INITIALAIZE_M(inv_problem)
 
             CALL CALCULATE_TAGRET_FUNCION(inv_problem)
 
             CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, "TEST_INV/Test_resp.h5")
+            
             m1=inv_problem%misfit
             CALL CALCULATE_GRADIENT(inv_problem)
 
@@ -213,6 +222,30 @@ CONTAINS
             ENDIF
         ENDSUBROUTINE
 
+        SUBROUTINE SET_BASE_STATIONS_PROC(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ist, Ib
+            IF (.NOT. ALLOCATED(inv_problem%Base_stations)) RETURN
+            ALLOCATE(inv_problem%Base_stations_proc(SIZE(inv_problem%Base_stations)))
+            ASSOCIATE(Stations=>inv_problem%Stations, &
+                    Base_Stations=>inv_problem%Base_stations, &
+                    Base_Stations_proc=>inv_problem%Base_stations_proc,&
+                    mpi=>inv_problem%fwd_problem%mpi)
+                inv_problem%Base_stations_proc=0
+                IF (ALLOCATED(inv_problem%Stations)) THEN
+                    DO Ib=1, SIZE(Base_Stations)
+                        DO Ist=1, SIZE(Stations)
+                            IF (Stations(Ist)%N==Base_Stations(Ib)) THEN
+                                Base_Stations_proc(Ib)=mpi%me
+                            ENDIF
+                        ENDDO
+                    ENDDO
+                ENDIF
+                CALL GET_SUM(Base_Stations_proc, mpi)
+            ENDASSOCIATE
+        ENDSUBROUTINE
+
+
         SUBROUTINE CP_SOLUTION_TO_GUESS(fields)
             TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
             INTEGER :: I, Ns
@@ -251,11 +284,10 @@ CONTAINS
 
             ASSOCIATE(mpi=>inv_problem%fwd_problem%mpi, &
                     Stations=>inv_problem%stations, &
-                    mfit=>inv_problem%misfit, &
-                    N_loc=>inv_problem%Nst_loc)
+                    mfit=>inv_problem%misfit)
                 mfit=R_ZERO
                 IF (ALLOCATED(inv_problem%stations)) THEN
-                    DO Ist=N_loc(1), N_loc(2)
+                    DO Ist=1, SIZE(inv_problem%stations)
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
                             mfit=mfit+ WEIGHTED_DIFFERENCE2(&
                                 Stations(Ist)%obs_data(Irp)%W, &
@@ -281,9 +313,8 @@ CONTAINS
                 ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                         mpi=>inv_problem%fwd_problem%mpi, &
                         res_fields=>inv_problem%fwd_problem%res_fields, &
-                        Stations=>inv_problem%stations,&
-                        N_loc=>inv_problem%Nst_loc)
-                    DO Ist=N_loc(1), N_loc(2)
+                        Stations=>inv_problem%stations)
+                    DO Ist=1, SIZE(Stations)
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
                             IF (Stations(Ist)%modelled_data(Irp)%I_base==INSITE_RESP) THEN
                                 add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
@@ -325,11 +356,11 @@ CONTAINS
                 ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                         mpi=>inv_problem%fwd_problem%mpi, &
                         res_fields=>inv_problem%fwd_problem%res_fields, &
-                        Stations=>inv_problem%stations, &
-                        N_loc=>inv_problem%Nst_loc)
-                    DO Ist=N_loc(1), N_loc(2)
+                        Stations=>inv_problem%stations,&
+                        Base_stations=>inv_problem%Base_stations)
+                    DO Ist=1, SIZE(Stations)
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (Stations(Ist)%modelled_data(Irp)%I_base==Ibase) THEN
+                            IF (Stations(Ist)%modelled_data(Irp)%I_base==Base_stations(Ibase)) THEN
                                 CALL CALCULATE_INTERSITE_RESPONSE_AT_STATION( &
                                     res_fields%fields, F_b, Irp, Stations(Ist))
                             ENDIF
@@ -344,6 +375,7 @@ CONTAINS
             INTEGER :: Ibase, I_src
             COMPLEX(DP) :: F_b(6, SIZE(inv_problem%fwd_problem%run_data%Sources))
             COMPLEX(DP) :: E(3), H(3)
+            INTEGER :: I_st
 
             IF (.NOT. ALLOCATED(inv_problem%Base_stations)) RETURN
             ASSOCIATE(mpi=>inv_problem%fwd_problem%mpi, &
@@ -353,9 +385,10 @@ CONTAINS
                     Stations=>inv_problem%stations )
                 DO Ibase=1, SIZE(Base_stations)
                     IF (Base_stations_proc(Ibase)==mpi%me) THEN
+                        I_st=GET_STATION_LOC_INDEX(Stations, Base_stations(Ibase))
                         DO I_src=1, SIZE(F_b,2)
                             CALL EXTRACT_TOTAL_FIELDS_AT_STATION(&
-                                inv_problem%Stations(Base_stations(Ibase)),&
+                                inv_problem%Stations(I_st),&
                                 I_src, fields, E, H)
                             F_b(1:3, I_src)=E
                             F_b(4:6, I_src)=H
@@ -366,6 +399,17 @@ CONTAINS
                 ENDDO
             ENDASSOCIATE
         ENDSUBROUTINE
+
+        FUNCTION GET_STATION_LOC_INDEX(Stations, I) RESULT (I_loc)
+            TYPE(STATION_TYPE), INTENT(IN) :: Stations(:)
+            INTEGER, INTENT(IN) :: I
+            INTEGER :: I_loc
+            DO I_loc=1, SIZE(Stations)
+                IF (Stations(I_loc)%N==I) RETURN
+            ENDDO
+            I_loc=-1
+        ENDFUNCTION
+
 
         SUBROUTINE CALCULATE_INSITE_RESPONSE_AT_STATION(fields, Irp, Station, add_prm)
             TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
@@ -451,7 +495,6 @@ CONTAINS
                     run_data=>inv_problem%fwd_problem%run_data, &
                     mpi=>inv_problem%fwd_problem%mpi,&
                     Stations=>inv_problem%stations, &
-                    N_loc=>inv_problem%Nst_loc, &
                     Base_stations=>inv_problem%Base_stations, &
                     Base_stations_proc=>inv_problem%Base_stations_proc)
 
@@ -474,7 +517,7 @@ CONTAINS
 
                 IF (ALLOCATED(inv_problem%stations)) THEN
                     ALLOCATE(E(E_X:E_Z, Ns), H(H_X:H_Z, Ns))
-                    DO Ist=N_loc(1), N_loc(2)
+                    DO Ist=1, SIZE(Stations)
                         E=C_ZERO
                         H=C_ZERO
                         E_b=C_ZERO
@@ -496,7 +539,7 @@ CONTAINS
                     IF (ALLOCATED(inv_problem%stations)) THEN
                         DO Ib=1, Nb
                             IF (Base_stations_proc(Ib)==mpi%me) THEN
-                                Ist=Base_stations(Ib)
+                                Ist=GET_STATION_LOC_INDEX(Stations, Base_stations(Ib))
                                 CALL ADD_SRC_TO_FIELDS(Stations(Ist),&
                                     E_b(:,:,Ib), H_b(:,:,Ib),  fields)
                             ENDIF
@@ -539,7 +582,7 @@ CONTAINS
             COMPLEX(DP) :: V(SIZE(model_data%val,2), SIZE(model_data%val,2))
             INTEGER :: Ns, I, Ic 
 
-            ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%I_base)
+            ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
                 Ns=SIZE(model_data%I_src)
                 DO I=1, Ns
                     DO Ic=1, SIZE(model_data%val,1)
@@ -573,13 +616,13 @@ CONTAINS
                             ENDDO
                         ENDIF
 
-                    CASE (Horizontal_Electric_Tenzor)
+                    CASE (Horizontal_Electric_Tensor)
                         DO I=1, Ns
                             CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
                             CALL ADD_TO(E_b(E_X:E_Y, I_src(I), I_b), V(:,I))
                         ENDDO
 
-                    CASE (Horizontal_Magnetic_Tenzor)
+                    CASE (Horizontal_Magnetic_Tensor)
                         DO I=1, Ns
                             CALL ADD_TO(H (H_X:H_Y, I_src(I)), U(:,I))
                             CALL ADD_TO(H_b(H_X:H_Y, I_src(I), I_b), V(:,I))
@@ -871,10 +914,4 @@ CONTAINS
             RES=SUM(W*(ABS(A-B)**2))
         ENDFUNCTION
 
-        FUNCTION IS_STATION_AT_PROC(inv_problem, Ib) RESULT(RES)
-            TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
-            INTEGER, INTENT(IN) :: Ib
-            LOGICAL :: RES
-            RES= Ib >=inv_problem%Nst_loc(1) .AND. Ib <=inv_problem%Nst_loc(2)
-        ENDFUNCTION
 ENDMODULE

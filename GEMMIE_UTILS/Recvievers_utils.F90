@@ -212,55 +212,65 @@ CONTAINS
         y=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)
     ENDSUBROUTINE
 
-    SUBROUTINE GET_GRID_COORDS_ARRAY(run_data, coords, grid_coords, I_src)
+    SUBROUTINE GET_GRID_COORDS_ARRAY(run_data, coords, grid_coords, AT_THIS_PROC, I_src)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         REAL(DP), INTENT(IN) :: coords(3)
         INTEGER, INTENT(OUT) :: grid_coords(3)
+        LOGICAL, OPTIONAL, INTENT(OUT) :: AT_THIS_PROC
         INTEGER, OPTIONAL, INTENT(IN) :: I_src
         REAL(DP) :: x, y, z
         INTEGER :: Ix, Iy, Iz
+        LOGICAL :: tmp
         x=coords(1)
         y=coords(2)
         z=coords(3)
         IF (PRESENT(I_src)) THEN
-            CALL GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz, I_src)
+            CALL GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz, tmp, I_src)
         ELSE
-            CALL GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz)
+            CALL GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz, tmp)
         ENDIF
         grid_coords(1)=Iz
         grid_coords(2)=Ix
         grid_coords(3)=Iy
+        IF (PRESENT(AT_THIS_PROC)) AT_THIS_PROC=tmp
     ENDSUBROUTINE
 
-    SUBROUTINE GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz, I_src)
+    SUBROUTINE GET_GRID_COORDS_SITE(run_data, x, y, z, Ix, Iy, Iz, AT_THIS_PROC, I_src)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         REAL(DP), INTENT(IN) :: x, y, z
         INTEGER, INTENT(OUT) :: Ix, Iy, Iz
+        LOGICAL, OPTIONAL, INTENT(OUT) :: AT_THIS_PROC
         INTEGER, OPTIONAL, INTENT(IN) :: I_src
+        LOGICAL :: tmp
         IF (run_data%solver%SPHERICAL) THEN
         ELSE
             IF (PRESENT(I_src)) THEN
-                CALL GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, I_src)
+                CALL GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, tmp, I_src)
             ELSE
-                CALL GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz)
+                CALL GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, tmp)
             ENDIF
 
         ENDIF
+        IF (PRESENT(AT_THIS_PROC)) AT_THIS_PROC=tmp
     ENDSUBROUTINE
 
-    SUBROUTINE GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, I_src)
+    SUBROUTINE GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, AT_THIS_PROC, I_src)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         REAL(DP), INTENT(IN) :: x, y, z
         INTEGER, INTENT(OUT) :: Ix, Iy, Iz
+        LOGICAL, INTENT(OUT) :: AT_THIS_PROC
         INTEGER, OPTIONAL, INTENT(IN) :: I_src
-        INTEGER::  Nx, Ny, Id, Im
+        INTEGER::  Nx, Ny, Id, Im, Ny_loc(2)
         REAL(DP) :: dx, dy
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+            Ny_loc=run_data%CART_Anomaly%Ny_loc
+
             Nx=run_data%CART_Anomaly%Nx
-            Ny=run_data%CART_Anomaly%Nx
+            Ny=run_data%CART_Anomaly%Ny
             dx=run_data%CART_Anomaly%dx
             dy=run_data%CART_Anomaly%dy
         ELSE
+            Ny_loc=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%Ny_loc
             Nx=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%Nx
             Ny=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%Ny
             dx=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dx
@@ -270,6 +280,7 @@ CONTAINS
         CALL POS_SEARCH_LAT(x, dx, Nx, run_data%Cart_recvs%xshifts, Ix, Im)
         CALL POS_SEARCH_LAT(y, dy, Ny, run_data%Cart_recvs%yshifts, Iy, Im)
         Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%depths)
+        AT_THIS_PROC= (Ny_loc(1) <= Iy .AND. Iy <= Ny_loc(2))
     ENDSUBROUTINE
 
     FUNCTION POS_SEARCH(x, A) RESULT(Ipos)
