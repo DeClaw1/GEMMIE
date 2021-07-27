@@ -1,0 +1,116 @@
+MODULE MODEL_DATA_MODULE
+    USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
+    USE CTL_TYPES_MODULE
+
+    USE LOGGER_MODULE
+
+    USE MPI_UTILITIES_MODULE
+    USE CHECK_MEMORY
+    USE Distributed_IO_Module
+    USE HDF5_IO
+    USE HDF5_IO_UTILITIES_MODULE
+    USE RECIEVERS_UTILS_MODULE
+    USE ARRAYS_UTILITIES
+
+
+    IMPLICIT NONE
+    PRIVATE
+
+    TYPE MODEL_DOMAIN_TYPE
+        INTEGER :: L=-1 ! SIZE(m) 
+        REAL(DP), ALLOCATABLE :: m(:)
+        INTEGER,  ALLOCATABLE :: mask(:,:,:) !sigma(Iz,Ix, Iy)=F((m(mask(Iz, Ix, Iy)))
+        REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
+        REAL(DP) :: sigma0=R_ONE
+    ENDTYPE
+
+    INTERFACE SIGMA_BY_M
+        MODULE PROCEDURE Sigma_By_M_ALL
+        MODULE PROCEDURE Sigma_By_M_index
+    ENDINTERFACE
+
+    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA
+    PUBLIC :: Init_M_by_Sigma
+    PUBLIC :: Sigma_By_M, Diff_Sigma_By_M
+CONTAINS
+
+    SUBROUTINE Init_M_by_Sigma(siga, mask, sigma0, m_vals)
+        REAL(DP), INTENT(IN) :: siga(1:,1:, 1:)
+        INTEGER, INTENT(IN) :: mask(1:,1:, 1:)
+        REAL(DP), INTENT(IN) :: sigma0
+        REAL(DP),  INTENT(INOUT) :: m_vals(:) 
+        INTEGER ::I, J, K, L
+
+        DO I=1, SIZE(mask, 3)
+            DO J=1, SIZE(mask,2)
+                DO K=1, SIZE(mask,1)
+                    L=mask(K,J,I)
+                    IF (L>0) THEN
+                        m_vals(L)=LOG( siga(K,J,I)/sigma0)
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE Sigma_By_M_ALL(m_data, siga)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(INOUT) :: siga(1:,1:, LBOUND(m_data%mask,3):)
+        INTEGER ::I, J, K, L
+        DO I=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+            DO J=1, SIZE(m_data%mask,2)
+                DO K=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(K,J,I)
+                    IF (L>0) THEN
+                        siga(K,J,I)=m_data%sigma0*EXP(m_data%m(L)) 
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE Sigma_By_M_index(m_data, I, J, K, siga)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) ::I, J, K
+        REAL(DP), INTENT(INOUT) :: siga
+        INTEGER :: L
+        L=m_data%mask(K,J,I)
+        IF (L>0) THEN
+            siga=m_data%sigma0*EXP(m_data%m(L))
+        ENDIF 
+    ENDSUBROUTINE
+
+    FUNCTION Diff_Sigma_By_M(m_data, L) RESULT(diff_sig)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: diff_sig
+        diff_sig=m_data%sigma0*EXP(m_data%m(L))
+    ENDFUNCTION
+
+    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        INTEGER(HID_T) :: file_id
+        CHARACTER(len=*), PARAMETER :: MASK_NAME="Mask"
+        CHARACTER(len=*), PARAMETER :: M_NAME="M values"
+        CHARACTER(len=*), PARAMETER :: Sig0_NAME="Sigma 0"
+        INTEGER :: L
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
+        L=MAXVAL(m_data%mask)
+        CALL GET_MAX(L, mpi%comm)
+        m_data%L=L
+        IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
+        ALLOCATE(m_data%m(1:L))
+        IF (mpi%master) THEN
+            CALL READ_ARRAY(file_id, M_NAME, m_data%m)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id,Sig0_NAME, m_data%sigma0)
+        ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+        CALL BROADCAST(m_data%m, mpi)
+        CALL BROADCAST(m_data%sigma0, mpi)
+    ENDSUBROUTINE
+
+ENDMODULE

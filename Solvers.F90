@@ -40,6 +40,7 @@ MODULE SOLVERS
 
     INTERFACE SOLVE_PROBLEM_FOR_ALL_SOURCES
         MODULE PROCEDURE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS
+        MODULE PROCEDURE SOLVE_FWD_ROBLEM
     ENDINTERFACE
 
     INTERFACE CREATE_A2A_OPERATOR
@@ -52,6 +53,14 @@ MODULE SOLVERS
         MODULE PROCEDURE REWIND_OPERATOR
     ENDINTERFACE
 
+    TYPE FORWARD_PROBLEM
+        TYPE (RUN_INPUT) :: run_data
+        TYPE (FIELDS_TREE)  :: res_fields
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(OPERATORS_TREE) :: OP_tree
+    ENDTYPE
+
+    PUBLIC :: FORWARD_PROBLEM
     PUBLIC :: FIELDS_TREE, OPERATORS_TREE
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES
     PUBLIC :: SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS
@@ -60,6 +69,22 @@ MODULE SOLVERS
     PUBLIC :: CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES
     PUBLIC :: SOLVE_IE_FOR_ALL_SOURCES
 CONTAINS
+
+    SUBROUTINE SOLVE_FWD_ROBLEM(fwd_problem, use_op_cache)
+        TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
+        LOGICAL, OPTIONAL, INTENT(IN) :: use_op_cache
+
+        IF (PRESENT(use_op_cache)) THEN
+            IF (use_op_cache) THEN
+                CALL PREPARE_OP_CACHE(fwd_problem%run_data, &
+                   fwd_problem%Op_tree%Cached_OP)
+            ENDIF
+        ENDIF
+
+        CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(fwd_problem%run_data, &
+            fwd_problem%mpi, &
+            fwd_problem%res_fields, fwd_problem%OP_tree)
+    ENDSUBROUTINE
 
     SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, results_cache, Ext_cache)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -96,7 +121,6 @@ CONTAINS
         SRC_HASH_PREV=0
         IF (PRESENT(Ext_cache)) THEN
             OP_tree=>Ext_cache
-            CALL PREPARE_OP_CACHE(run_data, Op_tree%Cached_OP)
         ELSE
             ALLOCATE(OP_tree)
         ENDIF
@@ -2441,7 +2465,6 @@ CONTAINS
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol)
         CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E_guess)
 
-        CALL LOGGER("SOLVER CARTESIAN IE")
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EM_FIELDS( S2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)

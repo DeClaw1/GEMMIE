@@ -78,7 +78,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
     PUBLIC :: CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM
-
+    PUBLIC :: SET_OP_BY_FREQS
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -113,7 +113,6 @@ CONTAINS
         LOGICAL, OPTIONAL, INTENT(IN) :: NIE_STEP
         CHARACTER(len=*), OPTIONAL, INTENT(IN) :: main_dir
         INTEGER :: IERROR
-        CHARACTER (len=2048) :: ERR_MSG
 
         LOGICAL :: LOAD_FOR_NIE_STEP
 
@@ -160,32 +159,41 @@ CONTAINS
             ENDIF
         ENDIF
 
-        CALL LOAD_ANOMALY(run_data, mpi, IERROR)
-        IF (ierror/=0) THEN;  success=.FALSE.; RETURN;  ENDIF
-
         CALL GET_NESTED_DATA(run_data, mpi)
 
-        IF (.NOT. LOAD_FOR_NIE_STEP .OR. .NOT. ALLOCATED(run_data%Sources)) THEN
-            CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
-                run_data%solver%INPUT_DIR, run_data%Sources, ierror)
-            IF (ierror/=0) THEN 
-                success=.FALSE.
-                RETURN
-            ENDIF
+        CALL LOAD_INVERSION_INPUT(run_data)
 
-            CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
-                run_data%bkg%MainSphereRadius, run_data%Sources,&
-                mpi, ierror)
-            IF (ierror/=0) THEN
-                success=.FALSE.
-                RETURN
-            ENDIF
+        CALL LOAD_ANOMALY(run_data, mpi, IERROR)
+
+        IF (ierror/=0) THEN
+            success=.FALSE.
+            RETURN
         ENDIF
 
-        CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
-        IF (.NOT. success)  RETURN
+        IF (.NOT. ALLOCATED(run_data%inv_input)) THEN
 
-        CALL  SET_OP_BY_FREQS(run_data)       
+            IF (.NOT. LOAD_FOR_NIE_STEP .OR. .NOT. ALLOCATED(run_data%Sources)) THEN
+                CALL LOAD_SOURCES_PARAMS(run_data%solver%SPHERICAL, run_data%input_data, &
+                    run_data%solver%INPUT_DIR, run_data%Sources, ierror)
+                IF (ierror/=0) THEN 
+                    success=.FALSE.
+                    RETURN
+                ENDIF
+
+                CALL LOAD_SOURCES_DATA_VALUES(run_data%solver%SPHERICAL, &
+                    run_data%bkg%MainSphereRadius, run_data%Sources,&
+                    mpi, ierror)
+                IF (ierror/=0) THEN
+                    success=.FALSE.
+                    RETURN
+                ENDIF
+            ENDIF
+
+            CALL CHECK_FOR_SRC_RECV_INCOMPATIBILITY(run_data, success)
+            IF (.NOT. success)  RETURN
+
+            CALL  SET_OP_BY_FREQS(run_data)       
+        ENDIF
 
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
@@ -299,7 +307,32 @@ CONTAINS
         ENDSELECT
 
     ENDFUNCTION
-    
+   
+    SUBROUTINE LOAD_INVERSION_INPUT(run_data)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (fson_value), POINTER :: pinv
+        CHARACTER(len=:), ALLOCATABLE :: str 
+        CALL FSON_GET(run_data%input_data, "Inversion", pinv)
+        IF (.NOT. ASSOCIATED(pinv)) RETURN
+        IF (ALLOCATED(run_data%inv_input)) DEALLOCATE(run_data%inv_input)
+        ALLOCATE(run_data%inv_input)
+        
+        CALL FSON_GET(pinv, "Observations", run_data%inv_input%obs_responses)
+        CALL ADD_INPUT_DIR(run_data%solver%INPUT_DIR, run_data%inv_input%obs_responses)
+        CALL FSON_GET(pinv, "Final responses", run_data%inv_input%final_responses)
+        CALL ADD_INPUT_DIR(run_data%solver%OUTPUT_DIR, run_data%inv_input%final_responses)
+
+        CALL FSON_GET(pinv, "Initial model", run_data%inv_input%initial_model_file)
+        CALL ADD_INPUT_DIR(run_data%solver%INPUT_DIR, run_data%inv_input%initial_model_file)
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda must be positive",  run_data%inv_input%lambda)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Misfit threshold", "Misfit threshold must be positive", &
+            run_data%inv_input%misfit_threshold)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Gradient threshold", "Gradient threshold must be positive", &
+            run_data%inv_input%grad_threshold)
+
+    ENDSUBROUTINE
+
     SUBROUTINE SET_NEW_BACKGROUND(sigma, r, run_data, mpi, SphereRadius) 
         REAL(DP), INTENT(IN) :: sigma(:)
         REAL(DP), INTENT(IN) :: r(:)
@@ -1214,6 +1247,7 @@ CONTAINS
         REAL(DP) :: uniform_sig
 
         IERROR=0
+
         IF (ALLOCATED(run_data%siga)) DEALLOCATE(run_data%siga)
 
         IF (run_data%solver%SPHERICAL) THEN
@@ -1226,6 +1260,7 @@ CONTAINS
             ENDASSOCIATE
         ENDIF
 
+        IF (ALLOCATED(run_data%inv_input)) RETURN
 
         ASSOCIATE(siga=>run_data%siga, input_data=>run_data%input_data)
             IF ( .NOT. IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN

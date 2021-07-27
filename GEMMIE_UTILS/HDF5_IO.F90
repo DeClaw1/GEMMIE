@@ -22,6 +22,7 @@ MODULE HDF5_IO
     PUBLIC :: LOAD_CONDUCTIVITY
     PUBLIC :: LOAD_CURRENTS_SPH
     PUBLIC :: LOAD_CURRENTS_CART
+
     CONTAINS
 
 #ifndef USE_HDF5_IO
@@ -351,7 +352,7 @@ MODULE HDF5_IO
     SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(OUT):: sig(:,:,:)
-        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
         CHARACTER(len=*), PARAMETER :: COND_NAME="Conductivity"
         CALL OPEN_FILE_RD(fname, file_id, mpi)
@@ -403,6 +404,7 @@ MODULE HDF5_IO
 
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
+
 #endif
 
     FUNCTION GET_OUTPUT_NAME_HDF5(run_data, I) RESULT(RES)

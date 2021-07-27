@@ -139,12 +139,13 @@ PROGRAM GEMMIE
             CALL FINALIZE_GEMMIE()
             STOP 5
         ENDIF
-#define inversion
-#ifndef inversion
-        CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
-#else
-        CALL TEST_GRADIENT(run_data, mpi)
-#endif
+
+        IF ( .NOT. ALLOCATED(run_data%inv_input)) THEN
+            CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
+        ELSE
+            CALL TEST_GRADIENT(run_data, mpi)
+        ENDIF
+
         CALL CLEAN_RUN_DATA(run_data)
     ENDDO
     CALL LOGGER("MAALI")   

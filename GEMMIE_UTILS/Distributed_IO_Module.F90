@@ -51,6 +51,8 @@ MODULE Distributed_IO_Module
         MODULE PROCEDURE LOAD_REAL_ARRAY_6
         MODULE PROCEDURE LOAD_REAL_ARRAY_7
 
+        MODULE PROCEDURE LOAD_INTEGER_ARRAY_3
+
         MODULE PROCEDURE LOAD_COMPLEX_ARRAY_BIN_SERIAL
         MODULE PROCEDURE LOAD_REAL_ARRAY_BIN_SERIAL
     ENDINTERFACE
@@ -893,10 +895,67 @@ CONTAINS
         CALL LOAD_REAL_ARRAY_BIN_SERIAL(fname,   SHAPE(A), A, IERROR, ERR_MSG)
     ENDSUBROUTINE
 
+    SUBROUTINE LOAD_INTEGER_ARRAY_3(fname,  A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER, INTENT(INOUT) :: A(:,:,:)
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        CALL LOAD_INTEGER_ARRAY_BIN_SERIAL(fname,  SHAPE(A), A, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
     SUBROUTINE LOAD_REAL_ARRAY_BIN_SERIAL(fname,  Ndims, A, IERROR, ERR_MSG)
         CHARACTER(len=*), INTENT(IN)::fname
         INTEGER,  INTENT(IN) :: Ndims(:)
         REAL(DP),  INTENT(INOUT) :: A(PRODUCT(Ndims))
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT)::ERR_MSG
+        INTEGER(C_INT32_T) :: Ndims2(SIZE(Ndims))
+        INTEGER(C_INT32_T) :: K
+        INTEGER :: U
+
+        U=OPEN_FOR_BINARY_READ(fname=fname)
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) K
+
+        IF (IERROR /=0) RETURN
+
+        IF (K>0) THEN
+            CALL LOGGER_ERROR("WRONG ARRAY TYPE")
+            CALL LOGGER_ERROR("File "//fname//" contains complex valued array instead of real valued one!")
+            IERROR=-1
+            RETURN
+        ENDIF
+        
+        K=-K
+         
+        IF (K /= SIZE(Ndims)) THEN
+            CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS!")
+            CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(Ndims))
+            CALL PRINTF_ERR("DIMENSIONS IN FILE: ", K)
+            IERROR=-2
+            RETURN
+        ENDIF
+
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) Ndims2
+        IF (IERROR /=0) RETURN
+
+        IF ( ANY( Ndims /= Ndims2)) THEN
+            CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES!")
+            CALL PRINTF_ERR("FIRST DIMENSIONS IN CALLER: ", Ndims)
+            CALL PRINTF_ERR("FIRST DIMENSIONS IN FILE: ", Ndims2)
+            IERROR=-3
+            RETURN
+        ENDIF
+
+        READ(UNIT=U, IOSTAT=IERROR, IOMSG=ERR_MSG) A
+
+        IF (IERROR /=0) RETURN
+        CLOSE(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_INTEGER_ARRAY_BIN_SERIAL(fname,  Ndims, A, IERROR, ERR_MSG)
+        CHARACTER(len=*), INTENT(IN)::fname
+        INTEGER,  INTENT(IN) :: Ndims(:)
+        INTEGER,  INTENT(INOUT) :: A(PRODUCT(Ndims))
         INTEGER, INTENT(OUT) :: IERROR
         CHARACTER(len=*), INTENT(OUT)::ERR_MSG
         INTEGER(C_INT32_T) :: Ndims2(SIZE(Ndims))

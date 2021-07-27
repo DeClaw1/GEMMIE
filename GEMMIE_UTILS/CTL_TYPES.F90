@@ -134,11 +134,22 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: thetas_by_source=.FALSE.
     ENDTYPE
 
+    TYPE :: INVERSION_INPUT
+        CHARACTER(len=:), ALLOCATABLE :: obs_responses
+        CHARACTER(len=:), ALLOCATABLE :: mask_file
+        CHARACTER(len=:), ALLOCATABLE :: initial_model_file
+        CHARACTER(len=:), ALLOCATABLE :: final_responses
+        REAL(DP) :: lambda=0.1_DP
+        REAL(DP) :: grad_threshold=1E-12_DP
+        REAL(DP) :: misfit_threshold=0.01_DP
+    ENDTYPE
+
 
     TYPE :: RUN_INPUT
         CHARACTER(len=:), ALLOCATABLE :: input_file
         TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
         TYPE ( SOLVER_CTL_TYPE ) :: solver
+        TYPE (INVERSION_INPUT), ALLOCATABLE :: inv_input
         TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
         INTEGER, ALLOCATABLE :: SRC_OP_HASH(:)
         INTEGER, ALLOCATABLE :: ANOMALY_OP_HASH(:)
@@ -163,6 +174,7 @@ MODULE  CTL_TYPES_MODULE
 
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
     PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_RECIEVERS_TYPE
+    PUBLIC :: INVERSION_INPUT
     PUBLIC :: S2S_NIE_DATA_TYPE
     PUBLIC :: GET_OP_HASH
     PUBLIC :: CLEAN_RUN_DATA

@@ -118,6 +118,13 @@ CONTAINS
         TYPE(CURRENTS_CONTAINER) :: Currents
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
+
+        IF (ALLOCATED(run_data%inv_input)) THEN
+            CALL LOGGER("============== Checking input for inversion =================")
+            CALL LOGGER("CHECK IS NOT IMPLEMENTED")
+            RETURN
+        ENDIF
+
         CALL LOGGER("============== Checking Sources =================")
         SOURCES: DO J=1, SIZE(run_data%Sources)
 

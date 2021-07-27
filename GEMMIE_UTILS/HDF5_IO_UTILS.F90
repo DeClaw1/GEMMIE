@@ -34,6 +34,10 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE ADD_REAL_DATA_SET_3
         MODULE PROCEDURE ADD_REAL_DATA_SET_6
         MODULE PROCEDURE ADD_REAL_DATA_SET_7
+
+
+        MODULE PROCEDURE ADD_INTEGER_DATA_SET_DIST_3
+        MODULE PROCEDURE ADD_INTEGER_DATA_SET_3
     ENDINTERFACE
 
     INTERFACE READ_ARRAY
@@ -56,6 +60,10 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE GET_REAL_DATA_SET_3
         MODULE PROCEDURE GET_REAL_DATA_SET_6
         MODULE PROCEDURE GET_REAL_DATA_SET_7
+
+        MODULE PROCEDURE GET_INTEGER_DATA_SET_DIST_3
+        MODULE PROCEDURE GET_INTEGER_DATA_SET_3
+
     ENDINTERFACE
 
     INTERFACE ADD_ATTRIBUTE
@@ -1054,6 +1062,105 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE ADD_INTEGER_DATA_SET_DIST_3(val, mpi, val_name, file_id)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        INTEGER, INTENT(IN) :: val(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        
+        CALL ADD_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_INTEGER_DATA_SET_DIST_3(file_id, val_name, mpi, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(OUT) :: val(:,:,:)
+        CALL GET_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_INTEGER_DATA_SET_3(val, val_name, file_id)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        INTEGER, INTENT(IN) :: val(:,:,:)
+        TYPE(MPI_STATE_TYPE):: mpi
+        INTEGER :: K
+        CALL ADD_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_INTEGER_DATA_SET_3(file_id, val_name, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        INTEGER, INTENT(OUT) :: val(:,:,:)
+        TYPE(MPI_STATE_TYPE):: mpi
+        CALL GET_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_INTEGER_DATA_SET_NN(file_id, val_name, v_dim, val, mpi)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        INTEGER, INTENT(IN) :: v_dim(:)
+        INTEGER, INTENT(IN) :: val(PRODUCT(v_dim))
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(HID_T) :: dset_id       
+        INTEGER(HID_T) :: dspace_id, memspace     
+        INTEGER(HID_T) :: plist_id     
+        INTEGER :: h5_error
+        INTEGER(HSIZE_T), DIMENSION(SIZE(v_dim)) :: dims, comp_dims, chunk_dims, offset
+        INTEGER ::Na, Ma, L, I, Ip, N_loc(0:mpi%comm_size-1)
+        INTEGER, ALLOCATABLE :: chunk(:)
+
+        Na=v_dim(SIZE(v_dim))
+        CALL GATHER_AT_MASTER(Na, mpi, N_loc)
+        IF (mpi%master) THEN
+            Ma=MAXVAL(N_loc)
+            Na=SUM(N_loc)
+
+            L=PRODUCT(v_dim(1:SIZE(v_dim)-1))
+            ALLOCATE(chunk(L*Ma))
+            dims=v_dim
+            dims(SIZE(v_dim))=Na
+            comp_dims=dims
+            comp_dims(SIZE(v_dim))=Ma
+            offset=0
+            CALL PREPARE_FOR_WRITING(file_id, val_name, SAVE_AS_NATIVE_INTEGER, dims, comp_dims, dset_id, &
+                dspace_id, memspace, plist_id)
+
+            chunk_dims=dims
+            offset=0
+            DO Ip=0, mpi%comm_size-1
+                chunk_dims(SIZE(v_dim))=N_loc(Ip)
+                CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace, h5_error)
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                IF (Ip>0) THEN                
+                    CALL RECIEVE_ARRAY(mpi, Ip, Ip+1, chunk(1:N_loc(Ip)*L))
+                ELSE
+                    chunk(1:N_loc(0)*L)=val
+                ENDIF
+
+                CALL h5dwrite_f(dset_id, H5T_NATIVE_INTEGER, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error, &
+                    memspace, dspace_id)
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+
+                CALL h5sclose_f(memspace, h5_error)
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+
+                offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
+            ENDDO
+            CALL h5sclose_f(dspace_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5pclose_f(plist_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5dclose_f(dset_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ELSE
+            CALL SEND_ARRAY(val, mpi, 0, mpi%me+1)
+        ENDIF
+
+    ENDSUBROUTINE
+
     SUBROUTINE ADD_REAL_DATA_SET_11(file_id, val_name, val, mpi, out_type)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -1274,6 +1381,63 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE GET_INTEGER_DATA_SET_NN(file_id, val_name, v_dim, val, mpi)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        INTEGER, INTENT(IN) :: v_dim(:)
+        INTEGER, INTENT(INOUT) :: val(PRODUCT(v_dim))
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(HID_T) :: dset_id       
+        INTEGER(HID_T) :: dspace_id, memspace     
+        INTEGER :: h5_error
+        INTEGER(HSIZE_T), DIMENSION(SIZE(v_dim)) ::  chunk_dims, offset
+        INTEGER ::Na, Ma, L, I, Ip, N_loc(0:mpi%comm_size-1), Nrank
+        INTEGER, ALLOCATABLE :: chunk(:)
+
+        Na=v_dim(SIZE(v_dim))
+        CALL GATHER_AT_MASTER(Na, mpi, N_loc)
+        IF (mpi%master) THEN
+            Ma=MAXVAL(N_loc)
+            Na=SUM(N_loc)
+            L=PRODUCT(v_dim(1:SIZE(v_dim)-1))
+            ALLOCATE(chunk(L*Ma))
+
+            CALL PREPARE_FOR_READING(file_id, TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
+                dset_id, dspace_id, memspace)
+
+            chunk_dims=v_dim
+            offset=0
+            DO Ip=0, mpi%comm_size-1
+                chunk_dims(SIZE(v_dim))=N_loc(Ip)
+
+                CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace, h5_error)
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL h5dread_f(dset_id, H5T_NATIVE_INTEGER, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
+                    memspace, dspace_id)    
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+
+                IF (Ip>0) THEN                
+                    CALL SEND_ARRAY(chunk(1:N_loc(Ip)*L), mpi, Ip, Ip+1)
+                ELSE
+                    val=chunk(1:N_loc(0)*L)
+                ENDIF
+
+                CALL h5sclose_f(memspace, h5_error)
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
+            ENDDO
+            CALL h5sclose_f(dspace_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL h5dclose_f(dset_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ELSE
+            CALL RECIEVE_ARRAY(mpi, 0, mpi%me+1, val)
+        ENDIF
+
+    ENDSUBROUTINE
+
     SUBROUTINE PREPARE_FOR_WRITING(file_id, val_name, out_type, dims, comp_dims, dset_id, dspace_id, memspace, plist_id)
         INTEGER(HID_T) , INTENT(IN):: file_id      
         CHARACTER(len=*), INTENT(IN) :: val_name   
@@ -1289,6 +1453,8 @@ CONTAINS
             WR_type=H5T_NATIVE_DOUBLE
         ELSEIF(out_type==SAVE_AS_REAL) THEN
             WR_type=H5T_NATIVE_REAL
+        ELSEIF(out_type==SAVE_AS_NATIVE_INTEGER) THEN
+            WR_type=H5T_NATIVE_INTEGER
         ELSE
             PRINT*, "Incorrect type for floating point data: ", out_type
             STOP 24

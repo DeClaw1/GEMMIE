@@ -218,10 +218,9 @@ MODULE RESPONSES_IO
             CALL ADD_ATTRIBUTE(resp_id, Base_Station_nm, TRIM(str))
         ENDSUBROUTINE
         
-        SUBROUTINE LOAD_ALL_STATIONS(fname, mpi, run_data, Stations, Base_stations)
-            CHARACTER(len=*), INTENT(IN) :: fname
+        SUBROUTINE LOAD_ALL_STATIONS(run_data, mpi, Stations, Base_stations)
+            TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-            TYPE(RUN_INPUT), INTENT(IN) :: run_data
             TYPE (STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
             INTEGER, ALLOCATABLE, INTENT(INOUT) ::  Base_stations(:)
 
@@ -243,7 +242,7 @@ MODULE RESPONSES_IO
             DO I=0, mpi%comm_size-1
                 IF (mpi%me==I) THEN
 #endif
-                    CALL OPEN_FILE_RD(fname, file_id)
+                    CALL OPEN_FILE_RD(run_data%inv_input%obs_responses, file_id)
                     CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
                         Nst_min, Nst_max, Nst )
                     IF (Nst>0) THEN
@@ -268,44 +267,89 @@ MODULE RESPONSES_IO
                         ENDDO
                     ENDIF
                     CALL FINALIZE_WORK_WITH_FILE(file_id)
-                    CALL LIST_TO_ARRAY(loc_stations_lst, loc_stations_ind)
 #ifdef step_by_step
                 ENDIF
                 CALL BARRIER(mpi)
             ENDDO
 #endif
+
+            CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
+            CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
+
+            IF (loc_stations_lst%N>0) THEN
+                CALL LIST_TO_ARRAY(loc_stations_lst, loc_stations_ind)
+                ALLOCATE(Stations(1:loc_stations_lst%N))
+                DO Ist=1, loc_stations_lst%N
+                    Stations(Ist)=Stations0(loc_stations_ind(Ist))
+                ENDDO
+            ENDIF
+
+
+            CALL DELETE_LIST(loc_stations_lst)
+            CALL DELETE_LIST(freqs_list)
+            CALL DELETE_LIST(bs_list)
+        ENDSUBROUTINE
+
+        SUBROUTINE PREPARE_SOURCES(freqs_list, mpi,  run_data)
+            TYPE(VALS_LIST_REAL)  :: freqs_list
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+            REAL(DP), ALLOCATABLE :: freqs(:)
+            INTEGER :: Ns, Isrc, Jsrc, Nf
+
             IF (mpi%master) THEN
-                    CALL LIST_TO_ARRAY(freqs_list, freqs)
-                    CALL LIST_TO_ARRAY(bs_list, bs)
-                    NN(1)=SIZE(bs)
-                    NN(2)=SIZE(freqs)
+                CALL LIST_TO_ARRAY(freqs_list, freqs)
+                Nf=SIZE(freqs)
+                CALL BROADCAST(Nf, mpi)
+                CALL BROADCAST(freqs, mpi)
+            ELSE
+                CALL BROADCAST(Nf, mpi)
+                ALLOCATE(freqs(Nf))
+                CALL BROADCAST(freqs, mpi)
             ENDIF
 
-            CALL BROADCAST(NN, mpi)
 
-            IF (.NOT. mpi%master) THEN
-                ALLOCATE(freqs(NN(2)), bs(NN(1)))
+            IF (run_data%solver%SPHERICAL) THEN
+                CALL LOGGER_ERROR("Spherical inversion is not supported right now")
+                STOP 25
+            ELSE
+                Ns=2*SIZE(freqs)
+                ALLOCATE(run_data%Sources(Ns))
+                DO Isrc=1, SIZE(freqs)
+                    run_data%Sources(2*Isrc-1)%freq=freqs(Isrc)
+                    run_data%Sources(2*Isrc-1)%src_type=MT_PX_SOURCE
+                    run_data%Sources(2*Isrc)%freq=freqs(Isrc)
+                    run_data%Sources(2*Isrc)%src_type=MT_PY_SOURCE
+                ENDDO
             ENDIF
+        ENDSUBROUTINE
 
-            CALL BROADCAST(freqs, mpi)
-            CALL BROADCAST(bs, mpi)
+        SUBROUTINE PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
+            TYPE(VALS_LIST_INTEGER)  :: bs_list
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            INTEGER, ALLOCATABLE, INTENT(INOUT) :: Base_stations(:)
+            INTEGER, ALLOCATABLE :: bs(:)
+            INTEGER ::  Nb
 
-
-            IF (loc_stations_lst%N<=0) RETURN
-            CALL LIST_TO_ARRAY(loc_stations_lst, loc_stations_ind)
-            ALLOCATE(Stations(1:loc_stations_lst%N))
-            DO Ist=1, loc_stations_lst%N
-                Stations(Ist)=Stations0(loc_stations_ind(Ist))
-            ENDDO
+            IF (mpi%master) THEN
+                CALL LIST_TO_ARRAY(bs_list, bs)
+                Nb=SIZE(bs)
+                CALL BROADCAST(Nb, mpi)
+                CALL BROADCAST(bs, mpi)
+            ELSE
+                CALL BROADCAST(Nb, mpi)
+                ALLOCATE(bs(Nb))
+                CALL BROADCAST(bs, mpi)
+            ENDIF
+            
+            IF (ALLOCATED(Base_stations)) DEALLOCATE(Base_stations)
 
             IF (bs(1)==INSITE_RESP) THEN
-                Nb=SIZE(bs)-1
-                IF (Nb>0) THEN
-                    ALLOCATE(Base_stations(Nb))
-                    Base_stations=bs(2:Nb+1)
+                IF (Nb>1) THEN
+                    ALLOCATE(Base_stations(Nb-1))
+                    Base_stations=bs(2:Nb)
                 ENDIF
             ELSE
-                Nb=SIZE(bs)
                 ALLOCATE(Base_stations(Nb))
                 Base_stations=bs
             ENDIF
@@ -480,6 +524,9 @@ MODULE RESPONSES_IO
                 N=INSITE_RESP
             ENDIF
         ENDSUBROUTINE
+
+        
+
 
         SUBROUTINE UNIQ_ADD_TO_LIST_INTEGER(v_list, val)
             TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: v_list
