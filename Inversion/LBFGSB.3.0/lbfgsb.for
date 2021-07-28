@@ -42,23 +42,29 @@ c                        Instituto Tecnologico Autonomo de Mexico
 c                        Mexico D.F. Mexico.
 c
 c                        March  2011    
-c                                                 
+c                
+c           Modified by Mikhail Kruglyakov, University of Otago, 2021           
 c=============================================================================
+
       module LBFGSB_MODULE
+          USE IO_UTILITIES
+          USE LOGGER_MODULE
+          IMPLICIT NONE
           private
-          public :: setulb, timer
+          public :: setulb
+
           contains
+
       subroutine setulb(n, m, x, l, u, nbd, f, g, factr, pgtol, wa, iwa,
-     +                 task, iprint, csave, lsave, isave, dsave)
+     +                    task, iprint, csave, lsave, isave, dsave)
  
-      character*60     task, csave
-      logical          lsave(4)
-      integer          n, m, iprint, 
-     +                 nbd(n), iwa(3*n), isave(44)
-      double precision f, factr, pgtol, x(n), l(n), u(n), g(n),
-c
-c-jlm-jn
-     +                 wa(2*m*n + 5*n + 11*m*m + 8*m), dsave(29)
+      integer, intent(in)    ::    n, m, iprint, nbd(n)
+      real(dp), intent(in)   :: f, factr, pgtol, x(n), l(n), u(n), g(n)
+      character(len=*), intent(inout)::     task, csave
+      logical, intent(inout) ::         lsave(4)
+      integer, intent(inout) :: iwa(3*n), isave(44)
+      real(dp), intent(inout) :: wa(2*m*n + 5*n + 11*m*m + 8*m),
+     +      dsave(29)
  
 c     ************
 c
@@ -487,7 +493,7 @@ c     ************
  
       logical          prjctd,cnstnd,boxed,updatd,wrk
       character*3      word
-      integer          i,k,nintol,itfile,iback,nskip,
+      integer          i,k,nintol,iback,nskip,
      +                 head,col,iter,itail,iupdat,
      +                 nseg,nfgv,info,ifun,
      +                 iword,nfree,nact,ileave,nenter
@@ -495,9 +501,12 @@ c     ************
      +                 xstep,sbgnrm,ddum,dnorm,dtd,epsmch,
      +                 cpu1,cpu2,cachyt,sbtime,lnscht,time1,time2,
      +                 gd,gdold,stp,stpmx,time
+      integer    :: itfile
       double precision one,zero
       parameter        (one=1.0d0,zero=0.0d0)
       
+      character(len=256) :: msgs(10)
+      msgs=""
       if (task .eq. 'START') then
 
          epsmch = epsilon(one)
@@ -550,10 +559,9 @@ c           'word' records the status of subspace solutions.
 c           'info' records the termination information.
          info = 0
 
-         itfile = 8
          if (iprint .ge. 1) then
 c                                open a summary file 'iterate.dat'
-            open (8, file = 'iterate.dat', status = 'unknown')
+            itfile=OPEN_FOR_APPEND('iterate.dat')
          endif            
 
 c        Check the input arguments for errors.
@@ -649,7 +657,8 @@ c     Compute the infinity norm of the (-) projected gradient.
       call projgr(n,l,u,nbd,x,g,sbgnrm)
   
       if (iprint .ge. 1) then
-         write (6,1002) iter,f,sbgnrm
+         write (msgs,1002) iter,f,sbgnrm
+         CALL LOGGER(msgs)
          write (itfile,1003) iter,nfgv,sbgnrm,f
       endif
       if (sbgnrm .le. pgtol) then
@@ -661,7 +670,7 @@ c                                terminate the algorithm.
 c ----------------- the beginning of the loop --------------------------
  
  222  continue
-      if (iprint .ge. 99) write (6,1001) iter + 1
+      if (iprint .ge. 99) write (msgs,1001) iter + 1
       iword = -1
 c
       if (.not. cnstnd .and. col .gt. 0) then 
@@ -685,7 +694,7 @@ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
      +            iprint, sbgnrm, info, epsmch)
       if (info .ne. 0) then 
 c         singular triangular system detected; refresh the lbfgs memory.
-         if(iprint .ge. 1) write (6, 1005)
+         if(iprint .ge. 1) write (msgs, 1005)
          info   = 0
          col    = 0
          head   = 1
@@ -733,7 +742,7 @@ c                     [ 0  I]
       if (info .ne. 0) then
 c          nonpositive definiteness in Cholesky factorization;
 c          refresh the lbfgs memory and restart the iteration.
-         if(iprint .ge. 1) write (6, 1006)
+         if(iprint .ge. 1) write (msgs, 1006)
          info   = 0
          col    = 0
          head   = 1
@@ -759,7 +768,7 @@ c-jlm-jn   call the direct method.
       if (info .ne. 0) then 
 c          singular triangular system detected;
 c          refresh the lbfgs memory and restart the iteration.
-         if(iprint .ge. 1) write (6, 1005)
+         if(iprint .ge. 1) write (msgs, 1005)
          info   = 0
          col    = 0
          head   = 1
@@ -810,7 +819,7 @@ c                restore the actual number of f and g evaluations etc.
             goto 999
          else
 c             refresh the lbfgs memory and restart the iteration.
-            if(iprint .ge. 1) write (6, 1008)
+            if(iprint .ge. 1) write (msgs, 1008)
             if (info .eq. 0) nfgv = nfgv - 1
             info   = 0
             col    = 0
@@ -880,7 +889,10 @@ c     Compute d=newx-oldx, r=newg-oldg, rr=y'y and dr=y's.
 c                            skip the L-BFGS update.
          nskip = nskip + 1
          updatd = .false.
-         if (iprint .ge. 1) write (6,1004) dr, ddum
+         if (iprint .ge. 1) then
+             write (msgs,1004) dr, ddum
+             CALL LOGGER(msgs)
+         endif
          goto 888
       endif 
  
@@ -908,7 +920,7 @@ c           J' stored in the upper triangular of wt.
       if (info .ne. 0) then 
 c          nonpositive definiteness in Cholesky factorization;
 c          refresh the lbfgs memory and restart the iteration.
-         if(iprint .ge. 1) write (6, 1007)
+         if(iprint .ge. 1) write (msgs, 1007)
          info = 0
          col = 0
          head = 1
@@ -936,7 +948,7 @@ c -------------------- the end of the loop -----------------------------
      +            time,nseg,word,iback,stp,xstep,k,
      +            cachyt,sbtime,lnscht)
  1000 continue
-
+        close(itfile)
 c     Save local variables.
 
       lsave(1)  = prjctd
@@ -982,7 +994,7 @@ c     Save local variables.
 
  1001 format (//,'ITERATION ',i5)
  1002 format
-     +  (/,'At iterate',i5,4x,'f= ',1p,d12.5,4x,'|proj g|= ',1p,d12.5)
+     +  (/,'At iteration',i5,4x,'f= ',1p,d12.5,4x,'|proj g|= ',1p,d12.5)
  1003 format (2(1x,i4),5x,'-',5x,'-',3x,'-',5x,'-',5x,'-',8x,'-',3x,
      +        1p,2(1x,d10.3))
  1004 format ('  ys=',1p,e10.3,'  -gs=',1p,e10.3,' BFGS update SKIPPED')
@@ -1043,6 +1055,8 @@ c     ************
       double precision zero
       parameter        (zero=0.0d0)
 
+      character(len=256) :: msgs(10)
+      msgs=""
 c     Initialize nbdd, prjctd, cnstnd and boxed.
 
       nbdd = 0
@@ -1091,13 +1105,21 @@ c                   this variable is always fixed
   20  continue
 
       if (iprint .ge. 0) then
-         if (prjctd) write (6,*)
+          if (prjctd) then
+         write (msgs,*)
      +   'The initial X is infeasible.  Restart with its projection.'
-         if (.not. cnstnd)
-     +      write (6,*) 'This problem is unconstrained.'
+         CALL LOGGER(msgs)
+          endif
+          if (.not. cnstnd) then
+              write (msgs,*) 'This problem is unconstrained.'
+              CALL LOGGER(msgs)
+          endif
       endif
 
-      if (iprint .gt. 0) write (6,1001) nbdd
+      if (iprint .gt. 0) then
+         write (msgs,1001) nbdd
+         CALL LOGGER(msgs)
+      endif
 
  1001 format (/,'At X0 ',i9,' variables are exactly at the bounds') 
 
@@ -1423,13 +1445,17 @@ c     ************
      +                 f2_org
       double precision one,zero
       parameter        (one=1.0d0,zero=0.0d0)
- 
+      CHARACTER(len=256) ::msgs(10)
+      msgs="" 
 c     Check the status of the variables, reset iwhere(i) if necessary;
 c       compute the Cauchy direction d and the breakpoints t; initialize
 c       the derivative f1 and the vector p = W'd (for theta = 1).
  
       if (sbgnrm .le. zero) then
-         if (iprint .ge. 0) write (6,*) 'Subgnorm = 0.  GCP = X.'
+         if (iprint .ge. 0) then 
+            write (msgs,*) 'Subgnorm = 0.  GCP = X.'
+            CALL LOGGER(msgs)
+         endif
          call dcopy(n,x,1,xcp,1)
          return
       endif 
@@ -1440,7 +1466,7 @@ c       the derivative f1 and the vector p = W'd (for theta = 1).
       bkmin = zero
       col2 = 2*col
       f1 = zero
-      if (iprint .ge. 99) write (6,3010)
+      if (iprint .ge. 99) write (msgs,3010)
 
 c     We set p to zero and build it up as we determine d.
 
@@ -1530,7 +1556,7 @@ c     Initialize GCP xcp = x.
 
       if (nbreak .eq. 0 .and. nfree .eq. n + 1) then
 c                  is a zero vector, return with the initial xcp as GCP.
-         if (iprint .gt. 100) write (6,1010) (xcp(i), i = 1, n)
+         if (iprint .gt. 100) write (msgs,1010) (xcp(i), i = 1, n)
          return
       endif    
  
@@ -1553,7 +1579,7 @@ c     Initialize derivative f2.
       tsum = zero
       nseg = 1
       if (iprint .ge. 99) 
-     +   write (6,*) 'There are ',nbreak,'  breakpoints '
+     +   write (msgs,*) 'There are ',nbreak,'  breakpoints '
  
 c     If there are no breakpoints, locate the GCP and return. 
  
@@ -1598,9 +1624,9 @@ c           (if iter=2, initialize heap).
       dt = tj - tj0
  
       if (dt .ne. zero .and. iprint .ge. 100) then
-         write (6,4011) nseg,f1,f2
-         write (6,5010) dt
-         write (6,6010) dtm
+         write (msgs,4011) nseg,f1,f2
+         write (msgs,5010) dt
+         write (msgs,6010) dtm
       endif          
  
 c     If a minimizer is within this interval, locate the GCP and return. 
@@ -1624,7 +1650,7 @@ c       reset the corresponding component of d to zero.
          xcp(ibp) = l(ibp)
          iwhere(ibp) = 1
       endif
-      if (iprint .ge. 100) write (6,*) 'Variable  ',ibp,'  is fixed.'
+      if (iprint .ge. 100) write (msgs,*) 'Variable  ',ibp,'  is fixed.'
       if (nleft .eq. 0 .and. nbreak .eq. n) then
 c                                             all n variables are fixed,
 c                                                return with xcp as GCP.
@@ -1688,10 +1714,10 @@ c------------------- the end of the loop -------------------------------
  
  888  continue
       if (iprint .ge. 99) then
-         write (6,*)
-         write (6,*) 'GCP found in this segment'
-         write (6,4010) nseg,f1,f2
-         write (6,6010) dtm
+         write (msgs,*)
+         write (msgs,*) 'GCP found in this segment'
+         write (msgs,4010) nseg,f1,f2
+         write (msgs,6010) dtm
       endif 
       if (dtm .le. zero) dtm = zero
       tsum = tsum + dtm
@@ -1707,8 +1733,8 @@ c     Update c = c + dtm*p = W'(x^c - x)
 c       which will be used in computing r = Z'(B(x^c - x) + g).
  
       if (col .gt. 0) call daxpy(col2,dtm,p,1,c,1)
-      if (iprint .gt. 100) write (6,1010) (xcp(i),i = 1,n)
-      if (iprint .ge. 99) write (6,2010)
+      if (iprint .gt. 100) write (msgs,1010) (xcp(i),i = 1,n)
+      if (iprint .ge. 99) write (msgs,2010)
 
  1010 format ('Cauchy X =  ',/,(4x,1p,6(1x,d11.4)))
  2010 format (/,'---------------- exit CAUCHY----------------------',/)
@@ -2293,6 +2319,8 @@ c
 c     ************
  
       integer iact,i,k
+      CHARACTER(len=256) ::msgs(10)
+      msgs="" 
 
       nenter = 0
       ileave = n + 1
@@ -2301,14 +2329,18 @@ c                           count the entering and leaving variables.
          do 20 i = 1, nfree
             k = index(i)
 
-c            write(6,*) ' k  = index(i) ', k
-c            write(6,*) ' index = ', i
+c            write(msgs,*) ' k  = index(i) ', k
+c            write(msgs,*) ' index = ', i
 
             if (iwhere(k) .gt. 0) then
                ileave = ileave - 1
                indx2(ileave) = k
-               if (iprint .ge. 100) write (6,*)
+               if (iprint .ge. 100) then
+                     write (msgs,*)
      +             'Variable ',k,' leaves the set of free variables'
+
+                    CALL LOGGER(msgs)
+                 endif
             endif
   20     continue
          do 22 i = 1 + nfree, n
@@ -2316,12 +2348,18 @@ c            write(6,*) ' index = ', i
             if (iwhere(k) .le. 0) then
                nenter = nenter + 1
                indx2(nenter) = k
-               if (iprint .ge. 100) write (6,*)
+               if (iprint .ge. 100) then
+                 write (msgs,*)
      +             'Variable ',k,' enters the set of free variables'
+                    CALL LOGGER(msgs)
+               endif
             endif
   22     continue
-         if (iprint .ge. 99) write (6,*)
+         if (iprint .ge. 99) then
+             write (msgs,*)
      +       n+1-ileave,' variables leave; ',nenter,' variables enter'
+                CALL LOGGER(msgs)
+           endif
       endif
       wrk = (ileave .lt. n+1) .or. (nenter .gt. 0) .or. updatd
  
@@ -2338,8 +2376,11 @@ c     Find the index set of free and active variables at the GCP.
             index(iact) = i
          endif
   24  continue
-      if (iprint .ge. 99) write (6,*)
+      if (iprint .ge. 99) then
+             write (msgs,*)
      +      nfree,' variables are free at GCP ',iter + 1  
+                CALL LOGGER(msgs)
+             endif
 
       return
 
@@ -2504,6 +2545,8 @@ c     **********
       parameter        (one=1.0d0,zero=0.0d0,big=1.0d+10)
       double precision ftol,gtol,xtol
       parameter        (ftol=1.0d-3,gtol=0.9d0,xtol=0.1d0)
+      character(len=256) :: msgs(10)
+      msgs=""
 
       if (task(1:5) .eq. 'FG_LN') goto 556
 
@@ -2559,7 +2602,9 @@ c     Determine the maximum step length.
          if (gd .ge. zero) then
 c                               the directional derivative >=0.
 c                               Line search is impossible.
-            write(6,*)' ascent direction in projection gd = ', gd
+            write(msgs,*)' ascent direction in projection gd = ', gd
+
+            CALL LOGGER(msgs)
             info = -4
             return
          endif
@@ -2625,7 +2670,6 @@ c     ************
       double precision ddot
       double precision one
       parameter        (one=1.0d0)
-
 c     Set pointers for matrices WS and WY.
  
       if (iupdat .le. m) then
@@ -2681,6 +2725,7 @@ c======================= The end of matupd =============================
  
       integer n, m, iprint, itfile
       double precision epsmch, x(n), l(n), u(n)
+      character(len=256) :: msgs(10)
 
 c     ************
 c
@@ -2704,18 +2749,23 @@ c
 c     ************
 
       integer i
-
+      msgs=""
       if (iprint .ge. 0) then
-         write (6,7001) epsmch
-         write (6,*) 'N = ',n,'    M = ',m
+         write (msgs,7001) epsmch
+         CALL LOGGER(msgs)
+         write (msgs,*) 'N = ',n,'    M = ',m
+         CALL LOGGER(msgs)
          if (iprint .ge. 1) then
             write (itfile,2001) epsmch
             write (itfile,*)'N = ',n,'    M = ',m
             write (itfile,9001)
             if (iprint .gt. 100) then
-               write (6,1004) 'L =',(l(i),i = 1,n)
-               write (6,1004) 'X0 =',(x(i),i = 1,n)
-               write (6,1004) 'U =',(u(i),i = 1,n)
+               write (msgs,1004) 'L =',(l(i),i = 1,n)
+               CALL LOGGER(msgs)
+               write (msgs,1004) 'X0 =',(x(i),i = 1,n)
+               CALL LOGGER(msgs)
+               write (msgs,1004) 'U =',(u(i),i = 1,n)
+               CALL LOGGER(msgs)
             endif 
          endif
       endif 
@@ -2755,6 +2805,7 @@ c======================= The end of prn1lb =============================
       integer          n, iprint, itfile, iter, nfgv, nact, nseg,
      +                 iword, iback
       double precision f, sbgnrm, stp, xstep, x(n), g(n)
+      character(len=256) :: msgs(10)
 
 c     ************
 c
@@ -2791,23 +2842,33 @@ c                             the truncated Newton step has been used.
       else
          word = '---'
       endif
+      msgs=""
       if (iprint .ge. 99) then
-         write (6,*) 'LINE SEARCH',iback,' times; norm of step = ',xstep
-         write (6,2001) iter,f,sbgnrm
+         write (msgs,*) 'LINE SEARCH',iback,
+     +   ' times; norm of step = ',xstep
+         CALL LOGGER(msgs)
+         write (msgs,2001) iter,f,sbgnrm
+         CALL LOGGER(msgs)
          if (iprint .gt. 100) then      
-            write (6,1004) 'X =',(x(i), i = 1, n)
-            write (6,1004) 'G =',(g(i), i = 1, n)
+            write (msgs,1004) 'X =',(x(i), i = 1, n)
+             CALL LOGGER(msgs)
+            write (msgs,1004) 'G =',(g(i), i = 1, n)
+             CALL LOGGER(msgs)
          endif
       else if (iprint .gt. 0) then 
          imod = mod(iter,iprint)
-         if (imod .eq. 0) write (6,2001) iter,f,sbgnrm
+         if (imod .eq. 0) then
+            write (msgs,2001) iter,f,sbgnrm
+             CALL LOGGER(msgs)
+        endif
       endif
       if (iprint .ge. 1) write (itfile,3001)
      +          iter,nfgv,nseg,nact,word,iback,stp,xstep,sbgnrm,f
 
  1004 format (/,a4, 1p, 6(1x,d11.4),/,(4x,1p,6(1x,d11.4)))
  2001 format
-     +  (/,'At iterate',i5,4x,'f= ',1p,d12.5,4x,'|proj g|= ',1p,d12.5)
+     +  (/,'At iteration',i5,4x,'f= ',1p,d12.5,4x,'|proj g|= ',1p,d12.5
+     +   / )
  3001 format(2(1x,i4),2(1x,i5),2x,a3,1x,i4,1p,2(2x,d7.1),1p,2(1x,d10.3))
 
       return
@@ -2827,6 +2888,7 @@ c======================= The end of prn2lb =============================
      +                 nskip, nact, nseg, iback, k
       double precision f, sbgnrm, time, stp, xstep, cachyt, sbtime,
      +                 lnscht, x(n)
+      character(len=256) :: msgs(10)
 
 c     ************
 c
@@ -2850,35 +2912,64 @@ c
 c     ************
 
       integer i
-
+      msgs=""
       if (task(1:5) .eq. 'ERROR') goto 999
 
       if (iprint .ge. 0) then
-         write (6,3003)
-         write (6,3004)
-         write(6,3005) n,iter,nfgv,nintol,nskip,nact,sbgnrm,f
+         write (msgs, 3003)
+         CALL LOGGER(msgs)
+         write (msgs, 3004)
+         CALL LOGGER(msgs)
+         write(msgs, 3005) n,iter,nfgv,nintol,nskip,nact,sbgnrm,f
+         CALL LOGGER(msgs)
          if (iprint .ge. 100) then
-            write (6,1004) 'X =',(x(i),i = 1,n)
+            write (msgs, 1004) 'X =',(x(i),i = 1,n)
+         CALL LOGGER(msgs)
          endif  
-         if (iprint .ge. 1) write (6,*) ' F =',f
+         if (iprint .ge. 1) then
+             write (msgs, *) ' F =',f
+             CALL LOGGER(msgs)
+         endif
       endif 
  999  continue
       if (iprint .ge. 0) then
-         write (6,3009) task
+         write (msgs,3009) task
+             CALL LOGGER(msgs)
+             
          if (info .ne. 0) then
-            if (info .eq. -1) write (6,9011)
-            if (info .eq. -2) write (6,9012)
-            if (info .eq. -3) write (6,9013)
-            if (info .eq. -4) write (6,9014)
-            if (info .eq. -5) write (6,9015)
-            if (info .eq. -6) write (6,*)' Input nbd(',k,') is invalid.'
-            if (info .eq. -7) 
-     +      write (6,*)' l(',k,') > u(',k,').  No feasible solution.'
-            if (info .eq. -8) write (6,9018)
-            if (info .eq. -9) write (6,9019)
+             selectcase(info)
+                 case(-1)
+                     write (msgs,9011)
+                 case(-2)
+                     write (msgs,9012)
+                 case(-3)
+                      write (msgs,9013)
+                 case(-4)
+                      write (msgs,9014)
+                 case(-5)
+                      write (msgs,9015)
+                 case(-6)
+                      write (msgs,*)' Input nbd(',k,') is invalid.'
+                case(-7) 
+                      write (msgs,*)' l(', k, ') > u(', k 
+     +                   ,').  No feasible solution.'
+                case(-8)
+                      write (msgs,9018)
+                case(-9)
+                      write (msgs,9019)
+                case default
+                    msgs(1)="UNKNOWN ERROR"
+            endselect
+            CALL LOGGER_ERROR(msgs)
          endif
-         if (iprint .ge. 1) write (6,3007) cachyt,sbtime,lnscht
-         write (6,3008) time
+
+         if (iprint .ge. 1) THEN
+             write (msgs,3007) cachyt,sbtime,lnscht
+             CALL LOGGER(msgs)
+         endif
+
+         write (msgs,3008) time
+         CALL LOGGER(msgs)
          if (iprint .ge. 1) then
             if (info .eq. -4 .or. info .eq. -9) then
                write (itfile,3002)
@@ -3193,9 +3284,14 @@ c     ************
       parameter        (one=1.0d0,zero=0.0d0)
 c
       double precision dd_p
+      character(len=256) :: msgs(10)
 
       if (nsub .le. 0) return
-      if (iprint .ge. 99) write (6,1001)
+      msgs=""
+      if (iprint .ge. 99) then
+         write (msgs,1001)
+         CALL LOGGER(msgs)
+      endif
 
 c     Compute wv = W'Zd.
 
@@ -3290,8 +3386,8 @@ c
  55   continue
       if ( dd_p .gt.zero ) then
          call dcopy( n, xp, 1, x, 1 )
-         write(6,*) ' Positive dir derivative in projection '
-         write(6,*) ' Using the backtracking step '
+         write(msgs,*) ' Positive dir derivative in projection '
+         write(msgs,*) ' Using the backtracking step '
       else
          go to 911
       endif
@@ -3345,7 +3441,7 @@ c
 cccccc
  911  continue
 
-      if (iprint .ge. 99) write (6,1004)
+      if (iprint .ge. 99) write (msgs,1004)
 
  1001 format (/,'----------------SUBSM entered-----------------',/)
  1004 format (/,'----------------exit SUBSM --------------------',/)

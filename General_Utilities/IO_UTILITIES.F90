@@ -18,6 +18,10 @@ MODULE  IO_UTILITIES
         MODULE PROCEDURE OPEN_FOR_WRITE2
     ENDINTERFACE
 
+    INTERFACE OPEN_FOR_APPEND
+        MODULE PROCEDURE OPEN_FOR_APPEND1
+    ENDINTERFACE
+
     INTERFACE DUMP_ARRAY_CHARACTER
         MODULE PROCEDURE DUMP_ARRAY_CHARACTER_COMPLEX
         MODULE PROCEDURE DUMP_ARRAY_CHARACTER_REAL
@@ -61,6 +65,19 @@ CONTAINS
         fullpath=fname
         U=GET_FREE_UNIT()
         OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "REPLACE",&
+                & ACTION = "WRITE", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
+        IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
+    ENDFUNCTION
+
+    FUNCTION OPEN_FOR_APPEND1(fname) RESULT(U)
+        CHARACTER(len=*),INTENT(IN)::fname
+        INTEGER::U
+        CHARACTER(len=2048)::ERR_MSG
+        CHARACTER(len=2048)::fullpath
+        INTEGER::ERR
+        fullpath=fname
+        U=GET_FREE_UNIT()
+        OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "UNKNOWN",&
                 & ACTION = "WRITE", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
         IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
     ENDFUNCTION

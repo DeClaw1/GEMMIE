@@ -17,12 +17,17 @@ MODULE MODEL_DATA_MODULE
     IMPLICIT NONE
     PRIVATE
 
+    REAL(DP), PARAMETER :: min_sigma=1e-6_DP
+    REAL(DP), PARAMETER :: max_sigma=1e1_DP
+
+
     TYPE MODEL_DOMAIN_TYPE
         INTEGER :: L=-1 ! SIZE(m) 
         REAL(DP), ALLOCATABLE :: m(:)
         INTEGER,  ALLOCATABLE :: mask(:,:,:) !sigma(Iz,Ix, Iy)=F((m(mask(Iz, Ix, Iy)))
         REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
         REAL(DP) :: sigma0=R_ONE
+        REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
     ENDTYPE
 
     INTERFACE SIGMA_BY_M
@@ -30,9 +35,9 @@ MODULE MODEL_DATA_MODULE
         MODULE PROCEDURE Sigma_By_M_index
     ENDINTERFACE
 
-    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA
+    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA,SAVE_CONDUCTIVITY_DATA
     PUBLIC :: Init_M_by_Sigma
-    PUBLIC :: Sigma_By_M, Diff_Sigma_By_M
+    PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA
 CONTAINS
 
     SUBROUTINE Init_M_by_Sigma(siga, mask, sigma0, m_vals)
@@ -81,6 +86,14 @@ CONTAINS
         ENDIF 
     ENDSUBROUTINE
 
+    FUNCTION GET_M_BY_SIGMA(sig, m_data) RESULT(RES)
+        REAL(DP), INTENT(IN) :: sig
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP) :: RES
+        RES=LOG(sig/m_data%sigma0)
+    ENDFUNCTION
+
+
     FUNCTION Diff_Sigma_By_M(m_data, L) RESULT(diff_sig)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
@@ -113,4 +126,15 @@ CONTAINS
         CALL BROADCAST(m_data%sigma0, mpi)
     ENDSUBROUTINE
 
+    SUBROUTINE SAVE_CONDUCTIVITY_DATA(fname, sig, mpi)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        REAL(DP), INTENT(IN) :: sig(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(HID_T) :: file_id
+        CHARACTER(len=*), PARAMETER :: COND_NAME="Conductivity"
+        CALL CREATE_EMPTY_FILE(fname, mpi)
+        CALL OPEN_FILE_RW(fname, file_id, mpi)
+        CALL WRITE_ARRAY(sig,mpi,  COND_NAME, file_id)
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
 ENDMODULE

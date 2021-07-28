@@ -325,12 +325,20 @@ CONTAINS
         CALL FSON_GET(pinv, "Initial model", run_data%inv_input%initial_model_file)
         CALL ADD_INPUT_DIR(run_data%solver%INPUT_DIR, run_data%inv_input%initial_model_file)
 
+        CALL FSON_GET(pinv, "Final model", run_data%inv_input%final_model_file)
+        CALL ADD_INPUT_DIR(run_data%solver%OUTPUT_DIR, run_data%inv_input%final_model_file)
+
+
+
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda must be positive",  run_data%inv_input%lambda)
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Misfit threshold", "Misfit threshold must be positive", &
             run_data%inv_input%misfit_threshold)
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Gradient threshold", "Gradient threshold must be positive", &
             run_data%inv_input%grad_threshold)
+        CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
 
+        CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
+        CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
     ENDSUBROUTINE
 
     SUBROUTINE SET_NEW_BACKGROUND(sigma, r, run_data, mpi, SphereRadius) 

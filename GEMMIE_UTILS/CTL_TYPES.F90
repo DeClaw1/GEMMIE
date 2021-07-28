@@ -138,10 +138,14 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: obs_responses
         CHARACTER(len=:), ALLOCATABLE :: mask_file
         CHARACTER(len=:), ALLOCATABLE :: initial_model_file
+        CHARACTER(len=:), ALLOCATABLE :: final_model_file
         CHARACTER(len=:), ALLOCATABLE :: final_responses
         REAL(DP) :: lambda=0.1_DP
         REAL(DP) :: grad_threshold=1E-12_DP
         REAL(DP) :: misfit_threshold=0.01_DP
+        INTEGER :: LBFGS_MEM=20
+        REAL(DP) :: min_sig=1e-7_DP
+        REAL(DP) :: max_sig=1e1_DP
     ENDTYPE
 
 
