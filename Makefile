@@ -11,21 +11,6 @@ endif
 include $(LOCAL_OPTIONS)
 
 
-TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid -finit-real=snan -finit-derived
-
-LIBS+= -L$(HOME)/Job/lib/OpenBLAS2/lib -lopenblas_omp
-
-ifdef USE_FFTW_OPENMP
-	LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3_omp -lfftw3
-	OPTS+= -D USE_FFTW_OPENMP
-else
-	LIBS+=  -L$(HOME)/lib/FFTW2/lib64 -lfftw3
-endif
-
-INCLUDE= -I.  -I$(HOME)/lib/FFTW2/include
-HDF5_LIBS =-L/home/kruglyakovms/Job/src/HDF5/hdf5-1.10.5/hdf5/lib64  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
-HDF5_INCS=-I/home/kruglyakovms/Job/src/HDF5/hdf5-1.10.5/hdf5/include
-
 
 ####################################################################################
 OPTS+= $(NO_WARN)
@@ -144,8 +129,9 @@ LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic
 
 ifeq ($(USE_HDF5), 1)
 	INCLUDE+= $(HDF5_INCS)
-	LIBS+= -lz -ldl
+	LIBS+= $(DYN_LIBS)
 endif
+
 
 gemmie: $(fobjs) 
 	$(FC) $(OPTS)   $(fobjs)  -o gemmie $(PGIEM2G_LIB) $(LIBS)

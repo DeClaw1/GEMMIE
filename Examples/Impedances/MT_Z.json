@@ -11,7 +11,6 @@
 	"Input  directory": "", 
 
 	"Reuse tensors": true,
-	"IO FORMAT": "HDF5",
 
 	"Computational Parameters":
 	{
@@ -44,7 +43,7 @@
 		"Ntheta"    : 180,
 		"Nr"        : 1,
 		"rdepths": [0,    1000],
-		"Conductivity": "shell_earth_1x1.h5" 
+		"Conductivity": "shell_earth_1x1.bin" 
 	}
 	,
 	"Recievers":{

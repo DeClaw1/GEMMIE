@@ -19,4 +19,7 @@ LIB_BLAS= $(MKLROOT)/lib/intel64 -lmkl_sequential  -lmkl_intel_lp64 -lmkl_core
 
 LIBS+= -L$(LIB_BLAS)
 LIBS+=  -L$(LIB_FFTW)
-INCLUDE= -I.  -I$(FFTW_INC)
+
+INCLUDE=   -I$(FFTW_INC)
+HDF5_LIBS =-L$(HDF5ROOT)/lib  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
+HDF5_INCS=-I$(HDF5ROOT)/include

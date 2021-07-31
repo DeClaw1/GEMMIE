@@ -50,6 +50,13 @@ else
 	LIB_FFTW=$(FFTW3_ROOT_DIR)/lib    -lfftw3 
 endif
 
+LIBS+= -L$(LIB_BLAS)
+LIBS+=  -L$(LIB_FFTW)
+
 HDF5_LIBS =-L$(HDF5ROOT)/lib  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
 HDF5_INCS=-I$(HDF5ROOT)/include
 
+DYN_LIBS=-lz -lsz -ldl
+
+
+INCLUDE=  -I$(FFTW_INC)

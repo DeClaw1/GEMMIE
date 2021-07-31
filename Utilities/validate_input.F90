@@ -136,7 +136,7 @@ CONTAINS
 
                 IERROR=0
                 SELECT CASE (src_type)
-                CASE(SHS_SOURCE, TIPPERS_SOURCE)
+                CASE(SHS_SOURCE, TIPPERS_SOURCE, MT_PX_SOURCE, MT_PY_SOURCE)
                 CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
                     CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_ANOMALY, Currents)
                 CASE (OUTSIDE_ANOMALY_SOURCE)
