@@ -90,6 +90,11 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE OPEN_FILE_RW_MPI
     ENDINTERFACE
     
+    INTERFACE OPEN_OR_CREATE_FILE_RW
+        MODULE PROCEDURE OPEN_OR_CREATE_FILE_SERIAL
+        MODULE PROCEDURE OPEN_OR_CREATE_FILE_MPI
+    ENDINTERFACE
+
     INTERFACE CREATE_GROUP
         MODULE PROCEDURE CREATE_GROUP_BY_TEMPLATE
         MODULE PROCEDURE CREATE_GROUP_BY_NAME
@@ -121,9 +126,12 @@ MODULE HDF5_IO_UTILITIES_MODULE
     PUBLIC :: WRITE_ARRAY, WRITE_ARRAY_AS_1D, READ_ARRAY
     PUBLIC :: ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET
     PUBLIC :: INIT_WORK_WITH_HDF5, INIT_WORK_WITH_FILE, CREATE_EMPTY_FILE
-    PUBLIC :: OPEN_FILE_RW, OPEN_FILE_RD
+    PUBLIC :: OPEN_FILE_RW, OPEN_FILE_RD, OPEN_OR_CREATE_FILE_RW
     PUBLIC :: FINALIZE_WORK_WITH_HDF5, FINALIZE_WORK_WITH_FILE
     PUBLIC :: HID_T
+
+
+    PUBLIC :: GET_DIMENSIONS
 CONTAINS
 
 
@@ -1275,9 +1283,9 @@ CONTAINS
             ALLOCATE(TMP(L*Ma))
 
             CALL PREPARE_FOR_READING(file_id, Re_prefix//TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
-                dset_id(1), dspace_id(1), memspace(1))
+                dset_id(1), dspace_id(1))
             CALL PREPARE_FOR_READING(file_id, Im_prefix//TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
-                dset_id(2), dspace_id(2), memspace(2))
+                dset_id(2), dspace_id(2))
 
             chunk_dims=v_dim
             offset=0
@@ -1346,7 +1354,7 @@ CONTAINS
             ALLOCATE(chunk(L*Ma))
 
             CALL PREPARE_FOR_READING(file_id, TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
-                dset_id, dspace_id, memspace)
+                dset_id, dspace_id)
 
             chunk_dims=v_dim
             offset=0
@@ -1381,6 +1389,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
+
     SUBROUTINE GET_INTEGER_DATA_SET_NN(file_id, val_name, v_dim, val, mpi)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -1403,7 +1412,7 @@ CONTAINS
             ALLOCATE(chunk(L*Ma))
 
             CALL PREPARE_FOR_READING(file_id, TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
-                dset_id, dspace_id, memspace)
+                dset_id, dspace_id)
 
             chunk_dims=v_dim
             offset=0
@@ -1475,12 +1484,12 @@ CONTAINS
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_FOR_READING(file_id, val_name, val_dims, dset_id, dspace_id, memspace)
+    SUBROUTINE PREPARE_FOR_READING(file_id, val_name, val_dims, dset_id, dspace_id)
         INTEGER(HID_T) , INTENT(IN):: file_id      
         CHARACTER(len=*), INTENT(IN) :: val_name   
         INTEGER, INTENT(IN) :: val_dims(:)
         INTEGER(HID_T), INTENT(OUT) :: dset_id       
-        INTEGER(HID_T), INTENT(OUT):: dspace_id, memspace     
+        INTEGER(HID_T), INTENT(OUT):: dspace_id     
         INTEGER :: h5_error
         INTEGER :: Nrank
         INTEGER(HSIZE_T) :: dims(SIZE(val_dims)), max_dims(SIZE(val_dims))
@@ -1528,9 +1537,9 @@ CONTAINS
 
         CALL h5sget_simple_extent_dims_f(dspace_id, dims, max_dims, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-        CALL h5sclose(dspace_id, h5_error)
+        CALL h5sclose_f(dspace_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-        CALL h5dclose(dset_id, h5_error)
+        CALL h5dclose_f(dset_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
         IF (ALLOCATED(val_dims)) DEALLOCATE(val_dims)
         ALLOCATE(val_dims(Nrank))
@@ -1649,6 +1658,28 @@ CONTAINS
         IF (mpi%master) CALL CREATE_EMPTY_FILE(fname)
     ENDSUBROUTINE
 
+    SUBROUTINE OPEN_OR_CREATE_FILE_MPI(fname, file_id,  mpi)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T), INTENT(OUT) :: file_id
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        IF (mpi%master) CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
+    ENDSUBROUTINE
+    SUBROUTINE OPEN_OR_CREATE_FILE_SERIAL(fname, file_id)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T), INTENT(OUT) :: file_id
+        INTEGER     ::   h5_error, h5_error2 
+        CALL h5eset_auto_f(0, h5_error) 
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+
+        CALL h5fopen_f (fname, H5F_ACC_RDWR_F, file_id, h5_error)
+        CALL h5eset_auto_f(1, h5_error2) 
+        CALL CHECK_STOP(h5_error2, __FILE__, __LINE__)
+        IF (h5_error<0) THEN
+            CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ENDIF
+    ENDSUBROUTINE
+
     SUBROUTINE OPEN_FILE_RW_SERIAL(fname, file_id)
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER(HID_T), INTENT(OUT) :: file_id
@@ -1656,6 +1687,7 @@ CONTAINS
         CALL h5fopen_f (fname, H5F_ACC_RDWR_F, file_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
+
     SUBROUTINE OPEN_FILE_RW_MPI(fname, file_id, mpi)
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER(HID_T), INTENT(OUT) :: file_id

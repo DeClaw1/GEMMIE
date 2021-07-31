@@ -1,5 +1,6 @@
 MODULE  CTL_TYPES_MODULE
     USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
     USE RADIAL_DATA_TYPES_MODULE
     USE CARTESIAN_DATA_TYPES
     USE MODIFIED_FUNCTIONS_MODULE
@@ -140,12 +141,14 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: initial_model_file
         CHARACTER(len=:), ALLOCATABLE :: final_model_file
         CHARACTER(len=:), ALLOCATABLE :: final_responses
+        LOGICAL :: Normalize_by_Nrf=.TRUE.
+        INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP) :: lambda=0.1_DP
         REAL(DP) :: grad_threshold=1E-12_DP
         REAL(DP) :: misfit_threshold=0.01_DP
         INTEGER :: LBFGS_MEM=20
         REAL(DP) :: min_sig=1e-7_DP
-        REAL(DP) :: max_sig=1e1_DP
+        REAL(DP) :: max_sig=2e1_DP
     ENDTYPE
 
 

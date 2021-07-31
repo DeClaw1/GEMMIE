@@ -639,6 +639,9 @@ CONTAINS
         ALLOCATE(Domain%z(0:Domain%Nz))
         Domain%z=z0
 
+        ALLOCATE(Domain%dz(1:Domain%Nz))
+        Domain%dz=Domain%z(1:Domain%Nz)-Domain%z(0:Domain%Nz-1)
+
         Domain%Ny_loc=GET_SUB_ARRAY_INDEXES(Domain%Ny, mpi)
 
         CALL SET_IF_DEFINED(ap, "Origin.X", Domain%X_origin)

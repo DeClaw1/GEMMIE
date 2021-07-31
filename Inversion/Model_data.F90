@@ -25,10 +25,14 @@ MODULE MODEL_DATA_MODULE
         INTEGER :: L=-1 ! SIZE(m) 
         REAL(DP), ALLOCATABLE :: m(:)
         INTEGER,  ALLOCATABLE :: mask(:,:,:) !sigma(Iz,Ix, Iy)=F((m(mask(Iz, Ix, Iy)))
+        INTEGER,  ALLOCATABLE :: mask_nb(:,:,:) !mask_nb(Iz, Ix, 2)
         REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
         REAL(DP) :: sigma0=R_ONE
         REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
     ENDTYPE
+
+    INTEGER, PARAMETER :: Next_Y=2
+    INTEGER, PARAMETER :: Prev_Y=1
 
     INTERFACE SIGMA_BY_M
         MODULE PROCEDURE Sigma_By_M_ALL
@@ -38,6 +42,8 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA,SAVE_CONDUCTIVITY_DATA
     PUBLIC :: Init_M_by_Sigma
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA
+    PUBLIC :: SAVE_M_DATA
+    PUBLIC ::GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
 CONTAINS
 
     SUBROUTINE Init_M_by_Sigma(siga, mask, sigma0, m_vals)
@@ -101,19 +107,24 @@ CONTAINS
         diff_sig=m_data%sigma0*EXP(m_data%m(L))
     ENDFUNCTION
 
-    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data)
+    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, siga)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         INTEGER(HID_T) :: file_id
         CHARACTER(len=*), PARAMETER :: MASK_NAME="Mask"
         CHARACTER(len=*), PARAMETER :: M_NAME="M values"
         CHARACTER(len=*), PARAMETER :: Sig0_NAME="Sigma 0"
-        INTEGER :: L
+        CHARACTER(len=*), PARAMETER :: Siga_NAME="Conductivity"
+        INTEGER :: L, MV
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
+        CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
         L=MAXVAL(m_data%mask)
+        MV=MINVAL(m_data%mask)
         CALL GET_MAX(L, mpi%comm)
+        CALL GET_MIN(MV, mpi%comm)
         m_data%L=L
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
         ALLOCATE(m_data%m(1:L))
@@ -121,6 +132,10 @@ CONTAINS
             CALL READ_ARRAY(file_id, M_NAME, m_data%m)
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id,Sig0_NAME, m_data%sigma0)
         ENDIF
+        IF (MV<0) THEN
+            CALL READ_ARRAY(file_id, Siga_NAME, mpi, siga)
+        ENDIF
+
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
         CALL BROADCAST(m_data%m, mpi)
         CALL BROADCAST(m_data%sigma0, mpi)
@@ -137,4 +152,69 @@ CONTAINS
         CALL WRITE_ARRAY(sig,mpi,  COND_NAME, file_id)
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
+
+    SUBROUTINE SAVE_M_DATA(fname, m_data, K, mf)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: K
+        REAL(DP), INTENT(IN) :: mf
+        CHARACTER(len=*), PARAMETER :: M_NAME="M values"
+        CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
+        CHARACTER(len=5) :: num
+        INTEGER :: N
+        INTEGER(HID_T) :: file_id
+        WRITE(num, '(I05)') K
+        N=LEN_TRIM(fname)
+        fname2=fname(1:N-3)//"_"//num//".h5"
+        CALL CREATE_EMPTY_FILE(fname2)
+        CALL OPEN_FILE_RW(fname2, file_id)
+        CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
+        CALL ADD_ATTRIBUTE(file_id,"Misfit", mf)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
+
+
+    SUBROUTINE GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: Nxz, L1, L2
+        IF (ALLOCATED(m_data%mask_nb)) DEALLOCATE(m_data%mask_nb)
+        IF (mpi%comm_size==1) RETURN
+        ALLOCATE(m_data%mask_nb(SIZE(m_data%mask,1), SIZE(m_data%mask,2),2))
+        Nxz=SIZE(m_data%mask,1)*SIZE(m_data%mask,2)
+        m_data%mask_nb=0
+        L1=LBOUND(m_data%mask,3)
+        L2=UBOUND(m_data%mask,3)
+
+        CALL SEND_RECV_ARRAY(m_data%mask(:,:,L2), mpi, &
+            mpi%me-1,  mpi%me+1, Prev_Y, m_data%mask_nb(:,:,Prev_Y))
+
+        CALL SEND_RECV_ARRAY(m_data%mask(:,:,L1), mpi, &
+            mpi%me+1,  mpi%me-1, Next_Y, m_data%mask_nb(:,:,Next_Y))
+
+
+    ENDSUBROUTINE
+
+        FUNCTION GET_L_FOR_NEXT_Iy(m_data,Iz, Ix, Iy) RESULT(L)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            INTEGER, INTENT(IN) ::Iz, Ix, Iy
+            INTEGER :: L
+            IF (Iy<UBOUND(m_data%mask,3)) THEN
+                L=m_data%mask(Iz, Ix, Iy+1)
+            ELSE
+                L=m_data%mask_nb(Iz, Ix, Next_Y)
+            ENDIF
+        ENDFUNCTION
+
+        FUNCTION GET_L_FOR_PREV_Iy(m_data,Iz, Ix, Iy) RESULT(L)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            INTEGER, INTENT(IN) ::Iz, Ix, Iy
+            INTEGER :: L
+            IF (Iy>LBOUND(m_data%mask,3)) THEN
+                L=m_data%mask(Iz, Ix, Iy-1)
+            ELSE
+                L=m_data%mask_nb(Iz, Ix, Prev_Y)
+            ENDIF
+        ENDFUNCTION
 ENDMODULE

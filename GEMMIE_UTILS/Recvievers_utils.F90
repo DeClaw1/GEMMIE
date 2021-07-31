@@ -262,6 +262,7 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: I_src
         INTEGER::  Nx, Ny, Id, Im, Ny_loc(2)
         REAL(DP) :: dx, dy
+        REAL(DP) :: sz, sx, sy
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
             Ny_loc=run_data%CART_Anomaly%Ny_loc
 
@@ -277,9 +278,17 @@ CONTAINS
             dy=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dy
         ENDIF
         Id=POS_SEARCH(z, run_data%Cart_recvs%depths)
-        CALL POS_SEARCH_LAT(x, dx, Nx, run_data%Cart_recvs%xshifts, Ix, Im)
-        CALL POS_SEARCH_LAT(y, dy, Ny, run_data%Cart_recvs%yshifts, Iy, Im)
-        Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%depths)
+        sz=ABS(z-run_data%Cart_recvs%depths(Id))
+
+        CALL POS_SEARCH_LAT(x, y,  dx, dy, Nx, Ny, &
+            run_data%Cart_recvs%xshifts, run_data%Cart_recvs%yshifts,  Ix, Iy, Im)
+        sx=ABS(dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)-x)
+        sy=ABS(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y)
+
+        IF (sz**2+sy**2+sx**2 >EPSILON(R_ONE)) THEN
+            PRINT*, x, y, z, "||", sx, sy, sz
+        ENDIF
+        Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%xshifts)
         AT_THIS_PROC= (Ny_loc(1) <= Iy .AND. Iy <= Ny_loc(2))
     ENDSUBROUTINE
 
@@ -300,23 +309,29 @@ CONTAINS
         ENDDO 
     ENDFUNCTION
 
-    SUBROUTINE POS_SEARCH_LAT(x, dx, Nx, xshifts, I_pos_x, I_pos_m)
-       REAL(DP), INTENT(IN) :: x, dx, xshifts(:)
-       INTEGER, INTENT(IN) :: Nx
-       INTEGER, INTENT(OUT) :: I_pos_x, I_pos_m  
-       REAL(DP) :: d_min, d
-       INTEGER :: Ix, Im
-       d_min=HUGE(d_min)
-       DO Ix=1, Nx
-           DO Im=1, SIZE(xshifts)
-               d=ABS(dx*Ix-dx/R_TWO+xshifts(Im)-x)
-               IF (d<d_min) THEN
-                   d_min=d
-                   I_pos_x=Ix
-                   I_pos_m=Im
-               ENDIF
-           ENDDO
-       ENDDO 
+    SUBROUTINE POS_SEARCH_LAT(x, y, dx, dy, Nx, Ny, xshifts, yshifts, I_pos_x, I_pos_y, I_pos_m)
+        REAL(DP), INTENT(IN) :: x, dx, xshifts(:)
+        REAL(DP), INTENT(IN) :: y, dy, yshifts(:)
+        INTEGER, INTENT(IN) :: Nx, Ny
+        INTEGER, INTENT(OUT) :: I_pos_x, I_pos_y, I_pos_m  
+        REAL(DP) :: d_min, lx, ly, d
+        INTEGER :: Ix, Im, Iy
+        d_min=HUGE(d_min)
+        DO Im=1, SIZE(xshifts)
+            DO Ix=1, Nx
+                lx=ABS(dx*Ix-dx/R_TWO+xshifts(Im)-x)
+                DO Iy=1, Ny
+                    ly=ABS(dy*Iy-dy/R_TWO+yshifts(Im)-y)
+                    d=lx**2+ly**2
+                    IF (d<d_min) THEN
+                        d_min=d
+                        I_pos_x=Ix
+                        I_pos_y=Iy
+                        I_pos_m=Im
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO 
     ENDSUBROUTINE
 
     FUNCTION GET_INTERVALS_CENTRES(A) RESULT(RES)

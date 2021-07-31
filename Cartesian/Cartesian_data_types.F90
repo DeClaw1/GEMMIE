@@ -16,6 +16,7 @@ MODULE  CARTESIAN_DATA_TYPES
         INTEGER :: Px, Py, Pz
         REAL(DP) :: dx,dy
         REAL(DP), ALLOCATABLE :: z(:)
+        REAL(DP), ALLOCATABLE :: dz(:)
         REAL(DP) :: X_origin=R_ZERO
         REAL(DP) :: Y_origin=R_ZERO
     ENDTYPE

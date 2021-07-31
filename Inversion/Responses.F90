@@ -74,6 +74,9 @@ MODULE RESPONSES_MODULE
         MODULE PROCEDURE CALCULATE_RESPONSE_AND_DERIVATIVES_N
         MODULE PROCEDURE  CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE
         MODULE PROCEDURE  CALCULATE_RESP_AND_DER_BY_FIELDS_INTERSITE
+
+        MODULE PROCEDURE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE_OBS
+        MODULE PROCEDURE  CALCULATE_RESP_AND_DER_BY_FIELDS_INTERSITE_OBS
     ENDINTERFACE
 
     PUBLIC :: OBSERVED_RESPONSES, STATION_TYPE
@@ -103,6 +106,38 @@ CONTAINS
             CASE (Generalized_Impedance)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H, &
                      RESP%val, RESP%dval_u, RESP%dval_v)
+           CASE (C_response)
+                !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, RESP%dval_u, RESP%dval_v)
+                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+
+            CASE DEFAULT
+                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                STOP 25
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE_OBS(E, H, RESP, add_prm) 
+        COMPLEX(DP), INTENT(IN) :: E(:,:)
+        COMPLEX(DP), INTENT(IN) :: H(:,:)
+        TYPE (OBSERVED_RESPONSES), INTENT(INOUT) :: RESP
+        REAL(DP), OPTIONAL, INTENT(IN) :: add_prm
+        
+        SELECTCASE (RESP%resp_kind)
+            CASE (Tipper)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(3:3, 1:2), &
+                    H(1:2,1:2), RESP%val)
+
+            CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
+                    H(1:2,1:2), RESP%val)
+                IF(RESP%resp_kind==Apparent_Resistivity) THEN
+                    RESP%val=CMPLX(ABS(RESP%val)**2/add_prm/MU0, KIND=DP)
+                ELSEIF (RESP%resp_kind==Impedance_Phase) THEN
+                    RESP%val=CMPLX(ATAN2(AIMAG(RESP%val), REAL(RESP%val,DP)), KIND=DP)
+                ENDIF
+            CASE (Generalized_Impedance)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H, &
+                     RESP%val)
            CASE (C_response)
                 !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, RESP%dval_u, RESP%dval_v)
                 CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
@@ -180,6 +215,34 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INTERSITE_OBS(E, H, E_b, H_b, RESP) 
+        COMPLEX(DP), INTENT(IN) :: E(:,:)
+        COMPLEX(DP), INTENT(IN) :: H(:,:)
+        COMPLEX(DP), INTENT(IN) :: E_b(:,:)
+        COMPLEX(DP), INTENT(IN) :: H_b(:,:)
+        TYPE (OBSERVED_RESPONSES), INTENT(INOUT) :: RESP
+        
+        SELECTCASE (RESP%resp_kind)
+
+            CASE (Impedance_Tensor) !Magnetic fields from base site
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
+                    H_b(1:2,1:2), RESP%val)
+
+            CASE (Horizontal_Electric_Tensor)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
+                    E_b(1:2,1:2), RESP%val)
+            CASE (Horizontal_Magnetic_Tensor)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(1:2, 1:2), &
+                    H_b(1:2, 1:2), RESP%val)
+
+            CASE (Generalized_Impedance)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H_b(1:3,1:3), &
+                     RESP%val)
+            CASE DEFAULT
+                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                STOP 25
+        ENDSELECT
+    ENDSUBROUTINE
 
 
     SUBROUTINE CALCULATE_RESPONSE_AND_DERIVATIVES_N(U, V, RESP, DResp_U, DResp_V)

@@ -138,6 +138,12 @@ ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
 	tester_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(TESTER_PROG) -o $(TESTER_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
+ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
+	CNV_MODEL_PROG=./Utilities/prepare_initial_model.F90
+	CNV_MODEL_DEPS=convert_model.deps
+	cnv_model_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CNV_MODEL_PROG) -o $(CNV_MODEL_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
 ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
 	PG_PROG=./GAMERA_UTILITIES/prepare_grid.F90
 	PG_DEPS=pg.deps
@@ -168,6 +174,9 @@ gemmie: $(fobjs)
 validator: $(validate_objs)
 	$(FC) $(OPTS)   $(validate_objs)  -o validate_gemmie_input  $(LIBS)
 	echo "DONE!!"
+
+convert_model: $(cnv_model_objs)
+	$(FC) $(OPTS)   $(cnv_model_objs)  -o convert_model  $(LIBS)
 
 tester: $(tester_objs)
 	$(FC) $(OPTS)   $(tester_objs)  -o tester  $(LIBS)

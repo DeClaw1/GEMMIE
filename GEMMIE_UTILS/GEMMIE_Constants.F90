@@ -393,6 +393,14 @@ MODULE GEMMIE_CONSTANTS
     LOGICAL, PARAMETER, PUBLIC :: SOURCE_IS_ANOMALY=.TRUE.
     LOGICAL, PARAMETER, PUBLIC :: SOURCE_IS_NOT_ANOMALY=.NOT. SOURCE_IS_ANOMALY
 !---------------------------------------------------------------------!
+
+!---------------------- INVERSION ---------------------------------------!
+
+
+    INTEGER,  PARAMETER :: STAB_M_DIFF_NORM=1
+    INTEGER,  PARAMETER :: STAB_GRAD_NORM=2
+
+
 !---------------------------------------------------------------------!
     INTERFACE
         !OPENBLAS THREAD CTL

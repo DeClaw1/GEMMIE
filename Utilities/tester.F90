@@ -8,25 +8,31 @@ PROGRAM TEST_SMTH
     USE Distributed_IO_Module
     USE IO_UTILITIES
     USE MODEL_DATA_MODULE
-
+    USE RESPONSES_MODULE
+    USE RESPONSES_IO
+    USE CTL_TYPES_MODULE
     IMPLICIT NONE
 
 
 
-    CHARACTER(len = 4096):: siga_nm, mask_nm
+    CHARACTER(len = 4096):: fields_nm(2)
     CHARACTER(len=1024) ::fout_name
+    CHARACTER(len=256) ::resp_name
     LOGICAL :: use_log, success
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER(HID_T) :: file_id
-    REAL(DP), ALLOCATABLE :: siga(:,:,:)
-    REAL(DP), ALLOCATABLE :: m_val(:)
-    INTEGER, ALLOCATABLE :: mask(:,:,:)
-    REAL(DP) :: sig0
-    INTEGER::N , Nx, Ny, Nz, I, L
-    INTEGER :: Lsig, Lmask
+    REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
+    COMPLEX(DP), ALLOCATABLE :: Et_1(:,:), Ht_1(:,:)
+    COMPLEX(DP), ALLOCATABLE :: Et_2(:,:), Ht_2(:,:)
+    COMPLEX(DP) :: EE(3,2), HH(3,2), Q(2,2)
+    REAL(DP) :: freq(2), w, noise_level, mf2
+    TYPE (STATION_TYPE), ALLOCATABLE :: Stations(:)
+    TYPE (STATION_TYPE), ALLOCATABLE :: Stations2(:)
+    INTEGER::N ,  L, K_resp, LR
+    INTEGER, ALLOCATABLE :: L_dims(:)
     CHARACTER(len=128) ::arg
-    TYPE (MODEL_DOMAIN_TYPE) :: m_data
-
+    INTEGER :: I
+    REAL(DP), PARAMETER :: default_noise=0.05_DP
     use_log=.FALSE.
     mpi%me=0
     mpi%comm_size=1
@@ -34,7 +40,7 @@ PROGRAM TEST_SMTH
     CALL INITIALIZE_MPI(mpi%me)
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
-
+    IF (.NOT. mpi%master) CALL FINALIZE_GEMMIE()
 #ifdef USE_MPI 
     CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, mpi%me, fname="TESTER_for_"//PROG_NAME)
 #else 
@@ -44,62 +50,94 @@ PROGRAM TEST_SMTH
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
     N=COMMAND_ARGUMENT_COUNT()
-    IF (N<6) THEN
+    IF (N<4) THEN
         CALL LOGGER("Some arguments are missing")
-        CALL LOGGER("You should at least input: Nx, Ny, Nz, sigma0, conductivty file name, and output file name")
+        CALL LOGGER("You should at least input: files with fields, responses' type and output file")
         CALL FINALIZE_GEMMIE()
         STOP
     ENDIF
 
-    CALL GET_COMMAND_ARGUMENT(1, arg)
-    READ(arg, *) Nx
+    CALL GET_COMMAND_ARGUMENT(1, fields_nm(1))
+    CALL GET_COMMAND_ARGUMENT(2, fields_nm(2))
         
-    CALL GET_COMMAND_ARGUMENT(2, arg)
-    READ(arg, *) Ny
-
     CALL GET_COMMAND_ARGUMENT(3, arg)
-    READ(arg, *) Nz
+    READ(arg, *) K_resp
+    CALL GET_RESPONSE_NAME(K_resp, resp_name)
 
-    ALLOCATE(siga(Nz, Nx, Ny))
-    ALLOCATE(mask(Nz, Nx, Ny))
+    CALL GET_COMMAND_ARGUMENT(4, fout_name)
 
-    CALL GET_COMMAND_ARGUMENT(4, arg)
-    READ(arg, *) sig0
-
-    CALL GET_COMMAND_ARGUMENT(5, siga_nm)
-    Lsig=LEN_TRIM(siga_nm)
-
-    CALL GET_COMMAND_ARGUMENT(6, fout_name)
-
-    IF (N>=7) THEN
-        CALL GET_COMMAND_ARGUMENT(7, mask_nm)
-        Lmask=LEN_TRIM(mask_nm)
+    IF (N>4) THEN
+        CALL GET_COMMAND_ARGUMENT(5, arg)
+        READ(arg, *) noise_level
+    ELSE 
+        noise_level=-R_ONE
     ENDIF
 
+    CALL LOGGER(TRIM(resp_name)//" will be added to "//TRIM(fout_name))
     CALL INIT_WORK_WITH_HDF5()
-    IF (mpi%master) THEN
-            CALL LOAD_SIGA(TRIM(siga_nm), siga)
-            PRINT*, MAXVAL(siga), MINVAL(siga)
-        IF (N>=7) THEN
-            CALL LOAD_MASK(TRIM(mask_nm), mask)
+    CALL OPEN_FILE_RD(TRIM(fields_nm(1)), file_id)
+    CALL GET_DIMENSIONS(file_id, 'X', L_dims)
+    CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freq(1))
+    L=L_dims(1)
+    ALLOCATE(X(L), Y(L), Z(L))
+
+    CALL READ_ARRAY(file_id, 'X', X)
+    CALL READ_ARRAY(file_id, 'Y', Y)
+    CALL READ_ARRAY(file_id, 'Z', Z)
+
+    ALLOCATE(Et_1(3, L), Ht_1(3,L))
+    CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_1)
+    CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_1)
+    CALL FINALIZE_WORK_WITH_FILE(file_id)
+
+
+    CALL OPEN_FILE_RD(TRIM(fields_nm(2)), file_id)
+    CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freq(2))
+    ALLOCATE(Et_2(3, L), Ht_2(3,L))
+    CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_2)
+    CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_2)
+    CALL FINALIZE_WORK_WITH_FILE(file_id)
+    IF (.NOT. EQ_FREQS(freq(1), freq(2))) THEN
+        CALL PRINTF_ERR("Different frequencies in in the data files: ", freq)
+        CALL FINALIZE_WORK_WITH_HDF5()
+        CALL LOGGER("MAALI")
+        CALL FINALIZE_GEMMIE()
+        STOP
+    ELSE
+        CALL PRINTF_LOG("Frequency: ", freq(1))
+    ENDIF
+    w=R_TWO*PI*freq(1)
+
+    ALLOCATE(Stations(L))
+    CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+    mf2=R_ZERO
+    DO I=1, L
+        Stations(I)%N=I
+        Stations(I)%coords=[X(I), Y(I), Z(I)]
+        ALLOCATE(Stations(I)%obs_data(1))
+        Stations(I)%obs_data(1)%freq=freq(1) 
+        Stations(I)%obs_data(1)%resp_kind=K_resp
+        Stations(I)%obs_data(1)%I_base=INSITE_RESP
+        CALL ALLOCATE_OBSERVED_RESPONSE(Stations(I)%obs_data(1))
+        
+        EE(:,1)=Et_1(:,I)
+        EE(:,2)=Et_2(:,I)
+        HH(:,1)=Ht_1(:,I)
+        HH(:,2)=Ht_2(:,I)
+        CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Stations(I)%obs_data(1), w)
+        IF (noise_level>R_ZERO) THEN
+            Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*noise_level
+            CALL ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY(Stations(I)%obs_data(1)%val, noise_level)
         ELSE
-            mask=RESHAPE([(I, I=1,SIZE(siga))],[Nz, Nx, Ny])
+            Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*default_noise
         ENDIF
 
-        CALL CALCULATE_M_VALS(siga, mask, sig0, m_val)
+        CALL ADD_STATION_DATA(Stations(I), file_id, .TRUE.)
+    ENDDO
+    
+    CALL FINALIZE_WORK_WITH_FILE(file_id)
 
-        PRINT*, MAXVAL(m_val), MINVAL(m_val)
-        CALL CREATE_EMPTY_FILE(TRIM(fout_name))
-        CALL OPEN_FILE_RW(TRIM(fout_name), file_id)
-        CALL ADD_ATTRIBUTE(file_id, "Sigma 0", sig0)
-        CALL WRITE_ARRAY(mask, "Mask", file_id) 
-        CALL WRITE_ARRAY(m_val, "M values", file_id) 
-        CALL FINALIZE_WORK_WITH_FILE(file_id)
-    ENDIF
 
-    ALLOCATE(m_data%mask(Nz, Nx, Ny))
-    CALL LOAD_MODEL_DATA(TRIM(fout_name), mpi, m_data)
-    PRINT*, MAXVAL(m_data%m), MINVAL(m_data%m), m_data%L
     CALL FINALIZE_WORK_WITH_HDF5()
 
     CALL LOGGER("MAALI")
@@ -107,82 +145,25 @@ PROGRAM TEST_SMTH
 
     CONTAINS 
 
-        SUBROUTINE LOAD_SIGA(siga_nm, siga)
-            CHARACTER(len=*), INTENT(IN) :: siga_nm
-            REAL(DP), INTENT(INOUT) :: siga(:,:,:)
-            INTEGER (HID_T) :: file_id
-            INTEGER :: FT
-            INTEGER :: U
-            INTEGER :: IERROR
-            CHARACTER(len=1024)::ERR_MSG
-
-            FT=GET_FILE_TYPE(TRIM(siga_nm))
-            SELECTCASE( FT)
-                CASE(1)
-                    CALL LOGGER("According to the suffix conductivity is in the HDF5 format")
-                    CALL OPEN_FILE_RD(TRIM(siga_nm), file_id)
-                    CALL READ_ARRAY(file_id, "Conductivity", siga)
-                    CALL FINALIZE_WORK_WITH_FILE(file_id)
-                CASE(2)
-                    CALL LOGGER("According to the suffix conductivity is in the GEMMIE binary format")
-                    CALL LOAD_ARRAY(TRIM(siga_nm), siga, IERROR, ERR_MSG)
-                CASE(3)
-                    CALL LOGGER("According to the suffix conductivity is in the plain text format")
-                    U=OPEN_FOR_READ(TRIM(siga_nm))
-                    READ(U, *) siga
-                    CLOSE(U)
-                CASE DEFAULT
-                    CALL LOGGER_ERROR("Unknown type for the file with conductivity")
-                    CALL LOGGER_ERROR("Have to stop")
-                    CALL FINALIZE_WORK_WITH_HDF5()
-                    CALL FINALIZE_GEMMIE()
-                    STOP 2
-            ENDSELECT
-        ENDSUBROUTINE
-
-        SUBROUTINE LOAD_MASK(mask_nm, mask)
-            CHARACTER(len=*), INTENT(IN) :: mask_nm
-            INTEGER, INTENT(INOUT) :: mask(:,:,:)
-            INTEGER (HID_T) :: file_id
-            INTEGER :: FT
-            INTEGER :: U
-            INTEGER :: IERROR
-            CHARACTER(len=1024)::ERR_MSG
-
-            FT=GET_FILE_TYPE(TRIM(mask_nm))
-            SELECTCASE( FT)
-                CASE(1)
-                    CALL LOGGER("According to the suffix mask is in the HDF5 format")
-                    CALL OPEN_FILE_RD(TRIM(mask_nm), file_id, mpi)
-                    CALL READ_ARRAY(file_id, "Mask", mask)
-                    CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
-                CASE(2)
-                    CALL LOGGER("According to the suffix mask is in the GEMMIE binary format")
-                    CALL LOAD_ARRAY(TRIM(mask_nm), mask, IERROR, ERR_MSG)
-                CASE(3)
-                    CALL LOGGER("According to suffix mask is in the plain text format")
-                    U=OPEN_FOR_READ(TRIM(mask_nm))
-                    READ(U, *) mask
-                    CLOSE(U)
-                CASE DEFAULT
-                    CALL LOGGER_ERROR("Unknown type for the file with mask")
-                    CALL LOGGER_ERROR("Have to stop")
-                    CALL FINALIZE_WORK_WITH_HDF5()
-                    CALL FINALIZE_GEMMIE()
-                    STOP 2
-            ENDSELECT
-        ENDSUBROUTINE
-
-        SUBROUTINE CALCULATE_M_VALS(siga, mask, sig0, m_val)
-            REAL(DP), INTENT(IN) :: siga(:,:,:)
-            INTEGER, INTENT(IN) :: mask(:,:,:)
-            REAL(DP), INTENT(IN) :: sig0
-            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_val(:)
-            IF (ALLOCATED(m_val)) DEALLOCATE(m_val) 
-            L=MAXVAL(mask)
-            ALLOCATE(m_val(1:L))
-            CALL Init_M_by_Sigma(siga, mask, sig0, m_val)
-        ENDSUBROUTINE
+        SUBROUTINE LOAD_TOTAL_FIELD(file_id, cmp, F)
+            INTEGER(HID_T), INTENT(IN) :: file_id
+            CHARACTER(len=*), INTENT(IN) :: cmp
+            COMPLEX(DP), INTENT(INOUT) :: F(:,:)
+            COMPLEX(DP)  :: Fa(SIZE(F,2)), Fn(SIZE(F,2))
+            CHARACTER(len=4) :: cmp_a(3), cmp_n(3)
+            INTEGER :: I
+            cmp_a(1)=cmp(1:1)//'a_x'
+            cmp_a(2)=cmp(1:1)//'a_y'
+            cmp_a(3)=cmp(1:1)//'a_z'
+            cmp_n(1)=cmp(1:1)//'n_x'
+            cmp_n(2)=cmp(1:1)//'n_y'
+            cmp_n(3)=cmp(1:1)//'n_z'
+            DO I=1, 3
+                CALL READ_ARRAY(file_id, cmp_a(I), Fa)
+                CALL READ_ARRAY(file_id, cmp_n(I), Fn)
+                F(I,:)=Fa+Fn
+            ENDDO
+        ENDSUBROUTINE 
 
         FUNCTION GET_FILE_TYPE (fname) RESULT(RES)
             CHARACTER(len=*), INTENT(IN) :: fname
@@ -203,4 +184,65 @@ PROGRAM TEST_SMTH
             ENDIF
         ENDFUNCTION
 
+        SUBROUTINE ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY(Z, level)
+            COMPLEX(DP), INTENT(INOUT) :: Z(:,:)
+            REAL(DP), INTENT(IN) :: level
+            COMPLEX(DP) :: Q
+            INTEGER :: I, J
+            DO I=1, SIZE(Z,2)
+                DO J=1, SIZE(Z,1)
+                    CALL GET_GAUSSIAN_NOISE_COMPLEX(Z(J,I), &
+                        level, Q)
+                    Z(J,I)=Z(J,I)+Q
+                ENDDO
+            ENDDO
+        ENDSUBROUTINE
+
+
+        SUBROUTINE GET_GAUSSIAN_NOISE_COMPLEX(Z, level, Q)
+            COMPLEX(DP), INTENT(IN) :: Z
+            REAL(DP), INTENT(IN) :: level
+            COMPLEX(DP), INTENT(OUT) :: Q
+            REAL(DP) :: sigma, U1, U2, ZL
+            Q=SQRT(HUGE(U1))
+            ZL=ABS(Z)*level
+            sigma=ZL/SQRT(R_TWO)!/R_THREE
+            U1=sigma*R_THREE
+            U2=sigma*R_THREE
+            DO WHILE( ABS(Q)> ZL ) 
+                CALL GET_BOX_MULLER_GAUSSIAN_NOISE(R_ZERO, sigma, U1, U2)
+                Q=CMPLX(U1, U2, DP)
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_GAUSSIAN_NOISE_REAL(X, level, Q)
+            REAL(DP), INTENT(IN) :: X
+            REAL(DP), INTENT(IN) :: level
+            REAL(DP), INTENT(OUT) :: Q
+            REAL(DP) :: sigma, U1, U2, ZL
+            Q=SQRT(HUGE(U1))
+            ZL=ABS(X)*level
+            sigma=ZL/R_THREE
+            DO WHILE( ABS(Q)> ZL ) 
+                CALL GET_BOX_MULLER_GAUSSIAN_NOISE(R_ZERO, sigma, U1, U2)
+                Q=U1
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_BOX_MULLER_GAUSSIAN_NOISE(mu, sigma, V1, V2)
+            REAL(DP), INTENT(IN) :: mu, sigma
+            REAL(DP), INTENT(OUT) :: V1, V2
+            REAL(DP) :: U1, U2, mag
+            REAL(DP), PARAMETER :: PI2=R_TWO*PI
+            CALL RANDOM_NUMBER(U1)
+            CALL RANDOM_NUMBER(U2)
+            DO WHILE (U1< TINY(U1))
+                CALL RANDOM_NUMBER(U1)
+                CALL RANDOM_NUMBER(U2)
+            ENDDO
+
+            mag=sigma*SQRT(-2.0_DP*LOG(U1))
+            V1=mag*COS(PI2*U2)+mu
+            V2=mag*SIN(PI2*U2)+mu
+        ENDSUBROUTINE
 ENDPROGRAM
