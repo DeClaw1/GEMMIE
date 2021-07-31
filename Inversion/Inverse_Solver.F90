@@ -211,7 +211,6 @@ CONTAINS
                             IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
                             
                             CALL CALCULATE_GRADIENT(inv_problem)
-                            RETURN
                     ENDDO LBFGS_LOOP
                 ENDIF
             ENDASSOCIATE
