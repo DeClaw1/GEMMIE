@@ -1,0 +1,22 @@
+
+OPTS=-g  -traceback  -O3 -ipo     -D native_mpi_types 
+
+
+ifndef USE_MPI
+	FC=ifort
+else
+	FC=mpiifort
+	OPTS+=-D USE_MPI
+endif
+
+ifdef USE_OPENMP
+	OPTS+=-qopenmp -D USE_OPENMP
+endif
+
+FFTW_INC=$(FFTW3_ROOT_DIR)/include/
+LIB_FFTW=$(FFTW3_ROOT_DIR)/lib64    -lfftw3 
+LIB_BLAS= $(MKLROOT)/lib/intel64 -lmkl_sequential  -lmkl_intel_lp64 -lmkl_core
+
+LIBS+= -L$(LIB_BLAS)
+LIBS+=  -L$(LIB_FFTW)
+INCLUDE= -I.  -I$(FFTW_INC)

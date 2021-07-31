@@ -40,7 +40,8 @@ MODULE LOGGER_MODULE
     CHARACTER(LEN=*),PARAMETER  :: CALC_COMPLEX_FMT=CALC_TIME_RNG_FMT
     CHARACTER(LEN=*),PARAMETER  :: FFT_INFO_FMT = '(A36, ES10.2E3, A3, F10.3, A3)'
     
-    CHARACTER(LEN=*),PARAMETER  :: LOG_PREFIX=''
+    CHARACTER(LEN=*),PARAMETER  :: LOG_PREFIX='>>'
+    CHARACTER(LEN=*),PARAMETER  :: LOG_FMT='(A, F12.3, A, A)'
     CHARACTER(LEN=*),PARAMETER  :: LOG_ERR_PREFIX='ERR: '
     CHARACTER(LEN=*),PARAMETER  :: ERROR_HEADER="=========     ERROR    ==========="
     CHARACTER(LEN=*),PARAMETER  :: ERROR_TAIL=  "=================================="
@@ -223,7 +224,7 @@ CONTAINS
             REAL(TIME_P)::t1
             t1=GetTime()
             IF (LOGGER_ME==LOGGER_MASTER)THEN
-                WRITE (LOGGER_UNIT, '(A, F12.5, A, A)') &
+                WRITE (LOGGER_UNIT, LOG_FMT) &
                         &LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
                 FLUSH(LOGGER_UNIT)
             ENDIF
@@ -236,13 +237,13 @@ CONTAINS
             IF (LOGGER_ME==LOGGER_MASTER)THEN
 !                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
                         
-                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A, F12.5, A, A)') &
+                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT=LOG_FMT) &
                         &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
 !                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_TAIL
 
                 FLUSH(LOGGER_ERROR_UNIT)
                 IF (ALLOCATED(LOG_FILE)) THEN
-                    WRITE (UNIT=LOGGER_FILE_UNIT, FMT='(A, F12.5, A, A)') &
+                    WRITE (UNIT=LOGGER_FILE_UNIT, FMT=LOG_FMT) &
                         &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
                     FLUSH(LOGGER_FILE_UNIT)
                 ENDIF
@@ -254,7 +255,7 @@ CONTAINS
             REAL(TIME_P)::t1
             t1=GetTime()
                 IF (LOGGER_ME==LOGGER_MASTER)THEN
-                    WRITE(UNIT=LOGGER_FILE_UNIT, FMT='(A, F12.5, A, A)') &
+                    WRITE(UNIT=LOGGER_FILE_UNIT, FMT=LOG_FMT) &
                         LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
                     FLUSH(LOGGER_FILE_UNIT)
                 ENDIF

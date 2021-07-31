@@ -4,43 +4,12 @@ ifndef PLATFORM
 endif
 
 
-ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g  -O3 -fstack-arrays -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
-	OPTS+= -D trap_errorneous
-else
-	OPTS=-g   -Ofast -ffast-math  -march=native -mtune=native  -flto
- #	-flto  -fstack-arrays
-	OPTS+= -D full_performance
-	
- NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
+ifndef LOCAL_OPTIONS
+	LOCAL_OPTIONS = make.inc.develop
 endif
 
-ifdef USE_PGIEM2G
-	USE_MPI=1
-	USE_OPENMP=1
-	USE_FFTW_OPENMP=1
+include $(LOCAL_OPTIONS)
 
-	PGIEM2G_DIR=/home/kruglyakovms/Job/src/PGIEM2G
-	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g -L$(HOME)/lib/FFTW2/lib64 -lfftw3_mpi -lfftw3_omp -lfftw3
-	PGIEM2G_INC= -I$(PGIEM2G_DIR) -I$(PGIEM2G_DIR)/generated/Vertical
-	PGIEM2G_INC+= 	-I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
-  	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Templates
-
-	OPTS+=-D MERGE_PGIEM2G
-endif
-
-
-ifndef USE_MPI
-	FC=gfortran-10
-else
-	FC=mpifort
-	OPTS+=-D USE_MPI
-endif
-
-ifdef USE_OPENMP
-	OPTS+= -D USE_OPENMP 
-	OPTS+= -fopenmp
-endif
 
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid -finit-real=snan -finit-derived
 
@@ -85,6 +54,7 @@ endif
 
 ifeq ($(MAKECMDGOALS),clean)
 	CLEAN_O:=$(SRC:%.F90=%.o)
+	CLEAN_O:=$(CLEAN_O:%.for=%.o)	
 endif
 ifdef USE_HDF5_IO
 	OPTS+=-D USE_HDF5_IO
@@ -102,6 +72,10 @@ ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
 endif
 
 ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
+	USE_HDF5:=1
+endif
+
+ifeq ($(filter calc_reponses, $(MAKECMDGOALS)), calc_reponses)
 	USE_HDF5:=1
 endif
 
@@ -144,6 +118,12 @@ ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
 	cnv_model_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CNV_MODEL_PROG) -o $(CNV_MODEL_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
+ifeq ($(filter calc_responses, $(MAKECMDGOALS)), calc_responses)
+	CLC_RESP_PROG= ./Utilities/calc_responses.F90
+	CLC_RESP_DEPS=calc_responses.deps
+	clc_resp_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CLC_RESP_PROG) -o $(CLC_RESP_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
 ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
 	PG_PROG=./GAMERA_UTILITIES/prepare_grid.F90
 	PG_DEPS=pg.deps
@@ -178,6 +158,9 @@ validator: $(validate_objs)
 convert_model: $(cnv_model_objs)
 	$(FC) $(OPTS)   $(cnv_model_objs)  -o convert_model  $(LIBS)
 
+calc_responses: $(clc_resp_objs)
+	$(FC) $(OPTS)   $(clc_resp_objs)  -o calc_responses  $(LIBS)
+
 tester: $(tester_objs)
 	$(FC) $(OPTS)   $(tester_objs)  -o tester  $(LIBS)
 
@@ -187,11 +170,11 @@ prepare_grid: $(pg_objs)
 convert_br: $(cbr_objs)
 	$(FC) $(OPTS)   $(cbr_objs)  -o convert_br  $(LIBS)
 
-$(fobjs):	 Makefile.develop
+$(fobjs):	 Makefile $(LOCAL_OPTIONS)
 
-pgiem2g: 
-ifdef USE_PGIEM2G
-	cd $(PGIEM2G_DIR) && $(MAKE) -j PLATFORM=GNU_MAIN libgiem2g.a
+pgiem2g: General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o
+ifdef USE_PGIEM2G 
+	cd $(PGIEM2G_DIR) && $(MAKE) -j PLATFORM=$(PGIEM2G_PLATFORM) EXTERNAL_SRC=$(PWD) libgiem2g.a
 endif
 # USE-based dependencies
 
@@ -200,6 +183,8 @@ include $(DEPS)
 include $(VAL_DEPS)
 include $(TESTER_DEPS)
 include $(PG_DEPS)
+include $(CNV_MODEL_DEPS)
+include $(CLC_RESP_DEPS)
 
 include include/Radial/templates/mk_by_templates
 
