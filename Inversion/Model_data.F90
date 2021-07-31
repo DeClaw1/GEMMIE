@@ -163,7 +163,7 @@ CONTAINS
         CHARACTER(len=5) :: num
         INTEGER :: N
         INTEGER(HID_T) :: file_id
-        WRITE(num, '(I05)') K
+        WRITE(num, '(I0.5)') K
         N=LEN_TRIM(fname)
         fname2=fname(1:N-3)//"_"//num//".h5"
         CALL CREATE_EMPTY_FILE(fname2)

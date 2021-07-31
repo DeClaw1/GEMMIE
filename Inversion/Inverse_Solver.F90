@@ -173,8 +173,6 @@ CONTAINS
                             CALL CALCULATE_TAGRET_FUNCION(inv_problem)
                             CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
                             K=K+1
-                            PRINT*, "Misfit=", inv_problem%resp_misfit
-                            PRINT*, "Stab=", inv_problem%stab_val
                             IF (inv_problem%resp_misfit<inv_params%misfit_threshold) THEN
                                 cmd=STOP_CALCULATION
                                 CALL BROADCAST(cmd, mpi)
@@ -184,6 +182,8 @@ CONTAINS
                             ENDIF
 
                             CALL CALCULATE_GRADIENT(inv_problem)
+                            CALL PRINT_STEP_INFO(K, inv_problem)
+                            K=K+1
                         ELSEIF (task =='NEW_X') THEN
                             IF (m0(1)<0) THEN
                                 m0=x
@@ -945,6 +945,13 @@ CONTAINS
         ENDSUBROUTINE
 
 
+        SUBROUTINE PRINT_STEP_INFO(K, inv_problem)
+            INTEGER, INTENT(IN) :: K
+            TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+            CHARACTER(len=128) :: msg
+            WRITE(msg, '(A, I4, G15.8, A, G15.8)') 'Step: ', K, "Responses' misfit", inv_problem%resp_misfit, 'Max grad',&
+                MAXVAL(ABS(inv_problem%grad))
+        ENDSUBROUTINE
 
 
         FUNCTION WEIGHTED_DIFFERENCE2(W, A, B) RESULT(RES)
