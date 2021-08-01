@@ -62,7 +62,7 @@ CONTAINS
             Pps=GET_PROC_PER_SRC(run_data_in%input_data)
             CALL SPLIT_PROCS(mpi, Pps, mpi_fwd)
             inv_problem%mpi=mpi
-
+            
             CALL LOAD_INVERSION_DATA(run_data_in, mpi_fwd, inv_problem)
 
             CALL SOLVE_OPTIMIZATION_PROBLEM(inv_problem)
@@ -153,8 +153,7 @@ CONTAINS
                     L=>inv_problem%m_data%L,&
                     L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                    f=>inv_problem%t_func, &
-                    out_dir=>inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR)
+                    f=>inv_problem%t_func)
 
                 IF (mpi%master) THEN    
                     ALLOCATE ( nbd(L), l_bnd(L), u_bnd(L))
@@ -176,7 +175,7 @@ CONTAINS
                     K=1
                     ALLOCATE(CHARACTER(len=LEN(LBFGS_LOG_FILE)):: fname)
                     fname=LBFGS_LOG_FILE
-                    CALL ADD_INPUT_DIR(out_dir, fname)
+                    CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR, fname)
                     U=OPEN_FOR_WRITE(fname)
                     isave(24)=U
                 LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
