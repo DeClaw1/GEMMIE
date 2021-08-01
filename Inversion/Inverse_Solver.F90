@@ -951,6 +951,9 @@ CONTAINS
             CHARACTER(len=128) :: msg
             WRITE(msg, '(A, I4, G15.8, A, G15.8)') 'Step: ', K, "Responses' misfit", inv_problem%resp_misfit, 'Max grad',&
                 MAXVAL(ABS(inv_problem%grad))
+            CALL LOGGER(msg)
+            CALL PRINTF_LOG("Min/Max sigma_a:", EXP([MINVAL(inv_problem%m_data%m), &
+                MAXVAL(inv_problem%m_data%m)])*inv_problem%m_data%sigma0 )
         ENDSUBROUTINE
 
 

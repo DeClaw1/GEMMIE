@@ -948,7 +948,6 @@ c -------------------- the end of the loop -----------------------------
      +            time,nseg,word,iback,stp,xstep,k,
      +            cachyt,sbtime,lnscht)
  1000 continue
-        close(itfile)
 c     Save local variables.
 
       lsave(1)  = prjctd
