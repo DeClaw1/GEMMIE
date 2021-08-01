@@ -136,8 +136,10 @@ CONTAINS
                 DO Iz=1, Nd
                     DO Im=1, Nm
                         depths(J)=run_data%Cart_recvs%depths(Iz)
-                        x(J)=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)
-                        y(J)=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)
+                        x(J)=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)&
+                            -run_data%CART_Anomaly%X_origin
+                        y(J)=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)&
+                            -run_data%CART_Anomaly%Y_origin
                         J=J+1
                     ENDDO
                 ENDDO
@@ -208,8 +210,10 @@ CONTAINS
         Id=(Iz-Im)/Nd+1
         z=run_data%Cart_recvs%depths(Id)
         IF (ABS(z) < GROUND_LEVEL_THRESHOLD) z=R_ZERO
-        x=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)
-        y=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)
+        x=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im) &
+            -run_data%CART_Anomaly%X_origin
+        y=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im) &
+            -run_data%CART_Anomaly%Y_origin
     ENDSUBROUTINE
 
     SUBROUTINE GET_GRID_COORDS_ARRAY(run_data, coords, grid_coords, AT_THIS_PROC, I_src)
@@ -263,6 +267,7 @@ CONTAINS
         INTEGER::  Nx, Ny, Id, Im, Ny_loc(2)
         REAL(DP) :: dx, dy
         REAL(DP) :: sz, sx, sy
+        REAL(DP) :: x1, y1
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
             Ny_loc=run_data%CART_Anomaly%Ny_loc
 
@@ -280,10 +285,13 @@ CONTAINS
         Id=POS_SEARCH(z, run_data%Cart_recvs%depths)
         sz=ABS(z-run_data%Cart_recvs%depths(Id))
 
-        CALL POS_SEARCH_LAT(x, y,  dx, dy, Nx, Ny, &
+        x1=x + run_data%CART_Anomaly%X_origin
+        y1=y + run_data%CART_Anomaly%Y_origin
+
+        CALL POS_SEARCH_LAT(x1, y1,  dx, dy, Nx, Ny, &
             run_data%Cart_recvs%xshifts, run_data%Cart_recvs%yshifts,  Ix, Iy, Im)
-        sx=ABS(dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)-x)
-        sy=ABS(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y)
+        sx=ABS(dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)-x1)
+        sy=ABS(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y1)
 
         IF (sz**2+sy**2+sx**2 >EPSILON(R_ONE)) THEN
             PRINT*, x, y, z, "||", sx, sy, sz

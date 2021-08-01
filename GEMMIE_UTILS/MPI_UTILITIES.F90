@@ -52,7 +52,10 @@ MODULE  MPI_UTILITIES_MODULE
         INTEGER(MPI_CTL_KIND)::comm=MPI_COMM_SELF
 #endif
         INTEGER(MPI_CTL_KIND)::master_proc=0
+        INTEGER :: pr_grp_index=1
+        INTEGER :: pr_grp_size=1
     ENDTYPE
+
     INTERFACE GET_SUM
         MODULE PROCEDURE GET_SUM_INT
         MODULE PROCEDURE GET_SUM_INT_1D
@@ -269,6 +272,9 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: REBALANCE_ARRAY_SUBSECTION
     PUBLIC :: MOVE_ARRAY_TO_FIRST_HALF
 
+    PUBLIC :: SPLIT_PROCS
+
+
     PUBLIC :: CHECK_AG_K
     PUBLIC :: DETACH_BUFF
 CONTAINS
@@ -325,6 +331,30 @@ CONTAINS
         mpi%master= mpi%me==mpi%master_proc
 #endif
     ENDSUBROUTINE
+
+    SUBROUTINE SPLIT_PROCS(mpi, N_size, new_mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: N_size
+        TYPE(MPI_STATE_TYPE), INTENT(INOUT):: new_mpi
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND):: IERROR, new_comm
+        INTEGER :: Icolor, Ngrp
+        IF (N_size<=1) THEN
+            new_mpi=mpi
+            RETURN
+        ENDIF
+        Ngrp=mpi%comm_size/N_size
+        Icolor=mpi%me/Ngrp
+        CALL MPI_COMM_SPLIT(mpi%comm, Icolor, mpi%me, new_comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        CALL INIT_MPI_STATE(new_mpi, new_comm)
+        new_mpi%pr_grp_index=Icolor+1
+        new_mpi%pr_grp_size=Ngrp
+#else
+        new_mpi=mpi
+#endif
+    ENDSUBROUTINE
+
 
     FUNCTION GET_SUB_ARRAY_INDEXES_MPI(Na, mpi) RESULT(RES)
         INTEGER, INTENT(IN) :: Na

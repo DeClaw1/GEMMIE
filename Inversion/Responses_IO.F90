@@ -112,10 +112,13 @@ MODULE RESPONSES_IO
             INTEGER(HID_T), INTENT(IN) :: file_id        
             INTEGER(HID_T) :: st_id
             INTEGER :: I
-            CALL CREATE_GROUP(file_id, Station_nm, Station%N, st_id)
-
-            CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
-            CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
+            LOGICAL :: exst 
+            st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Station%N, exst)
+            IF (.NOT. exst) THEN
+                CALL CREATE_GROUP(file_id, Station_nm, Station%N, st_id)
+                CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+                CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
+            ENDIF
             IF (ALLOCATED(Station%obs_data)) THEN
                 DO I=1, SIZE(Station%modelled_data)
                     CALL STORE_RESPONSES_DATA(st_id, I, &
@@ -338,8 +341,6 @@ MODULE RESPONSES_IO
             TYPE(VALS_LIST_REAL)  :: freqs_list
             TYPE(VALS_LIST_INTEGER) :: bs_list
             
-            IF (ALLOCATED(Stations)) DEALLOCATE(Stations)
-            IF (ALLOCATED(Base_stations)) DEALLOCATE(Base_stations)
             Nrf=0
 #define step_by_step
 #ifdef step_by_step
@@ -381,14 +382,17 @@ MODULE RESPONSES_IO
             CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
             CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
 
+
+
             IF (loc_stations_lst%N>0) THEN
                 CALL LIST_TO_ARRAY(loc_stations_lst, loc_stations_ind)
+                IF (ALLOCATED(Stations)) DEALLOCATE(Stations)
                 ALLOCATE(Stations(1:loc_stations_lst%N))
                 DO Ist=1, loc_stations_lst%N
                     Stations(Ist)=Stations0(loc_stations_ind(Ist))
                 ENDDO
             ENDIF
-
+            
 
             CALL DELETE_LIST(loc_stations_lst)
             CALL DELETE_LIST(freqs_list)
@@ -401,6 +405,7 @@ MODULE RESPONSES_IO
             TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
             REAL(DP), ALLOCATABLE :: freqs(:)
             INTEGER :: Ns, Isrc, Jsrc, Nf
+            INTEGER :: N_src_loc(2)
 
             IF (mpi%master) THEN
                 CALL LIST_TO_ARRAY(freqs_list, freqs)
@@ -418,12 +423,13 @@ MODULE RESPONSES_IO
                 CALL LOGGER_ERROR("Spherical inversion is not supported right now")
                 STOP 25
             ELSE
-                Ns=2*SIZE(freqs)
+                N_src_loc= GET_SUB_ARRAY_INDEXES(Nf, mpi%pr_grp_index-1, mpi%pr_grp_size) 
+                Ns=2*(N_src_loc(2)-N_src_loc(1)+1)
                 ALLOCATE(run_data%Sources(Ns))
-                DO Isrc=1, SIZE(freqs)
-                    run_data%Sources(2*Isrc-1)%freq=freqs(Isrc)
+                DO Isrc=1, Ns/2 
+                    run_data%Sources(2*Isrc-1)%freq=freqs(Isrc-1+N_src_loc(1))
                     run_data%Sources(2*Isrc-1)%src_type=MT_PX_SOURCE
-                    run_data%Sources(2*Isrc)%freq=freqs(Isrc)
+                    run_data%Sources(2*Isrc)%freq=freqs(Isrc-1+N_src_loc(1))
                     run_data%Sources(2*Isrc)%src_type=MT_PY_SOURCE
                 ENDDO
             ENDIF

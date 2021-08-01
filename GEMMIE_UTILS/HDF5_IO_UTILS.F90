@@ -356,15 +356,21 @@ CONTAINS
         INTEGER(HID_T) :: RES
         CHARACTER(len=20) :: num
         CHARACTER(len=20+LEN_TRIM(template)) :: gr_name
-        INTEGER     ::   h5_error 
+        INTEGER     ::   h5_error
+        LOGICAL :: chk 
         WRITE(num, *)  N
         gr_name=TRIM(template)//ADJUSTL(num)
+        chk=OBJECT_EXISTS(file_id, trim(gr_name))
         IF (PRESENT(check)) THEN
-            check=OBJECT_EXISTS(file_id, trim(gr_name))
+            check=chk
             IF (.NOT. check) RETURN 
         ENDIF
-        CALL h5gopen_f(file_id, trim(gr_name), RES, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        IF (chk) THEN
+            CALL h5gopen_f(file_id, trim(gr_name), RES, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ELSE
+            CALL CREATE_GROUP_BY_NAME(file_id, trim(gr_name), RES)
+        ENDIF
     ENDFUNCTION
 
     SUBROUTINE CREATE_GROUP_BY_TEMPLATE(file_id, template, N, gr_id)

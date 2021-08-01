@@ -79,6 +79,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
     PUBLIC :: CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM
     PUBLIC :: SET_OP_BY_FREQS
+    PUBLIC :: GET_PROC_PER_SRC, RESHAPE_ANOMALY_BY_MPI, ADD_INPUT_DIR
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -932,6 +933,16 @@ CONTAINS
         
     ENDSUBROUTINE
 
+    SUBROUTINE RESHAPE_ANOMALY_BY_MPI(run_data, mpi)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: IERROR
+        IF (mpi%pr_grp_size<=1) RETURN
+        CALL LOAD_ANOMALY(run_data, mpi, IERROR)
+    ENDSUBROUTINE
+
+
+
     SUBROUTINE LOAD_ANOMALY(run_data, mpi, IERROR)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -941,6 +952,7 @@ CONTAINS
         IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
 
             IF (run_data%solver%SPHERICAL) THEN
+                IF (ALLOCATED(run_data%SPH_Anomaly)) DEALLOCATE(run_data%SPH_Anomaly)
                 ALLOCATE(run_data%SPH_Anomaly)
                 run_data%SPH_Anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(run_data%input_data, "Anomaly",&
                     run_data%bkg%MainSphereRadius, mpi)
@@ -951,6 +963,7 @@ CONTAINS
                     CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
                 ENDIF
             ELSE
+                IF (ALLOCATED(run_data%CART_Anomaly)) DEALLOCATE(run_data%CART_Anomaly)
                 ALLOCATE(run_data%CART_Anomaly)
                 run_data%CART_Anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(run_data%input_data, "Anomaly", mpi)
                 CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
@@ -1759,4 +1772,10 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    FUNCTION GET_PROC_PER_SRC(input_data) RESULT(RES)
+        TYPE(FSON_VALUE), POINTER :: input_data
+        INTEGER :: RES
+        RES=-1
+        CALL SET_IF_DEFINED(input_data, "Processes per source", RES)
+    ENDFUNCTION 
 END MODULE

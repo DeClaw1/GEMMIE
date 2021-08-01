@@ -33,6 +33,7 @@ MODULE INVERSE_SOLVER_MODULE
         TYPE (MODEL_DOMAIN_TYPE) :: m_data
         TYPE (FORWARD_PROBLEM) :: fwd_problem
         TYPE (FIELDS_TREE)  :: adjoint_fields
+        TYPE(MPI_STATE_TYPE) :: mpi
         REAL(DP) :: lambda=R_ZERO
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP), ALLOCATABLE :: stab_grad(:)
@@ -42,7 +43,7 @@ MODULE INVERSE_SOLVER_MODULE
         REAL(DP), ALLOCATABLE :: m0(:)
     ENDTYPE
 
-
+    CHARACTER(len=*), PARAMETER :: LBFGS_LOG_FILE="LBFGS.log"
 
     PUBLIC :: INVERSE_PROBLEM 
 
@@ -55,17 +56,27 @@ CONTAINS
             TYPE(RUN_INPUT) , INTENT(IN) :: run_data_in
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
             TYPE(INVERSE_PROBLEM) :: inv_problem
-            CALL LOAD_INVERSION_DATA(run_data_in, mpi, inv_problem)
-            CALL    CALCULATE_STABILIZER(inv_problem)
+            TYPE(MPI_STATE_TYPE) :: mpi_fwd
+            INTEGER :: Pps
+
+            Pps=GET_PROC_PER_SRC(run_data_in%input_data)
+            CALL SPLIT_PROCS(mpi, Pps, mpi_fwd)
+            inv_problem%mpi=mpi
+
+            CALL LOAD_INVERSION_DATA(run_data_in, mpi_fwd, inv_problem)
+
             CALL SOLVE_OPTIMIZATION_PROBLEM(inv_problem)
           
             
             CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
                 inv_problem%fwd_problem%run_data%inv_input%final_responses)
 
-            CALL SAVE_CONDUCTIVITY_DATA(&
-                inv_problem%fwd_problem%run_data%inv_input%final_model_file,&
-                inv_problem%fwd_problem%run_data%siga, mpi)
+            IF ( mpi_fwd%pr_grp_index==1) THEN
+                CALL SAVE_CONDUCTIVITY_DATA(&
+                    inv_problem%fwd_problem%run_data%inv_input%final_model_file,&
+                    inv_problem%fwd_problem%run_data%siga,&
+                    mpi_fwd)
+            ENDIF
 
         ENDSUBROUTINE
 
@@ -78,6 +89,10 @@ CONTAINS
             inv_problem%fwd_problem%run_data=run_data_in
             inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
             inv_problem%fwd_problem%mpi=mpi
+            
+            CALL RESHAPE_ANOMALY_BY_MPI(inv_problem%fwd_problem%run_data, mpi)
+                
+
 
             CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, mpi, inv_problem%Stations,&
                 inv_problem%Base_stations, Nrf)
@@ -130,13 +145,17 @@ CONTAINS
             INTEGER, PARAMETER :: STOP_CALCULATION=COMPUTE_FG+1
             INTEGER :: cmd
             INTEGER :: K
-            ASSOCIATE(mpi=>inv_problem%fwd_problem%mpi, &
+            INTEGER :: U
+            CHARACTER(len=:), ALLOCATABLE :: fname
+            ASSOCIATE(mpi=>inv_problem%mpi, &
                     x=>inv_problem%m_data%m, g=>inv_problem%grad, &
                     m_data=>inv_problem%m_data, &
                     L=>inv_problem%m_data%L,&
                     L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                    f=>inv_problem%t_func)
+                    f=>inv_problem%t_func, &
+                    out_dir=>inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR)
+
                 IF (mpi%master) THEN    
                     ALLOCATE ( nbd(L), l_bnd(L), u_bnd(L))
                     ALLOCATE ( iwa(3*L) )
@@ -155,6 +174,11 @@ CONTAINS
                     pgtol  =inv_params%grad_threshold
                     m0=-1
                     K=1
+                    ALLOCATE(CHARACTER(len=LEN(LBFGS_LOG_FILE)):: fname)
+                    fname=LBFGS_LOG_FILE
+                    CALL ADD_INPUT_DIR(out_dir, fname)
+                    U=OPEN_FOR_WRITE(fname)
+                    isave(24)=U
                 LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
                             task.eq.'START') 
 
@@ -165,14 +189,12 @@ CONTAINS
 
 
                         IF (task(1:2) == 'FG') THEN
-                            IF (task(3:5)=='_LN') THEN
-                                CALL LOGGER("IN LINESEARCH")
-                            ENDIF
+                            
                             CALL BROADCAST(cmd, mpi)
                             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
                             CALL CALCULATE_TAGRET_FUNCION(inv_problem)
                             CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
-                            K=K+1
+                            
                             IF (inv_problem%resp_misfit<inv_params%misfit_threshold) THEN
                                 cmd=STOP_CALCULATION
                                 CALL BROADCAST(cmd, mpi)
@@ -213,6 +235,9 @@ CONTAINS
                             CALL CALCULATE_GRADIENT(inv_problem)
                     ENDDO LBFGS_LOOP
                 ENDIF
+                IF (mpi%master) THEN   
+                    CLOSE (U)
+                ENDIF 
             ENDASSOCIATE
 
         ENDSUBROUTINE
@@ -229,6 +254,7 @@ CONTAINS
 
             CALL CALCULATE_MISFIT(inv_problem)
             CALL CALCULATE_STABILIZER(inv_problem)
+
             inv_problem%t_func=inv_problem%resp_misfit&
                 +inv_problem%lambda*inv_problem%stab_val
         ENDSUBROUTINE
@@ -238,26 +264,28 @@ CONTAINS
             ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
                     mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
                     stab=>inv_problem%stab_val, stab_grad=>inv_problem%stab_grad)
-                SELECTCASE (SK)
-                    CASE(STAB_M_DIFF_NORM)
-                        CALL CALCULATE_STAB_M_NORM2(m_data, mpi,inv_problem%m0,&
-                           stab , stab_grad )
+                IF (mpi%pr_grp_index==1) THEN
+                    SELECTCASE (SK)
+                        CASE(STAB_M_DIFF_NORM)
+                            CALL CALCULATE_STAB_M_NORM2(m_data, mpi,inv_problem%m0,&
+                                stab , stab_grad )
 
-                    CASE(STAB_GRAD_NORM)
-                        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
-                            CALL CALCULATE_STAB_GRAD_NORM2(m_data,mpi,&
-                                inv_problem%fwd_problem%run_data%SPH_Anomaly,&
-                                stab, stab_grad)
-                        ELSE
-                            CALL CALCULATE_STAB_GRAD_NORM2(inv_problem%m_data,inv_problem%fwd_problem%mpi,&
-                                inv_problem%fwd_problem%run_data%CART_Anomaly,&
-                                inv_problem%stab_val, inv_problem%stab_grad)
-                        ENDIF
+                        CASE(STAB_GRAD_NORM)
+                            IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                                CALL CALCULATE_STAB_GRAD_NORM2(m_data,mpi,&
+                                    inv_problem%fwd_problem%run_data%SPH_Anomaly,&
+                                    stab, stab_grad)
+                            ELSE
+                                CALL CALCULATE_STAB_GRAD_NORM2(inv_problem%m_data,mpi,&
+                                    inv_problem%fwd_problem%run_data%CART_Anomaly,&
+                                    inv_problem%stab_val, inv_problem%stab_grad)
+                            ENDIF
 
-                    CASE DEFAULT
-                        CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
-                        STOP 26 
-                ENDSELECT 
+                        CASE DEFAULT
+                            CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
+                            STOP 26 
+                    ENDSELECT 
+                ENDIF
             ENDASSOCIATE
         ENDSUBROUTINE
 
@@ -364,14 +392,20 @@ CONTAINS
 
         SUBROUTINE CALCULATE_GRADIENT(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: I
+
             CALL PREPARE_ADJOINT_SOURCES(inv_problem)
 
             CALL CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( inv_problem%fwd_problem, &
                 inv_problem%m_data, inv_problem%adjoint_fields%fields, inv_problem%grad)
 
-            IF (inv_problem%fwd_problem%mpi%master) THEN
-                inv_problem%grad=inv_problem%grad&
-                    +inv_problem%lambda*inv_problem%stab_grad
+            CALL GET_SUM_AT_MASTER(inv_problem%grad, inv_problem%mpi)
+
+            IF (inv_problem%mpi%master) THEN
+                DO I=1, SIZE(inv_problem%grad)
+                    inv_problem%grad(I)=inv_problem%grad(I)*Diff_Sigma_By_M(inv_problem%m_data, I) &
+                        +inv_problem%lambda*inv_problem%stab_grad(I)
+                ENDDO
             ENDIF
         ENDSUBROUTINE
 
@@ -382,7 +416,7 @@ CONTAINS
             CALL CALCULATE_ALL_INSITE_RESPONSES(inv_problem)
             CALL CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
 
-            ASSOCIATE(mpi=>inv_problem%fwd_problem%mpi, &
+            ASSOCIATE(mpi=>inv_problem%mpi, &
                     Stations=>inv_problem%stations, &
                     mfit=>inv_problem%resp_misfit)
                 mfit=R_ZERO
@@ -783,13 +817,6 @@ CONTAINS
                 CALL CP_SOLUTION_TO_GUESS(adjoint_fields)
                 fwd_problem%run_data%Adjoint_problem=.FALSE.
 
-                CALL GET_SUM_AT_MASTER(gradient, mpi)
-
-                IF (mpi%master) THEN
-                    DO I=1, SIZE(gradient)
-                        gradient(I)=gradient(I)*Diff_Sigma_By_M(m_data, I)
-                    ENDDO
-                ENDIF
 
             ENDASSOCIATE
 
@@ -907,7 +934,7 @@ CONTAINS
          
         SUBROUTINE UPDATE_SIGA_BY_NODE_0(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-            CALL BROADCAST(inv_problem%m_data%m, inv_problem%fwd_problem%mpi)
+            CALL BROADCAST(inv_problem%m_data%m, inv_problem%mpi)
             CALL Sigma_By_M(inv_problem%m_data, &
                 inv_problem%fwd_problem%run_data%siga)
         ENDSUBROUTINE
@@ -948,9 +975,10 @@ CONTAINS
         SUBROUTINE PRINT_STEP_INFO(K, inv_problem)
             INTEGER, INTENT(IN) :: K
             TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
-            CHARACTER(len=128) :: msg
-            WRITE(msg, '(A, I4, G15.8, A, G15.8)') 'Step: ', K, "Responses' misfit", inv_problem%resp_misfit, 'Max grad',&
-                MAXVAL(ABS(inv_problem%grad))
+            CHARACTER(len=128) :: msg(2)
+            WRITE(msg(1), '(A, I4, A,  G15.8)') 'Step: ', K, " Responses' misfit", inv_problem%resp_misfit
+            WRITE(msg(2), '(A, I4, A,  G15.8,  G15.8)') 'Step: ', K,  ' Max grad',&
+                MAXVAL(ABS(inv_problem%grad)), SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad))
             CALL LOGGER(msg)
             CALL PRINTF_LOG("Min/Max sigma_a:", EXP([MINVAL(inv_problem%m_data%m), &
                 MAXVAL(inv_problem%m_data%m)])*inv_problem%m_data%sigma0 )

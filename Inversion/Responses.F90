@@ -311,7 +311,7 @@ CONTAINS
             ENDIF
 
             ALLOCATE(RESP%I_src(2))
-
+            RESP%I_src=-1
             DO I_src=1, SIZE(run_data%Sources)
                 IF (EQ_FREQS(run_data%Sources(I_src)%freq, RESP%freq)) THEN
                     IF (run_data%Sources(I_src)%src_type==MT_PX_SOURCE) THEN
@@ -322,6 +322,40 @@ CONTAINS
                 ENDIF
             ENDDO
         ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE REMOVE_RESPONSES_FOR_ABSENT_SOURCES(Station)
+        TYPE (STATION_TYPE), INTENT(INOUT) :: Station
+        TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs(:)
+        TYPE (RESPONSES_TYPE), ALLOCATABLE :: resp(:)
+        INTEGER :: I, N, Nobs, J, Msrc
+        IF (.NOT. ALLOCATED(Station%obs_data)) RETURN
+        N=0
+        Nobs=SIZE(Station%obs_data)
+        DO I=1, Nobs 
+            IF (ALL(Station%modelled_data(I)%I_src>0)) N=N+1
+        ENDDO
+        IF (N==Nobs) RETURN
+        ALLOCATE(obs(N), resp(N))
+        J=1
+        Msrc=HUGE(Msrc)
+        DO I=1, Nobs 
+            IF (ALL(Station%modelled_data(I)%I_src>0)) THEN
+                obs(J)=Station%obs_data(I)
+                resp(J)=Station%modelled_data(I)
+                Msrc=MIN(Msrc, MINVAL(Station%modelled_data(I)%I_src))
+                J=J+1
+            ENDIF
+        ENDDO
+        DEALLOCATE(Station%obs_data, Station%modelled_data)
+        ALLOCATE(Station%obs_data(N), Station%modelled_data(N))
+        Msrc=Msrc-1
+        DO I=1, N
+            Station%obs_data(I)=obs(I)
+            Station%modelled_data(I)=resp(I)
+            Station%modelled_data(I)%I_src=Station%modelled_data(I)%I_src-Msrc
+        ENDDO
     ENDSUBROUTINE
 
 
@@ -376,6 +410,7 @@ CONTAINS
                         CALL SET_SOURCES_INDEXES(run_data, modelled)
                     ENDASSOCIATE
                 ENDDO
+                CALL REMOVE_RESPONSES_FOR_ABSENT_SOURCES(Stations(Ist))
             ENDIF
         ENDDO
     ENDSUBROUTINE

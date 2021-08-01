@@ -560,8 +560,9 @@ c           'info' records the termination information.
          info = 0
 
          if (iprint .ge. 1) then
+           itfile = isave(3)
 c                                open a summary file 'iterate.dat'
-            itfile=OPEN_FOR_APPEND('iterate.dat')
+            !itfile=OPEN_FOR_WRITE('iterate.dat')
          endif            
 
 c        Check the input arguments for errors.
@@ -949,7 +950,7 @@ c -------------------- the end of the loop -----------------------------
      +            cachyt,sbtime,lnscht)
  1000 continue
 c     Save local variables.
-
+      FLUSH(itfile)
       lsave(1)  = prjctd
       lsave(2)  = cnstnd
       lsave(3)  = boxed
