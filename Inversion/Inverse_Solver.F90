@@ -62,7 +62,7 @@ CONTAINS
             Pps=GET_PROC_PER_SRC(run_data_in%input_data)
             CALL SPLIT_PROCS(mpi, Pps, mpi_fwd)
             inv_problem%mpi=mpi
-
+            
             CALL LOAD_INVERSION_DATA(run_data_in, mpi_fwd, inv_problem)
 
             CALL SOLVE_OPTIMIZATION_PROBLEM(inv_problem)
@@ -89,6 +89,7 @@ CONTAINS
             inv_problem%fwd_problem%run_data=run_data_in
             inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
             inv_problem%fwd_problem%mpi=mpi
+            inv_problem%lambda=run_data_in%inv_input%lambda
             
             CALL RESHAPE_ANOMALY_BY_MPI(inv_problem%fwd_problem%run_data, mpi)
                 
@@ -153,8 +154,7 @@ CONTAINS
                     L=>inv_problem%m_data%L,&
                     L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                    f=>inv_problem%t_func, &
-                    out_dir=>inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR)
+                    f=>inv_problem%t_func)
 
                 IF (mpi%master) THEN    
                     ALLOCATE ( nbd(L), l_bnd(L), u_bnd(L))
@@ -176,7 +176,7 @@ CONTAINS
                     K=1
                     ALLOCATE(CHARACTER(len=LEN(LBFGS_LOG_FILE)):: fname)
                     fname=LBFGS_LOG_FILE
-                    CALL ADD_INPUT_DIR(out_dir, fname)
+                    CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR, fname)
                     U=OPEN_FOR_WRITE(fname)
                     isave(24)=U
                 LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
@@ -197,6 +197,7 @@ CONTAINS
                             
                             IF (inv_problem%resp_misfit<inv_params%misfit_threshold) THEN
                                 cmd=STOP_CALCULATION
+                                CALL PRINT_STEP_INFO(K, inv_problem)
                                 CALL BROADCAST(cmd, mpi)
                                 EXIT LBFGS_LOOP_0
                             ELSE
@@ -962,6 +963,9 @@ CONTAINS
 
                 ALLOCATE(inv_problem%grad(m_data%L))
                 ALLOCATE(inv_problem%stab_grad(m_data%L))
+
+                inv_problem%grad=R_ZERO
+                inv_problem%stab_grad=R_ZERO
                 IF (.NOT.  run_data%solver%SPHERICAL) THEN
                     DO Iz=1,run_data%CART_Anomaly%Nz
                         m_data%cell_volume(Iz,:,:)=run_data%CART_Anomaly%dx* &
@@ -976,8 +980,8 @@ CONTAINS
             INTEGER, INTENT(IN) :: K
             TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
             CHARACTER(len=128) :: msg(2)
-            WRITE(msg(1), '(A, I4, A,  G15.8)') 'Step: ', K, " Responses' misfit", inv_problem%resp_misfit
-            WRITE(msg(2), '(A, I4, A,  G15.8,  G15.8)') 'Step: ', K,  ' Max grad',&
+            WRITE(msg(1), '(A, I4, A,  G15.8)') 'FWD RUN: ', K, " Responses' misfit", inv_problem%resp_misfit
+            WRITE(msg(2), '(A, I4, A,  G15.8,  G15.8)') 'FWD RUN: ', K,  ' Max grad',&
                 MAXVAL(ABS(inv_problem%grad)), SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad))
             CALL LOGGER(msg)
             CALL PRINTF_LOG("Min/Max sigma_a:", EXP([MINVAL(inv_problem%m_data%m), &

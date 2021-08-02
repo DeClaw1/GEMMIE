@@ -548,30 +548,47 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_src
         COMPLEX(DP),  INTENT(INOUT)::E_n(:,:,:,:)
         COMPLEX(DP),  INTENT(INOUT)::H_n(:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: F0(:,:,:,:)
 #ifdef MERGE_PGIEM2G
+        COMPLEX(DP), ALLOCATABLE :: F0(:,:,:,:)
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        REAL(DP), ALLOCATABLE :: zrecv(:)
         INTEGER :: N, I
         
         bkg=GET_PGIEM2G_BKG(run_data)
         CALL PGIEM2G_Set_Freq(bkg, run_data%Sources(I_src)%freq)
         IF (run_data%Sources(I_src)%src_type==MT_PX_SOURCE) THEN
             ALLOCATE(F0(SIZE(E_n,1), PGIEM2G_EX:PGIEM2G_HZ, SIZE(E_n,3), SIZE(E_n,4)))
+            ALLOCATE(zrecv(SIZE(E_n,1)))
+            CALL SET_ZRECV(run_data%Cart_recvs, zrecv)
             F0=C_ZERO
-            CALL PGIME2G_MT_NORMAL_FILED (PGIEM2G_EX,bkg, run_data%Cart_recvs%depths, F0)  
+            CALL PGIME2G_MT_NORMAL_FILED (PGIEM2G_EX,bkg, zrecv, F0)  
             E_n=F0(:, PGIEM2G_EX:PGIEM2G_EZ,:,:)
             H_n=F0(:, PGIEM2G_HX:PGIEM2G_HZ,:,:)
         ENDIF
 
         IF (run_data%Sources(I_src)%src_type==MT_PY_SOURCE) THEN
             ALLOCATE(F0(SIZE(E_n,1), PGIEM2G_EX:PGIEM2G_HZ, SIZE(E_n,3), SIZE(E_n,4)))
+            ALLOCATE(zrecv(SIZE(E_n,1)))
+            CALL SET_ZRECV(run_data%Cart_recvs, zrecv)
             F0=C_ZERO
-            CALL PGIME2G_MT_NORMAL_FILED (PGIEM2G_EY,bkg, run_data%Cart_recvs%depths, F0)  
+            CALL PGIME2G_MT_NORMAL_FILED (PGIEM2G_EY,bkg, zrecv, F0)  
             E_n=F0(:, PGIEM2G_EX:PGIEM2G_EZ,:,:)
             H_n=F0(:, PGIEM2G_HX:PGIEM2G_HZ,:,:)
         ENDIF
 #endif
     ENDSUBROUTINE 
+
+    SUBROUTINE SET_ZRECV(recvs, zrecv)
+        TYPE (CART_RECIEVERS_TYPE), INTENT(IN) :: recvs
+        REAL(DP), INTENT(OUT) :: zrecv(:)
+        INTEGER :: Iz, Nm, Ir
+        Nm=SIZE(recvs%xshifts)
+        Ir=0
+        DO Iz=1, SIZE(recvs%depths)
+            zrecv(Ir+1:Ir+Nm)=recvs%depths(Iz)
+            Ir=Ir+Nm
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_MT_RHS(run_data, I_src,  E_bkg)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data

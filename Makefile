@@ -64,6 +64,13 @@ ifeq ($(filter calc_reponses, $(MAKECMDGOALS)), calc_reponses)
 	USE_HDF5:=1
 endif
 
+ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
+	USE_HDF5:=1
+endif
+
+ifeq ($(filter prepare_xdmf, $(MAKECMDGOALS)), prepare_xdmf)
+	USE_HDF5:=1
+endif
 ifneq ($(USE_HDF5), 1)
 	EXCLUDE_MODULES+= ./GEMMIE_UTILS/HDF5_IO_UTILS.F90
 endif
@@ -101,6 +108,12 @@ ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
 	CNV_MODEL_PROG=./Utilities/prepare_initial_model.F90
 	CNV_MODEL_DEPS=convert_model.deps
 	cnv_model_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CNV_MODEL_PROG) -o $(CNV_MODEL_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
+ifeq ($(filter prepare_xdmf, $(MAKECMDGOALS)), prepare_xdmf)
+	XDMF_PROG=./Utilities/prepare_xdmf.F90
+	XDMF_DEPS=prepare_xdmf.deps
+	xdmf_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(XDMF_PROG) -o $(XDMF_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
 ifeq ($(filter calc_responses, $(MAKECMDGOALS)), calc_responses)
@@ -144,6 +157,9 @@ validator: $(validate_objs)
 convert_model: $(cnv_model_objs)
 	$(FC) $(OPTS)   $(cnv_model_objs)  -o convert_model  $(LIBS)
 
+prepare_xdmf: $(xdmf_objs)
+	$(FC) $(OPTS)   $(xdmf_objs)  -o prepare_xdmf  $(LIBS)
+
 calc_responses: $(clc_resp_objs)
 	$(FC) $(OPTS)   $(clc_resp_objs)  -o calc_responses  $(LIBS)
 
@@ -171,7 +187,7 @@ include $(TESTER_DEPS)
 include $(PG_DEPS)
 include $(CNV_MODEL_DEPS)
 include $(CLC_RESP_DEPS)
-
+include $(XDMF_DEPS)
 include include/Radial/templates/mk_by_templates
 
 Cartesian/Cartesian_Operators.o: pgiem2g

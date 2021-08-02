@@ -331,10 +331,10 @@ CONTAINS
 
 
 
-        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda must be positive",  run_data%inv_input%lambda)
-        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Misfit threshold", "Misfit threshold must be positive", &
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Misfit threshold", "Misfit threshold", &
             run_data%inv_input%misfit_threshold)
-        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Gradient threshold", "Gradient threshold must be positive", &
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Gradient threshold", "Gradient threshold", &
             run_data%inv_input%grad_threshold)
         CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
 

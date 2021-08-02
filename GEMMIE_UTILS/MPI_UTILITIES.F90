@@ -344,10 +344,15 @@ CONTAINS
             RETURN
         ENDIF
         Ngrp=mpi%comm_size/N_size
-        Icolor=mpi%me/Ngrp
+        Icolor=mpi%me/N_size
         CALL MPI_COMM_SPLIT(mpi%comm, Icolor, mpi%me, new_comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
         CALL INIT_MPI_STATE(new_mpi, new_comm)
+        IF (new_mpi%comm_size/=N_size) THEN
+                CALL LOGGER("Something wrong with communicator split")
+                CALL FINALIZE_GEMMIE()
+                STOP
+        ENDIF
         new_mpi%pr_grp_index=Icolor+1
         new_mpi%pr_grp_size=Ngrp
 #else

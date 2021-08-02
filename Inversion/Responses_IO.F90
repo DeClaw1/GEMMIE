@@ -429,6 +429,7 @@ MODULE RESPONSES_IO
                 DO Isrc=1, Ns/2 
                     run_data%Sources(2*Isrc-1)%freq=freqs(Isrc-1+N_src_loc(1))
                     run_data%Sources(2*Isrc-1)%src_type=MT_PX_SOURCE
+
                     run_data%Sources(2*Isrc)%freq=freqs(Isrc-1+N_src_loc(1))
                     run_data%Sources(2*Isrc)%src_type=MT_PY_SOURCE
                 ENDDO
