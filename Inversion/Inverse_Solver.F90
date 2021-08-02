@@ -37,6 +37,7 @@ MODULE INVERSE_SOLVER_MODULE
         REAL(DP) :: lambda=R_ZERO
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP), ALLOCATABLE :: stab_grad(:)
+        REAL(DP) :: V_corr=R_ONE
         REAL(DP) :: resp_misfit
         REAL(DP) :: stab_val=R_ZERO
         REAL(DP) :: t_func
@@ -279,9 +280,10 @@ CONTAINS
                             ELSE
                                 CALL CALCULATE_STAB_GRAD_NORM2(inv_problem%m_data,mpi,&
                                     inv_problem%fwd_problem%run_data%CART_Anomaly,&
-                                    inv_problem%stab_val, inv_problem%stab_grad)
+                                    stab, stab_grad)
                             ENDIF
-
+                            stab=stab*inv_problem%V_corr
+                            stab_grad=stab_grad*inv_problem%V_corr
                         CASE DEFAULT
                             CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
                             STOP 26 
@@ -943,7 +945,8 @@ CONTAINS
 
         SUBROUTINE INITIALAIZE_M(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-            INTEGER :: loc_size(3), Iz
+            INTEGER :: loc_size(3), Iz, Ix, Iy, L
+            REAL(DP) :: V0, hmin
             ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                     m_data=>inv_problem%m_data, &
                     mpi=>inv_problem%fwd_problem%mpi, &
@@ -971,7 +974,19 @@ CONTAINS
                         m_data%cell_volume(Iz,:,:)=run_data%CART_Anomaly%dx* &
                             run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
                     ENDDO
+                    hmin=MIN(run_data%CART_Anomaly%dx,run_data%CART_Anomaly%dy, MINVAL(run_data%CART_Anomaly%dz))
                 ENDIF
+                V0=R_ZERO
+                DO Iy=LBOUND(siga,3), UBOUND(siga,3)
+                    DO Ix=1, SIZE(siga,2)
+                        DO Iz=1, SIZE(siga,1)
+                            L=m_data%mask(Iz, Ix, Iy)
+                            IF (L>0) V0=V0+m_data%cell_volume(Iz, Ix, Iy)
+                        ENDDO
+                    ENDDO
+                ENDDO
+                CALL GET_SUM(V0, mpi%comm)
+                inv_problem%V_corr=hmin/V0
             ENDASSOCIATE
         ENDSUBROUTINE
 
