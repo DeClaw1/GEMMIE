@@ -1715,7 +1715,7 @@ CONTAINS
         ENDIF
         DO I=1, N
             DO J=1, I
-                IF (EQ_FREQS(run_data%Sources(J)%freq, run_data%Sources(I)%freq)) THEN
+                IF (EQ_REALS(run_data%Sources(J)%freq, run_data%Sources(I)%freq)) THEN
                     run_data%ANOMALY_OP_HASH(I)=J
                     EXIT 
                 ENDIF
@@ -1767,7 +1767,7 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 81
             ENDIF
-            IF ( .NOT. EQ_FREQS(run_data%Sources(I)%freq, run_data_nie%Sources(I)%freq) ) THEN
+            IF ( .NOT. EQ_REALS(run_data%Sources(I)%freq, run_data_nie%Sources(I)%freq) ) THEN
                 CALL PRINTF_ERR("Inconsistent frequencies in main and nested problems for source ", I)
                 CALL LOGGER_ERROR("Main problem is from file: "//TRIM(run_data%input_file))
                 CALL PRINTF_ERR("Frequency in main problem: ", run_data%Sources(I)%freq)

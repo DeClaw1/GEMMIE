@@ -152,8 +152,7 @@ CONTAINS
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             CHARACTER(len=60) :: task, csave
             INTEGER,  PARAMETER    :: iprint = 1
-            REAL(DP)    :: factr  = 1.0d+7, pgtol  = 1.0d-5
-            !
+            REAL(DP)    :: factr,  pgtol  
             LOGICAL                :: lsave(4)
             INTEGER                :: isave(44)
             REAL(DP)               :: dsave(29)
@@ -188,8 +187,8 @@ CONTAINS
 
                     cmd=COMPUTE_FG
 
-            !        factr  = inv_params%misfit_threshold/EPSILON(R_ONE)
-                    pgtol  =inv_params%grad_threshold
+                    factr  = inv_params%stagnation_threshold/EPSILON(factr)
+                    pgtol  = inv_params%grad_threshold
                     m0=-1
                     K=1
                     ALLOCATE(CHARACTER(len=LEN(LBFGS_LOG_FILE)):: fname)
@@ -1103,7 +1102,7 @@ CONTAINS
             CHARACTER(len=*), INTENT(IN) :: label
             REAL(DP), INTENT(IN) :: val
             CHARACTER(len=128) :: msg
-            CHARACTER(len=*), PARAMETER :: INFO_FMT='(A, 1X, I4, 1X, A30, 1X, ES10.3E3)'
+            CHARACTER(len=*), PARAMETER :: INFO_FMT='(A, 1X, I4, 1X, A30, 1X, ES12.5E3)'
             CHARACTER(len=30) :: str
             str=TRIM(label)//':'
             WRITE(msg, INFO_FMT) 'FWD RUN:', K, str, val

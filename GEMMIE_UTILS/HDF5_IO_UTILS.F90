@@ -130,6 +130,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
     PUBLIC :: FINALIZE_WORK_WITH_HDF5, FINALIZE_WORK_WITH_FILE
     PUBLIC :: HID_T
 
+    PUBLIC :: COPY_GROUP
 
     PUBLIC :: GET_DIMENSIONS
 CONTAINS
@@ -392,6 +393,20 @@ CONTAINS
         INTEGER :: h5_error
         CALL h5gcreate_f(file_id, trim(gr_name), gr_id, h5_error)
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_GROUP(file_in, file_out, gr_name, name_out)
+        INTEGER(HID_T), INTENT(IN) :: file_in, file_out       
+        CHARACTER(len=*), INTENT(IN):: gr_name
+        CHARACTER(len=*), OPTIONAL, INTENT(IN):: name_out
+        INTEGER :: h5_error
+        IF (PRESENT(name_out)) THEN
+            CALL h5ocopy_f(file_in, trim(gr_name), file_out, trim(name_out), h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ELSE
+            CALL h5ocopy_f(file_in, trim(gr_name), file_out, trim(gr_name), h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE CLOSE_GROUP(gr_id)

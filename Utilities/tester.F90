@@ -97,7 +97,7 @@ PROGRAM TEST_SMTH
     CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_2)
     CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_2)
     CALL FINALIZE_WORK_WITH_FILE(file_id)
-    IF (.NOT. EQ_FREQS(freq(1), freq(2))) THEN
+    IF (.NOT. EQ_REALS(freq(1), freq(2))) THEN
         CALL PRINTF_ERR("Different frequencies in in the data files: ", freq)
         CALL FINALIZE_WORK_WITH_HDF5()
         CALL LOGGER("MAALI")

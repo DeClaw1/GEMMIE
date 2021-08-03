@@ -298,7 +298,7 @@ CONTAINS
             RESP%I_src=-1
             IF (RESP%resp_kind==C_response) THEN
                 DO I_src=1, SIZE(run_data%Sources)
-                    IF (EQ_FREQS(run_data%Sources(I_src)%freq, RESP%freq)) THEN
+                    IF (EQ_REALS(run_data%Sources(I_src)%freq, RESP%freq)) THEN
                         RESP%I_src(1)=I_src
                     ENDIF
                 ENDDO
@@ -313,7 +313,7 @@ CONTAINS
             ALLOCATE(RESP%I_src(2))
             RESP%I_src=-1
             DO I_src=1, SIZE(run_data%Sources)
-                IF (EQ_FREQS(run_data%Sources(I_src)%freq, RESP%freq)) THEN
+                IF (EQ_REALS(run_data%Sources(I_src)%freq, RESP%freq)) THEN
                     IF (run_data%Sources(I_src)%src_type==MT_PX_SOURCE) THEN
                         RESP%I_src(1)=I_src
                     ELSEIF(run_data%Sources(I_src)%src_type==MT_PY_SOURCE) THEN

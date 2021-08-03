@@ -82,7 +82,7 @@ MODULE RESPONSES_IO
     PUBLIC :: STORE_STATION_DATA, STORE_ALL_STATIONS
     PUBLIC :: ADD_STATION_DATA
     PUBLIC ::LOAD_ALL_STATIONS
-
+    PUBLIC :: COPY_STATION
     PUBLIC :: GET_RESPONSE_NAME
     CONTAINS
 
@@ -133,6 +133,7 @@ MODULE RESPONSES_IO
             INTEGER(HID_T), INTENT(IN) :: file_id        
             LOGICAL, INTENT(IN) :: is_uncert
             INTEGER(HID_T) :: st_id
+            REAL(DP) :: coords(3)
             INTEGER :: I
             LOGICAL :: exst 
             st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Station%N, exst)
@@ -140,6 +141,11 @@ MODULE RESPONSES_IO
                 CALL CREATE_GROUP(file_id, Station_nm, Station%N, st_id)
                 CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
                 CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
+            ELSE
+                CALL READ_ARRAY(st_id, Coordinates_nm, coords)
+                IF (.NOT. ALL(EQ_REALS(coords, Station%coords))) THEN
+                    CALL GET_STATION_BY_COORDS(file_id, coords, st_id)
+                ENDIF
             ENDIF
 
             IF (ALLOCATED(Station%obs_data)) THEN
@@ -148,6 +154,45 @@ MODULE RESPONSES_IO
                 ENDDO
             ENDIF
             CALL CLOSE_GROUP(st_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_STATION_BY_COORDS(file_id, coords, st_id)
+            INTEGER(HID_T), INTENT(IN) :: file_id        
+            REAL(DP), INTENT(IN) :: coords(3)
+            INTEGER(HID_T), INTENT(OUT) :: st_id
+            REAL(DP) :: st_coords(3)
+            INTEGER :: min_st, max_st, st_num
+            INTEGER :: Ist
+            CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm, &
+                min_st, max_st, st_num )
+            DO Ist=min_st, max_st
+                st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist)
+                CALL READ_ARRAY(st_id, Coordinates_nm, st_coords)
+                IF (ALL(EQ_REALS(st_coords, coords))) THEN
+                    RETURN
+                ENDIF
+            ENDDO
+            CALL CREATE_GROUP(file_id, Station_nm, max_st+1, st_id)
+            CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+            CALL WRITE_ARRAY(coords, Coordinates_nm, st_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE COPY_STATION(fin_id, fout_id, N, M)
+            INTEGER(HID_T), INTENT(IN) :: fin_id, fout_id
+            INTEGER, INTENT(IN) :: N
+            INTEGER, OPTIONAL, INTENT(IN) :: M
+            CHARACTER(LEN=LEN(Station_nm)+128) :: st_name1
+            CHARACTER(LEN=LEN(Station_nm)+128) :: st_name2
+            CHARACTER(LEN=128) :: num
+            WRITE(num, *)  N
+            st_name1=Station_nm//ADJUSTL(num)
+            IF (PRESENT(M)) THEN
+                WRITE(num, *)  M
+                st_name2=Station_nm//ADJUSTL(num)
+                CALL COPY_GROUP(fin_id, fout_id, st_name1, st_name2)
+            ELSE
+                CALL COPY_GROUP(fin_id, fout_id, st_name1)
+            ENDIF
         ENDSUBROUTINE
 
         SUBROUTINE STORE_RESPONSES_DATA(st_id, Irp, resp)
@@ -367,8 +412,8 @@ MODULE RESPONSES_IO
                                     CALL LOAD_FREQ_AND_BS_DATA(st_id, freqs_list, bs_list)
                                 ENDIF
                                 Jst=Jst+1
+                                CALL CLOSE_GROUP(st_id)
                             ENDIF
-                            CALL CLOSE_GROUP(st_id)
                         ENDDO
                     ENDIF
                     CALL FINALIZE_WORK_WITH_FILE(file_id)
@@ -495,8 +540,8 @@ MODULE RESPONSES_IO
                         CALL LOAD_RESPONSE(rp_id, Station%obs_data(Jrp))
                         Nrf=Nrf+SIZE(Station%obs_data(Jrp)%val)
                         Jrp=Jrp+1
+                        CALL CLOSE_GROUP(rp_id)
                     ENDIF
-                    CALL CLOSE_GROUP(rp_id)
                 ENDDO
             ENDIF
 
@@ -732,7 +777,7 @@ MODULE RESPONSES_IO
                 v_list%list%next=>NULL()
                 v_list%N=1
                 RETURN
-            ELSEIF (EQ_FREQS(v_list%list%val, val)) THEN
+            ELSEIF (EQ_REALS(v_list%list%val, val)) THEN
                 RETURN
             ELSEIF (val < v_list%list%val) THEN
                 ALLOCATE(elem)
@@ -745,7 +790,7 @@ MODULE RESPONSES_IO
 
             elem=>v_list%list
             DO WHILE (ASSOCIATED(elem))
-                IF (EQ_FREQS(elem%val,  val)) RETURN
+                IF (EQ_REALS(elem%val,  val)) RETURN
                 IF (elem%val < val) THEN
                     IF (ASSOCIATED(elem%next)) THEN
                         IF (elem%next%val > val) THEN

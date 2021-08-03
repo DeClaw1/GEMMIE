@@ -6,6 +6,7 @@ MODULE  CTL_TYPES_MODULE
     USE MODIFIED_FUNCTIONS_MODULE
     USE NIE_UTILITIES
     USE FSON
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     
     PRIVATE
@@ -146,7 +147,8 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP), ALLOCATABLE :: stab_params(:)
         REAL(DP) :: lambda=0.1_DP
         REAL(DP) :: grad_threshold=1E-5_DP
-        REAL(DP) :: misfit_threshold=0.1_DP
+        REAL(DP) :: misfit_threshold=0.5_DP
+        REAL(DP) :: stagnation_threshold=1E-5_DP
         INTEGER :: LBFGS_MEM=20
         REAL(DP) :: min_sig=1e-7_DP
         REAL(DP) :: max_sig=2e1_DP
@@ -187,7 +189,7 @@ MODULE  CTL_TYPES_MODULE
     PUBLIC :: GET_OP_HASH
     PUBLIC :: CLEAN_RUN_DATA
     PUBLIC :: SRC_NOT_DEPENDS_ON_GRID
-    PUBLIC :: EQ_FREQS
+    PUBLIC :: EQ_REALS
     CONTAINS
 
     FUNCTION GET_OP_HASH(run_data, I_src, A_or_S) RESULT(OP_HASH)
@@ -243,15 +245,4 @@ MODULE  CTL_TYPES_MODULE
         IF (ALLOCATED(run_data%Cart_recvs)) DEALLOCATE(run_data%Cart_recvs)
     ENDSUBROUTINE
 
-   ELEMENTAL FUNCTION EQ_FREQS(freq1, freq2) RESULT(RES)
-        REAL(DP),   INTENT(IN) ::freq1, freq2
-        LOGICAL :: RES
-        IF (ABS(freq1) < TINY(freq1) .AND. ABS(freq2) <TINY(freq2)) THEN
-            RES=.TRUE.
-        ELSEIF (ABS(freq1/freq2-R_ONE)<EPSILON(R_ONE)*10.0_DP) THEN
-            RES=.TRUE.
-        ELSE
-            RES=.FALSE.
-        ENDIF
-    ENDFUNCTION
 END MODULE  

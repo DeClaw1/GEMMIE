@@ -15,25 +15,13 @@ PROGRAM CALC_RESPONSES
 
 
 
-    CHARACTER(len = 4096):: fields_nm(2)
-    CHARACTER(len=1024) ::fout_name
-    CHARACTER(len=256) ::resp_name
-    LOGICAL :: use_log, success
+    CHARACTER(len = 4096):: fin_nm(2)
+    CHARACTER(len=1024) ::fout_nm
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER(HID_T) :: file_id
-    REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
-    COMPLEX(DP), ALLOCATABLE :: Et_1(:,:), Ht_1(:,:)
-    COMPLEX(DP), ALLOCATABLE :: Et_2(:,:), Ht_2(:,:)
-    COMPLEX(DP) :: EE(3,2), HH(3,2), Q(2,2)
-    REAL(DP) :: freq(2), w, noise_level, mf2
-    TYPE (STATION_TYPE), ALLOCATABLE :: Stations(:)
-    TYPE (STATION_TYPE), ALLOCATABLE :: Stations2(:)
-    INTEGER::N ,  L, K_resp, LR
-    INTEGER, ALLOCATABLE :: L_dims(:)
+    INTEGER::N ,   K_resp
     CHARACTER(len=128) ::arg
-    INTEGER :: I
+    REAL(DP) :: noise_level
     REAL(DP), PARAMETER :: default_noise=0.05_DP
-    use_log=.FALSE.
     mpi%me=0
     mpi%comm_size=1
 
@@ -41,11 +29,8 @@ PROGRAM CALC_RESPONSES
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
     IF (.NOT. mpi%master) CALL FINALIZE_GEMMIE()
-#ifdef USE_MPI 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, mpi%me, fname="TESTER_for_"//PROG_NAME)
-#else 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log,fname="TESTER_for_"//PROG_NAME)
-#endif
+
+    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, .FALSE.)
 
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
@@ -57,95 +42,24 @@ PROGRAM CALC_RESPONSES
         STOP
     ENDIF
 
-    CALL GET_COMMAND_ARGUMENT(1, fields_nm(1))
-    CALL GET_COMMAND_ARGUMENT(2, fields_nm(2))
-        
-    CALL GET_COMMAND_ARGUMENT(3, arg)
-    READ(arg, *) K_resp
-    CALL GET_RESPONSE_NAME(K_resp, resp_name)
+    CALL GET_COMMAND_ARGUMENT(1, arg)
 
-    CALL GET_COMMAND_ARGUMENT(4, fout_name)
-
-    IF (N>4) THEN
-        CALL GET_COMMAND_ARGUMENT(5, arg)
-        READ(arg, *) noise_level
-    ELSE 
-        noise_level=-R_ONE
-    ENDIF
-
-    CALL LOGGER(TRIM(resp_name)//" will be added to "//TRIM(fout_name))
     CALL INIT_WORK_WITH_HDF5()
-    CALL OPEN_FILE_RD(TRIM(fields_nm(1)), file_id)
-    CALL GET_DIMENSIONS(file_id, 'X', L_dims)
-    CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freq(1))
-    L=L_dims(1)
-    ALLOCATE(X(L), Y(L), Z(L))
+    SELECTCASE (TRIM(arg))
+        CASE ("--add")
+            CALL PARSE_ARGS_FOR_ADD(1, fin_nm, K_resp, &
+                fout_nm, noise_level)
+            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level)
+        CASE ("--extract")
+            CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
+            CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
+        CASE DEFAULT
+            CALL PARSE_ARGS_FOR_ADD(0, fin_nm, K_resp, &
+                fout_nm, noise_level)
+            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level)
+    ENDSELECT
 
-    CALL READ_ARRAY(file_id, 'X', X)
-    CALL READ_ARRAY(file_id, 'Y', Y)
-    CALL READ_ARRAY(file_id, 'Z', Z)
 
-    ALLOCATE(Et_1(3, L), Ht_1(3,L))
-    CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_1)
-    CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_1)
-    CALL FINALIZE_WORK_WITH_FILE(file_id)
-
-
-    CALL OPEN_FILE_RD(TRIM(fields_nm(2)), file_id)
-    CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freq(2))
-    ALLOCATE(Et_2(3, L), Ht_2(3,L))
-    CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_2)
-    CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_2)
-    CALL FINALIZE_WORK_WITH_FILE(file_id)
-    IF (.NOT. EQ_FREQS(freq(1), freq(2))) THEN
-        CALL PRINTF_ERR("Different frequencies in in the data files: ", freq)
-        CALL FINALIZE_WORK_WITH_HDF5()
-        CALL LOGGER("MAALI")
-        CALL FINALIZE_GEMMIE()
-        STOP
-    ELSE
-        CALL PRINTF_LOG("Frequency: ", freq(1))
-    ENDIF
-    w=R_TWO*PI*freq(1)
-
-    ALLOCATE(Stations(L))
-    CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
-    mf2=R_ZERO
-    DO I=1, L
-        Stations(I)%N=I
-        Stations(I)%coords=[X(I), Y(I), Z(I)]
-        ALLOCATE(Stations(I)%obs_data(1))
-        Stations(I)%obs_data(1)%freq=freq(1) 
-        Stations(I)%obs_data(1)%resp_kind=K_resp
-        Stations(I)%obs_data(1)%I_base=INSITE_RESP
-        CALL ALLOCATE_OBSERVED_RESPONSE(Stations(I)%obs_data(1))
-        
-        EE(:,1)=Et_1(:,I)
-        EE(:,2)=Et_2(:,I)
-        HH(:,1)=Ht_1(:,I)
-        HH(:,2)=Ht_2(:,I)
-        CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Stations(I)%obs_data(1), w)
-        IF (noise_level>R_ZERO) THEN
-            IF (K_resp==Impedance_Tensor) THEN
-                CALL GET_UNCRT_FOR_IMPEDANCE(Stations(I)%obs_data(1)%val, noise_level, &
-                    Stations(I)%obs_data(1)%W)
-            ELSE
-                Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*noise_level
-            ENDIF
-            CALL ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY(Stations(I)%obs_data(1)%val, noise_level)
-        ELSE
-            IF (K_resp==Impedance_Tensor) THEN
-                CALL GET_UNCRT_FOR_IMPEDANCE(Stations(I)%obs_data(1)%val, default_noise, &
-                    Stations(I)%obs_data(1)%W)
-            ELSE
-                Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*default_noise
-            ENDIF
-        ENDIF
-
-        CALL ADD_STATION_DATA(Stations(I), file_id, .TRUE.)
-    ENDDO
-    
-    CALL FINALIZE_WORK_WITH_FILE(file_id)
 
 
     CALL FINALIZE_WORK_WITH_HDF5()
@@ -154,6 +68,188 @@ PROGRAM CALC_RESPONSES
     CALL FINALIZE_GEMMIE()
 
     CONTAINS 
+
+        SUBROUTINE PARSE_ARGS_FOR_ADD(Nshift, fname, Rtp, fout, nl)
+            INTEGER, INTENT(IN) :: Nshift
+            CHARACTER(len=*), INTENT(INOUT) :: fname(2)
+            INTEGER, INTENT(OUT) :: Rtp
+            CHARACTER(len=*), INTENT(INOUT) :: fout
+            REAL(DP), INTENT(OUT) ::nl
+            CHARACTER(len=128) ::str
+            INTEGER :: M
+            CALL GET_COMMAND_ARGUMENT(Nshift+1, fname(1))
+            CALL GET_COMMAND_ARGUMENT(Nshift+2, fname(2))
+
+            CALL GET_COMMAND_ARGUMENT(Nshift+3, str)
+            READ(str, *) Rtp
+            CALL GET_COMMAND_ARGUMENT(Nshift+4, fout)
+            
+            M=COMMAND_ARGUMENT_COUNT()
+            IF (M>Nshift+4) THEN
+                CALL GET_COMMAND_ARGUMENT(Nshift+5, str)
+                READ(str, *) nl
+            ELSE 
+                nl=-R_ONE
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE PARSE_ARGS_FOR_EXTRACT(Nshift, fname, fout)
+            INTEGER, INTENT(IN) :: Nshift
+            CHARACTER(len=*), INTENT(INOUT) :: fname(2)
+            CHARACTER(len=*), INTENT(INOUT) :: fout
+            CALL GET_COMMAND_ARGUMENT(Nshift+1, fname(1))
+            CALL GET_COMMAND_ARGUMENT(Nshift+2, fname(2))
+            CALL GET_COMMAND_ARGUMENT(Nshift+3, fout)
+            
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_RESPONSES_TO_FILE(fields_nm, fout_name, Rtp, nl)
+            CHARACTER(len=*), INTENT(IN) :: fields_nm(2), fout_name
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), INTENT(IN) ::nl
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
+            COMPLEX(DP), ALLOCATABLE :: Et_1(:,:), Ht_1(:,:)
+            COMPLEX(DP), ALLOCATABLE :: Et_2(:,:), Ht_2(:,:)
+            COMPLEX(DP) :: EE(3,2), HH(3,2)
+            REAL(DP) :: freq(2), w,  mf2
+            TYPE (STATION_TYPE), ALLOCATABLE :: Stations(:)
+            INTEGER::  L
+            INTEGER, ALLOCATABLE :: L_dims(:)
+            INTEGER :: I
+
+            CALL INIT_WORK_WITH_HDF5()
+
+
+            CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            CALL LOGGER(TRIM(resp_name)//" will be added to "//TRIM(fout_name))
+            CALL OPEN_FILE_RD(TRIM(fields_nm(1)), file_id)
+            CALL GET_DIMENSIONS(file_id, 'X', L_dims)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freq(1))
+            L=L_dims(1)
+            ALLOCATE(X(L), Y(L), Z(L))
+
+            CALL READ_ARRAY(file_id, 'X', X)
+            CALL READ_ARRAY(file_id, 'Y', Y)
+            CALL READ_ARRAY(file_id, 'Z', Z)
+
+            ALLOCATE(Et_1(3, L), Ht_1(3,L))
+            CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_1)
+            CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_1)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+
+
+            CALL OPEN_FILE_RD(TRIM(fields_nm(2)), file_id)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freq(2))
+            ALLOCATE(Et_2(3, L), Ht_2(3,L))
+            CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_2)
+            CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_2)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+            IF (.NOT. EQ_REALS(freq(1), freq(2))) THEN
+                CALL PRINTF_ERR("Different frequencies in the data files: ", freq)
+                CALL FINALIZE_WORK_WITH_HDF5()
+                CALL LOGGER("MAALI")
+                CALL FINALIZE_GEMMIE()
+                STOP
+            ELSE
+                CALL PRINTF_LOG("Frequency: ", freq(1))
+            ENDIF
+            w=R_TWO*PI*freq(1)
+
+            ALLOCATE(Stations(L))
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            mf2=R_ZERO
+            DO I=1, L
+                Stations(I)%N=I
+                Stations(I)%coords=[X(I), Y(I), Z(I)]
+                ALLOCATE(Stations(I)%obs_data(1))
+                Stations(I)%obs_data(1)%freq=freq(1) 
+                Stations(I)%obs_data(1)%resp_kind=Rtp
+                Stations(I)%obs_data(1)%I_base=INSITE_RESP
+                CALL ALLOCATE_OBSERVED_RESPONSE(Stations(I)%obs_data(1))
+
+                EE(:,1)=Et_1(:,I)
+                EE(:,2)=Et_2(:,I)
+                HH(:,1)=Ht_1(:,I)
+                HH(:,2)=Ht_2(:,I)
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Stations(I)%obs_data(1), w)
+                IF (nl>R_ZERO) THEN
+                    IF (Rtp==Impedance_Tensor) THEN
+                        CALL GET_UNCRT_FOR_IMPEDANCE(Stations(I)%obs_data(1)%val, nl, &
+                            Stations(I)%obs_data(1)%W)
+                    ELSE
+                        Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*nl
+                    ENDIF
+                    CALL ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY(Stations(I)%obs_data(1)%val, nl)
+                ELSE
+                    IF (Rtp==Impedance_Tensor) THEN
+                        CALL GET_UNCRT_FOR_IMPEDANCE(Stations(I)%obs_data(1)%val, default_noise, &
+                            Stations(I)%obs_data(1)%W)
+                    ELSE
+                        Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*default_noise
+                    ENDIF
+                ENDIF
+
+                CALL ADD_STATION_DATA(Stations(I), file_id, .TRUE.)
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+
+        SUBROUTINE EXTRACT_STATIONS_BY_FILE(Stations_fname, Stations_list, fout)
+            CHARACTER(len=*), INTENT(IN) :: Stations_fname, Stations_list
+            CHARACTER(len=*), INTENT(IN) :: fout
+            INTEGER(HID_T) :: file_in_id
+            INTEGER(HID_T) :: file_out_id
+            INTEGER :: Ipos, Nst, Lst
+            INTEGER :: U, stat
+            CHARACTER(len=1) :: C
+            CHARACTER(len=128) :: num
+            LOGICAL :: in_num, num_done
+
+
+            CALL OPEN_FILE_RD(TRIM(Stations_fname), file_in_id)
+            CALL LOGGER("Responses will be copied from "//TRIM(Stations_fname)&
+                //" to "//TRIM(fout))
+            CALL CREATE_EMPTY_FILE(TRIM(fout))
+            CALL OPEN_FILE_RW(TRIM(fout), file_out_id)
+
+            U=OPEN_FOR_READ(TRIM(Stations_list))
+            Ipos=1
+            in_num=.FALSE.
+            num_done=.FALSE.
+            Lst=0
+            DO
+                READ(U,FMT='(A1)', IOSTAT=stat, ADVANCE='NO') C
+                IF (SCAN(C,"0123456789")==0) THEN
+                    IF (in_num) THEN
+                        in_num=.FALSE.
+                        READ(num(1:Ipos-1),*) Nst
+                        num_done=.TRUE.
+                    ENDIF
+                    Ipos=1
+                ELSE
+                    num_done=.FALSE.
+                    in_num=.TRUE.
+                    num(Ipos:Ipos)=C
+                    Ipos=Ipos+1
+                ENDIF
+                IF (num_done) THEN
+                    Lst=Lst+1
+                    CALL COPY_STATION(file_in_id, file_out_id, Nst)
+                    num_done=.FALSE.
+                ENDIF
+                IF (stat==iostat_end) EXIT
+            ENDDO
+            CLOSE(U)
+            CALL PRINTF_LOG("Number of extracted stations: ", Lst)
+            CALL FINALIZE_WORK_WITH_FILE(file_in_id)
+            CALL FINALIZE_WORK_WITH_FILE(file_out_id)
+        ENDSUBROUTINE
+
+
 
         SUBROUTINE LOAD_TOTAL_FIELD(file_id, cmp, F)
             INTEGER(HID_T), INTENT(IN) :: file_id
