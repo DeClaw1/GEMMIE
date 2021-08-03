@@ -47,8 +47,8 @@ c           Modified by Mikhail Kruglyakov, University of Otago, 2021
 c=============================================================================
 
       module LBFGSB_MODULE
-          USE IO_UTILITIES
           USE LOGGER_MODULE
+          USE PRECISION_CONTROL_MODULE
           IMPLICIT NONE
           private
           public :: setulb
@@ -2888,7 +2888,7 @@ c======================= The end of prn2lb =============================
      +                 nskip, nact, nseg, iback, k
       double precision f, sbgnrm, time, stp, xstep, cachyt, sbtime,
      +                 lnscht, x(n)
-      character(len=256) :: msgs(10)
+      character(len=256) :: msgs(15)
 
 c     ************
 c
