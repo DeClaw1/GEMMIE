@@ -340,6 +340,13 @@ CONTAINS
 
         CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
+        
+        CALL SET_IF_DEFINED(pinv, "Stabilizer type", run_data%inv_input%Stab_kind)
+        IF (run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
+            ALLOCATE(run_data%inv_input%stab_params(1))
+            run_data%inv_input%stab_params=0.01_DP
+            CALL SET_IF_DEFINED(pinv, "Stabilizer parameters", run_data%inv_input%stab_params(1))
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE SET_NEW_BACKGROUND(sigma, r, run_data, mpi, SphereRadius) 

@@ -27,6 +27,7 @@ MODULE MODEL_DATA_MODULE
         INTEGER,  ALLOCATABLE :: mask(:,:,:) !sigma(Iz,Ix, Iy)=F((m(mask(Iz, Ix, Iy)))
         INTEGER,  ALLOCATABLE :: mask_nb(:,:,:) !mask_nb(Iz, Ix, 2)
         REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
+        REAL(DP), ALLOCATABLE :: m_volume(:)
         REAL(DP) :: sigma0=R_ONE
         REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
     ENDTYPE
@@ -128,6 +129,7 @@ CONTAINS
         m_data%L=L
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
         ALLOCATE(m_data%m(1:L))
+        ALLOCATE(m_data%m_volume(1:L))
         IF (mpi%master) THEN
             CALL READ_ARRAY(file_id, M_NAME, m_data%m)
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id,Sig0_NAME, m_data%sigma0)
@@ -140,6 +142,7 @@ CONTAINS
         CALL BROADCAST(m_data%m, mpi)
         CALL BROADCAST(m_data%sigma0, mpi)
     ENDSUBROUTINE
+
 
     SUBROUTINE SAVE_CONDUCTIVITY_DATA(fname, sig, mpi)
         CHARACTER(len=*), INTENT(IN) :: fname

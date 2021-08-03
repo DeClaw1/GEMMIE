@@ -90,8 +90,8 @@ MODULE INFORMATION_MODULE
             WRITE(msg, '(A, I4, A, I4 )') "Source ", I, " from ", SIZE(Sources)
             CALL LOGGER(msg)
             CALL SHOW_FREQ_PERIOD(Sources(I)%freq)
-
-            CALL LOGGER("Source type:      "//Sources(I)%src_type_name)
+            IF (ALLOCATED(Sources(I)%src_type_name)) &
+                CALL LOGGER("Source type:      "//Sources(I)%src_type_name)
             SELECT CASE(Sources(I)%src_type)
             CASE (SHS_SOURCE)
                 CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data))
@@ -116,7 +116,8 @@ MODULE INFORMATION_MODULE
                 CALL LOGGER("Previous IE solution will be loaded from "//trim(Sources(I)%guess_path))
             ENDIF
 
-            CALL LOGGER("Results will be stored with suffixes: "//trim(Sources(I)%output_suffix))
+            IF (ALLOCATED(Sources(I)%output_suffix)) &
+                CALL LOGGER("Results will be stored with suffixes: "//trim(Sources(I)%output_suffix))
             
             IF (Sources(I)%dump_tensors) CALL LOGGER("Tensors will be stored to disk")
             IF (Sources(I)%dump_scalars) CALL LOGGER("Scalars will be stored to disk")

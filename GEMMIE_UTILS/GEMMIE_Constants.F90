@@ -399,6 +399,7 @@ MODULE GEMMIE_CONSTANTS
 
     INTEGER,  PARAMETER :: STAB_M_DIFF_NORM=1
     INTEGER,  PARAMETER :: STAB_GRAD_NORM=2
+    INTEGER,  PARAMETER :: STAB_MIN_GRAD_SUPPORT=3
 
 
 !---------------------------------------------------------------------!

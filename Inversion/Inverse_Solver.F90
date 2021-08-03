@@ -27,24 +27,32 @@ MODULE INVERSE_SOLVER_MODULE
 
 
     TYPE INVERSE_PROBLEM
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE (MODEL_DOMAIN_TYPE) :: m_data
+        REAL(DP) :: V_domain=R_ZERO
+
+        TYPE (FORWARD_PROBLEM) :: fwd_problem
         TYPE (STATION_TYPE), ALLOCATABLE :: stations(:)
         INTEGER, ALLOCATABLE :: Base_stations(:) 
         INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
-        TYPE (MODEL_DOMAIN_TYPE) :: m_data
-        TYPE (FORWARD_PROBLEM) :: fwd_problem
-        TYPE (FIELDS_TREE)  :: adjoint_fields
-        TYPE(MPI_STATE_TYPE) :: mpi
-        REAL(DP) :: lambda=R_ZERO
-        REAL(DP), ALLOCATABLE :: grad(:)
-        REAL(DP), ALLOCATABLE :: stab_grad(:)
-        REAL(DP) :: V_corr=R_ONE
         REAL(DP) :: resp_misfit
+
+        TYPE (FIELDS_TREE)  :: adjoint_fields
+        REAL(DP), ALLOCATABLE :: grad(:)
+
+        REAL(DP) :: lambda=R_ZERO
         REAL(DP) :: stab_val=R_ZERO
-        REAL(DP) :: t_func
+        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_MIN_GRAD_SUPPORT)=R_ZERO
+        REAL(DP), ALLOCATABLE :: stab_grad(:)
         REAL(DP), ALLOCATABLE :: m0(:)
+
+        REAL(DP) :: t_func
     ENDTYPE
 
     CHARACTER(len=*), PARAMETER :: LBFGS_LOG_FILE="LBFGS.log"
+
+    REAL(DP), PARAMETER :: STAB_MIN_GRAD_SUPPORT_SCALE=50.0_DP
+
 
     PUBLIC :: INVERSE_PROBLEM 
 
@@ -66,6 +74,9 @@ CONTAINS
             
             CALL LOAD_INVERSION_DATA(run_data_in, mpi_fwd, inv_problem)
 
+            CALL CALCULATE_STABILIZER(inv_problem)
+
+            CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
             CALL SOLVE_OPTIMIZATION_PROBLEM(inv_problem)
           
             
@@ -113,6 +124,7 @@ CONTAINS
             ENDIF
 
             CALL INITIALAIZE_M(inv_problem)
+            CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         ENDSUBROUTINE
 
         SUBROUTINE SCALE_WEIGHTS(Stations, Q)
@@ -259,6 +271,8 @@ CONTAINS
 
             inv_problem%t_func=inv_problem%resp_misfit&
                 +inv_problem%lambda*inv_problem%stab_val
+            CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit, &
+                inv_problem%lambda*inv_problem%stab_val])
         ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_STABILIZER(inv_problem)
@@ -282,12 +296,22 @@ CONTAINS
                                     inv_problem%fwd_problem%run_data%CART_Anomaly,&
                                     stab, stab_grad)
                             ENDIF
-                            stab=stab*inv_problem%V_corr
-                            stab_grad=stab_grad*inv_problem%V_corr
+                        CASE(STAB_MIN_GRAD_SUPPORT)
+                            IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                            ELSE
+                                CALL CALCULATE_STAB_MIN_GRAD_SUPPORT(inv_problem%m_data,mpi,&
+                                    inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                                    inv_problem%stab_params(1, SK), &
+                                    stab, stab_grad)
+                            ENDIF
                         CASE DEFAULT
                             CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
                             STOP 26 
                     ENDSELECT 
+                    IF (mpi%master) THEN
+                        stab=stab*inv_problem%stab_params(2, SK)
+                        stab_grad=stab_grad*inv_problem%stab_params(2, SK)
+                    ENDIF
                 ENDIF
             ENDASSOCIATE
         ENDSUBROUTINE
@@ -945,8 +969,7 @@ CONTAINS
 
         SUBROUTINE INITIALAIZE_M(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-            INTEGER :: loc_size(3), Iz, Ix, Iy, L
-            REAL(DP) :: V0, hmin
+            INTEGER :: loc_size(3)
             ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                     m_data=>inv_problem%m_data, &
                     mpi=>inv_problem%fwd_problem%mpi, &
@@ -964,6 +987,21 @@ CONTAINS
                 m_data%min_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%min_sig, m_data)
                 m_data%max_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%max_sig, m_data)
 
+            ENDASSOCIATE
+        ENDSUBROUTINE
+
+
+
+    SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
+            INTEGER ::  Iz, Ix, Iy, L
+            REAL(DP) :: V0, hmin
+            ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
+                    m_data=>inv_problem%m_data, &
+                    mpi=>inv_problem%fwd_problem%mpi, &
+                    run_data=>inv_problem%fwd_problem%run_data)
+
+
                 ALLOCATE(inv_problem%grad(m_data%L))
                 ALLOCATE(inv_problem%stab_grad(m_data%L))
 
@@ -974,34 +1012,87 @@ CONTAINS
                         m_data%cell_volume(Iz,:,:)=run_data%CART_Anomaly%dx* &
                             run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
                     ENDDO
-                    hmin=MIN(run_data%CART_Anomaly%dx,run_data%CART_Anomaly%dy, MINVAL(run_data%CART_Anomaly%dz))
+                    hmin=GEOM_AVERAGE([run_data%CART_Anomaly%dx, run_data%CART_Anomaly%dy, &
+                       run_data%CART_Anomaly%dz])
                 ENDIF
                 V0=R_ZERO
+                m_data%m_volume=R_ZERO
                 DO Iy=LBOUND(siga,3), UBOUND(siga,3)
                     DO Ix=1, SIZE(siga,2)
                         DO Iz=1, SIZE(siga,1)
                             L=m_data%mask(Iz, Ix, Iy)
-                            IF (L>0) V0=V0+m_data%cell_volume(Iz, Ix, Iy)
+                            IF (L>0) THEN
+                                V0=V0+m_data%cell_volume(Iz, Ix, Iy)
+                                m_data%m_volume(L)=m_data%m_volume(L)+&
+                                    m_data%cell_volume(Iz, Ix, Iy)
+                            ENDIF
                         ENDDO
                     ENDDO
                 ENDDO
                 CALL GET_SUM(V0, mpi%comm)
-                inv_problem%V_corr=hmin/V0
+                CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
+                m_data%m_volume=m_data%m_volume/V0
+                m_data%cell_volume=m_data%cell_volume/V0
+                inv_problem%V_domain=V0
+
+                inv_problem%stab_params(2,:)=R_ONE
+
+                inv_problem%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)
+                IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
+                    inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
+                        inv_problem%fwd_problem%run_data%inv_input%stab_params(1)**2
+                    inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
+                        inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)/hmin**2
+                    
+                    inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE
+                ENDIF
             ENDASSOCIATE
-        ENDSUBROUTINE
+    ENDSUBROUTINE
+        
+
+
+
+        FUNCTION GEOM_AVERAGE(A) RESULT(RES)
+            REAL(DP), INTENT(IN) :: A(:)
+            REAL(DP) :: RES
+            RES= SUM(LOG(A))/SIZE(A)
+            RES=EXP(RES)
+        ENDFUNCTION
 
 
         SUBROUTINE PRINT_STEP_INFO(K, inv_problem)
             INTEGER, INTENT(IN) :: K
             TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
-            CHARACTER(len=128) :: msg(2)
-            WRITE(msg(1), '(A, I4, A,  G15.8)') 'FWD RUN: ', K, " Responses' misfit", inv_problem%resp_misfit
-            WRITE(msg(2), '(A, I4, A,  G15.8,  G15.8)') 'FWD RUN: ', K,  ' Max grad',&
-                MAXVAL(ABS(inv_problem%grad)), SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad))
-            CALL LOGGER(msg)
-            CALL PRINTF_LOG("Min/Max sigma_a:", EXP([MINVAL(inv_problem%m_data%m), &
-                MAXVAL(inv_problem%m_data%m)])*inv_problem%m_data%sigma0 )
+            REAL(DP) :: mmsig(2)
+
+            mmsig(1)=EXP(MINVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
+            mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
+         
+            CALL PRINT_FORMTATED_INFO_LINE(K, "Responses' misfit", inv_problem%resp_misfit)
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Misfit gradient max',  MAXVAL(ABS(inv_problem%grad)))
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Misfit gradient L2 norm', &
+                SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad)))
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer gradient max', MAXVAL(ABS(inv_problem%stab_grad)))
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer gradient L2 norm', &
+                SQRT(DOT_PRODUCT(inv_problem%stab_grad, inv_problem%stab_grad)))
+
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Min sigma', mmsig(1))
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', mmsig(2))
         ENDSUBROUTINE
+
+        SUBROUTINE PRINT_FORMTATED_INFO_LINE(K, label, val)
+            INTEGER, INTENT(IN) :: K
+            CHARACTER(len=*), INTENT(IN) :: label
+            REAL(DP), INTENT(IN) :: val
+            CHARACTER(len=128) :: msg
+            CHARACTER(len=*), PARAMETER :: INFO_FMT='(A, 1X, I4, 1X, A30, 1X, ES10.3E3)'
+            CHARACTER(len=30) :: str
+            str=TRIM(label)//':'
+            WRITE(msg, INFO_FMT) 'FWD RUN:', K, str, val
+            CALL LOGGER(msg)
+        ENDSUBROUTINE
+
 
 
         FUNCTION WEIGHTED_DIFFERENCE2(W, A, B) RESULT(RES)

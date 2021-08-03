@@ -16,6 +16,10 @@ MODULE STABILIZERS_MODULE
         MODULE PROCEDURE CALCULATE_GRAD_NORM2_SPH
     ENDINTERFACE
 
+    INTERFACE CALCULATE_STAB_MIN_GRAD_SUPPORT
+        MODULE PROCEDURE CALCULATE_MIN_GRAD_SUPPORT_CART
+    ENDINTERFACE
+
     INTERFACE CALCULATE_STAB_M_NORM2
         MODULE PROCEDURE CALCULATE_M_NORM2
     ENDINTERFACE
@@ -24,19 +28,25 @@ MODULE STABILIZERS_MODULE
     PUBLIC :: CALCULATE_STAB_M_NORM2
 
     PUBLIC :: CALCULATE_STAB_GRAD_NORM2
+    PUBLIC :: CALCULATE_STAB_MIN_GRAD_SUPPORT
 CONTAINS
 
 
         SUBROUTINE CALCULATE_M_NORM2(m_data, mpi, m0, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-            REAL(DP), INTENT(IN) :: m0(:)
+            REAL(DP), ALLOCATABLE, INTENT(IN) :: m0(:)
             REAL(DP), INTENT(OUT) :: stab
             REAL(DP), INTENT(OUT) :: grad(:)
             stab=R_ZERO
             IF (mpi%master) THEN
-                stab=SUM(ABS(m_data%m-m0)**2)
-                grad=R_TWO*(m_data%m-m0)
+                IF (ALLOCATED(m0)) THEN
+                    stab=SUM(ABS(m_data%m-m0)**2*m_data%m_volume)
+                    grad=R_TWO*(m_data%m-m0)*m_data%m_volume
+                ELSE
+                    stab=SUM(ABS(m_data%m)**2*m_data%m_volume)
+                    grad=R_TWO*(m_data%m)*m_data%m_volume
+                ENDIF
             ENDIF
         ENDSUBROUTINE
 
@@ -64,15 +74,56 @@ CONTAINS
             CALL GET_SUM_AT_MASTER(grad, mpi)
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_DIFF_SQR_ALONG_Z(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE CALCULATE_MIN_GRAD_SUPPORT_CART(m_data, mpi, Anomaly, beta2, stab, grad)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            REAL(DP), INTENT(IN) :: beta2
+            REAL(DP), INTENT(OUT) :: stab
+            REAL(DP), INTENT(OUT) :: grad(:)
+            REAL(DP) :: stab0(3), st
+            REAL(DP) :: gr(2,3)
+            INTEGER :: LL(2,3)
+            INTEGER :: Ix, Iy, Iz, I, J
+            stab=R_ZERO
+            grad=R_ZERO
+            DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+                DO Ix=1, Anomaly%Nx
+                    DO Iz=1, Anomaly%Nz
+                        stab0=R_ZERO
+                        gr=R_ZERO
+                        CALL ADD_DIFF_SQR_ALONG_Z(m_data, Anomaly,  Iz, Ix, Iy, stab0(1), gr(:,1), LL(:,1))
+                        CALL ADD_DIFF_SQR_ALONG_X(m_data, Anomaly,  Iz, Ix, Iy, stab0(2), gr(:,2), LL(:,2))
+                        CALL ADD_DIFF_SQR_ALONG_Y(m_data, Anomaly,  Iz, Ix, Iy, stab0(3), gr(:,3), LL(:,3))
+                        st=SUM(stab0)
+                        stab=stab+(st/(st+beta2))*m_data%cell_volume(Iz, Ix, Iy)
+                        gr=gr*beta2/((st+beta2)**2)*m_data%cell_volume(Iz, Ix, Iy)
+                        DO I=1,3
+                            DO J=1,2
+                                IF (LL(J,I)>0) THEN
+                                    grad(LL(J,I))=grad(LL(J,I))+gr(J,I)
+                                ENDIF
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+
+            CALL GET_SUM_AT_MASTER(stab, mpi)
+            CALL GET_SUM_AT_MASTER(grad, mpi)
+        ENDSUBROUTINE
+        SUBROUTINE ADD_DIFF_SQR_ALONG_Z(m_data, Anomaly,  Iz, Ix, Iy, stab, grad, LL)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
+            INTEGER, OPTIONAL, INTENT(OUT) :: LL(2)
             INTEGER  :: L1, L2, L
             REAL(DP) :: d
 
+            IF ( PRESENT(LL))  LL=0
+                
             IF (Anomaly%Nz==1) RETURN
             L=m_data%mask(Iz, Ix, Iy)
             IF (L<=0) RETURN
@@ -103,34 +154,56 @@ CONTAINS
                     RETURN
                 ENDIF
             ENDIF
-            CALL ADD_DIFF_SQR_INT(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+            IF (.NOT. PRESENT(LL))  THEN
+                CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+            ELSE
+                CALL DIFF_SQR(m_data, d,  L1, L2, stab, grad)
+                LL(1)=L1
+                LL(2)=L2
+            ENDIF
         ENDSUBROUTINE
 
 
-        SUBROUTINE ADD_DIFF_SQR_INT(m_data, d,  L1, L2,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2,  Iz, Ix, Iy, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             REAL(DP), INTENT(IN) :: d
             INTEGER, INTENT(IN) :: L1, L2, Iz, Ix, Iy
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
-            REAL(DP) :: m1, m2, w
-            w=m_data%cell_volume(Iz, Ix, Iy)/d/d
-            m1=m_data%m(L1)
-            m2=m_data%m(L2)
-            stab=stab+(m1-m2)**2*w
-            grad(L1)=grad(L1)+R_TWO*(m1-m2)*w
-            grad(L2)=grad(L2)+R_TWO*(m2-m1)*w
+            REAL(DP) ::  stab2, gr2(2)
+            CALL  DIFF_SQR(m_data, d,  L1, L2, stab2, gr2)
+            stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
+            gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
+            stab=stab+stab2
+            grad(L1)=grad(L1)+gr2(1)
+            grad(L2)=grad(L2)+gr2(2)
         ENDSUBROUTINE
 
+        SUBROUTINE DIFF_SQR(m_data, d,  L1, L2, stab, grad)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            REAL(DP), INTENT(IN) :: d
+            INTEGER, INTENT(IN) :: L1, L2
+            REAL(DP), INTENT(OUT) :: stab
+            REAL(DP), INTENT(OUT) :: grad(2)
+            REAL(DP) :: m1, m2, w
+            w=R_ONE/d/d
+            m1=m_data%m(L1)
+            m2=m_data%m(L2)
+            stab=(m1-m2)**2*w
+            grad(1)=R_TWO*(m1-m2)*w
+            grad(2)=R_TWO*(m2-m1)*w
+        ENDSUBROUTINE
 
-        SUBROUTINE ADD_DIFF_SQR_ALONG_X(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE ADD_DIFF_SQR_ALONG_X(m_data, Anomaly,  Iz, Ix, Iy, stab, grad, LL)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
+            INTEGER, OPTIONAL, INTENT(OUT) :: LL(2)
             INTEGER  :: L1, L2, L
             REAL(DP) :: d
+            IF ( PRESENT(LL))  LL=0
             L=m_data%mask(Iz, Ix, Iy)
             IF (L<=0) RETURN
 
@@ -159,17 +232,26 @@ CONTAINS
                     RETURN
                 ENDIF
             ENDIF
-            CALL ADD_DIFF_SQR_INT(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+
+            IF (.NOT. PRESENT(LL))  THEN
+                CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+            ELSE
+                CALL DIFF_SQR(m_data, d,  L1, L2, stab, grad)
+                LL(1)=L1
+                LL(2)=L2
+            ENDIF
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_DIFF_SQR_ALONG_Y(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE ADD_DIFF_SQR_ALONG_Y(m_data, Anomaly,  Iz, Ix, Iy, stab, grad, LL)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
+            INTEGER, OPTIONAL, INTENT(OUT) :: LL(2)
             INTEGER  :: L1, L2, L
             REAL(DP) :: d
+            IF ( PRESENT(LL))  LL=0
             L=m_data%mask(Iz, Ix, Iy)
             IF (L<=0) RETURN
 
@@ -198,7 +280,15 @@ CONTAINS
                     RETURN
                 ENDIF
             ENDIF
-            CALL ADD_DIFF_SQR_INT(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+            
+            IF (.NOT. PRESENT(LL))  THEN
+
+                CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+            ELSE
+                CALL DIFF_SQR(m_data, d,  L1, L2, stab, grad)
+                LL(1)=L1
+                LL(2)=L2
+            ENDIF
         ENDSUBROUTINE
 
 
@@ -238,7 +328,7 @@ CONTAINS
             L=m_data%mask(Ir, Itheta, Iphi)
             IF (L<=0) RETURN
 
-            CALL ADD_DIFF_SQR_INT(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
+            CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
         ENDSUBROUTINE
 
 
@@ -255,7 +345,7 @@ CONTAINS
             L=m_data%mask(Ir, Itheta, Iphi)
             IF (L<=0) RETURN
 
-            CALL ADD_DIFF_SQR_INT(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
+            CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
         ENDSUBROUTINE
 
         SUBROUTINE ADD_DIFF_SQR_ALONG_PHI(m_data, Anomaly,  Ir, Itheta, Iphi, stab, grad)
@@ -267,7 +357,7 @@ CONTAINS
             INTEGER  :: L1, L2, L
             REAL(DP) :: d
             L=m_data%mask(Ir, Itheta, Iphi)
-            CALL ADD_DIFF_SQR_INT(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
+            CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
         ENDSUBROUTINE
 
 ENDMODULE

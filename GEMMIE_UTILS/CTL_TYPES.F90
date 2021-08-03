@@ -143,9 +143,10 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: final_responses
         LOGICAL :: Normalize_by_Nrf=.TRUE.
         INTEGER :: Stab_kind=STAB_GRAD_NORM
+        REAL(DP), ALLOCATABLE :: stab_params(:)
         REAL(DP) :: lambda=0.1_DP
-        REAL(DP) :: grad_threshold=1E-12_DP
-        REAL(DP) :: misfit_threshold=0.01_DP
+        REAL(DP) :: grad_threshold=1E-5_DP
+        REAL(DP) :: misfit_threshold=0.1_DP
         INTEGER :: LBFGS_MEM=20
         REAL(DP) :: min_sig=1e-7_DP
         REAL(DP) :: max_sig=2e1_DP
