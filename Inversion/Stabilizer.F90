@@ -82,8 +82,9 @@ CONTAINS
             REAL(DP), INTENT(OUT) :: stab
             REAL(DP), INTENT(OUT) :: grad(:)
             REAL(DP) :: stab0(3), st
-            REAL(DP) :: gr(2,3)
-            INTEGER :: LL(2,3)
+            REAL(DP) :: gr(2,2), grz(3)
+            INTEGER :: LL(2,2)
+            INTEGER :: LLz(3)
             INTEGER :: Ix, Iy, Iz, I, J
             stab=R_ZERO
             grad=R_ZERO
@@ -92,19 +93,27 @@ CONTAINS
                     DO Iz=1, Anomaly%Nz
                         stab0=R_ZERO
                         gr=R_ZERO
-                        CALL ADD_DIFF_SQR_ALONG_Z(m_data, Anomaly,  Iz, Ix, Iy, stab0(1), gr(:,1), LL(:,1))
-                        CALL ADD_DIFF_SQR_ALONG_X(m_data, Anomaly,  Iz, Ix, Iy, stab0(2), gr(:,2), LL(:,2))
-                        CALL ADD_DIFF_SQR_ALONG_Y(m_data, Anomaly,  Iz, Ix, Iy, stab0(3), gr(:,3), LL(:,3))
+                        grz=R_ZERO
+                        CALL ADD_DIFF_SQR_ALONG_Z(m_data, Anomaly,  Iz, Ix, Iy, stab0(1), grz, LLz)
+                        CALL ADD_DIFF_SQR_ALONG_X(m_data, Anomaly,  Iz, Ix, Iy, stab0(2), gr(:,1), LL(:,1))
+                        CALL ADD_DIFF_SQR_ALONG_Y(m_data, Anomaly,  Iz, Ix, Iy, stab0(3), gr(:,2), LL(:,2))
                         st=SUM(stab0)
                         stab=stab+(st/(st+beta2))*m_data%cell_volume(Iz, Ix, Iy)
                         gr=gr*beta2/((st+beta2)**2)*m_data%cell_volume(Iz, Ix, Iy)
-                        DO I=1,3
+                        grz=grz*beta2/((st+beta2)**2)*m_data%cell_volume(Iz, Ix, Iy)
+                        DO I=1,2
                             DO J=1,2
                                 IF (LL(J,I)>0) THEN
                                     grad(LL(J,I))=grad(LL(J,I))+gr(J,I)
                                 ENDIF
                             ENDDO
                         ENDDO
+                        DO J=1,3
+                            IF (LLz(J)>0) THEN
+                                grad(LLz(J))=grad(LLz(J))+grz(J)
+                            ENDIF
+                        ENDDO
+
                     ENDDO
                 ENDDO
             ENDDO
@@ -118,14 +127,16 @@ CONTAINS
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
-            INTEGER, OPTIONAL, INTENT(OUT) :: LL(2)
+            INTEGER, OPTIONAL, INTENT(OUT) :: LL(3)
             INTEGER  :: L1, L2, L
-            REAL(DP) :: d
+            REAL(DP) :: d, d2(2)
+            LOGICAL :: cent_diff
 
             IF ( PRESENT(LL))  LL=0
                 
             IF (Anomaly%Nz==1) RETURN
             L=m_data%mask(Iz, Ix, Iy)
+            cent_diff=.FALSE.
             IF (L<=0) RETURN
 
             IF (Iz==1) THEN
@@ -144,6 +155,7 @@ CONTAINS
                 IF (L1>0 .AND. L2 >0) THEN
                     d=(Anomaly%dz(Iz-1)+Anomaly%dz(Iz+1))/R_TWO&
                         +Anomaly%dz(Iz)
+                    cent_diff=.TRUE.
                 ELSEIF (L1<=0 .AND. L2>0) THEN
                     d=(Anomaly%dz(Iz)+Anomaly%dz(Iz+1))/R_TWO
                     L1=L
@@ -154,12 +166,28 @@ CONTAINS
                     RETURN
                 ENDIF
             ENDIF
-            IF (.NOT. PRESENT(LL))  THEN
-                CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+
+            IF (cent_diff) THEN
+                d2(1)=(Anomaly%dz(Iz)+Anomaly%dz(Iz+1))/R_TWO
+                d2(2)=(Anomaly%dz(Iz)+Anomaly%dz(Iz-1))/R_TWO
+                IF (.NOT. PRESENT(LL))  THEN
+                    CALL ADD_DIFF_SQR_INTEGRAL_3(m_data, d2, L1, L2, L, Iz, Ix, Iy, stab, grad)
+                ELSE
+                    CALL DIFF_SQR_3(m_data, d2,  L1, L2, L, stab, grad)
+                    LL(1)=L1
+                    LL(2)=L2
+                    LL(3)=L
+                ENDIF
             ELSE
-                CALL DIFF_SQR(m_data, d,  L1, L2, stab, grad)
-                LL(1)=L1
-                LL(2)=L2
+                IF (.NOT. PRESENT(LL))  THEN
+                    CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Iz, Ix, Iy, stab, grad)
+                ELSE
+                    CALL DIFF_SQR(m_data, d,  L1, L2, stab, grad(1:2))
+                    grad(3)=R_ZERO
+                    LL(1)=L1
+                    LL(2)=L2
+                    LL(3)=0
+                ENDIF
             ENDIF
         ENDSUBROUTINE
 
@@ -179,6 +207,22 @@ CONTAINS
             grad(L2)=grad(L2)+gr2(2)
         ENDSUBROUTINE
 
+        SUBROUTINE ADD_DIFF_SQR_INTEGRAL_3(m_data, d,  L1, L2, L,  Iz, Ix, Iy, stab, grad)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            REAL(DP), INTENT(IN) :: d(2)
+            INTEGER, INTENT(IN) :: L1, L2, L, Iz, Ix, Iy
+            REAL(DP), INTENT(INOUT) :: stab
+            REAL(DP), INTENT(INOUT) :: grad(:)
+            REAL(DP) ::  stab2, gr2(3)
+            CALL  DIFF_SQR_3(m_data, d,  L1, L2, L, stab2, gr2)
+            stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
+            gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
+            stab=stab+stab2
+            grad(L1)=grad(L1)+gr2(1)
+            grad(L2)=grad(L2)+gr2(2)
+            grad(L)=grad(L)+gr2(3)
+        ENDSUBROUTINE
+
         SUBROUTINE DIFF_SQR(m_data, d,  L1, L2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             REAL(DP), INTENT(IN) :: d
@@ -192,6 +236,26 @@ CONTAINS
             stab=(m1-m2)**2*w
             grad(1)=R_TWO*(m1-m2)*w
             grad(2)=R_TWO*(m2-m1)*w
+        ENDSUBROUTINE
+
+        SUBROUTINE DIFF_SQR_3(m_data, d,  L1, L2, L, stab, grad)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            REAL(DP), INTENT(IN) :: d(2)
+            INTEGER, INTENT(IN) :: L1, L2, L
+            REAL(DP), INTENT(OUT) :: stab
+            REAL(DP), INTENT(OUT) :: grad(3)
+            REAL(DP) :: m1, m2, m0, d2(2),w, q
+            m1=m_data%m(L1)
+            m2=m_data%m(L2)
+            m0=m_data%m(L)
+            d2=d**2
+            w=(d(1)+d(2))*d(1)*d(2)
+            w=R_ONE/(w**2)
+            q=(d2(2)*m1-d2(1)*m2-(d2(2)-d2(1))*m0)
+            stab=q**2*w
+            grad(1)=R_TWO*q*w*d2(2)
+            grad(2)=-R_TWO*q*w*d2(1)
+            grad(3)=R_TWO*(d2(1)-d2(2))*q*w
         ENDSUBROUTINE
 
         SUBROUTINE ADD_DIFF_SQR_ALONG_X(m_data, Anomaly,  Iz, Ix, Iy, stab, grad, LL)
