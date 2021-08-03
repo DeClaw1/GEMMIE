@@ -206,8 +206,18 @@ MODULE RESPONSES_IO
             COMPLEX(DP) :: val_cmpx1(1)
             COMPLEX(DP) :: val_cmpx3(3)
             REAL(DP) :: val_real22(2,2)
-
-            CALL CREATE_GROUP(st_id, Response_nm, Irp, resp_id)
+            
+            INTEGER :: Nrp_min, Nrp_max, Nrp
+            LOGICAL :: exst
+            resp_id=GET_GROUP_ID_BY_TEMPLATE_N(st_id, Response_nm, Irp, exst)
+            IF ( .NOT. exst) THEN
+                CALL CREATE_GROUP(st_id, Response_nm, Irp, resp_id)
+            ELSE
+                CALL CLOSE_GROUP(resp_id)
+                CALL GET_GROUPS_NUMBER_BY_TEMPLATE(st_id, Response_nm,&
+                    Nrp_min, Nrp_max, Nrp )
+                CALL CREATE_GROUP(st_id, Response_nm, Nrp_max+1, resp_id)
+            ENDIF
 
             CALL ADD_ATTRIBUTE(resp_id, Frequency_nm, resp%freq)
 
