@@ -54,6 +54,11 @@ MODULE INVERSE_SOLVER_MODULE
 
     REAL(DP), PARAMETER :: STAB_MIN_GRAD_SUPPORT_SCALE=50.0_DP
 
+    INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
+    INTEGER, PARAMETER ::LBFGS_NEW_X =2
+    INTEGER, PARAMETER ::LBFGS_ERROR =3
+    INTEGER, PARAMETER ::LBFGS_CONVERGED =4
+    INTEGER, PARAMETER ::LBFGS_STOP =5
 
     PUBLIC :: INVERSE_PROBLEM 
 
@@ -155,11 +160,10 @@ CONTAINS
             INTEGER,  ALLOCATABLE  :: nbd(:), iwa(:)
             REAL(DP), ALLOCATABLE  :: l_bnd(:), u_bnd(:), wa(:)
             REAL(DP), ALLOCATABLE  :: m0(:)
-            REAL(DP) :: var_m
             INTEGER, PARAMETER :: COMPUTE_FG=1
             INTEGER, PARAMETER :: STOP_CALCULATION=COMPUTE_FG+1
             INTEGER :: cmd
-            INTEGER :: K
+            INTEGER :: K, Itask
             INTEGER :: U
             CHARACTER(len=:), ALLOCATABLE :: fname
             ASSOCIATE(mpi=>inv_problem%mpi, &
@@ -193,7 +197,7 @@ CONTAINS
                     CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR, fname)
                     U=OPEN_FOR_WRITE(fname)
                     isave(24)=U
-                LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
+                    LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
                             task.eq.'START') 
 
 
@@ -201,61 +205,74 @@ CONTAINS
                             wa, iwa, task, iprint,&
                             csave, lsave, isave, dsave )
 
+                        Itask=TASK_STR_2_NUM(task)
 
-                        IF (task(1:2) == 'FG') THEN
-                            
-                            CALL BROADCAST(cmd, mpi)
-                            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-                            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
-                            CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
-                            
-                            IF (inv_problem%resp_misfit<inv_params%misfit_threshold) THEN
-                                cmd=STOP_CALCULATION
+                        SELECTCASE(Itask)
+                            CASE (LBFGS_FWD_RUN)
+
+                                CALL BROADCAST(cmd, mpi)
+                                CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+                                CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+                                CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
+
+                                IF (inv_problem%resp_misfit<inv_params%misfit_threshold) THEN
+                                    cmd=STOP_CALCULATION
+                                    CALL PRINT_STEP_INFO(K, inv_problem)
+                                    CALL BROADCAST(cmd, mpi)
+                                    EXIT LBFGS_LOOP_0
+                                ELSE
+                                    CALL BROADCAST(cmd, mpi)
+                                ENDIF
+
+                                CALL CALCULATE_GRADIENT(inv_problem)
                                 CALL PRINT_STEP_INFO(K, inv_problem)
+                                K=K+1
+                            CASE (LBFGS_STOP, LBFGS_CONVERGED, LBFGS_ERROR)
+                                cmd=STOP_CALCULATION
                                 CALL BROADCAST(cmd, mpi)
                                 EXIT LBFGS_LOOP_0
-                            ELSE
-                                CALL BROADCAST(cmd, mpi)
-                            ENDIF
-
-                            CALL CALCULATE_GRADIENT(inv_problem)
-                            CALL PRINT_STEP_INFO(K, inv_problem)
-                            K=K+1
-                        ELSEIF (task =='NEW_X') THEN
-                            IF (m0(1)<0) THEN
-                                m0=x
-                            ELSE
-                                var_m=MAXVAL(ABS(m0-x))
-                                m0=x
-                                CALL PRINTF_LOG("Max difference with previous m:", var_m)
-                            ENDIF
-                        ENDIF
+                            CASE (LBFGS_NEW_X)
+                                CYCLE LBFGS_LOOP_0
+                            CASE DEFAULT
+                        ENDSELECT
                     ENDDO LBFGS_LOOP_0
-
-                    IF (cmd/=STOP_CALCULATION) THEN 
-                        cmd=STOP_CALCULATION
-                        CALL BROADCAST(cmd, mpi)
-                    ENDIF
                 ELSE
                     LBFGS_LOOP: DO
 
-                            CALL BROADCAST(cmd, mpi)
-                            IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
-                            
-                            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-                            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
-                            CALL BROADCAST(cmd, mpi)
-                            IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
-                            
-                            CALL CALCULATE_GRADIENT(inv_problem)
+                        CALL BROADCAST(cmd, mpi)
+                        IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
+
+                        CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+                        CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+                        CALL BROADCAST(cmd, mpi)
+                        IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
+                        CALL CALCULATE_GRADIENT(inv_problem)
                     ENDDO LBFGS_LOOP
                 ENDIF
+
                 IF (mpi%master) THEN   
                     CLOSE (U)
                 ENDIF 
             ENDASSOCIATE
 
         ENDSUBROUTINE
+
+        FUNCTION  TASK_STR_2_NUM(task) RESULT(Itask)
+            CHARACTER(len=60), INTENT(IN) :: task
+            INTEGER :: Itask
+            Itask=LBFGS_STOP
+            IF (task(1:2)=='FG') THEN
+                Itask=LBFGS_FWD_RUN
+            ELSEIF(task(1:5)=='NEW_X') THEN
+                Itask=LBFGS_NEW_X
+            ELSEIF(task(1:5)=='ERROR') THEN
+                Itask=LBFGS_ERROR
+            ELSEIF (task(1:11)=='CONVERGENCE') THEN 
+                Itask=LBFGS_CONVERGED
+            ENDIF
+
+        ENDFUNCTION
+
 
         SUBROUTINE CALCULATE_TAGRET_FUNCION(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -1033,19 +1050,18 @@ CONTAINS
                 CALL GET_SUM(V0, mpi%comm)
                 CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
                 m_data%m_volume=m_data%m_volume/V0
-                m_data%cell_volume=m_data%cell_volume/V0
                 inv_problem%V_domain=V0
 
                 inv_problem%stab_params(2,:)=R_ONE
 
-                inv_problem%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)
+                inv_problem%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
                 IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
                     inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
                         inv_problem%fwd_problem%run_data%inv_input%stab_params(1)**2
                     inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
                         inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)/hmin**2
                     
-                    inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE
+                    inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE/V0
                 ENDIF
             ENDASSOCIATE
     ENDSUBROUTINE
