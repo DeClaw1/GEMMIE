@@ -50,7 +50,10 @@ PROGRAM CALC_RESPONSES
             CALL PARSE_ARGS_FOR_ADD(1, fin_nm, K_resp, &
                 fout_nm, noise_level)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level)
-        CASE ("--extract")
+        CASE ("--extract-by-number")
+            CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
+            CALL EXTRACT_STATIONS_BY_NUM(fin_nm(1), fin_nm(2), fout_nm)
+        CASE ("--extract-by-coordinates")
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
         CASE DEFAULT
@@ -198,7 +201,7 @@ PROGRAM CALC_RESPONSES
         ENDSUBROUTINE
 
 
-        SUBROUTINE EXTRACT_STATIONS_BY_FILE(Stations_fname, Stations_list, fout)
+        SUBROUTINE EXTRACT_STATIONS_BY_NUM(Stations_fname, Stations_list, fout)
             CHARACTER(len=*), INTENT(IN) :: Stations_fname, Stations_list
             CHARACTER(len=*), INTENT(IN) :: fout
             INTEGER(HID_T) :: file_in_id
@@ -211,7 +214,7 @@ PROGRAM CALC_RESPONSES
 
 
             CALL OPEN_FILE_RD(TRIM(Stations_fname), file_in_id)
-            CALL LOGGER("Responses will be copied from "//TRIM(Stations_fname)&
+            CALL LOGGER("Responses will be extracted from "//TRIM(Stations_fname)&
                 //" to "//TRIM(fout))
             CALL CREATE_EMPTY_FILE(TRIM(fout))
             CALL OPEN_FILE_RW(TRIM(fout), file_out_id)
@@ -250,6 +253,46 @@ PROGRAM CALC_RESPONSES
         ENDSUBROUTINE
 
 
+        SUBROUTINE EXTRACT_STATIONS_BY_FILE(Stations_fname, Stations_list, fout)
+            CHARACTER(len=*), INTENT(IN) :: Stations_fname, Stations_list
+            CHARACTER(len=*), INTENT(IN) :: fout
+            INTEGER(HID_T) :: file_in_id
+            INTEGER(HID_T) :: file_out_id
+            INTEGER ::  Lst, I
+            INTEGER :: U, stat
+            CHARACTER(len=1) :: C
+            CHARACTER(len=128) :: num
+            LOGICAL :: in_num, num_done
+            REAL(DP), ALLOCATABLE :: st_coords(:,:)
+            INTEGER, ALLOCATABLE :: Station_num(:)
+            REAL(DP) :: coords(3)
+            CALL GET_COORDS_FOR_ALL_STATIONS(Stations_fname, st_coords, Station_num)
+
+            CALL OPEN_FILE_RD(TRIM(Stations_fname), file_in_id)
+            CALL LOGGER("Responses will be extracted from "//TRIM(Stations_fname)&
+                //" to "//TRIM(fout))
+            CALL CREATE_EMPTY_FILE(TRIM(fout))
+            CALL OPEN_FILE_RW(TRIM(fout), file_out_id)
+
+            U=OPEN_FOR_READ(TRIM(Stations_list))
+            Lst=0
+            DO
+                READ(U,FMT=*, IOSTAT=stat) coords
+                DO I=1, SIZE(st_coords,2)
+                    IF (ALL(EQ_REALS(coords, st_coords(:,I)))) THEN
+                        CALL COPY_STATION(file_in_id, file_out_id, Station_num(I))
+                        Lst=Lst+1
+                        coords=HUGE(R_ONE)
+                       EXIT 
+                    ENDIF
+                ENDDO
+               IF (stat==iostat_end) EXIT
+            ENDDO
+            CLOSE(U)
+            CALL PRINTF_LOG("Number of extracted stations: ", Lst)
+            CALL FINALIZE_WORK_WITH_FILE(file_in_id)
+            CALL FINALIZE_WORK_WITH_FILE(file_out_id)
+        ENDSUBROUTINE
 
         SUBROUTINE LOAD_TOTAL_FIELD(file_id, cmp, F)
             INTEGER(HID_T), INTENT(IN) :: file_id
