@@ -117,8 +117,8 @@ CONTAINS
                 inv_problem%Base_stations, Nrf)
             IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
                 CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
-                CALL PRINTF_LOG("Weights in repsonses misfit are normalized by number of response:", Nrf)
-                CALL LOGGER("In typical case that means that final mistfit should be less than 1")
+                CALL PRINTF_LOG("Weights in repsonses misfit are normalized by the number of responses:", Nrf)
+                CALL LOGGER("In typical case that means that acceptable final mistfit should be less than 1")
             ENDIF
 
             CALL SET_BASE_STATIONS_PROC(inv_problem)
@@ -178,9 +178,15 @@ CONTAINS
                     ALLOCATE ( iwa(3*L) )
                     ALLOCATE ( wa(2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem) )
                     ALLOCATE(m0(L))
-                    nbd=2
-                    l_bnd=m_data%min_m
-                    u_bnd=m_data%max_m
+                    IF (inv_params%use_sigma_bnd) THEN
+                        nbd=2
+                        l_bnd=m_data%min_m
+                        u_bnd=m_data%max_m
+                    ELSE
+                        nbd=0
+                        l_bnd=m_data%min_m
+                        u_bnd=m_data%max_m
+                    ENDIF
 
                     task = 'START'
 
@@ -210,6 +216,8 @@ CONTAINS
                             CASE (LBFGS_FWD_RUN)
 
                                 CALL BROADCAST(cmd, mpi)
+                                CALL PRING_MINMAX_SIGMA(K, inv_problem)
+
                                 CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
                                 CALL CALCULATE_TAGRET_FUNCION(inv_problem)
                                 CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
@@ -1092,6 +1100,18 @@ CONTAINS
             CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer gradient max', MAXVAL(ABS(inv_problem%stab_grad)))
             CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer gradient L2 norm', &
                 SQRT(DOT_PRODUCT(inv_problem%stab_grad, inv_problem%stab_grad)))
+
+!            CALL PRINT_FORMTATED_INFO_LINE(K, 'Min sigma', mmsig(1))
+!            CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', mmsig(2))
+        ENDSUBROUTINE
+
+        SUBROUTINE PRING_MINMAX_SIGMA(K, inv_problem)
+            INTEGER, INTENT(IN) :: K
+            TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+            REAL(DP) :: mmsig(2)
+
+            mmsig(1)=EXP(MINVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
+            mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
 
             CALL PRINT_FORMTATED_INFO_LINE(K, 'Min sigma', mmsig(1))
             CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', mmsig(2))

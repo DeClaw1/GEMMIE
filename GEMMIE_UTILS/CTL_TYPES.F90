@@ -150,6 +150,7 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: misfit_threshold=0.5_DP
         REAL(DP) :: stagnation_threshold=1E-5_DP
         INTEGER :: LBFGS_MEM=20
+        LOGICAL :: use_sigma_bnd=.TRUE.
         REAL(DP) :: min_sig=1e-7_DP
         REAL(DP) :: max_sig=2e1_DP
     ENDTYPE

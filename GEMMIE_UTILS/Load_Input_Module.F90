@@ -338,8 +338,11 @@ CONTAINS
             run_data%inv_input%grad_threshold)
         CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
 
-        CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
-        CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
+        CALL SET_IF_DEFINED(pinv, "Bounded optimization", run_data%inv_input%use_sigma_bnd)
+        IF (run_data%inv_input%use_sigma_bnd) THEN
+            CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
+            CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
+        ENDIF
         
         CALL SET_IF_DEFINED(pinv, "Stabilizer type", run_data%inv_input%Stab_kind)
         IF (run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN

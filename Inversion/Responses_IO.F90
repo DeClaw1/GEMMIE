@@ -84,6 +84,7 @@ MODULE RESPONSES_IO
     PUBLIC ::LOAD_ALL_STATIONS
     PUBLIC :: COPY_STATION
     PUBLIC :: GET_RESPONSE_NAME
+    PUBLIC :: GET_COORDS_FOR_ALL_STATIONS
     CONTAINS
 
         SUBROUTINE STORE_ALL_STATIONS(Stations, mpi, fname)
@@ -694,6 +695,42 @@ MODULE RESPONSES_IO
             ELSE
                 N=INSITE_RESP
             ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_COORDS_FOR_ALL_STATIONS(fname, coords, Station_num)
+            CHARACTER(len=*), INTENT(IN) :: fname
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: coords(:,:)
+            INTEGER, OPTIONAL, ALLOCATABLE, INTENT(INOUT) :: Station_num(:)
+            INTEGER(HID_T) :: file_id, st_id
+            INTEGER ::   Nst_min, Nst_max, Nst
+            INTEGER :: Jst, Ist
+            LOGICAL :: exists 
+            IF (ALLOCATED(coords)) DEALLOCATE(coords)
+            IF (PRESENT(Station_num)) THEN
+                IF (ALLOCATED(Station_num)) DEALLOCATE(Station_num)
+            ENDIF
+            CALL OPEN_FILE_RD(fname, file_id)
+            CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
+                Nst_min, Nst_max, Nst )
+            IF (Nst<1) RETURN
+            ALLOCATE(coords(3,Nst))
+            IF (PRESENT(Station_num)) THEN
+                ALLOCATE(Station_num(Nst))
+            ENDIF
+            Jst=1
+            DO Ist=Nst_min, Nst_max
+                st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
+                
+                IF (exists) THEN
+                    CALL READ_ARRAY(st_id, Coordinates_nm, coords(:, Jst))
+                    IF (PRESENT(Station_num)) THEN
+                        Station_num(Jst)=Ist
+                    ENDIF
+                    CALL CLOSE_GROUP(st_id)
+                    Jst=Jst+1
+                ENDIF
+            ENDDO
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
 
         
