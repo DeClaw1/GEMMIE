@@ -174,7 +174,19 @@ CONTAINS
         COMPLEX(DP) :: dE(2,2,2,2)
         COMPLEX(DP) :: dH(2,2,2,2)
         INTEGER :: I, J
+        REAL(DP), PARAMETER :: ABS_TH=1e-10_DP
+        REAL(DP) :: rho
         val=ATAN2(AIMAG(RESP%val), REAL(RESP%val,DP))
+        DO I=1,2
+            DO J=1,2
+                rho=ABS(RESP%val(J,I))**2/RESP%freq/MU0/Pi/R_TWO
+                IF (rho < ABS_TH) THEN
+                    RESP%val(J,I)=C_ONE
+                    RESP%dval_u(J,:I,:,:)=C_ZERO
+                    RESP%dval_v(J,:I,:,:)=C_ZERO
+                ENDIF
+            ENDDO
+        ENDDO
         DO I=1,2
             DO J=1,2
                 dE(:,:,J,I)=-C_IONE/RESP%val*RESP%dval_u(:,:,J,I)

@@ -13,6 +13,15 @@ PROGRAM CALC_RESPONSES
     USE CTL_TYPES_MODULE
     IMPLICIT NONE
 
+    LOGICAL, PARAMETER :: REALATIVE_NOISE=.TRUE.
+    LOGICAL, PARAMETER :: ABSOLUTE_NOISE=.NOT. REALATIVE_NOISE
+    REAL(DP), PARAMETER :: default_noise=0.05_DP
+
+    INTERFACE ADD_GAUSSIAN_NOISE
+         PROCEDURE ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY
+         PROCEDURE ADD_GAUSSIAN_NOISE_REAL_ARRAY
+    ENDINTERFACE
+
 
 
     CHARACTER(len = 4096):: fin_nm(2)
@@ -21,7 +30,6 @@ PROGRAM CALC_RESPONSES
     INTEGER::N ,   K_resp
     CHARACTER(len=128) ::arg
     REAL(DP) :: noise_level
-    REAL(DP), PARAMETER :: default_noise=0.05_DP
     mpi%me=0
     mpi%comm_size=1
 
@@ -117,6 +125,7 @@ PROGRAM CALC_RESPONSES
             COMPLEX(DP), ALLOCATABLE :: Et_2(:,:), Ht_2(:,:)
             COMPLEX(DP) :: EE(3,2), HH(3,2)
             REAL(DP) :: freq(2), w,  mf2
+            REAL(DP) :: r_tmp(2,2), WW(2,2)
             TYPE (STATION_TYPE), ALLOCATABLE :: Stations(:)
             INTEGER::  L
             INTEGER, ALLOCATABLE :: L_dims(:)
@@ -177,27 +186,55 @@ PROGRAM CALC_RESPONSES
                 HH(:,1)=Ht_1(:,I)
                 HH(:,2)=Ht_2(:,I)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Stations(I)%obs_data(1), w)
-                IF (nl>R_ZERO) THEN
-                    IF (Rtp==Impedance_Tensor) THEN
-                        CALL GET_UNCRT_FOR_IMPEDANCE(Stations(I)%obs_data(1)%val, nl, &
-                            Stations(I)%obs_data(1)%W)
-                    ELSE
-                        Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*nl
-                    ENDIF
-                    CALL ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY(Stations(I)%obs_data(1)%val, nl)
-                ELSE
-                    IF (Rtp==Impedance_Tensor) THEN
-                        CALL GET_UNCRT_FOR_IMPEDANCE(Stations(I)%obs_data(1)%val, default_noise, &
-                            Stations(I)%obs_data(1)%W)
-                    ELSE
-                        Stations(I)%obs_data(1)%W=ABS(Stations(I)%obs_data(1)%val)*default_noise
-                    ENDIF
-                ENDIF
+                SELECTCASE(Rtp)
+                    CASE(Impedance_Tensor, C_response)
+                        CALL ADD_GAUSSIAN_NOISE(Stations(I)%obs_data(1)%val, nl, &
+                            REALATIVE_NOISE, Stations(I)%obs_data(1)%W)
+                    CASE(Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor, Tipper)
+                        CALL ADD_GAUSSIAN_NOISE(Stations(I)%obs_data(1)%val, nl, &
+                            ABSOLUTE_NOISE, Stations(I)%obs_data(1)%W)
+                    CASE(Apparent_Resistivity)
+                        r_tmp=REAL(Stations(I)%obs_data(1)%val, DP)
+                        CALL ADD_GAUSSIAN_NOISE(r_tmp, nl, &
+                            REALATIVE_NOISE, Stations(I)%obs_data(1)%W)
+                        Stations(I)%obs_data(1)%val=r_tmp
+                    CASE(Impedance_Phase)
+                        CALL SET_UNCRT_FOR_PHASE(EE, HH, w, &
+                            Stations(I)%obs_data(1), nl)
+                    CASE DEFAULT
+                        CALL PRINTF_ERR("UNSUPPORTED RESPONSE", Rtp)
+                        CALL FINALIZE_WORK_WITH_FILE(file_id)
+                        RETURN
+                ENDSELECT
 
                 CALL ADD_STATION_DATA(Stations(I), file_id, .TRUE.)
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE SET_UNCRT_FOR_PHASE(EE, HH, w, obs_data, nl)
+            COMPLEX(DP), INTENT(IN) :: EE(3,2), HH(3,2)
+            REAL(DP) ::w
+            TYPE(OBSERVED_RESPONSES), INTENT(INOUT) :: obs_data
+            REAL(DP), INTENT(IN) :: nl
+            REAL(DP) :: phase(2,2), WW(2,2)
+            REAL(DP), PARAMETER :: TH=1e5_DP
+            REAL(DP), PARAMETER :: U_max=SQRT(HUGE(R_ONE))*EPSILON(R_ONE)
+            phase=REAL(obs_data%val, DP)
+            CALL ADD_GAUSSIAN_NOISE(phase, nl, &
+                ABSOLUTE_NOISE, WW)
+            obs_data%resp_kind=Apparent_Resistivity
+            CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, obs_data, w)
+            IF (ABS(obs_data%val(1,1))<ABS(obs_data%val(1,2))/TH) THEN
+                WW(1, 1)=U_max
+            ENDIF
+            IF (ABS(obs_data%val(2,2))<ABS(obs_data%val(2,1))/TH) THEN
+                WW(2, 2)=U_max
+            ENDIF
+            obs_data%resp_kind=Impedance_Phase
+            obs_data%val=CMPLX(phase, KIND=DP)
+            obs_data%W=WW
         ENDSUBROUTINE
 
 
@@ -333,27 +370,105 @@ PROGRAM CALC_RESPONSES
             ENDIF
         ENDFUNCTION
 
-        SUBROUTINE GET_UNCRT_FOR_IMPEDANCE(Z, level, U)
-            COMPLEX(DP), INTENT(IN) :: Z(2,2)
+        SUBROUTINE GET_UNCRT_FOR_CMPLX_TENSOR(Z, level, ntp, U)
+            COMPLEX(DP), INTENT(IN) :: Z(:,:)
             REAL(DP), INTENT(IN) :: level
-            REAL(DP), INTENT(OUT) :: U(2,2)
-            U=ABS(Z)*level
-            U(1,1)=MAX(U(1,1), U(1,2))
-            U(2,2)=MAX(U(2,2), U(2,1))
+            LOGICAL, INTENT(IN) :: ntp
+            REAL(DP), INTENT(OUT) :: U(:,:)
+            INTEGER :: I
+            IF (ntp .eqv. REALATIVE_NOISE) THEN
+                U=ABS(Z)*level
+            ELSE
+                U=R_ONE
+                U=U*level
+            ENDIF
+            DO I=1, SIZE(U,1)
+                U(I,:)=MAXVAL(U(I,:))
+            ENDDO
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY(Z, level)
+
+        SUBROUTINE GET_UNCRT_FOR_REAL_TENSOR(R, level, ntp, U)
+            REAL(DP), INTENT(IN) :: R(:,:)
+            REAL(DP), INTENT(IN) :: level
+            LOGICAL, INTENT(IN) :: ntp
+            REAL(DP), INTENT(OUT) :: U(:,:)
+            INTEGER :: I
+            IF (ntp .eqv. REALATIVE_NOISE) THEN
+                U=ABS(R)*level
+            ELSE
+                U=R_ONE
+                U=U*level
+            ENDIF
+            DO I=1, SIZE(U,1)
+                U(I,:)=MAXVAL(U(I,:))
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY(Z, level, ntp, W)
             COMPLEX(DP), INTENT(INOUT) :: Z(:,:)
             REAL(DP), INTENT(IN) :: level
             COMPLEX(DP) :: Q
+            LOGICAL, INTENT(IN) :: ntp
+            REAL(DP), INTENT(INOUT) :: W(:,:)
             INTEGER :: I, J
-            DO I=1, SIZE(Z,2)
-                DO J=1, SIZE(Z,1)
-                    CALL GET_GAUSSIAN_NOISE_COMPLEX(Z(J,I), &
-                        level, Q)
-                    Z(J,I)=Z(J,I)+Q
+            IF (level<0)  THEN
+                CALL GET_UNCRT_FOR_CMPLX_TENSOR(Z, default_noise, ntp, W)
+                RETURN
+            ELSE
+                CALL GET_UNCRT_FOR_CMPLX_TENSOR(Z, level, ntp, W)
+            ENDIF
+
+            IF (ntp .EQV.  REALATIVE_NOISE) THEN
+                DO I=1, SIZE(Z,2)
+                    DO J=1, SIZE(Z,1)
+                        CALL GET_GAUSSIAN_NOISE_COMPLEX(Z(J,I), &
+                            level, Q)
+                        Z(J,I)=Z(J,I)+Q
+                    ENDDO
                 ENDDO
-            ENDDO
+            ELSE
+                DO I=1, SIZE(Z,2)
+                    DO J=1, SIZE(Z,1)
+                        CALL GET_GAUSSIAN_NOISE_COMPLEX(C_ONE, &
+                            level, Q)
+                        Z(J,I)=Z(J,I)+Q
+                    ENDDO
+                ENDDO
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_GAUSSIAN_NOISE_REAL_ARRAY(R, level, ntp, W)
+            REAL(DP), INTENT(INOUT) :: R(:,:)
+            REAL(DP), INTENT(IN) :: level
+            LOGICAL, INTENT(IN) :: ntp
+            REAL(DP), INTENT(INOUT) :: W(:,:)
+            REAL(DP) :: Q
+            INTEGER :: I, J
+            IF (level<0)  THEN
+                CALL GET_UNCRT_FOR_REAL_TENSOR(R, default_noise, ntp, W)
+                RETURN
+            ELSE
+                CALL GET_UNCRT_FOR_REAL_TENSOR(R, level, ntp, W)
+            ENDIF
+            IF (level<0) RETURN
+            IF (ntp .EQV.  REALATIVE_NOISE) THEN
+                DO I=1, SIZE(R,2)
+                    DO J=1, SIZE(R,1)
+                        CALL GET_GAUSSIAN_NOISE_REAL(R(J,I), &
+                            level, Q)
+                        R(J,I)=R(J,I)+Q
+                    ENDDO
+                ENDDO
+            ELSE
+                DO I=1, SIZE(R,2)
+                    DO J=1, SIZE(R,1)
+                        CALL GET_GAUSSIAN_NOISE_REAL(R_ONE, &
+                            level, Q)
+                        R(J,I)=R(J,I)+Q
+                    ENDDO
+                ENDDO
+            ENDIF
         ENDSUBROUTINE
 
 

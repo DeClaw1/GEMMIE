@@ -234,6 +234,9 @@ CONTAINS
                                 CALL CALCULATE_GRADIENT(inv_problem)
                                 CALL PRINT_STEP_INFO(K, inv_problem)
                                 K=K+1
+                                !cmd=STOP_CALCULATION
+                                !CALL BROADCAST(cmd, mpi)
+                                !EXIT LBFGS_LOOP_0
                             CASE (LBFGS_STOP, LBFGS_CONVERGED, LBFGS_ERROR)
                                 cmd=STOP_CALCULATION
                                 CALL BROADCAST(cmd, mpi)
@@ -475,10 +478,17 @@ CONTAINS
                 IF (ALLOCATED(inv_problem%stations)) THEN
                     DO Ist=1, SIZE(inv_problem%stations)
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            mfit=mfit+ WEIGHTED_DIFFERENCE2(&
-                                Stations(Ist)%obs_data(Irp)%W, &
-                                Stations(Ist)%obs_data(Irp)%val, &
-                                Stations(Ist)%modelled_data(Irp)%val)
+                            IF (Stations(Ist)%modelled_data(Irp)%resp_kind/=Impedance_Phase) THEN
+                                mfit=mfit+ WEIGHTED_DIFFERENCE2(&
+                                    Stations(Ist)%obs_data(Irp)%W, &
+                                    Stations(Ist)%obs_data(Irp)%val, &
+                                    Stations(Ist)%modelled_data(Irp)%val)
+                            ELSE
+                                mfit=mfit+ WEIGHTED_DIFFERENCE_ANGLE(&
+                                    Stations(Ist)%obs_data(Irp)%W, &
+                                    REAL( Stations(Ist)%obs_data(Irp)%val, DP), &
+                                    REAL( Stations(Ist)%modelled_data(Irp)%val, DP))
+                            ENDIF
                         ENDDO
                     ENDDO
                 ENDIF
@@ -766,21 +776,37 @@ CONTAINS
             COMPLEX(DP), INTENT(INOUT) :: H_b(H_X:,:,:)
             COMPLEX(DP) :: U(SIZE(model_data%val,1), SIZE(model_data%val,2))
             COMPLEX(DP) :: V(SIZE(model_data%val,2), SIZE(model_data%val,2))
+            REAL(DP)  :: X(2,2), Y(2,2)
             INTEGER :: Ns, I, Ic 
 
             ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
                 Ns=SIZE(model_data%I_src)
-                DO I=1, Ns
-                    DO Ic=1, SIZE(model_data%val,1)
-                        U(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                            *model_data%dval_u(:,:,Ic, I))
+                IF (model_data%resp_kind/=Impedance_Phase) THEN
+                    DO I=1, Ns
+                        DO Ic=1, SIZE(model_data%val,1)
+                            U(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                *model_data%dval_u(:,:,Ic, I))
+                        ENDDO
+                        DO Ic=1, SIZE(model_data%val,2)
+                            V(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                *model_data%dval_v(:,:,Ic, I))
+                        ENDDO
                     ENDDO
-                    DO Ic=1, SIZE(model_data%val,2)
-                        V(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                            *model_data%dval_v(:,:,Ic, I))
+                ELSE
+                    X=REAL(model_data%val, DP)
+                    Y=REAL(obs_data%val, DP)
+                    DO I=1, Ns
+                        DO Ic=1, SIZE(model_data%val,1)
+                            U(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                *model_data%dval_u(:,:,Ic, I))
+                        ENDDO
+                        DO Ic=1, SIZE(model_data%val,2)
+                            V(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                *model_data%dval_v(:,:,Ic, I))
+                        ENDDO
                     ENDDO
-                ENDDO
-                
+                ENDIF
+
                 SELECTCASE (model_data%resp_kind)
 
                     CASE (Tipper)
@@ -1138,4 +1164,21 @@ CONTAINS
             RES=SUM(W*(ABS(A-B)**2))
         ENDFUNCTION
 
+        FUNCTION WEIGHTED_DIFFERENCE_ANGLE(W, A, B) RESULT(RES)
+            REAL(DP), INTENT(IN) :: W(:,:)
+            REAL(DP), INTENT(IN) :: A(:,:), B(:,:)
+            REAL(DP) :: RES
+            RES=SUM(W*(SUBSTRUCT_ANGLE(A,B)**2))
+        ENDFUNCTION
+
+        ELEMENTAL FUNCTION SUBSTRUCT_ANGLE(X,Y) RESULT(RES) !X-Y
+            REAL(DP), INTENT(IN) :: X, Y
+            REAL(DP) :: RES
+            RES=X-Y
+            IF (RES>PI) THEN
+                RES=RES-PI*R_TWO
+            ELSEIF (RES<-PI) THEN
+                RES=RES+PI*R_TWO
+            ENDIF
+        ENDFUNCTION
 ENDMODULE

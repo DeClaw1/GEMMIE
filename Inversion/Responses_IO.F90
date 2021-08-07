@@ -549,6 +549,7 @@ MODULE RESPONSES_IO
                         Station%obs_data(Jrp)%freq=freq
                         Station%obs_data(Jrp)%I_base=I_base
                         CALL LOAD_RESPONSE(rp_id, Station%obs_data(Jrp))
+
                         Nrf=Nrf+SIZE(Station%obs_data(Jrp)%val)
                         Jrp=Jrp+1
                         CALL CLOSE_GROUP(rp_id)
@@ -658,14 +659,14 @@ MODULE RESPONSES_IO
                     CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_real(1:2, 1:2))
                     CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
-                    obs_data%val=CMPLX(tmp_cmplx(1:2, 1:2), KIND=DP)
+                    obs_data%val=CMPLX(tmp_real(1:2, 1:2), KIND=DP)
                     obs_data%W=W(1:2, 1:2)
                 CASE(Impedance_Phase_nm)
                     obs_data%resp_kind=Impedance_Phase
                     CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_real(1:2, 1:2))
                     CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
-                    obs_data%val=CMPLX(tmp_cmplx(1:2, 1:2), KIND=DP)
+                    obs_data%val=CMPLX(tmp_real(1:2, 1:2), KIND=DP)
                     obs_data%W=W(1:2, 1:2)
                 CASE(C_response_nm)
                     obs_data%resp_kind=C_response
