@@ -40,7 +40,7 @@ MODULE MODEL_DATA_MODULE
         MODULE PROCEDURE Sigma_By_M_index
     ENDINTERFACE
 
-    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA,SAVE_CONDUCTIVITY_DATA
+    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA,SAVE_MODEL_DATA
     PUBLIC :: Init_M_by_Sigma
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA
     PUBLIC :: SAVE_M_DATA
@@ -155,6 +155,30 @@ CONTAINS
         CALL WRITE_ARRAY(sig,mpi,  COND_NAME, file_id)
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
+
+    SUBROUTINE SAVE_MODEL_DATA(fname, m_data, siga, mpi)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: siga(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(HID_T) :: file_id
+        CHARACTER(len=*), PARAMETER :: MASK_NAME="Mask"
+        CHARACTER(len=*), PARAMETER :: M_NAME="M values"
+        CHARACTER(len=*), PARAMETER :: Sig0_NAME="Sigma 0"
+        CHARACTER(len=*), PARAMETER :: Siga_NAME="Conductivity"
+        CALL CREATE_EMPTY_FILE(TRIM(fname), mpi)
+        CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
+        IF (mpi%master) THEN
+            CALL ADD_ATTRIBUTE(file_id, Sig0_NAME,m_data%sigma0)
+            CALL WRITE_ARRAY(m_data%m, M_NAME, file_id) 
+        ENDIF
+        CALL WRITE_ARRAY(m_data%mask, mpi, MASK_NAME, file_id) 
+        CALL WRITE_ARRAY(siga, mpi,  Siga_NAME, file_id)
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+    ENDSUBROUTINE
+
+
+
 
     SUBROUTINE SAVE_M_DATA(fname, m_data, K, mf)
         CHARACTER(len=*), INTENT(IN) :: fname

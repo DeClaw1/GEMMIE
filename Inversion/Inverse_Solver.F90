@@ -37,6 +37,8 @@ MODULE INVERSE_SOLVER_MODULE
         INTEGER, ALLOCATABLE :: Base_stations(:) 
         INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
         REAL(DP) :: resp_misfit
+        REAL(DP) :: max_wdiff
+        INTEGER  :: Nrf=R_ONE
 
         TYPE (FIELDS_TREE)  :: adjoint_fields
         REAL(DP), ALLOCATABLE :: grad(:)
@@ -90,8 +92,9 @@ CONTAINS
                 inv_problem%fwd_problem%run_data%inv_input%final_responses)
 
             IF ( mpi_fwd%pr_grp_index==1) THEN
-                CALL SAVE_CONDUCTIVITY_DATA(&
+                CALL SAVE_MODEL_DATA(&
                     inv_problem%fwd_problem%run_data%inv_input%final_model_file,&
+                    inv_problem%m_data,&
                     inv_problem%fwd_problem%run_data%siga,&
                     mpi_fwd)
             ENDIF
@@ -117,6 +120,7 @@ CONTAINS
                 inv_problem%Base_stations, Nrf)
             IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
                 CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
+                inv_problem%Nrf=Nrf
                 CALL PRINTF_LOG("Weights in repsonses misfit are normalized by the number of responses:", Nrf)
                 CALL LOGGER("In typical case that means that acceptable final mistfit should be less than 1")
             ENDIF
@@ -222,7 +226,7 @@ CONTAINS
                                 CALL CALCULATE_TAGRET_FUNCION(inv_problem)
                                 CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
 
-                                IF (inv_problem%resp_misfit<inv_params%misfit_threshold) THEN
+                                IF (inv_problem%max_wdiff<inv_params%misfit_threshold) THEN
                                     cmd=STOP_CALCULATION
                                     CALL PRINT_STEP_INFO(K, inv_problem)
                                     CALL BROADCAST(cmd, mpi)
@@ -467,34 +471,39 @@ CONTAINS
         SUBROUTINE CALCULATE_MISFIT(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             INTEGER :: Ist,  Irp
-
             CALL CALCULATE_ALL_INSITE_RESPONSES(inv_problem)
             CALL CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
 
             ASSOCIATE(mpi=>inv_problem%mpi, &
                     Stations=>inv_problem%stations, &
-                    mfit=>inv_problem%resp_misfit)
+                    mfit=>inv_problem%resp_misfit, &
+                    WD_max=>inv_problem%max_wdiff)
                 mfit=R_ZERO
+                WD_max=R_ZERO
                 IF (ALLOCATED(inv_problem%stations)) THEN
                     DO Ist=1, SIZE(inv_problem%stations)
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
                             IF (Stations(Ist)%modelled_data(Irp)%resp_kind/=Impedance_Phase) THEN
-                                mfit=mfit+ WEIGHTED_DIFFERENCE2(&
+
+                                 CALL WEIGHTED_DIFFERENCE(&
                                     Stations(Ist)%obs_data(Irp)%W, &
                                     Stations(Ist)%obs_data(Irp)%val, &
-                                    Stations(Ist)%modelled_data(Irp)%val)
+                                    Stations(Ist)%modelled_data(Irp)%val, &
+                                    mfit, WD_max)
                             ELSE
-                                mfit=mfit+ WEIGHTED_DIFFERENCE_ANGLE(&
+                                CALL WEIGHTED_DIFFERENCE_ANGLE(&
                                     Stations(Ist)%obs_data(Irp)%W, &
                                     REAL( Stations(Ist)%obs_data(Irp)%val, DP), &
-                                    REAL( Stations(Ist)%modelled_data(Irp)%val, DP))
+                                    REAL( Stations(Ist)%modelled_data(Irp)%val, DP), &
+                                    mfit, WD_max)
                             ENDIF
                         ENDDO
                     ENDDO
                 ENDIF
                 
                 CALL GET_SUM(mfit, mpi%comm)    
-
+                CALL GET_MAX(WD_max, mpi%comm)
+                WD_max=WD_max*inv_problem%Nrf
             ENDASSOCIATE
 
         ENDSUBROUTINE
@@ -1119,6 +1128,7 @@ CONTAINS
             mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
          
             CALL PRINT_FORMTATED_INFO_LINE(K, "Responses' misfit", inv_problem%resp_misfit)
+            CALL PRINT_FORMTATED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
             CALL PRINT_FORMTATED_INFO_LINE(K, 'Misfit gradient max',  MAXVAL(ABS(inv_problem%grad)))
             CALL PRINT_FORMTATED_INFO_LINE(K, 'Misfit gradient L2 norm', &
                 SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad)))
@@ -1155,21 +1165,36 @@ CONTAINS
             CALL LOGGER(msg)
         ENDSUBROUTINE
 
-
-
-        FUNCTION WEIGHTED_DIFFERENCE2(W, A, B) RESULT(RES)
+        SUBROUTINE WEIGHTED_DIFFERENCE(W, A, B, WD_sum, WD_max) 
             REAL(DP), INTENT(IN) :: W(:,:)
             COMPLEX(DP), INTENT(IN) :: A(:,:), B(:,:)
-            REAL(DP) :: RES
-            RES=SUM(W*(ABS(A-B)**2))
-        ENDFUNCTION
+            REAL(DP), INTENT(INOUT) :: WD_sum, WD_max
+            REAL(DP) :: X
+            INTEGER :: I, J
+            DO I=1, SIZE(W,2)
+                DO J=1, SIZE(W,1)
+                    X=ABS(A(J,I)-B(J,I))**2*W(J,I)
+                    WD_sum=WD_sum+X
+                    WD_max=MAX(WD_max, X)
+                ENDDO
+            ENDDO
+        ENDSUBROUTINE
 
-        FUNCTION WEIGHTED_DIFFERENCE_ANGLE(W, A, B) RESULT(RES)
+        SUBROUTINE WEIGHTED_DIFFERENCE_ANGLE(W, A, B, WD_sum, WD_max) 
             REAL(DP), INTENT(IN) :: W(:,:)
             REAL(DP), INTENT(IN) :: A(:,:), B(:,:)
-            REAL(DP) :: RES
-            RES=SUM(W*(SUBSTRUCT_ANGLE(A,B)**2))
-        ENDFUNCTION
+            REAL(DP), INTENT(INOUT) :: WD_sum, WD_max
+            REAL(DP) :: X
+            INTEGER :: I, J
+            DO I=1, SIZE(W,2)
+                DO J=1, SIZE(W,1)
+                    X=ABS(SUBSTRUCT_ANGLE(A(J,I), B(J,I)))**2*W(J,I)
+                    WD_sum=WD_sum+X
+                    WD_max=MAX(WD_max, X)
+                ENDDO
+            ENDDO
+        ENDSUBROUTINE
+
 
         ELEMENTAL FUNCTION SUBSTRUCT_ANGLE(X,Y) RESULT(RES) !X-Y
             REAL(DP), INTENT(IN) :: X, Y
