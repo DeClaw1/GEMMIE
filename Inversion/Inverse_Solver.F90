@@ -168,6 +168,7 @@ CONTAINS
             INTEGER :: cmd
             INTEGER :: K, Itask
             INTEGER :: U
+            LOGICAL :: in_bnd
             CHARACTER(len=:), ALLOCATABLE :: fname
             ASSOCIATE(mpi=>inv_problem%mpi, &
                     x=>inv_problem%m_data%m, g=>inv_problem%grad, &
@@ -206,6 +207,7 @@ CONTAINS
                     CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR, fname)
                     U=OPEN_FOR_WRITE(fname)
                     isave(24)=U
+
                     LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
                             task.eq.'START') 
 
@@ -218,6 +220,8 @@ CONTAINS
 
                         SELECTCASE(Itask)
                             CASE (LBFGS_FWD_RUN)
+                                CALL BND_CHECK(m_data, in_bnd, f, g)
+                                IF (.NOT. in_bnd) CYCLE LBFGS_LOOP_0
 
                                 CALL BROADCAST(cmd, mpi)
                                 CALL PRING_MINMAX_SIGMA(K, inv_problem)
@@ -503,7 +507,9 @@ CONTAINS
                 
                 CALL GET_SUM(mfit, mpi%comm)    
                 CALL GET_MAX(WD_max, mpi%comm)
+                
                 WD_max=WD_max*inv_problem%Nrf
+                WD_max=SQRT(WD_max)
             ENDASSOCIATE
 
         ENDSUBROUTINE
@@ -1164,6 +1170,33 @@ CONTAINS
             WRITE(msg, INFO_FMT) 'FWD RUN:', K, str, val
             CALL LOGGER(msg)
         ENDSUBROUTINE
+
+
+        SUBROUTINE BND_CHECK(m_data, in_bnd, mfit, grad)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            LOGICAL, INTENT(OUT) :: in_bnd
+            REAL(DP), INTENT(OUT) :: mfit
+            REAL(DP), INTENT(OUT) :: grad(:)
+            INTEGER, PARAMETER :: PW=4
+            INTEGER :: I
+            REAL(DP) :: HM
+            mfit=R_ZERO
+            grad=R_ZERO
+            in_bnd=.TRUE.
+            HM=SQRT(HUGE(R_ONE))/m_data%L
+            DO I=1, m_data%L
+                IF (m_data%m(I)>m_data%max_m) THEN
+                    in_bnd=.FALSE.
+                    mfit=mfit+HM*(m_data%m(I)-m_data%max_m)**PW
+                    grad(I)=PW*HM*(m_data%m(I)-m_data%max_m)**(PW-1)
+                ELSEIF (m_data%m(I)<m_data%min_m) THEN
+                    in_bnd=.FALSE.
+                    mfit=mfit+HM*(m_data%m(I)-m_data%min_m)**PW
+                    grad(I)=PW*HM*(m_data%m(I)-m_data%min_m)**(PW-1)
+                ENDIF
+            ENDDO
+        ENDSUBROUTINE
+
 
         SUBROUTINE WEIGHTED_DIFFERENCE(W, A, B, WD_sum, WD_max) 
             REAL(DP), INTENT(IN) :: W(:,:)
