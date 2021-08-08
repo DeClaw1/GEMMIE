@@ -220,8 +220,11 @@ CONTAINS
 
                         SELECTCASE(Itask)
                             CASE (LBFGS_FWD_RUN)
-                                CALL BND_CHECK(m_data, in_bnd, f, g)
-                                IF (.NOT. in_bnd) CYCLE LBFGS_LOOP_0
+                                
+                                IF (.NOT. inv_params%use_sigma_bnd) THEN
+                                    CALL BND_CHECK(m_data, in_bnd, f, g)
+                                    IF (.NOT. in_bnd) CYCLE LBFGS_LOOP_0
+                                ENDIF
 
                                 CALL BROADCAST(cmd, mpi)
                                 CALL PRING_MINMAX_SIGMA(K, inv_problem)
@@ -230,7 +233,7 @@ CONTAINS
                                 CALL CALCULATE_TAGRET_FUNCION(inv_problem)
                                 CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
 
-                                IF (inv_problem%max_wdiff<inv_params%misfit_threshold) THEN
+                                IF (SMALL_MISFIT(inv_problem)) THEN
                                     cmd=STOP_CALCULATION
                                     CALL PRINT_STEP_INFO(K, inv_problem)
                                     CALL BROADCAST(cmd, mpi)
@@ -242,9 +245,7 @@ CONTAINS
                                 CALL CALCULATE_GRADIENT(inv_problem)
                                 CALL PRINT_STEP_INFO(K, inv_problem)
                                 K=K+1
-                                !cmd=STOP_CALCULATION
-                                !CALL BROADCAST(cmd, mpi)
-                                !EXIT LBFGS_LOOP_0
+
                             CASE (LBFGS_STOP, LBFGS_CONVERGED, LBFGS_ERROR)
                                 cmd=STOP_CALCULATION
                                 CALL BROADCAST(cmd, mpi)
@@ -274,6 +275,16 @@ CONTAINS
             ENDASSOCIATE
 
         ENDSUBROUTINE
+
+        FUNCTION SMALL_MISFIT(inv_problem) RESULT(RES)
+            TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+            LOGICAL :: RES
+            ASSOCIATE(inv_params=>inv_problem%fwd_problem%run_data%inv_input)
+                RES=inv_problem%max_wdiff<inv_params%misfit_max_th
+                RES=RES .OR. inv_problem%resp_misfit<inv_params%misfit_tot_th
+            ENDASSOCIATE
+        ENDFUNCTION
+
 
         FUNCTION  TASK_STR_2_NUM(task) RESULT(Itask)
             CHARACTER(len=60), INTENT(IN) :: task
