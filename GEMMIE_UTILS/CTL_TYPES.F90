@@ -147,12 +147,13 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP), ALLOCATABLE :: stab_params(:)
         REAL(DP) :: lambda=0.1_DP
         REAL(DP) :: grad_threshold=1E-5_DP
-        REAL(DP) :: misfit_threshold=0.5_DP
+        REAL(DP) :: misfit_tot_th=0.5_DP
+        REAL(DP) :: misfit_max_th=1.0_DP
         REAL(DP) :: stagnation_threshold=1E-5_DP
         INTEGER :: LBFGS_MEM=20
         LOGICAL :: use_sigma_bnd=.TRUE.
-        REAL(DP) :: min_sig=1e-7_DP
-        REAL(DP) :: max_sig=2e1_DP
+        REAL(DP) :: min_sig=1e-6_DP
+        REAL(DP) :: max_sig=1e1_DP
     ENDTYPE
 
 
