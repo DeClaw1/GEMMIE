@@ -64,7 +64,6 @@ MODULE INVERSE_SOLVER_MODULE
 
     PUBLIC :: INVERSE_PROBLEM 
 
-    PUBLIC :: CALCULATE_TAGRET_FUNCION, CALCULATE_GRADIENT
     PUBLIC :: TEST_GRADIENT, SOLVE_INVERSE_PROBLEM
 CONTAINS
 
@@ -230,7 +229,7 @@ CONTAINS
                                 CALL PRING_MINMAX_SIGMA(K, inv_problem)
 
                                 CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-                                CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+                                CALL CALCULATE_TARGET_FUNCTION(inv_problem)
                                 CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
 
                                 IF (SMALL_MISFIT(inv_problem)) THEN
@@ -262,7 +261,7 @@ CONTAINS
                         IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
 
                         CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-                        CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+                        CALL CALCULATE_TARGET_FUNCTION(inv_problem)
                         CALL BROADCAST(cmd, mpi)
                         IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
                         CALL CALCULATE_GRADIENT(inv_problem)
@@ -303,7 +302,7 @@ CONTAINS
         ENDFUNCTION
 
 
-        SUBROUTINE CALCULATE_TAGRET_FUNCION(inv_problem)
+        SUBROUTINE CALCULATE_TARGET_FUNCTION(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             
             ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
@@ -373,7 +372,7 @@ CONTAINS
 
             CALL LOGGER (" TEST GRADIENT !!!!")
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
-            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+            CALL CALCULATE_TARGET_FUNCTION(inv_problem)
 
             CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
                 inv_problem%fwd_problem%run_data%inv_input%final_responses)
@@ -390,7 +389,7 @@ CONTAINS
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
 
-            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+            CALL CALCULATE_TARGET_FUNCTION(inv_problem)
             m2=inv_problem%resp_misfit
 
             IF (mpi%master) THEN
@@ -409,7 +408,7 @@ CONTAINS
             ENDIF
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-            CALL CALCULATE_TAGRET_FUNCION(inv_problem)
+            CALL CALCULATE_TARGET_FUNCTION(inv_problem)
             m2=inv_problem%resp_misfit
             IF (mpi%master) THEN
                 PRINT*, "m1=", m1
@@ -537,13 +536,15 @@ CONTAINS
                         res_fields=>inv_problem%fwd_problem%res_fields, &
                         Stations=>inv_problem%stations)
                     DO Ist=1, SIZE(Stations)
-                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (.NOT. IS_INTERSITE(Stations(Ist)%modelled_data(Irp)%resp_kind)) THEN
-                                add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
-                                CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
-                                    res_fields%fields, Irp, Stations(Ist), add_prm)
-                            ENDIF
-                        ENDDO
+                        IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                            DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                                IF (.NOT. IS_INTERSITE(Stations(Ist)%modelled_data(Irp)%resp_kind)) THEN
+                                    add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
+                                    CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
+                                        res_fields%fields, Irp, Stations(Ist), add_prm)
+                                ENDIF
+                            ENDDO
+                        ENDIF
                     ENDDO
                 ENDASSOCIATE
             ENDIF
@@ -581,12 +582,14 @@ CONTAINS
                         Stations=>inv_problem%stations,&
                         Base_stations=>inv_problem%Base_stations)
                     DO Ist=1, SIZE(Stations)
-                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (Stations(Ist)%modelled_data(Irp)%I_base==Base_stations(Ibase)) THEN
-                                CALL CALCULATE_INTERSITE_RESPONSE_AT_STATION( &
-                                    res_fields%fields, F_b, Irp, Stations(Ist))
-                            ENDIF
-                        ENDDO
+                        IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                            DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                                IF (Stations(Ist)%modelled_data(Irp)%I_base==Base_stations(Ibase)) THEN
+                                    CALL CALCULATE_INTERSITE_RESPONSE_AT_STATION( &
+                                        res_fields%fields, F_b, Irp, Stations(Ist))
+                                ENDIF
+                            ENDDO
+                        ENDIF
                     ENDDO
                 ENDASSOCIATE
             ENDIF
