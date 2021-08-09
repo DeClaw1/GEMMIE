@@ -81,10 +81,11 @@ MODULE RESPONSES_IO
 
     PUBLIC :: STORE_STATION_DATA, STORE_ALL_STATIONS
     PUBLIC :: ADD_STATION_DATA
-    PUBLIC ::LOAD_ALL_STATIONS
+    PUBLIC :: LOAD_ALL_STATIONS
     PUBLIC :: COPY_STATION
     PUBLIC :: GET_RESPONSE_NAME
-    PUBLIC :: GET_COORDS_FOR_ALL_STATIONS
+    PUBLIC :: GET_COORDS_FOR_ALL_STATIONS, ADD_STATION_ONLY_COORDS
+    PUBLIC :: GET_BASE_STATIONS
     CONTAINS
 
         SUBROUTINE STORE_ALL_STATIONS(Stations, mpi, fname)
@@ -178,6 +179,34 @@ MODULE RESPONSES_IO
             CALL WRITE_ARRAY(coords, Coordinates_nm, st_id)
         ENDSUBROUTINE
 
+        SUBROUTINE ADD_STATION_ONLY_COORDS(file_id, N, coords)
+            INTEGER(HID_T), INTENT(IN) :: file_id        
+            REAL(DP), INTENT(IN) :: coords(3)
+            INTEGER, INTENT(IN) :: N
+            INTEGER(HID_T) ::st_id
+            REAL(DP) :: st_coords(3)
+            LOGICAL :: exst
+            st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, N, exst)
+            IF (exst) THEN
+                CALL READ_ARRAY(st_id, Coordinates_nm, st_coords)
+                IF (ALL(EQ_REALS(st_coords, coords))) THEN
+                    RETURN
+                ELSE
+                    CALL LOGGER_ERROR("Different coordinates for the same site")
+                    CALL PRINTF_ERR("Site: ", N)
+                    CALL PRINTF_ERR("Coordinates in caller: ", coords)
+                    CALL PRINTF_ERR("Coordinates in file: ", st_coords)
+                    CALL FINALIZE_LOGGER()
+                    STOP 25
+                ENDIF
+            ELSE
+                CALL CREATE_GROUP(file_id, Station_nm, N, st_id)
+                CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+                CALL WRITE_ARRAY(coords, Coordinates_nm, st_id)
+                CALL CLOSE_GROUP(st_id)
+            ENDIF
+        ENDSUBROUTINE
+
         SUBROUTINE COPY_STATION(fin_id, fout_id, N, M)
             INTEGER(HID_T), INTENT(IN) :: fin_id, fout_id
             INTEGER, INTENT(IN) :: N
@@ -201,13 +230,7 @@ MODULE RESPONSES_IO
             INTEGER, INTENT(IN) :: Irp       
             TYPE(RESPONSES_TYPE), INTENT(IN) :: resp
             INTEGER(HID_T) :: resp_id
-            COMPLEX(DP) :: val_cmpx33(3,3)
-            COMPLEX(DP) :: val_cmpx22(2,2)
-            COMPLEX(DP) :: val_cmpx12(2)
-            COMPLEX(DP) :: val_cmpx1(1)
-            COMPLEX(DP) :: val_cmpx3(3)
-            REAL(DP) :: val_real22(2,2)
-            
+            CHARACTER(len=128) :: resp_nm 
             INTEGER :: Nrp_min, Nrp_max, Nrp
             LOGICAL :: exst
             resp_id=GET_GROUP_ID_BY_TEMPLATE_N(st_id, Response_nm, Irp, exst)
@@ -221,61 +244,64 @@ MODULE RESPONSES_IO
             ENDIF
 
             CALL ADD_ATTRIBUTE(resp_id, Frequency_nm, resp%freq)
+            CALL GET_RESPONSE_NAME(resp%resp_kind, resp_nm)
+            CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, TRIM(resp_nm))
+            CALL WRITE_RESP_VAL(resp_id, resp%resp_kind, resp%val,resp%I_base)
+            CALL CLOSE_GROUP(resp_id)
+        ENDSUBROUTINE
 
-            SELECTCASE (resp%resp_kind)
+        SUBROUTINE WRITE_RESP_VAL(resp_id, Rtp, val, I_base)
+            INTEGER(HID_T), INTENT(IN) :: resp_id
+            INTEGER, INTENT(IN) :: Rtp
+            COMPLEX(DP), INTENT(IN) :: val(:,:)
+            INTEGER, INTENT(IN) :: I_base
+
+            SELECTCASE (Rtp)
                 
-                CASE(Impedance_Tensor)
-                    val_cmpx22=resp%val
-                    IF (resp%I_base==INSITE_RESP) THEN
-                        CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Impedance_Tensor_nm)
-                    ELSE
-                        CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Intersite_Impedance_Tensor_nm)
-                        CALL ADD_BASE_STATION_ATTRIBUTE(resp_id, resp%I_base)
-                    ENDIF
-                    CALL WRITE_ARRAY(val_cmpx22, Value_nm, resp_id)
+                CASE(Impedance_Tensor, Generalized_Impedance)
+                    CALL WRITE_ARRAY(val, Value_nm, resp_id)
                 CASE(Tipper)
-                    val_cmpx12=RESHAPE(resp%val, SHAPE(val_cmpx12))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Tipper_nm)
-                    CALL WRITE_ARRAY(val_cmpx12, Value_nm, resp_id)
-                CASE(Horizontal_Electric_Tensor)
-                    val_cmpx22=resp%val
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Horizontal_Electric_Tensor_nm)
-                    CALL ADD_BASE_STATION_ATTRIBUTE(resp_id, resp%I_base)
-                    CALL WRITE_ARRAY(val_cmpx22, Value_nm, resp_id)
-                CASE(Horizontal_Magnetic_Tensor)
-                    val_cmpx22=resp%val
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Horizontal_Magnetic_Tensor_nm)
-                    CALL ADD_BASE_STATION_ATTRIBUTE(resp_id, resp%I_base)
-                    CALL WRITE_ARRAY(val_cmpx22, Value_nm, resp_id)
-                CASE(Generalized_Impedance)
-                    val_cmpx33=resp%val
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Generalized_Impedance_nm)
-                    CALL WRITE_ARRAY(val_cmpx33, Value_nm, resp_id)
-                CASE (Total_Electric_Field)
-                    val_cmpx3=RESHAPE(resp%val, SHAPE(val_cmpx3))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Total_Electric_Field_nm)
-                    CALL WRITE_ARRAY(val_cmpx3, Value_nm, resp_id)
-                CASE (Total_Magnetic_Field)
-                    val_cmpx3=RESHAPE(resp%val, SHAPE(val_cmpx3))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Total_Magnetic_Field_nm)
-                    CALL WRITE_ARRAY(val_cmpx3, Value_nm, resp_id)
-                CASE(Apparent_Resistivity)
-                    val_real22=REAL(resp%val, DP)
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Apparent_Resistivity_nm)
-                    CALL WRITE_ARRAY(val_real22, Value_nm, resp_id)
-                CASE(Impedance_Phase)
-                    val_real22=REAL(resp%val, DP)
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Impedance_Phase_nm)
-                    CALL WRITE_ARRAY(val_real22, Value_nm, resp_id)
+                    CALL WRITE_ARRAY(RESHAPE(val, [2]), Value_nm, resp_id)
+                CASE(Intersite_Impedance_Tensor, Horizontal_Electric_Tensor, &
+                        Horizontal_Magnetic_Tensor)
+                    CALL ADD_BASE_STATION_ATTRIBUTE(resp_id, I_base)
+                    CALL WRITE_ARRAY(val, Value_nm, resp_id)
+                CASE (Total_Electric_Field, Total_Magnetic_Field)
+                    CALL WRITE_ARRAY(RESHAPE(val, [3]), Value_nm, resp_id)
+                CASE(Apparent_Resistivity, Impedance_Phase)
+                    CALL WRITE_ARRAY(REAL(val, DP), Value_nm, resp_id)
                 CASE(C_response)
-                    val_cmpx1=RESHAPE(resp%val, SHAPE(val_cmpx1))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, C_response_nm)
-                    CALL WRITE_ARRAY(val_cmpx1, Value_nm, resp_id)
+                    CALL WRITE_ARRAY(RESHAPE(val, [1]), Value_nm, resp_id)
                 CASE DEFAULT
                     CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__)
                 STOP 25
             ENDSELECT
-            CALL CLOSE_GROUP(resp_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE WRITE_UNCRT(resp_id, Rtp, W)
+            INTEGER(HID_T), INTENT(IN) :: resp_id
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), INTENT(IN) :: W(:,:)
+
+            SELECTCASE (Rtp)
+                
+                CASE(Impedance_Tensor, Generalized_Impedance)
+                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
+                CASE(Tipper)
+                    CALL WRITE_ARRAY(RESHAPE(W,[2]), Uncertainty_nm, resp_id)
+                CASE(Intersite_Impedance_Tensor, Horizontal_Electric_Tensor, &
+                        Horizontal_Magnetic_Tensor)
+                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
+                CASE (Total_Electric_Field, Total_Magnetic_Field)
+                    CALL WRITE_ARRAY(RESHAPE(W,[3]), Uncertainty_nm, resp_id)
+                CASE(Apparent_Resistivity, Impedance_Phase)
+                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
+                CASE(C_response)
+                    CALL WRITE_ARRAY(RESHAPE(W,[1]), Uncertainty_nm, resp_id)
+                CASE DEFAULT
+                    CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__)
+                STOP 25
+            ENDSELECT
         ENDSUBROUTINE
 
         SUBROUTINE ADD_RESPONSES_DATA_OBS(st_id, resp, is_uncert)
@@ -283,91 +309,29 @@ MODULE RESPONSES_IO
             TYPE(OBSERVED_RESPONSES), INTENT(IN) :: resp
             LOGICAL, INTENT(IN) :: is_uncert
             INTEGER(HID_T) :: resp_id
-            COMPLEX(DP) :: val_cmpx33(3,3)
-            COMPLEX(DP) :: val_cmpx22(2,2)
-            COMPLEX(DP) :: val_cmpx12(2)
-            COMPLEX(DP) :: val_cmpx1(1)
-            COMPLEX(DP) :: val_cmpx3(3)
-            REAL(DP) :: val_real22(2,2)
             REAL(DP) :: W(SIZE(resp%W,1), SIZE(resp%W,2))
             INTEGER :: Nrp_min, Nrp_max, Nrp
+            CHARACTER (len=128) :: resp_nm
 
             CALL GET_GROUPS_NUMBER_BY_TEMPLATE(st_id, Response_nm,&
                 Nrp_min, Nrp_max, Nrp )
             IF (Nrp==0) Nrp_max=0
+
+
             CALL CREATE_GROUP(st_id, Response_nm, Nrp_max+1, resp_id)
 
             CALL ADD_ATTRIBUTE(resp_id, Frequency_nm, resp%freq)
+            CALL GET_RESPONSE_NAME(resp%resp_kind, resp_nm)
+            CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, TRIM(resp_nm))
+
+            CALL WRITE_RESP_VAL(resp_id, resp%resp_kind, resp%val,resp%I_base)
 
             IF (is_uncert) THEN
                 W=resp%W
             ELSE
                 W=R_ONE/SQRT(resp%W)
             ENDIF
-
-            SELECTCASE (resp%resp_kind)
-                
-                CASE(Impedance_Tensor)
-                    val_cmpx22=resp%val
-                    IF (resp%I_base==INSITE_RESP) THEN
-                        CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Impedance_Tensor_nm)
-                    ELSE
-                        CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Intersite_Impedance_Tensor_nm)
-                        CALL ADD_BASE_STATION_ATTRIBUTE(resp_id, resp%I_base)
-                    ENDIF
-                    CALL WRITE_ARRAY(val_cmpx22, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
-                CASE(Tipper)
-                    val_cmpx12=RESHAPE(resp%val, SHAPE(val_cmpx12))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Tipper_nm)
-                    CALL WRITE_ARRAY(val_cmpx12, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(RESHAPE(W, SHAPE(val_cmpx12)), Uncertainty_nm, resp_id)
-                CASE(Horizontal_Electric_Tensor)
-                    val_cmpx22=resp%val
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Horizontal_Electric_Tensor_nm)
-                    CALL ADD_BASE_STATION_ATTRIBUTE(resp_id, resp%I_base)
-                    CALL WRITE_ARRAY(val_cmpx22, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
-                CASE(Horizontal_Magnetic_Tensor)
-                    val_cmpx22=resp%val
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Horizontal_Magnetic_Tensor_nm)
-                    CALL ADD_BASE_STATION_ATTRIBUTE(resp_id, resp%I_base)
-                    CALL WRITE_ARRAY(val_cmpx22, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
-                CASE(Generalized_Impedance)
-                    val_cmpx33=resp%val
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Generalized_Impedance_nm)
-                    CALL WRITE_ARRAY(val_cmpx33, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
-                CASE (Total_Electric_Field)
-                    val_cmpx3=RESHAPE(resp%val, SHAPE(val_cmpx3))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Total_Electric_Field_nm)
-                    CALL WRITE_ARRAY(val_cmpx3, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(RESHAPE(W, SHAPE(val_cmpx3)), Uncertainty_nm, resp_id)
-                CASE (Total_Magnetic_Field)
-                    val_cmpx3=RESHAPE(resp%val, SHAPE(val_cmpx3))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Total_Magnetic_Field_nm)
-                    CALL WRITE_ARRAY(val_cmpx3, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(RESHAPE(W, SHAPE(val_cmpx3)), Uncertainty_nm, resp_id)
-                CASE(Apparent_Resistivity)
-                    val_real22=REAL(resp%val, DP)
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Apparent_Resistivity_nm)
-                    CALL WRITE_ARRAY(val_real22, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
-                CASE(Impedance_Phase)
-                    val_real22=REAL(resp%val, DP)
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, Impedance_Phase_nm)
-                    CALL WRITE_ARRAY(val_real22, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
-                CASE(C_response)
-                    val_cmpx1=RESHAPE(resp%val, SHAPE(val_cmpx1))
-                    CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, C_response_nm)
-                    CALL WRITE_ARRAY(val_cmpx1, Value_nm, resp_id)
-                    CALL WRITE_ARRAY(RESHAPE(W, SHAPE(val_cmpx1)), Uncertainty_nm, resp_id)
-                CASE DEFAULT
-                    CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__)
-                STOP 25
-            ENDSELECT
+            CALL WRITE_UNCRT(resp_id, resp%resp_kind, W)
             CALL CLOSE_GROUP(resp_id)
         ENDSUBROUTINE
 
@@ -393,6 +357,8 @@ MODULE RESPONSES_IO
             INTEGER :: Nst, Nst_min, Nst_max, Ist, Jst, I
             TYPE(VALS_LIST_INTEGER) :: loc_stations_lst
             INTEGER, ALLOCATABLE :: loc_stations_ind(:)
+            TYPE(VALS_LIST_INTEGER) :: all_stations_lst
+            INTEGER, ALLOCATABLE ::  ubs(:)
             LOGICAL :: exists, load_resp
             TYPE(VALS_LIST_REAL)  :: freqs_list
             TYPE(VALS_LIST_INTEGER) :: bs_list
@@ -413,6 +379,9 @@ MODULE RESPONSES_IO
                             st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
                             IF (exists) THEN
                                 Stations0(Jst)%N=Ist
+                                IF (mpi%master) THEN
+                                    CALL UNIQ_ADD_TO_LIST(all_stations_lst, Ist)
+                                ENDIF
                                 CALL READ_ARRAY(st_id, Coordinates_nm, Stations0(Jst)%coords)
                                 CALL GET_RECV_GRID_POSITION(run_data, Stations0(Jst)%coords, &
                                     Stations0(Jst)%grid_coords, load_resp)
@@ -437,7 +406,17 @@ MODULE RESPONSES_IO
             CALL GET_SUM(Nrf, mpi%comm)
             CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
             CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
-
+            IF (mpi%master) THEN
+                CALL CHECK_BASE_STATIONS_POSITIONS(all_stations_lst, &
+                    Base_stations, ubs )
+                IF (ALLOCATED(ubs)) THEN
+                    CALL PRINTF_ERR("The  positions are unknown for base sites: ", ubs)
+                    CALL FINALIZE_LOGGER()
+                    CALL FINALIZE_WORK_WITH_HDF5()
+                    STOP 33
+                ENDIF
+                CALL DELETE_LIST(all_stations_lst)
+            ENDIF
 
 
             IF (loc_stations_lst%N>0) THEN
@@ -454,6 +433,32 @@ MODULE RESPONSES_IO
             CALL DELETE_LIST(freqs_list)
             CALL DELETE_LIST(bs_list)
         ENDSUBROUTINE
+
+        SUBROUTINE CHECK_BASE_STATIONS_POSITIONS(all_st, bs, ubs ) 
+            TYPE(VALS_LIST_INTEGER), INTENT(IN) :: all_st
+            INTEGER, INTENT(IN) :: bs(:)
+            INTEGER, ALLOCATABLE, INTENT(OUT) :: ubs(:)
+            INTEGER, ALLOCATABLE :: st(:)
+            TYPE(VALS_LIST_INTEGER) :: ubs_list
+            
+            INTEGER :: I, K
+            IF (SIZE(bs)==0) RETURN
+            CALL LIST_TO_ARRAY(all_st, st)
+
+            BS_LOOP: DO I=1, SIZE(bs)
+                DO K=1,SIZE(st)
+                    IF (st(K)==bs(I)) THEN
+                        CYCLE BS_LOOP
+                    ENDIF
+                ENDDO
+                CALL UNIQ_ADD_TO_LIST(ubs_list, bs(I))
+            ENDDO BS_LOOP
+
+            IF (ubs_list%N>0) THEN
+                CALL LIST_TO_ARRAY(ubs_list, ubs)
+            ENDIF
+        ENDSUBROUTINE
+
 
         SUBROUTINE PREPARE_SOURCES(freqs_list, mpi,  run_data)
             TYPE(VALS_LIST_REAL)  :: freqs_list
@@ -589,94 +594,49 @@ MODULE RESPONSES_IO
         SUBROUTINE LOAD_RESPONSE(rp_id, obs_data)
             INTEGER(HID_T), INTENT(IN) :: rp_id
             TYPE(OBSERVED_RESPONSES), INTENT(INOUT) :: obs_data
-            CHARACTER(len=128) :: resp_kind
+            CHARACTER(len=128) :: resp_nm
             COMPLEX(DP) :: tmp_cmplx(3,3)
             REAL(DP) :: tmp_real(3,3)
             REAL(DP) :: W(3,3)
-            resp_kind=""
-            CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Response_kind_nm, resp_kind)
+            
+            resp_nm="UNKNOWN"
+            CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Response_kind_nm, resp_nm)
             IF (ALLOCATED(obs_data%val)) DEALLOCATE(obs_data%val)
             IF (ALLOCATED(obs_data%W)) DEALLOCATE(obs_data%W)
-            SELECTCASE (TRIM(resp_kind))
-                CASE(Impedance_Tensor_nm)
-                    obs_data%resp_kind=Impedance_Tensor
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
-                    CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:2, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
-                    obs_data%val=tmp_cmplx(1:2, 1:2)
-                    obs_data%W=W(1:2, 1:2)
-                CASE(Intersite_Impedance_Tensor_nm)
-                    obs_data%resp_kind=Impedance_Tensor
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
-                    CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:2, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
-                    obs_data%val=tmp_cmplx(1:2, 1:2)
-                    obs_data%W=W(1:2, 1:2)
-                CASE(Tipper_nm)
-                    obs_data%resp_kind=Tipper
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
+            CALL GET_RESPONSE_KIND(TRIM(resp_nm), obs_data%resp_kind)
+            CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
+            SELECTCASE (obs_data%resp_kind)
+                CASE(Impedance_Tensor, Intersite_Impedance_Tensor, &
+                        Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor, &
+                        Generalized_Impedance)
+                    CALL READ_ARRAY(rp_id, Value_nm, obs_data%val)
+                    CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
+                CASE(Tipper)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1, 1:2))
                     CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1, 1:2))
                     obs_data%val=tmp_cmplx(1:1, 1:2)
                     obs_data%W=W(1:1, 1:2)
-                CASE(Horizontal_Electric_Tensor_nm)
-                    obs_data%resp_kind=Horizontal_Electric_Tensor
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
-                    CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:2, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
-                    obs_data%val=tmp_cmplx(1:2, 1:2)
-                    obs_data%W=W(1:2, 1:2)
-                CASE(Horizontal_Magnetic_Tensor_nm)
-                    obs_data%resp_kind=Horizontal_Magnetic_Tensor
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
-                    CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:2, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
-                    obs_data%val=tmp_cmplx(1:2, 1:2)
-                    obs_data%W=W(1:2, 1:2)
-                CASE(Generalized_Impedance_nm)
-                    obs_data%resp_kind=Generalized_Impedance
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
-                    CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:3, 1:3))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1:3))
-                    obs_data%val=tmp_cmplx(1:3, 1:3)
-                    obs_data%W=W(1:3, 1:3)
-                CASE (Total_Electric_Field_nm)
-                    obs_data%resp_kind=Total_Electric_Field
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
+                CASE (Total_Electric_Field)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:3, 1))
                     CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
                     obs_data%val=tmp_cmplx(1:3, 1:1)
                     obs_data%W=W(1:3, 1:1)
-                CASE (Total_Magnetic_Field_nm)
-                    obs_data%resp_kind=Total_Magnetic_Field
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
+                CASE (Total_Magnetic_Field)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:3, 1))
                     CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
                     obs_data%val=tmp_cmplx(1:3, 1:1)
                     obs_data%W=W(1:3, 1:1)
-                CASE(Apparent_Resistivity_nm)
-                    obs_data%resp_kind=Apparent_Resistivity
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
+                CASE(Apparent_Resistivity, Impedance_Phase)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_real(1:2, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
+                    CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
                     obs_data%val=CMPLX(tmp_real(1:2, 1:2), KIND=DP)
-                    obs_data%W=W(1:2, 1:2)
-                CASE(Impedance_Phase_nm)
-                    obs_data%resp_kind=Impedance_Phase
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
-                    CALL READ_ARRAY(rp_id, Value_nm, tmp_real(1:2, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:2, 1:2))
-                    obs_data%val=CMPLX(tmp_real(1:2, 1:2), KIND=DP)
-                    obs_data%W=W(1:2, 1:2)
-                CASE(C_response_nm)
-                    obs_data%resp_kind=C_response
-                    CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
+                CASE(C_response)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:1, 1))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:1, 1))
+                    CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W(1:1, 1))
                     obs_data%val=tmp_cmplx(1:1, 1:1)
-                    obs_data%W=W(1:1, 1:1)
                 CASE DEFAULT
-                    CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE "//TRIM(resp_kind)//"IN "//__FILE__)
+                    CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", obs_data%resp_kind)
+                    CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
             ENDSELECT
             obs_data%W=R_ONE/obs_data%W**2
@@ -696,6 +656,34 @@ MODULE RESPONSES_IO
             ELSE
                 N=INSITE_RESP
             ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_BASE_STATIONS(fname, Base_stations)
+            CHARACTER(len=*), INTENT(IN) :: fname
+            INTEGER, ALLOCATABLE, INTENT(INOUT) ::  Base_stations(:)
+
+            INTEGER(HID_T) :: file_id, st_id
+            INTEGER :: Nst, Nst_min, Nst_max, Ist
+            LOGICAL :: exists
+            TYPE(VALS_LIST_REAL)  :: freqs_list
+            TYPE(VALS_LIST_INTEGER) :: bs_list
+            
+            CALL OPEN_FILE_RD(TRIM(fname), file_id)
+            CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
+                Nst_min, Nst_max, Nst )
+            IF (Nst>0) THEN
+                DO Ist=Nst_min, Nst_max
+                    st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
+                    IF (exists) THEN
+                        CALL LOAD_FREQ_AND_BS_DATA(st_id, freqs_list, bs_list)
+                        CALL CLOSE_GROUP(st_id)
+                    ENDIF
+                ENDDO
+            ENDIF
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+            CALL LIST_TO_ARRAY(bs_list, Base_stations)
+            CALL DELETE_LIST(freqs_list)
+            CALL DELETE_LIST(bs_list)
         ENDSUBROUTINE
 
         SUBROUTINE GET_COORDS_FOR_ALL_STATIONS(fname, coords, Station_num)
@@ -742,6 +730,8 @@ MODULE RESPONSES_IO
             SELECTCASE (resp_kind)
                 CASE(Impedance_Tensor)
                     resp_name=Impedance_Tensor_nm
+                CASE(Intersite_Impedance_Tensor)
+                    resp_name=Intersite_Impedance_Tensor_nm
                 CASE(Tipper)
                     resp_name=Tipper_nm
                 CASE(Horizontal_Electric_Tensor)
@@ -761,8 +751,42 @@ MODULE RESPONSES_IO
                 CASE(C_response)
                     resp_name=  C_response_nm
                 CASE DEFAULT
-                    CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__)
+                    CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", resp_kind)
+                    CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
+            ENDSELECT
+        ENDSUBROUTINE
+        SUBROUTINE GET_RESPONSE_KIND(resp_name, resp_kind )
+            CHARACTER(len=*), INTENT(IN) :: resp_name
+            INTEGER, INTENT(OUT) :: resp_kind
+
+            SELECTCASE (resp_name)
+                CASE(Impedance_Tensor_nm)
+                    resp_kind=Impedance_Tensor
+                CASE(Intersite_Impedance_Tensor_nm)
+                    resp_kind=Intersite_Impedance_Tensor
+                CASE(Tipper_nm)
+                    resp_kind=Tipper
+                CASE(Horizontal_Electric_Tensor_nm)
+                    resp_kind=Horizontal_Electric_Tensor
+                CASE(Horizontal_Magnetic_Tensor_nm)
+                    resp_kind= Horizontal_Magnetic_Tensor
+                CASE(Generalized_Impedance_nm)
+                    resp_kind=   Generalized_Impedance
+                CASE (Total_Electric_Field_nm)
+                    resp_kind=  Total_Electric_Field
+                CASE (Total_Magnetic_Field_nm)
+                    resp_kind=   Total_Magnetic_Field
+                CASE(Apparent_Resistivity_nm)
+                    resp_kind=  Apparent_Resistivity
+                CASE(Impedance_Phase_nm)
+                    resp_kind= Impedance_Phase
+                CASE(C_response_nm)
+                    resp_kind=  C_response
+                CASE DEFAULT
+                    CALL PRINTF_ERR("UNSUPPORTED RESPONSE NAME: ", TRIM(resp_name))
+                    CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
+                    STOP 25
             ENDSELECT
         ENDSUBROUTINE
 

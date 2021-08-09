@@ -121,7 +121,7 @@ CONTAINS
             IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
                 CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
                 inv_problem%Nrf=Nrf
-                CALL PRINTF_LOG("Weights in repsonses misfit are normalized by the number of responses:", Nrf)
+                CALL PRINTF_LOG("Weights in repsponses misfit are normalized by the number of responses:", Nrf)
                 CALL LOGGER("In typical case that means that acceptable final mistfit should be less than 1")
             ENDIF
 
@@ -538,7 +538,7 @@ CONTAINS
                         Stations=>inv_problem%stations)
                     DO Ist=1, SIZE(Stations)
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (Stations(Ist)%modelled_data(Irp)%I_base==INSITE_RESP) THEN
+                            IF (.NOT. IS_INTERSITE(Stations(Ist)%modelled_data(Irp)%resp_kind)) THEN
                                 add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
                                 CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
                                     res_fields%fields, Irp, Stations(Ist), add_prm)
@@ -842,18 +842,15 @@ CONTAINS
                         ENDDO
 
                     CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
-                        IF (model_data%I_base==INSITE_RESP) THEN
                             DO I=1, Ns
                                 CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
                                 CALL ADD_TO(H (H_X:H_Y, I_src(I)), V(:,I))
                             ENDDO
-                        ELSE
+                    CASE (Intersite_Impedance_Tensor)
                             DO I=1, Ns
                                 CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
                                 CALL ADD_TO(H_b (H_X:H_Y, I_src(I), I_b), V(:,I))
                             ENDDO
-                        ENDIF
-
                     CASE (Horizontal_Electric_Tensor)
                         DO I=1, Ns
                             CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))

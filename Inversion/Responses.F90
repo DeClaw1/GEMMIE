@@ -27,6 +27,7 @@ MODULE RESPONSES_MODULE
 
     INTEGER, PUBLIC, PARAMETER :: UNDEFINED_RESPONSE=0
     INTEGER, PUBLIC, PARAMETER :: Impedance_Tensor=1
+    INTEGER, PUBLIC, PARAMETER :: Intersite_Impedance_Tensor=21
     INTEGER, PUBLIC, PARAMETER :: Tipper=2
     INTEGER, PUBLIC, PARAMETER :: Horizontal_Electric_Tensor=3
     INTEGER, PUBLIC, PARAMETER :: Horizontal_Magnetic_Tensor=4
@@ -38,7 +39,7 @@ MODULE RESPONSES_MODULE
     INTEGER, PUBLIC, PARAMETER :: Total_Electric_Field=8
     INTEGER, PUBLIC, PARAMETER :: Total_Magnetic_Field=9
 
-    INTEGER, PUBLIC, PARAMETER :: C_response=-1
+    INTEGER, PUBLIC, PARAMETER :: C_response=33
 
     INTEGER, PUBLIC, PARAMETER :: INSITE_RESP=-10
 
@@ -82,6 +83,7 @@ MODULE RESPONSES_MODULE
     PUBLIC :: OBSERVED_RESPONSES, STATION_TYPE
     PUBLIC :: RESPONSES_TYPE, CALCULATE_RESPONSE_AND_DERIVATIVES
     PUBLIC :: PREPARE_MODELLED_RESPONSES, ALLOCATE_OBSERVED_RESPONSE
+    PUBLIC :: IS_INTERSITE
 CONTAINS
 
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE(E, H, RESP, add_prm) 
@@ -108,10 +110,10 @@ CONTAINS
                      RESP%val, RESP%dval_u, RESP%dval_v)
            CASE (C_response)
                 !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, RESP%dval_u, RESP%dval_v)
-                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
 
             CASE DEFAULT
-                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
         ENDSELECT
     ENDSUBROUTINE
@@ -140,10 +142,10 @@ CONTAINS
                      RESP%val)
            CASE (C_response)
                 !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, RESP%dval_u, RESP%dval_v)
-                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
 
             CASE DEFAULT
-                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
         ENDSELECT
     ENDSUBROUTINE
@@ -207,7 +209,7 @@ CONTAINS
         
         SELECTCASE (RESP%resp_kind)
 
-            CASE (Impedance_Tensor) !Magnetic fields from base site
+            CASE (Intersite_Impedance_Tensor) !Magnetic fields from base site
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
                     H_b(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
 
@@ -222,7 +224,8 @@ CONTAINS
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H_b(1:3,1:3), &
                      RESP%val, RESP%dval_u, RESP%dval_v)
             CASE DEFAULT
-                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE:  ", RESP%resp_kind)
+                CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
         ENDSELECT
     ENDSUBROUTINE
@@ -236,7 +239,7 @@ CONTAINS
         
         SELECTCASE (RESP%resp_kind)
 
-            CASE (Impedance_Tensor) !Magnetic fields from base site
+            CASE (Intersite_Impedance_Tensor) !Magnetic fields from base site
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
                     H_b(1:2,1:2), RESP%val)
 
@@ -251,7 +254,7 @@ CONTAINS
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H_b(1:3,1:3), &
                      RESP%val)
             CASE DEFAULT
-                CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
         ENDSELECT
     ENDSUBROUTINE
@@ -402,7 +405,8 @@ CONTAINS
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND2_DU)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
 
-                            CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase, &
+                            CASE (Impedance_Tensor, Intersite_Impedance_Tensor, &
+                                    Apparent_Resistivity, Impedance_Phase, &
                                     Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND4)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
@@ -416,8 +420,9 @@ CONTAINS
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND1_DU)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND1_DV)
                             CASE DEFAULT
-                                    CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
-                                    STOP 25
+                                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", obs%resp_kind)
+                                CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
+                                STOP 25
                         ENDSELECT
                         CALL SET_SOURCES_INDEXES(run_data, modelled)
                     ENDASSOCIATE
@@ -435,7 +440,8 @@ CONTAINS
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%val, BND2)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%W, BND2)
             CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase, &
-                    Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor)
+                    Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor, &
+                    Intersite_Impedance_Tensor)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%val, BND4)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%W, BND4)
             CASE (Generalized_Impedance)
@@ -445,10 +451,29 @@ CONTAINS
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%val, BND1)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(obs%W, BND1)
             CASE DEFAULT
-                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", obs%resp_kind)
+                CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
         ENDSELECT
     ENDSUBROUTINE
+
+    FUNCTION IS_INTERSITE(K_resp) RESULT(RES)
+        INTEGER, INTENT(IN) :: K_resp
+        LOGICAL :: RES
+        RES=.FALSE.
+
+        SELECTCASE (K_resp)
+            CASE (Intersite_Impedance_Tensor) 
+                RES=.TRUE.
+            CASE (Horizontal_Electric_Tensor)
+                RES=.TRUE.
+            CASE (Horizontal_Magnetic_Tensor)
+                RES=.TRUE.
+            CASE DEFAULT
+        ENDSELECT
+    ENDFUNCTION
+
+
 
     FUNCTION INV_M(A) RESULT(RES)
         COMPLEX(DP), INTENT(IN) ::A(:,:)
