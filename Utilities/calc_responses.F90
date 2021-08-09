@@ -30,6 +30,7 @@ PROGRAM CALC_RESPONSES
     INTEGER::N ,   K_resp
     CHARACTER(len=128) ::arg
     REAL(DP) :: noise_level
+    REAL(DP) :: B_coords(3)
     mpi%me=0
     mpi%comm_size=1
 
@@ -56,8 +57,8 @@ PROGRAM CALC_RESPONSES
     SELECTCASE (TRIM(arg))
         CASE ("--add")
             CALL PARSE_ARGS_FOR_ADD(1, fin_nm, K_resp, &
-                fout_nm, noise_level)
-            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level)
+                fout_nm, noise_level, B_coords)
+            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
         CASE ("--extract-by-number")
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_NUM(fin_nm(1), fin_nm(2), fout_nm)
@@ -66,8 +67,8 @@ PROGRAM CALC_RESPONSES
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
         CASE DEFAULT
             CALL PARSE_ARGS_FOR_ADD(0, fin_nm, K_resp, &
-                fout_nm, noise_level)
-            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level)
+                fout_nm, noise_level, B_coords)
+            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
     ENDSELECT
 
 
@@ -80,24 +81,44 @@ PROGRAM CALC_RESPONSES
 
     CONTAINS 
 
-        SUBROUTINE PARSE_ARGS_FOR_ADD(Nshift, fname, Rtp, fout, nl)
+        SUBROUTINE PARSE_ARGS_FOR_ADD(Nshift, fname, Rtp, fout, nl, B_coords)
             INTEGER, INTENT(IN) :: Nshift
             CHARACTER(len=*), INTENT(INOUT) :: fname(2)
             INTEGER, INTENT(OUT) :: Rtp
             CHARACTER(len=*), INTENT(INOUT) :: fout
             REAL(DP), INTENT(OUT) ::nl
+            REAL(DP), INTENT(OUT) :: B_coords(3)
             CHARACTER(len=128) ::str
-            INTEGER :: M
+            INTEGER :: M, L
             CALL GET_COMMAND_ARGUMENT(Nshift+1, fname(1))
             CALL GET_COMMAND_ARGUMENT(Nshift+2, fname(2))
 
             CALL GET_COMMAND_ARGUMENT(Nshift+3, str)
             READ(str, *) Rtp
-            CALL GET_COMMAND_ARGUMENT(Nshift+4, fout)
+
+            IF (IS_INTERSITE(Rtp)) THEN
+                L=4
+                CALL GET_COMMAND_ARGUMENT(Nshift+4, str)
+                IF (TRIM(str)=="--base-site-coordinates") THEN
+                    CALL GET_COMMAND_ARGUMENT(Nshift+5, str)
+                    READ(str, *) B_coords(1)
+                    CALL GET_COMMAND_ARGUMENT(Nshift+6, str)
+                    READ(str, *) B_coords(2)
+                    CALL GET_COMMAND_ARGUMENT(Nshift+7, str)
+                    READ(str, *) B_coords(3)
+                ELSE
+                    CALL FINALIZE_GEMMIE()
+                    STOP 34
+                ENDIF
+            ELSE
+                L=0
+            ENDIF
+
+            CALL GET_COMMAND_ARGUMENT(Nshift+4+L, fout)
             
             M=COMMAND_ARGUMENT_COUNT()
-            IF (M>Nshift+4) THEN
-                CALL GET_COMMAND_ARGUMENT(Nshift+5, str)
+            IF (M>Nshift+4+L) THEN
+                CALL GET_COMMAND_ARGUMENT(Nshift+5+L, str)
                 READ(str, *) nl
             ELSE 
                 nl=-R_ONE
@@ -114,22 +135,24 @@ PROGRAM CALC_RESPONSES
             
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_RESPONSES_TO_FILE(fields_nm, fout_name, Rtp, nl)
+        SUBROUTINE ADD_RESPONSES_TO_FILE(fields_nm, fout_name, Rtp, nl, B_coords)
             CHARACTER(len=*), INTENT(IN) :: fields_nm(2), fout_name
             INTEGER, INTENT(IN) :: Rtp
             REAL(DP), INTENT(IN) ::nl
+            REAL(DP), INTENT(IN) :: B_coords(3)
             CHARACTER(len=256) ::resp_name
             INTEGER(HID_T) :: file_id
             REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
             COMPLEX(DP), ALLOCATABLE :: Et_1(:,:), Ht_1(:,:)
             COMPLEX(DP), ALLOCATABLE :: Et_2(:,:), Ht_2(:,:)
+            COMPLEX(DP) :: Eb(3,2), Hb(3,2)
             COMPLEX(DP) :: EE(3,2), HH(3,2)
             REAL(DP) :: freq(2), w,  mf2
-            REAL(DP) :: r_tmp(2,2), WW(2,2)
+            REAL(DP) :: r_tmp(2,2)
             TYPE (STATION_TYPE), ALLOCATABLE :: Stations(:)
             INTEGER::  L
             INTEGER, ALLOCATABLE :: L_dims(:)
-            INTEGER :: I
+            INTEGER :: I, Ib
 
             CALL INIT_WORK_WITH_HDF5()
 
@@ -172,22 +195,36 @@ PROGRAM CALC_RESPONSES
             ALLOCATE(Stations(L))
             CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
             mf2=R_ZERO
+            IF (IS_INTERSITE(Rtp)) THEN
+                Ib=GET_INDEX_BY_COORDS(X,Y,Z, B_coords)
+                Eb(:,1)=Et_1(:,Ib)
+                Eb(:,2)=Et_2(:,Ib)
+                Hb(:,1)=Ht_1(:,Ib)
+                Hb(:,2)=Ht_2(:,Ib)
+            ELSE
+                Ib=INSITE_RESP
+            ENDIF
             DO I=1, L
                 Stations(I)%N=I
                 Stations(I)%coords=[X(I), Y(I), Z(I)]
                 ALLOCATE(Stations(I)%obs_data(1))
                 Stations(I)%obs_data(1)%freq=freq(1) 
                 Stations(I)%obs_data(1)%resp_kind=Rtp
-                Stations(I)%obs_data(1)%I_base=INSITE_RESP
+                Stations(I)%obs_data(1)%I_base=Ib
                 CALL ALLOCATE_OBSERVED_RESPONSE(Stations(I)%obs_data(1))
 
                 EE(:,1)=Et_1(:,I)
                 EE(:,2)=Et_2(:,I)
                 HH(:,1)=Ht_1(:,I)
                 HH(:,2)=Ht_2(:,I)
-                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Stations(I)%obs_data(1), w)
+                IF (Ib==INSITE_RESP) THEN
+                    CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Stations(I)%obs_data(1), w)
+                ELSE
+                    CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Eb, Hb, Stations(I)%obs_data(1))
+                ENDIF
+
                 SELECTCASE(Rtp)
-                    CASE(Impedance_Tensor, C_response)
+                    CASE(Impedance_Tensor, C_response, Intersite_Impedance_Tensor)
                         CALL ADD_GAUSSIAN_NOISE(Stations(I)%obs_data(1)%val, nl, &
                             REALATIVE_NOISE, Stations(I)%obs_data(1)%W)
                     CASE(Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor, Tipper)
@@ -212,6 +249,23 @@ PROGRAM CALC_RESPONSES
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
+
+        FUNCTION GET_INDEX_BY_COORDS(X,Y,Z, B_coords) RESULT(L)
+            REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
+            REAL(DP):: B_coords(3)
+            INTEGER :: L
+            INTEGER :: I
+            REAL(DP) :: coords(3)
+            L=-1
+            DO I=1, SIZE(X)
+                coords=[X(I), Y(I), Z(I)]
+                IF (ALL(EQ_REALS(coords, B_coords))) THEN
+                    L=I
+                    RETURN
+                ENDIF
+            ENDDO
+        ENDFUNCTION
+
 
         SUBROUTINE SET_UNCRT_FOR_PHASE(EE, HH, w, obs_data, nl)
             COMPLEX(DP), INTENT(IN) :: EE(3,2), HH(3,2)
@@ -295,15 +349,14 @@ PROGRAM CALC_RESPONSES
             CHARACTER(len=*), INTENT(IN) :: fout
             INTEGER(HID_T) :: file_in_id
             INTEGER(HID_T) :: file_out_id
-            INTEGER ::  Lst, I
+            INTEGER ::  Lst, I, J
             INTEGER :: U, stat
-            CHARACTER(len=1) :: C
-            CHARACTER(len=128) :: num
-            LOGICAL :: in_num, num_done
             REAL(DP), ALLOCATABLE :: st_coords(:,:)
             INTEGER, ALLOCATABLE :: Station_num(:)
+            INTEGER, ALLOCATABLE :: Base_stations(:)
             REAL(DP) :: coords(3)
             CALL GET_COORDS_FOR_ALL_STATIONS(Stations_fname, st_coords, Station_num)
+            CALL GET_BASE_STATIONS(Stations_fname, Base_stations)
 
             CALL OPEN_FILE_RD(TRIM(Stations_fname), file_in_id)
             CALL LOGGER("Responses will be extracted from "//TRIM(Stations_fname)&
@@ -315,18 +368,28 @@ PROGRAM CALC_RESPONSES
             Lst=0
             DO
                 READ(U,FMT=*, IOSTAT=stat) coords
-                DO I=1, SIZE(st_coords,2)
+                COORDS_LOOP: DO I=1, SIZE(st_coords,2)
                     IF (ALL(EQ_REALS(coords, st_coords(:,I)))) THEN
                         CALL COPY_STATION(file_in_id, file_out_id, Station_num(I))
                         Lst=Lst+1
                         coords=HUGE(R_ONE)
-                       EXIT 
+                       EXIT COORDS_LOOP
                     ENDIF
-                ENDDO
+                ENDDO COORDS_LOOP
                IF (stat==iostat_end) EXIT
             ENDDO
             CLOSE(U)
             CALL PRINTF_LOG("Number of extracted stations: ", Lst)
+
+            IF (ALLOCATED(Base_stations)) THEN
+                DO J=1, SIZE(Base_stations)
+                   CALL ADD_STATION_ONLY_COORDS(file_out_id,&
+                       Base_stations(J),&
+                       st_coords(:, Base_stations(J)))
+                ENDDO
+            ENDIF
+            
+
             CALL FINALIZE_WORK_WITH_FILE(file_in_id)
             CALL FINALIZE_WORK_WITH_FILE(file_out_id)
         ENDSUBROUTINE
