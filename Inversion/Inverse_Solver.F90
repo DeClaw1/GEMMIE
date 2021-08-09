@@ -496,22 +496,24 @@ CONTAINS
                 WD_max=R_ZERO
                 IF (ALLOCATED(inv_problem%stations)) THEN
                     DO Ist=1, SIZE(inv_problem%stations)
-                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (Stations(Ist)%modelled_data(Irp)%resp_kind/=Impedance_Phase) THEN
+                        IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                            DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                                IF (Stations(Ist)%modelled_data(Irp)%resp_kind/=Impedance_Phase) THEN
 
-                                 CALL WEIGHTED_DIFFERENCE(&
-                                    Stations(Ist)%obs_data(Irp)%W, &
-                                    Stations(Ist)%obs_data(Irp)%val, &
-                                    Stations(Ist)%modelled_data(Irp)%val, &
-                                    mfit, WD_max)
-                            ELSE
-                                CALL WEIGHTED_DIFFERENCE_ANGLE(&
-                                    Stations(Ist)%obs_data(Irp)%W, &
-                                    REAL( Stations(Ist)%obs_data(Irp)%val, DP), &
-                                    REAL( Stations(Ist)%modelled_data(Irp)%val, DP), &
-                                    mfit, WD_max)
-                            ENDIF
-                        ENDDO
+                                    CALL WEIGHTED_DIFFERENCE(&
+                                        Stations(Ist)%obs_data(Irp)%W, &
+                                        Stations(Ist)%obs_data(Irp)%val, &
+                                        Stations(Ist)%modelled_data(Irp)%val, &
+                                        mfit, WD_max)
+                                ELSE
+                                    CALL WEIGHTED_DIFFERENCE_ANGLE(&
+                                        Stations(Ist)%obs_data(Irp)%W, &
+                                        REAL( Stations(Ist)%obs_data(Irp)%val, DP), &
+                                        REAL( Stations(Ist)%modelled_data(Irp)%val, DP), &
+                                        mfit, WD_max)
+                                ENDIF
+                            ENDDO
+                        ENDIF
                     ENDDO
                 ENDIF
                 
@@ -747,13 +749,15 @@ CONTAINS
                         H=C_ZERO
                         E_b=C_ZERO
                         H_b=C_ZERO
-                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            CALL CALCULATE_ADJOINT_SOURCES_VALUES(&
-                                Stations(Ist)%obs_data(Irp),&
-                                Stations(Ist)%modelled_data(Irp), &
-                                E, H, E_b, H_b)
-                        ENDDO
-                        CALL ADD_SRC_TO_FIELDS(Stations(Ist), E, H,  fields)
+                        IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                            DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                                CALL CALCULATE_ADJOINT_SOURCES_VALUES(&
+                                    Stations(Ist)%obs_data(Irp),&
+                                    Stations(Ist)%modelled_data(Irp), &
+                                    E, H, E_b, H_b)
+                            ENDDO
+                            CALL ADD_SRC_TO_FIELDS(Stations(Ist), E, H,  fields)
+                        ENDIF
                     ENDDO
                 ENDIF
 
