@@ -407,13 +407,15 @@ MODULE RESPONSES_IO
             CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
             CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
             IF (mpi%master) THEN
-                CALL CHECK_BASE_STATIONS_POSITIONS(all_stations_lst, &
-                    Base_stations, ubs )
-                IF (ALLOCATED(ubs)) THEN
-                    CALL PRINTF_ERR("The  positions are unknown for base sites: ", ubs)
-                    CALL FINALIZE_LOGGER()
-                    CALL FINALIZE_WORK_WITH_HDF5()
-                    STOP 33
+                IF (ALLOCATED(Base_stations)) THEN
+                    CALL CHECK_BASE_STATIONS_POSITIONS(all_stations_lst, &
+                        Base_stations, ubs )
+                    IF (ALLOCATED(ubs)) THEN
+                        CALL PRINTF_ERR("The  positions are unknown for base sites: ", ubs)
+                        CALL FINALIZE_LOGGER()
+                        CALL FINALIZE_WORK_WITH_HDF5()
+                        STOP 33
+                    ENDIF
                 ENDIF
                 CALL DELETE_LIST(all_stations_lst)
             ENDIF
