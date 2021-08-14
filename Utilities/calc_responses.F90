@@ -27,8 +27,8 @@ PROGRAM CALC_RESPONSES
     CHARACTER(len = 4096):: fin_nm(2)
     CHARACTER(len=1024) ::fout_nm
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER::N ,   K_resp
-    CHARACTER(len=128) ::arg
+    INTEGER::N ,   K_resp, N_site
+    CHARACTER(len=128) ::arg, arg2
     REAL(DP) :: noise_level
     REAL(DP) :: B_coords(3)
     mpi%me=0
@@ -59,6 +59,12 @@ PROGRAM CALC_RESPONSES
             CALL PARSE_ARGS_FOR_ADD(1, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
+        CASE ("--add-site")
+            CALL GET_COMMAND_ARGUMENT(1, arg2)
+            READ(arg2, *) N_site
+            CALL PARSE_ARGS_FOR_ADD(2, fin_nm, K_resp, &
+                fout_nm, noise_level, B_coords)
+            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords, N_site)
         CASE ("--extract-by-number")
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_NUM(fin_nm(1), fin_nm(2), fout_nm)
@@ -135,11 +141,12 @@ PROGRAM CALC_RESPONSES
             
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_RESPONSES_TO_FILE(fields_nm, fout_name, Rtp, nl, B_coords)
+        SUBROUTINE ADD_RESPONSES_TO_FILE(fields_nm, fout_name, Rtp, nl, B_coords, M_site)
             CHARACTER(len=*), INTENT(IN) :: fields_nm(2), fout_name
             INTEGER, INTENT(IN) :: Rtp
             REAL(DP), INTENT(IN) ::nl
             REAL(DP), INTENT(IN) :: B_coords(3)
+            INTEGER, INTENT(IN), OPTIONAL :: M_site
             CHARACTER(len=256) ::resp_name
             INTEGER(HID_T) :: file_id
             REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
@@ -192,7 +199,11 @@ PROGRAM CALC_RESPONSES
             ENDIF
             w=R_TWO*PI*freq(1)
 
-            ALLOCATE(Stations(L))
+            IF (PRESENT(M_site)) THEN
+                ALLOCATE(Stations(M_site:M_site))
+            ELSE 
+                ALLOCATE(Stations(L))
+            ENDIF
             CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
             mf2=R_ZERO
             IF (IS_INTERSITE(Rtp)) THEN
@@ -204,7 +215,8 @@ PROGRAM CALC_RESPONSES
             ELSE
                 Ib=INSITE_RESP
             ENDIF
-            DO I=1, L
+
+            DO I=LBOUND(Stations,1), UBOUND(Stations,1)
                 Stations(I)%N=I
                 Stations(I)%coords=[X(I), Y(I), Z(I)]
                 ALLOCATE(Stations(I)%obs_data(1))
