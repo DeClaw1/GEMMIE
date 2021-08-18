@@ -264,7 +264,7 @@ CONTAINS
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(-1:1)
-            CALL  DIFF_SQR_UN(m_data, d,  L1, L2, L, stab2, gr2)
+            CALL  DIFF_SQR_UN(m_data, d,  L, L1, L2, stab2, gr2)
             stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
             gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
             stab=stab+stab2
@@ -284,7 +284,8 @@ CONTAINS
             stab=R_ZERO
             grad=R_ZERO
             m=m_data%m(L)
-
+            m1=HUGE(R_ONE)
+            m2=HUGE(R_ONE)
             IF (L1>0) THEN
                m1=m_data%m(L1)
                stab=stab+(m-m1)**2*w
@@ -298,7 +299,6 @@ CONTAINS
                grad(1)=R_TWO*(m2-m)*w
                grad(0)=grad(0)+R_TWO*(m-m2)*w
             ENDIF
-
         ENDSUBROUTINE
 
         SUBROUTINE ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L,  L1, L2,  Iz, Ix, Iy, stab, grad)
@@ -308,7 +308,7 @@ CONTAINS
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(-1:1)
-            CALL  DIFF_SQR_NUN(m_data, d,  L1, L2, L, stab2, gr2)
+            CALL  DIFF_SQR_NUN(m_data, d,  L, L1, L2, stab2, gr2)
             stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
             gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
             stab=stab+stab2
