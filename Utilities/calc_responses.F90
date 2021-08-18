@@ -60,7 +60,7 @@ PROGRAM CALC_RESPONSES
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
         CASE ("--add-site")
-            CALL GET_COMMAND_ARGUMENT(1, arg2)
+            CALL GET_COMMAND_ARGUMENT(2, arg2)
             READ(arg2, *) N_site
             CALL PARSE_ARGS_FOR_ADD(2, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
