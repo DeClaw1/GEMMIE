@@ -273,7 +273,7 @@ CONTAINS
             IF (L>0)  grad(L)=grad(L)+gr2(0)
         ENDSUBROUTINE
 
-        SUBROUTINE IFF_SQR_UN(m_data, d, L,  L1, L2, stab, grad)
+        SUBROUTINE DIFF_SQR_UN(m_data, d, L,  L1, L2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             REAL(DP), INTENT(IN) :: d
             INTEGER, INTENT(IN) :: L,  L1, L2
