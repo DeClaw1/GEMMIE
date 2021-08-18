@@ -68,6 +68,7 @@ MODULE RESPONSES_MODULE
         INTEGER  :: grid_coords(3)=-HUGE(1) !z, x, y or r, theta, phi
         TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
         TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
+        CHARACTER(len=:), ALLOCATABLE :: st_name
     !    INTEGER :: N_base=-1   !Number in the base stations array
     ENDTYPE
 

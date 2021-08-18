@@ -24,7 +24,7 @@ PROGRAM CALC_RESPONSES
 
 
 
-    CHARACTER(len = 4096):: fin_nm(2)
+    CHARACTER(len = 4096), ALLOCATABLE:: fin_nm(:)
     CHARACTER(len=1024) ::fout_nm
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER::N ,   K_resp, N_site
@@ -44,7 +44,7 @@ PROGRAM CALC_RESPONSES
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
     N=COMMAND_ARGUMENT_COUNT()
-    IF (N<4) THEN
+    IF (N<3) THEN
         CALL LOGGER("Some arguments are missing")
         CALL LOGGER("You should at least input: files with fields, responses' type and output file")
         CALL FINALIZE_GEMMIE()
@@ -52,16 +52,17 @@ PROGRAM CALC_RESPONSES
     ENDIF
 
     CALL GET_COMMAND_ARGUMENT(1, arg)
-
     CALL INIT_WORK_WITH_HDF5()
     SELECTCASE (TRIM(arg))
         CASE ("--add")
+            ALLOCATE(fin_nm(2))
             CALL PARSE_ARGS_FOR_ADD(1, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
         CASE ("--add-site")
             CALL GET_COMMAND_ARGUMENT(1, arg2)
             READ(arg2, *) N_site
+            ALLOCATE(fin_nm(2))
             CALL PARSE_ARGS_FOR_ADD(2, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords, N_site)
@@ -71,7 +72,12 @@ PROGRAM CALC_RESPONSES
         CASE ("--extract-by-coordinates")
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
+        CASE ("--get-from-asc")
+            CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
+            CALL ADD_RESPONSES_FROM_ASC_FILE(fin_nm, fout_nm, 1, -R_ONE)
+
         CASE DEFAULT
+            ALLOCATE(fin_nm(2))
             CALL PARSE_ARGS_FOR_ADD(0, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
@@ -133,11 +139,15 @@ PROGRAM CALC_RESPONSES
 
         SUBROUTINE PARSE_ARGS_FOR_EXTRACT(Nshift, fname, fout)
             INTEGER, INTENT(IN) :: Nshift
-            CHARACTER(len=*), INTENT(INOUT) :: fname(2)
+            CHARACTER(len=*), ALLOCATABLE, INTENT(INOUT) :: fname(:)
             CHARACTER(len=*), INTENT(INOUT) :: fout
-            CALL GET_COMMAND_ARGUMENT(Nshift+1, fname(1))
-            CALL GET_COMMAND_ARGUMENT(Nshift+2, fname(2))
-            CALL GET_COMMAND_ARGUMENT(Nshift+3, fout)
+            INTEGER :: Narg, I
+            Narg=COMMAND_ARGUMENT_COUNT()
+            ALLOCATE(fname(Narg-Nshift-1))
+            DO I=1, Narg-Nshift-1
+                CALL GET_COMMAND_ARGUMENT(Nshift+I, fname(I))
+            ENDDO
+            CALL GET_COMMAND_ARGUMENT(Narg, fout)
             
         ENDSUBROUTINE
 
@@ -161,7 +171,6 @@ PROGRAM CALC_RESPONSES
             INTEGER, ALLOCATABLE :: L_dims(:)
             INTEGER :: I, Ib
 
-            CALL INIT_WORK_WITH_HDF5()
 
 
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
@@ -257,6 +266,62 @@ PROGRAM CALC_RESPONSES
                 ENDSELECT
 
                 CALL ADD_STATION_DATA(Stations(I), file_id, .TRUE.)
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_RESPONSES_FROM_ASC_FILE(fin_name, fout_name, Rtp, nl)
+            CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), INTENT(IN) ::nl
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            REAL(DP) :: X, Y, Z
+            REAL(DP) :: freq
+            REAL(DP) :: inp_data(9)
+            COMPLEX(DP) :: ZZ(4)
+            TYPE (STATION_TYPE) :: Station
+            INTEGER :: I, Ib, U, stat
+            CHARACTER(len=1) :: C1(3)
+            CHARACTER(len=10):: C2
+            CHARACTER(len=3) :: C3
+            CHARACTER(len=8) :: C4
+            CHARACTER(len=9) :: C5
+
+            CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            DO I=1, SIZE(fin_name)
+                CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
+                U=OPEN_FOR_READ(fin_name(I))
+                Z=R_ZERO
+                READ(U,*) C1(1), C2, C3, C4, X, C1(2), C5, Y
+                READ(U,*) C1(1)
+                Station%N=I
+                Station%coords=[X, Y, Z]
+                Station%st_name=C3
+                DO
+                    READ(U,FMT=*, IOSTAT=stat) inp_data
+                    IF (inp_data(1) <0) EXIT
+                    freq=R_ONE/inp_data(1)
+                    ZZ=CMPLX(inp_data(2::2), inp_data(3::2), DP)
+                    ZZ=-CONJG(ZZ)
+                    ALLOCATE(Station%obs_data(1))
+                    Station%obs_data(1)%freq=freq 
+                    Station%obs_data(1)%resp_kind=Rtp
+                    Station%obs_data(1)%I_base=Ib
+                    CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+                    Station%obs_data(1)%val=RESHAPE(ZZ,[2,2])
+
+                    CALL ADD_GAUSSIAN_NOISE(Station%obs_data(1)%val, nl, &
+                        REALATIVE_NOISE, Station%obs_data(1)%W)
+
+                    CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
+                    DEALLOCATE(Station%obs_data)
+                    inp_data=-R_ONE
+                    IF (stat==IOSTAT_END) EXIT
+                ENDDO
+                CLOSE(U)
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)

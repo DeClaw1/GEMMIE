@@ -121,7 +121,7 @@ MODULE RESPONSES_IO
                 CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
                 CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
             ENDIF
-            IF (ALLOCATED(Station%obs_data)) THEN
+            IF (ALLOCATED(Station%modelled_data)) THEN
                 DO I=1, SIZE(Station%modelled_data)
                     CALL STORE_RESPONSES_DATA(st_id, I, &
                         Station%modelled_data(I))
@@ -141,12 +141,16 @@ MODULE RESPONSES_IO
             st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Station%N, exst)
             IF (.NOT. exst) THEN
                 CALL CREATE_GROUP(file_id, Station_nm, Station%N, st_id)
-                CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+                IF (ALLOCATED(Station%st_name)) THEN
+                    CALL ADD_ATTRIBUTE(st_id, Station_name , Station%st_name)
+                ELSE
+                    CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+                ENDIF
                 CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
             ELSE
                 CALL READ_ARRAY(st_id, Coordinates_nm, coords)
                 IF (.NOT. ALL(EQ_REALS(coords, Station%coords))) THEN
-                    CALL GET_STATION_BY_COORDS(file_id, coords, st_id)
+                    CALL GET_STATION_ID_BY_COORDS(Station, file_id, st_id)
                 ENDIF
             ENDIF
 
@@ -158,9 +162,9 @@ MODULE RESPONSES_IO
             CALL CLOSE_GROUP(st_id)
         ENDSUBROUTINE
 
-        SUBROUTINE GET_STATION_BY_COORDS(file_id, coords, st_id)
+        SUBROUTINE GET_STATION_ID_BY_COORDS(Station, file_id, st_id)
+            TYPE (STATION_TYPE), INTENT(IN) :: Station
             INTEGER(HID_T), INTENT(IN) :: file_id        
-            REAL(DP), INTENT(IN) :: coords(3)
             INTEGER(HID_T), INTENT(OUT) :: st_id
             REAL(DP) :: st_coords(3)
             INTEGER :: min_st, max_st, st_num
@@ -170,13 +174,17 @@ MODULE RESPONSES_IO
             DO Ist=min_st, max_st
                 st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist)
                 CALL READ_ARRAY(st_id, Coordinates_nm, st_coords)
-                IF (ALL(EQ_REALS(st_coords, coords))) THEN
+                IF (ALL(EQ_REALS(st_coords, Station%coords))) THEN
                     RETURN
                 ENDIF
             ENDDO
             CALL CREATE_GROUP(file_id, Station_nm, max_st+1, st_id)
-            CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
-            CALL WRITE_ARRAY(coords, Coordinates_nm, st_id)
+            IF (ALLOCATED(Station%st_name)) THEN
+                CALL ADD_ATTRIBUTE(st_id, Station_name , Station%st_name)
+            ELSE
+                CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+            ENDIF
+            CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
         ENDSUBROUTINE
 
         SUBROUTINE ADD_STATION_ONLY_COORDS(file_id, N, coords)
