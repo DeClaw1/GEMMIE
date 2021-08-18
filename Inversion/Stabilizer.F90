@@ -196,11 +196,13 @@ CONTAINS
             IF ( PRESENT(LL))  LL=0
                 
             IF (Anomaly%Nz==1) RETURN
+
             L=m_data%mask(Iz, Ix, Iy)
             IF (L<=0) RETURN
+
             Iz1=Iz-1
             Iz2=Iz+1
-            d=R_ZERO
+            d=-R_ONE
             L1=-1
             L2=-1
 
@@ -266,12 +268,12 @@ CONTAINS
             stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
             gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
             stab=stab+stab2
-            grad(L1)=grad(L1)+gr2(-1)
-            grad(L2)=grad(L2)+gr2(1)
-            grad(L)=grad(L)+gr2(0)
+            IF (L1>0) grad(L1)=grad(L1)+gr2(-1)
+            IF (L2>0) grad(L2)=grad(L2)+gr2(1)
+            IF (L>0)  grad(L)=grad(L)+gr2(0)
         ENDSUBROUTINE
 
-        SUBROUTINE DIFF_SQR_UN(m_data, d, L,  L1, L2, stab, grad)
+        SUBROUTINE IFF_SQR_UN(m_data, d, L,  L1, L2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             REAL(DP), INTENT(IN) :: d
             INTEGER, INTENT(IN) :: L,  L1, L2
@@ -310,9 +312,9 @@ CONTAINS
             stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
             gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
             stab=stab+stab2
-            grad(L1)=grad(L1)+gr2(-1)
-            grad(L2)=grad(L2)+gr2(1)
-            grad(L)=grad(L)+gr2(0)
+            IF (L1>0) grad(L1)=grad(L1)+gr2(-1)
+            IF (L2>0) grad(L2)=grad(L2)+gr2(1)
+            IF (L>0) grad(L)=grad(L)+gr2(0)
         ENDSUBROUTINE
 
         SUBROUTINE DIFF_SQR_NUN(m_data, d, L,  L1, L2, stab, grad)
