@@ -63,6 +63,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
 
         MODULE PROCEDURE GET_INTEGER_DATA_SET_DIST_3
         MODULE PROCEDURE GET_INTEGER_DATA_SET_3
+        MODULE PROCEDURE GET_INTEGER_DATA_SET_1
 
     ENDINTERFACE
 
@@ -1125,6 +1126,14 @@ CONTAINS
         CALL GET_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
+    SUBROUTINE GET_INTEGER_DATA_SET_1(file_id, val_name, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        INTEGER, INTENT(OUT) :: val(:)
+        TYPE(MPI_STATE_TYPE):: mpi
+        CALL GET_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
     SUBROUTINE ADD_INTEGER_DATA_SET_NN(file_id, val_name, v_dim, val, mpi)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -1359,12 +1368,15 @@ CONTAINS
         INTEGER, INTENT(IN) :: v_dim(:)
         REAL(DP), INTENT(INOUT) :: val(PRODUCT(v_dim))
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER(HID_T) :: dset_id       
+        INTEGER(HID_T) :: dset_id, dtype_id, nt_type       
         INTEGER(HID_T) :: dspace_id, memspace     
         INTEGER :: h5_error
         INTEGER(HSIZE_T), DIMENSION(SIZE(v_dim)) ::  chunk_dims, offset
         INTEGER ::Na, Ma, L, I, Ip, N_loc(0:mpi%comm_size-1), Nrank
         REAL(DP), ALLOCATABLE :: chunk(:)
+        REAL(SP), ALLOCATABLE :: chunk_sp(:)
+        INTEGER(C_INT32_T), ALLOCATABLE ::chunk_int32(:)
+        INTEGER(C_INT64_T), ALLOCATABLE ::chunk_int64(:)
 
         Na=v_dim(SIZE(v_dim))
         CALL GATHER_AT_MASTER(Na, mpi, N_loc)
@@ -1373,10 +1385,10 @@ CONTAINS
             Na=SUM(N_loc)
             L=PRODUCT(v_dim(1:SIZE(v_dim)-1))
             ALLOCATE(chunk(L*Ma))
-
             CALL PREPARE_FOR_READING(file_id, TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
                 dset_id, dspace_id)
-
+            dtype_id=0
+            CALL GET_DTYPE(dset_id, dtype_id, nt_type)
             chunk_dims=v_dim
             offset=0
             DO Ip=0, mpi%comm_size-1
@@ -1386,10 +1398,27 @@ CONTAINS
                 CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
                 CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
                 CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-                CALL h5dread_f(dset_id, H5T_NATIVE_DOUBLE, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
-                    memspace, dspace_id)    
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
 
+                IF (nt_type==H5T_NATIVE_DOUBLE) THEN
+                    CALL h5dread_f(dset_id, dtype_id, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
+                        memspace, dspace_id)   
+                ELSEIF (nt_type==H5T_NATIVE_REAL) THEN
+                    IF (.NOT. ALLOCATED(chunk_sp)) THEN
+                        ALLOCATE(chunk_sp(L*Ma))
+                    ENDIF
+                    CALL h5dread_f(dset_id, dtype_id, chunk_sp(1:N_loc(Ip)*L), chunk_dims, h5_error,&
+                        memspace, dspace_id)    
+                    chunk=chunk_sp
+                ELSEIF (nt_type==H5T_NATIVE_INTEGER) THEN
+                    IF (.NOT. ALLOCATED(chunk_int32)) THEN
+                        ALLOCATE(chunk_int32(L*Ma))
+                    ENDIF
+                    CALL h5dread_f(dset_id, dtype_id, chunk_int32(1:N_loc(Ip)*L), chunk_dims, h5_error,&
+                        memspace, dspace_id)    
+                    chunk=chunk_int32
+                ENDIF
+
+                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
                 IF (Ip>0) THEN                
                     CALL SEND_ARRAY(chunk(1:N_loc(Ip)*L), mpi, Ip, Ip+1)
                 ELSE
@@ -1400,6 +1429,8 @@ CONTAINS
                 CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
                 offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
             ENDDO
+            CALL h5tclose_f(dtype_id, h5_error)
+            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
             CALL h5sclose_f(dspace_id, h5_error)
             CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
             CALL h5dclose_f(dset_id, h5_error)
@@ -1410,6 +1441,36 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE GET_DTYPE(dset_id, dtype_id, nt_type) 
+        INTEGER(HID_T) , INTENT(IN):: dset_id         
+        INTEGER(HID_T) , INTENT(OUT):: dtype_id
+        INTEGER(HID_T) , INTENT(OUT):: nt_type
+        INTEGER :: h5_error
+        INTEGER(C_SIZE_T) :: nm
+        LOGICAL :: is_eq
+        CALL h5dget_type_f(dset_id, dtype_id, h5_error) 
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL h5tget_size_f(dtype_id, nm, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        
+        nt_type=H5T_NATIVE_DOUBLE
+        CALL h5tequal_f(dtype_id, nt_type , is_eq, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        IF (is_eq) RETURN
+
+        nt_type=H5T_NATIVE_REAL
+        CALL h5tequal_f(dtype_id, nt_type , is_eq, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        IF (is_eq) RETURN
+
+        nt_type=H5T_NATIVE_INTEGER 
+        CALL h5tequal_f(dtype_id, nt_type , is_eq, h5_error)
+        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        IF (is_eq) RETURN
+
+        CALL LOGGER_ERROR("UNSUPPORTED DATA TYPE")
+        STOP 23
+    ENDSUBROUTINE
 
     SUBROUTINE GET_INTEGER_DATA_SET_NN(file_id, val_name, v_dim, val, mpi)
         INTEGER(HID_T) , INTENT(IN):: file_id         
@@ -1520,7 +1581,6 @@ CONTAINS
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
         CALL h5sget_simple_extent_ndims_f(dspace_id, Nrank, h5_error) 
         CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-
         IF (Nrank/=SIZE(val_dims)) THEN
             CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS FOR "//val_name//" !")
             CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(val_dims))

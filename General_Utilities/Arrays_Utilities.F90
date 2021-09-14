@@ -609,9 +609,16 @@ CONTAINS
         RES=A(SIZE(A):1:-1)
     ENDFUNCTION
     
-    PURE SUBROUTINE REVERSE_FIRST_DIM_3_DP(A) 
+    PURE SUBROUTINE REVERSE_FIRST_DIM_3_DP(A) !  A=A(SIZE(A,1):1:-1,:,:) may lead to segmentation fault for LARGE SIZE(A)
         REAL(C_DOUBLE), INTENT(INOUT) :: A(:, :, :)
-        A=A(SIZE(A,1):1:-1,:,:)
+        REAL(C_DOUBLE) ::  B(SIZE(A,1))
+        INTEGER :: I2, I3
+        DO I3=1, SIZE(A,3)
+            DO I2=1, SIZE(A,2)
+                B=A(:,I2, I3)
+                A(:,I2, I3)=B(SIZE(B):1:-1)
+            ENDDO
+        ENDDO
     ENDSUBROUTINE
 
     PURE SUBROUTINE REVERSE_FIRST_DIM_3_SP(A) 

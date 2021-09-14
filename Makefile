@@ -68,6 +68,9 @@ ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
 	USE_HDF5:=1
 endif
 
+ifeq ($(filter simple_earth, $(MAKECMDGOALS)), simple_earth)
+	USE_HDF5:=1
+endif
 ifeq ($(filter prepare_xdmf, $(MAKECMDGOALS)), prepare_xdmf)
 	USE_HDF5:=1
 endif
@@ -108,6 +111,13 @@ ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
 	CNV_MODEL_PROG=./Utilities/prepare_initial_model.F90
 	CNV_MODEL_DEPS=convert_model.deps
 	cnv_model_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CNV_MODEL_PROG) -o $(CNV_MODEL_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
+ifeq ($(filter simple_earth, $(MAKECMDGOALS)), simple_earth)
+	SIMPLE_EARTH_PROG=./Utilities/prepare_simple_earth.F90
+	SIMPLE_EARTH_DEPS=simple_earth.deps
+	simple_earth_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(SIMPLE_EARTH_PROG) -o $(SIMPLE_EARTH_DEPS) -e $(EXCLUDE_MODULES) )
+	OPTS+=-fno-finite-math-only
 endif
 
 ifeq ($(filter prepare_xdmf, $(MAKECMDGOALS)), prepare_xdmf)
@@ -157,6 +167,9 @@ validator: $(validate_objs)
 convert_model: $(cnv_model_objs)
 	$(FC) $(OPTS)   $(cnv_model_objs)  -o convert_model  $(LIBS)
 
+simple_earth: $(simple_earth_objs)
+	$(FC) $(OPTS)   $(simple_earth_objs)  -o simple_earth  $(LIBS)
+
 prepare_xdmf: $(xdmf_objs)
 	$(FC) $(OPTS)   $(xdmf_objs)  -o prepare_xdmf  $(LIBS)
 
@@ -186,6 +199,7 @@ include $(VAL_DEPS)
 include $(TESTER_DEPS)
 include $(PG_DEPS)
 include $(CNV_MODEL_DEPS)
+include $(SIMPLE_EARTH_DEPS)
 include $(CLC_RESP_DEPS)
 include $(XDMF_DEPS)
 include include/Radial/templates/mk_by_templates

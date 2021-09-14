@@ -311,7 +311,11 @@ PROGRAM CALC_RESPONSES
                     Station%obs_data(1)%resp_kind=Rtp
                     Station%obs_data(1)%I_base=Ib
                     CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
-                    Station%obs_data(1)%val=RESHAPE(ZZ,[2,2])
+
+                    Station%obs_data(1)%val(1,1)=ZZ(4)
+                    Station%obs_data(1)%val(1,2)=ZZ(3)
+                    Station%obs_data(1)%val(2,1)=ZZ(2)
+                    Station%obs_data(1)%val(2,2)=ZZ(1)
 
                     CALL ADD_GAUSSIAN_NOISE(Station%obs_data(1)%val, nl, &
                         REALATIVE_NOISE, Station%obs_data(1)%W)

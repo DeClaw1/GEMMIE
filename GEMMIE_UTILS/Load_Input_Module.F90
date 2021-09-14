@@ -160,11 +160,11 @@ CONTAINS
             ENDIF
         ENDIF
 
-        CALL GET_NESTED_DATA(run_data, mpi)
 
         CALL LOAD_INVERSION_INPUT(run_data)
-
         CALL LOAD_ANOMALY(run_data, mpi, IERROR)
+
+        CALL GET_NESTED_DATA(run_data, mpi)
 
         IF (ierror/=0) THEN
             success=.FALSE.
@@ -443,7 +443,6 @@ CONTAINS
                 DO I=1, Nn
                     tmp=>fson_value_get(nested, I)
                     ASSOCIATE(NIE_DATA=>run_data%NIE_DATA(I))
-                        
                         NIE_DATA%SPH_Main_domain=Anomaly
                         !------------------- R------------------------------------!
                         dR=run_data%bkg%MainSphereRadius-Anomaly%Domain_Radius
