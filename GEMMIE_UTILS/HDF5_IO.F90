@@ -19,7 +19,7 @@ MODULE HDF5_IO
     PUBLIC :: WRITE_E_BKG_FOR_SRCS
     PUBLIC :: WRITE_E_SOL_FOR_SRCS
     PUBLIC :: WRITE_ANOMALOUS_FIELD_FOR_SRCS
-    PUBLIC :: LOAD_CONDUCTIVITY
+    PUBLIC :: LOAD_CONDUCTIVITY, STORE_CONDUCTIVITY
     PUBLIC :: LOAD_CURRENTS_SPH
     PUBLIC :: LOAD_CURRENTS_CART
 
@@ -358,6 +358,19 @@ MODULE HDF5_IO
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, COND_NAME, mpi, sig)
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_CONDUCTIVITY(fname, siga, mpi)
+        CHARACTER (LEN = *), INTENT(IN) :: fname
+        REAL(DP),  INTENT(IN) :: siga(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER (LEN = *), PARAMETER :: SIG_NAME =  "Conductivity"
+        INTEGER(HID_T) :: file_id
+
+        CALL CREATE_EMPTY_FILE(TRIM(fname), mpi)
+        CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
+        CALL WRITE_ARRAY(siga, mpi,SIG_NAME,  file_id) 
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_CURRENTS_SPH(fname, mpi, J_ext)
