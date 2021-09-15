@@ -237,40 +237,41 @@ CONTAINS
 
         IF ( .NOT. run_data%STORE_TO_DISK) RETURN
 
-        IF (  run_data%solver%IO_format/=GEMMIE_BIN_FORMAT) RETURN
 
 
         E_tmp=RESHAPE(E, SHAPE(E_tmp), ORDER=[2,1,3])
         H_tmp=RESHAPE(H, SHAPE(H_tmp), ORDER=[2,1,3])
 
-        IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+        IF (  run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
+            IF (run_data%solver%SAVE_EM_FIELDS ) THEN
 
-            IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
-                str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
-            ELSE
-                str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs_r)
-            ENDIF
-            CALL DUMP_ARRAY(E_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
-            IF (IERROR/=0) THEN
-                CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
-                CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                CALL FINALIZE_GEMMIE()
-                STOP 1
-            ENDIF
-            IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
-                str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
-            ELSE
-                str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs_r)
-            ENDIF
+                IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
+                    str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
+                ELSE
+                    str=ADD_NUMBER_TO_PREFIX(prefix_E_n, I_obs_r)
+                ENDIF
+                CALL DUMP_ARRAY(E_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
+                IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
+                    str=ADD_NUMBER_TO_PREFIX(prefix_H_a, I_obs_r)
+                ELSE
+                    str=ADD_NUMBER_TO_PREFIX(prefix_H_n, I_obs_r)
+                ENDIF
 
-            CALL DUMP_ARRAY(H_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
-            IF (IERROR/=0) THEN
-                CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
-                CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                CALL FINALIZE_GEMMIE()
-                STOP 1
-            ENDIF
+                CALL DUMP_ARRAY(H_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                IF (IERROR/=0) THEN
+                    CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
 
+            ENDIF
         ENDIF
 
         IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
@@ -303,33 +304,34 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
 
         IF ( .NOT. run_data%STORE_TO_DISK) RETURN
-        IF (  run_data%solver%IO_format/=GEMMIE_BIN_FORMAT) RETURN
 
         DO I_nested=1, SIZE(run_data%NIE_DATA)
 
             E_tmp=RESHAPE(E(I_nested)%A, SHAPE(E_tmp), ORDER=[2,1,3])
             H_tmp=RESHAPE(H(I_nested)%A, SHAPE(H_tmp), ORDER=[2,1,3])
 
-            IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+            IF (  run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
+                IF (run_data%solver%SAVE_EM_FIELDS ) THEN
 
-                str=ADD_NUMBER_TO_PREFIX2(prefix_E_a, I_obs_r, I_nested)
-                CALL DUMP_ARRAY(E_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
-                IF (IERROR/=0) THEN
-                    CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 1
+                    str=ADD_NUMBER_TO_PREFIX2(prefix_E_a, I_obs_r, I_nested)
+                    CALL DUMP_ARRAY(E_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                    IF (IERROR/=0) THEN
+                        CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                        CALL FINALIZE_GEMMIE()
+                        STOP 1
+                    ENDIF
+                    str=ADD_NUMBER_TO_PREFIX2(prefix_H_a, I_obs_r, I_nested)
+
+                    CALL DUMP_ARRAY(H_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
+                    IF (IERROR/=0) THEN
+                        CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
+                        CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                        CALL FINALIZE_GEMMIE()
+                        STOP 1
+                    ENDIF
+
                 ENDIF
-                str=ADD_NUMBER_TO_PREFIX2(prefix_H_a, I_obs_r, I_nested)
-
-                CALL DUMP_ARRAY(H_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
-                IF (IERROR/=0) THEN
-                    CALL PRINTF_ERR("In "//__FILE__//" at ",__LINE__)
-                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 1
-                ENDIF
-
             ENDIF
 
             fields(I)%nested(I_nested)%E_a_out(:, :, I_obs_r, :)=E_tmp
