@@ -33,7 +33,7 @@
 		"Nphi"      : 360,
 		"Ntheta"    : 180,
 		"rdepths": [0,   1000],
-		"Conductivity": "WE_hemisphere_1x1.bin" 
+		"Conductivity": "WE_hemisphere_1x1.h5" 
 	}
 	,
 	"Recievers":{
