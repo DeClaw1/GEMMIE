@@ -221,18 +221,22 @@ CONTAINS
 
     SUBROUTINE DETREND(B)
         REAL(DP), INTENT(INOUT) :: B(:,:,:)
-        INTEGER :: L,  I1, I2
-        REAL(DP) :: X1, X2, alpha, beta
-        REAL(DP) :: TMP(SIZE(B,3))
-        TMP=[(I1, I1=1, SIZE(B,3))]
-        L=SIZE(B, 3)
-        DO I2=1, SIZE(B,2)
-            DO I1=1, SIZE(B,1)
-                X1=SUM(B(I1, I2, :)*TMP)
-                X2=SUM(B(I1, I2, :))
-                alpha = -(6.0_DP*(L*X2+X2-2.0_DP*X1))/((L-R_ONE)*L*(L+R_ONE))
-                beta = (2.0_DP*(2.0_DP*L*X2+X2-3.0_DP*X1))/((L-R_ONE)*L)
-                B(I1,I2, :)=B(I1, I2, :)-alpha*TMP-beta
+        INTEGER :: L,  Nt
+        L=SIZE(B,1)*SIZE(B,2)
+        Nt=SIZE(B,3)
+        CALL ZERO_DETREND(L, Nt, B)
+    ENDSUBROUTINE
+
+    SUBROUTINE ZERO_DETREND(L, Nt, U)
+        INTEGER, INTENT(IN) :: L, Nt
+        REAL(DP), INTENT(INOUT):: U(L, Nt)
+        REAL(DP)  :: dlt, u0
+        INTEGER :: I,  J
+        DO I=1, L
+            u0=U(I,1)
+            dlt=U(I,Nt)-u0
+            DO J=1, Nt
+                U(I,J)=U(I,J)-u0-dlt*REAL((J-1),DP)/REAL((Nt-1),DP)
             ENDDO
         ENDDO
     ENDSUBROUTINE

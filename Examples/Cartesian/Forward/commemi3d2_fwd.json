@@ -1,0 +1,93 @@
+
+{
+	"Problem type": "CARTESIAN 3D",
+
+	"Solve Equation":true, 
+	"Save Solution":true, 
+	"Calculate EM fields": true,
+
+	"Output directory": "COMM3D2_RES", 
+	"Input directory": "", 
+
+	"Reuse tensors": true,
+	"IO FORMAT" : "HDF5",
+
+
+	"Polynomial orders":{
+		"X":	2,
+		"Y":	2,
+		"Z":	3
+	},
+
+	"Anomaly":{
+		"Nx" : 16 ,
+		"Ny" : 16 ,
+		"Lx" : 40000 ,
+		"Ly" : 40000 ,
+		"Origin": {"X": 20000, "Y": 20000},
+		"zborders" :[0, 100, 1000, 5000, 10000], 
+		
+		"Conductivity": "sig_comm2.h5" 
+	},
+	"Background":{
+		"Conductivity":[1e-1,1e-2, 10e0],
+		"Permittivity":[],
+		"Thickness":[10000,20000]
+	},
+
+	
+	"Recievers":
+	{
+		"Depths":[0],
+		"Areas":[
+			{"X shift":	-20000, "Y shift": -20000 },
+			{"X shift":	-20000, "Y shift":  20000 },
+			{"X shift":	 20000, "Y shift": -20000 },
+			{"X shift":	 20000, "Y shift":  20000 }
+		]
+
+	},
+	
+
+	"Sources":[
+		{ 
+			"Period": 10,
+		   	"Source Type": "MT X",
+			"Output suffix": "MT_10_s_pol_X"
+		},
+		{ 
+			"Period": 10,
+		   	"Source Type": "MT Y",
+			"Output suffix": "MT_10_s_pol_Y"
+		},
+		{ 
+			"Period": 100,
+		   	"Source Type": "MT X",
+			"Output suffix": "MT_100_s_pol_X"
+		},
+		{ 
+			"Period": 100,
+		   	"Source Type": "MT Y",
+			"Output suffix": "MT_100_s_pol_Y"
+		},
+		{ 
+			"Period": 1000,
+		   	"Source Type": "MT X",
+			"Output suffix": "MT_1000_s_pol_X"
+		},
+		{ 
+			"Period": 1000,
+		   	"Source Type": "MT Y",
+			"Output suffix": "MT_1000_s_pol_Y"
+		}
+	],
+
+	"FGMRES":{
+		"OuterBufferSize": 200,
+		"InnerBufferSize": 25,
+		"MaxRestart":300,
+		"Tolerance":1e-8
+	}
+
+
+}

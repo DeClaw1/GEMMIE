@@ -284,7 +284,11 @@ CONTAINS
         ENDSELECT
 
         CALL SET_IF_DEFINED(input_data, "IO FORMAT", &
+#ifdef USE_HDF5_IO
+            IO_FMT, "HDF5")
+#else
             IO_FMT, "GEMMIE BIN")
+#endif
 
         SELECTCASE (IO_FMT)
             CASE ("GEMMIE BIN")

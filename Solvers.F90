@@ -186,9 +186,10 @@ CONTAINS
                 CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
-            IF ( ALLOCATED(run_data%NIE_DATA)) &
+            IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH, OP_tree, &
-                All_results, .NOT. PRESENT(results_cache))
+                    All_results, .NOT. PRESENT(results_cache))
+            ENDIF
 
             IF ( .NOT. PRESENT(results_cache)) THEN
                 CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)

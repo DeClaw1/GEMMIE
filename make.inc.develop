@@ -3,26 +3,24 @@ ifeq ($(PLATFORM), DEBUG)
 	OPTS+= -D trap_errorneous
 else
 	OPTS=-g   -Ofast -ffast-math  -march=native -mtune=native
-  #-flto
- #	-flto  -fstack-arrays
 	OPTS+= -D full_performance
-	
- NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
+	NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
 
 ifdef USE_PGIEM2G
 	USE_MPI=1
 	USE_OPENMP=1
 	USE_FFTW_OPENMP=1
-
+##############################  SET BY USER
 	PGIEM2G_DIR=/home/kruglyakovms/Job/src/PGIEM2G
+	PGIEM2G_PLATFORM=GNU_MAIN
 	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g -L$(HOME)/lib/FFTW2/lib64 -lfftw3_mpi -lfftw3_omp -lfftw3
+###############################
 	PGIEM2G_INC= -I$(PGIEM2G_DIR) -I$(PGIEM2G_DIR)/generated/Vertical
-	PGIEM2G_INC+= 	-I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
+	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
   	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Templates
 
-	PGIEM2G_PLATFORM=GNU_MAIN
-	OPTS+=-D MERGE_PGIEM2G
+	OPTS+=-D MERGE_PGIEM2G 
 endif
 
 
@@ -55,3 +53,4 @@ HDF5_INCS=-I/home/kruglyakovms/Job/src/HDF5/hdf5-1.10.5/hdf5/include
 DYN_LIBS=-lz  -ldl
 
 INCLUDE= -I$(HOME)/lib/FFTW2/include
+use-git-files=yes

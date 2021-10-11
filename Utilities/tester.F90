@@ -32,6 +32,7 @@ PROGRAM TEST_SMTH
     CHARACTER(len=128) :: pr_type
     REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
     INTEGER, ALLOCATABLE :: N_sph_siga(:)
+    REAL(DP):: x,y, theta, phi
     use_log=.FALSE.
     mpi%me=0
     mpi%comm_size=1
@@ -72,6 +73,7 @@ PROGRAM TEST_SMTH
     CALL PREPARE_ADD_DATA_FOR_LCC(R, theta1, theta2, theta0, phi0, PROJ%add_data)
     PROJ%CART_TO_SPH=>CONFORMAL_CON_LAMBERT_PROJ_CART_TO_SPH
     PROJ%SPH_TO_CART=>CONFORMAL_CON_LAMBERT_PROJ_SPH_TO_CART
+
     CALL INIT_WORK_WITH_HDF5()
 
     CALL OPEN_FILE_RD(TRIM(fn_sph_cond), file_id)

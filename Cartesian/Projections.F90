@@ -79,7 +79,7 @@ MODULE PROJECTIONS_MODULE
             REAL(DP), INTENT(OUT) :: theta, phi
             REAL(DP), INTENT(IN) :: add_data(:)
             REAL(DP) :: R,  phi0, n, rho0, F
-            REAL(DP) ::  rho, x1
+            REAL(DP) ::  rho, x1, s
 
             R=add_data(1)
             phi0=add_data(2)
@@ -92,7 +92,9 @@ MODULE PROJECTIONS_MODULE
             rho=(rho/R/F)**(-R_ONE/n)
             theta=PI-R_TWO*ATAN(rho)
 
-            phi=ATAN2(-y,-x1)
+            s=SIGN(R_ONE,n)
+            phi=ATAN2(s*y,s*x1)
+            
             phi=phi/n+phi0
     ENDSUBROUTINE
 
@@ -122,6 +124,7 @@ MODULE PROJECTIONS_MODULE
         CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
         Itheta=FLOOR(theta/dtheta)
         Iphi=FLOOR(phi/dphi)
+        Iphi=MODULO(Iphi, SIZE(sc_field,3))
         val=sc_field(:, Itheta, Iphi)
     ENDSUBROUTINE
 
@@ -158,4 +161,6 @@ MODULE PROJECTIONS_MODULE
             ENDDO
         ENDDO
     ENDSUBROUTINE
+
+
 ENDMODULE

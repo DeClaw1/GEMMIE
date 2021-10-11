@@ -24,10 +24,9 @@ INCLUDE+= -I. -I./General_Utilities
 
 ifdef USE_PGIEM2G
 	INCLUDE+= $(PGIEM2G_INC)
-	OPTS+= -fopenmp
 endif
 
-ifneq ($(use-git-files), no)
+ifeq ($(use-git-files), yes)
 
 SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" )
 
@@ -41,7 +40,8 @@ ifeq ($(MAKECMDGOALS),clean)
 	CLEAN_O:=$(SRC:%.F90=%.o)
 	CLEAN_O:=$(CLEAN_O:%.for=%.o)	
 endif
-ifdef USE_HDF5_IO
+
+ifndef NO_HDF5
 	OPTS+=-D USE_HDF5_IO
 	USE_HDF5:=1
 endif
@@ -57,6 +57,10 @@ ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
 endif
 
 ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
+	USE_HDF5:=1
+endif
+
+ifeq ($(filter project_cond, $(MAKECMDGOALS)), project_cond)
 	USE_HDF5:=1
 endif
 
@@ -105,6 +109,12 @@ ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
 	TESTER_PROG=./Utilities/tester.F90
 	TESTER_DEPS=tester.deps
 	tester_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(TESTER_PROG) -o $(TESTER_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
+ifeq ($(filter project_cond, $(MAKECMDGOALS)), project_cond)
+	PR_COND_PROG=./Utilities/project_cond.F90
+	PR_COND_DEPS=project_cond.deps
+	project_cond_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PR_COND_PROG) -o $(PR_COND_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
 ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
@@ -179,6 +189,8 @@ calc_responses: $(clc_resp_objs)
 tester: $(tester_objs)
 	$(FC) $(OPTS)   $(tester_objs)  -o tester  $(LIBS)
 
+project_cond: $(project_cond_objs)
+	$(FC) $(OPTS)   $(project_cond_objs)  -o project_cond  $(LIBS)
 prepare_grid: $(pg_objs)
 	$(FC) $(OPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
 
@@ -197,6 +209,7 @@ endif
 include $(DEPS)
 include $(VAL_DEPS)
 include $(TESTER_DEPS)
+include $(PR_COND_DEPS)
 include $(PG_DEPS)
 include $(CNV_MODEL_DEPS)
 include $(SIMPLE_EARTH_DEPS)
