@@ -4,9 +4,7 @@ MODULE  CTL_TYPES_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE CARTESIAN_DATA_TYPES
     USE MODIFIED_FUNCTIONS_MODULE
-    USE NIE_UTILITIES
     USE FSON
-    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     
     PRIVATE
@@ -183,6 +181,40 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: STORE_TO_DISK=.TRUE.
     ENDTYPE
 
+    TYPE :: S2S_NIE_DATA_TYPE
+
+        TYPE (SPH_DOMAIN_SHAPE_TYPE) :: SPH_Main_Domain
+
+        !----- LOC PLUS DOMAIN LOCATION---------!
+        REAL(DP) :: R_plus_bnd(2)=-R_ONE
+        REAL(DP) :: Theta_plus_bnd(2)=-R_ONE
+        REAL(DP) :: Phi_plus_bnd(2)=-R_ONE
+
+        !---- Rim size in number of cells ---!
+        INTEGER :: Nphi_rim(2)=2
+        INTEGER :: Ntheta_rim(2)=2
+        INTEGER :: Nr_rim(2)=2
+
+        !------ LOC PLUS AT COARSE GRID-----------!
+
+        INTEGER :: Nphi_loc_plus_dom(2)=-1
+        INTEGER :: Ntheta_loc_plus_dom(2)=-1
+        INTEGER :: Nr_loc_plus_dom(2)=-1
+
+        !------ LOC AT COARSE GRID-----------!
+
+        INTEGER :: Nphi_loc_dom(2)=-1
+        INTEGER :: Ntheta_loc_dom(2)=-1
+        INTEGER :: Nr_loc_dom(2)=-1
+
+        !------------- FOR DISTRIBUTED STORAGE -------------!
+
+        INTEGER :: Nphi_loc(2)=-1
+        
+        CHARACTER(len=:), ALLOCATABLE :: NIE_input_file
+
+        INTEGER :: P_INTERP=3
+    ENDTYPE
 
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
     PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_RECIEVERS_TYPE

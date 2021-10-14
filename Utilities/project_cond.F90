@@ -1,96 +1,211 @@
-PROGRAM PROJECT_COND
+PROGRAM PROJECT
     USE ISO_FORTRAN_ENV
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE HDF5_IO_UTILITIES_MODULE
-    USE Distributed_IO_Module
-    USE IO_UTILITIES
-    USE MODEL_DATA_MODULE
-    USE RESPONSES_MODULE
-    USE RESPONSES_IO
-    USE CTL_TYPES_MODULE
     USE PROJECTIONS_MODULE
+    USE FIELDS_PROJECTIONS_MODULE
     USE MODIFIED_FUNCTIONS_MODULE
-    USE HDF5_IO
     USE CARTESIAN_DATA_TYPES
+    USE HDF5_IO
     IMPLICIT NONE
 
-    CHARACTER(len=*), PARAMETER :: COND_NAME="Conductivity"
-
-
-    CHARACTER(len = 1024):: fn_sph_cond
-    CHARACTER(len=1024) ::fn_cart_cond
-    LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER(HID_T) :: file_id
-    REAL(DP) ::  dtheta, dphi
-    REAL(DP) :: R, theta1, theta2, theta0, phi0
-    TYPE(PROJ_SUB):: PROJ
-    TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
-    CHARACTER(len=128) :: pr_type
-    REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
-    INTEGER, ALLOCATABLE :: N_sph_siga(:)
-    REAL(DP) :: x, y, phi, theta
-    use_log=.FALSE.
-    mpi%me=0
-    mpi%comm_size=1
+    CHARACTER(len=128) :: arg
 
     CALL INITIALIZE_MPI(mpi%me)
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
-    IF (.NOT. mpi%master) CALL FINALIZE_GEMMIE()
-    CALL INITILIZE_LOGGER("Conductivity projection ", .FALSE.,fname="")
 
-    CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
-
-    READ*, fn_sph_cond
-    READ*, dphi, dtheta
-    READ*, pr_type
-    IF (TRIM(pr_type)/="lcc") THEN
-        CALL LOGGER(" Projections other than Lambert Conform Conic are unsupported right now")
-        CALL FINALIZE_GEMMIE()
+    IF (COMMAND_ARGUMENT_COUNT()/=1) THEN
+        PRINT*, "You must set first argument as "
+        PRINT*, " --conductivity to project conductivity"
+        PRINT*, " --fields to project fields"
         STOP
     ENDIF
-    READ*, R
-    READ*, theta1, theta2, theta0
-    READ*, phi0
+    CALL GET_COMMAND_ARGUMENT(1, arg)
+    IF (arg=="--conductivity")  CALL TRANSFORM_CONDUCTIVITY()
 
-    READ*, cart_anomaly%Nx, cart_anomaly%Ny
-    READ*, cart_anomaly%dx, cart_anomaly%dy
-    READ*, cart_anomaly%X_origin, cart_anomaly%Y_origin
-    READ*, fn_cart_cond
-
-    dphi=DEG2RAD(dphi)
-    phi0=DEG2RAD(phi0)
-    dtheta=DEG2RAD(dtheta)
-    theta1=DEG2RAD(theta1)
-    theta2=DEG2RAD(theta2)
-    theta0=DEG2RAD(theta0)
-
-    CALL PREPARE_ADD_DATA_FOR_LCC(R, theta1, theta2, theta0, phi0, PROJ%add_data)
-    PROJ%CART_TO_SPH=>CONFORMAL_CON_LAMBERT_PROJ_CART_TO_SPH
-    PROJ%SPH_TO_CART=>CONFORMAL_CON_LAMBERT_PROJ_SPH_TO_CART
-
-    CALL INIT_WORK_WITH_HDF5()
-
-    CALL OPEN_FILE_RD(TRIM(fn_sph_cond), file_id)
-    CALL GET_DIMENSIONS(file_id, COND_NAME, N_sph_siga)
-    ALLOCATE(sph_siga(N_sph_siga(1), N_sph_siga(2), N_sph_siga(3)))
-    CALL READ_ARRAY(file_id, COND_NAME, sph_siga)
-    CALL FINALIZE_WORK_WITH_FILE(file_id)
-    ALLOCATE(cart_siga(SIZE(sph_siga,1), cart_anomaly%Nx, cart_anomaly%Ny))
-
-
-    CALL LOGGER("Preparations complete")
-    CALL PROJECT_CONDUCTIVITY(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
-    CALL STORE_CONDUCTIVITY(TRIM(fn_cart_cond), cart_siga, mpi)
-
-    CALL FINALIZE_WORK_WITH_HDF5()
-
+    IF (arg=="--fields")  CALL TRANSFORM_FIELDS(mpi)
     CALL LOGGER("MAALI")
     CALL FINALIZE_GEMMIE()
+CONTAINS
+
+    SUBROUTINE TRANSFORM_CONDUCTIVITY()
+        CHARACTER(len = 1024):: fn_sph_cond
+        CHARACTER(len=1024) ::fn_cart_cond
+        INTEGER(HID_T) :: file_id
+        REAL(DP) ::  dtheta, dphi
+        TYPE(PROJ_SUB):: PROJ
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
+        REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
+        INTEGER, ALLOCATABLE :: N_sph_siga(:)
+        REAL(DP) :: x, y, phi, theta
+
+        CALL INITILIZE_LOGGER("Conductivity projection ", .FALSE.,fname="")
+
+        CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+
+        CALL READ_PROJECTION(PROJ)
+
+        READ*, fn_sph_cond
+        READ*, dphi, dtheta
+        dphi=DEG2RAD(dphi)
+        dtheta=DEG2RAD(dtheta)
+
+        READ*, cart_anomaly%Nx, cart_anomaly%Ny
+        READ*, cart_anomaly%dx, cart_anomaly%dy
+        READ*, cart_anomaly%X_origin, cart_anomaly%Y_origin
+        READ*, fn_cart_cond
+
+        CALL INIT_WORK_WITH_HDF5()
+
+        CALL OPEN_FILE_RD(TRIM(fn_sph_cond), file_id)
+        CALL GET_DIMENSIONS(file_id, HDF5_COND_NAME, N_sph_siga)
+        ALLOCATE(sph_siga(N_sph_siga(1), N_sph_siga(2), N_sph_siga(3)))
+        CALL READ_ARRAY(file_id, HDF5_COND_NAME, sph_siga)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ALLOCATE(cart_siga(SIZE(sph_siga,1), cart_anomaly%Nx, cart_anomaly%Ny))
+
+        CALL LOGGER("Preparations complete")
+        CALL PROJECT_CONDUCTIVITY(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
+        CALL STORE_CONDUCTIVITY(TRIM(fn_cart_cond), cart_siga)
+
+        CALL FINALIZE_WORK_WITH_HDF5()
 
 
+    ENDSUBROUTINE
+
+    SUBROUTINE TRANSFORM_FIELDS(mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        CHARACTER(len = 1024):: fn_sph
+        CHARACTER(len=1024) ::fn_cart
+        INTEGER(HID_T) :: file_id_in, file_id_out
+        REAL(DP),ALLOCATABLE ::  theta(:), phi(:), Depth(:), TMP(:)
+        REAL(DP) :: dtheta, dphi, phi0, theta0
+        INTEGER :: Ntheta, Nphi
+        TYPE(PROJ_SUB):: PROJ
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_domain
+        INTEGER, ALLOCATABLE :: Ndim(:)
+        INTEGER :: Nr, I, stat
+        COMPLEX(DP), ALLOCATABLE :: EH_cart(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: EH_sph(:,:,:,:)
+        CHARACTER (len=2) :: EH(4)=["En", "Hn", "Ea", "Ha"] 
+
+        CALL INITILIZE_LOGGER("Fields projection ", .FALSE.,fname="")
+
+        CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+
+        CALL READ_PROJECTION(PROJ)
+
+        READ*, cart_domain%Nx, cart_domain%Ny
+        READ*, cart_domain%dx, cart_domain%dy
+        READ*, cart_domain%X_origin, cart_domain%Y_origin
+
+        READ*, dphi, dtheta
+        dphi=DEG2RAD(dphi)
+        dtheta=DEG2RAD(dtheta)
+        READ*, theta0, phi0
+        phi0=DEG2RAD(phi0)
+        theta0=DEG2RAD(theta0)
+        READ*, Ntheta, Nphi
+        ALLOCATE(theta(Ntheta), phi(Nphi))
+        CALL LOAD_UNIFORM_GRID(theta0, dtheta, theta)
+        CALL LOAD_UNIFORM_GRID(phi0, dphi, phi)
+
+        CALL INIT_WORK_WITH_HDF5()
+        DO 
+            READ(*,FMT=*, IOSTAT=stat) fn_cart, fn_sph
+            IF (stat==IOSTAT_END) EXIT
+            CALL LOGGER("Input file: "//TRIM(fn_cart)//" output file: "//TRIM(fn_sph))
+            CALL OPEN_FILE_RD(TRIM(fn_cart), file_id_in, mpi)
+            CALL CREATE_EMPTY_FILE(TRIM(fn_sph))
+            CALL OPEN_FILE_RW(TRIM(fn_sph), file_id_out)
+            CALL GET_DIMENSIONS(file_id_in, 'X', Ndim)
+            Nr=Ndim(1)/cart_domain%Nx/cart_domain%Ny
+            IF (ALLOCATED(EH_cart)) DEALLOCATE(EH_cart)
+            IF (ALLOCATED(EH_sph)) DEALLOCATE(EH_sph)
+            ALLOCATE(EH_cart(3, Nr, cart_domain%Nx, cart_domain%Ny))
+            ALLOCATE(EH_sph(Nr,  Ntheta, Nphi,3))
+
+            DO I=1,4
+
+                CALL READ_FIELD_FROM_FILE(file_id_in, EH(I), mpi, EH_cart(1,:,:,:),&
+                    EH_cart(2,:,:,:), EH_cart(3,:,:,:), "Cartesian")
+                CALL  PROJECT_EM_FIELD_CART_TO_SPH(theta, phi, Cart_domain, PROJ, EH_cart, EH_sph)
+
+                CALL STORE_FIELD_CMP(file_id_out, TRIM(EH(I)//"_theta") , EH_sph(:,:,:,1), mpi)
+                CALL STORE_FIELD_CMP(file_id_out, TRIM(EH(I)//"_phi")   , EH_sph(:,:,:,2), mpi)
+                CALL STORE_FIELD_CMP(file_id_out, TRIM(EH(I)//"_r") , EH_sph(:,:,:,3), mpi)
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id_in)
+            CALL FINALIZE_WORK_WITH_FILE(file_id_out)
+            IF (stat==IOSTAT_END) EXIT
+        ENDDO
+        CALL FINALIZE_WORK_WITH_HDF5()
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_UNIFORM_GRID(theta0, dtheta, theta)
+        REAL(DP), INTENT(IN) :: theta0, dtheta
+        REAL(DP), INTENT(OUT) :: theta(:)
+        INTEGER :: I
+        DO I=1, SIZE(theta)
+            theta(I)=theta0+dtheta*R_HALF+dtheta*(I-1)
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_PROJECTION(PROJ)
+        TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+        CHARACTER(len=5) :: pr_type
+        REAL(DP) :: R, theta1, theta2, theta0, phi0, k0
+        READ*, pr_type
+        IF (TRIM(pr_type)=="lcc" ) THEN 
+            CALL READ_LCC_PARAMS(R, theta1, theta2, theta0, phi0)
+            CALL PREPARE_SUB_PROJ_LCC(R, theta1, theta2, theta0, phi0, PROJ)
+        ELSEIF (TRIM(pr_type)=="tm") THEN
+            CALL READ_TM_PARAMS(R, theta0, phi0, k0)
+            CALL PREPARE_SUB_PROJ_TM(R, theta0, phi0, k0, PROJ)
+        ELSE
+            CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")
+            CALL FINALIZE_GEMMIE()
+            STOP
+        ENDIF
+    ENDSUBROUTINE
+
+
+
+    SUBROUTINE READ_LCC_PARAMS(R, theta1, theta2, theta0, phi0)
+        REAL(DP), INTENT(OUT) :: R, theta1, theta2, theta0, phi0
+        READ*, R
+        READ*, theta1, theta2
+        READ*, theta0, phi0
+        theta0=DEG2RAD(theta0)
+        theta1=DEG2RAD(theta1)
+        theta2=DEG2RAD(theta2)
+        phi0=DEG2RAD(phi0)
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_TM_PARAMS(R, theta0, phi0, k0)
+        REAL(DP), INTENT(OUT) :: R, theta0, phi0, k0
+        READ*, R
+        READ*, theta0, phi0
+        READ*, k0
+        theta0=DEG2RAD(theta0)
+        phi0=DEG2RAD(phi0)
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_CONDUCTIVITY(fname, siga)
+        CHARACTER (LEN = *), INTENT(IN) :: fname
+        REAL(DP),  INTENT(IN) :: siga(:,:,:)
+        INTEGER(HID_T) :: file_id
+        CALL CREATE_EMPTY_FILE(TRIM(fname))
+        CALL OPEN_FILE_RW(TRIM(fname), file_id)
+        CALL WRITE_ARRAY(siga, HDF5_COND_NAME,  file_id) 
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
 ENDPROGRAM

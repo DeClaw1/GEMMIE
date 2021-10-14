@@ -1,14 +1,10 @@
 MODULE MODEL_DATA_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
-    USE CTL_TYPES_MODULE
-
     USE LOGGER_MODULE
 
     USE MPI_UTILITIES_MODULE
     USE CHECK_MEMORY
-    USE Distributed_IO_Module
-    USE HDF5_IO
     USE HDF5_IO_UTILITIES_MODULE
     USE RECIEVERS_UTILS_MODULE
     USE ARRAYS_UTILITIES
@@ -20,6 +16,10 @@ MODULE MODEL_DATA_MODULE
     REAL(DP), PARAMETER :: min_sigma=1e-6_DP
     REAL(DP), PARAMETER :: max_sigma=1e1_DP
 
+    CHARACTER(len=*), PARAMETER :: MASK_NAME="Mask"
+    CHARACTER(len=*), PARAMETER :: M_NAME="M_values"
+    CHARACTER(len=*), PARAMETER :: Sig0_NAME="Sigma_0"
+    CHARACTER(len=*), PARAMETER :: Siga_NAME=HDF5_COND_NAME
 
     TYPE MODEL_DOMAIN_TYPE
         INTEGER :: L=-1 ! SIZE(m) 
@@ -114,10 +114,6 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         INTEGER(HID_T) :: file_id
-        CHARACTER(len=*), PARAMETER :: MASK_NAME="Mask"
-        CHARACTER(len=*), PARAMETER :: M_NAME="M values"
-        CHARACTER(len=*), PARAMETER :: Sig0_NAME="Sigma 0"
-        CHARACTER(len=*), PARAMETER :: Siga_NAME="Conductivity"
         INTEGER :: L, MV
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
@@ -149,7 +145,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: sig(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CHARACTER(len=*), PARAMETER :: COND_NAME="Conductivity"
+        CHARACTER(len=*), PARAMETER :: COND_NAME=HDF5_COND_NAME
         CALL CREATE_EMPTY_FILE(fname, mpi)
         CALL OPEN_FILE_RW(fname, file_id, mpi)
         CALL WRITE_ARRAY(sig,mpi,  COND_NAME, file_id)
@@ -162,10 +158,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: siga(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CHARACTER(len=*), PARAMETER :: MASK_NAME="Mask"
-        CHARACTER(len=*), PARAMETER :: M_NAME="M values"
-        CHARACTER(len=*), PARAMETER :: Sig0_NAME="Sigma 0"
-        CHARACTER(len=*), PARAMETER :: Siga_NAME="Conductivity"
         CALL CREATE_EMPTY_FILE(TRIM(fname), mpi)
         CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
         IF (mpi%master) THEN
@@ -185,7 +177,6 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: K
         REAL(DP), INTENT(IN) :: mf
-        CHARACTER(len=*), PARAMETER :: M_NAME="M values"
         CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
         CHARACTER(len=5) :: num
         INTEGER :: N

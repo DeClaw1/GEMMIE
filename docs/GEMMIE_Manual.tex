@@ -260,10 +260,10 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 	\item \verb|"IE solution"| ~---~ if present specify the path to the binary file containing the solution of IE. Will be used as initial guess if \verb|"Solve equation"| is set to \textit{true} or as IE solution for the continuation fields to the receivers otherwise. May be absent. {\color{red} This option is disabled in current build due to technical issues}
 \end{itemize}
 
-\subsubsection{Source files for SHS}
+\subsection{Source files for SHS}
 In case of the SHS source the ``Source Data'' means path to the plain text file with the following format: first line is a header and can be anything. Then there are 4 columns. First column specify $n$, second $m$, third means real part of $\varepsilon_n^m$, and fourth means imaginary part of $\varepsilon_n^m$. Note the values of $\varepsilon_n^m$ are assumed being in nT. See \verb|Examples/WE_hemosphere/shs_01.dat|
 
-\subsubsection{Source files for distributed currents outside of anomaly}
+\subsection{Source files for distributed currents outside of anomaly}
 In case of distributed currents the \verb|"Source Domain"| should be a name of the  json-based file, describing the source domain (see \verb|Examples/Tippers/Tippers_J_Domain.json|):
 
 \{ \par
@@ -290,8 +290,8 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
 	\item The file with conductivity must contains the 3-D real-valued dataset with name \verb|Conductivity|. The size and shape of this array must be consistent with the parameters of anomaly
 	\item The file with distributed currents must contains the following 3-D real-valued datasets:
 	      \begin{itemize}
-		      \item Spherical setup: \verb|Re_J_theta|,  \verb|Im_J_theta|,\verb|Re_J_phi|,  \verb|Im_J_phi|, \verb|Re_J_r|,  \verb|Im_J_r|
-		      \item Cartesian setup: \verb|Re_J_x|,  \verb|Im_J_x|,\verb|Re_J_y|,  \verb|Im_J_y|, \verb|Re_J_z|,  \verb|Im_J_z|
+		      \item Spherical setup: \verb|Re_J_theta|,  \verb|Im_J_theta|, \verb|Re_J_phi|,  \verb|Im_J_phi|, \verb|Re_J_r|,  \verb|Im_J_r|
+		      \item Cartesian setup: \verb|Re_J_x|,  \verb|Im_J_x|, \verb|Re_J_y|,  \verb|Im_J_y|, \verb|Re_J_z|,  \verb|Im_J_z|
 	      \end{itemize}
 	      The name of dataset corresponds to the real or imaginary part of the current component.
 	\item Output files contains the following 1-D datasets

@@ -1,0 +1,133 @@
+MODULE FIELDS_PROJECTIONS_MODULE
+    USE, INTRINSIC :: ISO_FORTRAN_ENV
+    USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
+    USE LOGGER_MODULE
+    USE PROJECTIONS_MODULE
+    USE CARTESIAN_DATA_TYPES
+    USE GAUSS_INTEGRATION_MODULE
+    IMPLICIT NONE
+    PRIVATE
+
+
+    PUBLIC :: PROJECT_CONDUCTIVITY
+    PUBLIC :: PROJECT_EM_FIELD_CART_TO_SPH
+CONTAINS
+
+    SUBROUTINE PROJECT_CONDUCTIVITY(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_anomaly
+        REAL(DP), INTENT(IN) :: dphi, dtheta
+        REAL(DP), INTENT(IN) :: sph_siga(:,:,:)
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(OUT) :: cart_siga(:,:,:)
+        INTEGER, PARAMETER :: Ngauss=8
+        INTEGER :: Ix, Iy, Ixg, Iyg
+        REAL(DP) :: xg(Ngauss), Wx(Ngauss)
+        REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
+        REAL(DP) :: x, y, sg(SIZE(cart_siga,1))
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dx, xg, Wx)
+        Wx=Wx/Cart_anomaly%dx
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dy, yg, Wy)
+        Wy=Wy/Cart_anomaly%dy
+        cart_siga=R_ZERO
+        DO Iy=1, Cart_anomaly%Ny
+            DO Ix=1, Cart_anomaly%Nx
+                DO Iyg=1, Ngauss
+                    y=Cart_anomaly%dy*(Iy-1)-Cart_anomaly%Y_origin+yg(Iyg)
+                    DO Ixg=1, Ngauss
+                        x=Cart_anomaly%dx*(Ix-1)-Cart_anomaly%X_origin+xg(Ixg)
+                        CALL PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(&
+                            x,y, PROJ, dphi, dtheta, sph_siga, sg)
+                        cart_siga(:,Ix, Iy)=cart_siga(:,Ix,Iy)&
+                            +sg*Wx(Ixg)*Wy(Iyg)
+                    ENDDO
+                ENDDO 
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(x,y, PROJ, dphi, dtheta, sc_field , val)
+        REAL(DP), INTENT(IN) :: x, y
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(IN) :: dphi, dtheta, sc_field(:, 0:, 0:)
+        REAL(DP), INTENT(OUT) :: val(:)
+        REAL(DP) :: theta, phi
+        INTEGER :: Itheta, Iphi
+        CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
+        Itheta=FLOOR(theta/dtheta)
+        Iphi=FLOOR(phi/dphi)
+        Iphi=MODULO(Iphi, SIZE(sc_field,3))
+        val=sc_field(:, Itheta, Iphi)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_EM_FIELD_CART_TO_SPH(theta, phi, Cart_domain, PROJ, EH_cart, EH_sph)
+        REAL(DP), INTENT(IN) :: theta(:), phi(:)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        COMPLEX(DP), INTENT(IN) :: EH_cart(:,:,:,:)
+        COMPLEX(DP), INTENT(OUT) :: EH_sph(:,:,:,:)
+        COMPLEX(DP) :: TMP(3, SIZE(EH_sph,1))
+        INTEGER :: Itheta, Iphi 
+        DO Iphi=1, SIZE(phi)
+            DO Itheta=1, SIZE(theta)
+                CALL PROJECT_VECTOR_FIELD_FROM_CART_TO_SPH(&
+                    theta(Itheta), phi(Iphi), PROJ, Cart_domain, EH_cart , TMP)
+                EH_sph(:, Itheta, Iphi, 1)=-TMP(1,:)
+                EH_sph(:, Itheta, Iphi, 2)= TMP(2,:)
+                EH_sph(:, Itheta, Iphi, 3)=-TMP(3,:)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE PROJECT_VECTOR_FIELD_FROM_CART_TO_SPH(theta, phi, PROJ, Cart_domain, v_field , val)
+        REAL(DP), INTENT(IN) :: phi, theta
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        COMPLEX(DP), INTENT(IN) :: v_field(:, :, 0:, 0:)
+        COMPLEX(DP), INTENT(OUT) :: val(:,:)
+        COMPLEX(DP) :: v(3, 0:1,0:1), v0(3)
+        REAL(DP) :: x, y, angle, ca, sa
+        INTEGER :: Ix, Iy, Jx, Jy, J
+        CALL PROJ%SPH_TO_CART(theta, phi, x, y, PROJ%add_data)
+        x=x+Cart_domain%X_origin-Cart_domain%dx/2.0_DP
+        y=y+Cart_domain%Y_origin-Cart_domain%dy/2.0_DP
+        IF (x<R_ZERO .OR.  y <R_ZERO) THEN
+            val=HUGE(R_ONE)
+            RETURN
+        ENDIF
+        Ix=FLOOR(x/Cart_domain%dx)
+        Iy=FLOOR(y/Cart_domain%dy)
+        IF (Ix>=SIZE(v_field,3)-1 .OR.  Iy >=SIZE(v_field,4)-1) THEN
+            val=HUGE(R_ONE)
+            RETURN
+        ENDIF
+        angle= PROJ%GET_ANGLE_SPH(theta, phi, PROJ%add_data)
+        ca=COS(angle)
+        sa=SIN(angle)
+        DO J=1, SIZE(v_field,2)
+            DO Jy=0,1
+                DO Jx=0,1
+                    v(:, Jx, Jy)=v_field(:, J, Ix+Jx, Iy+Jy)
+                ENDDO
+            ENDDO
+            v0=BILIN_INTERP(x, y, Cart_domain%dx, Cart_domain%dy, v)
+            val(1, J)=v0(1)*ca+v0(2)*sa
+            val(2, J)=-v0(1)*sa+v0(2)*ca
+            val(3, J)=v0(3)
+        ENDDO
+    ENDSUBROUTINE
+
+   PURE FUNCTION BILIN_INTERP(x, y, dx, dy, v) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x, y, dx, dy
+        COMPLEX(DP), INTENT(IN) :: v(:, 0:, 0:)
+        COMPLEX(DP) :: RES(SIZE(v,1))
+        REAL(DP) :: x_loc, y_loc
+        x_loc=x/dx
+        y_loc=y/dy
+        x_loc=x_loc-FLOOR(x_loc)
+        y_loc=y_loc-FLOOR(y_loc)
+        RES=((v(:,1,1)-v(:,1,0)-v(:,0,1)+v(:, 0, 0))*x_loc+v(:,0,1)&
+            -v(:,0,0))*y_loc+(v(:,1,0)-v(:, 0, 0))*x_loc+v(:,0,0)
+    ENDFUNCTION
+ENDMODULE

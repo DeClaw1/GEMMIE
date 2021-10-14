@@ -1,5 +1,5 @@
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g  -O3 -fstack-arrays -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
+	OPTS=-g  -O0  -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 	OPTS+= -D trap_errorneous
 else
 	OPTS=-g   -Ofast -ffast-math  -march=native -mtune=native

@@ -13,16 +13,17 @@ MODULE HDF5_IO
     IMPLICIT NONE
     PRIVATE
 
-
     PUBLIC :: CREATE_FILES_FOR_SRCS
     PUBLIC :: WRITE_NORMAL_FIELDS_FOR_SRCS
     PUBLIC :: WRITE_E_BKG_FOR_SRCS
     PUBLIC :: WRITE_E_SOL_FOR_SRCS
     PUBLIC :: WRITE_ANOMALOUS_FIELD_FOR_SRCS
-    PUBLIC :: LOAD_CONDUCTIVITY, STORE_CONDUCTIVITY
+    PUBLIC :: LOAD_CONDUCTIVITY!, STORE_CONDUCTIVITY
     PUBLIC :: LOAD_CURRENTS_SPH
     PUBLIC :: LOAD_CURRENTS_CART
-
+#ifdef USE_HDF5_IO
+    PUBLIC :: STORE_FIELD_CMP
+#endif
     CONTAINS
 
 #ifndef USE_HDF5_IO
@@ -202,9 +203,7 @@ MODULE HDF5_IO
                         EH_cmp=RESHAPE(fields(I)%E_a(:,Icmp,:,:), SHAPE(EH_cmp))
                     ENDIF
 
-                    CALL WRITE_ARRAY_AS_1D(file_id, TRIM("Ea"//nm(Ik)), EH_cmp, mpi)
-                    CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("Ea"//nm(Ik)), &
-                        "units", "V/m", mpi)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Ik)), EH_cmp, mpi)
                     Ik=Ik+1
                 ENDDO
                 Ik=1
@@ -214,9 +213,7 @@ MODULE HDF5_IO
                     ELSE
                         EH_cmp=RESHAPE(fields(I)%H_a(:,Icmp,:,:), SHAPE(EH_cmp))
                     ENDIF
-                    CALL WRITE_ARRAY_AS_1D(file_id, TRIM("Ha"//nm(Ik)), EH_cmp, mpi)
-                    CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("Ha"//nm(Ik)), &
-                        "units", "A/m", mpi)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Ik)), EH_cmp, mpi)
                     Ik=Ik+1
                 ENDDO
             ELSE
@@ -237,9 +234,7 @@ MODULE HDF5_IO
                     ELSE
                         EH_cmp=RESHAPE(fields(I)%E_n(:,Icmp,:,:), SHAPE(EH_cmp))
                     ENDIF
-                    CALL WRITE_ARRAY_AS_1D(file_id, TRIM("En"//nm(Ik)), EH_cmp, mpi)
-                    CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("En"//nm(Ik)), &
-                        "units", "V/m", mpi)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Ik)), EH_cmp, mpi)
                     Ik=Ik+1
                 ENDDO
                 Ik=1
@@ -249,15 +244,31 @@ MODULE HDF5_IO
                     ELSE
                         EH_cmp=RESHAPE(fields(I)%H_n(:,Icmp,:,:), SHAPE(EH_cmp))
                     ENDIF
-                    CALL WRITE_ARRAY_AS_1D(file_id, TRIM("Hn"//nm(Ik)), EH_cmp, mpi)
-                    CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM("Hn"//nm(Ik)), &
-                        "units", "A/m", mpi)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Ik)), EH_cmp, mpi)
                     Ik=Ik+1
                 ENDDO
             ENDIF
             CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
         ENDIF
     ENDSUBROUTINE
+
+     SUBROUTINE STORE_FIELD_CMP(file_id, cmp_nm, EH, mpi)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        CHARACTER(len=*),INTENT(IN) ::cmp_nm
+        COMPLEX(DP), INTENT(IN) :: EH(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        CHARACTER (len=3) ::units_nm
+        IF (cmp_nm(1:1)=="E") THEN
+            units_nm="V/m"
+        ELSE
+            units_nm="A/m"
+        ENDIF
+
+        CALL WRITE_ARRAY_AS_1D(file_id, cmp_nm, EH, mpi)
+        CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, cmp_nm, &
+            "units", units_nm, mpi)
+     ENDSUBROUTINE
+
 
     SUBROUTINE STORE_NESTED_EM_FIELDS_HDF5(run_data, I, mpi, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -354,9 +365,8 @@ MODULE HDF5_IO
         REAL(DP), INTENT(OUT):: sig(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CHARACTER(len=*), PARAMETER :: COND_NAME="Conductivity"
         CALL OPEN_FILE_RD(fname, file_id, mpi)
-        CALL READ_ARRAY(file_id, COND_NAME, mpi, sig)
+        CALL READ_ARRAY(file_id, HDF5_COND_NAME, mpi, sig)
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
 
@@ -364,12 +374,10 @@ MODULE HDF5_IO
         CHARACTER (LEN = *), INTENT(IN) :: fname
         REAL(DP),  INTENT(IN) :: siga(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        CHARACTER (LEN = *), PARAMETER :: SIG_NAME =  "Conductivity"
         INTEGER(HID_T) :: file_id
-
         CALL CREATE_EMPTY_FILE(TRIM(fname), mpi)
         CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
-        CALL WRITE_ARRAY(siga, mpi,SIG_NAME,  file_id) 
+        CALL WRITE_ARRAY(siga, mpi, HDF5_COND_NAME,  file_id) 
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
@@ -391,6 +399,7 @@ MODULE HDF5_IO
         J_ext(:, :, E_R, :)=TMP
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
+
     SUBROUTINE LOAD_CURRENTS_CART(fname, mpi, J_ext)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE) :: mpi

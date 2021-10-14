@@ -111,6 +111,13 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE FINALIZE_WORK_WITH_FILE_SERIAL
         MODULE PROCEDURE FINALIZE_WORK_WITH_FILE_MPI
     ENDINTERFACE
+    
+    INTERFACE READ_FIELD_FROM_FILE
+        MODULE PROCEDURE READ_FIELD_FROM_FILE_FNAME
+        MODULE PROCEDURE READ_FIELD_FROM_FILE_FID
+    ENDINTERFACE
+
+
 
     INTEGER, PARAMETER :: COMPRESSION_LEVEL=9
     CHARACTER(len=*), PARAMETER :: Re_prefix="Re_"
@@ -1316,7 +1323,6 @@ CONTAINS
                 dset_id(1), dspace_id(1))
             CALL PREPARE_FOR_READING(file_id, Im_prefix//TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
                 dset_id(2), dspace_id(2))
-
             chunk_dims=v_dim
             offset=0
             DO Ip=0, mpi%comm_size-1
@@ -1327,7 +1333,6 @@ CONTAINS
                     CALL h5sselect_hyperslab_f(dspace_id(I), H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
                     CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
                 ENDDO
-
                 CALL h5dread_f(dset_id(1), H5T_NATIVE_DOUBLE, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
                     memspace(1), dspace_id(1))    
                 CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
@@ -1664,46 +1669,82 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE READ_FIELD_FROM_FILE(fname, EH, mpi, Ftheta, Fphi, Fr);
+    SUBROUTINE READ_FIELD_FROM_FILE_FNAME(fname, EH, mpi, Ftheta, Fphi, Fr, geom_type)
         CHARACTER(len=*), INTENT(IN) :: fname
         CHARACTER(len=*), INTENT(IN) :: EH
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),  INTENT(OUT) :: Ftheta(:,:,:), Fphi(:,:,:), Fr(:,:,:)
+        CHARACTER(len=*), OPTIONAL, INTENT(IN) :: geom_type
         INTEGER(HID_T) :: file_id
-        INTEGER :: h5_error
-        COMPLEX(DP) :: TMP(SIZE(Ftheta))
         CALL OPEN_FILE_RD(fname, file_id)
-
-        IF (LEN_TRIM(EH)==2) THEN
-            CALL READ_ARRAY(file_id, TRIM(EH)//"_theta", mpi, TMP) 
-            Ftheta=RESHAPE(TMP, SHAPE(Ftheta))
-
-            CALL READ_ARRAY(file_id, TRIM(EH)//"_phi", mpi, TMP) 
-            Fphi=RESHAPE(TMP, SHAPE(Ftheta))
-
-            CALL READ_ARRAY(file_id, TRIM(EH)//"_r", mpi, TMP) 
-            Fr=RESHAPE(TMP, SHAPE(Fr))
-        ELSEIF (LEN_TRIM(EH)==1) THEN
-            CALL READ_ARRAY(file_id, TRIM(EH)//"n_theta", mpi, TMP) 
-            Ftheta=RESHAPE(TMP, SHAPE(Ftheta))
-
-            CALL READ_ARRAY(file_id, TRIM(EH)//"n_phi", mpi, TMP) 
-            Fphi=RESHAPE(TMP, SHAPE(Ftheta))
-
-            CALL READ_ARRAY(file_id, TRIM(EH)//"n_r", mpi, TMP) 
-            Fr=RESHAPE(TMP, SHAPE(Fr))
-
-            CALL READ_ARRAY(file_id, TRIM(EH)//"a_theta", mpi, TMP) 
-            Ftheta=RESHAPE(TMP, SHAPE(Ftheta))+Ftheta
-
-            CALL READ_ARRAY(file_id, TRIM(EH)//"a_phi", mpi, TMP) 
-            Fphi=RESHAPE(TMP, SHAPE(Ftheta))+Fphi
-
-            CALL READ_ARRAY(file_id, TRIM(EH)//"a_r", mpi, TMP) 
-            Fr=RESHAPE(TMP, SHAPE(Fr))+Fr
+        IF (PRESENT(geom_type)) THEN
+            CALL READ_FIELD_FROM_FILE_FID(file_id, EH, mpi, Ftheta, Fphi, Fr, geom_type)
+        ELSE
+            CALL READ_FIELD_FROM_FILE_FID(file_id, EH, mpi, Ftheta, Fphi, Fr, 'Spherical')
         ENDIF
 
         CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_FIELD_FROM_FILE_FID(file_id, EH, mpi, Ftheta, Fphi, Fr, geom_type)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        CHARACTER(len=*), INTENT(IN) :: EH
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP),  INTENT(OUT) :: Ftheta(:,:,:), Fphi(:,:,:), Fr(:,:,:)
+        CHARACTER(len=*),  INTENT(IN) :: geom_type
+        CHARACTER(len=6), PARAMETER :: sph_names(3)=["_theta", "_phi  ", "_r    "]
+        CHARACTER(len=2), PARAMETER :: cart_names(3)=["_x", "_y", "_z"]
+
+        CHARACTER(len=6) :: nm_tails(3)
+        CHARACTER(len=8) :: f_names(3)
+        CHARACTER(len=2) :: fn
+        COMPLEX(DP) :: TMP(SIZE(Ftheta))
+        INTEGER :: I
+        nm_tails=sph_names
+        
+        IF (TRIM(geom_type)=="Cartesian") THEN
+            nm_tails=cart_names
+        ENDIF
+
+
+        IF (LEN_TRIM(EH)==2) THEN
+            fn=TRIM(EH)
+        ELSEIF (LEN_TRIM(EH)==1) THEN
+            fn=TRIM(EH)//"n"
+        ENDIF
+        DO I=1,3
+            f_names(I)=fn//TRIM(nm_tails(I))
+        ENDDO
+
+        Ftheta=C_ZERO
+        Fphi=C_ZERO
+        Fr=C_ZERO
+
+        CALL READ_ADD_FIELD_CMP(file_id, TRIM(f_names(1)), mpi, Ftheta) 
+        CALL READ_ADD_FIELD_CMP(file_id, TRIM(f_names(2)), mpi, Fphi) 
+        CALL READ_ADD_FIELD_CMP(file_id, TRIM(f_names(3)), mpi, Fr) 
+
+
+        IF (LEN_TRIM(EH)==1) THEN
+            fn=TRIM(EH)//"a"
+            DO I=1,3
+                f_names(I)=fn//TRIM(nm_tails(I))
+            ENDDO
+            CALL READ_ADD_FIELD_CMP(file_id, TRIM(f_names(1)), mpi, Ftheta) 
+            CALL READ_ADD_FIELD_CMP(file_id, TRIM(f_names(2)), mpi, Fphi) 
+            CALL READ_ADD_FIELD_CMP(file_id, TRIM(f_names(3)), mpi, Fr) 
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_ADD_FIELD_CMP(file_id, cmp_nm, mpi, F)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        CHARACTER(len=*), INTENT(IN) :: cmp_nm
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(INOUT) :: F(:,:,:)
+        COMPLEX(DP) :: TMP(SIZE(F))
+        CALL READ_ARRAY(file_id, TRIM(cmp_nm), mpi, TMP) 
+        F=F+RESHAPE(TMP, SHAPE(F))
     ENDSUBROUTINE
 
 
