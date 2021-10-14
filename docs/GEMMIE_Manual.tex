@@ -140,7 +140,7 @@ This section is used to set specific parameters to Green's tensors calculations.
 All distances are set in meters, angles in degrees,  periods in seconds, frequencies in Hz.
 
 
-\subsection{Spherical case}
+\subsection{Spherical setup}
 \begin{itemize}
 	\item
 	      \verb|"Model Radius"|: 6381200, \par
@@ -187,20 +187,86 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 
 	      \verb|"Receivers"| specifies positions of observation points.
 	      \begin{itemize}
-		      \item \verb|"Radius of Recievers Domain"| ~---~specify the external radius of recievers. By default is the same as \verb|"Model Radius"|. Used as origin for \verb|"Depths"|
-		      \item \verb|"Thetas"| specify $\vartheta$ coordinates of recievers. If absent the centres of anomalous cells (in case of 3D) or the source cells (in case of 1D) are used .
-		      \item \verb|"Depths"| specify the array containing depths recievers. Their origin is at the \verb|"Radius of Recievers Domain"|.
-		      \item \verb|"Phis"| specify $\varphi$ coordinates of recievers. Used \textit{ONLY} in case of of \verb|"SPHERICAL QUASI 1D"| problem and \verb|"SHS"| sources.
+		      \item \verb|"Radius of Recievers Domain"| ~---~specify the external radius of receivers. By default is the same as \verb|"Model Radius"|. Used as origin for \verb|"Depths"|
+		      \item \verb|"Thetas"| specify $\vartheta$ coordinates of receivers. If absent the centres of anomalous cells (in case of 3D) or the source cells (in case of 1D) are used .
+		      \item \verb|"Depths"| specify the array containing depths receivers. Their origin is at the \verb|"Radius of Recievers Domain"|.
+		      \item \verb|"Phis"| specify $\varphi$ coordinates of receivers. Used \textit{ONLY} in case of of \verb|"SPHERICAL QUASI 1D"| problem and \verb|"SHS"| sources.
 	      \end{itemize}
 
+	\item  \verb|"Nested Domains"|
+	      \begin{verbatim}
+		  "Nested Domains":[
+			  {
+				  "Theta range": [15, 75], 
+				  "Phi range": [180, 330], 
+				  "Theta rim" : [2, 2],
+				  "Phi rim" : [2, 2],
+				  "Depths range": [0, 10803],
+				  "Depths rim":  [0, 0],
+				  "Nested problem" :"nested_problem.json"
+			  }
+
+		  ]
+		  \end{verbatim}
+	      \verb|"Nested Domains"|: specify the array of subdomains, where the nested problem will be solved.
+	      \begin{itemize}
+		      \item \verb|"Theta range"|, \verb|"Phi range"|, \verb|"Depths range"|: specify the location of the ``extended'' subdomain in the sphere
+		      \item \verb|"Theta rim"|, \verb|"Phi rim"|, \verb|"Depths rim"|: specify the ``rim'' size. First value means left ``rim'' and the second means right one
+		      \item \verb|"Nested problem"|: specify the conventional GEMMIE input json-file with simulation parameters for the anomaly with same size and position as ``extended'' domain. This file is just conventional file  and may or may not also include section \verb|"Nested Domains"| it doesn't contain any information about calling file. However, it is up to user to keep the sources in these files in the consistent order. However, the background section can be different because the caller automatically set its background to the nested run.
+	      \end{itemize}
+	      It is highly recommended to \textit{validate} your input before proper run in case of using nested approach.
 \end{itemize}
 
-\subsection{Cartesian parameters}
+\subsection{Cartesian setup}
 \begin{itemize}
-	\item \verb|"Anomaly"| \textit{Cartesian case}
-	      TBD
-	\item \verb|"Receivers"|  \textit{Cartesian case}
-	      TBD
+	\item \verb|"Anomaly"|
+	      \begin{verbatim}
+		"Anomaly":{
+		"Nx" : 16 ,
+		"Ny" : 16 ,
+		"Lx" : 40000 ,
+		"Ly" : 40000 ,
+		"Origin": {"X": 20000, "Y": 20000},
+		"zborders" :[0, 100, 1000, 5000, 10000], 
+		"Conductivity": "sig_comm2.h5" 
+		}
+	\end{verbatim}
+
+	      \begin{itemize}
+		      \item \verb|"Nx"|, \verb|"Ny"|: specify the  number of cells in anomaly in $X$ and $Y$ directions respectively
+		      \item \verb|"Lx"|, \verb|"Ly"|: specify the  \textit{length} of the anomaly in $X$ and $Y$ directions respectively
+		      \item \verb|"Origin": {"X": 20000, "Y": 20000}|: specify the true origin of coordinate system, i.e. the its shift from the left bottom corner of the anomaly. The default value is \verb|"Origin": {"X": 0, "Y": 0}|. This parameter is used  for the proper output of the receivers coordinates and for the correct setup of the source position in case of the distributed source
+		      \item \verb|"zborders"| specify the array containing \textit{depths} of cells boundaries. The origin is at the bottom of the upper halfspace
+		      \item \verb|"Conductivity"|: Specifies the name of the binary file (GEMMIE native format or HDF-5 format)  containing the anomalous conductivity
+	      \end{itemize}
+	\item  \verb|"Polynomial orders"|
+	      \begin{verbatim}
+			"Polynomial orders":{
+				"X":	2,
+				"Y":	2,
+				"Z":	3
+			}
+		\end{verbatim}
+	      \verb|"Polynomial orders"|: specify the order of polynomial used to approximate electrical field in the anomaly along the corresponding direction. The default value for all directions is 0~---~i.e. piece-wise constant approximation. This section can be omitted.
+	\item \verb|"Receivers"|
+	      \begin{verbatim}
+	"Recievers":
+	{
+		"Depths":[0],
+		"Areas":[
+			{"X shift":	-20000, "Y shift": -20000 },
+			{"X shift":	-20000, "Y shift":  20000 },
+			{"X shift":	 20000, "Y shift": -20000 },
+			{"X shift":	 20000, "Y shift":  20000 }
+		]
+
+	},
+		\end{verbatim}
+	      \verb|"Receivers"| specifies position of observation points.  The vertical and lateral positions  are specified in different ways.
+	      \begin{itemize}
+		      \item The array \verb|"Depths"| define the vertical positions, in meters, of observation points.
+		      \item \verb|"X xshift"| and \verb|"Y shift"|: Define the shift, in meters and in $X$ and $Y$ directions, of observation points from the center of anomaly cells. For any element of the \verb|"Recievers"| array, GEMMIE (by using PGIEM2G) calculates all 6  components of electrical and magnetic fields in the $NxNy$ sites with following coordinates:  $(\frac{dx}{2}+X~shift+dx I,\frac{y}{2}+Y~shift+dy J, depth)$, where  $I=0, \dots Nx$ and $J=0, \dots Ny$ .  It is highly recommended to set non zero values to \verb|"X shift"| and \verb|"Y shift"| only when the high-order polynomials in lateral direction are in use or put receivers  outside of anomaly.
+	      \end{itemize}
 
 \end{itemize}
 \subsection{Common parameters}
@@ -264,21 +330,43 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 In case of the SHS source the ``Source Data'' means path to the plain text file with the following format: first line is a header and can be anything. Then there are 4 columns. First column specify $n$, second $m$, third means real part of $\varepsilon_n^m$, and fourth means imaginary part of $\varepsilon_n^m$. Note the values of $\varepsilon_n^m$ are assumed being in nT. See \verb|Examples/WE_hemosphere/shs_01.dat|
 
 \subsection{Source files for distributed currents outside of anomaly}
-In case of distributed currents the \verb|"Source Domain"| should be a name of the  json-based file, describing the source domain (see \verb|Examples/Tippers/Tippers_J_Domain.json|):
+In case of distributed currents the \verb|"Source Domain"| should be a name of the  json-based file, describing the source domain.
+\begin{itemize}
+	\item Spherical setup (see \verb|Examples/Distributed/src_domain.json|).
 
-\{ \par
+	      \begin{verbatim}
+	      { 
+	      "Source Domain":{ 
+	      "Radius of Source Domain": 6371200,
+	      "Globe": true,
+	      "Nphi": 360, 
+	      "Ntheta": 180,
+		  "thetas":[1], 
+	      "Theta range": [45, 60],
+	      "Phi range": [45, 60],
+	      "rdepths": [0,    1]
+	      } 
+	      \end{verbatim}
+	\item Cartesian setup (see \verb|Examples/Cartesian/Forward/Distributed|).
 
-\verb|"Source Domain"|:{ \par
-\verb|"Radius of Source Domain"|: 6371200,\par
-\verb|"Globe"|: true,
-\verb|"Nphi"|: 360, \par
-\verb|"Ntheta"|: 180,\par
-\verb|"thetas"|:[1], \par
-\verb|"Theta range"|: [45, 60] \par
-\verb|"Phi range"|: [45, 60] \par
-\verb|"rdepths"|: [0,    1]\par
-\} \par
-
+	      \begin{verbatim}
+		  {
+			  "Source Domain":{
+				  "Origin": {
+					  "X": -2400,
+					  "Y": -2800
+				  },
+				  "Nx" : 48 ,
+				  "Ny" : 56 ,
+				  "Lx" : 9600 ,
+				  "Ly" : 11200 ,
+				  "zborders" :[
+					  0.000000, 1
+				  ]
+			  }
+		  }
+	\end{verbatim}
+\end{itemize}
 The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main difference is that there are no section for conductivity.
 
 
@@ -299,6 +387,8 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
 		      \item Spherical setup:
 
 		            \verb|Theta|, \verb|Phi|, \verb|Depth|, \verb|Im_Ea_phi|, \verb|Im_Ea_r|, \verb|Im_Ea_theta|, \verb|Im_En_phi|, \verb|Im_En_r|, \verb|Im_En_theta|, \verb|Im_Ha_phi|, \verb|Im_Ha_r|, \verb|Im_Ha_theta|, \verb|Im_Hn_phi|, \verb|Im_Hn_r|, \verb|Im_Hn_theta|, \verb|Re_Ea_phi|, \verb|Re_Ea_r|, \verb|Re_Ea_theta|, \verb|Re_En_phi|, \verb|Re_En_r|, \verb|Re_En_theta|, \verb|Re_Ha_phi|, \verb|Re_Ha_r|, \verb|Re_Ha_theta|, \verb|Re_Hn_phi|, \verb|Re_Hn_r|, \verb|Re_Hn_theta|
+
+		            In case of nested approach there are additional datasets with necessary fields. \textit{TBD}
 
 		      \item Cartesian setup:
 
