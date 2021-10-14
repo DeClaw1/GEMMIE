@@ -1,0 +1,69 @@
+
+{
+	"Problem type": "CARTESIAN 3D",
+
+	"Solve Equation":true, 
+
+	"Calculate EM fields": true,
+
+	"Output directory": "TEST_SRC", 
+	"Input directory": "", 
+
+	"Reuse tensors": true,
+	"IO FORMAT" : "HDF5",
+
+
+	"Polynomial orders":{
+		"X":	1,
+		"Y":	1,
+		"Z":	3
+	},
+
+	"Anomaly":{
+		"Nx" : 24 ,
+		"Ny" : 28 ,
+		"Lx" : 4800 ,
+		"Ly" : 5600 ,
+
+		"zborders" :[
+			50.000000, 200.000000, 300.000000, 450.000000, 1000.000000, 2000.000000, 
+			3000.000000
+		],
+		"Conductivity": "sig_comm3.h5" 
+	},
+
+	"Background":{ 
+		"Conductivity":[0.001000, 0.000100, 0.100000 ],
+		"Thickness":[1000.000000, 6500.000000 ]
+	},
+
+	"Recievers":
+	{
+		"Depths":[0, 50],
+		"Areas":[
+			{"X shift":	0, "Y shift": 0 },
+			{"X shift":	-50, "Y shift": -50 }
+		]
+
+	},
+
+
+	"Sources":[
+		{ 
+			"Period": 1e0,
+			"Source Type": "Distributed currents",
+			"Output suffix": "dist_1e0_s_pol_1",
+			"Source Data": "MT_J_theta_pol_1.h5",
+			"Source Domain": "cart_src.json"
+		}
+	],
+
+	"FGMRES":{
+		"OuterBufferSize": 200,
+		"InnerBufferSize": 200,
+		"MaxRestart":300,
+		"Tolerance":1e-6
+	}
+
+
+}
