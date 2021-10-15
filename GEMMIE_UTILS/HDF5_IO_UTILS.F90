@@ -124,7 +124,6 @@ MODULE HDF5_IO_UTILITIES_MODULE
     CHARACTER(len=*), PARAMETER :: Im_prefix="Im_"
     
 
-    PUBLIC ::  LOAD_B_CMP_FROM_GAMERA_OUTPUT
     PUBLIC :: ADD_ATTRIBUTE
    
     PUBLIC :: CREATE_GROUP, CLOSE_GROUP, OBJECT_EXISTS
@@ -136,7 +135,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
     PUBLIC :: INIT_WORK_WITH_HDF5, INIT_WORK_WITH_FILE, CREATE_EMPTY_FILE
     PUBLIC :: OPEN_FILE_RW, OPEN_FILE_RD, OPEN_OR_CREATE_FILE_RW
     PUBLIC :: FINALIZE_WORK_WITH_HDF5, FINALIZE_WORK_WITH_FILE
-    PUBLIC :: HID_T
+    PUBLIC :: HID_T, CHECK_STOP_HDF5
 
     PUBLIC :: COPY_GROUP
 
@@ -144,92 +143,6 @@ MODULE HDF5_IO_UTILITIES_MODULE
 CONTAINS
 
 
-    SUBROUTINE LOAD_B_CMP_FROM_GAMERA_OUTPUT(fname, Nr, cmp,  Bcmp, dt)
-
-        CHARACTER(LEN=*), INTENT(IN) :: fname
-        INTEGER, INTENT(IN) :: Nr
-        CHARACTER(LEN=*), INTENT(IN) :: cmp
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: Bcmp(:,:,:)
-        REAL(DP), INTENT(OUT) :: dt
-
-        REAL(DP), ALLOCATABLE :: TMP(:,:)
-        INTEGER :: tp ! Type of the object
-        INTEGER :: nmembers ! Number of group members
-        INTEGER :: nm2 ! Number of group members
-        CHARACTER(len=128) :: step_name
-        INTEGER(HID_T) :: file_id        ! File identifier 
-        INTEGER(HID_T) :: group_id, time_id      
-        INTEGER(HID_T) :: B_set_id, dspace_id, memspace     
-
-        INTEGER     ::  I, J
-
-        INTEGER     ::   h5_error ! Error flag
-
-        INTEGER (HSIZE_T):: chunk_size(3)
-        INTEGER (HSIZE_T):: offset(3)
-
-
-        INTEGER(HSIZE_T)  :: dims0(3), dims1(3)
-        INTEGER(HSIZE_T) :: max_dims(3)
-        REAL(DP), ALLOCATABLE :: time_steps(:)
-        INTEGER :: I_ts, Max_ts, K_ts, Min_ts
-
-        IF (ALLOCATED(Bcmp)) DEALLOCATE(Bcmp)
-
-        CALL h5fopen_f (fname, H5F_ACC_RDONLY_F, file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-
-        CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, "Step#", Min_ts, Max_ts, K_ts )
-
-        IF (K_ts/=Max_ts-Min_ts+1) THEN
-            PRINT*, "There are gaps between time steps:", K_ts, Max_ts, Min_ts
-            STOP 3
-        ELSE
-            !         PRINT*, "Number of time steps:", K_ts
-        ENDIF
-
-        offset=0
-        offset(3)=Nr-1
-        ALLOCATE(time_steps(K_ts))
-        DO I=1, K_ts
-
-            group_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, "/Step#", I-1)
-            time_steps(I)=GET_TIME_STEP(group_id)
-            CALL h5dopen_f(group_id, cmp, B_set_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-
-            CALL h5dget_space_f(B_set_id, dspace_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-            CALL h5sget_simple_extent_dims_f(dspace_id, dims1, max_dims, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-            IF (I==1) THEN
-                ALLOCATE(Bcmp(dims1(1), dims1(2), K_ts))
-                ALLOCATE(TMP(dims1(1), dims1(2)))
-                dims0=dims1
-                chunk_size=dims1
-                chunk_size(3)=1
-            ELSEIF( ANY (dims0/=dims1) ) THEN
-                PRINT*, "Inconsistency between groups:", dims0, dims1
-                STOP 3
-            ENDIF
-
-            CALL h5screate_simple_f(2, chunk_size(1:2), memspace, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-            CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_size , h5_error)   
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-            CALL h5dread_f(B_set_id, H5T_NATIVE_DOUBLE, TMP , chunk_size, h5_error,memspace, dspace_id)    
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-            Bcmp(:,:,I)=TMP(dims1(1):1:-1,:)
-            CALL h5dclose_f(B_set_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-            CALL h5gclose_f(group_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-        ENDDO
-        CALL GET_CADENCE(time_steps, dt)
-
-        CALL h5fclose_f(file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
-    ENDSUBROUTINE
 
     SUBROUTINE GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, template, min_num, max_num, gr_num )
 
@@ -245,7 +158,7 @@ CONTAINS
 
         !CALL h5gn_members_f(file_id, "/", nmembers, h5_error)
         CALL h5gn_members_f(file_id, ".", nmembers, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         max_num=-HUGE(max_num)
         min_num=HUGE(min_num)
         Nt=LEN_TRIM(template)
@@ -253,7 +166,7 @@ CONTAINS
         DO I = 0, nmembers - 1
             CALL h5gget_obj_info_idx_f(file_id, ".", I, group_name, tp, &
                 h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             IF (group_name(1:Nt )==template) THEN
                 READ(group_name(Nt+1:), *) I_grp
                 max_num=MAX(I_grp, max_num)
@@ -277,7 +190,7 @@ CONTAINS
         INTEGER(SIZE_T) :: val_size 
 
         CALL h5eset_auto_f(0, h5_error) 
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
         CALL h5lget_info_f(file_id, obj_name, &
             cset, corder, f_corder_valid, link_type, address, val_size, &
@@ -286,7 +199,7 @@ CONTAINS
         RES= h5_error==0
 
         CALL h5eset_auto_f(1, h5_error) 
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDFUNCTION
 
     SUBROUTINE READ_REAL_ATTRIBUTE_BY_NAME(group_id, attr_name, val) 
@@ -300,11 +213,11 @@ CONTAINS
         CALL h5aexists_f(group_id, attr_name, attr_exists, h5_error)
         IF (attr_exists) THEN
             CALL h5aopen_f(group_id, attr_name, attr_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5aread_f( attr_id, H5T_NATIVE_DOUBLE, val, tmp_dims, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5aclose_f(attr_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ENDIF
     ENDSUBROUTINE
 
@@ -319,11 +232,11 @@ CONTAINS
         CALL h5aexists_f(group_id, attr_name, attr_exists, h5_error)
         IF (attr_exists) THEN
             CALL h5aopen_f(group_id, attr_name, attr_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5aread_f( attr_id, H5T_NATIVE_INTEGER, val, tmp_dims, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5aclose_f(attr_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ENDIF
     ENDSUBROUTINE
 
@@ -339,23 +252,17 @@ CONTAINS
         CALL h5aexists_f(group_id, attr_name, attr_exists, h5_error)
         IF (attr_exists) THEN
             CALL h5aopen_f(group_id, attr_name, attr_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL H5Aget_type_f(attr_id, attr_type, h5_error)
 
             CALL h5aread_f( attr_id, attr_type, val, tmp_dims, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5aclose_f(attr_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ENDIF
     ENDSUBROUTINE
 
 
-    FUNCTION GET_TIME_STEP(group_id) RESULT(RES)
-        INTEGER(HID_T), INTENT(IN) :: group_id        ! File identifier 
-        REAL(DP) :: RES
-        CHARACTER(LEN=*), PARAMETER :: time_step_attr = "time" 
-        CALL READ_ATTRIBUTE_IF_DEFINED(group_id, time_step_attr, RES)
-    ENDFUNCTION
 
     FUNCTION GET_GROUP_ID_BY_TEMPLATE_N(file_id, template, N, check) RESULT(RES)
         INTEGER(HID_T), INTENT(IN) :: file_id       
@@ -376,7 +283,7 @@ CONTAINS
         ENDIF
         IF (chk) THEN
             CALL h5gopen_f(file_id, trim(gr_name), RES, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ELSE
             CALL CREATE_GROUP_BY_NAME(file_id, trim(gr_name), RES)
         ENDIF
@@ -400,7 +307,7 @@ CONTAINS
         INTEGER(HID_T), INTENT(OUT) :: gr_id       
         INTEGER :: h5_error
         CALL h5gcreate_f(file_id, trim(gr_name), gr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE COPY_GROUP(file_in, file_out, gr_name, name_out)
@@ -410,10 +317,10 @@ CONTAINS
         INTEGER :: h5_error
         IF (PRESENT(name_out)) THEN
             CALL h5ocopy_f(file_in, trim(gr_name), file_out, trim(name_out), h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ELSE
             CALL h5ocopy_f(file_in, trim(gr_name), file_out, trim(gr_name), h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ENDIF
     ENDSUBROUTINE
 
@@ -421,7 +328,7 @@ CONTAINS
         INTEGER(HID_T), INTENT(IN) :: gr_id       
         INTEGER :: h5_error
         CALL h5gclose_f(gr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_STRING_ATTRIBUTE_BY_ID(dset_id, attr_name, attr_val)
@@ -435,21 +342,21 @@ CONTAINS
         INTEGER(HID_T) :: atype_id      
         adims=0
         CALL h5screate_simple_f(0, adims, aspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5tcopy_f(H5T_NATIVE_CHARACTER, atype_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         str_len=LEN(attr_val)
         CALL h5tset_size_f(atype_id, str_len , h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5acreate_f(dset_id, TRIM(ADJUSTL(attr_name)), &
             atype_id, aspace_id, attr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5awrite_f(attr_id, atype_id, attr_val, adims, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5aclose_f(attr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5sclose_f(aspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_REAL_ATTRIBUTE_BY_ID(dset_id, attr_name, attr_val)
@@ -463,17 +370,17 @@ CONTAINS
         INTEGER(HID_T) :: atype_id      
         adims=0
         CALL h5screate_simple_f(0, adims, aspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5tcopy_f(H5T_NATIVE_DOUBLE, atype_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5acreate_f(dset_id, TRIM(ADJUSTL(attr_name)), atype_id, aspace_id, attr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5awrite_f(attr_id, atype_id, attr_val, adims, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5aclose_f(attr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5sclose_f(aspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_INTEGER_ATTRIBUTE_BY_ID(dset_id, attr_name, attr_val)
@@ -487,17 +394,17 @@ CONTAINS
         INTEGER(HID_T) :: atype_id      
         adims=0
         CALL h5screate_simple_f(0, adims, aspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5tcopy_f(H5T_NATIVE_INTEGER, atype_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5acreate_f(dset_id, TRIM(ADJUSTL(attr_name)), atype_id, aspace_id, attr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5awrite_f(attr_id, atype_id, attr_val, adims, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5aclose_f(attr_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5sclose_f(aspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_STRING_ATTRIBUTE_BY_NAME(file_id, dset_name, attr_name, attr_val)
@@ -507,10 +414,10 @@ CONTAINS
         INTEGER(HID_T) :: dset_id       
         INTEGER :: h5_error 
         CALL h5dopen_f(file_id, TRIM(ADJUSTL(dset_name)), dset_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL ADD_ATTRIBUTE(dset_id, attr_name, attr_val)
         CALL h5dclose_f(dset_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_REAL_ATTRIBUTE_BY_NAME(file_id, dset_name, attr_name, attr_val)
@@ -520,10 +427,10 @@ CONTAINS
         INTEGER(HID_T) :: dset_id      
         INTEGER :: h5_error 
         CALL h5dopen_f(file_id, TRIM(ADJUSTL(dset_name)), dset_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL ADD_ATTRIBUTE(dset_id, attr_name, attr_val)
         CALL h5dclose_f(dset_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, dset_name, attr_name, attr_val, mpi)
@@ -790,9 +697,9 @@ CONTAINS
                 chunk_dims(SIZE(v_dim))=N_loc(Ip)
                 DO I=1,2
                     CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace(I), h5_error)
-                    CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                    CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                     CALL h5sselect_hyperslab_f(dspace_id(I), H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
-                    CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                    CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 ENDDO 
                 IF (Ip>0) THEN                
                     CALL RECIEVE_ARRAY(mpi, Ip, Ip+1, chunk(1:N_loc(Ip)*L))
@@ -803,27 +710,27 @@ CONTAINS
                 TMP(1:N_loc(Ip)*L)=REAL(chunk(1:N_loc(Ip)*L), DP)
                 CALL h5dwrite_f(dset_id(1), H5T_NATIVE_DOUBLE, TMP(1:N_loc(Ip)*L), chunk_dims, h5_error, &
                     memspace(1), dspace_id(1))
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 TMP(1:N_loc(Ip)*L)=AIMAG(chunk(1:N_loc(Ip)*L))
                 CALL h5dwrite_f(dset_id(2), H5T_NATIVE_DOUBLE, TMP(1:N_loc(Ip)*L), chunk_dims, h5_error, &
                     memspace(2), dspace_id(2))
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 DO I=1,2
                     CALL h5sclose_f(memspace(I), h5_error)
-                    CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                    CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 ENDDO
 
                 offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
             ENDDO
             DO I=1,2
                 CALL h5sclose_f(dspace_id(I), h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5pclose_f(plist_id(I), h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5dclose_f(dset_id(I), h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             ENDDO
         ELSE
             CALL SEND_ARRAY(val, mpi, 0, mpi%me+1)
@@ -1069,9 +976,9 @@ CONTAINS
             DO Ip=0, mpi%comm_size-1
                 chunk_dims(SIZE(v_dim))=N_loc(Ip)
                 CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 IF (Ip>0) THEN                
                     CALL RECIEVE_ARRAY(mpi, Ip, Ip+1, chunk(1:N_loc(Ip)*L))
                 ELSE
@@ -1080,19 +987,19 @@ CONTAINS
 
                 CALL h5dwrite_f(dset_id, H5T_NATIVE_DOUBLE, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error, &
                     memspace, dspace_id)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 CALL h5sclose_f(memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
             ENDDO
             CALL h5sclose_f(dspace_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5pclose_f(plist_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5dclose_f(dset_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ELSE
             CALL SEND_ARRAY(val, mpi, 0, mpi%me+1)
         ENDIF
@@ -1176,9 +1083,9 @@ CONTAINS
             DO Ip=0, mpi%comm_size-1
                 chunk_dims(SIZE(v_dim))=N_loc(Ip)
                 CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 IF (Ip>0) THEN                
                     CALL RECIEVE_ARRAY(mpi, Ip, Ip+1, chunk(1:N_loc(Ip)*L))
                 ELSE
@@ -1187,19 +1094,19 @@ CONTAINS
 
                 CALL h5dwrite_f(dset_id, H5T_NATIVE_INTEGER, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error, &
                     memspace, dspace_id)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 CALL h5sclose_f(memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
             ENDDO
             CALL h5sclose_f(dspace_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5pclose_f(plist_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5dclose_f(dset_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ELSE
             CALL SEND_ARRAY(val, mpi, 0, mpi%me+1)
         ENDIF
@@ -1329,18 +1236,18 @@ CONTAINS
                 chunk_dims(SIZE(v_dim))=N_loc(Ip)
                 DO I=1,2
                     CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace(I), h5_error)
-                    CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                    CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                     CALL h5sselect_hyperslab_f(dspace_id(I), H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
-                    CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                    CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 ENDDO
                 CALL h5dread_f(dset_id(1), H5T_NATIVE_DOUBLE, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
                     memspace(1), dspace_id(1))    
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 TMP(1:N_loc(Ip)*L)=chunk(1:N_loc(Ip)*L)
 
                 CALL h5dread_f(dset_id(2), H5T_NATIVE_DOUBLE, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
                     memspace(2), dspace_id(2))    
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 TMP(1:N_loc(Ip)*L)=TMP(1:N_loc(Ip)*L)+C_IONE*chunk(1:N_loc(Ip)*L)
 
@@ -1351,15 +1258,15 @@ CONTAINS
                 ENDIF
                 DO I=1,2
                     CALL h5sclose_f(memspace(I), h5_error)
-                    CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                    CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 ENDDO
                 offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
             ENDDO
             DO I=1,2
                 CALL h5sclose_f(dspace_id(I), h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5dclose_f(dset_id(I), h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             ENDDO
         ELSE
             CALL RECIEVE_ARRAY(mpi, 0, mpi%me+1, val)
@@ -1400,9 +1307,9 @@ CONTAINS
                 chunk_dims(SIZE(v_dim))=N_loc(Ip)
 
                 CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 IF (nt_type==H5T_NATIVE_DOUBLE) THEN
                     CALL h5dread_f(dset_id, dtype_id, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
@@ -1423,7 +1330,7 @@ CONTAINS
                     chunk=chunk_int32
                 ENDIF
 
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 IF (Ip>0) THEN                
                     CALL SEND_ARRAY(chunk(1:N_loc(Ip)*L), mpi, Ip, Ip+1)
                 ELSE
@@ -1431,15 +1338,15 @@ CONTAINS
                 ENDIF
 
                 CALL h5sclose_f(memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
             ENDDO
             CALL h5tclose_f(dtype_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5sclose_f(dspace_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5dclose_f(dset_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ELSE
             CALL RECIEVE_ARRAY(mpi, 0, mpi%me+1, val)
         ENDIF
@@ -1454,23 +1361,23 @@ CONTAINS
         INTEGER(C_SIZE_T) :: nm
         LOGICAL :: is_eq
         CALL h5dget_type_f(dset_id, dtype_id, h5_error) 
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5tget_size_f(dtype_id, nm, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         
         nt_type=H5T_NATIVE_DOUBLE
         CALL h5tequal_f(dtype_id, nt_type , is_eq, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         IF (is_eq) RETURN
 
         nt_type=H5T_NATIVE_REAL
         CALL h5tequal_f(dtype_id, nt_type , is_eq, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         IF (is_eq) RETURN
 
         nt_type=H5T_NATIVE_INTEGER 
         CALL h5tequal_f(dtype_id, nt_type , is_eq, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         IF (is_eq) RETURN
 
         CALL LOGGER_ERROR("UNSUPPORTED DATA TYPE")
@@ -1507,12 +1414,12 @@ CONTAINS
                 chunk_dims(SIZE(v_dim))=N_loc(Ip)
 
                 CALL h5screate_simple_f(SIZE(chunk_dims), chunk_dims, memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5sselect_hyperslab_f(dspace_id, H5S_SELECT_SET_F, offset, chunk_dims , h5_error)  
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 CALL h5dread_f(dset_id, H5T_NATIVE_INTEGER, chunk(1:N_loc(Ip)*L), chunk_dims, h5_error,&
                     memspace, dspace_id)    
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
                 IF (Ip>0) THEN                
                     CALL SEND_ARRAY(chunk(1:N_loc(Ip)*L), mpi, Ip, Ip+1)
@@ -1521,13 +1428,13 @@ CONTAINS
                 ENDIF
 
                 CALL h5sclose_f(memspace, h5_error)
-                CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+                CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
                 offset(SIZE(offset))=offset(SIZE(offset))+chunk_dims(SIZE(chunk_dims))
             ENDDO
             CALL h5sclose_f(dspace_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5dclose_f(dset_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ELSE
             CALL RECIEVE_ARRAY(mpi, 0, mpi%me+1, val)
         ENDIF
@@ -1558,17 +1465,17 @@ CONTAINS
 
 
         CALL h5screate_simple_f(SIZE(dims), dims, dspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5pcreate_f(H5P_DATASET_CREATE_F, plist_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5pset_chunk_f(plist_id, SIZE(comp_dims), comp_dims, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5pset_deflate_f(plist_id, COMPRESSION_LEVEL, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
         CALL h5dcreate_f(file_id, TRIM(ADJUSTL(val_name)), WR_type , dspace_id, &
             dset_id, h5_error, dcpl_id=plist_id)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_FOR_READING(file_id, val_name, val_dims, dset_id, dspace_id)
@@ -1581,11 +1488,11 @@ CONTAINS
         INTEGER :: Nrank
         INTEGER(HSIZE_T) :: dims(SIZE(val_dims)), max_dims(SIZE(val_dims))
         CALL h5dopen_f(file_id, val_name, dset_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5dget_space_f(dset_id, dspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5sget_simple_extent_ndims_f(dspace_id, Nrank, h5_error) 
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         IF (Nrank/=SIZE(val_dims)) THEN
             CALL LOGGER_ERROR("INCONSISTENT NUMBER OF DIMENSIONS FOR "//val_name//" !")
             CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", SIZE(val_dims))
@@ -1594,7 +1501,7 @@ CONTAINS
         ENDIF
 
         CALL h5sget_simple_extent_dims_f(dspace_id, dims, max_dims, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         IF (ANY(dims/=val_dims) ) THEN
             CALL LOGGER_ERROR("INCONSISTENT ARRAY SHAPES for "//val_name//" !")
             CALL PRINTF_ERR("DIMENSIONS IN CALLER: ", val_dims)
@@ -1614,40 +1521,24 @@ CONTAINS
         INTEGER :: Nrank
         INTEGER(HSIZE_T), ALLOCATABLE :: dims(:), max_dims(:)
         CALL h5dopen_f(file_id, val_name, dset_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5dget_space_f(dset_id, dspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5sget_simple_extent_ndims_f(dspace_id, Nrank, h5_error) 
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ALLOCATE(dims(Nrank), max_dims(Nrank))
 
         CALL h5sget_simple_extent_dims_f(dspace_id, dims, max_dims, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5sclose_f(dspace_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5dclose_f(dset_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         IF (ALLOCATED(val_dims)) DEALLOCATE(val_dims)
         ALLOCATE(val_dims(Nrank))
         val_dims=INT(dims, KIND=KIND(val_dims))
     ENDSUBROUTINE
 
-    SUBROUTINE GET_CADENCE(time_steps, dt)
-        REAL(DP), INTENT(IN) :: time_steps(:)
-        REAL(DP), INTENT(OUT) :: dt
-        INTEGER :: I, N
-        REAL(DP) :: dt0
-        REAL(DP), PARAMETER :: DT_THRESHOLD=1e-8_DP
-        N=SIZE(time_steps)
-        dt=(time_steps(N)-time_steps(1))/(N-1)
-        DO I=2, N
-            dt0=time_steps(I)-time_steps(I-1)
-            IF (ABS(dt0/dt-R_ONE)>DT_THRESHOLD) THEN
-                PRINT*, "Inconsistent timesteps", dt, dt0, time_steps(I), time_steps(I-1) 
-                STOP 4
-            ENDIF
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE WRITE_CURRENTS_TO_FILE(Jtheta, Jphi, Jr, mpi, fname)
         COMPLEX(DP), INTENT(IN) :: Jtheta(:,:,:), Jphi(:,:,:), Jr(:,:,:)
@@ -1657,7 +1548,7 @@ CONTAINS
         INTEGER :: h5_error
         IF (mpi%master) THEN
             CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ENDIF
 
         CALL WRITE_ARRAY(Jtheta, mpi, "J_theta" , file_id)
@@ -1665,7 +1556,7 @@ CONTAINS
         CALL WRITE_ARRAY(Jr, mpi, "J_r" , file_id)
         IF (mpi%master) THEN
             CALL h5fclose_f (file_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ENDIF
     ENDSUBROUTINE
 
@@ -1751,7 +1642,7 @@ CONTAINS
     SUBROUTINE INIT_WORK_WITH_HDF5()
         INTEGER     ::   h5_error 
         CALL h5open_f(h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE INIT_WORK_WITH_FILE(fname, file_id)
@@ -1759,7 +1650,7 @@ CONTAINS
         INTEGER(HID_T), INTENT(OUT) :: file_id
         INTEGER     ::   h5_error 
         CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_EMPTY_FILE_SERIAL(fname)
@@ -1767,9 +1658,9 @@ CONTAINS
         INTEGER(HID_T) :: file_id
         INTEGER     ::   h5_error 
         CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5fclose_f (file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_EMPTY_FILE_MPI(fname, mpi)
@@ -1791,14 +1682,14 @@ CONTAINS
         INTEGER(HID_T), INTENT(OUT) :: file_id
         INTEGER     ::   h5_error, h5_error2 
         CALL h5eset_auto_f(0, h5_error) 
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
         CALL h5fopen_f (fname, H5F_ACC_RDWR_F, file_id, h5_error)
         CALL h5eset_auto_f(1, h5_error2) 
-        CALL CHECK_STOP(h5_error2, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error2, __FILE__, __LINE__)
         IF (h5_error<0) THEN
             CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
-            CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         ENDIF
     ENDSUBROUTINE
 
@@ -1807,7 +1698,7 @@ CONTAINS
         INTEGER(HID_T), INTENT(OUT) :: file_id
         INTEGER     ::   h5_error 
         CALL h5fopen_f (fname, H5F_ACC_RDWR_F, file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE OPEN_FILE_RW_MPI(fname, file_id, mpi)
@@ -1822,7 +1713,7 @@ CONTAINS
         INTEGER(HID_T), INTENT(OUT) :: file_id
         INTEGER     ::   h5_error 
         CALL h5fopen_f (fname, H5F_ACC_RDONLY_F, file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
     SUBROUTINE OPEN_FILE_RD_MPI(fname, file_id, mpi)
         CHARACTER(len=*), INTENT(IN) :: fname
@@ -1834,14 +1725,14 @@ CONTAINS
     SUBROUTINE FINALIZE_WORK_WITH_HDF5()
         INTEGER     ::   h5_error 
         CALL h5close_f(h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_WORK_WITH_FILE_SERIAL(file_id)
         INTEGER(HID_T), INTENT(IN) :: file_id
         INTEGER     ::   h5_error 
         CALL h5fclose_f (file_id, h5_error)
-        CALL CHECK_STOP(h5_error, __FILE__, __LINE__)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_WORK_WITH_FILE_MPI(file_id, mpi)
@@ -1851,7 +1742,7 @@ CONTAINS
         CALL BARRIER(mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE CHECK_STOP(h5_error, fname, line)
+    SUBROUTINE CHECK_STOP_HDF5(h5_error, fname, line)
         INTEGER, INTENT(IN) ::   h5_error 
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER, INTENT(IN) :: line

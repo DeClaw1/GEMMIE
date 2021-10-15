@@ -49,7 +49,7 @@ endif
 ifeq ($(filter gemmie, $(MAKECMDGOALS)), gemmie)
 endif
 
-ifeq ($(filter convert_br, $(MAKECMDGOALS)), convert_br)
+ifeq ($(filter convert_B2J, $(MAKECMDGOALS)), convert_B2J)
 	USE_HDF5:=1
 endif
 ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
@@ -148,8 +148,8 @@ ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
 	pg_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PG_PROG) -o $(PG_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
-ifeq ($(filter convert_br, $(MAKECMDGOALS)), convert_br)
-	CBR_PROG=./GAMERA_UTILITIES/Convert_Br.F90
+ifeq ($(filter convert_B2J, $(MAKECMDGOALS)), convert_B2J)
+	CBR_PROG=./GAMERA_UTILITIES/convert_B2J.F90
 	CBR_DEPS=cbr.deps
 	cbr_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CBR_PROG) -o $(CBR_DEPS) -e $(EXCLUDE_MODULES) )
 endif
@@ -194,8 +194,8 @@ project_cond: $(project_cond_objs)
 prepare_grid: $(pg_objs)
 	$(FC) $(OPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
 
-convert_br: $(cbr_objs)
-	$(FC) $(OPTS)   $(cbr_objs)  -o convert_br  $(LIBS)
+convert_B2J: $(cbr_objs)
+	$(FC) $(OPTS)   $(cbr_objs)  -o convert_B2J  $(LIBS)
 
 $(fobjs):	 Makefile $(LOCAL_OPTIONS)
 
@@ -211,6 +211,7 @@ include $(VAL_DEPS)
 include $(TESTER_DEPS)
 include $(PR_COND_DEPS)
 include $(PG_DEPS)
+include $(CBR_DEPS)
 include $(CNV_MODEL_DEPS)
 include $(SIMPLE_EARTH_DEPS)
 include $(CLC_RESP_DEPS)

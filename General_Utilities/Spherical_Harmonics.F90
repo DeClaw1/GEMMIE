@@ -2,7 +2,6 @@ MODULE SPHERICAL_HARMONICS
     USE PRECISION_CONTROL_MODULE
     
     USE FFT_Module
-    USE TIMER_MODULE
     IMPLICIT NONE
     PRIVATE
     
@@ -271,14 +270,11 @@ CONTAINS
         INTEGER :: I_n, I_m, I_theta, Ntheta
         INTEGER ::  Nphi, I_t
 
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
-
         Nphi=SIZE(Br,2)
         Ntheta=SIZE(Br,1)
-
+                    
         CALL INIT_SHS_EXPANSION (N, Ntheta, Nphi,  Q_type, FFT_calc, COS_THETA, SIN_THETA, &
-            W_theta, EXP_CR, NRM,   Ann, Ann1, Anm, Bnm)
+                        W_theta, EXP_CR, NRM,   Ann, Ann1, Anm, Bnm)
 
         DO I_n=1, N
             NRM(I_n)=-NRM(I_n)/I_n
@@ -287,11 +283,8 @@ CONTAINS
         Pnm=R_ZERO
         Pmm=R_ZERO
 
-        CALL STOP_TIMER(TC(1))
-        CALL START_TIMER(TC(2))
 
         DO I_t=1, SIZE(Br, 3)
-            CALL START_TIMER(TC(3))
             coeffs_t=C_ZERO
 
             CALL CALC_FFT(Br(:,:,I_t), FFT_calc, FFT_FWD, Br_fft(:,:,1))
@@ -299,7 +292,6 @@ CONTAINS
 
             Br_fft(:,:,2)=(Br_fft(:,:,2))*Nphi
 
-            CALL STOP_TIMER(TC(3))
 
             Pmm(:,1)=R_ONE
             Pmm(:,2)=COS_THETA
@@ -355,9 +347,6 @@ CONTAINS
         ENDDO
 
         CALL DELETE_FFT_CALCULATOR(FFT_calc)
-        CALL STOP_TIMER(TC(2))
-
-        PRINT*,  TC(1)%T, TC(2)%T, TC(3)%T, TC(1)%T+TC(2)%T
     ENDSUBROUTINE
 
     SUBROUTINE GET_EPS_N_M_BY_Bt_Bp(N, Bt, Bp, Q_type, coeffs)
@@ -382,8 +371,6 @@ CONTAINS
         INTEGER :: I_n, I_m, I_theta, Ntheta
         INTEGER ::  Nphi, I_t
 
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
 
         Nphi=SIZE(Bt, 2)
         Ntheta=SIZE(Bp,1)
@@ -404,11 +391,8 @@ CONTAINS
         Pnm=R_ZERO
         Pmm=R_ZERO
 
-        CALL STOP_TIMER(TC(1))
-        CALL START_TIMER(TC(2))
 
         DO I_t=1, SIZE(Bt, 3)
-            CALL START_TIMER(TC(3))
             coeffs_t=C_ZERO
             coeffs_p=C_ZERO
 
@@ -420,7 +404,6 @@ CONTAINS
             CALL CALC_FFT(Bp(:,:,I_t), FFT_calc, FFT_BWD, Bp_fft(:,:,2))
             Bp_fft(:,:,2)=(Bp_fft(:,:,2))*Nphi
 
-            CALL STOP_TIMER(TC(3))
 
             Pmm(:,1)=R_ONE
             Pmm(:,2)=COS_THETA
@@ -506,9 +489,6 @@ CONTAINS
         ENDDO
 
         CALL DELETE_FFT_CALCULATOR(FFT_calc)
-        CALL STOP_TIMER(TC(2))
-
-        PRINT*,  TC(1)%T, TC(2)%T, TC(3)%T, TC(1)%T+TC(2)%T
     ENDSUBROUTINE
 
     SUBROUTINE INIT_SHS_EXPANSION (N, Ntheta, Nphi,  Q_type, FFT_calc, COS_THETA, SIN_THETA, W_theta, EXP_CR, NRM, &
@@ -574,8 +554,6 @@ CONTAINS
         INTEGER :: I_n, I_m
         INTEGER :: I_theta, I_phi, I_t, Nphi
         REAL(DP) :: s, q 
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
         Br=C_ZERO
         FFT_calc=CREATE_FFT_CALCULATOR(TMP(:,:,1))
         Nphi=SIZE(Br,2)
@@ -620,8 +598,6 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        CALL STOP_TIMER(TC(1))
-        PRINT*, TC(1)%T
         CALL DELETE_FFT_CALCULATOR(FFT_calc)
     ENDSUBROUTINE
 
@@ -642,8 +618,6 @@ CONTAINS
         INTEGER :: I_n, I_m
         INTEGER :: I_theta, I_phi, I_t, Nphi
         REAL(DP) :: s, q, phi0, w0
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
         Dphi=C_ZERO
         Dtheta=C_ZERO
         phi0=phi_s(1) 
@@ -714,8 +688,6 @@ CONTAINS
             ENDDO
         ENDDO
         CALL DELETE_FFT_CALCULATOR(FFT_calc)
-        CALL STOP_TIMER(TC(1))
-        PRINT*, TC(1)%T
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_CURL_R(N,  coeffs, theta_s, phi_s, q0, CURL_R)
@@ -734,8 +706,6 @@ CONTAINS
         INTEGER :: I_n, I_m
         INTEGER :: I_theta, I_phi, I_t, Nphi
         REAL(DP) :: s, q, phi0, w0
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
         CURL_R=C_ZERO
         phi0=phi_s(1) 
         FFT_calc=CREATE_FFT_CALCULATOR(TMP(:,:,1))
@@ -808,8 +778,6 @@ CONTAINS
             ENDDO
         ENDDO
         CALL DELETE_FFT_CALCULATOR(FFT_calc)
-        CALL STOP_TIMER(TC(1))
-        PRINT*, TC(1)%T
     ENDSUBROUTINE
     SUBROUTINE CALCULATE_CURL_R2(N,  coeffs, theta_s, phi_s, q0, CURL_R)
         INTEGER, INTENT(IN) :: N
@@ -827,8 +795,6 @@ CONTAINS
         INTEGER :: I_n, I_m
         INTEGER :: I_theta, I_phi, I_t, Nphi
         REAL(DP) :: s, q, phi0, w0, c
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
         CURL_R=C_ZERO
         phi0=phi_s(1) 
         FFT_calc=CREATE_FFT_CALCULATOR(TMP(:,:,1))
@@ -900,8 +866,6 @@ CONTAINS
             ENDDO
         ENDDO
         CALL DELETE_FFT_CALCULATOR(FFT_calc)
-        CALL STOP_TIMER(TC(1))
-        PRINT*, TC(1)%T
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_ANGULAR_DERIVATIVES2(N,  coeffs, theta_s, phi_s, q0, Dphi, Dtheta)
@@ -916,8 +880,6 @@ CONTAINS
         REAL(DP) :: PD(1, 0:N, 0:N)
         INTEGER :: I_n, I_m
         REAL(DP) :: s, q, w0
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
         Dphi=C_ZERO
         Dtheta=C_ZERO
        
@@ -962,8 +924,6 @@ CONTAINS
         INTEGER :: I_n, I_m, M
         INTEGER :: I_theta, I_phi, I_t, Nphi
         REAL(DP) :: s, q, dphi, w0
-        TYPE(TIMER_COUNTER) :: TC(4)
-        CALL START_TIMER(TC(1))
         D2_PSI=C_ZERO
         dphi=phi_s(2)-phi_s(1) 
         FFT_calc=CREATE_FFT_CALCULATOR(TMP(:,:,1))
@@ -1014,8 +974,6 @@ CONTAINS
             ENDDO
 
         ENDDO
-        CALL STOP_TIMER(TC(1))
-        PRINT*, TC(1)%T
         CALL DELETE_FFT_CALCULATOR(FFT_calc)
     ENDSUBROUTINE
 
