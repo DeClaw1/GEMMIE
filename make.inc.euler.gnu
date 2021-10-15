@@ -1,10 +1,10 @@
 
 ifeq ($(PLATFORM), DEBUG)
-	OPTS=-g  -O3 -fstack-arrays -fcheck=all -fbacktrace  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
+	OPTS=-g  -O3  -fcheck=all -fbacktrace  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 	OPTS+= -D trap_errorneous
 else
 	#OPTS=-g   -O3  -fbacktrace -fstack-arrays -flto   -march=native -mtune=native  
-	OPTS=-g   -Ofast -ffast-math    -march=native -mtune=native  
+	OPTS=-g   -O3 -ffast-math    -march=native -mtune=native  
 	NO_WARN=  -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
 
@@ -20,6 +20,10 @@ ifdef USE_PGIEM2G
   	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Templates
 	PGIEM2G_PLATFORM=GNU_EULER
 	OPTS+=-D MERGE_PGIEM2G
+endif
+
+ifndef NO_HDF5
+	USE_MPI:=1
 endif
 
 ifndef USE_MPI
