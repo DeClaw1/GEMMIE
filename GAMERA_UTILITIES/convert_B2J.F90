@@ -136,7 +136,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         N=Ntheta/2-1
         ALLOCATE(coeffs_rt(-N:N,1:N, Nfreq))
         coeffs_rt=C_ZERO
-        !CALL GET_EPS_N_M_BY_BR(N, Br_in, FEJER_QUADRATURE, coeffs_rt)
+        CALL GET_EPS_N_M_BY_BR(N, Br_in, FEJER_QUADRATURE, coeffs_rt)
         CALL LOGGER("Coefficients by Br    has been obtained")
         IF (run_prms%calc_coeff_Br) THEN
             CALL STORE_COEFFS(coeffs_rt,  run_prms%fn_out//suffix_cf_Br)
@@ -150,8 +150,8 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         ENDIF
 
         IF (run_prms%calc_currents_Br) THEN
-        !    CALL GET_CURRENTS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
-         !     "Br",  run_prms%fn_out//suffix_curr_Br)
+            CALL GET_CURRENTS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
+              "Br",  run_prms%fn_out//suffix_curr_Br)
             CALL LOGGER("Currents  have been computed by Br")
         ENDIF
         DEALLOCATE(coeffs_rt)
