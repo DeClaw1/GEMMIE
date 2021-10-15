@@ -135,7 +135,8 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         CALL LOGGER("Coefficients by Br    has been obtained")
         IF (run_prms%calc_coeff_Br) THEN
             CALL STORE_COEFFS(coeffs_rt,  run_prms%fn_out//suffix_cf_Br)
-            CALL LOGGER("Coefficients by Br    has been stored to disk")
+            CALL LOGGER("Coefficients by Br    has been stored to disk in "&
+                //run_prms%fn_out//suffix_cf_Br)
         ENDIF
         
         IF (run_prms%restore_fields_Br) THEN
@@ -178,7 +179,8 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         CALL LOGGER("Coefficients by Btheta, Bphi    has been obtained")
         IF (run_prms%calc_coeff_Bt) THEN
             CALL STORE_COEFFS(coeffs_rt,  run_prms%fn_out//suffix_cf_Bt)
-            CALL LOGGER("Coefficients by Bt    has been stored to disk")
+            CALL LOGGER("Coefficients by Bt    has been stored to disk in "&
+                //run_prms%fn_out//suffix_cf_Bt)
         ENDIF
         IF (run_prms%restore_fields_Bt) THEN
             CALL GET_FIELDS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
@@ -357,7 +359,7 @@ CONTAINS
         CALL WRITE_ARRAY(theta, "Theta", file_id)
         CALL WRITE_ARRAY(phi, "Phi", file_id)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
-        CALL LOGGER("Fields have been stored to disk")
+        CALL LOGGER("Fields have been stored to disk in "//TRIM(fout))
         DEALLOCATE(Ft_out, Fp_out, Fr_out)
     ENDSUBROUTINE
 
