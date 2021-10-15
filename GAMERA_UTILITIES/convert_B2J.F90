@@ -58,7 +58,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         CHARACTER(len=:), ALLOCATABLE :: src_domain
         CHARACTER(len=:), ALLOCATABLE :: res_fname
         INTEGER  :: Ir=2
-        REAL(DP) :: q=R_ZERO
+        REAL(DP) :: q=-HUGE(R_ONE)
         LOGICAL :: tr2freq=.FALSE.
         LOGICAL :: calc_coeff_Br=.FALSE.
         LOGICAL :: calc_coeff_Bt=.FALSE.
@@ -104,7 +104,11 @@ PROGRAM CONVERT_GAMERA_OUTPUT
             CALL PRINTF_LOG("does not contain data at index ", run_prms%Ir)
             STOP
         ENDIF
-        run_prms%q=(run_prms%q+R_EARTH)/RR(run_prms%Ir)
+        IF (run_prms%q>-HUGE(R_ONE)/R_TWO) THEN
+            run_prms%q=(run_prms%q+R_EARTH)/RR(run_prms%Ir)
+        ELSE
+            run_prms%q=R_ONE
+        ENDIF
         CALL PRINTF_LOG("Earth radius:       ", R_EARTH)
         CALL PRINTF_LOG("Input data height:  ", RR(run_prms%Ir)-R_EARTH)
         CALL PRINTF_LOG("Output data height: ", RR(run_prms%Ir)*run_prms%q-R_EARTH)
