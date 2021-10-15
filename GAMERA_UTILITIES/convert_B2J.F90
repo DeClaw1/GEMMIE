@@ -77,7 +77,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
     INTEGER :: N, Ntheta, Nphi, Nfreq, Nr 
     COMPLEX(DP), ALLOCATABLE :: Br_in(:,:,:), Bt_in(:,:,:), Bp_in(:,:,:)
     COMPLEX(DP), ALLOCATABLE :: coeffs_rt(:,:,:)
-    REAL(DP) :: dt, tmax, R_EARTH
+    REAL(DP) :: dt, tmax, R_EARTH, R_out
     REAL(DP), ALLOCATABLE ::RR(:)
     TYPE( RUN_PARAMS) :: run_prms
     LOGICAL :: use_br, use_bt
@@ -109,9 +109,10 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         ELSE
             run_prms%q=R_ONE
         ENDIF
+        R_out=RR(run_prms%Ir)*run_prms%q
         CALL PRINTF_LOG("Earth radius:       ", R_EARTH)
         CALL PRINTF_LOG("Input data height:  ", RR(run_prms%Ir)-R_EARTH)
-        CALL PRINTF_LOG("Output data height: ", RR(run_prms%Ir)*run_prms%q-R_EARTH)
+        CALL PRINTF_LOG("Output data height: ", R_out-R_EARTH)
     ENDIF
 
     IF (use_br .OR. run_prms%cnv_input) THEN
@@ -135,7 +136,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         N=Ntheta/2-1
         ALLOCATE(coeffs_rt(-N:N,1:N, Nfreq))
         coeffs_rt=C_ZERO
-        CALL GET_EPS_N_M_BY_BR(N, Br_in, FEJER_QUADRATURE, coeffs_rt)
+        !CALL GET_EPS_N_M_BY_BR(N, Br_in, FEJER_QUADRATURE, coeffs_rt)
         CALL LOGGER("Coefficients by Br    has been obtained")
         IF (run_prms%calc_coeff_Br) THEN
             CALL STORE_COEFFS(coeffs_rt,  run_prms%fn_out//suffix_cf_Br)
@@ -149,8 +150,8 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         ENDIF
 
         IF (run_prms%calc_currents_Br) THEN
-            CALL GET_CURRENTS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
-              "Br",  run_prms%fn_out//suffix_curr_Br)
+        !    CALL GET_CURRENTS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
+         !     "Br",  run_prms%fn_out//suffix_curr_Br)
             CALL LOGGER("Currents  have been computed by Br")
         ENDIF
         DEALLOCATE(coeffs_rt)
@@ -198,6 +199,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         DEALLOCATE(coeffs_rt)
     ENDIF
 
+    CALL PRINT_SRC_DOMAIN(run_prms, Ntheta, Nphi, R_out)
     IF (run_prms%calc_currents_Br) THEN
         CALL PRINT_SOURCES(run_prms, tmax, suffix_curr_Br, Nfreq)
     ELSE
@@ -416,6 +418,28 @@ CONTAINS
         CALL WRITE_ARRAY(coeffs, "Coefficients", file_id)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE 
+
+    SUBROUTINE PRINT_SRC_DOMAIN(prms, Ntheta, Nphi, R)
+        TYPE(RUN_PARAMS), INTENT(IN) :: prms
+        INTEGER, INTENT(IN) :: Ntheta, Nphi
+        REAL(DP), INTENT(IN) :: R
+        INTEGER :: I, U
+        LOGICAL :: gen_src
+        gen_src= prms%calc_currents_Br .OR. prms%calc_currents_Bt
+        gen_src= gen_src .AND. prms%tr2freq .AND. prms%gen_src
+        IF (.NOT. gen_src) RETURN
+        U= OPEN_FOR_WRITE(prms%src_domain)
+        WRITE(U, *) "{"
+        WRITE(U, *) '"Source Domain":{'
+        WRITE(U, *) '"Radius of Source Domain":', R ,','
+        WRITE(U, *)	'"Globe": true,   '
+        WRITE(U, *) '"Nphi"      : ', Nphi, ','
+        WRITE(U, *) '"Ntheta"      : ', Ntheta, ','
+        WRITE(U, *) '"rdepths": [ 0  ,     1] '
+        WRITE(U, *) '}'
+        WRITE(U,*) "}"
+        CLOSE(U)
+    ENDSUBROUTINE
 
     SUBROUTINE PRINT_SOURCES(prms, Tmax, suff, Lfreq)
         TYPE(RUN_PARAMS), INTENT(IN) :: prms
