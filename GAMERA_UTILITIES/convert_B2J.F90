@@ -9,7 +9,14 @@ PROGRAM CONVERT_GAMERA_OUTPUT
     USE SPHERICAL_HARMONICS
     USE HDF5  
     USE HDF5_IO_UTILITIES_MODULE
+
     IMPLICIT NONE
+!**********************************************************************************************************!
+    CHARACTER(len=*), PARAMETER :: GAMERA_Br='dBr'
+    CHARACTER(len=*), PARAMETER :: GAMERA_Btheta='dBt'
+    CHARACTER(len=*), PARAMETER :: GAMERA_Bphi='dBp'
+    CHARACTER(len=*), PARAMETER :: Step_template="Step#"
+!**********************************************************************************************************!
 
     CHARACTER(len=*), PARAMETER :: suffix_cf_Br='_eps_Br.h5'
     CHARACTER(len=*), PARAMETER :: suffix_cf_Bt='_eps_Bt.h5'
@@ -45,12 +52,6 @@ PROGRAM CONVERT_GAMERA_OUTPUT
 
     CHARACTER(len=*), PARAMETER :: flag_r_index='--input-radius'
     CHARACTER(len=*), PARAMETER :: flag_r_out='--output-height'
-
-    CHARACTER(len=*), PARAMETER :: GAMERA_Br='dBr'
-    CHARACTER(len=*), PARAMETER :: GAMERA_Btheta='dBt'
-    CHARACTER(len=*), PARAMETER :: GAMERA_Bphi='dBp'
-    
-
 
     TYPE RUN_PARAMS
         CHARACTER(len=:), ALLOCATABLE :: fn_out
@@ -88,13 +89,26 @@ PROGRAM CONVERT_GAMERA_OUTPUT
     CALL INITTIMER
     CALL INITILIZE_LOGGER("Process GAMERA output. Start at ", .FALSE.,fname="")
     CALL PARSE_INPUT(run_prms)
-    use_br=run_prms%calc_coeff_Br .OR. &
-        run_prms%calc_currents_Br .OR. run_prms%restore_fields_Br
-    use_bt=run_prms%calc_coeff_Bt .OR. &
-        run_prms%calc_currents_Bt .OR. run_prms%restore_fields_Bt
 
 
     CALL INIT_WORK_WITH_HDF5()
+
+    IF (run_prms%restore_fields_Br) THEN
+        CALL LOGGER("Start B restoration by dBr  from "//run_prms%fn_in)
+        CALL RESTORE_dB_STEP_BY_STEP(run_prms%fn_in, 'r', run_prms%fn_out//suffix_fields_Br)
+        CALL LOGGER("All components of B has been restorted by using dBr from "//run_prms%fn_in)
+    ENDIF
+
+    IF (run_prms%restore_fields_Bt) THEN
+        CALL LOGGER("Start B restoration by dBt, dBp  from "//run_prms%fn_in)
+        CALL RESTORE_dB_STEP_BY_STEP(run_prms%fn_in, 't', run_prms%fn_out//suffix_fields_Bt)
+        CALL LOGGER("All components of B has been restorted by using dBt, dBp from "//run_prms%fn_in)
+    ENDIF
+
+    use_br=run_prms%calc_coeff_Br .OR. &
+        run_prms%calc_currents_Br 
+    use_bt=run_prms%calc_coeff_Bt .OR. &
+        run_prms%calc_currents_Bt 
 
     IF (use_br .OR. use_bt .OR. run_prms%cnv_input) THEN
         CALL GET_RADII(TRIM(run_prms%fn_in), RR, R_EARTH)
@@ -123,9 +137,11 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         CALL CREATE_EMPTY_FILE(TRIM(run_prms%fn_out//suffix_cnv))
         CALL OPEN_FILE_RW(TRIM(run_prms%fn_out//suffix_cnv), cnv_id)
         IF (run_prms%tr2freq) THEN
-            CALL WRITE_ARRAY(Br_in, "Br", cnv_id)
+            CALL WRITE_ARRAY(Br_in, "Br", cnv_id, &
+                COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
         ELSE
-            CALL WRITE_ARRAY(REAL(Br_in, DP), "Br", cnv_id)
+            CALL WRITE_ARRAY(REAL(Br_in, DP), "Br", cnv_id, &
+                COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
         ENDIF
     ENDIF
 
@@ -133,7 +149,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         Ntheta = SIZE(Br_in,1)
         Nphi   = SIZE(Br_in,2)
         Nfreq  = SIZE(Br_in,3)
-        N=Ntheta/2-1
+        N=GET_Nsph(Ntheta)
         ALLOCATE(coeffs_rt(-N:N,1:N, Nfreq))
         coeffs_rt=C_ZERO
         CALL GET_EPS_N_M_BY_BR(N, Br_in, FEJER_QUADRATURE, coeffs_rt)
@@ -142,11 +158,6 @@ PROGRAM CONVERT_GAMERA_OUTPUT
             CALL STORE_COEFFS(coeffs_rt,  run_prms%fn_out//suffix_cf_Br)
             CALL LOGGER("Coefficients by Br    has been stored to disk in "&
                 //run_prms%fn_out//suffix_cf_Br)
-        ENDIF
-        
-        IF (run_prms%restore_fields_Br) THEN
-            CALL GET_FIELDS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
-               "Br",  run_prms%fn_out//suffix_fields_Br)
         ENDIF
 
         IF (run_prms%calc_currents_Br) THEN
@@ -164,11 +175,15 @@ PROGRAM CONVERT_GAMERA_OUTPUT
 
     IF (run_prms%cnv_input) THEN
         IF (run_prms%tr2freq) THEN
-            CALL WRITE_ARRAY(Bt_in, "Btheta", cnv_id)
-            CALL WRITE_ARRAY(Bp_in, "Bphi", cnv_id)
+            CALL WRITE_ARRAY(Bt_in, "Btheta", cnv_id, &
+                COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
+            CALL WRITE_ARRAY(Bp_in, "Bphi", cnv_id, &
+                COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
         ELSE
-            CALL WRITE_ARRAY(REAL(Bt_in, DP), "Btheta", cnv_id)
-            CALL WRITE_ARRAY(REAL(Bp_in, DP), "Bphi", cnv_id)
+            CALL WRITE_ARRAY(REAL(Bt_in, DP), "Btheta", cnv_id, &
+                COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
+            CALL WRITE_ARRAY(REAL(Bp_in, DP), "Bphi", cnv_id, &
+                COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
         ENDIF
         CALL FINALIZE_WORK_WITH_FILE (cnv_id)
     ENDIF
@@ -177,7 +192,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
         Ntheta = SIZE(Bt_in,1)
         Nphi   = SIZE(Bt_in,2)
         Nfreq  = SIZE(Bt_in,3)
-        N=Ntheta/2-1
+        N=GET_Nsph(Ntheta)
         ALLOCATE(coeffs_rt(-N:N,1:N, Nfreq))
         coeffs_rt=C_ZERO
         CALL GET_EPS_N_M_BY_Bt_Bp(N, Bt_in, Bp_in, FEJER_QUADRATURE, coeffs_rt)
@@ -187,10 +202,7 @@ PROGRAM CONVERT_GAMERA_OUTPUT
             CALL LOGGER("Coefficients by Bt    has been stored to disk in "&
                 //run_prms%fn_out//suffix_cf_Bt)
         ENDIF
-        IF (run_prms%restore_fields_Bt) THEN
-            CALL GET_FIELDS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
-            "Bt",    run_prms%fn_out//suffix_fields_Bt)
-        ENDIF
+        
         IF (run_prms%calc_currents_Bt) THEN
             CALL GET_CURRENTS_FROM_COEFFS(Ntheta, Nphi, coeffs_rt, run_prms%q, &
             "Bt",   run_prms%fn_out//suffix_curr_Bt)
@@ -297,17 +309,37 @@ CONTAINS
     SUBROUTINE PRINT_FLAGS()
         CALL LOGGER( "To set input file  use "//flag_input//" <INPUT-FILE>")
         CALL LOGGER( "To set output file prefix use "//flag_output//" <PREFIX>")
-        CALL LOGGER( "To work in FREQUENCY domain use "//flag_fft)
-        CALL LOGGER( "To get  the potential expansion coefficients by Br use "//flag_cf_Br)
-        CALL LOGGER( "To get  the potential expansion coefficients by Bt use "//flag_cf_Bt)
-        CALL LOGGER( "To get equivalent currents by using Br use "//flag_curr_Br)
-        CALL LOGGER( "To get equivalent currents by using Bt use "//flag_curr_Br)
-        CALL LOGGER( "To restore all components of B field by using Br use "//flag_fields_Br)
-        CALL LOGGER( "To restore all components of B field by using Bt use "//flag_fields_Bt)
-        CALL LOGGER("To set ALL of the flags above just use "//flag_all)
+        CALL LOGGER(" ")
         CALL LOGGER("***********************************************")
+        CALL LOGGER( "To restore all components of B field by using radial &
+            &component Br only use "//flag_fields_Br)
+        CALL LOGGER( "To restore all components of B field by using angular &
+            & components Btheta, Bphi only use "//flag_fields_Bt)
+        CALL LOGGER( "The restoration is ALWAYS performed in TIME domain")
+        CALL LOGGER("***********************************************")
+
+        CALL LOGGER(" ")
+        CALL LOGGER( "To perfrom Fourier transform to FREQUENCY domain use "//flag_fft)
+        CALL LOGGER( "To store the potential expansion coefficients obtained&
+            & by  Br use "//flag_cf_Br)
+        CALL LOGGER( "To store the potential expansion coefficients obtained&
+            & by  Btheta, Bphi use "//flag_cf_Bt)
+        CALL LOGGER(" ")
+        CALL LOGGER("-----------------------------------------------")
+        CALL LOGGER( "To calculate equivalent currents by using Br use "//flag_curr_Br)
+        CALL LOGGER( "To calculate equivalent currents by using Btheta and Bphi use "//flag_curr_Bt)
         CALL LOGGER( "To generate file with sources data in GEMMIE format use "//flag_gen_src//" <SRC_DOMAIN> <RES_SUFFIX>")
+        CALL LOGGER( "This option works ONLY together with "//flag_fft//" and one of "//flag_curr_Br//", "//flag_curr_Bt) 
+        CALL LOGGER("-----------------------------------------------")
+
+        CALL LOGGER(" ")
         CALL LOGGER( "To convert from GAMERA format to simple datasets use "//flag_cnv_input)
+        CALL LOGGER( "To get external fields as simple datasetes in FREQUENCY domain use "&
+            //flag_fft//" "//flag_cnv_input)
+
+        CALL LOGGER("To set flags"//flag_cf_Br//", "//flag_curr_Br//", "//flag_fields_Br//&
+            ", "//flag_cf_Bt//", "//flag_curr_Bt//", "//flag_fields_Bt//&
+            " at the same time just use "//flag_all)
     ENDSUBROUTINE
 
     SUBROUTINE PRINT_PARAMS(prms)
@@ -315,58 +347,108 @@ CONTAINS
         LOGICAL :: g_curr
         CALL LOGGER("Input file: "//prms%fn_in)
         CALL LOGGER("Output prefix: "//prms%fn_out)
-        IF (prms%tr2freq) CALL LOGGER("Convertion to frequency domain will be performed")
-        IF (prms%calc_coeff_Br) CALL LOGGER("Coefficients obtained by Br will be stored to file ")
-        IF (prms%calc_coeff_Bt) CALL LOGGER("Coefficients obtained by Bt will be stored to file ")
-        IF (prms%calc_currents_Br) CALL LOGGER("Currents obtained by Br will be stored to file" )
-        IF (prms%calc_currents_Bt) CALL LOGGER("Currents obtained by Bt will be stored to file" )
-        IF (prms%restore_fields_Br) CALL LOGGER("B field will be restored by Br only and stored to file")
-        IF (prms%restore_fields_Bt) CALL LOGGER("B field will be restored by Bt only and stored to file")
+        IF (prms%tr2freq) CALL LOGGER("Conversion to frequency domain will be performed")
+
+        IF (prms%calc_coeff_Br) CALL LOGGER("Coefficients obtained by Br will be stored to file " // &
+            prms%fn_out//suffix_cf_Br)
+        IF (prms%calc_coeff_Bt) CALL LOGGER("Coefficients obtained by Bt will be stored to file " // &
+            prms%fn_out//suffix_cf_Bt)
+
+        IF (prms%calc_currents_Br) CALL LOGGER("Currents obtained by Br will be stored to file " // &
+            prms%fn_out//suffix_curr_Br//"<FREQUENCY-NUMBER>.h5 in the GEMMIE-compatible format")
+        IF (prms%calc_currents_Bt) CALL LOGGER("Currents obtained by Bt will be stored to file " // &
+            prms%fn_out//suffix_curr_Bt//"<FREQUENCY-NUMBER>.h5 in the GEMMIE-compatible format")
+
+        IF (prms%calc_currents_Br .OR. prms%calc_currents_Bt) THEN 
+            CALL LOGGER("The order of elements in Theta direction will be reversed!")
+            CALL LOGGER("The order of elements in Phi direction will be started from antimeridian !")
+            CALL LOGGER("These changes are necessary for the compatibility with GEMMIE")
+        ENDIF
+
+        IF (prms%restore_fields_Br) THEN
+            CALL LOGGER("B field will be restored by Br only and stored to file "// &
+                prms%fn_out//suffix_fields_Br//" in the GAMERA-compatible format")
+            CALL LOGGER("The restoration is ALWAYS performed in TIME domain")
+        ENDIF
+        IF (prms%restore_fields_Bt) THEN
+            CALL LOGGER("B field will be restored by Btheta, Bphi only and stored to file "// &
+                prms%fn_out//suffix_fields_Bt//" in the GAMERA-compatible format")
+            CALL LOGGER("The restoration is ALWAYS performed in TIME domain")
+        ENDIF
+
         g_curr= prms%calc_currents_Br .OR. prms%calc_currents_Bt
         g_curr= g_curr .AND. prms%tr2freq
         IF (prms%gen_src) THEN
             IF (g_curr) THEN
-                CALL LOGGER("File with source parameters for GEMMIE will be generated")
+                CALL LOGGER("File "//prms%fn_out//suffix_src//" with the sources' parameters for GEMMIE will be generated")
+                CALL LOGGER("File "//prms%src_domain//" with the Source Domain for GEMMIE will be generated")
             ELSE
-                CALL LOGGER("To genrate source parameters for GEMMIE you MUST "//&
-                "at first calculate currents  in FREQUENCY domain")
+                CALL LOGGER("To generate source parameters for GEMMIE you MUST "//&
+                    "at first CALCULATE currents  in FREQUENCY domain")
             ENDIF
         ENDIF
-        IF (prms%cnv_input) CALL LOGGER("The B data from "//prms%fn_in//&
-            &" will be stored in the same format as restored fields")
+        IF (prms%cnv_input) THEN
+            CALL LOGGER("The B data from "//prms%fn_in//&
+                " will be converted to simple datasets in file "// &
+                prms%fn_out//suffix_cnv)
+            CALL LOGGER("The order of elements in Theta direction will be reversed!")
+            CALL LOGGER("The order of elements in Phi direction will be started from 180 W !")
+            CALL LOGGER("This is slow process. Be patient")
+        ENDIF
     ENDSUBROUTINE
 
+    PURE FUNCTION GET_Nsph(Ntheta) RESULT(RES)
+        INTEGER, INTENT(IN) :: Ntheta
+        INTEGER :: RES
+        RES=Ntheta/2-1
+    ENDFUNCTION
 
-    SUBROUTINE  GET_FIELDS_FROM_COEFFS(Ntheta, Nphi, coeffs, q, ft, fout)
+    SUBROUTINE  RESTORE_FIELDS_BY_COEFFS(coeffs, q, B_out, theta, phi)
+        COMPLEX(DP), INTENT(IN) :: coeffs(:,:,:)
+        REAL(DP) :: q
+        COMPLEX(DP), INTENT(OUT) :: B_out(:,:,:,H_THETA:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT) :: theta(:), phi(:)
+        INTEGER(HID_T) :: file_id
+        CALL PREPARE_UNIFORM(SIZE(B_out, 1), PI, theta)
+        CALL PREPARE_UNIFORM(SIZE(B_out, 2), R_TWO*PI, phi)
+        CALL CALCULATE_ANGULAR_DERIVATIVES( SIZE(coeffs,2), coeffs, theta,&
+            phi, q, B_out(:,:,:, H_PHI),B_out(:,:,:, H_THETA) )
+        CALL CALCULATE_BR(SIZE(coeffs,2),  coeffs, theta, phi, q, B_out(:,:,:, H_R))
+    ENDSUBROUTINE
+
+    SUBROUTINE  STORE_FIELDS_SIMPLE(theta, phi, B_out,  fout)
+        REAL(DP), INTENT(IN) :: theta(:), phi(:)
+        COMPLEX(DP), INTENT(IN) :: B_out(:,:,:,:)
+        CHARACTER(len=*), INTENT(IN) :: fout
+        INTEGER(HID_T) :: file_id
+
+        CALL CREATE_EMPTY_FILE(TRIM(fout))
+        CALL OPEN_FILE_RW(TRIM(fout), file_id)
+        CALL WRITE_ARRAY(B_out(:,:,:, H_PHI), "Bphi", file_id, &
+            COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
+        CALL WRITE_ARRAY(B_out(:,:,:, H_THETA), "Btheta", file_id, &
+            COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
+        CALL WRITE_ARRAY(B_out(:,:,:, H_R), "Br", file_id, &
+            COMP_LEVEL=HDF5_MIN_COMPRESSION_LEVEL)
+
+        CALL WRITE_ARRAY(theta, "Theta", file_id)
+        CALL WRITE_ARRAY(phi, "Phi", file_id)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+        CALL LOGGER("Fields have been stored to disk in "//TRIM(fout))
+    ENDSUBROUTINE
+
+    SUBROUTINE  GET_AND_STORE_FIELDS_FROM_COEFFS(Ntheta, Nphi, coeffs, q, ft, fout)
         COMPLEX(DP), INTENT(IN) :: coeffs(:,:,:)
         INTEGER, INTENT(IN) :: Ntheta, Nphi
         REAL(DP) :: q
         CHARACTER(len=*), INTENT(IN) :: ft
         CHARACTER(len=*), INTENT(IN) :: fout
-        COMPLEX(DP), ALLOCATABLE :: Fr_out(:,:,:), Ft_out(:,:,:), Fp_out(:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: B_out(:,:,:,:)
         REAL(DP), ALLOCATABLE :: theta(:), phi(:)
-        INTEGER(HID_T) :: file_id
-        CALL PREPARE_UNIFORM(Ntheta, PI, theta)
-        CALL PREPARE_UNIFORM(Nphi, R_TWO*PI, phi)
-        Nfreq=SIZE(coeffs,3)
-        ALLOCATE(Fr_out(Ntheta, Nphi, Nfreq))
-        ALLOCATE(Ft_out(Ntheta, Nphi, Nfreq))
-        ALLOCATE(Fp_out(Ntheta, Nphi, Nfreq))
-        CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs, theta,&
-            phi, q, Fp_out, Ft_out )
-        CALL CALCULATE_BR(N,  coeffs, theta, phi, q, Fr_out)
-
+        ALLOCATE(B_out(Ntheta, Nphi, Nfreq, H_THETA:H_R))
+        CALL RESTORE_FIELDS_BY_COEFFS(coeffs, q, B_out, theta, phi)
         CALL LOGGER("Magnetic fields has been restored by coefficients obtained from "//ft)
-        CALL CREATE_EMPTY_FILE(TRIM(fout))
-        CALL OPEN_FILE_RW(TRIM(fout), file_id)
-        CALL WRITE_ARRAY(Fp_out, "Bphi", file_id)
-        CALL WRITE_ARRAY(Ft_out, "Btheta", file_id)
-        CALL WRITE_ARRAY(Fr_out, "Br", file_id)
-        CALL WRITE_ARRAY(theta, "Theta", file_id)
-        CALL WRITE_ARRAY(phi, "Phi", file_id)
-        CALL FINALIZE_WORK_WITH_FILE(file_id)
-        CALL LOGGER("Fields have been stored to disk in "//TRIM(fout))
-        DEALLOCATE(Ft_out, Fp_out, Fr_out)
+        CALL STORE_FIELDS_SIMPLE(theta, phi, B_out,  fout)
     ENDSUBROUTINE
 
     SUBROUTINE  GET_CURRENTS_FROM_COEFFS(Ntheta, Nphi, coeffs, q, ft, fout)
@@ -396,12 +478,11 @@ CONTAINS
         CALL CALCULATE_ANGULAR_DERIVATIVES(N, coeffs, theta,&
             phi, q, Ft_out, Fp_out )
         CALL LOGGER("Currents has been obtained by  "//ft)
-        CALL LOGGER("Currents output is in a ROTATED coordinate system w.r.t GAMERA")
         Jr=C_ZERO
 
         DO I=1, Nfreq
-            Jtheta(1,:,:)=CSHIFT(Ft_out(:,:,I), Nphi/2, 2)*CNV
-            Jphi(1,:,:)=-CSHIFT(Fp_out(:,:,I), Nphi/2, 2)*CNV
+            Jtheta(1,:,:)=Ft_out(:,:,I)*CNV
+            Jphi(1,:,:)=-Fp_out(:,:,I)*CNV
             CALL WRITE_CURRENTS_TO_FILE(Jtheta, Jphi, Jr, mpi,&
                 fout//INT_2_STR(I)//'.h5')
         ENDDO
@@ -460,7 +541,7 @@ CONTAINS
             out_name=run_prms%res_fname//INT_2_STR(I)//'.h5'
             freq=I/Tmax
             WRITE(U,*) "{"
-            WRITE(U,'(A, G15.8,3A)') '"Frequency": ', freq, ',',  '	"Source Type": "Distributed currents",'
+            WRITE(U,'(A, G30.15, 3A)') '"Frequency": ', freq, ',',  '	"Source Type": "Distributed currents",'
             WRITE(U,*) '"Source Data": ', '"'//fsrc//'",'
             WRITE(U,*) '"Output suffix": ', '"'//out_name//'",'
             WRITE(U,*) '"Source Domain": ', '"'//prms%src_domain//'"'
@@ -509,10 +590,6 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: dt
 
         REAL(DP), ALLOCATABLE :: TMP(:,:)
-        INTEGER :: tp ! Type of the object
-        INTEGER :: nmembers ! Number of group members
-        INTEGER :: nm2 ! Number of group members
-        CHARACTER(len=128) :: step_name
         INTEGER(HID_T) :: file_id        ! File identifier 
         INTEGER(HID_T) :: group_id, time_id      
         INTEGER(HID_T) :: B_set_id, dspace_id, memspace     
@@ -529,12 +606,11 @@ CONTAINS
         INTEGER(HSIZE_T) :: max_dims(3)
         REAL(DP), ALLOCATABLE :: time_steps(:)
         INTEGER :: I_ts, Max_ts, K_ts, Min_ts
-
         IF (ALLOCATED(Bcmp)) DEALLOCATE(Bcmp)
 
         CALL OPEN_FILE_RD(fname, file_id)
 
-        CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, "Step#", Min_ts, Max_ts, K_ts )
+        CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Step_template, Min_ts, Max_ts, K_ts )
 
         IF (K_ts/=Max_ts-Min_ts+1) THEN
             PRINT*, "There are gaps between time steps:", K_ts, Max_ts, Min_ts
@@ -545,10 +621,10 @@ CONTAINS
 
         offset=0
         offset(3)=Nr-1
-        ALLOCATE(time_steps(K_ts))
-        DO I=1, K_ts
+        ALLOCATE(time_steps(Min_ts:Max_ts))
+        DO I=Min_ts, Max_ts
 
-            group_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, "/Step#", I-1)
+            group_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Step_template, I)
             time_steps(I)=GET_TIME_STEP(group_id)
             CALL h5dopen_f(group_id, cmp, B_set_id, h5_error)
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
@@ -557,8 +633,8 @@ CONTAINS
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5sget_simple_extent_dims_f(dspace_id, dims1, max_dims, h5_error)
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
-            IF (I==1) THEN
-                ALLOCATE(Bcmp(dims1(1), dims1(2), K_ts))
+            IF (I==Min_ts) THEN
+                ALLOCATE(Bcmp(dims1(1), dims1(2), Min_ts:Max_ts))
                 ALLOCATE(TMP(dims1(1), dims1(2)))
                 dims0=dims1
                 chunk_size=dims1
@@ -574,7 +650,9 @@ CONTAINS
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5dread_f(B_set_id, H5T_NATIVE_DOUBLE, TMP , chunk_size, h5_error,memspace, dspace_id)    
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
-            Bcmp(:,:,I)=TMP(dims1(1):1:-1,:)
+            ! APPLY DIFFERENCES IN ORIGIN AND ELEMENT ORDER!
+            Bcmp(:,:,I)=CSHIFT(TMP(dims1(1):1:-1,:),dims1(2)/2,2)
+
             CALL h5dclose_f(B_set_id, h5_error)
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5gclose_f(group_id, h5_error)
@@ -584,6 +662,7 @@ CONTAINS
         CALL GET_CADENCE(time_steps, dt)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
+
 
     SUBROUTINE GET_RADII(fin, R, R_E)
         CHARACTER(len=*), INTENT(IN) :: fin
@@ -627,6 +706,123 @@ CONTAINS
             ENDIF
         ENDDO
     ENDSUBROUTINE
+
+    SUBROUTINE RESTORE_dB_STEP_BY_STEP(fin, cmp, fout)
+
+        CHARACTER(LEN=*), INTENT(IN) :: fin, cmp,  fout
+        INTEGER(HID_T) :: file_in_id, file_out_id
+        INTEGER :: I_ts, Max_ts, K_ts, Min_ts
+        REAL(DP) :: R_E
+        CHARACTER(LEN=10) :: coord_sys
+        CALL OPEN_FILE_RD(TRIM(fin), file_in_id)
+
+        CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_in_id, Step_template, Min_ts, Max_ts, K_ts )
+
+        IF (K_ts/=Max_ts-Min_ts+1) THEN
+            PRINT*, "There are gaps between time steps:", K_ts, Max_ts, Min_ts
+            STOP 3
+        ELSE
+            !         PRINT*, "Number of time steps:", K_ts
+        ENDIF
+
+        CALL CREATE_EMPTY_FILE(TRIM(fout))
+        CALL OPEN_FILE_RW(TRIM(fout), file_out_id)
+        CALL COPY_BY_TEMPLATE(file_in_id, Step_template, .FALSE., file_out_id)
+
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_in_id, "Re", R_E)
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_in_id, "CoordinatesID", coord_sys)
+
+        CALL ADD_ATTRIBUTE(file_out_id, "Re", R_E)
+        CALL ADD_ATTRIBUTE(file_out_id, "CoordinatesID", TRIM(coord_sys))
+
+        CALL LOGGER("IMPORTANT!")
+        CALL LOGGER("Only Re and CoordinatesID attributes have been copied from / group of "// &
+            TRIM(fin)//" to "//TRIM(fout))
+        CALL LOGGER("If there are any other important attributes then you should copy them by yourself")
+
+        DO I_ts=Min_ts, Max_ts
+                CALL PROCEESS_SINGLE_TIME_STEP(file_in_id, cmp, I_ts, file_out_id)
+        ENDDO
+
+        CALL FINALIZE_WORK_WITH_FILE(file_in_id)
+        CALL FINALIZE_WORK_WITH_FILE(file_out_id)
+    ENDSUBROUTINE
+    
+    SUBROUTINE PROCEESS_SINGLE_TIME_STEP(file_in_id, cmp, It, file_out_id)
+        INTEGER (HID_T), INTENT(IN) :: file_in_id
+        CHARACTER(len=1), INTENT(IN) :: cmp
+        INTEGER, INTENT(IN) :: It
+        INTEGER (HID_T), INTENT(IN) :: file_out_id
+        INTEGER (HID_T) :: step_id, step_id_out
+        REAL(DP), ALLOCATABLE :: TMP(:,:,:), theta(:), phi(:)
+        COMPLEX(DP), ALLOCATABLE :: Br_in(:,:,:), Bt_in(:,:,:), Bp_in(:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: coeffs(:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: B_out(:,:,:,:)
+        INTEGER, ALLOCATABLE :: dims(:)
+        INTEGER :: Nsph
+        LOGICAL :: exists
+        CHARACTER(len=20) :: num
+        CHARACTER(len=20+LEN_TRIM(Step_template)) :: gr_name
+        INTEGER     ::   h5_error
+        LOGICAL :: chk 
+
+        step_id=GET_GROUP_ID_BY_TEMPLATE_N(file_in_id, Step_template, It, exists)
+        IF (.NOT. exists) RETURN
+        CALL PRINTF_LOG("Time step in processing: ", It)
+        CALL GET_DIMENSIONS(step_id, GAMERA_Br, dims)
+        ALLOCATE(TMP(dims(1), dims(2), dims(3)))
+        N=GET_Nsph(dims(1))
+        ALLOCATE(coeffs(-N:N,1:N, dims(3)))
+        coeffs=C_ZERO
+        IF (cmp=="r") THEN
+            CALL READ_ARRAY(step_id, GAMERA_Br, TMP)
+            ALLOCATE(Br_in(dims(1), dims(2), dims(3)))
+            Br_in=TMP(dims(1):1:-1, :, :)
+            CALL GET_EPS_N_M_BY_BR(N, Br_in, FEJER_QUADRATURE, coeffs)
+            DEALLOCATE(Br_in)
+        ELSE
+            CALL READ_ARRAY(step_id, GAMERA_Btheta, TMP)
+            ALLOCATE(Bt_in(dims(1), dims(2), dims(3)))
+            Bt_in=TMP(dims(1):1:-1, :,  :)
+            CALL READ_ARRAY(step_id, GAMERA_Bphi, TMP)
+            ALLOCATE(Bp_in(dims(1), dims(2), dims(3)))
+            Bp_in=TMP(dims(1):1:-1, :, :)
+            CALL GET_EPS_N_M_BY_Bt_Bp(N, Bt_in, Bp_in, FEJER_QUADRATURE, coeffs)
+            DEALLOCATE(Bt_in, Bp_in)
+        ENDIF
+        DEALLOCATE(TMP)
+        ALLOCATE(B_out(dims(1), dims(2), dims(3), H_THETA:H_R))
+
+        CALL RESTORE_FIELDS_BY_COEFFS(coeffs, R_ONE, B_out, theta, phi)
+        DEALLOCATE(coeffs)
+
+        WRITE(num, *)  It
+        gr_name=TRIM(Step_template)//ADJUSTL(num)
+        CALL COPY_GROUP(file_in_id, file_out_id, gr_name)
+
+        CALL h5gopen_f(file_out_id, trim(gr_name), step_id_out, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+
+        CALL h5ldelete_f(step_id_out, GAMERA_Btheta, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+
+        CALL h5ldelete_f(step_id_out, GAMERA_Bphi, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+
+        CALL h5ldelete_f(step_id_out, GAMERA_Br, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+
+        CALL WRITE_ARRAY(REAL(B_out(dims(1):1:-1,:,:, H_THETA), DP), GAMERA_Btheta,&
+            step_id_out, SAVE_AS_REAL)
+        CALL WRITE_ARRAY(REAL(B_out(dims(1):1:-1,:,:, H_PHI), DP), GAMERA_Bphi,&
+            step_id_out, SAVE_AS_REAL)
+        CALL WRITE_ARRAY(REAL(B_out(dims(1):1:-1,:,:, H_R), DP), GAMERA_Br,&
+            step_id_out, SAVE_AS_REAL)
+
+        CALL CLOSE_GROUP(step_id)
+        CALL CLOSE_GROUP(step_id_out)
+    ENDSUBROUTINE
+
 
     PURE FUNCTION GET_Nfreq(L) RESULT(RES)
         INTEGER, INTENT(IN) :: L

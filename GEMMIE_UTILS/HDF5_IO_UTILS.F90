@@ -119,7 +119,10 @@ MODULE HDF5_IO_UTILITIES_MODULE
 
 
 
-    INTEGER, PARAMETER :: COMPRESSION_LEVEL=9
+    INTEGER, PUBLIC, PARAMETER :: HDF5_NO_COMPRESSION_LEVEL=0
+    INTEGER, PUBLIC, PARAMETER :: HDF5_MIN_COMPRESSION_LEVEL=3
+    INTEGER, PUBLIC, PARAMETER :: HDF5_MAX_COMPRESSION_LEVEL=9
+    INTEGER, PARAMETER :: DEFAULT_COMPRESSION=HDF5_MAX_COMPRESSION_LEVEL
     CHARACTER(len=*), PARAMETER :: Re_prefix="Re_"
     CHARACTER(len=*), PARAMETER :: Im_prefix="Im_"
     
@@ -137,7 +140,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
     PUBLIC :: FINALIZE_WORK_WITH_HDF5, FINALIZE_WORK_WITH_FILE
     PUBLIC :: HID_T, CHECK_STOP_HDF5
 
-    PUBLIC :: COPY_GROUP
+    PUBLIC :: COPY_GROUP, COPY_BY_TEMPLATE
 
     PUBLIC :: GET_DIMENSIONS
 CONTAINS
@@ -151,12 +154,10 @@ CONTAINS
         INTEGER, INTENT(OUT) :: min_num, max_num, gr_num
         INTEGER :: tp 
         INTEGER :: nmembers 
-        INTEGER(HID_T) :: group_id      
-        INTEGER     ::  I, J, K, Nt, I_grp
+        INTEGER     ::  I, K, Nt, I_grp
         INTEGER     ::   h5_error 
         CHARACTER(LEN=LEN(template)+128) :: group_name
 
-        !CALL h5gn_members_f(file_id, "/", nmembers, h5_error)
         CALL h5gn_members_f(file_id, ".", nmembers, h5_error)
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         max_num=-HUGE(max_num)
@@ -175,6 +176,30 @@ CONTAINS
             ENDIF
         ENDDO
         gr_num=K
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_BY_TEMPLATE(file_id_in, template, as_template, file_id_out )
+        INTEGER(HID_T), INTENT(IN) :: file_id_in         
+        CHARACTER(LEN=*), INTENT(IN) :: template
+        LOGICAL, INTENT(IN) :: as_template
+        INTEGER(HID_T), INTENT(IN) :: file_id_out         
+        INTEGER :: tp 
+        INTEGER :: nmembers 
+        INTEGER     ::  I,  Nt
+        INTEGER     ::   h5_error 
+        CHARACTER(LEN=LEN(template)+128) :: group_name
+
+        CALL h5gn_members_f(file_id_in, ".", nmembers, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        Nt=LEN_TRIM(template)
+        DO I = 0, nmembers - 1
+            CALL h5gget_obj_info_idx_f(file_id_in, ".", I, group_name, tp, &
+                h5_error)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+            IF (group_name(1:Nt )==template .EQV. as_template ) THEN
+                CALL COPY_GROUP(file_id_in, file_id_out, TRIM(group_name))
+            ENDIF
+        ENDDO
     ENDSUBROUTINE
 
     FUNCTION OBJECT_EXISTS(file_id, obj_name) RESULT(RES)
@@ -585,18 +610,23 @@ CONTAINS
         CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_COMPLEX_DATA_SET_3(val, val_name, file_id, out_type)
+    SUBROUTINE ADD_COMPLEX_DATA_SET_3(val, val_name, file_id, out_type, comp_level)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         COMPLEX(DP), INTENT(IN) :: val(:,:,:)
         INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        INTEGER, OPTIONAL, INTENT(IN) :: comp_level
         TYPE(MPI_STATE_TYPE):: mpi
         INTEGER :: K
         K=SAVE_AS_DEFAULT
         IF (PRESENT(out_type)) THEN
             K=out_type
         ENDIF
-        CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        IF (PRESENT(comp_level)) THEN
+            CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, comp_level)
+        ELSE
+            CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        ENDIF
     ENDSUBROUTINE
 
 
@@ -653,13 +683,14 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE ADD_COMPLEX_DATA_SET_NN(file_id, val_name, v_dim, val, mpi, W_type)
+    SUBROUTINE ADD_COMPLEX_DATA_SET_NN(file_id, val_name, v_dim, val, mpi, W_type, COMP_LEVEL)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         INTEGER, INTENT(IN) :: v_dim(:)
         COMPLEX(DP), INTENT(IN) :: val(PRODUCT(v_dim))
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(IN) :: W_type
+        INTEGER, INTENT(IN), OPTIONAL :: COMP_LEVEL
         INTEGER (KIND(H5T_NATIVE_DOUBLE)) ::WR_type
         INTEGER(HID_T) :: dset_id(2)       
         INTEGER(HID_T) :: dspace_id(2), memspace(2)     
@@ -685,12 +716,21 @@ CONTAINS
             comp_dims(SIZE(v_dim))=Ma
             offset=0
 
-            CALL PREPARE_FOR_WRITING(file_id, Re_prefix//TRIM(ADJUSTL(val_name)), W_type, dims, comp_dims, dset_id(1), &
-                dspace_id(1), memspace(1), plist_id(1) )
+            IF (PRESENT(COMP_LEVEL)) THEN
+                CALL PREPARE_FOR_WRITING(file_id, Re_prefix//TRIM(ADJUSTL(val_name)),&
+                    W_type, dims, comp_dims, dset_id(1), &
+                    dspace_id(1), memspace(1), plist_id(1), COMP_LEVEL )
 
-            CALL PREPARE_FOR_WRITING(file_id, Im_prefix//TRIM(ADJUSTL(val_name)), W_type, dims, comp_dims, dset_id(2), &
-                dspace_id(2), memspace(2), plist_id(2) )
+                CALL PREPARE_FOR_WRITING(file_id, Im_prefix//TRIM(ADJUSTL(val_name)),&
+                    W_type, dims, comp_dims, dset_id(2), &
+                    dspace_id(2), memspace(2), plist_id(2), COMP_LEVEL )
+            ELSE
+                CALL PREPARE_FOR_WRITING(file_id, Re_prefix//TRIM(ADJUSTL(val_name)), W_type, dims, comp_dims, dset_id(1), &
+                    dspace_id(1), memspace(1), plist_id(1) )
 
+                CALL PREPARE_FOR_WRITING(file_id, Im_prefix//TRIM(ADJUSTL(val_name)), W_type, dims, comp_dims, dset_id(2), &
+                    dspace_id(2), memspace(2), plist_id(2) )
+            ENDIF
             chunk_dims=dims
             offset=0
             DO Ip=0, mpi%comm_size-1
@@ -761,18 +801,23 @@ CONTAINS
         CALL GET_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_REAL_DATA_SET_DIST_3(val, mpi, val_name, file_id, out_type)
+    SUBROUTINE ADD_REAL_DATA_SET_DIST_3(val, mpi, val_name, file_id, out_type, comp_level)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         REAL(DP), INTENT(IN) :: val(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        INTEGER, OPTIONAL, INTENT(IN) :: comp_level
         INTEGER :: K
         K=SAVE_AS_DEFAULT
         IF (PRESENT(out_type)) THEN
             K=out_type
         ENDIF
-        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        IF (PRESENT(comp_level)) THEN
+            CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, comp_level)
+        ELSE
+            CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE GET_REAL_DATA_SET_DIST_3(file_id, val_name, mpi, val)
@@ -872,18 +917,23 @@ CONTAINS
         CALL GET_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_REAL_DATA_SET_3(val, val_name, file_id, out_type)
+    SUBROUTINE ADD_REAL_DATA_SET_3(val, val_name, file_id, out_type, comp_level)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         REAL(DP), INTENT(IN) :: val(:,:,:)
         INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        INTEGER ,OPTIONAL, INTENT(IN) ::comp_level
         TYPE(MPI_STATE_TYPE):: mpi
         INTEGER :: K
         K=SAVE_AS_DEFAULT
         IF (PRESENT(out_type)) THEN
             K=out_type
         ENDIF
-        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        IF (PRESENT(comp_level)) THEN
+            CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, comp_level)
+        ELSE
+            CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE GET_REAL_DATA_SET_3(file_id, val_name, val)
@@ -939,13 +989,14 @@ CONTAINS
         CALL GET_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_REAL_DATA_SET_NN(file_id, val_name, v_dim, val, mpi, W_type)
+    SUBROUTINE ADD_REAL_DATA_SET_NN(file_id, val_name, v_dim, val, mpi, W_type, COMP_LEVEL)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         INTEGER, INTENT(IN) :: v_dim(:)
         REAL(DP), INTENT(IN) :: val(PRODUCT(v_dim))
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(IN) :: W_type
+        INTEGER, OPTIONAL, INTENT(IN) :: COMP_LEVEL
         INTEGER (KIND(H5T_NATIVE_DOUBLE)) ::WR_type
         INTEGER(HID_T) :: dset_id       
         INTEGER(HID_T) :: dspace_id, memspace     
@@ -968,8 +1019,13 @@ CONTAINS
             comp_dims=dims
             comp_dims(SIZE(v_dim))=Ma
             offset=0
-            CALL PREPARE_FOR_WRITING(file_id, val_name, W_type, dims, comp_dims, dset_id, &
-                dspace_id, memspace, plist_id)
+            IF (PRESENT(COMP_LEVEL)) THEN
+                CALL PREPARE_FOR_WRITING(file_id, val_name, W_type, dims, comp_dims, dset_id, &
+                    dspace_id, memspace, plist_id, COMP_LEVEL)
+            ELSE
+                CALL PREPARE_FOR_WRITING(file_id, val_name, W_type, dims, comp_dims, dset_id, &
+                    dspace_id, memspace, plist_id)
+            ENDIF
 
             chunk_dims=dims
             offset=0
@@ -1441,14 +1497,16 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_FOR_WRITING(file_id, val_name, out_type, dims, comp_dims, dset_id, dspace_id, memspace, plist_id)
+    SUBROUTINE PREPARE_FOR_WRITING(file_id, val_name, out_type, dims, comp_dims, dset_id,&
+            dspace_id, memspace, plist_id, COMP_LEVEL)
         INTEGER(HID_T) , INTENT(IN):: file_id      
         CHARACTER(len=*), INTENT(IN) :: val_name   
         INTEGER(HSIZE_T), INTENT(IN) :: dims(:), comp_dims(:)
         INTEGER, INTENT(IN) :: out_type
         INTEGER(HID_T), INTENT(OUT) :: dset_id       
         INTEGER(HID_T), INTENT(OUT):: dspace_id, memspace     
-        INTEGER(HID_T), INTENT(OUT):: plist_id     
+        INTEGER(HID_T), INTENT(OUT):: plist_id
+        INTEGER, INTENT(IN), OPTIONAL :: COMP_LEVEL     
         INTEGER :: h5_error
         INTEGER(KIND(H5T_NATIVE_DOUBLE)) ::WR_type
 
@@ -1470,7 +1528,13 @@ CONTAINS
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
         CALL h5pset_chunk_f(plist_id, SIZE(comp_dims), comp_dims, h5_error)
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
-        CALL h5pset_deflate_f(plist_id, COMPRESSION_LEVEL, h5_error)
+
+        IF (PRESENT(COMP_LEVEL)) THEN
+            CALL h5pset_deflate_f(plist_id, COMP_LEVEL, h5_error)
+        ELSE
+            CALL h5pset_deflate_f(plist_id, DEFAULT_COMPRESSION, h5_error)
+        ENDIF
+
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
         CALL h5dcreate_f(file_id, TRIM(ADJUSTL(val_name)), WR_type , dspace_id, &
