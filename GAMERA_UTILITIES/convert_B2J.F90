@@ -690,6 +690,14 @@ CONTAINS
         CALL READ_ATTRIBUTE_IF_DEFINED(group_id, time_step_attr, RES)
     ENDFUNCTION
 
+    FUNCTION GET_MJD_TIME(group_id) RESULT(RES)
+        INTEGER(HID_T), INTENT(IN) :: group_id        ! File identifier 
+        REAL(DP) :: RES
+        CHARACTER(LEN=*), PARAMETER :: MJD_step_attr = "MJD" 
+        CALL READ_ATTRIBUTE_IF_DEFINED(group_id, MJD_step_attr, RES)
+        RES=RES*24.0_DP*3600.0_DP
+    ENDFUNCTION
+
     SUBROUTINE GET_CADENCE(time_steps, dt)
         REAL(DP), INTENT(IN) :: time_steps(:)
         REAL(DP), INTENT(OUT) :: dt
@@ -701,7 +709,7 @@ CONTAINS
         DO I=2, N
             dt0=time_steps(I)-time_steps(I-1)
             IF (ABS(dt0/dt-R_ONE)>DT_THRESHOLD) THEN
-                PRINT*, "Inconsistent timesteps", dt, dt0, time_steps(I), time_steps(I-1) 
+                PRINT*, "Inconsistent timesteps", I,  dt, dt0, time_steps(I), time_steps(I-1) 
                 STOP 4
             ENDIF
         ENDDO
@@ -741,14 +749,14 @@ CONTAINS
         CALL LOGGER("If there are any other important attributes then you should copy them by yourself")
 
         DO I_ts=Min_ts, Max_ts
-                CALL PROCEESS_SINGLE_TIME_STEP(file_in_id, cmp, I_ts, file_out_id)
+                CALL PROCESS_SINGLE_TIME_STEP(file_in_id, cmp, I_ts, file_out_id)
         ENDDO
 
         CALL FINALIZE_WORK_WITH_FILE(file_in_id)
         CALL FINALIZE_WORK_WITH_FILE(file_out_id)
     ENDSUBROUTINE
     
-    SUBROUTINE PROCEESS_SINGLE_TIME_STEP(file_in_id, cmp, It, file_out_id)
+    SUBROUTINE PROCESS_SINGLE_TIME_STEP(file_in_id, cmp, It, file_out_id)
         INTEGER (HID_T), INTENT(IN) :: file_in_id
         CHARACTER(len=1), INTENT(IN) :: cmp
         INTEGER, INTENT(IN) :: It
@@ -763,12 +771,16 @@ CONTAINS
         LOGICAL :: exists
         CHARACTER(len=20) :: num
         CHARACTER(len=20+LEN_TRIM(Step_template)) :: gr_name
+        CHARACTER(len=128) ::msg
         INTEGER     ::   h5_error
         LOGICAL :: chk 
 
         step_id=GET_GROUP_ID_BY_TEMPLATE_N(file_in_id, Step_template, It, exists)
         IF (.NOT. exists) RETURN
-        CALL PRINTF_LOG("Time step in processing: ", It)
+        WRITE(msg, '(I4, A, A, G30.20, A, A, G15.9, A)') It, "|", &
+            "MJD:", GET_MJD_TIME(step_id), 's ', &
+          "time:",  GET_TIME_STEP(step_id), 's'
+        CALL LOGGER(TRIM(msg))
         CALL GET_DIMENSIONS(step_id, GAMERA_Br, dims)
         ALLOCATE(TMP(dims(1), dims(2), dims(3)))
         N=GET_Nsph(dims(1))
@@ -798,19 +810,12 @@ CONTAINS
 
         WRITE(num, *)  It
         gr_name=TRIM(Step_template)//ADJUSTL(num)
-        CALL COPY_GROUP(file_in_id, file_out_id, gr_name)
+        CALL COPY_GROUP(file_in_id, file_out_id, TRIM(gr_name))
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
         CALL h5gopen_f(file_out_id, trim(gr_name), step_id_out, h5_error)
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
-        CALL h5ldelete_f(step_id_out, GAMERA_Btheta, h5_error)
-        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
-
-        CALL h5ldelete_f(step_id_out, GAMERA_Bphi, h5_error)
-        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
-
-        CALL h5ldelete_f(step_id_out, GAMERA_Br, h5_error)
-        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
         CALL WRITE_ARRAY(REAL(B_out(dims(1):1:-1,:,:, H_THETA), DP), GAMERA_Btheta,&
             step_id_out, SAVE_AS_REAL)

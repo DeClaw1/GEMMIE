@@ -227,6 +227,7 @@ CONTAINS
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDFUNCTION
 
+
     SUBROUTINE READ_REAL_ATTRIBUTE_BY_NAME(group_id, attr_name, val) 
         INTEGER(HID_T), INTENT(IN) :: group_id 
         CHARACTER(LEN=*), INTENT(IN) :: attr_name        
@@ -1508,7 +1509,8 @@ CONTAINS
         INTEGER(HID_T), INTENT(OUT):: plist_id
         INTEGER, INTENT(IN), OPTIONAL :: COMP_LEVEL     
         INTEGER :: h5_error
-        INTEGER(KIND(H5T_NATIVE_DOUBLE)) ::WR_type
+        INTEGER(KIND(H5T_NATIVE_DOUBLE)) ::WR_type, dtype_id
+        LOGICAL :: is_eq
 
         IF (out_type==SAVE_AS_DOUBLE) THEN
             WR_type=H5T_NATIVE_DOUBLE
@@ -1517,7 +1519,7 @@ CONTAINS
         ELSEIF(out_type==SAVE_AS_NATIVE_INTEGER) THEN
             WR_type=H5T_NATIVE_INTEGER
         ELSE
-            PRINT*, "Incorrect type for floating point data: ", out_type
+            PRINT*, "Unsupported type for writing data: ", out_type
             STOP 24
         ENDIF
 
@@ -1536,11 +1538,33 @@ CONTAINS
         ENDIF
 
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
-
-        CALL h5dcreate_f(file_id, TRIM(ADJUSTL(val_name)), WR_type , dspace_id, &
-            dset_id, h5_error, dcpl_id=plist_id)
-        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        IF (OBJECT_EXISTS(file_id, TRIM(ADJUSTL(val_name)))  )  THEN
+            CALL PREPARE_FOR_READING(file_id, TRIM(ADJUSTL(val_name)),&
+                INT(dims), dset_id, dspace_id)
+            CALL h5dget_type_f(dset_id, dtype_id, h5_error)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+            CALL h5tequal_f(dtype_id, WR_type , is_eq, h5_error)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+            IF (.NOT. is_eq ) THEN
+                PRINT*, "Inconsistent types in file and array: ", WR_type, dtype_id,&
+                    "at", __LINE__
+                STOP 25
+            ENDIF
+        ELSE
+            CALL h5dcreate_f(file_id, TRIM(ADJUSTL(val_name)), WR_type , dspace_id, &
+                dset_id, h5_error, dcpl_id=plist_id)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        ENDIF
     ENDSUBROUTINE
+
+    FUNCTION SIMILAR_DATASET(dset_id, ds_type, dims) RESULT(RES)
+        INTEGER(HID_T) , INTENT(IN)::dset_id
+        INTEGER(KIND(H5T_NATIVE_DOUBLE)), INTENT(IN) ::ds_type
+        INTEGER , INTENT(IN):: dims(:)
+        LOGICAL :: RES
+        INTEGER(HID_T):: dspace_id     
+
+    ENDFUNCTION
 
     SUBROUTINE PREPARE_FOR_READING(file_id, val_name, val_dims, dset_id, dspace_id)
         INTEGER(HID_T) , INTENT(IN):: file_id      

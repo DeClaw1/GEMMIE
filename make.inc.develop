@@ -2,7 +2,7 @@ ifeq ($(PLATFORM), DEBUG)
 	OPTS=-g  -O0  -fcheck=all  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 	OPTS+= -D trap_errorneous
 else
-	OPTS=-g   -O3  -ffast-math  -march=native -mtune=native
+	OPTS=-g   -O3 -fbacktrace -ffast-math  -march=native -mtune=native
 	OPTS+= -D full_performance
 	NO_WARN= -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
