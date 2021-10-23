@@ -188,40 +188,6 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: max_sig=1e1_DP
     ENDTYPE
 
-    TYPE :: S2S_NIE_DATA_TYPE
-
-        TYPE (SPH_DOMAIN_SHAPE_TYPE) :: SPH_Main_Domain
-
-        !----- LOC PLUS DOMAIN LOCATION---------!
-        REAL(DP) :: R_plus_bnd(2)=-R_ONE
-        REAL(DP) :: Theta_plus_bnd(2)=-R_ONE
-        REAL(DP) :: Phi_plus_bnd(2)=-R_ONE
-
-        !---- Rim size in number of cells ---!
-        INTEGER :: Nphi_rim(2)=2
-        INTEGER :: Ntheta_rim(2)=2
-        INTEGER :: Nr_rim(2)=2
-
-        !------ LOC PLUS AT COARSE GRID-----------!
-
-        INTEGER :: Nphi_loc_plus_dom(2)=-1
-        INTEGER :: Ntheta_loc_plus_dom(2)=-1
-        INTEGER :: Nr_loc_plus_dom(2)=-1
-
-        !------ LOC AT COARSE GRID-----------!
-
-        INTEGER :: Nphi_loc_dom(2)=-1
-        INTEGER :: Ntheta_loc_dom(2)=-1
-        INTEGER :: Nr_loc_dom(2)=-1
-
-        !------------- FOR DISTRIBUTED STORAGE -------------!
-
-        INTEGER :: Nphi_loc(2)=-1
-        
-        CHARACTER(len=:), ALLOCATABLE :: NIE_input_file
-
-        INTEGER :: P_INTERP=3
-    ENDTYPE
 
     TYPE :: RUN_INPUT
         CHARACTER(len=:), ALLOCATABLE :: input_file
