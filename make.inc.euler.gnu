@@ -13,7 +13,7 @@ ifdef USE_PGIEM2G
 	USE_OPENMP=1
 	USE_FFTW_OPENMP=1
 
-	PGIEM2G_DIR=$(HOME)/src/PGIEM2G
+	PGIEM2G_DIR= ../PGIEM2G
 	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g -L$(FFTW3_ROOT_DIR)/lib  -lfftw3_mpi -lfftw3_omp -lfftw3
 	PGIEM2G_INC= -I$(PGIEM2G_DIR) -I$(PGIEM2G_DIR)/generated/Vertical
 	PGIEM2G_INC+= 	-I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
