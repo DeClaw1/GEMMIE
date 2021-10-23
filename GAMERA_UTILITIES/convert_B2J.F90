@@ -811,7 +811,6 @@ CONTAINS
         WRITE(num, *)  It
         gr_name=TRIM(Step_template)//ADJUSTL(num)
         CALL COPY_GROUP(file_in_id, file_out_id, TRIM(gr_name))
-        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
         CALL h5gopen_f(file_out_id, trim(gr_name), step_id_out, h5_error)
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)

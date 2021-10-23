@@ -154,33 +154,6 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: max_sig=1e1_DP
     ENDTYPE
 
-
-    TYPE :: RUN_INPUT
-        CHARACTER(len=:), ALLOCATABLE :: input_file
-        TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
-        TYPE ( SOLVER_CTL_TYPE ) :: solver
-        TYPE (INVERSION_INPUT), ALLOCATABLE :: inv_input
-        TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
-        INTEGER, ALLOCATABLE :: SRC_OP_HASH(:)
-        INTEGER, ALLOCATABLE :: ANOMALY_OP_HASH(:)
-        TYPE(S2S_NIE_DATA_TYPE), ALLOCATABLE :: NIE_DATA(:)
-
-        TYPE (BACKGROUND_TYPE) :: bkg
-        TYPE (BACKGROUND_TYPE) :: work_bkg
-        REAL (DP), ALLOCATABLE :: siga(:,:,:)
-        TYPE (FGMRES_CTL_TYPE ) :: fgmres_data
-        !---------------------------- SPHERICAL ---------------------------!
-        TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt
-        TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Anomaly
-        TYPE (SPH_RECIEVERS_TYPE), ALLOCATABLE :: sph_recvs
-        !---------------------------- CARTESIAN ---------------------------!
-        TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: CART_Anomaly
-        TYPE (CART_RECIEVERS_TYPE), ALLOCATABLE ::  Cart_recvs
-        !-------------------------- MISC ---------------------------------!
-        LOGICAL :: Adjoint_problem=.FALSE.
-        LOGICAL :: STORE_TO_DISK=.TRUE.
-    ENDTYPE
-
     TYPE :: S2S_NIE_DATA_TYPE
 
         TYPE (SPH_DOMAIN_SHAPE_TYPE) :: SPH_Main_Domain
@@ -215,6 +188,33 @@ MODULE  CTL_TYPES_MODULE
 
         INTEGER :: P_INTERP=3
     ENDTYPE
+
+    TYPE :: RUN_INPUT
+        CHARACTER(len=:), ALLOCATABLE :: input_file
+        TYPE(FSON_VALUE), POINTER :: input_data=>NULL()
+        TYPE ( SOLVER_CTL_TYPE ) :: solver
+        TYPE (INVERSION_INPUT), ALLOCATABLE :: inv_input
+        TYPE ( SOURCE_DATA_TYPE ), ALLOCATABLE :: Sources(:)
+        INTEGER, ALLOCATABLE :: SRC_OP_HASH(:)
+        INTEGER, ALLOCATABLE :: ANOMALY_OP_HASH(:)
+        TYPE(S2S_NIE_DATA_TYPE), ALLOCATABLE :: NIE_DATA(:)
+
+        TYPE (BACKGROUND_TYPE) :: bkg
+        TYPE (BACKGROUND_TYPE) :: work_bkg
+        REAL (DP), ALLOCATABLE :: siga(:,:,:)
+        TYPE (FGMRES_CTL_TYPE ) :: fgmres_data
+        !---------------------------- SPHERICAL ---------------------------!
+        TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Anomaly
+        TYPE (SPH_RECIEVERS_TYPE), ALLOCATABLE :: sph_recvs
+        !---------------------------- CARTESIAN ---------------------------!
+        TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: CART_Anomaly
+        TYPE (CART_RECIEVERS_TYPE), ALLOCATABLE ::  Cart_recvs
+        !-------------------------- MISC ---------------------------------!
+        LOGICAL :: Adjoint_problem=.FALSE.
+        LOGICAL :: STORE_TO_DISK=.TRUE.
+    ENDTYPE
+
 
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
     PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_RECIEVERS_TYPE
