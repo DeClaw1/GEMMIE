@@ -206,25 +206,12 @@ CONTAINS
         INTEGER(HID_T), INTENT(IN) :: file_id 
         CHARACTER(len=*), INTENT(IN) :: obj_name
         LOGICAL :: RES       
-        INTEGER     ::   h5_error
-        INTEGER :: cset 
-        INTEGER :: corder 
-        LOGICAL :: f_corder_valid 
-        INTEGER :: link_type 
-        INTEGER(HADDR_T) :: address  
-        INTEGER(SIZE_T) :: val_size 
+        INTEGER ::   h5_error
 
-        CALL h5eset_auto_f(0, h5_error) 
+        CALL h5lexists_f(file_id, obj_name, RES, h5_error)
+
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
 
-        CALL h5lget_info_f(file_id, obj_name, &
-            cset, corder, f_corder_valid, link_type, address, val_size, &
-            h5_error)
-
-        RES= h5_error==0
-
-        CALL h5eset_auto_f(1, h5_error) 
-        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
     ENDFUNCTION
 
 
