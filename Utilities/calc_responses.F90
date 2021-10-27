@@ -11,7 +11,18 @@ PROGRAM CALC_RESPONSES
     USE RESPONSES_MODULE
     USE RESPONSES_IO
     USE CTL_TYPES_MODULE
+    USE PROJECTIONS_MODULE
+    USE MODIFIED_FUNCTIONS_MODULE
     IMPLICIT NONE
+
+    CHARACTER(len=*), PARAMETER :: flag_add='--add'
+    CHARACTER(len=*), PARAMETER :: flag_add_site='--add-site'
+    CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
+    
+
+    CHARACTER(len=*), PARAMETER :: flag_input='--input'
+    CHARACTER(len=*), PARAMETER :: flag_output='--output'
+    CHARACTER(len=*), PARAMETER :: flag_proj='--proj'
 
     LOGICAL, PARAMETER :: REALATIVE_NOISE=.TRUE.
     LOGICAL, PARAMETER :: ABSOLUTE_NOISE=.NOT. REALATIVE_NOISE
@@ -25,7 +36,8 @@ PROGRAM CALC_RESPONSES
 
 
     CHARACTER(len = 4096), ALLOCATABLE:: fin_nm(:)
-    CHARACTER(len=1024) ::fout_nm
+    CHARACTER(len=:), ALLOCATABLE :: fout_nm, proj_nm
+    TYPE(PROJ_SUB) :: PROJ
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER::N ,   K_resp, N_site
     CHARACTER(len=128) ::arg, arg2
@@ -75,7 +87,9 @@ PROGRAM CALC_RESPONSES
         CASE ("--get-from-asc")
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL ADD_RESPONSES_FROM_ASC_FILE(fin_nm, fout_nm, 1, -R_ONE)
-
+        CASE (flag_add_edi)
+            CALL PARSE_ARGS_FOR_EDI(1, fin_nm, fout_nm, PROJ)
+            CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, 1, PROJ)
         CASE DEFAULT
             ALLOCATE(fin_nm(2))
             CALL PARSE_ARGS_FOR_ADD(0, fin_nm, K_resp, &
@@ -329,6 +343,141 @@ PROGRAM CALC_RESPONSES
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_RESPONSES_FROM_EDI_FILE(fin_name, fout_name, Rtp, PROJ)
+            CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
+            INTEGER, INTENT(IN) :: Rtp
+            TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+            CHARACTER(len=*), PARAMETER :: freq_nm='FREQ'
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            TYPE (STATION_TYPE) :: Station
+            INTEGER :: I, Ib, U, stat
+            CHARACTER(len=:), ALLOCATABLE :: fstr
+            INTEGER :: Nfreq, Ifreq
+            REAL(DP), ALLOCATABLE :: freqs(:), TMP(:)
+            COMPLEX(DP), ALLOCATABLE :: ZZ(:,:)
+            REAL(DP), ALLOCATABLE :: Z_var(:,:)
+            REAL(DP) :: colat, lon
+            REAL(DP) :: X, Y, Z
+            Z=R_ZERO
+            CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            DO I=1, SIZE(fin_name)
+                CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
+                CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
+                CALL GET_COLAT_LON(fstr, colat, lon)
+                Station%N=I
+                CALL PROJ%SPH_TO_CART(colat, lon, X, Y, PROJ%add_data)
+                Station%coords=[X, Y, Z]
+                Station%st_name=TRIM(fin_name(I))
+                Nfreq=GET_NFREQ_EDI(fstr)
+                ALLOCATE(freqs(Nfreq), ZZ(Nfreq,4), Z_var(Nfreq, 4))
+                CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
+                CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, ZZ, Z_var)
+                DO Ifreq=1, Nfreq
+                    ALLOCATE(Station%obs_data(1))
+                    Station%obs_data(1)%freq=freqs(Ifreq)
+                    Station%obs_data(1)%resp_kind=Rtp
+                    Station%obs_data(1)%I_base=Ib
+                    CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+
+                    Station%obs_data(1)%val(1,1)=ZZ(Ifreq, 4)
+                    Station%obs_data(1)%val(1,2)=ZZ(Ifreq, 3)
+                    Station%obs_data(1)%val(2,1)=ZZ(Ifreq, 2)
+                    Station%obs_data(1)%val(2,2)=ZZ(Ifreq, 1)
+
+                    Station%obs_data(1)%W(1,1)=Z_var(Ifreq, 4)
+                    Station%obs_data(1)%W(1,2)=Z_var(Ifreq, 3)
+                    Station%obs_data(1)%W(2,1)=Z_var(Ifreq, 2)
+                    Station%obs_data(1)%W(2,2)=Z_var(Ifreq, 1)
+
+
+                    CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
+                    DEALLOCATE(Station%obs_data)
+                ENDDO
+
+                DEALLOCATE(freqs, ZZ, Z_var)
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+
+        FUNCTION GET_NFREQ_EDI(fstr) RESULT(RES)
+            CHARACTER(len=*), INTENT(IN) :: fstr
+            INTEGER :: RES
+            CHARACTER(len=*), PARAMETER :: nfreq_str='>FREQ NFREQ='
+            INTEGER :: K
+            K=INDEX(fstr, nfreq_str)
+            READ(fstr(K+LEN_TRIM(nfreq_str):),*) RES
+        ENDFUNCTION
+
+        SUBROUTINE GET_IMPEDANCES_FROM_EDI_STR(fstr, Z, Z_var)
+            CHARACTER(len=*), INTENT(IN) :: fstr
+            COMPLEX(DP), INTENT(OUT) :: Z(:,:)
+            REAL(DP), INTENT(OUT) :: Z_var(:,:)
+
+            CHARACTER(len=*), PARAMETER :: z_nm(4)=['ZXX', 'ZXY', 'ZYX', 'ZYY']
+            REAL(DP), ALLOCATABLE ::  TMP(:)
+            INTEGER :: Nfreq
+            INTEGER :: I
+            Nfreq=SIZE(Z,1)
+            ALLOCATE(TMP(Nfreq))
+            DO I=1, 4
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'R', TMP)
+                Z(:,I)=TMP
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'I', TMP)
+                Z(:,I)=Z(:,I)+C_IONE*TMP
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'.VAR', Z_var(:,I))
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_COLAT_LON(fstr, colat, lon)
+            CHARACTER(len=*), INTENT(IN) :: fstr
+            REAL(DP), INTENT(OUT) :: colat, lon
+            CHARACTER(len=*), PARAMETER :: lat_nm='LAT='
+            CHARACTER(len=*), PARAMETER :: lon_nm='LONG='
+            CALL GET_ANGULAR_DATA(fstr, lon_nm, lon)
+            CALL GET_ANGULAR_DATA(fstr, lat_nm, colat)
+            colat=PI/R_TWO-colat
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_ANGULAR_DATA(fstr, val_name, val)
+            CHARACTER(len=*), INTENT(IN) :: fstr, val_name
+            REAL(DP), INTENT(OUT) :: val
+            CHARACTER(len=1024)::tmp
+            INTEGER :: Knm, Keol, I
+            INTEGER :: v(3)
+            Knm=INDEX(fstr, val_name)+LEN_TRIM(val_name)
+            Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
+            tmp=fstr(Knm:Keol)
+            DO I=1, LEN_TRIM(tmp)
+                IF (tmp(I:I)==':') tmp(I:I)=' '
+            ENDDO
+            READ(tmp, *) v
+            val=REAL(v(1),DP)+REAL(v(2),DP)/60.0_DP+REAL(v(3), DP)/3600.0_DP
+            val=DEG2RAD(val)
+        ENDSUBROUTINE
+
+
+
+        SUBROUTINE READ_VALUES_EDI(fstr,val_name, val_arr)
+            CHARACTER(len=*), INTENT(IN) :: fstr
+            CHARACTER(len=*), INTENT(IN) :: val_name
+            REAL(DP), INTENT(OUT) :: val_arr(:)
+            CHARACTER(len=*), PARAMETER :: FC='>'
+            INTEGER :: Knm, Keol 
+            Knm=INDEX(fstr, FC//TRIM(val_name))
+            IF (Knm==0) THEN
+                CALL LOGGER("There are no values for "//TRIM(val_name))
+                CALL LOGGER("MAALI")
+                CALL FINALIZE_GEMMIE()
+                STOP
+            ENDIF
+            Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
+            READ(fstr(Keol:),*) val_arr
         ENDSUBROUTINE
 
         FUNCTION GET_INDEX_BY_COORDS(X,Y,Z, B_coords) RESULT(L)
@@ -662,4 +811,104 @@ PROGRAM CALC_RESPONSES
             V1=mag*COS(PI2*U2)+mu
             V2=mag*SIN(PI2*U2)+mu
         ENDSUBROUTINE
+
+    SUBROUTINE PARSE_ARGS_FOR_EDI(Nshift, edi_files, fout, PROJ)
+        INTEGER , INTENT(IN) :: Nshift
+        CHARACTER(len=*), ALLOCATABLE, INTENT(OUT) :: edi_files(:)
+        CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fout
+        TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+        INTEGER :: I, J, N, Nin
+        CHARACTER(len=1024) :: arg
+        CHARACTER(len=1024), ALLOCATABLE :: tmp(:)
+        N=COMMAND_ARGUMENT_COUNT()
+        I=Nshift+1
+        DO WHILE( I<=N)
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                SELECTCASE (TRIM(arg))
+                CASE(flag_output)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: fout)
+                    fout=TRIM(arg)
+                 CASE(flag_input)
+                     ALLOCATE(tmp(I+1:N))
+                     Nin=0
+                     READ_INPUT: DO J=I+1, N
+                         CALL GET_COMMAND_ARGUMENT(J, arg)
+                         IF (arg(1:2)=='--')EXIT READ_INPUT
+                         tmp(J)=TRIM(arg)
+                         Nin=Nin+1
+                     ENDDO READ_INPUT
+                     ALLOCATE(edi_files(Nin))
+                     edi_files=tmp(I+1:I+Nin)
+                     DEALLOCATE(tmp)
+                     I=J-1
+                 CASE (flag_proj)
+                        I=I+1
+                        CALL READ_PROJECTION(I, PROJ)
+                 CASE DEFAULT
+                     CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
+         ENDSELECT
+            I=I+1
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_PROJECTION(Nshift, PROJ)
+        INTEGER, INTENT(INOUT) :: Nshift
+        TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+        CHARACTER(len=5) :: pr_type
+        REAL(DP) :: R, theta1, theta2, theta0, phi0, k0
+        CALL GET_COMMAND_ARGUMENT(Nshift, pr_type)
+        IF (TRIM(pr_type)=="lcc" ) THEN 
+            CALL READ_LCC_PARAMS(Nshift, R, theta1, theta2, theta0, phi0)
+            CALL PREPARE_SUB_PROJ_LCC(R, theta1, theta2, theta0, phi0, PROJ)
+        ELSEIF (TRIM(pr_type)=="tm") THEN
+            CALL READ_TM_PARAMS(Nshift, R, theta0, phi0, k0)
+            CALL PREPARE_SUB_PROJ_TM(R, theta0, phi0, k0, PROJ)
+        ELSE
+            CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")
+            CALL FINALIZE_GEMMIE()
+            STOP
+        ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE READ_LCC_PARAMS(Nshift, R, theta1, theta2, theta0, phi0)
+        INTEGER, INTENT(INOUT) :: Nshift
+        REAL(DP), INTENT(OUT) :: R, theta1, theta2, theta0, phi0
+        CHARACTER(len=1024) :: arg
+        CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
+        READ (arg, *) R
+        CALL GET_COMMAND_ARGUMENT(Nshift+2, arg)
+        READ (arg, *) theta1
+        CALL GET_COMMAND_ARGUMENT(Nshift+3, arg)
+        READ (arg, *) theta2
+
+        CALL GET_COMMAND_ARGUMENT(Nshift+4, arg)
+        READ (arg, *) theta0
+        CALL GET_COMMAND_ARGUMENT(Nshift+5, arg)
+        READ (arg, *) phi0
+
+        Nshift=Nshift+5
+        theta0=DEG2RAD(theta0)
+        theta1=DEG2RAD(theta1)
+        theta2=DEG2RAD(theta2)
+        phi0=DEG2RAD(phi0)
+    ENDSUBROUTINE
+
+    SUBROUTINE READ_TM_PARAMS(Nshift,R,  theta0, phi0, k0)
+        INTEGER, INTENT(INOUT) :: Nshift
+        REAL(DP), INTENT(OUT) :: R, theta0, phi0, k0
+        CHARACTER(len=1024) :: arg
+        CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
+        READ (arg, *) R
+        CALL GET_COMMAND_ARGUMENT(Nshift+2, arg)
+        READ (arg, *) theta0
+        CALL GET_COMMAND_ARGUMENT(Nshift+3, arg)
+        READ (arg, *) phi0
+        k0=R_ONE
+        theta0=DEG2RAD(theta0)
+        phi0=DEG2RAD(phi0)
+        Nshift=Nshift+3
+    ENDSUBROUTINE
 ENDPROGRAM
