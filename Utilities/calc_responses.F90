@@ -1,4 +1,4 @@
-PROGRAM CALC_RESPONSES
+PROGRAM PREPARE_RESPONSES
     USE ISO_FORTRAN_ENV
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
@@ -17,8 +17,10 @@ PROGRAM CALC_RESPONSES
 
     CHARACTER(len=*), PARAMETER :: flag_add='--add'
     CHARACTER(len=*), PARAMETER :: flag_add_site='--add-site'
+    CHARACTER(len=*), PARAMETER :: flag_extract_num='--extract-by-number'
+    CHARACTER(len=*), PARAMETER :: flag_extract_coords='--extract-by-coordinates'
+    CHARACTER(len=*), PARAMETER :: flag_add_asc='--convert-from-asc'
     CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
-    
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
@@ -56,9 +58,14 @@ PROGRAM CALC_RESPONSES
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
     N=COMMAND_ARGUMENT_COUNT()
-    IF (N<3) THEN
-        CALL LOGGER("Some arguments are missing")
-        CALL LOGGER("You should at least input: files with fields, responses' type and output file")
+    IF (N==0) THEN
+        CALL LOGGER("Command is missing")
+        CALL LOGGER("Supported commands are: "//flag_add//' '&
+            //flag_add_site//' '&
+            //flag_extract_num//' '&
+            //flag_extract_coords//' '&
+            //flag_add_asc//' '&
+            //flag_add_edi)
         CALL FINALIZE_GEMMIE()
         STOP
     ENDIF
@@ -66,40 +73,39 @@ PROGRAM CALC_RESPONSES
     CALL GET_COMMAND_ARGUMENT(1, arg)
     CALL INIT_WORK_WITH_HDF5()
     SELECTCASE (TRIM(arg))
-        CASE ("--add")
+        CASE (flag_add)
             ALLOCATE(fin_nm(2))
             CALL PARSE_ARGS_FOR_ADD(1, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
-        CASE ("--add-site")
+        CASE (flag_add_site)
             CALL GET_COMMAND_ARGUMENT(2, arg2)
             READ(arg2, *) N_site
             ALLOCATE(fin_nm(2))
             CALL PARSE_ARGS_FOR_ADD(2, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords, N_site)
-        CASE ("--extract-by-number")
+        CASE (flag_extract_num)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_NUM(fin_nm(1), fin_nm(2), fout_nm)
-        CASE ("--extract-by-coordinates")
+        CASE (flag_extract_coords)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
-        CASE ("--get-from-asc")
+        CASE (flag_add_asc)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL ADD_RESPONSES_FROM_ASC_FILE(fin_nm, fout_nm, 1, -R_ONE)
         CASE (flag_add_edi)
             CALL PARSE_ARGS_FOR_EDI(1, fin_nm, fout_nm, PROJ)
             CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, 1, PROJ)
         CASE DEFAULT
-            ALLOCATE(fin_nm(2))
-            CALL PARSE_ARGS_FOR_ADD(0, fin_nm, K_resp, &
-                fout_nm, noise_level, B_coords)
-            CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords)
-    ENDSELECT
-
-
-
-
+            CALL LOGGER("Unsupported command: "//TRIM(arg))
+            CALL LOGGER("Supported commands are: "//flag_add//' '&
+                //flag_add_site//' '&
+                //flag_extract_num//' '&
+                //flag_extract_coords//' '&
+                //flag_add_asc//' '&
+                //flag_add_edi)
+        ENDSELECT
     CALL FINALIZE_WORK_WITH_HDF5()
 
     CALL LOGGER("MAALI")
@@ -357,8 +363,8 @@ PROGRAM CALC_RESPONSES
             CHARACTER(len=:), ALLOCATABLE :: fstr
             INTEGER :: Nfreq, Ifreq
             REAL(DP), ALLOCATABLE :: freqs(:), TMP(:)
-            COMPLEX(DP), ALLOCATABLE :: ZZ(:,:)
-            REAL(DP), ALLOCATABLE :: Z_var(:,:)
+            COMPLEX(DP), ALLOCATABLE :: resp_vals(:,:)
+            REAL(DP), ALLOCATABLE :: resp_var(:,:)
             REAL(DP) :: colat, lon
             REAL(DP) :: X, Y, Z
             Z=R_ZERO
@@ -368,14 +374,20 @@ PROGRAM CALC_RESPONSES
                 CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
                 CALL GET_COLAT_LON(fstr, colat, lon)
-                Station%N=I
+                Station%N=1
                 CALL PROJ%SPH_TO_CART(colat, lon, X, Y, PROJ%add_data)
                 Station%coords=[X, Y, Z]
                 Station%st_name=TRIM(fin_name(I))
                 Nfreq=GET_NFREQ_EDI(fstr)
-                ALLOCATE(freqs(Nfreq), ZZ(Nfreq,4), Z_var(Nfreq, 4))
+                ALLOCATE(freqs(Nfreq))
                 CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
-                CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, ZZ, Z_var)
+                IF (Rtp==Impedance_Tensor) THEN
+                    ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
+                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                ELSEIF(Rtp==Tipper) THEN
+                    ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
+                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                ENDIF
                 DO Ifreq=1, Nfreq
                     ALLOCATE(Station%obs_data(1))
                     Station%obs_data(1)%freq=freqs(Ifreq)
@@ -383,22 +395,32 @@ PROGRAM CALC_RESPONSES
                     Station%obs_data(1)%I_base=Ib
                     CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
 
-                    Station%obs_data(1)%val(1,1)=ZZ(Ifreq, 4)
-                    Station%obs_data(1)%val(1,2)=ZZ(Ifreq, 3)
-                    Station%obs_data(1)%val(2,1)=ZZ(Ifreq, 2)
-                    Station%obs_data(1)%val(2,2)=ZZ(Ifreq, 1)
+                IF (Rtp==Impedance_Tensor) THEN
 
-                    Station%obs_data(1)%W(1,1)=Z_var(Ifreq, 4)
-                    Station%obs_data(1)%W(1,2)=Z_var(Ifreq, 3)
-                    Station%obs_data(1)%W(2,1)=Z_var(Ifreq, 2)
-                    Station%obs_data(1)%W(2,2)=Z_var(Ifreq, 1)
+                    Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 4)
+                    Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 3)
+                    Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 2)
+                    Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 1)
 
+                    Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 4)
+                    Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 3)
+                    Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 2)
+                    Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 1)
+
+                ELSEIF(Rtp==Tipper) THEN
+
+                    Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
+                    Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
+
+                    Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
+                    Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
+                ENDIF
 
                     CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
                     DEALLOCATE(Station%obs_data)
                 ENDDO
 
-                DEALLOCATE(freqs, ZZ, Z_var)
+                DEALLOCATE(freqs, resp_vals, resp_var)
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
@@ -431,6 +453,26 @@ PROGRAM CALC_RESPONSES
                 CALL READ_VALUES_EDI(fstr, z_nm(I)//'I', TMP)
                 Z(:,I)=Z(:,I)+C_IONE*TMP
                 CALL READ_VALUES_EDI(fstr, z_nm(I)//'.VAR', Z_var(:,I))
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_TIPPERS_FROM_EDI_STR(fstr, T, T_var)
+            CHARACTER(len=*), INTENT(IN) :: fstr
+            COMPLEX(DP), INTENT(OUT) :: T(:,:)
+            REAL(DP), INTENT(OUT) :: T_var(:,:)
+
+            CHARACTER(len=*), PARAMETER :: t_nm(2)=['TX', 'TY']
+            REAL(DP), ALLOCATABLE ::  TMP(:)
+            INTEGER :: Nfreq
+            INTEGER :: I
+            Nfreq=SIZE(T,1)
+            ALLOCATE(TMP(Nfreq))
+            DO I=1, 2
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'R.EXP', TMP)
+                T(:,I)=TMP
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'I.EXP', TMP)
+                T(:,I)=T(:,I)+C_IONE*TMP
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'VAR.EXP', T_var(:,I))
             ENDDO
         ENDSUBROUTINE
 
