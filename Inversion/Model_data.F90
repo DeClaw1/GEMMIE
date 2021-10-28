@@ -8,6 +8,7 @@ MODULE MODEL_DATA_MODULE
     USE HDF5_IO_UTILITIES_MODULE
     USE RECIEVERS_UTILS_MODULE
     USE ARRAYS_UTILITIES
+    USE MASK_MODULE
 
 
     IMPLICIT NONE
@@ -16,10 +17,9 @@ MODULE MODEL_DATA_MODULE
     REAL(DP), PARAMETER :: min_sigma=1e-6_DP
     REAL(DP), PARAMETER :: max_sigma=1e1_DP
 
-    CHARACTER(len=*), PARAMETER :: MASK_NAME="Mask"
-    CHARACTER(len=*), PARAMETER :: M_NAME="M_values"
-    CHARACTER(len=*), PARAMETER :: Sig0_NAME="Sigma_0"
-    CHARACTER(len=*), PARAMETER :: Siga_NAME=HDF5_COND_NAME
+    CHARACTER(len=*), PUBLIC, PARAMETER :: M_NAME="M_values"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: Sig0_NAME="Sigma_0"
+    CHARACTER(len=*), PUBLIC,  PARAMETER :: Siga_NAME=HDF5_COND_NAME
 
     TYPE MODEL_DOMAIN_TYPE
         INTEGER :: L=-1 ! SIZE(m) 
@@ -40,30 +40,34 @@ MODULE MODEL_DATA_MODULE
         MODULE PROCEDURE Sigma_By_M_index
     ENDINTERFACE
 
-    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA,SAVE_MODEL_DATA
-    PUBLIC :: Init_M_by_Sigma
+    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA, SAVE_MODEL_DATA
+    PUBLIC :: Calc_M_by_Sigma
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA
     PUBLIC :: SAVE_M_DATA
-    PUBLIC ::GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
+    PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
 CONTAINS
 
-    SUBROUTINE Init_M_by_Sigma(siga, mask, sigma0, m_vals)
+    SUBROUTINE Calc_M_by_Sigma(siga, mask, sigma0, m_vals) !Integral average if necessary
         REAL(DP), INTENT(IN) :: siga(1:,1:, 1:)
         INTEGER, INTENT(IN) :: mask(1:,1:, 1:)
         REAL(DP), INTENT(IN) :: sigma0
-        REAL(DP),  INTENT(INOUT) :: m_vals(:) 
+        REAL(DP),  INTENT(INOUT) :: m_vals(:)
+        INTEGER :: N_vals(SIZE(m_vals)) 
         INTEGER ::I, J, K, L
-
+        N_vals=0
+        m_vals=R_ZERO
         DO I=1, SIZE(mask, 3)
             DO J=1, SIZE(mask,2)
                 DO K=1, SIZE(mask,1)
                     L=mask(K,J,I)
                     IF (L>0) THEN
-                        m_vals(L)=LOG( siga(K,J,I)/sigma0)
+                        m_vals(L)=LOG( siga(K,J,I)/sigma0)+m_vals(L)
+                        N_vals(L)=N_vals(L)+1
                     ENDIF
                 ENDDO
             ENDDO
         ENDDO
+        m_vals=m_vals/N_vals
     ENDSUBROUTINE
 
     SUBROUTINE Sigma_By_M_ALL(m_data, siga)
@@ -145,10 +149,9 @@ CONTAINS
         REAL(DP), INTENT(IN) :: sig(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CHARACTER(len=*), PARAMETER :: COND_NAME=HDF5_COND_NAME
         CALL CREATE_EMPTY_FILE(fname, mpi)
         CALL OPEN_FILE_RW(fname, file_id, mpi)
-        CALL WRITE_ARRAY(sig,mpi,  COND_NAME, file_id)
+        CALL WRITE_ARRAY(sig,mpi,  HDF5_COND_NAME, file_id)
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
 
@@ -168,8 +171,6 @@ CONTAINS
         CALL WRITE_ARRAY(siga, mpi,  Siga_NAME, file_id)
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
-
-
 
 
     SUBROUTINE SAVE_M_DATA(fname, m_data, K, mf)
@@ -214,25 +215,25 @@ CONTAINS
 
     ENDSUBROUTINE
 
-        FUNCTION GET_L_FOR_NEXT_Iy(m_data,Iz, Ix, Iy) RESULT(L)
-            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-            INTEGER, INTENT(IN) ::Iz, Ix, Iy
-            INTEGER :: L
-            IF (Iy<UBOUND(m_data%mask,3)) THEN
-                L=m_data%mask(Iz, Ix, Iy+1)
-            ELSE
-                L=m_data%mask_nb(Iz, Ix, Next_Y)
-            ENDIF
-        ENDFUNCTION
+    FUNCTION GET_L_FOR_NEXT_Iy(m_data,Iz, Ix, Iy) RESULT(L)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) ::Iz, Ix, Iy
+        INTEGER :: L
+        IF (Iy<UBOUND(m_data%mask,3)) THEN
+            L=m_data%mask(Iz, Ix, Iy+1)
+        ELSE
+            L=m_data%mask_nb(Iz, Ix, Next_Y)
+        ENDIF
+    ENDFUNCTION
 
-        FUNCTION GET_L_FOR_PREV_Iy(m_data,Iz, Ix, Iy) RESULT(L)
-            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-            INTEGER, INTENT(IN) ::Iz, Ix, Iy
-            INTEGER :: L
-            IF (Iy>LBOUND(m_data%mask,3)) THEN
-                L=m_data%mask(Iz, Ix, Iy-1)
-            ELSE
-                L=m_data%mask_nb(Iz, Ix, Prev_Y)
-            ENDIF
-        ENDFUNCTION
+    FUNCTION GET_L_FOR_PREV_Iy(m_data,Iz, Ix, Iy) RESULT(L)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) ::Iz, Ix, Iy
+        INTEGER :: L
+        IF (Iy>LBOUND(m_data%mask,3)) THEN
+            L=m_data%mask(Iz, Ix, Iy-1)
+        ELSE
+            L=m_data%mask_nb(Iz, Ix, Prev_Y)
+        ENDIF
+    ENDFUNCTION
 ENDMODULE

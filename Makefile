@@ -68,7 +68,7 @@ ifeq ($(filter calc_reponses, $(MAKECMDGOALS)), calc_reponses)
 	USE_HDF5:=1
 endif
 
-ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
+ifeq ($(filter prepare_init_model, $(MAKECMDGOALS)), prepare_init_model)
 	USE_HDF5:=1
 endif
 
@@ -117,9 +117,9 @@ ifeq ($(filter project_cond, $(MAKECMDGOALS)), project_cond)
 	project_cond_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PR_COND_PROG) -o $(PR_COND_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
-ifeq ($(filter convert_model, $(MAKECMDGOALS)), convert_model)
+ifeq ($(filter prepare_init_model, $(MAKECMDGOALS)), prepare_init_model)
 	CNV_MODEL_PROG=./Utilities/prepare_initial_model.F90
-	CNV_MODEL_DEPS=convert_model.deps
+	CNV_MODEL_DEPS=prepare_init_model.deps
 	cnv_model_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CNV_MODEL_PROG) -o $(CNV_MODEL_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
@@ -174,8 +174,8 @@ validator: $(validate_objs)
 	$(FC) $(OPTS)   $(validate_objs)  -o validate_gemmie_input  $(LIBS)
 	echo "DONE!!"
 
-convert_model: $(cnv_model_objs)
-	$(FC) $(OPTS)   $(cnv_model_objs)  -o convert_model  $(LIBS)
+prepare_init_model: $(cnv_model_objs)
+	$(FC) $(OPTS)   $(cnv_model_objs)  -o prepare_init_model  $(LIBS)
 
 simple_earth: $(simple_earth_objs)
 	$(FC) $(OPTS)   $(simple_earth_objs)  -o simple_earth  $(LIBS)
