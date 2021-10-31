@@ -1,5 +1,6 @@
 MODULE MASK_MODULE
     USE PRECISION_CONTROL_MODULE
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE
 
@@ -54,8 +55,8 @@ CONTAINS
         ELSE
             ALLOCATE(M(Nx, Ny))
             CALL GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
-            PRINT*, MINVAL(M), MAXVAL(M)
         ENDIF
+        CALL FINALIZE_MASK_2D(M)
         CALL GENERATE_3D_MASK_BY_2D(M, mask)
     ENDSUBROUTINE
 
@@ -214,4 +215,45 @@ CONTAINS
             I=I+1
         ENDDO
     ENDSUBROUTINE
+
+    SUBROUTINE FINALIZE_MASK_2D(M)
+        INTEGER, INTENT(INOUT) :: M(:,:)
+        INTEGER, ALLOCATABLE :: B(:)
+        INTEGER :: Nx, Ny, Ix, Iy, J    
+        CALL GET_UNIQUE(SIZE(M), M, B)
+        DO J=1, SIZE(B)
+            DO Ix=1,SIZE(M,1)
+                DO Iy=1, SIZE(M,2)
+                    IF (M(Ix,Iy)==B(J)) M(Ix, Iy)=J
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE GET_UNIQUE(N, A, B)
+        INTEGER, INTENT(IN) :: N
+        INTEGER, INTENT(IN) :: A(N)
+        INTEGER, ALLOCATABLE :: B(:)
+        INTEGER, ALLOCATABLE :: tmp(:)
+        INTEGER :: I, J
+        IF (ALLOCATED(B)) DEALLOCATE(B)
+        ALLOCATE(tmp(N))
+        tmp=A
+        CALL SORT_ARRAY(tmp)
+        J=1
+        DO I=2, N
+            IF (tmp(I)/=tmp(I-1)) J=J+1
+        ENDDO
+        ALLOCATE(B(J))
+        J=1
+        B(1)=tmp(N)
+        DO I=N-1, 1,-1
+            IF (tmp(I)/=tmp(I+1)) THEN
+                J=J+1
+                B(J)=tmp(I)
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
+
 ENDMODULE
