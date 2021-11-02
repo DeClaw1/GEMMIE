@@ -10,7 +10,7 @@ MODULE RESPONSES_IO
     USE HDF5_IO_UTILITIES_MODULE
     USE RECIEVERS_UTILS_MODULE
     USE ARRAYS_UTILITIES
-
+    USE MODIFIED_FUNCTIONS_MODULE
     USE RESPONSES_MODULE
 
     IMPLICIT NONE
@@ -60,24 +60,25 @@ MODULE RESPONSES_IO
     CHARACTER(len=*), PARAMETER :: Base_Station_nm="Base "//Station_nm(1:LEN(Station_nm)-1)
     CHARACTER(len=*), PARAMETER :: Station_name=Station_nm(1:LEN(Station_nm)-1)//" name"
     CHARACTER(len=*), PARAMETER :: Response_nm="Response_"
-    CHARACTER(len=*), PARAMETER :: Response_kind_nm="Response Type"
+    CHARACTER(len=*), PARAMETER :: Response_kind_nm="Response_Type"
     CHARACTER(len=*), PARAMETER :: Value_nm="Value"
     CHARACTER(len=*), PARAMETER :: Uncertainty_nm="Uncertainty"
     CHARACTER(len=*), PARAMETER :: Coordinates_nm="Coordinates"
     CHARACTER(len=*), PARAMETER :: Frequency_nm="Frequency"
+    CHARACTER(len=*), PARAMETER :: Angle_nm="Angle"
 
 
-     CHARACTER(len=*), PARAMETER :: Impedance_Tensor_nm="Impedance Tensor"
-     CHARACTER(len=*), PARAMETER :: Intersite_Impedance_Tensor_nm="Intersite Impedance Tensor"
-     CHARACTER(len=*), PARAMETER :: Tipper_nm="Tipper"
-     CHARACTER(len=*), PARAMETER :: Horizontal_Electric_Tensor_nm="Horizontal Electric Tensor"
-     CHARACTER(len=*), PARAMETER :: Horizontal_Magnetic_Tensor_nm="Horizontal Magnetic Tensor"
-     CHARACTER(len=*), PARAMETER :: Generalized_Impedance_nm     ="Generalized Impedance"
-     CHARACTER(len=*), PARAMETER :: Apparent_Resistivity_nm      ="Apparent Resistivity"
-     CHARACTER(len=*), PARAMETER :: Impedance_Phase_nm           ="Impedance Phase"
-     CHARACTER(len=*), PARAMETER :: Total_Electric_Field_nm      ="Total Electric_Field"
-     CHARACTER(len=*), PARAMETER :: Total_Magnetic_Field_nm      ="Total Magnetic_Field"
-     CHARACTER(len=*), PARAMETER :: C_response_nm                ="C response"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Impedance_Tensor_nm="Impedance_Tensor"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Intersite_Impedance_Tensor_nm="Intersite_Impedance_Tensor"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Tipper_nm="Tipper"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Horizontal_Electric_Tensor_nm="Horizontal_Electric_Tensor"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Horizontal_Magnetic_Tensor_nm="Horizontal_Magnetic_Tensor"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Generalized_Impedance_nm     ="Generalized_Impedance"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Apparent_Resistivity_nm      ="Apparent_Resistivity"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Impedance_Phase_nm           ="Impedance_Phase"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Total_Electric_Field_nm      ="Total_Electric_Field"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Total_Magnetic_Field_nm      ="Total_Magnetic_Field"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: C_response_nm                ="C_response"
 
     PUBLIC :: STORE_STATION_DATA, STORE_ALL_STATIONS
     PUBLIC :: ADD_STATION_DATA
@@ -329,6 +330,7 @@ MODULE RESPONSES_IO
             CALL CREATE_GROUP(st_id, Response_nm, Nrp_max+1, resp_id)
 
             CALL ADD_ATTRIBUTE(resp_id, Frequency_nm, resp%freq)
+            CALL ADD_ATTRIBUTE(resp_id, Angle_nm, resp%angle)
             CALL GET_RESPONSE_NAME(resp%resp_kind, resp_nm)
             CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, TRIM(resp_nm))
 
@@ -564,7 +566,9 @@ MODULE RESPONSES_IO
                         Station%obs_data(Jrp)%freq=freq
                         Station%obs_data(Jrp)%I_base=I_base
                         CALL LOAD_RESPONSE(rp_id, Station%obs_data(Jrp))
-
+                        CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Angle_nm, &
+                            Station%obs_data(Jrp)%angle)
+                        Station%obs_data(Jrp)%angle=DEG2RAD(Station%obs_data(Jrp)%angle)
                         Nrf=Nrf+SIZE(Station%obs_data(Jrp)%val)
                         Jrp=Jrp+1
                         CALL CLOSE_GROUP(rp_id)
@@ -794,7 +798,7 @@ MODULE RESPONSES_IO
                 CASE(C_response_nm)
                     resp_kind=  C_response
                 CASE DEFAULT
-                    CALL PRINTF_ERR("UNSUPPORTED RESPONSE NAME: ", TRIM(resp_name))
+                    CALL LOGGER_ERROR("UNSUPPORTED RESPONSE NAME: "//TRIM(resp_name))
                     CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                     STOP 25
             ENDSELECT

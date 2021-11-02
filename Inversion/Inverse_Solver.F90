@@ -120,8 +120,8 @@ CONTAINS
             IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
                 CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
                 inv_problem%Nrf=Nrf
-                CALL PRINTF_LOG("Weights in repsponses misfit are normalized by the number of responses:", Nrf)
-                CALL LOGGER("In typical case that means that acceptable final mistfit should be less than 1")
+                CALL PRINTF_LOG("Weights in responses' misfit are normalized by the number of responses:", Nrf)
+                CALL LOGGER("In typical (ideal) case that means that acceptable final mistfit should be less than 1")
             ENDIF
 
             CALL SET_BASE_STATIONS_PROC(inv_problem)
@@ -230,6 +230,7 @@ CONTAINS
 
                                 CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
                                 CALL CALCULATE_TARGET_FUNCTION(inv_problem)
+
                                 CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
 
                                 IF (SMALL_MISFIT(inv_problem)) THEN
@@ -652,6 +653,10 @@ CONTAINS
                     CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, RESP%I_src(I),&
                         fields, E_t(:,I), H_t(:,I))
                 ENDDO
+                
+                CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
+                CALL ROTATE_FIELDS(RESP, ROT_FWD, H_t)
+
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, RESP, add_prm)
             ENDASSOCIATE
 
@@ -675,6 +680,8 @@ CONTAINS
                     E_b(:,I)=F_b(1:3, RESP%I_src(I))
                     H_b(:,I)=F_b(4:6, RESP%I_src(I))
                 ENDDO
+                CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
+                CALL ROTATE_FIELDS(RESP, ROT_FWD, H_t)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, E_b, H_b, RESP)
             ENDASSOCIATE
 
@@ -807,14 +814,24 @@ CONTAINS
             COMPLEX(DP), INTENT(INOUT) :: H(H_X:,:)
             COMPLEX(DP), INTENT(INOUT) :: E_b(E_X:,:,:)
             COMPLEX(DP), INTENT(INOUT) :: H_b(H_X:,:,:)
+#ifdef old
             COMPLEX(DP) :: U(SIZE(model_data%val,1), SIZE(model_data%val,2))
             COMPLEX(DP) :: V(SIZE(model_data%val,2), SIZE(model_data%val,2))
+#endif
+            COMPLEX(DP) :: E_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP) :: Eb_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
+
+            COMPLEX(DP) :: H_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP) :: Hb_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
+
             REAL(DP)  :: X(2,2), Y(2,2)
             INTEGER :: Ns, I, Ic 
 
             ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
                 Ns=SIZE(model_data%I_src)
+                
                 IF (model_data%resp_kind/=Impedance_Phase) THEN
+#ifdef old
                     DO I=1, Ns
                         DO Ic=1, SIZE(model_data%val,1)
                             U(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
@@ -825,9 +842,36 @@ CONTAINS
                                 *model_data%dval_v(:,:,Ic, I))
                         ENDDO
                     ENDDO
+#endif
+                    DO I=1, Ns
+
+                        DO Ic=E_X, E_Z
+                            E_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                *model_data%dval_E(:,:,Ic, I))
+                        ENDDO
+                        DO Ic=H_X, H_Z
+                            H_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                *model_data%dval_H(:,:,Ic, I))
+                        ENDDO
+
+                    ENDDO
+                    IF ((model_data%I_base/=INSITE_RESP)) THEN
+                        DO I=1,Ns
+                            DO Ic=E_X, E_Z
+                                Eb_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                    *model_data%dval_Eb(:,:,Ic, I))
+                            ENDDO
+
+                            DO Ic=H_X, H_Z
+                                Hb_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                    *model_data%dval_Hb(:,:,Ic, I))
+                            ENDDO
+                        ENDDO
+                    ENDIF
                 ELSE
                     X=REAL(model_data%val, DP)
                     Y=REAL(obs_data%val, DP)
+#ifdef old
                     DO I=1, Ns
                         DO Ic=1, SIZE(model_data%val,1)
                             U(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
@@ -838,8 +882,37 @@ CONTAINS
                                 *model_data%dval_v(:,:,Ic, I))
                         ENDDO
                     ENDDO
+#endif
+                    DO I=1,Ns
+                        DO Ic=E_X, E_Z
+                            E_loc(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                *model_data%dval_E(:,:,Ic, I))
+                        ENDDO
+                        DO Ic=H_X, H_Z
+                            H_loc(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                *model_data%dval_H(:,:,Ic, I))
+                        ENDDO
+                    ENDDO
                 ENDIF
 
+                CALL ROTATE_FIELDS(model_data, ROT_FWD, E_loc)
+                CALL ROTATE_FIELDS(model_data, ROT_FWD, H_loc)
+                
+                DO I=1, Ns
+                    CALL ADD_TO(E(:, I_src(I)), E_loc(:,I))
+                    CALL ADD_TO(H(:, I_src(I)), H_loc(:,I))
+                ENDDO
+
+                IF ((model_data%I_base/=INSITE_RESP)) THEN
+                    DO I=1, Ns
+                        CALL ADD_TO(E_b (:, I_src(I), I_b), Eb_loc(:,I))
+                        CALL ADD_TO(H_b (:, I_src(I), I_b), Hb_loc(:,I))
+                    ENDDO
+                ENDIF
+
+                RETURN
+
+#ifdef old
                 SELECTCASE (model_data%resp_kind)
 
                     CASE (Tipper)
@@ -880,6 +953,7 @@ CONTAINS
                         CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
                         STOP 25
                 ENDSELECT
+#endif
             ENDASSOCIATE
 
         ENDSUBROUTINE

@@ -25,6 +25,8 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
     CHARACTER(len=*), PARAMETER :: flag_proj='--proj'
+    CHARACTER(len=*), PARAMETER :: flag_scale='--scale'
+    CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
 
     LOGICAL, PARAMETER :: REALATIVE_NOISE=.TRUE.
     LOGICAL, PARAMETER :: ABSOLUTE_NOISE=.NOT. REALATIVE_NOISE
@@ -36,15 +38,21 @@ PROGRAM PREPARE_RESPONSES
     ENDINTERFACE
 
 
+    TYPE EDI_PARAMS_TYPE
+        TYPE(PROJ_SUB) :: PROJ
+        REAL(DP) :: sc=-R_ONE
+        LOGICAL :: conj=.FALSE.
+    ENDTYPE
+
 
     CHARACTER(len = 4096), ALLOCATABLE:: fin_nm(:)
     CHARACTER(len=:), ALLOCATABLE :: fout_nm, proj_nm
-    TYPE(PROJ_SUB) :: PROJ
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER::N ,   K_resp, N_site
     CHARACTER(len=128) ::arg, arg2
     REAL(DP) :: noise_level
     REAL(DP) :: B_coords(3)
+    TYPE(EDI_PARAMS_TYPE) :: edi_prms
     mpi%me=0
     mpi%comm_size=1
 
@@ -86,6 +94,7 @@ PROGRAM PREPARE_RESPONSES
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords, N_site)
         CASE (flag_extract_num)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_NUM(fin_nm(1), fin_nm(2), fout_nm)
         CASE (flag_extract_coords)
@@ -95,8 +104,8 @@ PROGRAM PREPARE_RESPONSES
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL ADD_RESPONSES_FROM_ASC_FILE(fin_nm, fout_nm, 1, -R_ONE)
         CASE (flag_add_edi)
-            CALL PARSE_ARGS_FOR_EDI(1, fin_nm, fout_nm, PROJ)
-            CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, 1, PROJ)
+            CALL PARSE_ARGS_FOR_EDI(1, K_resp, fin_nm, fout_nm, edi_prms)
+            CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, K_resp, edi_prms)
         CASE DEFAULT
             CALL LOGGER("Unsupported command: "//TRIM(arg))
             CALL LOGGER("Supported commands are: "//flag_add//' '&
@@ -117,17 +126,17 @@ PROGRAM PREPARE_RESPONSES
             INTEGER, INTENT(IN) :: Nshift
             CHARACTER(len=*), INTENT(INOUT) :: fname(2)
             INTEGER, INTENT(OUT) :: Rtp
-            CHARACTER(len=*), INTENT(INOUT) :: fout
+            CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: fout
             REAL(DP), INTENT(OUT) ::nl
             REAL(DP), INTENT(OUT) :: B_coords(3)
             CHARACTER(len=128) ::str
+            CHARACTER(len=1024) ::tmp
             INTEGER :: M, L
             CALL GET_COMMAND_ARGUMENT(Nshift+1, fname(1))
             CALL GET_COMMAND_ARGUMENT(Nshift+2, fname(2))
 
             CALL GET_COMMAND_ARGUMENT(Nshift+3, str)
             READ(str, *) Rtp
-
             IF (IS_INTERSITE(Rtp)) THEN
                 L=4
                 CALL GET_COMMAND_ARGUMENT(Nshift+4, str)
@@ -146,8 +155,10 @@ PROGRAM PREPARE_RESPONSES
                 L=0
             ENDIF
 
-            CALL GET_COMMAND_ARGUMENT(Nshift+4+L, fout)
-            
+            CALL GET_COMMAND_ARGUMENT(Nshift+4+L, tmp)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(tmp)):: fout)
+            fout=TRIM(tmp)
+
             M=COMMAND_ARGUMENT_COUNT()
             IF (M>Nshift+4+L) THEN
                 CALL GET_COMMAND_ARGUMENT(Nshift+5+L, str)
@@ -351,23 +362,37 @@ PROGRAM PREPARE_RESPONSES
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_RESPONSES_FROM_EDI_FILE(fin_name, fout_name, Rtp, PROJ)
+        SUBROUTINE ADD_RESPONSES_FROM_EDI_FILE(fin_name, fout_name, Rtp, prms)
             CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
             INTEGER, INTENT(IN) :: Rtp
-            TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+            TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
             CHARACTER(len=*), PARAMETER :: freq_nm='FREQ'
+            CHARACTER(len=*), PARAMETER :: ROT_nm='ZROT'
             CHARACTER(len=256) ::resp_name
             INTEGER(HID_T) :: file_id
             TYPE (STATION_TYPE) :: Station
             INTEGER :: I, Ib, U, stat
             CHARACTER(len=:), ALLOCATABLE :: fstr
             INTEGER :: Nfreq, Ifreq
-            REAL(DP), ALLOCATABLE :: freqs(:), TMP(:)
+            REAL(DP), ALLOCATABLE :: freqs(:), TMP(:), angles(:)
             COMPLEX(DP), ALLOCATABLE :: resp_vals(:,:)
             REAL(DP), ALLOCATABLE :: resp_var(:,:)
+            REAL(DP) :: c
             REAL(DP) :: colat, lon
             REAL(DP) :: X, Y, Z
+            REAL(DP) :: angle_proj
             Z=R_ZERO
+            IF (prms%sc<R_ZERO) THEN
+                c=R_ONE
+            ELSE
+                c=prms%sc*R_TWO*PI*MU0
+                IF (Rtp==Impedance_Tensor) THEN
+                    CALL PRINTF_LOG("The input impedances will be treated as scaled by: ", c)
+                ENDIF
+            ENDIF
+            IF (prms%conj) THEN
+                CALL LOGGER("The input values will be CONJUGATED during conversion")
+            ENDIF
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
             CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
             DO I=1, SIZE(fin_name)
@@ -375,46 +400,56 @@ PROGRAM PREPARE_RESPONSES
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
                 CALL GET_COLAT_LON(fstr, colat, lon)
                 Station%N=1
-                CALL PROJ%SPH_TO_CART(colat, lon, X, Y, PROJ%add_data)
+                CALL prms%PROJ%SPH_TO_CART(colat, lon, X, Y, prms%PROJ%add_data)
+                angle_proj=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(colat, lon, prms%PROJ%add_data))
                 Station%coords=[X, Y, Z]
                 Station%st_name=TRIM(fin_name(I))
                 Nfreq=GET_NFREQ_EDI(fstr)
                 ALLOCATE(freqs(Nfreq))
+                ALLOCATE(angles(Nfreq))
                 CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
+                CALL READ_VALUES_EDI(fstr, ROT_nm, angles)
                 IF (Rtp==Impedance_Tensor) THEN
                     ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
                     CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    resp_vals=resp_vals*c
+                    resp_var=resp_var*c
                 ELSEIF(Rtp==Tipper) THEN
                     ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
                     CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                ENDIF
+
+                IF (prms%conj) THEN
+                    resp_vals=CONJG(resp_vals)
                 ENDIF
                 DO Ifreq=1, Nfreq
                     ALLOCATE(Station%obs_data(1))
                     Station%obs_data(1)%freq=freqs(Ifreq)
                     Station%obs_data(1)%resp_kind=Rtp
                     Station%obs_data(1)%I_base=Ib
+                    Station%obs_data(1)%angle=angle_proj+angles(Ifreq)
                     CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
 
-                IF (Rtp==Impedance_Tensor) THEN
+                    IF (Rtp==Impedance_Tensor) THEN
 
-                    Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 4)
-                    Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 3)
-                    Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 2)
-                    Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 1)
+                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 4)
+                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 3)
+                        Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 2)
+                        Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 1)
 
-                    Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 4)
-                    Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 3)
-                    Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 2)
-                    Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 1)
+                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 4)
+                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 3)
+                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 2)
+                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 1)
 
-                ELSEIF(Rtp==Tipper) THEN
+                    ELSEIF(Rtp==Tipper) THEN
 
-                    Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
-                    Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
+                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
+                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
 
-                    Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
-                    Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
-                ENDIF
+                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
+                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
+                    ENDIF
 
                     CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
                     DEALLOCATE(Station%obs_data)
@@ -581,7 +616,6 @@ PROGRAM PREPARE_RESPONSES
                 //" to "//TRIM(fout))
             CALL CREATE_EMPTY_FILE(TRIM(fout))
             CALL OPEN_FILE_RW(TRIM(fout), file_out_id)
-
             U=OPEN_FOR_READ(TRIM(Stations_list))
             Ipos=1
             in_num=.FALSE.
@@ -854,16 +888,19 @@ PROGRAM PREPARE_RESPONSES
             V2=mag*SIN(PI2*U2)+mu
         ENDSUBROUTINE
 
-    SUBROUTINE PARSE_ARGS_FOR_EDI(Nshift, edi_files, fout, PROJ)
+    SUBROUTINE PARSE_ARGS_FOR_EDI(Nshift, Rtp, edi_files, fout, prms)
         INTEGER , INTENT(IN) :: Nshift
+        INTEGER, INTENT(OUT) :: Rtp
         CHARACTER(len=*), ALLOCATABLE, INTENT(OUT) :: edi_files(:)
         CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fout
-        TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+        TYPE(EDI_PARAMS_TYPE), INTENT(OUT) :: prms
         INTEGER :: I, J, N, Nin
         CHARACTER(len=1024) :: arg
         CHARACTER(len=1024), ALLOCATABLE :: tmp(:)
         N=COMMAND_ARGUMENT_COUNT()
         I=Nshift+1
+        prms%sc=-R_ONE
+        Rtp=IMPEDANCE_TENSOR
         DO WHILE( I<=N)
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 SELECTCASE (TRIM(arg))
@@ -887,7 +924,17 @@ PROGRAM PREPARE_RESPONSES
                      I=J-1
                  CASE (flag_proj)
                         I=I+1
-                        CALL READ_PROJECTION(I, PROJ)
+                        CALL READ_PROJECTION(I, prms%PROJ)
+                 CASE (flag_scale)
+                        I=I+1
+                         CALL GET_COMMAND_ARGUMENT(I, arg)
+                         READ(arg,*) prms%sc
+                 CASE (flag_conj)
+                     prms%conj=.TRUE.
+                 CASE ("--"//Impedance_tensor_nm)
+                     Rtp=Impedance_Tensor
+                 CASE ("--"//Tipper_nm)
+                     Rtp=Tipper
                  CASE DEFAULT
                      CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
          ENDSELECT

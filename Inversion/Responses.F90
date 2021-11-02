@@ -43,10 +43,17 @@ MODULE RESPONSES_MODULE
 
     INTEGER, PUBLIC, PARAMETER :: INSITE_RESP=-10
 
+    REAL(DP), PUBLIC, PARAMETER :: ROT_FWD=R_ONE
+    REAL(DP), PUBLIC, PARAMETER :: ROT_BWD=-ROT_FWD
+
+    INTEGER, PARAMETER :: MAX_POL_PER_RESPONSE=3
+
+
     TYPE OBSERVED_RESPONSES
         INTEGER :: resp_kind=UNDEFINED_RESPONSE
         INTEGER :: I_base=INSITE_RESP   !Base station number. -1 means insite response
         REAL(DP) :: freq =-R_ONE
+        REAL(DP) :: angle=R_ZERO ! rotate modelled responses to this angle to get observed ones
         COMPLEX(DP), ALLOCATABLE :: val(:,:)
         REAL(DP), ALLOCATABLE :: W(:,:) 
     ENDTYPE
@@ -56,9 +63,14 @@ MODULE RESPONSES_MODULE
         INTEGER :: I_base=INSITE_RESP !Base station number.
         INTEGER :: J_base_ind=-1  !index of base station in base stations array
         REAL(DP) :: freq =-R_ONE
+        REAL(DP) ::  sin_rot=R_ZERO, cos_rot=R_ZERO
         COMPLEX(DP), ALLOCATABLE :: val(:,:)
-        COMPLEX(DP), ALLOCATABLE :: dval_u(:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: dval_v(:,:,:,:)
+!        COMPLEX(DP), ALLOCATABLE :: dval_u(:,:,:,:)
+!        COMPLEX(DP), ALLOCATABLE :: dval_v(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: dval_E(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: dval_H(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: dval_Eb(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: dval_Hb(:,:,:,:)
         INTEGER, ALLOCATABLE :: I_src(:) !Indexes in run_data%Sources
     ENDTYPE
 
@@ -85,6 +97,7 @@ MODULE RESPONSES_MODULE
     PUBLIC :: RESPONSES_TYPE, CALCULATE_RESPONSE_AND_DERIVATIVES
     PUBLIC :: PREPARE_MODELLED_RESPONSES, ALLOCATE_OBSERVED_RESPONSE
     PUBLIC :: IS_INTERSITE
+    PUBLIC :: ROTATE_FIELDS
 CONTAINS
 
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE(E, H, RESP, add_prm) 
@@ -92,23 +105,44 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: H(:,:)
         TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
         REAL(DP), INTENT(IN) :: add_prm
+        COMPLEX(DP) ::dval_u(SIZE(RESP%val,1), SIZE(RESP%val,2), 3, SIZE(RESP%dval_E,4))
+        COMPLEX(DP) ::dval_v(SIZE(RESP%val,1), SIZE(RESP%val,2), 3, SIZE(RESP%dval_E,4))
         
+        RESP%dval_E = C_ZERO
+        RESP%dval_H = C_ZERO
+
+        dval_u=C_ZERO
+        dval_v=C_ZERO
         SELECTCASE (RESP%resp_kind)
             CASE (Tipper)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(3:3, 1:2), &
-                    H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
+                    !H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
+                    H(1:2,1:2), RESP%val, dval_u, dval_v)
+                RESP%dval_H(:, :, H_X:H_Y, 1:2)=dval_v(:,:,1:2,1:2)
+                RESP%dval_H(:, :, H_Z:H_Z, 1:2)=dval_u(:,:,1:1,1:2)
 
             CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
-                    H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
+               !     H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
+                    H(1:2,1:2), RESP%val, dval_u, dval_v)
                 IF(RESP%resp_kind==Apparent_Resistivity) THEN
-                    CALL IMPEDANCE_TO_APPARENT_RESISTIVITY(RESP, add_prm)
+                    CALL IMPEDANCE_TO_APPARENT_RESISTIVITY_2(RESP%val, &
+                       dval_u, dval_v, RESP%freq)
                 ELSEIF (RESP%resp_kind==Impedance_Phase) THEN
-                    CALL IMPEDANCE_TO_PHASE(RESP)
+                    CALL IMPEDANCE_TO_PHASE_2(RESP%val, &
+                       dval_u, dval_v, RESP%freq)
                 ENDIF
+
+                RESP%dval_E(:,:,E_X:E_Y,:)=dval_u(:,:,1:2,:)
+                RESP%dval_H(:,:,H_X:H_Y,:)=dval_v(:,:,1:2,:)
+
             CASE (Generalized_Impedance)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H, &
-                     RESP%val, RESP%dval_u, RESP%dval_v)
+                     RESP%val, dval_u, dval_v)
+
+                RESP%dval_E(:,:,E_X:E_Y,:)=dval_u(:,:,1:2,:)
+                RESP%dval_H(:,:,H_X:H_Y,:)=dval_v(:,:,1:2,:)
+
            CASE (C_response)
                 !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, RESP%dval_u, RESP%dval_v)
                 CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
@@ -129,7 +163,7 @@ CONTAINS
             CASE (Tipper)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(3:3, 1:2), &
                     H(1:2,1:2), RESP%val)
-
+                  
             CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
                     H(1:2,1:2), RESP%val)
@@ -150,7 +184,7 @@ CONTAINS
                 STOP 25
         ENDSELECT
     ENDSUBROUTINE
-
+#ifdef old
     SUBROUTINE IMPEDANCE_TO_APPARENT_RESISTIVITY(RESP, w)
         TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
         REAL(DP), INTENT(IN) :: w
@@ -182,7 +216,7 @@ CONTAINS
         val=ATAN2(AIMAG(RESP%val), REAL(RESP%val,DP))
         DO I=1,2
             DO J=1,2
-                rho=ABS(RESP%val(J,I))**2/RESP%freq/MU0/Pi/R_TWO
+                rho=ABS(RESP%val(J,I))**2/RESP%freq/MU0/PI/R_TWO
                 IF (rho < ABS_TH) THEN
                     RESP%val(J,I)=C_ONE
                     RESP%dval_u(J,:I,:,:)=C_ZERO
@@ -200,30 +234,112 @@ CONTAINS
         RESP%dval_u=dE
         RESP%dval_v=dH
     ENDSUBROUTINE
+#else
+    SUBROUTINE IMPEDANCE_TO_APPARENT_RESISTIVITY_2(Z, du, dv, freq)
+        COMPLEX(DP), INTENT(INOUT) :: Z(:,:) 
+        COMPLEX(DP), INTENT(INOUT) :: du(:,:,:,:)
+        COMPLEX(DP), INTENT(INOUT) :: dv(:,:,:,:)
+        REAL(DP), INTENT(IN) :: freq
+        REAL(DP) :: val(2,2)
+        COMPLEX(DP) :: dE(2,2,2,2)
+        COMPLEX(DP) :: dH(2,2,2,2)
+        INTEGER :: I, J
+        REAL(DP) :: w
+        w=freq*PI*R_TWO
+        val=ABS(Z)**2/w/MU0
+        DO I=1,2
+            DO J=1,2
+                dE(:,:,J,I)=C_TWO*CONJG(Z)/w/MU0*du(:,:,J,I)
+                dH(:,:,J,I)=C_TWO*CONJG(Z)/w/MU0*dv(:,:,J,I)
+            ENDDO
+        ENDDO
 
+        Z=CMPLX(val, KIND=DP)
+        du(:,:,1:2,1:2)=dE
+        dv(:,:,1:2,1:2)=dH
+    ENDSUBROUTINE
+
+
+    SUBROUTINE IMPEDANCE_TO_PHASE_2(Z, du, dv, freq)
+        COMPLEX(DP), INTENT(INOUT) :: Z(:,:) 
+        COMPLEX(DP), INTENT(INOUT) :: du(:,:,:,:)
+        COMPLEX(DP), INTENT(INOUT) :: dv(:,:,:,:)
+        REAL(DP), INTENT(IN) :: freq
+        REAL(DP) :: val(2,2)
+        COMPLEX(DP) :: dE(2,2,2,2)
+        COMPLEX(DP) :: dH(2,2,2,2)
+        INTEGER :: I, J
+        REAL(DP), PARAMETER :: ABS_TH=1e-10_DP
+        REAL(DP) :: rho
+        val=ATAN2(AIMAG(Z), REAL(Z, DP))
+        DO I=1,2
+            DO J=1,2
+                rho=ABS(Z(J,I))**2/freq/MU0/PI/R_TWO
+                IF (rho < ABS_TH) THEN
+                    Z(J,I)=PI/R_TWO
+                    du(J,:I,:,:)=C_ZERO
+                    dv(J,:I,:,:)=C_ZERO
+                ENDIF
+            ENDDO
+        ENDDO
+
+        DO I=1,2
+            DO J=1,2
+                dE(:,:,J,I)=-C_IONE/Z*du(:,:,J,I)
+                dH(:,:,J,I)=-C_IONE/Z*dv(:,:,J,I)
+            ENDDO
+        ENDDO
+        Z=CMPLX(val, KIND=DP)
+        du=dE
+        dv=dH
+    ENDSUBROUTINE
+#endif
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INTERSITE(E, H, E_b, H_b, RESP) 
         COMPLEX(DP), INTENT(IN) :: E(:,:)
         COMPLEX(DP), INTENT(IN) :: H(:,:)
         COMPLEX(DP), INTENT(IN) :: E_b(:,:)
         COMPLEX(DP), INTENT(IN) :: H_b(:,:)
         TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
+        COMPLEX(DP) ::dval_u(SIZE(RESP%val,1), SIZE(RESP%val,2), 3, SIZE(RESP%dval_E,4))
+        COMPLEX(DP) ::dval_v(SIZE(RESP%val,1), SIZE(RESP%val,2), 3, SIZE(RESP%dval_E,4))
         
+        dval_u=C_ZERO
+        dval_v=C_ZERO
+        
+        RESP%dval_E  =C_ZERO
+        RESP%dval_Eb  =C_ZERO
+        RESP%dval_H =C_ZERO
+        RESP%dval_Hb =C_ZERO
+
         SELECTCASE (RESP%resp_kind)
 
             CASE (Intersite_Impedance_Tensor) !Magnetic fields from base site
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
-                    H_b(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
+                    H_b(1:2,1:2), RESP%val, dval_u, dval_v)
+
+                RESP%dval_E(:,:,E_X:E_Y,:)=dval_u(:,:,1:2,:)
+                RESP%dval_Hb(:,:,H_X:H_Y,:)=dval_v(:,:,1:2,:)
+
 
             CASE (Horizontal_Electric_Tensor)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
-                    E_b(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
-            CASE (Horizontal_Magnetic_Tensor)
-                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(1:2, 1:2), &
-                    H_b(1:2, 1:2), RESP%val, RESP%dval_u, RESP%dval_v)
+                    E_b(1:2,1:2), RESP%val, dval_u, dval_v)
+                RESP%dval_E  (:,:,E_X:E_Y, :)=dval_u(:,:,1:2,:)
+                RESP%dval_Eb (:,:,E_X:E_Y, :)=dval_v(:,:,1:2,:)
 
+            CASE (Horizontal_Magnetic_Tensor)
+
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(1:2, 1:2), &
+                    H_b(1:2,1:2), RESP%val, dval_u, dval_v)
+                RESP%dval_H  (:,:,H_X:H_Y, :)=dval_u(:,:,1:2,:)
+                RESP%dval_Hb (:,:,H_X:H_Y, :)=dval_v(:,:,1:2,:)
             CASE (Generalized_Impedance)
-                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2,1:3), H_b(1:3,1:3), &
-                     RESP%val, RESP%dval_u, RESP%dval_v)
+
+                CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:3), &
+                    H_b(1:2,1:3), RESP%val, dval_u, dval_v)
+
+                RESP%dval_E(:,:,E_X:E_Y,:)=dval_u(:,:,1:2,:)
+                RESP%dval_Hb(:,:,H_X:H_Y,:)=dval_v(:,:,1:2,:)
             CASE DEFAULT
                 CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE:  ", RESP%resp_kind)
                 CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
@@ -305,6 +421,21 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE ROTATE_FIELDS(RESP, DIR, EH) 
+        TYPE (RESPONSES_TYPE), INTENT(IN) :: RESP
+        REAL(DP), INTENT(IN) :: DIR
+        COMPLEX(DP), INTENT(INOUT) :: EH(:,:)
+        COMPLEX(DP) :: Ux, Uy
+        INTEGER :: I
+        DO I=1, SIZE(EH,2)
+            Ux= RESP%cos_rot*EH(1, I)     + RESP%sin_rot*EH(2,I)*DIR
+            Uy=-RESP%sin_rot*EH(1, I)*DIR + RESP%cos_rot*EH(2,I)
+            EH(1,I)=Ux
+            EH(2,I)=Uy
+        ENDDO
+    ENDSUBROUTINE
+
+
     SUBROUTINE SET_SOURCES_INDEXES(run_data, RESP)
         TYPE (RUN_INPUT), INTENT(IN) :: run_data
         TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
@@ -380,6 +511,7 @@ CONTAINS
         INTEGER, ALLOCATABLE, INTENT(IN) :: base_stations(:)
         TYPE (STATION_TYPE), INTENT(INOUT) :: Stations(:)
         INTEGER :: Ist, Irp, Ib
+        INTEGER :: Npol
         DO Ist=1, SIZE(Stations)
             IF (ALLOCATED(Stations(Ist)%obs_data)) THEN
                 ALLOCATE(Stations(Ist)%modelled_data(SIZE(Stations(Ist)%obs_data)))
@@ -400,31 +532,45 @@ CONTAINS
                         ENDIF
 
                         modelled%freq=obs%freq
+                        modelled%cos_rot=COS(obs%angle)
+                        modelled%sin_rot=SIN(obs%angle)
+
                         SELECTCASE (obs%resp_kind)
                             CASE (Tipper)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND2)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND2_DU)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
-
-                            CASE (Impedance_Tensor, Intersite_Impedance_Tensor, &
-                                    Apparent_Resistivity, Impedance_Phase, &
+    !                            CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND2_DU)
+    !                            CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
+                                Npol=2
+                            CASE (Impedance_Tensor, &
+                                    Apparent_Resistivity, Impedance_Phase)
+                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND4)
+     !                           CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
+      !                          CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
+                                Npol=2
+                            CASE ( Intersite_Impedance_Tensor, &
                                     Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND4)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
+       !                         CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
+        !                        CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
+                                Npol=2
                             CASE (Generalized_Impedance)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND6)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND6_D)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND6_D)
+         !                       CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND6_D)
+          !                      CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND6_D)
+                                Npol=3
                             CASE (C_response)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND1)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND1_DU)
-                                CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND1_DV)
+           !                     CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND1_DU)
+            !                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND1_DV)
+                                Npol=1
                             CASE DEFAULT
                                 CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", obs%resp_kind)
                                 CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                                 STOP 25
                         ENDSELECT
+
+                        CALL ALLOCATE_DEH(Npol, modelled)
+
                         CALL SET_SOURCES_INDEXES(run_data, modelled)
                     ENDASSOCIATE
                 ENDDO
@@ -433,6 +579,31 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE ALLOCATE_DEH(Npol, resp)
+        INTEGER, INTENT(IN) :: Npol
+        TYPE(RESPONSES_TYPE), INTENT(INOUT) :: resp
+        IF (ALLOCATED(resp%dval_E)) DEALLOCATE(resp%dval_E)
+        IF (ALLOCATED(resp%dval_H)) DEALLOCATE(resp%dval_H)
+        ALLOCATE(resp%dval_E(SIZE(resp%val,1), SIZE(resp%val,2),&
+            E_X:E_Z, Npol))
+        ALLOCATE(resp%dval_H(SIZE(resp%val,1), SIZE(resp%val,2),&
+            H_X:H_Z, Npol))
+
+        resp%dval_E=C_ZERO
+        resp%dval_H=C_ZERO
+
+        IF (resp%I_base/=INSITE_RESP) THEN
+            IF (ALLOCATED(resp%dval_Eb)) DEALLOCATE(resp%dval_Eb)
+            IF (ALLOCATED(resp%dval_Hb)) DEALLOCATE(resp%dval_Hb)
+            ALLOCATE(resp%dval_Eb(SIZE(resp%val,1), SIZE(resp%val,2),&
+                E_X:E_Z, Npol))
+            ALLOCATE(resp%dval_Hb(SIZE(resp%val,1), SIZE(resp%val,2),&
+                H_X:H_Z, Npol))
+
+            resp%dval_Eb=C_ZERO
+            resp%dval_Hb=C_ZERO
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_OBSERVED_RESPONSE(obs)
         TYPE(OBSERVED_RESPONSES), INTENT(INOUT) :: obs
