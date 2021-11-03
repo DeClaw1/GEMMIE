@@ -1,0 +1,81 @@
+
+{
+	"Problem type": "CARTESIAN 3D",
+
+	"Solve Equation":true, 
+	"Save Solution":true, 
+
+	"Recalculate Fields":true, 
+
+	"Output directory": "INVERSION_COMMEMI3D3_VR2_N", 
+	"Input directory": ".", 
+
+	"Reuse tensors": true,
+	"IO FORMAT" : "HDF5",
+
+	"Processes per source":-2,
+
+	"Polynomial orders":{
+		"X":	2,
+		"Y":	2,
+		"Z":	3
+	},
+
+	"Anomaly":{
+		"Nx" : 32  ,
+		"Ny" : 32 ,
+		"Lx" : 80000 ,
+		"Ly" : 80000 ,
+
+		"Origin": {"X": 40000, "Y": 40000},
+		"zborders" :[0, 100, 1000, 3000,  6000, 10000, 15000, 20000, 25000, 30000]
+
+
+	},
+	"Background":{
+		"Conductivity":[1e-1,1e-2, 10e0],
+		"Permittivity":[],
+		"Thickness":[10000,20000]
+	},
+
+
+	"Recievers":
+	{
+		"Depths":[0],
+		"Areas":[
+			{"X shift":	0, "Y shift": 0 }
+		]
+
+	},
+
+	"Inversion":{
+		"Observations":	"Z_64_sites.h5",
+
+		"Final responses":"fin_resp.h5",
+		"Initial model" : "voronoi_mask_2.h5", 
+		"Final model": "fin_cond.h5",
+		"Lambda": 0.01,
+
+		"Total misfit threshold" : 0.25,
+		"Maximal misfit threshold" : 1,
+
+		"Gradient threshold" : 1e-5,
+		"Bounded optimization":false,
+		"Maximal conductivity" :1e1,
+		"Minimal conductivity" :1e-4,
+		"Stabilizer type": 2,
+		"Stabilizer parameters" :1,
+		"LBFGS memory size": 50
+	},
+
+
+
+	"FGMRES":{
+		"OuterBufferSize": 200,
+		"InnerBufferSize": 25,
+		"MaxRestart":300,
+		"Tolerance":5e-5
+	}
+
+
+}
