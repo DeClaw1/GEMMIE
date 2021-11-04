@@ -348,6 +348,8 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
 
         CALL SET_IF_DEFINED(pinv, "Bounded optimization", run_data%inv_input%use_sigma_bnd)
+        CALL SET_IF_DEFINED(pinv, "Apply distortion matrix", &
+            run_data%inv_input%use_distortion_matrix)
 
         CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)

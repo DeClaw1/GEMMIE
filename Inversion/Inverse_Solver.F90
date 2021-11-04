@@ -34,6 +34,7 @@ MODULE INVERSE_SOLVER_MODULE
 
         TYPE (FORWARD_PROBLEM) :: fwd_problem
         TYPE (STATION_TYPE), ALLOCATABLE :: stations(:)
+        INTEGER, ALLOCATABLE :: N_st(:)
         INTEGER, ALLOCATABLE :: Base_stations(:) 
         INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
         REAL(DP) :: resp_misfit
@@ -42,6 +43,8 @@ MODULE INVERSE_SOLVER_MODULE
 
         TYPE (FIELDS_TREE)  :: adjoint_fields
         REAL(DP), ALLOCATABLE :: grad(:)
+        REAL(DP), ALLOCATABLE :: D_E(:,:,:)
+        REAL(DP), ALLOCATABLE :: DD_E(:,:,:)
 
         REAL(DP) :: lambda=R_ZERO
         REAL(DP) :: stab_val=R_ZERO
@@ -61,6 +64,12 @@ MODULE INVERSE_SOLVER_MODULE
     INTEGER, PARAMETER ::LBFGS_ERROR =3
     INTEGER, PARAMETER ::LBFGS_CONVERGED =4
     INTEGER, PARAMETER ::LBFGS_STOP =5
+
+    LOGICAL, PARAMETER :: MULT_LEFT=.TRUE.
+    LOGICAL, PARAMETER :: MULT_RIGHT=.NOT. MULT_LEFT
+
+    LOGICAL, PARAMETER :: FOR_RESPONSES=MULT_LEFT
+    LOGICAL, PARAMETER :: FOR_GRADIENT=MULT_RIGHT
 
     PUBLIC :: INVERSE_PROBLEM 
 
@@ -104,7 +113,8 @@ CONTAINS
             TYPE(RUN_INPUT) , INTENT(IN) :: run_data_in
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-            INTEGER :: Nrf
+            INTEGER :: Nrf, Nst
+            INTEGER, ALLOCATABLE :: all_st_ind(:)
 
             inv_problem%fwd_problem%run_data=run_data_in
             inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
@@ -116,7 +126,10 @@ CONTAINS
 
 
             CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, mpi, inv_problem%Stations,&
-                inv_problem%Base_stations, Nrf)
+                inv_problem%Base_stations, Nrf, all_st_ind)
+
+            CALL SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
+
             IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
                 CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
                 inv_problem%Nrf=Nrf
@@ -128,8 +141,13 @@ CONTAINS
             CALL  SET_OP_BY_FREQS(inv_problem%fwd_problem%run_data)       
 
             IF (ALLOCATED(inv_problem%stations)) THEN
-                CALL PREPARE_MODELLED_RESPONSES(inv_problem%fwd_problem%run_data, inv_problem%Base_stations, &
-                    inv_problem%stations)
+                CALL PREPARE_MODELLED_RESPONSES(inv_problem%fwd_problem%run_data, &
+                    inv_problem%Base_stations,  inv_problem%stations)
+            ENDIF
+
+            IF (run_data_in%inv_input%Use_distortion_matrix) THEN 
+                ALLOCATE(inv_problem%D_E(2,2, Nst))
+                ALLOCATE(inv_problem%DD_E(2,2, Nst))
             ENDIF
 
             CALL INITIALAIZE_M(inv_problem)
@@ -148,6 +166,37 @@ CONTAINS
                     ENDDO
                 ENDIF
             ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER, ALLOCATABLE,  INTENT(IN) :: all_st_ind(:)
+            INTEGER, INTENT(OUT) :: Nst
+            INTEGER, ALLOCATABLE :: all_st(:) 
+            INTEGER :: N, I, Ist
+            IF (inv_problem%mpi%master) THEN
+                N=SIZE(all_st_ind)
+                CALL BROADCAST(N, inv_problem%mpi)
+                ALLOCATE(all_st(N))
+                all_st=all_st_ind
+                CALL BROADCAST(all_st, inv_problem%mpi)
+            ELSE
+                CALL BROADCAST(N, inv_problem%mpi)
+                ALLOCATE(all_st(N))
+                CALL BROADCAST(all_st, inv_problem%mpi)
+            ENDIF
+            Nst=N
+            IF (ALLOCATED(inv_problem%stations)) THEN
+                DO Ist=1, SIZE(inv_problem%stations)
+                    ALL_ST_LOOP: DO I=1, N
+                        IF (inv_problem%stations(Ist)%N==all_st(I))  THEN
+                            inv_problem%stations(Ist)%Nst=I
+                            EXIT ALL_ST_LOOP
+                        ENDIF
+                    ENDDO ALL_ST_LOOP
+
+                ENDDO
+            ENDIF
         ENDSUBROUTINE
 
 
@@ -169,19 +218,29 @@ CONTAINS
             INTEGER :: U
             LOGICAL :: in_bnd
             CHARACTER(len=:), ALLOCATABLE :: fname
+            REAL(DP), ALLOCATABLE :: x(:), g(:)
+            INTEGER :: L, Nm
             ASSOCIATE(mpi=>inv_problem%mpi, &
-                    x=>inv_problem%m_data%m, g=>inv_problem%grad, &
                     m_data=>inv_problem%m_data, &
-                    L=>inv_problem%m_data%L,&
                     L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                    f=>inv_problem%t_func)
+                    f=>inv_problem%t_func,&
+                    use_dm=>inv_problem%fwd_problem%run_data%inv_input%Use_distortion_matrix)
 
-                IF (mpi%master) THEN    
+                IF (mpi%master) THEN   
+
+                    L=inv_problem%m_data%L
+                    Nm=inv_problem%m_data%L
+                    IF ( use_dm ) THEN
+                        L=L+SIZE(inv_problem%D_E)
+                    ENDIF
+
+                    ALLOCATE(x(L), g(L)) 
                     ALLOCATE ( nbd(L), l_bnd(L), u_bnd(L))
                     ALLOCATE ( iwa(3*L) )
                     ALLOCATE ( wa(2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem) )
                     ALLOCATE(m0(L))
+
                     IF (inv_params%use_sigma_bnd) THEN
                         nbd=2
                         l_bnd=m_data%min_m
@@ -207,6 +266,14 @@ CONTAINS
                     U=OPEN_FOR_WRITE(fname)
                     isave(24)=U
 
+                    IF ( use_dm ) THEN
+                        x(1:Nm)=m_data%m
+                        x(Nm+1:)=RESHAPE(&
+                                inv_problem%D_E, [SIZE(inv_problem%D_E)])
+                    ELSE
+                        x=m_data%m
+                    ENDIF
+                    
                     LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
                             task.eq.'START') 
 
@@ -214,6 +281,14 @@ CONTAINS
                         CALL SETULB ( L, L_mem, x, l_bnd, u_bnd, nbd, f, g, factr, pgtol, &
                             wa, iwa, task, iprint,&
                             csave, lsave, isave, dsave )
+
+                        IF ( use_dm ) THEN
+                            m_data%m=x(1:Nm)
+                            inv_problem%D_E=RESHAPE(&
+                                x(Nm+1:), SHAPE(inv_problem%D_E))
+                        ELSE
+                            m_data%m=x
+                        ENDIF
 
                         Itask=TASK_STR_2_NUM(task)
 
@@ -226,9 +301,11 @@ CONTAINS
                                 ENDIF
 
                                 CALL BROADCAST(cmd, mpi)
-                                CALL PRING_MINMAX_SIGMA(K, inv_problem)
+                                CALL PRINT_MINMAX_SIGMA(K, inv_problem)
 
                                 CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+                                CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
+
                                 CALL CALCULATE_TARGET_FUNCTION(inv_problem)
 
                                 CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
@@ -243,6 +320,14 @@ CONTAINS
                                 ENDIF
 
                                 CALL CALCULATE_GRADIENT(inv_problem)
+                                CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+                                IF ( use_dm ) THEN
+                                    g(1:Nm)=inv_problem%grad
+                                    g(Nm+1:)=RESHAPE(inv_problem%DD_E, &
+                                        [SIZE(inv_problem%DD_E)])
+                                ELSE
+                                    g=inv_problem%grad
+                                ENDIF
                                 CALL PRINT_STEP_INFO(K, inv_problem)
                                 K=K+1
 
@@ -262,10 +347,12 @@ CONTAINS
                         IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
 
                         CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+                        CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
                         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
                         CALL BROADCAST(cmd, mpi)
                         IF (cmd==STOP_CALCULATION) EXIT LBFGS_LOOP
                         CALL CALCULATE_GRADIENT(inv_problem)
+                        CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
                     ENDDO LBFGS_LOOP
                 ENDIF
 
@@ -621,6 +708,8 @@ CONTAINS
                             F_b(1:3, I_src)=E
                             F_b(4:6, I_src)=H
                         ENDDO
+                        CALL APPLY_DISTORTION_MATRIX_E(inv_problem%Stations(I_st),&
+                            FOR_RESPONSES, F_b)
                     ENDIF
                     CALL BROADCAST(F_b, mpi, Base_stations_proc(Ibase))
                     CALL CALCULATE_INTERSITE_RESPONSES_FIXED_BASE(F_b, Ibase, inv_problem)
@@ -656,11 +745,33 @@ CONTAINS
                 
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, H_t)
-
+                
+                CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_RESPONSES, E_t)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, RESP, add_prm)
             ENDASSOCIATE
 
         ENDSUBROUTINE
+
+        SUBROUTINE APPLY_DISTORTION_MATRIX_E(Station, dir,  E)
+            TYPE (STATION_TYPE), INTENT(IN) :: Station
+            LOGICAL, INTENT(IN) :: dir
+            COMPLEX(DP), INTENT(INOUT) :: E(:,:)
+            COMPLEX(DP) :: D(2,2)
+            INTEGER :: I
+            IF (ALLOCATED(Station%D_E)) THEN
+                D=CMPLX(Station%D_E, DP)
+                IF (dir .EQV. MULT_LEFT) THEN
+                    DO I=1, SIZE(E,2)
+                        E(1:2,I)=MATMUL(D, E(1:2,I))
+                    ENDDO
+                ELSE
+                    DO I=1, SIZE(E,2)
+                        E(1:2,I)=MATMUL(E(1:2,I), D)
+                    ENDDO
+                ENDIF
+            ENDIF
+        ENDSUBROUTINE
+
 
         SUBROUTINE CALCULATE_INTERSITE_RESPONSE_AT_STATION(fields, F_b, Irp,  Station)
             TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
@@ -682,6 +793,9 @@ CONTAINS
                 ENDDO
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, H_t)
+
+                CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_RESPONSES, E_t)
+
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, E_b, H_b, RESP)
             ENDASSOCIATE
 
@@ -759,8 +873,8 @@ CONTAINS
                         IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
                             DO Irp=1, SIZE(Stations(Ist)%modelled_data)
                                 CALL CALCULATE_ADJOINT_SOURCES_VALUES(&
-                                    Stations(Ist)%obs_data(Irp),&
-                                    Stations(Ist)%modelled_data(Irp), &
+                                    Stations(Ist), Irp, &
+                                    inv_problem%fwd_problem%res_fields%fields, &
                                     E, H, E_b, H_b)
                             ENDDO
                             CALL ADD_SRC_TO_FIELDS(Stations(Ist), E, H,  fields)
@@ -807,22 +921,64 @@ CONTAINS
             ENDASSOCIATE
         ENDSUBROUTINE
 
-        SUBROUTINE CALCULATE_ADJOINT_SOURCES_VALUES(obs_data, model_data, E, H, E_b, H_b)
-            TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
-            TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+       
+        SUBROUTINE CALCULATE_ADJOINT_SOURCES_VALUES(Station, Irp, fields, E, H, E_b, H_b)
+            TYPE(STATION_TYPE), INTENT(INOUT) :: Station
+            INTEGER, INTENT(IN) :: Irp
+            TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
             COMPLEX(DP), INTENT(INOUT) :: E(E_X:,:)
             COMPLEX(DP), INTENT(INOUT) :: H(H_X:,:)
             COMPLEX(DP), INTENT(INOUT) :: E_b(E_X:,:,:)
             COMPLEX(DP), INTENT(INOUT) :: H_b(H_X:,:,:)
-#ifdef old
-            COMPLEX(DP) :: U(SIZE(model_data%val,1), SIZE(model_data%val,2))
-            COMPLEX(DP) :: V(SIZE(model_data%val,2), SIZE(model_data%val,2))
-#endif
-            COMPLEX(DP) :: E_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
-            COMPLEX(DP) :: Eb_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
 
-            COMPLEX(DP) :: H_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
-            COMPLEX(DP) :: Hb_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP) :: E_loc(E_X:E_Z,  MAX_POL_PER_RESPONSE)
+            COMPLEX(DP) :: Eb_loc(E_X:E_Z, MAX_POL_PER_RESPONSE)
+
+            COMPLEX(DP) :: H_loc(H_X:H_Z,  MAX_POL_PER_RESPONSE)
+            COMPLEX(DP) :: Hb_loc(H_X:H_Z, MAX_POL_PER_RESPONSE)
+
+            COMPLEX(DP) :: E_t(E_X:E_Z, 1), H_t(H_X:H_Z, 1) 
+            INTEGER :: Ip, I, J, I_src
+
+
+            CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS(&
+               Station%obs_data(Irp), Station%modelled_data(Irp), &
+                E_loc, H_loc, Eb_loc, Hb_loc )
+
+            IF (ALLOCATED(Station%D_E)) THEN
+                DO Ip=1, SIZE(E_loc,2)
+
+                    I_src=Station%modelled_data(Irp)%I_src(Ip)
+                    CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, I_src, &
+                        fields, E_t(:,1), H_t(:,1))
+
+                    CALL ROTATE_FIELDS(Station%modelled_data(Irp), ROT_FWD, E_t)
+
+                    DO I=E_X, E_y
+                        DO J=E_X, E_Y
+                            Station%DD_E(J,I)=Station%DD_E(J,I)&
+                                +REAL(E_loc(J, Ip)*E_t(I,1) , DP)
+                        ENDDO
+                    ENDDO
+                ENDDO
+                CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_GRADIENT, E_loc)
+            ENDIF
+
+            CALL ADD_VALUES_TO_SOURCES( Station%modelled_data(Irp), E, H, E_b, H_b, &
+                E_loc, H_loc,   Eb_loc, Hb_loc)
+
+        ENDSUBROUTINE
+
+
+        SUBROUTINE CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS(obs_data, model_data, E, H, Eb, Hb )
+            !ROTATION INSIDE
+            TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
+            TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+            COMPLEX(DP), INTENT(OUT) :: E(E_X:E_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP), INTENT(OUT) :: Eb(E_X:E_Z, SIZE(model_data%dval_E,4))
+
+            COMPLEX(DP), INTENT(OUT) :: H(H_X:H_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP), INTENT(OUT) :: Hb(H_X:H_Z, SIZE(model_data%dval_E,4))
 
             REAL(DP)  :: X(2,2), Y(2,2)
             INTEGER :: Ns, I, Ic 
@@ -831,26 +987,14 @@ CONTAINS
                 Ns=SIZE(model_data%I_src)
                 
                 IF (model_data%resp_kind/=Impedance_Phase) THEN
-#ifdef old
-                    DO I=1, Ns
-                        DO Ic=1, SIZE(model_data%val,1)
-                            U(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                *model_data%dval_u(:,:,Ic, I))
-                        ENDDO
-                        DO Ic=1, SIZE(model_data%val,2)
-                            V(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                *model_data%dval_v(:,:,Ic, I))
-                        ENDDO
-                    ENDDO
-#endif
                     DO I=1, Ns
 
                         DO Ic=E_X, E_Z
-                            E_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                            E(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
                                 *model_data%dval_E(:,:,Ic, I))
                         ENDDO
                         DO Ic=H_X, H_Z
-                            H_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                            H(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
                                 *model_data%dval_H(:,:,Ic, I))
                         ENDDO
 
@@ -858,12 +1002,12 @@ CONTAINS
                     IF ((model_data%I_base/=INSITE_RESP)) THEN
                         DO I=1,Ns
                             DO Ic=E_X, E_Z
-                                Eb_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                Eb(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
                                     *model_data%dval_Eb(:,:,Ic, I))
                             ENDDO
 
                             DO Ic=H_X, H_Z
-                                Hb_loc(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                Hb(Ic, I)=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
                                     *model_data%dval_Hb(:,:,Ic, I))
                             ENDDO
                         ENDDO
@@ -871,32 +1015,44 @@ CONTAINS
                 ELSE
                     X=REAL(model_data%val, DP)
                     Y=REAL(obs_data%val, DP)
-#ifdef old
-                    DO I=1, Ns
-                        DO Ic=1, SIZE(model_data%val,1)
-                            U(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                *model_data%dval_u(:,:,Ic, I))
-                        ENDDO
-                        DO Ic=1, SIZE(model_data%val,2)
-                            V(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                *model_data%dval_v(:,:,Ic, I))
-                        ENDDO
-                    ENDDO
-#endif
                     DO I=1,Ns
                         DO Ic=E_X, E_Z
-                            E_loc(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                            E(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
                                 *model_data%dval_E(:,:,Ic, I))
                         ENDDO
                         DO Ic=H_X, H_Z
-                            H_loc(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                            H(Ic, I)=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
                                 *model_data%dval_H(:,:,Ic, I))
                         ENDDO
                     ENDDO
                 ENDIF
 
-                CALL ROTATE_FIELDS(model_data, ROT_FWD, E_loc)
-                CALL ROTATE_FIELDS(model_data, ROT_FWD, H_loc)
+                CALL ROTATE_FIELDS(model_data, ROT_BWD, E)
+                CALL ROTATE_FIELDS(model_data, ROT_BWD, H)
+
+            ENDASSOCIATE
+
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_VALUES_TO_SOURCES( model_data, E, H, E_b, H_b, E_loc, H_loc, &
+                Eb_loc, Hb_loc)
+
+            TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+            COMPLEX(DP), INTENT(INOUT) :: E(E_X:,:)
+            COMPLEX(DP), INTENT(INOUT) :: H(H_X:,:)
+            COMPLEX(DP), INTENT(INOUT) :: E_b(E_X:,:,:)
+            COMPLEX(DP), INTENT(INOUT) :: H_b(H_X:,:,:)
+            COMPLEX(DP), INTENT(IN)  :: E_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP), INTENT(IN) :: Eb_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
+
+            COMPLEX(DP), INTENT(IN) :: H_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP), INTENT(IN) :: Hb_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
+
+            REAL(DP)  :: X(2,2), Y(2,2)
+            INTEGER :: Ns, I 
+            
+            ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
+                Ns=SIZE(model_data%I_src)
                 
                 DO I=1, Ns
                     CALL ADD_TO(E(:, I_src(I)), E_loc(:,I))
@@ -910,50 +1066,6 @@ CONTAINS
                     ENDDO
                 ENDIF
 
-                RETURN
-
-#ifdef old
-                SELECTCASE (model_data%resp_kind)
-
-                    CASE (Tipper)
-                        DO I=1, Ns
-                            CALL ADD_TO(H(H_X:H_Y, I_src(I)), V(:,I))
-                            CALL ADD_TO(H(H_Z, I_src(I)), U(1,I))
-                        ENDDO
-
-                    CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
-                            DO I=1, Ns
-                                CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
-                                CALL ADD_TO(H (H_X:H_Y, I_src(I)), V(:,I))
-                            ENDDO
-                    CASE (Intersite_Impedance_Tensor)
-                            DO I=1, Ns
-                                CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
-                                CALL ADD_TO(H_b (H_X:H_Y, I_src(I), I_b), V(:,I))
-                            ENDDO
-                    CASE (Horizontal_Electric_Tensor)
-                        DO I=1, Ns
-                            CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
-                            CALL ADD_TO(E_b(E_X:E_Y, I_src(I), I_b), V(:,I))
-                        ENDDO
-
-                    CASE (Horizontal_Magnetic_Tensor)
-                        DO I=1, Ns
-                            CALL ADD_TO(H (H_X:H_Y, I_src(I)), U(:,I))
-                            CALL ADD_TO(H_b(H_X:H_Y, I_src(I), I_b), V(:,I))
-                        ENDDO
-
-                    CASE (Generalized_Impedance)
-                        DO I=1, Ns
-                            CALL ADD_TO(E (E_X:E_Y, I_src(I)), U(:,I))
-                            CALL ADD_TO(H (H_X:H_Z, I_src(I)), V(:,I))
-                        ENDDO
-
-                    CASE DEFAULT
-                        CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE")
-                        STOP 25
-                ENDSELECT
-#endif
             ENDASSOCIATE
 
         ENDSUBROUTINE
@@ -1122,6 +1234,39 @@ CONTAINS
         ENDSUBROUTINE
 
 
+        SUBROUTINE UPDATE_DISTORTION_MATRICIES(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ist
+
+            IF(inv_problem%fwd_problem%run_data%inv_input%Use_distortion_matrix) THEN
+                CALL BROADCAST(inv_problem%D_E, inv_problem%mpi)
+                IF (ALLOCATED(inv_problem%stations)) THEN
+                    DO Ist=1, SIZE(inv_problem%Stations)
+                        inv_problem%Stations(Ist)%D_E= &
+                            inv_problem%D_E(:,:, inv_problem%Stations(Ist)%Nst)
+                    ENDDO
+                ENDIF
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ist
+            IF(inv_problem%fwd_problem%run_data%inv_input%Use_distortion_matrix) THEN
+                inv_problem%DD_E=R_ZERO
+                IF (ALLOCATED(inv_problem%stations)) THEN
+                    DO Ist=1, SIZE(inv_problem%Stations)
+                        inv_problem%DD_E(:,:, inv_problem%Stations(Ist)%Nst)=&
+                            inv_problem%Stations(Ist)%DD_E
+                    ENDDO
+                ENDIF
+                CALL GET_SUM_AT_MASTER(inv_problem%DD_E, inv_problem%mpi)
+            ENDIF
+        ENDSUBROUTINE
+
+
+
+
         SUBROUTINE INITIALAIZE_M(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
             INTEGER :: loc_size(3)
@@ -1236,7 +1381,7 @@ CONTAINS
 !            CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', mmsig(2))
         ENDSUBROUTINE
 
-        SUBROUTINE PRING_MINMAX_SIGMA(K, inv_problem)
+        SUBROUTINE PRINT_MINMAX_SIGMA(K, inv_problem)
             INTEGER, INTENT(IN) :: K
             TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
             REAL(DP) :: mmsig(2)

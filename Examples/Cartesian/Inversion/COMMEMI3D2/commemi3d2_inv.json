@@ -7,7 +7,7 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "INVERSION_COMMEMI3D3_VR2_N", 
+	"Output directory": "INVERSION_COMMEMI3D3_VR2_N2", 
 	"Input directory": ".", 
 
 	"Reuse tensors": true,

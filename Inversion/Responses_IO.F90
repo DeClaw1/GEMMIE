@@ -66,6 +66,7 @@ MODULE RESPONSES_IO
     CHARACTER(len=*), PARAMETER :: Coordinates_nm="Coordinates"
     CHARACTER(len=*), PARAMETER :: Frequency_nm="Frequency"
     CHARACTER(len=*), PARAMETER :: Angle_nm="Angle"
+    CHARACTER(len=*), PARAMETER :: D_E_nm="Distortion_Matix_E"
 
 
      CHARACTER(len=*), PUBLIC, PARAMETER :: Impedance_Tensor_nm="Impedance_Tensor"
@@ -127,6 +128,9 @@ MODULE RESPONSES_IO
                     CALL STORE_RESPONSES_DATA(st_id, I, &
                         Station%modelled_data(I))
                 ENDDO
+            ENDIF
+            IF (ALLOCATED(Station%D_E)) THEN
+                CALL WRITE_ARRAY(Station%D_E, D_E_nm, st_id)
             ENDIF
             CALL CLOSE_GROUP(st_id)
         ENDSUBROUTINE
@@ -355,12 +359,13 @@ MODULE RESPONSES_IO
             CALL ADD_ATTRIBUTE(resp_id, Base_Station_nm, TRIM(str))
         ENDSUBROUTINE
         
-        SUBROUTINE LOAD_ALL_STATIONS(run_data, mpi, Stations, Base_stations, Nrf)
+        SUBROUTINE LOAD_ALL_STATIONS(run_data, mpi, Stations, Base_stations, Nrf, All_st_N)
             TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
             TYPE (STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
             INTEGER, ALLOCATABLE, INTENT(INOUT) ::  Base_stations(:)
             INTEGER, INTENT(OUT) :: Nrf
+            INTEGER, ALLOCATABLE, INTENT(INOUT) :: ALL_st_N(:)
 
             TYPE (STATION_TYPE), ALLOCATABLE :: Stations0(:)
             INTEGER(HID_T) :: file_id, st_id
@@ -417,8 +422,9 @@ MODULE RESPONSES_IO
             CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
             CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
             IF (mpi%master) THEN
+                CALL LIST_TO_ARRAY(all_stations_lst, ALL_st_N)
                 IF (ALLOCATED(Base_stations)) THEN
-                    CALL CHECK_BASE_STATIONS_POSITIONS(all_stations_lst, &
+                    CALL CHECK_BASE_STATIONS_POSITIONS(All_st_N, &
                         Base_stations, ubs )
                     IF (ALLOCATED(ubs)) THEN
                         CALL PRINTF_ERR("The  positions are unknown for base sites: ", ubs)
@@ -446,16 +452,14 @@ MODULE RESPONSES_IO
             CALL DELETE_LIST(bs_list)
         ENDSUBROUTINE
 
-        SUBROUTINE CHECK_BASE_STATIONS_POSITIONS(all_st, bs, ubs ) 
-            TYPE(VALS_LIST_INTEGER), INTENT(IN) :: all_st
+        SUBROUTINE CHECK_BASE_STATIONS_POSITIONS(st, bs, ubs ) 
+            INTEGER, INTENT(IN) :: st(:)
             INTEGER, INTENT(IN) :: bs(:)
             INTEGER, ALLOCATABLE, INTENT(OUT) :: ubs(:)
-            INTEGER, ALLOCATABLE :: st(:)
             TYPE(VALS_LIST_INTEGER) :: ubs_list
             
             INTEGER :: I, K
             IF (SIZE(bs)==0) RETURN
-            CALL LIST_TO_ARRAY(all_st, st)
 
             BS_LOOP: DO I=1, SIZE(bs)
                 DO K=1,SIZE(st)

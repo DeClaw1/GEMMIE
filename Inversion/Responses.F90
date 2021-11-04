@@ -9,19 +9,9 @@ MODULE RESPONSES_MODULE
     PRIVATE
 
     INTEGER, PARAMETER :: BND1(2,2)=RESHAPE( [1,1,1,1],[2,2])
-    INTEGER, PARAMETER :: BND1_DU(4,2)=RESHAPE( [1,1,1,1,&
-        1,1,1,1],[4,2])
-    INTEGER, PARAMETER :: BND1_DV(4,2)=RESHAPE( [1,1,1,1,&
-        1,1,2,1],[4,2])
-
     INTEGER, PARAMETER :: BND2(2,2)=RESHAPE( [1,1,1,2],[2,2])
-    INTEGER, PARAMETER :: BND2_DU(4,2)=RESHAPE( [1,1,1,1,&
-        1,2,1,2],[4,2])
     INTEGER, PARAMETER :: BND4(2,2)=RESHAPE( [1,1,2,2],[2,2])
-    INTEGER, PARAMETER :: BND4_D(4,2)=RESHAPE( [1,1,1,1,2,2,2,2],[4,2])
     INTEGER, PARAMETER :: BND6(3,2)=RESHAPE( [1,1,1,2,2,2],[3,2])
-    INTEGER, PARAMETER :: BND6_D(6,2)=RESHAPE( [1,1,1,1,1,1,&
-        2,2,2,2,2,2],[6,2])
 
 
 
@@ -46,7 +36,7 @@ MODULE RESPONSES_MODULE
     REAL(DP), PUBLIC, PARAMETER :: ROT_FWD=R_ONE
     REAL(DP), PUBLIC, PARAMETER :: ROT_BWD=-ROT_FWD
 
-    INTEGER, PARAMETER :: MAX_POL_PER_RESPONSE=3
+    INTEGER, PUBLIC,  PARAMETER :: MAX_POL_PER_RESPONSE=3
 
 
     TYPE OBSERVED_RESPONSES
@@ -65,8 +55,6 @@ MODULE RESPONSES_MODULE
         REAL(DP) :: freq =-R_ONE
         REAL(DP) ::  sin_rot=R_ZERO, cos_rot=R_ZERO
         COMPLEX(DP), ALLOCATABLE :: val(:,:)
-!        COMPLEX(DP), ALLOCATABLE :: dval_u(:,:,:,:)
-!        COMPLEX(DP), ALLOCATABLE :: dval_v(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: dval_E(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: dval_H(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: dval_Eb(:,:,:,:)
@@ -75,13 +63,15 @@ MODULE RESPONSES_MODULE
     ENDTYPE
 
     TYPE STATION_TYPE
-        INTEGER :: N !Global station  number
+        INTEGER  :: Nst !Global station index during calculation
         REAL(DP) :: coords(3) ! x,y,z, or theta, phi, r
         INTEGER  :: grid_coords(3)=-HUGE(1) !z, x, y or r, theta, phi
         TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
         TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
         CHARACTER(len=:), ALLOCATABLE :: st_name
-    !    INTEGER :: N_base=-1   !Number in the base stations array
+        INTEGER :: N !Station number in input file
+        REAL(DP), ALLOCATABLE :: D_E(:,:)
+        REAL(DP), ALLOCATABLE :: DD_E(:,:)
     ENDTYPE
 
     INTERFACE CALCULATE_RESPONSE_AND_DERIVATIVES
@@ -116,14 +106,12 @@ CONTAINS
         SELECTCASE (RESP%resp_kind)
             CASE (Tipper)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(3:3, 1:2), &
-                    !H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
                     H(1:2,1:2), RESP%val, dval_u, dval_v)
                 RESP%dval_H(:, :, H_X:H_Y, 1:2)=dval_v(:,:,1:2,1:2)
                 RESP%dval_H(:, :, H_Z:H_Z, 1:2)=dval_u(:,:,1:1,1:2)
 
             CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
-               !     H(1:2,1:2), RESP%val, RESP%dval_u, RESP%dval_v)
                     H(1:2,1:2), RESP%val, dval_u, dval_v)
                 IF(RESP%resp_kind==Apparent_Resistivity) THEN
                     CALL IMPEDANCE_TO_APPARENT_RESISTIVITY_2(RESP%val, &
@@ -144,7 +132,7 @@ CONTAINS
                 RESP%dval_H(:,:,H_X:H_Y,:)=dval_v(:,:,1:2,:)
 
            CASE (C_response)
-                !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, RESP%dval_u, RESP%dval_v)
+                !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, dval_u, dval_v)
                 CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
 
             CASE DEFAULT
@@ -538,30 +526,20 @@ CONTAINS
                         SELECTCASE (obs%resp_kind)
                             CASE (Tipper)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND2)
-    !                            CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND2_DU)
-    !                            CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
                                 Npol=2
                             CASE (Impedance_Tensor, &
                                     Apparent_Resistivity, Impedance_Phase)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND4)
-     !                           CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
-      !                          CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
                                 Npol=2
                             CASE ( Intersite_Impedance_Tensor, &
                                     Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND4)
-       !                         CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND4_D)
-        !                        CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND4_D)
                                 Npol=2
                             CASE (Generalized_Impedance)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND6)
-         !                       CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND6_D)
-          !                      CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND6_D)
                                 Npol=3
                             CASE (C_response)
                                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%val, BND1)
-           !                     CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_u, BND1_DU)
-            !                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(modelled%dval_v, BND1_DV)
                                 Npol=1
                             CASE DEFAULT
                                 CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", obs%resp_kind)
@@ -575,6 +553,13 @@ CONTAINS
                     ENDASSOCIATE
                 ENDDO
                 CALL REMOVE_RESPONSES_FOR_ABSENT_SOURCES(Stations(Ist))
+            ENDIF
+            IF (run_data%inv_input%Use_distortion_matrix) THEN
+                ALLOCATE(Stations(Ist)%D_E(2 , 2))
+                ALLOCATE(Stations(Ist)%DD_E(2 , 2))
+                Stations(Ist)%D_E = R_ZERO
+                Stations(Ist)%D_E(1, 1) = R_ONE
+                Stations(Ist)%D_E(2, 2) = R_ONE
             ENDIF
         ENDDO
     ENDSUBROUTINE
