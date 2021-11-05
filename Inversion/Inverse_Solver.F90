@@ -247,14 +247,11 @@ CONTAINS
                     ALLOCATE ( wa(2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem) )
                     ALLOCATE(m0(L))
 
+                    nbd=0
                     IF (inv_params%use_sigma_bnd) THEN
-                        nbd=2
-                        l_bnd=m_data%min_m
-                        u_bnd=m_data%max_m
-                    ELSE
-                        nbd=0
-                        l_bnd=m_data%min_m
-                        u_bnd=m_data%max_m
+                        nbd(1:Nm)=2
+                        l_bnd(1:Nm)=m_data%min_m
+                        u_bnd(1:Nm)=m_data%max_m
                     ENDIF
 
                     task = 'START'
