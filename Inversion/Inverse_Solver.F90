@@ -77,6 +77,7 @@ MODULE INVERSE_SOLVER_MODULE
 CONTAINS
 
     
+!#define test_DM
         SUBROUTINE SOLVE_INVERSE_PROBLEM(run_data_in, mpi)
             TYPE(RUN_INPUT) , INTENT(IN) :: run_data_in
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -148,6 +149,10 @@ CONTAINS
             IF (run_data_in%inv_input%Use_distortion_matrix) THEN 
                 ALLOCATE(inv_problem%D_E(2,2, Nst))
                 ALLOCATE(inv_problem%DD_E(2,2, Nst))
+                inv_problem%D_E=R_ZERO
+                inv_problem%DD_E=R_ZERO
+                CALL COLLECT_DISTORTION_MATRICIES(inv_problem)
+                CALL LOGGER("Distortion matrix approach will be used!")
             ENDIF
 
             CALL INITIALAIZE_M(inv_problem)
@@ -199,7 +204,6 @@ CONTAINS
             ENDIF
         ENDSUBROUTINE
 
-
         SUBROUTINE SOLVE_OPTIMIZATION_PROBLEM(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             CHARACTER(len=60) :: task, csave
@@ -231,9 +235,11 @@ CONTAINS
 
                     L=inv_problem%m_data%L
                     Nm=inv_problem%m_data%L
+#ifndef test_DM
                     IF ( use_dm ) THEN
                         L=L+SIZE(inv_problem%D_E)
                     ENDIF
+#endif
 
                     ALLOCATE(x(L), g(L)) 
                     ALLOCATE ( nbd(L), l_bnd(L), u_bnd(L))
@@ -266,6 +272,7 @@ CONTAINS
                     U=OPEN_FOR_WRITE(fname)
                     isave(24)=U
 
+#ifndef test_DM
                     IF ( use_dm ) THEN
                         x(1:Nm)=m_data%m
                         x(Nm+1:)=RESHAPE(&
@@ -273,6 +280,9 @@ CONTAINS
                     ELSE
                         x=m_data%m
                     ENDIF
+#else
+                        x=m_data%m
+#endif
                     
                     LBFGS_LOOP_0: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
                             task.eq.'START') 
@@ -281,7 +291,7 @@ CONTAINS
                         CALL SETULB ( L, L_mem, x, l_bnd, u_bnd, nbd, f, g, factr, pgtol, &
                             wa, iwa, task, iprint,&
                             csave, lsave, isave, dsave )
-
+#ifndef test_DM
                         IF ( use_dm ) THEN
                             m_data%m=x(1:Nm)
                             inv_problem%D_E=RESHAPE(&
@@ -289,6 +299,10 @@ CONTAINS
                         ELSE
                             m_data%m=x
                         ENDIF
+#else
+
+                            m_data%m=x
+#endif
 
                         Itask=TASK_STR_2_NUM(task)
 
@@ -321,6 +335,7 @@ CONTAINS
 
                                 CALL CALCULATE_GRADIENT(inv_problem)
                                 CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+#ifndef test_DM
                                 IF ( use_dm ) THEN
                                     g(1:Nm)=inv_problem%grad
                                     g(Nm+1:)=RESHAPE(inv_problem%DD_E, &
@@ -328,6 +343,10 @@ CONTAINS
                                 ELSE
                                     g=inv_problem%grad
                                 ENDIF
+#else
+                                g=inv_problem%grad
+#endif
+
                                 CALL PRINT_STEP_INFO(K, inv_problem)
                                 K=K+1
 
@@ -638,7 +657,6 @@ CONTAINS
                     ENDDO
                 ENDASSOCIATE
             ENDIF
-
         ENDSUBROUTINE
 
         FUNCTION GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp) RESULT(RES)
@@ -745,8 +763,9 @@ CONTAINS
                 
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, H_t)
-                
+
                 CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_RESPONSES, E_t)
+
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, RESP, add_prm)
             ENDASSOCIATE
 
@@ -759,7 +778,8 @@ CONTAINS
             COMPLEX(DP) :: D(2,2)
             INTEGER :: I
             IF (ALLOCATED(Station%D_E)) THEN
-                D=CMPLX(Station%D_E, DP)
+                D=CMPLX(Station%D_E, KIND=DP)
+
                 IF (dir .EQV. MULT_LEFT) THEN
                     DO I=1, SIZE(E,2)
                         E(1:2,I)=MATMUL(D, E(1:2,I))
@@ -871,6 +891,9 @@ CONTAINS
                         E_b=C_ZERO
                         H_b=C_ZERO
                         IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                            IF (ALLOCATED(Stations(Ist)%DD_E)) THEN
+                                Stations(Ist)%DD_E=R_ZERO
+                            ENDIF
                             DO Irp=1, SIZE(Stations(Ist)%modelled_data)
                                 CALL CALCULATE_ADJOINT_SOURCES_VALUES(&
                                     Stations(Ist), Irp, &
@@ -931,11 +954,11 @@ CONTAINS
             COMPLEX(DP), INTENT(INOUT) :: E_b(E_X:,:,:)
             COMPLEX(DP), INTENT(INOUT) :: H_b(H_X:,:,:)
 
-            COMPLEX(DP) :: E_loc(E_X:E_Z,  MAX_POL_PER_RESPONSE)
-            COMPLEX(DP) :: Eb_loc(E_X:E_Z, MAX_POL_PER_RESPONSE)
+            COMPLEX(DP) :: E_loc(E_X:E_Z,  SIZE(Station%modelled_data(Irp)%I_src))
+            COMPLEX(DP) :: Eb_loc(E_X:E_Z, SIZE(Station%modelled_data(Irp)%I_src))
 
-            COMPLEX(DP) :: H_loc(H_X:H_Z,  MAX_POL_PER_RESPONSE)
-            COMPLEX(DP) :: Hb_loc(H_X:H_Z, MAX_POL_PER_RESPONSE)
+            COMPLEX(DP) :: H_loc(H_X:H_Z,  SIZE(Station%modelled_data(Irp)%I_src))
+            COMPLEX(DP) :: Hb_loc(H_X:H_Z, SIZE(Station%modelled_data(Irp)%I_src))
 
             COMPLEX(DP) :: E_t(E_X:E_Z, 1), H_t(H_X:H_Z, 1) 
             INTEGER :: Ip, I, J, I_src
@@ -946,14 +969,14 @@ CONTAINS
                 E_loc, H_loc, Eb_loc, Hb_loc )
 
             IF (ALLOCATED(Station%D_E)) THEN
-                DO Ip=1, SIZE(E_loc,2)
+                DO Ip=1, SIZE(Station%modelled_data(Irp)%I_src)
 
                     I_src=Station%modelled_data(Irp)%I_src(Ip)
                     CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, I_src, &
                         fields, E_t(:,1), H_t(:,1))
 
                     CALL ROTATE_FIELDS(Station%modelled_data(Irp), ROT_FWD, E_t)
-
+                    !E_t=CONJG(E_t)
                     DO I=E_X, E_y
                         DO J=E_X, E_Y
                             Station%DD_E(J,I)=Station%DD_E(J,I)&
@@ -974,11 +997,11 @@ CONTAINS
             !ROTATION INSIDE
             TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
             TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
-            COMPLEX(DP), INTENT(OUT) :: E(E_X:E_Z, SIZE(model_data%dval_E,4))
-            COMPLEX(DP), INTENT(OUT) :: Eb(E_X:E_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP), INTENT(OUT) :: E(E_X:, :)
+            COMPLEX(DP), INTENT(OUT) :: Eb(E_X:, :)
 
-            COMPLEX(DP), INTENT(OUT) :: H(H_X:H_Z, SIZE(model_data%dval_E,4))
-            COMPLEX(DP), INTENT(OUT) :: Hb(H_X:H_Z, SIZE(model_data%dval_E,4))
+            COMPLEX(DP), INTENT(OUT) :: H(H_X:, :)
+            COMPLEX(DP), INTENT(OUT) :: Hb(H_X:,: )
 
             REAL(DP)  :: X(2,2), Y(2,2)
             INTEGER :: Ns, I, Ic 
@@ -1237,7 +1260,6 @@ CONTAINS
         SUBROUTINE UPDATE_DISTORTION_MATRICIES(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             INTEGER :: Ist
-
             IF(inv_problem%fwd_problem%run_data%inv_input%Use_distortion_matrix) THEN
                 CALL BROADCAST(inv_problem%D_E, inv_problem%mpi)
                 IF (ALLOCATED(inv_problem%stations)) THEN
@@ -1246,6 +1268,21 @@ CONTAINS
                             inv_problem%D_E(:,:, inv_problem%Stations(Ist)%Nst)
                     ENDDO
                 ENDIF
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE COLLECT_DISTORTION_MATRICIES(inv_problem)
+            TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+            INTEGER :: Ist
+            IF(inv_problem%fwd_problem%run_data%inv_input%Use_distortion_matrix) THEN
+                inv_problem%D_E=R_ZERO
+                IF (ALLOCATED(inv_problem%stations)) THEN
+                    DO Ist=1, SIZE(inv_problem%Stations)
+                        inv_problem%D_E(:,:, inv_problem%Stations(Ist)%Nst)=&
+                            inv_problem%Stations(Ist)%D_E
+                    ENDDO
+                ENDIF
+                CALL GET_SUM_AT_MASTER(inv_problem%D_E, inv_problem%fwd_problem%mpi)
             ENDIF
         ENDSUBROUTINE
 

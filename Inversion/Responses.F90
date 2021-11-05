@@ -560,6 +560,7 @@ CONTAINS
                 Stations(Ist)%D_E = R_ZERO
                 Stations(Ist)%D_E(1, 1) = R_ONE
                 Stations(Ist)%D_E(2, 2) = R_ONE
+                Stations(Ist)%DD_E = R_ZERO
             ENDIF
         ENDDO
     ENDSUBROUTINE

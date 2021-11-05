@@ -25,8 +25,14 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
     CHARACTER(len=*), PARAMETER :: flag_proj='--proj'
-    CHARACTER(len=*), PARAMETER :: flag_scale='--scale'
+    CHARACTER(len=*), PARAMETER :: flag_unit='--units'
     CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
+
+    CHARACTER(len=*), PARAMETER :: units_si='SI'
+    CHARACTER(len=*), PARAMETER :: units_field='field'
+
+    CHARACTER(len=*), PARAMETER :: proj_tm='tm'
+    CHARACTER(len=*), PARAMETER :: proj_lcc='lcc'
 
     LOGICAL, PARAMETER :: REALATIVE_NOISE=.TRUE.
     LOGICAL, PARAMETER :: ABSOLUTE_NOISE=.NOT. REALATIVE_NOISE
@@ -382,14 +388,7 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: X, Y, Z
             REAL(DP) :: angle_proj
             Z=R_ZERO
-            IF (prms%sc<R_ZERO) THEN
-                c=R_ONE
-            ELSE
-                c=prms%sc*R_TWO*PI*MU0
-                IF (Rtp==Impedance_Tensor) THEN
-                    CALL PRINTF_LOG("The input impedances will be treated as scaled by: ", c)
-                ENDIF
-            ENDIF
+            c=prms%sc
             IF (prms%conj) THEN
                 CALL LOGGER("The input values will be CONJUGATED during conversion")
             ENDIF
@@ -455,7 +454,7 @@ PROGRAM PREPARE_RESPONSES
                     DEALLOCATE(Station%obs_data)
                 ENDDO
 
-                DEALLOCATE(freqs, resp_vals, resp_var)
+                DEALLOCATE(freqs, resp_vals, resp_var, angles)
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
@@ -465,7 +464,7 @@ PROGRAM PREPARE_RESPONSES
         FUNCTION GET_NFREQ_EDI(fstr) RESULT(RES)
             CHARACTER(len=*), INTENT(IN) :: fstr
             INTEGER :: RES
-            CHARACTER(len=*), PARAMETER :: nfreq_str='>FREQ NFREQ='
+            CHARACTER(len=*), PARAMETER :: nfreq_str='NFREQ='
             INTEGER :: K
             K=INDEX(fstr, nfreq_str)
             READ(fstr(K+LEN_TRIM(nfreq_str):),*) RES
@@ -526,15 +525,23 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP), INTENT(OUT) :: val
             CHARACTER(len=1024)::tmp
             INTEGER :: Knm, Keol, I
-            INTEGER :: v(3)
+            INTEGER :: v(2), s
+            REAL(DP) :: v3
             Knm=INDEX(fstr, val_name)+LEN_TRIM(val_name)
             Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
             tmp=fstr(Knm:Keol)
             DO I=1, LEN_TRIM(tmp)
                 IF (tmp(I:I)==':') tmp(I:I)=' '
             ENDDO
-            READ(tmp, *) v
-            val=REAL(v(1),DP)+REAL(v(2),DP)/60.0_DP+REAL(v(3), DP)/3600.0_DP
+            READ(tmp, *) v, v3
+            s=1
+            IF  (tmp(1:1)=='-' ) THEN 
+                s=-1
+                v(1)=-v(1)
+            ENDIF
+
+            val=REAL(v(1),DP)+REAL(v(2),DP)/60.0_DP+v3/3600.0_DP
+            val=val*s
             val=DEG2RAD(val)
         ENDSUBROUTINE
 
@@ -899,7 +906,7 @@ PROGRAM PREPARE_RESPONSES
         CHARACTER(len=1024), ALLOCATABLE :: tmp(:)
         N=COMMAND_ARGUMENT_COUNT()
         I=Nshift+1
-        prms%sc=-R_ONE
+        prms%sc=R_ONE
         Rtp=IMPEDANCE_TENSOR
         DO WHILE( I<=N)
                 CALL GET_COMMAND_ARGUMENT(I, arg)
@@ -925,10 +932,19 @@ PROGRAM PREPARE_RESPONSES
                  CASE (flag_proj)
                         I=I+1
                         CALL READ_PROJECTION(I, prms%PROJ)
-                 CASE (flag_scale)
+                 CASE (flag_unit)
                         I=I+1
                          CALL GET_COMMAND_ARGUMENT(I, arg)
-                         READ(arg,*) prms%sc
+                         IF (arg==units_si) THEN
+                             prms%sc=R_ONE
+                         ELSEIF (arg==units_field) THEN
+                             prms%sc=4.0_DP*PI/1e4_DP
+                             CALL LOGGER('Input will be treated as in "field" units')
+                         ELSE
+                             CALL LOGGER("Unknown units in the input")
+                             CALL FINALIZE_GEMMIE()
+                             STOP
+                         ENDIF
                  CASE (flag_conj)
                      prms%conj=.TRUE.
                  CASE ("--"//Impedance_tensor_nm)
@@ -948,10 +964,10 @@ PROGRAM PREPARE_RESPONSES
         CHARACTER(len=5) :: pr_type
         REAL(DP) :: R, theta1, theta2, theta0, phi0, k0
         CALL GET_COMMAND_ARGUMENT(Nshift, pr_type)
-        IF (TRIM(pr_type)=="lcc" ) THEN 
+        IF (TRIM(pr_type)==proj_lcc ) THEN 
             CALL READ_LCC_PARAMS(Nshift, R, theta1, theta2, theta0, phi0)
             CALL PREPARE_SUB_PROJ_LCC(R, theta1, theta2, theta0, phi0, PROJ)
-        ELSEIF (TRIM(pr_type)=="tm") THEN
+        ELSEIF (TRIM(pr_type)==proj_tm) THEN
             CALL READ_TM_PARAMS(Nshift, R, theta0, phi0, k0)
             CALL PREPARE_SUB_PROJ_TM(R, theta0, phi0, k0, PROJ)
         ELSE
