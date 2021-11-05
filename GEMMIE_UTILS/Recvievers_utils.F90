@@ -268,7 +268,7 @@ CONTAINS
         REAL(DP) :: dx, dy
         REAL(DP) :: sz, sx, sy
         REAL(DP) :: x1, y1
-        REAL(DP) :: x0, y0, z0
+        REAL(DP) :: x0, y0, z0, dd
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
             Ny_loc=run_data%CART_Anomaly%Ny_loc
 
@@ -301,9 +301,10 @@ CONTAINS
         AT_THIS_PROC= (Ny_loc(1) <= Iy .AND. Iy <= Ny_loc(2))
 
         CALL GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x0, y0, z0)
-        IF ((x-x0)**2+(y-y0)**2+(z-z0)**2 >EPSILON(R_ONE)) THEN
-            PRINT*, x, y, z, "||", x0, y0, z0
-            STOP 55
+        
+        IF (ABS(x-x0)> dx .OR. ABS(y-y0)> dy ) THEN
+            PRINT*, x, y, "||", x-x0, y-y0
+           STOP 55
 
         ENDIF
     ENDSUBROUTINE
