@@ -9,7 +9,7 @@ MODULE MODEL_DATA_MODULE
     USE RECIEVERS_UTILS_MODULE
     USE ARRAYS_UTILITIES
     USE MASK_MODULE
-
+    USE RESPONSES_IO
 
     IMPLICIT NONE
     PRIVATE
@@ -43,7 +43,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA, SAVE_MODEL_DATA
     PUBLIC :: Calc_M_by_Sigma
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA
-    PUBLIC :: SAVE_M_DATA
+    PUBLIC :: SAVE_M_DATA, SAVE_INVERSION_DATA
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
 CONTAINS
 
@@ -172,6 +172,26 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
+    SUBROUTINE SAVE_INVERSION_DATA(fname, m_data, D, K, mf)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: D(:,:,:)
+        INTEGER, INTENT(IN) :: K
+        REAL(DP), INTENT(IN) :: mf
+        CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
+        CHARACTER(len=5) :: num
+        INTEGER :: N
+        INTEGER(HID_T) :: file_id
+        WRITE(num, '(I0.5)') K
+        N=LEN_TRIM(fname)
+        fname2=fname(1:N-3)//"_"//num//".h5"
+        CALL CREATE_EMPTY_FILE(fname2)
+        CALL OPEN_FILE_RW(fname2, file_id)
+        CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
+        CALL WRITE_ARRAY(D, D_E_nm, file_id)
+        CALL ADD_ATTRIBUTE(file_id,"Misfit", mf)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
 
     SUBROUTINE SAVE_M_DATA(fname, m_data, K, mf)
         CHARACTER(len=*), INTENT(IN) :: fname

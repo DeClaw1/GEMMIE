@@ -38,6 +38,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
 
         MODULE PROCEDURE ADD_INTEGER_DATA_SET_DIST_3
         MODULE PROCEDURE ADD_INTEGER_DATA_SET_3
+        MODULE PROCEDURE ADD_INTEGER_DATA_SET_1
     ENDINTERFACE
 
     INTERFACE READ_ARRAY
@@ -1067,6 +1068,15 @@ CONTAINS
         CALL GET_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
+    SUBROUTINE ADD_INTEGER_DATA_SET_1(val, val_name, file_id)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        INTEGER, INTENT(IN) :: val(:)
+        TYPE(MPI_STATE_TYPE):: mpi
+        INTEGER :: K
+        CALL ADD_INTEGER_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
+
     SUBROUTINE ADD_INTEGER_DATA_SET_3(val, val_name, file_id)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -1119,8 +1129,8 @@ CONTAINS
             comp_dims=dims
             comp_dims(SIZE(v_dim))=Ma
             offset=0
-            CALL PREPARE_FOR_WRITING(file_id, val_name, SAVE_AS_NATIVE_INTEGER, dims, comp_dims, dset_id, &
-                dspace_id, memspace, plist_id)
+            CALL PREPARE_FOR_WRITING(file_id, val_name, SAVE_AS_NATIVE_INTEGER, dims, &
+                comp_dims, dset_id,   dspace_id, memspace, plist_id)
 
             chunk_dims=dims
             offset=0

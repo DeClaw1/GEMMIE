@@ -66,7 +66,7 @@ MODULE RESPONSES_IO
     CHARACTER(len=*), PARAMETER :: Coordinates_nm="Coordinates"
     CHARACTER(len=*), PARAMETER :: Frequency_nm="Frequency"
     CHARACTER(len=*), PARAMETER :: Angle_nm="Angle"
-    CHARACTER(len=*), PARAMETER :: D_E_nm="Distortion_Matix_E"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: D_E_nm="Distortion_Matix_E"
 
 
      CHARACTER(len=*), PUBLIC, PARAMETER :: Impedance_Tensor_nm="Impedance_Tensor"

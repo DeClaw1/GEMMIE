@@ -34,7 +34,6 @@ MODULE INVERSE_SOLVER_MODULE
 
         TYPE (FORWARD_PROBLEM) :: fwd_problem
         TYPE (STATION_TYPE), ALLOCATABLE :: stations(:)
-        INTEGER, ALLOCATABLE :: N_st(:)
         INTEGER, ALLOCATABLE :: Base_stations(:) 
         INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
         REAL(DP) :: resp_misfit
@@ -56,6 +55,7 @@ MODULE INVERSE_SOLVER_MODULE
     ENDTYPE
 
     CHARACTER(len=*), PARAMETER :: LBFGS_LOG_FILE="LBFGS.log"
+    CHARACTER(len=*), PARAMETER :: STATIONS_IND_FILE="Stations_in_use.lst"
 
     REAL(DP), PARAMETER :: STAB_MIN_GRAD_SUPPORT_SCALE=100.0_DP
 
@@ -130,6 +130,7 @@ CONTAINS
                 inv_problem%Base_stations, Nrf, all_st_ind)
 
             CALL SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
+            CALL SAVE_STATIONS_LST(inv_problem, all_st_ind)
 
             IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
                 CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
@@ -319,7 +320,12 @@ CONTAINS
 
                                 CALL CALCULATE_TARGET_FUNCTION(inv_problem)
 
-                                CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
+                                IF ( use_dm ) THEN
+                                    CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
+                                        m_data, inv_problem%D_E , K, inv_problem%resp_misfit) 
+                                ELSE
+                                    CALL SAVE_M_DATA(inv_params%final_model_file, m_data, K, inv_problem%resp_misfit)  
+                                ENDIF 
 
                                 IF (SMALL_MISFIT(inv_problem)) THEN
                                     cmd=STOP_CALCULATION
@@ -1438,6 +1444,22 @@ CONTAINS
             WRITE(msg, INFO_FMT) 'FWD RUN:', K, str, val
             CALL LOGGER(msg)
         ENDSUBROUTINE
+
+        SUBROUTINE SAVE_STATIONS_LST(inv_problem, all_st)
+            TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+            INTEGER, INTENT(IN) :: all_st(:)
+            INTEGER :: U
+            CHARACTER(len=:), ALLOCATABLE :: fname
+            IF (inv_problem%mpi%master) THEN
+                ALLOCATE(CHARACTER(len=LEN(STATIONS_IND_FILE)):: fname)
+                fname=STATIONS_IND_FILE
+                CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR, fname)
+                U=OPEN_FOR_WRITE(fname)
+                WRITE(U, '(I8)') all_st
+                CLOSE(U)
+            ENDIF
+        ENDSUBROUTINE
+
 
 
         SUBROUTINE BND_CHECK(m_data, in_bnd, mfit, grad)

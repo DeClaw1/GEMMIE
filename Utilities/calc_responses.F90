@@ -27,6 +27,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_proj='--proj'
     CHARACTER(len=*), PARAMETER :: flag_unit='--units'
     CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
+    CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
 
     CHARACTER(len=*), PARAMETER :: units_si='SI'
     CHARACTER(len=*), PARAMETER :: units_field='field'
@@ -48,6 +49,7 @@ PROGRAM PREPARE_RESPONSES
         TYPE(PROJ_SUB) :: PROJ
         REAL(DP) :: sc=-R_ONE
         LOGICAL :: conj=.FALSE.
+        LOGICAL :: var_as_err=.FALSE.
     ENDTYPE
 
 
@@ -416,6 +418,10 @@ PROGRAM PREPARE_RESPONSES
                 ELSEIF(Rtp==Tipper) THEN
                     ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
                     CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                ENDIF
+
+                IF (.NOT. prms%var_as_err) THEN
+                    resp_var=SQRT(resp_var)
                 ENDIF
 
                 IF (prms%conj) THEN
@@ -947,6 +953,8 @@ PROGRAM PREPARE_RESPONSES
                          ENDIF
                  CASE (flag_conj)
                      prms%conj=.TRUE.
+                 CASE (flag_var)
+                     prms%var_as_err=.TRUE.
                  CASE ("--"//Impedance_tensor_nm)
                      Rtp=Impedance_Tensor
                  CASE ("--"//Tipper_nm)
