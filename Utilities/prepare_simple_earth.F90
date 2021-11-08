@@ -41,11 +41,16 @@ PROGRAM SIMPLE_EARTH
     REAL(DP), ALLOCATABLE :: depths(:), vdepths(:), zc(:)
     REAL(DP) :: max_d, tmp
     CHARACTER(len=20) :: add_sed_c
-    LOGICAL :: fix_sea=.FALSE., add_sed=.FALSE.
-
+    LOGICAL :: fix_sea=.FALSE., add_sed=.FALSE., rotate=.FALSE.
+    CHARACTER (len=256) :: arg
     CALL INITTIMER
     CALL INITILIZE_LOGGER("Simple Earth ", .FALSE.)
     CALL INIT_WORK_WITH_HDF5()
+
+    IF (COMMAND_ARGUMENT_COUNT()>0) THEN
+        CALL GET_COMMAND_ARGUMENT(1, arg)
+        rotate=arg=='--rotate-output'
+    ENDIF
 
     READ*, file_etopo1
     READ*, file_sediments
@@ -207,6 +212,11 @@ PROGRAM SIMPLE_EARTH
             ENDDO
         ENDDO
     ENDDO
+
+    IF (rotate) THEN
+        PRINT*, "Rotated!"
+        Sig_out=CSHIFT(Sig_out,lon_len_out/2, 3) 
+    ENDIF
     CALL STORE_CONDUCTIVITY(file_out, Sig_out)
 
     PRINT*, depths

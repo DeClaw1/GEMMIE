@@ -20,9 +20,15 @@ MODULE MASK_MODULE
         TYPE (PLAIN_SITE_LIST_ELEM), POINTER :: list=>NULL()
     ENDTYPE
 
+   INTERFACE FINALIZE_MASK_FIX
+       MODULE PROCEDURE FINALIZE_MASK_2D
+       MODULE PROCEDURE FINALIZE_MASK_3D
+   ENDINTERFACE     
+
+
     PUBLIC :: GENERATE_TRIIVAL_MASK
     PUBLIC :: GENERATE_VORONOI_MASK
-
+    PUBLIC :: FINALIZE_MASK_FIX
 CONTAINS
 
     SUBROUTINE GENERATE_TRIIVAL_MASK(mask)
@@ -56,7 +62,7 @@ CONTAINS
             ALLOCATE(M(Nx, Ny))
             CALL GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
         ENDIF
-        CALL FINALIZE_MASK_2D(M)
+        CALL FINALIZE_MASK_FIX(M)
         CALL GENERATE_3D_MASK_BY_2D(M, mask)
     ENDSUBROUTINE
 
@@ -219,17 +225,51 @@ CONTAINS
     SUBROUTINE FINALIZE_MASK_2D(M)
         INTEGER, INTENT(INOUT) :: M(:,:)
         INTEGER, ALLOCATABLE :: B(:)
-        INTEGER :: Nx, Ny, Ix, Iy, J    
+        INTEGER, ALLOCATABLE  :: TMP(:,:)
+        INTEGER ::  Ix, Iy, J, Ist    
         CALL GET_UNIQUE(SIZE(M), M, B)
-        DO J=1, SIZE(B)
-            DO Ix=1,SIZE(M,1)
-                DO Iy=1, SIZE(M,2)
-                    IF (M(Ix,Iy)==B(J)) M(Ix, Iy)=J
+        ALLOCATE(TMP(SIZE(M,1), SIZE(M,2)))
+        TMP=M 
+        IF (B(1)==-1) THEN
+            Ist=2
+        ELSE
+            Ist=1
+        ENDIF
+        DO J=Ist, SIZE(B)
+            DO Iy=1,SIZE(M,2)
+                DO Ix=1, SIZE(M,1)
+                    IF (M(Ix,Iy)==B(J)) TMP(Ix, Iy)=J-Ist+1
                 ENDDO
             ENDDO
         ENDDO
+        M=TMP
     ENDSUBROUTINE
 
+    SUBROUTINE FINALIZE_MASK_3D(M)
+        INTEGER, INTENT(INOUT) :: M(:,:,:)
+        INTEGER, ALLOCATABLE :: B(:)
+        INTEGER, ALLOCATABLE  :: TMP(:,:,:)
+        INTEGER :: Ix, Iy, Iz, J, Ishift, Ist    
+        CALL GET_UNIQUE(SIZE(M), M, B)
+        ALLOCATE(TMP( SIZE(M,1), SIZE(M,2), SIZE(M,3)))
+        TMP=M 
+        IF (B(1)==-1) THEN
+            Ist=2
+        ELSE
+            Ist=1
+        ENDIF
+        DO J=Ist, SIZE(B)
+            DO Iy=1,SIZE(M,3)
+                DO Ix=1, SIZE(M,2)
+                    DO Iz=1, SIZE(M,1)
+                        IF (M(Iz, Ix,Iy)==B(J)) TMP(Iz, Ix, Iy)=J-Ist+1
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+        M=TMP
+    ENDSUBROUTINE
+    
 
     SUBROUTINE GET_UNIQUE(N, A, B)
         INTEGER, INTENT(IN) :: N
@@ -245,6 +285,7 @@ CONTAINS
         DO I=2, N
             IF (tmp(I)/=tmp(I-1)) J=J+1
         ENDDO
+        PRINT*, tmp(1), tmp(N)
         ALLOCATE(B(J))
         J=1
         B(1)=tmp(N)

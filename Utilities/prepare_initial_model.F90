@@ -18,6 +18,8 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     CHARACTER(len=*), PARAMETER :: flag_triv_mask="--trivial-mask"
     CHARACTER(len=*), PARAMETER :: flag_voronoi_mask="--voronoi-mask"
+    CHARACTER(len=*), PARAMETER :: flag_fix_val="--fix-val-above"
+    
 
     CHARACTER(len = 4096):: siga_nm, mask_nm
     CHARACTER(len=1024) ::fout_name
@@ -33,9 +35,13 @@ PROGRAM PREPARE_INITIAL_MODEL
     INTEGER :: mask_type
     CHARACTER(len=128) ::arg
 
-    INTEGER :: Nvr
+    INTEGER :: Nvr, Narg
     REAL(DP) :: dx, dy
     REAL(DP), ALLOCATABLE :: X(:), Y(:)
+
+    REAL(DP) :: sig_th =-R_ONE
+    LOGICAL :: fix_val
+
     mpi%me=0
     mpi%comm_size=1
 
@@ -80,13 +86,25 @@ PROGRAM PREPARE_INITIAL_MODEL
             mask_type=TRIVIAL_MASK
         ELSEIF (TRIM(mask_nm)==flag_voronoi_mask) THEN 
             mask_type=VORONOI_MASK
-            CALL GET_INPUT_FOR_VORONOI_MASK(7, X, Y, dx, dy, Nvr)
+            Narg=7
+            CALL GET_INPUT_FOR_VORONOI_MASK(Narg, X, Y, dx, dy, Nvr)
         ELSE
             mask_type=MASK_FROM_FILE
         ENDIF
     ELSE
         mask_type=TRIVIAL_MASK
     ENDIF
+
+    fix_val=.FALSE.
+    IF (Narg < N) THEN
+        CALL GET_COMMAND_ARGUMENT(Narg, arg)
+        IF (arg==flag_fix_val) THEN
+            CALL GET_COMMAND_ARGUMENT(Narg+1, arg)
+            READ(arg, *) sig_th
+            fix_val=.TRUE.
+        ENDIF
+    ENDIF
+
 
     CALL LOAD_SIGA(TRIM(siga_nm), siga)
     IF (mask_type==MASK_FROM_FILE) THEN
@@ -95,10 +113,16 @@ PROGRAM PREPARE_INITIAL_MODEL
         CALL GENERATE_TRIIVAL_MASK(mask)
     ELSEIF (mask_type==VORONOI_MASK) THEN
         CALL GENERATE_VORONOI_MASK(X, Y, dx, dy, mask, Nvr)
+    ENDIF
+    
+    PRINT*, MINVAL(mask), MAXVAL(mask)
+    IF (fix_val) THEN
+        CALL FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
         PRINT*, MINVAL(mask), MAXVAL(mask)
     ENDIF
 
     CALL CALCULATE_M_VALS(siga, mask, sig0, m_val)
+
 
     CALL CREATE_EMPTY_FILE(TRIM(fout_name))
     CALL OPEN_FILE_RW(TRIM(fout_name), file_id)
@@ -191,6 +215,24 @@ CONTAINS
         CALL Calc_M_by_Sigma(siga, mask, sig0, m_val)
     ENDSUBROUTINE
 
+    SUBROUTINE FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
+        REAL(DP), INTENT(IN) :: siga(:,:,:)
+        INTEGER, INTENT(INOUT) :: mask(:,:,:)
+        REAL(DP), INTENT(IN) :: sig_th
+        INTEGER :: Iz, Ix, Iy
+        DO Iy=1, SIZE(siga,3)
+            DO Ix= 1, SIZE(siga, 2)
+                DO Iz=1, SIZE(siga,1)
+                    IF (siga(Iz, Ix, Iy)>sig_th) THEN
+                        mask(Iz, Ix, Iy)=-1
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+        CALL FINALIZE_MASK_FIX(mask)
+    ENDSUBROUTINE
+
+
     FUNCTION GET_FILE_TYPE (fname) RESULT(RES)
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER :: RES
@@ -212,7 +254,7 @@ CONTAINS
 
     SUBROUTINE GET_INPUT_FOR_VORONOI_MASK(Nshift, X, Y, dx, dy, Nvr)
         USE RESPONSES_IO
-        INTEGER, INTENT(IN) :: Nshift
+        INTEGER, INTENT(INOUT) :: Nshift
         REAL(DP), ALLOCATABLE,  INTENT(OUT) ::X(:), Y(:)
         REAL(DP), INTENT(OUT) :: dx, dy
         INTEGER, INTENT(OUT) :: Nvr
@@ -241,6 +283,7 @@ CONTAINS
             IF (Narg>Nshift+5) THEN
                 CALL GET_COMMAND_ARGUMENT(Nshift +6, str)
                 READ(str, *) Nvr
+                Nshift=Nshift+7
             ENDIF
         ENDIF
     ENDSUBROUTINE

@@ -28,6 +28,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_unit='--units'
     CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
     CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
+    CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
 
     CHARACTER(len=*), PARAMETER :: units_si='SI'
     CHARACTER(len=*), PARAMETER :: units_field='field'
@@ -50,6 +51,7 @@ PROGRAM PREPARE_RESPONSES
         REAL(DP) :: sc=-R_ONE
         LOGICAL :: conj=.FALSE.
         LOGICAL :: var_as_err=.FALSE.
+        REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
     ENDTYPE
 
 
@@ -394,6 +396,9 @@ PROGRAM PREPARE_RESPONSES
             IF (prms%conj) THEN
                 CALL LOGGER("The input values will be CONJUGATED during conversion")
             ENDIF
+            IF ( prms%var_as_err) THEN
+                CALL LOGGER("<VAL>VAR are treated as _ERRORS_")
+            ENDIF
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
             CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
             DO I=1, SIZE(fin_name)
@@ -427,7 +432,10 @@ PROGRAM PREPARE_RESPONSES
                 IF (prms%conj) THEN
                     resp_vals=CONJG(resp_vals)
                 ENDIF
-                DO Ifreq=1, Nfreq
+                FREQS_LOOP: DO Ifreq=1, Nfreq
+
+                    IF (freqs(Ifreq)<prms%freq_rng(1)) CYCLE FREQS_LOOP
+                    IF (freqs(Ifreq)>prms%freq_rng(2)) CYCLE FREQS_LOOP
                     ALLOCATE(Station%obs_data(1))
                     Station%obs_data(1)%freq=freqs(Ifreq)
                     Station%obs_data(1)%resp_kind=Rtp
@@ -458,7 +466,7 @@ PROGRAM PREPARE_RESPONSES
 
                     CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
                     DEALLOCATE(Station%obs_data)
-                ENDDO
+                ENDDO FREQS_LOOP
 
                 DEALLOCATE(freqs, resp_vals, resp_var, angles)
             ENDDO
@@ -955,6 +963,14 @@ PROGRAM PREPARE_RESPONSES
                      prms%conj=.TRUE.
                  CASE (flag_var)
                      prms%var_as_err=.TRUE.
+                 CASE (flag_period_rng)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%freq_rng(2)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%freq_rng(1)
+                     prms%freq_rng=R_ONE/prms%freq_rng
                  CASE ("--"//Impedance_tensor_nm)
                      Rtp=Impedance_Tensor
                  CASE ("--"//Tipper_nm)
