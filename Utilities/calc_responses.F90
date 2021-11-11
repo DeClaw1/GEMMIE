@@ -29,12 +29,18 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
     CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
     CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
+    CHARACTER(len=*), PARAMETER :: flag_period_step='--period-step'
 
     CHARACTER(len=*), PARAMETER :: units_si='SI'
     CHARACTER(len=*), PARAMETER :: units_field='field'
+    REAL(DP), PARAMETER :: Field2SI=4.0_DP*PI*1e-4_DP
+
 
     CHARACTER(len=*), PARAMETER :: proj_tm='tm'
     CHARACTER(len=*), PARAMETER :: proj_lcc='lcc'
+
+    CHARACTER(len=*), PARAMETER :: freq_nm='FREQ'
+    CHARACTER(len=*), PARAMETER :: ROT_nm='ZROT'
 
     LOGICAL, PARAMETER :: REALATIVE_NOISE=.TRUE.
     LOGICAL, PARAMETER :: ABSOLUTE_NOISE=.NOT. REALATIVE_NOISE
@@ -52,11 +58,12 @@ PROGRAM PREPARE_RESPONSES
         LOGICAL :: conj=.FALSE.
         LOGICAL :: var_as_err=.FALSE.
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
+        INTEGER :: step_freq=1
     ENDTYPE
 
 
     CHARACTER(len = 4096), ALLOCATABLE:: fin_nm(:)
-    CHARACTER(len=:), ALLOCATABLE :: fout_nm, proj_nm
+    CHARACTER(len=:), ALLOCATABLE :: fout_nm
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER::N ,   K_resp, N_site
     CHARACTER(len=128) ::arg, arg2
@@ -66,14 +73,10 @@ PROGRAM PREPARE_RESPONSES
     mpi%me=0
     mpi%comm_size=1
 
-    CALL INITIALIZE_MPI(mpi%me)
     CALL INITTIMER
-    CALL INIT_MPI_STATE(mpi)
-    IF (.NOT. mpi%master) CALL FINALIZE_GEMMIE()
 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, .FALSE.)
-
-    CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+    CALL INITILIZE_LOGGER("Responses calculator and converter ", .FALSE.)
+    CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
 
     N=COMMAND_ARGUMENT_COUNT()
     IF (N==0) THEN
@@ -125,10 +128,9 @@ PROGRAM PREPARE_RESPONSES
                 //flag_add_asc//' '&
                 //flag_add_edi)
         ENDSELECT
-    CALL FINALIZE_WORK_WITH_HDF5()
 
+    CALL FINALIZE_WORK_WITH_HDF5()
     CALL LOGGER("MAALI")
-    CALL FINALIZE_GEMMIE()
 
     CONTAINS 
 
@@ -376,15 +378,14 @@ PROGRAM PREPARE_RESPONSES
             CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
             INTEGER, INTENT(IN) :: Rtp
             TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
-            CHARACTER(len=*), PARAMETER :: freq_nm='FREQ'
-            CHARACTER(len=*), PARAMETER :: ROT_nm='ZROT'
             CHARACTER(len=256) ::resp_name
             INTEGER(HID_T) :: file_id
             TYPE (STATION_TYPE) :: Station
-            INTEGER :: I, Ib, U, stat
+            INTEGER :: I, Ib
             CHARACTER(len=:), ALLOCATABLE :: fstr
             INTEGER :: Nfreq, Ifreq
-            REAL(DP), ALLOCATABLE :: freqs(:), TMP(:), angles(:)
+            REAL(DP), ALLOCATABLE :: freqs(:), angles(:)
+            REAL(DP), ALLOCATABLE :: U_freqs(:)
             COMPLEX(DP), ALLOCATABLE :: resp_vals(:,:)
             REAL(DP), ALLOCATABLE :: resp_var(:,:)
             REAL(DP) :: c
@@ -393,14 +394,37 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: angle_proj
             Z=R_ZERO
             c=prms%sc
+            CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+
+            CALL ADD_ATTRIBUTE(file_id,  "Data origin", &
+                "This file is constructed by using set of EDI files")
+
             IF (prms%conj) THEN
                 CALL LOGGER("The input values will be CONJUGATED during conversion")
+                CALL ADD_ATTRIBUTE(file_id,  "Convention", &
+                    "The input complex values are CONJUGATED during conversion")
+            ELSE
+                CALL ADD_ATTRIBUTE(file_id,  "Convention", &
+                    "The input complex values are not changed during conversion")
             ENDIF
             IF ( prms%var_as_err) THEN
                 CALL LOGGER("<VAL>VAR are treated as _ERRORS_")
+                CALL ADD_ATTRIBUTE(file_id,  Uncertainty_nm, &
+                    "The VAR data are treated as "//Uncertainty_nm)
+            ELSE
+                CALL ADD_ATTRIBUTE(file_id, Uncertainty_nm , &
+                    "The VAR data are treated as square of "//Uncertainty_nm)
             ENDIF
-            CALL GET_RESPONSE_NAME(Rtp, resp_name)
-            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+
+            CALL GET_UNIQ_FREQS(fin_name, U_freqs)
+            CALL GET_FREQS_IN_RNG(prms, U_freqs)
+
+            CALL WRITE_ARRAY(U_freqs, "Frequencies", file_id)
+
+            CALL PRINTF_LOG("Total number of frequencies in output: ", SIZE(U_freqs) )
+            CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
+
             DO I=1, SIZE(fin_name)
                 CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
@@ -419,13 +443,17 @@ PROGRAM PREPARE_RESPONSES
                     ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
                     CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
                     resp_vals=resp_vals*c
-                    resp_var=resp_var*c
+                    resp_var=resp_var*c*c
+
                 ELSEIF(Rtp==Tipper) THEN
                     ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
                     CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    c=R_ONE
                 ENDIF
 
-                IF (.NOT. prms%var_as_err) THEN
+                IF (prms%var_as_err) THEN
+                    resp_var=resp_var/c
+                ELSE
                     resp_var=SQRT(resp_var)
                 ENDIF
 
@@ -434,8 +462,8 @@ PROGRAM PREPARE_RESPONSES
                 ENDIF
                 FREQS_LOOP: DO Ifreq=1, Nfreq
 
-                    IF (freqs(Ifreq)<prms%freq_rng(1)) CYCLE FREQS_LOOP
-                    IF (freqs(Ifreq)>prms%freq_rng(2)) CYCLE FREQS_LOOP
+                    IF ( .NOT. FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)) CYCLE FREQS_LOOP
+                    
                     ALLOCATE(Station%obs_data(1))
                     Station%obs_data(1)%freq=freqs(Ifreq)
                     Station%obs_data(1)%resp_kind=Rtp
@@ -445,6 +473,7 @@ PROGRAM PREPARE_RESPONSES
 
                     IF (Rtp==Impedance_Tensor) THEN
 
+#ifdef old
                         Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 4)
                         Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 3)
                         Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 2)
@@ -454,7 +483,21 @@ PROGRAM PREPARE_RESPONSES
                         Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 3)
                         Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 2)
                         Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 1)
+#else
+                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
+                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
+                        Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 3)
+                        Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 4)
 
+                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
+                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
+                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 3)
+                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 4)
+#endif
+
+                        PRINT '(G17.7,  2F10.4)', R_ONE/freqs(Ifreq), &
+                            ABS(resp_var(Ifreq, 3)/resp_vals(Ifreq,3))*100, &
+                            ABS(resp_var(Ifreq,2)/resp_vals(Ifreq,2))*100
                     ELSEIF(Rtp==Tipper) THEN
 
                         Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
@@ -467,12 +510,80 @@ PROGRAM PREPARE_RESPONSES
                     CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
-
                 DEALLOCATE(freqs, resp_vals, resp_var, angles)
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
+
+        SUBROUTINE GET_UNIQ_FREQS(fin_name, U_freqs)
+            CHARACTER(len=*), INTENT(IN) :: fin_name(:)
+            REAL(DP), INTENT(OUT), ALLOCATABLE :: U_freqs(:)
+            CHARACTER(len=:), ALLOCATABLE :: fstr
+            INTEGER :: I, Nfreq, J
+            REAL(DP), ALLOCATABLE :: freqs(:)
+            TYPE (VALS_LIST_REAL) :: freq_list
+            REAL(DP) :: colat, lon
+            REAL(DP) :: mm_colat(2), mm_lon(2)
+            mm_colat(1)=1000
+            mm_colat(2)=-1000
+            mm_lon(1)=1000
+            mm_lon(2)=-1000
+            DO I=1, SIZE(fin_name)
+                CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
+                Nfreq=GET_NFREQ_EDI(fstr)
+                ALLOCATE(freqs(Nfreq))
+                CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
+
+                CALL GET_COLAT_LON(fstr, colat, lon)
+                mm_colat(1)=MIN(mm_colat(1), colat)
+                mm_colat(2)=MAX(mm_colat(2), colat)
+
+                mm_lon(1)=MIN(mm_lon(1), lon)
+                mm_lon(2)=MAX(mm_lon(2), lon)
+
+                DO J=1, Nfreq
+                    CALL UNIQ_ADD_TO_LIST(freq_list, freqs(J))
+                ENDDO
+                DEALLOCATE(freqs)
+            ENDDO
+            CALL LIST_TO_ARRAY(freq_list, U_freqs)
+            CALL DELETE_LIST(freq_list)
+            PRINT*,  90-RAD2DEG(mm_colat)
+            PRINT*, RAD2DEG(mm_lon)
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_FREQS_IN_RNG(prms, freqs)
+            TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+            REAL(DP), ALLOCATABLE :: TMP(:)
+            INTEGER :: I,J
+            ALLOCATE(TMP(SIZE(freqs)))
+            J=0
+            DO I=1, SIZE(freqs), prms%step_freq
+                IF (freqs(I)<prms%freq_rng(1)) CYCLE 
+                IF (freqs(I)>prms%freq_rng(2)) CYCLE 
+                J=J+1
+                TMP(J)=freqs(I)
+            ENDDO
+            DEALLOCATE(freqs)
+            ALLOCATE(freqs(1:J))
+            freqs=TMP(1:J)
+        ENDSUBROUTINE
+        
+        FUNCTION FREQ_IN_ARRAY(freq, freqs) RESULT(RES)
+            REAL(DP), INTENT(IN) :: freq
+            REAL(DP), INTENT(IN) :: freqs(:)
+            LOGICAL :: RES
+            INTEGER :: I
+            RES=.FALSE.
+            DO I=1, SIZE(freqs)
+                IF (EQ_REALS(freq, freqs(I))) THEN
+                    RES=.TRUE.
+                    RETURN
+                ENDIF
+            ENDDO
+        ENDFUNCTION
 
 
         FUNCTION GET_NFREQ_EDI(fstr) RESULT(RES)
@@ -952,7 +1063,7 @@ PROGRAM PREPARE_RESPONSES
                          IF (arg==units_si) THEN
                              prms%sc=R_ONE
                          ELSEIF (arg==units_field) THEN
-                             prms%sc=4.0_DP*PI/1e4_DP
+                             prms%sc=Field2SI
                              CALL LOGGER('Input will be treated as in "field" units')
                          ELSE
                              CALL LOGGER("Unknown units in the input")
@@ -971,6 +1082,10 @@ PROGRAM PREPARE_RESPONSES
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      READ(arg, *) prms%freq_rng(1)
                      prms%freq_rng=R_ONE/prms%freq_rng
+                 CASE (flag_period_step)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%step_freq
                  CASE ("--"//Impedance_tensor_nm)
                      Rtp=Impedance_Tensor
                  CASE ("--"//Tipper_nm)

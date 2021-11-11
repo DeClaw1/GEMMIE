@@ -25,18 +25,12 @@ PROGRAM PREPARE_XMF
     mpi%me=0
     mpi%comm_size=1
 
-    CALL INITIALIZE_MPI(mpi%me)
     CALL INITTIMER
-    CALL INIT_MPI_STATE(mpi)
 
     CALL INIT_WORK_WITH_HDF5()
-#ifdef USE_MPI 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log, mpi%me, fname="")
-#else 
-    CALL INITILIZE_LOGGER(GEMMIE_STARTED_MSG, use_log,fname="")
-#endif
+    CALL INITILIZE_LOGGER("XDMF files generator ", .FALSE.)
 
-    CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+    CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
 
 
     CALL PARSE_INPUT(input_file, fout, sig_name )
@@ -64,8 +58,8 @@ PROGRAM PREPARE_XMF
         CALL PRINT_STATIONS_POS(TRIM(input_file), TRIM(fout))
     ENDIF
     CALL FINALIZE_WORK_WITH_HDF5()
-    CALL FINALIZE_GEMMIE()
 
+    CALL LOGGER("MAALI")
 CONTAINS
 
     SUBROUTINE PARSE_INPUT(fin, fout, str )

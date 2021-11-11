@@ -62,7 +62,7 @@ MODULE RESPONSES_IO
     CHARACTER(len=*), PARAMETER :: Response_nm="Response_"
     CHARACTER(len=*), PARAMETER :: Response_kind_nm="Response_Type"
     CHARACTER(len=*), PARAMETER :: Value_nm="Value"
-    CHARACTER(len=*), PARAMETER :: Uncertainty_nm="Uncertainty"
+    CHARACTER(len=*), PUBLIC,  PARAMETER :: Uncertainty_nm="Uncertainty"
     CHARACTER(len=*), PARAMETER :: Coordinates_nm="Coordinates"
     CHARACTER(len=*), PARAMETER :: Frequency_nm="Frequency"
     CHARACTER(len=*), PARAMETER :: Angle_nm="Angle"
@@ -88,6 +88,7 @@ MODULE RESPONSES_IO
     PUBLIC :: GET_RESPONSE_NAME
     PUBLIC :: GET_COORDS_FOR_ALL_STATIONS, ADD_STATION_ONLY_COORDS
     PUBLIC :: GET_BASE_STATIONS
+    PUBlIC :: UNIQ_ADD_TO_LIST, LIST_TO_ARRAY, VALS_LIST_REAL, DELETE_LIST
     CONTAINS
 
         SUBROUTINE STORE_ALL_STATIONS(Stations, mpi, fname)

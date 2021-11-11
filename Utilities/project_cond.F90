@@ -10,6 +10,7 @@ PROGRAM PROJECT
     USE MODIFIED_FUNCTIONS_MODULE
     USE CARTESIAN_DATA_TYPES
     USE HDF5_IO
+    USE BATHYMETRY_TO_CONDUCTIVITY
     IMPLICIT NONE
 
     TYPE(MPI_STATE_TYPE):: mpi
@@ -19,7 +20,7 @@ PROGRAM PROJECT
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
 
-    IF (COMMAND_ARGUMENT_COUNT()/=1) THEN
+    IF (COMMAND_ARGUMENT_COUNT()==0) THEN
         PRINT*, "You must set first argument as "
         PRINT*, " --conductivity to project conductivity"
         PRINT*, " --fields to project fields"
@@ -36,13 +37,19 @@ CONTAINS
     SUBROUTINE TRANSFORM_CONDUCTIVITY()
         CHARACTER(len = 1024):: fn_sph_cond
         CHARACTER(len=1024) ::fn_cart_cond
+        CHARACTER(len=1024) ::tmp
         INTEGER(HID_T) :: file_id
         REAL(DP) ::  dtheta, dphi
         TYPE(PROJ_SUB):: PROJ
         TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
         REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
         INTEGER, ALLOCATABLE :: N_sph_siga(:)
-        REAL(DP) :: x, y, phi, theta
+        CHARACTER(len=256) :: arg
+
+        INTEGER :: Nd, Id
+        LOGICAL :: use_simple, rotate
+        TYPE(BATH2COND_DATA) :: tr_data
+        REAL(DP), ALLOCATABLE :: depths(:)
 
         CALL INITILIZE_LOGGER("Conductivity projection ", .FALSE.,fname="")
 
@@ -61,16 +68,42 @@ CONTAINS
         READ*, fn_cart_cond
 
         CALL INIT_WORK_WITH_HDF5()
+        use_simple=.FALSE.
+        IF (COMMAND_ARGUMENT_COUNT()>1) THEN
+            CALL GET_COMMAND_ARGUMENT(2, arg)
+            use_simple=TRIM(arg)=='--simple-earth'
+        ENDIF
+        IF (use_simple) THEN
+            rotate=.FALSE.
+            IF (COMMAND_ARGUMENT_COUNT()>2) THEN
+                CALL GET_COMMAND_ARGUMENT(3, arg)
+                rotate=TRIM(arg)=='--rotate'
+            ENDIF
+            CALL LOGGER("Create spherical conductivity by bathymetry")
+            CALL PREPARE_FOR_TRANSFORMATION(TRIM(fn_sph_cond),&
+                tr_data, depths, tmp)
+            Nd=SIZE(depths)-1
+            ALLOCATE(cart_siga(Nd, cart_anomaly%Nx, cart_anomaly%Ny))
 
-        CALL OPEN_FILE_RD(TRIM(fn_sph_cond), file_id)
-        CALL GET_DIMENSIONS(file_id, HDF5_COND_NAME, N_sph_siga)
-        ALLOCATE(sph_siga(N_sph_siga(1), N_sph_siga(2), N_sph_siga(3)))
-        CALL READ_ARRAY(file_id, HDF5_COND_NAME, sph_siga)
-        CALL FINALIZE_WORK_WITH_FILE(file_id)
-        ALLOCATE(cart_siga(SIZE(sph_siga,1), cart_anomaly%Nx, cart_anomaly%Ny))
+            CALL LOGGER("Preparations complete")
+            DO Id=1, Nd
+                CALL GET_CONDUCTIVITY (depths(Id-1:Id), tr_data, rotate, sph_siga)
+                CALL PROJECT_CONDUCTIVITY(Cart_anomaly, dphi, dtheta, sph_siga,&
+                    PROJ, cart_siga(Id:Id,:,:))
+                CALL PRINTF_LOG( "Done for depths: ", depths(Id-1:Id))
+            ENDDO
+        ELSE
+            CALL OPEN_FILE_RD(TRIM(fn_sph_cond), file_id)
+            CALL GET_DIMENSIONS(file_id, HDF5_COND_NAME, N_sph_siga)
+            ALLOCATE(sph_siga(N_sph_siga(1), N_sph_siga(2), N_sph_siga(3)))
+            CALL READ_ARRAY(file_id, HDF5_COND_NAME, sph_siga)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+            ALLOCATE(cart_siga(SIZE(sph_siga,1), cart_anomaly%Nx, cart_anomaly%Ny))
 
-        CALL LOGGER("Preparations complete")
-        CALL PROJECT_CONDUCTIVITY(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
+            CALL LOGGER("Preparations complete")
+            CALL PROJECT_CONDUCTIVITY(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
+        ENDIF
+
         CALL STORE_CONDUCTIVITY(TRIM(fn_cart_cond), cart_siga)
 
         CALL FINALIZE_WORK_WITH_HDF5()
