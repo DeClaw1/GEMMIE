@@ -336,6 +336,8 @@ CONTAINS
             pg2=DOT_PRODUCT(p, g)
             IF (ABS(pg2) < ABS(grad_prms%tau_curv*pg)) THEN
                 WRITE(U, *) "STRONG WOLFE CONDITIONS ARE SUTISFIED"
+            ELSEIF (pg2 <  grad_prms%tau_curv*pg) THEN
+                WRITE(U, *) "WEAK WOLFE CONDITIONS ARE NOT SUTISFIED"
             ENDIF
 
         ENDDO

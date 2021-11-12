@@ -540,8 +540,8 @@ CONTAINS
                     ALLOCATE(x(L))
 
                     grad_prms%gtol=inv_params%grad_threshold
-                    grad_prms%tau=0.01_DP
-                    grad_prms%tau_curv=0.1_DP
+                    grad_prms%tau=0.1_DP
+                    grad_prms%tau_curv=0.5_DP
                     grad_prms%alpha_step=R_TWO
                     grad_prms%LN_TYPE=LN_WOLFE
 
