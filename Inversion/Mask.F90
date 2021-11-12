@@ -45,6 +45,11 @@ CONTAINS
         INTEGER, ALLOCATABLE :: M(:,:)
         INTEGER :: N, I, Nx, Ny
         REAL(DP), ALLOCATABLE :: X1(:), Y1(:)
+#ifdef Manhattan_distance
+                PRINT*, "Distances are computed as Manhattan distances"
+#else
+                PRINT*, "Distances are computed as Euqlidian distances"
+#endif
         N=1
         IF (PRESENT(Nit)) N=Nit
         Nx=SIZE(mask,2)
@@ -92,7 +97,11 @@ CONTAINS
             y0=dy/2.0_DP+(Iy-1)*dy
             DO Ix=1,Nx
                 x0=dx/2.0_DP+(Ix-1)*dx
+#ifdef Manhattan_distance
                 D=MANH_DIST(x0,y0,X,Y)
+#else
+                D=EUQLID_DIST(x0,y0,X,Y)
+#endif
                 M(Ix, Iy)=MINLOC(D,1)
             ENDDO
         ENDDO
@@ -121,7 +130,7 @@ CONTAINS
         ALLOCATE(M(Nx, Ny))
         CALL GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
         DO I=1, SIZE(X)
-            CALL ADD_SITE(ps_set, x(I), y(I), dx, dy)
+            CALL ADD_SITE(ps_set, X(I), Y(I), dx, dy)
         ENDDO
         DO Iy=1, Ny
             DO Ix=1,Nx

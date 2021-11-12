@@ -1,0 +1,553 @@
+MODULE OPTIMIZATION_MODULE
+    USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
+    USE LOGGER_MODULE
+    USE TIMER_MODULE
+    USE MPI_UTILITIES_MODULE
+    USE CHECK_MEMORY
+    USE LBFGSB_MODULE
+    USE IO_UTILITIES
+
+    IMPLICIT NONE
+    PRIVATE
+
+    INTERFACE 
+        SUBROUTINE CALC_TARGET_FUNC_TYPE(x, func_data, res)
+            IMPORT DP
+            REAL(DP), INTENT(IN) :: x(:)
+            CLASS(*), POINTER :: func_data
+            REAL(DP), INTENT(OUT) :: res
+        ENDSUBROUTINE
+
+        SUBROUTINE CALC_GRADIENT_TYPE(x, func_data, res)
+            IMPORT DP
+            REAL(DP), INTENT(IN) :: x(:)
+            CLASS(*), POINTER :: func_data
+            REAL(DP), INTENT(OUT) :: res(SIZE(x))
+        ENDSUBROUTINE
+
+        FUNCTION CHECK_SMALL_FUNC_TYPE(f, func_data) RESULT(RES)
+            IMPORT DP
+            REAL(DP), INTENT(IN) :: f
+            CLASS(*), INTENT(IN), POINTER :: func_data
+            LOGICAL  :: res
+        ENDFUNCTION
+    ENDINTERFACE
+
+
+    INTEGER, PUBLIC, PARAMETER :: LN_UNDEFINED=-1
+    INTEGER, PUBLIC, PARAMETER :: LN_NAIVE=1
+    INTEGER, PUBLIC,  PARAMETER :: LN_ARMIJO=2
+    INTEGER, PUBLIC,  PARAMETER :: LN_WOLFE=3
+    TYPE LBFGS_DATA
+        INTEGER :: L, L_mem
+        INTEGER,  ALLOCATABLE  :: nbd(:)
+        REAL(DP), ALLOCATABLE  :: l_bnd(:), u_bnd(:)
+        REAL(DP) :: factr, pgtol
+        CHARACTER(len=:), ALLOCATABLE :: log_file
+    ENDTYPE
+
+    TYPE GRAD_METHOD_DATA
+        REAL(DP) :: gtol
+        REAL(DP) :: tau
+        REAL(DP) :: tau_curv
+        REAL(DP) :: alpha_step
+        CHARACTER(len=:), ALLOCATABLE :: log_file
+        INTEGER :: LN_TYPE=LN_UNDEFINED
+    ENDTYPE
+
+    CHARACTER (len=*), PARAMETER :: FMT_NAIVE_LS='(F12.3, A, A, I5, G15.8, G15.8, A, G15.8)'
+    CHARACTER (len=*), PARAMETER :: FMT_GRAD2=   '(F12.3, A, A,  I5, G15.8, G15.8)'
+
+
+
+    INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
+    INTEGER, PARAMETER ::LBFGS_NEW_X =2
+    INTEGER, PARAMETER ::LBFGS_ERROR =3
+    INTEGER, PARAMETER ::LBFGS_CONVERGED =4
+    INTEGER, PARAMETER ::LBFGS_STOP =5
+
+    PUBLIC :: CALC_TARGET_FUNC_TYPE
+    PUBLIC :: CALC_GRADIENT_TYPE
+    PUBLIC :: CHECK_SMALL_FUNC_TYPE
+
+    PUBLIC :: LBFGS_DATA
+    PUBLIC :: LBFGS_METHOD
+    PUBLIC :: GRAD_METHOD_DATA, GRADIENT_DESCENT_METHOD
+    PUBLIC :: GRADIENT_BB_METHOD, GRADIENT_CG_METHOD
+
+CONTAINS
+
+    SUBROUTINE LBFGS_METHOD(lbfgs_prms, func_ptr, grad_ptr, chk_ptr, func_data,  x_res)
+        TYPE(LBFGS_DATA), INTENT(IN) :: lbfgs_prms
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(INOUT):: x_res(:)
+        CHARACTER(len=60) :: task, csave
+        INTEGER,  PARAMETER    :: iprint = 1
+        LOGICAL                :: lsave(4)
+        INTEGER                :: isave(44)
+        REAL(DP)               :: dsave(29)
+        INTEGER,  ALLOCATABLE  :: iwa(:)
+        REAL(DP), ALLOCATABLE  :: wa(:)
+        REAL(DP), ALLOCATABLE  :: g(:)
+        REAL(DP) :: f
+        INTEGER :: U, L, Itask, L_mem
+        LOGICAL :: is_small
+        L=SIZE(x_res)
+        L_mem=lbfgs_prms%l_mem
+
+        ALLOCATE (g(L)) 
+        ALLOCATE ( iwa(3*L) )
+        ALLOCATE ( wa(2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem) )
+
+
+        U=OPEN_FOR_WRITE(lbfgs_prms%log_file)
+        isave(24)=U
+        task='START'
+        LBFGS_LOOP: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
+                task.eq.'START') 
+
+
+            CALL SETULB ( L, L_mem, x_res, lbfgs_prms%l_bnd, lbfgs_prms%u_bnd, lbfgs_prms%nbd, &
+                f, g, lbfgs_prms%factr, lbfgs_prms%pgtol, &
+                wa, iwa, task, iprint,&
+                csave, lsave, isave, dsave )
+
+            Itask=TASK_STR_2_NUM(task)
+
+            SELECTCASE(Itask)
+                CASE (LBFGS_FWD_RUN)
+                    CALL func_ptr(x_res, func_data, f)
+                    IF (ASSOCIATED(chk_ptr)) THEN
+                        is_small=chk_ptr(f, func_data)
+                        IF (is_small) THEN
+                            EXIT LBFGS_LOOP
+                        ENDIF
+                    ENDIF
+                    CALL grad_ptr(x_res, func_data, g)
+                CASE (LBFGS_STOP, LBFGS_CONVERGED, LBFGS_ERROR)
+                    EXIT LBFGS_LOOP
+                CASE (LBFGS_NEW_X)
+                    CYCLE LBFGS_LOOP
+                CASE DEFAULT
+            ENDSELECT
+        ENDDO LBFGS_LOOP
+
+        CLOSE (U)
+
+    ENDSUBROUTINE
+
+    FUNCTION  TASK_STR_2_NUM(task) RESULT(Itask)
+        CHARACTER(len=60), INTENT(IN) :: task
+        INTEGER :: Itask
+        Itask=LBFGS_STOP
+        IF (task(1:2)=='FG') THEN
+            Itask=LBFGS_FWD_RUN
+        ELSEIF(task(1:5)=='NEW_X') THEN
+            Itask=LBFGS_NEW_X
+        ELSEIF(task(1:5)=='ERROR') THEN
+            Itask=LBFGS_ERROR
+        ELSEIF (task(1:11)=='CONVERGENCE') THEN 
+            Itask=LBFGS_CONVERGED
+        ENDIF
+
+    ENDFUNCTION
+
+    SUBROUTINE GRADIENT_DESCENT_METHOD(grad_prms,  func_ptr, grad_ptr, &
+            chk_ptr, func_data,  x_res)
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(INOUT):: x_res(:)
+        REAL(DP), ALLOCATABLE :: g(:), x(:), p(:)
+        REAL(DP) :: f
+        REAL(DP) ::g_norm
+        LOGICAL :: is_small
+        INTEGER :: U
+        INTEGER :: K
+
+        U=OPEN_FOR_WRITE(grad_prms%log_file)
+        ALLOCATE(g(SIZE(x_res)),x (SIZE(x_res)), p(SIZE(x_res)) )
+        K=1
+        CALL func_ptr(x_res, func_data, f)
+        is_small=chk_ptr(f, func_data)
+        IF (is_small) THEN
+            WRITE (U,*) K, f
+            CLOSE (U)
+            RETURN
+        ENDIF
+        CALL grad_ptr(x_res, func_data, g)
+        g_norm=SQRT(DOT_PRODUCT(g,g))
+
+        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        K=2
+
+        DO WHILE (g_norm>grad_prms%gtol)
+            x=x_res
+            p=-g
+
+            CALL LINE_SEARCH(grad_prms, U, func_ptr, grad_ptr, chk_ptr, &
+                func_data,  p, x, x_res, f, g )
+
+            is_small=chk_ptr(f, func_data)
+            IF (is_small)  EXIT
+            g_norm=SQRT(DOT_PRODUCT(g,g))
+            CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+            K=K+1
+        ENDDO
+        CLOSE (U)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE LINE_SEARCH(grad_prms, U,  func_ptr, grad_ptr, chk_ptr, &
+            func_data,  p, x, x_res, f0, g)
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        INTEGER, INTENT(IN) :: U
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(IN) :: p(:),  x(:)
+        REAL(DP), INTENT(INOUT) :: f0
+        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
+        LOGICAL :: is_small
+        SELECTCASE (grad_prms%LN_TYPE)
+            CASE (LN_NAIVE)
+                CALL NAIVE_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
+                is_small=chk_ptr(f0, func_data)
+                IF (is_small)  RETURN
+                CALL grad_ptr(x_res, func_data, g)
+            CASE (LN_ARMIJO)
+                CALL ARMIJO_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
+                is_small=chk_ptr(f0, func_data)
+                IF (is_small)  RETURN
+                CALL grad_ptr(x_res, func_data, g)
+            CASE (LN_WOLFE)
+                CALL WOLFE_LINE_SEARCH(grad_prms, U,  func_ptr, grad_ptr, chk_ptr, &
+                    func_data,  p, x, x_res, f0, g)
+            CASE DEFAULT
+                PRINT*, "Unsupported line search method"
+                STOP 23
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE NAIVE_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        INTEGER, INTENT(IN) :: U
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(IN) :: p(:), g(:), x(:)
+        REAL(DP), INTENT(INOUT) :: f0
+        REAL(DP), INTENT(INOUT) :: x_res(:)
+        REAL(DP) :: pg, f, alpha
+        INTEGER :: K 
+        pg=DOT_PRODUCT(p, g)
+
+        alpha=-(R_ONE-grad_prms%tau)*ABS(f0)/pg
+        K=1
+        f=HUGE(R_ONE)
+        DO WHILE(f>f0)
+            x_res=x+alpha*p
+            CALL func_ptr(x_res, func_data, f)
+            CALL OPT_SOLVER_LOG(U, K, f, alpha, f0)
+            K=K+1
+            IF (chk_ptr(f, func_data)) THEN
+                f0=f
+                RETURN
+            ENDIF
+            alpha=alpha/grad_prms%alpha_step
+        ENDDO   
+        f0=f
+    ENDSUBROUTINE
+
+    SUBROUTINE ARMIJO_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        INTEGER, INTENT(IN) :: U
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(IN) :: p(:), g(:), x(:)
+        REAL(DP), INTENT(INOUT) :: f0
+        REAL(DP), INTENT(INOUT) :: x_res(:)
+        REAL(DP) :: pg, f, alpha, t
+        INTEGER :: K 
+
+        pg=DOT_PRODUCT(p,g)
+        t=MIN(R_ONE, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
+        K=1
+        f=HUGE(R_ONE)
+        alpha=grad_prms%tau
+        DO WHILE(f > f0+ alpha*t*pg)
+            x_res=x+t*p
+            CALL func_ptr(x_res, func_data, f)
+            CALL OPT_SOLVER_LOG(U, K, f, t, f0)
+            K=K+1
+            IF (chk_ptr(f, func_data)) THEN
+                f0=f
+                RETURN
+            ENDIF
+            t=t/grad_prms%alpha_step
+        ENDDO   
+        f0=f
+    ENDSUBROUTINE
+
+    SUBROUTINE WOLFE_LINE_SEARCH(grad_prms, U,  func_ptr, grad_ptr, chk_ptr, &
+            func_data,  p, x, x_res, f0, g)
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        INTEGER, INTENT(IN) :: U
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(IN) :: p(:), x(:)
+        REAL(DP), INTENT(INOUT) :: f0
+        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
+        REAL(DP) :: pg, f,  t, pg2
+        INTEGER :: K 
+
+        pg=DOT_PRODUCT(p,g)
+        t=MIN(R_ONE, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
+        K=1
+        pg2=-HUGE(R_ONE)
+#ifdef strong_wolfe
+        DO WHILE (ABS(pg2) > ABS(grad_prms%tau_curv*pg))
+#else
+        DO WHILE (pg2 <  grad_prms%tau_curv*pg)
+#endif
+            f=HUGE(R_ONE)
+            DO WHILE(f > f0+ grad_prms%tau*t*pg)
+                x_res=x+t*p
+                CALL func_ptr(x_res, func_data, f)
+                CALL OPT_SOLVER_LOG(U, K, f, t, f0)
+                K=K+1
+                IF (chk_ptr(f, func_data)) THEN
+                    f0=f
+                    RETURN
+                ENDIF
+                t=t/grad_prms%alpha_step
+            ENDDO  
+            CALL grad_ptr(x_res, func_data, g)
+            pg2=DOT_PRODUCT(p, g)
+            IF (ABS(pg2) < ABS(grad_prms%tau_curv*pg)) THEN
+                WRITE(U, *) "STRONG WOLFE CONDITIONS ARE SUTISFIED"
+            ENDIF
+
+        ENDDO
+        f0=f
+    ENDSUBROUTINE
+
+    SUBROUTINE GRADIENT_BB_METHOD(grad_prms,  func_ptr, grad_ptr, &
+            chk_ptr, func_data,  x_res)
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(INOUT):: x_res(:)
+        REAL(DP), ALLOCATABLE :: g(:), x(:)
+        REAL(DP), ALLOCATABLE :: g0(:)
+        REAL(DP) :: f, alpha
+        REAL(DP) ::g_norm
+        LOGICAL :: is_small
+        INTEGER :: U
+        INTEGER :: K
+
+        U=OPEN_FOR_WRITE(grad_prms%log_file)
+        ALLOCATE(g(SIZE(x_res)), x(SIZE(x_res)))
+        ALLOCATE(g0(SIZE(x_res)))
+        K=1
+        CALL func_ptr(x_res, func_data, f)
+        is_small=chk_ptr(f, func_data)
+        IF (is_small) THEN
+            WRITE (U,*) K, f
+            CLOSE (U)
+        ENDIF
+        CALL grad_ptr(x_res, func_data, g)
+
+        g_norm=SQRT(DOT_PRODUCT(g,g))
+
+        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        IF (g_norm <grad_prms%gtol) THEN
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        K=2
+        g0=g
+        x=x_res 
+
+        CALL LINE_SEARCH(grad_prms, U, func_ptr, grad_ptr, chk_ptr, &
+            func_data,  -g0, x, x_res, f, g )
+
+        is_small=chk_ptr(f, func_data)
+        IF (is_small) THEN
+            WRITE (U,*) K, f
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        g_norm=SQRT(DOT_PRODUCT(g,g))
+        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        IF (g_norm <grad_prms%gtol) THEN
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        K=3
+
+        DO WHILE (g_norm>grad_prms%gtol)
+            alpha=GET_ALPHA_FOR_BB(x, x_res, g0, g)
+            x=x_res
+            x_res=x-alpha*g
+            CALL func_ptr(x_res, func_data, f)
+            is_small=chk_ptr(f, func_data)
+            IF (is_small) THEN
+                WRITE (U,*) K, f
+                EXIT
+            ENDIF
+            g0=g
+            CALL grad_ptr(x_res, func_data, g)
+            g_norm=SQRT(DOT_PRODUCT(g,g))
+            CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+            K=K+1
+        ENDDO
+        CLOSE (U)
+    ENDSUBROUTINE
+
+    FUNCTION GET_ALPHA_FOR_BB(x1, x2, g1, g2) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x1(:), x2(:)
+        REAL(DP), INTENT(IN) :: g1(:), g2(:)
+        REAL(DP) :: RES
+        REAL(DP) :: s(SIZE(x1)), y(SIZE(g1))
+        REAL(DP) :: a, b
+        REAL(DP), PARAMETER :: TH=1e-8_DP
+        s=x2-x1
+        y=g2-g1
+        a=DOT_PRODUCT(s,y)
+        b=DOT_PRODUCT(y,y)
+        IF (b > TH) THEN
+            RES=a/b
+        ELSE
+            b=DOT_PRODUCT(s,s)
+            RES=b/a
+        ENDIF
+    ENDFUNCTION
+
+    SUBROUTINE GRADIENT_CG_METHOD(grad_prms,  func_ptr, grad_ptr, &
+            chk_ptr, func_data,  x_res)
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(INOUT):: x_res(:)
+        REAL(DP), ALLOCATABLE :: g(:), g0(:),  x(:)
+        REAL(DP), ALLOCATABLE :: p(:)
+        REAL(DP) :: f, alpha
+        REAL(DP) ::g_norm
+        LOGICAL :: is_small
+        INTEGER :: U
+        INTEGER :: K
+
+        U=OPEN_FOR_WRITE(grad_prms%log_file)
+        ALLOCATE(g(SIZE(x_res)), x(SIZE(x_res)))
+        ALLOCATE(p(SIZE(x_res)))
+        K=1
+        CALL func_ptr(x_res, func_data, f)
+        is_small=chk_ptr(f, func_data)
+        IF (is_small) THEN
+            WRITE (U,*) K, f
+            CLOSE (U)
+            RETURN
+        ENDIF
+        CALL grad_ptr(x_res, func_data, g)
+
+        g_norm=SQRT(DOT_PRODUCT(g,g))
+
+        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        IF (g_norm <grad_prms%gtol) THEN
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        K=2
+        g0=g
+        p=-g0
+        x=x_res
+        CALL LINE_SEARCH(grad_prms, U, func_ptr, grad_ptr, chk_ptr, &
+            func_data,  p, x, x_res, f, g )
+
+        is_small=chk_ptr(f, func_data)
+        IF (is_small) THEN
+            WRITE (U,*) K, f
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        g_norm=SQRT(DOT_PRODUCT(g,g))
+        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        IF (g_norm <grad_prms%gtol) THEN
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        K=3
+
+        DO WHILE (g_norm>grad_prms%gtol)
+            alpha=GET_BETA_FOR_CG(g0, g)
+            p=-g+alpha*p
+            x=x_res
+            
+            g0=g
+            CALL LINE_SEARCH(grad_prms, U, func_ptr, grad_ptr, chk_ptr, &
+                func_data,  p, x, x_res, f, g )
+
+            is_small=chk_ptr(f, func_data)
+            IF (is_small)  EXIT
+            g_norm=SQRT(DOT_PRODUCT(g,g))
+            CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+            K=K+1
+        ENDDO
+
+        CLOSE (U)
+    ENDSUBROUTINE
+
+    FUNCTION GET_BETA_FOR_CG(x1,x2) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x1(:), x2(:)
+        REAL(DP) :: RES
+        REAL(DP)::  a, b
+        a=DOT_PRODUCT(x2,x2-x1)
+        b=DOT_PRODUCT(x1,x1)
+        RES=a/b
+    ENDFUNCTION
+
+    FUNCTION GET_BETA_FOR_CG_DY(x1, x2, s1) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x1(:), x2(:), s1(:)
+        REAL(DP) :: RES
+        REAL(DP)::  a, b
+        a=DOT_PRODUCT(x2,x2)
+        b=DOT_PRODUCT(s1,x2-x1)
+        RES=a/b
+    ENDFUNCTION
+
+    SUBROUTINE OPT_SOLVER_LOG(U, K, f , alpha, f0)
+        INTEGER, INTENT(IN) :: U
+        INTEGER , INTENT(IN) :: K
+        REAL(DP), INTENT(IN) :: f, alpha
+        REAL(DP), INTENT(IN), OPTIONAL :: f0
+        REAL(DP) :: t
+        t=GetTime()
+        IF (PRESENT(f0)) THEN
+            WRITE (U, FMT_NAIVE_LS) t, " s: ", "  LS It:",  K, f, alpha,  "|",  f0
+        ELSE
+            WRITE (U, FMT_GRAD2)    t, " s: ", "Main It:",  K, f, alpha
+        ENDIF
+        FLUSH(U)
+    ENDSUBROUTINE
+ENDMODULE
