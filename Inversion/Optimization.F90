@@ -308,13 +308,15 @@ CONTAINS
         REAL(DP), INTENT(IN) :: p(:), x(:)
         REAL(DP), INTENT(INOUT) :: f0
         REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
-        REAL(DP) :: pg, f,  t, pg2
+        REAL(DP) :: pg, f,  t, pg2, q
         INTEGER :: K 
 
         pg=DOT_PRODUCT(p,g)
         t=MIN(R_ONE, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
         K=1
         pg2=-HUGE(R_ONE)
+        q=R_ONE/grad_prms%alpha_step
+
 #ifdef strong_wolfe
         DO WHILE (ABS(pg2) > ABS(grad_prms%tau_curv*pg))
 #else
@@ -330,7 +332,7 @@ CONTAINS
                     f0=f
                     RETURN
                 ENDIF
-                t=t/grad_prms%alpha_step
+                t=t*q
             ENDDO  
             CALL grad_ptr(x_res, func_data, g)
             pg2=DOT_PRODUCT(p, g)
@@ -338,6 +340,8 @@ CONTAINS
                 WRITE(U, *) "STRONG WOLFE CONDITIONS ARE SUTISFIED"
             ELSEIF (pg2 <  grad_prms%tau_curv*pg) THEN
                 WRITE(U, *) "WEAK WOLFE CONDITIONS ARE NOT SUTISFIED"
+                q=SQRT(q)
+                t=t*(R_ONE+R_ONE/q)/R_TWO/q
             ENDIF
 
         ENDDO
