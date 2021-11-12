@@ -117,7 +117,7 @@ CONTAINS
             CALL SOLVE_OPTIMIZATION_PROBLEM(inv_problem)
 #else
 #ifdef grad_method
-            CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_BB)
+            CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_CG)
 #else
             CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
 #endif

@@ -500,7 +500,7 @@ CONTAINS
         K=3
 
         DO WHILE (g_norm>grad_prms%gtol)
-            alpha=GET_BETA_FOR_CG(g0, g)
+            alpha=GET_BETA_FOR_CG_FR(g0, g)
             p=-g+alpha*p
             x=x_res
             
@@ -526,6 +526,17 @@ CONTAINS
         b=DOT_PRODUCT(x1,x1)
         RES=a/b
     ENDFUNCTION
+
+    FUNCTION GET_BETA_FOR_CG_FR(x1, x2) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x1(:), x2(:)
+        REAL(DP) :: RES
+        REAL(DP)::  a, b
+        a=DOT_PRODUCT(x2,x2)
+        b=DOT_PRODUCT(x1,x1)
+        RES=a/b
+    ENDFUNCTION
+
+
 
     FUNCTION GET_BETA_FOR_CG_DY(x1, x2, s1) RESULT(RES)
         REAL(DP), INTENT(IN) :: x1(:), x2(:), s1(:)
