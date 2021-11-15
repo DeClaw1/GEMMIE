@@ -360,7 +360,7 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: g(:), x(:)
         REAL(DP), ALLOCATABLE :: g0(:)
         REAL(DP) :: f, alpha, f0
-        REAL(DP) ::g_norm, step_l, pg0, a_const
+        REAL(DP) ::g_norm, step_l, pg0, a_const, m_dx
         LOGICAL :: is_small, chk_w(2)
         INTEGER :: U
         INTEGER :: K
@@ -414,11 +414,12 @@ CONTAINS
 
             IF (step_l > grad_prms%max_step ) THEN
                 alpha=grad_prms%max_step/g_norm
+                step_l=ABS(alpha)*g_norm
             ENDIF
-
+            m_dx=ABS(alpha)*MAXVAL(ABS(g))
             x=x_res
             x_res=x-alpha*g
-            CALL OPT_SOLVER_LOG(U, A_msg, K, alpha, step_l)
+            CALL OPT_SOLVER_LOG(U, A_msg, K, alpha, step_l, m_dx)
             f0=f
             CALL func_ptr(x_res, func_data, f)
             is_small=chk_ptr(f, func_data)
@@ -430,7 +431,7 @@ CONTAINS
             pg0=-DOT_PRODUCT(g0,g0)
             a_const=GET_ARMIJO_CONST(f0, f, pg0, alpha)
             IF (a_const<R_ZERO) THEN
-                CALL OPT_SOLVER_LOG_MSG(U, "ARMIJO CONDITINS ARE NOT SUTISIFIED")
+                CALL OPT_SOLVER_LOG_MSG(U, "ARMIJO CONDITIONS ARE NOT SUTISIFIED")
             ENDIF
             CALL grad_ptr(x_res, func_data, g)
             g_norm=SQRT(DOT_PRODUCT(g,g))

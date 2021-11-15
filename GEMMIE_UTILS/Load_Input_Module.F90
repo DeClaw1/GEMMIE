@@ -356,6 +356,17 @@ CONTAINS
 
         CALL SET_IF_DEFINED(pinv,"Optimization solver" , run_data%inv_input%solver_type, "BB")
 
+        SELECTCASE(TRIM(run_data%inv_input%solver_type))
+            CASE ("BB", "DG", "CG")
+                CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
+            CASE ("LBFGS")
+            CASE DEFAULT
+                CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                    &//run_data%inv_input%solver_type)
+                CALL FINALIZE_GEMMIE()
+                STOP 27
+    ENDSELECT
+
         CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
         
