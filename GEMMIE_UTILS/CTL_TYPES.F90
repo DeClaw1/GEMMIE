@@ -176,6 +176,7 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: final_responses
         LOGICAL :: Normalize_by_Nrf=.TRUE.
         LOGICAL :: Use_distortion_matrix=.FALSE.
+        CHARACTER (len=:), ALLOCATABLE :: solver_type
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)
         REAL(DP) :: lambda=0.1_DP

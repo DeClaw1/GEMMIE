@@ -495,9 +495,16 @@ PROGRAM PREPARE_RESPONSES
                         Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 4)
 #endif
 
+
+
+
                         PRINT '(G17.7,  2F10.4)', R_ONE/freqs(Ifreq), &
                             ABS(resp_var(Ifreq, 3)/resp_vals(Ifreq,3))*100, &
                             ABS(resp_var(Ifreq,2)/resp_vals(Ifreq,2))*100
+
+                         CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                            0.05_DP, Station%obs_data(1)%W)
+
                     ELSEIF(Rtp==Tipper) THEN
 
                         Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
@@ -870,6 +877,22 @@ PROGRAM PREPARE_RESPONSES
                 CALL LOGGER_ERROR("Supported suffixes are: .h5, .bin, .dat")
             ENDIF
         ENDFUNCTION
+
+        SUBROUTINE SET_UNCRT_FOR_Z_OBS(Z, level, W)
+            COMPLEX(DP), INTENT(IN) :: Z(2,2)
+            REAL(DP), INTENT(IN) :: level
+            REAL(DP), INTENT(INOUT) :: W(2,2)
+            INTEGER :: I, J
+            REAL(DP) :: q
+            DO I=1, 2
+                DO J=1,2
+                    q=ABS(Z(I,J))*level
+                    W(I, J)=MAX(W(I,J), q)
+                ENDDO
+                W(I, I)=MAXVAL(W(I,:))
+            ENDDO
+        ENDSUBROUTINE
+
 
         SUBROUTINE GET_UNCRT_FOR_CMPLX_TENSOR(Z, level, ntp, U)
             COMPLEX(DP), INTENT(IN) :: Z(:,:)

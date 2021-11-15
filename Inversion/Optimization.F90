@@ -34,9 +34,15 @@ MODULE OPTIMIZATION_MODULE
         ENDFUNCTION
     ENDINTERFACE
 
+    INTERFACE OPT_SOLVER_LOG
+        MODULE PROCEDURE OPT_SOLVER_LOG_MSG
+        MODULE PROCEDURE OPT_SOLVER_LOG3
+        MODULE PROCEDURE OPT_SOLVER_LOG4
+    ENDINTERFACE
+
+
 
     INTEGER, PUBLIC, PARAMETER :: LN_UNDEFINED=-1
-    INTEGER, PUBLIC, PARAMETER :: LN_NAIVE=1
     INTEGER, PUBLIC,  PARAMETER :: LN_ARMIJO=2
     INTEGER, PUBLIC,  PARAMETER :: LN_WOLFE=3
     TYPE LBFGS_DATA
@@ -52,14 +58,16 @@ MODULE OPTIMIZATION_MODULE
         REAL(DP) :: tau
         REAL(DP) :: tau_curv
         REAL(DP) :: alpha_step
+        REAL(DP) :: max_step=R_ONE
         CHARACTER(len=:), ALLOCATABLE :: log_file
         INTEGER :: LN_TYPE=LN_UNDEFINED
     ENDTYPE
 
     CHARACTER (len=*), PARAMETER :: FMT_NAIVE_LS='(F12.3, A, A, I5, G15.8, G15.8, A, G15.8)'
     CHARACTER (len=*), PARAMETER :: FMT_GRAD2=   '(F12.3, A, A,  I5, G15.8, G15.8)'
-
-
+    CHARACTER (len=*), PARAMETER :: LS_msg="  LS It:"
+    CHARACTER (len=*), PARAMETER :: M_msg= "Main It:"
+    CHARACTER (len=*), PARAMETER :: A_msg= "BB alpha:"
 
     INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
     INTEGER, PARAMETER ::LBFGS_NEW_X =2
@@ -184,7 +192,7 @@ CONTAINS
         CALL grad_ptr(x_res, func_data, g)
         g_norm=SQRT(DOT_PRODUCT(g,g))
 
-        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
         K=2
 
         DO WHILE (g_norm>grad_prms%gtol)
@@ -197,7 +205,7 @@ CONTAINS
             is_small=chk_ptr(f, func_data)
             IF (is_small)  EXIT
             g_norm=SQRT(DOT_PRODUCT(g,g))
-            CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+            CALL OPT_SOLVER_LOG(U, M_msg,  K, f, g_norm)
             K=K+1
         ENDDO
         CLOSE (U)
@@ -215,18 +223,17 @@ CONTAINS
         REAL(DP), INTENT(IN) :: p(:),  x(:)
         REAL(DP), INTENT(INOUT) :: f0
         REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
-        LOGICAL :: is_small
+        LOGICAL :: is_small, chk_w(2)
+        REAL(DP) :: pg0
         SELECTCASE (grad_prms%LN_TYPE)
-            CASE (LN_NAIVE)
-                CALL NAIVE_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
-                is_small=chk_ptr(f0, func_data)
-                IF (is_small)  RETURN
-                CALL grad_ptr(x_res, func_data, g)
             CASE (LN_ARMIJO)
                 CALL ARMIJO_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
                 is_small=chk_ptr(f0, func_data)
                 IF (is_small)  RETURN
+                pg0=DOT_PRODUCT(p,g)
                 CALL grad_ptr(x_res, func_data, g)
+                CALL CHECK_WOLFE_CONDITIONS(grad_prms, U,  p, pg0, g, chk_w)
+
             CASE (LN_WOLFE)
                 CALL WOLFE_LINE_SEARCH(grad_prms, U,  func_ptr, grad_ptr, chk_ptr, &
                     func_data,  p, x, x_res, f0, g)
@@ -234,36 +241,6 @@ CONTAINS
                 PRINT*, "Unsupported line search method"
                 STOP 23
         ENDSELECT
-    ENDSUBROUTINE
-
-    SUBROUTINE NAIVE_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
-        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
-        INTEGER, INTENT(IN) :: U
-        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
-        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
-        CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP), INTENT(IN) :: p(:), g(:), x(:)
-        REAL(DP), INTENT(INOUT) :: f0
-        REAL(DP), INTENT(INOUT) :: x_res(:)
-        REAL(DP) :: pg, f, alpha
-        INTEGER :: K 
-        pg=DOT_PRODUCT(p, g)
-
-        alpha=-(R_ONE-grad_prms%tau)*ABS(f0)/pg
-        K=1
-        f=HUGE(R_ONE)
-        DO WHILE(f>f0)
-            x_res=x+alpha*p
-            CALL func_ptr(x_res, func_data, f)
-            CALL OPT_SOLVER_LOG(U, K, f, alpha, f0)
-            K=K+1
-            IF (chk_ptr(f, func_data)) THEN
-                f0=f
-                RETURN
-            ENDIF
-            alpha=alpha/grad_prms%alpha_step
-        ENDDO   
-        f0=f
     ENDSUBROUTINE
 
     SUBROUTINE ARMIJO_LINE_SEARCH(grad_prms, U,  func_ptr, chk_ptr, func_data,  p, g, x, x_res, f0 )
@@ -275,18 +252,19 @@ CONTAINS
         REAL(DP), INTENT(IN) :: p(:), g(:), x(:)
         REAL(DP), INTENT(INOUT) :: f0
         REAL(DP), INTENT(INOUT) :: x_res(:)
-        REAL(DP) :: pg, f, alpha, t
+        REAL(DP) :: pg, f, alpha, t, p_nrm
         INTEGER :: K 
 
         pg=DOT_PRODUCT(p,g)
-        t=MIN(R_ONE, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
+        p_nrm=SQRT(DOT_PRODUCT(p,p))
+        t=MIN(grad_prms%max_step/p_nrm, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
         K=1
         f=HUGE(R_ONE)
         alpha=grad_prms%tau
         DO WHILE(f > f0+ alpha*t*pg)
             x_res=x+t*p
             CALL func_ptr(x_res, func_data, f)
-            CALL OPT_SOLVER_LOG(U, K, f, t, f0)
+            CALL OPT_SOLVER_LOG(U, LS_msg, K, f, t, f0)
             K=K+1
             IF (chk_ptr(f, func_data)) THEN
                 f0=f
@@ -308,25 +286,29 @@ CONTAINS
         REAL(DP), INTENT(IN) :: p(:), x(:)
         REAL(DP), INTENT(INOUT) :: f0
         REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
-        REAL(DP) :: pg, f,  t, pg2, q
-        INTEGER :: K 
+        REAL(DP) :: pg, f,  t, pg2, q, p_nrm
+        INTEGER :: K
+        LOGICAL :: chk_w(2)
 
         pg=DOT_PRODUCT(p,g)
-        t=MIN(R_ONE, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
+        p_nrm=SQRT(DOT_PRODUCT(p,p))
+        t=MIN(grad_prms%max_step/p_nrm, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
+
         K=1
         pg2=-HUGE(R_ONE)
         q=R_ONE/grad_prms%alpha_step
 
+        chk_w=.FALSE.
 #ifdef strong_wolfe
-        DO WHILE (ABS(pg2) > ABS(grad_prms%tau_curv*pg))
+        DO WHILE ( .NOT. chk_w(2))
 #else
-        DO WHILE (pg2 <  grad_prms%tau_curv*pg)
+        DO WHILE ( .NOT. chk_w(1))
 #endif
             f=HUGE(R_ONE)
             DO WHILE(f > f0+ grad_prms%tau*t*pg)
                 x_res=x+t*p
                 CALL func_ptr(x_res, func_data, f)
-                CALL OPT_SOLVER_LOG(U, K, f, t, f0)
+                CALL OPT_SOLVER_LOG(U, LS_msg, K, f, t, f0)
                 K=K+1
                 IF (chk_ptr(f, func_data)) THEN
                     f0=f
@@ -335,11 +317,10 @@ CONTAINS
                 t=t*q
             ENDDO  
             CALL grad_ptr(x_res, func_data, g)
-            pg2=DOT_PRODUCT(p, g)
-            IF (ABS(pg2) < ABS(grad_prms%tau_curv*pg)) THEN
-                WRITE(U, *) "STRONG WOLFE CONDITIONS ARE SUTISFIED"
-            ELSEIF (pg2 <  grad_prms%tau_curv*pg) THEN
-                WRITE(U, *) "WEAK WOLFE CONDITIONS ARE NOT SUTISFIED"
+            CALL CHECK_WOLFE_CONDITIONS(grad_prms, U,  p, pg, g, chk_w) 
+
+            IF ( .NOT. chk_w (1)) THEN
+                t=t/q
                 q=SQRT(q)
                 t=t*(R_ONE+R_ONE/q)/R_TWO/q
             ENDIF
@@ -347,6 +328,26 @@ CONTAINS
         ENDDO
         f0=f
     ENDSUBROUTINE
+
+    SUBROUTINE CHECK_WOLFE_CONDITIONS(grad_prms, U,  p, pg0, g, chk_w) 
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        INTEGER, INTENT(IN) :: U
+        REAL(DP), INTENT(IN) :: p(:), pg0, g(:)
+        LOGICAL, INTENT(OUT) :: chk_w(2)
+        REAL(DP) :: pg
+
+        pg=DOT_PRODUCT(p, g)
+        chk_w=.FALSE.
+        IF (ABS(pg) < ABS(grad_prms%tau_curv*pg0)) THEN
+            CALL OPT_SOLVER_LOG(U,  "STRONG WOLFE CONDITIONS ARE SUTISFIED")
+            chk_w=.TRUE.
+        ELSEIF (pg >=  grad_prms%tau_curv*pg0) THEN
+            CALL OPT_SOLVER_LOG(U,  "WEAK WOLFE CONDITIONS ARE NOT SUTISFIED")
+        ELSE
+            chk_w(1)=.TRUE.
+        ENDIF
+    ENDSUBROUTINE
+
 
     SUBROUTINE GRADIENT_BB_METHOD(grad_prms,  func_ptr, grad_ptr, &
             chk_ptr, func_data,  x_res)
@@ -358,9 +359,9 @@ CONTAINS
         REAL(DP), INTENT(INOUT):: x_res(:)
         REAL(DP), ALLOCATABLE :: g(:), x(:)
         REAL(DP), ALLOCATABLE :: g0(:)
-        REAL(DP) :: f, alpha
-        REAL(DP) ::g_norm
-        LOGICAL :: is_small
+        REAL(DP) :: f, alpha, f0
+        REAL(DP) ::g_norm, step_l, pg0, a_const
+        LOGICAL :: is_small, chk_w(2)
         INTEGER :: U
         INTEGER :: K
 
@@ -378,7 +379,7 @@ CONTAINS
 
         g_norm=SQRT(DOT_PRODUCT(g,g))
 
-        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
         IF (g_norm <grad_prms%gtol) THEN
             CLOSE(U)
             RETURN
@@ -399,7 +400,7 @@ CONTAINS
         ENDIF
 
         g_norm=SQRT(DOT_PRODUCT(g,g))
-        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
         IF (g_norm <grad_prms%gtol) THEN
             CLOSE(U)
             RETURN
@@ -409,8 +410,16 @@ CONTAINS
 
         DO WHILE (g_norm>grad_prms%gtol)
             alpha=GET_ALPHA_FOR_BB(x, x_res, g0, g)
+            step_l=ABS(alpha)*g_norm
+
+            IF (step_l > grad_prms%max_step ) THEN
+                alpha=grad_prms%max_step/g_norm
+            ENDIF
+
             x=x_res
             x_res=x-alpha*g
+            CALL OPT_SOLVER_LOG(U, A_msg, K, alpha, step_l)
+            f0=f
             CALL func_ptr(x_res, func_data, f)
             is_small=chk_ptr(f, func_data)
             IF (is_small) THEN
@@ -418,13 +427,26 @@ CONTAINS
                 EXIT
             ENDIF
             g0=g
+            pg0=-DOT_PRODUCT(g0,g0)
+            a_const=GET_ARMIJO_CONST(f0, f, pg0, alpha)
+            IF (a_const<R_ZERO) THEN
+                CALL OPT_SOLVER_LOG_MSG(U, "ARMIJO CONDITINS ARE NOT SUTISIFIED")
+            ENDIF
             CALL grad_ptr(x_res, func_data, g)
             g_norm=SQRT(DOT_PRODUCT(g,g))
-            CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+            CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+            CALL CHECK_WOLFE_CONDITIONS(grad_prms, U,  -g0, pg0, g, chk_w)
             K=K+1
         ENDDO
         CLOSE (U)
     ENDSUBROUTINE
+
+
+    FUNCTION GET_ARMIJO_CONST(f0,f, pg, q) RESULT(RES)
+        REAL(DP), INTENT(IN) :: f0, f, pg, q
+        REAL(DP) :: RES
+        RES=-(f0-f)/pg/q
+    ENDFUNCTION
 
     FUNCTION GET_ALPHA_FOR_BB(x1, x2, g1, g2) RESULT(RES)
         REAL(DP), INTENT(IN) :: x1(:), x2(:)
@@ -476,7 +498,7 @@ CONTAINS
 
         g_norm=SQRT(DOT_PRODUCT(g,g))
 
-        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
         IF (g_norm <grad_prms%gtol) THEN
             CLOSE(U)
             RETURN
@@ -497,7 +519,7 @@ CONTAINS
         ENDIF
 
         g_norm=SQRT(DOT_PRODUCT(g,g))
-        CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
         IF (g_norm <grad_prms%gtol) THEN
             CLOSE(U)
             RETURN
@@ -517,7 +539,7 @@ CONTAINS
             is_small=chk_ptr(f, func_data)
             IF (is_small)  EXIT
             g_norm=SQRT(DOT_PRODUCT(g,g))
-            CALL OPT_SOLVER_LOG(U, K, f, g_norm)
+            CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
             K=K+1
         ENDDO
 
@@ -553,18 +575,35 @@ CONTAINS
         RES=a/b
     ENDFUNCTION
 
-    SUBROUTINE OPT_SOLVER_LOG(U, K, f , alpha, f0)
+    SUBROUTINE OPT_SOLVER_LOG3(U, msg, K, f , alpha)
         INTEGER, INTENT(IN) :: U
+        CHARACTER(len=*), INTENT(IN) :: msg
         INTEGER , INTENT(IN) :: K
         REAL(DP), INTENT(IN) :: f, alpha
-        REAL(DP), INTENT(IN), OPTIONAL :: f0
         REAL(DP) :: t
         t=GetTime()
-        IF (PRESENT(f0)) THEN
-            WRITE (U, FMT_NAIVE_LS) t, " s: ", "  LS It:",  K, f, alpha,  "|",  f0
-        ELSE
-            WRITE (U, FMT_GRAD2)    t, " s: ", "Main It:",  K, f, alpha
-        ENDIF
+        WRITE (U, FMT_GRAD2)    t, " s: ",  msg,  K, f, alpha
+        FLUSH(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE OPT_SOLVER_LOG4(U, msg, K, f , alpha, f0)
+        INTEGER, INTENT(IN) :: U
+        CHARACTER(len=*), INTENT(IN) :: msg
+        INTEGER , INTENT(IN) :: K
+        REAL(DP), INTENT(IN) :: f, alpha
+        REAL(DP), INTENT(IN) :: f0
+        REAL(DP) :: t
+        t=GetTime()
+        WRITE (U, FMT_NAIVE_LS) t, " s: ",  msg,  K, f, alpha,  "|",  f0
+        FLUSH(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE OPT_SOLVER_LOG_MSG(U, msg)
+        INTEGER, INTENT(IN) :: U
+        CHARACTER(len=*), INTENT(IN) :: msg
+        REAL(DP) :: t
+        t=GetTime()
+        WRITE (U, '(F12.3, A, A)')    t, " s: ",  msg
         FLUSH(U)
     ENDSUBROUTINE
 ENDMODULE

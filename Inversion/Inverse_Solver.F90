@@ -111,16 +111,25 @@ CONTAINS
 
             CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
 #define call_back
-#define grad_method
 
 #ifndef call_back
             CALL SOLVE_OPTIMIZATION_PROBLEM(inv_problem)
 #else
-#ifdef grad_method
-            CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_BB)
-#else
-            CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
-#endif
+            SELECTCASE(TRIM(run_data_in%inv_input%solver_type))
+                CASE ("BB")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_BB)
+                CASE ("DG")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_DESCENT)
+                CASE ("CG")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_CG)
+                CASE ("LBFGS")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
+                CASE DEFAULT
+                    CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                        &//run_data_in%inv_input%solver_type)
+                    CALL FINALIZE_GEMMIE()
+                    STOP 27
+            ENDSELECT
 #endif
           
             
@@ -540,8 +549,8 @@ CONTAINS
                     ALLOCATE(x(L))
 
                     grad_prms%gtol=inv_params%grad_threshold
-                    grad_prms%tau=0.1_DP
-                    grad_prms%tau_curv=0.5_DP
+                    grad_prms%tau=0.01_DP
+                    grad_prms%tau_curv=0.25_DP
                     grad_prms%alpha_step=R_TWO
                     grad_prms%LN_TYPE=LN_WOLFE
 
