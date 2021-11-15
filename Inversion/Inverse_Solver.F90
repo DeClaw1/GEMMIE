@@ -52,6 +52,7 @@ MODULE INVERSE_SOLVER_MODULE
         REAL(DP), ALLOCATABLE :: m0(:)
 
         REAL(DP) :: t_func
+        LOGICAL :: use_computed_grad=.FALSE.
         INTEGER :: K_func=0
         INTEGER :: K_grad=0
     ENDTYPE
@@ -671,8 +672,11 @@ CONTAINS
                 ENDIF
 
                 IF (.NOT. inv_params%use_sigma_bnd) THEN
-                    CALL BND_CHECK(m_data, in_bnd, f, inv_problem%grad(1:Nm))
-                    IF (.NOT. in_bnd) RETURN
+                    CALL ENFORCE_TO_BOX(m_data, in_bnd)
+                    IF ( .NOT. in_bnd) THEN
+                        CALL LOGGER("Conductivity is out of the box. &
+                            &The penalty function will be applied")
+                    ENDIF
                 ENDIF
 
                 cmd=COMPUTE_TF
@@ -684,8 +688,18 @@ CONTAINS
                 CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
 
                 CALL CALCULATE_TARGET_FUNCTION(inv_problem)
+                inv_problem%use_computed_grad=.FALSE.
 
                 f=inv_problem%t_func
+                IF ( .NOT. in_bnd) THEN
+                    cmd=COMPUTE_GRAD
+                    CALL BROADCAST(cmd, mpi)
+                    CALL CALCULATE_GRADIENT(inv_problem)
+                    CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+                    CALL ADD_PENALTY_FUNCTION(x, m_data, f,  inv_problem%grad)
+                    inv_problem%use_computed_grad=.TRUE.
+                ENDIF
+
 
                 IF ( use_dm ) THEN
                     CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
@@ -715,9 +729,14 @@ CONTAINS
                     use_dm=>inv_problem%fwd_problem%run_data%inv_input%Use_distortion_matrix)
                 Nm=SIZE(m_data%m)
                 cmd=COMPUTE_GRAD
-                CALL BROADCAST(cmd, mpi)
-                CALL CALCULATE_GRADIENT(inv_problem)
-                CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+                IF (inv_problem%use_computed_grad) THEN
+                    inv_problem%use_computed_grad=.FALSE.
+                ELSE
+                    CALL BROADCAST(cmd, mpi)
+                    CALL CALCULATE_GRADIENT(inv_problem)
+                    CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+                ENDIF
+
                 IF ( use_dm ) THEN
                     grad(1:Nm)=inv_problem%grad
                     grad(Nm+1:)=RESHAPE(inv_problem%DD_E, &
@@ -1819,6 +1838,45 @@ CONTAINS
                     in_bnd=.FALSE.
                     mfit=mfit+HM*(m_data%m(I)-m_data%min_m)**PW
                     grad(I)=PW*HM*(m_data%m(I)-m_data%min_m)**(PW-1)
+                ENDIF
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE ENFORCE_TO_BOX(m_data, in_bnd)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+            LOGICAL, INTENT(OUT) :: in_bnd
+            INTEGER :: I
+            in_bnd=.TRUE.
+            DO I=1, m_data%L
+                IF (m_data%m(I)>m_data%max_m) THEN
+                    in_bnd=.FALSE.
+                    m_data%m(I)=m_data%max_m
+                ELSEIF (m_data%m(I)<m_data%min_m) THEN
+                    in_bnd=.FALSE.
+                    m_data%m(I)=m_data%min_m
+                ENDIF
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_PENALTY_FUNCTION(x, m_data,  mfit, g)
+            REAL(DP), INTENT(IN) :: x(:)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            REAL(DP), INTENT(INOUT) :: mfit
+            REAL(DP), INTENT(INOUT) :: g(:)
+            INTEGER, PARAMETER :: PW=4
+            REAL(DP), PARAMETER :: P_MULT=1e30_DP
+            INTEGER :: I
+            REAL(DP) :: HM
+            HM=P_MULT/m_data%L
+            DO I=1, m_data%L
+                IF (x(I)>m_data%max_m) THEN
+                    mfit=mfit+g(I)*(x(I)-m_data%max_m)&
+                    +HM*(x(I)-m_data%max_m)**PW
+                    g(I)=g(I)+HM*PW*(x(I)-m_data%max_m)**(PW-1)
+                ELSEIF (x(I)<m_data%min_m) THEN
+                    mfit=mfit+g(I)*(x(I)-m_data%min_m)&
+                        + HM*(x(I)-m_data%min_m)**PW
+                    g(I)=g(I)+HM*PW*(x(I)-m_data%min_m)**(PW-1)
                 ENDIF
             ENDDO
         ENDSUBROUTINE
