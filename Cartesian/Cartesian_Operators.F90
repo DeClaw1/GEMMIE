@@ -207,6 +207,8 @@ CONTAINS
         CALL PGIEM2G_APPLY_S2A(S2A_OP%ie_op, pE_in, pE_out)
 
         CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_out, S2A_OP%mpi, E_out, S2A_OP%Lx, S2A_OP%Ly)
+        IF (ASSOCIATED(pE_in)) DEALLOCATE(pE_in)
+        IF (ASSOCIATED(pE_out)) DEALLOCATE(pE_out)
 #endif
 
     ENDSUBROUTINE
@@ -239,9 +241,9 @@ CONTAINS
         IF (ASSOCIATED(pE_in)) DEALLOCATE(pE_in)
 
         CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_a, A2O_OP%mpi, A2O_OP%Lx, A2O_OP%Ly, Ea)
-        !IF (ASSOCIATED(pE_a)) DEALLOCATE(pE_a)
+        IF (ASSOCIATED(pE_a)) DEALLOCATE(pE_a)
         CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pH_a, A2O_OP%mpi, A2O_OP%Lx, A2O_OP%Ly, Ha)
-        !IF (ASSOCIATED(pH_a)) DEALLOCATE(pH_a)
+        IF (ASSOCIATED(pH_a)) DEALLOCATE(pH_a)
 #endif
     ENDSUBROUTINE
 
@@ -252,9 +254,9 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN)::H(:,:,:,:)
         
         COMPLEX(DP),  ALLOCATABLE :: E_tmp(:,:,:,:,:,:,:)
-        COMPLEX(DP), POINTER :: pE_int(:,:,:,:,:,:,:)
-        COMPLEX(DP), POINTER :: pE(:,:,:,:)
-        COMPLEX(DP), POINTER :: pH(:,:,:,:)
+        COMPLEX(DP), POINTER :: pE_int(:,:,:,:,:,:,:)=>NULL()
+        COMPLEX(DP), POINTER :: pE(:,:,:,:)=>NULL()
+        COMPLEX(DP), POINTER :: pH(:,:,:,:)=>NULL()
         INTEGER ::ES(7)
 #ifdef MERGE_PGIEM2G
         CALL PGIEM2G_ALLOCATE_EH(A2O_OP%IE_OP, pE, pH)
@@ -268,6 +270,8 @@ CONTAINS
         IF (ASSOCIATED(pH)) DEALLOCATE(pH)
 
         CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_int, A2O_OP%mpi,E_int)
+
+        IF (ASSOCIATED(pE_int)) DEALLOCATE(pE_int)
 #endif
     ENDSUBROUTINE
 

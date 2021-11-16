@@ -56,6 +56,8 @@ CONTAINS
         WRITE (message,'(A, 1ES10.2E2, A)')  "Minimum physical memory usage at one node:", MIN_USAGE, " GB"
         CALL LOGGER(TRIM(message)) 
         CALL LOGGER ("*****************************")
+
+        !PRINT*, "MEM AT NODE: ", mpi%me, DATA_LOC*KB2GB
 #else
         CALL LOGGER (trim(msg))
 #endif
