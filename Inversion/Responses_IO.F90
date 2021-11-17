@@ -12,13 +12,13 @@ MODULE RESPONSES_IO
     USE ARRAYS_UTILITIES
     USE MODIFIED_FUNCTIONS_MODULE
     USE RESPONSES_MODULE
-
+    USE LISTS_UTILITIES
     IMPLICIT NONE
     PRIVATE
 
-
+#ifdef old
     TYPE LIST_ELEM_INTEGER
-        INTEGER  :: val =-HUGE(1)
+        INTEGER(HID_T)  :: val =-HUGE(1)
         TYPE (LIST_ELEM_INTEGER), POINTER :: next=>NULL()
     ENDTYPE
 
@@ -26,9 +26,20 @@ MODULE RESPONSES_IO
         INTEGER :: N=0
         TYPE (LIST_ELEM_INTEGER), POINTER :: list=>NULL()
     ENDTYPE
+
     TYPE LIST_ELEM_REAL
         REAL(DP)  :: val =-HUGE(R_ONE)
         TYPE (LIST_ELEM_REAL), POINTER :: next=>NULL()
+    ENDTYPE
+
+    TYPE LIST_ELEM_СOMPLEX2D
+        REAL(DP), ALLOCATABLE  :: val(:,:)
+        TYPE (LIST_ELEM_REAL2D), POINTER :: next=>NULL()
+    ENDTYPE
+
+    TYPE LIST_ELEM_REAL2D
+        REAL(DP), ALLOCATABLE  :: val(:,:)
+        TYPE (LIST_ELEM_REAL2D), POINTER :: next=>NULL()
     ENDTYPE
 
     TYPE VALS_LIST_REAL
@@ -41,20 +52,23 @@ MODULE RESPONSES_IO
         MODULE PROCEDURE ADD_TO_LIST_INTEGER
     ENDINTERFACE
 
-    INTERFACE UNIQ_ADD_TO_LIST
-        MODULE PROCEDURE UNIQ_ADD_TO_LIST_INTEGER
-        MODULE PROCEDURE UNIQ_ADD_TO_LIST_REAL
+    INTERFACE ADD_TO_LIST_SORTED
+        MODULE PROCEDURE ADD_TO_LIST_SORTED_INTEGER
+        MODULE PROCEDURE ADD_TO_LIST_SORTED_INTEGER64
+        MODULE PROCEDURE ADD_TO_LIST_SORTED_REAL
     ENDINTERFACE
 
     INTERFACE LIST_TO_ARRAY
         MODULE PROCEDURE LIST_TO_ARRAY_REAL
         MODULE PROCEDURE LIST_TO_ARRAY_INTEGER
+        MODULE PROCEDURE LIST_TO_ARRAY_INTEGER64
     ENDINTERFACE
 
     INTERFACE DELETE_LIST
         MODULE PROCEDURE DELETE_LIST_REAL
         MODULE PROCEDURE DELETE_LIST_INTEGER
     ENDINTERFACE
+#endif
 
     CHARACTER(len=*), PARAMETER :: Station_nm="Site_"
     CHARACTER(len=*), PARAMETER :: Base_Station_nm="Base "//Station_nm(1:LEN(Station_nm)-1)
@@ -85,10 +99,10 @@ MODULE RESPONSES_IO
     PUBLIC :: ADD_STATION_DATA
     PUBLIC :: LOAD_ALL_STATIONS
     PUBLIC :: COPY_STATION
-    PUBLIC :: GET_RESPONSE_NAME
+    PUBLIC :: GET_RESPONSE_NAME, GET_RESPONSE_KIND
     PUBLIC :: GET_COORDS_FOR_ALL_STATIONS, ADD_STATION_ONLY_COORDS
     PUBLIC :: GET_BASE_STATIONS
-    PUBlIC :: UNIQ_ADD_TO_LIST, LIST_TO_ARRAY, VALS_LIST_REAL, DELETE_LIST
+    PUBLIC :: GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND
     CONTAINS
 
         SUBROUTINE STORE_ALL_STATIONS(Stations, mpi, fname)
@@ -371,13 +385,13 @@ MODULE RESPONSES_IO
             TYPE (STATION_TYPE), ALLOCATABLE :: Stations0(:)
             INTEGER(HID_T) :: file_id, st_id
             INTEGER :: Nst, Nst_min, Nst_max, Ist, Jst, I
-            TYPE(VALS_LIST_INTEGER) :: loc_stations_lst
+            TYPE(VALS_LIST_INTEGER32) :: loc_stations_lst
             INTEGER, ALLOCATABLE :: loc_stations_ind(:)
-            TYPE(VALS_LIST_INTEGER) :: all_stations_lst
+            TYPE(VALS_LIST_INTEGER32) :: all_stations_lst
             INTEGER, ALLOCATABLE ::  ubs(:)
             LOGICAL :: exists, load_resp
             TYPE(VALS_LIST_REAL)  :: freqs_list
-            TYPE(VALS_LIST_INTEGER) :: bs_list
+            TYPE(VALS_LIST_INTEGER32) :: bs_list
             
             Nrf=0
 #define step_by_step
@@ -396,13 +410,13 @@ MODULE RESPONSES_IO
                             IF (exists) THEN
                                 Stations0(Jst)%N=Ist
                                 IF (mpi%master) THEN
-                                    CALL UNIQ_ADD_TO_LIST(all_stations_lst, Ist)
+                                    CALL ADD_TO_LIST_SORTED(all_stations_lst, Ist)
                                 ENDIF
                                 CALL READ_ARRAY(st_id, Coordinates_nm, Stations0(Jst)%coords)
                                 CALL GET_RECV_GRID_POSITION(run_data, Stations0(Jst)%coords, &
                                     Stations0(Jst)%grid_coords, load_resp)
                                 IF (load_resp) THEN
-                                    CALL UNIQ_ADD_TO_LIST(loc_stations_lst, Jst)
+                                    CALL ADD_TO_LIST_SORTED(loc_stations_lst, Jst)
                                     CALL LOAD_STATION(st_id,  Stations0(Jst), freqs_list, bs_list, Nrf)
                                 ELSEIF(mpi%master) THEN
                                     CALL LOAD_FREQ_AND_BS_DATA(st_id, freqs_list, bs_list)
@@ -457,7 +471,7 @@ MODULE RESPONSES_IO
             INTEGER, INTENT(IN) :: st(:)
             INTEGER, INTENT(IN) :: bs(:)
             INTEGER, ALLOCATABLE, INTENT(OUT) :: ubs(:)
-            TYPE(VALS_LIST_INTEGER) :: ubs_list
+            TYPE(VALS_LIST_INTEGER32) :: ubs_list
             
             INTEGER :: I, K
             IF (SIZE(bs)==0) RETURN
@@ -468,7 +482,7 @@ MODULE RESPONSES_IO
                         CYCLE BS_LOOP
                     ENDIF
                 ENDDO
-                CALL UNIQ_ADD_TO_LIST(ubs_list, bs(I))
+                CALL ADD_TO_LIST_SORTED(ubs_list, bs(I))
             ENDDO BS_LOOP
 
             IF (ubs_list%N>0) THEN
@@ -515,7 +529,7 @@ MODULE RESPONSES_IO
         ENDSUBROUTINE
 
         SUBROUTINE PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
-            TYPE(VALS_LIST_INTEGER)  :: bs_list
+            TYPE(VALS_LIST_INTEGER32)  :: bs_list
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
             INTEGER, ALLOCATABLE, INTENT(INOUT) :: Base_stations(:)
             INTEGER, ALLOCATABLE :: bs(:)
@@ -549,7 +563,7 @@ MODULE RESPONSES_IO
             INTEGER(HID_T), INTENT(IN) :: st_id
             TYPE (STATION_TYPE), INTENT(INOUT) :: Station
             TYPE(VALS_LIST_REAL), INTENT(INOUT)  :: freqs
-            TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: blist
+            TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: blist
             INTEGER, INTENT(INOUT) :: Nrf
             INTEGER :: Nrsp_min, Nrsp_max, Nrsp, Irp, Jrp
             REAL(DP) :: freq
@@ -565,9 +579,9 @@ MODULE RESPONSES_IO
                     rp_id=GET_GROUP_ID_BY_TEMPLATE_N(st_id, Response_nm, Irp, exists)
                     IF (exists) THEN
                         CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Frequency_nm, freq)
-                        CALL UNIQ_ADD_TO_LIST(freqs, freq)
+                        CALL ADD_TO_LIST_SORTED(freqs, freq)
                         CALL LOAD_BASE_STATION_NUMBER(rp_id, I_base)
-                        CALL UNIQ_ADD_TO_LIST(blist, I_base)
+                        CALL ADD_TO_LIST_SORTED(blist, I_base)
                         Station%obs_data(Jrp)%freq=freq
                         Station%obs_data(Jrp)%I_base=I_base
                         CALL LOAD_RESPONSE(rp_id, Station%obs_data(Jrp))
@@ -586,7 +600,7 @@ MODULE RESPONSES_IO
         SUBROUTINE LOAD_FREQ_AND_BS_DATA(st_id, freqs, blist)
             INTEGER(HID_T), INTENT(IN) :: st_id
             TYPE(VALS_LIST_REAL), INTENT(INOUT)  :: freqs
-            TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: blist
+            TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: blist
             INTEGER :: Nrsp_min, Nrsp_max, Nrsp, Irp, Jrp
             REAL(DP) :: freq
             INTEGER :: I_base
@@ -600,9 +614,9 @@ MODULE RESPONSES_IO
                     rp_id=GET_GROUP_ID_BY_TEMPLATE_N(st_id, Response_nm, Irp, exists)
                     IF (exists) THEN
                         CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Frequency_nm, freq)
-                        CALL UNIQ_ADD_TO_LIST(freqs, freq)
+                        CALL ADD_TO_LIST_SORTED(freqs, freq)
                         CALL LOAD_BASE_STATION_NUMBER(rp_id, I_base)
-                        CALL UNIQ_ADD_TO_LIST(blist, I_base)
+                        CALL ADD_TO_LIST_SORTED(blist, I_base)
                     ENDIF
                     CALL CLOSE_GROUP(rp_id)
                 ENDDO
@@ -617,6 +631,7 @@ MODULE RESPONSES_IO
             COMPLEX(DP) :: tmp_cmplx(3,3)
             REAL(DP) :: tmp_real(3,3)
             REAL(DP) :: W(3,3)
+            LOGICAL :: W_exists
             
             resp_nm="UNKNOWN"
             CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Response_kind_nm, resp_nm)
@@ -624,41 +639,43 @@ MODULE RESPONSES_IO
             IF (ALLOCATED(obs_data%W)) DEALLOCATE(obs_data%W)
             CALL GET_RESPONSE_KIND(TRIM(resp_nm), obs_data%resp_kind)
             CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
+            W_exists= OBJECT_EXISTS(rp_id, Uncertainty_nm)
+            IF (.NOT. W_exists) DEALLOCATE(obs_data%W)
             SELECTCASE (obs_data%resp_kind)
                 CASE(Impedance_Tensor, Intersite_Impedance_Tensor, &
                         Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor, &
                         Generalized_Impedance)
                     CALL READ_ARRAY(rp_id, Value_nm, obs_data%val)
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
                 CASE(Tipper)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1, 1:2))
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1, 1:2))
                     obs_data%val=tmp_cmplx(1:1, 1:2)
-                    obs_data%W=W(1:1, 1:2)
+                    IF (W_exists) obs_data%W=W(1:1, 1:2)
                 CASE (Total_Electric_Field)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:3, 1))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
+                    IF (W_exists)  CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
                     obs_data%val=tmp_cmplx(1:3, 1:1)
-                    obs_data%W=W(1:3, 1:1)
+                    IF (W_exists)   obs_data%W=W(1:3, 1:1)
                 CASE (Total_Magnetic_Field)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:3, 1))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
+                    IF (W_exists)      CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
                     obs_data%val=tmp_cmplx(1:3, 1:1)
-                    obs_data%W=W(1:3, 1:1)
+                    IF (W_exists)   obs_data%W=W(1:3, 1:1)
                 CASE(Apparent_Resistivity, Impedance_Phase)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_real(1:2, 1:2))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
+                    IF (W_exists)   CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
                     obs_data%val=CMPLX(tmp_real(1:2, 1:2), KIND=DP)
                 CASE(C_response)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:1, 1))
-                    CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W(1:1, 1))
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W(1:1, 1))
                     obs_data%val=tmp_cmplx(1:1, 1:1)
                 CASE DEFAULT
                     CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", obs_data%resp_kind)
                     CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
             ENDSELECT
-            obs_data%W=R_ONE/obs_data%W**2
+            IF (W_exists) obs_data%W=R_ONE/obs_data%W**2
         ENDSUBROUTINE
 
 
@@ -685,7 +702,7 @@ MODULE RESPONSES_IO
             INTEGER :: Nst, Nst_min, Nst_max, Ist
             LOGICAL :: exists
             TYPE(VALS_LIST_REAL)  :: freqs_list
-            TYPE(VALS_LIST_INTEGER) :: bs_list
+            TYPE(VALS_LIST_INTEGER32) :: bs_list
             
             CALL OPEN_FILE_RD(TRIM(fname), file_id)
             CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
@@ -739,6 +756,64 @@ MODULE RESPONSES_IO
                 ENDIF
             ENDDO
             CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+        
+        SUBROUTINE GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fname, Rtp, coords, freqs, vals, W)
+            CHARACTER(len=*), INTENT(IN) :: fname
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), ALLOCATABLE, INTENT(OUT) :: coords(:,:)
+            REAL(DP), ALLOCATABLE, INTENT(OUT) :: freqs(:)
+            COMPLEX(DP), ALLOCATABLE, INTENT(OUT) ::vals(:,:,:)
+            REAL(DP), ALLOCATABLE, INTENT(OUT) ::W(:,:,:)
+            INTEGER(HID_T) :: file_id, st_id, rp_id
+            INTEGER ::   Nst_min, Nst_max, Nst
+            INTEGER :: Nrp_min, Nrp_max, Nrp
+            INTEGER ::  Ist, K(2), Irp, Rtp2
+            LOGICAL :: exists
+            CHARACTER (len=128) :: resp_nm
+            REAL(DP) :: coords3(3), freq
+            TYPE (VALS_LIST_REAL) :: freqs_list
+            TYPE (VALS_LIST_COMPLEX2D) :: V_list
+            TYPE (VALS_LIST_REAL1D) :: coords_list
+            TYPE (VALS_LIST_REAL2D) :: W_list
+            TYPE (OBSERVED_RESPONSES) :: obs 
+            CALL OPEN_FILE_RD(fname, file_id)
+            CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
+                Nst_min, Nst_max, Nst )
+            IF (Nst<1) RETURN
+            DO Ist=Nst_min, Nst_max
+                st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
+                IF (exists) THEN
+                    CALL GET_GROUPS_NUMBER_BY_TEMPLATE(st_id, Response_nm,&
+                        Nrp_min, Nrp_max, Nrp )
+                    CALL READ_ARRAY(st_id, Coordinates_nm, coords3)
+                    DO Irp= Nrp_min, Nrp_max
+                        rp_id=GET_GROUP_ID_BY_TEMPLATE_N(st_id, Response_nm, Irp, exists)
+                        IF (exists) THEN
+                            resp_nm="UNKNOWN"
+                            CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Response_kind_nm, resp_nm)
+                            CALL GET_RESPONSE_KIND(resp_nm, Rtp2)
+                            IF (Rtp2==Rtp) THEN
+                                CALL ADD_TO_LIST(coords_list, coords3)
+                                CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Frequency_nm, freq)
+                                CALL ADD_TO_LIST(freqs_list, freq)
+                                CALL LOAD_RESPONSE(rp_id, obs)
+                                CALL ADD_TO_LIST(V_list, obs%val)
+                                IF (ALLOCATED(obs%W)) THEN
+                                    CALL ADD_TO_LIST(W_list, R_ONE/SQRT(obs%W))
+                                ENDIF
+                            ENDIF
+                            CALL CLOSE_GROUP(rp_id)
+                        ENDIF
+                    ENDDO
+                    CALL CLOSE_GROUP(st_id)
+                ENDIF
+            ENDDO
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+            CALL LIST_TO_ARRAY(coords_list, -1, coords)
+            CALL LIST_TO_ARRAY(freqs_list, -1, freqs)
+            CALL LIST_TO_ARRAY(V_list, -1, vals)
+            CALL LIST_TO_ARRAY(W_list, -1, W)
         ENDSUBROUTINE
 
         
@@ -808,11 +883,17 @@ MODULE RESPONSES_IO
                     STOP 25
             ENDSELECT
         ENDSUBROUTINE
-
-
-        SUBROUTINE UNIQ_ADD_TO_LIST_INTEGER(v_list, val)
+#ifdef old
+        SUBROUTINE ADD_TO_LIST_SORTED_INTEGER(v_list, val)
             TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: v_list
             INTEGER, INTENT(IN) :: val
+            CALL ADD_TO_LIST_SORTED_INTEGER64(v_list, INT(val, KIND=HID_T))
+
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_TO_LIST_SORTED_INTEGER64(v_list, val)
+            TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: v_list
+            INTEGER(HID_T), INTENT(IN) :: val
             TYPE(LIST_ELEM_INTEGER), POINTER  :: elem
             IF (v_list%N==0) THEN
                 ALLOCATE(v_list%list)
@@ -858,7 +939,7 @@ MODULE RESPONSES_IO
             ENDDO
         ENDSUBROUTINE
 
-        SUBROUTINE UNIQ_ADD_TO_LIST_REAL(v_list, val)
+        SUBROUTINE ADD_TO_LIST_SORTED_REAL(v_list, val)
             TYPE(VALS_LIST_REAL), INTENT(INOUT) :: v_list
             REAL(DP), INTENT(IN) :: val
             TYPE(LIST_ELEM_REAL), POINTER  :: elem
@@ -918,7 +999,7 @@ MODULE RESPONSES_IO
 
         SUBROUTINE ADD_TO_LIST_INTEGER(list_pos, val)
             TYPE(LIST_ELEM_INTEGER), INTENT(INOUT)  :: list_pos
-            INTEGER :: val
+            INTEGER(HID_T) :: val
             TYPE(LIST_ELEM_INTEGER), POINTER  ::  tmp
             ALLOCATE(tmp)
             tmp%next=>list_pos%next
@@ -937,7 +1018,24 @@ MODULE RESPONSES_IO
             I=1
             tmp=>v_list%list
             DO WHILE(ASSOCIATED(tmp))
-                A(I)=tmp%val
+                A(I)=INT(tmp%val)
+                tmp=>tmp%next
+                I=I+1
+            ENDDO
+        ENDSUBROUTINE
+
+        SUBROUTINE LIST_TO_ARRAY_INTEGER64(v_list, A)
+            TYPE(VALS_LIST_INTEGER), INTENT(IN) :: v_list
+            INTEGER(HID_T), ALLOCATABLE, INTENT(INOUT) :: A(:)
+            TYPE(LIST_ELEM_INTEGER), POINTER  ::  tmp
+            INTEGER :: I
+            IF (ALLOCATED(A)) DEALLOCATE(A)
+            IF (v_list%N<=0) RETURN
+            ALLOCATE(A(v_list%N))
+            I=1
+            tmp=>v_list%list
+            DO WHILE(ASSOCIATED(tmp))
+                A(I)=INT(tmp%val)
                 tmp=>tmp%next
                 I=I+1
             ENDDO
@@ -1002,4 +1100,5 @@ MODULE RESPONSES_IO
                 CALL PRINT_LIST_INT(elem%next)
             ENDIF
         ENDSUBROUTINE
+#endif
 ENDMODULE

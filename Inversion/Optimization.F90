@@ -455,16 +455,19 @@ CONTAINS
         REAL(DP) :: RES
         REAL(DP) :: s(SIZE(x1)), y(SIZE(g1))
         REAL(DP) :: a, b
-        REAL(DP), PARAMETER :: TH=1e-8_DP
+        REAL(DP), PARAMETER :: TH=1e-30_DP
         s=x2-x1
         y=g2-g1
         a=DOT_PRODUCT(s,y)
         b=DOT_PRODUCT(y,y)
         IF (b > TH) THEN
             RES=a/b
-        ELSE
+        ELSEIF( a> TH) THEN
             b=DOT_PRODUCT(s,s)
             RES=b/a
+        ELSE
+            a=SQRT(DOT_PRODUCT(g2,g2))
+            RES=R_ONE/a/100.0_DP
         ENDIF
     ENDFUNCTION
 

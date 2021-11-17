@@ -615,9 +615,12 @@ CONTAINS
                 IF (cmd==STOP_CALCULATION) EXIT OPTIMIZATION_LOOP
                 
                 TF_LOOP: DO WHILE (cmd==COMPUTE_TF)
+                    inv_problem%K_func=inv_problem%K_func+1
                     CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
                     CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
                     CALL CALCULATE_TARGET_FUNCTION(inv_problem)
+                    CALL SAVE_RESPONSES(inv_problem%stations, inv_problem%K_func, &
+                        inv_problem%mpi, inv_problem%fwd_problem%run_data%inv_input%final_responses)
                     CALL BROADCAST(cmd, inv_problem%mpi)
                 ENDDO TF_LOOP
 
@@ -688,6 +691,16 @@ CONTAINS
                 CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
 
                 CALL CALCULATE_TARGET_FUNCTION(inv_problem)
+                CALL SAVE_RESPONSES(inv_problem%stations, inv_problem%K_func, mpi,&
+                    inv_problem%fwd_problem%run_data%inv_input%final_responses)
+
+                IF ( use_dm ) THEN
+                    CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
+                        m_data, inv_problem%D_E , inv_problem%K_func, inv_problem%resp_misfit) 
+                ELSE
+                    CALL SAVE_M_DATA(inv_params%final_model_file, m_data, inv_problem%K_func, inv_problem%resp_misfit)  
+                ENDIF 
+
                 inv_problem%use_computed_grad=.FALSE.
 
                 f=inv_problem%t_func
@@ -701,12 +714,7 @@ CONTAINS
                 ENDIF
 
 
-                IF ( use_dm ) THEN
-                    CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
-                        m_data, inv_problem%D_E , inv_problem%K_func, inv_problem%resp_misfit) 
-                ELSE
-                    CALL SAVE_M_DATA(inv_params%final_model_file, m_data, inv_problem%K_func, inv_problem%resp_misfit)  
-                ENDIF 
+
 
                 IF (SMALL_MISFIT(inv_problem)) THEN
                     cmd=STOP_CALCULATION
@@ -716,6 +724,21 @@ CONTAINS
                 ENDIF
             ENDASSOCIATE
         ENDSUBROUTINE
+
+        SUBROUTINE SAVE_RESPONSES(Stations, K, mpi, fname)
+            TYPE (STATION_TYPE), ALLOCATABLE, INTENT(IN) :: Stations(:)
+            INTEGER, INTENT(IN) :: K
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            CHARACTER(len=*), INTENT(IN) :: fname
+            CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
+            CHARACTER(len=5) :: num
+            INTEGER :: N
+            WRITE(num, '(I0.5)') K
+            N=LEN_TRIM(fname)
+            fname2=fname(1:N-3)//"_"//num//".h5"
+            CALL STORE_ALL_STATIONS(Stations, mpi, fname2)
+        ENDSUBROUTINE
+
 
         SUBROUTINE CALCULATE_GRADIENT_MASTER(inv_problem, grad)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem

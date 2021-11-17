@@ -78,6 +78,11 @@ endif
 ifeq ($(filter prepare_xdmf, $(MAKECMDGOALS)), prepare_xdmf)
 	USE_HDF5:=1
 endif
+
+ifeq ($(filter responses2txt, $(MAKECMDGOALS)), responses2txt)
+	USE_HDF5:=1
+endif
+
 ifneq ($(USE_HDF5), 1)
 	EXCLUDE_MODULES+= ./GEMMIE_UTILS/HDF5_IO_UTILS.F90
 endif
@@ -154,6 +159,12 @@ ifeq ($(filter convert_B2J, $(MAKECMDGOALS)), convert_B2J)
 	cbr_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CBR_PROG) -o $(CBR_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
+ifeq ($(filter responses2txt, $(MAKECMDGOALS)), responses2txt)
+	RESP2TXT_PROG= ./Utilities/responses2txt.F90
+	RESP2TXT_DEPS= resp2txt.deps
+	resp2txt_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(RESP2TXT_PROG) -o $(RESP2TXT_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
 ifeq ($(USE_HDF5), 1)
 	LIBS+= $(HDF5_LIBS)
 endif
@@ -191,6 +202,10 @@ tester: $(tester_objs)
 
 project_cond: $(project_cond_objs)
 	$(FC) $(OPTS)   $(project_cond_objs)  -o project_cond  $(LIBS)
+
+responses2txt: $(resp2txt_objs)
+	$(FC) $(OPTS)   $(resp2txt_objs)  -o responses2txt  $(LIBS)
+
 prepare_grid: $(pg_objs)
 	$(FC) $(OPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
 
@@ -216,6 +231,8 @@ include $(CNV_MODEL_DEPS)
 include $(SIMPLE_EARTH_DEPS)
 include $(CLC_RESP_DEPS)
 include $(XDMF_DEPS)
+include $(RESP2TXT_DEPS)
+
 include include/Radial/templates/mk_by_templates
 
 Cartesian/Cartesian_Operators.o: pgiem2g

@@ -13,6 +13,7 @@ PROGRAM PREPARE_RESPONSES
     USE CTL_TYPES_MODULE
     USE PROJECTIONS_MODULE
     USE MODIFIED_FUNCTIONS_MODULE
+    USE LISTS_UTILITIES
     IMPLICIT NONE
 
     CHARACTER(len=*), PARAMETER :: flag_add='--add'
@@ -444,7 +445,6 @@ PROGRAM PREPARE_RESPONSES
                     CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
                     resp_vals=resp_vals*c
                     resp_var=resp_var*c*c
-
                 ELSEIF(Rtp==Tipper) THEN
                     ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
                     CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
@@ -473,17 +473,6 @@ PROGRAM PREPARE_RESPONSES
 
                     IF (Rtp==Impedance_Tensor) THEN
 
-#ifdef old
-                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 4)
-                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 3)
-                        Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 2)
-                        Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 1)
-
-                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 4)
-                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 3)
-                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 2)
-                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 1)
-#else
                         Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
                         Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
                         Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 3)
@@ -493,14 +482,6 @@ PROGRAM PREPARE_RESPONSES
                         Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
                         Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 3)
                         Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 4)
-#endif
-
-
-
-
-                        PRINT '(G17.7,  2F10.4)', R_ONE/freqs(Ifreq), &
-                            ABS(resp_var(Ifreq, 3)/resp_vals(Ifreq,3))*100, &
-                            ABS(resp_var(Ifreq,2)/resp_vals(Ifreq,2))*100
 
                          CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
                             0.05_DP, Station%obs_data(1)%W)
@@ -550,7 +531,7 @@ PROGRAM PREPARE_RESPONSES
                 mm_lon(2)=MAX(mm_lon(2), lon)
 
                 DO J=1, Nfreq
-                    CALL UNIQ_ADD_TO_LIST(freq_list, freqs(J))
+                    CALL ADD_TO_LIST_SORTED(freq_list, freqs(J))
                 ENDDO
                 DEALLOCATE(freqs)
             ENDDO
@@ -607,7 +588,7 @@ PROGRAM PREPARE_RESPONSES
             COMPLEX(DP), INTENT(OUT) :: Z(:,:)
             REAL(DP), INTENT(OUT) :: Z_var(:,:)
 
-            CHARACTER(len=*), PARAMETER :: z_nm(4)=['ZXX', 'ZXY', 'ZYX', 'ZYY']
+            CHARACTER(len=*), PARAMETER :: z_nm(4)=['ZXX', 'ZYX', 'ZXY', 'ZYY']
             REAL(DP), ALLOCATABLE ::  TMP(:)
             INTEGER :: Nfreq
             INTEGER :: I
@@ -889,7 +870,7 @@ PROGRAM PREPARE_RESPONSES
                     q=ABS(Z(I,J))*level
                     W(I, J)=MAX(W(I,J), q)
                 ENDDO
-                W(I, I)=MAXVAL(W(I,:))
+                W(I, :)=MAXVAL(W(I,:))
             ENDDO
         ENDSUBROUTINE
 
