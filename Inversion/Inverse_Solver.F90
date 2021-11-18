@@ -1727,7 +1727,8 @@ CONTAINS
                     LBOUND(siga,3):UBOUND(siga,3)))
 
                 CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
-                    mpi, m_data, siga) 
+                    mpi, m_data, siga, inv_problem%D_E)
+                CALL UPDATE_DISTORTION_MATRICIES(inv_problem) 
                 CALL Sigma_By_M(m_data,siga)
                 m_data%min_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%min_sig, m_data)
                 m_data%max_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%max_sig, m_data)

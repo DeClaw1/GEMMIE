@@ -112,11 +112,12 @@ CONTAINS
         diff_sig=m_data%sigma0*EXP(m_data%m(L))
     ENDFUNCTION
 
-    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, siga)
+    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, siga, D)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
+        REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         INTEGER(HID_T) :: file_id
         INTEGER :: L, MV
         CALL OPEN_FILE_RD(fname, file_id, mpi)
@@ -133,6 +134,11 @@ CONTAINS
         IF (mpi%master) THEN
             CALL READ_ARRAY(file_id, M_NAME, m_data%m)
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id,Sig0_NAME, m_data%sigma0)
+            IF (ALLOCATED(D)) THEN
+                IF (OBJECT_EXISTS(file_id, D_E_nm)) THEN
+                    CALL READ_ARRAY(file_id, D_E_nm, D)
+                ENDIF
+            ENDIF
         ENDIF
         IF (MV<0) THEN
             CALL READ_ARRAY(file_id, Siga_NAME, mpi, siga)
