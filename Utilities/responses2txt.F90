@@ -57,11 +57,11 @@ PROGRAM RESPONSES2TXT
         WRITE(U, *) "%", "HEADER"
         IF (ALLOCATED(W)) THEN
             DO I=1, SIZE(freqs)
-                WRITE(U, FMT=TRIM(out_fmt)) coords(:,I), freqs(I), vals(:,:,I), W(:,:,I) 
+                WRITE(U, FMT=TRIM(out_fmt)) coords(:,I), freqs(I), TRANSPOSE(vals(:,:,I)), TRANSPOSE(W(:,:,I))
             ENDDO
         ELSE
             DO I=1, SIZE(freqs)
-                WRITE(U, FMT=TRIM(out_fmt)) coords(:,I), freqs(I), vals(:,:,I) 
+                WRITE(U, FMT=TRIM(out_fmt)) coords(:,I), freqs(I), TRANSPOSE(vals(:,:,I))
             ENDDO
         ENDIF
         CLOSE(U)

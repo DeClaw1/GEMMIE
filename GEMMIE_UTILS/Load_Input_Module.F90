@@ -75,11 +75,14 @@ MODULE LOAD_INPUT_MODULE
     ENDINTERFACE
 
     PUBLIC :: LOAD_RUN_INPUT, READ_RUN_DATA_FROM_JSON
+    PUBLIC :: LOAD_INPUT_MT_1D
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
     PUBLIC :: CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM
     PUBLIC :: SET_OP_BY_FREQS
     PUBLIC :: GET_PROC_PER_SRC, RESHAPE_ANOMALY_BY_MPI, ADD_INPUT_DIR
+
+    PUBLIC :: LOAD_CART_BKG_AND_ANOMALY
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -199,6 +202,44 @@ CONTAINS
         IF (run_data%solver%SOLVE_EQUATION) &
             run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
 
+    ENDSUBROUTINE
+
+
+    SUBROUTINE LOAD_INPUT_MT_1D(run_data,  success)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        LOGICAL, INTENT(OUT) :: success
+        REAL(DP), ALLOCATABLE :: freqs(:)
+        INTEGER :: Isrc, Nf
+
+        run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
+
+        IF (.NOT. success) RETURN
+        
+
+        run_data%bkg=LOAD_BACKGROUND_DATA_CART(run_data%input_data)
+        run_data%work_bkg=run_data%bkg
+
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(run_data%input_data, "Frequencies", "Frequencies",  freqs)
+        Nf=SIZE(freqs)
+        ALLOCATE(run_data%Sources(2*Nf))
+        DO Isrc=1, Nf
+            run_data%Sources(2*Isrc-1)%freq=freqs(Isrc)
+            run_data%Sources(2*Isrc-1)%src_type=MT_PX_SOURCE
+            run_data%Sources(2*Isrc)%freq=freqs(Isrc)
+            run_data%Sources(2*Isrc)%src_type=MT_PY_SOURCE
+        ENDDO
+
+        ALLOCATE(run_data%Cart_recvs)
+        run_data%Cart_recvs=LOAD_RECIEVERS_CART(run_data%input_data)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_CART_BKG_AND_ANOMALY(input_data, mpi, bkg,  anomaly)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE (BACKGROUND_TYPE ), INTENT(OUT) :: bkg
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(OUT)::anomaly
+        bkg=LOAD_BACKGROUND_DATA_CART(input_data)
+        anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, "Anomaly", mpi)
     ENDSUBROUTINE
 
 

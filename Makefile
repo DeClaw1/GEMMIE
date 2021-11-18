@@ -165,17 +165,24 @@ ifeq ($(filter responses2txt, $(MAKECMDGOALS)), responses2txt)
 	resp2txt_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(RESP2TXT_PROG) -o $(RESP2TXT_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
+ifeq ($(filter calc_MT1D, $(MAKECMDGOALS)), calc_MT1D)
+	CALC_MT1D_PROG= ./Utilities/calc_MT1D.F90
+	CALC_MT1D_DEPS= calc_mt1d.deps
+	calc_mt1d_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CALC_MT1D_PROG) -o $(CALC_MT1D_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
 ifeq ($(USE_HDF5), 1)
 	LIBS+= $(HDF5_LIBS)
 endif
 
-LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic
+LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic 
 
 ifeq ($(USE_HDF5), 1)
 	INCLUDE+= $(HDF5_INCS)
 	LIBS+= $(DYN_LIBS)
 endif
 
+OPTS+=-Wl,--strip-all -Wl,--gc-sections
 
 gemmie: $(fobjs) 
 	$(FC) $(OPTS)   $(fobjs)  -o gemmie $(PGIEM2G_LIB) $(LIBS)
@@ -186,7 +193,7 @@ validator: $(validate_objs)
 	echo "DONE!!"
 
 prepare_init_model: $(cnv_model_objs)
-	$(FC) $(OPTS)   $(cnv_model_objs)  -o prepare_init_model  $(LIBS)
+	$(FC) $(OPTS)   $(cnv_model_objs)  -o prepare_init_model  $(PGIEM2G_LIB) $(LIBS)
 
 simple_earth: $(simple_earth_objs)
 	$(FC) $(OPTS)   $(simple_earth_objs)  -o simple_earth  $(LIBS)
@@ -205,6 +212,9 @@ project_cond: $(project_cond_objs)
 
 responses2txt: $(resp2txt_objs)
 	$(FC) $(OPTS)   $(resp2txt_objs)  -o responses2txt  $(LIBS)
+
+calc_MT1D: $(calc_mt1d_objs)
+	$(FC) $(OPTS)   $(calc_mt1d_objs)  -o calc_MT1D  $(PGIEM2G_LIB) $(LIBS) 
 
 prepare_grid: $(pg_objs)
 	$(FC) $(OPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
@@ -232,6 +242,7 @@ include $(SIMPLE_EARTH_DEPS)
 include $(CLC_RESP_DEPS)
 include $(XDMF_DEPS)
 include $(RESP2TXT_DEPS)
+include $(CALC_MT1D_DEPS)
 
 include include/Radial/templates/mk_by_templates
 
@@ -240,7 +251,7 @@ Cartesian/Cartesian_Operators.o: pgiem2g
 %.o : %.for 
 	$(FC) $(OPTS)  -c $*.for -o $*.o $(INCLUDE)
 %.o : %.F90 
-	$(FC) $(OPTS)  -c $*.F90 -o $*.o $(INCLUDE)
+	$(FC) $(OPTS) -ffunction-sections -fdata-sections  -c $*.F90 -o $*.o $(INCLUDE)
 
 
 # Cleaning

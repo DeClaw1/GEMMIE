@@ -473,6 +473,20 @@ PROGRAM PREPARE_RESPONSES
 
                     IF (Rtp==Impedance_Tensor) THEN
 
+!#define chk -
+
+#ifdef chk
+                        Station%obs_data(1)%val(1,1)= chk  resp_vals(Ifreq, 4)
+                        Station%obs_data(1)%val(1,2)= chk resp_vals (Ifreq, 3)
+                        Station%obs_data(1)%val(2,1)= chk  resp_vals(Ifreq, 2)
+                        Station%obs_data(1)%val(2,2)= chk  resp_vals(Ifreq, 1)
+
+
+                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 4)
+                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 3)
+                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 2)
+                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 1)
+#else
                         Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
                         Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
                         Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 3)
@@ -482,6 +496,7 @@ PROGRAM PREPARE_RESPONSES
                         Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
                         Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 3)
                         Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 4)
+#endif
 
                          CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
                             0.05_DP, Station%obs_data(1)%W)
@@ -588,7 +603,7 @@ PROGRAM PREPARE_RESPONSES
             COMPLEX(DP), INTENT(OUT) :: Z(:,:)
             REAL(DP), INTENT(OUT) :: Z_var(:,:)
 
-            CHARACTER(len=*), PARAMETER :: z_nm(4)=['ZXX', 'ZYX', 'ZXY', 'ZYY']
+            CHARACTER(len=*), PARAMETER :: z_nm(4)=['ZXX', 'ZXY', 'ZYX', 'ZYY']
             REAL(DP), ALLOCATABLE ::  TMP(:)
             INTEGER :: Nfreq
             INTEGER :: I

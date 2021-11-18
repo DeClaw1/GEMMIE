@@ -9,19 +9,26 @@ PROGRAM PREPARE_INITIAL_MODEL
     USE IO_UTILITIES
     USE MODEL_DATA_MODULE
     USE MASK_MODULE
-
+    USE CARTESIAN_OPERATORS_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
+    USE CARTESIAN_DATA_TYPES
+    USE PROCESS_JSON
+    USE LOAD_INPUT_MODULE
+    USE RESPONSES_IO
     IMPLICIT NONE
 
     INTEGER, PARAMETER :: MASK_FROM_FILE=-1
     INTEGER, PARAMETER :: TRIVIAL_MASK=0
     INTEGER, PARAMETER :: VORONOI_MASK=1
 
+    CHARACTER(len=*), PARAMETER :: flag_use_file_input="--input"
     CHARACTER(len=*), PARAMETER :: flag_triv_mask="--trivial-mask"
     CHARACTER(len=*), PARAMETER :: flag_voronoi_mask="--voronoi-mask"
     CHARACTER(len=*), PARAMETER :: flag_fix_val="--fix-val-above"
     
 
     CHARACTER(len = 4096):: siga_nm, mask_nm
+    TYPE(FSON_VALUE), POINTER  :: input_data
     CHARACTER(len=1024) ::fout_name
     LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
@@ -35,13 +42,13 @@ PROGRAM PREPARE_INITIAL_MODEL
     INTEGER :: mask_type
     CHARACTER(len=128) ::arg
 
-    INTEGER :: Nvr, Narg
+    INTEGER :: Nvr, Narg, Nshift
     REAL(DP) :: dx, dy
     REAL(DP), ALLOCATABLE :: X(:), Y(:)
 
     REAL(DP) :: sig_th =-R_ONE
     LOGICAL :: fix_val
-
+    TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: anomaly
     mpi%me=0
     mpi%comm_size=1
 
@@ -51,43 +58,50 @@ PROGRAM PREPARE_INITIAL_MODEL
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
     N=COMMAND_ARGUMENT_COUNT()
-    IF (N<6) THEN
-        CALL LOGGER("Some arguments are missing")
-        CALL LOGGER("You should at least input: Nx, Ny, Nz, sigma0, conductivty file name, and output file name")
-        CALL FINALIZE_GEMMIE()
-        STOP
-    ENDIF
 
     CALL GET_COMMAND_ARGUMENT(1, arg)
-    READ(arg, *) Nx
+    IF (TRIM(arg)==flag_use_file_input) THEN
+        CALL GET_COMMAND_ARGUMENT(2, arg)
+        CALL PARSE_JSON(arg, mpi, input_data)
+        ALLOCATE(anomaly)
+        CALL NO_ANOMALY(input_data, siga, anomaly)
+        Nz=SIZE(siga, 1)
+        Nx=SIZE(siga, 2)
+        Ny=SIZE(siga, 3)
+        Nshift=3
+    ELSE
 
-    CALL GET_COMMAND_ARGUMENT(2, arg)
-    READ(arg, *) Ny
+        READ(arg, *) Nx
 
-    CALL GET_COMMAND_ARGUMENT(3, arg)
-    READ(arg, *) Nz
+        CALL GET_COMMAND_ARGUMENT(2, arg)
+        READ(arg, *) Ny
 
-    ALLOCATE(siga(Nz, Nx, Ny))
+        CALL GET_COMMAND_ARGUMENT(3, arg)
+        READ(arg, *) Nz
+
+        ALLOCATE(siga(Nz, Nx, Ny))
+        Nshift=4
+    ENDIF
     ALLOCATE(mask(Nz, Nx, Ny))
 
-    CALL GET_COMMAND_ARGUMENT(4, arg)
+    CALL GET_COMMAND_ARGUMENT(Nshift, arg)
     READ(arg, *) sig0
 
-    CALL GET_COMMAND_ARGUMENT(5, siga_nm)
+    CALL GET_COMMAND_ARGUMENT(Nshift+1, siga_nm)
     Lsig=LEN_TRIM(siga_nm)
 
-    CALL GET_COMMAND_ARGUMENT(6, fout_name)
+    CALL GET_COMMAND_ARGUMENT(Nshift+2, fout_name)
 
     CALL INIT_WORK_WITH_HDF5()
     IF (N>=7) THEN
-        CALL GET_COMMAND_ARGUMENT(7, mask_nm)
+        CALL GET_COMMAND_ARGUMENT(Nshift+3, mask_nm)
         Lmask=LEN_TRIM(mask_nm)
         IF (TRIM(mask_nm)==flag_triv_mask) THEN
             mask_type=TRIVIAL_MASK
         ELSEIF (TRIM(mask_nm)==flag_voronoi_mask) THEN 
             mask_type=VORONOI_MASK
-            Narg=7
-            CALL GET_INPUT_FOR_VORONOI_MASK(Narg, X, Y, dx, dy, Nvr)
+            Narg=Nshift+3
+            CALL GET_INPUT_FOR_VORONOI_MASK(Narg, anomaly, X, Y, dx, dy, Nvr)
         ELSE
             mask_type=MASK_FROM_FILE
         ENDIF
@@ -105,8 +119,10 @@ PROGRAM PREPARE_INITIAL_MODEL
         ENDIF
     ENDIF
 
+    IF (TRIM(siga_nm)/="--layers") THEN
+        CALL LOAD_SIGA(TRIM(siga_nm), siga)
+    ENDIF
 
-    CALL LOAD_SIGA(TRIM(siga_nm), siga)
     IF (mask_type==MASK_FROM_FILE) THEN
         CALL LOAD_MASK(TRIM(mask_nm), mask)
     ELSEIF (mask_type==TRIVIAL_MASK) THEN
@@ -169,6 +185,17 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 2
         ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE NO_ANOMALY(input_data, siga, anomaly)
+        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(OUT) :: anomaly
+        TYPE (BACKGROUND_TYPE ) :: bkg
+
+        CALL LOAD_CART_BKG_AND_ANOMALY(input_data, mpi, bkg,  anomaly)
+        CALL GET_SIGA_FOR_AS_NO_ANOMALY(bkg, anomaly, siga)
+
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_MASK(mask_nm, mask)
@@ -252,9 +279,9 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    SUBROUTINE GET_INPUT_FOR_VORONOI_MASK(Nshift, X, Y, dx, dy, Nvr)
-        USE RESPONSES_IO
+    SUBROUTINE GET_INPUT_FOR_VORONOI_MASK(Nshift, anomaly, X, Y, dx, dy, Nvr)
         INTEGER, INTENT(INOUT) :: Nshift
+        TYPE(CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE, INTENT(IN) :: anomaly
         REAL(DP), ALLOCATABLE,  INTENT(OUT) ::X(:), Y(:)
         REAL(DP), INTENT(OUT) :: dx, dy
         INTEGER, INTENT(OUT) :: Nvr
@@ -262,30 +289,46 @@ CONTAINS
         REAL(DP) :: x0, y0
         CHARACTER(len=1024) ::str
         INTEGER :: Narg
-        CALL GET_COMMAND_ARGUMENT(Nshift +1, str)
-        READ(str, *) dx
-        CALL GET_COMMAND_ARGUMENT(Nshift +2, str)
-        READ(str, *) dy
-        CALL GET_COMMAND_ARGUMENT(Nshift +3, str)
+        IF (ALLOCATED(anomaly)) THEN
+            dx=anomaly%dx
+            dy=anomaly%dy
+            Nshift=Nshift+1
+        ELSE
+            CALL GET_COMMAND_ARGUMENT(Nshift +1, str)
+            READ(str, *) dx
+            CALL GET_COMMAND_ARGUMENT(Nshift +2, str)
+            READ(str, *) dy
+            Nshift=Nshift+3
+        ENDIF
+        CALL GET_COMMAND_ARGUMENT(Nshift , str)
         CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(str), coords)
         ALLOCATE(X(SIZE(coords,2)), Y(SIZE(coords,2)))
         X=coords(1,:)
         Y=coords(2,:)
         Narg=COMMAND_ARGUMENT_COUNT()
         Nvr=1
-        IF (Narg>Nshift+3) THEN
-            CALL GET_COMMAND_ARGUMENT(Nshift +4, str)
+        IF (ALLOCATED(anomaly)) THEN
+            X=X+anomaly%X_origin
+            Y=Y+anomaly%Y_origin
+            IF (Narg>Nshift) THEN
+                CALL GET_COMMAND_ARGUMENT(Nshift +1, str)
+                READ(str, *) Nvr
+                Nshift=Nshift+2
+            ENDIF
+        ELSEIF (Narg>Nshift+1) THEN
+            CALL GET_COMMAND_ARGUMENT(Nshift +1, str)
             READ(str, *) x0
-            CALL GET_COMMAND_ARGUMENT(Nshift +5, str)
+            CALL GET_COMMAND_ARGUMENT(Nshift +2, str)
             READ(str, *) y0
             X=X+x0
             Y=Y+y0
-            IF (Narg>Nshift+5) THEN
-                CALL GET_COMMAND_ARGUMENT(Nshift +6, str)
+            IF (Narg>Nshift+2) THEN
+                CALL GET_COMMAND_ARGUMENT(Nshift +3, str)
                 READ(str, *) Nvr
-                Nshift=Nshift+7
+                Nshift=Nshift+4
             ENDIF
         ENDIF
     ENDSUBROUTINE
+
 
 ENDPROGRAM

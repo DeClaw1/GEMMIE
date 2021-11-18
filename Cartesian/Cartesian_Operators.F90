@@ -4,12 +4,15 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE CTL_TYPES_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
     USE APPLY_OPERATOR_A2A_Module
 
     USE CARTESIAN_DATA_TYPES
     USE FFT_Module
     USE CHECK_MEMORY
     USE TIMER_MODULE
+    USE FGMRES_INTERFACES
+    USE SEQ_FGMRES
 #ifdef MERGE_PGIEM2G
     USE PGIEM2G_API_MODULE, &
         PGIEM2G_PREPARE_OPERATOR_A2A=>PREPARE_OPERATOR_A2A, &
@@ -123,6 +126,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC  :: CALCULATE_E_BKG_BY_ADJOINT_CART
 
     PUBLIC  :: INIT_PGIEM2G
+    PUBLIC  :: GET_SIGA_FOR_AS_NO_ANOMALY
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -623,25 +627,32 @@ CONTAINS
 #endif
     ENDSUBROUTINE 
 #ifdef MERGE_PGIEM2G
-    FUNCTION  GET_PGIEM2G_BKG(run_data) RESULT(bkg)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+
+    SUBROUTINE GET_PGIEM2G_BKG_BY_GEMMIE_BKG(gemmie_bkg, bkg)
+        TYPE (BACKGROUND_TYPE ), INTENT(IN) :: gemmie_bkg
+        TYPE (PGIEM2G_BKG_DATA_TYPE), INTENT(OUT) :: bkg
         INTEGER :: N, I
 
-        N=run_data%bkg%Nl
-        bkg%Nl=run_data%bkg%Nl
+        N=gemmie_bkg%Nl
+        bkg%Nl=gemmie_bkg%Nl
 
         ALLOCATE (bkg%sigma(N), bkg%thick(1:N-1), bkg%depth(1:N-1),bkg%csigma(0:N))
         ALLOCATE (bkg%k(0:N),bkg%k2(0:N))
-        bkg%sigma=run_data%work_bkg%sigma
-        bkg%depth=run_data%work_bkg%r
+        bkg%sigma=gemmie_bkg%sigma
+        bkg%depth=gemmie_bkg%r
         bkg%thick(1)=bkg%depth(1)
         DO I=2,N-1
             bkg%thick(I)=bkg%depth(I)-bkg%depth(I-1)
         END DO
 
-        bkg%sigma_space=run_data%work_bkg%OUTSIDE_CONDUCTITY
+        bkg%sigma_space=gemmie_bkg%OUTSIDE_CONDUCTITY
+    ENDSUBROUTINE
 
+    FUNCTION  GET_PGIEM2G_BKG(run_data) RESULT(bkg)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        INTEGER :: N, I
+        CALL GET_PGIEM2G_BKG_BY_GEMMIE_BKG(run_data%work_bkg, bkg)
     ENDFUNCTION
 
     FUNCTION  GET_PGIEM2G_ANOMALY(run_data, bkg) RESULT(anomaly)
@@ -678,7 +689,29 @@ CONTAINS
         PGIEM2G_domain%dz=PGIEM2G_domain%z(1:PGIEM2G_domain%Nz)-PGIEM2G_domain%z(0:PGIEM2G_domain%Nz-1)
 
     ENDFUNCTION
+
+
 #endif
+
+    SUBROUTINE GET_SIGA_FOR_AS_NO_ANOMALY(gemmie_bkg, gemmie_anomaly, siga)
+        TYPE (BACKGROUND_TYPE ), INTENT(IN) :: gemmie_bkg
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: gemmie_anomaly
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
+#ifdef MERGE_PGIEM2G
+        TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
+        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        INTEGER :: Iz
+        IF (ALLOCATED(siga)) DEALLOCATE(siga)
+        CALL GET_PGIEM2G_BKG_BY_GEMMIE_BKG(gemmie_bkg, bkg)
+        anomaly=GET_PGIEM2G_DOMAIN(gemmie_anomaly)
+        CALL PGIEM2G_SET_BKG_LAYERS(bkg, anomaly)
+        ALLOCATE(siga(gemmie_anomaly%Nz, gemmie_anomaly%Nx, &
+            gemmie_anomaly%Ny_loc(1):gemmie_anomaly%Ny_loc(2)))
+        DO Iz=1, gemmie_anomaly%Nz
+            siga(Iz,:,:)=bkg%sigma(anomaly%Lnumber(Iz))
+        ENDDO
+#endif
+    ENDSUBROUTINE
 
     SUBROUTINE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_7(E_bkg, mpi, pE_bkg)
         COMPLEX(DP),  INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)

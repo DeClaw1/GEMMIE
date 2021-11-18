@@ -659,12 +659,15 @@ CONTAINS
             LOGICAL :: in_bnd
             INTEGER :: Nm
             INTEGER :: cmd
+            REAL(DP) :: m_diff(3)
             ASSOCIATE(mpi=>inv_problem%mpi, &
                     m_data=>inv_problem%m_data, &
                     L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                     use_dm=>inv_problem%fwd_problem%run_data%inv_input%Use_distortion_matrix)
                 Nm=SIZE(m_data%m)
+
+                m_diff=COMPUTE_M_DIFFERENCE_AT_STEP(x, m_data)
 
                 IF ( use_dm ) THEN
                     m_data%m=x(1:Nm)
@@ -673,7 +676,7 @@ CONTAINS
                 ELSE
                     m_data%m=x
                 ENDIF
-
+                in_bnd=.TRUE.
                 IF (.NOT. inv_params%use_sigma_bnd) THEN
                     CALL ENFORCE_TO_BOX(m_data, in_bnd)
                     IF ( .NOT. in_bnd) THEN
@@ -711,6 +714,8 @@ CONTAINS
                     CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
                     CALL ADD_PENALTY_FUNCTION(x, m_data, f,  inv_problem%grad)
                     inv_problem%use_computed_grad=.TRUE.
+                ELSE
+                    CALL PRINTF_LOG("Difference with previous step: ", m_diff)
                 ENDIF
 
 
@@ -724,6 +729,28 @@ CONTAINS
                 ENDIF
             ENDASSOCIATE
         ENDSUBROUTINE
+
+        FUNCTION COMPUTE_M_DIFFERENCE_AT_STEP(x, m_data) RESULT(RES)
+            REAL(DP), INTENT(IN) :: x(:)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            REAL(DP) :: RES(3)
+            REAL(DP) :: d, mnrm, mv
+            INTEGER :: I
+            mv=R_ZERO
+            d=R_ZERO
+            mnrm=R_ZERO
+            DO I=1, SIZE(m_data%m)
+                d=d+(x(I)-m_data%m(I))**2
+                mnrm=mnrm+m_data%m(I)**2
+                mv=MAX(mv, ABS(x(I)-m_data%m(I)))
+            ENDDO
+            d=SQRT(d)
+            mnrm=SQRT(mnrm)
+            RES(1)=d
+            RES(2)=d/mnrm
+            RES(3)=mv
+        ENDFUNCTION
+
 
         SUBROUTINE SAVE_RESPONSES(Stations, K, mpi, fname)
             TYPE (STATION_TYPE), ALLOCATABLE, INTENT(IN) :: Stations(:)
