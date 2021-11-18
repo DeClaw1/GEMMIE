@@ -1824,7 +1824,7 @@ CONTAINS
         INTEGER(HID_T), INTENT(IN) :: file_id
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         IF (mpi%master) CALL FINALIZE_WORK_WITH_FILE(file_id)
-        CALL BARRIER(mpi)
+        IF (mpi%comm_size>1) CALL BARRIER(mpi)
     ENDSUBROUTINE
 
     SUBROUTINE CHECK_STOP_HDF5(h5_error, fname, line)

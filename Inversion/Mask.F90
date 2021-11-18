@@ -43,7 +43,7 @@ CONTAINS
         INTEGER, INTENT(OUT) :: mask(:,:,:)
         INTEGER, INTENT(IN), OPTIONAL :: Nit
         INTEGER, ALLOCATABLE :: M(:,:)
-        INTEGER :: N, I, Nx, Ny
+        INTEGER :: N, I, Nx, Ny, L
         REAL(DP), ALLOCATABLE :: X1(:), Y1(:)
 #ifdef Manhattan_distance
                 PRINT*, "Distances are computed as Manhattan distances"
@@ -54,19 +54,28 @@ CONTAINS
         IF (PRESENT(Nit)) N=Nit
         Nx=SIZE(mask,2)
         Ny=SIZE(mask,3)
-        IF (N>1) THEN
-            ALLOCATE(X1(SIZE(X)), Y1(SIZE(Y)))
-            X1=X
-            Y1=Y
-            DO I=2, N
-                CALL ADD_VIRTUAL_NODES(Nx, Ny, dx, dy, X1, Y1)
-            ENDDO
-            ALLOCATE(M(Nx, Ny))
-            CALL GEN_VORONOI_MASK_2D(X1, Y1, dx, dy, M)
-        ELSE
-            ALLOCATE(M(Nx, Ny))
-            CALL GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
-        ENDIF
+        L=SIZE(X)
+        ALLOCATE(X1(L+4), Y1(L+4))
+        X1(1:L)=X
+        Y1(1:L)=Y
+
+        X1(L+1)=R_ZERO
+        X1(L+2)=R_ZERO
+        X1(L+3)=Nx*dx
+        X1(L+4)=Nx*dx
+
+        Y1(L+1)=R_ZERO
+        Y1(L+2)=Ny*dy
+        Y1(L+3)=R_ZERO
+        Y1(L+4)=Ny*dy
+
+        DO I=2, N
+            CALL ADD_VIRTUAL_NODES(Nx, Ny, dx, dy, X1, Y1)
+        ENDDO
+
+        ALLOCATE(M(Nx, Ny))
+        CALL GEN_VORONOI_MASK_2D(X1, Y1, dx, dy, M)
+
         CALL FINALIZE_MASK_FIX(M)
         CALL GENERATE_3D_MASK_BY_2D(M, mask)
     ENDSUBROUTINE

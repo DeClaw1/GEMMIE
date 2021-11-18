@@ -33,10 +33,8 @@ PROGRAM PREPARE_INITIAL_MODEL
     LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER(HID_T) :: file_id
+    TYPE(MODEL_DOMAIN_TYPE)  :: m_data
     REAL(DP), ALLOCATABLE :: siga(:,:,:)
-    REAL(DP), ALLOCATABLE :: m_val(:)
-    INTEGER, ALLOCATABLE :: mask(:,:,:)
-    REAL(DP) :: sig0
     INTEGER::N , Nx, Ny, Nz,  L
     INTEGER :: Lsig, Lmask
     INTEGER :: mask_type
@@ -82,10 +80,10 @@ PROGRAM PREPARE_INITIAL_MODEL
         ALLOCATE(siga(Nz, Nx, Ny))
         Nshift=4
     ENDIF
-    ALLOCATE(mask(Nz, Nx, Ny))
+    ALLOCATE(m_data%mask(Nz, Nx, Ny))
 
     CALL GET_COMMAND_ARGUMENT(Nshift, arg)
-    READ(arg, *) sig0
+    READ(arg, *) m_data%sigma0
 
     CALL GET_COMMAND_ARGUMENT(Nshift+1, siga_nm)
     Lsig=LEN_TRIM(siga_nm)
@@ -124,30 +122,21 @@ PROGRAM PREPARE_INITIAL_MODEL
     ENDIF
 
     IF (mask_type==MASK_FROM_FILE) THEN
-        CALL LOAD_MASK(TRIM(mask_nm), mask)
+        CALL LOAD_MASK(TRIM(mask_nm), m_data%mask)
     ELSEIF (mask_type==TRIVIAL_MASK) THEN
-        CALL GENERATE_TRIIVAL_MASK(mask)
+        CALL GENERATE_TRIIVAL_MASK(m_data%mask)
     ELSEIF (mask_type==VORONOI_MASK) THEN
-        CALL GENERATE_VORONOI_MASK(X, Y, dx, dy, mask, Nvr)
+        CALL GENERATE_VORONOI_MASK(X, Y, dx, dy, m_data%mask, Nvr)
     ENDIF
     
-    PRINT*, MINVAL(mask), MAXVAL(mask)
+    PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
     IF (fix_val) THEN
-        CALL FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
-        PRINT*, MINVAL(mask), MAXVAL(mask)
+        CALL FREEZE_VALUES_ABOVE_TH(siga, m_data%mask, sig_th)
+        PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
     ENDIF
 
-    CALL CALCULATE_M_VALS(siga, mask, sig0, m_val)
-
-
-    CALL CREATE_EMPTY_FILE(TRIM(fout_name))
-    CALL OPEN_FILE_RW(TRIM(fout_name), file_id)
-    CALL ADD_ATTRIBUTE(file_id, Sig0_NAME, sig0)
-    CALL WRITE_ARRAY(mask, MASK_NAME, file_id) 
-    CALL WRITE_ARRAY(m_val, M_NAME, file_id) 
-    CALL WRITE_ARRAY(siga, Siga_NAME, file_id) 
-    CALL FINALIZE_WORK_WITH_FILE(file_id)
-
+    CALL CALCULATE_M_VALS(siga, m_data)
+    CALL SAVE_MODEL_DATA(TRIM(fout_name), m_data, siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
 
     CALL LOGGER("MAALI")
@@ -231,15 +220,14 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_M_VALS(siga, mask, sig0, m_val)
-        REAL(DP), INTENT(IN) :: siga(:,:,:)
-        INTEGER, INTENT(IN) :: mask(:,:,:)
-        REAL(DP), INTENT(IN) :: sig0
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_val(:)
-        IF (ALLOCATED(m_val)) DEALLOCATE(m_val) 
-        L=MAXVAL(mask)
-        ALLOCATE(m_val(1:L))
-        CALL Calc_M_by_Sigma(siga, mask, sig0, m_val)
+    SUBROUTINE CALCULATE_M_VALS(siga, m_data)
+        REAL(DP), INTENT(INOUT) :: siga(:,:,:)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m) 
+        L=MAXVAL(m_data%mask)
+        ALLOCATE(m_data%m(1:L))
+        CALL Calc_M_by_Sigma(siga, m_data%mask, m_data%sigma0, m_data%m)
+        CALL Sigma_By_M(m_data, siga)
     ENDSUBROUTINE
 
     SUBROUTINE FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
