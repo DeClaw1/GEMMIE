@@ -14,7 +14,8 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
 #ifdef MERGE_PGIEM2G
-    USE PGIEM2G_API_MODULE, &
+    USE PGIEM2G_API_MODULE, ONLY:&
+        PREPARE_PGIEM2G_RUN, &
         PGIEM2G_PREPARE_OPERATOR_A2A=>PREPARE_OPERATOR_A2A, &
         PGIEM2G_PREPARE_OPERATOR_S2A=>PREPARE_OPERATOR_S2A, &
         PGIEM2G_Set_Freq=>Set_Freq,&
@@ -34,6 +35,8 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         PGIEM2G_SOLVE_EQUATION=>SOLVEEQUATION,&
         PGIEM2G_FGMRES_CTL_TYPE=>FGMRES_CTL_TYPE, &
         PGIEM2G_APPLY_GREENS_OPERATOR=>APPLY_GREENS_OPERATOR,&
+        PGIEM2G_APPLY_TO_CURRENT=>APPLY_TO_CURRENT, &
+        PGIEM2G_APPLY_TO_FIELD=>APPLY_TO_FIELD, &
         PGIEM2G_APPLY_S2A=>APPLY_SRC_TO_ANOMALY_OPERATOR, &
         PGIEM2G_ALLOCATE_E=>ALLOCATE_E, &
         PGIEM2G_OPERATOR_A2O=>OPERATOR_A2O,&
@@ -157,17 +160,23 @@ CONTAINS
                 CALL PRINTF_ERR("NOT IMPLEMENTED YET: ", OP_TYPE)
                 STOP 222
             CASE (APPLY_GREENS_TENSOR_TO_FIELD)
-                CALL PRINTF_ERR("NOT IMPLEMENTED YET: ", OP_TYPE)
-                STOP 222
+#ifdef MERGE_PGIEM2G
+
+            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_in, pE_out, &
+                PGIEM2G_APPLY_TO_FIELD)
+            CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_out, A2A_OP%mpi, E_out)
+#endif
             CASE (APPLY_GREENS_TENSOR_TO_CURRENT)
 #ifdef MERGE_PGIEM2G
 
-            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_in, pE_out)
+            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_in, pE_out, &
+                PGIEM2G_APPLY_TO_CURRENT)
             CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_out, A2A_OP%mpi, E_out)
 #endif
             CASE (APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
 #ifdef MERGE_PGIEM2G
-            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_in, pE_out)
+            CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_in, pE_out, &
+                PGIEM2G_APPLY_TO_CURRENT)
             ES=SHAPE(E_out)
             ALLOCATE(E_tmp(ES(1),ES(2), ES(3), ES(4), ES(5), ES(6),ES(7)))
             CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_out, A2A_OP%mpi, E_tmp)
@@ -232,7 +241,6 @@ CONTAINS
         CALL PGIEM2G_ALLOCATE_EH(A2O_OP%IE_OP, pE_a, pH_a)
         pE_in=>PGIEM2G_ALLOCATE_E(A2O_OP%IE_OP)
         CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E_in, A2O_OP%mpi, pE_in)
-
         IF ( OP_TYPE .NEQV. A2O_OP%OP_TYPE) THEN
             IF ( OP_TYPE .EQV. APPLY_TO_FIELD) THEN
                 CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2O_OP%ie_op, A2O_OP%siga, A2O_OP%freq)
@@ -335,7 +343,8 @@ CONTAINS
         TYPE( PGIEM2G_FGMRES_CTL_TYPE)  :: fgmres
         pE_bkg=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
         pE_sol=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
-    
+        pE0=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
+        
         CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E_bkg, A2A_op%mpi, pE_bkg)
 
         fgmres%misfit           = fgmres_ctl%misfit
@@ -344,13 +353,13 @@ CONTAINS
         fgmres%fgmres_buf       = fgmres_ctl%fgmres_buf
 
         IF (ALLOCATED(E0)) THEN
-
-            pE0=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
             CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E0, A2A_op%mpi, pE0)
+            CALL SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE0)
             CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
         ELSE
-            CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol)
-            pE0=>NULL()
+            IF (ASSOCIATED(pE0)) pE0=pE_bkg
+            CALL SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE0)
+            CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
         ENDIF
         CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_sol, A2A_OP%mpi, E_sol)
 
@@ -465,6 +474,7 @@ CONTAINS
         IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
             CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2O_OP%siga)
             CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2O_OP%ie_op, A2O_OP%siga, run_data%Sources(I_src)%freq)
+            CALL BARRIER()
         ELSE
             CALL PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O(A2O_OP%ie_op)
         ENDIF
@@ -690,8 +700,38 @@ CONTAINS
 
     ENDFUNCTION
 
+    SUBROUTINE SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE_guess)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        COMPLEX(DP), POINTER, INTENT(IN) ::  pE_bkg(:, :, :,:,:,:,:)
+        COMPLEX(DP), POINTER, INTENT(IN) ::  pE_guess(:, :, :,:,:,:,:)
+        COMPLEX(DP), POINTER ::  pE_tmp(:, :, :,:,:,:,:)
+        COMPLEX(DP) :: a(2)
+        pE_tmp=>PGIEM2G_ALLOCATE_E(A2A_OP%IE_OP)
+        CALL PGIEM2G_APPLY_GREENS_OPERATOR(A2A_OP%ie_op, pE_guess, pE_tmp, &
+            PGIEM2G_APPLY_TO_FIELD)
+        IF (ASSOCIATED(pE_tmp)) THEN
+            pE_tmp=pE_guess-pE_tmp
+            a(1)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_bkg, pE_tmp)
+            a(2)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_tmp, pE_tmp)
+            DEALLOCATE(pE_tmp)
+        ELSE 
+            a=C_ZERO
+        ENDIF
+        CALL GET_ARRAY_SUM(a, A2A_OP%mpi)
+        IF (ASSOCIATED(pE_guess)) THEN
+            pE_guess=pE_guess*a(1)/a(2)
+        ENDIF
+    ENDSUBROUTINE
+    
 
 #endif
+
+    FUNCTION DOT_PRODUCT_ARR(N, F, G) RESULT(RES)
+        INTEGER, INTENT(IN) :: N
+        COMPLEX(DP), INTENT(IN) :: F(N), G(N)
+        COMPLEX(DP) :: RES
+        RES=DOT_PRODUCT(F, G)
+    ENDFUNCTION
 
     SUBROUTINE GET_SIGA_FOR_AS_NO_ANOMALY(gemmie_bkg, gemmie_anomaly, siga)
         TYPE (BACKGROUND_TYPE ), INTENT(IN) :: gemmie_bkg

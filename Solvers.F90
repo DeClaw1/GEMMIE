@@ -967,7 +967,6 @@ CONTAINS
                         USE_CACHED_OP, D2O_OP_CART)
                     D2O_OP=>D2O_OP_CART
                 ENDIF
-
                 THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
 
                     IF (run_data%solver%SPHERICAL) THEN
@@ -2466,6 +2465,8 @@ CONTAINS
         CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg, E_sol, E_guess)
 
     ENDSUBROUTINE
+
+
 
     SUBROUTINE CALCULATE_EM_FIELDS( S2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)
         TYPE(OPERATOR_D2O),INTENT(INOUT) :: S2O_OP

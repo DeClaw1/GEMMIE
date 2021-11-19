@@ -92,7 +92,6 @@ MODULE INVERSE_SOLVER_MODULE
 
     PUBLIC :: TEST_GRADIENT, SOLVE_INVERSE_PROBLEM
 CONTAINS
-
     
 !#define test_DM
         SUBROUTINE SOLVE_INVERSE_PROBLEM(run_data_in, mpi)
@@ -824,7 +823,9 @@ CONTAINS
                     mpi=>inv_problem%fwd_problem%mpi, &
                     res_fields=>inv_problem%fwd_problem%res_fields)
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(inv_problem%fwd_problem, .TRUE.)
+                
                 CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
+
             ENDASSOCIATE
 
             CALL CALCULATE_MISFIT(inv_problem)
@@ -977,6 +978,7 @@ CONTAINS
                 ENDIF
             ENDDO
         ENDSUBROUTINE
+
 
         SUBROUTINE CALCULATE_GRADIENT(inv_problem)
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -1538,7 +1540,6 @@ CONTAINS
                 DO Isrc=1, Ns
                     CALL UPDATE_GRADIENT( fwd_fields%fields, adjoint_fields, Isrc, m_data, gradient)
                 ENDDO
-
                 CALL CP_SOLUTION_TO_GUESS(adjoint_fields)
                 fwd_problem%run_data%Adjoint_problem=.FALSE.
 
@@ -1565,11 +1566,10 @@ CONTAINS
                 ENDIF
                 CALL ALLOCATE_E_BKG(run_data, I, fields)
             ENDDO
-            CALL BARRIER()
+            CALL BARRIER(mpi)
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data, SOURCE_IS_ANOMALY, E_or_J,  mpi, APPLY_TO_FIELD,&
                 SRC_HASH, OP_cache, fields)
-
         ENDSUBROUTINE 
 
         SUBROUTINE UPDATE_GRADIENT( fields, fields_adjoint, I_src, m_data, gradient)
