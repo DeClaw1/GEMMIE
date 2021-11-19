@@ -711,7 +711,7 @@ CONTAINS
             PGIEM2G_APPLY_TO_FIELD)
         IF (ASSOCIATED(pE_tmp)) THEN
             pE_tmp=pE_guess-pE_tmp
-            a(1)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_bkg, pE_tmp)
+            a(1)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_tmp, pE_bkg)
             a(2)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_tmp, pE_tmp)
             DEALLOCATE(pE_tmp)
         ELSE 
