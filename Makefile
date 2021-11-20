@@ -175,7 +175,9 @@ ifeq ($(USE_HDF5), 1)
 	LIBS+= $(HDF5_LIBS)
 endif
 
+ifndef DYNAMIC_LIBS
 LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic 
+endif
 
 ifeq ($(USE_HDF5), 1)
 	INCLUDE+= $(HDF5_INCS)
@@ -223,10 +225,9 @@ prepare_grid: $(pg_objs)
 convert_B2J: $(cbr_objs)
 	$(FC) $(LOPTS)   $(cbr_objs)  -o convert_B2J  $(LIBS)
 
-$(fobjs):	 Makefile $(LOCAL_OPTIONS)
-
-pgiem2g: General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o
 ifdef USE_PGIEM2G 
+$(PGIEM2G_LIB_FILE):  General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o 
+	@echo $(PGIEM2G_LIB_FILE)
 	cd $(PGIEM2G_DIR) && $(MAKE) -j LOCAL_OPTIONS=$(PGIEM2G_LOCAL_MAKE) PLATFORM=$(PGIEM2G_PLATFORM) EXTERNAL_SRC=$(PWD) libgiem2g.a
 endif
 # USE-based dependencies
@@ -247,11 +248,13 @@ include $(CALC_MT1D_DEPS)
 
 include include/Radial/templates/mk_by_templates
 
-Cartesian/Cartesian_Operators.o: pgiem2g
+ifdef USE_PGIEM2G 
+Cartesian/Cartesian_Operators.o: $(PGIEM2G_LIB_FILE)
+endif
 
-%.o : %.for 
+%.o : %.for Makefile $(LOCAL_OPTIONS)
 	$(FC) $(OPTS)  -c $*.for -o $*.o $(INCLUDE)
-%.o : %.F90 
+%.o : %.F90 Makefile $(LOCAL_OPTIONS)
 	$(FC) $(OPTS)  -c $*.F90 -o $*.o $(INCLUDE)
 
 
