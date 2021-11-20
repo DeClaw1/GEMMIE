@@ -184,6 +184,14 @@ ifeq ($(USE_HDF5), 1)
 	LIBS+= $(DYN_LIBS)
 endif
 
+ifdef USE_PGIEM2G 
+	PGIEM2G_MAKE=$(PGIEM2G_DIR)/Makefile
+ifdef PGIEM2G_LOCAL_MAKE
+	PGIEM2G_MAKE+=$(PGIEM2G_DIR)/$(PGIEM2G_LOCAL_MAKE)
+else
+	PGIEM2G_MAKE+=$(PGIEM2G_DIR)/make.inc
+endif
+endif
 
 LOPTS:=$(LOPTS) $(OPTS)
 
@@ -226,7 +234,7 @@ convert_B2J: $(cbr_objs)
 	$(FC) $(LOPTS)   $(cbr_objs)  -o convert_B2J  $(LIBS)
 
 ifdef USE_PGIEM2G 
-$(PGIEM2G_LIB_FILE):  General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o 
+$(PGIEM2G_LIB_FILE):  General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o $(PGIEM2G_MAKE)
 	@echo $(PGIEM2G_LIB_FILE)
 	cd $(PGIEM2G_DIR) && $(MAKE) -j LOCAL_OPTIONS=$(PGIEM2G_LOCAL_MAKE) PLATFORM=$(PGIEM2G_PLATFORM) EXTERNAL_SRC=$(PWD) libgiem2g.a
 endif

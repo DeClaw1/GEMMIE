@@ -9,7 +9,7 @@ endif
 
 ifdef USE_PGIEM2G
 ##############################  SET BY USER
-	PGIEM2G_DIR=/home/kruglyakovms/Job/src/PGIEM2G
+	PGIEM2G_DIR=../../PGIEM2G
 	PGIEM2G_LOCAL_MAKE=make.smart_snake
 	PGIEM2G_FFTW3_MPI_LIB= -Wl,-Bstatic -L$(HOME)/lib/FFTW2/lib64 -lfftw3_mpi -Wl,-Bdynamic
 ###############################
