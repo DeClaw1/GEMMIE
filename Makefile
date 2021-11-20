@@ -227,7 +227,7 @@ $(fobjs):	 Makefile $(LOCAL_OPTIONS)
 
 pgiem2g: General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o
 ifdef USE_PGIEM2G 
-	cd $(PGIEM2G_DIR) && $(MAKE) -j LOCAL_OPTIONS=$(PGIEM2G_LOCAL_MAKE) EXTERNAL_SRC=$(PWD) libgiem2g.a
+	cd $(PGIEM2G_DIR) && $(MAKE) -j LOCAL_OPTIONS=$(PGIEM2G_LOCAL_MAKE) PLATFORM=$(PGIEM2G_PLATFORM) EXTERNAL_SRC=$(PWD) libgiem2g.a
 endif
 # USE-based dependencies
 
