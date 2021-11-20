@@ -13,7 +13,7 @@ ifdef USE_PGIEM2G
 	USE_FFTW_OPENMP=1
 ##############################  SET BY USER
 	PGIEM2G_DIR=/home/kruglyakovms/Job/src/PGIEM2G
-	PGIEM2G_PLATFORM=GNU_MAIN
+	PGIEM2G_LOCAL_MAKE=make.smart_snake
 	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g -L$(HOME)/lib/FFTW2/lib64 -lfftw3_mpi -lfftw3_omp -lfftw3
 ###############################
 	PGIEM2G_INC= -I$(PGIEM2G_DIR) -I$(PGIEM2G_DIR)/generated/Vertical
@@ -54,3 +54,7 @@ DYN_LIBS=-lz  -ldl
 
 INCLUDE= -I$(HOME)/lib/FFTW2/include
 use-git-files=yes
+
+
+OPTS+=-ffunction-sections -fdata-sections 
+LOPTS=-Wl,--strip-all -Wl,--gc-sections

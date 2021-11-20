@@ -182,51 +182,52 @@ ifeq ($(USE_HDF5), 1)
 	LIBS+= $(DYN_LIBS)
 endif
 
-OPTS+=-Wl,--strip-all -Wl,--gc-sections
+
+LOPTS:=$(LOPTS) $(OPTS)
 
 gemmie: $(fobjs) 
-	$(FC) $(OPTS)   $(fobjs)  -o gemmie $(PGIEM2G_LIB) $(LIBS)
+	$(FC) $(LOPTS)   $(fobjs)  -o gemmie $(PGIEM2G_LIB) $(LIBS)
 	echo "DONE!!"
 
 validator: $(validate_objs)
-	$(FC) $(OPTS)   $(validate_objs)  -o validate_gemmie_input  $(LIBS)
+	$(FC) $(LOPTS)   $(validate_objs)  -o validate_gemmie_input  $(LIBS)
 	echo "DONE!!"
 
 prepare_init_model: $(cnv_model_objs)
-	$(FC) $(OPTS)   $(cnv_model_objs)  -o prepare_init_model  $(PGIEM2G_LIB) $(LIBS)
+	$(FC) $(LOPTS)   $(cnv_model_objs)  -o prepare_init_model  $(PGIEM2G_LIB) $(LIBS)
 
 simple_earth: $(simple_earth_objs)
-	$(FC) $(OPTS)   $(simple_earth_objs)  -o simple_earth  $(LIBS)
+	$(FC) $(LOPTS)   $(simple_earth_objs)  -o simple_earth  $(LIBS)
 
 prepare_xdmf: $(xdmf_objs)
-	$(FC) $(OPTS)   $(xdmf_objs)  -o prepare_xdmf  $(LIBS)
+	$(FC) $(LOPTS)   $(xdmf_objs)  -o prepare_xdmf  $(LIBS)
 
 calc_responses: $(clc_resp_objs)
-	$(FC) $(OPTS)   $(clc_resp_objs)  -o calc_responses  $(LIBS)
+	$(FC) $(LOPTS)   $(clc_resp_objs)  -o calc_responses  $(LIBS)
 
 tester: $(tester_objs)
-	$(FC) $(OPTS)   $(tester_objs)  -o tester  $(LIBS)
+	$(FC) $(LOPTS)   $(tester_objs)  -o tester  $(LIBS)
 
 project_cond: $(project_cond_objs)
-	$(FC) $(OPTS)   $(project_cond_objs)  -o project_cond  $(LIBS)
+	$(FC) $(LOPTS)   $(project_cond_objs)  -o project_cond  $(LIBS)
 
 responses2txt: $(resp2txt_objs)
-	$(FC) $(OPTS)   $(resp2txt_objs)  -o responses2txt  $(LIBS)
+	$(FC) $(LOPTS)   $(resp2txt_objs)  -o responses2txt  $(LIBS)
 
 calc_MT1D: $(calc_mt1d_objs)
-	$(FC) $(OPTS)   $(calc_mt1d_objs)  -o calc_MT1D  $(PGIEM2G_LIB) $(LIBS) 
+	$(FC) $(LOPTS)   $(calc_mt1d_objs)  -o calc_MT1D  $(PGIEM2G_LIB) $(LIBS) 
 
 prepare_grid: $(pg_objs)
-	$(FC) $(OPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
+	$(FC) $(LOPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
 
 convert_B2J: $(cbr_objs)
-	$(FC) $(OPTS)   $(cbr_objs)  -o convert_B2J  $(LIBS)
+	$(FC) $(LOPTS)   $(cbr_objs)  -o convert_B2J  $(LIBS)
 
 $(fobjs):	 Makefile $(LOCAL_OPTIONS)
 
 pgiem2g: General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o
 ifdef USE_PGIEM2G 
-	cd $(PGIEM2G_DIR) && $(MAKE) -j PLATFORM=$(PGIEM2G_PLATFORM) EXTERNAL_SRC=$(PWD) libgiem2g.a
+	cd $(PGIEM2G_DIR) && $(MAKE) -j LOCAL_OPTIONS=$(PGIEM2G_LOCAL_MAKE) EXTERNAL_SRC=$(PWD) libgiem2g.a
 endif
 # USE-based dependencies
 
@@ -251,7 +252,7 @@ Cartesian/Cartesian_Operators.o: pgiem2g
 %.o : %.for 
 	$(FC) $(OPTS)  -c $*.for -o $*.o $(INCLUDE)
 %.o : %.F90 
-	$(FC) $(OPTS) -ffunction-sections -fdata-sections  -c $*.F90 -o $*.o $(INCLUDE)
+	$(FC) $(OPTS)  -c $*.F90 -o $*.o $(INCLUDE)
 
 
 # Cleaning
