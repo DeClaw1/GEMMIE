@@ -554,12 +554,15 @@ CONTAINS
                 ENDDO
                 CALL REMOVE_RESPONSES_FOR_ABSENT_SOURCES(Stations(Ist))
             ENDIF
-            IF (run_data%inv_input%Use_distortion_matrix) THEN
-                ALLOCATE(Stations(Ist)%D_E(2 , 2))
+            IF (run_data%inv_input%use_DM) THEN
+                IF (.NOT. ALLOCATED(Stations(Ist)%D_E)) THEN
+                    ALLOCATE(Stations(Ist)%D_E(2 , 2))
+                    Stations(Ist)%D_E = R_ZERO
+                    Stations(Ist)%D_E(1, 1) = R_ONE
+                    Stations(Ist)%D_E(2, 2) = R_ONE
+                ENDIF
+                IF (ALLOCATED(Stations(Ist)%DD_E)) DEALLOCATE(Stations(Ist)%DD_E)
                 ALLOCATE(Stations(Ist)%DD_E(2 , 2))
-                Stations(Ist)%D_E = R_ZERO
-                Stations(Ist)%D_E(1, 1) = R_ONE
-                Stations(Ist)%D_E(2, 2) = R_ONE
                 Stations(Ist)%DD_E = R_ZERO
             ENDIF
         ENDDO

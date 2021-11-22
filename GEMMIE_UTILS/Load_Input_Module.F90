@@ -389,18 +389,21 @@ CONTAINS
 
     
 
-        CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
 
         CALL SET_IF_DEFINED(pinv, "Bounded optimization", run_data%inv_input%use_sigma_bnd)
-        CALL SET_IF_DEFINED(pinv, "Apply distortion matrix", &
-            run_data%inv_input%use_distortion_matrix)
 
-        CALL SET_IF_DEFINED(pinv,"Optimization solver" , run_data%inv_input%solver_type, "BB")
+        CALL SET_IF_DEFINED(pinv, "Use distortion matrix",  run_data%inv_input%use_DM)
+        CALL SET_IF_DEFINED(pinv, "Optimize distortion matrix",  run_data%inv_input%search_DM)
+        CALL SET_IF_DEFINED(pinv, "Search for distortion matrix at start",  run_data%inv_input%opt_DM_at_start)
+        run_data%inv_input%use_DM=run_data%inv_input%use_DM .OR. &
+            run_data%inv_input%search_DM .OR. run_data%inv_input%opt_DM_at_start
+        CALL SET_IF_DEFINED(pinv,"Optimization solver" , run_data%inv_input%solver_type, "LBFGS")
 
         SELECTCASE(TRIM(run_data%inv_input%solver_type))
             CASE ("BB", "DG", "CG")
                 CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
             CASE ("LBFGS")
+                CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
             CASE DEFAULT
                 CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                     &//run_data%inv_input%solver_type)

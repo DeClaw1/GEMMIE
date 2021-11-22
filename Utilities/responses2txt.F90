@@ -31,7 +31,8 @@ PROGRAM RESPONSES2TXT
     CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
     CALL PARSE_ARGS(fin_nm, fout_nm, Rtp)
     CALL INIT_WORK_WITH_HDF5()
-    CALL PRINT_RESPONSES(fin_nm, fout_nm, Rtp)
+    CALL PRINT_RESPONSES_MANY_FILES(fin_nm, fout_nm, Rtp)
+    !CALL PRINT_RESPONSES(fin_nm, fout_nm, Rtp)
     CALL FINALIZE_WORK_WITH_HDF5()
     CALL LOGGER("MAALI")
 
@@ -67,6 +68,66 @@ PROGRAM RESPONSES2TXT
         CLOSE(U)
     ENDSUBROUTINE
 
+    SUBROUTINE PRINT_RESPONSES_MANY_FILES(fin, fout, Rtp)
+        CHARACTER(len=*),  INTENT(IN) :: fin
+        CHARACTER(len=*),  INTENT(IN) :: fout
+        INTEGER, INTENT(IN) :: Rtp
+        TYPE(STATION_TYPE), ALLOCATABLE :: Stations(:)
+        INTEGER :: U
+        INTEGER :: I, L, J
+        CHARACTER(len=128) :: out_fmt
+        CALL LOAD_ALL_STATIONS_FROM_FILE(fin, Stations)
+        DO I=1, SIZE(Stations)
+            U=OPEN_FILE_FOR_STATION_TXT(fout, Stations(I)%st_name, Stations(I)%N)
+            WRITE(U, *) "% Station name: ", Stations(I)%st_name
+            WRITE(U, *) "% Coordinates: ", Stations(I)%coords
+
+            IF (ALLOCATED(Stations(I)%D_E)) THEN
+                WRITE(U, *) "% Distortion matrix for E: "
+                WRITE(U, *) "%  " , Stations(I)%D_E(1,:)
+                WRITE(U, *) "%  " , Stations(I)%D_E(2,:)
+            ENDIF
+            DO J=1, SIZE(Stations(I)%obs_data)
+                IF (Stations(I)%obs_data(J)%resp_kind==Rtp) THEN
+                    L=4+SIZE(Stations(I)%obs_data(J)%val)*2
+                    IF (ALLOCATED(Stations(I)%obs_data(J)%W)) THEN
+                        L=L+SIZE(Stations(I)%obs_data(J)%W)
+                        Stations(I)%obs_data(J)%W=R_ONE/SQRT(Stations(I)%obs_data(J)%W)
+                        WRITE(out_fmt, '(A I5 A)') '(', L, 'G20.11)'
+                        out_fmt=ADJUSTL(out_fmt)
+                        WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
+                            TRANSPOSE(Stations(I)%obs_data(J)%val),&
+                            TRANSPOSE(Stations(I)%obs_data(J)%W)
+                    ELSE
+                        WRITE(out_fmt, '(A I5 A)') '(', L, 'G20.11)'
+                        out_fmt=ADJUSTL(out_fmt)
+                        WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
+                            TRANSPOSE(Stations(I)%obs_data(J)%val)
+                    ENDIF
+                ENDIF
+            ENDDO
+            CLOSE(U)
+        ENDDO
+    ENDSUBROUTINE
+
+    FUNCTION  OPEN_FILE_FOR_STATION_TXT(fout, st_name, I) RESULT(U)
+        CHARACTER(len=*),  INTENT(IN) :: fout
+        CHARACTER(len=:), ALLOCATABLE,  INTENT(IN) :: st_name
+        INTEGER, INTENT(IN) :: I
+        INTEGER :: U
+        CHARACTER(len=5) :: num
+        CHARACTER(len=:), ALLOCATABLE :: str
+        INTEGER :: K
+        WRITE(num ,'(I5.5)') I
+        IF (ALLOCATED(st_name)) THEN
+            ALLOCATE(CHARACTER(len=LEN_TRIM(st_name))::str)
+            str=TRIM(st_name)
+            DO K=1, LEN_TRIM(str)
+                IF (str(K:K)==" ") str(K:K)="-"
+            ENDDO
+        ENDIF
+        U=OPEN_FOR_WRITE(TRIM(fout)//"_"//num//"_"//str)
+    ENDFUNCTION
 
     SUBROUTINE PARSE_ARGS(fin, fout, Rtp)
         CHARACTER(len=:), ALLOCATABLE, INTENT(OUT) :: fin

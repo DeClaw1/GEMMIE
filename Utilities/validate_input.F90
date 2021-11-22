@@ -14,6 +14,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE MPI_UTILITIES_MODULE
     USE CTL_TYPES_MODULE
     USE NIE_UTILITIES
+    USE INVERSE_SOLVER_MODULE 
     USE INFORMATION_MODULE
     IMPLICIT NONE
 
@@ -118,10 +119,12 @@ CONTAINS
         TYPE(CURRENTS_CONTAINER) :: Currents
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
+        TYPE(INVERSE_PROBLEM) :: inv_problem
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
-            CALL LOGGER("CHECK IS NOT IMPLEMENTED")
+            inv_problem%mpi=mpi
+            CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
             RETURN
         ENDIF
 

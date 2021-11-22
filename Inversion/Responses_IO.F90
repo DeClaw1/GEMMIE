@@ -102,7 +102,7 @@ MODULE RESPONSES_IO
     PUBLIC :: GET_RESPONSE_NAME, GET_RESPONSE_KIND
     PUBLIC :: GET_COORDS_FOR_ALL_STATIONS, ADD_STATION_ONLY_COORDS
     PUBLIC :: GET_BASE_STATIONS
-    PUBLIC :: GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND
+    PUBLIC :: GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND, LOAD_ALL_STATIONS_FROM_FILE
     CONTAINS
 
         SUBROUTINE STORE_ALL_STATIONS(Stations, mpi, fname)
@@ -570,8 +570,21 @@ MODULE RESPONSES_IO
             INTEGER :: I_base
             INTEGER(HID_T) :: rp_id
             LOGICAL :: exists
+            CHARACTER(len=1024) ::str
             CALL GET_GROUPS_NUMBER_BY_TEMPLATE(st_id, Response_nm,&
                 Nrsp_min, Nrsp_max, Nrsp)
+            str=""
+            CALL READ_ATTRIBUTE_IF_DEFINED(st_id, Station_name, str)
+            IF (LEN_TRIM(str)>0) THEN
+                ALLOCATE(CHARACTER(len=LEN_TRIM(str))::Station%st_name)
+                Station%st_name=TRIM(str)
+            ENDIF
+
+            IF (OBJECT_EXISTS(st_id, D_E_nm)) THEN
+                ALLOCATE(Station%D_E(2,2))
+                CALL READ_ARRAY(st_id,D_E_nm, Station%D_E)
+            ENDIF
+
             IF (Nrsp>0) THEN
                 ALLOCATE(Station%obs_data(Nrsp))
                 Jrp=1
@@ -816,6 +829,35 @@ MODULE RESPONSES_IO
             CALL LIST_TO_ARRAY(W_list, -1, W)
         ENDSUBROUTINE
 
+        SUBROUTINE LOAD_ALL_STATIONS_FROM_FILE(fname, Stations)
+            CHARACTER(len=*), INTENT(IN) :: fname
+            TYPE(STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
+            INTEGER(HID_T) :: file_id, st_id
+            INTEGER ::   Nst_min, Nst_max, Nst
+            INTEGER ::  Ist, Jst
+            LOGICAL :: exists
+            TYPE (VALS_LIST_REAL) :: freqs_list
+            TYPE(VALS_LIST_INTEGER32) :: blist
+            INTEGER :: Nrf
+            CALL OPEN_FILE_RD(fname, file_id)
+            CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
+                Nst_min, Nst_max, Nst )
+            IF (Nst<1) RETURN
+            IF (ALLOCATED(Stations)) DEALLOCATE(Stations)
+            ALLOCATE(Stations(Nst))
+            Jst=0
+            DO Ist=Nst_min, Nst_max
+                st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
+                IF (exists) THEN
+                    Jst=Jst+1
+                    Stations(Jst)%N=Jst
+                    CALL READ_ARRAY(st_id, Coordinates_nm, Stations(Jst)%coords)
+                    CALL LOAD_STATION(st_id, Stations(Jst), freqs_list, blist, Nrf)
+                    CALL CLOSE_GROUP(st_id)
+                ENDIF
+            ENDDO
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
         
         SUBROUTINE GET_RESPONSE_NAME(resp_kind, resp_name)
             INTEGER, INTENT(IN) :: resp_kind
