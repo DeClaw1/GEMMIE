@@ -60,6 +60,8 @@ MODULE RESPONSES_MODULE
         COMPLEX(DP), ALLOCATABLE :: dval_Eb(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: dval_Hb(:,:,:,:)
         INTEGER, ALLOCATABLE :: I_src(:) !Indexes in run_data%Sources
+        COMPLEX(DP), ALLOCATABLE :: E_mod(:,:)
+        COMPLEX(DP), ALLOCATABLE :: H_mod(:,:)
     ENDTYPE
 
     TYPE STATION_TYPE
@@ -548,7 +550,10 @@ CONTAINS
                         ENDSELECT
 
                         CALL ALLOCATE_DEH(Npol, modelled)
-
+                        IF (run_data%inv_input%store_fields) THEN
+                            ALLOCATE(modelled%E_mod(3, Npol))
+                            ALLOCATE(modelled%H_mod(3, Npol))
+                        ENDIF
                         CALL SET_SOURCES_INDEXES(run_data, modelled)
                     ENDASSOCIATE
                 ENDDO

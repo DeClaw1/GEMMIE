@@ -397,6 +397,10 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Search for distortion matrix at start",  run_data%inv_input%opt_DM_at_start)
         run_data%inv_input%use_DM=run_data%inv_input%use_DM .OR. &
             run_data%inv_input%search_DM .OR. run_data%inv_input%opt_DM_at_start
+
+    
+        CALL SET_IF_DEFINED(pinv, "Store fields for responses",  run_data%inv_input%store_fields)
+
         CALL SET_IF_DEFINED(pinv,"Optimization solver" , run_data%inv_input%solver_type, "LBFGS")
 
         SELECTCASE(TRIM(run_data%inv_input%solver_type))
@@ -409,7 +413,7 @@ CONTAINS
                     &//run_data%inv_input%solver_type)
                 CALL FINALIZE_GEMMIE()
                 STOP 27
-    ENDSELECT
+        ENDSELECT
 
         CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)

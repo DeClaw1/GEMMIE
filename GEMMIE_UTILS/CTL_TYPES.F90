@@ -174,11 +174,13 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: initial_model_file
         CHARACTER(len=:), ALLOCATABLE :: final_model_file
         CHARACTER(len=:), ALLOCATABLE :: final_responses
+        CHARACTER (len=:), ALLOCATABLE :: solver_type
+
         LOGICAL :: Normalize_by_Nrf=.TRUE.
         LOGICAL :: search_DM=.FALSE.
         LOGICAL :: use_DM=.FALSE.
         LOGICAL :: opt_DM_at_start=.FALSE.
-        CHARACTER (len=:), ALLOCATABLE :: solver_type
+        LOGICAL :: store_fields=.TRUE.
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)

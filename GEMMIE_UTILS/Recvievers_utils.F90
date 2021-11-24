@@ -291,8 +291,8 @@ CONTAINS
 
         CALL POS_SEARCH_LAT(x1, y1,  dx, dy, Nx, Ny, &
             run_data%Cart_recvs%xshifts, run_data%Cart_recvs%yshifts,  Ix, Iy, Im)
-        sx=ABS(dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)-x1)
-        sy=ABS(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y1)
+        sx=(dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)-x1)
+        sy=(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y1)
 
         IF (sz**2+sy**2+sx**2 >EPSILON(R_ONE)) THEN
             PRINT*, x, y, z, "||", sx, sy, sz

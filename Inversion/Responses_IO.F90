@@ -16,59 +16,6 @@ MODULE RESPONSES_IO
     IMPLICIT NONE
     PRIVATE
 
-#ifdef old
-    TYPE LIST_ELEM_INTEGER
-        INTEGER(HID_T)  :: val =-HUGE(1)
-        TYPE (LIST_ELEM_INTEGER), POINTER :: next=>NULL()
-    ENDTYPE
-
-    TYPE VALS_LIST_INTEGER
-        INTEGER :: N=0
-        TYPE (LIST_ELEM_INTEGER), POINTER :: list=>NULL()
-    ENDTYPE
-
-    TYPE LIST_ELEM_REAL
-        REAL(DP)  :: val =-HUGE(R_ONE)
-        TYPE (LIST_ELEM_REAL), POINTER :: next=>NULL()
-    ENDTYPE
-
-    TYPE LIST_ELEM_СOMPLEX2D
-        REAL(DP), ALLOCATABLE  :: val(:,:)
-        TYPE (LIST_ELEM_REAL2D), POINTER :: next=>NULL()
-    ENDTYPE
-
-    TYPE LIST_ELEM_REAL2D
-        REAL(DP), ALLOCATABLE  :: val(:,:)
-        TYPE (LIST_ELEM_REAL2D), POINTER :: next=>NULL()
-    ENDTYPE
-
-    TYPE VALS_LIST_REAL
-        INTEGER :: N=0
-        TYPE (LIST_ELEM_REAL), POINTER :: list=>NULL()
-    ENDTYPE
-    
-    INTERFACE ADD_TO_LIST
-        MODULE PROCEDURE ADD_TO_LIST_REAL
-        MODULE PROCEDURE ADD_TO_LIST_INTEGER
-    ENDINTERFACE
-
-    INTERFACE ADD_TO_LIST_SORTED
-        MODULE PROCEDURE ADD_TO_LIST_SORTED_INTEGER
-        MODULE PROCEDURE ADD_TO_LIST_SORTED_INTEGER64
-        MODULE PROCEDURE ADD_TO_LIST_SORTED_REAL
-    ENDINTERFACE
-
-    INTERFACE LIST_TO_ARRAY
-        MODULE PROCEDURE LIST_TO_ARRAY_REAL
-        MODULE PROCEDURE LIST_TO_ARRAY_INTEGER
-        MODULE PROCEDURE LIST_TO_ARRAY_INTEGER64
-    ENDINTERFACE
-
-    INTERFACE DELETE_LIST
-        MODULE PROCEDURE DELETE_LIST_REAL
-        MODULE PROCEDURE DELETE_LIST_INTEGER
-    ENDINTERFACE
-#endif
 
     CHARACTER(len=*), PARAMETER :: Station_nm="Site_"
     CHARACTER(len=*), PARAMETER :: Base_Station_nm="Base "//Station_nm(1:LEN(Station_nm)-1)
@@ -94,6 +41,9 @@ MODULE RESPONSES_IO
      CHARACTER(len=*), PUBLIC, PARAMETER :: Total_Electric_Field_nm      ="Total_Electric_Field"
      CHARACTER(len=*), PUBLIC, PARAMETER :: Total_Magnetic_Field_nm      ="Total_Magnetic_Field"
      CHARACTER(len=*), PUBLIC, PARAMETER :: C_response_nm                ="C_response"
+
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Mod_Electric_Field_nm      ="E_Field"
+     CHARACTER(len=*), PUBLIC, PARAMETER :: Mod_Magnetic_Field_nm      ="H_Field"
 
     PUBLIC :: STORE_STATION_DATA, STORE_ALL_STATIONS
     PUBLIC :: ADD_STATION_DATA
@@ -135,7 +85,11 @@ MODULE RESPONSES_IO
             st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Station%N, exst)
             IF (.NOT. exst) THEN
                 CALL CREATE_GROUP(file_id, Station_nm, Station%N, st_id)
-                CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+                IF (.NOT. ALLOCATED(Station%st_name)) THEN
+                    CALL ADD_ATTRIBUTE(st_id, Station_name , "Test_site")
+                ELSE
+                    CALL ADD_ATTRIBUTE(st_id, Station_name , Station%st_name)
+                ENDIF
                 CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
             ENDIF
             IF (ALLOCATED(Station%modelled_data)) THEN
@@ -275,6 +229,12 @@ MODULE RESPONSES_IO
             CALL GET_RESPONSE_NAME(resp%resp_kind, resp_nm)
             CALL ADD_ATTRIBUTE(resp_id, Response_kind_nm, TRIM(resp_nm))
             CALL WRITE_RESP_VAL(resp_id, resp%resp_kind, resp%val,resp%I_base)
+            IF (ALLOCATED(resp%E_mod)) THEN
+                CALL WRITE_ARRAY(resp%E_mod, Mod_Electric_Field_nm, resp_id)
+            ENDIF
+            IF (ALLOCATED(resp%H_mod)) THEN
+                CALL WRITE_ARRAY(resp%H_mod, Mod_Magnetic_Field_nm, resp_id)
+            ENDIF
             CALL CLOSE_GROUP(resp_id)
         ENDSUBROUTINE
 
@@ -925,222 +885,4 @@ MODULE RESPONSES_IO
                     STOP 25
             ENDSELECT
         ENDSUBROUTINE
-#ifdef old
-        SUBROUTINE ADD_TO_LIST_SORTED_INTEGER(v_list, val)
-            TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: v_list
-            INTEGER, INTENT(IN) :: val
-            CALL ADD_TO_LIST_SORTED_INTEGER64(v_list, INT(val, KIND=HID_T))
-
-        ENDSUBROUTINE
-
-        SUBROUTINE ADD_TO_LIST_SORTED_INTEGER64(v_list, val)
-            TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: v_list
-            INTEGER(HID_T), INTENT(IN) :: val
-            TYPE(LIST_ELEM_INTEGER), POINTER  :: elem
-            IF (v_list%N==0) THEN
-                ALLOCATE(v_list%list)
-                v_list%list%val=val
-                v_list%list%next=>NULL()
-                v_list%N=1
-                RETURN
-            ELSEIF (v_list%list%val== val) THEN
-                RETURN
-            ELSEIF (val < v_list%list%val) THEN
-                ALLOCATE(elem)
-                elem%next=>v_list%list
-                elem%val=val
-                v_list%list=>elem
-                v_list%N=v_list%N+1
-                RETURN
-            ENDIF
-
-            elem=>v_list%list
-            DO WHILE (ASSOCIATED(elem))
-                IF (elem%val == val) RETURN
-                IF (elem%val < val) THEN
-                    IF (ASSOCIATED(elem%next)) THEN
-                        IF (elem%next%val > val) THEN
-                            CALL ADD_TO_LIST(elem, val)
-                            v_list%N=v_list%N+1
-                            RETURN
-                        ELSE
-                            elem=>elem%next
-                        ENDIF
-                    ELSE
-                        CALL ADD_TO_LIST(elem, val)
-                        v_list%N=v_list%N+1
-                        RETURN
-                    ENDIF
-                ELSEIF (ASSOCIATED(elem%next)) THEN
-                    elem=>elem%next
-                ELSE
-                    CALL ADD_TO_LIST(elem, val)
-                    v_list%N=v_list%N+1
-                    RETURN
-                ENDIF
-            ENDDO
-        ENDSUBROUTINE
-
-        SUBROUTINE ADD_TO_LIST_SORTED_REAL(v_list, val)
-            TYPE(VALS_LIST_REAL), INTENT(INOUT) :: v_list
-            REAL(DP), INTENT(IN) :: val
-            TYPE(LIST_ELEM_REAL), POINTER  :: elem
-            IF (v_list%N==0) THEN
-                ALLOCATE(v_list%list)
-                v_list%list%val=val
-                v_list%list%next=>NULL()
-                v_list%N=1
-                RETURN
-            ELSEIF (EQ_REALS(v_list%list%val, val)) THEN
-                RETURN
-            ELSEIF (val < v_list%list%val) THEN
-                ALLOCATE(elem)
-                elem%next=>v_list%list
-                elem%val=val
-                v_list%list=>elem
-                v_list%N=v_list%N+1
-                RETURN
-            ENDIF
-
-            elem=>v_list%list
-            DO WHILE (ASSOCIATED(elem))
-                IF (EQ_REALS(elem%val,  val)) RETURN
-                IF (elem%val < val) THEN
-                    IF (ASSOCIATED(elem%next)) THEN
-                        IF (elem%next%val > val) THEN
-                            CALL ADD_TO_LIST(elem, val)
-                            v_list%N=v_list%N+1
-                            RETURN
-                        ELSE
-                            elem=>elem%next
-                        ENDIF
-                    ELSE
-                        CALL ADD_TO_LIST(elem, val)
-                        v_list%N=v_list%N+1
-                        RETURN
-                    ENDIF
-                ELSEIF (ASSOCIATED(elem%next)) THEN
-                    elem=>elem%next
-                ELSE
-                    CALL ADD_TO_LIST(elem, val)
-                    v_list%N=v_list%N+1
-                    RETURN
-                ENDIF
-            ENDDO
-        ENDSUBROUTINE
-
-        SUBROUTINE ADD_TO_LIST_REAL(list_pos, val)
-            TYPE(LIST_ELEM_REAL), INTENT(INOUT)  :: list_pos
-            REAL(DP) :: val
-            TYPE(LIST_ELEM_REAL), POINTER  ::  tmp
-            ALLOCATE(tmp)
-            tmp%next=>list_pos%next
-            list_pos%next=>tmp
-            tmp%val=val
-        ENDSUBROUTINE
-
-        SUBROUTINE ADD_TO_LIST_INTEGER(list_pos, val)
-            TYPE(LIST_ELEM_INTEGER), INTENT(INOUT)  :: list_pos
-            INTEGER(HID_T) :: val
-            TYPE(LIST_ELEM_INTEGER), POINTER  ::  tmp
-            ALLOCATE(tmp)
-            tmp%next=>list_pos%next
-            list_pos%next=>tmp
-            tmp%val=val
-        ENDSUBROUTINE
-
-        SUBROUTINE LIST_TO_ARRAY_INTEGER(v_list, A)
-            TYPE(VALS_LIST_INTEGER), INTENT(IN) :: v_list
-            INTEGER, ALLOCATABLE, INTENT(INOUT) :: A(:)
-            TYPE(LIST_ELEM_INTEGER), POINTER  ::  tmp
-            INTEGER :: I
-            IF (ALLOCATED(A)) DEALLOCATE(A)
-            IF (v_list%N<=0) RETURN
-            ALLOCATE(A(v_list%N))
-            I=1
-            tmp=>v_list%list
-            DO WHILE(ASSOCIATED(tmp))
-                A(I)=INT(tmp%val)
-                tmp=>tmp%next
-                I=I+1
-            ENDDO
-        ENDSUBROUTINE
-
-        SUBROUTINE LIST_TO_ARRAY_INTEGER64(v_list, A)
-            TYPE(VALS_LIST_INTEGER), INTENT(IN) :: v_list
-            INTEGER(HID_T), ALLOCATABLE, INTENT(INOUT) :: A(:)
-            TYPE(LIST_ELEM_INTEGER), POINTER  ::  tmp
-            INTEGER :: I
-            IF (ALLOCATED(A)) DEALLOCATE(A)
-            IF (v_list%N<=0) RETURN
-            ALLOCATE(A(v_list%N))
-            I=1
-            tmp=>v_list%list
-            DO WHILE(ASSOCIATED(tmp))
-                A(I)=INT(tmp%val)
-                tmp=>tmp%next
-                I=I+1
-            ENDDO
-        ENDSUBROUTINE
-
-        SUBROUTINE LIST_TO_ARRAY_REAL(v_list, A)
-            TYPE(VALS_LIST_REAL), INTENT(IN) :: v_list
-            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: A(:)
-            TYPE(LIST_ELEM_REAL), POINTER  ::  tmp
-            INTEGER :: I
-            IF (ALLOCATED(A)) DEALLOCATE(A)
-            IF (v_list%N<=0) RETURN
-            ALLOCATE(A(v_list%N))
-            I=1
-            tmp=>v_list%list
-            DO WHILE(ASSOCIATED(tmp))
-                A(I)=tmp%val
-                tmp=>tmp%next
-                I=I+1
-            ENDDO
-        ENDSUBROUTINE
-
-        SUBROUTINE DELETE_LIST_REAL(v_list)
-            TYPE(VALS_LIST_REAL), INTENT(INOUT) :: v_list
-            IF (ASSOCIATED(v_list%list)) THEN
-                CALL DELETE_LIST_REC_REAL(v_list%list)
-                DEALLOCATE(v_list%list)
-                v_list%list=>NULL()
-            ENDIF
-            v_list%N=0
-        ENDSUBROUTINE
-
-        RECURSIVE SUBROUTINE DELETE_LIST_REC_REAL(elem)
-            TYPE(LIST_ELEM_REAL), INTENT(INOUT)  :: elem
-            IF (ASSOCIATED(elem%next)) THEN
-                CALL DELETE_LIST_REC_REAL(elem%next)
-                DEALLOCATE(elem%next)
-            ENDIF
-        ENDSUBROUTINE
-
-        SUBROUTINE DELETE_LIST_INTEGER(v_list)
-            TYPE(VALS_LIST_INTEGER), INTENT(INOUT) :: v_list
-            IF (ASSOCIATED(v_list%list)) THEN
-                CALL DELETE_LIST_REC_INTEGER(v_list%list)
-                DEALLOCATE(v_list%list)
-                v_list%list=>NULL()
-            ENDIF
-            v_list%N=0
-        ENDSUBROUTINE
-
-        RECURSIVE SUBROUTINE DELETE_LIST_REC_INTEGER(elem)
-            TYPE(LIST_ELEM_INTEGER), INTENT(INOUT)  :: elem
-            IF (ASSOCIATED(elem%next)) THEN
-                CALL DELETE_LIST_REC_INTEGER(elem%next)
-                DEALLOCATE(elem%next)
-            ENDIF
-        ENDSUBROUTINE
-        RECURSIVE SUBROUTINE PRINT_LIST_INT(elem)
-            TYPE(LIST_ELEM_INTEGER), POINTER, INTENT(IN)  :: elem
-            IF (ASSOCIATED(elem)) THEN
-                PRINT*, elem%val
-                CALL PRINT_LIST_INT(elem%next)
-            ENDIF
-        ENDSUBROUTINE
-#endif
 ENDMODULE

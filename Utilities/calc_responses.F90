@@ -560,12 +560,16 @@ PROGRAM PREPARE_RESPONSES
             TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
             REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
             REAL(DP), ALLOCATABLE :: TMP(:)
-            INTEGER :: I,J
+            INTEGER :: I,J, I1
             ALLOCATE(TMP(SIZE(freqs)))
             J=0
-            DO I=1, SIZE(freqs), prms%step_freq
-                IF (freqs(I)<prms%freq_rng(1)) CYCLE 
-                IF (freqs(I)>prms%freq_rng(2)) CYCLE 
+            I1=0
+            DO I=1, SIZE(freqs), 1
+                I1=I1+1
+                IF (freqs(I)>=prms%freq_rng(1)) EXIT
+            ENDDO
+            DO I=I1, SIZE(freqs), prms%step_freq
+                IF (freqs(I)>prms%freq_rng(2)) EXIT
                 J=J+1
                 TMP(J)=freqs(I)
             ENDDO
@@ -1174,4 +1178,8 @@ PROGRAM PREPARE_RESPONSES
         phi0=DEG2RAD(phi0)
         Nshift=Nshift+3
     ENDSUBROUTINE
+
+
+
+    
 ENDPROGRAM

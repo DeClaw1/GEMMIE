@@ -173,6 +173,10 @@ CONTAINS
                 CALL LOGGER("In typical (ideal) case that means that acceptable final mistfit should be less than 1")
             ENDIF
 
+            IF (run_data_in%inv_input%store_fields) THEN 
+                CALL LOGGER("Modelled fields at stations will be stored for EVERY response in h5 files!")
+                CALL LOGGER("Stored fields are NOT distorted but ROTATED by corresponding angle at station")
+            ENDIF
             CALL SET_BASE_STATIONS_PROC(inv_problem)
             CALL  SET_OP_BY_FREQS(inv_problem%fwd_problem%run_data)       
 
@@ -1119,6 +1123,14 @@ CONTAINS
                 
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
                 CALL ROTATE_FIELDS(RESP, ROT_FWD, H_t)
+
+                IF (ALLOCATED(RESP%E_mod)) THEN
+                    RESP%E_mod=E_t
+                ENDIF
+
+                IF (ALLOCATED(RESP%H_mod)) THEN
+                    RESP%H_mod=H_t
+                ENDIF
 
                 CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_RESPONSES, E_t)
 

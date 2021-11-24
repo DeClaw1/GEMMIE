@@ -126,6 +126,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     ELSEIF (mask_type==TRIVIAL_MASK) THEN
         CALL GENERATE_TRIIVAL_MASK(m_data%mask)
     ELSEIF (mask_type==VORONOI_MASK) THEN
+        CALL FIND_SHIFTS(dx, dy, Nx, Ny, X, Y)
         CALL GENERATE_VORONOI_MASK(X, Y, dx, dy, m_data%mask, Nvr)
     ENDIF
     
@@ -319,4 +320,130 @@ CONTAINS
     ENDSUBROUTINE
 
 
+    SUBROUTINE FIND_SHIFTS(dx, dy, Nx, Ny, X, Y)
+        REAL(DP), INTENT(IN) :: dx, dy
+        INTEGER, INTENT(IN) :: Nx, Ny
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        INTEGER, PARAMETER :: Ndd=4
+        INTEGER, PARAMETER :: L_shift=6
+        REAL(DP) :: ddx, ddy
+        REAL(DP) :: xs(Ndd), ys(Ndd)
+        INTEGER :: I, J, Ix, Iy, NN
+        INTEGER :: Ix_shift(L_shift), Iy_shift(L_shift)
+        REAL(DP) :: x0(L_shift, Nx), y0(L_shift, Ny)
+        REAL(DP) :: xc( Nx), yc( Ny)
+        REAL(DP) :: R, R0
+        REAL(DP) :: xs_res(L_shift), ys_res(L_shift)
+        ddx=dx/Ndd
+        ddy=dy/Ndd
+        DO I=1, Ndd
+            xs(I)=-dx/R_TWO+ddx/R_TWO +(I-1)*ddx
+            ys(I)=-dy/R_TWO+ddy/R_TWO +(I-1)*ddy
+        ENDDO
+
+        DO I=1, Nx
+            xc(I)=dx/R_TWO+(I-R_ONE)*dx
+        ENDDO
+        DO I=1, Ny
+            yc(I)=dy/R_TWO+(I-R_ONE)*dy
+        ENDDO
+        NN=Ndd**L_shift
+        R=HUGE(1)
+        DO Ix=1, NN
+            CALL LIN_IND_TO_ARR(Ix, Ndd, Ix_shift)
+            DO J=1,L_shift
+                x0(J,:)=xc+xs(Ix_shift(J))
+            ENDDO
+            DO Iy=1, NN
+                CALL LIN_IND_TO_ARR(Iy, Ndd, Iy_shift)
+                DO J=1,L_shift
+                    y0(J,:)=yc+ys(Iy_shift(J))
+                ENDDO       
+               R0=GET_MAX_MIN_DIST2(X, Y, x0, y0)
+               IF (R0<R)  THEN
+                   R=R0
+                   xs_res=xs(Ix_shift)
+                   ys_res=ys(Iy_shift)
+               ENDIF
+            ENDDO
+        ENDDO
+        R=SQRT(R)
+        PRINT*, R
+        DO I=1, L_shift
+            PRINT*, '{"X shift":', xs_res(I), ', "Y shift": ', ys_res(I), ' }, '
+        ENDDO
+
+    ENDSUBROUTINE
+   
+    PURE SUBROUTINE LIN_IND_TO_ARR(L, L_max, L_arr)
+        INTEGER, INTENT(IN) :: L, L_max
+        INTEGER, INTENT(INOUT) :: L_arr(:)
+        INTEGER :: I, L1
+        L1=L
+        DO I=1, SIZE(L_arr)
+            L_arr(I)=MODULO(L1, L_max)+1
+            L1=L1/L_max
+        ENDDO
+    ENDSUBROUTINE
+
+
+    PURE FUNCTION GET_MAX_MIN_DIST(X, Y, x0, y0) RESULT(RES)
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: x0(:,:), y0(:,:)
+        REAL(DP) :: RES
+        INTEGER :: Ix0, Iy0, Ixy
+        REAL(DP) :: R2
+        R2=HUGE(R_ONE)
+        RES=-R_ONE
+        DO Ixy=1, SIZE(X)
+            R2=HUGE(R_ONE)
+            DO Ix0=1, SIZE(x0,2)
+                DO Iy0=1, SIZE(y0,2)
+                    CALL SET_MIN_ABS(R2, MINVAL( (X(Ixy)-x0(:,Ix0))**2+ (Y(Ixy)-y0(:, Iy0))**2))
+                ENDDO
+            ENDDO
+            CALL SET_MAX_ABS(RES,R2)
+        ENDDO
+        RES=SQRT(RES)
+    ENDFUNCTION
+
+    PURE FUNCTION GET_MAX_MIN_DIST2(X, Y, x0, y0) RESULT(RES)
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: x0(:,:), y0(:,:)
+        REAL(DP) :: RES
+        INTEGER ::  Ixy
+        REAL(DP) :: R2
+        REAL(DP) :: Lx(SIZE(x0,1)), Ly(SIZE(y0,1))
+        R2=HUGE(R_ONE)
+        RES=-R_ONE
+        DO Ixy=1, SIZE(X)
+            Lx=MIN_DIST_1D(X(Ixy), x0)
+            Ly=MIN_DIST_1D(Y(Ixy), y0)
+            R2=MINVAL( Lx**2+Ly**2)
+            CALL SET_MAX_ABS(RES,R2)
+        ENDDO
+    ENDFUNCTION
+
+    PURE FUNCTION MIN_DIST_1D(X, x0) RESULT(RES)
+        REAL(DP), INTENT(IN) :: X
+        REAL(DP), INTENT(IN) :: x0(:,:)
+        REAL(DP) :: RES(SIZE(x0,1))
+        INTEGER :: I
+        DO I=1, SIZE(x0,1)
+            RES(I)=MINVAL(ABS(x0(I,:)-X))
+        ENDDO
+    ENDFUNCTION
+
+
+    PURE SUBROUTINE SET_MIN_ABS(X_min, X)
+        REAL(DP), INTENT(INOUT) :: X_min
+        REAL(DP), INTENT(IN) :: X
+        X_min=MIN(X_min, X)
+    ENDSUBROUTINE
+
+    PURE SUBROUTINE SET_MAX_ABS(X_max, X)
+        REAL(DP), INTENT(INOUT) :: X_max
+        REAL(DP), INTENT(IN) :: X
+        X_max=MAX(X_max, X)
+    ENDSUBROUTINE
 ENDPROGRAM
