@@ -194,9 +194,10 @@ endif
 endif
 
 LOPTS:=$(LOPTS) $(OPTS)
+LIBS:=$(PGIEM2G_LIB) $(LIBS)
 
 gemmie: $(fobjs) 
-	$(FC) $(LOPTS)   $(fobjs)  -o gemmie $(PGIEM2G_LIB) $(LIBS)
+	$(FC) $(LOPTS)   $(fobjs)  -o gemmie  $(LIBS)
 	echo "DONE!!"
 
 validator: $(validate_objs)
@@ -204,7 +205,7 @@ validator: $(validate_objs)
 	echo "DONE!!"
 
 prepare_init_model: $(cnv_model_objs)
-	$(FC) $(LOPTS)   $(cnv_model_objs)  -o prepare_init_model  $(PGIEM2G_LIB) $(LIBS)
+	$(FC) $(LOPTS)   $(cnv_model_objs)  -o prepare_init_model   $(LIBS)
 
 simple_earth: $(simple_earth_objs)
 	$(FC) $(LOPTS)   $(simple_earth_objs)  -o simple_earth  $(LIBS)
@@ -225,7 +226,7 @@ responses2txt: $(resp2txt_objs)
 	$(FC) $(LOPTS)   $(resp2txt_objs)  -o responses2txt  $(LIBS)
 
 calc_MT1D: $(calc_mt1d_objs)
-	$(FC) $(LOPTS)   $(calc_mt1d_objs)  -o calc_MT1D  $(PGIEM2G_LIB) $(LIBS) 
+	$(FC) $(LOPTS)   $(calc_mt1d_objs)  -o calc_MT1D   $(LIBS) 
 
 prepare_grid: $(pg_objs)
 	$(FC) $(LOPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
