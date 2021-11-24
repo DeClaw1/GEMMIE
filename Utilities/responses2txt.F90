@@ -154,7 +154,7 @@ PROGRAM RESPONSES2TXT
                      fin=TRIM(arg)
                  CASE DEFAULT
                      IF (arg(1:2)=="--") THEN
-                            CALL GET_RESPONSE_KIND(arg(3:), Rtp )
+                            CALL GET_RESPONSE_KIND(TRIM(arg(3:)), Rtp )
                      ELSE
                          CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
                      ENDIF

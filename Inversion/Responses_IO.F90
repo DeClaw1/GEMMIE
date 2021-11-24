@@ -606,7 +606,7 @@ MODULE RESPONSES_IO
             REAL(DP) :: W(3,3)
             LOGICAL :: W_exists
             
-            resp_nm="UNKNOWN"
+            resp_nm=""
             CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Response_kind_nm, resp_nm)
             IF (ALLOCATED(obs_data%val)) DEALLOCATE(obs_data%val)
             IF (ALLOCATED(obs_data%W)) DEALLOCATE(obs_data%W)
@@ -855,8 +855,7 @@ MODULE RESPONSES_IO
         SUBROUTINE GET_RESPONSE_KIND(resp_name, resp_kind )
             CHARACTER(len=*), INTENT(IN) :: resp_name
             INTEGER, INTENT(OUT) :: resp_kind
-
-            SELECTCASE (resp_name)
+            SELECTCASE (TRIM(resp_name))
                 CASE(Impedance_Tensor_nm)
                     resp_kind=Impedance_Tensor
                 CASE(Intersite_Impedance_Tensor_nm)
