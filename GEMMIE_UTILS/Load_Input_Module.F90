@@ -400,7 +400,9 @@ CONTAINS
 
         run_data%inv_input%opt_DM_at_start=run_data%inv_input%opt_DM_at_start .OR. &
             run_data%inv_input%opt_DM_only
-
+        IF (run_data%inv_input%opt_DM_only) THEN
+            CALL LOGGER("ONLY Distorion matrix will be find during optimization process!!")
+        ENDIF
         run_data%inv_input%use_DM=run_data%inv_input%use_DM .OR. &
             run_data%inv_input%search_DM .OR. run_data%inv_input%opt_DM_at_start 
 
