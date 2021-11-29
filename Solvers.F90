@@ -69,6 +69,23 @@ MODULE SOLVERS
         MODULE PROCEDURE GET_RIM_CURRENTS_FULL_DOMAIN_CART
     ENDINTERFACE
 
+    INTERFACE CALCULATE_EM_FIELDS
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_SPH
+        MODULE PROCEDURE APPLY_OPERATOR_A2O_CART
+    ENDINTERFACE
+
+    INTERFACE CALCULATE_EM_NESTED_FIELDS
+        MODULE PROCEDURE CALCULATE_EM_NESTED_FIELDS_SPH
+        MODULE PROCEDURE CALCULATE_EM_NESTED_FIELDS_CART
+    ENDINTERFACE
+    
+    INTERFACE ADD_FIELDS_FROM_RIM_DOMAIN
+        MODULE PROCEDURE ADD_FIELDS_FROM_RIM_DOMAIN_SPH
+        MODULE PROCEDURE ADD_FIELDS_FROM_RIM_DOMAIN_CART
+    ENDINTERFACE
+
+
+
     TYPE FORWARD_PROBLEM
         TYPE (RUN_INPUT) :: run_data
         TYPE (FIELDS_TREE)  :: res_fields
@@ -331,14 +348,18 @@ CONTAINS
 
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
-                mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, results_prev%Nested_Fields(I_n)%fields)
-            IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
+                mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+                results_prev%Nested_Fields(I_n)%fields)
+            IF (run_data%STORE_TO_DISK) THEN
+                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, &
+                    results_prev%Nested_Fields(I_n)%fields, mpi)
+            ENDIF
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
-            IF ( ALLOCATED(run_data%NIE_DATA)) &
+            IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH,&
-                OP_tree_prev%Nested_OPs(I_n),  results_prev%Nested_Fields(I_n), clean_res)
+                    OP_tree_prev%Nested_OPs(I_n),  results_prev%Nested_Fields(I_n), clean_res)
+            ENDIF
             IF (clean_res) THEN
                 CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, results_prev%Nested_Fields(I_n)%fields)
             ENDIF
@@ -544,6 +565,7 @@ CONTAINS
         INTEGER :: P_in(3), P_out(3)
         REAL(DP):: z, xy(2)
         INTEGER :: JJz(SIZE(field_out,1))
+
         IF (mpi%comm_size==1) THEN
             IF (ALL(SHAPE(field_in)==SHAPE(field_out))) THEN
                 field_out=field_in
@@ -588,17 +610,58 @@ CONTAINS
                 NIE_domain%Cart_Main_Domain%dy,P_in(3), P_out(3))
         ENDDO    
 
-            !J_BNDS(:,1)=[1, 1, 0,0,0,   1,  Domain%Ny_loc(1)]
-            !J_BNDS(:,2)=[Domain%Nz, 3, Pz, Px, Py,  Domain%Nx,   Domain%Ny_loc(2)]
         IF (SIZE(field_in,7)>0) THEN
             DO Iy=TMP_BNDS(7,1), TMP_BNDS(7,2)
                 Jy=(Iy-1)/Ky+1
-                Ly=Iy-(Jy-1)*Ky
-                !Tmp(.... Iy..)=MATMULT(Cy(:,:,Ly)*field_in(..... Jy))
+                Ly=Iy-(Jy-1)*Ky+1
+                DO Ix=TMP_BNDS(6,1), TMP_BNDS(6,2)
+                    Jx=(Ix-1)/Kx+1
+                    Lx=Ix-(Jx-1)*Kx+1
+                    DO Iz=TMP_BNDS(1,1), TMP_BNDS(1,2)
+                        CALL PROJECT_LOCAL_FIELD(Iz, JJz(Iz), Cz(:,:,Iz), &
+                            Cx(:,:,Lx), Cy(:,:,Ly), &
+                            field_in(:,:,:,:,:,Jx,Jy), &
+                            TMP(:,:,:,:,:,Ix,Iy))
+                    ENDDO
+                ENDDO
             ENDDO
         ENDIF
+
         CALL REBALANCE_ARRAY_SUBSECTION(TMP, Ny2, mpi, field_out)
+
     ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_LOCAL_FIELD(Kz, Lz, Cz, Cx, Cy, field_in, field_out)
+        INTEGER, INTENT(IN) :: Kz, Lz
+        REAL(DP), INTENT(IN) :: Cz(0:,0:), Cx(0:, 0:), Cy(0:,0:)
+        COMPLEX(DP), INTENT(IN) :: field_in(1:,1:,0:,0:,0:)
+        COMPLEX(DP), INTENT(OUT) :: field_out(1:,1:,0:,0:,0:)
+        INTEGER :: Ix, Iy, Iz, Ic
+        INTEGER :: Jx, Jy, Jz
+        INTEGER :: P_in(-1:3), P_out(-1:3)
+        COMPLEX(DP) :: a
+        P_in=UBOUND(field_in)
+        P_out=UBOUND(field_out)
+        DO Iy=0, P_out(3)
+            DO Ix=0, P_out(2)
+                DO Iz=0, P_out(1)
+                    DO Ic=1,3
+                        a=C_ZERO
+                        DO Jy=0, P_in(3)
+                            DO Jx=0, P_in(2)
+                                DO Jz=0, P_in(1)
+                                    a=a+field_in(Lz,Ic,Jz,Jx,Jy)&
+                                        *Cz(Jz,Iz)*Cx(Jx,Ix)*Cy(Jy,Iy)
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                        field_out(Kz,Ic, Iz, Ix, Iy)=a
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
 
     SUBROUTINE QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(NIE_domain, Anomaly, field_in, mpi, field_out)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
@@ -1177,8 +1240,6 @@ CONTAINS
                     IF ( run_data%solver%SPHERICAL) THEN
                         CALL STORE_CALCULATED_EM_FIELDS(run_data,  A_or_S, I_obs_r, OP_HASH, &
                             mpi, Apply_to_EJ, EM_TMP, fields)
-                    ELSE
-
                     ENDIF
                 ENDIF
                 CALL REWIND_OPERATOR(D2O_OP, .NOT. USE_CACHED_OP)
@@ -1332,8 +1393,9 @@ CONTAINS
 
         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
 
-            CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol, &
-                APPLY_TO_FIELD, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
+            CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol, EM_TMP%E_a(K_op)%A, &
+                EM_TMP%H_a(K_op)%A, APPLY_TO_FIELD)
+
             CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, &
                 EM_TMP)
 
@@ -1341,8 +1403,8 @@ CONTAINS
                 K_op, EM_TMP)
 
         ELSEIF (ALLOCATED(E_or_J)) THEN
-            CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext, &
-                Apply_to_EJ, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
+            CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext, EM_TMP%E_a(K_op)%A, &
+                EM_TMP%H_a(K_op)%A, APPLY_TO_FIELD)
 
         ELSE
             STOP "SOMETHING WRONG AT "//__FILE__
@@ -1361,19 +1423,14 @@ CONTAINS
         CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, K_op, Apply_to_EJ, fields)
 
         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
-            CALL APPLY_OPERATOR_A2O_CART( D2O_OP, fields(K_op)%E_sol_cart, &
+            CALL CALCULATE_EM_FIELDS( D2O_OP, fields(K_op)%E_sol_cart, &
                 fields(K_op)%E_a, fields(K_op)%H_a, Apply_to_EJ)
 
- !           CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol, &
-!                APPLY_TO_FIELD, EM_TMP%E_a(K_op)%A, EM_TMP%H_a(K_op)%A)
-!            CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, &
-!                EM_TMP)
-
- !           CALL ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,  &
-  !              K_op, EM_TMP)
+            CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields)
+            CALL ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,  K_op, fields)
 
         ELSEIF (ALLOCATED(E_or_J)) THEN
-            CALL APPLY_OPERATOR_A2O_CART( D2O_OP, E_or_J(K_op)%J_ext_cart, &
+            CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext_cart, &
                 fields(K_op)%E_n, fields(K_op)%H_n, Apply_to_EJ)
 
         ELSE
@@ -1403,7 +1460,7 @@ CONTAINS
         CALL APPLY_OPERATOR_S2O_ADJOINT(D2O_OP, H_BASED_SRC,  H_a_loc, fields(K_op)%E_bkg) 
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,       &
+    SUBROUTINE ADD_FIELDS_FROM_RIM_DOMAIN_SPH( run_data,  D2O_OP,  E_or_J,       &
             K_op, EM_TMP)
 
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -1424,7 +1481,7 @@ CONTAINS
                     K_op, E_a_rim, H_a_rim)
 
                 CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext, &
-                    APPLY_TO_CURRENT, E_a_rim, H_a_rim)
+                     E_a_rim, H_a_rim, APPLY_TO_CURRENT)
                 CALL ADD_TO(EM_TMP%E_a(K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
                     D2O_OP%Ntheta_obs_loc(2),:,:), &
                     E_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
@@ -1443,6 +1500,39 @@ CONTAINS
                         CALL ADD_TO(EM_TMP%H_a_nested(I_nested, K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
                             D2O_OP%Ntheta_obs_loc(2),:,:), &
                             H_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
+
+                    ENDDO
+                ENDIF
+            ENDIF
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_FIELDS_FROM_RIM_DOMAIN_CART( run_data,  D2O_OP,  E_or_J, K_op, fields)
+
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE (OPERATOR_D2O_CART),  INTENT(INOUT)     :: D2O_OP
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
+        INTEGER, INTENT(IN) :: K_op
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER ::    I_n
+        COMPLEX(DP), ALLOCATABLE :: E_a_rim(:,:,:,:), H_a_rim(:,:,:,:)
+        IF (ALLOCATED(E_or_J)) THEN
+            IF (ALLOCATED(E_or_J(K_op)%J_ext_cart)) THEN
+
+                CALL ALLOCATE_SAME_SHAPE(fields(K_op)%E_a, E_a_rim)
+                CALL ALLOCATE_SAME_SHAPE(fields(K_op)%H_a, H_a_rim)
+
+                CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext_cart, &
+                     E_a_rim, H_a_rim, APPLY_TO_CURRENT)
+
+                CALL ADD_TO(fields(K_op)%E_a, E_a_rim)
+                CALL ADD_TO(fields(K_op)%H_a, H_a_rim)
+
+                IF ( ALLOCATED(run_data%NIE_DATA)) THEN
+                    DO I_n=1, SIZE(run_data%NIE_DATA)
+                        CALL ADD_TO(fields(K_op)%nested(I_n)%E_a_out, E_a_rim)
+                        CALL ADD_TO(fields(K_op)%nested(I_n)%H_a_out, H_a_rim)
 
                     ENDDO
                 ENDIF
@@ -1520,7 +1610,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, EM_TMP, SINGLE)
+    SUBROUTINE CALCULATE_EM_NESTED_FIELDS_SPH(run_data, K_op,  D2O_OP, fields, EM_TMP, SINGLE)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: K_op
         TYPE (OPERATOR_D2O), INTENT(INOUT)  :: D2O_OP
@@ -1552,15 +1642,41 @@ CONTAINS
             ALLOCATE(fields(K_op)%nested(SIZE(run_data%NIE_DATA)))
         ENDIF
 
-        ALLOCATE (TMP(run_data%SPH_Anomaly%Nr,&
-            run_data%SPH_Anomaly%Ntheta, E_THETA:E_R, &
-            run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, TMP)
 
         DO I_nested=1, SIZE(run_data%NIE_DATA)
 
             CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields(K_op), TMP)
-            CALL CALCULATE_EM_FIELDS(D2O_OP, TMP, &
-                APPLY_TO_FIELD, EM_TMP%E_a_nested(I_nested, KK)%A, EM_TMP%H_a_nested(I_nested, KK)%A)
+            CALL CALCULATE_EM_FIELDS(D2O_OP, TMP, EM_TMP%E_a_nested(I_nested, KK)%A, &
+                EM_TMP%H_a_nested(I_nested, KK)%A,    APPLY_TO_FIELD )
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_NESTED_FIELDS_CART(run_data, K_op,  D2O_OP, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: K_op
+        TYPE (OPERATOR_D2O_CART), INTENT(INOUT)  :: D2O_OP
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: I_n
+        COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:,:,:,:)
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+        IF (.NOT. ALLOCATED(fields(K_op)%nested)) THEN
+            ALLOCATE(fields(K_op)%nested(SIZE(run_data%NIE_DATA)))
+        ENDIF
+
+        CALL ALLOCATE_A_NESTED_FIELDS_IN_CONTAINER(run_data, K_op, fields)
+
+
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, TMP)
+
+        DO I_n=1, SIZE(run_data%NIE_DATA)
+
+            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_n, fields(K_op), TMP)
+            CALL CALCULATE_EM_FIELDS( D2O_OP, TMP, &
+                fields(K_op)%nested(I_n)%E_a_out, &
+                fields(K_op)%nested(I_n)%H_a_out, &
+                APPLY_TO_FIELD)
         ENDDO
     ENDSUBROUTINE
 
@@ -2831,7 +2947,7 @@ CONTAINS
 
 
 
-    SUBROUTINE CALCULATE_EM_FIELDS( S2O_OP, E_or_J, Apply_to_EJ, E_a, H_a)
+    SUBROUTINE CALCULATE_EM_FIELDS_SPH( S2O_OP, E_or_J, E_a, H_a, Apply_to_EJ)
         TYPE(OPERATOR_D2O),INTENT(INOUT) :: S2O_OP
         COMPLEX(DP),  INTENT(IN) ::  E_or_J(:, :, :,:)
         LOGICAL, INTENT(IN) :: Apply_to_EJ

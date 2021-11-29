@@ -131,28 +131,11 @@ CONTAINS
         INTEGER, INTENT(IN) :: I
         LOGICAL, INTENT(IN) :: N_or_A
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        INTEGER :: N_theta_obs, Nphi_loc(2)
         INTEGER :: F_E_BNDS(4,2), F_H_BNDS(4,2)
-        INTEGER :: Nd, Nx, Ny(2)
 
         IF (ALLOCATED(fields)) THEN
            
-            IF (run_data%solver%SPHERICAL) THEN
-                CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
-                F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
-                F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
-
-                F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
-                F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
-            ELSE
-                CALL GET_FIELDS_LOCAL_DIMENSIONS_CART(run_data, I, Nd, Nx, Ny)
-
-                F_E_BNDS(:,1)=[1, E_X, 1, Ny(1)]
-                F_E_BNDS(:,2)=[Nd, E_Z, Nx, Ny(2)]
-
-                F_H_BNDS(:,1)=[1, H_X, 1, Ny(1)]
-                F_H_BNDS(:,2)=[Nd, H_Z, Nx, Ny(2)]
-            ENDIF
+            CALL GET_BNDS_FOR_AN_FIELDS(run_data, I, F_E_BNDS, F_H_BNDS)
 
             IF (N_or_A .EQV. STORE_NORMAL_FIELD) THEN
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_n, F_E_BNDS)
@@ -176,21 +159,41 @@ CONTAINS
         IF (.NOT. (ALLOCATED(run_data%NIE_DATA))) RETURN
 
         N_nested=SIZE(run_data%NIE_DATA)
-        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
 
         IF (ALLOCATED(fields)) THEN
             
-            F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
-            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
-
-            F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
-            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
+            CALL GET_BNDS_FOR_AN_FIELDS(run_data, I, F_E_BNDS, F_H_BNDS)
 
             DO I_nested=1, N_nested
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%nested(I_nested)%E_a_out, F_E_BNDS)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%nested(I_nested)%H_a_out, F_H_BNDS)
             ENDDO
 
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_BNDS_FOR_AN_FIELDS(run_data, I, F_E_BNDS, F_H_BNDS)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        INTEGER, INTENT(OUT) :: F_E_BNDS(4,2), F_H_BNDS(4,2)
+        INTEGER :: N_theta_obs, Nphi_loc(2)
+        INTEGER :: Nd, Nx, Ny(2)
+
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
+            F_E_BNDS(:,1)=[E_THETA, 1, 1, Nphi_loc(1)]
+            F_E_BNDS(:,2)=[E_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
+
+            F_H_BNDS(:,1)=[H_THETA, 1, 1, Nphi_loc(1)]
+            F_H_BNDS(:,2)=[H_R, N_theta_obs, SIZE(run_data%sph_recvs%r), Nphi_loc(2)]
+        ELSE
+            CALL GET_FIELDS_LOCAL_DIMENSIONS_CART(run_data, I, Nd, Nx, Ny)
+
+            F_E_BNDS(:,1)=[1, E_X, 1, Ny(1)]
+            F_E_BNDS(:,2)=[Nd, E_Z, Nx, Ny(2)]
+
+            F_H_BNDS(:,1)=[1, H_X, 1, Ny(1)]
+            F_H_BNDS(:,2)=[Nd, H_Z, Nx, Ny(2)]
         ENDIF
     ENDSUBROUTINE
 
@@ -567,6 +570,9 @@ CONTAINS
             IF (ALLOCATED(fields(I)%E_sol)) DEALLOCATE(fields(I)%E_sol)
             IF (ALLOCATED(fields(I)%E_bkg)) DEALLOCATE(fields(I)%E_bkg)
             IF (ALLOCATED(fields(I)%E_bkg_add)) DEALLOCATE(fields(I)%E_bkg_add)
+            IF (ALLOCATED(fields(I)%E_sol_cart)) DEALLOCATE(fields(I)%E_sol_cart)
+            IF (ALLOCATED(fields(I)%E_bkg_cart)) DEALLOCATE(fields(I)%E_bkg_cart)
+            IF (ALLOCATED(fields(I)%E_bkg_add_cart)) DEALLOCATE(fields(I)%E_bkg_add_cart)
             IF (ALLOCATED(fields(I)%E_n)) DEALLOCATE(fields(I)%E_n)
             IF (ALLOCATED(fields(I)%E_a)) DEALLOCATE(fields(I)%E_a)
             IF (ALLOCATED(fields(I)%H_n)) DEALLOCATE(fields(I)%H_n)
