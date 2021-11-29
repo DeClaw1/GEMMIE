@@ -18,6 +18,7 @@ MODULE SOLVERS
     USE S2A_OPERATOR_MODULE
     USE APPLY_OPERATOR_S2A_MODULE
 
+    USE CARTESIAN_DATA_TYPES
     USE CARTESIAN_OPERATORS_MODULE
 
     USE MPI_UTILITIES_MODULE
@@ -51,6 +52,21 @@ MODULE SOLVERS
 
     INTERFACE REWIND_IE_OP
         MODULE PROCEDURE REWIND_OPERATOR
+    ENDINTERFACE
+
+    INTERFACE ZERIFY_FIELD_IN_LOCAL_DOMAIN
+        MODULE PROCEDURE ZERIFY_FIELD_IN_LOCAL_DOMAIN_SPH
+        MODULE PROCEDURE ZERIFY_FIELD_IN_LOCAL_DOMAIN_CART
+    ENDINTERFACE
+
+    INTERFACE CUT_FIELD_WRT_LOCAL_DOMAIN
+        MODULE PROCEDURE CUT_FIELD_WRT_LOCAL_DOMAIN_SPH
+        MODULE PROCEDURE CUT_FIELD_WRT_LOCAL_DOMAIN_CART
+    ENDINTERFACE
+
+    INTERFACE GET_RIM_CURRENTS_FULL_DOMAIN
+        MODULE PROCEDURE GET_RIM_CURRENTS_FULL_DOMAIN_SPH
+        MODULE PROCEDURE GET_RIM_CURRENTS_FULL_DOMAIN_CART
     ENDINTERFACE
 
     TYPE FORWARD_PROBLEM
@@ -278,6 +294,7 @@ CONTAINS
 
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
                 results_prev%Nested_Fields(I_n)%fields, Currents)
+
             IF (run_data%STORE_TO_DISK) &
                 CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
@@ -285,35 +302,14 @@ CONTAINS
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH,  OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
                 Currents, results_prev%Nested_Fields(I_n)%fields)
 
-            DO I_src=1, Ns
-                IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
-                CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg, NIE_Currents(I_src)%J_ext)
+            IF (run_data%solver%SPHERICAL) THEN
+                CALL PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, I_n, mpi,&
+                    SRC_HASH,  results_prev, NIE_currents)
+            ELSE
+                CALL PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, I_n, mpi,&
+                    SRC_HASH,  results_prev, NIE_currents)
+            ENDIF
 
-
-                CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                    run_data%SPH_Anomaly, results_prev%fields(I_src)%Nested(I_n)%J_loc,&
-                    mpi, NIE_Currents(I_src)%J_ext)
-
-                CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg,&
-                    results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
-
-                IF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==-1) THEN
-                    CALL QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                        run_data%SPH_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs, &
-                        mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
-                ELSEIF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==0) THEN
-                    CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                        run_data%SPH_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs, &
-                        mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
-                ELSE
-                    CALL PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                        run_data%SPH_Anomaly, results_prev%fields(I_src)%Nested(I_n)%sig_b,&
-                        results_prev%fields(I_src)%Nested(I_n)%E_rhs, &
-                        mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
-                ENDIF
-
-
-            ENDDO
 
             CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
             CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents, NIE_Currents, SRC_HASH,&
@@ -351,15 +347,101 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, I_n, mpi,&
+            SRC_HASH,  results_prev, NIE_currents)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev, run_data
+        INTEGER, INTENT(IN) :: I_n
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: NIE_Currents(:)
+
+        INTEGER ::  I_src, Ns
+
+        Ns=SIZE(run_data_prev%Sources)
+        DO I_src=1, Ns
+            IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
+            CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg, NIE_Currents(I_src)%J_ext)
 
 
+            CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                run_data%SPH_Anomaly, results_prev%fields(I_src)%Nested(I_n)%J_loc,&
+                mpi, NIE_Currents(I_src)%J_ext)
+
+            CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg,&
+                results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
+
+            IF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==-1) THEN
+                CALL QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                    run_data%SPH_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs, &
+                    mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
+
+            ELSEIF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==0) THEN
+                CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                    run_data%SPH_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs, &
+                    mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
+
+            ELSE
+                CALL PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                    run_data%SPH_Anomaly, results_prev%fields(I_src)%Nested(I_n)%sig_b,&
+                    results_prev%fields(I_src)%Nested(I_n)%E_rhs, &
+                    mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add)
+
+            ENDIF
+
+
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, I_n, mpi,&
+            SRC_HASH,  results_prev, NIE_currents)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev, run_data
+        INTEGER, INTENT(IN) :: I_n
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: NIE_Currents(:)
+
+        INTEGER ::  I_src, Ns
+
+        Ns=SIZE(run_data_prev%Sources)
+        DO I_src=1, Ns
+            IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
+            CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
+                NIE_Currents(I_src)%J_ext_cart)
+
+
+            CALL HOP_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                run_data%CART_Anomaly, results_prev%fields(I_src)%Nested(I_n)%J_loc_cart,&
+                mpi, NIE_Currents(I_src)%J_ext_cart)
+
+            CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
+                results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_cart)
+
+            CALL HOP_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
+                run_data%CART_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs_cart, &
+                mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_cart)
+
+
+
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM(NIE_domain, run_data)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL SET_BKG_COND_TO_SIGA_IN_RIM_SPH(NIE_domain, run_data)
+        ELSE
+            CALL SET_BKG_COND_TO_SIGA_IN_RIM_CART(NIE_domain, run_data)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM_SPH(NIE_domain, run_data)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
         INTEGER :: Iphi, Itheta, Ir, I_bkg
         REAL(DP) :: r, theta, phi
-
 
         DO Iphi=run_data%SPH_Anomaly%Nphi_loc(1),  run_data%SPH_Anomaly%Nphi_loc(2)
             phi=SUM(run_data%SPH_Anomaly%phis(Iphi-1:Iphi))/R_TWO
@@ -367,7 +449,7 @@ CONTAINS
                 theta=SUM(run_data%SPH_Anomaly%thetas(Itheta-1:Itheta))/R_TWO
                 DO Ir=1, run_data%SPH_Anomaly%Nr
                     r=SUM(run_data%SPH_Anomaly%r(Ir-1:Ir))/R_TWO
-                    IF (INSIDE_RIM_DOMAIN(NIE_domain,r, theta, phi)) THEN
+                    IF (.NOT. INSIDE_LOCAL_DOMAIN(NIE_domain,r, theta, phi)) THEN
                         I_bkg=run_data%SPH_Anomaly%Mr1+Ir-1
                         run_data%siga(Ir, Itheta, Iphi)=run_data%work_bkg%sigma(I_bkg)
                     ENDIF
@@ -375,6 +457,29 @@ CONTAINS
             ENDDO
         ENDDO
 
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM_CART(NIE_domain, run_data)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
+        INTEGER :: Iz, Ix, Iy
+        REAL(DP) :: x, y, z
+        REAL(DP), ALLOCATABLE :: sigb(:)
+        ASSOCIATE(Anomaly=>run_data%CART_Anomaly)
+            CALL GET_SIGB_FOR_ANOMALY(run_data%work_bkg, Anomaly, sigb)
+            DO Iy=Anomaly%Ny_loc(1),  Anomaly%Ny_loc(2)
+                y=(Iy-1)*Anomaly%dy+Anomaly%dy*R_HALF-Anomaly%Y_origin
+                DO Ix=1, Anomaly%Nx
+                    x=(Ix-1)*Anomaly%dx+Anomaly%dx*R_HALF-Anomaly%X_origin
+                    DO Iz=1, Anomaly%Nz
+                        z=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
+                        IF (.NOT. INSIDE_LOCAL_DOMAIN(NIE_domain,z, x, y)) THEN
+                            run_data%siga(Iz, Ix, Iy)=sigb(Iz)
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
     ENDSUBROUTINE
 
 
@@ -423,6 +528,76 @@ CONTAINS
         Nphi2(1)=1
         Nphi2(2)=(NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)+1)*Kphi
         CALL REBALANCE_ARRAY_SUBSECTION(TMP, Nphi2, mpi, field_out)
+    ENDSUBROUTINE
+
+    SUBROUTINE HOP_PROJECT_AND_REDISTRIBUTE(NIE_domain, Anomaly, field_in, mpi, field_out)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        COMPLEX(DP), INTENT(IN) :: field_in(1:,1:,0:,0:,0:,1:,1:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(INOUT) :: field_out(1:,1:,0:,0:,0:,1:,1:)
+        COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:,:,:,:)
+        INTEGER :: Ny, Nx, Ky, Ny2(2), Kx
+        INTEGER :: TMP_BNDS(7,2)
+        REAL(DP), ALLOCATABLE :: Cx(:,:,:), Cy(:,:,:), Cz(:,:,:)
+        INTEGER :: Ix, Iy, Iz, Jx, Jy, Jz, Ic, Lx, Ly
+        INTEGER :: P_in(3), P_out(3)
+        REAL(DP):: z, xy(2)
+        INTEGER :: JJz(SIZE(field_out,1))
+        IF (mpi%comm_size==1) THEN
+            IF (ALL(SHAPE(field_in)==SHAPE(field_out))) THEN
+                field_out=field_in
+                RETURN
+            ENDIF
+        ENDIF
+
+        Ny=NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)+1
+        CALL CHECK_NESTED(Anomaly%Ny, Ny, "Y")
+        Ky= Anomaly%Ny/ Ny
+        Kx= SIZE(field_out,6)/SIZE(field_in,6)
+        TMP_BNDS(:,1)=LBOUND(field_out)
+        TMP_BNDS(:,2)=UBOUND(field_out)
+        TMP_BNDS(7,2)=TMP_BNDS(7,2)*Ky
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(TMP, TMP_BNDS)
+
+        DO Ic=1,3
+            P_in(Ic)=UBOUND(field_in,Ic+2)
+            P_out(Ic)=UBOUND(field_out, Ic+2)
+        ENDDO
+        ALLOCATE(Cz(0:P_in(1), 0:P_out(1), SIZE(field_out,1)))
+        ALLOCATE(Cx(0:P_in(2), 0:P_out(2), Kx))
+        ALLOCATE(Cy(0:P_in(3), 0:P_out(3), Ky))
+
+        DO Iz=1, SIZE(field_out,1)
+            z=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
+            Jz=Z_COORD_IN_LOC_PLUS_DOMAIN(NIE_domain, z)
+            Cz(:,:,Iz)=GET_PROJECTION_COEFFS(Anomaly%z(Iz-1:Iz), &
+                NIE_domain%Cart_Main_Domain%z(Jz-1:Jz),P_in(1), P_out(1))
+            JJz(Iz)=Jz
+        ENDDO    
+
+        DO Ix=1, Kx
+            xy=[Ix-1,Ix]*Anomaly%dx
+            Cx(:,:,Ix)=GET_PROJECTION_COEFFS(xy(1), xy(2), R_ZERO,& 
+                NIE_domain%Cart_Main_Domain%dx,P_in(2), P_out(2))
+        ENDDO    
+
+        DO Iy=1, Ky
+            xy=[Iy-1,Iy]*Anomaly%dy
+            Cy(:,:,Iy)=GET_PROJECTION_COEFFS(xy(1), xy(2), R_ZERO,& 
+                NIE_domain%Cart_Main_Domain%dy,P_in(3), P_out(3))
+        ENDDO    
+
+            !J_BNDS(:,1)=[1, 1, 0,0,0,   1,  Domain%Ny_loc(1)]
+            !J_BNDS(:,2)=[Domain%Nz, 3, Pz, Px, Py,  Domain%Nx,   Domain%Ny_loc(2)]
+        IF (SIZE(field_in,7)>0) THEN
+            DO Iy=TMP_BNDS(7,1), TMP_BNDS(7,2)
+                Jy=(Iy-1)/Ky+1
+                Ly=Iy-(Jy-1)*Ky
+                !Tmp(.... Iy..)=MATMULT(Cy(:,:,Ly)*field_in(..... Jy))
+            ENDDO
+        ENDIF
+        CALL REBALANCE_ARRAY_SUBSECTION(TMP, Ny2, mpi, field_out)
     ENDSUBROUTINE
 
     SUBROUTINE QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(NIE_domain, Anomaly, field_in, mpi, field_out)
@@ -1389,24 +1564,14 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, E0)
+    SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN_SPH(run_data, I_nested, fields, E0)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
         TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: fields
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E0(:,:,:,:)
-        INTEGER ::  Nphi1, Nphi2, E0_BNDS(4,2)
+        COMPLEX(DP),  INTENT(INOUT) :: E0(:,:,:,:)
+        INTEGER ::  Nphi1, Nphi2
         INTEGER :: Iphi, Ic, Itheta, Ir
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
-
-        IF (.NOT. ALLOCATED(fields%nested)) THEN
-            ALLOCATE(fields%nested(SIZE(run_data%NIE_DATA)))
-        ENDIF
-
-        E0_BNDS(:,1)=[1,1,E_THETA, run_data%SPH_Anomaly%Nphi_loc(1)]
-        E0_BNDS(:,2)=[run_data%SPH_Anomaly%Nr, run_data%SPH_Anomaly%Ntheta,&
-            E_R, run_data%SPH_Anomaly%Nphi_loc(2)]
-        CALL REALLOCATE_IF_SHAPE_DIFFERENT(E0, E0_BNDS)
-
 
         E0=fields%E_sol
         ASSOCIATE(Nr=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
@@ -1430,12 +1595,49 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE CUT_FIELD_WRT_LOCAL_DOMAIN(run_data, I_nested, E_in, E_out)
+    SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN_CART(run_data, I_nested, fields, E0)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_nested
+        TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: fields
+        COMPLEX(DP),  INTENT(INOUT) :: E0(1:,1:,0:,0:,0:,1:,run_data%CART_Anomaly%Ny_loc(1):)
+        INTEGER ::  Ny1, Ny2
+        INTEGER :: Iy, Ic, Ix, Iz, Jz, Jx, Jy
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+        E0=fields%E_sol_cart
+        ASSOCIATE(Nz=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
+                Nx=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
+
+            Ny1=MAX(run_data%CART_Anomaly%Ny_loc(1),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(1))
+            Ny2=MIN(run_data%CART_Anomaly%Ny_loc(2),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
+
+            DO Iy=Ny1, Ny2
+                DO Ix=Nx(1), Nx(2) 
+                    DO Jy=0, UBOUND(E0,5)
+                        DO Jx=0, UBOUND(E0,4)
+                            DO Jz=0, UBOUND(E0,3)
+                                DO  Ic=E_THETA, E_R
+                                    DO Iz=Nz(1), Nz(2)
+                                        E0(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)=C_ZERO
+                                    ENDDO
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE CUT_FIELD_WRT_LOCAL_DOMAIN_SPH(run_data, I_nested, E_in, E_out)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
         COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,1:, run_data%SPH_Anomaly%Nphi_loc(1):)
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:,:)
-        INTEGER ::  Nphi1, Nphi2, E_out_BNDS(4,2)
+        INTEGER ::  Nphi1, Nphi2
         INTEGER :: Iphi, Ic, Itheta, Ir
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
@@ -1449,15 +1651,8 @@ CONTAINS
             Nphi2=MIN(run_data%SPH_Anomaly%Nphi_loc(2),&
                 run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
 
-            E_out_BNDS(:,1)=[Nr(1), Ntheta(1), E_THETA, Nphi1]
-            E_out_BNDS(:,2)=[Nr(2), Ntheta(2),&
-                E_R, Nphi2]
+            CALL ALLOCATE_E_LOC_PLUS_DOM_SPH(run_data, I_nested,  E_out)
 
-            IF (Nphi2>=Nphi1) THEN
-                CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_out_BNDS)
-            ELSE
-                ALLOCATE(E_out(Nr(1):Nr(2), Ntheta(1):Ntheta(2), E_THETA:E_R, 0)) 
-            ENDIF
 
             DO Iphi=Nphi1, Nphi2
                 DO  Ic=E_THETA, E_R
@@ -1473,13 +1668,53 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, E_in, A2A_OP, J_out)
+    SUBROUTINE CUT_FIELD_WRT_LOCAL_DOMAIN_CART(run_data, I_nested, E_in, E_out)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_nested
+        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,0:,0:,0:,1:,run_data%CART_Anomaly%Ny_loc(1):)
+        COMPLEX(DP),  ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:,:,:,:,:)
+        INTEGER ::  Ny(2)
+        INTEGER :: Iy, Ic, Ix, Iz, Jz, Jx, Jy
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+        IF (ALLOCATED(E_out)) DEALLOCATE(E_out)
+        ASSOCIATE(Nz=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
+                Nx=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
+
+            Ny(1)=MAX(run_data%CART_Anomaly%Ny_loc(1),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(1))
+            Ny(2)=MIN(run_data%CART_Anomaly%Ny_loc(2),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
+
+            CALL ALLOCATE_E_LOC_PLUS_DOM_CART(run_data, I_nested, E_in, E_out)
+
+            DO Iy=Ny(1), Ny(2)
+                DO Ix=Nx(1), Nx(2) 
+                    DO Jy=0, UBOUND(E_out,5)
+                        DO Jx=0, UBOUND(E_out,4)
+                            DO Jz=0, UBOUND(E_out,3)
+                                DO  Ic=E_THETA, E_R
+                                    DO Iz=Nz(1), Nz(2)
+                                        E_out(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)=&
+                                            E_in(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)
+                                    ENDDO
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_SPH(run_data, I_nested, E_in, A2A_OP, J_out)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
         COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,1:, run_data%SPH_Anomaly%Nphi_loc(1):)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_out(:,:,:,:)
-        INTEGER ::  Nphi1, Nphi2, J_out_BNDS(4,2)
+        INTEGER ::  Nphi1, Nphi2
         INTEGER :: Iphi, Ic, Itheta, Ir
 
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
@@ -1498,16 +1733,8 @@ CONTAINS
             Nphi2=MIN(run_data%SPH_Anomaly%Nphi_loc(2),&
                 run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
 
-            J_out_BNDS(:,1)=[Nr(1), Ntheta(1), E_THETA, Nphi1]
-            J_out_BNDS(:,2)=[Nr(2), Ntheta(2),&
-                E_R, Nphi2]
 
-            IF (Nphi2>=Nphi1) THEN
-                CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_out, J_out_BNDS)
-            ELSE
-                ALLOCATE(J_out(Nr(1):Nr(2), Ntheta(1):Ntheta(2), E_THETA:E_R, 0)) 
-            ENDIF
-
+            CALL ALLOCATE_E_LOC_PLUS_DOM_SPH(run_data, I_nested,  J_out)
 
             DO Iphi=Nphi1, Nphi2
                 DO  Ic=E_THETA, E_R
@@ -1525,6 +1752,124 @@ CONTAINS
                 ENDDO
             ENDDO
 
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_CART(run_data, I_nested, E_in, A2A_OP, J_out)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_nested
+        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,0:,0:,0:,1:,run_data%CART_Anomaly%Ny_loc(1):)
+        TYPE (OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        COMPLEX(DP),  ALLOCATABLE, INTENT(INOUT) :: J_out(:,:,:,:,:,:,:)
+        INTEGER ::  Ny(2)
+        INTEGER :: Iy, Ic, Ix, Iz, Jz, Jx, Jy
+        REAL(DP) :: sigb, dsig
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+        IF (ALLOCATED(J_out)) DEALLOCATE(J_out)
+        ASSOCIATE(Nz=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
+                Nx=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
+
+            Ny(1)=MAX(run_data%CART_Anomaly%Ny_loc(1),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(1))
+            Ny(2)=MIN(run_data%CART_Anomaly%Ny_loc(2),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
+
+            CALL ALLOCATE_E_LOC_PLUS_DOM_CART(run_data, I_nested, E_in,  J_out)
+
+
+            DO Iy=Ny(1), Ny(2)
+                DO Ix=Nx(1), Nx(2) 
+                    DO Iz=Nz(1), Nz(2)
+                        IF (INSIDE_LOCAL_DOMAIN(run_data%NIE_DATA(I_nested), Iz, Ix, Iy)) THEN
+                            DO Jy=0, UBOUND(E_in,5)
+                                DO Jx=0, UBOUND(E_in,4)
+                                    DO Jz=0, UBOUND(E_in,3)
+                                        DO  Ic=E_THETA, E_R
+                                            J_out(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)=C_ZERO
+                                        ENDDO
+                                    ENDDO
+                                ENDDO
+                            ENDDO
+                        ELSE
+                            sigb=REAL(GET_SIGB(A2A_OP, Iz), DP)
+                            dsig=run_data%siga(Iz, Ix, Iy)-sigb
+                            DO Jy=0, UBOUND(E_in,5)
+                                DO Jx=0, UBOUND(E_in,4)
+                                    DO Jz=0, UBOUND(E_in,3)
+                                        DO  Ic=E_THETA, E_R
+                                            J_out(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)=&
+                                                E_in(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)*dsig
+                                        ENDDO
+                                    ENDDO
+                                ENDDO
+                            ENDDO
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_E_LOC_PLUS_DOM_SPH(run_data, I_nested,  E_out)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_nested
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:,:)
+        INTEGER ::  Nphi1, Nphi2, E_out_BNDS(4,2)
+        INTEGER :: Iphi, Ic, Itheta, Ir
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+        IF (ALLOCATED(E_out)) DEALLOCATE(E_out)
+
+        ASSOCIATE(Nr=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
+                Ntheta=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
+
+            Nphi1=MAX(run_data%SPH_Anomaly%Nphi_loc(1),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(1))
+            Nphi2=MIN(run_data%SPH_Anomaly%Nphi_loc(2),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
+
+            E_out_BNDS(:,1)=[Nr(1), Ntheta(1), E_THETA, Nphi1]
+            E_out_BNDS(:,2)=[Nr(2), Ntheta(2), E_R, Nphi2]
+
+            IF (Nphi2>=Nphi1) THEN
+                E_out_BNDS(4,:)=0
+            ENDIF
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_out_BNDS)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+
+    SUBROUTINE ALLOCATE_E_LOC_PLUS_DOM_CART(run_data, I_nested, E_in, E_out)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_nested
+        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,0:,0:,0:,1:,run_data%CART_Anomaly%Ny_loc(1):)
+        COMPLEX(DP),  ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:,:,:,:,:)
+        INTEGER ::  Ny(2), E_out_BNDS(7,2)
+        INTEGER :: Iy, Ic, Ix, Iz, Jz, Jx, Jy
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+        IF (ALLOCATED(E_out)) DEALLOCATE(E_out)
+
+        ASSOCIATE(Nz=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
+                Nx=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
+
+            Ny(1)=MAX(run_data%CART_Anomaly%Ny_loc(1),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(1))
+            Ny(2)=MIN(run_data%CART_Anomaly%Ny_loc(2),&
+                run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
+            E_out_BNDS(:,1)=LBOUND(E_in)
+            E_out_BNDS(:,2)=UBOUND(E_in)
+
+            E_out_BNDS(1,:)=Nz
+            E_out_BNDS(6,:)=Nx
+            E_out_BNDS(7,:)=Ny
+
+            IF (Ny(2)<Ny(1)) THEN
+                E_out_BNDS(7,:)=0
+            ENDIF
+
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_out_BNDS)
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -2016,19 +2361,19 @@ CONTAINS
         TYPE (CURRENTS_CONTAINER),  INTENT(IN) :: Currents(:)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         SELECTTYPE (A2A_OP)
-        TYPE IS (OPERATOR_D2D_MATCH)
-            IF (ALLOCATED(Currents(I_op)%J_ext)) THEN
-                CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, Currents(I_op)%J_ext,&
-                    fields(I_op)%E_bkg_add, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
-                CALL ADD_TO(fields(I_op)%E_bkg, fields(I_op)%E_bkg_add)
-            ENDIF
-        TYPE IS (OPERATOR_D2D_MATCH_CART)
-            IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
-                CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
-                    fields(I_op)%E_bkg_add_cart, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
-                CALL ADD_TO(fields(I_op)%E_bkg_cart, fields(I_op)%E_bkg_add_cart)
-            ENDIF
-        CLASS DEFAULT
+            TYPE IS (OPERATOR_D2D_MATCH)
+                    IF (ALLOCATED(Currents(I_op)%J_ext)) THEN
+                        CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, Currents(I_op)%J_ext,&
+                            fields(I_op)%E_bkg_add, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                        CALL ADD_TO(fields(I_op)%E_bkg, fields(I_op)%E_bkg_add)
+                    ENDIF
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
+                    CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
+                        fields(I_op)%E_bkg_add_cart, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                    CALL ADD_TO(fields(I_op)%E_bkg_cart, fields(I_op)%E_bkg_add_cart)
+                ENDIF
+            CLASS DEFAULT
             STOP 222
         ENDSELECT
 
@@ -2040,18 +2385,18 @@ CONTAINS
         TYPE (CURRENTS_CONTAINER),  INTENT(IN) :: Currents(:)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         SELECTTYPE (A2A_OP)
-        TYPE IS (OPERATOR_D2D_MATCH)
-            IF (ALLOCATED(Currents(I_op)%J_ext)) THEN
-                CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, Currents(I_op)%J_ext,&
-                    fields(I_op)%E_bkg, APPLY_GREENS_TENSOR_TO_CURRENT)
-            ENDIF
-        TYPE IS (OPERATOR_D2D_MATCH_CART)
-            IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
-                CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
-                    fields(I_op)%E_bkg_cart, APPLY_GREENS_TENSOR_TO_CURRENT)
-            ENDIF
-        CLASS DEFAULT
-            STOP 222
+            TYPE IS (OPERATOR_D2D_MATCH)
+                IF (ALLOCATED(Currents(I_op)%J_ext)) THEN
+                    CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, Currents(I_op)%J_ext,&
+                        fields(I_op)%E_bkg, APPLY_GREENS_TENSOR_TO_CURRENT)
+                ENDIF
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
+                    CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
+                        fields(I_op)%E_bkg_cart, APPLY_GREENS_TENSOR_TO_CURRENT)
+                ENDIF
+            CLASS DEFAULT
+                STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
@@ -2062,12 +2407,12 @@ CONTAINS
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields
 
         SELECTTYPE (A2A_OP)
-        TYPE IS (OPERATOR_D2D_MATCH)
-            CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(run_data,  A2A_OP,  fields)
-        TYPE IS (OPERATOR_D2D_MATCH_CART)
-            CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data,  A2A_OP,  fields)
-        CLASS DEFAULT
-            STOP 222
+            TYPE IS (OPERATOR_D2D_MATCH)
+                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(run_data,  A2A_OP,  fields)
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data,  A2A_OP,  fields)
+            CLASS DEFAULT
+                STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
@@ -2082,37 +2427,32 @@ CONTAINS
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
 
-        IF (ALLOCATED(run_data%NIE_DATA)) THEN
-            IF (.NOT. ALLOCATED(fields%nested)) THEN
-                ALLOCATE(fields%nested(SIZE(run_data%NIE_DATA)))
-            ENDIF
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
-            ALLOCATE (TMP(run_data%SPH_Anomaly%Nr,&
-                run_data%SPH_Anomaly%Ntheta, E_THETA:E_R, &
-                run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-
-            ALLOCATE (TMP2(run_data%SPH_Anomaly%Nr,&
-                run_data%SPH_Anomaly%Ntheta, E_THETA:E_R, &
-                run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-
-            DO I_nested=1, SIZE(run_data%NIE_DATA)
-
-                CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, TMP)
-
-                CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, TMP,&
-                    TMP2, APPLY_GREENS_TENSOR_TO_FIELD)
-                IF (ALLOCATED(fields%E_bkg_add)) THEN
-                    TMP2=TMP2+fields%E_bkg_add
-                ENDIF
-                CALL CUT_FIELD_WRT_LOCAL_DOMAIN(run_data, I_nested, TMP2,&
-                    fields%nested(I_nested)%E_rhs)
-
-                CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, fields%E_sol, &
-                    A2A_OP, fields%nested(I_nested)%J_loc)
-                CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP, fields%nested(I_nested)%sig_b )
-
-            ENDDO
+        IF (.NOT. ALLOCATED(fields%nested)) THEN
+            ALLOCATE(fields%nested(SIZE(run_data%NIE_DATA)))
         ENDIF
+
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, TMP)
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, TMP2)
+
+        DO I_nested=1, SIZE(run_data%NIE_DATA)
+
+            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, TMP)
+
+            CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, TMP,&
+                TMP2, APPLY_GREENS_TENSOR_TO_FIELD)
+            IF (ALLOCATED(fields%E_bkg_add)) THEN
+                TMP2=TMP2+fields%E_bkg_add
+            ENDIF
+            CALL CUT_FIELD_WRT_LOCAL_DOMAIN(run_data, I_nested, TMP2,&
+                fields%nested(I_nested)%E_rhs)
+
+            CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, fields%E_sol, &
+                A2A_OP, fields%nested(I_nested)%J_loc)
+            CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP, fields%nested(I_nested)%sig_b )
+
+        ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data,  A2A_OP,  fields)
@@ -2120,17 +2460,37 @@ CONTAINS
         TYPE (OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields
         INTEGER :: I_nested 
-        COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: TMP2(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: TMP (:,:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: TMP2(:,:,:,:,:,:,:)
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
 
-        IF (ALLOCATED(run_data%NIE_DATA)) THEN
-            IF (.NOT. ALLOCATED(fields%nested)) THEN
-                ALLOCATE(fields%nested(SIZE(run_data%NIE_DATA)))
+        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+
+        IF (.NOT. ALLOCATED(fields%nested)) THEN
+            ALLOCATE(fields%nested(SIZE(run_data%NIE_DATA)))
+        ENDIF
+
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, TMP)
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, TMP2)
+        DO I_nested=1, SIZE(run_data%NIE_DATA)
+
+            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, TMP)
+
+            CALL APPLY_OPERATOR_A2A_CART(A2A_OP, TMP,&
+                TMP2, APPLY_GREENS_TENSOR_TO_FIELD)
+
+            IF (ALLOCATED(fields%E_bkg_add_cart)) THEN
+                TMP2=TMP2+fields%E_bkg_add_cart
             ENDIF
 
-        ENDIF
+            CALL CUT_FIELD_WRT_LOCAL_DOMAIN(run_data, I_nested, TMP2,&
+                fields%nested(I_nested)%E_rhs_cart)
+
+            CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, fields%E_sol_cart, &
+                A2A_OP, fields%nested(I_nested)%J_loc_cart)
+
+        ENDDO
     ENDSUBROUTINE
 
 

@@ -529,6 +529,29 @@ CONTAINS
                     STOP 1
                 ENDIF
             ENDDO
+        ELSEIF(ALLOCATED(fields%E_sol_cart)) THEN
+            DO I_nested=1, SIZE(fields%nested)
+                str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE,  I_nested)
+                str=GET_FULL_OUTPUT_NAME(run_data, I, str_J_loc)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc_cart, mpi, str, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving nested J_loc currents to  "//str//" :")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
+
+                str_rhs_NIE=ADD_NUMBER_TO_PREFIX(prefix_E_rhs_NIE,  I_nested)
+                str=GET_FULL_OUTPUT_NAME(run_data, I, str_rhs_NIE)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs_cart, mpi, str, IERROR, ERR_MSG)
+                IF (IERROR/=0) THEN
+                    CALL LOGGER_ERROR("During saving nested E_rhs field to  "//str//" :")
+                    CALL LOGGER_ERROR(TRIM(ERR_MSG))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 1
+                ENDIF
+            ENDDO
+
         ENDIF
     ENDSUBROUTINE
 

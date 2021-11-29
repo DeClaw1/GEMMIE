@@ -112,6 +112,9 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         MODULE PROCEDURE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_4
     ENDINTERFACE
 
+    INTERFACE GET_SIGB
+        MODULE PROCEDURE GET_SIGB_A2A_CART
+    ENDINTERFACE
     PUBLIC :: OPERATOR_D2D_MATCH_CART, OPERATOR_D2D_CART, OPERATOR_D2O_CART
 
     PUBLIC :: APPLY_OPERATOR_A2A_CART
@@ -129,7 +132,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC  :: CALCULATE_E_BKG_BY_ADJOINT_CART
 
     PUBLIC  :: INIT_PGIEM2G
-    PUBLIC  :: GET_SIGA_FOR_AS_NO_ANOMALY
+    PUBLIC  :: GET_SIGA_FOR_AS_NO_ANOMALY, GET_SIGB, GET_SIGB_FOR_ANOMALY
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -474,7 +477,6 @@ CONTAINS
         IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
             CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2O_OP%siga)
             CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2O_OP%ie_op, A2O_OP%siga, run_data%Sources(I_src)%freq)
-            CALL BARRIER()
         ELSE
             CALL PGIEM2G_SET_FAKE_CONDUCTIVITY_A2O(A2O_OP%ie_op)
         ENDIF
@@ -636,6 +638,18 @@ CONTAINS
         ENDIF
 #endif
     ENDSUBROUTINE 
+
+
+    FUNCTION GET_SIGB_A2A_CART(A2A_OP, Iz) RESULT(sigb)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        INTEGER, INTENT(IN) :: Iz
+        COMPLEX(DP) :: sigb
+        INTEGER :: I_bkg
+#ifdef MERGE_PGIEM2G
+        I_bkg=A2A_OP%IE_OP%col%Lnumber(Iz)
+        sigb=A2A_OP%IE_OP%csigb(I_bkg)
+#endif
+    ENDFUNCTION
 #ifdef MERGE_PGIEM2G
 
     SUBROUTINE GET_PGIEM2G_BKG_BY_GEMMIE_BKG(gemmie_bkg, bkg)
@@ -749,6 +763,25 @@ CONTAINS
             gemmie_anomaly%Ny_loc(1):gemmie_anomaly%Ny_loc(2)))
         DO Iz=1, gemmie_anomaly%Nz
             siga(Iz,:,:)=bkg%sigma(anomaly%Lnumber(Iz))
+        ENDDO
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_SIGB_FOR_ANOMALY(gemmie_bkg, gemmie_anomaly, sigb)
+        TYPE (BACKGROUND_TYPE ), INTENT(IN) :: gemmie_bkg
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: gemmie_anomaly
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: sigb(:)
+#ifdef MERGE_PGIEM2G
+        TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
+        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        INTEGER :: Iz
+        IF (ALLOCATED(sigb)) DEALLOCATE(sigb)
+        CALL GET_PGIEM2G_BKG_BY_GEMMIE_BKG(gemmie_bkg, bkg)
+        anomaly=GET_PGIEM2G_DOMAIN(gemmie_anomaly)
+        CALL PGIEM2G_SET_BKG_LAYERS(bkg, anomaly)
+        ALLOCATE(sigb(gemmie_anomaly%Nz))
+        DO Iz=1, gemmie_anomaly%Nz
+            sigb(Iz)=bkg%sigma(anomaly%Lnumber(Iz))
         ENDDO
 #endif
     ENDSUBROUTINE

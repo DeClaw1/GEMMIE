@@ -73,6 +73,7 @@ MODULE  CTL_TYPES_MODULE
     TYPE :: S2S_NIE_DATA_TYPE
 
         TYPE (SPH_DOMAIN_SHAPE_TYPE) :: SPH_Main_Domain
+        TYPE (CART_DOMAIN_SHAPE_TYPE) :: Cart_Main_Domain
 
         !----- LOC PLUS DOMAIN LOCATION---------!
         REAL(DP) :: R_plus_bnd(2)=-R_ONE
