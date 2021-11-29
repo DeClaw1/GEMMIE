@@ -113,23 +113,23 @@ CONTAINS
             CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
 
             CALL SOLVE_INVERSE_PROBLEM_FOR_DM_ONLY(inv_problem)
-            
-            SELECTCASE(TRIM(run_data_in%inv_input%solver_type))
-                CASE ("BB")
-                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_BB)
-                CASE ("DG")
-                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_DESCENT)
-                CASE ("CG")
-                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_CG)
-                CASE ("LBFGS")
-                    CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
-                CASE DEFAULT
-                    CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
-                        &//run_data_in%inv_input%solver_type)
-                    CALL FINALIZE_GEMMIE()
-                    STOP 27
-            ENDSELECT
-          
+            IF (.NOT.  run_data_in%inv_input%opt_DM_only) THEN
+                    SELECTCASE(TRIM(run_data_in%inv_input%solver_type))
+                        CASE ("BB")
+                            CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_BB)
+                        CASE ("DG")
+                            CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_DESCENT)
+                        CASE ("CG")
+                            CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_CG)
+                        CASE ("LBFGS")
+                            CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
+                        CASE DEFAULT
+                            CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                                &//run_data_in%inv_input%solver_type)
+                            CALL FINALIZE_GEMMIE()
+                            STOP 27
+                    ENDSELECT
+            ENDIF
             
             CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
                 inv_problem%fwd_problem%run_data%inv_input%final_responses)
@@ -772,7 +772,8 @@ CONTAINS
             ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                     mpi=>inv_problem%fwd_problem%mpi, &
                     res_fields=>inv_problem%fwd_problem%res_fields)
-                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(inv_problem%fwd_problem, .TRUE.)
+                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(inv_problem%fwd_problem, &
+                    & .NOT. run_data%inv_input%opt_DM_only)
                 
                 CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
 

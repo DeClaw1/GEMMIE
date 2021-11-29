@@ -126,7 +126,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     ELSEIF (mask_type==TRIVIAL_MASK) THEN
         CALL GENERATE_TRIIVAL_MASK(m_data%mask)
     ELSEIF (mask_type==VORONOI_MASK) THEN
-        CALL FIND_SHIFTS(dx, dy, Nx, Ny, X, Y)
+        !CALL FIND_SHIFTS2(dx, dy, Nx, Ny, X, Y)
         CALL GENERATE_VORONOI_MASK(X, Y, dx, dy, m_data%mask, Nvr)
     ENDIF
     
@@ -324,8 +324,8 @@ CONTAINS
         REAL(DP), INTENT(IN) :: dx, dy
         INTEGER, INTENT(IN) :: Nx, Ny
         REAL(DP), INTENT(IN) :: X(:), Y(:)
-        INTEGER, PARAMETER :: Ndd=4
-        INTEGER, PARAMETER :: L_shift=6
+        INTEGER, PARAMETER :: Ndd=10
+        INTEGER, PARAMETER :: L_shift=3
         REAL(DP) :: ddx, ddy
         REAL(DP) :: xs(Ndd), ys(Ndd)
         INTEGER :: I, J, Ix, Iy, NN
@@ -446,4 +446,112 @@ CONTAINS
         REAL(DP), INTENT(IN) :: X
         X_max=MAX(X_max, X)
     ENDSUBROUTINE
+
+    SUBROUTINE FIND_SHIFTS2(dx, dy, Nx, Ny, X, Y)
+        REAL(DP), INTENT(IN) :: dx, dy
+        INTEGER, INTENT(IN) :: Nx, Ny
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        INTEGER, PARAMETER :: Ndd=20
+        INTEGER, PARAMETER :: L_shift=3
+        REAL(DP)  ::XX(SIZE(X)), YY(SIZE(Y))
+        REAL(DP) :: ddx, ddy
+        REAL(DP) :: xs(Ndd), ys(Ndd)
+        INTEGER :: I, J, Ix, Iy, NN
+        INTEGER :: Ix_shift(L_shift), Iy_shift(L_shift)
+        REAL(DP) :: x0(L_shift), y0(L_shift)
+        REAL(DP) :: R, R0
+        REAL(DP) :: dxy2
+        REAL(DP) :: xs_res(L_shift), ys_res(L_shift)
+        CALL LOGGER("START")
+        dxy2=dy**2/dx**2
+        XX=X/dx
+        YY=Y/dy
+        XX=XX-FLOOR(XX);
+        YY=YY-FLOOR(YY);
+        ddx=R_ONE/Ndd
+        ddy=R_ONE/Ndd
+        DO I=1, Ndd
+            xs(I)=R_HALF/Ndd +(I-1)*ddx
+            ys(I)=R_HALF/Ndd +(I-1)*ddy
+        ENDDO
+
+        NN=Ndd**L_shift
+        R=HUGE(1)
+        DO Ix=1, NN
+            CALL LIN_IND_TO_ARR(Ix, Ndd, Ix_shift)
+            IF ( ANY( Ix_shift(2:)-Ix_shift(1:L_shift-1)<0)) CYCLE
+            x0=xs(Ix_shift)
+            DO Iy=1, NN
+                CALL LIN_IND_TO_ARR(Iy, Ndd, Iy_shift)
+                y0=ys(Iy_shift)
+                R0=GET_MAX_MIN_DIST_U(XX, YY, x0, y0, dxy2)
+               IF (R0<R)  THEN
+                   R=R0
+                   xs_res=xs(Ix_shift)*dx-dx/R_TWO
+                   ys_res=ys(Iy_shift)*dy-dy/R_TWO
+               ENDIF
+            ENDDO
+        ENDDO
+        R=SQRT(R)*dx
+        PRINT*, R
+        DO I=1, L_shift
+            PRINT*, '{"X shift":', xs_res(I), ', "Y shift": ', ys_res(I), ' }, '
+        ENDDO
+        CALL LOGGER("DONE")
+    ENDSUBROUTINE
+    PURE FUNCTION GET_MAX_MIN_DIST_U(X, Y, xs, ys, dxy2) RESULT(RES)
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: xs(:), ys(:)
+        REAL(DP), INTENT(IN) ::  dxy2
+        REAL(DP) :: RES
+        REAL(DP) :: wx(SIZE(xs)), wy(SIZE(ys)), r2
+        INTEGER :: I
+        RES=R_ZERO
+        DO I=1, SIZE(X)
+            wx=DIST2(X(I), xs)
+            wy=DIST2(Y(I), ys)
+            r2=MINVAL(wx+wy*dxy2)
+            RES=MAX(RES, r2)
+        ENDDO
+    ENDFUNCTION
+
+    PURE FUNCTION GET_MAX_MIN_DIST_U2(X, Y, xs, ys, dx2, dy2) RESULT(RES)
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: xs(:), ys(:)
+        REAL(DP), INTENT(IN) :: dx2, dy2
+        REAL(DP) :: RES
+        REAL(DP) :: wx, wy, r2, S
+        INTEGER :: I, J
+        INTEGER, PARAMETER :: POW=2
+        RES=R_ZERO
+        DO I=1, SIZE(X)
+            wx=X(I)-xs(1)
+            wx=wx-NINT(wx)
+            wy=Y(I)-ys(1)
+            wy=wy-NINT(wy)
+            r2=wx**2*dx2+wy**2*dy2
+            r2=r2**POW
+            S=r2
+            DO J=2, SIZE(xs)
+                wx=X(I)-xs(J)
+                wx=wx-NINT(wx)
+                wy=Y(I)-ys(J)
+                wy=wy-NINT(wy)
+                r2=wx**2*dx2+wy**2*dy2
+                r2=r2**POW
+                S=(r2*S)/(r2+S)
+            ENDDO
+            RES=RES+S**POW
+        ENDDO
+    ENDFUNCTION
+    ELEMENTAL FUNCTION DIST2(x,y) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x, y
+        REAL(DP) :: RES
+        REAL(DP) ::d, x1,x2,x3
+        d=x-y
+        x2=d**2
+        x1=(d+R_ONE)**2
+        x3=(d-R_ONE)**2
+        RES=MIN(x1,x2,x3)
+    ENDFUNCTION
 ENDPROGRAM

@@ -395,8 +395,14 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Use distortion matrix",  run_data%inv_input%use_DM)
         CALL SET_IF_DEFINED(pinv, "Optimize distortion matrix",  run_data%inv_input%search_DM)
         CALL SET_IF_DEFINED(pinv, "Search for distortion matrix at start",  run_data%inv_input%opt_DM_at_start)
+
+        CALL SET_IF_DEFINED(pinv, "Distortion matrix only",  run_data%inv_input%opt_DM_only)
+
+        run_data%inv_input%opt_DM_at_start=run_data%inv_input%opt_DM_at_start .OR. &
+            run_data%inv_input%opt_DM_only
+
         run_data%inv_input%use_DM=run_data%inv_input%use_DM .OR. &
-            run_data%inv_input%search_DM .OR. run_data%inv_input%opt_DM_at_start
+            run_data%inv_input%search_DM .OR. run_data%inv_input%opt_DM_at_start 
 
     
         CALL SET_IF_DEFINED(pinv, "Store fields for responses",  run_data%inv_input%store_fields)

@@ -1020,7 +1020,10 @@ CONTAINS
                     DEALLOCATE(D2O_OP_SPH)
                 ENDIF
             ENDIF
-        ELSE
+        ELSEIF (ASSOCIATED (D2O_OP_CART)) THEN
+            IF (.NOT. USE_CACHED_OP) THEN
+                CALL DEALLOCATE_A2O_CART(D2O_OP_CART)
+            ENDIF
         ENDIF
     ENDSUBROUTINE
 
