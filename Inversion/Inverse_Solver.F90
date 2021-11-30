@@ -917,10 +917,10 @@ CONTAINS
             Ns=SIZE(fields)
             DO I=1, Ns
                 IF (fields(I)%SPHERICAL) THEN
-                    BND_SPH(:,1)=LBOUND(fields(I)%E_sol)
-                    BND_SPH(:,2)=UBOUND(fields(I)%E_sol)
-                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_guess, BND_SPH)
-                    fields(I)%E_guess=fields(I)%E_sol
+                    BND_SPH(:,1)=LBOUND(fields(I)%E_sol_sph)
+                    BND_SPH(:,2)=UBOUND(fields(I)%E_sol_sph)
+                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_guess_sph, BND_SPH)
+                    fields(I)%E_guess_sph=fields(I)%E_sol_sph
                 ELSE
                     BND_CART(:,1)=LBOUND(fields(I)%E_sol_cart)
                     BND_CART(:,2)=UBOUND(fields(I)%E_sol_cart)
@@ -1537,7 +1537,7 @@ CONTAINS
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             REAL(DP), INTENT(INOUT) :: gradient(:)
             IF (fields(I_src)%SPHERICAL) THEN
-                CALL INTEGRATE_FIELDS_PRODUCT_SPH(fields(I_src)%E_sol, fields_adjoint(I_src)%E_sol,&
+                CALL INTEGRATE_FIELDS_PRODUCT_SPH(fields(I_src)%E_sol_sph, fields_adjoint(I_src)%E_sol_sph,&
                     m_data, gradient)
             ELSE
                 CALL INTEGRATE_FIELDS_PRODUCT_CART(fields(I_src)%E_sol_cart, fields_adjoint(I_src)%E_sol_cart,&
@@ -1545,9 +1545,9 @@ CONTAINS
             ENDIF
         ENDSUBROUTINE
 
-        SUBROUTINE INTEGRATE_FIELDS_PRODUCT_SPH(E_sol, E_adjoint, m_data, res)
+        SUBROUTINE INTEGRATE_FIELDS_PRODUCT_SPH(E_sol_sph, E_adjoint, m_data, res)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-            COMPLEX(DP), INTENT(IN) :: E_sol(:,:,:,LBOUND(m_data%mask,3):)
+            COMPLEX(DP), INTENT(IN) :: E_sol_sph(:,:,:,LBOUND(m_data%mask,3):)
             COMPLEX(DP), INTENT(IN) :: E_adjoint(:,:,:,LBOUND(m_data%mask,3):)
             REAL(DP), INTENT(INOUT) :: res(:)
 
@@ -1558,7 +1558,7 @@ CONTAINS
             DO Iy=Ny_loc(1), Ny_loc(2)
                 DO Ix=1, SIZE(m_data%mask,2)
                     DO Iz=1, SIZE(m_data%mask,1)
-                        a=SUM(E_sol(Iz,Ix,:,Iy)*E_adjoint(Iz, Ix, :, Iy))
+                        a=SUM(E_sol_sph(Iz,Ix,:,Iy)*E_adjoint(Iz, Ix, :, Iy))
                         L=m_data%mask(Iz, Ix, Iy)
                         IF (L>0) THEN
                             res(L)=res(L)+R_TWO*REAL(a, DP)*m_data%cell_volume(Iz, Ix, Iy)
@@ -1569,9 +1569,9 @@ CONTAINS
 
         ENDSUBROUTINE
 
-        SUBROUTINE INTEGRATE_FIELDS_PRODUCT_CART(E_sol, E_adjoint, m_data, res)
+        SUBROUTINE INTEGRATE_FIELDS_PRODUCT_CART(E_sol_sph, E_adjoint, m_data, res)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-            COMPLEX(DP), INTENT(IN) :: E_sol    (:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+            COMPLEX(DP), INTENT(IN) :: E_sol_sph    (:,:,:,:,:,:, LBOUND(m_data%mask,3):)
             COMPLEX(DP), INTENT(IN) :: E_adjoint(:,:,:,:,:,:, LBOUND(m_data%mask,3):)
             REAL(DP), INTENT(INOUT) :: res(:)
 
@@ -1582,8 +1582,8 @@ CONTAINS
             DO Iy=Ny_loc(1), Ny_loc(2)
                 DO Ix=1, SIZE(m_data%mask,2)
                     DO Iz=1, SIZE(m_data%mask,1)
-                        a=SUM(E_sol(Iz,:,:,:,:,Ix,Iy)*E_adjoint(Iz,:,:,:,:, Ix, Iy))
-                        a=INTEGRATE_FIELDS_PRODUCT_CART_CELL(E_sol(Iz,:,:,:,:,Ix, Iy),&
+                        a=SUM(E_sol_sph(Iz,:,:,:,:,Ix,Iy)*E_adjoint(Iz,:,:,:,:, Ix, Iy))
+                        a=INTEGRATE_FIELDS_PRODUCT_CART_CELL(E_sol_sph(Iz,:,:,:,:,Ix, Iy),&
                             E_adjoint(Iz,:,:,:,:, Ix, Iy))
                         L=m_data%mask(Iz, Ix, Iy)
                         IF (L>0) THEN

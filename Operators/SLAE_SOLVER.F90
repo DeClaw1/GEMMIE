@@ -20,15 +20,15 @@ MODULE SLAE_SOLVER
     PUBLIC:: Solve_IE
 CONTAINS
 
-    SUBROUTINE Solve_IE(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
+    SUBROUTINE Solve_IE(A2A_OP, fgmres_ctl, E_bkg_sph, E_sol_sph, E0)
         TYPE(OPERATOR_D2D_MATCH),INTENT(INOUT) :: A2A_OP
         TYPE (FGMRES_CTL_TYPE),INTENT(IN)::fgmres_ctl
-        COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:)
-        COMPLEX(DP), INTENT(INOUT) :: E_sol(:,:,:,:)
+        COMPLEX(DP), INTENT(IN) :: E_bkg_sph(:,:,:,:)
+        COMPLEX(DP), INTENT(INOUT) :: E_sol_sph(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E0(:,:,:,:)
-        COMPLEX(DP) ::  E_guess(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
+        COMPLEX(DP) ::  E_guess_sph(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        COMPLEX(DP) ::  E_rhs(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
+        COMPLEX(DP) ::  E_rhs_sph(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
 
         CALL LOGGER('IE solving starts')
@@ -39,17 +39,17 @@ CONTAINS
         A2A_OP%FFT_TIMER%T=R_ZERO
         A2A_OP%ZGEMV_TIMER%T=R_ZERO
 
-        CALL PREPARE_RHS(A2A_OP, E_bkg, E_rhs)
+        CALL PREPARE_RHS(A2A_OP, E_bkg_sph, E_rhs_sph)
 
         IF (ALLOCATED(E0)) THEN
-            CALL PREPARE_E_GUESS(A2A_OP, E0, E_GUESS)
+            CALL PREPARE_E_GUESS(A2A_OP, E0, E_guess_sph)
         ELSE
-            E_guess=C_ZERO!E_rhs
+            E_guess_sph=C_ZERO!E_rhs
         ENDIF
 
-        CALL RUN_FGMRES(A2A_OP, fgmres_ctl, E_rhs, E_guess, E_sol)
+        CALL RUN_FGMRES(A2A_OP, fgmres_ctl, E_rhs_sph, E_guess_sph, E_sol_sph)
 
-        CALL FINALIZE_SOLUTION(A2A_OP, E_sol)
+        CALL FINALIZE_SOLUTION(A2A_OP, E_sol_sph)
 
         CALL LOGGER('Solving has been finished')
         CALL PRINTF_LOG("Number of matrix-vector multiplications:", A2A_OP%Mult_counter)
@@ -57,13 +57,13 @@ CONTAINS
         CALL PRINTF_LOG("Time for ZGEMV :", A2A_OP%ZGEMV_TIMER%T)
     END SUBROUTINE
 
-    SUBROUTINE RUN_FGMRES(A2A_OP,fgmres_ctl, E_rhs, E_guess, E_sol)
+    SUBROUTINE RUN_FGMRES(A2A_OP,fgmres_ctl, E_rhs_sph, E_guess_sph, E_sol_sph)
         TYPE(Operator_D2D_MATCH), TARGET, INTENT(INOUT)::A2A_OP
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
-        COMPLEX(DP), INTENT(IN)::E_guess(:,:,:,:)
-        COMPLEX(DP), INTENT(IN) ::  E_rhs(:,:,:,:)
+        COMPLEX(DP), INTENT(IN)::E_guess_sph(:,:,:,:)
+        COMPLEX(DP), INTENT(IN) ::  E_rhs_sph(:,:,:,:)
 
-        COMPLEX(DP), INTENT(INOUT)::E_sol(:,:,:,:)
+        COMPLEX(DP), INTENT(INOUT)::E_sol_sph(:,:,:,:)
 
         TYPE(SEQ_FGMRES_DATA)::seq_solver
         PROCEDURE (MatrixVectorMult), POINTER:: Apply
@@ -93,7 +93,7 @@ CONTAINS
         MM(1)=fgmres_ctl%fgmres_buf
         MM(2)=fgmres_ctl%gmres_buf
 
-        Nloc=SIZE(E_sol)
+        Nloc=SIZE(E_sol_sph)
 
         CALL INIT_SEQ_FGMRES(seq_solver,Nloc,MM,2,params, buff_size)
         WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
@@ -108,7 +108,7 @@ CONTAINS
         CALL SET_DP_INSTANCE(seq_solver,pA)
 
         CALL CHECK_MEM("FGMRES is starting ..", A2A_OP%IE_OP%mpi)
-        CALL SEQ_FGMRES_SOLVE(seq_solver, E_sol, E_guess, E_rhs, info)
+        CALL SEQ_FGMRES_SOLVE(seq_solver, E_sol_sph, E_guess_sph, E_rhs_sph, info)
         CALL CHECK_MEM("SOLVED", A2A_OP%IE_OP%mpi)
 
         CALL DELETE_SEQ_FGMRES(seq_solver)
@@ -160,11 +160,11 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_E_GUESS(A2A_OP, E0, E_GUESS)
+    SUBROUTINE PREPARE_E_GUESS(A2A_OP, E0, E_guess_sph)
         TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
         COMPLEX(DP), INTENT(IN) :: E0(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
-        COMPLEX(DP), INTENT(OUT):: E_GUESS(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+        COMPLEX(DP), INTENT(OUT):: E_guess_sph(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K, I_bkg
         COMPLEX(DP) :: asiga, sigb
@@ -181,9 +181,9 @@ CONTAINS
                         asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
 #ifndef not_use_cie
-                            E_guess(Ir, Itheta, K, Iphi)= E0(Ir, Itheta, K, Iphi)*S/asiga
+                            E_guess_sph(Ir, Itheta, K, Iphi)= E0(Ir, Itheta, K, Iphi)*S/asiga
 #else
-                            E_guess(Ir, Itheta, K, Iphi)= E0(Ir, Itheta, K, Iphi)*S
+                            E_guess_sph(Ir, Itheta, K, Iphi)= E0(Ir, Itheta, K, Iphi)*S
 #endif
                         ENDDO
                     ENDDO
@@ -192,9 +192,9 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_SOLUTION(A2A_OP, E_sol)
+    SUBROUTINE FINALIZE_SOLUTION(A2A_OP, E_sol_sph)
         TYPE(OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP 
-        COMPLEX(DP), INTENT(INOUT) :: E_sol(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
+        COMPLEX(DP), INTENT(INOUT) :: E_sol_sph(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K, I_bkg
         COMPLEX(DP) :: asiga, sigb
@@ -210,9 +210,9 @@ CONTAINS
                         asiga=C_TWO*A2A_OP%sq_sigb(Ir)/(A2A_OP%siga(Ir, Itheta, Iphi)+CONJG(sigb))
                         DO K=E_THETA, E_R
 #ifndef not_use_cie
-                            E_sol(Ir, Itheta, K, Iphi)= E_sol(Ir, Itheta, K, Iphi)/S*asiga
+                            E_sol_sph(Ir, Itheta, K, Iphi)= E_sol_sph(Ir, Itheta, K, Iphi)/S*asiga
 #else
-                            E_sol(Ir, Itheta, K, Iphi)= E_sol(Ir, Itheta, K, Iphi)/S
+                            E_sol_sph(Ir, Itheta, K, Iphi)= E_sol_sph(Ir, Itheta, K, Iphi)/S
 #endif
                         ENDDO
                     ENDDO

@@ -45,30 +45,30 @@ CONTAINS
         ENDIF    
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_VECTOR_FIELD_SPH(run_data, I, mpi, S_A, J_ext)
+    SUBROUTINE LOAD_VECTOR_FIELD_SPH(run_data, I, mpi, S_A, J_ext_sph)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         LOGICAL, INTENT(IN) :: S_A
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_ext(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_ext_sph(:,:,:,:)
         TYPE(CURRENTS_CONTAINER)  :: Currents
          
         CALL LOAD_VECTOR_FIELD(run_data, I, mpi, S_A, Currents)
-        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%SPH_Source_Domain, J_ext)
-        J_ext=Currents%J_ext
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%SPH_Source_Domain, J_ext_sph)
+        J_ext_sph=Currents%J_ext_sph
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_VECTOR_FIELD_CART(run_data, I, mpi, S_A, J_ext)
+    SUBROUTINE LOAD_VECTOR_FIELD_CART(run_data, I, mpi, S_A, J_ext_cart)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         LOGICAL, INTENT(IN) :: S_A
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_ext(:,:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_ext_cart(:,:,:,:,:,:,:)
         TYPE(CURRENTS_CONTAINER)  :: Currents
          
         CALL LOAD_VECTOR_FIELD(run_data, I, mpi, S_A, Currents)
-        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%Cart_Source_Domain, J_ext)
-        J_ext=Currents%J_ext_cart
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%Cart_Source_Domain, J_ext_cart)
+        J_ext_cart=Currents%J_ext_cart
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_VECTOR_FIELD_GEMMIE_BIN(run_data, I, mpi, S_A, Currents)
@@ -84,14 +84,14 @@ CONTAINS
         IF (S_A .EQV. SOURCE_IS_ANOMALY) THEN
             IF (run_data%solver%SPHERICAL) THEN
                 CALL LOAD_SRC_INSIDE_ANOMALY_SPH(run_data%Sources(I), mpi, &
-                   Currents%J_ext, IERROR, ERR_MSG)
+                   Currents%J_ext_sph, IERROR, ERR_MSG)
             ELSE
 
             ENDIF
         ELSE
             IF (run_data%solver%SPHERICAL) THEN
                 CALL LOAD_SRC_OUTSIDE_ANOMALY_SPH(run_data%Sources(I), mpi, &
-                    Currents%J_ext, IERROR, ERR_MSG)
+                    Currents%J_ext_sph, IERROR, ERR_MSG)
             ELSE
                 CALL LOAD_SRC_OUTSIDE_ANOMALY_CART(run_data%Sources(I), mpi, &
                     Currents%J_ext_cart, IERROR, ERR_MSG)
@@ -125,9 +125,9 @@ CONTAINS
         ELSE
             IF (run_data%solver%SPHERICAL) THEN
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%SPH_Source_Domain,&
-                     Currents%J_ext)
+                     Currents%J_ext_sph)
                 CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data, mpi, &
-                   Currents%J_ext)
+                   Currents%J_ext_sph)
             ELSE
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%Cart_Source_Domain,&
                      Currents%J_ext_cart)
@@ -191,7 +191,6 @@ CONTAINS
         CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
         INTEGER :: Nphi_loc(2)
         COMPLEX(DP), ALLOCATABLE  :: j_tmp(:,:,:,:)
-        INTEGER :: J_BNDS(4,2)
         IERROR=0
         ASSOCIATE(Domain=>Source%Currents_Data%SPH_Source_Domain)
             Nphi_loc=GET_SUB_ARRAY_INDEXES(Domain%Nphi,&
@@ -199,8 +198,8 @@ CONTAINS
 
             CALL ALLOCATE_FIELD_FOR_DOMAIN(Source%Currents_Data%SPH_Source_Domain, j_data)
 
-            IF (ALLOCATED(Source%Currents_Data%J_ext)) THEN
-                J_data=Source%Currents_Data%J_ext
+            IF (ALLOCATED(Source%Currents_Data%J_ext_sph)) THEN
+                J_data=Source%Currents_Data%J_ext_sph
                 RETURN
             ENDIF
 

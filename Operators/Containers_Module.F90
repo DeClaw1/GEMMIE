@@ -11,8 +11,8 @@ MODULE CONTAINERS_MODULE
     PRIVATE
 
     TYPE :: NESTED_FIELDS_DATA
-        COMPLEX(DP), ALLOCATABLE :: J_loc( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE :: E_rhs( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: J_loc_sph( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_rhs_sph( :, :, :, :)
 !-----------------------------------------------
         COMPLEX(DP), ALLOCATABLE :: J_loc_cart( :, :, :, :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_rhs_cart( :, :, :, :, :, :, :)
@@ -24,10 +24,10 @@ MODULE CONTAINERS_MODULE
 
     TYPE :: FIELDS_CONTAINER
         LOGICAL :: SPHERICAL=.TRUE.
-        COMPLEX(DP), ALLOCATABLE :: E_sol( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE :: E_guess( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE :: E_bkg( :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE :: E_bkg_add( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_sol_sph( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_guess_sph( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_bkg_sph( :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_bkg_add_sph( :, :, :, :)
 !-----------------------------------------------
         COMPLEX(DP), ALLOCATABLE :: E_sol_cart( :, :, :, :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_guess_cart( :, :, :, :, :, :, :)
@@ -59,10 +59,6 @@ MODULE CONTAINERS_MODULE
         TYPE(COMPLEX_ARRAY_3), ALLOCATABLE :: E_a_nested(:,:), H_a_nested(:,:)
     ENDTYPE
 
-    TYPE :: TMP_EM_FIELDS_CART
-        TYPE(COMPLEX_ARRAY_4), ALLOCATABLE :: E_a(:), H_a(:)
-        TYPE(COMPLEX_ARRAY_4), ALLOCATABLE :: E_a_nested(:,:), H_a_nested(:,:)
-    ENDTYPE
 
     TYPE :: FIELDS_TREE
         TYPE (FIELDS_CONTAINER), ALLOCATABLE :: fields(:)
@@ -70,7 +66,7 @@ MODULE CONTAINERS_MODULE
     ENDTYPE
 
     TYPE :: CURRENTS_CONTAINER
-        COMPLEX(DP), ALLOCATABLE :: J_ext(:, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: J_ext_sph(:, :, :, :)
 !-----------------------------------------------
         COMPLEX(DP), ALLOCATABLE :: J_ext_cart(:, :, :, :, :, :, :)
 !----------------------------------------------
@@ -105,7 +101,7 @@ MODULE CONTAINERS_MODULE
     PUBLIC :: OPERATORS_CONTAINER, OPERATORS_TREE
     PUBLIC :: CURRENTS_CONTAINER
 
-    PUBLIC :: TMP_EM_FIELDS_SPH, TMP_EM_FIELDS_CART
+    PUBLIC :: TMP_EM_FIELDS_SPH
 
     PUBLIC :: STORE_NORMAL_FIELDS_FROM_CONTAINER
     PUBLIC :: STORE_CONTAINER
@@ -451,15 +447,15 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         IF (.NOT. run_data%STORE_TO_DISK) RETURN
         IF (run_data%solver%SAVE_SOLUTION) THEN
-            IF (ALLOCATED(fields%E_bkg) .OR. ALLOCATED(fields%E_bkg_cart)  ) THEN
+            IF (ALLOCATED(fields%E_bkg_sph) .OR. ALLOCATED(fields%E_bkg_cart)  ) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg)
                 IF (run_data%solver%SPHERICAL) THEN
-                    CALL DUMP_ARRAY(fields%E_bkg, mpi, str, IERROR, ERR_MSG)
+                    CALL DUMP_ARRAY(fields%E_bkg_sph, mpi, str, IERROR, ERR_MSG)
                 ELSE
                     CALL DUMP_ARRAY(fields%E_bkg_cart, mpi, str, IERROR, ERR_MSG)
                 ENDIF
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving E_bkg field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving E_bkg_sph field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -479,17 +475,17 @@ CONTAINS
 
         IF (.NOT. run_data%STORE_TO_DISK) RETURN
         IF (run_data%solver%SAVE_SOLUTION) THEN
-            IF (ALLOCATED(fields%E_sol) .OR. ALLOCATED(fields%E_sol_cart)) THEN
+            IF (ALLOCATED(fields%E_sol_sph) .OR. ALLOCATED(fields%E_sol_cart)) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol)
 
                 IF (run_data%solver%SPHERICAL) THEN
-                    CALL DUMP_ARRAY(fields%E_sol, mpi, str, IERROR, ERR_MSG)
+                    CALL DUMP_ARRAY(fields%E_sol_sph, mpi, str, IERROR, ERR_MSG)
                 ELSE
                     CALL DUMP_ARRAY(fields%E_sol_cart, mpi, str, IERROR, ERR_MSG)
                 ENDIF
 
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving E_sol field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving E_sol_sph field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -510,13 +506,13 @@ CONTAINS
         CHARACTER(len=LEN(prefix_J_loc_NIE)+5) :: str_J_loc
         CHARACTER(len=LEN(prefix_E_rhs_NIE)+5) :: str_rhs_NIE
         IF (.NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
-        IF (ALLOCATED(fields%E_sol)) THEN
+        IF (ALLOCATED(fields%E_sol_sph)) THEN
             DO I_nested=1, SIZE(fields%nested)
                 str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE,  I_nested)
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_J_loc)
-                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc, mpi, str, IERROR, ERR_MSG)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc_sph, mpi, str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested J_loc currents to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested J_loc_sph currents to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -524,9 +520,9 @@ CONTAINS
 
                 str_rhs_NIE=ADD_NUMBER_TO_PREFIX(prefix_E_rhs_NIE,  I_nested)
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_rhs_NIE)
-                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs, mpi, str, IERROR, ERR_MSG)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs_sph, mpi, str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested E_rhs field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested E_rhs_sph field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -538,7 +534,7 @@ CONTAINS
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_J_loc)
                 CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc_cart, mpi, str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested J_loc currents to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested J_loc_sph currents to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -548,7 +544,7 @@ CONTAINS
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_rhs_NIE)
                 CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs_cart, mpi, str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested E_rhs field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested E_rhs_sph field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -567,9 +563,9 @@ CONTAINS
         IF (SRC_HASH<=0) RETURN
         DO I=1, SIZE(run_data%Sources)
             IF (SRC_HASH/=GET_OP_HASH(run_data,I)) CYCLE
-            IF (ALLOCATED(fields(I)%E_sol)) DEALLOCATE(fields(I)%E_sol)
-            IF (ALLOCATED(fields(I)%E_bkg)) DEALLOCATE(fields(I)%E_bkg)
-            IF (ALLOCATED(fields(I)%E_bkg_add)) DEALLOCATE(fields(I)%E_bkg_add)
+            IF (ALLOCATED(fields(I)%E_sol_sph)) DEALLOCATE(fields(I)%E_sol_sph)
+            IF (ALLOCATED(fields(I)%E_bkg_sph)) DEALLOCATE(fields(I)%E_bkg_sph)
+            IF (ALLOCATED(fields(I)%E_bkg_add_sph)) DEALLOCATE(fields(I)%E_bkg_add_sph)
             IF (ALLOCATED(fields(I)%E_sol_cart)) DEALLOCATE(fields(I)%E_sol_cart)
             IF (ALLOCATED(fields(I)%E_bkg_cart)) DEALLOCATE(fields(I)%E_bkg_cart)
             IF (ALLOCATED(fields(I)%E_bkg_add_cart)) DEALLOCATE(fields(I)%E_bkg_add_cart)
@@ -589,7 +585,7 @@ CONTAINS
         IF (SRC_HASH<=0) RETURN
         DO I=1, SIZE(run_data%Sources)
             IF (SRC_HASH/=GET_OP_HASH(run_data,I)) CYCLE
-            IF (ALLOCATED(Currents(I)%J_ext)) DEALLOCATE(Currents(I)%J_ext)
+            IF (ALLOCATED(Currents(I)%J_ext_sph)) DEALLOCATE(Currents(I)%J_ext_sph)
             IF (ALLOCATED(Currents(I)%J_ext_cart)) DEALLOCATE(Currents(I)%J_ext_cart)
         ENDDO
     ENDSUBROUTINE

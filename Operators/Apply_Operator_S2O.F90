@@ -275,7 +275,7 @@ CONTAINS
         CALL ZGEMV('T', M, N, ALPHA, G, M, p_in, ONE, C_ONE, p_out, ONE)
     ENDSUBROUTINE
 
-    SUBROUTINE APPLY_OPERATOR_S2O_ADJOINT(S2O_OP, F_type, F_in, E_rhs)
+    SUBROUTINE APPLY_OPERATOR_S2O_ADJOINT(S2O_OP, F_type, F_in, E_rhs_sph)
         TYPE(OPERATOR_D2O), INTENT(INOUT) :: S2O_OP 
 
         LOGICAL, INTENT(IN) :: F_type
@@ -284,7 +284,7 @@ CONTAINS
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
 
-        COMPLEX(DP), INTENT(INOUT)::E_rhs(S2O_OP%Ns, E_THETA:E_R, &
+        COMPLEX(DP), INTENT(INOUT)::E_rhs_sph(S2O_OP%Ns, E_THETA:E_R, &
             S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
         COMPLEX(DP) :: currents(S2O_OP%Ns, E_THETA:E_R, &
@@ -313,7 +313,7 @@ CONTAINS
         CALL FFT_CURRENTS_FORWARD_S2O(S2O_OP , currents_fft_1, currents)
         
         ! Normalization currents
-        E_rhs=E_rhs+currents
+        E_rhs_sph=E_rhs_sph+currents
 
     ENDSUBROUTINE
 

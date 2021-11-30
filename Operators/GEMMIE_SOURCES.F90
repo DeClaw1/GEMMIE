@@ -65,12 +65,12 @@ CONTAINS
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, Anomaly,   external_coeffs,  E_bkg)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, Anomaly,   external_coeffs,  E_bkg_sph)
         USE GAUSS_INTEGRATION_MODULE
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
-        COMPLEX(DP), INTENT(OUT) :: E_bkg(Anomaly%Nr, Anomaly%Ntheta,&
+        COMPLEX(DP), INTENT(OUT) :: E_bkg_sph(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
 
         COMPLEX(DP) :: tot_coeffs(Anomaly%Nr, -SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2),3)
@@ -80,7 +80,7 @@ CONTAINS
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
         CALL GET_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
-            Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg)
+            Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg_sph)
 
     ENDSUBROUTINE
 
@@ -318,17 +318,17 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_RHS_FOR_IE_TIPPERS_SRC(run_data, I_src, SCALARS, E_bkg)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_TIPPERS_SRC(run_data, I_src, SCALARS, E_bkg_sph)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_src
         TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(IN) :: SCALARS
-        COMPLEX(DP), INTENT(OUT) :: E_bkg(:,:,:, &
+        COMPLEX(DP), INTENT(OUT) :: E_bkg_sph(:,:,:, &
             run_data%SPH_Anomaly%Nphi_loc(1):)
 
         REAL(DP) :: theta_p, phi_p
-        COMPLEX(DP)::v(1, SIZE(E_bkg,1))
-        COMPLEX(DP) :: E_t(SIZE(E_bkg,1))
-        COMPLEX(DP) :: E_p(SIZE(E_bkg,1))
+        COMPLEX(DP)::v(1, SIZE(E_bkg_sph,1))
+        COMPLEX(DP) :: E_t(SIZE(E_bkg_sph,1))
+        COMPLEX(DP) :: E_p(SIZE(E_bkg_sph,1))
 
         INTEGER, PARAMETER :: Ng=8
         REAL(DP) :: thetas(Ng), phis(Ng), Wt(Ng), Wp(Ng), W0, W1
@@ -345,7 +345,7 @@ CONTAINS
         ASSOCIATE(Nphi_loc=>run_data%SPH_Anomaly%Nphi_loc, Ntheta=>run_data%SPH_Anomaly%Ntheta, &
                 theta_r=>run_data%SPH_Anomaly%thetas, phi_r=>run_data%SPH_Anomaly%phis, &
                 dphi=>run_data%SPH_Anomaly%dphi)
-            E_bkg=C_ZERO
+            E_bkg_sph=C_ZERO
             DO Iphi=Nphi_loc(1), Nphi_loc(2)
                 CALL GET_GAUSS_WEIGHTS_NODES(phi_r(Iphi-1),&
                     phi_r(Iphi), phis, Wp)
@@ -376,15 +376,15 @@ CONTAINS
                             E_t=v(1,:)*cos_beta*W1
                             E_p=v(1,:)*sin_beta*W1
 
-                            E_bkg(:, Itheta, E_THETA, Iphi)= &
-                                E_bkg(:, Itheta, E_THETA, Iphi)+E_t
+                            E_bkg_sph(:, Itheta, E_THETA, Iphi)= &
+                                E_bkg_sph(:, Itheta, E_THETA, Iphi)+E_t
 
-                            E_bkg(:, Itheta, E_PHI, Iphi)= &
-                                E_bkg(:, Itheta, E_PHI, Iphi)+E_p
+                            E_bkg_sph(:, Itheta, E_PHI, Iphi)= &
+                                E_bkg_sph(:, Itheta, E_PHI, Iphi)+E_p
 
                             v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SCALARS%TF(2))
-                            E_bkg(:, Itheta, E_R, Iphi)= &
-                                E_bkg(:, Itheta, E_R, Iphi)+v(1,:)*func_corr*W1
+                            E_bkg_sph(:, Itheta, E_R, Iphi)= &
+                                E_bkg_sph(:, Itheta, E_R, Iphi)+v(1,:)*func_corr*W1
                         ENDDO
                     ENDDO
                 ENDDO

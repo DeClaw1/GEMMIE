@@ -381,34 +381,34 @@ MODULE HDF5_IO
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_CURRENTS_SPH(fname, mpi, J_ext)
+    SUBROUTINE LOAD_CURRENTS_SPH(fname, mpi, J_ext_sph)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE) :: mpi
-        COMPLEX(DP), INTENT(OUT):: J_ext(:,:,:,:)
+        COMPLEX(DP), INTENT(OUT):: J_ext_sph(:,:,:,:)
         INTEGER(HID_T) :: file_id
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:)
         INTEGER :: S(4)
-        S=SHAPE(J_ext)
+        S=SHAPE(J_ext_sph)
         ALLOCATE(TMP(S(1), S(2), S(4)))
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, "J_theta", mpi, TMP)
-        J_ext(:, :, E_THETA, :)=TMP
+        J_ext_sph(:, :, E_THETA, :)=TMP
         CALL READ_ARRAY(file_id, "J_phi", mpi, TMP)
-        J_ext(:, :, E_PHI, :)=TMP
+        J_ext_sph(:, :, E_PHI, :)=TMP
         CALL READ_ARRAY(file_id, "J_r", mpi, TMP)
-        J_ext(:, :, E_R, :)=TMP
+        J_ext_sph(:, :, E_R, :)=TMP
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_CURRENTS_CART(fname, mpi, J_ext)
+    SUBROUTINE LOAD_CURRENTS_CART(fname, mpi, J_ext_cart)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE) :: mpi
-        COMPLEX(DP), INTENT(OUT):: J_ext(:,:,:,:,:,:,:)
+        COMPLEX(DP), INTENT(OUT):: J_ext_cart(:,:,:,:,:,:,:)
         INTEGER(HID_T) :: file_id
         COMPLEX(DP), ALLOCATABLE :: TMP(:, :, :, :, :, :)
         INTEGER :: S(7), S2(6)
         INTEGER, PARAMETER :: PERM(6)=[4, 1, 2, 3, 5, 6 ]
-        S=SHAPE(J_ext)
+        S=SHAPE(J_ext_cart)
         S2=[S(1), S(3:)]
 
 
@@ -416,13 +416,13 @@ MODULE HDF5_IO
 
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, "J_x", mpi, TMP)
-        J_ext(:, E_X, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
+        J_ext_cart(:, E_X, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
 
         CALL READ_ARRAY(file_id, "J_y", mpi, TMP)
-        J_ext(:, E_Y, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
+        J_ext_cart(:, E_Y, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
 
         CALL READ_ARRAY(file_id, "J_z", mpi, TMP)
-        J_ext(:, E_Z, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
+        J_ext_cart(:, E_Z, :, :, :, :,:)=RESHAPE(TMP, S2, ORDER=PERM)
 
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE

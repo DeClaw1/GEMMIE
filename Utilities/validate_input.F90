@@ -154,7 +154,7 @@ CONTAINS
                     CALL FINALIZE_GEMMIE()
                     STOP 1
                 ENDIF
-                IF (ALLOCATED(Currents%J_ext))  DEALLOCATE(Currents%J_ext)
+                IF (ALLOCATED(Currents%J_ext_sph))  DEALLOCATE(Currents%J_ext_sph)
                 IF (ALLOCATED(Currents%J_ext_cart))  DEALLOCATE(Currents%J_ext_cart)
             ENDASSOCIATE
             CALL LOGGER("=============================================")

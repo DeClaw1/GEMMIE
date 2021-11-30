@@ -1499,7 +1499,7 @@ CONTAINS
         ALLOCATE(Source%Currents_Data%SPH_Source_Domain)
         Source%Currents_Data%SPH_Source_Domain=&
             LOAD_SPHERICAL_DOMAIN_SHAPE(source_data, "Source Domain", RE, mpi)
-        IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
+        IF (ALLOCATED(Source%Currents_Data%J_ext_sph)) DEALLOCATE(Source%Currents_Data%J_ext_sph)
         CALL FSON_DESTROY(source_data)
     ENDSUBROUTINE
 
@@ -1519,7 +1519,7 @@ CONTAINS
         Source%Currents_Data%CART_Source_Domain=&
             LOAD_CARTESIAN_DOMAIN_SHAPE(source_data, "Source Domain", mpi)
 
-        IF (ALLOCATED(Source%Currents_Data%J_ext)) DEALLOCATE(Source%Currents_Data%J_ext)
+        IF (ALLOCATED(Source%Currents_Data%J_ext_cart)) DEALLOCATE(Source%Currents_Data%J_ext_cart)
         CALL FSON_DESTROY(source_data)
     ENDSUBROUTINE
 

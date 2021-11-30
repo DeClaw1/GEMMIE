@@ -133,8 +133,9 @@ MODULE  CTL_TYPES_MODULE
         TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Source_Domain
         TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: Cart_Source_Domain
         CHARACTER(len=:), ALLOCATABLE :: fname
-        COMPLEX(DP), ALLOCATABLE :: J_ext(:,:,:,:)
-        ! J_ext may contains electrical currents or electrical field depends on source type
+        COMPLEX(DP), ALLOCATABLE :: J_ext_sph(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: J_ext_cart(:,:,:,:,:,:,:)
+        ! J_ext_sph may contains electrical currents or electrical field depends on source type
         LOGICAL  :: CURRENT_BY_EQ=.FALSE.
         REAL(DP) :: pole_theta=-R_ONE
         REAL(DP) :: pole_phi=-R_ONE
