@@ -21,6 +21,12 @@ MODULE NIE_UTILITIES
         MODULE PROCEDURE INSIDE_RIM_DOMAIN_COORDS
     ENDINTERFACE
 
+    INTERFACE ARE_CONSISTED_DOMAINS
+        MODULE PROCEDURE ARE_CONSISTED_DOMAINS_CART
+        MODULE PROCEDURE ARE_CONSISTED_DOMAINS_SPH
+    ENDINTERFACE
+
+
     PUBLIC :: INSIDE_LOCAL_DOMAIN
     PUBLIC :: INSIDE_RIM_DOMAIN
 
@@ -39,8 +45,19 @@ MODULE NIE_UTILITIES
     PUBLIC :: GET_PROJECTION_COEFFS
 CONTAINS
 
+    PURE FUNCTION INSIDE_LOCAL_DOMAIN_COORDS(NIE, z, x ,y) RESULT(RES)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
+        REAL(DP), INTENT(IN) :: z ,x ,y
+        LOGICAL :: RES
+        IF (ALLOCATED(NIE%SPH_Main_Domain)) THEN
+            RES=INSIDE_LOCAL_DOMAIN_COORDS_SPH(NIE, z, x,y)
+        ELSE
+            RES=INSIDE_LOCAL_DOMAIN_COORDS_CART(NIE, z, x,y)
+        ENDIF
 
-    PURE FUNCTION INSIDE_LOCAL_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)
+            
+    ENDFUNCTION
+    PURE FUNCTION INSIDE_LOCAL_DOMAIN_COORDS_SPH(NIE, r, theta, phi) RESULT(RES)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
         REAL(DP), INTENT(IN) :: r, theta, phi
         LOGICAL :: RES
@@ -54,6 +71,28 @@ CONTAINS
         RES= phi>=NIE%SPH_Main_domain%phis(NIE%Nphi_loc_dom(1)-1) .AND. RES
         RES= phi<=NIE%SPH_Main_domain%phis(NIE%Nphi_loc_dom(2)) .AND. RES
 
+    ENDFUNCTION
+
+    PURE FUNCTION INSIDE_LOCAL_DOMAIN_COORDS_CART(NIE, z, x ,y) RESULT(RES)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
+        REAL(DP), INTENT(IN) :: z ,x ,y
+        REAL(DP) :: xd(2), yd(2)
+        LOGICAL :: RES
+
+        ASSOCIATE(Domain=>NIE%Cart_Main_Domain)
+            RES= z>=Domain%z(NIE%Nr_loc_dom(1)-1) 
+            RES= z<=Domain%z(NIE%Nr_loc_dom(2)) .AND. RES 
+
+            xd(1)=(NIE%Ntheta_loc_dom(1)-1)*Domain%dx-Domain%X_origin
+            xd(2)=(NIE%Ntheta_loc_dom(2))*Domain%dx-Domain%X_origin
+
+            yd(1)=(NIE%Nphi_loc_dom(1)-1)*Domain%dy-Domain%Y_origin
+            yd(2)=(NIE%Nphi_loc_dom(2))*Domain%dy-Domain%Y_origin
+            
+            RES= x>=xd(1) .AND. x<=xd(2) .AND. RES
+            RES= y>=yd(1) .AND. y<=yd(2) .AND. RES
+
+        ENDASSOCIATE
     ENDFUNCTION
 
     PURE FUNCTION INSIDE_LOCAL_PLUS_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)
@@ -156,39 +195,96 @@ CONTAINS
         RES=RES-NIE%Nphi_loc_plus_dom(1)+1
     ENDFUNCTION
 
-    FUNCTION ARE_CONSISTED_DOMAINS(NIE_domain, Anomaly) RESULT(RES)
+    FUNCTION ARE_CONSISTED_DOMAINS_SPH(NIE_domain, Anomaly) RESULT(RES)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         LOGICAL :: RES
-        REAL(DP) :: phi2, theta2, r2
+        REAL(DP) :: phi(2), theta(2), r(2)
         INTEGER :: Nphi2
-        phi2=Anomaly%phis(Anomaly%Nphi)
-        theta2=Anomaly%thetas(Anomaly%Ntheta)
-        r2=Anomaly%r(Anomaly%Nr)
+        LOGICAL ::chk
+
+        phi(1)=Anomaly%phis(0)
+        theta(1)=Anomaly%thetas(0)
+        r(1)=Anomaly%r(0)
+
+        phi(2)=Anomaly%phis(Anomaly%Nphi)
+        theta(2)=Anomaly%thetas(Anomaly%Ntheta)
+        r(2)=Anomaly%r(Anomaly%Nr)
         RES=.TRUE.
-        RES= ABS(r2/NIE_domain%R_plus_bnd(2)-R_ONE) <R_ACCURACY .AND. RES
-        RES= ABS(Anomaly%r(0)/NIE_domain%R_plus_bnd(1)-R_ONE) <R_ACCURACY .AND. RES
 
-        RES= ABS(theta2/NIE_domain%Theta_plus_bnd(2)-R_ONE) <R_ACCURACY .AND. RES
-        RES= ABS(phi2/NIE_domain%Phi_plus_bnd(2)-R_ONE) <R_ACCURACY .AND. RES
-
-        IF ( MIN(Anomaly%phis(0), NIE_domain%Phi_plus_bnd(1)) > R_ACCURACY) THEN
-            RES= ABS(Anomaly%phis(0)/NIE_domain%Phi_plus_bnd(1)-R_ONE) <R_ACCURACY .AND. RES
-        ELSE
-            RES=ABS(Anomaly%phis(0)-NIE_domain%Phi_plus_bnd(1))<R_ACCURACY .AND. RES
-        ENDIF
-
-        IF (MIN(Anomaly%thetas(0), NIE_domain%Theta_plus_bnd(1))>R_ACCURACY) THEN
-            RES= ABS(Anomaly%thetas(0)/NIE_domain%Theta_plus_bnd(1)-R_ONE) <R_ACCURACY .AND. RES
-        ELSE
-            RES=ABS(Anomaly%thetas(0)-NIE_domain%Theta_plus_bnd(1))<R_ACCURACY .AND. RES
-        ENDIF
+        RES=.TRUE.
+        CALL INFORM_WRONG_POSITION("R", r, NIE_domain%R_plus_bnd, chk)
+        RES=chk .AND. RES
+        CALL INFORM_WRONG_POSITION("Theta", theta, NIE_domain%Theta_plus_bnd, chk)
+        RES=chk .AND. RES
+        CALL INFORM_WRONG_POSITION("Phi", phi, NIE_domain%Phi_plus_bnd, chk)
+        RES=chk .AND. RES
         Nphi2=NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)+1
         IF ( MODULO(Anomaly%Nphi, Nphi2)/=0 ) THEN
             CALL PRINTF_ERR("Inconsitent discretizations along Phi: ", [Nphi2, Anomaly%Nphi])
             RES=.FALSE.
         ENDIF
     ENDFUNCTION
+
+    FUNCTION ARE_CONSISTED_DOMAINS_CART(NIE_domain, Anomaly) RESULT(RES)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        LOGICAL :: RES
+        REAL(DP) :: x(2), y(2), z(2)
+        INTEGER :: Nx2, Ny2, Jz(2), Iz
+        LOGICAL ::chk
+
+        z(1)=Anomaly%z(0)
+        z(2)=Anomaly%z(Anomaly%Nz)
+
+        x(1)=-Anomaly%X_origin
+        x(2)=-Anomaly%X_origin+Anomaly%Nx*Anomaly%dx
+
+        y(1)=-Anomaly%Y_origin
+        y(2)=-Anomaly%Y_origin+Anomaly%Ny*Anomaly%dy
+
+        RES=.TRUE.
+        CALL INFORM_WRONG_POSITION("Z", z, NIE_domain%R_plus_bnd, chk)
+        RES=chk .AND. RES
+        CALL INFORM_WRONG_POSITION("X", x, NIE_domain%Theta_plus_bnd, chk)
+        RES=chk .AND. RES
+        CALL INFORM_WRONG_POSITION("Y", y, NIE_domain%Phi_plus_bnd, chk)
+        RES=chk .AND. RES
+
+        Ny2=NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)+1
+        IF ( MODULO(Anomaly%Ny, Ny2)/=0 ) THEN
+            CALL PRINTF_ERR("Inconsitent discretizations along Y: ", [Ny2, Anomaly%Ny])
+            RES=.FALSE.
+        ENDIF
+
+        Nx2=NIE_domain%Ntheta_loc_plus_dom(2)-NIE_domain%Ntheta_loc_plus_dom(1)+1
+        IF ( MODULO(Anomaly%Nx, Nx2)/=0 ) THEN
+            CALL PRINTF_ERR("Inconsitent discretizations along X: ", [Nx2, Anomaly%Nx])
+            RES=.FALSE.
+        ENDIF
+        DO Iz=1, Anomaly%Nz
+            Jz=GET_CELL_INDEX(Anomaly%z(Iz-1:Iz),NIE_domain%Cart_Main_Domain%z);
+            IF (Jz(1)/=Jz(2)) THEN
+                CALL PRINTF_ERR("Inconsitent discretizations along Z: ", [Anomaly%z(Iz-1:Iz), &
+                   NIE_domain%Cart_Main_Domain%z(Jz-1) ])
+                RES=.FALSE.
+            ENDIF
+        ENDDO
+    ENDFUNCTION
+    
+    SUBROUTINE INFORM_WRONG_POSITION(dir, x_n, x_m, chk)
+        CHARACTER(len=*), INTENT(IN) :: dir
+        REAL(DP), INTENT(IN) :: x_n(2)
+        REAL(DP), INTENT(IN) :: x_m(2)
+        LOGICAL, INTENT(OUT) :: chk
+        chk= ALL(EQ_REALS(x_n, x_m))
+        IF (.NOT. chk) THEN
+            CALL LOGGER_ERROR("Wrong position along "//dir)
+            CALL PRINTF_ERR("Main domain subset:", x_m)
+            CALL PRINTF_ERR("Nested domain", x_n)
+        ENDIF
+    ENDSUBROUTINE
+
 
     FUNCTION CALCULATE_BY_INTERPOLANT(r, theta, phi, NIE_domain, F) RESULT(RES)
         REAL(DP), INTENT(IN) ::r(2), theta(2), phi(2)

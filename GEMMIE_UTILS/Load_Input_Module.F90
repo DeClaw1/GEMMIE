@@ -500,113 +500,222 @@ CONTAINS
     SUBROUTINE GET_NESTED_DATA(run_data, mpi)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL GET_NESTED_DATA_SPH(run_data, mpi)
+        ELSE
+            CALL GET_NESTED_DATA_CART(run_data, mpi)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_NESTED_DATA_SPH(run_data, mpi)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (fson_value), POINTER :: nested, tmp
         INTEGER :: Nn, I, Nphi
         INTEGER, ALLOCATABLE :: MM(:)
         REAL(DP), ALLOCATABLE :: BB(:)
         REAL(DP) :: RR(2), dR
 
-        IF ( .NOT. run_data%solver%SPHERICAL) THEN
-            CALL LOGGER("Nested approach is unsupported for the Cartesian case in GEMMIE")
-            CALL LOGGER("Stay tuned")
-            RETURN
-        ENDIF
+        CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
+
+        IF (.NOT. ASSOCIATED(nested)) RETURN
+
         ASSOCIATE(Anomaly=>run_data%SPH_Anomaly)
 
-            CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
+            Nn=FSON_VALUE_COUNT(nested)
+            ALLOCATE(run_data%NIE_DATA(Nn))
+            DO I=1, Nn
+                tmp=>fson_value_get(nested, I)
+                ALLOCATE(run_data%NIE_DATA(I)%SPH_Main_Domain)
+                ASSOCIATE(NIE_DATA=>run_data%NIE_DATA(I))
+                    NIE_DATA%SPH_Main_domain=Anomaly
+                    !------------------- R------------------------------------!
+                    dR=run_data%bkg%MainSphereRadius-Anomaly%Domain_Radius
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths range", &
+                        "Depths range", BB, -dR)
 
-            IF (ASSOCIATED(nested)) THEN
-                Nn=FSON_VALUE_COUNT(nested)
-                ALLOCATE(run_data%NIE_DATA(Nn))
-                DO I=1, Nn
-                    tmp=>fson_value_get(nested, I)
-                    ASSOCIATE(NIE_DATA=>run_data%NIE_DATA(I))
-                        NIE_DATA%SPH_Main_domain=Anomaly
-                        !------------------- R------------------------------------!
-                        dR=run_data%bkg%MainSphereRadius-Anomaly%Domain_Radius
-                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths range", &
-                            "Depths range", BB, -dR)
+                    RR(1)=Anomaly%Domain_Radius-BB(2)
+                    RR(2)=Anomaly%Domain_Radius-BB(1)
+                    NIE_DATA%R_plus_bnd=RR
 
-                        RR(1)=Anomaly%Domain_Radius-BB(2)
-                        RR(2)=Anomaly%Domain_Radius-BB(1)
-                        NIE_DATA%R_plus_bnd=RR
-
-                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths rim", &
-                            "R rim", MM, 0)
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths rim", &
+                        "R rim", MM, 0)
 
 
-                        NIE_DATA%Nr_rim(1)=MM(2)
-                        NIE_DATA%Nr_rim(2)=MM(1)
+                    NIE_DATA%Nr_rim(1)=MM(2)
+                    NIE_DATA%Nr_rim(2)=MM(1)
 
-                        NIE_DATA%Nr_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%R_plus_bnd, Anomaly%r)
+                    NIE_DATA%Nr_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%R_plus_bnd, Anomaly%r)
 
-                        NIE_DATA%Nr_loc_dom(1)= NIE_DATA%Nr_loc_plus_dom(1)&
-                            +NIE_DATA%Nr_rim(1)
+                    NIE_DATA%Nr_loc_dom(1)= NIE_DATA%Nr_loc_plus_dom(1)&
+                        +NIE_DATA%Nr_rim(1)
 
-                        NIE_DATA%Nr_loc_dom(2)= NIE_DATA%Nr_loc_plus_dom(2)&
-                            -NIE_DATA%Nr_rim(2)
-
-
-                        CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus_dom)
-                        CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc_dom)
-
-                        !-------------------  Theta ------------------------------------!
-
-                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Theta range", &
-                            "Theta range", BB, R_ZERO)
-
-                        NIE_DATA%Theta_plus_bnd=DEG2RAD(BB)
-
-                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Theta rim", &
-                            "Theta rim", MM, 0)
-
-                        NIE_DATA%Ntheta_rim=MM
-
-                        NIE_DATA%Ntheta_loc_plus_dom=&
-                            GET_CELL_INDEX(NIE_DATA%Theta_plus_bnd, Anomaly%thetas)
-
-                        NIE_DATA%Ntheta_loc_dom(1)= NIE_DATA%Ntheta_loc_plus_dom(1)&
-                            +NIE_DATA%Ntheta_rim(1)
-
-                        NIE_DATA%Ntheta_loc_dom(2)= NIE_DATA%Ntheta_loc_plus_dom(2)&
-                            -NIE_DATA%Ntheta_rim(2)
+                    NIE_DATA%Nr_loc_dom(2)= NIE_DATA%Nr_loc_plus_dom(2)&
+                        -NIE_DATA%Nr_rim(2)
 
 
-                        CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus_dom)
-                        CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc_dom)
+                    CALL PRINTF_LOG("R grid+ range: ",NIE_DATA%Nr_loc_plus_dom)
+                    CALL PRINTF_LOG("R grid range: ",NIE_DATA%Nr_loc_dom)
 
-                        !-------------------  Phi ------------------------------------!
+                    !-------------------  Theta ------------------------------------!
 
-                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Phi range", &
-                            "Phi range", BB, R_ZERO)
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Theta range", &
+                        "Theta range", BB, R_ZERO)
 
-                        run_data%NIE_DATA(I)%Phi_plus_bnd=DEG2RAD(BB)
+                    NIE_DATA%Theta_plus_bnd=DEG2RAD(BB)
 
-                        CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Phi rim", &
-                            "Phi rim", MM, 0)
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Theta rim", &
+                        "Theta rim", MM, 0)
 
-                        NIE_DATA%Nphi_rim=MM
-                        NIE_DATA%Nphi_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, Anomaly%phis)
+                    NIE_DATA%Ntheta_rim=MM
 
-                        NIE_DATA%Nphi_loc_dom(1)= NIE_DATA%Nphi_loc_plus_dom(1)&
-                            +NIE_DATA%Nphi_rim(1)
+                    NIE_DATA%Ntheta_loc_plus_dom=&
+                        GET_CELL_INDEX(NIE_DATA%Theta_plus_bnd, Anomaly%thetas)
 
-                        NIE_DATA%Nphi_loc_dom(2)= NIE_DATA%Nphi_loc_plus_dom(2)&
-                            -NIE_DATA%Nphi_rim(2)
+                    NIE_DATA%Ntheta_loc_dom(1)= NIE_DATA%Ntheta_loc_plus_dom(1)&
+                        +NIE_DATA%Ntheta_rim(1)
 
-                        CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus_dom)
-                        CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc_dom)
+                    NIE_DATA%Ntheta_loc_dom(2)= NIE_DATA%Ntheta_loc_plus_dom(2)&
+                        -NIE_DATA%Ntheta_rim(2)
 
-                        CALL FSON_GET(tmp, "Nested problem", &
-                            run_data%NIE_DATA(I)%NIE_input_file)
-                        
-                        Nphi=NIE_DATA%Nphi_loc_dom(2)-NIE_DATA%Nphi_loc_dom(1)+1
-                        NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
 
-                        CALL SET_IF_DEFINED(tmp, "P interp", NIE_DATA%P_INTERP)
-                    ENDASSOCIATE
-                ENDDO
-            ENDIF
+                    CALL PRINTF_LOG("Theta grid+ range: ",NIE_DATA%Ntheta_loc_plus_dom)
+                    CALL PRINTF_LOG("Theta grid range: ",NIE_DATA%Ntheta_loc_dom)
+
+                    !-------------------  Phi ------------------------------------!
+
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Phi range", &
+                        "Phi range", BB, R_ZERO)
+
+                    run_data%NIE_DATA(I)%Phi_plus_bnd=DEG2RAD(BB)
+
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Phi rim", &
+                        "Phi rim", MM, 0)
+
+                    NIE_DATA%Nphi_rim=MM
+                    NIE_DATA%Nphi_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, Anomaly%phis)
+
+                    NIE_DATA%Nphi_loc_dom(1)= NIE_DATA%Nphi_loc_plus_dom(1)&
+                        +NIE_DATA%Nphi_rim(1)
+
+                    NIE_DATA%Nphi_loc_dom(2)= NIE_DATA%Nphi_loc_plus_dom(2)&
+                        -NIE_DATA%Nphi_rim(2)
+
+                    CALL PRINTF_LOG("Phi grid+ range: ",NIE_DATA%Nphi_loc_plus_dom)
+                    CALL PRINTF_LOG("Phi grid range: ",NIE_DATA%Nphi_loc_dom)
+
+                    CALL FSON_GET(tmp, "Nested problem", &
+                        run_data%NIE_DATA(I)%NIE_input_file)
+
+                    Nphi=NIE_DATA%Nphi_loc_dom(2)-NIE_DATA%Nphi_loc_dom(1)+1
+                    NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
+
+                    CALL SET_IF_DEFINED(tmp, "P interp", NIE_DATA%P_INTERP)
+                ENDASSOCIATE
+            ENDDO
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_NESTED_DATA_CART(run_data, mpi)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE (fson_value), POINTER :: nested, tmp
+        INTEGER :: Nn, I, Nphi
+        INTEGER, ALLOCATABLE :: MM(:)
+        REAL(DP), ALLOCATABLE :: BB(:)
+
+        CALL FSON_GET(run_data%input_data, "Nested Domains", nested)
+
+        IF (.NOT. ASSOCIATED(nested)) RETURN
+
+        ASSOCIATE(Anomaly=>run_data%CART_Anomaly)
+
+            Nn=FSON_VALUE_COUNT(nested)
+            ALLOCATE(run_data%NIE_DATA(Nn))
+            DO I=1, Nn
+                tmp=>fson_value_get(nested, I)
+                ALLOCATE(run_data%NIE_DATA(I)%Cart_Main_Domain)
+                ASSOCIATE(NIE_DATA=>run_data%NIE_DATA(I))
+                    NIE_DATA%CART_Main_domain=Anomaly
+                    !------------------- Z------------------------------------!
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths range", &
+                        "Depths range", BB, R_ZERO)
+
+                    NIE_DATA%R_plus_bnd=BB
+
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Depths rim", &
+                        "Z rim", MM, 0)
+
+                    NIE_DATA%Nr_rim=MM
+
+                    NIE_DATA%Nr_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%R_plus_bnd, Anomaly%z)
+
+                    NIE_DATA%Nr_loc_dom(1)= NIE_DATA%Nr_loc_plus_dom(1)&
+                        +NIE_DATA%Nr_rim(1)
+
+                    NIE_DATA%Nr_loc_dom(2)= NIE_DATA%Nr_loc_plus_dom(2)&
+                        -NIE_DATA%Nr_rim(2)
+
+
+                    CALL PRINTF_LOG("Z grid+ range: ",NIE_DATA%Nr_loc_plus_dom)
+                    CALL PRINTF_LOG("Z grid range: ",NIE_DATA%Nr_loc_dom)
+
+                    !-------------------  X ------------------------------------!
+
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "X range", &
+                        "X range", BB, -Anomaly%X_origin)
+
+                    NIE_DATA%Theta_plus_bnd=BB
+
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "X rim", &
+                        "X rim", MM, 0)
+
+                    NIE_DATA%Ntheta_rim=MM
+
+                    NIE_DATA%Ntheta_loc_plus_dom=&
+                        GET_CELL_INDEX(NIE_DATA%Theta_plus_bnd, Anomaly%dx, Anomaly%X_origin)
+
+                    NIE_DATA%Ntheta_loc_dom(1)= NIE_DATA%Ntheta_loc_plus_dom(1)&
+                        +NIE_DATA%Ntheta_rim(1)
+
+                    NIE_DATA%Ntheta_loc_dom(2)= NIE_DATA%Ntheta_loc_plus_dom(2)&
+                        -NIE_DATA%Ntheta_rim(2)
+
+
+                    CALL PRINTF_LOG("X grid+ range: ",NIE_DATA%Ntheta_loc_plus_dom)
+                    CALL PRINTF_LOG("X grid range: ",NIE_DATA%Ntheta_loc_dom)
+
+                    !-------------------  Y ------------------------------------!
+
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Y range", &
+                        "Y range", BB, -Anomaly%Y_origin)
+
+                    run_data%NIE_DATA(I)%Phi_plus_bnd=BB
+
+                    CALL GET_OR_STOP_IF_NOT_POSITIVE(tmp, "Y rim", &
+                        "Y rim", MM, 0)
+
+                    NIE_DATA%Nphi_rim=MM
+                    NIE_DATA%Nphi_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, &
+                        Anomaly%dy, Anomaly%Y_origin)
+
+                    NIE_DATA%Nphi_loc_dom(1)= NIE_DATA%Nphi_loc_plus_dom(1)&
+                        +NIE_DATA%Nphi_rim(1)
+
+                    NIE_DATA%Nphi_loc_dom(2)= NIE_DATA%Nphi_loc_plus_dom(2)&
+                        -NIE_DATA%Nphi_rim(2)
+
+                    CALL PRINTF_LOG("Y grid+ range: ",NIE_DATA%Nphi_loc_plus_dom)
+                    CALL PRINTF_LOG("Y grid range: ",NIE_DATA%Nphi_loc_dom)
+
+                    CALL FSON_GET(tmp, "Nested problem", &
+                        run_data%NIE_DATA(I)%NIE_input_file)
+
+                    Nphi=NIE_DATA%Nphi_loc_dom(2)-NIE_DATA%Nphi_loc_dom(1)+1
+                    NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
+
+                ENDASSOCIATE
+            ENDDO
         ENDASSOCIATE
     ENDSUBROUTINE
 

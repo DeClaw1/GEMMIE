@@ -172,7 +172,7 @@ MODULE HDF5_IO
         CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
         CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
         CHARACTER(len=6) :: nm(3)
-        INTEGER :: Icmp, Ik, I_bnd
+        INTEGER :: Icmp,  I_bnd
         INTEGER :: S(4)
         IF (run_data%solver%SAVE_EM_FIELDS ) THEN
 
@@ -195,26 +195,12 @@ MODULE HDF5_IO
                 ELSE
                     ALLOCATE(EH_cmp(S(1), S(3), S(4)))
                 ENDIF
-                Ik=1
-                DO Icmp=LBOUND(fields(I)%E_a, I_bnd), UBOUND(fields(I)%E_a, I_bnd)
-                    IF (run_data%solver%SPHERICAL) THEN
-                        EH_cmp=RESHAPE(fields(I)%E_a(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
-                    ELSE
-                        EH_cmp=RESHAPE(fields(I)%E_a(:,Icmp,:,:), SHAPE(EH_cmp))
-                    ENDIF
+                DO Icmp=1, 3
+                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a, EH_cmp)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Icmp)), EH_cmp, mpi)
 
-                    CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Ik)), EH_cmp, mpi)
-                    Ik=Ik+1
-                ENDDO
-                Ik=1
-                DO Icmp=LBOUND(fields(I)%H_a, I_bnd), UBOUND(fields(I)%H_a, I_bnd)
-                    IF (run_data%solver%SPHERICAL) THEN
-                        EH_cmp=RESHAPE(fields(I)%H_a(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
-                    ELSE
-                        EH_cmp=RESHAPE(fields(I)%H_a(:,Icmp,:,:), SHAPE(EH_cmp))
-                    ENDIF
-                    CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Ik)), EH_cmp, mpi)
-                    Ik=Ik+1
+                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a, EH_cmp)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Icmp)), EH_cmp, mpi)
                 ENDDO
             ELSE
                 IF (.NOT. ALLOCATED(fields(I)%E_n)) THEN
@@ -227,25 +213,12 @@ MODULE HDF5_IO
                 ELSE
                     ALLOCATE(EH_cmp(S(1), S(3), S(4)))
                 ENDIF
-                Ik=1
-                DO Icmp=LBOUND(fields(I)%E_n, I_bnd), UBOUND(fields(I)%E_n, I_bnd)
-                    IF (run_data%solver%SPHERICAL) THEN
-                        EH_cmp=RESHAPE(fields(I)%E_n(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
-                    ELSE
-                        EH_cmp=RESHAPE(fields(I)%E_n(:,Icmp,:,:), SHAPE(EH_cmp))
-                    ENDIF
-                    CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Ik)), EH_cmp, mpi)
-                    Ik=Ik+1
-                ENDDO
-                Ik=1
-                DO Icmp=LBOUND(fields(I)%H_n, I_bnd), UBOUND(fields(I)%H_n, I_bnd)
-                    IF (run_data%solver%SPHERICAL) THEN
-                        EH_cmp=RESHAPE(fields(I)%H_n(Icmp,:,:,:), SHAPE(EH_cmp),ORDER=[2, 1, 3])
-                    ELSE
-                        EH_cmp=RESHAPE(fields(I)%H_n(:,Icmp,:,:), SHAPE(EH_cmp))
-                    ENDIF
-                    CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Ik)), EH_cmp, mpi)
-                    Ik=Ik+1
+                DO Icmp=1, 3
+                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_n, EH_cmp)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
+
+                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
+                    CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
                 ENDDO
             ENDIF
             CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
@@ -282,43 +255,49 @@ MODULE HDF5_IO
         CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
         CHARACTER(len=6) :: nm(3), num
         CHARACTER(len=20) :: nm2
-        INTEGER :: Icmp, Ik, I_nested, I_bnd
+        INTEGER :: Icmp,  I_nested, I_bnd
         INTEGER :: S(4)
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
         IF (run_data%solver%SAVE_EM_FIELDS ) THEN
 
             CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
+            S=SHAPE(fields(I)%nested(1)%E_a_out)
             IF (run_data%solver%SPHERICAL) THEN
                 nm=names_sph
                 I_bnd=1
+                ALLOCATE(EH_cmp(S(3), S(2), S(4)))
             ELSE
                 nm=names_cart
                 I_bnd=2
+                ALLOCATE(EH_cmp(S(1), S(3), S(4)))
             ENDIF
-            S=SHAPE(fields(I)%nested(1)%E_a_out)
-            ALLOCATE(EH_cmp(S(3), S(2), S(4)))
             DO I_nested=1, SIZE(run_data%NIE_DATA)
-                Ik=1
-                DO Icmp=LBOUND(fields(I)%nested(I_nested)%E_a_out,1), UBOUND(fields(I)%nested(I_nested)%E_a_out, 1)
-                    EH_cmp=RESHAPE(fields(I)%nested(I_nested)%E_a_out(Icmp,:,:,:), SHAPE(EH_cmp), ORDER=[2, 1, 3])
-                    WRITE(nm2, "(A, I4.4)") "Ea"//TRIM(nm(Ik))//"_nested_", I_nested
-                    CALL WRITE_ARRAY_AS_1D(file_id, TRIM(nm2), EH_cmp, mpi)
-                    CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM(nm2), &
-                        "units", "V/m", mpi)
-                    Ik=Ik+1
-                ENDDO
-                Ik=1
-                DO Icmp=LBOUND(fields(I)%nested(I_nested)%H_a_out,1), UBOUND(fields(I)%nested(I_nested)%H_a_out, 1)
-                    EH_cmp=RESHAPE(fields(I)%nested(I_nested)%H_a_out(Icmp,:,:,:), SHAPE(EH_cmp), ORDER=[2, 1, 3])
-                    WRITE(nm2, "(A, I4.4)") "Ha"//TRIM(nm(Ik))//"_nested_", I_nested
-                    CALL WRITE_ARRAY_AS_1D(file_id, TRIM(nm2), EH_cmp, mpi)
-                    CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, TRIM(nm2), &
-                        "units", "A/m", mpi)
-                    Ik=Ik+1
+                DO Icmp=1, SIZE(fields(I)%nested(I_nested)%E_a_out, I_bnd)
+                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, &
+                        fields(I)%nested(I_nested)%E_a_out, EH_cmp)
+                    WRITE(nm2, "(A, I4.4)") "Ea"//TRIM(nm(Icmp))//"_nested_", I_nested
+                    CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), EH_cmp, mpi)
+
+                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, &
+                        fields(I)%nested(I_nested)%H_a_out, EH_cmp)
+                    WRITE(nm2, "(A, I4.4)") "Ha"//TRIM(nm(Icmp))//"_nested_", I_nested
+                    CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), EH_cmp, mpi)
                 ENDDO
             ENDDO
             CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REODRER_FIELD_CMP(I_cmp, I_bnd, E_in, E_out)
+        INTEGER, INTENT(IN) :: I_cmp, I_bnd
+        COMPLEX(DP), INTENT(IN) :: E_in(:,:,:,:)
+        COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:)
+        IF (I_bnd==1) THEN
+            E_out=RESHAPE(E_in(I_cmp,:,:,:), SHAPE(E_out), ORDER=[2, 1, 3])
+        ELSEIF(I_bnd==2) THEN
+            E_out=RESHAPE(E_in(:,I_cmp,:,:), SHAPE(E_out))
+        ENDIF
+
     ENDSUBROUTINE
 
     SUBROUTINE WRITE_STATIONS_POSITIONS(run_data, I,  mpi)

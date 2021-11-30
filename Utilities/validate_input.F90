@@ -186,12 +186,22 @@ CONTAINS
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
                 run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
             CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
-            IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
-                CALL LOGGER_ERROR("Following domains are inconsistent:")
-                CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                CALL FINALIZE_GEMMIE()
-                STOP 111
+            IF (run_data%solver%SPHERICAL) THEN
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
+            ELSE
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%CART_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
             ENDIF
 
             CALL SHOW_GENERAL_INFO(run_data)

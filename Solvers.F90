@@ -280,12 +280,22 @@ CONTAINS
             
             CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
 
-            IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
-                CALL LOGGER_ERROR("Following domains are inconsistent:")
-                CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                CALL FINALIZE_GEMMIE()
-                STOP 111
+            IF (run_data%solver%SPHERICAL) THEN
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
+            ELSE
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%CART_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
             ENDIF
             CALL PRINT_NESTED_DATA(run_data_prev%NIE_DATA(I_n))
             CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n), run_data)
@@ -558,7 +568,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(INOUT) :: field_out(1:,1:,0:,0:,0:,1:,1:)
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:,:,:,:)
-        INTEGER :: Ny, Nx, Ky, Ny2(2), Kx
+        INTEGER :: Ny,  Ky, Ny2(2), Kx
         INTEGER :: TMP_BNDS(7,2)
         REAL(DP), ALLOCATABLE :: Cx(:,:,:), Cy(:,:,:), Cz(:,:,:)
         INTEGER :: Ix, Iy, Iz, Jx, Jy, Jz, Ic, Lx, Ly
@@ -579,44 +589,43 @@ CONTAINS
         Kx= SIZE(field_out,6)/SIZE(field_in,6)
         TMP_BNDS(:,1)=LBOUND(field_out)
         TMP_BNDS(:,2)=UBOUND(field_out)
-        TMP_BNDS(7,2)=TMP_BNDS(7,2)*Ky
+        TMP_BNDS(7,2)=SIZE(field_in,7)*Ky
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(TMP, TMP_BNDS)
-
-        DO Ic=1,3
-            P_in(Ic)=UBOUND(field_in,Ic+2)
-            P_out(Ic)=UBOUND(field_out, Ic+2)
-        ENDDO
-        ALLOCATE(Cz(0:P_in(1), 0:P_out(1), SIZE(field_out,1)))
-        ALLOCATE(Cx(0:P_in(2), 0:P_out(2), Kx))
-        ALLOCATE(Cy(0:P_in(3), 0:P_out(3), Ky))
-
-        DO Iz=1, SIZE(field_out,1)
-            z=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
-            Jz=Z_COORD_IN_LOC_PLUS_DOMAIN(NIE_domain, z)
-            Cz(:,:,Iz)=GET_PROJECTION_COEFFS(Anomaly%z(Iz-1:Iz), &
-                NIE_domain%Cart_Main_Domain%z(Jz-1:Jz),P_in(1), P_out(1))
-            JJz(Iz)=Jz
-        ENDDO    
-
-        DO Ix=1, Kx
-            xy=[Ix-1,Ix]*Anomaly%dx
-            Cx(:,:,Ix)=GET_PROJECTION_COEFFS(xy(1), xy(2), R_ZERO,& 
-                NIE_domain%Cart_Main_Domain%dx,P_in(2), P_out(2))
-        ENDDO    
-
-        DO Iy=1, Ky
-            xy=[Iy-1,Iy]*Anomaly%dy
-            Cy(:,:,Iy)=GET_PROJECTION_COEFFS(xy(1), xy(2), R_ZERO,& 
-                NIE_domain%Cart_Main_Domain%dy,P_in(3), P_out(3))
-        ENDDO    
-
         IF (SIZE(field_in,7)>0) THEN
+            DO Ic=1,3
+                P_in(Ic)=UBOUND(field_in,Ic+2)
+                P_out(Ic)=UBOUND(field_out, Ic+2)
+            ENDDO
+            ALLOCATE(Cz(0:P_in(1), 0:P_out(1), SIZE(field_out,1)))
+            ALLOCATE(Cx(0:P_in(2), 0:P_out(2), Kx))
+            ALLOCATE(Cy(0:P_in(3), 0:P_out(3), Ky))
+
+            DO Iz=1, SIZE(field_out,1)
+                z=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
+                Jz=Z_COORD_IN_LOC_PLUS_DOMAIN(NIE_domain, z)
+                Cz(:,:,Iz)=GET_PROJECTION_COEFFS(Anomaly%z(Iz-1:Iz), &
+                    NIE_domain%Cart_Main_Domain%z(Jz-1:Jz),P_in(1), P_out(1))
+                JJz(Iz)=Jz
+            ENDDO    
+
+            DO Ix=1, Kx
+                xy=[Ix-1,Ix]*Anomaly%dx
+                Cx(:,:,Ix)=GET_PROJECTION_COEFFS(xy(1), xy(2), R_ZERO,& 
+                    NIE_domain%Cart_Main_Domain%dx,P_in(2), P_out(2))
+            ENDDO    
+
+            DO Iy=1, Ky
+                xy=[Iy-1,Iy]*Anomaly%dy
+                Cy(:,:,Iy)=GET_PROJECTION_COEFFS(xy(1), xy(2), R_ZERO,& 
+                    NIE_domain%Cart_Main_Domain%dy,P_in(3), P_out(3))
+            ENDDO    
+
             DO Iy=TMP_BNDS(7,1), TMP_BNDS(7,2)
                 Jy=(Iy-1)/Ky+1
-                Ly=Iy-(Jy-1)*Ky+1
+                Ly=Iy-(Jy-1)*Ky
                 DO Ix=TMP_BNDS(6,1), TMP_BNDS(6,2)
                     Jx=(Ix-1)/Kx+1
-                    Lx=Ix-(Jx-1)*Kx+1
+                    Lx=Ix-(Jx-1)*Kx
                     DO Iz=TMP_BNDS(1,1), TMP_BNDS(1,2)
                         CALL PROJECT_LOCAL_FIELD(Iz, JJz(Iz), Cz(:,:,Iz), &
                             Cx(:,:,Lx), Cy(:,:,Ly), &
@@ -626,9 +635,8 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
-
+        Ny2=-1
         CALL REBALANCE_ARRAY_SUBSECTION(TMP, Ny2, mpi, field_out)
-
     ENDSUBROUTINE
 
     SUBROUTINE PROJECT_LOCAL_FIELD(Kz, Lz, Cz, Cx, Cy, field_in, field_out)
@@ -1573,19 +1581,6 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES_CART(&
-            run_data,  A_or_S, E_or_J,  mpi, Apply_to_EJ, SRC_HASH, OP_cache, fields)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        LOGICAL, INTENT(IN) :: A_or_S
-        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        LOGICAL, INTENT(IN) :: Apply_to_EJ
-        INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-
-        STOP "NOT IMPLEMENTED"
-    ENDSUBROUTINE
 
     FUNCTION IS_NOT_DIST_SOURCE(run_data, I_src,  A_or_S, Apply_to_EJ) RESULT(RES)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -1892,8 +1887,6 @@ CONTAINS
                 run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
 
             CALL ALLOCATE_E_LOC_PLUS_DOM_CART(run_data, I_nested, E_in,  J_out)
-
-
             DO Iy=Ny(1), Ny(2)
                 DO Ix=Nx(1), Nx(2) 
                     DO Iz=Nz(1), Nz(2)
@@ -1948,9 +1941,6 @@ CONTAINS
             E_out_BNDS(:,1)=[Nr(1), Ntheta(1), E_THETA, Nphi1]
             E_out_BNDS(:,2)=[Nr(2), Ntheta(2), E_R, Nphi2]
 
-            IF (Nphi2>=Nphi1) THEN
-                E_out_BNDS(4,:)=0
-            ENDIF
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_out_BNDS)
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -1980,10 +1970,6 @@ CONTAINS
             E_out_BNDS(1,:)=Nz
             E_out_BNDS(6,:)=Nx
             E_out_BNDS(7,:)=Ny
-
-            IF (Ny(2)<Ny(1)) THEN
-                E_out_BNDS(7,:)=0
-            ENDIF
 
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_out_BNDS)
         ENDASSOCIATE
@@ -2097,7 +2083,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: I, Ns 
-        TYPE (BACKGROUND_TYPE) :: bkg
         Ns=SIZE(run_data%Sources)
 
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
@@ -2935,9 +2920,6 @@ CONTAINS
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol_sph(:, :, :,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_guess_sph(:, :, :,:,:,:,:)
-
-        INTEGER :: IERROR
-        CHARACTER(len=2048) :: ERR_MSG
 
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol_sph)

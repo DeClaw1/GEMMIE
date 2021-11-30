@@ -2269,8 +2269,8 @@ CONTAINS
         
         IF (SIZE(A_out,2)/=M2(2)-M2(1)+1) THEN
             PRINT*, "Inconsistent arrays' size in REBALANCE ARRAY SECTION:" 
-            PRINT*, SIZE(A_out,2), M2(2)-M2(1)+1
-            PRINT*, "In "//__FILE__, "at ", __LINE__
+            PRINT*, "At", mpi%me, " : ",  SIZE(A_out,2), M2(2)-M2(1)+1
+            PRINT*, "In "//__FILE__, " at ", __LINE__
             STOP 112
         ENDIF
 
