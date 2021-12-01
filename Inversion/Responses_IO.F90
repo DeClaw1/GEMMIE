@@ -376,6 +376,14 @@ MODULE RESPONSES_IO
                                 CALL GET_RECV_GRID_POSITION(run_data, Stations0(Jst)%coords, &
                                     Stations0(Jst)%grid_coords, load_resp)
                                 IF (load_resp) THEN
+                                    IF (run_data%inv_input%interp_recv) THEN
+                                        CALL GET_INV_RAD_INTERP_COEFFS(run_data, &
+                                            Stations0(Jst)%coords, &
+                                            Stations0(Jst)%grid_coords, & 
+                                            Stations0(Jst)%interp_coeffs)
+                                        PRINT*, Stations0(Jst)%interp_coeffs
+                                       
+                                    ENDIF
                                     CALL ADD_TO_LIST_SORTED(loc_stations_lst, Jst)
                                     CALL LOAD_STATION(st_id,  Stations0(Jst), freqs_list, bs_list, Nrf)
                                 ELSEIF(mpi%master) THEN

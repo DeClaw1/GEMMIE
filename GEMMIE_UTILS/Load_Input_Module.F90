@@ -406,6 +406,7 @@ CONTAINS
         run_data%inv_input%use_DM=run_data%inv_input%use_DM .OR. &
             run_data%inv_input%search_DM .OR. run_data%inv_input%opt_DM_at_start 
 
+        CALL SET_IF_DEFINED(pinv, "Interpolate to recievers", run_data%inv_input%interp_recv)
     
         CALL SET_IF_DEFINED(pinv, "Store fields for responses",  run_data%inv_input%store_fields)
 

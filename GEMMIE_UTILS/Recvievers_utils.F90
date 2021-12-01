@@ -12,6 +12,8 @@ MODULE RECIEVERS_UTILS_MODULE
 
     REAL(DP), PARAMETER ::GROUND_LEVEL_THRESHOLD=1E-9_DP  !1 nanometer
 
+    REAL(DP), PARAMETER :: RECV_DIST_TH2=1e-4_DP
+
     INTERFACE GET_RECV_POSITION
         MODULE PROCEDURE GET_COORDS_BY_GRID_ARRAY
         MODULE PROCEDURE GET_COORDS_BY_GRID_SITE
@@ -21,11 +23,16 @@ MODULE RECIEVERS_UTILS_MODULE
         MODULE PROCEDURE GET_GRID_COORDS_ARRAY
         MODULE PROCEDURE GET_GRID_COORDS_SITE
     ENDINTERFACE
-
+    INTERFACE GET_INV_RAD_INTERP_COEFFS
+        MODULE PROCEDURE GET_INV_RAD_INTERP_COEFFS_ARR
+        MODULE PROCEDURE GET_INV_RAD_INTERP_COEFFS_XY
+    ENDINTERFACE
     PUBLIC :: OBTAIN_PHI_RECV
     PUBLIC :: GET_OBS_COORDS_SPH, GET_OBS_COORDS_CART
     PUBLIC :: GET_INTERVALS_CENTRES
     PUBLIC :: GET_RECV_POSITION, GET_RECV_GRID_POSITION
+    PUBLIC :: GET_INV_RAD_INTERP_COEFFS
+
 CONTAINS
 
     SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv, I_src)
@@ -268,7 +275,8 @@ CONTAINS
         REAL(DP) :: dx, dy
         REAL(DP) :: sz, sx, sy
         REAL(DP) :: x1, y1
-        REAL(DP) :: x0, y0, z0, dd
+        REAL(DP) :: x0, y0, z0
+        LOGICAL :: chk
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
             Ny_loc=run_data%CART_Anomaly%Ny_loc
 
@@ -295,8 +303,18 @@ CONTAINS
         sy=(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y1)
 
         IF (sz**2+sy**2+sx**2 >EPSILON(R_ONE)) THEN
-            PRINT*, x, y, z, "||", sx, sy, sz
+            chk=INSIDE_FRAME(x1, y1, dx, dy, Ix, Iy, &
+                run_data%Cart_recvs%xshifts,&
+                run_data%Cart_recvs%yshifts)
+            !IF (chk) THEN
+            !    PRINT*, 'Inside frame', x, y, Ix, Iy, SQRT(sx**2+sy**2)
+            !ELSE
+                !PRINT*, 'Outside frame. Min dist to cell:', &
+                 !   MIN(x1-(Ix-1)*dx, y1-(Iy-1)*dy,  (Ix)*dx-x1, (Iy)*dy-y1), SQRT(sx**2+sy**2)
+            IF  (.NOT. chk)   PRINT*, "OUT:",  SQRT(sx**2+sy**2)
+           !ENDIF
         ENDIF
+
         Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%xshifts)
         AT_THIS_PROC= (Ny_loc(1) <= Iy .AND. Iy <= Ny_loc(2))
 
@@ -308,6 +326,68 @@ CONTAINS
 
         ENDIF
     ENDSUBROUTINE
+
+    FUNCTION INSIDE_FRAME(x, y, dx, dy, Ix, Iy, xs, ys) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x, y
+        REAL(DP), INTENT(IN) :: dx, dy
+        INTEGER, INTENT(IN) :: Ix, Iy
+        REAL(DP), INTENT(IN) :: xs(:), ys(:)
+        LOGICAL :: RES
+        REAL(DP) :: xb(2), yb(2)
+        REAL(DP) :: xss(2), yss(2)
+
+        xss(1)=MINVAL(xs)
+        xss(2)=MAXVAL(xs)
+
+        yss(1)=MINVAL(ys)
+        yss(2)=MAXVAL(ys)
+
+        xb(1)=Ix*dx-dx*R_HALF+xss(1)
+        xb(2)=Ix*dx-dx*R_HALF+xss(2)
+
+        yb(1)=Iy*dy-dy*R_HALF+yss(1)
+        yb(2)=Iy*dy-dy*R_HALF+yss(2)
+        RES= x>=xb(1) .AND. x<=xb(2) .AND. y>=yb(1) .AND. y<=yb(2)
+    ENDFUNCTION
+
+    SUBROUTINE GET_INV_RAD_INTERP_COEFFS_ARR(run_data, coords, grid_coords,  interp_coeffs)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(IN) :: coords(3)
+        INTEGER, INTENT(INOUT) :: grid_coords(3)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: interp_coeffs(:)
+        CALL GET_INV_RAD_INTERP_COEFFS_XY(run_data, coords(1), coords(2), &
+            grid_coords(2), grid_coords(3),  interp_coeffs)
+        grid_coords(1)=(grid_coords(1)-1)/SIZE(interp_coeffs)+1
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_INV_RAD_INTERP_COEFFS_XY(run_data, x, y, Ix, Iy,  interp_coeffs)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(IN) :: x, y
+        INTEGER, INTENT(IN) :: Ix, Iy
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: interp_coeffs(:)
+
+        REAL(DP) :: x1, y1, rc2, sr2
+        REAL(DP) :: R2(SIZE(run_data%Cart_recvs%xshifts))
+        INTEGER :: Imin
+        IF (ALLOCATED(interp_coeffs)) DEALLOCATE(interp_coeffs)
+
+        x1=x + run_data%CART_Anomaly%X_origin-(Ix-R_HALF)*run_data%CART_Anomaly%dx
+        y1=y + run_data%CART_Anomaly%X_origin-(Iy-R_HALF)*run_data%CART_Anomaly%dy
+        R2=(x1-run_data%Cart_recvs%xshifts)**2+(y1-run_data%Cart_recvs%yshifts)**2
+        rc2=run_data%CART_Anomaly%dx**2+run_data%CART_Anomaly%dy**2
+
+        ALLOCATE(interp_coeffs(SIZE(R2)))
+        Imin=MINLOC(R2,1)
+        IF (R2(Imin) <=rc2*RECV_DIST_TH2) THEN
+            interp_coeffs=R_ZERO
+            interp_coeffs(Imin)=R_ONE
+        ELSE
+            R2=R_ONE/R2
+            sr2=SUM(R2)
+            interp_coeffs=R2/sr2
+        ENDIF
+    ENDSUBROUTINE
+
 
     FUNCTION POS_SEARCH(x, A) RESULT(Ipos)
         REAL(DP), INTENT(IN) :: x

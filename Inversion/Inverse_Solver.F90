@@ -1196,6 +1196,11 @@ CONTAINS
             TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
             COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
 
+            IF (ALLOCATED(Station%interp_coeffs)) THEN
+                CALL EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, fields, E, H)
+                RETURN
+            ENDIF
+
             ASSOCIATE(&
                     Iz=>Station%grid_coords(1), &
                     Ix=>Station%grid_coords(2), &
@@ -1210,6 +1215,38 @@ CONTAINS
                         fields(I_src)%E_n(Iz, :,  Ix, Iy)
                     H=fields(I_src)%H_a(Iz, :, Ix, Iy)+&
                         fields(I_src)%H_n(Iz, :, Ix, Iy)
+                ENDIF
+            ENDASSOCIATE
+        ENDSUBROUTINE
+
+        SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, fields, E, H)
+            TYPE (STATION_TYPE), INTENT(IN) :: Station
+            INTEGER, INTENT(IN) :: I_src
+            TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+            COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
+            COMPLEX(DP) :: TMP(SIZE(Station%interp_coeffs))
+            INTEGER :: K1, K2, Ic
+            ASSOCIATE(&
+                    Id=>Station%grid_coords(1), &
+                    Ix=>Station%grid_coords(2), &
+                    Iy=>Station%grid_coords(3), &
+                    C=>Station%interp_coeffs)
+                K1=(Id-1)*SIZE(Station%interp_coeffs)+1
+                K2=(Id)*SIZE(Station%interp_coeffs)
+                IF (fields(I_src)%SPHERICAL) THEN
+                    PRINT*, "NOT IMPLEMENTED", __FILE__, __LINE__
+                    STOP 23
+                ELSE
+                    DO Ic=E_X, E_Z
+                        TMP=fields(I_src)%E_a(K1:K2, Ic, Ix, Iy)+&
+                            fields(I_src)%E_n(K1:K2, Ic,  Ix, Iy)
+                        E(Ic)=SUM(C*TMP)
+                    ENDDO
+                    DO Ic=H_X, H_Z
+                        TMP=fields(I_src)%H_a(K1:K2, Ic, Ix, Iy)+&
+                            fields(I_src)%H_n(K1:K2, Ic,  Ix, Iy)
+                        H(Ic)=SUM(C*TMP)
+                    ENDDO
                 ENDIF
             ENDASSOCIATE
         ENDSUBROUTINE
@@ -1294,9 +1331,15 @@ CONTAINS
 
         SUBROUTINE ADD_SRC_TO_FIELDS(Station, E, H,  adjoint_fields)
             TYPE (STATION_TYPE), INTENT(IN) :: Station
-            TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: adjoint_fields(:)
             COMPLEX(DP), INTENT(IN) :: E(E_X:,:), H(H_X:,:)
+            TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: adjoint_fields(:)
             INTEGER :: I
+
+            IF (ALLOCATED(Station%interp_coeffs)) THEN
+                CALL ADD_SRC_TO_FIELDS_INTERP(Station, E, H,  adjoint_fields)
+                RETURN
+            ENDIF
+
 
             ASSOCIATE(Iz=>Station%grid_coords(1),&
                     Ix=>Station%grid_coords(2), &
@@ -1313,6 +1356,34 @@ CONTAINS
             ENDASSOCIATE
         ENDSUBROUTINE
 
+        SUBROUTINE ADD_SRC_TO_FIELDS_INTERP(Station, E, H,  adjoint_fields)
+            TYPE (STATION_TYPE), INTENT(IN) :: Station
+            COMPLEX(DP), INTENT(IN) :: E(E_X:,:), H(H_X:,:)
+            TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: adjoint_fields(:)
+            INTEGER :: I
+            INTEGER :: K1, K2, Iz, Js
+            ASSOCIATE(&
+                    Id=>Station%grid_coords(1), &
+                    Ix=>Station%grid_coords(2), &
+                    Iy=>Station%grid_coords(3), &
+                    C=>Station%interp_coeffs)
+                K1=(Id-1)*SIZE(Station%interp_coeffs)+1
+                K2=(Id)*SIZE(Station%interp_coeffs)
+
+                DO I=1, SIZE(E,2)
+                    IF (adjoint_fields(I)%SPHERICAL) THEN
+                        PRINT*, "NOT IMPLEMENTED", __FILE__, __LINE__
+                        STOP 23
+                    ELSE
+                        DO Iz=K1, K2
+                            Js=Iz-K1+1
+                            CALL ADD_TO(adjoint_fields(I)%E_a(Iz, :, Ix, Iy), C(Js)*E(:,I))
+                            CALL ADD_TO(adjoint_fields(I)%H_a(Iz, :, Ix, Iy), C(Js)*H(:,I))
+                        ENDDO
+                    ENDIF
+                ENDDO
+            ENDASSOCIATE
+        ENDSUBROUTINE
        
         SUBROUTINE CALCULATE_ADJOINT_SOURCES_VALUES(Station, Irp, fields, E, H, E_b, H_b)
             TYPE(STATION_TYPE), INTENT(INOUT) :: Station
