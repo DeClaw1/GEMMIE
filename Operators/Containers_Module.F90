@@ -563,12 +563,16 @@ CONTAINS
         IF (SRC_HASH<=0) RETURN
         DO I=1, SIZE(run_data%Sources)
             IF (SRC_HASH/=GET_OP_HASH(run_data,I)) CYCLE
-            IF (ALLOCATED(fields(I)%E_sol_sph)) DEALLOCATE(fields(I)%E_sol_sph)
             IF (ALLOCATED(fields(I)%E_bkg_sph)) DEALLOCATE(fields(I)%E_bkg_sph)
             IF (ALLOCATED(fields(I)%E_bkg_add_sph)) DEALLOCATE(fields(I)%E_bkg_add_sph)
-            IF (ALLOCATED(fields(I)%E_sol_cart)) DEALLOCATE(fields(I)%E_sol_cart)
             IF (ALLOCATED(fields(I)%E_bkg_cart)) DEALLOCATE(fields(I)%E_bkg_cart)
             IF (ALLOCATED(fields(I)%E_bkg_add_cart)) DEALLOCATE(fields(I)%E_bkg_add_cart)
+
+            IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) THEN
+                IF (ALLOCATED(fields(I)%E_sol_sph)) DEALLOCATE(fields(I)%E_sol_sph)
+                IF (ALLOCATED(fields(I)%E_sol_cart)) DEALLOCATE(fields(I)%E_sol_cart)
+            ENDIF
+
             IF (ALLOCATED(fields(I)%E_n)) DEALLOCATE(fields(I)%E_n)
             IF (ALLOCATED(fields(I)%E_a)) DEALLOCATE(fields(I)%E_a)
             IF (ALLOCATED(fields(I)%H_n)) DEALLOCATE(fields(I)%H_n)

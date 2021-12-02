@@ -274,7 +274,7 @@ CONTAINS
             CHARACTER(LEN=*),INTENT(IN):: text
             REAL(TIME_P),INTENT(IN)::time
             CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_TIME_FMT) trim(text), time," s"
+            WRITE (message,CALC_TIME_FMT) ADJUSTL(text), time," s"
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
 
@@ -290,7 +290,7 @@ CONTAINS
             CHARACTER(LEN=*),INTENT(IN):: text
             REAL(TIME_P),INTENT(IN)::s
             CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s, " GB per   process"
+            WRITE (message,'(A, 1ES10.2E2, A)')  ADJUSTL(text) , s, " GB per   process"
             CALL LOGGER(TRIM(message)) 
         END SUBROUTINE
 

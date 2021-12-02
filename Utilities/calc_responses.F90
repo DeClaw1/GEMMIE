@@ -393,35 +393,37 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: colat, lon
             REAL(DP) :: X, Y, Z
             REAL(DP) :: angle_proj
+            LOGICAL :: crt
             Z=R_ZERO
             c=prms%sc
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
-            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id, crt)
+            IF (crt) THEN
+                CALL ADD_ATTRIBUTE(file_id,  "Data origin", &
+                    "This file is constructed by using set of EDI files")
 
-            CALL ADD_ATTRIBUTE(file_id,  "Data origin", &
-                "This file is constructed by using set of EDI files")
-
-            IF (prms%conj) THEN
-                CALL LOGGER("The input values will be CONJUGATED during conversion")
-                CALL ADD_ATTRIBUTE(file_id,  "Convention", &
-                    "The input complex values are CONJUGATED during conversion")
-            ELSE
-                CALL ADD_ATTRIBUTE(file_id,  "Convention", &
-                    "The input complex values are not changed during conversion")
-            ENDIF
-            IF ( prms%var_as_err) THEN
-                CALL LOGGER("<VAL>VAR are treated as _ERRORS_")
-                CALL ADD_ATTRIBUTE(file_id,  Uncertainty_nm, &
-                    "The VAR data are treated as "//Uncertainty_nm)
-            ELSE
-                CALL ADD_ATTRIBUTE(file_id, Uncertainty_nm , &
-                    "The VAR data are treated as square of "//Uncertainty_nm)
+                IF (prms%conj) THEN
+                    CALL LOGGER("The input values will be CONJUGATED during conversion")
+                    CALL ADD_ATTRIBUTE(file_id,  "Convention", &
+                        "The input complex values are CONJUGATED during conversion")
+                ELSE
+                    CALL ADD_ATTRIBUTE(file_id,  "Convention", &
+                        "The input complex values are not changed during conversion")
+                ENDIF
+                IF ( prms%var_as_err) THEN
+                    CALL LOGGER("<VAL>VAR are treated as _ERRORS_")
+                    CALL ADD_ATTRIBUTE(file_id,  Uncertainty_nm, &
+                        "The VAR data are treated as "//Uncertainty_nm)
+                ELSE
+                    CALL ADD_ATTRIBUTE(file_id, Uncertainty_nm , &
+                        "The VAR data are treated as square of "//Uncertainty_nm)
+                ENDIF
             ENDIF
 
             CALL GET_UNIQ_FREQS(fin_name, U_freqs)
             CALL GET_FREQS_IN_RNG(prms, U_freqs)
 
-            CALL WRITE_ARRAY(U_freqs, "Frequencies", file_id)
+            !CALL WRITE_ARRAY(U_freqs, "Frequencies", file_id)
 
             CALL PRINTF_LOG("Total number of frequencies in output: ", SIZE(U_freqs) )
             CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
@@ -508,6 +510,10 @@ PROGRAM PREPARE_RESPONSES
 
                         Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
                         Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
+
+                        CALL SET_UNCRT_FOR_W_OBS( 0.025_DP, &
+                            Station%obs_data(1)%W)
+
                     ENDIF
 
                     CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
@@ -893,6 +899,14 @@ PROGRAM PREPARE_RESPONSES
             ENDDO
         ENDSUBROUTINE
 
+        SUBROUTINE SET_UNCRT_FOR_W_OBS( level, W)
+            REAL(DP), INTENT(IN) :: level
+            REAL(DP), INTENT(INOUT) :: W(1,2)
+            INTEGER :: I
+            DO I=1, SIZE(W,2)
+                W(1,I)=MAX(W(1,I), level)
+            ENDDO
+        ENDSUBROUTINE
 
         SUBROUTINE GET_UNCRT_FOR_CMPLX_TENSOR(Z, level, ntp, U)
             COMPLEX(DP), INTENT(IN) :: Z(:,:)

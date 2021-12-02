@@ -2377,6 +2377,8 @@ CONTAINS
 
             IF (run_data%solver%ONLY_CALC_TENSORS) CYCLE ALL_SOURCES
 
+            CALL SET_SOL_AT_PREV_PREIOD_AS_GUESS(run_data, SRC_HASH, fields)
+
             DO K_op=1, Ns
                 IF (GET_OP_HASH(run_data, K_op)/=OP_HASH) CYCLE
 
@@ -3040,4 +3042,48 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE SET_SOL_AT_PREV_PREIOD_AS_GUESS(run_data, SRC_HASH, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        INTEGER :: J, K, SRC_HASH_PREV
+        INTEGER :: Iprev
+        INTEGER :: BND_SPH(4,2), BND_CART(7,2)
+
+        IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) RETURN
+        SRC_HASH_PREV=GET_OP_HASH(run_data, SRC_HASH-1)
+        IF (SRC_HASH_PREV<=0) RETURN
+        Iprev=-2
+        
+        DO K=1, SIZE(fields)
+            J=GET_OP_HASH(run_data, K)
+            IF (Iprev==-2 .AND. J==SRC_HASH_PREV) THEN
+                Iprev=K
+                EXIT
+            ENDIF
+        ENDDO
+
+        IF (fields(Iprev)%SPHERICAL) THEN
+            BND_SPH(:,1)=LBOUND(fields(Iprev)%E_sol_sph)
+            BND_SPH(:,2)=UBOUND(fields(Iprev)%E_sol_sph)
+        ELSE
+            BND_CART(:,1)=LBOUND(fields(Iprev)%E_sol_cart)
+            BND_CART(:,2)=UBOUND(fields(Iprev)%E_sol_cart)
+        ENDIF
+
+        K=SRC_HASH
+        IF (fields(Iprev)%SPHERICAL) THEN
+            DO J=Iprev, SRC_HASH-1
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_sph, BND_SPH)
+                fields(K)%E_guess_sph=fields(J)%E_sol_sph
+                K=K+1
+            ENDDO
+        ELSE
+            DO J=Iprev, SRC_HASH-1
+                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_cart, BND_CART)
+                fields(K)%E_guess_cart=fields(J)%E_sol_cart
+                K=K+1
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
 END MODULE  

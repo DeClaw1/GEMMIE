@@ -1762,9 +1762,11 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         IF (mpi%master) CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
     ENDSUBROUTINE
-    SUBROUTINE OPEN_OR_CREATE_FILE_SERIAL(fname, file_id)
+
+    SUBROUTINE OPEN_OR_CREATE_FILE_SERIAL(fname, file_id, crt)
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER(HID_T), INTENT(OUT) :: file_id
+        LOGICAL, OPTIONAL, INTENT(OUT) :: crt
         INTEGER     ::   h5_error, h5_error2 
         CALL h5eset_auto_f(0, h5_error) 
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
@@ -1772,9 +1774,11 @@ CONTAINS
         CALL h5fopen_f (fname, H5F_ACC_RDWR_F, file_id, h5_error)
         CALL h5eset_auto_f(1, h5_error2) 
         CALL CHECK_STOP_HDF5(h5_error2, __FILE__, __LINE__)
+        IF (PRESENT(crt)) crt=.FALSE.
         IF (h5_error<0) THEN
             CALL h5fcreate_f (fname, H5F_ACC_TRUNC_F, file_id, h5_error)
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+            IF (PRESENT(crt)) crt=.TRUE.
         ENDIF
     ENDSUBROUTINE
 

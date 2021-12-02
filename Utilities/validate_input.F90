@@ -16,6 +16,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE NIE_UTILITIES
     USE INVERSE_SOLVER_MODULE 
     USE INFORMATION_MODULE
+    USE CARTESIAN_OPERATORS_MODULE
     IMPLICIT NONE
 
 
@@ -125,6 +126,8 @@ CONTAINS
             CALL LOGGER("============== Checking input for inversion =================")
             inv_problem%mpi=mpi
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
+            CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
+            CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)
             RETURN
         ENDIF
 
@@ -237,4 +240,22 @@ CONTAINS
          PRINT*, '}'
  
      ENDSUBROUTINE
+
+    SUBROUTINE PRINT_CONTRAST(run_data)
+         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+         INTEGER :: Iz
+         REAL(DP) :: min_sg, max_sg
+         REAL(DP), ALLOCATABLE :: sigb(:)
+         IF (run_data%solver%Spherical) RETURN
+         IF (.NOT. ALLOCATED(run_data%siga)) RETURN
+         CALL GET_SIGB_FOR_ANOMALY(run_data%work_bkg, run_data%CART_Anomaly, sigb)
+         ASSOCIATE (siga=>run_data%siga) 
+             DO Iz=1, SIZE(siga,1)
+                 min_sg=MINVAL(siga(Iz,:,:))
+                 max_sg=MAXVAL(siga(Iz,:,:))
+                 PRINT*, 'At layer ', Iz, 'contrast: ', MAX(sigb(Iz)/min_sg, max_sg/sigb(Iz)), '#', max_sg, min_sg, sigb(Iz)
+             ENDDO
+         ENDASSOCIATE
+    ENDSUBROUTINE
+
 ENDPROGRAM

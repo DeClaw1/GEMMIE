@@ -1559,10 +1559,8 @@ CONTAINS
                     IF (SRC_HASH==SRC_HASH_PREV) CYCLE ALL_SOURCES
                     SRC_HASH_PREV=SRC_HASH
                     CALL CALCULATE_ADJOINT_RHS(run_data, mpi, SRC_HASH, OP_cache, adjoint_fields)
-
                     CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
                         SRC_HASH, OP_cache, adjoint_fields)
-
                 ENDDO  ALL_SOURCES
 
                 gradient=C_ZERO
@@ -1577,6 +1575,48 @@ CONTAINS
 
 
         ENDSUBROUTINE 
+
+        SUBROUTINE SET_SOL_AT_PREV_PREIOD_AS_GUESS(run_data, SRC_HASH, fields)
+            TYPE(RUN_INPUT), INTENT(IN) :: run_data
+            INTEGER, INTENT(IN) :: SRC_HASH
+            TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+            INTEGER :: J, K, SRC_HASH_PREV
+            INTEGER :: Iprev, Isrc
+            INTEGER :: BND_SPH(4,2), BND_CART(7,2)
+            SRC_HASH_PREV=SRC_HASH-1
+            IF (SRC_HASH_PREV<=0) RETURN
+            Iprev=-2
+            Isrc=-2
+            DO K=1, SIZE(fields)
+                J=GET_OP_HASH(run_data, K)
+                IF (Iprev==-2 .AND. J==SRC_HASH_PREV) Iprev=K
+                IF (Isrc==-2 .AND. J==SRC_HASH) Isrc=K
+                IF (Iprev>0 .AND. Isrc>0) EXIT
+            ENDDO
+
+            IF (fields(Iprev)%SPHERICAL) THEN
+                BND_SPH(:,1)=LBOUND(fields(Iprev)%E_sol_sph)
+                BND_SPH(:,2)=UBOUND(fields(Iprev)%E_sol_sph)
+            ELSE
+                BND_CART(:,1)=LBOUND(fields(Iprev)%E_sol_cart)
+                BND_CART(:,2)=UBOUND(fields(Iprev)%E_sol_cart)
+            ENDIF
+
+            K=Isrc
+            IF (fields(Iprev)%SPHERICAL) THEN
+                DO J=Iprev, Isrc-1
+                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_sph, BND_SPH)
+                    fields(K)%E_guess_sph=fields(J)%E_sol_sph
+                    K=K+1
+                ENDDO
+            ELSE
+                DO J=Iprev, Isrc-1
+                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_cart, BND_CART)
+                    fields(K)%E_guess_cart=fields(J)%E_sol_cart
+                    K=K+1
+                ENDDO
+            ENDIF
+        ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_ADJOINT_RHS(run_data, mpi, SRC_HASH, OP_cache, fields)
             TYPE(RUN_INPUT), INTENT(IN) :: run_data

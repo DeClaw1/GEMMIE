@@ -306,6 +306,9 @@ CONTAINS
         CALL SET_IF_DEFINED(input_data, "Reuse tensors", &
                solver_ctl%ALLOW_REUSE_TENSORS)
 
+        CALL SET_IF_DEFINED(input_data, "Previous solution as guess", &
+               solver_ctl%USE_PREVIOUS_SOL_AS_GUESS)
+
         CALL SET_IF_DEFINED(input_data, "Calculate tensors only", &
             solver_ctl%ONLY_CALC_TENSORS)
 
