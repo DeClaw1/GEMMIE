@@ -10,6 +10,7 @@ MODULE CONTAINERS_MODULE
     IMPLICIT NONE
     PRIVATE
 
+
     TYPE :: NESTED_FIELDS_DATA
         COMPLEX(DP), ALLOCATABLE :: J_loc_sph( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_rhs_sph( :, :, :, :)
@@ -26,11 +27,14 @@ MODULE CONTAINERS_MODULE
         LOGICAL :: SPHERICAL=.TRUE.
         COMPLEX(DP), ALLOCATABLE :: E_sol_sph( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_guess_sph( :, :, :, :)
+        TYPE(COMPLEX_ARRAY_4), ALLOCATABLE :: E_guess_sph_arr(:)
+
         COMPLEX(DP), ALLOCATABLE :: E_bkg_sph( :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_bkg_add_sph( :, :, :, :)
 !-----------------------------------------------
         COMPLEX(DP), ALLOCATABLE :: E_sol_cart( :, :, :, :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_guess_cart( :, :, :, :, :, :, :)
+        TYPE(COMPLEX_ARRAY_7), ALLOCATABLE :: E_guess_cart_arr(:)
         COMPLEX(DP), ALLOCATABLE :: E_bkg_cart( :, :, :, :, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: E_bkg_add_cart( :, :, :, :,: ,:, :)
 !----------------------------------------------
@@ -39,18 +43,6 @@ MODULE CONTAINERS_MODULE
         COMPLEX(DP), ALLOCATABLE :: H_n(:, :, :, :)
         COMPLEX(DP), ALLOCATABLE :: H_a(:, :, :, :)
         TYPE(NESTED_FIELDS_DATA), ALLOCATABLE :: nested(:)
-    ENDTYPE
-
-    TYPE COMPLEX_ARRAY_3
-        COMPLEX(DP), ALLOCATABLE :: A(:,:,:)
-    ENDTYPE
-
-    TYPE COMPLEX_ARRAY_4
-        COMPLEX(DP), ALLOCATABLE :: A(:,:,:,:)
-    ENDTYPE
-
-    TYPE COMPLEX_ARRAY_5
-        COMPLEX(DP), ALLOCATABLE :: A(:,:,:,:,:)
     ENDTYPE
 
 
@@ -572,6 +564,12 @@ CONTAINS
                 IF (ALLOCATED(fields(I)%E_sol_sph)) DEALLOCATE(fields(I)%E_sol_sph)
                 IF (ALLOCATED(fields(I)%E_sol_cart)) DEALLOCATE(fields(I)%E_sol_cart)
             ENDIF
+
+            IF (ALLOCATED(fields(I)%E_guess_sph)) DEALLOCATE(fields(I)%E_guess_sph)
+            IF (ALLOCATED(fields(I)%E_guess_sph_arr)) DEALLOCATE(fields(I)%E_guess_sph_arr)
+
+            IF (ALLOCATED(fields(I)%E_guess_cart)) DEALLOCATE(fields(I)%E_guess_cart)
+            IF (ALLOCATED(fields(I)%E_guess_cart_arr)) DEALLOCATE(fields(I)%E_guess_cart_arr)
 
             IF (ALLOCATED(fields(I)%E_n)) DEALLOCATE(fields(I)%E_n)
             IF (ALLOCATED(fields(I)%E_a)) DEALLOCATE(fields(I)%E_a)

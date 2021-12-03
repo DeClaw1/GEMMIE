@@ -13,6 +13,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     USE TIMER_MODULE
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
+    USE ARRAYS_UTILITIES
 #ifdef MERGE_PGIEM2G
     USE PGIEM2G_API_MODULE, ONLY:&
         PREPARE_PGIEM2G_RUN, &
@@ -133,6 +134,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
 
     PUBLIC  :: INIT_PGIEM2G
     PUBLIC  :: GET_SIGA_FOR_AS_NO_ANOMALY, GET_SIGB, GET_SIGB_FOR_ANOMALY
+    PUBLIC :: GET_E_GUESS_OPT_IN_SPAN_CART
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -356,7 +358,7 @@ CONTAINS
 
         IF (ALLOCATED(E0)) THEN
             CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E0, A2A_op%mpi, pE0)
-            CALL SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE0)
+!            CALL SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE0)
             CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
         ELSE
             IF (ASSOCIATED(pE0)) pE0=pE_bkg
@@ -738,6 +740,78 @@ CONTAINS
     
 
 #endif
+
+    SUBROUTINE GET_E_GUESS_OPT_IN_SPAN_CART(A2A_OP, E_bkg, E_guess, E_res, REL_M)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP 
+        COMPLEX(DP),  INTENT(IN)::E_bkg(:,:,:,:,:,:,: )
+        TYPE(COMPLEX_ARRAY_7), INTENT(IN) :: E_guess(:)
+        COMPLEX(DP),  INTENT(INOUT)::E_res(:,:,:,:,:,:,:)
+        REAL(DP), INTENT(OUT), OPTIONAL :: REL_M(2)
+        TYPE(COMPLEX_ARRAY_7) :: F_guess(SIZE(E_guess))
+        COMPLEX(DP) :: A(SIZE(E_guess), SIZE(E_guess))
+        COMPLEX(DP) :: B(SIZE(E_guess)), M(2)
+        INTEGER :: I, J
+
+        DO I=1, SIZE(E_guess)
+            CALL ALLOCATE_SAME_SHAPE(E_guess(I)%A, F_guess(I)%A)
+            CALL APPLY_OPERATOR_A2A_CART(A2A_OP, E_guess(I)%A, F_guess(I)%A, &
+               APPLY_GREENS_TENSOR_TO_FIELD)
+           F_guess(I)%A=E_guess(I)%A-F_guess(I)%A
+        ENDDO
+        DO I=1, SIZE(E_guess)
+            DO J=I, SIZE(E_guess)
+                A(I,J)=DOT_PRODUCT_ARR2(F_guess(I), F_guess(J))
+                A(J,I)=CONJG(A(I,J))
+            ENDDO
+            B(I)=DOT_PRODUCT_ARR(SIZE(E_bkg), F_guess(I)%A, E_bkg)
+        ENDDO
+        CALL GET_ARRAY_SUM(A, A2A_OP%mpi)
+        CALL GET_ARRAY_SUM(B, A2A_OP%mpi)
+
+        CALL SOLVE_CMPLX_SLE(A,B)
+
+        IF (PRESENT(REL_M)) THEN
+            E_res=-E_bkg
+            DO I=1, SIZE(E_guess)
+                E_res=E_res+B(I)*F_guess(I)%A
+            ENDDO
+
+            M(1)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
+            M(2)=DOT_PRODUCT_ARR(SIZE(E_res), E_bkg, E_bkg)
+            CALL GET_ARRAY_SUM(M, A2A_op%mpi)
+            REL_M=REAL(M, DP)
+            REL_M=SQRT(REL_M)
+            REL_M(2)=REL_M(1)/REL_M(2)
+            CALL PRINTF_LOG("Misfit at guess:", REL_M) 
+        ENDIF
+
+        E_res=C_ZERO
+        DO I=1, SIZE(E_guess)
+            E_res=E_res+B(I)*E_guess(I)%A
+        ENDDO
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SOLVE_CMPLX_SLE(A,fx)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        COMPLEX(DP), INTENT(INOUT) :: fx(:)
+        INTEGER :: IPIV(SIZE(fx)), N, info
+        N=SIZE(fx)
+        CALL ZGESV(N, 1, A, N, IPIV, fx, N, info)
+        IF (info/=0) THEN
+            PRINT*, info
+            PRINT*, "Something wrong in ", __FILE__, "at", __LINE__
+            STOP 34
+        ENDIF
+    ENDSUBROUTINE
+
+
+    FUNCTION DOT_PRODUCT_ARR2(A, B) RESULT(RES)
+        TYPE(COMPLEX_ARRAY_7), INTENT(IN) :: A, B
+        COMPLEX(DP) :: RES
+        RES=DOT_PRODUCT_ARR(SIZE(A%A), A%A, B%A)
+    ENDFUNCTION
+
 
     FUNCTION DOT_PRODUCT_ARR(N, F, G) RESULT(RES)
         INTEGER, INTENT(IN) :: N
