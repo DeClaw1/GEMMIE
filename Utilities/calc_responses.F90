@@ -22,6 +22,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_extract_coords='--extract-by-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_add_asc='--convert-from-asc'
     CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
+    CHARACTER(len=*), PARAMETER :: flag_resp_w='--weight'
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
@@ -56,6 +57,7 @@ PROGRAM PREPARE_RESPONSES
     TYPE EDI_PARAMS_TYPE
         TYPE(PROJ_SUB) :: PROJ
         REAL(DP) :: sc=-R_ONE
+        REAL(DP) :: weight=-R_ONE
         LOGICAL :: conj=.FALSE.
         LOGICAL :: var_as_err=.FALSE.
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
@@ -282,6 +284,7 @@ PROGRAM PREPARE_RESPONSES
                 EE(:,2)=Et_2(:,I)
                 HH(:,1)=Ht_1(:,I)
                 HH(:,2)=Ht_2(:,I)
+
                 IF (Ib==INSITE_RESP) THEN
                     CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Stations(I)%obs_data(1), w)
                 ELSE
@@ -309,7 +312,7 @@ PROGRAM PREPARE_RESPONSES
                         RETURN
                 ENDSELECT
 
-                CALL ADD_STATION_DATA(Stations(I), file_id, .TRUE.)
+                CALL ADD_STATION_DATA(Stations(I), file_id)
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
@@ -364,7 +367,7 @@ PROGRAM PREPARE_RESPONSES
                     CALL ADD_GAUSSIAN_NOISE(Station%obs_data(1)%val, nl, &
                         REALATIVE_NOISE, Station%obs_data(1)%W)
 
-                    CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
+                    CALL ADD_STATION_DATA(Station, file_id)
                     DEALLOCATE(Station%obs_data)
                     inp_data=-R_ONE
                     IF (stat==IOSTAT_END) EXIT
@@ -419,6 +422,9 @@ PROGRAM PREPARE_RESPONSES
                         "The VAR data are treated as square of "//Uncertainty_nm)
                 ENDIF
             ENDIF
+            IF (prms%weight>0) THEN
+                CALL PRINTF_LOG("Responses weights will be multiplied by ", prms%weight)
+            ENDIF
 
             CALL GET_UNIQ_FREQS(fin_name, U_freqs)
             CALL GET_FREQS_IN_RNG(prms, U_freqs)
@@ -427,7 +433,7 @@ PROGRAM PREPARE_RESPONSES
 
             CALL PRINTF_LOG("Total number of frequencies in output: ", SIZE(U_freqs) )
             CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
-
+    
             DO I=1, SIZE(fin_name)
                 CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
@@ -515,8 +521,8 @@ PROGRAM PREPARE_RESPONSES
                             Station%obs_data(1)%W)
 
                     ENDIF
-
-                    CALL ADD_STATION_DATA(Station, file_id, .TRUE.)
+            
+                    CALL ADD_STATION_DATA(Station, file_id, prms%weight)
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
                 DEALLOCATE(freqs, resp_vals, resp_var, angles)
@@ -673,7 +679,7 @@ PROGRAM PREPARE_RESPONSES
             ENDDO
             READ(tmp, *) v, v3
             s=1
-            IF  (tmp(1:1)=='-' ) THEN 
+            IF  (v(1)<0) THEN 
                 s=-1
                 v(1)=-v(1)
             ENDIF
@@ -1111,6 +1117,10 @@ PROGRAM PREPARE_RESPONSES
                      prms%conj=.TRUE.
                  CASE (flag_var)
                      prms%var_as_err=.TRUE.
+                 CASE (flag_resp_w)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%weight
                  CASE (flag_period_rng)
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)

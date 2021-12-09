@@ -24,6 +24,7 @@ MODULE RESPONSES_IO
     CHARACTER(len=*), PARAMETER :: Response_kind_nm="Response_Type"
     CHARACTER(len=*), PARAMETER :: Value_nm="Value"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Uncertainty_nm="Uncertainty"
+    CHARACTER(len=*), PUBLIC,  PARAMETER :: Weight_nm="Weight"
     CHARACTER(len=*), PARAMETER :: Coordinates_nm="Coordinates"
     CHARACTER(len=*), PARAMETER :: Frequency_nm="Frequency"
     CHARACTER(len=*), PARAMETER :: Angle_nm="Angle"
@@ -104,12 +105,12 @@ MODULE RESPONSES_IO
             CALL CLOSE_GROUP(st_id)
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_STATION_DATA(Station, file_id, is_uncert )
+        SUBROUTINE ADD_STATION_DATA(Station, file_id, W_balance )
             TYPE (STATION_TYPE), INTENT(IN) :: Station
             INTEGER(HID_T), INTENT(IN) :: file_id        
-            LOGICAL, INTENT(IN) :: is_uncert
+            REAL(DP), INTENT(IN), OPTIONAL :: W_balance
             INTEGER(HID_T) :: st_id
-            REAL(DP) :: coords(3)
+            REAL(DP) :: coords(3), W_b
             INTEGER :: I
             LOGICAL :: exst 
             st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Station%N, exst)
@@ -127,10 +128,11 @@ MODULE RESPONSES_IO
                     CALL GET_STATION_ID_BY_COORDS(Station, file_id, st_id)
                 ENDIF
             ENDIF
-
+            W_b=-R_ONE
+            IF (PRESENT(W_balance)) W_b=W_balance
             IF (ALLOCATED(Station%obs_data)) THEN
                 DO I=1, SIZE(Station%obs_data)
-                    CALL ADD_RESPONSES_DATA_OBS(st_id, Station%obs_data(I), is_uncert)
+                    CALL ADD_RESPONSES_DATA_OBS(st_id, Station%obs_data(I), W_b)
                 ENDDO
             ENDIF
             CALL CLOSE_GROUP(st_id)
@@ -266,36 +268,37 @@ MODULE RESPONSES_IO
             ENDSELECT
         ENDSUBROUTINE
 
-        SUBROUTINE WRITE_UNCRT(resp_id, Rtp, W)
+        SUBROUTINE WRITE_UNCRT(resp_id, Rtp, W, nm)
             INTEGER(HID_T), INTENT(IN) :: resp_id
             INTEGER, INTENT(IN) :: Rtp
             REAL(DP), INTENT(IN) :: W(:,:)
+            CHARACTER(len=*), INTENT(IN) :: nm
 
             SELECTCASE (Rtp)
                 
                 CASE(Impedance_Tensor, Generalized_Impedance)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
+                    CALL WRITE_ARRAY(W, nm, resp_id)
                 CASE(Tipper)
-                    CALL WRITE_ARRAY(RESHAPE(W,[2]), Uncertainty_nm, resp_id)
+                    CALL WRITE_ARRAY(RESHAPE(W,[2]), nm, resp_id)
                 CASE(Intersite_Impedance_Tensor, Horizontal_Electric_Tensor, &
                         Horizontal_Magnetic_Tensor)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
+                    CALL WRITE_ARRAY(W, nm, resp_id)
                 CASE (Total_Electric_Field, Total_Magnetic_Field)
-                    CALL WRITE_ARRAY(RESHAPE(W,[3]), Uncertainty_nm, resp_id)
+                    CALL WRITE_ARRAY(RESHAPE(W,[3]), nm, resp_id)
                 CASE(Apparent_Resistivity, Impedance_Phase)
-                    CALL WRITE_ARRAY(W, Uncertainty_nm, resp_id)
+                    CALL WRITE_ARRAY(W, nm, resp_id)
                 CASE(C_response)
-                    CALL WRITE_ARRAY(RESHAPE(W,[1]), Uncertainty_nm, resp_id)
+                    CALL WRITE_ARRAY(RESHAPE(W,[1]), nm, resp_id)
                 CASE DEFAULT
                     CALL LOGGER_ERROR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__)
                 STOP 25
             ENDSELECT
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_RESPONSES_DATA_OBS(st_id, resp, is_uncert)
+        SUBROUTINE ADD_RESPONSES_DATA_OBS(st_id, resp, W_balance)
             INTEGER(HID_T), INTENT(IN) :: st_id
             TYPE(OBSERVED_RESPONSES), INTENT(IN) :: resp
-            LOGICAL, INTENT(IN) :: is_uncert
+            REAL(DP), INTENT(IN) :: W_balance
             INTEGER(HID_T) :: resp_id
             REAL(DP) :: W(SIZE(resp%W,1), SIZE(resp%W,2))
             INTEGER :: Nrp_min, Nrp_max, Nrp
@@ -315,12 +318,11 @@ MODULE RESPONSES_IO
 
             CALL WRITE_RESP_VAL(resp_id, resp%resp_kind, resp%val,resp%I_base)
 
-            IF (is_uncert) THEN
-                W=resp%W
-            ELSE
-                W=R_ONE/SQRT(resp%W)
+            CALL WRITE_UNCRT(resp_id, resp%resp_kind, resp%W, Uncertainty_nm)
+            IF (W_balance>R_ZERO) THEN
+                W=W_balance
+                CALL WRITE_UNCRT(resp_id, resp%resp_kind, W, Weight_nm)
             ENDIF
-            CALL WRITE_UNCRT(resp_id, resp%resp_kind, W)
             CALL CLOSE_GROUP(resp_id)
         ENDSUBROUTINE
 
@@ -612,7 +614,8 @@ MODULE RESPONSES_IO
             COMPLEX(DP) :: tmp_cmplx(3,3)
             REAL(DP) :: tmp_real(3,3)
             REAL(DP) :: W(3,3)
-            LOGICAL :: W_exists
+            REAL(DP) :: W2(3,3)
+            LOGICAL :: W_exists, U_exists, WU_exists
             
             resp_nm=""
             CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Response_kind_nm, resp_nm)
@@ -620,43 +623,61 @@ MODULE RESPONSES_IO
             IF (ALLOCATED(obs_data%W)) DEALLOCATE(obs_data%W)
             CALL GET_RESPONSE_KIND(TRIM(resp_nm), obs_data%resp_kind)
             CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
-            W_exists= OBJECT_EXISTS(rp_id, Uncertainty_nm)
-            IF (.NOT. W_exists) DEALLOCATE(obs_data%W)
+            U_exists= OBJECT_EXISTS(rp_id, Uncertainty_nm)
+            W_exists= OBJECT_EXISTS(rp_id, Weight_nm)
+            WU_exists=U_exists .OR. W_exists
+            IF (.NOT. WU_exists) DEALLOCATE(obs_data%W)
             SELECTCASE (obs_data%resp_kind)
                 CASE(Impedance_Tensor, Intersite_Impedance_Tensor, &
                         Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor, &
                         Generalized_Impedance)
                     CALL READ_ARRAY(rp_id, Value_nm, obs_data%val)
-                    IF (W_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
+                    IF (U_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Weight_nm, W2(1:2,1:2))
                 CASE(Tipper)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1, 1:2))
-                    IF (W_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1, 1:2))
+                    IF (U_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1, 1:2))
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Weight_nm, W2(1,1:2))
                     obs_data%val=tmp_cmplx(1:1, 1:2)
-                    IF (W_exists) obs_data%W=W(1:1, 1:2)
+                    IF (U_exists) obs_data%W=W(1:1, 1:2)
                 CASE (Total_Electric_Field)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:3, 1))
-                    IF (W_exists)  CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
+                    IF (U_exists)  CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Weight_nm, W2(1:3,1))
                     obs_data%val=tmp_cmplx(1:3, 1:1)
-                    IF (W_exists)   obs_data%W=W(1:3, 1:1)
+                    IF (U_exists)   obs_data%W=W(1:3, 1:1)
                 CASE (Total_Magnetic_Field)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:3, 1))
-                    IF (W_exists)      CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
+                    IF (U_exists)      CALL READ_ARRAY(rp_id, Uncertainty_nm, W(1:3, 1))
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Weight_nm, W2(1:3,1))
                     obs_data%val=tmp_cmplx(1:3, 1:1)
-                    IF (W_exists)   obs_data%W=W(1:3, 1:1)
+                    IF (U_exists)   obs_data%W=W(1:3, 1:1)
                 CASE(Apparent_Resistivity, Impedance_Phase)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_real(1:2, 1:2))
-                    IF (W_exists)   CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
+                    IF (U_exists)   CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W)
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Weight_nm, W2(1:2,1:2))
                     obs_data%val=CMPLX(tmp_real(1:2, 1:2), KIND=DP)
                 CASE(C_response)
                     CALL READ_ARRAY(rp_id, Value_nm, tmp_cmplx(1:1, 1))
-                    IF (W_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W(1:1, 1))
+                    IF (U_exists) CALL READ_ARRAY(rp_id, Uncertainty_nm, obs_data%W(1:1, 1))
+                    IF (W_exists) CALL READ_ARRAY(rp_id, Weight_nm, W2(1:1,1))
                     obs_data%val=tmp_cmplx(1:1, 1:1)
                 CASE DEFAULT
                     CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE: ", obs_data%resp_kind)
                     CALL PRINTF_ERR("IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
             ENDSELECT
-            IF (W_exists) obs_data%W=R_ONE/obs_data%W**2
+
+            IF (U_exists) THEN 
+                obs_data%W=R_ONE/obs_data%W**2
+                IF (W_exists) THEN
+                   obs_data%W=obs_data%W&
+                       *W2(1:SIZE(obs_data%W,1), 1:SIZE(obs_data%W,2))
+                ENDIF
+            ELSEIF (W_exists) THEN
+                   obs_data%W=W2(1:SIZE(obs_data%W,1), 1:SIZE(obs_data%W,2))
+            ENDIF
+            
         ENDSUBROUTINE
 
 
