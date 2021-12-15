@@ -20,10 +20,10 @@ MODULE MASK_MODULE
         TYPE (PLAIN_SITE_LIST_ELEM), POINTER :: list=>NULL()
     ENDTYPE
 
-   INTERFACE FINALIZE_MASK_FIX
-       MODULE PROCEDURE FINALIZE_MASK_2D
-       MODULE PROCEDURE FINALIZE_MASK_3D
-   ENDINTERFACE     
+    INTERFACE FINALIZE_MASK_FIX
+        MODULE PROCEDURE FINALIZE_MASK_2D
+        MODULE PROCEDURE FINALIZE_MASK_3D
+    ENDINTERFACE     
 
 
     PUBLIC :: GENERATE_TRIIVAL_MASK
@@ -45,11 +45,6 @@ CONTAINS
         INTEGER, ALLOCATABLE :: M(:,:)
         INTEGER :: N, I, Nx, Ny, L
         REAL(DP), ALLOCATABLE :: X1(:), Y1(:)
-#ifdef Manhattan_distance
-                PRINT*, "Distances are computed as Manhattan distances"
-#else
-                PRINT*, "Distances are computed as Euqlidian distances"
-#endif
         N=1
         IF (PRESENT(Nit)) N=Nit
         Nx=SIZE(mask,2)
@@ -89,7 +84,7 @@ CONTAINS
             mask(Iz,:,:)=M+L*(Iz-1)
         ENDDO
     ENDSUBROUTINE
-    
+
     SUBROUTINE GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
         REAL(DP), INTENT(IN) :: X(:), Y(:)
         REAL(DP), INTENT(IN) :: dx, dy
@@ -106,11 +101,7 @@ CONTAINS
             y0=dy/2.0_DP+(Iy-1)*dy
             DO Ix=1,Nx
                 x0=dx/2.0_DP+(Ix-1)*dx
-#ifdef Manhattan_distance
-                D=MANH_DIST(x0,y0,X,Y)
-#else
                 D=EUQLID_DIST(x0,y0,X,Y)
-#endif
                 M(Ix, Iy)=MINLOC(D,1)
             ENDDO
         ENDDO
@@ -133,72 +124,121 @@ CONTAINS
         REAL(DP), INTENT(IN) :: dx, dy
         REAL(DP),ALLOCATABLE, INTENT(INOUT) :: X(:), Y(:)
         INTEGER, ALLOCATABLE :: M(:,:)
-        INTEGER :: I, Ix, Iy, II(2), Nb
+        INTEGER :: I, Ix, Iy
         TYPE( PLANE_SITE_SET) :: ps_set
-        REAL(DP) :: x0, y0
+        REAL(DP) ::  Lx, Ly
         ALLOCATE(M(Nx, Ny))
-        CALL GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
+        Lx=Nx*dx
+        Ly=Ny*dy
+        DO Iy=1, Ny
+            DO Ix=1,Nx
+                CALL GET_CELL_COLOR(Ix, Iy, X, Y, dx, dy,   M(Ix, Iy), ps_set)
+            ENDDO
+            CALL ADD_VN_OUTSIDE(1, Iy, X, Y, dx, dy, Lx, Ly,  ps_set )
+            CALL ADD_VN_OUTSIDE(Nx, Iy, X, Y, dx, dy, Lx, Ly,  ps_set )
+        ENDDO
+        DO Ix=1, Nx
+            CALL ADD_VN_OUTSIDE(Ix, 1, X, Y, dx, dy, Lx, Ly,  ps_set )
+            CALL ADD_VN_OUTSIDE(Ix, Ny, X, Y, dx, dy, Lx, Ly,  ps_set )
+        ENDDO
         DO I=1, SIZE(X)
             CALL ADD_SITE(ps_set, X(I), Y(I), dx, dy)
         ENDDO
-        DO Iy=1, Ny
-            DO Ix=1,Nx
-                CALL CALC_NEIGHBOURS(Ix, Iy, M, II, Nb)
-                IF (Nb>1) THEN
-                    x0= (Ix-1+II(1))*dx
-                    y0= (Iy-1+II(2))*dy
-                    CALL ADD_SITE(ps_set, x0, y0, dx, dy)
-                ENDIF
-            ENDDO
-        ENDDO
         CALL SET_TO_ARRAYS(ps_set, X, Y)
+        CALL DELETE_SET(ps_set)
     ENDSUBROUTINE
 
-
-    SUBROUTINE CALC_NEIGHBOURS(Ix, Iy, M, II, N) 
-        ! VERY VERY  DIRTY
+    SUBROUTINE GET_CELL_COLOR(Ix, Iy, X, Y, dx, dy, col, ps_set )
         INTEGER, INTENT(IN) :: Ix, Iy
-        INTEGER, INTENT(IN) :: M(:,:)
-        INTEGER, INTENT(OUT) :: II(2)
-        INTEGER, INTENT(OUT) :: N
-        INTEGER :: Nx, Ny
-        INTEGER :: C(5)
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: dx, dy
+        INTEGER, INTENT(OUT) :: col
+        TYPE( PLANE_SITE_SET), INTENT(INOUT) :: ps_set
+        INTEGER :: Ip(3)
+        REAL(DP) :: x0, y0, r02
+        REAL(DP)  :: D(SIZE(X)), DN(3)
 
-        II=-1
-        N=0
-        Nx=SIZE(M,1)
-        Ny=SIZE(M,2)
-        C=M(Ix,Iy)
+        x0=(Ix-R_HALF)*dx
+        y0=(Iy-R_HALF)*dy
+        r02=SQRT(dx**2+dy**2)
+        D=EUQLID_DIST(x0,y0,X,Y)
 
-        IF (Ix>1) C(2)=M(Ix-1,Iy)
-        IF (C(2)/=C(1)) THEN
-            N=N+1
-            II(1)=0
-        ENDIF
-        IF (Iy>1) C(3)=M(Ix,Iy-1)
-        IF (ALL(C(3)/=C(1:2))) THEN
-            N=N+1
-            II(2)=0
-        ENDIF
+        Ip(1)=MINLOC(D,1)
+        DN(1)=D(Ip(1))
+        D(Ip(1))=HUGE(R_ONE)
 
-        IF (Ix<Nx) C(4)=M(Ix+1,Iy)
-        IF (ALL(C(4)/=C(1:3))) THEN
-            N=N+1 
-            II(1)=1
-        ENDIF
-        IF (Iy<Ny) C(5)=M(Ix,Iy+1)
-        IF (ALL(C(5)/=C(1:4)))THEN
-            N=N+1 
-            II(2)=1
-        ENDIF
+        Ip(2)=MINLOC(D,1)
+        DN(2)=D(Ip(2))
+        D(Ip(2))=HUGE(R_ONE)
 
+        Ip(3)=MINLOC(D,1)
+        DN(3)=D(Ip(3))
+
+
+        IF ( (DN(2)-DN(1)<r02 .AND. DN(3)-DN(1) <r02) ) THEN
+            CALL GET_CENTRE(X(Ip), Y(Ip), x0, y0)
+            CALL ADD_SITE(ps_set, x0, y0, dx, dy)
+        ENDIF
+        col=Ip(1)
+    ENDSUBROUTINE 
+
+    SUBROUTINE ADD_VN_OUTSIDE(Ix, Iy, X, Y, dx, dy, Lx, Ly,  ps_set )
+        INTEGER, INTENT(IN) :: Ix, Iy
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: dx, dy, Lx, Ly
+        TYPE( PLANE_SITE_SET), INTENT(INOUT) :: ps_set
+        INTEGER :: Ip(3)
+        REAL(DP) :: x0, y0, r02
+        REAL(DP)  :: D(SIZE(X)), DN(3)
+
+        x0=(Ix-R_HALF)*dx
+        y0=(Iy-R_HALF)*dy
+        D=EUQLID_DIST(x0,y0,X,Y)
+        Ip(1)=MINLOC(D,1)
+        DN(1)=D(Ip(1))
+        D(Ip(1))=HUGE(R_ONE)
+
+        Ip(2)=MINLOC(D,1)
+        DN(2)=D(Ip(2))
+        D(Ip(2))=HUGE(R_ONE)
+
+        Ip(3)=MINLOC(D,1)
+        DN(3)=D(Ip(3))
+
+        r02=SQRT(dx**2+dy**2)
+        IF  ( DN(2)-DN(1)<r02  ) THEN
+            CALL GET_CENTRE(X(Ip), Y(Ip), x0, y0)
+            x0=MIN(x0, Lx)
+            x0=MAX(R_ZERO, x0)
+            y0=MIN(y0, Ly)
+            y0=MAX(R_ZERO, y0)
+            CALL ADD_SITE(ps_set, x0, y0, dx, dy)
+        ENDIF
+    ENDSUBROUTINE 
+
+    SUBROUTINE GET_CENTRE(U, V, X, Y)
+        REAL(DP), INTENT(IN) :: U(3), V(3)
+        REAL(DP), INTENT(OUT) :: X, Y
+
+        Y = ((U(2)-U(1))*V(3)**2+(U(2)-U(1))*U(3)**2+((-V(2)**2)-U(2)**2+&
+            &V(1)**2+U(1)**2)*U(3)+U(1)*V(2)**2+U(1)*U(2)**2+((-V(1)**2)-U(1)*&
+            &*2)*U(2))/((2*U(2)-2*U(1))*V(3)+(2*V(1)-2*V(2))*U(3)+2*U(1)*V(2)-&
+            &2*V(1)*U(2))
+
+        X = -((V(2)-V(1))*V(3)**2+((-V(2)**2)-U(2)**2+V(1)**2+U(1)**2)*V(&
+            &3)+(V(2)-V(1))*U(3)**2+V(1)*V(2)**2+((-V(1)**2)-U(1)**2)*V(2)+V(1&
+            &)*U(2)**2)/((2*U(2)-2*U(1))*V(3)+(2*V(1)-2*V(2))*U(3)+2*U(1)*V(2)&
+            &-2*V(1)*U(2))
     ENDSUBROUTINE
+
 
     SUBROUTINE ADD_SITE(ps_set, x, y, dx, dy)
         TYPE(PLANE_SITE_SET), INTENT(INOUT) :: ps_set
         REAL(DP), INTENT(IN) :: x, y
         REAL(DP), INTENT(IN) :: dx, dy
         TYPE(PLAIN_SITE_LIST_ELEM), POINTER  :: elem
+        REAL(DP) :: r2, r20
+        r20=(dx**2+dy**2)/4.0_DP
         IF (ps_set%N==0) THEN
             ALLOCATE(ps_set%list)
             ps_set%list%val%x=x
@@ -209,10 +249,12 @@ CONTAINS
         ELSE
             elem=>ps_set%list
             DO WHILE (ASSOCIATED(elem%next))
-                IF (ABS(elem%val%x-x)<dx .AND. ABS(elem%val%y-y)< dy) RETURN
+                r2=(elem%val%x-x)**2 + (elem%val%y-y)**2
+                IF (r2<r20) RETURN
                 elem=>elem%next
             ENDDO
-            IF (ABS(elem%val%x-x)<dx .AND. ABS(elem%val%y-y)< dy) RETURN
+            r2=(elem%val%x-x)**2 + (elem%val%y-y)**2
+            IF (r2<r20) RETURN
             ALLOCATE(elem%next)
             elem%next%val%x=x
             elem%next%val%y=y
@@ -267,7 +309,7 @@ CONTAINS
         INTEGER, INTENT(INOUT) :: M(:,:,:)
         INTEGER, ALLOCATABLE :: B(:)
         INTEGER, ALLOCATABLE  :: TMP(:,:,:)
-        INTEGER :: Ix, Iy, Iz, J, Ishift, Ist    
+        INTEGER :: Ix, Iy, Iz, J, Ist    
         CALL GET_UNIQUE(SIZE(M), M, B)
         ALLOCATE(TMP( SIZE(M,1), SIZE(M,2), SIZE(M,3)))
         TMP=M 
@@ -287,7 +329,7 @@ CONTAINS
         ENDDO
         M=TMP
     ENDSUBROUTINE
-    
+
 
     SUBROUTINE GET_UNIQUE(N, A, B)
         INTEGER, INTENT(IN) :: N
@@ -315,4 +357,21 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE DELETE_SET(p_set)
+        TYPE(PLANE_SITE_SET), INTENT(INOUT) :: p_set
+        IF (ASSOCIATED(p_set%list)) THEN
+            CALL DELETE_LIST_REC(p_set%list)
+            DEALLOCATE(p_set%list)
+            p_set%list=>NULL()
+        ENDIF
+        p_set%N=0
+    ENDSUBROUTINE
+
+    RECURSIVE SUBROUTINE DELETE_LIST_REC(elem)
+        TYPE(PLAIN_SITE_LIST_ELEM), INTENT(INOUT)  :: elem
+        IF (ASSOCIATED(elem%next)) THEN
+            CALL DELETE_LIST_REC(elem%next)
+            DEALLOCATE(elem%next)
+        ENDIF
+    ENDSUBROUTINE
 ENDMODULE

@@ -11,7 +11,16 @@ PROGRAM PROJECT
     USE CARTESIAN_DATA_TYPES
     USE HDF5_IO
     USE BATHYMETRY_TO_CONDUCTIVITY
+    USE PROCESS_JSON
+    USE LOAD_INPUT_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
+    USE CTL_TYPES_MODULE
     IMPLICIT NONE
+
+    CHARACTER(len=*), PARAMETER :: flag_fields='--fields'
+    CHARACTER(len=*), PARAMETER :: flag_simple_earth='--simple-earth'
+    CHARACTER(len=*), PARAMETER :: flag_conductivity='--conductivity'
+    CHARACTER(len=*), PARAMETER :: flag_input='--input'
 
     TYPE(MPI_STATE_TYPE):: mpi
     CHARACTER(len=128) :: arg
@@ -27,9 +36,16 @@ PROGRAM PROJECT
         STOP
     ENDIF
     CALL GET_COMMAND_ARGUMENT(1, arg)
-    IF (arg=="--conductivity")  CALL TRANSFORM_CONDUCTIVITY()
-
-    IF (arg=="--fields")  CALL TRANSFORM_FIELDS(mpi)
+    SELECTCASE (TRIM(arg))
+        CASE (flag_conductivity)
+            CALL TRANSFORM_CONDUCTIVITY()
+        CASE (flag_simple_earth)
+            CALL CARTESIAN_SIMPLE_EARTH()
+        CASE (flag_fields)
+            CALL TRANSFORM_FIELDS(mpi)
+        CASE (flag_input)
+            CALL TRANSFORM_CONDUCTIVITY_LOCAL()
+    ENDSELECT
     CALL LOGGER("MAALI")
     CALL FINALIZE_GEMMIE()
 CONTAINS
@@ -67,6 +83,11 @@ CONTAINS
         READ*, cart_anomaly%X_origin, cart_anomaly%Y_origin
         READ*, fn_cart_cond
 
+        PRINT*, cart_anomaly%Nx, cart_anomaly%Ny
+        PRINT*, cart_anomaly%dx, cart_anomaly%dy
+        PRINT*, cart_anomaly%X_origin, cart_anomaly%Y_origin
+        PRINT*, dphi, dtheta
+        PRINT*, PROJ%add_data
         CALL INIT_WORK_WITH_HDF5()
         use_simple=.FALSE.
         IF (COMMAND_ARGUMENT_COUNT()>1) THEN
@@ -110,6 +131,138 @@ CONTAINS
 
 
     ENDSUBROUTINE
+
+    SUBROUTINE TRANSFORM_CONDUCTIVITY_LOCAL()
+        CHARACTER(len=:), ALLOCATABLE ::fn_cart_cond
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
+        CHARACTER(len=256) :: arg
+        TYPE(FSON_VALUE), POINTER:: sph_input, cart_input
+        TYPE (BACKGROUND_TYPE ) :: bkg
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+
+        CALL INITILIZE_LOGGER("Conductivity projection ", .FALSE.,fname="")
+
+        CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+
+        CALL INIT_WORK_WITH_HDF5()
+        CALL GET_COMMAND_ARGUMENT(2, arg)
+        CALL PARSE_JSON(arg, mpi, sph_input)
+        CALL LOAD_SPH_ANOMALY(sph_input, mpi, sph_anomaly, sph_siga )
+        CALL GET_COMMAND_ARGUMENT(3, arg)
+        CALL PARSE_JSON(arg, mpi, cart_input)
+
+        CALL LOAD_CART_BKG_AND_ANOMALY(cart_input, mpi, bkg,   cart_anomaly)
+
+        CALL FSON_GET(cart_input, "Anomaly.Conductivity", fn_cart_cond)
+        CALL LOAD_PROJ_DATA(cart_input, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
+
+
+        CALL LOGGER("Preparations complete")
+        CALL PROJECT_CONDUCTIVITY(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
+
+        CALL STORE_CONDUCTIVITY(TRIM(fn_cart_cond), cart_siga)
+
+        CALL FINALIZE_WORK_WITH_HDF5()
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CARTESIAN_SIMPLE_EARTH()
+        CHARACTER(len = 1024):: fn_sph_cond
+        CHARACTER(len=1024) ::fn_cart_cond
+        CHARACTER(len=1024) ::tmp
+        INTEGER(HID_T) :: file_id
+        REAL(DP) ::  dtheta, dphi
+        TYPE(PROJ_SUB):: PROJ
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
+        REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
+        INTEGER, ALLOCATABLE :: N_sph_siga(:)
+        CHARACTER(len=256) :: arg
+        CHARACTER(len=256) :: fname_json
+        INTEGER :: Nd, Id
+        LOGICAL :: use_simple, rotate
+        TYPE(BATH2COND_DATA) :: tr_data
+        REAL(DP), ALLOCATABLE ::  sigb(:)
+        TYPE(FSON_VALUE), POINTER:: cart_input
+        TYPE (BACKGROUND_TYPE ) :: bkg
+        CALL INITILIZE_LOGGER("Conductivity projection ", .FALSE.,fname="")
+
+        CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+
+        CALL READ_PROJECTION(PROJ)
+
+        READ*, fn_sph_cond
+        READ*, dphi, dtheta
+        dphi=DEG2RAD(dphi)
+        dtheta=DEG2RAD(dtheta)
+        READ*, fname_json
+        CALL PARSE_JSON(fname_json, mpi, cart_input)
+        CALL LOAD_CART_BKG_AND_ANOMALY(cart_input, mpi, bkg,   cart_anomaly)
+        READ*, fn_cart_cond
+
+        CALL INIT_WORK_WITH_HDF5()
+        rotate=.FALSE.
+        IF (COMMAND_ARGUMENT_COUNT()>1) THEN
+            CALL GET_COMMAND_ARGUMENT(2, arg)
+            rotate=TRIM(arg)=='--rotate'
+        ENDIF
+
+        CALL LOGGER("Create spherical conductivity by bathymetry")
+        ALLOCATE(sigb(cart_anomaly%Nz))
+        CALL GET_SIG_BKG(cart_anomaly, bkg, sigb)
+        CALL PREPARE_FOR_TRANSFORMATION(TRIM(fn_sph_cond),&
+            tr_data, cart_anomaly%z, tmp)
+        ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
+
+        CALL LOGGER("Preparations complete")
+        DO Id=1, cart_anomaly%Nz
+            tr_data%sigma%sigma_land=sigb(Id)
+            tr_data%sigma%sigma_deep_land=sigb(Id)
+            CALL GET_CONDUCTIVITY (cart_anomaly%z(Id-1:Id), tr_data, rotate, sph_siga)
+            CALL PROJECT_CONDUCTIVITY(cart_anomaly, dphi, dtheta, sph_siga,&
+                PROJ, cart_siga(Id:Id,:,:))
+            PRINT*, MINVAL(cart_siga(Id:Id,:,:)), MAXVAL(cart_siga(Id:Id,:,:))
+            CALL PRINTF_LOG( "Done for depths: ", cart_anomaly%z(Id-1:Id))
+        ENDDO
+
+        CALL STORE_CONDUCTIVITY(TRIM(fn_cart_cond), cart_siga)
+
+        CALL FINALIZE_WORK_WITH_HDF5()
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_SIG_BKG(cart_anomaly, bkg, sigb)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: cart_anomaly
+        TYPE (BACKGROUND_TYPE ), INTENT(IN) :: bkg
+        REAL(DP), INTENT(OUT) :: sigb(1:)
+        INTEGER :: Iz, Ibkg, Jbkg
+        REAL(DP) :: z0
+
+        Ibkg=1
+        Jbkg=1
+        DO Iz=1, cart_anomaly%Nz
+            z0=SUM(cart_anomaly%z(Iz-1:Iz))/R_TWO
+            IF (z0<bkg%r(Ibkg)) THEN
+                sigb(Iz)=bkg%sigma(Ibkg-1)
+            ELSEIF(z0>bkg%r(bkg%Nl-1)) THEN
+                sigb(Iz)=bkg%sigma(bkg%Nl-1)
+            ELSE
+                DO WHILE (z0>bkg%r(Ibkg))
+                    Ibkg=Ibkg+1
+                ENDDO
+                sigb(Iz)=bkg%sigma(Ibkg-1)
+            ENDIF
+        ENDDO
+        
+    ENDSUBROUTINE
+
 
     SUBROUTINE TRANSFORM_FIELDS(mpi)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi

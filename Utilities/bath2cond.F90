@@ -146,7 +146,7 @@ CONTAINS
         CHARACTER (LEN = 2048), INTENT(OUT) :: file_out
         INTEGER, INTENT(OUT) ::  K_scale
         LOGICAL, INTENT(OUT) :: add_sed
-        REAL(DP), ALLOCATABLE, INTENT(OUT) :: depths(:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: depths(:)
         TYPE(COND_DATA), INTENT(OUT) :: sigma
         INTEGER :: Nd
         CHARACTER(len=20) :: add_sed_c
@@ -168,11 +168,13 @@ CONTAINS
         ELSE
             add_sed=.TRUE.
         ENDIF
-
-        READ (U, *) Nd
-        ALLOCATE(depths(0:Nd))
-        depths(0)=0.0_DP
-        READ (U, *) depths(1:Nd)
+        
+        IF (.NOT. ALLOCATED(depths)) THEN
+            READ (U, *) Nd
+            ALLOCATE(depths(0:Nd))
+            depths(0)=0.0_DP
+            READ (U, *) depths(1:Nd)
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -238,15 +240,16 @@ CONTAINS
 
         I_lat=1
         I_lon=1
-
+        
         IF (add_sed) THEN
             d_sed_loc=0
             DO I_lat=1, lat_len
                 I_lat_sed=(I_lat-1)/K_sed+1
                 DO I_lon=1, lon_len
                     I_lon_sed=(I_lon-1)/K_sed+1
-!                    IF (z_ocean(I_lon, I_lat) <1) z_sed(I_lon_sed, I_lat_sed)=0.0_DP !No sediments at the land!
-                    d_sed_loc=MAX(z_sed(I_lon_sed, I_lat_sed)+z_ocean(I_lon, I_lat),d_sed_loc)
+                    IF (z_ocean(I_lon, I_lat) >1) THEN
+                        d_sed_loc=MAX(z_sed(I_lon_sed, I_lat_sed)+z_ocean(I_lon, I_lat),d_sed_loc)
+                    ENDIF
                 ENDDO
             ENDDO
             max_d=d_sed_loc
@@ -262,7 +265,7 @@ CONTAINS
         IF (ALLOCATED(Sig)) DEALLOCATE(Sig)
         ALLOCATE(Sig(Nd,lon_len_out, lat_len_out))
         Sig=0.0_DP
-        d_sed_loc=depths(Nd)
+        d_sed_loc=0.0_DP
         DO J_lat=1, lat_len_out
             DO J_lon=1, lon_len_out
                 DO I1=1, K_scale
@@ -273,7 +276,11 @@ CONTAINS
                         I_lon=(J_lon-1)*K_scale+I2
                         IF (add_sed)  THEN
                             I_lon_sed=(I_lon-1)/K_sed+1
-                            d_sed_loc=z_sed(I_lon_sed, I_lat_sed)+z_ocean(I_lon, I_lat)
+                            IF (z_ocean(I_lon, I_lat) <1) THEN
+                                d_sed_loc=0.0_DP !No sediments beneath land
+                            ELSE
+                                d_sed_loc=z_sed(I_lon_sed, I_lat_sed)+z_ocean(I_lon, I_lat)
+                            ENDIF
                         ENDIF
                         DO Id=1, Nd
                             s_loc=0.0_DP
@@ -353,14 +360,10 @@ CONTAINS
 
         ALLOCATE(z_tmp(lon_len, lat_len), lat1(lat_len))
         ALLOCATE(sed_thick(lon_len-1, lat_len-1))
-
         z_tmp=0
         CALL READ_ARRAY(file_id, DEPTHS_NAME, z_tmp)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
-        WHERE (ISNAN(z_tmp))
-            z_tmp=0
-        ENDWHERE
-
+        
         sed_thick=0.0_DP
         sed_thick=sed_thick+z_tmp(1:lon_len-1, 1:lat_len-1)
         sed_thick=sed_thick+z_tmp(1:lon_len-1, 2:lat_len)

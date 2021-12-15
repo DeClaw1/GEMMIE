@@ -13,7 +13,7 @@ MODULE  CARTESIAN_DATA_TYPES
     TYPE :: CART_DOMAIN_SHAPE_TYPE
         INTEGER  :: Nx,Ny,Nz
         INTEGER  :: Ny_loc(2)=[-1,-2]
-        INTEGER :: Px, Py, Pz
+        INTEGER :: Px=0, Py=0, Pz=0
         REAL(DP) :: dx,dy
         REAL(DP), ALLOCATABLE :: z(:)
         REAL(DP), ALLOCATABLE :: dz(:)

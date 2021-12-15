@@ -5,16 +5,34 @@ MODULE FIELDS_PROJECTIONS_MODULE
     USE LOGGER_MODULE
     USE PROJECTIONS_MODULE
     USE CARTESIAN_DATA_TYPES
+    USE RADIAL_DATA_TYPES_MODULE
+    
     USE GAUSS_INTEGRATION_MODULE
     IMPLICIT NONE
     PRIVATE
 
+    TYPE :: PROJ_DATA_TYPE
+        CHARACTER(len=:), ALLOCATABLE :: name
+        REAL(DP), ALLOCATABLE :: params(:)
+    ENDTYPE
+    INTERFACE PROJECT_CONDUCTIVITY
+        MODULE PROCEDURE PROJECT_CONDUCTIVITY_GLOBE
+        MODULE PROCEDURE PROJECT_CONDUCTIVITY_LOC
+    ENDINTERFACE
+
+
+    INTERFACE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART
+        MODULE PROCEDURE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_GLOBE
+        MODULE PROCEDURE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_LOC
+    ENDINTERFACE
+
+    PUBLIC :: PROJ_DATA_TYPE, READ_PROJECTION_DATA
 
     PUBLIC :: PROJECT_CONDUCTIVITY
     PUBLIC :: PROJECT_EM_FIELD_CART_TO_SPH
 CONTAINS
 
-    SUBROUTINE PROJECT_CONDUCTIVITY(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
+    SUBROUTINE PROJECT_CONDUCTIVITY_GLOBE(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
         TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_anomaly
         REAL(DP), INTENT(IN) :: dphi, dtheta
         REAL(DP), INTENT(IN) :: sph_siga(:,:,:)
@@ -46,7 +64,41 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(x,y, PROJ, dphi, dtheta, sc_field , val)
+    SUBROUTINE PROJECT_CONDUCTIVITY_LOC(SPH_anomaly, Cart_anomaly,  sph_siga, PROJ, cart_siga)
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_anomaly
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_anomaly
+        REAL(DP), INTENT(INOUT) :: sph_siga(:,:,:)
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(INOUT) :: cart_siga(:,:,:)
+        INTEGER, PARAMETER :: Ngauss=8
+        INTEGER :: Ix, Iy, Ixg, Iyg
+        REAL(DP) :: xg(Ngauss), Wx(Ngauss)
+        REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
+        REAL(DP) :: x, y, sg(SIZE(cart_siga,1))
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dx, xg, Wx)
+        Wx=Wx/Cart_anomaly%dx
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dy, yg, Wy)
+        Wy=Wy/Cart_anomaly%dy
+        cart_siga=R_ZERO
+        DO Iy=1, Cart_anomaly%Ny
+            DO Ix=1, Cart_anomaly%Nx
+                DO Iyg=1, Ngauss
+                    y=Cart_anomaly%dy*(Iy-1)-Cart_anomaly%Y_origin+yg(Iyg)
+                    DO Ixg=1, Ngauss
+                        x=Cart_anomaly%dx*(Ix-1)-Cart_anomaly%X_origin+xg(Ixg)
+                        CALL PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(&
+                            x,y, PROJ, SPH_anomaly, sph_siga, sg)
+                        IF (ALL (sg> R_ZERO)) THEN
+                            cart_siga(:,Ix, Iy)=cart_siga(:,Ix,Iy)&
+                                +sg*Wx(Ixg)*Wy(Iyg)
+                        ENDIF
+                    ENDDO
+                ENDDO 
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_GLOBE(x,y, PROJ, dphi, dtheta, sc_field , val)
         REAL(DP), INTENT(IN) :: x, y
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(IN) :: dphi, dtheta, sc_field(:, 0:, 0:)
@@ -59,6 +111,46 @@ CONTAINS
         Iphi=MODULO(Iphi, SIZE(sc_field,3))
         val=sc_field(:, Itheta, Iphi)
     ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_LOC(x,y,  PROJ,SPH_Anomaly, sc_field , val)
+        REAL(DP), INTENT(IN) :: x, y
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: SPH_Anomaly
+        REAL(DP), INTENT(IN) ::  sc_field(:, 0:, 0:)
+        REAL(DP), INTENT(OUT) :: val(:)
+        REAL(DP) :: theta, phi
+        INTEGER :: Itheta, Iphi
+        CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
+        val=-HUGE(R_ONE)
+        phi=phi-SPH_Anomaly%phi0
+        IF (phi<0) RETURN
+        Itheta=GET_I_THETA_LIN_SEARCH(SPH_Anomaly%thetas, theta)
+        IF (Itheta <0) RETURN
+        Iphi=FLOOR(phi/SPH_Anomaly%dphi)
+        IF (SPH_Anomaly%GLOBE) THEN
+            Iphi=MODULO(Iphi, SIZE(sc_field,3))
+        ELSEIF (Iphi>SPH_Anomaly%Nphi-1) THEN
+            RETURN
+        ENDIF
+        val=sc_field(:, Itheta, Iphi)
+    ENDSUBROUTINE
+
+    FUNCTION GET_I_THETA_LIN_SEARCH(thetas, theta) RESULT(I_theta)
+        REAL(DP), INTENT(IN) :: thetas(0:)
+        REAL(DP), INTENT(IN) :: theta
+        INTEGER :: I_theta
+        I_theta=-1
+        IF (theta<thetas(0)) RETURN
+        IF (theta>thetas(SIZE(thetas)-1)) THEN
+            I_theta=-SIZE(thetas)
+            RETURN
+        ENDIF
+        I_theta=0
+        DO WHILE (thetas(I_theta+1)<=theta )
+            I_theta=I_theta+1
+        ENDDO
+    ENDFUNCTION
+
 
     SUBROUTINE PROJECT_EM_FIELD_CART_TO_SPH(theta, phi, Cart_domain, PROJ, EH_cart, EH_sph)
         REAL(DP), INTENT(IN) :: theta(:), phi(:)
@@ -130,4 +222,21 @@ CONTAINS
         RES=((v(:,1,1)-v(:,1,0)-v(:,0,1)+v(:, 0, 0))*x_loc+v(:,0,1)&
             -v(:,0,0))*y_loc+(v(:,1,0)-v(:, 0, 0))*x_loc+v(:,0,0)
     ENDFUNCTION
+
+    SUBROUTINE READ_PROJECTION_DATA(pr_data, PROJ)
+        TYPE(PROJ_DATA_TYPE), INTENT(IN) :: pr_data
+        TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+        IF (pr_data%name=="lcc" ) THEN 
+            CALL PREPARE_SUB_PROJ_LCC(pr_data%params(1), & 
+                pr_data%params(2), &
+                pr_data%params(3), &
+                pr_data%params(4), &
+                pr_data%params(5), PROJ) 
+        ELSEIF (TRIM(pr_data%name)=="tm") THEN
+            CALL PREPARE_SUB_PROJ_TM(pr_data%params(1), & 
+                pr_data%params(2), &
+                pr_data%params(3), &
+                pr_data%params(4), PROJ) 
+        ENDIF
+    ENDSUBROUTINE
 ENDMODULE

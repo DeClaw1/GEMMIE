@@ -1,3 +1,7 @@
 #!/bin/sh
 
- ../../../../prepare_init_model 32  32 9 1  $2 voronoi_mask_$1.h5 --voronoi-mask 2500 2500  Z_64_sites.h5  40000 40000 $1
+
+fout=${1/.h5/_vr_$2.h5};
+echo $fout
+
+ ../../../../prepare_init_model --input commemi3d2_inv_tdm3.json  1 $1  $fout  --voronoi-mask  Z_64_sites.h5  $2

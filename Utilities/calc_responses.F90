@@ -32,6 +32,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
     CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
     CHARACTER(len=*), PARAMETER :: flag_period_step='--period-step'
+    CHARACTER(len=*), PARAMETER :: flag_err_max='--error-max'
 
     CHARACTER(len=*), PARAMETER :: units_si='SI'
     CHARACTER(len=*), PARAMETER :: units_field='field'
@@ -62,6 +63,7 @@ PROGRAM PREPARE_RESPONSES
         LOGICAL :: var_as_err=.FALSE.
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
         INTEGER :: step_freq=1
+        REAL(DP) :: error_max=HUGE(R_ONE)
     ENDTYPE
 
 
@@ -396,10 +398,121 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: colat, lon
             REAL(DP) :: X, Y, Z
             REAL(DP) :: angle_proj
-            LOGICAL :: crt
+            REAL(DP) :: Wth(2,2)
             Z=R_ZERO
             c=prms%sc
+            CALL PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
+
+            CALL GET_UNIQ_FREQS(fin_name, U_freqs)
+            CALL GET_FREQS_IN_RNG(prms, U_freqs)
+
+            CALL PRINTF_LOG("Total number of frequencies in output: ", SIZE(U_freqs) )
+            CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
+    
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            DO I=1, SIZE(fin_name)
+                CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
+                CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
+                CALL GET_COLAT_LON(fstr, colat, lon)
+                Station%N=1
+                CALL prms%PROJ%SPH_TO_CART(colat, lon, X, Y, prms%PROJ%add_data)
+                angle_proj=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(colat, lon, prms%PROJ%add_data))
+                Station%coords=[X, Y, Z]
+                Station%st_name=TRIM(fin_name(I))
+                Nfreq=GET_NFREQ_EDI(fstr)
+                ALLOCATE(freqs(Nfreq))
+                ALLOCATE(angles(Nfreq))
+
+                CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
+                CALL READ_VALUES_EDI(fstr, ROT_nm, angles)
+
+                IF (Rtp==Impedance_Tensor) THEN
+                    ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
+                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    resp_vals=resp_vals*c
+                    resp_var=resp_var*c*c
+                ELSEIF(Rtp==Tipper) THEN
+                    ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
+                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    c=R_ONE
+                ENDIF
+
+                IF (prms%var_as_err) THEN
+                    resp_var=resp_var/c
+                ELSE
+                    resp_var=SQRT(resp_var)
+                ENDIF
+
+                IF (prms%conj) THEN
+                    resp_vals=CONJG(resp_vals)
+                ENDIF
+
+                FREQS_LOOP: DO Ifreq=1, Nfreq
+
+                    IF ( .NOT. FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)) CYCLE FREQS_LOOP
+                    
+                    ALLOCATE(Station%obs_data(1))
+                    Station%obs_data(1)%freq=freqs(Ifreq)
+                    Station%obs_data(1)%resp_kind=Rtp
+                    Station%obs_data(1)%I_base=Ib
+                    Station%obs_data(1)%angle=angle_proj+angles(Ifreq)
+                    CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+
+                    IF (Rtp==Impedance_Tensor) THEN
+
+                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
+                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
+                        Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 3)
+                        Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 4)
+
+                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
+                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
+                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 3)
+                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 4)
+
+                        CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                            0.05_DP, Station%obs_data(1)%W)
+                        Wth=R_ZERO
+                        CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                            prms%error_max, Wth)
+                        IF (ANY(Wth < Station%obs_data(1)%W)) THEN
+                            DEALLOCATE(Station%obs_data)
+                            CYCLE FREQS_LOOP
+                        ENDIF
+                    ELSEIF(Rtp==Tipper) THEN
+
+                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
+                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
+
+                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
+                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
+
+                        CALL SET_UNCRT_FOR_W_OBS( 0.025_DP, &
+                            Station%obs_data(1)%W)
+
+                        Wth=R_ZERO
+                        CALL SET_UNCRT_FOR_W_OBS(prms%error_max, Wth(1,:))
+                        IF (ANY(Wth(1,:) < Station%obs_data(1)%W(1,:))) THEN
+                            DEALLOCATE(Station%obs_data)
+                            CYCLE FREQS_LOOP
+                        ENDIF
+                    ENDIF
+            
+                    CALL ADD_STATION_DATA(Station, file_id, prms%weight)
+                    DEALLOCATE(Station%obs_data)
+                ENDDO FREQS_LOOP
+                DEALLOCATE(freqs, resp_vals, resp_var, angles)
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+
+        SUBROUTINE PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
+            CHARACTER(len=*), INTENT(IN) :: fout_name
+            TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
+            INTEGER(HID_T), INTENT(OUT) :: file_id
+            LOGICAL :: crt
             CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id, crt)
             IF (crt) THEN
                 CALL ADD_ATTRIBUTE(file_id,  "Data origin", &
@@ -426,109 +539,6 @@ PROGRAM PREPARE_RESPONSES
                 CALL PRINTF_LOG("Responses weights will be multiplied by ", prms%weight)
             ENDIF
 
-            CALL GET_UNIQ_FREQS(fin_name, U_freqs)
-            CALL GET_FREQS_IN_RNG(prms, U_freqs)
-
-            !CALL WRITE_ARRAY(U_freqs, "Frequencies", file_id)
-
-            CALL PRINTF_LOG("Total number of frequencies in output: ", SIZE(U_freqs) )
-            CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
-    
-            DO I=1, SIZE(fin_name)
-                CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
-                CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
-                CALL GET_COLAT_LON(fstr, colat, lon)
-                Station%N=1
-                CALL prms%PROJ%SPH_TO_CART(colat, lon, X, Y, prms%PROJ%add_data)
-                angle_proj=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(colat, lon, prms%PROJ%add_data))
-                Station%coords=[X, Y, Z]
-                Station%st_name=TRIM(fin_name(I))
-                Nfreq=GET_NFREQ_EDI(fstr)
-                ALLOCATE(freqs(Nfreq))
-                ALLOCATE(angles(Nfreq))
-                CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
-                CALL READ_VALUES_EDI(fstr, ROT_nm, angles)
-                IF (Rtp==Impedance_Tensor) THEN
-                    ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
-                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
-                    resp_vals=resp_vals*c
-                    resp_var=resp_var*c*c
-                ELSEIF(Rtp==Tipper) THEN
-                    ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
-                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
-                    c=R_ONE
-                ENDIF
-
-                IF (prms%var_as_err) THEN
-                    resp_var=resp_var/c
-                ELSE
-                    resp_var=SQRT(resp_var)
-                ENDIF
-
-                IF (prms%conj) THEN
-                    resp_vals=CONJG(resp_vals)
-                ENDIF
-                FREQS_LOOP: DO Ifreq=1, Nfreq
-
-                    IF ( .NOT. FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)) CYCLE FREQS_LOOP
-                    
-                    ALLOCATE(Station%obs_data(1))
-                    Station%obs_data(1)%freq=freqs(Ifreq)
-                    Station%obs_data(1)%resp_kind=Rtp
-                    Station%obs_data(1)%I_base=Ib
-                    Station%obs_data(1)%angle=angle_proj+angles(Ifreq)
-                    CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
-
-                    IF (Rtp==Impedance_Tensor) THEN
-
-!#define chk -
-
-#ifdef chk
-                        Station%obs_data(1)%val(1,1)= chk  resp_vals(Ifreq, 4)
-                        Station%obs_data(1)%val(1,2)= chk resp_vals (Ifreq, 3)
-                        Station%obs_data(1)%val(2,1)= chk  resp_vals(Ifreq, 2)
-                        Station%obs_data(1)%val(2,2)= chk  resp_vals(Ifreq, 1)
-
-
-                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 4)
-                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 3)
-                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 2)
-                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 1)
-#else
-                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
-                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
-                        Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 3)
-                        Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 4)
-
-                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
-                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
-                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 3)
-                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 4)
-#endif
-
-                         CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
-                            0.05_DP, Station%obs_data(1)%W)
-
-                    ELSEIF(Rtp==Tipper) THEN
-
-                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
-                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
-
-                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
-                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
-
-                        CALL SET_UNCRT_FOR_W_OBS( 0.025_DP, &
-                            Station%obs_data(1)%W)
-
-                    ENDIF
-            
-                    CALL ADD_STATION_DATA(Station, file_id, prms%weight)
-                    DEALLOCATE(Station%obs_data)
-                ENDDO FREQS_LOOP
-                DEALLOCATE(freqs, resp_vals, resp_var, angles)
-            ENDDO
-
-            CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
 
         SUBROUTINE GET_UNIQ_FREQS(fin_name, U_freqs)
@@ -1133,6 +1143,10 @@ PROGRAM PREPARE_RESPONSES
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      READ(arg, *) prms%step_freq
+                 CASE (flag_err_max)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%error_max
                  CASE ("--"//Impedance_tensor_nm)
                      Rtp=Impedance_Tensor
                  CASE ("--"//Tipper_nm)

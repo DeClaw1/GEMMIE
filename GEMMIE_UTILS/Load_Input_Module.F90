@@ -29,6 +29,7 @@ MODULE LOAD_INPUT_MODULE
     USE CTL_TYPES_MODULE
     USE CARTESIAN_DATA_TYPES
 
+    USE FIELDS_PROJECTIONS_MODULE
     USE IO_UTILITIES
     USE Distributed_IO_Module
     USE HDF5_IO
@@ -81,8 +82,8 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM
     PUBLIC :: SET_OP_BY_FREQS
     PUBLIC :: GET_PROC_PER_SRC, RESHAPE_ANOMALY_BY_MPI, ADD_INPUT_DIR
-
-    PUBLIC :: LOAD_CART_BKG_AND_ANOMALY
+    PUBLIC :: LOAD_PROJ_DATA, SET_SIGA_AS_BKG
+    PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, LOAD_SPH_ANOMALY
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -237,11 +238,32 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (BACKGROUND_TYPE ), INTENT(OUT) :: bkg
-        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(OUT)::anomaly
+        TYPE(CART_DOMAIN_SHAPE_TYPE), OPTIONAL, INTENT(OUT)::anomaly
         bkg=LOAD_BACKGROUND_DATA_CART(input_data)
-        anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, "Anomaly", mpi)
+        IF (PRESENT(anomaly)) THEN
+            anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, "Anomaly", mpi)
+        ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE LOAD_SPH_ANOMALY(input_data, mpi,  anomaly, siga)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(OUT)::anomaly
+        REAL(DP), INTENT(OUT), ALLOCATABLE :: siga(:,:,:)
+        TYPE (RUN_INPUT) :: run_data
+        INTEGER :: IERROR
+        CHARACTER (len=2048) :: ERR_MSG
+
+        run_data%bkg=LOAD_BACKGROUND_DATA_SPH(input_data)
+        anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, "Anomaly", run_data%bkg%MainSphereRadius, mpi)
+        ALLOCATE(run_data%SPH_Anomaly)
+        run_data%SPH_Anomaly=anomaly
+        run_data%input_data=>input_data
+        
+        CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+        CALL ALLOCATE_SAME_SHAPE(run_data%siga,siga)
+        siga=run_data%siga
+    ENDSUBROUTINE
 
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented, main_dir) RESULT(solver_ctl)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -779,7 +801,7 @@ CONTAINS
 
         INTEGER::N,I
 
-        REAL(Double_P),ALLOCATABLE::sg(:),t(:)
+        REAL(Double_P), ALLOCATABLE :: sg(:), t(:)
 
         bkg%OUTSIDE_CONDUCTITY=OUTSIDE_CONDUCTITY
         CALL SET_IF_DEFINED(input_data, "Background.Space conductivity", bkg%OUTSIDE_CONDUCTITY )
@@ -1473,6 +1495,7 @@ CONTAINS
 
         CHARACTER(len=:), ALLOCATABLE::anomaly_sig
         REAL(DP) :: uniform_sig
+        TYPE(FSON_VALUE), POINTER  :: p_a
 
         IERROR=0
 
@@ -1491,12 +1514,21 @@ CONTAINS
         IF (ALLOCATED(run_data%inv_input)) RETURN
 
         ASSOCIATE(siga=>run_data%siga, input_data=>run_data%input_data)
-            IF ( .NOT. IS_STRING_VALUE(input_data, "Anomaly.Conductivity")) THEN
+            IF ( IS_REAL_VALUE(input_data, "Anomaly.Conductivity")) THEN
                 CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
                 CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
-                run_data%siga=uniform_sig
+                siga=uniform_sig
                 RETURN
             ENDIF
+            IF ( IS_STRUCTURE(input_data, "Anomaly.Conductivity")) THEN
+                CALL FSON_GET(input_data, "Anomaly.Conductivity", p_a)
+                CALL SET_SIGA_AS_BKG(run_data%cart_anomaly, &
+                    run_data%work_bkg, siga)
+                CALL LOAD_AND_PROJECT_CONDUCTIVITY(run_data%cart_anomaly, p_a, mpi, siga)
+
+                RETURN
+            ENDIF
+            
             CALL FSON_GET(input_data, "Anomaly.Conductivity",anomaly_sig)
             CALL LOGGER('Loading sigma from '//trim(anomaly_sig))
             IF (run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
@@ -1514,6 +1546,76 @@ CONTAINS
             ENDIF
         ENDASSOCIATE
 
+    ENDSUBROUTINE
+
+
+    SUBROUTINE LOAD_AND_PROJECT_CONDUCTIVITY(cart_anomaly, cond_data, mpi, siga)
+        USE PROJECTIONS_MODULE
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: cart_anomaly
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: cond_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(INOUT) :: siga(:,:,:)
+        TYPE(MPI_STATE_TYPE) :: mpi0
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
+        CHARACTER(len=:), ALLOCATABLE :: sph_sig_path
+        CHARACTER(len=:), ALLOCATABLE :: sph_problem
+        REAL(DP), ALLOCATABLE :: sph_siga(:,:,:)
+        REAL(DP), ALLOCATABLE :: cart_siga(:,:,:)
+        TYPE(PROJ_SUB) :: PROJ
+        TYPE(FSON_VALUE), POINTER :: sph_input
+
+        IF (mpi%master) THEN
+            CALL LOAD_PROJ_DATA(cond_data, pr_data)
+            CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+            IF ( IS_STRUCTURE(cond_data, "Anomaly")) THEN
+                sph_input=>cond_data
+            ELSE
+                CALL FSON_GET(cond_data, "Anomaly", sph_problem)
+                CALL PARSE_JSON(sph_problem, mpi0, sph_input)
+            ENDIF
+
+            sph_anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(cond_data, "Anomaly", pr_data%params(1), mpi0)
+            CALL FSON_GET(cond_data, "Anomaly.Conductivity", sph_sig_path)
+            CALL LOGGER('Loading sigma from '//trim(sph_sig_path))
+            ALLOCATE(sph_siga(sph_anomaly%Nr, sph_anomaly%Ntheta, sph_anomaly%Nphi))
+            CALL LOAD_CONDUCTIVITY(trim(sph_sig_path), sph_siga, mpi0)
+
+            ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
+            CALL LOGGER("Preparations complete")
+            CALL PROJECT_CONDUCTIVITY(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
+        ELSE
+            ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, 0))
+        ENDIF
+
+        CALL REBALANCE_ARRAY_SUBSECTION(cart_siga, [-1, -1], mpi, siga)
+        IF (ALLOCATED(sph_problem)) CALL FSON_DESTROY(sph_input)
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_SIGA_AS_BKG(cart_anomaly, bkg, siga)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: cart_anomaly
+        TYPE (BACKGROUND_TYPE ), INTENT(IN) :: bkg
+        REAL(DP), INTENT(INOUT) :: siga(:,:,:)
+        INTEGER :: Iz, Ibkg, Jbkg
+        REAL(DP) :: z0
+
+        Ibkg=1
+        Jbkg=1
+        DO Iz=1, cart_anomaly%Nz
+            z0=SUM(cart_anomaly%z(Iz-1:Iz))/R_TWO
+            IF (z0<bkg%r(Ibkg)) THEN
+                siga(Iz,:,:)=bkg%sigma(Ibkg-1)
+            ELSEIF(z0>bkg%r(bkg%Nl-1)) THEN
+                siga(Iz,:,:)=bkg%sigma(bkg%Nl-1)
+            ELSE
+                DO WHILE (z0>bkg%r(Ibkg))
+                    Ibkg=Ibkg+1
+                ENDDO
+                siga(Iz,:,:)=bkg%sigma(Ibkg-1)
+            ENDIF
+        ENDDO
+        
     ENDSUBROUTINE
 
 
@@ -1635,6 +1737,37 @@ CONTAINS
         IF (ALLOCATED(Source%Currents_Data%J_ext_cart)) DEALLOCATE(Source%Currents_Data%J_ext_cart)
         CALL FSON_DESTROY(source_data)
     ENDSUBROUTINE
+
+    SUBROUTINE LOAD_PROJ_DATA(input_data, proj)
+        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
+        TYPE(PROJ_DATA_TYPE), INTENT(OUT) :: proj
+        TYPE(FSON_VALUE), POINTER :: proj_ptr
+
+        CALL FSON_GET(input_data, "Projection", proj_ptr)
+        IF (ASSOCIATED(proj_ptr)) THEN
+            CALL FSON_GET(proj_ptr, "Type", proj%name)
+            IF (proj%name=="lcc" ) THEN
+                ALLOCATE(proj%params(5))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius", "Radius",  proj%params(1))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta1", "Theta 1",  proj%params(2))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta2", "Theta 2",  proj%params(3))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(4))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(5))
+            ELSEIF (proj%name=="tm" ) THEN 
+                ALLOCATE(proj%params(4)) 
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius", "Radius",  proj%params(1))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(2))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(3))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "k0", "k0",  proj%params(4))
+            ELSE
+                CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")
+                CALL FINALIZE_GEMMIE()
+                STOP
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+
+
 
     SUBROUTINE ADD_INPUT_DIR(input_dir, path) 
         CHARACTER(len=*), INTENT(IN) :: input_dir
