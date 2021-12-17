@@ -20,7 +20,7 @@ MODULE  GLOBE_SOURCES
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
-    PUBLIC :: CALCULATE_C1_RESPONSE
+    PUBLIC :: CALCULATE_C1_RESPONSE, CALCULATE_Q_RESPONSES_MANY_FREQ
     PUBLIC :: CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
     PUBLIC :: SCALARS_FOR_TIPPERS_S2A
     PUBLIC :: SCALARS_FOR_TIPPERS_S2O
@@ -49,6 +49,35 @@ CONTAINS
         !C(3)=E(E_THETA)/H(H_PHI)
     ENDFUNCTION
 
+    SUBROUTINE CALCULATE_Q_RESPONSES_MANY_FREQ(bkg, freqs, Nmax, Q)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        REAL(DP), INTENT(IN) :: freqs(:)
+        INTEGER , INTENT(IN) :: Nmax
+        COMPLEX(DP), INTENT(OUT) :: Q(:,:)
+        INTEGER :: I
+        TYPE(BACKGROUND_TYPE) :: w_bkg
+        w_bkg=bkg
+        DO I=1, SIZE(freqs)
+            CALL CALCULATE_Q_RESPONSES_1D(w_bkg, freqs(I), Nmax, Q(:,I))
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALCULATE_Q_RESPONSES_1D(bkg, freq, Nmax, Q) 
+        TYPE(BACKGROUND_TYPE),   INTENT(INOUT) :: bkg
+        REAL(DP), INTENT(IN) :: freq
+        INTEGER , INTENT(IN) :: Nmax
+        COMPLEX(DP), INTENT(OUT) :: Q(:)
+        COMPLEX(DP) :: e_coeffs(0:0, 1:Nmax)
+        COMPLEX(DP) :: t_coeffs(0:0, 1:Nmax, 1:3 )
+        INTEGER :: Nr
+        Nr=UBOUND(BKG%r,1)
+        CALL SET_FREQUENCY(freq, bkg)
+        e_coeffs=R_ONE
+        t_coeffs=GET_TOTAL_EM_COEFFS(bkg, Nmax, 0,  Nr, e_coeffs )
+        Q=t_coeffs(0,:,2)-C_ONE
+    ENDSUBROUTINE
+
     SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  Nr, external_coeffs, theta_s, phi_s, E, H) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         INTEGER, INTENT(IN) ::   Nr
@@ -60,7 +89,7 @@ CONTAINS
         COMPLEX(DP) :: tot_coeffs(-SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2), 1:3 )
         INTEGER:: N
         N=SIZE(external_coeffs,2)
-        tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N,  Nr, external_coeffs )
+        tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs )
         CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
@@ -85,18 +114,18 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    FUNCTION GET_TOTAL_EM_COEFFS(bkg, N, Nr, external_coeffs) RESULT (RES)
+    FUNCTION GET_TOTAL_EM_COEFFS(bkg, N, Nm, Nr, external_coeffs) RESULT (RES)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) :: N,  Nr
-        COMPLEX(DP), INTENT(IN) :: external_coeffs(-N:N, 1:N)
-        COMPLEX(DP) :: RES(-N:N, 1:N, 1:3 )
+        INTEGER, INTENT(IN) :: N, Nm,  Nr
+        COMPLEX(DP), INTENT(IN) :: external_coeffs(-Nm:Nm, 1:N)
+        COMPLEX(DP) :: RES(-Nm:Nm, 1:N, 1:3 )
 
         TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP) :: EM_recv_part(3)
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
-        INTEGER :: I_n, I_m,  Ns, Nr2
+        INTEGER :: I_n, I_m,  Ns, Nr2, J_n
         REAL(DP) :: S_model
 
         Ns=UBOUND(bkg%r,1)
@@ -109,7 +138,6 @@ CONTAINS
 
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N)
         Nr2=1
-
         EM_recv_part=C_ZERO
         DO I_n=1, N
             TMP= SITE_TO_SITE_RADIAL_D2O_SINGLE_TERM(Domain, Domain_shape%Nr, Nr2,&
@@ -118,8 +146,8 @@ CONTAINS
             EM_recv_part(1)=TMP(RC_E_LT)*I_n*PI4*S_model
             EM_recv_part(2)=TMP(RC_H_LT)*I_n*PI4*S_model
             EM_recv_part(3)=TMP(RC_H_RL)*I_n*PI4*S_model
-
-            DO I_m=-I_n, I_n
+            J_n=MIN(Nm, I_n)
+            DO I_m=-J_n, J_n
                 RES(I_m, I_n,:)=external_coeffs(I_m, I_n)*EM_recv_part
             ENDDO
 

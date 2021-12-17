@@ -111,6 +111,7 @@ MODULE RESPONSES_IO
             REAL(DP), INTENT(IN), OPTIONAL :: W_balance
             INTEGER(HID_T) :: st_id
             REAL(DP) :: coords(3), W_b
+            CHARACTER(len=LEN(Station_nm)+5) :: st_name
             INTEGER :: I
             LOGICAL :: exst 
             st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Station%N, exst)
@@ -119,7 +120,10 @@ MODULE RESPONSES_IO
                 IF (ALLOCATED(Station%st_name)) THEN
                     CALL ADD_ATTRIBUTE(st_id, Station_name , Station%st_name)
                 ELSE
-                    CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+                    WRITE(st_name, '(I5)') Station%N
+                    st_name=ADJUSTL(st_name)
+                    st_name=Station_nm//st_name(1:5)
+                    CALL ADD_ATTRIBUTE(st_id, Station_name , TRIM(st_name))
                 ENDIF
                 CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
             ELSE

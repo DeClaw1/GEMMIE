@@ -88,7 +88,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     Lsig=LEN_TRIM(siga_nm)
 
     CALL GET_COMMAND_ARGUMENT(Nshift+2, fout_name)
-
+    
     CALL INIT_WORK_WITH_HDF5()
     IF (N>=7) THEN
         CALL GET_COMMAND_ARGUMENT(Nshift+3, mask_nm)
@@ -182,6 +182,7 @@ CONTAINS
         TYPE (BACKGROUND_TYPE ) :: bkg
 
         CALL LOAD_CART_BKG_AND_ANOMALY(input_data, mpi, bkg,  anomaly)
+        ALLOCATE(siga(anomaly%Nz, anomaly%Nx, anomaly%Ny))
         CALL SET_SIGA_AS_BKG(anomaly, bkg, siga)
 
     ENDSUBROUTINE

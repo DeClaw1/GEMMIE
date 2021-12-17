@@ -76,14 +76,14 @@ MODULE LOAD_INPUT_MODULE
     ENDINTERFACE
 
     PUBLIC :: LOAD_RUN_INPUT, READ_RUN_DATA_FROM_JSON
-    PUBLIC :: LOAD_INPUT_MT_1D
+    PUBLIC :: LOAD_INPUT_MT_1D, LOAD_INPUT_Q_1D
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
     PUBLIC :: CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM
     PUBLIC :: SET_OP_BY_FREQS
     PUBLIC :: GET_PROC_PER_SRC, RESHAPE_ANOMALY_BY_MPI, ADD_INPUT_DIR
     PUBLIC :: LOAD_PROJ_DATA, SET_SIGA_AS_BKG
-    PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, LOAD_SPH_ANOMALY
+    PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, LOAD_SPH_ANOMALY, LOAD_BACKGROUND_DATA_SPH
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -232,6 +232,30 @@ CONTAINS
 
         ALLOCATE(run_data%Cart_recvs)
         run_data%Cart_recvs=LOAD_RECIEVERS_CART(run_data%input_data)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_INPUT_Q_1D(input_data, bkg, freqs)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE(BACKGROUND_TYPE), INTENT(OUT) :: bkg
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+        TYPE(FSON_VALUE), POINTER :: tmp
+
+        CALL FSON_GET(input_data, "Frequencies", tmp)
+        IF (ASSOCIATED(tmp)) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Frequencies", &
+                "Frequencies",  freqs, R_ZERO)
+        ELSE
+            CALL FSON_GET(input_data, "Periods", tmp)
+            IF (ASSOCIATED(tmp)) THEN
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Periods", "Periods",  freqs)
+                freqs=R_ONE/freqs
+            ELSE
+                CALL LOGGER_ERROR("There are no information about periods or frequencies in the input file")
+                CALL FINALIZE_GEMMIE()
+                STOP 19
+            ENDIF
+        ENDIF
+        bkg=LOAD_BACKGROUND_DATA_SPH(input_data)
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_CART_BKG_AND_ANOMALY(input_data, mpi, bkg,  anomaly)
@@ -1032,6 +1056,8 @@ CONTAINS
         Domain%r(1)=RE
         Domain%Domain_Radius=RE
     ENDFUNCTION
+
+
 
     SUBROUTINE LOAD_SOURCES_PARAMS(SPH, input_data, input_dir, Sources, ierror)
         LOGICAL, INTENT(IN) :: SPH

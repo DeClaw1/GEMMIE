@@ -1,0 +1,106 @@
+PROGRAM CALC_GLOBAL_RESPONSES
+    USE ISO_FORTRAN_ENV
+    USE PRECISION_CONTROL_MODULE
+    USE LOGGER_MODULE
+    USE IO_UTILITIES
+    USE GLOBE_SOURCES
+    USE LOAD_INPUT_MODULE
+    USE PROCESS_JSON
+    USE MPI_UTILITIES_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
+
+    IMPLICIT NONE
+
+    CHARACTER(len=*), PARAMETER :: flag_N='--n-max'
+
+    CHARACTER(len=*), PARAMETER :: flag_input='--input'
+    CHARACTER(len=*), PARAMETER :: flag_output='--output'
+
+
+    TYPE(MPI_STATE_TYPE) :: mpi
+
+    CHARACTER(len=:), ALLOCATABLE :: fin_nm
+    CHARACTER(len=:), ALLOCATABLE :: fout_nm
+    INTEGER :: Nmax, I
+    TYPE(BACKGROUND_TYPE) :: bkg
+    REAL(DP), ALLOCATABLE :: freqs(:)
+    COMPLEX(DP), ALLOCATABLE  :: Q(:,:)
+    INTEGER :: U
+    CHARACTER(len =10) ::  out_fmt
+
+    CALL INITTIMER
+
+    CALL INITILIZE_LOGGER("1-D Global responses  calculator ", .FALSE.)
+    CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
+
+    CALL PARSE_ARGS(fin_nm, fout_nm, Nmax)
+    CALL LOAD_INPUT(fin_nm, bkg, freqs)
+    ALLOCATE(Q(Nmax, SIZE(freqs)))
+    CALL CALCULATE_Q_RESPONSES_MANY_FREQ(bkg, freqs, Nmax, Q)
+    U=OPEN_FOR_WRITE(fout_nm)
+    WRITE(out_fmt, '(I5)') 1+2*Nmax
+    out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G25.12)"
+    DO I=1, SIZE(freqs)
+        WRITE(U, out_fmt) freqs(I), Q(:, I)
+    ENDDO
+    CLOSE(U)
+CONTAINS
+
+    SUBROUTINE LOAD_INPUT(fin, bkg, freqs)
+      CHARACTER(len=*),  INTENT(IN) :: fin
+      TYPE(BACKGROUND_TYPE), INTENT(OUT) :: bkg
+      REAL(DP), ALLOCATABLE, INTENT(OUT) :: freqs(:)
+      TYPE(FSON_VALUE), POINTER :: input
+      CALL PARSE_JSON(fin, mpi, input)
+      CALL LOAD_INPUT_Q_1D(input, bkg, freqs)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE PARSE_ARGS(fin, fout, Nmax)
+      CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fin
+      CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fout
+      INTEGER, INTENT(OUT) :: Nmax
+      INTEGER :: I,  N
+      CHARACTER(len=1024) :: arg
+      N=COMMAND_ARGUMENT_COUNT()
+      IF (N<4) THEN
+          CALL LOGGER("You must specify the following input: "//&
+              "--input <input-file> --output <output-file> --n-max Nmax")
+          STOP
+      ENDIF
+      I=1
+      Nmax=1
+      DO WHILE( I<=N)
+          CALL GET_COMMAND_ARGUMENT(I, arg)
+          SELECTCASE (TRIM(arg))
+              CASE(flag_output)
+                  I=I+1
+                  CALL GET_COMMAND_ARGUMENT(I, arg)
+                  ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: fout)
+                  fout=TRIM(arg)
+              CASE(flag_input)
+                  I=I+1
+                  CALL GET_COMMAND_ARGUMENT(I, arg)
+                  ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: fin)
+                  fin=TRIM(arg)
+              CASE (flag_N)
+                  I=I+1
+                  CALL GET_COMMAND_ARGUMENT(I, arg)
+                  READ(arg, *) Nmax
+              CASE DEFAULT
+                  CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
+          ENDSELECT
+      I=I+1
+  ENDDO
+      IF (.NOT. ALLOCATED(fin)) THEN
+          CALL LOGGER_ERROR("The input file was not specified")
+          STOP
+      ENDIF
+      IF (.NOT. ALLOCATED(fin)) THEN
+          CALL LOGGER_ERROR("The input file was not specified")
+          STOP
+      ENDIF
+    ENDSUBROUTINE
+
+
+ENDPROGRAM

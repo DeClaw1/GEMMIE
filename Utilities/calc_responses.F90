@@ -18,13 +18,16 @@ PROGRAM PREPARE_RESPONSES
 
     CHARACTER(len=*), PARAMETER :: flag_add='--add'
     CHARACTER(len=*), PARAMETER :: flag_add_site='--add-site'
+    CHARACTER(len=*), PARAMETER :: flag_add_site_coords='--add-sites-by-coords'
     CHARACTER(len=*), PARAMETER :: flag_extract_num='--extract-by-number'
     CHARACTER(len=*), PARAMETER :: flag_extract_coords='--extract-by-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_add_asc='--convert-from-asc'
     CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
     CHARACTER(len=*), PARAMETER :: flag_resp_w='--weight'
+    CHARACTER(len=*), PARAMETER :: flag_resp_nl='--noise'
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
+    CHARACTER(len=*), PARAMETER :: flag_coords_file='--coords-file'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
     CHARACTER(len=*), PARAMETER :: flag_proj='--proj'
     CHARACTER(len=*), PARAMETER :: flag_unit='--units'
@@ -68,7 +71,9 @@ PROGRAM PREPARE_RESPONSES
 
 
     CHARACTER(len = 4096), ALLOCATABLE:: fin_nm(:)
+    CHARACTER(len = 4096), ALLOCATABLE:: fin_nm2(:,:)
     CHARACTER(len=:), ALLOCATABLE :: fout_nm
+    REAL(DP), ALLOCATABLE :: coords(:,:)
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER::N ,   K_resp, N_site
     CHARACTER(len=128) ::arg, arg2
@@ -111,6 +116,10 @@ PROGRAM PREPARE_RESPONSES
             CALL PARSE_ARGS_FOR_ADD(2, fin_nm, K_resp, &
                 fout_nm, noise_level, B_coords)
             CALL ADD_RESPONSES_TO_FILE(fin_nm, fout_nm, K_resp, noise_level, B_coords, N_site)
+        CASE (flag_add_site_coords)
+            CALL PARSE_ARGS_FOR_ADD_BY_COORDS(2, K_resp,  fin_nm2, coords, &
+                fout_nm,   noise_level)
+            CALL ADD_RESPONSES_TO_FILE_FOR_COORDS(fin_nm2, fout_nm, K_resp, noise_level,coords)
         CASE (flag_extract_num)
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
@@ -319,6 +328,181 @@ PROGRAM PREPARE_RESPONSES
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
+
+        SUBROUTINE GET_TOTAL_FILEDS_FOR_ALL_SITES(fields_nm, X, Y, Z,  Et_1, Ht_1, Et_2, Ht_2, freq )
+            CHARACTER(len=*), INTENT(IN) :: fields_nm(2)
+            REAL(DP), ALLOCATABLE, INTENT(OUT) :: X(:), Y(:), Z(:)
+            COMPLEX(DP), ALLOCATABLE, INTENT(OUT) :: Et_1(:,:), Ht_1(:,:)
+            COMPLEX(DP), ALLOCATABLE, INTENT(OUT) :: Et_2(:,:), Ht_2(:,:)
+            REAL(DP), INTENT(OUT) :: freq
+            INTEGER(HID_T) :: file_id
+            REAL(DP) :: freqs(2)
+            INTEGER::  L
+            INTEGER, ALLOCATABLE :: L_dims(:)
+
+            PRINT*, TRIM(fields_nm(1)), " ",  TRIM(fields_nm(2))
+            CALL OPEN_FILE_RD(TRIM(fields_nm(1)), file_id)
+            CALL GET_DIMENSIONS(file_id, 'X', L_dims)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freqs(1))
+            L=L_dims(1)
+            ALLOCATE(X(L), Y(L), Z(L))
+
+            CALL READ_ARRAY(file_id, 'X', X)
+            CALL READ_ARRAY(file_id, 'Y', Y)
+            CALL READ_ARRAY(file_id, 'Z', Z)
+
+            ALLOCATE(Et_1(3, L), Ht_1(3,L))
+            CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_1)
+            CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_1)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+
+
+            CALL OPEN_FILE_RD(TRIM(fields_nm(2)), file_id)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'Frequency', freqs(2))
+            ALLOCATE(Et_2(3, L), Ht_2(3,L))
+            CALL LOAD_TOTAL_FIELD(file_id, 'E', Et_2)
+            CALL LOAD_TOTAL_FIELD(file_id, 'H', Ht_2)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+            IF (.NOT. EQ_REALS(freqs(1), freqs(2))) THEN
+                CALL PRINTF_ERR("Different frequencies in the data files: ", freqs)
+                CALL FINALIZE_WORK_WITH_HDF5()
+                CALL LOGGER("MAALI")
+                CALL FINALIZE_GEMMIE()
+                STOP
+            ELSE
+                freq=freqs(1)
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_RESPONSES_TO_FILE_FOR_COORDS(fields_nm, fout_name, Rtp, nl, coords, B_coords)
+            CHARACTER(len=*), INTENT(IN) :: fields_nm(:,:), fout_name
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), INTENT(IN) ::nl
+            REAL(DP), INTENT(IN)  :: coords(:,:)
+            REAL(DP), INTENT(IN), OPTIONAL ::B_coords(3)
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
+            COMPLEX(DP), ALLOCATABLE :: Et_1(:,:), Ht_1(:,:)
+            COMPLEX(DP), ALLOCATABLE :: Et_2(:,:), Ht_2(:,:)
+            COMPLEX(DP) :: Eb(3,2), Hb(3,2)
+            COMPLEX(DP) :: EE(3,2), HH(3,2)
+            REAL(DP) :: freq, w
+            REAL(DP) ::  coords0(3)
+            TYPE (STATION_TYPE)  :: Station
+            INTEGER::   Ns
+            INTEGER :: I, Ib, Ist, I_fin
+
+
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            CALL LOGGER(TRIM(resp_name)//" will be added to "//TRIM(fout_name))
+            
+            Ns=SIZE(coords,2)
+            ALLOCATE(Station%obs_data(1))
+
+            DO I_fin=1, SIZE(fields_nm,2)
+                CALL GET_TOTAL_FILEDS_FOR_ALL_SITES(fields_nm(:, I_fin), &
+                    X, Y, Z,  Et_1, Ht_1, Et_2, Ht_2, freq )
+
+                CALL PRINTF_LOG("Frequency: ", freq)
+                w=R_TWO*PI*freq
+
+
+                IF (IS_INTERSITE(Rtp)) THEN
+                    Ib=GET_INDEX_BY_COORDS(X,Y,Z, B_coords)
+                    Eb(:,1)=Et_1(:,Ib)
+                    Eb(:,2)=Et_2(:,Ib)
+                    Hb(:,1)=Ht_1(:,Ib)
+                    Hb(:,2)=Ht_2(:,Ib)
+                ELSE
+                    Ib=INSITE_RESP
+                ENDIF
+
+                IF (SIZE(coords, 2)==0) Ns=SIZE(X)
+
+                DO I=1, Ns
+                    IF (SIZE(coords,2)>0) THEN
+                        coords0=coords(:,I)
+                        Ist=GET_INDEX_BY_COORDS(X,Y,Z, coords0)
+                    ELSE
+                        coords0(1)=X(I)
+                        coords0(2)=Y(I)
+                        coords0(3)=Z(I)
+                        Ist=I
+                    ENDIF
+
+                    Station%N=I
+                    Station%coords=coords0
+                    Station%obs_data(1)%freq=freq 
+                    Station%obs_data(1)%resp_kind=Rtp
+                    Station%obs_data(1)%I_base=Ib
+                    CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+
+                    EE(:,1)=Et_1(:,Ist)
+                    EE(:,2)=Et_2(:,Ist)
+                    HH(:,1)=Ht_1(:,Ist)
+                    HH(:,2)=Ht_2(:,Ist)
+
+                    IF (Ib==INSITE_RESP) THEN
+                        CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Station%obs_data(1), w)
+                    ELSE
+                        CALL CALCULATE_RESPONSE_AND_DERIVATIVES(EE, HH, Eb, Hb, Station%obs_data(1))
+                    ENDIF
+                    CALL ADD_NOISE_TO_OBS_DATA(Rtp, nl, Station%obs_data(1), EE, HH, w)
+                    CALL ADD_STATION_DATA(Station, file_id)
+                ENDDO
+            ENDDO
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE LOAD_COORDS(coords_file, coords)
+            CHARACTER(len=*), INTENT(IN) :: coords_file
+            REAL(DP), ALLOCATABLE, INTENT(OUT) :: coords(:,:)
+            INTEGER :: U, stat
+            TYPE(VALS_LIST_REAL1D) :: coords_list
+            REAL(DP) :: coords0(3)
+            IF (coords_file=="") THEN
+                ALLOCATE(coords(3,0))
+                RETURN
+            ENDIF
+            U=OPEN_FOR_READ(TRIM(coords_file))
+            DO
+                READ(U,FMT=*, IOSTAT=stat) coords0
+                CALL ADD_TO_LIST(coords_list, coords0)
+               IF (stat==iostat_end) EXIT
+            ENDDO
+            CLOSE(U)
+            CALL LIST_TO_ARRAY(coords_list, 1, coords)
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_NOISE_TO_OBS_DATA(Rtp, nl, obs_data, EE, HH, w)
+            INTEGER, INTENT(IN) :: Rtp
+            TYPE(OBSERVED_RESPONSES), INTENT(INOUT) :: obs_data
+            REAL(DP), INTENT(IN) :: nl
+            COMPLEX(DP), INTENT(IN) :: EE(3,2), HH(3,2)
+            REAL(DP), INTENT(IN) ::w
+            REAL(DP) :: r_tmp(2,2)
+                SELECTCASE(Rtp)
+                    CASE(Impedance_Tensor, C_response, Intersite_Impedance_Tensor)
+                        CALL ADD_GAUSSIAN_NOISE(obs_data%val, nl, &
+                            REALATIVE_NOISE, obs_data%W)
+                    CASE(Horizontal_Electric_Tensor, Horizontal_Magnetic_Tensor, Tipper)
+                        CALL ADD_GAUSSIAN_NOISE(obs_data%val, nl, &
+                            ABSOLUTE_NOISE, obs_data%W)
+                    CASE(Apparent_Resistivity)
+                        r_tmp=REAL(obs_data%val, DP)
+                        CALL ADD_GAUSSIAN_NOISE(r_tmp, nl, &
+                            REALATIVE_NOISE, obs_data%W)
+                        obs_data%val=r_tmp
+                    CASE(Impedance_Phase)
+                        CALL SET_UNCRT_FOR_PHASE(EE, HH, w, &
+                            obs_data, nl)
+                    CASE DEFAULT
+                        CALL PRINTF_ERR("UNSUPPORTED RESPONSE", Rtp)
+                ENDSELECT
+        ENDSUBROUTINE
+
 
         SUBROUTINE ADD_RESPONSES_FROM_ASC_FILE(fin_name, fout_name, Rtp, nl)
             CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
@@ -737,7 +921,7 @@ PROGRAM PREPARE_RESPONSES
 
         SUBROUTINE SET_UNCRT_FOR_PHASE(EE, HH, w, obs_data, nl)
             COMPLEX(DP), INTENT(IN) :: EE(3,2), HH(3,2)
-            REAL(DP) ::w
+            REAL(DP), INTENT(IN) ::w
             TYPE(OBSERVED_RESPONSES), INTENT(INOUT) :: obs_data
             REAL(DP), INTENT(IN) :: nl
             REAL(DP) :: phase(2,2), WW(2,2)
@@ -1218,6 +1402,69 @@ PROGRAM PREPARE_RESPONSES
     ENDSUBROUTINE
 
 
+    SUBROUTINE PARSE_ARGS_FOR_ADD_BY_COORDS(Nshift, Rtp, input_files, coords, fout, nl)
+        INTEGER , INTENT(IN) :: Nshift
+        INTEGER, INTENT(OUT) :: Rtp
+        CHARACTER(len=*), ALLOCATABLE, INTENT(OUT) :: input_files(:,:)
+        REAL(DP), ALLOCATABLE,  INTENT(OUT) :: coords(:,:)
+        CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fout
+        REAL(DP), INTENT(OUT) :: nl
+        INTEGER :: I, J, N, Nin
+        CHARACTER(len=1024) :: arg
+        CHARACTER(len=128), ALLOCATABLE :: tmp(:)
+        N=COMMAND_ARGUMENT_COUNT()
+        I=Nshift
+        nl=-R_ONE
+        Rtp=IMPEDANCE_TENSOR
+        DO WHILE( I<=N)
+            CALL GET_COMMAND_ARGUMENT(I, arg)
+            SELECTCASE (TRIM(arg))
+                CASE(flag_output)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: fout)
+                    fout=TRIM(arg)
+                 CASE(flag_input)
+                     J=I
+                     ALLOCATE(tmp(J+1:N))
+                     Nin=0
+                     READ_INPUT: DO
+                         I=I+1 
+                         IF (I>N) EXIT READ_INPUT 
+                         CALL GET_COMMAND_ARGUMENT(I, arg)
+                         IF (arg(1:2)=='--')EXIT READ_INPUT
+                         tmp(I)=TRIM(arg)
+                         I=I+1
+                         CALL GET_COMMAND_ARGUMENT(I, arg)
+                         IF (arg(1:2)=='--')EXIT READ_INPUT
+                         tmp(I)=TRIM(arg)
+                         Nin=Nin+1
+                     ENDDO READ_INPUT
+
+                     ALLOCATE(input_files(2, Nin))
+                     input_files=RESHAPE(tmp(J+1:J+2*Nin),[2, Nin])
+                     DEALLOCATE(tmp)
+                     I=I-1
+                 CASE (flag_coords_file)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    CALL LOAD_COORDS(TRIM(arg), coords)
+
+                 CASE (flag_resp_nl)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) nl
+                 CASE ("--"//Impedance_tensor_nm)
+                     Rtp=Impedance_Tensor
+                 CASE ("--"//Tipper_nm)
+                     Rtp=Tipper
+                 CASE DEFAULT
+                     CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
+             ENDSELECT
+            I=I+1
+        ENDDO
+        IF (.NOT. ALLOCATED(coords)) ALLOCATE(coords(3,0))
+    ENDSUBROUTINE
 
     
 ENDPROGRAM

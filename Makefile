@@ -46,42 +46,6 @@ ifndef NO_HDF5
 	USE_HDF5:=1
 endif
 
-ifeq ($(filter gemmie, $(MAKECMDGOALS)), gemmie)
-endif
-
-ifeq ($(filter convert_B2J, $(MAKECMDGOALS)), convert_B2J)
-	USE_HDF5:=1
-endif
-ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
-	USE_HDF5:=1
-endif
-
-ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
-	USE_HDF5:=1
-endif
-
-ifeq ($(filter project_cond, $(MAKECMDGOALS)), project_cond)
-	USE_HDF5:=1
-endif
-
-ifeq ($(filter calc_reponses, $(MAKECMDGOALS)), calc_reponses)
-	USE_HDF5:=1
-endif
-
-ifeq ($(filter prepare_init_model, $(MAKECMDGOALS)), prepare_init_model)
-	USE_HDF5:=1
-endif
-
-ifeq ($(filter simple_earth, $(MAKECMDGOALS)), simple_earth)
-	USE_HDF5:=1
-endif
-ifeq ($(filter prepare_xdmf, $(MAKECMDGOALS)), prepare_xdmf)
-	USE_HDF5:=1
-endif
-
-ifeq ($(filter responses2txt, $(MAKECMDGOALS)), responses2txt)
-	USE_HDF5:=1
-endif
 
 ifneq ($(USE_HDF5), 1)
 	EXCLUDE_MODULES+= ./GEMMIE_UTILS/HDF5_IO_UTILS.F90
@@ -171,6 +135,18 @@ ifeq ($(filter calc_MT1D, $(MAKECMDGOALS)), calc_MT1D)
 	calc_mt1d_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CALC_MT1D_PROG) -o $(CALC_MT1D_DEPS) -e $(EXCLUDE_MODULES) )
 endif
 
+ifeq ($(filter calc_MT_1D, $(MAKECMDGOALS)), calc_MT_1D)
+	CALC_MT1D_PROG= ./Utilities/calc_MT1D.F90
+	CALC_MT1D_DEPS= calc_mt1d.deps
+	calc_mt1d_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CALC_MT1D_PROG) -o $(CALC_MT1D_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
+ifeq ($(filter calc_Q_1D, $(MAKECMDGOALS)), calc_Q_1D)
+	CALC_Q1D_PROG= ./Utilities/calc_globe_1D.F90
+	CALC_Q1D_DEPS= calc_q1d.deps
+	calc_q1d_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CALC_Q1D_PROG) -o $(CALC_Q1D_DEPS) -e $(EXCLUDE_MODULES) )
+endif
+
 ifeq ($(USE_HDF5), 1)
 	LIBS+= $(HDF5_LIBS)
 endif
@@ -225,8 +201,11 @@ project_cond: $(project_cond_objs)
 responses2txt: $(resp2txt_objs)
 	$(FC) $(LOPTS)   $(resp2txt_objs)  -o responses2txt  $(LIBS)
 
-calc_MT1D: $(calc_mt1d_objs)
-	$(FC) $(LOPTS)   $(calc_mt1d_objs)  -o calc_MT1D   $(LIBS) 
+calc_MT_1D: $(calc_mt1d_objs)
+	$(FC) $(LOPTS)   $(calc_mt1d_objs)  -o calc_MT_1D   $(LIBS) 
+
+calc_Q_1D: $(calc_q1d_objs)
+	$(FC) $(LOPTS)   $(calc_q1d_objs)  -o calc_Q_1D   $(LIBS) 
 
 prepare_grid: $(pg_objs)
 	$(FC) $(LOPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
@@ -254,6 +233,7 @@ include $(CLC_RESP_DEPS)
 include $(XDMF_DEPS)
 include $(RESP2TXT_DEPS)
 include $(CALC_MT1D_DEPS)
+include $(CALC_Q1D_DEPS)
 
 include include/Radial/templates/mk_by_templates
 
