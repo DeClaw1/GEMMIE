@@ -200,7 +200,13 @@ CONTAINS
         CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
         IF (mpi%master) THEN
             CALL ADD_ATTRIBUTE(file_id, Sig0_NAME,m_data%sigma0)
-            CALL WRITE_ARRAY(m_data%m, M_NAME, file_id) 
+            CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
+            IF (ALLOCATED(m_data%max_m_arr)) THEN
+                CALL WRITE_ARRAY(m_data%max_m_arr, MAX_M_NAME, file_id)
+            ENDIF
+            IF (ALLOCATED(m_data%min_m_arr)) THEN
+                CALL WRITE_ARRAY(m_data%min_m_arr, MIN_M_NAME, file_id)
+            ENDIF
         ENDIF
         CALL WRITE_ARRAY(m_data%mask, mpi, MASK_NAME, file_id) 
         CALL WRITE_ARRAY(siga, mpi,  Siga_NAME, file_id)

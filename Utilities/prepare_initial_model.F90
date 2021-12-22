@@ -20,11 +20,29 @@ PROGRAM PREPARE_INITIAL_MODEL
     INTEGER, PARAMETER :: TRIVIAL_MASK=0
     INTEGER, PARAMETER :: VORONOI_MASK=1
 
-    CHARACTER(len=*), PARAMETER :: flag_use_file_input="--input"
+    CHARACTER(len=*), PARAMETER :: flag_output="--output"
+    CHARACTER(len=*), PARAMETER :: flag_model="--model"
     CHARACTER(len=*), PARAMETER :: flag_triv_mask="--trivial-mask"
     CHARACTER(len=*), PARAMETER :: flag_voronoi_mask="--voronoi-mask"
+    CHARACTER(len=*), PARAMETER :: flag_file_mask="--mask-file"
     CHARACTER(len=*), PARAMETER :: flag_fix_val="--fix-val-above"
-    
+    CHARACTER(len=*), PARAMETER :: flag_siga="--conductivity"
+    CHARACTER(len=*), PARAMETER :: flag_layers="--layers"
+    CHARACTER(len=*), PARAMETER :: flag_max_siga="--max-siga"
+    CHARACTER(len=*), PARAMETER :: flag_min_siga="--min-siga"
+    CHARACTER(len=*), PARAMETER :: flag_sig0="--sig0"
+
+    TYPE INPUT_INIT_MODEL
+        CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
+        CHARACTER(len=:), ALLOCATABLE :: siga, min_siga, max_siga
+        CHARACTER(len=:), ALLOCATABLE :: mask_file
+        INTEGER :: mask_type(2)=[VORONOI_MASK, 5]
+        REAL(DP):: sig0=R_ONE
+        REAL(DP) :: fix_above=-HUGE(R_ONE)
+        REAL(DP), ALLOCATABLE :: X(:), Y(:)
+    ENDTYPE
+
+
 
     CHARACTER(len = 4096):: siga_nm, mask_nm
     TYPE(FSON_VALUE), POINTER  :: input_data
@@ -33,19 +51,13 @@ PROGRAM PREPARE_INITIAL_MODEL
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER(HID_T) :: file_id
     TYPE(MODEL_DOMAIN_TYPE)  :: m_data
-    REAL(DP), ALLOCATABLE :: siga(:,:,:)
+    REAL(DP), ALLOCATABLE :: siga(:,:,:), min_siga(:,:,:), max_siga(:,:,:)
     INTEGER::N , Nx, Ny, Nz,  L
-    INTEGER :: Lsig, Lmask
-    INTEGER :: mask_type
     CHARACTER(len=128) ::arg
 
-    INTEGER :: Nvr, Narg, Nshift
-    REAL(DP) :: dx, dy
-    REAL(DP), ALLOCATABLE :: X(:), Y(:)
 
-    REAL(DP) :: sig_th =-R_ONE
-    LOGICAL :: fix_val
     TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: anomaly
+    TYPE(INPUT_INIT_MODEL) :: input
     mpi%me=0
     mpi%comm_size=1
 
@@ -54,88 +66,66 @@ PROGRAM PREPARE_INITIAL_MODEL
     CALL INITILIZE_LOGGER("Initial model generator ", .FALSE., mpi%me)
     CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
 
-    N=COMMAND_ARGUMENT_COUNT()
-
-    CALL GET_COMMAND_ARGUMENT(1, arg)
-    IF (TRIM(arg)==flag_use_file_input) THEN
-        CALL GET_COMMAND_ARGUMENT(2, arg)
-        CALL PARSE_JSON(arg, mpi, input_data)
+    CALL INIT_WORK_WITH_HDF5()
+    CALL PARSE_ARGS(input )
+    IF (ALLOCATED(input%model_file)) THEN
+        CALL PARSE_JSON(input%model_file, mpi, input_data)
         ALLOCATE(anomaly)
         CALL NO_ANOMALY(input_data, siga, anomaly)
-        Nz=SIZE(siga, 1)
-        Nx=SIZE(siga, 2)
-        Ny=SIZE(siga, 3)
-        Nshift=3
     ELSE
+        CALL LOGGER_ERROR("The model parameters are absent in input")
+        STOP
+    ENDIF 
 
-        READ(arg, *) Nx
 
-        CALL GET_COMMAND_ARGUMENT(2, arg)
-        READ(arg, *) Ny
-
-        CALL GET_COMMAND_ARGUMENT(3, arg)
-        READ(arg, *) Nz
-
-        ALLOCATE(siga(Nz, Nx, Ny))
-        Nshift=4
-    ENDIF
+    Nz=SIZE(siga, 1)
+    Nx=SIZE(siga, 2)
+    Ny=SIZE(siga, 3)
     ALLOCATE(m_data%mask(Nz, Nx, Ny))
+    m_data%sigma0=input%sig0
 
-    CALL GET_COMMAND_ARGUMENT(Nshift, arg)
-    READ(arg, *) m_data%sigma0
-
-    CALL GET_COMMAND_ARGUMENT(Nshift+1, siga_nm)
-    Lsig=LEN_TRIM(siga_nm)
-
-    CALL GET_COMMAND_ARGUMENT(Nshift+2, fout_name)
     
-    CALL INIT_WORK_WITH_HDF5()
-    IF (N>=7) THEN
-        CALL GET_COMMAND_ARGUMENT(Nshift+3, mask_nm)
-        Lmask=LEN_TRIM(mask_nm)
-        IF (TRIM(mask_nm)==flag_triv_mask) THEN
-            mask_type=TRIVIAL_MASK
-        ELSEIF (TRIM(mask_nm)==flag_voronoi_mask) THEN 
-            mask_type=VORONOI_MASK
-            Narg=Nshift+3
-            CALL GET_INPUT_FOR_VORONOI_MASK(Narg, anomaly, X, Y, dx, dy, Nvr)
-        ELSE
-            mask_type=MASK_FROM_FILE
-        ENDIF
-    ELSE
-        mask_type=TRIVIAL_MASK
-    ENDIF
-
-    fix_val=.FALSE.
-    IF (Narg < N) THEN
-        CALL GET_COMMAND_ARGUMENT(Narg, arg)
-        IF (arg==flag_fix_val) THEN
-            CALL GET_COMMAND_ARGUMENT(Narg+1, arg)
-            READ(arg, *) sig_th
-            fix_val=.TRUE.
-        ENDIF
-    ENDIF
 
     IF (TRIM(siga_nm)/="--layers") THEN
-        CALL LOAD_SIGA(TRIM(siga_nm), siga)
+        CALL LOAD_SIGA(TRIM(input%siga), siga)
     ENDIF
 
-    IF (mask_type==MASK_FROM_FILE) THEN
-        CALL LOAD_MASK(TRIM(mask_nm), m_data%mask)
-    ELSEIF (mask_type==TRIVIAL_MASK) THEN
-        CALL GENERATE_TRIIVAL_MASK(m_data%mask)
-    ELSEIF (mask_type==VORONOI_MASK) THEN
-        CALL GENERATE_VORONOI_MASK(X, Y, dx, dy, m_data%mask, Nvr)
+    IF (ALLOCATED(input%max_siga)) THEN
+        CALL ALLOCATE_SAME_SHAPE(siga, max_siga)
+        CALL LOAD_SIGA(input%max_siga, max_siga)
     ENDIF
+    IF (ALLOCATED(input%min_siga)) THEN
+        CALL ALLOCATE_SAME_SHAPE(siga, min_siga)
+        CALL LOAD_SIGA(input%min_siga, min_siga)
+    ENDIF
+
+    SELECTCASE(input%mask_type(1))
+        CASE(MASK_FROM_FILE) 
+            CALL LOAD_MASK(TRIM(input%mask_file), m_data%mask)
+        CASE(TRIVIAL_MASK) 
+            CALL GENERATE_TRIIVAL_MASK(m_data%mask)
+        CASE (VORONOI_MASK) 
+            input%X=input%X+anomaly%X_origin
+            input%Y=input%Y+anomaly%Y_origin
+            CALL GENERATE_VORONOI_MASK(input%X, input%Y, &
+                anomaly%dx, anomaly%dy, m_data%mask, &
+                input%mask_type(2))
+    ENDSELECT
     
     PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
-    IF (fix_val) THEN
-        CALL FREEZE_VALUES_ABOVE_TH(siga, m_data%mask, sig_th)
-        PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
+    IF (input%fix_above>0) THEN
+        CALL FREEZE_VALUES_ABOVE_TH(siga, m_data%mask, input%fix_above)
+    ELSEIF(ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
+        CALL FREEZE_VALUES_OUT_OF_BND(siga, max_siga, min_siga, m_data%mask)
     ENDIF
+    PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
 
     CALL CALCULATE_M_VALS(siga, m_data)
-    CALL SAVE_MODEL_DATA(TRIM(fout_name), m_data, siga, mpi)
+    IF(ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
+        CALL APPLY_BOUNDARIES(max_siga, min_siga, m_data)
+    ENDIF
+
+    CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
 
     CALL LOGGER("MAALI")
@@ -230,6 +220,31 @@ CONTAINS
         CALL Sigma_By_M(m_data, siga)
     ENDSUBROUTINE
 
+    SUBROUTINE APPLY_BOUNDARIES(max_siga, min_siga, m_data)
+        REAL(DP), ALLOCATABLE,  INTENT(IN) :: max_siga(:,:,:)
+        REAL(DP), ALLOCATABLE,  INTENT(IN) :: min_siga(:,:,:)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        INTEGER :: I
+        L=MAXVAL(m_data%mask)
+        IF (ALLOCATED(max_siga)) THEN
+            IF (ALLOCATED(m_data%max_m_arr)) DEALLOCATE(m_data%max_m_arr) 
+            ALLOCATE(m_data%max_m_arr(1:L))
+            CALL Calc_M_by_Sigma(max_siga, m_data%mask, m_data%sigma0, m_data%max_m_arr)
+            DO I=1, L
+                m_data%m(I)=MIN(m_data%m(I), m_data%max_m_arr(I))
+            ENDDO
+        ENDIF
+        IF (ALLOCATED(min_siga)) THEN
+            IF (ALLOCATED(m_data%min_m_arr)) DEALLOCATE(m_data%min_m_arr) 
+            ALLOCATE(m_data%min_m_arr(1:L))
+            CALL Calc_M_by_Sigma(min_siga, m_data%mask, m_data%sigma0, m_data%min_m_arr)
+            DO I=1, L
+                m_data%m(I)=MAX(m_data%m(I), m_data%min_m_arr(I))
+            ENDDO
+        ENDIF
+        CALL Sigma_By_M(m_data, siga)
+    ENDSUBROUTINE
+
     SUBROUTINE FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
         REAL(DP), INTENT(IN) :: siga(:,:,:)
         INTEGER, INTENT(INOUT) :: mask(:,:,:)
@@ -244,6 +259,35 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+        CALL FINALIZE_MASK_FIX(mask)
+    ENDSUBROUTINE
+
+    SUBROUTINE FREEZE_VALUES_OUT_OF_BND(siga, max_siga, min_siga, mask)
+        REAL(DP), INTENT(IN) :: siga(:,:,:)
+        REAL(DP), ALLOCATABLE, INTENT(IN) :: max_siga(:,:,:)
+        REAL(DP), ALLOCATABLE, INTENT(IN) :: min_siga(:,:,:)
+        INTEGER, INTENT(INOUT) :: mask(:,:,:)
+        INTEGER :: Iz, Ix, Iy
+        IF (ALLOCATED(max_siga)) THEN
+            DO Iy=1, SIZE(siga,3)
+                DO Ix= 1, SIZE(siga, 2)
+                    DO Iz=1, SIZE(siga,1)
+                        IF (max_siga(Iz, Ix, Iy ) <R_ZERO)  mask(Iz, Ix, Iy)=-1
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+
+        IF (ALLOCATED(min_siga)) THEN
+            DO Iy=1, SIZE(siga,3)
+                DO Ix= 1, SIZE(siga, 2)
+                    DO Iz=1, SIZE(siga,1)
+                        IF (min_siga(Iz, Ix, Iy ) <R_ZERO)  mask(Iz, Ix, Iy)=-1
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+
         CALL FINALIZE_MASK_FIX(mask)
     ENDSUBROUTINE
 
@@ -318,6 +362,85 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE PARSE_ARGS(input )
+        TYPE(INPUT_INIT_MODEL), INTENT(OUT) :: input
+        REAL(DP), ALLOCATABLE :: coords(:,:)
+        INTEGER :: I, J, N, Ns
+        CHARACTER(len=1024) :: arg
+        N=COMMAND_ARGUMENT_COUNT()
+        I=1
+            DO WHILE( I<=N)
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                SELECTCASE (TRIM(arg))
+                CASE(flag_model)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%model_file)
+                    input%model_file=TRIM(arg)
+                CASE(flag_output)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)
+                    input%f_out=TRIM(arg)
+                CASE(flag_siga)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%siga)
+                    input%siga=TRIM(arg)
+                CASE(flag_max_siga)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%max_siga)
+                    input%max_siga=arg
+                CASE(flag_min_siga)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%min_siga)
+                    input%min_siga=arg
+                CASE(flag_layers)
+                    IF (ALLOCATED(input%siga)) DEALLOCATE(input%siga)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%siga)
+                    input%siga=TRIM(arg)
+                CASE(flag_file_mask)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%mask_file)
+                    input%mask_file=TRIM(arg)
+                    input%mask_type(1)=MASK_FROM_FILE
+                CASE(flag_triv_mask)
+                    input%mask_type(1)=TRIVIAL_MASK
+                CASE(flag_voronoi_mask)
+                    input%mask_type(1)=VORONOI_MASK
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), coords)
+                    ALLOCATE(input%X(SIZE(coords,2)), input%Y(SIZE(coords,2)))
+                    input%X=coords(1,:)
+                    input%Y=coords(2,:)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%mask_type(2)
+                CASE (flag_fix_val)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%fix_above
+                CASE (flag_sig0)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%sig0
+                CASE DEFAULT
+                    PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
+                ENDSELECT
+                I=I+1
+        ENDDO
+
+        IF (.NOT. ALLOCATED(input%siga)) THEN
+            ALLOCATE(CHARACTER(len=LEN_TRIM(flag_layers)):: input%siga)
+            input%siga=flag_layers
+        ENDIF
+        IF (.NOT. ALLOCATED(input%f_out)) THEN
+            CALL LOGGER_ERROR("There output file is unknown")
+            STOP 2
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE FIND_SHIFTS(dx, dy, Nx, Ny, X, Y)
         REAL(DP), INTENT(IN) :: dx, dy

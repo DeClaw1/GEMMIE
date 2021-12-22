@@ -121,11 +121,40 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
+        INTEGER :: I, K
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
             inv_problem%mpi=mpi
+
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
+            ASSOCIATE(mpi=>inv_problem%mpi, &
+                    m_data=>inv_problem%m_data, &
+                    L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                    inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                    f=>inv_problem%t_func,&
+                    use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
+                IF (inv_params%use_sigma_bnd) THEN
+                    K=0
+                    IF (ALLOCATED(m_data%min_m_arr)) THEN 
+                        DO I=1, SIZE(m_data%m)
+                            IF (m_data%m(I)>=m_data%max_m_arr(I)) THEN
+                                PRINT*, I, m_data%m(I), m_data%max_m_arr(I), "UBOUND"
+                                K=K+1
+                            ENDIF
+                        ENDDO
+                    ENDIF
+                    IF (ALLOCATED(m_data%min_m_arr)) THEN 
+                        DO I=1, SIZE(m_data%m)
+                            IF (m_data%m(I)<=m_data%min_m_arr(I)) THEN
+                                PRINT*, I, m_data%m(I), m_data%min_m_arr(I), "LBOUND"
+                                K=K+1
+                            ENDIF
+                        ENDDO
+                    ENDIF
+                ENDIF
+                PRINT*, SIZE(m_data%m), K
+                ENDASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)
             RETURN

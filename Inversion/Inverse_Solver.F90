@@ -301,7 +301,7 @@ CONTAINS
                             lbfgs_prms%l_bnd(1:Nm)=m_data%min_m
                         ENDIF
                         IF (ALLOCATED(m_data%max_m_arr) ) THEN
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%max_m_arr
+                            lbfgs_prms%u_bnd(1:Nm)=m_data%max_m_arr
                         ELSE
                             lbfgs_prms%u_bnd(1:Nm)=m_data%max_m
                         ENDIF
@@ -311,7 +311,7 @@ CONTAINS
                             lbfgs_prms%nbd=1
                         ENDIF
                         IF (ALLOCATED(m_data%max_m_arr) ) THEN
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%max_m_arr
+                            lbfgs_prms%u_bnd(1:Nm)=m_data%max_m_arr
                             lbfgs_prms%nbd=3-lbfgs_prms%nbd
                         ENDIF
                     ENDIF
