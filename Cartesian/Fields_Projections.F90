@@ -74,26 +74,27 @@ CONTAINS
         INTEGER :: Ix, Iy, Ixg, Iyg
         REAL(DP) :: xg(Ngauss), Wx(Ngauss)
         REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
-        REAL(DP) :: x, y, sg(SIZE(cart_siga,1))
+        REAL(DP) :: x, y, sg(SIZE(cart_siga,1)), sg_sum(SIZE(cart_siga,1))
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dx, xg, Wx)
         Wx=Wx/Cart_anomaly%dx
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dy, yg, Wy)
         Wy=Wy/Cart_anomaly%dy
-        cart_siga=R_ZERO
         DO Iy=1, Cart_anomaly%Ny
             DO Ix=1, Cart_anomaly%Nx
-                DO Iyg=1, Ngauss
+                sg_sum=R_ZERO
+                CELL_LOOP: DO Iyg=1, Ngauss
                     y=Cart_anomaly%dy*(Iy-1)-Cart_anomaly%Y_origin+yg(Iyg)
                     DO Ixg=1, Ngauss
                         x=Cart_anomaly%dx*(Ix-1)-Cart_anomaly%X_origin+xg(Ixg)
                         CALL PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(&
                             x,y, PROJ, SPH_anomaly, sph_siga, sg)
-                        IF (ALL (sg> R_ZERO)) THEN
-                            cart_siga(:,Ix, Iy)=cart_siga(:,Ix,Iy)&
-                                +sg*Wx(Ixg)*Wy(Iyg)
+                        IF (ANY (sg < R_ZERO)) THEN
+                            sg=cart_siga(:, Ix, Iy)
                         ENDIF
+                        sg_sum=sg_sum+sg*Wx(Ixg)*Wy(Iyg)
                     ENDDO
-                ENDDO 
+                ENDDO CELL_LOOP
+                cart_siga(:,Ix, Iy)=sg_sum
             ENDDO
         ENDDO
     ENDSUBROUTINE

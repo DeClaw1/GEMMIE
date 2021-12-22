@@ -164,6 +164,7 @@ CONTAINS
 
 
         CALL LOGGER("Preparations complete")
+        cart_siga=-HUGE(R_ONE)
         CALL PROJECT_CONDUCTIVITY(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
 
         CALL STORE_CONDUCTIVITY(TRIM(fn_cart_cond), cart_siga)

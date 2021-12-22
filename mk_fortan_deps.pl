@@ -172,15 +172,17 @@ foreach my $sourcefile (@flist){
 open (my $fh, '>&', STDOUT);
 
 if ($deps_file_name  ne "" ){
-    if (not open($fh,">",$deps_file_name) ){
+    if (not open($fh,">>",$deps_file_name) ){
             print STDERR "Could not create file $deps_file_name ";
             exit -1;
     }
 }
 
+
 my @objlist=();
 
 my %objs=();
+
 if ($build_obj_list) {
     %objs = get_target_deps($prog_file, \%used_modules, \%module_files, \%objs);
     @objlist =keys %objs;

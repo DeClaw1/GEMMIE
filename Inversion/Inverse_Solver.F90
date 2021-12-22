@@ -295,8 +295,25 @@ CONTAINS
                     lbfgs_prms%nbd=0
                     IF (inv_params%use_sigma_bnd) THEN
                         lbfgs_prms%nbd(1:Nm)=2
-                        lbfgs_prms%l_bnd(1:Nm)=m_data%min_m
-                        lbfgs_prms%u_bnd(1:Nm)=m_data%max_m
+                        IF (ALLOCATED(m_data%min_m_arr) ) THEN
+                            lbfgs_prms%l_bnd(1:Nm)=m_data%min_m_arr
+                        ELSE
+                            lbfgs_prms%l_bnd(1:Nm)=m_data%min_m
+                        ENDIF
+                        IF (ALLOCATED(m_data%max_m_arr) ) THEN
+                            lbfgs_prms%l_bnd(1:Nm)=m_data%max_m_arr
+                        ELSE
+                            lbfgs_prms%u_bnd(1:Nm)=m_data%max_m
+                        ENDIF
+                    ELSE 
+                        IF (ALLOCATED(m_data%min_m_arr) ) THEN
+                            lbfgs_prms%l_bnd(1:Nm)=m_data%min_m_arr
+                            lbfgs_prms%nbd=1
+                        ENDIF
+                        IF (ALLOCATED(m_data%max_m_arr) ) THEN
+                            lbfgs_prms%l_bnd(1:Nm)=m_data%max_m_arr
+                            lbfgs_prms%nbd=3-lbfgs_prms%nbd
+                        ENDIF
                     ENDIF
 
                     lbfgs_prms%factr  = inv_params%stagnation_threshold/EPSILON(R_ONE)

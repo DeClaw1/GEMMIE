@@ -36,10 +36,6 @@ $(warning "All fortran source files from current directory and subdirectories  w
 
 endif
 
-ifeq ($(MAKECMDGOALS),clean)
-	CLEAN_O:=$(SRC:%.F90=%.o)
-	CLEAN_O:=$(CLEAN_O:%.for=%.o)	
-endif
 
 ifndef NO_HDF5
 	OPTS+=-D USE_HDF5_IO
@@ -55,96 +51,26 @@ ifneq ($(NETCDF_IO), 1)
 	EXCLUDE_MODULES+= ./GEMMIE_UTILS/NETCDF_IO_UTILS.F90
 endif
 
+ALL_DEPS:=all.deps
 
-ifeq ($(filter gemmie, $(MAKECMDGOALS)), gemmie)
-MAIN_PROG=./gemmie.F90
-DEPS=gemmie.deps
-fobjs:=$(shell ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $(MAIN_PROG) -o $(DEPS)  -e $(EXCLUDE_MODULES))
-ifeq ($(fobjs), ) 
-
-$(error "Error in the autogeneration of the dependences")
+ifeq ($(MAKECMDGOALS),clean)
+	CLEAN_O:=$(SRC:%.F90=%.o)
+	CLEAN_O:=$(CLEAN_O:%.for=%.o)
 else
+$(shell rm -f $(ALL_DEPS) )	
+
+$(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_src:=./Utilities/$(prog).F90))
+gemmie_src:=./gemmie.F90
+validator_src:=/Utilities/validate_input.F90
+
+$(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_objs:=$(shell  ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $($(prog)_src) -o $(ALL_DEPS)  -e $(EXCLUDE_MODULES) )))
+
+all_objs:=$(foreach prog, $(MAKECMDGOALS), $($(prog)_objs))
 
 endif
-endif
 
-ifeq ($(filter validator, $(MAKECMDGOALS)), validator)
-	VALIDATOR_PROG:=./Utilities/validate_input.F90
-	VAL_DEPS:=validator.deps
-	validate_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(VALIDATOR_PROG) -o $(VAL_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter tester, $(MAKECMDGOALS)), tester)
-	TESTER_PROG=./Utilities/tester.F90
-	TESTER_DEPS=tester.deps
-	tester_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(TESTER_PROG) -o $(TESTER_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter project_cond, $(MAKECMDGOALS)), project_cond)
-	PR_COND_PROG=./Utilities/project_cond.F90
-	PR_COND_DEPS=project_cond.deps
-	project_cond_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PR_COND_PROG) -o $(PR_COND_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter prepare_init_model, $(MAKECMDGOALS)), prepare_init_model)
-	CNV_MODEL_PROG=./Utilities/prepare_initial_model.F90
-	CNV_MODEL_DEPS=prepare_init_model.deps
-	cnv_model_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CNV_MODEL_PROG) -o $(CNV_MODEL_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter simple_earth, $(MAKECMDGOALS)), simple_earth)
-	SIMPLE_EARTH_PROG=./Utilities/prepare_simple_earth.F90
-	SIMPLE_EARTH_DEPS=simple_earth.deps
-	simple_earth_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(SIMPLE_EARTH_PROG) -o $(SIMPLE_EARTH_DEPS) -e $(EXCLUDE_MODULES) )
-	OPTS+=-fno-finite-math-only
-endif
-
-ifeq ($(filter prepare_xdmf, $(MAKECMDGOALS)), prepare_xdmf)
-	XDMF_PROG=./Utilities/prepare_xdmf.F90
-	XDMF_DEPS=prepare_xdmf.deps
-	xdmf_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(XDMF_PROG) -o $(XDMF_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter calc_responses, $(MAKECMDGOALS)), calc_responses)
-	CLC_RESP_PROG= ./Utilities/calc_responses.F90
-	CLC_RESP_DEPS=calc_responses.deps
-	clc_resp_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CLC_RESP_PROG) -o $(CLC_RESP_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter prepare_grid, $(MAKECMDGOALS)), prepare_grid)
-	PG_PROG=./GAMERA_UTILITIES/prepare_grid.F90
-	PG_DEPS=pg.deps
-	pg_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(PG_PROG) -o $(PG_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter convert_B2J, $(MAKECMDGOALS)), convert_B2J)
-	CBR_PROG=./GAMERA_UTILITIES/convert_B2J.F90
-	CBR_DEPS=cbr.deps
-	cbr_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CBR_PROG) -o $(CBR_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter responses2txt, $(MAKECMDGOALS)), responses2txt)
-	RESP2TXT_PROG= ./Utilities/responses2txt.F90
-	RESP2TXT_DEPS= resp2txt.deps
-	resp2txt_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(RESP2TXT_PROG) -o $(RESP2TXT_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter calc_MT1D, $(MAKECMDGOALS)), calc_MT1D)
-	CALC_MT1D_PROG= ./Utilities/calc_MT1D.F90
-	CALC_MT1D_DEPS= calc_mt1d.deps
-	calc_mt1d_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CALC_MT1D_PROG) -o $(CALC_MT1D_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter calc_MT_1D, $(MAKECMDGOALS)), calc_MT_1D)
-	CALC_MT1D_PROG= ./Utilities/calc_MT1D.F90
-	CALC_MT1D_DEPS= calc_mt1d.deps
-	calc_mt1d_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CALC_MT1D_PROG) -o $(CALC_MT1D_DEPS) -e $(EXCLUDE_MODULES) )
-endif
-
-ifeq ($(filter calc_Q_1D, $(MAKECMDGOALS)), calc_Q_1D)
-	CALC_Q1D_PROG= ./Utilities/calc_globe_1D.F90
-	CALC_Q1D_DEPS= calc_q1d.deps
-	calc_q1d_objs:=$(shell ./mk_fortan_deps.pl -r -f $(SRC) --include-paths $(INCLUDE) -t $(CALC_Q1D_PROG) -o $(CALC_Q1D_DEPS) -e $(EXCLUDE_MODULES) )
+ifeq ($(filter reshape_dataset, $(MAKECMDGOALS)), reshape_dataset)
+	LIBS:=
 endif
 
 ifeq ($(USE_HDF5), 1)
@@ -172,68 +98,28 @@ endif
 LOPTS:=$(LOPTS) $(OPTS)
 LIBS:=$(PGIEM2G_LIB) $(LIBS)
 
-gemmie: $(fobjs) 
-	$(FC) $(LOPTS)   $(fobjs)  -o gemmie  $(LIBS)
-	echo "DONE!!"
+ifneq ($(MAKECMDGOALS),clean)
+$(MAKECMDGOALS): $(all_objs)
+	$(FC) $(LOPTS)   $($(@)_objs) -o $@  $(LIBS)
+ifdef INSTALL_PATH
+	cp  $@ $(INSTALL_PATH)/
+endif
+endif
 
-validator: $(validate_objs)
-	$(FC) $(LOPTS)   $(validate_objs)  -o validate_gemmie_input  $(LIBS)
-	echo "DONE!!"
-
-prepare_init_model: $(cnv_model_objs)
-	$(FC) $(LOPTS)   $(cnv_model_objs)  -o prepare_init_model   $(LIBS)
-
-simple_earth: $(simple_earth_objs)
-	$(FC) $(LOPTS)   $(simple_earth_objs)  -o simple_earth  $(LIBS)
-
-prepare_xdmf: $(xdmf_objs)
-	$(FC) $(LOPTS)   $(xdmf_objs)  -o prepare_xdmf  $(LIBS)
-
-calc_responses: $(clc_resp_objs)
-	$(FC) $(LOPTS)   $(clc_resp_objs)  -o calc_responses  $(LIBS)
-
-tester: $(tester_objs)
-	$(FC) $(LOPTS)   $(tester_objs)  -o tester  $(LIBS)
-
-project_cond: $(project_cond_objs)
-	$(FC) $(LOPTS)   $(project_cond_objs)  -o project_cond  $(LIBS)
-
-responses2txt: $(resp2txt_objs)
-	$(FC) $(LOPTS)   $(resp2txt_objs)  -o responses2txt  $(LIBS)
-
-calc_MT_1D: $(calc_mt1d_objs)
-	$(FC) $(LOPTS)   $(calc_mt1d_objs)  -o calc_MT_1D   $(LIBS) 
-
-calc_Q_1D: $(calc_q1d_objs)
-	$(FC) $(LOPTS)   $(calc_q1d_objs)  -o calc_Q_1D   $(LIBS) 
-
-prepare_grid: $(pg_objs)
-	$(FC) $(LOPTS)   $(pg_objs)  -o prepare_grid  $(LIBS)
-
-convert_B2J: $(cbr_objs)
-	$(FC) $(LOPTS)   $(cbr_objs)  -o convert_B2J  $(LIBS)
 
 ifdef USE_PGIEM2G 
 $(PGIEM2G_LIB_FILE):  General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o $(PGIEM2G_MAKE)
 	@echo $(PGIEM2G_LIB_FILE)
 	cd $(PGIEM2G_DIR) && $(MAKE) -j LOCAL_OPTIONS=$(PGIEM2G_LOCAL_MAKE) PLATFORM=$(PGIEM2G_PLATFORM) EXTERNAL_SRC=$(PWD) libgiem2g.a
 endif
+
+reshape_dataset: Utilities/reshape_dataset.o 
+
+
+
 # USE-based dependencies
 
-
-include $(DEPS)
-include $(VAL_DEPS)
-include $(TESTER_DEPS)
-include $(PR_COND_DEPS)
-include $(PG_DEPS)
-include $(CBR_DEPS)
-include $(CNV_MODEL_DEPS)
-include $(SIMPLE_EARTH_DEPS)
-include $(CLC_RESP_DEPS)
-include $(XDMF_DEPS)
-include $(RESP2TXT_DEPS)
-include $(CALC_MT1D_DEPS)
-include $(CALC_Q1D_DEPS)
+include $(ALL_DEPS)
 
 include include/Radial/templates/mk_by_templates
 

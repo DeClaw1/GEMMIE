@@ -1779,11 +1779,13 @@ CONTAINS
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta2", "Theta 2",  proj%params(3))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(4))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(5))
+                proj%params(2:5)=DEG2RAD(proj%params(2:5))
             ELSEIF (proj%name=="tm" ) THEN 
                 ALLOCATE(proj%params(4)) 
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius", "Radius",  proj%params(1))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(2))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(3))
+                proj%params(2:3)=DEG2RAD(proj%params(2:3))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "k0", "k0",  proj%params(4))
             ELSE
                 CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")

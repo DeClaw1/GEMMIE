@@ -18,6 +18,9 @@ MODULE MODEL_DATA_MODULE
     REAL(DP), PARAMETER :: max_sigma=1e1_DP
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_NAME="M_values"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_M_NAME="MAX_M"
+
+    CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_M_NAME="MIN_M"
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig0_NAME="Sigma_0"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Siga_NAME=HDF5_COND_NAME
 
@@ -30,6 +33,7 @@ MODULE MODEL_DATA_MODULE
         REAL(DP), ALLOCATABLE :: m_volume(:)
         REAL(DP) :: sigma0=R_ONE
         REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
+        REAL(DP), ALLOCATABLE :: min_m_arr(:), max_m_arr(:)
     ENDTYPE
 
     INTEGER, PARAMETER :: Next_Y=2
@@ -112,6 +116,8 @@ CONTAINS
         diff_sig=m_data%sigma0*EXP(m_data%m(L))
     ENDFUNCTION
 
+
+
     SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, siga, D)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -139,6 +145,9 @@ CONTAINS
                     CALL READ_ARRAY(file_id, D_E_nm, D)
                 ENDIF
             ENDIF
+            CALL LOAD_M_BNDS(file_id, MAX_M_NAME, L, m_data%max_m_arr)
+            CALL LOAD_M_BNDS(file_id, MIN_M_NAME, L, m_data%min_m_arr)
+
         ENDIF
         IF (MV<0) THEN
             CALL READ_ARRAY(file_id, Siga_NAME, mpi, siga)
@@ -147,6 +156,26 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
         CALL BROADCAST(m_data%m, mpi)
         CALL BROADCAST(m_data%sigma0, mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_M_BNDS(file_id, nm, L, m_bnd)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        CHARACTER(len=*), INTENT(IN) :: nm
+        INTEGER, INTENT(IN) :: L
+        REAL(DP), ALLOCATABLE :: m_bnd(:)
+        REAL(DP) :: mm(1)
+        INTEGER, ALLOCATABLE :: LL(:)
+        IF (ALLOCATED(m_bnd)) DEALLOCATE(m_bnd)
+        IF (OBJECT_EXISTS(file_id, nm)) THEN
+            ALLOCATE(m_bnd(1:L))
+            CALL GET_DIMENSIONS(file_id, nm, LL)
+            IF (LL(1)==1 .AND. SIZE(LL)==1 ) THEN
+                CALL READ_ARRAY(file_id, nm, mm)
+                m_bnd=mm(1)
+            ELSE
+                CALL READ_ARRAY(file_id, nm, m_bnd)
+            ENDIF
+        ENDIF
     ENDSUBROUTINE
 
 
