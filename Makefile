@@ -29,10 +29,10 @@ endif
 ifeq ($(use-git-files), yes)
 
 SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" )
-
+$(shell echo $(SRC) >all_gemmie_sources)
 else
 
-$(warning "All fortran source files from current directory and subdirectories  will be used in building dependencies")
+SRC:=$(shell cat all_gemmie_sources)
 
 endif
 
