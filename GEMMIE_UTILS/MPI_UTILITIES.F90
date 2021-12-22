@@ -211,6 +211,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     INTERFACE SEND_RECV_ARRAY
         MODULE PROCEDURE SEND_RECV_INTEGER_ARRAY_2
+        MODULE PROCEDURE SEND_RECV_REAL_ARRAY_2
     ENDINTERFACE
 
 
@@ -2152,6 +2153,41 @@ CONTAINS
 
         CALL MPI_SENDRECV(Ain, N, INTEGER_MAIN_MPI,  Jrecv, Stag, &
             Aout, N, INTEGER_MAIN_MPI, Jsend , Stag, mpi%COMM, & 
+            STATUS, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE SEND_RECV_REAL_ARRAY_2(Ain, mpi,Isend,  Irecv, Stag, Aout)
+        REAL(DP), INTENT(IN):: Ain(:,:)
+        REAL(DP), INTENT(OUT):: Aout(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Isend, Irecv, Stag
+#ifdef USE_MPI
+        INTEGER    STATUS(MPI_STATUS_SIZE), IERROR
+        CALL SEND_RECV_REAL_ARRAY_N(SIZE(Ain), Ain, mpi, Isend,  Irecv, Stag, Aout)
+
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE SEND_RECV_REAL_ARRAY_N(N, Ain, mpi,Isend,  Irecv, Stag, Aout)
+        INTEGER, INTENT(IN) :: N
+        REAL(DP), INTENT(IN):: Ain(N)
+        REAL(DP), INTENT(OUT):: Aout(N)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Isend, Irecv, Stag
+#ifdef USE_MPI
+        INTEGER ::   STATUS(MPI_STATUS_SIZE), IERROR
+        INTEGER :: Jrecv, Jsend
+        Jrecv=Irecv
+        Jsend=Isend
+
+        IF (Jrecv>=mpi%comm_size .OR. Jrecv<0 ) Jrecv=MPI_PROC_NULL
+        IF (Jsend>=mpi%comm_size .OR. Jsend<0) Jsend=MPI_PROC_NULL
+
+
+        CALL MPI_SENDRECV(Ain, N, REAL_DP_MPI,  Jrecv, Stag, &
+            Aout, N, REAL_DP_MPI, Jsend , Stag, mpi%COMM, & 
             STATUS, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
 #endif

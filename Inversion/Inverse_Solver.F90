@@ -826,12 +826,24 @@ CONTAINS
                                     inv_problem%fwd_problem%run_data%CART_Anomaly,&
                                     stab, stab_grad)
                             ENDIF
+                        CASE(STAB_GRAD_NORM_BKG)
+                                CALL CALCULATE_GRAD_NORM2_CART_USE_BKG(inv_problem%m_data, &
+                                    inv_problem%fwd_problem%run_data%CART_Anomaly,&
+                                    mpi,  stab, stab_grad)
                         CASE(STAB_MIN_GRAD_SUPPORT)
                             IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
                             ELSE
-                                CALL CALCULATE_STAB_MIN_GRAD_SUPPORT(inv_problem%m_data,mpi,&
+                                CALL  CALCULATE_STAB_MIN_GRAD_SUPPORT(inv_problem%m_data,mpi,&
                                     inv_problem%fwd_problem%run_data%CART_Anomaly, &
                                     inv_problem%stab_params(1, SK), &
+                                    stab, stab_grad)
+                            ENDIF
+                        CASE(STAB_MIN_GRAD_SUPPORT_BKG)
+                            IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                            ELSE
+                                CALL CALCULATE_MIN_GRAD_SUPPORT_CART_USE_BKG(inv_problem%m_data,&
+                                    inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                                    inv_problem%stab_params(1, SK), mpi, &
                                     stab, stab_grad)
                             ENDIF
                         CASE DEFAULT
@@ -1809,13 +1821,16 @@ CONTAINS
                 loc_size=SHAPE(siga)
                 ALLOCATE(m_data%mask(loc_size(1),loc_size(2), &
                     LBOUND(siga,3):UBOUND(siga,3)))
+                ALLOCATE(m_data%siga(loc_size(1),loc_size(2), &
+                    LBOUND(siga,3):UBOUND(siga,3)))
                 ALLOCATE(m_data%cell_volume(loc_size(1),loc_size(2), &
                     LBOUND(siga,3):UBOUND(siga,3)))
 
                 CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
-                    mpi, m_data, siga, inv_problem%D_E)
+                    mpi, m_data,  inv_problem%D_E)
                 CALL UPDATE_DISTORTION_MATRICIES(inv_problem) 
                 CALL Sigma_By_M(m_data,siga)
+
                 m_data%min_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%min_sig, m_data)
                 m_data%max_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%max_sig, m_data)
 
@@ -1869,6 +1884,7 @@ CONTAINS
                 inv_problem%stab_params(2,:)=R_ONE
 
                 inv_problem%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
+                inv_problem%stab_params(2, STAB_GRAD_NORM_BKG)=hmin*V0**(R_ONE/R_THREE)/V0
                 IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
                     inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
                         inv_problem%fwd_problem%run_data%inv_input%stab_params(1)**2

@@ -28,7 +28,11 @@ MODULE MODEL_DATA_MODULE
         INTEGER :: L=-1 ! SIZE(m) 
         REAL(DP), ALLOCATABLE :: m(:)
         INTEGER,  ALLOCATABLE :: mask(:,:,:) !sigma(Iz,Ix, Iy)=F((m(mask(Iz, Ix, Iy)))
-        INTEGER,  ALLOCATABLE :: mask_nb(:,:,:) !mask_nb(Iz, Ix, 2)
+        REAL(DP), ALLOCATABLE :: sigb(:), siga(:,:,:)
+        !------------------------- FOR DISTRIBUTED SOLVER ---------------------------!
+        INTEGER,  ALLOCATABLE :: mask_nb(:,:,:) 
+        REAL(DP),  ALLOCATABLE :: siga_nb(:,:,:) 
+        !---------------------------------------------------------------------------!
         REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
         REAL(DP), ALLOCATABLE :: m_volume(:)
         REAL(DP) :: sigma0=R_ONE
@@ -36,8 +40,8 @@ MODULE MODEL_DATA_MODULE
         REAL(DP), ALLOCATABLE :: min_m_arr(:), max_m_arr(:)
     ENDTYPE
 
-    INTEGER, PARAMETER :: Next_Y=2
-    INTEGER, PARAMETER :: Prev_Y=1
+    INTEGER, PUBLIC, PARAMETER :: Next_Y=2
+    INTEGER, PUBLIC, PARAMETER :: Prev_Y=1
 
     INTERFACE SIGMA_BY_M
         MODULE PROCEDURE Sigma_By_M_ALL
@@ -48,7 +52,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: Calc_M_by_Sigma
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA
     PUBLIC :: SAVE_M_DATA, SAVE_INVERSION_DATA
-    PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
+    PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy, GET_L_M_FOR_NB_ALONG_Y
 CONTAINS
 
     SUBROUTINE Calc_M_by_Sigma(siga, mask, sigma0, m_vals) !Integral average if necessary
@@ -83,7 +87,9 @@ CONTAINS
                 DO K=1, SIZE(m_data%mask,1)
                     L=m_data%mask(K,J,I)
                     IF (L>0) THEN
-                        siga(K,J,I)=m_data%sigma0*EXP(m_data%m(L)) 
+                        siga(K,J,I)=m_data%sigma0*EXP(m_data%m(L))
+                    ELSE
+                       siga(K, J, I)=m_data%siga(K, J, I) 
                     ENDIF
                 ENDDO
             ENDDO
@@ -98,6 +104,8 @@ CONTAINS
         L=m_data%mask(K,J,I)
         IF (L>0) THEN
             siga=m_data%sigma0*EXP(m_data%m(L))
+        ELSE
+            siga=m_data%siga(K,J,I)
         ENDIF 
     ENDSUBROUTINE
 
@@ -109,6 +117,7 @@ CONTAINS
     ENDFUNCTION
 
 
+
     FUNCTION Diff_Sigma_By_M(m_data, L) RESULT(diff_sig)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
@@ -118,21 +127,19 @@ CONTAINS
 
 
 
-    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, siga, D)
+    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, D)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         INTEGER(HID_T) :: file_id
         INTEGER :: L, MV
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
         CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
+        
         L=MAXVAL(m_data%mask)
-        MV=MINVAL(m_data%mask)
         CALL GET_MAX(L, mpi%comm)
-        CALL GET_MIN(MV, mpi%comm)
         m_data%L=L
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
         ALLOCATE(m_data%m(1:L))
@@ -149,8 +156,12 @@ CONTAINS
             CALL LOAD_M_BNDS(file_id, MIN_M_NAME, L, m_data%min_m_arr)
 
         ENDIF
+
+        MV=MINVAL(m_data%mask)
+        CALL GET_MIN(MV, mpi%comm)
         IF (MV<0) THEN
-            CALL READ_ARRAY(file_id, Siga_NAME, mpi, siga)
+            CALL READ_ARRAY(file_id, Siga_NAME, mpi, m_data%siga)
+            CALL GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
         ENDIF
 
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
@@ -253,8 +264,6 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
-
-
     SUBROUTINE GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -276,7 +285,29 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    FUNCTION GET_L_FOR_NEXT_Iy(m_data,Iz, Ix, Iy) RESULT(L)
+
+    SUBROUTINE GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER :: Nxz, L1, L2
+        IF (ALLOCATED(m_data%siga_nb)) DEALLOCATE(m_data%siga_nb)
+        IF (mpi%comm_size==1) RETURN
+        ALLOCATE(m_data%siga_nb(SIZE(m_data%mask,1), SIZE(m_data%mask,2),2))
+        Nxz=SIZE(m_data%mask,1)*SIZE(m_data%mask,2)
+        m_data%siga_nb=-R_ONE
+        L1=LBOUND(m_data%mask,3)
+        L2=UBOUND(m_data%mask,3)
+
+        CALL SEND_RECV_ARRAY(m_data%siga(:,:,L2), mpi, &
+            mpi%me-1,  mpi%me+1, Prev_Y, m_data%siga_nb(:,:,Prev_Y))
+
+        CALL SEND_RECV_ARRAY(m_data%siga(:,:,L1), mpi, &
+            mpi%me+1,  mpi%me-1, Next_Y, m_data%siga_nb(:,:,Next_Y))
+
+
+    ENDSUBROUTINE
+
+    FUNCTION GET_L_FOR_NEXT_Iy(m_data, Iz, Ix, Iy) RESULT(L)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) ::Iz, Ix, Iy
         INTEGER :: L
@@ -297,4 +328,33 @@ CONTAINS
             L=m_data%mask_nb(Iz, Ix, Prev_Y)
         ENDIF
     ENDFUNCTION
+
+    SUBROUTINE GET_L_M_FOR_NB_ALONG_Y(m_data,  Iz, Ix, Iy, dir, L, m) 
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) ::Iz, Ix, Iy
+        INTEGER, INTENT(IN) :: dir
+        INTEGER, INTENT(OUT) :: L
+        REAL(DP), INTENT(OUT) :: m
+        LOGICAL :: inside
+        INTEGER :: J
+        inside= dir==Next_Y .AND. (Iy<UBOUND(m_data%mask,3))
+        inside= inside .OR. ( dir==Prev_Y .AND. (Iy>LBOUND(m_data%mask,3)))
+        J=2*dir-3
+        IF (inside) THEN
+            L=m_data%mask(Iz, Ix, Iy+J)
+            IF (L>0) THEN
+                m=m_data%m(L)
+            ELSE
+                m=GET_M_BY_SIGMA(m_data%siga(Iz, Ix, Iy+J), m_data)
+            ENDIF
+        ELSE
+            L=m_data%mask_nb(Iz, Ix, dir)
+            IF (L>0) THEN
+                m=m_data%m(L)
+            ELSE
+                m=GET_M_BY_SIGMA(m_data%siga_nb(Iz, Ix, dir), m_data)
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+
 ENDMODULE
