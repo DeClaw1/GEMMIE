@@ -134,26 +134,28 @@ CONTAINS
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                     f=>inv_problem%t_func,&
                     use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
-                IF (inv_params%use_sigma_bnd) THEN
-                    K=0
-                    IF (ALLOCATED(m_data%min_m_arr)) THEN 
-                        DO I=1, SIZE(m_data%m)
-                            IF (m_data%m(I)>=m_data%max_m_arr(I)) THEN
-                                PRINT*, I, m_data%m(I), m_data%max_m_arr(I), "UBOUND"
-                                K=K+1
-                            ENDIF
-                        ENDDO
+                IF (.NOT. m_data%lr_transform) THEN
+                    IF (inv_params%use_sigma_bnd) THEN
+                        K=0
+                        IF (ALLOCATED(m_data%u_bnd)) THEN 
+                            DO I=1, SIZE(m_data%m)
+                                IF (m_data%m(I)>=m_data%u_bnd(I)) THEN
+                                    PRINT*, I, m_data%m(I), m_data%u_bnd(I), "UBOUND"
+                                    K=K+1
+                                ENDIF
+                            ENDDO
+                        ENDIF
+                        IF (ALLOCATED(m_data%l_bnd)) THEN 
+                            DO I=1, SIZE(m_data%m)
+                                IF (m_data%m(I)<=m_data%l_bnd(I)) THEN
+                                    PRINT*, I, m_data%m(I), m_data%l_bnd(I), "LBOUND"
+                                    K=K+1
+                                ENDIF
+                            ENDDO
+                        ENDIF
                     ENDIF
-                    IF (ALLOCATED(m_data%min_m_arr)) THEN 
-                        DO I=1, SIZE(m_data%m)
-                            IF (m_data%m(I)<=m_data%min_m_arr(I)) THEN
-                                PRINT*, I, m_data%m(I), m_data%min_m_arr(I), "LBOUND"
-                                K=K+1
-                            ENDIF
-                        ENDDO
-                    ENDIF
+                    PRINT*, SIZE(m_data%m), K
                 ENDIF
-                PRINT*, SIZE(m_data%m), K
                 ENDASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)

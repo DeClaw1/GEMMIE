@@ -235,7 +235,7 @@ CONTAINS
             ALLOCATE(m_data%u_bnd(1:L))
             CALL Calc_M_by_Sigma_LOG(max_siga, m_data%mask, m_data%sigma0, m_data%u_bnd)
             DO I=1, L
-                m_data%m(I)=MIN(m_data%m(I), m_data%u_bnd(I)*(R_ONE-1e-3_DP))
+                m_data%m(I)=MIN(m_data%m(I), m_data%u_bnd(I)+LOG(R_ONE-1e-5_DP))
             ENDDO
         ENDIF
         IF (ALLOCATED(min_siga)) THEN
@@ -243,7 +243,7 @@ CONTAINS
             ALLOCATE(m_data%l_bnd(1:L))
             CALL Calc_M_by_Sigma_LOG(min_siga, m_data%mask, m_data%sigma0, m_data%l_bnd)
             DO I=1, L
-                m_data%m(I)=MAX(m_data%m(I), m_data%l_bnd(I)*(R_ONE+1e-3_DP))
+                m_data%m(I)=MAX(m_data%m(I), m_data%l_bnd(I)+LOG(R_ONE+1e-5_DP))
             ENDDO
         ENDIF
     ENDSUBROUTINE
