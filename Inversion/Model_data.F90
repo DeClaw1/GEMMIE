@@ -10,6 +10,7 @@ MODULE MODEL_DATA_MODULE
     USE ARRAYS_UTILITIES
     USE MASK_MODULE
     USE RESPONSES_IO
+    USE MODIFIED_FUNCTIONS_MODULE
 
     IMPLICIT NONE
     PRIVATE
@@ -18,9 +19,13 @@ MODULE MODEL_DATA_MODULE
     REAL(DP), PARAMETER :: max_sigma=1e1_DP
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_NAME="M_values"
-    CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_M_NAME="MAX_M"
 
+    CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_M_NAME="MAX_M"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_M_NAME="MIN_M"
+
+    CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_SIGMA_NAME="MAX_SIGMA"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_SIGMA_NAME="MIN_SIGMA"
+
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig0_NAME="Sigma_0"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Siga_NAME=HDF5_COND_NAME
 
@@ -37,7 +42,8 @@ MODULE MODEL_DATA_MODULE
         REAL(DP), ALLOCATABLE :: m_volume(:)
         REAL(DP) :: sigma0=R_ONE
         REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
-        REAL(DP), ALLOCATABLE :: min_m_arr(:), max_m_arr(:)
+        REAL(DP), ALLOCATABLE :: l_bnd(:), u_bnd(:)
+        LOGICAL :: lr_transform=.FALSE.
     ENDTYPE
 
     INTEGER, PUBLIC, PARAMETER :: Next_Y=2
@@ -48,14 +54,37 @@ MODULE MODEL_DATA_MODULE
         MODULE PROCEDURE Sigma_By_M_index
     ENDINTERFACE
 
+     
+
     PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA, SAVE_MODEL_DATA
-    PUBLIC :: Calc_M_by_Sigma
-    PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA
+    PUBLIC :: CALL_M_VALS_BY_SIGMA_AVERAGING, Calc_M_by_Sigma_LOG
+    PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA, UPDATE_SIGMA
     PUBLIC :: SAVE_M_DATA, SAVE_INVERSION_DATA
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy, GET_L_M_FOR_NB_ALONG_Y
+    PUBLIC :: LOG_SIGMA_BY_M_LR, DIFF_LOG_SIGMA_BY_M_LR
 CONTAINS
 
-    SUBROUTINE Calc_M_by_Sigma(siga, mask, sigma0, m_vals) !Integral average if necessary
+    SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
+        REAL(DP), INTENT(IN) :: siga(1:,1:, 1:)
+        REAL(DP), ALLOCATABLE, INTENT(IN) :: siga_max(:,:, :)
+        REAL(DP), ALLOCATABLE, INTENT(IN) :: siga_min(:,:, :)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), ALLOCATABLE :: m_min(:), m_max(:)
+        CALL Calc_M_by_Sigma_LOG(siga,m_data%mask, m_data%sigma0, m_data%m)
+        IF (m_data%lr_transform) THEN
+            ALLOCATE(m_min(SIZE(m_data%m)))
+            ALLOCATE(m_max(SIZE(m_data%m)))
+            CALL Calc_M_by_Sigma_LOG(siga_max, m_data%mask, m_data%sigma0, m_max)
+            CALL Calc_M_by_Sigma_LOG(siga_min, m_data%mask, m_data%sigma0, m_min)
+            m_max=EXP(m_max)*m_data%sigma0
+            m_min=EXP(m_min)*m_data%sigma0
+            m_data%m=EXP(m_data%m)*m_data%sigma0
+            m_data%m=(m_data%m-m_min)/(m_max-m_data%m)
+            m_data%m=LOG(m_data%m)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE Calc_M_by_Sigma_LOG(siga, mask, sigma0, m_vals) !Integral average if necessary
         REAL(DP), INTENT(IN) :: siga(1:,1:, 1:)
         INTEGER, INTENT(IN) :: mask(1:,1:, 1:)
         REAL(DP), INTENT(IN) :: sigma0
@@ -79,17 +108,56 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE Sigma_By_M_ALL(m_data, siga)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT) :: siga(1:,1:, LBOUND(m_data%mask,3):)
+        CALL UPDATE_SIGMA(m_data)
+        siga=m_data%siga
+    ENDSUBROUTINE
+
+
+    SUBROUTINE UPDATE_SIGMA(m_data)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        IF (.NOT. m_data%lr_transform) THEN
+            CALL UPDATE_SIGMA_LOG(m_data)
+        ELSE
+            CALL UPDATE_SIGMA_LR(m_data)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_SIGMA_LOG(m_data)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         INTEGER ::I, J, K, L
         DO I=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
             DO J=1, SIZE(m_data%mask,2)
                 DO K=1, SIZE(m_data%mask,1)
                     L=m_data%mask(K,J,I)
                     IF (L>0) THEN
-                        siga(K,J,I)=m_data%sigma0*EXP(m_data%m(L))
-                    ELSE
-                       siga(K, J, I)=m_data%siga(K, J, I) 
+                        m_data%siga(K,J,I)=m_data%sigma0*EXP(m_data%m(L))
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_SIGMA_LR(m_data)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        INTEGER ::I, J, K, L
+        REAL(DP) :: sig
+        DO I=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+            DO J=1, SIZE(m_data%mask,2)
+                DO K=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(K,J,I)
+                    IF (L>0) THEN
+                        sig=EXP_Z(m_data%m(L))
+                        IF (sig>R_ONE) THEN
+                            sig=R_ONE/sig
+                            sig=(m_data%l_bnd(L)*sig+m_data%u_bnd(L))
+                            sig=sig/(sig+R_ONE)
+                        ELSE
+                            sig=(m_data%u_bnd(L)*sig+m_data%l_bnd(L))
+                            sig=sig/(sig+R_ONE)
+                        ENDIF
+                        m_data%siga(K, J, I)=sig
                     ENDIF
                 ENDDO
             ENDDO
@@ -103,17 +171,43 @@ CONTAINS
         INTEGER :: L
         L=m_data%mask(K,J,I)
         IF (L>0) THEN
-            siga=m_data%sigma0*EXP(m_data%m(L))
+            IF (.NOT. m_data%lr_transform) THEN
+                siga=EXP(m_data%m(L))
+                siga=m_data%sigma0*siga
+            ELSE
+                siga=SIGMA_BY_M_LR(m_data, L)
+            ENDIF
         ELSE
             siga=m_data%siga(K,J,I)
         ENDIF 
     ENDSUBROUTINE
 
+    FUNCTION SIGMA_BY_M_LR(m_data, L) RESULT(RES)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: RES
+        IF (m_data%m(L)>R_ZERO) THEN
+            RES=EXP_Z(-m_data%m(L))
+            RES=(m_data%l_bnd(L)*RES+m_data%u_bnd(L))
+            RES=RES/(RES+R_ONE)
+        ELSE
+            RES=EXP_Z(m_data%m(L))
+            RES=(m_data%u_bnd(L)*RES+m_data%l_bnd(L))
+            RES=RES/(RES+R_ONE)
+        ENDIF
+    ENDFUNCTION
+
+
     FUNCTION GET_M_BY_SIGMA(sig, m_data) RESULT(RES)
         REAL(DP), INTENT(IN) :: sig
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         REAL(DP) :: RES
-        RES=LOG(sig/m_data%sigma0)
+        IF (.NOT. m_data%lr_transform) THEN
+            RES=LOG(sig/m_data%sigma0)
+        ELSE
+            RES= (sig-m_data%min_m)/(m_data%max_m-sig)
+            RES=LOG(RES)
+        ENDIF
     ENDFUNCTION
 
 
@@ -122,9 +216,39 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: diff_sig
-        diff_sig=m_data%sigma0*EXP(m_data%m(L))
+        IF (.NOT. m_data%lr_transform) THEN
+            diff_sig=m_data%sigma0*EXP(m_data%m(L))
+        ELSE
+            diff_sig=EXP_Z(-ABS(m_data%m(L)))
+            diff_sig=(m_data%u_bnd(L)-m_data%l_bnd(L))&
+                *diff_sig/(R_ONE+diff_sig)**2
+        ENDIF
     ENDFUNCTION
 
+    FUNCTION LOG_SIGMA_BY_M_LR(m_data, L) RESULT(RES)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: RES
+        RES=LOG( SIGMA_BY_M_LR(m_data,L)/m_data%sigma0)
+    ENDFUNCTION
+
+
+    FUNCTION DIFF_LOG_SIGMA_BY_M_LR(m_data, L) RESULT(RES)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: RES
+        REAL(DP) :: m, e, a, b
+        m=m_data%m(L)
+        a=m_data%l_bnd(L)
+        b=m_data%u_bnd(L)
+        IF (m>R_ZERO ) THEN
+           e=EXP_Z(-m)
+           RES=(b-a)*e/(R_ONE+e)/(a*e+b)    
+        ELSE
+           e=EXP_Z(m)
+           RES=(b-a)*e/(R_ONE+e)/(b*e+a)    
+        ENDIF
+    ENDFUNCTION
 
 
     SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, D)
@@ -152,9 +276,15 @@ CONTAINS
                     CALL READ_ARRAY(file_id, D_E_nm, D)
                 ENDIF
             ENDIF
-            CALL LOAD_M_BNDS(file_id, MAX_M_NAME, L, m_data%max_m_arr)
-            CALL LOAD_M_BNDS(file_id, MIN_M_NAME, L, m_data%min_m_arr)
 
+            CALL LOAD_M_BNDS(file_id, MAX_SIGMA_NAME, L, m_data%u_bnd)
+            CALL LOAD_M_BNDS(file_id, MIN_SIGMA_NAME, L, m_data%l_bnd)
+            m_data%lr_transform= ALLOCATED(m_data%u_bnd) .AND. ALLOCATED(m_data%l_bnd)
+
+            IF (.NOT. m_data%lr_transform) THEN
+                CALL LOAD_M_BNDS(file_id, MAX_M_NAME, L, m_data%u_bnd)
+                CALL LOAD_M_BNDS(file_id, MIN_M_NAME, L, m_data%l_bnd)
+            ENDIF
         ENDIF
 
         MV=MINVAL(m_data%mask)
@@ -210,13 +340,18 @@ CONTAINS
         CALL CREATE_EMPTY_FILE(TRIM(fname), mpi)
         CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
         IF (mpi%master) THEN
-            CALL ADD_ATTRIBUTE(file_id, Sig0_NAME,m_data%sigma0)
+            CALL ADD_ATTRIBUTE(file_id, Sig0_NAME, m_data%sigma0)
             CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
-            IF (ALLOCATED(m_data%max_m_arr)) THEN
-                CALL WRITE_ARRAY(m_data%max_m_arr, MAX_M_NAME, file_id)
-            ENDIF
-            IF (ALLOCATED(m_data%min_m_arr)) THEN
-                CALL WRITE_ARRAY(m_data%min_m_arr, MIN_M_NAME, file_id)
+            IF (m_data%lr_transform) THEN
+                CALL WRITE_ARRAY(m_data%u_bnd, MAX_SIGMA_NAME, file_id)
+                CALL WRITE_ARRAY(m_data%l_bnd, MIN_SIGMA_NAME, file_id)
+            ELSE
+                IF (ALLOCATED(m_data%u_bnd)) THEN
+                    CALL WRITE_ARRAY(m_data%u_bnd, MAX_M_NAME, file_id)
+                ENDIF
+                IF (ALLOCATED(m_data%l_bnd)) THEN
+                    CALL WRITE_ARRAY(m_data%l_bnd, MIN_M_NAME, file_id)
+                ENDIF
             ENDIF
         ENDIF
         CALL WRITE_ARRAY(m_data%mask, mpi, MASK_NAME, file_id) 

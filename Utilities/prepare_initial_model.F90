@@ -31,6 +31,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_max_siga="--max-siga"
     CHARACTER(len=*), PARAMETER :: flag_min_siga="--min-siga"
     CHARACTER(len=*), PARAMETER :: flag_sig0="--sig0"
+    CHARACTER(len=*), PARAMETER :: flag_lr="--log-rat-transform"
 
     TYPE INPUT_INIT_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -40,6 +41,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         REAL(DP):: sig0=R_ONE
         REAL(DP) :: fix_above=-HUGE(R_ONE)
         REAL(DP), ALLOCATABLE :: X(:), Y(:)
+        LOGICAL :: lr=.FALSE.
     ENDTYPE
 
 
@@ -51,7 +53,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER(HID_T) :: file_id
     TYPE(MODEL_DOMAIN_TYPE)  :: m_data
-    REAL(DP), ALLOCATABLE :: siga(:,:,:), min_siga(:,:,:), max_siga(:,:,:)
+    REAL(DP), ALLOCATABLE ::  min_siga(:,:,:), max_siga(:,:,:)
     INTEGER::N , Nx, Ny, Nz,  L
     CHARACTER(len=128) ::arg
 
@@ -71,31 +73,32 @@ PROGRAM PREPARE_INITIAL_MODEL
     IF (ALLOCATED(input%model_file)) THEN
         CALL PARSE_JSON(input%model_file, mpi, input_data)
         ALLOCATE(anomaly)
-        CALL NO_ANOMALY(input_data, siga, anomaly)
+        CALL NO_ANOMALY(input_data, m_data%siga, anomaly)
     ELSE
         CALL LOGGER_ERROR("The model parameters are absent in input")
         STOP
     ENDIF 
 
 
-    Nz=SIZE(siga, 1)
-    Nx=SIZE(siga, 2)
-    Ny=SIZE(siga, 3)
+    Nz=SIZE(m_data%siga, 1)
+    Nx=SIZE(m_data%siga, 2)
+    Ny=SIZE(m_data%siga, 3)
     ALLOCATE(m_data%mask(Nz, Nx, Ny))
     m_data%sigma0=input%sig0
+    m_data%lr_transform=input%lr
 
     
 
     IF (TRIM(siga_nm)/="--layers") THEN
-        CALL LOAD_SIGA(TRIM(input%siga), siga)
+        CALL LOAD_SIGA(TRIM(input%siga), m_data%siga)
     ENDIF
 
     IF (ALLOCATED(input%max_siga)) THEN
-        CALL ALLOCATE_SAME_SHAPE(siga, max_siga)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, max_siga)
         CALL LOAD_SIGA(input%max_siga, max_siga)
     ENDIF
     IF (ALLOCATED(input%min_siga)) THEN
-        CALL ALLOCATE_SAME_SHAPE(siga, min_siga)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, min_siga)
         CALL LOAD_SIGA(input%min_siga, min_siga)
     ENDIF
 
@@ -114,18 +117,20 @@ PROGRAM PREPARE_INITIAL_MODEL
     
     PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
     IF (input%fix_above>0) THEN
-        CALL FREEZE_VALUES_ABOVE_TH(siga, m_data%mask, input%fix_above)
+        CALL FREEZE_VALUES_ABOVE_TH(m_data%siga, m_data%mask, input%fix_above)
     ELSEIF(ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
-        CALL FREEZE_VALUES_OUT_OF_BND(siga, max_siga, min_siga, m_data%mask)
+        CALL FREEZE_VALUES_OUT_OF_BND(m_data%siga, max_siga, min_siga, m_data%mask)
     ENDIF
     PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
 
-    CALL CALCULATE_M_VALS(siga, m_data)
+    CALL CALCULATE_M_VALS(m_data%siga, m_data)
     IF(ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
         CALL APPLY_BOUNDARIES(max_siga, min_siga, m_data)
     ENDIF
 
-    CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, siga, mpi)
+    CALL RECALC_TO_LR(m_data)
+    CALL UPDATE_SIGMA(m_data)
+    CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
 
     CALL LOGGER("MAALI")
@@ -216,8 +221,7 @@ CONTAINS
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m) 
         L=MAXVAL(m_data%mask)
         ALLOCATE(m_data%m(1:L))
-        CALL Calc_M_by_Sigma(siga, m_data%mask, m_data%sigma0, m_data%m)
-        CALL Sigma_By_M(m_data, siga)
+        CALL Calc_M_by_Sigma_LOG(siga, m_data%mask, m_data%sigma0, m_data%m)
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_BOUNDARIES(max_siga, min_siga, m_data)
@@ -227,23 +231,33 @@ CONTAINS
         INTEGER :: I
         L=MAXVAL(m_data%mask)
         IF (ALLOCATED(max_siga)) THEN
-            IF (ALLOCATED(m_data%max_m_arr)) DEALLOCATE(m_data%max_m_arr) 
-            ALLOCATE(m_data%max_m_arr(1:L))
-            CALL Calc_M_by_Sigma(max_siga, m_data%mask, m_data%sigma0, m_data%max_m_arr)
+            IF (ALLOCATED(m_data%u_bnd)) DEALLOCATE(m_data%u_bnd) 
+            ALLOCATE(m_data%u_bnd(1:L))
+            CALL Calc_M_by_Sigma_LOG(max_siga, m_data%mask, m_data%sigma0, m_data%u_bnd)
             DO I=1, L
-                m_data%m(I)=MIN(m_data%m(I), m_data%max_m_arr(I))
+                m_data%m(I)=MIN(m_data%m(I), m_data%u_bnd(I)*(R_ONE-1e-3_DP))
             ENDDO
         ENDIF
         IF (ALLOCATED(min_siga)) THEN
-            IF (ALLOCATED(m_data%min_m_arr)) DEALLOCATE(m_data%min_m_arr) 
-            ALLOCATE(m_data%min_m_arr(1:L))
-            CALL Calc_M_by_Sigma(min_siga, m_data%mask, m_data%sigma0, m_data%min_m_arr)
+            IF (ALLOCATED(m_data%l_bnd)) DEALLOCATE(m_data%l_bnd) 
+            ALLOCATE(m_data%l_bnd(1:L))
+            CALL Calc_M_by_Sigma_LOG(min_siga, m_data%mask, m_data%sigma0, m_data%l_bnd)
             DO I=1, L
-                m_data%m(I)=MAX(m_data%m(I), m_data%min_m_arr(I))
+                m_data%m(I)=MAX(m_data%m(I), m_data%l_bnd(I)*(R_ONE+1e-3_DP))
             ENDDO
         ENDIF
-        CALL Sigma_By_M(m_data, siga)
     ENDSUBROUTINE
+
+    SUBROUTINE RECALC_TO_LR(m_data)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        IF (.NOT. m_data%lr_transform) RETURN
+        m_data%u_bnd=EXP(m_data%u_bnd)*m_data%sigma0
+        m_data%l_bnd=EXP(m_data%l_bnd)*m_data%sigma0
+        m_data%m=EXP(m_data%m)*m_data%sigma0
+        m_data%m=(m_data%m-m_data%l_bnd)/(m_data%u_bnd-m_data%m)
+        m_data%m=LOG(m_data%m)
+    ENDSUBROUTINE
+
 
     SUBROUTINE FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
         REAL(DP), INTENT(IN) :: siga(:,:,:)
@@ -426,6 +440,8 @@ CONTAINS
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%sig0
+                CASE (flag_lr)
+                    input%lr=.TRUE.
                 CASE DEFAULT
                     PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
                 ENDSELECT

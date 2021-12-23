@@ -293,26 +293,28 @@ CONTAINS
                     ALLOCATE ( lbfgs_prms%nbd(L), lbfgs_prms%l_bnd(L), lbfgs_prms%u_bnd(L))
 
                     lbfgs_prms%nbd=0
-                    IF (inv_params%use_sigma_bnd) THEN
-                        lbfgs_prms%nbd(1:Nm)=2
-                        IF (ALLOCATED(m_data%min_m_arr) ) THEN
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%min_m_arr
-                        ELSE
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%min_m
-                        ENDIF
-                        IF (ALLOCATED(m_data%max_m_arr) ) THEN
-                            lbfgs_prms%u_bnd(1:Nm)=m_data%max_m_arr
-                        ELSE
-                            lbfgs_prms%u_bnd(1:Nm)=m_data%max_m
-                        ENDIF
-                    ELSE 
-                        IF (ALLOCATED(m_data%min_m_arr) ) THEN
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%min_m_arr
-                            lbfgs_prms%nbd=1
-                        ENDIF
-                        IF (ALLOCATED(m_data%max_m_arr) ) THEN
-                            lbfgs_prms%u_bnd(1:Nm)=m_data%max_m_arr
-                            lbfgs_prms%nbd=3-lbfgs_prms%nbd
+                    IF (.NOT. m_data%lr_transform) THEN
+                        IF (inv_params%use_sigma_bnd) THEN
+                            lbfgs_prms%nbd(1:Nm)=2
+                            IF (ALLOCATED(m_data%l_bnd) ) THEN
+                                lbfgs_prms%l_bnd(1:Nm)=m_data%l_bnd
+                            ELSE
+                                lbfgs_prms%l_bnd(1:Nm)=m_data%min_m
+                            ENDIF
+                            IF (ALLOCATED(m_data%u_bnd) ) THEN
+                                lbfgs_prms%u_bnd(1:Nm)=m_data%u_bnd
+                            ELSE
+                                lbfgs_prms%u_bnd(1:Nm)=m_data%max_m
+                            ENDIF
+                        ELSE 
+                            IF (ALLOCATED(m_data%l_bnd) ) THEN
+                                lbfgs_prms%l_bnd(1:Nm)=m_data%l_bnd
+                                lbfgs_prms%nbd=1
+                            ENDIF
+                            IF (ALLOCATED(m_data%u_bnd) ) THEN
+                                lbfgs_prms%u_bnd(1:Nm)=m_data%u_bnd
+                                lbfgs_prms%nbd=3-lbfgs_prms%nbd
+                            ENDIF
                         ENDIF
                     ENDIF
 
@@ -1830,9 +1832,13 @@ CONTAINS
                     mpi, m_data,  inv_problem%D_E)
                 CALL UPDATE_DISTORTION_MATRICIES(inv_problem) 
                 CALL Sigma_By_M(m_data,siga)
-
-                m_data%min_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%min_sig, m_data)
-                m_data%max_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%max_sig, m_data)
+                IF (m_data%lr_transform) THEN
+                    m_data%min_m=inv_problem%fwd_problem%run_data%inv_input%min_sig
+                    m_data%max_m=inv_problem%fwd_problem%run_data%inv_input%max_sig
+                ELSE
+                    m_data%min_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%min_sig, m_data)
+                    m_data%max_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%max_sig, m_data)
+                ENDIF
 
             ENDASSOCIATE
         ENDSUBROUTINE
