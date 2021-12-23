@@ -40,7 +40,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         INTEGER :: mask_type(2)=[VORONOI_MASK, 5]
         REAL(DP):: sig0=R_ONE
         REAL(DP) :: fix_above=-HUGE(R_ONE)
-        REAL(DP), ALLOCATABLE :: X(:), Y(:)
+        REAL(DP), ALLOCATABLE :: coords(:,:)
         LOGICAL :: lr=.FALSE.
     ENDTYPE
 
@@ -54,6 +54,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     INTEGER(HID_T) :: file_id
     TYPE(MODEL_DOMAIN_TYPE)  :: m_data
     REAL(DP), ALLOCATABLE ::  min_siga(:,:,:), max_siga(:,:,:)
+    REAL(DP), ALLOCATABLE :: WW(:,:,:)
     INTEGER::N , Nx, Ny, Nz,  L
     CHARACTER(len=128) ::arg
 
@@ -108,9 +109,8 @@ PROGRAM PREPARE_INITIAL_MODEL
         CASE(TRIVIAL_MASK) 
             CALL GENERATE_TRIIVAL_MASK(m_data%mask)
         CASE (VORONOI_MASK) 
-            input%X=input%X+anomaly%X_origin
-            input%Y=input%Y+anomaly%Y_origin
-            CALL GENERATE_VORONOI_MASK(input%X, input%Y, &
+            CALL GENERATE_VORONOI_MASK(input%coords(1,:)+anomaly%X_origin,&
+                input%coords(2,:)+anomaly%Y_origin, &
                 anomaly%dx, anomaly%dy, m_data%mask, &
                 input%mask_type(2))
     ENDSELECT
@@ -130,8 +130,11 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     CALL RECALC_TO_LR(m_data)
     CALL UPDATE_SIGMA(m_data)
+    CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+    CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
     CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
+    
 
     CALL LOGGER("MAALI")
 
@@ -425,10 +428,7 @@ CONTAINS
                     input%mask_type(1)=VORONOI_MASK
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
-                    CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), coords)
-                    ALLOCATE(input%X(SIZE(coords,2)), input%Y(SIZE(coords,2)))
-                    input%X=coords(1,:)
-                    input%Y=coords(2,:)
+                    CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), input%coords)
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%mask_type(2)
@@ -457,6 +457,38 @@ CONTAINS
             STOP 2
         ENDIF
     ENDSUBROUTINE
+
+    SUBROUTINE WEIGHTED_INV_DISTANCES(anomaly, coords, W)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        REAL(DP), INTENT(IN) :: coords(:,:)
+        REAL(DP), INTENT(OUT) :: W(:,:,:)
+        INTEGER :: Iz, Ix, Iy, Ir
+        REAL(DP) :: x0, y0, z0
+        REAL(DP) :: r2, s
+
+        DO Iy=1, anomaly%Ny
+            y0=anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
+            DO Ix=1, anomaly%Nx
+                x0=anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
+                DO Iz=1, anomaly%Nz
+                    z0=SUM(anomaly%z(Iz-1:Iz))/R_TWO
+                    s=R_ZERO
+
+                    DO Ir=1, SIZE(coords,2)
+                        r2=(x0-coords(1,Ir))**2&
+                            +(y0-coords(2,Ir))**2&
+                            +(z0-coords(3,Ir))**2
+                        s=s+R_ONE/r2**3
+                    ENDDO
+                    W(Iz, Ix, Iy)=s
+                ENDDO
+            ENDDO
+        ENDDO
+        W=W/SUM(W)
+    ENDSUBROUTINE
+
+
+
 
     SUBROUTINE FIND_SHIFTS(dx, dy, Nx, Ny, X, Y)
         REAL(DP), INTENT(IN) :: dx, dy

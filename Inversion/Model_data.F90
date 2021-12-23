@@ -19,6 +19,7 @@ MODULE MODEL_DATA_MODULE
     REAL(DP), PARAMETER :: max_sigma=1e1_DP
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_NAME="M_values"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: SW_NAME="Stab_Weight"
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_M_NAME="MAX_M"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_M_NAME="MIN_M"
@@ -39,6 +40,7 @@ MODULE MODEL_DATA_MODULE
         REAL(DP),  ALLOCATABLE :: siga_nb(:,:,:) 
         !---------------------------------------------------------------------------!
         REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
+        REAL(DP), ALLOCATABLE :: cell_weights(:,:,:) !for weighted stabilizers
         REAL(DP), ALLOCATABLE :: m_volume(:)
         REAL(DP) :: sigma0=R_ONE
         REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
@@ -293,6 +295,10 @@ CONTAINS
             CALL READ_ARRAY(file_id, Siga_NAME, mpi, m_data%siga)
             CALL GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
         ENDIF
+        IF (OBJECT_EXISTS(file_id, SW_NAME)) THEN
+            CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+            CALL READ_ARRAY(file_id, SW_NAME, m_data%cell_weights)
+        ENDIF
 
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
         CALL BROADCAST(m_data%m, mpi)
@@ -342,6 +348,9 @@ CONTAINS
         IF (mpi%master) THEN
             CALL ADD_ATTRIBUTE(file_id, Sig0_NAME, m_data%sigma0)
             CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
+            IF (ALLOCATED(m_data%cell_weights)) THEN
+                CALL WRITE_ARRAY(m_data%cell_weights, SW_NAME, file_id)
+            ENDIF
             IF (m_data%lr_transform) THEN
                 CALL WRITE_ARRAY(m_data%u_bnd, MAX_SIGMA_NAME, file_id)
                 CALL WRITE_ARRAY(m_data%l_bnd, MIN_SIGMA_NAME, file_id)

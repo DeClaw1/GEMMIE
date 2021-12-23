@@ -232,7 +232,11 @@ CONTAINS
             ALLOCATE(A2A_OP%siga(Nr, Nt, &
                 Nphi_a(1): Nphi_a(2)))
 
+#ifndef NO_DISPLACEMENT_CURRENTS
             A2A_OP%siga=siga-C_IONE*w*EPS0
+#else
+            A2A_OP%siga=CMPLX(siga, KIND=DP)
+#endif
         ENDASSOCIATE
     ENDSUBROUTINE
 

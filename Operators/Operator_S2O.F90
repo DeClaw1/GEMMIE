@@ -316,7 +316,11 @@ CONTAINS
                 w=>S2O_OP%IE_OP%BKG%w)
             ALLOCATE(S2O_OP%siga(Nr, Nt, &
                 Nphi_a(1): Nphi_a(2)))
+#ifndef NO_DISPLACEMENT_CURRENTS
             S2O_OP%siga=siga-C_IONE*w*EPS0
+#else
+            S2O_OP%siga=CMPLX(siga, KIND=DP)
+#endif
         ENDASSOCIATE
     ENDSUBROUTINE
 

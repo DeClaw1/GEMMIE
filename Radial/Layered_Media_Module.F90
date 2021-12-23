@@ -560,7 +560,11 @@ CONTAINS
         IF (r2>R_ZERO) THEN
             Layer%s=R_ONE-r1/r2
             Layer%sigma=sigma
+#ifndef NO_DISPLACEMENT_CURRENTS
             Layer%c_sigma=sigma-C_IONE*w*EPS0
+#else
+            Layer%c_sigma=CMPLX(sigma, KIND=DP)
+#endif
         ELSEIF (IS_ABSOLUTE_INSULATOR) THEN
             Layer%s=R_ONE
             Layer%sigma=R_ZERO
@@ -568,7 +572,11 @@ CONTAINS
         ELSE
             Layer%s=R_ONE
             Layer%sigma=sig0
+#ifndef NO_DISPLACEMENT_CURRENTS
             Layer%c_sigma=sig0-C_IONE*w*EPS0
+#else
+            Layer%c_sigma=CMPLX(sigma, KIND=DP)
+#endif
         ENDIF
         Layer%omega=w
         Layer%iwm=C_IONE*w*MU0*Rnrm**2
@@ -596,7 +604,11 @@ CONTAINS
         !----------------------------------------------------------------------!
         RES%sigma=sigma
         RES%omega=w
+#ifndef NO_DISPLACEMENT_CURRENTS
         RES%c_sigma=sigma-C_IONE*w*EPS0
+#else
+        RES%c_sigma=CMPLX(sigma, KIND=DP)
+#endif
         RES%iwm=C_IONE*w*MU0*Rnrm**2
         RES%k2=C_IONE*w*MU0*RES%c_sigma*Rnrm**2
 

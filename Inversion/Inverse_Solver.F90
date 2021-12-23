@@ -1868,6 +1868,9 @@ CONTAINS
                     hmin=GEOM_AVERAGE([run_data%CART_Anomaly%dx, run_data%CART_Anomaly%dy, &
                        run_data%CART_Anomaly%dz])
                 ENDIF
+                IF (ALLOCATED(m_data%cell_weights)) THEN
+                    m_data%cell_volume=m_data%cell_volume*m_data%cell_weights
+                ENDIF
                 V0=R_ZERO
                 m_data%m_volume=R_ZERO
                 DO Iy=LBOUND(siga,3), UBOUND(siga,3)
@@ -1885,6 +1888,7 @@ CONTAINS
                 CALL GET_SUM(V0, mpi%comm)
                 CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
                 m_data%m_volume=m_data%m_volume/V0
+
                 inv_problem%V_domain=V0
 
                 inv_problem%stab_params(2,:)=R_ONE
