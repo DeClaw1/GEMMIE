@@ -44,6 +44,7 @@ MODULE MODEL_DATA_MODULE
         REAL(DP), ALLOCATABLE :: m_volume(:)
         REAL(DP) :: sigma0=R_ONE
         REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
+        REAL(DP) :: sigma_min_max(2)=[HUGE(R_ONE), -HUGE(R_ONE)]
         REAL(DP), ALLOCATABLE :: l_bnd(:), u_bnd(:)
         LOGICAL :: lr_transform=.FALSE.
     ENDTYPE
@@ -119,6 +120,9 @@ CONTAINS
 
     SUBROUTINE UPDATE_SIGMA(m_data)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+
+        m_data%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
+
         IF (.NOT. m_data%lr_transform) THEN
             CALL UPDATE_SIGMA_LOG(m_data)
         ELSE
@@ -135,6 +139,12 @@ CONTAINS
                     L=m_data%mask(K,J,I)
                     IF (L>0) THEN
                         m_data%siga(K,J,I)=m_data%sigma0*EXP(m_data%m(L))
+                        m_data%sigma_min_max(1)=MIN(&
+                            m_data%sigma_min_max(1), &
+                            m_data%siga(K,J,I))
+                        m_data%sigma_min_max(2)=MAX(&
+                            m_data%sigma_min_max(2), &
+                            m_data%siga(K,J,I))
                     ENDIF
                 ENDDO
             ENDDO
@@ -160,6 +170,11 @@ CONTAINS
                             sig=sig/(sig+R_ONE)
                         ENDIF
                         m_data%siga(K, J, I)=sig
+
+                        m_data%sigma_min_max(1)=MIN(&
+                            m_data%sigma_min_max(1), sig)
+                        m_data%sigma_min_max(2)=MAX(&
+                            m_data%sigma_min_max(2), sig)
                     ENDIF
                 ENDDO
             ENDDO
@@ -260,6 +275,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         INTEGER(HID_T) :: file_id
         INTEGER :: L, MV
+        LOGICAL :: chk_w
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
         CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
@@ -287,15 +303,16 @@ CONTAINS
                 CALL LOAD_M_BNDS(file_id, MAX_M_NAME, L, m_data%u_bnd)
                 CALL LOAD_M_BNDS(file_id, MIN_M_NAME, L, m_data%l_bnd)
             ENDIF
+            chk_w=OBJECT_EXISTS(file_id, SW_NAME)
         ENDIF
-
+        CALL BROADCAST(chk_w, mpi)
         MV=MINVAL(m_data%mask)
         CALL GET_MIN(MV, mpi%comm)
         IF (MV<0) THEN
             CALL READ_ARRAY(file_id, Siga_NAME, mpi, m_data%siga)
             CALL GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
         ENDIF
-        IF (OBJECT_EXISTS(file_id, SW_NAME)) THEN
+        IF (chk_w) THEN
             CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
             CALL READ_ARRAY(file_id, SW_NAME, m_data%cell_weights)
         ENDIF

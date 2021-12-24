@@ -642,9 +642,9 @@ CONTAINS
                 cmd=COMPUTE_TF
                 CALL BROADCAST(cmd, mpi)
                 inv_problem%K_func=inv_problem%K_func+1
-                CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
 
                 CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+                CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
                 CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
 
                 CALL CALCULATE_TARGET_FUNCTION(inv_problem)
@@ -1762,6 +1762,10 @@ CONTAINS
             CALL BROADCAST(inv_problem%m_data%m, inv_problem%mpi)
             CALL Sigma_By_M(inv_problem%m_data, &
                 inv_problem%fwd_problem%run_data%siga)
+            CALL GET_MIN(inv_problem%m_data%sigma_min_max(1), &
+                inv_problem%mpi%comm)
+            CALL GET_MAX(inv_problem%m_data%sigma_min_max(2), &
+                inv_problem%mpi%comm)
         ENDSUBROUTINE
 
 
@@ -1942,13 +1946,11 @@ CONTAINS
         SUBROUTINE PRINT_MINMAX_SIGMA(K, inv_problem)
             INTEGER, INTENT(IN) :: K
             TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
-            REAL(DP) :: mmsig(2)
 
-            mmsig(1)=EXP(MINVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
-            mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
-
-            CALL PRINT_FORMTATED_INFO_LINE(K, 'Min sigma', mmsig(1))
-            CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', mmsig(2))
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Min sigma', &
+               inv_problem%m_data%sigma_min_max(1))
+            CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', &
+               inv_problem%m_data%sigma_min_max(2))
         ENDSUBROUTINE
 
         SUBROUTINE PRINT_FORMTATED_INFO_LINE(K, label, val)
