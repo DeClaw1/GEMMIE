@@ -314,7 +314,7 @@ CONTAINS
         ENDIF
         IF (chk_w) THEN
             CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
-            CALL READ_ARRAY(file_id, SW_NAME, m_data%cell_weights)
+            CALL READ_ARRAY(file_id, SW_NAME, mpi, m_data%cell_weights)
         ENDIF
 
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
