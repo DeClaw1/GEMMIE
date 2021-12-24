@@ -130,8 +130,8 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     CALL RECALC_TO_LR(m_data)
     CALL UPDATE_SIGMA(m_data)
-    CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
-    CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
+ !   CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+ !   CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
     CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
     

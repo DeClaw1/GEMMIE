@@ -82,6 +82,8 @@ MODULE INVERSE_SOLVER_MODULE
     INTEGER, PARAMETER :: M_GRAD_BB=2
     INTEGER, PARAMETER :: M_GRAD_CG=3
 
+    REAL(DP), PARAMETER :: IDENT2(2,2)=RESHAPE([&
+        R_ONE, R_ZERO, R_ZERO, R_ONE], [2,2])
 
     LOGICAL, PARAMETER :: MULT_LEFT=.TRUE.
     LOGICAL, PARAMETER :: MULT_RIGHT=.NOT. MULT_LEFT
@@ -91,7 +93,7 @@ MODULE INVERSE_SOLVER_MODULE
 
     PUBLIC :: INVERSE_PROBLEM 
     PUBLIC :: LOAD_INVERSION_DATA
-    PUBLIC :: TEST_GRADIENT, SOLVE_INVERSE_PROBLEM
+    PUBLIC :: CALCULATE_STABILIZER, SOLVE_INVERSE_PROBLEM
 CONTAINS
     
 !#define test_DM
@@ -193,7 +195,6 @@ CONTAINS
                 CALL COLLECT_DISTORTION_MATRICIES(inv_problem)
                 CALL LOGGER("Distortion matrix approach will be used!")
             ENDIF
-
             CALL INITIALAIZE_M(inv_problem)
             CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         ENDSUBROUTINE
@@ -272,12 +273,14 @@ CONTAINS
             PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
             PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER :: chk_ptr
             CLASS(*), POINTER :: p_inv_problem
+            INTEGER :: I
             ASSOCIATE(mpi=>inv_problem%mpi, &
                     m_data=>inv_problem%m_data, &
                     L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                     f=>inv_problem%t_func,&
-                    use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
+                    use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                    d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims)
 
                 IF (mpi%master) THEN   
 
@@ -327,8 +330,15 @@ CONTAINS
 
                     IF ( use_dm ) THEN
                         x(1:Nm)=m_data%m
-                        x(Nm+1:)=RESHAPE(&
-                                inv_problem%D_E, [SIZE(inv_problem%D_E)])
+                        DO I=1, SIZE(inv_problem%D_E,3) 
+                            x(Nm+4*I-3: Nm+4*I)=RESHAPE(&
+                                inv_problem%D_E(:,:,I)-IDENT2, [4])
+                        ENDDO
+                        IF (d_lms>0) THEN
+                            lbfgs_prms%nbd(Nm+1:)=2
+                            lbfgs_prms%l_bnd(Nm+1:)=-d_lms
+                            lbfgs_prms%u_bnd(Nm+1:)=d_lms
+                        ENDIF
                     ELSE
                         x=m_data%m
                     ENDIF
@@ -356,7 +366,7 @@ CONTAINS
             INTEGER :: cmd
             REAL(DP), ALLOCATABLE :: x(:)
             TYPE( LBFGS_DATA) :: lbfgs_prms
-            INTEGER :: L
+            INTEGER :: L, I
             PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER  :: func_ptr
             PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
             PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER :: chk_ptr
@@ -364,7 +374,8 @@ CONTAINS
             ASSOCIATE(mpi=>inv_problem%mpi, &
                     m_data=>inv_problem%m_data, &
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                    f=>inv_problem%t_func)
+                    f=>inv_problem%t_func,&
+                    d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims)
 
                 IF (.NOT. inv_problem%fwd_problem%run_data%inv_input%opt_DM_at_start) RETURN
 
@@ -379,9 +390,7 @@ CONTAINS
                     ALLOCATE(x(L)) 
                     ALLOCATE ( lbfgs_prms%nbd(L), lbfgs_prms%l_bnd(L), lbfgs_prms%u_bnd(L))
 
-                    lbfgs_prms%nbd=0
 
-                    !lbfgs_prms%factr  = inv_params%stagnation_threshold/EPSILON(R_ONE)
                     lbfgs_prms%factr  = 10.0_DP!inv_params%stagnation_threshold/EPSILON(R_ONE)
                     lbfgs_prms%pgtol  = inv_params%grad_threshold
                     ALLOCATE(CHARACTER(len=LEN(DM_LBFGS_LOG_FILE)):: lbfgs_prms%log_file)
@@ -389,7 +398,16 @@ CONTAINS
                     CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                         lbfgs_prms%log_file )
 
-                    x=RESHAPE(inv_problem%D_E, [SIZE(inv_problem%D_E)])
+                    DO I=1, SIZE(inv_problem%D_E,3) 
+                        x(4*I-3:4*I)=RESHAPE(&
+                            inv_problem%D_E(:,:,I)-IDENT2, [4])
+                    ENDDO
+                    lbfgs_prms%nbd=0
+                    IF (d_lms>0) THEN
+                        lbfgs_prms%nbd=2
+                        lbfgs_prms%l_bnd=-d_lms
+                        lbfgs_prms%u_bnd=d_lms
+                    ENDIF
 
                     p_inv_problem=>inv_problem
                     func_ptr=>CALCULATE_MISFIT_FOR_FIXED_SOLUTION_WRP
@@ -417,7 +435,7 @@ CONTAINS
             INTEGER :: cmd
             REAL(DP), ALLOCATABLE :: x(:)
             TYPE( GRAD_METHOD_DATA) :: grad_prms
-            INTEGER :: L, Nm
+            INTEGER :: L, Nm, I
             PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER  :: func_ptr
             PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
             PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER :: chk_ptr
@@ -477,8 +495,10 @@ CONTAINS
 
                     IF ( use_dm ) THEN
                         x(1:Nm)=m_data%m
-                        x(Nm+1:)=RESHAPE(&
-                            inv_problem%D_E, [SIZE(inv_problem%D_E)])
+                        DO I=1, SIZE(inv_problem%D_E,3) 
+                            x(Nm+4*I-3: Nm+4*I)=RESHAPE(&
+                                inv_problem%D_E(:,:,I)-IDENT2, [4])
+                        ENDDO
                     ELSE
                         x=m_data%m
                     ENDIF
@@ -611,7 +631,7 @@ CONTAINS
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             REAL(DP), INTENT(OUT) :: f
             LOGICAL :: in_bnd
-            INTEGER :: Nm
+            INTEGER :: Nm, I
             INTEGER :: cmd
             REAL(DP) :: m_diff(3)
             ASSOCIATE(mpi=>inv_problem%mpi, &
@@ -625,8 +645,10 @@ CONTAINS
 
                 IF ( use_dm ) THEN
                     m_data%m=x(1:Nm)
-                    inv_problem%D_E=RESHAPE(&
-                        x(Nm+1:), SHAPE(inv_problem%D_E))
+                    DO I=1, SIZE(inv_problem%D_E,3)
+                        inv_problem%D_E(:,:,I)=IDENT2+&
+                            RESHAPE(x(Nm+4*I-3: Nm+4*I), [2,2])
+                    ENDDO
                 ELSE
                     m_data%m=x
                 ENDIF

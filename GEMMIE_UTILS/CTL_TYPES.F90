@@ -198,6 +198,7 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: use_sigma_bnd=.TRUE.
         REAL(DP) :: min_sig=1e-6_DP
         REAL(DP) :: max_sig=1e1_DP
+        REAL(DP) :: d_lims=-R_ONE
     ENDTYPE
 
 

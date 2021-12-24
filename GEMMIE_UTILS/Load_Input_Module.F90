@@ -447,6 +447,9 @@ CONTAINS
 
         CALL SET_IF_DEFINED(pinv, "Distortion matrix only",  run_data%inv_input%opt_DM_only)
 
+        CALL SET_IF_DEFINED(pinv, "Distortion matrix max",  run_data%inv_input%d_lims)
+
+
         run_data%inv_input%opt_DM_at_start=run_data%inv_input%opt_DM_at_start .OR. &
             run_data%inv_input%opt_DM_only
         IF (run_data%inv_input%opt_DM_only) THEN
