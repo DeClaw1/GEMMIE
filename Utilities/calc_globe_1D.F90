@@ -26,7 +26,7 @@ PROGRAM CALC_GLOBAL_RESPONSES
     REAL(DP), ALLOCATABLE :: freqs(:)
     COMPLEX(DP), ALLOCATABLE  :: Q(:,:)
     INTEGER :: U
-    CHARACTER(len =10) ::  out_fmt
+    CHARACTER(len =15) ::  out_fmt
 
     CALL INITTIMER
 
@@ -37,9 +37,11 @@ PROGRAM CALC_GLOBAL_RESPONSES
     CALL LOAD_INPUT(fin_nm, bkg, freqs)
     ALLOCATE(Q(Nmax, SIZE(freqs)))
     CALL CALCULATE_Q_RESPONSES_MANY_FREQ(bkg, freqs, Nmax, Q)
+    CALL FIX_FOR_LARGE_PERIODS(freqs, Q)
+
     U=OPEN_FOR_WRITE(fout_nm)
-    WRITE(out_fmt, '(I5)') 1+2*Nmax
-    out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G25.12)"
+    WRITE(out_fmt, '(I15)') 1+2*Nmax
+    out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G35.16)"
     DO I=1, SIZE(freqs)
         WRITE(U, out_fmt) freqs(I), Q(:, I)
     ENDDO
@@ -102,5 +104,42 @@ CONTAINS
       ENDIF
     ENDSUBROUTINE
 
-
+    SUBROUTINE FIX_FOR_LARGE_PERIODS(freqs, Q)
+        REAL(DP), INTENT(IN) :: freqs(:)
+        COMPLEX(DP), INTENT(INOUT) :: Q(:,:)
+        INTEGER :: I, J, Imin
+        REAL(DP) :: a, b, c, freq
+        REAL(DP), PARAMETER :: TH=1e-8_DP
+        DO J=1, SIZE(Q,1)
+            CALL GET_MIN_ABS_ABOVE_TH(REAL(Q(J,:), KIND=DP), TH, a, Imin)
+            freq=freqs(Imin)
+            DO I=1, SIZE(Q,2)
+                b=REAL(Q(J,I), KIND=DP)
+                IF (ABS(b)<TH) THEN
+                    c=AIMAG(Q(J,I))
+                    b=a*(freqs(I)/freq)**2
+                    Q(J,I)=CMPLX(b,c, KIND=DP)
+                ENDIF
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    SUBROUTINE GET_MIN_ABS_ABOVE_TH(A, TH, RES, Ipos) 
+        REAL(DP), INTENT(IN) :: A(:)
+        REAL(DP), INTENT(IN) :: TH
+        REAL(DP), INTENT(OUT) :: RES
+        INTEGER, INTENT(OUT) :: Ipos
+        REAL(DP) :: TMP
+        INTEGER :: I
+        I=MAXLOC(ABS(A), 1)
+        RES=A(I)
+        TMP=ABS(RES)
+        Ipos=I
+        DO I=1, SIZE(A)
+            IF (ABS(A(I)) >TH .AND. TMP> ABS(A(I)) ) THEN
+                RES=A(I)
+                TMP=ABS(RES)
+                Ipos=I
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
 ENDPROGRAM
