@@ -60,5 +60,5 @@ use-git-files=yes
 INSTALL_PATH=$(HOME)/bin
 
 
-OPTS+=-ffunction-sections -fdata-sections 
-LOPTS=-Wl,--strip-all -Wl,--gc-sections
+#OPTS+=-ffunction-sections -fdata-sections 
+#LOPTS=-Wl,--strip-all -Wl,--gc-sections

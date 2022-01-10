@@ -814,7 +814,8 @@ CONTAINS
                     mpi=>inv_problem%fwd_problem%mpi, &
                     res_fields=>inv_problem%fwd_problem%res_fields)
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(inv_problem%fwd_problem, &
-                    & .NOT. run_data%inv_input%opt_DM_only)
+                    run_data%inv_input%store_kernels)
+                !                    & .NOT. run_data%inv_input%opt_DM_only)
                 
                 CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
 

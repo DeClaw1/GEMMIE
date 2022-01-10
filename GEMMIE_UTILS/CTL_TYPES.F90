@@ -186,6 +186,7 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: store_fields=.TRUE.
         LOGICAL :: opt_DM_only=.FALSE.
         LOGICAL :: interp_recv=.FALSE.
+        LOGICAL :: store_kernels=.TRUE.
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)

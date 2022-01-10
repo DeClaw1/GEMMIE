@@ -561,6 +561,7 @@ CONTAINS
             DEALLOCATE(A2O_OP%siga)
             A2O_OP%siga=>NULL()
         ENDIF
+
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_MT_NORMAL_FIELD(run_data, I_src,  E_n, H_n)
