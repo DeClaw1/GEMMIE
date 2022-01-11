@@ -57,6 +57,7 @@ DYN_LIBS=-lz  -ldl
 
 INCLUDE= -I$(HOME)/lib/FFTW2/include
 use-git-files=yes
+INSTALL_PATH=$(HOME)/bin
 
 
 OPTS+=-ffunction-sections -fdata-sections 
