@@ -113,8 +113,8 @@ CONTAINS
             CALL CALCULATE_STABILIZER(inv_problem)
 
             CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
-
             CALL SOLVE_INVERSE_PROBLEM_FOR_DM_ONLY(inv_problem)
+            
             IF (.NOT.  run_data_in%inv_input%opt_DM_only) THEN
                     SELECTCASE(TRIM(run_data_in%inv_input%solver_type))
                         CASE ("BB")
@@ -822,6 +822,7 @@ CONTAINS
             ENDASSOCIATE
 
             CALL CALCULATE_MISFIT(inv_problem)
+
             CALL CALCULATE_STABILIZER(inv_problem)
 
             inv_problem%t_func=inv_problem%resp_misfit&
@@ -1053,7 +1054,6 @@ CONTAINS
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             INTEGER :: Ist,  Irp
             REAL(DP) :: add_prm
-            
             IF (ALLOCATED(inv_problem%stations)) THEN 
                 ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                         mpi=>inv_problem%fwd_problem%mpi, &
@@ -1603,11 +1603,12 @@ CONTAINS
                 ALLOCATE(adjoint_fields(Ns))
                 adjoint_fields(:)%SPHERICAL=fwd_problem%run_data%solver%SPHERICAL
             ENDIF
-
+!#define test_fftw_mem
             fwd_problem%run_data%Adjoint_problem=.TRUE.
             SRC_HASH_PREV=0
             ASSOCIATE(run_data=>fwd_problem%run_data, mpi=>fwd_problem%mpi, &
                     fwd_fields=>fwd_problem%res_fields, OP_cache=>fwd_problem%OP_tree%Cached_OP)
+#ifndef test_fftw_mem
                 ALL_SOURCES: DO Isrc=1, Ns
                     SRC_HASH=GET_OP_HASH(run_data, Isrc)
                     IF (SRC_HASH==SRC_HASH_PREV) CYCLE ALL_SOURCES
@@ -1616,6 +1617,11 @@ CONTAINS
                     CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
                         SRC_HASH, OP_cache, adjoint_fields)
                 ENDDO  ALL_SOURCES
+#else
+                CALL CALCULATE_ADJOINT_RHS(run_data, mpi, -1, OP_cache, adjoint_fields)
+                CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
+                    -1, OP_cache, adjoint_fields)
+#endif
 
                 gradient=C_ZERO
                 DO Isrc=1, Ns
