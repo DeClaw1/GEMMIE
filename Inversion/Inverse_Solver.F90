@@ -589,10 +589,13 @@ CONTAINS
             REAL(DP), INTENT(IN) :: x(:)
             CLASS(*), POINTER :: inv_problem
             REAL(DP), INTENT(OUT) :: res
-            INTEGER :: cmd
+            INTEGER :: cmd, I
             SELECTTYPE(inv_problem)
                 TYPEIS (INVERSE_PROBLEM)
-                    inv_problem%D_E=RESHAPE(x, SHAPE(inv_problem%D_E))
+                    DO I=1, SIZE(inv_problem%D_E,3) 
+                        inv_problem%D_E(:,:,I)= &
+                                IDENT2+RESHAPE(x(4*I-3:4*I), [2,2])
+                    ENDDO
                     cmd=COMPUTE_TF
                     CALL BROADCAST(cmd, inv_problem%mpi)
                     CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
