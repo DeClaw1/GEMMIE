@@ -12,6 +12,12 @@ MODULE FFTW3_Memory
         TYPE( FFTW3_MEM_LIST), POINTER :: next=>NULL()
     ENDTYPE
 
+    TYPE :: MEMORY_PULL_TYPE
+        TYPE(FFTW3_MEM_LIST), POINTER :: mem_in_use=>NULL()
+        TYPE(FFTW3_MEM_LIST), POINTER :: mem_free=>NULL()
+    ENDTYPE
+
+
     TYPE(FFTW3_MEM_LIST), POINTER :: FFTW3_MEM_PULL=>NULL()
     INTEGER(C_INTPTR_T), SAVE :: ALLOC_LEN=0
     INTEGER(C_INTPTR_T), SAVE :: IN_USE_LEN=0
@@ -139,6 +145,51 @@ CONTAINS
             elem=>elem%next
         ENDDO
         IERROR=2
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_MEMORY_FROM_PUL(mem_pull, length, len_th, ptr)
+        TYPE(MEMORY_PULL_TYPE), INTENT(INOUT) :: mem_pull
+        INTEGER(C_INTPTR_T), INTENT(IN) :: length, len_th
+        TYPE(C_PTR), INTENT(OUT) :: ptr
+        TYPE( FFTW3_MEM_LIST), POINTER :: elem_free
+    ENDSUBROUTINE
+
+    SUBROUTINE FREE_MEMORY_FROM_PUL(mem_pull, ptr, IERROR)
+        TYPE(MEMORY_PULL_TYPE), INTENT(INOUT) :: mem_pull
+        TYPE(C_PTR), INTENT(IN) :: ptr
+        INTEGER, INTENT(OUT) :: IERROR
+        TYPE( FFTW3_MEM_LIST), POINTER :: elem_free
+        CALL FFTW3_FREE_MEMORY_FROM_LIST_REC(mem_pull%mem_in_use, ptr, elem_free, IERROR)
+        IF (IERROR/=0) RETURN
+        IN_USE_LEN=IN_USE_LEN-elem_free%mem_len
+        elem_free%next=>mem_pull%mem_free
+        mem_pull%mem_free=>elem_free
+    ENDSUBROUTINE
+
+    RECURSIVE SUBROUTINE FFTW3_FREE_MEMORY_FROM_LIST_REC(mem_list, ptr, elem_free, IERROR)
+        TYPE( FFTW3_MEM_LIST), POINTER, INTENT(INOUT) :: mem_list
+        TYPE(C_PTR), INTENT(IN) :: ptr
+        INTEGER, INTENT(OUT) :: IERROR
+        TYPE( FFTW3_MEM_LIST), POINTER, INTENT(OUT) :: elem_free
+        TYPE( FFTW3_MEM_LIST), POINTER :: elem
+        IF (.NOT. ASSOCIATED(mem_list)) THEN
+            IERROR=1
+            elem_free=>NULL()
+            RETURN
+        ENDIF
+        IF (C_ASSOCIATED(ptr, mem_list%ptr)  ) THEN
+            elem_free=>mem_list
+            mem_list=>mem_list%next
+            elem_free%next=>NULL()
+            IERROR=0
+            RETURN
+        ENDIF
+        IF (ASSOCIATED(mem_list%next)) THEN
+            CALL FFTW3_FREE_MEMORY_FROM_LIST_REC(mem_list%next, ptr, elem_free, IERROR)
+        ELSE
+            IERROR=1
+            elem_free=>NULL()
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE FFTW3_DEALLOCATE_MEMORY_FROM_LIST(mem_list, ptr, IERROR)
