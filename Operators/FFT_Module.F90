@@ -1,6 +1,7 @@
 MODULE  FFT_Module
     USE PRECISION_CONTROL_MODULE
     USE MPI_UTILITIES_MODULE
+    USE FFTW3_Memory
     IMPLICIT NONE
     PRIVATE
 
@@ -135,9 +136,9 @@ CONTAINS
         RES%Nf=Nf
         M=INT(L, C_SIZE_T) * INT(Nf, C_SIZE_T)
         IF (PRESENT(M1)) M=MAX(M1, M)
-        IF (M>0) THEN 
-            RES%c_data=fftw_alloc_complex(M)
-            RES%c_work=fftw_alloc_complex(M)
+        IF (M>0) THEN
+            CALL FFTW3_GET_MEMORY(M, HUGE(1)/2, RES%c_data) 
+            CALL FFTW3_GET_MEMORY(M, HUGE(1)/2, RES%c_work) 
 
             CALL C_F_POINTER(RES%c_data, RES%F, [L, Nf])
             CALL C_F_POINTER(RES%c_work, RES%work, [L, Nf])
@@ -614,10 +615,11 @@ CONTAINS
 
     SUBROUTINE DEALLOCATE_FFT_BUFFERS_LOCAL(calc) 
         TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
+        INTEGER :: IERROR
         IF (ASSOCIATED(calc%F)) THEN
             IF (SIZE(calc%F)>0) THEN
-                CALL fftw_free(calc%c_data)
-                CALL fftw_free(calc%c_work)
+                CALL FFTW3_FREE_MEMORY(calc%c_data, IERROR)
+                CALL FFTW3_FREE_MEMORY(calc%c_work, IERROR)
             ELSE
                 DEALLOCATE(calc%F, calc%work)
             ENDIF

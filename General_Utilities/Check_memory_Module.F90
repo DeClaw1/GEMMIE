@@ -115,7 +115,7 @@ CONTAINS
         REAL(DP) :: ALL_MEM(mpi%comm_size)
         INTEGER:: I, FD
 
-        CALL PRINTF_LOG("TOTAL PEAK MEMORY", MAX_MEM(1))
+    !    CALL PRINTF_LOG("TOTAL PEAK MEMORY", MAX_MEM(1))
         MEM=OBTAIN_PEAK_MEMORY()*KB2GB
 !        MEM=MAX_MEM(2)
         ALL_MEM=-1

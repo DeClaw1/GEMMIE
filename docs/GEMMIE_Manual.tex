@@ -52,17 +52,17 @@ mpirun -np <NP> path-to-gemmie my_input.json -l
 	      Where \verb|<NP>| is number of MPI-processes.  If one use GEMMIE for simulations in spherical coordinate system, the \verb|<NP>| must be no larger than $\dfrac{N_{phi}}{2}+1$. In case of using PGIEM2G the PGIE2MG limitations are applied.
 \end{itemize}
 
-There are many parameters one can set and one should set, so it is highly recommend to build and run validate\_gemmie\_input program before main run:
+There are many parameters one can set and one should set, so it is highly recommended to build and run \verb|validate\_input| program before main run:
 
 
 To make
 \begin{verbatim}
-make -j <the same parameters as for GEMMIE> validator
+make -j <the same parameters as for GEMMIE> validate_input
 \end{verbatim}
 
 To run
 \begin{verbatim}
-validate_gemmie_input my_input.json
+validate_input my_input.json
 \end{verbatim}
 
 
@@ -70,7 +70,7 @@ validate_gemmie_input my_input.json
 \section{GEMMIE Control Parameters Structures}
 All control parameters are set in the input file which is the first argument of the GEMMIE. This file has json-like format, i.e. keys and values. See
 \begin{itemize}
-	\item Example for spherical case \verb|Examples/WE_hemosphere/WE_hemosphere_1x1.json|
+	\item Example for spherical case \verb|Examples/Spherical/WE_hemosphere/WE_hemosphere_1x1.json|
 	\item Example for Cartesian case \verb|Examples/Cartesian/Forward/commemi3d2_fwd.json|
 	\item Example for Inversion TBA
 \end{itemize}

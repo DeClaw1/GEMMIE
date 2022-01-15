@@ -23,6 +23,7 @@ MODULE FFTW3_Memory
 
     PUBLIC :: FFTW3_GET_MEMORY
     PUBLIC :: FFTW3_FREE_MEMORY
+    PUBLIC :: FFTW3_DEALLOCATE_MEMORY
     PUBLIC :: FFTW3_DESTROY_PULL 
     PUBLIC :: GET_MEM_INFO
 
@@ -51,6 +52,12 @@ CONTAINS
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
         CALL FFTW3_FREE_MEMORY_FROM_LIST(FFTW3_MEM_PULL, ptr, IERROR)
+    ENDSUBROUTINE
+
+    SUBROUTINE FFTW3_DEALLOCATE_MEMORY(ptr, IERROR)
+        TYPE(C_PTR), INTENT(IN) :: ptr
+        INTEGER, INTENT(OUT) :: IERROR
+        CALL FFTW3_DEALLOCATE_MEMORY_FROM_LIST(FFTW3_MEM_PULL, ptr, IERROR)
     ENDSUBROUTINE
 
     SUBROUTINE FFTW3_GET_MEMORY_FROM_LIST(length, mem_list, ptr, len_th)
@@ -120,7 +127,6 @@ CONTAINS
         elem=>mem_list
         IERROR=0
         DO WHILE (ASSOCIATED(elem))
-            PRINT*, ptr, elem%ptr
             IF (C_ASSOCIATED(ptr, elem%ptr)  ) THEN
                 IF (elem%free) THEN
                     IERROR=1
@@ -135,6 +141,51 @@ CONTAINS
         IERROR=2
     ENDSUBROUTINE
 
+    SUBROUTINE FFTW3_DEALLOCATE_MEMORY_FROM_LIST(mem_list, ptr, IERROR)
+        TYPE( FFTW3_MEM_LIST), POINTER, INTENT(INOUT) :: mem_list
+        TYPE(C_PTR), INTENT(IN) :: ptr
+        INTEGER, INTENT(OUT) :: IERROR
+        TYPE( FFTW3_MEM_LIST), POINTER :: elem
+
+        IF (.NOT. ASSOCIATED(mem_list)) THEN
+            IERROR=3
+            RETURN
+        ENDIF
+
+        IF (C_ASSOCIATED(ptr, mem_list%ptr)  ) THEN
+            CALL DEALLOCATE_ELEM(mem_list, IERROR)
+            RETURN
+        ENDIF
+
+        elem=>mem_list
+        
+        DO WHILE ( ASSOCIATED(elem%next))
+            IF (C_ASSOCIATED(ptr, elem%next%ptr)  ) THEN
+                CALL DEALLOCATE_ELEM(elem%next, IERROR)
+                RETURN
+            ENDIF
+            elem=>elem%next
+        ENDDO
+        IERROR=2
+    ENDSUBROUTINE
+
+    SUBROUTINE DEALLOCATE_ELEM(elem, IERROR)
+        TYPE( FFTW3_MEM_LIST),  INTENT(INOUT), POINTER :: elem
+        INTEGER, INTENT(OUT) :: IERROR
+        TYPE( FFTW3_MEM_LIST),   POINTER :: tmp
+        tmp=>elem
+        elem=>elem%next
+        IERROR=0
+        IF (tmp%free) THEN
+            IERROR=1
+            RETURN
+        ENDIF
+
+        ALLOC_LEN=ALLOC_LEN-tmp%mem_len
+        IN_USE_LEN=IN_USE_LEN-tmp%mem_len
+        CALL fftw_free(tmp%ptr)
+        DEALLOCATE(tmp)
+    ENDSUBROUTINE
 
     SUBROUTINE FFTW3_DESTROY_PULL()
         CALL FFTW3_DESTROY_MEM_LIST(FFTW3_MEM_PULL)
