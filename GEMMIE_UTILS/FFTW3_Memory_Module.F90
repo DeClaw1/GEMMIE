@@ -5,60 +5,63 @@ MODULE FFTW3_Memory
 
     INCLUDE 'fftw3.f03'
     
-    TYPE :: FFTW_MEM_LIST
+    TYPE :: FFTW3_MEM_LIST
         TYPE(C_PTR) :: ptr= C_NULL_PTR
         LOGICAL :: free=.TRUE.
         INTEGER(C_INTPTR_T) :: mem_len
-        TYPE( FFTW_MEM_LIST), POINTER :: next=>NULL()
+        TYPE( FFTW3_MEM_LIST), POINTER :: next=>NULL()
     ENDTYPE
 
-    TYPE(FFTW_MEM_LIST), POINTER :: FFTW_MEM_PULL=>NULL()
+    TYPE(FFTW3_MEM_LIST), POINTER :: FFTW3_MEM_PULL=>NULL()
+    INTEGER(C_INTPTR_T), SAVE :: ALLOC_LEN=0
+    INTEGER(C_INTPTR_T), SAVE :: IN_USE_LEN=0
 
-    INTERFACE FFTW_GET_MEMORY
-        MODULE PROCEDURE FFTW_GET_MEMORY_32
-        MODULE PROCEDURE FFTW_GET_MEMORY_64
+    INTERFACE FFTW3_GET_MEMORY
+        MODULE PROCEDURE FFTW3_GET_MEMORY_32
+        MODULE PROCEDURE FFTW3_GET_MEMORY_64
     ENDINTERFACE
 
-    PUBLIC :: FFTW_GET_MEMORY
-    PUBLIC :: FFTW_FREE_MEMORY
-    PUBLIC :: FFTW_DESTROY_PULL 
-
+    PUBLIC :: FFTW3_GET_MEMORY
+    PUBLIC :: FFTW3_FREE_MEMORY
+    PUBLIC :: FFTW3_DESTROY_PULL 
+    PUBLIC :: GET_MEM_INFO
 
 CONTAINS
 
-    SUBROUTINE FFTW_GET_MEMORY_32(length, ptr, len_th)
+    SUBROUTINE FFTW3_GET_MEMORY_32(length,  len_th, ptr)
         INTEGER(L_INT), INTENT(IN) :: length
-        TYPE(C_PTR), INTENT(OUT) :: ptr
         INTEGER(W_INT), INTENT(IN) :: len_th
+        TYPE(C_PTR), INTENT(OUT) :: ptr
         INTEGER(C_INTPTR_T) :: th64, len64
         len64=INT(length, KIND=C_INTPTR_T)
         th64=INT(len_th, KIND=C_INTPTR_T)
-        CALL FFTW_GET_MEMORY_FROM_LIST(len64, FFTW_MEM_PULL, ptr, th64)
+        CALL FFTW3_GET_MEMORY_FROM_LIST(len64, FFTW3_MEM_PULL, ptr, th64)
     ENDSUBROUTINE
 
-    SUBROUTINE FFTW_GET_MEMORY_64(length, ptr, len_th)
+    SUBROUTINE FFTW3_GET_MEMORY_64(length, len_th, ptr)
         INTEGER(C_INTPTR_T), INTENT(IN) :: length
-        TYPE(C_PTR), INTENT(OUT) :: ptr
         INTEGER, INTENT(IN) :: len_th
+        TYPE(C_PTR), INTENT(OUT) :: ptr
         INTEGER(C_INTPTR_T) :: th64
         th64=INT(len_th, KIND=C_INTPTR_T)
-        CALL FFTW_GET_MEMORY_FROM_LIST(length, FFTW_MEM_PULL, ptr, th64)
+        CALL FFTW3_GET_MEMORY_FROM_LIST(length, FFTW3_MEM_PULL, ptr, th64)
     ENDSUBROUTINE
 
-    SUBROUTINE FFTW_FREE_MEMORY(ptr, IERROR)
+    SUBROUTINE FFTW3_FREE_MEMORY(ptr, IERROR)
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
-        CALL FFTW_FREE_MEMORY_FROM_LIST(FFTW_MEM_PULL, ptr, IERROR)
+        CALL FFTW3_FREE_MEMORY_FROM_LIST(FFTW3_MEM_PULL, ptr, IERROR)
     ENDSUBROUTINE
 
-    SUBROUTINE FFTW_GET_MEMORY_FROM_LIST(length, mem_list, ptr, len_th)
+    SUBROUTINE FFTW3_GET_MEMORY_FROM_LIST(length, mem_list, ptr, len_th)
         INTEGER(C_INTPTR_T), INTENT(IN) :: length
-        TYPE( FFTW_MEM_LIST), POINTER, INTENT(INOUT) :: mem_list
+        TYPE( FFTW3_MEM_LIST), POINTER, INTENT(INOUT) :: mem_list
         TYPE(C_PTR), INTENT(OUT) :: ptr
         INTEGER(C_INTPTR_T), OPTIONAL, INTENT(IN) :: len_th
 
-        TYPE( FFTW_MEM_LIST), POINTER :: elem, elem_min
+        TYPE( FFTW3_MEM_LIST), POINTER :: elem, elem_min
         INTEGER(C_INTPTR_T)  :: dlen, dlen_min, len_th_max
+
 
         elem=>mem_list
         elem_min=>NULL()
@@ -69,6 +72,7 @@ CONTAINS
                 IF (dlen==0) THEN
                     ptr=elem%ptr
                     elem%free=.FALSE.
+                    IN_USE_LEN=IN_USE_LEN+length
                     RETURN
                 ELSEIF (dlen>0 .AND. dlen< dlen_min ) THEN
                     dlen_min=dlen
@@ -83,37 +87,47 @@ CONTAINS
         IF (ASSOCIATED(elem_min) .AND.  dlen_min<=len_th_max) THEN
             ptr=elem_min%ptr
             elem_min%free=.FALSE.
+            IN_USE_LEN=IN_USE_LEN+length
             RETURN
         ENDIF
-
-        ALLOCATE(mem_list)
-        CALL ALLOCATE_ELEM(length, mem_list)
-        ptr=mem_list%ptr
+        
+        ALLOCATE(elem)
+        CALL ALLOCATE_ELEM(length, elem)
+        ptr=elem%ptr
+        IF (ASSOCIATED (mem_list)) THEN
+            elem%next=>mem_list
+        ENDIF
+        mem_list=>elem
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_ELEM(length, elem)
         INTEGER(C_INTPTR_T), INTENT(IN) :: length
-        TYPE( FFTW_MEM_LIST),  INTENT(INOUT) :: elem
+        TYPE( FFTW3_MEM_LIST),  INTENT(INOUT) :: elem
         elem%ptr=fftw_alloc_complex(length)
         elem%mem_len=length
         elem%free=.FALSE.
         elem%next=>NULL()
+        ALLOC_LEN=ALLOC_LEN+length
+        IN_USE_LEN=IN_USE_LEN+length
+
     ENDSUBROUTINE
 
-    SUBROUTINE FFTW_FREE_MEMORY_FROM_LIST(mem_list, ptr, IERROR)
-        TYPE( FFTW_MEM_LIST), POINTER, INTENT(IN) :: mem_list
+    SUBROUTINE FFTW3_FREE_MEMORY_FROM_LIST(mem_list, ptr, IERROR)
+        TYPE( FFTW3_MEM_LIST), POINTER, INTENT(IN) :: mem_list
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
-        TYPE( FFTW_MEM_LIST), POINTER :: elem
+        TYPE( FFTW3_MEM_LIST), POINTER :: elem
         elem=>mem_list
         IERROR=0
         DO WHILE (ASSOCIATED(elem))
+            PRINT*, ptr, elem%ptr
             IF (C_ASSOCIATED(ptr, elem%ptr)  ) THEN
                 IF (elem%free) THEN
                     IERROR=1
                     RETURN
                 ENDIF
                 elem%free=.TRUE.
+                IN_USE_LEN=IN_USE_LEN-elem%mem_len
                 RETURN
             ENDIF
             elem=>elem%next
@@ -122,17 +136,24 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE FFTW_DESTROY_PULL()
-        CALL FFTW_DESTROY_MEM_LIST(FFTW_MEM_PULL)
+    SUBROUTINE FFTW3_DESTROY_PULL()
+        CALL FFTW3_DESTROY_MEM_LIST(FFTW3_MEM_PULL)
+        ALLOC_LEN=0
+        IN_USE_LEN=0
     ENDSUBROUTINE
 
-    RECURSIVE SUBROUTINE FFTW_DESTROY_MEM_LIST(mem_list)
-        TYPE( FFTW_MEM_LIST), POINTER, INTENT(INOUT) :: mem_list
+    RECURSIVE SUBROUTINE FFTW3_DESTROY_MEM_LIST(mem_list)
+        TYPE( FFTW3_MEM_LIST), POINTER, INTENT(INOUT) :: mem_list
         IF (.NOT. ASSOCIATED(mem_list)) RETURN
-        CALL fftw3_free(mem_list%ptr)
-        CALL FFTW_DESTROY_MEM_LIST(mem_list%next)
+        CALL fftw_free(mem_list%ptr)
+        CALL FFTW3_DESTROY_MEM_LIST(mem_list%next)
         DEALLOCATE(mem_list)
         mem_list=>NULL()
     ENDSUBROUTINE
-        
+
+    SUBROUTINE GET_MEM_INFO(len_alloc, len_in_use)
+        REAL(DP), INTENT(OUT) :: len_alloc, len_in_use
+        len_alloc=REAL(ALLOC_LEN, DP)*R_SIZE_GB*R_TWO
+        len_in_use=REAL(IN_USE_LEN, DP)*R_SIZE_GB*R_TWO
+    ENDSUBROUTINE    
 ENDMODULE

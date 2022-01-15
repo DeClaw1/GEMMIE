@@ -20,6 +20,7 @@ MODULE CHECK_MEMORY
     USE MPI_UTILITIES_MODULE
     USE LOGGER_MODULE
     USE IO_UTILITIES
+    USE FFTW3_Memory
     IMPLICIT NONE
     PRIVATE 
     REAL,PARAMETER::KB2GB=1.0/1024/1024
@@ -54,15 +55,38 @@ CONTAINS
         WRITE (message,'(A, 1ES10.2E2, A)')  "Maximum physical memory usage at one node:", MAX_USAGE, " GB"
         CALL LOGGER(TRIM(message)) 
         WRITE (message,'(A, 1ES10.2E2, A)')  "Minimum physical memory usage at one node:", MIN_USAGE, " GB"
+
+        CALL CHECK_FFT_MEM( mpi)
+
+
         CALL LOGGER(TRIM(message)) 
         CALL LOGGER ("*****************************")
 
         !PRINT*, "MEM AT NODE: ", mpi%me, DATA_LOC*KB2GB
+        
+        CALL PRINT_TOTAL_PEAK_MEMORY(mpi)
 #else
         CALL LOGGER (trim(msg))
 #endif
     END SUBROUTINE
 
+    SUBROUTINE CHECK_FFT_MEM( mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        REAL(DP):: mem(2)
+        CHARACTER(LEN=2048)::message 
+
+#ifndef NO_MEMORY_CHECKING
+        
+        CALL GET_MEM_INFO(mem(1), mem(2))
+        CALL GET_ARRAY_SUM(mem, mpi%comm)
+        WRITE (message,'(A, 1ES10.2E2, A)')  "FFTW3 based allocated memory:", mem(1), " GB"
+        CALL LOGGER(TRIM(message)) 
+!        WRITE (message,'(A, 1ES10.2E2, A)')  "FFTW3 memory in use:", mem(2), " GB"
+!        CALL LOGGER(TRIM(message)) 
+        CALL LOGGER ("*****************************")
+
+#endif
+    END SUBROUTINE
 
     FUNCTION OBTAIN_PHYSICAL_MEMORY() RESULT(MEM)!RESULT IS IN KB!!
         INTEGER::MEM
@@ -103,6 +127,15 @@ CONTAINS
             ENDDO
             CLOSE(FD)
         ENDIF
+    ENDSUBROUTINE
+    SUBROUTINE PRINT_TOTAL_PEAK_MEMORY(mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        REAL(DP) :: MEM
+
+        MEM=OBTAIN_PEAK_MEMORY()*KB2GB
+        CALL GET_SUM(MEM, mpi%comm)
+
+        CALL PRINTF_LOG("TOTAL PEAK MEMORY", MEM)
     ENDSUBROUTINE
 
     FUNCTION OBTAIN_PEAK_MEMORY() RESULT(MEM)!RESULT IS IN KB!!

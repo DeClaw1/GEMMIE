@@ -103,7 +103,6 @@ MODULE SOLVERS
     PUBLIC :: SOLVE_IE_FOR_ALL_SOURCES
 CONTAINS
 
-!#define test_fftw_mem
 
     SUBROUTINE SOLVE_FWD_ROBLEM(fwd_problem, use_op_cache)
         TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
@@ -114,23 +113,13 @@ CONTAINS
             IF (use_op_cache) THEN
                 CALL PREPARE_OP_CACHE(fwd_problem%run_data, &
                    fwd_problem%Op_tree%Cached_OP)
-           ELSE
-#ifndef test_fftw_mem
-                CALL PREPARE_OP_CACHE(fwd_problem%run_data, &
-                   fwd_problem%Op_tree%Cached_OP, .TRUE.)
-#endif
             ENDIF
         ENDIF
         
-#ifndef test_fftw_mem
         CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(fwd_problem%run_data, &
             fwd_problem%mpi, &
             fwd_problem%res_fields, fwd_problem%OP_tree)
-#else
-        CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(fwd_problem%run_data, &
-            fwd_problem%mpi, &
-            fwd_problem%res_fields)
-#endif
+
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, results_cache, Ext_cache)
@@ -148,9 +137,7 @@ CONTAINS
 
 
         ONE_BY_ONE=ALL(run_data%ANOMALY_OP_HASH==run_data%SRC_OP_HASH)
-#ifdef test_fftw_mem
-        ONE_BY_ONE=.FALSE.
-#endif
+        
         IF (.NOT. ONE_BY_ONE) &
             CALL LOGGER("Step by step")
 
@@ -2376,15 +2363,13 @@ CONTAINS
 
         TYPE (OPERATOR_D2D_MATCH), POINTER :: A2A_SPH
         TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: A2A_CART
-        CLASS (*), POINTER :: A2A_OP
+    CLASS (*), POINTER :: A2A_OP
         LOGICAL :: DEALLOC_AT_EXIT, REWIND_OP
 
-        INTEGER :: I_tmp
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
 
         Ns=SIZE(run_data%Sources)
 
-            DO I_tmp=1, 10
         A2A_OP=>NULL()
         A2A_SPH=>NULL()
         A2A_CART=>NULL()
@@ -2434,7 +2419,6 @@ CONTAINS
                 CALL DEALLOCATE_A2A_CART(A2A_CART)
             ENDIF
         ENDIF 
-    ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_A2A_OPERATOR_GENERAL(run_data, mpi, OP_HASH, OP_cache, A2A_SPH, A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
