@@ -20,7 +20,7 @@ MODULE CHECK_MEMORY
     USE MPI_UTILITIES_MODULE
     USE LOGGER_MODULE
     USE IO_UTILITIES
-    USE FFTW3_Memory
+    USE ALIGNED_MEMORY_MANAGER
     IMPLICIT NONE
     PRIVATE 
     REAL,PARAMETER::KB2GB=1.0/1024/1024
@@ -55,11 +55,11 @@ CONTAINS
         WRITE (message,'(A, 1ES10.2E2, A)')  "Maximum physical memory usage at one node:", MAX_USAGE, " GB"
         CALL LOGGER(TRIM(message)) 
         WRITE (message,'(A, 1ES10.2E2, A)')  "Minimum physical memory usage at one node:", MIN_USAGE, " GB"
-
-        CALL CHECK_FFT_MEM( mpi)
-
-
         CALL LOGGER(TRIM(message)) 
+
+        CALL CHECK_ALIGNED_MEM( mpi)
+
+
         CALL LOGGER ("*****************************")
 
         !PRINT*, "MEM AT NODE: ", mpi%me, DATA_LOC*KB2GB
@@ -70,20 +70,17 @@ CONTAINS
 #endif
     END SUBROUTINE
 
-    SUBROUTINE CHECK_FFT_MEM( mpi)
+    SUBROUTINE CHECK_ALIGNED_MEM( mpi)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         REAL(DP):: mem(2)
         CHARACTER(LEN=2048)::message 
 
 #ifndef NO_MEMORY_CHECKING
         
-        CALL GET_MEM_INFO(mem(1), mem(2))
+        CALL GET_ALIGNED_MEM_INFO(mem(1), mem(2))
         CALL GET_ARRAY_SUM(mem, mpi%comm)
-        WRITE (message,'(A, 1ES10.2E2, A)')  "FFTW3 based allocated memory:", mem(1), " GB"
+        WRITE (message,'(A, 1ES10.2E2, A)')  "Total aligned memory:", mem(1), " GB"
         CALL LOGGER(TRIM(message)) 
-!        WRITE (message,'(A, 1ES10.2E2, A)')  "FFTW3 memory in use:", mem(2), " GB"
-!        CALL LOGGER(TRIM(message)) 
-        CALL LOGGER ("*****************************")
 
 #endif
     END SUBROUTINE

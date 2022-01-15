@@ -1,7 +1,7 @@
 MODULE  FFT_Module
     USE PRECISION_CONTROL_MODULE
     USE MPI_UTILITIES_MODULE
-    USE FFTW3_Memory
+    USE ALIGNED_MEMORY_MANAGER
     IMPLICIT NONE
     PRIVATE
 
@@ -98,7 +98,7 @@ MODULE  FFT_Module
     PUBLIC :: CALC_FFT_IN_PLACE
 
 
-    
+
 CONTAINS
 
     SUBROUTINE INIT_FFTW()
@@ -137,8 +137,8 @@ CONTAINS
         M=INT(L, C_SIZE_T) * INT(Nf, C_SIZE_T)
         IF (PRESENT(M1)) M=MAX(M1, M)
         IF (M>0) THEN
-            CALL FFTW3_GET_MEMORY(M, HUGE(1)/2, RES%c_data) 
-            CALL FFTW3_GET_MEMORY(M, HUGE(1)/2, RES%c_work) 
+            CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, RES%c_data) 
+            CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, RES%c_work) 
 
             CALL C_F_POINTER(RES%c_data, RES%F, [L, Nf])
             CALL C_F_POINTER(RES%c_work, RES%work, [L, Nf])
@@ -207,10 +207,8 @@ CONTAINS
 
             CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(calc%loc_calc%F, calc%mpi, F )
         ELSE
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F,1), SIZE(F,2), F, calc%mpi)
-                CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F,1), SIZE(F,2), calc%mpi, F )
-                !CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_INPUT(calc%mpi, F)
-                !CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_OUTPUT(SIZE(F,1), SIZE(F,2), F, calc%mpi )
+            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F,1), SIZE(F,2), F, calc%mpi)
+            CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F,1), SIZE(F,2), calc%mpi, F )
         ENDIF
 
 
@@ -254,8 +252,6 @@ CONTAINS
             ELSE
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_OUTPUT(SIZE(F,1), SIZE(F,2), F, calc%mpi)
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F,1), SIZE(F,2), calc%mpi, F )
-                !CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1_NO_LOCAL_INPUT(calc%mpi, F)
-                !CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_OUTPUT(SIZE(F,1), SIZE(F,2), F, calc%mpi )
             ENDIF
 
         ENDASSOCIATE
@@ -289,7 +285,7 @@ CONTAINS
                         CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
                     ENDIF
                 ELSE
-                        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
+                    CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F)
                 ENDIF
 
 
@@ -343,7 +339,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        
+
         ASSOCIATE (Nf=>calc%loc_calc%Nf)
             IF (calc%loc_calc%L > 0) THEN
 
@@ -351,8 +347,8 @@ CONTAINS
 
 
                 DO I=2, Nf_pack
-                     calc%loc_calc%F(:, I)     = tmp2(1, :, I) 
-                     calc%loc_calc%F(:, Nf-I+2)= tmp2(2, :, I) 
+                    calc%loc_calc%F(:, I)     = tmp2(1, :, I) 
+                    calc%loc_calc%F(:, Nf-I+2)= tmp2(2, :, I) 
                 ENDDO
 
                 calc%loc_calc%F(:, 1)=tmp2(1,:, 1)
@@ -383,9 +379,9 @@ CONTAINS
         INTEGER :: N_out, M_out
         N_out=SIZE(F_out,1)
         M_out=SIZE(F_out,2)
-        
+
         ASSOCIATE (Nf=>calc%loc_calc%Nf)
-            
+
             IF (calc%loc_calc%L > 0) THEN
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(F_in, calc%mpi, calc%loc_calc%F(:,1:Nf/2))
                 DO I=Nf/2, Nf
@@ -555,7 +551,7 @@ CONTAINS
         Nf_loc=SIZE(A,3)
         CALL CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, AS_IS, A) 
     ENDSUBROUTINE
-    
+
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, prolong_type, A) 
         INTEGER, INTENT(IN) :: Na, Nf_loc
@@ -582,7 +578,7 @@ CONTAINS
 
             I=I+L
             L=MIN(Na-I+1, calc%Nt)
-            
+
         ENDDO
     ENDSUBROUTINE
 
@@ -618,8 +614,8 @@ CONTAINS
         INTEGER :: IERROR
         IF (ASSOCIATED(calc%F)) THEN
             IF (SIZE(calc%F)>0) THEN
-                CALL FFTW3_FREE_MEMORY(calc%c_data, IERROR)
-                CALL FFTW3_FREE_MEMORY(calc%c_work, IERROR)
+                CALL FREE_ALIGNED_MEMORY(calc%c_data, IERROR)
+                CALL FREE_ALIGNED_MEMORY(calc%c_work, IERROR)
             ELSE
                 DEALLOCATE(calc%F, calc%work)
             ENDIF
