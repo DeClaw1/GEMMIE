@@ -148,9 +148,9 @@ CONTAINS
             alloc_ptr=>GEMMIE_COMPLEX_ALLOCATOR
             free_ptr=>GEMMIE_COMPLEX_DEALLOCATOR
             CALL PREPARE_PGIEM2G_RUN(alloc_ptr, free_ptr)
-#endif
             PGIEM2G_INITIATED=.TRUE.
         ENDIF
+#endif
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_OPERATOR_A2A_CART(A2A_OP, E_in, E_out, OP_TYPE)
