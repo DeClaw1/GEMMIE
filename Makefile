@@ -80,7 +80,7 @@ ifndef DYNAMIC_LIBS
 ifneq ($(FC), ftn)
 LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic 
 else
-LIBS:= -h static $(LIBS)
+LIBS:= -h static $(LIBS) 
 endif
 endif
 
@@ -129,6 +129,7 @@ include include/Radial/templates/mk_by_templates
 ifdef USE_PGIEM2G 
 Cartesian/Cartesian_Operators.o: $(PGIEM2G_LIB_FILE)
 endif
+
 
 %.o : %.for Makefile $(LOCAL_OPTIONS)
 	$(FC) $(OPTS)  -c $*.for -o $*.o $(INCLUDE)

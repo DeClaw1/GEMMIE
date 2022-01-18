@@ -78,7 +78,7 @@ PROGRAM GEMMIE
 
     CALL LOGGER("GEMMIE VERSION:"//GEMMIE_VERSION)
 
-#ifdef __GFORTRAN__
+#if defined(__GFORTRAN__) || defined(_CRAYFTN)
     CALL PRINT_BUILD_DATA(PROG_NAME, __TIME__//" "//__DATE__, &
         &COMPILER_VERSION(), &
         COMPILER_OPTIONS(), &
