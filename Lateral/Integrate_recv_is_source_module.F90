@@ -97,6 +97,15 @@ MODULE  INTEGRATE_RECV_IS_SOURCE_MODULE
 
 CONTAINS
 !#define  check_for_nans
+
+#define debug
+
+
+#ifdef debug
+#define PURE 
+#endif
+
+
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
             &theta_s, theta_r, Kphi,  res_r_symm, phi_r) 
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
@@ -1955,6 +1964,21 @@ CONTAINS
         !CALL STOP_TIMER(T_II)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
+
+#ifdef debug
+        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Itheta_r==3) THEN
+            PRINT*, "II", II
+            PRINT*, "DER12 1 LP", DER12(:, 1, 1, IE_LP )
+            PRINT*, "DER12 2 LP", DER12(:, 1, 2, IE_LP )
+
+            PRINT*, "DER12 1 LT", DER12(:, 1, 1, IE_LT )
+            PRINT*, "DER12 2 LT", DER12(:, 1, 2, IE_LT )
+
+            STOP 16
+        ENDIF
+#endif
+
+
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
             F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
