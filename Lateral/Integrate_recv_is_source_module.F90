@@ -1780,6 +1780,13 @@ CONTAINS
                 ENDDO
 
             ENDDO
+#ifdef debug
+        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Itheta_r==3) THEN
+            PRINT*, "G_P_P", G_E_SYMM1(1, PR_A2A_PP )
+
+            STOP 16
+        ENDIF
+#endif
 
         END ASSOCIATE
     ENDSUBROUTINE
@@ -1965,6 +1972,13 @@ CONTAINS
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
+
+
+
+        CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
+            F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
+            Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
+            E_SYMM1, E_NSYMM1)
 #ifdef debug
         IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Itheta_r==3) THEN
             PRINT*, "II", II
@@ -1973,17 +1987,9 @@ CONTAINS
 
             PRINT*, "DER12 1 LT", DER12(:, 1, 1, IE_LT )
             PRINT*, "DER12 2 LT", DER12(:, 1, 2, IE_LT )
-
-            STOP 16
+            PRINT*, "GPP", E_SYMM1(:,1, PR_A2A_PP)
         ENDIF
 #endif
-
-
-
-        CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
-            F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
-            Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
-            E_SYMM1, E_NSYMM1)
 
         !CALL START_TIMER(T_a)
         a2= Q_delta_sin_RS+&
