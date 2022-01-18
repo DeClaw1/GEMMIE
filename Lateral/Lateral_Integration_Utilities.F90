@@ -543,7 +543,7 @@ CONTAINS
             N2=I*H_SINES%M+H_SINES%M-1
             DTheta_Sin=RESHAPE(H_SINES%SinDtheta(N1:N2),[Ng_s, Ng_r])
             DTheta_Sin2=RESHAPE(H_SINES%SinDtheta2(N1:N2),[Ng_s, Ng_r])
-        ENDASSOCIATE
+        END ASSOCIATE
         !$OMP ENDCRITICAL (SIN_THETA_CACHE)
     ENDSUBROUTINE 
 
@@ -564,7 +564,7 @@ CONTAINS
                         DTheta_Sin2(Is, Ir)=d2
                     ENDDO
                 ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE 
 
     FUNCTION PACK_CELL_DATA_TO_INT_64(GRID, Iphi, Itheta_s, Itheta_r, Int_type, Int_map) RESULT(RES)
@@ -615,7 +615,7 @@ CONTAINS
     ENDFUNCTION
 
     SUBROUTINE UNPACK_GRID_COORDS_2(L, Iphi, Itheta_s, Itheta_r, Ikind) 
-        !$ACC ROUTINE
+         
         INTEGER(COORDS_KIND), INTENT(IN) :: L(4)
         INTEGER, INTENT(OUT) :: Iphi, Itheta_s, Itheta_r, Ikind
         Iphi=L(1)

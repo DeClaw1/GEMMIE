@@ -92,7 +92,7 @@ CONTAINS
             RES= x>=xd(1) .AND. x<=xd(2) .AND. RES
             RES= y>=yd(1) .AND. y<=yd(2) .AND. RES
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE FUNCTION INSIDE_LOCAL_PLUS_DOMAIN_COORDS(NIE, r, theta, phi) RESULT(RES)

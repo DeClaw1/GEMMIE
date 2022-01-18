@@ -157,7 +157,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_E_GUESS(A2A_OP, E0, E_guess_sph)
@@ -189,7 +189,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_SOLUTION(A2A_OP, E_sol_sph)
@@ -218,7 +218,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)

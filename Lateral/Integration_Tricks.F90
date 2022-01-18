@@ -924,7 +924,7 @@ PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
             RES(S2O_E_PT) = isinc_r*RES(S2O_E_TP)
             RES(S2O_E_PP) = -isinc_r*RES(S2O_E_TT)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
    PURE SUBROUTINE GET_CORRECTORS_FOR_E_LP_POLAR_MATCH(phi_r, theta_r, phi_s, theta_s, c_s, c_r, c, RES) 
         REAL(DP), INTENT(IN):: phi_r, theta_r
@@ -975,7 +975,8 @@ PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
 
         a1=R_ONE-a
         b1=R_ONE-b
-
+        
+        dphi2=dphi**2
         a2=a**2
         b2=b**2
         a12=a1**2

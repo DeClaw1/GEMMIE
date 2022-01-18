@@ -220,7 +220,7 @@ CONTAINS
             ALLOCATE(E_tmp(SIZE(E_in,1), SIZE(E_in,2), Pz, Px, Py, SIZE(E_in,6), SIZE(E_in,7)))
             E_tmp=C_ZERO
             E_tmp(:,:,1:SIZE(E_in,3), 1:SIZE(E_in,4), 1:SIZE(E_in,5),:,:)= E_in
-        ENDASSOCIATE
+        END ASSOCIATE
             
 
         pE_in=>PGIEM2G_ALLOCATE_E(S2A_OP%IE_OP)
@@ -552,7 +552,7 @@ CONTAINS
 
                     Lx(2)=Lx(1)+anomaly%Nx-1
                     Ly(2)=Ly(1)+anomaly%Ny-1
-                ENDASSOCIATE
+                END ASSOCIATE
             ENDIF
         ENDIF
     ENDSUBROUTINE
@@ -657,6 +657,8 @@ CONTAINS
 #ifdef MERGE_PGIEM2G
         I_bkg=A2A_OP%IE_OP%col%Lnumber(Iz)
         sigb=A2A_OP%IE_OP%csigb(I_bkg)
+#else
+        sigb=-C_ONE
 #endif
     ENDFUNCTION
 #ifdef MERGE_PGIEM2G

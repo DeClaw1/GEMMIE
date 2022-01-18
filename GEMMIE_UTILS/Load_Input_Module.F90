@@ -668,9 +668,9 @@ CONTAINS
                     NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
 
                     CALL SET_IF_DEFINED(tmp, "P interp", NIE_DATA%P_INTERP)
-                ENDASSOCIATE
+                END ASSOCIATE
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE GET_NESTED_DATA_CART(run_data, mpi)
@@ -771,9 +771,9 @@ CONTAINS
                     Nphi=NIE_DATA%Nphi_loc_dom(2)-NIE_DATA%Nphi_loc_dom(1)+1
                     NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
 
-                ENDASSOCIATE
+                END ASSOCIATE
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     
@@ -1537,11 +1537,11 @@ CONTAINS
         IF (run_data%solver%SPHERICAL) THEN
             ASSOCIATE(anomaly=>run_data%SPH_Anomaly)
                 ALLOCATE(run_data%siga(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
-            ENDASSOCIATE
+            END ASSOCIATE
         ELSE
             ASSOCIATE(anomaly=>run_data%CART_Anomaly)
                 ALLOCATE(run_data%siga(anomaly%Nz,anomaly%Nx, anomaly%Ny_loc(1):anomaly%Ny_loc(2)))
-            ENDASSOCIATE
+            END ASSOCIATE
         ENDIF
 
         IF (ALLOCATED(run_data%inv_input)) RETURN
@@ -1577,7 +1577,7 @@ CONTAINS
             IF (run_data%solver%SPHERICAL .AND. IERROR==0) THEN
                 CALL REVERSE_FIRST_DIM_INPLACE(siga)
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -1693,11 +1693,11 @@ CONTAINS
         REAL(DP) :: x, y
         INTEGER :: ERR
         CHARACTER(len=2048)::ERR_MSG
+        N=-1
         IF (mpi%master) THEN
 
             U=OPEN_FOR_READ(Source%Source_Data)
             READ (UNIT=U, FMT=*) !Skip header
-            N=-1
             Nlines=0
             DO
                 READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) M
@@ -2126,9 +2126,9 @@ CONTAINS
             IF ( run_data%Sources(I)%src_type/=run_data_nie%Sources(I)%src_type) THEN
                 CALL PRINTF_ERR("Inconsistent source types in main and nested problems for source", I)
                 CALL LOGGER_ERROR("Main problem is from file: "//TRIM(run_data%input_file))
-                CALL PRINTF_ERR("Source type in main problem: ", run_data%Sources(I)%src_type_name)
+                CALL LOGGER_ERROR("Source type in main problem: "//run_data%Sources(I)%src_type_name)
                 CALL LOGGER_ERROR("Nested problem is from file: "//TRIM(run_data_nie%input_file))
-                CALL PRINTF_ERR("Source type in nested problem: ", run_data_nie%Sources(I)%src_type_name)
+                CALL LOGGER_ERROR("Source type in nested problem: "//run_data_nie%Sources(I)%src_type_name)
                 CALL FINALIZE_GEMMIE()
                 STOP 81
             ENDIF

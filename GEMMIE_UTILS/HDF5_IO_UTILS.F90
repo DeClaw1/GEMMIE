@@ -1554,14 +1554,6 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    FUNCTION SIMILAR_DATASET(dset_id, ds_type, dims) RESULT(RES)
-        INTEGER(HID_T) , INTENT(IN)::dset_id
-        INTEGER(KIND(H5T_NATIVE_DOUBLE)), INTENT(IN) ::ds_type
-        INTEGER , INTENT(IN):: dims(:)
-        LOGICAL :: RES
-        INTEGER(HID_T):: dspace_id     
-
-    ENDFUNCTION
 
     SUBROUTINE PREPARE_FOR_READING(file_id, val_name, val_dims, dset_id, dspace_id)
         INTEGER(HID_T) , INTENT(IN):: file_id      

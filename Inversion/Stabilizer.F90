@@ -861,7 +861,9 @@ CONTAINS
             IF (Anomaly%Nr==1) RETURN
             L=m_data%mask(Ir, Itheta, Iphi)
             IF (L<=0) RETURN
-
+            L1=-1
+            L2=-1
+            d=R_ZERO
             CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
         ENDSUBROUTINE
 
@@ -879,6 +881,9 @@ CONTAINS
             L=m_data%mask(Ir, Itheta, Iphi)
             IF (L<=0) RETURN
 
+            L1=-1
+            L2=-1
+            d=R_ZERO
             CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
         ENDSUBROUTINE
 
@@ -891,6 +896,9 @@ CONTAINS
             INTEGER  :: L1, L2, L
             REAL(DP) :: d
             L=m_data%mask(Ir, Itheta, Iphi)
+            L1=-1
+            L2=-1
+            d=R_ZERO
             CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
         ENDSUBROUTINE
 

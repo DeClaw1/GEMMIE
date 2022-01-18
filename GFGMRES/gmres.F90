@@ -239,7 +239,7 @@ CONTAINS
             info%be=be
             info%Iterations=solver%Iternum
             info%stat=NON_CONVERGED
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -356,7 +356,7 @@ CONTAINS
                 IF ( (bea < solver%params%Tol).OR. (jH>M)) EXIT
             ENDDO
             res=bea
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
 
@@ -403,7 +403,7 @@ CONTAINS
                 ENDDO
                 CALL ZGEMV('N',N,M+1,C_ONE,KrylovBasis,N,Hessenberg(:,M+1),ONE,C_ZERO,w,ONE)
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
 
@@ -446,7 +446,7 @@ CONTAINS
                 solver%info%stat=CONVERGED
 
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     SUBROUTINE  ConstructCurrentSolution(solver,jH,solution)
@@ -482,7 +482,7 @@ CONTAINS
             ENDDO
             !$OMP ENDDO
             !$OMP END PARALLEL
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -506,7 +506,7 @@ CONTAINS
                     &solver%KrylovBasis,N,y,ONE,C_ZERO,x,ONE)
                 CALL ApplyRightPreconditioner(solver,x,r0,jH)
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 

@@ -190,7 +190,7 @@ CONTAINS
                     TMP= INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
                         RECIEVER_ABOVE_SOURCE ) !We use reciprocity ))
                     Et=TMP(RC_E_LT)*I_n*PI4*S_model
-                ENDASSOCIATE
+                END ASSOCIATE
                 RES(J, -I_n:I_n, I_n, 1 )=external_coeffs(-I_n:I_n, I_n)*Et/&
                     GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
             ENDDO
@@ -417,7 +417,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EM_FIELDS_FOR_TIPPERS_SRC(run_data, I_src, SCALARS, theta_recv, phi_recv, E, H)
@@ -532,7 +532,7 @@ CONTAINS
             s=GET_MIN_S(S2A_OP%IE_OP)    
 
             CALL CREATE_SYMM_TABLE_STRUCTURE(s, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
-        ENDASSOCIATE
+        END ASSOCIATE
         CALL CALCULATE_SCALARS_FOR_TIPPERS_S2A(run_data, I_src, S2A_OP, SCALARS)
 
 
@@ -586,7 +586,7 @@ CONTAINS
             STOP "DUMP SCALARS"
 #endif
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_SCALARS_FOR_TIPPERS_S2O(run_data, I_source, S2O_OP, SCALARS)
@@ -639,7 +639,7 @@ CONTAINS
             STOP "DUMP SCALARS"
 #endif
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -681,7 +681,7 @@ CONTAINS
 
             CALL CREATE_SYMM_TABLE_STRUCTURE( s, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%r)

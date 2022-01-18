@@ -138,7 +138,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-        ENDASSOCIATE
+        END ASSOCIATE
         CALL FFT_FIELDS_BACKWARD_S2O(S2O_OP, fields_fft_2, E_out)
     ENDSUBROUTINE
 
@@ -186,7 +186,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-        ENDASSOCIATE
+        END ASSOCIATE
         CALL FFT_FIELDS_BACKWARD_S2O(S2O_OP, fields_fft_2, H_out)
     ENDSUBROUTINE
     
@@ -217,7 +217,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -380,7 +380,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_OPERATOR_S2O_FOR_H_ADJOINT(S2O_OP, fields_fft_2, currents_fft_1)
@@ -422,7 +422,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_TENSOR_CMP_FOR_E_ADJOINT(S2O_OP, F_cmp_in, F_cmp_out , Iphi, current_in,  E_out)

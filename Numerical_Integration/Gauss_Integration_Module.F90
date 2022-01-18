@@ -5,7 +5,7 @@ MODULE GAUSS_INTEGRATION_MODULE
     INTEGER, PRIVATE :: JJ
     !INTEGER, PARAMETER::NODES_NUMBER(27)=[(JJ, JJ = 2,20), 32, 64, 96, 100, 128, 256, 512, 1024]
     INTEGER, PARAMETER::NODES_NUMBER(26)=[1, (JJ, JJ = 2,20), 32, 64,  128, 256, 512, 1024]
-    !$ACC DECLARE CREATE(NODES_NUMBER)
+     
 
     INTEGER, PARAMETER :: MAX_GAUSS_QUADRATURE_ORDER=NODES_NUMBER(SIZE(NODES_NUMBER))
 
@@ -37,7 +37,7 @@ CONTAINS
     ENDFUNCTION
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_1D(x1,x2,X,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x1,x2
         REAL(DP),INTENT(OUT)::X(:),W(:)
         REAL(DP)::l
@@ -48,7 +48,7 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D(x1,x2,y1,y2,X,Y,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x1,x2,y1,y2
         REAL(DP),INTENT(OUT)::X(:,:),Y(:,:),W(:,:)
         REAL(DP)::X0(SIZE(X,1)),WX0(SIZE(W,1))
@@ -74,7 +74,7 @@ CONTAINS
 
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D_NOT_MATCH(x1,x2,X,Y,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x1,x2
         REAL(DP),INTENT(OUT)::X(:,:),Y(:,:),W(:,:)
         REAL(DP)::X0(SIZE(X,1)),WX(SIZE(W,1))
@@ -95,7 +95,7 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_3D(x1p,x2p,x3p,X,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x1p(2),x2p(2),x3p(2)
         REAL(DP),INTENT(OUT)::X(:,:,:,:),W(:,:,:)
         REAL(DP)::X0(SIZE(X,1)),W0(SIZE(W,1))
@@ -123,7 +123,7 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_4D(x1p,x2p,x3p,x4p,X,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x1p(2),x2p(2),x3p(2),x4p(2)
         REAL(DP),INTENT(OUT)::X(:,:,:,:,:),W(:,:,:,:)
         REAL(DP)::X0(SIZE(X,1)),W0(SIZE(W,1))
@@ -157,7 +157,7 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D_POLAR(x0,y0,x1,x2,y1,y2,Nphi,Nrho,X,Y,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x0,y0,x1,x2,y1,y2
         INTEGER,INTENT(IN)::Nphi,Nrho
         REAL(DP),INTENT(OUT)::X(Nrho,Nphi,4),Y(Nrho,Nphi,4),W(Nrho,Nphi,4)
@@ -213,7 +213,7 @@ CONTAINS
     ENDSUBROUTINE
     
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D_ELLIPTIC(x0,y0,c,x1,x2,y1,y2,Nphi,Nrho,X,Y,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x0,y0,x1,x2,y1,y2,c
         INTEGER,INTENT(IN)::Nphi,Nrho
         REAL(DP),INTENT(OUT)::X(Nrho,Nphi,4),Y(Nrho,Nphi,4),W(Nrho,Nphi,4)
@@ -224,7 +224,7 @@ CONTAINS
     ENDSUBROUTINE
     
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_1D_POLAR(x0,y0,x1,x2,y2,Nphi,X,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x0,y0,x1,x2,y2
         INTEGER,INTENT(IN)::Nphi
         REAL(DP),INTENT(OUT)::X(Nphi),W(Nphi)
@@ -242,7 +242,7 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_X(x0,y0,c,x1,x2,y2,Nphi,X,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x0,y0,x1,x2,y2,c
         INTEGER,INTENT(IN)::Nphi
         REAL(DP),INTENT(OUT)::X(Nphi),W(Nphi)
@@ -250,7 +250,7 @@ CONTAINS
     ENDSUBROUTINE
     
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_1D_ELLIPTIC_Y(x0,y0,c,x1,x2,y2,Nphi,X,W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x0,y0,x1,x2,y2,c
         INTEGER,INTENT(IN)::Nphi
         REAL(DP),INTENT(OUT)::X(Nphi),W(Nphi)
@@ -260,7 +260,7 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_WRT_DIFF(x1, x2 , y1, y2, X, W)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::x1, x2, y1, y2
         REAL(DP),INTENT(OUT)::X(:), W(:)
         REAL(DP):: u1, u2
@@ -271,7 +271,7 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE FUNCTION WEIGHTS_BY_INTEGRATION_ALONG_SUM(x1, x2, y1, y2, u) RESULT(RES)
-        !$ACC ROUTINE
+         
         REAL(DP), INTENT(IN) :: x1, x2, y1, y2
         REAL(DP), INTENT(IN) :: u(:)
         REAL(DP) :: RES(SIZE(u))
@@ -287,7 +287,7 @@ CONTAINS
 
     
     PURE FUNCTION ATAN2_SMOOTH(y,x) RESULT(RES)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::y,x
         REAL(DP)::RES
         REAL(DP), PARAMETER::DOUBLE_PI=6.2831853071795864769252867665590058_DP
@@ -296,7 +296,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_0(X,W) 
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(OUT)::X(:)
         REAL(DP),INTENT(OUT)::W(:)
         INTEGER::M
@@ -394,7 +394,7 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
    PURE SUBROUTINE LOAD_NODES(X,Xout)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::X(1:)
         REAL(DP),INTENT(OUT)::Xout(1:)
         INTEGER::N,M
@@ -404,7 +404,7 @@ CONTAINS
         Xout(N+1:)=X
     ENDSUBROUTINE
    PURE SUBROUTINE LOAD_WEIGHTS(W,Wout)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN)::W(1:)
         REAL(DP),INTENT(OUT)::Wout(1:)
         INTEGER::N,M

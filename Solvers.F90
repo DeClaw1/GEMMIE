@@ -513,7 +513,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -1047,21 +1047,21 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE REWIND_OPERATOR(IE_OP, REWIND_OP)
-        CLASS(*), POINTER, INTENT(IN) :: IE_OP
+        CLASS(*), POINTER, INTENT(INOUT) :: IE_OP
         LOGICAL, INTENT(IN) :: REWIND_OP
         IF (REWIND_OP) THEN
             SELECTTYPE (IE_OP)
-                TYPEIS (OPERATOR_D2O)
+                TYPE IS (OPERATOR_D2O)
                     CALL REWIND_IE_OP(IE_OP)
-                TYPEIS (OPERATOR_D2D)
+                TYPE IS (OPERATOR_D2D)
                     CALL REWIND_IE_OP(IE_OP)
-                TYPEIS (OPERATOR_D2D_MATCH)
+                TYPE IS (OPERATOR_D2D_MATCH)
                     CALL REWIND_IE_OP(IE_OP)
-                TYPEIS (OPERATOR_D2D_MATCH_CART)
+                TYPE IS (OPERATOR_D2D_MATCH_CART)
                     CALL REWIND_IE_OP(IE_OP)
-                TYPEIS (OPERATOR_D2D_CART)
+                TYPE IS (OPERATOR_D2D_CART)
                     CALL REWIND_IE_OP(IE_OP)
-                TYPEIS (OPERATOR_D2O_CART)
+                TYPE IS (OPERATOR_D2O_CART)
                     CALL REWIND_IE_OP(IE_OP)
                 CLASS DEFAULT
                     CALL LOGGER_ERROR("WRONG OPERATOR TYPE FOR REWIND")
@@ -1710,7 +1710,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN_CART(run_data, I_nested, fields, E0)
@@ -1747,7 +1747,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CUT_FIELD_WRT_LOCAL_DOMAIN_SPH(run_data, I_nested, E_in, E_out)
@@ -1783,7 +1783,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CUT_FIELD_WRT_LOCAL_DOMAIN_CART(run_data, I_nested, E_in, E_out)
@@ -1823,7 +1823,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_SPH(run_data, I_nested, E_in, A2A_OP, J_out)
@@ -1870,7 +1870,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_CART(run_data, I_nested, E_in, A2A_OP, J_out)
@@ -1924,7 +1924,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_E_LOC_PLUS_DOM_SPH(run_data, I_nested,  E_out)
@@ -1949,7 +1949,7 @@ CONTAINS
             E_out_BNDS(:,2)=[Nr(2), Ntheta(2), E_R, Nphi2]
 
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_out_BNDS)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -1979,7 +1979,7 @@ CONTAINS
             E_out_BNDS(7,:)=Ny
 
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_out_BNDS)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE SET_SIGMA_BKG(run_data, I_nested, A2A_OP, sig_b )
@@ -2006,7 +2006,7 @@ CONTAINS
                 sig_b(Ir)=GET_SIGB(A2A_OP, Ir)
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_cache,   Currents, fields)
@@ -2147,12 +2147,12 @@ CONTAINS
                     ENDIF
                 ELSE
                     SELECTTYPE (p_tmp=>OP_cache%S2A_OP(OP_HASH)%p)
-                    TYPEIS (OPERATOR_D2D)
-                        D2D_OP_SPH=>p_tmp
-                    TYPEIS (OPERATOR_D2D_CART)
-                        D2D_OP_CART=>p_tmp
-                    CLASS DEFAULT
-                        STOP 222
+                        TYPE IS (OPERATOR_D2D)
+                            D2D_OP_SPH=>p_tmp
+                        TYPE IS (OPERATOR_D2D_CART)
+                            D2D_OP_CART=>p_tmp
+                        CLASS DEFAULT
+                            STOP 222
                     ENDSELECT
                 ENDIF
             ELSEIF (run_data%solver%SPHERICAL) THEN
@@ -2940,7 +2940,7 @@ CONTAINS
                     CALL Solve_IE(A2A_OP, run_data%fgmres_data, E_bkg_sph, E_sol_sph, E0)
                 ENDIF
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 

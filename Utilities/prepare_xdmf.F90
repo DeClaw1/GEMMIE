@@ -119,7 +119,7 @@ CONTAINS
             WRITE(U, '(A)') '</DataItem>'
 
             CALL PRINT_TAIL(U, Nx, Ny, Nz, sig_name)
-        ENDASSOCIATE
+        END ASSOCIATE
         CLOSE(U)
     ENDSUBROUTINE
     SUBROUTINE PRINT_HEADER(U, Nx, Ny, Nz)

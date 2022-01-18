@@ -99,7 +99,6 @@ CONTAINS
 !#define  check_for_nans
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_PHI_FUNCTION_SPECIAL_NC2(FT,TABLE,phi_s,&
             &theta_s, theta_r, Kphi,  res_r_symm, phi_r) 
-        USE DEBUG_UTILITIES
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(1:2)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP), INTENT(IN)::phi_s(2), theta_s(0:1), theta_r(0:1)
@@ -1679,7 +1678,7 @@ CONTAINS
 #undef use_corr
 #endif
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
     
     !PURE SUBROUTINE INTEGRATE_DOUBLE_EJ_NAIVE(GRID_LAT, INT_NODES, TABLE, FT, &
@@ -1773,7 +1772,7 @@ CONTAINS
 
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE SUBROUTINE SUM_ALONG_PHI(N, X, W, W0, RES)
@@ -1916,7 +1915,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
    PURE  SUBROUTINE GET_DOUBLE_RADIAL_INTEGRATED_E_FROM_MANY_SRC(FT, TABLE, Kphi,&
@@ -2089,7 +2088,7 @@ CONTAINS
 
            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                sin_theta_s, cos_theta_s, DER_P)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
    PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
@@ -2129,7 +2128,7 @@ CONTAINS
 
             E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE  SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
@@ -2158,7 +2157,7 @@ CONTAINS
 
             E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 

@@ -472,7 +472,7 @@ MODULE RESPONSES_IO
             REAL(DP), ALLOCATABLE :: freqs(:)
             INTEGER :: Ns, Isrc, Jsrc, Nf
             INTEGER :: N_src_loc(2)
-
+            Nf=0
             IF (mpi%master) THEN
                 CALL LIST_TO_ARRAY(freqs_list, freqs)
                 Nf=SIZE(freqs)
@@ -508,7 +508,7 @@ MODULE RESPONSES_IO
             INTEGER, ALLOCATABLE, INTENT(INOUT) :: Base_stations(:)
             INTEGER, ALLOCATABLE :: bs(:)
             INTEGER ::  Nb
-
+            Nb=0;
             IF (mpi%master) THEN
                 CALL LIST_TO_ARRAY(bs_list, bs)
                 Nb=SIZE(bs)

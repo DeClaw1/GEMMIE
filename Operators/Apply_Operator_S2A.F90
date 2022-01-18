@@ -113,7 +113,7 @@ CONTAINS
                 !$OMP END DO
                 !$OMP END PARALLEL
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
         CALL FFT_FIELDS_BACKWARD_S2A(S2A_OP, fields_fft_2, E_out)
     ENDSUBROUTINE
 

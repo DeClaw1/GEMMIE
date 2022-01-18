@@ -104,16 +104,16 @@ CONTAINS
         !$OMP DO SCHEDULE(GUIDED)
 #endif
 #ifdef USE_OPEN_ACC
-        !$ACC ENTER DATA CREATE(RES) COPYIN(z,s)
-        !$ACC KERNELS PRESENT(RES, z, s) 
-        !$ACC LOOP INDEPENDENT PRIVATE(TMP) 
+         
+         
+         
 #endif
         DO I=N1, K1
            RES(:,:,I)=GET_Q_COEFFS_SMALL_SN_MAIN(z,s,I)
         ENDDO
 #ifdef USE_OPEN_ACC
-        !$ACC END LOOP
-        !$ACC LOOP INDEPENDENT PRIVATE(TMP) 
+         
+         
 #endif
 
 #if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
@@ -124,9 +124,9 @@ CONTAINS
             RES(:,:,I)=GET_Q_COEFFS_LARGE_N_MAIN(z,s,I)
         ENDDO
 #ifdef USE_OPEN_ACC
-        !$ACC END LOOP
-        !$ACC END KERNELS
-        !$ACC UPDATE HOST(RES)
+         
+         
+         
 #endif
 
 #if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
@@ -137,7 +137,7 @@ CONTAINS
 
 
     PURE FUNCTION GET_Q_COEFFS_LARGE_N_MAIN(z,s,n) RESULT(RES)
-        !$ACC ROUTINE SEQ
+         
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -164,7 +164,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION GET_Q_COEFFS_SMALL_SN_MAIN(z,s,n) RESULT(RES)
-        !$ACC ROUTINE SEQ
+         
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -206,16 +206,16 @@ CONTAINS
         !$OMP DO SCHEDULE(GUIDED)
 #endif
 #ifdef USE_OPEN_ACC
-        !$ACC ENTER DATA CREATE(RES) COPYIN(z,s)
-        !$ACC KERNELS PRESENT(RES, z, s) 
-        !$ACC LOOP INDEPENDENT
+         
+         
+         
 #endif 
         DO I=N1, K1
             RES(:,I)=GET_Q_COEFFS_SMALL_SN_IE_RR_MATCH(z,s,I)
         ENDDO
 #ifdef USE_OPEN_ACC
-        !$ACC END LOOP
-        !$ACC LOOP INDEPENDENT
+         
+         
 #endif
 #if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
         !$OMP ENDDO
@@ -225,9 +225,9 @@ CONTAINS
             RES(:,I)=GET_Q_COEFFS_LARGE_N_IE_RR_MATCH(z,s,I)
         ENDDO
 #ifdef USE_OPEN_ACC
-        !$ACC END LOOP
-        !$ACC END KERNELS
-        !$ACC UPDATE HOST(RES)
+         
+         
+         
 #endif
 
 #if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
@@ -238,7 +238,7 @@ CONTAINS
 
 
     PURE FUNCTION GET_Q_COEFFS_LARGE_N_IE_RR_MATCH(z,s,n) RESULT(RES)
-        !$ACC ROUTINE SEQ
+         
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -257,7 +257,7 @@ CONTAINS
     ENDFUNCTION
 
     PURE FUNCTION GET_Q_COEFFS_SMALL_SN_IE_RR_MATCH(z,s,n) RESULT(C)
-        !$ACC ROUTINE
+         
         COMPLEX(DP),INTENT(IN)::z
         REAL(DP),INTENT(IN)::s
         INTEGER,INTENT(IN)::n
@@ -317,7 +317,7 @@ CONTAINS
                 )
             A =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_RADIAL_D2D_CHUNK(rad_op, I_src, I_recv, J_sr, A_src, A_recv, N, SERIES)
@@ -383,7 +383,7 @@ CONTAINS
             RES(RC_E_RR)=src_part(IE_RR_SRC)*recv_part(IE_RR_RECV)*n*(n+R_ONE)
 
             RES=RES*(C_TWO*n+C_ONE)/PI4
-        ENDASSOCIATE                         
+        END ASSOCIATE                         
     ENDFUNCTION
 
 
@@ -460,7 +460,7 @@ CONTAINS
                 SERIES(I)%S(N(1):N(2), J_src)=TMP(:, I)
                 SERIES(I)%A_CORR(J_src)=A_CORR(I)
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_RADIAL_D2O_CHUNK2(bkg, rad_op, I_rad_op, J_src, L_obs,  N, TOUCH_DIR, SERIES)
@@ -538,7 +538,7 @@ CONTAINS
                 SERIES(I)%S(N(1):N(2), J_src)=TMP(:, I)
                 SERIES(I)%A_CORR(J_src)=A_CORR(I)
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -556,7 +556,7 @@ CONTAINS
             src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_BOTTOM)
             EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_BOTTOM)
             RES=src_part_touch*EM_recv_part
-        ENDASSOCIATE
+        END ASSOCIATE
         ENDFUNCTION
 
     FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM_RECV_ABOVE_SRC_TOUCH(rad_op, I_s, n, A ) RESULT(RES)
@@ -573,7 +573,7 @@ CONTAINS
             src_part_touch=GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Recv_Layer, n, A,  AT_LAYER_TOP)
             EM_recv_part=GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Recv_Layer, n, AT_LAYER_TOP)
             RES=src_part_touch*EM_recv_part
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     FUNCTION INTEGRATE_RADIAL_D2O_SINGLE_TERM_RECV_ABOVE_SRC_NO_TOUCH(rad_op, I_s, L_obs, n, A ) RESULT(RES)
@@ -596,7 +596,7 @@ CONTAINS
                 CALL PROLONG_SRC_PART(src_part, cont)
             ENDDO
             EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_TOP)
-        ENDASSOCIATE                       
+        END ASSOCIATE                       
 
         RES=MULT_SRC_PART_RECV_PART(src_part, EM_recv_part)
     ENDFUNCTION
@@ -621,7 +621,7 @@ CONTAINS
                 CALL PROLONG_SRC_PART(src_part, cont)
             ENDDO
             EM_recv_part=GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BND_N(Recv_Layer, n,   AT_LAYER_BOTTOM)
-        ENDASSOCIATE                       
+        END ASSOCIATE                       
 
         RES=MULT_SRC_PART_RECV_PART(src_part, EM_recv_part)
     ENDFUNCTION
@@ -672,7 +672,7 @@ CONTAINS
 
             ENDIF
             RES=MULT_SRC_PART_RECV_PART(src_part, EM_recv_part)
-        ENDASSOCIATE                         
+        END ASSOCIATE                         
     ENDFUNCTION
 
 
@@ -720,7 +720,7 @@ CONTAINS
             ENDIF
             RES=MULT_SRC_PART_RECV_PART(src_part, EM_recv_part)
 
-        ENDASSOCIATE                         
+        END ASSOCIATE                         
     ENDFUNCTION
 
     PURE SUBROUTINE PROLONG_SRC_PART(src_part, cont)
@@ -768,7 +768,7 @@ CONTAINS
             Dh1=LOG_DERIVATIVE_H_M(Rh1, z1, n)
             Dh2=LOG_DERIVATIVE_H_M(Rh2, z2, n)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE SUBROUTINE GET_MULT_HJ(Layer, n, HJ1, HJ2) 
@@ -787,7 +787,7 @@ CONTAINS
             HJ1=MULT_HJ_M(Rj1, Rh1, z1)
             HJ2=MULT_HJ_M(Rj2, Rh2, z2)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE FUNCTION GET_SRC_PROXIES_BND_N(Layer, n, DIR, A) RESULT(RES)
@@ -840,7 +840,7 @@ CONTAINS
 
             RES(FUNC_1)=RES(FUNC_1)*K_bkg(T_mod)  
             RES(FUNC_2:)=RES(FUNC_2:)*K_bkg(P_mod)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
 
@@ -862,7 +862,7 @@ CONTAINS
             ENDIF
             RES(FUNC_1)=RES(FUNC_1)*iwm
             RES(FUNC_2:)=RES(FUNC_2:)/sigma
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE SUBROUTINE PREPARE_MULTIPLIERS(Layer, n, K_bkg, W, W0) 
@@ -882,7 +882,7 @@ CONTAINS
             K_bkg=C_ONE-a_bkg*b_bkg*W0
             K_bkg(T_mod)=C_IONE/K_bkg(T_mod)  !multiply to iwm if necessary later
             K_bkg(P_mod)=C_IONE/K_bkg(P_mod) !divide to sigma if necessary later  
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE 
 
     PURE FUNCTION GET_EM_FIELD_MATCH_DEPTH_LAYER_BND(Layer, n, DIR) RESULT(RES)
@@ -935,7 +935,7 @@ CONTAINS
             RES(RC_E_LT)=RES(RC_E_LT)*iwm 
             RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])=&
                 RES([RC_E_LP, RC_E_LR, RC_E_RL, RC_E_RR])/sigma
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE FUNCTION GET_SRC_PROXIES_FOR_OBS_AT_SAME_LAYER_BND_N(Layer, n, A, DIR) RESULT(RES)
@@ -977,7 +977,7 @@ CONTAINS
 
             NRM=(C_TWO*n+C_ONE)/PI4
             RES=RES*NRM
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
 
@@ -1003,6 +1003,8 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
+            a1=C_ZERO
+            b1=C_ZERO
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2) 
 
             CALL GET_MULT_HJ(Layer, n, HJ1, HJ2) 
@@ -1058,7 +1060,7 @@ CONTAINS
                 RES(DER_1) = (HJ2*a1(P_mod)*(Dh2*b_bkg(P_mod)*W&
                     &+b_bkg(P_mod)*W+DJH2*Dh2+C_ONE))/r
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE FUNCTION GET_SRC_PROXIES_FOR_BELOW_RECVS(Layer, n, W, A) RESULT(RES)
@@ -1086,7 +1088,8 @@ CONTAINS
                 &)
 
             s1=R_ONE-s
-
+            a1=C_ZERO
+            b1=C_ZERO
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2)
             CALL GET_MULT_HJ(Layer, n, HJ1, HJ2)
 
@@ -1139,7 +1142,7 @@ CONTAINS
 
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
     END FUNCTION
 
     PURE FUNCTION GET_INT_RECV_PROXIES_FOR_ABOVE_SRCS(Layer, n, A) RESULT(RES) 
@@ -1165,6 +1168,8 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
+            a1=C_ZERO
+            b1=C_ZERO
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2) 
 
             s1=R_ONE-s
@@ -1214,7 +1219,7 @@ CONTAINS
                 (Wb(P_mod)+DJH2))/Wb1(P_mod)+RES(DER_1)
 
             RES(DER_1)=RES(DER_1)*r
-        ENDASSOCIATE
+        END ASSOCIATE
     END FUNCTION
 
     PURE FUNCTION GET_INT_RECV_PROXIES_FOR_BELOW_SRCS(Layer, n, A) RESULT(RES) 
@@ -1239,6 +1244,8 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
+            a1=C_ZERO
+            b1=C_ZERO
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2) 
             s1=R_ONE-s
 
@@ -1285,7 +1292,7 @@ CONTAINS
                 Dh2*(DJH2*a_bkg(P_mod)+C_ONE)/(Wa1(P_mod)*s1)+RES(DER_1)
 
             RES(DER_1)=RES(DER_1)*r
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE    FUNCTION GET_PROXIES_FOR_OBS_AT_LAYER_TOP(Layer, n, A) RESULT(RES) 
@@ -1310,6 +1317,8 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
+            a1=C_ZERO
+            b1=C_ZERO
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2) 
 
             s1=R_ONE-s
@@ -1414,7 +1423,7 @@ CONTAINS
             RES(RC_H_RL) = (A(DER_X2,FUNC_1)*Dh2*(Wb(T_mod)+DJH2))/Wb1(T_mod)+RES(RC_H_RL)
 
             RES=RES*r**3
-        ENDASSOCIATE
+        END ASSOCIATE
     END FUNCTION
 
     PURE FUNCTION GET_PROXIES_FOR_OBS_AT_LAYER_BOTTOM(Layer, n, A) RESULT(RES) 
@@ -1439,6 +1448,8 @@ CONTAINS
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
 
+            a1=C_ZERO
+            b1=C_ZERO
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2) 
             s1=R_ONE-s
 
@@ -1538,7 +1549,7 @@ CONTAINS
 
 
             RES=RES*r**3
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE FUNCTION GET_RECV_PROXIES_FOR_OBS_AT_LAYER_BOTTOM(Layer, n) RESULT(RES) 
@@ -1557,6 +1568,8 @@ CONTAINS
                 a_bkg=>Layer%a_bkg(:,n),&
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
+            a1=C_ZERO
+            b1=C_ZERO
 
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2) 
 
@@ -1602,7 +1615,7 @@ CONTAINS
 
             ! RC_H_RL SAME_LAYER_R1 T_mod 
             RES(RC_H_RL) = MULT_OR_ZERO(b1(T_mod)/(Wb1(T_mod)*r**2*s1),kappa_j)
-        ENDASSOCIATE
+        END ASSOCIATE
     END FUNCTION
 
     PURE FUNCTION GET_RECV_PROXIES_FOR_OBS_AT_LAYER_TOP(Layer, n) RESULT(RES) 
@@ -1621,6 +1634,8 @@ CONTAINS
                 a_bkg=>Layer%a_bkg(:,n),&
                 b_bkg=>Layer%b_bkg(:,n)&
                 &)
+            a1=C_ZERO
+            b1=C_ZERO
             CALL GET_DERIVATIVES(Layer, n, Dj1, Dj2, Dh1, Dh2) 
             s1=R_ONE-s
 
@@ -1660,7 +1675,7 @@ CONTAINS
 
             ! RC_H_RL SAME_LAYER_R2 T_mod 
             RES(RC_H_RL) = MULT_OR_ZERO(a1(T_mod)/(Wa1(T_mod)*r**2*s1),kappa_h)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE SUBROUTINE GET_DERIVATIVES_RATIOS(Dj1, Dj2, Dh1, Dh2, &

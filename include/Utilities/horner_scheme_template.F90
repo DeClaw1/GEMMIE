@@ -8,7 +8,7 @@
 #define _FUNCNAME7 CONCAT(_FUNCNAME,7)
 
 PURE    FUNCTION _FUNCNAME1(A,X) RESULT(P)
-!$acc routine seq
+ 
     ! coefficients are stored in  REVERSE order
     _ARR_TYPE(_KIND),INTENT(IN)::A(1:)
     _ARG_TYPE(_KIND),INTENT(IN)::X
@@ -25,7 +25,7 @@ PURE    FUNCTION _FUNCNAME1(A,X) RESULT(P)
 ENDFUNCTION
 
 PURE FUNCTION _FUNCNAME2(A,X1,X2) RESULT(P)
-!$acc routine seq
+ 
     ! coefficients are stored in  REVERSE order
     _ARR_TYPE(_KIND),INTENT(IN)::A(1:,1:)
     _ARG_TYPE(_KIND),INTENT(IN)::X1,X2
@@ -44,7 +44,7 @@ PURE FUNCTION _FUNCNAME2(A,X1,X2) RESULT(P)
 ENDFUNCTION
 
 PURE    FUNCTION _FUNCNAME3(A,X1,X2,X3) RESULT(P)
-!$acc routine seq
+ 
     ! coefficients are stored in  REVERSE order
     _ARR_TYPE(_KIND),INTENT(IN)::A(1:,1:,1:)
     _ARG_TYPE(_KIND),INTENT(IN)::X1,X2,X3
@@ -63,7 +63,7 @@ PURE    FUNCTION _FUNCNAME3(A,X1,X2,X3) RESULT(P)
 ENDFUNCTION
 
 PURE    FUNCTION _FUNCNAME4(A,X1,X2,X3,X4) RESULT(P)
-!$acc routine seq
+ 
     ! coefficients are stored in  REVERSE order
     _ARR_TYPE(_KIND),INTENT(IN)::A(1:,1:,1:,1:)
     _ARG_TYPE(_KIND),INTENT(IN)::X1,X2,X3,X4
@@ -82,7 +82,7 @@ PURE    FUNCTION _FUNCNAME4(A,X1,X2,X3,X4) RESULT(P)
 ENDFUNCTION
 
 PURE    FUNCTION _FUNCNAME5(A,X1,X2,X3,X4,X5) RESULT(P)
-!$acc routine seq
+ 
     ! coefficients are stored in  REVERSE order
     _ARR_TYPE(_KIND),INTENT(IN)::A(1:,1:,1:,1:,1:)
     _ARG_TYPE(_KIND),INTENT(IN)::X1,X2,X3,X4,X5
@@ -100,7 +100,7 @@ PURE    FUNCTION _FUNCNAME5(A,X1,X2,X3,X4,X5) RESULT(P)
     P=r
 ENDFUNCTION
 PURE    FUNCTION _FUNCNAME6(A,X1,X2,X3,X4,X5,X6) RESULT(P)
-!$acc routine seq
+ 
     ! coefficients are stored in  REVERSE order
     _ARR_TYPE(_KIND),INTENT(IN)::A(1:,1:,1:,1:,1:,1:)
     _ARG_TYPE(_KIND),INTENT(IN)::X1,X2,X3,X4,X5,X6
@@ -118,7 +118,7 @@ PURE    FUNCTION _FUNCNAME6(A,X1,X2,X3,X4,X5,X6) RESULT(P)
     P=r
 ENDFUNCTION
 PURE    FUNCTION _FUNCNAME7(A,X1,X2,X3,X4,X5,X6,X7) RESULT(P)
-!$acc routine seq
+ 
     ! coefficients are stored in  REVERSE order
     _ARR_TYPE(_KIND),INTENT(IN)::A(1:,1:,1:,1:,1:,1:,1:)
     _ARG_TYPE(_KIND),INTENT(IN)::X1,X2,X3,X4,X5,X6,X7

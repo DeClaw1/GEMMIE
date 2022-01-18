@@ -120,8 +120,10 @@ CONTAINS
                     CALL IMPEDANCE_TO_APPARENT_RESISTIVITY_2(RESP%val, &
                        dval_u, dval_v, RESP%freq)
                 ELSEIF (RESP%resp_kind==Impedance_Phase) THEN
+#ifndef _CRAYFTN
                     CALL IMPEDANCE_TO_PHASE_2(RESP%val, &
                        dval_u, dval_v, RESP%freq)
+#endif
                 ENDIF
 
                 RESP%dval_E(:,:,E_X:E_Y,:)=dval_u(:,:,1:2,:)
@@ -326,9 +328,10 @@ CONTAINS
                 RESP%dval_Hb (:,:,H_X:H_Y, :)=dval_v(:,:,1:2,:)
             CASE (Generalized_Impedance)
 
+#ifndef _CRAYFTN
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:3), &
                     H_b(1:2,1:3), RESP%val, dval_u, dval_v)
-
+#endif
                 RESP%dval_E(:,:,E_X:E_Y,:)=dval_u(:,:,1:2,:)
                 RESP%dval_Hb(:,:,H_X:H_Y,:)=dval_v(:,:,1:2,:)
             CASE DEFAULT
@@ -556,7 +559,7 @@ CONTAINS
                             ALLOCATE(modelled%H_mod(3, Npol))
                         ENDIF
                         CALL SET_SOURCES_INDEXES(run_data, modelled)
-                    ENDASSOCIATE
+                    END ASSOCIATE
                 ENDDO
                 CALL REMOVE_RESPONSES_FOR_ABSENT_SOURCES(Stations(Ist))
             ENDIF

@@ -196,7 +196,7 @@ CONTAINS
 
 
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_IN_PLACE_AS_IS(calc, dir, F)
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         COMPLEX(DP), INTENT(INOUT) :: F(:,:)
         INTEGER, INTENT(IN) :: dir
 
@@ -216,7 +216,7 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_IN_PLACE_PROLONGATED(Nf_pack, calc,  dir, prolong_type ,   F)
         INTEGER, INTENT(IN) ::Nf_pack
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: prolong_type
         COMPLEX(DP), INTENT(INOUT) :: F(:,:)
         INTEGER, INTENT(IN) :: dir
@@ -254,13 +254,13 @@ CONTAINS
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F,1), SIZE(F,2), calc%mpi, F )
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_1_2(Nf_pack, F_in, calc,  dir, F_out, add_zeros)
         INTEGER, INTENT(IN) ::Nf_pack
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         COMPLEX(DP), INTENT(IN) :: F_in(:,:)
         INTEGER, INTENT(IN) :: dir
         LOGICAL, OPTIONAL, INTENT(IN) :: add_zeros
@@ -313,13 +313,13 @@ CONTAINS
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(N_out, M_out, calc%mpi, F_out )
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_REPACK_2_1(Nf_pack, F_in, calc,  dir, F_out, get_half)
         INTEGER, INTENT(IN) ::Nf_pack
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         COMPLEX(DP), INTENT(IN) :: F_in(:,:,:)
         INTEGER, INTENT(IN) :: dir
         LOGICAL, OPTIONAL, INTENT(IN) :: get_half
@@ -366,12 +366,12 @@ CONTAINS
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_ADD_ZEROS(F_in, calc,  dir,  F_out)
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         COMPLEX(DP), INTENT(IN) :: F_in(:,:)
         INTEGER, INTENT(IN) :: dir
         COMPLEX(DP), INTENT(INOUT) :: F_out(:,:)
@@ -395,13 +395,13 @@ CONTAINS
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_OUT_PLACE_GET_HALF(F_in, calc,  dir, F_out)
         COMPLEX(DP), INTENT(IN) :: F_in(:,:)
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir
         COMPLEX(DP), INTENT(INOUT) :: F_out(:,:)
 
@@ -417,7 +417,7 @@ CONTAINS
                 CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2_NO_LOCAL_INPUT(SIZE(F_out,1),SIZE(F_out,2), calc%mpi, F_out )
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -460,7 +460,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_PRELOADED(calc, dir)
-        TYPE(FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir
         INTEGER :: I
         CALL fftw_execute_dft(calc%plan(dir), calc%F, calc%work)
@@ -493,7 +493,7 @@ CONTAINS
     ENDSUBROUTINE   
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_2(calc, dir, prolong_type, A) 
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir, prolong_type
         COMPLEX(DP), INTENT(INOUT) :: A(:, :)
         INTEGER  :: Na, Nf_loc
@@ -503,7 +503,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_3(calc, dir, prolong_type, A) 
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir, prolong_type
         COMPLEX(DP), INTENT(INOUT) :: A(:, :, :)
         INTEGER  :: Na, Nf_loc
@@ -513,7 +513,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_4(calc, dir, prolong_type, A) 
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir, prolong_type
         COMPLEX(DP), INTENT(INOUT) :: A(:, :, :, :)
         INTEGER  :: Na, Nf_loc
@@ -523,7 +523,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_5(calc, dir, prolong_type, A) 
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir, prolong_type
         COMPLEX(DP), INTENT(INOUT) :: A(:, :, :, :, :)
         INTEGER  :: Na, Nf_loc
@@ -533,7 +533,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_AS_IS_2(calc, dir, A) 
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir
         COMPLEX(DP), INTENT(INOUT) :: A(:, :)
         INTEGER  :: Na, Nf_loc
@@ -543,7 +543,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_AS_IS_3(calc, dir, A) 
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir
         COMPLEX(DP), INTENT(INOUT) :: A(:, :, :)
         INTEGER  :: Na, Nf_loc
@@ -555,7 +555,7 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_EXPLICIT(Na, Nf_loc, calc, dir, prolong_type, A) 
         INTEGER, INTENT(IN) :: Na, Nf_loc
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir, prolong_type
         COMPLEX(DP), INTENT(INOUT) :: A(Na, Nf_loc)
         COMPLEX(DP) :: TMP(calc%Nt, SIZE(A,2))
@@ -584,7 +584,7 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_FOR_LARGE_ARRAY_NO_LOCAL_DATA(Na, calc, dir, prolong_type) 
         INTEGER, INTENT(IN) :: Na
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(IN) :: calc
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
         INTEGER, INTENT(IN) :: dir, prolong_type
         INTEGER:: I,  L, Nf_pack(1)
         COMPLEX(DP) :: TMP(0,0)

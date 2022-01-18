@@ -218,6 +218,7 @@ CONTAINS
         INTEGER, INTENT(OUT) :: Nst
         INTEGER, ALLOCATABLE :: all_st(:) 
         INTEGER :: N, I, Ist
+        N=1
         IF (inv_problem%mpi%master) THEN
             N=SIZE(all_st_ind)
             CALL BROADCAST(N, inv_problem%mpi)
@@ -248,7 +249,7 @@ CONTAINS
         CLASS(*), POINTER, INTENT(IN) :: func_data
         LOGICAL :: RES
         SELECTTYPE(func_data)
-            TYPEIS (INVERSE_PROBLEM)
+            TYPE IS (INVERSE_PROBLEM)
             RES=SMALL_MISFIT(func_data)
         ENDSELECT
     ENDFUNCTION
@@ -259,7 +260,7 @@ CONTAINS
         ASSOCIATE(inv_params=>inv_problem%fwd_problem%run_data%inv_input)
             RES=inv_problem%max_wdiff<inv_params%misfit_max_th
             RES=RES .OR. inv_problem%resp_misfit<inv_params%misfit_tot_th
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     SUBROUTINE SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
@@ -356,7 +357,7 @@ CONTAINS
                 CALL SOLVE_OPTIMIZATION_PROBLEM_WORKERS(inv_problem)
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -424,7 +425,7 @@ CONTAINS
 
             CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
                 inv_problem%fwd_problem%run_data%inv_input%final_responses//"DM")
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -524,13 +525,14 @@ CONTAINS
                 CALL SOLVE_OPTIMIZATION_PROBLEM_WORKERS(inv_problem)
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_OPTIMIZATION_PROBLEM_WORKERS(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: cmd
+        cmd=0
         OPTIMIZATION_LOOP: DO
             CALL BROADCAST(cmd, inv_problem%mpi)
             IF (cmd==STOP_CALCULATION) EXIT OPTIMIZATION_LOOP
@@ -556,6 +558,7 @@ CONTAINS
     SUBROUTINE SOLVE_OPTIMIZATION_PROBLEM_WORKERS_DM_ONLY(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: cmd
+        cmd=0
         OPTIMIZATION_LOOP: DO
             CALL BROADCAST(cmd, inv_problem%mpi)
             IF (cmd==STOP_CALCULATION) EXIT OPTIMIZATION_LOOP
@@ -579,7 +582,7 @@ CONTAINS
         CLASS(*), POINTER :: func_data
         REAL(DP), INTENT(OUT) :: res
         SELECTTYPE(func_data)
-            TYPEIS (INVERSE_PROBLEM)
+            TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_TARGET_FUNCTION_MASTER(x, func_data, res)
         ENDSELECT
     ENDSUBROUTINE
@@ -590,7 +593,7 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: res
         INTEGER :: cmd, I
         SELECTTYPE(inv_problem)
-            TYPEIS (INVERSE_PROBLEM)
+            TYPE IS (INVERSE_PROBLEM)
                 DO I=1, SIZE(inv_problem%D_E,3) 
                     inv_problem%D_E(:,:,I)= &
                             IDENT2+RESHAPE(x(4*I-3:4*I), [2,2])
@@ -609,7 +612,7 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: res(SIZE(x))
         INTEGER :: cmd
         SELECTTYPE(inv_problem)
-            TYPEIS (INVERSE_PROBLEM)
+            TYPE IS (INVERSE_PROBLEM)
                 cmd=COMPUTE_GRAD
                 CALL BROADCAST(cmd, inv_problem%mpi)
                 CALL PREPARE_ADJOINT_SOURCES(inv_problem)
@@ -623,7 +626,7 @@ CONTAINS
         CLASS(*), POINTER :: func_data
         REAL(DP), INTENT(OUT) :: grad(SIZE(x))
         SELECTTYPE(func_data)
-            TYPEIS (INVERSE_PROBLEM)
+            TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_GRADIENT_MASTER(func_data, grad)
         ENDSELECT
     ENDSUBROUTINE
@@ -705,7 +708,7 @@ CONTAINS
                 CALL BROADCAST(cmd, mpi)
                 RETURN
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE INTITIAL_FWD_RUN(inv_problem)
@@ -789,7 +792,7 @@ CONTAINS
 
             inv_problem%K_grad=inv_problem%K_grad+1
             CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     FUNCTION  TASK_STR_2_NUM(task) RESULT(Itask)
@@ -820,7 +823,7 @@ CONTAINS
             
             CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
         CALL CALCULATE_MISFIT(inv_problem)
 
@@ -882,7 +885,7 @@ CONTAINS
                     stab_grad=stab_grad*inv_problem%stab_params(2, SK)
                 ENDIF
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE TEST_GRADIENT(run_data, mpi)
@@ -962,7 +965,7 @@ CONTAINS
                 ENDDO
             ENDIF
             CALL GET_SUM(Base_Stations_proc, mpi)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -1046,7 +1049,7 @@ CONTAINS
             
             WD_max=WD_max*inv_problem%Nrf
             WD_max=SQRT(WD_max)
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -1071,7 +1074,7 @@ CONTAINS
                         ENDDO
                     ENDIF
                 ENDDO
-            ENDASSOCIATE
+            END ASSOCIATE
         ENDIF
     ENDSUBROUTINE
 
@@ -1091,7 +1094,7 @@ CONTAINS
                 CASE DEFAULT
                     !YOU NEVER KNOW ...
             ENDSELECT
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     SUBROUTINE CALCULATE_INTERSITE_RESPONSES_FIXED_BASE(F_b, Ibase, inv_problem)
@@ -1115,7 +1118,7 @@ CONTAINS
                         ENDDO
                     ENDIF
                 ENDDO
-            ENDASSOCIATE
+            END ASSOCIATE
         ENDIF
     ENDSUBROUTINE
 
@@ -1148,7 +1151,7 @@ CONTAINS
                 CALL BROADCAST(F_b, mpi, Base_stations_proc(Ibase))
                 CALL CALCULATE_INTERSITE_RESPONSES_FIXED_BASE(F_b, Ibase, inv_problem)
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     FUNCTION GET_STATION_LOC_INDEX(Stations, I) RESULT (I_loc)
@@ -1191,7 +1194,7 @@ CONTAINS
             CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_RESPONSES, E_t)
 
             CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, RESP, add_prm)
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -1241,7 +1244,7 @@ CONTAINS
             CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_RESPONSES, E_t)
 
             CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E_t, H_t, E_b, H_b, RESP)
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -1271,7 +1274,7 @@ CONTAINS
                 H=fields(I_src)%H_a(Iz, :, Ix, Iy)+&
                     fields(I_src)%H_n(Iz, :, Ix, Iy)
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, fields, E, H)
@@ -1303,7 +1306,7 @@ CONTAINS
                     H(Ic)=SUM(C*TMP)
                 ENDDO
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_ADJOINT_SOURCES(inv_problem)
@@ -1381,7 +1384,7 @@ CONTAINS
                 ENDIF
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ADD_SRC_TO_FIELDS(Station, E, H,  adjoint_fields)
@@ -1408,7 +1411,7 @@ CONTAINS
                     CALL ADD_TO(adjoint_fields(I)%H_a(Iz, :, Ix, Iy), H(:,I))
                 ENDIF
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ADD_SRC_TO_FIELDS_INTERP(Station, E, H,  adjoint_fields)
@@ -1437,7 +1440,7 @@ CONTAINS
                     ENDDO
                 ENDIF
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
    
     SUBROUTINE CALCULATE_ADJOINT_SOURCES_VALUES(Station, Irp, fields, E, H, E_b, H_b)
@@ -1547,7 +1550,7 @@ CONTAINS
             CALL ROTATE_FIELDS(model_data, ROT_BWD, E)
             CALL ROTATE_FIELDS(model_data, ROT_BWD, H)
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -1583,7 +1586,7 @@ CONTAINS
                 ENDDO
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDSUBROUTINE
 
@@ -1625,7 +1628,7 @@ CONTAINS
             fwd_problem%run_data%Adjoint_problem=.FALSE.
 
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
 
     ENDSUBROUTINE 
@@ -1867,7 +1870,7 @@ CONTAINS
                 m_data%max_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%max_sig, m_data)
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -1930,7 +1933,7 @@ SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
                 
                 inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE/V0
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
 ENDSUBROUTINE
     
 

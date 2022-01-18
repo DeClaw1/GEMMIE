@@ -207,7 +207,7 @@ CONTAINS
             CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
             J_data=RESHAPE(J_tmp,SHAPE(J_data),ORDER=[3, 1, 2, 4]);
             DEALLOCATE(J_tmp)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_CURRENTS_IN_DOMAIN_CART(Domain, j_data)
@@ -223,7 +223,7 @@ CONTAINS
             J_BNDS(:,2)=[Domain%Nz, 3, Pz, Px, Py,  Domain%Nx,   Domain%Ny_loc(2)]
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_data, J_BNDS)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -257,7 +257,7 @@ CONTAINS
 
             J_data=RESHAPE(J_tmp,SHAPE(J_data),ORDER=[5, 4, 1, 2, 3, 6, 7]);
             DEALLOCATE(J_tmp)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 

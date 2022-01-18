@@ -208,7 +208,7 @@ CONTAINS
 
             CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     FUNCTION CALCULATE_G_COMPONENTS_DOUBLE_NUMERICAL2(NR, GRID_LAT,  INT_GRID2, GR_TABLE, &
@@ -276,7 +276,7 @@ CONTAINS
 #endif
             CALL PACK_TENSOR2(Nr, G_1, G_2, RES)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
 
@@ -357,7 +357,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
         IF (Nphi==0) THEN
             G_E_SYMM1(:, PR_A2A_TP)=C_ZERO
             G_E_SYMM2(:, PR_A2A_TP)=C_ZERO
@@ -436,7 +436,7 @@ CONTAINS
                         G_E_SYMM1, G_E_NSYMM1, G_E_SYMM2, G_E_NSYMM2) 
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
 
         IF (Nphi==0) THEN
             G_E_SYMM1(:, PR_A2A_TP)=C_ZERO
@@ -543,7 +543,7 @@ CONTAINS
                     S_THETA_R(:, 2)=S_THETA_R(:, 2)+TR_TMP*WN_phi%Wsr(I1,I2)
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
         
         S_PHI_PHI=C_ZERO
         S_THETA_THETA=C_ZERO
@@ -661,7 +661,7 @@ CONTAINS
                 PRINT*, " ???? "
                 STOP 121
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
         
 
 
@@ -739,7 +739,7 @@ CONTAINS
 
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
         
         S_PHI_PHI=C_ZERO
         S_THETA_THETA=C_ZERO
@@ -865,7 +865,7 @@ CONTAINS
 
             ENDIF
         ENDIF
-    ENDASSOCIATE
+    END ASSOCIATE
 ENDSUBROUTINE
 
      FUNCTION INTEGRATE_DOUBLE_MATCH_NUMERICAL(NR, GR_TABLE, dphi,theta_s,theta_r,&
@@ -930,7 +930,7 @@ ENDSUBROUTINE
              !       S_RR=S_RR-TMP_SYMM(:, 3)*SIN(Theta(I_phi, I_theta))*W_r(I_phi, I_theta)
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
 
         CALL  GET_ADDITION_TERMS_FOR_DIAG_COMPONENTS(NR, GR_TABLE, dphi, 0, theta_s,theta_r,&
             &Ng_phi, Ng_theta,  Itheta_rs, Itheta_rs,  WN_theta, Q_delta_sin2,&
@@ -1043,7 +1043,7 @@ ENDSUBROUTINE
                 ENDDO
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
         
         CALL GET_ADDITION_TERMS_FOR_TR(NR, GR_TABLE, dphi,Nphi, theta_s,theta_r,&
             &Ng_phi, Ng_theta,  Itheta_s, Itheta_r,  WN_theta, S_THETA_R) 
@@ -1101,7 +1101,7 @@ ENDSUBROUTINE
                 ENDDO
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
 
     ENDSUBROUTINE
@@ -1113,7 +1113,7 @@ ENDSUBROUTINE
     FUNCTION CALCULATE_G_COMPONENTS_SINGLE_NUMERICAL2(NR, TF, TABLE, Nphi,dphi, theta_s, theta_r,&
 #endif
             &Ng_s, I_kind) RESULT(RES)
-        !$ACC ROUTINE
+         
         INTEGER, VALUE,  INTENT(IN) :: NR
         TYPE(TABLE_STRUCTURE),INTENT(IN)::TABLE
         TYPE(TABLE_FUNCTION),INTENT(IN)::TF(RC_E_LP:)

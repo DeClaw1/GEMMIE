@@ -77,7 +77,11 @@ ifeq ($(USE_HDF5), 1)
 endif
 
 ifndef DYNAMIC_LIBS
+ifneq ($(FC), ftn)
 LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic 
+else
+LIBS:= -h static $(LIBS)
+endif
 endif
 
 ifeq ($(USE_HDF5), 1)

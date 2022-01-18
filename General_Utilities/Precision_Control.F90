@@ -89,7 +89,7 @@ MODULE  PRECISION_CONTROL_MODULE
 CONTAINS
 
     ELEMENTAL SUBROUTINE ZEROISE_WRT_ONE_CMPLX(c,x)
-!$ACC ROUTINE SEQ
+ 
         REAL(DP),INTENT(IN):: c  
         COMPLEX(DP), INTENT(INOUT):: x  
 #ifdef trap_errorneous
@@ -112,7 +112,7 @@ CONTAINS
     ENDSUBROUTINE
 
     ELEMENTAL SUBROUTINE ZEROISE_IF_SMALL_CMPLX(c,x)
-!$ACC ROUTINE SEQ
+ 
         REAL(DP),INTENT(IN):: c  
         COMPLEX(DP), INTENT(INOUT):: x  
 #ifdef trap_errorneous
@@ -152,7 +152,7 @@ CONTAINS
     ENDSUBROUTINE
 
     ELEMENTAL SUBROUTINE ZEROISE_MULT2_COMPLEX(x,y)
-!$ACC ROUTINE SEQ
+ 
         COMPLEX(DP), INTENT(IN):: x  
         COMPLEX(DP), INTENT(INOUT):: y  
 #ifdef trap_errorneous
@@ -161,7 +161,7 @@ CONTAINS
     ENDSUBROUTINE
 
     ELEMENTAL SUBROUTINE ZEROISE_MULT2_REAL(c,x)
-!$ACC ROUTINE SEQ
+ 
         REAL(DP), INTENT(IN):: c  
         COMPLEX(DP), INTENT(INOUT):: x  
 #ifdef trap_errorneous
@@ -184,7 +184,7 @@ CONTAINS
     ENDSUBROUTINE
 
     ELEMENTAL SUBROUTINE ZEROISE_MULT3_COMPLEX(x, y, z)
-!$ACC ROUTINE SEQ
+ 
         COMPLEX(DP), INTENT(IN):: x , y 
         COMPLEX(DP), INTENT(INOUT):: z  
 #ifdef trap_errorneous
@@ -193,7 +193,7 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE SUBROUTINE ZEROISE_MULT3_REAL(x, y, z)
-!$ACC ROUTINE SEQ
+ 
         REAL(DP), INTENT(IN):: x , y 
         COMPLEX(DP), INTENT(INOUT):: z  
 #ifdef trap_errorneous
@@ -217,7 +217,7 @@ CONTAINS
     ENDSUBROUTINE
 
     ELEMENTAL FUNCTION MULT_OR_ZERO_CMPX(x,y) RESULT(RES)
-!$ACC ROUTINE SEQ
+ 
         COMPLEX(DP), INTENT(IN):: x , y 
         COMPLEX(DP) :: RES  
 #ifdef trap_errorneous

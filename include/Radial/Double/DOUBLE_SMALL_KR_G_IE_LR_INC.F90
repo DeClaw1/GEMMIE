@@ -1,5 +1,5 @@
     PURE FUNCTION INTEGRATION_FOR_SMALL_KR_G_IE_LR(Layer,n) RESULT(RES)
-!$acc routine seq
+ 
             TYPE (OPERATOR_LAYER_TYPE),INTENT(IN)::Layer
             INTEGER,INTENT(IN)::n
             COMPLEX(DP)::RES
@@ -19,5 +19,5 @@
                 C=COMPUTE_POLYNOMIAL(COEFFS,U2)
                 RES=C*r**Z_POW_IE_LR*k2**((Z_POW_IE_LR-CORR_K2_IE_LR)/2)
 
-            ENDASSOCIATE
+            END ASSOCIATE
     ENDFUNCTION

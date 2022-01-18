@@ -1501,7 +1501,7 @@ CONTAINS
 #undef use_corr
 #endif
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
     
     !PURE SUBROUTINE INTEGRATE_DOUBLE_EJ_NAIVE(GRID_LAT, INT_NODES, TABLE, FT, &
@@ -1595,7 +1595,7 @@ CONTAINS
 
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE SUBROUTINE SUM_ALONG_PHI(N, X, W, W0, RES)
@@ -1738,7 +1738,7 @@ CONTAINS
                 ENDDO
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_AT_SINGULARITY(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
@@ -2987,7 +2987,7 @@ CONTAINS
 
            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                sin_theta_s, cos_theta_s, DER_P)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
    PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
@@ -3027,7 +3027,7 @@ CONTAINS
 
             E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE  SUBROUTINE FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&
@@ -3056,7 +3056,7 @@ CONTAINS
 
             E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &

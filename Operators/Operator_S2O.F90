@@ -232,7 +232,7 @@ CONTAINS
             S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
                 3*S2O_OP%Ntheta_obs_max,&
                 S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_SERIES_S2O(run_data, I_source, S2O_OP)
@@ -301,7 +301,7 @@ CONTAINS
             STOP "DUMP SERIES"
 #endif
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, S2O_OP )
@@ -321,7 +321,7 @@ CONTAINS
 #else
             S2O_OP%siga=CMPLX(siga, KIND=DP)
 #endif
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_SERIES_S2O( S2O_OP)
@@ -337,7 +337,7 @@ CONTAINS
                 CALL ALLOCATE_SERIES2(Nterms, L, N2, S2O_OP%IE_OP%SERIES(I))
             ENDDO
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -364,7 +364,7 @@ CONTAINS
                         CALL DUMP_ARRAY_CHARACTER(SERIES(I)%S(:, 2), "Q2_"//fnames(I))
                 ENDDO
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -446,25 +446,25 @@ CONTAINS
             chunk_start=1
             N_req=-1
 #ifdef USE_OPEN_ACC
-            !$ACC ENTER DATA COPYIN(S2O_OP)
-            !$ACC ENTER DATA COPYIN(S2O_OP%Ntheta_obs_loc)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TF)
+             
+             
+             
+             
+             
 
             DO J=RC_E_LP, RC_H_RL
-                !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TF(J)%F_func_der) 
+                 
             ENDDO
 
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TABLE)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT%Nphi_loc)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT%thetas)
-            !$ACC ENTER DATA COPYIN(S2O_OP%IE_OP%GRID_LAT%thetas_obs)
-            !$ACC ENTER DATA COPYIN(S2O_OP%G_E)
-            !$ACC ENTER DATA COPYIN(S2O_OP%G_H)
+             
+             
+             
+             
+             
+             
+             
+             
+             
             CALL INCREASE_CUDA_HEAP()
 #endif
             DO I_kind=1, SIZE(TABLE%L_MAP%counters)
@@ -484,24 +484,24 @@ CONTAINS
 #endif
                 
 #ifdef USE_OPEN_ACC
-                !$ACC PARALLEL PRESENT(&
-                !$ACC& S2O_OP, &
-                !$ACC& S2O_OP%Ntheta_obs_loc, &
-                !$ACC& S2O_OP%IE_OP, &
-                !$ACC& S2O_OP%IE_OP%GR_TABLE, &
-                !$ACC& S2O_OP%IE_OP%GR_TABLE%TF, &
-                !$ACC& S2O_OP%IE_OP%GR_TABLE%TF%F_func_der, &
-                !$ACC& S2O_OP%IE_OP%GR_TABLE%TABLE, &
-                !$ACC& S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP, &
-                !$ACC& S2O_OP%IE_OP%GR_TABLE%TABLE%L_MAP%coords, &
-                !$ACC& S2O_OP%IE_OP%GRID_LAT, &
-                !$ACC& S2O_OP%IE_OP%GRID_LAT%Nphi_loc, &
-                !$ACC& S2O_OP%IE_OP%GRID_LAT%thetas, &
-                !$ACC& S2O_OP%IE_OP%GRID_LAT%thetas_obs, &
-                !$ACC& S2O_OP%G_E, &
-                !$ACC& S2O_OP%G_H ) COPYIN(chunk_start, Ng, I_kind)
-                !$ACC LOOP INDEPENDENT PRIVATE(KK, J, Iphi, Itheta_s, Itheta_r, I_kind2,&
-                !$ACC& theta_s, tensor_elems_loc) 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
+                 
 #endif
                 DO KK=0, N_chunk
                     J=chunk_start+KK
@@ -522,8 +522,8 @@ CONTAINS
 
                 ENDDO
 #ifdef USE_OPEN_ACC
-                !$ACC END LOOP
-                !$ACC END PARALLEL
+                 
+                 
 #endif
 
 #if defined(USE_OPENMP)  && !defined(USE_OPEN_ACC)
@@ -566,14 +566,14 @@ CONTAINS
                 CALL PRINTF_LOG("Kind done", I_kind)
             ENDDO
 #ifdef USE_OPEN_ACC
-            !$ACC UPDATE HOST(S2O_OP%G_E)
-            !$ACC UPDATE HOST(S2O_OP%G_H)
+             
+             
 #endif
 
             S2O_OP%G_H=S2O_OP%G_H*S2O_OP%IE_OP%BKG%MainSphereRadius
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
 
-        ENDASSOCIATE
+        END ASSOCIATE
         CALL DETACH_BUFF()
         S2O_OP%IE_OP%IS_COMPUTED=.TRUE.
         CALL  CHECK_MEM("LATERAL INTEGRATION FOR S2O HAS BEEN DONE", S2O_OP%IE_OP%MPI)
@@ -641,7 +641,7 @@ CONTAINS
                 ENDDO
             ENDIF
             IE_OP%FFT_IS_DONE=.TRUE.
-        ENDASSOCIATE
+        END ASSOCIATE
         CALL CHECK_MEM("FFT FOR S2O WAS DONE", S2O_OP%IE_OP%MPI)
 !            CALL LOGGER("FFT FOR S2O WAS DONE")
     ENDSUBROUTINE

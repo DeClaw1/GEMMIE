@@ -79,7 +79,7 @@ CONTAINS
 
     SUBROUTINE INTEGRATE_EJ_AND_HJ_TENSORS_RECV_OUTSIDE_SRC(CORR_TYPE, FT, TABLE, phi_r, theta_r, phi_s,&
             theta_s, Kphi, Ktheta, G_E, G_H) 
-        !$ACC ROUTINE
+         
         INTEGER, INTENT(IN) :: CORR_TYPE(2)
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
@@ -248,7 +248,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_THETA_SINGLE_NUMERICALLY(USE_CORR, FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Ktheta, G_E, G_H) 
-        !$ACC ROUTINE
+         
         LOGICAL, INTENT(IN) :: USE_CORR
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
@@ -327,7 +327,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_SINGLE_NUMERICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, Kphi, G_E, G_H) 
-        !$ACC ROUTINE
+         
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s(2), theta_r
@@ -375,7 +375,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_S_ANALYTICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, G_E, G_H) 
-        !$ACC ROUTINE
+         
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s, theta_r
@@ -545,7 +545,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_S_ANALYTICALLY_CORR(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, G_E, G_H) 
-        !$ACC ROUTINE
+         
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s, theta_r
@@ -717,7 +717,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_PHI_THETA_ANALYTICALLY(FT, TABLE, phi_s, phi_r, theta_s,&
             theta_r, G_E, G_H)
-        !$ACC ROUTINE 
+         
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s(2), phi_r, theta_s(2), theta_r
@@ -819,7 +819,7 @@ CONTAINS
 
    PURE SUBROUTINE INTEGRATE_ALONG_THETA_S_ANALYTICALLY(FT, TABLE, theta_s, theta_r,phi_s, phi_r,&
              G_E, G_H) 
-        !$ACC ROUTINE
+         
         TYPE(TABLE_FUNCTION),INTENT(IN)  :: FT(:)
         TYPE(TABLE_STRUCTURE),INTENT(IN) :: TABLE
         REAL(DP),INTENT(IN)::phi_s, phi_r, theta_s(2), theta_r
@@ -963,7 +963,7 @@ CONTAINS
 
    SUBROUTINE GET_EH_FIELDS_FROM_MANY_SRC(USE_CORR, FT, TABLE,  phi_r, theta_r, phi_s,&
             theta_s, E, H) 
-        !$ACC ROUTINE
+         
         LOGICAL,  INTENT(IN) :: USE_CORR
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:RC_H_RL)
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
@@ -1000,7 +1000,7 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE  SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_E(FT, II, a, DER12_F_E, DER_F_E, F_RR)
-        !$ACC ROUTINE
+         
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:)
         REAL(DP), INTENT(IN)::a(:)
         INTEGER, INTENT(IN) :: II (:)
@@ -1018,7 +1018,7 @@ CONTAINS
     ENDSUBROUTINE
 
     PURE SUBROUTINE PREPARE_SCALARS_DERIVATIVES_FOR_H(FT, II, a, DER12_F_H, DER_F_H, F_RL)
-        !$ACC ROUTINE
+         
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(RC_E_LP:)
         REAL(DP), INTENT(IN)::a(:)
         INTEGER, INTENT(IN) :: II (:)
@@ -1037,7 +1037,7 @@ CONTAINS
 
     PURE SUBROUTINE FINALIZE_DIPOLE_E_FIELDS(phi_r, theta_r, phi_s, theta_s, &
             F_RL, F_RR, DER_F_E, DER12_F_E, E, USE_CORR)
-        !$ACC ROUTINE
+         
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)
         COMPLEX(DP), INTENT(IN)  :: F_RL(:,:), F_RR(:,:)
@@ -1100,7 +1100,7 @@ CONTAINS
 
    PURE  SUBROUTINE FINALIZE_DIPOLE_H_FIELDS(USE_CORR, phi_r, theta_r, phi_s, theta_s, &
            F_RR, DER_F_H, DER12_F_H, H)
-        !$ACC ROUTINE
+         
         LOGICAL, INTENT(IN) :: USE_CORR
         REAL(DP),INTENT(IN) :: phi_r,theta_r
         REAL(DP),INTENT(IN) :: phi_s(:),theta_s(:)

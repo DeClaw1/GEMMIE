@@ -254,7 +254,7 @@ CONTAINS
                 RETURN
             ENDIF
 #endif
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION   
 
     SUBROUTINE STOP_UNSUPPORTED(Layer)
@@ -493,8 +493,8 @@ CONTAINS
                         Layer%Kappa_j=sn(0:N)
                         Layer%Kappa_h=sn(0:N)*sn(1)
                     ENDIF
-                ENDASSOCIATE
-            ENDASSOCIATE
+                END ASSOCIATE
+            END ASSOCIATE
         ENDDO
 
         N2=GET_SUB_ARRAY_INDEXES(Nterms, mpi)
@@ -858,7 +858,7 @@ CONTAINS
                 RES=CALCULATE_NEXT_A_2(sg,z2,W0,RH1,RH2,RJ1,RJ2,n,a2)
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE FUNCTION CALCULATE_NEXT_A_VEC2(a2,Layer0, Layer1, n) RESULT(RES)!a_{l+1} - > a_{l}
@@ -888,7 +888,7 @@ CONTAINS
                 RES=CALCULATE_NEXT_A_2(sg,z2,W0,RH1,RH2,RJ1,RJ2,n,a2)
             ENDIF
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDFUNCTION
 
     PURE FUNCTION CALCULATE_NEXT_A_1(sg,z2,W,RH1,RH2,RJ1,RJ2,n,a2) RESULT(RES)
@@ -1076,7 +1076,7 @@ CONTAINS
            Zj=GET_ADMITANCE_J(Rj1, r, k2, n)
            Zh=GET_ADMITANCE_H(Rh1, r,  n)
            RES=(Zj+b_bkg*Zh)/(C_ONE+b_bkg)
-       ENDASSOCIATE
+       END ASSOCIATE
     ENDFUNCTION
     FUNCTION GET_ADMITANCE_AT_PREV_LAYER_TOP(Layer, n, prev_sigma) RESULT(RES)
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
@@ -1088,7 +1088,7 @@ CONTAINS
                 )
            RES=GET_ADMITANCE_AT_LAYER_BOTTOM(Layer, n)
            RES(2)=RES(2)*prev_sigma/sigma
-       ENDASSOCIATE
+       END ASSOCIATE
     ENDFUNCTION
 
     FUNCTION GET_ADMITANCE_AT_LAYER_TOP(Layer, n) RESULT(RES)
@@ -1107,7 +1107,7 @@ CONTAINS
            Zj=GET_ADMITANCE_J(Rj2, r, k2, n)
            Zh=GET_ADMITANCE_H(Rh2, r,  n)
            RES=(Zh+a_bkg*Zj)/(C_ONE+a_bkg)
-       ENDASSOCIATE
+       END ASSOCIATE
     ENDFUNCTION
 
     FUNCTION GET_ADMITANCE_AT_NEXT_LAYER_BOTTOM(Layer, n, next_sigma) RESULT(RES)
@@ -1124,7 +1124,7 @@ CONTAINS
                RES=GET_ADMITANCE_AT_LAYER_TOP(Layer, n)
                RES(2)=RES(2)*next_sigma/sigma
            ENDIF
-       ENDASSOCIATE
+       END ASSOCIATE
     ENDFUNCTION
 
     ELEMENTAL    FUNCTION GET_ADMITANCE_J(Rj, r, k2, n) RESULT(Y)
@@ -1167,7 +1167,7 @@ CONTAINS
             CALL ZEROISE_WRT_ONE(R_ONE, b)
             b=b+C_ONE
             RES=MULT_OR_ZERO(b1/b,kappa_j)*s1
-       ENDASSOCIATE
+       END ASSOCIATE
     ENDFUNCTION
 
    PURE FUNCTION CONTINUE_FIELD_UP(Layer,n) RESULT(RES)
@@ -1188,7 +1188,7 @@ CONTAINS
             CALL ZEROISE_WRT_ONE(R_ONE, a)
             a=a+C_ONE
             RES=MULT_OR_ZERO(a1/a,kappa_h)/s1
-       ENDASSOCIATE
+       END ASSOCIATE
     ENDFUNCTION
 
 END MODULE  LAYERED_MEDIA_MODULE

@@ -87,7 +87,7 @@ CORR(2,ASYMP_TYPE_3) = 6.25E-2_DP*(1.E+0_DP*z**2*(1.E+0_DP&
 	&*a)-3.2E+1_DP)+2.2000000000000003E+1_DP))
 A_CORR( RC_E_LP )%ASYMP_TYPE=MIN( A_CORR( RC_E_LP )%ASYMP_TYPE,  ASYMP_TYPE_1 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_E_LR )%TERMS) 
 
@@ -301,7 +301,7 @@ CORR(2,ASYMP_TYPE_3) = 7.8125E-3_DP*(1.E+0_DP*z**2&
 	&+2_DP)+4.6399999999999997E+2_DP)-3.36E+2_DP))
 A_CORR( RC_E_LR )%ASYMP_TYPE=MIN( A_CORR( RC_E_LR )%ASYMP_TYPE,  ASYMP_TYPE_0 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_E_LT )%TERMS) 
 
@@ -314,7 +314,7 @@ CORR(1,ASYMP_TYPE_3) = 5.E-1_DP*r**2*(1.E+0_DP*s*(1.E&
 	&+0_DP*s*(3.E+0_DP-1.E+0_DP*s)-3.E+0_DP)+1.E+0_DP)
 A_CORR( RC_E_LT )%ASYMP_TYPE=MIN( A_CORR( RC_E_LT )%ASYMP_TYPE,  ASYMP_TYPE_3 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_E_RL )%TERMS) 
 
@@ -520,7 +520,7 @@ CORR(2,ASYMP_TYPE_3) = 7.8125E-3_DP*(1.E+0_DP*z**2&
 	&+1_DP)+8.E+1_DP)-2.0800000000000002E+2_DP)-3.36E+2_DP))
 A_CORR( RC_E_RL )%ASYMP_TYPE=MIN( A_CORR( RC_E_RL )%ASYMP_TYPE,  ASYMP_TYPE_0 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_E_RR )%TERMS) 
 
@@ -1022,7 +1022,7 @@ CORR(2,ASYMP_TYPE_3) = (1.E+0_DP*(1.E+0_DP*z**2*(1.E+0_DP&
 	&+3_DP)-9.792000000000001E+3_DP)+2.8224E+4_DP)&
 	&+1.1135999999999999E+4_DP)-3.2448E+4_DP)))/(6.144E+3_DP*a-6.144E+3_DP)
 A_CORR( RC_E_RR )%ASYMP_TYPE=MIN( A_CORR( RC_E_RR )%ASYMP_TYPE,  ASYMP_TYPE_P1) 
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_H_LP )%TERMS) 
 
@@ -1058,7 +1058,7 @@ CORR(2,ASYMP_TYPE_3) = 2.5E-1_DP*r*(1.E+0_DP*s*(1.E&
 	&*a)-1.E+0_DP)*b+1.E+0_DP*a*(a-5.E+0_DP)-6.E+0_DP))
 A_CORR( RC_H_LP )%ASYMP_TYPE=MIN( A_CORR( RC_H_LP )%ASYMP_TYPE,  ASYMP_TYPE_2 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_H_LR )%TERMS) 
 
@@ -1150,7 +1150,7 @@ CORR(2,ASYMP_TYPE_3) = 6.25E-2_DP*r*(1.E+0_DP*z**2&
 	&*a*(2.E+0_DP*a-1.2E+1_DP)+3.2E+1_DP)+4.5999999999999996E+1_DP))
 A_CORR( RC_H_LR )%ASYMP_TYPE=MIN( A_CORR( RC_H_LR )%ASYMP_TYPE,  ASYMP_TYPE_1 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_H_LT )%TERMS) 
 
@@ -1168,7 +1168,7 @@ CORR(1,ASYMP_TYPE_3) = 1.25E-1_DP*r*(1.E+0_DP*s*(1.E&
 	&*(1.8E+1_DP-6.E+0_DP*s)-1.8E+1_DP)+6.E+0_DP)
 A_CORR( RC_H_LT )%ASYMP_TYPE=MIN( A_CORR( RC_H_LT )%ASYMP_TYPE,  ASYMP_TYPE_2 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 
 
 ASSOCIATE(CORR=>A_CORR( RC_H_RL )%TERMS) 
 
@@ -1214,4 +1214,4 @@ CORR(2,ASYMP_TYPE_3) = (1.E+0_DP*r*(1.E+0_DP*s*(1.E&
 	&**2)/(4.E+0_DP*b-4.E+0_DP)
 A_CORR( RC_H_RL )%ASYMP_TYPE=MIN( A_CORR( RC_H_RL )%ASYMP_TYPE,  ASYMP_TYPE_1 )
                                                                                
-ENDASSOCIATE 
+END ASSOCIATE 

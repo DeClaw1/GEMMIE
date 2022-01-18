@@ -159,7 +159,7 @@ CONTAINS
                     ENDIF
                     PRINT*, SIZE(m_data%m), K
                 ENDIF
-                ENDASSOCIATE
+                END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)
             RETURN
@@ -193,7 +193,7 @@ CONTAINS
                 ENDIF
                 IF (ALLOCATED(Currents%J_ext_sph))  DEALLOCATE(Currents%J_ext_sph)
                 IF (ALLOCATED(Currents%J_ext_cart))  DEALLOCATE(Currents%J_ext_cart)
-            ENDASSOCIATE
+            END ASSOCIATE
             CALL LOGGER("=============================================")
         ENDDO SOURCES
         CALL LOGGER("############################################################ ")
@@ -289,7 +289,7 @@ CONTAINS
                  max_sg=MAXVAL(siga(Iz,:,:))
                  PRINT*, 'At layer ', Iz, 'contrast: ', MAX(sigb(Iz)/min_sg, max_sg/sigb(Iz)), '#', max_sg, min_sg, sigb(Iz)
              ENDDO
-         ENDASSOCIATE
+         END ASSOCIATE
     ENDSUBROUTINE
 
 ENDPROGRAM

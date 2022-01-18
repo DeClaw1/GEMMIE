@@ -205,7 +205,7 @@ CONTAINS
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
             CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
 
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -237,7 +237,7 @@ CONTAINS
 #else
             A2A_OP%siga=CMPLX(siga, KIND=DP)
 #endif
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_SERIES_A2A( A2A_OP)
@@ -256,7 +256,7 @@ CONTAINS
             CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_RR))
             CALL ALLOCATE_SERIES(Nterms, Nr1, A2A_OP%IE_OP%SERIES(IE_RR2))
             CALL CALC_MEM_FOR_SERIES(A2A_OP%IE_OP)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_TMP_SERIES_A2A(Nterms,  Nrr, SERIES)
@@ -298,7 +298,7 @@ CONTAINS
                 ENDDO
 
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE DUMP_SERIES_A2A_SUM(A2A_OP) 
@@ -314,7 +314,7 @@ CONTAINS
                 ENDDO
 
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE DUMP_SERIES_A2A_BIN(A2A_OP) 
@@ -331,7 +331,7 @@ CONTAINS
                 ENDDO
 
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE DUMP_SCALARS_A2A(A2A_OP) 
@@ -362,7 +362,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE DUMP_SCALARS_A2A_BIN(A2A_OP) 
@@ -377,7 +377,7 @@ CONTAINS
                         CALL DUMP_SCALAR_BIN(GR_TABLE, I1, S_NAME(I1)//".bin")
                 ENDDO
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
@@ -456,7 +456,7 @@ CONTAINS
             CALL DEALLOCATE_SCALARS(A2A_OP)
             CALL WAIT_SENDERS(mpi, REQUESTS_SENDER, N_req)
             A2A_OP%IE_OP%IS_COMPUTED=.TRUE.
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_A2A_COMPONENTS(A2A_OP, TEST)
@@ -491,7 +491,7 @@ CONTAINS
                 A2A_OP%G_lin=C_ZERO
                 A2A_OP%G_sq=C_ZERO
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
         IF (TEST) THEN
             IF (ALLOCATED(A2A_OP%G_lin)) DEALLOCATE(A2A_OP%G_lin)
             IF (ALLOCATED(A2A_OP%G_sq)) DEALLOCATE(A2A_OP%G_sq)
@@ -552,7 +552,7 @@ CONTAINS
 
             chunk_end=TABLE%L_MAP%kind_shifts_loc(I_kind)-1
             chunk_start=chunk_end+1
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY_SINGLE_KIND_DISTRIBUTED(A2A_OP,&
@@ -623,7 +623,7 @@ CONTAINS
 
                 ENDDO CHUNKS
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -673,7 +673,7 @@ CONTAINS
                     FFT_calc, FFT_FWD, SET_ASYM) 
             ENDIF
             IE_OP%FFT_IS_DONE=.TRUE.
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -714,7 +714,7 @@ CONTAINS
                 STOP 1
             ENDIF
             DEALLOCATE(G_tmp)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_TENSOR_COMPONENT_A2A(A2A_OP, I_cmp,  fname, dir)
@@ -746,7 +746,7 @@ CONTAINS
             ENDIF
             CALL PACK_A2A_CMP(A2A_OP, I_cmp, G_tmp)
             DEALLOCATE(G_tmp)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_WHOLE_A2A_TENSOR(A2A_OP, tag, dir)
@@ -775,7 +775,7 @@ CONTAINS
                     Nphi_op(1):Nphi_op(2), P_A2A_TP:P_A2A_PR))
 
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
 
         CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_TT,  "G_THETA_THETA_"//tag//".bin", dir)
         CALL LOAD_TENSOR_COMPONENT_A2A(A2A_OP, A2A_TP,  "G_THETA_PHI_"//tag//".bin", dir)
@@ -870,7 +870,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE UNPACK_SYMM_CMP(A2A_OP, I_cmp,  G_out)
@@ -898,7 +898,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -925,7 +925,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
     SUBROUTINE UNPACK_NSYMM_CMP(A2A_OP, I_cmp, G_out)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
@@ -950,7 +950,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE GET_PACKED_INDEX(I_cmp, J_cmp, symm_cmp)

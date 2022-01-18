@@ -226,7 +226,7 @@ CONTAINS
 
                 C_MAIN(:,:,:, Is) =  GET_INTEGRATION_COEFFS_MAIN(z, s, N)
                 C_RR(:, :, Is) = GET_INTEGRATION_COEFFS_IE_RR_MATCH(z, s, N)
-            ENDASSOCIATE
+            END ASSOCIATE
         ENDDO
 
     ENDSUBROUTINE
@@ -269,7 +269,7 @@ CONTAINS
 
                 C_MAIN(:,:,:,Is)=T_MAIN(:,:,N(1):N(2))
                 C_RR(:,:,Is)=T_RR(:,N(1):N(2))
-            ENDASSOCIATE
+            END ASSOCIATE
 
         ENDDO
 
@@ -326,7 +326,7 @@ CONTAINS
                 N_2(1)=1
                 N_2(2)=-1
             ENDIF
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE TUNE_ASYMPS_MATCH(SC_SERIES, Ir, N_loc)
@@ -380,7 +380,7 @@ CONTAINS
                 GRR2%A_CORR(J)%A(1)=GRR2%A_CORR(J)%TERMS(0, ASYMP_TYPE_2)
 
             GRR2%A_CORR(J)%A(2)=GRR%A_CORR(J)%A0
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE SUBROUTINE CREATE_SERIES_FOR_IE_RR2_NO_ASYMP(SERIES, J,  N_loc)
@@ -395,7 +395,7 @@ CONTAINS
 
             ENDDO
             GRR2%A_CORR(J)=GRR%A_CORR(J)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     PURE FUNCTION ADDITIONAL_TERM_FOR_GRR2(a,I) RESULT(RES)
@@ -456,7 +456,7 @@ CONTAINS
 #endif
 #endif
             DEALLOCATE(TMP)
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
     
     
@@ -588,26 +588,26 @@ CONTAINS
             N2=N(2)
 
 #ifdef USE_OPEN_ACC
-            !$ACC ENTER DATA COPYIN(sigma, iwm)
-            !$ACC ENTER DATA COPYIN(RES)
-            !$ACC  PARALLEL PRESENT(RES, Layer, sigma, iwm, Layer%Spherical_Layer, &
-            !$ACC& Layer%Spherical_Layer%Rj1, &
-            !$ACC& Layer%Spherical_Layer%Rh1,&
-            !$ACC& Layer%Spherical_Layer%Rj2,&
-            !$ACC& Layer%Spherical_Layer%Rh2,&
-            !$ACC& Layer%Kappa_j,&
-            !$ACC& Layer%Kappa_h,&
-            !$ACC& Layer%a_bkg,&
-            !$ACC& Layer%b_bkg,&
-            !$ACC& Layer%sn)
-            !$ACC  LOOP INDEPENDENT 
+             
+             
+             
+             
+             
+             
+             
+             
+             
+             
+             
+             
+             
 #endif
 
 #if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
             !$OMP DO SCHEDULE(GUIDED)
 #endif 
-            !$ACC PARALLEL LOOP
+             
             DO I=N1,  K1
                RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_SN_G_IE_LP_HERMIT(Layer, I)/sigma
                RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_SN_G_IE_LT_HERMIT(Layer, I)*iwm    
@@ -615,15 +615,15 @@ CONTAINS
                RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer, I)/sigma    
             ENDDO
 #ifdef USE_OPEN_ACC
-            !$ACC END LOOP
-            !$ACC LOOP INDEPENDENT 
+             
+             
 #endif
 
 #if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
 #endif
-            !$ACC PARALLEL LOOP
+             
             DO I=K2, N2
                 RES(I, IE_LP)=-INTEGRATION_FOR_SMALL_KR_G_IE_LP(Layer, I)/sigma    
                 RES(I, IE_LT)=-INTEGRATION_FOR_SMALL_KR_G_IE_LT(Layer, I)*iwm    
@@ -631,15 +631,15 @@ CONTAINS
                 RES(I, IE_RR)=-INTEGRATION_FOR_SMALL_KR_G_IE_RR(Layer, I)/sigma
             ENDDO
 #ifdef USE_OPEN_ACC
-            !$ACC END LOOP
-            !$ACC LOOP INDEPENDENT 
+             
+             
 #endif
 
 #if defined (USE_OPENMP) && !defined(USE_OPEN_ACC)
             !$OMP ENDDO
             !$OMP DO SCHEDULE(GUIDED)
 #endif
-            !$ACC PARALLEL LOOP
+             
             DO I=N1, N2
                 RES(I,IE_LP) = RES(I,IE_LP)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
                 RES(I,IE_LT) = RES(I,IE_LT)*(C_TWO*I+C_ONE)/I/(I+C_ONE)/PI4
@@ -647,9 +647,9 @@ CONTAINS
                 RES(I,IE_RR) = RES(I,IE_RR)*(C_TWO*I+C_ONE)/PI4
             ENDDO
 #ifdef USE_OPEN_ACC
-            !$ACC END LOOP
-            !$ACC END PARALLEL
-            !$ACC UPDATE HOST(RES)
+             
+             
+             
 #endif
 
 #if defined(USE_OPENMP) && !defined(USE_OPEN_ACC)
@@ -687,7 +687,7 @@ CONTAINS
     ENDSUBROUTINE
 
    PURE FUNCTION INTEGRATE_MATCH_SMOOTH_PART_N(Layer, n, A) RESULT(RES)
-       !$ACC ROUTINE SEQ
+        
 !        USE MULT_OR_ZERO_MODULE
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
@@ -697,11 +697,11 @@ CONTAINS
         COMPLEX(DP)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
         COMPLEX(DP)::W, K_bkg(2), W0, W1, W2
         INTEGER, PARAMETER :: modes(4)=[2,1,2,2]
-!$acc declare create(modes)
+ 
         INTEGER, PARAMETER :: L_1_s(4)=[0,1,0,0]
-!$acc declare create(L_1_s)
+ 
         INTEGER, PARAMETER :: L_2_s(4)=[0,1,0,0]
-!$acc declare create(L_2_s)
+ 
         REAL(DP)::r3
         COMPLEX(DP) :: a_bkg0(2), b_bkg0(2), kappa_j0
         COMPLEX(DP) :: a_bkg(2), b_bkg(2)
@@ -779,12 +779,12 @@ CONTAINS
 
             RES(IE_RR)=-RES(IE_RR)*K_bkg(modes(IE_RR))/sigma*r3
 
-        ENDASSOCIATE
+        END ASSOCIATE
 
     ENDFUNCTION
 
     PURE SUBROUTINE CALCULATE_D_HJ_M(Layer, n, Dj1, Dh1, Dj2, Dh2, HJ1, HJ2)
-        !$ACC ROUTINE SEQ
+         
         TYPE (OPERATOR_LAYER_TYPE), INTENT(IN)::Layer
         INTEGER, INTENT(IN) :: n
         COMPLEX(DP), INTENT(OUT)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2
@@ -811,7 +811,7 @@ CONTAINS
 
    PURE FUNCTION GET_SMOOTH_MATCH_COEFFS(A, HJ1, HJ2, Dj1, Dj2,&
             &Dh1, Dh2, kappa_j,  W,  a_bkg, b_bkg, s, L_s, L_r, I_s, J_r) RESULT(RES) !\eqref{DOUBLE_INT_MATCH_SMOOTH}
-!$ACC ROUTINE SEQ
+ 
         COMPLEX(DP), INTENT(IN)::A(4, 4)
         COMPLEX(DP), INTENT(IN)::HJ1, HJ2, Dj1, Dj2, Dh1, Dh2, kappa_j,  W
         COMPLEX(DP), INTENT(IN) ::  a_bkg, b_bkg
@@ -820,13 +820,13 @@ CONTAINS
         COMPLEX(DP)::RES
         REAL(DP)::s1
         INTEGER, PARAMETER :: FUNC_X1=1
-!$acc declare create(FUNC_X1)
+ 
         INTEGER, PARAMETER :: FUNC_X2=2
-!$acc declare create(FUNC_X2)
+ 
         INTEGER, PARAMETER :: DER_X1=3
-!$acc declare create(DER_X1)
+ 
         INTEGER, PARAMETER :: DER_X2=4
-!$acc declare create(DER_X2)
+ 
         s1=R_ONE-s
         INCLUDE 'include/Radial/Double/DOUBLE_INT_MATCH_SMOOTH_INC.F90' !\eqref{DOUBLE_INT_MATCH_SMOOTH}
     END FUNCTION

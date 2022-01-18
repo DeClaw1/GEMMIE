@@ -1,5 +1,5 @@
     PURE FUNCTION INTEGRATION_FOR_SMALL_SN_G_IE_RR_HERMIT(Layer,n) RESULT(RES)
-!$acc routine seq
+ 
             TYPE (OPERATOR_LAYER_TYPE),INTENT(IN)::Layer
             INTEGER,INTENT(IN)::n
             COMPLEX(DP)::RES
@@ -73,5 +73,5 @@
 
                 RES=SUM(W*QQ)*r**Z_POW_IE_RR_1/C_IONE
                 
-            ENDASSOCIATE
+            END ASSOCIATE
     ENDFUNCTION

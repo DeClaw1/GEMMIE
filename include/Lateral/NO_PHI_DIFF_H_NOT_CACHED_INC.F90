@@ -1,6 +1,6 @@
 PURE FUNCTION  FINALIZE_G_H_THETA_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, DER12_F_H) RESULT( G_H_TT )
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:) 
@@ -15,7 +15,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_THETA_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, DER12_F_H) RESULT( G_H_TP ) 
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:) 
@@ -36,7 +36,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_THETA_R_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, l_arg) RESULT( G_H_TR ) 
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: l_arg(:, :) 
@@ -51,7 +51,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_PHI_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, DER12_F_H) RESULT( G_H_PT ) 
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:) 
@@ -73,7 +73,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_PHI_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, DER12_F_H) RESULT( G_H_PP ) 
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER12_F_H(:, :, :, RC_H_LP:) 
@@ -88,7 +88,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_PHI_R_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, DER_H_LR) RESULT( G_H_PR ) 
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER_H_LR(:, :) 
@@ -104,7 +104,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_R_THETA_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, l_arg) RESULT( G_H_RT ) 
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: l_arg(:, :) 
@@ -119,7 +119,7 @@ ENDFUNCTION
 
 PURE FUNCTION  FINALIZE_G_H_R_PHI_MANY_SRC_ALONG_PHI_NOT_CACHED & 
         (phi_r, theta_r, phi_s,  theta_s, DER_H_RL) RESULT( G_H_RP ) 
-   !$ACC ROUTINE 
+    
     REAL(DP),INTENT(IN) :: phi_r, theta_r 
     REAL(DP),INTENT(IN) :: phi_s(:), theta_s(:) 
     COMPLEX(DP), INTENT(IN) :: DER_H_RL(:, :) 

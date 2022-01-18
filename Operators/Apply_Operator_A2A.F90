@@ -121,7 +121,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_FOR_SINGLE_PHI_FULL_3D(A2A_OP, currents_fft_1, currents_fft_2)
@@ -166,7 +166,7 @@ CONTAINS
             ENDDO
             !$OMP END DO
             !$OMP END PARALLEL
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_PACKED_CMP(A2A_OP,  F_cmp_in, F_cmp_out, Iphi,  current_in,  current_out)
@@ -227,7 +227,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, J_in, E_out)
@@ -265,7 +265,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE FIELDS_TO_CURRENTS_NO_PRECOND(A2A_OP, E_in, J_out)
@@ -288,7 +288,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     FUNCTION GET_DSIG_A2A(A2A_OP, Ir, Itheta, Iphi) RESULT(RES)
@@ -328,7 +328,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, J_in, E_out)
@@ -352,7 +352,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-        ENDASSOCIATE
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_NOT_PACKED_CMP(A2A_OP, F_cmp_in, F_cmp_out , Iphi, current_in,  current_out)
