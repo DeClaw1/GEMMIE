@@ -98,7 +98,6 @@ MODULE  INTEGRATE_RECV_IS_SOURCE_MODULE
 CONTAINS
 !#define  check_for_nans
 
-#define debug
 
 
 #ifdef debug
@@ -1696,7 +1695,6 @@ CONTAINS
             Wr, &
             Q_delta_sin2_SR, Q_delta_sin2_RS, &
             G_E_SYMM1, G_E_NSYMM1,   G_E_SYMM2, G_E_NSYMM2)  
-!        TYPE(GRID_TRIGONOMETRY), INTENT(IN) :: GRID_LAT
         TYPE(INTEGRATION_NODES_GRID), INTENT(IN)::INT_NODES
         TYPE(TABLE_STRUCTURE), INTENT(IN) :: TABLE
         TYPE(TABLE_FUNCTION), INTENT(IN)  :: FT(IE_LP:IE_RR)
@@ -1721,26 +1719,11 @@ CONTAINS
         REAL(DP) :: WW(2)
 
         ASSOCIATE(Ktheta=>INT_NODES%WN_theta%Ng_s, Kphi=>INT_NODES%WN_phi%Ng_s, &
-!                Theta  => INT_NODES%WN_theta%Thetas_s(:, Ntheta_s),   &
-!                Theta2 => INT_NODES%WN_theta%Thetas_s(:, Ntheta_r),   &
                 W_theta =>INT_NODES%WN_theta%Ws(:, Ntheta_s), &
                 W_theta2=>INT_NODES%WN_theta%Ws(:, Ntheta_r), &
- !               Phi=>INT_NODES%WN_phi%Phi(1:INT_NODES%WN_phi%Ng_s, Nphi_rs),   &
                 W_phi=>INT_NODES%WN_phi%Ws, &
                 SinTheta =>INT_NODES%WN_theta%Q_Sin_Theta_s(:, Ntheta_s),&
                 SinTheta2=>INT_NODES%WN_theta%Q_Sin_Theta_s(:, Ntheta_r)&
-!                phi_r=>INT_NODES%Wn_phi%Phi_r(Iphi_r),&
-!                theta_r => INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_r),&
-!                theta_r2=> INT_NODES%Wn_theta%Thetas_r(Itheta_r, Ntheta_s),&
-!                phi_s=>GRID_LAT%phis(Nphi_rs-1:Nphi_rs),&
-!                theta_s=>  GRID_LAT%thetas(Ntheta_s-1:Ntheta_s),&
-!                theta_s2=> GRID_LAT%thetas(Ntheta_r-1:Ntheta_r),&
-!                c_r1=>INT_NODES%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r),&
-!                c_r2=>INT_NODES%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s),&
-!                c_s1=>GRID_LAT%SinTheta_C(Ntheta_s),&
-!                c_s2=>GRID_LAT%SinTheta_C(Ntheta_r),&
-!               dtheta1=>GRID_LAT%Dtheta(Ntheta_s),&
-!                dtheta2=>GRID_LAT%Dtheta(Ntheta_r)&
                 )
 
 
@@ -1780,13 +1763,6 @@ CONTAINS
                 ENDDO
 
             ENDDO
-#ifdef debug
-        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Itheta_r==3) THEN
-            PRINT*, "G_P_P", G_E_SYMM1(1, PR_A2A_PP )
-
-            STOP 16
-        ENDIF
-#endif
 
         END ASSOCIATE
     ENDSUBROUTINE
@@ -1841,8 +1817,6 @@ CONTAINS
         REAL(DP) :: TMP(S2O_E_TT:S2O_E_RR)
         TMP=R_ZERO
         ASSOCIATE(Ktheta=>INT_NODES%WN_theta%Ng_s, Kphi=>INT_NODES%WN_phi%Ng_s, &
-                Theta  => INT_NODES%WN_theta%Thetas_s(:, Ntheta_s),   &
-                Theta2 => INT_NODES%WN_theta%Thetas_s(:, Ntheta_r),   &
                 W_theta =>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_s), &
                 W_theta2=>INT_NODES%WN_theta%Ws(1:INT_NODES%WN_theta%Ng_s, Ntheta_r), &
                 Phi=>INT_NODES%WN_phi%Phi(1:INT_NODES%WN_phi%Ng_s, Nphi_rs),   &
@@ -1882,17 +1856,6 @@ CONTAINS
                     E_SYMM1, E_NSYMM1, E_SYMM2, E_NSYMM2)
 
 
-                DO Ir=1, FT(IE_LP)%Nrr
-                    DO Jphi=1, Kphi
-
-                     !   E_SYMM1(Jphi, Ir, PR_A2A_TP)=E_SYMM1(Jphi, Ir, PR_A2A_TP)*SinTheta(Itheta_s)
-
-                      !  E_SYMM2(Jphi, Ir, PR_A2A_TP)=E_SYMM2(Jphi, Ir, PR_A2A_TP)*SinTheta2(Itheta_s)
-
-!                        E_SYMM1(Jphi, Ir, PR_A2A_RR)=E_SYMM1(Jphi, Ir, PR_A2A_RR)*SinTheta(Itheta_s)
-                    ENDDO
-                ENDDO
-
                 DO Ir=1, FT(IE_LR)%Nrr
                     DO Jphi=1, Kphi
                         E_NSYMM1(Jphi, Ir, PR_A2A_TR)=E_NSYMM1(Jphi, Ir, PR_A2A_TR)*SinTheta(Itheta_s)
@@ -1905,17 +1868,6 @@ CONTAINS
                     ENDDO
                 ENDDO
 
-                DO Ir=1, FT(IE_LP)%Nrr
-                  !  G_E_SYMM1(Ir, PR_A2A_TP)=G_E_SYMM1(Ir, PR_A2A_TP)+SUM(E_SYMM1(:, Ir, PR_A2A_TP)*W_phi)*&
-                  !      W_theta(Itheta_s)*Wr(1)
-    !                G_E_SYMM1(Ir, PR_A2A_RR)=G_E_SYMM1(Ir, PR_A2A_RR)+SUM(E_SYMM1(:, Ir, PR_A2A_RR)*W_phi)*&
-    !                    W_theta(Itheta_s)*Wr(1)
-                ENDDO
-
-                DO Ir=1, FT(IE_LP)%Nrr
-                  !  G_E_SYMM2(Ir, PR_A2A_TP)=G_E_SYMM2(Ir, PR_A2A_TP)+SUM(E_SYMM2(:, Ir, PR_A2A_TP)*W_phi)*&
-                  !      W_theta2(Itheta_s)*Wr(2)
-                ENDDO
 
                 DO Icmp=PR_A2A_TR, PR_A2A_PR
                     DO Ir=1, FT(IE_LR)%Nrr
@@ -1955,42 +1907,25 @@ CONTAINS
         COMPLEX(DP) :: F_RR(Kphi,FT(IE_RR)%Nrr)
         COMPLEX(DP) :: DER12(Kphi, FT(IE_LP)%Nrr, 2, IE_LP:IE_LT )
         COMPLEX(DP) :: DER(Kphi, FT(IE_LR)%Nrr)
-        !CALL START_TIMER(T_A)
+        
         a2= Q_delta_sin_SR+&
-            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
+            INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s)*&
+            INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r)*&
             INT_GRID%WN_phi%Q_delta_sin2(1 : Kphi, Iphi_r, Nphi)
 
         a=SQRT(a2)
         a2=R_TWO*a2
-        !CALL STOP_TIMER(T_A)
-
-        !CALL START_TIMER(T_II)
 
         II=GET_INTERVAL(a,TABLE)
 
-        !CALL STOP_TIMER(T_II)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
-
-
-#ifdef debug
-        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Nphi==3) THEN
-            PRINT*, "II", II
-            PRINT*, "DER12 1 LP", DER12(:, 1, 1, IE_LP )
-            PRINT*, "DER12 2 LP", DER12(:, 1, 2, IE_LP )
-
-            PRINT*, "DER12 1 LT", DER12(:, 1, 1, IE_LT )
-            PRINT*, "DER12 2 LT", DER12(:, 1, 2, IE_LT )
-        ENDIF
-#endif
-
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
             F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
             Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
             E_SYMM1, E_NSYMM1)
 
-        !CALL START_TIMER(T_a)
         a2= Q_delta_sin_RS+&
             INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_r)*INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_s)*&
             INT_GRID%WN_phi%Q_delta_sin2(1: Kphi, Iphi_r, Nphi)
@@ -1998,11 +1933,7 @@ CONTAINS
         a=SQRT(a2)
 
         a2=R_TWO*a2
-        !CALL STOP_TIMER(T_A)
-
-        !CALL START_TIMER(T_II)
         II=GET_INTERVAL(a,TABLE)
-        !CALL STOP_TIMER(T_II)
 
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
@@ -2108,15 +2039,24 @@ CONTAINS
                 cos_theta_s=>INT_GRID%WN_theta%Q_Cos_Theta_s(Itheta_s, Ntheta_s),&
                 sin_theta_r=>INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r),&
                 cos_theta_r=>INT_GRID%WN_theta%Q_Cos_Theta_r(Itheta_r, Ntheta_r)&
-               )
-           E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
-               sin_theta_s, cos_theta_s, DER12_PT)
+                )
+            E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s, DER12_PT)
 
-           E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
-               sin_theta_s, cos_theta_s, DER_P)
+            E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s, DER_P)
 
-           E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
-               sin_theta_s, cos_theta_s, DER_P)
+            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s, DER_P)
         END ASSOCIATE
     ENDSUBROUTINE
 
@@ -2133,41 +2073,46 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E_NSYMM(:,:, PR_A2A_TR:)
 
         ASSOCIATE(&
-                sin_dphi=>INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
-                cos_dphi=>INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
                 sin_theta_s=>INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s),&
                 cos_theta_s=>INT_GRID%WN_theta%Q_Cos_Theta_s(Itheta_s, Ntheta_s),&
                 sin_theta_r=>INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r),&
                 cos_theta_r=>INT_GRID%WN_theta%Q_Cos_Theta_r(Itheta_r, Ntheta_r)&
                 )
-            E_SYMM(:,:, PR_A2A_TT)=FINALIZE_G_E_THETA_THETA(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            E_SYMM(:,:, PR_A2A_TT)=FINALIZE_G_E_THETA_THETA(&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER12_PT)  
 
 
-            E_SYMM(:,:, PR_A2A_PP)=FINALIZE_G_E_PHI_PHI(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            E_SYMM(:,:, PR_A2A_PP)=FINALIZE_G_E_PHI_PHI(&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER12_PT)
-#ifdef debug
-        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Nphi==3) THEN
 
-            PRINT*, "sin_dphi",  sin_dphi
-            PRINT*, "cos_dphi", cos_dphi
-            PRINT*,  sin_theta_r, cos_theta_r, &  
-                sin_theta_s, cos_theta_s
-            PRINT*, "GPP", E_SYMM(:,1, PR_A2A_PP)
-
-            STOP 24
-        ENDIF
-#endif
-
-            E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, F_RR)
-            E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+
+            E_SYMM(:,:, PR_A2A_TP)=FINALIZE_G_E_THETA_PHI  (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER12_PT)
 
-            E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
 
-            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
         END ASSOCIATE
     ENDSUBROUTINE
@@ -2185,18 +2130,22 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E_NSYMM(:,:, PR_A2A_TR:)
 
         ASSOCIATE(&
-                sin_dphi=>INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
-                cos_dphi=>INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
                 sin_theta_s=>INT_GRID%WN_theta%Q_Sin_Theta_s(Itheta_s, Ntheta_s),&
                 cos_theta_s=>INT_GRID%WN_theta%Q_Cos_Theta_s(Itheta_s, Ntheta_s),&
                 sin_theta_r=>INT_GRID%WN_theta%Q_Sin_Theta_r(Itheta_r, Ntheta_r),&
                 cos_theta_r=>INT_GRID%WN_theta%Q_Cos_Theta_r(Itheta_r, Ntheta_r)&
                 )
 
-            E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            E_NSYMM(:,:, PR_A2A_TR)=FINALIZE_G_E_THETA_R (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
 
-            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
+            E_NSYMM(:,:, PR_A2A_PR)=FINALIZE_G_E_PHI_R (&
+                INT_GRID%WN_phi%Q_delta_sin(:, Iphi_r ,Nphi),&
+                INT_GRID%WN_phi%Q_delta_cos(:, Iphi_r ,Nphi),&
+                sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER_P)
         END ASSOCIATE
     ENDSUBROUTINE
