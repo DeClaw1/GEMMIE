@@ -1973,23 +1973,22 @@ CONTAINS
         CALL PREPARE_SCALARS_DERIVATIVES_FOR_E_PACKED(FT, II, a2, DER12, DER, F_RR)
 
 
-
-
-        CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
-            F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
-            Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
-            E_SYMM1, E_NSYMM1)
 #ifdef debug
-        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Itheta_r==3) THEN
+        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Nphi==3) THEN
             PRINT*, "II", II
             PRINT*, "DER12 1 LP", DER12(:, 1, 1, IE_LP )
             PRINT*, "DER12 2 LP", DER12(:, 1, 2, IE_LP )
 
             PRINT*, "DER12 1 LT", DER12(:, 1, 1, IE_LT )
             PRINT*, "DER12 2 LT", DER12(:, 1, 2, IE_LT )
-            PRINT*, "GPP", E_SYMM1(:,1, PR_A2A_PP)
         ENDIF
 #endif
+
+
+        CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_ALL(&
+            F_RR, DER, DER12, INT_GRID, Iphi_r, Nphi, &
+            Itheta_r, Ntheta_r, Itheta_s, Ntheta_s, &
+            E_SYMM1, E_NSYMM1)
 
         !CALL START_TIMER(T_a)
         a2= Q_delta_sin_RS+&
@@ -2147,6 +2146,18 @@ CONTAINS
 
             E_SYMM(:,:, PR_A2A_PP)=FINALIZE_G_E_PHI_PHI(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, DER12_PT)
+#ifdef debug
+        IF (Ntheta_r==90 .AND. Ntheta_s==90 .AND. Nphi==3) THEN
+
+            PRINT*, "sin_dphi",  sin_dphi
+            PRINT*, "cos_dphi", cos_dphi
+            PRINT*,  sin_theta_r, cos_theta_r, &  
+                sin_theta_s, cos_theta_s
+            PRINT*, "GPP", E_SYMM(:,1, PR_A2A_PP)
+
+            STOP 24
+        ENDIF
+#endif
 
             E_SYMM(:,:, PR_A2A_RR)=FINALIZE_G_E_R_R(sin_dphi, cos_dphi, sin_theta_r, cos_theta_r, &  
                 sin_theta_s, cos_theta_s, F_RR)
