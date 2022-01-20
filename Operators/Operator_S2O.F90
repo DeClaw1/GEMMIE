@@ -197,6 +197,8 @@ CONTAINS
 
         CALL CALCULATE_SERIES_S2O(run_data, I_source, S2O_OP)
 
+        IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_S2O(S2O_OP)
+
         ASSOCIATE(bkg=>S2O_OP%IE_OP%bkg, Domain=>S2O_OP%IE_OP%Domain,&
                 Nterms=>S2O_OP%IE_OP%Nterms, mpi=>S2O_OP%IE_OP%mpi,&
                 IE_OP=>S2O_OP%IE_OP, rad_op=>S2O_OP%IE_OP%rad_op, &

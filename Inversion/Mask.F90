@@ -45,12 +45,16 @@ CONTAINS
         INTEGER, ALLOCATABLE :: M(:,:)
         INTEGER :: N, I, Nx, Ny, L
         REAL(DP), ALLOCATABLE :: X1(:), Y1(:)
+
         N=1
         IF (PRESENT(Nit)) N=Nit
         Nx=SIZE(mask,2)
         Ny=SIZE(mask,3)
         L=SIZE(X)
-        ALLOCATE(X1(L+4), Y1(L+4))
+
+#define  _N_bnd 4
+
+        ALLOCATE(X1(L+4+_N_bnd), Y1(L+4+_N_bnd))
         X1(1:L)=X
         Y1(1:L)=Y
 
@@ -64,6 +68,11 @@ CONTAINS
         Y1(L+3)=R_ZERO
         Y1(L+4)=Ny*dy
 
+#if _N_bnd==4
+        CALL ADD_LOC_BNDS(X, Y, 4*dx, 4*dy, X1(L+5:), Y1(L+5:))
+#endif
+
+
         DO I=2, N
             CALL ADD_VIRTUAL_NODES(Nx, Ny, dx, dy, X1, Y1)
         ENDDO
@@ -74,6 +83,32 @@ CONTAINS
         CALL FINALIZE_MASK_FIX(M)
         CALL GENERATE_3D_MASK_BY_2D(M, mask)
     ENDSUBROUTINE
+
+
+    SUBROUTINE ADD_LOC_BNDS(X, Y, ddx, ddy, X1, Y1)
+        REAL(DP), INTENT(IN) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: ddx, ddy
+        REAL(DP), INTENT(OUT) :: X1(4), Y1(4)
+        REAL(DP) :: Xmin, Xmax, Ymin, Ymax
+        Xmin=MINVAL(X)-ddx
+        Xmax=MAXVAL(X)+ddx
+
+        Ymin=MINVAL(Y)-ddy
+        Ymax=MAXVAL(Y)+ddy
+
+        X1(1)=Xmin
+        Y1(1)=Ymin
+
+        X1(2)=Xmin
+        Y1(2)=Ymax
+
+        X1(3)=Xmax
+        Y1(3)=Ymin
+
+        X1(4)=Xmax
+        Y1(4)=Ymax
+    ENDSUBROUTINE
+
 
     SUBROUTINE GENERATE_3D_MASK_BY_2D(M, mask)
         INTEGER, INTENT(IN) :: M(:,:)
@@ -288,6 +323,7 @@ CONTAINS
         INTEGER, ALLOCATABLE  :: TMP(:,:)
         INTEGER ::  Ix, Iy, J, Ist    
         CALL GET_UNIQUE(SIZE(M), M, B)
+        IF (SIZE(B)==SIZE(M)) RETURN
         ALLOCATE(TMP(SIZE(M,1), SIZE(M,2)))
         TMP=M 
         IF (B(1)==-1) THEN
@@ -311,6 +347,7 @@ CONTAINS
         INTEGER, ALLOCATABLE  :: TMP(:,:,:)
         INTEGER :: Ix, Iy, Iz, J, Ist    
         CALL GET_UNIQUE(SIZE(M), M, B)
+        IF (SIZE(B)==SIZE(M)) RETURN
         ALLOCATE(TMP( SIZE(M,1), SIZE(M,2), SIZE(M,3)))
         TMP=M 
         IF (B(1)==-1) THEN

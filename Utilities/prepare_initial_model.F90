@@ -106,6 +106,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     SELECTCASE(input%mask_type(1))
         CASE(MASK_FROM_FILE) 
             CALL LOAD_MASK(TRIM(input%mask_file), m_data%mask)
+            CALL FINALIZE_MASK_FIX(m_data%mask)
         CASE(TRIVIAL_MASK) 
             CALL GENERATE_TRIIVAL_MASK(m_data%mask)
         CASE (VORONOI_MASK) 
@@ -419,6 +420,8 @@ CONTAINS
                     ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%siga)
                     input%siga=TRIM(arg)
                 CASE(flag_file_mask)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
                     ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%mask_file)
                     input%mask_file=TRIM(arg)
                     input%mask_type(1)=MASK_FROM_FILE
