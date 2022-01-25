@@ -454,6 +454,8 @@ CONTAINS
                     phi_recv(Iphi), sin_beta, cos_beta)
 
                 II=GET_INTERVAL(sin_alpha, SCALARS%TABLE)
+                II(1)=MAX(II(1),0)
+
                 v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SCALARS%TF(1))
 
                 E(Itheta, E_THETA, Iphi)=v(1,1)*cos_beta

@@ -90,7 +90,6 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
-
         IF ( .NOT. success ) THEN
             CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
             CALL FINALIZE_GEMMIE()

@@ -84,6 +84,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: GET_PROC_PER_SRC, RESHAPE_ANOMALY_BY_MPI, ADD_INPUT_DIR
     PUBLIC :: LOAD_PROJ_DATA, SET_SIGA_AS_BKG
     PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, LOAD_SPH_ANOMALY, LOAD_BACKGROUND_DATA_SPH
+    PUBLIC :: IS_SPHERICAL
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -273,21 +274,43 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(OUT)::anomaly
-        REAL(DP), INTENT(OUT), ALLOCATABLE :: siga(:,:,:)
+        REAL(DP), INTENT(OUT), ALLOCATABLE, OPTIONAL :: siga(:,:,:)
         TYPE (RUN_INPUT) :: run_data
         INTEGER :: IERROR
         CHARACTER (len=2048) :: ERR_MSG
 
         run_data%bkg=LOAD_BACKGROUND_DATA_SPH(input_data)
         anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, "Anomaly", run_data%bkg%MainSphereRadius, mpi)
-        ALLOCATE(run_data%SPH_Anomaly)
-        run_data%SPH_Anomaly=anomaly
-        run_data%input_data=>input_data
-        
-        CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
-        CALL ALLOCATE_SAME_SHAPE(run_data%siga,siga)
-        siga=run_data%siga
+        IF (PRESENT(siga)) THEN
+            ALLOCATE(run_data%SPH_Anomaly)
+            run_data%SPH_Anomaly=anomaly
+            run_data%input_data=>input_data
+
+            CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+            CALL ALLOCATE_SAME_SHAPE(run_data%siga,siga)
+            siga=run_data%siga
+        ENDIF
     ENDSUBROUTINE
+
+    FUNCTION IS_SPHERICAL(input_data) RESULT(RES)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        LOGICAL :: RES
+        CHARACTER(len=:), ALLOCATABLE :: problem 
+        CALL SET_IF_DEFINED(input_data, "Problem type", &
+            problem, PROBLEM_SPHERICAL_3D)
+        SELECTCASE( problem)
+            CASE(PROBLEM_SPHERICAL_3D)
+                RES=.TRUE.
+            CASE(PROBLEM_SPHERICAL_1D)
+                RES=.TRUE.
+            CASE( PROBLEM_CARTESIAN_3D)
+                RES=.FALSE.
+            CASE( PROBLEM_CARTESIAN_1D)
+                RES=.FALSE.
+        ENDSELECT
+    ENDFUNCTION
+
+
 
     FUNCTION LOAD_SOLVER_CTL(input_data,implemented, main_dir) RESULT(solver_ctl)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -1262,6 +1285,10 @@ CONTAINS
         IF (ASSOCIATED(input_data)) THEN
             CALL FSON_GET(input_data, "FGMRES",fgmres)
 
+            IF (.NOT. ASSOCIATED(fgmres)) THEN
+                CALL LOGGER_ERROR("No information about FGMRES parameters")
+                STOP 21
+            ENDIF
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "OuterBufferSize", &
                 "Size of outer buffer for FGMRES", buf_length)
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "InnerBufferSize",&
