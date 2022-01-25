@@ -1200,7 +1200,7 @@ CONTAINS
         max_ak=AG_K
         CALL GET_MIN(min_ak, mpi%comm)
         CALL GET_MAX(max_ak, mpi%comm)
-        CALL PRINTF_LOG("AG_K", [min_ak, max_ak])
+        IF (min_ak/=max_ak) CALL PRINTF_LOG("AG_K", [min_ak, max_ak])
 #endif
     ENDSUBROUTINE
 

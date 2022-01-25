@@ -1,0 +1,197 @@
+
+{
+	"Problem type": "SPHERICAL 3D",
+
+	"Solve Equation": true, 
+	"Save Solution": true, 
+
+	"Calculate EM fields":true, 
+
+	"Output directory": "Shell_loc", 
+	"Input  directory": "", 
+
+	"Reuse tensors": true,
+
+	"Computational Parameters":
+	{
+		"N"    : 400000,
+		"N_RC" : 400000,
+		"Use optimal conductivity" : true,
+		"Use only lateral components": false,
+
+
+		"Ngauss_IE_phi"   : 16,
+		"Ngauss_IE_theta" : 16,
+
+		"Ngauss_RC_phi"   : 64,
+		"Ngauss_RC_theta" : 64,
+
+		"High lattitudes" : 12,
+
+		"Step pow": 16, 
+		"Q accuracy": 1e-4,
+
+		"T1":5,
+		"T2":5,
+
+		"Only scalars":false
+	},
+	"Model Radius":6381200,
+
+	"Anomaly":{
+		"Radius of Anomaly": 6371200,
+		"Globe": false,   
+		"Nphi"      : 200,
+		"Ntheta"    : 300,
+		"Theta range": [80, 110],
+		"Phi range" :[30, 50],
+		"rdepths": [0, 22000 ],
+
+		"Conductivity": "oc_sed_loc_shell.h5" 
+	}
+	,
+	"Recievers":{
+
+		"Radius of Recievers Domain": 6371200,
+
+		"Depths": [0]
+	},
+
+
+
+	"Sources":[
+		{ 
+			"Period": 300,
+			"Source Type": "Source for tippers",
+			"Pole Theta": 0,
+			"Pole Phi": 0,
+			"Output suffix": "MT_300_s_pol_1_t"
+		},
+		{ 
+			"Period": 300,
+			"Source Type": "Source for tippers",
+			"Pole Theta": 135,
+			"Pole Phi": 180,
+			"Output suffix": "MT_300_s_pol_2_t"
+		},
+		{ 
+			"Period": 300,
+			"Source Type": "Source for tippers",
+			"Pole Theta": 135,
+			"Pole Phi": 270,
+			"Output suffix": "MT_300_s_pol_3_t"
+		}
+
+	],
+
+	"FGMRES":{
+		"OuterBufferSize": 100,
+		"InnerBufferSize": 100,
+		"MaxRestart":300,
+		"Tolerance":1e-7
+	},
+
+	"Background":{ 
+
+		"Thickness":[
+			1e4,
+			22000,
+			1.20000000e+04,
+			1.20000000e+04,
+			1.50000000e+04,
+			1.50000000e+04,
+			1.30000000e+04,
+			1.50000000e+04,
+			1.50000000e+04,
+			1.70000000e+04,
+			2.00000000e+04,
+			2.30000000e+04,
+			2.50000000e+04,
+			3.00000000e+04,
+			3.50000000e+04,
+			3.50000000e+04,
+			4.00000000e+04,
+			4.00000000e+04,
+			4.00000000e+04,
+			4.00000000e+04,
+			5.00000000e+04,
+			6.00000000e+04,
+			5.00000000e+04,
+			6.00000000e+04,
+			7.00000000e+04,
+			7.00000000e+04,
+			8.00000000e+04,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.10000000e+05,
+			1.10000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			1.00000000e+05,
+			9.00000000e+04
+		],
+
+
+		"Conductivity":[
+			1e-10,
+			1e-2,
+			3.20000000e-04,
+			3.20000000e-04,
+			3.40000000e-04,
+			3.90000000e-04,
+			5.00000000e-04,
+			7.30000000e-04,
+			1.16000000e-03,
+			2.03000000e-03,
+			3.74000000e-03,
+			7.01000000e-03,
+			1.29300000e-02,
+			2.18200000e-02,
+			3.13700000e-02,
+			4.03000000e-02,
+			4.77500000e-02,
+			5.62600000e-02,
+			6.93900000e-02,
+			9.01400000e-02,
+			1.36980000e-01,
+			2.58180000e-01,
+			5.58710000e-01,
+			9.80340000e-01,
+			1.13267000e+00,
+			1.17502000e+00,
+			1.19377000e+00,
+			1.21470000e+00,
+			1.22527000e+00,
+			1.24674000e+00,
+			1.30836000e+00,
+			1.49968000e+00,
+			1.89385000e+00,
+			2.46800000e+00,
+			3.18402000e+00,
+			3.84989000e+00,
+			4.19080000e+00,
+			4.32177000e+00,
+			4.37388000e+00, 		 
+			4.38075000e+00,
+			4.36998000e+00,
+			4.37026000e+00, 
+			4.38499000e+00,
+			4.38851000e+00,
+			4.37654000e+00,
+			4.37371000e+00,
+			4.37127000e+00,
+			1e5]
+	}
+}

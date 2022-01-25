@@ -452,7 +452,7 @@ CONTAINS
 
                 CALL GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta_recv(Itheta),&
                     phi_recv(Iphi), sin_beta, cos_beta)
-
+   
                 II=GET_INTERVAL(sin_alpha, SCALARS%TABLE)
                 II(1)=MAX(II(1),0)
 

@@ -1686,7 +1686,7 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
         TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: fields
-        COMPLEX(DP),  INTENT(INOUT) :: E0(:,:,:,:)
+        COMPLEX(DP),  INTENT(INOUT) :: E0(:,:,:,run_data%SPH_Anomaly%Nphi_loc(1):)
         INTEGER ::  Nphi1, Nphi2
         INTEGER :: Iphi, Ic, Itheta, Ir
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
@@ -1699,7 +1699,7 @@ CONTAINS
                 run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(1))
             Nphi2=MIN(run_data%SPH_Anomaly%Nphi_loc(2),&
                 run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
-
+            
             DO Iphi=Nphi1, Nphi2
                 DO  Ic=E_THETA, E_R
                     DO Itheta=Ntheta(1), Ntheta(2) 

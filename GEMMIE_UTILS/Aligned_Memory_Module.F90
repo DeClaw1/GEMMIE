@@ -7,17 +7,16 @@ MODULE ALIGNED_MEMORY_MANAGER
 
     TYPE :: MEM_LIST_ELEM
         TYPE(C_PTR) :: ptr= C_NULL_PTR
-        LOGICAL :: free=.TRUE.
         INTEGER(C_INTPTR_T) :: mem_len
         TYPE( MEM_LIST_ELEM), POINTER :: next=>NULL()
     ENDTYPE
 
-    TYPE :: MEMORY_PULL_TYPE
+    TYPE :: MEMORY_POOL_TYPE
         TYPE(MEM_LIST_ELEM), POINTER :: mem_in_use=>NULL()
         TYPE(MEM_LIST_ELEM), POINTER :: mem_free=>NULL()
     ENDTYPE
 
-    TYPE (MEMORY_PULL_TYPE) :: MAIN_MEM_PULL
+    TYPE (MEMORY_POOL_TYPE), SAVE :: MAIN_MEM_POOL
 
     INTEGER(C_INTPTR_T), SAVE :: ALLOC_LEN=0
     INTEGER(C_INTPTR_T), SAVE :: IN_USE_LEN=0
@@ -30,7 +29,7 @@ MODULE ALIGNED_MEMORY_MANAGER
     PUBLIC :: GET_ALIGNED_MEMORY
     PUBLIC :: FREE_ALIGNED_MEMORY
     PUBLIC :: DEALLOCATE_ALIGNED_MEMORY
-    PUBLIC :: DESTROY_MEMORY_PULL 
+    PUBLIC :: DESTROY_MEMORY_POOL 
     PUBLIC :: GET_ALIGNED_MEM_INFO
 
 CONTAINS
@@ -42,7 +41,7 @@ CONTAINS
         INTEGER(C_INTPTR_T) :: th64, len64
         len64=INT(length, KIND=C_INTPTR_T)
         th64=INT(len_th, KIND=C_INTPTR_T)
-        CALL GET_MEMORY_FROM_PUL(MAIN_MEM_PULL, len64, th64, ptr) 
+        CALL GET_MEMORY_FROM_POOL(MAIN_MEM_POOL, len64, th64, ptr) 
     ENDSUBROUTINE
 
     SUBROUTINE GET_ALIGNED_MEMORY_64(length, len_th, ptr)
@@ -51,24 +50,24 @@ CONTAINS
         TYPE(C_PTR), INTENT(OUT) :: ptr
         INTEGER(C_INTPTR_T) :: th64
         th64=INT(len_th, KIND=C_INTPTR_T)
-        CALL GET_MEMORY_FROM_PUL(MAIN_MEM_PULL, length, th64, ptr) 
+        CALL GET_MEMORY_FROM_POOL(MAIN_MEM_POOL, length, th64, ptr) 
     ENDSUBROUTINE
 
     SUBROUTINE FREE_ALIGNED_MEMORY(ptr, IERROR)
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
-        CALL FREE_MEMORY_FROM_PUL(MAIN_MEM_PULL, ptr, IERROR)
+        CALL FREE_MEMORY_FROM_POOL(MAIN_MEM_POOL, ptr, IERROR)
     ENDSUBROUTINE
 
     SUBROUTINE DEALLOCATE_ALIGNED_MEMORY(ptr, IERROR)
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
-        CALL DEALLOCATE_MEMORY_FROM_PUL(MAIN_MEM_PULL, ptr, IERROR)
+        CALL DEALLOCATE_MEMORY_FROM_POOL(MAIN_MEM_POOL, ptr, IERROR)
     ENDSUBROUTINE
 
 
-    SUBROUTINE GET_MEMORY_FROM_PUL(mem_pull, length, len_th, ptr)
-        TYPE(MEMORY_PULL_TYPE), INTENT(INOUT) :: mem_pull
+    SUBROUTINE GET_MEMORY_FROM_POOL(mem_pull, length, len_th, ptr)
+        TYPE(MEMORY_POOL_TYPE), INTENT(INOUT) :: mem_pull
         INTEGER(C_INTPTR_T), INTENT(IN) :: length, len_th
         TYPE(C_PTR), INTENT(OUT) :: ptr
         TYPE( MEM_LIST_ELEM), POINTER :: elem
@@ -94,7 +93,6 @@ CONTAINS
         ALLOCATE(elem)
         elem%ptr=fftw_alloc_complex(length)
         elem%mem_len=length
-        elem%free=.FALSE.
         elem%next=>NULL()
         ALLOC_LEN=ALLOC_LEN+length
         IN_USE_LEN=IN_USE_LEN+length
@@ -122,8 +120,8 @@ CONTAINS
         IF (ASSOCIATED(elem_free, mem_list)) mem_list=>mem_list%next 
     ENDSUBROUTINE
 
-    SUBROUTINE FREE_MEMORY_FROM_PUL(mem_pull, ptr, IERROR)
-        TYPE(MEMORY_PULL_TYPE), INTENT(INOUT) :: mem_pull
+    SUBROUTINE FREE_MEMORY_FROM_POOL(mem_pull, ptr, IERROR)
+        TYPE(MEMORY_POOL_TYPE), INTENT(INOUT) :: mem_pull
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
         TYPE( MEM_LIST_ELEM), POINTER :: elem_free
@@ -134,8 +132,8 @@ CONTAINS
         mem_pull%mem_free=>elem_free
     ENDSUBROUTINE
 
-    SUBROUTINE DEALLOCATE_MEMORY_FROM_PUL(mem_pull, ptr, IERROR)
-        TYPE(MEMORY_PULL_TYPE), INTENT(INOUT) :: mem_pull
+    SUBROUTINE DEALLOCATE_MEMORY_FROM_POOL(mem_pull, ptr, IERROR)
+        TYPE(MEMORY_POOL_TYPE), INTENT(INOUT) :: mem_pull
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
         TYPE( MEM_LIST_ELEM), POINTER :: elem_free
@@ -172,8 +170,8 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE DESTROY_MEMORY_PULL(mem_pull)
-        TYPE(MEMORY_PULL_TYPE), INTENT(INOUT) :: mem_pull
+    SUBROUTINE DESTROY_MEMORY_POOL(mem_pull)
+        TYPE(MEMORY_POOL_TYPE), INTENT(INOUT) :: mem_pull
         CALL DESTROY_MEM_LIST(mem_pull%mem_in_use)
         CALL DESTROY_MEM_LIST(mem_pull%mem_free)
     ENDSUBROUTINE
