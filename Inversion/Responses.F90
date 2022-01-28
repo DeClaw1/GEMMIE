@@ -376,15 +376,24 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: V(:,:)
         COMPLEX(DP), INTENT(OUT) :: RESP(:,:)
         COMPLEX(DP), OPTIONAL, INTENT(OUT) :: DResp_U(:,:,:,:), DResp_V(:,:,:,:)
-        COMPLEX(DP) :: R(SIZE(U,1),SIZE(U,2)), Q(SIZE(V,1), SIZE(V,2)), S(SIZE(V,1),SIZE(V,2))
+        COMPLEX(DP) :: R(SIZE(U,1), SIZE(U,2))
+        COMPLEX(DP) :: Q(SIZE(V,2), SIZE(V,1)), S(SIZE(V,1),SIZE(V,1))
+        COMPLEX(DP) :: Q2(SIZE(V,1), SIZE(V,1)), VT(SIZE(V,2), SIZE(V,1))
         INTEGER  :: I, J
         INTEGER :: Nu(2), Nv(2)
         Nu=SHAPE(U)
         Nv=SHAPE(V)
-        R=U
-        S=V
 
-        Q=INV_M(S)
+        R=U
+        IF (Nv(1)==Nv(2)) THEN
+            S=V
+            Q=INV_M(S)
+        ELSE
+            VT=CONJG(TRANSPOSE(V))
+            S=MATMUL(V, VT)
+            Q2=INV_M(S)
+            Q=MATMUL(VT, S)
+        ENDIF
 
         RESP=MATMUL(R,Q)
 

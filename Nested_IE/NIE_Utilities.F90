@@ -43,6 +43,10 @@ MODULE NIE_UTILITIES
     PUBLIC :: PREPARE_INTERPOLANT
     PUBLIC :: CALCULATE_BY_INTERPOLANT
     PUBLIC :: GET_PROJECTION_COEFFS
+
+    PUBLIC :: SMOOTH_ALONG_X
+    PUBLIC :: SMOOTH_ALONG_Y
+    PUBLIC :: SMOOTH_ALONG_Z
 CONTAINS
 
     PURE FUNCTION INSIDE_LOCAL_DOMAIN_COORDS(NIE, z, x ,y) RESULT(RES)
@@ -356,25 +360,25 @@ CONTAINS
                 NIE_domain%Nphi_loc(1):NIE_domain%Nphi_loc(2))
         ENDDO
 
-        CALL INTERP_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_THETA)) 
-        CALL INTERP_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_THETA)) 
-        CALL INTERP_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_THETA))
+        CALL SMOOTH_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_THETA)) 
+        CALL SMOOTH_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_THETA)) 
+        CALL SMOOTH_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_THETA))
 
 
-        CALL INTERP_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_PHI)) 
-        CALL INTERP_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_PHI)) 
-        CALL INTERP_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_PHI)) 
+        CALL SMOOTH_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_PHI)) 
+        CALL SMOOTH_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_PHI)) 
+        CALL SMOOTH_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_PHI)) 
 
-        CALL INTERP_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_R)) 
-        CALL INTERP_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_R))
+        CALL SMOOTH_ALONG_PHI(NIE_domain, mpi, F_out(:,:,:,:,:,:, E_R)) 
+        CALL SMOOTH_ALONG_THETA(NIE_domain, F_out(:,:,:,:,:,:, E_R))
         IF (ALL( (ABS(sig_b/sig_b(NIE_domain%Nr_loc_dom(1))-C_ONE)<1e-10_DP))) THEN
-            CALL INTERP_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_R))
+            CALL SMOOTH_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_R))
         ELSE
-            CALL INTERP_ALONG_R_W_COND(NIE_domain, sig_b, F_out(:,:,:,:,:,:, E_R))
+            CALL SMOOTH_ALONG_R_W_COND(NIE_domain, sig_b, F_out(:,:,:,:,:,:, E_R))
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE INTERP_ALONG_R(NIE_domain, F_out) 
+    SUBROUTINE SMOOTH_ALONG_R(NIE_domain, F_out) 
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(INOUT) :: F_out(0:, NIE_domain%Nr_loc_plus_dom(1):,&
             1:, 1:, 1:, 1:)
@@ -403,7 +407,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE INTERP_ALONG_R_W_COND(NIE_domain, csigma, F_out) 
+    SUBROUTINE SMOOTH_ALONG_R_W_COND(NIE_domain, csigma, F_out) 
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(IN) :: csigma(:)
         COMPLEX(DP), INTENT(INOUT) :: F_out(0:, NIE_domain%Nr_loc_plus_dom(1):,&
@@ -433,7 +437,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE INTERP_ALONG_THETA(NIE_domain, F_out) 
+    SUBROUTINE SMOOTH_ALONG_THETA(NIE_domain, F_out) 
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(INOUT) :: F_out(1:, 1:,&
             0:, NIE_domain%NTheta_loc_plus_dom(1):, 1:, 1:)
@@ -459,7 +463,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE INTERP_ALONG_PHI(NIE_domain, mpi, F_out)
+    SUBROUTINE SMOOTH_ALONG_PHI(NIE_domain, mpi, F_out)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), INTENT(INOUT) :: F_out(1:, 1:,&
@@ -469,13 +473,13 @@ CONTAINS
         FS=SHAPE(F_out)
         K=PRODUCT(FS(1:4))
         IF (mpi%comm_size==1) THEN
-            CALL INTERP_ALONG_PHI_SERIAL(NIE_domain,K, F_out)
+            CALL SMOOTH_ALONG_PHI_SERIAL(NIE_domain,K, F_out)
             RETURN
         ENDIF
-        CALL INTERP_ALONG_PHI_MPI(NIE_domain,K, mpi, F_out)
+        CALL SMOOTH_ALONG_PHI_MPI(NIE_domain,K, mpi, F_out)
     ENDSUBROUTINE
 
-    SUBROUTINE INTERP_ALONG_PHI_MPI(NIE_domain, K,  mpi, F_out) 
+    SUBROUTINE SMOOTH_ALONG_PHI_MPI(NIE_domain, K,  mpi, F_out) 
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         INTEGER, INTENT(IN) ::K
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -517,7 +521,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE INTERP_ALONG_PHI_SERIAL(NIE_domain, K, F_out) 
+    SUBROUTINE SMOOTH_ALONG_PHI_SERIAL(NIE_domain, K, F_out) 
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         INTEGER, INTENT(IN) :: K
         COMPLEX(DP), INTENT(INOUT) :: F_out(K, 0: NIE_domain%P_INTERP, &
@@ -537,4 +541,219 @@ CONTAINS
             ENDIF
         ENDDO
     ENDSUBROUTINE
+
+
+    SUBROUTINE SMOOTH_ALONG_X(NIE_domain, F) 
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(INOUT) :: F(1:, 1:, 1:, 0:, 1:, &
+            NIE_domain%Ntheta_loc_plus_dom(1):, 1:)
+        INTEGER :: IERROR
+        INTEGER :: Iz, Ic, Izp, Iyp, Iy,S
+        REAL(DP) :: X(0:NIE_domain%Ntheta_loc_dom(2)-NIE_domain%Ntheta_loc_dom(1))
+        COMPLEX(DP) :: TMP(SIZE(F,4),  SIZE(X)-1)
+        IF (NIE_domain%Ntheta_loc_dom(2)-NIE_domain%Ntheta_loc_dom(1)==0) RETURN
+        DO Iy=0, SIZE(X)-1
+            X(Iy)=Iy*NIE_domain%Cart_Main_Domain%dx
+        ENDDO
+        S=SIZE(F,4)-2
+        DO Iy=1, SIZE(F,7)
+            DO Iyp=1,SIZE(F, 5)
+                DO Izp=1, SIZE(F, 3)
+                    DO Ic=1, SIZE(F, 2)
+                        DO Iz=1, SIZE(F, 1) 
+                            TMP=F(Iz, Ic, Izp, :, Iyp, &
+                                NIE_domain%Ntheta_loc_dom(1) :NIE_domain%Ntheta_loc_dom(2), Iy)
+                            CALL CREATE_APPROX_SPLINE(X, TMP,S+1, S+1, S, IERROR) 
+                            IF (IERROR/=0) THEN
+                                IF (IERROR==1) THEN
+                                    PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
+                                        S+1, S+1, S
+                                ENDIF
+                                PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
+                                STOP 45
+                            ENDIF
+                            F(Iz, Ic, Izp, :, Iyp, &
+                                NIE_domain%Ntheta_loc_dom(1) :NIE_domain%Ntheta_loc_dom(2), Iy)=TMP
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE SMOOTH_ALONG_Z(NIE_domain, csigma, F) 
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(IN) :: csigma(:)
+        COMPLEX(DP), INTENT(INOUT) :: F(:, :,:,:,:,:,:)
+        INTEGER :: K, FS(7), Pz
+        IF (NIE_domain%Nr_loc_dom(2)-NIE_domain%Nr_loc_dom(1)==0) RETURN
+        FS=SHAPE(F)
+        K=PRODUCT(FS(4:))
+        Pz=FS(3)-1
+        IF (ALL( (ABS(csigma/csigma(1)-C_ONE)<1e-10_DP))) THEN
+            CALL SMOOTH_ALONG_Z_CONT(NIE_domain, K, Pz, E_Z, F) 
+        ELSE
+            CALL SMOOTH_ALONG_Z_CONT(NIE_domain, K, Pz, E_Y, F)
+            CALL SMOOTH_ALONG_Z_EZ(NIE_domain, K, Pz, csigma,  F) 
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SMOOTH_ALONG_Z_CONT(NIE_domain, K, Pz, Lc, F) 
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        INTEGER, INTENT(IN) :: K, Pz, Lc
+        COMPLEX(DP), INTENT(INOUT) :: F(&
+            NIE_domain%Nr_loc_plus_dom(1):NIE_domain%Nr_loc_plus_dom(2)&
+            ,E_X:E_Z, 0: Pz, K)
+        INTEGER :: IERROR
+        INTEGER ::  Ik, Ic, Ipz, Iz
+        COMPLEX(DP) :: TMP(0:Pz, NIE_domain%Nr_loc_dom(1) :NIE_domain%Nr_loc_dom(2))
+        IF (NIE_domain%Nr_loc_dom(2)-NIE_domain%Nr_loc_dom(1)==0) RETURN
+
+        DO Ik=1, K
+            DO Ic=E_X, Lc
+                DO Iz=NIE_domain%Nr_loc_dom(1) ,NIE_domain%Nr_loc_dom(2)
+                    DO Ipz=0, Pz
+                        TMP(Ipz, Iz)=F(Iz,Ic, Ipz, Ik)
+                    ENDDO
+                ENDDO
+                CALL CREATE_APPROX_SPLINE(&
+                    NIE_domain%Cart_Main_Domain%z(&
+                    NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)), &
+                    TMP, Pz, Pz, Pz-1, IERROR) 
+                IF (IERROR/=0) THEN
+                    IF (IERROR==1) THEN
+                        PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
+                            Pz, Pz, Pz-1
+                    ENDIF
+                    PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
+                    STOP 45
+                ENDIF
+                DO Ipz=0, Pz
+                    DO Iz=NIE_domain%Nr_loc_dom(1) ,NIE_domain%Nr_loc_dom(2)
+                        F(Iz,Ic, Ipz, Ik)=TMP(Ipz, Iz)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE SMOOTH_ALONG_Z_EZ(NIE_domain, K, Pz, csigma,  F) 
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        INTEGER, INTENT(IN) :: K, Pz
+        COMPLEX(DP), INTENT(IN) :: csigma(:)
+        COMPLEX(DP), INTENT(INOUT) :: F(&
+            NIE_domain%Nr_loc_plus_dom(1):NIE_domain%Nr_loc_plus_dom(2)&
+            ,E_X:E_Z, 0: Pz, K)
+        INTEGER :: IERROR
+        INTEGER ::  Ik,  Ipz, Iz
+        COMPLEX(DP) :: TMP(0:Pz, NIE_domain%Nr_loc_dom(1) :NIE_domain%Nr_loc_dom(2))
+        IF (NIE_domain%Nr_loc_dom(2)-NIE_domain%Nr_loc_dom(1)==0) RETURN
+
+        DO Ik=1, K
+                DO Iz=NIE_domain%Nr_loc_dom(1) ,NIE_domain%Nr_loc_dom(2)
+                    DO Ipz=0, Pz
+                        TMP(Ipz, Iz)=F(Iz, E_Z, Ipz, Ik)
+                    ENDDO
+                ENDDO
+                CALL CREATE_APPROX_SPLINE(&
+                    NIE_domain%Cart_Main_Domain%z(&
+                    NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)), &
+                    TMP,  csigma,    Pz, Pz, IERROR) 
+                IF (IERROR/=0) THEN
+                    IF (IERROR==1) THEN
+                        PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
+                            Pz, Pz, Pz-1
+                    ENDIF
+                    PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
+                    STOP 45
+                ENDIF
+                DO Ipz=0, Pz
+                    DO Iz=NIE_domain%Nr_loc_dom(1) ,NIE_domain%Nr_loc_dom(2)
+                        F(Iz, E_Z, Ipz, Ik)=TMP(Ipz, Iz)
+                    ENDDO
+                ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE SMOOTH_ALONG_Y(NIE_domain, mpi, F)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(INOUT) :: F(:, :,:,:,:,:,:)
+        INTEGER :: K, FS(7), Py, Nx, Ny_loc
+        IF (NIE_domain%Nphi_loc_dom(2)-NIE_domain%Nphi_loc_dom(1)==0) RETURN
+        FS=SHAPE(F)
+        K=PRODUCT(FS(1:4))
+        IF (mpi%comm_size==1) THEN
+            PRINT*, "NOT IMPLEMENTED"
+            PRINT*, "In", __FILE__ , " at ", __LINE__
+            STOP 45
+            RETURN
+        ENDIF
+        Py=SIZE(F,5)-1
+        Nx=SIZE(F,6)
+        Ny_loc=SIZE(F,7)
+        CALL SMOOTH_ALONG_Y_MPI(NIE_domain, K, Py, Nx, Ny_loc,  mpi, F)
+    ENDSUBROUTINE
+
+    SUBROUTINE SMOOTH_ALONG_Y_MPI(NIE_domain, K, Py, Nx,Ny_loc,  mpi, F) 
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        INTEGER, INTENT(IN) ::K, Py, Nx, Ny_loc
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(INOUT) :: F(K, 0:Py, Nx, Ny_loc)
+        COMPLEX(DP), ALLOCATABLE :: TMP1(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: TMP2(:,:,:)
+        REAL(DP) :: Y(0:NIE_domain%Nphi_loc_dom(2)-NIE_domain%Nphi_loc_dom(1)+1)
+        INTEGER ::  K_loc(2), Ik, Iy, K2, Ix, S, Ip
+        INTEGER :: IERROR
+        
+        K2=K*SIZE(F,3)
+        K_loc= GET_SUB_ARRAY_INDEXES(K2, mpi)
+
+        ALLOCATE(TMP1(0:Py, K, SIZE(F,3),  Ny_loc))
+
+        ALLOCATE(TMP2(0:Py,K_loc(1):K_loc(2),&
+            NIE_domain%Nphi_loc_plus_dom(1):NIE_domain%Nphi_loc_plus_dom(2)))
+
+        DO Iy=1, Ny_loc
+            DO Ix=1, Nx
+                DO Ik=1, K
+                    TMP1(:, Ik, Ix, Iy)=F(Ik,:,Ix, Iy)
+                ENDDO
+            ENDDO
+        ENDDO
+
+        DO Iy=0, SIZE(Y)-1
+            Y(Iy)=Iy*NIE_domain%Cart_Main_Domain%dy
+        ENDDO
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(TMP1, mpi, TMP2)
+
+        S=Py-1
+        DO Ik=K_loc(1), K_loc(2)
+            CALL CREATE_APPROX_SPLINE(Y, TMP2(:,Ik, &
+               NIE_domain%Nphi_loc_dom(1): NIE_domain%Nphi_loc_dom(2)),&
+               Py, Py, Py-1, IERROR)
+            IF (IERROR/=0) THEN
+                IF (IERROR==1) THEN
+                    PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
+                        Py, Py, Py-1
+                ENDIF
+                PRINT*, IERROR, "?? in", __FILE__ , " at ", __LINE__
+                STOP 45
+            ENDIF
+        ENDDO
+
+        CALL DISTRIBUTED_TRANSPOSE_COMPLEX_1_2(TMP2, mpi, TMP1)
+
+        DO Iy=1, Ny_loc
+            DO Ix=1, Nx
+                DO Ip=0, Py
+                    DO Ik=1, K
+                        F(Ik, Ip, Ix, Iy)=TMP1(Ip, Ik, Ix, Iy)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
 ENDMODULE

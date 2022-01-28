@@ -282,6 +282,9 @@ CONTAINS
         CASE(30) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_1_0_1.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_1_0_1.inc' 
+        CASE(123) 
+            INCLUDE 'legendre_splines_include/approx_spline_matrix_4_3_4.inc' 
+            INCLUDE 'legendre_splines_include/approx_spline_rhs_4_3_4.inc' 
 #ifdef compile_all
         CASE(50) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_2_0_0.inc' 
@@ -396,9 +399,6 @@ CONTAINS
         CASE(122) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_4_2_4.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_4_2_4.inc' 
-        CASE(123) 
-            INCLUDE 'legendre_splines_include/approx_spline_matrix_4_3_4.inc' 
-            INCLUDE 'legendre_splines_include/approx_spline_rhs_4_3_4.inc' 
         CASE(125) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_5_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_5_0_0.inc' 
@@ -493,6 +493,8 @@ CONTAINS
         CASE DEFAULT 
             IF (PRESENT(IERROR)) THEN
                 IERROR=1
+                PRINT*, "CODE IN SELECT:", II
+                RETURN
             ELSE
                 PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
                         P_in, P_out, S_max

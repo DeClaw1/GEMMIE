@@ -25,6 +25,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_3
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_6
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_7
+        MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_1
         MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_2
         MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_3
         MODULE PROCEDURE ADD_REAL_DATA_SET_DIST_6
@@ -54,6 +55,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_7
         MODULE PROCEDURE GET_REAL_DATA_SET_DIST_3
         MODULE PROCEDURE GET_REAL_DATA_SET_DIST_2
+        MODULE PROCEDURE GET_REAL_DATA_SET_DIST_1
         MODULE PROCEDURE GET_REAL_DATA_SET_DIST_6
         MODULE PROCEDURE GET_REAL_DATA_SET_DIST_7
         MODULE PROCEDURE GET_REAL_DATA_SET_1
@@ -768,6 +770,20 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE ADD_REAL_DATA_SET_DIST_1(val, mpi, val_name, file_id, out_type)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        REAL(DP), INTENT(IN) :: val(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        INTEGER :: K
+        K=SAVE_AS_DEFAULT
+        IF (PRESENT(out_type)) THEN
+            K=out_type
+        ENDIF
+        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+    ENDSUBROUTINE
+
     SUBROUTINE ADD_REAL_DATA_SET_DIST_2(val, mpi, val_name, file_id, out_type)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -780,6 +796,14 @@ CONTAINS
             K=out_type
         ENDIF
         CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_REAL_DATA_SET_DIST_1(file_id, val_name, mpi, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(OUT) :: val(:)
+        CALL GET_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE GET_REAL_DATA_SET_DIST_2(file_id, val_name, mpi, val)

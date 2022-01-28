@@ -21,8 +21,10 @@ MODULE HDF5_IO
     PUBLIC :: LOAD_CONDUCTIVITY!, STORE_CONDUCTIVITY
     PUBLIC :: LOAD_CURRENTS_SPH
     PUBLIC :: LOAD_CURRENTS_CART
+    PUBLIC :: GET_OUTPUT_NAME_HDF5
 #ifdef USE_HDF5_IO
     PUBLIC :: STORE_FIELD_CMP
+    PUBLIC :: LOAD_FIELDS
 #endif
     CONTAINS
 
@@ -288,6 +290,8 @@ MODULE HDF5_IO
         ENDIF
     ENDSUBROUTINE
 
+
+
     SUBROUTINE REODRER_FIELD_CMP(I_cmp, I_bnd, E_in, E_out)
         INTEGER, INTENT(IN) :: I_cmp, I_bnd
         COMPLEX(DP), INTENT(IN) :: E_in(:,:,:,:)
@@ -362,7 +366,7 @@ MODULE HDF5_IO
 
     SUBROUTINE LOAD_CURRENTS_SPH(fname, mpi, J_ext_sph)
         CHARACTER(len=*), INTENT(IN) :: fname
-        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(MPI_STATE_TYPE) , INTENT(IN):: mpi
         COMPLEX(DP), INTENT(OUT):: J_ext_sph(:,:,:,:)
         INTEGER(HID_T) :: file_id
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:)
@@ -381,7 +385,7 @@ MODULE HDF5_IO
 
     SUBROUTINE LOAD_CURRENTS_CART(fname, mpi, J_ext_cart)
         CHARACTER(len=*), INTENT(IN) :: fname
-        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(MPI_STATE_TYPE) , INTENT(IN):: mpi
         COMPLEX(DP), INTENT(OUT):: J_ext_cart(:,:,:,:,:,:,:)
         INTEGER(HID_T) :: file_id
         COMPLEX(DP), ALLOCATABLE :: TMP(:, :, :, :, :, :)
@@ -405,6 +409,74 @@ MODULE HDF5_IO
 
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
+
+    SUBROUTINE LOAD_FIELDS(fname, SPH, an, suff,  mpi, E, H, X, Y, Z)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        LOGICAL, INTENT(IN) :: SPH
+        CHARACTER(len=*), INTENT(IN) :: an
+        CHARACTER(len=*), INTENT(IN) :: suff
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), ALLOCATABLE, INTENT(OUT):: E(:,:), H(:,:)
+        REAL(DP), ALLOCATABLE, OPTIONAL, INTENT(OUT) :: X(:), Y(:), Z(:)
+        CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
+        CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
+        CHARACTER(len=6) :: nm_cmp(3)
+        CHARACTER(len=30) :: nm
+        INTEGER(HID_T) :: file_id
+        COMPLEX(DP), ALLOCATABLE :: TMP(:)
+        INTEGER, ALLOCATABLE :: N(:)
+        INTEGER :: I,J
+
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        IF (SPH) THEN
+            CALL GET_DIMENSIONS(file_id,'Theta', N)
+            nm_cmp=names_sph
+            IF (PRESENT(X)) THEN
+                ALLOCATE(X(N(1)))
+                CALL READ_ARRAY(file_id, 'Theta', mpi, X)
+            ENDIF
+            IF (PRESENT(Y)) THEN
+                ALLOCATE(Y(N(1)))
+                CALL READ_ARRAY(file_id, 'Phi', mpi, Y)
+            ENDIF
+            IF (PRESENT(Z)) THEN
+                ALLOCATE(Z(N(1)))
+                CALL READ_ARRAY(file_id, 'R', mpi, Z)
+            ENDIF
+        ELSE
+            CALL GET_DIMENSIONS(file_id,'X', N)
+            nm_cmp=names_cart
+            IF (PRESENT(X)) THEN
+                ALLOCATE(X(N(1)))
+                CALL READ_ARRAY(file_id, 'X', mpi, X)
+            ENDIF
+            IF (PRESENT(Y)) THEN
+                ALLOCATE(Y(N(1)))
+                CALL READ_ARRAY(file_id, 'Y', mpi, Y)
+            ENDIF
+            IF (PRESENT(Z)) THEN
+                ALLOCATE(Z(N(1)))
+                CALL READ_ARRAY(file_id, 'Z', mpi, Z)
+            ENDIF
+        ENDIF
+        ALLOCATE(E(3, N(1)), H(3,N(1)), TMP(N(1)))
+
+        E=C_ZERO
+        H=C_ZERO
+        DO I=1,3
+            DO J=1, LEN_TRIM(an)
+                nm='E'//an(J:J)//TRIM(nm_cmp(I))//suff
+                CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
+                E(I,:)=E(I,:)+TMP
+                nm='H'//an(J:J)//TRIM(nm_cmp(I))//suff
+                CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
+                H(I,:)=H(I,:)+TMP
+            ENDDO
+        ENDDO
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
 
 #endif
 

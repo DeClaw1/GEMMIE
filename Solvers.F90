@@ -436,6 +436,8 @@ CONTAINS
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: NIE_Currents(:)
 
+        COMPLEX(DP), ALLOCATABLE :: field_sm(:,:,:,:,:,:,:)
+        INTEGER ::  P_sm(3)
         INTEGER ::  I_src, Ns
 
         Ns=SIZE(run_data_prev%Sources)
@@ -444,22 +446,83 @@ CONTAINS
             CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
                 NIE_Currents(I_src)%J_ext_cart)
 
+            CALL REDISTRIBUTE_FOR_NESTED_CART(run_data_prev%NIE_DATA(I_n),&
+                results_prev%fields(I_src)%Nested(I_n)%J_loc_cart, mpi, &
+                field_sm)
 
             CALL HOP_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                run_data%CART_Anomaly, results_prev%fields(I_src)%Nested(I_n)%J_loc_cart,&
+                run_data%CART_Anomaly, &
+                field_sm,&
                 mpi, NIE_Currents(I_src)%J_ext_cart)
 
             CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
                 results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_cart)
 
+            P_sm(1)=MAX(3, run_data_prev%CART_Anomaly%Pz+1, &
+                run_data%CART_Anomaly%Pz+1)
+
+            P_sm(2)=MAX(3, run_data_prev%CART_Anomaly%Px+1, &
+                run_data%CART_Anomaly%Px+1)
+            P_sm(3)=MAX(3, run_data_prev%CART_Anomaly%Py+1, &
+                run_data%CART_Anomaly%Py+1)
+            
+
+            CALL REDISTRIBUTE_FOR_NESTED_CART(run_data_prev%NIE_DATA(I_n),&
+                results_prev%fields(I_src)%Nested(I_n)%E_rhs_cart, mpi, &
+                field_sm, P_sm)
+
+
+            CALL SMOOTH_ALONG_X(run_data_prev%NIE_data(I_n), field_sm)
+            CALL SMOOTH_ALONG_Y(run_data_prev%NIE_data(I_n), mpi, field_sm)
+            CALL SMOOTH_ALONG_Z(run_data_prev%NIE_data(I_n), &
+                results_prev%fields(I_src)%Nested(I_n)%sig_b,  field_sm)
+
             CALL HOP_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                run_data%CART_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs_cart, &
+                run_data%CART_Anomaly,  field_sm , &
                 mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_cart)
 
 
 
         ENDDO
     ENDSUBROUTINE
+
+
+    SUBROUTINE REDISTRIBUTE_FOR_NESTED_CART(NIE_domain,  field_in, mpi, field_out, P_out)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(IN) :: field_in(NIE_domain%Nr_loc_plus_dom(1):,&
+            :, 0:, 0:, 0:,  NIE_domain%Ntheta_loc_plus_dom(1):, :)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: field_out(:,:,:,:,:,:,:)
+        INTEGER, INTENT(IN), OPTIONAL :: P_out(3)
+        INTEGER :: OUT_BNDS(7,2), P_in(3)
+        COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:,:,:,:)
+        INTEGER :: Ny, Ky, Ny2(2), Ny_loc(2)
+
+        Ny=NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)+1
+        CALL CHECK_NESTED(NIE_domain%Cart_Main_Domain%Ny, Ny, "Y")
+        Ky= NIE_domain%Cart_Main_Domain%Ny/ Ny
+        OUT_BNDS(:,1)=LBOUND(field_in)
+        OUT_BNDS(:,2)=UBOUND(field_in)
+        Ny_loc=GET_SUB_ARRAY_INDEXES(Ny, mpi)
+        OUT_BNDS(7,:)=Ny_loc
+
+
+        Ny2=-1
+        IF (ALLOCATED(field_out)) DEALLOCATE(field_out)
+        IF (PRESENT(P_out)) THEN
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(TMP, OUT_BNDS)
+            CALL REBALANCE_ARRAY_SUBSECTION(field_in, Ny2, mpi, TMP)
+            P_in=OUT_BNDS(3:5,2)
+            OUT_BNDS(3:5,2)=P_out
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(field_out, OUT_BNDS)
+            field_out=C_ZERO
+            field_out(:,:,0:P_in(1), 0:P_in(2), 0:P_in(3), :,:)=TMP
+        ELSE
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(field_out, OUT_BNDS)
+            CALL REBALANCE_ARRAY_SUBSECTION(field_in, Ny2, mpi, field_out)
+        ENDIF
+    ENDSUBROUTINE
+
 
     SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM(NIE_domain, run_data)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
@@ -595,10 +658,13 @@ CONTAINS
         TMP_BNDS(7,2)=SIZE(field_in,7)*Ky
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(TMP, TMP_BNDS)
         IF (SIZE(field_in,7)>0) THEN
+
             DO Ic=1,3
                 P_in(Ic)=UBOUND(field_in,Ic+2)
                 P_out(Ic)=UBOUND(field_out, Ic+2)
             ENDDO
+
+
             ALLOCATE(Cz(0:P_in(1), 0:P_out(1), SIZE(field_out,1)))
             ALLOCATE(Cx(0:P_in(2), 0:P_out(2), Kx))
             ALLOCATE(Cy(0:P_in(3), 0:P_out(3), Ky))
@@ -620,8 +686,9 @@ CONTAINS
             DO Iy=1, Ky
                 xy=[Iy-1,Iy]*Anomaly%dy
                 Cy(:,:,Iy)=GET_PROJECTION_COEFFS(xy(1), xy(2), R_ZERO,& 
-                    NIE_domain%Cart_Main_Domain%dy,P_in(3), P_out(3))
-            ENDDO    
+                    NIE_domain%Cart_Main_Domain%dy, P_in(3), P_out(3))
+            ENDDO   
+
 
             DO Iy=TMP_BNDS(7,1), TMP_BNDS(7,2)
                 Jy=(Iy-1)/Ky+1
@@ -1985,7 +2052,7 @@ CONTAINS
     SUBROUTINE SET_SIGMA_BKG(run_data, I_nested, A2A_OP, sig_b )
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
-        TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
+        CLASS(*), INTENT(IN) :: A2A_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: sig_b(:)
         INTEGER ::   SIG_BNDS(1,2)
         INTEGER ::  Ir
@@ -2002,12 +2069,22 @@ CONTAINS
 
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(sig_b, SIG_BNDS)
 
-            DO Ir=Nr_loc(1), Nr_loc(2)
-                sig_b(Ir)=GET_SIGB(A2A_OP, Ir)
-            ENDDO
+            SELECTTYPE (A2A_OP)
+                TYPE IS (OPERATOR_D2D_MATCH)
+                    DO Ir=Nr_loc(1), Nr_loc(2)
+                        sig_b(Ir)=GET_SIGB(A2A_OP, Ir)
+                    ENDDO
+                TYPE IS (OPERATOR_D2D_MATCH_CART)
+                    DO Ir=Nr_loc(1), Nr_loc(2)
+                        sig_b(Ir)=GET_SIGB(A2A_OP, Ir)
+                    ENDDO
+                CLASS DEFAULT
+                    STOP 222
+            ENDSELECT
 
         END ASSOCIATE
     ENDSUBROUTINE
+
 
     SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_cache,   Currents, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -2606,6 +2683,7 @@ CONTAINS
 
             CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, fields%E_sol_cart, &
                 A2A_OP, fields%nested(I_nested)%J_loc_cart)
+            CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP, fields%nested(I_nested)%sig_b )
 
         ENDDO
     ENDSUBROUTINE

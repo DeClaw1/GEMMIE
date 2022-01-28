@@ -7,6 +7,7 @@ MODULE RECIEVERS_UTILS_MODULE
     USE LOGGER_MODULE
     USE CTL_TYPES_MODULE
     USE CARTESIAN_DATA_TYPES
+    USE CONTAINERS_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -32,7 +33,8 @@ MODULE RECIEVERS_UTILS_MODULE
     PUBLIC :: GET_INTERVALS_CENTRES
     PUBLIC :: GET_RECV_POSITION, GET_RECV_GRID_POSITION
     PUBLIC :: GET_INV_RAD_INTERP_COEFFS
-
+    PUBLIC :: GET_FIELD_AT_SITE_CART_ARRAY
+    PUBLIC :: GET_FIELD_AT_SITE_SPH_ARRAY
 CONTAINS
 
     SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv, I_src)
@@ -327,6 +329,257 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE GET_FIELD_AT_SITE(x, y, z, run_data, I_src, I_nested, fields, E, H)
+        REAL(DP), INTENT(IN) :: x, y, z !theta, phi, r
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src, I_nested
+        TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+        COMPLEX(DP), INTENT(OUT) :: E(:), H(:)
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL GET_FIELD_AT_SITE_SPH(x, y, z, run_data, I_src, I_nested, fields, E, H)
+        ELSE
+            CALL GET_FIELD_AT_SITE_CART(x, y, z, run_data, I_src, I_nested, fields, E, H)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_FIELD_AT_SITE_SPH(theta, phi, z, run_data, I_src, I_nested, fields, E, H)
+        REAL(DP), INTENT(IN) :: theta, phi, z
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src, I_nested
+        TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+        COMPLEX(DP), INTENT(OUT) :: E(:), H(:)
+        INTEGER ::  I_theta_nb(2), I_phi_nb(2)
+        REAL(DP) :: theta_nb(2,2), phi_nb(2,2), coeffs(2,2)
+        INTEGER ::  Iz
+        INTEGER :: J, I
+
+        Iz=POS_SEARCH(z, run_data%sph_recvs%depths)
+
+        DO J=1,2
+            I_theta_nb(J)=POS_SEARCH_NB(theta, &
+                run_data%sph_recvs%thetas, R_TWO*J-R_THREE)
+            theta_nb(J,:)=run_data%sph_recvs%thetas(I_theta_nb(J))
+
+            I_phi_nb(J)=POS_SEARCH_NB(phi, &
+                run_data%sph_recvs%phis, R_TWO*J-R_THREE)
+            phi_nb(:,J)=run_data%sph_recvs%phis(I_phi_nb(J))
+        ENDDO
+
+
+        CALL GET_INTERPOLATION_COEFFS_THETA(theta, phi, theta_nb, phi_nb, coeffs)
+
+        E=C_ZERO
+        H=C_ZERO
+        IF (ALLOCATED(fields(I_src)%nested) .AND. I_nested>0) THEN
+            DO J=1,2
+                DO I=1,2
+                    E=E+coeffs(I, J)*&
+                        fields(I_src)%nested(I_nested)&
+                        &%E_a_out(:,I_theta_nb(I), Iz, I_phi_nb(J))
+                    H=H+coeffs(I, J)*&
+                        fields(I_src)%nested(I_nested)&
+                        &%H_a_out(:,I_theta_nb(I), Iz, I_phi_nb(J))
+                ENDDO
+            ENDDO
+        ELSE
+            DO J=1,2
+                DO I=1,2
+                    E=E+coeffs(I, J)*&
+                        fields(I_src)&
+                        &%E_a(:,I_theta_nb(I), Iz, I_phi_nb(J))
+                    H=H+coeffs(I, J)*&
+                        fields(I_src)&
+                        &%H_a(:,I_theta_nb(I), Iz, I_phi_nb(J))
+                ENDDO
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE GET_FIELD_AT_SITE_CART(x, y, z, run_data, I_src, I_nested, fields, E, H)
+        REAL(DP), INTENT(IN) :: x, y, z !theta, phi, r
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src, I_nested
+        TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+        COMPLEX(DP), INTENT(OUT) :: E(:), H(:)
+        INTEGER :: Ix_nb(2,2), Iy_nb(2,2), Im_nb(2,2)
+        LOGICAL :: AT_THIS_PROC
+        REAL(DP) :: x_nb(2,2), y_nb(2,2), coeffs(2,2)
+        INTEGER :: Ix, Iy, Iz, Id
+        INTEGER :: Jx, Jy
+
+        CALL GET_GRID_COORDS_CART(run_data, x, y, z, Ix, Iy, Iz, AT_THIS_PROC, I_src)
+        CALL GET_SITE_NEIGHBOURS(x, y, run_data%cart_anomaly,&
+            run_data%cart_recvs,  Ix_nb, Iy_nb, Im_nb)
+        DO Jy=1,2
+            DO Jx=1,2
+                x_nb(Jx, Jy)=run_data%CART_Anomaly%dx*(Ix_nb(Jx, Jy)-R_HALF)&
+                    +run_data%Cart_recvs%xshifts(Im_nb(Jx, Jy)) &
+                    -run_data%CART_Anomaly%X_origin
+                y_nb(Jx, Jy)=run_data%CART_Anomaly%dy*(Ix_nb(Jx, Jy)-R_HALF)&
+                    +run_data%Cart_recvs%yshifts(Im_nb(Jx, Jy)) &
+                    -run_data%CART_Anomaly%Y_origin
+            ENDDO
+        ENDDO
+
+        CALL GET_INTERPOLATION_COEFFS_CART(x, y, x_nb, y_nb, [1,1,1,1], coeffs)
+        Id=Iz/SIZE(run_data%Cart_recvs%xshifts) ! INTEGER DIVISION!
+        Im_nb=Im_nb+(Id)*SIZE(run_data%Cart_recvs%xshifts)
+
+        E=C_ZERO
+        H=C_ZERO
+        IF (ALLOCATED(fields(I_src)%nested) .AND. I_nested>0) THEN
+            DO Jy=1,2
+                DO Jx=1,2
+                    E=E+coeffs(Jx, Jy)*&
+                        fields(I_src)%nested(I_nested)&
+                        &%E_a_out(Im_nb(Jx, Jy),:, Ix_nb(Jx,Jy), Iy_nb(Jx, Jy))
+                    H=H+coeffs(Jx, Jy)*&
+                        fields(I_src)%nested(I_nested)&
+                        &%H_a_out(Im_nb(Jx, Jy),:, Ix_nb(Jx,Jy), Iy_nb(Jx, Jy))
+                ENDDO
+            ENDDO
+        ELSE
+            DO Jy=1,2
+                DO Jx=1,2
+                    E=E+coeffs(Jx, Jy)*&
+                        fields(I_src)%E_a(Im_nb(Jx, Jy),:, Ix_nb(Jx,Jy), Iy_nb(Jx, Jy))
+                    H=H+coeffs(Jx, Jy)*&
+                        fields(I_src)%H_a(Im_nb(Jx, Jy),:, Ix_nb(Jx,Jy), Iy_nb(Jx, Jy))
+                ENDDO
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_INTERPOLATION_COEFFS_SPH(theta, phi, theta_nb, phi_nb, C)
+        REAL(DP), INTENT(IN) :: theta, phi
+        REAL(DP), INTENT(IN) :: theta_nb(4), phi_nb(4)
+        REAL(DP), INTENT(OUT) :: C(4)
+        REAL(DP) :: R2(4), s
+        INTEGER :: I_min
+        R2=SIN ((theta_nb-theta)/R_TWO)**2&
+            +SIN(theta_nb)*SIN(theta)&
+            *SIN((phi_nb-phi)/R_TWO)**2
+
+        I_min=MINLOC(R2,1)
+        IF (R2(I_min) <=1e-14_DP) THEN
+            C=R_ZERO
+            C(I_min)=R_ONE
+        ELSE
+            R2=R_ONE/R2
+            s=SUM(R2)
+            C=R2/s
+        ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE GET_INTERPOLATION_COEFFS_CART(x, y, x_nb, y_nb, I_pos, C)
+        REAL(DP), INTENT(IN) :: x, y
+        REAL(DP), INTENT(IN) :: x_nb(4), y_nb(4)
+        INTEGER, INTENT(IN) :: I_pos(4)
+        REAL(DP), INTENT(OUT) :: C(4)
+        REAL(DP) :: R2(SIZE(C)), s
+        INTEGER :: I_min, I, J
+        J=1
+        DO I=1, 4
+            IF (I_pos(I)>0) THEN 
+                R2(J)=(x-x_nb(I))**2+(y-y_nb(I))**2
+                J=J+1
+            ENDIF
+        ENDDO
+        J=J-1
+        I_min=MINLOC(R2(1:J),1)
+        C=R_ZERO
+        IF (R2(I_min) <=RECV_DIST_TH2) THEN
+            C(I_min)=R_ONE
+        ELSE
+            R2(1:J)=R_ONE/R2(1:J)
+            s=SUM(R2(1:J))
+            J=1
+            DO I=1, 4
+                IF (I_pos(I)>0) THEN 
+                    C(I)=R2(J)/s
+                    J=J+1
+                ENDIF
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE GET_FIELD_AT_SITE_CART_ARRAY(x0, y0, z0, X, Y, Z, E, H, E0, H0)
+        REAL(DP), INTENT(IN) :: x0, y0, z0
+        REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
+        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:) !E(E_X:E_Z,:)
+        COMPLEX(DP), INTENT(OUT) :: E0(:), H0(:)
+        INTEGER :: NB(3), I_pos(2,2)
+        REAL(DP) :: x_nb(2,2), y_nb(2,2), coeffs(2,2)
+        INTEGER :: Jx, Jy
+        NB(3)=0 !NO INTERPOLATION ALONG Z
+        x_nb=HUGE(R_ONE)
+        y_nb=HUGE(R_ONE)
+        DO Jy=1,2
+            NB(2)=2*Jy-3
+            DO Jx=1,2
+                NB(1)=2*Jx-3
+                CALL POS_SEARCH_3D_CART(x0, y0, z0, X, Y, Z, NB, I_pos(Jx, Jy))
+                IF (I_pos(Jx, Jy)>0) THEN
+                    x_nb(Jx, Jy)=X(I_pos(Jx, Jy))
+                    y_nb(Jx, Jy)=Y(I_pos(Jx, Jy))
+                ENDIF
+            ENDDO
+        ENDDO
+        CALL GET_INTERPOLATION_COEFFS_CART(x0, y0, x_nb, y_nb, I_pos, coeffs)
+!        PRINT*, x0, "||", x_nb
+!        PRINT*, y0, "||", y_nb
+!        PRINT*, SIZE(X), SIZE(Y)
+!        PRINT*, I_pos
+!        PRINT*,  coeffs
+!        PRINT*, E(2,I_pos(:,1)), E(2, I_pos(:,2))
+        E0=C_ZERO
+        H0=C_ZERO
+        DO Jy=1,2
+            DO Jx=1,2
+                E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))
+                H0=H0+coeffs(Jx,Jy)*H(:, I_pos(Jx, Jy))
+            ENDDO
+        ENDDO
+        PRINT*, E0(1:2)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_FIELD_AT_SITE_SPH_ARRAY(x0, y0, z0, X, Y, Z, E, H, E0, H0)
+        REAL(DP), INTENT(IN) :: x0, y0, z0
+        REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
+        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:) !E(E_X:E_Z,:)
+        COMPLEX(DP), INTENT(OUT) :: E0(:), H0(:)
+        INTEGER :: NB(3), I_pos(2,2)
+        REAL(DP) :: x_nb(2,2), y_nb(2,2), coeffs(2,2)
+        INTEGER :: Jx, Jy
+        NB(3)=0 !NO INTERPOLATION ALONG Z
+        DO Jy=1,2
+            NB(2)=2*Jy-3
+            DO Jx=1,2
+                NB(1)=2*Jx-3
+                CALL POS_SEARCH_3D_CART(x0, y0, z0, X, Y, Z, NB, I_pos(Jx, Jy))
+                ! POS_SEARCH_3D_SPH ?
+                x_nb(Jx, Jy)=X(I_pos(Jx, Jy))
+                y_nb(Jx, Jy)=Y(I_pos(Jx, Jy))
+            ENDDO
+        ENDDO
+        CALL GET_INTERPOLATION_COEFFS_SPH(x0, y0, x_nb, y_nb, coeffs)
+        E0=C_ZERO
+        H0=C_ZERO
+        ! OR WE NEED MORE TRICKY PROCEDURE FOR _VECTORS_ ?
+        DO Jy=1,2
+            DO Jx=1,2
+                E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))
+                H0=H0+coeffs(Jx,Jy)*H(:, I_pos(Jx, Jy))
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+
+
+
     FUNCTION INSIDE_FRAME(x, y, dx, dy, Ix, Iy, xs, ys) RESULT(RES)
         REAL(DP), INTENT(IN) :: x, y
         REAL(DP), INTENT(IN) :: dx, dy
@@ -406,6 +659,24 @@ CONTAINS
         ENDDO 
     ENDFUNCTION
 
+    FUNCTION POS_SEARCH_NB(x, A, nb) RESULT(Ipos)
+        REAL(DP), INTENT(IN) :: x
+        REAL(DP), INTENT(IN) :: A(:)
+        REAL(DP), INTENT(IN) :: nb
+        INTEGER :: Ipos
+        REAL(DP) :: y, d
+        INTEGER :: I
+        y=HUGE(y)
+        Ipos=-1
+        DO I=1, SIZE(A)
+            d=(A(I)-x)*nb
+            IF (d<y .AND. d>=0) THEN
+                y=d
+                Ipos=I
+            ENDIF
+        ENDDO 
+    ENDFUNCTION
+
     SUBROUTINE POS_SEARCH_LAT(x, y, dx, dy, Nx, Ny, xshifts, yshifts, I_pos_x, I_pos_y, I_pos_m)
         REAL(DP), INTENT(IN) :: x, dx, xshifts(:)
         REAL(DP), INTENT(IN) :: y, dy, yshifts(:)
@@ -431,9 +702,85 @@ CONTAINS
         ENDDO 
     ENDSUBROUTINE
 
+    SUBROUTINE GET_SITE_NEIGHBOURS(x, y, cart_anomaly, cart_recvs, &
+            I_pos_x, I_pos_y, I_pos_m)
+        REAL(DP), INTENT(IN) :: x, y
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: cart_anomaly
+        TYPE(CART_RECIEVERS_TYPE), INTENT(IN) :: cart_recvs
+        INTEGER, INTENT(OUT) :: I_pos_x(2,2), I_pos_y(2,2), I_pos_m(2,2)
+        REAL(DP) :: NB(2), x1, y1
+        INTEGER :: Ix, Iy
+        x1=x + cart_anomaly%X_origin
+        y1=y + cart_anomaly%Y_origin
+        DO Iy=1,2
+            NB(2)=R_TWO*Iy-R_THREE
+            DO Ix=1,2
+                NB(1)=R_TWO*Ix-R_THREE
+                CALL POS_SEARCH_LAT_NB_CART(x1, y1, &
+                    cart_anomaly%dx, cart_anomaly%dy, &
+                    cart_anomaly%Nx, cart_anomaly%Ny, &
+                    cart_recvs%xshifts, cart_recvs%yshifts, &
+                    NB, I_pos_x(Ix, Iy), I_pos_y(Ix, Iy), I_pos_m(Ix, Iy))
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+   
+    
+
+
+    SUBROUTINE POS_SEARCH_LAT_NB_CART(x, y, dx, dy, Nx, Ny, &
+            xshifts, yshifts, NB, I_pos_x, I_pos_y, I_pos_m)
+        REAL(DP), INTENT(IN) :: x, dx, xshifts(:)
+        REAL(DP), INTENT(IN) :: y, dy, yshifts(:)
+        INTEGER, INTENT(IN) :: Nx, Ny
+        REAL(DP), INTENT(IN) :: NB(2)
+        INTEGER, INTENT(OUT) :: I_pos_x, I_pos_y, I_pos_m  
+        REAL(DP) :: d_min, lx, ly, d
+        INTEGER :: Ix, Im, Iy
+        d_min=HUGE(d_min)
+        DO Im=1, SIZE(xshifts)
+            DO Ix=1, Nx
+                lx=(dx*Ix-dx/R_TWO+xshifts(Im)-x)*NB(1)
+                DO Iy=1, Ny
+                    ly=(dy*Iy-dy/R_TWO+yshifts(Im)-y)*NB(2)
+                    d=lx**2+ly**2
+                    IF (d<d_min .AND. lx>=0 .AND. ly>=0) THEN
+                        d_min=d
+                        I_pos_x=Ix
+                        I_pos_y=Iy
+                        I_pos_m=Im
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO 
+    ENDSUBROUTINE
+
     FUNCTION GET_INTERVALS_CENTRES(A) RESULT(RES)
         REAL(DP), INTENT(IN) :: A(0:)
         REAL(DP)             :: RES(1:SIZE(A)-1)
         RES=(A(0:SIZE(A)-2)+A(1:SIZE(A)-1))/R_TWO
     ENDFUNCTION
+
+    SUBROUTINE POS_SEARCH_3D_CART(x0, y0, z0, X, Y, Z, NB, I_pos)
+        REAL(DP), INTENT(IN) :: x0, y0, z0
+        REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
+        INTEGER, INTENT(IN) ::  NB(3)
+        INTEGER, INTENT(OUT) :: I_pos
+        REAL(DP) :: d_min, lx, ly, lz, d
+        LOGICAL :: r_dir
+        INTEGER :: I
+        d_min=HUGE(d_min)
+        I_pos=-1
+        DO I=1, SIZE(X)
+            lx=(x0-X(I))
+            ly=(y0-Y(I))
+            lz=(z0-Z(I))
+            d=lx**2+ly**2+lz**2
+            r_dir= lx*NB(1)>=0 .AND. ly*NB(2)>=0 .AND. lz*NB(3)>=0
+            IF (d<d_min .AND. r_dir) THEN
+                d_min=d
+                I_pos=I
+            ENDIF
+        ENDDO 
+    ENDSUBROUTINE
 ENDMODULE
