@@ -12,6 +12,13 @@ MODULE HDF5_IO
     USE CONTAINERS_MODULE
     IMPLICIT NONE
     PRIVATE
+    
+#ifdef USE_HDF5_IO
+    INTERFACE STORE_FIELD_CMP
+        MODULE PROCEDURE STORE_FIELD_CMP_1D
+        MODULE PROCEDURE STORE_FIELD_CMP_3D
+    ENDINTERFACE
+#endif
 
     PUBLIC :: CREATE_FILES_FOR_SRCS
     PUBLIC :: WRITE_NORMAL_FIELDS_FOR_SRCS
@@ -24,6 +31,7 @@ MODULE HDF5_IO
     PUBLIC :: GET_OUTPUT_NAME_HDF5
 #ifdef USE_HDF5_IO
     PUBLIC :: STORE_FIELD_CMP
+    PUBLIC :: STORE_PROCESSED_EM_FIELDS_HDF5
     PUBLIC :: LOAD_FIELDS
 #endif
     CONTAINS
@@ -227,7 +235,7 @@ MODULE HDF5_IO
         ENDIF
     ENDSUBROUTINE
 
-     SUBROUTINE STORE_FIELD_CMP(file_id, cmp_nm, EH, mpi)
+     SUBROUTINE STORE_FIELD_CMP_3D(file_id, cmp_nm, EH, mpi)
         INTEGER(HID_T), INTENT(IN) :: file_id
         CHARACTER(len=*),INTENT(IN) ::cmp_nm
         COMPLEX(DP), INTENT(IN) :: EH(:,:,:)
@@ -239,6 +247,23 @@ MODULE HDF5_IO
             units_nm="A/m"
         ENDIF
 
+        CALL WRITE_ARRAY_AS_1D(file_id, cmp_nm, EH, mpi)
+        CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, cmp_nm, &
+            "units", units_nm, mpi)
+     ENDSUBROUTINE
+
+     SUBROUTINE STORE_FIELD_CMP_1D(file_id, cmp_nm, EH, mpi)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        CHARACTER(len=*),INTENT(IN) ::cmp_nm
+        COMPLEX(DP), INTENT(IN) :: EH(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        CHARACTER (len=3) ::units_nm
+        IF (cmp_nm(1:1)=="E") THEN
+            units_nm="V/m"
+        ELSE
+            units_nm="A/m"
+        ENDIF
+        
         CALL WRITE_ARRAY_AS_1D(file_id, cmp_nm, EH, mpi)
         CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, cmp_nm, &
             "units", units_nm, mpi)
@@ -285,6 +310,37 @@ MODULE HDF5_IO
                     WRITE(nm2, "(A, I4.4)") "Ha"//TRIM(nm(Icmp))//"_nested_", I_nested
                     CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), EH_cmp, mpi)
                 ENDDO
+            ENDDO
+            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_PROCESSED_EM_FIELDS_HDF5(run_data, I,  mpi, E, H, suff )
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:)
+        CHARACTER(len=*), INTENT(IN) :: suff
+
+        INTEGER(HID_T) :: file_id
+        CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
+        CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
+        CHARACTER(len=6) :: nm(3), num
+        CHARACTER(len=20) :: nm2
+        INTEGER :: Icmp,  I_nested, I_bnd
+        IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+            CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
+            IF (run_data%solver%SPHERICAL) THEN
+                nm=names_sph
+            ELSE
+                nm=names_cart
+            ENDIF
+            DO Icmp=1, 3
+                nm2="Et"//TRIM(nm(Icmp))//suff
+                CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), E(Icmp,:), mpi)
+
+                nm2="Ht"//TRIM(nm(Icmp))//suff
+                CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), H(Icmp,:), mpi)
             ENDDO
             CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
         ENDIF

@@ -302,7 +302,6 @@ CONTAINS
             ENDIF
             CALL PRINT_NESTED_DATA(run_data_prev%NIE_DATA(I_n))
             CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n), run_data)
-
             CALL SHOW_GENERAL_INFO(run_data)
 
             CALL CHECK_MEM("START", mpi)
@@ -2968,8 +2967,7 @@ CONTAINS
                     RETURN
                 ENDIF
             ENDIF
-
-
+               
             CALL CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_op,  fields(I_op)%E_bkg_cart,&
                 A2A_OP, fields(I_op)%E_sol_cart, fields(I_op)%E_guess_cart)
         CLASS DEFAULT

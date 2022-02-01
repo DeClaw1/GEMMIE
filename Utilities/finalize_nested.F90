@@ -22,8 +22,30 @@ PROGRAM FINALIZE_NESTED
         TYPE(FIELDS_AT_OBS_TYPE_TREE), POINTER :: nested=>NULL()
     ENDTYPE
 
+    TYPE F_TREE_PTR
+        TYPE(FIELDS_AT_OBS_TYPE_TREE2), POINTER :: p=>NULL()
+    ENDTYPE
+
+    TYPE FIELDS_AT_OBS_TYPE_TREE2
+        COMPLEX(DP), ALLOCATABLE :: E(:,:), H(:,:)
+        REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
+        TYPE(F_TREE_PTR), ALLOCATABLE :: nested(:)
+        !TYPE(F_TREE_PTR), POINTER :: nested(:)=>NULL()
+    ENDTYPE
+
+    TYPE FIELDS_AT_OBS_DATA
+        COMPLEX(DP), ALLOCATABLE :: E(:,:), H(:,:)
+        REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
+    ENDTYPE
+
+    TYPE FIELDS_AT_OBS_TYPE_LIST
+        TYPE(FIELDS_AT_OBS_DATA) :: F
+        TYPE(FIELDS_AT_OBS_TYPE_LIST), POINTER :: prev=>NULL()
+    ENDTYPE
+
     TYPE (RUN_INPUT) :: run_data
     TYPE (FIELDS_AT_OBS_TYPE_TREE), POINTER :: fields=>NULL()
+    TYPE (FIELDS_AT_OBS_TYPE_LIST), POINTER :: fields_lst=>NULL()
     CHARACTER(len=1024) :: input_json
     COMPLEX(DP), ALLOCATABLE :: E(:,:), H(:,:)
     REAL(DP), ALLOCATABLE :: X(:), Y(:), Z(:)
@@ -31,7 +53,7 @@ PROGRAM FINALIZE_NESTED
     COMPLEX(DP) :: E0(3), H0(3)
     TYPE(MPI_STATE_TYPE):: mpi
     CHARACTER(len=128) ::arg, arg2
-    INTEGER :: N, I, I_n
+    INTEGER :: N, I, I_n, J
     LOGICAL :: success
     mpi%me=0
     mpi%comm_size=1
@@ -56,32 +78,32 @@ PROGRAM FINALIZE_NESTED
     CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
     CALL LOAD_RUN_INPUT(run_data, mpi, success)
 
-    CALL GET_COMMAND_ARGUMENT(2, arg)
-    READ(arg, *) x_tmp
-    CALL GET_COMMAND_ARGUMENT(3, arg)
-    READ(arg, *) y_tmp
 
-    CALL GET_COMMAND_ARGUMENT(4, arg)
 
-    READ(arg, *) I_n
+
+
+!    CALL GET_COMMAND_ARGUMENT(2, arg)
+!    READ(arg, *) x_tmp
+!    CALL GET_COMMAND_ARGUMENT(3, arg)
+!    READ(arg, *) y_tmp
+
+ !   CALL GET_COMMAND_ARGUMENT(4, arg)
+
+ !   READ(arg, *) I_n
     !CALL PRINT_FNAMES(run_data, mpi)
     DO I=1, SIZE(run_data%Sources)
-        CALL LOAD_FIELDS_REC(run_data, I, I_n,  mpi, fields)
-        CALL CALCULATE_FIELDS_REC_CART(x_tmp, y_tmp, R_ZERO,  fields, E0, H0)
-        PRINT*, "E=", E0(1:2)
+        CALL LOAD_FIELDS_REC2(run_data, I,  mpi,  fields_lst)
+
+ !       CALL LOAD_FIELDS_REC(run_data, I, I_n,  mpi, fields)
+ !       CALL GET_NESTED_OBS_COORDS(fields, X, Y, Z)
+ !       ALLOCATE(E(3, SIZE(X)), H(3, SIZE(X)))
+ !       DO J=1, SIZE(X)
+  !          CALL CALCULATE_FIELDS_REC_CART(X(J), Y(J), Z(J),  fields, E(:,J), H(:,J))
+  !      ENDDO
+!        CALL STORE_PROCESSED_EM_FIELDS_HDF5(run_data, I, I_n, E, H, suff )
     ENDDO
 
 
-  !  CALL LOAD_FIELDS(TRIM(arg), .FALSE., 'an', '',  mpi,&
-  !      E, H, X, Y, Z)
-
-
- !   PRINT*, MINVAL(X), MINVAL(Y), MAXVAL(X), MAXVAL(Y)
- !   CALL GET_FIELD_AT_SITE_CART_ARRAY(x_tmp, y_tmp, R_ZERO, X, Y, Z, E, H, E0, H0)
- !   PRINT*, E0
- !   CALL GET_FIELD_AT_SITE_CART_ARRAY(R_ZERO, R_ZERO, R_ZERO, X, Y, Z, E, H, E0, H0)
- !   PRINT*, E0    
-!    PRINT*, H0<
     CALL FINALIZE_WORK_WITH_HDF5()
     CALL LOGGER("MAALI")
 
@@ -142,6 +164,26 @@ PROGRAM FINALIZE_NESTED
             ENDIF
         ENDSUBROUTINE
 
+         SUBROUTINE GET_NESTED_OBS_COORDS(fields, X, Y, Z)
+            TYPE(FIELDS_AT_OBS_TYPE_TREE), POINTER, INTENT(IN)::fields
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: X(:), Y(:), Z(:)
+            TYPE(FIELDS_AT_OBS_TYPE_TREE), POINTER:: pf
+            IF (ALLOCATED(X)) DEALLOCATE(X)
+            IF (ALLOCATED(Y)) DEALLOCATE(Y)
+            IF (ALLOCATED(Z)) DEALLOCATE(Z)
+            pf=>fields
+            DO WHILE (ASSOCIATED(pf%nested)) 
+                pf=>pf%nested
+            ENDDO
+            ALLOCATE(X(SIZE(pf%X)))
+            X=pf%X
+            ALLOCATE(Y(SIZE(pf%Y)))
+            Y=pf%Y
+            ALLOCATE(Z(SIZE(pf%Z)))
+            Z=pf%Z
+         ENDSUBROUTINE
+
+
 
         RECURSIVE SUBROUTINE CALCULATE_FIELDS_REC_CART(x, y, z,  fields, E, H)
             REAL(DP), INTENT(IN) :: x, y, z
@@ -160,4 +202,87 @@ PROGRAM FINALIZE_NESTED
             E=E+E_tmp 
             H=H+H_tmp 
         ENDSUBROUTINE 
+
+        
+        RECURSIVE SUBROUTINE DEALLOCATE_FIELDS(fields)
+            TYPE(FIELDS_AT_OBS_TYPE_TREE), POINTER, INTENT(INOUT)::fields
+            IF (.NOT. ASSOCIATED (fields)) RETURN
+            CALL DEALLOCATE_FIELDS(fields%nested)
+            DEALLOCATE(fields%E)
+            DEALLOCATE(fields%H)
+            DEALLOCATE(fields%X)
+            DEALLOCATE(fields%Y)
+            DEALLOCATE(fields%Z)
+            fields=>NULL()
+        ENDSUBROUTINE
+
+
+
+        RECURSIVE SUBROUTINE LOAD_FIELDS_REC2(run_data_prev, I,  mpi, prev_fields)
+            TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+            INTEGER, INTENT(IN) :: I
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            TYPE(FIELDS_AT_OBS_TYPE_LIST), POINTER, INTENT(INOUT)::prev_fields
+            TYPE(RUN_INPUT)  :: run_data
+            TYPE(FIELDS_AT_OBS_DATA) :: fields
+            TYPE(FIELDS_AT_OBS_TYPE_LIST), POINTER :: cur_fields
+            CHARACTER(len=20):: nm
+            INTEGER :: I_n
+            IF ( ALLOCATED(run_data_prev%NIE_DATA)  ) THEN
+                ALLOCATE(cur_fields)
+                cur_fields%prev=>prev_fields
+
+                DO I_n=1, SIZE(run_data_prev%NIE_DATA)
+
+                    CALL CLEAN_RUN_DATA(run_data)
+                    CALL READ_RUN_DATA_FROM_JSON(&
+                        run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
+                        run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+
+                    WRITE(nm, "(A, I4.4)") "_nested_", I_n
+                    nm=ADJUSTL(nm)
+
+                    CALL LOAD_FIELDS(GET_OUTPUT_NAME_HDF5(run_data_prev, I), &
+                        run_data_prev%solver%SPHERICAL, &
+                        'a', TRIM(nm), mpi, &
+                        cur_fields%F%E, cur_fields%F%H,&
+                        cur_fields%F%X, cur_fields%F%Y, cur_fields%F%Z)
+
+
+                    CALL LOAD_FIELDS_REC2(run_data, I, mpi, cur_fields )
+
+                ENDDO
+                DEALLOCATE(cur_fields)
+            ELSE
+                CALL LOAD_FIELDS(GET_OUTPUT_NAME_HDF5(run_data_prev, I), &
+                    run_data_prev%solver%SPHERICAL, &
+                    'an', '', mpi, &
+                    fields%E, fields%H,&
+                    fields%X, fields%Y, fields%Z)
+                CALL CALCULATE_ALL_FIELDS_REC(prev_fields, fields)
+                CALL STORE_PROCESSED_EM_FIELDS_HDF5(run_data_prev, I, mpi, fields%E, fields%H ,'')
+            ENDIF
+        ENDSUBROUTINE
+
+        RECURSIVE SUBROUTINE CALCULATE_ALL_FIELDS_REC(coarse_fields, fields_out)
+            TYPE(FIELDS_AT_OBS_TYPE_LIST), POINTER, INTENT(IN)::coarse_fields
+            TYPE(FIELDS_AT_OBS_DATA), INTENT(INOUT) :: fields_out
+            INTEGER :: I
+            COMPLEX(DP) :: E0(3), H0(3)
+            IF (.NOT. ASSOCIATED(coarse_fields)) RETURN
+            DO I=1, SIZE(fields_out%X)
+                CALL GET_FIELD_AT_SITE_CART_ARRAY(&
+                    fields_out%X(I),&
+                    fields_out%Y(I),&
+                    fields_out%Z(I),&
+                    coarse_fields%F%X, &
+                    coarse_fields%F%Y, &
+                    coarse_fields%F%Z, &
+                    coarse_fields%F%E, coarse_fields%F%H, E0, H0)
+                fields_out%E(:,I)=fields_out%E(:,I)+E0 
+                fields_out%H(:,I)=fields_out%H(:,I)+H0 
+            ENDDO
+            CALL CALCULATE_ALL_FIELDS_REC(coarse_fields%prev, fields_out)
+        ENDSUBROUTINE
+
 ENDPROGRAM

@@ -548,14 +548,16 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: F(1:, 1:, 1:, 0:, 1:, &
             NIE_domain%Ntheta_loc_plus_dom(1):, 1:)
         INTEGER :: IERROR
-        INTEGER :: Iz, Ic, Izp, Iyp, Iy,S
+        INTEGER :: Iz, Ic, Izp, Iyp, Iy, Px, S
         REAL(DP) :: X(0:NIE_domain%Ntheta_loc_dom(2)-NIE_domain%Ntheta_loc_dom(1))
         COMPLEX(DP) :: TMP(SIZE(F,4),  SIZE(X)-1)
+        INTEGER , PARAMETER :: Smooth_lvl=2
         IF (NIE_domain%Ntheta_loc_dom(2)-NIE_domain%Ntheta_loc_dom(1)==0) RETURN
         DO Iy=0, SIZE(X)-1
             X(Iy)=Iy*NIE_domain%Cart_Main_Domain%dx
         ENDDO
-        S=SIZE(F,4)-2
+        Px=SIZE(F,4)-1
+        S=Px-1
         DO Iy=1, SIZE(F,7)
             DO Iyp=1,SIZE(F, 5)
                 DO Izp=1, SIZE(F, 3)
@@ -563,11 +565,11 @@ CONTAINS
                         DO Iz=1, SIZE(F, 1) 
                             TMP=F(Iz, Ic, Izp, :, Iyp, &
                                 NIE_domain%Ntheta_loc_dom(1) :NIE_domain%Ntheta_loc_dom(2), Iy)
-                            CALL CREATE_APPROX_SPLINE(X, TMP,S+1, S+1, S, IERROR) 
+                            CALL CREATE_APPROX_SPLINE(X, TMP, Px, Px, S, IERROR) 
                             IF (IERROR/=0) THEN
                                 IF (IERROR==1) THEN
                                     PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
-                                        S+1, S+1, S
+                                        Px, Px, S
                                 ENDIF
                                 PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
                                 STOP 45
@@ -605,10 +607,11 @@ CONTAINS
             NIE_domain%Nr_loc_plus_dom(1):NIE_domain%Nr_loc_plus_dom(2)&
             ,E_X:E_Z, 0: Pz, K)
         INTEGER :: IERROR
-        INTEGER ::  Ik, Ic, Ipz, Iz
+        INTEGER ::  Ik, Ic, Ipz, Iz, S
         COMPLEX(DP) :: TMP(0:Pz, NIE_domain%Nr_loc_dom(1) :NIE_domain%Nr_loc_dom(2))
+        INTEGER , PARAMETER :: Smooth_lvl=2
         IF (NIE_domain%Nr_loc_dom(2)-NIE_domain%Nr_loc_dom(1)==0) RETURN
-
+        S=Pz-1
         DO Ik=1, K
             DO Ic=E_X, Lc
                 DO Iz=NIE_domain%Nr_loc_dom(1) ,NIE_domain%Nr_loc_dom(2)
@@ -619,11 +622,11 @@ CONTAINS
                 CALL CREATE_APPROX_SPLINE(&
                     NIE_domain%Cart_Main_Domain%z(&
                     NIE_domain%Nr_loc_dom(1)-1:NIE_domain%Nr_loc_dom(2)), &
-                    TMP, Pz, Pz, Pz-1, IERROR) 
+                    TMP, Pz, Pz, S, IERROR) 
                 IF (IERROR/=0) THEN
                     IF (IERROR==1) THEN
                         PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
-                            Pz, Pz, Pz-1
+                            Pz, Pz, S
                     ENDIF
                     PRINT*, IERROR, "??", __FILE__ , " at ", __LINE__
                     STOP 45
@@ -703,12 +706,12 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE :: TMP1(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: TMP2(:,:,:)
         REAL(DP) :: Y(0:NIE_domain%Nphi_loc_dom(2)-NIE_domain%Nphi_loc_dom(1)+1)
-        INTEGER ::  K_loc(2), Ik, Iy, K2, Ix, S, Ip
+        INTEGER ::  K_loc(2), Ik, Iy, K2, Ix,  Ip,S
+        INTEGER , PARAMETER :: Smooth_lvl=2
         INTEGER :: IERROR
         
         K2=K*SIZE(F,3)
         K_loc= GET_SUB_ARRAY_INDEXES(K2, mpi)
-
         ALLOCATE(TMP1(0:Py, K, SIZE(F,3),  Ny_loc))
 
         ALLOCATE(TMP2(0:Py,K_loc(1):K_loc(2),&
@@ -726,17 +729,17 @@ CONTAINS
             Y(Iy)=Iy*NIE_domain%Cart_Main_Domain%dy
         ENDDO
 
+        S=Py-1
         CALL DISTRIBUTED_TRANSPOSE_COMPLEX_2_1(TMP1, mpi, TMP2)
 
-        S=Py-1
         DO Ik=K_loc(1), K_loc(2)
             CALL CREATE_APPROX_SPLINE(Y, TMP2(:,Ik, &
                NIE_domain%Nphi_loc_dom(1): NIE_domain%Nphi_loc_dom(2)),&
-               Py, Py, Py-1, IERROR)
+               Py, Py, S, IERROR)
             IF (IERROR/=0) THEN
                 IF (IERROR==1) THEN
                     PRINT*, "UNSUPPORTED POLYNOMIAL ORDERS OR SMOOTHNESS:",&
-                        Py, Py, Py-1
+                        Py, Py, S
                 ENDIF
                 PRINT*, IERROR, "?? in", __FILE__ , " at ", __LINE__
                 STOP 45

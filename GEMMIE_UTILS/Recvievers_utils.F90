@@ -543,7 +543,6 @@ CONTAINS
                 H0=H0+coeffs(Jx,Jy)*H(:, I_pos(Jx, Jy))
             ENDDO
         ENDDO
-        PRINT*, E0(1:2)
     ENDSUBROUTINE
 
     SUBROUTINE GET_FIELD_AT_SITE_SPH_ARRAY(x0, y0, z0, X, Y, Z, E, H, E0, H0)

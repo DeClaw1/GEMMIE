@@ -285,6 +285,9 @@ CONTAINS
         CASE(123) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_4_3_4.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_4_3_4.inc' 
+        CASE(122) 
+            INCLUDE 'legendre_splines_include/approx_spline_matrix_4_2_4.inc' 
+            INCLUDE 'legendre_splines_include/approx_spline_rhs_4_2_4.inc' 
 #ifdef compile_all
         CASE(50) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_2_0_0.inc' 
@@ -396,9 +399,6 @@ CONTAINS
         CASE(121) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_4_1_4.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_4_1_4.inc' 
-        CASE(122) 
-            INCLUDE 'legendre_splines_include/approx_spline_matrix_4_2_4.inc' 
-            INCLUDE 'legendre_splines_include/approx_spline_rhs_4_2_4.inc' 
         CASE(125) 
             INCLUDE 'legendre_splines_include/approx_spline_matrix_5_0_0.inc' 
             INCLUDE 'legendre_splines_include/approx_spline_rhs_5_0_0.inc' 
