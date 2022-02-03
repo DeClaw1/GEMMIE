@@ -81,6 +81,7 @@ PROGRAM SIMPLE_EARTH
         CALL LOAD_PROJ_DATA(input_data, pr_data)
         CALL READ_PROJECTION_DATA(pr_data, PROJ)
         CALL GET_SIG_BKG_CART(cart_anomaly, bkg, sig_g)
+        ALLOCATE(siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
         CALL GET_CONDUCTIVITY_CART(cart_anomaly, PROJ, sigma2d, sig_g, siga)
 
     ENDIF
@@ -91,7 +92,7 @@ PROGRAM SIMPLE_EARTH
 
     CALL STORE_CONDUCTIVITY(file_out, siga)
     CALL FINALIZE_WORK_WITH_HDF5()
-
+    CALL LOGGER("DONE")
 CONTAINS
 
 
@@ -256,6 +257,7 @@ CONTAINS
                     theta_g(Itheta), phi_g(Iphi))
             ENDDO
         ENDDO
+       
     ENDFUNCTION
 
     FUNCTION GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz, x,y) RESULT(RES)
@@ -394,14 +396,18 @@ CONTAINS
     SUBROUTINE GET_SIG_BKG_CART(Anomaly, bkg, sigb)
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE (BACKGROUND_TYPE ), INTENT(IN) :: bkg
-        REAL(DP), INTENT(OUT) :: sigb(1:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT) :: sigb(:)
         INTEGER :: Iz, Ibkg
         REAL(DP) :: z0
 
         Ibkg=1
+       
+        IF (ALLOCATED(sigb)) DEALLOCATE(sigb)
+        ALLOCATE(sigb(1:Anomaly%Nz))
         DO Iz=1, Anomaly%Nz
             z0=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
             IF (z0<bkg%r(Ibkg)) THEN
+
                 sigb(Iz)=bkg%sigma(Ibkg-1)
             ELSEIF(z0>bkg%r(bkg%Nl-1)) THEN
                 sigb(Iz)=bkg%sigma(bkg%Nl-1)

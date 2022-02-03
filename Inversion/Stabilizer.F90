@@ -152,8 +152,8 @@ CONTAINS
                         CALL ADD_DIFF_SQR_ALONG_X2(m_data, Anomaly,  Iz, Ix, Iy, stab0(2), gr(:,2), LL(:,2))
                         CALL ADD_DIFF_SQR_ALONG_Y2(m_data, Anomaly,  Iz, Ix, Iy, stab0(3), gr(:,3), LL(:,3))
                         st=SUM(stab0)
-                        stab=stab+(st/(st+beta2))*m_data%cell_volume(Iz, Ix, Iy)
-                        gr=gr*beta2/((st+beta2)**2)*m_data%cell_volume(Iz, Ix, Iy)
+                        stab=stab+(st/(st+beta2))*m_data%cell_weights(Iz, Ix, Iy)
+                        gr=gr*beta2/((st+beta2)**2)*m_data%cell_weights(Iz, Ix, Iy)
                         DO I=1,3
                             DO J=-1, 1
                                 IF (LL(J,I)>0) THEN
@@ -195,8 +195,8 @@ CONTAINS
                             Anomaly%Ny,  Iz, Ix, Iy, stab0(3), gr(:,3), LL(:,3))
 
                         st=SUM(stab0)
-                        stab=stab+(st/(st+beta2))*m_data%cell_volume(Iz, Ix, Iy)
-                        gr=gr*beta2/((st+beta2)**2)*m_data%cell_volume(Iz, Ix, Iy)
+                        stab=stab+(st/(st+beta2))*m_data%cell_weights(Iz, Ix, Iy)
+                        gr=gr*beta2/((st+beta2)**2)*m_data%cell_weights(Iz, Ix, Iy)
                         DO I=1,3
                             DO J=-1, 1
                                 IF (LL(J,I)>0) THEN
@@ -379,8 +379,8 @@ CONTAINS
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(2)
             CALL  DIFF_SQR(m_data, d,  L1, L2, stab2, gr2)
-            stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
-            gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
+            stab2=stab2*m_data%cell_weights(Iz, Ix, Iy)
+            gr2=gr2*m_data%cell_weights(Iz, Ix, Iy)
             stab=stab+stab2
             grad(L1)=grad(L1)+gr2(1)
             grad(L2)=grad(L2)+gr2(2)
@@ -394,8 +394,8 @@ CONTAINS
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(3)
             CALL  DIFF_SQR_3(m_data, d,  L1, L2, L, stab2, gr2)
-            stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
-            gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
+            stab2=stab2*m_data%cell_weights(Iz, Ix, Iy)
+            gr2=gr2*m_data%cell_weights(Iz, Ix, Iy)
             stab=stab+stab2
             grad(L1)=grad(L1)+gr2(1)
             grad(L2)=grad(L2)+gr2(2)
@@ -410,8 +410,8 @@ CONTAINS
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(-1:1)
             CALL  DIFF_SQR_UN(m_data, d,  L, L1, L2, stab2, gr2)
-            stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
-            gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
+            stab2=stab2*m_data%cell_weights(Iz, Ix, Iy)
+            gr2=gr2*m_data%cell_weights(Iz, Ix, Iy)
             stab=stab+stab2
             IF (L1>0) grad(L1)=grad(L1)+gr2(-1)
             IF (L2>0) grad(L2)=grad(L2)+gr2(1)
@@ -454,8 +454,8 @@ CONTAINS
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(-1:1)
             CALL  DIFF_SQR_NUN(m_data, d,  L, L1, L2, stab2, gr2)
-            stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
-            gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
+            stab2=stab2*m_data%cell_weights(Iz, Ix, Iy)
+            gr2=gr2*m_data%cell_weights(Iz, Ix, Iy)
             stab=stab+stab2
             IF (L1>0) grad(L1)=grad(L1)+gr2(-1)
             IF (L2>0) grad(L2)=grad(L2)+gr2(1)
@@ -500,8 +500,8 @@ CONTAINS
             REAL(DP) ::  stab2, gr2(-1:1)
             INTEGER :: I
             CALL  DIFF_SQR_NEW(d,  L, m,  stab2, gr2)
-            stab2=stab2*m_data%cell_volume(Iz, Ix, Iy)
-            gr2=gr2*m_data%cell_volume(Iz, Ix, Iy)
+            stab2=stab2*m_data%cell_weights(Iz, Ix, Iy)
+            gr2=gr2*m_data%cell_weights(Iz, Ix, Iy)
             stab=stab+stab2
             DO I=-1, 1
                 IF (L(I)>0) grad(L(I))=grad(L(I))+gr2(I)

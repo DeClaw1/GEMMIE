@@ -32,6 +32,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_min_siga="--min-siga"
     CHARACTER(len=*), PARAMETER :: flag_sig0="--sig0"
     CHARACTER(len=*), PARAMETER :: flag_lr="--log-rat-transform"
+    CHARACTER(len=*), PARAMETER :: flag_wt="--weights-by-dist"
 
     TYPE INPUT_INIT_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -40,8 +41,9 @@ PROGRAM PREPARE_INITIAL_MODEL
         INTEGER :: mask_type(2)=[VORONOI_MASK, 5]
         REAL(DP):: sig0=R_ONE
         REAL(DP) :: fix_above=-HUGE(R_ONE)
-        REAL(DP), ALLOCATABLE :: coords(:,:)
         LOGICAL :: lr=.FALSE.
+        LOGICAL :: weight_cells=.FALSE.
+        REAL(DP), ALLOCATABLE :: coords(:,:)
     ENDTYPE
 
 
@@ -71,6 +73,7 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     CALL INIT_WORK_WITH_HDF5()
     CALL PARSE_ARGS(input )
+
     IF (ALLOCATED(input%model_file)) THEN
         CALL PARSE_JSON(input%model_file, mpi, input_data)
         ALLOCATE(anomaly)
@@ -88,7 +91,6 @@ PROGRAM PREPARE_INITIAL_MODEL
     m_data%sigma0=input%sig0
     m_data%lr_transform=input%lr
 
-    
 
     IF (TRIM(siga_nm)/="--layers") THEN
         CALL LOAD_SIGA(TRIM(input%siga), m_data%siga)
@@ -96,11 +98,11 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     IF (ALLOCATED(input%max_siga)) THEN
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, max_siga)
-        CALL LOAD_SIGA(input%max_siga, max_siga)
+        CALL LOAD_SIGA(TRIM(input%max_siga), max_siga)
     ENDIF
     IF (ALLOCATED(input%min_siga)) THEN
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, min_siga)
-        CALL LOAD_SIGA(input%min_siga, min_siga)
+        CALL LOAD_SIGA(TRIM(input%min_siga), min_siga)
     ENDIF
 
     SELECTCASE(input%mask_type(1))
@@ -131,8 +133,11 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     CALL RECALC_TO_LR(m_data)
     CALL UPDATE_SIGMA(m_data)
- !   CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
- !   CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
+    IF (input%weight_cells) THEN
+           CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+           CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
+    ENDIF
+    
     CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
     
@@ -439,6 +444,13 @@ CONTAINS
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%fix_above
+                CASE (flag_wt)
+                    input%weight_cells=.TRUE.
+                    IF (.NOT. ALLOCATED(input%coords)) THEN
+                        I=I+1
+                        CALL GET_COMMAND_ARGUMENT(I, arg)
+                        CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), input%coords)
+                    ENDIF
                 CASE (flag_sig0)
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
@@ -466,24 +478,28 @@ CONTAINS
         REAL(DP), INTENT(IN) :: coords(:,:)
         REAL(DP), INTENT(OUT) :: W(:,:,:)
         INTEGER :: Iz, Ix, Iy, Ir
-        REAL(DP) :: x0, y0, z0
+        REAL(DP) :: x0, y0, z2
         REAL(DP) :: r2, s
 
+
+        z2=MIN(anomaly%dx**2, anomaly%dy**2)/4.0_DP
+        PRINT*, "W"
+        PRINT*, SHAPE(W)
+        PRINT*, anomaly%Nz, anomaly%Nx, anomaly%Ny
         DO Iy=1, anomaly%Ny
             y0=anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
             DO Ix=1, anomaly%Nx
                 x0=anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
                 DO Iz=1, anomaly%Nz
-                    z0=SUM(anomaly%z(Iz-1:Iz))/R_TWO
-                    s=R_ZERO
-
+                    s=HUGE(R_ONE)
+                    
                     DO Ir=1, SIZE(coords,2)
                         r2=(x0-coords(1,Ir))**2&
-                            +(y0-coords(2,Ir))**2&
-                            +(z0-coords(3,Ir))**2
-                        s=s+R_ONE/r2**3
+                            +(y0-coords(2,Ir))**2
+                        s=MIN(r2, s)
                     ENDDO
-                    W(Iz, Ix, Iy)=s
+                    s=MAX(s, z2/1e4_DP)
+                    W(Iz, Ix, Iy)=R_ONE/s
                 ENDDO
             ENDDO
         ENDDO

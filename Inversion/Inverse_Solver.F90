@@ -1875,10 +1875,10 @@ CONTAINS
 
 
 
-SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
+    SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER ::  Iz, Ix, Iy, L
-        REAL(DP) :: V0, hmin
+        REAL(DP) :: V0, hmin, w_cell
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -1896,28 +1896,34 @@ SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
                         run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
                 ENDDO
                 hmin=GEOM_AVERAGE([run_data%CART_Anomaly%dx, run_data%CART_Anomaly%dy, &
-                   run_data%CART_Anomaly%dz])
+                    run_data%CART_Anomaly%dz])
             ENDIF
-            IF (ALLOCATED(m_data%cell_weights)) THEN
-                m_data%cell_volume=m_data%cell_volume*m_data%cell_weights
+            IF (.NOT. ALLOCATED(m_data%cell_weights)) THEN
+                CALL ALLOCATE_SAME_SHAPE(m_data%cell_volume, m_data%cell_weights)
+                m_data%cell_weights=m_data%cell_volume
+            ELSE
+                m_data%cell_weights=m_data%cell_volume*m_data%cell_weights
             ENDIF
-            V0=R_ZERO
-            m_data%m_volume=R_ZERO
-            DO Iy=LBOUND(siga,3), UBOUND(siga,3)
-                DO Ix=1, SIZE(siga,2)
-                    DO Iz=1, SIZE(siga,1)
-                        L=m_data%mask(Iz, Ix, Iy)
-                        IF (L>0) THEN
-                            V0=V0+m_data%cell_volume(Iz, Ix, Iy)
-                            m_data%m_volume(L)=m_data%m_volume(L)+&
-                                m_data%cell_volume(Iz, Ix, Iy)
-                        ENDIF
+            V0=SUM(m_data%cell_weights)
+            CALL GET_SUM(V0, mpi%comm)
+            IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_GRAD_NORM) THEN
+                ALLOCATE(m_data%m_volume(m_data%L))
+                m_data%m_volume=R_ZERO
+                DO Iy=LBOUND(siga,3), UBOUND(siga,3)
+                    DO Ix=1, SIZE(siga,2)
+                        DO Iz=1, SIZE(siga,1)
+                            L=m_data%mask(Iz, Ix, Iy)
+                            IF (L>0) THEN
+                                m_data%m_volume(L)=m_data%m_volume(L)&
+                                    +m_data%cell_weights(Iz, Ix, Iy)
+                            ENDIF
+                        ENDDO
                     ENDDO
                 ENDDO
-            ENDDO
-            CALL GET_SUM(V0, mpi%comm)
-            CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
-            m_data%m_volume=m_data%m_volume/V0
+                CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
+                m_data%m_volume=m_data%m_volume/V0
+            ENDIF
+
 
             inv_problem%V_domain=V0
 
@@ -1930,11 +1936,11 @@ SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
                     inv_problem%fwd_problem%run_data%inv_input%stab_params(1)**2
                 inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
                     inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)/hmin**2
-                
+
                 inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE/V0
             ENDIF
         END ASSOCIATE
-ENDSUBROUTINE
+    ENDSUBROUTINE
     
 
 

@@ -285,7 +285,6 @@ CONTAINS
         m_data%L=L
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
         ALLOCATE(m_data%m(1:L))
-        ALLOCATE(m_data%m_volume(1:L))
         IF (mpi%master) THEN
             CALL READ_ARRAY(file_id, M_NAME, m_data%m)
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id,Sig0_NAME, m_data%sigma0)
