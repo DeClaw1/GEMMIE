@@ -472,6 +472,22 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE GET_INTERPOLATION_COEFFS_SPH_BI_LINEAR(theta, phi, theta_nb, phi_nb, C)
+        REAL(DP), INTENT(IN) :: theta, phi
+        REAL(DP), INTENT(IN) :: theta_nb(2, 2), phi_nb(2, 2)
+        REAL(DP), INTENT(OUT) :: C(2,2)
+        REAL(DP) :: Ct(2), Cp(2)
+        Ct(1)=(theta-theta_nb(1,1))/(theta_nb(2,1)-theta_nb(1,1)) 
+        Ct(2)=(theta_nb(2,1)-theta)/(theta_nb(2,1)-theta_nb(1,1)) 
+
+        Cp(1)=(phi-phi_nb(1,1))/(phi_nb(1,2)-phi_nb(1,1)) 
+        Cp(2)=(phi_nb(1,2)-phi)/(phi_nb(1,2)-phi_nb(1,1))
+        C(1,1)=Ct(1)*Cp(1) 
+        C(1,2)=Ct(1)*Cp(2) 
+        C(2,1)=Ct(2)*Cp(1) 
+        C(2,2)=Ct(2)*Cp(2) 
+    ENDSUBROUTINE
+
 
     SUBROUTINE GET_INTERPOLATION_COEFFS_CART(x, y, x_nb, y_nb, I_pos, C)
         REAL(DP), INTENT(IN) :: x, y
@@ -529,12 +545,6 @@ CONTAINS
             ENDDO
         ENDDO
         CALL GET_INTERPOLATION_COEFFS_CART(x0, y0, x_nb, y_nb, I_pos, coeffs)
-!        PRINT*, x0, "||", x_nb
-!        PRINT*, y0, "||", y_nb
-!        PRINT*, SIZE(X), SIZE(Y)
-!        PRINT*, I_pos
-!        PRINT*,  coeffs
-!        PRINT*, E(2,I_pos(:,1)), E(2, I_pos(:,2))
         E0=C_ZERO
         H0=C_ZERO
         DO Jy=1,2
@@ -548,26 +558,25 @@ CONTAINS
     SUBROUTINE GET_FIELD_AT_SITE_SPH_ARRAY(x0, y0, z0, X, Y, Z, E, H, E0, H0)
         REAL(DP), INTENT(IN) :: x0, y0, z0
         REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
-        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:) !E(E_X:E_Z,:)
+        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:) !E(E_THETA:E_R,:)
         COMPLEX(DP), INTENT(OUT) :: E0(:), H0(:)
         INTEGER :: NB(3), I_pos(2,2)
         REAL(DP) :: x_nb(2,2), y_nb(2,2), coeffs(2,2)
         INTEGER :: Jx, Jy
-        NB(3)=0 !NO INTERPOLATION ALONG Z
+        NB(3)=0 !NO INTERPOLATION ALONG R
         DO Jy=1,2
             NB(2)=2*Jy-3
             DO Jx=1,2
                 NB(1)=2*Jx-3
                 CALL POS_SEARCH_3D_CART(x0, y0, z0, X, Y, Z, NB, I_pos(Jx, Jy))
-                ! POS_SEARCH_3D_SPH ?
                 x_nb(Jx, Jy)=X(I_pos(Jx, Jy))
                 y_nb(Jx, Jy)=Y(I_pos(Jx, Jy))
             ENDDO
         ENDDO
-        CALL GET_INTERPOLATION_COEFFS_SPH(x0, y0, x_nb, y_nb, coeffs)
+
+        CALL GET_INTERPOLATION_COEFFS_SPH_BI_LINEAR(x0, y0, x_nb, y_nb, coeffs)
         E0=C_ZERO
         H0=C_ZERO
-        ! OR WE NEED MORE TRICKY PROCEDURE FOR _VECTORS_ ?
         DO Jy=1,2
             DO Jx=1,2
                 E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))

@@ -32,7 +32,7 @@ PROGRAM SIMPLE_EARTH
 
 
     CHARACTER (len=1024) :: arg, fin, file_out, oc_data
-    LOGICAL :: rotate
+    LOGICAL :: rotate, ocean_only
     TYPE(PROJ_SUB):: PROJ
     REAL(DP), ALLOCATABLE :: siga(:,:,:)
     REAL(DP), ALLOCATABLE :: zz(:), sig_g(:)
@@ -54,15 +54,23 @@ PROGRAM SIMPLE_EARTH
     CALL LOAD_SIGMA_2D_DATA(TRIM(oc_data), sigma2d)
     CALL GET_COMMAND_ARGUMENT(3, file_out)
     rotate=.FALSE.
+    ocean_only=.FALSE.
 
     N=  COMMAND_ARGUMENT_COUNT()
     IF (N>3) THEN
         CALL GET_COMMAND_ARGUMENT(4, arg)
         rotate=TRIM(arg)=='--rotate'
     ENDIF
+    IF (N>4) THEN
+        CALL GET_COMMAND_ARGUMENT(5, arg)
+        ocean_only=TRIM(arg)=='--ocean-only'
+    ENDIF
 
     IF (rotate) THEN
         CALL ROTATE_SIGMA2D(sigma2d)
+    ENDIF
+    IF (ocean_only) THEN
+        sigma2d%sed_thick=R_ZERO
     ENDIF
 
 

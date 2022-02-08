@@ -76,6 +76,7 @@ MODULE LOAD_INPUT_MODULE
     ENDINTERFACE
 
     PUBLIC :: LOAD_RUN_INPUT, READ_RUN_DATA_FROM_JSON
+    PUBLIC :: LOAD_RUN_INPUT_FOR_NESTED
     PUBLIC :: LOAD_INPUT_MT_1D, LOAD_INPUT_Q_1D
     PUBLIC :: SET_NEW_BACKGROUND
     PUBLIC :: SET_NEW_ANOMALOUS_CONDUCTIVITY
@@ -111,6 +112,25 @@ CONTAINS
             STOP 5
         ENDIF
     ENDSUBROUTINE
+
+
+    SUBROUTINE LOAD_RUN_INPUT_FOR_NESTED(run_data_prev, I_n, mpi, run_data)
+        TYPE (RUN_INPUT), INTENT(IN) :: run_data_prev
+        INTEGER, INTENT(IN) :: I_n
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CALL CLEAN_RUN_DATA(run_data)
+        run_data%bkg=run_data_prev%bkg    
+        run_data%work_bkg=run_data_prev%work_bkg   
+        IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
+            ALLOCATE(run_data%Sources(SIZE(run_data_prev%Sources)))
+            run_data%Sources=run_data_prev%Sources
+        ENDIF
+        CALL READ_RUN_DATA_FROM_JSON(&
+            run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
+            run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+    ENDSUBROUTINE
+
 
     SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success, NIE_STEP, main_dir)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data

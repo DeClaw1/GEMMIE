@@ -497,7 +497,7 @@ MODULE HDF5_IO
             ENDIF
             IF (PRESENT(Z)) THEN
                 ALLOCATE(Z(N(1)))
-                CALL READ_ARRAY(file_id, 'R', mpi, Z)
+                CALL READ_ARRAY(file_id, 'Depth', mpi, Z)
             ENDIF
         ELSE
             CALL GET_DIMENSIONS(file_id,'X', N)
