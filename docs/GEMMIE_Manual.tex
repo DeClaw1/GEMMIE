@@ -7,6 +7,7 @@
 \usepackage{xspace}
 \usepackage{comment}
 \usepackage{verbatim}
+\usepackage{cprotect}
 \begin{document}
 \section{Prerequisites}
 
@@ -28,7 +29,7 @@ The file \verb|make.inc| should contains all necessary path to libraries, compil
 
 \begin{itemize}
 	\item Add \verb|USE_MPI=true| to  command above to enable MPI-parallelization
-	\item Add \verb|USE_OPENMP=true| to  command above to enable MPI-parallelization
+	\item Add \verb|USE_OPENMP=true| to  command above to enable OpenMP-parallelization
 	\item Add \verb|USE_PGIEM2G=true|  to  command above to use PGIEM2G by GEMMIE. The  PGIEM2G-related parametres must be set in \verb|make.inc| file
 	\item Add \verb|NO_HDF5=true| to  command above to build without HDF5 support. This option is for experts who can work with GEMMIE native binary files.
 \end{itemize}
@@ -86,8 +87,11 @@ All control parameters are set in the input file which is the first argument of 
 
 	\item  \verb|"Output directory"|: \verb|"."|,  Specifies the path (directory) for GEMMIE output. By default,  set to \verb|"."|, which means that output files will be saved on the same folder from which GEMMIE is run.
 	\item \verb|"Input directory"|: \verb|"."|,  Specifies the directory  with  sources' data files. By default,  set to \verb|"."|
-	\item \verb|"Reuse tensors"|: \textit{true} (default) or \textit{false}.  Allow GEMMIE to change the order of calculations for the sake of memory consumption minimization. This option is automatically set to \textit{false} in case of inversion.
+	\item \verb|"Reuse tensors"|: \textit{true} (default) or \textit{false}.  Allow GEMMIE to change the order of calculations for the sake of memory consumption minimization. This option is automatically set to \textit{false} in case of inversion. If you do not want  to store tensors for all frequencies during the inversion (lead to trade-of between memory and time consumption) you should set the corresponding parameter in \verb|"Inversion"| section (see \ref{inversion_section}).
+	\item \verb|"Previous solution as guess"|: \textit{false} (default) or \textit{true}. Enable some approach to construct initial solution for FGMRES. The solution construction is time consuming (it needs to perfrom a few applying of Green's Tensor), hence it may increase computational time. However, in case of many frequencies and large-contrast problems it speedup calculations. Works for Cartesian case only for now.
 	\item \verb|"IO FORMAT"|: \verb|"HDF5"| (default) or \verb|"GEMMIE BIN"|. Specify the format of input/output files. Note, that the solution of IE can be stored in native GEMMIE format only.
+
+	\item \verb|"Processes per source"|: -1 (default) or some number. Used only in case of \textit{inversion}. See the section \ref{inversion_section} of this manual for details. Usually the default value is the right choice.
 \end{itemize}
 
 
@@ -267,8 +271,27 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 		      \item The array \verb|"Depths"| define the vertical positions, in meters, of observation points.
 		      \item \verb|"X xshift"| and \verb|"Y shift"|: Define the shift, in meters and in $X$ and $Y$ directions, of observation points from the center of anomaly cells. For any element of the \verb|"Recievers"| array, GEMMIE (by using PGIEM2G) calculates all 6  components of electrical and magnetic fields in the $NxNy$ sites with following coordinates:  $(\frac{dx}{2}+X~shift+dx I,\frac{y}{2}+Y~shift+dy J, depth)$, where  $I=0, \dots Nx$ and $J=0, \dots Ny$ .  It is highly recommended to set non zero values to \verb|"X shift"| and \verb|"Y shift"| only when the high-order polynomials in lateral direction are in use or put receivers  outside of anomaly.
 	      \end{itemize}
+	\item  \verb|"Nested Domains"|
+	      \begin{verbatim}
+		  "Nested Domains":[
+			  {
+				  "X range": [-2e4, 0],
+				  "X rim" : [0, 2],
+				  "Y range" :[-2e4, 0],
+				  "Y rim" : [0, 2],
 
+				  "Depths range": [0, 10000],
+				  "Depths rim":  [0, 0],
+
+				  "Nested problem" :"nested_problem.json"
+			  }
+
+		  ]
+
+		  \end{verbatim}
+	      \verb|"Nested Domains"|: specify the array of subdomains, where the nested problem will be solved. The meaning of the keys is the analogous to ones for spherical case
 \end{itemize}
+
 \subsection{Common parameters}
 
 \begin{itemize}
@@ -369,6 +392,8 @@ In case of distributed currents the \verb|"Source Domain"| should be a name of t
 \end{itemize}
 The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main difference is that there are no section for conductivity.
 
+\section{Inversion}
+\label{inversion_section}
 
 \section{I/O formats}
 
@@ -408,5 +433,22 @@ GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes
 	\item Currents, normal and anomalous fields are stored as $J_{ext}(3, N_r, N_\vartheta, N_\varphi)$ complex-valued arrays. The first dimension specify vector component: 1 is $\vartheta$, 2 is $\varphi$, 3 is $r$.\
 	\item The solution and RHS of the integral equation are stored as $E(N_r, N_\vartheta, 3, N_\varphi)$ due to implementation reasons.
 \end{itemize}
+
+\section{Utilities}
+\cprotect\subsection{\verb|validate_input|}
+
+TBA
+\cprotect\subsection{\verb|calc_globe_1D|}
+TBA
+\cprotect\subsection{\verb|calc_MT1D|}
+TBA
+\cprotect\subsection{\verb|calc_responses|}
+TBA
+\cprotect\subsection{\verb|finalize_nested|}
+TBA
+\cprotect\subsection{\verb|prepare_initial_model|}
+TBA
+\cprotect\subsection{\verb|prepare_simple_earth|}
+TBA
 
 \end{document}
