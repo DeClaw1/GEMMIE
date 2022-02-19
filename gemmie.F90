@@ -143,7 +143,6 @@ PROGRAM GEMMIE
         IF ( .NOT. ALLOCATED(run_data%inv_input)) THEN
             CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
         ELSE
-    !        CALL TEST_GRADIENT(run_data, mpi)
              CALL SOLVE_INVERSE_PROBLEM(run_data, mpi)
         ENDIF
 

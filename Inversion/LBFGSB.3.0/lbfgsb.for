@@ -43,7 +43,9 @@ c                        Mexico D.F. Mexico.
 c
 c                        March  2011    
 c                
-c           Modified by Mikhail Kruglyakov, University of Otago, 2021           
+c=============================================================================
+c           Modified by Mikhail Kruglyakov, University of Otago,
+c           2021,2022          for use in GEMMIE/PGIEM2G projects 
 c=============================================================================
 
       module LBFGSB_MODULE
