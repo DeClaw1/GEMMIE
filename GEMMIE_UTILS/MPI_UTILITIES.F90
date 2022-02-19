@@ -232,6 +232,32 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION3_REAL
     ENDINTERFACE
 
+    INTERFACE COPY_DISTRIBUTED_ARRAY
+        MODULE PROCEDURE COPY_ARRAY_COMPLEX_2D
+        MODULE PROCEDURE COPY_SUB_ARRAY_COMPLEX_2D
+        MODULE PROCEDURE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_2D_SAME_PROCS
+
+        MODULE PROCEDURE COPY_ARRAY_COMPLEX_3D
+        MODULE PROCEDURE COPY_SUB_ARRAY_COMPLEX_3D
+        MODULE PROCEDURE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_3D_SAME_PROCS
+
+        MODULE PROCEDURE COPY_ARRAY_COMPLEX_4D
+        MODULE PROCEDURE COPY_SUB_ARRAY_COMPLEX_4D
+        MODULE PROCEDURE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_4D_SAME_PROCS
+
+        MODULE PROCEDURE COPY_ARRAY_COMPLEX_7D
+        MODULE PROCEDURE COPY_SUB_ARRAY_COMPLEX_7D
+        MODULE PROCEDURE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_7D_SAME_PROCS
+
+        MODULE PROCEDURE COPY_ARRAY_REAL_2D
+        MODULE PROCEDURE COPY_SUB_ARRAY_REAL_2D
+        MODULE PROCEDURE REDISTRIBUTE_ARRAY_SUB_SECTION_REAL_2D_SAME_PROCS
+
+        MODULE PROCEDURE COPY_ARRAY_REAL_3D
+        MODULE PROCEDURE COPY_SUB_ARRAY_REAL_3D
+        MODULE PROCEDURE REDISTRIBUTE_ARRAY_SUB_SECTION_REAL_3D_SAME_PROCS
+    ENDINTERFACE
+
     INTERFACE MOVE_ARRAY_TO_FIRST_HALF
         MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF2_REAL
         MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF3_REAL
@@ -285,7 +311,7 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: REBALANCE_ARRAY_SUBSECTION
     PUBLIC :: MOVE_ARRAY_TO_FIRST_HALF
 
-    PUBLIC :: SPLIT_PROCS
+    PUBLIC :: SPLIT_PROCS, USE_FIRST_N_PROCS
 
 
     PUBLIC :: CHECK_AG_K
@@ -368,6 +394,36 @@ CONTAINS
         ENDIF
         new_mpi%pr_grp_index=Icolor+1
         new_mpi%pr_grp_size=Ngrp
+#else
+        new_mpi=mpi
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE USE_FIRST_N_PROCS(mpi, N_size, new_mpi)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: N_size
+        TYPE(MPI_STATE_TYPE), INTENT(INOUT):: new_mpi
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND):: IERROR, new_comm
+        INTEGER :: Icolor, Ngrp
+        IF (N_size<=1) THEN
+            new_mpi=mpi
+            RETURN
+        ENDIF
+        
+        IF (mpi%me < N_size) THEN
+            Icolor=1
+        ELSE
+            Icolor=2
+        ENDIF
+        CALL MPI_COMM_SPLIT(mpi%comm, Icolor, mpi%me, new_comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        CALL INIT_MPI_STATE(new_mpi, new_comm)
+        IF (new_mpi%comm_size/=N_size .AND. mpi%master ) THEN
+                CALL LOGGER("Something wrong with communicator split")
+                CALL FINALIZE_GEMMIE()
+                STOP
+        ENDIF
 #else
         new_mpi=mpi
 #endif
@@ -2551,6 +2607,713 @@ CONTAINS
         A_out=A(:, M(1):M(2))
 #endif
     ENDSUBROUTINE
+
+
+    SUBROUTINE COPY_ARRAY_COMPLEX_2D(A, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec(2)
+        INTEGER :: N_in(2), N_out(2), NN(2)
+        M_sec(1)=1
+        M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
+        CALL GET_SUM(M_sec(2), mpi%comm)
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+#else
+        A_out=A
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_SUB_ARRAY_COMPLEX_2D(A, M_sec, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(2)
+        IF (ALL(M_sec<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ELSE
+            M_sec2=M_sec
+        ENDIF
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_2D_SAME_PROCS(A, M_sec, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER :: Proc_sec(2), M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(2)
+        Proc_sec(1)=0
+        Proc_sec(2)=mpi%comm_size-1
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+
+        M_sec2=M_sec
+        IF (ALL(M_sec2<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ENDIF
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_ARRAY_COMPLEX_3D(A, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec(2)
+        INTEGER :: N_in(2), N_out(2), NN(3)
+        M_sec(1)=1
+        M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
+        CALL GET_SUM(M_sec(2), mpi%comm)
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+#else
+        A_out=A
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_SUB_ARRAY_COMPLEX_3D(A, M_sec, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(3)
+        IF (ALL(M_sec<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ELSE
+            M_sec2=M_sec
+        ENDIF
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_3D_SAME_PROCS(A, M_sec, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:)
+#ifdef USE_MPI
+        INTEGER :: Proc_sec(2), M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(3)
+        Proc_sec(1)=0
+        Proc_sec(2)=mpi%comm_size-1
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+
+        M_sec2=M_sec
+        IF (ALL(M_sec2<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ENDIF
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_ARRAY_COMPLEX_4D(A, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec(2)
+        INTEGER :: N_in(2), N_out(2), NN(4)
+        M_sec(1)=1
+        M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
+        CALL GET_SUM(M_sec(2), mpi%comm)
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+#else
+        A_out=A
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_SUB_ARRAY_COMPLEX_4D(A, M_sec, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(4)
+        IF (ALL(M_sec<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ELSE
+            M_sec2=M_sec
+        ENDIF
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_4D_SAME_PROCS(A, M_sec, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:)
+#ifdef USE_MPI
+        INTEGER :: Proc_sec(2), M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(4)
+        Proc_sec(1)=0
+        Proc_sec(2)=mpi%comm_size-1
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+
+        M_sec2=M_sec
+        IF (ALL(M_sec2<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ENDIF
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_ARRAY_COMPLEX_7D(A, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:,:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec(2)
+        INTEGER :: N_in(2), N_out(2), NN(7)
+        M_sec(1)=1
+        M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
+        CALL GET_SUM(M_sec(2), mpi%comm)
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+#else
+        A_out=A
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_SUB_ARRAY_COMPLEX_7D(A, M_sec, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:,:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(7)
+        IF (ALL(M_sec<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ELSE
+            M_sec2=M_sec
+        ENDIF
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:,:,:,:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_ARRAY_SUB_SECTION_COMPLEX_7D_SAME_PROCS(A, M_sec, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:,:,:,:,:,:)
+#ifdef USE_MPI
+        INTEGER :: Proc_sec(2), M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(7)
+        Proc_sec(1)=0
+        Proc_sec(2)=mpi%comm_size-1
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+
+        M_sec2=M_sec
+        IF (ALL(M_sec2<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ENDIF
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:,:,:,:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+    SUBROUTINE REDISTRIBUTE_SUB_ARRAY_COMPLEX_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+        INTEGER, INTENT(IN) :: N_in(2), N_out(2)
+        COMPLEX(DP), INTENT(IN) :: A(N_in(1), N_in(2))
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(N_out(1), N_out(2))
+        CALL REDISTRIBUTE_SUB_ARRAY_COMPLEX_GEN(A, M_sec, mpi, Proc_sec, A_out)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE REDISTRIBUTE_SUB_ARRAY_COMPLEX_GEN(A, M_sec, mpi, Proc_sec, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
+        INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
+
+        INTEGER :: I, Na, Np,  M_in(2), M_out(2),  I_precv, I_recv, Isr
+        INTEGER :: N_in_st
+        LOGICAL :: me_in_out
+
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
+
+        Na=M_sec(2)-M_sec(1)+1
+        Np=Proc_sec(2)-Proc_sec(1)+1
+
+        me_in_out= mpi%me>=Proc_sec(1) .AND. mpi%me<=Proc_sec(2)
+        IF (me_in_out) THEN
+            M_out=GET_SUB_ARRAY_INDEXES(Na, mpi%me-Proc_sec(1), Np)
+
+            IF (SIZE(A_out,2)/=M_out(2)-M_out(1)+1) THEN
+                PRINT*, "Inconsistent arrays' size in REDISTRIBUTE ARRAY SUBSECTION:" 
+                PRINT*, "At", mpi%me, " : ",  SIZE(A_out,2), M_out(2)-M_out(1)+1
+                PRINT*, "In "//__FILE__, " at ", __LINE__
+                STOP 112
+            ENDIF
+
+            DO I=1, SIZE(A_out,2)
+                I_recv=M_out(1)+I-1
+                CALL MPI_IRECV(A_out(:,I), SIZE(A_out,1), COMPLEX_DP_MPI,&
+                    & MPI_ANY_SOURCE, I_recv , mpi%comm,  recv_requests(I), IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDDO
+        ENDIF
+
+        Isr=0
+
+        N_in_st=GET_FIRST_ELEM_INDEX(SIZE(A,2), mpi)
+        DO I=1, SIZE(A, 2)
+            I_recv=N_in_st+I-1
+            IF (I_recv>=M_sec(1) .AND. I_recv<=M_sec(2)) THEN
+                I_recv=I_recv-M_sec(1)+1
+                I_precv=GET_PROCESS_BY_INDEX(Na, I_recv, Np)
+                I_precv=I_precv+Proc_sec(1) 
+                Isr=Isr+1
+                CALL MPI_ISEND(A(:, I), SIZE(A, 1), COMPLEX_DP_MPI,&
+                    & I_precv, I_recv, mpi%comm, send_requests(Isr), IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDIF
+        ENDDO
+        
+        IF (SIZE(A_out)>0 .AND. me_in_out ) THEN
+            CALL MPI_WAITALL(SIZE(A_out,2), recv_requests, &
+                MPI_STATUSES_IGNORE, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        ENDIF
+
+        IF (Isr>0 ) THEN
+            CALL MPI_WAITALL(Isr, send_requests(1:Isr), &
+                MPI_STATUSES_IGNORE, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        ENDIF
+
+#else
+        A_out=A(:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_ARRAY_REAL_2D(A, mpi, Proc_sec, A_out)
+        REAL(DP), INTENT(IN) :: A(:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        REAL(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec(2)
+        INTEGER :: N_in(2), N_out(2), NN(2)
+        M_sec(1)=1
+        M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
+        CALL GET_SUM(M_sec(2), mpi%comm)
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_REAL_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+#else
+        A_out=A
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_SUB_ARRAY_REAL_2D(A, M_sec, mpi, Proc_sec, A_out)
+        REAL(DP), INTENT(IN) :: A(:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        REAL(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(2)
+        IF (ALL(M_sec<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ELSE
+            M_sec2=M_sec
+        ENDIF
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_REAL_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_ARRAY_SUB_SECTION_REAL_2D_SAME_PROCS(A, M_sec, mpi, A_out)
+        REAL(DP), INTENT(IN) :: A(:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        REAL(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER :: Proc_sec(2), M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(2)
+        Proc_sec(1)=0
+        Proc_sec(2)=mpi%comm_size-1
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+
+        M_sec2=M_sec
+        IF (ALL(M_sec2<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ENDIF
+        CALL REDISTRIBUTE_SUB_ARRAY_REAL_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_ARRAY_REAL_3D(A, mpi, Proc_sec, A_out)
+        REAL(DP), INTENT(IN) :: A(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        REAL(DP), INTENT(INOUT) :: A_out(:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec(2)
+        INTEGER :: N_in(2), N_out(2), NN(3)
+        M_sec(1)=1
+        M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
+        CALL GET_SUM(M_sec(2), mpi%comm)
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_REAL_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+#else
+        A_out=A
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_SUB_ARRAY_REAL_3D(A, M_sec, mpi, Proc_sec, A_out)
+        REAL(DP), INTENT(IN) :: A(:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        REAL(DP), INTENT(INOUT) :: A_out(:,:,:)
+#ifdef USE_MPI
+        INTEGER :: M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(3)
+        IF (ALL(M_sec<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ELSE
+            M_sec2=M_sec
+        ENDIF
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+        CALL REDISTRIBUTE_SUB_ARRAY_REAL_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_ARRAY_SUB_SECTION_REAL_3D_SAME_PROCS(A, M_sec, mpi, A_out)
+        REAL(DP), INTENT(IN) :: A(:,:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        REAL(DP), INTENT(INOUT) :: A_out(:,:,:)
+#ifdef USE_MPI
+        INTEGER :: Proc_sec(2), M_sec2(2)
+        INTEGER :: N_in(2), N_out(2), NN(3)
+        Proc_sec(1)=0
+        Proc_sec(2)=mpi%comm_size-1
+
+        NN=SHAPE(A)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_in(2)=SIZE(A, SIZE(NN))
+
+        NN=SHAPE(A_out)
+        N_in(1)=PRODUCT(NN(1:SIZE(NN)-1))
+        N_out(2)=SIZE(A_out, SIZE(NN))
+
+        M_sec2=M_sec
+        IF (ALL(M_sec2<0)) THEN
+            M_sec2(1)=1
+            M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
+            CALL GET_SUM(M_sec2(2), mpi%comm)
+        ENDIF
+        CALL REDISTRIBUTE_SUB_ARRAY_REAL_N(N_in, N_out, A, M_sec2, mpi, Proc_sec, A_out)
+#else
+        A_out=A(:,:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_SUB_ARRAY_REAL_N(N_in, N_out, A, M_sec, mpi, Proc_sec, A_out)
+        INTEGER, INTENT(IN) :: N_in(2), N_out(2)
+        REAL(DP), INTENT(IN) :: A(N_in(1), N_in(2))
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        REAL(DP), INTENT(INOUT) :: A_out(N_out(1), N_out(2))
+        CALL REDISTRIBUTE_SUB_ARRAY_REAL_GEN(A, M_sec, mpi, Proc_sec, A_out)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE REDISTRIBUTE_SUB_ARRAY_REAL_GEN(A, M_sec, mpi, Proc_sec, A_out)
+        REAL(DP), INTENT(IN) :: A(:,:)
+        INTEGER, INTENT(IN) :: M_sec(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER, INTENT(IN) :: Proc_sec(2)
+        REAL(DP), INTENT(INOUT) :: A_out(:,:)
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
+        INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
+
+        INTEGER :: I, Na, Np,  M_in(2), M_out(2),  I_precv, I_recv, Isr
+        INTEGER :: N_in_st
+        LOGICAL :: me_in_out
+
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
+
+        Na=M_sec(2)-M_sec(1)+1
+        Np=Proc_sec(2)-Proc_sec(1)+1
+
+        me_in_out= mpi%me>=Proc_sec(1) .AND. mpi%me<=Proc_sec(2)
+        IF (me_in_out) THEN
+            M_out=GET_SUB_ARRAY_INDEXES(Na, mpi%me-Proc_sec(1), Np)
+
+            IF (SIZE(A_out,2)/=M_out(2)-M_out(1)+1) THEN
+                PRINT*, "Inconsistent arrays' size in REDISTRIBUTE ARRAY SUBSECTION:" 
+                PRINT*, "At", mpi%me, " : ",  SIZE(A_out,2), M_out(2)-M_out(1)+1
+                PRINT*, "In "//__FILE__, " at ", __LINE__
+                STOP 112
+            ENDIF
+
+            DO I=1, SIZE(A_out,2)
+                I_recv=M_out(1)+I-1
+                CALL MPI_IRECV(A_out(:,I), SIZE(A_out,1), REAL_DP_MPI,&
+                    & MPI_ANY_SOURCE, I_recv , mpi%comm,  recv_requests(I), IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDDO
+        ENDIF
+
+        Isr=0
+
+        N_in_st=GET_FIRST_ELEM_INDEX(SIZE(A,2), mpi)
+        DO I=1, SIZE(A, 2)
+            I_recv=N_in_st+I-1
+            IF (I_recv>=M_sec(1) .AND. I_recv<=M_sec(2)) THEN
+                I_recv=I_recv-M_sec(1)+1
+                I_precv=GET_PROCESS_BY_INDEX(Na, I_recv, Np)
+                I_precv=I_precv+Proc_sec(1) 
+                Isr=Isr+1
+                CALL MPI_ISEND(A(:, I), SIZE(A, 1), REAL_DP_MPI,&
+                    & I_precv, I_recv, mpi%comm, send_requests(Isr), IERROR)
+                CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+            ENDIF
+        ENDDO
+        
+        IF (SIZE(A_out)>0 .AND. me_in_out ) THEN
+            CALL MPI_WAITALL(SIZE(A_out,2), recv_requests, &
+                MPI_STATUSES_IGNORE, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        ENDIF
+
+        IF (Isr>0 ) THEN
+            CALL MPI_WAITALL(Isr, send_requests(1:Isr), &
+                MPI_STATUSES_IGNORE, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
+        ENDIF
+
+#else
+        A_out=A(:, M_sec(1):M_sec(2))
+#endif
+    ENDSUBROUTINE
+
+    FUNCTION GET_FIRST_ELEM_INDEX(L, mpi) RESULT(N_st)
+        INTEGER, INTENT(IN) :: L
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        INTEGER :: N_st
+#ifdef USE_MPI
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        INTEGER :: L1(1)
+        INTEGER :: Lengths_in(0:mpi%comm_size-1) 
+        L1=L
+        CALL MPI_ALLGATHER(L, INT(1, MPI_CTL_KIND), INTEGER_MAIN_MPI, &
+            Lengths_in(0:), INT(1, MPI_CTL_KIND),INTEGER_MAIN_MPI, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        N_st=SUM(Lengths_in(:mpi%me-1))+1
+#else
+        N_st=1
+#endif
+        IF (N_st==1 .AND. L==0) N_st=0
+    ENDFUNCTION
 
     SUBROUTINE MOVE_ARRAY_TO_FIRST_HALF3_REAL(A,  mpi, A_out)
         REAL(DP), INTENT(IN) :: A(:, :, :)
