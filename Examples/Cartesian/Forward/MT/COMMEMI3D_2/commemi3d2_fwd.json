@@ -2,9 +2,6 @@
 {
 	"Problem type": "CARTESIAN 3D",
 
-	"Solve Equation":true, 
-	"Save Solution":true, 
-	"Calculate EM fields": true,
 
 	"Output directory": "COMM3D2_RES", 
 	"Input directory": "", 

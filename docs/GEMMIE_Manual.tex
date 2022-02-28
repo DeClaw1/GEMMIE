@@ -21,6 +21,7 @@ The following libraries are necessary for using of GEMMIE:
 	\item PGIEM2G if you want to run PGIEM2G or inversion code by GEMMIE. The MPI subsystem is \textit{required} in this case.
 	\item HDF5 library if you plan to use hdf5-based input/output. Required for inversion and the most of the utilitites.
 \end{itemize}
+As HDF5 -based formats are the main input/output formats of GEMMIE it is highly recommended to familiarize with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
 \section{Installation}
 \subsection{For Linux}
 \verb|make -j LOCAL_OPTIONS=make.inc PLATFORM=RELEASE  prog_name|
@@ -427,7 +428,7 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
 If this section presents GEMMIE ignores the \verb|"Sources"| section and operates as inverse solver.
 
 \begin{itemize}
-	\item \verb|"Observations"|: name of the file with observed responses data in GEMMIE format (see \ref{sec_recv_inp})
+	\item \verb|"Observations"|: name of the file with observed responses data in GEMMIE format (see \ref{sec_inv_inpt})
 	\item \verb|"Use distortion matrix"|: \textit{false} (default) or \textit{true}. Enable or disabling the presence of distortion matrix during inversion. Note that distortion matrix is always frequency independent and real-valued.
 	\item \verb|"Optimize distortion matrix"|: \textit{false} (default) or \textit{true}. Find ``optimal'' distortion matrix coefficients during the inversion (in addition to conductivity). Note that there are no \textit{stabilization} for the distortion matrix coefficients but one can specify their maximum absolute values(see below)
 	\item \verb|"Search for distortion matrix at start"|: \textit{false} (default) or \textit{true}. After the responses for the initial model was computed GEMMIE find the best distortion matrix based on these responses. This matrix will be used as \textit{initial} distortion matrix at the next inversion steps. Sometimes this option allows to speed up the calculations when other times leads to the wrong way
@@ -486,6 +487,77 @@ One can find useful utilities written in GNU Octave (MATLAB-compatible)  to read
 
 \subsection{Inversion I/O}\label{sec_inv_inpt}
 \subsubsection{Observations}
+The file with observed response greatly exploit the hierarchical properties of the HDF5 format as in following example \par
+\verb|h5dump -H Z_64_sites.h5|\par
+
+\begin{verbatim}
+HDF5 "Z_64_sites.h5" {
+GROUP "/" {
+   GROUP "Site_15" {
+      ATTRIBUTE "Site name" {
+         DATATYPE  H5T_STRING {
+            STRSIZE 9;
+            STRPAD H5T_STR_SPACEPAD;
+            CSET H5T_CSET_ASCII;
+            CTYPE H5T_C_S1;
+         }
+         DATASPACE  SCALAR
+      }
+      DATASET "Coordinates" {
+         DATATYPE  H5T_IEEE_F64LE
+         DATASPACE  SIMPLE { ( 3 ) / ( 3 ) }
+      }
+      GROUP "Response_1" {
+         ATTRIBUTE "Angle" {
+            DATATYPE  H5T_IEEE_F64LE
+            DATASPACE  SCALAR
+         }
+         ATTRIBUTE "Frequency" {
+            DATATYPE  H5T_IEEE_F64LE
+            DATASPACE  SCALAR
+         }
+         ATTRIBUTE "Response_Type" {
+            DATATYPE  H5T_STRING {
+               STRSIZE 16;
+               STRPAD H5T_STR_SPACEPAD;
+               CSET H5T_CSET_ASCII;
+               CTYPE H5T_C_S1;
+            }
+            DATASPACE  SCALAR
+         }
+         DATASET "Im_Value" {
+            DATATYPE  H5T_IEEE_F64LE
+            DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+         }
+         DATASET "Re_Value" {
+            DATATYPE  H5T_IEEE_F64LE
+            DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+         }
+         DATASET "Uncertainty" {
+            DATATYPE  H5T_IEEE_F64LE
+            DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+         }
+      }
+\end{verbatim}
+
+The root group ``/'' consists of groups with names \verb|Site_<N>|, where \verb|<N>| is some positive integer number.  Every such group represent the single site and it is highly recommended to put all responses related to the one observation site into the one group. Numbers \verb|<N>| can be nonconsecutive, but it is much more comfortable to work with the consequent numbers. Every such groups has at least two attributes \verb|Site name|~---~ the string with site name just to help user and \verb|Coordinates|~---~ the array of 3 real numbers representing the $x$, $y$, and $z$ coordinates of the site in the \textit{Cartesian} coordinate system in use. Therefore is you change the origin of your coordinate system you also must update the coordinates of the stations. One can add other attributes, but they'll be ignored by GEMMIE.
+In addition to attributes group  (i.e. observation site) can contains the groups with names \verb|Response_<K>|, where positive integer numbers \verb|<K>| must be consecutive. Every of such group represents a response of single kind (i.e. impedance tensor, tipper, electric or magnetic tensors, etc) at a single frequency. There are 3 attributes of every \verb|Response_<K>|:
+\begin{itemize}
+	\item \verb|Angle|: the convergence angle between the original coordinate system (usually geographic one) and the Cartesian coordinate system in use. Usually it is computed automatically during conversion from EDI files.
+
+	\item \verb|Frequency|:the frequency (in Hz) the current response is associated with.
+	\item \verb|Response_Type|: string with the name of response. The following ones are supported by now: \verb|"Impedance_Tensor"|, \verb|"Intersite_Impedance_Tensor"|, \verb|"Tipper"|, \verb|"Horizontal_Electric_Tensor"|, \verb|"Horizontal_Magnetic_Tensor"|, \verb|"Apparent_Resistivity"|, \verb|"Impedance_Phase"|. Note, that only inversion  \verb|"Impedance_Tensor"|,  \verb|"Tipper"| were proper tested (including the joint one) for now
+
+\end{itemize}
+The value and uncertainty of response are represented as 3 datasets
+\begin{itemize}
+	\item \verb|"Im_Value"| the array of the imaginary part of response (if any). The array size depends on response.
+	\item \verb|"Re_Value"| the array of the real part part of response  The array size depends on response.
+	\item \verb|"Uncertainty"| the array of the estimated  uncertainties of the responses.
+\end{itemize}
+
+
+
 \subsubsection{Initial model}
 The initial model should be the HDF5 file with following datasets
 \begin{itemize}
