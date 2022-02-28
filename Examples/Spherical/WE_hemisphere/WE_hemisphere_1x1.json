@@ -1,9 +1,10 @@
 
 {
 	"Solve Equation":true, 
-	"Save Solution":true, 
+	"Save Solution":false, 
 
-	"Calculate EM Fields":true, 
+	"Save Electric fields":false, 
+	"Save Total fields":true, 
 
 	"Output directory": "opt_bkg", 
 	"Input  directory": "", 
