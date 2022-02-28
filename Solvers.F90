@@ -1147,7 +1147,7 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
-        IF (run_data%solver%SAVE_SOLUTION) THEN
+        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_bkg_sph, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg), IERROR, ERR_MSG)
             IF (IERROR/=0) THEN
@@ -1175,7 +1175,7 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
-        IF (run_data%solver%SAVE_SOLUTION) THEN
+        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_sol_sph, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol), IERROR, ERR_MSG)
             IF (IERROR/=0) THEN

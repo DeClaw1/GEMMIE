@@ -184,7 +184,7 @@ MODULE HDF5_IO
         CHARACTER(len=6) :: nm(3)
         INTEGER :: Icmp,  I_bnd
         INTEGER :: S(4)
-        IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+        IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
 
             CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
             IF (run_data%solver%SPHERICAL) THEN
@@ -205,31 +205,56 @@ MODULE HDF5_IO
                 ELSE
                     ALLOCATE(EH_cmp(S(1), S(3), S(4)))
                 ENDIF
-                DO Icmp=1, 3
-                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a, EH_cmp)
-                    CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Icmp)), EH_cmp, mpi)
+                
+                IF (run_data%solver%out_prms%SAVE_TOTAL_FIELDS ) THEN
+                    IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
+                        DO Icmp=1, 3
+                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a+fields(I)%E_n, EH_cmp)
+                            CALL STORE_FIELD_CMP(file_id, TRIM("Et"//nm(Icmp)), EH_cmp, mpi)
 
-                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a, EH_cmp)
-                    CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Icmp)), EH_cmp, mpi)
-                ENDDO
+                        ENDDO
+                    ENDIF
+                    IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
+                        DO Icmp=1, 3
+                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a+fields(I)%H_n, EH_cmp)
+                            CALL STORE_FIELD_CMP(file_id, TRIM("Ht"//nm(Icmp)), EH_cmp, mpi)
+                        ENDDO
+                    ENDIF
+                ELSE
+                    IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
+                        DO Icmp=1, 3
+                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a, EH_cmp)
+                            CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Icmp)), EH_cmp, mpi)
+
+                        ENDDO
+                    ENDIF
+                    IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
+                        DO Icmp=1, 3
+                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a, EH_cmp)
+                            CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Icmp)), EH_cmp, mpi)
+                        ENDDO
+                    ENDIF
+                ENDIF
             ELSE
                 IF (.NOT. ALLOCATED(fields(I)%E_n)) THEN
                     CALL LOGGER_ERROR("Something strange. Why do you want to save normal field if it hasn't been computed?")
                     RETURN
                 ENDIF
-                S=SHAPE(fields(I)%E_n)
-                IF (run_data%solver%SPHERICAL) THEN
-                    ALLOCATE(EH_cmp(S(3), S(2), S(4)))
-                ELSE
-                    ALLOCATE(EH_cmp(S(1), S(3), S(4)))
-                ENDIF
-                DO Icmp=1, 3
-                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_n, EH_cmp)
-                    CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
+                IF (.NOT. run_data%solver%out_prms%SAVE_TOTAL_FIELDS ) THEN
+                    S=SHAPE(fields(I)%E_n)
+                    IF (run_data%solver%SPHERICAL) THEN
+                        ALLOCATE(EH_cmp(S(3), S(2), S(4)))
+                    ELSE
+                        ALLOCATE(EH_cmp(S(1), S(3), S(4)))
+                    ENDIF
+                    DO Icmp=1, 3
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_n, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
 
-                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
-                    CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
-                ENDDO
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
+                    ENDDO
+                ENDIF
             ENDIF
             CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
         ENDIF
@@ -285,7 +310,7 @@ MODULE HDF5_IO
         INTEGER :: Icmp,  I_nested, I_bnd
         INTEGER :: S(4)
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
-        IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+        IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
 
             CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
             S=SHAPE(fields(I)%nested(1)%E_a_out)
@@ -328,7 +353,7 @@ MODULE HDF5_IO
         CHARACTER(len=6) :: nm(3), num
         CHARACTER(len=20) :: nm2
         INTEGER :: Icmp,  I_nested, I_bnd
-        IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+        IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
             CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
             IF (run_data%solver%SPHERICAL) THEN
                 nm=names_sph
@@ -366,7 +391,7 @@ MODULE HDF5_IO
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         REAL(DP), ALLOCATABLE :: x_theta(:), y_phi(:), z_r(:)
         INTEGER(HID_T) :: file_id
-        IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+        IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
             CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
             IF (run_data%solver%SPHERICAL) THEN
                 CALL GET_OBS_COORDS_SPH(run_data, I, x_theta, y_phi, z_r)
@@ -515,18 +540,29 @@ MODULE HDF5_IO
                 CALL READ_ARRAY(file_id, 'Z', mpi, Z)
             ENDIF
         ENDIF
-        ALLOCATE(E(3, N(1)), H(3,N(1)), TMP(N(1)))
-
-        E=C_ZERO
-        H=C_ZERO
+        ALLOCATE(TMP(N(1)))
+        IF (ALLOCATED(E)) DEALLOCATE(E)
+        IF (ALLOCATED(H)) DEALLOCATE(H)
         DO I=1,3
             DO J=1, LEN_TRIM(an)
                 nm='E'//an(J:J)//TRIM(nm_cmp(I))//suff
-                CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
-                E(I,:)=E(I,:)+TMP
+                IF (OBJECT_EXISTS(file_id, nm)) THEN
+                    CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
+                    IF (.NOT. ALLOCATED(E)) THEN
+                        ALLOCATE(E(3, N(1)))
+                        E=C_ZERO
+                    ENDIF
+                    E(I,:)=E(I,:)+TMP
+                ENDIF
                 nm='H'//an(J:J)//TRIM(nm_cmp(I))//suff
-                CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
-                H(I,:)=H(I,:)+TMP
+                IF (OBJECT_EXISTS(file_id, nm)) THEN
+                    IF (.NOT. ALLOCATED(H)) THEN
+                        ALLOCATE(H(3, N(1)))
+                        H=C_ZERO
+                    ENDIF
+                    CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
+                    H(I,:)=H(I,:)+TMP
+                ENDIF
             ENDDO
         ENDDO
 
