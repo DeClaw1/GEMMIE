@@ -121,8 +121,9 @@ reshape_dataset: Utilities/reshape_dataset.o
 
 
 # USE-based dependencies
-
+ifneq ($(MAKECMDGOALS),clean)
 include $(ALL_DEPS)
+endif
 
 include include/Radial/templates/mk_by_templates
 
