@@ -73,19 +73,19 @@ All control parameters are set in the input file which is the first argument of 
 \begin{itemize}
 	\item Example for spherical case \verb|Examples/Spherical/WE_hemosphere/WE_hemosphere_1x1.json|
 	\item Example for Cartesian case \verb|Examples/Cartesian/Forward/commemi3d2_fwd.json|
-	\item Example for Inversion TBA
+	\item Example for Inversion \verb|Examples/Cartesian/Inversion/COMMEMI3D2/commemi3d2_inv.json|
 \end{itemize}
 
 
 
-\section{Parameters to  control GEMMIE behaviour}
+\section{Parameters to  control GEMMIE behaviour}\label{gemmie_ctl}
 \begin{itemize}
 	\item \verb|"Problem type"|: \verb|"SPHERICAL 3D"|, \verb|"SPHERICAL QUASI 1D"|, \verb|"CARTESIAN 3D"|, \verb|"CARTESIAN QUASI 1D"| Specify problem type.
 	\item \verb|"Save Solution"|: \textit{false} (default) or  \textit{true}. If set to true, the electrical field in the anomaly  will be saved to disk for future use.
 	\item   \verb|"Solve Equation"|: \textit{true} (default) or  \textit{false}. If set to true calculate (by constructing and solving corresponding system of linear equations) the piece-wise approximation of the electrical field inside the anomaly.
 	\item  \verb|"Calculate EM fields"|: \textit{true} (default) or  \textit{false}. If set to true calculate electrical and magnetic fields at the receivers by using solution from previous option or from the loaded file (see below).
-	\item  \verb|"Save E fields"|: \textit{true} (default) or  \textit{false}. Store electrical fields to the output files
-	\item  \verb|"Save H fields"|: \textit{true} (default) or  \textit{false}. Store magnetic fields to the output files
+	\item  \verb|"Save Electric fields"|: \textit{true} (default) or  \textit{false}. Store electrical fields to the output files
+	\item  \verb|"Save Magnetic fields"|: \textit{true} (default) or  \textit{false}. Store magnetic fields to the output files
 	\item  \verb|"Save Total fields"|: \textit{false} (default) or  \textit{true}. Store total fields instead of storing normal and anomalous fields separately
 
 	\item  \verb|"Output directory"|: \verb|"."|,  Specifies the path (directory) for GEMMIE output. By default,  set to \verb|"."|, which means that output files will be saved on the same folder from which GEMMIE is run.
@@ -455,6 +455,7 @@ If this section presents GEMMIE ignores the \verb|"Sources"| section and operate
 \end{itemize}
 
 
+In case of inversion one can set positive value for  \verb|"Processes per source"| (see \ref{gemmie_ctl}). That number stands for the number of processes dedicated for the single source (i.e. period) and allow parallelization over the periods. However, despite the potential speed up it is not very useful due to practicall limitations for the maximal number of processes.
 
 \section{I/O formats}
 
