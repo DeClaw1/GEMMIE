@@ -657,7 +657,7 @@ where
 	\item Other options  will be explained later \dots Stay tuned
 \end{itemize}
 
-The \verb|prepare_initial_model| uses integral averaged conductivity over the inverse cell to calculate $m$ as $m=\log \frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$. If the initial conductivity is larger (smaller ) then corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) it enforced to be the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|).
+The \verb|prepare_initial_model| uses integral averaged conductivity over the inverse cell to calculate $m$ as $m=\log \frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$. If the initial conductivity is larger (smaller ) then corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$.
 
 \cprotect\subsection{\verb|prepare_simple_earth|}
 Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity.  Documentation will be somewhere \dots
