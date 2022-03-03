@@ -11,33 +11,33 @@
 \begin{document}
 \section{Prerequisites}
 
-The GEMMIE is written in Modern Fortran (more-or-less F2003  standard).  GNU Make and perl are used for building process. If you have no perl in your system, please contact developer by email \textit{m.kruglyakov@gmail.com} for the dedicated workaround.
+The GEMMIE is written in Modern Fortran (more-or-less F2003 standard). GNU Make and perl are used for the building process. If you have no perl in your system, please, contact developer via email \textit{m.kruglyakov@gmail.com} for the dedicated workaround.
 
-The following libraries are necessary for using of GEMMIE:
+The following libraries are necessary for the use of GEMMIE:
 \begin{itemize}
 	\item FFTW3 (http://www.fftw.org/download.html)
-	\item OpenBlas (https://github.com/xianyi/OpenBLAS) (recommended) or other modern implementation of BLAS/LAPACK
-	\item MPI subsystem if you want to use MPI parallelization for GEMMIE
-	\item PGIEM2G if you want to run PGIEM2G or inversion code by GEMMIE. The MPI subsystem is \textit{required} in this case.
-	\item HDF5 library if you plan to use hdf5-based input/output. Required for inversion and the most of the utilitites.
+	\item OpenBlas (https://github.com/xianyi/OpenBLAS) (recommended) or other modern implementation of BLAS/LAPACK.
+	\item MPI subsystem, if you would like to use MPI parallelization for GEMMIE.
+	\item PGIEM2G, if you would like to run PGIEM2G or inversion code by GEMMIE. The MPI subsystem is \textit{required} in this case.
+	\item HDF5 library, if you plan to use hdf5-based input/output. Required for the inversion and most of the utilitites.
 \end{itemize}
-As HDF5 -based formats are the main input/output formats of GEMMIE it is highly recommended to familiarize with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
+As HDF5-based formats are the main input/output formats of GEMMIE, it is highly recommended to familiarize yourself with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
 \section{Installation}
 \subsection{For Linux}
 \verb|make -j LOCAL_OPTIONS=make.inc PLATFORM=RELEASE  prog_name|
 
-The file \verb|make.inc| should contains all necessary path to libraries, compilers, compiler options and so on. \verb|prog_name| should be \verb|gemmie| for GEMMIE or the name of the corresponding utility (advanced users).
+The file \verb|make.inc| should contain all necessary paths to libraries, compilers, compiler options and so on. \verb|prog_name| should be \verb|gemmie| for GEMMIE or the name of the corresponding utility (advanced users).
 
 \begin{itemize}
-	\item Add \verb|USE_MPI=true| to  command above to enable MPI-parallelization
-	\item Add \verb|USE_OPENMP=true| to  command above to enable OpenMP-parallelization
-	\item Add \verb|USE_PGIEM2G=true|  to  command above to use PGIEM2G by GEMMIE. The  PGIEM2G-related parametres must be set in \verb|make.inc| file
-	\item Add \verb|NO_HDF5=true| to  command above to build without HDF5 support. This option is for experts who can work with GEMMIE native binary files.
+	\item Add \verb|USE_MPI=true| to the command above to enable MPI-parallelization.
+	\item Add \verb|USE_OPENMP=true| to the command above to enable OpenMP-parallelization.
+	\item Add \verb|USE_PGIEM2G=true| to the command above to use PGIEM2G by GEMMIE. The PGIEM2G-related parameters must be set in \verb|make.inc| file.
+	\item Add \verb|NO_HDF5=true| to the command above to build without HDF5 support. This option is for experts who can work with GEMMIE native binary files.
 \end{itemize}
 TBA
 
 \subsection{For Windows}
-I have never ever try
+I have never ever tried this.
 
 \section{Usage}
 
@@ -46,16 +46,15 @@ I have never ever try
 	      \begin{verbatim}
 path-to-gemmie my_input.json -l
 \end{verbatim}
-	      \verb|path-to-gemmie| is the path to gemmie binary file, \verb|my_input.json| is the json-based input file (see below), \verb|-l| is the flag to enable file-logging. This flag is not necessary.
+	      \verb|path-to-gemmie| is the path to GEMMIE binary file, \verb|my_input.json| is the json-based input file (see below), \verb|-l| is the flag to enable file-logging. This flag is not necessary.
 	\item MPI case
 	      \begin{verbatim}
 mpirun -np <NP> path-to-gemmie my_input.json -l
 \end{verbatim}
-	      Where \verb|<NP>| is number of MPI-processes.  If one use GEMMIE for simulations in spherical coordinate system, the \verb|<NP>| must be no larger than $\dfrac{N_{phi}}{2}+1$. In case of using PGIEM2G the PGIE2MG limitations are applied.
+	      where \verb|<NP>| is the number of MPI-processes. If one uses GEMMIE for simulations in spherical coordinate system, the \verb|<NP>| must be no larger than $\dfrac{N_{phi}}{2}+1$. In case of using PGIEM2G, the PGIE2MG limitations are applied.
 \end{itemize}
 
 There are many parameters one can set and one should set, so it is highly recommended to build and run \verb|validate_input| program before main run:
-
 
 To make
 \begin{verbatim}
@@ -70,11 +69,11 @@ validate_input my_input.json
 
 
 \section{GEMMIE Control Parameters Structures}
-All control parameters are set in the input file which is the first argument of the GEMMIE. This file has json-like format, i.e. keys and values. See
+All control parameters are set in the input file, which is the first argument of GEMMIE. This file has a json-like format, i.e. keys and values. See
 \begin{itemize}
-	\item Example for spherical case \verb|Examples/Spherical/WE_hemosphere/WE_hemosphere_1x1.json|
-	\item Example for Cartesian case \verb|Examples/Cartesian/Forward/commemi3d2_fwd.json|
-	\item Example for Inversion \verb|Examples/Cartesian/Inversion/COMMEMI3D2/commemi3d2_inv.json|
+	\item Example for the spherical case: \\ \verb|Examples/Spherical/WE_hemosphere/WE_hemosphere_1x1.json|
+	\item Example for the Cartesian case: \\ \verb|Examples/Cartesian/Forward/commemi3d2_fwd.json|
+	\item Example for the Inversion: \\ \verb|Examples/Cartesian/Inversion/COMMEMI3D2/commemi3d2_inv.json|
 \end{itemize}
 
 
@@ -82,20 +81,20 @@ All control parameters are set in the input file which is the first argument of 
 \section{Parameters to  control GEMMIE behaviour}\label{gemmie_ctl}
 \begin{itemize}
 	\item \verb|"Problem type"|: \verb|"SPHERICAL 3D"|, \verb|"SPHERICAL QUASI 1D"|, \verb|"CARTESIAN 3D"|, \verb|"CARTESIAN QUASI 1D"| Specify problem type.
-	\item \verb|"Save Solution"|: \textit{false} (default) or  \textit{true}. If set to true, the electrical field in the anomaly  will be saved to disk for future use.
-	\item   \verb|"Solve Equation"|: \textit{true} (default) or  \textit{false}. If set to true calculate (by constructing and solving corresponding system of linear equations) the piece-wise approximation of the electrical field inside the anomaly.
-	\item  \verb|"Calculate EM fields"|: \textit{true} (default) or  \textit{false}. If set to true calculate electrical and magnetic fields at the receivers by using solution from previous option or from the loaded file (see below).
-	\item  \verb|"Save Electric fields"|: \textit{true} (default) or  \textit{false}. Store electrical fields to the output files
-	\item  \verb|"Save Magnetic fields"|: \textit{true} (default) or  \textit{false}. Store magnetic fields to the output files
-	\item  \verb|"Save Total fields"|: \textit{false} (default) or  \textit{true}. Store total fields instead of storing normal and anomalous fields separately
+	\item \verb|"Save Solution"|: \textit{false} (default) or  \textit{true}. If set to true, the electric field in the anomaly  will be saved to disk for future use.
+	\item   \verb|"Solve Equation"|: \textit{true} (default) or  \textit{false}. If set to true, calculate (by constructing and solving corresponding system of linear equations) the piece-wise approximation of the electric field inside the anomaly.
+	\item  \verb|"Calculate EM fields"|: \textit{true} (default) or  \textit{false}. If set to true, calculate electric and magnetic fields at the receivers by using the solution from the previous option or from the loaded file (see below).
+	\item  \verb|"Save Electric fields"|: \textit{true} (default) or  \textit{false}. Store electric fields in the output files.
+	\item  \verb|"Save Magnetic fields"|: \textit{true} (default) or  \textit{false}. Store magnetic fields in the output files.
+	\item  \verb|"Save Total fields"|: \textit{false} (default) or  \textit{true}. Store total fields instead of storing normal and anomalous fields separately.
 
-	\item  \verb|"Output directory"|: \verb|"."|,  Specifies the path (directory) for GEMMIE output. By default,  set to \verb|"."|, which means that output files will be saved on the same folder from which GEMMIE is run.
+	\item  \verb|"Output directory"|: \verb|"."|,  Specifies the path (directory) for GEMMIE output. By default,  set to \verb|"."|, which means that output files will be saved in the same folder from which GEMMIE is run.
 	\item \verb|"Input directory"|: \verb|"."|,  Specifies the directory  with  sources' data files. By default,  set to \verb|"."|
-	\item \verb|"Reuse tensors"|: \textit{true} (default) or \textit{false}.  Allow GEMMIE to change the order of calculations for the sake of memory consumption minimization. This option is automatically set to \textit{false} in case of inversion. If you do not want  to store tensors for all frequencies during the inversion (lead to trade-of between memory and time consumption) you should set the corresponding parameter in \verb|"Inversion"| section (see \ref{inversion_section}).
-	\item \verb|"Previous solution as guess"|: \textit{false} (default) or \textit{true}. Enable some approach to construct initial solution for FGMRES. The solution construction is time consuming (it needs to perfrom a few applying of Green's Tensor), hence it may increase computational time. However, in case of many frequencies and large-contrast problems it speedup calculations. Works for Cartesian case only for now.
-	\item \verb|"IO FORMAT"|: \verb|"HDF5"| (default) or \verb|"GEMMIE BIN"|. Specify the format of input/output files. Note, that the solution of IE can be stored in native GEMMIE format only.
+	\item \verb|"Reuse tensors"|: \textit{true} (default) or \textit{false}.  Allow GEMMIE to change the order of calculations for the sake of memory consumption minimization. This option is automatically set to \textit{false} in case of the inversion. If you do not want to store tensors for all frequencies during the inversion (lead to trade-of between memory and time consumption), you should set the corresponding parameter in \verb|"Inversion"| section (see \ref{inversion_section}).
+	\item \verb|"Previous solution as guess"|: \textit{false} (default) or \textit{true}. Enable some approach to construct the initial solution for FGMRES. The solution construction is time consuming (it needs to perform several applications of the Green's Tensor), hence it may increase the computational time. However, in case of many frequencies and large-contrast problems it speeds up calculations. Works for the Cartesian case only for now.
+	\item \verb|"IO FORMAT"|: \verb|"HDF5"| (default) or \verb|"GEMMIE BIN"|. Specify the format of input/output files. Note that the solution of the integral equation (IE) can be stored in the native GEMMIE format only.
 
-	\item \verb|"Processes per source"|: -1 (default) or some number. Used only in case of \textit{inversion}. See the section \ref{inversion_section} of this manual for details. Usually the default value is the right choice.
+	\item \verb|"Processes per source"|: -1 (default) or some number. Used only in case of the \textit{inversion}. See Section \ref{inversion_section} of this manual for details. Usually the default value is the right choice.
 \end{itemize}
 
 
@@ -121,31 +120,31 @@ All control parameters are set in the input file which is the first argument of 
 \}, \par
 
 
-This section is used to set specific parameters to Green's tensors calculations. Every parameter has default value and can be omitted. The whole section may be omitted too.
+This section is used to set specific parameters for the Green's tensors calculations. Every parameter has a default value and can be omitted. The whole section may be omitted too.
 
 \begin{itemize}
-	\item \verb|"N"|: number of terms in series for IE kernel
-	\item \verb|"N_RC"|: number of terms in series for continuation functions
-	\item \verb|"Use optimal conductivity"|: may be \textit{true}(default) or \textit{false} ~---~use optimal conductivity to get faster convergence
-	\item \verb|"Use only lateral components"|: may be \textit{true} or \textit{false} (default)~---~if set to true, the IE kernel will be contain only lateral tensor components.
+	\item \verb|"N"|: the number of terms in series for IE kernel.
+	\item \verb|"N_RC"|: the number of terms in series for continuation functions.
+	\item \verb|"Use optimal conductivity"|: may be \textit{true}(default) or \textit{false} ~---~use optimal conductivity to get faster convergence.
+	\item \verb|"Use only lateral components"|: may be \textit{true} or \textit{false} (default)~---~if set to true, the IE kernel will contain only lateral tensor components.
 
-	\item \verb|"Ngauss_IE_phi"|:  	Order of Gaussian quadratures  along $\varphi$ in matrix coefficients calculation at short distances for IE kernel
-	\item \verb|"Ngauss_IE_theta"|:  Order of Gaussian quadratures along $\vartheta$ in matrix coefficients calculation at short distances for IE kernel
+	\item \verb|"Ngauss_IE_phi"|:  the order of Gaussian quadratures along $\varphi$ in matrix coefficients calculation at short distances for IE kernel.
+	\item \verb|"Ngauss_IE_theta"|:  the order of Gaussian quadratures along $\vartheta$ in matrix coefficients calculation at short distances for IE kernel.
 
 
 
-	\item \verb|"Ngauss_RC_phi"|:	Order of Gaussian quadratures along $\varphi$ in matrix coefficients calculation at short distances for continuation
-	\item \verb|"Ngauss_RC_theta"|:  Order of Gaussian quadratures along $\vartheta$ in matrix coefficients calculation at short distances for continuation
+	\item \verb|"Ngauss_RC_phi"|:	the order of Gaussian quadratures along $\varphi$ in matrix coefficients calculation at short distances for continuation.
+	\item \verb|"Ngauss_RC_theta"|:  the order of Gaussian quadratures along $\vartheta$ in matrix coefficients calculation at short distances for continuation.
 
-	\item \verb|"Step pow"|: specify number of intervals during scalars construction. Don't change if you are not expert!
-	\item \verb|"Q accuracy"|: specify a threshold for half-empiric algorithm to find optimal quadrature order at not short distances.
+	\item \verb|"Step pow"|: specify the number of intervals during scalars construction. Don't change if you are not an expert!
+	\item \verb|"Q accuracy"|: specify a threshold for the half-empiric algorithm to find optimal quadrature order at not short distances.
 
 \end{itemize}
 
 
 \section{Simulation parameters}
 
-All distances are set in meters, angles in degrees,  periods in seconds, frequencies in Hz.
+All distances are set in meters, angles in degrees, periods in seconds, frequencies in Hz.
 
 
 \subsection{Spherical setup}
@@ -170,14 +169,14 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 	      \},\par
 
 	      \begin{itemize}
-		      \item \verb|"Radius of Anomaly"|: specify the external radius of anomaly. By default is set same as \verb|"Model Radius"|. Used as origin for \verb|"rdepths"|
-		      \item \verb|"Globe"|: \textit{true} or \textit{false}. False means that anomaly is only part of sphere. If \verb|"Globe"| is \textit{true} and \verb|"thetas"| is not defined, the uniform grid with  \verb|"Ntheta"| in $\theta$ direction is assumed.
-		      \item \verb|"Nphi"|, \verb|"Ntheta"|: specify the number of cells in anomaly in the corresponding directions
-		      \item \verb|"Phi range"|: if \verb|"Globe"| is \textit{false} specify anomaly range in $\varphi$ direction, ignored otherwise.
-		      \item \verb|"thetas"|: specify cells \textit{boundaries} in $\vartheta$ direction. If  \verb|"Globe"| is true then first element of array must be $0$ and last one must be $180$. If  \verb|"thetas"| specified then value for \verb|"Ntheta"| is set as length of \verb|"thetas"|-1
-		      \item \verb|"Theta range"|: if \verb|"Globe"| is \textit{false} and \verb|"thetas"| is not defined \verb|"Theta range"| specify anomaly range in $\theta$ direction and the uniform grid in $\theta$ direction with \verb|"Ntheta"| cells is assumed, ignored otherwise.
-		      \item \verb|"rdepths"| specify the array containing \textit{depths} of cells boundaries. The origin is at the \verb|"Radius of Anomaly"|.
-		      \item \verb|"Conductivity"|: Specifies the name of the binary file (GEMMIE native format or HDF-5 format)  containing the anomalous conductivity
+		      \item \verb|"Radius of Anomaly"|: specifies the external radius of the anomaly. By default is set to the same value as \verb|"Model Radius"|. Used as origin for \verb|"rdepths"|.
+		      \item \verb|"Globe"|: \textit{true} or \textit{false}. False means that the anomaly is only a part of the sphere. If \verb|"Globe"| is \textit{true} and \verb|"thetas"| is not defined, the uniform grid with  \verb|"Ntheta"| in $\theta$ direction is assumed.
+		      \item \verb|"Nphi"|, \verb|"Ntheta"|: specify the number of cells in the anomaly in the corresponding directions.
+		      \item \verb|"Phi range"|: if \verb|"Globe"| is \textit{false} specifies the anomaly range in $\varphi$ direction, ignored otherwise.
+		      \item \verb|"thetas"|: specify cells \textit{boundaries} in $\vartheta$ direction. If  \verb|"Globe"| is true then first element of the array must be $0$ and the last one must be $180$. If  \verb|"thetas"| specified then value for \verb|"Ntheta"| is set as length of \verb|"thetas"|-1.
+		      \item \verb|"Theta range"|: if \verb|"Globe"| is \textit{false} and \verb|"thetas"| is not defined \verb|"Theta range"| specifies the anomaly range in $\theta$ direction and the uniform grid in $\theta$ direction with \verb|"Ntheta"| cells is assumed, ignored otherwise.
+		      \item \verb|"rdepths"|: specifies the array containing \textit{depths} of cells' boundaries. The origin is at the \verb|"Radius of Anomaly"|.
+		      \item \verb|"Conductivity"|: specifies the name of the binary file (GEMMIE native format or the HDF-5 format)  containing the anomalous conductivity.
 	      \end{itemize}
 
 	      This values for \verb|"Anomaly"| are totally ignored if \verb|"Problem type"| is set to \verb|"SPHERICAL QUASI 1D"|.
@@ -195,10 +194,10 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 
 	      \verb|"Receivers"| specifies positions of observation points.
 	      \begin{itemize}
-		      \item \verb|"Radius of Recievers Domain"| ~---~specify the external radius of receivers. By default is the same as \verb|"Model Radius"|. Used as origin for \verb|"Depths"|
-		      \item \verb|"Thetas"| specify $\vartheta$ coordinates of receivers. If absent the centres of anomalous cells (in case of 3D) or the source cells (in case of 1D) are used .
-		      \item \verb|"Depths"| specify the array containing depths receivers. Their origin is at the \verb|"Radius of Recievers Domain"|.
-		      \item \verb|"Phis"| specify $\varphi$ coordinates of receivers. Used \textit{ONLY} in case of of \verb|"SPHERICAL QUASI 1D"| problem and \verb|"SHS"| sources.
+		      \item \verb|"Radius of Recievers Domain"| ~---~specifies the external radius of the receivers. By default is the same as \verb|"Model Radius"|. Used as origin for \verb|"Depths"|.
+		      \item \verb|"Thetas"| specify $\vartheta$ coordinates of receivers. If absent, the centres of anomalous cells (in case of 3D) or the source cells (in case of 1D) are used .
+		      \item \verb|"Depths"| specifies the array containing the depths of the receivers. Their origin is at the \verb|"Radius of Recievers Domain"|.
+		      \item \verb|"Phis"| specifies $\varphi$ coordinates of the receivers. Used \textit{ONLY} in case of \verb|"SPHERICAL QUASI 1D"| problem and \verb|"SHS"| sources.
 	      \end{itemize}
 
 	\item  \verb|"Nested Domains"|
@@ -216,13 +215,13 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 
 		  ]
 		  \end{verbatim}
-	      \verb|"Nested Domains"|: specify the array of subdomains, where the nested problem will be solved.
+	      \verb|"Nested Domains"|: specifies an array of subdomains, where the nested problem will be solved.
 	      \begin{itemize}
-		      \item \verb|"Theta range"|, \verb|"Phi range"|, \verb|"Depths range"|: specify the location (in degrees) of the ``extended'' subdomain in the sphere
-		      \item \verb|"Theta rim"|, \verb|"Phi rim"|, \verb|"Depths rim"|: specify the ``rim'' size in terms of  number of cells. First value means left ``rim'' and the second means right one
-		      \item \verb|"Nested problem"|: specify the conventional GEMMIE input json-file with simulation parameters for the anomaly with same size and position as ``extended'' domain. This file is just conventional file  and may or may not also include section \verb|"Nested Domains"| it doesn't contain any information about calling file. However, it is up to user to keep the sources in these files in the consistent order. However, the background section can be different because the caller automatically set its background to the nested run.
+		      \item \verb|"Theta range"|, \verb|"Phi range"|, \verb|"Depths range"|: specifies the location (in degrees) of the ``extended'' subdomain in the sphere
+		      \item \verb|"Theta rim"|, \verb|"Phi rim"|, \verb|"Depths rim"|: specifies the ``rim'' size in terms of the number of cells. First value means left ``rim'' and the second means right one
+		      \item \verb|"Nested problem"|: specifies the conventional GEMMIE input json-file with simulation parameters for the anomaly with the same size and position as ``extended'' domain. This file is just a conventional file and may or may not also include section \verb|"Nested Domains"|. It does not contain any information about calling file. However, it is up to user to keep the sources in these files in the consistent order. However, the background section can be different because the caller automatically sets its background to the nested run.
 	      \end{itemize}
-	      It is highly recommended to \textit{validate} your input before proper run in case of using nested approach.
+	      It is highly recommended to \textit{validate} your input before proper run in case of using the nested approach.
 \end{itemize}
 
 \subsection{Cartesian setup}
@@ -241,11 +240,11 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 	\end{verbatim}
 
 	      \begin{itemize}
-		      \item \verb|"Nx"|, \verb|"Ny"|: specify the  number of cells in anomaly in $X$ and $Y$ directions respectively
-		      \item \verb|"Lx"|, \verb|"Ly"|: specify the  \textit{length} of the anomaly in $X$ and $Y$ directions respectively
-		      \item \verb|"Origin": {"X": 20000, "Y": 20000}|: specify the true origin of coordinate system, i.e. the its shift from the left bottom corner of the anomaly. The default value is \verb|"Origin": {"X": 0, "Y": 0}|. This parameter is used  for the proper output of the receivers coordinates and for the correct setup of the source position in case of the distributed source
-		      \item \verb|"zborders"| specify the array containing \textit{depths} of cells boundaries. The origin is at the bottom of the upper halfspace
-		      \item \verb|"Conductivity"|: Specifies the name of the binary file (GEMMIE native format or HDF-5 format)  containing the anomalous conductivity
+		      \item \verb|"Nx"|, \verb|"Ny"|: specify the number of cells in the anomaly in $X$ and $Y$ directions, respectively.
+		      \item \verb|"Lx"|, \verb|"Ly"|: specify the  \textit{length} of the anomaly in $X$ and $Y$ directions, respectively.
+		      \item \verb|"Origin": {"X": 20000, "Y": 20000}|: specify the true origin of coordinate system, i.e. its shift from the left bottom corner of the anomaly. The default value is \verb|"Origin": {"X": 0, "Y": 0}|. This parameter is used  for the proper output of the receivers coordinates and for the correct setup of the source position in case of the distributed source.
+		      \item \verb|"zborders"| specify the array containing \textit{depths} of cells' boundaries. The origin is at the bottom of the upper halfspace.
+		      \item \verb|"Conductivity"|: Specifies the name of the binary file (GEMMIE native format or HDF-5 format)  containing the anomalous conductivity.
 	      \end{itemize}
 	\item  \verb|"Polynomial orders"|
 	      \begin{verbatim}
@@ -255,7 +254,7 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 				"Z":	3
 			}
 		\end{verbatim}
-	      \verb|"Polynomial orders"|: specify the order of polynomial used to approximate electrical field in the anomaly along the corresponding direction. The default value for all directions is 0~---~i.e. piece-wise constant approximation. This section can be omitted.
+	      \verb|"Polynomial orders"|: specify the order of the polynomials used to approximate the electric field in the anomaly along the corresponding direction. The default value for all directions is 0~---~i.e. piece-wise constant approximation. This section can be omitted.
 	\item \verb|"Receivers"|
 	      \begin{verbatim}
 	"Recievers":
@@ -270,10 +269,10 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 
 	},
 		\end{verbatim}
-	      \verb|"Receivers"| specifies position of observation points.  The vertical and lateral positions  are specified in different ways.
+	      \verb|"Receivers"| specifies positions of observation points.  The vertical and lateral positions  are specified in different ways.
 	      \begin{itemize}
 		      \item The array \verb|"Depths"| define the vertical positions, in meters, of observation points.
-		      \item \verb|"X xshift"| and \verb|"Y shift"|: Define the shift, in meters and in $X$ and $Y$ directions, of observation points from the center of anomaly cells. For any element of the \verb|"Recievers"| array, GEMMIE (by using PGIEM2G) calculates all 6  components of electrical and magnetic fields in the $NxNy$ sites with following coordinates:  $(\frac{dx}{2}+X~shift+dx I,\frac{y}{2}+Y~shift+dy J, depth)$, where  $I=0, \dots Nx$ and $J=0, \dots Ny$ .  It is highly recommended to set non zero values to \verb|"X shift"| and \verb|"Y shift"| only when the high-order polynomials in lateral direction are in use or put receivers  outside of anomaly.
+		      \item \verb|"X xshift"| and \verb|"Y shift"|: Define the shift, in meters and in $X$ and $Y$ directions, of observation points from the center of anomaly cells. For any element of the \verb|"Recievers"| array, GEMMIE (by using PGIEM2G) calculates all 6  components of electric and magnetic fields in the $NxNy$ sites with following coordinates:  $(\frac{dx}{2}+X~shift+dx I,\frac{y}{2}+Y~shift+dy J, depth)$, where  $I=0, \dots Nx$ and $J=0, \dots Ny$ .  It is highly recommended to set non-zero values to \verb|"X shift"| and \verb|"Y shift"| only when the high-order polynomials in lateral direction are in use or put receivers  outside of the anomaly.
 	      \end{itemize}
 	\item  \verb|"Nested Domains"|
 	      \begin{verbatim}
@@ -293,7 +292,7 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 		  ]
 
 		  \end{verbatim}
-	      \verb|"Nested Domains"|: specify the array of subdomains, where the nested problem will be solved. The meaning of the keys is the analogous to ones for spherical case
+	      \verb|"Nested Domains"|: specifies an array of subdomains, where the nested problem will be solved. The meaning of the keys is the analogous to ones for the spherical case.
 \end{itemize}
 
 \subsection{Common parameters}
@@ -312,7 +311,7 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 	      ] \par
 	      \} \par
 
-	      The \verb|"Background"| key specifies properties of the background layers.	The \verb|"Conductivity"| key specifies the conductivity values of background layers and the \verb|"Thickness"| key specifies their thicknesses. The number of elements in the conductivity array must be equal to the number of elements in thickness array + 1. Note, that first layer means the closest one to the outside.
+	      The \verb|"Background"| key specifies properties of the background layers.	The \verb|"Conductivity"| key specifies the conductivity values of the background layers and the \verb|"Thickness"| key specifies their thicknesses. The number of elements in the conductivity array must be equal to the number of elements in thickness array + 1. Note that first layer means the closest one to the outside.
 
 	\item
 	      \verb|"FGMRES"|: \{ \par
@@ -336,28 +335,28 @@ All distances are set in meters, angles in degrees,  periods in seconds, frequen
 \dots \par
 ]\par
 
-\verb|"Sources"| specify the array of the structures, describing the sources. For each source one should set
+\verb|"Sources"| specifies an array of structures describing the sources. For each source one should set:
 \begin{itemize}
 	\item \verb|"Period"| in seconds or \verb|"Frequency"| in Hz. Zero frequency is allowed.
-	\item \verb|"Source Type"| specify source type. The following type are supported now:
+	\item \verb|"Source Type"| specify source type. The following types are supported now:
 	      \begin{itemize}
 		      \item \verb|"SHS"|: Spherical Harmonics System, see section below about format of the \verb|"Source Data"| file in that setup. \textit{Spherical setup only}
-		      \item \verb|"Source for tippers"|: Special setup of distributed source used for spherical MT simulations. For this source one must additionally specify pole position by setting  \verb|"Pole Theta"| and \verb|"Pole Phi"| values. \textit{Spherical setup only}
-		      \item \verb|"Distributed currents"|: Volumetric distributed currents flows \textit{outside} of anomaly. The  \verb|"Source Domain"| key is used only for this type of source (see below). \verb|"Source Data"| means the path to the binary file containing these currents.
-		      \item \verb|"MT X"|, \verb|"MT Y"|: \textit{Cartesian setup only}. Specify $X$ and $Y$ polarization for the magnetotelluric modelling by using PGIEM2G.
+		      \item \verb|"Source for tippers"|: Special setup of distributed source used for spherical MT simulations. For this source, one must additionally specify the pole position by setting  \verb|"Pole Theta"| and \verb|"Pole Phi"| values. \textit{Spherical setup only}
+		      \item \verb|"Distributed currents"|: Volumetric distributed currents flowing \textit{outside} the anomaly. The  \verb|"Source Domain"| key is used only for this type of source (see below). \verb|"Source Data"| means the path to the binary file containing these currents.
+		      \item \verb|"MT X"|, \verb|"MT Y"|: \textit{Cartesian setup only}. Specify $X$ and $Y$ polarizations for the magnetotelluric modelling by using PGIEM2G.
 
 		            %   \item \verb|"Currents in anomaly"|~---~Volumetric distributed currents flows \textit{inside} the anomaly. \verb|"Source Data"| means the path to the binary file containing these currents
 		            %\item \verb|"RHS"| ~---~ Explicit RHS of the integral equation. \verb|"Source Data"| means the path to the binary file containing this RHS
 	      \end{itemize}
 	\item \verb|"Output suffix"| specify the suffix of the output files corresponding to this source
-	\item \verb|"IE solution"| ~---~ if present specify the path to the binary file containing the solution of IE. Will be used as initial guess if \verb|"Solve equation"| is set to \textit{true} or as IE solution for the continuation fields to the receivers otherwise. May be absent. {\color{red} This option is disabled in current build due to technical issues}
+	\item \verb|"IE solution"| ~---~ if present, specify the path to the binary file containing the solution of the IE. Will be used as initial guess if \verb|"Solve equation"| is set to \textit{true} or as IE solution for the continuation fields to the receivers otherwise. May be absent. {\color{red} This option is disabled in the current build due to technical issues}
 \end{itemize}
 
 \subsection{Source files for SHS}
-In case of the SHS source the ``Source Data'' means path to the plain text file with the following format: first line is a header and can be anything. Then there are 4 columns. First column specify $n$, second $m$, third means real part of $\varepsilon_n^m$, and fourth means imaginary part of $\varepsilon_n^m$. Note the values of $\varepsilon_n^m$ are assumed being in nT. See \verb|Examples/WE_hemosphere/shs_01.dat|
+In case of the SHS source the ``Source Data'' means path to the plain text file with the following format: first line is a header and can be anything. Then there are 4 columns. First column specifies $n$, second $m$, third means real part of $\varepsilon_n^m$, and fourth means imaginary part of $\varepsilon_n^m$. Note the values of $\varepsilon_n^m$ are assumed being in nT. See \verb|Examples/WE_hemosphere/shs_01.dat|
 
 \subsection{Source files for distributed currents outside of anomaly}
-In case of distributed currents the \verb|"Source Domain"| should be a name of the  json-based file, describing the source domain.
+In case of distributed currents, the \verb|"Source Domain"| should be a name of the  json-based file, describing the source domain.
 \begin{itemize}
 	\item Spherical setup (see \verb|Examples/Distributed/src_domain.json|).
 
@@ -394,7 +393,7 @@ In case of distributed currents the \verb|"Source Domain"| should be a name of t
 		  }
 	\end{verbatim}
 \end{itemize}
-The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main difference is that there are no section for conductivity.
+The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main difference is that there is no section for conductivity.
 
 \section{Inversion}
 \label{inversion_section}
@@ -425,72 +424,72 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
 	},
 \end{verbatim}
 
-If this section presents GEMMIE ignores the \verb|"Sources"| section and operates as inverse solver.
+If this section presents, GEMMIE ignores the \verb|"Sources"| section and operates as an inverse solver.
 
 \begin{itemize}
-	\item \verb|"Observations"|: name of the file with observed responses data in GEMMIE format (see \ref{sec_inv_inpt})
-	\item \verb|"Use distortion matrix"|: \textit{false} (default) or \textit{true}. Enable or disabling the presence of distortion matrix during inversion. Note that distortion matrix is always frequency independent and real-valued.
-	\item \verb|"Optimize distortion matrix"|: \textit{false} (default) or \textit{true}. Find ``optimal'' distortion matrix coefficients during the inversion (in addition to conductivity). Note that there are no \textit{stabilization} for the distortion matrix coefficients but one can specify their maximum absolute values(see below)
-	\item \verb|"Search for distortion matrix at start"|: \textit{false} (default) or \textit{true}. After the responses for the initial model was computed GEMMIE find the best distortion matrix based on these responses. This matrix will be used as \textit{initial} distortion matrix at the next inversion steps. Sometimes this option allows to speed up the calculations when other times leads to the wrong way
+	\item \verb|"Observations"|: name of the file with observed responses data in the GEMMIE format (see \ref{sec_inv_inpt}).
+	\item \verb|"Use distortion matrix"|: \textit{false} (default) or \textit{true}. Enable or disable the presence of distortion matrix during the inversion. Note that distortion matrix is always frequency-independent and real-valued.
+	\item \verb|"Optimize distortion matrix"|: \textit{false} (default) or \textit{true}. Find ``optimal'' distortion matrix coefficients during the inversion (in addition to conductivity). Note that there is no \textit{stabilization} for the distortion matrix coefficients but one can specify their maximum absolute values (see below).
+	\item \verb|"Search for the distortion matrix at start"|: \textit{false} (default) or \textit{true}. After the responses for the initial model are computed, GEMMIE finds the best distortion matrix based on these responses. This matrix will be used as \textit{initial} distortion matrix in the next inversion steps. Sometimes this option allows to speed up calculations when other times leads to an incorrect solution.
 
 
-	\item \verb|"Distortion matrix max"|: set the maximum absolute values for elements of $C=D-I$, where $D$ is distortion matrix and $I$ is the identity matrix
-	      by default set to infinity
-	\item \verb|"Interpolate to recievers"|: \textit{false} (default) or \textit{true}. If true use data from the four nearest observation cites (see Receivers) by using inverse radii weights. That can provide rather accurate results if the positions of receivers are set correctly.
-	      The suboptimal position of recievers is put four of them (i.e. set for shifts in the corresponding section) at distances near 0.3--0.4 cell size in both directions from the cell centre. If this option set to false  the nearest neighbour interpolation is used. Note that this may lead to use the fields from the cell with other conductivity.
+	\item \verb|"Distortion matrix max"|: set the maximum absolute values for elements of $C=D-I$, where $D$ is distortion matrix and $I$ is an identity matrix
+	      by default set to infinity.
+	\item \verb|"Interpolate to recievers"|: \textit{false} (default) or \textit{true}. If true, use data from the four nearest observation cites (see Receivers) by using inverse radii weights. That can provide rather accurate results if positions of receivers are set correctly.
+	      The suboptimal strategy is to put four receivers (i.e. set for shifts in the corresponding section) at distances of about 0.3--0.4 cell size in both directions from the cell centre. If this option is set to false, the nearest neighbour interpolation is used. Note that this may lead to the use of fields from cells with other conductivities.
 
-	\item \verb|"Final responses"|: name of the file with responses for final models. Also used as the prefix for filenames for results at different iterations
-	\item \verb|"Initial model" |: file with initial model in GEMMIE hdf5 format. See below
-	\item \verb|"Final model"|: name of the file with  final model. Also used as the prefix for filenames for the models at different iterations. Note, that the files at different iterations don't contain information about Mask and conductivity outside of inverse domain
-	\item \verb|"Lambda"|: regularization parameter
-	\item \verb|"Optimization solver"|: type of the optimization solver. The safe option is to set it to \verb|"LBFGS"|
-	\item \verb|"Total misfit threshold" |: Threshold for misfit to stop
-	\item \verb|"Maximal misfit threshold" |: Threshold for maximal misfit per response per site to stop
-	\item \verb|"Gradient threshold" | : Threshold for gradient during the optimization solver
-	\item \verb|"Bounded optimization"|:  \textit{true} (default) or \textit{false}, Enable bounded optimization. Set it to false \textit{only} if you are sure that it may help. The boundaries for conductivity values can be set by keys below (for all of them) or separately for every inverse parameter (see \ref{sec_inv_inpt})
-	\item \verb|"Maximal conductivity" |: maximal value of conductivity in S/m,
-	\item \verb|"Minimal conductivity" |:  minimal value of conductivity in S/m,
-	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE support a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of gradient i.e. $\int\limits_{\text{Inverse domain}} w(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by user  (see \ref{sec_inv_inpt})
-	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction
-	\item \verb|"Store tensors"|:\textit{false} (default) or \textit{default} keep tensors in RAM between calculations at different frequencies or not. Allows to use trade-off between memory consumption and speed
-	\item \verb|"Store fields for responses"|: \textit{true} (default) or \textit{false} write the electrical and magnetic fields used to compute the responses to the output file. The written fields will be rotated to the original (usually geographic) coordinate system but not multiplied by the distortion matrix.
+	\item \verb|"Final responses"|: the name of the file with responses for the final models. Also used as the prefix for filenames for results at different iterations.
+	\item \verb|"Initial model" |: the file with the initial model in GEMMIE hdf5 format. See below.
+	\item \verb|"Final model"|: the name of the file with the final model. Also used as the prefix for filenames for the models at different iterations. Note that the files at different iterations do not contain information about Mask and conductivity outside the inverse domain.
+	\item \verb|"Lambda"|: regularization parameter.
+	\item \verb|"Optimization solver"|: the type of the optimization solver. The safe option is to set it to \verb|"LBFGS"|.
+	\item \verb|"Total misfit threshold" |: the threshold for the misfit at which the inversion stops.
+	\item \verb|"Maximal misfit threshold" |: the threshold for the maximal misfit per response per site at which the inversion stops.
+	\item \verb|"Gradient threshold" | : the threshold for the gradient during the optimization procedure.
+	\item \verb|"Bounded optimization"|:  \textit{true} (default) or \textit{false}, Enable bounded optimization. Set it to false \textit{only} if you are sure that it may help. The boundaries of conductivity values can be set by keys below (all of them) or separately for every inversion parameter (see \ref{sec_inv_inpt})
+	\item \verb|"Maximal conductivity" |: maximum conductivity value in S/m.
+	\item \verb|"Minimal conductivity" |:  minimum conductivity value in S/m.
+	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} w(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{sec_inv_inpt}).
+	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction.
+	\item \verb|"Store tensors"|:\textit{false} (default) or \textit{default} keep tensors in RAM between calculations at different frequencies or not. Allows to use trade-off between memory consumption and speed.
+	\item \verb|"Store fields for responses"|: \textit{true} (default) or \textit{false} write the electric and magnetic fields used to compute the responses to the output file. The written fields will be rotated to the original (usually geographic) coordinate system but not multiplied by the distortion matrix.
 
 \end{itemize}
 
 
-In case of inversion one can set positive value for  \verb|"Processes per source"| (see \ref{gemmie_ctl}). That number stands for the number of processes dedicated for the single source (i.e. period) and allow parallelization over the periods. However, despite the potential speed up it is not very useful due to practicall limitations for the maximal number of processes.
+In case of the inversion, one can set positive value for  \verb|"Processes per source"| (see \ref{gemmie_ctl}). This number stands for the number of processes dedicated for the single source (i.e. period) and allows parallelization over the periods. However, despite the potential speed up it is not very useful due to practical limitations of the maximum number of processes.
 
 \section{I/O formats}
 
 \subsection{HDF-5 based format}
 
 \begin{itemize}
-	\item The file with conductivity must contains the 3-D real-valued dataset with name \verb|Conductivity|. The size and shape of this array must be consistent with the parameters of anomaly
-	\item The file with distributed currents must contains the following 3-D real-valued datasets:
+	\item The file with conductivity must contain the 3-D real-valued dataset with name \verb|Conductivity|. The size and shape of this array must be consistent with the parameters of the anomaly.
+	\item The file with distributed currents must contain the following 3-D real-valued datasets:
 	      \begin{itemize}
-		      \item Spherical setup: \verb|Re_J_theta|,  \verb|Im_J_theta|, \verb|Re_J_phi|,  \verb|Im_J_phi|, \verb|Re_J_r|,  \verb|Im_J_r|
-		      \item Cartesian setup: \verb|Re_J_x|,  \verb|Im_J_x|, \verb|Re_J_y|,  \verb|Im_J_y|, \verb|Re_J_z|,  \verb|Im_J_z|
+		      \item Spherical setup: \verb|Re_J_theta|,  \verb|Im_J_theta|, \verb|Re_J_phi|,  \verb|Im_J_phi|, \verb|Re_J_r|,  \verb|Im_J_r|.
+		      \item Cartesian setup: \verb|Re_J_x|,  \verb|Im_J_x|, \verb|Re_J_y|,  \verb|Im_J_y|, \verb|Re_J_z|,  \verb|Im_J_z|.
 	      \end{itemize}
-	      The name of dataset corresponds to the real or imaginary part of the current component.
+	      The name of the dataset corresponds to the real or imaginary part of the current component.
 	\item Output files contains the following 1-D datasets
 	      \begin{itemize}
 		      \item Spherical setup:
 		            \verb|Theta|, \verb|Phi|, \verb|Depth|, \verb|Im_E<p>_<q>|,\verb|Re_E<p>_<q>|, \verb|Im_H<p>_<q>|,\verb|Re_H<p>_<q>|, where \verb|<p>| can be 'a', 'n', or 't', and  \verb|<q>| can be 'phi', 'theta', or 'r'
 
-		            In case of nested approach there are additional datasets with necessary fields. \textit{TBD}
+		            In case of nested approach, there are additional datasets with required fields. \textit{TBD}
 
 		      \item Cartesian setup:
 		            \verb|X|, \verb|Y|, \verb|Z|,\verb|Im_E<p>_<q>|,\verb|Re_E<p>_<q>|, \verb|Im_H<p>_<q>|,\verb|Re_H<p>_<q>|, where \verb|<p>| can be 'a', 'n', or 't', and  \verb|<q>| can be 'x', 'y', or 'z'
 	      \end{itemize}
-	      The first three datasets contains the corresponding  coordinates of receivers, when others~---~ the imaginary and real parts of the fields components. The subscript \verb|n| states for normal field and \verb|a| states for anomalous field.
-	\item The  attributes of the root group of output file contains frequency, source type, name of input json-file and time of the calculation start.
+	      The first three datasets contain the corresponding  coordinates of receivers, when others~---~ the imaginary and real parts of the field components. The subscript \verb|n| states for the normal field and \verb|a| states for the anomalous field.
+	\item The attributes of the root group of output file contain frequency, source type, name of the input json-file and time of the calculation start.
 \end{itemize}
-One can find useful utilities written in GNU Octave (MATLAB-compatible)  to read or write the files in required format in \verb|Utilities|.
+One can find useful utilities written in GNU Octave (MATLAB-compatible) to read or write the files in required format in \verb|Utilities|.
 
 \subsection{Inversion I/O}\label{sec_inv_inpt}
 \subsubsection{Observations}
-The file with observed response greatly exploit the hierarchical properties of the HDF5 format as in following example \par
-\verb|h5dump -H Z_64_sites.h5|\par
+The file with observed response greatly exploits the hierarchical properties of the HDF5 format as in the following example: \par
+\noindent\verb|h5dump -H Z_64_sites.h5|\par
 
 \begin{verbatim}
 HDF5 "Z_64_sites.h5" {
@@ -542,68 +541,68 @@ GROUP "/" {
       }
 \end{verbatim}
 
-The root group ``/'' consists of groups with names \verb|Site_<N>|, where \verb|<N>| is some positive integer number.  Every such group represent the single site and it is highly recommended to put all responses related to the one observation site into the one group. Numbers \verb|<N>| can be nonconsecutive, but it is much more comfortable to work with the consequent numbers. Every such groups may have an attribute \verb|Site name|~---~ the string with site name just to help user and dataset \verb|Coordinates|~---~ the array of 3 real numbers representing the $x$, $y$, and $z$ coordinates of the site in the \textit{Cartesian} coordinate system in use. Therefore is you change the origin of your coordinate system you also must update the coordinates of the stations. One can add other attributes, but they'll be ignored by GEMMIE.
-In addition to these  group \verb|Site_<N>| (i.e. observation site) can contains the groups with names \verb|Response_<K>|, where positive integer numbers \verb|<K>| must be consecutive. Every of such group represents a response of single kind (i.e. impedance tensor, tipper, electric or magnetic tensors, etc) at a single frequency. There are 3 attributes of every \verb|Response_<K>|:
+The root group ``/'' consists of groups with names \verb|Site_<N>|, where \verb|<N>| is some positive integer number.  Every such group represents a single site and it is highly recommended to put all responses related to the one observation site into the one group. Numbers \verb|<N>| can be nonconsecutive, but it is much more comfortable to work with the consecutive numbers. Every such groups may have an attribute \verb|Site name|~---~ the string with site name just to help user and dataset \verb|Coordinates|~---~ the array of 3 real numbers representing the $x$, $y$, and $z$ coordinates of the site in the \textit{Cartesian} coordinate system in use. Therefore, if you change the origin of your coordinate system, you also must update the coordinates of the stations. One can add other attributes, but they will be ignored by GEMMIE.
+In addition to this, group \verb|Site_<N>| (i.e. observation sites) can contain the groups with names \verb|Response_<K>|, where positive integer numbers \verb|<K>| must be consecutive. Each of such group represents a response of a single kind (i.e. impedance tensor, tipper, electric or magnetic tensors, etc) at a single frequency. There are 3 attributes of every \verb|Response_<K>|:
 \begin{itemize}
-	\item \verb|Angle|: the convergence angle between the original coordinate system (usually geographic one) and the Cartesian coordinate system in use. Usually it is computed automatically during conversion from EDI files.
+	\item \verb|Angle|: the convergence angle between the original coordinate system (usually geographic one) and the Cartesian coordinate system in use. Usually it is computed automatically during the conversion from EDI files.
 
-	\item \verb|Frequency|:the frequency (in Hz) the current response is associated with.
-	\item \verb|Response_Type|: string with the name of response. The following ones are supported by now: \verb|"Impedance_Tensor"|, \verb|"Intersite_Impedance_Tensor"|, \verb|"Tipper"|, \verb|"Horizontal_Electric_Tensor"|, \verb|"Horizontal_Magnetic_Tensor"|, \verb|"Apparent_Resistivity"|, \verb|"Impedance_Phase"|. Note, that only inversion  \verb|"Impedance_Tensor"|,  \verb|"Tipper"| were proper tested (including the joint one) for now
+	\item \verb|Frequency|: the frequency (in Hz) the current response is associated with.
+	\item \verb|Response_Type|: string with the name of the response. The following ones are supported by now: \verb|"Impedance_Tensor"|, \verb|"Intersite_Impedance_Tensor"|, \verb|"Tipper"|, \verb|"Horizontal_Electric_Tensor"|, \verb|"Horizontal_Magnetic_Tensor"|, \verb|"Apparent_Resistivity"|, \verb|"Impedance_Phase"|. Note that only  \verb|"Impedance_Tensor"| and  \verb|"Tipper"| inversions were properly tested (including the joint one) for now.
 
 \end{itemize}
-The value and uncertainty of response are represented as following  datasets
+The value and uncertainty of the response are represented as following  datasets:
 \begin{itemize}
-	\item \verb|"Im_Value"|: the array of the imaginary part of response (if any). The array size depends on response.
-	\item \verb|"Re_Value"|: the array of the real part part of response  The array size depends on response.
+	\item \verb|"Im_Value"|: the array of the imaginary part of the response (if any). The array size depends on the response.
+	\item \verb|"Re_Value"|: the array of the real part part of the response.  The array size depends on the response.
 	\item \verb|"Uncertainty"|: the array of the estimated  uncertainties of the responses.
 	\item \verb|"Weight"|: (optional) the array of additional weights to ``balance'' responses of different origin. For advanced users only.
 \end{itemize}
 
 
 \subsubsection{Initial model}
-The initial model should be the HDF5 file with following datasets
+The initial model should be the HDF5 file with following datasets:
 \begin{itemize}
-	\item \verb|"Conductivity"|: the 3-D array with the initial conductivity distribution $\sigma(I_z, I_x, I_y)$ in forward domain
-	\item \verb|"Mask"|: the  be 3-D array of integers with same as the size of forward domain. Positive values of mask means the index in array \verb|"M_values"|, i.e. $\sigma(I_z, I_x, I_y)=e^{m(\textit{Mask}(I_z,I_x, I_y))}$ , the negative means that this cell of forward domain is not part of the inverse domain
-	\item \verb|"M_values"|: the 1-D array of the initial guess for inverse parameters  $m=\log \sigma$
+	\item \verb|"Conductivity"|: the 3-D array with the initial conductivity distribution $\sigma(I_z, I_x, I_y)$ in the forward domain.
+	\item \verb|"Mask"|: 3-D array of integers with the same size as the size of the forward domain. Positive values of mask means the index in array \verb|"M_values"|, i.e. $\sigma(I_z, I_x, I_y)=e^{m(\textit{Mask}(I_z,I_x, I_y))}$ , the negative means that this cell of the forward domain is not a part of the inverse domain.
+	\item \verb|"M_values"|: the 1-D array of the initial guess for the inversion parameters  $m=\log \sigma$.
 
-	\item \verb|"MAX_M"|: the 1-D array of real values, may be omitted. If present stands for upper boundary for $m$
-	\item \verb|"MIN_M"|: the 1-D array of real values, may be omitted. If present stands for lower boundary for $m$
+	\item \verb|"MAX_M"|: the 1-D array of real values, may be omitted. If present, stands for upper boundary of $m$.
+	\item \verb|"MIN_M"|: the 1-D array of real values, may be omitted. If present, stands for lower boundary of $m$.
 
-	\item \verb|"Stab_Weight"|: the 3-D array with the same size as forward domain, may be omitted. If present stands for the weight function in stabilizer
+	\item \verb|"Stab_Weight"|: the 3-D array with the same size as the forward domain, may be omitted. If present, stands for the weight function in the stabilizer.
 \end{itemize}
 
-\subsubsection{Responses on iterations}
-For each iteration GEMMIE store the single file with computed responses. The file structure is similar to the file with observed responses, but there are a few differences.
+\subsubsection{Responses at iterations}
+At each iteration, GEMMIE stores a single file with computed responses. The file structure is similar to the file with observed responses, but there are a few differences:
 \begin{itemize}
-	\item If distortion matrix is used then every \verb|Site_<N>| group contains a $2 \times 2$ dataset with this matrix
-	\item There are no \verb|"Uncertainty"| and \verb|"Weight"| datasets in the groups for responses
-	\item if \verb|"Store fields for responses"| set to \textit{true} the datasets with real and imaginary parts of electrical and magnetic fields used in the particular site at particular frequency are added to \verb|Response_<K>|
+	\item If distortion matrix is used, every \verb|Site_<N>| group contains a $2 \times 2$ dataset with this matrix.
+	\item There are no \verb|"Uncertainty"| and \verb|"Weight"| datasets in the groups for responses.
+	\item if \verb|"Store fields for responses"| is set to \textit{true} the datasets with real and imaginary parts of electric and magnetic fields used in the particular site at particular frequency are added to \verb|Response_<K>|.
 \end{itemize}
 
-\subsubsection{Conductivity on iterations}
-For each iteration GEMMIE store the single file with the used conductivity in a form of $m$-values. The structure of file is as following
+\subsubsection{Conductivity at iterations}
+For each iteration, GEMMIE stores a single file with the used conductivity in the form of $m$-values. The structure of file is as following:
 \begin{itemize}
-	\item Attribute \verb|Misfit|: contains the weighted misfit between observed and modelled responses for the current conductivity distribution
+	\item Attribute \verb|Misfit|: contains the weighted misfit between observed and modelled responses for the current conductivity distribution.
 	\item Dataset \verb|M_values|: contains the 1-D array of $m$-values represents the conductivity distribution.
-	\item Due to historical reasons the distortion matrices for all sites are also stored in the file as single three-dimensional dataset. That may be removed in future.
+	\item Due to historical reasons, the distortion matrices for all sites are also stored in the file as single three-dimensional dataset. That may be removed in the future.
 \end{itemize}
 
 \subsection{GEMMIE binary format}
-GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes (32-bit signed integer) contains number of array dimenstions ($N$). If $N$ is positive that means complex-valued array, negative ~---~ real valued one. Next $N$ 32-bit integers contains the size of array along these dimenstions. The array in a Fortran convention is placed next. See Utilities/read\_GEMMIE\_bin\_array.m and write\_GEMMIE\_bin\_array.m as examples for matlab code to read/write arrays in this format. Thus
+GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes (32-bit signed integer) contains number of array dimensions ($N$). If $N$ is positive that means complex-valued array, negative ~---~ real valued one. Next $N$ 32-bit integers contain the size of an array along these dimensions. The array in the Fortran convention is placed next. See Utilities/read\_GEMMIE\_bin\_array.m and write\_GEMMIE\_bin\_array.m as examples for matlab code to read/write arrays in this format. Thus,
 \begin{itemize}
-	\item Conductivity is stored as $\sigma(N_r, N_\vartheta, N_\varphi)$ real-valued array
-	\item Currents, normal and anomalous fields are stored as $J_{ext}(3, N_r, N_\vartheta, N_\varphi)$ complex-valued arrays. The first dimension specify vector component: 1 is $\vartheta$, 2 is $\varphi$, 3 is $r$.\
-	\item The solution and RHS of the integral equation are stored as $E(N_r, N_\vartheta, 3, N_\varphi)$ due to implementation reasons.
+	\item Conductivity is stored as $\sigma(N_r, N_\vartheta, N_\varphi)$ real-valued array.
+	\item Currents, normal and anomalous fields are stored as $J_{ext}(3, N_r, N_\vartheta, N_\varphi)$ complex-valued arrays. The first dimension specifies vector component: 1 is $\vartheta$, 2 is $\varphi$, 3 is $r$.\
+	\item The solution and RHS of the IE are stored as $E(N_r, N_\vartheta, 3, N_\varphi)$ due to implementation reasons.
 \end{itemize}
 
 \section{Utilities}
 \cprotect\subsection{\verb|validate_input|}
-The utility to validate the correctness of the input. It is not perfect, but if it fails then GEMMIE will fail too.
-Just run as \verb|validate_input my_input.json|. If the last line of output is contains ``Have a nice run!'' there is a chance that input is correct.
+The utility to validate the correctness of the input. It is not perfect, but if it fails, GEMMIE will fail too.
+Just run as \verb|validate_input my_input.json|. If the last line of output contains ``Have a nice run!'', there is a chance that the input is correct.
 
 \cprotect\subsection{\verb|calc_responses|}
-This program is recommended to convert observed responses to GEMMIE format. In the most common situation the EDI format one should run it like the following
+This program is recommended to convert observed responses to GEMMIE format. In the most common situation (the EDI format), one should run it like as follows:
 \begin{verbatim}
 calc_responses --convert-from-edi --output <output_name>
 --proj <projection paramters>
@@ -613,28 +612,28 @@ calc_responses --convert-from-edi --output <output_name>
 \end{verbatim}
 where
 \begin{itemize}
-	\item \verb|--convert-from-edi| MUST be presented in case of working with edi files
-	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be \textit{appended} not rewritten
-	\item \verb|<projection paramters>| list of projection parameters. Right now only two projections are supported: Transverse Mercator Projection (TM) and Lambert Conform Conic (LCC) projections. In both cases the Earth is assumed as spherical.
+	\item \verb|--convert-from-edi| MUST be presented in case of working with EDI files.
+	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be \textit{appended}, not rewritten.
+	\item \verb|<projection paramters>| list of projection parameters. Right now only two projections are supported: Transverse Mercator Projection (TM) and Lambert Conform Conic (LCC) projections. In both cases the Earth is assumed to be spherical.
 	      \begin{itemize}
-		      \item For TM one should specify \verb|--proj tm <R> <theta0> <phi0>|, where \verb|<R>, <theta0>, <phi0>| are the Earth radius, and the angular coordinates of the projection pole respectively. Note, that values should be in metres and degrees, \verb|<theta0>| stands for the colatitude, \verb|<phi0>| stands for longitude (from 0 to 360)
-		      \item For LCC one should specify \\ \verb|--proj lcc <R> <theta1> <theta2>  <theta0> <phi0>|, where \verb|<theta1>, <theta2>| stand for the colatitudes of the two parallels of LCC. Other value are the same as for TM.
+		      \item For TM, one should specify \verb|--proj tm <R> <theta0> <phi0>|, where \verb|<R>, <theta0>, <phi0>| are the Earth radius, and the angular coordinates of the projection pole, respectively. Note that values should be in metres and degrees, \verb|<theta0>| stands for the colatitude, \verb|<phi0>| stands for longitude (from 0 to 360).
+		      \item For LCC, one should specify \\ \verb|--proj lcc <R> <theta1> <theta2>  <theta0> <phi0>|, where \verb|<theta1>, <theta2>| stand for the colatitudes of the two parallels of LCC. Other values are the same as for TM.
 	      \end{itemize}
 	\item \verb|<units type>| specify the units of the impedance data in \textit{input} files. The values are \verb|SI| (default)or \verb|field|. \verb|SI|  means [V/m]/[A/m] and \verb|field| means~\mbox{[mV/km /[nT]} . Can be omitted.
-	\item \verb|--conjugate-input| if present the input responses will be conjugated
-	\item \verb|<list of edi files>| list of any number of edi files one want to convert and append to \verb|<output_name>|
-	\item \verb|<response type>| can be \verb|---Tipper| or \verb|--Impedance_Tensor| for now. The default value is \verb|--Impedance_Tensor|
-	\item \verb|--period-range <period-range>| can be omitted. If present set the range of periods for the output responses, all responses in the input files for the periods outside of this range will be ignored
-	\item \verb|--period-step <period-step> | can be omitted. If present set the step between periods to use. i.e. every second for 2 or every third for 3
-	\item \verb|--error-max <err_level>| can be omitted. If present set the threshold for the responses estimated \textit{errors}. If error (relative error for \verb|--Impedance_Tensor| or absolute for \verb|--Tipper|) is larger than \verb|<err_level>| the response will not be append to \verb|output_name.|
+	\item \verb|--conjugate-input| if present, the input responses will be conjugated.
+	\item \verb|<list of edi files>| list of any number of EDI files one wishes to convert and append to \verb|<output_name>|.
+	\item \verb|<response type>| can be \verb|---Tipper| or \verb|--Impedance_Tensor| for now. The default value is \verb|--Impedance_Tensor|.
+	\item \verb|--period-range <period-range>| can be omitted. If present, set the range of periods for the output responses, all responses in the input files for the periods outside this range will be ignored.
+	\item \verb|--period-step <period-step> | can be omitted. If present, set the step between periods to use, i.e. every second for 2 or every third for 3.
+	\item \verb|--error-max <err_level>| can be omitted. If present, set the threshold for responses estimated \textit{errors}. If error (relative error for \verb|--Impedance_Tensor| or absolute for \verb|--Tipper|) is larger than \verb|<err_level>|, the response will not be appended to \verb|output_name.|
 	\item Other arguments will be explained later \dots Stay tuned
 \end{itemize}
-Note that order of \verb|calc_responses| arguments doesn't matter except the obvious cases.
-	{\color{red}Note also that \verb|calc_responses| enforced relative error of $0.05$ for impedances and absolute error  of $0.025$ for tippers if the ones estimated from the observations are smaller.}
+Note that the order of \verb|calc_responses| arguments does not matter except the obvious cases.
+	{\color{red}Note also that \verb|calc_responses| enforces relative error of $0.05$ for impedances and absolute error  of $0.025$ for tippers if ones estimated from observations are smaller.}
 
 
 \cprotect\subsection{\verb|prepare_initial_model|}
-Utitlity to create the initial model for the inversion. As the pervious one this utility has a lot of options and tuning parameters.
+Utitlity to create the initial model for the inversion. As the pervious one, this utility has a lot of options and tuning parameters.
 \begin{verbatim}
 prepare_initial_model  --model <model.json>  --conductivity <conductivity.h5>
 --output  <output_name>  --max-siga <max_cond.h5> --min-siga <min_cond.h5>  mask-params
@@ -643,26 +642,26 @@ prepare_initial_model  --model <model.json>  --conductivity <conductivity.h5>
 where
 \begin{itemize}
 	\item \verb|<model.json>|  is the name of the json file with \verb|Anomaly| section in GEMMIE format (see above).
-	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be  rewritten
-	\item \verb|<conductivity.h5>| HDF5 file with conductivity in GEMMIE-compatible format (see above) -i.e. as 3-D array. This conductivity distribution will be used as base for the $m$-values data. If \verb|--conductivity <conductivity.h5>|  is omitted, but \verb|--layers| is presented in command line the initial conductivity distribution is set as background from \verb|<model.json>|
+	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be  rewritten.
+	\item \verb|<conductivity.h5>| HDF5 file with conductivity in GEMMIE-compatible format (see above) -i.e. as 3-D array. This conductivity distribution will be used as a basis for the $m$-values data. If \verb|--conductivity <conductivity.h5>|  is omitted, but \verb|--layers| are present in command line, the initial conductivity distribution is set as background from \verb|<model.json>|
 	\item \verb|mask-params| can be one of the following \verb| --voronoi-mask <obs_data.h5>  <N> |,  \verb|--mask-file file-name|, \verb|--trivial-mask|, where
 	      \begin{itemize}
-		      \item \verb|--trivial-mask|: the most trivial mask~---~one cell of forward domain is exactly one cell of inverse domain
-		      \item \verb|--mask-file file-name|: use the  mask (in GEMMIE format) from the file \verb|file-name|
-		      \item \verb| --voronoi-mask <obs_data.h5>  <N> | use (quite speculative) iterative-Voronoi approach to generate mask. The information of observation sites locations is taken from \verb|obs_data.h5| (usually the same as input file with responses); the \verb|<N>| stands for number of iterations.
+		      \item \verb|--trivial-mask|: the most trivial mask~---~one cell of forward domain is exactly one cell of the inverse domain.
+		      \item \verb|--mask-file file-name|: use mask (in GEMMIE format) from the file \verb|file-name|.
+		      \item \verb| --voronoi-mask <obs_data.h5>  <N> | use (quite speculative) iterative-Voronoi approach to generate mask. The information on observation sites' locations is taken from \verb|obs_data.h5| (usually the same as input file with responses); \verb|<N>| stands for the number of iterations.
 	      \end{itemize}
 
-	\item \verb|--max-siga <max_cond.h5>| may be omitted, if present the the data from \verb|<max_cond.h5>| will be used to prepare \verb|MAX_M| dataset in the output. File \verb|<max_cond.h5>| is the file with conductivity in GEMMIE-compatible format
-	\item \verb|--min-siga <min_cond.h5>| may be omitted, if present the the data from \verb|<min_cond.h5>| will be used to prepare \verb|MIN_M| dataset in the output. File \verb|<min_cond.h5>| is the file with conductivity in GEMMIE-compatible format
+	\item \verb|--max-siga <max_cond.h5>| may be omitted. If present, the data from \verb|<max_cond.h5>| will be used to prepare \verb|MAX_M| dataset in the output. File \verb|<max_cond.h5>| is the file with conductivity in GEMMIE-compatible format.
+	\item \verb|--min-siga <min_cond.h5>| may be omitted. If present, the data from \verb|<min_cond.h5>| will be used to prepare \verb|MIN_M| dataset in the output. File \verb|<min_cond.h5>| is the file with conductivity in GEMMIE-compatible format.
 	\item Other options  will be explained later \dots Stay tuned
 \end{itemize}
 
-The \verb|prepare_initial_model| uses integral averaged conductivity over the inverse cell to calculate $m$ as $m=\log \frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$. If the initial conductivity is larger (smaller ) then corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$.
+The \verb|prepare_initial_model| uses integral average conductivity over the inverse cell to calculate $m$ as $m=\log \frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$. If the initial conductivity is larger (smaller), corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$.
 
 \cprotect\subsection{\verb|prepare_simple_earth|}
-Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity.  Documentation will be somewhere \dots
+Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity. Documentation will be somewhere \dots
 \cprotect\subsection{\verb|finalize_nested|}
-Utitlity to combine data from the all output files in case of using nested IE and compute the final field component. Due to some reasons this feature still not part of GEMMIE. Documentation will be somewhere. \dots
+Utitlity to combine data from all output files in case of using nested IE and compute the final field component. Due to some reasons, this feature is still not a part of GEMMIE. Documentation will be somewhere. \dots
 
 TBA
 \cprotect\subsection{\verb|calc_globe_1D|}
