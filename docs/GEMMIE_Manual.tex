@@ -659,7 +659,7 @@ where
 The \verb|prepare_initial_model| uses integral average conductivity over the inverse cell to calculate $m$ as $m=\log \frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$. If the initial conductivity is larger (smaller), corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$.
 
 \cprotect\subsection{\verb|prepare_simple_earth|}
-Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity. Documentation will be somewhere \dots
+Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity.
 
 \begin{verbatim}
 prepare_simple_earth --model <model.json> --conductivity <cond.h5>
@@ -667,7 +667,7 @@ prepare_simple_earth --model <model.json> --conductivity <cond.h5>
 --sed_thickness <sed_thick.h5> --rotate
 \end{verbatim}
 \begin{itemize}
-	\item \verb|<model.json>|  is the name of the json file with \verb|Anomaly| and \verb|Projection| (in Cartesian case, see below) sections in GEMMIE format.
+	\item \verb|<model.json>|  is the name of the json file with \verb|Anomaly|, \verb|Background| and \verb|Projection| (in Cartesian case, see below) sections in GEMMIE format. The landmass conductivity will be taken as the background conductivity at the corresponding depth.
 	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be  rewritten.
 	\item \verb|<cond.h5>| is the name of the file with lateral distribution of oceanic and sediments conductivity, and some other data. The format is some HDF5 file without any warranty that this format will be the same in a future
 	\item \verb|<globe_topo.h5>| is the name of the file with topography data. Use it if  topography resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
