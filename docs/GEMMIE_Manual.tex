@@ -601,7 +601,7 @@ GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes
 The utility to validate the correctness of the input. It is not perfect, but if it fails, GEMMIE will fail too.
 Just run as \verb|validate_input my_input.json|. If the last line of output contains ``Have a nice run!'', there is a chance that the input is correct.
 
-\cprotect\subsection{\verb|calc_responses|}
+\cprotect\subsection{\verb|calc_responses|}\label{calc_responses}
 This program is recommended to convert observed responses to GEMMIE format. In the most common situation (the EDI format), one should run it like as follows:
 \begin{verbatim}
 calc_responses --convert-from-edi --output <output_name>
@@ -660,6 +660,47 @@ The \verb|prepare_initial_model| uses integral average conductivity over the inv
 
 \cprotect\subsection{\verb|prepare_simple_earth|}
 Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity. Documentation will be somewhere \dots
+
+\begin{verbatim}
+prepare_simple_earth --model <model.json> --conductivity <cond.h5>
+--output <cond_res.h5> --bathymetry <globe_topo.h5>
+--sed_thickness <sed_thick.h5> --rotate
+\end{verbatim}
+\begin{itemize}
+	\item \verb|<model.json>|  is the name of the json file with \verb|Anomaly| and \verb|Projection| (in Cartesian case, see below) sections in GEMMIE format.
+	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be  rewritten.
+	\item \verb|<cond.h5>| is the name of the file with lateral distribution of oceanic and sediments conductivity, and some other data. The format is some HDF5 file without any warranty that this format will be the same in a future
+	\item \verb|<globe_topo.h5>| is the name of the file with topography data. Use it if  topography resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
+
+	\item \verb|<sed_thick.h5>| is the name of the file with sediments thickness data. Use it if the sediments thickness  resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
+	\item \verb|--rotate| is present the original input data will be rotated along equator by 180 degrees.
+	\item Other options  will be explained later \dots Stay tuned
+\end{itemize}
+
+The \verb|Projection| section should be one of the following types.
+\begin{verbatim}
+    "Projection":{
+        "Type":     "tm",
+        "Radius":  6378137 ,
+        "Theta0":  135.814 ,
+        "Phi0":    169.739 ,
+        "k0":       1
+    }
+\end{verbatim}
+or
+
+\begin{verbatim}
+    "Projection":{
+        "Type":     "lcc",
+        "Radius":  6378137 ,
+        "Theta1":  115.814 ,
+        "Theta2":  155.814 ,
+        "Theta0":  135.814 ,
+        "Phi0":    169.739 ,
+    }
+\end{verbatim}
+For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection.
+
 \cprotect\subsection{\verb|finalize_nested|}
 Utitlity to combine data from all output files in case of using nested IE and compute the final field component. Due to some reasons, this feature is still not a part of GEMMIE. Documentation will be somewhere. \dots
 
