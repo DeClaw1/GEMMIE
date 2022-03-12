@@ -619,6 +619,8 @@ where
 		      \item For TM, one should specify \verb|--proj tm <R> <theta0> <phi0>|, where \verb|<R>, <theta0>, <phi0>| are the Earth radius, and the angular coordinates of the projection pole, respectively. Note that values should be in metres and degrees, \verb|<theta0>| stands for the colatitude, \verb|<phi0>| stands for longitude (from 0 to 360).
 		      \item For LCC, one should specify \\ \verb|--proj lcc <R> <theta1> <theta2>  <theta0> <phi0>|, where \verb|<theta1>, <theta2>| stand for the colatitudes of the two parallels of LCC. Other values are the same as for TM.
 	      \end{itemize}
+
+	      Note that site (\verb|<theta0>|, \verb|<phi0>|) is projected to the true origin of the Cartesian coordinate system (cf \verb|"Origin"| of \verb|"Anomaly"|)
 	\item \verb|<units type>| specify the units of the impedance data in \textit{input} files. The values are \verb|SI| (default)or \verb|field|. \verb|SI|  means [V/m]/[A/m] and \verb|field| means~\mbox{[mV/km /[nT]} . Can be omitted.
 	\item \verb|--conjugate-input| if present, the input responses will be conjugated.
 	\item \verb|<list of edi files>| list of any number of EDI files one wishes to convert and append to \verb|<output_name>|.
