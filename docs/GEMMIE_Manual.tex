@@ -653,8 +653,8 @@ where
 		      \item \verb| --voronoi-mask <obs_data.h5>  <N> | use (quite speculative) iterative-Voronoi approach to generate mask. The information on observation sites' locations is taken from \verb|obs_data.h5| (usually the same as input file with responses); \verb|<N>| stands for the number of iterations.
 	      \end{itemize}
 
-	\item \verb|--max-siga <max_cond.h5>| may be omitted. If present, the data from \verb|<max_cond.h5>| will be used to prepare \verb|MAX_M| dataset in the output. File \verb|<max_cond.h5>| is the file with conductivity in GEMMIE-compatible format.
-	\item \verb|--min-siga <min_cond.h5>| may be omitted. If present, the data from \verb|<min_cond.h5>| will be used to prepare \verb|MIN_M| dataset in the output. File \verb|<min_cond.h5>| is the file with conductivity in GEMMIE-compatible format.
+	\item \verb|--max-siga <max_cond.h5>| may be omitted. If present, the data from \verb|<max_cond.h5>| will be used to prepare \verb|MAX_M| dataset in the output. File \verb|<max_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<max_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
+	\item \verb|--min-siga <min_cond.h5>| may be omitted. If present, the data from \verb|<min_cond.h5>| will be used to prepare \verb|MIN_M| dataset in the output. File \verb|<min_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<min_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
 	\item Other options  will be explained later \dots Stay tuned
 \end{itemize}
 
