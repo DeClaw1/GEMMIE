@@ -32,7 +32,9 @@ MODULE HDF5_IO
 #ifdef USE_HDF5_IO
     PUBLIC :: STORE_FIELD_CMP
     PUBLIC :: STORE_PROCESSED_EM_FIELDS_HDF5
+    PUBLIC :: STORE_PROCESSED_EM_FIELDS_TO_HDF5_FILE
     PUBLIC :: LOAD_FIELDS
+    PUBLIC :: WRITE_STATIONS_POSITIONS_TO_FILE
 #endif
     CONTAINS
 
@@ -354,21 +356,40 @@ MODULE HDF5_IO
         CHARACTER(len=20) :: nm2
         INTEGER :: Icmp,  I_nested, I_bnd
         IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
-            CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
-            IF (run_data%solver%SPHERICAL) THEN
-                nm=names_sph
-            ELSE
-                nm=names_cart
-            ENDIF
-            DO Icmp=1, 3
-                nm2="Et"//TRIM(nm(Icmp))//suff
-                CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), E(Icmp,:), mpi)
 
-                nm2="Ht"//TRIM(nm(Icmp))//suff
-                CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), H(Icmp,:), mpi)
-            ENDDO
-            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+            CALL STORE_PROCESSED_EM_FIELDS_TO_HDF5_FILE(&
+                GET_OUTPUT_NAME_HDF5(run_data, I), &
+                run_data%solver%SPHERICAL,  mpi, E, H, suff )
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_PROCESSED_EM_FIELDS_TO_HDF5_FILE(fname, SPH,  mpi, E, H, suff )
+        CHARACTER(len=*), INTENT(IN) :: fname
+        LOGICAL, INTENT(IN) :: SPH
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:)
+        CHARACTER(len=*), INTENT(IN) :: suff
+
+        INTEGER(HID_T) :: file_id
+        CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
+        CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
+        CHARACTER(len=6) :: nm(3)
+        CHARACTER(len=20) :: nm2
+        INTEGER :: Icmp  
+        CALL OPEN_FILE_RW(fname, file_id, mpi)
+        IF (SPH) THEN
+            nm=names_sph
+        ELSE
+            nm=names_cart
+        ENDIF
+        DO Icmp=1, 3
+            nm2="Et"//TRIM(nm(Icmp))//suff
+            CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), E(Icmp,:), mpi)
+
+            nm2="Ht"//TRIM(nm(Icmp))//suff
+            CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), H(Icmp,:), mpi)
+        ENDDO
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
 
@@ -390,39 +411,63 @@ MODULE HDF5_IO
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         REAL(DP), ALLOCATABLE :: x_theta(:), y_phi(:), z_r(:)
-        INTEGER(HID_T) :: file_id
+        
         IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
-            CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
             IF (run_data%solver%SPHERICAL) THEN
                 CALL GET_OBS_COORDS_SPH(run_data, I, x_theta, y_phi, z_r)
-                CALL WRITE_ARRAY_AS_1D(file_id, "Theta", x_theta, mpi)
-                CALL WRITE_ARRAY_AS_1D(file_id, "Phi", y_phi, mpi)
-                CALL WRITE_ARRAY_AS_1D(file_id, "Depth", z_r, mpi)
-
-                IF (mpi%master) THEN
-                    CALL ADD_ATTRIBUTE(file_id, "Theta", "units", "degrees")
-                    CALL ADD_ATTRIBUTE(file_id, "Phi", "units", "degrees")
-                    CALL ADD_ATTRIBUTE(file_id, "Depth", "units", "m")
-                    CALL ADD_ATTRIBUTE(file_id, "Phi", "direction", "west-east")
-                    CALL ADD_ATTRIBUTE(file_id, "Theta", "direction", "north-south")
-                    CALL ADD_ATTRIBUTE(file_id, "Depth", "direction", "down")
-                ENDIF
             ELSE
                 CALL GET_OBS_COORDS_CART(run_data, I, x_theta, y_phi, z_r)
-                CALL WRITE_ARRAY_AS_1D(file_id, "X", x_theta, mpi)
-                CALL WRITE_ARRAY_AS_1D(file_id, "Y", y_phi, mpi)
-                CALL WRITE_ARRAY_AS_1D(file_id, "Z", z_r, mpi)
-                IF (mpi%master) THEN
-                    CALL ADD_ATTRIBUTE(file_id, "X", "units", "m")
-                    CALL ADD_ATTRIBUTE(file_id, "Y", "units", "m")
-                    CALL ADD_ATTRIBUTE(file_id, "Z", "units", "m")
-                    CALL ADD_ATTRIBUTE(file_id, "Z", "direction", "down")
-                ENDIF
             ENDIF
-            
-            CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+            CALL WRITE_STATIONS_POSITIONS_TO_FILE(GET_OUTPUT_NAME_HDF5(run_data, I), &
+                run_data%solver%SPHERICAL, mpi,&
+                x_theta, y_phi, z_r)
         ENDIF
     ENDSUBROUTINE
+
+    SUBROUTINE WRITE_STATIONS_POSITIONS_TO_FILE(fname, SPH, mpi, X, Y, Z)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        LOGICAL, INTENT(IN) :: SPH
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
+        INTEGER(HID_T) :: file_id
+        CALL OPEN_FILE_RW(fname, file_id, mpi)
+        IF (SPH) THEN
+            CALL WRITE_ARRAY_AS_1D(file_id, "Theta", X, mpi)
+            CALL WRITE_ARRAY_AS_1D(file_id, "Phi", Y, mpi)
+            CALL WRITE_ARRAY_AS_1D(file_id, "Depth",Z, mpi)
+        ELSE
+            CALL WRITE_ARRAY_AS_1D(file_id, "X", X, mpi)
+            CALL WRITE_ARRAY_AS_1D(file_id, "Y", Y, mpi)
+            CALL WRITE_ARRAY_AS_1D(file_id, "Z", Z, mpi)
+        ENDIF
+        CALL ADD_POSITIONS_ATTRIBUTES(file_id, SPH, mpi)
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_POSITIONS_ATTRIBUTES(file_id, SPH, mpi)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        LOGICAL, INTENT(IN) :: SPH
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        IF (SPH) THEN
+            IF (mpi%master) THEN
+                CALL ADD_ATTRIBUTE(file_id, "Theta", "units", "degrees")
+                CALL ADD_ATTRIBUTE(file_id, "Phi", "units", "degrees")
+                CALL ADD_ATTRIBUTE(file_id, "Depth", "units", "m")
+                CALL ADD_ATTRIBUTE(file_id, "Phi", "direction", "west-east")
+                CALL ADD_ATTRIBUTE(file_id, "Theta", "direction", "north-south")
+                CALL ADD_ATTRIBUTE(file_id, "Depth", "direction", "down")
+            ENDIF
+        ELSE
+            IF (mpi%master) THEN
+                CALL ADD_ATTRIBUTE(file_id, "X", "units", "m")
+                CALL ADD_ATTRIBUTE(file_id, "Y", "units", "m")
+                CALL ADD_ATTRIBUTE(file_id, "Z", "units", "m")
+                CALL ADD_ATTRIBUTE(file_id, "Z", "direction", "down")
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+
 
     SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
         CHARACTER(len=*), INTENT(IN) :: fname
@@ -546,7 +591,7 @@ MODULE HDF5_IO
         DO I=1,3
             DO J=1, LEN_TRIM(an)
                 nm='E'//an(J:J)//TRIM(nm_cmp(I))//suff
-                IF (OBJECT_EXISTS(file_id, nm)) THEN
+                IF (CMPLX_ARR_EXISTS(file_id, nm)) THEN
                     CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
                     IF (.NOT. ALLOCATED(E)) THEN
                         ALLOCATE(E(3, N(1)))
@@ -555,7 +600,7 @@ MODULE HDF5_IO
                     E(I,:)=E(I,:)+TMP
                 ENDIF
                 nm='H'//an(J:J)//TRIM(nm_cmp(I))//suff
-                IF (OBJECT_EXISTS(file_id, nm)) THEN
+                IF (CMPLX_ARR_EXISTS(file_id, nm)) THEN
                     IF (.NOT. ALLOCATED(H)) THEN
                         ALLOCATE(H(3, N(1)))
                         H=C_ZERO
@@ -565,10 +610,41 @@ MODULE HDF5_IO
                 ENDIF
             ENDDO
         ENDDO
+        IF (an=='an' .AND. .NOT. ALLOCATED(E) .AND. .NOT. ALLOCATED(H)) THEN
+            DO I=1,3
+                nm='Et'//TRIM(nm_cmp(I))//suff
+                PRINT*, nm, J, I, "|2"
+                IF (CMPLX_ARR_EXISTS(file_id, nm)) THEN
+                    CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
+                    IF (.NOT. ALLOCATED(E)) THEN
+                        ALLOCATE(E(3, N(1)))
+                        E=C_ZERO
+                    ENDIF
+                    E(I,:)=E(I,:)+TMP
+                ENDIF
+                nm='Ht'//TRIM(nm_cmp(I))//suff
+                IF (CMPLX_ARR_EXISTS(file_id, nm)) THEN
+                    IF (.NOT. ALLOCATED(H)) THEN
+                        ALLOCATE(H(3, N(1)))
+                        H=C_ZERO
+                    ENDIF
+                    CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
+                    H(I,:)=H(I,:)+TMP
+                ENDIF
+            ENDDO
+        ENDIF
 
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
 
+    FUNCTION CMPLX_ARR_EXISTS(file_id, nm) RESULT(RES)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        CHARACTER(len=*), INTENT(IN):: nm
+        LOGICAL :: RES
+
+        RES=OBJECT_EXISTS(file_id, "Re_"//nm)
+        RES=RES .AND. OBJECT_EXISTS(file_id, "Im_"//nm)
+    ENDFUNCTION
 
 #endif
 

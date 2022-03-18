@@ -26,11 +26,12 @@ PROGRAM FINALIZE_NESTED
 
     TYPE (RUN_INPUT) :: run_data
     TYPE (FIELDS_AT_OBS_TYPE_LIST), POINTER :: fields=>NULL()
+    TYPE(FIELDS_AT_OBS_DATA) :: fields_out
     REAL(DP) :: x_tmp, y_tmp, z_tmp
     COMPLEX(DP) :: E0(3), H0(3)
     TYPE(MPI_STATE_TYPE):: mpi
     CHARACTER(len=128) ::arg
-    INTEGER :: N, I
+    INTEGER :: N, I, J
     INTEGER, ALLOCATABLE :: I_n(:)
     LOGICAL :: success
     mpi%me=0
@@ -67,6 +68,40 @@ PROGRAM FINALIZE_NESTED
         DO I=1, SIZE(run_data%Sources)
             CALL SHOW_SOURCE_INFO(run_data%Sources, I)
             CALL LOAD_AND_INTERPOLATE_FIELDS(run_data, I)
+        ENDDO
+    ELSEIF (N==3) THEN
+        CALL GET_COMMAND_ARGUMENT(2, arg)
+        CALL LOAD_COORDINATES_FROM_HDF5_FILE(arg, run_data%solver%SPHERICAL, &
+            mpi, fields_out)
+        CALL GET_COMMAND_ARGUMENT(3, arg)
+        CALL CREATE_EMPTY_FILE(arg, mpi)
+        CALL WRITE_STATIONS_POSITIONS_TO_FILE(arg, &
+          run_data%solver%SPHERICAL, mpi,&
+         fields_out%X, fields_out%Y, fields_out%Z)
+
+        ALLOCATE(I_n(0))
+        DO I=1, SIZE(run_data%Sources)
+            CALL SHOW_SOURCE_INFO(run_data%Sources, I)
+            CALL LOAD_FIELDS_FOR_SITE_REC(run_data, I, I_n,  mpi, fields)
+            DO J=1,1! SIZE(fields_out%X) 
+                E0=C_ZERO
+                H0=C_ZERO
+                IF (run_data%solver%SPHERICAL) THEN
+                    CALL CALCULATE_FIELDS_AT_SITE_SPH(fields_out%X(J),&
+                        fields_out%Y(J),fields_out%Z(J), fields, E0, H0)
+                ELSE
+                    CALL CALCULATE_FIELDS_AT_SITE_CART(fields_out%X(J),&
+                        fields_out%Y(J),fields_out%Z(J), fields, E0, H0)
+                ENDIF
+                fields_out%E(:,J)=E0
+                fields_out%H(:,J)=H0
+                PRINT*, J, H0
+            ENDDO
+            CALL DEALLOCATE_FIELDS(fields)
+            CALL STORE_PROCESSED_EM_FIELDS_TO_HDF5_FILE(arg,&
+                run_data%solver%SPHERICAL, mpi,&
+                fields_out%E, fields_out%H, &
+                "_"//run_data%Sources(I)%output_suffix)
         ENDDO
     ELSE
         ALLOCATE(I_n(N-4))
@@ -163,6 +198,18 @@ PROGRAM FINALIZE_NESTED
             ENDIF
         ENDSUBROUTINE
 
+        SUBROUTINE LOAD_COORDINATES_FROM_HDF5_FILE(fname, SPH, mpi, fields)
+            CHARACTER(len=*), INTENT(IN) :: fname
+            LOGICAL, INTENT(IN) :: SPH
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            TYPE(FIELDS_AT_OBS_DATA), INTENT(INOUT) :: fields
+                    
+            CALL LOAD_FIELDS(fname, SPH, '', '', mpi, &
+                fields%E, fields%H,   fields%X, fields%Y, fields%Z)
+             
+            ALLOCATE(fields%E(3, SIZE(fields%X)))
+            ALLOCATE(fields%H(3, SIZE(fields%X)))
+        ENDSUBROUTINE
 
 
         RECURSIVE SUBROUTINE CALCULATE_FIELDS_AT_SITE_CART(x, y, z,  fields, E, H)
@@ -194,10 +241,11 @@ PROGRAM FINALIZE_NESTED
                 H=C_ZERO
                 RETURN
             ENDIF
-
             CALL GET_FIELD_AT_SITE_SPH_ARRAY(&
                 x, y, z, fields%F%X, fields%F%Y, fields%F%Z, &
                 fields%F%E, fields%F%H, E_tmp, H_tmp)
+            PRINT*, E_tmp, H_tmp
+            PRINT*, x, y, z
             CALL CALCULATE_FIELDS_AT_SITE_SPH(x, y, z,  fields%next, E, H)
             E=E+E_tmp 
             H=H+H_tmp 

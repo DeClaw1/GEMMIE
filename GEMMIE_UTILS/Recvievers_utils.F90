@@ -525,7 +525,7 @@ CONTAINS
     SUBROUTINE GET_FIELD_AT_SITE_CART_ARRAY(x0, y0, z0, X, Y, Z, E, H, E0, H0)
         REAL(DP), INTENT(IN) :: x0, y0, z0
         REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
-        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:) !E(E_X:E_Z,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E(:,:), H(:,:) !E(E_X:E_Z,:)
         COMPLEX(DP), INTENT(OUT) :: E0(:), H0(:)
         INTEGER :: NB(3), I_pos(2,2)
         REAL(DP) :: x_nb(2,2), y_nb(2,2), coeffs(2,2)
@@ -547,18 +547,30 @@ CONTAINS
         CALL GET_INTERPOLATION_COEFFS_CART(x0, y0, x_nb, y_nb, I_pos, coeffs)
         E0=C_ZERO
         H0=C_ZERO
-        DO Jy=1,2
-            DO Jx=1,2
-                E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))
-                H0=H0+coeffs(Jx,Jy)*H(:, I_pos(Jx, Jy))
+        IF (ALLOCATED(E)) THEN
+            DO Jy=1,2
+                DO Jx=1,2
+                    E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))
+                ENDDO
             ENDDO
-        ENDDO
+        ELSE
+            E0=HUGE(R_ONE)
+        ENDIF
+        IF (ALLOCATED(H)) THEN
+            DO Jy=1,2
+                DO Jx=1,2
+                    H0=H0+coeffs(Jx,Jy)*H(:, I_pos(Jx, Jy))
+                ENDDO
+            ENDDO
+        ELSE
+            H0=HUGE(R_ONE)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE GET_FIELD_AT_SITE_SPH_ARRAY(x0, y0, z0, X, Y, Z, E, H, E0, H0)
         REAL(DP), INTENT(IN) :: x0, y0, z0
         REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
-        COMPLEX(DP), INTENT(IN) :: E(:,:), H(:,:) !E(E_THETA:E_R,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E(:,:), H(:,:) !E(E_THETA:E_R,:)
         COMPLEX(DP), INTENT(OUT) :: E0(:), H0(:)
         INTEGER :: NB(3), I_pos(2,2)
         REAL(DP) :: x_nb(2,2), y_nb(2,2), coeffs(2,2)
@@ -577,12 +589,24 @@ CONTAINS
         CALL GET_INTERPOLATION_COEFFS_SPH_BI_LINEAR(x0, y0, x_nb, y_nb, coeffs)
         E0=C_ZERO
         H0=C_ZERO
-        DO Jy=1,2
-            DO Jx=1,2
-                E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))
-                H0=H0+coeffs(Jx,Jy)*H(:, I_pos(Jx, Jy))
+        IF (ALLOCATED(E)) THEN
+            DO Jy=1,2
+                DO Jx=1,2
+                    E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))
+                ENDDO
             ENDDO
-        ENDDO
+        ELSE
+            E0=HUGE(R_ONE)
+        ENDIF
+        IF (ALLOCATED(H)) THEN
+            DO Jy=1,2
+                DO Jx=1,2
+                    H0=H0+coeffs(Jx,Jy)*H(:, I_pos(Jx, Jy))
+                ENDDO
+            ENDDO
+        ELSE
+            H0=HUGE(R_ONE)
+        ENDIF
     ENDSUBROUTINE
 
 
