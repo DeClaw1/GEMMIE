@@ -613,7 +613,6 @@ MODULE HDF5_IO
         IF (an=='an' .AND. .NOT. ALLOCATED(E) .AND. .NOT. ALLOCATED(H)) THEN
             DO I=1,3
                 nm='Et'//TRIM(nm_cmp(I))//suff
-                PRINT*, nm, J, I, "|2"
                 IF (CMPLX_ARR_EXISTS(file_id, nm)) THEN
                     CALL READ_ARRAY(file_id, TRIM(nm), mpi, TMP)
                     IF (.NOT. ALLOCATED(E)) THEN
