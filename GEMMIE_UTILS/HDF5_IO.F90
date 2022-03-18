@@ -374,7 +374,7 @@ MODULE HDF5_IO
         CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
         CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
         CHARACTER(len=6) :: nm(3)
-        CHARACTER(len=20) :: nm2
+        CHARACTER(len=20+LEN_TRIM(suff)) :: nm2
         INTEGER :: Icmp  
         CALL OPEN_FILE_RW(fname, file_id, mpi)
         IF (SPH) THEN
@@ -383,10 +383,10 @@ MODULE HDF5_IO
             nm=names_cart
         ENDIF
         DO Icmp=1, 3
-            nm2="Et"//TRIM(nm(Icmp))//suff
+            nm2="Et"//TRIM(nm(Icmp))//TRIM(suff)
             CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), E(Icmp,:), mpi)
 
-            nm2="Ht"//TRIM(nm(Icmp))//suff
+            nm2="Ht"//TRIM(nm(Icmp))//TRIM(suff)
             CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), H(Icmp,:), mpi)
         ENDDO
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
