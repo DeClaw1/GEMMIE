@@ -83,7 +83,7 @@ PROGRAM FINALIZE_NESTED
         DO I=1, SIZE(run_data%Sources)
             CALL SHOW_SOURCE_INFO(run_data%Sources, I)
             CALL LOAD_FIELDS_FOR_SITE_REC(run_data, I, I_n,  mpi, fields)
-            DO J=1,1! SIZE(fields_out%X) 
+            DO J=1, SIZE(fields_out%X) 
                 E0=C_ZERO
                 H0=C_ZERO
                 IF (run_data%solver%SPHERICAL) THEN
@@ -95,7 +95,6 @@ PROGRAM FINALIZE_NESTED
                 ENDIF
                 fields_out%E(:,J)=E0
                 fields_out%H(:,J)=H0
-                PRINT*, J, H0
             ENDDO
             CALL DEALLOCATE_FIELDS(fields)
             CALL STORE_PROCESSED_EM_FIELDS_TO_HDF5_FILE(arg,&
@@ -244,8 +243,6 @@ PROGRAM FINALIZE_NESTED
             CALL GET_FIELD_AT_SITE_SPH_ARRAY(&
                 x, y, z, fields%F%X, fields%F%Y, fields%F%Z, &
                 fields%F%E, fields%F%H, E_tmp, H_tmp)
-            PRINT*, E_tmp, H_tmp
-            PRINT*, x, y, z
             CALL CALCULATE_FIELDS_AT_SITE_SPH(x, y, z,  fields%next, E, H)
             E=E+E_tmp 
             H=H+H_tmp 
