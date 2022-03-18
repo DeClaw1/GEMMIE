@@ -21,7 +21,15 @@ MODULE INFORMATION_MODULE
             CALL LOGGER("Problem type: "//solver%PROBLEM)
             IF (solver%SOLVE_EQUATION) CALL LOGGER("IE equation will be solved")
             IF (solver%COMPUTE_EM_FIELD) CALL LOGGER("Electrical and magnetic fields will be computed")
-            IF (solver%SAVE_SOLUTION) CALL LOGGER("The solution of IE will be stored to disk")
+            IF (solver%out_prms%SAVE_SOLUTION) CALL LOGGER("The solution of IE will be stored to disk")
+
+            IF (solver%out_prms%SAVE_TOTAL_FIELDS) THEN
+                CALL LOGGER("Only total  fields will be stored to disk")
+            ELSE 
+                CALL LOGGER("Normal and anomalous  fields will be stored separately")
+            ENDIF
+            IF (solver%out_prms%SAVE_E_FIELDS) CALL LOGGER("Electrical  fields will be stored to disk")
+            IF (solver%out_prms%SAVE_H_FIELDS) CALL LOGGER("Magnetic  fields will be stored to disk")
             IF (solver%INPUT_DIR/="") THEN
                 CALL LOGGER("Input directory: "//solver%INPUT_DIR)
             ELSE

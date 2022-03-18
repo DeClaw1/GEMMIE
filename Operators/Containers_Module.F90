@@ -230,8 +230,8 @@ CONTAINS
         H_tmp=RESHAPE(H, SHAPE(H_tmp), ORDER=[2,1,3])
 
         IF (  run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
-            IF (run_data%solver%SAVE_EM_FIELDS ) THEN
-
+            IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
+                
                 IF ( N_or_A .EQV. STORE_ANOMALOUS_FIELD) THEN
                     str=ADD_NUMBER_TO_PREFIX(prefix_E_a, I_obs_r)
                 ELSE
@@ -298,7 +298,7 @@ CONTAINS
             H_tmp=RESHAPE(H(I_nested)%A, SHAPE(H_tmp), ORDER=[2,1,3])
 
             IF (  run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
-                IF (run_data%solver%SAVE_EM_FIELDS ) THEN
+                IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
 
                     str=ADD_NUMBER_TO_PREFIX2(prefix_E_a, I_obs_r, I_nested)
                     CALL DUMP_ARRAY(E_tmp, mpi, GET_FULL_OUTPUT_NAME(run_data, I, str), IERROR, ERR_MSG) 
@@ -346,8 +346,8 @@ CONTAINS
         CHARACTER(len=LEN(prefix_E_n)+5) :: str
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
-        IF (run_data%solver%SAVE_EM_FIELDS) THEN
-            IF (ALLOCATED(fields%E_n)) THEN
+        IF (run_data%solver%out_prms%SAVE_EM_FIELDS) THEN
+            IF (ALLOCATED(fields%E_n) .AND. run_data%solver%out_prms%SAVE_E_FIELDS) THEN
                 N_obs_r=SIZE(fields%E_n,3)
                 DO J_obs=1, N_obs_r
 
@@ -364,7 +364,7 @@ CONTAINS
                 ENDDO
             ENDIF
 
-            IF (ALLOCATED(fields%H_n)) THEN
+            IF (ALLOCATED(fields%H_n).AND. run_data%solver%out_prms%SAVE_H_FIELDS) THEN
                 N_obs_r=SIZE(fields%H_n,3)
                 DO J_obs=1, N_obs_r
                     str=ADD_NUMBER_TO_PREFIX(prefix_H_n, J_obs)
@@ -392,8 +392,8 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
 
-        IF (run_data%solver%SAVE_EM_FIELDS) THEN
-            IF (ALLOCATED(fields%E_a)) THEN
+        IF (run_data%solver%out_prms%SAVE_EM_FIELDS) THEN
+            IF (ALLOCATED(fields%E_a).AND. run_data%solver%out_prms%SAVE_E_FIELDS) THEN
                 N_obs_r=SIZE(fields%E_a,3)
                 DO J_obs=1, N_obs_r
                     str=ADD_NUMBER_TO_PREFIX(prefix_E_a, J_obs)
@@ -410,7 +410,7 @@ CONTAINS
                 ENDDO
             ENDIF
 
-            IF (ALLOCATED(fields%H_a)) THEN
+            IF (ALLOCATED(fields%H_a).AND. run_data%solver%out_prms%SAVE_H_FIELDS) THEN
                 N_obs_r=SIZE(fields%H_a,3)
                 DO J_obs=1, N_obs_r
                     str=ADD_NUMBER_TO_PREFIX(prefix_H_a, J_obs)
@@ -438,7 +438,7 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         IF (.NOT. run_data%STORE_TO_DISK) RETURN
-        IF (run_data%solver%SAVE_SOLUTION) THEN
+        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
             IF (ALLOCATED(fields%E_bkg_sph) .OR. ALLOCATED(fields%E_bkg_cart)  ) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg)
                 IF (run_data%solver%SPHERICAL) THEN
@@ -466,7 +466,7 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
 
         IF (.NOT. run_data%STORE_TO_DISK) RETURN
-        IF (run_data%solver%SAVE_SOLUTION) THEN
+        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
             IF (ALLOCATED(fields%E_sol_sph) .OR. ALLOCATED(fields%E_sol_cart)) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol)
 
@@ -498,6 +498,7 @@ CONTAINS
         CHARACTER(len=LEN(prefix_J_loc_NIE)+5) :: str_J_loc
         CHARACTER(len=LEN(prefix_E_rhs_NIE)+5) :: str_rhs_NIE
         IF (.NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+        IF ( .NOT. run_data%solver%out_prms%SAVE_SOLUTION) RETURN
         IF (ALLOCATED(fields%E_sol_sph)) THEN
             DO I_nested=1, SIZE(fields%nested)
                 str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE,  I_nested)

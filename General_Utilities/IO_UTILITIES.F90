@@ -228,7 +228,9 @@ CONTAINS
             END FUNCTION MKDIR
         END INTERFACE
         INTEGER(C_INT)::ERR
-        ERR = MKDIR(dirname, int(o'760',c_int16_t))
+        CHARACTER(len=LEN_TRIM(dirname)+1, KIND=C_CHAR) ::c_dirname
+        c_dirname=dirname//c_null_char
+        ERR = MKDIR(c_dirname, int(o'760',c_int16_t))
     ENDSUBROUTINE
 #else
     SUBROUTINE MK_DIR(dirname) 

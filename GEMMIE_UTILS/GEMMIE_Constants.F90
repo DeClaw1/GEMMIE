@@ -384,6 +384,9 @@ MODULE GEMMIE_CONSTANTS
 
     CHARACTER(len=*), PARAMETER :: prefix_H_n ="Hn_" 
 
+    CHARACTER(len=*), PARAMETER :: prefix_E_t ="Et_" 
+
+    CHARACTER(len=*), PARAMETER :: prefix_H_t ="Ht_" 
     
     LOGICAL, PUBLIC, PARAMETER :: APPLY_TO_CURRENT =.TRUE.  
 

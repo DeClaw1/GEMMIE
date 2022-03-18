@@ -20,6 +20,15 @@ PROGRAM SIMPLE_EARTH
 
     IMPLICIT NONE
 
+    CHARACTER(len=*), PARAMETER ::  model_data="--model"
+    CHARACTER(len=*), PARAMETER ::  cond_data="--conductivity"
+    CHARACTER(len=*), PARAMETER ::  bat_data="--bathymetry"
+    CHARACTER(len=*), PARAMETER ::  sed_data="--sed_thickness"
+
+    CHARACTER(len=*), PARAMETER ::  out_nm="--output"
+    CHARACTER(len=*), PARAMETER ::  rot="--rotate"
+    CHARACTER(len=*), PARAMETER ::  oc_only="--ocean-only"
+
     REAL(DP), PARAMETER :: R_EARTH=6378137.0_DP
 
     TYPE :: SIGMA_2D_TYPE
@@ -27,8 +36,24 @@ PROGRAM SIMPLE_EARTH
         REAL(DP), ALLOCATABLE :: sg_sed(:,:) 
         REAL(DP), ALLOCATABLE :: oc_depth(:,:) 
         REAL(DP), ALLOCATABLE :: sed_thick(:,:) 
-        REAL(DP) :: dtheta=-R_ONE, dphi=-R_ONE
     ENDTYPE
+
+    TYPE INPUT_DATA
+        CHARACTER(len=:), ALLOCATABLE :: mod_file
+        CHARACTER(len=:), ALLOCATABLE :: cond_file
+        CHARACTER(len=:), ALLOCATABLE :: topo_file
+        CHARACTER(len=:), ALLOCATABLE :: thick_file
+        CHARACTER(len=:), ALLOCATABLE :: fout
+        LOGICAL :: rotate=.FALSE.
+        LOGICAL :: ocean_only=.FALSE.
+    ENDTYPE
+
+
+    INTEGER, PARAMETER :: I_TOPO=1
+    INTEGER, PARAMETER :: I_SED_THICK=2
+    INTEGER, PARAMETER :: I_OC_SG=3
+    INTEGER, PARAMETER :: I_SED_SG=4
+
 
 
     CHARACTER (len=1024) :: arg, fin, file_out, oc_data
@@ -36,7 +61,8 @@ PROGRAM SIMPLE_EARTH
     TYPE(PROJ_SUB):: PROJ
     REAL(DP), ALLOCATABLE :: siga(:,:,:)
     REAL(DP), ALLOCATABLE :: zz(:), sig_g(:)
-    TYPE(FSON_VALUE), POINTER:: input_data
+    TYPE(FSON_VALUE), POINTER:: model_json
+    TYPE(INPUT_DATA) :: input
     TYPE (BACKGROUND_TYPE ) :: bkg
     TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
     TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
@@ -45,60 +71,55 @@ PROGRAM SIMPLE_EARTH
 
     TYPE (SIGMA_2D_TYPE) :: sigma2d
     INTEGER :: N
+    REAL(DP) :: max_depth
     CALL INITTIMER
     CALL INITILIZE_LOGGER("Simple Earth ", .FALSE.)
     CALL INIT_WORK_WITH_HDF5()
-    CALL GET_COMMAND_ARGUMENT(1, fin)
-    CALL PARSE_JSON(fin, mpi, input_data)
-    CALL GET_COMMAND_ARGUMENT(2, oc_data )
-    CALL LOAD_SIGMA_2D_DATA(TRIM(oc_data), sigma2d)
-    CALL GET_COMMAND_ARGUMENT(3, file_out)
-    rotate=.FALSE.
-    ocean_only=.FALSE.
+    CALL PARSE_INPUT(input)
 
-    N=  COMMAND_ARGUMENT_COUNT()
-    IF (N>3) THEN
-        CALL GET_COMMAND_ARGUMENT(4, arg)
-        rotate=TRIM(arg)=='--rotate'
-    ENDIF
-    IF (N>4) THEN
-        CALL GET_COMMAND_ARGUMENT(5, arg)
-        ocean_only=TRIM(arg)=='--ocean-only'
-    ENDIF
+    CALL PARSE_JSON(input%mod_file, mpi, model_json)
+    CALL LOAD_SIGMA_2D_DATA(input%cond_file, sigma2d)
 
-    IF (rotate) THEN
+    IF (ALLOCATED(input%topo_file)) THEN
+        CALL UPDATE_BATHYMETRY(input%topo_file, sigma2d)
+    ENDIF 
+
+    IF (ALLOCATED(input%thick_file)) THEN
+        CALL UPDATE_SED_THICKNESS(input%thick_file, sigma2d)
+    ENDIF 
+
+    IF (input%rotate) THEN
         CALL ROTATE_SIGMA2D(sigma2d)
     ENDIF
-    IF (ocean_only) THEN
+
+    IF (input%ocean_only) THEN
         sigma2d%sed_thick=R_ZERO
+        CALL LOGGER("Ocean only")
     ENDIF
 
-
-    IF (IS_SPHERICAL(input_data)) THEN
-        bkg=LOAD_BACKGROUND_DATA_SPH(input_data)
-        CALL LOAD_SPH_ANOMALY(input_data, mpi, sph_anomaly )
+    max_depth=R_ZERO
+    IF (IS_SPHERICAL(model_json)) THEN
+        bkg=LOAD_BACKGROUND_DATA_SPH(model_json)
+        CALL LOAD_SPH_ANOMALY(model_json, mpi, sph_anomaly )
         CALL GET_SIG_BKG_SPH(sph_anomaly, bkg, zz, sig_g)
         ALLOCATE(siga(sph_anomaly%Nr, sph_anomaly%Ntheta, sph_anomaly%Nphi))
-        CALL PRINTF_LOG( "Maximal depth of sediments in anomaly: ", &
-            MAX_COND_DEPTH(sigma2d, &
-            sph_anomaly%thetas([0, sph_anomaly%Ntheta]), &
-            sph_anomaly%phis([0, sph_anomaly%Nphi])))
-        CALL GET_CONDUCTIVITY_SPH(sph_anomaly, sigma2d, zz, sig_g, siga)
+        CALL GET_CONDUCTIVITY_SPH(sph_anomaly, sigma2d, zz, sig_g, siga, max_depth)
     ELSE
-        CALL LOAD_CART_BKG_AND_ANOMALY(input_data, mpi, bkg,   cart_anomaly)
-        CALL LOAD_PROJ_DATA(input_data, pr_data)
+        CALL LOAD_CART_BKG_AND_ANOMALY(model_json, mpi, bkg,   cart_anomaly)
+        CALL LOAD_PROJ_DATA(model_json, pr_data)
         CALL READ_PROJECTION_DATA(pr_data, PROJ)
         CALL GET_SIG_BKG_CART(cart_anomaly, bkg, sig_g)
         ALLOCATE(siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
-        CALL GET_CONDUCTIVITY_CART(cart_anomaly, PROJ, sigma2d, sig_g, siga)
+        CALL GET_CONDUCTIVITY_CART(cart_anomaly, PROJ, sigma2d, sig_g, siga, max_depth)
 
     ENDIF
-#ifdef old
-    CALL GET_COMMAND_ARGUMENT(1, fin)
-    CALL GET_CONDUCTIVITY (fin, rotate, siga, file_out)
-#endif
 
-    CALL STORE_CONDUCTIVITY(file_out, siga)
+    IF (input%ocean_only) THEN
+        CALL PRINTF_LOG( "Maximal  depth of ocean in anomaly: ", max_depth)
+    ELSE
+        CALL PRINTF_LOG( "Maximal depth of sediments in anomaly: ", max_depth)
+    ENDIF
+    CALL STORE_CONDUCTIVITY(input%fout, siga)
     CALL FINALIZE_WORK_WITH_HDF5()
     CALL LOGGER("DONE")
 CONTAINS
@@ -153,11 +174,6 @@ CONTAINS
         CALL READ_ARRAY(file_id, LAT_NAME, lat)
         CALL READ_ARRAY(file_id, LON_NAME, lon)
 
-        sigma2d%dtheta=lat(2)-lat(1)
-        sigma2d%dphi=lon(2)-lon(1)
-
-        sigma2d%dphi=sigma2d%dphi/180.0_DP*PI
-        sigma2d%dtheta=sigma2d%dtheta/180.0_DP*PI
 
 
         CALL FINALIZE_WORK_WITH_FILE(file_id)
@@ -165,22 +181,63 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE UPDATE_BATHYMETRY(fname, sigma2d)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE (SIGMA_2D_TYPE), INTENT(INOUT) :: sigma2d
+        CHARACTER (LEN = *), PARAMETER :: OC_DEPTH_NAME="topography"               
+
+        INTEGER(HID_T) :: file_id
+        INTEGER, ALLOCATABLE :: dims(:)
+
+        CALL OPEN_FILE_RD(TRIM(fname), file_id)
+        CALL GET_DIMENSIONS(file_id, OC_DEPTH_NAME, dims)
+        IF (ALLOCATED(sigma2d%oc_depth)) DEALLOCATE(sigma2d%oc_depth)
+        ALLOCATE(sigma2d%oc_depth(dims(1), dims(2)))
+        CALL READ_ARRAY(file_id, OC_DEPTH_NAME, sigma2d%oc_depth)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_SED_THICKNESS(fname, sigma2d)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE (SIGMA_2D_TYPE), INTENT(INOUT) :: sigma2d
+        CHARACTER (LEN = *), PARAMETER :: SED_THICK_NAME="sediments_thickness"      
+
+        INTEGER(HID_T) :: file_id
+        INTEGER, ALLOCATABLE :: dims(:)
+
+        CALL OPEN_FILE_RD(TRIM(fname), file_id)
+        CALL GET_DIMENSIONS(file_id, SED_THICK_NAME, dims)
+        IF (ALLOCATED(sigma2d%sed_thick)) DEALLOCATE(sigma2d%sed_thick)
+        ALLOCATE(sigma2d%sed_thick(dims(1), dims(2)))
+        CALL READ_ARRAY(file_id, SED_THICK_NAME, sigma2d%sed_thick)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+
+    ENDSUBROUTINE
+
     SUBROUTINE ROTATE_SIGMA2D(sigma2d)
         TYPE (SIGMA_2D_TYPE), INTENT(INOUT) :: sigma2d
         INTEGER :: Nphi2
         Nphi2=SIZE(sigma2d%sg_oc,2)/2
-        sigma2d%sg_oc=CSHIFT(sigma2d%sg_oc,Nphi2,2 )
-        sigma2d%sg_sed=CSHIFT(sigma2d%sg_sed,Nphi2,2 )
-        sigma2d%sed_thick=CSHIFT(sigma2d%sed_thick,Nphi2,2 )
-        sigma2d%oc_depth=CSHIFT(sigma2d%oc_depth,Nphi2,2 )
+        CALL ROTATE_HALF(sigma2d%sg_oc)
+        CALL ROTATE_HALF(sigma2d%sg_sed)
+        CALL ROTATE_HALF(sigma2d%sed_thick)
+        CALL ROTATE_HALF(sigma2d%oc_depth)
     ENDSUBROUTINE
 
 
-    SUBROUTINE GET_CONDUCTIVITY_SPH(Anomaly, sigma2d, zz, sg_g, siga)
+    SUBROUTINE ROTATE_HALF(A)
+        REAL(DP), INTENT(INOUT) :: A(:,:)
+        A=CSHIFT(A, SIZE(A,2)/2, 2)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE GET_CONDUCTIVITY_SPH(Anomaly, sigma2d, zz, sg_g, siga, max_depth)
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: zz(0:), sg_g(:)
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
+        REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Ir, Itheta, Iphi
         DO Iphi=1, Anomaly%Nphi
             DO Itheta=1, Anomaly%Ntheta
@@ -189,18 +246,19 @@ CONTAINS
                         GET_CONDUCTIVITY_FOR_SPHERICAL_CELL(sigma2d, &
                         sg_g(Ir), zz(Ir-1:Ir), &
                         Anomaly%thetas(Itheta-1:Itheta),&
-                        Anomaly%phis(Iphi-1:Iphi))
+                        Anomaly%phis(Iphi-1:Iphi), max_depth)
                 ENDDO
             ENDDO
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d,  sg_g, siga)
+    SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d,  sg_g, siga, max_depth)
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) ::  sg_g(:)
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
+        REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Iz, Ix, Iy
         DO Iy=1, Anomaly%Ny
             DO Ix=1, Anomaly%Nx
@@ -210,19 +268,20 @@ CONTAINS
                         sg_g(Iz), Anomaly%z(Iz-1:Iz), &
                         Anomaly%dx, Anomaly%dy, &
                         Anomaly%X_origin, Anomaly%Y_origin, &
-                        Ix, Iy)
+                        Ix, Iy, max_depth)
                 ENDDO
             ENDDO
         ENDDO
     ENDSUBROUTINE
 
     FUNCTION GET_CONDUCTIVITY_FOR_CARTESIAN_CELL(sigma2d, PROJ, sg_g, zz, &
-            dx, dy, X0, Y0, Ix, Iy) RESULT(RES)
+            dx, dy, X0, Y0, Ix, Iy, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(IN) :: zz(2), sg_g
         REAL(DP), INTENT(IN) :: dx, dy, X0, Y0
         INTEGER, INTENT(IN) :: Ix, Iy
+        REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         INTEGER, PARAMETER :: Ngauss=8
         REAL(DP) :: xg(Ngauss), Wx(Ngauss)
@@ -237,17 +296,18 @@ CONTAINS
             DO Ixg=1, Ngauss
                 RES=RES+Wx(Ixg)*Wy(Iyg)*&
                     GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
-                    xg(Ixg), yg(Iyg))
+                    xg(Ixg), yg(Iyg), max_depth)
             ENDDO
         ENDDO
     ENDFUNCTION
 
 
     FUNCTION GET_CONDUCTIVITY_FOR_SPHERICAL_CELL(sigma2d, sg_g, zz, &
-            theta_bnd, phi_bnd) RESULT(RES)
+            theta_bnd, phi_bnd, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: zz(2), sg_g
         REAL(DP), INTENT(IN) :: theta_bnd(2), phi_bnd(2)
+        REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         INTEGER, PARAMETER :: Ngauss=8
         REAL(DP) :: phi_g(Ngauss), Wphi(Ngauss)
@@ -262,39 +322,106 @@ CONTAINS
             DO Iphi=1, Ngauss
                 RES=RES+Wtheta(Itheta)*Wphi(Iphi)*&
                     GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz,&
-                    theta_g(Itheta), phi_g(Iphi))
+                    theta_g(Itheta), phi_g(Iphi), max_depth)
             ENDDO
         ENDDO
        
     ENDFUNCTION
 
-    FUNCTION GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz, x,y) RESULT(RES)
+    FUNCTION GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz, x,y, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(IN) :: zz(2), sg_g
         REAL(DP), INTENT(IN) :: x, y
+        REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         REAL(DP) :: theta, phi
         CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
-        RES=GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz, theta, phi)
+        RES=GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz, theta, phi, max_depth)
     ENDFUNCTION
 
-    FUNCTION GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz, theta, phi) RESULT(RES)
+    FUNCTION GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz, theta, phi, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: zz(2), sg_g
         REAL(DP), INTENT(IN) :: theta, phi
+        REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
-        INTEGER  :: Itheta, Iphi
-        Itheta=FLOOR(theta/sigma2d%dtheta)+1
-        Iphi=FLOOR(phi/sigma2d%dphi)+1
+        INTEGER  :: IND(2,4)
+        CALL GET_SIGMA_INDECIES(sigma2d, theta, phi, IND)
+
         RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
-            sg_g, zz, Itheta, Iphi)
+            sg_g, zz, IND, max_depth)
     ENDFUNCTION
 
-    FUNCTION VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d,sg_g, zz, Itheta, Iphi) RESULT(RES)
+    SUBROUTINE GET_SIGMA_INDECIES(sigma2d, theta, phi, ind)
+        TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
+        REAL(DP), INTENT(IN) :: theta, phi
+        INTEGER, INTENT(OUT) :: ind(2,4)
+        REAL(DP) :: dtheta, dphi
+
+        dtheta=PI/SIZE(sigma2d%oc_depth,1)
+        dphi=PI/SIZE(sigma2d%oc_depth,2)*R_TWO
+        ind(1, I_TOPO)=FLOOR(theta/dtheta)+1
+        ind(2, I_TOPO)=FLOOR(phi/dphi)+1
+
+        dtheta=PI/SIZE(sigma2d%sed_thick,1)
+        dphi=PI/SIZE(sigma2d%sed_thick,2)*R_TWO
+        ind(1, I_SED_THICK)=FLOOR(theta/dtheta)+1
+        ind(2, I_SED_THICK)=FLOOR(phi/dphi)+1
+
+        dtheta=PI/SIZE(sigma2d%sg_oc,1)
+        dphi=PI/SIZE(sigma2d%sg_oc,2)*R_TWO
+        ind(1, I_OC_SG)=FLOOR(theta/dtheta)+1
+        ind(2, I_OC_SG)=FLOOR(phi/dphi)+1
+
+
+        dtheta=PI/SIZE(sigma2d%sg_sed,1)
+        dphi=PI/SIZE(sigma2d%sg_sed,2)*R_TWO
+        ind(1, I_SED_SG)=FLOOR(theta/dtheta)+1
+        ind(2, I_SED_SG)=FLOOR(phi/dphi)+1
+        IF (sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) >0) THEN
+            CALL FIX_INDECIES_FOR_COND(sigma2d%sg_oc, IND(:, I_OC_SG), &
+                sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) > 20.0_DP    )
+            IF (sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK)) >0) THEN
+                CALL FIX_INDECIES_FOR_COND(sigma2d%sg_sed, IND(:, I_SED_SG), .FALSE.)
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE FIX_INDECIES_FOR_COND(sg, ind, neg_stop)
+        REAL(DP), INTENT(IN) :: sg(:,:)
+        INTEGER, INTENT(INOUT) :: ind(2)
+        LOGICAL, INTENT(IN) :: neg_stop
+        INTEGER :: tmp(2), I, J, ind2(2)
+        REAL(DP) :: d
+        INTEGER, PARAMETER :: l_area=5
+        IF (sg(ind(1), ind(2))>0) RETURN
+        tmp=ind
+        d=HUGE(R_ONE)
+        DO I=-l_area,l_area
+            DO J=-l_area,l_area
+                ind2(1)=MAX(MIN(tmp(1)+I, SIZE(sg,1)),1)
+                ind2(2)=MODULO(tmp(2)+J+SIZE(sg,2)-1, SIZE(sg,2))+1
+                IF (sg(ind2(1), ind2(2))>0 ) THEN
+                    IF (d>I**2+J**2) THEN
+                        d=I**2+J**2
+                        ind=ind2
+                    ENDIF
+                ENDIF
+            ENDDO
+        ENDDO
+        IF (sg(ind(1), ind(2))<0 .AND. neg_stop ) THEN
+            PRINT*, "Inconsistent distributions", tmp, ind, d   
+        !    STOP 3
+        ENDIF
+    ENDSUBROUTINE
+
+
+    FUNCTION VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d,sg_g, zz, IND, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: zz(2), sg_g
-        INTEGER, INTENT(IN) :: Itheta, Iphi
+        INTEGER, INTENT(IN) :: IND(2,4)
+        REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         INTEGER, PARAMETER :: Ngauss=8
         REAL(DP) :: zg(Ngauss), Wz(Ngauss)
@@ -303,50 +430,38 @@ CONTAINS
         Wz=Wz/(zz(2)-zz(1))
         RES=R_ZERO
         DO I=1, Ngauss
-            RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g, Itheta, Iphi)
+            RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g, IND, max_depth)
         ENDDO
     ENDFUNCTION
 
 
-    FUNCTION MAX_COND_DEPTH(sigma2d, theta_bnd, phi_bnd) RESULT(RES)
-        TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
-        REAL(DP) :: theta_bnd(2), phi_bnd(2)
-        REAL(DP) :: RES
-        INTEGER :: Jphi(2), Jtheta(2), Iphi, Itheta
-        REAL(DP) :: sed_depth
 
-        RES=R_ZERO
-        Jtheta=FLOOR(theta_bnd/sigma2d%dtheta)+1
-        Jphi=FLOOR(phi_bnd/sigma2d%dphi)+1
-        DO Iphi=Jphi(1), Jphi(2)
-            DO Itheta=Jtheta(1), Jtheta(2)
-                sed_depth=sigma2d%oc_depth(Itheta, Iphi)+ &
-                    sigma2d%sed_thick(Itheta, Iphi)
-                RES=MAX(RES,sed_depth)
-            ENDDO
-        ENDDO
-    ENDFUNCTION
-
-    FUNCTION GET_CONDUCTIVITY_AT_DEPTH(sigma2d, z, sg_g, Itheta, Iphi) RESULT(RES)
+    FUNCTION GET_CONDUCTIVITY_AT_DEPTH(sigma2d, z, sg_g, IND, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: z, sg_g
-        INTEGER, INTENT(IN) :: Itheta, Iphi
+        INTEGER, INTENT(IN) :: IND(2,4)
+        REAL(DP), INTENT(OUT), OPTIONAL :: max_depth
         REAL(DP) :: RES
-        REAL(DP) :: sed_depth
+        REAL(DP) :: sed_depth, sea_depth
         RES=sg_g
+        
         IF (z<=R_ZERO) RETURN
-        IF (sigma2d%sg_oc(Itheta, Iphi)<R_ZERO) RETURN
-        IF (z<=sigma2d%oc_depth(Itheta, Iphi)) THEN
-            RES=sigma2d%sg_oc(Itheta, Iphi)
+        sea_depth=sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO))
+        IF (PRESENT(max_depth)) max_depth=MAX(max_depth, sea_depth)
+        IF ( sea_depth<=R_ZERO) RETURN
+        IF (z<= sea_depth) THEN
+            RES=sigma2d%sg_oc(IND(1, I_OC_SG), IND(2, I_OC_SG))
+            IF (RES<0) RES=sg_g
             RETURN
         ENDIF
-        sed_depth=sigma2d%oc_depth(Itheta, Iphi)+ &
-            sigma2d%sed_thick(Itheta, Iphi)
 
-        IF (sigma2d%sg_sed(Itheta, Iphi) >R_ZERO) THEN
-            IF (z<sed_depth) RES=sigma2d%sg_sed(Itheta, Iphi)
+        sed_depth=sea_depth+ &
+            sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK))
+
+        IF (sigma2d%sg_sed(IND(1, I_SED_SG), IND(2, I_SED_SG)) >R_ZERO) THEN
+            IF (z<sed_depth) RES=sigma2d%sg_sed(IND(1, I_SED_SG), IND(2, I_SED_SG))
         ENDIF 
-
+        IF (PRESENT(max_depth)) max_depth=MAX(max_depth, sed_depth)
     ENDFUNCTION
 
     ELEMENTAL FUNCTION RADIAL_INTEGRAL_MOD(d1, d2) RESULT(RES)
@@ -429,5 +544,49 @@ CONTAINS
         
     ENDSUBROUTINE
 
+    SUBROUTINE PARSE_INPUT(input)
+        TYPE(INPUT_DATA), INTENT(INOUT) :: input
+        INTEGER :: I,  N
+        CHARACTER(len=1024) :: arg
+        N=COMMAND_ARGUMENT_COUNT()
+        I=1
+        DO WHILE( I<=N)
+            CALL GET_COMMAND_ARGUMENT(I, arg)
+            SELECTCASE (TRIM(arg))
+                CASE(model_data)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%mod_file)
+                    input%mod_file=TRIM(arg)
+                CASE(cond_data)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%cond_file)
+                    input%cond_file=TRIM(arg)
+                CASE(bat_data)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%topo_file)
+                    input%topo_file=TRIM(arg)
+                CASE(sed_data)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%thick_file)
+                    input%thick_file=TRIM(arg)
+                CASE(out_nm)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%fout)
+                    input%fout=TRIM(arg)
+                CASE (rot)
+                    input%rotate=.TRUE.
+                CASE (oc_only)
+                    input%ocean_only=.TRUE.
+                CASE DEFAULT
+                    CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
+            ENDSELECT
+            I=I+1
+        ENDDO
+    ENDSUBROUTINE
 ENDPROGRAM 
 

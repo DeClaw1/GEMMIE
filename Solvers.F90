@@ -171,7 +171,7 @@ CONTAINS
             ELSE
                 SRC_HASH=-1
             ENDIF
-            IF (run_data%STORE_TO_DISK) &
+            IF (run_data%STORE_TO_DISK .AND. run_data%solver%COMPUTE_EM_FIELD) &
                 CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
 
             IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) THEN
@@ -190,7 +190,7 @@ CONTAINS
 
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, All_results%fields, Currents_src)
 
-            IF (run_data%STORE_TO_DISK) &
+            IF (run_data%STORE_TO_DISK .AND. run_data%solver%COMPUTE_EM_FIELD ) &
                 CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
 
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
@@ -1147,7 +1147,7 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
-        IF (run_data%solver%SAVE_SOLUTION) THEN
+        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_bkg_sph, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg), IERROR, ERR_MSG)
             IF (IERROR/=0) THEN
@@ -1175,7 +1175,7 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
-        IF (run_data%solver%SAVE_SOLUTION) THEN
+        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
             CALL DUMP_ARRAY(E_sol_sph, mpi,&
                 GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol), IERROR, ERR_MSG)
             IF (IERROR/=0) THEN

@@ -339,8 +339,6 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: main_dir
         CHARACTER(len=:), ALLOCATABLE :: IO_FMT 
         solver_ctl%SOLVE_EQUATION=.TRUE.
-        solver_ctl%SAVE_SOLUTION=.TRUE.
-
         solver_ctl%COMPUTE_EM_FIELD=.TRUE.
 
         CALL SET_IF_DEFINED(input_data, "Problem type", &
@@ -358,12 +356,24 @@ CONTAINS
             solver_ctl%SOLVE_EQUATION)
 
         CALL SET_IF_DEFINED(input_data, "Save Solution", &
-               solver_ctl%SAVE_SOLUTION)
+               solver_ctl%out_prms%SAVE_SOLUTION)
 
         CALL SET_IF_DEFINED(input_data, "Calculate EM fields", &
             solver_ctl%COMPUTE_EM_FIELD)
         CALL SET_IF_DEFINED(input_data, "Save EM fields", &
-               solver_ctl%SAVE_EM_FIELDS)
+               solver_ctl%out_prms%SAVE_EM_FIELDS)
+
+        CALL SET_IF_DEFINED(input_data, "Save Electric fields", &
+               solver_ctl%out_prms%SAVE_E_FIELDS)
+        CALL SET_IF_DEFINED(input_data, "Save Magnetic fields", &
+            solver_ctl%out_prms%SAVE_H_FIELDS)
+
+        solver_ctl%out_prms%SAVE_EM_FIELDS=&
+            solver_ctl%out_prms%SAVE_E_FIELDS .OR. solver_ctl%out_prms%SAVE_H_FIELDS
+
+        CALL SET_IF_DEFINED(input_data, "Save Total fields", &
+               solver_ctl%out_prms%SAVE_TOTAL_FIELDS)
+
 
         CALL SET_IF_DEFINED(input_data, "Input directory", &
             solver_ctl%INPUT_DIR, "")
@@ -371,7 +381,7 @@ CONTAINS
         CALL SET_IF_DEFINED(input_data, "Output directory", &
             solver_ctl%OUTPUT_DIR, "")
 
-        IF (solver_ctl%SAVE_SOLUTION .OR. solver_ctl%SAVE_EM_FIELDS) THEN
+        IF (solver_ctl%out_prms%SAVE_SOLUTION .OR. solver_ctl%out_prms%SAVE_EM_FIELDS) THEN
             IF (PRESENT(main_dir)) THEN
 
                 IF (solver_ctl%OUTPUT_DIR /= "") THEN
@@ -415,6 +425,10 @@ CONTAINS
                 solver_ctl%PROBLEM_TYPE=PROBLEM_1D
                 solver_ctl%SPHERICAL=.FALSE.
         ENDSELECT
+
+        IF (solver_ctl%PROBLEM_TYPE==PROBLEM_1D) THEN
+            solver_ctl%out_prms%SAVE_TOTAL_FIELDS=.FALSE.
+        ENDIF
 
         CALL SET_IF_DEFINED(input_data, "IO FORMAT", &
 #ifdef USE_HDF5_IO

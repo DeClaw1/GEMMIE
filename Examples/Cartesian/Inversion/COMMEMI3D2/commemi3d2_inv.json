@@ -7,7 +7,7 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "INVERSION_COMMEMI3D3_VR2_N2", 
+	"Output directory": "INVERSION_COMMEMI3D3_VR2", 
 	"Input directory": ".", 
 
 	"Reuse tensors": true,
@@ -56,15 +56,14 @@
 		"Final model": "fin_cond.h5",
 		"Lambda": 0.01,
 
-		"Total misfit threshold" : 0.25,
+		"Total misfit threshold" : 1,
 		"Maximal misfit threshold" : 1,
 
 		"Gradient threshold" : 1e-5,
-		"Bounded optimization":false,
+		"Bounded optimization":true,
 		"Maximal conductivity" :1e1,
 		"Minimal conductivity" :1e-4,
 		"Stabilizer type": 2,
-		"Stabilizer parameters" :1,
 		"LBFGS memory size": 50
 	},
 
