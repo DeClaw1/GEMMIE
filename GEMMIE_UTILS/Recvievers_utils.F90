@@ -488,6 +488,37 @@ CONTAINS
         C(2,2)=Ct(2)*Cp(2) 
     ENDSUBROUTINE
 
+    SUBROUTINE GET_INTERPOLATION_COEFFS_SPH_BI_LIN_SAME_THETA(phi, phi_nb, C)
+        REAL(DP), INTENT(IN) :: phi
+        REAL(DP), INTENT(IN) ::  phi_nb(2, 2)
+        REAL(DP), INTENT(OUT) :: C(2,2)
+        REAL(DP) :: Ct(2), Cp(2)
+        Ct=0.5_DP
+
+        Cp(1)=(phi-phi_nb(1,1))/(phi_nb(1,2)-phi_nb(1,1)) 
+        Cp(2)=(phi_nb(1,2)-phi)/(phi_nb(1,2)-phi_nb(1,1))
+        C(1,1)=Ct(1)*Cp(1) 
+        C(1,2)=Ct(1)*Cp(2) 
+        C(2,1)=Ct(2)*Cp(1) 
+        C(2,2)=Ct(2)*Cp(2) 
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_INTERPOLATION_COEFFS_SPH_BI_LIN_SAME_PHI(theta, theta_nb, C)
+        REAL(DP), INTENT(IN) :: theta
+        REAL(DP), INTENT(IN) :: theta_nb(2, 2)
+        REAL(DP), INTENT(OUT) :: C(2,2)
+        REAL(DP) :: Ct(2), Cp(2)
+        Ct(1)=(theta-theta_nb(1,1))/(theta_nb(2,1)-theta_nb(1,1)) 
+        Ct(2)=(theta_nb(2,1)-theta)/(theta_nb(2,1)-theta_nb(1,1)) 
+
+        Cp=0.5_DP
+
+        C(1,1)=Ct(1)*Cp(1) 
+        C(1,2)=Ct(1)*Cp(2) 
+        C(2,1)=Ct(2)*Cp(1) 
+        C(2,2)=Ct(2)*Cp(2) 
+    ENDSUBROUTINE
+
 
     SUBROUTINE GET_INTERPOLATION_COEFFS_CART(x, y, x_nb, y_nb, I_pos, C)
         REAL(DP), INTENT(IN) :: x, y
@@ -573,10 +604,21 @@ CONTAINS
                 y_nb(Jx, Jy)=Y(I_pos(Jx, Jy))
             ENDDO
         ENDDO
+        IF (I_pos(1,1)==I_pos(1,2)) THEN
+            IF (I_pos(2,1)==I_pos(1,1)) THEN
+                coeffs=0.25_DP
+            ELSE
+                CALL GET_INTERPOLATION_COEFFS_SPH_BI_LIN_SAME_PHI(x0, x_nb, coeffs)
+            ENDIF
+        ELSEIF (I_pos(2,1)==I_pos(1,1)) THEN
+            CALL GET_INTERPOLATION_COEFFS_SPH_BI_LIN_SAME_THETA(y0, y_nb, coeffs)
+        ELSE
+            CALL GET_INTERPOLATION_COEFFS_SPH_BI_LINEAR(x0, y0, x_nb, y_nb, coeffs)
+        ENDIF
 
-        CALL GET_INTERPOLATION_COEFFS_SPH_BI_LINEAR(x0, y0, x_nb, y_nb, coeffs)
         E0=C_ZERO
         H0=C_ZERO
+
         DO Jy=1,2
             DO Jx=1,2
                 E0=E0+coeffs(Jx,Jy)*E(:, I_pos(Jx, Jy))

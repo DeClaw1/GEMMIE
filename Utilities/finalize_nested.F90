@@ -70,7 +70,7 @@ PROGRAM FINALIZE_NESTED
         ENDDO
     ELSE
         ALLOCATE(I_n(N-4))
-        DO I=1, N-3
+        DO I=1, N-4
             CALL GET_COMMAND_ARGUMENT(I+1, arg)
             READ(arg, *) I_n(I)
         ENDDO
@@ -90,8 +90,8 @@ PROGRAM FINALIZE_NESTED
             ELSE
                 CALL CALCULATE_FIELDS_AT_SITE_CART(x_tmp, y_tmp, z_tmp,  fields, E0, H0)
             ENDIF
-            PRINT '(A, 6G20.11)','E:',   E0
-            PRINT '(A, 6G20.11)','H:',   H0
+            PRINT '(A, 7G20.11)','E:', run_data%Sources(I)%freq  , E0
+            PRINT '(A, 7G20.11)','H:',  run_data%Sources(I)%freq, H0
             !PRINT *, I,  E0, H0
             CALL DEALLOCATE_FIELDS(fields)
         ENDDO
