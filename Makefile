@@ -4,17 +4,16 @@ ifndef PLATFORM
 endif
 
 
+ifeq ($(MAKECMDGOALS),clean)
+use-git-files=no
+else
 ifndef LOCAL_OPTIONS
 	LOCAL_OPTIONS = make.inc.develop
 endif
 
 include $(LOCAL_OPTIONS)
 
-ifeq ($(MAKECMDGOALS),clean)
-use-git-files=no
 endif
-
-
 ####################################################################################
 OPTS+= $(NO_WARN)
 OPTS+=$(USER_OPTIONS)
