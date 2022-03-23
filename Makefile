@@ -10,6 +10,9 @@ endif
 
 include $(LOCAL_OPTIONS)
 
+ifeq ($(MAKECMDGOALS),clean)
+use-git-files=no
+endif
 
 
 ####################################################################################
@@ -31,9 +34,7 @@ ifeq ($(use-git-files), yes)
 SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" )
 $(shell echo $(SRC) >all_gemmie_sources)
 else
-
 SRC:=$(shell cat all_gemmie_sources)
-
 endif
 
 
