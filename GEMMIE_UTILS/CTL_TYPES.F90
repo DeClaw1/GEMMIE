@@ -171,7 +171,7 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: tensors_path
     ENDTYPE
 
-    TYPE :: SPH_RECIEVERS_TYPE
+    TYPE :: SPH_Receivers_TYPE
         REAL(DP), ALLOCATABLE :: r (:)
         REAL(DP), ALLOCATABLE :: depths (:)
         REAL(DP), ALLOCATABLE :: thetas (:)
@@ -229,10 +229,10 @@ MODULE  CTL_TYPES_MODULE
         !---------------------------- SPHERICAL ---------------------------!
         TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt
         TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Anomaly
-        TYPE (SPH_RECIEVERS_TYPE), ALLOCATABLE :: sph_recvs
+        TYPE (SPH_Receivers_TYPE), ALLOCATABLE :: sph_recvs
         !---------------------------- CARTESIAN ---------------------------!
         TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: CART_Anomaly
-        TYPE (CART_RECIEVERS_TYPE), ALLOCATABLE ::  Cart_recvs
+        TYPE (CART_RECEIVERS_TYPE), ALLOCATABLE ::  Cart_recvs
         !-------------------------- MISC ---------------------------------!
         LOGICAL :: Adjoint_problem=.FALSE.
         LOGICAL :: STORE_TO_DISK=.TRUE.
@@ -242,7 +242,7 @@ MODULE  CTL_TYPES_MODULE
 
 
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
-    PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_RECIEVERS_TYPE
+    PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_Receivers_TYPE
     PUBLIC :: INVERSION_INPUT
     PUBLIC :: S2S_NIE_DATA_TYPE
     PUBLIC :: GET_OP_HASH

@@ -607,7 +607,7 @@ CONTAINS
     ENDSUBROUTINE 
 
     SUBROUTINE SET_ZRECV(recvs, zrecv)
-        TYPE (CART_RECIEVERS_TYPE), INTENT(IN) :: recvs
+        TYPE (CART_RECEIVERS_TYPE), INTENT(IN) :: recvs
         REAL(DP), INTENT(OUT) :: zrecv(:)
         INTEGER :: Iz, Nm, Ir
         Nm=SIZE(recvs%xshifts)

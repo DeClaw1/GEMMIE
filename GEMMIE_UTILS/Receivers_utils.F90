@@ -1,4 +1,4 @@
-MODULE RECIEVERS_UTILS_MODULE
+MODULE RECEIVERS_UTILS_MODULE
     USE, INTRINSIC :: ISO_FORTRAN_ENV
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
@@ -779,7 +779,7 @@ CONTAINS
             I_pos_x, I_pos_y, I_pos_m)
         REAL(DP), INTENT(IN) :: x, y
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: cart_anomaly
-        TYPE(CART_RECIEVERS_TYPE), INTENT(IN) :: cart_recvs
+        TYPE(CART_RECEIVERS_TYPE), INTENT(IN) :: cart_recvs
         INTEGER, INTENT(OUT) :: I_pos_x(2,2), I_pos_y(2,2), I_pos_m(2,2)
         REAL(DP) :: NB(2), x1, y1
         INTEGER :: Ix, Iy
