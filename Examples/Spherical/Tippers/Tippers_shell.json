@@ -48,9 +48,9 @@
 		"Conductivity": "oc_sed_1x1_shell.h5" 
 	}
 	,
-	"Recievers":{
+	"Receivers":{
 
-		"Radius of Recievers Domain": 6371200,
+		"Radius of Receivers Domain": 6371200,
 
 		"Depths": [0]
 	},

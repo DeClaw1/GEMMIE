@@ -46,8 +46,8 @@
 		"Conductivity": "NS_hemosphere_1x1.bin" 
 	}
 	,
-	"Recievers":{
-		"Radius of Recievers Domain": 6371201,
+	"Receivers":{
+		"Radius of Receivers Domain": 6371201,
 		"Thetas2": [ 89.5],
 		"Depths": [0]
 	},

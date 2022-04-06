@@ -48,9 +48,9 @@
 		"Conductivity": "HEM_EW_1km.dat" 
 	}
 	,
-	"Recievers":{
+	"Receivers":{
 
-		"Radius of Recievers Domain": 6371200,
+		"Radius of Receivers Domain": 6371200,
 
 		"Thetas": [ 80.500,  81.500,  82.500,  83.500,  84.500,  85.500,  86.500,  87.500,
 			88.500,  89.500,  90.500,  91.500,  92.500,  93.500,  94.500,  95.500,  96.500,

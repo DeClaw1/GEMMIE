@@ -46,9 +46,9 @@
 		"Conductivity": "shell_earth_1x1.bin" 
 	}
 	,
-	"Recievers":{
+	"Receivers":{
 
-		"Radius of Recievers Domain": 6371200,
+		"Radius of Receivers Domain": 6371200,
 
 		"Depths": [0]
 	},

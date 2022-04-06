@@ -37,7 +37,7 @@
 		"Conductivity": "WE_hemisphere_1x1.h5" 
 	}
 	,
-	"Recievers":{
+	"Receivers":{
 		"Depths": [0]
 	},
 
