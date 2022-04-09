@@ -132,7 +132,8 @@ CONTAINS
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
         TYPE(OPERATORS_TREE), POINTER :: OP_tree
         TYPE(FIELDS_TREE),  POINTER :: all_results
-        INTEGER :: I, SRC_HASH, SRC_HASH_PREV, Ns
+        INTEGER :: I, SRC_HASH, Ns, I_prev
+        INTEGER, ALLOCATABLE :: SRC_HASH_PREV(:)
         LOGICAL :: success
 
 
@@ -156,18 +157,20 @@ CONTAINS
             all_results%fields(:)%SPHERICAL=run_data%solver%SPHERICAL
         ENDIF
 
-        SRC_HASH_PREV=0
         IF (PRESENT(Ext_cache)) THEN
             OP_tree=>Ext_cache
         ELSE
             ALLOCATE(OP_tree)
         ENDIF
-
+        ALLOCATE(SRC_HASH_PREV(Ns))
+        SRC_HASH_PREV=-2
         ALL_SOURCES: DO I=1, Ns
             IF (ONE_BY_ONE) THEN
                 SRC_HASH=GET_OP_HASH(run_data, I)
-                IF (SRC_HASH==SRC_HASH_PREV) CYCLE ALL_SOURCES
-                SRC_HASH_PREV=SRC_HASH
+                DO I_prev=I-1, 1, -1
+                    IF (SRC_HASH==SRC_HASH_PREV(I_prev)) CYCLE ALL_SOURCES
+                ENDDO
+                SRC_HASH_PREV(I)=SRC_HASH
             ELSE
                 SRC_HASH=-1
             ENDIF
