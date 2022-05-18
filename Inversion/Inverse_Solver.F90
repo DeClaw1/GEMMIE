@@ -1961,31 +1961,31 @@ CONTAINS
         mmsig(1)=EXP(MINVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
         mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
      
-        CALL PRINT_FORMTATED_INFO_LINE(K, "Responses' misfit", inv_problem%resp_misfit)
-        CALL PRINT_FORMTATED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
-        CALL PRINT_FORMTATED_INFO_LINE(K, 'Misfit gradient max',  MAXVAL(ABS(inv_problem%grad)))
-        CALL PRINT_FORMTATED_INFO_LINE(K, 'Misfit gradient L2 norm', &
+        CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' misfit", inv_problem%resp_misfit)
+        CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient max',  MAXVAL(ABS(inv_problem%grad)))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', &
             SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad)))
-        CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
-        CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer gradient max', MAXVAL(ABS(inv_problem%stab_grad)))
-        CALL PRINT_FORMTATED_INFO_LINE(K, 'Stabilizer gradient L2 norm', &
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient max', MAXVAL(ABS(inv_problem%stab_grad)))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient L2 norm', &
             SQRT(DOT_PRODUCT(inv_problem%stab_grad, inv_problem%stab_grad)))
 
-!            CALL PRINT_FORMTATED_INFO_LINE(K, 'Min sigma', mmsig(1))
-!            CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', mmsig(2))
+!            CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', mmsig(1))
+!            CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', mmsig(2))
     ENDSUBROUTINE
 
     SUBROUTINE PRINT_MINMAX_SIGMA(K, inv_problem)
         INTEGER, INTENT(IN) :: K
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
 
-        CALL PRINT_FORMTATED_INFO_LINE(K, 'Min sigma', &
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', &
            inv_problem%m_data%sigma_min_max(1))
-        CALL PRINT_FORMTATED_INFO_LINE(K, 'Max sigma', &
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', &
            inv_problem%m_data%sigma_min_max(2))
     ENDSUBROUTINE
 
-    SUBROUTINE PRINT_FORMTATED_INFO_LINE(K, label, val)
+    SUBROUTINE PRINT_FORMATTED_INFO_LINE(K, label, val)
         INTEGER, INTENT(IN) :: K
         CHARACTER(len=*), INTENT(IN) :: label
         REAL(DP), INTENT(IN) :: val

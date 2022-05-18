@@ -323,7 +323,7 @@ MODULE RESPONSES_IO
             CALL WRITE_RESP_VAL(resp_id, resp%resp_kind, resp%val,resp%I_base)
 
             CALL WRITE_UNCRT(resp_id, resp%resp_kind, resp%W, Uncertainty_nm)
-            IF (W_balance>R_ZERO) THEN
+            IF (W_balance>=R_ZERO) THEN
                 W=W_balance
                 CALL WRITE_UNCRT(resp_id, resp%resp_kind, W, Weight_nm)
             ENDIF

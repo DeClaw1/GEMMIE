@@ -451,7 +451,7 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Minimal conductivity" |:  minimum conductivity value in S/m.
 	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} w(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{sec_inv_inpt}).
 	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction.
-	\item \verb|"Store tensors"|:\textit{false} (default) or \textit{default} keep tensors in RAM between calculations at different frequencies or not. Allows to use trade-off between memory consumption and speed.
+	\item \verb|"Store tensors"|:\textit{true} (default) or \textit{false} keep tensors in RAM between calculations at different frequencies or not. Allows to use trade-off between memory consumption and speed.
 	\item \verb|"Store fields for responses"|: \textit{true} (default) or \textit{false} write the electric and magnetic fields used to compute the responses to the output file. The written fields will be rotated to the original (usually geographic) coordinate system but not multiplied by the distortion matrix.
 
 \end{itemize}
