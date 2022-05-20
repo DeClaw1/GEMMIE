@@ -75,7 +75,6 @@ PROGRAM MERGE_MASKS
     M1=MAXVAL(mask1)+1
     ALLOCATE(mask2(anomaly%Nz, anomaly%Nx, anomaly%Ny))
     CALL LOAD_MASK(TRIM(input%mask2), mask2)
-
     ALLOCATE(mask_out(anomaly%Nz, anomaly%Nx, anomaly%Ny))
     DO Iy=1, anomaly%Ny
         y=(Iy-0.5_DP)*anomaly%dy-anomaly%Y_origin
@@ -88,7 +87,7 @@ PROGRAM MERGE_MASKS
             IF (R2<=input%R2) THEN
                 mask_out(:,Ix,Iy)=mask1(:, Ix, Iy)
             ELSE
-                mask_out(:, Ix, Iy)=mask2(:, Ix,Iy)+SIGN(M1, mask2(:,Ix, Iy))
+                mask_out(:, Ix, Iy)=mask2(:, Ix,Iy)+M1*((SIGN(1, mask2(:,Ix, Iy))+1)/2)
             ENDIF
         ENDDO
     ENDDO
