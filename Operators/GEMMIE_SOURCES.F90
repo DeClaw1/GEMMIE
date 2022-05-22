@@ -90,6 +90,7 @@ CONTAINS
         INTEGER:: N
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs )
+        PRINT*, tot_coeffs
         CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
