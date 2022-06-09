@@ -343,9 +343,8 @@ All distances are set in meters, angles in degrees, periods in seconds, frequenc
 		      \item \verb|"SHS"|: Spherical Harmonics System, see section below about format of the \verb|"Source Data"| file in that setup. \textit{Spherical setup only}
 		      \item \verb|"Source for tippers"|: Special setup of distributed source used for spherical MT simulations. For this source, one must additionally specify the pole position by setting  \verb|"Pole Theta"| and \verb|"Pole Phi"| values. \textit{Spherical setup only}
 		      \item \verb|"Distributed currents"|: Volumetric distributed currents flowing \textit{outside} the anomaly. The  \verb|"Source Domain"| key is used only for this type of source (see below). \verb|"Source Data"| means the path to the binary file containing these currents.
+		      \item \verb|"Currents in anomaly"|: Volumetric distributed currents flowing \textit{inside} the anomaly. The  \verb|"Source Domain"| key is NOT used  in this case. \verb|"Source Data"| means the path to the binary file containing these currents. The format of the binary file is the same as for \verb|"Distributed currents"|.
 		      \item \verb|"MT X"|, \verb|"MT Y"|: \textit{Cartesian setup only}. Specify $X$ and $Y$ polarizations for the magnetotelluric modelling by using PGIEM2G.
-
-		            %   \item \verb|"Currents in anomaly"|~---~Volumetric distributed currents flows \textit{inside} the anomaly. \verb|"Source Data"| means the path to the binary file containing these currents
 		            %\item \verb|"RHS"| ~---~ Explicit RHS of the integral equation. \verb|"Source Data"| means the path to the binary file containing this RHS
 	      \end{itemize}
 	\item \verb|"Output suffix"| specify the suffix of the output files corresponding to this source
@@ -358,7 +357,7 @@ In case of the SHS source the ``Source Data'' means path to the plain text file 
 \subsection{Source files for distributed currents outside of anomaly}
 In case of distributed currents, the \verb|"Source Domain"| should be a name of the  json-based file, describing the source domain.
 \begin{itemize}
-	\item Spherical setup (see \verb|Examples/Distributed/src_domain.json|).
+	\item Spherical setup (see \verb|Examples/External/Distributed/src_domain.json|).
 
 	      \begin{verbatim}
 	      { 

@@ -118,9 +118,13 @@ CONTAINS
 
         IF (S_A .EQV. SOURCE_IS_ANOMALY) THEN
             IF (run_data%solver%SPHERICAL) THEN
-
+                CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, Currents%J_ext_sph)
+                CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data, mpi, &
+                   Currents%J_ext_sph)
             ELSE
-
+                CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, Currents%J_ext_cart)
+                CALL LOAD_CURRENTS_CART(run_data%Sources(I)%Source_Data, mpi, &
+                   Currents%J_ext_cart)
             ENDIF
         ELSE
             IF (run_data%solver%SPHERICAL) THEN

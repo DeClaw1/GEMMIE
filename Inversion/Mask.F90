@@ -44,7 +44,7 @@ CONTAINS
         INTEGER, INTENT(IN), OPTIONAL :: Nit
         INTEGER, ALLOCATABLE :: M(:,:)
         INTEGER :: N, I, Nx, Ny, L
-        REAL(DP), ALLOCATABLE :: X1(:), Y1(:)
+        REAL(DP), ALLOCATABLE :: X1(:), Y1(:), S(:)
 
         N=1
         IF (PRESENT(Nit)) N=Nit
@@ -73,15 +73,107 @@ CONTAINS
 #endif
 
 
-        DO I=2, N
-            CALL ADD_VIRTUAL_NODES(Nx, Ny, dx, dy, X1, Y1)
-        ENDDO
 
         ALLOCATE(M(Nx, Ny))
-        CALL GEN_VORONOI_MASK_2D(X1, Y1, dx, dy, M)
+    
+        CALL CREATE_BALANCED_MASK(M, dx, dy, N,  X1, Y1)
 
         CALL FINALIZE_MASK_FIX(M)
+        CALL CALC_MASK_SIZES(M, dx, dy, S, X1, Y1)
+        PRINT*, ' Min S =',  MINVAL(S)/dx/dy
+        PRINT*, 'Max S / Min S =',  MAXVAL(S)/MINVAL(S)
+
         CALL GENERATE_3D_MASK_BY_2D(M, mask)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_MASK_SIZES(M, dx, dy, S, X0, Y0)
+        INTEGER, INTENT(IN) :: M(:,:)
+        REAL(DP), INTENT(IN) :: dx, dy
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: X0(:), Y0(:), S(:)
+        INTEGER, ALLOCATABLE :: K(:)
+        INTEGER :: N, Ix, Iy, L
+        REAL(DP) :: x, y 
+        N=MAXVAL(M)
+
+        IF (ALLOCATED(S)) DEALLOCATE(S)
+        IF (ALLOCATED(X0)) DEALLOCATE(X0)
+        IF (ALLOCATED(Y0)) DEALLOCATE(Y0)
+        ALLOCATE(S(N), X0(N), Y0(N), K(N))
+        K=0
+        S=R_ZERO
+        X0=R_ZERO
+        Y0=R_ZERO
+        DO Iy=1, SIZE(M,2)
+            y=dy/R_TWO+(Iy-1)*dy
+            DO Ix=1, SIZE(M,1)
+                x=dx/R_TWO+(Ix-1)*dx
+                L=M(Ix, Iy)
+                IF (L>0) THEN
+                    K(L)=K(L)+1
+                    S(L)=S(L)+dx*dy
+                    X0(L)=X0(L)+x
+                    Y0(L)=Y0(L)+y
+                ENDIF
+            ENDDO
+        ENDDO
+        DO L=1, N
+            IF (K(L)>0) THEN
+                X0(L)=X0(L)/K(L)
+                Y0(L)=Y0(L)/K(L)
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_CENTRES_4(M, dx, dy, X0, Y0, X4, Y4 )
+        INTEGER, INTENT(IN) :: M(:,:)
+        REAL(DP), INTENT(IN) :: dx, dy
+        REAL(DP),  INTENT(IN) :: X0(:), Y0(:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: X4(:,:), Y4(:,:)
+        INTEGER, ALLOCATABLE :: K(:,:)
+        INTEGER :: N, Ix, Iy, L,J
+        REAL(DP) :: x, y 
+        N=SIZE(X0)
+
+        IF (ALLOCATED(X4)) DEALLOCATE(X4)
+        IF (ALLOCATED(Y4)) DEALLOCATE(Y4)
+        ALLOCATE(X4(4,N), Y4(4, N), K(4, N))
+        K=0
+        X4=R_ZERO
+        Y4=R_ZERO
+        DO Iy=1, SIZE(M,2)
+            y=dy/R_TWO+(Iy-1)*dy
+            DO Ix=1, SIZE(M,1)
+                x=dx/R_TWO+(Ix-1)*dx
+                L=M(Ix, Iy)
+                IF (L>0) THEN
+                    IF (x > X0(L)) THEN
+                        IF (y > y0(L)) THEN
+                            J=1
+                        ELSE
+                            J=2
+                        ENDIF
+                    ELSE
+                        IF (y > y0(L)) THEN
+                            J=3
+                        ELSE
+                            J=4
+                        ENDIF
+                    ENDIF
+
+                    K(J, L)=K(J, L)+1
+                    X4(J, L)=X4(J, L)+x
+                    Y4(J, L)=Y4(J, L)+y
+                ENDIF
+            ENDDO
+        ENDDO
+        DO L=1, N
+            DO J=1, 4
+                IF (K(J, L)>0) THEN
+                    X4(J, L)=X4(J, L)/K(J, L)
+                    Y4(J, L)=Y4(J, L)/K(J, L)
+                ENDIF
+            ENDDO
+        ENDDO
     ENDSUBROUTINE
 
 
@@ -179,6 +271,74 @@ CONTAINS
         DO I=1, SIZE(X)
             CALL ADD_SITE(ps_set, X(I), Y(I), dx, dy)
         ENDDO
+        CALL SET_TO_ARRAYS(ps_set, X, Y)
+        CALL DELETE_SET(ps_set)
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_BALANCED_MASK(M, dx, dy, N,  X, Y)
+        INTEGER, INTENT(INOUT)  :: M(:,:)
+        REAL(DP), INTENT(IN) :: dx, dy
+        INTEGER, INTENT(IN) :: N
+        REAL(DP),ALLOCATABLE, INTENT(INOUT) :: X(:), Y(:)
+        INTEGER :: I, Nadd
+        REAL(DP), PARAMETER :: CELLS_MAX_RATIO=32.0_DP
+        REAL(DP) :: S0
+
+        DO I=2, N
+            CALL GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
+            CALL ADD_VIRTUAL_NODES_BY_SIZE(M,dx, dy, R_ONE, X, Y, Nadd)
+        ENDDO
+        Nadd=1
+        S0=CELLS_MAX_RATIO/R_TWO
+        DO WHILE (Nadd>0)
+            CALL GEN_VORONOI_MASK_2D(X, Y, dx, dy, M)
+            CALL ADD_VIRTUAL_NODES_BY_SIZE(M,dx, dy, S0, X, Y, Nadd)
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE ADD_VIRTUAL_NODES_BY_SIZE(M,dx, dy, S_b, X, Y, Nadd)
+        INTEGER, INTENT(IN)  :: M(:,:)
+        REAL(DP), INTENT(IN) :: dx, dy
+        REAL(DP),ALLOCATABLE, INTENT(INOUT) :: X(:), Y(:)
+        REAL(DP), INTENT(IN) :: S_b
+        INTEGER, INTENT(OUT) ::  Nadd
+        INTEGER :: I, J
+        TYPE( PLANE_SITE_SET) :: ps_set
+        REAL(DP) ::   minS, Slim, dx1, dy1
+        REAL(DP), ALLOCATABLE  :: X0(:), Y0(:), S(:)
+        REAL(DP), ALLOCATABLE  :: X4(:,:), Y4(:,:)
+
+        CALL  CALC_MASK_SIZES(M, dx, dy, S, X0, Y0)
+        CALL GET_CENTRES_4(M, dx, dy, X0, Y0, X4, Y4 )
+        minS=dx*dy*SIZE(M)
+        DO I=1, SIZE(S)
+            IF (S(I)>R_ZERO) THEN
+                minS=MIN(minS, S(I))
+            ENDIF
+        ENDDO
+        
+        Slim=S_b*minS
+        dx1=MAX(R_TWO*dx, SQRT(Slim))
+        dy1=MAX(R_TWO*dy, SQRT(Slim))
+        DO I=1, SIZE(X)
+            CALL ADD_SITE(ps_set, X(I), Y(I), dx, dy)
+        ENDDO
+        Nadd=0
+
+        DO I=1, SIZE(S)
+            IF (S(I)>=Slim) THEN
+                DO J=1, SIZE(X4,1)
+                    CALL ADD_SITE(ps_set, X4(J, I), Y4(J, I), dx1, dy1)
+                    Nadd=Nadd+1
+                ENDDO
+            ENDIF
+        ENDDO
+        IF (Nadd>0) THEN
+        ELSE
+            RETURN
+        ENDIF
+        Nadd=ps_set%N-SIZE(X)
         CALL SET_TO_ARRAYS(ps_set, X, Y)
         CALL DELETE_SET(ps_set)
     ENDSUBROUTINE

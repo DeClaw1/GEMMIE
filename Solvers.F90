@@ -1053,7 +1053,7 @@ CONTAINS
 
         IF (SRC_HASH>0 ) load_currents=.TRUE.
 
-        DO K=2, 2
+        DO K=1, 2
             IF (load_currents) THEN
                 DO I=1, Ns
                     IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
@@ -1462,7 +1462,6 @@ CONTAINS
 
         TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
 
-                
         CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
             fields, EM_TMP, Apply_to_EJ)
 
@@ -1479,7 +1478,7 @@ CONTAINS
 
         ELSEIF (ALLOCATED(E_or_J)) THEN
             CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext_sph, EM_TMP%E_a(K_op)%A, &
-                EM_TMP%H_a(K_op)%A, APPLY_TO_FIELD)
+                EM_TMP%H_a(K_op)%A, APPLY_TO_CURRENT)
 
         ELSE
             STOP "SOMETHING WRONG AT "//__FILE__
@@ -2123,7 +2122,6 @@ CONTAINS
             IF (SRC_HASH>0) THEN
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             ENDIF
-
             CALL STORE_E_BKG_FROM_CONTAINER(run_data, I, mpi, fields(I))
         ENDDO
     ENDSUBROUTINE
@@ -2433,7 +2431,7 @@ CONTAINS
 
         TYPE (OPERATOR_D2D_MATCH), POINTER :: A2A_SPH
         TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: A2A_CART
-    CLASS (*), POINTER :: A2A_OP
+        CLASS (*), POINTER :: A2A_OP
         LOGICAL :: DEALLOC_AT_EXIT, REWIND_OP
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
@@ -3049,7 +3047,6 @@ CONTAINS
 
         IF( S2O_OP%IE_OP%IS_COMPUTED) THEN
             CALL APPLY_OPERATOR_S2O(S2O_OP, E_or_J, E_a_loc, H_a_loc, Apply_to_EJ)
-
             IF (S2O_OP%Nphi_recv_ind(1)==1 .AND. S2O_OP%Nphi_recv_ind(2)==S2O_OP%IE_OP%Domain%Nphi) THEN
                 E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:)=E_a_loc
                 H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2), :,:)=H_a_loc
