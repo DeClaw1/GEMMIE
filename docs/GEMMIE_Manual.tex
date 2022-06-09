@@ -44,14 +44,19 @@ I have never ever tried this.
 \begin{itemize}
 	\item  Serial case
 	      \begin{verbatim}
-path-to-gemmie my_input.json -l
-\end{verbatim}
+	path-to-gemmie my_input.json -l
+	\end{verbatim}
+	      `
 	      \verb|path-to-gemmie| is the path to GEMMIE binary file, \verb|my_input.json| is the json-based input file (see below), \verb|-l| is the flag to enable file-logging. This flag is not necessary.
 	\item MPI case
 	      \begin{verbatim}
-mpirun -np <NP> path-to-gemmie my_input.json -l
-\end{verbatim}
-	      where \verb|<NP>| is the number of MPI-processes. If one uses GEMMIE for simulations in spherical coordinate system, the \verb|<NP>| must be no larger than $\dfrac{N_{phi}}{2}+1$. In case of using PGIEM2G, the PGIE2MG limitations are applied.
+		mpirun -np <NP> path-to-gemmie my_input.json -l
+		\end{verbatim}
+	      where \verb|<NP>| is the number of MPI-processes.
+	      \begin{itemize}
+		      \item If one uses GEMMIE for simulations in spherical coordinate system, the \verb|<NP>| must be no larger than $\dfrac{N_{phi}}{2}+1$. However, the \textit{optimal} number of process is usually smaller.
+		      \item In case of using PGIEM2G, the PGIE2MG limitations are applied:  $N_x$, $N_y$ and \verb|<NP>| must be \textit{even} and $2N_y$ must be divisible by \verb|<NP>| without reminder.
+	      \end{itemize}
 \end{itemize}
 
 There are many parameters one can set and one should set, so it is highly recommended to build and run \verb|validate_input| program before main run:
@@ -202,19 +207,19 @@ All distances are set in meters, angles in degrees, periods in seconds, frequenc
 
 	\item  \verb|"Nested Domains"|
 	      \begin{verbatim}
-		  "Nested Domains":[
-			  {
-				  "Theta range": [15, 75], 
-				  "Phi range": [180, 330], 
-				  "Theta rim" : [2, 2],
-				  "Phi rim" : [2, 2],
-				  "Depths range": [0, 10803],
-				  "Depths rim":  [0, 0],
-				  "Nested problem" :"nested_problem.json"
-			  }
+"Nested Domains":[
+{
+"Theta range": [15, 75], 
+"Phi range": [180, 330], 
+"Theta rim" : [2, 2],
+"Phi rim" : [2, 2],
+"Depths range": [0, 10803],
+"Depths rim":  [0, 0],
+"Nested problem" :"nested_problem.json"
+}
 
-		  ]
-		  \end{verbatim}
+]
+\end{verbatim}
 	      \verb|"Nested Domains"|: specifies an array of subdomains, where the nested problem will be solved.
 	      \begin{itemize}
 		      \item \verb|"Theta range"|, \verb|"Phi range"|, \verb|"Depths range"|: specifies the location (in degrees) of the ``extended'' subdomain in the sphere
@@ -228,16 +233,16 @@ All distances are set in meters, angles in degrees, periods in seconds, frequenc
 \begin{itemize}
 	\item \verb|"Anomaly"|
 	      \begin{verbatim}
-		"Anomaly":{
-		"Nx" : 16 ,
-		"Ny" : 16 ,
-		"Lx" : 40000 ,
-		"Ly" : 40000 ,
-		"Origin": {"X": 20000, "Y": 20000},
-		"zborders" :[0, 100, 1000, 5000, 10000], 
-		"Conductivity": "sig_comm2.h5" 
-		}
-	\end{verbatim}
+"Anomaly":{
+"Nx" : 16 ,
+"Ny" : 16 ,
+"Lx" : 40000 ,
+"Ly" : 40000 ,
+"Origin": {"X": 20000, "Y": 20000},
+"zborders" :[0, 100, 1000, 5000, 10000], 
+"Conductivity": "sig_comm2.h5" 
+}
+\end{verbatim}
 
 	      \begin{itemize}
 		      \item \verb|"Nx"|, \verb|"Ny"|: specify the number of cells in the anomaly in $X$ and $Y$ directions, respectively.
@@ -248,27 +253,27 @@ All distances are set in meters, angles in degrees, periods in seconds, frequenc
 	      \end{itemize}
 	\item  \verb|"Polynomial orders"|
 	      \begin{verbatim}
-			"Polynomial orders":{
-				"X":	2,
-				"Y":	2,
-				"Z":	3
-			}
-		\end{verbatim}
+"Polynomial orders":{
+"X":	2,
+"Y":	2,
+"Z":	3
+}
+\end{verbatim}
 	      \verb|"Polynomial orders"|: specify the order of the polynomials used to approximate the electric field in the anomaly along the corresponding direction. The default value for all directions is 0~---~i.e. piece-wise constant approximation. This section can be omitted.
 	\item \verb|"Receivers"|
 	      \begin{verbatim}
-	"Receivers":
-	{
-		"Depths":[0],
-		"Areas":[
-			{"X shift":	-20000, "Y shift": -20000 },
-			{"X shift":	-20000, "Y shift":  20000 },
-			{"X shift":	 20000, "Y shift": -20000 },
-			{"X shift":	 20000, "Y shift":  20000 }
-		]
+"Receivers":
+{
+"Depths":[0],
+"Areas":[
+{"X shift":	-20000, "Y shift": -20000 },
+{"X shift":	-20000, "Y shift":  20000 },
+{"X shift":	 20000, "Y shift": -20000 },
+{"X shift":	 20000, "Y shift":  20000 }
+]
 
-	},
-		\end{verbatim}
+},
+\end{verbatim}
 	      \verb|"Receivers"| specifies positions of observation points.  The vertical and lateral positions  are specified in different ways.
 	      \begin{itemize}
 		      \item The array \verb|"Depths"| define the vertical positions, in meters, of observation points.
@@ -276,22 +281,22 @@ All distances are set in meters, angles in degrees, periods in seconds, frequenc
 	      \end{itemize}
 	\item  \verb|"Nested Domains"|
 	      \begin{verbatim}
-		  "Nested Domains":[
-			  {
-				  "X range": [-2e4, 0],
-				  "X rim" : [0, 2],
-				  "Y range" :[-2e4, 0],
-				  "Y rim" : [0, 2],
+"Nested Domains":[
+{
+"X range": [-2e4, 0],
+"X rim" : [0, 2],
+"Y range" :[-2e4, 0],
+"Y rim" : [0, 2],
 
-				  "Depths range": [0, 10000],
-				  "Depths rim":  [0, 0],
+"Depths range": [0, 10000],
+"Depths rim":  [0, 0],
 
-				  "Nested problem" :"nested_problem.json"
-			  }
+"Nested problem" :"nested_problem.json"
+}
 
-		  ]
+]
 
-		  \end{verbatim}
+\end{verbatim}
 	      \verb|"Nested Domains"|: specifies an array of subdomains, where the nested problem will be solved. The meaning of the keys is the analogous to ones for the spherical case.
 \end{itemize}
 
@@ -360,37 +365,37 @@ In case of distributed currents, the \verb|"Source Domain"| should be a name of 
 	\item Spherical setup (see \verb|Examples/External/Distributed/src_domain.json|).
 
 	      \begin{verbatim}
-	      { 
-	      "Source Domain":{ 
-	      "Radius of Source Domain": 6371200,
-	      "Globe": true,
-	      "Nphi": 360, 
-	      "Ntheta": 180,
-		  "thetas":[1], 
-	      "Theta range": [45, 60],
-	      "Phi range": [45, 60],
-	      "rdepths": [0,    1]
-	      } 
-	      \end{verbatim}
+{ 
+"Source Domain":{ 
+"Radius of Source Domain": 6371200,
+"Globe": true,
+"Nphi": 360, 
+"Ntheta": 180,
+"thetas":[1], 
+"Theta range": [45, 60],
+"Phi range": [45, 60],
+"rdepths": [0,    1]
+} 
+\end{verbatim}
 	\item Cartesian setup (see \verb|Examples/Cartesian/Forward/Distributed|).
 
 	      \begin{verbatim}
-		  {
-			  "Source Domain":{
-				  "Origin": {
-					  "X": -2400,
-					  "Y": -2800
-				  },
-				  "Nx" : 48 ,
-				  "Ny" : 56 ,
-				  "Lx" : 9600 ,
-				  "Ly" : 11200 ,
-				  "zborders" :[
-					  0.000000, 1
-				  ]
-			  }
-		  }
-	\end{verbatim}
+{
+"Source Domain":{
+"Origin": {
+"X": -2400,
+"Y": -2800
+},
+"Nx" : 48 ,
+"Ny" : 56 ,
+"Lx" : 9600 ,
+"Ly" : 11200 ,
+"zborders" :[
+0.000000, 1
+]
+}
+}
+\end{verbatim}
 \end{itemize}
 The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main difference is that there is no section for conductivity.
 
@@ -398,29 +403,29 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
 \label{inversion_section}
 
 \begin{verbatim}
-	"Inversion":{
-		"Observations":	"ZW_24_th_2.h5",
+"Inversion":{
+"Observations":	"ZW_24_th_2.h5",
 
-		"Use distortion matrix": false,
-		"Optimize distortion matrix": false,
-		"Search for distortion matrix at start": false,
+"Use distortion matrix": false,
+"Optimize distortion matrix": false,
+"Search for distortion matrix at start": false,
 
-		"Interpolate to Receivers": true,
-		"Final responses":"fin_resp.h5",
-		"Initial model" : "init_model.h5", 
-		"Final model": "fin_cond.h5",
-		"Lambda": 0.01,
-		"Optimization solver": "LBFGS", 
-		"Total misfit threshold" : 1,
-		"Maximal misfit threshold" : 1,
-		"Gradient threshold" : 1e-5,
-		"Bounded optimization":  true,
-		"Maximal conductivity" : 0.25,
-		"Minimal conductivity" : 1e-5,
-		"Stabilizer type": 2,
-		"Stabilizer parameters" :1,
-		"LBFGS memory size": 25
-	},
+"Interpolate to Receivers": true,
+"Final responses":"fin_resp.h5",
+"Initial model" : "init_model.h5", 
+"Final model": "fin_cond.h5",
+"Lambda": 0.01,
+"Optimization solver": "LBFGS", 
+"Total misfit threshold" : 1,
+"Maximal misfit threshold" : 1,
+"Gradient threshold" : 1e-5,
+"Bounded optimization":  true,
+"Maximal conductivity" : 0.25,
+"Minimal conductivity" : 1e-5,
+"Stabilizer type": 2,
+"Stabilizer parameters" :1,
+"LBFGS memory size": 25
+},
 \end{verbatim}
 
 If this section presents, GEMMIE ignores the \verb|"Sources"| section and operates as an inverse solver.
@@ -493,51 +498,51 @@ The file with observed response greatly exploits the hierarchical properties of 
 \begin{verbatim}
 HDF5 "Z_64_sites.h5" {
 GROUP "/" {
-   GROUP "Site_15" {
-      ATTRIBUTE "Site name" {
-         DATATYPE  H5T_STRING {
-            STRSIZE 9;
-            STRPAD H5T_STR_SPACEPAD;
-            CSET H5T_CSET_ASCII;
-            CTYPE H5T_C_S1;
-         }
-         DATASPACE  SCALAR
-      }
-      DATASET "Coordinates" {
-         DATATYPE  H5T_IEEE_F64LE
-         DATASPACE  SIMPLE { ( 3 ) / ( 3 ) }
-      }
-      GROUP "Response_1" {
-         ATTRIBUTE "Angle" {
-            DATATYPE  H5T_IEEE_F64LE
-            DATASPACE  SCALAR
-         }
-         ATTRIBUTE "Frequency" {
-            DATATYPE  H5T_IEEE_F64LE
-            DATASPACE  SCALAR
-         }
-         ATTRIBUTE "Response_Type" {
-            DATATYPE  H5T_STRING {
-               STRSIZE 16;
-               STRPAD H5T_STR_SPACEPAD;
-               CSET H5T_CSET_ASCII;
-               CTYPE H5T_C_S1;
-            }
-            DATASPACE  SCALAR
-         }
-         DATASET "Im_Value" {
-            DATATYPE  H5T_IEEE_F64LE
-            DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
-         }
-         DATASET "Re_Value" {
-            DATATYPE  H5T_IEEE_F64LE
-            DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
-         }
-         DATASET "Uncertainty" {
-            DATATYPE  H5T_IEEE_F64LE
-            DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
-         }
-      }
+GROUP "Site_15" {
+ATTRIBUTE "Site name" {
+DATATYPE  H5T_STRING {
+STRSIZE 9;
+STRPAD H5T_STR_SPACEPAD;
+CSET H5T_CSET_ASCII;
+CTYPE H5T_C_S1;
+}
+DATASPACE  SCALAR
+}
+DATASET "Coordinates" {
+DATATYPE  H5T_IEEE_F64LE
+DATASPACE  SIMPLE { ( 3 ) / ( 3 ) }
+}
+GROUP "Response_1" {
+ATTRIBUTE "Angle" {
+DATATYPE  H5T_IEEE_F64LE
+DATASPACE  SCALAR
+}
+ATTRIBUTE "Frequency" {
+DATATYPE  H5T_IEEE_F64LE
+DATASPACE  SCALAR
+}
+ATTRIBUTE "Response_Type" {
+DATATYPE  H5T_STRING {
+STRSIZE 16;
+STRPAD H5T_STR_SPACEPAD;
+CSET H5T_CSET_ASCII;
+CTYPE H5T_C_S1;
+}
+DATASPACE  SCALAR
+}
+DATASET "Im_Value" {
+DATATYPE  H5T_IEEE_F64LE
+DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+}
+DATASET "Re_Value" {
+DATATYPE  H5T_IEEE_F64LE
+DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+}
+DATASET "Uncertainty" {
+DATATYPE  H5T_IEEE_F64LE
+DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+}
+}
 \end{verbatim}
 
 The root group ``/'' consists of groups with names \verb|Site_<N>|, where \verb|<N>| is some positive integer number.  Every such group represents a single site and it is highly recommended to put all responses related to the one observation site into the one group. Numbers \verb|<N>| can be nonconsecutive, but it is much more comfortable to work with the consecutive numbers. Every such groups may have an attribute \verb|Site name|~---~ the string with site name just to help user and dataset \verb|Coordinates|~---~ the array of 3 real numbers representing the $x$, $y$, and $z$ coordinates of the site in the \textit{Cartesian} coordinate system in use. Therefore, if you change the origin of your coordinate system, you also must update the coordinates of the stations. One can add other attributes, but they will be ignored by GEMMIE.
@@ -680,25 +685,25 @@ prepare_simple_earth --model <model.json> --conductivity <cond.h5>
 
 The \verb|Projection| section should be one of the following types.
 \begin{verbatim}
-    "Projection":{
-        "Type":     "tm",
-        "Radius":  6378137 ,
-        "Theta0":  135.814 ,
-        "Phi0":    169.739 ,
-        "k0":       1
-    }
+"Projection":{
+"Type":     "tm",
+"Radius":  6378137 ,
+"Theta0":  135.814 ,
+"Phi0":    169.739 ,
+"k0":       1
+}
 \end{verbatim}
 or
 
 \begin{verbatim}
-    "Projection":{
-        "Type":     "lcc",
-        "Radius":  6378137 ,
-        "Theta1":  115.814 ,
-        "Theta2":  155.814 ,
-        "Theta0":  135.814 ,
-        "Phi0":    169.739 ,
-    }
+"Projection":{
+"Type":     "lcc",
+"Radius":  6378137 ,
+"Theta1":  115.814 ,
+"Theta2":  155.814 ,
+"Theta0":  135.814 ,
+"Phi0":    169.739 ,
+}
 \end{verbatim}
 For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection.
 
