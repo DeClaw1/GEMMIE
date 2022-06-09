@@ -26,7 +26,7 @@ As HDF5-based formats are the main input/output formats of GEMMIE, it is highly 
 \subsection{For Linux}
 \verb|make -j LOCAL_OPTIONS=make.inc PLATFORM=RELEASE  prog_name|
 
-The file \verb|make.inc| should contain all necessary paths to libraries, compilers, compiler options and so on. \verb|prog_name| should be \verb|gemmie| for GEMMIE or the name of the corresponding utility (advanced users).
+The file \verb|make.inc| should contain all necessary paths to libraries, compilers, compiler options and so on. See \verb|make.inc.example| for example. \verb|prog_name| should be \verb|gemmie| for GEMMIE or the name of the corresponding utility (advanced users).
 
 \begin{itemize}
 	\item Add \verb|USE_MPI=true| to the command above to enable MPI-parallelization.

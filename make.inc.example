@@ -53,7 +53,7 @@ ifdef USE_FFTW_OPENMP
 	LIB_FFTW=$(FFTW_ROOT)/lib -lfftw3_omp  -lfftw3 
 	OPTS+= -D USE_FFTW_OPENMP
 else
-	LIB_FFTW=/cluster/home/krmikhai/lib/FFTW_AMD/lib   -lfftw3 
+	LIB_FFTW=$(FFTW_ROOT)/lib   -lfftw3 
 endif
 
 LIBS+= -L$(LIB_BLAS)
@@ -63,7 +63,4 @@ HDF5_LIBS =-L$(HDF5_ROOT)/lib  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
 HDF5_INCS=-I$(HDF5_ROOT)/include
 
 DYN_LIBS=-lz -lsz  -ldl
-
-INSTALL_PATH=$(HOME)/bin/
-
 INCLUDE=  -I$(FFTW_INC)
