@@ -10,7 +10,7 @@ endif
 ifdef USE_PGIEM2G
 ##############################  SET BY USER
 	PGIEM2G_DIR= ../PGIEM2G
-	PGIEM2G_LOCAL_MAKE=make.inc.example
+	PGIEM2G_LOCAL_MAKE=make.template
 	PGIEM2G_FFTW3_MPI_LIB= -Wl,-Bstatic -L$(FFTW_ROOT)/lib  -lfftw3_mpi -Wl,-Bdynamic
 ###############################
 
