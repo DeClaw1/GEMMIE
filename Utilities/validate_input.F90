@@ -157,6 +157,8 @@ CONTAINS
                         ENDIF
                     ENDIF
                     PRINT*, SIZE(m_data%m), K
+                ELSE
+                    CALL LOGGER("LOG RAT TRANSFORM")
                 ENDIF
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
