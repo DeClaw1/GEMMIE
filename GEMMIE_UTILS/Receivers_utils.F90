@@ -366,10 +366,11 @@ CONTAINS
         ENDDO
 
 
-        CALL GET_INTERPOLATION_COEFFS_THETA(theta, phi, theta_nb, phi_nb, coeffs)
-
         E=C_ZERO
         H=C_ZERO
+#ifndef _CRAYFTN
+        CALL GET_INTERPOLATION_COEFFS_THETA(theta, phi, theta_nb, phi_nb, coeffs)
+
         IF (ALLOCATED(fields(I_src)%nested) .AND. I_nested>0) THEN
             DO J=1,2
                 DO I=1,2
@@ -393,6 +394,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
+#endif
     ENDSUBROUTINE
 
 
