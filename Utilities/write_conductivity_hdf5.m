@@ -1,3 +1,4 @@
+%function write_conductivity_hdf5(siga, fname)
 %siga should be array of following shape siga(Nr, Ntheta, Nphi) in spherical case
 %siga(Nz, Nx, Ny) in Cartesian case
 function write_conductivity_hdf5(siga, fname)

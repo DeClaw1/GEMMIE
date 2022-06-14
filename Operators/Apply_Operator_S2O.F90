@@ -67,7 +67,6 @@ CONTAINS
         COMPLEX(DP) :: currents_fft_1(S2O_OP%Ns, E_THETA:E_R, &
             1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
-
         IF (.NOT. PRESENT(E_is_J)) THEN
             CALL FIELDS_TO_CURRENTS(S2O_OP, E_in, currents)
         ELSE

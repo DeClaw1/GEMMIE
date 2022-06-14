@@ -277,8 +277,7 @@ CONTAINS
         REAL(DP) :: dx, dy
         REAL(DP) :: sz, sx, sy
         REAL(DP) :: x1, y1
-        REAL(DP) :: x0, y0, z0
-        LOGICAL :: chk
+        REAL(DP) :: x0, y0, z0, dd
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
             Ny_loc=run_data%CART_Anomaly%Ny_loc
 
@@ -305,7 +304,7 @@ CONTAINS
         sy=(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y1)
 
         IF (sz**2+sy**2+sx**2 >EPSILON(R_ONE)) THEN
-            chk=INSIDE_FRAME(x1, y1, dx, dy, Ix, Iy, &
+            dd=INSIDE_FRAME(x1, y1, dx, dy, Ix, Iy, &
                 run_data%Cart_recvs%xshifts,&
                 run_data%Cart_recvs%yshifts)
             !IF (chk) THEN
@@ -313,7 +312,7 @@ CONTAINS
             !ELSE
                 !PRINT*, 'Outside frame. Min dist to cell:', &
                  !   MIN(x1-(Ix-1)*dx, y1-(Iy-1)*dy,  (Ix)*dx-x1, (Iy)*dy-y1), SQRT(sx**2+sy**2)
-            IF  (.NOT. chk)   PRINT*, "OUT:",  SQRT(sx**2+sy**2)
+            IF  (dd<R_ZERO)   PRINT*, "OUT:",  dd!SQRT(sx**2+sy**2)
            !ENDIF
         ENDIF
 
@@ -660,7 +659,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: dx, dy
         INTEGER, INTENT(IN) :: Ix, Iy
         REAL(DP), INTENT(IN) :: xs(:), ys(:)
-        LOGICAL :: RES
+        REAL(DP) :: RES
         REAL(DP) :: xb(2), yb(2)
         REAL(DP) :: xss(2), yss(2)
 
@@ -675,7 +674,7 @@ CONTAINS
 
         yb(1)=Iy*dy-dy*R_HALF+yss(1)
         yb(2)=Iy*dy-dy*R_HALF+yss(2)
-        RES= x>=xb(1) .AND. x<=xb(2) .AND. y>=yb(1) .AND. y<=yb(2)
+        RES=MIN(x-xb(1), xb(2)-x, y-yb(1),yb(2)-y)
     ENDFUNCTION
 
     SUBROUTINE GET_INV_RAD_INTERP_COEFFS_ARR(run_data, coords, grid_coords,  interp_coeffs)
