@@ -125,7 +125,8 @@ CONTAINS
                 Nterms=>A2A_OP%IE_OP%Nterms, mpi=>A2A_OP%IE_OP%mpi,&
                 IE_OP=>A2A_OP%IE_OP, GR_TABLE=>A2A_OP%IE_OP%GR_TABLE, &
                 SERIES=>A2A_OP%IE_OP%SERIES, &
-                freq=>run_data%Sources(I_source)%freq, siga=>run_data%siga)
+                freq=>run_data%Sources(I_source)%freq,&
+                siga=>run_data%siga, eps=>run_data%eps)
 
 
             CALL SET_FREQUENCY_AND_NORMALIZE(freq, Anomaly, bkg)
@@ -138,7 +139,7 @@ CONTAINS
 
             CALL PRINTF_LOG("RAM consumed by background: ",  IE_OP%MEM_COUNTER(MEM_SPEC_OP))
             IF (.NOT. run_data%cpt%only_scalars) THEN
-                CALL SET_ANOMALOUS_CONDUCTIVITY(siga, A2A_OP)
+                CALL SET_ANOMALOUS_CONDUCTIVITY(siga, eps, A2A_OP)
             ENDIF
             
             DO Ir_s=1, Anomaly%Nr
@@ -220,9 +221,10 @@ CONTAINS
 
     ENDFUNCTION
 
-    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, A2A_OP )
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_A2A(siga, eps, A2A_OP )
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
         REAL(DP), INTENT(IN) :: siga(:,:,:)
+        REAL(DP), INTENT(IN) :: eps(:,:,:)
 
         IF (ALLOCATED(A2A_OP%siga))   DEALLOCATE(A2A_OP%siga)
         ASSOCIATE(Nr=>A2A_OP%IE_OP%Domain%Nr,&
@@ -233,7 +235,7 @@ CONTAINS
                 Nphi_a(1): Nphi_a(2)))
 
 #ifndef NO_DISPLACEMENT_CURRENTS
-            A2A_OP%siga=siga-C_IONE*w*EPS0
+            A2A_OP%siga=siga-C_IONE*w*EPS0*eps
 #else
             A2A_OP%siga=CMPLX(siga, KIND=DP)
 #endif

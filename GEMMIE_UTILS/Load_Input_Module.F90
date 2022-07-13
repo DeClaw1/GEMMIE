@@ -862,6 +862,13 @@ CONTAINS
         N=SIZE(sg);
         ALLOCATE(BKG%sigma(0:N-1))
         BKG%sigma=REVERSE_ARRAY(sg)
+
+        sg=R_ONE
+
+        CALL SET_IF_DEFINED(input_data, "Background.Permittivity", sg )
+        ALLOCATE(BKG%eps(0:N-1))
+        BKG%eps=REVERSE_ARRAY(sg)
+
         ALLOCATE(BKG%r(N))
         BKG%r(N)=Sphere_Radius
         IF (N>1) THEN
@@ -1637,6 +1644,63 @@ CONTAINS
             ENDIF
             IF (run_data%solver%SPHERICAL .AND. IERROR==0) THEN
                 CALL REVERSE_FIRST_DIM_INPLACE(siga)
+            ENDIF
+        END ASSOCIATE
+        CALL LOAD_ANOMALOUS_PERMITTIVITY(run_data, mpi, IERROR, ERR_MSG)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_ANOMALOUS_PERMITTIVITY(run_data, mpi, IERROR, ERR_MSG)
+        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(OUT) :: IERROR
+        CHARACTER(len=*), INTENT(OUT) :: ERR_MSG
+
+        CHARACTER(len=:), ALLOCATABLE::anomaly_eps
+        REAL(DP) :: uniform_eps
+        TYPE(FSON_VALUE), POINTER  :: p_a
+
+        IERROR=0
+
+        IF (ALLOCATED(run_data%eps)) DEALLOCATE(run_data%eps)
+
+        IF (run_data%solver%SPHERICAL) THEN
+            ASSOCIATE(anomaly=>run_data%SPH_Anomaly)
+                ALLOCATE(run_data%eps(anomaly%Nr,anomaly%Ntheta, anomaly%Nphi_loc(1):anomaly%Nphi_loc(2)))
+            END ASSOCIATE
+        ELSE
+            ASSOCIATE(anomaly=>run_data%CART_Anomaly)
+                ALLOCATE(run_data%eps(anomaly%Nz,anomaly%Nx, anomaly%Ny_loc(1):anomaly%Ny_loc(2)))
+            END ASSOCIATE
+        ENDIF
+
+        run_data%eps=R_ONE
+        IF (ALLOCATED(run_data%inv_input)) RETURN
+
+        ASSOCIATE(eps=>run_data%eps, input_data=>run_data%input_data)
+            CALL FSON_GET(input_data, "Anomaly.Permittivity", p_a)
+            IF (.NOT. ASSOCIATED(p_a)) RETURN
+
+            IF ( IS_REAL_VALUE(input_data, "Anomaly.Permittivity")) THEN
+                CALL FSON_GET(input_data, "Anomaly.Permittivity",uniform_eps)
+                CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_eps)
+                eps=uniform_eps
+                RETURN
+            ENDIF
+            
+            CALL FSON_GET(input_data, "Anomaly.Permittivity",anomaly_eps)
+            CALL LOGGER('Loading permittivity from '//trim(anomaly_eps))
+            IF (run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
+                CALL LOAD_ARRAY(trim(anomaly_eps), mpi, eps, IERROR, ERR_MSG)
+            ELSEIF (run_data%solver%IO_format==HDF5_FORMAT) THEN
+                CALL LOAD_CONDUCTIVITY(trim(anomaly_eps), eps, mpi, "Permittivity")
+            ELSE
+                CALL LOGGER_ERROR("NOT IMPLEMENTED")
+                CALL FINALIZE_LOGGER()
+                CALL FINALIZE_GEMMIE()
+                STOP 3
+            ENDIF
+            IF (run_data%solver%SPHERICAL .AND. IERROR==0) THEN
+                CALL REVERSE_FIRST_DIM_INPLACE(eps)
             ENDIF
         END ASSOCIATE
 

@@ -306,9 +306,10 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, S2O_OP )
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_S2O(siga, eps, S2O_OP )
         TYPE (OPERATOR_D2O), INTENT(INOUT) :: S2O_OP
         REAL(DP), ALLOCATABLE, INTENT(IN) :: siga(:,:,:)
+        REAL(DP), ALLOCATABLE, INTENT(IN) :: eps(:,:,:)
         
         IF (.NOT. ALLOCATED(siga)) RETURN
         IF (ALLOCATED(S2O_OP%siga))   DEALLOCATE(S2O_OP%siga)
@@ -319,7 +320,7 @@ CONTAINS
             ALLOCATE(S2O_OP%siga(Nr, Nt, &
                 Nphi_a(1): Nphi_a(2)))
 #ifndef NO_DISPLACEMENT_CURRENTS
-            S2O_OP%siga=siga-C_IONE*w*EPS0
+            S2O_OP%siga=siga-C_IONE*w*EPS0*eps
 #else
             S2O_OP%siga=CMPLX(siga, KIND=DP)
 #endif

@@ -126,18 +126,22 @@ CONTAINS
         USE ARRAYS_UTILITIES
         REAL(DP), INTENT(IN) :: r_add(0:)
         TYPE(BACKGROUND_TYPE), INTENT(INOUT)::BKG
-        REAL(DP) :: r_old(SIZE(BKG%r)), sigma_old(0:SIZE(BKG%sigma)-1)
+        REAL(DP) :: r_old(SIZE(BKG%r))
+        REAL(DP) :: sigma_old(0:SIZE(BKG%sigma)-1), eps_old(0:SIZE(BKG%sigma)-1)
         INTEGER:: I, J, M1, M2
         r_old=BKG%r
         sigma_old=BKG%sigma
+        eps_old=BKG%eps
         CALL MERGE_RAD_GRIDS(r_old, r_add, BKG%r)
         BKG%Nl=SIZE(BKG%r)
         IF (ALLOCATED(BKG%sigma)) DEALLOCATE(BKG%sigma)
         ALLOCATE(BKG%sigma(0:BKG%Nl-1))
         BKG%sigma(0)=sigma_old(0)
+        BKG%eps(0)=eps_old(0)
         DO I=1, BKG%Nl-1
             J=GET_BACKGROUND_LAYER_INDEX(SUM(BKG%r(I:I+1))/R_TWO,r_old)
             BKG%sigma(I)=sigma_old(J)
+            BKG%eps(I)=eps_old(J)
         ENDDO
         IF (SIZE(r_add)==1) RETURN
         M1 = GET_BACKGROUND_LAYER_INDEX(r_add(0)*(R_ONE+R_ACCURACY), BKG%r)
@@ -298,15 +302,18 @@ CONTAINS
                 ALLOCATE(BKG%Layers(0:BKG%Nl))
         ENDIF
 
-        BKG%Layers(0)=CREATE_MEDIA_LAYER(R_ZERO, BKG%r(1), BKG%sigma(0), w,&
+        BKG%Layers(0)=CREATE_MEDIA_LAYER(R_ZERO, BKG%r(1),&
+            BKG%sigma(0), BKG%eps(0), w,&
             BKG%MainSphereRadius, BKG%OUTSIDE_CONDUCTITY)
 
         DO I=1,BKG%Nl-1
-            BKG%Layers(I)=CREATE_MEDIA_LAYER(BKG%r(I), BKG%r(I+1), BKG%sigma(I), w,&
+            BKG%Layers(I)=CREATE_MEDIA_LAYER(BKG%r(I), BKG%r(I+1), &
+                BKG%sigma(I), BKG%eps(I), w,&
                 BKG%MainSphereRadius, BKG%OUTSIDE_CONDUCTITY)
         ENDDO
 
-        BKG%Layers(BKG%Nl)=CREATE_MEDIA_LAYER(BKG%r(BKG%Nl), -R_ONE,R_ZERO, w,&
+        BKG%Layers(BKG%Nl)=CREATE_MEDIA_LAYER(BKG%r(BKG%Nl), -R_ONE,&
+            R_ZERO, R_ZERO, w,&
             BKG%MainSphereRadius, BKG%OUTSIDE_CONDUCTITY)
     ENDSUBROUTINE
 
@@ -433,11 +440,11 @@ CONTAINS
             IF (J<UBOUND(BKG%r,1)) THEN 
                 Domain%Layers(I)%Spherical_Layer=&
                     CREATE_SPHERICAL_LAYER(BKG%r(J),BKG%r(J+1),&
-                    &BKG%sigma(J),BKG%w,N+1, BKG%MainSphereRadius)
+                    &BKG%sigma(J), BKG%eps(J), BKG%w,N+1, BKG%MainSphereRadius)
             ELSE
                 Domain%Layers(I)%Spherical_Layer=&
                     CREATE_SPHERICAL_LAYER(BKG%r(J),-R_ONE,&
-                    &R_ZERO, BKG%w,N+1, BKG%MainSphereRadius)
+                    &R_ZERO, R_ZERO, BKG%w,N+1, BKG%MainSphereRadius)
             ENDIF
         ENDDO
 
@@ -551,8 +558,8 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, w, Rnrm, sig0) RESULT(Layer)
-        REAL(DP),INTENT(IN)::r1,r2,sigma
+    PURE FUNCTION CREATE_MEDIA_LAYER(r1, r2, sigma, eps, w, Rnrm, sig0) RESULT(Layer)
+        REAL(DP),INTENT(IN)::r1,r2,sigma, eps
         REAL(DP),INTENT(IN)::w, Rnrm, sig0
         TYPE(MEDIA_LAYER_TYPE) :: Layer
         Layer%r1=r1/Rnrm
@@ -560,18 +567,21 @@ CONTAINS
         IF (r2>R_ZERO) THEN
             Layer%s=R_ONE-r1/r2
             Layer%sigma=sigma
+            Layer%eps=eps
 #ifndef NO_DISPLACEMENT_CURRENTS
-            Layer%c_sigma=sigma-C_IONE*w*EPS0
+            Layer%c_sigma=sigma-C_IONE*w*EPS0*eps
 #else
             Layer%c_sigma=CMPLX(sigma, KIND=DP)
 #endif
         ELSEIF (IS_ABSOLUTE_INSULATOR) THEN
             Layer%s=R_ONE
             Layer%sigma=R_ZERO
+            Layer%eps=R_ZERO
             Layer%c_sigma=C_ZERO
         ELSE
             Layer%s=R_ONE
             Layer%sigma=sig0
+            Layer%eps=R_ONE
 #ifndef NO_DISPLACEMENT_CURRENTS
             Layer%c_sigma=sig0-C_IONE*w*EPS0
 #else
@@ -588,10 +598,10 @@ CONTAINS
     ENDFUNCTION
 
 
-    FUNCTION CREATE_SPHERICAL_LAYER(r1,r2,sigma,w,N, Rnrm) RESULT(RES)
-        REAL(DP),INTENT(IN)::r1,r2,sigma
-        REAL(DP),INTENT(IN)::w
-        INTEGER,INTENT(IN)::N
+    FUNCTION CREATE_SPHERICAL_LAYER(r1,r2,sigma, eps, w,N, Rnrm) RESULT(RES)
+        REAL(DP),INTENT(IN) :: r1, r2, sigma, eps
+        REAL(DP),INTENT(IN) :: w
+        INTEGER,INTENT(IN)  :: N
         REAL(DP), INTENT(IN) :: Rnrm
         TYPE(SPHERICAL_LAYER_TYPE)::RES
         RES%r1=r1/Rnrm
@@ -603,9 +613,10 @@ CONTAINS
         IF (r1 < 0) RES%r1=-r2
         !----------------------------------------------------------------------!
         RES%sigma=sigma
+        RES%eps=eps
         RES%omega=w
 #ifndef NO_DISPLACEMENT_CURRENTS
-        RES%c_sigma=sigma-C_IONE*w*EPS0
+        RES%c_sigma=sigma-C_IONE*w*EPS0*eps
 #else
         RES%c_sigma=CMPLX(sigma, KIND=DP)
 #endif

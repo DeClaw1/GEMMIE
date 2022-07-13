@@ -1087,7 +1087,7 @@ CONTAINS
 
             CALL CALCULATE_A2A(run_data, I, A2A_OP)
         ELSE
-            CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, A2A_OP)
+            CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, run_data%eps, A2A_OP)
         ENDIF
 
         IF (run_data%Sources(I)%dump_tensors .AND. .NOT. run_data%Sources(I)%load_a2a_tensors ) &        
@@ -1269,7 +1269,7 @@ CONTAINS
                     J_theta(1)=1
                     J_theta(2)=N_loc_max
                     IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
-                        CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, D2O_OP_SPH)
+                        CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, run_data%eps, D2O_OP_SPH)
                     ENDIF
                     D2O_OP=>D2O_OP_SPH
                 ELSE

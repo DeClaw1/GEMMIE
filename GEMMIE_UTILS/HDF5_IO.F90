@@ -72,10 +72,11 @@ MODULE HDF5_IO
         TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
     ENDSUBROUTINE
-    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
+    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi, field_name)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(OUT):: sig(:,:,:)
         TYPE(MPI_STATE_TYPE) :: mpi
+        CHARACTER(len=*), OPTIONAL, INTENT(IN) :: field_name
     ENDSUBROUTINE
     SUBROUTINE LOAD_CURRENTS_SPH(fname, mpi, J)
         CHARACTER(len=*), INTENT(IN) :: fname
@@ -469,15 +470,21 @@ MODULE HDF5_IO
     ENDSUBROUTINE
 
 
-    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
+    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi, field_name)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(OUT):: sig(:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), OPTIONAL, INTENT(IN) :: field_name
         INTEGER(HID_T) :: file_id
         CALL OPEN_FILE_RD(fname, file_id, mpi)
-        CALL READ_ARRAY(file_id, HDF5_COND_NAME, mpi, sig)
+        IF (PRESENT(field_name)) THEN
+            CALL READ_ARRAY(file_id, field_name, mpi, sig)
+        ELSE
+            CALL READ_ARRAY(file_id, HDF5_COND_NAME, mpi, sig)
+        ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
+
 
     SUBROUTINE STORE_CONDUCTIVITY(fname, siga, mpi)
         CHARACTER (LEN = *), INTENT(IN) :: fname

@@ -225,6 +225,7 @@ MODULE  CTL_TYPES_MODULE
         TYPE (BACKGROUND_TYPE) :: bkg
         TYPE (BACKGROUND_TYPE) :: work_bkg
         REAL (DP), ALLOCATABLE :: siga(:,:,:)
+        REAL (DP), ALLOCATABLE :: eps(:,:,:)
         TYPE (FGMRES_CTL_TYPE ) :: fgmres_data
         !---------------------------- SPHERICAL ---------------------------!
         TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt

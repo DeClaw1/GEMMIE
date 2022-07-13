@@ -9,6 +9,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         REAL(DP)::r1,r2
         REAL(DP)::s=-R_ONE
         REAL(DP)::sigma=-1
+        REAL(DP)::eps=1
         REAL(DP)::omega=-1
         COMPLEX(DP)::c_sigma=-1
         COMPLEX(DP)::k=HUGE(R_ONE), k2=HUGE(R_ONE)
@@ -21,6 +22,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         REAL(DP)::r1,r2
         REAL(DP)::s=-R_ONE
         REAL(DP)::sigma=-1
+        REAL(DP)::eps=1
         REAL(DP)::omega=-1
         COMPLEX(DP)::c_sigma=-1
         
@@ -55,6 +57,7 @@ MODULE  RADIAL_DATA_TYPES_MODULE
         LOGICAL   :: normalized=.FALSE.
         REAL(DP), ALLOCATABLE ::r(:)
         REAL(DP), ALLOCATABLE :: sigma(:)
+        REAL(DP), ALLOCATABLE :: eps(:)
         REAL(DP) :: OUTSIDE_CONDUCTITY
         REAL(DP):: w=-R_ONE
         TYPE(MEDIA_LAYER_TYPE),ALLOCATABLE::Layers(:)
@@ -105,6 +108,7 @@ CONTAINS
         op_layer%r2      =med_layer%r2
         op_layer%s       =med_layer%s
         op_layer%sigma   =med_layer%sigma
+        op_layer%eps     =med_layer%eps
         op_layer%omega   =med_layer%omega
         op_layer%c_sigma =med_layer%c_sigma
         op_layer%k       =med_layer%k
@@ -197,6 +201,7 @@ CONTAINS
         TYPE(BACKGROUND_TYPE), INTENT(INOUT) :: bkg
         IF (ALLOCATED(bkg%r)) DEALLOCATE(bkg%r)
         IF (ALLOCATED(bkg%sigma)) DEALLOCATE(bkg%sigma)
+        IF (ALLOCATED(bkg%eps)) DEALLOCATE(bkg%eps)
         IF (ALLOCATED(bkg%Layers)) DEALLOCATE(bkg%Layers)
     ENDSUBROUTINE
     
