@@ -48,17 +48,11 @@ PROGRAM PREPARE_INITIAL_MODEL
 
 
 
-    CHARACTER(len = 4096):: siga_nm, mask_nm
     TYPE(FSON_VALUE), POINTER  :: input_data
-    CHARACTER(len=1024) ::fout_name
-    LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER(HID_T) :: file_id
     TYPE(MODEL_DOMAIN_TYPE)  :: m_data
     REAL(DP), ALLOCATABLE ::  min_siga(:,:,:), max_siga(:,:,:)
-    REAL(DP), ALLOCATABLE :: WW(:,:,:)
-    INTEGER::N , Nx, Ny, Nz,  L
-    CHARACTER(len=128) ::arg
+    INTEGER:: Nx, Ny, Nz,  L
 
 
     TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: anomaly
@@ -91,8 +85,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     m_data%sigma0=input%sig0
     m_data%lr_transform=input%lr
 
-
-    IF (TRIM(siga_nm)/="--layers") THEN
+    IF (TRIM(input%siga)/=flag_layers) THEN
         CALL LOAD_SIGA(TRIM(input%siga), m_data%siga)
     ENDIF
 

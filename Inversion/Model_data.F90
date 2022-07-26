@@ -154,20 +154,20 @@ CONTAINS
     SUBROUTINE UPDATE_SIGMA_LR(m_data)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         INTEGER ::I, J, K, L
-        REAL(DP) :: sig
+        REAL(DP) :: sig, sig0
         DO I=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
             DO J=1, SIZE(m_data%mask,2)
                 DO K=1, SIZE(m_data%mask,1)
                     L=m_data%mask(K,J,I)
                     IF (L>0) THEN
-                        sig=EXP_Z(m_data%m(L))
-                        IF (sig>R_ONE) THEN
-                            sig=R_ONE/sig
-                            sig=(m_data%l_bnd(L)*sig+m_data%u_bnd(L))
-                            sig=sig/(sig+R_ONE)
+                        sig0=EXP_Z(m_data%m(L))
+                        IF (sig0>R_ONE) THEN
+                            sig0=R_ONE/sig0
+                            sig=(m_data%l_bnd(L)*sig0+m_data%u_bnd(L))
+                            sig=sig/(sig0+R_ONE)
                         ELSE
-                            sig=(m_data%u_bnd(L)*sig+m_data%l_bnd(L))
-                            sig=sig/(sig+R_ONE)
+                            sig=(m_data%u_bnd(L)*sig0+m_data%l_bnd(L))
+                            sig=sig/(sig0+R_ONE)
                         ENDIF
                         m_data%siga(K, J, I)=sig
 
@@ -179,6 +179,8 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+!        PRINT*, "MIN", MINVAL(m_data%siga), m_data%sigma_min_max(1)
+!        PRINT*, "MAX", MAXVAL(m_data%siga), m_data%sigma_min_max(2)
     ENDSUBROUTINE
 
     SUBROUTINE Sigma_By_M_index(m_data, I, J, K, siga)
@@ -202,15 +204,15 @@ CONTAINS
     FUNCTION SIGMA_BY_M_LR(m_data, L) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
-        REAL(DP) :: RES
+        REAL(DP) :: RES, sig0
         IF (m_data%m(L)>R_ZERO) THEN
-            RES=EXP_Z(-m_data%m(L))
-            RES=(m_data%l_bnd(L)*RES+m_data%u_bnd(L))
-            RES=RES/(RES+R_ONE)
+            sig0=EXP_Z(-m_data%m(L))
+            RES=(m_data%l_bnd(L)*sig0+m_data%u_bnd(L))
+            RES=RES/(sig0+R_ONE)
         ELSE
-            RES=EXP_Z(m_data%m(L))
-            RES=(m_data%u_bnd(L)*RES+m_data%l_bnd(L))
-            RES=RES/(RES+R_ONE)
+            sig0=EXP_Z(m_data%m(L))
+            RES=(m_data%u_bnd(L)*sig0+m_data%l_bnd(L))
+            RES=RES/(sig0+R_ONE)
         ENDIF
     ENDFUNCTION
 
@@ -305,6 +307,17 @@ CONTAINS
             chk_w=OBJECT_EXISTS(file_id, SW_NAME)
         ENDIF
         CALL BROADCAST(chk_w, mpi)
+        CALL BROADCAST(m_data%lr_transform, mpi)
+
+        IF (m_data%lr_transform) THEN
+            IF (.NOT. mpi%master) THEN
+                ALLOCATE(m_data%u_bnd(L))
+                ALLOCATE(m_data%l_bnd(L))
+            ENDIF
+            CALL BROADCAST(m_data%u_bnd, mpi)
+            CALL BROADCAST(m_data%l_bnd, mpi)
+        ENDIF
+
         MV=MINVAL(m_data%mask)
         CALL GET_MIN(MV, mpi%comm)
         IF (MV<0) THEN

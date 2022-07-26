@@ -437,8 +437,7 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Search for the distortion matrix at start"|: \textit{false} (default) or \textit{true}. After the responses for the initial model are computed, GEMMIE finds the best distortion matrix based on these responses. This matrix will be used as \textit{initial} distortion matrix in the next inversion steps. Sometimes this option allows to speed up calculations when other times leads to an incorrect solution.
 
 
-	\item \verb|"Distortion matrix max"|: set the maximum absolute values for elements of $C=D-I$, where $D$ is distortion matrix and $I$ is an identity matrix
-	      by default set to infinity.
+	\item \verb|"Distortion matrix max"|: set the maximum absolute values for elements of $C=D-I$, where $D$ is distortion matrix and $I$ is an identity matrix    by default set to infinity.
 	\item \verb|"Interpolate to Receivers"|: \textit{false} (default) or \textit{true}. If true, use data from the four nearest observation cites (see Receivers) by using inverse radii weights. That can provide rather accurate results if positions of receivers are set correctly.
 	      The suboptimal strategy is to put four receivers (i.e. set for shifts in the corresponding section) at distances of about 0.3--0.4 cell size in both directions from the cell centre. If this option is set to false, the nearest neighbour interpolation is used. Note that this may lead to the use of fields from cells with other conductivities.
 
@@ -568,13 +567,16 @@ The initial model should be the HDF5 file with following datasets:
 \begin{itemize}
 	\item \verb|"Conductivity"|: the 3-D array with the initial conductivity distribution $\sigma(I_z, I_x, I_y)$ in the forward domain.
 	\item \verb|"Mask"|: 3-D array of integers with the same size as the size of the forward domain. Positive values of mask means the index in array \verb|"M_values"|, i.e. $\sigma(I_z, I_x, I_y)=e^{m(\textit{Mask}(I_z,I_x, I_y))}$ , the negative means that this cell of the forward domain is not a part of the inverse domain.
-	\item \verb|"M_values"|: the 1-D array of the initial guess for the inversion parameters  $m=\log \sigma$.
+	\item \verb|"M_values"|: the 1-D array of the initial guess for the inversion parameters  $m=\log \sigma$ (default parametrization, see below).
 
 	\item \verb|"MAX_M"|: the 1-D array of real values, may be omitted. If present, stands for upper boundary of $m$.
 	\item \verb|"MIN_M"|: the 1-D array of real values, may be omitted. If present, stands for lower boundary of $m$.
 
 	\item \verb|"Stab_Weight"|: the 3-D array with the same size as the forward domain, may be omitted. If present, stands for the weight function in the stabilizer.
 \end{itemize}
+
+Sometimes the  use of paramterization in a form  $m= \log\sigma$ and bounded optimization may lead to slow convergence or other issues. One of potential solution is to use another parametrization: $m= \log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. In this case the optimization problem is unbounded as $m \in (-\infty, \infty)$ when the conductivity $\sigma$ always satisfy $\sigma^{min}(I_z, I_x, I_y) <\sigma(I_z, I_x, I_y) < \sigma^{max}(I_z, I_x, I_y)$. To enforce GEMMIE to  interpret \verb|"M_values"| in this sense, one should specify the following two datasets in the input: \verb|"MAX_SIGMA"| and \verb|"MIN_SIGMA"|. These datasets should be 1-D arrays and they stand for upper and lower boundaries of \textit{conductivity} $\sigma$. If they are specified \verb|"MAX_M"| and \verb|"MIN_M"| are ignored. Note, that this option is not well-tested.
+
 
 \subsubsection{Responses at iterations}
 At each iteration, GEMMIE stores a single file with computed responses. The file structure is similar to the file with observed responses, but there are a few differences:
@@ -642,7 +644,7 @@ Note that the order of \verb|calc_responses| arguments does not matter except th
 Utitlity to create the initial model for the inversion. As the pervious one, this utility has a lot of options and tuning parameters.
 \begin{verbatim}
 prepare_initial_model  --model <model.json>  --conductivity <conductivity.h5>
---output  <output_name>  --max-siga <max_cond.h5> --min-siga <min_cond.h5>  mask-params
+--output  <output_name>  --max-siga <max_cond.h5> --min-siga <min_cond.h5>  mask-params  --log-rat-transform
 \end{verbatim}
 
 where
@@ -659,10 +661,11 @@ where
 
 	\item \verb|--max-siga <max_cond.h5>| may be omitted. If present, the data from \verb|<max_cond.h5>| will be used to prepare \verb|MAX_M| dataset in the output. File \verb|<max_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<max_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
 	\item \verb|--min-siga <min_cond.h5>| may be omitted. If present, the data from \verb|<min_cond.h5>| will be used to prepare \verb|MIN_M| dataset in the output. File \verb|<min_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<min_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
+	\item \verb|--log-rat-transform| if presented $m$ is calculated as $m=\log \frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. The \verb|--max-siga <max_cond.h5>| and \verb|--min-siga <min_cond.h5>| must be also presented in this case.
 	\item Other options  will be explained later \dots Stay tuned
 \end{itemize}
 
-The \verb|prepare_initial_model| uses integral average conductivity over the inverse cell to calculate $m$ as $m=\log \frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$. If the initial conductivity is larger (smaller), corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$.
+The \verb|prepare_initial_model| uses integral average conductivity over the inverse cell $\sigma^{av}_V=\frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$ to calculate $m$.  If the initial conductivity is larger (smaller), corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$. The default transformation is  as $m_V=\log \sigma^{av}_V$. If \verb|--log-rat-transform| is presented $m_V=\log \frac{\sigma_V^{av}-\sigma^{min}_{V}}{\sigma^{max}_V-\sigma^{av}_{V}}$.
 
 \cprotect\subsection{\verb|prepare_simple_earth|}
 Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity.
