@@ -26,9 +26,6 @@ ifdef USE_PGIEM2G
 	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g $(PGIEM2G_FFTW3_MPI_LIB)
 endif
 
-ifndef NO_HDF5
-	USE_MPI:=1
-endif
 
 ifndef USE_MPI
 	FC=gfortran
