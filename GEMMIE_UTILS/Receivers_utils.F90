@@ -340,7 +340,7 @@ CONTAINS
             CALL GET_FIELD_AT_SITE_CART(x, y, z, run_data, I_src, I_nested, fields, E, H)
         ENDIF
     ENDSUBROUTINE
-
+#define  not_implemented
     SUBROUTINE GET_FIELD_AT_SITE_SPH(theta, phi, z, run_data, I_src, I_nested, fields, E, H)
         REAL(DP), INTENT(IN) :: theta, phi, z
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -351,7 +351,7 @@ CONTAINS
         REAL(DP) :: theta_nb(2,2), phi_nb(2,2), coeffs(2,2)
         INTEGER ::  Iz
         INTEGER :: J, I
-
+#ifndef not_implemented
         Iz=POS_SEARCH(z, run_data%sph_recvs%depths)
 
         DO J=1,2
@@ -393,6 +393,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
+#endif
 #endif
     ENDSUBROUTINE
 
