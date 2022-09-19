@@ -682,7 +682,8 @@ prepare_simple_earth --model <model.json> --conductivity <cond.h5>
 	\item \verb|<globe_topo.h5>| is the name of the file with topography data. Use it if  topography resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
 
 	\item \verb|<sed_thick.h5>| is the name of the file with sediments thickness data. Use it if the sediments thickness  resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
-	\item \verb|--rotate| is present the original input data will be rotated along equator by 180 degrees.
+	\item \verb|--rotate| if present the original input data will be rotated along equator by 180 degrees.
+	\item \verb|--ocean-only| if present the input information about sediments will be ignored and output model will contain ocean only.
 	\item Other options  will be explained later \dots Stay tuned
 \end{itemize}
 
