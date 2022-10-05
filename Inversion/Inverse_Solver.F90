@@ -36,7 +36,7 @@ MODULE INVERSE_SOLVER_MODULE
         TYPE (STATION_TYPE), ALLOCATABLE :: stations(:)
         INTEGER, ALLOCATABLE :: Base_stations(:) 
         INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
-        REAL(DP) :: resp_misfit
+        REAL(DP) :: resp_misfit2
         REAL(DP) :: max_wdiff
         INTEGER  :: Nrf=R_ONE
 
@@ -259,7 +259,7 @@ CONTAINS
         LOGICAL :: RES
         ASSOCIATE(inv_params=>inv_problem%fwd_problem%run_data%inv_input)
             RES=inv_problem%max_wdiff<inv_params%misfit_max_th
-            RES=RES .OR. inv_problem%resp_misfit<inv_params%misfit_tot_th
+            RES=RES .OR. SQRT(inv_problem%resp_misfit2)<inv_params%misfit_tot_th
         END ASSOCIATE
     ENDFUNCTION
 
@@ -602,7 +602,7 @@ CONTAINS
                 CALL BROADCAST(cmd, inv_problem%mpi)
                 CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
                 CALL CALCULATE_MISFIT(inv_problem)
-                res=inv_problem%resp_misfit
+                res=inv_problem%resp_misfit2
         ENDSELECT
     ENDSUBROUTINE
 
@@ -680,9 +680,9 @@ CONTAINS
 
             IF ( use_dm ) THEN
                 CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
-                    m_data, inv_problem%D_E , inv_problem%K_func, inv_problem%resp_misfit) 
+                    m_data, inv_problem%D_E , inv_problem%K_func, inv_problem%resp_misfit2) 
             ELSE
-                CALL SAVE_M_DATA(inv_params%final_model_file, m_data, inv_problem%K_func, inv_problem%resp_misfit)  
+                CALL SAVE_M_DATA(inv_params%final_model_file, m_data, inv_problem%K_func, inv_problem%resp_misfit2)  
             ENDIF 
 
             inv_problem%use_computed_grad=.FALSE.
@@ -829,9 +829,9 @@ CONTAINS
 
         CALL CALCULATE_STABILIZER(inv_problem)
 
-        inv_problem%t_func=inv_problem%resp_misfit&
+        inv_problem%t_func=inv_problem%resp_misfit2&
             +inv_problem%lambda*inv_problem%stab_val
-        CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit, &
+        CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit2, &
             inv_problem%lambda*inv_problem%stab_val])
     ENDSUBROUTINE
 
@@ -903,7 +903,7 @@ CONTAINS
             inv_problem%fwd_problem%run_data%inv_input%final_responses)
         
 
-        m1=inv_problem%resp_misfit
+        m1=inv_problem%resp_misfit2
         CALL CALCULATE_GRADIENT(inv_problem)
 
 
@@ -915,7 +915,7 @@ CONTAINS
         CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
 
         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
-        m2=inv_problem%resp_misfit
+        m2=inv_problem%resp_misfit2
 
         IF (mpi%master) THEN
 
@@ -934,7 +934,7 @@ CONTAINS
 
         CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
-        m2=inv_problem%resp_misfit
+        m2=inv_problem%resp_misfit2
         IF (mpi%master) THEN
             PRINT*, "m1=", m1
             PRINT*, "m2=", m2
@@ -1016,7 +1016,7 @@ CONTAINS
 
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 Stations=>inv_problem%stations, &
-                mfit=>inv_problem%resp_misfit, &
+                mfit=>inv_problem%resp_misfit2, &
                 WD_max=>inv_problem%max_wdiff)
             mfit=R_ZERO
             WD_max=R_ZERO
@@ -1963,7 +1963,7 @@ CONTAINS
         mmsig(1)=EXP(MINVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
         mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
      
-        CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' misfit", inv_problem%resp_misfit)
+        CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' misfit", SQRT(inv_problem%resp_misfit2))
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
         CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient max',  MAXVAL(ABS(inv_problem%grad)))
         CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', &

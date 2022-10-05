@@ -398,12 +398,12 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE SAVE_INVERSION_DATA(fname, m_data, D, K, mf)
+    SUBROUTINE SAVE_INVERSION_DATA(fname, m_data, D, K, mf2)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: D(:,:,:)
         INTEGER, INTENT(IN) :: K
-        REAL(DP), INTENT(IN) :: mf
+        REAL(DP), INTENT(IN) :: mf2
         CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
         CHARACTER(len=5) :: num
         INTEGER :: N
@@ -415,15 +415,15 @@ CONTAINS
         CALL OPEN_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
         CALL WRITE_ARRAY(D, D_E_nm, file_id)
-        CALL ADD_ATTRIBUTE(file_id,"Misfit", mf)
+        CALL ADD_ATTRIBUTE(file_id,"Misfit", SQRT(mf2))
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
-    SUBROUTINE SAVE_M_DATA(fname, m_data, K, mf)
+    SUBROUTINE SAVE_M_DATA(fname, m_data, K, mf2)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: K
-        REAL(DP), INTENT(IN) :: mf
+        REAL(DP), INTENT(IN) :: mf2
         CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
         CHARACTER(len=5) :: num
         INTEGER :: N
@@ -434,7 +434,7 @@ CONTAINS
         CALL CREATE_EMPTY_FILE(fname2)
         CALL OPEN_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
-        CALL ADD_ATTRIBUTE(file_id,"Misfit", mf)
+        CALL ADD_ATTRIBUTE(file_id,"Misfit", SQRT(mf2))
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
