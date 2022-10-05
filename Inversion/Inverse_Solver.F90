@@ -845,7 +845,6 @@ CONTAINS
                     CASE(STAB_M_DIFF_NORM)
                         CALL CALCULATE_STAB_M_NORM2(m_data, mpi,inv_problem%m0,&
                             stab , stab_grad )
-
                     CASE(STAB_GRAD_NORM)
                         IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
                             CALL CALCULATE_STAB_GRAD_NORM2(m_data,mpi,&
@@ -1860,6 +1859,11 @@ CONTAINS
 
             CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
                 mpi, m_data,  inv_problem%D_E)
+
+            IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_M_DIFF_NORM) THEN
+                ALLOCATE(inv_problem%m0(SIZE(m_data%m)))
+                inv_problem%m0=m_data%m
+            ENDIF
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem) 
             CALL Sigma_By_M(m_data,siga)
             IF (m_data%lr_transform) THEN
@@ -1906,23 +1910,21 @@ CONTAINS
             ENDIF
             V0=SUM(m_data%cell_weights)
             CALL GET_SUM(V0, mpi%comm)
-            IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_GRAD_NORM) THEN
-                ALLOCATE(m_data%m_volume(m_data%L))
-                m_data%m_volume=R_ZERO
-                DO Iy=LBOUND(siga,3), UBOUND(siga,3)
-                    DO Ix=1, SIZE(siga,2)
-                        DO Iz=1, SIZE(siga,1)
-                            L=m_data%mask(Iz, Ix, Iy)
-                            IF (L>0) THEN
-                                m_data%m_volume(L)=m_data%m_volume(L)&
-                                    +m_data%cell_weights(Iz, Ix, Iy)
-                            ENDIF
-                        ENDDO
+            ALLOCATE(m_data%m_volume(m_data%L))
+            m_data%m_volume=R_ZERO
+            DO Iy=LBOUND(siga,3), UBOUND(siga,3)
+                DO Ix=1, SIZE(siga,2)
+                    DO Iz=1, SIZE(siga,1)
+                        L=m_data%mask(Iz, Ix, Iy)
+                        IF (L>0) THEN
+                            m_data%m_volume(L)=m_data%m_volume(L)&
+                                +m_data%cell_weights(Iz, Ix, Iy)
+                        ENDIF
                     ENDDO
                 ENDDO
-                CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
-                m_data%m_volume=m_data%m_volume/V0
-            ENDIF
+            ENDDO
+            CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
+            m_data%m_volume=m_data%m_volume/V0
 
 
             inv_problem%V_domain=V0
