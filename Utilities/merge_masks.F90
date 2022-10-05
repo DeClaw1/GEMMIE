@@ -25,12 +25,14 @@ PROGRAM MERGE_MASKS
     CHARACTER(len=*), PARAMETER :: flag_obs="--observations"
     CHARACTER(len=*), PARAMETER :: flag_file_masks="--masks"
     CHARACTER(len=*), PARAMETER :: flag_dist="--R"
+    CHARACTER(len=*), PARAMETER :: flag_cond="--merge-sigma"
 
     TYPE INPUT_INIT_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
         CHARACTER(len=:), ALLOCATABLE :: mask1, mask2
         REAL(DP):: R2=-R_ONE
         REAL(DP), ALLOCATABLE :: coords(:,:)
+        LOGICAL :: merge_sigma=.FALSE.
     ENDTYPE
 
 
@@ -46,6 +48,8 @@ PROGRAM MERGE_MASKS
     INTEGER, ALLOCATABLE :: mask2(:,:,:)
     INTEGER, ALLOCATABLE :: mask_out(:,:,:)
     REAL(DP) :: x, y, R2
+    REAL(DP), ALLOCATABLE :: siga1(:,:,:)
+    REAL(DP), ALLOCATABLE :: siga2(:,:,:)
 
 
     TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: anomaly
@@ -70,32 +74,51 @@ PROGRAM MERGE_MASKS
         STOP
     ENDIF
 
-    ALLOCATE(mask1(anomaly%Nz, anomaly%Nx, anomaly%Ny))
-    CALL LOAD_MASK(TRIM(input%mask1), mask1)
-    M1=MAXVAL(mask1)+1
-    ALLOCATE(mask2(anomaly%Nz, anomaly%Nx, anomaly%Ny))
-    CALL LOAD_MASK(TRIM(input%mask2), mask2)
-    ALLOCATE(mask_out(anomaly%Nz, anomaly%Nx, anomaly%Ny))
-    DO Iy=1, anomaly%Ny
-        y=(Iy-0.5_DP)*anomaly%dy-anomaly%Y_origin
-        DO Ix=1, anomaly%Nx
-            x=(Ix-0.5_DP)*anomaly%dx-anomaly%X_origin
-            R2=MINVAL(&
-                (x-input%coords(1,:))**2 &
-                + (y-input%coords(2,:))**2 &
-                )
-            IF (R2<=input%R2) THEN
-                mask_out(:,Ix,Iy)=mask1(:, Ix, Iy)
-            ELSE
-                mask_out(:, Ix, Iy)=mask2(:, Ix,Iy)+M1*((SIGN(1, mask2(:,Ix, Iy))+1)/2)
-            ENDIF
+    IF ( .NOT. input%merge_sigma) THEN
+        ALLOCATE(mask1(anomaly%Nz, anomaly%Nx, anomaly%Ny))
+        CALL LOAD_MASK(TRIM(input%mask1), mask1)
+        M1=MAXVAL(mask1)+1
+        ALLOCATE(mask2(anomaly%Nz, anomaly%Nx, anomaly%Ny))
+        CALL LOAD_MASK(TRIM(input%mask2), mask2)
+        ALLOCATE(mask_out(anomaly%Nz, anomaly%Nx, anomaly%Ny))
+        DO Iy=1, anomaly%Ny
+            y=(Iy-0.5_DP)*anomaly%dy-anomaly%Y_origin
+            DO Ix=1, anomaly%Nx
+                x=(Ix-0.5_DP)*anomaly%dx-anomaly%X_origin
+                R2=MINVAL(&
+                    (x-input%coords(1,:))**2 &
+                    + (y-input%coords(2,:))**2 &
+                    )
+                IF (R2<=input%R2) THEN
+                    mask_out(:,Ix,Iy)=mask1(:, Ix, Iy)
+                ELSE
+                    mask_out(:, Ix, Iy)=mask2(:, Ix,Iy)+M1*((SIGN(1, mask2(:,Ix, Iy))+1)/2)
+                ENDIF
+            ENDDO
         ENDDO
-    ENDDO
+        CALL FINALIZE_MASK_FIX(mask_out)
+        CALL SAVE_MASK(TRIM(input%f_out), mask_out, mpi)
+    ELSE
+        ALLOCATE(siga1(anomaly%Nz, anomaly%Nx, anomaly%Ny))
+        CALL LOAD_SIGA(TRIM(input%mask1), siga1)
+        ALLOCATE(siga2(anomaly%Nz, anomaly%Nx, anomaly%Ny))
+        CALL LOAD_SIGA(TRIM(input%mask2), siga2)
+        DO Iy=1, anomaly%Ny
+            y=(Iy-0.5_DP)*anomaly%dy-anomaly%Y_origin
+            DO Ix=1, anomaly%Nx
+                x=(Ix-0.5_DP)*anomaly%dx-anomaly%X_origin
+                R2=MINVAL(&
+                    (x-input%coords(1,:))**2 &
+                    + (y-input%coords(2,:))**2 &
+                    )
+                IF (R2>input%R2) THEN
+                    siga1(:, Ix, Iy)=siga2(:, Ix,Iy)
+                ENDIF
+            ENDDO
+        ENDDO
+        CALL SAVE_CONDUCTIVITY_DATA(TRIM(input%f_out), siga1, mpi)
+    ENDIF
 
-    CALL FINALIZE_MASK_FIX(mask_out)
-
-    
-    CALL SAVE_MASK(TRIM(input%f_out), mask_out, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
    
    CALL LOGGER("DONE") 
@@ -290,6 +313,8 @@ CONTAINS
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%R2
                     input%R2=input%R2**2
+                CASE(flag_cond)
+                    input%merge_sigma=.TRUE.
                 CASE DEFAULT
                     PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
                 ENDSELECT

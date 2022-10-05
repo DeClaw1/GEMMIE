@@ -31,6 +31,8 @@ PROGRAM SIMPLE_EARTH
 
     REAL(DP), PARAMETER :: R_EARTH=6378137.0_DP
 
+    INTEGER, PARAMETER :: Ngauss=8
+
     TYPE :: SIGMA_2D_TYPE
         REAL(DP), ALLOCATABLE :: sg_oc(:,:) 
         REAL(DP), ALLOCATABLE :: sg_sed(:,:) 
@@ -283,7 +285,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ix, Iy
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
-        INTEGER, PARAMETER :: Ngauss=8
         REAL(DP) :: xg(Ngauss), Wx(Ngauss)
         REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
         INTEGER :: Iyg, Ixg
@@ -309,7 +310,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_bnd(2), phi_bnd(2)
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
-        INTEGER, PARAMETER :: Ngauss=8
         REAL(DP) :: phi_g(Ngauss), Wphi(Ngauss)
         REAL(DP) :: theta_g(Ngauss), Wtheta(Ngauss)
         INTEGER :: Iphi, Itheta
@@ -423,32 +423,36 @@ CONTAINS
         INTEGER, INTENT(IN) :: IND(2,4)
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
-        INTEGER, PARAMETER :: Ngauss=8
         REAL(DP) :: zg(Ngauss), Wz(Ngauss)
+        REAL(DP) :: zero_depth
+        REAL(DP), PARAMETER  :: DEPTH_TH=6.0_DP
         INTEGER :: I
         CALL GET_GAUSS_WEIGHTS_NODES(zz, zg, Wz)
         Wz=Wz/(zz(2)-zz(1))
         RES=R_ZERO
+        zero_depth=MIN(DEPTH_TH, ABS(zz(2)-zz(1))/10.0_DP)
         DO I=1, Ngauss
-            RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g, IND, max_depth)
+            RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g, IND,&
+               zero_depth, max_depth)
         ENDDO
     ENDFUNCTION
 
 
 
-    FUNCTION GET_CONDUCTIVITY_AT_DEPTH(sigma2d, z, sg_g, IND, max_depth) RESULT(RES)
+    FUNCTION GET_CONDUCTIVITY_AT_DEPTH(sigma2d, z, sg_g, IND, zero_depth, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: z, sg_g
         INTEGER, INTENT(IN) :: IND(2,4)
-        REAL(DP), INTENT(OUT), OPTIONAL :: max_depth
+        REAL(DP), INTENT(IN) :: zero_depth
+        REAL(DP), INTENT(OUT) :: max_depth
         REAL(DP) :: RES
         REAL(DP) :: sed_depth, sea_depth
         RES=sg_g
         
         IF (z<=R_ZERO) RETURN
         sea_depth=sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO))
-        IF (PRESENT(max_depth)) max_depth=MAX(max_depth, sea_depth)
-        IF ( sea_depth<=R_ZERO) RETURN
+        max_depth=MAX(max_depth, sea_depth)
+        IF ( sea_depth<=zero_depth) RETURN
         IF (z<= sea_depth) THEN
             RES=sigma2d%sg_oc(IND(1, I_OC_SG), IND(2, I_OC_SG))
             IF (RES<0) RES=sg_g
@@ -461,7 +465,7 @@ CONTAINS
         IF (sigma2d%sg_sed(IND(1, I_SED_SG), IND(2, I_SED_SG)) >R_ZERO) THEN
             IF (z<sed_depth) RES=sigma2d%sg_sed(IND(1, I_SED_SG), IND(2, I_SED_SG))
         ENDIF 
-        IF (PRESENT(max_depth)) max_depth=MAX(max_depth, sed_depth)
+         max_depth=MAX(max_depth, sed_depth)
     ENDFUNCTION
 
     ELEMENTAL FUNCTION RADIAL_INTEGRAL_MOD(d1, d2) RESULT(RES)
