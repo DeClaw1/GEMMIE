@@ -8,6 +8,7 @@
 \usepackage{comment}
 \usepackage{verbatim}
 \usepackage{cprotect}
+\newcommand{\misfit}{{\Phi}}
 \begin{document}
 \section{Prerequisites}
 
@@ -490,6 +491,17 @@ In case of the inversion, one can set positive value for  \verb|"Processes per s
 One can find useful utilities written in GNU Octave (MATLAB-compatible) to read or write the files in required format in \verb|Utilities|.
 
 \subsection{Inversion I/O}\label{sec_inv_inpt}
+
+\subsubsection{Misfit}
+
+Hereinafter \textit{misfit} $\misfit$ is defined as follows
+
+\begin{equation}
+	\label{misfit}
+	\misfit=\sqrt{\frac{1}{N_{rsp}}\sum\limits_{rsp \in \text{Respones}} W_{rsp}\left\|\frac{Q_{rsp}^{obs}-Q_{rsp}^{mod}}{U_{rsp}}\right\|^2 },
+\end{equation}
+where $N_{rsp}$ states for total number of (complex-valued) responses (for all sites and periods), $Q_{rsp}$ states for responses value, $U_{rsp}$ states for uncertainty, and $W_{rsp}$ states for user-defined weights to balance different responses if necessary. See next section for details.
+
 \subsubsection{Observations}
 The file with observed response greatly exploits the hierarchical properties of the HDF5 format as in the following example: \par
 \noindent\verb|h5dump -H Z_64_sites.h5|\par
@@ -553,14 +565,16 @@ In addition to this, group \verb|Site_<N>| (i.e. observation sites) can contain 
 	\item \verb|Response_Type|: string with the name of the response. The following ones are supported by now: \verb|"Impedance_Tensor"|, \verb|"Intersite_Impedance_Tensor"|, \verb|"Tipper"|, \verb|"Horizontal_Electric_Tensor"|, \verb|"Horizontal_Magnetic_Tensor"|, \verb|"Apparent_Resistivity"|, \verb|"Impedance_Phase"|. Note that only  \verb|"Impedance_Tensor"| and  \verb|"Tipper"| inversions were properly tested (including the joint one) for now.
 
 \end{itemize}
+
 The value and uncertainty of the response are represented as following  datasets:
 \begin{itemize}
 	\item \verb|"Im_Value"|: the array of the imaginary part of the response (if any). The array size depends on the response.
 	\item \verb|"Re_Value"|: the array of the real part part of the response.  The array size depends on the response.
-	\item \verb|"Uncertainty"|: the array of the estimated  uncertainties of the responses.
-	\item \verb|"Weight"|: (optional) the array of additional weights to ``balance'' responses of different origin. For advanced users only.
+	\item \verb|"Uncertainty"|: the array of the estimated  uncertainties of the responses $U_{rsp}$.
+	\item \verb|"Weight"|: (optional) the array of additional weights to ``balance'' responses of different origin $W_{rsp}$. For advanced users only.
 \end{itemize}
 
+The number $N_{rsp}$ from \eqref{misfit} is exactly the sum of lengths \verb|"Re_Value"| arrays over all  \verb|Response_<K>| groups in the input file.
 
 \subsubsection{Initial model}
 The initial model should be the HDF5 file with following datasets:
