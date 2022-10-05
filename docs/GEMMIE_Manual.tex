@@ -15,10 +15,10 @@ The GEMMIE is written in Modern Fortran (more-or-less F2003 standard). GNU Make 
 
 The following libraries are necessary for the use of GEMMIE:
 \begin{itemize}
-	\item FFTW3 (http://www.fftw.org/download.html)
-	\item OpenBlas (https://github.com/xianyi/OpenBLAS) (recommended) or other modern implementation of BLAS/LAPACK.
+	\item FFTW3 (\url{http://www.fftw.org/download.html})
+	\item OpenBlas (\url{https://github.com/xianyi/OpenBLAS}) (recommended) or other modern implementation of BLAS/LAPACK.
 	\item MPI subsystem, if you would like to use MPI parallelization for GEMMIE.
-	\item PGIEM2G, if you would like to run PGIEM2G or inversion code by GEMMIE. The MPI subsystem is \textit{required} in this case.
+	\item PGIEM2G (\url{https://gitlab.com/m.kruglyakov/PGIEM2G}), if you would like to run PGIEM2G or inversion code by GEMMIE. The MPI subsystem is \textit{required} in this case.
 	\item HDF5 library, if you plan to use hdf5-based input/output. Required for the inversion and most of the utilitites.
 \end{itemize}
 As HDF5-based formats are the main input/output formats of GEMMIE, it is highly recommended to familiarize yourself with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
@@ -682,7 +682,8 @@ prepare_simple_earth --model <model.json> --conductivity <cond.h5>
 	\item \verb|<globe_topo.h5>| is the name of the file with topography data. Use it if  topography resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
 
 	\item \verb|<sed_thick.h5>| is the name of the file with sediments thickness data. Use it if the sediments thickness  resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
-	\item \verb|--rotate| is present the original input data will be rotated along equator by 180 degrees.
+	\item \verb|--rotate| if present the original input data will be rotated along equator by 180 degrees.
+	\item \verb|--ocean-only| if present the input information about sediments will be ignored and output model will contain ocean only.
 	\item Other options  will be explained later \dots Stay tuned
 \end{itemize}
 
