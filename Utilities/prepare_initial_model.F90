@@ -493,9 +493,9 @@ CONTAINS
 
         z2=MIN(anomaly%dx**2, anomaly%dy**2)/4.0_DP
         DO Iy=1, anomaly%Ny
-            y0=anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
+            y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
             DO Ix=1, anomaly%Nx
-                x0=anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
+                x0=-anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
                 DO Iz=1, anomaly%Nz
                     s=HUGE(R_ONE)
                     
@@ -524,16 +524,16 @@ CONTAINS
 
 
         DO Iy=1, anomaly%Ny
-            y0=anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
+            y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
             DO Ix=1, anomaly%Nx
-                x0=anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
+                x0=-anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
                 DO Iz=1, anomaly%Nz
                     z0=(anomaly%z(Iz-1)+anomaly%z(Iz))*R_HALF
                     s=R_ZERO
                     DO Ir=1, SIZE(coords,2)
                         r2=  (x0-coords(1, Ir))**2&
-                            +(y0-coords(2, Ir))**2&
-                            +(z0-coords(3, Ir))**2
+                            +(y0-coords(2, Ir))**2
+                        r2=r2 + (z0-coords(3, Ir))**2
                         r2=SQRT(r2)
                         s=s+r2**(-D_POW)
                     ENDDO
