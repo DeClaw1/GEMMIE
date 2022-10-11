@@ -451,7 +451,8 @@ CONTAINS
         IF (z<=R_ZERO) RETURN
         sea_depth=sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO))
         max_depth=MAX(max_depth, sea_depth)
-        IF ( sea_depth<=zero_depth) RETURN
+        IF ( sea_depth<=zero_depth .AND. sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK)) <=zero_depth  ) RETURN
+
         IF (z<= sea_depth) THEN
             RES=sigma2d%sg_oc(IND(1, I_OC_SG), IND(2, I_OC_SG))
             IF (RES<0) RES=sg_g
