@@ -1,0 +1,271 @@
+PROGRAM PROJECT_DATA
+    USE ISO_FORTRAN_ENV
+    USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
+    USE LOGGER_MODULE
+    USE MPI_UTILITIES_MODULE
+    USE HDF5_IO_UTILITIES_MODULE
+    USE PROJECTIONS_MODULE
+    USE FIELDS_PROJECTIONS_MODULE
+    USE MODIFIED_FUNCTIONS_MODULE
+    USE CARTESIAN_DATA_TYPES
+    USE HDF5_IO
+    USE PROCESS_JSON
+    USE LOAD_INPUT_MODULE
+    USE RADIAL_DATA_TYPES_MODULE
+    USE CTL_TYPES_MODULE
+    IMPLICIT NONE
+
+    CHARACTER(len=*), PARAMETER :: flag_fields='--project-fields'
+    CHARACTER(len=*), PARAMETER :: flag_conductivity='--project-conductivity'
+
+    TYPE INPUT_DATA
+        CHARACTER(len=:), ALLOCATABLE :: geom_in, geom_out
+        CHARACTER(len=:), ALLOCATABLE :: f_in, f_out
+        LOGICAL :: proj_cond=.TRUE.
+    ENDTYPE
+
+    TYPE(MPI_STATE_TYPE):: mpi
+    TYPE(INPUT_DATA) :: input
+    TYPE(FSON_VALUE), POINTER:: model_json
+
+    mpi%me=0
+    mpi%comm_size=1
+
+    CALL INITTIMER
+
+    CALL INITILIZE_LOGGER("Utility to project from/to spherical to Cartesian geometry  ", .FALSE., mpi%me)
+    CALL LOGGER("GEMMIE VERSION: "//GEMMIE_VERSION)
+
+    CALL INIT_WORK_WITH_HDF5()
+    CALL PARSE_ARGS(input )
+
+    CALL INITTIMER
+
+    CALL PARSE_JSON(input%geom_in, mpi, model_json)
+    IF (IS_SPHERICAL(model_json)) THEN
+        CALL LOGGER("Projection from SPHERICAL to Cartesian geometry")
+        IF (input%proj_cond) THEN
+            CALL PROJECT_COND_SPH_TO_CART(input, model_json)
+        ELSE
+        ENDIF
+    ELSE
+        CALL LOGGER("Projection from CARTESIAN to spherical geometry")
+        IF (input%proj_cond) THEN
+            CALL PROJECT_COND_CART_TO_SPH(input, model_json)
+        ELSE
+        ENDIF
+    ENDIF
+
+    CALL FINALIZE_WORK_WITH_HDF5()
+    CALL LOGGER("MAALI")
+    CALL FINALIZE_GEMMIE()
+CONTAINS
+
+    SUBROUTINE PROJECT_COND_SPH_TO_CART(input, sph_input)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: sph_input
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
+        TYPE(FSON_VALUE), POINTER:: cart_input
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+
+        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_anomaly, sph_siga )
+        CALL PARSE_JSON(input%geom_out, mpi, cart_input)
+
+        CALL EXTRACT_ANOMALY(cart_input, mpi,  cart_anomaly)
+
+        CALL LOAD_PROJ_DATA(cart_input, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
+
+        CALL LOGGER("Preparations complete")
+        cart_siga=-HUGE(R_ONE)
+        CALL PROJECT_CONDUCTIVITY_SPH_TO_CART(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
+
+        CALL STORE_CONDUCTIVITY(TRIM(input%f_out), cart_siga)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_COND_CART_TO_SPH(input, cart_input)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: cart_input
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
+        TYPE(FSON_VALUE), POINTER:: sph_input
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+
+        CALL EXTRACT_ANOMALY(cart_input, mpi, cart_anomaly, cart_siga )
+        CALL PARSE_JSON(input%geom_out, mpi, sph_input)
+
+        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_anomaly)
+
+        CALL LOAD_PROJ_DATA(cart_input, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        ALLOCATE(sph_siga(sph_anomaly%Nr, sph_anomaly%Ntheta, sph_anomaly%Nphi))
+
+
+        CALL LOGGER("Preparations complete")
+        sph_siga=-HUGE(R_ONE)
+        CALL PROJECT_CONDUCTIVITY_CART_TO_SPH(cart_anomaly, sph_anomaly, cart_siga, PROJ, sph_siga)
+
+        CALL STORE_CONDUCTIVITY(TRIM(input%f_out), sph_siga)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_FIELDS_SPH_TO_CART(input, sph_input)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: sph_input
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
+        TYPE(FSON_VALUE), POINTER:: cart_input
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+
+        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_anomaly, sph_siga )
+        CALL PARSE_JSON(input%geom_out, mpi, cart_input)
+
+        CALL EXTRACT_ANOMALY(cart_input, mpi,  cart_anomaly)
+
+        CALL LOAD_PROJ_DATA(cart_input, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
+
+        CALL LOGGER("Preparations complete")
+        cart_siga=-HUGE(R_ONE)
+        CALL PROJECT_CONDUCTIVITY_SPH_TO_CART(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
+
+        CALL STORE_CONDUCTIVITY(TRIM(input%f_out), cart_siga)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_FIELDS_CART_TO_SPH(input, cart_input)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: cart_input
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE ::sph_siga(:,:,:), cart_siga(:,:,:)
+        TYPE(FSON_VALUE), POINTER:: sph_input
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_domain
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_domain
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        INTEGER(HID_T) :: file_id_in, file_id_out
+        INTEGER, ALLOCATABLE :: Ndim(:)
+        REAL(DP),ALLOCATABLE ::  theta(:), phi(:)
+        INTEGER :: Nr, I
+        COMPLEX(DP), ALLOCATABLE :: EH_cart(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: EH_sph(:,:,:,:)
+        CHARACTER (len=2) :: EH(4)=["En", "Hn", "Ea", "Ha"] 
+
+        CALL EXTRACT_ANOMALY(cart_input, mpi, cart_domain, cart_siga )
+        CALL PARSE_JSON(input%geom_out, mpi, sph_input)
+
+        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_domain)
+
+        CALL LOAD_PROJ_DATA(cart_input, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        CALL LOGGER("Input file: "//TRIM(input%f_in)//" output file: "//TRIM(input%f_out))
+        CALL OPEN_FILE_RD(input%f_in, file_id_in, mpi)
+        CALL CREATE_EMPTY_FILE(input%f_out)
+        CALL OPEN_FILE_RW(input%f_out, file_id_out)
+        CALL GET_DIMENSIONS(file_id_in, 'X', Ndim)
+        Nr=Ndim(1)/cart_domain%Nx/cart_domain%Ny
+        IF (ALLOCATED(EH_cart)) DEALLOCATE(EH_cart)
+        IF (ALLOCATED(EH_sph)) DEALLOCATE(EH_sph)
+        ALLOCATE(EH_cart(3, Nr, cart_domain%Nx, cart_domain%Ny))
+        ALLOCATE(EH_sph(sph_domain%Nr,  sph_domain%Ntheta, sph_domain%Nphi,3))
+        ALLOCATE(theta(sph_domain%Ntheta),phi(sph_domain%Nphi))
+        theta=sph_domain%thetas(0: sph_domain%Ntheta-1)
+        theta=(theta+sph_domain%thetas(1: sph_domain%Ntheta))/R_TWO
+
+        phi=sph_domain%phis(0: sph_domain%Nphi-1)
+        phi=(phi+sph_domain%phis(1: sph_domain%Nphi))/R_TWO
+
+        DO I=1,4
+
+            CALL READ_FIELD_FROM_FILE(file_id_in, EH(I), mpi, EH_cart(1,:,:,:),&
+                EH_cart(2,:,:,:), EH_cart(3,:,:,:), "Cartesian")
+            CALL  PROJECT_EM_FIELD_CART_TO_SPH(theta, phi, Cart_domain, PROJ, EH_cart, EH_sph)
+
+            CALL STORE_FIELD_CMP(file_id_out, TRIM(EH(I)//"_theta") , EH_sph(:,:,:,1), mpi)
+            CALL STORE_FIELD_CMP(file_id_out, TRIM(EH(I)//"_phi")   , EH_sph(:,:,:,2), mpi)
+            CALL STORE_FIELD_CMP(file_id_out, TRIM(EH(I)//"_r") , EH_sph(:,:,:,3), mpi)
+        ENDDO
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id_in)
+        CALL FINALIZE_WORK_WITH_FILE(file_id_out)
+
+        ALLOCATE(sph_siga(sph_domain%Nr, sph_domain%Ntheta, sph_domain%Nphi))
+
+
+        CALL LOGGER("Preparations complete")
+        sph_siga=-HUGE(R_ONE)
+        CALL PROJECT_CONDUCTIVITY_CART_TO_SPH(cart_domain, sph_domain, cart_siga, PROJ, sph_siga)
+
+        CALL STORE_CONDUCTIVITY(TRIM(input%f_out), sph_siga)
+    ENDSUBROUTINE
+
+
+    SUBROUTINE STORE_CONDUCTIVITY(fname, siga)
+        CHARACTER (LEN = *), INTENT(IN) :: fname
+        REAL(DP),  INTENT(IN) :: siga(:,:,:)
+        INTEGER(HID_T) :: file_id
+        CALL CREATE_EMPTY_FILE(TRIM(fname))
+        CALL OPEN_FILE_RW(TRIM(fname), file_id)
+        CALL WRITE_ARRAY(siga, HDF5_COND_NAME,  file_id) 
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
+    SUBROUTINE PARSE_ARGS(input )
+        TYPE(INPUT_DATA), INTENT(OUT) :: input
+        REAL(DP), ALLOCATABLE :: coords(:,:)
+        INTEGER :: I, J, N, Ns
+        CHARACTER(len=1024) :: arg
+        N=COMMAND_ARGUMENT_COUNT()
+        IF (N /= 5 .OR. N /=4) THEN
+            PRINT*, "Please provide following inputs: "
+            PRINT*, flag_fields//" or "//flag_conductivity//" to define what to project"
+            PRINT*, "input and output geometry files - same format as GEMMIE models"
+            PRINT*, "input file name and output file name in case of "//flag_fields
+            STOP
+        ENDIF
+
+        CALL GET_COMMAND_ARGUMENT(1, arg)
+        SELECTCASE (TRIM(arg))
+            CASE(flag_fields)
+                input%proj_cond=.FALSE.
+            CASE(flag_conductivity)
+                input%proj_cond=.TRUE.
+            CASE DEFAULT
+                PRINT*, "First agrument MUST be  "//flag_fields//" or "//flag_conductivity
+                STOP
+        ENDSELECT
+
+        CALL GET_COMMAND_ARGUMENT(2, arg)
+        ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%geom_in)
+        input%geom_in=TRIM(arg)
+
+        CALL GET_COMMAND_ARGUMENT(3, arg)
+        ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%geom_out)
+        input%geom_out=TRIM(arg)
+
+        IF (.NOT. input%proj_cond) THEN
+            CALL GET_COMMAND_ARGUMENT(4, arg)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_in)
+            input%f_in=TRIM(arg)
+
+            CALL GET_COMMAND_ARGUMENT(5, arg)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)
+            input%f_out=TRIM(arg)
+        ELSE
+            CALL GET_COMMAND_ARGUMENT(4, arg)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)
+            input%f_out=TRIM(arg)
+        ENDIF
+    ENDSUBROUTINE
+ENDPROGRAM

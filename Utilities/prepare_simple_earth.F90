@@ -6,7 +6,6 @@ PROGRAM SIMPLE_EARTH
     USE Distributed_IO_Module
     USE IO_UTILITIES
     USE LOGGER_MODULE
-!    USE BATHYMETRY_TO_CONDUCTIVITY
     USE PROCESS_JSON
     USE LOAD_INPUT_MODULE
     USE RADIAL_DATA_TYPES_MODULE
@@ -102,7 +101,7 @@ PROGRAM SIMPLE_EARTH
     max_depth=R_ZERO
     IF (IS_SPHERICAL(model_json)) THEN
         bkg=LOAD_BACKGROUND_DATA_SPH(model_json)
-        CALL LOAD_SPH_ANOMALY(model_json, mpi, sph_anomaly )
+        CALL EXTRACT_ANOMALY(model_json, mpi, sph_anomaly )
         CALL GET_SIG_BKG_SPH(sph_anomaly, bkg, zz, sig_g)
         ALLOCATE(siga(sph_anomaly%Nr, sph_anomaly%Ntheta, sph_anomaly%Nphi))
         CALL GET_CONDUCTIVITY_SPH(sph_anomaly, sigma2d, zz, sig_g, siga, max_depth)

@@ -42,6 +42,8 @@ MODULE  MPI_UTILITIES_MODULE
     INTEGER, PARAMETER::MPI_COMM_WORLD=0
 #endif
 
+    LOGICAL :: MPI_IS_INITIALIZED=.FALSE.
+
     TYPE MPI_STATE_TYPE
         INTEGER(MPI_CTL_KIND)::me=0
         INTEGER(MPI_CTL_KIND)::comm_size=1
@@ -352,6 +354,7 @@ CONTAINS
         CALL MPI_SIZEOF(TMP_COMPLEX,l,IERROR)
         CALL MPI_TYPE_MATCH_SIZE(MPI_TYPECLASS_COMPLEX, l, COMPLEX_DP_MPI, IERROR)
 #endif
+        MPI_IS_INITIALIZED=.TRUE.
 #else
         me=0
 #endif
@@ -1092,6 +1095,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (mpi%comm_size==1) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), COMPLEX_DP_MPI, MPI_SUM, mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -1104,6 +1108,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         INTEGER :: M1(1)
+        IF (mpi%comm_size==1) RETURN
         M1=M
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(M1, 1, INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
@@ -1122,6 +1127,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         LOGICAL :: M1(1)
+        IF (mpi%comm_size==1) RETURN
         M1=M
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(M1, 1, MPI_LOGICAL, mpi%master_proc, mpi%comm, IERROR)
@@ -1139,6 +1145,7 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) RETURN
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(M, SIZE(M), INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
         ELSE
@@ -1155,6 +1162,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         COMPLEX(DP) :: X1(1)
+        IF (mpi%comm_size==1) RETURN
         X1=X
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(X1, 1, COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
@@ -1172,6 +1180,7 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) RETURN
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
         ELSE
@@ -1187,6 +1196,7 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) RETURN
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(X, SIZE(X), COMPLEX_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
         ELSE
@@ -1203,6 +1213,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         REAL(DP) :: X1(1)
+        IF (mpi%comm_size==1) RETURN
         X1=X
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(X1, 1, REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
@@ -1220,6 +1231,7 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) RETURN
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(X, SIZE(X), REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
         ELSE
@@ -1235,6 +1247,7 @@ CONTAINS
         INTEGER, OPTIONAL, INTENT(IN) :: root
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) RETURN
         IF (.NOT. PRESENT(root)) THEN
             CALL MPI_BCAST(X, SIZE(X), REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
         ELSE
@@ -1251,6 +1264,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
         INTEGER :: N
+        IF (mpi%comm_size==1) RETURN
         IF (mpi%master) N=LEN(STR)
         CALL BROADCAST(N, mpi)
         IF (.NOT. mpi%master) THEN
@@ -1270,6 +1284,10 @@ CONTAINS
     SUBROUTINE FINALIZE_GEMMIE()
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND):: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) THEN
+            CALL FINALIZE_LOGGER()
+            RETURN
+        ENDIF
         CALL BARRIER()
         CALL MPI_FINALIZE(IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)

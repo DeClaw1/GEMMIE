@@ -75,6 +75,12 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE SET_OR_STOP_IF_NOT_POSITIVE_REAL
     ENDINTERFACE
 
+    INTERFACE EXTRACT_ANOMALY
+        MODULE PROCEDURE LOAD_SPH_ANOMALY
+
+        MODULE PROCEDURE LOAD_CART_ANOMALY
+    ENDINTERFACE
+
     PUBLIC :: LOAD_RUN_INPUT, READ_RUN_DATA_FROM_JSON
     PUBLIC :: LOAD_RUN_INPUT_FOR_NESTED
     PUBLIC :: LOAD_INPUT_MT_1D, LOAD_INPUT_Q_1D
@@ -84,7 +90,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: SET_OP_BY_FREQS
     PUBLIC :: GET_PROC_PER_SRC, RESHAPE_ANOMALY_BY_MPI, ADD_INPUT_DIR
     PUBLIC :: LOAD_PROJ_DATA, SET_SIGA_AS_BKG
-    PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, LOAD_SPH_ANOMALY, LOAD_BACKGROUND_DATA_SPH
+    PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, EXTRACT_ANOMALY, LOAD_BACKGROUND_DATA_SPH
     PUBLIC :: IS_SPHERICAL
 CONTAINS
 
@@ -304,6 +310,27 @@ CONTAINS
         IF (PRESENT(siga)) THEN
             ALLOCATE(run_data%SPH_Anomaly)
             run_data%SPH_Anomaly=anomaly
+            run_data%input_data=>input_data
+
+            CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+            CALL ALLOCATE_SAME_SHAPE(run_data%siga,siga)
+            siga=run_data%siga
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_CART_ANOMALY(input_data, mpi,  anomaly, siga)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(OUT)::anomaly
+        REAL(DP), INTENT(OUT), ALLOCATABLE, OPTIONAL :: siga(:,:,:)
+        TYPE (RUN_INPUT) :: run_data
+        INTEGER :: IERROR
+        CHARACTER (len=2048) :: ERR_MSG
+
+        anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, "Anomaly", mpi)
+        IF (PRESENT(siga)) THEN
+            ALLOCATE(run_data%CART_Anomaly)
+            run_data%CART_Anomaly=anomaly
             run_data%input_data=>input_data
 
             CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
@@ -1742,7 +1769,7 @@ CONTAINS
 
             ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
             CALL LOGGER("Preparations complete")
-            CALL PROJECT_CONDUCTIVITY(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
+            CALL PROJECT_CONDUCTIVITY_SPH_TO_CART(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
         ELSE
             ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, 0))
         ENDIF

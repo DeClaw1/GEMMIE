@@ -17,7 +17,6 @@ MODULE FIELDS_PROJECTIONS_MODULE
     ENDTYPE
     INTERFACE PROJECT_CONDUCTIVITY
         MODULE PROCEDURE PROJECT_CONDUCTIVITY_GLOBE
-        MODULE PROCEDURE PROJECT_CONDUCTIVITY_LOC
     ENDINTERFACE
 
 
@@ -28,7 +27,10 @@ MODULE FIELDS_PROJECTIONS_MODULE
 
     PUBLIC :: PROJ_DATA_TYPE, READ_PROJECTION_DATA
 
-    PUBLIC :: PROJECT_CONDUCTIVITY
+
+    PUBLIC :: PROJECT_CONDUCTIVITY_SPH_TO_CART
+    PUBLIC ::  PROJECT_CONDUCTIVITY_CART_TO_SPH
+!    PUBLIC :: PROJECT_CONDUCTIVITY
     PUBLIC :: PROJECT_EM_FIELD_CART_TO_SPH
 CONTAINS
 
@@ -64,10 +66,10 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE PROJECT_CONDUCTIVITY_LOC(SPH_anomaly, Cart_anomaly,  sph_siga, PROJ, cart_siga)
+    SUBROUTINE PROJECT_CONDUCTIVITY_SPH_TO_CART(SPH_anomaly, Cart_anomaly,  sph_siga, PROJ, cart_siga)
         TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_anomaly
         TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_anomaly
-        REAL(DP), INTENT(INOUT) :: sph_siga(:,:,:)
+        REAL(DP), INTENT(IN) :: sph_siga(:,:,:)
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(INOUT) :: cart_siga(:,:,:)
         INTEGER, PARAMETER :: Ngauss=8
@@ -95,6 +97,44 @@ CONTAINS
                     ENDDO
                 ENDDO CELL_LOOP
                 cart_siga(:,Ix, Iy)=sg_sum
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_CONDUCTIVITY_CART_TO_SPH(Cart_anomaly, Sph_anomaly,  cart_siga, PROJ, sph_siga)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_anomaly
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_anomaly
+        REAL(DP), INTENT(IN) :: cart_siga(:,:,:)
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(INOUT) :: sph_siga(:,:,:)
+        INTEGER, PARAMETER :: Ngauss=8
+        INTEGER :: Iphi, Itheta, Ipg, Itg
+        REAL(DP) :: phi_g(Ngauss), Wphi(Ngauss)
+        REAL(DP) ::  theta_g(Ngauss), Wtheta(Ngauss)
+        REAL(DP) :: phi, theta, sg(SIZE(sph_siga,1)), sg_sum(SIZE(sph_siga,1))
+        REAL(DP) :: dtheta2, stheta2
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,Sph_anomaly%dphi, phi_g, Wphi)
+        Wphi=Wphi/Sph_anomaly%dphi
+        DO Itheta=1, Sph_anomaly%Ntheta
+            CALL GET_GAUSS_WEIGHTS_NODES(Sph_anomaly%thetas(Itheta-1:Itheta), theta_g, Wtheta)
+            dtheta2=(Sph_anomaly%thetas(Itheta)-Sph_anomaly%thetas(Itheta-1))/R_TWO
+            stheta2=(Sph_anomaly%thetas(Itheta)+Sph_anomaly%thetas(Itheta-1))/R_TWO
+            Wtheta=Wtheta*SIN(theta_g)/SIN(dtheta2)/SIN(stheta2)/R_TWO
+            DO Iphi=1, Sph_anomaly%Nphi
+                sg_sum=R_ZERO
+                CELL_LOOP: DO Ipg=1, Ngauss
+                    phi=Sph_anomaly%dphi*(Iphi-1)+Sph_anomaly%phi0+phi_g(Ipg)
+                    DO Itg=1, Ngauss
+                        theta=theta_g(Itg)
+                        CALL PROJECT_PWC_SCALAR_FIELD_FROM_CART_TO_SPH(&
+                            theta, phi, PROJ, CART_anomaly, cart_siga, sg)
+                        IF (ANY (sg < R_ZERO)) THEN
+                            sg=sph_siga(:, Itheta, Iphi)
+                        ENDIF
+                        sg_sum=sg_sum+sg*Wphi(Ipg)*Wtheta(Itg)
+                    ENDDO
+                ENDDO CELL_LOOP
+                sph_siga(:,Itheta, Iphi)=sg_sum
             ENDDO
         ENDDO
     ENDSUBROUTINE
@@ -134,6 +174,23 @@ CONTAINS
             RETURN
         ENDIF
         val=sc_field(:, Itheta, Iphi)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_CART_TO_SPH(theta, phi,  PROJ, CART_Anomaly, sc_field , val)
+        REAL(DP), INTENT(IN) :: theta, phi
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: CART_Anomaly
+        REAL(DP), INTENT(IN) ::  sc_field(:, 0:, 0:)
+        REAL(DP), INTENT(OUT) :: val(:)
+        REAL(DP) :: x, y
+        INTEGER :: Ix, Iy
+        CALL PROJ%SPH_TO_CART(theta, phi, x, y, PROJ%add_data)
+        val=-HUGE(R_ONE)
+        x=x+CART_Anomaly%X_origin
+        y=y+CART_Anomaly%Y_origin
+        Ix=FLOOR(x/CART_Anomaly%dx)
+        Iy=FLOOR(y/CART_Anomaly%dy)
+        val=sc_field(:, Ix, Iy)
     ENDSUBROUTINE
 
     FUNCTION GET_I_THETA_LIN_SEARCH(thetas, theta) RESULT(I_theta)

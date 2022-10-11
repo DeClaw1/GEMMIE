@@ -63,7 +63,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: CALL_M_VALS_BY_SIGMA_AVERAGING, Calc_M_by_Sigma_LOG
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA, UPDATE_SIGMA
     PUBLIC :: SAVE_M_DATA, SAVE_INVERSION_DATA, SAVE_MASK
-    PUBLIC :: SAVE_CONDUCTIVITY_DATA
+    PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy, GET_L_M_FOR_NB_ALONG_Y
     PUBLIC :: LOG_SIGMA_BY_M_LR, DIFF_LOG_SIGMA_BY_M_LR
 CONTAINS
@@ -284,7 +284,7 @@ CONTAINS
         CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
         
         L=MAXVAL(m_data%mask)
-        CALL GET_MAX(L, mpi%comm)
+        IF (mpi%comm_size>1)   CALL GET_MAX(L, mpi%comm)
         m_data%L=L
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
         ALLOCATE(m_data%m(1:L))
@@ -307,6 +307,7 @@ CONTAINS
             ENDIF
             chk_w=OBJECT_EXISTS(file_id, SW_NAME)
         ENDIF
+        
         CALL BROADCAST(chk_w, mpi)
         CALL BROADCAST(m_data%lr_transform, mpi)
 
@@ -320,7 +321,7 @@ CONTAINS
         ENDIF
 
         MV=MINVAL(m_data%mask)
-        CALL GET_MIN(MV, mpi%comm)
+        IF (mpi%comm_size>1)  CALL GET_MIN(MV, mpi%comm)
         IF (MV<0) THEN
             CALL READ_ARRAY(file_id, Siga_NAME, mpi, m_data%siga)
             CALL GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
@@ -334,6 +335,19 @@ CONTAINS
         CALL BROADCAST(m_data%m, mpi)
         CALL BROADCAST(m_data%sigma0, mpi)
     ENDSUBROUTINE
+
+    SUBROUTINE LOAD_M_VALUES_BY_FNAME(fname, m_val)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        REAL(DP), INTENT(OUT), ALLOCATABLE  :: m_val(:)
+        INTEGER(HID_T) :: file_id
+        INTEGER, ALLOCATABLE :: Ndims(:)
+        CALL OPEN_FILE_RD(fname, file_id)
+        CALL GET_DIMENSIONS(file_id, M_NAME, Ndims)
+        ALLOCATE(m_val(Ndims(1)))
+        CALL READ_ARRAY(file_id, M_NAME, m_val)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
 
     SUBROUTINE LOAD_M_BNDS(file_id, nm, L, m_bnd)
         INTEGER(HID_T), INTENT(IN) :: file_id
