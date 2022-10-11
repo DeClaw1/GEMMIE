@@ -406,8 +406,7 @@ MODULE RESPONSES_IO
                 CALL BARRIER(mpi)
             ENDDO
 #endif
-
-            CALL GET_SUM(Nrf, mpi%comm)
+            IF (mpi%comm_size>1) CALL GET_SUM(Nrf, mpi%comm)
             CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
             CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
             IF (mpi%master) THEN

@@ -897,6 +897,7 @@ CONTAINS
 #ifdef USE_MPI
         REAL(DP) :: u(1), v1(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (mpi%comm_size==1) RETURN
         v1=v
         CALL MPI_REDUCE(v1, u, 1, REAL_DP_MPI, MPI_SUM, mpi%master_proc, mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -910,6 +911,7 @@ CONTAINS
 #ifdef USE_MPI
         REAL(DP) :: u(SIZE(v))
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (mpi%comm_size==1) RETURN
         CALL MPI_REDUCE(v, u, SIZE(v), REAL_DP_MPI, MPI_SUM, mpi%master_proc, mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         IF (mpi%master) v=u
@@ -922,6 +924,7 @@ CONTAINS
 #ifdef USE_MPI
         REAL(DP) :: u(SIZE(v,1), SIZE(v,2), SIZE(v,3))
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (mpi%comm_size==1) RETURN
         CALL MPI_REDUCE(v, u, SIZE(v), REAL_DP_MPI, MPI_SUM, mpi%master_proc, mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         IF (mpi%master) v=u
@@ -1958,6 +1961,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) ::  IERROR
+        IF (mpi%comm_size==1) RETURN
         CALL MPI_BARRIER(mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif

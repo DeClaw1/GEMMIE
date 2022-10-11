@@ -160,7 +160,6 @@ CONTAINS
         CALL RESHAPE_ANOMALY_BY_MPI(inv_problem%fwd_problem%run_data, mpi)
 
 
-
         CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, mpi, inv_problem%Stations,&
             inv_problem%Base_stations, Nrf, all_st_ind)
 
@@ -185,7 +184,6 @@ CONTAINS
             CALL PREPARE_MODELLED_RESPONSES(inv_problem%fwd_problem%run_data, &
                 inv_problem%Base_stations,  inv_problem%stations)
         ENDIF
-
         IF (run_data_in%inv_input%use_DM) THEN 
             ALLOCATE(inv_problem%D_E(2,2, Nst))
             ALLOCATE(inv_problem%DD_E(2,2, Nst))
@@ -1909,7 +1907,7 @@ CONTAINS
                 m_data%cell_weights=m_data%cell_volume*m_data%cell_weights
             ENDIF
             V0=SUM(m_data%cell_weights)
-            CALL GET_SUM(V0, mpi%comm)
+            IF (mpi%comm_size>1)CALL GET_SUM(V0, mpi%comm)
             ALLOCATE(m_data%m_volume(m_data%L))
             m_data%m_volume=R_ZERO
             DO Iy=LBOUND(siga,3), UBOUND(siga,3)
@@ -1923,7 +1921,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-            CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
+            IF (mpi%comm_size>1) CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
             m_data%m_volume=m_data%m_volume/V0
 
 

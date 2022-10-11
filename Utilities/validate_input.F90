@@ -62,9 +62,9 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     mpi%comm_size=1
 
 
-    CALL INITIALIZE_MPI(mpi%me)
+!    CALL INITIALIZE_MPI(mpi%me)
     CALL INITTIMER
-    CALL INIT_MPI_STATE(mpi)
+!    CALL INIT_MPI_STATE(mpi)
 
     CALL GET_COMMAND_ARGUMENT(1, input_file)
 #ifdef USE_MPI 
