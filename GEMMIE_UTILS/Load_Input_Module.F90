@@ -77,7 +77,6 @@ MODULE LOAD_INPUT_MODULE
 
     INTERFACE EXTRACT_ANOMALY
         MODULE PROCEDURE LOAD_SPH_ANOMALY
-
         MODULE PROCEDURE LOAD_CART_ANOMALY
     ENDINTERFACE
 
@@ -304,14 +303,19 @@ CONTAINS
         TYPE (RUN_INPUT) :: run_data
         INTEGER :: IERROR
         CHARACTER (len=2048) :: ERR_MSG
+        REAL(DP) :: Sphere_Radius
 
-        run_data%bkg=LOAD_BACKGROUND_DATA_SPH(input_data)
-        anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, "Anomaly", run_data%bkg%MainSphereRadius, mpi)
+        Sphere_Radius=EARTH_MEAN_RADIUS
+
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(input_data, "Model Radius", &
+            "Model Radius", Sphere_Radius)
+        anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, "Anomaly",Sphere_Radius , mpi)
         IF (PRESENT(siga)) THEN
             ALLOCATE(run_data%SPH_Anomaly)
             run_data%SPH_Anomaly=anomaly
             run_data%input_data=>input_data
 
+            run_data%solver%SPHERICAL=.TRUE.
             CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
             CALL ALLOCATE_SAME_SHAPE(run_data%siga,siga)
             siga=run_data%siga
@@ -326,13 +330,12 @@ CONTAINS
         TYPE (RUN_INPUT) :: run_data
         INTEGER :: IERROR
         CHARACTER (len=2048) :: ERR_MSG
-
         anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, "Anomaly", mpi)
         IF (PRESENT(siga)) THEN
             ALLOCATE(run_data%CART_Anomaly)
             run_data%CART_Anomaly=anomaly
             run_data%input_data=>input_data
-
+            run_data%solver%SPHERICAL=.FALSE.
             CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
             CALL ALLOCATE_SAME_SHAPE(run_data%siga,siga)
             siga=run_data%siga

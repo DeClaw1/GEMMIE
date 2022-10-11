@@ -100,6 +100,7 @@ CONTAINS
         TYPE(PROJ_DATA_TYPE) :: pr_data
 
         CALL EXTRACT_ANOMALY(cart_input, mpi, cart_anomaly, cart_siga )
+       
         CALL PARSE_JSON(input%geom_out, mpi, sph_input)
 
         CALL EXTRACT_ANOMALY(sph_input, mpi, sph_anomaly)
@@ -227,7 +228,7 @@ CONTAINS
         INTEGER :: I, J, N, Ns
         CHARACTER(len=1024) :: arg
         N=COMMAND_ARGUMENT_COUNT()
-        IF (N /= 5 .OR. N /=4) THEN
+        IF (N /= 5 .AND. N /=4) THEN
             PRINT*, "Please provide following inputs: "
             PRINT*, flag_fields//" or "//flag_conductivity//" to define what to project"
             PRINT*, "input and output geometry files - same format as GEMMIE models"
