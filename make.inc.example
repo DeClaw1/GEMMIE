@@ -53,6 +53,11 @@ else
 	LIB_FFTW=$(FFTW_ROOT)/lib   -lfftw3 
 endif
 
+ifdef USE_PROJ
+	OPTS+=-D USE_PROJ8
+	DYN_LIBS+=-lproj
+endif
+
 LIBS+= -L$(LIB_BLAS)
 LIBS+=  -L$(LIB_FFTW)
 

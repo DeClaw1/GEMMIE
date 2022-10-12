@@ -21,6 +21,7 @@ The following libraries are necessary for the use of GEMMIE:
 	\item MPI subsystem, if you would like to use MPI parallelization for GEMMIE.
 	\item PGIEM2G (\url{https://gitlab.com/m.kruglyakov/PGIEM2G}), if you would like to run PGIEM2G or inversion code by GEMMIE. The MPI subsystem is \textit{required} in this case.
 	\item HDF5 library, if you plan to use hdf5-based input/output. Required for the inversion and most of the utilitites.
+	\item PROJ library (\url{https://proj.org}), if you plan to use it for projections from geodetic to Cartesian coordinate system or vice versa. Not well-tested for now.
 \end{itemize}
 As HDF5-based formats are the main input/output formats of GEMMIE, it is highly recommended to familiarize yourself with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
 \section{Installation}
@@ -34,6 +35,7 @@ The file \verb|make.inc| should contain all necessary paths to libraries, compil
 	\item Add \verb|USE_OPENMP=true| to the command above to enable OpenMP-parallelization.
 	\item Add \verb|USE_PGIEM2G=true| to the command above to use PGIEM2G by GEMMIE. The PGIEM2G-related parameters must be set in \verb|make.inc| file.
 	\item Add \verb|NO_HDF5=true| to the command above to build without HDF5 support. This option is for experts who can work with GEMMIE native binary files.
+	\item Add \verb|USE_PROJ=true| to the command above to build with \verb|PROJ|. You are obliged to provide corresponding path in \verb|make.inc| in this case.
 \end{itemize}
 TBA
 
@@ -634,10 +636,11 @@ where
 \begin{itemize}
 	\item \verb|--convert-from-edi| MUST be presented in case of working with EDI files.
 	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be \textit{appended}, not rewritten.
-	\item \verb|<projection paramters>| list of projection parameters. Right now only two projections are supported: Transverse Mercator Projection (TM) and Lambert Conform Conic (LCC) projections. In both cases the Earth is assumed to be spherical.
+	\item \verb|<projection paramters>| list of projection parameters. Right now only two projections are supported natively: Transverse Mercator Projection (TM) and Lambert Conform Conic (LCC) projections. In both cases the Earth is assumed to be spherical. To use  other projections the utitlities should be build with PROJ library.
 	      \begin{itemize}
 		      \item For TM, one should specify \verb|--proj tm <R> <theta0> <phi0>|, where \verb|<R>, <theta0>, <phi0>| are the Earth radius, and the angular coordinates of the projection pole, respectively. Note that values should be in metres and degrees, \verb|<theta0>| stands for the colatitude, \verb|<phi0>| stands for longitude (from 0 to 360).
 		      \item For LCC, one should specify \\ \verb|--proj lcc <R> <theta1> <theta2>  <theta0> <phi0>|, where \verb|<theta1>, <theta2>| stand for the colatitudes of the two parallels of LCC. Other values are the same as for TM.
+		      \item \verb|<projection paramters>| should be the single string in the same format as \verb|proj| arguments. For advanced users with expirience with \verb|proj|
 	      \end{itemize}
 
 	      Note that site (\verb|<theta0>|, \verb|<phi0>|) is projected to the true origin of the Cartesian coordinate system (cf \verb|"Origin"| of \verb|"Anomaly"|)
@@ -723,7 +726,7 @@ or
 "Phi0":    169.739 ,
 }
 \end{verbatim}
-For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection.
+For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection. If \verb|"Type"| is not \verb|"tm"| or \verb|"llc"| and utilities are build with use of PROJ library, \verb|"Type"| is interpreted as so-called proj-string and should contain all information about projection. See documentation for \verb|PROJ| library.
 
 \cprotect\subsection{\verb|finalize_nested|}
 Utitlity to combine data from all output files in case of using nested IE and compute the final field component. Due to some reasons, this feature is still not a part of GEMMIE. Documentation will be somewhere. \dots
