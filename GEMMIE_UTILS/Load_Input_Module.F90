@@ -1950,9 +1950,11 @@ CONTAINS
                 proj%params(2:3)=DEG2RAD(proj%params(2:3))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "k0", "k0",  proj%params(4))
             ELSE
-                CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")
-                CALL FINALIZE_GEMMIE()
-                STOP
+#ifndef USE_PROJ8
+      !          CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")
+      !          CALL FINALIZE_GEMMIE()
+       !         STOP
+#endif
             ENDIF
         ENDIF
     ENDSUBROUTINE

@@ -1345,7 +1345,7 @@ PROGRAM PREPARE_RESPONSES
     SUBROUTINE READ_PROJECTION(Nshift, PROJ)
         INTEGER, INTENT(INOUT) :: Nshift
         TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
-        CHARACTER(len=5) :: pr_type
+        CHARACTER(len=256) :: pr_type
         REAL(DP) :: R, theta1, theta2, theta0, phi0, k0
         CALL GET_COMMAND_ARGUMENT(Nshift, pr_type)
         IF (TRIM(pr_type)==proj_lcc ) THEN 
@@ -1355,9 +1355,14 @@ PROGRAM PREPARE_RESPONSES
             CALL READ_TM_PARAMS(Nshift, R, theta0, phi0, k0)
             CALL PREPARE_SUB_PROJ_TM(R, theta0, phi0, k0, PROJ)
         ELSE
+#ifdef USE_PROJ8
+            CALL LOGGER(" USE PROJ with following input "//TRIM(pr_type))
+            CALL PREPARE_SUB_PROJ_BY_PROJ8(TRIM(pr_type), PROJ )
+#else
             CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")
             CALL FINALIZE_GEMMIE()
             STOP
+#endif
         ENDIF
     ENDSUBROUTINE
 

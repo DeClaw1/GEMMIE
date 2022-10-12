@@ -14,6 +14,6 @@ cd ..
 
 for ut_prog in $u_list
 do
-	make -j $mk_opts $ut_prog
+	make -j $mk_opts  RM_UNUSED=true USE_PROJ=true  $ut_prog
 done
 

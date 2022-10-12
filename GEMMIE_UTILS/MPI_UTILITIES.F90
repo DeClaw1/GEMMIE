@@ -593,6 +593,10 @@ CONTAINS
         INTEGER ::recv_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
 #ifdef USE_MPI
+        IF (mpi%comm_size==1) THEN 
+            A_out=A_in
+            RETURN
+        ENDIF
         IF (mpi%master) THEN
             recv_count=GET_SUB_ARRAYS_LENGTHS(M_out, mpi%comm_size)*N_in
             displ(0)=0
@@ -757,6 +761,7 @@ CONTAINS
         INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
 #ifdef USE_MPI
+        IF (mpi%comm_size==1) RETURN
         send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A,2), mpi%comm_size)
         send_count=send_count*SIZE(A,1) 
         displ(0)=0
@@ -776,6 +781,7 @@ CONTAINS
         INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
         INTEGER :: I
 #ifdef USE_MPI
+        IF (mpi%comm_size==1) RETURN
         send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A), mpi%comm_size)
         displ(0)=0
         DO I=1, mpi%comm_size-1
@@ -837,6 +843,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: TMP(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, INTEGER_MAIN_MPI, MPI_SUM, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -849,6 +856,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, v, SIZE(v), INTEGER_MAIN_MPI, MPI_SUM, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -860,6 +868,7 @@ CONTAINS
 #ifdef USE_MPI
         REAL(DP) :: TMP(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, REAL_DP_MPI, MPI_SUM, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -871,6 +880,7 @@ CONTAINS
         INTEGER, INTENT(INOUT) :: v
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
+        IF (mpi%comm_size==1) RETURN
         CALL GET_SUM_INT_COMM(v,mpi%comm)
 #endif
     ENDSUBROUTINE
@@ -879,6 +889,7 @@ CONTAINS
         INTEGER, INTENT(INOUT) :: v(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
+        IF (mpi%comm_size==1) RETURN
         CALL GET_SUM_INT_1D_COMM(v,mpi%comm)
 #endif
     ENDSUBROUTINE
@@ -887,6 +898,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
+        IF (mpi%comm_size==1) RETURN
         CALL GET_SUM_REAL_COMM(v,mpi%comm)
 #endif
     ENDSUBROUTINE
@@ -938,6 +950,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: TMP(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, INTEGER_MAIN_MPI, MPI_MAX, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -950,6 +963,7 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: TMP(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, INTEGER_MAIN_MPI, MPI_MIN, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -962,6 +976,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), INTEGER_MAIN_MPI, MPI_MIN, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -972,6 +987,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), INTEGER_MAIN_MPI, MPI_MAX, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -983,6 +999,7 @@ CONTAINS
 #ifdef USE_MPI
         REAL(DP) :: TMP(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, REAL_DP_MPI, MPI_MAX, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -996,6 +1013,7 @@ CONTAINS
 #ifdef USE_MPI
         REAL(DP) :: TMP(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, REAL_DP_MPI, MPI_MIN, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -1008,6 +1026,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), REAL_DP_MPI, MPI_MIN, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -1018,6 +1037,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), REAL_DP_MPI, MPI_MAX, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -1029,6 +1049,7 @@ CONTAINS
 #ifdef USE_MPI
         LOGICAL :: TMP(1)
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         TMP(1)=v
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, MPI_LOGICAL, MPI_LAND, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
@@ -1040,6 +1061,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), INTEGER_MAIN_MPI, MPI_SUM, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -1049,6 +1071,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), REAL_DP_MPI, MPI_SUM, comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -1058,6 +1081,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), COMPLEX_DP_MPI, MPI_SUM,mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -1078,6 +1102,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (mpi%comm_size==1) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), COMPLEX_DP_MPI, MPI_SUM, mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -1088,6 +1113,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (mpi%comm_size==1) RETURN
         CALL MPI_ALLREDUCE(MPI_IN_PLACE, A, SIZE(A), REAL_DP_MPI, MPI_SUM, mpi%comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
 #endif
@@ -2639,6 +2665,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec(2)
         INTEGER :: N_in(2), N_out(2), NN(2)
+        IF (mpi%comm_size==1) THEN
+            A_out=A
+            RETURN
+        ENDIF
         M_sec(1)=1
         M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
         CALL GET_SUM(M_sec(2), mpi%comm)
@@ -2665,6 +2695,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec2(2)
         INTEGER :: N_in(2), N_out(2), NN(2)
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
         IF (ALL(M_sec<0)) THEN
             M_sec2(1)=1
             M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
@@ -2725,6 +2759,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec(2)
         INTEGER :: N_in(2), N_out(2), NN(3)
+        IF (mpi%comm_size==1) THEN
+            A_out=A
+            RETURN
+        ENDIF
         M_sec(1)=1
         M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
         CALL GET_SUM(M_sec(2), mpi%comm)
@@ -2751,6 +2789,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec2(2)
         INTEGER :: N_in(2), N_out(2), NN(3)
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:,:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
         IF (ALL(M_sec<0)) THEN
             M_sec2(1)=1
             M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
@@ -2811,6 +2853,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec(2)
         INTEGER :: N_in(2), N_out(2), NN(4)
+        IF (mpi%comm_size==1) THEN
+            A_out=A
+            RETURN
+        ENDIF
         M_sec(1)=1
         M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
         CALL GET_SUM(M_sec(2), mpi%comm)
@@ -2837,6 +2883,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec2(2)
         INTEGER :: N_in(2), N_out(2), NN(4)
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:,:,:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
         IF (ALL(M_sec<0)) THEN
             M_sec2(1)=1
             M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
@@ -2866,6 +2916,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: Proc_sec(2), M_sec2(2)
         INTEGER :: N_in(2), N_out(2), NN(4)
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:,:,:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
         Proc_sec(1)=0
         Proc_sec(2)=mpi%comm_size-1
 
@@ -2897,6 +2951,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec(2)
         INTEGER :: N_in(2), N_out(2), NN(7)
+        IF (mpi%comm_size==1) THEN
+            A_out=A
+            RETURN
+        ENDIF
         M_sec(1)=1
         M_sec(2)=SIZE(A,SIZE(SHAPE(A)))
         CALL GET_SUM(M_sec(2), mpi%comm)
@@ -2923,6 +2981,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: M_sec2(2)
         INTEGER :: N_in(2), N_out(2), NN(7)
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:,:,:,:,:,:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
         IF (ALL(M_sec<0)) THEN
             M_sec2(1)=1
             M_sec2(2)=SIZE(A,SIZE(SHAPE(A)))
@@ -2952,6 +3014,10 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER :: Proc_sec(2), M_sec2(2)
         INTEGER :: N_in(2), N_out(2), NN(7)
+        IF (mpi%comm_size==1) THEN
+            A_out=A(:,:,:,:,:,:, M_sec(1):M_sec(2))
+            RETURN
+        ENDIF
         Proc_sec(1)=0
         Proc_sec(2)=mpi%comm_size-1
 

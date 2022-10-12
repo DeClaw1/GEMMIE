@@ -1,4 +1,5 @@
 MODULE PROJECTIONS_MODULE
+    USE ISO_C_BINDING
     IMPLICIT NONE
     PRIVATE
 !-------------------------------------------------------------------------------------!    
@@ -16,6 +17,83 @@ MODULE PROJECTIONS_MODULE
     REAL(DP),PARAMETER:: R_HALF =0.5_DP 
     REAL(DP), PARAMETER:: PI =3.1415926535897932384626433832795029_DP 
     REAL(DP), PARAMETER:: HALF_PI =PI/2.0_DP 
+
+#ifdef USE_PROJ8
+    TYPE, BIND(C) :: PJ_COORD_F
+        REAL(C_DOUBLE) :: coords(4) 
+    ENDTYPE
+
+    TYPE, BIND(C) :: PJ_FACTORS_F
+        REAL(C_DOUBLE) :: meridional_scale
+        REAL(C_DOUBLE) :: parallel_scale
+        REAL(C_DOUBLE) :: areal_scale
+
+        REAL(C_DOUBLE) :: angular_distortion
+        REAL(C_DOUBLE) :: meridian_parallel_angle
+        REAL(C_DOUBLE) :: meridian_convergence
+
+        REAL(C_DOUBLE) :: tissot_semimajor
+        REAL(C_DOUBLE) :: tissot_semiminor
+
+        REAL(C_DOUBLE) :: dx_dlam
+        REAL(C_DOUBLE) :: dx_dphi
+        REAL(C_DOUBLE) :: dy_dlam
+        REAL(C_DOUBLE) :: dy_dphi
+    ENDTYPE
+
+    ENUM, BIND( C )
+        ENUMERATOR :: &
+            PJ_FWD   =  1, & 
+            PJ_IDENT =  0, & 
+            PJ_INV   = -1    
+    ENDENUM
+
+    INTERFACE
+
+        FUNCTION proj_context_create_f() bind(c, name='proj_context_create') RESULT (RES)
+            USE ISO_C_BINDING
+            TYPE(C_PTR) :: RES
+        ENDFUNCTION
+
+
+        FUNCTION proj_create_f(context, proj_cmd) bind(c, name='proj_create') RESULT (RES)
+            USE ISO_C_BINDING
+            TYPE(C_PTR), VALUE, INTENT(IN) :: context
+            CHARACTER(KIND=C_CHAR), INTENT(IN) :: proj_cmd(*)
+            TYPE(C_PTR) :: RES
+        ENDFUNCTION
+
+        FUNCTION proj_destroy_f(ptr) bind(c, name='proj_destroy') RESULT (RES)
+            USE ISO_C_BINDING
+            TYPE(C_PTR), VALUE, INTENT(IN) :: ptr
+            TYPE(C_PTR) :: RES
+        ENDFUNCTION
+
+        FUNCTION proj_coord_f(x,y,z,t) bind(c, name='proj_coord') RESULT (RES)
+            USE ISO_C_BINDING
+            IMPORT PJ_COORD_F
+            REAL(C_DOUBLE), VALUE, INTENT(IN) :: x,y,z,t
+            TYPE(PJ_COORD_F) :: RES
+        ENDFUNCTION
+
+        FUNCTION proj_factors_f(proj_ptr, coords) bind(c, name='proj_factors') RESULT (RES)
+            USE ISO_C_BINDING
+            IMPORT PJ_COORD_F, PJ_FACTORS_F
+            TYPE(C_PTR), VALUE, INTENT(IN) :: proj_ptr
+            TYPE(PJ_COORD_F), VALUE, INTENT(IN) :: coords
+            TYPE(PJ_FACTORS_F) :: RES
+        ENDFUNCTION
+
+        FUNCTION proj_trans_f(proj_ptr, proj_dir, coords) bind(c, name='proj_trans') RESULT (RES)
+            USE ISO_C_BINDING
+            IMPORT PJ_COORD_F, PJ_FWD
+            TYPE(C_PTR), VALUE, INTENT(IN) :: proj_ptr
+            INTEGER(KIND(PJ_FWD)), VALUE, INTENT(IN) :: proj_dir
+            TYPE(PJ_COORD_F), VALUE, INTENT(IN) :: coords
+            TYPE(PJ_COORD_F) :: RES
+        ENDFUNCTION
+    ENDINTERFACE
+#endif
 
 !--------------------------------------------------------------------------------------!
 
@@ -76,7 +154,9 @@ MODULE PROJECTIONS_MODULE
     PUBLIC :: PREPARE_SUB_PROJ_LCC
     PUBLIC :: PREPARE_SUB_PROJ_TM
 
-
+#ifdef USE_PROJ8
+    PUBLIC :: PREPARE_SUB_PROJ_BY_PROJ8
+#endif
 CONTAINS
 
     SUBROUTINE TRANSVERSE_MERCATOR_PROJ_SPH_TO_CART(theta, phi, x,y, add_data)
@@ -220,4 +300,72 @@ CONTAINS
         add_data(LCC_F)=F
     ENDSUBROUTINE
 
+#ifdef USE_PROJ8
+        SUBROUTINE PREPARE_SUB_PROJ_BY_PROJ8(proj_cmd, PROJ )
+            CHARACTER(len=*), INTENT(IN) :: proj_cmd
+            TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+            TYPE(C_PTR) :: proj8_ptr
+            proj8_ptr=PROJ8_CREATE_PROJECTION(proj_cmd)
+            PROJ%add_data=TRANSFER(proj8_ptr, PROJ%add_data)
+            PROJ%CART_TO_SPH=>PROJ8_PROJECT_CART_TO_SPH
+            PROJ%SPH_TO_CART=>PROJ8_PROJECT_SPH_TO_CART
+            PROJ%GET_ANGLE_SPH=>PROJ8_GET_CONVERGENCE_ANGLE
+            PROJ%GET_ANGLE_CART=>NULL()
+        ENDSUBROUTINE
+
+        FUNCTION PROJ8_CREATE_PROJECTION(proj_params) RESULT(RES)
+            CHARACTER(len=*), INTENT(IN) :: proj_params
+            TYPE(C_PTR) :: RES
+            TYPE(C_PTR) :: context
+            context=proj_context_create_f()
+            RES=proj_create_f(context, proj_params//C_NULL_CHAR)
+        ENDFUNCTION
+
+        SUBROUTINE PROJ8_PROJECT_SPH_TO_CART(theta, phi, x, y, add_data)
+            REAL(C_DOUBLE), INTENT(IN) :: theta, phi
+            REAL(C_DOUBLE), INTENT(OUT) :: x, y
+            REAL(DP), INTENT(IN) :: add_data(:)
+            TYPE(C_PTR) :: proj_ptr
+            TYPE(PJ_COORD_F):: coords_in
+            TYPE(PJ_COORD_F):: coords_out
+            proj_ptr=TRANSFER(add_data, proj_ptr)
+            coords_in=proj_coord_f(phi, HALF_PI-theta, 0d0, 0d0)
+            coords_out = proj_trans_f(proj_ptr, PJ_FWD, coords_in)
+            y=coords_out%coords(1)
+            x=coords_out%coords(2)
+        ENDSUBROUTINE
+
+        SUBROUTINE PROJ8_PROJECT_CART_TO_SPH(x, y,  theta, phi, add_data)
+            REAL(C_DOUBLE), INTENT(IN) :: x, y
+            REAL(C_DOUBLE), INTENT(OUT) :: theta, phi
+            REAL(DP), INTENT(IN) :: add_data(:)
+            TYPE(C_PTR) :: proj_ptr
+            TYPE(PJ_COORD_F):: coords_in
+            TYPE(PJ_COORD_F):: coords_out
+            proj_ptr=TRANSFER(add_data, proj_ptr)
+            coords_in=proj_coord_f(y, x, 0d0, 0d0)
+            coords_out = proj_trans_f(proj_ptr, PJ_INV, coords_in)
+            phi=coords_out%coords(1)
+            theta=HALF_PI-coords_out%coords(2)
+        ENDSUBROUTINE
+
+        FUNCTION PROJ8_GET_CONVERGENCE_ANGLE(theta, phi, add_data) RESULT(RES)
+            REAL(C_DOUBLE), INTENT(IN) :: theta, phi
+            REAL(DP), INTENT(IN) :: add_data(:)
+            TYPE(C_PTR) :: proj_ptr
+            REAL(C_DOUBLE) :: RES
+            TYPE(PJ_COORD_F):: coords_in
+            TYPE(PJ_FACTORS_F):: factors_out
+            proj_ptr=TRANSFER(add_data, proj_ptr)
+            coords_in=proj_coord_f(phi, HALF_PI-theta, 0d0, 0d0)
+            factors_out = proj_factors_f(proj_ptr, coords_in)
+            RES= factors_out%meridian_convergence
+        ENDFUNCTION
+
+
+        SUBROUTINE DELETE_PROJECTION_PROJ8(proj_ptr)
+            TYPE(C_PTR), INTENT(INOUT) :: proj_ptr
+            proj_ptr=proj_destroy_f(proj_ptr)
+        ENDSUBROUTINE
+#endif
 ENDMODULE

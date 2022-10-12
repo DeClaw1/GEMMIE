@@ -294,7 +294,11 @@ CONTAINS
             CALL PREPARE_SUB_PROJ_TM(pr_data%params(1), & 
                 pr_data%params(2), &
                 pr_data%params(3), &
-                pr_data%params(4), PROJ) 
+                pr_data%params(4), PROJ)
+        ELSE
+#ifdef USE_PROJ8
+            CALL PREPARE_SUB_PROJ_BY_PROJ8(TRIM(pr_data%name), PROJ )
+#endif
         ENDIF
     ENDSUBROUTINE
 ENDMODULE
