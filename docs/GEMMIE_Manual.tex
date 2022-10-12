@@ -640,7 +640,7 @@ where
 	      \begin{itemize}
 		      \item For TM, one should specify \verb|--proj tm <R> <theta0> <phi0>|, where \verb|<R>, <theta0>, <phi0>| are the Earth radius, and the angular coordinates of the projection pole, respectively. Note that values should be in metres and degrees, \verb|<theta0>| stands for the colatitude, \verb|<phi0>| stands for longitude (from 0 to 360).
 		      \item For LCC, one should specify \\ \verb|--proj lcc <R> <theta1> <theta2>  <theta0> <phi0>|, where \verb|<theta1>, <theta2>| stand for the colatitudes of the two parallels of LCC. Other values are the same as for TM.
-		      \item \verb|<projection paramters>| should be the single string in the same format as \verb|proj| arguments. For advanced users with expirience with \verb|proj|
+		      \item Othervise \verb|<projection paramters>| shoul be the single proj-string in the same format as \verb|proj| arguments. For advanced users with expirience with \verb|proj|.
 	      \end{itemize}
 
 	      Note that site (\verb|<theta0>|, \verb|<phi0>|) is projected to the true origin of the Cartesian coordinate system (cf \verb|"Origin"| of \verb|"Anomaly"|)
@@ -707,26 +707,34 @@ prepare_simple_earth --model <model.json> --conductivity <cond.h5>
 The \verb|Projection| section should be one of the following types.
 \begin{verbatim}
 "Projection":{
-"Type":     "tm",
-"Radius":  6378137 ,
-"Theta0":  135.814 ,
-"Phi0":    169.739 ,
-"k0":       1
+	"Type":     "tm",
+	"Radius":  6378137 ,
+	"Theta0":  135.814 ,
+	"Phi0":    169.739 ,
+	"k0":       1
 }
 \end{verbatim}
 or
 
 \begin{verbatim}
 "Projection":{
-"Type":     "lcc",
-"Radius":  6378137 ,
-"Theta1":  115.814 ,
-"Theta2":  155.814 ,
-"Theta0":  135.814 ,
-"Phi0":    169.739 ,
+	"Type":     "lcc",
+	"Radius":  6378137 ,
+	"Theta1":  115.814 ,
+	"Theta2":  155.814 ,
+	"Theta0":  135.814 ,
+	"Phi0":    169.739 ,
 }
 \end{verbatim}
-For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection. If \verb|"Type"| is not \verb|"tm"| or \verb|"llc"| and utilities are build with use of PROJ library, \verb|"Type"| is interpreted as so-called proj-string and should contain all information about projection. See documentation for \verb|PROJ| library.
+
+or
+\begin{verbatim}
+"Projection":{                                                                                                                                   
+         "Type": "+proj=tmerc +lat_0=-45.709 +lon_0=168.921  +ellps=WGS84"  
+      }   
+\end{verbatim}
+
+For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection. If \verb|"Type"| is not \verb|"tm"| or \verb|"llc"| and utilities are build with use of PROJ library, \verb|"Type"| is interpreted as so-called \textit{proj-string} and should contain all information about projection. See documentation for \verb|PROJ| library. The \textit{proj-string} from example above means Transverse Mercator projection with WGS 84 ellipsoid and pole located somewhere in New Zealand.
 
 \cprotect\subsection{\verb|finalize_nested|}
 Utitlity to combine data from all output files in case of using nested IE and compute the final field component. Due to some reasons, this feature is still not a part of GEMMIE. Documentation will be somewhere. \dots
