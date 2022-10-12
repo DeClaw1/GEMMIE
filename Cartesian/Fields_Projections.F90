@@ -297,6 +297,7 @@ CONTAINS
                 pr_data%params(4), PROJ)
         ELSE
 #ifdef USE_PROJ8
+            CALL LOGGER("Projections are performed by PROJ with "//TRIM(pr_data%name))
             CALL PREPARE_SUB_PROJ_BY_PROJ8(TRIM(pr_data%name), PROJ )
 #endif
         ENDIF
