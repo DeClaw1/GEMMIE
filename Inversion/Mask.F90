@@ -542,15 +542,20 @@ CONTAINS
         INTEGER, INTENT(IN) :: L
         INTEGER, ALLOCATABLE :: B(:)
         INTEGER, ALLOCATABLE  :: TMP(:)
-        INTEGER ::  J, Mmin, Mmax   
+        INTEGER ::  J, Mmin, Mmax, Ist   
         CALL GET_UNIQUE(SIZE(M), M, B)
         IF (SIZE(B)==SIZE(M)) RETURN
         Mmin=B(1)
         Mmax=B(SIZE(B))
         ALLOCATE(TMP(Mmin:Mmax))
         TMP=-HUGE(J)
-        DO J=1, SIZE(B)
-            TMP(B(J))=J
+        Ist=1
+        IF (Mmin<0) THEN
+            Ist=2
+            TMP(-1)=-1
+        ENDIF
+        DO J=Ist, SIZE(B)
+            TMP(B(J))=J-Ist+1
         ENDDO
         DO J=1, SIZE(M)
             M(J)=TMP(M(J))
