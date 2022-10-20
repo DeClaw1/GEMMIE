@@ -477,7 +477,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_MASK_2D(M)
+    SUBROUTINE FINALIZE_MASK_2D_OLD(M)
         INTEGER, INTENT(INOUT) :: M(:,:)
         INTEGER, ALLOCATABLE :: B(:)
         INTEGER, ALLOCATABLE  :: TMP(:,:)
@@ -501,7 +501,7 @@ CONTAINS
         M=TMP
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_MASK_3D(M)
+    SUBROUTINE FINALIZE_MASK_3D_OLD(M)
         INTEGER, INTENT(INOUT) :: M(:,:,:)
         INTEGER, ALLOCATABLE :: B(:)
         INTEGER, ALLOCATABLE  :: TMP(:,:,:)
@@ -527,6 +527,40 @@ CONTAINS
         M=TMP
     ENDSUBROUTINE
 
+    SUBROUTINE FINALIZE_MASK_2D(M)
+        INTEGER, INTENT(INOUT) :: M(:,:)
+        CALL FINALIZE_MASK_N(M, SIZE(M))
+    ENDSUBROUTINE
+
+    SUBROUTINE FINALIZE_MASK_3D(M)
+        INTEGER, INTENT(INOUT) :: M(:,:,:)
+        CALL FINALIZE_MASK_N(M, SIZE(M))
+    ENDSUBROUTINE
+
+    SUBROUTINE FINALIZE_MASK_N(M, L)
+        INTEGER, INTENT(INOUT) :: M(L)
+        INTEGER, INTENT(IN) :: L
+        INTEGER, ALLOCATABLE :: B(:)
+        INTEGER, ALLOCATABLE  :: TMP(:)
+        INTEGER ::  J, Mmin, Mmax   
+        CALL GET_UNIQUE(SIZE(M), M, B)
+        IF (SIZE(B)==SIZE(M)) RETURN
+        Mmin=B(1)
+        Mmax=B(SIZE(B))
+        ALLOCATE(TMP(Mmin:Mmax))
+        TMP=-HUGE(J)
+        DO J=1, SIZE(B)
+            TMP(B(J))=J
+        ENDDO
+        DO J=1, SIZE(M)
+            M(J)=TMP(M(J))
+        ENDDO
+        IF (MINVAL(M)/=Mmin) THEN
+            PRINT*, 'SOMETHING WRONG', MINVAL(M), Mmin
+            PRINT*, __FILE__, ' at ', __LINE__
+            STOP 4
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE GET_UNIQUE(N, A, B)
         INTEGER, INTENT(IN) :: N
