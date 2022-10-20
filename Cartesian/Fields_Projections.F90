@@ -25,11 +25,18 @@ MODULE FIELDS_PROJECTIONS_MODULE
         MODULE PROCEDURE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_LOC
     ENDINTERFACE
 
+    INTERFACE BILIN_INTERP
+        MODULE PROCEDURE BILIN_INTERP_REAL_SCALAR
+        MODULE PROCEDURE BILIN_INTERP_COMPLEX_ARRAY
+    ENDINTERFACE
+
+
     PUBLIC :: PROJ_DATA_TYPE, READ_PROJECTION_DATA
 
 
     PUBLIC :: PROJECT_CONDUCTIVITY_SPH_TO_CART
     PUBLIC ::  PROJECT_CONDUCTIVITY_CART_TO_SPH
+    PUBLIC ::  PROJECT_TOPOGRAPHY_CART_TO_SPH
 !    PUBLIC :: PROJECT_CONDUCTIVITY
     PUBLIC :: PROJECT_EM_FIELD_CART_TO_SPH
 CONTAINS
@@ -139,6 +146,25 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE PROJECT_TOPOGRAPHY_CART_TO_SPH(Cart_domain, Sph_anomaly,  cart_topo, PROJ, sph_topo)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_anomaly
+        REAL(DP), INTENT(IN) :: cart_topo(:,:)
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(INOUT) :: sph_topo(:,:)
+        INTEGER :: Iphi, Itheta
+        REAL(DP) :: phi, theta, d 
+        DO Itheta=1, Sph_anomaly%Ntheta
+            theta=(Sph_anomaly%thetas(Itheta-1)+Sph_anomaly%thetas(Itheta))/R_TWO
+            DO Iphi=1, Sph_anomaly%Nphi
+                phi=(Sph_anomaly%phis(Iphi-1)+Sph_anomaly%phis(Iphi))/R_TWO
+                CALL PROJECT_BILIN_SCALAR_FIELD_FROM_CART_TO_SPH(&
+                    theta, phi,  PROJ, CART_domain, cart_topo, d)
+                sph_topo(Itheta, Iphi)=d
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
     SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_GLOBE(x,y, PROJ, dphi, dtheta, sc_field , val)
         REAL(DP), INTENT(IN) :: x, y
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
@@ -191,6 +217,36 @@ CONTAINS
         Ix=FLOOR(x/CART_Anomaly%dx)
         Iy=FLOOR(y/CART_Anomaly%dy)
         val=sc_field(:, Ix, Iy)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_BILIN_SCALAR_FIELD_FROM_CART_TO_SPH(theta, phi,  PROJ, CART_domain, sc_field , val)
+        REAL(DP), INTENT(IN) :: theta, phi
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: CART_domain
+        REAL(DP), INTENT(IN) ::  sc_field(0:, 0:)
+        REAL(DP), INTENT(OUT) :: val
+        REAL(DP)  :: v(0:1, 0:1)
+        REAL(DP) :: x, y
+        INTEGER :: Ix, Iy, Jx, Jy
+        CALL PROJ%SPH_TO_CART(theta, phi, x, y, PROJ%add_data)
+        x=x-CART_domain%X_origin
+        y=y-CART_domain%Y_origin
+        IF (x<R_ZERO .OR.  y <R_ZERO) THEN
+            val=HUGE(R_ONE)
+            RETURN
+        ENDIF
+        Ix=FLOOR(x/Cart_domain%dx)
+        Iy=FLOOR(y/Cart_domain%dy)
+        IF (Ix>=SIZE(sc_field,1)-1 .OR.  Iy >=SIZE(sc_field,2)-1) THEN
+            val=HUGE(R_ONE)
+            RETURN
+        ENDIF
+        DO Jy=0,1
+            DO Jx=0,1
+                v(Jx, Jy)=sc_field(Ix+Jx, Iy+Jy)
+            ENDDO
+        ENDDO
+        val=BILIN_INTERP(x,y,CART_domain%dx, CART_domain%dy,v) 
     ENDSUBROUTINE
 
     FUNCTION GET_I_THETA_LIN_SEARCH(thetas, theta) RESULT(I_theta)
@@ -268,7 +324,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-   PURE FUNCTION BILIN_INTERP(x, y, dx, dy, v) RESULT(RES)
+   PURE FUNCTION BILIN_INTERP_COMPLEX_ARRAY(x, y, dx, dy, v) RESULT(RES)
         REAL(DP), INTENT(IN) :: x, y, dx, dy
         COMPLEX(DP), INTENT(IN) :: v(:, 0:, 0:)
         COMPLEX(DP) :: RES(SIZE(v,1))
@@ -279,6 +335,19 @@ CONTAINS
         y_loc=y_loc-FLOOR(y_loc)
         RES=((v(:,1,1)-v(:,1,0)-v(:,0,1)+v(:, 0, 0))*x_loc+v(:,0,1)&
             -v(:,0,0))*y_loc+(v(:,1,0)-v(:, 0, 0))*x_loc+v(:,0,0)
+    ENDFUNCTION
+
+   PURE FUNCTION BILIN_INTERP_REAL_SCALAR(x, y, dx, dy, v) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x, y, dx, dy
+        REAL(DP), INTENT(IN) :: v(0:1,0:1)
+        REAL(DP) :: RES
+        REAL(DP) :: x_loc, y_loc
+        x_loc=x/dx
+        y_loc=y/dy
+        x_loc=x_loc-FLOOR(x_loc)
+        y_loc=y_loc-FLOOR(y_loc)
+        RES=((v(1,1)-v(1,0)-v(0,1)+v( 0, 0))*x_loc+v(0,1)&
+            -v(0,0))*y_loc+(v(1,0)-v(0, 0))*x_loc+v(0,0)
     ENDFUNCTION
 
     SUBROUTINE READ_PROJECTION_DATA(pr_data, PROJ)

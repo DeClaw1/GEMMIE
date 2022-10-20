@@ -17,12 +17,20 @@ PROGRAM PROJECT_DATA
     IMPLICIT NONE
 
     CHARACTER(len=*), PARAMETER :: flag_fields='--project-fields'
+    CHARACTER(len=*), PARAMETER :: flag_topo='--project-topography'
+    CHARACTER(len=*), PARAMETER :: flag_rz='--reverse-Z'
     CHARACTER(len=*), PARAMETER :: flag_conductivity='--project-conductivity'
+    CHARACTER(len=*), PARAMETER :: topo_name='topography'
+
+    INTEGER, PARAMETER :: PR_COND=1
+    INTEGER, PARAMETER :: PR_TOPO=2
+    INTEGER, PARAMETER :: PR_FIELDS=3
 
     TYPE INPUT_DATA
         CHARACTER(len=:), ALLOCATABLE :: geom_in, geom_out
         CHARACTER(len=:), ALLOCATABLE :: f_in, f_out
-        LOGICAL :: proj_cond=.TRUE.
+        INTEGER :: DATA_TYPE=PR_COND
+        LOGICAL :: REVERSE_Z=.FALSE.
     ENDTYPE
 
     TYPE(MPI_STATE_TYPE):: mpi
@@ -45,16 +53,23 @@ PROGRAM PROJECT_DATA
     CALL PARSE_JSON(input%geom_in, mpi, model_json)
     IF (IS_SPHERICAL(model_json)) THEN
         CALL LOGGER("Projection from SPHERICAL to Cartesian geometry")
-        IF (input%proj_cond) THEN
-            CALL PROJECT_COND_SPH_TO_CART(input, model_json)
-        ELSE
-        ENDIF
+        SELECTCASE (input%DATA_TYPE)
+            CASE(PR_FIELDS)
+!                CALL PROJECT_FIELDS_SPH_TO_CART(input, model_json)
+            CASE(PR_COND)
+                CALL PROJECT_COND_SPH_TO_CART(input, model_json)
+            CASE(PR_TOPO)
+        ENDSELECT
     ELSE
         CALL LOGGER("Projection from CARTESIAN to spherical geometry")
-        IF (input%proj_cond) THEN
-            CALL PROJECT_COND_CART_TO_SPH(input, model_json)
-        ELSE
-        ENDIF
+        SELECTCASE (input%DATA_TYPE)
+            CASE(PR_FIELDS)
+                CALL PROJECT_FIELDS_CART_TO_SPH(input, model_json)
+            CASE(PR_COND)
+                CALL PROJECT_COND_CART_TO_SPH(input, model_json)
+            CASE(PR_TOPO)
+                CALL PROJECT_TOPO_CART_TO_SPH(input, model_json)
+        ENDSELECT
     ENDIF
 
     CALL FINALIZE_WORK_WITH_HDF5()
@@ -116,6 +131,44 @@ CONTAINS
         CALL PROJECT_CONDUCTIVITY_CART_TO_SPH(cart_anomaly, sph_anomaly, cart_siga, PROJ, sph_siga)
 
         CALL STORE_CONDUCTIVITY(TRIM(input%f_out), sph_siga)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_TOPO_CART_TO_SPH(input, cart_input)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: cart_input
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE ::sph_topo(:,:), cart_topo(:,:)
+        TYPE(FSON_VALUE), POINTER:: sph_input
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_domain
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_domain
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        INTEGER(HID_T) :: file_id_in, file_id_out
+
+        CALL EXTRACT_ANOMALY(cart_input, mpi, cart_domain )
+       
+        CALL PARSE_JSON(input%geom_out, mpi, sph_input)
+
+        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_domain)
+
+        CALL LOAD_PROJ_DATA(cart_input, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        ALLOCATE(cart_topo(cart_domain%Nx, cart_domain%Ny))
+        CALL LOGGER("Input file: "//TRIM(input%f_in)//" output file: "//TRIM(input%f_out))
+        CALL OPEN_FILE_RD(input%f_in, file_id_in, mpi)
+        CALL READ_ARRAY(file_id_in,topo_name, cart_topo)
+        CALL FINALIZE_WORK_WITH_FILE(file_id_in)
+        ALLOCATE(sph_topo(sph_domain%Ntheta, sph_domain%Nphi))
+
+
+        CALL LOGGER("Preparations complete")
+        sph_topo=-HUGE(R_ONE)
+        CALL PROJECT_TOPOGRAPHY_CART_TO_SPH(cart_domain, sph_domain, cart_topo, PROJ, sph_topo)
+        
+        IF (input%REVERSE_Z) THEN
+            sph_topo=-sph_topo
+        ENDIF
+        CALL STORE_TOPOGRAPHY_SPH(TRIM(input%f_out), sph_domain, sph_topo)
     ENDSUBROUTINE
 
     SUBROUTINE PROJECT_FIELDS_SPH_TO_CART(input, sph_input)
@@ -222,15 +275,35 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
+    SUBROUTINE STORE_TOPOGRAPHY_SPH(fname, sph_domain, topo)
+        CHARACTER (LEN = *), INTENT(IN) :: fname
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: sph_domain
+        REAL(DP),  INTENT(IN) :: topo(:,:)
+        INTEGER(HID_T) :: file_id
+        REAL(DP) :: thetas(SIZE(topo,1))
+        REAL(DP) :: phis(SIZE(topo,2))
+        CALL CREATE_EMPTY_FILE(TRIM(fname))
+        CALL OPEN_FILE_RW(TRIM(fname), file_id)
+        CALL WRITE_ARRAY(topo, topo_name,  file_id) 
+
+        thetas=(Sph_domain%thetas(0:SIZE(thetas)-1)+Sph_domain%thetas(1:SIZE(thetas)))/R_TWO
+        phis=(Sph_domain%phis(0:SIZE(phis)-1)+Sph_domain%phis(1:SIZE(phis)))/R_TWO
+        thetas=RAD2DEG(thetas)
+        phis=RAD2DEG(phis)
+        CALL WRITE_ARRAY(thetas, 'Theta',  file_id) 
+        CALL WRITE_ARRAY(phis, 'Phi',  file_id) 
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_DATA), INTENT(OUT) :: input
         REAL(DP), ALLOCATABLE :: coords(:,:)
         INTEGER :: I, J, N, Ns
         CHARACTER(len=1024) :: arg
         N=COMMAND_ARGUMENT_COUNT()
-        IF (N /= 5 .AND. N /=4) THEN
+        IF (N <4  .OR. N >6) THEN
             PRINT*, "Please provide following inputs: "
-            PRINT*, flag_fields//" or "//flag_conductivity//" to define what to project"
+            PRINT*, flag_fields//" or "//flag_conductivity//" or " //flag_topo//"to define what to project"
             PRINT*, "input and output geometry files - same format as GEMMIE models"
             PRINT*, "input file name and output file name in case of "//flag_fields
             STOP
@@ -239,11 +312,16 @@ CONTAINS
         CALL GET_COMMAND_ARGUMENT(1, arg)
         SELECTCASE (TRIM(arg))
             CASE(flag_fields)
-                input%proj_cond=.FALSE.
+                input%DATA_TYPE=PR_FIELDS
             CASE(flag_conductivity)
-                input%proj_cond=.TRUE.
+                input%DATA_TYPE=PR_COND
+            CASE(flag_topo)
+                input%DATA_TYPE=PR_TOPO
             CASE DEFAULT
-                PRINT*, "First agrument MUST be  "//flag_fields//" or "//flag_conductivity
+                PRINT*, "First agrument MUST be  one of:"
+                PRINT*, flag_fields
+                PRINT*, flag_conductivity
+                PRINT*, flag_topo
                 STOP
         ENDSELECT
 
@@ -255,7 +333,7 @@ CONTAINS
         ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%geom_out)
         input%geom_out=TRIM(arg)
 
-        IF (.NOT. input%proj_cond) THEN
+        IF (input%DATA_TYPE/=PR_COND) THEN
             CALL GET_COMMAND_ARGUMENT(4, arg)
             ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_in)
             input%f_in=TRIM(arg)
@@ -263,6 +341,12 @@ CONTAINS
             CALL GET_COMMAND_ARGUMENT(5, arg)
             ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)
             input%f_out=TRIM(arg)
+            IF (input%DATA_TYPE==PR_TOPO .AND. N==6) THEN
+                CALL GET_COMMAND_ARGUMENT(6, arg)
+                IF (TRIM(arg)==flag_rz) THEN
+                    input%REVERSE_Z=.TRUE.
+                ENDIF
+            ENDIF
         ELSE
             CALL GET_COMMAND_ARGUMENT(4, arg)
             ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)

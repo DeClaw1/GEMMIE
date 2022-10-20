@@ -33,10 +33,14 @@ PROGRAM SIMPLE_EARTH
     INTEGER, PARAMETER :: Ngauss=8
 
     TYPE :: SIGMA_2D_TYPE
-        REAL(DP), ALLOCATABLE :: sg_oc(:,:) 
-        REAL(DP), ALLOCATABLE :: sg_sed(:,:) 
+        REAL(DP), ALLOCATABLE :: sg_oc_globe(:,:) 
+        REAL(DP), ALLOCATABLE :: sg_sed_globe(:,:) 
         REAL(DP), ALLOCATABLE :: oc_depth(:,:) 
         REAL(DP), ALLOCATABLE :: sed_thick(:,:) 
+        REAL(DP) :: depth_theta0, depth_dtheta
+        REAL(DP) :: depth_phi0, depth_dphi
+        REAL(DP) :: sed_theta0, sed_dtheta
+        REAL(DP) :: sed_phi0, sed_dphi
     ENDTYPE
 
     TYPE INPUT_DATA
@@ -83,10 +87,12 @@ PROGRAM SIMPLE_EARTH
 
     IF (ALLOCATED(input%topo_file)) THEN
         CALL UPDATE_BATHYMETRY(input%topo_file, sigma2d)
+        CALL LOGGER("Bathymetry is based on "//input%topo_file)
     ENDIF 
 
     IF (ALLOCATED(input%thick_file)) THEN
         CALL UPDATE_SED_THICKNESS(input%thick_file, sigma2d)
+        CALL LOGGER("Sediments thickness is based on "//input%thick_file)
     ENDIF 
 
     IF (input%rotate) THEN
@@ -96,6 +102,8 @@ PROGRAM SIMPLE_EARTH
     IF (input%ocean_only) THEN
         sigma2d%sed_thick=R_ZERO
         CALL LOGGER("Ocean only")
+    ELSE
+        CALL LOGGER("Ocean & Sediments")
     ENDIF
 
     max_depth=R_ZERO
@@ -160,22 +168,32 @@ CONTAINS
         CALL GET_DIMENSIONS(file_id, LAT_NAME, lat_dims)
         lon_len=lon_dims(1)
         lat_len=lat_dims(1)
-        ALLOCATE(sigma2d%sg_oc(lat_len, lon_len))
-        ALLOCATE(sigma2d%sg_sed(lat_len, lon_len))
+        ALLOCATE(sigma2d%sg_oc_globe(lat_len, lon_len))
+        ALLOCATE(sigma2d%sg_sed_globe(lat_len, lon_len))
         ALLOCATE(sigma2d%sed_thick(lat_len, lon_len))
         ALLOCATE(sigma2d%oc_depth(lat_len, lon_len))
 
-        CALL READ_ARRAY(file_id, SIGMA_OC_NAME, sigma2d%sg_oc)
-        CALL READ_ARRAY(file_id, SIGMA_SED_NAME, sigma2d%sg_sed)
+        CALL READ_ARRAY(file_id, SIGMA_OC_NAME, sigma2d%sg_oc_globe)
+        CALL READ_ARRAY(file_id, SIGMA_SED_NAME, sigma2d%sg_sed_globe)
         CALL READ_ARRAY(file_id, SED_THICK_NAME, sigma2d%sed_thick)
         CALL READ_ARRAY(file_id, OC_DEPTH_NAME, sigma2d%oc_depth)
-        ALLOCATE(lat(lat_len))
-        ALLOCATE(lon(lon_len))
+        !ALLOCATE(lat(lat_len))
+        !ALLOCATE(lon(lon_len))
 
-        CALL READ_ARRAY(file_id, LAT_NAME, lat)
-        CALL READ_ARRAY(file_id, LON_NAME, lon)
+        !CALL READ_ARRAY(file_id, LAT_NAME, lat)
+        !CALL READ_ARRAY(file_id, LON_NAME, lon)
 
+        sigma2d%depth_theta0=R_ZERO
+        sigma2d%depth_dtheta=PI/lat_len
 
+        sigma2d%depth_phi0=R_ZERO
+        sigma2d%depth_dphi=R_TWO*PI/lon_len
+
+        sigma2d%sed_theta0=R_ZERO
+        sigma2d%sed_dtheta=PI/lat_len
+
+        sigma2d%sed_phi0=R_ZERO
+        sigma2d%sed_dphi=R_TWO*PI/lon_len
 
         CALL FINALIZE_WORK_WITH_FILE(file_id)
 
@@ -186,15 +204,43 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE (SIGMA_2D_TYPE), INTENT(INOUT) :: sigma2d
         CHARACTER (LEN = *), PARAMETER :: OC_DEPTH_NAME="topography"               
+        CHARACTER (LEN = *), PARAMETER :: OC_THETA_NAME="Theta"               
+        CHARACTER (LEN = *), PARAMETER :: OC_PHI_NAME="Phi"               
 
         INTEGER(HID_T) :: file_id
         INTEGER, ALLOCATABLE :: dims(:)
+        REAL(DP), ALLOCATABLE :: tmp(:)
 
         CALL OPEN_FILE_RD(TRIM(fname), file_id)
         CALL GET_DIMENSIONS(file_id, OC_DEPTH_NAME, dims)
         IF (ALLOCATED(sigma2d%oc_depth)) DEALLOCATE(sigma2d%oc_depth)
         ALLOCATE(sigma2d%oc_depth(dims(1), dims(2)))
         CALL READ_ARRAY(file_id, OC_DEPTH_NAME, sigma2d%oc_depth)
+        IF (OBJECT_EXISTS(file_id, OC_THETA_NAME)) THEN
+            ALLOCATE(tmp(dims(1)))
+            CALL READ_ARRAY(file_id, OC_THETA_NAME, tmp)
+            sigma2d%depth_dtheta=tmp(2)-tmp(1)
+            sigma2d%depth_theta0=tmp(1)-sigma2d%depth_dtheta/R_TWO
+            sigma2d%depth_dtheta=sigma2d%depth_dtheta/180.0_DP*PI
+            sigma2d%depth_theta0=sigma2d%depth_theta0/180.0_DP*PI
+        ELSE
+            sigma2d%depth_dtheta=PI/dims(1)
+            sigma2d%depth_theta0=R_ZERO
+        ENDIF
+
+        IF (OBJECT_EXISTS(file_id, OC_PHI_NAME)) THEN
+            IF (ALLOCATED(tmp)) DEALLOCATE(tmp)
+            ALLOCATE(tmp(dims(2)))
+            CALL READ_ARRAY(file_id, OC_PHI_NAME, tmp)
+            sigma2d%depth_dphi=tmp(2)-tmp(1)
+            sigma2d%depth_phi0=tmp(1)-sigma2d%depth_dphi/R_TWO
+            sigma2d%depth_dphi=sigma2d%depth_dphi/180.0_DP*PI
+            sigma2d%depth_phi0=sigma2d%depth_phi0/180.0_DP*PI
+        ELSE
+            sigma2d%depth_dphi=R_TWO*PI/dims(2)
+            sigma2d%depth_phi0=R_ZERO
+        ENDIF
+
         CALL FINALIZE_WORK_WITH_FILE(file_id)
 
     ENDSUBROUTINE
@@ -203,27 +249,63 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE (SIGMA_2D_TYPE), INTENT(INOUT) :: sigma2d
         CHARACTER (LEN = *), PARAMETER :: SED_THICK_NAME="sediments_thickness"      
+        CHARACTER (LEN = *), PARAMETER :: OC_THETA_NAME="Theta"               
+        CHARACTER (LEN = *), PARAMETER :: OC_PHI_NAME="Phi"               
 
         INTEGER(HID_T) :: file_id
         INTEGER, ALLOCATABLE :: dims(:)
+        REAL(DP), ALLOCATABLE :: tmp(:)
 
         CALL OPEN_FILE_RD(TRIM(fname), file_id)
         CALL GET_DIMENSIONS(file_id, SED_THICK_NAME, dims)
         IF (ALLOCATED(sigma2d%sed_thick)) DEALLOCATE(sigma2d%sed_thick)
         ALLOCATE(sigma2d%sed_thick(dims(1), dims(2)))
         CALL READ_ARRAY(file_id, SED_THICK_NAME, sigma2d%sed_thick)
+
+        IF (OBJECT_EXISTS(file_id, OC_THETA_NAME)) THEN
+            ALLOCATE(tmp(dims(1)))
+            CALL READ_ARRAY(file_id, OC_THETA_NAME, tmp)
+            sigma2d%sed_dtheta=tmp(2)-tmp(1)
+            sigma2d%sed_theta0=tmp(1)-sigma2d%sed_dtheta/R_TWO
+            sigma2d%sed_dtheta=sigma2d%sed_dtheta/180.0_DP*PI
+            sigma2d%sed_theta0=sigma2d%sed_theta0/180.0_DP*PI
+        ELSE
+            sigma2d%sed_dtheta=PI/dims(1)
+            sigma2d%sed_theta0=R_ZERO
+        ENDIF
+
+        IF (OBJECT_EXISTS(file_id, OC_PHI_NAME)) THEN
+            IF (ALLOCATED(tmp)) DEALLOCATE(tmp)
+            ALLOCATE(tmp(dims(2)))
+            CALL READ_ARRAY(file_id, OC_PHI_NAME, tmp)
+            sigma2d%sed_dphi=tmp(2)-tmp(1)
+            sigma2d%sed_phi0=tmp(1)-sigma2d%sed_dphi/R_TWO
+            sigma2d%sed_dphi=sigma2d%sed_dphi/180.0_DP*PI
+            sigma2d%sed_phi0=sigma2d%sed_phi0/180.0_DP*PI
+        ELSE
+            sigma2d%sed_dphi=R_TWO*PI/dims(2)
+            sigma2d%sed_phi0=R_ZERO
+        ENDIF
+
         CALL FINALIZE_WORK_WITH_FILE(file_id)
 
     ENDSUBROUTINE
 
     SUBROUTINE ROTATE_SIGMA2D(sigma2d)
         TYPE (SIGMA_2D_TYPE), INTENT(INOUT) :: sigma2d
-        INTEGER :: Nphi2
-        Nphi2=SIZE(sigma2d%sg_oc,2)/2
-        CALL ROTATE_HALF(sigma2d%sg_oc)
-        CALL ROTATE_HALF(sigma2d%sg_sed)
-        CALL ROTATE_HALF(sigma2d%sed_thick)
-        CALL ROTATE_HALF(sigma2d%oc_depth)
+        REAL(DP) :: lphi
+        CALL ROTATE_HALF(sigma2d%sg_oc_globe)
+        CALL ROTATE_HALF(sigma2d%sg_sed_globe)
+        lphi=sigma2d%depth_dphi*SIZE(sigma2d%oc_depth,2)
+        IF (ABS(lphi/PI/R_TWO-R_ONE)<1e-10_DP) THEN
+            CALL LOGGER('sigma2d%oc_depth is rotated')
+            CALL ROTATE_HALF(sigma2d%oc_depth)
+        ENDIF
+        lphi=sigma2d%sed_dphi*SIZE(sigma2d%sed_thick,2)
+        IF (ABS(lphi/PI/R_TWO-R_ONE)<1e-10_DP) THEN
+          CALL LOGGER('sigma2d%sed_thick is rotated')
+          CALL ROTATE_HALF(sigma2d%sed_thick)
+        ENDIF
     ENDSUBROUTINE
 
 
@@ -356,44 +438,48 @@ CONTAINS
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: theta, phi
         INTEGER, INTENT(OUT) :: ind(2,4)
+        REAL(DP) :: theta0, phi0
         REAL(DP) :: dtheta, dphi
 
-        dtheta=PI/SIZE(sigma2d%oc_depth,1)
-        dphi=PI/SIZE(sigma2d%oc_depth,2)*R_TWO
-        ind(1, I_TOPO)=FLOOR(theta/dtheta)+1
-        ind(2, I_TOPO)=FLOOR(phi/dphi)+1
+        theta0=theta-sigma2d%depth_theta0
+        phi0=phi-sigma2d%depth_phi0
 
-        dtheta=PI/SIZE(sigma2d%sed_thick,1)
-        dphi=PI/SIZE(sigma2d%sed_thick,2)*R_TWO
-        ind(1, I_SED_THICK)=FLOOR(theta/dtheta)+1
-        ind(2, I_SED_THICK)=FLOOR(phi/dphi)+1
+        ind(1, I_TOPO)=FLOOR(theta0/sigma2d%depth_dtheta)+1
+        ind(2, I_TOPO)=FLOOR(phi0/sigma2d%depth_dphi)+1
 
-        dtheta=PI/SIZE(sigma2d%sg_oc,1)
-        dphi=PI/SIZE(sigma2d%sg_oc,2)*R_TWO
+        theta0=theta-sigma2d%sed_theta0
+        phi0=phi-sigma2d%sed_phi0
+
+        ind(1, I_SED_THICK)=FLOOR(theta0/sigma2d%sed_dtheta)+1
+        ind(2, I_SED_THICK)=FLOOR(phi0/sigma2d%sed_dphi)+1
+
+
+        dtheta=PI/SIZE(sigma2d%sg_oc_globe,1)
+        dphi=PI/SIZE(sigma2d%sg_oc_globe,2)*R_TWO
         ind(1, I_OC_SG)=FLOOR(theta/dtheta)+1
         ind(2, I_OC_SG)=FLOOR(phi/dphi)+1
 
 
-        dtheta=PI/SIZE(sigma2d%sg_sed,1)
-        dphi=PI/SIZE(sigma2d%sg_sed,2)*R_TWO
+        dtheta=PI/SIZE(sigma2d%sg_sed_globe,1)
+        dphi=PI/SIZE(sigma2d%sg_sed_globe,2)*R_TWO
         ind(1, I_SED_SG)=FLOOR(theta/dtheta)+1
         ind(2, I_SED_SG)=FLOOR(phi/dphi)+1
         IF (sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) >0) THEN
-            CALL FIX_INDECIES_FOR_COND(sigma2d%sg_oc, IND(:, I_OC_SG), &
-                sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) > 20.0_DP    )
+            CALL FIX_INDECIES_FOR_COND(sigma2d%sg_oc_globe, IND(:, I_OC_SG), &
+                sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) > 20.0_DP, 5    )
             IF (sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK)) >0) THEN
-                CALL FIX_INDECIES_FOR_COND(sigma2d%sg_sed, IND(:, I_SED_SG), .FALSE.)
+                CALL FIX_INDECIES_FOR_COND(sigma2d%sg_sed_globe, IND(:, I_SED_SG), .FALSE., 1)
             ENDIF
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE FIX_INDECIES_FOR_COND(sg, ind, neg_stop)
+    SUBROUTINE FIX_INDECIES_FOR_COND(sg, ind, neg_stop, l_area)
         REAL(DP), INTENT(IN) :: sg(:,:)
         INTEGER, INTENT(INOUT) :: ind(2)
         LOGICAL, INTENT(IN) :: neg_stop
+        INTEGER, INTENT(IN) :: l_area
         INTEGER :: tmp(2), I, J, ind2(2)
-        REAL(DP) :: d
-        INTEGER, PARAMETER :: l_area=5
+        REAL(DP) :: d, d0
         IF (sg(ind(1), ind(2))>0) RETURN
         tmp=ind
         d=HUGE(R_ONE)
@@ -402,8 +488,9 @@ CONTAINS
                 ind2(1)=MAX(MIN(tmp(1)+I, SIZE(sg,1)),1)
                 ind2(2)=MODULO(tmp(2)+J+SIZE(sg,2)-1, SIZE(sg,2))+1
                 IF (sg(ind2(1), ind2(2))>0 ) THEN
-                    IF (d>I**2+J**2) THEN
-                        d=I**2+J**2
+                    d0=I**2+J**2
+                    IF (d>d0) THEN
+                        d=d0
                         ind=ind2
                     ENDIF
                 ENDIF
@@ -454,7 +541,7 @@ CONTAINS
         IF ( sea_depth<=zero_depth .AND. sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK)) <=zero_depth  ) RETURN
 
         IF (z<= sea_depth) THEN
-            RES=sigma2d%sg_oc(IND(1, I_OC_SG), IND(2, I_OC_SG))
+            RES=sigma2d%sg_oc_globe(IND(1, I_OC_SG), IND(2, I_OC_SG))
             IF (RES<0) RES=sg_g
             RETURN
         ENDIF
@@ -462,8 +549,8 @@ CONTAINS
         sed_depth=sea_depth+ &
             sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK))
 
-        IF (sigma2d%sg_sed(IND(1, I_SED_SG), IND(2, I_SED_SG)) >R_ZERO) THEN
-            IF (z<sed_depth) RES=sigma2d%sg_sed(IND(1, I_SED_SG), IND(2, I_SED_SG))
+        IF (sigma2d%sg_sed_globe(IND(1, I_SED_SG), IND(2, I_SED_SG)) >R_ZERO) THEN
+            IF (z<sed_depth) RES=sigma2d%sg_sed_globe(IND(1, I_SED_SG), IND(2, I_SED_SG))
         ENDIF 
          max_depth=MAX(max_depth, sed_depth)
     ENDFUNCTION
