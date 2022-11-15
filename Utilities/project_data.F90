@@ -59,6 +59,7 @@ PROGRAM PROJECT_DATA
             CASE(PR_COND)
                 CALL PROJECT_COND_SPH_TO_CART(input, model_json)
             CASE(PR_TOPO)
+                CALL PROJECT_TOPO_SPH_TO_CART(input, model_json)
         ENDSELECT
     ELSE
         CALL LOGGER("Projection from CARTESIAN to spherical geometry")
@@ -169,6 +170,44 @@ CONTAINS
             sph_topo=-sph_topo
         ENDIF
         CALL STORE_TOPOGRAPHY_SPH(TRIM(input%f_out), sph_domain, sph_topo)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_TOPO_SPH_TO_CART(input, sph_input)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: sph_input
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE ::sph_topo(:,:), cart_topo(:,:)
+        TYPE(FSON_VALUE), POINTER:: cart_input
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_domain
+        TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_domain
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        INTEGER(HID_T) :: file_id_in, file_id_out
+
+        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_domain )
+       
+        CALL PARSE_JSON(input%geom_out, mpi, cart_input)
+
+        CALL EXTRACT_ANOMALY(cart_input, mpi, cart_domain)
+
+        CALL LOAD_PROJ_DATA(cart_input, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        ALLOCATE(sph_topo(sph_domain%Ntheta, sph_domain%Nphi))
+        CALL LOGGER("Input file: "//TRIM(input%f_in)//" output file: "//TRIM(input%f_out))
+        CALL OPEN_FILE_RD(input%f_in, file_id_in, mpi)
+        CALL READ_ARRAY(file_id_in, topo_name, sph_topo)
+        CALL FINALIZE_WORK_WITH_FILE(file_id_in)
+
+        ALLOCATE(cart_topo(cart_domain%Nx, cart_domain%Ny))
+
+        CALL LOGGER("Preparations complete")
+        cart_topo=-HUGE(R_ONE)
+        CALL PROJECT_TOPOGRAPHY_SPH_TO_CART(sph_domain, cart_domain, sph_topo, PROJ, cart_topo)
+        
+        IF (input%REVERSE_Z) THEN
+            cart_topo=-cart_topo
+        ENDIF
+        CALL STORE_TOPOGRAPHY_CART(TRIM(input%f_out), cart_domain, cart_topo)
     ENDSUBROUTINE
 
     SUBROUTINE PROJECT_FIELDS_SPH_TO_CART(input, sph_input)
@@ -295,6 +334,32 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
+    SUBROUTINE STORE_TOPOGRAPHY_CART(fname, cart_domain, topo)
+        CHARACTER (LEN = *), INTENT(IN) :: fname
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: cart_domain
+        REAL(DP),  INTENT(IN) :: topo(:,:)
+        INTEGER(HID_T) :: file_id
+        REAL(DP) :: X(SIZE(topo,1))
+        REAL(DP) :: Y(SIZE(topo,2))
+        INTEGER :: I
+
+        CALL CREATE_EMPTY_FILE(TRIM(fname))
+        CALL OPEN_FILE_RW(TRIM(fname), file_id)
+        CALL WRITE_ARRAY(topo, topo_name,  file_id) 
+
+        DO I=1, SIZE(X)
+            X(I)=cart_domain%X_origin+(I-1)*cart_domain%dx+cart_domain%dx/R_TWO
+        ENDDO
+
+        DO I=1, SIZE(Y)
+            Y(I)=cart_domain%Y_origin+(I-1)*cart_domain%dy+cart_domain%dy/R_TWO
+        ENDDO
+        
+        CALL WRITE_ARRAY(X, 'X',  file_id) 
+        CALL WRITE_ARRAY(Y, 'Y',  file_id) 
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_DATA), INTENT(OUT) :: input
         REAL(DP), ALLOCATABLE :: coords(:,:)
@@ -303,7 +368,7 @@ CONTAINS
         N=COMMAND_ARGUMENT_COUNT()
         IF (N <4  .OR. N >6) THEN
             PRINT*, "Please provide following inputs: "
-            PRINT*, flag_fields//" or "//flag_conductivity//" or " //flag_topo//"to define what to project"
+            PRINT*, flag_fields//" or "//flag_conductivity//" or " //flag_topo//" to define what to project"
             PRINT*, "input and output geometry files - same format as GEMMIE models"
             PRINT*, "input file name and output file name in case of "//flag_fields
             STOP

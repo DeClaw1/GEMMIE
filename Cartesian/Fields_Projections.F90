@@ -37,6 +37,7 @@ MODULE FIELDS_PROJECTIONS_MODULE
     PUBLIC :: PROJECT_CONDUCTIVITY_SPH_TO_CART
     PUBLIC ::  PROJECT_CONDUCTIVITY_CART_TO_SPH
     PUBLIC ::  PROJECT_TOPOGRAPHY_CART_TO_SPH
+    PUBLIC ::  PROJECT_TOPOGRAPHY_SPH_TO_CART
 !    PUBLIC :: PROJECT_CONDUCTIVITY
     PUBLIC :: PROJECT_EM_FIELD_CART_TO_SPH
 CONTAINS
@@ -146,21 +147,40 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE PROJECT_TOPOGRAPHY_CART_TO_SPH(Cart_domain, Sph_anomaly,  cart_topo, PROJ, sph_topo)
+    SUBROUTINE PROJECT_TOPOGRAPHY_CART_TO_SPH(Cart_domain, Sph_domain,  cart_topo, PROJ, sph_topo)
         TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
-        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_anomaly
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_domain
         REAL(DP), INTENT(IN) :: cart_topo(:,:)
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(INOUT) :: sph_topo(:,:)
         INTEGER :: Iphi, Itheta
         REAL(DP) :: phi, theta, d 
-        DO Itheta=1, Sph_anomaly%Ntheta
-            theta=(Sph_anomaly%thetas(Itheta-1)+Sph_anomaly%thetas(Itheta))/R_TWO
-            DO Iphi=1, Sph_anomaly%Nphi
-                phi=(Sph_anomaly%phis(Iphi-1)+Sph_anomaly%phis(Iphi))/R_TWO
+        DO Iphi=1, Sph_domain%Nphi
+            phi=(Sph_domain%phis(Iphi-1)+Sph_domain%phis(Iphi))/R_TWO
+            DO Itheta=1, Sph_domain%Ntheta
+                theta=(Sph_domain%thetas(Itheta-1)+Sph_domain%thetas(Itheta))/R_TWO
                 CALL PROJECT_BILIN_SCALAR_FIELD_FROM_CART_TO_SPH(&
                     theta, phi,  PROJ, CART_domain, cart_topo, d)
                 sph_topo(Itheta, Iphi)=d
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_TOPOGRAPHY_SPH_TO_CART(Sph_domain, Cart_domain,  sph_topo, PROJ, cart_topo)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_domain
+        REAL(DP), INTENT(IN) :: sph_topo(:,:)
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(INOUT) :: cart_topo(:,:)
+        INTEGER :: Ix, Iy
+        REAL(DP) ::x, y, d 
+        DO Iy=1, Cart_domain%Ny
+            y=Cart_domain%Y_origin+(Iy-1)*Cart_domain%dy+Cart_domain%dy*R_HALF
+            DO Ix=1, Cart_domain%Nx
+                x=Cart_domain%X_origin+(Ix-1)*Cart_domain%dx+Cart_domain%dx*R_HALF
+                CALL PROJECT_BILIN_SCALAR_FIELD_FROM_SPH_TO_CART(&
+                    x, y,  PROJ, SPH_domain, sph_topo, d)
+                cart_topo(Ix, Iy)=d
             ENDDO
         ENDDO
     ENDSUBROUTINE
@@ -247,6 +267,38 @@ CONTAINS
             ENDDO
         ENDDO
         val=BILIN_INTERP(x,y,CART_domain%dx, CART_domain%dy,v) 
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_BILIN_SCALAR_FIELD_FROM_SPH_TO_CART(x,y,  PROJ, SPH_domain, sc_field , val)
+        REAL(DP), INTENT(IN) :: x, y
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: SPH_domain
+        REAL(DP), INTENT(IN) ::  sc_field(0:, 0:)
+        REAL(DP), INTENT(OUT) :: val
+        REAL(DP)  :: v(0:1, 0:1)
+        REAL(DP) :: theta, phi, dphi, dtheta
+        INTEGER :: Itheta, Iphi, Jx, Jy
+        CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
+        theta=theta-SPH_domain%thetas(1)
+        phi=phi-SPH_domain%phis(1)
+        IF (theta<R_ZERO .OR.  phi <R_ZERO) THEN
+            val=HUGE(R_ONE)
+            RETURN
+        ENDIF
+        dphi=SPH_domain%dphi
+        dtheta=SPH_domain%thetas(2)-SPH_domain%thetas(1)
+        Iphi=FLOOR(phi/dphi)
+        Itheta=FLOOR(theta/dtheta)
+        IF (Itheta>=SIZE(sc_field,1)-1 .OR.  Iphi>=SIZE(sc_field,2)-1) THEN
+            val=HUGE(R_ONE)
+            RETURN
+        ENDIF
+        DO Jy=0,1
+            DO Jx=0,1
+                v(Jx, Jy)=sc_field(Itheta+Jx, Iphi+Jy)
+            ENDDO
+        ENDDO
+        val=BILIN_INTERP(theta, phi, dtheta, dphi,v) 
     ENDSUBROUTINE
 
     FUNCTION GET_I_THETA_LIN_SEARCH(thetas, theta) RESULT(I_theta)

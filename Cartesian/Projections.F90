@@ -17,6 +17,7 @@ MODULE PROJECTIONS_MODULE
     REAL(DP),PARAMETER:: R_HALF =0.5_DP 
     REAL(DP), PARAMETER:: PI =3.1415926535897932384626433832795029_DP 
     REAL(DP), PARAMETER:: HALF_PI =PI/2.0_DP 
+    REAL(DP), PARAMETER:: PI2 = PI*R_TWO
 
 #ifdef USE_PROJ8
     TYPE, BIND(C) :: PJ_COORD_F
@@ -346,6 +347,7 @@ CONTAINS
             coords_in=proj_coord_f(y, x, 0d0, 0d0)
             coords_out = proj_trans_f(proj_ptr, PJ_INV, coords_in)
             phi=coords_out%coords(1)
+            IF (phi<0) phi=phi+ PI2
             theta=HALF_PI-coords_out%coords(2)
         ENDSUBROUTINE
 
