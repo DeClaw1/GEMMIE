@@ -28,9 +28,10 @@ PROGRAM SIMPLE_EARTH
     CHARACTER(len=*), PARAMETER ::  rot="--rotate"
     CHARACTER(len=*), PARAMETER ::  oc_only="--ocean-only"
 
-    REAL(DP), PARAMETER :: R_EARTH=6378137.0_DP
+    REAL(DP), PARAMETER :: R_EARTH=6371200_DP
 
     INTEGER, PARAMETER :: Ngauss=8
+    INTEGER, PARAMETER :: Ngauss_vert=32
 
     TYPE :: SIGMA_2D_TYPE
         REAL(DP), ALLOCATABLE :: sg_oc_globe(:,:) 
@@ -509,7 +510,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: IND(2,4)
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
-        REAL(DP) :: zg(Ngauss), Wz(Ngauss)
+        REAL(DP) :: zg(Ngauss_vert), Wz(Ngauss_vert)
         REAL(DP) :: zero_depth
         REAL(DP), PARAMETER  :: DEPTH_TH=6.0_DP
         INTEGER :: I
@@ -517,7 +518,7 @@ CONTAINS
         Wz=Wz/(zz(2)-zz(1))
         RES=R_ZERO
         zero_depth=MIN(DEPTH_TH, ABS(zz(2)-zz(1))/10.0_DP)
-        DO I=1, Ngauss
+        DO I=1, Ngauss_vert
             RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g, IND,&
                zero_depth, max_depth)
         ENDDO

@@ -306,10 +306,19 @@ CONTAINS
             CHARACTER(len=*), INTENT(IN) :: proj_cmd
             TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
             TYPE(C_PTR) :: proj8_ptr
+            INTEGER :: K
+            CHARACTER(len=*), PARAMETER ::CRS='geoc'
+
             proj8_ptr=PROJ8_CREATE_PROJECTION(proj_cmd)
             PROJ%add_data=TRANSFER(proj8_ptr, PROJ%add_data)
-            PROJ%CART_TO_SPH=>PROJ8_PROJECT_CART_TO_SPH
-            PROJ%SPH_TO_CART=>PROJ8_PROJECT_SPH_TO_CART
+            K=INDEX(proj_cmd, CRS)
+            IF (K==0) THEN
+                PROJ%CART_TO_SPH=>PROJ8_PROJECT_CART_TO_SPH
+                PROJ%SPH_TO_CART=>PROJ8_PROJECT_SPH_TO_CART
+            ELSE
+                PROJ%CART_TO_SPH=>PROJ8_PROJECT_GEODETIC_TO_GEOCENTRIC_BWD
+                PROJ%SPH_TO_CART=>PROJ8_PROJECT_GEODETIC_TO_GEOCENTRIC_FWD
+            ENDIF
             PROJ%GET_ANGLE_SPH=>PROJ8_GET_CONVERGENCE_ANGLE
             PROJ%GET_ANGLE_CART=>NULL()
         ENDSUBROUTINE
@@ -363,6 +372,38 @@ CONTAINS
             factors_out = proj_factors_f(proj_ptr, coords_in)
             RES= factors_out%meridian_convergence
         ENDFUNCTION
+
+
+        SUBROUTINE PROJ8_PROJECT_GEODETIC_TO_GEOCENTRIC_FWD(theta, phi, theta_out, phi_out, add_data)
+            REAL(C_DOUBLE), INTENT(IN) :: theta, phi
+            REAL(C_DOUBLE), INTENT(OUT) :: theta_out, phi_out
+            REAL(DP), INTENT(IN) :: add_data(:)
+            CALL PROJ8_PROJECT_GEODETIC_TO_GEOCENTRIC(theta, phi, theta_out, phi_out, add_data, PJ_FWD)
+        ENDSUBROUTINE
+
+        SUBROUTINE PROJ8_PROJECT_GEODETIC_TO_GEOCENTRIC_BWD(theta, phi, theta_out, phi_out, add_data)
+            REAL(C_DOUBLE), INTENT(IN) :: theta, phi
+            REAL(C_DOUBLE), INTENT(OUT) :: theta_out, phi_out
+            REAL(DP), INTENT(IN) :: add_data(:)
+            CALL PROJ8_PROJECT_GEODETIC_TO_GEOCENTRIC(theta, phi, theta_out, phi_out, add_data, PJ_INV)
+        ENDSUBROUTINE
+
+        SUBROUTINE PROJ8_PROJECT_GEODETIC_TO_GEOCENTRIC(theta, phi, theta_out, phi_out, add_data, dir)
+            REAL(C_DOUBLE), INTENT(IN) :: theta, phi
+            REAL(C_DOUBLE), INTENT(OUT) :: theta_out, phi_out
+            REAL(DP), INTENT(IN) :: add_data(:)
+            INTEGER(KIND(PJ_FWD)), INTENT(IN) :: dir
+            TYPE(C_PTR) :: proj_ptr
+            TYPE(PJ_COORD_F):: coords_in
+            TYPE(PJ_COORD_F):: coords_out
+            proj_ptr=TRANSFER(add_data, proj_ptr)
+            coords_in=proj_coord_f(phi, HALF_PI-theta, 0d0, 0d0)
+            coords_out = proj_trans_f(proj_ptr, dir, coords_in)
+            phi_out=coords_out%coords(1)
+            IF (phi_out<0) phi_out=phi_out+ PI2
+            theta_out=HALF_PI-coords_out%coords(2)
+        ENDSUBROUTINE
+
 
 
         SUBROUTINE DELETE_PROJECTION_PROJ8(proj_ptr)

@@ -15,15 +15,8 @@ MODULE FIELDS_PROJECTIONS_MODULE
         CHARACTER(len=:), ALLOCATABLE :: name
         REAL(DP), ALLOCATABLE :: params(:)
     ENDTYPE
-    INTERFACE PROJECT_CONDUCTIVITY
-        MODULE PROCEDURE PROJECT_CONDUCTIVITY_GLOBE
-    ENDINTERFACE
 
 
-    INTERFACE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART
-        MODULE PROCEDURE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_GLOBE
-        MODULE PROCEDURE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_LOC
-    ENDINTERFACE
 
     INTERFACE BILIN_INTERP
         MODULE PROCEDURE BILIN_INTERP_REAL_SCALAR
@@ -34,45 +27,14 @@ MODULE FIELDS_PROJECTIONS_MODULE
     PUBLIC :: PROJ_DATA_TYPE, READ_PROJECTION_DATA
 
 
-    PUBLIC :: PROJECT_CONDUCTIVITY_SPH_TO_CART
+    PUBLIC ::  PROJECT_CONDUCTIVITY_SPH_TO_CART
     PUBLIC ::  PROJECT_CONDUCTIVITY_CART_TO_SPH
+    PUBLIC ::  PROJECT_CONDUCTIVITY_GEODETIC_TO_GEOCENTRIC
     PUBLIC ::  PROJECT_TOPOGRAPHY_CART_TO_SPH
     PUBLIC ::  PROJECT_TOPOGRAPHY_SPH_TO_CART
-!    PUBLIC :: PROJECT_CONDUCTIVITY
-    PUBLIC :: PROJECT_EM_FIELD_CART_TO_SPH
+    PUBLIC ::  PROJECT_EM_FIELD_CART_TO_SPH
 CONTAINS
 
-    SUBROUTINE PROJECT_CONDUCTIVITY_GLOBE(Cart_anomaly, dphi, dtheta, sph_siga, PROJ, cart_siga)
-        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_anomaly
-        REAL(DP), INTENT(IN) :: dphi, dtheta
-        REAL(DP), INTENT(IN) :: sph_siga(:,:,:)
-        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
-        REAL(DP), INTENT(OUT) :: cart_siga(:,:,:)
-        INTEGER, PARAMETER :: Ngauss=8
-        INTEGER :: Ix, Iy, Ixg, Iyg
-        REAL(DP) :: xg(Ngauss), Wx(Ngauss)
-        REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
-        REAL(DP) :: x, y, sg(SIZE(cart_siga,1))
-        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dx, xg, Wx)
-        Wx=Wx/Cart_anomaly%dx
-        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_anomaly%dy, yg, Wy)
-        Wy=Wy/Cart_anomaly%dy
-        cart_siga=R_ZERO
-        DO Iy=1, Cart_anomaly%Ny
-            DO Ix=1, Cart_anomaly%Nx
-                DO Iyg=1, Ngauss
-                    y=Cart_anomaly%dy*(Iy-1)-Cart_anomaly%Y_origin+yg(Iyg)
-                    DO Ixg=1, Ngauss
-                        x=Cart_anomaly%dx*(Ix-1)-Cart_anomaly%X_origin+xg(Ixg)
-                        CALL PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(&
-                            x,y, PROJ, dphi, dtheta, sph_siga, sg)
-                        cart_siga(:,Ix, Iy)=cart_siga(:,Ix,Iy)&
-                            +sg*Wx(Ixg)*Wy(Iyg)
-                    ENDDO
-                ENDDO 
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE PROJECT_CONDUCTIVITY_SPH_TO_CART(SPH_anomaly, Cart_anomaly,  sph_siga, PROJ, cart_siga)
         TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_anomaly
@@ -105,6 +67,43 @@ CONTAINS
                     ENDDO
                 ENDDO CELL_LOOP
                 cart_siga(:,Ix, Iy)=sg_sum
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_CONDUCTIVITY_GEODETIC_TO_GEOCENTRIC(domain_in, domain_out,  siga_in, PROJ, siga_out)
+        TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain_in, domain_out
+        REAL(DP), INTENT(IN) :: siga_in(:,:,:)
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(INOUT) :: siga_out(:,:,:)
+        INTEGER, PARAMETER :: Ngauss=8
+        INTEGER :: Iphi, Itheta, Ipg, Itg
+        REAL(DP) :: phi_g(Ngauss), Wphi(Ngauss)
+        REAL(DP) ::  theta_g(Ngauss), Wtheta(Ngauss)
+        REAL(DP) :: phi, theta, sg(SIZE(siga_out,1)), sg_sum(SIZE(siga_out,1))
+        REAL(DP) :: dtheta2, stheta2
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,domain_out%dphi, phi_g, Wphi)
+        Wphi=Wphi/domain_out%dphi
+        DO Itheta=1, domain_out%Ntheta
+            CALL GET_GAUSS_WEIGHTS_NODES(domain_out%thetas(Itheta-1:Itheta), theta_g, Wtheta)
+            dtheta2=(domain_out%thetas(Itheta)-domain_out%thetas(Itheta-1))/R_TWO
+            stheta2=(domain_out%thetas(Itheta)+domain_out%thetas(Itheta-1))/R_TWO
+            Wtheta=Wtheta*SIN(theta_g)/SIN(dtheta2)/SIN(stheta2)/R_TWO
+            DO Iphi=1, domain_out%Nphi
+                sg_sum=R_ZERO
+                CELL_LOOP: DO Ipg=1, Ngauss
+                    phi=domain_out%dphi*(Iphi-1)+domain_out%phi0+phi_g(Ipg)
+                    DO Itg=1, Ngauss
+                        theta=theta_g(Itg)
+                        CALL PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(&
+                            theta, phi, PROJ, domain_in, siga_in, sg)
+                        IF (ANY (sg < R_ZERO)) THEN
+                            sg=siga_out(:, Itheta, Iphi)
+                        ENDIF
+                        sg_sum=sg_sum+sg*Wphi(Ipg)*Wtheta(Itg)
+                    ENDDO
+                ENDDO CELL_LOOP
+                siga_out(:,Itheta, Iphi)=sg_sum
             ENDDO
         ENDDO
     ENDSUBROUTINE
@@ -185,21 +184,8 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_GLOBE(x,y, PROJ, dphi, dtheta, sc_field , val)
-        REAL(DP), INTENT(IN) :: x, y
-        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
-        REAL(DP), INTENT(IN) :: dphi, dtheta, sc_field(:, 0:, 0:)
-        REAL(DP), INTENT(OUT) :: val(:)
-        REAL(DP) :: theta, phi
-        INTEGER :: Itheta, Iphi
-        CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
-        Itheta=FLOOR(theta/dtheta)
-        Iphi=FLOOR(phi/dphi)
-        Iphi=MODULO(Iphi, SIZE(sc_field,3))
-        val=sc_field(:, Itheta, Iphi)
-    ENDSUBROUTINE
 
-    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART_LOC(x,y,  PROJ,SPH_Anomaly, sc_field , val)
+    SUBROUTINE PROJECT_PWC_SCALAR_FIELD_FROM_SPH_TO_CART(x,y,  PROJ,SPH_Anomaly, sc_field , val)
         REAL(DP), INTENT(IN) :: x, y
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: SPH_Anomaly

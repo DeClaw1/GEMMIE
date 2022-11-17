@@ -87,9 +87,12 @@ CONTAINS
         TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
         TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
         TYPE(PROJ_DATA_TYPE) :: pr_data
-
-        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_anomaly, sph_siga )
         CALL PARSE_JSON(input%geom_out, mpi, cart_input)
+        IF (IS_SPHERICAL(cart_input)) THEN
+            CALL PROJECT_COND_CRS_TO_CRS(input, sph_input, cart_input)
+            RETURN
+        ENDIF
+        CALL EXTRACT_ANOMALY(sph_input, mpi, sph_anomaly, sph_siga )
 
         CALL EXTRACT_ANOMALY(cart_input, mpi,  cart_anomaly)
 
@@ -99,10 +102,35 @@ CONTAINS
         ALLOCATE(cart_siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
 
         CALL LOGGER("Preparations complete")
+
         cart_siga=-HUGE(R_ONE)
         CALL PROJECT_CONDUCTIVITY_SPH_TO_CART(sph_anomaly, cart_anomaly, sph_siga, PROJ, cart_siga)
 
         CALL STORE_CONDUCTIVITY(TRIM(input%f_out), cart_siga)
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_COND_CRS_TO_CRS(input, model_in, model_out)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: model_in, model_out
+        TYPE(PROJ_SUB):: PROJ
+        REAL(DP), ALLOCATABLE :: siga_in(:,:,:), siga_out(:,:,:)
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: domain_in, domain_out
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        REAL(DP) :: x1, x2, y1, y2
+
+        CALL EXTRACT_ANOMALY(model_in, mpi, domain_in, siga_in )
+        CALL EXTRACT_ANOMALY(model_out, mpi,  domain_out)
+
+        CALL LOAD_PROJ_DATA(model_out, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        ALLOCATE(siga_out(domain_out%Nr, domain_out%Ntheta, domain_out%Nphi))
+
+        CALL LOGGER("Preparations complete")
+        siga_out=-HUGE(R_ONE)
+        CALL PROJECT_CONDUCTIVITY_GEODETIC_TO_GEOCENTRIC(domain_in, domain_out, siga_in, PROJ, siga_out)
+
+        CALL STORE_CONDUCTIVITY(TRIM(input%f_out), siga_out)
     ENDSUBROUTINE
 
     SUBROUTINE PROJECT_COND_CART_TO_SPH(input, cart_input)
