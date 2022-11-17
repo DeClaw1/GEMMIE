@@ -33,6 +33,7 @@ MODULE FIELDS_PROJECTIONS_MODULE
     PUBLIC ::  PROJECT_TOPOGRAPHY_CART_TO_SPH
     PUBLIC ::  PROJECT_TOPOGRAPHY_SPH_TO_CART
     PUBLIC ::  PROJECT_EM_FIELD_CART_TO_SPH
+    PUBLIC ::  GET_I_THETA_LIN_SEARCH
 CONTAINS
 
 
@@ -264,17 +265,14 @@ CONTAINS
         REAL(DP)  :: v(0:1, 0:1)
         REAL(DP) :: theta, phi, dphi, dtheta
         INTEGER :: Itheta, Iphi, Jx, Jy
+        val=HUGE(R_ONE)
         CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
-        theta=theta-SPH_domain%thetas(1)
-        phi=phi-SPH_domain%phis(1)
-        IF (theta<R_ZERO .OR.  phi <R_ZERO) THEN
-            val=HUGE(R_ONE)
-            RETURN
-        ENDIF
+        Itheta=GET_I_THETA_LIN_SEARCH(SPH_domain%thetas, theta)
+        IF (Itheta <0) RETURN
+
+        phi=phi-SPH_domain%phi0
         dphi=SPH_domain%dphi
-        dtheta=SPH_domain%thetas(2)-SPH_domain%thetas(1)
         Iphi=FLOOR(phi/dphi)
-        Itheta=FLOOR(theta/dtheta)
         IF (Itheta>=SIZE(sc_field,1)-1 .OR.  Iphi>=SIZE(sc_field,2)-1) THEN
             val=HUGE(R_ONE)
             RETURN
@@ -292,15 +290,17 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta
         INTEGER :: I_theta
         I_theta=-1
-        IF (theta<thetas(0)) RETURN
-        IF (theta>thetas(SIZE(thetas)-1)) THEN
-            I_theta=-SIZE(thetas)
-            RETURN
+        IF (theta>=thetas(0)) THEN
+            IF (theta<=thetas(SIZE(thetas)-1)) THEN
+                I_theta=0
+                DO WHILE (thetas(I_theta+1)<=theta )
+                    I_theta=I_theta+1
+                ENDDO
+            ELSE
+                I_theta=-SIZE(thetas)
+                RETURN
+            ENDIF
         ENDIF
-        I_theta=0
-        DO WHILE (thetas(I_theta+1)<=theta )
-            I_theta=I_theta+1
-        ENDDO
     ENDFUNCTION
 
 

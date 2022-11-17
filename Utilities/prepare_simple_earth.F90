@@ -16,6 +16,9 @@ PROGRAM SIMPLE_EARTH
     USE MPI_UTILITIES_MODULE
     USE GAUSS_INTEGRATION_MODULE
 
+#ifdef USE_OPENMP
+    USE OMP_LIB
+#endif
 
     IMPLICIT NONE
 
@@ -27,11 +30,17 @@ PROGRAM SIMPLE_EARTH
     CHARACTER(len=*), PARAMETER ::  out_nm="--output"
     CHARACTER(len=*), PARAMETER ::  rot="--rotate"
     CHARACTER(len=*), PARAMETER ::  oc_only="--ocean-only"
+    CHARACTER(len=*), PARAMETER ::  land3d="--3D-landmass"
 
     REAL(DP), PARAMETER :: R_EARTH=6371200_DP
 
     INTEGER, PARAMETER :: Ngauss=8
     INTEGER, PARAMETER :: Ngauss_vert=32
+
+    TYPE Landmass_3D
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: domain
+        REAL(DP), ALLOCATABLE :: siga(:,:,:)
+    ENDTYPE
 
     TYPE :: SIGMA_2D_TYPE
         REAL(DP), ALLOCATABLE :: sg_oc_globe(:,:) 
@@ -42,6 +51,7 @@ PROGRAM SIMPLE_EARTH
         REAL(DP) :: depth_phi0, depth_dphi
         REAL(DP) :: sed_theta0, sed_dtheta
         REAL(DP) :: sed_phi0, sed_dphi
+        TYPE(Landmass_3D), ALLOCATABLE :: landmass
     ENDTYPE
 
     TYPE INPUT_DATA
@@ -49,6 +59,7 @@ PROGRAM SIMPLE_EARTH
         CHARACTER(len=:), ALLOCATABLE :: cond_file
         CHARACTER(len=:), ALLOCATABLE :: topo_file
         CHARACTER(len=:), ALLOCATABLE :: thick_file
+        CHARACTER(len=:), ALLOCATABLE :: land_data
         CHARACTER(len=:), ALLOCATABLE :: fout
         LOGICAL :: rotate=.FALSE.
         LOGICAL :: ocean_only=.FALSE.
@@ -67,7 +78,7 @@ PROGRAM SIMPLE_EARTH
     TYPE(PROJ_SUB):: PROJ
     REAL(DP), ALLOCATABLE :: siga(:,:,:)
     REAL(DP), ALLOCATABLE :: zz(:), sig_g(:)
-    TYPE(FSON_VALUE), POINTER:: model_json
+    TYPE(FSON_VALUE), POINTER:: model_json, land_json
     TYPE(INPUT_DATA) :: input
     TYPE (BACKGROUND_TYPE ) :: bkg
     TYPE(SPH_DOMAIN_SHAPE_TYPE) :: sph_anomaly
@@ -107,7 +118,22 @@ PROGRAM SIMPLE_EARTH
         CALL LOGGER("Ocean & Sediments")
     ENDIF
 
+    IF (ALLOCATED(input%land_data)) THEN
+        CALL LOGGER("Use 3D conductivity for landmass from  "//input%land_data)
+        ALLOCATE(sigma2d%landmass)
+        CALL PARSE_JSON(input%land_data, mpi, land_json)
+        CALL EXTRACT_ANOMALY(land_json, mpi, &
+            sigma2d%landmass%domain , &
+            sigma2d%landmass%siga )
+        sigma2d%landmass%domain%r=sigma2d%landmass%domain%Domain_Radius &
+            - sigma2d%landmass%domain%r
+        sigma2d%landmass%domain%r=-sigma2d%landmass%domain%r
+    ENDIF 
+
     max_depth=R_ZERO
+#ifdef USE_OPENMP
+    CALL PRINTF_LOG("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
+#endif
     IF (IS_SPHERICAL(model_json)) THEN
         bkg=LOAD_BACKGROUND_DATA_SPH(model_json)
         CALL EXTRACT_ANOMALY(model_json, mpi, sph_anomaly )
@@ -323,6 +349,8 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Ir, Itheta, Iphi
+        !$OMP PARALLEL PRIVATE(Ir, Itheta, Iphi), DEFAULT(SHARED) 
+        !$OMP DO REDUCTION(MAX:max_depth) 
         DO Iphi=1, Anomaly%Nphi
             DO Itheta=1, Anomaly%Ntheta
                 DO Ir=1, Anomaly%Nr
@@ -334,6 +362,8 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
     SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d,  sg_g, siga, max_depth)
@@ -429,10 +459,19 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         INTEGER  :: IND(2,4)
+        INTEGER :: I_lat(2)
         CALL GET_SIGMA_INDECIES(sigma2d, theta, phi, IND)
-
-        RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
-            sg_g, zz, IND, max_depth)
+        I_lat=1
+        IF (.NOT. ALLOCATED(sigma2d%landmass)) THEN
+            RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
+                sg_g, zz, IND, max_depth)
+        ELSE
+            I_lat=GET_LANDMASS_SIGMA_3D_LAT_IND(sigma2d%landmass, theta, phi) 
+            RES=VERTICAL_AVERAGED_CONDUCTIVITY_3D(sigma2d, zz, &
+                sigma2d%landmass%siga(:,I_lat(1), I_lat(2)), &
+                sigma2d%landmass%domain%r,&
+                IND, max_depth)
+        ENDIF
     ENDFUNCTION
 
     SUBROUTINE GET_SIGMA_INDECIES(sigma2d, theta, phi, ind)
@@ -467,12 +506,50 @@ CONTAINS
         ind(2, I_SED_SG)=FLOOR(phi/dphi)+1
         IF (sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) >0) THEN
             CALL FIX_INDECIES_FOR_COND(sigma2d%sg_oc_globe, IND(:, I_OC_SG), &
-                sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) > 20.0_DP, 5    )
+                sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO)) > 20.0_DP, 10    )
             IF (sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK)) >0) THEN
                 CALL FIX_INDECIES_FOR_COND(sigma2d%sg_sed_globe, IND(:, I_SED_SG), .FALSE., 1)
             ENDIF
         ENDIF
     ENDSUBROUTINE
+
+    FUNCTION GET_LANDMASS_SIGMA_3D_LAT_IND(land3d, theta, phi) RESULT(RES)
+        TYPE(Landmass_3D), INTENT(IN) :: land3d
+        REAL(DP), INTENT(IN) :: theta, phi
+        INTEGER :: RES(2)
+        INTEGER :: Itheta, Iphi
+        REAL(DP) ::  phi0
+
+        phi0=phi-land3D%domain%phi0
+        Iphi=FLOOR(phi0/land3d%domain%dphi)+1
+
+        Itheta=GET_I_THETA_LIN_SEARCH(land3D%domain%thetas, theta)
+        Itheta=Itheta+1
+        
+        RES(1)=Itheta
+        RES(2)=Iphi        
+
+    ENDFUNCTION
+
+    FUNCTION GET_LANDMASS_SIGMA_3D(land3d, theta, phi, z) RESULT(RES)
+        TYPE(Landmass_3D), INTENT(IN) :: land3d
+        REAL(DP), INTENT(IN) :: theta, phi, z
+        REAL(DP) :: RES
+        INTEGER :: Itheta, Iphi, Ir
+        REAL(DP) ::  phi0
+
+        phi0=phi-land3D%domain%phis(1)
+        Iphi=FLOOR(phi0/land3d%domain%dphi)+1
+
+        Itheta=GET_I_THETA_LIN_SEARCH(land3D%domain%thetas, theta)
+        Itheta=Itheta+1
+        
+        Ir=GET_I_THETA_LIN_SEARCH(land3D%domain%r, z)
+        Ir=Ir+1
+        RES=land3D%siga(Ir, Itheta, Iphi)
+
+    ENDFUNCTION
+
 
     SUBROUTINE FIX_INDECIES_FOR_COND(sg, ind, neg_stop, l_area)
         REAL(DP), INTENT(IN) :: sg(:,:)
@@ -520,6 +597,27 @@ CONTAINS
         zero_depth=MIN(DEPTH_TH, ABS(zz(2)-zz(1))/10.0_DP)
         DO I=1, Ngauss_vert
             RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g, IND,&
+               zero_depth, max_depth)
+        ENDDO
+    ENDFUNCTION
+
+    FUNCTION VERTICAL_AVERAGED_CONDUCTIVITY_3D(sigma2d,zz , sg_g, z_bnd, IND, max_depth) RESULT(RES)
+        TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
+        REAL(DP), INTENT(IN) :: zz(2), sg_g(:), z_bnd(:)
+        INTEGER, INTENT(IN) :: IND(2,4)
+        REAL(DP), INTENT(INOUT) :: max_depth
+        REAL(DP) :: RES
+        REAL(DP) :: zg(Ngauss_vert), Wz(Ngauss_vert)
+        REAL(DP) :: zero_depth
+        REAL(DP), PARAMETER  :: DEPTH_TH=6.0_DP
+        INTEGER :: I, Ir
+        CALL GET_GAUSS_WEIGHTS_NODES(zz, zg, Wz)
+        Wz=Wz/(zz(2)-zz(1))
+        RES=R_ZERO
+        zero_depth=MIN(DEPTH_TH, ABS(zz(2)-zz(1))/10.0_DP)
+        DO I=1, Ngauss_vert
+            Ir=GET_I_THETA_LIN_SEARCH(z_bnd, -zg(I))+1
+            RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g(Ir), IND,&
                zero_depth, max_depth)
         ENDDO
     ENDFUNCTION
@@ -665,6 +763,11 @@ CONTAINS
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%thick_file)
                     input%thick_file=TRIM(arg)
+                CASE(land3d)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%land_data)
+                    input%land_data=TRIM(arg)
                 CASE(out_nm)
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
