@@ -6,7 +6,6 @@ mk_opts="LOCAL_OPTIONS=$loc_make  PLATFORM=RELEASE USE_PGIEM2G=true"
 
 
 make -j $mk_opts $2  gemmie
-make -j $mk_opts $2  convert_B2J
 
 
 cd Utilities

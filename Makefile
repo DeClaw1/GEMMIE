@@ -61,7 +61,6 @@ $(shell rm -f $(ALL_DEPS) )
 
 $(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_src:=./Utilities/$(prog).F90))
 gemmie_src:=./gemmie.F90
-convert_B2J_src:=./GAMERA_UTILITIES/convert_B2J.F90
 
 $(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_objs:=$(shell  ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $($(prog)_src) -o $(ALL_DEPS)  -e $(EXCLUDE_MODULES) )))
 
