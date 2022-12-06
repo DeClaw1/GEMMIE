@@ -7,7 +7,6 @@ mk_opts="LOCAL_OPTIONS=$loc_make  PLATFORM=RELEASE USE_PGIEM2G=true"
 
 make -j $mk_opts $2  gemmie
 
-
 cd Utilities
 u_list=$( grep PROGRAM *.F90|tr '.' ':' |awk -F':' '{print $1}'|uniq )
 cd ..
