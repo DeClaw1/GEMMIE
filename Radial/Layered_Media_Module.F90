@@ -135,7 +135,9 @@ CONTAINS
         CALL MERGE_RAD_GRIDS(r_old, r_add, BKG%r)
         BKG%Nl=SIZE(BKG%r)
         IF (ALLOCATED(BKG%sigma)) DEALLOCATE(BKG%sigma)
+        IF (ALLOCATED(BKG%eps)) DEALLOCATE(BKG%eps)
         ALLOCATE(BKG%sigma(0:BKG%Nl-1))
+        ALLOCATE(BKG%eps(0:BKG%Nl-1))
         BKG%sigma(0)=sigma_old(0)
         BKG%eps(0)=eps_old(0)
         DO I=1, BKG%Nl-1

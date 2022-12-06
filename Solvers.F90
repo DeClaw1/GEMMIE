@@ -1389,12 +1389,12 @@ CONTAINS
 
             IF (.NOT. OP_cache%store_single) I_op=OP_HASH
             SELECT TYPE (p_tmp=> OP_cache%S2O_OP(I_op, I_obs_r)%p )
-            TYPE IS (OPERATOR_D2O)
-                D2O_OP_SPH=>p_tmp
-            TYPE IS (OPERATOR_D2O_CART)
-                D2O_OP_CART=>p_tmp
-            CLASS DEFAULT
-                STOP 222
+                TYPE IS (OPERATOR_D2O)
+                    D2O_OP_SPH=>p_tmp
+                TYPE IS (OPERATOR_D2O_CART)
+                    D2O_OP_CART=>p_tmp
+                CLASS DEFAULT
+                    STOP 222
             ENDSELECT
         ENDIF 
 
