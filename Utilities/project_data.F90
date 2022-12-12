@@ -17,6 +17,7 @@ PROGRAM PROJECT_DATA
     IMPLICIT NONE
 
     CHARACTER(len=*), PARAMETER :: flag_fields='--project-fields'
+    CHARACTER(len=*), PARAMETER :: flag_fields_site='--project-fields-site'
     CHARACTER(len=*), PARAMETER :: flag_topo='--project-topography'
     CHARACTER(len=*), PARAMETER :: flag_rz='--reverse-Z'
     CHARACTER(len=*), PARAMETER :: flag_conductivity='--project-conductivity'
@@ -25,6 +26,7 @@ PROGRAM PROJECT_DATA
     INTEGER, PARAMETER :: PR_COND=1
     INTEGER, PARAMETER :: PR_TOPO=2
     INTEGER, PARAMETER :: PR_FIELDS=3
+    INTEGER, PARAMETER :: PR_FIELDS_SITE_WISE=4
 
     TYPE INPUT_DATA
         CHARACTER(len=:), ALLOCATABLE :: geom_in, geom_out
@@ -66,6 +68,8 @@ PROGRAM PROJECT_DATA
         SELECTCASE (input%DATA_TYPE)
             CASE(PR_FIELDS)
                 CALL PROJECT_FIELDS_CART_TO_SPH(input, model_json)
+            CASE(PR_FIELDS_SITE_WISE)
+                CALL PROJECT_FIELDS_CART_TO_SPH_SITE_WISE(input, model_json)
             CASE(PR_COND)
                 CALL PROJECT_COND_CART_TO_SPH(input, model_json)
             CASE(PR_TOPO)
@@ -321,16 +325,71 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id_in)
         CALL FINALIZE_WORK_WITH_FILE(file_id_out)
 
-        ALLOCATE(sph_siga(sph_domain%Nr, sph_domain%Ntheta, sph_domain%Nphi))
-
-
-        CALL LOGGER("Preparations complete")
-        sph_siga=-HUGE(R_ONE)
-        CALL PROJECT_CONDUCTIVITY_CART_TO_SPH(cart_domain, sph_domain, cart_siga, PROJ, sph_siga)
-
-        CALL STORE_CONDUCTIVITY(TRIM(input%f_out), sph_siga)
     ENDSUBROUTINE
 
+    SUBROUTINE PROJECT_FIELDS_CART_TO_SPH_SITE_WISE(input, proj_info)
+        TYPE(INPUT_DATA), INTENT(IN) :: input
+        TYPE(FSON_VALUE), POINTER, INTENT(IN):: proj_info
+        TYPE(PROJ_SUB):: PROJ
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        INTEGER(HID_T) :: file_id_in, file_id_out
+        INTEGER, ALLOCATABLE :: Ndim(:)
+        REAL(DP),ALLOCATABLE ::  theta(:), phi(:)
+        REAL(DP),ALLOCATABLE ::  x(:), y(:), z(:)
+        INTEGER :: Nr, I, J
+        COMPLEX(DP), ALLOCATABLE :: EH_cart(:,:)
+        COMPLEX(DP), ALLOCATABLE :: EH_sph(:,:)
+        CHARACTER (len=2) :: EH(6)=["En", "Hn", "Ea", "Ha", "Et", "Ht"] 
+        CHARACTER (len=2) :: coords_nm(3)=["_x", "_y", "_z"] 
+        CHARACTER (len=6) :: coords_out(3)=["_theta", "_phi  ", "_r    "] 
+        CHARACTER(len=10) :: cmp_nm(3)
+
+        CALL LOAD_PROJ_DATA(proj_info, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        CALL LOGGER("Input file: "//TRIM(input%f_in)//" output file: "//TRIM(input%f_out))
+        CALL OPEN_FILE_RD(input%f_in, file_id_in, mpi)
+        CALL CREATE_EMPTY_FILE(input%f_out)
+        CALL OPEN_FILE_RW(input%f_out, file_id_out)
+
+        CALL GET_DIMENSIONS(file_id_in, 'X', Ndim)
+        IF (ALLOCATED(EH_cart)) DEALLOCATE(EH_cart)
+        IF (ALLOCATED(EH_sph)) DEALLOCATE(EH_sph)
+        ALLOCATE(EH_cart(3, Ndim(1)))
+        ALLOCATE(EH_sph(3, Ndim(1)))
+        ALLOCATE(x(Ndim(1)), y(Ndim(1)), z(Ndim(1)), theta(Ndim(1)), phi(Ndim(1)))
+
+
+        CALL READ_ARRAY(file_id_in, "X", X ) 
+        CALL READ_ARRAY(file_id_in, "Y", Y ) 
+        CALL READ_ARRAY(file_id_in, "Z", Z ) 
+        FIELD_KINDS: DO I=1,SIZE(EH)
+            DO J=1, 3
+                cmp_nm(J)=EH(I)//coords_nm(J)
+                IF ( .NOT. OBJECT_EXISTS(file_id_in, TRIM(cmp_nm(J)))) CYCLE FIELD_KINDS
+            ENDDO
+            DO J=1, 3
+                CALL READ_ARRAY(file_id_in, TRIM(cmp_nm(J)),EH_cart(J,:) ) 
+            ENDDO
+
+            DO J=1, Ndim(1)
+                CALL PROJECT_VECTOR_FIELD_FROM_CART_TO_SPH_SITE_WISE &
+                    (x(J), y(J), PROJ, EH_cart(:, J) , theta(J), phi(J), EH_sph(:, J))
+            ENDDO
+            DO J=1,3
+                CALL WRITE_ARRAY( EH_sph(J,:), TRIM(EH(I)//coords_out(J)) ,  file_id_out)
+            ENDDO
+        ENDDO FIELD_KINDS
+
+        CALL WRITE_ARRAY( theta, "Theta" ,  file_id_out)
+        CALL WRITE_ARRAY( phi, "Phi" ,  file_id_out)
+        CALL WRITE_ARRAY( z, "Depth" ,  file_id_out)
+
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id_in)
+        CALL FINALIZE_WORK_WITH_FILE(file_id_out)
+
+    ENDSUBROUTINE
 
     SUBROUTINE STORE_CONDUCTIVITY(fname, siga)
         CHARACTER (LEN = *), INTENT(IN) :: fname
@@ -410,9 +469,12 @@ CONTAINS
                 input%DATA_TYPE=PR_COND
             CASE(flag_topo)
                 input%DATA_TYPE=PR_TOPO
+            CASE(flag_fields_site)
+                input%DATA_TYPE=PR_FIELDS_SITE_WISE
             CASE DEFAULT
                 PRINT*, "First agrument MUST be  one of:"
                 PRINT*, flag_fields
+                PRINT*, flag_fields_site
                 PRINT*, flag_conductivity
                 PRINT*, flag_topo
                 STOP
@@ -421,6 +483,17 @@ CONTAINS
         CALL GET_COMMAND_ARGUMENT(2, arg)
         ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%geom_in)
         input%geom_in=TRIM(arg)
+
+        IF (input%DATA_TYPE==PR_FIELDS_SITE_WISE) THEN
+            CALL GET_COMMAND_ARGUMENT(3, arg)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_in)
+            input%f_in=TRIM(arg)
+
+            CALL GET_COMMAND_ARGUMENT(4, arg)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)
+            input%f_out=TRIM(arg)
+            RETURN
+        ENDIF
 
         CALL GET_COMMAND_ARGUMENT(3, arg)
         ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%geom_out)

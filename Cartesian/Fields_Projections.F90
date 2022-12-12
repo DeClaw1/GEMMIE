@@ -25,7 +25,7 @@ MODULE FIELDS_PROJECTIONS_MODULE
 
 
     PUBLIC :: PROJ_DATA_TYPE, READ_PROJECTION_DATA
-
+    PUBLIC :: PROJECT_VECTOR_FIELD_FROM_CART_TO_SPH_SITE_WISE
 
     PUBLIC ::  PROJECT_CONDUCTIVITY_SPH_TO_CART
     PUBLIC ::  PROJECT_CONDUCTIVITY_CART_TO_SPH
@@ -359,6 +359,27 @@ CONTAINS
             val(1, J)=v0(1)*ca+v0(2)*sa
             val(2, J)=-v0(1)*sa+v0(2)*ca
             val(3, J)=v0(3)
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_VECTOR_FIELD_FROM_CART_TO_SPH_SITE_WISE(x, y, PROJ, v_in , theta, phi, v_out)
+        REAL(DP), INTENT(IN) :: x, y
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        COMPLEX(DP), INTENT(IN) :: v_in(:)
+        COMPLEX(DP), INTENT(OUT) :: v_out(:)
+        REAL(DP), INTENT(OUT) :: phi, theta
+        REAL(DP) ::  angle, ca, sa
+        INTEGER ::  J
+
+        CALL PROJ%CART_TO_SPH(x, y, theta,  phi, PROJ%add_data)
+        angle= PROJ%GET_ANGLE_SPH(theta, phi, PROJ%add_data)
+
+        ca=COS(angle)
+        sa=SIN(angle)
+        DO J=0, SIZE(v_in)-1, 3
+            v_out(J+1)=v_in(J+1)*ca+v_in(J+2)*sa
+            v_out(J+2)=-v_in(J+1)*sa+v_in(J+2)*ca
+            v_out(J+3)=v_in(J+3)
         ENDDO
     ENDSUBROUTINE
 
