@@ -85,6 +85,11 @@ CONTAINS
         REAL(DP) :: dtheta2, stheta2
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO,domain_out%dphi, phi_g, Wphi)
         Wphi=Wphi/domain_out%dphi
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(&
+        !$OMP & Itheta, theta_g, Wtheta, stheta2, dtheta2, &
+        !$OMP & Iphi, sg_sum, &
+        !$OMP & Ipg, phi, Itg, theta, sg)
+        !$OMP DO SCHEDULE(DYNAMIC)
         DO Itheta=1, domain_out%Ntheta
             CALL GET_GAUSS_WEIGHTS_NODES(domain_out%thetas(Itheta-1:Itheta), theta_g, Wtheta)
             dtheta2=(domain_out%thetas(Itheta)-domain_out%thetas(Itheta-1))/R_TWO
@@ -107,6 +112,8 @@ CONTAINS
                 siga_out(:,Itheta, Iphi)=sg_sum
             ENDDO
         ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
     SUBROUTINE PROJECT_CONDUCTIVITY_CART_TO_SPH(Cart_anomaly, Sph_anomaly,  cart_siga, PROJ, sph_siga)
@@ -430,4 +437,44 @@ CONTAINS
 #endif
         ENDIF
     ENDSUBROUTINE
+
+#ifdef for_future
+  function bin_search(x, x1) result(i)
+    !! find index of nearest value in sorted array
+    real(dp),              intent(in) :: x(:)
+      !! sorted array
+    real(dp),              intent(in) :: x1
+      !! value to find
+    integer                       :: i
+      !! return array index
+
+    integer :: i0, i1
+
+    ! starting interval is the whole array
+    i0 = 1
+    i1 = size(x)
+
+    ! test if x1 is outside of interval [x(1), x(end)]
+    if (x1 <= x(i0)) then
+      i = i0
+      return
+    end if
+    if (x1 >= x(i1)) then
+      i = i1
+      return
+    end if
+
+    ! binary search
+    do while (i1 > (i0 + 1))
+      i = (i1 + i0) / 2
+      if      (x(i) < x1) then
+        i0 = i
+      else if (x(i) > x1) then
+        i1 = i
+      else
+        return
+      end if
+    end do
+#endif
+
 ENDMODULE

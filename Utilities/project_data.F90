@@ -93,7 +93,7 @@ CONTAINS
         TYPE(PROJ_DATA_TYPE) :: pr_data
         CALL PARSE_JSON(input%geom_out, mpi, cart_input)
         IF (IS_SPHERICAL(cart_input)) THEN
-            CALL PROJECT_COND_CRS_TO_CRS(input, sph_input, cart_input)
+            CALL PROJECT_COND_GEODETIC_TO_GEOCENTRIC(input, sph_input, cart_input)
             RETURN
         ENDIF
         CALL EXTRACT_ANOMALY(sph_input, mpi, sph_anomaly, sph_siga )
@@ -113,7 +113,7 @@ CONTAINS
         CALL STORE_CONDUCTIVITY(TRIM(input%f_out), cart_siga)
     ENDSUBROUTINE
 
-    SUBROUTINE PROJECT_COND_CRS_TO_CRS(input, model_in, model_out)
+    SUBROUTINE PROJECT_COND_GEODETIC_TO_GEOCENTRIC(input, model_in, model_out)
         TYPE(INPUT_DATA), INTENT(IN) :: input
         TYPE(FSON_VALUE), POINTER, INTENT(IN):: model_in, model_out
         TYPE(PROJ_SUB):: PROJ
@@ -124,7 +124,7 @@ CONTAINS
 
         CALL EXTRACT_ANOMALY(model_in, mpi, domain_in, siga_in )
         CALL EXTRACT_ANOMALY(model_out, mpi,  domain_out)
-
+        CALL PRINTF_LOG('Sanity check of input by SUM: ', SUM(siga_in))
         CALL LOAD_PROJ_DATA(model_out, pr_data)
         CALL READ_PROJECTION_DATA(pr_data, PROJ)
 
@@ -134,6 +134,7 @@ CONTAINS
         siga_out=-HUGE(R_ONE)
         CALL PROJECT_CONDUCTIVITY_GEODETIC_TO_GEOCENTRIC(domain_in, domain_out, siga_in, PROJ, siga_out)
 
+        CALL PRINTF_LOG('Sanity check of output by SUM: ', SUM(siga_out))
         CALL STORE_CONDUCTIVITY(TRIM(input%f_out), siga_out)
     ENDSUBROUTINE
 
