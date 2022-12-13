@@ -366,7 +366,7 @@ CONTAINS
         FIELD_KINDS: DO I=1,SIZE(EH)
             DO J=1, 3
                 cmp_nm(J)=EH(I)//coords_nm(J)
-                IF ( .NOT. OBJECT_EXISTS(file_id_in, TRIM(cmp_nm(J)))) CYCLE FIELD_KINDS
+                IF ( .NOT. OBJECT_EXISTS(file_id_in, Re_prefix//TRIM(cmp_nm(J)))) CYCLE FIELD_KINDS
             ENDDO
             DO J=1, 3
                 CALL READ_ARRAY(file_id_in, TRIM(cmp_nm(J)),EH_cart(J,:) ) 
@@ -375,15 +375,20 @@ CONTAINS
             DO J=1, Ndim(1)
                 CALL PROJECT_VECTOR_FIELD_FROM_CART_TO_SPH_SITE_WISE &
                     (x(J), y(J), PROJ, EH_cart(:, J) , theta(J), phi(J), EH_sph(:, J))
+                theta(J)=RAD2DEG(theta(J))
+                phi(J)=RAD2DEG(phi(J))
             ENDDO
             DO J=1,3
-                CALL WRITE_ARRAY( EH_sph(J,:), TRIM(EH(I)//coords_out(J)) ,  file_id_out)
+                CALL STORE_FIELD_CMP(file_id_out, TRIM(EH(I)//coords_out(J)), EH_sph(J, :), mpi)
             ENDDO
         ENDDO FIELD_KINDS
 
         CALL WRITE_ARRAY( theta, "Theta" ,  file_id_out)
         CALL WRITE_ARRAY( phi, "Phi" ,  file_id_out)
         CALL WRITE_ARRAY( z, "Depth" ,  file_id_out)
+
+        CALL ADD_POSITIONS_ATTRIBUTES(file_id_out, .TRUE.)
+        CALL COPY_MAIN_ATTRIBUTES(file_id_in, file_id_out)
 
 
         CALL FINALIZE_WORK_WITH_FILE(file_id_in)
@@ -455,7 +460,8 @@ CONTAINS
         N=COMMAND_ARGUMENT_COUNT()
         IF (N <4  .OR. N >6) THEN
             PRINT*, "Please provide following inputs: "
-            PRINT*, flag_fields//" or "//flag_conductivity//" or " //flag_topo//" to define what to project"
+            PRINT*, flag_fields//" or "//flag_fields_site//" or "&
+                &//flag_conductivity//" or " //flag_topo//" to define what to project"
             PRINT*, "input and output geometry files - same format as GEMMIE models"
             PRINT*, "input file name and output file name in case of "//flag_fields
             STOP
@@ -518,5 +524,36 @@ CONTAINS
             ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)
             input%f_out=TRIM(arg)
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_POSITIONS_ATTRIBUTES(file_id, SPH)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        LOGICAL, INTENT(IN) :: SPH
+        IF (SPH) THEN
+            CALL ADD_ATTRIBUTE(file_id, "Theta", "units", "degrees")
+            CALL ADD_ATTRIBUTE(file_id, "Phi", "units", "degrees")
+            CALL ADD_ATTRIBUTE(file_id, "Depth", "units", "m")
+            CALL ADD_ATTRIBUTE(file_id, "Phi", "direction", "west-east")
+            CALL ADD_ATTRIBUTE(file_id, "Theta", "direction", "north-south")
+            CALL ADD_ATTRIBUTE(file_id, "Depth", "direction", "down")
+        ELSE
+            CALL ADD_ATTRIBUTE(file_id, "X", "units", "m")
+            CALL ADD_ATTRIBUTE(file_id, "Y", "units", "m")
+            CALL ADD_ATTRIBUTE(file_id, "Z", "units", "m")
+            CALL ADD_ATTRIBUTE(file_id, "Z", "direction", "down")
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE COPY_MAIN_ATTRIBUTES(file_in, file_out)
+        INTEGER(HID_T) :: file_in, file_out
+        REAL(DP) :: freq
+        CHARACTER (len=1024) :: src_tp
+        freq=-R_ONE
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_in, "Frequency", freq)
+        IF (freq>0)  CALL ADD_ATTRIBUTE(file_out, "Frequency", freq)
+        src_tp=''
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_in, "Source type", src_tp)
+        IF (src_tp/='')  CALL ADD_ATTRIBUTE(file_out, "Source type", TRIM(src_tp))
+
     ENDSUBROUTINE
 ENDPROGRAM
