@@ -227,13 +227,15 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: coeffs(-N:N, 1:N, 1:3 )
         COMPLEX(DP), INTENT(OUT) :: E(SIZE(theta_s), E_THETA:E_R, SIZE(phi_s)  )
         COMPLEX(DP), OPTIONAL, INTENT(OUT) :: H(SIZE(theta_s), H_THETA:H_R, SIZE(phi_s)  )
-        REAL(DP) :: PM(SIZE(theta_s),0:N, 0:N)
-        REAL(DP) :: PD(SIZE(theta_s), 0:N, 0:N)
+        REAL(DP), ALLOCATABLE :: PM(:, :, :)
+        REAL(DP), ALLOCATABLE :: PD(:, :, :)
         REAL(DP) :: COS_THETAS(SIZE(theta_s)), SIN_THETAS(SIZE(theta_s))
         COMPLEX(DP) :: EXP_PHI(1:N)
         INTEGER :: I_n, I_m
         INTEGER :: I_theta, I_phi
 
+        ALLOCATE(PM(SIZE(theta_s),0:N, 0:N))
+        ALLOCATE(PD(SIZE(theta_s), 0:N, 0:N))
         COS_THETAS=COS(theta_s)
         SIN_THETAS=SIN(theta_s)
         CALL GET_ASSOCIATED_LEGENDRE_POLYNOMAILS_FOR_ANGLES(SIZE(theta_s),&
