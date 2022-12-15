@@ -602,7 +602,8 @@ PROGRAM PREPARE_RESPONSES
                 CALL prms%PROJ%SPH_TO_CART(colat, lon, X, Y, prms%PROJ%add_data)
                 angle_proj=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(colat, lon, prms%PROJ%add_data))
                 Station%coords=[X, Y, Z]
-                Station%st_name=TRIM(fin_name(I))
+                CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(I), Station%st_name)
+
                 Nfreq=GET_NFREQ_EDI(fstr)
                 ALLOCATE(freqs(Nfreq))
                 ALLOCATE(angles(Nfreq))
@@ -691,6 +692,19 @@ PROGRAM PREPARE_RESPONSES
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
 
+        
+        SUBROUTINE GET_STATION_NAME_BY_FILE_NAME(fname, st_name)
+            CHARACTER(len=*), INTENT(IN) :: fname
+            CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: st_name
+            INTEGER :: I1, I2
+            I1=INDEX(fname, '/', .TRUE.)+1
+            I2=INDEX(fname, '.', .TRUE.)-1
+            IF (I2<0) I2=LEN_TRIM(fname)
+            IF (ALLOCATED(st_name)) DEALLOCATE(st_name)
+            ALLOCATE(CHARACTER(len=I2-I1+1)::st_name)
+            st_name=fname(I1:I2)
+        ENDSUBROUTINE
+        
 
         SUBROUTINE PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
             CHARACTER(len=*), INTENT(IN) :: fout_name

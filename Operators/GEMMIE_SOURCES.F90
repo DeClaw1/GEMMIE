@@ -87,11 +87,17 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
         COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
 
-        COMPLEX(DP) :: tot_coeffs(-SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2), 1:3 )
+        COMPLEX(DP), ALLOCATABLE :: tot_coeffs(:,:,: )
         INTEGER:: N
         N=SIZE(external_coeffs,2)
+        ALLOCATE(tot_coeffs(-N: N, 1:N, 1:3 ))
         tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs )
-        CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
+        IF (SIZE(E)<SIZE(theta_s)*N**2) THEN
+            CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
+        ELSE
+            CALL GET_FIELDS_BY_COEFFICIENTS_MEM_OPT(N, theta_s, phi_s, tot_coeffs, E, H) 
+        ENDIF
+
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
@@ -103,9 +109,10 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R )
         COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R )
 
-        COMPLEX(DP) :: tot_coeffs(-SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2), 1:3 )
+        COMPLEX(DP), ALLOCATABLE :: tot_coeffs(:,:,: )
         INTEGER:: N
         N=SIZE(external_coeffs,2)
+        ALLOCATE(tot_coeffs(-N: N, 1:N, 1:3 ))
         tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs )
         CALL GET_FIELDS_BY_COEFFICIENTS_SITE_WISE(N,theta_s, phi_s, tot_coeffs, E, H)
         H=H*bkg%MainSphereRadius 
@@ -119,11 +126,10 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E_bkg_sph(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
 
-        COMPLEX(DP) :: tot_coeffs(Anomaly%Nr, -SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2),3)
-
+        COMPLEX(DP), ALLOCATABLE :: tot_coeffs(:,:,:,: )
         INTEGER ::   N
-
         N=SIZE(external_coeffs,2)
+        ALLOCATE(tot_coeffs(Anomaly%Nr, -N: N, 1:N, 1:3 ))
         tot_coeffs=GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, external_coeffs)
         CALL GET_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
             Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, E_bkg_sph)
@@ -289,6 +295,76 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE GET_FIELDS_BY_COEFFICIENTS_MEM_OPT(N,theta_s, phi_s, coeffs, E, H) 
+        INTEGER, INTENT(IN) :: N
+        REAL(DP), INTENT(IN) :: theta_s(:)
+        REAL(DP), INTENT(IN) :: phi_s(:)
+        COMPLEX(DP), INTENT(IN) :: coeffs(-N:N, 1:N, 1:3 )
+        COMPLEX(DP), INTENT(OUT) :: E(SIZE(theta_s), E_THETA:E_R, SIZE(phi_s)  )
+        COMPLEX(DP), OPTIONAL, INTENT(OUT) :: H(SIZE(theta_s), H_THETA:H_R, SIZE(phi_s)  )
+        REAL(DP), ALLOCATABLE :: PM(:, :)
+        REAL(DP), ALLOCATABLE :: PD(:, :)
+        REAL(DP) :: COS_THETAS(SIZE(theta_s)), SIN_THETAS(SIZE(theta_s))
+        COMPLEX(DP) :: EXP_PHI(1:N)
+        INTEGER :: I_n, I_m
+        INTEGER :: I_theta, I_phi
+
+        COS_THETAS=COS(theta_s)
+        SIN_THETAS=SIN(theta_s)
+        ALLOCATE(PM(0:N, 0:N), PD(0:N, 0:N))
+        E=C_ZERO
+        IF (PRESENT(H)) H=C_ZERO
+        DO I_phi=1, SIZE(phi_s)
+            DO I_m=1, N
+                EXP_PHI(I_m)=EXP(C_IONE*I_m*phi_s(I_phi))
+            ENDDO
+            DO I_theta=1, SIZE(theta_s)
+                CALL GET_ASSOCIATED_LEGENDRE_POLYNOMAILS_FOR_ANGLES(&
+                    N, COS_THETAS(I_theta), SIN_THETAS(I_theta),  PM, PD)
+                DO I_n=1,N
+
+                    E(I_theta, E_PHI, I_phi)=&
+                        E(I_theta, E_PHI, I_phi)+coeffs(0,I_n,1)*PD(0,I_n)
+                    IF (PRESENT(H)) THEN
+
+                        H(I_theta, H_THETA, I_phi)=&
+                            H(I_theta, H_THETA, I_phi)-coeffs(0,I_n,2)*PD(0, I_n)
+
+                        H(I_theta, H_R, I_phi)=&
+                            H(I_theta, H_R, I_phi)-coeffs(0,I_n,3)*PM(0, I_n)
+                    ENDIF
+
+                    DO I_m=1, I_n
+
+                        E(I_theta, E_THETA, I_phi)=E(I_theta, E_THETA, I_phi)&
+                            -C_IONE*I_m*coeffs(I_m, I_n, 1)*PM(I_m, I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
+                            +C_IONE*I_m*coeffs(-I_m ,I_n, 1)*PM(I_m, I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
+
+                        E(I_theta, E_PHI, I_phi)=E(I_theta, E_PHI, I_phi)&
+                            +coeffs(I_m, I_n, 1)*PD(I_m, I_n)*EXP_PHI(I_m)&
+                            +coeffs(-I_m ,I_n, 1)*PD(I_m, I_n)*CONJG(EXP_PHI(I_m))
+
+                        IF (PRESENT(H)) THEN
+
+                            H(I_theta, H_THETA, I_phi)=H(I_theta, H_THETA, I_phi)&
+                                -coeffs(I_m,I_n,2)*PD(I_m, I_n)*EXP_PHI(I_m)&
+                                -coeffs(-I_m,I_n,2)*PD(I_m, I_n)*CONJG(EXP_PHI(I_m))
+
+                            H(I_theta, H_PHI, I_phi)=H(I_theta, H_PHI, I_phi)&
+                                -C_IONE*I_m*coeffs(I_m,I_n,2)*PM(I_m, I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
+                                +C_IONE*I_m*coeffs(-I_m,I_n,2)*PM(I_m, I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
+
+                            H(I_theta, H_R, I_phi)= H(I_theta, H_R, I_phi)&
+                                -coeffs(I_m,I_n,3)*PM(I_m, I_n)*EXP_PHI(I_m)&
+                                -coeffs(-I_m,I_n,3)*PM(I_m, I_n)*CONJG(EXP_PHI(I_m))
+
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
     SUBROUTINE GET_FIELDS_BY_COEFFICIENTS_SITE_WISE(N,theta_s, phi_s, coeffs, E, H) 
         INTEGER, INTENT(IN) :: N
         REAL(DP), INTENT(IN) :: theta_s(:)
@@ -368,18 +444,22 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E(Nr,SIZE(theta_s)-1 , E_THETA:E_R, Nphi(1):Nphi(2)  )
 
         INTEGER, PARAMETER :: Ng=16
-        REAL(DP) :: PM(Ng, 0:N, 0:N)
-        REAL(DP) :: PD(Ng, 0:N, 0:N)
+        REAL(DP), ALLOCATABLE :: PM(:, :, :)
+        REAL(DP), ALLOCATABLE :: PD(:, :, :)
         REAL(DP) :: COS_THETAS(Ng), SIN_THETAS(Ng)
         REAL(DP) :: W(Ng), x(Ng)
-        REAL(DP) :: PM_INT(0:N, 0:N)
-        REAL(DP) :: PD_INT(0:N, 0:N)
+        REAL(DP), ALLOCATABLE :: PM_INT(:, :)
+        REAL(DP), ALLOCATABLE :: PD_INT(:, :)
         COMPLEX(DP) :: EXP_PHI(1:N, Nphi(1):Nphi(2))
         REAL(DP) :: dphi2, phi0
         REAL(DP) :: Stheta
         INTEGER :: I_n, I_m
         INTEGER :: I_theta, I_phi, J_n
 
+        ALLOCATE(PM(Ng, 0:N, 0:N))
+        ALLOCATE(PD(Ng, 0:N, 0:N))
+        ALLOCATE(PM_INT(0:N, 0:N))
+        ALLOCATE(PD_INT(0:N, 0:N))
         E=C_ZERO
         dphi2=dphi/R_TWO
         DO I_phi=Nphi(1), Nphi(2)
