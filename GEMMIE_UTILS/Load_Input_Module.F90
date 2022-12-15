@@ -1414,6 +1414,9 @@ CONTAINS
 
         CALL FSON_GET(input_data, "Receivers.Phis", tmp)
 
+        CALL SET_IF_DEFINED(input_data, "Receivers.Site wise", &
+            recvs%site_wise)
+        IF (mpi%comm_size>1) recvs%site_wise=.FALSE.
         IF( ASSOCIATED(pType)) THEN
             IF (problem_type==PROBLEM_SPHERICAL_1D) THEN
                 IF (ASSOCIATED(tmp)) THEN
@@ -1426,6 +1429,9 @@ CONTAINS
 
             ELSEIF (ASSOCIATED(pAnomaly)) THEN
                 Anomaly=LOAD_SPHERICAL_DOMAIN_SHAPE(input_data, "Anomaly", RE, mpi)
+                recvs%site_wise=.FALSE.
+            ELSE
+                recvs%site_wise=.FALSE.
             ENDIF
         ELSE
             IF (ASSOCIATED(pAnomaly)) THEN
@@ -1435,6 +1441,7 @@ CONTAINS
                 CALL LOGGER_WRN("Values from Receivers.Phis are ignored for 3D problem!")
                 CALL LOGGER_WRN("Phi coordinates of Receivers are set to the anomaly cells centres")
             ENDIF
+            recvs%site_wise=.FALSE.
         ENDIF
 
 
@@ -1466,6 +1473,9 @@ CONTAINS
             CALL LOGGER_ERROR("The problem type is not quasi 1D to use only source domain")
             CALL FINALIZE_GEMMIE()
             STOP 23
+        ENDIF
+        IF (recvs%site_wise) THEN
+            CALL LOGGER('Fields will be computed sitewise !!!')
         ENDIF
 
     ENDFUNCTION

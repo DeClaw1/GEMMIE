@@ -178,6 +178,7 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP), ALLOCATABLE :: phis (:)
         INTEGER :: Nphi_loc(2)
         LOGICAL :: thetas_by_source=.FALSE.
+        LOGICAL :: site_wise=.FALSE.
     ENDTYPE
 
     TYPE :: INVERSION_INPUT

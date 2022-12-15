@@ -20,6 +20,7 @@ MODULE  GLOBE_SOURCES
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
+    PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE
     PUBLIC :: CALCULATE_C1_RESPONSE, CALCULATE_Q_RESPONSES_MANY_FREQ
     PUBLIC :: CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
     PUBLIC :: SCALARS_FOR_TIPPERS_S2A
@@ -90,8 +91,23 @@ CONTAINS
         INTEGER:: N
         N=SIZE(external_coeffs,2)
         tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs )
-        PRINT*, tot_coeffs
         CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
+        H=H*bkg%MainSphereRadius 
+    ENDSUBROUTINE
+
+    SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE(bkg,  Nr, external_coeffs, theta_s, phi_s, E, H) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        INTEGER, INTENT(IN) ::   Nr
+        COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
+        REAL(DP) :: theta_s(:), phi_s(:)
+        COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R )
+        COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R )
+
+        COMPLEX(DP) :: tot_coeffs(-SIZE(external_coeffs,2):SIZE(external_coeffs,2), 1:SIZE(external_coeffs,2), 1:3 )
+        INTEGER:: N
+        N=SIZE(external_coeffs,2)
+        tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs )
+        CALL GET_FIELDS_BY_COEFFICIENTS_SITE_WISE(N,theta_s, phi_s, tot_coeffs, E, H)
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
@@ -271,6 +287,74 @@ CONTAINS
                 ENDDO
             ENDIF
         ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_FIELDS_BY_COEFFICIENTS_SITE_WISE(N,theta_s, phi_s, coeffs, E, H) 
+        INTEGER, INTENT(IN) :: N
+        REAL(DP), INTENT(IN) :: theta_s(:)
+        REAL(DP), INTENT(IN) :: phi_s(:)
+        COMPLEX(DP), INTENT(IN) :: coeffs(-N:N, 1:N, 1:3 )
+        COMPLEX(DP), INTENT(OUT) :: E(SIZE(theta_s), E_THETA:E_R  )
+        COMPLEX(DP),  INTENT(OUT) :: H(SIZE(theta_s), H_THETA:H_R )
+        REAL(DP) :: PM(SIZE(theta_s),0:N, 0:N)
+        REAL(DP) :: PD(SIZE(theta_s), 0:N, 0:N)
+        REAL(DP) :: COS_THETAS(SIZE(theta_s)), SIN_THETAS(SIZE(theta_s))
+        COMPLEX(DP) :: EXP_PHI(1:N)
+        INTEGER :: I_n, I_m
+        INTEGER :: I_theta, I_phi
+
+        COS_THETAS=COS(theta_s)
+        SIN_THETAS=SIN(theta_s)
+        CALL GET_ASSOCIATED_LEGENDRE_POLYNOMAILS_FOR_ANGLES(SIZE(theta_s),&
+            N, COS_THETAS, SIN_THETAS,  PM, PD)
+        E=C_ZERO
+        H=C_ZERO
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(I_phi, I_theta, I_m, I_n, &
+        !$OMP & EXP_PHI)
+        !$OMP DO SCHEDULE (DYNAMIC)
+        DO I_phi=1, SIZE(phi_s)
+            DO I_m=1, N
+                EXP_PHI(I_m)=EXP(C_IONE*I_m*phi_s(I_phi))
+            ENDDO
+            I_theta=I_phi
+            DO I_n=1,N
+
+                E(I_theta, E_PHI)=&
+                    E(I_theta, E_PHI)+coeffs(0,I_n,1)*PD(I_theta, 0,I_n)
+
+                H(I_theta, H_THETA)=&
+                    H(I_theta, H_THETA)-coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
+
+                H(I_theta, H_R)=&
+                    H(I_theta, H_R)-coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
+
+                DO I_m=1, I_n
+
+                    E(I_theta, E_THETA)=E(I_theta, E_THETA)&
+                        -C_IONE*I_m*coeffs(I_m,I_n,1)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
+                        +C_IONE*I_m*coeffs(-I_m,I_n,1)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
+
+                    E(I_theta, E_PHI)=E(I_theta, E_PHI)&
+                        +coeffs(I_m,I_n,1)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
+                        +coeffs(-I_m,I_n,1)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
+
+                    H(I_theta, H_THETA)=H(I_theta, H_THETA)&
+                        -coeffs(I_m,I_n,2)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
+                        -coeffs(-I_m,I_n,2)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
+
+                    H(I_theta, H_PHI)=H(I_theta, H_PHI)&
+                        -C_IONE*I_m*coeffs(I_m,I_n,2)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
+                        +C_IONE*I_m*coeffs(-I_m,I_n,2)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
+
+                    H(I_theta, H_R)= H(I_theta, H_R)&
+                        -coeffs(I_m,I_n,3)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)&
+                        -coeffs(-I_m,I_n,3)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
+
+                ENDDO
+            ENDDO
+        ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
 

@@ -2927,9 +2927,13 @@ CONTAINS
 
         L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-
-        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
-            run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+        IF ( run_data%sph_recvs%site_wise) THEN
+            CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
+                run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1))
+        ELSE
+            CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
+                run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+        ENDIF
 
     ENDSUBROUTINE
 
