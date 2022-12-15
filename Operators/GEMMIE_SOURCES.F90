@@ -92,7 +92,7 @@ CONTAINS
         N=SIZE(external_coeffs,2)
         ALLOCATE(tot_coeffs(-N: N, 1:N, 1:3 ))
         tot_coeffs=GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs )
-        IF (SIZE(E)<SIZE(theta_s)*N**2) THEN
+        IF (SIZE(E)>SIZE(theta_s)*N**2) THEN
             CALL GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, tot_coeffs, E, H)
         ELSE
             CALL GET_FIELDS_BY_COEFFICIENTS_MEM_OPT(N, theta_s, phi_s, tot_coeffs, E, H) 
