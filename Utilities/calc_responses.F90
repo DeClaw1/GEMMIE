@@ -609,7 +609,7 @@ PROGRAM PREPARE_RESPONSES
                 ALLOCATE(angles(Nfreq))
 
                 CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
-                CALL READ_VALUES_EDI(fstr, ROT_nm, angles)
+                CALL READ_VALUES_EDI(fstr, ROT_nm, angles, .TRUE.)
 
                 IF (Rtp==Impedance_Tensor) THEN
                     ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
@@ -899,18 +899,27 @@ PROGRAM PREPARE_RESPONSES
 
 
 
-        SUBROUTINE READ_VALUES_EDI(fstr,val_name, val_arr)
+        SUBROUTINE READ_VALUES_EDI(fstr,val_name, val_arr, ignore)
             CHARACTER(len=*), INTENT(IN) :: fstr
             CHARACTER(len=*), INTENT(IN) :: val_name
             REAL(DP), INTENT(OUT) :: val_arr(:)
+            LOGICAL, INTENT(IN), OPTIONAL :: ignore
             CHARACTER(len=*), PARAMETER :: FC='>'
             INTEGER :: Knm, Keol 
+            LOGICAL :: ign
             Knm=INDEX(fstr, FC//TRIM(val_name))
+            ign=.FALSE.
+            IF (PRESENT(ignore)) ign=ignore
             IF (Knm==0) THEN
                 CALL LOGGER("There are no values for "//TRIM(val_name))
-                CALL LOGGER("MAALI")
-                CALL FINALIZE_GEMMIE()
-                STOP
+                IF (.NOT. ign) THEN
+                    CALL LOGGER("MAALI")
+                    CALL FINALIZE_GEMMIE()
+                    STOP
+                ELSE
+                    val_arr=R_ZERO
+                    RETURN
+                ENDIF
             ENDIF
             Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
             READ(fstr(Keol:),*) val_arr
