@@ -46,6 +46,7 @@ c
 c=============================================================================
 c           Modified by Mikhail Kruglyakov, University of Otago,
 c           2021,2022          for use in GEMMIE/PGIEM2G projects 
+c           2023
 c=============================================================================
 
       module LBFGSB_MODULE
@@ -2590,6 +2591,8 @@ c     Determine the maximum step length.
       else
          stp = one
       endif 
+      stp= max(stp, nearest(zero, one))
+      stp= min(stp, nearest(stpmx, -one))
 
       call dcopy(n,x,1,t,1)
       call dcopy(n,g,1,r,1)
@@ -3591,6 +3594,14 @@ c     Argonne National Laboratory and University of Minnesota.
 c     Brett M. Averick, Richard G. Carter, and Jorge J. More'. 
 c
 c     **********
+c=============================================================================
+c           Modified by Mikhail Kruglyakov, University of Otago,
+c           2023         
+c           Remove most of checks for input arguments due to 
+c           1)The origins for "incorrect" input are rounding errors
+c           2)The are NO proper processing of ERROR state in caller of
+c           this subroutine due to 1
+c=============================================================================
       double precision zero,p5,p66
       parameter(zero=0.0d0,p5=0.5d0,p66=0.66d0)
       double precision xtrapl,xtrapu
@@ -3607,18 +3618,14 @@ c     Initialization block.
 
 c        Check the input arguments for errors.
 
-         if (stp .lt. stpmin) task = 'ERROR: STP .LT. STPMIN'
-         if (stp .gt. stpmax) task = 'ERROR: STP .GT. STPMAX'
-         if (g .ge. zero) task = 'ERROR: INITIAL G .GE. ZERO'
          if (ftol .lt. zero) task = 'ERROR: FTOL .LT. ZERO'
          if (gtol .lt. zero) task = 'ERROR: GTOL .LT. ZERO'
          if (xtol .lt. zero) task = 'ERROR: XTOL .LT. ZERO'
-         if (stpmin .lt. zero) task = 'ERROR: STPMIN .LT. ZERO'
-         if (stpmax .lt. stpmin) task = 'ERROR: STPMAX .LT. STPMIN'
 
-c        Exit if there are errors on input.
 
-         if (task(1:5) .eq. 'ERROR') return
+         if (task(1:5) .eq. 'ERROR') then
+             CALL LOGGER_ERROR(task)
+         endif
 
 c        Initialize local variables.
 
