@@ -3,7 +3,6 @@ MODULE OPTIMIZATION_MODULE
     USE GEMMIE_CONSTANTS
     USE LOGGER_MODULE
     USE TIMER_MODULE
-    USE MPI_UTILITIES_MODULE
     USE CHECK_MEMORY
     USE LBFGSB_MODULE
     USE IO_UTILITIES
@@ -32,6 +31,7 @@ MODULE OPTIMIZATION_MODULE
             CLASS(*), INTENT(IN), POINTER :: func_data
             LOGICAL  :: res
         ENDFUNCTION
+
     ENDINTERFACE
 
     INTERFACE OPT_SOLVER_LOG
@@ -45,12 +45,37 @@ MODULE OPTIMIZATION_MODULE
     INTEGER, PUBLIC, PARAMETER :: LN_UNDEFINED=-1
     INTEGER, PUBLIC,  PARAMETER :: LN_ARMIJO=2
     INTEGER, PUBLIC,  PARAMETER :: LN_WOLFE=3
+
+    TYPE LBFGS_STATE
+        INTEGER  ::  L, L_mem
+        REAL(DP) :: f
+        CHARACTER(len=60) :: task, csave
+        LOGICAL                :: lsave(4)
+        INTEGER                :: isave(44)
+        REAL(DP)               :: dsave(29)
+        REAL(DP), ALLOCATABLE  :: x(:)
+        INTEGER,  ALLOCATABLE  :: iwa(:)
+        REAL(DP), ALLOCATABLE  :: wa(:)
+        REAL(DP), ALLOCATABLE  :: g(:)
+    ENDTYPE
+
+    INTERFACE 
+        SUBROUTINE STORE_LBFGS_STATE(state, fname )
+            IMPORT LBFGS_STATE
+            TYPE(LBFGS_STATE), INTENT(IN) :: state
+            CHARACTER(len=*), INTENT(IN) :: fname
+        ENDSUBROUTINE
+    ENDINTERFACE
+
     TYPE LBFGS_DATA
         INTEGER :: L, L_mem
         INTEGER,  ALLOCATABLE  :: nbd(:)
         REAL(DP), ALLOCATABLE  :: l_bnd(:), u_bnd(:)
         REAL(DP) :: factr, pgtol
         CHARACTER(len=:), ALLOCATABLE :: log_file
+        TYPE(LBFGS_STATE), ALLOCATABLE :: state
+        PROCEDURE( STORE_LBFGS_STATE), POINTER, NOPASS :: STORE_STATE=>NULL()
+        CHARACTER(len=:), ALLOCATABLE :: store_name
     ENDTYPE
 
     TYPE GRAD_METHOD_DATA
@@ -78,8 +103,9 @@ MODULE OPTIMIZATION_MODULE
     PUBLIC :: CALC_TARGET_FUNC_TYPE
     PUBLIC :: CALC_GRADIENT_TYPE
     PUBLIC :: CHECK_SMALL_FUNC_TYPE
+    PUBLIC :: STORE_LBFGS_STATE
 
-    PUBLIC :: LBFGS_DATA
+    PUBLIC :: LBFGS_DATA, LBFGS_STATE
     PUBLIC :: LBFGS_METHOD
     PUBLIC :: GRAD_METHOD_DATA, GRADIENT_DESCENT_METHOD
     PUBLIC :: GRADIENT_BB_METHOD, GRADIENT_CG_METHOD
@@ -87,63 +113,86 @@ MODULE OPTIMIZATION_MODULE
 CONTAINS
 
     SUBROUTINE LBFGS_METHOD(lbfgs_prms, func_ptr, grad_ptr, chk_ptr, func_data,  x_res)
-        TYPE(LBFGS_DATA), INTENT(IN) :: lbfgs_prms
+        TYPE(LBFGS_DATA), INTENT(INOUT) :: lbfgs_prms
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
         PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
         PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT):: x_res(:)
-        CHARACTER(len=60) :: task, csave
         INTEGER,  PARAMETER    :: iprint = 1
-        LOGICAL                :: lsave(4)
-        INTEGER                :: isave(44)
-        REAL(DP)               :: dsave(29)
-        INTEGER,  ALLOCATABLE  :: iwa(:)
-        REAL(DP), ALLOCATABLE  :: wa(:)
-        REAL(DP), ALLOCATABLE  :: g(:)
-        REAL(DP) :: f
         INTEGER :: U, L, Itask, L_mem
         LOGICAL :: is_small
-        L=SIZE(x_res)
-        L_mem=lbfgs_prms%l_mem
 
-        ALLOCATE (g(L)) 
-        ALLOCATE ( iwa(3*L) )
-        ALLOCATE ( wa(2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem) )
-
+        IF ( .NOT. ALLOCATED(lbfgs_prms%state)) THEN
+            ALLOCATE(lbfgs_prms%state)
+            L=SIZE(x_res)
+            L_mem=lbfgs_prms%l_mem
+            lbfgs_prms%state%L=L
+            lbfgs_prms%state%L_mem=L_mem
+            ALLOCATE(lbfgs_prms%state%x(SIZE(x_res)))
+            lbfgs_prms%state%x=x_res
+            ALLOCATE ( lbfgs_prms%state%g(L)) 
+            ALLOCATE ( lbfgs_prms%state%iwa(3*L) )
+            ALLOCATE ( lbfgs_prms%state%wa(2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem) )
+            lbfgs_prms%state%g=R_ZERO
+            lbfgs_prms%state%iwa=0
+            lbfgs_prms%state%wa=R_ZERO
+            lbfgs_prms%state%task='START'
+        ENDIF
 
         U=OPEN_FOR_WRITE(lbfgs_prms%log_file)
-        isave(24)=U
-        task='START'
-        LBFGS_LOOP: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
-                task.eq.'START') 
+        lbfgs_prms%state%isave(24)=U
+        ASSOCIATE( & 
+                L=>     lbfgs_prms%state%L, &
+                L_mem=> lbfgs_prms%state%L_mem, &
+                x=>     lbfgs_prms%state%x,     &
+                f=>     lbfgs_prms%state%f,     &
+                g=>     lbfgs_prms%state%g,    &
+                wa=>    lbfgs_prms%state%wa,    &
+                iwa=>   lbfgs_prms%state%iwa,   &
+                task=>  lbfgs_prms%state%task,  &
+                csave=> lbfgs_prms%state%csave, &
+                lsave=> lbfgs_prms%state%lsave, &
+                isave=> lbfgs_prms%state%isave, &
+                dsave=> lbfgs_prms%state%dsave  &
+                )
+            LBFGS_LOOP: DO WHILE( task(1:2).eq.'FG' .or. task.eq.'NEW_X' .or. &
+                    task.eq.'START') 
 
 
-            CALL SETULB ( L, L_mem, x_res, lbfgs_prms%l_bnd, lbfgs_prms%u_bnd, lbfgs_prms%nbd, &
-                f, g, lbfgs_prms%factr, lbfgs_prms%pgtol, &
-                wa, iwa, task, iprint,&
-                csave, lsave, isave, dsave )
+                CALL SETULB ( L, L_mem, x, lbfgs_prms%l_bnd, lbfgs_prms%u_bnd, lbfgs_prms%nbd, &
+                    f, g, lbfgs_prms%factr, lbfgs_prms%pgtol, &
+                    wa, iwa, task, iprint,&
+                    csave, lsave, isave, dsave )
 
-            Itask=TASK_STR_2_NUM(task)
+                Itask=TASK_STR_2_NUM(task)
 
-            SELECTCASE(Itask)
-                CASE (LBFGS_FWD_RUN)
-                    CALL func_ptr(x_res, func_data, f)
-                    IF (ASSOCIATED(chk_ptr)) THEN
-                        is_small=chk_ptr(f, func_data)
-                        IF (is_small) THEN
-                            EXIT LBFGS_LOOP
+                SELECTCASE(Itask)
+                    CASE (LBFGS_FWD_RUN)
+                        CALL func_ptr(x, func_data, f)
+                        IF (ASSOCIATED(chk_ptr)) THEN
+                            is_small=chk_ptr(f, func_data)
+                            IF (is_small) THEN
+                                EXIT LBFGS_LOOP
+                            ENDIF
                         ENDIF
-                    ENDIF
-                    CALL grad_ptr(x_res, func_data, g)
-                CASE (LBFGS_STOP, LBFGS_CONVERGED, LBFGS_ERROR)
-                    EXIT LBFGS_LOOP
-                CASE (LBFGS_NEW_X)
-                    CYCLE LBFGS_LOOP
-                CASE DEFAULT
-            ENDSELECT
-        ENDDO LBFGS_LOOP
-
+                        CALL grad_ptr(x, func_data, g)
+                    CASE (LBFGS_STOP, LBFGS_CONVERGED, LBFGS_ERROR)
+                        IF (ASSOCIATED(lbfgs_prms%STORE_STATE)) THEN
+                            CALL lbfgs_prms%STORE_STATE(lbfgs_prms%state, lbfgs_prms%store_name)
+                        ENDIF
+                        DEALLOCATE(lbfgs_prms%state)
+                        EXIT LBFGS_LOOP
+                    CASE (LBFGS_NEW_X)
+                        IF (ASSOCIATED(lbfgs_prms%STORE_STATE)) THEN
+                            CALL lbfgs_prms%STORE_STATE(lbfgs_prms%state, lbfgs_prms%store_name)
+                        ENDIF
+                        CYCLE LBFGS_LOOP
+                    CASE DEFAULT
+                ENDSELECT
+            ENDDO LBFGS_LOOP
+            x_res=x
+        ENDASSOCIATE
         CLOSE (U)
 
     ENDSUBROUTINE

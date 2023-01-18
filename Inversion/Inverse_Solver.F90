@@ -10,6 +10,8 @@ MODULE INVERSE_SOLVER_MODULE
     USE LOAD_INPUT_MODULE
     USE Distributed_IO_Module
     USE HDF5_IO
+    USE HDF5_IO_UTILITIES_MODULE
+
     USE RECEIVERS_UTILS_MODULE
     USE CONTAINERS_MODULE
     USE ARRAYS_UTILITIES
@@ -19,10 +21,11 @@ MODULE INVERSE_SOLVER_MODULE
     USE STABILIZERS_MODULE
     USE RESPONSES_IO
     USE MODEL_DATA_MODULE
-    USE LBFGSB_MODULE
     USE IO_UTILITIES
     USE OPTIMIZATION_MODULE
+
     IMPLICIT NONE
+
     PRIVATE
 
 
@@ -325,6 +328,21 @@ CONTAINS
                 lbfgs_prms%log_file=LBFGS_LOG_FILE
                 CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                     lbfgs_prms%log_file )
+
+                IF (inv_params%lbfgs_state_in/='') THEN
+                    ALLOCATE(lbfgs_prms%state)
+                    CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
+                        inv_params%lbfgs_state_in)
+                    CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
+                ENDIF
+
+                IF (inv_params%lbfgs_state_in/='') THEN
+                    CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
+                        inv_params%lbfgs_state_out)
+                    lbfgs_prms%STORE_STATE=>SAVE_LBFGS_STATE
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(inv_params%lbfgs_state_out)):: lbfgs_prms%store_name)
+                    lbfgs_prms%store_name=inv_params%lbfgs_state_out
+                ENDIF
 
                 IF ( use_dm ) THEN
                     x(1:Nm)=m_data%m
@@ -793,21 +811,61 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    FUNCTION  TASK_STR_2_NUM(task) RESULT(Itask)
-        CHARACTER(len=60), INTENT(IN) :: task
-        INTEGER :: Itask
-        Itask=LBFGS_STOP
-        IF (task(1:2)=='FG') THEN
-            Itask=LBFGS_FWD_RUN
-        ELSEIF(task(1:5)=='NEW_X') THEN
-            Itask=LBFGS_NEW_X
-        ELSEIF(task(1:5)=='ERROR') THEN
-            Itask=LBFGS_ERROR
-        ELSEIF (task(1:11)=='CONVERGENCE') THEN 
-            Itask=LBFGS_CONVERGED
-        ENDIF
 
-    ENDFUNCTION
+    SUBROUTINE SAVE_LBFGS_STATE(state, fname)
+        TYPE (LBFGS_STATE), INTENT(IN ) :: state
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T) :: file_id
+        IF (fname=='') RETURN
+        CALL CREATE_EMPTY_FILE(fname)
+        CALL OPEN_FILE_RW(fname, file_id)
+        CALL WRITE_ARRAY(state%x, 'x', file_id)
+        CALL ADD_ATTRIBUTE(file_id, 'task',  state%task)
+        CALL ADD_ATTRIBUTE(file_id, 'csave',  state%csave)
+        CALL WRITE_ARRAY(state%lsave, 'lsave', file_id)
+        CALL WRITE_ARRAY(state%isave, 'isave', file_id)
+        CALL WRITE_ARRAY(state%dsave, 'dsave', file_id)
+        CALL WRITE_ARRAY(state%iwa, 'iwa', file_id)
+        CALL WRITE_ARRAY(state%wa, 'wa', file_id)
+        CALL WRITE_ARRAY(state%g,'g', file_id)
+        CALL ADD_ATTRIBUTE(file_id, 'f',  state%f)
+        CALL ADD_ATTRIBUTE(file_id, 'L',  state%L)
+        CALL ADD_ATTRIBUTE(file_id, 'L_mem',  state%L_mem)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_LBFGS_STATE(fname, state)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE (LBFGS_STATE), INTENT(INOUT) :: state
+        INTEGER(HID_T) :: file_id
+        INTEGER :: N
+        CALL OPEN_FILE_RD(fname, file_id)
+
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'f',  state%f)
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'L',  state%L)
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'L_mem',  state%L_mem)
+
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'task',  state%task)
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'csave',  state%csave)
+        
+        CALL READ_ARRAY  (file_id, 'lsave', state%lsave)
+        CALL READ_ARRAY (file_id, 'isave', state%isave)
+        CALL READ_ARRAY (file_id, 'dsave', state%dsave)
+
+        ALLOCATE(state%x(state%L))
+        CALL READ_ARRAY  (file_id, 'x', state%x)
+        ALLOCATE(state%g(state%L))
+        CALL READ_ARRAY  (file_id, 'g', state%g)
+
+        ALLOCATE ( state%iwa(3*state%L) )
+        CALL READ_ARRAY  (file_id, 'iwa', state%iwa)
+
+        N=2*state%L_mem*state%L + 5*state%L + 11*state%L_mem**2 + 8*state%L_mem
+        ALLOCATE ( state%wa(N) )
+        CALL READ_ARRAY  (file_id, 'wa', state%wa)
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
 
 
     SUBROUTINE CALCULATE_TARGET_FUNCTION(inv_problem)

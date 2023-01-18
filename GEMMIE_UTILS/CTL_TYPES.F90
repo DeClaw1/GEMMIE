@@ -189,6 +189,9 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: final_responses
         CHARACTER (len=:), ALLOCATABLE :: solver_type
 
+        CHARACTER (len=:), ALLOCATABLE :: lbfgs_state_in
+        CHARACTER (len=:), ALLOCATABLE :: lbfgs_state_out
+
         LOGICAL :: Normalize_by_Nrf=.TRUE.
         LOGICAL :: search_DM=.FALSE.
         LOGICAL :: use_DM=.FALSE.

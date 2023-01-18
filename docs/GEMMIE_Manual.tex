@@ -406,28 +406,30 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
 \label{inversion_section}
 
 \begin{verbatim}
-"Inversion":{
-"Observations":	"ZW_24_th_2.h5",
+    "Inversion":{
+    "Observations":	"ZW_24_th_2.h5",
 
-"Use distortion matrix": false,
-"Optimize distortion matrix": false,
-"Search for distortion matrix at start": false,
+    "Use distortion matrix": false,
+    "Optimize distortion matrix": false,
+    "Search for distortion matrix at start": false,
 
-"Interpolate to Receivers": true,
-"Final responses":"fin_resp.h5",
-"Initial model" : "init_model.h5", 
-"Final model": "fin_cond.h5",
-"Lambda": 0.01,
-"Optimization solver": "LBFGS", 
-"Total misfit threshold" : 1,
-"Maximal misfit threshold" : 1,
-"Gradient threshold" : 1e-5,
-"Bounded optimization":  true,
-"Maximal conductivity" : 0.25,
-"Minimal conductivity" : 1e-5,
-"Stabilizer type": 2,
-"Stabilizer parameters" :1,
-"LBFGS memory size": 25
+    "Interpolate to Receivers": true,
+    "Final responses":"fin_resp.h5",
+    "Initial model" : "init_model.h5", 
+    "Final model": "fin_cond.h5",
+    "Lambda": 0.01,
+    "Optimization solver": "LBFGS", 
+    "Load LBFGS state" : "LBFGS_old",
+    "Save LBFGS state" : "LBFGS_new", 
+    "Total misfit threshold" : 1,
+    "Maximal misfit threshold" : 1,
+    "Gradient threshold" : 1e-5,
+    "Bounded optimization":  true,
+    "Maximal conductivity" : 0.25,
+    "Minimal conductivity" : 1e-5,
+    "Stabilizer type": 2,
+    "Stabilizer parameters" :1,
+    "LBFGS memory size": 25
 },
 \end{verbatim}
 
@@ -457,6 +459,8 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Minimal conductivity" |:  minimum conductivity value in S/m.
 	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} w(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{sec_inv_inpt}).
 	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction.
+	\item \verb|"Load LBFGS state"| : the name of file with stored internal state of LBFGS solver from run before. If provided, the LBFGS will be restarted from this  state. NO CONSISTENCY CHECK with other parameters!
+	\item \verb|"Store LBFGS state"| : the name of file to store internal state of LBFGS solver. If provided, the LBFGS internal store  will be (re)written to this file at each iteration.
 	\item \verb|"Store tensors"|:\textit{true} (default) or \textit{false} keep tensors in RAM between calculations at different frequencies or not. Allows to use trade-off between memory consumption and speed.
 	\item \verb|"Store fields for responses"|: \textit{true} (default) or \textit{false} write the electric and magnetic fields used to compute the responses to the output file. The written fields will be rotated to the original (usually geographic) coordinate system but not multiplied by the distortion matrix.
 
