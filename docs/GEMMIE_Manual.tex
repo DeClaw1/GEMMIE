@@ -24,6 +24,7 @@ The following libraries are necessary for the use of GEMMIE:
 	\item PROJ library (\url{https://proj.org}), if you plan to use it for projections from geodetic to Cartesian coordinate system or vice versa. Not well-tested for now.
 \end{itemize}
 As HDF5-based formats are the main input/output formats of GEMMIE, it is highly recommended to familiarize yourself with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
+Note, that if you are interested only in some of utilitities you may build and use them even without  some libraries (see Section \ref{Utils}).
 \section{Installation}
 \subsection{For Linux}
 \verb|make -j LOCAL_OPTIONS=make.inc PLATFORM=RELEASE  prog_name|
@@ -623,7 +624,10 @@ GEMMIE binary format is rather simple~---~ one file per array. The first 4 bytes
 	\item The solution and RHS of the IE are stored as $E(N_r, N_\vartheta, 3, N_\varphi)$ due to implementation reasons.
 \end{itemize}
 
-\section{Utilities}
+\section{Utilities}\label{Utils}
+
+Some of the utilities ( \verb|calc_responses|, \verb|prepare_initial_model|, \verb|prepare_simple_earth|, \verb|project_data|)  can be built even without MPI-subsystem, FFTW, and OpenBLAS libraries. Just remove/comment corresponding lines from \verb|make.inc| file.
+
 \cprotect\subsection{\verb|validate_input|}
 The utility to validate the correctness of the input. It is not perfect, but if it fails, GEMMIE will fail too.
 Just run as \verb|validate_input my_input.json|. If the last line of output contains ``Have a nice run!'', there is a chance that the input is correct.
