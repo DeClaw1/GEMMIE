@@ -346,15 +346,11 @@ CONTAINS
 
                 IF ( use_dm ) THEN
                     x(1:Nm)=m_data%m
-                    DO I=1, SIZE(inv_problem%D_E,3) 
-                        x(Nm+4*I-3: Nm+4*I)=RESHAPE(&
-                            inv_problem%D_E(:,:,I)-IDENT2, [4])
+                    DO I=1, SIZE(inv_problem%D_E,3)
+                       CALL DISTORTION_MATRIX_TO_U_VEC(&
+                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4:I-3:Nm+4*I))
                     ENDDO
-                    IF (d_lms>0) THEN
-                        lbfgs_prms%nbd(Nm+1:)=2
-                        lbfgs_prms%l_bnd(Nm+1:)=-d_lms
-                        lbfgs_prms%u_bnd(Nm+1:)=d_lms
-                    ENDIF
+                    lbfgs_prms%nbd(Nm+1:)=0
                 ELSE
                     x=m_data%m
                 ENDIF
@@ -413,17 +409,13 @@ CONTAINS
                 lbfgs_prms%log_file=DM_LBFGS_LOG_FILE
                 CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                     lbfgs_prms%log_file )
-
-                DO I=1, SIZE(inv_problem%D_E,3) 
-                    x(4*I-3:4*I)=RESHAPE(&
-                        inv_problem%D_E(:,:,I)-IDENT2, [4])
+                    
+                DO I=1, SIZE(inv_problem%D_E,3)
+                    CALL DISTORTION_MATRIX_TO_U_VEC(&
+                        inv_problem%D_E(:,:,I), d_lms, x(4:I-3:4*I))
                 ENDDO
+
                 lbfgs_prms%nbd=0
-                IF (d_lms>0) THEN
-                    lbfgs_prms%nbd=2
-                    lbfgs_prms%l_bnd=-d_lms
-                    lbfgs_prms%u_bnd=d_lms
-                ENDIF
 
                 p_inv_problem=>inv_problem
                 func_ptr=>CALCULATE_MISFIT_FOR_FIXED_SOLUTION_WRP
@@ -444,6 +436,59 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE DISTORTION_MATRIX_TO_U_VEC(D_E, d_lms, u)
+        REAL(DP), INTENT(IN) :: D_E(2,2)
+        REAL(DP), INTENT(IN) :: d_lms
+        REAL(DP), INTENT(OUT) :: u(4)
+        INTEGER :: I, J, l 
+        
+        IF (d_lms>0) THEN
+            l=1
+            DO I=1,2
+                DO J=1,2
+                    u(l)=LR_TRANSFORM_FWD(D_E(J, I)-IDENT2(J,I), d_lms, -d_lms)
+                    l=l+1
+                ENDDO
+            ENDDO
+        ELSE
+            u=RESHAPE(D_E-IDENT2,[4])
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE U_VEC_TO_DISTORTION_MATRIX(u, d_lms, D_E)
+        REAL(DP), INTENT(IN) :: u(4)
+        REAL(DP), INTENT(IN) :: d_lms
+        REAL(DP), INTENT(OUT) :: D_E(2,2)
+        INTEGER :: I, J, l 
+        
+        IF (d_lms>0) THEN
+            l=1
+            DO I=1,2
+                DO J=1,2
+                    D_E(J, I)=IDENT2(J, I)+LR_TRANSFORM_INV(u(l), d_lms, -d_lms)
+                    l=l+1
+                ENDDO
+            ENDDO
+        ELSE
+           D_E=RESHAPE(u, [2,2])+IDENT2
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE CORRECT_DISTORTION_MATRIX_DERIVATIVE(D_E, d_lms, DD_E)
+        REAL(DP), INTENT(IN) :: D_E(2,2)
+        REAL(DP), INTENT(IN) :: d_lms
+        REAL(DP), INTENT(OUT) :: DD_E(2,2)
+        INTEGER :: I, J 
+        
+        IF (d_lms>0) THEN
+            DO I=1,2
+                DO J=1,2
+                    DD_E(J, I)=DD_E(J, I) &
+                        *LR_TRANSFORM_INV_DER_X(D_E(J,I), d_lms, -d_lms)
+                ENDDO
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, method)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
@@ -473,7 +518,8 @@ CONTAINS
                 L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                 inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                 f=>inv_problem%t_func,&
-                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims)
 
             IF (mpi%master) THEN   
 
@@ -512,8 +558,8 @@ CONTAINS
                 IF ( use_dm ) THEN
                     x(1:Nm)=m_data%m
                     DO I=1, SIZE(inv_problem%D_E,3) 
-                        x(Nm+4*I-3: Nm+4*I)=RESHAPE(&
-                            inv_problem%D_E(:,:,I)-IDENT2, [4])
+                       CALL DISTORTION_MATRIX_TO_U_VEC(&
+                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4:I-3:Nm+4*I))
                     ENDDO
                 ELSE
                     x=m_data%m
@@ -611,8 +657,9 @@ CONTAINS
         SELECTTYPE(inv_problem)
             TYPE IS (INVERSE_PROBLEM)
                 DO I=1, SIZE(inv_problem%D_E,3) 
-                    inv_problem%D_E(:,:,I)= &
-                            IDENT2+RESHAPE(x(4*I-3:4*I), [2,2])
+                    CALL U_VEC_TO_DISTORTION_MATRIX(x(4*I-3:4*I), &
+                        inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                        inv_problem%D_E(:,:,I))
                 ENDDO
                 cmd=COMPUTE_TF
                 CALL BROADCAST(cmd, inv_problem%mpi)
@@ -659,7 +706,8 @@ CONTAINS
                 m_data=>inv_problem%m_data, &
                 L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                 inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lims=>inv_problem%fwd_problem%run_data%inv_input%d_lims)
             Nm=SIZE(m_data%m)
 
             m_diff=COMPUTE_M_DIFFERENCE_AT_STEP(x, m_data)
@@ -667,8 +715,9 @@ CONTAINS
             IF ( use_dm ) THEN
                 m_data%m=x(1:Nm)
                 DO I=1, SIZE(inv_problem%D_E,3)
-                    inv_problem%D_E(:,:,I)=IDENT2+&
-                        RESHAPE(x(Nm+4*I-3: Nm+4*I), [2,2])
+                    CALL U_VEC_TO_DISTORTION_MATRIX(&
+                        x(Nm+4*I-3: Nm+4*I), d_lims, &
+                        inv_problem%D_E(:,:,I))
                 ENDDO
             ELSE
                 m_data%m=x
@@ -1420,7 +1469,14 @@ CONTAINS
                                 E, H, E_b, H_b)
                         ENDDO
                         CALL ADD_SRC_TO_FIELDS(Stations(Ist), E, H,  fields)
+                        IF (ALLOCATED(Stations(Ist)%DD_E)) THEN
+                            CALL CORRECT_DISTORTION_MATRIX_DERIVATIVE(&
+                                 Stations(Ist)%D_E, &
+                                 inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                                 Stations(Ist)%DD_E) 
+                        ENDIF
                     ENDIF
+
                 ENDDO
             ENDIF
 

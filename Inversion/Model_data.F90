@@ -65,6 +65,9 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy, GET_L_M_FOR_NB_ALONG_Y
     PUBLIC :: LOG_SIGMA_BY_M_LR, DIFF_LOG_SIGMA_BY_M_LR
+
+    PUBLIC :: LR_TRANSFORM_INV, LR_TRANSFORM_FWD 
+    PUBLIC :: LR_TRANSFORM_INV_DER_X, LR_TRANSFORM_INV_DER_V
 CONTAINS
 
     SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -204,16 +207,9 @@ CONTAINS
     FUNCTION SIGMA_BY_M_LR(m_data, L) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
-        REAL(DP) :: RES, sig0
-        IF (m_data%m(L)>R_ZERO) THEN
-            sig0=EXP_Z(-m_data%m(L))
-            RES=(m_data%l_bnd(L)*sig0+m_data%u_bnd(L))
-            RES=RES/(sig0+R_ONE)
-        ELSE
-            sig0=EXP_Z(m_data%m(L))
-            RES=(m_data%u_bnd(L)*sig0+m_data%l_bnd(L))
-            RES=RES/(sig0+R_ONE)
-        ENDIF
+        REAL(DP) :: RES
+        RES=LR_TRANSFORM_INV(m_data%m(L), m_data%u_bnd(L), &
+            m_data%l_bnd(L))
     ENDFUNCTION
 
 
@@ -224,12 +220,44 @@ CONTAINS
         IF (.NOT. m_data%lr_transform) THEN
             RES=LOG(sig/m_data%sigma0)
         ELSE
-            RES= (sig-m_data%min_m)/(m_data%max_m-sig)
-            RES=LOG(RES)
+            RES=LR_TRANSFORM_FWD(sig, m_data%max_m, m_data%min_m)
         ENDIF
     ENDFUNCTION
 
+    PURE FUNCTION LR_TRANSFORM_INV(v, u_bnd, l_bnd) RESULT(x)
+        REAL(DP), INTENT(IN) :: v, u_bnd, l_bnd
+        REAL(DP) :: x
+        REAL(DP) :: v0
+        IF (v>R_ZERO) THEN
+            v0=EXP_Z(-v)
+            x=(l_bnd*v0+u_bnd)
+            x=x/(v0+R_ONE)
+        ELSE
+            v0=EXP_Z(v)
+            x=(u_bnd*v0+l_bnd)
+            x=x/(v0+R_ONE)
+        ENDIF
+    ENDFUNCTION
 
+    PURE FUNCTION LR_TRANSFORM_FWD(x, u_bnd, l_bnd) RESULT(v)
+        REAL(DP), INTENT(IN) :: x, u_bnd, l_bnd
+        REAL(DP) :: v
+        v= (x-l_bnd)/(u_bnd-x)
+        v=LOG(v)
+    ENDFUNCTION
+
+    PURE FUNCTION LR_TRANSFORM_INV_DER_V(v, u_bnd, l_bnd) RESULT(RES)
+        REAL(DP), INTENT(IN) :: v, u_bnd, l_bnd
+        REAL(DP) :: RES
+        RES=EXP_Z(-ABS(v))
+        RES=RES*(u_bnd-l_bnd)/(R_ONE+RES)**2
+    ENDFUNCTION
+
+    PURE FUNCTION LR_TRANSFORM_INV_DER_X(x, u_bnd, l_bnd) RESULT(RES)
+        REAL(DP), INTENT(IN) :: x, u_bnd, l_bnd
+        REAL(DP) :: RES
+        RES=(x-l_bnd)*(u_bnd-x)/(u_bnd-l_bnd)
+    ENDFUNCTION
 
     FUNCTION Diff_Sigma_By_M(m_data, L) RESULT(diff_sig)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
@@ -238,9 +266,8 @@ CONTAINS
         IF (.NOT. m_data%lr_transform) THEN
             diff_sig=m_data%sigma0*EXP(m_data%m(L))
         ELSE
-            diff_sig=EXP_Z(-ABS(m_data%m(L)))
-            diff_sig=(m_data%u_bnd(L)-m_data%l_bnd(L))&
-                *diff_sig/(R_ONE+diff_sig)**2
+            diff_sig=LR_TRANSFORM_INV_DER_V(&
+                m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
         ENDIF
     ENDFUNCTION
 
