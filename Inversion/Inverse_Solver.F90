@@ -336,7 +336,7 @@ CONTAINS
                     CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
                 ENDIF
 
-                IF (inv_params%lbfgs_state_in/='') THEN
+                IF (inv_params%lbfgs_state_out/='') THEN
                     CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                         inv_params%lbfgs_state_out)
                     lbfgs_prms%STORE_STATE=>SAVE_LBFGS_STATE
