@@ -20,7 +20,7 @@ The following libraries are necessary for the use of GEMMIE:
 	\item OpenBlas (\url{https://github.com/xianyi/OpenBLAS}) (recommended) or other modern implementation of BLAS/LAPACK.
 	\item MPI subsystem, if you would like to use MPI parallelization for GEMMIE.
 	\item PGIEM2G (\url{https://gitlab.com/m.kruglyakov/PGIEM2G}), if you would like to run PGIEM2G or inversion code by GEMMIE. The MPI subsystem is \textit{required} in this case.
-	\item HDF5 library, if you plan to use hdf5-based input/output. Required for the inversion and most of the utilitites.
+	\item HDF5 library, if you plan to use hdf5-based input/output. Required for the inversion and most of the utilities.
 	\item PROJ library (\url{https://proj.org}), if you plan to use it for projections from geodetic to Cartesian coordinate system or vice versa. Not well-tested for now.
 \end{itemize}
 As HDF5-based formats are the main input/output formats of GEMMIE, it is highly recommended to familiarize yourself with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
@@ -252,7 +252,7 @@ All distances are set in meters, angles in degrees, periods in seconds, frequenc
 		      \item \verb|"Nx"|, \verb|"Ny"|: specify the number of cells in the anomaly in $X$ and $Y$ directions, respectively.
 		      \item \verb|"Lx"|, \verb|"Ly"|: specify the  \textit{length} of the anomaly in $X$ and $Y$ directions, respectively.
 		      \item \verb|"Origin": {"X": 20000, "Y": 20000}|: specify the true origin of coordinate system, i.e. its shift from the left bottom corner of the anomaly. The default value is \verb|"Origin": {"X": 0, "Y": 0}|. This parameter is used  for the proper output of the receivers coordinates and for the correct setup of the source position in case of the distributed source.
-		      \item \verb|"zborders"| specify the array containing \textit{depths} of cells' boundaries. The origin is at the bottom of the upper halfspace.
+		      \item \verb|"zborders"| specify the array containing \textit{depths} of cells' boundaries. The origin is at the bottom of the upper half space.
 		      \item \verb|"Conductivity"|: Specifies the name of the binary file (GEMMIE native format or HDF-5 format)  containing the anomalous conductivity.
 	      \end{itemize}
 	\item  \verb|"Polynomial orders"|
@@ -516,55 +516,64 @@ The file with observed response greatly exploits the hierarchical properties of 
 
 \begin{verbatim}
 HDF5 "Z_64_sites.h5" {
-GROUP "/" {
-GROUP "Site_15" {
-ATTRIBUTE "Site name" {
-DATATYPE  H5T_STRING {
-STRSIZE 9;
-STRPAD H5T_STR_SPACEPAD;
-CSET H5T_CSET_ASCII;
-CTYPE H5T_C_S1;
-}
-DATASPACE  SCALAR
-}
-DATASET "Coordinates" {
-DATATYPE  H5T_IEEE_F64LE
-DATASPACE  SIMPLE { ( 3 ) / ( 3 ) }
-}
-GROUP "Response_1" {
-ATTRIBUTE "Angle" {
-DATATYPE  H5T_IEEE_F64LE
-DATASPACE  SCALAR
-}
-ATTRIBUTE "Frequency" {
-DATATYPE  H5T_IEEE_F64LE
-DATASPACE  SCALAR
-}
-ATTRIBUTE "Response_Type" {
-DATATYPE  H5T_STRING {
-STRSIZE 16;
-STRPAD H5T_STR_SPACEPAD;
-CSET H5T_CSET_ASCII;
-CTYPE H5T_C_S1;
-}
-DATASPACE  SCALAR
-}
-DATASET "Im_Value" {
-DATATYPE  H5T_IEEE_F64LE
-DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
-}
-DATASET "Re_Value" {
-DATATYPE  H5T_IEEE_F64LE
-DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
-}
-DATASET "Uncertainty" {
-DATATYPE  H5T_IEEE_F64LE
-DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
-}
+	GROUP "/" {
+		GROUP "Site_15" {
+			ATTRIBUTE "Site name" {
+				DATATYPE  H5T_STRING {
+					STRSIZE 9;
+					STRPAD H5T_STR_SPACEPAD;
+					CSET H5T_CSET_ASCII;
+					CTYPE H5T_C_S1;
+				}
+				DATASPACE  SCALAR
+			}
+			ATTRIBUTE "Projection" {
+				DATATYPE  H5T_STRING {
+					STRSIZE 54;
+					STRPAD H5T_STR_SPACEPAD;
+					CSET H5T_CSET_ASCII;
+					CTYPE H5T_C_S1;
+				}
+				DATASPACE  SCALAR
+			}
+			DATASET "Coordinates" {
+				DATATYPE  H5T_IEEE_F64LE
+				DATASPACE  SIMPLE { ( 3 ) / ( 3 ) }
+			}
+			GROUP "Response_1" {
+				ATTRIBUTE "Angle" {
+					DATATYPE  H5T_IEEE_F64LE
+					DATASPACE  SCALAR
+				}
+				ATTRIBUTE "Frequency" {
+					DATATYPE  H5T_IEEE_F64LE
+					DATASPACE  SCALAR
+				}
+				ATTRIBUTE "Response_Type" {
+					DATATYPE  H5T_STRING {
+						STRSIZE 16;
+						STRPAD H5T_STR_SPACEPAD;
+						CSET H5T_CSET_ASCII;
+						CTYPE H5T_C_S1;
+					}
+					DATASPACE  SCALAR
+				}
+				DATASET "Im_Value" {
+					DATATYPE  H5T_IEEE_F64LE
+					DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+				}
+				DATASET "Re_Value" {
+					DATATYPE  H5T_IEEE_F64LE
+					DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+				}
+				DATASET "Uncertainty" {
+					DATATYPE  H5T_IEEE_F64LE
+					DATASPACE  SIMPLE { ( 2, 2 ) / ( 2, 2 ) }
+				}
 }
 \end{verbatim}
 
-The root group ``/'' consists of groups with names \verb|Site_<N>|, where \verb|<N>| is some positive integer number.  Every such group represents a single site and it is highly recommended to put all responses related to the one observation site into the one group. Numbers \verb|<N>| can be nonconsecutive, but it is much more comfortable to work with the consecutive numbers. Every such groups may have an attribute \verb|Site name|~---~ the string with site name just to help user and dataset \verb|Coordinates|~---~ the array of 3 real numbers representing the $x$, $y$, and $z$ coordinates of the site in the \textit{Cartesian} coordinate system in use. Therefore, if you change the origin of your coordinate system, you also must update the coordinates of the stations. One can add other attributes, but they will be ignored by GEMMIE.
+The root group ``/'' consists of groups with names \verb|Site_<N>|, where \verb|<N>| is some positive integer number.  Every such group represents a single site and it is highly recommended to put all responses related to the one observation site into the one group. Numbers \verb|<N>| can be nonconsecutive, but it is much more comfortable to work with the consecutive numbers. Every such group may have an attribute \verb|Site name|~---~ the string with site name just to help user, attribute \verb|Projection|~---~the string with projection command (see \ref{calc_responses}), and dataset \verb|Coordinates|~---~ the array of 3 real numbers representing the $x$, $y$, and $z$ coordinates of the site in the \textit{Cartesian} coordinate system in use. Therefore, if you change the origin of your coordinate system, you also must update the coordinates of the stations. One can add other attributes, but they will be ignored by GEMMIE. The attribute \verb|Projection| is not used by GEMMIE, but is quite useful for confirmation of consistency between conductivity distribution and locations of observations.
 In addition to this, group \verb|Site_<N>| (i.e. observation sites) can contain the groups with names \verb|Response_<K>|, where positive integer numbers \verb|<K>| must be consecutive. Each of such group represents a response of a single kind (i.e. impedance tensor, tipper, electric or magnetic tensors, etc) at a single frequency. There are 3 attributes of every \verb|Response_<K>|:
 \begin{itemize}
 	\item \verb|Angle|: the convergence angle between the original coordinate system (usually geographic one) and the Cartesian coordinate system in use. Usually it is computed automatically during the conversion from EDI files.
@@ -645,11 +654,11 @@ where
 \begin{itemize}
 	\item \verb|--convert-from-edi| MUST be presented in case of working with EDI files.
 	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be \textit{appended}, not rewritten.
-	\item \verb|<projection paramters>| list of projection parameters. Right now only two projections are supported natively: Transverse Mercator Projection (TM) and Lambert Conform Conic (LCC) projections. In both cases the Earth is assumed to be spherical. To use  other projections the utitlities should be build with PROJ library.
+	\item \verb|<projection paramters>| list of projection parameters. Right now only two projections are supported natively: Transverse Mercator Projection (TM) and Lambert Conform Conic (LCC) projections. In both cases the Earth is assumed to be spherical. To use  other projections the utilities should be build with PROJ library.
 	      \begin{itemize}
 		      \item For TM, one should specify \verb|--proj tm <R> <theta0> <phi0>|, where \verb|<R>, <theta0>, <phi0>| are the Earth radius, and the angular coordinates of the projection pole, respectively. Note that values should be in metres and degrees, \verb|<theta0>| stands for the colatitude, \verb|<phi0>| stands for longitude (from 0 to 360).
 		      \item For LCC, one should specify \\ \verb|--proj lcc <R> <theta1> <theta2>  <theta0> <phi0>|, where \verb|<theta1>, <theta2>| stand for the colatitudes of the two parallels of LCC. Other values are the same as for TM.
-		      \item Othervise \verb|<projection paramters>| shoul be the single proj-string in the same format as \verb|proj| arguments. For advanced users with expirience with \verb|proj|.
+		      \item Otherwise \verb|<projection paramters>| should be the single proj-string in the same format as \verb|proj| arguments. For advanced users with experience with \verb|proj|.
 	      \end{itemize}
 
 	      Note that site (\verb|<theta0>|, \verb|<phi0>|) is projected to the true origin of the Cartesian coordinate system (cf \verb|"Origin"| of \verb|"Anomaly"|)

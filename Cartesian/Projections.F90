@@ -138,6 +138,7 @@ MODULE PROJECTIONS_MODULE
         PROCEDURE(GET_CONVERGENCE_ANGLE), POINTER, NOPASS :: GET_ANGLE_CART=>NULL()
         PROCEDURE(GET_CONVERGENCE_ANGLE), POINTER, NOPASS :: GET_ANGLE_SPH=>NULL()
         REAL(DP) :: add_data(5)
+        CHARACTER(len=:), ALLOCATABLE :: proj_cmd
     ENDTYPE
 
     PUBLIC :: PROJECT_FROM_SPH_TO_CART, PROJECT_FROM_CART_TO_SPH
@@ -267,7 +268,7 @@ CONTAINS
 
     SUBROUTINE PREPARE_SUB_PROJ_LCC(R, theta1, theta2, theta0, phi0,PROJ )
         REAL(DP), INTENT(IN) :: R, theta1, theta2, theta0, phi0
-        TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+        TYPE(PROJ_SUB), INTENT(INOUT) :: PROJ
         CALL PREPARE_ADD_DATA_FOR_LCC(R, theta1, theta2, theta0, phi0, PROJ%add_data)
         PROJ%CART_TO_SPH=>CONFORMAL_CON_LAMBERT_PROJ_CART_TO_SPH
         PROJ%SPH_TO_CART=>CONFORMAL_CON_LAMBERT_PROJ_SPH_TO_CART
@@ -277,7 +278,7 @@ CONTAINS
 
     SUBROUTINE PREPARE_SUB_PROJ_TM(R, theta0, phi0,k0,  PROJ )
         REAL(DP), INTENT(IN) :: R,theta0, phi0, k0
-        TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
+        TYPE(PROJ_SUB), INTENT(INOUT) :: PROJ
         CALL PREPARE_ADD_DATA_FOR_TM(R, theta0, phi0, k0, PROJ%add_data)
         PROJ%CART_TO_SPH=>TRANSVERSE_MERCATOR_PROJ_CART_TO_SPH
         PROJ%SPH_TO_CART=>TRANSVERSE_MERCATOR_PROJ_SPH_TO_CART
@@ -307,11 +308,11 @@ CONTAINS
             TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
             TYPE(C_PTR) :: proj8_ptr
             INTEGER :: K
-            CHARACTER(len=*), PARAMETER ::CRS='geoc'
+            CHARACTER(len=*), PARAMETER ::GC='geoc'
 
             proj8_ptr=PROJ8_CREATE_PROJECTION(proj_cmd)
             PROJ%add_data=TRANSFER(proj8_ptr, PROJ%add_data)
-            K=INDEX(proj_cmd, CRS)
+            K=INDEX(proj_cmd, GC)
             IF (K==0) THEN
                 PROJ%CART_TO_SPH=>PROJ8_PROJECT_CART_TO_SPH
                 PROJ%SPH_TO_CART=>PROJ8_PROJECT_SPH_TO_CART
@@ -321,6 +322,8 @@ CONTAINS
             ENDIF
             PROJ%GET_ANGLE_SPH=>PROJ8_GET_CONVERGENCE_ANGLE
             PROJ%GET_ANGLE_CART=>NULL()
+            ALLOCATE(CHARACTER(len=LEN_TRIM(proj_cmd))::PROJ%proj_cmd)
+            PROJ%proj_cmd=proj_cmd
         ENDSUBROUTINE
 
         FUNCTION PROJ8_CREATE_PROJECTION(proj_params) RESULT(RES)

@@ -603,6 +603,10 @@ PROGRAM PREPARE_RESPONSES
                 angle_proj=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(colat, lon, prms%PROJ%add_data))
                 Station%coords=[X, Y, Z]
                 CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(I), Station%st_name)
+                IF (ALLOCATED(Station%proj_cmd)) DEALLOCATE(Station%proj_cmd)
+                ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
+                Station%proj_cmd=prms%PROJ%proj_cmd
+
 
                 Nfreq=GET_NFREQ_EDI(fstr)
                 ALLOCATE(freqs(Nfreq))
@@ -1368,14 +1372,14 @@ PROGRAM PREPARE_RESPONSES
     SUBROUTINE READ_PROJECTION(Nshift, PROJ)
         INTEGER, INTENT(INOUT) :: Nshift
         TYPE(PROJ_SUB), INTENT(OUT) :: PROJ
-        CHARACTER(len=256) :: pr_type
+        CHARACTER(len=4096) :: pr_type
         REAL(DP) :: R, theta1, theta2, theta0, phi0, k0
         CALL GET_COMMAND_ARGUMENT(Nshift, pr_type)
         IF (TRIM(pr_type)==proj_lcc ) THEN 
-            CALL READ_LCC_PARAMS(Nshift, R, theta1, theta2, theta0, phi0)
+            CALL READ_LCC_PARAMS(Nshift, R, theta1, theta2, theta0, phi0, PROJ%proj_cmd)
             CALL PREPARE_SUB_PROJ_LCC(R, theta1, theta2, theta0, phi0, PROJ)
         ELSEIF (TRIM(pr_type)==proj_tm) THEN
-            CALL READ_TM_PARAMS(Nshift, R, theta0, phi0, k0)
+            CALL READ_TM_PARAMS(Nshift, R, theta0, phi0, k0, PROJ%proj_cmd)
             CALL PREPARE_SUB_PROJ_TM(R, theta0, phi0, k0, PROJ)
         ELSE
 #ifdef USE_PROJ8
@@ -1390,10 +1394,13 @@ PROGRAM PREPARE_RESPONSES
     ENDSUBROUTINE
 
 
-    SUBROUTINE READ_LCC_PARAMS(Nshift, R, theta1, theta2, theta0, phi0)
+    SUBROUTINE READ_LCC_PARAMS(Nshift, R, theta1, theta2, theta0, phi0, proj_cmd)
         INTEGER, INTENT(INOUT) :: Nshift
         REAL(DP), INTENT(OUT) :: R, theta1, theta2, theta0, phi0
+        CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: proj_cmd
         CHARACTER(len=1024) :: arg
+        INTEGER :: L, I
+        
         CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
         READ (arg, *) R
         CALL GET_COMMAND_ARGUMENT(Nshift+2, arg)
@@ -1405,6 +1412,17 @@ PROGRAM PREPARE_RESPONSES
         READ (arg, *) theta0
         CALL GET_COMMAND_ARGUMENT(Nshift+5, arg)
         READ (arg, *) phi0
+        L=0
+        DO I=Nshift, Nshift+4
+            CALL GET_COMMAND_ARGUMENT(I, arg)
+            L=L+LEN_TRIM(arg)+1
+        ENDDO
+        ALLOCATE(CHARACTER(len=L)::proj_cmd)
+        proj_cmd='';
+        DO I=Nshift, Nshift+4
+            CALL GET_COMMAND_ARGUMENT(I, arg)
+            proj_cmd=TRIM(proj_cmd)//TRIM(arg)//' '
+        ENDDO
 
         Nshift=Nshift+5
         theta0=DEG2RAD(theta0)
@@ -1413,10 +1431,12 @@ PROGRAM PREPARE_RESPONSES
         phi0=DEG2RAD(phi0)
     ENDSUBROUTINE
 
-    SUBROUTINE READ_TM_PARAMS(Nshift,R,  theta0, phi0, k0)
+    SUBROUTINE READ_TM_PARAMS(Nshift,R,  theta0, phi0, k0, proj_cmd)
         INTEGER, INTENT(INOUT) :: Nshift
         REAL(DP), INTENT(OUT) :: R, theta0, phi0, k0
+        CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: proj_cmd
         CHARACTER(len=1024) :: arg
+        INTEGER :: L, I
         CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
         READ (arg, *) R
         CALL GET_COMMAND_ARGUMENT(Nshift+2, arg)
@@ -1426,6 +1446,17 @@ PROGRAM PREPARE_RESPONSES
         k0=R_ONE
         theta0=DEG2RAD(theta0)
         phi0=DEG2RAD(phi0)
+        L=0
+        DO I=Nshift, Nshift+3
+            CALL GET_COMMAND_ARGUMENT(I, arg)
+            L=L+LEN_TRIM(arg)+1
+        ENDDO
+        ALLOCATE(CHARACTER(len=L)::proj_cmd)
+        proj_cmd='';
+        DO I=Nshift, Nshift+3
+            CALL GET_COMMAND_ARGUMENT(I, arg)
+            proj_cmd=TRIM(proj_cmd)//TRIM(arg)//' '
+        ENDDO
         Nshift=Nshift+3
     ENDSUBROUTINE
 

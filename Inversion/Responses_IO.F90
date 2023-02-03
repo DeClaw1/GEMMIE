@@ -22,6 +22,7 @@ MODULE RESPONSES_IO
     CHARACTER(len=*), PARAMETER :: Response_nm="Response_"
     CHARACTER(len=*), PARAMETER :: Response_kind_nm="Response_Type"
     CHARACTER(len=*), PARAMETER :: Value_nm="Value"
+    CHARACTER(len=*), PARAMETER :: PROJ_nm="Projection"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Uncertainty_nm="Uncertainty"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Weight_nm="Weight"
     CHARACTER(len=*), PARAMETER :: Coordinates_nm="Coordinates"
@@ -125,6 +126,11 @@ MODULE RESPONSES_IO
                     CALL ADD_ATTRIBUTE(st_id, Station_name , TRIM(st_name))
                 ENDIF
                 CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
+                IF (ALLOCATED(Station%proj_cmd)) THEN
+                    CALL ADD_ATTRIBUTE(st_id, PROJ_nm , Station%proj_cmd)
+                ELSE
+                    CALL ADD_ATTRIBUTE(st_id, PROJ_nm , "UNKNOWN")
+                ENDIF
             ELSE
                 CALL READ_ARRAY(st_id, Coordinates_nm, coords)
                 IF (.NOT. ALL(EQ_REALS(coords, Station%coords))) THEN
@@ -162,6 +168,11 @@ MODULE RESPONSES_IO
                 CALL ADD_ATTRIBUTE(st_id, Station_name , Station%st_name)
             ELSE
                 CALL ADD_ATTRIBUTE(st_id, Station_name , "Test site")
+            ENDIF
+            IF (ALLOCATED(Station%proj_cmd)) THEN
+                CALL ADD_ATTRIBUTE(st_id, PROJ_nm , Station%proj_cmd)
+            ELSE
+                CALL ADD_ATTRIBUTE(st_id, PROJ_nm , "UNKNOWN")
             ENDIF
             CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
         ENDSUBROUTINE

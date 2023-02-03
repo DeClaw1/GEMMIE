@@ -75,6 +75,7 @@ MODULE RESPONSES_MODULE
         INTEGER :: N !Station number in input file
         REAL(DP), ALLOCATABLE :: D_E(:,:)
         REAL(DP), ALLOCATABLE :: DD_E(:,:)
+        CHARACTER(len=:), ALLOCATABLE :: proj_cmd
     ENDTYPE
 
     INTERFACE CALCULATE_RESPONSE_AND_DERIVATIVES
