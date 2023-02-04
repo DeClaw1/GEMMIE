@@ -17,12 +17,14 @@ PROGRAM PREPARE_INITIAL_MODEL
     IMPLICIT NONE
 
     INTEGER, PARAMETER :: MASK_FROM_FILE=-1
-    INTEGER, PARAMETER :: TRIVIAL_MASK=0
-    INTEGER, PARAMETER :: VORONOI_MASK=1
+    INTEGER, PARAMETER :: MASK_TRIVIAL=0
+    INTEGER, PARAMETER :: MASK_VORONOI=1
+    INTEGER, PARAMETER :: MASK_1D=2
 
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
     CHARACTER(len=*), PARAMETER :: flag_triv_mask="--trivial-mask"
+    CHARACTER(len=*), PARAMETER :: flag_1D_mask="--1-D-mask"
     CHARACTER(len=*), PARAMETER :: flag_voronoi_mask="--voronoi-mask"
     CHARACTER(len=*), PARAMETER :: flag_file_mask="--mask-file"
     CHARACTER(len=*), PARAMETER :: flag_fix_val="--fix-val-above"
@@ -39,7 +41,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
         CHARACTER(len=:), ALLOCATABLE :: siga, min_siga, max_siga
         CHARACTER(len=:), ALLOCATABLE :: mask_file
-        INTEGER :: mask_type(2)=[VORONOI_MASK, 5]
+        INTEGER :: mask_type(2)=[MASK_VORONOI, 5]
         REAL(DP):: sig0=R_ONE
         REAL(DP) :: fix_above=-HUGE(R_ONE)
         LOGICAL :: lr=.FALSE.
@@ -104,13 +106,15 @@ PROGRAM PREPARE_INITIAL_MODEL
         CASE(MASK_FROM_FILE) 
             CALL LOAD_MASK(TRIM(input%mask_file), m_data%mask)
             CALL FINALIZE_MASK_FIX(m_data%mask)
-        CASE(TRIVIAL_MASK) 
+        CASE(MASK_TRIVIAL) 
             CALL GENERATE_TRIIVAL_MASK(m_data%mask)
-        CASE (VORONOI_MASK) 
+        CASE (MASK_VORONOI) 
             CALL GENERATE_VORONOI_MASK(input%coords(1,:)+anomaly%X_origin,&
                 input%coords(2,:)+anomaly%Y_origin, &
                 anomaly%dx, anomaly%dy, m_data%mask, &
                 input%mask_type(2))
+        CASE (MASK_1D)
+            CALL GENERATE_1D_MASK(m_data%mask)
     ENDSELECT
     
     PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
@@ -334,7 +338,7 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    SUBROUTINE GET_INPUT_FOR_VORONOI_MASK(Nshift, anomaly, X, Y, dx, dy, Nvr)
+    SUBROUTINE GET_INPUT_FOR_MASK_VORONOI(Nshift, anomaly, X, Y, dx, dy, Nvr)
         INTEGER, INTENT(INOUT) :: Nshift
         TYPE(CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE, INTENT(IN) :: anomaly
         REAL(DP), ALLOCATABLE,  INTENT(OUT) ::X(:), Y(:)
@@ -431,9 +435,11 @@ CONTAINS
                     input%mask_file=TRIM(arg)
                     input%mask_type(1)=MASK_FROM_FILE
                 CASE(flag_triv_mask)
-                    input%mask_type(1)=TRIVIAL_MASK
+                    input%mask_type(1)=MASK_TRIVIAL
+                CASE(flag_1D_mask)
+                    input%mask_type(1)=MASK_1D
                 CASE(flag_voronoi_mask)
-                    input%mask_type(1)=VORONOI_MASK
+                    input%mask_type(1)=MASK_VORONOI
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), input%coords)

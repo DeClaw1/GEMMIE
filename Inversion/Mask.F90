@@ -27,6 +27,7 @@ MODULE MASK_MODULE
 
 
     PUBLIC :: GENERATE_TRIIVAL_MASK
+    PUBLIC :: GENERATE_1D_MASK
     PUBLIC :: GENERATE_VORONOI_MASK
     PUBLIC :: FINALIZE_MASK_FIX
 CONTAINS
@@ -35,6 +36,14 @@ CONTAINS
         INTEGER, INTENT(OUT) :: mask(:,:,:)
         INTEGER :: I
         mask=RESHAPE([(I, I=1,SIZE(mask))], SHAPE(mask))
+    ENDSUBROUTINE
+
+    SUBROUTINE GENERATE_1D_MASK(mask)
+        INTEGER, INTENT(OUT) :: mask(:,:,:)
+        INTEGER :: I
+        DO I=1, SIZE(mask,1)
+            mask(I,:,:)=I
+        ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE GENERATE_VORONOI_MASK(X, Y, dx, dy, mask, Nit)
