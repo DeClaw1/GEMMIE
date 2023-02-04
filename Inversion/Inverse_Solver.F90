@@ -343,12 +343,11 @@ CONTAINS
                     ALLOCATE(CHARACTER(len=LEN_TRIM(inv_params%lbfgs_state_out)):: lbfgs_prms%store_name)
                     lbfgs_prms%store_name=inv_params%lbfgs_state_out
                 ENDIF
-
                 IF ( use_dm ) THEN
                     x(1:Nm)=m_data%m
                     DO I=1, SIZE(inv_problem%D_E,3)
                        CALL DISTORTION_MATRIX_TO_U_VEC(&
-                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4:I-3:Nm+4*I))
+                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4*I-3:Nm+4*I))
                     ENDDO
                     lbfgs_prms%nbd(Nm+1:)=0
                 ELSE
@@ -412,7 +411,7 @@ CONTAINS
                     
                 DO I=1, SIZE(inv_problem%D_E,3)
                     CALL DISTORTION_MATRIX_TO_U_VEC(&
-                        inv_problem%D_E(:,:,I), d_lms, x(4:I-3:4*I))
+                        inv_problem%D_E(:,:,I), d_lms, x(4*I-3:4*I))
                 ENDDO
 
                 lbfgs_prms%nbd=0
@@ -559,7 +558,7 @@ CONTAINS
                     x(1:Nm)=m_data%m
                     DO I=1, SIZE(inv_problem%D_E,3) 
                        CALL DISTORTION_MATRIX_TO_U_VEC(&
-                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4:I-3:Nm+4*I))
+                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4*I-3:Nm+4*I))
                     ENDDO
                 ELSE
                     x=m_data%m
