@@ -1421,6 +1421,14 @@ PROGRAM PREPARE_RESPONSES
         CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: proj_cmd
         CHARACTER(len=1024) :: arg
         INTEGER :: L, I
+        CHARACTER(len=*), PARAMETER:: Type_nm='"Type"'
+        CHARACTER(len=*), PARAMETER:: Rad_nm='"Radius"'
+        CHARACTER(len=*), PARAMETER:: Theta1_nm='"Theta1"'
+        CHARACTER(len=*), PARAMETER:: Theta2_nm='"Theta2"'
+        CHARACTER(len=*), PARAMETER:: Theta0_nm='"Theta0"'
+        CHARACTER(len=*), PARAMETER:: Phi0_nm='"Phi0"'
+        INTEGER, PARAMETER :: LL=LEN(Type_nm)+LEN(Rad_nm)+ &
+           LEN(Theta0_nm)+LEN(Theta1_nm)+LEN(Theta2_nm)+ LEN(Phi0_nm)+20
         
         CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
         READ (arg, *) R
@@ -1433,17 +1441,24 @@ PROGRAM PREPARE_RESPONSES
         READ (arg, *) theta0
         CALL GET_COMMAND_ARGUMENT(Nshift+5, arg)
         READ (arg, *) phi0
-        L=0
+        L=LL
         DO I=Nshift, Nshift+4
             CALL GET_COMMAND_ARGUMENT(I, arg)
             L=L+LEN_TRIM(arg)+1
         ENDDO
         ALLOCATE(CHARACTER(len=L)::proj_cmd)
-        proj_cmd='';
-        DO I=Nshift, Nshift+4
-            CALL GET_COMMAND_ARGUMENT(I, arg)
-            proj_cmd=TRIM(proj_cmd)//TRIM(arg)//' '
-        ENDDO
+
+        proj_cmd="{ "//Type_nm//': "lcc",'
+        CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Rad_nm//": "//TRIM(arg)//","
+        CALL GET_COMMAND_ARGUMENT(Nshift+2, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Theta1_nm//": "//TRIM(arg)//","
+        CALL GET_COMMAND_ARGUMENT(Nshift+3, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Theta2_nm//": "//TRIM(arg)//","
+        CALL GET_COMMAND_ARGUMENT(Nshift+4, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Theta0_nm//": "//TRIM(arg)//","
+        CALL GET_COMMAND_ARGUMENT(Nshift+5, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Phi0_nm//": "//TRIM(arg)//" }"
 
         Nshift=Nshift+5
         theta0=DEG2RAD(theta0)
@@ -1457,6 +1472,15 @@ PROGRAM PREPARE_RESPONSES
         REAL(DP), INTENT(OUT) :: R, theta0, phi0, k0
         CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: proj_cmd
         CHARACTER(len=1024) :: arg
+
+        CHARACTER(len=*), PARAMETER:: Type_nm='"Type"'
+        CHARACTER(len=*), PARAMETER:: Rad_nm='"Radius"'
+        CHARACTER(len=*), PARAMETER:: Theta0_nm='"Theta0"'
+        CHARACTER(len=*), PARAMETER:: Phi0_nm='"Phi0"'
+        CHARACTER(len=*), PARAMETER:: K0_nm=' "k0" :1'
+        INTEGER, PARAMETER :: LL=LEN(Type_nm)+LEN(Rad_nm)+LEN(Theta0_nm)+ &
+            LEN(Phi0_nm)+LEN(K0_nm)+20
+
         INTEGER :: L, I
         CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
         READ (arg, *) R
@@ -1467,17 +1491,21 @@ PROGRAM PREPARE_RESPONSES
         k0=R_ONE
         theta0=DEG2RAD(theta0)
         phi0=DEG2RAD(phi0)
-        L=0
+        L=LL
         DO I=Nshift, Nshift+3
             CALL GET_COMMAND_ARGUMENT(I, arg)
             L=L+LEN_TRIM(arg)+1
         ENDDO
         ALLOCATE(CHARACTER(len=L)::proj_cmd)
-        proj_cmd='';
-        DO I=Nshift+3, Nshift, -1
-            CALL GET_COMMAND_ARGUMENT(I, arg)
-            proj_cmd=TRIM(arg)//' '//TRIM(proj_cmd)
-        ENDDO
+        proj_cmd="{ "//Type_nm//': "tm",'
+        CALL GET_COMMAND_ARGUMENT(Nshift+1, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Rad_nm//": "//TRIM(arg)//","
+        CALL GET_COMMAND_ARGUMENT(Nshift+2, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Theta0_nm//": "//TRIM(arg)//","
+        CALL GET_COMMAND_ARGUMENT(Nshift+3, arg)
+        proj_cmd=TRIM(proj_cmd)//' '//Phi0_nm//": "//TRIM(arg)//","
+        proj_cmd=TRIM(proj_cmd)//K0_nm//" }"
+
         Nshift=Nshift+3
     ENDSUBROUTINE
 
