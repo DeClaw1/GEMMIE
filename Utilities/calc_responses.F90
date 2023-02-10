@@ -886,10 +886,24 @@ PROGRAM PREPARE_RESPONSES
             Knm=INDEX(fstr, val_name)+LEN_TRIM(val_name)
             Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
             tmp=fstr(Knm:Keol)
-            DO I=1, LEN_TRIM(tmp)
-                IF (tmp(I:I)==':') tmp(I:I)=' '
+            I=INDEX(tmp, ':')
+            IF (I/=0) THEN
+                CALL GET_ANGULAR_DATA_DEG_MIN_SEC(tmp,  val)
+            ELSE
+                CALL GET_ANGULAR_DATA_DECIMALS(tmp, val)
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_ANGULAR_DATA_DEG_MIN_SEC(fstr,  val)
+            CHARACTER(len=*), INTENT(INOUT) :: fstr
+            REAL(DP), INTENT(OUT) :: val
+            INTEGER ::  I
+            INTEGER :: v(2), s
+            REAL(DP) :: v3
+            DO I=1, LEN_TRIM(fstr)
+                IF (fstr(I:I)==':') fstr(I:I)=' '
             ENDDO
-            READ(tmp, *) v, v3
+            READ(fstr, *) v, v3
             s=1
             IF  (v(1)<0) THEN 
                 s=-1
@@ -898,6 +912,13 @@ PROGRAM PREPARE_RESPONSES
 
             val=REAL(v(1),DP)+REAL(v(2),DP)/60.0_DP+v3/3600.0_DP
             val=val*s
+            val=DEG2RAD(val)
+        ENDSUBROUTINE
+
+        SUBROUTINE GET_ANGULAR_DATA_DECIMALS(fstr,  val)
+            CHARACTER(len=*), INTENT(INOUT) :: fstr
+            REAL(DP), INTENT(OUT) :: val
+            READ(fstr, *) val
             val=DEG2RAD(val)
         ENDSUBROUTINE
 
@@ -1453,9 +1474,9 @@ PROGRAM PREPARE_RESPONSES
         ENDDO
         ALLOCATE(CHARACTER(len=L)::proj_cmd)
         proj_cmd='';
-        DO I=Nshift, Nshift+3
+        DO I=Nshift+3, Nshift, -1
             CALL GET_COMMAND_ARGUMENT(I, arg)
-            proj_cmd=TRIM(proj_cmd)//TRIM(arg)//' '
+            proj_cmd=TRIM(arg)//' '//TRIM(proj_cmd)
         ENDDO
         Nshift=Nshift+3
     ENDSUBROUTINE

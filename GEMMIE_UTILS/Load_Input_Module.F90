@@ -1941,6 +1941,7 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER, INTENT(IN) :: input_data
         TYPE(PROJ_DATA_TYPE), INTENT(OUT) :: proj
         TYPE(FSON_VALUE), POINTER :: proj_ptr
+        REAL(DP), PARAMETER :: Phi_th=-180.0_DP
 
         CALL FSON_GET(input_data, "Projection", proj_ptr)
         IF (ASSOCIATED(proj_ptr)) THEN
@@ -1951,13 +1952,13 @@ CONTAINS
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta1", "Theta 1",  proj%params(2))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta2", "Theta 2",  proj%params(3))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(4))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(5))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(5), Phi_th)
                 proj%params(2:5)=DEG2RAD(proj%params(2:5))
             ELSEIF (proj%name=="tm" ) THEN 
                 ALLOCATE(proj%params(4)) 
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius", "Radius",  proj%params(1))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(2))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(3))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(3), Phi_th)
                 proj%params(2:3)=DEG2RAD(proj%params(2:3))
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "k0", "k0",  proj%params(4))
             ELSE
