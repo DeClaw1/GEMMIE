@@ -12,6 +12,7 @@ MODULE PROJECTIONS_MODULE
     INTEGER, PARAMETER :: DP  = SELECTED_REAL_KIND(15) 
 #endif
 #endif
+    REAL(DP),PARAMETER:: R_ZERO =0.0_DP 
     REAL(DP),PARAMETER:: R_ONE =1.0_DP 
     REAL(DP),PARAMETER:: R_TWO =2.0_DP 
     REAL(DP),PARAMETER:: R_HALF =0.5_DP 
@@ -189,6 +190,8 @@ CONTAINS
 
         theta=HALF_PI-ASIN(SIN(x1)/COSH(y1))
         phi=ATAN2(SINH(y1), COS(x1))+add_data(TM_phi0)
+        IF (phi<R_ZERO) phi=phi+PI2
+        IF (phi > PI2) phi=phi-PI2
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_ADD_DATA_FOR_TM(R, theta0, phi0, k0, add_data)
