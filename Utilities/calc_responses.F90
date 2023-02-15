@@ -18,7 +18,7 @@ PROGRAM PREPARE_RESPONSES
 
     CHARACTER(len=*), PARAMETER :: flag_add='--add'
     CHARACTER(len=*), PARAMETER :: flag_add_site='--add-site'
-    CHARACTER(len=*), PARAMETER :: flag_add_site_coords='--add-sites-by-coords'
+    CHARACTER(len=*), PARAMETER :: flag_add_site_coords='--add-sites-by-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_extract_num='--extract-by-number'
     CHARACTER(len=*), PARAMETER :: flag_extract_coords='--extract-by-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_add_asc='--convert-from-asc'
@@ -27,7 +27,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_resp_nl='--noise'
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
-    CHARACTER(len=*), PARAMETER :: flag_coords_file='--coords-file'
+    CHARACTER(len=*), PARAMETER :: flag_coords_file='--sites-locations'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
     CHARACTER(len=*), PARAMETER :: flag_proj='--proj'
     CHARACTER(len=*), PARAMETER :: flag_unit='--units'
@@ -91,11 +91,10 @@ PROGRAM PREPARE_RESPONSES
     N=COMMAND_ARGUMENT_COUNT()
     IF (N==0) THEN
         CALL LOGGER("Command is missing")
-        CALL LOGGER("Supported commands are: "//flag_add//' '&
-            //flag_add_site//' '&
+        CALL LOGGER("Supported commands are: "&
+            //flag_add_site_coords//' '&
             //flag_extract_num//' '&
             //flag_extract_coords//' '&
-            //flag_add_asc//' '&
             //flag_add_edi)
         CALL FINALIZE_GEMMIE()
         STOP
@@ -135,11 +134,10 @@ PROGRAM PREPARE_RESPONSES
             CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, K_resp, edi_prms)
         CASE DEFAULT
             CALL LOGGER("Unsupported command: "//TRIM(arg))
-            CALL LOGGER("Supported commands are: "//flag_add//' '&
-                //flag_add_site//' '&
+            CALL LOGGER("Supported commands are: "&
+                //flag_add_site_coords//' '&
                 //flag_extract_num//' '&
                 //flag_extract_coords//' '&
-                //flag_add_asc//' '&
                 //flag_add_edi)
         ENDSELECT
 
@@ -425,6 +423,7 @@ PROGRAM PREPARE_RESPONSES
                     IF (SIZE(coords,2)>0) THEN
                         coords0=coords(:,I)
                         Ist=GET_INDEX_BY_COORDS(X,Y,Z, coords0)
+                        IF (Ist < 0) CYCLE
                     ELSE
                         coords0(1)=X(I)
                         coords0(2)=Y(I)
@@ -469,8 +468,8 @@ PROGRAM PREPARE_RESPONSES
             U=OPEN_FOR_READ(TRIM(coords_file))
             DO
                 READ(U,FMT=*, IOSTAT=stat) coords0
-                CALL ADD_TO_LIST(coords_list, coords0)
                IF (stat==iostat_end) EXIT
+                CALL ADD_TO_LIST(coords_list, coords0)
             ENDDO
             CLOSE(U)
             CALL LIST_TO_ARRAY(coords_list, 1, coords)
@@ -1098,18 +1097,21 @@ PROGRAM PREPARE_RESPONSES
             CHARACTER(len=*), INTENT(IN) :: cmp
             COMPLEX(DP), INTENT(INOUT) :: F(:,:)
             COMPLEX(DP)  :: Fa(SIZE(F,2)), Fn(SIZE(F,2))
-            CHARACTER(len=4) :: cmp_a(3), cmp_n(3)
+            CHARACTER(len=4) :: cmp_a, cmp_n
+            CHARACTER(len=*), PARAMETER :: F_cmp(3)=['_x', '_y', '_z'];
             INTEGER :: I
-            cmp_a(1)=cmp(1:1)//'a_x'
-            cmp_a(2)=cmp(1:1)//'a_y'
-            cmp_a(3)=cmp(1:1)//'a_z'
-            cmp_n(1)=cmp(1:1)//'n_x'
-            cmp_n(2)=cmp(1:1)//'n_y'
-            cmp_n(3)=cmp(1:1)//'n_z'
             DO I=1, 3
-                CALL READ_ARRAY(file_id, cmp_a(I), Fa)
-                CALL READ_ARRAY(file_id, cmp_n(I), Fn)
-                F(I,:)=Fa+Fn
+                cmp_a=cmp(1:1)//'t'//F_cmp(I)
+                IF (OBJECT_EXISTS(file_id, Re_prefix//cmp_a)) THEN
+                    CALL READ_ARRAY(file_id, cmp_a, Fa)
+                    F(I,:)=Fa
+                ELSE
+                    cmp_a=cmp(1:1)//'a'//F_cmp(I)
+                    cmp_n=cmp(1:1)//'n'//F_cmp(I)
+                    CALL READ_ARRAY(file_id, cmp_a, Fa)
+                    CALL READ_ARRAY(file_id, cmp_n, Fn)
+                    F(I,:)=Fa+Fn
+                ENDIF
             ENDDO
         ENDSUBROUTINE 
 
@@ -1566,6 +1568,10 @@ PROGRAM PREPARE_RESPONSES
                      Rtp=Impedance_Tensor
                  CASE ("--"//Tipper_nm)
                      Rtp=Tipper
+                 CASE ("--"//Apparent_Resistivity_nm)
+                     Rtp=Apparent_Resistivity
+                 CASE ("--"//Impedance_Phase_nm)
+                     Rtp=Impedance_Phase
                  CASE DEFAULT
                      CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
              ENDSELECT

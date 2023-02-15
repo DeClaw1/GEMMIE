@@ -493,10 +493,10 @@ In case of the inversion, one can set positive value for  \verb|"Processes per s
 		      \item Cartesian setup:
 		            \verb|X|, \verb|Y|, \verb|Z|,\verb|Im_E<p>_<q>|,\verb|Re_E<p>_<q>|, \verb|Im_H<p>_<q>|,\verb|Re_H<p>_<q>|, where \verb|<p>| can be 'a', 'n', or 't', and  \verb|<q>| can be 'x', 'y', or 'z'
 	      \end{itemize}
-	      The first three datasets contain the corresponding  coordinates of receivers, when others~---~ the imaginary and real parts of the field components. The subscript \verb|n| states for the normal field and \verb|a| states for the anomalous field.
+	      The first three datasets contain the corresponding  coordinates of receivers, when others~---~ the imaginary and real parts of the field components. The subscript \verb|n| states for the normal field,  \verb|a| states for the anomalous field, and \verb|t| states for total field (see Section \ref{gemmie_ctl} ).
 	\item The attributes of the root group of output file contain frequency, source type, name of the input json-file and time of the calculation start.
 \end{itemize}
-One can find useful utilities written in GNU Octave (MATLAB-compatible) to read or write the files in required format in \verb|Utilities|.
+%One can find useful utilities written in GNU Octave (MATLAB-compatible) to read or write the files in required format in \verb|Utilities|.
 
 \subsection{Inversion I/O}\label{sec_inv_inpt}
 
@@ -510,7 +510,7 @@ Hereinafter \textit{misfit} $\misfit$ is defined as follows
 \end{equation}
 where $N_{rsp}$ states for total number of (complex-valued) responses (for all sites and periods), $Q_{rsp}$ states for responses value, $U_{rsp}$ states for uncertainty, and $W_{rsp}$ states for user-defined weights to balance different responses if necessary. See next section for details.
 
-\subsubsection{Observations}
+\subsubsection{Observations}\label{Observations}
 The file with observed response greatly exploits the hierarchical properties of the HDF5 format as in the following example: \par
 \noindent\verb|h5dump -H Z_64_sites.h5|\par
 
@@ -644,7 +644,7 @@ Just run as \verb|validate_input my_input.json|. If the last line of output cont
 \cprotect\subsection{\verb|calc_responses|}\label{calc_responses}
 This program is recommended to convert observed responses to GEMMIE format. In the most common situation (the EDI format), one should run it like as follows:
 \begin{verbatim}
-calc_responses --convert-from-edi --output <output_name>
+calc_responses --convert-from-edi --output <output-file>
 --proj <projection paramters>
 --units <units type> <response type>  --input <list of edi files>
 --period-range <period-range>
@@ -652,8 +652,8 @@ calc_responses --convert-from-edi --output <output_name>
 \end{verbatim}
 where
 \begin{itemize}
-	\item \verb|--convert-from-edi| MUST be presented in case of working with EDI files.
-	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be \textit{appended}, not rewritten.
+	\item \verb|--convert-from-edi| \textit{MUST be presented and be first option} in case of working with EDI files.
+	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be \textit{appended}, not rewritten.
 	\item \verb|<projection paramters>| list of projection parameters. Right now only two projections are supported natively: Transverse Mercator Projection (TM) and Lambert Conform Conic (LCC) projections. In both cases the Earth is assumed to be spherical. To use  other projections the utilities should be build with PROJ library.
 	      \begin{itemize}
 		      \item For TM, one should specify \verb|--proj tm <R> <theta0> <phi0>|, where \verb|<R>, <theta0>, <phi0>| are the Earth radius, and the angular coordinates of the projection pole, respectively. Note that values should be in metres and degrees, \verb|<theta0>| stands for the colatitude, \verb|<phi0>| stands for longitude (from 0 to 360).
@@ -664,28 +664,98 @@ where
 	      Note that site (\verb|<theta0>|, \verb|<phi0>|) is projected to the true origin of the Cartesian coordinate system (cf \verb|"Origin"| of \verb|"Anomaly"|)
 	\item \verb|<units type>| specify the units of the impedance data in \textit{input} files. The values are \verb|SI| (default)or \verb|field|. \verb|SI|  means [V/m]/[A/m] and \verb|field| means~\mbox{[mV/km /[nT]} . Can be omitted.
 	\item \verb|--conjugate-input| if present, the input responses will be conjugated.
-	\item \verb|<list of edi files>| list of any number of EDI files one wishes to convert and append to \verb|<output_name>|.
+	\item \verb|<list of edi files>| list of any number of EDI files one wishes to convert and append to \verb|<output-file>|.
 	\item \verb|<response type>| can be \verb|---Tipper| or \verb|--Impedance_Tensor| for now. The default value is \verb|--Impedance_Tensor|.
 	\item \verb|--period-range <period-range>| can be omitted. If present, set the range of periods for the output responses, all responses in the input files for the periods outside this range will be ignored.
 	\item \verb|--period-step <period-step> | can be omitted. If present, set the step between periods to use, i.e. every second for 2 or every third for 3.
-	\item \verb|--error-max <err_level>| can be omitted. If present, set the threshold for responses estimated \textit{errors}. If error (relative error for \verb|--Impedance_Tensor| or absolute for \verb|--Tipper|) is larger than \verb|<err_level>|, the response will not be appended to \verb|output_name.|
+	\item \verb|--error-max <err_level>| can be omitted. If present, set the threshold for responses estimated \textit{errors}. If error (relative error for \verb|--Impedance_Tensor| or absolute for \verb|--Tipper|) is larger than \verb|<err_level>|, the response will not be appended to \verb|output-file.|
 	\item Other arguments will be explained later \dots Stay tuned
 \end{itemize}
 Note that the order of \verb|calc_responses| arguments does not matter except the obvious cases.
 	{\color{red}Note also that \verb|calc_responses| enforces relative error of $0.05$ for impedances and absolute error  of $0.025$ for tippers if ones estimated from observations are smaller.}
 
 
+To calculate responses by the fields from GEMMIE output format one should run
+
+\begin{verbatim}
+calc_responses  --add-sites-by-coordinates   --output  <output-file> 
+--input <file_X_1> <file_Y_1> .. <file_X_N> <file_Y_N>
+--sites-locations-file <obs_locations> --noise <nl>
+<response_type> 
+
+\end{verbatim}
+where
+\begin{itemize}
+	\item \verb|--add-sites-by-coordinates| \textit{MUST be presented and be first option} in case of processing GEMMIE outputs
+	\item \verb|<file_X_k>| and \verb|<file_Y_k>|, $k=1\dots N$ are the files with the fields for X and Y polarizations. Note that order matters here and \verb|<file_X_k>| and \verb|<file_Y_k>| should be for the same period;
+	\item \verb|--sites-locations <obs_locations>| can be ommited; If present \verb|<obs_locations>| is the name of three-columns file (X, Y, Z) with coordinations of sites to compute respones. There are \textit{NO} interpolation so the coordinates in this file must be a subset of the coordinates from \verb|<file_*_*|. If ommited responses are computed for all sites in input files.
+	\item \verb|<response type>| can be \verb|---Tipper|,  \verb|--Impedance_Tensor|, \verb|--Apparent_Resistivity|, \verb|--Impedance_Phase| for now. The default value is \verb|--Impedance_Tensor|.
+	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be \textit{appended}, not rewritten.
+	\item \verb|--noise <nl>| can be ommitted. If present \verb|<nl>| set the  level threshold to (random Gaussian) noise to add to synthetic respones. It should be relative noise for impedances or absolute one for tippers. If ommitted the default noise threshold is applied
+\end{itemize}
+
+\begin{comment}
+In case of inter-site responses the options are as following
+
+\begin{verbatim}
+calc_responses --add <file_X> <file_Y> <Response>  --base-site-coordinates X Y Z <output-file> <nl> 
+\end{verbatim}
+where
+\begin{itemize}
+	\item \verb|X|, \verb|Y|, and \verb|Z| are the Cartesian coordinates of the base site. Note, that the fields for this site \textit{MUST} be in \verb|<file_X>| and \verb|<file_Y>|
+	\item Other options are the same.
+\end{itemize}
+
+Note that in this case  the order of \verb|calc_responses| arguments \textit{does} matter! Note also, that this option has been implemented for testing purpose mainly, and, therefore, not fully tested.
+\end{comment}
+
+Other use of \verb|calc_respones| is to extract some subset of sites:
+\begin{verbatim}
+calc_responses --extract-by-number <input-file>  <station-list> <output-file>
+\end{verbatim}
+or
+\begin{verbatim}
+calc_responses --extract-by-coordinates <input-file>  <obs_locations>
+<output-file>
+\end{verbatim}
+where
+\begin{itemize}
+	\item \verb|<input-file>| is the name of file with responses in GEMMIE-compatible format.
+	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be \textit{\color{blue}rewritten} in this casee.
+	\item \verb|<station-list>| is the name of plain text file with stations' \textit{numbers} i.e. integer values \verb|<N>| from group names \verb|Site_<N>| (see Section \ref{Observations})
+	\item \verb|<obs_locations| has the same meaning as above
+\end{itemize}
+
+Note that in this case  the order of \verb|calc_responses| arguments \textit{does} matter!
+
+
+\cprotect\subsection{\verb|responses2txt|}
+Utitlity to convert responses from GEMMIE HDF5-based format to some unpleasant plain-text format.  Well, really, just use \verb|h5ls| or \verb|h5dump| for quick-peak and proper HDF5 reader for processing.  You have been warned.
+\verb|responses2txt| creates one file per obsertvation site.
+
+\begin{verbatim}
+responses2txt --input <input_name>  --output <output-file> <response_type>
+\end{verbatim}
+where
+\begin{itemize}
+	\item \verb|<input_name>| the name of HDF5 file with responses in GEMMIE format
+	\item \verb|<output-file>| \textit{prefix} of the output plain text files. The output files' names are in form \verb|<output-file>_<station_number>_<station_name>|.
+	\item \verb|<response type>| can be \verb|---Tipper|,  \verb|--Impedance_Tensor|, \verb|--Apparent_Resistivity|, \verb|--Impedance_Phase| for now. The default value is \verb|--Impedance_Tensor|.
+\end{itemize}
+The first column of output  files contains frequencies, than all components of the corresponding response (in order $XX$, $XY$, $YX$, $YY$), and than their uncertainty;
+
+
 \cprotect\subsection{\verb|prepare_initial_model|}
 Utitlity to create the initial model for the inversion. As the pervious one, this utility has a lot of options and tuning parameters.
 \begin{verbatim}
 prepare_initial_model  --model <model.json>  --conductivity <conductivity.h5>
---output  <output_name>  --max-siga <max_cond.h5> --min-siga <min_cond.h5>  mask-params  --log-rat-transform
+--output  <output-file>  --max-siga <max_cond.h5> --min-siga <min_cond.h5>  mask-params  --log-rat-transform
 \end{verbatim}
 
 where
 \begin{itemize}
 	\item \verb|<model.json>|  is the name of the json file with \verb|Anomaly| section in GEMMIE format (see above).
-	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be  rewritten.
+	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be  rewritten.
 	\item \verb|<conductivity.h5>| HDF5 file with conductivity in GEMMIE-compatible format (see above) -i.e. as 3-D array. This conductivity distribution will be used as a basis for the $m$-values data. If \verb|--conductivity <conductivity.h5>|  is omitted, but \verb|--layers| are present in command line, the initial conductivity distribution is set as background from \verb|<model.json>|
 	\item \verb|mask-params| can be one of the following \verb| --voronoi-mask <obs_data.h5>  <N> |,  \verb|--mask-file file-name|, \verb|--trivial-mask|, where
 	      \begin{itemize}
@@ -712,7 +782,7 @@ prepare_simple_earth --model <model.json> --conductivity <cond.h5>
 \end{verbatim}
 \begin{itemize}
 	\item \verb|<model.json>|  is the name of the json file with \verb|Anomaly|, \verb|Background| and \verb|Projection| (in Cartesian case, see below) sections in GEMMIE format. The landmass conductivity will be taken as the background conductivity at the corresponding depth.
-	\item \verb|<output_name>| is the name of the output file. Note that \verb|<output_name>| will be  rewritten.
+	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be  rewritten.
 	\item \verb|<cond.h5>| is the name of the file with lateral distribution of oceanic and sediments conductivity, and some other data. The format is some HDF5 file without any warranty that this format will be the same in a future
 	\item \verb|<globe_topo.h5>| is the name of the file with topography data. Use it if  topography resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
 

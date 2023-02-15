@@ -74,13 +74,18 @@ PROGRAM RESPONSES2TXT
         INTEGER, INTENT(IN) :: Rtp
         TYPE(STATION_TYPE), ALLOCATABLE :: Stations(:)
         INTEGER :: U
-        INTEGER :: I, L, J
+        INTEGER :: I, L, J, L2
         CHARACTER(len=128) :: out_fmt
+        CHARACTER(len=256) ::resp_nm
         CALL LOAD_ALL_STATIONS_FROM_FILE(fin, Stations)
+        L2=2
+        CALL GET_RESPONSE_NAME(Rtp, resp_nm)
+        IF (IS_REAL_VALUED(Rtp)) L2=1
         DO I=1, SIZE(Stations)
             U=OPEN_FILE_FOR_STATION_TXT(fout, Stations(I)%st_name, Stations(I)%N)
             WRITE(U, *) "% Station name: ", Stations(I)%st_name
             WRITE(U, *) "% Coordinates: ", Stations(I)%coords
+            WRITE(U, *) "% Response: ", TRIM(resp_nm)
 
             IF (ALLOCATED(Stations(I)%D_E)) THEN
                 WRITE(U, *) "% Distortion matrix for E: "
@@ -89,20 +94,31 @@ PROGRAM RESPONSES2TXT
             ENDIF
             DO J=1, SIZE(Stations(I)%obs_data)
                 IF (Stations(I)%obs_data(J)%resp_kind==Rtp) THEN
-                    L=4+SIZE(Stations(I)%obs_data(J)%val)*2
+                    L=1+SIZE(Stations(I)%obs_data(J)%val)*L2
                     IF (ALLOCATED(Stations(I)%obs_data(J)%W)) THEN
                         L=L+SIZE(Stations(I)%obs_data(J)%W)
                         Stations(I)%obs_data(J)%W=R_ONE/SQRT(Stations(I)%obs_data(J)%W)
                         WRITE(out_fmt, '(A I5 A)') '(', L, 'G20.11)'
                         out_fmt=ADJUSTL(out_fmt)
-                        WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
-                            TRANSPOSE(Stations(I)%obs_data(J)%val),&
-                            TRANSPOSE(Stations(I)%obs_data(J)%W)
+                        IF (L2==2) THEN
+                            WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
+                                TRANSPOSE(Stations(I)%obs_data(J)%val),&
+                                TRANSPOSE(Stations(I)%obs_data(J)%W)
+                        ELSE
+                            WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
+                                TRANSPOSE(REAL(Stations(I)%obs_data(J)%val, DP)),&
+                                TRANSPOSE(Stations(I)%obs_data(J)%W)
+                        ENDIF
                     ELSE
                         WRITE(out_fmt, '(A I5 A)') '(', L, 'G20.11)'
                         out_fmt=ADJUSTL(out_fmt)
-                        WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
-                            TRANSPOSE(Stations(I)%obs_data(J)%val)
+                        IF (L2==2) THEN
+                            WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
+                                TRANSPOSE(Stations(I)%obs_data(J)%val)
+                        ELSE
+                            WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
+                                TRANSPOSE(REAL(Stations(I)%obs_data(J)%val, DP))
+                        ENDIF
                     ENDIF
                 ENDIF
             ENDDO

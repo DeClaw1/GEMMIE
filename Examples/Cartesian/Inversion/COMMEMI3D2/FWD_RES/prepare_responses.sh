@@ -1,12 +1,12 @@
 #!/bin/sh
 
-#crm= ~/src/GEMMIE/calc_responses
 
-rm $2
-for fileX in *X.h5
-do
-	fileY=${fileX/X/Y}
-/home/mikhail/Job/src/Global_GIEM2G/GEMMIE/calc_responses --add $fileX $fileY $1 $2  $3
-done
+rm $1
 
-/home/mikhail/Job/src/Global_GIEM2G/GEMMIE/calc_responses --extract-by-number $2 $4 $5
+calc_resp=../../../../../calc_responses
+
+input_files=$( ls MT* )
+$calc_resp --add-sites-by-coordinates --output $1 --input $input_files $2
+$calc_resp  --extract-by-number $1 $3 tmp_$1
+
+mv tmp_$1 $1

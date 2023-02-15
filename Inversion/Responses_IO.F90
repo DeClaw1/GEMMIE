@@ -54,6 +54,7 @@ MODULE RESPONSES_IO
     PUBLIC :: GET_COORDS_FOR_ALL_STATIONS, ADD_STATION_ONLY_COORDS
     PUBLIC :: GET_BASE_STATIONS
     PUBLIC :: GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND, LOAD_ALL_STATIONS_FROM_FILE
+    PUBLIC :: IS_REAL_VALUED
     CONTAINS
 
         SUBROUTINE STORE_ALL_STATIONS(Stations, mpi, fname)
@@ -926,4 +927,18 @@ MODULE RESPONSES_IO
                     STOP 25
             ENDSELECT
         ENDSUBROUTINE
+
+        FUNCTION IS_REAL_VALUED(resp_kind) RESULT(RES)
+            INTEGER, INTENT(IN) :: resp_kind
+            LOGICAL :: RES
+
+            RES=.FALSE.
+            SELECTCASE (resp_kind)
+                CASE(Apparent_Resistivity)
+                   RES=.TRUE. 
+                CASE(Impedance_Phase)
+                   RES=.TRUE. 
+            ENDSELECT
+        ENDFUNCTION
+
 ENDMODULE
