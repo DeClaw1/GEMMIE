@@ -230,6 +230,8 @@ CONTAINS
         y=y+CART_Anomaly%Y_origin
         Ix=FLOOR(x/CART_Anomaly%dx)
         Iy=FLOOR(y/CART_Anomaly%dy)
+        IF (Ix<0 .OR. Ix>=SIZE(sc_field,2)) RETURN
+        IF (Iy<0 .OR. Iy>=SIZE(sc_field,3)) RETURN
         val=sc_field(:, Ix, Iy)
     ENDSUBROUTINE
 
