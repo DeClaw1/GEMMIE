@@ -9,6 +9,7 @@
 \usepackage{verbatim}
 \usepackage{cprotect}
 \newcommand{\misfit}{{\Phi}}
+\newcommand{\vr}{{\mathbf{r}}}
 \begin{document}
 \section{Prerequisites}
 
@@ -458,7 +459,7 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Bounded optimization"|:  \textit{true} (default) or \textit{false}, Enable bounded optimization. Set it to false \textit{only} if you are sure that it may help. The boundaries of conductivity values can be set by keys below (all of them) or separately for every inversion parameter (see \ref{sec_inv_inpt})
 	\item \verb|"Maximal conductivity" |: maximum conductivity value in S/m.
 	\item \verb|"Minimal conductivity" |:  minimum conductivity value in S/m.
-	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} w(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{sec_inv_inpt}).
+	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} \mathcal{w}(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{initial_model}).
 	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction. The proper choice of this parameter is the art
 	      and depends on how far is initial model from the final one. If they are far from each other (the misfit is very large) it may be  better to use short memory (practically gradient descent method).
 	\item \verb|"Load LBFGS state"| : the name of file with stored internal state of LBFGS solver from run before. If provided, the LBFGS will be restarted from this  state. NO CONSISTENCY CHECK with other parameters! {\color{red}NOT TESTED}
@@ -591,9 +592,9 @@ The value and uncertainty of the response are represented as following  datasets
 	\item \verb|"Weight"|: (optional) the array of additional weights to ``balance'' responses of different origin $W_{rsp}$. For advanced users only.
 \end{itemize}
 
-The number $N_{rsp}$ from \eqref{misfit} is exactly the sum of lengths \verb|"Re_Value"| arrays over all  \verb|Response_<K>| groups in the input file.
+The number $N_{rsp}$ in \eqref{misfit} is exactly the sum of lengths \verb|"Re_Value"| arrays over all  \verb|Response_<K>| groups in the input file.
 
-\subsubsection{Initial model}
+\subsubsection{Initial model}\label{initial_model}
 The initial model should be the HDF5 file with following datasets:
 \begin{itemize}
 	\item \verb|"Conductivity"|: the 3-D array with the initial conductivity distribution $\sigma(I_z, I_x, I_y)$ in the forward domain.
@@ -749,7 +750,8 @@ The first column of output  files contains frequencies, than all components of t
 Utitlity to create the initial model for the inversion. As the pervious one, this utility has a lot of options and tuning parameters.
 \begin{verbatim}
 prepare_initial_model  --model <model.json>  --conductivity <conductivity.h5>
---output  <output-file>  --max-siga <max_cond.h5> --min-siga <min_cond.h5>  mask-params  --log-rat-transform
+--output  <output-file>  --max-siga <max_cond.h5> --min-siga <min_cond.h5> 
+mask-params  --log-rat-transform --weights-by-dist-3 <obs_loc>
 \end{verbatim}
 
 where
@@ -766,8 +768,10 @@ where
 
 	\item \verb|--max-siga <max_cond.h5>| may be omitted. If present, the data from \verb|<max_cond.h5>| will be used to prepare \verb|MAX_M| dataset in the output. File \verb|<max_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<max_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
 	\item \verb|--min-siga <min_cond.h5>| may be omitted. If present, the data from \verb|<min_cond.h5>| will be used to prepare \verb|MIN_M| dataset in the output. File \verb|<min_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<min_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
-	\item \verb|--log-rat-transform| if presented $m$ is calculated as $m=\log \frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. The \verb|--max-siga <max_cond.h5>| and \verb|--min-siga <min_cond.h5>| must be also presented in this case.
-	\item Other options  will be explained later \dots Stay tuned
+	\item \verb|--log-rat-transform| may be ommited. If presented $m$ is calculated as $m=\log \frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. The \verb|--max-siga <max_cond.h5>| and \verb|--min-siga <min_cond.h5>| \textit{must} be  presented in this case.
+	\item \verb|--weights-by-dist-3 <obs_data.h5>| may be ommited. If presented calculate weight function for stabilizer (see \ref{initial_model} )
+	      as following $$\mathcal{W}(I_z, I_x, I_y)=\frac{\sum\limits_{obs}\frac{1}{\left|\vr_{obs}-\vr_{I_z, I_x, I_y} \right|^3}}{\mathcal{W}_0}, $$ where $\left|\vr_{obs}-\vr_{I_z, I_x, I_y} \right|$ is distance between observation site $\vr_{obs}$ and center of the corresponding cell; $\mathcal{W}_0=\sum\limits_{I_z, I_x, I_y}\sum\limits_{obs}\frac{1}{\left|\vr_{obs}-\vr_{I_z, I_x, I_y} \right|^3}$. The 	\verb|<obs_data.h5>| is the same as in case of \verb|--voronoi-mask|.
+	\item Other options  will be explained later \dots May be. Stay tuned
 \end{itemize}
 
 The \verb|prepare_initial_model| uses integral average conductivity over the inverse cell $\sigma^{av}_V=\frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$ to calculate $m$.  If the initial conductivity is larger (smaller), corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$. The default transformation is  as $m_V=\log \sigma^{av}_V$. If \verb|--log-rat-transform| is presented $m_V=\log \frac{\sigma_V^{av}-\sigma^{min}_{V}}{\sigma^{max}_V-\sigma^{av}_{V}}$.
