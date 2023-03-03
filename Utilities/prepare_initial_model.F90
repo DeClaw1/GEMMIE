@@ -41,7 +41,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
         CHARACTER(len=:), ALLOCATABLE :: siga, min_siga, max_siga
         CHARACTER(len=:), ALLOCATABLE :: mask_file
-        INTEGER :: mask_type(2)=[MASK_VORONOI, 5]
+        INTEGER :: mask_type(2)=[MASK_TRIVIAL, 5]
         REAL(DP):: sig0=R_ONE
         REAL(DP) :: fix_above=-HUGE(R_ONE)
         LOGICAL :: lr=.FALSE.

@@ -31,6 +31,7 @@ PROGRAM SIMPLE_EARTH
     CHARACTER(len=*), PARAMETER ::  rot="--rotate"
     CHARACTER(len=*), PARAMETER ::  oc_only="--ocean-only"
     CHARACTER(len=*), PARAMETER ::  land3d="--3D-landmass"
+    CHARACTER(len=*), PARAMETER ::  land_un="--uniform-landmass"
 
     REAL(DP), PARAMETER :: R_EARTH=6371200_DP
 
@@ -52,6 +53,7 @@ PROGRAM SIMPLE_EARTH
         REAL(DP) :: sed_theta0, sed_dtheta
         REAL(DP) :: sed_phi0, sed_dphi
         TYPE(Landmass_3D), ALLOCATABLE :: landmass
+        REAL(DP)  :: sig_uniform=-R_ONE
     ENDTYPE
 
     TYPE INPUT_DATA
@@ -63,6 +65,7 @@ PROGRAM SIMPLE_EARTH
         CHARACTER(len=:), ALLOCATABLE :: fout
         LOGICAL :: rotate=.FALSE.
         LOGICAL :: ocean_only=.FALSE.
+        REAL(DP) :: un_sig=-R_ONE
     ENDTYPE
 
 
@@ -128,6 +131,8 @@ PROGRAM SIMPLE_EARTH
         sigma2d%landmass%domain%r=sigma2d%landmass%domain%Domain_Radius &
             - sigma2d%landmass%domain%r
         sigma2d%landmass%domain%r=-sigma2d%landmass%domain%r
+    ELSE
+        sigma2d%sig_uniform=input%un_sig
     ENDIF 
 
     max_depth=R_ZERO
@@ -463,8 +468,13 @@ CONTAINS
         CALL GET_SIGMA_INDECIES(sigma2d, theta, phi, IND)
         I_lat=1
         IF (.NOT. ALLOCATED(sigma2d%landmass)) THEN
-            RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
-                sg_g, zz, IND, max_depth)
+            IF (sigma2d%sig_uniform<R_ZERO) THEN
+                RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
+                    sg_g, zz, IND, max_depth)
+            ELSE
+                RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
+                    sigma2d%sig_uniform, zz, IND, max_depth)
+            ENDIF
         ELSE
             I_lat=GET_LANDMASS_SIGMA_3D_LAT_IND(sigma2d%landmass, theta, phi) 
             RES=VERTICAL_AVERAGED_CONDUCTIVITY_3D(sigma2d, zz, &
@@ -777,6 +787,10 @@ CONTAINS
                     input%rotate=.TRUE.
                 CASE (oc_only)
                     input%ocean_only=.TRUE.
+                CASE (land_un)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%un_sig
                 CASE DEFAULT
                     CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
             ENDSELECT
