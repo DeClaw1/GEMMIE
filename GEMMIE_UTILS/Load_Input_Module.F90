@@ -50,6 +50,7 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE SET_IF_DEFINED_NOT_STR
         MODULE PROCEDURE SET_IF_DEFINED_STR
         MODULE PROCEDURE SET_IF_DEFINED_REAL_ARRAY
+        MODULE PROCEDURE SET_IF_DEFINED_LOGICAL_ARRAY
     ENDINTERFACE
 
     INTERFACE GET_SOURCE_FILE_NAME
@@ -393,9 +394,12 @@ CONTAINS
                solver_ctl%out_prms%SAVE_EM_FIELDS)
 
         CALL SET_IF_DEFINED(input_data, "Save Electric fields", &
-               solver_ctl%out_prms%SAVE_E_FIELDS)
+               solver_ctl%out_prms%SAVE_E_CMP)
+           solver_ctl%out_prms%SAVE_E_FIELDS=ANY ( solver_ctl%out_prms%SAVE_E_CMP )
+
         CALL SET_IF_DEFINED(input_data, "Save Magnetic fields", &
-            solver_ctl%out_prms%SAVE_H_FIELDS)
+            solver_ctl%out_prms%SAVE_H_CMP)
+        solver_ctl%out_prms%SAVE_H_FIELDS=ANY ( solver_ctl%out_prms%SAVE_H_CMP )
 
         solver_ctl%out_prms%SAVE_EM_FIELDS=&
             solver_ctl%out_prms%SAVE_E_FIELDS .OR. solver_ctl%out_prms%SAVE_H_FIELDS
@@ -403,6 +407,8 @@ CONTAINS
         CALL SET_IF_DEFINED(input_data, "Save Total fields", &
                solver_ctl%out_prms%SAVE_TOTAL_FIELDS)
 
+        CALL SET_IF_DEFINED(input_data, "Process Output", &
+               solver_ctl%out_prms%post_process, "")
 
         CALL SET_IF_DEFINED(input_data, "Input directory", &
             solver_ctl%INPUT_DIR, "")
@@ -1625,6 +1631,33 @@ CONTAINS
                 CALL PRINTF_ERR("Correct length: ", SIZE(val))
                 CALL FINALIZE_GEMMIE()
                 STOP 19
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_IF_DEFINED_LOGICAL_ARRAY(input_data, key, val)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER(len=*), INTENT(IN) :: key
+        LOGICAL, INTENT(INOUT) :: val(:)
+        TYPE(FSON_VALUE), POINTER :: check
+        LOGICAL, ALLOCATABLE :: tmp(:)
+        LOGICAL :: tmp2
+        
+        CALL FSON_GET(input_data, key, check)
+        IF (ASSOCIATED(check)) THEN
+            IF (IS_ARRAY_VALUE(input_data, key)) THEN
+                CALL FSON_GET(input_data, key, tmp)
+                IF (SIZE(tmp)==SIZE(val)) THEN
+                    val=tmp
+                ELSE
+                    CALL PRINTF_ERR("The length of "//key//" is incorrect: ", SIZE(tmp))
+                    CALL PRINTF_ERR("Correct length: ", SIZE(val))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 19
+                ENDIF
+            ELSE
+                CALL FSON_GET(input_data, key, tmp2)
+                val=tmp2
             ENDIF
         ENDIF
     ENDSUBROUTINE

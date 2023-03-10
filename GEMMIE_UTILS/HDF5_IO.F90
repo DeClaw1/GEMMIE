@@ -136,6 +136,10 @@ MODULE HDF5_IO
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             ENDIF
             CALL STORE_AN_EM_FIELDS_HDF5(run_data, I, mpi, STORE_NORMAL_FIELD, fields)
+
+            IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) THEN
+                CALL POST_PROCESS_OUTPUT_FILE(run_data, I, mpi)
+            ENDIF
         ENDDO
 
     ENDSUBROUTINE
@@ -170,8 +174,12 @@ MODULE HDF5_IO
             ENDIF
             CALL STORE_AN_EM_FIELDS_HDF5(run_data, I, mpi, STORE_ANOMALOUS_FIELD, fields)
             CALL STORE_NESTED_EM_FIELDS_HDF5(run_data, I, mpi, fields)
+            IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+                CALL POST_PROCESS_OUTPUT_FILE(run_data, I, mpi)
+            ENDIF
         ENDDO
     ENDSUBROUTINE
+
 
     SUBROUTINE STORE_AN_EM_FIELDS_HDF5(run_data, I, mpi, A_or_N, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -212,6 +220,7 @@ MODULE HDF5_IO
                 IF (run_data%solver%out_prms%SAVE_TOTAL_FIELDS ) THEN
                     IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
                         DO Icmp=1, 3
+                            IF (.NOT. run_data%solver%out_prms%SAVE_E_CMP(Icmp)) CYCLE
                             CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a+fields(I)%E_n, EH_cmp)
                             CALL STORE_FIELD_CMP(file_id, TRIM("Et"//nm(Icmp)), EH_cmp, mpi)
 
@@ -219,6 +228,7 @@ MODULE HDF5_IO
                     ENDIF
                     IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
                         DO Icmp=1, 3
+                            IF (.NOT. run_data%solver%out_prms%SAVE_H_CMP(Icmp)) CYCLE
                             CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a+fields(I)%H_n, EH_cmp)
                             CALL STORE_FIELD_CMP(file_id, TRIM("Ht"//nm(Icmp)), EH_cmp, mpi)
                         ENDDO
@@ -226,6 +236,7 @@ MODULE HDF5_IO
                 ELSE
                     IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
                         DO Icmp=1, 3
+                            IF (.NOT. run_data%solver%out_prms%SAVE_E_CMP(Icmp)) CYCLE
                             CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a, EH_cmp)
                             CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Icmp)), EH_cmp, mpi)
 
@@ -233,6 +244,7 @@ MODULE HDF5_IO
                     ENDIF
                     IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
                         DO Icmp=1, 3
+                            IF (.NOT. run_data%solver%out_prms%SAVE_H_CMP(Icmp)) CYCLE
                             CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a, EH_cmp)
                             CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Icmp)), EH_cmp, mpi)
                         ENDDO
@@ -251,11 +263,15 @@ MODULE HDF5_IO
                         ALLOCATE(EH_cmp(S(1), S(3), S(4)))
                     ENDIF
                     DO Icmp=1, 3
-                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_n, EH_cmp)
-                        CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
+                        IF ( run_data%solver%out_prms%SAVE_E_CMP(Icmp)) THEN
+                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_n, EH_cmp)
+                            CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
+                        ENDIF
 
-                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
-                        CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
+                        IF ( run_data%solver%out_prms%SAVE_E_CMP(Icmp)) THEN
+                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
+                            CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
+                        ENDIF
                     ENDDO
                 ENDIF
             ENDIF
@@ -668,4 +684,22 @@ MODULE HDF5_IO
         ENDIF
     ENDFUNCTION
 
+    SUBROUTINE POST_PROCESS_OUTPUT_FILE(run_data, Isrc, mpi)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: Isrc
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        CHARACTER( len=&
+            LEN(run_data%solver%OUTPUT_DIR)+&
+            LEN(run_data%Sources(Isrc)%output_suffix)+4) :: fname
+        IF (ALLOCATED(run_data%solver%out_prms%post_process)) THEN
+            IF (run_data%solver%out_prms%post_process/="") THEN
+                fname=GET_OUTPUT_NAME_HDF5(run_data, Isrc)
+                IF (mpi%master) THEN
+                    CALL SYSTEM(run_data%solver%out_prms%post_process// &
+                        " "//fname)
+                ENDIF
+                CALL BARRIER(mpi)
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
 ENDMODULE

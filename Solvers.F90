@@ -3296,10 +3296,8 @@ CONTAINS
                 fields(I)%E_guess_cart_arr(K)%A=fields(I)%E_guess_cart
             ENDDO
         ENDDO
-
-        
-       
         
     ENDSUBROUTINE
+
 
 END MODULE  
