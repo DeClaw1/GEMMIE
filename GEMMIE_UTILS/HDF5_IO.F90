@@ -136,12 +136,17 @@ MODULE HDF5_IO
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             ENDIF
             CALL STORE_AN_EM_FIELDS_HDF5(run_data, I, mpi, STORE_NORMAL_FIELD, fields)
-
-            IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) THEN
-                CALL POST_PROCESS_OUTPUT_FILE(run_data, I, mpi)
-            ENDIF
         ENDDO
 
+        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) THEN
+            DO I=1, Ns
+                IF (SRC_HASH>0) THEN
+                    IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+                ENDIF
+                CALL POST_PROCESS_OUTPUT_FILE(run_data, I, mpi)
+            ENDDO
+            CALL BARRIER(mpi)
+        ENDIF
     ENDSUBROUTINE
     SUBROUTINE WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, fields,mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -174,10 +179,17 @@ MODULE HDF5_IO
             ENDIF
             CALL STORE_AN_EM_FIELDS_HDF5(run_data, I, mpi, STORE_ANOMALOUS_FIELD, fields)
             CALL STORE_NESTED_EM_FIELDS_HDF5(run_data, I, mpi, fields)
-            IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
-                CALL POST_PROCESS_OUTPUT_FILE(run_data, I, mpi)
-            ENDIF
         ENDDO
+
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+            DO I=1, Ns
+                IF (SRC_HASH>0) THEN
+                    IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+                ENDIF
+                CALL POST_PROCESS_OUTPUT_FILE(run_data, I, mpi)
+            ENDDO
+            CALL BARRIER(mpi)
+        ENDIF
     ENDSUBROUTINE
 
 
@@ -688,17 +700,18 @@ MODULE HDF5_IO
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: Isrc
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER :: Ip
         CHARACTER( len=&
             LEN(run_data%solver%OUTPUT_DIR)+&
             LEN(run_data%Sources(Isrc)%output_suffix)+4) :: fname
         IF (ALLOCATED(run_data%solver%out_prms%post_process)) THEN
             IF (run_data%solver%out_prms%post_process/="") THEN
                 fname=GET_OUTPUT_NAME_HDF5(run_data, Isrc)
-                IF (mpi%master) THEN
+                Ip=MODULO(Isrc, mpi%comm_size)
+                IF (mpi%me==Ip) THEN
                     CALL SYSTEM(run_data%solver%out_prms%post_process// &
                         " "//fname)
                 ENDIF
-                CALL BARRIER(mpi)
             ENDIF
         ENDIF
     ENDSUBROUTINE
