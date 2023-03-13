@@ -280,7 +280,7 @@ MODULE HDF5_IO
                             CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
                         ENDIF
 
-                        IF ( run_data%solver%out_prms%SAVE_E_CMP(Icmp)) THEN
+                        IF ( run_data%solver%out_prms%SAVE_H_CMP(Icmp)) THEN
                             CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
                             CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
                         ENDIF
