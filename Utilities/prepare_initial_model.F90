@@ -36,6 +36,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_lr="--log-rat-transform"
     CHARACTER(len=*), PARAMETER :: flag_wt="--weights-by-dist"
     CHARACTER(len=*), PARAMETER :: flag_wt_3D="--weights-by-dist-3"
+    CHARACTER(len=*), PARAMETER :: flag_wt_pow="--weights-by-dist-pow"
 
     TYPE INPUT_INIT_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -47,6 +48,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         LOGICAL :: lr=.FALSE.
         LOGICAL :: weight_cells_2D=.FALSE.
         LOGICAL :: weight_cells_3D=.FALSE.
+        REAL(DP):: weight_cells_pow=R_ZERO
         REAL(DP), ALLOCATABLE :: coords(:,:)
     ENDTYPE
 
@@ -56,7 +58,10 @@ PROGRAM PREPARE_INITIAL_MODEL
     TYPE(MPI_STATE_TYPE):: mpi
     TYPE(MODEL_DOMAIN_TYPE)  :: m_data
     REAL(DP), ALLOCATABLE ::  min_siga(:,:,:), max_siga(:,:,:)
+    REAL(DP), ALLOCATABLE :: grad_corr(:,:)
     INTEGER:: Nx, Ny, Nz,  L
+
+    REAL(DP) :: min_sg1, max_sg1
 
 
     TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: anomaly
@@ -126,7 +131,22 @@ PROGRAM PREPARE_INITIAL_MODEL
     PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
 
     CALL CALCULATE_M_VALS(m_data%siga, m_data)
-    IF(ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
+
+    IF (m_data%lr_transform) THEN
+        IF (.NOT. ALLOCATED (max_siga)) THEN
+            CALL ALLOCATE_SAME_SHAPE(m_data%siga, max_siga)
+            CALL GET_SIGMA_BND(input_data, min_sg1, max_sg1)
+            max_siga=max_sg1
+        ENDIF
+
+        IF (.NOT. ALLOCATED (min_siga)) THEN
+            CALL ALLOCATE_SAME_SHAPE(m_data%siga, min_siga)
+            CALL GET_SIGMA_BND(input_data, min_sg1, max_sg1)
+            min_siga=min_sg1
+        ENDIF
+    ENDIF
+
+    IF (ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
         CALL APPLY_BOUNDARIES(max_siga, min_siga, m_data)
     ENDIF
 
@@ -138,11 +158,16 @@ PROGRAM PREPARE_INITIAL_MODEL
     ENDIF
 
     IF (input%weight_cells_3D) THEN
-           CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
-           CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+        CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights)
+    ELSEIF (input%weight_cells_pow> R_ZERO) THEN
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+        CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights, &
+            input%weight_cells_pow)
     ENDIF
     
     CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
+
     CALL FINALIZE_WORK_WITH_HDF5()
     
 
@@ -235,6 +260,7 @@ CONTAINS
         L=MAXVAL(m_data%mask)
         ALLOCATE(m_data%m(1:L))
         CALL Calc_M_by_Sigma_LOG(siga, m_data%mask, m_data%sigma0, m_data%m)
+        m_data%L=L
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_BOUNDARIES(max_siga, min_siga, m_data)
@@ -466,6 +492,17 @@ CONTAINS
                         CALL GET_COMMAND_ARGUMENT(I, arg)
                         CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), input%coords)
                     ENDIF
+                CASE (flag_wt_pow)
+                    input%weight_cells_3D=.FALSE.
+                    input%weight_cells_2D=.FALSE.
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%weight_cells_pow
+                    IF (.NOT. ALLOCATED(input%coords)) THEN
+                        I=I+1
+                        CALL GET_COMMAND_ARGUMENT(I, arg)
+                        CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), input%coords)
+                    ENDIF
                 CASE (flag_sig0)
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
@@ -519,15 +556,20 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE WEIGHTED_INV_DISTANCES_3D(anomaly, coords, W)
+    SUBROUTINE WEIGHTED_INV_DISTANCES_3D(anomaly, coords, W, pow)
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
         REAL(DP), INTENT(IN) :: coords(:,:)
         REAL(DP), INTENT(OUT) :: W(:,:,:)
+        REAL(DP), INTENT(IN), OPTIONAL :: pow
         INTEGER :: Iz, Ix, Iy, Ir
         REAL(DP) :: x0, y0, z0
-        REAL(DP) :: r2, s
+        REAL(DP) :: r2, s, pp
         INTEGER, PARAMETER :: D_POW=3
+        
+        pp=D_POW
 
+        IF (PRESENT(pow)) pp=pow
+        
 
         DO Iy=1, anomaly%Ny
             y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
@@ -541,7 +583,7 @@ CONTAINS
                             +(y0-coords(2, Ir))**2
                         r2=r2 + (z0-coords(3, Ir))**2
                         r2=SQRT(r2)
-                        s=s+r2**(-D_POW)
+                        s=s+r2**(-pp)
                     ENDDO
                     W(Iz, Ix, Iy)=s
                 ENDDO
@@ -549,7 +591,6 @@ CONTAINS
         ENDDO
         W=W/SUM(W)
     ENDSUBROUTINE
-
 
     SUBROUTINE FIND_SHIFTS(dx, dy, Nx, Ny, X, Y)
         REAL(DP), INTENT(IN) :: dx, dy

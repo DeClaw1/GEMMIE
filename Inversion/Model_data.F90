@@ -19,6 +19,8 @@ MODULE MODEL_DATA_MODULE
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_NAME="M_values"
     CHARACTER(len=*), PUBLIC, PARAMETER :: SW_NAME="Stab_Weight"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: MGRAD_NAME="Grad_MF"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: TFGRAD_NAME="Grad_TF"
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_M_NAME="MAX_M"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_M_NAME="MIN_M"
@@ -65,6 +67,8 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy, GET_L_M_FOR_NB_ALONG_Y
     PUBLIC :: LOG_SIGMA_BY_M_LR, DIFF_LOG_SIGMA_BY_M_LR
+
+    PUBLIC :: SAVE_GRADIENT_DATA
 
     PUBLIC :: LR_TRANSFORM_INV, LR_TRANSFORM_FWD 
     PUBLIC :: LR_TRANSFORM_INV_DER_X, LR_TRANSFORM_INV_DER_V
@@ -375,6 +379,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
+
     SUBROUTINE LOAD_M_BNDS(file_id, nm, L, m_bnd)
         INTEGER(HID_T), INTENT(IN) :: file_id
         CHARACTER(len=*), INTENT(IN) :: nm
@@ -456,6 +461,23 @@ CONTAINS
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
         CALL WRITE_ARRAY(D, D_E_nm, file_id)
         CALL ADD_ATTRIBUTE(file_id,"Misfit", SQRT(mf2))
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
+    SUBROUTINE SAVE_GRADIENT_DATA(fname, grad, grad_nm, K)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        REAL(DP), INTENT(IN) :: grad(:)
+        CHARACTER(len=*), INTENT(IN) :: grad_nm
+        INTEGER, INTENT(IN) :: K
+        CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
+        CHARACTER(len=5) :: num
+        INTEGER :: N
+        INTEGER(HID_T) :: file_id
+        WRITE(num, '(I0.5)') K
+        N=LEN_TRIM(fname)
+        fname2=fname(1:N-3)//"_"//num//".h5"
+        CALL OPEN_FILE_RW(fname2, file_id)
+        CALL WRITE_ARRAY(grad, grad_nm, file_id)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 

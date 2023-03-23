@@ -36,6 +36,8 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
     CHARACTER(len=*), PARAMETER :: flag_period_step='--period-step'
     CHARACTER(len=*), PARAMETER :: flag_err_max='--error-max'
+    CHARACTER(len=*), PARAMETER :: flag_rot='--rotate-coordinates'
+    CHARACTER(len=*), PARAMETER :: flag_shift='--shift-coordinates'
 
     CHARACTER(len=*), PARAMETER :: units_si='SI'
     CHARACTER(len=*), PARAMETER :: units_field='field'
@@ -67,6 +69,8 @@ PROGRAM PREPARE_RESPONSES
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
         INTEGER :: step_freq=1
         REAL(DP) :: error_max=HUGE(R_ONE)
+        REAL(DP) :: coords_rot=R_ZERO
+        REAL(DP) :: coords_shift(2)=R_ZERO
     ENDTYPE
 
 
@@ -601,6 +605,9 @@ PROGRAM PREPARE_RESPONSES
                 CALL prms%PROJ%SPH_TO_CART(colat, lon, X, Y, prms%PROJ%add_data)
                 angle_proj=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(colat, lon, prms%PROJ%add_data))
                 Station%coords=[X, Y, Z]
+                CALL ROTATE_COORDS(prms%coords_rot, Station%coords)
+                Station%coords(1:2)=Station%coords(1:2)+prms%coords_shift
+
                 CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(I), Station%st_name)
                 IF (ALLOCATED(Station%proj_cmd)) DEALLOCATE(Station%proj_cmd)
                 ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
@@ -693,6 +700,17 @@ PROGRAM PREPARE_RESPONSES
             ENDDO
 
             CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+
+        SUBROUTINE ROTATE_COORDS(a, coords)
+            REAL(DP), INTENT(IN) :: a
+            REAL(DP), INTENT(INOUT) :: coords(3)
+            REAL(DP) :: x, y
+            x=coords(1)*COS(a)+coords(2)*SIN(a)
+            y=-coords(1)*SIN(a)+coords(2)*COS(a)
+            coords(1)=x
+            coords(2)=y
         ENDSUBROUTINE
 
         
@@ -1377,6 +1395,18 @@ PROGRAM PREPARE_RESPONSES
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      READ(arg, *) prms%step_freq
+                 CASE (flag_rot)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%coords_rot
+                     prms%coords_rot=prms%coords_rot*PI/180.0_DP
+                 CASE (flag_shift)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%coords_shift(1)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%coords_shift(2)
                  CASE (flag_err_max)
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)

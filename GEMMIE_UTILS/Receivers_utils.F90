@@ -307,13 +307,9 @@ CONTAINS
             dd=INSIDE_FRAME(x1, y1, dx, dy, Ix, Iy, &
                 run_data%Cart_recvs%xshifts,&
                 run_data%Cart_recvs%yshifts)
-            !IF (chk) THEN
-            !    PRINT*, 'Inside frame', x, y, Ix, Iy, SQRT(sx**2+sy**2)
-            !ELSE
-                !PRINT*, 'Outside frame. Min dist to cell:', &
-                 !   MIN(x1-(Ix-1)*dx, y1-(Iy-1)*dy,  (Ix)*dx-x1, (Iy)*dy-y1), SQRT(sx**2+sy**2)
-            IF  (dd<R_ZERO)   PRINT*, "OUT:",  dd!SQRT(sx**2+sy**2)
-           !ENDIF
+#ifdef print_if_out
+            IF  (dd<R_ZERO)   PRINT*, "OUT:",  dd, x1, y1, (Ix-0.5)*dx, (Iy-0.5)*dy
+#endif
         ENDIF
 
         Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%xshifts)

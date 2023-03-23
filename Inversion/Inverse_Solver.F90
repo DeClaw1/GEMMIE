@@ -56,6 +56,9 @@ MODULE INVERSE_SOLVER_MODULE
 
         REAL(DP) :: t_func
         LOGICAL :: use_computed_grad=.FALSE.
+        LOGICAL :: store_grad=.FALSE.
+        INTEGER :: w_by_grad=-1
+        REAL(DP), ALLOCATABLE :: grad_per_cell(:,:,:)
         INTEGER :: K_func=0
         INTEGER :: K_grad=0
     ENDTYPE
@@ -159,6 +162,12 @@ CONTAINS
         inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
         inv_problem%fwd_problem%mpi=mpi
         inv_problem%lambda=run_data_in%inv_input%lambda
+        inv_problem%store_grad=run_data_in%inv_input%store_grad
+
+        inv_problem%w_by_grad=run_data_in%inv_input%w_by_grad
+        IF (inv_problem%store_grad) THEN
+            CALL LOGGER("Gradients will be stored to disk")
+        ENDIF
 
         CALL RESHAPE_ANOMALY_BY_MPI(inv_problem%fwd_problem%run_data, mpi)
 
@@ -1096,19 +1105,59 @@ CONTAINS
     SUBROUTINE CALCULATE_GRADIENT(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: I
+        REAL(DP) :: old_stab, a, v, new_stab
 
         CALL PREPARE_ADJOINT_SOURCES(inv_problem)
 
         CALL CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( inv_problem%fwd_problem, &
-            inv_problem%m_data, inv_problem%adjoint_fields%fields, inv_problem%grad)
+            inv_problem%m_data, inv_problem%adjoint_fields%fields, &
+            inv_problem%grad, inv_problem%grad_per_cell)
 
         CALL GET_SUM_AT_MASTER(inv_problem%grad, inv_problem%mpi)
 
+        IF (ALLOCATED(inv_problem%grad_per_cell) .AND. inv_problem%w_by_grad >0 ) THEN
+            inv_problem%grad_per_cell=ABS(inv_problem%grad_per_cell)**inv_problem%w_by_grad
+            a=SUM(inv_problem%grad_per_cell)
+            v=SUM(inv_problem%m_data%cell_weights)
+            CALL GET_SUM(a, inv_problem%mpi)
+            CALL GET_SUM(v, inv_problem%mpi)
+
+            inv_problem%grad_per_cell=inv_problem%grad_per_cell/a*v
+            inv_problem%m_data%cell_weights=inv_problem%grad_per_cell
+
+            IF (inv_problem%mpi%master) THEN
+                old_stab=inv_problem%stab_val
+            ENDIF
+            
+            CALL CALCULATE_STABILIZER(inv_problem)
+
+            IF (inv_problem%mpi%master) THEN
+                new_stab=inv_problem%stab_val
+                a=old_stab/new_stab
+            ENDIF
+
+            CALL BROADCAST(a, inv_problem%mpi)
+            inv_problem%m_data%cell_weights=inv_problem%m_data%cell_weights*a
+            CALL CALCULATE_STABILIZER(inv_problem)
+            DEALLOCATE(inv_problem%grad_per_cell)
+
+        ENDIF
+
         IF (inv_problem%mpi%master) THEN
+            IF (inv_problem%store_grad) THEN
+               CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
+                   inv_problem%grad, MGRAD_NAME, inv_problem%K_func)
+            ENDIF
+
             DO I=1, SIZE(inv_problem%grad)
                 inv_problem%grad(I)=inv_problem%grad(I)*Diff_Sigma_By_M(inv_problem%m_data, I) &
                     +inv_problem%lambda*inv_problem%stab_grad(I)
             ENDDO
+
+            IF (inv_problem%store_grad) THEN
+               CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
+                   inv_problem%grad, TFGRAD_NAME, inv_problem%K_func)
+            ENDIF
         ENDIF
     ENDSUBROUTINE
 
@@ -1701,11 +1750,13 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( fwd_problem, m_data, adjoint_fields, gradient)
+    SUBROUTINE CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( fwd_problem, m_data, adjoint_fields, &
+            gradient, grad_per_cell)
         TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: adjoint_fields(:)
         REAL(DP), INTENT(INOUT) :: gradient(:)
+        REAL(DP), INTENT(INOUT), ALLOCATABLE :: grad_per_cell(:,:,:)
 
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
@@ -1730,10 +1781,19 @@ CONTAINS
                     SRC_HASH, OP_cache, adjoint_fields)
             ENDDO  ALL_SOURCES
 
-            gradient=C_ZERO
-            DO Isrc=1, Ns
-                CALL UPDATE_GRADIENT( fwd_fields%fields, adjoint_fields, Isrc, m_data, gradient)
-            ENDDO
+            IF ( .NOT. ALLOCATED(grad_per_cell)) THEN
+                gradient=R_ZERO
+                DO Isrc=1, Ns
+                    CALL UPDATE_GRADIENT( fwd_fields%fields, adjoint_fields, Isrc, m_data, gradient)
+                ENDDO
+            ELSE
+                gradient=R_ZERO
+                grad_per_cell=R_ZERO
+                DO Isrc=1, Ns
+                    CALL UPDATE_GRADIENT( fwd_fields%fields, adjoint_fields, Isrc, m_data, &
+                        gradient, grad_per_cell)
+                ENDDO
+            ENDIF
             CALL CP_SOLUTION_TO_GUESS(adjoint_fields)
             fwd_problem%run_data%Adjoint_problem=.FALSE.
 
@@ -1808,18 +1868,29 @@ CONTAINS
             SRC_HASH, OP_cache, fields)
     ENDSUBROUTINE 
 
-    SUBROUTINE UPDATE_GRADIENT( fields, fields_adjoint, I_src, m_data, gradient)
+    SUBROUTINE UPDATE_GRADIENT( fields, fields_adjoint, I_src, m_data, gradient, grad_per_cell)
         TYPE(FIELDS_CONTAINER),  INTENT(IN) :: fields(:)
         TYPE(FIELDS_CONTAINER),  INTENT(IN) :: fields_adjoint(:)
         INTEGER, INTENT(IN) :: I_src
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(INOUT) :: gradient(:)
-        IF (fields(I_src)%SPHERICAL) THEN
-            CALL INTEGRATE_FIELDS_PRODUCT_SPH(fields(I_src)%E_sol_sph, fields_adjoint(I_src)%E_sol_sph,&
-                m_data, gradient)
+        REAL(DP), INTENT(INOUT), OPTIONAL :: grad_per_cell(:,:,:)
+        IF ( .NOT. PRESENT(grad_per_cell)) THEN
+            IF (fields(I_src)%SPHERICAL) THEN
+                CALL INTEGRATE_FIELDS_PRODUCT_SPH(fields(I_src)%E_sol_sph, fields_adjoint(I_src)%E_sol_sph,&
+                    m_data, gradient)
+            ELSE
+                CALL INTEGRATE_FIELDS_PRODUCT_CART(fields(I_src)%E_sol_cart, fields_adjoint(I_src)%E_sol_cart,&
+                    m_data, gradient)
+            ENDIF
         ELSE
-            CALL INTEGRATE_FIELDS_PRODUCT_CART(fields(I_src)%E_sol_cart, fields_adjoint(I_src)%E_sol_cart,&
-                m_data, gradient)
+            IF (fields(I_src)%SPHERICAL) THEN
+                CALL INTEGRATE_FIELDS_PRODUCT_SPH_2(fields(I_src)%E_sol_sph, fields_adjoint(I_src)%E_sol_sph,&
+                    m_data, gradient, grad_per_cell)
+            ELSE
+                CALL INTEGRATE_FIELDS_PRODUCT_CART_2(fields(I_src)%E_sol_cart, fields_adjoint(I_src)%E_sol_cart,&
+                    m_data, gradient, grad_per_cell)
+            ENDIF
         ENDIF
     ENDSUBROUTINE
 
@@ -1847,9 +1918,9 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE INTEGRATE_FIELDS_PRODUCT_CART(E_sol_sph, E_adjoint, m_data, res)
+    SUBROUTINE INTEGRATE_FIELDS_PRODUCT_CART(E_sol_cart, E_adjoint, m_data, res)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        COMPLEX(DP), INTENT(IN) :: E_sol_sph    (:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+        COMPLEX(DP), INTENT(IN) :: E_sol_cart    (:,:,:,:,:,:, LBOUND(m_data%mask,3):)
         COMPLEX(DP), INTENT(IN) :: E_adjoint(:,:,:,:,:,:, LBOUND(m_data%mask,3):)
         REAL(DP), INTENT(INOUT) :: res(:)
 
@@ -1860,8 +1931,7 @@ CONTAINS
         DO Iy=Ny_loc(1), Ny_loc(2)
             DO Ix=1, SIZE(m_data%mask,2)
                 DO Iz=1, SIZE(m_data%mask,1)
-                    a=SUM(E_sol_sph(Iz,:,:,:,:,Ix,Iy)*E_adjoint(Iz,:,:,:,:, Ix, Iy))
-                    a=INTEGRATE_FIELDS_PRODUCT_CART_CELL(E_sol_sph(Iz,:,:,:,:,Ix, Iy),&
+                    a=INTEGRATE_FIELDS_PRODUCT_CART_CELL(E_sol_cart(Iz,:,:,:,:,Ix, Iy),&
                         E_adjoint(Iz,:,:,:,:, Ix, Iy))
                     L=m_data%mask(Iz, Ix, Iy)
                     IF (L>0) THEN
@@ -1892,6 +1962,63 @@ CONTAINS
             ENDDO
         ENDDO
     ENDFUNCTION
+
+    SUBROUTINE INTEGRATE_FIELDS_PRODUCT_SPH_2(E_sol_sph, E_adjoint, m_data, res, grad_per_cell)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        COMPLEX(DP), INTENT(IN) :: E_sol_sph(:,:,:,LBOUND(m_data%mask,3):)
+        COMPLEX(DP), INTENT(IN) :: E_adjoint(:,:,:,LBOUND(m_data%mask,3):)
+        REAL(DP), INTENT(INOUT) :: res(:)
+        REAL(DP), INTENT(INOUT) :: grad_per_cell(:,:,LBOUND(m_data%mask,3):)
+
+        COMPLEX(DP) :: a
+        REAL(DP) :: b
+        INTEGER :: Iz, Ix, Iy, Ny_loc(2), L
+        Ny_loc(1)=LBOUND(m_data%mask,3)
+        Ny_loc(2)=UBOUND(m_data%mask,3)
+        DO Iy=Ny_loc(1), Ny_loc(2)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    a=SUM(E_sol_sph(Iz,Ix,:,Iy)*E_adjoint(Iz, Ix, :, Iy))
+                    b=R_TWO*REAL(a, DP)*m_data%cell_volume(Iz, Ix, Iy)
+                    grad_per_cell(Iz, Ix, Iy)=grad_per_cell(Iz, Ix, Iy)+b
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        res(L)=res(L)+R_TWO*REAL(a, DP)*m_data%cell_volume(Iz, Ix, Iy)
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO 
+
+    ENDSUBROUTINE
+
+    SUBROUTINE INTEGRATE_FIELDS_PRODUCT_CART_2(E_sol_cart, E_adjoint, m_data, res, grad_per_cell)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        COMPLEX(DP), INTENT(IN) :: E_sol_cart    (:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+        COMPLEX(DP), INTENT(IN) :: E_adjoint(:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+        REAL(DP), INTENT(INOUT) :: res(:)
+        REAL(DP), INTENT(INOUT) :: grad_per_cell(:,:,LBOUND(m_data%mask,3):)
+
+        COMPLEX(DP) :: a
+        REAL(DP) :: b
+        INTEGER :: Iz, Ix, Iy, Ny_loc(2), L
+        Ny_loc(1)=LBOUND(m_data%mask,3)
+        Ny_loc(2)=UBOUND(m_data%mask,3)
+        DO Iy=Ny_loc(1), Ny_loc(2)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    a=INTEGRATE_FIELDS_PRODUCT_CART_CELL(E_sol_cart(Iz,:,:,:,:,Ix, Iy),&
+                        E_adjoint(Iz,:,:,:,:, Ix, Iy))
+                    b=R_TWO*REAL(a, DP)*m_data%cell_volume(Iz, Ix, Iy)
+                    grad_per_cell(Iz, Ix, Iy)=grad_per_cell(Iz, Ix, Iy)+b
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        res(L)=res(L)+b
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO 
+
+    ENDSUBROUTINE
      
     SUBROUTINE UPDATE_SIGA_BY_NODE_0(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -2051,6 +2178,9 @@ CONTAINS
                     inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)/hmin**2
 
                 inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE/V0
+            ENDIF
+            IF (inv_problem%w_by_grad>0) THEN
+                CALL ALLOCATE_SAME_SHAPE(m_data%cell_weights, inv_problem%grad_per_cell)
             ENDIF
         END ASSOCIATE
     ENDSUBROUTINE

@@ -200,9 +200,12 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: use_DM=.FALSE.
         LOGICAL :: opt_DM_at_start=.FALSE.
         LOGICAL :: store_fields=.TRUE.
+        LOGICAL :: store_grad=.FALSE.
         LOGICAL :: opt_DM_only=.FALSE.
         LOGICAL :: interp_recv=.FALSE.
         LOGICAL :: store_kernels=.TRUE.
+
+        INTEGER :: w_by_grad=-1
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)

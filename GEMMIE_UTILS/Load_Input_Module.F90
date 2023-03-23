@@ -91,6 +91,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: LOAD_PROJ_DATA, SET_SIGA_AS_BKG
     PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, EXTRACT_ANOMALY, LOAD_BACKGROUND_DATA_SPH
     PUBLIC :: IS_SPHERICAL
+    PUBLIC :: GET_SIGMA_BND
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -557,6 +558,7 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Interpolate to Receivers", run_data%inv_input%interp_recv)
     
         CALL SET_IF_DEFINED(pinv, "Store fields for responses",  run_data%inv_input%store_fields)
+        CALL SET_IF_DEFINED(pinv, "Store gradient",  run_data%inv_input%store_grad)
 
         CALL SET_IF_DEFINED(pinv,"Optimization solver" , run_data%inv_input%solver_type, "LBFGS")
 
@@ -583,6 +585,21 @@ CONTAINS
             run_data%inv_input%stab_params=0.01_DP
             CALL SET_IF_DEFINED(pinv, "Stabilizer parameters", run_data%inv_input%stab_params(1))
         ENDIF
+
+        CALL SET_IF_DEFINED(pinv, "Weight by gradient", run_data%inv_input%w_by_grad)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_SIGMA_BND(input_data, min_sg, max_sg)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        REAL(DP), INTENT(OUT) :: min_sg, max_sg
+        TYPE (fson_value), POINTER :: pinv
+        
+        CALL FSON_GET(input_data, "Inversion", pinv)
+        min_sg=1e-6_DP
+        max_sg=1e1_DP
+        CALL SET_IF_DEFINED(pinv, "Minimal conductivity", min_sg)
+        CALL SET_IF_DEFINED(pinv, "Maximal conductivity", max_sg)
+        
     ENDSUBROUTINE
 
     SUBROUTINE SET_NEW_BACKGROUND(sigma, r, run_data, mpi, SphereRadius) 
