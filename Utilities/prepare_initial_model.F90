@@ -28,12 +28,14 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_voronoi_mask="--voronoi-mask"
     CHARACTER(len=*), PARAMETER :: flag_file_mask="--mask-file"
     CHARACTER(len=*), PARAMETER :: flag_fix_val="--fix-val-above"
+    CHARACTER(len=*), PARAMETER :: flag_fix_up="--fix-up"
     CHARACTER(len=*), PARAMETER :: flag_siga="--conductivity"
     CHARACTER(len=*), PARAMETER :: flag_layers="--layers"
     CHARACTER(len=*), PARAMETER :: flag_max_siga="--max-siga"
     CHARACTER(len=*), PARAMETER :: flag_min_siga="--min-siga"
     CHARACTER(len=*), PARAMETER :: flag_sig0="--sig0"
     CHARACTER(len=*), PARAMETER :: flag_lr="--log-rat-transform"
+    CHARACTER(len=*), PARAMETER :: flag_rs_m="--rescale-m"
     CHARACTER(len=*), PARAMETER :: flag_wt="--weights-by-dist"
     CHARACTER(len=*), PARAMETER :: flag_wt_3D="--weights-by-dist-3"
     CHARACTER(len=*), PARAMETER :: flag_wt_pow="--weights-by-dist-pow"
@@ -50,6 +52,8 @@ PROGRAM PREPARE_INITIAL_MODEL
         LOGICAL :: weight_cells_3D=.FALSE.
         REAL(DP):: weight_cells_pow=R_ZERO
         REAL(DP), ALLOCATABLE :: coords(:,:)
+        INTEGER :: Nz_fix=-1
+        LOGICAL :: rescale_m=.FALSE.
     ENDTYPE
 
 
@@ -128,6 +132,12 @@ PROGRAM PREPARE_INITIAL_MODEL
     ELSEIF(ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
         CALL FREEZE_VALUES_OUT_OF_BND(m_data%siga, max_siga, min_siga, m_data%mask)
     ENDIF
+
+    IF (input%Nz_fix>0) THEN
+        m_data%mask(1:input%Nz_fix,:,:)=-1
+        CALL FINALIZE_MASK_FIX(m_data%mask)
+    ENDIF
+
     PRINT*, MINVAL(m_data%mask), MAXVAL(m_data%mask)
 
     CALL CALCULATE_M_VALS(m_data%siga, m_data)
@@ -165,7 +175,10 @@ PROGRAM PREPARE_INITIAL_MODEL
         CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights, &
             input%weight_cells_pow)
     ENDIF
-    
+   
+    IF (input%rescale_m .AND. input%lr ) THEN
+        CALL RESCALE_M_BY_CW(m_data)
+    ENDIF 
     CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
 
     CALL FINALIZE_WORK_WITH_HDF5()
@@ -295,6 +308,30 @@ CONTAINS
         m_data%m=EXP(m_data%m)*m_data%sigma0
         m_data%m=(m_data%m-m_data%l_bnd)/(m_data%u_bnd-m_data%m)
         m_data%m=LOG(m_data%m)
+    ENDSUBROUTINE
+
+    SUBROUTINE RESCALE_M_BY_CW(m_data)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        INTEGER :: Ix, Iy, Iz, L
+        REAL(DP) :: w
+        IF (.NOT. ALLOCATED (m_data%cell_weights)) RETURN
+        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
+        ALLOCATE(m_data%m_weights(SIZE(m_data%m)))
+        m_data%m_weights=R_ZERO
+        DO Iy=1, SIZE(m_data%mask,3)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        w=R_ONE/m_data%cell_weights(Iz, Ix, Iy)
+                        m_data%m_weights(L)=m_data%m_weights(L)+w
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+        w=SQRT(SUM(m_data%m_weights**2))
+        m_data%m_weights=m_data%m_weights/w
+!        m_data%m=m_data%m/m_data%m_weights        
     ENDSUBROUTINE
 
 
@@ -476,6 +513,10 @@ CONTAINS
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%fix_above
+                CASE (flag_fix_up)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%Nz_fix
                 CASE (flag_wt)
                     input%weight_cells_2D=.TRUE.
                     input%weight_cells_3D=.FALSE.
@@ -509,6 +550,8 @@ CONTAINS
                     READ(arg, *) input%sig0
                 CASE (flag_lr)
                     input%lr=.TRUE.
+                CASE (flag_rs_m)
+                    input%rescale_m=.TRUE.
                 CASE DEFAULT
                     PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
                 ENDSELECT

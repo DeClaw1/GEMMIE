@@ -24,6 +24,7 @@ MODULE MODEL_DATA_MODULE
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_M_NAME="MAX_M"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_M_NAME="MIN_M"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: M_WEIGHTS_NAME="M_SCALE"
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_SIGMA_NAME="MAX_SIGMA"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_SIGMA_NAME="MIN_SIGMA"
@@ -43,6 +44,7 @@ MODULE MODEL_DATA_MODULE
         REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
         REAL(DP), ALLOCATABLE :: cell_weights(:,:,:) !for weighted stabilizers
         REAL(DP), ALLOCATABLE :: m_volume(:)
+        REAL(DP), ALLOCATABLE :: m_weights(:) !Rescaling
         REAL(DP) :: sigma0=R_ONE
         REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
         REAL(DP) :: sigma_min_max(2)=[HUGE(R_ONE), -HUGE(R_ONE)]
@@ -129,7 +131,6 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
 
         m_data%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
-
         IF (.NOT. m_data%lr_transform) THEN
             CALL UPDATE_SIGMA_LOG(m_data)
         ELSE
@@ -317,6 +318,7 @@ CONTAINS
         IF (mpi%comm_size>1)   CALL GET_MAX(L, mpi%comm)
         m_data%L=L
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
+        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
         ALLOCATE(m_data%m(1:L))
         IF (mpi%master) THEN
             CALL READ_ARRAY(file_id, M_NAME, m_data%m)
@@ -334,6 +336,12 @@ CONTAINS
             IF (.NOT. m_data%lr_transform) THEN
                 CALL LOAD_M_BNDS(file_id, MAX_M_NAME, L, m_data%u_bnd)
                 CALL LOAD_M_BNDS(file_id, MIN_M_NAME, L, m_data%l_bnd)
+            ENDIF
+
+            IF (OBJECT_EXISTS(file_id, M_WEIGHTS_NAME)) THEN
+                ALLOCATE(m_data%m_weights(1:L))
+                CALL READ_ARRAY(file_id, M_WEIGHTS_NAME, m_data%m_weights)
+                m_data%m=m_data%m/m_data%m_weights
             ENDIF
             chk_w=OBJECT_EXISTS(file_id, SW_NAME)
         ENDIF
@@ -436,6 +444,9 @@ CONTAINS
                 IF (ALLOCATED(m_data%l_bnd)) THEN
                     CALL WRITE_ARRAY(m_data%l_bnd, MIN_M_NAME, file_id)
                 ENDIF
+            ENDIF
+            IF (ALLOCATED(m_data%m_weights)) THEN
+                CALL WRITE_ARRAY(m_data%m_weights, M_WEIGHTS_NAME, file_id)
             ENDIF
         ENDIF
         CALL WRITE_ARRAY(m_data%mask, mpi, MASK_NAME, file_id) 

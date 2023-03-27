@@ -121,21 +121,26 @@ CONTAINS
         CALL SOLVE_INVERSE_PROBLEM_FOR_DM_ONLY(inv_problem)
 
         IF (.NOT.  run_data_in%inv_input%opt_DM_only) THEN
-                SELECTCASE(TRIM(run_data_in%inv_input%solver_type))
-                    CASE ("BB")
-                        CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_BB)
-                    CASE ("DG")
-                        CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_DESCENT)
-                    CASE ("CG")
-                        CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_CG)
-                    CASE ("LBFGS")
-                        CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
-                    CASE DEFAULT
-                        CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
-                            &//run_data_in%inv_input%solver_type)
-                        CALL FINALIZE_GEMMIE()
-                        STOP 27
-                ENDSELECT
+
+            IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                inv_problem%m_data%m=inv_problem%m_data%m/inv_problem%m_data%m_weights
+            ENDIF
+
+            SELECTCASE(TRIM(run_data_in%inv_input%solver_type))
+                CASE ("BB")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_BB)
+                CASE ("DG")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_DESCENT)
+                CASE ("CG")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_CG)
+                CASE ("LBFGS")
+                    CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
+                CASE DEFAULT
+                    CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                        &//run_data_in%inv_input%solver_type)
+                    CALL FINALIZE_GEMMIE()
+                    STOP 27
+            ENDSELECT
         ENDIF
             
         CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
@@ -792,6 +797,10 @@ CONTAINS
             CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
         ENDIF
 
+        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+            inv_problem%m_data%m=inv_problem%m_data%m/inv_problem%m_data%m_weights
+        ENDIF
+
         CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
         CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
@@ -1144,15 +1153,32 @@ CONTAINS
         ENDIF
 
         IF (inv_problem%mpi%master) THEN
+            IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                DO I=1, SIZE(inv_problem%grad)
+                    inv_problem%grad(I)=inv_problem%grad(I)*Diff_Sigma_By_M(inv_problem%m_data, I) &
+                        *inv_problem%m_data%m_weights(I)
+                ENDDO
+            ELSE
+                DO I=1, SIZE(inv_problem%grad)
+                    inv_problem%grad(I)=inv_problem%grad(I)*Diff_Sigma_By_M(inv_problem%m_data, I) 
+                ENDDO
+            ENDIF
+
             IF (inv_problem%store_grad) THEN
                CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
                    inv_problem%grad, MGRAD_NAME, inv_problem%K_func)
             ENDIF
 
-            DO I=1, SIZE(inv_problem%grad)
-                inv_problem%grad(I)=inv_problem%grad(I)*Diff_Sigma_By_M(inv_problem%m_data, I) &
-                    +inv_problem%lambda*inv_problem%stab_grad(I)
-            ENDDO
+            IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                DO I=1, SIZE(inv_problem%grad)
+                    inv_problem%grad(I)=inv_problem%grad(I) &
+                        +inv_problem%lambda*inv_problem%stab_grad(I)*inv_problem%m_data%m_weights(I)
+                ENDDO
+            ELSE
+                DO I=1, SIZE(inv_problem%grad)
+                    inv_problem%grad(I)=inv_problem%grad(I) +inv_problem%lambda*inv_problem%stab_grad(I)
+                ENDDO
+            ENDIF
 
             IF (inv_problem%store_grad) THEN
                CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
@@ -2022,6 +2048,11 @@ CONTAINS
      
     SUBROUTINE UPDATE_SIGA_BY_NODE_0(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+
+        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+            inv_problem%m_data%m=inv_problem%m_data%m*inv_problem%m_data%m_weights
+        ENDIF
+
         CALL BROADCAST(inv_problem%m_data%m, inv_problem%mpi)
         CALL Sigma_By_M(inv_problem%m_data, &
             inv_problem%fwd_problem%run_data%siga)
@@ -2102,8 +2133,11 @@ CONTAINS
                 ALLOCATE(inv_problem%m0(SIZE(m_data%m)))
                 inv_problem%m0=m_data%m
             ENDIF
-            CALL UPDATE_DISTORTION_MATRICIES(inv_problem) 
-            CALL Sigma_By_M(m_data,siga)
+            CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
+             
+            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+            
+
             IF (m_data%lr_transform) THEN
                 m_data%min_m=inv_problem%fwd_problem%run_data%inv_input%min_sig
                 m_data%max_m=inv_problem%fwd_problem%run_data%inv_input%max_sig
