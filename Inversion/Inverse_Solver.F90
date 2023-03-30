@@ -2218,9 +2218,15 @@ CONTAINS
             ENDIF
             IF (.NOT.  run_data%solver%SPHERICAL) THEN
                 IF ( run_data%inv_input%w_by_depths>R_ZERO .AND. m_data%lr_transform ) THEN
+                    IF (mpi%master .AND. ALLOCATED(m_data%m_weights)) THEN 
+                        m_data%m=m_data%m*m_data%m_weights
+                    ENDIF
                     CALL RESCALE_M_BY_DEPTHS(run_data%CART_Anomaly, R_ONE/run_data%inv_input%w_by_depths, inv_problem%m_data)
                     CALL GET_SUM_AT_MASTER(inv_problem%m_data%m_weights, mpi)
-                    IF (mpi%master) m_data%m_weights=m_data%m_weights/MAXVAL(m_data%m_weights)
+                    IF (mpi%master) THEN
+                        m_data%m_weights=m_data%m_weights/MAXVAL(m_data%m_weights)
+                        m_data%m=m_data%m/m_data%m_weights
+                    ENDIF
                 ENDIF
             ENDIF
         END ASSOCIATE
