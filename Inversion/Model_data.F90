@@ -639,7 +639,5 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        w=MAXVAL(m_data%m_weights)
-        m_data%m_weights=m_data%m_weights/w
     ENDSUBROUTINE
 ENDMODULE
