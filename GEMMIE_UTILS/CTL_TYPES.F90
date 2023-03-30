@@ -206,6 +206,7 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: store_kernels=.TRUE.
 
         INTEGER :: w_by_grad=-1
+        REAL(DP) :: w_by_depths=R_ZERO
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)

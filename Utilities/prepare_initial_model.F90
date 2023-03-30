@@ -36,6 +36,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_sig0="--sig0"
     CHARACTER(len=*), PARAMETER :: flag_lr="--log-rat-transform"
     CHARACTER(len=*), PARAMETER :: flag_rs_m="--rescale-m"
+    CHARACTER(len=*), PARAMETER :: flag_rs_m_d="--rescale-m-depths"
     CHARACTER(len=*), PARAMETER :: flag_wt="--weights-by-dist"
     CHARACTER(len=*), PARAMETER :: flag_wt_3D="--weights-by-dist-3"
     CHARACTER(len=*), PARAMETER :: flag_wt_pow="--weights-by-dist-pow"
@@ -54,6 +55,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         REAL(DP), ALLOCATABLE :: coords(:,:)
         INTEGER :: Nz_fix=-1
         LOGICAL :: rescale_m=.FALSE.
+        REAL(DP):: m_weights_pow=R_ZERO
     ENDTYPE
 
 
@@ -176,9 +178,13 @@ PROGRAM PREPARE_INITIAL_MODEL
             input%weight_cells_pow)
     ENDIF
    
-    IF (input%rescale_m .AND. input%lr ) THEN
-        CALL RESCALE_M_BY_CW(m_data)
-    ENDIF 
+    IF ( input%lr ) THEN
+        IF (input%m_weights_pow> R_ZERO) THEN
+            CALL RESCALE_M_BY_DEPTHS(anomaly, input%m_weights_pow, m_data)
+        ELSEIF (input%rescale_m  ) THEN
+            CALL RESCALE_M_BY_CW(m_data)
+        ENDIF 
+    ENDIF
     CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
 
     CALL FINALIZE_WORK_WITH_HDF5()
@@ -329,10 +335,12 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        w=SQRT(SUM(m_data%m_weights**2))
+!        w=SQRT(SUM(m_data%m_weights**2))
+!        m_data%m_weights=m_data%m_weights/w
+        w=MAXVAL(m_data%m_weights)
         m_data%m_weights=m_data%m_weights/w
-!        m_data%m=m_data%m/m_data%m_weights        
     ENDSUBROUTINE
+
 
 
     SUBROUTINE FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
@@ -552,6 +560,10 @@ CONTAINS
                     input%lr=.TRUE.
                 CASE (flag_rs_m)
                     input%rescale_m=.TRUE.
+                CASE (flag_rs_m_d)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%m_weights_pow
                 CASE DEFAULT
                     PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
                 ENDSELECT

@@ -10,6 +10,7 @@ MODULE MODEL_DATA_MODULE
     USE MASK_MODULE
     USE RESPONSES_IO
     USE MODIFIED_FUNCTIONS_MODULE
+    USE CARTESIAN_DATA_TYPES
 
     IMPLICIT NONE
     PRIVATE
@@ -74,6 +75,7 @@ MODULE MODEL_DATA_MODULE
 
     PUBLIC :: LR_TRANSFORM_INV, LR_TRANSFORM_FWD 
     PUBLIC :: LR_TRANSFORM_INV_DER_X, LR_TRANSFORM_INV_DER_V
+    PUBLIC :: RESCALE_M_BY_DEPTHS
 CONTAINS
 
     SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -616,4 +618,28 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE RESCALE_M_BY_DEPTHS(anomaly, pow, m_data)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        REAL(DP), INTENT(IN) :: pow
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        INTEGER :: Ix, Iy, Iz, L
+        REAL(DP) :: w
+        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
+        ALLOCATE(m_data%m_weights(SIZE(m_data%m)))
+        m_data%m_weights=R_ZERO
+        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        w=( anomaly%z(Iz-1)+anomaly%z(Iz))/R_TWO
+                        w=w**pow
+                        m_data%m_weights(L)=m_data%m_weights(L)+w
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+        w=MAXVAL(m_data%m_weights)
+        m_data%m_weights=m_data%m_weights/w
+    ENDSUBROUTINE
 ENDMODULE

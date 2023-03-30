@@ -587,6 +587,7 @@ CONTAINS
         ENDIF
 
         CALL SET_IF_DEFINED(pinv, "Weight by gradient", run_data%inv_input%w_by_grad)
+        CALL SET_IF_DEFINED(pinv, "Scale by depth", run_data%inv_input%w_by_depths)
     ENDSUBROUTINE
 
     SUBROUTINE GET_SIGMA_BND(input_data, min_sg, max_sg)
