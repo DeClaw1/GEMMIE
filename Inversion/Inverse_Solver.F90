@@ -2199,8 +2199,8 @@ CONTAINS
             IF (.NOT.  run_data%solver%SPHERICAL) THEN
                 IF ( run_data%inv_input%w_by_depths>R_ZERO ) THEN
                     IF (m_data%sigma2m==M_AS_LOG_SIGMA .AND. ALLOCATED(m_data%m_weights)) THEN
-                        m_data%u_bnd=m_data%u_bnd/m_data%m_weights
-                        m_data%l_bnd=m_data%l_bnd/m_data%m_weights
+                        m_data%u_bnd=m_data%u_bnd*m_data%m_weights
+                        m_data%l_bnd=m_data%l_bnd*m_data%m_weights
                     ENDIF
                     CALL RESCALE_M_BY_DEPTHS(run_data%CART_Anomaly, R_ONE/run_data%inv_input%w_by_depths, inv_problem%m_data)
                     CALL GET_SUM_AT_MASTER(inv_problem%m_data%m_weights, mpi)
@@ -2209,8 +2209,8 @@ CONTAINS
                     m_data%m=m_data%m/m_data%m_weights
 
                     IF (m_data%sigma2m==M_AS_LOG_SIGMA ) THEN
-                        m_data%u_bnd=m_data%u_bnd*m_data%m_weights
-                        m_data%l_bnd=m_data%l_bnd*m_data%m_weights
+                        m_data%u_bnd=m_data%u_bnd/m_data%m_weights
+                        m_data%l_bnd=m_data%l_bnd/m_data%m_weights
                     ENDIF
 
                     CALL UPDATE_SIGA_BY_NODE_0(inv_problem)

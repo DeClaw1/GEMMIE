@@ -122,7 +122,7 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
         INTEGER :: I, K
-        REAL(DP), ALLOCATABLE :: sg(:)
+        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:)
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
@@ -139,6 +139,15 @@ CONTAINS
                     f=>inv_problem%t_func,&
                     use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
                     IF (inv_params%use_sigma_bnd) THEN
+                        ALLOCATE(u_bnd(SIZE(m_data%m)))
+                        ALLOCATE(l_bnd(SIZE(m_data%m)))
+                        IF (m_data%sigma2m==M_AS_LOG_SIGMA .AND. ALLOCATED(m_data%m_weights)) THEN
+                            u_bnd=m_data%u_bnd*m_data%m_weights
+                            l_bnd=m_data%l_bnd*m_data%m_weights
+                        ELSE
+                            u_bnd=m_data%u_bnd
+                            l_bnd=m_data%l_bnd
+                        ENDIF
                         K=0
                         ALLOCATE(sg(SIZE(m_data%m)))
                         IF  (inv_params%sigma2m/=M_AS_LOG_RT_SIGMA) THEN
@@ -152,16 +161,16 @@ CONTAINS
                         ENDIF
                         IF (ALLOCATED(m_data%u_bnd)) THEN 
                             DO I=1, SIZE(m_data%m)
-                                IF (sg(I)>=m_data%u_bnd(I)) THEN
-                                    CALL PRINTF_LOG("UBOUND ", [I*R_ONE, sg(I), m_data%u_bnd(I)])
+                                IF (sg(I)>=u_bnd(I)) THEN
+                                    CALL PRINTF_LOG("UBOUND ", [I*R_ONE, sg(I), u_bnd(I)])
                                     K=K+1
                                 ENDIF
                             ENDDO
                         ENDIF
                         IF (ALLOCATED(m_data%l_bnd)) THEN 
                             DO I=1, SIZE(m_data%m)
-                                IF (sg(I)<=m_data%l_bnd(I)) THEN
-                                    CALL PRINTF_LOG("LBOUND ", [I*R_ONE, sg(I), m_data%l_bnd(I)])
+                                IF (sg(I)<=l_bnd(I)) THEN
+                                    CALL PRINTF_LOG("LBOUND ", [I*R_ONE, sg(I), l_bnd(I)])
                                     K=K+1
                                 ENDIF
                             ENDDO

@@ -401,8 +401,8 @@ CONTAINS
                 CALL READ_ARRAY(file_id, M_WEIGHTS_NAME, m_data%m_weights)
                 m_data%m=m_data%m/m_data%m_weights
                 IF (m_data%sigma2m==M_AS_LOG_SIGMA) THEN
-                    m_data%u_bnd=m_data%u_bnd*m_data%m_weights
-                    m_data%l_bnd=m_data%l_bnd*m_data%m_weights
+                    m_data%u_bnd=m_data%u_bnd/m_data%m_weights
+                    m_data%l_bnd=m_data%l_bnd/m_data%m_weights
                 ENDIF
             ENDIF
             chk_w=OBJECT_EXISTS(file_id, SW_NAME)
@@ -424,7 +424,6 @@ CONTAINS
             CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
             CALL READ_ARRAY(file_id, SW_NAME, mpi, m_data%cell_weights)
         ENDIF
-
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
         CALL BROADCAST(m_data%m, mpi)
         CALL BROADCAST(m_data%sigma0, mpi)
@@ -786,9 +785,5 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        IF (m_data%sigma2m==M_AS_LOG_SIGMA) THEN
-            m_data%u_bnd=m_data%u_bnd*m_data%m_weights
-            m_data%l_bnd=m_data%l_bnd*m_data%m_weights
-        ENDIF
     ENDSUBROUTINE
 ENDMODULE
