@@ -34,9 +34,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_max_siga="--max-siga"
     CHARACTER(len=*), PARAMETER :: flag_min_siga="--min-siga"
     CHARACTER(len=*), PARAMETER :: flag_sig0="--sig0"
-    CHARACTER(len=*), PARAMETER :: flag_lr="--log-rat-transform"
     CHARACTER(len=*), PARAMETER :: flag_rs_m="--rescale-m"
-    CHARACTER(len=*), PARAMETER :: flag_rs_m_d="--rescale-m-depths"
     CHARACTER(len=*), PARAMETER :: flag_wt="--weights-by-dist"
     CHARACTER(len=*), PARAMETER :: flag_wt_3D="--weights-by-dist-3"
     CHARACTER(len=*), PARAMETER :: flag_wt_pow="--weights-by-dist-pow"
@@ -48,7 +46,6 @@ PROGRAM PREPARE_INITIAL_MODEL
         INTEGER :: mask_type(2)=[MASK_TRIVIAL, 5]
         REAL(DP):: sig0=R_ONE
         REAL(DP) :: fix_above=-HUGE(R_ONE)
-        LOGICAL :: lr=.FALSE.
         LOGICAL :: weight_cells_2D=.FALSE.
         LOGICAL :: weight_cells_3D=.FALSE.
         REAL(DP):: weight_cells_pow=R_ZERO
@@ -64,10 +61,8 @@ PROGRAM PREPARE_INITIAL_MODEL
     TYPE(MPI_STATE_TYPE):: mpi
     TYPE(MODEL_DOMAIN_TYPE)  :: m_data
     REAL(DP), ALLOCATABLE ::  min_siga(:,:,:), max_siga(:,:,:)
-    REAL(DP), ALLOCATABLE :: grad_corr(:,:)
     INTEGER:: Nx, Ny, Nz,  L
 
-    REAL(DP) :: min_sg1, max_sg1
 
 
     TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: anomaly
@@ -98,7 +93,6 @@ PROGRAM PREPARE_INITIAL_MODEL
     Ny=SIZE(m_data%siga, 3)
     ALLOCATE(m_data%mask(Nz, Nx, Ny))
     m_data%sigma0=input%sig0
-    m_data%lr_transform=input%lr
 
     IF (TRIM(input%siga)/=flag_layers) THEN
         CALL LOAD_SIGA(TRIM(input%siga), m_data%siga)
@@ -144,25 +138,10 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     CALL CALCULATE_M_VALS(m_data%siga, m_data)
 
-    IF (m_data%lr_transform) THEN
-        IF (.NOT. ALLOCATED (max_siga)) THEN
-            CALL ALLOCATE_SAME_SHAPE(m_data%siga, max_siga)
-            CALL GET_SIGMA_BND(input_data, min_sg1, max_sg1)
-            max_siga=max_sg1
-        ENDIF
-
-        IF (.NOT. ALLOCATED (min_siga)) THEN
-            CALL ALLOCATE_SAME_SHAPE(m_data%siga, min_siga)
-            CALL GET_SIGMA_BND(input_data, min_sg1, max_sg1)
-            min_siga=min_sg1
-        ENDIF
-    ENDIF
-
     IF (ALLOCATED(max_siga) .OR. ALLOCATED(min_siga) ) THEN
         CALL APPLY_BOUNDARIES(max_siga, min_siga, m_data)
     ENDIF
 
-    CALL RECALC_TO_LR(m_data)
     CALL UPDATE_SIGMA(m_data)
     IF (input%weight_cells_2D) THEN
            CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
@@ -178,13 +157,11 @@ PROGRAM PREPARE_INITIAL_MODEL
             input%weight_cells_pow)
     ENDIF
    
-    IF ( input%lr ) THEN
-        IF (input%m_weights_pow> R_ZERO) THEN
-            CALL RESCALE_M_BY_DEPTHS(anomaly, input%m_weights_pow, m_data)
-        ELSEIF (input%rescale_m  ) THEN
-            CALL RESCALE_M_BY_CW(m_data)
-        ENDIF 
+    IF (input%rescale_m  ) THEN
+        CALL RESCALE_M_BY_CW(m_data)
     ENDIF
+
+    m_data%sigma2m=M_AS_LOG_SIGMA
     CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
 
     CALL FINALIZE_WORK_WITH_HDF5()
@@ -306,16 +283,6 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE RECALC_TO_LR(m_data)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        IF (.NOT. m_data%lr_transform) RETURN
-        m_data%u_bnd=EXP(m_data%u_bnd)*m_data%sigma0
-        m_data%l_bnd=EXP(m_data%l_bnd)*m_data%sigma0
-        m_data%m=EXP(m_data%m)*m_data%sigma0
-        m_data%m=(m_data%m-m_data%l_bnd)/(m_data%u_bnd-m_data%m)
-        m_data%m=LOG(m_data%m)
-    ENDSUBROUTINE
-
     SUBROUTINE RESCALE_M_BY_CW(m_data)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         INTEGER :: Ix, Iy, Iz, L
@@ -335,8 +302,6 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-!        w=SQRT(SUM(m_data%m_weights**2))
-!        m_data%m_weights=m_data%m_weights/w
         w=MAXVAL(m_data%m_weights)
         m_data%m_weights=m_data%m_weights/w
     ENDSUBROUTINE
@@ -556,14 +521,8 @@ CONTAINS
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%sig0
-                CASE (flag_lr)
-                    input%lr=.TRUE.
                 CASE (flag_rs_m)
                     input%rescale_m=.TRUE.
-                CASE (flag_rs_m_d)
-                    I=I+1
-                    CALL GET_COMMAND_ARGUMENT(I, arg)
-                    READ(arg, *) input%m_weights_pow
                 CASE DEFAULT
                     PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
                 ENDSELECT

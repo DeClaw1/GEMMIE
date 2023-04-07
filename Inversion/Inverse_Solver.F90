@@ -311,29 +311,10 @@ CONTAINS
                 ALLOCATE ( lbfgs_prms%nbd(L), lbfgs_prms%l_bnd(L), lbfgs_prms%u_bnd(L))
 
                 lbfgs_prms%nbd=0
-                IF (.NOT. m_data%lr_transform) THEN
-                    IF (inv_params%use_sigma_bnd) THEN
-                        lbfgs_prms%nbd(1:Nm)=2
-                        IF (ALLOCATED(m_data%l_bnd) ) THEN
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%l_bnd
-                        ELSE
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%min_m
-                        ENDIF
-                        IF (ALLOCATED(m_data%u_bnd) ) THEN
-                            lbfgs_prms%u_bnd(1:Nm)=m_data%u_bnd
-                        ELSE
-                            lbfgs_prms%u_bnd(1:Nm)=m_data%max_m
-                        ENDIF
-                    ELSE 
-                        IF (ALLOCATED(m_data%l_bnd) ) THEN
-                            lbfgs_prms%l_bnd(1:Nm)=m_data%l_bnd
-                            lbfgs_prms%nbd=1
-                        ENDIF
-                        IF (ALLOCATED(m_data%u_bnd) ) THEN
-                            lbfgs_prms%u_bnd(1:Nm)=m_data%u_bnd
-                            lbfgs_prms%nbd=3-lbfgs_prms%nbd
-                        ENDIF
-                    ENDIF
+                IF (m_data%sigma2m==M_AS_LOG_SIGMA .AND. inv_params%use_sigma_bnd ) THEN
+                    lbfgs_prms%nbd(1:Nm)=2
+                    lbfgs_prms%l_bnd(1:Nm)=m_data%l_bnd
+                    lbfgs_prms%u_bnd(1:Nm)=m_data%u_bnd
                 ENDIF
 
                 lbfgs_prms%factr  = inv_params%stagnation_threshold/EPSILON(R_ONE)
@@ -2125,6 +2106,9 @@ CONTAINS
                 LBOUND(siga,3):UBOUND(siga,3)))
             ALLOCATE(m_data%cell_volume(loc_size(1),loc_size(2), &
                 LBOUND(siga,3):UBOUND(siga,3)))
+            m_data%sigma2m=run_data%inv_input%sigma2m
+            m_data%min_m=inv_problem%fwd_problem%run_data%inv_input%min_sig
+            m_data%max_m=inv_problem%fwd_problem%run_data%inv_input%max_sig
 
             CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
                 mpi, m_data,  inv_problem%D_E)
@@ -2137,13 +2121,9 @@ CONTAINS
              
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             
-
-            IF (m_data%lr_transform) THEN
-                m_data%min_m=inv_problem%fwd_problem%run_data%inv_input%min_sig
-                m_data%max_m=inv_problem%fwd_problem%run_data%inv_input%max_sig
-            ELSE
-                m_data%min_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%min_sig, m_data)
-                m_data%max_m=GET_M_BY_SIGMA(inv_problem%fwd_problem%run_data%inv_input%max_sig, m_data)
+            IF (m_data%sigma2m==M_AS_LOG_SIGMA) THEN
+                m_data%min_m=GET_M_BY_SIGMA(m_data%min_m, m_data)
+                m_data%max_m=GET_M_BY_SIGMA(m_data%max_m, m_data)
             ENDIF
 
         END ASSOCIATE
@@ -2217,13 +2197,22 @@ CONTAINS
                 CALL ALLOCATE_SAME_SHAPE(m_data%cell_weights, inv_problem%grad_per_cell)
             ENDIF
             IF (.NOT.  run_data%solver%SPHERICAL) THEN
-                IF ( run_data%inv_input%w_by_depths>R_ZERO .AND. m_data%lr_transform ) THEN
+                IF ( run_data%inv_input%w_by_depths>R_ZERO ) THEN
+                    IF (m_data%sigma2m==M_AS_LOG_SIGMA .AND. ALLOCATED(m_data%m_weights)) THEN
+                        m_data%u_bnd=m_data%u_bnd/m_data%m_weights
+                        m_data%l_bnd=m_data%l_bnd/m_data%m_weights
+                    ENDIF
                     CALL RESCALE_M_BY_DEPTHS(run_data%CART_Anomaly, R_ONE/run_data%inv_input%w_by_depths, inv_problem%m_data)
                     CALL GET_SUM_AT_MASTER(inv_problem%m_data%m_weights, mpi)
-                    IF (mpi%master) THEN
-                        m_data%m_weights=m_data%m_weights/MAXVAL(m_data%m_weights)
-                        m_data%m=m_data%m/m_data%m_weights
+                    IF (mpi%master) m_data%m_weights=m_data%m_weights/MAXVAL(m_data%m_weights)
+                    CALL BROADCAST(inv_problem%m_data%m_weights, inv_problem%mpi)
+                    m_data%m=m_data%m/m_data%m_weights
+
+                    IF (m_data%sigma2m==M_AS_LOG_SIGMA ) THEN
+                        m_data%u_bnd=m_data%u_bnd*m_data%m_weights
+                        m_data%l_bnd=m_data%l_bnd*m_data%m_weights
                     ENDIF
+
                     CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
                 ENDIF
             ENDIF

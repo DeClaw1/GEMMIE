@@ -15,6 +15,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE CTL_TYPES_MODULE
     USE NIE_UTILITIES
     USE INVERSE_SOLVER_MODULE 
+    USE MODEL_DATA_MODULE
     USE INFORMATION_MODULE
     USE CARTESIAN_OPERATORS_MODULE
     IMPLICIT NONE
@@ -121,6 +122,7 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
         INTEGER :: I, K
+        REAL(DP), ALLOCATABLE :: sg(:)
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
@@ -136,30 +138,49 @@ CONTAINS
                     inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                     f=>inv_problem%t_func,&
                     use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
-                IF (.NOT. m_data%lr_transform) THEN
                     IF (inv_params%use_sigma_bnd) THEN
                         K=0
+                        ALLOCATE(sg(SIZE(m_data%m)))
+                        IF  (inv_params%sigma2m/=M_AS_LOG_RT_SIGMA) THEN
+                            DO I=1, SIZE(m_data%m)
+                                sg(I)=M_TO_LOG_SIGMA(m_data,I)
+                            ENDDO 
+                        ELSE
+                            DO I=1, SIZE(m_data%m)
+                                sg(I)=M_TO_SIGMA(m_data,I)
+                            ENDDO 
+                        ENDIF
                         IF (ALLOCATED(m_data%u_bnd)) THEN 
                             DO I=1, SIZE(m_data%m)
-                                IF (m_data%m(I)>=m_data%u_bnd(I)) THEN
-                                    PRINT*, I, m_data%m(I), m_data%u_bnd(I), "UBOUND"
+                                IF (sg(I)>=m_data%u_bnd(I)) THEN
+                                    CALL PRINTF_LOG("UBOUND ", [I*R_ONE, sg(I), m_data%u_bnd(I)])
                                     K=K+1
                                 ENDIF
                             ENDDO
                         ENDIF
                         IF (ALLOCATED(m_data%l_bnd)) THEN 
                             DO I=1, SIZE(m_data%m)
-                                IF (m_data%m(I)<=m_data%l_bnd(I)) THEN
-                                    PRINT*, I, m_data%m(I), m_data%l_bnd(I), "LBOUND"
+                                IF (sg(I)<=m_data%l_bnd(I)) THEN
+                                    CALL PRINTF_LOG("LBOUND ", [I*R_ONE, sg(I), m_data%l_bnd(I)])
                                     K=K+1
                                 ENDIF
                             ENDDO
                         ENDIF
                     ENDIF
-                    PRINT*, SIZE(m_data%m), K
-                ELSE
-                    CALL LOGGER("LOG RAT TRANSFORM")
-                ENDIF
+                    IF (K>0)    CALL PRINTF_LOG('Number of values at boundaries: ', K)
+                    SELECTCASE (inv_params%sigma2m)
+                        CASE(M_AS_LOG_SIGMA)
+                            CALL LOGGER ('Parametrization: M = log (sigma)' )
+                        CASE(M_AS_LOG_RT_SIGMA)
+                            CALL LOGGER ('Parametrization: M = log ((sigma-sigma_min)/(sigma_max-sigma))' )
+                        CASE(M_AS_LOG_RT_LOG_SIGMA)
+                            CALL LOGGER ('Parametrization: M = log ((log(sigma)-log(sigma_min))/(log(sigma_max)-log(sigma)))' )
+                        CASE DEFAULT
+                            CALL PRINTF_ERR("Incorrect parametrization type: ", run_data%inv_input%sigma2m)
+                            CALL PRINTF_ERR("Correct parametrization types are: ", [M_AS_LOG_SIGMA, M_AS_LOG_RT_SIGMA, &
+                            M_AS_LOG_RT_LOG_SIGMA])
+                            STOP 9
+                    ENDSELECT
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)

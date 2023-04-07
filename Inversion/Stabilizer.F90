@@ -60,23 +60,23 @@ CONTAINS
             REAL(DP), INTENT(OUT) :: grad(:)
             INTEGER :: I, L
             REAL(DP), ALLOCATABLE :: m_tmp(:)
-            IF ( .NOT. m_data%lr_transform) THEN
-                CALL CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
-            ELSE
-                L=SIZE(m_data%m);
-                ALLOCATE(m_tmp(L))
-                m_tmp=m_data%m
-                m_data%lr_transform=.FALSE.
-                DO I=1,L
-                    m_data%m(I)=LOG_SIGMA_BY_M_LR(m_data, I)
-                ENDDO
-                CALL CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
-                DO I=1,L
-                    grad(I)=grad(I)*DIFF_LOG_SIGMA_BY_M_LR(m_data, I)
-                ENDDO
-                m_data%m=m_tmp
-                m_data%lr_transform=.TRUE.
-            ENDIF
+            INTEGER :: sigma2m
+
+            sigma2m=m_data%sigma2m
+            L=SIZE(m_data%m);
+            ALLOCATE(m_tmp(L))
+            m_tmp=m_data%m
+            DO I=1,L
+                m_data%m(I)=M_TO_LOG_SIGMA(m_data, I)
+            ENDDO
+            m_data%sigma2m=M_AS_LOG_SIGMA
+            CALL CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
+
+            m_data%sigma2m=sigma2m
+            m_data%m=m_tmp
+            DO I=1,L
+                grad(I)=grad(I)*DER_LOG_SIGMA_BY_M(m_data, I)
+            ENDDO
         ENDSUBROUTINE
 
 
