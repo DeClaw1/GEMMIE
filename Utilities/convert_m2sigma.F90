@@ -27,6 +27,7 @@ PROGRAM CONVERT_M2SIGMA
     TYPE(MODEL_DOMAIN_TYPE) :: m_data
     REAL(DP), ALLOCATABLE :: D(:,:,:)
     CHARACTER(len=:), ALLOCATABLE :: init_model
+    REAL(DP) :: mf=-R_ONE
 
 
     N=COMMAND_ARGUMENT_COUNT()
@@ -62,7 +63,7 @@ PROGRAM CONVERT_M2SIGMA
 
     CALL LOAD_MODEL_DATA(init_model, mpi, m_data,  D)
 
-    CALL LOAD_M_VALUES_BY_FNAME(TRIM(f_m), m_data%m)
+    CALL LOAD_M_VALUES_BY_FNAME(TRIM(f_m), m_data%m, mf)
     CALL UPDATE_SIGMA(m_data)
     CALL SAVE_CONDUCTIVITY_DATA(TRIM(f_out),m_data%siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()

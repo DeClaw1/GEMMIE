@@ -588,6 +588,7 @@ CONTAINS
 
         CALL SET_IF_DEFINED(pinv, "Weight by gradient", run_data%inv_input%w_by_grad)
         CALL SET_IF_DEFINED(pinv, "Scale by depth", run_data%inv_input%w_by_depths)
+        CALL SET_IF_DEFINED(pinv, "Stabilizer weights z power", run_data%inv_input%stab_w_by_depths)
         
         CALL SET_IF_DEFINED(pinv, "M parametrization", run_data%inv_input%sigma2m)
         SELECTCASE(run_data%inv_input%sigma2m) 

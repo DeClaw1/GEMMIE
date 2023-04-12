@@ -30,6 +30,8 @@ MODULE MODEL_DATA_MODULE
     CHARACTER(len=*), PUBLIC, PARAMETER :: MAX_SIGMA_NAME="MAX_SIGMA"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_SIGMA_NAME="MIN_SIGMA"
 
+    CHARACTER(len=*), PUBLIC, PARAMETER :: MISFIT_NAME="Misfit"
+
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig0_NAME="Sigma_0"
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig2M_NAME="M_by_Sigma"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Siga_NAME=HDF5_COND_NAME
@@ -433,7 +435,8 @@ CONTAINS
     FUNCTION TRY_TO_GUESS_SIGMA_2_M(file_id) RESULT(RES)
         INTEGER(HID_T), INTENT(IN) :: file_id
         INTEGER :: RES
-
+        
+        RES=M_AS_LOG_SIGMA
         IF (OBJECT_EXISTS(file_id, MAX_SIGMA_NAME)) RES=M_AS_LOG_RT_SIGMA
         IF (OBJECT_EXISTS(file_id, MIN_SIGMA_NAME)) RES=MIN(RES, M_AS_LOG_RT_SIGMA)
         IF (RES>0) RETURN
@@ -516,15 +519,17 @@ CONTAINS
         m_data%m=SIGMA_2_M(m_data, L)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_M_VALUES_BY_FNAME(fname, m_val)
+    SUBROUTINE LOAD_M_VALUES_BY_FNAME(fname, m_val, mf)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(OUT), ALLOCATABLE  :: m_val(:)
+        REAL(DP), INTENT(INOUT) :: mf
         INTEGER(HID_T) :: file_id
         INTEGER, ALLOCATABLE :: Ndims(:)
         CALL OPEN_FILE_RD(fname, file_id)
         CALL GET_DIMENSIONS(file_id, M_NAME, Ndims)
         ALLOCATE(m_val(Ndims(1)))
         CALL READ_ARRAY(file_id, M_NAME, m_val)
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, MISFIT_NAME, mf)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
@@ -559,6 +564,7 @@ CONTAINS
         CALL CREATE_EMPTY_FILE(fname, mpi)
         CALL OPEN_FILE_RW(fname, file_id, mpi)
         CALL WRITE_ARRAY(sig,mpi,  HDF5_COND_NAME, file_id)
+        CALL ADD_ATTRIBUTE(file_id, HDF5_COND_NAME, 'Unit', 'S/m')
         CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
     ENDSUBROUTINE
 
@@ -619,7 +625,7 @@ CONTAINS
         CALL OPEN_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
         CALL WRITE_ARRAY(D, D_E_nm, file_id)
-        CALL ADD_ATTRIBUTE(file_id,"Misfit", SQRT(mf2))
+        CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 

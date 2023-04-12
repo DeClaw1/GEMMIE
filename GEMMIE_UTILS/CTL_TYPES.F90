@@ -207,10 +207,11 @@ MODULE  CTL_TYPES_MODULE
 
         INTEGER :: w_by_grad=-1
         REAL(DP) :: w_by_depths=R_ZERO
+        REAL(DP) :: stab_w_by_depths=R_ZERO
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)
-        REAL(DP) :: lambda=0.1_DP
+        REAL(DP) :: lambda=1.0_DP
         REAL(DP) :: grad_threshold=1E-12_DP
         REAL(DP) :: misfit_tot_th=0.5_DP
         REAL(DP) :: misfit_max_th=1.0_DP

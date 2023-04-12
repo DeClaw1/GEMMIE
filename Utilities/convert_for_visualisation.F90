@@ -1,0 +1,297 @@
+PROGRAM CONVERT_FOR_VIS
+    USE ISO_FORTRAN_ENV
+    USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS 
+    USE PROCESS_JSON
+    USE LOAD_INPUT_MODULE
+    USE CTL_TYPES_MODULE
+    USE LOGGER_MODULE
+    USE MPI_UTILITIES_MODULE
+    USE IO_UTILITIES
+    USE HDF5_IO_UTILITIES_MODULE
+    USE CARTESIAN_DATA_TYPES
+    USE RESPONSES_IO
+    USE MODEL_DATA_MODULE
+    USE INVERSE_SOLVER_MODULE
+
+    IMPLICIT NONE
+
+    CHARACTER(len=*), PARAMETER :: flag_model="--model"
+    CHARACTER(len=*), PARAMETER :: flag_input="--input"
+    CHARACTER(len=*), PARAMETER :: flag_input_num="--input-num"
+    CHARACTER(len=*), PARAMETER :: flag_output="--output"
+    CHARACTER(len=*), PARAMETER :: flag_st="--stations"
+    CHARACTER(len=*), PARAMETER :: flag_rho="--as-rho"
+    CHARACTER(len=*), PARAMETER :: flag_sig="--as-sigma"
+
+    TYPE INPUT_PARAMS_TYPE
+        CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
+        CHARACTER(len=:), ALLOCATABLE :: f_in
+        INTEGER :: N=-1
+        LOGICAL :: st=.FALSE.
+        LOGICAL :: sigma=.TRUE.
+    ENDTYPE
+
+    TYPE (RUN_INPUT) :: run_data
+
+    LOGICAL :: use_log, success
+    TYPE(MPI_STATE_TYPE):: mpi
+
+    TYPE (INPUT_PARAMS_TYPE) :: inpt_prms
+    CHARACTER(len=5) :: num
+    INTEGER ::N
+    REAL(DP) :: mf
+
+    use_log=.FALSE.
+    mpi%me=0
+    mpi%comm_size=1
+
+    CALL INITTIMER
+
+    CALL INIT_WORK_WITH_HDF5()
+    CALL INITILIZE_LOGGER("XDMF files generator ", .FALSE.)
+
+    CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
+
+    CALL PARSE_ARGS(inpt_prms )
+
+    CALL LOGGER( trim(inpt_prms%model_file)//" is used as input file")
+
+    IF (ALLOCATED(run_data%input_file)) DEALLOCATE(run_data%input_file)
+    ALLOCATE(CHARACTER (len=LEN_TRIM(inpt_prms%model_file))::run_data%input_file)
+    run_data%input_file=TRIM(inpt_prms%model_file)
+
+    CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
+    CALL LOAD_RUN_INPUT(run_data, mpi, success)
+    inpt_prms%st=inpt_prms%st .AND. ALLOCATED(run_data%inv_input)
+    IF ( .NOT. success ) THEN
+        CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
+        CALL FINALIZE_GEMMIE()
+        STOP 1
+    ENDIF
+    IF (run_data%solver%SPHERICAL) THEN
+        CALL LOGGER_ERROR("Generation of files for visualisation is not supported for spherical coordinates yet")
+        CALL FINALIZE_WORK_WITH_HDF5()
+        CALL LOGGER("MAALI")
+    ENDIF
+    IF (.NOT. ALLOCATED(inpt_prms%f_in) .AND. inpt_prms%N>0) THEN
+        IF (ALLOCATED(run_data%inv_input)) THEN
+            ALLOCATE(CHARACTER(len=LEN_TRIM(run_data%inv_input%final_model_file)+6) :: inpt_prms%f_in)
+            WRITE(num, '(I0.5)') inpt_prms%N
+            N=LEN_TRIM(run_data%inv_input%final_model_file)
+            inpt_prms%f_in= run_data%inv_input%final_model_file(1:N-3)//"_"//num//".h5"
+        ENDIF
+    ENDIF
+    IF (ALLOCATED(inpt_prms%f_in)) THEN
+        CALL GET_AND_STORE_SIGMA(run_data, mpi, inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, mf)
+        CALL PRINT_CELLS_COORDS_CART(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, mf)
+    ENDIF
+    IF (inpt_prms%st) THEN
+        CALL PRINT_STATIONS_POS(run_data%inv_input%obs_responses, TRIM(inpt_prms%f_out))
+    ENDIF
+    CALL FINALIZE_WORK_WITH_HDF5()
+
+    CALL LOGGER("MAALI")
+CONTAINS
+
+
+    SUBROUTINE PRINT_CELLS_COORDS_CART(CART_Anomaly, fname, as_sigma, mf)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: CART_Anomaly
+        CHARACTER(len=*), INTENT(IN) :: fname
+        LOGICAL, INTENT(IN) :: as_sigma
+        REAL(DP), INTENT(IN) :: mf
+        INTEGER :: U, I
+        U=OPEN_FOR_WRITE(fname//'.xdmf')
+        CALL LOGGER('Output file: '//fname//'.xdmf')
+        ASSOCIATE(Nx=>CART_Anomaly%Nx, Ny=>CART_Anomaly%Ny ,Nz=>CART_Anomaly%Nz, &
+                z=>CART_Anomaly%z, dx=>CART_Anomaly%dx, dy=>CART_Anomaly%dy, &
+                x0=>CART_Anomaly%X_origin, y0=>CART_Anomaly%Y_origin)
+            CALL PRINT_HEADER(U, Nx, Ny, Nz, mf)
+
+
+            WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Nx+1,  '">'
+            DO I=0, Nx
+                WRITE(U, *)  dx*I-x0
+            ENDDO
+            WRITE(U, '(A)') '</DataItem>'
+
+            WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Ny+1,  '">'
+            DO I=0, Ny
+                WRITE(U, *)  dy*I-y0
+            ENDDO
+            WRITE(U, '(A)') '</DataItem>'
+
+            WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Nz+1,  '">'
+            WRITE(U, *) z
+            WRITE(U, '(A)') '</DataItem>'
+            IF (as_sigma) THEN
+                CALL PRINT_TAIL(U, Nx, Ny, Nz, fname//'.h5', HDF5_COND_NAME)
+            ELSE
+                CALL PRINT_TAIL(U, Nx, Ny, Nz, fname//'.h5', HDF5_RHO_NAME)
+            ENDIF
+        END ASSOCIATE
+        CLOSE(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE PRINT_HEADER(U, Nx, Ny, Nz, mf)
+        INTEGER, INTENT(IN) :: U
+        INTEGER, INTENT(IN) :: Nx, Ny, Nz
+        REAL(DP), INTENT(IN) :: mf
+        WRITE(U, '(A)') '<?xml version="1.0" ?>'
+        WRITE(U, '(A)') '<Xdmf Version="2.0">'
+        WRITE(U, '(A)') '<Domain>'
+
+        WRITE(U, '(A)') '<Grid GridType="Uniform" Name="Anomaly">'
+        IF (mf>R_ZERO) THEN
+            WRITE(U, '(A, F5.3 ,A)') '<Information Name="Misfit" Value="', mf  ,'"/>'
+        ENDIF
+        WRITE(U, '(A, 3I6, A)')   '<Topology NumberOfElements="', Nz+1, Ny+1, Nx+1, '" TopologyType="3DRectMesh"/>'
+       	WRITE(U, '(A)')	'<Geometry GeometryType="VXVYVZ">'
+    ENDSUBROUTINE
+
+    SUBROUTINE PRINT_TAIL(U, Nx, Ny, Nz, fname, ds_name)
+        INTEGER, INTENT(IN) :: U
+        INTEGER, INTENT(IN) :: Nx, Ny, Nz
+        CHARACTER(len=*), INTENT(IN) :: fname, ds_name
+        WRITE(U, '(A)')   '</Geometry>'
+        WRITE(U, '(A)')  '<Attribute AttributeType="Scalar" Center="Cell" Name="'//TRIM(ds_name)//'">'
+        WRITE(U, '(A, 3I6, A)') '	<DataItem Dimensions="', &
+            Nz, Ny, Nx,  '" Format="HDF" NumberType="Float"  Precision="8">'&
+            //TRIM(fname)//':/'//TRIM(ds_name)//'</DataItem>'
+        WRITE(U, '(A)')    '</Attribute>'
+        WRITE(U, '(A)')   '</Grid>'
+        WRITE(U, '(A)')   '</Domain>'
+        WRITE(U, '(A)')   '</Xdmf>'
+    ENDSUBROUTINE
+
+
+    SUBROUTINE PRINT_STATIONS_POS(fst, fname)
+        CHARACTER(len=*), INTENT(IN) :: fst, fname
+        REAL(DP), ALLOCATABLE :: coords(:,:)
+        INTEGER :: U
+        INTEGER :: J
+        CALL GET_COORDS_FOR_ALL_STATIONS(fst, coords)
+        U=OPEN_FOR_WRITE(fname//'_obs.xdmf')
+        WRITE(U, '(A)') '<?xml version="1.0" ?>'
+        WRITE(U, '(A)') '<Xdmf Version="2.0">'
+        WRITE(U, '(A)') '<Domain>'
+        WRITE(U, '(A)') '<Grid GridType="Uniform" Name="Sites">'
+        WRITE(U, '(A, I6, A)')   '<Topology NumberOfElements="', SIZE(coords,2), '" TopologyType="Polyvertex"/>'
+        WRITE(U, '(A)') '<Geometry GeometryType="XYZ">'
+        WRITE(U, '(A, 2I6, A)') '<DataItem Format="XML" Dimensions="',3, SIZE(coords,2), '">'
+        DO J=1, SIZE(coords,2)
+            WRITE(U, *) coords(1, J), coords(2, J), coords(3, J)
+        ENDDO
+        WRITE(U, '(A)') '</DataItem>'
+        WRITE(U, '(A)')   '</Geometry>'
+        WRITE(U, '(A)')  '<Attribute AttributeType="Vector" Center="Node" Name="Station oritentation">'
+        WRITE(U, '(A, 2I6, A)') '<DataItem Format="XML" Dimensions="',3, SIZE(coords,2), '">'
+        DO J=1, SIZE(coords,2)
+            WRITE(U, *) 0, 0, -1 
+        ENDDO
+        WRITE(U, '(A)') '</DataItem>'
+        WRITE(U, '(A)')    '</Attribute>'
+        WRITE(U, '(A)')   '</Grid>'
+        WRITE(U, '(A)')   '</Domain>'
+        WRITE(U, '(A)')   '</Xdmf>'
+        CLOSE(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_AND_STORE_SIGMA(run_data, mpi, m_file, f_out, as_sigma, mf)
+        TYPE (RUN_INPUT) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        CHARACTER(len=*), INTENT(IN) :: m_file, f_out
+        LOGICAL, INTENT(IN) :: as_sigma
+        REAL(DP), INTENT(OUT) :: mf
+        REAL(DP), ALLOCATABLE :: m_val(:)
+        REAL(DP), ALLOCATABLE :: siga(:,:,:)
+        REAL(DP), ALLOCATABLE :: siga_t(:,:,:)
+        TYPE (INVERSE_PROBLEM) :: inv_problem
+        INTEGER :: NN(3)
+        INTEGER, PARAMETER :: RP_ORD(3)=[3, 1, 2]
+        mf=-R_ONE
+        IF (  ALLOCATED(run_data%inv_input)) THEN
+            CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
+            CALL LOAD_M_VALUES_BY_FNAME(m_file, m_val, mf)
+            CALL PRINTF_LOG('Misfit: ', mf)
+            inv_problem%m_data%m=m_val
+            CALL UPDATE_SIGMA(inv_problem%m_data)
+            NN=SHAPE(inv_problem%m_data%siga)
+            ALLOCATE(siga(NN(2), NN(3), NN(1)))
+            siga=RESHAPE(inv_problem%m_data%siga, SHAPE(siga), ORDER=RP_ORD)
+        ELSE
+            NN=SHAPE(run_data%siga)
+            ALLOCATE(siga(NN(2), NN(3), NN(1)))
+            siga=RESHAPE(run_data%siga, SHAPE(siga), ORDER=RP_ORD)
+        ENDIF
+        IF (as_sigma) THEN
+            CALL SAVE_CONDUCTIVITY_DATA(f_out//'.h5', siga, mpi)
+        ELSE
+            siga=R_ONE/siga
+            CALL SAVE_RESISTIVITY_DATA(f_out//'.h5', siga, mpi)
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SAVE_RESISTIVITY_DATA(fname, sig, mpi)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        REAL(DP), INTENT(IN) :: sig(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(HID_T) :: file_id
+        CALL CREATE_EMPTY_FILE(fname, mpi)
+        CALL OPEN_FILE_RW(fname, file_id, mpi)
+        CALL WRITE_ARRAY(sig,mpi,  HDF5_RHO_NAME, file_id)
+        CALL ADD_ATTRIBUTE(file_id, HDF5_RHO_NAME, 'Unit', 'Om m')
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE PARSE_ARGS(input )
+        TYPE(INPUT_PARAMS_TYPE), INTENT(OUT) :: input
+        INTEGER :: I, J, N, Ns
+        CHARACTER(len=1024) :: arg
+        N=COMMAND_ARGUMENT_COUNT()
+        I=1
+        DO WHILE( I<=N)
+            CALL GET_COMMAND_ARGUMENT(I, arg)
+            SELECTCASE (TRIM(arg))
+            CASE(flag_model)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%model_file)
+                input%model_file=TRIM(arg)
+            CASE(flag_output)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_out)
+                input%f_out=TRIM(arg)
+            CASE(flag_input)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_in)
+                input%f_in=TRIM(arg)
+            CASE(flag_input_num)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                READ(arg, *) input%N
+            CASE(flag_st)
+                input%st=.TRUE.
+            CASE(flag_rho)
+                input%sigma=.FALSE.
+            CASE(flag_sig)
+                input%sigma=.TRUE.
+            CASE DEFAULT
+                PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
+            ENDSELECT
+            I=I+1
+        ENDDO
+
+        IF (.NOT. ALLOCATED(input%f_out)) THEN
+            CALL LOGGER_ERROR("There output file is unknown")
+            STOP 2
+        ENDIF
+        IF (.NOT. ALLOCATED(input%model_file)) THEN
+            CALL LOGGER_ERROR("There model file is unknown")
+            STOP 2
+        ENDIF
+    ENDSUBROUTINE
+ENDPROGRAM

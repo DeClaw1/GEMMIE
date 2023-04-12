@@ -77,7 +77,7 @@ CONTAINS
         INTEGER::ERR
         fullpath=fname
         U=GET_FREE_UNIT()
-        OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "UNKNOWN",&
+        OPEN (UNIT = U, FILE = trim(fullpath), STATUS = "UNKNOWN", POSITION="APPEND", &
                 & ACTION = "WRITE", FORM = "FORMATTED",ACCESS='STREAM',IOSTAT=ERR,IOMSG=ERR_MSG)
         IF (ERR/=0) CALL ERROR_STOP("In file "//trim(fullpath)//NEW_LINE('F')//trim(ERR_MSG))
     ENDFUNCTION

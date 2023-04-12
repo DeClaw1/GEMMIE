@@ -413,6 +413,7 @@ MODULE GEMMIE_CONSTANTS
 !------------------------------------------------------------------------!
 
     CHARACTER(len=*), PARAMETER :: HDF5_COND_NAME="Conductivity"
+    CHARACTER(len=*), PARAMETER :: HDF5_RHO_NAME="Resistivity"
 
 !---------------------------------------------------------------------!
     INTERFACE

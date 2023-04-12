@@ -606,6 +606,7 @@ CONTAINS
         W=W/SUM(W)
     ENDSUBROUTINE
 
+
     SUBROUTINE FIND_SHIFTS(dx, dy, Nx, Ny, X, Y)
         REAL(DP), INTENT(IN) :: dx, dy
         INTEGER, INTENT(IN) :: Nx, Ny

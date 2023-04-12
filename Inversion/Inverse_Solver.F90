@@ -2134,7 +2134,7 @@ CONTAINS
     SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER ::  Iz, Ix, Iy, L
-        REAL(DP) :: V0, hmin, w_cell
+        REAL(DP) :: V0, hmin, w_cell, z0, V1
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -2156,7 +2156,24 @@ CONTAINS
             ENDIF
             IF (.NOT. ALLOCATED(m_data%cell_weights)) THEN
                 CALL ALLOCATE_SAME_SHAPE(m_data%cell_volume, m_data%cell_weights)
-                m_data%cell_weights=m_data%cell_volume
+                IF (run_data%inv_input%stab_w_by_depths/=R_ZERO) THEN
+                    V1=R_ZERO
+                    DO Iz=1,run_data%CART_Anomaly%Nz
+                        z0=run_data%CART_Anomaly%dx**2+ &
+                            run_data%CART_Anomaly%dy*2+ &
+                            ((run_data%CART_Anomaly%z(Iz-1)+run_data%CART_Anomaly%z(Iz))/R_TWO)**2
+                        z0=SQRT(z0)
+                        z0=z0**(-run_data%inv_input%stab_w_by_depths)
+                        m_data%cell_weights(Iz,:,:)=z0*m_data%cell_volume(Iz,:,:)
+                    ENDDO
+                    V0=SUM(m_data%cell_weights)
+                    V1=SUM(m_data%cell_volume)
+                    CALL GET_SUM(V0, mpi%comm)
+                    CALL GET_SUM(V1, mpi%comm)
+                    m_data%cell_weights=m_data%cell_weights/V0*V1
+                ELSE
+                    m_data%cell_weights=m_data%cell_volume
+                ENDIF
             ELSE
                 m_data%cell_weights=m_data%cell_volume*m_data%cell_weights
             ENDIF
