@@ -11,7 +11,12 @@
 \newcommand{\misfit}{{\Phi}}
 \newcommand{\vr}{{\mathbf{r}}}
 \begin{document}
+\begin{center}
+	\Large
+	GEMMIE User Manual as of \today
+\end{center}
 \section{Prerequisites}
+
 
 The GEMMIE is written in Modern Fortran (more-or-less F2003 standard). GNU Make and perl are used for the building process. If you have no perl in your system, please, contact developer via email \textit{m.kruglyakov@gmail.com} for the dedicated workaround.
 
@@ -431,6 +436,9 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
     "Minimal conductivity" : 1e-5,
     "Stabilizer type": 2,
     "Stabilizer parameters" :1,
+    "M parametrization": 1,
+    "Scale by depth": 3,
+	"Stabilizer weights z power": 3,
     "LBFGS memory size": 25
 },
 \end{verbatim}
@@ -459,6 +467,9 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Bounded optimization"|:  \textit{true} (default) or \textit{false}, Enable bounded optimization. Set it to false \textit{only} if you are sure that it may help. The boundaries of conductivity values can be set by keys below (all of them) or separately for every inversion parameter (see \ref{sec_inv_inpt})
 	\item \verb|"Maximal conductivity" |: maximum conductivity value in S/m.
 	\item \verb|"Minimal conductivity" |:  minimum conductivity value in S/m.
+	\item \verb|"M parametrization"|: type of transformation between $m$ and $\sigma$ during inversion. 0 stands for $m= \log\sigma$; 1 stands for $m=\log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$; 2 stands $m=\log\frac{\log\sigma-\log\sigma^{min}}{\log\sigma^{max}-\log\sigma}$. May be ommited, defaut value is 0, i.e. $m=\log\sigma$.
+	\item \verb| "Scale by depth"|: { \color{red} TDC }
+	\item \verb|"Stabilizer weights z power"|:{ \color{red} TDC }
 	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} \mathcal{w}(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{initial_model}).
 	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction. The proper choice of this parameter is the art
 	      and depends on how far is initial model from the final one. If they are far from each other (the misfit is very large) it may be  better to use short memory (practically gradient descent method).
