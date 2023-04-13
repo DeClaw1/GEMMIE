@@ -173,29 +173,28 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    FUNCTION M_TO_SIGMA(m_data, L) RESULT(RES)
+    FUNCTION M_TO_SIGMA(m_data, I) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        INTEGER, INTENT(IN) :: L
+        INTEGER, INTENT(IN) :: I
         REAL(DP) :: RES
         SELECTCASE (m_data%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_INV(m_data%m(L), m_data%sigma0)
+                RES=LOG_TRANSFORM_INV(m_data%m(I), m_data%sigma0)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_INV(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=LR_TRANSFORM_INV(m_data%m(I), m_data%u_bnd(I), m_data%l_bnd(I))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR2_TRANSFORM_INV(m_data%m(L), m_data%sigma0, m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=LR2_TRANSFORM_INV(m_data%m(I), m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
         ENDSELECT
     ENDFUNCTION
 
-    FUNCTION SIGMA_2_M(m_data, L) RESULT(RES)
+    FUNCTION SIGMA_2_M(m_data) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        INTEGER, INTENT(IN) :: L
-        REAL(DP) :: RES(L)
+        REAL(DP) :: RES(SIZE(m_data%m))
         SELECTCASE (m_data%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
                 RES=LOG_TRANSFORM_FWD(m_data%m, m_data%sigma0)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_FWD(m_data%m, m_data%u_bnd(L), m_data%l_bnd)
+                RES=LR_TRANSFORM_FWD(m_data%m, m_data%u_bnd, m_data%l_bnd)
             CASE(M_AS_LOG_RT_LOG_SIGMA)
                 RES=LR2_TRANSFORM_FWD(m_data%m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
         ENDSELECT
@@ -260,7 +259,7 @@ CONTAINS
     ELEMENTAL FUNCTION LOG_TRANSFORM_INV(v, sig0) RESULT(x)
         REAL(DP), INTENT(IN) :: v, sig0
         REAL(DP) :: x
-        x=EXP(v)*sig0
+        x=EXP_Z(v)*sig0
     ENDFUNCTION
 
     ELEMENTAL FUNCTION LOG_TRANSFORM_FWD(x, sig0) RESULT(v)
@@ -516,7 +515,8 @@ CONTAINS
              CASE DEFAULT
                 m_data%m=LOG_TRANSFORM_INV(m_data%m, m_data%sigma0)
         ENDSELECT
-        m_data%m=SIGMA_2_M(m_data, L)
+        m_data%m=SIGMA_2_M(m_data)
+
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_M_VALUES_BY_FNAME(fname, m_val, mf)
