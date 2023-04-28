@@ -318,7 +318,7 @@ CONTAINS
         CALL GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x0, y0, z0)
         
         IF (ABS(x-x0)> dx .OR. ABS(y-y0)> dy ) THEN
-            PRINT*, x, y, "||", x-x0, y-y0
+            PRINT*, x, y, "||", x-x0, y-y0, dx, dy
            STOP 55
 
         ENDIF

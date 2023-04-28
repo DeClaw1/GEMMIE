@@ -468,8 +468,10 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Maximal conductivity" |: maximum conductivity value in S/m.
 	\item \verb|"Minimal conductivity" |:  minimum conductivity value in S/m.
 	\item \verb|"M parametrization"|: type of transformation between $m$ and $\sigma$ during inversion. 0 stands for $m= \log\sigma$; 1 stands for $m=\log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$; 2 stands $m=\log\frac{\log\sigma-\log\sigma^{min}}{\log\sigma^{max}-\log\sigma}$. May be ommited, defaut value is 0, i.e. $m=\log\sigma$.
+
 	\item \verb| "Scale by depth"|: { \color{red} TDC }
 	\item \verb|"Stabilizer weights z power"|:{ \color{red} TDC }
+
 	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} \mathcal{w}(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{initial_model}).
 	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction. The proper choice of this parameter is the art
 	      and depends on how far is initial model from the final one. If they are far from each other (the misfit is very large) it may be  better to use short memory (practically gradient descent method).
@@ -692,7 +694,7 @@ To calculate responses by the fields from GEMMIE output format one should run
 \begin{verbatim}
 calc_responses  --add-sites-by-coordinates   --output  <output-file> 
 --input <file_X_1> <file_Y_1> .. <file_X_N> <file_Y_N>
---sites-locations-file <obs_locations> --noise <nl>
+--sites-locations <obs_locations> --noise <nl>
 <response_type> 
 
 \end{verbatim}
@@ -735,7 +737,7 @@ where
 	\item \verb|<input-file>| is the name of file with responses in GEMMIE-compatible format.
 	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be \textit{\color{blue}rewritten} in this casee.
 	\item \verb|<station-list>| is the name of plain text file with stations' \textit{numbers} i.e. integer values \verb|<N>| from group names \verb|Site_<N>| (see Section \ref{Observations})
-	\item \verb|<obs_locations| has the same meaning as above
+	\item \verb|<obs_locations>| has the same meaning as above
 \end{itemize}
 
 Note that in this case  the order of \verb|calc_responses| arguments \textit{does} matter!
@@ -838,6 +840,33 @@ or
 \end{verbatim}
 
 For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection. If \verb|"Type"| is not \verb|"tm"| or \verb|"llc"| and utilities are build with use of PROJ library, \verb|"Type"| is interpreted as so-called \textit{proj-string} and should contain all information about projection. See documentation for \verb|PROJ| library. The \textit{proj-string} from example above means Transverse Mercator projection with WGS 84 ellipsoid and pole located somewhere in New Zealand.
+
+\cprotect\subsection{\verb|project_data|}
+Utility to data of different kind from spherical geometry to Cartesian and back. The order of arguments is important.
+
+To project fields from Cartesian geometry to spherical one \textit{without interpolation} use
+\begin{verbatim}
+	project_data --project-fields-site geom_in.json data_cart.h5 data_sph.h5
+\end{verbatim}
+\begin{itemize}
+	\item \verb|<geom_in.json>|  is the name of the json file with  \verb|Projection|  section in GEMMIE format.
+	\item \verb|<data_cart.h5>| The name of the input file with fields in Cartesian geometry in the GEMMIE output format
+	\item \verb|<data_sph.h5>| The name of the output file with fields in spherical geometry in the GEMMIE output format
+\end{itemize}
+
+\cprotect\subsection{\verb|project_coords|}
+Small utility (practically wrapper over PROJ) to project from coordinates from spherical to Cartesian geometry (only) and calculate convergence angle
+
+\begin{verbatim}
+ project_coords  <geom_in.json> <coords_sph.txt> <coords_cart.txt>
+\end{verbatim}
+\begin{itemize}
+	\item \verb|<geom_in.json>|  is the name of the json file with  \verb|Projection|  section in GEMMIE format.
+	\item \verb|<coords_sph.txt>| is the input two-column plain text file. First column is for  \textit{latittude} and second for  longitude
+	\item \verb|<coords_cart.txt>| is the  output two-column plain text text file with three columns: X, Y, convergence angle
+\end{itemize}
+
+
 
 \cprotect\subsection{\verb|finalize_nested|}
 Utitlity to combine data from all output files in case of using nested IE and compute the final field component. Due to some reasons, this feature is still not a part of GEMMIE. Documentation will be somewhere. \dots

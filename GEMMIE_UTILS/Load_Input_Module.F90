@@ -91,7 +91,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: LOAD_PROJ_DATA, SET_SIGA_AS_BKG
     PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, EXTRACT_ANOMALY, LOAD_BACKGROUND_DATA_SPH
     PUBLIC :: IS_SPHERICAL
-    PUBLIC :: GET_SIGMA_BND
+    PUBLIC :: GET_SIGMA_BND, LOAD_REGULAR_GRID_CART
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -295,6 +295,33 @@ CONTAINS
             anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, "Anomaly", mpi)
         ENDIF
     ENDSUBROUTINE
+
+    SUBROUTINE LOAD_REGULAR_GRID_CART(input_data, domain_name, xc, yc) 
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER (len=*), INTENT(IN) :: domain_name
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: xc(:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: yc(:)
+        
+        TYPE(FSON_VALUE), POINTER :: ap
+        TYPE(FSON_VALUE), POINTER :: check
+
+        IF (ALLOCATED(xc)) DEALLOCATE(xc)
+        IF (ALLOCATED(yc)) DEALLOCATE(yc)
+
+        CALL FSON_GET(input_data, domain_name, ap)
+        
+        CALL FSON_GET(ap, "XC", check)
+        IF (.NOT. ASSOCIATED(check)) RETURN
+
+        CALL FSON_GET(ap, "XC", xc)
+        CALL FSON_GET(ap, "YC", check)
+        IF (.NOT. ASSOCIATED(check)) THEN
+            DEALLOCATE(xc)
+            RETURN
+        ENDIF
+        CALL FSON_GET(ap, "YC", yc)
+    ENDSUBROUTINE
+
 
     SUBROUTINE LOAD_SPH_ANOMALY(input_data, mpi,  anomaly, siga)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -1146,7 +1173,7 @@ CONTAINS
             phi_rng(2)=R_TWO*PI
         ELSE
             Domain%PHI_TYPE=PHI_LOC_SYMM
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Phi range",  "Phi range", phi_rng, 0d0)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(ap, "Phi range",  "Phi range", phi_rng, -180d0)
             IF ( SIZE(theta_rng)/=2 ) THEN
                 CALL LOGGER_ERROR("There must be exactly TWO values in Phi range")
                 CALL PRINTF_ERR("Phi range :", phi_rng)

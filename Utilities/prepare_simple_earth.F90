@@ -39,7 +39,9 @@ PROGRAM SIMPLE_EARTH
     INTEGER, PARAMETER :: Ngauss_vert=32
 
     TYPE Landmass_3D
-        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: domain
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: domain_sph
+        TYPE(CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: domain_cart
+        REAL(DP), ALLOCATABLE :: XC(:), YC(:) !For non-uniform regular Cartesian grid
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
     ENDTYPE
 
@@ -76,8 +78,6 @@ PROGRAM SIMPLE_EARTH
 
 
 
-    CHARACTER (len=1024) :: arg, fin, file_out, oc_data
-    LOGICAL :: rotate, ocean_only
     TYPE(PROJ_SUB):: PROJ
     REAL(DP), ALLOCATABLE :: siga(:,:,:)
     REAL(DP), ALLOCATABLE :: zz(:), sig_g(:)
@@ -90,8 +90,10 @@ PROGRAM SIMPLE_EARTH
     TYPE(PROJ_DATA_TYPE)  :: pr_data
 
     TYPE (SIGMA_2D_TYPE) :: sigma2d
-    INTEGER :: N
     REAL(DP) :: max_depth
+
+    REAL(DP), ALLOCATABLE :: xc(:), yc(:)
+    INTEGER :: Nx_out, Ny_out
     CALL INITTIMER
     CALL INITILIZE_LOGGER("Simple Earth ", .FALSE.)
     CALL INIT_WORK_WITH_HDF5()
@@ -125,15 +127,26 @@ PROGRAM SIMPLE_EARTH
         CALL LOGGER("Use 3D conductivity for landmass from  "//input%land_data)
         ALLOCATE(sigma2d%landmass)
         CALL PARSE_JSON(input%land_data, mpi, land_json)
-        CALL EXTRACT_ANOMALY(land_json, mpi, &
-            sigma2d%landmass%domain , &
-            sigma2d%landmass%siga )
-        sigma2d%landmass%domain%r=sigma2d%landmass%domain%Domain_Radius &
-            - sigma2d%landmass%domain%r
-        sigma2d%landmass%domain%r=-sigma2d%landmass%domain%r
+        IF (IS_SPHERICAL(land_json)) THEN
+            ALLOCATE(sigma2d%landmass%domain_sph)
+            CALL EXTRACT_ANOMALY(land_json, mpi, &
+                sigma2d%landmass%domain_sph , &
+                sigma2d%landmass%siga )
+            sigma2d%landmass%domain_sph%r=sigma2d%landmass%domain_sph%Domain_Radius &
+                - sigma2d%landmass%domain_sph%r
+            sigma2d%landmass%domain_sph%r=-sigma2d%landmass%domain_sph%r
+        ELSE
+            ALLOCATE(sigma2d%landmass%domain_cart)
+            CALL EXTRACT_ANOMALY(land_json, mpi, &
+                sigma2d%landmass%domain_cart , &
+                sigma2d%landmass%siga )
+            CALL LOAD_REGULAR_GRID_CART(land_json, "Anomaly",  &
+                sigma2d%landmass%xc, sigma2d%landmass%yc)
+        ENDIF
     ELSE
         sigma2d%sig_uniform=input%un_sig
     ENDIF 
+
 
     max_depth=R_ZERO
 #ifdef USE_OPENMP
@@ -150,11 +163,47 @@ PROGRAM SIMPLE_EARTH
         CALL LOAD_PROJ_DATA(model_json, pr_data)
         CALL READ_PROJECTION_DATA(pr_data, PROJ)
         CALL GET_SIG_BKG_CART(cart_anomaly, bkg, sig_g)
-        ALLOCATE(siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
-        CALL GET_CONDUCTIVITY_CART(cart_anomaly, PROJ, sigma2d, sig_g, siga, max_depth)
+        CALL LOAD_REGULAR_GRID_CART(model_json, "Anomaly",  xc, yc)
+        IF ( ALLOCATED(xc)) THEN
+            Nx_out=SIZE(xc)-1
+            Ny_out=SIZE(yc)-1
+        ELSE
+            Nx_out=cart_anomaly%Nx
+            Ny_out=cart_anomaly%Ny
+        ENDIF
+
+        ALLOCATE(siga(cart_anomaly%Nz, Nx_out, Ny_out))
+        CALL FILL_BY_SIG_BKG_CART(cart_anomaly, bkg, siga)
+
+        IF (ALLOCATED(sigma2d%landmass)) THEN
+            IF (ALLOCATED(sigma2d%landmass%domain_cart)) THEN
+                IF (ALLOCATED(sigma2d%landmass%xc)) THEN
+                    IF (ALLOCATED(xc)) THEN
+                        CALL PROJECT_CONDUCTIVITY_CART_TO_CART(sigma2d%landmass%xc, sigma2d%landmass%yc, &
+                            sigma2d%landmass%domain_cart%z, sigma2d%landmass%siga, xc, yc, cart_anomaly%z, siga )
+                    ELSE
+                        CALL PROJECT_CONDUCTIVITY_CART_TO_CART(sigma2d%landmass%xc, sigma2d%landmass%yc, &
+                            sigma2d%landmass%domain_cart%z, sigma2d%landmass%siga, cart_anomaly, siga )
+                    ENDIF
+                ELSE
+                    IF (ALLOCATED(xc)) THEN
+                        CALL PROJECT_CONDUCTIVITY_CART_TO_CART(sigma2d%landmass%domain_cart, &
+                             sigma2d%landmass%siga, xc, yc, cart_anomaly%z, siga )
+                    ELSE
+                        CALL PROJECT_CONDUCTIVITY_CART_TO_CART(sigma2d%landmass%domain_cart, &
+                             sigma2d%landmass%siga, cart_anomaly, siga )
+                    ENDIF
+                ENDIF
+            ENDIF
+        ENDIF
+
+        IF (ALLOCATED(xc)) THEN
+            CALL GET_CONDUCTIVITY_CART_NUN(xc, yc, cart_anomaly%z, PROJ, sigma2d,  siga, max_depth)
+        ELSE
+            CALL GET_CONDUCTIVITY_CART(cart_anomaly, PROJ, sigma2d,  siga, max_depth)
+        ENDIF
 
     ENDIF
-
     IF (input%ocean_only) THEN
         CALL PRINTF_LOG( "Maximal  depth of ocean in anomaly: ", max_depth)
     ELSE
@@ -209,11 +258,6 @@ CONTAINS
         CALL READ_ARRAY(file_id, SIGMA_SED_NAME, sigma2d%sg_sed_globe)
         CALL READ_ARRAY(file_id, SED_THICK_NAME, sigma2d%sed_thick)
         CALL READ_ARRAY(file_id, OC_DEPTH_NAME, sigma2d%oc_depth)
-        !ALLOCATE(lat(lat_len))
-        !ALLOCATE(lon(lon_len))
-
-        !CALL READ_ARRAY(file_id, LAT_NAME, lat)
-        !CALL READ_ARRAY(file_id, LON_NAME, lon)
 
         sigma2d%depth_theta0=R_ZERO
         sigma2d%depth_dtheta=PI/lat_len
@@ -371,26 +415,59 @@ CONTAINS
         !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
-    SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d,  sg_g, siga, max_depth)
+    SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d,   siga, max_depth)
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
-        REAL(DP), INTENT(IN) ::  sg_g(:)
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Iz, Ix, Iy
+        REAL(DP) :: sg0
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(&
+        !$OMP & Ix, Iy, Iz, sg0)
+        !$OMP DO SCHEDULE(DYNAMIC) COLLAPSE(3) REDUCTION(MAX:max_depth) 
         DO Iy=1, Anomaly%Ny
             DO Ix=1, Anomaly%Nx
                 DO Iz=1, Anomaly%Nz
+                    sg0=siga(Iz, Ix, Iy)
                     siga(Iz, Ix, Iy) = &
                         GET_CONDUCTIVITY_FOR_CARTESIAN_CELL(sigma2d, PROJ, &
-                        sg_g(Iz), Anomaly%z(Iz-1:Iz), &
+                        sg0, Anomaly%z(Iz-1:Iz), &
                         Anomaly%dx, Anomaly%dy, &
                         Anomaly%X_origin, Anomaly%Y_origin, &
                         Ix, Iy, max_depth)
                 ENDDO
             ENDDO
         ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_CONDUCTIVITY_CART_NUN(xc, yc, zc, PROJ, sigma2d, siga, max_depth)
+        REAL(DP), INTENT(IN) :: xc(0:), yc(0:), zc(0:)
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
+        REAL(DP), INTENT(INOUT) :: siga(:,:,:)
+        REAL(DP), INTENT(INOUT) :: max_depth
+        INTEGER :: Iz, Ix, Iy
+        REAL(DP) :: sg0
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(&
+        !$OMP & Ix, Iy, Iz, sg0)
+        !$OMP DO SCHEDULE(DYNAMIC) COLLAPSE(3) REDUCTION(MAX:max_depth)
+        DO Iy=1, SIZE(yc)-1
+            DO Ix=1, SIZE(xc)-1
+                DO Iz=1, SIZE(zc)-1
+                    sg0=siga(Iz, Ix, Iy)
+                    siga(Iz, Ix, Iy) = &
+                        GET_CONDUCTIVITY_FOR_CARTESIAN_CELL_NUN(sigma2d, PROJ, &
+                        sg0, zc(Iz-1:Iz), &
+                        xc, yc, &
+                        Ix, Iy, max_depth)
+                ENDDO
+            ENDDO
+        ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
     FUNCTION GET_CONDUCTIVITY_FOR_CARTESIAN_CELL(sigma2d, PROJ, sg_g, zz, &
@@ -419,6 +496,33 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
+    FUNCTION GET_CONDUCTIVITY_FOR_CARTESIAN_CELL_NUN(sigma2d, PROJ, sg_g, zz, &
+            xc, yc,  Ix, Iy, max_depth) RESULT(RES)
+        TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(IN) :: zz(2), sg_g
+        REAL(DP), INTENT(IN) :: xc(0:), yc(0:)
+        INTEGER, INTENT(IN) :: Ix, Iy
+        REAL(DP), INTENT(INOUT) :: max_depth
+        REAL(DP) :: RES
+        REAL(DP) :: xg(Ngauss), Wx(Ngauss)
+        REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
+        INTEGER :: Iyg, Ixg
+        CALL GET_GAUSS_WEIGHTS_NODES(xc(Ix-1), xc(Ix), xg, Wx)
+        CALL GET_GAUSS_WEIGHTS_NODES(yc(Iy-1), yc(Iy), yg, Wy)
+
+        Wx=Wx/(xc(Ix)-xc(Ix-1))
+        Wy=Wy/(yc(Iy)-yc(Iy-1))
+
+        RES=R_ZERO
+        DO Iyg=1, Ngauss
+            DO Ixg=1, Ngauss
+                RES=RES+Wx(Ixg)*Wy(Iyg)*&
+                    GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
+                    xg(Ixg), yg(Iyg), max_depth)
+            ENDDO
+        ENDDO
+    ENDFUNCTION
 
     FUNCTION GET_CONDUCTIVITY_FOR_SPHERICAL_CELL(sigma2d, sg_g, zz, &
             theta_bnd, phi_bnd, max_depth) RESULT(RES)
@@ -464,7 +568,8 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         INTEGER  :: IND(2,4)
-        INTEGER :: I_lat(2)
+        INTEGER :: I_lat(2), Nr
+        REAL(DP) :: z_max
         CALL GET_SIGMA_INDECIES(sigma2d, theta, phi, IND)
         I_lat=1
         IF (.NOT. ALLOCATED(sigma2d%landmass)) THEN
@@ -475,12 +580,24 @@ CONTAINS
                 RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
                     sigma2d%sig_uniform, zz, IND, max_depth)
             ENDIF
+        ELSEIF (ALLOCATED(sigma2d%landmass%domain_sph)) THEN
+            I_lat=GET_LANDMASS_SIGMA_3D_LAT_IND(sigma2d%landmass, theta, phi)
+            Nr=sigma2d%landmass%domain_sph%Nr
+            z_max=sigma2d%landmass%domain_sph%r(0)
+            IF (ALL(I_lat>0) .AND. (zz(2) <=-z_max)) THEN 
+                RES=VERTICAL_AVERAGED_CONDUCTIVITY_3D(sigma2d, zz, &
+                    sigma2d%landmass%siga(:,I_lat(1), I_lat(2)), &
+                    sigma2d%landmass%domain_sph%r,&
+                    IND, max_depth)
+            ELSEIF (sigma2d%sig_uniform<R_ZERO) THEN
+                RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
+                    sg_g, zz, IND, max_depth)
+            ELSE
+                RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
+                    sigma2d%sig_uniform, zz, IND, max_depth)
+            ENDIF
         ELSE
-            I_lat=GET_LANDMASS_SIGMA_3D_LAT_IND(sigma2d%landmass, theta, phi) 
-            RES=VERTICAL_AVERAGED_CONDUCTIVITY_3D(sigma2d, zz, &
-                sigma2d%landmass%siga(:,I_lat(1), I_lat(2)), &
-                sigma2d%landmass%domain%r,&
-                IND, max_depth)
+
         ENDIF
     ENDFUNCTION
 
@@ -530,10 +647,12 @@ CONTAINS
         INTEGER :: Itheta, Iphi
         REAL(DP) ::  phi0
 
-        phi0=phi-land3D%domain%phi0
-        Iphi=FLOOR(phi0/land3d%domain%dphi)+1
+        phi0=phi-land3D%domain_sph%phi0
+        Iphi=FLOOR(phi0/land3d%domain_sph%dphi)+1
+        IF (Iphi>land3d%domain_sph%Nphi) Iphi=-Iphi
 
-        Itheta=GET_I_THETA_LIN_SEARCH(land3D%domain%thetas, theta)
+        !Itheta=GET_I_THETA_LIN_SEARCH(land3D%domain_sph%thetas, theta)
+        Itheta=BIN_SEARCH_INTERVAL(land3D%domain_sph%thetas, theta)
         Itheta=Itheta+1
         
         RES(1)=Itheta
@@ -541,24 +660,6 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION GET_LANDMASS_SIGMA_3D(land3d, theta, phi, z) RESULT(RES)
-        TYPE(Landmass_3D), INTENT(IN) :: land3d
-        REAL(DP), INTENT(IN) :: theta, phi, z
-        REAL(DP) :: RES
-        INTEGER :: Itheta, Iphi, Ir
-        REAL(DP) ::  phi0
-
-        phi0=phi-land3D%domain%phis(1)
-        Iphi=FLOOR(phi0/land3d%domain%dphi)+1
-
-        Itheta=GET_I_THETA_LIN_SEARCH(land3D%domain%thetas, theta)
-        Itheta=Itheta+1
-        
-        Ir=GET_I_THETA_LIN_SEARCH(land3D%domain%r, z)
-        Ir=Ir+1
-        RES=land3D%siga(Ir, Itheta, Iphi)
-
-    ENDFUNCTION
 
 
     SUBROUTINE FIX_INDECIES_FOR_COND(sg, ind, neg_stop, l_area)
@@ -626,7 +727,8 @@ CONTAINS
         RES=R_ZERO
         zero_depth=MIN(DEPTH_TH, ABS(zz(2)-zz(1))/10.0_DP)
         DO I=1, Ngauss_vert
-            Ir=GET_I_THETA_LIN_SEARCH(z_bnd, -zg(I))+1
+            !Ir=GET_I_THETA_LIN_SEARCH(z_bnd, -zg(I))+1
+            Ir=BIN_SEARCH_INTERVAL(z_bnd, -zg(I))+1
             RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g(Ir), IND,&
                zero_depth, max_depth)
         ENDDO
@@ -739,6 +841,32 @@ CONTAINS
                     Ibkg=Ibkg+1
                 ENDDO
                 sigb(Iz)=bkg%sigma(Ibkg-1)
+            ENDIF
+        ENDDO
+        
+    ENDSUBROUTINE
+
+    SUBROUTINE FILL_BY_SIG_BKG_CART(Anomaly, bkg, siga)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE (BACKGROUND_TYPE ), INTENT(IN) :: bkg
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: siga(:,:,:)
+        INTEGER :: Iz, Ibkg
+        REAL(DP) :: z0
+
+        Ibkg=1
+       
+        DO Iz=1, Anomaly%Nz
+            z0=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
+            IF (z0<bkg%r(Ibkg)) THEN
+
+                siga(Iz,:,:)=bkg%sigma(Ibkg-1)
+            ELSEIF(z0>bkg%r(bkg%Nl-1)) THEN
+                siga(Iz,:,:)=bkg%sigma(bkg%Nl-1)
+            ELSE
+                DO WHILE (z0>bkg%r(Ibkg))
+                    Ibkg=Ibkg+1
+                ENDDO
+                siga(Iz,:,:)=bkg%sigma(Ibkg-1)
             ENDIF
         ENDDO
         

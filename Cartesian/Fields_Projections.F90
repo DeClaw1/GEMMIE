@@ -23,17 +23,26 @@ MODULE FIELDS_PROJECTIONS_MODULE
         MODULE PROCEDURE BILIN_INTERP_COMPLEX_ARRAY
     ENDINTERFACE
 
+    INTERFACE PROJECT_CONDUCTIVITY_CART_TO_CART
+        MODULE PROCEDURE PROJECT_CONDUCTIVITY_CART_TO_CART_GEN
+        MODULE PROCEDURE PROJECT_CONDUCTIVITY_CART_TO_CART_UN_UN
+        MODULE PROCEDURE PROJECT_CONDUCTIVITY_CART_TO_CART_NUN_2_UN
+        MODULE PROCEDURE PROJECT_CONDUCTIVITY_CART_TO_CART_UN_2_NUN
+    ENDINTERFACE
+
 
     PUBLIC :: PROJ_DATA_TYPE, READ_PROJECTION_DATA
     PUBLIC :: PROJECT_VECTOR_FIELD_FROM_CART_TO_SPH_SITE_WISE
 
     PUBLIC ::  PROJECT_CONDUCTIVITY_SPH_TO_CART
     PUBLIC ::  PROJECT_CONDUCTIVITY_CART_TO_SPH
+    PUBLIC ::  PROJECT_CONDUCTIVITY_CART_TO_CART
     PUBLIC ::  PROJECT_CONDUCTIVITY_GEODETIC_TO_GEOCENTRIC
     PUBLIC ::  PROJECT_TOPOGRAPHY_CART_TO_SPH
     PUBLIC ::  PROJECT_TOPOGRAPHY_SPH_TO_CART
     PUBLIC ::  PROJECT_EM_FIELD_CART_TO_SPH
-    PUBLIC ::  GET_I_THETA_LIN_SEARCH
+ !   PUBLIC ::  GET_I_THETA_LIN_SEARCH
+    PUBLIC ::  BIN_SEARCH_INTERVAL
 CONTAINS
 
 
@@ -154,6 +163,155 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE PROJECT_CONDUCTIVITY_CART_TO_CART_UN_2_NUN(domain_in, sig_in, Xc_out, Yc_out, Zc_out, sig_out)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain_in
+        REAL(DP), INTENT(IN) :: sig_in(:,:,:)
+        REAL(DP), INTENT(IN) :: Xc_out(0:), Yc_out(0:), Zc_out(0:)
+        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
+
+        REAL(DP), ALLOCATABLE :: Xc_in(:), Yc_in(:)
+        INTEGER :: I
+
+        ALLOCATE(Xc_in(0:domain_in%Nx), Yc_in(0:domain_in%Ny))
+
+        DO I=0, domain_in%Nx
+            Xc_in(I)=-domain_in%X_origin+ I*domain_in%dx
+        ENDDO
+        DO I=0, domain_in%Ny
+            Yc_in(I)=-domain_in%Y_origin+ I*domain_in%dy
+        ENDDO
+
+        CALL PROJECT_CONDUCTIVITY_CART_TO_CART(Xc_in, Yc_in, domain_in%z, sig_in, &
+            Xc_out, Yc_out, Zc_out, sig_out)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_CONDUCTIVITY_CART_TO_CART_NUN_2_UN(Xc_in, Yc_in, Zc_in, sig_in, domain_out, sig_out)
+        REAL(DP), INTENT(IN) :: Xc_in(0:), Yc_in(0:), Zc_in(0:)
+        REAL(DP), INTENT(IN) :: sig_in(:,:,:)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain_out
+        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
+
+        REAL(DP), ALLOCATABLE :: Xc_out(:), Yc_out(:)
+        INTEGER :: I
+
+        ALLOCATE(Xc_out(0:domain_out%Nx), Yc_out(0:domain_out%Ny))
+
+        DO I=0, domain_out%Nx
+            Xc_out(I)=-domain_out%X_origin+ I*domain_out%dx
+        ENDDO
+
+        DO I=0, domain_out%Ny
+            Yc_out(I)=-domain_out%Y_origin+ I*domain_out%dy
+        ENDDO
+
+        CALL PROJECT_CONDUCTIVITY_CART_TO_CART(Xc_in, Yc_in, Zc_in, sig_in, &
+            Xc_out, Yc_out, domain_out%z, sig_out)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_CONDUCTIVITY_CART_TO_CART_UN_UN(domain_in, sig_in, domain_out, sig_out)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain_in
+        REAL(DP), INTENT(IN) :: sig_in(:,:,:)
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain_out
+        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
+
+        REAL(DP), ALLOCATABLE :: Xc_in(:), Yc_in(:)
+        REAL(DP), ALLOCATABLE :: Xc_out(:), Yc_out(:)
+        INTEGER :: I
+
+        ALLOCATE(Xc_in(0:domain_in%Nx), Yc_in(0:domain_in%Ny))
+        ALLOCATE(Xc_out(0:domain_out%Nx), Yc_out(0:domain_out%Ny))
+
+        DO I=0, domain_in%Nx
+            Xc_in(I)=-domain_in%X_origin+ I*domain_in%dx
+        ENDDO
+        DO I=0, domain_out%Nx
+            Xc_out(I)=-domain_out%X_origin+ I*domain_out%dx
+        ENDDO
+        DO I=0, domain_in%Ny
+            Yc_in(I)=-domain_in%Y_origin+ I*domain_in%dy
+        ENDDO
+        DO I=0, domain_out%Ny
+            Yc_out(I)=-domain_out%Y_origin+ I*domain_out%dy
+        ENDDO
+        CALL PROJECT_CONDUCTIVITY_CART_TO_CART(Xc_in, Yc_in, domain_in%z, sig_in, &
+            Xc_out, Yc_out, domain_out%z, sig_out)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PROJECT_CONDUCTIVITY_CART_TO_CART_GEN(Xc_in, Yc_in, Zc_in, sig_in, Xc_out, Yc_out, Zc_out, sig_out)
+        REAL(DP), INTENT(IN) :: Xc_in(0:), Yc_in(0:), Zc_in(0:)
+        REAL(DP), INTENT(IN) :: sig_in(:,:,:)
+        REAL(DP), INTENT(IN) :: Xc_out(0:), Yc_out(0:), Zc_out(0:)
+        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
+        INTEGER, PARAMETER :: Ngauss=16
+        INTEGER :: Ix, Iy, Iz
+        INTEGER, ALLOCATABLE :: Ix1(:,:), Iy1(:,:), Iz1(:,:)
+        INTEGER :: Ixg, Iyg, Izg
+        REAL(DP), ALLOCATABLE ::  Wx(:,:)
+        REAL(DP), ALLOCATABLE ::  Wy(:,:)
+        REAL(DP), ALLOCATABLE ::  Wz(:,:)
+        REAL(DP) :: tmp_g(Ngauss)
+        REAL(DP) :: sig0, sig_av
+
+        ALLOCATE( Wz(Ngauss, SIZE(sig_out,1)), Iz1(Ngauss, SIZE(sig_out, 1)))
+        ALLOCATE( Wx(Ngauss, SIZE(sig_out,2)), Ix1(Ngauss, SIZE(sig_out, 2)))
+        ALLOCATE( Wy(Ngauss, SIZE(sig_out,3)), Iy1(Ngauss, SIZE(sig_out, 3)))
+
+        DO Iz=1, SIZE(sig_out, 1)
+            CALL GET_GAUSS_WEIGHTS_NODES(Zc_in(Iz-1:Iz), tmp_g, Wz(:, Iz))
+            Wz(:, Iz)=Wz(:, Iz)/(Zc_out(Iz)-Zc_out(Iz-1))
+            DO Izg=1, Ngauss
+                Iz1(Izg, Iz)=BIN_SEARCH_INTERVAL(Zc_in, tmp_g(Izg))
+            ENDDO
+        ENDDO
+
+        DO Ix=1, SIZE(sig_out, 2)
+            CALL GET_GAUSS_WEIGHTS_NODES(Xc_in(Ix-1:Ix), tmp_g, Wx(:, Ix))
+            Wx(:, Ix)=Wx(:, Ix)/(Xc_out(Ix)-Xc_out(Ix-1))
+            DO Ixg=1, Ngauss
+                Ix1(Ixg, Ix)=BIN_SEARCH_INTERVAL(Xc_in, tmp_g(Ixg))
+            ENDDO
+        ENDDO
+
+        DO Iy=1, SIZE(sig_out, 3)
+            CALL GET_GAUSS_WEIGHTS_NODES(Yc_in(Iy-1:Iy), tmp_g, Wy(:, Iy))
+            Wy(:, Iy)=Wy(:, Iy)/(Yc_out(Iy)-Yc_out(Iy-1))
+            DO Iyg=1, Ngauss
+                Iy1(Iyg, Iy)=BIN_SEARCH_INTERVAL(Yc_in, tmp_g(Iyg))
+            ENDDO
+        ENDDO
+
+        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(&
+        !$OMP & Ix, Iy, Iz, Ix1, Iy1, Iz1, &
+        !$OMP & Ixg, Iyg, Izg,  &
+        !$OMP & sig0, sig_av) 
+        !$OMP DO SCHEDULE(DYNAMIC) COLLAPSE(3)
+        DO Iy=1, SIZE(sig_out, 3)
+            DO Ix=1, SIZE(sig_out, 2)
+                DO Iz=1, SIZE(sig_out, 1)
+                    sig_av=R_ZERO
+                    DO Iyg=1, Ngauss
+                        DO Ixg=1, Ngauss
+                            DO Izg=1, Ngauss
+                                IF (Ix1(Ixg, Ix)>0  .AND. Iy1(Iyg, Iy)>0 .AND.  Iz1(Izg, Iz)>0 ) THEN
+                                    sig0=sig_in(Iz1(Izg, Iz), Ix1(Izg, Iz), Iy1(Iyg, Iy))
+                                ELSE
+                                    sig0=sig_out(Iz, Ix, Iy)
+                                ENDIF
+                                sig_av=sig_av+sig0*Wx(Ixg, Ix)*Wy(Iyg, Iy)*Wz(Izg, Iz)
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                    sig_out(Iz, Ix, Iy)=sig_av
+                ENDDO
+            ENDDO
+        ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
+    ENDSUBROUTINE
+
     SUBROUTINE PROJECT_TOPOGRAPHY_CART_TO_SPH(Cart_domain, Sph_domain,  cart_topo, PROJ, sph_topo)
         TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
         TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Sph_domain
@@ -205,7 +363,7 @@ CONTAINS
         val=-HUGE(R_ONE)
         phi=phi-SPH_Anomaly%phi0
         IF (phi<0) RETURN
-        Itheta=GET_I_THETA_LIN_SEARCH(SPH_Anomaly%thetas, theta)
+        Itheta=BIN_SEARCH_INTERVAL(SPH_Anomaly%thetas, theta)
         IF (Itheta <0) RETURN
         Iphi=FLOOR(phi/SPH_Anomaly%dphi)
         IF (SPH_Anomaly%GLOBE) THEN
@@ -276,7 +434,8 @@ CONTAINS
         INTEGER :: Itheta, Iphi, Jx, Jy
         val=HUGE(R_ONE)
         CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
-        Itheta=GET_I_THETA_LIN_SEARCH(SPH_domain%thetas, theta)
+        !Itheta=GET_I_THETA_LIN_SEARCH(SPH_domain%thetas, theta)
+        Itheta=BIN_SEARCH_INTERVAL(SPH_domain%thetas, theta)
         IF (Itheta <0) RETURN
 
         phi=phi-SPH_domain%phi0
@@ -294,6 +453,7 @@ CONTAINS
         val=BILIN_INTERP(theta, phi, dtheta, dphi,v) 
     ENDSUBROUTINE
 
+#ifdef old
     FUNCTION GET_I_THETA_LIN_SEARCH(thetas, theta) RESULT(I_theta)
         REAL(DP), INTENT(IN) :: thetas(0:)
         REAL(DP), INTENT(IN) :: theta
@@ -311,7 +471,7 @@ CONTAINS
             ENDIF
         ENDIF
     ENDFUNCTION
-
+#endif
 
     SUBROUTINE PROJECT_EM_FIELD_CART_TO_SPH(theta, phi, Cart_domain, PROJ, EH_cart, EH_sph)
         REAL(DP), INTENT(IN) :: theta(:), phi(:)
@@ -440,43 +600,34 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-#ifdef for_future
-  function bin_search(x, x1) result(i)
-    !! find index of nearest value in sorted array
-    real(dp),              intent(in) :: x(:)
-      !! sorted array
-    real(dp),              intent(in) :: x1
-      !! value to find
-    integer                       :: i
-      !! return array index
+    FUNCTION BIN_SEARCH_INTERVAL(X, V) RESULT(I_RES)
+        REAL(DP),              INTENT(IN) :: X(:)
+        REAL(DP),              INTENT(IN) :: V
+        INTEGER                       :: I_RES
+        INTEGER :: I1, I2
 
-    integer :: i0, i1
+        I1 = 1
+        I2 = SIZE(X)
 
-    ! starting interval is the whole array
-    i0 = 1
-    i1 = size(x)
+        IF (V <= X(1)) THEN
+            I_RES = -1
+            RETURN
+        ENDIF
 
-    ! test if x1 is outside of interval [x(1), x(end)]
-    if (x1 <= x(i0)) then
-      i = i0
-      return
-    end if
-    if (x1 >= x(i1)) then
-      i = i1
-      return
-    end if
-
-    ! binary search
-    do while (i1 > (i0 + 1))
-      i = (i1 + i0) / 2
-      if      (x(i) < x1) then
-        i0 = i
-      else if (x(i) > x1) then
-        i1 = i
-      else
-        return
-      end if
-    end do
-#endif
-
+        IF (V >= X(SIZE(X))) THEN
+            I_RES = -SIZE(X)
+            RETURN
+        ENDIF
+        ! binary search
+        DO WHILE (I2 > (I1 + 1))
+            I_RES = (I2 + I1) / 2
+            IF  (X(I_RES) < V) THEN
+                I1 = I_RES
+            ELSE IF (X(I_RES) > V) THEN
+                I2 = I_RES
+            ELSE
+                RETURN
+            ENDIF
+        ENDDO
+    ENDFUNCTION
 ENDMODULE

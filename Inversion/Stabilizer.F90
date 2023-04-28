@@ -7,6 +7,7 @@ MODULE STABILIZERS_MODULE
     USE MPI_UTILITIES_MODULE
     USE CARTESIAN_DATA_TYPES
     USE RADIAL_DATA_TYPES_MODULE, ONLY: SPH_DOMAIN_SHAPE_TYPE
+    USE PROBLEMS_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -31,8 +32,60 @@ MODULE STABILIZERS_MODULE
     PUBLIC ::  CALCULATE_MIN_GRAD_SUPPORT_CART_USE_BKG
     PUBLIC :: CALCULATE_STAB_GRAD_NORM2
     PUBLIC :: CALCULATE_STAB_MIN_GRAD_SUPPORT
+    PUBLIC :: CALCULATE_STABILIZER
 CONTAINS
 
+    SUBROUTINE CALCULATE_STABILIZER(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
+                mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
+                stab=>inv_problem%stab_val, stab_grad=>inv_problem%stab_grad)
+            IF (mpi%pr_grp_index==1) THEN
+                SELECTCASE (SK)
+                    CASE(STAB_M_DIFF_NORM)
+                        CALL CALCULATE_STAB_M_NORM2(m_data, mpi,inv_problem%m0,&
+                            stab , stab_grad )
+                    CASE(STAB_GRAD_NORM)
+                        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                            CALL CALCULATE_STAB_GRAD_NORM2(m_data,mpi,&
+                                inv_problem%fwd_problem%run_data%SPH_Anomaly,&
+                                stab, stab_grad)
+                        ELSE
+                            CALL CALCULATE_STAB_GRAD_NORM2(inv_problem%m_data,mpi,&
+                                inv_problem%fwd_problem%run_data%CART_Anomaly,&
+                                stab, stab_grad)
+                        ENDIF
+                    CASE(STAB_GRAD_NORM_BKG)
+                            CALL CALCULATE_GRAD_NORM2_CART_USE_BKG(inv_problem%m_data, &
+                                inv_problem%fwd_problem%run_data%CART_Anomaly,&
+                                mpi,  stab, stab_grad)
+                    CASE(STAB_MIN_GRAD_SUPPORT)
+                        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                        ELSE
+                            CALL  CALCULATE_STAB_MIN_GRAD_SUPPORT(inv_problem%m_data,mpi,&
+                                inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                                inv_problem%stab_params(1, SK), &
+                                stab, stab_grad)
+                        ENDIF
+                    CASE(STAB_MIN_GRAD_SUPPORT_BKG)
+                        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                        ELSE
+                            CALL CALCULATE_MIN_GRAD_SUPPORT_CART_USE_BKG(inv_problem%m_data,&
+                                inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                                inv_problem%stab_params(1, SK), mpi, &
+                                stab, stab_grad)
+                        ENDIF
+                    CASE DEFAULT
+                        CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
+                        STOP 26 
+                ENDSELECT 
+                IF (mpi%master) THEN
+                    stab=stab*inv_problem%stab_params(2, SK)
+                    stab_grad=stab_grad*inv_problem%stab_params(2, SK)
+                ENDIF
+            ENDIF
+        END ASSOCIATE
+    ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_M_NORM2(m_data, mpi, m0, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data

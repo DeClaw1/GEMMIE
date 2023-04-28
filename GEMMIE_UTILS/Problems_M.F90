@@ -1,0 +1,58 @@
+MODULE PROBLEMS_MODULE
+    USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
+    USE CTL_TYPES_MODULE
+
+    USE MPI_UTILITIES_MODULE
+    USE CHECK_MEMORY
+    USE CONTAINERS_MODULE
+
+    USE RESPONSES_MODULE
+    USE MODEL_DATA_MODULE
+
+    IMPLICIT NONE
+
+    PRIVATE
+
+    TYPE FORWARD_PROBLEM
+        TYPE (RUN_INPUT) :: run_data
+        TYPE (FIELDS_TREE)  :: res_fields
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(OPERATORS_TREE) :: OP_tree
+    ENDTYPE
+
+    TYPE INVERSE_PROBLEM
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE (MODEL_DOMAIN_TYPE) :: m_data
+        REAL(DP) :: V_domain=R_ZERO
+
+        TYPE (FORWARD_PROBLEM) :: fwd_problem
+        TYPE (STATION_TYPE), ALLOCATABLE :: stations(:)
+        INTEGER, ALLOCATABLE :: Base_stations(:) 
+        INTEGER, ALLOCATABLE :: Base_stations_proc(:) 
+        REAL(DP) :: resp_misfit2
+        REAL(DP) :: max_wdiff
+        INTEGER  :: Nrf=R_ONE
+
+        TYPE (FIELDS_TREE)  :: adjoint_fields
+        REAL(DP), ALLOCATABLE :: grad(:)
+        REAL(DP), ALLOCATABLE :: D_E(:,:,:)
+        REAL(DP), ALLOCATABLE :: DD_E(:,:,:)
+
+        REAL(DP) :: lambda=R_ZERO
+        REAL(DP) :: stab_val=R_ZERO
+        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_MIN_GRAD_SUPPORT)=R_ZERO
+        REAL(DP), ALLOCATABLE :: stab_grad(:)
+        REAL(DP), ALLOCATABLE :: m0(:)
+
+        REAL(DP) :: t_func
+        LOGICAL :: use_computed_grad=.FALSE.
+        LOGICAL :: store_grad=.FALSE.
+        INTEGER :: w_by_grad=-1
+        REAL(DP), ALLOCATABLE :: grad_per_cell(:,:,:)
+        INTEGER :: K_func=0
+        INTEGER :: K_grad=0
+    ENDTYPE
+
+    PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM
+ENDMODULE
