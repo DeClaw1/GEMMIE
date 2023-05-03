@@ -285,11 +285,13 @@ c-jlm-jn
       lwa  = isave(16)
 
       call mainlb(n,m,x,l,u,nbd,f,g,factr,pgtol,
-     +  wa(lws),wa(lwy),wa(lsy),wa(lss), wa(lwt),
-     +  wa(lwn),wa(lsnd),wa(lz),wa(lr),wa(ld),wa(lt),wa(lxp),
-     +  wa(lwa),
+     +  wa(lws:lws+n*m-1),wa(lwy:lwy+m*n-1),wa(lsy:lsy+lsy+m*n-1),
+     +  wa(lss:lss+m*n-1), wa(lwt:lwt+m*n-1),
+     +  wa(lwn:lwn+4*m*n-1),wa(lsnd:lsnd+4*m*n-1),
+     +  wa(lz:lz+n-1), wa(lr:lr+n-1), wa(ld:ld+n-1), wa(lt:lt+n-1), 
+     +  wa(lxp:lxp+n-1), wa(lwa:lwa+8*m-1),
      +  iwa(1),iwa(n+1),iwa(2*n+1),task,iprint, 
-     +  csave,lsave,isave(22),dsave)
+     +  csave,lsave,isave(22:44),dsave)
 
       return
 
