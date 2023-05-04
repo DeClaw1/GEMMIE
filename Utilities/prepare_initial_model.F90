@@ -35,7 +35,8 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_min_siga="--min-siga"
     CHARACTER(len=*), PARAMETER :: flag_sig0="--sig0"
     CHARACTER(len=*), PARAMETER :: flag_rs_m="--rescale-m"
-    CHARACTER(len=*), PARAMETER :: flag_wt="--weights-by-dist"
+    !CHARACTER(len=*), PARAMETER :: flag_wt="--weights-by-dist"
+    CHARACTER(len=*), PARAMETER :: flag_wt_2D="--weights-by-dist-2D"
     CHARACTER(len=*), PARAMETER :: flag_wt_3D="--weights-by-dist-3"
     CHARACTER(len=*), PARAMETER :: flag_wt_pow="--weights-by-dist-pow"
 
@@ -49,6 +50,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         LOGICAL :: weight_cells_2D=.FALSE.
         LOGICAL :: weight_cells_3D=.FALSE.
         REAL(DP):: weight_cells_pow=R_ZERO
+        REAL(DP):: weight_cells_R2=R_ONE
         REAL(DP), ALLOCATABLE :: coords(:,:)
         INTEGER :: Nz_fix=-1
         LOGICAL :: rescale_m=.FALSE.
@@ -144,11 +146,11 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     CALL UPDATE_SIGMA(m_data)
     IF (input%weight_cells_2D) THEN
-           CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
-           CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
-    ENDIF
-
-    IF (input%weight_cells_3D) THEN
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+        ! CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
+        CALL WEIGHTED_INV_DISTANCES_2D(anomaly, input%coords, input%weight_cells_R2, &
+           input%weight_cells_pow,  m_data%cell_weights)
+    ELSEIF (input%weight_cells_3D) THEN
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
         CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights)
     ELSEIF (input%weight_cells_pow> R_ZERO) THEN
@@ -490,9 +492,16 @@ CONTAINS
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%Nz_fix
-                CASE (flag_wt)
+                CASE (flag_wt_2D)
                     input%weight_cells_2D=.TRUE.
                     input%weight_cells_3D=.FALSE.
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%weight_cells_R2
+                    input%weight_cells_R2=input%weight_cells_R2**2
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%weight_cells_pow
                     IF (.NOT. ALLOCATED(input%coords)) THEN
                         I=I+1
                         CALL GET_COMMAND_ARGUMENT(I, arg)
@@ -569,6 +578,26 @@ CONTAINS
         W=W/SUM(W)
     ENDSUBROUTINE
 
+    SUBROUTINE WEIGHTED_INV_DISTANCES_2D(anomaly, coords, R2_th, pow, W)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        REAL(DP), INTENT(IN) :: R2_th, pow
+        REAL(DP), INTENT(IN) :: coords(:,:)
+        REAL(DP), INTENT(OUT) :: W(:,:,:)
+        INTEGER ::  Ix, Iy
+        REAL(DP) :: x0, y0
+        REAL(DP) :: s
+
+        DO Iy=1, anomaly%Ny
+            y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
+            DO Ix=1, anomaly%Nx
+                x0=-anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
+                s=MINVAL( (x0-coords(1,:))**2+(y0-coords(2,:))**2 )
+                s=SQRT(MAX(s/R2_th, R_ONE))
+                s=s**(-pow)
+                W(:, Ix, Iy)=s
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE WEIGHTED_INV_DISTANCES_3D(anomaly, coords, W, pow)
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
