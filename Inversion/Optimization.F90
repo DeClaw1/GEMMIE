@@ -120,20 +120,23 @@ CONTAINS
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT):: x_res(:)
         INTEGER,  PARAMETER    :: iprint = 1
-        INTEGER :: U, L, Itask, L_mem
+        INTEGER :: U, Itask
+        INTEGER (L_INT) :: L, L_mem
         LOGICAL :: is_small
+        INTEGER( L_INT) :: L_alloc
 
         IF ( .NOT. ALLOCATED(lbfgs_prms%state)) THEN
             ALLOCATE(lbfgs_prms%state)
             L=SIZE(x_res)
             L_mem=lbfgs_prms%l_mem
-            lbfgs_prms%state%L=L
-            lbfgs_prms%state%L_mem=L_mem
+            lbfgs_prms%state%L=INT(L, KIND=KIND(lbfgs_prms%state%L))
+            lbfgs_prms%state%L_mem=INT(L_mem, KIND=KIND(lbfgs_prms%state%L_mem))
             ALLOCATE(lbfgs_prms%state%x(SIZE(x_res)))
             lbfgs_prms%state%x=x_res
             ALLOCATE ( lbfgs_prms%state%g(L)) 
             ALLOCATE ( lbfgs_prms%state%iwa(3*L) )
-            ALLOCATE ( lbfgs_prms%state%wa(2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem) )
+            L_alloc=2*L_mem*L + 5*L + 11*L_mem**2 + 8*L_mem
+            ALLOCATE ( lbfgs_prms%state%wa(L_alloc) )
             lbfgs_prms%state%g=R_ZERO
             lbfgs_prms%state%iwa=0
             lbfgs_prms%state%wa=R_ZERO

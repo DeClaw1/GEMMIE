@@ -183,7 +183,7 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE (LBFGS_STATE), INTENT(INOUT) :: state
         INTEGER(HID_T) :: file_id
-        INTEGER :: N
+        INTEGER(L_INT) :: N, L
         CALL OPEN_FILE_RD(fname, file_id)
 
         CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'f',  state%f)
@@ -202,10 +202,10 @@ CONTAINS
         ALLOCATE(state%g(state%L))
         CALL READ_ARRAY  (file_id, 'g', state%g)
 
-        ALLOCATE ( state%iwa(3*state%L) )
+        L=state%L
+        ALLOCATE ( state%iwa(3*L) )
         CALL READ_ARRAY  (file_id, 'iwa', state%iwa)
-
-        N=2*state%L_mem*state%L + 5*state%L + 11*state%L_mem**2 + 8*state%L_mem
+        N=2*state%L_mem*L + 5*L + 11*state%L_mem**2 + 8*state%L_mem
         ALLOCATE ( state%wa(N) )
         CALL READ_ARRAY  (file_id, 'wa', state%wa)
 
