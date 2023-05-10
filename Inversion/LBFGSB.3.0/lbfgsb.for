@@ -769,7 +769,8 @@ c                                                   from 'cauchy').
 c-jlm-jn   call the direct method. 
 
       call subsm( n, m, nfree, index, l, u, nbd, z, r, xp, ws, wy,
-     +           theta, x, g, col, head, iword, wa(1:2*m), wn, iprint, info)
+     +           theta, x, g, col, head, iword, wa(1:2*m), wn,
+     +           iprint, info)
  444  continue
       if (info .ne. 0) then 
 c          singular triangular system detected;
