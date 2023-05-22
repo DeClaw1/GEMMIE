@@ -612,6 +612,20 @@ CONTAINS
             run_data%inv_input%stab_params=0.01_DP
             CALL SET_IF_DEFINED(pinv, "Stabilizer parameters", run_data%inv_input%stab_params(1))
         ENDIF
+        SELECTCASE (run_data%inv_input%Stab_kind )
+            CASE(STAB_M_DIFF_NORM)
+                CALL LOGGER('Difference from apriori model is used for stabilization')
+            CASE(STAB_GRAD_NORM)
+                CALL LOGGER('Stabilizer as difference from apriori model')
+                CALL LOGGER('Square of the gradient norm  is used for stabilization')
+            CASE(STAB_LAP_NORM)
+                CALL LOGGER('Square of the laplacian norm  is used for stabilization')
+            CASE DEFAULT
+                CALL PRINTF_ERR("UNSUPPORTED or DISABLED STABILIZER: ", &
+                    run_data%inv_input%Stab_kind)
+                CALL FINALIZE_GEMMIE()
+                STOP 27
+        ENDSELECT
 
         CALL SET_IF_DEFINED(pinv, "Weight by gradient", run_data%inv_input%w_by_grad)
         CALL SET_IF_DEFINED(pinv, "Scale by depth", run_data%inv_input%w_by_depths)

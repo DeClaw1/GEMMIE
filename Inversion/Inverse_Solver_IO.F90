@@ -38,6 +38,9 @@ MODULE INVERSE_SOLVER_IO_MODULE
     PUBLIC :: SAVE_LBFGS_STATE, LOAD_LBFGS_STATE
     PUBLIC :: PRINT_STEP_INFO, PRINT_MINMAX_SIGMA
     PUBLIC :: SAVE_RESPONSES
+
+#define disable_stabilizers .TRUE.
+
 CONTAINS
 
     SUBROUTINE LOAD_INVERSION_DATA(run_data_in, mpi, inv_problem)
@@ -401,6 +404,10 @@ CONTAINS
             inv_problem%stab_params(2,:)=R_ONE
 
             inv_problem%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
+
+            inv_problem%stab_params(2, STAB_LAP_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
+
+#ifndef disable_stabilizers
             inv_problem%stab_params(2, STAB_GRAD_NORM_BKG)=hmin*V0**(R_ONE/R_THREE)/V0
             IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
                 inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
@@ -410,6 +417,7 @@ CONTAINS
 
                 inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE/V0
             ENDIF
+#endif
             IF (inv_problem%w_by_grad>0) THEN
                 CALL ALLOCATE_SAME_SHAPE(m_data%cell_weights, inv_problem%grad_per_cell)
             ENDIF

@@ -41,7 +41,7 @@ MODULE PROBLEMS_MODULE
 
         REAL(DP) :: lambda=R_ZERO
         REAL(DP) :: stab_val=R_ZERO
-        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_MIN_GRAD_SUPPORT)=R_ZERO
+        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_NORM)=R_ZERO
         REAL(DP), ALLOCATABLE :: stab_grad(:)
         REAL(DP), ALLOCATABLE :: m0(:)
 
