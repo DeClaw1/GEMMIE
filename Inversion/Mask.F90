@@ -29,6 +29,7 @@ MODULE MASK_MODULE
     PUBLIC :: GENERATE_TRIIVAL_MASK
     PUBLIC :: GENERATE_1D_MASK
     PUBLIC :: GENERATE_VORONOI_MASK
+    PUBLIC :: GENERATE_UN_MASK
     PUBLIC :: FINALIZE_MASK_FIX
 CONTAINS
 
@@ -44,6 +45,29 @@ CONTAINS
         DO I=1, SIZE(mask,1)
             mask(I,:,:)=I
         ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GENERATE_UN_MASK(cs, mask)
+        INTEGER, INTENT(IN) :: cs(3)
+        INTEGER, INTENT(OUT) :: mask(:,:,:)
+        INTEGER :: Ix, Iy, Iz, K
+        INTEGER :: Lx, Ly, Lz, Jx, Jy, Jz
+        Lx=SIZE(mask,2)/cs(1)
+        Ly=SIZE(mask,3)/cs(2)
+        Lz=SIZE(mask,1)/cs(3)
+
+        DO Iy=1, SIZE(mask, 3) 
+            Jy=(Iy-1)/cs(2)+1
+            DO Ix=1, SIZE(mask, 2)
+                Jx=(Ix-1)/cs(1)+1
+                DO Iz=1, SIZE(mask,1)
+                    Jz=(Iz-1)/cs(3)+1
+                    K=Jz+(Jx-1)*Lz+(Jy-1)*Lz*Lx
+                    mask(Iz, Ix, Iy)=K
+                ENDDO
+            ENDDO
+        ENDDO
+
     ENDSUBROUTINE
 
     SUBROUTINE GENERATE_VORONOI_MASK(X, Y, dx, dy, mask, Nit)

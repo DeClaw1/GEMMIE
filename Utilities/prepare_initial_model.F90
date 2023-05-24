@@ -20,6 +20,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     INTEGER, PARAMETER :: MASK_TRIVIAL=0
     INTEGER, PARAMETER :: MASK_VORONOI=1
     INTEGER, PARAMETER :: MASK_1D=2
+    INTEGER, PARAMETER :: MASK_UN=3
 
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
@@ -27,6 +28,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_1D_mask="--1-D-mask"
     CHARACTER(len=*), PARAMETER :: flag_voronoi_mask="--voronoi-mask"
     CHARACTER(len=*), PARAMETER :: flag_file_mask="--mask-file"
+    CHARACTER(len=*), PARAMETER :: flag_un_mask="--un-mask"
     CHARACTER(len=*), PARAMETER :: flag_fix_val="--fix-val-above"
     CHARACTER(len=*), PARAMETER :: flag_fix_up="--fix-up"
     CHARACTER(len=*), PARAMETER :: flag_siga="--conductivity"
@@ -44,7 +46,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
         CHARACTER(len=:), ALLOCATABLE :: siga, min_siga, max_siga
         CHARACTER(len=:), ALLOCATABLE :: mask_file
-        INTEGER :: mask_type(2)=[MASK_TRIVIAL, 5]
+        INTEGER :: mask_type(4)=[MASK_TRIVIAL, 1, 1, 1]
         REAL(DP):: sig0=R_ONE
         REAL(DP) :: fix_above=-HUGE(R_ONE)
         LOGICAL :: weight_cells_2D=.FALSE.
@@ -115,6 +117,8 @@ PROGRAM PREPARE_INITIAL_MODEL
             CALL FINALIZE_MASK_FIX(m_data%mask)
         CASE(MASK_TRIVIAL) 
             CALL GENERATE_TRIIVAL_MASK(m_data%mask)
+        CASE(MASK_UN) 
+            CALL GENERATE_UN_MASK(input%mask_type(2:), m_data%mask)
         CASE (MASK_VORONOI) 
             CALL GENERATE_VORONOI_MASK(input%coords(1,:)+anomaly%X_origin,&
                 input%coords(2,:)+anomaly%Y_origin, &
@@ -484,6 +488,17 @@ CONTAINS
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
                     READ(arg, *) input%mask_type(2)
+                CASE(flag_un_mask)
+                    input%mask_type(1)=MASK_UN
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%mask_type(2)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%mask_type(3)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%mask_type(4)
                 CASE (flag_fix_val)
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
