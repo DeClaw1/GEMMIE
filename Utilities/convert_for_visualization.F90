@@ -13,6 +13,7 @@ PROGRAM CONVERT_FOR_VIS
     USE RESPONSES_IO
     USE MODEL_DATA_MODULE
     USE INVERSE_SOLVER_IO_MODULE
+    USE STABILIZERS_MODULE
 
     IMPLICIT NONE
 
@@ -216,6 +217,8 @@ CONTAINS
             CALL PRINTF_LOG('Misfit: ', mf)
             inv_problem%m_data%m=m_val
             CALL UPDATE_SIGMA(inv_problem%m_data)
+            CALL CALCULATE_STABILIZER(inv_problem)
+            CALL PRINTF_LOG("Stabilizer value for model from "//m_file//":", inv_problem%stab_val)
             NN=SHAPE(inv_problem%m_data%siga)
             ALLOCATE(siga(NN(2), NN(3), NN(1)))
             siga=RESHAPE(inv_problem%m_data%siga, SHAPE(siga), ORDER=RP_ORD)
