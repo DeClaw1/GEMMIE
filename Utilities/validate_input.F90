@@ -132,6 +132,7 @@ CONTAINS
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
             CALL CALCULATE_STABILIZER(inv_problem)
 
+            
             CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
             ASSOCIATE(mpi=>inv_problem%mpi, &
                     m_data=>inv_problem%m_data, &

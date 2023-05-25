@@ -297,11 +297,12 @@ CONTAINS
 
     SUBROUTINE INITIALAIZE_M(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        INTEGER :: loc_size(3)
+        INTEGER :: loc_size(3), I
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
-                run_data=>inv_problem%fwd_problem%run_data)
+                run_data=>inv_problem%fwd_problem%run_data, &
+                SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind)
 
             loc_size=SHAPE(siga)
             ALLOCATE(m_data%mask(loc_size(1),loc_size(2), &
@@ -317,9 +318,15 @@ CONTAINS
             CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
                 mpi, m_data,  inv_problem%D_E)
 
-            IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_M_DIFF_NORM) THEN
+            IF (NEED_M0(SK) ) THEN
                 ALLOCATE(inv_problem%m0(SIZE(m_data%m)))
-                inv_problem%m0=m_data%m
+                IF (SK /= STAB_M_DIFF_NORM) THEN
+                    DO I=1, SIZE(m_data%m)
+                        inv_problem%m0(I)=M_TO_LOG_SIGMA(m_data, I)
+                    ENDDO
+                ELSE
+                    inv_problem%m0=m_data%m
+                ENDIF
             ENDIF
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
              
@@ -332,6 +339,15 @@ CONTAINS
 
         END ASSOCIATE
     ENDSUBROUTINE
+
+    FUNCTION NEED_M0(SK) RESULT(RES)
+        INTEGER, INTENT(IN) :: SK
+        LOGICAL :: RES
+        RES=SK == STAB_M_DIFF_NORM &
+            .OR. SK == STAB_GRAD_INIT_NORM &
+            .OR. SK == STAB_LAP_INIT_NORM 
+    ENDFUNCTION
+
 
 
     SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
@@ -380,6 +396,8 @@ CONTAINS
             ELSE
                 m_data%cell_weights=m_data%cell_volume*m_data%cell_weights
             ENDIF
+
+
             V0=SUM(m_data%cell_weights)
             IF (mpi%comm_size>1)CALL GET_SUM(V0, mpi%comm)
             ALLOCATE(m_data%m_volume(m_data%L))

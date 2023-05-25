@@ -152,7 +152,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     IF (input%weight_cells_2D) THEN
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
         ! CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
-        CALL WEIGHTED_INV_DISTANCES_2D(anomaly, input%coords, input%weight_cells_R2, &
+        CALL WEIGHTED_INV_DISTANCES_2D_2(anomaly, input%coords, input%weight_cells_R2, &
            input%weight_cells_pow,  m_data%cell_weights)
     ELSEIF (input%weight_cells_3D) THEN
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
@@ -612,6 +612,37 @@ CONTAINS
                 W(:, Ix, Iy)=s
             ENDDO
         ENDDO
+        W=W/SUM(W)*anomaly%Ny*anomaly%Nx*anomaly%Nz
+    ENDSUBROUTINE
+
+    SUBROUTINE WEIGHTED_INV_DISTANCES_2D_2(anomaly, coords, R2_th, pow, W)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        REAL(DP), INTENT(IN) :: R2_th, pow
+        REAL(DP), INTENT(IN) :: coords(:,:)
+        REAL(DP), INTENT(OUT) :: W(:,:,:)
+        INTEGER ::  Ix, Iy
+        REAL(DP) :: x0, y0
+        REAL(DP) :: s, s_r, s_max
+
+        s_max=R_ZERO
+        DO Iy=1, anomaly%Ny
+            y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
+            DO Ix=1, anomaly%Nx
+                x0=-anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
+                s_r=MINVAL( (x0-coords(1,:))**2+(y0-coords(2,:))**2 )
+                s=SUM( ((x0-coords(1,:))**2+(y0-coords(2,:))**2)**(-pow/R_TWO) )
+                IF (s_r>R2_th) THEN
+                    s_max=MAX(s_max, s)
+                ENDIF
+                W(:, Ix, Iy)=s
+            ENDDO
+        ENDDO
+        DO Iy=1, anomaly%Ny
+            DO Ix=1, anomaly%Nx
+                W(:, Ix, Iy)=MIN(s_max, W(1, Ix, Iy))
+            ENDDO
+        ENDDO
+        W=W/SUM(W)*anomaly%Ny*anomaly%Nx*anomaly%Nz
     ENDSUBROUTINE
 
     SUBROUTINE WEIGHTED_INV_DISTANCES_3D(anomaly, coords, W, pow)

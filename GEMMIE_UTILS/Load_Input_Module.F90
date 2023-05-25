@@ -616,10 +616,13 @@ CONTAINS
             CASE(STAB_M_DIFF_NORM)
                 CALL LOGGER('Difference from apriori model is used for stabilization')
             CASE(STAB_GRAD_NORM)
-                CALL LOGGER('Stabilizer as difference from apriori model')
                 CALL LOGGER('Square of the gradient norm  is used for stabilization')
             CASE(STAB_LAP_NORM)
                 CALL LOGGER('Square of the laplacian norm  is used for stabilization')
+            CASE(STAB_GRAD_INIT_NORM)
+                CALL LOGGER('Square of the  norm for gradient differences  is used for stabilization')
+            CASE(STAB_LAP_INIT_NORM)
+                CALL LOGGER('Square of the  norm for laplacian differences is used for stabilization')
             CASE DEFAULT
                 CALL PRINTF_ERR("UNSUPPORTED or DISABLED STABILIZER: ", &
                     run_data%inv_input%Stab_kind)

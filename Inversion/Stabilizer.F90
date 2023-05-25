@@ -63,6 +63,22 @@ CONTAINS
                                 inv_problem%fwd_problem%run_data%CART_Anomaly,&
                                 stab, stab_grad)
                         ENDIF
+                    CASE(STAB_GRAD_INIT_NORM)
+                        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                            STOP 127
+                        ELSE
+                            CALL CALCULATE_GRAD_NORM2_CART(inv_problem%m_data,mpi,&
+                                inv_problem%fwd_problem%run_data%CART_Anomaly,&
+                                stab, stab_grad, inv_problem%m0)
+                        ENDIF
+                    CASE(STAB_LAP_INIT_NORM)
+                        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+                            STOP 127
+                        ELSE
+                            CALL CALCULATE_LAP_NORM2_CART(inv_problem%m_data,mpi,&
+                                inv_problem%fwd_problem%run_data%CART_Anomaly,&
+                                stab, stab_grad, inv_problem%m0)
+                        ENDIF
                     CASE(STAB_GRAD_NORM_BKG)
                             CALL CALCULATE_GRAD_NORM2_CART_USE_BKG(inv_problem%m_data, &
                                 inv_problem%fwd_problem%run_data%CART_Anomaly,&
@@ -113,12 +129,13 @@ CONTAINS
             ENDIF
         ENDSUBROUTINE
 
-        SUBROUTINE CALCULATE_GRAD_NORM2_CART(m_data, mpi, Anomaly, stab, grad)
+        SUBROUTINE CALCULATE_GRAD_NORM2_CART(m_data, mpi, Anomaly, stab, grad, m0)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
             TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             REAL(DP), INTENT(OUT) :: stab
             REAL(DP), INTENT(OUT) :: grad(:)
+            REAL(DP), INTENT(IN), OPTIONAL :: m0(:)
             INTEGER :: I, L
             REAL(DP), ALLOCATABLE :: m_tmp(:)
             INTEGER :: sigma2m
@@ -127,9 +144,15 @@ CONTAINS
             L=SIZE(m_data%m);
             ALLOCATE(m_tmp(L))
             m_tmp=m_data%m
+            
             DO I=1,L
                 m_data%m(I)=M_TO_LOG_SIGMA(m_data, I)
             ENDDO
+           
+            IF ( PRESENT(m0)) THEN
+                m_data%m=m_data%m-m0
+            ENDIF
+
             m_data%sigma2m=M_AS_LOG_SIGMA
             CALL CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
 
@@ -141,12 +164,13 @@ CONTAINS
         ENDSUBROUTINE
 
 
-        SUBROUTINE CALCULATE_LAP_NORM2_CART(m_data, mpi, Anomaly, stab, grad)
+        SUBROUTINE CALCULATE_LAP_NORM2_CART(m_data, mpi, Anomaly, stab, grad, m0)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
             TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             REAL(DP), INTENT(OUT) :: stab
             REAL(DP), INTENT(OUT) :: grad(:)
+            REAL(DP), INTENT(IN), OPTIONAL  :: m0(:)
             INTEGER :: I, L
             REAL(DP), ALLOCATABLE :: m_tmp(:)
             INTEGER :: sigma2m
@@ -158,6 +182,11 @@ CONTAINS
             DO I=1,L
                 m_data%m(I)=M_TO_LOG_SIGMA(m_data, I)
             ENDDO
+
+            IF ( PRESENT(m0)) THEN 
+                m_data%m=m_data%m-m0
+            ENDIF
+
             m_data%sigma2m=M_AS_LOG_SIGMA
             CALL CALCULATE_LAP_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
 
@@ -186,7 +215,6 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-
             CALL GET_SUM_AT_MASTER(stab, mpi)
             CALL GET_SUM_AT_MASTER(grad, mpi)
         ENDSUBROUTINE
@@ -620,6 +648,7 @@ CONTAINS
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(-1:1)
             CALL  DIFF_SQR_NUN(m_data, d,  L, L1, L2, stab2, gr2)
+
             stab2=stab2*m_data%cell_weights(Iz, Ix, Iy)
             gr2=gr2*m_data%cell_weights(Iz, Ix, Iy)
             stab=stab+stab2
