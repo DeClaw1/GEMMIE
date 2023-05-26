@@ -2,6 +2,7 @@
 
 \usepackage{lineno,hyperref}
 \usepackage{amsfonts,amssymb,amsmath,textcomp}
+\usepackage{bbold}
 \usepackage{color}
 \usepackage{listings}
 \usepackage{xspace}
@@ -10,6 +11,8 @@
 \usepackage{cprotect}
 \newcommand{\misfit}{{\Phi}}
 \newcommand{\vr}{{\mathbf{r}}}
+\newcommand{\stabw}{{\mathbf{w}}}
+\newcommand{\stab}{{\mathbf{\Omega}}}
 \begin{document}
 \begin{center}
 	\Large
@@ -438,7 +441,6 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
     "Stabilizer parameters" :1,
     "M parametrization": 1,
     "Scale by depth": 3,
-	"Stabilizer weights z power": 3,
     "LBFGS memory size": 25
 },
 \end{verbatim}
@@ -467,12 +469,30 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Bounded optimization"|:  \textit{true} (default) or \textit{false}, Enable bounded optimization. Set it to false \textit{only} if you are sure that it may help. The boundaries of conductivity values can be set by keys below (all of them) or separately for every inversion parameter (see \ref{sec_inv_inpt})
 	\item \verb|"Maximal conductivity" |: maximum conductivity value in S/m.
 	\item \verb|"Minimal conductivity" |:  minimum conductivity value in S/m.
-	\item \verb|"M parametrization"|: type of transformation between $m$ and $\sigma$ during inversion. 0 stands for $m= \log\sigma$; 1 stands for $m=\log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$; 2 stands $m=\log\frac{\log\sigma-\log\sigma^{min}}{\log\sigma^{max}-\log\sigma}$. May be ommited, defaut value is 0, i.e. $m=\log\sigma$.
+	\item \verb|"M parametrization"|: type of transformation between $m$ and $\sigma$ during inversion.
+		\begin{itemize}
+			\item 0 stands for $m= \log\sigma$.
+			\item 1 stands for $m=\log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$.
+			\item 2 stands $m=\log\frac{\log\sigma-\log\sigma^{min}}{\log\sigma^{max}-\log\sigma}$.
+		\end{itemize}
 
-	\item \verb| "Scale by depth"|: { \color{red} TDC }
-	\item \verb|"Stabilizer weights z power"|:{ \color{red} TDC }
+				May be ommited, defaut value is 0, i.e. $m=\log\sigma$.
 
-	\item \verb|"Stabilizer type"|: type of the stabilizer. GEMMIE supports a few of them, but not all of them are well-tested. Just set it to 2~---~means the (weighted) norm of the gradient, i.e. $\int\limits_{\text{Inverse domain}} \mathcal{w}(\mathbf{r})\left|\nabla m(\sigma(\mathbf(r)))\right|^2 d\mathbf{r}$. The weight function $w(\mathbf{r})$ can be set by a user (see \ref{initial_model}).
+	\item \verb| "Scale by depth"|: may be ommited. If present, change inverse domain parametrization (internally) from $m(x,y,z)$ to $m'(x,y,z)=m(x,y,z)\cdot z^{\frac{1}{p}}$, where $p$ is (real) value of \verb| "Scale by depth"|. Using this option allows to increase sensitivity to the deep structures and may help to reveal them. At the same time it leads to decreasing sensitivity for shallow structures. Use with caution.  $p=0$ means $m'=m$, i.e. no sensitivity tackle.
+
+	\item \verb|"Stabilizer type"|: type of the stabilizer $\stab$ (integer number). GEMMIE supports a few of them, but not all of them are well-tested.
+		\begin{itemize}
+			\item 1 stands for $\stab=\sum\limits_{i}^{N} (m_i-m_i^0)^2$, where $m_i^0$ are values for the initial  model. Note that this the only stabilizer operate in $m$ space and, therefore, using different functions $m(\sigma)$ leads to different values of stabilizers even for the same conductivity distribution.
+			\item 2 stands for the square of (weighted) norm of the gradient, i.e. for $\stab=\int\limits_{\text{Inverse domain}} \stabw(\vr)\left|\nabla \log \sigma(\vr) \right|^2 d\vr$.
+			\item 3 stands for the square of (weighted) norm of the Laplacian, i.e. for  $\stab=\int\limits_{\text{Inverse domain}} \stabw(\vr)\left|\mathop{\Delta} \log \sigma(\vr)\right|^2 d\mathbf{r}$.
+			\item 4 stands for the square of (weighted) norm of the gradient of the difference between current model and initial model, i.e. for $\stab=\int\limits_{\text{Inverse domain}} \stabw(\vr)\left|\nabla \left(\log \sigma(\vr) - \log \sigma_0(\vr)\right)\right|^2 d\vr$.
+			\item 5 stands for the square of (weighted) norm of the Laplacian of the difference between current model and initial model, i.e. for $\stab=\int\limits_{\text{Inverse domain}} \stabw(\vr)\left|\mathop{\Delta} \left(\log \sigma(\vr) - \log \sigma_0(\vr)\right)\right|^2 d\vr$
+
+			The cases 4 and 5 may be usefull if your initial model is quite complicated and contains large contrasts, for instance if it contains landmass and off-shore (conductive) sediments.
+
+				The weight function $\stabw$ can be set by a user (see \ref{initial_model}).
+ 
+		\end{itemize}
 	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction. The proper choice of this parameter is the art
 	      and depends on how far is initial model from the final one. If they are far from each other (the misfit is very large) it may be  better to use short memory (practically gradient descent method).
 	\item \verb|"Load LBFGS state"| : the name of file with stored internal state of LBFGS solver from run before. If provided, the LBFGS will be restarted from this  state. NO CONSISTENCY CHECK with other parameters! {\color{red}NOT TESTED}
@@ -840,6 +860,23 @@ or
 \end{verbatim}
 
 For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection. If \verb|"Type"| is not \verb|"tm"| or \verb|"llc"| and utilities are build with use of PROJ library, \verb|"Type"| is interpreted as so-called \textit{proj-string} and should contain all information about projection. See documentation for \verb|PROJ| library. The \textit{proj-string} from example above means Transverse Mercator projection with WGS 84 ellipsoid and pole located somewhere in New Zealand.
+
+\cprotect\subsection{\verb|convert_for_visualisation|}
+Utility to prepare files (.xdmf and .h5) that can be visualised by Paraview software.
+
+\begin{verbatim}
+convert_for_visualisation  --model <model.json> --input <m_data.h5>
+--output <out_name> 
+\end{verbatim}
+
+\begin{itemize}
+	\item \verb|<model.json>|  is the name of the model json file (usually the same one you use to run inversion) .
+	\item \verb|<m_data.h5>|  is the name of the file with \verb|M_values| consistent with  \verb|<model.json>|. Usually inversion result at some step.
+	\item \verb|<out_name>|  the prefix of the output files names.
+    \item \verb|--stations| also creates a xdmf file with station locations.
+   \item \verb|--as-rho| the output .h5 file will be contain resisitivity instead of conductivity.
+\end{itemize}
+\verb|convert_for_visualisation| creates two files with names  \verb|<out_name>.xdmf| and \verb|<out_name>.h5|.
 
 \cprotect\subsection{\verb|project_data|}
 Utility to data of different kind from spherical geometry to Cartesian and back. The order of arguments is important.
