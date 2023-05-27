@@ -53,7 +53,7 @@ MODULE  FGMRES_INTERFACES
 #ifndef WRAP_VOID_POINTER
         SUBROUTINE MatrixVectorMult(A,v_in,v_out)
             IMPORT REALPARM
-            CLASS(*), POINTER, INTENT(INOUT) :: A
+            CLASS(*), POINTER, INTENT(IN) :: A
             COMPLEX(REALPARM),INTENT(IN)::v_in(:)
             COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         ENDSUBROUTINE

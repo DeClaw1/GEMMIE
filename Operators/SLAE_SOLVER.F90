@@ -223,9 +223,9 @@ CONTAINS
 
     SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
 #ifndef WRAP_VOID_POINTER
-        CLASS(*), POINTER, INTENT(INOUT) :: A
+        CLASS(*), POINTER, INTENT(IN) :: A
 #else
-	TYPE(VOID_WRAPPER), INTENT(IN) :: A
+        TYPE(VOID_WRAPPER), INTENT(IN) :: A
 #endif
         COMPLEX(DP), INTENT(IN)::v_in(:)
         COMPLEX(DP), INTENT(INOUT)::v_out(:)

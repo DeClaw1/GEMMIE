@@ -306,7 +306,7 @@ MODULE IE_SOLVER_MODULE
 
 #ifndef IBM_Bluegene
     SUBROUTINE FULL_APPLY (ie_op,v_in,v_out)
-        CLASS(*), INTENT(INOUT) :: ie_op
+        CLASS(*), POINTER, INTENT(IN) :: ie_op
 #else
     SUBROUTINE FULL_APPLY (A,v_in,v_out)
     TYPE(VOID_WRAPPER), INTENT(IN) :: A

@@ -1,4 +1,15 @@
 
+#INSTALL_PATH=$(HOME)/bin
+
+FFTW_DIR= $(FFTW_ROOT)
+HDF5_DIR= $(HDF5_ROOT)
+
+BLAS_LIB= -L$(OPENBLAS_ROOT)/lib/ -lopenblas
+
+ifdef USE_PROJ
+	DYN_LIBS=-lproj
+endif
+
 ifeq ($(PLATFORM), DEBUG)
 	OPTS=-g  -O3  -fcheck=all -fbacktrace  -Wall -Wextra -Wpedantic  -Wfatal-errors 	 
 	OPTS+= -D trap_errorneous
@@ -7,24 +18,15 @@ else
 	NO_WARN=  -Wno-unused-variable -Wno-tabs -Wno-unused-parameter -Wno-unused-dummy-argument -Wno-unused-function
 endif
 
-ifdef USE_PGIEM2G
-##############################  SET BY USER
-	PGIEM2G_DIR= ../PGIEM2G
-	PGIEM2G_LOCAL_MAKE=make.template
-	PGIEM2G_FFTW3_MPI_LIB= -Wl,-Bstatic -L$(FFTW_ROOT)/lib  -lfftw3_mpi -Wl,-Bdynamic
-###############################
+ifndef NO_PGIEM2G
 
 	USE_MPI=1
 	USE_OPENMP=1
 	USE_FFTW_OPENMP=1
-
-	PGIEM2G_INC= -I$(PGIEM2G_DIR) -I$(PGIEM2G_DIR)/generated/Vertical
-	PGIEM2G_INC+= 	-I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
-  	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Templates
 	OPTS+=-D MERGE_PGIEM2G
-        PGIEM2G_LIB_FILE=$(PGIEM2G_DIR)/libgiem2g.a	
-	PGIEM2G_LIB= -L$(PGIEM2G_DIR) -lgiem2g $(PGIEM2G_FFTW3_MPI_LIB)
-endif
+
+endif 
+
 
 
 ifndef USE_MPI
@@ -41,29 +43,28 @@ endif
 
 TRAPS= -ffpe-trap=zero,underflow,overflow,denormal,invalid -finit-real=snan -finit-derived
 
-FFTW_INC=$(FFTW_ROOT)/include/
+############################################  END OF USER DEFINED PART ############################################
 
-LIB_BLAS=$(OPENBLAS_ROOT)/lib/ -lopenblas
-
-
-ifdef USE_FFTW_OPENMP
-	LIB_FFTW=$(FFTW_ROOT)/lib -lfftw3_omp  -lfftw3 
-	OPTS+= -D USE_FFTW_OPENMP
-else
-	LIB_FFTW=$(FFTW_ROOT)/lib   -lfftw3 
+LIBS+= $(BLAS_LIB)
+ifndef NO_PGIEM2G
+	LIBS+= -L$(FFTW_DIR)/lib64 -lfftw3_mpi
 endif
 
-LIBS+= -L$(LIB_BLAS)
-LIBS+=  -L$(LIB_FFTW)
+ifdef USE_FFTW_OPENMP
+	LIBS+=  -L$(FFTW_DIR)/lib64 -lfftw3_omp -lfftw3
+	OPTS+= -D USE_FFTW_OPENMP
+else
+	LIBS+=   -L$(FFTW_DIR)/lib64  -lfftw3
+endif
 
-HDF5_LIBS =-L$(HDF5_ROOT)/lib  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
-HDF5_INCS=-I$(HDF5_ROOT)/include
+HDF5_LIBS =-L$(HDF5_DIR)/lib64  -lhdf5hl_fortran -lhdf5_hl -lhdf5_fortran -lhdf5
+HDF5_INCS=-I$(HDF5_DIR)/include
 
-DYN_LIBS=-lz -lsz  -ldl
-INCLUDE=  -I$(FFTW_INC)
+DYN_LIBS+=-lz  -ldl
+
+INCLUDE= -I$(FFTW_DIR)/include
+
 
 ifdef USE_PROJ
 	OPTS+=-D USE_PROJ8
-	DYN_LIBS+=-lproj
 endif
-

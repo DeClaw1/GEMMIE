@@ -189,7 +189,7 @@ CONTAINS
 
 #ifndef WRAP_VOID_POINTER
     RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER(solver,v_in,v_out)
-        CLASS(*), POINTER, INTENT(INOUT) :: solver
+        CLASS(*), POINTER, INTENT(IN) :: solver
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
         COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         TYPE(RESULT_INFO)::info
