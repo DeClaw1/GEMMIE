@@ -178,13 +178,9 @@ CONTAINS
             !!!!!!!!!!!!-----------------------!!!!!!!!!!!!!!!!!!!!!
             CALL ZCOPY(N,x0,ONE,x,ONE) 
             CALL ApplyOperator(solver,x0,r0)
-            !$OMP PARALLEL DEFAULT(SHARED),PRIVATE(I)
-            !$OMP DO SCHEDULE(GUIDED)
             DO I=1,N
                 r0(I)=b(I)-r0(I)
             ENDDO
-            !$OMP ENDDO
-            !$OMP END PARALLEL 
 
             CALL ApplyLeftPreconditioner(solver,r0,w)
             beta=CalculateVectorNorm(solver,w)
@@ -199,27 +195,21 @@ CONTAINS
 
             DO 
                 Hessenberg(1,M+1)=beta
-                !$OMP PARALLEL DEFAULT(SHARED),PRIVATE(I)
-                !$OMP DO SCHEDULE(GUIDED)
 
                 DO I=1,N
                     KrylovBasis(I,1)=w(I)/beta
                 ENDDO
-                !$OMP ENDDO
-                !$OMP DO SCHEDULE(GUIDED)
                 DO I=1,M
                     Hessenberg(I+1,M+1)=C_ZERO
                 ENDDO
-                !$OMP ENDDO
-                !$OMP END PARALLEL
                 jH=1
-                bea=KrylovSubspaceConstruction(solver,bn,jH)
+                CALL MAIN_GMRES_LOOP(solver, bn, jH, bea)
                 IF (bea<0) THEN
                     info=solver%info
                     info%stat=INTERUPTED
                     RETURN
                 ELSEIF (bea <solver%params%Tol) THEN
-                    be=FinalActions(solver,jH, sPb, b,x)
+                    CALL GMRES_FINALIZATION(solver,jH, sPb, b,x, be)
                     info%stat=solver%Info%stat
                     info%Iterations=solver%Iternum
                     info%be=be
@@ -232,9 +222,9 @@ CONTAINS
 
                 IF (Iter >=solver%params%MaxIt) EXIT
 
-                beta=PrepareRestart(solver,b,x,jH)
+                CALL PREPARATIONS_FOR_RESTART(solver, b, x, jH, beta)
             ENDDO
-            be=FinalActions(solver,jH, sPb, b,x)
+            CALL GMRES_FINALIZATION(solver,jH, sPb, b,x, be)
             info%bea=bea
             info%be=be
             info%Iterations=solver%Iternum
@@ -243,23 +233,16 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    RECURSIVE   FUNCTION  KrylovSubspaceConstruction(solver,bn, jH) RESULT (RES)
+    RECURSIVE   SUBROUTINE  MAIN_GMRES_LOOP(solver,bn, jH, bea)
         TYPE(FGMRES_DATA),INTENT(INOUT)::solver
         REAL(REALPARM),INTENT(IN)::bn
         INTEGER,INTENT(INOUT)::jH
-        REAL(REALPARM)::RES
+        REAL(REALPARM), INTENT(OUT)::bea
 
-        REAL(REALPARM)::bea
-        INTEGER::Northo
-        REAL(REALPARM)::dloo,dnormw,dnormres
-        COMPLEX(REALPARM)::H1(1),H2(1)
+        REAL(REALPARM)::dnormres
 
         INTEGER::N,M
-        INTEGER::I 
         INTEGER::interp
-#ifdef IBM_polus
-        REAL(DP) ::DZNRM2
-#endif
         ASSOCIATE(&
                 &w=>solver%w,&
                 &r0=>solver%r0,&
@@ -270,77 +253,16 @@ CONTAINS
                 &GivensRotCos=>solver%GivensRotCos&
                 &)
             bea=-R_ONE
-            Northo=ZERO
             N=solver%Nloc
             M=solver%BasisSize
 
             DO    
-                CALL ApplyRightPreconditioner(solver,KrylovBasis(:,jH),w, jH)
+                CALL UPDATE_KRYLOV_SUBSPACE(solver, jH)
+                CALL APPLY_GIVENS_ROTATIONS(solver,  jH)
 
-                CALL ApplyOperator(solver,w,r0)
-                CALL ApplyLeftPreconditioner(solver,r0,w)
-                !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
-                !$OMP DO SCHEDULE(GUIDED)
-                DO I=1,jH
-                    Hessenberg(I, jH) = C_ZERO
-                ENDDO
-                !$OMP ENDDO
-                !$OMP ENDPARALLEL
-
-                dloo=R_ZERO 
-                Northo=ZERO
-                DO
-                    Northo=Northo+1
-
-                    CALL   CalculateDotProduct(solver,KrylovBasis,&
-                        &w,jH,dotproducts)
-
-
-                    CALL ZAXPY(jH,C_ONE,dotproducts,ONE,Hessenberg(:,jH),ONE)
-
-
-                    CALL ZGEMV('N',N,jH,-C_ONE,KrylovBasis,N,dotproducts,ONE,C_ONE,w,ONE)
-
-                    dloo=DZNRM2(jH,dotproducts,ONE)
-
-                    dnormw = CalculateVectorNorm(solver,w)
-                    IF ((2.0_DP*dnormw>dloo) .OR. (Northo > NumberOfIGSIterations)) EXIT
-                ENDDO  
-
-                Hessenberg(jH+1, jH) = dnormw
-
-
-                !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
-                !$OMP DO SCHEDULE(GUIDED)
-                DO I=1,N 
-                    KrylovBasis(I,jH+1)=w(I)/dnormw
-                ENDDO
-                !$OMP ENDDO
-                !$OMP ENDPARALLEL
-
-
-                DO I=1,jH-1
-                    CALL    ZROT(ONE,Hessenberg(I, jH), ONE,&
-                        &Hessenberg(I + 1, jH),ONE, GivensRotCos(I), GivensRotSin(I))
-                ENDDO
-
-                H1(1)=Hessenberg(jH, jH)
-                H2(1)=Hessenberg(jH + 1, jH)
-                CALL ZROTG(H1, H2, GivensRotCos(jH),GivensRotSin(jH))
-
-
-                CALL ZROT(ONE,Hessenberg(jH, M+1),ONE,&
-                    &Hessenberg(jH + 1, M+1),ONE ,GivensRotCos(jH), GivensRotSin(jH))
-
-                CALL ZROT(ONE,Hessenberg(jH, jH),ONE,&
-                    &Hessenberg(jH + 1, jH),ONE ,GivensRotCos(jH), GivensRotSin(jH))
-
-                Hessenberg(jH + 1, jH) =C_ZERO;
                 dnormres=ABS(Hessenberg(jH+1,M+1))
 
                 bea = dnormres / bn;
-
-
 
                 solver%IterNum=solver%IterNum+1
                 solver%info%bea=bea
@@ -348,25 +270,113 @@ CONTAINS
                 solver%info%stat=INPROCESS
                 interp=Inform(solver)
                 IF (interp==INTERUPT_SOLVER) THEN
-                    res=-R_ONE
+                    bea=-R_ONE
                     RETURN
                 ENDIF
 
                 jH=jH+1
                 IF ( (bea < solver%params%Tol).OR. (jH>M)) EXIT
             ENDDO
-            res=bea
         END ASSOCIATE
-    ENDFUNCTION
+    ENDSUBROUTINE
+
+    SUBROUTINE  UPDATE_KRYLOV_SUBSPACE(solver, jH)
+        TYPE(FGMRES_DATA),INTENT(INOUT)::solver
+        INTEGER,INTENT(IN)::jH
+
+        INTEGER::Northo
+        REAL(REALPARM)::dloo,dnormw
+
+        INTEGER::I 
+#ifdef IBM_polus
+        REAL(DP) ::DZNRM2
+#endif
+        ASSOCIATE(&
+                w=>solver%w,&
+                r0=>solver%r0,&
+                KrylovBasis=>solver%KrylovBasis,&
+                Hessenberg=>solver%Hessenberg,&
+                dotproducts=>solver%dotproducts,&
+                M=>solver%BasisSize,&
+                N=>solver%Nloc&
+                &)
+
+            CALL ApplyRightPreconditioner(solver,KrylovBasis(:,jH),w, jH)
+
+            CALL ApplyOperator(solver,w,r0)
+            CALL ApplyLeftPreconditioner(solver,r0,w)
+            DO I=1,jH
+                Hessenberg(I, jH) = C_ZERO
+            ENDDO
+
+            dloo=R_ZERO 
+            Northo=ZERO
+            DO
+                Northo=Northo+1
+
+                CALL   CalculateDotProduct(solver,KrylovBasis,&
+                    &w,jH,dotproducts)
+
+                CALL ZAXPY(jH,C_ONE,dotproducts,ONE,Hessenberg(:,jH),ONE)
+
+                CALL ZGEMV('N',N,jH,-C_ONE,KrylovBasis,N,dotproducts,ONE,C_ONE,w,ONE)
+
+                dloo=DZNRM2(jH,dotproducts,ONE)
+
+                dnormw = CalculateVectorNorm(solver,w)
+                IF ((2.0_DP*dnormw>dloo) .OR. (Northo > NumberOfIGSIterations)) EXIT
+            ENDDO  
+
+            Hessenberg(jH+1, jH) = dnormw
 
 
+            DO I=1,N 
+                KrylovBasis(I,jH+1)=w(I)/dnormw
+            ENDDO
 
-    FUNCTION PrepareRestart(solver,rhs,solution,jH) RESULT(beta)
+        END ASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE  APPLY_GIVENS_ROTATIONS(solver,  jH)
+        TYPE(FGMRES_DATA),INTENT(INOUT)::solver
+        INTEGER,INTENT(IN)::jH
+
+        COMPLEX(REALPARM)::H1(1),H2(1)
+
+        INTEGER::I 
+        ASSOCIATE(&
+                Hessenberg=>solver%Hessenberg,&
+                GivensRotSin=>solver%GivensRotSin,&
+                GivensRotCos=>solver%GivensRotCos, &
+                M=>solver%BasisSize&
+                &)
+
+            DO I=1,jH-1
+                CALL    ZROT(ONE,Hessenberg(I, jH), ONE,&
+                    &Hessenberg(I + 1, jH),ONE, GivensRotCos(I), GivensRotSin(I))
+            ENDDO
+
+            H1(1)=Hessenberg(jH, jH)
+            H2(1)=Hessenberg(jH + 1, jH)
+            CALL ZROTG(H1, H2, GivensRotCos(jH),GivensRotSin(jH))
+
+
+            CALL ZROT(ONE,Hessenberg(jH, M+1),ONE,&
+                &Hessenberg(jH + 1, M+1),ONE ,GivensRotCos(jH), GivensRotSin(jH))
+
+            CALL ZROT(ONE,Hessenberg(jH, jH),ONE,&
+                &Hessenberg(jH + 1, jH),ONE ,GivensRotCos(jH), GivensRotSin(jH))
+
+            Hessenberg(jH + 1, jH) =C_ZERO
+        END ASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARATIONS_FOR_RESTART(solver, rhs, solution, jH, beta)
         TYPE(FGMRES_DATA), INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
         COMPLEX(REALPARM), INTENT(IN)::rhs(:)
         COMPLEX(REALPARM), INTENT(INOUT)::solution(:)
-        REAL(REALPARM)::beta            
+        REAL(REALPARM), INTENT(OUT) :: beta            
         INTEGER::M,N
         INTEGER::I,J
         N=solver%Nloc
@@ -385,13 +395,9 @@ CONTAINS
             IF (solver%params%RESTART_RESIDUAL .EQV.  TRUE_RESIDUAL_AT_RESTART) THEN
                 CALL ZCOPY(N,x,ONE,w,ONE)
                 CALL ApplyOperator(solver,w,r0)
-                !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
-                !$OMP DO SCHEDULE(GUIDED)
                 DO I=1,N
                     r0(I)=rhs(I)-r0(I)
                 ENDDO
-                !$OMD ENDDO
-                !$OMP END PARALLEL
                 CALL ApplyLeftPreconditioner(solver,r0,w)
                 beta=CalculateVectorNorm(solver,w)
             ELSE
@@ -404,16 +410,16 @@ CONTAINS
                 CALL ZGEMV('N',N,M+1,C_ONE,KrylovBasis,N,Hessenberg(:,M+1),ONE,C_ZERO,w,ONE)
             ENDIF
         END ASSOCIATE
-    ENDFUNCTION
+    ENDSUBROUTINE
 
 
-    FUNCTION FinalActions(solver,jH, sPb, rhs, solution) RESULT(res)
+    SUBROUTINE GMRES_FINALIZATION(solver,jH, sPb, rhs, solution, misfit_nrm) 
         TYPE(FGMRES_DATA),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
         REAL(REALPARM),INTENT(IN)::sPb
         COMPLEX(REALPARM), INTENT(IN)::rhs(:)
         COMPLEX(REALPARM), INTENT(INOUT)::solution(:)
-        REAL(REALPARM)::res
+        REAL(REALPARM), INTENT(OUT):: misfit_nrm
         REAL(REALPARM)::TrueResNorm
         INTEGER::N,M
         INTEGER::I 
@@ -429,25 +435,21 @@ CONTAINS
 
             CALL ZCOPY(N,solution,ONE,w,ONE)
             CALL ApplyOperator(solver,w,r0)
-            !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
-            !$OMP DO SCHEDULE(GUIDED)
             DO I=1,N
                 r0(I)=rhs(I)-r0(I)
                 w(I)=r0(I)
             ENDDO
-            !$OMP ENDDO
-            !$OMP END PARALLEL
 
             TrueResNorm=CalculateVectorNorm(solver,w)
-            res=TrueResNorm/sPb
-            IF (res>=solver%params%Tol) THEN
+            misfit_nrm=TrueResNorm/sPb
+            IF (misfit_nrm>=solver%params%Tol) THEN
                 solver%info%stat=NON_TRUE_CONVERGED
             ELSE
                 solver%info%stat=CONVERGED
 
             ENDIF
         END ASSOCIATE
-    ENDFUNCTION
+    ENDSUBROUTINE
 
     SUBROUTINE  ConstructCurrentSolution(solver,jH,solution)
         TYPE(FGMRES_DATA),INTENT(INOUT)::solver
@@ -474,14 +476,10 @@ CONTAINS
 
             CALL CalculateSolutionProjectionToKrylovSubspace(solver,L)
 
-            !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(I)
-            !$OMP DO SCHEDULE(GUIDED)
             DO I=1,N
                 x(I)=r0(I)+solution(I)
                 solution(I)=x(I)
             ENDDO
-            !$OMP ENDDO
-            !$OMP END PARALLEL
         END ASSOCIATE
     ENDSUBROUTINE
 
