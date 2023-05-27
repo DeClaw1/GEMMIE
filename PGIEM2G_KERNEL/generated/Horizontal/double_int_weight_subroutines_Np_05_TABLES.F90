@@ -1,5 +1,5 @@
 MODULE TABLES_FOR_DOUBLE_INTEGRATION_NP_5 
-#if MAX_HOR_ORDER >= 5 
+
 USE HANKEL_TRANSFORM_UTILITIES  
 IMPLICIT NONE  
 INTEGER,PARAMETER::Lmax=16 
@@ -68664,5 +68664,5 @@ REAL(DP),PARAMETER::DOUBLE_INT_5_0_D2F4_QQ_T_236(0:16)=(/ 0.0_DP , -0.0037878787
                                                         & -0.05303030303030303_DP , -0.05681818181818182_DP , & 
                                                         & -0.06060606060606061_DP /) 
 
-#endif 
+
 ENDMODULE 

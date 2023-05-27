@@ -25,7 +25,40 @@ MODULE VOLUME_HANKEL_TRANSFORMS_POLYNOMIAL
     USE CYCLIC_CONVOLUTION_UTILITIES
 #endif
     USE INTEGRAL_CODES_UTILITIES
-#include "WEIGHT_SUBROUTINES_LIST.F90"
+#ifndef MAX_HOR_ORDER
+#define MAX_HOR_ORDER 5
+#endif
+
+#if MAX_HOR_ORDER>-1 
+    USE SUBROUTINES_FOR_DOUBLE_INTEGRATION_NP_0 
+    USE SUBROUTINES_FOR_SINGLE_INTEGRATION_NP_0 
+#endif 
+
+#if MAX_HOR_ORDER>0 
+    USE SUBROUTINES_FOR_DOUBLE_INTEGRATION_NP_1 
+    USE SUBROUTINES_FOR_SINGLE_INTEGRATION_NP_1 
+#endif 
+
+#if MAX_HOR_ORDER>1 
+    USE SUBROUTINES_FOR_DOUBLE_INTEGRATION_NP_2 
+    USE SUBROUTINES_FOR_SINGLE_INTEGRATION_NP_2 
+#endif 
+
+#if MAX_HOR_ORDER>2 
+    USE SUBROUTINES_FOR_DOUBLE_INTEGRATION_NP_3 
+    USE SUBROUTINES_FOR_SINGLE_INTEGRATION_NP_3 
+#endif 
+
+#if MAX_HOR_ORDER>3 
+    USE SUBROUTINES_FOR_DOUBLE_INTEGRATION_NP_4 
+    USE SUBROUTINES_FOR_SINGLE_INTEGRATION_NP_4 
+#endif 
+
+#if MAX_HOR_ORDER>4 
+    USE SUBROUTINES_FOR_DOUBLE_INTEGRATION_NP_5 
+    USE SUBROUTINES_FOR_SINGLE_INTEGRATION_NP_5 
+#endif 
+
     IMPLICIT NONE
 
     PRIVATE
@@ -518,8 +551,8 @@ CONTAINS
         DO Iy1=0,WDT%Py
             DO Iy2=0,MIN(Iy1,WDT%PyMax)
                 CALL CALC_ALONG_ONE_DIRECTION(OUTPUT_FUNCS_INT2(Jy),&
-                        &WDT%ly, WDT%Y, WDT%YFUNCS, WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX,&
-                        &YRES(:,:,:,Jy))
+                    &WDT%ly, WDT%Y, WDT%YFUNCS, WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX,&
+                    &YRES(:,:,:,Jy))
                 Jy=Jy+1
             ENDDO
         ENDDO
@@ -527,8 +560,8 @@ CONTAINS
         DO Ix1=0,WDT%Px
             DO Ix2=0,MIN(Ix1,WDT%PxMax)
                 CALL CALC_ALONG_ONE_DIRECTION(OUTPUT_FUNCS_INT2(Jx),&
-                        &WDT%lx,WDT%X,WDT%XFUNCS,WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX,&
-                        &XRES(:,:,:,Jx))
+                    &WDT%lx,WDT%X,WDT%XFUNCS,WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX,&
+                    &XRES(:,:,:,Jx))
                 Jx=Jx+1
             ENDDO
         ENDDO
@@ -543,8 +576,8 @@ CONTAINS
                     DO Ix2=xb,MIN(Ix1,WDT%PxMax),2
                         Jx=Ix2+(Ix1*(Ix1+1))/2
                         CALL COMPUTE_CELL_INT2(WDT,&
-                                &XRES(:,:,:,Jx),&
-                                &YRES(:,:,:,Jy),R)
+                            &XRES(:,:,:,Jx),&
+                            &YRES(:,:,:,Jy),R)
 #ifndef OLD_CONVOLUTION
                         DO I=1,N
                             RES(:,Jxy,I-1)=R(:,I-1)
@@ -563,8 +596,8 @@ CONTAINS
                     DO Ix2=xb,MIN(Ix1,WDT%PxMax),2
                         Jx=Ix2+(Ix1*(Ix1+1))/2
                         CALL COMPUTE_CELL_INT2(WDT,&
-                                &XRES(:,:,:,Jx),&
-                                &YRES(:,:,:,Jy),R)
+                            &XRES(:,:,:,Jx),&
+                            &YRES(:,:,:,Jy),R)
 #ifndef OLD_CONVOLUTION
                         DO I=1,N
                             RES(:,Jxy,I-1)=R(:,I-1)
@@ -705,11 +738,11 @@ CONTAINS
         XRES=0
         DO Jy=0,WDT%Py
             CALL CALC_ALONG_ONE_DIRECTION(OUTPUT_FUNCS_INT1(Jy),WDT%ly,WDT%sy,WDT%Y,WDT%YFUNCS,&
-                    WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX, YRES(:,:,:,Jy))
+                WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX, YRES(:,:,:,Jy))
         ENDDO
         DO Jx=0,WDT%Px
             CALL CALC_ALONG_ONE_DIRECTION(OUTPUT_FUNCS_INT1(Jx),WDT%lx,WDT%sx,WDT%X,WDT%XFUNCS,&
-                    WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX, XRES(:,:,:,Jx))
+                WDT%SMALLEST_INDEX, WDT%LARGEST_INDEX, XRES(:,:,:,Jx))
         ENDDO       
         DO Jy=0,WDT%Py
             DO Jx=0,WDT%Px
@@ -808,7 +841,7 @@ CONTAINS
         INTEGER,INTENT(IN)::DX,DY
         REAL(DP)::RES
         RES=X(1,DX)*Y(3,DY)+2.0_DP*X(2,DX)*Y(2,DY)+&
-                &X(3,DX)*Y(1,DY)
+            &X(3,DX)*Y(1,DY)
     ENDFUNCTION
 
     SUBROUTINE CALC_ALONG_ONE_DIRECTION_INT2(CALC_FOR,l,X,FUNCS,N1,N2,RES)
@@ -992,7 +1025,7 @@ CONTAINS
         CHARACTER(len=24)::fn
         FD=89
         WRITE (fn,"(I4.4, A, I4.4, A, I1.1,A,I1.1,A,I1.1,A,I1.1,A)") Jx,"_",Jy,"_P_",&
-                &Ix1,"_",Ix2,"_",Iy1,"_",Iy2,"_Q"
+            &Ix1,"_",Ix2,"_",Iy1,"_",Iy2,"_Q"
         OPEN(UNIT = fd,STATUS='replace',FILE='funcs_test_'//trim(fn)//'.dat')
         DO I=0,N-1
             WRITE (UNIT =fd,FMT="(7ES20.10E4)") X(I),  F(:,I)
@@ -1009,7 +1042,7 @@ CONTAINS
         FD=89
         IF ((Jx==0).AND.(Jy==64)) THEN
             WRITE (fn,"(I4.4, A, I4.4, A, I1.1,A,I1.1,A,I1.1,A,I1.1,A)") Jx,"_",Jy,"_P_",&
-                    &Ix1,"_",Ix2,"_",Iy1,"_",Iy2,"_Q"
+                &Ix1,"_",Ix2,"_",Iy1,"_",Iy2,"_Q"
             OPEN(UNIT = fd,STATUS='replace',FILE='funcs_test_'//trim(fn)//'.dat')
             DO I=0,N-1
                 WRITE (UNIT =fd,FMT="(7ES20.10E4)") X(I),  F(:,I)

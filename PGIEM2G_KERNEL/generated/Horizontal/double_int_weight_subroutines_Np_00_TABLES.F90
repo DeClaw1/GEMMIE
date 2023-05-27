@@ -1,5 +1,5 @@
 MODULE TABLES_FOR_DOUBLE_INTEGRATION_NP_0 
-#if MAX_HOR_ORDER >= 0 
+
 USE HANKEL_TRANSFORM_UTILITIES  
 IMPLICIT NONE  
 INTEGER,PARAMETER::Lmax=16 
@@ -9921,5 +9921,5 @@ REAL(DP),PARAMETER::DOUBLE_INT_0_0_D2F4_QQ_T_240(0:16)=(/ 2.0_DP , 14.0_DP , &
                                                         & 2354.0_DP , 2702.0_DP , & 
                                                         & 3074.0_DP /) 
 
-#endif 
+
 ENDMODULE 

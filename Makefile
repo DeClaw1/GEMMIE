@@ -5,7 +5,7 @@ endif
 
 
 ifeq ($(MAKECMDGOALS),clean)
-use-git-files=no
+	use-git-files=no
 else
 ifndef LOCAL_OPTIONS
 	LOCAL_OPTIONS = make.inc.develop
@@ -22,20 +22,37 @@ ifdef use_traps
 endif
 
 
-INCLUDE+= -I. -I./General_Utilities
+INCLUDE+= -I. -I./General_Utilities 
 
-ifdef USE_PGIEM2G
+ifndef NO_PGIEM2G
+
+	PGIEM2G_DIR=./PGIEM2G_KERNEL
+	PGIEM2G_INC= -I$(PGIEM2G_DIR) 
+	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Horizontal  -I$(PGIEM2G_DIR)/generated/include
+	PGIEM2G_INC+= -I$(PGIEM2G_DIR)/generated/Templates
 	INCLUDE+= $(PGIEM2G_INC)
-endif
+	LIBS:= $(PGIEM2G_FFTW3_MPI_LIB) $(LIBS)
+	OPTS+=-D RECIEVERS_AT_CELL_BORDERS
+	OPTS+=-D USE_OLD_LATERAL_PWC
 
 ifeq ($(use-git-files), yes)
 
 SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" )
 $(shell echo $(SRC) >all_gemmie_sources)
 else
-SRC:=$(shell cat all_gemmie_sources)
+	SRC:=$(shell cat all_gemmie_sources)
 endif
 
+else
+
+ifeq ($(use-git-files), yes)
+
+SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" |grep  -v PGIEM2G_KERNEL)
+$(shell echo $(SRC) >all_gemmie_sources)
+else
+SRC:=$(shell cat all_gemmie_sources | grep -v PGIEM2G_KERNEL )
+endif
+endif
 
 ifndef NO_HDF5
 	OPTS+=-D USE_HDF5_IO
@@ -61,7 +78,6 @@ $(shell rm -f $(ALL_DEPS) )
 
 $(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_src:=./Utilities/$(prog).F90))
 gemmie_src:=./gemmie.F90
-
 $(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_objs:=$(shell  ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $($(prog)_src) -o $(ALL_DEPS)  -e $(EXCLUDE_MODULES) )))
 
 all_objs:=$(foreach prog, $(MAKECMDGOALS), $($(prog)_objs))
@@ -77,10 +93,10 @@ ifeq ($(USE_HDF5), 1)
 endif
 
 ifndef DYNAMIC_LIBS
-ifneq ($(FC), ftn)
-LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic 
+	ifneq ($(FC), ftn)
+	LIBS:= -Wl,-Bstatic $(LIBS)  -Wl,-Bdynamic 
 else
-LIBS:= -h static $(LIBS) 
+	LIBS:= -h static $(LIBS) 
 endif
 endif
 
@@ -89,17 +105,9 @@ ifeq ($(USE_HDF5), 1)
 	LIBS+= $(DYN_LIBS)
 endif
 
-ifdef USE_PGIEM2G 
-	PGIEM2G_MAKE=$(PGIEM2G_DIR)/Makefile
-ifdef PGIEM2G_LOCAL_MAKE
-	PGIEM2G_MAKE+=$(PGIEM2G_DIR)/$(PGIEM2G_LOCAL_MAKE)
-else
-	PGIEM2G_MAKE+=$(PGIEM2G_DIR)/make.inc
-endif
-endif
 
 LOPTS:=$(LOPTS) $(OPTS)
-LIBS:=$(PGIEM2G_LIB) $(LIBS)
+
 
 ifneq ($(MAKECMDGOALS),clean)
 $(MAKECMDGOALS): $(all_objs)
@@ -110,14 +118,7 @@ endif
 endif
 
 
-ifdef USE_PGIEM2G 
-$(PGIEM2G_LIB_FILE):  General_Utilities/Logger_Module.o GFGMRES/seq_fgmres.o FSON/fson.o $(PGIEM2G_MAKE)
-	@echo $(PGIEM2G_LIB_FILE)
-	cd $(PGIEM2G_DIR) && $(MAKE) -j LOCAL_OPTIONS=$(PGIEM2G_LOCAL_MAKE) PLATFORM=$(PGIEM2G_PLATFORM) EXTERNAL_SRC=$(PWD) libgiem2g.a
-endif
-
 reshape_dataset: Utilities/reshape_dataset.o 
-
 
 
 # USE-based dependencies
@@ -125,16 +126,14 @@ ifneq ($(MAKECMDGOALS),clean)
 include $(ALL_DEPS)
 endif
 
+
 include include/Radial/templates/mk_by_templates
 
-ifdef USE_PGIEM2G 
-Cartesian/Cartesian_Operators.o: $(PGIEM2G_LIB_FILE)
-endif
 
-
-%.o : %.for Makefile $(LOCAL_OPTIONS)
+%.o : %.for  $(LOCAL_OPTIONS) Makefile
 	$(FC) $(OPTS)  -c $*.for -o $*.o $(INCLUDE)
-%.o : %.F90 Makefile $(LOCAL_OPTIONS)
+
+%.o : %.F90  $(LOCAL_OPTIONS) Makefile
 	$(FC) $(OPTS)  -c $*.F90 -o $*.o $(INCLUDE)
 
 

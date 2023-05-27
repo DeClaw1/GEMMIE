@@ -3,7 +3,7 @@
         "GEMMIE_UTILS", "General_Utilities/Spline", "Operators", 
         "General_Utilities/LegendreSplines", "Cartesian", "GAMERA_UTILITIES",
         "Numerical_Integration", "FSON", "GFGMRES", "Nested_IE",
-   		"Inversion", "Inversion/LBFGSB.3.0"	],
+   		"Inversion", "Inversion/LBFGSB.3.0", "PGIEM2G_KERNEL"],
     "incremental_sync":true,
     "symbol_skip_mem":false,
     "autocomplete_no_prefix":true,

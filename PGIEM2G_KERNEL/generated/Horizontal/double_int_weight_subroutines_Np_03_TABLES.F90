@@ -1,5 +1,5 @@
 MODULE TABLES_FOR_DOUBLE_INTEGRATION_NP_3 
-#if MAX_HOR_ORDER >= 3 
+
 USE HANKEL_TRANSFORM_UTILITIES  
 IMPLICIT NONE  
 INTEGER,PARAMETER::Lmax=16 
@@ -43347,5 +43347,5 @@ REAL(DP),PARAMETER::DOUBLE_INT_3_0_D2F4_QQ_T_238(0:16)=(/ 0.0_DP , 0.21428571428
                                                         & 3.0_DP , 3.214285714285714_DP , & 
                                                         & 3.428571428571428_DP /) 
 
-#endif 
+
 ENDMODULE 

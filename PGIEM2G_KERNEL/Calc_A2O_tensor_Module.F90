@@ -98,7 +98,7 @@ CONTAINS
 #endif
 
         CALL NORMALIZE_MODEL(r_scale,anomaly,bkg)
-        CALL INITIALIZE_VERTICAL_INTEGRATION_SINGLE(P%Nz)
+!        CALL INITIALIZE_VERTICAL_INTEGRATION_SINGLE(P%Nz)
         CALL SET_BKG_CONDUCTIVITY(rc_op,bkg,anomaly)
 
         DO Iy=Ny_offset,Ny_offset+Ny_loc-1

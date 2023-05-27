@@ -19,9 +19,9 @@ MODULE PGIEM2G_API_MODULE
 
     USE CONST_MODULE
     USE MPI_MODULE
-    USE SOLVERS_MODULE, ONLY: RUN_SOLVER, FSON_VALUE, &
-        FSON_PARSE, MAX_LATERAL_ORDER, FSON_DESTROY, &
-        SET_ANOMALOUS_CONDUCTIVITY, SolveEquation
+
+    USE IE_SOLVER_MODULE
+    USE POLYNOMIAL_UTILITIES_MODULE
 
     USE FIELDS_AND_CURRENTS_MODULE, ONLY: ALLOCATE_E, ALLOCATE_EH
 
@@ -43,8 +43,15 @@ MODULE PGIEM2G_API_MODULE
     IMPLICIT NONE
 
     PRIVATE
-    PUBLIC :: LOGGER_SUBROUTINE
-    PUBLIC :: RUN_PGIEM2G, PREPARE_PGIEM2G_RUN
+    INTERFACE SET_ANOMALOUS_CONDUCTIVITY
+        MODULE PROCEDURE SET_ANOMALOUS_CONDUCTIVITY_IE_SCALAR            
+        MODULE PROCEDURE SET_ANOMALOUS_CONDUCTIVITY_RC_SCALAR            
+        MODULE PROCEDURE SET_ANOMALOUS_CONDUCTIVITY_IE_TENSOR            
+        MODULE PROCEDURE SET_ANOMALOUS_CONDUCTIVITY_RC_TENSOR            
+    ENDINTERFACE
+
+
+    PUBLIC :: PREPARE_PGIEM2G_RUN
 
     PUBLIC :: EX, EY, EZ, HX, HY, HZ
 
@@ -74,31 +81,8 @@ MODULE PGIEM2G_API_MODULE
 
     PUBLIC :: COMPLEX_ALLOCATOR
     PUBLIC :: COMPLEX_DEALLOCATOR
-CONTAINS 
-    SUBROUTINE RUN_PGIEM2G(EXT_LOGGER, comm, fname)
-        PROCEDURE(LOGGER_SUBROUTINE), POINTER, INTENT(IN):: EXT_LOGGER
-        INTEGER(MPI_CTL_KIND), INTENT(IN) :: comm
-        CHARACTER(len=*), INTENT(IN) :: fname
-        TYPE(FSON_VALUE), POINTER :: input_data
+CONTAINS
 
-        PROCEDURE(COMPLEX_ALLOCATOR),POINTER::alloc_ptr=>NULL()
-        PROCEDURE(COMPLEX_DEALLOCATOR),POINTER::free_ptr=>NULL()
-        CALL PREPARE_PGIEM2G_RUN(alloc_ptr,free_ptr)
-
-
-        input_data => fson_parse(trim(fname))
-        CALL Logger(" ")
-        CALL Logger("INPUT FILE: "//trim(fname))
-        CALL Logger(" ")
-
-#ifndef no_FFTW_MPI
-        CALL  FFTW_MPI_INIT
-#endif
-
-        CALL RUN_SOLVER(input_data, comm, .TRUE.)
-
-        CALL FSON_DESTROY(input_data)
-    ENDSUBROUTINE
 
     SUBROUTINE PREPARE_PGIEM2G_RUN(alloc_ptr,free_ptr)
         PROCEDURE(COMPLEX_ALLOCATOR),POINTER, INTENT(IN)::alloc_ptr
@@ -112,13 +96,6 @@ CONTAINS
         CALL LOGGER("Timer is based on SYSTEM_CLOCK")
 #else
         CALL LOGGER("Timer is based on MPI_Wtime()")
-#endif
-
-#ifndef __GFORTRAN__
-        CALL PRINT_BUILD_DATA("PGIEM2G",  __TIME__//" "//__DATE__, &
-            COMPILER_VERSION(), &
-            COMPILER_OPTIONS(), &
-            trim(__FILE__))
 #endif
 
 #ifdef NO_SINGULARITY
@@ -221,5 +198,88 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_IE_SCALAR(ie_op,siga,freq)
+        TYPE(Operator_A2A),INTENT(INOUT)::ie_op
+        REAL(REALPARM),INTENT(IN),POINTER::siga(:,:,:)
+        REAL(REALPARM),INTENT(IN)::freq
+        REAL(REALPARM)::w
+        INTEGER::Ix,Iy,Iz
+        ie_op%UPSCALING=.FALSE.
+        IF (ie_op%real_space) THEN
+            IF (ASSOCIATED(ie_op%csiga)) DEALLOCATE(ie_op%csiga)
+            ALLOCATE(ie_op%csiga(ie_op%Nx,ie_op%Ny_loc,ie_op%col%Nz))
+            w=freq*PI*R_TWO
+            DO Iz=1,ie_op%col%Nz
+                DO Iy=1,ie_op%Ny_loc
+                    DO Ix=1,ie_op%Nx
+#ifndef NO_DISPLACEMENT_CURRENTS
+                        ie_op%csiga(Ix,Iy,Iz)=siga(Iz,Ix,Iy)-C_IONE*w*EPS0  
+#else
+                        ie_op%csiga(Ix,Iy,Iz)=siga(Iz,Ix,Iy)    
+#endif
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_IE_TENSOR(ie_op,GammaT)
+        TYPE(Operator_A2A),INTENT(INOUT)::ie_op
+        COMPLEX(REALPARM),INTENT(IN),POINTER::GammaT(:,:,:,:,:)
+        REAL(REALPARM)::w
+        INTEGER::Ix,Iy,Iz,Nc
+        ie_op%UPSCALING=.TRUE.
+        IF (ie_op%real_space) THEN
+            IF (ASSOCIATED(ie_op%csiga)) DEALLOCATE(ie_op%csiga)
+            IF (ASSOCIATED(ie_op%GammaT)) DEALLOCATE(ie_op%GammaT)
+            Nc=SIZE(GammaT,1)
+            ALLOCATE(ie_op%GammaT(Nc,Nc,ie_op%col%Nz,ie_op%Nx,ie_op%Ny_loc))
+            ie_op%GammaT=GammaT
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_RC_SCALAR(rc_op,siga,freq)
+        TYPE(Operator_A2O),INTENT(INOUT)::rc_op
+        REAL(REALPARM),INTENT(IN),POINTER::siga(:,:,:)
+        REAL(REALPARM),INTENT(IN)::freq
+        REAL(REALPARM)::w
+        INTEGER::Ix,Iy,Iz
+        rc_op%UPSCALING=.FALSE.
+        IF (rc_op%real_space) THEN
+            IF (ASSOCIATED(rc_op%csiga)) DEALLOCATE(rc_op%csiga)
+            ALLOCATE(rc_op%csiga(rc_op%Nx,rc_op%Ny_loc,rc_op%col%Nz))
+            w=freq*PI*2
+            DO Iz=1,rc_op%col%Nz
+                DO Iy=1,rc_op%Ny_loc
+                    DO Ix=1,rc_op%Nx
+#ifndef NO_DISPLACEMENT_CURRENTS
+                        rc_op%csiga(Ix,Iy,Iz)=siga(Iz,Ix,Iy)-C_IONE*w*EPS0  
+#else
+                        rc_op%csiga(Ix,Iy,Iz)=siga(Iz,Ix,Iy)    
+#endif
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+
+    ENDSUBROUTINE
+    SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_RC_TENSOR(rc_op,GammaT)
+        TYPE(Operator_A2O),INTENT(INOUT)::rc_op
+        COMPLEX(REALPARM),INTENT(IN),POINTER::GammaT(:,:,:,:,:)
+        REAL(REALPARM)::w
+        INTEGER::Ix,Iy,Iz,Nc
+        rc_op%UPSCALING=.TRUE.
+        IF (rc_op%real_space) THEN
+            IF (ASSOCIATED(rc_op%csiga)) DEALLOCATE(rc_op%csiga)
+            IF (ASSOCIATED(rc_op%GammaT)) DEALLOCATE(rc_op%GammaT)
+            Nc=SIZE(GammaT,1)
+            ALLOCATE(rc_op%GammaT(Nc,Nc,rc_op%col%Nz,rc_op%Nx,rc_op%Ny_loc))
+            rc_op%GammaT=GammaT
+        ENDIF
+
     ENDSUBROUTINE
 ENDMODULE

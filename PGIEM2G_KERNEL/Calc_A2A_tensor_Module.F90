@@ -104,14 +104,13 @@ CONTAINS
         ELSE
             xfirst=Nx2
         ENDIF
-
-        !$OMP PARALLEL PRIVATE(Ix,Iy,ly),  DEFAULT(SHARED)&
+        !$OMP PARALLEL PRIVATE(Ix,Iy,ly),  &
         !$OMP &FIRSTPRIVATE(time)
 #ifdef internal_timer
-        !$OMP DO SCHEDULE(GUIDED)&
+        !$OMP DO SCHEDULE(DYNAMIC)&
         !$OMP& REDUCTION (MAX:time1,time2,time3,time4)
 #else
-        !$OMP DO SCHEDULE(GUIDED)
+        !$OMP DO SCHEDULE(DYNAMIC)
 #endif
         DO Ix=0,Nx2-1
             DO Iy=Ny_offset,Ny_offset+Ny_loc-1
@@ -119,7 +118,6 @@ CONTAINS
                 CALL CalcIntegralGreenTensor3dElementGeneral(Ix+xfirst,ly,anomaly,&
                     &bkg,P,ie_op%col%Nd,r_scale,&
                     &G_symmP(:,:,:,:,Iy,Ix),G_asymP(:,:,:,:,:,Iy,Ix),time)
-                !                                        PRINT*, ie_op%mpi%me,Ix+xfirst,ly,G_symmP(1,0,0,S_EXX,Iy,Ix)
             ENDDO
         ENDDO
         !$OMP ENDDO
