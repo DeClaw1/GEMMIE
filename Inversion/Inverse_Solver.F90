@@ -113,6 +113,8 @@ CONTAINS
             ENDSELECT
         ENDIF
             
+       inv_problem%fwd_problem%run_data%USE_PRESTORED_NORMAL_FIELDS=.FALSE.
+
         CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
             inv_problem%fwd_problem%run_data%inv_input%final_responses)
 
@@ -720,7 +722,7 @@ CONTAINS
                 run_data%inv_input%store_kernels)
             
             CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
-
+            run_data%USE_PRESTORED_NORMAL_FIELDS=.TRUE.
         END ASSOCIATE
 
         CALL CALCULATE_MISFIT(inv_problem)

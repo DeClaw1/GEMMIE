@@ -68,7 +68,7 @@ CONTAINS
             inv_problem%Base_stations, Nrf, all_st_ind)
 
         CALL SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
-        CALL SAVE_STATIONS_LST(inv_problem, all_st_ind)
+!        CALL SAVE_STATIONS_LST(inv_problem, all_st_ind)
 
         IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
             CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)

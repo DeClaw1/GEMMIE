@@ -185,27 +185,27 @@ CONTAINS
                     CYCLE ALL_SOURCES
                 ENDIF
             ENDIF
-
-            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, All_results%fields, Currents_src)
+            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, all_results%fields, Currents_src)
 
             IF (run_data%STORE_TO_DISK .AND. run_data%solver%COMPUTE_EM_FIELD ) &
                 CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
 
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP ,  Currents_src, All_results%fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP ,  Currents_src, all_results%fields)
 
             IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+                CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, all_results%fields, mpi)
             
             CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
             CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
-                SRC_HASH, OP_tree%Cached_OP, All_results%fields)
+                SRC_HASH, OP_tree%Cached_OP, all_results%fields)
+            
             IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_E_SOL_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+                CALL WRITE_E_SOL_FOR_SRCS(run_data, SRC_HASH, all_results%fields, mpi)
             
             CALL CHECK_MEM("AFTER SOLVING", mpi)
             IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
-                CALL PREPARE_E_SOL(run_data, I,  All_results%fields(I)%E_sol_sph, mpi, success)
+                CALL PREPARE_E_SOL(run_data, I,  all_results%fields(I)%E_sol_sph, mpi, success)
                 IF (.NOT. success)  THEN
                     CALL LOGGER_ERROR("Can't work without these data")
                     CALL FINALIZE_GEMMIE()
@@ -215,21 +215,25 @@ CONTAINS
 
             CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
                 run_data,  SOURCE_IS_ANOMALY, Currents_add, &
-                mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree%Cached_OP, All_results%fields)
+                mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree%Cached_OP, all_results%fields)
 
             IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, all_results%fields, mpi)
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH, OP_tree, &
                     All_results, .NOT. PRESENT(results_cache))
             ENDIF
+
             IF ( .NOT. PRESENT(results_cache)) THEN
-                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)
+                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, all_results%fields)
             ENDIF
 
-            CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
+            IF (ALLOCATED(Currents_src) ) THEN
+                CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
+            ENDIF
+
             IF (SRC_HASH <0) EXIT ALL_SOURCES
         ENDDO ALL_SOURCES
 
@@ -1026,7 +1030,7 @@ CONTAINS
         INTEGER :: I, Ns, K
         LOGICAL, PARAMETER :: S_A(2)=[SOURCE_IS_ANOMALY, SOURCE_IS_NOT_ANOMALY]
         INTEGER , PARAMETER :: S_T(2)=[INSIDE_ANOMALY_SOURCE, OUTSIDE_ANOMALY_SOURCE]
-        LOGICAL :: load_currents
+        LOGICAL :: load_currents, calc_field
 
         Ns=SIZE(run_data%Sources)
         load_currents=.FALSE.
@@ -1048,21 +1052,26 @@ CONTAINS
 
         IF (SRC_HASH>0 ) load_currents=.TRUE.
 
+        calc_field=.FALSE.
         DO K=1, 2
             IF (load_currents) THEN
                 DO I=1, Ns
                     IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
                     IF (run_data%Sources(I)%src_type/=S_T(K)) CYCLE
-
                     CALL LOAD_VECTOR_FIELD(run_data, I,&
                         mpi, S_A(K), Currents(I))
+                    calc_field=.TRUE.
                 ENDDO
             ENDIF
 
-            CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
-                run_data, S_A(K), Currents,  mpi,  APPLY_TO_CURRENT, SRC_HASH, Op_cache, fields)
-
+            IF (calc_field) THEN
+                CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
+                    run_data, S_A(K), Currents,  mpi,  APPLY_TO_CURRENT, SRC_HASH, Op_cache, fields)
+            ENDIF
+            
         ENDDO
+
+        IF (.NOT. calc_field) DEALLOCATE(Currents)
 
     ENDSUBROUTINE
 
@@ -2084,7 +2093,11 @@ CONTAINS
         IF ( .NOT. run_data%solver%SOLVE_EQUATION ) RETURN
 
         Ns=SIZE(run_data%Sources)
-        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+        IF (.NOT. ALLOCATED(fields)) THEN
+            ALLOCATE(fields(SIZE(run_data%Sources)))
+        ELSEIF (run_data%USE_PRESTORED_NORMAL_FIELDS) THEN
+            RETURN
+        ENDIF
 
         IF (run_data%solver%SPHERICAL) THEN
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, fields)
@@ -2830,7 +2843,11 @@ CONTAINS
         LOGICAL :: store_currents
 
         IF ( .NOT. run_data%solver%COMPUTE_EM_FIELD) RETURN
-        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(SIZE(run_data%Sources)))
+        IF (.NOT. ALLOCATED(fields)) THEN
+            ALLOCATE(fields(SIZE(run_data%Sources)))
+        ELSEIF (run_data%USE_PRESTORED_NORMAL_FIELDS) THEN
+            RETURN
+        ENDIF
         store_currents= .TRUE.
         IF (run_data%solver%SPHERICAL) THEN 
             CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, SRC_HASH, fields)

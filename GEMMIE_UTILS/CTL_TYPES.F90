@@ -251,6 +251,7 @@ MODULE  CTL_TYPES_MODULE
         !-------------------------- MISC ---------------------------------!
         LOGICAL :: Adjoint_problem=.FALSE.
         LOGICAL :: STORE_TO_DISK=.TRUE.
+        LOGICAL :: USE_PRESTORED_NORMAL_FIELDS=.FALSE.
     ENDTYPE
 
 

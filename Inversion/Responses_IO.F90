@@ -26,6 +26,7 @@ MODULE RESPONSES_IO
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Uncertainty_nm="Uncertainty"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Weight_nm="Weight"
     CHARACTER(len=*), PARAMETER :: Coordinates_nm="Coordinates"
+    CHARACTER(len=*), PARAMETER :: Interp_coeffs_nm="Interpolation_Coefficients"
     CHARACTER(len=*), PARAMETER :: Frequency_nm="Frequency"
     CHARACTER(len=*), PARAMETER :: Angle_nm="Angle"
     CHARACTER(len=*), PUBLIC, PARAMETER :: D_E_nm="Distortion_Matix_E"
@@ -93,6 +94,9 @@ MODULE RESPONSES_IO
                     CALL ADD_ATTRIBUTE(st_id, Station_name , Station%st_name)
                 ENDIF
                 CALL WRITE_ARRAY(Station%coords, Coordinates_nm, st_id)
+                IF (ALLOCATED(Station%interp_coeffs)) THEN
+                    CALL WRITE_ARRAY(Station%interp_coeffs, Interp_coeffs_nm, st_id)
+                ENDIF
             ENDIF
             IF (ALLOCATED(Station%modelled_data)) THEN
                 DO I=1, SIZE(Station%modelled_data)
@@ -398,8 +402,6 @@ MODULE RESPONSES_IO
                                             Stations0(Jst)%coords, &
                                             Stations0(Jst)%grid_coords, & 
                                             Stations0(Jst)%interp_coeffs)
-                                        PRINT*, Stations0(Jst)%interp_coeffs
-                                       
                                     ENDIF
                                     CALL ADD_TO_LIST_SORTED(loc_stations_lst, Jst)
                                     CALL LOAD_STATION(st_id,  Stations0(Jst), freqs_list, bs_list, Nrf)
