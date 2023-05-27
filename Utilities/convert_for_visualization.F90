@@ -25,6 +25,9 @@ PROGRAM CONVERT_FOR_VIS
     CHARACTER(len=*), PARAMETER :: flag_rho="--as-rho"
     CHARACTER(len=*), PARAMETER :: flag_sig="--as-sigma"
 
+    CHARACTER(LEN=*),PARAMETER  :: REAL_FMT='(G15.8)'
+    CHARACTER(LEN=*),PARAMETER  :: COORDS_FMT='(3G15.8)'
+
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
         CHARACTER(len=:), ALLOCATABLE :: f_in
@@ -41,7 +44,7 @@ PROGRAM CONVERT_FOR_VIS
     TYPE (INPUT_PARAMS_TYPE) :: inpt_prms
     CHARACTER(len=5) :: num
     INTEGER ::N
-    REAL(DP) :: mf
+    REAL(DP) :: inv_info(2)
 
     use_log=.FALSE.
     mpi%me=0
@@ -84,8 +87,8 @@ PROGRAM CONVERT_FOR_VIS
         ENDIF
     ENDIF
     IF (ALLOCATED(inpt_prms%f_in)) THEN
-        CALL GET_AND_STORE_SIGMA(run_data, mpi, inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, mf)
-        CALL PRINT_CELLS_COORDS_CART(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, mf)
+        CALL GET_AND_STORE_SIGMA(run_data, mpi, inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, inv_info)
+        CALL PRINT_CELLS_COORDS_CART(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, inv_info)
     ENDIF
     IF (inpt_prms%st) THEN
         CALL PRINT_STATIONS_POS(run_data%inv_input%obs_responses, TRIM(inpt_prms%f_out))
@@ -100,7 +103,7 @@ CONTAINS
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: CART_Anomaly
         CHARACTER(len=*), INTENT(IN) :: fname
         LOGICAL, INTENT(IN) :: as_sigma
-        REAL(DP), INTENT(IN) :: mf
+        REAL(DP), INTENT(IN) :: mf(2)
         INTEGER :: U, I
         U=OPEN_FOR_WRITE(fname//'.xdmf')
         CALL LOGGER('Output file: '//fname//'.xdmf')
@@ -112,18 +115,20 @@ CONTAINS
 
             WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Nx+1,  '">'
             DO I=0, Nx
-                WRITE(U, *)  dx*I-x0
+                WRITE(U, REAL_FMT)  dx*I-x0
             ENDDO
             WRITE(U, '(A)') '</DataItem>'
 
             WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Ny+1,  '">'
             DO I=0, Ny
-                WRITE(U, *)  dy*I-y0
+                WRITE(U, REAL_FMT)  dy*I-y0
             ENDDO
             WRITE(U, '(A)') '</DataItem>'
 
             WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Nz+1,  '">'
-            WRITE(U, *) z
+            DO I=0, Nz
+                WRITE(U, REAL_FMT) z(I)
+            ENDDO
             WRITE(U, '(A)') '</DataItem>'
             IF (as_sigma) THEN
                 CALL PRINT_TAIL(U, Nx, Ny, Nz, fname//'.h5', HDF5_COND_NAME)
@@ -137,14 +142,17 @@ CONTAINS
     SUBROUTINE PRINT_HEADER(U, Nx, Ny, Nz, mf)
         INTEGER, INTENT(IN) :: U
         INTEGER, INTENT(IN) :: Nx, Ny, Nz
-        REAL(DP), INTENT(IN) :: mf
+        REAL(DP), INTENT(IN) :: mf(2)
         WRITE(U, '(A)') '<?xml version="1.0" ?>'
         WRITE(U, '(A)') '<Xdmf Version="2.0">'
         WRITE(U, '(A)') '<Domain>'
 
         WRITE(U, '(A)') '<Grid GridType="Uniform" Name="Anomaly">'
-        IF (mf>R_ZERO) THEN
-            WRITE(U, '(A, F5.3 ,A)') '<Information Name="Misfit" Value="', mf  ,'"/>'
+        IF (mf(1)>R_ZERO) THEN
+            WRITE(U, '(A, F5.3 ,A)') '<Information Name="Misfit" Value="', mf(1)  ,'"/>'
+        ENDIF
+        IF (mf(2)>R_ZERO) THEN
+            WRITE(U, '(A, G15.8 ,A)') '<Information Name="Stabilizer" Value="', mf(2)  ,'"/>'
         ENDIF
         WRITE(U, '(A, 3I6, A)')   '<Topology NumberOfElements="', Nz+1, Ny+1, Nx+1, '" TopologyType="3DRectMesh"/>'
        	WRITE(U, '(A)')	'<Geometry GeometryType="VXVYVZ">'
@@ -181,14 +189,14 @@ CONTAINS
         WRITE(U, '(A)') '<Geometry GeometryType="XYZ">'
         WRITE(U, '(A, 2I6, A)') '<DataItem Format="XML" Dimensions="',3, SIZE(coords,2), '">'
         DO J=1, SIZE(coords,2)
-            WRITE(U, *) coords(1, J), coords(2, J), coords(3, J)
+            WRITE(U, COORDS_FMT) coords(1, J), coords(2, J), coords(3, J)
         ENDDO
         WRITE(U, '(A)') '</DataItem>'
         WRITE(U, '(A)')   '</Geometry>'
         WRITE(U, '(A)')  '<Attribute AttributeType="Vector" Center="Node" Name="Station oritentation">'
         WRITE(U, '(A, 2I6, A)') '<DataItem Format="XML" Dimensions="',3, SIZE(coords,2), '">'
         DO J=1, SIZE(coords,2)
-            WRITE(U, *) 0, 0, -1 
+            WRITE(U, COORDS_FMT) 0, 0, -1 
         ENDDO
         WRITE(U, '(A)') '</DataItem>'
         WRITE(U, '(A)')    '</Attribute>'
@@ -198,27 +206,27 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE GET_AND_STORE_SIGMA(run_data, mpi, m_file, f_out, as_sigma, mf)
+    SUBROUTINE GET_AND_STORE_SIGMA(run_data, mpi, m_file, f_out, as_sigma, mod_info)
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         CHARACTER(len=*), INTENT(IN) :: m_file, f_out
         LOGICAL, INTENT(IN) :: as_sigma
-        REAL(DP), INTENT(OUT) :: mf
+        REAL(DP), INTENT(OUT) :: mod_info(2)
         REAL(DP), ALLOCATABLE :: m_val(:)
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
-        REAL(DP), ALLOCATABLE :: siga_t(:,:,:)
         TYPE (INVERSE_PROBLEM) :: inv_problem
         INTEGER :: NN(3)
         INTEGER, PARAMETER :: RP_ORD(3)=[3, 1, 2]
-        mf=-R_ONE
+        mod_info=-R_ONE
         IF (  ALLOCATED(run_data%inv_input)) THEN
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
-            CALL LOAD_M_VALUES_BY_FNAME(m_file, m_val, mf)
-            CALL PRINTF_LOG('Misfit: ', mf)
+            CALL LOAD_M_VALUES_BY_FNAME(m_file, m_val, mod_info(1))
+            CALL PRINTF_LOG('Misfit: ', mod_info(1))
             inv_problem%m_data%m=m_val
             CALL UPDATE_SIGMA(inv_problem%m_data)
             CALL CALCULATE_STABILIZER(inv_problem)
-            CALL PRINTF_LOG("Stabilizer value for model from "//m_file//":", inv_problem%stab_val)
+            mod_info(2)=inv_problem%stab_val
+            CALL PRINTF_LOG("Stabilizer value for model from "//m_file//":", mod_info(2))
             NN=SHAPE(inv_problem%m_data%siga)
             ALLOCATE(siga(NN(2), NN(3), NN(1)))
             siga=RESHAPE(inv_problem%m_data%siga, SHAPE(siga), ORDER=RP_ORD)
