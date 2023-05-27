@@ -1,12 +1,11 @@
 
 ifndef PLATFORM
-	PLATFORM=DEBUG
+	PLATFORM=RELEASE
 endif
 
+USE_PGIEM2G=true #Only for the sake of compatibility with legacy configuration format
 
-ifeq ($(MAKECMDGOALS),clean)
-	use-git-files=no
-else
+ifneq ($(MAKECMDGOALS),clean)
 ifndef LOCAL_OPTIONS
 	LOCAL_OPTIONS = make.inc.develop
 endif
@@ -24,6 +23,13 @@ endif
 
 INCLUDE+= -I. -I./General_Utilities 
 
+GEMMIE_SRC:=all_gemmie_src
+GEMMIE_DEPS:=all_gemmie_deps
+GEMMIE_OBJS:=all_gemmie_objs
+
+GLOB_GEMMIE_DEPS:=global_gemmie_deps
+GLOB_GEMMIE_OBJS:=global_gemmie_objs
+
 ifndef NO_PGIEM2G
 
 	PGIEM2G_DIR=./PGIEM2G_KERNEL
@@ -34,25 +40,8 @@ ifndef NO_PGIEM2G
 	LIBS:= $(PGIEM2G_FFTW3_MPI_LIB) $(LIBS)
 	OPTS+=-D RECIEVERS_AT_CELL_BORDERS
 	OPTS+=-D USE_OLD_LATERAL_PWC
-
-ifeq ($(use-git-files), yes)
-
-SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" )
-$(shell echo $(SRC) >all_gemmie_sources)
-else
-	SRC:=$(shell cat all_gemmie_sources)
 endif
 
-else
-
-ifeq ($(use-git-files), yes)
-
-SRC:=$(shell git ls-files |grep -E "\w+\.for|\.FOR|\.f90|\.F90" |grep  -v PGIEM2G_KERNEL)
-$(shell echo $(SRC) >all_gemmie_sources)
-else
-SRC:=$(shell cat all_gemmie_sources | grep -v PGIEM2G_KERNEL )
-endif
-endif
 
 ifndef NO_HDF5
 	OPTS+=-D USE_HDF5_IO
@@ -64,24 +53,32 @@ ifneq ($(USE_HDF5), 1)
 	EXCLUDE_MODULES+= ./GEMMIE_UTILS/HDF5_IO_UTILS.F90
 endif
 
-ifneq ($(NETCDF_IO), 1)
-	EXCLUDE_MODULES+= ./GEMMIE_UTILS/NETCDF_IO_UTILS.F90
-endif
 
-ALL_DEPS:=all.deps
 
 ifeq ($(MAKECMDGOALS),clean)
-	CLEAN_O:=$(SRC:%.F90=%.o)
+	CLEAN_O:=$(GEMMIE_SRC:%.F90=%.o)
 	CLEAN_O:=$(CLEAN_O:%.for=%.o)
 else
-$(shell rm -f $(ALL_DEPS) )	
+ifdef REBUILD_DEPS
+$(shell ./gen_deps.sh $(GEMMIE_SRC) $(GEMMIE_DEPS) $(GEMMIE_OBJS) $(GLOB_GEMMIE_DEPS) $(GLOB_GEMMIE_OBJS) )
+endif
 
-$(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_src:=./Utilities/$(prog).F90))
-gemmie_src:=./gemmie.F90
-$(foreach prog, $(MAKECMDGOALS), $(eval $(prog)_objs:=$(shell  ./mk_fortan_deps.pl -r  -f $(SRC) --include-paths $(INCLUDE)  -t $($(prog)_src) -o $(ALL_DEPS)  -e $(EXCLUDE_MODULES) )))
+ifdef NO_PGIEM2G
+GEMMIE_DEPS:=$(GLOB_GEMMIE_DEPS)
+GEMMIE_OBJS:=$(GLOB_GEMMIE_OBJS)
+endif
 
-all_objs:=$(foreach prog, $(MAKECMDGOALS), $($(prog)_objs))
+include $(GEMMIE_OBJS)
 
+ifndef MAKECMDGOALS
+	progs:=$(ALL_PROGRAMS)
+else
+ifneq ($(MAKECMDGOALS), all)
+	progs:=$(MAKECMDGOALS)
+else
+	progs:=$(ALL_PROGRAMS)
+endif
+endif
 endif
 
 ifeq ($(filter reshape_dataset, $(MAKECMDGOALS)), reshape_dataset)
@@ -109,28 +106,31 @@ endif
 LOPTS:=$(LOPTS) $(OPTS)
 
 
+
+all: $(progs)
+
+.PHONY: all
+
 ifneq ($(MAKECMDGOALS),clean)
-$(MAKECMDGOALS): $(all_objs)
-	$(FC) $(LOPTS)   $($(@)_objs) -o $@  $(LIBS)
+include $(GEMMIE_DEPS)
+endif
+
+$(progs): $(all_objs)
+	$(FC) $(LOPTS)   $(OBJ_$(@)) -o $@  $(LIBS)
 ifdef INSTALL_PATH
 	cp  $@ $(INSTALL_PATH)/
 endif
-endif
-
 
 reshape_dataset: Utilities/reshape_dataset.o 
 
 
 # USE-based dependencies
-ifneq ($(MAKECMDGOALS),clean)
-include $(ALL_DEPS)
-endif
 
 
 include include/Radial/templates/mk_by_templates
 
 
-%.o : %.for  $(LOCAL_OPTIONS) Makefile
+%.o : %.for  $(LOCAL_OPTIONS) Makefile 
 	$(FC) $(OPTS)  -c $*.for -o $*.o $(INCLUDE)
 
 %.o : %.F90  $(LOCAL_OPTIONS) Makefile
@@ -142,5 +142,6 @@ clean:
 	rm -rf $(CLEAN_O)
 	rm -rf *.mod *.MOD	
 	rm -rf *.deps
+.PHONY: clean
 
 
