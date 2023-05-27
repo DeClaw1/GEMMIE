@@ -215,14 +215,17 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: m_val(:)
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
         TYPE (INVERSE_PROBLEM) :: inv_problem
-        INTEGER :: NN(3)
+        INTEGER :: NN(3), m_type
         INTEGER, PARAMETER :: RP_ORD(3)=[3, 1, 2]
         mod_info=-R_ONE
         IF (  ALLOCATED(run_data%inv_input)) THEN
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
-            CALL LOAD_M_VALUES_BY_FNAME(m_file, m_val, mod_info(1))
+            CALL LOAD_M_VALUES_BY_FNAME(m_file, m_val, m_type, mod_info(1))
             CALL PRINTF_LOG('Misfit: ', mod_info(1))
             inv_problem%m_data%m=m_val
+            IF (m_type>=M_AS_LOG_SIGMA) THEN
+                inv_problem%m_data%sigma2m=m_type
+            ENDIF
             CALL UPDATE_SIGMA(inv_problem%m_data)
             CALL CALCULATE_STABILIZER(inv_problem)
             mod_info(2)=inv_problem%stab_val

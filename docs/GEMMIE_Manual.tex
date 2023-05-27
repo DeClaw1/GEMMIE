@@ -35,12 +35,16 @@ Note, that if you are interested only in some of utilitities you may build and u
 \section{Building}
 \subsection{For Linux}
 
-\verb|make -j LOCAL_OPTIONS=<make.inc>   prog_name|
+\begin{verbatim}
+make -j LOCAL_OPTIONS=<make.inc>   prog_name
+\end{verbatim}
 
 The file with (user-defined) name \verb|<make.inc>| should contain all necessary paths to libraries, compilers, compiler options and so on. See \verb|make.inc.example| for example. \verb|prog_name| should be \verb|gemmie| for GEMMIE or the name of the corresponding utility (advanced users).
 To build \verb|gemmie| and all utilities run
 
-\verb|make -j LOCAL_OPTIONS=<make.inc>   all|
+\begin{verbatim}
+make -j LOCAL_OPTIONS=<make.inc>   all
+\end{verbatim}
 
 
 The following flags can be added to building commands above:

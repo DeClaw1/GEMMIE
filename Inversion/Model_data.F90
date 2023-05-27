@@ -353,7 +353,7 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         INTEGER(HID_T) :: file_id
-        INTEGER :: L, MV, sig2m, sig2m2(2), I
+        INTEGER :: L, MV, sig2m, sig2m2(2)
         LOGICAL:: sig2m_leg
         LOGICAL :: chk_w
         CALL OPEN_FILE_RD(fname, file_id, mpi)
@@ -519,9 +519,10 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_M_VALUES_BY_FNAME(fname, m_val, mf)
+    SUBROUTINE LOAD_M_VALUES_BY_FNAME(fname, m_val, m_type, mf)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(OUT), ALLOCATABLE  :: m_val(:)
+        INTEGER, INTENT(OUT) :: m_type
         REAL(DP), INTENT(INOUT) :: mf
         INTEGER(HID_T) :: file_id
         INTEGER, ALLOCATABLE :: Ndims(:)
@@ -529,6 +530,8 @@ CONTAINS
         CALL GET_DIMENSIONS(file_id, M_NAME, Ndims)
         ALLOCATE(m_val(Ndims(1)))
         CALL READ_ARRAY(file_id, M_NAME, m_val)
+        m_type=-1
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig2M_NAME, m_type)
         CALL READ_ATTRIBUTE_IF_DEFINED(file_id, MISFIT_NAME, mf)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
@@ -625,6 +628,7 @@ CONTAINS
         CALL OPEN_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
         CALL WRITE_ARRAY(D, D_E_nm, file_id)
+        CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%sigma2m )
         CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
@@ -661,7 +665,8 @@ CONTAINS
         CALL CREATE_EMPTY_FILE(fname2)
         CALL OPEN_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
-        CALL ADD_ATTRIBUTE(file_id,"Misfit", SQRT(mf2))
+        CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%sigma2m )
+        CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
