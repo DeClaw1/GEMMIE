@@ -1,0 +1,3 @@
+#define _IS_ZERO_AT_ZERO_0_0_D1F0 1 
+#define _IS_ZERO_AT_ZERO_0_0_D1F2 1 
+#define _IS_ZERO_AT_ZERO_0_0_D1F4 1 
