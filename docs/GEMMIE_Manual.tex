@@ -31,7 +31,7 @@ The following libraries are necessary for the use of GEMMIE:
 	\item PROJ library (\url{https://proj.org}), if you plan to use it for projections from geodetic to Cartesian coordinate system or vice versa. Not well-tested for now.
 \end{itemize}
 As HDF5-based formats are the main input/output formats of GEMMIE, it is highly recommended to familiarize yourself with HDF5 format ideology and utilities like \verb|h5ls|, \verb|h5dump|, \verb|h5copy|, etc.
-Note, that if you are interested only in some of utilitities you may build and use them even without  some libraries (see Section \ref{Utils}).
+Note, that if you are interested only in some of utilities you may build and use them even without  some libraries (see Section \ref{Utils}).
 \section{Building}
 \subsection{For Linux}
 
@@ -488,9 +488,9 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 		      \item 2 stands $m=\log\frac{\log\sigma-\log\sigma^{min}}{\log\sigma^{max}-\log\sigma}$.
 	      \end{itemize}
 
-	      May be ommited, defaut value is 0, i.e. $m=\log\sigma$.
+	      May be omitted, default value is 0, i.e. $m=\log\sigma$.
 
-	\item \verb| "Scale by depth"|: may be ommited. If present, change inverse domain parametrization (internally) from $m(x,y,z)$ to $m'(x,y,z)=m(x,y,z)\cdot z^{\frac{1}{p}}$, where $p$ is (real) value of \verb| "Scale by depth"|. Using this option allows to increase sensitivity to the deep structures and may help to reveal them. At the same time it leads to decreasing sensitivity for shallow structures. Use with caution.  $p=0$ means $m'=m$, i.e. no sensitivity tackle.
+	\item \verb| "Scale by depth"|: may be omitted. If present, change inverse domain parametrization (internally) from $m(x,y,z)$ to $m'(x,y,z)=m(x,y,z)\cdot z^{\frac{1}{p}}$, where $p$ is (real) value of \verb| "Scale by depth"|. Using this option allows to increase sensitivity to the deep structures and may help to reveal them. At the same time it leads to decreasing sensitivity for shallow structures. Use with caution.  $p=0$ means $m'=m$, i.e. no sensitivity tackle.
 
 	\item \verb|"Stabilizer type"|: type of the stabilizer $\stab$ (integer number). GEMMIE supports a few of them, but not all of them are well-tested.
 	      \begin{itemize}
@@ -500,7 +500,7 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 		      \item 4 stands for the square of (weighted) norm of the gradient of the difference between current model and initial model, i.e. for $\stab=\int\limits_{\text{Inverse domain}} \stabw(\vr)\left|\nabla \left(\log \sigma(\vr) - \log \sigma_0(\vr)\right)\right|^2 d\vr$.
 		      \item 5 stands for the square of (weighted) norm of the Laplacian of the difference between current model and initial model, i.e. for $\stab=\int\limits_{\text{Inverse domain}} \stabw(\vr)\left|\mathop{\Delta} \left(\log \sigma(\vr) - \log \sigma_0(\vr)\right)\right|^2 d\vr$
 
-		            The cases 4 and 5 may be usefull if your initial model is quite complicated and contains large contrasts, for instance if it contains landmass and off-shore (conductive) sediments.
+		            The cases 4 and 5 may be useful if your initial model is quite complicated and contains large contrasts, for instance if it contains landmass and off-shore (conductive) sediments.
 
 		            The weight function $\stabw$ can be set by a user (see \ref{initial_model}).
 
@@ -644,15 +644,18 @@ The initial model should be the HDF5 file with following datasets:
 \begin{itemize}
 	\item \verb|"Conductivity"|: the 3-D array with the initial conductivity distribution $\sigma(I_z, I_x, I_y)$ in the forward domain.
 	\item \verb|"Mask"|: 3-D array of integers with the same size as the size of the forward domain. Positive values of mask means the index in array \verb|"M_values"|, i.e. $\sigma(I_z, I_x, I_y)=e^{m(\textit{Mask}(I_z,I_x, I_y))}$ , the negative means that this cell of the forward domain is not a part of the inverse domain.
-	\item \verb|"M_values"|: the 1-D array of the initial guess for the inversion parameters  $m=\log \sigma$ (default parametrization, see below).
+	\item \verb|"M_values"|: the 1-D array of the initial guess for the inversion parameters  $m=\log \frac{\sigma}{\sigma_0}$ (default parametrization, see below).
 
-	\item \verb|"MAX_M"|: the 1-D array of real values, may be omitted. If present, stands for upper boundary of $m$.
-	\item \verb|"MIN_M"|: the 1-D array of real values, may be omitted. If present, stands for lower boundary of $m$.
 
 	\item \verb|"Stab_Weight"|: the 3-D array with the same size as the forward domain, may be omitted. If present, stands for the weight function in the stabilizer.
 \end{itemize}
 
-Sometimes the  use of paramterization in a form  $m= \log\sigma$ and bounded optimization may lead to slow convergence or other issues. One of potential solution is to use another parametrization: $m= \log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. In this case the optimization problem is unbounded as $m \in (-\infty, \infty)$ when the conductivity $\sigma$ always satisfy $\sigma^{min}(I_z, I_x, I_y) <\sigma(I_z, I_x, I_y) < \sigma^{max}(I_z, I_x, I_y)$. To enforce GEMMIE to  interpret \verb|"M_values"| in this sense, one should specify the following two datasets in the input: \verb|"MAX_SIGMA"| and \verb|"MIN_SIGMA"|. These datasets should be 1-D arrays and they stand for upper and lower boundaries of \textit{conductivity} $\sigma$. If they are specified \verb|"MAX_M"| and \verb|"MIN_M"| are ignored. Note, that this option is not well-tested.
+In addition to datasets the root group of the corresponding file may (highly recommended!) contain two attributes:
+\begin{itemize}
+	\item \verb|"M_by_Sigma"|:  specifying the transformation $m(\sigma)$ used for calculation  $m$-values in this file.  See description of  \verb|"M parametrization"| in Section \ref{inversion_section} for details.
+	\item \verb|"Sigma_0"|: may be omitted. If present specify $\sigma_0$ in $m(\sigma(\vr))=\log \frac{\sigma(\vr)}{\sigma_0}$. The default value is 1.
+\end{itemize}
+Depends on value of \verb|"M_by_Sigma"| there are two different ways to  specified upper and lower boundaries for inversion parameters. If attribute  \verb|"M_by_Sigma"| is 0  then 1-D datasets  \verb|"MAX_M"| and \verb|"MIN_M"| stand for upper and lower boundaries for $m=\log \frac{\sigma}{\sigma_0}$. Otherwise, one should use  \verb|"MAX_SIGMA"| and \verb|"MIN_SIGMA"| to specify boundaries for conductivity as is.
 
 
 \subsubsection{Responses at iterations}
@@ -734,7 +737,7 @@ where
 \begin{itemize}
 	\item \verb|--add-sites-by-coordinates| \textit{MUST be presented and be first option} in case of processing GEMMIE outputs
 	\item \verb|<file_X_k>| and \verb|<file_Y_k>|, $k=1\dots N$ are the files with the fields for X and Y polarizations. Note that order matters here and \verb|<file_X_k>| and \verb|<file_Y_k>| should be for the same period;
-	\item \verb|--sites-locations <obs_locations>| can be ommited; If present \verb|<obs_locations>| is the name of three-columns file (X, Y, Z) with coordinations of sites to compute respones. There are \textit{NO} interpolation so the coordinates in this file must be a subset of the coordinates from \verb|<file_*_*|. If ommited responses are computed for all sites in input files.
+	\item \verb|--sites-locations <obs_locations>| can be omitted; If present \verb|<obs_locations>| is the name of three-columns file (X, Y, Z) with coordinations of sites to compute respones. There are \textit{NO} interpolation so the coordinates in this file must be a subset of the coordinates from \verb|<file_*_*|. If omitted responses are computed for all sites in input files.
 	\item \verb|<response type>| can be \verb|---Tipper|,  \verb|--Impedance_Tensor|, \verb|--Apparent_Resistivity|, \verb|--Impedance_Phase| for now. The default value is \verb|--Impedance_Tensor|.
 	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be \textit{appended}, not rewritten.
 	\item \verb|--noise <nl>| can be ommitted. If present \verb|<nl>| set the  level threshold to (random Gaussian) noise to add to synthetic respones. It should be relative noise for impedances or absolute one for tippers. If ommitted the default noise threshold is applied
@@ -792,11 +795,11 @@ The first column of output  files contains frequencies, than all components of t
 
 
 \cprotect\subsection{\verb|prepare_initial_model|}
-Utitlity to create the initial model for the inversion. As the pervious one, this utility has a lot of options and tuning parameters.
+Utility to create the initial model for the inversion. As the pervious one, this utility has a lot of options and tuning parameters.
 \begin{verbatim}
 prepare_initial_model  --model <model.json>  --conductivity <conductivity.h5>
 --output  <output-file>  --max-siga <max_cond.h5> --min-siga <min_cond.h5> 
-mask-params  --log-rat-transform --weights-by-dist-3 <obs_loc>
+mask-params  --weights-by-dist-3 <obs_loc>
 \end{verbatim}
 
 where
@@ -813,13 +816,12 @@ where
 
 	\item \verb|--max-siga <max_cond.h5>| may be omitted. If present, the data from \verb|<max_cond.h5>| will be used to prepare \verb|MAX_M| dataset in the output. File \verb|<max_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<max_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
 	\item \verb|--min-siga <min_cond.h5>| may be omitted. If present, the data from \verb|<min_cond.h5>| will be used to prepare \verb|MIN_M| dataset in the output. File \verb|<min_cond.h5>| is the file with conductivity in GEMMIE-compatible format. The negative value in \verb|<min_cond.h5>| means that corresponding cell in the output mask will be set to -1~---~i.e. as not part of inverse domain.
-	\item \verb|--log-rat-transform| may be ommited. If presented $m$ is calculated as $m=\log \frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. The \verb|--max-siga <max_cond.h5>| and \verb|--min-siga <min_cond.h5>| \textit{must} be  presented in this case.
-	\item \verb|--weights-by-dist-3 <obs_data.h5>| may be ommited. If presented calculate weight function for stabilizer (see \ref{initial_model} )
+	\item \verb|--weights-by-dist-3 <obs_data.h5>| may be omitted. If presented calculate weight function for stabilizer (see \ref{initial_model} )
 	      as following $$\mathcal{W}(I_z, I_x, I_y)=\frac{\sum\limits_{obs}\frac{1}{\left|\vr_{obs}-\vr_{I_z, I_x, I_y} \right|^3}}{\mathcal{W}_0}, $$ where $\left|\vr_{obs}-\vr_{I_z, I_x, I_y} \right|$ is distance between observation site $\vr_{obs}$ and center of the corresponding cell; $\mathcal{W}_0=\sum\limits_{I_z, I_x, I_y}\sum\limits_{obs}\frac{1}{\left|\vr_{obs}-\vr_{I_z, I_x, I_y} \right|^3}$. The 	\verb|<obs_data.h5>| is the same as in case of \verb|--voronoi-mask|.
 	\item Other options  will be explained later \dots May be. Stay tuned
 \end{itemize}
 
-The \verb|prepare_initial_model| uses integral average conductivity over the inverse cell $\sigma^{av}_V=\frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$ to calculate $m$.  If the initial conductivity is larger (smaller), corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$. The default transformation is  as $m_V=\log \sigma^{av}_V$. If \verb|--log-rat-transform| is presented $m_V=\log \frac{\sigma_V^{av}-\sigma^{min}_{V}}{\sigma^{max}_V-\sigma^{av}_{V}}$.
+The \verb|prepare_initial_model| uses integral average conductivity over the inverse cell $\sigma^{av}_V=\frac{\int\limits_V \sigma(\mathbf{r})d\mathbf{r}}{\int\limits_V d\mathbf{r}}$ to calculate $m$.  If the initial conductivity is larger (smaller), corresponding value in \verb|<max_cond.h5>| (in \verb|<min_cond.h5>|) the value from the \verb|<max_cond.h5>| (\verb|<min_cond.h5>|) is used to calculate $m$. This utility use transformation $m=\frac{\log\sigma}{\log \sigma_0}$  only.
 
 \cprotect\subsection{\verb|prepare_simple_earth|}
 Utility to create the spherical or Cartesian conductivity distribution by using the data about topography, sediment thickness, oceanic conductivity and sediments conductivity.
@@ -833,9 +835,9 @@ prepare_simple_earth --model <model.json> --conductivity <cond.h5>
 	\item \verb|<model.json>|  is the name of the json file with \verb|Anomaly|, \verb|Background| and \verb|Projection| (in Cartesian case, see below) sections in GEMMIE format. The landmass conductivity will be taken as the background conductivity at the corresponding depth.
 	\item \verb|<output-file>| is the name of the output file. Note that \verb|<output-file>| will be  rewritten.
 	\item \verb|<cond.h5>| is the name of the file with lateral distribution of oceanic and sediments conductivity, and some other data. The format is some HDF5 file without any warranty that this format will be the same in a future
-	\item \verb|<globe_topo.h5>| is the name of the file with topography data. Use it if  topography resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
+	\item \verb|<globe_topo.h5>| is the name of the file with topography data. Use it if  topography resolution in \verb|<cond.h5>| is not good enough for you. May be omitted.The format is some HDF5 file without any warranty that this format will be the same in a future.
 
-	\item \verb|<sed_thick.h5>| is the name of the file with sediments thickness data. Use it if the sediments thickness  resolution in \verb|<cond.h5>| is not good enough for you. May be ommitied.The format is some HDF5 file without any warranty that this format will be the same in a future.
+	\item \verb|<sed_thick.h5>| is the name of the file with sediments thickness data. Use it if the sediments thickness  resolution in \verb|<cond.h5>| is not good enough for you. May be omitted.The format is some HDF5 file without any warranty that this format will be the same in a future.
 	\item \verb|--rotate| if present the original input data will be rotated along equator by 180 degrees.
 	\item \verb|--ocean-only| if present the input information about sediments will be ignored and output model will contain ocean only.
 	\item Other options  will be explained later \dots Stay tuned
@@ -873,11 +875,11 @@ or
 
 For the meaning of values please see \ref{calc_responses} and general theory for Transverse Mercator or Lambert Conformal Conic projection. If \verb|"Type"| is not \verb|"tm"| or \verb|"llc"| and utilities are build with use of PROJ library, \verb|"Type"| is interpreted as so-called \textit{proj-string} and should contain all information about projection. See documentation for \verb|PROJ| library. The \textit{proj-string} from example above means Transverse Mercator projection with WGS 84 ellipsoid and pole located somewhere in New Zealand.
 
-\cprotect\subsection{\verb|convert_for_visualisation|}
-Utility to prepare files (.xdmf and .h5) that can be visualised by Paraview software.
+\cprotect\subsection{\verb|convert_for_visualization|}
+Utility to prepare files (.xdmf and .h5) that can be visualized by Paraview software.
 
 \begin{verbatim}
-convert_for_visualisation  --model <model.json> --input <m_data.h5>
+convert_for_visualization  --model <model.json> --input <m_data.h5>
 --output <out_name> 
 \end{verbatim}
 

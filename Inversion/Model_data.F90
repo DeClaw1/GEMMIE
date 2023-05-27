@@ -353,7 +353,7 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         INTEGER(HID_T) :: file_id
-        INTEGER :: L, MV, sig2m, sig2m2(2)
+        INTEGER :: L, MV, sig2m_file, sig2m_solver
         LOGICAL:: sig2m_leg
         LOGICAL :: chk_w
         CALL OPEN_FILE_RD(fname, file_id, mpi)
@@ -375,27 +375,26 @@ CONTAINS
         IF (mpi%master) THEN
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig0_NAME, m_data%sigma0)
             
-            sig2m=-1
-            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig2M_NAME, sig2m)
-            sig2m_leg=sig2m ==-1
+            sig2m_file=-1
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig2M_NAME, sig2m_file)
+            sig2m_leg=sig2m_file ==-1
            
-            IF (sig2m_leg) sig2m=TRY_TO_GUESS_SIGMA_2_M(file_id)
+            IF (sig2m_leg) sig2m_file=TRY_TO_GUESS_SIGMA_2_M(file_id)
             IF (ALLOCATED(D)) THEN
                 IF (OBJECT_EXISTS(file_id, D_E_nm)) THEN
                     CALL READ_ARRAY(file_id, D_E_nm, D)
                 ENDIF
             ENDIF
-            sig2m2=m_data%sigma2m
-            IF (sig2m >= M_AS_LOG_SIGMA  ) THEN
-                CALL PRINTF_LOG('Assumed M paramtertization in input file: ', sig2m)
-                sig2m2(1)=sig2m
+            sig2m_solver=m_data%sigma2m
+            IF (sig2m_file >= M_AS_LOG_SIGMA  ) THEN
+                CALL PRINTF_LOG('Assumed M paramtertization in input file: ', sig2m_file)
             ENDIF
 
-            CALL GET_BND_DATA(file_id, L, 'MAX',  m_data%sigma0, sig2m2, m_data%max_m,  m_data%u_bnd)
+            CALL GET_BND_DATA(file_id, L, 'MAX',  m_data%sigma0, sig2m_file, sig2m_solver, m_data%max_m,  m_data%u_bnd)
 
-            CALL GET_BND_DATA(file_id, L, 'MIN',  m_data%sigma0, sig2m2, m_data%min_m, m_data%l_bnd)
+            CALL GET_BND_DATA(file_id, L, 'MIN',  m_data%sigma0, sig2m_file, sig2m_solver, m_data%min_m, m_data%l_bnd)
 
-            CALL GET_M_VALUES(file_id, L, sig2m,  m_data)
+            CALL GET_M_VALUES(file_id, L, sig2m_file,  m_data)
 
             IF (OBJECT_EXISTS(file_id, M_WEIGHTS_NAME)) THEN
                 ALLOCATE(m_data%m_weights(1:L))
@@ -443,12 +442,12 @@ CONTAINS
         IF (OBJECT_EXISTS(file_id, MIN_M_NAME)) RES=MAX(RES, M_AS_LOG_SIGMA)
     ENDFUNCTION
 
-    SUBROUTINE GET_BND_DATA(file_id, L, mm,  sig0, s2m, def_sig_val, bnd)
+    SUBROUTINE GET_BND_DATA(file_id, L, mm,  sig0, s2m_file, s2m_sol, def_sig_val, bnd)
         INTEGER(HID_T), INTENT(IN) :: file_id
         INTEGER, INTENT(IN) :: L
         CHARACTER(len=*), INTENT(IN) :: mm
         REAL(DP), INTENT(IN) :: sig0
-        INTEGER, INTENT(IN) :: s2m(2)
+        INTEGER, INTENT(IN) :: s2m_file, s2m_sol
         REAL(DP), INTENT(IN) :: def_sig_val
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: bnd(:)
         CHARACTER(len=MAX(LEN_TRIM(MAX_M_NAME), LEN_TRIM(MAX_SIGMA_NAME), LEN_TRIM(mm))) :: ds_bnd
@@ -458,16 +457,16 @@ CONTAINS
         ds_bnd(1:3)=mm
         CALL LOAD_BND_DATA(file_id, ds_bnd, L, bnd )
         IF (ALLOCATED(bnd)) THEN
-            SELECTCASE (s2m(1))
+            SELECTCASE (s2m_file)
                 CASE(M_AS_LOG_SIGMA)
                 CASE(M_AS_LOG_RT_SIGMA)
-                    IF (ALLOCATED(bnd)) bnd=LOG_TRANSFORM_FWD(bnd, sig0)
+                     bnd=LOG_TRANSFORM_FWD(bnd, sig0)
+                     IF (s2m_sol==M_AS_LOG_RT_SIGMA) THEN
+                         bnd=LOG_TRANSFORM_INV(bnd, sig0)
+                     ENDIF
                 CASE(M_AS_LOG_RT_LOG_SIGMA)
             ENDSELECT
 
-            IF (s2m(2)==M_AS_LOG_RT_SIGMA) THEN
-                bnd=LOG_TRANSFORM_INV(bnd, sig0)
-            ENDIF
             RETURN
         ENDIF
 
@@ -475,7 +474,7 @@ CONTAINS
         ds_bnd(1:3)=mm
         CALL LOAD_BND_DATA(file_id, ds_bnd, L, bnd )
         IF (ALLOCATED(bnd)) THEN
-            SELECTCASE (s2m(2))
+            SELECTCASE (s2m_sol)
                 CASE(M_AS_LOG_SIGMA)
                     bnd=LOG_TRANSFORM_FWD(bnd, sig0)
                 CASE(M_AS_LOG_RT_SIGMA)
@@ -485,7 +484,7 @@ CONTAINS
             RETURN
         ENDIF
         ALLOCATE(bnd(1:L))
-        SELECTCASE (s2m(2))
+        SELECTCASE (s2m_sol)
             CASE(M_AS_LOG_SIGMA)
                 bnd=LOG_TRANSFORM_FWD(def_sig_val, sig0)
             CASE(M_AS_LOG_RT_SIGMA)
