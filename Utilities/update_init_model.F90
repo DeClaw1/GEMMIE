@@ -131,6 +131,10 @@ CONTAINS
             CALL LOAD_M_VALUES_BY_FNAME(m_file, m_val, m_type, mod_info(1))
             IF (m_type>=M_AS_LOG_SIGMA) THEN
                 CALL M_2_M_DATA(m_val, m_type, m_data)
+            ELSE
+                CALL LOGGER("Let's hope that $m$ from "//m_file//&
+                    " are consitent with initial model from "//run_data%inv_input%initial_model_file)
+                m_data%m=m_val
             ENDIF
 
             IF (mod_info(1)>0)  CALL PRINTF_LOG('Misfit: ', mod_info(1))
