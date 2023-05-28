@@ -179,19 +179,7 @@ CONTAINS
                         ENDIF
                     ENDIF
                     IF (K>0)    CALL PRINTF_LOG('Number of values at boundaries: ', K)
-                    SELECTCASE (inv_params%sigma2m)
-                        CASE(M_AS_LOG_SIGMA)
-                            CALL LOGGER ('Parametrization: M = log (sigma)' )
-                        CASE(M_AS_LOG_RT_SIGMA)
-                            CALL LOGGER ('Parametrization: M = log ((sigma-sigma_min)/(sigma_max-sigma))' )
-                        CASE(M_AS_LOG_RT_LOG_SIGMA)
-                            CALL LOGGER ('Parametrization: M = log ((log(sigma)-log(sigma_min))/(log(sigma_max)-log(sigma)))' )
-                        CASE DEFAULT
-                            CALL PRINTF_ERR("Incorrect parametrization type: ", run_data%inv_input%sigma2m)
-                            CALL PRINTF_ERR("Correct parametrization types are: ", [M_AS_LOG_SIGMA, M_AS_LOG_RT_SIGMA, &
-                            M_AS_LOG_RT_LOG_SIGMA])
-                            STOP 9
-                    ENDSELECT
+                    CALL PRINT_M_PARAMETRIZATION(inv_params%sigma2m, 'solver')
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)

@@ -518,7 +518,7 @@ CONTAINS
 
     SUBROUTINE UPDATE_X_WRP(func_data, new_data)
         CLASS(*), POINTER, INTENT(IN) :: func_data
-        CLASS(*), POINTER, INTENT(IN) :: new_data
+        CLASS(*),  INTENT(IN) :: new_data
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
                 SELECTTYPE(new_data)
