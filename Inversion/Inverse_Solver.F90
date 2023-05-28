@@ -37,11 +37,11 @@ MODULE INVERSE_SOLVER_MODULE
     CHARACTER(len=*), PARAMETER :: STATIONS_IND_FILE="Stations_in_use.lst"
 
 
-    INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
-    INTEGER, PARAMETER ::LBFGS_NEW_X =2
-    INTEGER, PARAMETER ::LBFGS_ERROR =3
-    INTEGER, PARAMETER ::LBFGS_CONVERGED =4
-    INTEGER, PARAMETER ::LBFGS_STOP =5
+    INTEGER, PARAMETER :: LBFGS_FWD_RUN =1
+    INTEGER, PARAMETER :: LBFGS_NEW_X =2
+    INTEGER, PARAMETER :: LBFGS_ERROR =3
+    INTEGER, PARAMETER :: LBFGS_CONVERGED =4
+    INTEGER, PARAMETER :: LBFGS_STOP =5
 
 
     INTEGER, PARAMETER :: COMPUTE_FG=1
@@ -156,6 +156,7 @@ CONTAINS
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER  :: func_ptr
         PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
         PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER :: chk_ptr
+        PROCEDURE(UPDATE_FUNC_DATA_TYPE), POINTER :: upd_ptr
         CLASS(*), POINTER :: p_inv_problem
         INTEGER :: I
         ASSOCIATE(mpi=>inv_problem%mpi, &
@@ -222,9 +223,10 @@ CONTAINS
                 func_ptr=>CALCULATE_TARGET_FUNCTION_WRP
                 grad_ptr=>CALCULATE_GRADIENT_WRP
                 chk_ptr=>SMALL_MISFIT_WRP
+                upd_ptr=>UPDATE_X_WRP
 
                 CALL LBFGS_METHOD(lbfgs_prms, func_ptr, grad_ptr, &
-                    chk_ptr, p_inv_problem,  x)
+                    chk_ptr, upd_ptr, p_inv_problem,  x)
 
                 cmd=STOP_CALCULATION
                 CALL BROADCAST(cmd, mpi)
@@ -245,6 +247,7 @@ CONTAINS
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER  :: func_ptr
         PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
         PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER :: chk_ptr
+        PROCEDURE(UPDATE_FUNC_DATA_TYPE), POINTER :: upd_ptr
         CLASS(*), POINTER :: p_inv_problem
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
@@ -284,9 +287,10 @@ CONTAINS
                 func_ptr=>CALCULATE_MISFIT_FOR_FIXED_SOLUTION_WRP
                 grad_ptr=>CALCULATE_GRADIENT_FOR_FIXED_SOLUTION_WRP
                 chk_ptr=>SMALL_MISFIT_WRP
+                upd_ptr=>NULL()
 
                 CALL LBFGS_METHOD(lbfgs_prms, func_ptr, grad_ptr, &
-                    chk_ptr, p_inv_problem,  x)
+                    chk_ptr, upd_ptr,  p_inv_problem,  x)
 
                 cmd=STOP_CALCULATION
                 CALL BROADCAST(cmd, mpi)
@@ -512,6 +516,18 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
+    SUBROUTINE UPDATE_X_WRP(func_data, new_data)
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        CLASS(*), POINTER, INTENT(IN) :: new_data
+        SELECTTYPE(func_data)
+            TYPE IS (INVERSE_PROBLEM)
+                SELECTTYPE(new_data)
+                    TYPE IS (LOGICAL)
+                        func_data%prev_sol_as_guess=new_data
+                ENDSELECT
+        ENDSELECT
+    ENDSUBROUTINE
+
     SUBROUTINE CALCULATE_MISFIT_FOR_FIXED_SOLUTION_WRP(x, inv_problem, res)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: inv_problem
@@ -718,10 +734,18 @@ CONTAINS
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
                 res_fields=>inv_problem%fwd_problem%res_fields)
+            CALL BROADCAST(inv_problem%prev_sol_as_guess, mpi)
+
+            IF (inv_problem%prev_sol_as_guess) THEN
+                CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
+                inv_problem%prev_sol_as_guess=.FALSE.
+            ELSE
+                CALL LOGGER('LINE_SEARCH ?')
+            ENDIF
+
             CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(inv_problem%fwd_problem, &
                 run_data%inv_input%store_kernels)
             
-            CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
             run_data%USE_PRESTORED_NORMAL_FIELDS=.TRUE.
         END ASSOCIATE
 

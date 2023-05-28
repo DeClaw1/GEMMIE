@@ -11,7 +11,7 @@ MODULE OPTIMIZATION_MODULE
     PRIVATE
 
     INTERFACE 
-        SUBROUTINE CALC_TARGET_FUNC_TYPE(x, func_data, res)
+        SUBROUTINE CALC_TARGET_FUNC_TYPE(x, func_data, res )
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
             CLASS(*), POINTER :: func_data
@@ -32,6 +32,10 @@ MODULE OPTIMIZATION_MODULE
             LOGICAL  :: res
         ENDFUNCTION
 
+        SUBROUTINE UPDATE_FUNC_DATA_TYPE(func_data, new_data) 
+            CLASS(*), INTENT(IN), POINTER :: func_data
+            CLASS(*), INTENT(IN):: new_data
+        ENDSUBROUTINE
     ENDINTERFACE
 
     INTERFACE OPT_SOLVER_LOG
@@ -103,6 +107,7 @@ MODULE OPTIMIZATION_MODULE
     PUBLIC :: CALC_TARGET_FUNC_TYPE
     PUBLIC :: CALC_GRADIENT_TYPE
     PUBLIC :: CHECK_SMALL_FUNC_TYPE
+    PUBLIC :: UPDATE_FUNC_DATA_TYPE
     PUBLIC :: STORE_LBFGS_STATE
 
     PUBLIC :: LBFGS_DATA, LBFGS_STATE
@@ -112,11 +117,12 @@ MODULE OPTIMIZATION_MODULE
 
 CONTAINS
 
-    SUBROUTINE LBFGS_METHOD(lbfgs_prms, func_ptr, grad_ptr, chk_ptr, func_data,  x_res)
+    SUBROUTINE LBFGS_METHOD(lbfgs_prms, func_ptr, grad_ptr, chk_ptr, upd_ptr, func_data,  x_res)
         TYPE(LBFGS_DATA), INTENT(INOUT) :: lbfgs_prms
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
         PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
         PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        PROCEDURE(UPDATE_FUNC_DATA_TYPE), POINTER, INTENT(IN) :: upd_ptr
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT):: x_res(:)
         INTEGER,  PARAMETER    :: iprint = 1
@@ -189,6 +195,9 @@ CONTAINS
                     CASE (LBFGS_NEW_X)
                         IF (ASSOCIATED(lbfgs_prms%STORE_STATE)) THEN
                             CALL lbfgs_prms%STORE_STATE(lbfgs_prms%state, lbfgs_prms%store_name)
+                        ENDIF
+                        IF (ASSOCIATED(upd_ptr)) THEN
+                            CALL upd_ptr(func_data, .TRUE.)
                         ENDIF
                         CYCLE LBFGS_LOOP
                     CASE DEFAULT

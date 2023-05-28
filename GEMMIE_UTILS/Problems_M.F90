@@ -48,6 +48,7 @@ MODULE PROBLEMS_MODULE
         REAL(DP) :: t_func
         LOGICAL :: use_computed_grad=.FALSE.
         LOGICAL :: store_grad=.FALSE.
+        LOGICAL :: prev_sol_as_guess=.FALSE.
         INTEGER :: w_by_grad=-1
         REAL(DP), ALLOCATABLE :: grad_per_cell(:,:,:)
         INTEGER :: K_func=0

@@ -298,6 +298,7 @@ CONTAINS
     SUBROUTINE INITIALAIZE_M(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER :: loc_size(3), I
+        REAL(DP), ALLOCATABLE :: m0(:)
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -316,17 +317,22 @@ CONTAINS
             m_data%max_m=inv_problem%fwd_problem%run_data%inv_input%max_sig
 
             CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
-                mpi, m_data,  inv_problem%D_E)
+                mpi, m_data,  inv_problem%D_E, m0)
 
             IF (NEED_M0(SK) ) THEN
                 ALLOCATE(inv_problem%m0(SIZE(m_data%m)))
+                IF ( .NOT. ALLOCATED(m0)) THEN
+                    ALLOCATE(m0(SIZE(m_data%m)))
+                    m0=m_data%m
+                ENDIF
                 IF (SK /= STAB_M_DIFF_NORM) THEN
                     DO I=1, SIZE(m_data%m)
-                        inv_problem%m0(I)=M_TO_LOG_SIGMA(m_data, I)
+                        inv_problem%m0(I)=M_TO_LOG_SIGMA(m_data, m0, I)
                     ENDDO
                 ELSE
-                    inv_problem%m0=m_data%m
+                    inv_problem%m0=m0
                 ENDIF
+                DEALLOCATE(m0)
             ENDIF
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
              
