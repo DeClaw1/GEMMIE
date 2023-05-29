@@ -906,7 +906,7 @@ update_init_model  --model <model.json> --input <m_data.h5>
 	\item \verb|<out_name.h5>|  the name of  output HDF5 file
 	\item \verb|<m_data.h5>| the file with \verb|M_values| to be used as new ones. All other model parameters are copied from the initial model from \verb|<model.json>|
 	\item One can use \verb|--input-num <N>| instead of \verb|--input <m_data.h5>|. In this case the \verb|M_values| are taken from the \verb|<N>|-th iteration.
-	\item If flag \verb|--add-m-ref| is provided then initial model from \verb|<model.json>| is used as reference model in \verb|<out_name.h5>|
+	\item If flag \verb|--add-m-ref| is provided then reference (if present) or initial model from the corresonding file from  \verb|<model.json>| is put as reference model in \verb|<out_name.h5>|
 \end{itemize}
 
 \cprotect\subsection{\verb|project_data|}
