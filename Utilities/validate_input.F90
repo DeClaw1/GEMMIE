@@ -301,14 +301,19 @@ CONTAINS
          INTEGER :: Iz
          REAL(DP) :: min_sg, max_sg
          REAL(DP), ALLOCATABLE :: sigb(:)
+         CHARACTER(len=1024) :: msg
          IF (run_data%solver%Spherical) RETURN
          IF (.NOT. ALLOCATED(run_data%siga)) RETURN
          CALL GET_SIGB_FOR_ANOMALY(run_data%work_bkg, run_data%CART_Anomaly, sigb)
+         CALL LOGGER('Layer |  Contrast  | sig3D_max | sig3D_min |   sig_bkg')
          ASSOCIATE (siga=>run_data%siga) 
              DO Iz=1, SIZE(siga,1)
                  min_sg=MINVAL(siga(Iz,:,:))
                  max_sg=MAXVAL(siga(Iz,:,:))
-                 PRINT*, 'At layer ', Iz, 'contrast: ', MAX(sigb(Iz)/min_sg, max_sg/sigb(Iz)), '#', max_sg, min_sg, sigb(Iz)
+                  WRITE(msg, '(I5 A3 F10.2 A3 ES9.2E2 A3 ES9.2E2 A3 ES9.2E2 )')   Iz, ' | ', &
+                      MAX(sigb(Iz)/min_sg, max_sg/sigb(Iz)), ' | ',&
+                      max_sg, ' | ',  min_sg, ' | ',  sigb(Iz)
+                CALL LOGGER(msg)
              ENDDO
          END ASSOCIATE
     ENDSUBROUTINE
