@@ -70,8 +70,8 @@ CONTAINS
         COMPLEX(REALPARM),INTENT(IN)::siga
         REAL(REALPARM),INTENT(IN)::S
         COMPLEX(REALPARM)::E(EX:EZ,0:SIZE(Ac,2)-1,0:SIZE(Ac,3)-1,0:SIZE(Ac,4)-1)
-        COMPLEX(REALPARM)::asiga,d1(EX:EZ,0:SIZE(Ac,2)-1,0:SIZE(Ac,3)-1,0:SIZE(Ac,4)-1)
-        COMPLEX(REALPARM)::d2(EX:EZ,0:SIZE(Ac,2)-1,0:SIZE(Ac,3)-1,0:SIZE(Ac,4)-1)
+        COMPLEX(REALPARM)::asiga,d1
+        COMPLEX(REALPARM)::d2
         REAL(REALPARM)::Sn
         INTEGER::Px,Py,Pz
         INTEGER::Ix,Iy,Iz,Ic
@@ -84,9 +84,9 @@ CONTAINS
                 DO Iz=0,Pz
                     Sn=CALC_SQR_NORM(Ix,Iy,Iz)/S
                     DO Ic=EX,EZ 
-                        d1(Ic,Iz,Ix,Iy)=E0(Ic,Iz,Ix,Iy)*asiga
-                        d2(Ic,Iz,Ix,Iy)=d1(Ic,Iz,Ix,Iy)-Ac(Ic,Iz,Ix,Iy)*Sn
-                        E(Ic,Iz,Ix,Iy)=d2(Ic,Iz,Ix,Iy)*sqsigb
+                        d1=E0(Ic,Iz,Ix,Iy)*asiga
+                        d2=d1-Ac(Ic,Iz,Ix,Iy)*Sn
+                        E(Ic,Iz,Ix,Iy)=d2*sqsigb
                     ENDDO
                 ENDDO
             ENDDO

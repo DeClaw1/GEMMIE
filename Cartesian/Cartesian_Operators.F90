@@ -16,7 +16,8 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     USE ARRAYS_UTILITIES
     USE ALIGNED_MEMORY_MANAGER
 
-#ifdef MERGE_PGIEM2G
+#ifndef NO_PGIEM2G
+#define USE_PGIEM2G
     USE PGIEM2G_API_MODULE, ONLY:&
         PREPARE_PGIEM2G_RUN, &
         PGIEM2G_PREPARE_OPERATOR_A2A=>PREPARE_OPERATOR_A2A, &
@@ -78,7 +79,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     ENDTYPE 
 
     TYPE :: OPERATOR_D2D_MATCH_CART
-#ifdef MERGE_PGIEM2G
+#ifndef NO_PGIEM2G
         TYPE (PGIEM2G_OPERATOR_A2A) ::IE_OP 
 #endif
         TYPE(MPI_STATE_TYPE):: mpi
@@ -365,7 +366,6 @@ CONTAINS
 
         IF (ALLOCATED(E0)) THEN
             CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E0, A2A_op%mpi, pE0)
-!            CALL SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE0)
             CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
         ELSE
             IF (ASSOCIATED(pE0)) pE0=pE_bkg
@@ -767,13 +767,17 @@ CONTAINS
             CALL APPLY_OPERATOR_A2A_CART(A2A_OP, E_guess(I)%A, F_guess(I)%A, &
                APPLY_GREENS_TENSOR_TO_FIELD)
            F_guess(I)%A=E_guess(I)%A-F_guess(I)%A
+           CALL APPLY_A2A_LEFT_PRECONDITIONER(A2A_OP, F_guess(I)%A)
+
         ENDDO
+        E_res=E_bkg
+        CALL APPLY_A2A_LEFT_PRECONDITIONER(A2A_OP, E_res)
         DO I=1, SIZE(E_guess)
             DO J=I, SIZE(E_guess)
                 A(I,J)=DOT_PRODUCT_ARR2(F_guess(I), F_guess(J))
                 A(J,I)=CONJG(A(I,J))
             ENDDO
-            B(I)=DOT_PRODUCT_ARR(SIZE(E_bkg), F_guess(I)%A, E_bkg)
+            B(I)=DOT_PRODUCT_ARR(SIZE(E_bkg), F_guess(I)%A, E_res)
         ENDDO
         CALL GET_ARRAY_SUM(A, A2A_OP%mpi)
         CALL GET_ARRAY_SUM(B, A2A_OP%mpi)
@@ -781,13 +785,14 @@ CONTAINS
         CALL SOLVE_CMPLX_SLE(A,B)
 
         IF (PRESENT(REL_M)) THEN
-            E_res=-E_bkg
+            M(2)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
+
+            E_res=-E_res
             DO I=1, SIZE(E_guess)
                 E_res=E_res+B(I)*F_guess(I)%A
             ENDDO
 
             M(1)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
-            M(2)=DOT_PRODUCT_ARR(SIZE(E_res), E_bkg, E_bkg)
             CALL GET_ARRAY_SUM(M, A2A_op%mpi)
             REL_M=REAL(M, DP)
             REL_M=SQRT(REL_M)
@@ -799,7 +804,35 @@ CONTAINS
         DO I=1, SIZE(E_guess)
             E_res=E_res+B(I)*E_guess(I)%A
         ENDDO
+    ENDSUBROUTINE
 
+    SUBROUTINE APPLY_A2A_LEFT_PRECONDITIONER(A2A_op, E)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP 
+        COMPLEX(DP),  INTENT(INOUT)::E(:,:,0:,0:,0:,:,: )
+        INTEGER::Iz
+        INTEGER::Ix, Iy, Icmp
+        INTEGER::Ipx,Ipy,Ipz
+        REAL(DP)::S
+#ifndef NO_PGIEM2G
+
+        DO Iy=1, SIZE(E,7)
+            DO Ix=1, SIZE(E,6)
+                DO Ipy=0, SIZE(E, 5)-1
+                    DO Ipx=0, SIZE(E,4)-1
+                        DO Ipz=0, SIZE(E,3)-1
+                            DO Icmp=1, 3
+                                DO Iz=1, SIZE(E, 1)
+                                    S=A2A_OP%IE_OP%col%sqdz(Iz)/A2A_OP%ie_op%col%pnorm(Ipz,Ipx,Ipy)
+                                    E(Iz,Icmp, Ipz,Ipx,Ipy,Ix,Iy)=A2A_OP%IE_OP%sqsigb(Iz)*&
+                                        &E(Iz,Icmp, Ipz,Ipx,Ipy,Ix,Iy)*S
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+#endif
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_CMPLX_SLE(A,fx)
