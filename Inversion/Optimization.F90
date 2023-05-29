@@ -99,6 +99,7 @@ MODULE OPTIMIZATION_MODULE
     CHARACTER (len=*), PARAMETER :: A_msg= "BB alpha:"
 
     INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
+    INTEGER, PARAMETER ::LBFGS_ZERO_IT =-1
     INTEGER, PARAMETER ::LBFGS_NEW_X =2
     INTEGER, PARAMETER ::LBFGS_ERROR =3
     INTEGER, PARAMETER ::LBFGS_CONVERGED =4
@@ -177,7 +178,7 @@ CONTAINS
                 Itask=TASK_STR_2_NUM(task)
 
                 SELECTCASE(Itask)
-                    CASE (LBFGS_FWD_RUN)
+                    CASE (LBFGS_FWD_RUN, LBFGS_ZERO_IT)
                         CALL func_ptr(x, func_data, f)
                         IF (ASSOCIATED(chk_ptr)) THEN
                             is_small=chk_ptr(f, func_data)
@@ -186,6 +187,11 @@ CONTAINS
                             ENDIF
                         ENDIF
                         CALL grad_ptr(x, func_data, g)
+                        IF (Itask==LBFGS_ZERO_IT) THEN
+                            IF (ASSOCIATED(upd_ptr)) THEN
+                                CALL upd_ptr(func_data, .TRUE.)
+                            ENDIF
+                        ENDIF
                     CASE (LBFGS_STOP, LBFGS_CONVERGED, LBFGS_ERROR)
                         IF (ASSOCIATED(lbfgs_prms%STORE_STATE)) THEN
                             CALL lbfgs_prms%STORE_STATE(lbfgs_prms%state, lbfgs_prms%store_name)
@@ -215,6 +221,7 @@ CONTAINS
         Itask=LBFGS_STOP
         IF (task(1:2)=='FG') THEN
             Itask=LBFGS_FWD_RUN
+            IF (task(4:5)=='ST') Itask=LBFGS_ZERO_IT
         ELSEIF(task(1:5)=='NEW_X') THEN
             Itask=LBFGS_NEW_X
         ELSEIF(task(1:5)=='ERROR') THEN

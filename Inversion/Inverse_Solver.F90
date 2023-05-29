@@ -734,14 +734,7 @@ CONTAINS
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
                 res_fields=>inv_problem%fwd_problem%res_fields)
-            CALL BROADCAST(inv_problem%prev_sol_as_guess, mpi)
-
-            IF (inv_problem%prev_sol_as_guess) THEN
-                CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
-                inv_problem%prev_sol_as_guess=.FALSE.
-            ELSE
-                CALL LOGGER('LINE_SEARCH ?')
-            ENDIF
+            CALL UPDATE_INITIAL_GUESS_FOR_FWD_PROBLEMS(inv_problem)
 
             CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(inv_problem%fwd_problem, &
                 run_data%inv_input%store_kernels)
@@ -757,6 +750,28 @@ CONTAINS
             +inv_problem%lambda*inv_problem%stab_val
         CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit2, &
             inv_problem%lambda*inv_problem%stab_val])
+    ENDSUBROUTINE
+
+
+    SUBROUTINE UPDATE_INITIAL_GUESS_FOR_FWD_PROBLEMS(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                res_fields=>inv_problem%fwd_problem%res_fields, &
+                adjoint_fields=>inv_problem%adjoint_fields)
+
+            CALL BROADCAST(inv_problem%prev_sol_as_guess, mpi)
+
+            IF (inv_problem%prev_sol_as_guess) THEN
+                CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
+                CALL CP_SOLUTION_TO_GUESS(adjoint_fields%fields)
+            ELSE
+                CALL LOGGER('LINE_SEARCH ?')
+            ENDIF
+
+            inv_problem%prev_sol_as_guess=.FALSE.
+        END ASSOCIATE
     ENDSUBROUTINE
 
 
@@ -1484,7 +1499,6 @@ CONTAINS
         COMPLEX(DP), INTENT(IN) :: H_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
         COMPLEX(DP), INTENT(IN) :: Hb_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
 
-        REAL(DP)  :: X(2,2), Y(2,2)
         INTEGER :: Ns, I 
         
         ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
@@ -1551,7 +1565,6 @@ CONTAINS
                         gradient, grad_per_cell)
                 ENDDO
             ENDIF
-            CALL CP_SOLUTION_TO_GUESS(adjoint_fields)
             fwd_problem%run_data%Adjoint_problem=.FALSE.
 
 
