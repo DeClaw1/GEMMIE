@@ -260,7 +260,7 @@ CONTAINS
         ALLOCATE( Wy(Ngauss, SIZE(sig_out,3)), Iy1(Ngauss, SIZE(sig_out, 3)))
 
         DO Iz=1, SIZE(sig_out, 1)
-            CALL GET_GAUSS_WEIGHTS_NODES(Zc_in(Iz-1:Iz), tmp_g, Wz(:, Iz))
+            CALL GET_GAUSS_WEIGHTS_NODES(Zc_out(Iz-1:Iz), tmp_g, Wz(:, Iz))
             Wz(:, Iz)=Wz(:, Iz)/(Zc_out(Iz)-Zc_out(Iz-1))
             DO Izg=1, Ngauss
                 Iz1(Izg, Iz)=BIN_SEARCH_INTERVAL(Zc_in, tmp_g(Izg))
@@ -268,7 +268,7 @@ CONTAINS
         ENDDO
 
         DO Ix=1, SIZE(sig_out, 2)
-            CALL GET_GAUSS_WEIGHTS_NODES(Xc_in(Ix-1:Ix), tmp_g, Wx(:, Ix))
+            CALL GET_GAUSS_WEIGHTS_NODES(Xc_out(Ix-1:Ix), tmp_g, Wx(:, Ix))
             Wx(:, Ix)=Wx(:, Ix)/(Xc_out(Ix)-Xc_out(Ix-1))
             DO Ixg=1, Ngauss
                 Ix1(Ixg, Ix)=BIN_SEARCH_INTERVAL(Xc_in, tmp_g(Ixg))
@@ -276,7 +276,7 @@ CONTAINS
         ENDDO
 
         DO Iy=1, SIZE(sig_out, 3)
-            CALL GET_GAUSS_WEIGHTS_NODES(Yc_in(Iy-1:Iy), tmp_g, Wy(:, Iy))
+            CALL GET_GAUSS_WEIGHTS_NODES(Yc_out(Iy-1:Iy), tmp_g, Wy(:, Iy))
             Wy(:, Iy)=Wy(:, Iy)/(Yc_out(Iy)-Yc_out(Iy-1))
             DO Iyg=1, Ngauss
                 Iy1(Iyg, Iy)=BIN_SEARCH_INTERVAL(Yc_in, tmp_g(Iyg))
@@ -284,7 +284,7 @@ CONTAINS
         ENDDO
 
         !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(&
-        !$OMP & Ix, Iy, Iz, Ix1, Iy1, Iz1, &
+        !$OMP & Ix, Iy, Iz, &
         !$OMP & Ixg, Iyg, Izg,  &
         !$OMP & sig0, sig_av) 
         !$OMP DO SCHEDULE(DYNAMIC) COLLAPSE(3)
@@ -296,7 +296,7 @@ CONTAINS
                         DO Ixg=1, Ngauss
                             DO Izg=1, Ngauss
                                 IF (Ix1(Ixg, Ix)>0  .AND. Iy1(Iyg, Iy)>0 .AND.  Iz1(Izg, Iz)>0 ) THEN
-                                    sig0=sig_in(Iz1(Izg, Iz), Ix1(Izg, Iz), Iy1(Iyg, Iy))
+                                    sig0=sig_in(Iz1(Izg, Iz), Ix1(Ixg, Ix), Iy1(Iyg, Iy))
                                 ELSE
                                     sig0=sig_out(Iz, Ix, Iy)
                                 ENDIF
@@ -308,7 +308,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
+       !$OMP ENDDO
         !$OMP ENDPARALLEL
     ENDSUBROUTINE
 

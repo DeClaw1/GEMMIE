@@ -196,7 +196,6 @@ PROGRAM SIMPLE_EARTH
                 ENDIF
             ENDIF
         ENDIF
-
         IF (ALLOCATED(xc)) THEN
             CALL GET_CONDUCTIVITY_CART_NUN(xc, yc, cart_anomaly%z, PROJ, sigma2d,  siga, max_depth)
         ELSE
@@ -597,7 +596,8 @@ CONTAINS
                     sigma2d%sig_uniform, zz, IND, max_depth)
             ENDIF
         ELSE
-
+                RES=VERTICAL_AVERAGED_CONDUCTIVITY(sigma2d, &
+                    sg_g, zz, IND, max_depth)
         ENDIF
     ENDFUNCTION
 
@@ -724,6 +724,7 @@ CONTAINS
         INTEGER :: I, Ir
         CALL GET_GAUSS_WEIGHTS_NODES(zz, zg, Wz)
         Wz=Wz/(zz(2)-zz(1))
+
         RES=R_ZERO
         zero_depth=MIN(DEPTH_TH, ABS(zz(2)-zz(1))/10.0_DP)
         DO I=1, Ngauss_vert
@@ -790,7 +791,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE GET_SIG_BKG_SPH(Anomaly, bkg, zz, sigb)
-        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN):: Anomaly
+        TYPE(SPH_DOMAIN _SHAPE_TYPE), INTENT(IN):: Anomaly
         TYPE (BACKGROUND_TYPE ), INTENT(IN) :: bkg
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: zz(:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: sigb(:)
