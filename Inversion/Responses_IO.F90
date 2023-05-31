@@ -12,6 +12,7 @@ MODULE RESPONSES_IO
     USE MODIFIED_FUNCTIONS_MODULE
     USE RESPONSES_MODULE
     USE LISTS_UTILITIES
+    USE LOAD_INPUT_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -355,8 +356,9 @@ MODULE RESPONSES_IO
             CALL ADD_ATTRIBUTE(resp_id, Base_Station_nm, TRIM(str))
         ENDSUBROUTINE
         
-        SUBROUTINE LOAD_ALL_STATIONS(run_data, mpi, Stations, Base_stations, Nrf, All_st_N)
+        SUBROUTINE LOAD_ALL_STATIONS(run_data, NIE_runs, mpi, Stations, Base_stations, Nrf, All_st_N)
             TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+            TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(INOUT) :: NIE_runs(:)
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
             TYPE (STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
             INTEGER, ALLOCATABLE, INTENT(INOUT) ::  Base_stations(:)
@@ -375,6 +377,8 @@ MODULE RESPONSES_IO
             TYPE(VALS_LIST_INTEGER32) :: bs_list
             CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%obs_responses, mpi, file_id)
            
+            CALL READ_ALL_NIE_RUN_INPUTS(run_data, mpi, NIE_runs)
+
             Nrf=0
             DO I=0, mpi%comm_size-1
                 IF (mpi%me==I) THEN
@@ -389,7 +393,7 @@ MODULE RESPONSES_IO
                                 IF (mpi%master) THEN
                                     CALL ADD_TO_LIST_SORTED(all_stations_lst, Ist)
                                 ENDIF
-                                CALL LOAD_STATION_POSITION(run_data, st_id, Jst, Ist, Stations0, load_resp )
+                                CALL LOAD_STATION_POSITION(run_data, NIE_runs, st_id,  Ist, Stations0(Jst), load_resp )
                                 IF (load_resp) THEN
                                     CALL ADD_TO_LIST_SORTED(loc_stations_lst, Jst)
                                     CALL LOAD_STATION(st_id,  Stations0(Jst), freqs_list, bs_list, Nrf)
@@ -439,31 +443,59 @@ MODULE RESPONSES_IO
             CALL DELETE_LIST(bs_list)
         ENDSUBROUTINE
 
-        SUBROUTINE LOAD_STATION_POSITION(run_data, st_id, Jst, Ist, Stations, load_resp )
-            TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        SUBROUTINE LOAD_STATION_POSITION(run_data, NIE_runs, st_id,  Ist, Station, load_resp )
+            TYPE(RUN_INPUT), INTENT(IN) :: run_data
+            TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
             INTEGER(HID_T), INTENT(IN) ::  st_id
-            INTEGER, INTENT(IN) :: Jst, Ist
-            TYPE (STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
+            INTEGER, INTENT(IN) ::  Ist
+            TYPE (STATION_TYPE),  INTENT(INOUT) :: Station
             LOGICAL, INTENT(OUT) ::  load_resp
             INTEGER :: Nshifts
 
-            Stations(Jst)%N=Ist
+            Station%N=Ist
             Nshifts=1
             IF (ALLOCATED(run_data%Cart_recvs))  Nshifts=SIZE(run_data%Cart_recvs%xshifts)
-            CALL READ_ARRAY(st_id, Coordinates_nm, Stations(Jst)%coords)
-            CALL GET_RECV_GRID_POSITION(run_data, Stations(Jst)%coords, &
-                Stations(Jst)%grid_coords(:,1), load_resp)
+            CALL READ_ARRAY(st_id, Coordinates_nm, Station%coords)
+            CALL GET_RECV_GRID_POSITION(run_data, Station%coords, &
+                Station%grid_coords(:,1), load_resp)
             IF (load_resp) THEN
                 IF (run_data%inv_input%interp_recv) THEN
-                    ALLOCATE(Stations(Jst)%interp_coeffs(Nshifts, NESTED_DEPTH_MAX))
+                    ALLOCATE(Station%interp_coeffs(Nshifts, NESTED_DEPTH_MAX))
                     CALL GET_INV_RAD_INTERP_COEFFS(run_data, &
-                        Stations(Jst)%coords, &
-                        Stations(Jst)%grid_coords(:,1), & 
-                        Stations(Jst)%interp_coeffs(:,1))
+                        Station%coords, &
+                        Station%grid_coords(:,1), & 
+                        Station%interp_coeffs(:,1))
+                    CALL LOAD_NIE_PART(NIE_runs, 2, Station)
                 ENDIF
             ENDIF
-
         ENDSUBROUTINE
+
+        RECURSIVE SUBROUTINE LOAD_NIE_PART(NIE_runs, Idepth, Station)
+            TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
+            INTEGER, INTENT(IN) :: Idepth
+            TYPE (STATION_TYPE),  INTENT(INOUT) :: Station
+            INTEGER :: I_n
+            LOGICAL :: at_proc
+
+            IF ( Idepth>NESTED_DEPTH_MAX) RETURN
+            IF ( .NOT. ASSOCIATED(NIE_runs)) RETURN
+            DO I_n=1, SIZE(NIE_runs)
+                CALL GET_RECV_GRID_POSITION(NIE_runs(I_n)%run_data, Station%coords, &
+                    Station%grid_coords(:, Idepth), at_proc)
+                IF (at_proc) THEN
+                    Station%ind_NIE(Idepth)=I_n
+                    Station%N_NIE=Idepth
+                    CALL GET_INV_RAD_INTERP_COEFFS(NIE_runs(I_n)%run_data, &
+                        Station%coords, &
+                        Station%grid_coords(:, Idepth), & 
+                        Station%interp_coeffs(:, Idepth))
+                    CALL LOAD_NIE_PART(NIE_runs(I_n)%NIE_runs, Idepth+1, Station)
+                    RETURN 
+                ENDIF
+            ENDDO
+        ENDSUBROUTINE
+
+
         SUBROUTINE CHECK_BASE_STATIONS_POSITIONS(st, bs, ubs ) 
             INTEGER, INTENT(IN) :: st(:)
             INTEGER, INTENT(IN) :: bs(:)

@@ -1200,7 +1200,8 @@ CONTAINS
             ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
-
+#define new_extract
+#ifndef new_extract
     SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, fields, E, H)
         TYPE (STATION_TYPE), INTENT(IN) :: Station
         INTEGER, INTENT(IN) :: I_src
@@ -1232,6 +1233,54 @@ CONTAINS
             ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
+#else
+    SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, fields, E, H)
+        TYPE (STATION_TYPE), INTENT(IN) :: Station
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+        COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
+        COMPLEX(DP) :: TMP(SIZE(Station%interp_coeffs,1))
+        INTEGER :: K1, K2, Ic
+        INTEGER :: Id, Ix, Iy
+        INTEGER :: I_nie, J_nie
+        E=C_ZERO
+        H=C_ZERO
+        DO I_nie=1, Station%N_NIE
+            Id=Station%grid_coords(1, I_nie)
+            Ix=Station%grid_coords(2, I_nie)
+            Iy=Station%grid_coords(3, I_nie)
+            K1=(Id-1)*SIZE(Station%interp_coeffs,1)+1
+            K2=(Id)*SIZE(Station%interp_coeffs,1)
+            IF (fields(I_src)%SPHERICAL) THEN
+                PRINT*, "NOT IMPLEMENTED", __FILE__, __LINE__
+                STOP 23
+            ELSE
+                IF (Station%ind_NIE(I_nie)>0) THEN
+                    J_nie=Station%ind_NIE(I_nie)
+                    DO Ic=E_X, E_Z
+                        TMP=fields(I_src)%nested(J_nie)%E_a_out(K1:K2, Ic, Ix, Iy)
+                        E(Ic)=E(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                    DO Ic=H_X, H_Z
+                        TMP=fields(I_src)%nested(J_nie)%H_a_out(K1:K2, Ic, Ix, Iy)
+                        H(Ic)=H(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                ELSE
+                    DO Ic=E_X, E_Z
+                        TMP=fields(I_src)%E_a(K1:K2, Ic, Ix, Iy)+&
+                            fields(I_src)%E_n(K1:K2, Ic, Ix, Iy)
+                        E(Ic)=E(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                    DO Ic=H_X, H_Z
+                        TMP=fields(I_src)%H_a(K1:K2, Ic, Ix, Iy)+&
+                            fields(I_src)%H_n(K1:K2, Ic, Ix, Iy)
+                        H(Ic)=H(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                ENDIF
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
+#endif
 
     SUBROUTINE PREPARE_ADJOINT_SOURCES(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem

@@ -95,6 +95,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, EXTRACT_ANOMALY, LOAD_BACKGROUND_DATA_SPH
     PUBLIC :: IS_SPHERICAL
     PUBLIC :: GET_SIGMA_BND, LOAD_REGULAR_GRID_CART
+    PUBLIC :: READ_ALL_NIE_RUN_INPUTS
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -162,6 +163,59 @@ CONTAINS
         CALL SHOW_GENERAL_INFO(run_data)
     ENDSUBROUTINE
 
+
+    RECURSIVE SUBROUTINE READ_ALL_NIE_RUN_INPUTS(run_data_prev, mpi, NIE_runs)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(INOUT) :: NIE_runs(:)
+        INTEGER :: I_n, Ns
+
+        IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) THEN
+            IF (ASSOCIATED(NIE_runs)) DEALLOCATE(NIE_runs)
+            NIE_runs=>NULL()
+            RETURN
+        ENDIF
+
+        Ns=SIZE(run_data_prev%Sources)
+        ALLOCATE(NIE_runs(SIZE(run_data_prev%NIE_DATA)))
+        DO I_n=1, SIZE(run_data_prev%NIE_DATA)
+            CALL CLEAN_RUN_DATA(NIE_runs(I_n)%run_data)
+            NIE_runs(I_n)%run_data%bkg=run_data_prev%bkg
+            NIE_runs(I_n)%run_data%work_bkg=run_data_prev%work_bkg
+            IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
+                ALLOCATE(NIE_runs(I_n)%run_data%Sources(Ns))
+                NIE_runs(I_n)%run_data%Sources=run_data_prev%Sources
+            ENDIF
+            CALL READ_RUN_DATA_FROM_JSON(&
+                run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
+                NIE_runs(I_n)%run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, NIE_runs(I_n)%run_data)
+            IF (NIE_runs(I_n)%run_data%solver%SPHERICAL) THEN
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), NIE_runs(I_n)%run_data%SPH_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(NIE_runs(I_n)%run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
+            ELSE
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), NIE_runs(I_n)%run_data%CART_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(NIE_runs(I_n)%run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
+            ENDIF
+
+            CALL SHOW_GENERAL_INFO(NIE_runs(I_n)%run_data)
+
+            IF ( ALLOCATED(NIE_runs(I_n)%run_data%NIE_DATA)) THEN
+                CALL READ_ALL_NIE_RUN_INPUTS(NIE_runs(I_n)%run_data, mpi, NIE_runs(I_n)%NIE_runs)
+            ENDIF
+
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success, NIE_STEP, main_dir)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data

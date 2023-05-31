@@ -69,7 +69,9 @@ MODULE RESPONSES_MODULE
         INTEGER  :: Nst !Global station index during calculation
         REAL(DP) :: coords(3) ! x,y,z, or theta, phi, r
         INTEGER  :: grid_coords(3, NESTED_DEPTH_MAX)=-HUGE(1) !z, x, y or r, theta, phi; 
-        REAL(DP), ALLOCATABLE :: interp_coeffs(:,:) 
+        REAL(DP), ALLOCATABLE :: interp_coeffs(:,:)
+        INTEGER :: ind_NIE(1:NESTED_DEPTH_MAX)=-1
+        INTEGER :: N_NIE=1
         TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
         TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
         CHARACTER(len=:), ALLOCATABLE :: st_name

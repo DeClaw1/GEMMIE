@@ -23,6 +23,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
 
     TYPE (RUN_INPUT) :: run_data
+    TYPE(NIE_RUN_DATA_TREE), POINTER :: NIE_runs(:)=>NULL()
 
     CHARACTER(len = 4096):: input_file
     CHARACTER(len=128) ::log_flag
@@ -92,7 +93,6 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
-        PRINT*, 'kva'
         IF ( .NOT. success ) THEN
             CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
             CALL FINALIZE_GEMMIE()
@@ -101,7 +101,10 @@ PROGRAM VALIDATE_GEMMIE_INPUT
         CALL SHOW_GENERAL_INFO(run_data)
 
         CALL CHECK_SOURCES(run_data, mpi)
-        CALL VALIDATE_NESTED_IE(run_data, mpi)
+        
+        CALL READ_ALL_NIE_RUN_INPUTS(run_data, mpi, NIE_runs)
+        CALL VALIDATE_NESTED_IE(NIE_runs, mpi)
+
         IF (print_bkg) CALL PRINT_WORK_BKG(run_data)                                                                                                                                                    
         CALL CLEAN_RUN_DATA(run_data)
     ENDDO
@@ -222,55 +225,16 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    RECURSIVE SUBROUTINE VALIDATE_NESTED_IE(run_data_prev, mpi)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+    RECURSIVE SUBROUTINE VALIDATE_NESTED_IE(NIE_runs, mpi)
+        TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-
-        TYPE(RUN_INPUT)  :: run_data
-        INTEGER :: I_n, Ns
-        LOGICAL :: success
-
-        IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) RETURN
-        Ns=SIZE(run_data_prev%Sources)
-
-        DO I_n=1, SIZE(run_data_prev%NIE_DATA)
-            CALL CLEAN_RUN_DATA(run_data)
-            run_data%bkg=run_data_prev%bkg
-            run_data%work_bkg=run_data_prev%work_bkg
-            IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
-                ALLOCATE(run_data%Sources(Ns))
-                run_data%Sources=run_data_prev%Sources
-            ENDIF
-            CALL READ_RUN_DATA_FROM_JSON(&
-                run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
-                run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
-            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
-            IF (run_data%solver%SPHERICAL) THEN
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
-                    CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 111
-                ENDIF
-            ELSE
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%CART_Anomaly) ) THEN
-                    CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 111
-                ENDIF
-            ENDIF
-
-            CALL SHOW_GENERAL_INFO(run_data)
-
-            CALL CHECK_SOURCES(run_data, mpi)
-
-            IF ( ALLOCATED(run_data%NIE_DATA)) &
-                CALL VALIDATE_NESTED_IE(run_data, mpi)
-
+        INTEGER :: I
+        IF (.NOT. ASSOCIATED(NIE_runs)) RETURN
+        DO I=1, SIZE(NIE_runs)
+            CALL VALIDATE_NESTED_IE(NIE_runs(I)%NIE_runs, mpi)
+            CALL CHECK_SOURCES(NIE_runs(I)%run_data, mpi)
         ENDDO
+
     ENDSUBROUTINE
 
      SUBROUTINE PRINT_WORK_BKG(run_data)                                                                                                                                                    

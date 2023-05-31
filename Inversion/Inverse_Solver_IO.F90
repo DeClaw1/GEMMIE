@@ -64,8 +64,8 @@ CONTAINS
         CALL RESHAPE_ANOMALY_BY_MPI(inv_problem%fwd_problem%run_data, mpi)
 
 
-        CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, mpi, inv_problem%Stations,&
-            inv_problem%Base_stations, Nrf, all_st_ind)
+        CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, inv_problem%fwd_problem%NIE_runs, &
+            mpi, inv_problem%Stations,   inv_problem%Base_stations, Nrf, all_st_ind)
 
         CALL SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
 !        CALL SAVE_STATIONS_LST(inv_problem, all_st_ind)
