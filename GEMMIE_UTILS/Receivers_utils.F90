@@ -678,7 +678,7 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         REAL(DP), INTENT(IN) :: coords(3)
         INTEGER, INTENT(INOUT) :: grid_coords(3)
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: interp_coeffs(:)
+        REAL(DP),  INTENT(INOUT) :: interp_coeffs(:)
         CALL GET_INV_RAD_INTERP_COEFFS_XY(run_data, coords(1), coords(2), &
             grid_coords(2), grid_coords(3),  interp_coeffs)
         grid_coords(1)=(grid_coords(1)-1)/SIZE(interp_coeffs)+1
@@ -688,19 +688,17 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         REAL(DP), INTENT(IN) :: x, y
         INTEGER, INTENT(IN) :: Ix, Iy
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: interp_coeffs(:)
+        REAL(DP),  INTENT(INOUT) :: interp_coeffs(:)
 
         REAL(DP) :: x1, y1, rc2, sr2
         REAL(DP) :: R2(SIZE(run_data%Cart_recvs%xshifts))
         INTEGER :: Imin
-        IF (ALLOCATED(interp_coeffs)) DEALLOCATE(interp_coeffs)
 
         x1=x + run_data%CART_Anomaly%X_origin-(Ix-R_HALF)*run_data%CART_Anomaly%dx
         y1=y + run_data%CART_Anomaly%X_origin-(Iy-R_HALF)*run_data%CART_Anomaly%dy
         R2=(x1-run_data%Cart_recvs%xshifts)**2+(y1-run_data%Cart_recvs%yshifts)**2
         rc2=run_data%CART_Anomaly%dx**2+run_data%CART_Anomaly%dy**2
 
-        ALLOCATE(interp_coeffs(SIZE(R2)))
         Imin=MINLOC(R2,1)
         IF (R2(Imin) <=rc2*RECV_DIST_TH2) THEN
             interp_coeffs=R_ZERO

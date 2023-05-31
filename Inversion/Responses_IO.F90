@@ -389,20 +389,11 @@ MODULE RESPONSES_IO
                         DO Ist=Nst_min, Nst_max
                             st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
                             IF (exists) THEN
-                                Stations0(Jst)%N=Ist
                                 IF (mpi%master) THEN
                                     CALL ADD_TO_LIST_SORTED(all_stations_lst, Ist)
                                 ENDIF
-                                CALL READ_ARRAY(st_id, Coordinates_nm, Stations0(Jst)%coords)
-                                CALL GET_RECV_GRID_POSITION(run_data, Stations0(Jst)%coords, &
-                                    Stations0(Jst)%grid_coords, load_resp)
+                                CALL LOAD_STATION_POSITION(run_data, st_id, Jst, Ist, Stations0, load_resp )
                                 IF (load_resp) THEN
-                                    IF (run_data%inv_input%interp_recv) THEN
-                                        CALL GET_INV_RAD_INTERP_COEFFS(run_data, &
-                                            Stations0(Jst)%coords, &
-                                            Stations0(Jst)%grid_coords, & 
-                                            Stations0(Jst)%interp_coeffs)
-                                    ENDIF
                                     CALL ADD_TO_LIST_SORTED(loc_stations_lst, Jst)
                                     CALL LOAD_STATION(st_id,  Stations0(Jst), freqs_list, bs_list, Nrf)
                                 ELSEIF(mpi%master) THEN
@@ -453,6 +444,31 @@ MODULE RESPONSES_IO
             CALL DELETE_LIST(bs_list)
         ENDSUBROUTINE
 
+        SUBROUTINE LOAD_STATION_POSITION(run_data, st_id, Jst, Ist, Stations, load_resp )
+            TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+            INTEGER(HID_T), INTENT(IN) ::  st_id
+            INTEGER, INTENT(IN) :: Jst, Ist
+            TYPE (STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
+            LOGICAL, INTENT(OUT) ::  load_resp
+            INTEGER :: Nshifts
+
+            Stations(Jst)%N=Ist
+            Nshifts=1
+            IF (ALLOCATED(run_data%Cart_recvs))  Nshifts=SIZE(run_data%Cart_recvs%xshifts)
+            CALL READ_ARRAY(st_id, Coordinates_nm, Stations(Jst)%coords)
+            CALL GET_RECV_GRID_POSITION(run_data, Stations(Jst)%coords, &
+                Stations(Jst)%grid_coords(:,1), load_resp)
+            IF (load_resp) THEN
+                IF (run_data%inv_input%interp_recv) THEN
+                    ALLOCATE(Stations(Jst)%interp_coeffs(Nshifts, NESTED_DEPTH_MAX))
+                    CALL GET_INV_RAD_INTERP_COEFFS(run_data, &
+                        Stations(Jst)%coords, &
+                        Stations(Jst)%grid_coords(:,1), & 
+                        Stations(Jst)%interp_coeffs(:,1))
+                ENDIF
+            ENDIF
+
+        ENDSUBROUTINE
         SUBROUTINE CHECK_BASE_STATIONS_POSITIONS(st, bs, ubs ) 
             INTEGER, INTENT(IN) :: st(:)
             INTEGER, INTENT(IN) :: bs(:)

@@ -110,18 +110,21 @@ CONTAINS
                    fwd_problem%Op_tree%Cached_OP)
             ENDIF
         ENDIF
-        
+       
+         
         CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(fwd_problem%run_data, &
             fwd_problem%mpi, &
-            fwd_problem%res_fields, fwd_problem%OP_tree)
+            fwd_problem%res_fields, fwd_problem%OP_tree, &
+            fwd_problem%NIE_runs)
 
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, results_cache, Ext_cache)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, results_cache, Ext_cache, NIE_runs)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_TREE), OPTIONAL, TARGET,  INTENT(INOUT) :: results_cache 
         TYPE(OPERATORS_TREE), OPTIONAL, TARGET,  INTENT(INOUT) :: Ext_cache
+        TYPE(NIE_RUN_DATA_TREE), OPTIONAL, POINTER :: NIE_runs(:)
         LOGICAL :: ONE_BY_ONE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
@@ -224,6 +227,12 @@ CONTAINS
             IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH, OP_tree, &
                     All_results, .NOT. PRESENT(results_cache))
+            ELSEIF ( PRESENT(NIE_runs)) THEN
+                IF (ASSOCIATED(NIE_runs)) THEN
+                    CALL SOLVE_PROBLEMS_FOR_NIE_TREE(run_data, NIE_runs, mpi,&
+                        SRC_HASH, OP_tree, &
+                        All_results, .NOT. PRESENT(results_cache))
+                ENDIF
             ENDIF
 
             IF ( .NOT. PRESENT(results_cache)) THEN
@@ -252,10 +261,7 @@ CONTAINS
         LOGICAL, INTENT(IN) :: clean_res
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(RUN_INPUT)  :: run_data
-        TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents(:)
-        TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: NIE_Currents(:)
-        INTEGER :: I_n, I_src, Ns, N_n
-        LOGICAL :: success
+        INTEGER :: I_n, Ns, N_n
 
         IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) RETURN
         Ns=SIZE(run_data_prev%Sources)
@@ -265,101 +271,19 @@ CONTAINS
         IF (.NOT. ASSOCIATED(results_prev%Nested_Fields)) ALLOCATE(results_prev%Nested_Fields(N_n))
 
         DO I_n=1, SIZE(run_data_prev%NIE_DATA)
-            IF (ALLOCATED(NIE_Currents)) DEALLOCATE(NIE_Currents)
 
             CALL LOAD_RUN_INPUT_FOR_NESTED(run_data_prev, I_n, mpi, run_data)
-
 
             IF ( .NOT. run_data%solver%SPHERICAL) THEN
                 CALL INIT_PGIEM2G()
             ENDIF
             
-            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
-
-            IF (run_data%solver%SPHERICAL) THEN
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
-                    CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 111
-                ENDIF
-            ELSE
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%CART_Anomaly) ) THEN
-                    CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 111
-                ENDIF
-            ENDIF
-            CALL PRINT_NESTED_DATA(run_data_prev%NIE_DATA(I_n))
             CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n), run_data)
-            CALL SHOW_GENERAL_INFO(run_data)
 
             CALL CHECK_MEM("START", mpi)
 
-            ALLOCATE(NIE_Currents(Ns))
-
-            IF (ALLOCATED(OP_tree_prev%Cached_OP%A2A_OP)) THEN
-                CALL PREPARE_OP_CACHE(run_data, OP_tree_prev%Nested_OPs(I_n)%Cached_OP)
-            ENDIF
-
-            IF (run_data%STORE_TO_DISK) &
-                CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
-
-            IF ( .NOT. ALLOCATED(results_prev%Nested_Fields(I_n)%fields)) THEN
-                ALLOCATE(results_prev%Nested_Fields(I_n)%fields(Ns))
-                results_prev%Nested_Fields(I_n)%fields(:)%SPHERICAL= &
-                    run_data%solver%SPHERICAL
-            ENDIF
-
-            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
-                results_prev%Nested_Fields(I_n)%fields, Currents)
-
-            IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
-            CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
-
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH,  OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
-                Currents, results_prev%Nested_Fields(I_n)%fields)
-
-            IF (run_data%solver%SPHERICAL) THEN
-                CALL PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, I_n, mpi,&
-                    SRC_HASH,  results_prev, NIE_currents)
-            ELSE
-                CALL PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, I_n, mpi,&
-                    SRC_HASH,  results_prev, NIE_currents)
-            ENDIF
-
-
-            CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
-            CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents, NIE_Currents, SRC_HASH,&
-                OP_tree_prev%Nested_OPs(I_n)%Cached_OP, results_prev%Nested_Fields(I_n)%fields)
-
-            CALL CHECK_MEM("AFTER SOLVING", mpi)
-
-            IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
-                DO I_src=1, SIZE(run_data%Sources)
-                    IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
-                    CALL PREPARE_E_SOL(run_data, I_src,  results_prev%Nested_Fields(I_n)%fields(I_src)%E_sol_sph, mpi, success)
-                    IF (.NOT. success)  THEN
-                        CALL LOGGER_ERROR("Can't work without these data")
-                        CALL FINALIZE_GEMMIE()
-                        STOP 33
-                    ENDIF
-                ENDDO
-            ENDIF
-
-            CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
-                run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
-                mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
-                results_prev%Nested_Fields(I_n)%fields)
-            IF (run_data%STORE_TO_DISK) THEN
-                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, &
-                    results_prev%Nested_Fields(I_n)%fields, mpi)
-            ENDIF
-            CALL CHECK_MEM("AFTER CONTINUATION", mpi)
+            CALL SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, run_data, mpi,&
+                SRC_HASH, OP_tree_prev, results_prev)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH,&
@@ -373,6 +297,130 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    RECURSIVE SUBROUTINE SOLVE_PROBLEMS_FOR_NIE_TREE(run_data_prev, NIE_runs, mpi,&
+            SRC_HASH, OP_tree_prev, results_prev, clean_res)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+        TYPE(NIE_RUN_DATA_TREE), INTENT(IN) :: NIE_runs(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(OPERATORS_TREE),  INTENT(INOUT) :: OP_tree_prev
+        TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
+        LOGICAL, INTENT(IN) :: clean_res
+        INTEGER, INTENT(IN) :: SRC_HASH
+        INTEGER :: I_n, Ns, N_n
+
+        Ns=SIZE(run_data_prev%Sources)
+        N_n= SIZE(NIE_runs)
+
+        IF (.NOT. ASSOCIATED(OP_tree_prev%Nested_OPs)) ALLOCATE(OP_tree_prev%Nested_OPs(N_n))
+        IF (.NOT. ASSOCIATED(results_prev%Nested_Fields)) ALLOCATE(results_prev%Nested_Fields(N_n))
+
+        DO I_n=1, N_n
+
+            CALL CHECK_MEM("START", mpi)
+
+            CALL SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, NIE_runs(I_n)%run_data, mpi,&
+                SRC_HASH, OP_tree_prev, results_prev)
+
+            IF ( ASSOCIATED( NIE_runs(I_n)%NIE_runs)) THEN
+                CALL SOLVE_PROBLEMS_FOR_NIE_TREE(&
+                    NIE_runs(I_n)%run_data, &
+                    NIE_runs(I_n)%NIE_runs, &
+                    mpi, SRC_HASH,&
+                    OP_tree_prev%Nested_OPs(I_n),  results_prev%Nested_Fields(I_n), clean_res)
+            ENDIF
+            IF (clean_res) THEN
+                CALL DEALLOCATE_FIELDS_BY_OP_HASH(&
+                    NIE_runs(I_n)%run_data,  SRC_HASH,&
+                    results_prev%Nested_Fields(I_n)%fields)
+            ENDIF
+        ENDDO
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, run_data, mpi,&
+            SRC_HASH, OP_tree_prev, results_prev)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+        INTEGER, INTENT(IN) :: I_n
+        TYPE(RUN_INPUT), INTENT(IN)  :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(OPERATORS_TREE),  INTENT(INOUT) :: OP_tree_prev
+        TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents(:)
+        TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: NIE_Currents(:)
+        INTEGER ::  I_src, Ns, N_n
+        LOGICAL :: success
+
+        Ns=SIZE(run_data_prev%Sources)
+        N_n= SIZE(run_data_prev%NIE_DATA)
+
+
+        ALLOCATE(NIE_Currents(Ns))
+
+        IF (ALLOCATED(OP_tree_prev%Cached_OP%A2A_OP)) THEN
+            CALL PREPARE_OP_CACHE(run_data, OP_tree_prev%Nested_OPs(I_n)%Cached_OP)
+        ENDIF
+
+        IF (run_data%STORE_TO_DISK) &
+            CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
+
+        IF ( .NOT. ALLOCATED(results_prev%Nested_Fields(I_n)%fields)) THEN
+            ALLOCATE(results_prev%Nested_Fields(I_n)%fields(Ns))
+            results_prev%Nested_Fields(I_n)%fields(:)%SPHERICAL= &
+                run_data%solver%SPHERICAL
+        ENDIF
+
+        CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+            results_prev%Nested_Fields(I_n)%fields, Currents)
+
+        IF (run_data%STORE_TO_DISK) &
+            CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
+        CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
+
+        CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH,  OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+            Currents, results_prev%Nested_Fields(I_n)%fields)
+
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, I_n, mpi,&
+                SRC_HASH,  results_prev, NIE_currents)
+        ELSE
+            CALL PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, I_n, mpi,&
+                SRC_HASH,  results_prev, NIE_currents)
+        ENDIF
+
+
+        CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
+        CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents, NIE_Currents, SRC_HASH,&
+            OP_tree_prev%Nested_OPs(I_n)%Cached_OP, results_prev%Nested_Fields(I_n)%fields)
+
+        CALL CHECK_MEM("AFTER SOLVING", mpi)
+
+        IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
+            DO I_src=1, SIZE(run_data%Sources)
+                IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
+                CALL PREPARE_E_SOL(run_data, I_src,  results_prev%Nested_Fields(I_n)%fields(I_src)%E_sol_sph, mpi, success)
+                IF (.NOT. success)  THEN
+                    CALL LOGGER_ERROR("Can't work without these data")
+                    CALL FINALIZE_GEMMIE()
+                    STOP 33
+                ENDIF
+            ENDDO
+        ENDIF
+
+        CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
+            run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
+            mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+            results_prev%Nested_Fields(I_n)%fields)
+        IF (run_data%STORE_TO_DISK) THEN
+            CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, &
+                results_prev%Nested_Fields(I_n)%fields, mpi)
+        ENDIF
+        CALL CHECK_MEM("AFTER CONTINUATION", mpi)
+
+    ENDSUBROUTINE
+
+
     SUBROUTINE PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, I_n, mpi,&
             SRC_HASH,  results_prev, NIE_currents)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev, run_data
@@ -380,7 +428,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
         INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: NIE_Currents(:)
+        TYPE(CURRENTS_CONTAINER),  INTENT(INOUT) :: NIE_Currents(:)
 
         INTEGER ::  I_src, Ns
 
@@ -414,7 +462,6 @@ CONTAINS
                     mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
 
             ENDIF
-
 
         ENDDO
     ENDSUBROUTINE

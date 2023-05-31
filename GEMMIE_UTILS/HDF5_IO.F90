@@ -3,6 +3,13 @@ MODULE HDF5_IO
     USE GEMMIE_CONSTANTS
     USE MPI_UTILITIES_MODULE
 
+#ifndef NO_HDF5
+#ifndef USE_HDF5_IO
+#define USE_HDF5_IO .TRUE.
+#endif
+#endif
+
+
 #ifdef USE_HDF5_IO
     USE HDF5_IO_UTILITIES_MODULE
 #endif
@@ -207,88 +214,87 @@ MODULE HDF5_IO
         CHARACTER(len=6) :: nm(3)
         INTEGER :: Icmp,  I_bnd
         INTEGER :: S(4)
-        IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
+        IF (.NOT. run_data%solver%out_prms%SAVE_EM_FIELDS) RETURN
 
-            CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
-            IF (run_data%solver%SPHERICAL) THEN
-                nm=names_sph
-                I_bnd=1
-            ELSE
-                nm=names_cart
-                I_bnd=2
+        CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
+        IF (run_data%solver%SPHERICAL) THEN
+            nm=names_sph
+            I_bnd=1
+        ELSE
+            nm=names_cart
+            I_bnd=2
+        ENDIF
+        IF (A_or_N .EQV. STORE_ANOMALOUS_FIELD) THEN
+            IF (.NOT. ALLOCATED(fields(I)%E_a)) THEN
+                CALL LOGGER_ERROR("Something strange. Why do you want to save anomalous field if it hasn't been computed?")
+                RETURN
             ENDIF
-            IF (A_or_N .EQV. STORE_ANOMALOUS_FIELD) THEN
-                IF (.NOT. ALLOCATED(fields(I)%E_a)) THEN
-                    CALL LOGGER_ERROR("Something strange. Why do you want to save anomalous field if it hasn't been computed?")
-                    RETURN
+            S=SHAPE(fields(I)%E_a)
+            IF (run_data%solver%SPHERICAL) THEN
+                ALLOCATE(EH_cmp(S(3), S(2), S(4)))
+            ELSE
+                ALLOCATE(EH_cmp(S(1), S(3), S(4)))
+            ENDIF
+
+            IF (run_data%solver%out_prms%SAVE_TOTAL_FIELDS ) THEN
+                IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
+                    DO Icmp=1, 3
+                        IF (.NOT. run_data%solver%out_prms%SAVE_E_CMP(Icmp)) CYCLE
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a+fields(I)%E_n, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("Et"//nm(Icmp)), EH_cmp, mpi)
+
+                    ENDDO
                 ENDIF
-                S=SHAPE(fields(I)%E_a)
+                IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
+                    DO Icmp=1, 3
+                        IF (.NOT. run_data%solver%out_prms%SAVE_H_CMP(Icmp)) CYCLE
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a+fields(I)%H_n, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("Ht"//nm(Icmp)), EH_cmp, mpi)
+                    ENDDO
+                ENDIF
+            ELSE
+                IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
+                    DO Icmp=1, 3
+                        IF (.NOT. run_data%solver%out_prms%SAVE_E_CMP(Icmp)) CYCLE
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Icmp)), EH_cmp, mpi)
+
+                    ENDDO
+                ENDIF
+                IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
+                    DO Icmp=1, 3
+                        IF (.NOT. run_data%solver%out_prms%SAVE_H_CMP(Icmp)) CYCLE
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Icmp)), EH_cmp, mpi)
+                    ENDDO
+                ENDIF
+            ENDIF
+        ELSE
+            IF (.NOT. ALLOCATED(fields(I)%E_n)) THEN
+                CALL LOGGER_ERROR("Something strange. Why do you want to save normal field if it hasn't been computed?")
+                RETURN
+            ENDIF
+            IF (.NOT. run_data%solver%out_prms%SAVE_TOTAL_FIELDS ) THEN
+                S=SHAPE(fields(I)%E_n)
                 IF (run_data%solver%SPHERICAL) THEN
                     ALLOCATE(EH_cmp(S(3), S(2), S(4)))
                 ELSE
                     ALLOCATE(EH_cmp(S(1), S(3), S(4)))
                 ENDIF
-                
-                IF (run_data%solver%out_prms%SAVE_TOTAL_FIELDS ) THEN
-                    IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
-                        DO Icmp=1, 3
-                            IF (.NOT. run_data%solver%out_prms%SAVE_E_CMP(Icmp)) CYCLE
-                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a+fields(I)%E_n, EH_cmp)
-                            CALL STORE_FIELD_CMP(file_id, TRIM("Et"//nm(Icmp)), EH_cmp, mpi)
+                DO Icmp=1, 3
+                    IF ( run_data%solver%out_prms%SAVE_E_CMP(Icmp)) THEN
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_n, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
+                    ENDIF
 
-                        ENDDO
+                    IF ( run_data%solver%out_prms%SAVE_H_CMP(Icmp)) THEN
+                        CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
+                        CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
                     ENDIF
-                    IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
-                        DO Icmp=1, 3
-                            IF (.NOT. run_data%solver%out_prms%SAVE_H_CMP(Icmp)) CYCLE
-                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a+fields(I)%H_n, EH_cmp)
-                            CALL STORE_FIELD_CMP(file_id, TRIM("Ht"//nm(Icmp)), EH_cmp, mpi)
-                        ENDDO
-                    ENDIF
-                ELSE
-                    IF (run_data%solver%out_prms%SAVE_E_FIELDS ) THEN
-                        DO Icmp=1, 3
-                            IF (.NOT. run_data%solver%out_prms%SAVE_E_CMP(Icmp)) CYCLE
-                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_a, EH_cmp)
-                            CALL STORE_FIELD_CMP(file_id, TRIM("Ea"//nm(Icmp)), EH_cmp, mpi)
-
-                        ENDDO
-                    ENDIF
-                    IF (run_data%solver%out_prms%SAVE_H_FIELDS ) THEN
-                        DO Icmp=1, 3
-                            IF (.NOT. run_data%solver%out_prms%SAVE_H_CMP(Icmp)) CYCLE
-                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_a, EH_cmp)
-                            CALL STORE_FIELD_CMP(file_id, TRIM("Ha"//nm(Icmp)), EH_cmp, mpi)
-                        ENDDO
-                    ENDIF
-                ENDIF
-            ELSE
-                IF (.NOT. ALLOCATED(fields(I)%E_n)) THEN
-                    CALL LOGGER_ERROR("Something strange. Why do you want to save normal field if it hasn't been computed?")
-                    RETURN
-                ENDIF
-                IF (.NOT. run_data%solver%out_prms%SAVE_TOTAL_FIELDS ) THEN
-                    S=SHAPE(fields(I)%E_n)
-                    IF (run_data%solver%SPHERICAL) THEN
-                        ALLOCATE(EH_cmp(S(3), S(2), S(4)))
-                    ELSE
-                        ALLOCATE(EH_cmp(S(1), S(3), S(4)))
-                    ENDIF
-                    DO Icmp=1, 3
-                        IF ( run_data%solver%out_prms%SAVE_E_CMP(Icmp)) THEN
-                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%E_n, EH_cmp)
-                            CALL STORE_FIELD_CMP(file_id, TRIM("En"//nm(Icmp)), EH_cmp, mpi)
-                        ENDIF
-
-                        IF ( run_data%solver%out_prms%SAVE_H_CMP(Icmp)) THEN
-                            CALL REODRER_FIELD_CMP(Icmp, I_bnd, fields(I)%H_n, EH_cmp)
-                            CALL STORE_FIELD_CMP(file_id, TRIM("Hn"//nm(Icmp)), EH_cmp, mpi)
-                        ENDIF
-                    ENDDO
-                ENDIF
+                ENDDO
             ENDIF
-            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
         ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
      SUBROUTINE STORE_FIELD_CMP_3D(file_id, cmp_nm, EH, mpi)
@@ -326,50 +332,49 @@ MODULE HDF5_IO
      ENDSUBROUTINE
 
 
-    SUBROUTINE STORE_NESTED_EM_FIELDS_HDF5(run_data, I, mpi, fields)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(FIELDS_CONTAINER),  INTENT(IN) :: fields(:)
+     SUBROUTINE STORE_NESTED_EM_FIELDS_HDF5(run_data, I, mpi, fields)
+         TYPE(RUN_INPUT), INTENT(IN) :: run_data
+         INTEGER, INTENT(IN) :: I
+         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+         TYPE(FIELDS_CONTAINER),  INTENT(IN) :: fields(:)
 
-        COMPLEX(DP), ALLOCATABLE :: EH_cmp(:,:,:)
-        INTEGER(HID_T) :: file_id
-        CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
-        CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
-        CHARACTER(len=6) :: nm(3), num
-        CHARACTER(len=20) :: nm2
-        INTEGER :: Icmp,  I_nested, I_bnd
-        INTEGER :: S(4)
-        IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
-        IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
+         COMPLEX(DP), ALLOCATABLE :: EH_cmp(:,:,:)
+         INTEGER(HID_T) :: file_id
+         CHARACTER(len=6), PARAMETER :: names_sph(3)= ["_theta", "_phi  ", "_r    "]
+         CHARACTER(len=6), PARAMETER :: names_cart(3)=["_x    ", "_y    ", "_z    "]
+         CHARACTER(len=6) :: nm(3), num
+         CHARACTER(len=20) :: nm2
+         INTEGER :: Icmp,  I_nested, I_bnd
+         INTEGER :: S(4)
+         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
+         IF ( .NOT. run_data%solver%out_prms%SAVE_EM_FIELDS ) RETURN
 
-            CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
-            S=SHAPE(fields(I)%nested(1)%E_a_out)
-            IF (run_data%solver%SPHERICAL) THEN
-                nm=names_sph
-                I_bnd=1
-                ALLOCATE(EH_cmp(S(3), S(2), S(4)))
-            ELSE
-                nm=names_cart
-                I_bnd=2
-                ALLOCATE(EH_cmp(S(1), S(3), S(4)))
-            ENDIF
-            DO I_nested=1, SIZE(run_data%NIE_DATA)
-                DO Icmp=1, SIZE(fields(I)%nested(I_nested)%E_a_out, I_bnd)
-                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, &
-                        fields(I)%nested(I_nested)%E_a_out, EH_cmp)
-                    WRITE(nm2, "(A, I4.4)") "Ea"//TRIM(nm(Icmp))//"_nested_", I_nested
-                    CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), EH_cmp, mpi)
+         CALL OPEN_FILE_RW(GET_OUTPUT_NAME_HDF5(run_data, I), file_id, mpi)
+         S=SHAPE(fields(I)%nested(1)%E_a_out)
+         IF (run_data%solver%SPHERICAL) THEN
+             nm=names_sph
+             I_bnd=1
+             ALLOCATE(EH_cmp(S(3), S(2), S(4)))
+         ELSE
+             nm=names_cart
+             I_bnd=2
+             ALLOCATE(EH_cmp(S(1), S(3), S(4)))
+         ENDIF
+         DO I_nested=1, SIZE(run_data%NIE_DATA)
+             DO Icmp=1, SIZE(fields(I)%nested(I_nested)%E_a_out, I_bnd)
+                 CALL REODRER_FIELD_CMP(Icmp, I_bnd, &
+                     fields(I)%nested(I_nested)%E_a_out, EH_cmp)
+                 WRITE(nm2, "(A, I4.4)") "Ea"//TRIM(nm(Icmp))//"_nested_", I_nested
+                 CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), EH_cmp, mpi)
 
-                    CALL REODRER_FIELD_CMP(Icmp, I_bnd, &
-                        fields(I)%nested(I_nested)%H_a_out, EH_cmp)
-                    WRITE(nm2, "(A, I4.4)") "Ha"//TRIM(nm(Icmp))//"_nested_", I_nested
-                    CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), EH_cmp, mpi)
-                ENDDO
-            ENDDO
-            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
-        ENDIF
-    ENDSUBROUTINE
+                 CALL REODRER_FIELD_CMP(Icmp, I_bnd, &
+                     fields(I)%nested(I_nested)%H_a_out, EH_cmp)
+                 WRITE(nm2, "(A, I4.4)") "Ha"//TRIM(nm(Icmp))//"_nested_", I_nested
+                 CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), EH_cmp, mpi)
+             ENDDO
+         ENDDO
+         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+     ENDSUBROUTINE
 
     SUBROUTINE STORE_PROCESSED_EM_FIELDS_HDF5(run_data, I,  mpi, E, H, suff )
         TYPE(RUN_INPUT), INTENT(IN) :: run_data

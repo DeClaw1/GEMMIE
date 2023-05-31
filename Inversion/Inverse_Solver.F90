@@ -1184,9 +1184,9 @@ CONTAINS
         ENDIF
 
         ASSOCIATE(&
-                Iz=>Station%grid_coords(1), &
-                Ix=>Station%grid_coords(2), &
-                Iy=>Station%grid_coords(3))
+                Iz=>Station%grid_coords(1,1), &
+                Ix=>Station%grid_coords(2,1), &
+                Iy=>Station%grid_coords(3,1))
             IF (fields(I_src)%SPHERICAL) THEN
                 E=fields(I_src)%E_a(:,Iz, Ix, Iy)+&
                     fields(I_src)%E_n(:,Iz, Ix, Iy)
@@ -1209,12 +1209,12 @@ CONTAINS
         COMPLEX(DP) :: TMP(SIZE(Station%interp_coeffs))
         INTEGER :: K1, K2, Ic
         ASSOCIATE(&
-                Id=>Station%grid_coords(1), &
-                Ix=>Station%grid_coords(2), &
-                Iy=>Station%grid_coords(3), &
-                C=>Station%interp_coeffs)
-            K1=(Id-1)*SIZE(Station%interp_coeffs)+1
-            K2=(Id)*SIZE(Station%interp_coeffs)
+                Id=>Station%grid_coords(1,1), &
+                Ix=>Station%grid_coords(2,1), &
+                Iy=>Station%grid_coords(3,1), &
+                C=>Station%interp_coeffs(:,1))
+            K1=(Id-1)*SIZE(Station%interp_coeffs,1)+1
+            K2=(Id)*SIZE(Station%interp_coeffs,1)
             IF (fields(I_src)%SPHERICAL) THEN
                 PRINT*, "NOT IMPLEMENTED", __FILE__, __LINE__
                 STOP 23
@@ -1330,9 +1330,9 @@ CONTAINS
         ENDIF
 
 
-        ASSOCIATE(Iz=>Station%grid_coords(1),&
-                Ix=>Station%grid_coords(2), &
-                Iy=>Station%grid_coords(3))
+        ASSOCIATE(Iz=>Station%grid_coords(1,1),&
+                Ix=>Station%grid_coords(2,1), &
+                Iy=>Station%grid_coords(3,1))
             DO I=1, SIZE(E,2)
                 IF (adjoint_fields(I)%SPHERICAL) THEN
                     CALL ADD_TO(adjoint_fields(I)%E_a(:, Iz, Ix, Iy), E(:,I))
@@ -1352,12 +1352,12 @@ CONTAINS
         INTEGER :: I
         INTEGER :: K1, K2, Iz, Js
         ASSOCIATE(&
-                Id=>Station%grid_coords(1), &
-                Ix=>Station%grid_coords(2), &
-                Iy=>Station%grid_coords(3), &
-                C=>Station%interp_coeffs)
-            K1=(Id-1)*SIZE(Station%interp_coeffs)+1
-            K2=(Id)*SIZE(Station%interp_coeffs)
+                Id=>Station%grid_coords(1,1), &
+                Ix=>Station%grid_coords(2,1), &
+                Iy=>Station%grid_coords(3,1), &
+                C=>Station%interp_coeffs(:,1))
+            K1=(Id-1)*SIZE(Station%interp_coeffs,1)+1
+            K2=(Id)*SIZE(Station%interp_coeffs,1)
 
             DO I=1, SIZE(E,2)
                 IF (adjoint_fields(I)%SPHERICAL) THEN

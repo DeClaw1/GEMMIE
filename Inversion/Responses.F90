@@ -38,6 +38,7 @@ MODULE RESPONSES_MODULE
 
     INTEGER, PUBLIC,  PARAMETER :: MAX_POL_PER_RESPONSE=3
 
+    INTEGER, PUBLIC, PARAMETER :: NESTED_DEPTH_MAX=3
 
     TYPE OBSERVED_RESPONSES
         INTEGER :: resp_kind=UNDEFINED_RESPONSE
@@ -67,8 +68,8 @@ MODULE RESPONSES_MODULE
     TYPE STATION_TYPE
         INTEGER  :: Nst !Global station index during calculation
         REAL(DP) :: coords(3) ! x,y,z, or theta, phi, r
-        INTEGER  :: grid_coords(3)=-HUGE(1) !z, x, y or r, theta, phi
-        REAL(DP), ALLOCATABLE :: interp_coeffs(:) 
+        INTEGER  :: grid_coords(3, NESTED_DEPTH_MAX)=-HUGE(1) !z, x, y or r, theta, phi; 
+        REAL(DP), ALLOCATABLE :: interp_coeffs(:,:) 
         TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
         TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
         CHARACTER(len=:), ALLOCATABLE :: st_name
