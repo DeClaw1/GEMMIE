@@ -46,6 +46,8 @@ endif
 ifndef NO_HDF5
 	OPTS+=-D USE_HDF5_IO
 	USE_HDF5:=1
+else
+	OPTS+=-D NO_HDF5
 endif
 
 
@@ -56,8 +58,7 @@ endif
 
 
 ifeq ($(MAKECMDGOALS),clean)
-	CLEAN_O:=$(GEMMIE_SRC:%.F90=%.o)
-	CLEAN_O:=$(CLEAN_O:%.for=%.o)
+	CLEAN_O:=$(shell sed  ' s/F90$$/o/g; s/for$$/o/g ' < $(GEMMIE_SRC))
 else
 ifdef REBUILD_DEPS
 $(shell ./gen_deps.sh $(GEMMIE_SRC) $(GEMMIE_DEPS) $(GEMMIE_OBJS) $(GLOB_GEMMIE_DEPS) $(GLOB_GEMMIE_OBJS) )
@@ -141,7 +142,6 @@ include include/Radial/templates/mk_by_templates
 clean:  
 	rm -rf $(CLEAN_O)
 	rm -rf *.mod *.MOD	
-	rm -rf *.deps
 .PHONY: clean
 
 
