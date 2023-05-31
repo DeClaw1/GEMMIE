@@ -148,7 +148,8 @@ MODULE HDF5_IO_UTILITIES_MODULE
     PUBLIC :: HID_T, CHECK_STOP_HDF5
 
     PUBLIC :: COPY_GROUP, COPY_BY_TEMPLATE
-
+    PUBLIC :: OPEN_FILE_BY_IMAGE_RD_MPI
+    PUBLIC :: OPEN_FILE_IMAGE_RD, LOAD_FILE_TO_BUFFER
     PUBLIC :: GET_DIMENSIONS
 CONTAINS
 
@@ -1884,5 +1885,75 @@ CONTAINS
             PRINT*, "ERROR in HDF5 in ", fname, " at ", line
             STOP 23
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE OPEN_FILE_IMAGE_RD(buff, file_id)
+        INTEGER(kind=c_int8_t), TARGET, INTENT(IN) :: buff(:)
+        INTEGER(hid_t), INTENT(OUT) :: file_id        
+        TYPE(C_PTR) :: buf_ptr            
+        INTEGER(hid_t) :: fapl_id          
+        INTEGER ::   h5_error 
+        INTEGER(size_t) :: buff_size   
+       CHARACTER(len=*), PARAMETER ::NO_FNAME="no_file" 
+
+
+        buf_ptr=C_LOC(buff)
+        buff_size=SIZE(buff)
+
+        CALL H5Pcreate_f(H5P_FILE_ACCESS_F, fapl_id, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+
+        CALL H5Pset_fapl_core_f(fapl_id, INT(1, KIND=C_SIZE_T), .FALSE., h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+
+        CALL H5Pset_file_image_f(fapl_id, buf_ptr, buff_size, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+
+        CALL h5fopen_f (NO_FNAME, H5F_ACC_RDONLY_F, file_id, h5_error, fapl_id)
+        CALL H5Pclose_f(fapl_id, h5_error)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_FILE_TO_BUFFER(fname, buff )
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(kind=c_int8_t), POINTER, INTENT(INOUT) :: buff(:)
+        INTEGER(hid_t) :: file_id        
+        TYPE(C_PTR) :: buf_ptr            
+        INTEGER ::   h5_error 
+        INTEGER(size_t) :: buff_size   
+        INTEGER(size_t) :: tmp 
+
+        CALL OPEN_FILE_RD(fname, file_id)
+        tmp=1
+        buf_ptr=C_NULL_PTR
+        CALL H5Fget_file_image_f(file_id, buf_ptr, tmp, h5_error, buff_size)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        ALLOCATE(buff(buff_size))
+ 
+        buf_ptr=C_LOC(buff)
+
+        CALL H5Fget_file_image_f(file_id, buf_ptr, buff_size, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE OPEN_FILE_BY_IMAGE_RD_MPI(fname, mpi, file_id)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(HID_T), INTENT(OUT) :: file_id
+        INTEGER(kind=c_int8_t), POINTER :: buff(:)
+        INTEGER :: buff_size   
+        IF (mpi%master) THEN
+            CALL LOAD_FILE_TO_BUFFER(fname, buff )
+            buff_size=SIZE(buff)
+            CALL BROADCAST(buff_size, mpi)
+            CALL BROADCAST(buff, mpi)
+        ELSE
+            CALL BROADCAST(buff_size, mpi)
+            ALLOCATE(buff(buff_size))
+            CALL BROADCAST(buff, mpi)
+        ENDIF
+        CALL OPEN_FILE_IMAGE_RD(buff, file_id)
     ENDSUBROUTINE
 ENDMODULE 

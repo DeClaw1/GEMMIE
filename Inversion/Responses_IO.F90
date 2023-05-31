@@ -373,14 +373,11 @@ MODULE RESPONSES_IO
             LOGICAL :: exists, load_resp
             TYPE(VALS_LIST_REAL)  :: freqs_list
             TYPE(VALS_LIST_INTEGER32) :: bs_list
-            
+            CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%obs_responses, mpi, file_id)
+           
             Nrf=0
-#define step_by_step
-#ifdef step_by_step
             DO I=0, mpi%comm_size-1
                 IF (mpi%me==I) THEN
-#endif
-                    CALL OPEN_FILE_RD(run_data%inv_input%obs_responses, file_id)
                     CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
                         Nst_min, Nst_max, Nst )
                     IF (Nst>0) THEN
@@ -404,12 +401,10 @@ MODULE RESPONSES_IO
                             ENDIF
                         ENDDO
                     ENDIF
-                    CALL FINALIZE_WORK_WITH_FILE(file_id)
-#ifdef step_by_step
                 ENDIF
-                CALL BARRIER(mpi)
             ENDDO
-#endif
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+
             IF (mpi%comm_size>1) CALL GET_SUM(Nrf, mpi%comm)
             CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
             CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
