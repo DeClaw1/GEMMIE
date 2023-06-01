@@ -458,39 +458,51 @@ MODULE RESPONSES_IO
             CALL READ_ARRAY(st_id, Coordinates_nm, Station%coords)
             CALL GET_RECV_GRID_POSITION(run_data, Station%coords, &
                 Station%grid_coords(:,1), load_resp)
+            IF (run_data%inv_input%interp_recv) THEN
+                ALLOCATE(Station%interp_coeffs(Nshifts, NESTED_DEPTH_MAX))
+            ENDIF
+            Station%at_proc(1)=load_resp
             IF (load_resp) THEN
                 IF (run_data%inv_input%interp_recv) THEN
-                    ALLOCATE(Station%interp_coeffs(Nshifts, NESTED_DEPTH_MAX))
                     CALL GET_INV_RAD_INTERP_COEFFS(run_data, &
                         Station%coords, &
                         Station%grid_coords(:,1), & 
                         Station%interp_coeffs(:,1))
-                    CALL LOAD_NIE_PART(NIE_runs, 2, Station)
                 ENDIF
             ENDIF
+            CALL LOAD_NIE_PART(NIE_runs, 2, Station, load_resp)
         ENDSUBROUTINE
 
-        RECURSIVE SUBROUTINE LOAD_NIE_PART(NIE_runs, Idepth, Station)
+        RECURSIVE SUBROUTINE LOAD_NIE_PART(NIE_runs, Idepth, Station, load_resp)
             TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
             INTEGER, INTENT(IN) :: Idepth
             TYPE (STATION_TYPE),  INTENT(INOUT) :: Station
+            LOGICAL, INTENT(INOUT) :: load_resp
+
             INTEGER :: I_n
             LOGICAL :: at_proc
 
             IF ( Idepth>NESTED_DEPTH_MAX) RETURN
             IF ( .NOT. ASSOCIATED(NIE_runs)) RETURN
+            Station%at_proc(Idepth)=.FALSE.
+            Station%N_NIE=Idepth
+            Station%ind_NIE(Idepth)=-1
             DO I_n=1, SIZE(NIE_runs)
+                CALL LOAD_NIE_PART(NIE_runs(I_n)%NIE_runs, Idepth+1, Station, load_resp)
                 CALL GET_RECV_GRID_POSITION(NIE_runs(I_n)%run_data, Station%coords, &
                     Station%grid_coords(:, Idepth), at_proc)
                 IF (at_proc) THEN
                     Station%ind_NIE(Idepth)=I_n
-                    Station%N_NIE=Idepth
                     CALL GET_INV_RAD_INTERP_COEFFS(NIE_runs(I_n)%run_data, &
                         Station%coords, &
                         Station%grid_coords(:, Idepth), & 
                         Station%interp_coeffs(:, Idepth))
-                    CALL LOAD_NIE_PART(NIE_runs(I_n)%NIE_runs, Idepth+1, Station)
-                    RETURN 
+                    load_resp=.TRUE.
+                    Station%at_proc(Idepth)=.TRUE.
+                    RETURN
+                ELSEIF (load_resp) THEN
+                    Station%ind_NIE(Idepth)=I_n
+                    RETURN
                 ENDIF
             ENDDO
         ENDSUBROUTINE
