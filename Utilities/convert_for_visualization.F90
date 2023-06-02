@@ -22,6 +22,7 @@ PROGRAM CONVERT_FOR_VIS
     CHARACTER(len=*), PARAMETER :: flag_input_num="--input-num"
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_st="--stations"
+    CHARACTER(len=*), PARAMETER :: flag_rsp="--responses"
     CHARACTER(len=*), PARAMETER :: flag_rho="--as-rho"
     CHARACTER(len=*), PARAMETER :: flag_sig="--as-sigma"
 
@@ -34,6 +35,7 @@ PROGRAM CONVERT_FOR_VIS
         INTEGER :: N=-1
         LOGICAL :: st=.FALSE.
         LOGICAL :: sigma=.TRUE.
+        LOGICAL :: cp_results=.FALSE.
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -45,7 +47,7 @@ PROGRAM CONVERT_FOR_VIS
     CHARACTER(len=5) :: num
     INTEGER ::N
     REAL(DP) :: inv_info(2)
-
+    CHARACTER(len=:), ALLOCATABLE :: step_resp
     use_log=.FALSE.
     mpi%me=0
     mpi%comm_size=1
@@ -84,6 +86,12 @@ PROGRAM CONVERT_FOR_VIS
             WRITE(num, '(I0.5)') inpt_prms%N
             N=LEN_TRIM(run_data%inv_input%final_model_file)
             inpt_prms%f_in= run_data%inv_input%final_model_file(1:N-3)//"_"//num//".h5"
+            IF (inpt_prms%cp_results) THEN
+                ALLOCATE(CHARACTER(len=LEN_TRIM(run_data%inv_input%final_responses)+6) :: step_resp)
+                N=LEN_TRIM(run_data%inv_input%final_responses)
+                step_resp=run_data%inv_input%final_responses(1:N-3)//"_"//num//".h5"
+                CALL SYSTEM('cp '//step_resp//' '//inpt_prms%f_out//'_resp.h5')
+            ENDIF
         ENDIF
     ENDIF
     IF (ALLOCATED(inpt_prms%f_in)) THEN
@@ -289,6 +297,8 @@ CONTAINS
                 READ(arg, *) input%N
             CASE(flag_st)
                 input%st=.TRUE.
+            CASE(flag_rsp)
+                input%cp_results=.TRUE.
             CASE(flag_rho)
                 input%sigma=.FALSE.
             CASE(flag_sig)
