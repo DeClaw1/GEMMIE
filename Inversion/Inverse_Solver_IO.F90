@@ -68,7 +68,6 @@ CONTAINS
             inv_problem%mpi, mpi, inv_problem%Stations,   inv_problem%Base_stations, Nrf, all_st_ind)
 
         CALL SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
-!        CALL SAVE_STATIONS_LST(inv_problem, all_st_ind)
 
         IF (ASSOCIATED(inv_problem%fwd_problem%NIE_runs)) THEN
             CALL SET_STATIONS_COMMUNICATORS(inv_problem )
