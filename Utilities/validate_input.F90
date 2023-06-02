@@ -14,7 +14,8 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE MPI_UTILITIES_MODULE
     USE CTL_TYPES_MODULE
     USE NIE_UTILITIES
-    USE INVERSE_SOLVER_IO_MODULE 
+    USE INVERSE_SOLVER_IO_MODULE
+    USE OPTIMIZATION_MODULE 
     USE STABILIZERS_MODULE
     USE MODEL_DATA_MODULE
     USE INFORMATION_MODULE
@@ -125,6 +126,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM) :: inv_problem
         INTEGER :: I, K
         REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:)
+        TYPE( LBFGS_DATA) :: lbfgs_prms
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
@@ -181,6 +183,12 @@ CONTAINS
                     ENDIF
                     IF (K>0)    CALL PRINTF_LOG('Number of values at boundaries: ', K)
                     CALL PRINT_M_PARAMETRIZATION(inv_params%sigma2m, 'solver')
+                    IF (inv_params%lbfgs_state_in/='') THEN
+                        ALLOCATE(lbfgs_prms%state)
+                        CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
+                            inv_params%lbfgs_state_in)
+                        CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
+                    ENDIF
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)
