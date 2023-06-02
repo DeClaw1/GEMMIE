@@ -183,15 +183,12 @@ CONTAINS
                     ENDIF
                     IF (K>0)    CALL PRINTF_LOG('Number of values at boundaries: ', K)
                     CALL PRINT_M_PARAMETRIZATION(inv_params%sigma2m, 'solver')
-<<<<<<< HEAD
                     IF (inv_params%lbfgs_state_in/='') THEN
                         ALLOCATE(lbfgs_prms%state)
                         CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
                             inv_params%lbfgs_state_in)
                         CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
                     ENDIF
-=======
->>>>>>> 9720d462f0971d12fc418fa134b63374ca54c635
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)

@@ -47,11 +47,7 @@ PROGRAM CONVERT_FOR_VIS
     CHARACTER(len=5) :: num
     INTEGER ::N
     REAL(DP) :: inv_info(2)
-<<<<<<< HEAD
     CHARACTER(len=:), ALLOCATABLE :: step_resp
-=======
-
->>>>>>> 9720d462f0971d12fc418fa134b63374ca54c635
     use_log=.FALSE.
     mpi%me=0
     mpi%comm_size=1
