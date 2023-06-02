@@ -17,6 +17,7 @@ MODULE PROBLEMS_MODULE
     TYPE FORWARD_PROBLEM
         TYPE (RUN_INPUT) :: run_data
         TYPE (FIELDS_TREE)  :: res_fields
+        
         TYPE (MPI_STATE_TYPE) :: mpi
         TYPE (OPERATORS_TREE) :: OP_tree
         TYPE (NIE_RUN_DATA_TREE), POINTER :: NIE_runs(:)=>NULL()
