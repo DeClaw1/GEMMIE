@@ -356,63 +356,37 @@ MODULE RESPONSES_IO
             CALL ADD_ATTRIBUTE(resp_id, Base_Station_nm, TRIM(str))
         ENDSUBROUTINE
         
-        SUBROUTINE LOAD_ALL_STATIONS(run_data, NIE_runs, mpi, Stations, Base_stations, Nrf, All_st_N)
+        SUBROUTINE LOAD_ALL_STATIONS(run_data, NIE_runs, mpi_inv, mpi_fwd, Stations, Base_stations, Nrf, All_st_N)
             TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
             TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(INOUT) :: NIE_runs(:)
-            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi_inv, mpi_fwd
             TYPE (STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
             INTEGER, ALLOCATABLE, INTENT(INOUT) ::  Base_stations(:)
             INTEGER, INTENT(OUT) :: Nrf
             INTEGER, ALLOCATABLE, INTENT(INOUT) :: ALL_st_N(:)
 
             TYPE (STATION_TYPE), ALLOCATABLE :: Stations0(:)
-            INTEGER(HID_T) :: file_id, st_id
-            INTEGER :: Nst, Nst_min, Nst_max, Ist, Jst, I
             TYPE(VALS_LIST_INTEGER32) :: loc_stations_lst
             INTEGER, ALLOCATABLE :: loc_stations_ind(:)
             TYPE(VALS_LIST_INTEGER32) :: all_stations_lst
             INTEGER, ALLOCATABLE ::  ubs(:)
-            LOGICAL :: exists, load_resp
             TYPE(VALS_LIST_REAL)  :: freqs_list
             TYPE(VALS_LIST_INTEGER32) :: bs_list
-            CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%obs_responses, mpi, file_id)
-           
-            CALL READ_ALL_NIE_RUN_INPUTS(run_data, mpi, NIE_runs)
+            INTEGER :: Ist
 
-            Nrf=0
-            DO I=0, mpi%comm_size-1
-                IF (mpi%me==I) THEN
-                    CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
-                        Nst_min, Nst_max, Nst )
-                    IF (Nst>0) THEN
-                        ALLOCATE(Stations0(Nst))
-                        Jst=1
-                        DO Ist=Nst_min, Nst_max
-                            st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
-                            IF (exists) THEN
-                                IF (mpi%master) THEN
-                                    CALL ADD_TO_LIST_SORTED(all_stations_lst, Ist)
-                                ENDIF
-                                CALL LOAD_STATION_POSITION(run_data, NIE_runs, st_id,  Ist, Stations0(Jst), load_resp )
-                                IF (load_resp) THEN
-                                    CALL ADD_TO_LIST_SORTED(loc_stations_lst, Jst)
-                                    CALL LOAD_STATION(st_id,  Stations0(Jst), freqs_list, bs_list, Nrf)
-                                ELSEIF(mpi%master) THEN
-                                    CALL LOAD_FREQ_AND_BS_DATA(st_id, freqs_list, bs_list)
-                                ENDIF
-                                Jst=Jst+1
-                                CALL CLOSE_GROUP(st_id)
-                            ENDIF
-                        ENDDO
-                    ENDIF
-                ENDIF
-            ENDDO
-            CALL FINALIZE_WORK_WITH_FILE(file_id)
+            
+            CALL READ_ALL_NIE_RUN_INPUTS(run_data, mpi_inv, NIE_runs)
 
-            IF (mpi%comm_size>1) CALL GET_SUM(Nrf, mpi%comm)
-            CALL PREPARE_SOURCES(freqs_list, mpi,  run_data)
-            CALL PREPARE_BASE_STATIONS(bs_list, mpi,  Base_stations)
-            IF (mpi%master) THEN
+            CALL PREPARE_STATIONS_AT_SINGLE_PROCESS(run_data, NIE_runs, mpi_inv, Stations0, Nrf, &
+                freqs_list, bs_list, loc_stations_lst, all_stations_lst)
+
+
+            IF (mpi_fwd%comm_size>1) CALL GET_SUM(Nrf, mpi_fwd%comm)
+
+            CALL PREPARE_SOURCES(freqs_list, mpi_fwd,  run_data)
+            CALL PREPARE_BASE_STATIONS(bs_list, mpi_fwd,  Base_stations)
+
+            IF (mpi_inv%master) THEN
                 CALL LIST_TO_ARRAY(all_stations_lst, ALL_st_N)
                 IF (ALLOCATED(Base_stations)) THEN
                     CALL CHECK_BASE_STATIONS_POSITIONS(All_st_N, &
@@ -427,7 +401,6 @@ MODULE RESPONSES_IO
                 CALL DELETE_LIST(all_stations_lst)
             ENDIF
 
-
             IF (loc_stations_lst%N>0) THEN
                 CALL LIST_TO_ARRAY(loc_stations_lst, loc_stations_ind)
                 IF (ALLOCATED(Stations)) DEALLOCATE(Stations)
@@ -437,10 +410,58 @@ MODULE RESPONSES_IO
                 ENDDO
             ENDIF
             
-
+            
             CALL DELETE_LIST(loc_stations_lst)
             CALL DELETE_LIST(freqs_list)
             CALL DELETE_LIST(bs_list)
+        ENDSUBROUTINE
+
+
+        SUBROUTINE PREPARE_STATIONS_AT_SINGLE_PROCESS(run_data, NIE_runs, mpi, Stations, Nrf, &
+                freqs_list, bs_list, loc_stations_lst, all_stations_lst)
+            TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+            TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
+            TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+            TYPE (STATION_TYPE), ALLOCATABLE, INTENT(INOUT) :: Stations(:)
+            INTEGER, INTENT(OUT) :: Nrf
+            TYPE(VALS_LIST_REAL), INTENT(INOUT)  :: freqs_list
+            TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: bs_list
+            TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: loc_stations_lst
+            TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: all_stations_lst
+
+            INTEGER(HID_T) :: file_id, st_id
+            INTEGER :: Nst, Nst_min, Nst_max, Ist, Jst
+            LOGICAL :: exists, load_resp
+
+            CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%obs_responses, mpi, file_id)
+            Nrf=0
+            CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
+                Nst_min, Nst_max, Nst )
+
+            IF (Nst>0) THEN
+                ALLOCATE(Stations(Nst))
+                Jst=1
+                DO Ist=Nst_min, Nst_max
+                    st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exists)
+                    IF (exists) THEN
+                        IF (mpi%master) THEN
+                            CALL ADD_TO_LIST_SORTED(all_stations_lst, Ist)
+                        ENDIF
+                        CALL LOAD_STATION_POSITION(run_data, NIE_runs, st_id,  Ist, Stations(Jst), load_resp )
+                        IF (load_resp) THEN
+                            CALL ADD_TO_LIST_SORTED(loc_stations_lst, Jst)
+                            CALL LOAD_STATION(st_id,  Stations(Jst), freqs_list, bs_list, Nrf)
+                        ELSEIF(mpi%master) THEN
+                            CALL LOAD_FREQ_AND_BS_DATA(st_id, freqs_list, bs_list)
+                        ENDIF
+                        Jst=Jst+1
+                        CALL CLOSE_GROUP(st_id)
+                    ENDIF
+                ENDDO
+            ELSEIF (ALLOCATED(Stations)) THEN
+                DEALLOCATE(Stations)
+            ENDIF
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
 
         SUBROUTINE LOAD_STATION_POSITION(run_data, NIE_runs, st_id,  Ist, Station, load_resp )

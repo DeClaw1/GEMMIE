@@ -936,9 +936,14 @@ CONTAINS
     SUBROUTINE CALCULATE_MISFIT(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: Ist,  Irp
-        CALL CALCULATE_ALL_INSITE_RESPONSES(inv_problem)
-        CALL CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
 
+        IF (ALLOCATED(inv_problem%Stations)) THEN 
+            CALL EXTRACT_ALL_TOTAL_FIELDS_AT_STATIONS(inv_problem%fwd_problem%res_fields, &
+                inv_problem%Stations)
+            CALL CALCULATE_ALL_INSITE_RESPONSES(inv_problem)
+            CALL CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
+
+        ENDIF
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 Stations=>inv_problem%stations, &
                 mfit=>inv_problem%resp_misfit2, &
@@ -946,24 +951,26 @@ CONTAINS
             mfit=R_ZERO
             WD_max=R_ZERO
             IF (ALLOCATED(inv_problem%stations)) THEN
-                DO Ist=1, SIZE(inv_problem%stations)
-                    IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
-                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (Stations(Ist)%modelled_data(Irp)%resp_kind/=Impedance_Phase) THEN
+                DO Ist=1, SIZE(Stations)
+                    IF (Stations(Ist)%mpi%master) THEN
+                        IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                            DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                                IF (Stations(Ist)%modelled_data(Irp)%resp_kind/=Impedance_Phase) THEN
 
-                                CALL WEIGHTED_DIFFERENCE(&
-                                    Stations(Ist)%obs_data(Irp)%W, &
-                                    Stations(Ist)%obs_data(Irp)%val, &
-                                    Stations(Ist)%modelled_data(Irp)%val, &
-                                    mfit, WD_max)
-                            ELSE
-                                CALL WEIGHTED_DIFFERENCE_ANGLE(&
-                                    Stations(Ist)%obs_data(Irp)%W, &
-                                    REAL( Stations(Ist)%obs_data(Irp)%val, DP), &
-                                    REAL( Stations(Ist)%modelled_data(Irp)%val, DP), &
-                                    mfit, WD_max)
-                            ENDIF
-                        ENDDO
+                                    CALL WEIGHTED_DIFFERENCE(&
+                                        Stations(Ist)%obs_data(Irp)%W, &
+                                        Stations(Ist)%obs_data(Irp)%val, &
+                                        Stations(Ist)%modelled_data(Irp)%val, &
+                                        mfit, WD_max)
+                                ELSE
+                                    CALL WEIGHTED_DIFFERENCE_ANGLE(&
+                                        Stations(Ist)%obs_data(Irp)%W, &
+                                        REAL( Stations(Ist)%obs_data(Irp)%val, DP), &
+                                        REAL( Stations(Ist)%modelled_data(Irp)%val, DP), &
+                                        mfit, WD_max)
+                                ENDIF
+                            ENDDO
+                        ENDIF
                     ENDIF
                 ENDDO
             ENDIF
@@ -982,24 +989,22 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: Ist,  Irp
         REAL(DP) :: add_prm
-        IF (ALLOCATED(inv_problem%stations)) THEN 
-            ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
-                    mpi=>inv_problem%fwd_problem%mpi, &
-                    res_fields=>inv_problem%fwd_problem%res_fields, &
-                    Stations=>inv_problem%stations)
-                DO Ist=1, SIZE(Stations)
-                    IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
-                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (.NOT. IS_INTERSITE(Stations(Ist)%modelled_data(Irp)%resp_kind)) THEN
-                                add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
-                                CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
-                                    res_fields, Irp, Stations(Ist), add_prm)
-                            ENDIF
-                        ENDDO
-                    ENDIF
-                ENDDO
-            END ASSOCIATE
-        ENDIF
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                res_fields=>inv_problem%fwd_problem%res_fields, &
+                Stations=>inv_problem%stations)
+            DO Ist=1, SIZE(Stations)
+                IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                    DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                        IF (.NOT. IS_INTERSITE(Stations(Ist)%modelled_data(Irp)%resp_kind)) THEN
+                            add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
+                            CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
+                                res_fields, Irp, Stations(Ist), add_prm)
+                        ENDIF
+                    ENDDO
+                ENDIF
+            ENDDO
+        END ASSOCIATE
     ENDSUBROUTINE
 
     FUNCTION GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp) RESULT(RES)
@@ -1026,24 +1031,22 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ibase
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: Ist,  Irp
-        IF (ALLOCATED(inv_problem%stations)) THEN 
-            ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
-                    mpi=>inv_problem%fwd_problem%mpi, &
-                    res_fields=>inv_problem%fwd_problem%res_fields, &
-                    Stations=>inv_problem%stations,&
-                    Base_stations=>inv_problem%Base_stations)
-                DO Ist=1, SIZE(Stations)
-                    IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
-                        DO Irp=1, SIZE(Stations(Ist)%modelled_data)
-                            IF (Stations(Ist)%modelled_data(Irp)%I_base==Base_stations(Ibase)) THEN
-                                CALL CALCULATE_INTERSITE_RESPONSE_AT_STATION( &
-                                    res_fields, F_b, Irp, Stations(Ist))
-                            ENDIF
-                        ENDDO
-                    ENDIF
-                ENDDO
-            END ASSOCIATE
-        ENDIF
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                res_fields=>inv_problem%fwd_problem%res_fields, &
+                Stations=>inv_problem%stations,&
+                Base_stations=>inv_problem%Base_stations)
+            DO Ist=1, SIZE(Stations)
+                IF (ALLOCATED(Stations(Ist)%modelled_data)) THEN
+                    DO Irp=1, SIZE(Stations(Ist)%modelled_data)
+                        IF (Stations(Ist)%modelled_data(Irp)%I_base==Base_stations(Ibase)) THEN
+                            CALL CALCULATE_INTERSITE_RESPONSE_AT_STATION( &
+                                res_fields, F_b, Irp, Stations(Ist))
+                        ENDIF
+                    ENDDO
+                ENDIF
+            ENDDO
+        END ASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
@@ -1062,13 +1065,8 @@ CONTAINS
             DO Ibase=1, SIZE(Base_stations)
                 IF (Base_stations_proc(Ibase)==mpi%me) THEN
                     I_st=GET_STATION_LOC_INDEX(Stations, Base_stations(Ibase))
-                    DO I_src=1, SIZE(F_b,2)
-                        CALL EXTRACT_TOTAL_FIELDS_AT_STATION(&
-                            inv_problem%Stations(I_st),&
-                            I_src, res_fields, E, H)
-                        F_b(1:3, I_src)=E
-                        F_b(4:6, I_src)=H
-                    ENDDO
+                    F_b=Stations(I_st)%EH_t
+
                     CALL APPLY_DISTORTION_MATRIX_E(inv_problem%Stations(I_st),&
                         FOR_RESPONSES, F_b)
                 ENDIF
@@ -1100,8 +1098,8 @@ CONTAINS
         ASSOCIATE(RESP=>Station%modelled_data(Irp))
             Ns=SIZE(RESP%I_src)
             DO I=1, Ns
-                CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, RESP%I_src(I),&
-                    all_fields, E_t(:,I), H_t(:,I))
+                E_t(:,I)=Station%EH_t(E_X:E_Z, RESP%I_src(I))
+                H_t(:,I)=Station%EH_t(H_X:H_Z, RESP%I_src(I))
             ENDDO
             
             CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
@@ -1157,8 +1155,8 @@ CONTAINS
         ASSOCIATE(RESP=>Station%modelled_data(Irp))
             Ns=SIZE(RESP%I_src)
             DO I=1, Ns
-                CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, RESP%I_src(I),&
-                    all_fields, E_t(:,I), H_t(:,I))
+                E_t(:,I)=Station%EH_t(E_X:E_Z, RESP%I_src(I))
+                H_t(:,I)=Station%EH_t(H_X:H_Z, RESP%I_src(I))
                 E_b(:,I)=F_b(1:3, RESP%I_src(I))
                 H_b(:,I)=F_b(4:6, RESP%I_src(I))
             ENDDO
@@ -1172,83 +1170,47 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION(Station, I_src, all_fields, E, H)
-        TYPE (STATION_TYPE), INTENT(IN) :: Station
-        INTEGER, INTENT(IN) :: I_src
-        TYPE(FIELDS_TREE), INTENT(IN) :: all_fields
-        COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
 
-        IF (ALLOCATED(Station%interp_coeffs)) THEN
-            CALL EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, all_fields, E, H)
-            RETURN
+    SUBROUTINE EXTRACT_ALL_TOTAL_FIELDS_AT_STATIONS(all_fields, Stations)
+        TYPE(FIELDS_TREE), INTENT(IN), TARGET :: all_fields
+        TYPE (STATION_TYPE), INTENT(INOUT) :: Stations(:)
+        INTEGER(MPI_CTL_KIND) :: reqs(SIZE(Stations))        
+        INTEGER :: Ns, I_src
+        INTEGER :: Ix, Iy, Iz, Ist
+
+        Ns=SIZE(all_fields%fields)
+        DO Ist=1, SIZE(Stations)
+            IF (.NOT. ALLOCATED(Stations(Ist)%EH_t)) ALLOCATE(Stations(Ist)%EH_t(E_X:H_Z, Ns))
+            Stations(Ist)%EH_t=C_ZERO
+            IF (ALLOCATED(Stations(Ist)%interp_coeffs)) THEN
+                DO I_src=1, Ns
+                    CALL EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP_CART(all_fields, I_src, Stations(Ist))
+                ENDDO
+            ELSE
+                Iz=Stations(Ist)%grid_coords(1,1)
+                Ix=Stations(Ist)%grid_coords(2,1)
+                Iy=Stations(Ist)%grid_coords(3,1)
+                DO I_src=1, Ns
+                    Stations(Ist)%EH_t(E_X:E_Z, I_src)=all_fields%fields(I_src)%E_a(:,Iz, Ix, Iy)+&
+                        all_fields%fields(I_src)%E_n(:,Iz, Ix, Iy)
+                    Stations(Ist)%EH_t(H_X:H_Z, I_src)=all_fields%fields(I_src)%H_a(:,Iz, Ix, Iy)+&
+                        all_fields%fields(I_src)%H_n(:,Iz, Ix, Iy)
+                ENDDO
+            ENDIF
+            IF (Stations(Ist)%N_NIE>1) THEN
+                CALL GET_ARRAY_SUM_ASYNC(Stations(Ist)%EH_t, Stations(Ist)%mpi,reqs(Ist))
+            ENDIF
+
+        ENDDO
+        IF (Stations(1)%N_NIE>1) THEN
+            CALL WAIT_FOR_ASYNC(SIZE(reqs), reqs)
         ENDIF
-
-        ASSOCIATE(&
-                Iz=>Station%grid_coords(1,1), &
-                Ix=>Station%grid_coords(2,1), &
-                Iy=>Station%grid_coords(3,1))
-            IF (all_fields%fields(I_src)%SPHERICAL) THEN
-                E=all_fields%fields(I_src)%E_a(:,Iz, Ix, Iy)+&
-                   all_fields%fields(I_src)%E_n(:,Iz, Ix, Iy)
-                H=all_fields%fields(I_src)%H_a(:,Iz, Ix, Iy)+&
-                   all_fields%fields(I_src)%H_n(:,Iz, Ix, Iy)
-            ELSE
-                E=all_fields%fields(I_src)%E_a(Iz, :, Ix, Iy)+&
-                    all_fields%fields(I_src)%E_n(Iz, :,  Ix, Iy)
-                H=all_fields%fields(I_src)%H_a(Iz, :, Ix, Iy)+&
-                    all_fields%fields(I_src)%H_n(Iz, :, Ix, Iy)
-            ENDIF
-        END ASSOCIATE
-    ENDSUBROUTINE
-#define new_extract
-#ifndef new_extract
-    SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, fields, E, H)
-        TYPE (STATION_TYPE), INTENT(IN) :: Station
-        INTEGER, INTENT(IN) :: I_src
-        TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields(:)
-        COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
-        COMPLEX(DP) :: TMP(SIZE(Station%interp_coeffs))
-        INTEGER :: K1, K2, Ic
-        ASSOCIATE(&
-                Id=>Station%grid_coords(1,1), &
-                Ix=>Station%grid_coords(2,1), &
-                Iy=>Station%grid_coords(3,1), &
-                C=>Station%interp_coeffs(:,1))
-            K1=(Id-1)*SIZE(Station%interp_coeffs,1)+1
-            K2=(Id)*SIZE(Station%interp_coeffs,1)
-            IF (fields(I_src)%SPHERICAL) THEN
-                PRINT*, "NOT IMPLEMENTED", __FILE__, __LINE__
-                STOP 23
-            ELSE
-                DO Ic=E_X, E_Z
-                    TMP=fields(I_src)%E_a(K1:K2, Ic, Ix, Iy)+&
-                        fields(I_src)%E_n(K1:K2, Ic,  Ix, Iy)
-                    E(Ic)=SUM(C*TMP)
-                ENDDO
-                DO Ic=H_X, H_Z
-                    TMP=fields(I_src)%H_a(K1:K2, Ic, Ix, Iy)+&
-                        fields(I_src)%H_n(K1:K2, Ic,  Ix, Iy)
-                    H(Ic)=SUM(C*TMP)
-                ENDDO
-            ENDIF
-        END ASSOCIATE
-    ENDSUBROUTINE
-#else
-    SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP(Station, I_src, all_fields, E, H)
-        TYPE (STATION_TYPE), INTENT(IN) :: Station
-        INTEGER, INTENT(IN) :: I_src
-        TYPE(FIELDS_TREE), INTENT(IN) :: all_fields
-        COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
-
-        CALL EXTRACT_TOTAL_FIELDS_AT_STATION_CART(Station, I_src, all_fields, E, H)
-
     ENDSUBROUTINE
 
-    SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_CART(Station, I_src, all_fields, E, H)
-        TYPE (STATION_TYPE), INTENT(IN) :: Station
+    SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP_CART(all_fields, I_src, Station)
         INTEGER, INTENT(IN) :: I_src
         TYPE(FIELDS_TREE), INTENT(IN), TARGET :: all_fields
-        COMPLEX(DP), INTENT(INOUT) :: E(E_X:E_Z), H(H_X:H_Z)
+        TYPE (STATION_TYPE), INTENT(INOUT) :: Station
         COMPLEX(DP) :: TMP(SIZE(Station%interp_coeffs,1))
         TYPE(FIELDS_TREE), POINTER  :: ptree
         INTEGER :: K1, K2, Ic
@@ -1257,10 +1219,9 @@ CONTAINS
 
         ptree=>all_fields
 
-        E=C_ZERO
-        H=C_ZERO
+        Station%EH_t(:, I_src)=C_ZERO
 
-        DO I_nie=1, Station%N_NIE-1
+        LOOP_NIE: DO I_nie=1, Station%N_NIE
             IF (Station%at_proc(I_nie)) THEN
                 J_nie=Station%ind_NIE(I_nie)
                 Id=Station%grid_coords(1, I_nie)
@@ -1268,38 +1229,39 @@ CONTAINS
                 Iy=Station%grid_coords(3, I_nie)
                 K1=(Id-1)*SIZE(Station%interp_coeffs,1)+1
                 K2=(Id)*SIZE(Station%interp_coeffs,1)
-                DO Ic=E_X, E_Z
-                    TMP=ptree%fields(I_src)%nested(J_nie)%E_a_out(K1:K2, Ic, Ix, Iy)
-                    E(Ic)=E(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
-                ENDDO
-                DO Ic=H_X, H_Z
-                    TMP=ptree%fields(I_src)%nested(J_nie)%H_a_out(K1:K2, Ic, Ix, Iy)
-                    H(Ic)=H(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
-                ENDDO
-                ptree=>ptree%Nested_Fields(J_nie)
+                IF (J_nie>0) THEN
+                    DO Ic=E_X, E_Z
+                        TMP=ptree%fields(I_src)%nested(J_nie)%E_a_out(K1:K2, Ic, Ix, Iy)
+                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                    DO Ic=H_X, H_Z
+                        TMP=ptree%fields(I_src)%nested(J_nie)%H_a_out(K1:K2, Ic, Ix, Iy)
+                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                    ptree=>ptree%Nested_Fields(J_nie)
+                ELSE
+                    DO Ic=E_X, E_Z
+                        TMP=ptree%fields(I_src)%E_a(K1:K2, Ic, Ix, Iy)+&
+                            ptree%fields(I_src)%E_n(K1:K2, Ic, Ix, Iy)
+                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                    DO Ic=H_X, H_Z
+                        TMP=ptree%fields(I_src)%H_a(K1:K2, Ic, Ix, Iy)+&
+                            ptree%fields(I_src)%H_n(K1:K2, Ic, Ix, Iy)
+                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                    ENDDO
+                    EXIT LOOP_NIE
+                ENDIF
             ELSEIF (ANY(Station%at_proc(I_nie+1:))) THEN
                 J_nie=Station%ind_NIE(I_nie)
                 ptree=>ptree%Nested_Fields(J_nie)
             ELSE
-                EXIT
+                EXIT LOOP_NIE
             ENDIF
-        ENDDO
-        I_nie=Station%N_NIE
-        IF (Station%at_proc(I_nie)) THEN
-            DO Ic=E_X, E_Z
-                TMP=ptree%fields(I_src)%E_a(K1:K2, Ic, Ix, Iy)+&
-                    ptree%fields(I_src)%E_n(K1:K2, Ic, Ix, Iy)
-                E(Ic)=E(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
-            ENDDO
-            DO Ic=H_X, H_Z
-                TMP=ptree%fields(I_src)%H_a(K1:K2, Ic, Ix, Iy)+&
-                    ptree%fields(I_src)%H_n(K1:K2, Ic, Ix, Iy)
-                H(Ic)=H(Ic)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
-            ENDDO
-        ENDIF
+        ENDDO LOOP_NIE
 
     ENDSUBROUTINE
-#endif
+
 
     SUBROUTINE PREPARE_ADJOINT_SOURCES(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -1353,7 +1315,6 @@ CONTAINS
                         DO Irp=1, SIZE(Stations(Ist)%modelled_data)
                             CALL CALCULATE_ADJOINT_SOURCES_VALUES(&
                                 Stations(Ist), Irp, &
-                                inv_problem%fwd_problem%res_fields, &
                                 E, H, E_b, H_b)
                         ENDDO
                         CALL ADD_SRC_TO_FIELDS(Stations(Ist), E, H,  fields)
@@ -1484,10 +1445,9 @@ CONTAINS
     END ASSOCIATE
 ENDSUBROUTINE
 #endif
-    SUBROUTINE CALCULATE_ADJOINT_SOURCES_VALUES(Station, Irp, all_fields, E, H, E_b, H_b)
+    SUBROUTINE CALCULATE_ADJOINT_SOURCES_VALUES(Station, Irp, E, H, E_b, H_b)
         TYPE(STATION_TYPE), INTENT(INOUT) :: Station
         INTEGER, INTENT(IN) :: Irp
-        TYPE(FIELDS_TREE), INTENT(IN) :: all_fields
         COMPLEX(DP), INTENT(INOUT) :: E(E_X:,:)
         COMPLEX(DP), INTENT(INOUT) :: H(H_X:,:)
         COMPLEX(DP), INTENT(INOUT) :: E_b(E_X:,:,:)
@@ -1499,7 +1459,7 @@ ENDSUBROUTINE
         COMPLEX(DP) :: H_loc(H_X:H_Z,  SIZE(Station%modelled_data(Irp)%I_src))
         COMPLEX(DP) :: Hb_loc(H_X:H_Z, SIZE(Station%modelled_data(Irp)%I_src))
 
-        COMPLEX(DP) :: E_t(E_X:E_Z, 1), H_t(H_X:H_Z, 1) 
+        COMPLEX(DP) :: E_t(E_X:E_Z, 1) 
         INTEGER :: Ip, I, J, I_src
 
 
@@ -1511,8 +1471,7 @@ ENDSUBROUTINE
             DO Ip=1, SIZE(Station%modelled_data(Irp)%I_src)
 
                 I_src=Station%modelled_data(Irp)%I_src(Ip)
-                CALL EXTRACT_TOTAL_FIELDS_AT_STATION(Station, I_src, &
-                    all_fields, E_t(:,1), H_t(:,1))
+                E_t(:,1)=Station%EH_t(E_X:E_Z, I_src)
 
                 CALL ROTATE_FIELDS(Station%modelled_data(Irp), ROT_FWD, E_t)
                 DO I=E_X, E_y

@@ -65,10 +65,14 @@ CONTAINS
 
 
         CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, inv_problem%fwd_problem%NIE_runs, &
-            mpi, inv_problem%Stations,   inv_problem%Base_stations, Nrf, all_st_ind)
+            inv_problem%mpi, mpi, inv_problem%Stations,   inv_problem%Base_stations, Nrf, all_st_ind)
 
         CALL SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
 !        CALL SAVE_STATIONS_LST(inv_problem, all_st_ind)
+
+        IF (ASSOCIATED(inv_problem%fwd_problem%NIE_runs)) THEN
+            CALL SET_STATIONS_COMMUNICATORS(inv_problem )
+        ENDIF
 
         IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
             CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
@@ -129,6 +133,19 @@ CONTAINS
                 ENDDO ALL_ST_LOOP
 
             ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_STATIONS_COMMUNICATORS(inv_problem )
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: Ist
+        TYPE(MPI_STATE_TYPE) ::tmp_mpi
+        IF (ALLOCATED(inv_problem%stations)) THEN
+            DO Ist=1, SIZE(inv_problem%stations)
+                CALL GET_MPI_BY_COLOR(inv_problem%fwd_problem%mpi, inv_problem%Stations(Ist)%Nst, inv_problem%Stations(Ist)%mpi)
+            ENDDO
+        ELSE
+            CALL GET_MPI_BY_COLOR(inv_problem%fwd_problem%mpi, 0,  tmp_mpi)
         ENDIF
     ENDSUBROUTINE
 

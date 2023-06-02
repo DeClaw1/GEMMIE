@@ -16,8 +16,6 @@ GEMMIE_UTILS/Information_Module.F90
 GEMMIE_UTILS/Load_Input_Module.F90
 GEMMIE_UTILS/MPI_UTILITIES.F90
 GEMMIE_UTILS/Problems_M.F90
-GEMMIE_UTILS/Problems_M.F90
-GEMMIE_UTILS/Problems_M.F90
 GEMMIE_UTILS/Receivers_utils.F90
 GEMMIE_UTILS/Save_Load_Data_Arrays.F90
 GFGMRES/fgmres_interfaces.F90
@@ -44,8 +42,6 @@ Inversion/Mask.F90
 Inversion/Model_data.F90
 Inversion/Optimization.F90
 Inversion/Responses.F90
-Inversion/Responses_IO.F90
-Inversion/Responses_IO.F90
 Inversion/Responses_IO.F90
 Inversion/Stabilizer.F90
 Lateral/CALCULATE_BY_TABLE.F90
