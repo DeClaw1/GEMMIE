@@ -139,6 +139,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC  :: INIT_PGIEM2G
     PUBLIC  :: GET_SIGA_FOR_AS_NO_ANOMALY, GET_SIGB, GET_SIGB_FOR_ANOMALY
     PUBLIC :: GET_E_GUESS_OPT_IN_SPAN_CART
+    PUBLIC  :: CALC_REL_DIFFERENCE_E_FIELD_CART_L2
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -832,6 +833,47 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALC_REL_DIFFERENCE_E_FIELD_CART_L2(A2A_OP, E0, E, M)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP 
+        COMPLEX(DP), INTENT(IN) ::  E0(:, :, 0:,0:,0:,:,:)
+        COMPLEX(DP), INTENT(IN) ::  E(:, :, 0:,0:,0:,:,:)
+        REAL(DP), INTENT(OUT) :: M(3)
+        INTEGER::Iz
+        INTEGER::Ix, Iy, Icmp
+        INTEGER::Ipx,Ipy,Ipz
+        COMPLEX(DP) :: M1, M2, S
+        M=R_ZERO
+#ifndef NO_PGIEM2G
+        M1=C_ZERO
+        M2=C_ZERO
+        DO Iy=1, SIZE(E,7)
+            DO Ix=1, SIZE(E,6)
+                DO Ipy=0, SIZE(E, 5)-1
+                    DO Ipx=0, SIZE(E,4)-1
+                        DO Ipz=0, SIZE(E,3)-1
+                            DO Icmp=1, 3
+                                DO Iz=1, SIZE(E, 1)
+                                    S=A2A_OP%IE_OP%col%sqdz(Iz)/A2A_OP%ie_op%col%pnorm(Ipz,Ipx,Ipy)
+                                    M1=E(Iz,Icmp, Ipz,Ipx,Ipy,Ix,Iy)-E0(Iz,Icmp, Ipz,Ipx,Ipy,Ix,Iy)
+                                    M1=M1*S
+                                    M(1)=ABS(M1)**2+M(1)
+                                    M2=E(Iz,Icmp, Ipz,Ipx,Ipy,Ix,Iy)
+                                    M2=M2*S
+                                    M(2)=ABS(M2)**2+M(2)
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+        M=M*A2A_OP%IE_OP%col%dx*A2A_OP%IE_OP%col%dy
+        CALL GET_ARRAY_SUM(M, A2A_op%mpi)
+        M=SQRT(M)
+        M(3)=M(1)/M(2)
 #endif
     ENDSUBROUTINE
 

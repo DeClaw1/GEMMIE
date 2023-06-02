@@ -3028,19 +3028,22 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_CART(run_data,I, E_bkg_sph, A2A_OP, E_sol_sph, E_guess_sph)
+    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_CART(run_data,I, E_bkg_cart, A2A_OP, E_sol_cart, E_guess_cart)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
-        COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_bkg_sph(:, :, :,:, :,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_bkg_cart(:, :, :,:, :,:,:)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol_sph(:, :, :,:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_guess_sph(:, :, :,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol_cart(:, :, :,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_guess_cart(:, :, :,:,:,:,:)
+        REAL(DP) :: M(3)
 
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol_cart)
 
-        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol_sph)
-
-        CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg_sph, E_sol_sph, E_guess_sph)
-
+        CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg_cart, E_sol_cart, E_guess_cart)
+        IF (ALLOCATED(E_guess_cart)) THEN
+            CALL CALC_REL_DIFFERENCE_E_FIELD_CART_L2(A2A_OP, E_guess_cart, E_sol_cart, M)
+            CALL PRINTF_LOG('Norms and differences for E: ', M)
+        ENDIF
     ENDSUBROUTINE
 
 
