@@ -3009,7 +3009,7 @@ CONTAINS
             CALL CALCULATE_FIELD_IN_ANOMALY_SPH(run_data, I_op,  fields(I_op)%E_bkg_sph,&
                 A2A_OP, fields(I_op)%E_sol_sph, fields(I_op)%E_guess_sph)
         TYPE IS (OPERATOR_D2D_MATCH_CART)
-
+            M=-R_ONE
             IF (ALLOCATED(fields(I_op)%E_guess_cart_arr)) THEN
 
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, fields(I_op)%E_guess_cart)
