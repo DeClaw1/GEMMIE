@@ -429,11 +429,12 @@ MODULE RESPONSES_IO
             TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: loc_stations_lst
             TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: all_stations_lst
 
+            INTEGER(kind=c_int8_t), POINTER :: ptr(:)
             INTEGER(HID_T) :: file_id, st_id
             INTEGER :: Nst, Nst_min, Nst_max, Ist, Jst
             LOGICAL :: exists, load_resp
 
-            CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%obs_responses, mpi, file_id)
+            CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%obs_responses, mpi, file_id, ptr)
             Nrf=0
             CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
                 Nst_min, Nst_max, Nst )
@@ -462,6 +463,7 @@ MODULE RESPONSES_IO
                 DEALLOCATE(Stations)
             ENDIF
             CALL FINALIZE_WORK_WITH_FILE(file_id)
+            DEALLOCATE(ptr)
         ENDSUBROUTINE
 
         SUBROUTINE LOAD_STATION_POSITION(run_data, NIE_runs, st_id,  Ist, Station, load_resp )

@@ -1938,12 +1938,15 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE OPEN_FILE_BY_IMAGE_RD_MPI(fname, mpi, file_id)
+    SUBROUTINE OPEN_FILE_BY_IMAGE_RD_MPI(fname, mpi, file_id, ptr)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T), INTENT(OUT) :: file_id
+        INTEGER(kind=c_int8_t), POINTER, INTENT(OUT) :: ptr(:)
+
         INTEGER(kind=c_int8_t), POINTER :: buff(:)
         INTEGER :: buff_size   
+        ptr=>NULL()
         IF (mpi%master) THEN
             CALL LOAD_FILE_TO_BUFFER(fname, buff )
             buff_size=SIZE(buff)
@@ -1955,5 +1958,6 @@ CONTAINS
             CALL BROADCAST(buff, mpi)
         ENDIF
         CALL OPEN_FILE_IMAGE_RD(buff, file_id)
+        ptr=>buff
     ENDSUBROUTINE
 ENDMODULE 
