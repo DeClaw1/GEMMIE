@@ -76,6 +76,16 @@ MODULE MODEL_DATA_MODULE
         MODULE PROCEDURE M_TO_LOG_SIGMA_2 
     ENDINTERFACE
 
+    INTERFACE LOAD_MODEL_DATA
+        MODULE PROCEDURE LOAD_MODEL_DATA_FNAME
+        MODULE PROCEDURE LOAD_MODEL_DATA_FID
+    ENDINTERFACE 
+
+    INTERFACE UPDATE_SIGMA
+        MODULE PROCEDURE UPDATE_SIGMA1
+        MODULE PROCEDURE UPDATE_SIGMA2
+    ENDINTERFACE 
+
     PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA, SAVE_MODEL_DATA
     PUBLIC :: CALL_M_VALS_BY_SIGMA_AVERAGING, Calc_M_by_Sigma_LOG
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA, UPDATE_SIGMA
@@ -83,7 +93,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
     PUBLIC :: M_TO_LOG_SIGMA, DER_LOG_SIGMA_BY_M, M_TO_SIGMA
-    PUBLIC :: M_2_M_DATA
+    PUBLIC :: M_2_M_DATA, SIGMA_TO_M
 
     PUBLIC :: SAVE_GRADIENT_DATA
 
@@ -163,7 +173,7 @@ CONTAINS
         ENDIF 
     ENDSUBROUTINE
 
-    SUBROUTINE UPDATE_SIGMA(m_data)
+    SUBROUTINE UPDATE_SIGMA1(m_data)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         INTEGER ::I, J, K, L
         m_data%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
@@ -185,6 +195,29 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE UPDATE_SIGMA2(m_data, m_data_out)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data_out
+        INTEGER ::I, J, K, L
+        m_data_out%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
+        DO I=LBOUND(m_data_out%mask,3), UBOUND(m_data_out%mask,3)
+            DO J=1, SIZE(m_data_out%mask,2)
+                DO K=1, SIZE(m_data_out%mask,1)
+                    L=m_data_out%mask(K,J,I)
+                    IF (L>0) THEN
+                        m_data_out%siga(K,J,I)=M_TO_SIGMA(m_data, L)
+                        m_data_out%sigma_min_max(1)=MIN(&
+                            m_data_out%sigma_min_max(1), &
+                            m_data_out%siga(K,J,I))
+                        m_data_out%sigma_min_max(2)=MAX(&
+                            m_data_out%sigma_min_max(2), &
+                            m_data_out%siga(K,J,I))
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
     FUNCTION M_TO_SIGMA(m_data, I) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: I
@@ -199,19 +232,20 @@ CONTAINS
         ENDSELECT
     ENDFUNCTION
 
-    FUNCTION SIGMA_2_M(m_data) RESULT(RES)
+    FUNCTION SIGMA_TO_M(siga, m_data, I) RESULT(RES)
+        REAL(DP), INTENT(IN) :: siga
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        REAL(DP) :: RES(SIZE(m_data%m))
+        INTEGER, INTENT(IN) :: I
+        REAL(DP) :: RES
         SELECTCASE (m_data%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_FWD(m_data%m, m_data%sigma0)
+                RES=LOG_TRANSFORM_FWD(siga, m_data%sigma0)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_FWD(m_data%m, m_data%u_bnd, m_data%l_bnd)
+                RES=LR_TRANSFORM_FWD(siga, m_data%u_bnd(I), m_data%l_bnd(I))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR2_TRANSFORM_FWD(m_data%m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
+                RES=LR2_TRANSFORM_FWD(siga, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
         ENDSELECT
     ENDFUNCTION
-
 
     FUNCTION M_TO_LOG_SIGMA_1(m_data, L) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
@@ -399,19 +433,34 @@ CONTAINS
                 RES=LR2_TRANSFORM_INV_DER_V(m_data%m(L), m_data%sigma0, m_data%u_bnd(L), m_data%l_bnd(L))
         ENDSELECT
     ENDFUNCTION
-
-    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, D, m0)
+    
+    SUBROUTINE LOAD_MODEL_DATA_FNAME(fname, mpi, m_data, D, m0)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         REAL(DP), INTENT(INOUT), ALLOCATABLE, OPTIONAL :: m0(:)
         INTEGER(HID_T) :: file_id
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        IF (PRESENT(m0)) THEN
+            CALL LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D, m0)
+        ELSE
+            CALL LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D)
+        ENDIF
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D, m0)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
+        REAL(DP), INTENT(INOUT), ALLOCATABLE, OPTIONAL :: m0(:)
         INTEGER :: L, MV, sig2m_file, sig2m_solver
         LOGICAL:: sig2m_leg
         LOGICAL :: chk_w, chk_m0
         TYPE(BND_TYPE) :: u_bnd, l_bnd
-        CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
         CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
         
@@ -503,7 +552,6 @@ CONTAINS
             CALL READ_ARRAY(file_id, SW_NAME, mpi, m_data%cell_weights)
         ENDIF
 
-        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
         CALL BROADCAST(m_data%m, mpi)
         CALL BROADCAST(m_data%sigma0, mpi)
         CALL BROADCAST(m_data%sigma2m, mpi)

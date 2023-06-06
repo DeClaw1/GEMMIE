@@ -727,6 +727,8 @@ CONTAINS
             CASE DEFAULT
                 CALL PRINTF_ERR("Incorrect parametrization type: ", run_data%inv_input%sigma2m)
         ENDSELECT
+        
+        CALL SET_IF_DEFINED(pinv, "Test", run_data%inv_input%Test)
     ENDSUBROUTINE
 
     SUBROUTINE GET_SIGMA_BND(input_data, min_sg, max_sg)

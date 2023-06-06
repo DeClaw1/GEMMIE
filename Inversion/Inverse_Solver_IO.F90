@@ -23,7 +23,7 @@ MODULE INVERSE_SOLVER_IO_MODULE
     USE IO_UTILITIES
     USE OPTIMIZATION_MODULE
     USE PROBLEMS_MODULE
-
+    USE NESTED_IE_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -606,6 +606,34 @@ CONTAINS
             CLOSE(U)
         ENDIF
     ENDSUBROUTINE
+    
+    SUBROUTINE LOAD_INITIAL_MODELS_NIE(fwd_problem)
+        TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
+        TYPE(NESTED_MODEL_DATA_TYPE) :: m_tree
+        IF (.NOT. ASSOCIATED( fwd_problem%NIE_runs)) RETURN 
+    ENDSUBROUTINE
 
-
+   RECURSIVE SUBROUTINE PREPARE_INITIAL_MODELS_NIE_REC(run_data, mpi, NIE_runs, m_tree)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE (NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
+        TYPE(NESTED_MODEL_DATA_TYPE), INTENT(INOUT) :: m_tree
+        INTEGER :: I
+        INTEGER(kind=c_int8_t), POINTER :: ptr(:)
+        INTEGER(HID_T) :: file_id
+        TYPE(MPI_STATE_TYPE) :: mpi_self
+        REAL(DP), ALLOCATABLE :: D(:,:,:)
+        REAL(DP), ALLOCATABLE :: m0(:)
+        CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%initial_model_file, mpi, file_id, ptr)
+        CALL LOAD_MODEL_DATA(file_id, mpi_self, m_tree%m_data, D, m0)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+        DEALLOCATE(ptr)
+        IF (ASSOCIATED(NIE_runs)) THEN
+            ALLOCATE(m_tree%nested(SIZE(NIE_runs)))
+            DO I=1, SIZE(NIE_runs)
+                CALL PREPARE_INITIAL_MODELS_NIE_REC(NIE_runs(I)%run_data, mpi, &
+                    NIE_runs(I)%NIE_runs, m_tree%nested(I))
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
 ENDMODULE

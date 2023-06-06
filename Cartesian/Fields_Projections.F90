@@ -220,8 +220,8 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: Xc_out(:), Yc_out(:)
         INTEGER :: I
 
-        ALLOCATE(Xc_in(0:domain_in%Nx), Yc_in(0:domain_in%Ny))
-        ALLOCATE(Xc_out(0:domain_out%Nx), Yc_out(0:domain_out%Ny))
+        ALLOCATE(Xc_in(0:domain_in%Nx), Yc_in(domain_in%Ny_loc(1)-1:domain_in%Ny_loc(2)))
+        ALLOCATE(Xc_out(0:domain_out%Nx), Yc_out(domain_out%Ny_loc(1)-1:domain_out%Ny_loc(2)))
 
         DO I=0, domain_in%Nx
             Xc_in(I)=-domain_in%X_origin+ I*domain_in%dx
@@ -229,10 +229,10 @@ CONTAINS
         DO I=0, domain_out%Nx
             Xc_out(I)=-domain_out%X_origin+ I*domain_out%dx
         ENDDO
-        DO I=0, domain_in%Ny
+        DO I=domain_in%Ny_loc(1)-1, domain_in%Ny_loc(2)
             Yc_in(I)=-domain_in%Y_origin+ I*domain_in%dy
         ENDDO
-        DO I=0, domain_out%Ny
+        DO I=domain_out%Ny_loc(1)-1, domain_out%Ny_loc(2)
             Yc_out(I)=-domain_out%Y_origin+ I*domain_out%dy
         ENDDO
         CALL PROJECT_CONDUCTIVITY_CART_TO_CART(Xc_in, Yc_in, domain_in%z, sig_in, &

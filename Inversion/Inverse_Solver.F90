@@ -43,6 +43,9 @@ MODULE INVERSE_SOLVER_MODULE
     INTEGER, PARAMETER :: LBFGS_CONVERGED =4
     INTEGER, PARAMETER :: LBFGS_STOP =5
 
+    INTEGER, PARAMETER :: TEST_MISFIT_GRAD =1
+    INTEGER, PARAMETER :: TEST_STAB_GRAD =2
+    INTEGER, PARAMETER :: TEST_TG_GRAD =3
 
     INTEGER, PARAMETER :: COMPUTE_FG=1
     INTEGER, PARAMETER :: COMPUTE_TF=COMPUTE_FG+1
@@ -77,14 +80,17 @@ CONTAINS
         Pps=GET_PROC_PER_SRC(run_data_in%input_data)
         CALL SPLIT_PROCS(mpi, Pps, mpi_fwd)
         inv_problem%mpi=mpi
-!#define test_grad
-#ifdef test_grad
-        CALL TEST_GRADIENT(run_data_in, mpi)
-        RETURN
-#endif
 
         CALL LOAD_INVERSION_DATA(run_data_in, mpi_fwd, inv_problem)
-
+        SELECTCASE (run_data_in%inv_input%Test)
+            CASE (TEST_MISFIT_GRAD)
+                CALL TEST_MISFIT2_GRADIENT(inv_problem)
+                RETURN
+            CASE (TEST_STAB_GRAD)
+                CALL TEST_STABILIZER_GRADIENT(inv_problem)
+                RETURN
+            CASE DEFAULT
+        ENDSELECT
         CALL CALCULATE_STABILIZER(inv_problem)
 
         CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
@@ -775,30 +781,31 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE TEST_GRADIENT(run_data, mpi)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(INVERSE_PROBLEM) :: inv_problem
-        REAL(DP) ::  m1, m2
+    SUBROUTINE TEST_MISFIT2_GRADIENT(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP) ::  m1, m2, m3
 
-        INTEGER, PARAMETER :: JM1=19
-        INTEGER, PARAMETER :: JM2=1467
-        REAL(DP), PARAMETER  :: step=1e-6_DP
+        INTEGER, PARAMETER :: JM1=100
+        REAL(DP), PARAMETER  :: step0=1e-6_DP
+        REAL(DP), ALLOCATABLE :: grad(:)
+        REAL(DP) :: step
 
         CALL LOGGER (" TEST GRADIENT !!!!")
-        inv_problem%mpi=mpi
-        CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
+        inv_problem%lambda=R_ZERO
         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
 
-        CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
-            inv_problem%fwd_problem%run_data%inv_input%final_responses)
-        
 
         m1=inv_problem%resp_misfit2
         CALL CALCULATE_GRADIENT(inv_problem)
+        CALL ALLOCATE_SAME_SHAPE(inv_problem%grad, grad)
+        grad=inv_problem%grad
+        
+        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+            inv_problem%m_data%m=inv_problem%m_data%m/inv_problem%m_data%m_weights
+        ENDIF
 
-
-        IF (mpi%master) THEN
+        IF (inv_problem%mpi%master) THEN
+            step=step0*inv_problem%m_data%m(JM1)
             inv_problem%m_data%m(JM1)=inv_problem%m_data%m(JM1)+step
         ENDIF
 
@@ -807,33 +814,89 @@ CONTAINS
         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
         m2=inv_problem%resp_misfit2
 
-        IF (mpi%master) THEN
-
-            PRINT*, "m1=", m1
-            PRINT*, "m2=", m2
-            PRINT*, (m2-m1)/step
-            PRINT*, inv_problem%grad(JM1)
-            PRINT*, (m2-m1)/step/inv_problem%grad(JM1)
+        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+            inv_problem%m_data%m=inv_problem%m_data%m/inv_problem%m_data%m_weights
         ENDIF
-
-
-        IF (mpi%master) THEN
-            inv_problem%m_data%m(JM1)=inv_problem%m_data%m(JM1)-step
-            inv_problem%m_data%m(JM2)=inv_problem%m_data%m(JM2)+step
+        IF (inv_problem%mpi%master) THEN
+            inv_problem%m_data%m(JM1)=inv_problem%m_data%m(JM1)-2*step
         ENDIF
 
         CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+
         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
-        m2=inv_problem%resp_misfit2
-        IF (mpi%master) THEN
+        m3=inv_problem%resp_misfit2
+
+        IF (inv_problem%mpi%master) THEN
+
             PRINT*, "m1=", m1
             PRINT*, "m2=", m2
-            PRINT*, (m2-m1)/step
-            PRINT*, inv_problem%grad(JM2)
-            PRINT*, (m2-m1)/step/inv_problem%grad(JM2)
+            PRINT*, "m3=", m3
+            PRINT*, (m2-m3)/step/2
+            PRINT*, grad(JM1)
+            PRINT*, (m2-m3)/step/grad(JM1)/2-R_ONE
         ENDIF
+
+
     ENDSUBROUTINE
 
+    SUBROUTINE TEST_STABILIZER_GRADIENT(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP) ::  m1, m2, m3
+
+        INTEGER, PARAMETER :: JM1=1
+        REAL(DP), PARAMETER  :: step0=1e-4_DP
+        REAL(DP), ALLOCATABLE :: grad(:)
+        REAL(DP) :: step
+
+        CALL LOGGER (" TEST STABILIZER GRADIENT !!!!")
+
+        CALL CALCULATE_STABILIZER(inv_problem)
+
+        m1=inv_problem%stab_val
+        CALL ALLOCATE_SAME_SHAPE(inv_problem%stab_grad, grad)
+        grad=inv_problem%stab_grad
+
+        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+            inv_problem%m_data%m=inv_problem%m_data%m/inv_problem%m_data%m_weights
+        ENDIF
+        
+        IF (inv_problem%mpi%master) THEN
+            step=step0*inv_problem%m_data%m(JM1)
+            inv_problem%m_data%m(JM1)=inv_problem%m_data%m(JM1)+step
+        ENDIF
+
+        CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+        CALL CALCULATE_STABILIZER(inv_problem)
+        m2=inv_problem%stab_val
+
+        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+            inv_problem%m_data%m=inv_problem%m_data%m/inv_problem%m_data%m_weights
+        ENDIF
+
+        IF (inv_problem%mpi%master) THEN
+            inv_problem%m_data%m(JM1)=inv_problem%m_data%m(JM1)-2*step
+        ENDIF
+
+        CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+        CALL CALCULATE_STABILIZER(inv_problem)
+        m3=inv_problem%stab_val
+        
+        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+           step=step*inv_problem%m_data%m_weights(JM1)
+        ENDIF
+
+        IF (inv_problem%mpi%master) THEN
+
+            PRINT*, "m1=", m1
+            PRINT*, "m2=", m2
+            PRINT*, "m3=", m3
+            PRINT*, (m2-m3)/step/2
+            PRINT*, grad(JM1)
+            PRINT*, (m2-m3)/step/grad(JM1)/2-R_ONE
+        ENDIF
+
+
+    ENDSUBROUTINE
 
 
     SUBROUTINE CP_SOLUTION_TO_GUESS(fields)
