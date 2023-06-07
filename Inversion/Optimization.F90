@@ -726,7 +726,6 @@ CONTAINS
         CALL LINE_SEARCH2(grad_prms, dlbfgs,  func_ptr, grad_ptr, chk_ptr, &
             func_data,  p,  x_res, f, g, K_ln )
 
-
         CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
 
         is_small=chk_ptr(f, func_data)
@@ -752,9 +751,11 @@ CONTAINS
 
             is_small=chk_ptr(f, func_data)
             IF (is_small)  EXIT
-            g_norm=SQRT(DOT_PRODUCT(g,g))
-            CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+            CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
+            g_norm=SQRT(g_norm)
+
             K=K+1
+            CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
             CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
         ENDDO
 

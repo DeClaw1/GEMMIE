@@ -115,7 +115,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
 
             IF (ASSOCIATED(lbfgs%Mult_H)) THEN
                 CALL lbfgs%Mult_H(lbfgs%A, lbfgs%q, p_out)
-            ELSEIF (lbfgs%K>1) THEN
+            ELSE
                 J=MODULO(lbfgs%K-1, lbfgs%L_mem)
                 CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), tmp,  lbfgs%A)
                 tmp=R_ONE/lbfgs%rho(J)/tmp
