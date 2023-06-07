@@ -164,9 +164,9 @@ MODULE IE_SOLVER_MODULE
         COMPLEX(REALPARM),POINTER,INTENT(IN)::Esol(:,:,:,:,:,:,:)
         COMPLEX(REALPARM),POINTER,INTENT(IN)::guess(:,:,:,:,:,:,:)
 
-        TYPE(SEQ_FGMRES_DATA)::seq_solver
-        PROCEDURE (MatrixVectorMult),POINTER::Apply
-        PROCEDURE (MANYDOTPRODUCTS),POINTER::MANYDP
+        TYPE(SEQ_FGMRES_DATA_CMPLX)::seq_solver
+        PROCEDURE (MATRIX_VECTOR_MULT_CMPLX),POINTER::Apply
+        PROCEDURE (MANY_DOT_PRODUCTS_CMPLX),POINTER::MANYDP
         PROCEDURE (InformAboutIteration),POINTER::InformMe
         COMPLEX(REALPARM),ALLOCATABLE::solution(:),initial_guess(:),rhs(:)
         COMPLEX(REALPARM),POINTER::pguess(:),pEsol(:)

@@ -1,23 +1,8 @@
-!Copyright (c) 2016 Mikhail Kruglyakov 
-!This file is part of GFGMRES.
-
-!GFGMRES is free software: you can redistribute it and/or modify
-!it under the terms of the GNU General Public License as published by
-!the Free Software Foundation, either version 2 of the License.
-
-!GFGMRES is distributed in the hope that it will be useful,
-!but WITHOUT ANY WARRANTY; without even the implied warranty of
-!MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-!GNU General Public License for more details.
-
-!You should have received a copy of the GNU General Public License
-!along with GFGMRES.  If not, see <http://www.gnu.org/licenses/>.
-
 MODULE  FGMRES_INTERFACES
-    USE UTILITIES, ONLY : REALPARM 
     USE, INTRINSIC :: iso_c_binding
 
     IMPLICIT NONE
+    INTEGER, PARAMETER ::DP = SELECTED_REAL_KIND(15)
     LOGICAL, PARAMETER::FLEXIBLE=.TRUE.
     LOGICAL, PARAMETER::TRUE_RESIDUAL_AT_RESTART=.TRUE.
     LOGICAL, PARAMETER::ITERATIVE_RESIDUAL_AT_RESTART=.FALSE.
@@ -33,58 +18,50 @@ MODULE  FGMRES_INTERFACES
     INTEGER,PARAMETER::NOINTERUPT=-1
     TYPE RESULT_INFO
         INTEGER:: Iterations
-        REAL(REALPARM)::bea
-        REAL(REALPARM)::be
+        REAL(DP)::bea
+        REAL(DP)::be
         INTEGER:: stat
     ENDTYPE
 
     TYPE GMRES_PARAMETERS
         INTEGER:: MaxIt
-        REAL(REALPARM)::tol
+        REAL(DP)::tol
         LOGICAL::RESTART_RESIDUAL
     ENDTYPE
-#ifdef WRAP_VOID_POINTER
-    TYPE VOID_WRAPPER
-	CLASS(*), POINTER :: C
-    ENDTYPE
-#endif
 
     INTERFACE 
-#ifndef WRAP_VOID_POINTER
-        SUBROUTINE MatrixVectorMult(A,v_in,v_out)
-            IMPORT REALPARM
+        SUBROUTINE MATRIX_VECTOR_MULT_CMPLX(A,v_in,v_out)
+            IMPORT DP
             CLASS(*), POINTER, INTENT(IN) :: A
-            COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-            COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+            COMPLEX(DP),INTENT(IN)::v_in(:)
+            COMPLEX(DP),INTENT(INOUT)::v_out(:)
         ENDSUBROUTINE
 
-        SUBROUTINE MANYDOTPRODUCTS(M,v,N,res,func_inst)
-            IMPORT  REALPARM
-            COMPLEX(REALPARM), INTENT(IN):: M(:,:)
-            COMPLEX(REALPARM), INTENT(IN):: v(:)
-            INTEGER          , INTENT(IN):: N
-            COMPLEX(REALPARM),  INTENT(INOUT):: res(:)
+        SUBROUTINE MANY_DOT_PRODUCTS_CMPLX(M,v,N,res,func_inst)
+            IMPORT  DP
+            COMPLEX(DP), INTENT(IN):: M(:,:)
+            COMPLEX(DP), INTENT(IN):: v(:)
+            INTEGER    , INTENT(IN):: N
+            COMPLEX(DP),  INTENT(INOUT):: res(:)
             CLASS(*), POINTER, INTENT(IN) :: func_inst
         ENDSUBROUTINE
-#else
-        SUBROUTINE MatrixVectorMult(solver,v_in,v_out)
-            USE UTILITIES,ONLY: REALPARM
-	    IMPORT VOID_WRAPPER
-	    TYPE(VOID_WRAPPER), INTENT(IN) :: solver 
-            COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-            COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+
+        SUBROUTINE MATRIX_VECTOR_MULT_REAL(A,v_in,v_out)
+            IMPORT DP
+            CLASS(*), POINTER, INTENT(IN) :: A
+            REAL(DP),INTENT(IN)::v_in(:)
+            REAL(DP),INTENT(INOUT)::v_out(:)
         ENDSUBROUTINE
 
-        SUBROUTINE MANYDOTPRODUCTS(M,v,N,res,func_inst)
-            USE UTILITIES,ONLY: REALPARM
-	    IMPORT VOID_WRAPPER
-            COMPLEX(REALPARM), INTENT(IN):: M(:,:)
-            COMPLEX(REALPARM), INTENT(IN):: v(:)
-            INTEGER          , INTENT(IN):: N
-            COMPLEX(REALPARM),  INTENT(INOUT):: res(:)
-	    TYPE(VOID_WRAPPER), INTENT(IN) :: func_inst
+        SUBROUTINE MANY_DOT_PRODUCTS_REAL(M,v,N,res,func_inst)
+            IMPORT  DP
+            REAL(DP), INTENT(IN):: M(:,:)
+            REAL(DP), INTENT(IN):: v(:)
+            INTEGER , INTENT(IN):: N
+            REAL(DP),  INTENT(INOUT):: res(:)
+            CLASS(*), POINTER, INTENT(IN) :: func_inst
         ENDSUBROUTINE
-#endif
+
         FUNCTION InformAboutIteration(info) RESULT(interp)
             IMPORT RESULT_INFO
             TYPE(RESULT_INFO),INTENT(IN)::info
@@ -92,7 +69,8 @@ MODULE  FGMRES_INTERFACES
             !Possibility to interupt solver after analyze of info
         ENDFUNCTION
 
-    END INTERFACE
-    PRIVATE:: REALPARM
+    ENDINTERFACE
+
+    PRIVATE:: DP
 
 ENDMODULE

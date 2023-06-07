@@ -65,9 +65,9 @@ CONTAINS
 
         COMPLEX(DP), INTENT(INOUT)::E_sol_sph(:,:,:,:)
 
-        TYPE(SEQ_FGMRES_DATA)::seq_solver
-        PROCEDURE (MatrixVectorMult), POINTER:: Apply
-        PROCEDURE (MANYDOTPRODUCTS), POINTER:: MANYDP
+        TYPE(SEQ_FGMRES_DATA_CMPLX)::seq_solver
+        PROCEDURE (Matrix_Vector_Mult_CMPLX), POINTER:: Apply
+        PROCEDURE (MANY_DOT_PRODUCTS_CMPLX), POINTER:: MANYDP
         PROCEDURE (InformAboutIteration), POINTER :: InformMe
         TYPE(GMRES_PARAMETERS)::params
         TYPE(RESULT_INFO)::info
@@ -108,7 +108,7 @@ CONTAINS
         CALL SET_DP_INSTANCE(seq_solver,pA)
 
         CALL CHECK_MEM("FGMRES is starting ..", A2A_OP%IE_OP%mpi)
-        CALL SEQ_FGMRES_SOLVE(seq_solver, E_sol_sph, E_guess_sph, E_rhs_sph, info)
+        CALL SEQ_FGMRES_SOLVE_CMPLX(seq_solver, E_sol_sph, E_guess_sph, E_rhs_sph, info)
         CALL CHECK_MEM("SOLVED", A2A_OP%IE_OP%mpi)
 
         CALL DELETE_SEQ_FGMRES(seq_solver)
