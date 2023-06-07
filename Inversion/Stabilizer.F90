@@ -106,10 +106,8 @@ CONTAINS
                         CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
                         STOP 26 
                 ENDSELECT 
-                IF (mpi%master) THEN
-                    stab=stab*inv_problem%stab_params(2, SK)
-                    stab_grad=stab_grad*inv_problem%stab_params(2, SK)
-                ENDIF
+                stab=stab*inv_problem%stab_params(2, SK)
+                stab_grad=stab_grad*inv_problem%stab_params(2, SK)
             ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
@@ -218,8 +216,8 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-            CALL GET_SUM_AT_MASTER(stab, mpi)
-            CALL GET_SUM_AT_MASTER(grad, mpi)
+            CALL GET_SUM(stab, mpi)
+            CALL GET_ARRAY_SUM(grad, mpi)
         ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_LAP_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
@@ -257,8 +255,8 @@ CONTAINS
                 ENDDO
             ENDDO
 
-            CALL GET_SUM_AT_MASTER(stab, mpi)
-            CALL GET_SUM_AT_MASTER(grad, mpi)
+            CALL GET_SUM(stab, mpi)
+            CALL GET_ARRAY_SUM(grad, mpi)
         ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_GRAD_NORM2_CART_USE_BKG(m_data,  Anomaly, mpi, stab, grad)
@@ -283,8 +281,8 @@ CONTAINS
                 ENDDO
             ENDDO
 
-            CALL GET_SUM_AT_MASTER(stab, mpi)
-            CALL GET_SUM_AT_MASTER(grad, mpi)
+            CALL GET_SUM(stab, mpi)
+            CALL GET_ARRAY_SUM(grad, mpi)
         ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_MIN_GRAD_SUPPORT_CART(m_data, mpi, Anomaly, beta2, stab, grad)

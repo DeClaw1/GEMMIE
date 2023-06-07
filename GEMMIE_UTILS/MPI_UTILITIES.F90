@@ -63,10 +63,12 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE GET_SUM_INT
         MODULE PROCEDURE GET_SUM_INT_1D
         MODULE PROCEDURE GET_SUM_REAL
+        MODULE PROCEDURE GET_SUM_COMPLEX
 
         MODULE PROCEDURE GET_SUM_INT_COMM
         MODULE PROCEDURE GET_SUM_INT_1D_COMM
         MODULE PROCEDURE GET_SUM_REAL_COMM
+        MODULE PROCEDURE GET_SUM_COMPLEX_COMM
     ENDINTERFACE
 
     INTERFACE GET_SUM_AT_MASTER
@@ -110,6 +112,8 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE GATHER_COMPLEX_QUN_ARRAY_N5_AT_MASTER
         MODULE PROCEDURE GATHER_COMPLEX_QUN_ARRAY_N6_AT_MASTER
         MODULE PROCEDURE GATHER_COMPLEX_QUN_ARRAY_N7_AT_MASTER
+        
+        MODULE PROCEDURE GATHER_REAL_QUN_ARRAY_N1_AT_MASTER
     ENDINTERFACE
 
     INTERFACE BROADCAST
@@ -642,6 +646,41 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE GATHER_REAL_QUN_2D_ARRAY_AT_MASTER_NM(N_in, M_in, A_in,  M_out,  mpi, A_out)
+        INTEGER, INTENT(IN) :: N_in, M_in
+        REAL(DP),INTENT(IN) ::A_in(N_in, M_in)
+        INTEGER, INTENT(IN) ::  M_out
+        REAL(DP),INTENT(INOUT) ::A_out(N_in, M_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER ::recv_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
+        INTEGER :: I
+#ifdef USE_MPI
+        IF (mpi%comm_size==1) THEN 
+            A_out=A_in
+            RETURN
+        ENDIF
+        IF (mpi%master) THEN
+            recv_count=GET_SUB_ARRAYS_LENGTHS(M_out, mpi%comm_size)*N_in
+            displ(0)=0
+            DO I=1, mpi%comm_size-1
+                displ(I)=displ(I-1)+recv_count(I-1)
+            ENDDO
+            CALL MPI_GATHERV(A_in, SIZE(A_in), REAL_DP_MPI, A_out, &
+                recv_count, displ , REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ELSE
+            recv_count=-1
+            displ=-1
+            CALL MPI_GATHERV(A_in, SIZE(A_in), REAL_DP_MPI, A_out, &
+                recv_count, displ , REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ENDIF
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+
     SUBROUTINE GATHER_COMPLEX_QUN_ARRAY_N1_AT_MASTER(A_in, mpi, A_out)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(IN) ::A_in(:)
@@ -653,6 +692,23 @@ CONTAINS
         M_out=SIZE(A_out,1)
         IF (ANY(SHAPE(A_out)==0)) M_out=0
         CALL GATHER_COMPLEX_QUN_2D_ARRAY_AT_MASTER_NM(&
+            N_in, M_in, A_in,  M_out,  mpi, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_REAL_QUN_ARRAY_N1_AT_MASTER(A_in, mpi, A_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP),INTENT(IN) ::A_in(:)
+        REAL(DP),INTENT(INOUT) ::A_out( :)
+        INTEGER :: N_in, M_in, M_out
+#ifdef USE_MPI
+        N_in=1
+        M_in=SIZE(A_in,1)
+        M_out=SIZE(A_out,1)
+        IF (ANY(SHAPE(A_out)==0)) M_out=0
+        CALL GATHER_REAL_QUN_2D_ARRAY_AT_MASTER_NM(&
             N_in, M_in, A_in,  M_out,  mpi, A_out)
 #else
         A_out=A_in
@@ -839,6 +895,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+
     SUBROUTINE GATHER_AT_MASTER_INT(X, mpi, Y)
         INTEGER, INTENT(INOUT) :: X
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -900,6 +957,21 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE GET_SUM_COMPLEX_COMM(v, comm)
+        COMPLEX(DP), INTENT(INOUT) :: v
+        INTEGER(MPI_CTL_KIND) , INTENT(IN) :: comm
+#ifdef USE_MPI
+        COMPLEX(DP) :: TMP(1)
+        INTEGER(MPI_CTL_KIND) :: IERROR
+        IF (.NOT. MPI_IS_INITIALIZED) RETURN
+        TMP(1)=v
+        CALL MPI_ALLREDUCE(MPI_IN_PLACE, TMP, 1, COMPLEX_DP_MPI, MPI_SUM, comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        v=TMP(1)
+#endif
+    ENDSUBROUTINE
+
+
     SUBROUTINE GET_SUM_INT(v, mpi)
         INTEGER, INTENT(INOUT) :: v
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
@@ -924,6 +996,15 @@ CONTAINS
 #ifdef USE_MPI
         IF (mpi%comm_size==1) RETURN
         CALL GET_SUM_REAL_COMM(v,mpi%comm)
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_SUM_COMPLEX(v, mpi)
+        COMPLEX(DP), INTENT(INOUT) :: v
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+#ifdef USE_MPI
+        IF (mpi%comm_size==1) RETURN
+        CALL GET_SUM_COMPLEX_COMM(v,mpi%comm)
 #endif
     ENDSUBROUTINE
 

@@ -36,6 +36,11 @@ MODULE OPTIMIZATION_MODULE
             CLASS(*), INTENT(IN), POINTER :: func_data
             CLASS(*), INTENT(IN):: new_data
         ENDSUBROUTINE
+
+        SUBROUTINE GET_MSG_FROM_FUNC(func_data, msg) 
+            CLASS(*), INTENT(IN), POINTER :: func_data
+            CHARACTER(len=*), INTENT(INOUT):: msg
+        ENDSUBROUTINE
     ENDINTERFACE
 
     INTERFACE OPT_SOLVER_LOG
@@ -43,6 +48,14 @@ MODULE OPTIMIZATION_MODULE
         MODULE PROCEDURE OPT_SOLVER_LOG3
         MODULE PROCEDURE OPT_SOLVER_LOG4
     ENDINTERFACE
+
+    TYPE CALLBACKS_FOR_OPT
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, NOPASS :: func_ptr=>NULL()
+        PROCEDURE(CALC_GRADIENT_TYPE),    POINTER, NOPASS :: grad_ptr=>NULL()
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, NOPASS :: chk_ptr=>NULL()
+        PROCEDURE(UPDATE_FUNC_DATA_TYPE), POINTER, NOPASS :: upd_ptr=>NULL()
+        PROCEDURE(GET_MSG_FROM_FUNC), POINTER, NOPASS :: msg_ptr=>NULL()
+    ENDTYPE
 
 
 
@@ -97,6 +110,7 @@ MODULE OPTIMIZATION_MODULE
     CHARACTER (len=*), PARAMETER :: LS_msg="  LS It:"
     CHARACTER (len=*), PARAMETER :: M_msg= "Main It:"
     CHARACTER (len=*), PARAMETER :: A_msg= "BB alpha:"
+    CHARACTER (len=*), PARAMETER :: LBFGS_msg= "LBFGS_It:"
 
     INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
     INTEGER, PARAMETER ::LBFGS_ZERO_IT =-1
@@ -110,6 +124,7 @@ MODULE OPTIMIZATION_MODULE
     PUBLIC :: CHECK_SMALL_FUNC_TYPE
     PUBLIC :: UPDATE_FUNC_DATA_TYPE
     PUBLIC :: STORE_LBFGS_STATE
+    PUBLIC :: CALLBACKS_FOR_OPT
 
     PUBLIC :: LBFGS_DATA, LBFGS_STATE
     PUBLIC :: LBFGS_METHOD
@@ -674,20 +689,15 @@ CONTAINS
     SUBROUTINE OPT_SOLVER_LOG_MSG(U, msg)
         INTEGER, INTENT(IN) :: U
         CHARACTER(len=*), INTENT(IN) :: msg
-        REAL(DP) :: t
-        t=GetTime()
-        WRITE (U, '(F12.3, A, A)')    t, " s: ",  msg
-        FLUSH(U)
+        CALL LOGGER(msg, U)
     ENDSUBROUTINE
 
-    SUBROUTINE LBFGS_2_METHOD(dlbfgs, grad_prms, func_ptr, grad_ptr,  chk_ptr, func_data,  x_res)
+    SUBROUTINE LBFGS_2_METHOD(dlbfgs, grad_prms, cb, func_data,  x_res)
         TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
-        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
-        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        TYPE(GRAD_METHOD_DATA), INTENT(IN):: grad_prms
+        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT):: x_res(:)
-        TYPE(GRAD_METHOD_DATA), INTENT(IN):: grad_prms
 
         REAL(DP), ALLOCATABLE :: g(:)
         REAL(DP), ALLOCATABLE :: p(:)
@@ -695,80 +705,109 @@ CONTAINS
         REAL(DP) ::g_norm
         LOGICAL :: is_small
         INTEGER :: U
-        INTEGER :: K, K_ln
-        U=OPEN_FOR_WRITE(grad_prms%log_file)
+        INTEGER :: K, K_ln, K2
+        LOGICAL :: print_output
+        CHARACTER(len=1024) :: msg
+
+        print_output = ALLOCATED(grad_prms%log_file )
+        IF (print_output)  U=OPEN_FOR_WRITE(grad_prms%log_file)
         ALLOCATE(g(SIZE(x_res)))
         ALLOCATE(p(SIZE(x_res)))
 
         dlbfgs%xk=x_res
 
         K=1
-        CALL func_ptr(x_res, func_data, f)
-        is_small=chk_ptr(f, func_data)
+        K2=1
+        K_ln=1
+        CALL cb%func_ptr(x_res, func_data, f)
+        is_small=cb%chk_ptr(f, func_data)
         IF (is_small) THEN
-            WRITE (U,*) K, f
-            CLOSE (U)
+            IF (print_output) CLOSE(U)
             RETURN
         ENDIF
-        CALL grad_ptr(x_res, func_data, dlbfgs%gk)
+        CALL cb%grad_ptr(x_res, func_data, dlbfgs%gk)
 
         CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
         g_norm=SQRT(g_norm)
+        
+        IF (ASSOCIATED(cb%msg_ptr)) THEN
+            CALL cb%msg_ptr(func_data, msg)
+        ELSE 
+            msg=''
+        ENDIF
 
-        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+        CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
         IF (g_norm <grad_prms%gtol) THEN
             CLOSE(U)
             RETURN
         ENDIF
 
         K=2
+        
         p=-dlbfgs%gk
-        CALL LINE_SEARCH2(grad_prms, dlbfgs,  func_ptr, grad_ptr, chk_ptr, &
+        CALL LINE_SEARCH2(grad_prms, dlbfgs, cb, &
             func_data,  p,  x_res, f, g, K_ln )
-
+        K2=K2+K_ln
+        IF (ASSOCIATED(cb%upd_ptr)) THEN
+            CALL cb%upd_ptr(func_data, .TRUE.)
+        ENDIF
         CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
 
-        is_small=chk_ptr(f, func_data)
-        IF (is_small) THEN
-            WRITE (U,*) K, f
-            CLOSE(U)
+        is_small=cb%chk_ptr(f, func_data)
+        IF (is_small ) THEN
+            IF (print_output) CLOSE(U)
             RETURN
         ENDIF
 
         CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
         g_norm=SQRT(g_norm)
         
-        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+        IF (ASSOCIATED(cb%msg_ptr)) THEN
+            CALL cb%msg_ptr(func_data, msg)
+        ELSE 
+            msg=''
+        ENDIF
+        
+        CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
         IF (g_norm <grad_prms%gtol) THEN
-            CLOSE(U)
+            IF (print_output) CLOSE(U)
             RETURN
         ENDIF
 
         DO WHILE (g_norm>grad_prms%gtol)
             CALL CALC_SEARCH_DIRECTION(dlbfgs, p)
-            CALL LINE_SEARCH2(grad_prms, dlbfgs, func_ptr, grad_ptr, chk_ptr, &
+            CALL LINE_SEARCH2(grad_prms, dlbfgs, cb, &
                 func_data,  p,  x_res, f, g, K_ln )
+            K2=K2+K_ln
+            K=K+1
 
-            is_small=chk_ptr(f, func_data)
+            IF (ASSOCIATED(cb%msg_ptr)) THEN
+                CALL cb%msg_ptr(func_data, msg)
+            ELSE 
+                msg=''
+            ENDIF
+            CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
+
+            is_small=cb%chk_ptr(f, func_data)
             IF (is_small)  EXIT
-            CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
+
+            CALL dlbfgs%CALC_DP(g, g, g_norm, dlbfgs%A)
             g_norm=SQRT(g_norm)
 
-            K=K+1
-            CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+
             CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
+            IF (ASSOCIATED(cb%upd_ptr)) THEN
+                CALL cb%upd_ptr(func_data, .TRUE.)
+            ENDIF
         ENDDO
 
-        CLOSE (U)
+        IF (print_output) CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE LINE_SEARCH2(grad_prms, dlbfgs,   func_ptr, grad_ptr, chk_ptr, &
-            func_data,  p, x_res, f0, g, K_ln)
+    SUBROUTINE LINE_SEARCH2(grad_prms, dlbfgs, cb, func_data,  p, x_res, f0, g, K_ln)
         TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
         TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
-        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
-        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(IN) :: p(:)
         REAL(DP), INTENT(INOUT) :: f0
@@ -795,15 +834,15 @@ CONTAINS
             f=HUGE(R_ONE)
             DO WHILE(f > f0+ grad_prms%tau*t*pg)
                 x_res=dlbfgs%xk+t*p
-                CALL func_ptr(x_res, func_data, f)
+                CALL cb%func_ptr(x_res, func_data, f)
                 K_ln=K_ln+1
-                IF (chk_ptr(f, func_data)) THEN
+                IF (cb%chk_ptr(f, func_data)) THEN
                     f0=f
                     RETURN
                 ENDIF
                 t=t*q
             ENDDO  
-            CALL grad_ptr(x_res, func_data, g)
+            CALL cb%grad_ptr(x_res, func_data, g)
 
             CALL dlbfgs%CALC_DP(p, g, pg2, dlbfgs%A)
             
@@ -815,8 +854,18 @@ CONTAINS
                 q=SQRT(q)
                 t=t*(R_ONE+R_ONE/q)/R_TWO/q
             ENDIF
-
         ENDDO
         f0=f
+    ENDSUBROUTINE
+
+    SUBROUTINE LBFGS2_LOGGER(U, K, K2,  Kl,  f, gnorm, msg0)
+        INTEGER, INTENT(IN) :: U
+        INTEGER , INTENT(IN) :: K, K2, Kl
+        REAL(DP), INTENT(IN) :: f, gnorm
+        CHARACTER(len=*) :: msg0
+        CHARACTER(len=512) :: msg
+        CHARACTER (len=*), PARAMETER :: FMT_LBFGS2='(A, I5, I5, I5,  G15.8, G15.8, A)'
+        WRITE (msg, FMT_LBFGS2)   LBFGS_msg,  K, K2,   Kl,  f, gnorm, TRIM(msg0)
+        CALL LOGGER(msg, U)
     ENDSUBROUTINE
 ENDMODULE

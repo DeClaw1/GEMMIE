@@ -61,6 +61,9 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: grad_per_cell(:,:,:)
         INTEGER :: K_func=0
         INTEGER :: K_grad=0
+        !--------------------------------------------------------------------!
+        INTEGER :: Nm_loc(2)
+        REAL(DP), ALLOCATABLE :: x_work(:)
     ENDTYPE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM

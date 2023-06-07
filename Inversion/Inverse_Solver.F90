@@ -26,6 +26,7 @@ MODULE INVERSE_SOLVER_MODULE
     USE PROBLEMS_MODULE
     USE INVERSE_SOLVER_IO_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
+    USE LINEAR_ALGEBRA_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -115,7 +116,7 @@ CONTAINS
                 CASE ("LBFGS")
                     CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
                 CASE ("LBFGS2")
-                    CALL SOLVE_OPTIMIZATION_LBFGS2(inv_problem)
+                    CALL SOLVE_OPTIMIZATION_LBFGS21(inv_problem)
                 CASE DEFAULT
                     CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                         &//run_data_in%inv_input%solver_type)
@@ -469,7 +470,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_OPTIMIZATION_LBFGS2(inv_problem)
+
+    SUBROUTINE SOLVE_OPTIMIZATION_LBFGS21(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
         INTEGER :: cmd
         REAL(DP), ALLOCATABLE :: x(:)
@@ -478,10 +480,13 @@ CONTAINS
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER  :: func_ptr
         PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
         PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER :: chk_ptr
+        PROCEDURE(UPDATE_FUNC_DATA_TYPE), POINTER :: upd_ptr
         CLASS(*), POINTER :: p_inv_problem
         PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER :: pH
         PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER :: pDP
         TYPE(LBFGS_DATA_TYPE) :: dlbfgs
+        TYPE(CALLBACKS_FOR_OPT) :: cb
+
 
 
 
@@ -491,52 +496,53 @@ CONTAINS
                 inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                 f=>inv_problem%t_func,&
                 use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
-                d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims)
+                d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                Nm_loc=>inv_problem%Nm_loc)
+
+            L=inv_problem%m_data%L
+            Nm=inv_problem%m_data%L
+            IF ( use_dm ) THEN
+                L=L+SIZE(inv_problem%D_E)
+            ENDIF
+            Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
+
+            ALLOCATE(inv_problem%x_work(L), x(Nm_loc(1):Nm_loc(2)))
+            IF ( use_dm ) THEN
+                inv_problem%x_work(1:Nm)=m_data%m
+                DO I=1, SIZE(inv_problem%D_E,3) 
+                    CALL DISTORTION_MATRIX_TO_U_VEC(&
+                        inv_problem%D_E(:,:,I), d_lms, inv_problem%x_work(Nm+4*I-3:Nm+4*I))
+                ENDDO
+            ELSE
+               inv_problem%x_work=m_data%m
+            ENDIF
+            x=inv_problem%x_work(Nm_loc(1):Nm_loc(2))
 
             IF (mpi%master) THEN   
-
-                L=inv_problem%m_data%L
-                Nm=inv_problem%m_data%L
-                IF ( use_dm ) THEN
-                    L=L+SIZE(inv_problem%D_E)
-                ENDIF
-
-                ALLOCATE(x(L))
                 ALLOCATE(CHARACTER(len=LEN(LBFGS2_LOG_FILE)):: grad_prms%log_file)
                 grad_prms%log_file=LBFGS2_LOG_FILE
-
-                grad_prms%LN_TYPE=LN_WOLFE
-                
                 CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                     grad_prms%log_file )
-
-                pH=>NULL() !MULT_INV_STAB_HESSIAN_WRP
-                pDP=>SIMPLE_DOT_PRODUCT
-                p_inv_problem=>inv_problem
-                IF ( use_dm ) THEN
-                    x(1:Nm)=m_data%m
-                    DO I=1, SIZE(inv_problem%D_E,3) 
-                       CALL DISTORTION_MATRIX_TO_U_VEC(&
-                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4*I-3:Nm+4*I))
-                    ENDDO
-                ELSE
-                    x=m_data%m
-                ENDIF
-
-                CALL INITIATE_LBFGS(L_mem, SIZE(x), SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
-
-                p_inv_problem=>inv_problem
-                func_ptr=>CALCULATE_TARGET_FUNCTION_WRP
-                grad_ptr=>CALCULATE_GRADIENT_WRP
-                chk_ptr=>SMALL_MISFIT_WRP
-
-                CALL LBFGS_2_METHOD(dlbfgs, grad_prms, func_ptr, grad_ptr, &
-                    chk_ptr, p_inv_problem,  x)
-                cmd=STOP_CALCULATION
-                CALL BROADCAST(cmd, mpi)
-            ELSE
-                CALL SOLVE_OPTIMIZATION_PROBLEM_WORKERS(inv_problem)
             ENDIF
+
+            grad_prms%LN_TYPE=LN_WOLFE
+
+
+            pH=>NULL() !MULT_INV_STAB_HESSIAN_WRP
+            pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
+            p_inv_problem=>inv_problem
+
+            CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
+
+            p_inv_problem=>inv_problem
+            cb%func_ptr=>CALCULATE_TARGET_FUNCTION_DISTRIBUTED_WRP
+            cb%grad_ptr=>CALCULATE_GRADIENT_DISTRIBUTED_WRP
+            cb%chk_ptr=>SMALL_MISFIT_WRP
+            cb%upd_ptr=>UPDATE_X_WRP
+            cb%msg_ptr=>INV_STEP_MSG_WRP
+
+            CALL LBFGS_2_METHOD(dlbfgs, grad_prms, cb, p_inv_problem,  x)
+            cmd=STOP_CALCULATION
 
         END ASSOCIATE
 
@@ -604,6 +610,16 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_TARGET_FUNCTION_DISTRIBUTED_WRP(x, func_data, res)
+        REAL(DP), INTENT(IN) :: x(:)
+        CLASS(*), POINTER :: func_data
+        REAL(DP), INTENT(OUT) :: res
+        SELECTTYPE(func_data)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL CALCULATE_TARGET_FUNCTION_DISTRIBUTED(x, func_data, res)
+        ENDSELECT
+    ENDSUBROUTINE
+
     SUBROUTINE UPDATE_X_WRP(func_data, new_data)
         CLASS(*), POINTER, INTENT(IN) :: func_data
         CLASS(*),  INTENT(IN) :: new_data
@@ -658,6 +674,16 @@ CONTAINS
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_GRADIENT_MASTER(func_data, grad)
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_GRADIENT_DISTRIBUTED_WRP(x, func_data, grad)
+        REAL(DP), INTENT(IN) :: x(:)
+        CLASS(*), POINTER :: func_data
+        REAL(DP), INTENT(OUT) :: grad(SIZE(x))
+        SELECTTYPE(func_data)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data, grad)
         ENDSELECT
     ENDSUBROUTINE
 
@@ -741,6 +767,84 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_TARGET_FUNCTION_DISTRIBUTED(x_loc, inv_problem, f)
+        REAL(DP), INTENT(IN) :: x_loc(:)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(OUT) :: f
+        LOGICAL :: in_bnd
+        INTEGER :: Nm, I
+        INTEGER :: cmd
+        REAL(DP) :: m_diff(3)
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lims=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                x=>inv_problem%x_work)
+            Nm=SIZE(m_data%m)
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(x_loc, mpi, x)
+            IF (mpi%master) THEN
+                m_diff=COMPUTE_M_DIFFERENCE_AT_STEP(x, m_data)
+
+                IF ( use_dm ) THEN
+                    m_data%m=x(1:Nm)
+                    DO I=1, SIZE(inv_problem%D_E,3)
+                        CALL U_VEC_TO_DISTORTION_MATRIX(&
+                            x(Nm+4*I-3: Nm+4*I), d_lims, &
+                            inv_problem%D_E(:,:,I))
+                    ENDDO
+                ELSE
+                    m_data%m=x
+                ENDIF
+                in_bnd=.TRUE.
+                IF (.NOT. inv_params%use_sigma_bnd) THEN
+                    CALL ENFORCE_TO_BOX(m_data, in_bnd)
+                    IF ( .NOT. in_bnd) THEN
+                        CALL LOGGER("Conductivity is out of the box. &
+                            &The penalty function will be applied")
+                    ENDIF
+                ENDIF
+
+            ENDIF
+            inv_problem%K_func=inv_problem%K_func+1
+
+            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+            CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
+            CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
+
+            CALL CALCULATE_TARGET_FUNCTION(inv_problem)
+            
+            CALL SAVE_RESPONSES(inv_problem%stations, inv_problem%K_func, mpi,&
+                inv_problem%fwd_problem%run_data%inv_input%final_responses)
+            IF (mpi%master) THEN
+                IF ( use_dm ) THEN
+                    CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
+                        m_data, inv_problem%D_E , inv_problem%K_func, inv_problem%resp_misfit2) 
+                ELSE
+                    CALL SAVE_M_DATA(inv_params%final_model_file, m_data, inv_problem%K_func, inv_problem%resp_misfit2)  
+                ENDIF 
+            ENDIF
+            inv_problem%use_computed_grad=.FALSE.
+
+            f=inv_problem%t_func
+            IF ( .NOT. in_bnd) THEN
+                CALL CALCULATE_GRADIENT_D_STORAGE(inv_problem)
+                CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+                CALL ADD_PENALTY_FUNCTION(x, m_data, f,  inv_problem%grad)
+                inv_problem%use_computed_grad=.TRUE.
+            ELSE
+                CALL PRINTF_LOG("Difference with previous step: ", m_diff)
+            ENDIF
+
+            IF (SMALL_MISFIT(inv_problem)) THEN
+                CALL PRINT_STEP_INFO(inv_problem%K_func, inv_problem)
+                RETURN
+            ENDIF
+        END ASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE INTITIAL_FWD_RUN(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
 
@@ -816,6 +920,36 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_GRADIENT_DISTRIBUTED(inv_problem, grad)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(OUT) :: grad(:)
+        INTEGER :: Nm
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
+            Nm=SIZE(m_data%m)
+            IF (inv_problem%use_computed_grad) THEN
+                inv_problem%use_computed_grad=.FALSE.
+            ELSE
+                CALL CALCULATE_GRADIENT_D_STORAGE(inv_problem)
+                CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
+            ENDIF
+            grad=R_ZERO
+            IF ( use_dm ) THEN
+                inv_problem%x_work(1:Nm)=inv_problem%grad
+                inv_problem%x_work(Nm+1:)=RESHAPE(inv_problem%DD_E, &
+                    [SIZE(inv_problem%DD_E)])
+                grad=inv_problem%x_work(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+            ELSE
+                grad=inv_problem%grad(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+            ENDIF
+            inv_problem%K_grad=inv_problem%K_grad+1
+            CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
+        END ASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE CALCULATE_TARGET_FUNCTION(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         
@@ -840,6 +974,21 @@ CONTAINS
             inv_problem%lambda*inv_problem%stab_val])
     ENDSUBROUTINE
 
+    SUBROUTINE INV_STEP_MSG_WRP(p, msg)
+        CLASS(*), POINTER, INTENT(IN) :: p
+        CHARACTER(len=*), INTENT(INOUT) :: msg
+        SELECTTYPE(p)
+            TYPE IS (INVERSE_PROBLEM)
+            CALL INV_STEP_MSG(p, msg)
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE INV_STEP_MSG(inv_problem, msg)
+        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+        CHARACTER(len=*), INTENT(OUT) :: msg
+        CHARACTER (len=*), PARAMETER :: FMT_MSG='(G15.8, G15.8 )'
+        WRITE(msg, FMT_MSG) SQRT(inv_problem%resp_misfit2),  inv_problem%stab_val
+    ENDSUBROUTINE
 
     SUBROUTINE UPDATE_INITIAL_GUESS_FOR_FWD_PROBLEMS(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -1074,6 +1223,74 @@ CONTAINS
             IF (inv_problem%store_grad) THEN
                CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
                    inv_problem%grad, TFGRAD_NAME, inv_problem%K_func)
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_GRADIENT_D_STORAGE(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I
+        REAL(DP) :: tmp
+
+        CALL PREPARE_ADJOINT_SOURCES(inv_problem)
+
+        CALL CALCULATE_MISFIT_GRADIENT_BY_ADJOINT( inv_problem%fwd_problem, &
+            inv_problem%m_data, inv_problem%adjoint_fields%fields, &
+            inv_problem%grad, inv_problem%grad_per_cell)
+
+        CALL GET_ARRAY_SUM(inv_problem%grad, inv_problem%mpi)
+
+        IF (inv_problem%store_grad) THEN
+            IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                DO I=1, SIZE(inv_problem%grad)
+                    tmp=inv_problem%grad(I)
+                    tmp=tmp*Diff_Sigma_By_M(inv_problem%m_data, I)*inv_problem%m_data%m_weights(I)
+                    inv_problem%grad(I)=tmp
+                ENDDO
+            ELSE
+                DO I=1, SIZE(inv_problem%grad)
+                    tmp=inv_problem%grad(I)
+                    tmp=tmp*Diff_Sigma_By_M(inv_problem%m_data, I)
+                    inv_problem%grad(I)=tmp
+                ENDDO
+            ENDIF
+            IF (inv_problem%mpi%master) THEN
+
+                CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
+                    inv_problem%grad, MGRAD_NAME, inv_problem%K_func)
+            ENDIF
+            IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                DO I=1, SIZE(inv_problem%grad)
+                    tmp=inv_problem%stab_grad(I)*inv_problem%lambda
+                    tmp=tmp*inv_problem%m_data%m_weights(I)
+                    inv_problem%grad(I)=tmp+inv_problem%grad(I)
+                ENDDO
+            ELSE
+                DO I=1, SIZE(inv_problem%grad)
+                    tmp=inv_problem%stab_grad(I)*inv_problem%lambda
+                    inv_problem%grad(I)=tmp+inv_problem%grad(I)
+                ENDDO
+            ENDIF
+            IF (inv_problem%mpi%master) THEN
+                IF (inv_problem%store_grad) THEN
+                    CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
+                        inv_problem%grad, TFGRAD_NAME, inv_problem%K_func)
+                ENDIF
+            ENDIF
+        ELSE
+            IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                DO I=1, SIZE(inv_problem%grad)
+                    tmp=inv_problem%grad(I)
+                    tmp=tmp*Diff_Sigma_By_M(inv_problem%m_data, I)+inv_problem%lambda*inv_problem%stab_grad(I)
+                    tmp=tmp*inv_problem%m_data%m_weights(I)
+                    inv_problem%grad(I)=tmp
+                ENDDO
+            ELSE
+                DO I=1, SIZE(inv_problem%grad)
+                    tmp=inv_problem%grad(I)
+                    tmp=tmp*Diff_Sigma_By_M(inv_problem%m_data, I)+inv_problem%lambda*inv_problem%stab_grad(I)
+                    inv_problem%grad(I)=tmp
+                ENDDO
             ENDIF
         ENDIF
     ENDSUBROUTINE
@@ -2202,4 +2419,18 @@ ENDSUBROUTINE
 
 
     ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_DOT_PRODUCT_WRP(q, v, res, p)
+        REAL(DP),  INTENT(IN):: q(:)
+        REAL(DP),  INTENT(IN):: v(:)
+        REAL(DP),  INTENT(OUT):: res
+        CLASS(*)   , POINTER,  INTENT(IN)::p
+        INTEGER::N
+
+        SELECT TYPE (p)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL DISTRIBUTED_DOT_PRODUCT(q, v,  res, p%mpi)
+        ENDSELECT
+
+        ENDSUBROUTINE
 ENDMODULE

@@ -31,7 +31,7 @@ MODULE IE_SOLVER_MODULE
     USE POLYNOMIAL_UTILITIES_MODULE
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
-
+    USE LINEAR_ALGEBRA_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -192,8 +192,8 @@ MODULE IE_SOLVER_MODULE
 
         full_time=GetTime()
         Apply=>FULL_APPLY
-        MANYDP=>DISTRIBUTED_DOT_PRODUCT
-        InformMe=>Information
+        MANYDP=>DISTRIBUTED_DOT_PRODUCT_WRP
+        InformMe=>SIMPLE_INFORMER
         mpi=ie_op%mpi
         CALL DROP_IE_COUNTER(ie_op)
         params%MaxIt=fgmres_ctl%fgmres_maxit
@@ -287,21 +287,7 @@ MODULE IE_SOLVER_MODULE
 
         full_time=GetTime()-full_time
         ie_op%counter%solving=full_time
-
-        IF (info%stat==CONVERGED ) THEN
-            WRITE(message,info_fmt) 'GFGMRES converged in', info%Iterations, &
-                &' iterations with misfit:',info%be 
-        ELSEIF (info%stat==NON_TRUE_CONVERGED) THEN
-            WRITE(message, '(A, I6, A, ES10.2E2, A,  ES10.2E2)' )  'GFGMRES  more or less converged in', info%Iterations, &
-                &' iterations with Arnoldy misfit',info%bea, &
-                &' and true misfit', info%be    
-        ELSEIF (info%stat==NON_CONVERGED) THEN
-            WRITE(message,info_fmt) 'GFGMRES has NOT converged in', info%Iterations, &
-                &' iterations with Arnoldy  misfit:',info%bea   
-        ELSE
-            WRITE(message,'(A)') 'Unknown behaviour of GFGMRES'
-        ENDIF
-        CALL LOGGER(message)
+        CALL PRINT_SOLVING_INFO(info)
     END SUBROUTINE
 
 #ifndef IBM_Bluegene
@@ -364,9 +350,9 @@ MODULE IE_SOLVER_MODULE
 
 
 #ifndef IBM_Bluegene
-    SUBROUTINE DISTRIBUTED_DOT_PRODUCT(M, v, K, res, ie_op)
+    SUBROUTINE DISTRIBUTED_DOT_PRODUCT_WRP(M, v, K, res, ie_op)
 #else
-    SUBROUTINE DISTRIBUTED_DOT_PRODUCT(M, v, K, res, A)
+    SUBROUTINE DISTRIBUTED_DOT_PRODUCT_WRP(M, v, K, res, A)
 #endif
         COMPLEX(REALPARM),  INTENT(IN):: M(:,:)
         COMPLEX(REALPARM),  INTENT(IN):: v(:)

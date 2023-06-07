@@ -102,7 +102,15 @@ MODULE LOGGER_MODULE
     INTERFACE LOGGER
         MODULE PROCEDURE LOGGER_1
         MODULE PROCEDURE LOGGER_N
+        MODULE PROCEDURE LOGGER_E
+        MODULE PROCEDURE FILE_LOGGER_U
     ENDINTERFACE
+    
+    INTERFACE FILE_LOGGER
+        MODULE PROCEDURE FILE_LOGGER_DEFAULT
+        MODULE PROCEDURE FILE_LOGGER_U
+    ENDINTERFACE
+
 
     INTERFACE LOGGER_ERROR
         MODULE PROCEDURE LOGGER_ERROR_1
@@ -129,6 +137,12 @@ CONTAINS
     SUBROUTINE LOGGER_1(msg)
         CHARACTER(len=*, KIND=C_CHAR), INTENT(IN) :: msg
         IF (ASSOCIATED(p_LOGGER)) CALL p_LOGGER(msg)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOGGER_E(msg, p_log)
+        CHARACTER(len=*, KIND=C_CHAR), INTENT(IN) :: msg
+        PROCEDURE(LOGGER_SUBROUTINE), POINTER :: p_log
+        IF (ASSOCIATED(p_log)) CALL p_log(msg)
     ENDSUBROUTINE
 
     SUBROUTINE LOGGER_N(msgs)
@@ -213,169 +227,181 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-        SUBROUTINE DOUBLE_LOGGER(MESSAGE)
-            CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            CALL NATIVE_LOGGER(message)
-            CALL FILE_LOGGER(message)
-        END SUBROUTINE
+    SUBROUTINE DOUBLE_LOGGER(MESSAGE)
+        CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
+        CALL NATIVE_LOGGER(message)
+        CALL FILE_LOGGER(message)
+    END SUBROUTINE
 
-        SUBROUTINE NATIVE_LOGGER(MESSAGE)
-            CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            REAL(TIME_P)::t1
-            t1=GetTime()
-            IF (LOGGER_ME==LOGGER_MASTER)THEN
-                WRITE (LOGGER_UNIT, LOG_FMT) &
-                        &LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
-                FLUSH(LOGGER_UNIT)
-            ENDIF
-        END SUBROUTINE
-
-        SUBROUTINE ERROR_LOGGER(MESSAGE)
-            CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            REAL(TIME_P)::t1
-            t1=GetTime()
-            IF (LOGGER_ME==LOGGER_MASTER)THEN
-!                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
-                        
-                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT=LOG_FMT) &
-                        &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
-!                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_TAIL
-
-                FLUSH(LOGGER_ERROR_UNIT)
-                IF (ALLOCATED(LOG_FILE)) THEN
-                    WRITE (UNIT=LOGGER_FILE_UNIT, FMT=LOG_FMT) &
-                        &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
-                    FLUSH(LOGGER_FILE_UNIT)
-                ENDIF
-            ENDIF
-        END SUBROUTINE
-
-        SUBROUTINE FILE_LOGGER(MESSAGE)
-            CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
-            REAL(TIME_P)::t1
-            t1=GetTime()
-                IF (LOGGER_ME==LOGGER_MASTER)THEN
-                    WRITE(UNIT=LOGGER_FILE_UNIT, FMT=LOG_FMT) &
-                        LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
-                    FLUSH(LOGGER_FILE_UNIT)
-                ENDIF
-        END SUBROUTINE
-
-        SUBROUTINE FINALIZE_LOGGER()
-            FLUSH(LOGGER_ERROR_UNIT)
+    SUBROUTINE NATIVE_LOGGER(MESSAGE)
+        CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
+        REAL(TIME_P)::t1
+        t1=GetTime()
+        IF (LOGGER_ME==LOGGER_MASTER)THEN
+            WRITE (LOGGER_UNIT, LOG_FMT) &
+                &LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
             FLUSH(LOGGER_UNIT)
+        ENDIF
+    END SUBROUTINE
+
+    SUBROUTINE ERROR_LOGGER(MESSAGE)
+        CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
+        REAL(TIME_P)::t1
+        t1=GetTime()
+        IF (LOGGER_ME==LOGGER_MASTER)THEN
+            !                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_HEADER
+
+            WRITE (UNIT=LOGGER_ERROR_UNIT, FMT=LOG_FMT) &
+                &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
+            !                WRITE (UNIT=LOGGER_ERROR_UNIT, FMT='(A)') ERROR_TAIL
+
+            FLUSH(LOGGER_ERROR_UNIT)
             IF (ALLOCATED(LOG_FILE)) THEN
-                CLOSE(LOGGER_FILE_UNIT)
+                WRITE (UNIT=LOGGER_FILE_UNIT, FMT=LOG_FMT) &
+                    &LOG_PREFIX,t1, " s: "//LOG_ERR_PREFIX, TRIM(MESSAGE)
+                FLUSH(LOGGER_FILE_UNIT)
             ENDIF
-        ENDSUBROUTINE
+        ENDIF
+    END SUBROUTINE
+
+    SUBROUTINE FILE_LOGGER_DEFAULT(MESSAGE)
+        CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
+        REAL(TIME_P)::t1
+        t1=GetTime()
+        IF (LOGGER_ME==LOGGER_MASTER)THEN
+            WRITE(UNIT=LOGGER_FILE_UNIT, FMT=LOG_FMT) &
+                LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
+            FLUSH(LOGGER_FILE_UNIT)
+        ENDIF
+    END SUBROUTINE
+
+    SUBROUTINE FILE_LOGGER_U(MESSAGE, U)
+        CHARACTER(LEN=*,KIND=C_CHAR),INTENT(IN):: MESSAGE
+        INTEGER, INTENT(IN) :: U
+        REAL(TIME_P)::t1
+        t1=GetTime()
+        IF (LOGGER_ME==LOGGER_MASTER)THEN
+            WRITE(UNIT=U, FMT=LOG_FMT) &
+                LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
+            FLUSH(U)
+        ENDIF
+    END SUBROUTINE
+
+    SUBROUTINE FINALIZE_LOGGER()
+        FLUSH(LOGGER_ERROR_UNIT)
+        FLUSH(LOGGER_UNIT)
+        IF (ALLOCATED(LOG_FILE)) THEN
+            CLOSE(LOGGER_FILE_UNIT)
+        ENDIF
+    ENDSUBROUTINE
 
 
-        SUBROUTINE PRINT_CALC_TIME(text,time)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            REAL(TIME_P),INTENT(IN)::time
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_TIME_FMT) ADJUSTL(text), time," s"
-            CALL LOGGER(TRIM(message)) 
-        END SUBROUTINE
+    SUBROUTINE PRINT_CALC_TIME(text,time)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        REAL(TIME_P),INTENT(IN)::time
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        WRITE (message,CALC_TIME_FMT) ADJUSTL(text), time," s"
+        CALL LOGGER(TRIM(message)) 
+    END SUBROUTINE
 
-        SUBROUTINE PRINT_CALC_TIME_RANGE(text,time1,time2)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            REAL(TIME_P),INTENT(IN)::time1,time2
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_TIME_RNG_FMT) text, time1," to ", time2," s"
-            CALL LOGGER(TRIM(message)) 
-        END SUBROUTINE
+    SUBROUTINE PRINT_CALC_TIME_RANGE(text,time1,time2)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        REAL(TIME_P),INTENT(IN)::time1,time2
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        WRITE (message,CALC_TIME_RNG_FMT) text, time1," to ", time2," s"
+        CALL LOGGER(TRIM(message)) 
+    END SUBROUTINE
 
-        SUBROUTINE PRINT_STORAGE_SIZE(text,s)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            REAL(TIME_P),INTENT(IN)::s
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,'(A, 1ES10.2E2, A)')  ADJUSTL(text) , s, " GB per   process"
-            CALL LOGGER(TRIM(message)) 
-        END SUBROUTINE
+    SUBROUTINE PRINT_STORAGE_SIZE(text,s)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        REAL(TIME_P),INTENT(IN)::s
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        WRITE (message,'(A, 1ES10.2E2, A)')  ADJUSTL(text) , s, " GB per   process"
+        CALL LOGGER(TRIM(message)) 
+    END SUBROUTINE
 
-        SUBROUTINE PRINT_LOCAL_STORAGE_SIZE(text,s)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            REAL(DP), INTENT(IN)::s
-            REAL(DP) ::s1
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            IF (s>1d-1) THEN
-                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s, " GB "
-            ELSEIF (s>1d-4 ) THEN
-                s1=s/1024.0_DP
-                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " MB "
-            ELSEIF (s>1d-7) THEN
-                s1=s/1024.0_DP/1024.0_DP
-                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " KB "
-            ELSE
-                s1=s/1024.0_DP/1024.0_DP/1024.0_DP
-                WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " B "
-            ENDIF
+    SUBROUTINE PRINT_LOCAL_STORAGE_SIZE(text,s)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        REAL(DP), INTENT(IN)::s
+        REAL(DP) ::s1
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        IF (s>1d-1) THEN
+            WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s, " GB "
+        ELSEIF (s>1d-4 ) THEN
+            s1=s/1024.0_DP
+            WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " MB "
+        ELSEIF (s>1d-7) THEN
+            s1=s/1024.0_DP/1024.0_DP
+            WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " KB "
+        ELSE
+            s1=s/1024.0_DP/1024.0_DP/1024.0_DP
+            WRITE (message,'(A, 1ES10.2E2, A)')  TRIM(text) , s1, " B "
+        ENDIF
 
-            CALL LOGGER(TRIM(message)) 
-        END SUBROUTINE
-        SUBROUTINE PRINT_CALC_RANGE(text,time1,time2,text2)
-            CHARACTER(LEN=*),INTENT(IN):: text,text2
-            REAL(TIME_P),INTENT(IN)::time1,time2
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_TIME_RNG_FMT) text, time1," to ",   time2,text2
-            CALL LOGGER(TRIM(message)) 
-        END SUBROUTINE
+        CALL LOGGER(TRIM(message)) 
+    END SUBROUTINE
+    SUBROUTINE PRINT_CALC_RANGE(text,time1,time2,text2)
+        CHARACTER(LEN=*),INTENT(IN):: text,text2
+        REAL(TIME_P),INTENT(IN)::time1,time2
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        WRITE (message,CALC_TIME_RNG_FMT) text, time1," to ",   time2,text2
+        CALL LOGGER(TRIM(message)) 
+    END SUBROUTINE
 
-        SUBROUTINE PRINT_CALC_NUMBER_INT32(text, n, err_log)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            INTEGER(C_INT32_T),INTENT(IN)::n
-            LOGICAL, OPTIONAL, INTENT(IN) :: err_log
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_NUM_FMT) text, n
+    SUBROUTINE PRINT_CALC_NUMBER_INT32(text, n, err_log)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        INTEGER(C_INT32_T),INTENT(IN)::n
+        LOGICAL, OPTIONAL, INTENT(IN) :: err_log
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        WRITE (message,CALC_NUM_FMT) text, n
 
-            IF (PRESENT(err_log)) THEN
-                IF (err_log) THEN
-                    CALL LOGGER_ERROR(TRIM(message))
-                ELSE
-                    CALL LOGGER(TRIM(message)) 
-                ENDIF
+        IF (PRESENT(err_log)) THEN
+            IF (err_log) THEN
+                CALL LOGGER_ERROR(TRIM(message))
             ELSE
                 CALL LOGGER(TRIM(message)) 
             ENDIF
-        END SUBROUTINE
-
-        SUBROUTINE PRINT_CALC_NUMBER_INT64(text,n)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            INTEGER(C_INT64_T),INTENT(IN)::n
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_NUM_FMT) text, n
+        ELSE
             CALL LOGGER(TRIM(message)) 
-        END SUBROUTINE
+        ENDIF
+    END SUBROUTINE
 
-        SUBROUTINE PRINT_CALC_NUMBER_REAL(text,a)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            REAL(DP),INTENT(IN)::a
-            CHARACTER(LEN=2048,KIND=C_CHAR)::message 
-            WRITE (message,CALC_REAL_FMT) text, a
-            CALL LOGGER(TRIM(message)) 
-        END SUBROUTINE
-        SUBROUTINE PRINT_CALC_LOGICAL(text,a)
-            CHARACTER(LEN=*),INTENT(IN):: text
-            LOGICAL,INTENT(IN)::a
-            IF (a) THEN
-                CALL LOGGER(TRIM(text//" YES")) 
-            ELSE
-                CALL LOGGER(TRIM(text//" NO")) 
-            ENDIF
-        END SUBROUTINE
+    SUBROUTINE PRINT_CALC_NUMBER_INT64(text,n)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        INTEGER(C_INT64_T),INTENT(IN)::n
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        WRITE (message,CALC_NUM_FMT) text, n
+        CALL LOGGER(TRIM(message)) 
+    END SUBROUTINE
 
-        SUBROUTINE PRINTF_LOG_SCALAR(msg, val)
-            CHARACTER(len=*), INTENT(IN) :: msg
-            CLASS(*), INTENT(IN) :: val
-            CALL PRINT_TEXT_VAL_SCALAR(msg, val)
-        ENDSUBROUTINE
+    SUBROUTINE PRINT_CALC_NUMBER_REAL(text,a)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        REAL(DP),INTENT(IN)::a
+        CHARACTER(LEN=2048,KIND=C_CHAR)::message 
+        WRITE (message,CALC_REAL_FMT) text, a
+        CALL LOGGER(TRIM(message)) 
+    END SUBROUTINE
+    SUBROUTINE PRINT_CALC_LOGICAL(text,a)
+        CHARACTER(LEN=*),INTENT(IN):: text
+        LOGICAL,INTENT(IN)::a
+        IF (a) THEN
+            CALL LOGGER(TRIM(text//" YES")) 
+        ELSE
+            CALL LOGGER(TRIM(text//" NO")) 
+        ENDIF
+    END SUBROUTINE
 
-        SUBROUTINE PRINTF_ERR_SCALAR(msg, val)
-            CHARACTER(len=*), INTENT(IN) :: msg
-            CLASS(*), INTENT(IN) :: val
-            CALL PRINT_TEXT_VAL_SCALAR(msg, val, .TRUE.)
-        ENDSUBROUTINE
+    SUBROUTINE PRINTF_LOG_SCALAR(msg, val)
+        CHARACTER(len=*), INTENT(IN) :: msg
+    CLASS(*), INTENT(IN) :: val
+        CALL PRINT_TEXT_VAL_SCALAR(msg, val)
+    ENDSUBROUTINE
+
+    SUBROUTINE PRINTF_ERR_SCALAR(msg, val)
+        CHARACTER(len=*), INTENT(IN) :: msg
+    CLASS(*), INTENT(IN) :: val
+        CALL PRINT_TEXT_VAL_SCALAR(msg, val, .TRUE.)
+    ENDSUBROUTINE
 
         SUBROUTINE PRINT_TEXT_VAL_SCALAR(msg, val, err_log)
             CHARACTER(len=*), INTENT(IN) :: msg
