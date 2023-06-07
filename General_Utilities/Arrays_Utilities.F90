@@ -143,6 +143,8 @@ MODULE ARRAYS_UTILITIES
 
     PUBLIC :: COMPLEX_ARRAY_3, COMPLEX_ARRAY_4
     PUBLIC :: COMPLEX_ARRAY_5, COMPLEX_ARRAY_7
+
+    PUBLIC :: BIN_SEARCH_INTERVAL
 CONTAINS
 
       SUBROUTINE SORT_INT(A)
@@ -816,4 +818,34 @@ CONTAINS
     ENDFUNCTION
 #endif
 
+    FUNCTION BIN_SEARCH_INTERVAL(X, V) RESULT(I_RES)
+        REAL(DP),              INTENT(IN) :: X(:)
+        REAL(DP),              INTENT(IN) :: V
+        INTEGER                       :: I_RES
+        INTEGER :: I1, I2
+
+        I1 = 1
+        I2 = SIZE(X)
+
+        IF (V <= X(1)) THEN
+            I_RES = -1
+            RETURN
+        ENDIF
+
+        IF (V >= X(SIZE(X))) THEN
+            I_RES = -SIZE(X)
+            RETURN
+        ENDIF
+        ! binary search
+        DO WHILE (I2 > (I1 + 1))
+            I_RES = (I2 + I1) / 2
+            IF  (X(I_RES) < V) THEN
+                I1 = I_RES
+            ELSE IF (X(I_RES) > V) THEN
+                I2 = I_RES
+            ELSE
+                RETURN
+            ENDIF
+        ENDDO
+    ENDFUNCTION
 ENDMODULE

@@ -341,7 +341,7 @@ CONTAINS
             DO Iy=1, SIZE(siga,3)
                 DO Ix= 1, SIZE(siga, 2)
                     DO Iz=1, SIZE(siga,1)
-                        IF (max_siga(Iz, Ix, Iy ) <R_ZERO)  mask(Iz, Ix, Iy)=-1
+                        IF (max_siga(Iz, Ix, Iy ) <R_ZERO)  mask(Iz, Ix, Iy)=MASK_FIX
                     ENDDO
                 ENDDO
             ENDDO
@@ -351,7 +351,7 @@ CONTAINS
             DO Iy=1, SIZE(siga,3)
                 DO Ix= 1, SIZE(siga, 2)
                     DO Iz=1, SIZE(siga,1)
-                        IF (min_siga(Iz, Ix, Iy ) <R_ZERO)  mask(Iz, Ix, Iy)=-1
+                        IF (min_siga(Iz, Ix, Iy ) <R_ZERO)  mask(Iz, Ix, Iy)=MASK_FIX
                     ENDDO
                 ENDDO
             ENDDO

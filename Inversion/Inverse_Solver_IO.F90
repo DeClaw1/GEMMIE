@@ -607,10 +607,17 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
-    SUBROUTINE LOAD_INITIAL_MODELS_NIE(fwd_problem)
+    SUBROUTINE LOAD_INITIAL_MODELS_NIE(mpi, fwd_problem, m_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_out
         TYPE(NESTED_MODEL_DATA_TYPE) :: m_tree
         IF (.NOT. ASSOCIATED( fwd_problem%NIE_runs)) RETURN 
+        CALL PREPARE_INITIAL_MODELS_NIE_REC(fwd_problem%run_data, mpi, &
+            fwd_problem%NIE_runs, m_tree)
+        CALL PREPARE_INITIAL_MODELS_NIE(fwd_problem%run_data, &
+            fwd_problem%NIE_runs, m_tree, m_out)
+
     ENDSUBROUTINE
 
    RECURSIVE SUBROUTINE PREPARE_INITIAL_MODELS_NIE_REC(run_data, mpi, NIE_runs, m_tree)
@@ -628,6 +635,7 @@ CONTAINS
         CALL LOAD_MODEL_DATA(file_id, mpi_self, m_tree%m_data, D, m0)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
         DEALLOCATE(ptr)
+        CALL SET_NEG_VAL_TO_MASK_FIX(SIZE(m_tree%m_data%Mask), m_tree%m_data%Mask)
         IF (ASSOCIATED(NIE_runs)) THEN
             ALLOCATE(m_tree%nested(SIZE(NIE_runs)))
             DO I=1, SIZE(NIE_runs)
