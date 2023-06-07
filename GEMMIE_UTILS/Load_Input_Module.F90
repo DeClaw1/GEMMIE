@@ -675,6 +675,8 @@ CONTAINS
                 CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
                 CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
                 CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
+            CASE ("LBFGS2")
+                CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
             CASE DEFAULT
                 CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                     &//run_data%inv_input%solver_type)

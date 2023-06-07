@@ -26,6 +26,7 @@ MODULE STABILIZERS_MODULE
     ENDINTERFACE
 
 
+
     PUBLIC :: CALCULATE_STAB_M_NORM2
 
     PUBLIC ::  CALCULATE_GRAD_NORM2_CART_USE_BKG
@@ -33,6 +34,8 @@ MODULE STABILIZERS_MODULE
     PUBLIC :: CALCULATE_STAB_GRAD_NORM2
     PUBLIC :: CALCULATE_STAB_MIN_GRAD_SUPPORT
     PUBLIC :: CALCULATE_STABILIZER
+
+    PUBLIC :: CALC_STAB_HESSIAN_DIAGONAL
 CONTAINS
 
     SUBROUTINE CALCULATE_STABILIZER(inv_problem)
@@ -1189,4 +1192,389 @@ CONTAINS
             CALL ADD_DIFF_SQR_INTEGRAL(m_data, d,  L1, L2, Ir, Itheta, Iphi, stab, grad)
         ENDSUBROUTINE
 
+    SUBROUTINE MULT_STAB_HESSIAN_TO_VECTOR(inv_problem, stab_work, v_in, v_out)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        TYPE(STABILIZER_WORK_ARRAYS), INTENT(INOUT) :: stab_work
+        REAL(DP), INTENT(IN) :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
+                mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
+                stab=>inv_problem%stab_val, stab_grad=>inv_problem%stab_grad)
+            stab_work%work=v_in
+            IF (mpi%pr_grp_index==1) THEN
+                SELECTCASE (SK)
+                    CASE(STAB_M_DIFF_NORM)
+                    CASE(STAB_GRAD_NORM)
+                        CALL MULT_HESSIAN_GRAD_NORM2_CART(m_data, mpi, &
+                           inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                            stab_work, v_out)
+
+                    CASE(STAB_LAP_NORM)
+                    CASE(STAB_GRAD_INIT_NORM)
+                    CASE(STAB_LAP_INIT_NORM)
+                        CALL MULT_HESSIAN_GRAD_NORM2_CART(m_data, mpi,  &
+                           inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                            stab_work, v_out)
+                    CASE(STAB_GRAD_NORM_BKG)
+                    CASE(STAB_MIN_GRAD_SUPPORT)
+                    CASE(STAB_MIN_GRAD_SUPPORT_BKG)
+                    CASE DEFAULT
+                        CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
+                        STOP 26 
+                ENDSELECT 
+                IF (mpi%master) THEN
+                    V_out=V_out*inv_problem%stab_params(2, SK)
+                ENDIF
+            ENDIF
+        END ASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_STAB_HESSIAN_DIAGONAL(inv_problem, stab_work)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        TYPE(STABILIZER_WORK_ARRAYS), INTENT(INOUT) :: stab_work
+        ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
+                mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
+                stab=>inv_problem%stab_val, stab_grad=>inv_problem%stab_grad)
+            IF (mpi%pr_grp_index==1) THEN
+                SELECTCASE (SK)
+                    CASE(STAB_M_DIFF_NORM)
+                    CASE(STAB_GRAD_NORM)
+                        CALL CALC_HESSIAN_GRAD_NORM2_CART_DIAG(m_data, mpi, &
+                           inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                            stab_work)
+
+                    CASE(STAB_LAP_NORM)
+                    CASE(STAB_GRAD_INIT_NORM)
+                    CASE(STAB_LAP_INIT_NORM)
+                        CALL CALC_HESSIAN_GRAD_NORM2_CART_DIAG(m_data, mpi, &
+                           inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                            stab_work)
+                    CASE(STAB_GRAD_NORM_BKG)
+                    CASE(STAB_MIN_GRAD_SUPPORT)
+                    CASE(STAB_MIN_GRAD_SUPPORT_BKG)
+                    CASE DEFAULT
+                        CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
+                        STOP 26 
+                ENDSELECT 
+                IF (mpi%master) THEN
+                    stab_work%work=stab_work%work*inv_problem%stab_params(2, SK)
+                ENDIF
+            ENDIF
+        END ASSOCIATE
+    ENDSUBROUTINE
+
+        SUBROUTINE MULT_HESSIAN_GRAD_NORM2_CART(m_data, mpi, Anomaly, stab_work,  v_out)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            TYPE(STABILIZER_WORK_ARRAYS), INTENT(INOUT) :: stab_work
+            REAL(DP), INTENT(INOUT)  :: v_out(:)
+            INTEGER ::  L
+
+            L=SIZE(m_data%m);
+            stab_work%work=stab_work%work*stab_work%d1log_sig
+            V_out=R_ZERO
+            CALL MULT_HESS_GRAD_NORM2_CART_LOG_MAIN_VEC(m_data, mpi, Anomaly, stab_work%work, V_out)
+
+
+            V_out=V_out*stab_work%d1log_sig
+            V_out=V_out+stab_work%grad_c*stab_work%work
+        ENDSUBROUTINE
+
+        SUBROUTINE CALC_HESSIAN_GRAD_NORM2_CART_DIAG(m_data, mpi, Anomaly, stab_work)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            TYPE(STABILIZER_WORK_ARRAYS), INTENT(INOUT) :: stab_work
+            INTEGER ::  L, I
+            REAL(DP) :: tmp
+
+            L=SIZE(m_data%m);
+
+            CALL CALC_HESS_GRAD_NORM2_CART_LOG_DIAG_MAIN(m_data, mpi, Anomaly,  stab_work%work)
+            DO I=1, L
+                tmp=stab_work%d1log_sig(I)
+                stab_work%work(I)=stab_work%work(I)*tmp**2
+                stab_work%work(I)=stab_work%work(I)+stab_work%grad_c(I)
+            ENDDO            
+        ENDSUBROUTINE
+
+        SUBROUTINE MULT_HESS_GRAD_NORM2_CART_LOG_MAIN_VEC(m_data, mpi, Anomaly, V_in, V_out)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            REAL(DP), INTENT(IN) :: V_in(:)
+            REAL(DP), INTENT(INOUT) :: V_out(:)
+            INTEGER :: Ix, Iy, Iz
+            V_out=R_ZERO
+            DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+                DO Ix=1, Anomaly%Nx
+                    DO Iz=1, Anomaly%Nz
+                        CALL MULT_HESS_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+                        CALL MULT_HESS_PART_X(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+                        CALL MULT_HESS_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+                    ENDDO
+                ENDDO
+            ENDDO
+            CALL GET_SUM_AT_MASTER(V_out, mpi)
+        ENDSUBROUTINE
+
+        SUBROUTINE MULT_HESS_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: V_in(:)
+            REAL(DP), INTENT(INOUT) :: V_out(:)
+            INTEGER  :: L1, L2, L, Iz1, Iz2
+            REAL(DP) :: d(2)
+
+                
+            IF (Anomaly%Nz==1) RETURN
+
+            L=m_data%mask(Iz, Ix, Iy)
+            IF (L<=0) RETURN
+
+            Iz1=Iz-1
+            Iz2=Iz+1
+            d=-R_ONE
+            L1=-1
+            L2=-1
+
+            IF (Iz1>=1) THEN
+                d(1)=(Anomaly%dz(Iz1)+Anomaly%dz(Iz))/R_TWO
+                L1=m_data%mask(Iz1, Ix, Iy)
+            ENDIF
+
+            IF (Iz2<=Anomaly%Nz) THEN
+                d(2)=(Anomaly%dz(Iz2)+Anomaly%dz(Iz))/R_TWO
+                L2=m_data%mask(Iz2, Ix, Iy)
+            ENDIF
+            CALL MULT_HESSIAN_PART(d, L,  L1, L2, V_in, V_out)
+
+        ENDSUBROUTINE
+
+        SUBROUTINE MULT_HESS_PART_X(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: V_in(:)
+            REAL(DP), INTENT(INOUT) :: V_out(:)
+            INTEGER  :: L1, L2, L
+            INTEGER  :: Ix1, Ix2 
+            REAL(DP) :: d(2)
+            L=m_data%mask(Iz, Ix, Iy)
+            IF (L<=0) RETURN
+            Ix1=Ix-1
+            Ix2=Ix+1
+            d=Anomaly%dx
+            L1=-1
+            L2=-1
+            IF (Ix1>=1) THEN
+                L1=m_data%mask(Iz, Ix1, Iy)
+            ENDIF
+
+            IF (Ix2<=Anomaly%Nx) THEN
+                L2=m_data%mask(Iz, Ix2, Iy)
+            ENDIF
+
+
+            CALL MULT_HESSIAN_PART(d, L,  L1, L2, V_in, V_out)
+        ENDSUBROUTINE
+
+        SUBROUTINE MULT_HESS_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: V_in(:)
+            REAL(DP), INTENT(INOUT) :: V_out(:)
+            INTEGER  :: L1, L2, L, Iy1, Iy2
+            REAL(DP) :: d(2)
+            L=m_data%mask(Iz, Ix, Iy)
+            IF (L<=0) RETURN
+            L1=-1
+            L2=-1
+            Iy1=Iy-1
+            Iy2=Iy+1
+            d=Anomaly%dy
+
+            IF (Iy1>=1) THEN
+                L1=GET_L_FOR_PREV_Iy(m_data, Iz, Ix, Iy)
+            ENDIF
+
+            IF (Iy2<=Anomaly%Ny) THEN
+                L2=GET_L_FOR_NEXT_Iy(m_data, Iz, Ix, Iy)
+            ENDIF
+            
+            CALL MULT_HESSIAN_PART(d, L,  L1, L2, V_in, V_out)
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_TO_HESSIAN_EXPLICIT(d, L,  L1, L2, H)
+            REAL(DP), INTENT(IN) :: d(2)
+            INTEGER, INTENT(IN) :: L,  L1, L2
+            REAL(DP), INTENT(INOUT) :: H(:,:)
+            REAL(DP) ::  w(2)
+            w=R_ONE/d/d
+
+            IF (L1>0) THEN
+               H(L1, L1)=H(L1, L1)+w(1)
+               H(L, L1)=H(L, L1)-w(1)
+               H(L1, L)=H(L1, L)-w(1)
+               H(L, L)=H(L, L)+w(1)
+            ENDIF
+
+            IF (L2>0) THEN
+               H(L2, L2)=H(L2, L2)+w(2)
+               H(L, L2)=H(L, L2)-w(2)
+               H(L2, L)=H(L2, L)-w(2)
+               H(L, L)=H(L, L)+w(2)
+            ENDIF
+
+        ENDSUBROUTINE
+
+        SUBROUTINE CALC_HESS_GRAD_NORM2_CART_LOG_DIAG_MAIN(m_data, mpi, Anomaly, HD)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            REAL(DP), INTENT(INOUT) :: HD(:)
+            INTEGER :: Ix, Iy, Iz
+            HD=R_ZERO
+            DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+                DO Ix=1, Anomaly%Nx
+                    DO Iz=1, Anomaly%Nz
+                        CALL ADD_HESS_DIAG_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, HD)
+                        CALL ADD_HESS_DIAG_PART_X(m_data, Anomaly,  Iz, Ix, Iy, HD)
+                        CALL ADD_HESS_DIAG_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, HD)
+                    ENDDO
+                ENDDO
+            ENDDO
+            CALL GET_SUM_AT_MASTER(HD, mpi)
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_TO_HESSIAN_DIAG(d, L,  L1, L2, HD)
+            REAL(DP), INTENT(IN) :: d(2)
+            INTEGER, INTENT(IN) :: L,  L1, L2
+            REAL(DP), INTENT(INOUT) :: HD(:)
+            REAL(DP) ::  w(2)
+            w=R_ONE/d/d
+
+            IF (L1>0) THEN
+               HD(L1)=HD(L1)+w(1)
+               HD(L)=HD(L)+w(1)
+            ENDIF
+
+            IF (L2>0) THEN
+               HD(L2)=HD(L2)+w(2)
+               HD(L)=HD(L)+w(2)
+            ENDIF
+
+        ENDSUBROUTINE
+
+        SUBROUTINE MULT_HESSIAN_PART(d, L,  L1, L2, V_in, V_out)
+            REAL(DP), INTENT(IN) :: d(2)
+            INTEGER, INTENT(IN) :: L,  L1, L2
+            REAL(DP), INTENT(IN) :: V_in(:)
+            REAL(DP), INTENT(INOUT) :: V_out(:)
+            REAL(DP) ::  w(2)
+            w=R_ONE/d/d
+
+            IF (L1>0) THEN
+                V_out(L1)=V_out(L1)+V_in(L1)*w(1)
+                V_out(L1)=V_out(L1)-V_in(L)*w(1)
+                V_out(L)=V_out(L)-V_in(L1)*w(1)
+                V_out(L)=V_out(L)+V_in(L)*w(1)
+            ENDIF
+
+            IF (L2>0) THEN
+                V_out(L2)=V_out(L2)+V_in(L2)*w(2)
+                V_out(L2)=V_out(L2)-V_in(L)*w(2)
+                V_out(L)=V_out(L)-V_in(L2)*w(2)
+                V_out(L)=V_out(L)+V_in(L)*w(2)
+            ENDIF
+
+        ENDSUBROUTINE
+        SUBROUTINE ADD_HESS_DIAG_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, HD)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(INOUT) :: HD(:)
+            INTEGER  :: L1, L2, L, Iz1, Iz2
+            REAL(DP) :: d(2)
+
+                
+            IF (Anomaly%Nz==1) RETURN
+
+            L=m_data%mask(Iz, Ix, Iy)
+            IF (L<=0) RETURN
+
+            Iz1=Iz-1
+            Iz2=Iz+1
+            d=-R_ONE
+            L1=-1
+            L2=-1
+
+            IF (Iz1>=1) THEN
+                d(1)=(Anomaly%dz(Iz1)+Anomaly%dz(Iz))/R_TWO
+                L1=m_data%mask(Iz1, Ix, Iy)
+            ENDIF
+
+            IF (Iz2<=Anomaly%Nz) THEN
+                d(2)=(Anomaly%dz(Iz2)+Anomaly%dz(Iz))/R_TWO
+                L2=m_data%mask(Iz2, Ix, Iy)
+            ENDIF
+            CALL ADD_TO_HESSIAN_DIAG(d, L,  L1, L2, HD)
+
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_HESS_DIAG_PART_X(m_data, Anomaly,  Iz, Ix, Iy, HD)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(INOUT) :: HD(:)
+            INTEGER  :: L1, L2, L
+            INTEGER  :: Ix1, Ix2 
+            REAL(DP) :: d(2)
+            L=m_data%mask(Iz, Ix, Iy)
+            IF (L<=0) RETURN
+            Ix1=Ix-1
+            Ix2=Ix+1
+            d=Anomaly%dx
+            L1=-1
+            L2=-1
+            IF (Ix1>=1) THEN
+                L1=m_data%mask(Iz, Ix1, Iy)
+            ENDIF
+
+            IF (Ix2<=Anomaly%Nx) THEN
+                L2=m_data%mask(Iz, Ix2, Iy)
+            ENDIF
+
+
+            CALL ADD_TO_HESSIAN_DIAG(d, L,  L1, L2, HD)
+        ENDSUBROUTINE
+
+        SUBROUTINE ADD_HESS_DIAG_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, HD)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(INOUT) :: HD(:)
+            INTEGER  :: L1, L2, L, Iy1, Iy2
+            REAL(DP) :: d(2)
+            L=m_data%mask(Iz, Ix, Iy)
+            IF (L<=0) RETURN
+            L1=-1
+            L2=-1
+            Iy1=Iy-1
+            Iy2=Iy+1
+            d=Anomaly%dy
+
+            IF (Iy1>=1) THEN
+                L1=GET_L_FOR_PREV_Iy(m_data, Iz, Ix, Iy)
+            ENDIF
+
+            IF (Iy2<=Anomaly%Ny) THEN
+                L2=GET_L_FOR_NEXT_Iy(m_data, Iz, Ix, Iy)
+            ENDIF
+            
+            CALL ADD_TO_HESSIAN_DIAG(d, L,  L1, L2, HD)
+        ENDSUBROUTINE
 ENDMODULE

@@ -6,7 +6,7 @@ MODULE OPTIMIZATION_MODULE
     USE CHECK_MEMORY
     USE LBFGSB_MODULE
     USE IO_UTILITIES
-
+    USE DISTRIBUTED_LBFGS_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -83,10 +83,10 @@ MODULE OPTIMIZATION_MODULE
     ENDTYPE
 
     TYPE GRAD_METHOD_DATA
-        REAL(DP) :: gtol
-        REAL(DP) :: tau
-        REAL(DP) :: tau_curv
-        REAL(DP) :: alpha_step
+        REAL(DP) :: gtol=1e-10_DP
+        REAL(DP) :: tau=1e-4_DP
+        REAL(DP) :: tau_curv=0.9_DP
+        REAL(DP) :: alpha_step=R_TWO
         REAL(DP) :: max_step=R_ONE
         CHARACTER(len=:), ALLOCATABLE :: log_file
         INTEGER :: LN_TYPE=LN_UNDEFINED
@@ -116,6 +116,7 @@ MODULE OPTIMIZATION_MODULE
     PUBLIC :: GRAD_METHOD_DATA, GRADIENT_DESCENT_METHOD
     PUBLIC :: GRADIENT_BB_METHOD, GRADIENT_CG_METHOD
 
+    PUBLIC :: LBFGS_2_METHOD
 CONTAINS
 
     SUBROUTINE LBFGS_METHOD(lbfgs_prms, func_ptr, grad_ptr, chk_ptr, upd_ptr, func_data,  x_res)
@@ -361,11 +362,11 @@ CONTAINS
         pg=DOT_PRODUCT(p,g)
         p_nrm=SQRT(DOT_PRODUCT(p,p))
         t=MIN(grad_prms%max_step/p_nrm, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
-
         K=1
         pg2=-HUGE(R_ONE)
         q=R_ONE/grad_prms%alpha_step
 
+        
         chk_w=.FALSE.
 #ifdef strong_wolfe
         DO WHILE ( .NOT. chk_w(2))
@@ -407,10 +408,10 @@ CONTAINS
         pg=DOT_PRODUCT(p, g)
         chk_w=.FALSE.
         IF (ABS(pg) < ABS(grad_prms%tau_curv*pg0)) THEN
-            CALL OPT_SOLVER_LOG(U,  "STRONG WOLFE CONDITIONS ARE SUTISFIED")
+            CALL OPT_SOLVER_LOG(U,  "STRONG WOLFE CONDITIONS ARE SATISFIED")
             chk_w=.TRUE.
         ELSEIF (pg >=  grad_prms%tau_curv*pg0) THEN
-            CALL OPT_SOLVER_LOG(U,  "WEAK WOLFE CONDITIONS ARE NOT SUTISFIED")
+            CALL OPT_SOLVER_LOG(U,  "WEAK WOLFE CONDITIONS ARE NOT SATISFIED")
         ELSE
             chk_w(1)=.TRUE.
         ENDIF
@@ -499,7 +500,7 @@ CONTAINS
             pg0=-DOT_PRODUCT(g0,g0)
             a_const=GET_ARMIJO_CONST(f0, f, pg0, alpha)
             IF (a_const<R_ZERO) THEN
-                CALL OPT_SOLVER_LOG_MSG(U, "ARMIJO CONDITIONS ARE NOT SUTISIFIED")
+                CALL OPT_SOLVER_LOG_MSG(U, "ARMIJO CONDITIONS ARE NOT SATISIFIED")
             ENDIF
             CALL grad_ptr(x_res, func_data, g)
             g_norm=SQRT(DOT_PRODUCT(g,g))
@@ -677,5 +678,144 @@ CONTAINS
         t=GetTime()
         WRITE (U, '(F12.3, A, A)')    t, " s: ",  msg
         FLUSH(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE LBFGS_2_METHOD(dlbfgs, grad_prms, func_ptr, grad_ptr,  chk_ptr, func_data,  x_res)
+        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(INOUT):: x_res(:)
+        TYPE(GRAD_METHOD_DATA), INTENT(IN):: grad_prms
+
+        REAL(DP), ALLOCATABLE :: g(:)
+        REAL(DP), ALLOCATABLE :: p(:)
+        REAL(DP) :: f
+        REAL(DP) ::g_norm
+        LOGICAL :: is_small
+        INTEGER :: U
+        INTEGER :: K, K_ln
+        U=OPEN_FOR_WRITE(grad_prms%log_file)
+        ALLOCATE(g(SIZE(x_res)))
+        ALLOCATE(p(SIZE(x_res)))
+
+        dlbfgs%xk=x_res
+
+        K=1
+        CALL func_ptr(x_res, func_data, f)
+        is_small=chk_ptr(f, func_data)
+        IF (is_small) THEN
+            WRITE (U,*) K, f
+            CLOSE (U)
+            RETURN
+        ENDIF
+        CALL grad_ptr(x_res, func_data, dlbfgs%gk)
+
+        CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
+        g_norm=SQRT(g_norm)
+
+        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+        IF (g_norm <grad_prms%gtol) THEN
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        K=2
+        p=-dlbfgs%gk
+        CALL LINE_SEARCH2(grad_prms, dlbfgs,  func_ptr, grad_ptr, chk_ptr, &
+            func_data,  p,  x_res, f, g, K_ln )
+
+
+        CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
+
+        is_small=chk_ptr(f, func_data)
+        IF (is_small) THEN
+            WRITE (U,*) K, f
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
+        g_norm=SQRT(g_norm)
+        
+        CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+        IF (g_norm <grad_prms%gtol) THEN
+            CLOSE(U)
+            RETURN
+        ENDIF
+
+        DO WHILE (g_norm>grad_prms%gtol)
+            CALL CALC_SEARCH_DIRECTION(dlbfgs, p)
+            CALL LINE_SEARCH2(grad_prms, dlbfgs, func_ptr, grad_ptr, chk_ptr, &
+                func_data,  p,  x_res, f, g, K_ln )
+
+            is_small=chk_ptr(f, func_data)
+            IF (is_small)  EXIT
+            g_norm=SQRT(DOT_PRODUCT(g,g))
+            CALL OPT_SOLVER_LOG(U, M_msg, K, f, g_norm)
+            K=K+1
+            CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
+        ENDDO
+
+        CLOSE (U)
+    ENDSUBROUTINE
+
+    SUBROUTINE LINE_SEARCH2(grad_prms, dlbfgs,   func_ptr, grad_ptr, chk_ptr, &
+            func_data,  p, x_res, f0, g, K_ln)
+        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, INTENT(IN) :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER, INTENT(IN) :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, INTENT(IN) :: chk_ptr
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(IN) :: p(:)
+        REAL(DP), INTENT(INOUT) :: f0
+        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
+        INTEGER, INTENT(OUT) :: K_ln
+        REAL(DP) :: pg, f,  t, pg2, q, p_nrm
+        LOGICAL :: wolfe
+
+        CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
+        CALL dlbfgs%CALC_DP(p, p, p_nrm, dlbfgs%A)
+        p_nrm=SQRT(p_nrm)
+        IF (dlbfgs%K==0) THEN
+            t=MIN(grad_prms%max_step/p_nrm, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
+        ELSE
+            t=R_ONE
+        ENDIF
+        
+        pg2=-HUGE(R_ONE)
+        q=R_ONE/grad_prms%alpha_step
+        
+        wolfe=.FALSE.
+        K_ln=0
+        DO WHILE ( .NOT. wolfe)
+            f=HUGE(R_ONE)
+            DO WHILE(f > f0+ grad_prms%tau*t*pg)
+                x_res=dlbfgs%xk+t*p
+                CALL func_ptr(x_res, func_data, f)
+                K_ln=K_ln+1
+                IF (chk_ptr(f, func_data)) THEN
+                    f0=f
+                    RETURN
+                ENDIF
+                t=t*q
+            ENDDO  
+            CALL grad_ptr(x_res, func_data, g)
+
+            CALL dlbfgs%CALC_DP(p, g, pg2, dlbfgs%A)
+            
+            wolfe= ABS(pg2)  < ABS(grad_prms%tau_curv*pg)
+            IF (.NOT. wolfe) wolfe= -pg2 <= -grad_prms%tau_curv*pg 
+
+            IF ( .NOT. wolfe) THEN
+                t=t/q
+                q=SQRT(q)
+                t=t*(R_ONE+R_ONE/q)/R_TWO/q
+            ENDIF
+
+        ENDDO
+        f0=f
     ENDSUBROUTINE
 ENDMODULE

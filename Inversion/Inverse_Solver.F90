@@ -25,11 +25,13 @@ MODULE INVERSE_SOLVER_MODULE
     USE OPTIMIZATION_MODULE
     USE PROBLEMS_MODULE
     USE INVERSE_SOLVER_IO_MODULE
+    USE DISTRIBUTED_LBFGS_MODULE
     IMPLICIT NONE
 
     PRIVATE
 
     CHARACTER(len=*), PARAMETER :: LBFGS_LOG_FILE="LBFGS.log"
+    CHARACTER(len=*), PARAMETER :: LBFGS2_LOG_FILE="LBFGS2.log"
     CHARACTER(len=*), PARAMETER :: DM_LBFGS_LOG_FILE="DM_LBFGS.log"
     CHARACTER(len=*), PARAMETER :: DESC_GRAD_LOG_FILE="DESC_GRAD.log"
     CHARACTER(len=*), PARAMETER :: BB_GRAD_LOG_FILE="BB_GRAD.log"
@@ -51,6 +53,7 @@ MODULE INVERSE_SOLVER_MODULE
     INTEGER, PARAMETER :: COMPUTE_TF=COMPUTE_FG+1
     INTEGER, PARAMETER :: COMPUTE_GRAD=COMPUTE_TF+1
     INTEGER, PARAMETER :: STOP_CALCULATION=COMPUTE_GRAD+1
+    INTEGER, PARAMETER :: CALC_HESS=STOP_CALCULATION+1
 
     INTEGER, PARAMETER :: M_GRAD_DESCENT=1
     INTEGER, PARAMETER :: M_GRAD_BB=2
@@ -111,6 +114,8 @@ CONTAINS
                     CALL SOLVE_OPTIMIZATION_PROBLEM_GRADIENT(inv_problem, M_GRAD_CG)
                 CASE ("LBFGS")
                     CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
+                CASE ("LBFGS2")
+                    CALL SOLVE_OPTIMIZATION_LBFGS2(inv_problem)
                 CASE DEFAULT
                     CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                         &//run_data_in%inv_input%solver_type)
@@ -464,12 +469,89 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE SOLVE_OPTIMIZATION_LBFGS2(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
+        INTEGER :: cmd
+        REAL(DP), ALLOCATABLE :: x(:)
+        TYPE( GRAD_METHOD_DATA) :: grad_prms
+        INTEGER :: L, Nm, I
+        PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER  :: func_ptr
+        PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
+        PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER :: chk_ptr
+        CLASS(*), POINTER :: p_inv_problem
+        PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER :: pH
+        PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER :: pDP
+        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
+
+
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                f=>inv_problem%t_func,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims)
+
+            IF (mpi%master) THEN   
+
+                L=inv_problem%m_data%L
+                Nm=inv_problem%m_data%L
+                IF ( use_dm ) THEN
+                    L=L+SIZE(inv_problem%D_E)
+                ENDIF
+
+                ALLOCATE(x(L))
+                ALLOCATE(CHARACTER(len=LEN(LBFGS2_LOG_FILE)):: grad_prms%log_file)
+                grad_prms%log_file=LBFGS2_LOG_FILE
+
+                grad_prms%LN_TYPE=LN_WOLFE
+                
+                CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
+                    grad_prms%log_file )
+
+                pH=>NULL() !MULT_INV_STAB_HESSIAN_WRP
+                pDP=>SIMPLE_DOT_PRODUCT
+                p_inv_problem=>inv_problem
+                IF ( use_dm ) THEN
+                    x(1:Nm)=m_data%m
+                    DO I=1, SIZE(inv_problem%D_E,3) 
+                       CALL DISTORTION_MATRIX_TO_U_VEC(&
+                           inv_problem%D_E(:,:,I), d_lms, x(Nm+4*I-3:Nm+4*I))
+                    ENDDO
+                ELSE
+                    x=m_data%m
+                ENDIF
+
+                CALL INITIATE_LBFGS(L_mem, SIZE(x), SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
+
+                p_inv_problem=>inv_problem
+                func_ptr=>CALCULATE_TARGET_FUNCTION_WRP
+                grad_ptr=>CALCULATE_GRADIENT_WRP
+                chk_ptr=>SMALL_MISFIT_WRP
+
+                CALL LBFGS_2_METHOD(dlbfgs, grad_prms, func_ptr, grad_ptr, &
+                    chk_ptr, p_inv_problem,  x)
+                cmd=STOP_CALCULATION
+                CALL BROADCAST(cmd, mpi)
+            ELSE
+                CALL SOLVE_OPTIMIZATION_PROBLEM_WORKERS(inv_problem)
+            ENDIF
+
+        END ASSOCIATE
+
+    ENDSUBROUTINE
+
     SUBROUTINE SOLVE_OPTIMIZATION_PROBLEM_WORKERS(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: cmd
         cmd=0
         OPTIMIZATION_LOOP: DO
             CALL BROADCAST(cmd, inv_problem%mpi)
+            IF (cmd==CALC_HESS) THEN
+                CALL PREP_INV_STAB_HESSIAN(inv_problem)
+                CALL BROADCAST(cmd, inv_problem%mpi)
+            ENDIF
             IF (cmd==STOP_CALCULATION) EXIT OPTIMIZATION_LOOP
             
             TF_LOOP: DO WHILE (cmd==COMPUTE_TF)
@@ -2054,4 +2136,70 @@ ENDSUBROUTINE
             RES=RES+PI*R_TWO
         ENDIF
     ENDFUNCTION
+
+    SUBROUTINE MULT_INV_STAB_HESSIAN_WRP(H, v_in, v_out)
+        CLASS(*), POINTER, INTENT(IN) :: H
+        REAL(DP),INTENT(IN)::v_in(:)
+        REAL(DP),INTENT(INOUT)::v_out(:)
+        SELECTTYPE(H)
+            TYPE IS (INVERSE_PROBLEM)
+            CALL MULT_INV_STAB_HESSIAN(H, v_in, v_out)
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE MULT_INV_STAB_HESSIAN(inv_problem, v_in, v_out)
+        TYPE(INVERSE_PROBLEM):: inv_problem    
+        REAL(DP),INTENT(IN)::v_in(:)
+        REAL(DP),INTENT(INOUT)::v_out(:)
+        TYPE(STABILIZER_WORK_ARRAYS) :: stab_work
+        INTEGER :: I
+        REAL(DP) :: tmp
+        REAL(DP), PARAMETER :: alpha=1.0_DP
+        INTEGER :: cmd
+        cmd=CALC_HESS
+        CALL BROADCAST(cmd, inv_problem%mpi)
+        ALLOCATE(stab_work%work(SIZE(v_in)))
+        ALLOCATE(stab_work%d1log_sig(SIZE(inv_problem%m_data%m)))
+        ALLOCATE(stab_work%grad_c(SIZE(inv_problem%m_data%m)))
+        ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
+                mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
+                stab_grad=>inv_problem%stab_grad)
+            DO I=1, SIZE(m_data%m)
+                tmp=DER_LOG_SIGMA_BY_M(m_data, I)
+                stab_work%d1log_sig(I)=tmp
+                stab_work%grad_c(I)=stab_grad(I)/tmp&
+                    *SECOND_DER_LOG_SIGMA_BY_M(m_data, I)
+                stab_work%grad_c(I)=stab_work%grad_c(I)/inv_problem%stab_params(2, SK)
+            ENDDO
+            CALL CALC_STAB_HESSIAN_DIAGONAL(inv_problem, stab_work)
+            stab_work%work=inv_problem%lambda*(stab_work%work+alpha)
+            v_out=v_in/stab_work%work
+        ENDASSOCIATE
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PREP_INV_STAB_HESSIAN(inv_problem)
+        TYPE(INVERSE_PROBLEM):: inv_problem    
+        TYPE(STABILIZER_WORK_ARRAYS) :: stab_work
+        INTEGER :: I
+        REAL(DP) :: tmp
+        ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
+                mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
+                stab_grad=>inv_problem%stab_grad)
+        ALLOCATE(stab_work%work(SIZE(m_data%m)))
+        ALLOCATE(stab_work%d1log_sig(SIZE(m_data%m)))
+        ALLOCATE(stab_work%grad_c(SIZE(m_data%m)))
+            DO I=1, SIZE(m_data%m)
+                tmp=DER_LOG_SIGMA_BY_M(m_data, I)
+                stab_work%d1log_sig(I)=tmp
+                stab_work%grad_c(I)=stab_grad(I)/tmp&
+                    *SECOND_DER_LOG_SIGMA_BY_M(m_data, I)
+                stab_work%grad_c(I)=stab_work%grad_c(I)/inv_problem%stab_params(2, SK)
+            ENDDO
+            CALL CALC_STAB_HESSIAN_DIAGONAL(inv_problem, stab_work)
+        ENDASSOCIATE
+
+
+    ENDSUBROUTINE
 ENDMODULE

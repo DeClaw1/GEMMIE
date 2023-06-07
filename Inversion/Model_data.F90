@@ -101,6 +101,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: LR_TRANSFORM_INV_DER_X, LR_TRANSFORM_INV_DER_V
     PUBLIC :: RESCALE_M_BY_DEPTHS
     PUBLIC :: PRINT_M_PARAMETRIZATION
+    PUBLIC :: SECOND_DER_LOG_SIGMA_BY_M
 CONTAINS
 
     SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -286,6 +287,19 @@ CONTAINS
         RES=df/f
     ENDFUNCTION
 
+    FUNCTION SECOND_DER_LOG_SIGMA_BY_M(m_data, L) RESULT(RES)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: RES
+        SELECTCASE (m_data%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                RES=R_ZERO
+            CASE(M_AS_LOG_RT_SIGMA)
+                RES=DER_2_LOG_LR_TRANSFORM_INV(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+        ENDSELECT
+    ENDFUNCTION
+
 
     FUNCTION GET_M_BY_SIGMA(sig, m_data) RESULT(RES)
         REAL(DP), INTENT(IN) :: sig
@@ -374,6 +388,23 @@ CONTAINS
             v0=EXP_Z(v)
             x=(u_bnd*v0+l_bnd)
             x=x/(v0+R_ONE)
+        ENDIF
+    ENDFUNCTION
+
+    ELEMENTAL FUNCTION DER_2_LOG_LR_TRANSFORM_INV(v, u_bnd, l_bnd) RESULT(x)
+        REAL(DP), INTENT(IN) :: v, u_bnd, l_bnd
+        REAL(DP) :: x
+        REAL(DP) :: v0, v2
+        IF (v>R_ZERO) THEN
+            v0=EXP_Z(-v)
+            v2=v0**2
+            x=((u_bnd-l_bnd)*v0*(l_bnd*v2-u_bnd))
+            x=x/((v0+R_ONE)**2*(l_bnd*v0+u_bnd)**2)
+        ELSE
+            v0=EXP_Z(v)
+            v2=v0**2
+            x=-((u_bnd-l_bnd)*v0*(u_bnd*v2-l_bnd))
+            x=x/((v0+R_ONE)**2*(u_bnd*v0+l_bnd)**2)
         ENDIF
     ENDFUNCTION
 
