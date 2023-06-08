@@ -110,7 +110,7 @@ MODULE OPTIMIZATION_MODULE
         REAL(DP) :: tau=1e-4_DP
         REAL(DP) :: tau_curv=0.9_DP
         REAL(DP) :: alpha_step=2.0_DP
-        REAL(DP) :: max_step=R_ONE
+        REAL(DP) :: max_step=5.0_DP
         INTEGER  :: LS_max_it=20
         LOGICAL  :: wolfe_weak=.TRUE.
 
@@ -849,7 +849,7 @@ CONTAINS
         REAL(DP), INTENT(OUT) ::  g(:)
         INTEGER, INTENT(OUT) :: K_ln
         REAL(DP) :: pg, f,  pg2, q, p_nrm
-        REAL(DP) :: alpha, alpha0
+        REAL(DP) :: alpha, alpha0, beta
         LOGICAL :: wolfe
 
         CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
@@ -874,14 +874,15 @@ CONTAINS
                     RETURN
                 ENDIF
                 x_res=dlbfgs%xk+alpha*p
+                beta=ls_prms%tau*alpha*pg
                 CALL cb%func_ptr(x_res, func_data, f)
                 K_ln=K_ln+1
                 IF (cb%chk_ptr(f, func_data)) THEN
                     f0=f
                     RETURN
                 ENDIF
-                IF (f <= f0+ ls_prms%tau*alpha*pg) EXIT
                 alpha=MIN(alpha0, alpha*q)
+                IF (f <= f0+ beta ) EXIT
             ENDDO  
             CALL cb%grad_ptr(x_res, func_data, g)
 
