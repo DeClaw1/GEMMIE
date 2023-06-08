@@ -110,8 +110,8 @@ MODULE OPTIMIZATION_MODULE
         REAL(DP) :: tau=1e-4_DP
         REAL(DP) :: tau_curv=0.9_DP
         REAL(DP) :: alpha_step=SQRT(2.0_DP)
-        INTEGER  :: K_hess=5
-        INTEGER  :: LS_max_it=20
+        INTEGER  :: K_hess=2
+        INTEGER  :: LS_max_it=50
         LOGICAL  :: wolfe_weak=.TRUE.
 
     ENDTYPE
@@ -820,7 +820,7 @@ CONTAINS
                 CASE(3)
                     p=-dlbfgs%gk
             ENDSELECT
-            CALL LINE_SEARCH_LBFGS(ls_prms, dlbfgs, cb, &
+            CALL WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, &
                 func_data,  p,  x_res, f, g, K_ln0, alpha )
             K_ln=K_ln+ABS(K_ln0)
             IF (K_ln0 >0) THEN
@@ -943,7 +943,7 @@ CONTAINS
             dlbfgs%gk=g
             dlbfgs%xk=x_res
             CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
-            CALL LINE_SEARCH_LBFGS(ls_prms, dlbfgs, cb, &
+            CALL WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, &
                 func_data,   p, x_res, f, g, K_ln, alpha )
         ELSE
             CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
@@ -999,5 +999,74 @@ CONTAINS
         CALL LOGGER(msg, U)
         WRITE (msg, '(A I5 )' ) 'Max number of steps per line search: ', K_max 
         CALL LOGGER(msg, U)
+    ENDSUBROUTINE
+
+    SUBROUTINE WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, func_data,  &
+            p,  x_res, f0, g, K_ln, alpha)
+        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
+        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(IN) :: p(:)
+        REAL(DP), INTENT(INOUT) :: f0
+        REAL(DP), INTENT(OUT) :: x_res(:)
+        REAL(DP), INTENT(OUT) ::  g(:)
+        INTEGER, INTENT(OUT) :: K_ln
+        REAL(DP), INTENT(OUT) :: alpha
+        REAL(DP) :: pg, f,  pg2, p_nrm
+        REAL(DP) :: df_lim
+        REAL(DP) :: t_min, t_max
+        LOGICAL :: wolfe
+
+        CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
+        CALL dlbfgs%CALC_DP(p, p, p_nrm, dlbfgs%A)
+        p_nrm=SQRT(p_nrm)
+
+        alpha=R_ONE 
+       
+        t_min=R_ZERO
+        t_max=HUGE(R_ONE) 
+        
+
+        K_ln=0
+        WOLFE_LOOP: DO 
+            ARMIJO_LOOP: DO 
+
+                IF (K_ln>ls_prms%LS_max_it) THEN
+                    K_ln=-K_ln
+                    RETURN
+                ENDIF
+
+                x_res=dlbfgs%xk+alpha*p
+                df_lim=ls_prms%tau*alpha*pg
+
+                CALL cb%func_ptr(x_res, func_data, f)
+                K_ln=K_ln+1
+                IF (cb%chk_ptr(f, func_data)) THEN
+                    f0=f
+                    RETURN
+                ENDIF
+                IF (f <= f0+ df_lim ) EXIT ARMIJO_LOOP
+                t_max=alpha
+                alpha=(t_max+t_min)/R_TWO
+            ENDDO ARMIJO_LOOP 
+
+            CALL cb%grad_ptr(x_res, func_data, g)
+            CALL dlbfgs%CALC_DP(p, g, pg2, dlbfgs%A)
+            
+            wolfe= ABS(pg2)  < ABS(ls_prms%tau_curv*pg)
+            IF (.NOT. wolfe .AND. ls_prms%wolfe_weak ) wolfe= -pg2 <= -ls_prms%tau_curv*pg
+            IF (wolfe) EXIT WOLFE_LOOP
+
+            t_min=alpha 
+            IF (t_max<HUGE(R_ONE)-1) THEN
+                alpha=(t_min+t_max)/R_TWO
+            ELSE
+                alpha=R_TWO*t_min
+            ENDIF
+
+        ENDDO WOLFE_LOOP
+
+        f0=f
     ENDSUBROUTINE
 ENDMODULE

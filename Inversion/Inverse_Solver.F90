@@ -2416,9 +2416,9 @@ ENDSUBROUTINE
                 work_out=>inv_problem%st_work%work_out)
             
             CALL DISTRIBUTED_DOT_PRODUCT(s, s, s2, mpi)
-
             IF (s2 <= zero_step) THEN
                     inv_problem%tau=tau_min
+                    RETURN
             ENDIF
 
             work_in(Nm_loc(1):Nm_loc(2))=s
