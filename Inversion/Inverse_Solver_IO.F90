@@ -442,8 +442,11 @@ CONTAINS
                 run_data=>inv_problem%fwd_problem%run_data)
 
 
+
             ALLOCATE(inv_problem%grad(m_data%L))
             ALLOCATE(inv_problem%stab_grad(m_data%L))
+
+
 
             inv_problem%grad=R_ZERO
             inv_problem%stab_grad=R_ZERO

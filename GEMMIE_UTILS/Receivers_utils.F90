@@ -215,7 +215,7 @@ CONTAINS
             dy=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dy
         ENDIF
         Nd=SIZE(run_data%Cart_recvs%depths)
-        Im=MODULO(Iz, Nd)
+        Im=MODULO(Iz, Nd)+1
         Id=(Iz-Im)/Nd+1
         z=run_data%Cart_recvs%depths(Id)
         IF (ABS(z) < GROUND_LEVEL_THRESHOLD) z=R_ZERO

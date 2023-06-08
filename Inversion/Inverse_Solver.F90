@@ -508,6 +508,7 @@ CONTAINS
             ENDIF
             Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
 
+
             ALLOCATE(inv_problem%x_work(L), x(Nm_loc(1):Nm_loc(2)))
             IF ( use_dm ) THEN
                 inv_problem%x_work(1:Nm)=m_data%m
@@ -664,7 +665,7 @@ CONTAINS
     SUBROUTINE CALCULATE_GRADIENT_FOR_FIXED_SOLUTION_WRP(x, inv_problem, res)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: inv_problem
-        REAL(DP), INTENT(OUT) :: res(SIZE(x))
+        REAL(DP), INTENT(OUT) :: res(:)
         INTEGER :: cmd
         SELECTTYPE(inv_problem)
             TYPE IS (INVERSE_PROBLEM)
@@ -679,7 +680,7 @@ CONTAINS
     SUBROUTINE CALCULATE_GRADIENT_WRP(x, func_data, grad)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: func_data
-        REAL(DP), INTENT(OUT) :: grad(SIZE(x))
+        REAL(DP), INTENT(OUT) :: grad(:)
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_GRADIENT_MASTER(func_data, grad)
@@ -689,7 +690,7 @@ CONTAINS
     SUBROUTINE CALCULATE_GRADIENT_DISTRIBUTED_WRP(x, func_data, grad)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: func_data
-        REAL(DP), INTENT(OUT) :: grad(SIZE(x))
+        REAL(DP), INTENT(OUT) :: grad(:)
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data, grad)
@@ -782,7 +783,6 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: f
         LOGICAL :: in_bnd
         INTEGER :: Nm, I
-        INTEGER :: cmd
         REAL(DP) :: m_diff(3)
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
@@ -794,6 +794,7 @@ CONTAINS
             Nm=SIZE(m_data%m)
 
             CALL GATHER_QUND_ARRAY_AT_MASTER(x_loc, mpi, x)
+
             IF (mpi%master) THEN
                 m_diff=COMPUTE_M_DIFFERENCE_AT_STEP(x, m_data)
 
@@ -807,16 +808,16 @@ CONTAINS
                 ELSE
                     m_data%m=x
                 ENDIF
-                in_bnd=.TRUE.
-                IF (.NOT. inv_params%use_sigma_bnd) THEN
-                    CALL ENFORCE_TO_BOX(m_data, in_bnd)
-                    IF ( .NOT. in_bnd) THEN
-                        CALL LOGGER("Conductivity is out of the box. &
-                            &The penalty function will be applied")
-                    ENDIF
-                ENDIF
-
             ENDIF
+            in_bnd=.TRUE.
+            IF (.NOT. inv_params%use_sigma_bnd) THEN
+                CALL ENFORCE_TO_BOX(m_data, in_bnd)
+                IF ( .NOT. in_bnd) THEN
+                    CALL LOGGER("Conductivity is out of the box. &
+                        &The penalty function will be applied")
+                ENDIF
+            ENDIF
+
             inv_problem%K_func=inv_problem%K_func+1
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
@@ -953,6 +954,7 @@ CONTAINS
             ELSE
                 grad=inv_problem%grad(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
             ENDIF
+
             inv_problem%K_grad=inv_problem%K_grad+1
             CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
         END ASSOCIATE
@@ -1009,9 +1011,9 @@ CONTAINS
             CALL BROADCAST(inv_problem%prev_sol_as_guess, mpi)
 
             IF (inv_problem%prev_sol_as_guess) THEN
-                CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
-                CALL CP_SOLUTION_TO_GUESS(adjoint_fields%fields)
                 run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.FALSE.
+                CALL CP_SOLUTION_TO_GUESS(res_fields%fields, .TRUE.)
+                CALL CP_SOLUTION_TO_GUESS(adjoint_fields%fields, .TRUE.)
             ELSE
                 CALL LOGGER('LINE_SEARCH ?')
             ENDIF
@@ -1138,8 +1140,9 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CP_SOLUTION_TO_GUESS(fields)
+    SUBROUTINE CP_SOLUTION_TO_GUESS(fields, free_arr)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        LOGICAL, INTENT(IN) :: free_arr
         INTEGER :: I, Ns
         INTEGER :: BND_SPH(4,2), BND_CART(7,2)
         Ns=SIZE(fields)
@@ -1154,6 +1157,9 @@ CONTAINS
                 BND_CART(:,2)=UBOUND(fields(I)%E_sol_cart)
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_guess_cart, BND_CART)
                 fields(I)%E_guess_cart=fields(I)%E_sol_cart
+                IF (free_arr .AND. ALLOCATED(fields(I)%E_guess_cart_arr)) THEN
+                    DEALLOCATE(fields(I)%E_guess_cart_arr)
+                ENDIF
             ENDIF
         ENDDO
     ENDSUBROUTINE
@@ -2241,7 +2247,7 @@ ENDSUBROUTINE
                         inv_problem%Stations(Ist)%DD_E
                 ENDDO
             ENDIF
-            CALL GET_SUM_AT_MASTER(inv_problem%DD_E, inv_problem%mpi)
+            CALL GET_ARRAY_SUM(inv_problem%DD_E, inv_problem%mpi)
         ENDIF
     ENDSUBROUTINE
     

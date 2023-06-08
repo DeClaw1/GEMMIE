@@ -22,7 +22,7 @@ MODULE OPTIMIZATION_MODULE
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
             CLASS(*), POINTER :: func_data
-            REAL(DP), INTENT(OUT) :: res(SIZE(x))
+            REAL(DP), INTENT(OUT) :: res(:)
         ENDSUBROUTINE
 
         FUNCTION CHECK_SMALL_FUNC_TYPE(f, func_data) RESULT(RES)
