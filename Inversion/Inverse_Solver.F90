@@ -2407,6 +2407,7 @@ ENDSUBROUTINE
         REAL(DP) :: s2, z2, sz
 
         REAL(DP), PARAMETER :: tau_min=1e-6_DP
+        REAL(DP), PARAMETER :: zero_step=1e-20_DP
 
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
@@ -2415,6 +2416,10 @@ ENDSUBROUTINE
                 work_out=>inv_problem%st_work%work_out)
             
             CALL DISTRIBUTED_DOT_PRODUCT(s, s, s2, mpi)
+
+            IF (s2 <= zero_step) THEN
+                    inv_problem%tau=tau_min
+            ENDIF
 
             work_in(Nm_loc(1):Nm_loc(2))=s
             CALL GATHER_ARRAY(work_in, mpi)

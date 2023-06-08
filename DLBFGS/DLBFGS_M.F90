@@ -128,16 +128,24 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
                 lbfgs%q=lbfgs%q-lbfgs%alpha(J)*lbfgs%y(:, J)
             ENDDO
 
-            J=MODULO(lbfgs%K-1, lbfgs%L_mem)
+            IF (lbfgs%K>0) THEN
+                J=MODULO(lbfgs%K-1, lbfgs%L_mem)
 
-            IF (ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_simple)  THEN
+                IF (ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_simple)  THEN
+                    CALL lbfgs%Mult_H(lbfgs%A,&
+                        lbfgs%s(:,J), lbfgs%y(:,J),&
+                        lbfgs%q, p_out)
+                ELSE
+                    CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), tmp,  lbfgs%A)
+                    tmp=R_ONE/lbfgs%rho(J)/tmp
+                    p_out=tmp*lbfgs%q
+                ENDIF
+            ELSEIF (ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_simple)  THEN
                 CALL lbfgs%Mult_H(lbfgs%A,&
-                    lbfgs%s(:,J), lbfgs%y(:,J),&
+                    lbfgs%s(:, 0), lbfgs%y(:, 0),&
                     lbfgs%q, p_out)
             ELSE
-                CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), tmp,  lbfgs%A)
-                tmp=R_ONE/lbfgs%rho(J)/tmp
-                p_out=tmp*lbfgs%q
+                p_out=lbfgs%q
             ENDIF
 
             DO I=N1, lbfgs%K-1
