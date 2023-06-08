@@ -285,6 +285,7 @@ CONTAINS
                 LOG_PREFIX, t1, " s: ",TRIM(MESSAGE)
             FLUSH(U)
         ENDIF
+        CALL LOGGER(MESSAGE)
     END SUBROUTINE
 
     SUBROUTINE FINALIZE_LOGGER()

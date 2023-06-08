@@ -24,6 +24,7 @@ MODULE INVERSE_SOLVER_IO_MODULE
     USE OPTIMIZATION_MODULE
     USE PROBLEMS_MODULE
     USE NESTED_IE_MODULE
+    USE DISTRIBUTED_LBFGS_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -198,6 +199,30 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
+    SUBROUTINE SAVE_DLBFGS_STATE(dlbfgs, mpi, fname)
+        TYPE (LBFGS_DATA_TYPE), INTENT(IN ) :: dlbfgs
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T) :: file_id
+        IF (fname=='') RETURN
+        CALL CREATE_EMPTY_FILE(fname)
+        CALL OPEN_FILE_RW(fname, file_id, mpi)
+        CALL WRITE_ARRAY(dlbfgs%xk, mpi, 'x', file_id)
+        CALL WRITE_ARRAY(dlbfgs%gk, mpi, 'g', file_id)
+        CALL WRITE_ARRAY(dlbfgs%y, mpi, 'y', file_id)
+        CALL WRITE_ARRAY(dlbfgs%s, mpi, 's', file_id)
+        CALL WRITE_ARRAY(dlbfgs%alpha, mpi, 'alpha', file_id)
+        CALL WRITE_ARRAY(dlbfgs%rho, mpi, 'rho', file_id)
+        CALL WRITE_ARRAY(dlbfgs%q, mpi, 'q', file_id)
+        IF (mpi%master) THEN
+            CALL ADD_ATTRIBUTE(file_id, 'L_mem',  dlbfgs%L_mem)
+            CALL ADD_ATTRIBUTE(file_id, 'N_u',  dlbfgs%N_u)
+            CALL ADD_ATTRIBUTE(file_id, 'K',  dlbfgs%K)
+            CALL ADD_ATTRIBUTE(file_id, 'f',  dlbfgs%f)
+        ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
     SUBROUTINE LOAD_LBFGS_STATE(fname, state)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE (LBFGS_STATE), INTENT(INOUT) :: state
@@ -227,6 +252,41 @@ CONTAINS
         N=2*state%L_mem*L + 5*L + 11*state%L_mem**2 + 8*state%L_mem
         ALLOCATE ( state%wa(N) )
         CALL READ_ARRAY  (file_id, 'wa', state%wa)
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_DLBFGS_STATE(dlbfgs, mpi, fname)
+        TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T) :: file_id
+        INTEGER :: L_mem, N_u, K, N_loc(2), L_loc
+        IF (fname=='') RETURN
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        IF (mpi%master) THEN
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'L_mem',  L_mem)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'N_u',  N_u)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'K',  K)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'f',  dlbfgs%f)
+        ENDIF
+        CALL BROADCAST(L_mem, mpi)
+        CALL BROADCAST(N_u, mpi)
+        CALL BROADCAST(K, mpi)
+        CALL BROADCAST(dlbfgs%f, mpi)
+        N_loc=GET_SUB_ARRAY_INDEXES(N_u, mpi)
+        L_loc=N_loc(2)-N_loc(1)+1
+        CALL ALLOCATE_LBFGS_ARRAYS(L_mem, N_u, L_loc, dlbfgs)
+        dlbfgs%K=K
+
+
+        CALL READ_ARRAY(file_id, 'x', mpi, dlbfgs%xk)
+        CALL READ_ARRAY(file_id, 'g', mpi, dlbfgs%gk)
+        CALL READ_ARRAY(file_id, 'y', mpi, dlbfgs%y)
+        CALL READ_ARRAY(file_id, 's', mpi, dlbfgs%s)
+        CALL READ_ARRAY(file_id, 'alpha', mpi, dlbfgs%alpha)
+        CALL READ_ARRAY(file_id, 'rho', mpi, dlbfgs%rho)
+        CALL READ_ARRAY(file_id, 'q', mpi, dlbfgs%q)
 
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE

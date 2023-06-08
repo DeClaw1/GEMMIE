@@ -17,7 +17,9 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: grad_c(:)
         REAL(DP), ALLOCATABLE :: d1log_sig(:)
         REAL(DP), ALLOCATABLE :: d2log_sig(:)
-        REAL(DP), ALLOCATABLE :: work(:)
+        REAL(DP), ALLOCATABLE :: work_in(:)
+        REAL(DP), ALLOCATABLE :: work_out(:)
+        REAL(DP), ALLOCATABLE :: work_dist(:)
     ENDTYPE
 
     TYPE FORWARD_PROBLEM
@@ -64,6 +66,8 @@ MODULE PROBLEMS_MODULE
         !--------------------------------------------------------------------!
         INTEGER :: Nm_loc(2)
         REAL(DP), ALLOCATABLE :: x_work(:)
+        TYPE (STABILIZER_WORK_ARRAYS) :: st_work
+        REAL(DP) :: tau=R_ZERO
     ENDTYPE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM

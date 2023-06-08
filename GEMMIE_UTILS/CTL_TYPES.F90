@@ -49,10 +49,10 @@ MODULE  CTL_TYPES_MODULE
     INTEGER, PUBLIC, PARAMETER :: HDF5_FORMAT=2
     INTEGER, PUBLIC, PARAMETER :: NETCDF_FORMAT=3 !NOT IMPLEMENTED
     TYPE FGMRES_CTL_TYPE
-        REAL(DP)::misfit
-        INTEGER::fgmres_maxit
-        INTEGER::gmres_buf
-        INTEGER::fgmres_buf
+        REAL(DP)::misfit=1.0E-6_DP
+        INTEGER::fgmres_maxit=300
+        INTEGER::gmres_buf=50
+        INTEGER::fgmres_buf=50
     END TYPE
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
@@ -223,6 +223,9 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: max_sig=1e1_DP
         REAL(DP) :: d_lims=-R_ONE
         INTEGER  :: sigma2m=M_AS_LOG_SIGMA
+
+        LOGICAL :: wolfe_strong=.FALSE.
+        INTEGER :: hess_type=0
 
         INTEGER :: Test=0 
     ENDTYPE

@@ -16,11 +16,12 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
 
     INTERFACE
 
-        SUBROUTINE MULT_INV_HESSIAN_SUB(H, v_in, v_out)
+        SUBROUTINE MULT_INV_HESSIAN_SUB(H, s, y, v_in, v_out)
             IMPORT DP
             CLASS(*), POINTER, INTENT(IN) :: H
-            REAL(DP),INTENT(IN)::v_in(:)
-            REAL(DP),INTENT(INOUT)::v_out(:)
+            REAL(DP), INTENT(IN) :: s(:), y(:)
+            REAL(DP), INTENT(IN)::v_in(:)
+            REAL(DP), INTENT(INOUT)::v_out(:)
         ENDSUBROUTINE
 
         SUBROUTINE CALC_DOT_PRODUCT_SUB(a, b, res, func_inst)
@@ -39,6 +40,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         REAL(DP), ALLOCATABLE :: rho(:), alpha(:)
         REAL(DP), ALLOCATABLE  :: q(:)
         REAL(DP), ALLOCATABLE :: xk(:), gk(:)
+        REAL(DP) :: f
         INTEGER :: K=0
         PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER, NOPASS :: Mult_H=>NULL()
         PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER, NOPASS :: CALC_DP=>NULL()
@@ -46,10 +48,11 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
     ENDTYPE
 
     PUBLIC :: LBFGS_DATA_TYPE
-    PUBLIC :: INITIATE_LBFGS
+    PUBLIC :: INITIATE_LBFGS, ALLOCATE_LBFGS_ARRAYS
     PUBLIC :: UPDATE_LBFGS_MEM
     PUBLIC :: CALC_SEARCH_DIRECTION 
     PUBLIC :: SIMPLE_DOT_PRODUCT
+    PUBLIC :: SIMPLE_MULT_INV_HESSIAN
     
     PUBLIC :: MULT_INV_HESSIAN_SUB
     PUBLIC :: CALC_DOT_PRODUCT_SUB
@@ -61,12 +64,21 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER, INTENT(IN) :: pDP
             CLASS(*), POINTER, INTENT(IN) :: pA
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
-            lbfgs%L_mem=L_mem
-            lbfgs%N_u=N_u
-            lbfgs%N_loc=N_loc
+            CALL ALLOCATE_LBFGS_ARRAYS(L_mem, N_u, N_loc, lbfgs)
             lbfgs%Mult_H=>pH
             lbfgs%CALC_DP=>pDP
             lbfgs%A=>pA
+        ENDSUBROUTINE
+
+        SUBROUTINE ALLOCATE_LBFGS_ARRAYS(L_mem, N_u, N_loc, lbfgs)
+            INTEGER, INTENT(IN) :: L_mem, N_u, N_loc
+            TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
+            lbfgs%L_mem=L_mem
+            lbfgs%N_u=N_u
+            lbfgs%N_loc=N_loc
+            lbfgs%Mult_H=>NULL()
+            lbfgs%CALC_DP=>NULL()
+            lbfgs%A=>NULL()
             lbfgs%K=0
             ALLOCATE(lbfgs%y(N_loc, 0:L_mem-1))
             ALLOCATE(lbfgs%s(N_loc, 0:L_mem-1))
@@ -83,9 +95,10 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             lbfgs%gk=R_ZERO  
         ENDSUBROUTINE
 
-        SUBROUTINE UPDATE_LBFGS_MEM(lbfgs, x, g)
+        SUBROUTINE UPDATE_LBFGS_MEM(lbfgs, x, g, f)
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
             REAL(DP), INTENT(IN) :: x(:), g(:)
+            REAL(DP), INTENT(IN) :: f
             INTEGER :: J
             J=MODULO(lbfgs%K, lbfgs%L_mem)
             lbfgs%s(:, J)=x-lbfgs%xk
@@ -95,12 +108,14 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             lbfgs%xk=x
             lbfgs%gk=g
             lbfgs%K=lbfgs%K+1
+            lbfgs%f=f
         ENDSUBROUTINE
 
 
-        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out)
+        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_simple)
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
             REAL(DP), INTENT(INOUT) :: p_out(:)
+            LOGICAL, INTENT(IN) :: force_simple
             REAL(DP) :: tmp
             INTEGER :: I, J, N1
             
@@ -113,10 +128,13 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
                 lbfgs%q=lbfgs%q-lbfgs%alpha(J)*lbfgs%y(:, J)
             ENDDO
 
-            IF (ASSOCIATED(lbfgs%Mult_H)) THEN
-                CALL lbfgs%Mult_H(lbfgs%A, lbfgs%q, p_out)
+            J=MODULO(lbfgs%K-1, lbfgs%L_mem)
+
+            IF (ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_simple)  THEN
+                CALL lbfgs%Mult_H(lbfgs%A,&
+                    lbfgs%s(:,J), lbfgs%y(:,J),&
+                    lbfgs%q, p_out)
             ELSE
-                J=MODULO(lbfgs%K-1, lbfgs%L_mem)
                 CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), tmp,  lbfgs%A)
                 tmp=R_ONE/lbfgs%rho(J)/tmp
                 p_out=tmp*lbfgs%q
@@ -135,5 +153,16 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             REAL(DP),  INTENT(OUT):: res
             CLASS(*), POINTER, INTENT(IN) :: func_inst
             res=DOT_PRODUCT(a, b)
+        ENDSUBROUTINE
+
+        SUBROUTINE SIMPLE_MULT_INV_HESSIAN(H, s, y, v_in, v_out)
+            CLASS(*), POINTER, INTENT(IN) :: H
+            REAL(DP), INTENT(IN) :: s(:), y(:)
+            REAL(DP), INTENT(IN)::v_in(:)
+            REAL(DP), INTENT(INOUT)::v_out(:)
+            REAL(DP) :: tmp1, tmp2
+            tmp1=DOT_PRODUCT(y,y)
+            tmp2=DOT_PRODUCT(y,s)
+            v_out=v_in*tmp2/tmp1
         ENDSUBROUTINE
 ENDMODULE

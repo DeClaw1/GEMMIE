@@ -94,6 +94,7 @@ MODULE  MPI_UTILITIES_MODULE
 
     INTERFACE GATHER_ARRAY
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_1D
+        MODULE PROCEDURE GATHER_REAL_ARRAY_1D
         MODULE PROCEDURE GATHER_COMPLEX_ARRAY_2D
         MODULE PROCEDURE GATHER_INTEGER_ARRAY_2D
 
@@ -873,6 +874,24 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE GATHER_REAL_ARRAY_1D(A, mpi)
+        REAL(DP),INTENT(INOUT) ::A(1:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
+        INTEGER :: I
+#ifdef USE_MPI
+        IF (mpi%comm_size==1) RETURN
+        send_count=GET_SUB_ARRAYS_LENGTHS(SIZE(A), mpi%comm_size)
+        displ(0)=0
+        DO I=1, mpi%comm_size-1
+            displ(I)=displ(I-1)+send_count(I-1)
+        ENDDO
+        CALL MPI_ALLGATHERV(MPI_IN_PLACE, send_count(mpi%me), REAL_DP_MPI, A, &
+            send_count, displ , REAL_DP_MPI, mpi%comm, IERROR)
+        CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+#endif
+    ENDSUBROUTINE
 
     SUBROUTINE GATHER_AT_MASTER_REAL(X, mpi, Y)
         REAL(DP), INTENT(INOUT) :: X

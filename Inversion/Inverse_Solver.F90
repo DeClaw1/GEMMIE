@@ -27,6 +27,8 @@ MODULE INVERSE_SOLVER_MODULE
     USE INVERSE_SOLVER_IO_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
     USE LINEAR_ALGEBRA_MODULE
+    USE FGMRES_INTERFACES
+    USE SEQ_FGMRES
     IMPLICIT NONE
 
     PRIVATE
@@ -116,7 +118,7 @@ CONTAINS
                 CASE ("LBFGS")
                     CALL SOLVE_OPTIMIZATION_PROBLEM_LBFGS(inv_problem)
                 CASE ("LBFGS2")
-                    CALL SOLVE_OPTIMIZATION_LBFGS21(inv_problem)
+                    CALL SOLVE_OPTIMIZATION_LBFGS2(inv_problem)
                 CASE DEFAULT
                     CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                         &//run_data_in%inv_input%solver_type)
@@ -470,12 +472,10 @@ CONTAINS
 
     ENDSUBROUTINE
 
-
-    SUBROUTINE SOLVE_OPTIMIZATION_LBFGS21(inv_problem)
+    SUBROUTINE SOLVE_OPTIMIZATION_LBFGS2(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
-        INTEGER :: cmd
         REAL(DP), ALLOCATABLE :: x(:)
-        TYPE( GRAD_METHOD_DATA) :: grad_prms
+        TYPE( LS_PARAMS_TYPE) :: ls_prms
         INTEGER :: L, Nm, I
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER  :: func_ptr
         PROCEDURE(CALC_GRADIENT_TYPE), POINTER :: grad_ptr
@@ -486,6 +486,8 @@ CONTAINS
         PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER :: pDP
         TYPE(LBFGS_DATA_TYPE) :: dlbfgs
         TYPE(CALLBACKS_FOR_OPT) :: cb
+        CHARACTER(len=:), ALLOCATABLE :: log_file
+        LOGICAL :: conv
 
 
 
@@ -519,16 +521,17 @@ CONTAINS
             x=inv_problem%x_work(Nm_loc(1):Nm_loc(2))
 
             IF (mpi%master) THEN   
-                ALLOCATE(CHARACTER(len=LEN(LBFGS2_LOG_FILE)):: grad_prms%log_file)
-                grad_prms%log_file=LBFGS2_LOG_FILE
+                ALLOCATE(CHARACTER(len=LEN(LBFGS2_LOG_FILE)):: log_file)
+                log_file=LBFGS2_LOG_FILE
                 CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
-                    grad_prms%log_file )
+                   log_file )
             ENDIF
 
-            grad_prms%LN_TYPE=LN_WOLFE
-
-
-            pH=>NULL() !MULT_INV_STAB_HESSIAN_WRP
+            IF (inv_params%hess_type==0 ) THEN
+                pH=>NULL()
+            ELSE
+                pH=>MULT_INV_HESSIAN_APPROX_WRP
+            ENDIF
             pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
             p_inv_problem=>inv_problem
 
@@ -541,8 +544,18 @@ CONTAINS
             cb%upd_ptr=>UPDATE_X_WRP
             cb%msg_ptr=>INV_STEP_MSG_WRP
 
-            CALL LBFGS_2_METHOD(dlbfgs, grad_prms, cb, p_inv_problem,  x)
-            cmd=STOP_CALCULATION
+            ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
+
+            IF (mpi%master) THEN   
+                CALL LBFGS_2_METHOD(dlbfgs, ls_prms, cb, p_inv_problem,  x, conv, log_file)
+            ELSE
+                CALL LBFGS_2_METHOD(dlbfgs, ls_prms, cb, p_inv_problem, x, conv)
+            ENDIF
+            IF (conv) THEN
+                CALL LOGGER("Optimization problem solved")
+            ELSE
+                CALL LOGGER("LBFGS solver meet problems with convergence")
+            ENDIF
 
         END ASSOCIATE
 
@@ -554,10 +567,6 @@ CONTAINS
         cmd=0
         OPTIMIZATION_LOOP: DO
             CALL BROADCAST(cmd, inv_problem%mpi)
-            IF (cmd==CALC_HESS) THEN
-                CALL PREP_INV_STAB_HESSIAN(inv_problem)
-                CALL BROADCAST(cmd, inv_problem%mpi)
-            ENDIF
             IF (cmd==STOP_CALCULATION) EXIT OPTIMIZATION_LOOP
             
             TF_LOOP: DO WHILE (cmd==COMPUTE_TF)
@@ -2354,70 +2363,112 @@ ENDSUBROUTINE
         ENDIF
     ENDFUNCTION
 
-    SUBROUTINE MULT_INV_STAB_HESSIAN_WRP(H, v_in, v_out)
-        CLASS(*), POINTER, INTENT(IN) :: H
-        REAL(DP),INTENT(IN)::v_in(:)
-        REAL(DP),INTENT(INOUT)::v_out(:)
-        SELECTTYPE(H)
+    SUBROUTINE MULT_INV_HESSIAN_APPROX(inv_problem, s, y, v_in, v_out)
+        TYPE(INVERSE_PROBLEM), TARGET :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        CLASS(*), POINTER :: pA
+        TYPE (FGMRES_CTL_TYPE) ::fgmres_ctl
+        PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
+        PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: pDP
+
+        CALL PREPARE_STAB_WORK_ARRAYS(inv_problem)
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                work_in=>inv_problem%st_work%work_in, &
+                work_out=>inv_problem%st_work%work_out)
+
+            CALL FIND_OPTIMAL_SC_FACTOR(inv_problem, s, y, v_out)
+
+            pA=>inv_problem
+            pApply=>MULT_HESSIAN_APPROX_WRP
+            pDP=>DISTRIBUTED_MV_PRODUCT_WRP
+            inv_problem%st_work%work_dist=v_in*inv_problem%tau
+            fgmres_ctl%misfit=inv_problem%fwd_problem%run_data%fgmres_data%misfit
+            fgmres_ctl%fgmres_maxit=2 
+            fgmres_ctl%fgmres_buf=20 
+            fgmres_ctl%gmres_buf=20 
+            CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
+                inv_problem%st_work%work_dist, v_out, pApply, pDP)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE FIND_OPTIMAL_SC_FACTOR(inv_problem, s, y, v_out)
+        TYPE(INVERSE_PROBLEM) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        REAL(DP) :: s2, z2, sz
+
+        REAL(DP), PARAMETER :: tau_min=1e-6_DP
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                work_in=>inv_problem%st_work%work_in, &
+                work_out=>inv_problem%st_work%work_out)
+            
+            CALL DISTRIBUTED_DOT_PRODUCT(s, s, s2, mpi)
+
+            work_in(Nm_loc(1):Nm_loc(2))=s
+            CALL GATHER_ARRAY(work_in, mpi)
+            CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem)
+            CALL BROADCAST(work_out, mpi)  
+
+            v_out=y-work_out(Nm_loc(1):Nm_loc(2))&
+               *inv_problem%lambda !Eq 7 Aggrawal et. al 2021
+
+            CALL DISTRIBUTED_DOT_PRODUCT(s, v_out, sz, mpi)
+            CALL DISTRIBUTED_DOT_PRODUCT(v_out, v_out, z2, mpi)
+
+            SELECTCASE (inv_problem%fwd_problem%run_data%inv_input%hess_type)
+                CASE (1)
+                    inv_problem%tau=MAX(sz/s2, tau_min)
+                CASE (2)
+                    inv_problem%tau=MAX(z2/sz, tau_min)
+                CASE (3)
+                    inv_problem%tau=MAX(SQRT(z2/s2), tau_min)
+                CASE DEFAULT
+            ENDSELECT
+
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE MULT_HESSIAN_APPROX_WRP(p, v_in, v_out)
+        CLASS(*)   , POINTER,  INTENT(IN)::p
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+
+        SELECT TYPE (p)
             TYPE IS (INVERSE_PROBLEM)
-            CALL MULT_INV_STAB_HESSIAN(H, v_in, v_out)
+                CALL MULT_HESSIAN_APPROX_D(p, v_in, v_out)
         ENDSELECT
-    ENDSUBROUTINE
 
-    SUBROUTINE MULT_INV_STAB_HESSIAN(inv_problem, v_in, v_out)
-        TYPE(INVERSE_PROBLEM):: inv_problem    
-        REAL(DP),INTENT(IN)::v_in(:)
-        REAL(DP),INTENT(INOUT)::v_out(:)
-        TYPE(STABILIZER_WORK_ARRAYS) :: stab_work
-        INTEGER :: I
-        REAL(DP) :: tmp
-        REAL(DP), PARAMETER :: alpha=1.0_DP
-        INTEGER :: cmd
-        cmd=CALC_HESS
-        CALL BROADCAST(cmd, inv_problem%mpi)
-        ALLOCATE(stab_work%work(SIZE(v_in)))
-        ALLOCATE(stab_work%d1log_sig(SIZE(inv_problem%m_data%m)))
-        ALLOCATE(stab_work%grad_c(SIZE(inv_problem%m_data%m)))
-        ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
-                mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
-                stab_grad=>inv_problem%stab_grad)
-            DO I=1, SIZE(m_data%m)
-                tmp=DER_LOG_SIGMA_BY_M(m_data, I)
-                stab_work%d1log_sig(I)=tmp
-                stab_work%grad_c(I)=stab_grad(I)/tmp&
-                    *SECOND_DER_LOG_SIGMA_BY_M(m_data, I)
-                stab_work%grad_c(I)=stab_work%grad_c(I)/inv_problem%stab_params(2, SK)
-            ENDDO
-            CALL CALC_STAB_HESSIAN_DIAGONAL(inv_problem, stab_work)
-            stab_work%work=inv_problem%lambda*(stab_work%work+alpha)
-            v_out=v_in/stab_work%work
+        ENDSUBROUTINE
+
+    SUBROUTINE MULT_HESSIAN_APPROX_D(inv_problem, v_in, v_out)
+        TYPE(INVERSE_PROBLEM) :: inv_problem    
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                work_in=>inv_problem%st_work%work_in, &
+                work_out=>inv_problem%st_work%work_out)
+            
+            work_in(Nm_loc(1):Nm_loc(2))=v_in
+            CALL GATHER_ARRAY(work_in, mpi)
+            CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem)
+            CALL BROADCAST(work_out, mpi)  
+
+            v_out=work_out(Nm_loc(1):Nm_loc(2))
+            v_out=v_out*inv_problem%lambda
+            v_out=v_out+v_in*inv_problem%tau 
+
         ENDASSOCIATE
-
-
-    ENDSUBROUTINE
-
-    SUBROUTINE PREP_INV_STAB_HESSIAN(inv_problem)
-        TYPE(INVERSE_PROBLEM):: inv_problem    
-        TYPE(STABILIZER_WORK_ARRAYS) :: stab_work
-        INTEGER :: I
-        REAL(DP) :: tmp
-        ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
-                mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
-                stab_grad=>inv_problem%stab_grad)
-        ALLOCATE(stab_work%work(SIZE(m_data%m)))
-        ALLOCATE(stab_work%d1log_sig(SIZE(m_data%m)))
-        ALLOCATE(stab_work%grad_c(SIZE(m_data%m)))
-            DO I=1, SIZE(m_data%m)
-                tmp=DER_LOG_SIGMA_BY_M(m_data, I)
-                stab_work%d1log_sig(I)=tmp
-                stab_work%grad_c(I)=stab_grad(I)/tmp&
-                    *SECOND_DER_LOG_SIGMA_BY_M(m_data, I)
-                stab_work%grad_c(I)=stab_work%grad_c(I)/inv_problem%stab_params(2, SK)
-            ENDDO
-            CALL CALC_STAB_HESSIAN_DIAGONAL(inv_problem, stab_work)
-        ENDASSOCIATE
-
-
     ENDSUBROUTINE
 
     SUBROUTINE DISTRIBUTED_DOT_PRODUCT_WRP(q, v, res, p)
@@ -2425,12 +2476,36 @@ ENDSUBROUTINE
         REAL(DP),  INTENT(IN):: v(:)
         REAL(DP),  INTENT(OUT):: res
         CLASS(*)   , POINTER,  INTENT(IN)::p
-        INTEGER::N
 
         SELECT TYPE (p)
             TYPE IS (INVERSE_PROBLEM)
                 CALL DISTRIBUTED_DOT_PRODUCT(q, v,  res, p%mpi)
         ENDSELECT
 
-        ENDSUBROUTINE
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_MV_PRODUCT_WRP(M, v, N, res, func_inst)
+        REAL(DP), INTENT(IN):: M(:,:)
+        REAL(DP), INTENT(IN):: v(:)
+        INTEGER , INTENT(IN):: N
+        REAL(DP),  INTENT(INOUT):: res(:)
+        CLASS(*), POINTER, INTENT(IN) :: func_inst
+
+        SELECTTYPE (func_inst)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL DISTRIBUTED_MV_PRODUCT(M, v, N, res, func_inst%mpi)
+        ENDSELECT
+
+    ENDSUBROUTINE
+
+    SUBROUTINE MULT_INV_HESSIAN_APPROX_WRP(H, s, y, v_in, v_out)
+        CLASS(*), POINTER, INTENT(IN) :: H
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(IN)::v_in(:)
+        REAL(DP), INTENT(INOUT)::v_out(:)
+        SELECTTYPE (H)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL MULT_INV_HESSIAN_APPROX(H,s, y, v_in, v_out) 
+        ENDSELECT
+    ENDSUBROUTINE
 ENDMODULE

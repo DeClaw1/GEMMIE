@@ -105,12 +105,23 @@ MODULE OPTIMIZATION_MODULE
         INTEGER :: LN_TYPE=LN_UNDEFINED
     ENDTYPE
 
+    TYPE LS_PARAMS_TYPE
+        REAL(DP) :: gtol=1e-10_DP
+        REAL(DP) :: tau=1e-4_DP
+        REAL(DP) :: tau_curv=0.9_DP
+        REAL(DP) :: alpha_step=2.0_DP
+        REAL(DP) :: max_step=R_ONE
+        INTEGER  :: LS_max_it=20
+        LOGICAL  :: wolfe_weak=.TRUE.
+
+    ENDTYPE
+
     CHARACTER (len=*), PARAMETER :: FMT_NAIVE_LS='(F12.3, A, A, I5, G15.8, G15.8, A, G15.8)'
     CHARACTER (len=*), PARAMETER :: FMT_GRAD2=   '(F12.3, A, A,  I5, G15.8, G15.8)'
     CHARACTER (len=*), PARAMETER :: LS_msg="  LS It:"
     CHARACTER (len=*), PARAMETER :: M_msg= "Main It:"
     CHARACTER (len=*), PARAMETER :: A_msg= "BB alpha:"
-    CHARACTER (len=*), PARAMETER :: LBFGS_msg= "LBFGS_It:"
+    CHARACTER (len=*), PARAMETER :: LBFGS_msg= "LBFGS Iteration:"
 
     INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
     INTEGER, PARAMETER ::LBFGS_ZERO_IT =-1
@@ -131,6 +142,7 @@ MODULE OPTIMIZATION_MODULE
     PUBLIC :: GRAD_METHOD_DATA, GRADIENT_DESCENT_METHOD
     PUBLIC :: GRADIENT_BB_METHOD, GRADIENT_CG_METHOD
 
+    PUBLIC :: LS_PARAMS_TYPE
     PUBLIC :: LBFGS_2_METHOD
 CONTAINS
 
@@ -692,92 +704,71 @@ CONTAINS
         CALL LOGGER(msg, U)
     ENDSUBROUTINE
 
-    SUBROUTINE LBFGS_2_METHOD(dlbfgs, grad_prms, cb, func_data,  x_res)
+    SUBROUTINE LBFGS_2_METHOD(dlbfgs, ls_prms, cb, func_data,  x_res, conv, log_file)
         TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        TYPE(GRAD_METHOD_DATA), INTENT(IN):: grad_prms
+        TYPE(LS_PARAMS_TYPE), INTENT(IN):: ls_prms
         TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT):: x_res(:)
+        LOGICAL, INTENT(OUT) :: conv
+        CHARACTER(len=*), INTENT(IN), OPTIONAL :: log_file
 
         REAL(DP), ALLOCATABLE :: g(:)
         REAL(DP), ALLOCATABLE :: p(:)
         REAL(DP) :: f
-        REAL(DP) ::g_norm
-        LOGICAL :: is_small
+        REAL(DP) ::g_norm, x_norm
         INTEGER :: U
         INTEGER :: K, K_ln, K2
         LOGICAL :: print_output
         CHARACTER(len=1024) :: msg
 
-        print_output = ALLOCATED(grad_prms%log_file )
-        IF (print_output)  U=OPEN_FOR_WRITE(grad_prms%log_file)
+        REAL(DP), PARAMETER :: TH_SAME=1.0E-10_DP
+
+        conv=.TRUE.
+        print_output = PRESENT(log_file)
+        IF (print_output)  U=OPEN_FOR_WRITE(log_file)
         ALLOCATE(g(SIZE(x_res)))
         ALLOCATE(p(SIZE(x_res)))
 
-        dlbfgs%xk=x_res
-
-        K=1
-        K2=1
-        K_ln=1
-        CALL cb%func_ptr(x_res, func_data, f)
-        is_small=cb%chk_ptr(f, func_data)
-        IF (is_small) THEN
-            IF (print_output) CLOSE(U)
-            RETURN
-        ENDIF
-        CALL cb%grad_ptr(x_res, func_data, dlbfgs%gk)
-
-        CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
-        g_norm=SQRT(g_norm)
-        
-        IF (ASSOCIATED(cb%msg_ptr)) THEN
-            CALL cb%msg_ptr(func_data, msg)
-        ELSE 
-            msg=''
-        ENDIF
-
-        CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
-        IF (g_norm <grad_prms%gtol) THEN
-            CLOSE(U)
-            RETURN
-        ENDIF
-
-        K=2
-        
-        p=-dlbfgs%gk
-        CALL LINE_SEARCH2(grad_prms, dlbfgs, cb, &
-            func_data,  p,  x_res, f, g, K_ln )
-        K2=K2+K_ln
-        IF (ASSOCIATED(cb%upd_ptr)) THEN
-            CALL cb%upd_ptr(func_data, .TRUE.)
-        ENDIF
-        CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
-
-        is_small=cb%chk_ptr(f, func_data)
-        IF (is_small ) THEN
-            IF (print_output) CLOSE(U)
-            RETURN
+        IF (dlbfgs%K>0) THEN
+            p=dlbfgs%xk-x_res
+            CALL dlbfgs%CALC_DP(dlbfgs%xk, dlbfgs%xk, x_norm, dlbfgs%A)
+            x_norm=SQRT(x_norm)
+            CALL dlbfgs%CALC_DP(p, p, g_norm, dlbfgs%A)
+            g_norm=SQRT(g_norm)
+            g_norm=g_norm/x_norm
+            IF (g_norm > TH_SAME) THEN
+                CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, &
+                    x_res, f, g, K, K2, K_ln, conv)
+            ELSE
+                K=dlbfgs%K+1
+                K2=0
+                f=dlbfgs%f
+            ENDIF
+        ELSE
+            CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, x_res, f, g, K, K2, K_ln, conv)
+            IF (conv) THEN
+                IF (print_output) CLOSE(U)
+                RETURN
+            ELSEIF (K_ln <0) THEN
+                CALL LOGGER('Line search failed for  antigradient direction', U)
+                CALL LBFGS2_LS_FAIL(U, ls_prms%LS_max_it, K_ln)
+                IF (print_output) CLOSE(U)
+                RETURN
+            ENDIF
         ENDIF
 
-        CALL dlbfgs%CALC_DP(dlbfgs%gk, dlbfgs%gk, g_norm, dlbfgs%A)
-        g_norm=SQRT(g_norm)
-        
-        IF (ASSOCIATED(cb%msg_ptr)) THEN
-            CALL cb%msg_ptr(func_data, msg)
-        ELSE 
-            msg=''
-        ENDIF
-        
-        CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
-        IF (g_norm <grad_prms%gtol) THEN
-            IF (print_output) CLOSE(U)
-            RETURN
-        ENDIF
+        DO  
+            CALL PLAY_WITH_SEARCH_DIRECTIONS(U, ls_prms, dlbfgs, cb, func_data, &
+                p, x_res, f, g, K_ln)
 
-        DO WHILE (g_norm>grad_prms%gtol)
-            CALL CALC_SEARCH_DIRECTION(dlbfgs, p)
-            CALL LINE_SEARCH2(grad_prms, dlbfgs, cb, &
-                func_data,  p,  x_res, f, g, K_ln )
+            IF (K_ln <0) THEN
+                CALL LBFGS2_LS_FAIL(U, ls_prms%LS_max_it, K_ln)
+                IF (print_output) CLOSE(U)
+                conv=.FALSE.
+                RETURN
+            ENDIF
+
             K2=K2+K_ln
             K=K+1
 
@@ -786,16 +777,16 @@ CONTAINS
             ELSE 
                 msg=''
             ENDIF
+
             CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
 
-            is_small=cb%chk_ptr(f, func_data)
-            IF (is_small)  EXIT
+            IF ( cb%chk_ptr(f, func_data)) EXIT
 
             CALL dlbfgs%CALC_DP(g, g, g_norm, dlbfgs%A)
             g_norm=SQRT(g_norm)
+            IF (g_norm <=ls_prms%gtol) EXIT
 
-
-            CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g)
+            CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
             IF (ASSOCIATED(cb%upd_ptr)) THEN
                 CALL cb%upd_ptr(func_data, .TRUE.)
             ENDIF
@@ -804,58 +795,176 @@ CONTAINS
         IF (print_output) CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE LINE_SEARCH2(grad_prms, dlbfgs, cb, func_data,  p, x_res, f0, g, K_ln)
-        TYPE(GRAD_METHOD_DATA), INTENT(IN) :: grad_prms
+    SUBROUTINE PLAY_WITH_SEARCH_DIRECTIONS(U, ls_prms, dlbfgs, cb, func_data,  p, x_res, f, g, K_ln)
+        INTEGER, INTENT(IN) :: U
+        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
+        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(INOUT) :: p(:)
+        REAL(DP), INTENT(INOUT) :: f
+        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
+        INTEGER, INTENT(OUT) :: K_ln
+        INTEGER :: I_dir, K_ln0
+
+        K_ln=0
+        DO I_dir=1, 3
+            SELECT CASE (I_dir)
+                CASE(1)
+                    CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
+                CASE(2)
+                    IF (.NOT. ASSOCIATED(dlbfgs%Mult_H) ) CYCLE
+                    CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .TRUE.)
+                CASE(3)
+                    p=-dlbfgs%gk
+            ENDSELECT
+            CALL LINE_SEARCH_LBFGS(ls_prms, dlbfgs, cb, &
+                func_data,  p, I_dir<3,  x_res, f, g, K_ln0 )
+            K_ln=K_ln+ABS(K_ln0)
+            IF (K_ln0 >0) THEN
+                RETURN
+            ELSE
+                SELECT CASE (I_dir)
+                    CASE(1)
+                        CALL LOGGER('Line search failed for "SMART" initial Hessian', U)
+                    CASE(2)
+                        CALL LOGGER('Line search failed for "CLASICAL" initial Hessian', U)
+                    CASE(3)
+                        CALL LOGGER('Line search failed for  antigradient direction', U)
+                ENDSELECT
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE LINE_SEARCH_LBFGS(ls_prms, dlbfgs, cb, func_data,  p, newton_step, x_res, f0, g, K_ln)
+        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
         TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
         TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(IN) :: p(:)
+        LOGICAL, INTENT(IN) :: newton_step
         REAL(DP), INTENT(INOUT) :: f0
-        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
+        REAL(DP), INTENT(OUT) :: x_res(:)
+        REAL(DP), INTENT(OUT) ::  g(:)
         INTEGER, INTENT(OUT) :: K_ln
-        REAL(DP) :: pg, f,  t, pg2, q, p_nrm
+        REAL(DP) :: pg, f,  pg2, q, p_nrm
+        REAL(DP) :: alpha, alpha0
         LOGICAL :: wolfe
 
         CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
         CALL dlbfgs%CALC_DP(p, p, p_nrm, dlbfgs%A)
         p_nrm=SQRT(p_nrm)
-        IF (dlbfgs%K==0) THEN
-            t=MIN(grad_prms%max_step/p_nrm, ABS((R_ONE-grad_prms%tau)*ABS(f0)/pg))
+        alpha0=MIN(ls_prms%max_step/p_nrm, ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg))
+        IF (.NOT. newton_step) THEN
+            alpha=alpha0
         ELSE
-            t=R_ONE
+            alpha=R_ONE
         ENDIF
         
         pg2=-HUGE(R_ONE)
-        q=R_ONE/grad_prms%alpha_step
+        q=R_ONE/ls_prms%alpha_step
         
         wolfe=.FALSE.
         K_ln=0
         DO WHILE ( .NOT. wolfe)
-            f=HUGE(R_ONE)
-            DO WHILE(f > f0+ grad_prms%tau*t*pg)
-                x_res=dlbfgs%xk+t*p
+            DO 
+                IF (K_ln>ls_prms%LS_max_it) THEN
+                    K_ln=-K_ln
+                    RETURN
+                ENDIF
+                x_res=dlbfgs%xk+alpha*p
                 CALL cb%func_ptr(x_res, func_data, f)
                 K_ln=K_ln+1
                 IF (cb%chk_ptr(f, func_data)) THEN
                     f0=f
                     RETURN
                 ENDIF
-                t=t*q
+                IF (f <= f0+ ls_prms%tau*alpha*pg) EXIT
+                alpha=MIN(alpha0, alpha*q)
             ENDDO  
             CALL cb%grad_ptr(x_res, func_data, g)
 
             CALL dlbfgs%CALC_DP(p, g, pg2, dlbfgs%A)
             
-            wolfe= ABS(pg2)  < ABS(grad_prms%tau_curv*pg)
-            IF (.NOT. wolfe) wolfe= -pg2 <= -grad_prms%tau_curv*pg 
-
-            IF ( .NOT. wolfe) THEN
-                t=t/q
-                q=SQRT(q)
-                t=t*(R_ONE+R_ONE/q)/R_TWO/q
-            ENDIF
+            wolfe= ABS(pg2)  < ABS(ls_prms%tau_curv*pg)
+            IF (.NOT. wolfe .AND. ls_prms%wolfe_weak ) wolfe= -pg2 <= -ls_prms%tau_curv*pg 
         ENDDO
         f0=f
+    ENDSUBROUTINE
+
+    SUBROUTINE FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, x_res, f, g,&
+            K1, K2, K_ln, conv)
+        INTEGER, INTENT(IN) :: U
+        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
+        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(INOUT) :: p(:)
+        REAL(DP), INTENT(INOUT) :: f
+        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
+        INTEGER, INTENT(OUT) :: K1, K2, K_ln
+        LOGICAL, INTENT(OUT) :: conv
+        REAL(DP) :: g_norm
+        CHARACTER(len=1024) :: msg
+        conv=.TRUE.
+        K_ln=0
+        K1=dlbfgs%K+1
+        K2=1
+        CALL cb%func_ptr(x_res, func_data, f)
+        
+        IF (cb%chk_ptr(f, func_data))   RETURN
+
+        CALL cb%grad_ptr(x_res, func_data, g)
+        CALL dlbfgs%CALC_DP(g, g,  g_norm, dlbfgs%A)
+        g_norm=SQRT(g_norm)
+
+        IF (ASSOCIATED(cb%msg_ptr)) THEN
+            CALL cb%msg_ptr(func_data, msg)
+        ELSE 
+            msg=''
+        ENDIF
+
+        CALL LBFGS2_LOGGER(U, K1, K2, 0,  f, g_norm, msg)
+        IF (g_norm <ls_prms%gtol) RETURN
+
+        IF (K1==1) THEN
+            dlbfgs%gk=g
+            dlbfgs%xk=x_res
+            p=-g
+            CALL LINE_SEARCH_LBFGS(ls_prms, dlbfgs, cb, &
+                func_data,   p,  .FALSE., x_res, f, g, K_ln )
+        ELSE
+            CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
+            CALL PLAY_WITH_SEARCH_DIRECTIONS(U, ls_prms, dlbfgs, cb, &
+                func_data,  p, x_res, f, g, K_ln)
+        ENDIF
+
+        IF (K_ln <0 ) THEN
+            conv=.FALSE.
+            RETURN
+        ELSEIF (cb%chk_ptr(f, func_data)) THEN
+            RETURN
+        ENDIF
+
+        CALL dlbfgs%CALC_DP(g, g, g_norm, dlbfgs%A)
+        g_norm=SQRT(g_norm)
+        IF (g_norm <ls_prms%gtol)  RETURN
+        conv=.FALSE.
+
+        IF (ASSOCIATED(cb%upd_ptr)) THEN
+            CALL cb%upd_ptr(func_data, .TRUE.)
+        ENDIF
+        CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
+
+        IF (ASSOCIATED(cb%msg_ptr)) THEN
+            CALL cb%msg_ptr(func_data, msg)
+        ELSE 
+            msg=''
+        ENDIF
+        K1=K1+1 
+        K2=K2+K_ln
+        CALL LBFGS2_LOGGER(U, K1, K2, K_ln,  f, g_norm, msg)
     ENDSUBROUTINE
 
     SUBROUTINE LBFGS2_LOGGER(U, K, K2,  Kl,  f, gnorm, msg0)
@@ -866,6 +975,18 @@ CONTAINS
         CHARACTER(len=512) :: msg
         CHARACTER (len=*), PARAMETER :: FMT_LBFGS2='(A, I5, I5, I5,  G15.8, G15.8, A)'
         WRITE (msg, FMT_LBFGS2)   LBFGS_msg,  K, K2,   Kl,  f, gnorm, TRIM(msg0)
+        CALL LOGGER(msg, U)
+    ENDSUBROUTINE
+
+    SUBROUTINE LBFGS2_LS_FAIL(U, K_max, Kl)
+        INTEGER, INTENT(IN) :: U
+        INTEGER , INTENT(IN) :: K_max, Kl
+        INTEGER :: Ndir
+        CHARACTER(len=512) :: msg
+        Ndir=ABS(Kl/K_max)
+        WRITE (msg, '(A I5 A)' ) 'Line search for ', Ndir,  ' directions failed' 
+        CALL LOGGER(msg, U)
+        WRITE (msg, '(A I5 )' ) 'Max number of steps per line search: ', K_max 
         CALL LOGGER(msg, U)
     ENDSUBROUTINE
 ENDMODULE
