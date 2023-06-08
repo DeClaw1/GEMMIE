@@ -537,7 +537,6 @@ CONTAINS
 
             CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
 
-            p_inv_problem=>inv_problem
             cb%func_ptr=>CALCULATE_TARGET_FUNCTION_DISTRIBUTED_WRP
             cb%grad_ptr=>CALCULATE_GRADIENT_DISTRIBUTED_WRP
             cb%chk_ptr=>SMALL_MISFIT_WRP
@@ -546,6 +545,7 @@ CONTAINS
 
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
 
+            inv_problem%fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
             IF (mpi%master) THEN   
                 CALL LBFGS_2_METHOD(dlbfgs, ls_prms, cb, p_inv_problem,  x, conv, log_file)
             ELSE
@@ -846,7 +846,6 @@ CONTAINS
             ELSE
                 CALL PRINTF_LOG("Difference with previous step: ", m_diff)
             ENDIF
-
             IF (SMALL_MISFIT(inv_problem)) THEN
                 CALL PRINT_STEP_INFO(inv_problem%K_func, inv_problem)
                 RETURN
@@ -1012,10 +1011,10 @@ CONTAINS
             IF (inv_problem%prev_sol_as_guess) THEN
                 CALL CP_SOLUTION_TO_GUESS(res_fields%fields)
                 CALL CP_SOLUTION_TO_GUESS(adjoint_fields%fields)
+                run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.FALSE.
             ELSE
                 CALL LOGGER('LINE_SEARCH ?')
             ENDIF
-
             inv_problem%prev_sol_as_guess=.FALSE.
         END ASSOCIATE
     ENDSUBROUTINE
@@ -2479,6 +2478,7 @@ ENDSUBROUTINE
 
         SELECT TYPE (p)
             TYPE IS (INVERSE_PROBLEM)
+                res=R_ZERO
                 CALL DISTRIBUTED_DOT_PRODUCT(q, v,  res, p%mpi)
         ENDSELECT
 

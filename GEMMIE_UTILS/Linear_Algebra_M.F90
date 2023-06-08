@@ -152,7 +152,10 @@ CONTAINS
         INTEGER, PARAMETER :: ONE=1
         N=SIZE(v)
 
-        CALL ZGEMV('C', N, K, C_ONE, M, N, v, ONE, C_ZERO, res, ONE)
+        res=R_ZERO
+        IF (N > 0 ) THEN
+            CALL ZGEMV('C', N, K, C_ONE, M, N, v, ONE, C_ZERO, res, ONE)
+        ENDIF
         CALL GET_ARRAY_SUM(res(1:K), mpi)
 
     ENDSUBROUTINE
@@ -167,7 +170,10 @@ CONTAINS
         INTEGER, PARAMETER :: ONE=1
         N=SIZE(v)
 
-        CALL DGEMV('T', N, K, R_ONE, M, N, v, ONE, R_ZERO, res, ONE)
+        res=R_ZERO
+        IF (N > 0 ) THEN
+            CALL DGEMV('T', N, K, R_ONE, M, N, v, ONE, R_ZERO, res, ONE)
+        ENDIF
         CALL GET_ARRAY_SUM(res(1:K), mpi)
 
     ENDSUBROUTINE
@@ -182,7 +188,10 @@ CONTAINS
         INTEGER, PARAMETER :: ONE=1
         N=SIZE(v)
 
-        CALL ZGEMV('C', N, ONE, C_ONE, q, N, v, ONE, C_ZERO, tmp, ONE)
+        res=C_ZERO
+        IF (N > 0 ) THEN
+            CALL ZGEMV('C', N, ONE, C_ONE, q, N, v, ONE, C_ZERO, tmp, ONE)
+        ENDIF
         res=tmp(1)
         CALL GET_SUM(res, mpi)
 
@@ -197,9 +206,11 @@ CONTAINS
         INTEGER::N
         INTEGER, PARAMETER :: ONE=1
         N=SIZE(v)
-
-        CALL DGEMV('T', N, ONE, R_ONE, q, N, v, ONE, R_ZERO,tmp, ONE)
-        res=tmp(1)
+        res=R_ZERO
+        IF (N > 0 ) THEN
+            CALL DGEMV('T', N, ONE, R_ONE, q, N, v, ONE, R_ZERO,tmp, ONE)
+            res=tmp(1)
+        ENDIF
         CALL GET_SUM(res, mpi)
     ENDSUBROUTINE
 

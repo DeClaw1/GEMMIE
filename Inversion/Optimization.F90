@@ -778,12 +778,12 @@ CONTAINS
                 msg=''
             ENDIF
 
-            CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
 
             IF ( cb%chk_ptr(f, func_data)) EXIT
 
             CALL dlbfgs%CALC_DP(g, g, g_norm, dlbfgs%A)
             g_norm=SQRT(g_norm)
+            CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, msg)
             IF (g_norm <=ls_prms%gtol) EXIT
 
             CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
@@ -925,8 +925,11 @@ CONTAINS
             msg=''
         ENDIF
 
-        CALL LBFGS2_LOGGER(U, K1, K2, 0,  f, g_norm, msg)
         IF (g_norm <ls_prms%gtol) RETURN
+        CALL LBFGS2_LOGGER(U, K1, K2, 0,  f, g_norm, msg)
+        IF (ASSOCIATED(cb%upd_ptr)) THEN
+            CALL cb%upd_ptr(func_data, .TRUE.)
+        ENDIF
 
         IF (K1==1) THEN
             dlbfgs%gk=g
