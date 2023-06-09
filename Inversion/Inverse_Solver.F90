@@ -2412,6 +2412,10 @@ ENDSUBROUTINE
                 work_out=>inv_problem%st_work%work_out)
 
             CALL FIND_OPTIMAL_SC_FACTOR(inv_problem, s, y, v_out)
+            IF (inv_problem%tau_hess< R_ZERO) THEN
+                v_out=v_in
+                RETURN
+            ENDIF
 
             pA=>inv_problem
             pApply=>MULT_HESSIAN_APPROX_WRP
@@ -2452,7 +2456,7 @@ ENDSUBROUTINE
             
             CALL DISTRIBUTED_DOT_PRODUCT(s, s, s2, mpi)
             IF (s2 <= zero_step) THEN
-                    inv_problem%tau_hess=tau_min
+                    inv_problem%tau_hess=-R_ONE
                     RETURN
             ENDIF
 

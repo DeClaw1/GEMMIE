@@ -158,6 +158,8 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
                 CALL lbfgs%Mult_H(lbfgs%A,&
                     lbfgs%s(:, 0), lbfgs%y(:, 0),&
                     lbfgs%q, p_out)
+                CALL lbfgs%CALC_DP(lbfgs%gk, lbfgs%gk, lbfgs%gk_nrm,  lbfgs%A)
+                lbfgs%gk_nrm=SQRT(lbfgs%gk_nrm)
             ELSE
                 p_out=lbfgs%q
             ENDIF
@@ -171,7 +173,10 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
             lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
             CALL lbfgs%CALC_DP(p_out, lbfgs%gk, lbfgs%pg,  lbfgs%A)
+
             lbfgs%theta=-lbfgs%pg/lbfgs%p_nrm/lbfgs%gk_nrm
+            lbfgs%theta=MIN(lbfgs%theta, R_ONE)
+            lbfgs%theta=MAX(lbfgs%theta, -R_ONE)
             lbfgs%theta=ACOS(lbfgs%theta)/PI*180.0_DP
             lbfgs%p=p_out
         ENDSUBROUTINE
