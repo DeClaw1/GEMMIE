@@ -13,6 +13,19 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
     INTEGER, PARAMETER::NON_CONVERGED=-1
 
     INTEGER, PARAMETER::INTERUPTED=-3
+    
+    TYPE :: LBFGS_DATA_TYPE
+        INTEGER :: L_mem, N_u, N_loc
+        REAL(DP), ALLOCATABLE :: y(:,:), s(:,:)
+        REAL(DP), ALLOCATABLE :: rho(:), alpha(:)
+        REAL(DP), ALLOCATABLE  :: q(:)
+        REAL(DP), ALLOCATABLE :: xk(:), gk(:)
+        REAL(DP) :: f
+        INTEGER :: K=0
+        PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER, NOPASS :: Mult_H=>NULL()
+        PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER, NOPASS :: CALC_DP=>NULL()
+        CLASS(*), POINTER :: A
+    ENDTYPE
 
     INTERFACE
 
@@ -31,21 +44,14 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             CLASS(*), POINTER, INTENT(IN) :: func_inst
         ENDSUBROUTINE
 
+        SUBROUTINE STORE_LBFGS_TO_DISK_SUB( dlbfgs )
+            IMPORT LBFGS_DATA_TYPE
+            TYPE(LBFGS_DATA_TYPE ), INTENT(IN) :: dlbfgs
+        ENDSUBROUTINE
+
     ENDINTERFACE
 
 
-    TYPE :: LBFGS_DATA_TYPE
-        INTEGER :: L_mem, N_u, N_loc
-        REAL(DP), ALLOCATABLE :: y(:,:), s(:,:)
-        REAL(DP), ALLOCATABLE :: rho(:), alpha(:)
-        REAL(DP), ALLOCATABLE  :: q(:)
-        REAL(DP), ALLOCATABLE :: xk(:), gk(:)
-        REAL(DP) :: f
-        INTEGER :: K=0
-        PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER, NOPASS :: Mult_H=>NULL()
-        PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER, NOPASS :: CALC_DP=>NULL()
-        CLASS(*), POINTER :: A
-    ENDTYPE
 
     PUBLIC :: LBFGS_DATA_TYPE
     PUBLIC :: INITIATE_LBFGS, ALLOCATE_LBFGS_ARRAYS
@@ -56,6 +62,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
     
     PUBLIC :: MULT_INV_HESSIAN_SUB
     PUBLIC :: CALC_DOT_PRODUCT_SUB
+    PUBLIC :: STORE_LBFGS_TO_DISK_SUB
     CONTAINS
 
         SUBROUTINE INITIATE_LBFGS(L_mem, N_u, N_loc, pH, pDP, pA, lbfgs)

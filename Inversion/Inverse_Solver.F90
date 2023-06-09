@@ -484,6 +484,7 @@ CONTAINS
         CLASS(*), POINTER :: p_inv_problem
         PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER :: pH
         PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER :: pDP
+        PROCEDURE (STORE_LBFGS_TO_DISK_SUB), POINTER :: p_save=>NULL()
         TYPE(LBFGS_DATA_TYPE) :: dlbfgs
         TYPE(CALLBACKS_FOR_OPT) :: cb
         CHARACTER(len=:), ALLOCATABLE :: log_file
@@ -527,7 +528,12 @@ CONTAINS
                 CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                    log_file )
             ENDIF
-
+            IF (inv_params%lbfgs_state_out/='') THEN
+                CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
+                    inv_params%lbfgs_state_out)
+                p_save=>STORE_LBFGS_TO_DISK_INV
+            ENDIF
+            
             IF (inv_params%hess_type==0 ) THEN
                 pH=>NULL()
             ELSE
@@ -536,7 +542,19 @@ CONTAINS
             pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
             p_inv_problem=>inv_problem
 
-            CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
+            IF (inv_params%lbfgs_state_in/='') THEN
+                CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
+                    inv_params%lbfgs_state_in)
+                CALL LOAD_DLBFGS_STATE(dlbfgs, mpi,&
+                    inv_params%lbfgs_state_in)
+                dlbfgs%Mult_H=>pH
+                dlbfgs%CALC_DP=>pDP
+                dlbfgs%A=>p_inv_problem
+            ELSE
+                CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
+            ENDIF
+
+
 
             cb%func_ptr=>CALCULATE_TARGET_FUNCTION_DISTRIBUTED_WRP
             cb%grad_ptr=>CALCULATE_GRADIENT_DISTRIBUTED_WRP
@@ -545,12 +563,17 @@ CONTAINS
             cb%msg_ptr=>INV_STEP_MSG_WRP
 
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
+            ls_prms%gtol=inv_params%grad_threshold
+
+            IF (ALLOCATED(inv_params%solver_prms)) THEN
+                ls_prms%alpha_sc=inv_params%solver_prms(1)
+            ENDIF
 
             inv_problem%fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
             IF (mpi%master) THEN   
-                CALL LBFGS_2_METHOD(dlbfgs, ls_prms, cb, p_inv_problem,  x, conv, log_file)
+                CALL LBFGS_2_METHOD(dlbfgs, p_save, ls_prms, cb, p_inv_problem,  x, conv, log_file)
             ELSE
-                CALL LBFGS_2_METHOD(dlbfgs, ls_prms, cb, p_inv_problem, x, conv)
+                CALL LBFGS_2_METHOD(dlbfgs, p_save,  ls_prms, cb, p_inv_problem, x, conv)
             ENDIF
             IF (conv) THEN
                 CALL LOGGER("Optimization problem solved")

@@ -37,9 +37,11 @@ MODULE INVERSE_SOLVER_IO_MODULE
     PUBLIC :: UPDATE_SIGA_BY_NODE_0
     PUBLIC :: UPDATE_DISTORTION_MATRICIES
     PUBLIC :: SAVE_LBFGS_STATE, LOAD_LBFGS_STATE
+    PUBLIC :: SAVE_DLBFGS_STATE, LOAD_DLBFGS_STATE
     PUBLIC :: PRINT_STEP_INFO, PRINT_MINMAX_SIGMA
     PUBLIC :: SAVE_RESPONSES
 
+    PUBLIC :: STORE_LBFGS_TO_DISK_INV
 #define disable_stabilizers .TRUE.
 
 CONTAINS
@@ -204,23 +206,32 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER(HID_T) :: file_id
+        REAL(DP), ALLOCATABLE  ::tmp(:,:)
         IF (fname=='') RETURN
-        CALL CREATE_EMPTY_FILE(fname)
+        CALL CREATE_EMPTY_FILE(fname, mpi)
         CALL OPEN_FILE_RW(fname, file_id, mpi)
+
         CALL WRITE_ARRAY(dlbfgs%xk, mpi, 'x', file_id)
         CALL WRITE_ARRAY(dlbfgs%gk, mpi, 'g', file_id)
-        CALL WRITE_ARRAY(dlbfgs%y, mpi, 'y', file_id)
-        CALL WRITE_ARRAY(dlbfgs%s, mpi, 's', file_id)
-        CALL WRITE_ARRAY(dlbfgs%alpha, mpi, 'alpha', file_id)
-        CALL WRITE_ARRAY(dlbfgs%rho, mpi, 'rho', file_id)
         CALL WRITE_ARRAY(dlbfgs%q, mpi, 'q', file_id)
+
+        ALLOCATE(tmp(dlbfgs%L_mem, dlbfgs%N_loc))
+
+        tmp=TRANSPOSE(dlbfgs%y)
+        CALL WRITE_ARRAY(tmp, mpi, 'y', file_id)
+
+        tmp=TRANSPOSE(dlbfgs%s)
+        CALL WRITE_ARRAY(tmp, mpi, 's', file_id)
+
         IF (mpi%master) THEN
+            CALL WRITE_ARRAY(dlbfgs%alpha, 'alpha', file_id)
+            CALL WRITE_ARRAY(dlbfgs%rho, 'rho', file_id)
             CALL ADD_ATTRIBUTE(file_id, 'L_mem',  dlbfgs%L_mem)
             CALL ADD_ATTRIBUTE(file_id, 'N_u',  dlbfgs%N_u)
             CALL ADD_ATTRIBUTE(file_id, 'K',  dlbfgs%K)
             CALL ADD_ATTRIBUTE(file_id, 'f',  dlbfgs%f)
         ENDIF
-        CALL FINALIZE_WORK_WITH_FILE(file_id)
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_LBFGS_STATE(fname, state)
@@ -262,6 +273,7 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER(HID_T) :: file_id
         INTEGER :: L_mem, N_u, K, N_loc(2), L_loc
+        REAL(DP), ALLOCATABLE  ::tmp(:,:)
         IF (fname=='') RETURN
         CALL OPEN_FILE_RD(fname, file_id, mpi)
         IF (mpi%master) THEN
@@ -279,16 +291,26 @@ CONTAINS
         CALL ALLOCATE_LBFGS_ARRAYS(L_mem, N_u, L_loc, dlbfgs)
         dlbfgs%K=K
 
+        ALLOCATE(tmp(L_mem, L_loc))
 
         CALL READ_ARRAY(file_id, 'x', mpi, dlbfgs%xk)
         CALL READ_ARRAY(file_id, 'g', mpi, dlbfgs%gk)
-        CALL READ_ARRAY(file_id, 'y', mpi, dlbfgs%y)
-        CALL READ_ARRAY(file_id, 's', mpi, dlbfgs%s)
-        CALL READ_ARRAY(file_id, 'alpha', mpi, dlbfgs%alpha)
-        CALL READ_ARRAY(file_id, 'rho', mpi, dlbfgs%rho)
         CALL READ_ARRAY(file_id, 'q', mpi, dlbfgs%q)
 
-        CALL FINALIZE_WORK_WITH_FILE(file_id)
+        CALL READ_ARRAY(file_id, 'y', mpi, tmp)
+        dlbfgs%y=TRANSPOSE(tmp)
+
+        CALL READ_ARRAY(file_id, 's', mpi, tmp)
+        dlbfgs%s=TRANSPOSE(tmp)
+
+        IF (mpi%master) THEN
+            CALL READ_ARRAY(file_id, 'alpha', dlbfgs%alpha)
+            CALL READ_ARRAY(file_id, 'rho',  dlbfgs%rho)
+        ENDIF
+        CALL BROADCAST(dlbfgs%alpha, mpi)
+        CALL BROADCAST(dlbfgs%rho, mpi)
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE SET_BASE_STATIONS_PROC(inv_problem)
@@ -707,4 +729,14 @@ CONTAINS
             ENDDO
         ENDIF
     ENDSUBROUTINE
+
+    SUBROUTINE STORE_LBFGS_TO_DISK_INV( dlbfgs )
+        TYPE(LBFGS_DATA_TYPE ), INTENT(IN):: dlbfgs
+        SELECTTYPE (p=>dlbfgs%A)
+        TYPE IS (INVERSE_PROBLEM)
+            CALL SAVE_DLBFGS_STATE(dlbfgs, p%mpi,&
+                p%fwd_problem%run_data%inv_input%lbfgs_state_out)
+        ENDSELECT
+    ENDSUBROUTINE
+
 ENDMODULE

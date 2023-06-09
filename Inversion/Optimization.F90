@@ -109,8 +109,7 @@ MODULE OPTIMIZATION_MODULE
         REAL(DP) :: gtol=1e-10_DP
         REAL(DP) :: tau=1e-4_DP
         REAL(DP) :: tau_curv=0.9_DP
-        REAL(DP) :: alpha_step=SQRT(2.0_DP)
-        INTEGER  :: K_hess=2
+        REAL(DP) :: alpha_sc=0.5_DP
         INTEGER  :: LS_max_it=50
         LOGICAL  :: wolfe_weak=.TRUE.
 
@@ -704,8 +703,9 @@ CONTAINS
         CALL LOGGER(msg, U)
     ENDSUBROUTINE
 
-    SUBROUTINE LBFGS_2_METHOD(dlbfgs, ls_prms, cb, func_data,  x_res, conv, log_file)
+    SUBROUTINE LBFGS_2_METHOD(dlbfgs, p_save, ls_prms, cb, func_data,  x_res, conv, log_file)
         TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        PROCEDURE(STORE_LBFGS_TO_DISK_SUB), POINTER, INTENT(IN) :: p_save
         TYPE(LS_PARAMS_TYPE), INTENT(IN):: ls_prms
         TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
@@ -739,10 +739,12 @@ CONTAINS
             g_norm=SQRT(g_norm)
             g_norm=g_norm/x_norm
             IF (g_norm > TH_SAME) THEN
+                dlbfgs%K=dlbfgs%K-1 !?
                 CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, &
                     x_res, f, g, K, K2, K_ln, conv)
             ELSE
-                K=dlbfgs%K+1
+                CALL LOGGER('SAME')
+                K=dlbfgs%K
                 K2=0
                 f=dlbfgs%f
             ENDIF
@@ -756,6 +758,9 @@ CONTAINS
                 CALL LBFGS2_LS_FAIL(U, ls_prms%LS_max_it, K_ln)
                 IF (print_output) CLOSE(U)
                 RETURN
+            ENDIF
+            IF (ASSOCIATED(p_save)) THEN
+                CALL p_save(dlbfgs)
             ENDIF
         ENDIF
 
@@ -788,6 +793,9 @@ CONTAINS
             IF (g_norm <=ls_prms%gtol) EXIT
 
             CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
+            IF (ASSOCIATED(p_save)) THEN
+                CALL p_save(dlbfgs)
+            ENDIF
             IF (ASSOCIATED(cb%upd_ptr)) THEN
                 CALL cb%upd_ptr(func_data, .TRUE.)
             ENDIF
@@ -838,67 +846,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-
-    SUBROUTINE LINE_SEARCH_LBFGS(ls_prms, dlbfgs, cb, func_data,  &
-            p,  x_res, f0, g, K_ln, alpha)
-        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
-        CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP), INTENT(IN) :: p(:)
-        REAL(DP), INTENT(INOUT) :: f0
-        REAL(DP), INTENT(OUT) :: x_res(:)
-        REAL(DP), INTENT(OUT) ::  g(:)
-        INTEGER, INTENT(OUT) :: K_ln
-        REAL(DP), INTENT(OUT) :: alpha
-        REAL(DP) :: pg, f,  pg2, q, p_nrm
-        REAL(DP) :: alpha0, beta
-        LOGICAL :: wolfe
-        REAL(DP), PARAMETER :: alpha_sc=1.0_DP
-
-        CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
-        CALL dlbfgs%CALC_DP(p, p, p_nrm, dlbfgs%A)
-        p_nrm=SQRT(p_nrm)
-        alpha0=alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        IF (dlbfgs%K>=ls_prms%K_hess) alpha0=R_ONE
-       
-        alpha=alpha0 
-        pg2=-HUGE(R_ONE)
-        q=R_ONE/ls_prms%alpha_step
-        
-        wolfe=.FALSE.
-        K_ln=0
-        DO WHILE ( .NOT. wolfe)
-            DO 
-                IF (K_ln>ls_prms%LS_max_it) THEN
-                    K_ln=-K_ln
-                    RETURN
-                ENDIF
-                x_res=dlbfgs%xk+alpha*p
-                beta=ls_prms%tau*alpha*pg
-                CALL cb%func_ptr(x_res, func_data, f)
-                K_ln=K_ln+1
-                IF (cb%chk_ptr(f, func_data)) THEN
-                    f0=f
-                    RETURN
-                ENDIF
-                IF (f <= f0+ beta ) EXIT
-                alpha=alpha*q
-            ENDDO  
-            CALL cb%grad_ptr(x_res, func_data, g)
-
-            CALL dlbfgs%CALC_DP(p, g, pg2, dlbfgs%A)
-            
-            wolfe= ABS(pg2)  < ABS(ls_prms%tau_curv*pg)
-            IF (.NOT. wolfe .AND. ls_prms%wolfe_weak ) wolfe= -pg2 <= -ls_prms%tau_curv*pg 
-            IF (.NOT. wolfe) THEN
-                alpha0=alpha0/q
-                alpha=alpha0
-                q=SQRT(q)
-            ENDIF
-        ENDDO
-        f0=f
-    ENDSUBROUTINE
 
     SUBROUTINE FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, x_res, f, g,&
             K1, K2, K_ln, conv)
@@ -1017,12 +964,18 @@ CONTAINS
         REAL(DP) :: df_lim
         REAL(DP) :: t_min, t_max
         LOGICAL :: wolfe
+        REAL(DP), PARAMETER :: asc=R_ONE/SQRT(SQRT(R_TWO))
 
         CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
         CALL dlbfgs%CALC_DP(p, p, p_nrm, dlbfgs%A)
         p_nrm=SQRT(p_nrm)
 
-        alpha=R_ONE 
+        IF (ls_prms%alpha_sc>R_ZERO) THEN
+            alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
+            alpha=MAX(R_ONE, alpha*asc**(dlbfgs%K))
+        ELSE
+            alpha=R_ONE 
+        ENDIF
        
         t_min=R_ZERO
         t_max=HUGE(R_ONE) 

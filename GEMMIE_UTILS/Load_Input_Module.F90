@@ -604,7 +604,7 @@ CONTAINS
    
     SUBROUTINE LOAD_INVERSION_INPUT(run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
-        TYPE (fson_value), POINTER :: pinv
+        TYPE (fson_value), POINTER :: pinv, pinv2
         CHARACTER(len=:), ALLOCATABLE :: str 
         CALL FSON_GET(run_data%input_data, "Inversion", pinv)
         IF (.NOT. ASSOCIATED(pinv)) RETURN
@@ -679,6 +679,12 @@ CONTAINS
                 CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
                 CALL SET_IF_DEFINED(pinv, "Strong Wolfe conditions", run_data%inv_input%wolfe_strong)
                 CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
+                CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
+                CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
+                CALL FSON_GET(pinv, "Solver parameters", pinv2)
+                IF (ASSOCIATED(pinv2)) THEN
+                    CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
+                ENDIF
             CASE DEFAULT
                 CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                     &//run_data%inv_input%solver_type)

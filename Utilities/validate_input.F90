@@ -20,6 +20,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE MODEL_DATA_MODULE
     USE INFORMATION_MODULE
     USE CARTESIAN_OPERATORS_MODULE
+    USE DISTRIBUTED_LBFGS_MODULE
     IMPLICIT NONE
 
 
@@ -130,6 +131,7 @@ CONTAINS
         INTEGER :: I, K
         REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:)
         TYPE( LBFGS_DATA) :: lbfgs_prms
+        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
@@ -187,10 +189,21 @@ CONTAINS
                     IF (K>0)    CALL PRINTF_LOG('Number of values at boundaries: ', K)
                     CALL PRINT_M_PARAMETRIZATION(inv_params%sigma2m, 'solver')
                     IF (inv_params%lbfgs_state_in/='') THEN
-                        ALLOCATE(lbfgs_prms%state)
                         CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
                             inv_params%lbfgs_state_in)
-                        CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
+                        SELECTCASE(TRIM(run_data%inv_input%solver_type))
+                            CASE ("BB", "DG", "CG")
+                            CASE ("LBFGS")
+                                ALLOCATE(lbfgs_prms%state)
+                                CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
+                            CASE ("LBFGS2")
+                                CALL LOAD_DLBFGS_STATE(dlbfgs, mpi, inv_params%lbfgs_state_in)
+                            CASE DEFAULT
+                                CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                                    &//run_data%inv_input%solver_type)
+                                CALL FINALIZE_GEMMIE()
+                                STOP 27
+                        ENDSELECT
                     ENDIF
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
