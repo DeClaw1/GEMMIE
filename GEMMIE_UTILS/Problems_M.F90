@@ -67,7 +67,7 @@ MODULE PROBLEMS_MODULE
         INTEGER :: Nm_loc(2)
         REAL(DP), ALLOCATABLE :: x_work(:)
         TYPE (STABILIZER_WORK_ARRAYS) :: st_work
-        REAL(DP) :: tau=R_ZERO
+        REAL(DP) :: tau_hess=R_ZERO
     ENDTYPE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM

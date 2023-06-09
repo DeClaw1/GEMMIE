@@ -2400,6 +2400,9 @@ ENDSUBROUTINE
         TYPE (FGMRES_CTL_TYPE) ::fgmres_ctl
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
         PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: pDP
+        TYPE(RESULT_INFO)::info
+        REAL(DP), PARAMETER :: HF=10.0_DP
+
 
         CALL PREPARE_STAB_WORK_ARRAYS(inv_problem)
         ASSOCIATE(mpi=>inv_problem%mpi, &
@@ -2413,13 +2416,22 @@ ENDSUBROUTINE
             pA=>inv_problem
             pApply=>MULT_HESSIAN_APPROX_WRP
             pDP=>DISTRIBUTED_MV_PRODUCT_WRP
-            inv_problem%st_work%work_dist=v_in*inv_problem%tau
             fgmres_ctl%misfit=inv_problem%fwd_problem%run_data%fgmres_data%misfit
             fgmres_ctl%fgmres_maxit=2 
             fgmres_ctl%fgmres_buf=20 
-            fgmres_ctl%gmres_buf=20 
-            CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
-                inv_problem%st_work%work_dist, v_out, pApply, pDP)
+            fgmres_ctl%gmres_buf=20
+
+            DO 
+                inv_problem%st_work%work_dist=v_in*inv_problem%tau_hess
+                CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
+                    inv_problem%st_work%work_dist, v_out, pApply, pDP, info)
+                IF (info%stat==CONVERGED) EXIT
+                IF (inv_problem%tau_hess>R_ONE) EXIT
+                inv_problem%tau_hess=inv_problem%tau_hess*HF
+            ENDDO
+            IF (info%stat/=CONVERGED) THEN
+                v_out=v_in
+            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -2440,7 +2452,7 @@ ENDSUBROUTINE
             
             CALL DISTRIBUTED_DOT_PRODUCT(s, s, s2, mpi)
             IF (s2 <= zero_step) THEN
-                    inv_problem%tau=tau_min
+                    inv_problem%tau_hess=tau_min
                     RETURN
             ENDIF
 
@@ -2457,11 +2469,11 @@ ENDSUBROUTINE
 
             SELECTCASE (inv_problem%fwd_problem%run_data%inv_input%hess_type)
                 CASE (1)
-                    inv_problem%tau=MAX(sz/s2, tau_min)
+                    inv_problem%tau_hess=MAX(sz/s2, tau_min)
                 CASE (2)
-                    inv_problem%tau=MAX(z2/sz, tau_min)
+                    inv_problem%tau_hess=MAX(z2/sz, tau_min)
                 CASE (3)
-                    inv_problem%tau=MAX(SQRT(z2/s2), tau_min)
+                    inv_problem%tau_hess=MAX(SQRT(z2/s2), tau_min)
                 CASE DEFAULT
             ENDSELECT
 
@@ -2499,7 +2511,7 @@ ENDSUBROUTINE
 
             v_out=work_out(Nm_loc(1):Nm_loc(2))
             v_out=v_out*inv_problem%lambda
-            v_out=v_out+v_in*inv_problem%tau 
+            v_out=v_out+v_in*inv_problem%tau_hess 
 
         ENDASSOCIATE
     ENDSUBROUTINE

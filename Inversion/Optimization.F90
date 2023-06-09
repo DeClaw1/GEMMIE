@@ -784,15 +784,12 @@ CONTAINS
                 msg=''
             ENDIF
 
-
             IF ( cb%chk_ptr(f, func_data)) EXIT
 
-            CALL dlbfgs%CALC_DP(g, g, g_norm, dlbfgs%A)
-            g_norm=SQRT(g_norm)
-            CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, g_norm, alpha, msg)
-            IF (g_norm <=ls_prms%gtol) EXIT
-
             CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
+            CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, dlbfgs%gk_nrm, dlbfgs%theta, alpha, msg)
+            IF (dlbfgs%gk_nrm <=ls_prms%gtol) EXIT
+
             IF (ASSOCIATED(p_save)) THEN
                 CALL p_save(dlbfgs)
             ENDIF
@@ -829,7 +826,7 @@ CONTAINS
                     p=-dlbfgs%gk
             ENDSELECT
             CALL WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, &
-                func_data,  p,  x_res, f, g, K_ln0, alpha )
+                func_data,  x_res, f, g, K_ln0, alpha )
             K_ln=K_ln+ABS(K_ln0)
             IF (K_ln0 >0) THEN
                 RETURN
@@ -881,7 +878,7 @@ CONTAINS
 
         IF (g_norm <ls_prms%gtol) RETURN
         alpha=R_ZERO
-        CALL LBFGS2_LOGGER(U, K1, K2, 0,  f, g_norm, alpha, msg)
+        CALL LBFGS2_LOGGER(U, K1, K2, 0,  f, g_norm, R_ZERO, alpha, msg)
         IF (ASSOCIATED(cb%upd_ptr)) THEN
             CALL cb%upd_ptr(func_data, .TRUE.)
         ENDIF
@@ -889,9 +886,10 @@ CONTAINS
         IF (K1==1) THEN
             dlbfgs%gk=g
             dlbfgs%xk=x_res
+            dlbfgs%gk_nrm=g_norm
             CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
             CALL WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, &
-                func_data,   p, x_res, f, g, K_ln, alpha )
+                func_data,  x_res, f, g, K_ln, alpha )
         ELSE
             CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
             CALL PLAY_WITH_SEARCH_DIRECTIONS(U, ls_prms, dlbfgs, cb, &
@@ -905,15 +903,13 @@ CONTAINS
             RETURN
         ENDIF
 
-        CALL dlbfgs%CALC_DP(g, g, g_norm, dlbfgs%A)
-        g_norm=SQRT(g_norm)
-        IF (g_norm <ls_prms%gtol)  RETURN
+        CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
+        IF (dlbfgs%gk_nrm <ls_prms%gtol)  RETURN
         conv=.FALSE.
 
         IF (ASSOCIATED(cb%upd_ptr)) THEN
             CALL cb%upd_ptr(func_data, .TRUE.)
         ENDIF
-        CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
 
         IF (ASSOCIATED(cb%msg_ptr)) THEN
             CALL cb%msg_ptr(func_data, msg)
@@ -922,17 +918,17 @@ CONTAINS
         ENDIF
         K1=K1+1 
         K2=K2+K_ln
-        CALL LBFGS2_LOGGER(U, K1, K2, K_ln,  f, g_norm, alpha, msg)
+        CALL LBFGS2_LOGGER(U, K1, K2, K_ln,  f, dlbfgs%gk_nrm, dlbfgs%theta ,alpha, msg)
     ENDSUBROUTINE
 
-    SUBROUTINE LBFGS2_LOGGER(U, K, K2,  Kl,  f, gnorm, alpha, msg0)
+    SUBROUTINE LBFGS2_LOGGER(U, K, K2,  Kl,  f, gnorm, theta, alpha, msg0)
         INTEGER, INTENT(IN) :: U
         INTEGER , INTENT(IN) :: K, K2, Kl
-        REAL(DP), INTENT(IN) :: f, gnorm, alpha
+        REAL(DP), INTENT(IN) :: f, gnorm, theta, alpha
         CHARACTER(len=*) :: msg0
         CHARACTER(len=512) :: msg
-        CHARACTER (len=*), PARAMETER :: FMT_LBFGS2='(A, I5, I5, I5,  G15.8, G15.8, G15.8, A,  A)'
-        WRITE (msg, FMT_LBFGS2)   LBFGS_msg,  K, K2,   Kl, alpha, gnorm, f, '|',  TRIM(msg0)
+        CHARACTER (len=*), PARAMETER :: FMT_LBFGS2='(A, I5, I5, I5, A, G15.8,  G15.8, G15.8, G15.8, A,  A)'
+        WRITE (msg, FMT_LBFGS2)   LBFGS_msg,  K, K2,   Kl, '|',  alpha, theta,  gnorm, f, '|',  TRIM(msg0)
         CALL LOGGER(msg, U)
     ENDSUBROUTINE
 
@@ -949,12 +945,11 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, func_data,  &
-            p,  x_res, f0, g, K_ln, alpha)
+              x_res, f0, g, K_ln, alpha)
         TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
         TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
         TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP), INTENT(IN) :: p(:)
         REAL(DP), INTENT(INOUT) :: f0
         REAL(DP), INTENT(OUT) :: x_res(:)
         REAL(DP), INTENT(OUT) ::  g(:)
@@ -966,9 +961,9 @@ CONTAINS
         LOGICAL :: wolfe
         REAL(DP), PARAMETER :: asc=1.1_DP
 
-        CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
-        CALL dlbfgs%CALC_DP(p, p, p_nrm, dlbfgs%A)
-        p_nrm=SQRT(p_nrm)
+        p_nrm=dlbfgs%p_nrm
+        pg=dlbfgs%pg
+
 
         IF (ls_prms%alpha_sc>R_ZERO) THEN
             alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
@@ -990,7 +985,7 @@ CONTAINS
                     RETURN
                 ENDIF
 
-                x_res=dlbfgs%xk+alpha*p
+                x_res=dlbfgs%xk+alpha*dlbfgs%p
                 df_lim=ls_prms%tau*alpha*pg
 
                 CALL cb%func_ptr(x_res, func_data, f)
@@ -1005,7 +1000,7 @@ CONTAINS
             ENDDO ARMIJO_LOOP 
 
             CALL cb%grad_ptr(x_res, func_data, g)
-            CALL dlbfgs%CALC_DP(p, g, pg2, dlbfgs%A)
+            CALL dlbfgs%CALC_DP(dlbfgs%p, g, pg2, dlbfgs%A)
             
             wolfe= ABS(pg2)  < ABS(ls_prms%tau_curv*pg)
             IF (.NOT. wolfe .AND. ls_prms%wolfe_weak ) wolfe= -pg2 <= -ls_prms%tau_curv*pg

@@ -34,7 +34,7 @@ MODULE LINEAR_ALGEBRA_MODULE
     PUBLIC :: SOLVE_BY_FGMRES
 CONTAINS
 
-    SUBROUTINE SOLVE_BY_FGMRES_REAL(pA,fgmres_ctl, b_rhs, x_guess, x_sol, Apply, mDP)
+    SUBROUTINE SOLVE_BY_FGMRES_REAL(pA,fgmres_ctl, b_rhs, x_guess, x_sol, Apply, mDP, info0)
         CLASS(*), POINTER, INTENT(IN) :: pA
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         REAL(DP), INTENT(IN) :: b_rhs(:)
@@ -42,6 +42,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: x_sol(:)
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER, INTENT(IN):: Apply
         PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER, INTENT(IN):: mDP
+        TYPE(RESULT_INFO), OPTIONAL, INTENT(OUT) :: info0
         TYPE(SEQ_FGMRES_DATA_REAL)::seq_solver
         PROCEDURE (InformAboutIteration), POINTER :: InformMe
         TYPE(GMRES_PARAMETERS)::params
@@ -63,7 +64,7 @@ CONTAINS
         Nloc=SIZE(x_sol)
 
         CALL INIT_SEQ_FGMRES(seq_solver,Nloc, MM, 2, params, buff_size)
-        WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
+        WRITE (message,*) 'Solver needs',  REAL(buff_size)*8e0_DP/1024/1024/1024, 'Gb for workspace'
         CALL LOGGER(message)
 
         CALL SET_OPERATORS(seq_solver, Apply, mDP,informMe, pA)
@@ -74,6 +75,7 @@ CONTAINS
         CALL DELETE_SEQ_FGMRES(seq_solver)
 
         CALL PRINT_SOLVING_INFO(info)
+        IF (PRESENT(info0)) info0=info
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_BY_FGMRES_CMPLX(pA, fgmres_ctl, b_rhs, x_guess, x_sol, Apply, mDP)

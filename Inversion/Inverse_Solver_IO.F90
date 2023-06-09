@@ -214,6 +214,7 @@ CONTAINS
         CALL WRITE_ARRAY(dlbfgs%xk, mpi, 'x', file_id)
         CALL WRITE_ARRAY(dlbfgs%gk, mpi, 'g', file_id)
         CALL WRITE_ARRAY(dlbfgs%q, mpi, 'q', file_id)
+        CALL WRITE_ARRAY(dlbfgs%p, mpi, 'p', file_id)
 
         ALLOCATE(tmp(dlbfgs%L_mem, dlbfgs%N_loc))
 
@@ -230,6 +231,10 @@ CONTAINS
             CALL ADD_ATTRIBUTE(file_id, 'N_u',  dlbfgs%N_u)
             CALL ADD_ATTRIBUTE(file_id, 'K',  dlbfgs%K)
             CALL ADD_ATTRIBUTE(file_id, 'f',  dlbfgs%f)
+            CALL ADD_ATTRIBUTE(file_id, 'g_norm',  dlbfgs%gk_nrm)
+            CALL ADD_ATTRIBUTE(file_id, 'p_norm',  dlbfgs%p_nrm)
+            CALL ADD_ATTRIBUTE(file_id, 'pg',  dlbfgs%pg)
+            CALL ADD_ATTRIBUTE(file_id, 'theta',  dlbfgs%theta)
         ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
@@ -281,6 +286,11 @@ CONTAINS
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'N_u',  N_u)
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'K',  K)
             CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'f',  dlbfgs%f)
+
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'g_norm',  dlbfgs%gk_nrm)
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'p_norm',  dlbfgs%p_nrm)
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'pg',  dlbfgs%pg)
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'theta',  dlbfgs%theta)
         ENDIF
         CALL BROADCAST(L_mem, mpi)
         CALL BROADCAST(N_u, mpi)
@@ -296,6 +306,7 @@ CONTAINS
         CALL READ_ARRAY(file_id, 'x', mpi, dlbfgs%xk)
         CALL READ_ARRAY(file_id, 'g', mpi, dlbfgs%gk)
         CALL READ_ARRAY(file_id, 'q', mpi, dlbfgs%q)
+        CALL READ_ARRAY(file_id, 'p', mpi, dlbfgs%p)
 
         CALL READ_ARRAY(file_id, 'y', mpi, tmp)
         dlbfgs%y=TRANSPOSE(tmp)
