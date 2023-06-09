@@ -964,7 +964,7 @@ CONTAINS
         REAL(DP) :: df_lim
         REAL(DP) :: t_min, t_max
         LOGICAL :: wolfe
-        REAL(DP), PARAMETER :: asc=R_ONE/SQRT(SQRT(R_TWO))
+        REAL(DP), PARAMETER :: asc=1.1_DP
 
         CALL dlbfgs%CALC_DP(p, dlbfgs%gk, pg, dlbfgs%A)
         CALL dlbfgs%CALC_DP(p, p, p_nrm, dlbfgs%A)
@@ -972,7 +972,7 @@ CONTAINS
 
         IF (ls_prms%alpha_sc>R_ZERO) THEN
             alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-            alpha=MAX(R_ONE, alpha*asc**(dlbfgs%K))
+            alpha=MIN(R_ONE, alpha*asc**(dlbfgs%K))
         ELSE
             alpha=R_ONE 
         ENDIF
