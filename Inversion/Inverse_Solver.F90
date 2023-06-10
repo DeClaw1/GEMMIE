@@ -2420,10 +2420,10 @@ ENDSUBROUTINE
             pA=>inv_problem
             pApply=>MULT_HESSIAN_APPROX_WRP
             pDP=>DISTRIBUTED_MV_PRODUCT_WRP
-            fgmres_ctl%misfit=inv_problem%fwd_problem%run_data%fgmres_data%misfit
-            fgmres_ctl%fgmres_maxit=2 
-            fgmres_ctl%fgmres_buf=20 
-            fgmres_ctl%gmres_buf=20
+            fgmres_ctl%misfit=1.0E-12_DP
+            fgmres_ctl%fgmres_maxit=1 
+            fgmres_ctl%fgmres_buf=50 
+            fgmres_ctl%gmres_buf=5
 
             DO 
                 inv_problem%st_work%work_dist=v_in*inv_problem%tau_hess

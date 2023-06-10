@@ -126,13 +126,17 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         ENDSUBROUTINE
 
 
-        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_simple)
+        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_sc)
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
             REAL(DP), INTENT(INOUT) :: p_out(:)
-            LOGICAL, INTENT(IN) :: force_simple
+            LOGICAL, INTENT(IN) :: force_sc
             REAL(DP) :: tmp
             INTEGER :: I, J, N1
-            
+            LOGICAL :: use_H0_sub, use_sc
+            REAL(DP) :: q_nrm, p_nrm, pq
+            REAL(DP) :: COS_TH=0.01_DP
+            use_H0_sub=ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_sc
+            use_sc=.NOT. use_H0_sub
             lbfgs%q=-lbfgs%gk
             N1=MAX(0, lbfgs%K-lbfgs%L_mem)
             DO I=lbfgs%K-1, N1 , -1
@@ -142,26 +146,28 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
                 lbfgs%q=lbfgs%q-lbfgs%alpha(J)*lbfgs%y(:, J)
             ENDDO
 
-            IF (lbfgs%K>0) THEN
-                J=MODULO(lbfgs%K-1, lbfgs%L_mem)
+            IF (use_H0_sub) THEN
+                J=0
+                IF (lbfgs%K>0)  J=MODULO(lbfgs%K-1, lbfgs%L_mem)
+                CALL lbfgs%Mult_H(lbfgs%A,&
+                    lbfgs%s(:,J), lbfgs%y(:,J),&
+                    lbfgs%q, p_out)
+                CALL lbfgs%CALC_DP(lbfgs%q, lbfgs%q, q_nrm,  lbfgs%A)
+                CALL lbfgs%CALC_DP(p_out, p_out,  p_nrm,  lbfgs%A)
+                CALL lbfgs%CALC_DP(p_out, lbfgs%q, pq,  lbfgs%A)
+                tmp=pq/SQRT(q_nrm*p_nrm)
+                use_sc= tmp <COS_TH
+            ENDIF
 
-                IF (ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_simple)  THEN
-                    CALL lbfgs%Mult_H(lbfgs%A,&
-                        lbfgs%s(:,J), lbfgs%y(:,J),&
-                        lbfgs%q, p_out)
-                ELSE
+            IF (use_sc) THEN
+                IF (lbfgs%K>0) THEN
+                    J=MODULO(lbfgs%K-1, lbfgs%L_mem)
                     CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), tmp,  lbfgs%A)
                     tmp=R_ONE/lbfgs%rho(J)/tmp
                     p_out=tmp*lbfgs%q
+                ELSE
+                    p_out=lbfgs%q
                 ENDIF
-            ELSEIF (ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_simple)  THEN
-                CALL lbfgs%Mult_H(lbfgs%A,&
-                    lbfgs%s(:, 0), lbfgs%y(:, 0),&
-                    lbfgs%q, p_out)
-                CALL lbfgs%CALC_DP(lbfgs%gk, lbfgs%gk, lbfgs%gk_nrm,  lbfgs%A)
-                lbfgs%gk_nrm=SQRT(lbfgs%gk_nrm)
-            ELSE
-                p_out=lbfgs%q
             ENDIF
 
             DO I=N1, lbfgs%K-1
@@ -170,14 +176,20 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
                 tmp=tmp*lbfgs%rho(J)
                 p_out=p_out+lbfgs%s(:,J)*(lbfgs%alpha(J)-tmp)
             ENDDO
+
             CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
             lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
             CALL lbfgs%CALC_DP(p_out, lbfgs%gk, lbfgs%pg,  lbfgs%A)
 
             lbfgs%theta=-lbfgs%pg/lbfgs%p_nrm/lbfgs%gk_nrm
-            lbfgs%theta=MIN(lbfgs%theta, R_ONE)
-            lbfgs%theta=MAX(lbfgs%theta, -R_ONE)
-            lbfgs%theta=ACOS(lbfgs%theta)/PI*180.0_DP
+            IF (lbfgs%theta < COS_TH) THEN
+                p_out=-lbfgs%gk
+                lbfgs%theta=-1e3_DP
+            ELSE
+                lbfgs%theta=MIN(lbfgs%theta, R_ONE)
+                lbfgs%theta=MAX(lbfgs%theta, -R_ONE)
+                lbfgs%theta=ACOS(lbfgs%theta)/PI*180.0_DP
+            ENDIF
             lbfgs%p=p_out
         ENDSUBROUTINE
 
