@@ -95,7 +95,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
     PUBLIC :: M_TO_LOG_SIGMA, DER_LOG_SIGMA_BY_M, M_TO_SIGMA
-    PUBLIC :: M_2_M_DATA, SIGMA_TO_M
+    PUBLIC :: M_2_M_DATA, SIGMA_TO_M, UPDATE_M_BY_Sigma
 
     PUBLIC :: SAVE_GRADIENT_DATA
 
@@ -249,6 +249,23 @@ CONTAINS
                 RES=LR2_TRANSFORM_FWD(siga, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
         ENDSELECT
     ENDFUNCTION
+
+    SUBROUTINE UPDATE_M_BY_Sigma(siga, m_data, m_vals) !Integral average if necessary
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: siga(1:,1:, LBOUND(m_data%mask,3):)
+        REAL(DP),  INTENT(INOUT) :: m_vals(:)
+        INTEGER ::Iz, Ix, Iy, L
+        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        m_vals(L)=SIGMA_TO_M(siga(Iz, Ix, Iy), m_data, L)
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
 
     FUNCTION M_TO_LOG_SIGMA_1(m_data, L) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
