@@ -109,7 +109,7 @@ MODULE OPTIMIZATION_MODULE
         REAL(DP) :: gtol=1e-10_DP
         REAL(DP) :: tau=1e-4_DP
         REAL(DP) :: tau_curv=0.9_DP
-        REAL(DP) :: alpha_sc=0.5_DP
+        REAL(DP) :: alpha_sc=-0.5_DP
         INTEGER  :: LS_max_it=50
         LOGICAL  :: wolfe_weak=.TRUE.
 
@@ -959,7 +959,6 @@ CONTAINS
         REAL(DP) :: df_lim
         REAL(DP) :: t_min, t_max
         LOGICAL :: wolfe
-        REAL(DP), PARAMETER :: asc=1.1_DP
 
         p_nrm=dlbfgs%p_nrm
         pg=dlbfgs%pg
@@ -967,7 +966,8 @@ CONTAINS
 
         IF (ls_prms%alpha_sc>R_ZERO) THEN
             alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-            alpha=MIN(R_ONE, alpha*asc**(dlbfgs%K))
+        ELSEIF (dlbfgs%K==1) THEN
+            alpha=0.5_DP*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
         ELSE
             alpha=R_ONE 
         ENDIF
@@ -997,6 +997,7 @@ CONTAINS
                 IF (f <= f0+ df_lim ) EXIT ARMIJO_LOOP
                 t_max=alpha
                 alpha=(t_max+t_min)/R_TWO
+                CALL PRINTF_LOG("FIRST WOLFE  CONDITION IS NOT SATISIFIED. New step size:", alpha)
             ENDDO ARMIJO_LOOP 
 
             CALL cb%grad_ptr(x_res, func_data, g)
@@ -1013,6 +1014,7 @@ CONTAINS
                 alpha=R_TWO*t_min
             ENDIF
 
+            CALL PRINTF_LOG("SECOND WOLFE  CONDITION IS NOT SATISIFIED. New step size:", alpha)
         ENDDO WOLFE_LOOP
 
         f0=f
