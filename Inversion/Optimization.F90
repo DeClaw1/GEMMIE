@@ -966,7 +966,7 @@ CONTAINS
 
         IF (ls_prms%alpha_sc>R_ZERO) THEN
             alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        ELSEIF (dlbfgs%K==1) THEN
+        ELSEIF (dlbfgs%K==0) THEN
             alpha=0.5_DP*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
         ELSE
             alpha=R_ONE 

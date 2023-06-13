@@ -17,6 +17,7 @@ MODULE INVERSE_SOLVER_MODULE
     USE ARRAYS_UTILITIES
     
     USE SOLVERS
+    USE CARTESIAN_OPERATORS_MODULE
     USE RESPONSES_MODULE
     USE STABILIZERS_MODULE
     USE RESPONSES_IO
@@ -76,6 +77,7 @@ MODULE INVERSE_SOLVER_MODULE
     PUBLIC :: CALCULATE_STABILIZER, SOLVE_INVERSE_PROBLEM
 CONTAINS
 
+!#define use_hess_1D
     SUBROUTINE SOLVE_INVERSE_PROBLEM(run_data_in, mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_in
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -977,7 +979,6 @@ CONTAINS
             ELSE
                 grad=inv_problem%grad(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
             ENDIF
-
             inv_problem%K_grad=inv_problem%K_grad+1
             CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
         END ASSOCIATE
@@ -1276,6 +1277,10 @@ CONTAINS
             inv_problem%grad, inv_problem%grad_per_cell)
 
         CALL GET_ARRAY_SUM(inv_problem%grad, inv_problem%mpi)
+#ifdef use_hess_1D
+        CALL ALLOCATE_SAME_SHAPE(inv_problem%grad, inv_problem%hess%add_diag)
+        inv_problem%hess%add_diag=inv_problem%grad
+#endif
 
         IF (inv_problem%store_grad) THEN
             IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
@@ -2391,6 +2396,7 @@ ENDSUBROUTINE
         ENDIF
     ENDFUNCTION
 
+
     SUBROUTINE MULT_INV_HESSIAN_APPROX(inv_problem, s, y, v_in, v_out)
         TYPE(INVERSE_PROBLEM), TARGET :: inv_problem    
         REAL(DP), INTENT(IN) :: s(:), y(:)
@@ -2422,20 +2428,13 @@ ENDSUBROUTINE
             pDP=>DISTRIBUTED_MV_PRODUCT_WRP
             fgmres_ctl%misfit=1.0E-12_DP
             fgmres_ctl%fgmres_maxit=1 
-            fgmres_ctl%fgmres_buf=50 
+            fgmres_ctl%fgmres_buf=25 
             fgmres_ctl%gmres_buf=5
 
-            DO 
-                inv_problem%st_work%work_dist=v_in*inv_problem%tau_hess
-                CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
-                    inv_problem%st_work%work_dist, v_out, pApply, pDP, info)
-                IF (info%stat==CONVERGED) EXIT
-                IF (inv_problem%tau_hess>R_ONE) EXIT
-                inv_problem%tau_hess=inv_problem%tau_hess*HF
-            ENDDO
-            IF (info%stat/=CONVERGED) THEN
-                v_out=v_in
-            ENDIF
+            inv_problem%st_work%work_dist=R_ZERO!v_in*inv_problem%tau_hess
+            CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
+                inv_problem%st_work%work_dist, v_out, pApply, pDP, info)
+
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -2467,8 +2466,14 @@ ENDSUBROUTINE
 
             v_out=y-work_out(Nm_loc(1):Nm_loc(2))&
                *inv_problem%lambda !Eq 7 Aggrawal et. al 2021
+#ifdef use_hess_1D
+           CALL MULT_HESSIAN_TO_VEC_APPROX_1D(inv_problem, s, work_out(Nm_loc(1):Nm_loc(2)))
+           CALL DISTRIBUTED_DOT_PRODUCT(work_out(Nm_loc(1):Nm_loc(2)), work_out(Nm_loc(1):Nm_loc(2)), s2, mpi)
+#else
+            work_out(Nm_loc(1):Nm_loc(2))=s
+#endif
 
-            CALL DISTRIBUTED_DOT_PRODUCT(s, v_out, sz, mpi)
+            CALL DISTRIBUTED_DOT_PRODUCT(work_out(Nm_loc(1):Nm_loc(2)), v_out, sz, mpi)
             CALL DISTRIBUTED_DOT_PRODUCT(v_out, v_out, z2, mpi)
 
             SELECTCASE (inv_problem%fwd_problem%run_data%inv_input%hess_type)
@@ -2480,7 +2485,7 @@ ENDSUBROUTINE
                     inv_problem%tau_hess=MAX(SQRT(z2/s2), tau_min)
                 CASE DEFAULT
             ENDSELECT
-
+        PRINT*, 'FGMRES ##',inv_problem%tau_hess
 
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -2501,6 +2506,7 @@ ENDSUBROUTINE
         TYPE(INVERSE_PROBLEM) :: inv_problem    
         REAL(DP), INTENT(IN)  :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
+        REAL(DP), PARAMETER :: lambda2=0.0_DP
 
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
@@ -2513,10 +2519,19 @@ ENDSUBROUTINE
             CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem)
             CALL BROADCAST(work_out, mpi)  
 
-            v_out=work_out(Nm_loc(1):Nm_loc(2))
-            v_out=v_out*inv_problem%lambda
-            v_out=v_out+v_in*inv_problem%tau_hess 
+#ifdef use_hess_1D
+            CALL MULT_HESSIAN_TO_VEC_APPROX_1D(inv_problem, v_in, v_out)
 
+#else
+            v_out=v_in
+#endif
+
+            v_out=v_out*inv_problem%tau_hess 
+            v_out=v_out+work_out(Nm_loc(1):Nm_loc(2))*inv_problem%lambda
+            
+#ifdef use_hess_1D
+            v_out=v_out+v_in*lambda2
+#endif
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -2557,5 +2572,125 @@ ENDSUBROUTINE
             TYPE IS (INVERSE_PROBLEM)
                 CALL MULT_INV_HESSIAN_APPROX(H,s, y, v_in, v_out) 
         ENDSELECT
+    ENDSUBROUTINE
+
+
+    SUBROUTINE MULT_HESSIAN_TO_VEC_APPROX_1D(inv_problem, v_in, v_out)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN) :: v_in(:)
+        REAL(DP), INTENT(OUT) :: v_out(:)
+        INTEGER :: Isrc, Ns
+        INTEGER :: SRC_HASH
+
+        CALL ALLOCATE_SAME_SHAPE(inv_problem%m_data%m, inv_problem%hess%v_in)
+        CALL ALLOCATE_SAME_SHAPE(inv_problem%m_data%m, inv_problem%hess%v_out)
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, mpi=>inv_problem%mpi, &
+                fwd_fields=>inv_problem%fwd_problem%res_fields, &
+                adj_fields=>inv_problem%adjoint_fields, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                hess=>inv_problem%hess, &
+                m_data=>inv_problem%m_data, &
+                OP_cache=>inv_problem%fwd_problem%OP_tree%Cached_OP)
+
+            hess%v_in(Nm_loc(1):Nm_loc(2))=v_in
+            CALL GATHER_ARRAY(hess%v_in, mpi)
+            CALL VEC_TO_SIGMA(m_data, hess%v_in)
+
+            Ns=SIZE(adj_fields%fields)
+            CALL ALLOCATE_SAME_SHAPE(fwd_fields%fields(1)%E_sol_cart, hess%E_tmp_cart)
+            CALL ALLOCATE_SAME_SHAPE(fwd_fields%fields(1)%E_sol_cart, hess%E_tmp_cart2)
+            inv_problem%hess%v_out=R_ZERO
+            ALL_SOURCES: DO Isrc=1, Ns
+                SRC_HASH=GET_OP_HASH(run_data, Isrc)
+
+                CALL MULT_FIELD_TO_VECTOR(fwd_fields%fields(Isrc)%E_sol_cart, hess%v_in, &
+                    m_data, hess%E_tmp_cart)
+                CALL APPLY_OPERATOR_A2A(OP_cache%A2A_OP(SRC_HASH)%p, hess%E_tmp_cart,hess%E_tmp_cart2)
+                ! SOLVE IE EQUATION with RHS in hess%E_tmp_cart2 ))
+                CALL INTEGRATE_FIELDS_PRODUCT_CART(hess%E_tmp_cart2, adj_fields%fields(Isrc)%E_sol_cart, &
+                    m_data, hess%v_out)
+
+                CALL MULT_FIELD_TO_VECTOR(adj_fields%fields(Isrc)%E_sol_cart, hess%v_in, &
+                    m_data, hess%E_tmp_cart)
+                CALL APPLY_OPERATOR_A2A(OP_cache%A2A_OP(SRC_HASH)%p, hess%E_tmp_cart,hess%E_tmp_cart2)
+                ! SOLVE IE EQUATION with RHS in hess%E_tmp_cart2 ))
+                CALL INTEGRATE_FIELDS_PRODUCT_CART(hess%E_tmp_cart2, fwd_fields%fields(Isrc)%E_sol_cart, &
+                    m_data, hess%v_out)
+            ENDDO  ALL_SOURCES
+            CALL GET_ARRAY_SUM(hess%v_out, mpi)
+
+            CALL VEC_TO_SIGMA(m_data, hess%v_out)
+            CALL PREPARE_HESS_ADD_DIAG(inv_problem)
+
+            v_out=hess%v_out(Nm_loc(1):Nm_loc(2))
+            v_out=v_out+hess%add_diag(Nm_loc(1):Nm_loc(2))*v_in
+            
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE VEC_TO_SIGMA(m_data, v_out)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: v_out(:)
+        INTEGER :: I
+        REAL(DP) :: tmp
+
+        IF (ALLOCATED(m_data%m_weights)) THEN
+            DO I=1, SIZE(v_out)
+                tmp=v_out(I)
+                tmp=tmp*Diff_Sigma_By_M(m_data, I)
+                tmp=tmp*m_data%m_weights(I)
+                v_out(I)=tmp
+            ENDDO
+        ELSE
+            DO I=1, SIZE(v_out)
+                tmp=v_out(I)
+                tmp=tmp*Diff_Sigma_By_M(m_data, I)
+                v_out(I)=tmp
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE MULT_FIELD_TO_VECTOR(E_in, sg_vec, m_data, E_out)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: sg_vec(:)
+        COMPLEX(DP), INTENT(IN) :: E_in   (:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+        COMPLEX(DP), INTENT(INOUT) :: E_out(:,:,:,:,:,:, LBOUND(m_data%mask,3):)
+
+        INTEGER :: Iz, Ix, Iy, Ny_loc(2), L
+        Ny_loc(1)=LBOUND(m_data%mask,3)
+        Ny_loc(2)=UBOUND(m_data%mask,3)
+        DO Iy=Ny_loc(1), Ny_loc(2)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        E_out(Iz,:,:,:,:,Ix, Iy)=E_in(Iz,:,:,:,:,Ix, Iy)*sg_vec(L)
+                    ELSE
+                        E_out(Iz,:,:,:,:,Ix, Iy)=C_ZERO
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO 
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_HESS_ADD_DIAG(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I
+
+        ASSOCIATE( &
+                m_data=>inv_problem%m_data, &
+                hess=>inv_problem%hess)
+            DO I=1, SIZE(inv_problem%grad)
+                hess%add_diag(I)=Diff2_Sigma_By_M2(m_data, I)*hess%add_diag(I)
+            ENDDO
+            IF (ALLOCATED(m_data%m_weights)) THEN
+                DO I=1, SIZE(inv_problem%grad)
+                    hess%add_diag(I)=hess%add_diag(I)*m_data%m_weights(I)**2
+                ENDDO
+            ENDIF
+
+        END ASSOCIATE
     ENDSUBROUTINE
 ENDMODULE

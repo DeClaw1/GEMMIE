@@ -123,13 +123,14 @@ CONTAINS
         TYPE(RESULT_INFO), INTENT(IN) ::info
         CHARACTER(len=1024):: message
         CHARACTER(LEN=*), PARAMETER  :: info_fmt = "(A, I6, A, ES10.2E2)"
+        CHARACTER(LEN=*), PARAMETER  :: info_fmt2 = "(A, I6, A, ES10.2E2, A,  ES10.2E2)"
 
         SELECT CASE (info%stat) 
             CASE(CONVERGED)
                 WRITE(message,info_fmt) 'GFGMRES converged in', info%Iterations, &
                     &' iterations with misfit:',info%be 
             CASE(NON_TRUE_CONVERGED) 
-                WRITE(message,info_fmt) 'GFGMRES  more or less converged in', info%Iterations, &
+                WRITE(message,info_fmt2) 'GFGMRES  more or less converged in', info%Iterations, &
                     &' iterations with Arnoldy misfit',info%bea, &
                     &' and true misfit', info%be   
             CASE (NON_CONVERGED)  

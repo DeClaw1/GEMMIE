@@ -2609,7 +2609,7 @@ CONTAINS
                     ENDIF
             TYPE IS (OPERATOR_D2D_MATCH_CART)
                 IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
-                    CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
+                    CALL APPLY_OPERATOR_A2A(A2A_OP, Currents(I_op)%J_ext_cart,&
                         fields(I_op)%E_bkg_add_cart, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
                     CALL ADD_TO(fields(I_op)%E_bkg_cart, fields(I_op)%E_bkg_add_cart)
                 ENDIF
@@ -2632,7 +2632,7 @@ CONTAINS
                 ENDIF
             TYPE IS (OPERATOR_D2D_MATCH_CART)
                 IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
-                    CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Currents(I_op)%J_ext_cart,&
+                    CALL APPLY_OPERATOR_A2A(A2A_OP, Currents(I_op)%J_ext_cart,&
                         fields(I_op)%E_bkg_cart, APPLY_GREENS_TENSOR_TO_CURRENT)
                 ENDIF
             CLASS DEFAULT
@@ -2717,7 +2717,7 @@ CONTAINS
 
             CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, TMP)
 
-            CALL APPLY_OPERATOR_A2A_CART(A2A_OP, TMP,&
+            CALL APPLY_OPERATOR_A2A(A2A_OP, TMP,&
                 TMP2, APPLY_GREENS_TENSOR_TO_FIELD)
 
             IF (ALLOCATED(fields%E_bkg_add_cart)) THEN

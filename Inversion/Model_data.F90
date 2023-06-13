@@ -96,6 +96,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
     PUBLIC :: M_TO_LOG_SIGMA, DER_LOG_SIGMA_BY_M, M_TO_SIGMA
     PUBLIC :: M_2_M_DATA, SIGMA_TO_M, UPDATE_M_BY_Sigma
+    PUBLIC :: Diff2_Sigma_By_M2
 
     PUBLIC :: SAVE_GRADIENT_DATA
 
@@ -441,6 +442,16 @@ CONTAINS
         RES=RES*(u_bnd-l_bnd)/(R_ONE+RES)**2
     ENDFUNCTION
 
+    ELEMENTAL FUNCTION LR_TRANSFORM_INV_DER2_V2(v, u_bnd, l_bnd) RESULT(RES)
+        REAL(DP), INTENT(IN) :: v, u_bnd, l_bnd
+        REAL(DP) :: RES
+        REAL(DP) :: Q
+        Q=EXP_Z(-ABS(v))
+        RES=(Q+R_ONE)**3
+        RES=((R_ONE-Q)*Q*(u_bnd-l_bnd))/RES
+        RES=-SIGN(RES, v)
+    ENDFUNCTION
+
     ELEMENTAL FUNCTION LR_TRANSFORM_INV_DER_X(x, u_bnd, l_bnd) RESULT(RES)
         REAL(DP), INTENT(IN) :: x, u_bnd, l_bnd
         REAL(DP) :: RES
@@ -481,6 +492,19 @@ CONTAINS
                 RES=LR_TRANSFORM_INV_DER_V(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
                 RES=LR2_TRANSFORM_INV_DER_V(m_data%m(L), m_data%sigma0, m_data%u_bnd(L), m_data%l_bnd(L))
+        ENDSELECT
+    ENDFUNCTION
+
+    FUNCTION Diff2_Sigma_By_M2(m_data, L) RESULT(RES)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: RES
+        SELECTCASE (m_data%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                RES=LOG_TRANSFORM_INV_DER_V(m_data%m(L), m_data%sigma0)
+            CASE(M_AS_LOG_RT_SIGMA)
+                RES=LR_TRANSFORM_INV_DER2_V2(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
         ENDSELECT
     ENDFUNCTION
     

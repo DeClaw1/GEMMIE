@@ -22,6 +22,15 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: work_dist(:)
     ENDTYPE
 
+    TYPE :: HESSIAN_WORK_ARRAYS
+        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart( :, :, :, :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart2( :, :, :, :, :, :, :)
+        REAL(DP), ALLOCATABLE :: xi(:)
+        REAL(DP), ALLOCATABLE :: v_in(:)
+        REAL(DP), ALLOCATABLE :: v_out(:)
+        REAL(DP), ALLOCATABLE  :: add_diag(:)
+    ENDTYPE
+
     TYPE FORWARD_PROBLEM
         TYPE (RUN_INPUT) :: run_data
         TYPE (FIELDS_TREE)  :: res_fields
@@ -68,6 +77,7 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: x_work(:)
         TYPE (STABILIZER_WORK_ARRAYS) :: st_work
         REAL(DP) :: tau_hess=R_ZERO
+        TYPE (HESSIAN_WORK_ARRAYS) :: hess
     ENDTYPE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM
