@@ -21,6 +21,11 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: work_out(:)
         REAL(DP), ALLOCATABLE :: work_dist(:)
     ENDTYPE
+    
+    INTEGER, PUBLIC, PARAMETER :: HESSIAN_OL=1
+    INTEGER, PUBLIC, PARAMETER :: HESSIAN_STAB=2
+    INTEGER, PUBLIC, PARAMETER :: HESSIAN_1D=3
+
 
     TYPE :: HESSIAN_WORK_ARRAYS
         COMPLEX(DP), ALLOCATABLE :: E_tmp_cart( :, :, :, :, :, :, :)
@@ -76,7 +81,10 @@ MODULE PROBLEMS_MODULE
         INTEGER :: Nm_loc(2)
         REAL(DP), ALLOCATABLE :: x_work(:)
         TYPE (STABILIZER_WORK_ARRAYS) :: st_work
-        REAL(DP) :: tau_hess=R_ZERO
+        !--------------------------------------------------------------------!
+        INTEGER :: HESSIAN_APPROX_TP=HESSIAN_OL
+        REAL(DP) :: tau_hess(3)=R_ZERO
+        INTEGER :: I_hess=2
         TYPE (HESSIAN_WORK_ARRAYS) :: hess
     ENDTYPE
 

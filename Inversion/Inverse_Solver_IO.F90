@@ -296,6 +296,13 @@ CONTAINS
         CALL BROADCAST(N_u, mpi)
         CALL BROADCAST(K, mpi)
         CALL BROADCAST(dlbfgs%f, mpi)
+        CALL BROADCAST(dlbfgs%gk_nrm, mpi)
+        CALL BROADCAST(dlbfgs%p_nrm, mpi)
+        CALL BROADCAST(dlbfgs%pg, mpi)
+        CALL BROADCAST(dlbfgs%theta, mpi)
+
+
+
         N_loc=GET_SUB_ARRAY_INDEXES(N_u, mpi)
         L_loc=N_loc(2)-N_loc(1)+1
         CALL ALLOCATE_LBFGS_ARRAYS(L_mem, N_u, L_loc, dlbfgs)

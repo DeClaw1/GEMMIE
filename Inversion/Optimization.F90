@@ -744,7 +744,7 @@ CONTAINS
                     x_res, f, g, K, K2, K_ln, conv)
             ELSE
                 CALL LOGGER('SAME')
-                K=dlbfgs%K
+                K=dlbfgs%K+1
                 K2=0
                 f=dlbfgs%f
             ENDIF

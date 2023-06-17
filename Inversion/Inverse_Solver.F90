@@ -77,7 +77,7 @@ MODULE INVERSE_SOLVER_MODULE
     PUBLIC :: CALCULATE_STABILIZER, SOLVE_INVERSE_PROBLEM
 CONTAINS
 
-!#define use_hess_1D
+#define use_hess_1D
     SUBROUTINE SOLVE_INVERSE_PROBLEM(run_data_in, mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_in
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -540,6 +540,7 @@ CONTAINS
                 pH=>NULL()
             ELSE
                 pH=>MULT_INV_HESSIAN_APPROX_WRP
+                inv_problem%HESSIAN_APPROX_TP=inv_params%hess_type
             ENDIF
             pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
             p_inv_problem=>inv_problem
@@ -2407,7 +2408,6 @@ ENDSUBROUTINE
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
         PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: pDP
         TYPE(RESULT_INFO)::info
-        REAL(DP), PARAMETER :: HF=10.0_DP
 
 
         CALL PREPARE_STAB_WORK_ARRAYS(inv_problem)
@@ -2418,20 +2418,25 @@ ENDSUBROUTINE
                 work_out=>inv_problem%st_work%work_out)
 
             CALL FIND_OPTIMAL_SC_FACTOR(inv_problem, s, y, v_out)
-            IF (inv_problem%tau_hess< R_ZERO) THEN
+            IF (inv_problem%tau_hess(3)< R_ZERO) THEN
                 v_out=v_in
                 RETURN
             ENDIF
+           IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_OL) THEN
+                v_out=v_in*inv_problem%tau_hess(1)
+               RETURN
+           ENDIF
 
             pA=>inv_problem
             pApply=>MULT_HESSIAN_APPROX_WRP
             pDP=>DISTRIBUTED_MV_PRODUCT_WRP
             fgmres_ctl%misfit=1.0E-12_DP
             fgmres_ctl%fgmres_maxit=1 
-            fgmres_ctl%fgmres_buf=25 
-            fgmres_ctl%gmres_buf=5
+            fgmres_ctl%fgmres_buf=50 
+            fgmres_ctl%gmres_buf=25
 
-            inv_problem%st_work%work_dist=R_ZERO!v_in*inv_problem%tau_hess
+            
+            inv_problem%st_work%work_dist=R_ZERO
             CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
                 inv_problem%st_work%work_dist, v_out, pApply, pDP, info)
 
@@ -2459,6 +2464,13 @@ ENDSUBROUTINE
                     RETURN
             ENDIF
 
+            IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_OL) THEN
+                CALL DISTRIBUTED_DOT_PRODUCT(s, y, sz, mpi)
+                CALL DISTRIBUTED_DOT_PRODUCT(y, y, z2, mpi)
+                inv_problem%tau_hess=sz/z2
+                RETURN
+            ENDIF
+
             work_in(Nm_loc(1):Nm_loc(2))=s
             CALL GATHER_ARRAY(work_in, mpi)
             CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem)
@@ -2466,26 +2478,21 @@ ENDSUBROUTINE
 
             v_out=y-work_out(Nm_loc(1):Nm_loc(2))&
                *inv_problem%lambda !Eq 7 Aggrawal et. al 2021
-#ifdef use_hess_1D
-           CALL MULT_HESSIAN_TO_VEC_APPROX_1D(inv_problem, s, work_out(Nm_loc(1):Nm_loc(2)))
-           CALL DISTRIBUTED_DOT_PRODUCT(work_out(Nm_loc(1):Nm_loc(2)), work_out(Nm_loc(1):Nm_loc(2)), s2, mpi)
-#else
-            work_out(Nm_loc(1):Nm_loc(2))=s
-#endif
+           IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_1D) THEN
+               CALL MULT_HESSIAN_TO_VEC_APPROX_1D(inv_problem, s, work_out(Nm_loc(1):Nm_loc(2)))
+               CALL DISTRIBUTED_DOT_PRODUCT(work_out(Nm_loc(1):Nm_loc(2)), work_out(Nm_loc(1):Nm_loc(2)), s2, mpi)
+           ELSE
+               work_out(Nm_loc(1):Nm_loc(2))=s
+           ENDIF
 
             CALL DISTRIBUTED_DOT_PRODUCT(work_out(Nm_loc(1):Nm_loc(2)), v_out, sz, mpi)
             CALL DISTRIBUTED_DOT_PRODUCT(v_out, v_out, z2, mpi)
 
-            SELECTCASE (inv_problem%fwd_problem%run_data%inv_input%hess_type)
-                CASE (1)
-                    inv_problem%tau_hess=MAX(sz/s2, tau_min)
-                CASE (2)
-                    inv_problem%tau_hess=MAX(z2/sz, tau_min)
-                CASE (3)
-                    inv_problem%tau_hess=MAX(SQRT(z2/s2), tau_min)
-                CASE DEFAULT
-            ENDSELECT
-        PRINT*, 'FGMRES ##',inv_problem%tau_hess
+            inv_problem%tau_hess(1)=MAX(sz/s2, tau_min)
+            inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
+            inv_problem%tau_hess(3)=MAX(z2/sz, tau_min)
+            inv_problem%I_hess=2
+            CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
 
         ENDASSOCIATE
     ENDSUBROUTINE
@@ -2518,20 +2525,18 @@ ENDSUBROUTINE
             CALL GATHER_ARRAY(work_in, mpi)
             CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem)
             CALL BROADCAST(work_out, mpi)  
+            IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_1D) THEN
+                CALL MULT_HESSIAN_TO_VEC_APPROX_1D(inv_problem, v_in, v_out)
+            ELSE
+                v_out=v_in
+            ENDIF
 
-#ifdef use_hess_1D
-            CALL MULT_HESSIAN_TO_VEC_APPROX_1D(inv_problem, v_in, v_out)
-
-#else
-            v_out=v_in
-#endif
-
-            v_out=v_out*inv_problem%tau_hess 
+            v_out=v_out*inv_problem%tau_hess(inv_problem%I_hess) 
             v_out=v_out+work_out(Nm_loc(1):Nm_loc(2))*inv_problem%lambda
             
-#ifdef use_hess_1D
-            v_out=v_out+v_in*lambda2
-#endif
+            IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_1D) THEN
+                v_out=v_out+v_in*lambda2
+            ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE
 
