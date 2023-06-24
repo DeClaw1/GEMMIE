@@ -176,6 +176,10 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
                 tmp=tmp*lbfgs%rho(J)
                 p_out=p_out+lbfgs%s(:,J)*(lbfgs%alpha(J)-tmp)
             ENDDO
+!#define cull_p
+#ifdef cull_p
+            CALL CULL_P(lbfgs, p_out)
+#endif
 
             CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
             lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
@@ -192,6 +196,24 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             ENDIF
             lbfgs%p=p_out
         ENDSUBROUTINE
+
+        SUBROUTINE CULL_P(lbfgs, p)
+            TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
+            REAL(DP), INTENT(INOUT) :: p(:)
+            REAL(DP) :: p_av, x, y
+            INTEGER :: I
+            REAL(DP), PARAMETER :: TH=2.0_DP
+            CALL lbfgs%CALC_DP(p, p, lbfgs%p_nrm,  lbfgs%A)
+            lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
+            p_av=lbfgs%p_nrm/SQRT(REAL(lbfgs%N_u, DP))
+            p_av=p_av*TH
+            DO I=1, SIZE(p)
+                y=ABS(p(I))
+                x=MIN(y, p_av)
+                p(I)=SIGN(x, p(I))
+            ENDDO
+        ENDSUBROUTINE
+
 
         SUBROUTINE SIMPLE_DOT_PRODUCT(a, b, res, func_inst)
             REAL(DP), INTENT(IN):: a(:), b(:)

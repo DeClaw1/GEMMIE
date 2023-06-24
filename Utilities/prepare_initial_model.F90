@@ -102,6 +102,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         CALL LOAD_SIGA(TRIM(input%siga), m_data%siga)
     ENDIF
 
+
     IF (ALLOCATED(input%max_siga)) THEN
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, max_siga)
         CALL LOAD_SIGA(TRIM(input%max_siga), max_siga)
@@ -149,6 +150,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     ENDIF
 
     CALL UPDATE_SIGMA(m_data)
+   
     IF (input%weight_cells_2D) THEN
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
         ! CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)

@@ -195,6 +195,7 @@ Utilities/project_coords.F90
 Utilities/project_data.F90
 Utilities/reshape_dataset.F90
 Utilities/responses2txt.F90
+Utilities/smooth_model.F90
 Utilities/update_init_model.F90
 Utilities/validate_input.F90
 gemmie.F90

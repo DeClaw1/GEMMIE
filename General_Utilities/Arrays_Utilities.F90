@@ -819,33 +819,54 @@ CONTAINS
 #endif
 
     FUNCTION BIN_SEARCH_INTERVAL(X, V) RESULT(I_RES)
-        REAL(DP),              INTENT(IN) :: X(:)
-        REAL(DP),              INTENT(IN) :: V
-        INTEGER                       :: I_RES
-        INTEGER :: I1, I2
+        REAL(DP),   INTENT(IN) :: X(:)
+        REAL(DP),   INTENT(IN) :: V
+        INTEGER    :: I_RES
+        INTEGER :: N      
+        INTEGER ::  I2, IC
 
-        I1 = 1
-        I2 = SIZE(X)
-
-        IF (V <= X(1)) THEN
-            I_RES = -1
+        N = SIZE(X)
+        I_RES = 1
+        IF (V< X(1)) THEN
+            I_RES=-1
+            RETURN
+        ELSEIF (V>X(N)) THEN
+            I_RES=-N
             RETURN
         ENDIF
 
-        IF (V >= X(SIZE(X))) THEN
-            I_RES = -SIZE(X)
-            RETURN
-        ENDIF
-        ! binary search
-        DO WHILE (I2 > (I1 + 1))
-            I_RES = (I2 + I1) / 2
-            IF  (X(I_RES) < V) THEN
-                I1 = I_RES
-            ELSE IF (X(I_RES) > V) THEN
-                I2 = I_RES
+        IF (N < 2) THEN
+            PRINT*, "SHORT ARRAY"
+            STOP 25
+        ELSEIF (N == 2) THEN
+            I_RES = 1
+        ELSEIF (N == 3) THEN
+            IF (V <= X(2)) THEN ! FIRST ELEMENT
+                I_RES = 1
             ELSE
-                RETURN
-            ENDIF
-        ENDDO
+                I_RES = 2
+            END IF
+        ELSEIF (V <= X(1)) THEN ! LEFT END
+            I_RES = 1
+        ELSEIF (V <= X(2)) THEN ! FIRST ELEMENT
+            I_RES = 1
+        ELSEIF (V <= X(3)) THEN ! SECOND ELEMENT
+            I_RES = 2
+        ELSEIF (V >= X(N)) THEN  ! RIGHT END
+            I_RES = -N
+        ELSE
+            ! BISECTION: XI(I_RES) <= X < XI(I2)
+            I_RES = 3;
+            I2 = N
+            DO
+                IF (I2 - I_RES == 1) EXIT
+                IC = I_RES + (I2 - I_RES)/2
+                IF (V >= X(IC)) THEN
+                    I_RES = IC
+                ELSE
+                    I2 = IC
+                ENDIF
+            ENDDO
+        ENDIF
     ENDFUNCTION
 ENDMODULE
