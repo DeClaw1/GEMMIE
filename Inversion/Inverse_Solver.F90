@@ -1406,7 +1406,7 @@ CONTAINS
                         IF (.NOT. IS_INTERSITE(Stations(Ist)%modelled_data(Irp)%resp_kind)) THEN
                             add_prm=GET_ADD_PRM_FOR_STATION_AND_RESP(inv_problem, Ist, Irp)
                             CALL CALCULATE_INSITE_RESPONSE_AT_STATION( &
-                                res_fields, Irp, Stations(Ist), add_prm)
+                                Irp, Stations(Ist), add_prm)
                         ENDIF
                     ENDDO
                 ENDIF
@@ -1458,9 +1458,8 @@ CONTAINS
 
     SUBROUTINE CALCULATE_ALL_INTERSITE_RESPONSES(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-        INTEGER :: Ibase, I_src
+        INTEGER :: Ibase
         COMPLEX(DP) :: F_b(6, SIZE(inv_problem%fwd_problem%run_data%Sources))
-        COMPLEX(DP) :: E(3), H(3)
         INTEGER :: I_st
 
         IF (.NOT. ALLOCATED(inv_problem%Base_stations)) RETURN
@@ -1494,8 +1493,7 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE CALCULATE_INSITE_RESPONSE_AT_STATION(all_fields, Irp, Station, add_prm)
-        TYPE(FIELDS_TREE), INTENT(IN) :: all_fields
+    SUBROUTINE CALCULATE_INSITE_RESPONSE_AT_STATION( Irp, Station, add_prm)
         INTEGER, INTENT(IN) :: Irp
         TYPE (STATION_TYPE), INTENT(INOUT) :: Station
         REAL(DP), INTENT(IN) :: add_prm
