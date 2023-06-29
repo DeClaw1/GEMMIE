@@ -2410,7 +2410,7 @@ ENDSUBROUTINE
         TYPE(RESULT_INFO)::info
 
 
-        CALL PREPARE_STAB_WORK_ARRAYS(inv_problem)
+        !CALL PREPARE_STAB_WORK_ARRAYS(inv_problem)
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
                 Nm_loc=>inv_problem%Nm_loc, &
@@ -2435,7 +2435,6 @@ ENDSUBROUTINE
             fgmres_ctl%fgmres_buf=50 
             fgmres_ctl%gmres_buf=25
 
-            
             inv_problem%st_work%work_dist=R_ZERO
             CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
                 inv_problem%st_work%work_dist, v_out, pApply, pDP, info)
@@ -2530,10 +2529,9 @@ ENDSUBROUTINE
             ELSE
                 v_out=v_in
             ENDIF
-
             v_out=v_out*inv_problem%tau_hess(inv_problem%I_hess) 
             v_out=v_out+work_out(Nm_loc(1):Nm_loc(2))*inv_problem%lambda
-            
+                        
             IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_1D) THEN
                 v_out=v_out+v_in*lambda2
             ENDIF

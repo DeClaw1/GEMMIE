@@ -87,8 +87,12 @@ CONTAINS
                 ENDSELECT 
                 stab=stab*inv_problem%stab_params(2, SK)
                 stab_grad=stab_grad*inv_problem%stab_params(2, SK)
+                IF (TRIM(inv_problem%fwd_problem%run_data%inv_input%solver_type)=='LBFGS2') THEN
+                    CALL PREPARE_STAB_WORK_ARRAYS(inv_problem)
+                ENDIF
             ENDIF
         END ASSOCIATE
+
     ENDSUBROUTINE
 
         SUBROUTINE CALCULATE_M_NORM2(m_data, mpi, m0, stab, grad)

@@ -52,6 +52,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: Nrf, Nst
         INTEGER, ALLOCATABLE :: all_st_ind(:)
+        INTEGER :: L
 
         inv_problem%fwd_problem%run_data=run_data_in
         inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
@@ -101,9 +102,12 @@ CONTAINS
             inv_problem%DD_E=R_ZERO
             CALL COLLECT_DISTORTION_MATRICIES(inv_problem)
             CALL LOGGER("Distortion matrix approach will be used!")
+            L=SIZE(inv_problem%D_E)
         ENDIF
         CALL INITIALAIZE_M(inv_problem)
         CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
+        L=inv_problem%m_data%L+L
+        inv_problem%Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
