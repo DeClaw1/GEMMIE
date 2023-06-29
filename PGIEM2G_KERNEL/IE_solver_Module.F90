@@ -166,7 +166,6 @@ MODULE IE_SOLVER_MODULE
 
         TYPE(SEQ_FGMRES_DATA_CMPLX)::seq_solver
         PROCEDURE (MATRIX_VECTOR_MULT_CMPLX),POINTER::Apply
-        PROCEDURE (MATRIX_VECTOR_MULT_CMPLX),POINTER::Apply_LW
         PROCEDURE (MANY_DOT_PRODUCTS_CMPLX),POINTER::MANYDP
         PROCEDURE (InformAboutIteration),POINTER::InformMe
         COMPLEX(REALPARM),ALLOCATABLE::solution(:),initial_guess(:),rhs(:)
@@ -183,7 +182,7 @@ MODULE IE_SOLVER_MODULE
         CHARACTER(LEN=2048,KIND=C_CHAR)::message 
         INTEGER::Nloc
         TYPE(GMRES_PARAMETERS)::params
-        INTEGER :: MM(fgmres_ctl%Nd)
+        INTEGER::MM(2)
         TYPE(RESULT_INFO)::info
 #ifndef IBM_Bluegene
         CLASS(*), POINTER :: pA
@@ -193,7 +192,6 @@ MODULE IE_SOLVER_MODULE
 
         full_time=GetTime()
         Apply=>FULL_APPLY
-        Apply_LW=>APPLY_LAYER_WISE
         MANYDP=>DISTRIBUTED_DOT_PRODUCT_WRP
         InformMe=>SIMPLE_INFORMER
         mpi=ie_op%mpi
@@ -203,11 +201,9 @@ MODULE IE_SOLVER_MODULE
         params%RESTART_RESIDUAL=.FALSE.
 
         MM(1)=fgmres_ctl%fgmres_buf
-        MM(2:)=fgmres_ctl%gmres_buf
-        
+        MM(2)=fgmres_ctl%gmres_buf
         Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-
-        CALL INIT_SEQ_FGMRES(seq_solver,Nloc, MM, SIZE(MM), params,Length)
+        CALL INIT_SEQ_FGMRES(seq_solver,Nloc,MM,2,params,Length)
 #ifndef IBM_Bluegene
         pA=>ie_op
 #else
@@ -219,12 +215,6 @@ MODULE IE_SOLVER_MODULE
 #else
         CALL SET_OPERATORS(seq_solver, Apply, MANYDP, informMe, pA%C)
 #endif
-
-
-#ifdef layer_wise
-        CALL SET_MV_OPERATOR(seq_solver, 2, Apply_LW, pA) 
-#endif
-
         comm=mpi%comm
         pcomm=C_LOC(comm)
 
@@ -349,58 +339,6 @@ MODULE IE_SOLVER_MODULE
             ENDIF
 
             ie_op%counter%mult_num=ie_op%counter%mult_num+1
-
-        CLASS DEFAULT 
-            CALL LOGGER("WRONG TYPE FOR OPERATOR A2A")
-            STOP 3
-        ENDSELECT
-    ENDSUBROUTINE
-
-    SUBROUTINE APPLY_LAYER_WISE (ie_op,v_in,v_out)
-        CLASS(*), POINTER, INTENT(IN) :: ie_op
-        COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-        COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
-        COMPLEX(REALPARM),TARGET::tmp_in(2*SIZE(v_in))
-        COMPLEX(REALPARM),TARGET::tmp_out(2*SIZE(v_out))
-        COMPLEX(REALPARM),POINTER::ptmp(:)
-        INTEGER::Nloc
-        INTEGER(MPI_CTL_KIND):: IERROR=0
-        SELECT TYPE (ie_op)
-        TYPE IS (Operator_A2A)
-            Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-            ptmp=>tmp_in(Nloc+1:)
-            ie_op%MULT_SYMM=>SIMPLE_ZSPMV_DIAG_ONLY
-            ie_op%MULT_ASYM=>SIMPLE_ZGEMV_DIAG_ONLY
-            IF (ie_op%real_space) THEN
-                CALL ZCOPY (Nloc, v_in, ONE, tmp_in, ONE)
-                Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-                CALL MPI_RECV(ptmp,Nloc, MPI_DOUBLE_COMPLEX,&
-                    & ie_op%mpi%partner, ie_op%mpi%partner+1,&
-                    &ie_op%mpi%comm,MPI_STATUS_IGNORE, IERROR)
-
-                CALL APPLY_PRECOND(ie_op,tmp_in,tmp_out)
-                Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-
-                CALL MPI_SEND(tmp_out(Nloc+1:),Nloc, MPI_DOUBLE_COMPLEX,&
-                    & ie_op%mpi%partner, ie_op%mpi%me+ie_op%mpi%comm_size+1,&
-                    &ie_op%mpi%comm, IERROR)
-                CALL ZCOPY (Nloc, tmp_out, ONE, v_out, ONE)
-
-            ELSE
-                CALL MPI_SEND(v_in,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
-                    & ie_op%mpi%me+1,ie_op%mpi%comm, IERROR)
-                CALL APPLY_IE_ZEROS(ie_op)
-                Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-
-                CALL MPI_RECV(v_out,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
-                    & ie_op%mpi%partner+ie_op%mpi%comm_size+1,&
-                    &ie_op%mpi%comm,MPI_STATUS_IGNORE,IERROR)
-            ENDIF
-
-            ie_op%counter%mult_num=ie_op%counter%mult_num+1
-
-            ie_op%MULT_SYMM=>SIMPLE_ZSPMV
-            ie_op%MULT_ASYM=>SIMPLE_ZGEMV
 
         CLASS DEFAULT 
             CALL LOGGER("WRONG TYPE FOR OPERATOR A2A")

@@ -1544,8 +1544,6 @@ CONTAINS
                 "Maximal number of FGMRES restarts", maxit)
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "Tolerance", &
                 "Tolerance for FGMRES", misfit)
-            CALL SET_IF_DEFINED(fgmres, "Nd", fgmres_ctl%Nd)
-
             fgmres_ctl%misfit=misfit
             fgmres_ctl%fgmres_maxit=maxit
             fgmres_ctl%fgmres_buf=buf_length
