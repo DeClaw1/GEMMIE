@@ -56,6 +56,11 @@ MODULE SEQ_FGMRES
     INTERFACE DELETE_SEQ_FGMRES
         MODULE PROCEDURE DELETE_SEQ_FGMRES_CMPLX
         MODULE PROCEDURE DELETE_SEQ_FGMRES_REAL
+    ENDINTERFACE
+
+    INTERFACE SET_MV_OPERATOR
+        MODULE PROCEDURE SET_MV_OPERATOR_CMPLX
+        MODULE PROCEDURE SET_MV_OPERATOR_REAL
     ENDINTERFACE 
 
     PUBLIC:: SEQ_FGMRES_DATA_CMPLX, SEQ_FGMRES_DATA_REAL
@@ -63,6 +68,8 @@ MODULE SEQ_FGMRES
     PUBLIC:: SET_DP_INSTANCE
     PUBLIC:: DELETE_SEQ_FGMRES
     PUBLIC :: SEQ_FGMRES_SOLVE_CMPLX, SEQ_FGMRES_SOLVE_REAL
+
+    PUBLIC :: SET_MV_OPERATOR
 CONTAINS
 
     SUBROUTINE INIT_SEQ_FGMRES_CMPLX(solver, N, M, depth, params, l)
@@ -129,7 +136,7 @@ CONTAINS
         IF (PRESENT(l)) l=full_length
     ENDSUBROUTINE
 
-    SUBROUTINE SET_OPERATORS_CMPLX(solver,apply,dp,inform_proc,A)
+    SUBROUTINE SET_OPERATORS_CMPLX(solver, apply, dp, inform_proc, A)
         TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         PROCEDURE(MATRIX_VECTOR_MULT_CMPLX),POINTER,INTENT(IN)::apply
         PROCEDURE(MANY_DOT_PRODUCTS_CMPLX),POINTER,INTENT(IN)::dp
@@ -146,14 +153,32 @@ CONTAINS
             &A, TMP, TMP)
 
         DO I=solver%Depth-1,1,-1
-            solver%solvers(I)%FF%ApplyOperator=>apply
+            CALL SET_MV_OPERATOR(solver, I, apply, A)
+
             NULLIFY(solver%solvers(I)%FF%PrecondLeft)
-            solver%solvers(I)%A=>A
             NULLIFY(solver%solvers(I)%MLeft)
             solver%solvers(I)%FF%MANYDP=>dp
             solver%solvers(I)%FF%Inform=>null_inform
         ENDDO
         solver%solvers(1)%FF%Inform=>Inform_proc
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_MV_OPERATOR_CMPLX(solver, K, apply, A)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
+        INTEGER, INTENT(IN) :: K
+        PROCEDURE(MATRIX_VECTOR_MULT_CMPLX),POINTER,INTENT(IN)::apply
+        CLASS(*), POINTER, INTENT(IN)::A
+        solver%solvers(K)%FF%ApplyOperator=>apply
+        solver%solvers(K)%A=>A
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_MV_OPERATOR_REAL(solver, K,  apply, A)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        INTEGER, INTENT(IN) :: K
+        PROCEDURE(MATRIX_VECTOR_MULT_REAL),POINTER,INTENT(IN)::apply
+        CLASS(*), POINTER, INTENT(IN)::A
+        solver%solvers(K)%FF%ApplyOperator=>apply
+        solver%solvers(K)%A=>A
     ENDSUBROUTINE
 
     SUBROUTINE SET_OPERATORS_REAL(solver,apply,dp,inform_proc,A)
@@ -173,9 +198,9 @@ CONTAINS
             &A, TMP, TMP)
 
         DO I=solver%Depth-1,1,-1
-            solver%solvers(I)%FF%ApplyOperator=>apply
+            CALL SET_MV_OPERATOR(solver, I, apply, A)
+            
             NULLIFY(solver%solvers(I)%FF%PrecondLeft)
-            solver%solvers(I)%A=>A
             NULLIFY(solver%solvers(I)%MLeft)
             solver%solvers(I)%FF%MANYDP=>dp
             solver%solvers(I)%FF%Inform=>null_inform

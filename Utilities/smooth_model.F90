@@ -25,6 +25,7 @@ PROGRAM SMOOTH_MODEL
     CHARACTER(len=*), PARAMETER :: flag_Nv="--N-vert"
     CHARACTER(len=*), PARAMETER :: flag_sg_max="--sigma-max"
     CHARACTER(len=*), PARAMETER :: flag_sg_min="--sigma-min"
+    CHARACTER(len=*), PARAMETER :: flag_r_max="--max-r-obs"
 
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -33,6 +34,7 @@ PROGRAM SMOOTH_MODEL
         INTEGER :: N_xy=-1
         INTEGER :: N_z=-1
         REAL(DP) :: sg_max=HUGE(R_ONE), sg_min=-R_ONE
+        REAL(DP) ::r_2_obs=HUGE(R_ONE)/4.0_DP
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -131,6 +133,7 @@ CONTAINS
             CALL LOAD_M_VALUES_BY_FNAME(inpt_prms%f_in, m_val, m_type, mod_info)
             CALL PRINTF_LOG('Misfit: ', mod_info)
             CALL PRINTF_LOG('N_flt: ', [Mxy, Mz])
+            CALL PRINTF_LOG('MAX R to obs: ', prms%r_2_obs)
             IF (m_type>=M_AS_LOG_SIGMA) THEN
                 CALL M_2_M_DATA(m_val, m_type, m_data)
             ELSE
@@ -170,11 +173,12 @@ CONTAINS
                         Mz2=MIN(Nz, Iz+Mz)
                         L=m_data%mask(Iz, Ix, Iy)
                         K=0
-                        IF (L>0) THEN
+                        IF (L>0 .AND. DIST_TO_OBS(run_data%CART_Anomaly, coords,  Ix, Iy, Iz) <prms%r_2_obs ) THEN
                             DO Jy= My1, My2
                                 DO Jx=Mx1, Mx2
                                     DO Jz=Mz1, Mz2
-                                        IF (m_data%mask(Jz, Jx, Jy)>0) THEN
+                                        IF (USE_FOR_SMOOTH(Jz, Jx, Jy, m_data, R_TWO*prms%r_2_obs, &
+                                            run_data%CART_Anomaly, coords)) THEN
                                             IF (m_data%siga(Jz, Jx, Jy)<=sig_u(L) .AND. m_data%siga(Jz, Jx, Jy)>=sig_l(L)) THEN
                                                 K=K+1
                                                 sig_tmp(K)=m_data%siga(Jz, Jx, Jy)
@@ -190,11 +194,11 @@ CONTAINS
                             ELSE
                                 siga(Iz, Ix, Iy)=m_data%siga(Iz, Ix, Iy)
                             ENDIF
-                        ELSE
+                        ELSEIF (L< 0) THEN
                             DO Jy= My1, My2
                                 DO Jx=Mx1, Mx2
                                     Jz=Iz
-                                    IF (m_data%mask(Iz, Jx, Jy)>0) THEN
+                                    IF (USE_FOR_SMOOTH(Jz, Jx, Jy, m_data, prms%r_2_obs, run_data%CART_Anomaly, coords)) THEN
                                         IF (m_data%siga(Jz, Jx, Jy)<=LOG_U_TH) THEN
                                             K=K+1
                                             sig_tmp(K)=m_data%siga(Iz, Jx, Jy)
@@ -209,6 +213,8 @@ CONTAINS
                             ELSE
                                 siga(Iz, Ix, Iy)=m_data%siga(Iz, Ix, Iy)
                             ENDIF
+                        ELSE
+                                siga(Iz, Ix, Iy)=m_data%siga(Iz, Ix, Iy)
                         ENDIF
                     ENDDO
                 ENDDO
@@ -226,6 +232,23 @@ CONTAINS
             CALL SAVE_CONDUCTIVITY_DATA(f_out, siga, mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
+
+
+    FUNCTION USE_FOR_SMOOTH(Jz, Jx, Jy, m_data, r_th, domain, coords) RESULT(RES)
+        INTEGER, INTENT(IN) :: Jz, Jx, Jy
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: r_th
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: domain
+        REAL(DP), INTENT(IN) :: coords(:,:)
+        LOGICAL :: RES
+
+        RES=m_data%mask(Jz, Jx, Jy)>0
+        IF (r_th>R_ZERO) THEN
+            RES=RES .AND.  DIST_TO_OBS(domain, coords,  Jx, Jy, Jz) <r_th
+            RES= RES .AND. m_data%mask(1, Jx, Jy)>0
+        ENDIF
+    ENDFUNCTION
+
 
     SUBROUTINE BLEND_WITH_OLD(siga_old, siga_new, anomaly, coords)
         REAL(DP), INTENT(IN) :: siga_old(:,:,:)
@@ -247,6 +270,33 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+    
+    FUNCTION DIST_TO_OBS(anomaly, coords,  Ix, Iy, Iz) RESULT(RES)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        REAL(DP), INTENT(IN) :: coords(:,:)
+        INTEGER, INTENT(IN) ::  Ix, Iy
+        INTEGER, INTENT(IN), OPTIONAL  :: Iz
+        REAL(DP) :: RES
+        INTEGER ::  Ir
+        REAL(DP) :: x0, y0, z0
+        REAL(DP) :: r2, s
+        
+
+        y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
+        x0=-anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
+        IF (PRESENT(Iz)) THEN
+            z0=SUM(anomaly%z(Iz-1:Iz))/R_TWO
+        ELSE
+            z0=R_ZERO
+        ENDIF
+        s=HUGE(r2)
+        DO Ir=1, SIZE(coords,2)
+            r2=  (x0-coords(1, Ir))**2&
+                +(y0-coords(2, Ir))**2 +z0**2
+            s=MIN(s,r2) 
+        ENDDO
+        RES=SQRT(s)
+    ENDFUNCTION
 
     SUBROUTINE WEIGHTED_INV_DISTANCES_2D(anomaly, coords,  Ix, Iy, W, pow)
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
@@ -258,7 +308,7 @@ CONTAINS
         REAL(DP) :: x0, y0
         REAL(DP) :: r2, s, pp
         INTEGER, PARAMETER :: D_POW=3
-        REAL(DP), PARAMETER :: R_LIM=50e3_DP**2
+        REAL(DP), PARAMETER :: R_LIM=50e3_DP
         
         pp=D_POW
 
@@ -272,9 +322,9 @@ CONTAINS
                 +(y0-coords(2, Ir))**2
             s=MIN(s,r2) 
         ENDDO
+        s=DIST_TO_OBS(anomaly, coords,  Ix, Iy)
 
         s=MAX(s/R_LIM, R_ONE)
-        s=SQRT(s)
         s=s**pp
         W=R_ONE/s
     ENDSUBROUTINE
@@ -323,6 +373,10 @@ CONTAINS
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 READ(arg, *) input%sg_min
+            CASE(flag_r_max)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                READ(arg, *) input%r_2_obs
             CASE DEFAULT
                 PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
             ENDSELECT

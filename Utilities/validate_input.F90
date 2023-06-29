@@ -21,6 +21,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE INFORMATION_MODULE
     USE CARTESIAN_OPERATORS_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
+    USE INVERSE_SOLVER_MODULE
     IMPLICIT NONE
 
 
@@ -129,7 +130,7 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
         INTEGER :: I, K
-        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:)
+        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:), p(:)
         TYPE( LBFGS_DATA) :: lbfgs_prms
         TYPE(LBFGS_DATA_TYPE) :: dlbfgs
 
@@ -197,7 +198,7 @@ CONTAINS
                                 ALLOCATE(lbfgs_prms%state)
                                 CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
                             CASE ("LBFGS2")
-                                CALL LOAD_DLBFGS_STATE(dlbfgs, mpi, inv_params%lbfgs_state_in)
+                                CALL CHECK_LBFGS2(inv_problem)
                             CASE DEFAULT
                                 CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                                     &//run_data%inv_input%solver_type)
@@ -304,4 +305,39 @@ CONTAINS
          END ASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE CHECK_LBFGS2(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
+        CLASS(*), POINTER :: p_inv_problem
+        PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER :: pH
+        PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER :: pDP
+        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
+        REAL(DP), ALLOCATABLE  :: p(:)
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                f=>inv_problem%t_func,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                Nm_loc=>inv_problem%Nm_loc)
+            Nm_loc=GET_SUB_ARRAY_INDEXES(m_data%L, mpi)
+            IF (inv_params%hess_type==0 ) THEN
+                pH=>NULL()
+            ELSE
+                pH=>MULT_INV_HESSIAN_APPROX_WRP
+                inv_problem%HESSIAN_APPROX_TP=inv_params%hess_type
+            ENDIF
+            pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
+            p_inv_problem=>inv_problem
+
+            CALL LOAD_DLBFGS_STATE(dlbfgs, mpi,&
+                inv_params%lbfgs_state_in)
+            dlbfgs%Mult_H=>pH
+            dlbfgs%CALC_DP=>pDP
+            dlbfgs%A=>p_inv_problem
+            ALLOCATE(p(SIZE(dlbfgs%gk)))
+            CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
+
+         END ASSOCIATE
+    ENDSUBROUTINE
 ENDPROGRAM

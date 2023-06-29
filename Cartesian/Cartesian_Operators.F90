@@ -386,7 +386,7 @@ CONTAINS
         fgmres%fgmres_maxit     = fgmres_ctl%fgmres_maxit
         fgmres%gmres_buf        = fgmres_ctl%gmres_buf
         fgmres%fgmres_buf       = fgmres_ctl%fgmres_buf
-
+        fgmres%Nd       = fgmres_ctl%Nd
         IF (ALLOCATED(E0)) THEN
             CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E0, A2A_op%mpi, pE0)
             CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
