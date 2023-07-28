@@ -666,6 +666,7 @@ CONTAINS
                 SELECTTYPE(new_data)
                     TYPE IS (LOGICAL)
                         func_data%prev_sol_as_guess=new_data
+                        func_data%f_prev=func_data%t_func
                 ENDSELECT
         ENDSELECT
     ENDSUBROUTINE
@@ -812,6 +813,7 @@ CONTAINS
         LOGICAL :: in_bnd
         INTEGER :: Nm, I
         REAL(DP) :: m_diff(3)
+        REAL(DP) :: prev_f
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
                 L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
@@ -852,18 +854,27 @@ CONTAINS
             CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
 
-            CALL CALCULATE_TARGET_FUNCTION(inv_problem)
-            
-            CALL SAVE_RESPONSES(inv_problem%stations, inv_problem%K_func, mpi,&
-                inv_problem%fwd_problem%run_data%inv_input%final_responses)
-            IF (mpi%master) THEN
-                IF ( use_dm ) THEN
-                    CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
-                        m_data, inv_problem%D_E , inv_problem%K_func, inv_problem%resp_misfit2) 
-                ELSE
-                    CALL SAVE_M_DATA(inv_params%final_model_file, m_data, inv_problem%K_func, inv_problem%resp_misfit2)  
-                ENDIF 
+            prev_f=inv_problem%f_prev
+            CALL CALCULATE_TARGET_FUNCTION(inv_problem, prev_f)
+
+            IF (inv_problem%t_func < prev_f) THEN
+
+                CALL SAVE_RESPONSES(inv_problem%stations, inv_problem%K_func, mpi,&
+                    inv_problem%fwd_problem%run_data%inv_input%final_responses)
+                IF (mpi%master) THEN
+                    IF ( use_dm ) THEN
+                        CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
+                            m_data, inv_problem%D_E , inv_problem%K_func, inv_problem%resp_misfit2) 
+                    ELSE
+                        CALL SAVE_M_DATA(inv_params%final_model_file, m_data, inv_problem%K_func, inv_problem%resp_misfit2)  
+                    ENDIF 
+                ENDIF
+                IF (SMALL_MISFIT(inv_problem)) THEN
+                    CALL PRINT_STEP_INFO(inv_problem%K_func, inv_problem)
+                    RETURN
+                ENDIF
             ENDIF
+
             inv_problem%use_computed_grad=.FALSE.
 
             f=inv_problem%t_func
@@ -872,13 +883,10 @@ CONTAINS
                 CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
                 CALL ADD_PENALTY_FUNCTION(x, m_data, f,  inv_problem%grad)
                 inv_problem%use_computed_grad=.TRUE.
-            ELSE
+            ELSEIF (inv_problem%t_func < prev_f) THEN
                 CALL PRINTF_LOG("Difference with previous step: ", m_diff)
             ENDIF
-            IF (SMALL_MISFIT(inv_problem)) THEN
-                CALL PRINT_STEP_INFO(inv_problem%K_func, inv_problem)
-                RETURN
-            ENDIF
+
         END ASSOCIATE
     ENDSUBROUTINE
 
@@ -986,10 +994,23 @@ CONTAINS
             CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
         END ASSOCIATE
     ENDSUBROUTINE
-
-    SUBROUTINE CALCULATE_TARGET_FUNCTION(inv_problem)
+    
+    SUBROUTINE CALCULATE_TARGET_FUNCTION(inv_problem, prev_f)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN), OPTIONAL :: prev_f
+        REAL(DP) :: tmp
         
+        CALL CALCULATE_STABILIZER(inv_problem)
+        tmp=inv_problem%lambda*inv_problem%stab_val
+        IF (PRESENT(prev_f)) THEN
+            IF (tmp > prev_f ) THEN
+                CALL PRINTF_LOG('Stabilization term is larger than target function value at previous step:', &
+                    [  tmp, prev_f])
+                inv_problem%t_func=tmp
+                RETURN
+            ENDIF
+        ENDIF
+
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
                 res_fields=>inv_problem%fwd_problem%res_fields)
@@ -1003,12 +1024,9 @@ CONTAINS
 
         CALL CALCULATE_MISFIT(inv_problem)
 
-        CALL CALCULATE_STABILIZER(inv_problem)
 
-        inv_problem%t_func=inv_problem%resp_misfit2&
-            +inv_problem%lambda*inv_problem%stab_val
-        CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit2, &
-            inv_problem%lambda*inv_problem%stab_val])
+        inv_problem%t_func=inv_problem%resp_misfit2+tmp
+        CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit2, tmp])
     ENDSUBROUTINE
 
     SUBROUTINE INV_STEP_MSG_WRP(p, msg)

@@ -69,7 +69,8 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: stab_grad(:)
         REAL(DP), ALLOCATABLE :: m0(:)
 
-        REAL(DP) :: t_func
+        REAL(DP) :: t_func=R_ZERO
+        REAL(DP) :: f_prev=HUGE(R_ONE)
         LOGICAL :: use_computed_grad=.FALSE.
         LOGICAL :: store_grad=.FALSE.
         LOGICAL :: prev_sol_as_guess=.FALSE.
