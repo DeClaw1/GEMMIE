@@ -743,7 +743,7 @@ CONTAINS
                 CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, &
                     x_res, f, g, K, K2, K_ln, conv)
             ELSE
-                CALL LOGGER('SAME')
+                CALL PRINTF_LOG('SAME:', g_norm)
                 K=dlbfgs%K+1
                 K2=0
                 f=dlbfgs%f

@@ -159,6 +159,7 @@ CONTAINS
     FUNCTION SMALL_MISFIT(inv_problem) RESULT(RES)
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
         LOGICAL :: RES
+        
         ASSOCIATE(inv_params=>inv_problem%fwd_problem%run_data%inv_input)
             RES=inv_problem%max_wdiff<inv_params%misfit_max_th
             RES=RES .OR. SQRT(inv_problem%resp_misfit2)<inv_params%misfit_tot_th
@@ -493,8 +494,9 @@ CONTAINS
         TYPE(CALLBACKS_FOR_OPT) :: cb
         CHARACTER(len=:), ALLOCATABLE :: log_file
         LOGICAL :: conv
+        REAL(DP) :: nrm2(3)
 
-
+        REAL(DP), PARAMETER :: SG_THRESHOLD=1.0E-10_DP
 
 
         ASSOCIATE(mpi=>inv_problem%mpi, &
@@ -555,6 +557,11 @@ CONTAINS
                 dlbfgs%Mult_H=>pH
                 dlbfgs%CALC_DP=>pDP
                 dlbfgs%A=>p_inv_problem
+                CALL CMP_M_AS_SIGMA(Nm_loc,x, dlbfgs%xk, m_data, nrm2)
+                CALL GET_ARRAY_SUM(nrm2, mpi)
+                nrm2=SQRT(nrm2)
+                IF (nrm2(3)/nrm2(1) < SG_THRESHOLD) x=dlbfgs%xk
+                inv_problem%f_prev=dlbfgs%f
             ELSE
                 CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
             ENDIF
@@ -1007,6 +1014,8 @@ CONTAINS
                 CALL PRINTF_LOG('Stabilization term is larger than target function value at previous step:', &
                     [  tmp, prev_f])
                 inv_problem%t_func=tmp
+                inv_problem%resp_misfit2=HUGE(R_ONE)
+                inv_problem%max_wdiff =HUGE(R_ONE)
                 RETURN
             ENDIF
         ENDIF

@@ -105,6 +105,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: RESCALE_M_BY_DEPTHS
     PUBLIC :: PRINT_M_PARAMETRIZATION
     PUBLIC :: SECOND_DER_LOG_SIGMA_BY_M
+    PUBLIC :: CMP_M_AS_SIGMA
 CONTAINS
 
     SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -250,6 +251,45 @@ CONTAINS
                 RES=LR2_TRANSFORM_FWD(siga, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
         ENDSELECT
     ENDFUNCTION
+
+    SUBROUTINE CMP_M_AS_SIGMA(Nm_loc, m1, m2, m_data, nrm2)
+        INTEGER, INTENT(IN) :: Nm_loc(2)
+        REAL(DP), INTENT(IN) :: m1(Nm_loc(1):), m2(Nm_loc(1):)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(OUT) :: nrm2(3)
+        INTEGER :: I, L1
+        REAL(DP) :: sg1, sg2, x1, x2
+        nrm2=R_ZERO
+        L1=MIN(Nm_loc(2), size(m_data%m))
+        DO I=Nm_loc(1), L1
+            x1=m1(I)
+            x2=m2(I)
+            IF (ALLOCATED(m_data%m_weights)) THEN
+                x1=x1*m_data%m_weights(I)
+                x2=x2*m_data%m_weights(I)
+            ENDIF
+            SELECTCASE (m_data%sigma2m)
+                CASE(M_AS_LOG_SIGMA)
+                    sg1=LOG_TRANSFORM_INV(x1, m_data%sigma0)
+                    sg2=LOG_TRANSFORM_INV(x2, m_data%sigma0)
+                CASE(M_AS_LOG_RT_SIGMA)
+                    sg1=LR_TRANSFORM_INV(x1, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR_TRANSFORM_INV(x2, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE(M_AS_LOG_RT_LOG_SIGMA)
+                    sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+            ENDSELECT
+            nrm2(1)=nrm2(1)+sg1**2
+            nrm2(2)=nrm2(2)+sg2**2
+            nrm2(3)=nrm2(3)+(sg1-sg2)**2
+        ENDDO
+        DO I=L1+1, size(m1)
+            nrm2(1)=nrm2(1)+m1(I)**2
+            nrm2(2)=nrm2(2)+m2(I)**2
+            nrm2(3)=nrm2(3)+(m1(I)-m2(I))**2
+        ENDDO
+    ENDSUBROUTINE
+
 
     SUBROUTINE UPDATE_M_BY_Sigma(siga, m_data, m_vals) !Integral average if necessary
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
