@@ -26,6 +26,7 @@ PROGRAM SMOOTH_MODEL
     CHARACTER(len=*), PARAMETER :: flag_sg_max="--sigma-max"
     CHARACTER(len=*), PARAMETER :: flag_sg_min="--sigma-min"
     CHARACTER(len=*), PARAMETER :: flag_r_max="--max-r-obs"
+    CHARACTER(len=*), PARAMETER :: flag_r_max2="--max-r-obs-hor"
 
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -35,6 +36,8 @@ PROGRAM SMOOTH_MODEL
         INTEGER :: N_z=-1
         REAL(DP) :: sg_max=HUGE(R_ONE), sg_min=-R_ONE
         REAL(DP) ::r_2_obs=HUGE(R_ONE)/4.0_DP
+        REAL(DP) ::r_2_obs_hor=HUGE(R_ONE)/4.0_DP
+        LOGICAL :: sm_oc=.FALSE.
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -101,13 +104,14 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE) :: m_data
         REAL(DP),  ALLOCATABLE :: D(:,:,:)
         INTEGER ::  m_type, K,L
-        INTEGER :: Ix, Iy, Iz, N
+        INTEGER :: Ix, Iy, Iz, N, KKK, KKK2
         INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
         REAL(DP), ALLOCATABLE :: sig_tmp(:)
         REAL(DP), ALLOCATABLE :: sig_u(:)
         REAL(DP), ALLOCATABLE :: sig_l(:)
         REAL(DP) :: sg
+        LOGICAL :: do_sm
         REAL(DP), PARAMETER :: LOG_U_TH=LOG(1.0_DP)
         mod_info=-R_ONE
         ASSOCIATE( &
@@ -161,7 +165,8 @@ CONTAINS
                 sig_u=m_data%u_bnd
                 sig_l=m_data%l_bnd
             ENDIF
-
+            KKK=0
+            KKK2=0
             DO Iy=1, Ny
                 My1=MAX(1, Iy-Mxy)
                 My2=MIN(Ny, Iy+Mxy)
@@ -173,11 +178,15 @@ CONTAINS
                         Mz2=MIN(Nz, Iz+Mz)
                         L=m_data%mask(Iz, Ix, Iy)
                         K=0
-                        IF (L>0 .AND. DIST_TO_OBS(run_data%CART_Anomaly, coords,  Ix, Iy, Iz) <prms%r_2_obs ) THEN
+                        do_sm= DIST_TO_OBS(run_data%CART_Anomaly, coords,  Ix, Iy) <prms%r_2_obs_hor
+                        do_sm=do_sm .OR. DIST_TO_OBS(run_data%CART_Anomaly, coords,  Ix, Iy) <prms%r_2_obs_hor
+                        do_sm =do_sm .AND. L >0 
+                        IF ( do_sm ) THEN
+                            KKK=KKK+1
                             DO Jy= My1, My2
                                 DO Jx=Mx1, Mx2
                                     DO Jz=Mz1, Mz2
-                                        IF (USE_FOR_SMOOTH(Jz, Jx, Jy, m_data, R_TWO*prms%r_2_obs, &
+                                        IF (USE_FOR_SMOOTH(Jz, Jx, Jy, m_data, prms%r_2_obs_hor, &
                                             run_data%CART_Anomaly, coords)) THEN
                                             IF (m_data%siga(Jz, Jx, Jy)<=sig_u(L) .AND. m_data%siga(Jz, Jx, Jy)>=sig_l(L)) THEN
                                                 K=K+1
@@ -191,10 +200,12 @@ CONTAINS
                                 CALL SORT_ARRAY(sig_tmp(1:K))
                                 K=MAX(1, K/2)
                                 siga(Iz, Ix, Iy)=sig_tmp(K)
+                                KKK2=KKK2+1
+                          !      PRINT*, KKK, KKK2,  exp(m_data%siga(Iz, Ix, Iy)), exp(siga(Iz, Ix, Iy)), K, Ix, Iy
                             ELSE
                                 siga(Iz, Ix, Iy)=m_data%siga(Iz, Ix, Iy)
                             ENDIF
-                        ELSEIF (L< 0) THEN
+                        ELSEIF (L< 0 .AND. prms%sm_oc) THEN
                             DO Jy= My1, My2
                                 DO Jx=Mx1, Mx2
                                     Jz=Iz
@@ -214,12 +225,12 @@ CONTAINS
                                 siga(Iz, Ix, Iy)=m_data%siga(Iz, Ix, Iy)
                             ENDIF
                         ELSE
-                                siga(Iz, Ix, Iy)=m_data%siga(Iz, Ix, Iy)
+                             siga(Iz, Ix, Iy)=m_data%siga(Iz, Ix, Iy)
                         ENDIF
                     ENDDO
                 ENDDO
             ENDDO
-
+            PRINT*, KKK, KKK2
             DO Iy=1, Ny
                 DO Ix=1, Nx
                     DO Iz=1, Nz
@@ -377,6 +388,10 @@ CONTAINS
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 READ(arg, *) input%r_2_obs
+            CASE(flag_r_max2)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                READ(arg, *) input%r_2_obs_hor
             CASE DEFAULT
                 PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
             ENDSELECT
