@@ -595,10 +595,6 @@ CONTAINS
             CALL ALLOCATE_SAME_SHAPE(inv_problem%stab_grad, inv_problem%st_work%d1log_sig)
             CALL ALLOCATE_SAME_SHAPE(inv_problem%stab_grad, inv_problem%st_work%d2log_sig)
             CALL ALLOCATE_SAME_SHAPE(inv_problem%stab_grad, inv_problem%st_work%grad_c)
-            IF (.NOT. ALLOCATED(inv_problem%st_work%work_dist)) THEN
-                ALLOCATE(inv_problem%st_work%work_dist(&
-                    inv_problem%Nm_loc(1):inv_problem%Nm_loc(2)))
-            ENDIF
 
             ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
                     mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &

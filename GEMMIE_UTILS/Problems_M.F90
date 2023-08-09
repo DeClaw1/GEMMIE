@@ -86,7 +86,9 @@ MODULE PROBLEMS_MODULE
         INTEGER :: HESSIAN_APPROX_TP=HESSIAN_OL
         REAL(DP) :: tau_hess(3)=R_ZERO
         INTEGER :: I_hess=2
-        TYPE (HESSIAN_WORK_ARRAYS) :: hess
+!        TYPE (HESSIAN_WORK_ARRAYS) :: hess
+        REAL(DP) :: tau_dm=R_ZERO
+        REAL(DP), ALLOCATABLE :: work_in(:), work_out(:)
     ENDTYPE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM
