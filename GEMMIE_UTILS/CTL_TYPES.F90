@@ -195,6 +195,9 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER (len=:), ALLOCATABLE :: lbfgs_state_in
         CHARACTER (len=:), ALLOCATABLE :: lbfgs_state_out
 
+        CHARACTER (len=:), ALLOCATABLE :: ie_sol_in
+        CHARACTER (len=:), ALLOCATABLE :: ie_sol_out
+
         LOGICAL :: Normalize_by_Nrf=.TRUE.
         LOGICAL :: search_DM=.FALSE.
         LOGICAL :: use_DM=.FALSE.

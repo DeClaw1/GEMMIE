@@ -681,6 +681,8 @@ CONTAINS
                 CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
                 CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
                 CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
+                CALL SET_IF_DEFINED(pinv, "Load IE guess", run_data%inv_input%ie_sol_in, '')
+                CALL SET_IF_DEFINED(pinv, "Save IE solution", run_data%inv_input%ie_sol_out, '')
                 CALL FSON_GET(pinv, "Solver parameters", pinv2)
                 IF (ASSOCIATED(pinv2)) THEN
                     CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)

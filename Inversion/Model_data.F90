@@ -105,7 +105,8 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: RESCALE_M_BY_DEPTHS
     PUBLIC :: PRINT_M_PARAMETRIZATION
     PUBLIC :: SECOND_DER_LOG_SIGMA_BY_M
-    PUBLIC :: CMP_M_AS_SIGMA
+    PUBLIC :: CMP_M_VALS
+    PUBLIC :: CMP_CONDUCTIVITIES
 CONTAINS
 
     SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -252,7 +253,7 @@ CONTAINS
         ENDSELECT
     ENDFUNCTION
 
-    SUBROUTINE CMP_M_AS_SIGMA(Nm_loc, m1, m2, m_data, nrm2)
+    SUBROUTINE CMP_M_VALS(Nm_loc, m1, m2, m_data, nrm2)
         INTEGER, INTENT(IN) :: Nm_loc(2)
         REAL(DP), INTENT(IN) :: m1(Nm_loc(1):), m2(Nm_loc(1):)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
@@ -290,6 +291,40 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE CMP_CONDUCTIVITIES(m1, m2, m_data, cmp)
+        REAL(DP), INTENT(IN) :: m1(:), m2(:)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(OUT) :: cmp(4)
+        INTEGER :: I 
+        REAL(DP) :: sg1, sg2, x1, x2, tmp
+        cmp=R_ZERO
+        tmp=R_ZERO
+        DO I=1, m_data%L
+            x1=m1(I)
+            x2=m2(I)
+            IF (ALLOCATED(m_data%m_weights)) THEN
+                x1=x1*m_data%m_weights(I)
+                x2=x2*m_data%m_weights(I)
+            ENDIF
+            SELECTCASE (m_data%sigma2m)
+                CASE(M_AS_LOG_SIGMA)
+                    sg1=LOG_TRANSFORM_INV(x1, m_data%sigma0)
+                    sg2=LOG_TRANSFORM_INV(x2, m_data%sigma0)
+                CASE(M_AS_LOG_RT_SIGMA)
+                    sg1=LR_TRANSFORM_INV(x1, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR_TRANSFORM_INV(x2, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE(M_AS_LOG_RT_LOG_SIGMA)
+                    sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+            ENDSELECT
+            cmp(1)=MAX(ABS(sg1-sg2), cmp(1))
+            cmp(2)=MAX(ABS(sg1/sg2-R_ONE), cmp(2))
+            tmp=tmp+sg1**2*m_data%m_volume(I)
+            cmp(3)=cmp(3)+(sg1-sg2)**2*m_data%m_volume(I)
+        ENDDO
+        cmp(4)=cmp(3)/tmp
+        cmp(3:4)=SQRT(cmp(3:4))
+    ENDSUBROUTINE
 
     SUBROUTINE UPDATE_M_BY_Sigma(siga, m_data, m_vals) !Integral average if necessary
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
