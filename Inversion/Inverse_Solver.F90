@@ -557,7 +557,7 @@ CONTAINS
                 dlbfgs%Mult_H=>pH
                 dlbfgs%CALC_DP=>pDP
                 dlbfgs%A=>p_inv_problem
-                CALL CMP_M_AS_SIGMA(Nm_loc,x, dlbfgs%xk, m_data, nrm2)
+                CALL CMP_M_VALS(Nm_loc,x, dlbfgs%xk, m_data, nrm2)
                 CALL GET_ARRAY_SUM(nrm2, mpi)
                 nrm2=SQRT(nrm2)
                 IF (nrm2(3)/nrm2(1) < SG_THRESHOLD) x=dlbfgs%xk
@@ -566,6 +566,10 @@ CONTAINS
                 CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
             ENDIF
 
+            IF (inv_params%ie_sol_in/='') THEN
+                CALL LOAD_IE_SOLUTIONS_FROM_DISK(inv_params%ie_sol_in, inv_problem)
+                inv_problem%prev_sol_as_guess=.TRUE.
+            ENDIF
 
 
             cb%func_ptr=>CALCULATE_TARGET_FUNCTION_DISTRIBUTED_WRP
@@ -672,10 +676,22 @@ CONTAINS
             TYPE IS (INVERSE_PROBLEM)
                 SELECTTYPE(new_data)
                     TYPE IS (LOGICAL)
-                        func_data%prev_sol_as_guess=new_data
-                        func_data%f_prev=func_data%t_func
+                        IF (new_data) THEN
+                            CALL UPDATE_INV_SOLVER_STATE(func_data)
+                        ELSE
+                            func_data%prev_sol_as_guess=.FALSE.
+                        ENDIF
                 ENDSELECT
         ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_INV_SOLVER_STATE(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        inv_problem%prev_sol_as_guess=.TRUE.
+        inv_problem%f_prev=inv_problem%t_func
+        IF (inv_problem%fwd_problem%run_data%inv_input%ie_sol_out/='') THEN
+            CALL STORE_IE_SOLUTIONS_TO_DISK(inv_problem)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_MISFIT_FOR_FIXED_SOLUTION_WRP(x, inv_problem, res)
@@ -819,7 +835,7 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: f
         LOGICAL :: in_bnd
         INTEGER :: Nm, I
-        REAL(DP) :: m_diff(3)
+        REAL(DP) :: m_diff(4)
         REAL(DP) :: prev_f
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
@@ -833,8 +849,7 @@ CONTAINS
             CALL GATHER_QUND_ARRAY_AT_MASTER(x_loc, mpi, x)
 
             IF (mpi%master) THEN
-                m_diff=COMPUTE_M_DIFFERENCE_AT_STEP(x, m_data)
-
+                CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data, m_diff)
                 IF ( use_dm ) THEN
                     m_data%m=x(1:Nm)
                     DO I=1, SIZE(inv_problem%D_E,3)

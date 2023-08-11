@@ -338,6 +338,9 @@ CONTAINS
             ALLOCATE(p(SIZE(dlbfgs%gk)))
             CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
 
+            IF (inv_params%ie_sol_in/='') THEN
+                CALL LOAD_IE_SOLUTIONS_FROM_DISK(inv_params%ie_sol_in, inv_problem)
+            ENDIF
          END ASSOCIATE
     ENDSUBROUTINE
 ENDPROGRAM

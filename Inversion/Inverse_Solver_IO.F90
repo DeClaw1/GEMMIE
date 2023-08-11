@@ -25,11 +25,18 @@ MODULE INVERSE_SOLVER_IO_MODULE
     USE PROBLEMS_MODULE
     USE NESTED_IE_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
+    USE SAVE_LOAD_DATA_ARRAYS_MODULE
+
     IMPLICIT NONE
 
     PRIVATE
 
     CHARACTER(len=*), PARAMETER :: STATIONS_IND_FILE="Stations_in_use.lst"
+
+    CHARACTER(len=*), PARAMETER :: fout='IE_SOL.h5'
+    CHARACTER(len=*), PARAMETER :: dsrc='Source_'
+    CHARACTER(len=*), PARAMETER :: dfwd='FWD_'
+    CHARACTER(len=*), PARAMETER :: dadj='ADJ_'
 
     REAL(DP), PUBLIC, PARAMETER :: STAB_MIN_GRAD_SUPPORT_SCALE=100.0_DP
     PUBLIC :: INVERSE_PROBLEM 
@@ -42,6 +49,9 @@ MODULE INVERSE_SOLVER_IO_MODULE
     PUBLIC :: SAVE_RESPONSES
 
     PUBLIC :: STORE_LBFGS_TO_DISK_INV
+
+    PUBLIC :: LOAD_IE_SOLUTIONS_FROM_DISK
+    PUBLIC :: STORE_IE_SOLUTIONS_TO_DISK
 #define disable_stabilizers .TRUE.
 
 CONTAINS
@@ -479,7 +489,7 @@ CONTAINS
     SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER ::  Iz, Ix, Iy, L
-        REAL(DP) :: V0, hmin, w_cell, z0, V1
+        REAL(DP) :: V0, hmin, z0, V1
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -597,8 +607,8 @@ CONTAINS
     
     SUBROUTINE PREPARE_CELLS_WEIGHTS(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        INTEGER ::  Iz, Ix, Iy, L
-        REAL(DP) :: V0, hmin, w_cell, z0, V1, zN
+        INTEGER ::  Iz
+        REAL(DP) :: V0, z0, V1, zN
 
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
@@ -658,23 +668,34 @@ CONTAINS
     SUBROUTINE PRINT_STEP_INFO(K, inv_problem)
         INTEGER, INTENT(IN) :: K
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
-        REAL(DP) :: mmsig(2)
+        REAL(DP) :: m_grad_nrm(2), s_grad_nrm(2)
+        REAL(DP) :: a, b
+        INTEGER :: I, L
 
-        mmsig(1)=EXP(MINVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
-        mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
+        m_grad_nrm=R_ZERO
+        s_grad_nrm=R_ZERO
+        L=inv_problem%m_data%L
+        DO I=1, L
+            a=inv_problem%stab_grad(I)*inv_problem%lambda
+            b=inv_problem%grad(I)-a
+            s_grad_nrm(1)=MAX(s_grad_nrm(1), ABS(a))
+            s_grad_nrm(2)=s_grad_nrm(2)+a**2
+            m_grad_nrm(1)=MAX(m_grad_nrm(1), ABS(b))
+            m_grad_nrm(2)=m_grad_nrm(2)+b**2
+        ENDDO 
+
+        s_grad_nrm(2)=SQRT(s_grad_nrm(2))
+        m_grad_nrm(2)=SQRT(m_grad_nrm(2))
      
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' misfit", SQRT(inv_problem%resp_misfit2))
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient max',  MAXVAL(ABS(inv_problem%grad)))
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', &
-            SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad)))
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient max', MAXVAL(ABS(inv_problem%stab_grad)))
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient L2 norm', &
-            SQRT(DOT_PRODUCT(inv_problem%stab_grad, inv_problem%stab_grad)))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient max', m_grad_nrm(1) )
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', m_grad_nrm(1) )
 
-!            CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', mmsig(1))
-!            CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', mmsig(2))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient max', s_grad_nrm(1))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient L2 norm', s_grad_nrm(2))
+
     ENDSUBROUTINE
 
     SUBROUTINE PRINT_MINMAX_SIGMA(K, inv_problem)
@@ -761,4 +782,85 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
+    SUBROUTINE STORE_IE_SOLUTIONS_TO_DISK(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I, Ns
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=15) :: dname
+        INTEGER(HID_T) :: file_id
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                fwd_fields=>inv_problem%fwd_problem%res_fields%fields, &
+                adj_fields=>inv_problem%adjoint_fields%fields)
+            Ns=SIZE(fwd_fields)
+            ALLOCATE(CHARACTER(len=LEN(inv_problem%fwd_problem%run_data%inv_input%ie_sol_out)) :: fname)
+            fname=inv_problem%fwd_problem%run_data%inv_input%ie_sol_out
+            CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
+                fname )
+           
+            CALL CREATE_EMPTY_FILE(fname, mpi)
+            CALL OPEN_FILE_RW(fname, file_id, mpi)
+            DO I=1, Ns
+                IF (fwd_fields(I)%SPHERICAL) THEN
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL WRITE_ARRAY(fwd_fields(I)%E_sol_sph, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL WRITE_ARRAY(adj_fields(I)%E_sol_sph, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ELSE
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL WRITE_ARRAY(fwd_fields(I)%E_sol_cart, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL WRITE_ARRAY(adj_fields(I)%E_sol_cart, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ENDIF
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        END ASSOCIATE
+    ENDSUBROUTINE
+    SUBROUTINE LOAD_IE_SOLUTIONS_FROM_DISK(f_in, inv_problem)
+        CHARACTER(len=*), INTENT(IN) :: f_in
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I, Ns
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=15) :: dname
+        INTEGER(HID_T) :: file_id
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                fwd_fields=>inv_problem%fwd_problem%res_fields%fields, &
+                adj_fields=>inv_problem%adjoint_fields%fields)
+            Ns=SIZE(fwd_fields)
+            ALLOCATE(CHARACTER(len=LEN(f_in)) :: fname)
+            CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
+                fname )
+            CALL OPEN_FILE_RD(fname, file_id, mpi)
+
+            DO I=1, Ns
+                IF (fwd_fields(I)%SPHERICAL) THEN
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
+                        fwd_fields(I)%E_sol_sph)
+                    CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_sph)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
+                        adj_fields(I)%E_sol_sph)
+                    CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_sph)
+                ELSE
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                        fwd_fields(I)%E_sol_cart)
+                    CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_cart)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                        adj_fields(I)%E_sol_cart)
+                    CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_cart)
+                ENDIF
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        END ASSOCIATE
+    ENDSUBROUTINE
 ENDMODULE
