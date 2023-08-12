@@ -693,7 +693,7 @@ CONTAINS
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' misfit", SQRT(inv_problem%resp_misfit2))
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
         CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient max', m_grad_nrm(1) )
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', m_grad_nrm(1) )
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', m_grad_nrm(2) )
 
         CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
         CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient max', s_grad_nrm(1))

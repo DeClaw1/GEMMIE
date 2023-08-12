@@ -850,7 +850,13 @@ CONTAINS
             CALL GATHER_QUND_ARRAY_AT_MASTER(x_loc, mpi, x)
 
             IF (mpi%master) THEN
-                CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data, m_diff)
+                IF (ALLOCATED(m_data%m_weights)) THEN
+                    x(1:Nm)=x(1:Nm)*m_data%m_weights(I)
+                    CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data, m_diff)
+                    x(1:Nm)=x(1:Nm)/m_data%m_weights(I)
+                ELSE
+                    CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data, m_diff)
+                ENDIF
                 IF ( use_dm ) THEN
                     m_data%m=x(1:Nm)
                     DO I=1, SIZE(inv_problem%D_E,3)

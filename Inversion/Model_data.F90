@@ -302,10 +302,6 @@ CONTAINS
         DO I=1, m_data%L
             x1=m1(I)
             x2=m2(I)
-            IF (ALLOCATED(m_data%m_weights)) THEN
-                x1=x1*m_data%m_weights(I)
-                x2=x2*m_data%m_weights(I)
-            ENDIF
             SELECTCASE (m_data%sigma2m)
                 CASE(M_AS_LOG_SIGMA)
                     sg1=LOG_TRANSFORM_INV(x1, m_data%sigma0)
