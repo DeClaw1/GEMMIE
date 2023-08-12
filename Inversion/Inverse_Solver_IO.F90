@@ -669,11 +669,12 @@ CONTAINS
         INTEGER, INTENT(IN) :: K
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
         REAL(DP) :: m_grad_nrm(2), s_grad_nrm(2)
-        REAL(DP) :: a, b
+        REAL(DP) :: a, b,c
         INTEGER :: I, L
 
         m_grad_nrm=R_ZERO
         s_grad_nrm=R_ZERO
+        c=R_ZERO
         L=inv_problem%m_data%L
         DO I=1, L
             a=inv_problem%stab_grad(I)*inv_problem%lambda
@@ -682,10 +683,12 @@ CONTAINS
             s_grad_nrm(2)=s_grad_nrm(2)+a**2
             m_grad_nrm(1)=MAX(m_grad_nrm(1), ABS(b))
             m_grad_nrm(2)=m_grad_nrm(2)+b**2
+            c=c+inv_problem%grad(I)**2
         ENDDO 
 
         s_grad_nrm(2)=SQRT(s_grad_nrm(2))
         m_grad_nrm(2)=SQRT(m_grad_nrm(2))
+        c=SQRT(c)
      
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' misfit", SQRT(inv_problem%resp_misfit2))
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
@@ -696,6 +699,8 @@ CONTAINS
         CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient max', s_grad_nrm(1))
         CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient L2 norm', s_grad_nrm(2))
 
+        CALL PRINT_FORMATTED_INFO_LINE(K, '||Stab gradient||/Stab value', s_grad_nrm(2)/inv_problem%stab_val)
+        CALL PRINT_FORMATTED_INFO_LINE(K, '||Total gradient||/||Misfit gradient||', c/m_grad_nrm(2))
     ENDSUBROUTINE
 
     SUBROUTINE PRINT_MINMAX_SIGMA(K, inv_problem)
@@ -712,9 +717,9 @@ CONTAINS
         INTEGER, INTENT(IN) :: K
         CHARACTER(len=*), INTENT(IN) :: label
         REAL(DP), INTENT(IN) :: val
-        CHARACTER(len=128) :: msg
-        CHARACTER(len=*), PARAMETER :: INFO_FMT='(A, 1X, I4, 1X, A30, 1X, ES12.5E3)'
-        CHARACTER(len=30) :: str
+        CHARACTER(len=256) :: msg
+        CHARACTER(len=*), PARAMETER :: INFO_FMT='(A, 1X, I4, 1X, A40, 1X, ES12.5E3)'
+        CHARACTER(len=40) :: str
         str=TRIM(label)//':'
         WRITE(msg, INFO_FMT) 'FWD RUN:', K, str, val
         CALL LOGGER(msg)
