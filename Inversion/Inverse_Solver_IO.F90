@@ -828,12 +828,28 @@ CONTAINS
         CHARACTER(len=:), ALLOCATABLE :: fname
         CHARACTER(len=15) :: dname
         INTEGER(HID_T) :: file_id
+
+        Ns=SIZE(inv_problem%fwd_problem%run_data%Sources)
+
+        IF (.NOT. ALLOCATED(inv_problem%fwd_problem%res_fields%fields)) THEN
+            ALLOCATE(inv_problem%fwd_problem%res_fields%fields(Ns))
+            inv_problem%fwd_problem%res_fields%fields(:)%SPHERICAL=&
+                inv_problem%fwd_problem%run_data%solver%SPHERICAL
+        ENDIF
+
+        IF (.NOT. ALLOCATED(inv_problem%adjoint_fields%fields)) THEN
+            ALLOCATE(inv_problem%adjoint_fields%fields(Ns))
+            inv_problem%adjoint_fields%fields(:)%SPHERICAL=&
+                inv_problem%fwd_problem%run_data%solver%SPHERICAL
+        ENDIF
+
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
                 fwd_fields=>inv_problem%fwd_problem%res_fields%fields, &
                 adj_fields=>inv_problem%adjoint_fields%fields)
-            Ns=SIZE(fwd_fields)
+
             ALLOCATE(CHARACTER(len=LEN(f_in)) :: fname)
+            fname=f_in
             CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
                 fname )
             CALL OPEN_FILE_RD(fname, file_id, mpi)

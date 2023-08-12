@@ -834,10 +834,10 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x_loc(:)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         REAL(DP), INTENT(OUT) :: f
-        LOGICAL :: in_bnd
         INTEGER :: Nm, I
         REAL(DP) :: m_diff(4)
-        REAL(DP) :: prev_f
+        REAL(DP) :: prev_f 
+        LOGICAL :: in_box
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
                 L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
@@ -862,20 +862,28 @@ CONTAINS
                     m_data%m=x
                 ENDIF
             ENDIF
-            in_bnd=.TRUE.
-            IF (.NOT. inv_params%use_sigma_bnd) THEN
-                CALL ENFORCE_TO_BOX(m_data, in_bnd)
-                IF ( .NOT. in_bnd) THEN
-                    CALL LOGGER("Conductivity is out of the box. &
-                        &The penalty function will be applied")
+
+
+            
+            inv_problem%K_func=inv_problem%K_func+1
+            
+            IF (m_data%sigma2m==M_AS_LOG_SIGMA) THEN
+                IF (mpi%master) CALL BND_CHECK(m_data, in_box)
+                CALL BROADCAST(in_box, mpi)
+                IF (.NOT. in_box) THEN
+                    f=HUGE(R_ONE)
+                    inv_problem%t_func=f
+                    CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+                    CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
+                    CALL LOGGER('CONDUCTIVITY IS OUT OF THE BOX!')
+                    RETURN
                 ENDIF
             ENDIF
-
-            inv_problem%K_func=inv_problem%K_func+1
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
+            
 
             prev_f=inv_problem%f_prev
             CALL CALCULATE_TARGET_FUNCTION(inv_problem, prev_f)
@@ -901,12 +909,7 @@ CONTAINS
             inv_problem%use_computed_grad=.FALSE.
 
             f=inv_problem%t_func
-            IF ( .NOT. in_bnd) THEN
-                CALL CALCULATE_GRADIENT_D_STORAGE(inv_problem)
-                CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
-                CALL ADD_PENALTY_FUNCTION(x, m_data, f,  inv_problem%grad)
-                inv_problem%use_computed_grad=.TRUE.
-            ELSEIF (inv_problem%t_func < prev_f) THEN
+            IF (inv_problem%t_func < prev_f) THEN
                 CALL PRINTF_LOG("Difference with previous step: ", m_diff)
             ENDIF
 
@@ -2333,27 +2336,18 @@ ENDSUBROUTINE
 
 
 
-    SUBROUTINE BND_CHECK(m_data, in_bnd, mfit, grad)
+    SUBROUTINE BND_CHECK(m_data, in_bnd)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         LOGICAL, INTENT(OUT) :: in_bnd
-        REAL(DP), INTENT(OUT) :: mfit
-        REAL(DP), INTENT(OUT) :: grad(:)
-        INTEGER, PARAMETER :: PW=4
         INTEGER :: I
-        REAL(DP) :: HM
-        mfit=R_ZERO
-        grad=R_ZERO
         in_bnd=.TRUE.
-        HM=SQRT(HUGE(R_ONE))/m_data%L
         DO I=1, m_data%L
-            IF (m_data%m(I)>m_data%max_m) THEN
+            IF (m_data%m(I)>=m_data%u_bnd(I)) THEN
                 in_bnd=.FALSE.
-                mfit=mfit+HM*(m_data%m(I)-m_data%max_m)**PW
-                grad(I)=PW*HM*(m_data%m(I)-m_data%max_m)**(PW-1)
-            ELSEIF (m_data%m(I)<m_data%min_m) THEN
+                RETURN
+            ELSEIF (m_data%m(I)<=m_data%l_bnd(I)) THEN
                 in_bnd=.FALSE.
-                mfit=mfit+HM*(m_data%m(I)-m_data%min_m)**PW
-                grad(I)=PW*HM*(m_data%m(I)-m_data%min_m)**(PW-1)
+                RETURN
             ENDIF
         ENDDO
     ENDSUBROUTINE
@@ -2546,7 +2540,6 @@ ENDSUBROUTINE
 
                 RETURN
             ENDIF
-
             inv_problem%work_in(Nm_loc(1):Nm_loc(2))=s
             CALL GATHER_ARRAY(inv_problem%work_in, mpi)
             inv_problem%work_out=R_ZERO

@@ -336,6 +336,7 @@ CONTAINS
             dlbfgs%CALC_DP=>pDP
             dlbfgs%A=>p_inv_problem
             ALLOCATE(p(SIZE(dlbfgs%gk)))
+            ALLOCATE(inv_problem%work_in(dlbfgs%N_u), inv_problem%work_out(dlbfgs%N_u))
             CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
 
             IF (inv_params%ie_sol_in/='') THEN
