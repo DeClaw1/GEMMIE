@@ -167,7 +167,7 @@ CONTAINS
                             ENDDO 
                         ELSE
                             DO I=1, SIZE(m_data%m)
-                                sg(I)=M_TO_SIGMA(m_data,I)
+                                CALL M_TO_SIGMA(m_data,I, sg(I))
                             ENDDO 
                         ENDIF
                         IF (ALLOCATED(m_data%u_bnd)) THEN 

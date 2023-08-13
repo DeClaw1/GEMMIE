@@ -851,9 +851,9 @@ CONTAINS
 
             IF (mpi%master) THEN
                 IF (ALLOCATED(m_data%m_weights)) THEN
-                    x(1:Nm)=x(1:Nm)*m_data%m_weights(I)
+                    x(1:Nm)=x(1:Nm)*m_data%m_weights
                     CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data, m_diff)
-                    x(1:Nm)=x(1:Nm)/m_data%m_weights(I)
+                    x(1:Nm)=x(1:Nm)/m_data%m_weights
                 ELSE
                     CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data, m_diff)
                 ENDIF

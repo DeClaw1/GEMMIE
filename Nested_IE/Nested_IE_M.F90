@@ -177,7 +177,7 @@ CONTAINS
                     IF (Jn>0) THEN
                         m_out%u_bnd(Jn)=m_data%u_bnd(Jo)
                         m_out%l_bnd(Jn)=m_data%l_bnd(Jo)
-                        m_out%m(Jn)=SIGMA_TO_M(m_data%siga(Iz, Ix, Iy), m_out, Jn)
+                        CALL SIGMA_TO_M(m_data%siga(Iz, Ix, Iy), m_out, Jn, m_out%m(Jn))
                     ENDIF
                 ENDDO
             ENDDO

@@ -173,7 +173,7 @@ CONTAINS
         INTEGER :: L
         L=m_data%mask(K,J,I)
         IF (L>0) THEN
-            siga=M_TO_SIGMA(m_data, L)
+            CALL M_TO_SIGMA(m_data, L, siga)
         ELSE
             siga=m_data%siga(K,J,I)
         ENDIF 
@@ -188,7 +188,7 @@ CONTAINS
                 DO K=1, SIZE(m_data%mask,1)
                     L=m_data%mask(K,J,I)
                     IF (L>0) THEN
-                        m_data%siga(K,J,I)=M_TO_SIGMA(m_data, L)
+                        CALL M_TO_SIGMA(m_data, L, m_data%siga(K,J,I))
                         m_data%sigma_min_max(1)=MIN(&
                             m_data%sigma_min_max(1), &
                             m_data%siga(K,J,I))
@@ -211,7 +211,7 @@ CONTAINS
                 DO K=1, SIZE(m_data_out%mask,1)
                     L=m_data_out%mask(K,J,I)
                     IF (L>0) THEN
-                        m_data_out%siga(K,J,I)=M_TO_SIGMA(m_data, L)
+                        CALL  M_TO_SIGMA(m_data, L, m_data_out%siga(K,J,I) )
                         m_data_out%sigma_min_max(1)=MIN(&
                             m_data_out%sigma_min_max(1), &
                             m_data_out%siga(K,J,I))
@@ -224,10 +224,10 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    FUNCTION M_TO_SIGMA(m_data, I) RESULT(RES)
+    SUBROUTINE  M_TO_SIGMA(m_data, I, RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: I
-        REAL(DP) :: RES
+        REAL(DP), INTENT(OUT) :: RES
         SELECTCASE (m_data%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
                 RES=LOG_TRANSFORM_INV(m_data%m(I), m_data%sigma0)
@@ -235,14 +235,17 @@ CONTAINS
                 RES=LR_TRANSFORM_INV(m_data%m(I), m_data%u_bnd(I), m_data%l_bnd(I))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
                 RES=LR2_TRANSFORM_INV(m_data%m(I), m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+            CASE DEFAULT
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", m_data%sigma2m)
+                STOP 10 
         ENDSELECT
-    ENDFUNCTION
+    ENDSUBROUTINE
 
-    FUNCTION SIGMA_TO_M(siga, m_data, I) RESULT(RES)
+    SUBROUTINE SIGMA_TO_M(siga, m_data, I,  RES) 
         REAL(DP), INTENT(IN) :: siga
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: I
-        REAL(DP) :: RES
+        REAL(DP), INTENT(OUT) :: RES
         SELECTCASE (m_data%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
                 RES=LOG_TRANSFORM_FWD(siga, m_data%sigma0)
@@ -250,8 +253,11 @@ CONTAINS
                 RES=LR_TRANSFORM_FWD(siga, m_data%u_bnd(I), m_data%l_bnd(I))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
                 RES=LR2_TRANSFORM_FWD(siga, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+            CASE DEFAULT
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", m_data%sigma2m)
+                STOP 10
         ENDSELECT
-    ENDFUNCTION
+    ENDSUBROUTINE
 
     SUBROUTINE CMP_M_VALS(Nm_loc, m1, m2, m_data, nrm2)
         INTEGER, INTENT(IN) :: Nm_loc(2)
@@ -279,6 +285,9 @@ CONTAINS
                 CASE(M_AS_LOG_RT_LOG_SIGMA)
                     sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
                     sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE DEFAULT
+                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
+                    STOP 10
             ENDSELECT
             nrm2(1)=nrm2(1)+sg1**2
             nrm2(2)=nrm2(2)+sg2**2
@@ -312,6 +321,9 @@ CONTAINS
                 CASE(M_AS_LOG_RT_LOG_SIGMA)
                     sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
                     sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE DEFAULT
+                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
+                    STOP 10
             ENDSELECT
             cmp(1)=MAX(ABS(sg1-sg2), cmp(1))
             cmp(2)=MAX(ABS(sg1/sg2-R_ONE), cmp(2))
@@ -332,7 +344,7 @@ CONTAINS
                 DO Iz=1, SIZE(m_data%mask,1)
                     L=m_data%mask(Iz, Ix, Iy)
                     IF (L>0) THEN
-                        m_vals(L)=SIGMA_TO_M(siga(Iz, Ix, Iy), m_data, L)
+                       CALL SIGMA_TO_M(siga(Iz, Ix, Iy), m_data, L, m_vals(L) )
                     ENDIF
                 ENDDO
             ENDDO
@@ -373,7 +385,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
         REAL(DP) :: f, df
-        f=M_TO_SIGMA(m_data, L)
+        CALL M_TO_SIGMA(m_data, L, f)
         df=Diff_Sigma_By_M(m_data, L)
         RES=df/f
     ENDFUNCTION
@@ -432,6 +444,9 @@ CONTAINS
                     sig=LOG_TRANSFORM_INV(m, m_data%sigma0)
                 CASE(M_AS_LOG_RT_LOG_SIGMA)
                     sig=LR2_TRANSFORM_INV(m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
+                CASE DEFAULT
+                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
+                    STOP 10
             ENDSELECT
         ENDIF
 
