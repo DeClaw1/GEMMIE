@@ -19,6 +19,7 @@ PROGRAM REMOVE_HOT_SPOTS
 
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
     CHARACTER(len=*), PARAMETER :: flag_input="--input"
+    CHARACTER(len=*), PARAMETER :: flag_ref="--ref-sigma"
     CHARACTER(len=*), PARAMETER :: flag_input_num="--input-num"
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_N="--N-hor"
@@ -29,12 +30,12 @@ PROGRAM REMOVE_HOT_SPOTS
 
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
-        CHARACTER(len=:), ALLOCATABLE :: f_in
+        CHARACTER(len=:), ALLOCATABLE :: f_in, f_ref
         INTEGER :: N=-1
         INTEGER :: N_xy=-1
         INTEGER :: N_z=-1
         REAL(DP) :: sg_max=HUGE(R_ONE), sg_min=-R_ONE
-        REAL(DP) :: c_th=R_TWO
+        REAL(DP) :: c_th=LOG(R_TWO)
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -92,96 +93,20 @@ CONTAINS
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
-        REAL(DP) :: mod_info
         TYPE(MODEL_DOMAIN_TYPE) :: m_data
-        INTEGER ::  K,L
-        INTEGER :: Ix, Iy, Iz, N, KKK, KKK2
-        INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
-        REAL(DP), ALLOCATABLE :: sig_tmp(:)
-        REAL(DP), ALLOCATABLE :: sig_u(:)
-        REAL(DP), ALLOCATABLE :: sig_l(:)
-        REAL(DP) :: sg
-        mod_info=-R_ONE
+        REAL(DP), ALLOCATABLE :: sig_ref(:,:,:)
         CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data)
-
-        ASSOCIATE( &
-                Nz=>run_data%CART_Anomaly%Nz, &
-                Nx=>run_data%CART_Anomaly%Nx, &
-                Ny=>run_data%CART_Anomaly%Ny, &
-                m_file=>prms%f_in, &
-                Mxy=>prms%N_xy,&
-                Mz=>prms%N_z,&
-                f_out=>prms%f_out&
-                )
-
-
-            N=(2*Mxy+1)**2*(2*Mz+1)
-            ALLOCATE(sig_tmp(N))
-            ALLOCATE(siga(Nz, Nx, Ny))
-
-
-            m_data%siga=LOG(m_data%siga)
-            siga=m_data%siga
-            ALLOCATE(sig_u(SIZE(m_data%u_bnd)))
-            ALLOCATE(sig_l(SIZE(m_data%l_bnd)))
-            IF (m_data%sigma2m/=M_AS_LOG_SIGMA) THEN
-                sig_u=LOG(m_data%u_bnd)
-                sig_l=LOG(m_data%l_bnd)
-            ELSE
-                sig_u=m_data%u_bnd
-                sig_l=m_data%l_bnd
-            ENDIF
-
-            KKK=0
-            KKK2=0
-            DO Iy=1, Ny
-                My1=MAX(1, Iy-Mxy)
-                My2=MIN(Ny, Iy+Mxy)
-                DO Ix=1, Nx
-                    Mx1=MAX(1, Ix-Mxy)
-                    Mx2=MIN(Nx, Ix+Mxy)
-                    DO Iz=1, Nz
-                        Mz1=MAX(1, Iz-Mz)
-                        Mz2=MIN(Nz, Iz+Mz)
-                        L=m_data%mask(Iz, Ix, Iy)
-                        K=0
-                        IF ( L > 0 ) THEN
-                            KKK=KKK+1
-                            DO Jy= My1, My2
-                                DO Jx=Mx1, Mx2
-                                    DO Jz=Mz1, Mz2
-                                        IF (m_data%siga(Jz, Jx, Jy)<=sig_u(L) .AND. m_data%siga(Jz, Jx, Jy)>=sig_l(L)) THEN
-                                            K=K+1
-                                            sig_tmp(K)=m_data%siga(Jz, Jx, Jy)
-                                        ENDIF
-                                    ENDDO
-                                ENDDO
-                            ENDDO 
-                            IF (K>0) THEN
-                                CALL SORT_ARRAY(sig_tmp(1:K))
-                                K=MAX(1, K/2)
-                                IF (ABS(sig_tmp(K)-siga(Iz, Ix, Iy)) > prms%c_th ) THEN
-                                    siga(Iz, Ix, Iy)=sig_tmp(K)
-                                    KKK2=KKK2+1
-                                ENDIF
-                            ENDIF
-                        ENDIF
-                    ENDDO
-                ENDDO
-            ENDDO
-
-            DO Iy=1, Ny
-                DO Ix=1, Nx
-                    DO Iz=1, Nz
-                        sg=EXP(siga(Iz, Ix, Iy))
-                        sg=MIN(sg, prms%sg_max )
-                        siga(Iz, Ix, Iy)=MAX(sg, prms%sg_min )
-                    ENDDO
-                ENDDO
-            ENDDO
-            CALL SAVE_CONDUCTIVITY_DATA(f_out, siga, mpi)
-        ENDASSOCIATE
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, sig_ref)
+        sig_ref=R_ZERO
+        IF (ALLOCATED(prms%f_ref)) THEN
+            CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), sig_ref, mpi)
+            sig_ref=LOG(sig_ref)
+        ENDIF
+        m_data%siga=LOG(m_data%siga)
+        CALL RM_HOST_SPOTS_BY_USE_SIG_REF(prms, m_data, sig_ref, siga)
+        CALL SAVE_CONDUCTIVITY_DATA(prms%f_out, siga, mpi)
     ENDSUBROUTINE
 
 
@@ -230,6 +155,121 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE RM_HOST_SPOTS_BY_USE_SIG_REF(prms, m_data, sig_ref, sig_out)
+        TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
+        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) ::  sig_ref(:,:,:)
+        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
+        INTEGER ::  K, L
+        INTEGER :: Ix, Iy, Iz, N_a, N_fix
+        INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
+        REAL(DP), ALLOCATABLE :: sig_tmp(:)
+        REAL(DP), ALLOCATABLE :: sig_u(:)
+        REAL(DP), ALLOCATABLE :: sig_l(:)
+        INTEGER :: Nx, Ny, Nz
+
+        CALL PREPARE_WORK_ARRAYS(prms, m_data, sig_out, sig_u, sig_l, sig_tmp)
+
+        N_a=0
+        N_fix=0
+        Nz=SIZE(sig_out,1)
+        Nx=SIZE(sig_out,3)
+        Ny=SIZE(sig_out,3)
+        DO Iy=1, Ny
+            CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
+            DO Ix=1, Nx
+                CALL GET_FLT_BND(Ix, Nx, prms%N_xy,  Mx1, Mx2)
+                DO Iz=1, Nz
+                    CALL GET_FLT_BND(Iz, Nz, prms%N_z,  Mz1, Mz2)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF ( L > 0 ) THEN
+                        N_a=N_a+1
+                        K=0
+                        DO Jy= My1, My2
+                            DO Jx=Mx1, Mx2
+                                DO Jz=Mz1, Mz2
+                                    K=K+1
+                                    sig_tmp(K)=m_data%siga(Jz, Jx, Jy)-sig_ref(Jz, Jx, Jy)
+                                ENDDO
+                            ENDDO
+                        ENDDO 
+                        IF (K>0) THEN
+                            CALL UPDATE_CELL(prms, m_data%siga(Iz, Ix, Iy),&
+                                sig_ref(Iz, Ix, Iy), sig_u(L), sig_l(L), &
+                                sig_out(Iz, Ix, Iy), N_fix, sig_tmp(1:K))
+                        ENDIF
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+        CALL PRINTF_LOG('N update: ', N_fix)
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_WORK_ARRAYS(prms, m_data, sig_out, sig_u, sig_l, sig_tmp)
+        TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
+        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
+        INTEGER ::  Nflt
+        REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_tmp(:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_u(:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_l(:)
+
+        Nflt=(2*prms%N_xy+1)**2*(2*prms%N_z+1)
+        ALLOCATE(sig_tmp(Nflt))
+
+        sig_out=EXP(m_data%siga)
+        ALLOCATE(sig_u(SIZE(m_data%u_bnd)))
+        ALLOCATE(sig_l(SIZE(m_data%l_bnd)))
+        IF (m_data%sigma2m/=M_AS_LOG_SIGMA) THEN
+            sig_u=LOG(m_data%u_bnd)
+            sig_l=LOG(m_data%l_bnd)
+        ELSE
+            sig_u=m_data%u_bnd
+            sig_l=m_data%l_bnd
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_FLT_BND(I, L, Nflt,  M1, M2)
+        INTEGER, INTENT(IN) :: I, L, Nflt
+        INTEGER, INTENT(OUT) :: M1, M2
+        M1=MAX(1, I-Nflt)
+        M2=MIN(L, I+Nflt)
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_CELL(prms, sig_in, sig_ref, sig_u, sig_l, sig_out, N_fix, sig_tmp)
+        TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
+        REAL(DP), INTENT(IN) ::  sig_ref, sig_in, sig_u, sig_l
+        REAL(DP), INTENT(INOUT) :: sig_out
+        INTEGER, INTENT(INOUT)::  N_fix
+        INTEGER ::  K
+        REAL(DP), INTENT(INOUT) :: sig_tmp(:)
+        REAL(DP) :: sg
+
+        CALL SORT_ARRAY(sig_tmp)
+        K=MAX(1, SIZE(sig_tmp)/2)
+        sg=sig_tmp(K)+sig_ref
+        sg=MIN(sg, sig_u)
+        sg=MAX(sg, sig_l)
+        IF (ABS(sg -sig_in) > prms%c_th ) THEN
+            sg=EXP(sg)
+            sg=MIN(sg, prms%sg_max )
+            sg=MAX(sg, prms%sg_min )
+            sig_out=sg
+            N_fix=N_fix+1
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        REAL(DP), INTENT(OUT):: sig(:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(HID_T) :: file_id
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        CALL READ_ARRAY(file_id, HDF5_COND_NAME, mpi, sig)
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_PARAMS_TYPE), INTENT(OUT) :: input
         INTEGER :: I, J, N, Ns
@@ -254,6 +294,11 @@ CONTAINS
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_in)
                 input%f_in=TRIM(arg)
+            CASE(flag_ref)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_ref)
+                input%f_ref=TRIM(arg)
             CASE(flag_input_num)
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)
@@ -278,6 +323,7 @@ CONTAINS
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 READ(arg, *) input%c_th
+                input%c_th=LOG(input%c_th)
             CASE DEFAULT
                 PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
             ENDSELECT

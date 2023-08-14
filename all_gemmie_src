@@ -193,6 +193,7 @@ Utilities/prepare_initial_model.F90
 Utilities/prepare_simple_earth.F90
 Utilities/project_coords.F90
 Utilities/project_data.F90
+Utilities/remove_hs.F90
 Utilities/reshape_dataset.F90
 Utilities/responses2txt.F90
 Utilities/smooth_model.F90
