@@ -25,6 +25,7 @@ PROGRAM REMOVE_HOT_SPOTS
     CHARACTER(len=*), PARAMETER :: flag_Nv="--N-vert"
     CHARACTER(len=*), PARAMETER :: flag_sg_max="--sigma-max"
     CHARACTER(len=*), PARAMETER :: flag_sg_min="--sigma-min"
+    CHARACTER(len=*), PARAMETER :: flag_c_th="--threshold"
 
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -273,6 +274,10 @@ CONTAINS
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 READ(arg, *) input%sg_min
+            CASE(flag_c_th)
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                READ(arg, *) input%c_th
             CASE DEFAULT
                 PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
             ENDSELECT
