@@ -24,8 +24,6 @@ PROGRAM REMOVE_HOT_SPOTS
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_N="--N-hor"
     CHARACTER(len=*), PARAMETER :: flag_Nv="--N-vert"
-    CHARACTER(len=*), PARAMETER :: flag_sg_max="--sigma-max"
-    CHARACTER(len=*), PARAMETER :: flag_sg_min="--sigma-min"
     CHARACTER(len=*), PARAMETER :: flag_c_th="--threshold"
 
     TYPE INPUT_PARAMS_TYPE
@@ -34,7 +32,6 @@ PROGRAM REMOVE_HOT_SPOTS
         INTEGER :: N=-1
         INTEGER :: N_xy=-1
         INTEGER :: N_z=-1
-        REAL(DP) :: sg_max=HUGE(R_ONE), sg_min=-R_ONE
         REAL(DP) :: c_th=LOG(R_TWO)
     ENDTYPE
 
@@ -96,7 +93,8 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE) :: m_data
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
         REAL(DP), ALLOCATABLE :: sig_ref(:,:,:)
-        CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data)
+        REAL(DP), ALLOCATABLE  :: m_ref(:)
+        CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, sig_ref)
         sig_ref=R_ZERO
@@ -105,19 +103,23 @@ CONTAINS
             sig_ref=LOG(sig_ref)
         ENDIF
         m_data%siga=LOG(m_data%siga)
-        CALL RM_HOST_SPOTS_BY_USE_SIG_REF(prms, m_data, sig_ref, siga)
-        CALL SAVE_CONDUCTIVITY_DATA(prms%f_out, siga, mpi)
+        CALL RM_HOST_SPOTS_BY_USE_SIG_REF(prms%N_xy, prms%N_z, prms%c_th, &
+            m_data, sig_ref, siga)
+        CALL UPDATE_M_BY_Sigma(siga, m_data, m_data%m)
+        m_data%siga=siga
+        CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga, mpi, m_ref)
+
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_M_DATA(run_data,  mpi, prms, m_data)
+    SUBROUTINE PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
         TYPE(MODEL_DOMAIN_TYPE), INTENT(OUT) :: m_data
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_ref(:)
         REAL(DP) :: mod_info
         REAL(DP), ALLOCATABLE :: m_val(:)
-        REAL(DP), ALLOCATABLE :: m_ref(:)
         REAL(DP),  ALLOCATABLE :: D(:,:,:)
         INTEGER ::  m_type
         mod_info=-R_ONE
@@ -155,8 +157,9 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE RM_HOST_SPOTS_BY_USE_SIG_REF(prms, m_data, sig_ref, sig_out)
-        TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
+    SUBROUTINE RM_HOST_SPOTS_BY_USE_SIG_REF(N_xy, N_z, c_th, m_data, sig_ref, sig_out)
+        INTEGER, INTENT(IN) :: N_xy, N_z
+        REAL(DP), INTENT(IN) :: c_th
         TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) ::  sig_ref(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
@@ -168,7 +171,7 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: sig_l(:)
         INTEGER :: Nx, Ny, Nz
 
-        CALL PREPARE_WORK_ARRAYS(prms, m_data, sig_out, sig_u, sig_l, sig_tmp)
+        CALL PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, sig_out, sig_u, sig_l, sig_tmp)
 
         N_a=0
         N_fix=0
@@ -176,11 +179,11 @@ CONTAINS
         Nx=SIZE(sig_out,3)
         Ny=SIZE(sig_out,3)
         DO Iy=1, Ny
-            CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
+            CALL GET_FLT_BND(Iy, Ny, N_xy,  My1, My2)
             DO Ix=1, Nx
-                CALL GET_FLT_BND(Ix, Nx, prms%N_xy,  Mx1, Mx2)
+                CALL GET_FLT_BND(Ix, Nx, N_xy,  Mx1, Mx2)
                 DO Iz=1, Nz
-                    CALL GET_FLT_BND(Iz, Nz, prms%N_z,  Mz1, Mz2)
+                    CALL GET_FLT_BND(Iz, Nz, N_z,  Mz1, Mz2)
                     L=m_data%mask(Iz, Ix, Iy)
                     IF ( L > 0 ) THEN
                         N_a=N_a+1
@@ -194,7 +197,7 @@ CONTAINS
                             ENDDO
                         ENDDO 
                         IF (K>0) THEN
-                            CALL UPDATE_CELL(prms, m_data%siga(Iz, Ix, Iy),&
+                            CALL UPDATE_CELL(c_th, m_data%siga(Iz, Ix, Iy),&
                                 sig_ref(Iz, Ix, Iy), sig_u(L), sig_l(L), &
                                 sig_out(Iz, Ix, Iy), N_fix, sig_tmp(1:K))
                         ENDIF
@@ -205,16 +208,17 @@ CONTAINS
         CALL PRINTF_LOG('N update: ', N_fix)
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_WORK_ARRAYS(prms, m_data, sig_out, sig_u, sig_l, sig_tmp)
-        TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
+    SUBROUTINE PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, sig_out, sig_u, sig_l, sig_tmp)
+        INTEGER, INTENT(IN) :: N_xy, N_z
         TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
         INTEGER ::  Nflt
         REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_tmp(:)
         REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_u(:)
         REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_l(:)
+        REAL(DP), PARAMETER :: bnd_th=1e-2_DP
 
-        Nflt=(2*prms%N_xy+1)**2*(2*prms%N_z+1)
+        Nflt=(2*N_xy+1)**2*(2*N_z+1)
         ALLOCATE(sig_tmp(Nflt))
 
         sig_out=EXP(m_data%siga)
@@ -227,6 +231,8 @@ CONTAINS
             sig_u=m_data%u_bnd
             sig_l=m_data%l_bnd
         ENDIF
+        sig_u=sig_u-bnd_th
+        sig_l=sig_l+bnd_th
     ENDSUBROUTINE
 
     SUBROUTINE GET_FLT_BND(I, L, Nflt,  M1, M2)
@@ -236,8 +242,8 @@ CONTAINS
         M2=MIN(L, I+Nflt)
     ENDSUBROUTINE
 
-    SUBROUTINE UPDATE_CELL(prms, sig_in, sig_ref, sig_u, sig_l, sig_out, N_fix, sig_tmp)
-        TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
+    SUBROUTINE UPDATE_CELL(c_th, sig_in, sig_ref, sig_u, sig_l, sig_out, N_fix, sig_tmp)
+        REAL(DP), INTENT(IN) :: c_th
         REAL(DP), INTENT(IN) ::  sig_ref, sig_in, sig_u, sig_l
         REAL(DP), INTENT(INOUT) :: sig_out
         INTEGER, INTENT(INOUT)::  N_fix
@@ -250,10 +256,8 @@ CONTAINS
         sg=sig_tmp(K)+sig_ref
         sg=MIN(sg, sig_u)
         sg=MAX(sg, sig_l)
-        IF (ABS(sg -sig_in) > prms%c_th ) THEN
+        IF (ABS(sg -sig_in) > c_th ) THEN
             sg=EXP(sg)
-            sg=MIN(sg, prms%sg_max )
-            sg=MAX(sg, prms%sg_min )
             sig_out=sg
             N_fix=N_fix+1
         ENDIF
@@ -311,14 +315,6 @@ CONTAINS
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 READ(arg, *) input%N_z
-            CASE(flag_sg_max)
-                I=I+1
-                CALL GET_COMMAND_ARGUMENT(I, arg)
-                READ(arg, *) input%sg_max
-            CASE(flag_sg_min)
-                I=I+1
-                CALL GET_COMMAND_ARGUMENT(I, arg)
-                READ(arg, *) input%sg_min
             CASE(flag_c_th)
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)
