@@ -2802,7 +2802,7 @@ ENDSUBROUTINE
         REAL(DP), INTENT(INOUT) :: p_loc(:)
         LOGICAL, INTENT(OUT) :: same
         REAL(DP), ALLOCATABLE :: sig_tmp(:,:,:)
-        INTEGER :: N_fix, N_it
+        INTEGER :: N_fix
 
         p_loc=p_loc+x_loc
 
@@ -2824,6 +2824,7 @@ ENDSUBROUTINE
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             
+
             CALL GATHER_QUND_ARRAY_AT_MASTER(m_data%siga, &
                 inv_problem%mpi, inv_problem%filter%log_sig_in)
 
@@ -2832,21 +2833,17 @@ ENDSUBROUTINE
                     LOG(inv_problem%filter%log_sig_in)
                 CALL ALLOCATE_SAME_SHAPE(inv_problem%filter%log_sig_in, sig_tmp)
                 N_fix=HUGE(1)
-                N_it=0
-                DO WHILE (N_fix>0)
-                    CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data0,  &
-                        sig_tmp, N_fix)
-                    CALL PRINTF_LOG('N update: ', N_fix)
-                    CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
-                    inv_problem%filter%log_sig_in=LOG(sig_tmp)
-                    IF (inv_problem%filter%c_th < R_ZERO) EXIT
-                    N_it=N_it+1
-                ENDDO
+
+                CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data0,  &
+                    sig_tmp, N_fix)
+                CALL PRINTF_LOG('N update: ', N_fix)
+                CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
+                inv_problem%filter%log_sig_in=LOG(sig_tmp)
                 IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
                     x=x/inv_problem%m_data%m_weights
                 ENDIF
                 m_data%m=x(1:m_data%L)
-                same= N_fix==0 .AND. N_it==1
+                same= N_fix == 0
             ENDIF
             CALL BROADCAST(x, mpi)
             CALL BROADCAST(same, mpi)

@@ -520,6 +520,8 @@ CONTAINS
             ELSE
                 ALLOCATE(inv_problem%m_data0%mask(0, 0, 0))
                 ALLOCATE(inv_problem%m_data0%siga(0, 0, 0))
+                ALLOCATE(inv_problem%filter%log_sig_in(0, 0, 0))
+                ALLOCATE(inv_problem%filter%log_sig_ref(0, 0, 0))
             ENDIF
 
             CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%siga, &

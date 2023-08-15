@@ -133,23 +133,24 @@ CONTAINS
         REAL(DP), INTENT(IN) ::  sig_ref, sig_in, sig_u, sig_l
         REAL(DP), INTENT(INOUT) :: sig_out
         INTEGER, INTENT(INOUT)::  N_fix
-        INTEGER ::  K
         REAL(DP), INTENT(INOUT) :: sig_tmp(:)
-        REAL(DP) :: sg_med, sg_fix
+        INTEGER ::  K
+        REAL(DP) :: sig_med, sig_fix
 
         CALL SORT_ARRAY(sig_tmp)
         K=MAX(1, (SIZE(sig_tmp)+1)/2)
-        sg_med=sig_tmp(K)+sig_ref
-        IF (ABS(sg_med -sig_in) > c_th ) THEN
-            IF (sg_med>sig_in) THEN
-                sg_fix=sg_med-c_th
-            ELSE
-                sg_fix=sg_med+c_th
+        sig_med=sig_tmp(K)+sig_ref
+        IF (ABS(sig_med -sig_in) > c_th ) THEN
+            IF (sig_in > sig_med+c_th ) THEN
+                sig_fix=sig_med+c_th
+            ELSEIF (sig_in < sig_med - c_th ) THEN
+                sig_fix=sig_med-c_th
             ENDIF
-            sg_fix=MIN(sg_fix, sig_u)
-            sg_fix=MAX(sg_fix, sig_l)
-            sg_fix=EXP(sg_fix)
-            sig_out=sg_fix
+
+            sig_fix=MIN(sig_fix, sig_u)
+            sig_fix=MAX(sig_fix, sig_l)
+            sig_fix=EXP(sig_fix)
+            sig_out=sig_fix
             N_fix=N_fix+1
         ENDIF
 

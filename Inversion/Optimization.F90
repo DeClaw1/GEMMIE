@@ -965,83 +965,17 @@ CONTAINS
         INTEGER, INTENT(OUT) :: K_ln
         REAL(DP), INTENT(OUT) :: alpha
         REAL(DP) :: pg, f,  pg2, p_nrm
-        REAL(DP) :: df_lim, alpha0
+        REAL(DP) :: df_lim
         REAL(DP) :: t_min, t_max, tau2
-        LOGICAL :: not_wolfe2, not_wolfe1, same
-        REAL(DP), PARAMETER :: ALPHA_SM=1e-2_DP
-        REAL(DP), PARAMETER :: SMOOTH_SM=0.9_DP
+        LOGICAL :: not_wolfe2, not_wolfe1
 
-        REAL(DP) :: qg, qp, w
+        CALL CORRECT_LS_DIRECTION(ls_prms, dlbfgs, cb, func_data,  &
+            f0, alpha, g)
 
         p_nrm=dlbfgs%p_nrm
         pg=dlbfgs%pg
 
 
-        IF (ls_prms%alpha_sc>R_ZERO) THEN
-            alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        ELSEIF (dlbfgs%K==0) THEN
-            alpha=0.5_DP*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        ELSE
-            alpha=R_ONE 
-        ENDIF
-
-#ifdef naive
-        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
-            same=.FALSE.
-            alpha0=alpha
-            DO WHILE ( .NOT. same .AND. alpha > ALPHA_SM)
-                x_res=dlbfgs%p*alpha
-                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
-                alpha=alpha*SMOOTH_SM
-            ENDDO
-            IF (.NOT. same ) THEN
-                x_res=dlbfgs%p
-                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
-                CALL dlbfgs%CALC_DP(dlbfgs%p, x_res, pg2, dlbfgs%A)
-                alpha=pg2/p_nrm/p_nrm
-                alpha=MIN(alpha0, alpha)
-                alpha=MAX(alpha, ALPHA_SM)
-            ELSE
-                alpha=alpha/SMOOTH_SM
-                CALL LOGGER('Naive LS success')
-            ENDIF
-        ENDIF
-#else
-        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
-            same=.FALSE.
-            alpha0=alpha
-            DO
-                x_res=dlbfgs%p*alpha
-
-                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
-
-                CALL dlbfgs%CALC_DP(dlbfgs%p, x_res, qp, dlbfgs%A)
-                CALL dlbfgs%CALC_DP(dlbfgs%gk, x_res, qg, dlbfgs%A)
-
-                w=qp/p_nrm/p_nrm
-                IF (qg < R_ZERO .AND. w > ALPHA_SM ) THEN
-                    CALL CALC_DP_PG(dlbfgs,  x_res)
-                    dlbfgs%p=x_res
-                    p_nrm=dlbfgs%p_nrm
-                    pg=dlbfgs%pg
-                    alpha=qp/p_nrm/p_nrm
-                    alpha=MIN(alpha, R_ONE)
-                    CALL PRINTF_LOG ('LS # Modified direction', w)
-                    EXIT
-                ELSEIF (alpha < ALPHA_SM) THEN
-                    x_res=dlbfgs%p
-                    CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
-                    CALL dlbfgs%CALC_DP(dlbfgs%p, x_res, qp, dlbfgs%A)
-                    alpha=qp/p_nrm/p_nrm
-                    alpha=MIN(alpha0, alpha)
-                    alpha=MAX(alpha, ALPHA_SM)
-                    CALL PRINTF_LOG ('LS # Fall back to original direction', w)
-                    EXIT
-                ENDIF
-                alpha=alpha*SMOOTH_SM
-            ENDDO
-        ENDIF
-#endif
         t_min=R_ZERO
         t_max=HUGE(R_ONE) 
         
@@ -1097,4 +1031,92 @@ CONTAINS
         f0=f
     ENDSUBROUTINE
 
+    SUBROUTINE CORRECT_LS_DIRECTION(ls_prms, dlbfgs, cb, func_data,  &
+              f0, alpha, work)
+        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
+        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
+        CLASS(*), POINTER, INTENT(IN) :: func_data
+        REAL(DP), INTENT(IN) :: f0
+        REAL(DP), INTENT(OUT) :: alpha
+        REAL(DP), INTENT(INOUT) :: work(:)
+        REAL(DP) :: pg, p_nrm
+        REAL(DP) :: alpha0
+        LOGICAL ::  same
+        REAL(DP), PARAMETER :: ALPHA_SM=1e-2_DP
+        REAL(DP), PARAMETER :: SMOOTH_SM=0.9_DP
+
+        REAL(DP) :: qg, qp, w
+
+        p_nrm=dlbfgs%p_nrm
+        pg=dlbfgs%pg
+
+
+        IF (ls_prms%alpha_sc>R_ZERO) THEN
+            alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
+        ELSEIF (dlbfgs%K==0) THEN
+            alpha=0.5_DP*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
+        ELSE
+            alpha=R_ONE 
+        ENDIF
+
+#ifdef naive
+        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
+            same=.FALSE.
+            alpha0=alpha
+            DO WHILE ( .NOT. same .AND. alpha > ALPHA_SM)
+                work=dlbfgs%p*alpha
+                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
+                alpha=alpha*SMOOTH_SM
+            ENDDO
+            IF (.NOT. same ) THEN
+                work=dlbfgs%p
+                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
+                CALL dlbfgs%CALC_DP(dlbfgs%p, work, pg2, dlbfgs%A)
+                alpha=pg2/p_nrm/p_nrm
+                alpha=MIN(alpha0, alpha)
+                alpha=MAX(alpha, ALPHA_SM)
+            ELSE
+                alpha=alpha/SMOOTH_SM
+                CALL LOGGER('Naive LS success')
+            ENDIF
+        ENDIF
+#else
+        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
+            same=.FALSE.
+            alpha0=alpha
+            DO
+                work=dlbfgs%p*alpha
+
+                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
+
+                CALL dlbfgs%CALC_DP(dlbfgs%p, work, qp, dlbfgs%A)
+                CALL dlbfgs%CALC_DP(dlbfgs%gk, work, qg, dlbfgs%A)
+
+                w=qp/p_nrm/p_nrm
+                IF (qg < R_ZERO .AND. w > ALPHA_SM ) THEN
+                    CALL CALC_DP_PG(dlbfgs,  work)
+                    dlbfgs%p=work
+                    p_nrm=dlbfgs%p_nrm
+                    pg=dlbfgs%pg
+                    alpha=qp/p_nrm/p_nrm
+                    alpha=MIN(alpha, R_ONE)
+                    CALL PRINTF_LOG ('LS # Modified direction', w)
+                    EXIT
+                ELSEIF (alpha < ALPHA_SM) THEN
+                    work=dlbfgs%p
+                    CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
+                    CALL dlbfgs%CALC_DP(dlbfgs%p, work, qp, dlbfgs%A)
+                    alpha=qp/p_nrm/p_nrm
+                    alpha=MIN(alpha0, alpha)
+                    alpha=MAX(alpha, ALPHA_SM)
+                    CALL PRINTF_LOG ('LS # Fall back to original direction', w)
+                    EXIT
+                ENDIF
+                alpha=alpha*SMOOTH_SM
+            ENDDO
+        ENDIF
+#endif
+
+    ENDSUBROUTINE
 ENDMODULE
