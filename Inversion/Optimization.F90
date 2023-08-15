@@ -971,7 +971,7 @@ CONTAINS
         REAL(DP), PARAMETER :: ALPHA_SM=1e-2_DP
         REAL(DP), PARAMETER :: SMOOTH_SM=0.9_DP
 
-        REAL(DP) :: qg, qp, alpha1
+        REAL(DP) :: qg, qp, w
 
         p_nrm=dlbfgs%p_nrm
         pg=dlbfgs%pg
@@ -1018,18 +1018,16 @@ CONTAINS
                 CALL dlbfgs%CALC_DP(dlbfgs%p, x_res, qp, dlbfgs%A)
                 CALL dlbfgs%CALC_DP(dlbfgs%gk, x_res, qg, dlbfgs%A)
 
-                IF (qg < R_ZERO .AND. qp > R_ZERO ) THEN
-                    alpha1=qp/p_nrm/p_nrm
-                    IF (alpha1> ALPHA_SM) THEN
-                        CALL CALC_DP_PG(dlbfgs,  x_res)
-                        dlbfgs%p=x_res
-                        p_nrm=dlbfgs%p_nrm
-                        pg=dlbfgs%pg
-                        alpha=qp/p_nrm/p_nrm
-                        alpha=MIN(alpha, R_ONE)
-                        EXIT
-                    ENDIF
-                    alpha=alpha*SMOOTH_SM
+                w=qp/p_nrm/p_nrm
+                IF (qg < R_ZERO .AND. w > ALPHA_SM ) THEN
+                    CALL CALC_DP_PG(dlbfgs,  x_res)
+                    dlbfgs%p=x_res
+                    p_nrm=dlbfgs%p_nrm
+                    pg=dlbfgs%pg
+                    alpha=qp/p_nrm/p_nrm
+                    alpha=MIN(alpha, R_ONE)
+                    CALL PRINTF_LOG ('LS # Modified direction', w)
+                    EXIT
                 ELSEIF (alpha < ALPHA_SM) THEN
                     x_res=dlbfgs%p
                     CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
@@ -1037,10 +1035,10 @@ CONTAINS
                     alpha=qp/p_nrm/p_nrm
                     alpha=MIN(alpha0, alpha)
                     alpha=MAX(alpha, ALPHA_SM)
+                    CALL PRINTF_LOG ('LS # Fall back to original direction', w)
                     EXIT
-                ELSE
-                    alpha=alpha*SMOOTH_SM
                 ENDIF
+                alpha=alpha*SMOOTH_SM
             ENDDO
         ENDIF
 #endif
