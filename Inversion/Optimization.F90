@@ -985,7 +985,7 @@ CONTAINS
         ENDIF
 
         IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
-            same=.TRUE.
+            same=.FALSE.
             DO WHILE ( .NOT. same .AND. alpha > ALPHA_SM)
                 x_res=dlbfgs%p*alpha
                 CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
