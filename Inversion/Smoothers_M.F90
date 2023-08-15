@@ -86,8 +86,6 @@ CONTAINS
                                 log_sig_ref(Iz, Ix, Iy), sig_u(L), sig_l(L), &
                                 sig_out(Iz, Ix, Iy), N_fix, sig_tmp(1:K))
                         ENDIF
-                    ELSE
-                        PRINT*, 'QQQQQQ', Iz, Ix, Iy, m_data%mask(Iz, Ix, Iy)
                     ENDIF
                 ENDDO
             ENDDO
@@ -137,16 +135,21 @@ CONTAINS
         INTEGER, INTENT(INOUT)::  N_fix
         INTEGER ::  K
         REAL(DP), INTENT(INOUT) :: sig_tmp(:)
-        REAL(DP) :: sg
+        REAL(DP) :: sg_med, sg_fix
 
         CALL SORT_ARRAY(sig_tmp)
         K=MAX(1, (SIZE(sig_tmp)+1)/2)
-        sg=sig_tmp(K)+sig_ref
-        sg=MIN(sg, sig_u)
-        sg=MAX(sg, sig_l)
-        IF (ABS(sg -sig_in) > c_th ) THEN
-            sg=EXP(sg)
-            sig_out=sg
+        sg_med=sig_tmp(K)+sig_ref
+        IF (ABS(sg_med -sig_in) > c_th ) THEN
+            IF (sg_med>sig_in) THEN
+                sg_fix=sg_med-c_th
+            ELSE
+                sg_fix=sg_med+c_th
+            ENDIF
+            sg_fix=MIN(sg_fix, sig_u)
+            sg_fix=MAX(sg_fix, sig_l)
+            sg_fix=EXP(sg_fix)
+            sig_out=sg_fix
             N_fix=N_fix+1
         ENDIF
 
