@@ -30,6 +30,7 @@ MODULE INVERSE_SOLVER_MODULE
     USE LINEAR_ALGEBRA_MODULE
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
+    USE SMOOTHERS_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -579,6 +580,10 @@ CONTAINS
             cb%upd_ptr=>UPDATE_X_WRP
             cb%msg_ptr=>INV_STEP_MSG_WRP
 
+            IF (ALLOCATED(inv_problem%filter)) THEN
+                cb%s_dir_corr_ptr=>CORRECT_SEARCH_DIRECTION_WRP
+            ENDIF
+
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
             ls_prms%gtol=inv_params%grad_threshold
 
@@ -718,7 +723,7 @@ CONTAINS
     SUBROUTINE CALCULATE_GRADIENT_FOR_FIXED_SOLUTION_WRP(x, inv_problem, res)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: inv_problem
-        REAL(DP), INTENT(OUT) :: res(:)
+        REAL(DP), INTENT(INOUT) :: res(:)
         INTEGER :: cmd
         SELECTTYPE(inv_problem)
             TYPE IS (INVERSE_PROBLEM)
@@ -733,7 +738,7 @@ CONTAINS
     SUBROUTINE CALCULATE_GRADIENT_WRP(x, func_data, grad)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: func_data
-        REAL(DP), INTENT(OUT) :: grad(:)
+        REAL(DP), INTENT(INOUT) :: grad(:)
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_GRADIENT_MASTER(func_data, grad)
@@ -743,10 +748,21 @@ CONTAINS
     SUBROUTINE CALCULATE_GRADIENT_DISTRIBUTED_WRP(x, func_data, grad)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: func_data
-        REAL(DP), INTENT(OUT) :: grad(:)
+        REAL(DP), INTENT(INOUT) :: grad(:)
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data, grad)
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE CORRECT_SEARCH_DIRECTION_WRP(x, func_data, p, same)
+        REAL(DP), INTENT(IN) :: x(:)
+        CLASS(*), POINTER :: func_data
+        REAL(DP), INTENT(INOUT) :: p(:)
+        LOGICAL, INTENT(OUT) :: same
+        SELECTTYPE(func_data)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL CORRECT_SEARCH_DIRECTION(func_data, x, p, same)
         ENDSELECT
     ENDSUBROUTINE
 
@@ -2779,4 +2795,63 @@ ENDSUBROUTINE
         END ASSOCIATE
     ENDSUBROUTINE
 #endif
+
+    SUBROUTINE CORRECT_SEARCH_DIRECTION(inv_problem, x_loc, p_loc, same)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN) :: x_loc(:)
+        REAL(DP), INTENT(INOUT) :: p_loc(:)
+        LOGICAL, INTENT(OUT) :: same
+        REAL(DP), ALLOCATABLE :: sig_tmp(:,:,:)
+        INTEGER :: N_fix, N_it
+
+        p_loc=p_loc+x_loc
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                m_data0=>inv_problem%m_data0, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lims=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                x=>inv_problem%x_work, &
+                filter=>inv_problem%filter)
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(p_loc, &
+                inv_problem%mpi, x)
+            IF (mpi%master) THEN
+                m_data%m=x(1:m_data%L)
+            ENDIF
+
+            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+            
+            CALL GATHER_QUND_ARRAY_AT_MASTER(m_data%siga, &
+                inv_problem%mpi, inv_problem%filter%log_sig_in)
+
+            IF (mpi%master) THEN
+                inv_problem%filter%log_sig_in=&
+                    LOG(inv_problem%filter%log_sig_in)
+                CALL ALLOCATE_SAME_SHAPE(inv_problem%filter%log_sig_in, sig_tmp)
+                N_fix=HUGE(1)
+                N_it=0
+                DO WHILE (N_fix>0)
+                    CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data0,  &
+                        sig_tmp, N_fix)
+                    CALL PRINTF_LOG('N update: ', N_fix)
+                    CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
+                    inv_problem%filter%log_sig_in=LOG(sig_tmp)
+                    IF (inv_problem%filter%c_th < R_ZERO) EXIT
+                    N_it=N_it+1
+                ENDDO
+                IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                    x=x/inv_problem%m_data%m_weights
+                ENDIF
+                m_data%m=x(1:m_data%L)
+                same= N_fix==0 .AND. N_it==1
+            ENDIF
+            CALL BROADCAST(x, mpi)
+            CALL BROADCAST(same, mpi)
+            p_loc=x(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+            p_loc=p_loc-x_loc
+        ENDASSOCIATE
+    ENDSUBROUTINE
 ENDMODULE

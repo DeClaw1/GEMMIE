@@ -95,6 +95,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
     PUBLIC :: M_TO_LOG_SIGMA, DER_LOG_SIGMA_BY_M, M_TO_SIGMA
+    PUBLIC :: CALC_LOG_SIGMA_REF
     PUBLIC :: M_2_M_DATA, SIGMA_TO_M, UPDATE_M_BY_Sigma
     PUBLIC :: Diff2_Sigma_By_M2
 
@@ -218,6 +219,26 @@ CONTAINS
                         m_data_out%sigma_min_max(2)=MAX(&
                             m_data_out%sigma_min_max(2), &
                             m_data_out%siga(K,J,I))
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_LOG_SIGMA_REF(m_data, m_ref, log_siga)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: m_ref(:)
+        REAL(DP), INTENT(INOUT) :: log_siga(:,:,:)
+        INTEGER ::Ix, Iy, Iz,  Jy, L
+        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        Jy=Iy-LBOUND(m_data%mask,3)+1
+                        log_siga(Iz, Ix, Jy)=M_TO_LOG_SIGMA(m_data,  m_ref, L)
+                    ELSE
+                        log_siga(Iz, Ix, Jy)=LOG(m_data%siga(Iz, Ix, Iy))
                     ENDIF
                 ENDDO
             ENDDO

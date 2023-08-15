@@ -622,8 +622,6 @@ CONTAINS
         CALL FSON_GET(pinv, "Final model", run_data%inv_input%final_model_file)
         CALL ADD_INPUT_DIR(run_data%solver%OUTPUT_DIR, run_data%inv_input%final_model_file)
 
-
-
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Total misfit threshold", "Total misfit threshold", &
@@ -634,7 +632,6 @@ CONTAINS
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Gradient threshold", "Gradient threshold", &
             run_data%inv_input%grad_threshold)
-
     
         CALL SET_IF_DEFINED(pinv, "Store tensors", run_data%inv_input%store_kernels)
 
@@ -741,7 +738,27 @@ CONTAINS
         ENDSELECT
         
         CALL SET_IF_DEFINED(pinv, "Test", run_data%inv_input%Test)
+        
+        CALL LOAD_FILTER(pinv, run_data)
+
     ENDSUBROUTINE
+
+    SUBROUTINE LOAD_FILTER(pinv, run_data)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (fson_value), POINTER, INTENT(IN) :: pinv
+        TYPE (fson_value), POINTER :: pinv2
+        CHARACTER(len=:), ALLOCATABLE :: str 
+        CALL FSON_GET(pinv, "Filter", pinv2)
+        IF (.NOT. ASSOCIATED(pinv2)) RETURN
+
+        CALL SET_IF_DEFINED(pinv2, "Mxy",  run_data%inv_input%flt_opts%Nxy)
+        CALL SET_IF_DEFINED(pinv2, "Mz",  run_data%inv_input%flt_opts%Nz)
+        CALL SET_IF_DEFINED(pinv2, "C",  run_data%inv_input%flt_opts%c)
+        run_data%inv_input%flt_opts%c=LOG(run_data%inv_input%flt_opts%c)
+    
+    ENDSUBROUTINE
+    
+
 
     SUBROUTINE GET_SIGMA_BND(input_data, min_sg, max_sg)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data

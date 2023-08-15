@@ -184,6 +184,12 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: site_wise=.FALSE.
     ENDTYPE
 
+    TYPE :: FILTER_OPTS
+        INTEGER :: Nxy=-1, Nz=-1
+        REAL(DP) :: c=R_ZERO
+    ENDTYPE
+
+
     TYPE :: INVERSION_INPUT
         CHARACTER(len=:), ALLOCATABLE :: obs_responses
         CHARACTER(len=:), ALLOCATABLE :: mask_file
@@ -230,7 +236,8 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: wolfe_strong=.FALSE.
         INTEGER :: hess_type=0
 
-        INTEGER :: Test=0 
+        INTEGER :: Test=0
+        TYPE(FILTER_OPTS) :: flt_opts 
     ENDTYPE
 
 

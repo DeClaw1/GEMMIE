@@ -115,6 +115,9 @@ MODULE  MPI_UTILITIES_MODULE
         MODULE PROCEDURE GATHER_COMPLEX_QUN_ARRAY_N7_AT_MASTER
         
         MODULE PROCEDURE GATHER_REAL_QUN_ARRAY_N1_AT_MASTER
+        MODULE PROCEDURE GATHER_REAL_QUN_ARRAY_N3_AT_MASTER
+        
+        MODULE PROCEDURE GATHER_INTEGER_QUN_ARRAY_N3_AT_MASTER
     ENDINTERFACE
 
     INTERFACE BROADCAST
@@ -682,6 +685,41 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
+    SUBROUTINE GATHER_INTEGER_QUN_2D_ARRAY_AT_MASTER_NM(N_in, M_in, A_in,  M_out,  mpi, A_out)
+        INTEGER, INTENT(IN) :: N_in, M_in
+        INTEGER,INTENT(IN) ::A_in(N_in, M_in)
+        INTEGER, INTENT(IN) ::  M_out
+        INTEGER, INTENT(INOUT) ::A_out(N_in, M_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER ::recv_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
+        INTEGER :: I
+#ifdef USE_MPI
+        IF (mpi%comm_size==1) THEN 
+            A_out=A_in
+            RETURN
+        ENDIF
+        IF (mpi%master) THEN
+            recv_count=GET_SUB_ARRAYS_LENGTHS(M_out, mpi%comm_size)*N_in
+            displ(0)=0
+            DO I=1, mpi%comm_size-1
+                displ(I)=displ(I-1)+recv_count(I-1)
+            ENDDO
+            CALL MPI_GATHERV(A_in, SIZE(A_in), INTEGER_MAIN_MPI, A_out, &
+                recv_count, displ , INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ELSE
+            recv_count=-1
+            displ=-1
+            CALL MPI_GATHERV(A_in, SIZE(A_in), INTEGER_MAIN_MPI, A_out, &
+                recv_count, displ , INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ENDIF
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+
     SUBROUTINE GATHER_COMPLEX_QUN_ARRAY_N1_AT_MASTER(A_in, mpi, A_out)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP),INTENT(IN) ::A_in(:)
@@ -747,6 +785,46 @@ CONTAINS
         M_out=SIZE(A_out,3)
         IF (ANY(SHAPE(A_out)==0)) M_out=0
         CALL GATHER_COMPLEX_QUN_2D_ARRAY_AT_MASTER_NM(&
+            N_in, M_in, A_in,  M_out,  mpi, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_REAL_QUN_ARRAY_N3_AT_MASTER(A_in, mpi, A_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP),INTENT(IN) ::A_in(:, :,  :)
+        REAL(DP),INTENT(INOUT) ::A_out(:,  :, :)
+        INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(3)
+#ifdef USE_MPI
+        IN_SHAPE=SHAPE(A_in)
+        N_in=PRODUCT(IN_SHAPE(1:2))
+
+        M_in=SIZE(A_in,3)
+        M_out=SIZE(A_out,3)
+        IF (ANY(SHAPE(A_out)==0)) M_out=0
+        CALL GATHER_REAL_QUN_2D_ARRAY_AT_MASTER_NM(&
+            N_in, M_in, A_in,  M_out,  mpi, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+
+    SUBROUTINE GATHER_INTEGER_QUN_ARRAY_N3_AT_MASTER(A_in, mpi, A_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) ::A_in(:, :,  :)
+        INTEGER ,INTENT(INOUT) ::A_out(:,  :, :)
+        INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(3)
+#ifdef USE_MPI
+        IN_SHAPE=SHAPE(A_in)
+        N_in=PRODUCT(IN_SHAPE(1:2))
+
+        M_in=SIZE(A_in,3)
+        M_out=SIZE(A_out,3)
+        IF (ANY(SHAPE(A_out)==0)) M_out=0
+        CALL GATHER_INTEGER_QUN_2D_ARRAY_AT_MASTER_NM(&
             N_in, M_in, A_in,  M_out,  mpi, A_out)
 #else
         A_out=A_in

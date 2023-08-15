@@ -22,7 +22,15 @@ MODULE OPTIMIZATION_MODULE
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
             CLASS(*), POINTER :: func_data
-            REAL(DP), INTENT(OUT) :: res(:)
+            REAL(DP), INTENT(INOUT) :: res(:)
+        ENDSUBROUTINE
+
+        SUBROUTINE CORRECT_DIRECTION_TYPE(x, func_data, res, same)
+            IMPORT DP
+            REAL(DP), INTENT(IN) :: x(:)
+            CLASS(*), POINTER :: func_data
+            REAL(DP), INTENT(INOUT) :: res(:)
+            LOGICAL, INTENT(OUT) :: same
         ENDSUBROUTINE
 
         FUNCTION CHECK_SMALL_FUNC_TYPE(f, func_data) RESULT(RES)
@@ -52,6 +60,7 @@ MODULE OPTIMIZATION_MODULE
     TYPE CALLBACKS_FOR_OPT
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, NOPASS :: func_ptr=>NULL()
         PROCEDURE(CALC_GRADIENT_TYPE),    POINTER, NOPASS :: grad_ptr=>NULL()
+        PROCEDURE(CORRECT_DIRECTION_TYPE),    POINTER, NOPASS :: s_dir_corr_ptr=>NULL()
         PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, NOPASS :: chk_ptr=>NULL()
         PROCEDURE(UPDATE_FUNC_DATA_TYPE), POINTER, NOPASS :: upd_ptr=>NULL()
         PROCEDURE(GET_MSG_FROM_FUNC), POINTER, NOPASS :: msg_ptr=>NULL()
@@ -957,8 +966,13 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: alpha
         REAL(DP) :: pg, f,  pg2, p_nrm
         REAL(DP) :: df_lim
-        REAL(DP) :: t_min, t_max
-        LOGICAL :: wolfe
+        REAL(DP) :: t_min, t_max, alpha0
+        LOGICAL :: wolfe, same
+        REAL(DP), PARAMETER :: ALPHA_SM=1e-2_DP
+        REAL(DP), PARAMETER :: SMOOTH_SM=0.9_DP
+        REAL(DP), PARAMETER :: FALL_BACK_INC=50.0_DP
+
+        REAL(DP) :: a, b
 
         p_nrm=dlbfgs%p_nrm
         pg=dlbfgs%pg
@@ -970,6 +984,45 @@ CONTAINS
             alpha=0.5_DP*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
         ELSE
             alpha=R_ONE 
+        ENDIF
+
+        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
+            alpha0=alpha
+            DO 
+                x_res=dlbfgs%p*alpha
+                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
+                CALL dlbfgs%CALC_DP(dlbfgs%p, x_res, pg2, dlbfgs%A)
+                b=pg2/p_nrm/p_nrm
+                CALL CALC_DP_PG(dlbfgs, x_res)
+                a=-dlbfgs%pg/b/(R_TWO*dlbfgs%pg-b*pg)
+                IF (same) THEN
+                    CALL PRINTF_LOG('LS: NO CORRECTION', alpha)
+                    p_nrm=dlbfgs%p_nrm
+                    pg=dlbfgs%pg
+                    alpha=R_ONE
+                    dlbfgs%p=x_res
+                    EXIT
+                ELSEIF (dlbfgs%theta >= R_ZERO .AND. alpha < 0.5_DP    ) THEN
+                    CALL PRINTF_LOG('LS:  CORRECTION', [dlbfgs%theta, alpha])
+                    p_nrm=dlbfgs%p_nrm
+                    pg=dlbfgs%pg
+                    alpha0=ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
+                    alpha=MIN(alpha0, R_ONE)
+                    alpha=MAX(alpha, 0.25_DP)
+                    dlbfgs%p=x_res
+                    EXIT
+                ELSEIF ( ALPHA <ALPHA_SM ) THEN
+                    CALL PRINTF_LOG('LS: FALL BACK TO LBFGS DIRECTION', [alpha, dlbfgs%theta])
+                    g=dlbfgs%p
+                    CALL CALC_DP_PG(dlbfgs,  g)
+                    alpha=alpha*FALL_BACK_INC
+                    EXIT
+                ELSE
+                    alpha=alpha*SMOOTH_SM
+                    !CALL PRINTF_LOG(&
+                    !    "LS: SEARCH FOR 'Smooth' Cauchy point. New alpha:", alpha)
+                ENDIF
+            ENDDO
         ENDIF
        
         t_min=R_ZERO

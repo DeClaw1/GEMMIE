@@ -14,7 +14,7 @@ PROGRAM REMOVE_HOT_SPOTS
     USE INVERSE_SOLVER_IO_MODULE
     USE ARRAYS_UTILITIES
     USE RESPONSES_IO
-
+    USE SMOOTHERS_MODULE
     IMPLICIT NONE
 
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
@@ -30,8 +30,8 @@ PROGRAM REMOVE_HOT_SPOTS
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
         CHARACTER(len=:), ALLOCATABLE :: f_in, f_ref
         INTEGER :: N=-1
-        INTEGER :: N_xy=-1
-        INTEGER :: N_z=-1
+        INTEGER :: N_xy=0
+        INTEGER :: N_z=0
         REAL(DP) :: c_th=LOG(R_TWO)
     ENDTYPE
 
@@ -91,24 +91,30 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
         TYPE(MODEL_DOMAIN_TYPE) :: m_data
+        TYPE(SMOOTHER_DATA) :: filter
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
-        REAL(DP), ALLOCATABLE :: sig_ref(:,:,:)
         REAL(DP), ALLOCATABLE  :: m_ref(:)
+        INTEGER :: N_fix
+
         CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga)
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, sig_ref)
-        sig_ref=R_ZERO
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_in)
+        filter%log_sig_ref=R_ZERO
         IF (ALLOCATED(prms%f_ref)) THEN
-            CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), sig_ref, mpi)
-            sig_ref=LOG(sig_ref)
+            CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, mpi)
+            filter%log_sig_ref=LOG(filter%log_sig_ref)
         ENDIF
-        m_data%siga=LOG(m_data%siga)
-        CALL RM_HOST_SPOTS_BY_USE_SIG_REF(prms%N_xy, prms%N_z, prms%c_th, &
-            m_data, sig_ref, siga)
+        filter%log_sig_in=LOG(m_data%siga)
+        filter%N_xy=prms%N_xy
+        filter%N_z=prms%N_z
+        filter%c_th=prms%c_th
+        CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data,  siga, N_fix)
         CALL UPDATE_M_BY_Sigma(siga, m_data, m_data%m)
         m_data%siga=siga
         CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga, mpi, m_ref)
 
+        CALL PRINTF_LOG('N update: ', N_fix)
     ENDSUBROUTINE
 
 
@@ -155,113 +161,6 @@ CONTAINS
             CALL UPDATE_SIGMA(m_data)
     
         ENDASSOCIATE
-    ENDSUBROUTINE
-
-    SUBROUTINE RM_HOST_SPOTS_BY_USE_SIG_REF(N_xy, N_z, c_th, m_data, sig_ref, sig_out)
-        INTEGER, INTENT(IN) :: N_xy, N_z
-        REAL(DP), INTENT(IN) :: c_th
-        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
-        REAL(DP), INTENT(IN) ::  sig_ref(:,:,:)
-        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
-        INTEGER ::  K, L
-        INTEGER :: Ix, Iy, Iz, N_a, N_fix
-        INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
-        REAL(DP), ALLOCATABLE :: sig_tmp(:)
-        REAL(DP), ALLOCATABLE :: sig_u(:)
-        REAL(DP), ALLOCATABLE :: sig_l(:)
-        INTEGER :: Nx, Ny, Nz
-
-        CALL PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, sig_out, sig_u, sig_l, sig_tmp)
-
-        N_a=0
-        N_fix=0
-        Nz=SIZE(sig_out,1)
-        Nx=SIZE(sig_out,3)
-        Ny=SIZE(sig_out,3)
-        DO Iy=1, Ny
-            CALL GET_FLT_BND(Iy, Ny, N_xy,  My1, My2)
-            DO Ix=1, Nx
-                CALL GET_FLT_BND(Ix, Nx, N_xy,  Mx1, Mx2)
-                DO Iz=1, Nz
-                    CALL GET_FLT_BND(Iz, Nz, N_z,  Mz1, Mz2)
-                    L=m_data%mask(Iz, Ix, Iy)
-                    IF ( L > 0 ) THEN
-                        N_a=N_a+1
-                        K=0
-                        DO Jy= My1, My2
-                            DO Jx=Mx1, Mx2
-                                DO Jz=Mz1, Mz2
-                                    K=K+1
-                                    sig_tmp(K)=m_data%siga(Jz, Jx, Jy)-sig_ref(Jz, Jx, Jy)
-                                ENDDO
-                            ENDDO
-                        ENDDO 
-                        IF (K>0) THEN
-                            CALL UPDATE_CELL(c_th, m_data%siga(Iz, Ix, Iy),&
-                                sig_ref(Iz, Ix, Iy), sig_u(L), sig_l(L), &
-                                sig_out(Iz, Ix, Iy), N_fix, sig_tmp(1:K))
-                        ENDIF
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-        CALL PRINTF_LOG('N update: ', N_fix)
-    ENDSUBROUTINE
-
-    SUBROUTINE PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, sig_out, sig_u, sig_l, sig_tmp)
-        INTEGER, INTENT(IN) :: N_xy, N_z
-        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
-        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
-        INTEGER ::  Nflt
-        REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_tmp(:)
-        REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_u(:)
-        REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_l(:)
-        REAL(DP), PARAMETER :: bnd_th=1e-2_DP
-
-        Nflt=(2*N_xy+1)**2*(2*N_z+1)
-        ALLOCATE(sig_tmp(Nflt))
-
-        sig_out=EXP(m_data%siga)
-        ALLOCATE(sig_u(SIZE(m_data%u_bnd)))
-        ALLOCATE(sig_l(SIZE(m_data%l_bnd)))
-        IF (m_data%sigma2m/=M_AS_LOG_SIGMA) THEN
-            sig_u=LOG(m_data%u_bnd)
-            sig_l=LOG(m_data%l_bnd)
-        ELSE
-            sig_u=m_data%u_bnd
-            sig_l=m_data%l_bnd
-        ENDIF
-        sig_u=sig_u-bnd_th
-        sig_l=sig_l+bnd_th
-    ENDSUBROUTINE
-
-    SUBROUTINE GET_FLT_BND(I, L, Nflt,  M1, M2)
-        INTEGER, INTENT(IN) :: I, L, Nflt
-        INTEGER, INTENT(OUT) :: M1, M2
-        M1=MAX(1, I-Nflt)
-        M2=MIN(L, I+Nflt)
-    ENDSUBROUTINE
-
-    SUBROUTINE UPDATE_CELL(c_th, sig_in, sig_ref, sig_u, sig_l, sig_out, N_fix, sig_tmp)
-        REAL(DP), INTENT(IN) :: c_th
-        REAL(DP), INTENT(IN) ::  sig_ref, sig_in, sig_u, sig_l
-        REAL(DP), INTENT(INOUT) :: sig_out
-        INTEGER, INTENT(INOUT)::  N_fix
-        INTEGER ::  K
-        REAL(DP), INTENT(INOUT) :: sig_tmp(:)
-        REAL(DP) :: sg
-
-        CALL SORT_ARRAY(sig_tmp)
-        K=MAX(1, SIZE(sig_tmp)/2)
-        sg=sig_tmp(K)+sig_ref
-        sg=MIN(sg, sig_u)
-        sg=MAX(sg, sig_l)
-        IF (ABS(sg -sig_in) > c_th ) THEN
-            sg=EXP(sg)
-            sig_out=sg
-            N_fix=N_fix+1
-        ENDIF
-
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
@@ -326,7 +225,6 @@ CONTAINS
             I=I+1
         ENDDO
 
-        IF( input%N_z <0 .AND. input%N_xy>=0) input%N_z=input%N_xy
         IF (.NOT. ALLOCATED(input%f_out)) THEN
             CALL LOGGER_ERROR("There output file is unknown")
             STOP 2

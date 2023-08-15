@@ -118,6 +118,9 @@ CONTAINS
         CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         L=inv_problem%m_data%L+L
         inv_problem%Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
+        
+        CALL PREPARE_FOR_SEARCH_DIR_CORRECTION(inv_problem)
+
     ENDSUBROUTINE
 
     SUBROUTINE SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
@@ -471,6 +474,69 @@ CONTAINS
             IF (m_data%sigma2m==M_AS_LOG_SIGMA) THEN
                 m_data%min_m=GET_M_BY_SIGMA(m_data%min_m, m_data)
                 m_data%max_m=GET_M_BY_SIGMA(m_data%max_m, m_data)
+            ENDIF
+
+        END ASSOCIATE
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_FOR_SEARCH_DIR_CORRECTION(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
+        
+        ASSOCIATE( run_data=>inv_problem%fwd_problem%run_data, &
+                flt_opts=>inv_problem%fwd_problem%run_data%inv_input%flt_opts, &
+                Nz=>inv_problem%fwd_problem%run_data%CART_Anomaly%Nz, &
+                Nx=>inv_problem%fwd_problem%run_data%CART_Anomaly%Nx, &
+                Ny=>inv_problem%fwd_problem%run_data%CART_Anomaly%Ny, &
+                L=>inv_problem%m_data%L &
+                )
+
+            IF (flt_opts%Nxy <0 .AND. flt_opts%Nz <0) RETURN
+            ALLOCATE(inv_problem%m_data0)
+            ALLOCATE(inv_problem%filter)
+            inv_problem%filter%N_xy=flt_opts%Nxy
+            inv_problem%filter%N_z=flt_opts%Nz
+            inv_problem%filter%c_th=flt_opts%C
+            IF (inv_problem%mpi%master) THEN
+
+                ALLOCATE(inv_problem%m_data0%mask(Nz, Nx, Ny))
+                ALLOCATE(inv_problem%m_data0%siga(Nz, Nx, Ny))
+                ALLOCATE(inv_problem%filter%log_sig_in(Nz, Nx, Ny))
+                ALLOCATE(inv_problem%filter%log_sig_ref(Nz, Nx, Ny))
+
+                inv_problem%m_data0%sigma2m=inv_problem%m_data%sigma2m
+                inv_problem%m_data0%min_m=inv_problem%m_data%min_m
+                inv_problem%m_data0%max_m=inv_problem%m_data%max_m
+
+                inv_problem%m_data0%L=inv_problem%m_data%L
+                ALLOCATE(inv_problem%m_data0%l_bnd(L), &
+                    inv_problem%m_data0%u_bnd(L), &
+                    inv_problem%m_data0%m(L))
+                inv_problem%m_data0%u_bnd=inv_problem%m_data%u_bnd
+                inv_problem%m_data0%l_bnd=inv_problem%m_data%l_bnd
+                inv_problem%m_data0%m=inv_problem%m_data%m
+                
+                inv_problem%m_data0%Mask=-100
+            ELSE
+                ALLOCATE(inv_problem%m_data0%mask(0, 0, 0))
+                ALLOCATE(inv_problem%m_data0%siga(0, 0, 0))
+            ENDIF
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%siga, &
+                inv_problem%mpi, inv_problem%m_data0%siga)
+
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%Mask, &
+                inv_problem%mpi, inv_problem%m_data0%Mask)
+            
+            IF (inv_problem%mpi%master) THEN
+
+                IF (ALLOCATED(inv_problem%m0)) THEN
+                    CALL CALC_LOG_SIGMA_REF(inv_problem%m_data0, inv_problem%m0,&
+                        inv_problem%filter%log_sig_ref)
+                ELSE
+                    inv_problem%filter%log_sig_ref=R_ZERO
+                ENDIF
             ENDIF
 
         END ASSOCIATE

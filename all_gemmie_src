@@ -45,6 +45,7 @@ Inversion/Model_data.F90
 Inversion/Optimization.F90
 Inversion/Responses.F90
 Inversion/Responses_IO.F90
+Inversion/Smoothers_M.F90
 Inversion/Stabilizer.F90
 Lateral/CALCULATE_BY_TABLE.F90
 Lateral/Expand_Green_Scalars_Module.F90

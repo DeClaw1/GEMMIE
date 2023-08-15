@@ -9,7 +9,7 @@ MODULE PROBLEMS_MODULE
 
     USE RESPONSES_MODULE
     USE MODEL_DATA_MODULE
-
+    USE SMOOTHERS_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -89,6 +89,9 @@ MODULE PROBLEMS_MODULE
 !        TYPE (HESSIAN_WORK_ARRAYS) :: hess
         REAL(DP) :: tau_dm=R_ZERO
         REAL(DP), ALLOCATABLE :: work_in(:), work_out(:)
+        !--------------------------------------------------------------------!
+        TYPE(SMOOTHER_DATA), ALLOCATABLE :: filter
+        TYPE(MODEL_DOMAIN_TYPE), ALLOCATABLE :: m_data0
     ENDTYPE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM
