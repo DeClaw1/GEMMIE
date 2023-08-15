@@ -965,7 +965,7 @@ CONTAINS
         INTEGER, INTENT(OUT) :: K_ln
         REAL(DP), INTENT(OUT) :: alpha
         REAL(DP) :: pg, f,  pg2, p_nrm
-        REAL(DP) :: df_lim
+        REAL(DP) :: df_lim, alpha0
         REAL(DP) :: t_min, t_max, tau2
         LOGICAL :: not_wolfe2, not_wolfe1, same
         REAL(DP), PARAMETER :: ALPHA_SM=1e-2_DP
@@ -986,12 +986,23 @@ CONTAINS
 
         IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
             same=.FALSE.
+            alpha0=alpha
             DO WHILE ( .NOT. same .AND. alpha > ALPHA_SM)
                 x_res=dlbfgs%p*alpha
                 CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
                 alpha=alpha*SMOOTH_SM
             ENDDO
-            alpha=alpha/SMOOTH_SM
+            IF (.NOT. same ) THEN
+                x_res=dlbfgs%p
+                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
+                CALL dlbfgs%CALC_DP(dlbfgs%p, x_res, pg2, dlbfgs%A)
+                alpha=pg2/p_nrm/p_nrm
+                alpha=MIN(alpha0, alpha)
+                alpha=MAX(alpha, ALPHA_SM)
+            ELSE
+                alpha=alpha/SMOOTH_SM
+                CALL LOGGER('Naive LS success')
+            ENDIF
         ENDIF
        
         t_min=R_ZERO
@@ -1049,123 +1060,4 @@ CONTAINS
         f0=f
     ENDSUBROUTINE
 
-    SUBROUTINE WEAK_WOLFE_LS_LBFGS2(ls_prms, dlbfgs, cb, func_data,  &
-              x_res, f0, g, K_ln, alpha)
-        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
-        CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP), INTENT(INOUT) :: f0
-        REAL(DP), INTENT(OUT) :: x_res(:)
-        REAL(DP), INTENT(OUT) ::  g(:)
-        INTEGER, INTENT(OUT) :: K_ln
-        REAL(DP), INTENT(OUT) :: alpha
-        REAL(DP) :: pg, f,  pg2, p_nrm
-        REAL(DP) :: df_lim
-        REAL(DP) :: t_min, t_max, alpha0
-        LOGICAL :: wolfe, same
-        REAL(DP), PARAMETER :: ALPHA_SM=1e-2_DP
-        REAL(DP), PARAMETER :: SMOOTH_SM=0.9_DP
-        REAL(DP), PARAMETER :: FALL_BACK_INC=50.0_DP
-
-        REAL(DP) :: a, b
-
-        p_nrm=dlbfgs%p_nrm
-        pg=dlbfgs%pg
-
-
-        IF (ls_prms%alpha_sc>R_ZERO) THEN
-            alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        ELSEIF (dlbfgs%K==0) THEN
-            alpha=0.5_DP*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        ELSE
-            alpha=R_ONE 
-        ENDIF
-
-        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
-            alpha0=alpha
-            DO 
-                x_res=dlbfgs%p*alpha
-                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, x_res, same)
-                CALL dlbfgs%CALC_DP(dlbfgs%p, x_res, pg2, dlbfgs%A)
-                b=pg2/p_nrm/p_nrm
-                CALL CALC_DP_PG(dlbfgs, x_res)
-                a=-dlbfgs%pg/b/(R_TWO*dlbfgs%pg-b*pg)
-                IF (same) THEN
-                    CALL PRINTF_LOG('LS: NO CORRECTION', alpha)
-                    p_nrm=dlbfgs%p_nrm
-                    pg=dlbfgs%pg
-                    alpha=R_ONE
-                    dlbfgs%p=x_res
-                    EXIT
-                ELSEIF (dlbfgs%theta >= R_ZERO .AND. alpha < 0.5_DP    ) THEN
-                    CALL PRINTF_LOG('LS:  CORRECTION', [dlbfgs%theta, alpha])
-                    p_nrm=dlbfgs%p_nrm
-                    pg=dlbfgs%pg
-                    alpha0=ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-                    alpha=MIN(alpha0, R_ONE)
-                    alpha=MAX(alpha, 0.25_DP)
-                    dlbfgs%p=x_res
-                    EXIT
-                ELSEIF ( ALPHA <ALPHA_SM ) THEN
-                    CALL PRINTF_LOG('LS: FALL BACK TO LBFGS DIRECTION', [alpha, dlbfgs%theta])
-                    g=dlbfgs%p
-                    CALL CALC_DP_PG(dlbfgs,  g)
-                    alpha=alpha*FALL_BACK_INC
-                    EXIT
-                ELSE
-                    alpha=alpha*SMOOTH_SM
-                    !CALL PRINTF_LOG(&
-                    !    "LS: SEARCH FOR 'Smooth' Cauchy point. New alpha:", alpha)
-                ENDIF
-            ENDDO
-        ENDIF
-       
-        t_min=R_ZERO
-        t_max=HUGE(R_ONE) 
-        
-
-        K_ln=0
-        WOLFE_LOOP: DO 
-            ARMIJO_LOOP: DO 
-
-                IF (K_ln>ls_prms%LS_max_it) THEN
-                    K_ln=-K_ln
-                    RETURN
-                ENDIF
-
-                x_res=dlbfgs%xk+alpha*dlbfgs%p
-                df_lim=ls_prms%tau*alpha*pg
-
-                CALL cb%func_ptr(x_res, func_data, f)
-                K_ln=K_ln+1
-                IF (cb%chk_ptr(f, func_data)) THEN
-                    f0=f
-                    RETURN
-                ENDIF
-                IF (f <= f0+ df_lim ) EXIT ARMIJO_LOOP
-                t_max=alpha
-                alpha=(t_max+t_min)/R_TWO
-                CALL PRINTF_LOG("FIRST WOLFE  CONDITION IS NOT SATISIFIED. New step size:", alpha)
-            ENDDO ARMIJO_LOOP 
-
-            CALL cb%grad_ptr(x_res, func_data, g)
-            CALL dlbfgs%CALC_DP(dlbfgs%p, g, pg2, dlbfgs%A)
-            
-            wolfe= ABS(pg2)  < ABS(ls_prms%tau_curv*pg)
-            IF (.NOT. wolfe .AND. ls_prms%wolfe_weak ) wolfe= -pg2 <= -ls_prms%tau_curv*pg
-            IF (wolfe) EXIT WOLFE_LOOP
-
-            t_min=alpha 
-            IF (t_max<HUGE(R_ONE)-1) THEN
-                alpha=(t_min+t_max)/R_TWO
-            ELSE
-                alpha=R_TWO*t_min
-            ENDIF
-
-            CALL PRINTF_LOG("SECOND WOLFE  CONDITION IS NOT SATISIFIED. New step size:", alpha)
-        ENDDO WOLFE_LOOP
-
-        f0=f
-    ENDSUBROUTINE
 ENDMODULE
