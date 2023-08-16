@@ -102,8 +102,15 @@ CONTAINS
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_in)
         filter%log_sig_ref=R_ZERO
         IF (ALLOCATED(prms%f_ref)) THEN
+            CALL LOGGER('Reference model is from: '//trim(prms%f_ref))
             CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, mpi)
             filter%log_sig_ref=LOG(filter%log_sig_ref)
+        ELSEIF (ALLOCATED(m_ref)) THEN
+            CALL LOGGER('Reference model is from the model init file')
+            CALL CALC_LOG_SIGMA_REF(m_data, m_ref,&
+                filter%log_sig_ref)
+        ELSE
+            CALL LOGGER('No reference model in use')
         ENDIF
         filter%log_sig_in=LOG(m_data%siga)
         filter%N_xy=prms%N_xy
