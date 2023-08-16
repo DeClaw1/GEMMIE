@@ -20,6 +20,7 @@ PROGRAM REMOVE_HOT_SPOTS
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
     CHARACTER(len=*), PARAMETER :: flag_input="--input"
     CHARACTER(len=*), PARAMETER :: flag_ref="--ref-sigma"
+    CHARACTER(len=*), PARAMETER :: flag_nr="--use-new-reference"
     CHARACTER(len=*), PARAMETER :: flag_input_num="--input-num"
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_N="--N-hor"
@@ -33,6 +34,7 @@ PROGRAM REMOVE_HOT_SPOTS
         INTEGER :: N_xy=0
         INTEGER :: N_z=0
         REAL(DP) :: c_th=LOG(R_TWO)
+        LOGICAL  :: new_ref=.FALSE.
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -77,6 +79,9 @@ PROGRAM REMOVE_HOT_SPOTS
             N=LEN_TRIM(run_data%inv_input%final_model_file)
             inpt_prms%f_in= run_data%inv_input%final_model_file(1:N-3)//"_"//num//".h5"
         ENDIF
+    ELSEIF (ALLOCATED(run_data%inv_input)) THEN
+            ALLOCATE(CHARACTER(len=LEN_TRIM(run_data%inv_input%initial_model_file)) :: inpt_prms%f_in)
+            inpt_prms%f_in=run_data%inv_input%initial_model_file 
     ENDIF
 
     CALL SMOOTH_AND_STORE_SIGMA(run_data, mpi, inpt_prms)
@@ -104,6 +109,11 @@ CONTAINS
         IF (ALLOCATED(prms%f_ref)) THEN
             CALL LOGGER('Reference model is from: '//trim(prms%f_ref))
             CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, mpi)
+            IF (prms%new_ref) THEN
+                CALL ALLOCATE_SAME_SHAPE(m_data%m, m_ref)
+                CALL UPDATE_M_BY_Sigma(filter%log_sig_ref, &
+                    m_data, m_ref)
+            ENDIF
             filter%log_sig_ref=LOG(filter%log_sig_ref)
         ELSEIF (ALLOCATED(m_ref)) THEN
             CALL LOGGER('Reference model is from the model init file')
@@ -209,6 +219,8 @@ CONTAINS
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_ref)
                 input%f_ref=TRIM(arg)
+            CASE(flag_nr)
+                input%new_ref=.TRUE.
             CASE(flag_input_num)
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)

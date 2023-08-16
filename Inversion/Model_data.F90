@@ -234,8 +234,8 @@ CONTAINS
             DO Ix=1, SIZE(m_data%mask,2)
                 DO Iz=1, SIZE(m_data%mask,1)
                     L=m_data%mask(Iz, Ix, Iy)
+                    Jy=Iy-LBOUND(m_data%mask,3)+1
                     IF (L>0) THEN
-                        Jy=Iy-LBOUND(m_data%mask,3)+1
                         log_siga(Iz, Ix, Jy)=M_TO_LOG_SIGMA(m_data,  m_ref, L)
                     ELSE
                         log_siga(Iz, Ix, Jy)=LOG(m_data%siga(Iz, Ix, Iy))

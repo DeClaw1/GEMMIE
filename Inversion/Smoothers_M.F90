@@ -53,6 +53,8 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: sig_l(:)
         INTEGER :: Nx, Ny, Nz
 
+        INTEGER :: NN(SIZE(sig_out,1)), K_fix
+
         CALL PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, log_sig_in, &
             sig_out, sig_u, sig_l, sig_tmp)
 
@@ -61,7 +63,7 @@ CONTAINS
         Nz=SIZE(sig_out,1)
         Nx=SIZE(sig_out,3)
         Ny=SIZE(sig_out,3)
-       
+        NN=0 
         DO Iy=1, Ny
             CALL GET_FLT_BND(Iy, Ny, N_xy,  My1, My2)
             DO Ix=1, Nx
@@ -72,6 +74,7 @@ CONTAINS
                     IF ( L > 0 ) THEN
                         N_a=N_a+1
                         K=0
+                        K_fix=0
                         DO Jy= My1, My2
                             DO Jx=Mx1, Mx2
                                 DO Jz=Mz1, Mz2
@@ -84,11 +87,16 @@ CONTAINS
                         IF (K>0) THEN
                             CALL UPDATE_CELL(c_th, log_sig_in(Iz, Ix, Iy),&
                                 log_sig_ref(Iz, Ix, Iy), sig_u(L), sig_l(L), &
-                                sig_out(Iz, Ix, Iy), N_fix, sig_tmp(1:K))
+                                sig_out(Iz, Ix, Iy), K_fix, sig_tmp(1:K))
                         ENDIF
+                        NN(Iz)=NN(Iz)+K_fix
                     ENDIF
                 ENDDO
             ENDDO
+        ENDDO
+        N_fix=SUM(NN)
+        DO Iz=1, Nz
+            CALL PRINTF_LOG('Fixed at layer', [Iz, NN(Iz)])
         ENDDO
     ENDSUBROUTINE
 
