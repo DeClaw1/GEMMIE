@@ -2075,14 +2075,19 @@ ENDSUBROUTINE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
         INTEGER :: Ns, Isrc
         INTEGER :: SRC_HASH, SRC_HASH_PREV
+        LOGICAL :: guess_prev
 
         Ns=SIZE(fwd_problem%run_data%Sources)
         IF (.NOT. ALLOCATED(adjoint_fields)) THEN
             ALLOCATE(adjoint_fields(Ns))
             adjoint_fields(:)%SPHERICAL=fwd_problem%run_data%solver%SPHERICAL
         ENDIF
+        guess_prev=fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS
+
         fwd_problem%run_data%Adjoint_problem=.TRUE.
         SRC_HASH_PREV=0
+        fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
+
         ASSOCIATE(run_data=>fwd_problem%run_data, mpi=>fwd_problem%mpi, &
                 fwd_fields=>fwd_problem%res_fields, OP_cache=>fwd_problem%OP_tree%Cached_OP)
             ALL_SOURCES: DO Isrc=1, Ns
@@ -2108,8 +2113,7 @@ ENDSUBROUTINE
                 ENDDO
             ENDIF
             fwd_problem%run_data%Adjoint_problem=.FALSE.
-
-
+            fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=guess_prev
         END ASSOCIATE
 
 
