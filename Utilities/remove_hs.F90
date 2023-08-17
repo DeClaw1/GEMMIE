@@ -79,7 +79,7 @@ PROGRAM REMOVE_HOT_SPOTS
             N=LEN_TRIM(run_data%inv_input%final_model_file)
             inpt_prms%f_in= run_data%inv_input%final_model_file(1:N-3)//"_"//num//".h5"
         ENDIF
-    ELSEIF (ALLOCATED(run_data%inv_input)) THEN
+    ELSEIF (.NOT. ALLOCATED(inpt_prms%f_in) .AND. ALLOCATED(run_data%inv_input)) THEN
             ALLOCATE(CHARACTER(len=LEN_TRIM(run_data%inv_input%initial_model_file)) :: inpt_prms%f_in)
             inpt_prms%f_in=run_data%inv_input%initial_model_file 
     ENDIF

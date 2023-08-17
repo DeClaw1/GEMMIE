@@ -1108,7 +1108,7 @@ CONTAINS
             IF (inv_problem%prev_sol_as_guess) THEN
                 run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.FALSE.
                 CALL CP_SOLUTION_TO_GUESS(res_fields%fields, .TRUE.)
-                CALL CP_SOLUTION_TO_GUESS(adjoint_fields%fields, .TRUE.)
+                CALL CP_SOLUTION_TO_GUESS(adjoint_fields%fields, .FALSE.)
             ELSE
                 CALL LOGGER('LINE_SEARCH ?')
             ENDIF
