@@ -115,10 +115,12 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             lbfgs%s(:, J)=x-lbfgs%xk
             lbfgs%y(:, J)=g-lbfgs%gk
             CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), lbfgs%rho(J),  lbfgs%A)
+            IF (lbfgs%rho(J) >R_ZERO) THEN
+                lbfgs%K=lbfgs%K+1
+            ENDIF
             lbfgs%rho(J)=R_ONE/lbfgs%rho(J)
             lbfgs%xk=x
             lbfgs%gk=g
-            lbfgs%K=lbfgs%K+1
             lbfgs%f=f
             CALL lbfgs%CALC_DP(g, g, lbfgs%gk_nrm,  lbfgs%A)
             lbfgs%gk_nrm=SQRT(lbfgs%gk_nrm)

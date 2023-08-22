@@ -20,6 +20,7 @@ PROGRAM REMOVE_HOT_SPOTS
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
     CHARACTER(len=*), PARAMETER :: flag_input="--input"
     CHARACTER(len=*), PARAMETER :: flag_ref="--ref-sigma"
+    CHARACTER(len=*), PARAMETER :: flag_manual="--manual"
     CHARACTER(len=*), PARAMETER :: flag_nr="--use-new-reference"
     CHARACTER(len=*), PARAMETER :: flag_input_num="--input-num"
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
@@ -30,11 +31,13 @@ PROGRAM REMOVE_HOT_SPOTS
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
         CHARACTER(len=:), ALLOCATABLE :: f_in, f_ref
+        CHARACTER(len=:), ALLOCATABLE :: f_sig_man
         INTEGER :: N=-1
         INTEGER :: N_xy=0
         INTEGER :: N_z=0
         REAL(DP) :: c_th=LOG(R_TWO)
         LOGICAL  :: new_ref=.FALSE.
+        LOGICAL  :: rm_manual=.FALSE.
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -126,12 +129,17 @@ CONTAINS
         filter%N_xy=prms%N_xy
         filter%N_z=prms%N_z
         filter%c_th=prms%c_th
-        CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data,  siga, N_fix)
+        IF (prms%rm_manual) THEN
+            CALL LOGGER('Fixed ? conductivity model  is from: '//trim(prms%f_sig_man))
+            CALL LOAD_CONDUCTIVITY(trim(prms%f_sig_man), siga, mpi)
+        ELSE
+            CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data,  siga, N_fix)
+            CALL PRINTF_LOG('N update: ', N_fix)
+        ENDIF
         CALL UPDATE_M_BY_Sigma(siga, m_data, m_data%m)
         m_data%siga=siga
         CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga, mpi, m_ref)
 
-        CALL PRINTF_LOG('N update: ', N_fix)
     ENDSUBROUTINE
 
 
@@ -221,6 +229,12 @@ CONTAINS
                 input%f_ref=TRIM(arg)
             CASE(flag_nr)
                 input%new_ref=.TRUE.
+            CASE(flag_manual)
+                input%rm_manual=.TRUE.
+                I=I+1
+                CALL GET_COMMAND_ARGUMENT(I, arg)
+                ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: input%f_sig_man)
+                input%f_sig_man=TRIM(arg)
             CASE(flag_input_num)
                 I=I+1
                 CALL GET_COMMAND_ARGUMENT(I, arg)

@@ -562,8 +562,11 @@ CONTAINS
                 CALL CMP_M_VALS(Nm_loc,x, dlbfgs%xk, m_data, nrm2)
                 CALL GET_ARRAY_SUM(nrm2, mpi)
                 nrm2=SQRT(nrm2)
-                IF (nrm2(3)/nrm2(1) < SG_THRESHOLD) x=dlbfgs%xk
-                inv_problem%f_prev=dlbfgs%f
+                IF (nrm2(3)/nrm2(1) < SG_THRESHOLD) THEN
+                    x=dlbfgs%xk
+                    inv_problem%f_prev=dlbfgs%f
+                ENDIF
+
             ELSE
                 CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
             ENDIF

@@ -748,7 +748,6 @@ CONTAINS
             g_norm=SQRT(g_norm)
             g_norm=g_norm/x_norm
             IF (g_norm > TH_SAME) THEN
-                dlbfgs%K=dlbfgs%K-1 !?
                 CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, &
                     x_res, f, g, K, K2, K_ln, conv)
             ELSE
