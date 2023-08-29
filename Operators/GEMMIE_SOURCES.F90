@@ -27,6 +27,7 @@ MODULE  GLOBE_SOURCES
     PUBLIC :: SCALARS_FOR_TIPPERS_S2O
     PUBLIC :: CALCULATE_RHS_FOR_IE_TIPPERS_SRC
     PUBLIC :: CALCULATE_EM_FIELDS_FOR_TIPPERS_SRC
+    PUBLIC :: CALCULATE_1D_TOT_EM_COEFFS
 CONTAINS
 
     FUNCTION CALCULATE_C1_RESPONSE(bkg, freqs, theta) RESULT (C)
@@ -63,6 +64,24 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE CALCULATE_1D_TOT_EM_COEFFS(bkg, freqs, Nmax, C)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        REAL(DP), INTENT(IN) :: freqs(:)
+        INTEGER , INTENT(IN) :: Nmax
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: C(:,:,:,:)
+        INTEGER :: I
+        TYPE(BACKGROUND_TYPE) :: w_bkg
+        COMPLEX(DP) :: e_coeffs(0:0, 1:Nmax)
+        INTEGER :: Nr
+        Nr=UBOUND(BKG%r,1)
+        e_coeffs=R_ONE
+        w_bkg=bkg
+        ALLOCATE(C(0:0,Nmax, 3, SIZE(freqs)))
+        DO I=1, SIZE(freqs)
+            CALL SET_FREQUENCY(freqs(I), w_bkg)
+            C(:,:,:,I)=GET_TOTAL_EM_COEFFS(w_bkg, Nmax, 0,  Nr, e_coeffs )
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_Q_RESPONSES_1D(bkg, freq, Nmax, Q) 
         TYPE(BACKGROUND_TYPE),   INTENT(INOUT) :: bkg
@@ -77,6 +96,19 @@ CONTAINS
         e_coeffs=R_ONE
         t_coeffs=GET_TOTAL_EM_COEFFS(bkg, Nmax, 0,  Nr, e_coeffs )
         Q=t_coeffs(0,:,2)-C_ONE
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_1D_SH_TOT_EM_COEFFS(bkg, freq, Nmax, t_coeffs) 
+        TYPE(BACKGROUND_TYPE),   INTENT(INOUT) :: bkg
+        REAL(DP), INTENT(IN) :: freq
+        INTEGER , INTENT(IN) :: Nmax
+        COMPLEX(DP), INTENT(OUT) :: t_coeffs(0:0, 1:Nmax, 1:3 )
+        COMPLEX(DP) :: e_coeffs(0:0, 1:Nmax)
+        INTEGER :: Nr
+        Nr=UBOUND(BKG%r,1)
+        CALL SET_FREQUENCY(freq, bkg)
+        e_coeffs=R_ONE
+        t_coeffs=GET_TOTAL_EM_COEFFS(bkg, Nmax, 0,  Nr, e_coeffs )
     ENDSUBROUTINE
 
     SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  Nr, external_coeffs, theta_s, phi_s, E, H) 

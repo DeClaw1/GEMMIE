@@ -181,6 +181,7 @@ Radial/SphericalBessel_Module.F90
 Radial/Spherical_Bessel_Double_Integration_Module.F90
 Radial/Spherical_Bessel_Single_Integration_Module.F90
 Solvers.F90
+Utilities/SECS_utilities.F90
 Utilities/bath2cond.F90
 Utilities/calc_MT1D.F90
 Utilities/calc_globe_1D.F90
