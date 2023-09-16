@@ -83,7 +83,7 @@ CONTAINS
             RES=INIT_SP_BESSEL_RATIO_FRACTION_NRM(z,N)
             RETURN
         ELSEIF (ABS(z)<NEAR_FIELD_MAX_N) THEN
-            M=INT(ABS(z))+1
+            M=NINT(ABS(z))+1
             R=INIT_SP_BESSEL_RATIO_FRACTION_NRM(z,M)
             DO I=M-1,N,-1
                 R=SP_BESSEL_RATIO_STEP_NRM(z,I,R)
