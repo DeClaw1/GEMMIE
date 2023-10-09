@@ -2,6 +2,7 @@ Cartesian/Cartesian_Operators.F90
 Cartesian/Cartesian_data_types.F90
 Cartesian/Fields_Projections.F90
 Cartesian/Projections.F90
+DLBFGS/DLBFGS_M.F90
 FSON/fson.F90
 FSON/fson_path_m.F90
 FSON/fson_string_m.F90
@@ -13,6 +14,7 @@ GEMMIE_UTILS/GEMMIE_Constants.F90
 GEMMIE_UTILS/HDF5_IO.F90
 GEMMIE_UTILS/HDF5_IO_UTILS.F90
 GEMMIE_UTILS/Information_Module.F90
+GEMMIE_UTILS/Linear_Algebra_M.F90
 GEMMIE_UTILS/Load_Input_Module.F90
 GEMMIE_UTILS/MPI_UTILITIES.F90
 GEMMIE_UTILS/Problems_M.F90
@@ -37,12 +39,15 @@ General_Utilities/Spherical_Harmonics.F90
 General_Utilities/Timer_Module.F90
 Inversion/Inverse_Solver.F90
 Inversion/Inverse_Solver_IO.F90
+Inversion/Inverse_Solver_IO.F90
+Inversion/Inverse_Solver_IO.F90
 Inversion/LBFGSB.3.0/lbfgsb.for
 Inversion/Mask.F90
 Inversion/Model_data.F90
 Inversion/Optimization.F90
 Inversion/Responses.F90
 Inversion/Responses_IO.F90
+Inversion/Smoothers_M.F90
 Inversion/Stabilizer.F90
 Lateral/CALCULATE_BY_TABLE.F90
 Lateral/Expand_Green_Scalars_Module.F90
@@ -56,6 +61,7 @@ Lateral/Lateral_Integration_Utilities.F90
 Lateral/Mappers_Module.F90
 Lateral/TABLE_FUNCTIONS.F90
 Nested_IE/NIE_Utilities.F90
+Nested_IE/Nested_IE_M.F90
 Numerical_Integration/Gauss_Integration_Module.F90
 Numerical_Integration/Gauss_Legendre_Quadrature_Module.F90
 Operators/Apply_Operator_A2A.F90
@@ -190,8 +196,10 @@ Utilities/prepare_initial_model.F90
 Utilities/prepare_simple_earth.F90
 Utilities/project_coords.F90
 Utilities/project_data.F90
+Utilities/remove_hs.F90
 Utilities/reshape_dataset.F90
 Utilities/responses2txt.F90
+Utilities/smooth_model.F90
 Utilities/update_init_model.F90
 Utilities/validate_input.F90
 gemmie.F90

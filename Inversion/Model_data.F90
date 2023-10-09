@@ -66,6 +66,8 @@ MODULE MODEL_DATA_MODULE
     INTEGER, PUBLIC, PARAMETER :: Next_Y=2
     INTEGER, PUBLIC, PARAMETER :: Prev_Y=1
 
+    INTEGER, PUBLIC, PARAMETER :: MASK_FIX=-1
+
     INTERFACE SIGMA_BY_M
         MODULE PROCEDURE Sigma_By_M_ALL
         MODULE PROCEDURE Sigma_By_M_index
@@ -76,6 +78,16 @@ MODULE MODEL_DATA_MODULE
         MODULE PROCEDURE M_TO_LOG_SIGMA_2 
     ENDINTERFACE
 
+    INTERFACE LOAD_MODEL_DATA
+        MODULE PROCEDURE LOAD_MODEL_DATA_FNAME
+        MODULE PROCEDURE LOAD_MODEL_DATA_FID
+    ENDINTERFACE 
+
+    INTERFACE UPDATE_SIGMA
+        MODULE PROCEDURE UPDATE_SIGMA1
+        MODULE PROCEDURE UPDATE_SIGMA2
+    ENDINTERFACE 
+
     PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA, SAVE_MODEL_DATA
     PUBLIC :: CALL_M_VALS_BY_SIGMA_AVERAGING, Calc_M_by_Sigma_LOG
     PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA, UPDATE_SIGMA
@@ -83,7 +95,9 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
     PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
     PUBLIC :: M_TO_LOG_SIGMA, DER_LOG_SIGMA_BY_M, M_TO_SIGMA
-    PUBLIC :: M_2_M_DATA
+    PUBLIC :: CALC_LOG_SIGMA_REF
+    PUBLIC :: M_2_M_DATA, SIGMA_TO_M, UPDATE_M_BY_Sigma
+    PUBLIC :: Diff2_Sigma_By_M2
 
     PUBLIC :: SAVE_GRADIENT_DATA
 
@@ -91,6 +105,9 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: LR_TRANSFORM_INV_DER_X, LR_TRANSFORM_INV_DER_V
     PUBLIC :: RESCALE_M_BY_DEPTHS
     PUBLIC :: PRINT_M_PARAMETRIZATION
+    PUBLIC :: SECOND_DER_LOG_SIGMA_BY_M
+    PUBLIC :: CMP_M_VALS
+    PUBLIC :: CMP_CONDUCTIVITIES
 CONTAINS
 
     SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -157,13 +174,13 @@ CONTAINS
         INTEGER :: L
         L=m_data%mask(K,J,I)
         IF (L>0) THEN
-            siga=M_TO_SIGMA(m_data, L)
+            CALL M_TO_SIGMA(m_data, L, siga)
         ELSE
             siga=m_data%siga(K,J,I)
         ENDIF 
     ENDSUBROUTINE
 
-    SUBROUTINE UPDATE_SIGMA(m_data)
+    SUBROUTINE UPDATE_SIGMA1(m_data)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         INTEGER ::I, J, K, L
         m_data%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
@@ -172,7 +189,7 @@ CONTAINS
                 DO K=1, SIZE(m_data%mask,1)
                     L=m_data%mask(K,J,I)
                     IF (L>0) THEN
-                        m_data%siga(K,J,I)=M_TO_SIGMA(m_data, L)
+                        CALL M_TO_SIGMA(m_data, L, m_data%siga(K,J,I))
                         m_data%sigma_min_max(1)=MIN(&
                             m_data%sigma_min_max(1), &
                             m_data%siga(K,J,I))
@@ -185,10 +202,53 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    FUNCTION M_TO_SIGMA(m_data, I) RESULT(RES)
+    SUBROUTINE UPDATE_SIGMA2(m_data, m_data_out)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data_out
+        INTEGER ::I, J, K, L
+        m_data_out%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
+        DO I=LBOUND(m_data_out%mask,3), UBOUND(m_data_out%mask,3)
+            DO J=1, SIZE(m_data_out%mask,2)
+                DO K=1, SIZE(m_data_out%mask,1)
+                    L=m_data_out%mask(K,J,I)
+                    IF (L>0) THEN
+                        CALL  M_TO_SIGMA(m_data, L, m_data_out%siga(K,J,I) )
+                        m_data_out%sigma_min_max(1)=MIN(&
+                            m_data_out%sigma_min_max(1), &
+                            m_data_out%siga(K,J,I))
+                        m_data_out%sigma_min_max(2)=MAX(&
+                            m_data_out%sigma_min_max(2), &
+                            m_data_out%siga(K,J,I))
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_LOG_SIGMA_REF(m_data, m_ref, log_siga)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: m_ref(:)
+        REAL(DP), INTENT(INOUT) :: log_siga(:,:,:)
+        INTEGER ::Ix, Iy, Iz,  Jy, L
+        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    Jy=Iy-LBOUND(m_data%mask,3)+1
+                    IF (L>0) THEN
+                        log_siga(Iz, Ix, Jy)=M_TO_LOG_SIGMA(m_data,  m_ref, L)
+                    ELSE
+                        log_siga(Iz, Ix, Jy)=LOG(m_data%siga(Iz, Ix, Iy))
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE  M_TO_SIGMA(m_data, I, RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: I
-        REAL(DP) :: RES
+        REAL(DP), INTENT(OUT) :: RES
         SELECTCASE (m_data%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
                 RES=LOG_TRANSFORM_INV(m_data%m(I), m_data%sigma0)
@@ -196,22 +256,121 @@ CONTAINS
                 RES=LR_TRANSFORM_INV(m_data%m(I), m_data%u_bnd(I), m_data%l_bnd(I))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
                 RES=LR2_TRANSFORM_INV(m_data%m(I), m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+            CASE DEFAULT
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", m_data%sigma2m)
+                STOP 10 
         ENDSELECT
-    ENDFUNCTION
+    ENDSUBROUTINE
 
-    FUNCTION SIGMA_2_M(m_data) RESULT(RES)
+    SUBROUTINE SIGMA_TO_M(siga, m_data, I,  RES) 
+        REAL(DP), INTENT(IN) :: siga
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        REAL(DP) :: RES(SIZE(m_data%m))
+        INTEGER, INTENT(IN) :: I
+        REAL(DP), INTENT(OUT) :: RES
         SELECTCASE (m_data%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_FWD(m_data%m, m_data%sigma0)
+                RES=LOG_TRANSFORM_FWD(siga, m_data%sigma0)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_FWD(m_data%m, m_data%u_bnd, m_data%l_bnd)
+                RES=LR_TRANSFORM_FWD(siga, m_data%u_bnd(I), m_data%l_bnd(I))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR2_TRANSFORM_FWD(m_data%m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
+                RES=LR2_TRANSFORM_FWD(siga, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+            CASE DEFAULT
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", m_data%sigma2m)
+                STOP 10
         ENDSELECT
-    ENDFUNCTION
+    ENDSUBROUTINE
 
+    SUBROUTINE CMP_M_VALS(Nm_loc, m1, m2, m_data, nrm2)
+        INTEGER, INTENT(IN) :: Nm_loc(2)
+        REAL(DP), INTENT(IN) :: m1(Nm_loc(1):), m2(Nm_loc(1):)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(OUT) :: nrm2(3)
+        INTEGER :: I, L1
+        REAL(DP) :: sg1, sg2, x1, x2
+        nrm2=R_ZERO
+        L1=MIN(Nm_loc(2), size(m_data%m))
+        DO I=Nm_loc(1), L1
+            x1=m1(I)
+            x2=m2(I)
+            IF (ALLOCATED(m_data%m_weights)) THEN
+                x1=x1*m_data%m_weights(I)
+                x2=x2*m_data%m_weights(I)
+            ENDIF
+            SELECTCASE (m_data%sigma2m)
+                CASE(M_AS_LOG_SIGMA)
+                    sg1=LOG_TRANSFORM_INV(x1, m_data%sigma0)
+                    sg2=LOG_TRANSFORM_INV(x2, m_data%sigma0)
+                CASE(M_AS_LOG_RT_SIGMA)
+                    sg1=LR_TRANSFORM_INV(x1, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR_TRANSFORM_INV(x2, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE(M_AS_LOG_RT_LOG_SIGMA)
+                    sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE DEFAULT
+                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
+                    STOP 10
+            ENDSELECT
+            nrm2(1)=nrm2(1)+sg1**2
+            nrm2(2)=nrm2(2)+sg2**2
+            nrm2(3)=nrm2(3)+(sg1-sg2)**2
+        ENDDO
+        DO I=L1+1, size(m1)
+            nrm2(1)=nrm2(1)+m1(I)**2
+            nrm2(2)=nrm2(2)+m2(I)**2
+            nrm2(3)=nrm2(3)+(m1(I)-m2(I))**2
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CMP_CONDUCTIVITIES(m1, m2, m_data, cmp)
+        REAL(DP), INTENT(IN) :: m1(:), m2(:)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(OUT) :: cmp(4)
+        INTEGER :: I 
+        REAL(DP) :: sg1, sg2, x1, x2, tmp
+        cmp=R_ZERO
+        tmp=R_ZERO
+        DO I=1, m_data%L
+            x1=m1(I)
+            x2=m2(I)
+            SELECTCASE (m_data%sigma2m)
+                CASE(M_AS_LOG_SIGMA)
+                    sg1=LOG_TRANSFORM_INV(x1, m_data%sigma0)
+                    sg2=LOG_TRANSFORM_INV(x2, m_data%sigma0)
+                CASE(M_AS_LOG_RT_SIGMA)
+                    sg1=LR_TRANSFORM_INV(x1, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR_TRANSFORM_INV(x2, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE(M_AS_LOG_RT_LOG_SIGMA)
+                    sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                    sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                CASE DEFAULT
+                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
+                    STOP 10
+            ENDSELECT
+            cmp(1)=MAX(ABS(sg1-sg2), cmp(1))
+            cmp(2)=MAX(ABS(sg1/sg2-R_ONE), cmp(2))
+            tmp=tmp+sg1**2*m_data%m_volume(I)
+            cmp(3)=cmp(3)+(sg1-sg2)**2*m_data%m_volume(I)
+        ENDDO
+        cmp(4)=cmp(3)/tmp
+        cmp(3:4)=SQRT(cmp(3:4))
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_M_BY_Sigma(siga, m_data, m_vals) !Integral average if necessary
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: siga(1:,1:, LBOUND(m_data%mask,3):)
+        REAL(DP),  INTENT(INOUT) :: m_vals(:)
+        INTEGER ::Iz, Ix, Iy, L
+        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                       CALL SIGMA_TO_M(siga(Iz, Ix, Iy), m_data, L, m_vals(L) )
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
 
     FUNCTION M_TO_LOG_SIGMA_1(m_data, L) RESULT(RES)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
@@ -247,9 +406,22 @@ CONTAINS
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
         REAL(DP) :: f, df
-        f=M_TO_SIGMA(m_data, L)
+        CALL M_TO_SIGMA(m_data, L, f)
         df=Diff_Sigma_By_M(m_data, L)
         RES=df/f
+    ENDFUNCTION
+
+    FUNCTION SECOND_DER_LOG_SIGMA_BY_M(m_data, L) RESULT(RES)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: RES
+        SELECTCASE (m_data%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                RES=R_ZERO
+            CASE(M_AS_LOG_RT_SIGMA)
+                RES=DER_2_LOG_LR_TRANSFORM_INV(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+        ENDSELECT
     ENDFUNCTION
 
 
@@ -293,6 +465,9 @@ CONTAINS
                     sig=LOG_TRANSFORM_INV(m, m_data%sigma0)
                 CASE(M_AS_LOG_RT_LOG_SIGMA)
                     sig=LR2_TRANSFORM_INV(m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
+                CASE DEFAULT
+                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
+                    STOP 10
             ENDSELECT
         ENDIF
 
@@ -343,6 +518,23 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
+    ELEMENTAL FUNCTION DER_2_LOG_LR_TRANSFORM_INV(v, u_bnd, l_bnd) RESULT(x)
+        REAL(DP), INTENT(IN) :: v, u_bnd, l_bnd
+        REAL(DP) :: x
+        REAL(DP) :: v0, v2
+        IF (v>R_ZERO) THEN
+            v0=EXP_Z(-v)
+            v2=v0**2
+            x=((u_bnd-l_bnd)*v0*(l_bnd*v2-u_bnd))
+            x=x/((v0+R_ONE)**2*(l_bnd*v0+u_bnd)**2)
+        ELSE
+            v0=EXP_Z(v)
+            v2=v0**2
+            x=-((u_bnd-l_bnd)*v0*(u_bnd*v2-l_bnd))
+            x=x/((v0+R_ONE)**2*(u_bnd*v0+l_bnd)**2)
+        ENDIF
+    ENDFUNCTION
+
     ELEMENTAL FUNCTION LR_TRANSFORM_FWD(x, u_bnd, l_bnd) RESULT(v)
         REAL(DP), INTENT(IN) :: x, u_bnd, l_bnd
         REAL(DP) :: v
@@ -355,6 +547,16 @@ CONTAINS
         REAL(DP) :: RES
         RES=EXP_Z(-ABS(v))
         RES=RES*(u_bnd-l_bnd)/(R_ONE+RES)**2
+    ENDFUNCTION
+
+    ELEMENTAL FUNCTION LR_TRANSFORM_INV_DER2_V2(v, u_bnd, l_bnd) RESULT(RES)
+        REAL(DP), INTENT(IN) :: v, u_bnd, l_bnd
+        REAL(DP) :: RES
+        REAL(DP) :: Q
+        Q=EXP_Z(-ABS(v))
+        RES=(Q+R_ONE)**3
+        RES=((R_ONE-Q)*Q*(u_bnd-l_bnd))/RES
+        RES=-SIGN(RES, v)
     ENDFUNCTION
 
     ELEMENTAL FUNCTION LR_TRANSFORM_INV_DER_X(x, u_bnd, l_bnd) RESULT(RES)
@@ -400,18 +602,46 @@ CONTAINS
         ENDSELECT
     ENDFUNCTION
 
-    SUBROUTINE LOAD_MODEL_DATA(fname, mpi, m_data, D, m0)
+    FUNCTION Diff2_Sigma_By_M2(m_data, L) RESULT(RES)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        INTEGER, INTENT(IN) :: L
+        REAL(DP) :: RES
+        SELECTCASE (m_data%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                RES=LOG_TRANSFORM_INV_DER_V(m_data%m(L), m_data%sigma0)
+            CASE(M_AS_LOG_RT_SIGMA)
+                RES=LR_TRANSFORM_INV_DER2_V2(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+        ENDSELECT
+    ENDFUNCTION
+    
+    SUBROUTINE LOAD_MODEL_DATA_FNAME(fname, mpi, m_data, D, m0)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         REAL(DP), INTENT(INOUT), ALLOCATABLE, OPTIONAL :: m0(:)
         INTEGER(HID_T) :: file_id
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        IF (PRESENT(m0)) THEN
+            CALL LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D, m0)
+        ELSE
+            CALL LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D)
+        ENDIF
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D, m0)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
+        REAL(DP), INTENT(INOUT), ALLOCATABLE, OPTIONAL :: m0(:)
         INTEGER :: L, MV, sig2m_file, sig2m_solver
         LOGICAL:: sig2m_leg
         LOGICAL :: chk_w, chk_m0
         TYPE(BND_TYPE) :: u_bnd, l_bnd
-        CALL OPEN_FILE_RD(fname, file_id, mpi)
         CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
         CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
         
@@ -503,7 +733,6 @@ CONTAINS
             CALL READ_ARRAY(file_id, SW_NAME, mpi, m_data%cell_weights)
         ENDIF
 
-        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
         CALL BROADCAST(m_data%m, mpi)
         CALL BROADCAST(m_data%sigma0, mpi)
         CALL BROADCAST(m_data%sigma2m, mpi)

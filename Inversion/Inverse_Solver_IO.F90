@@ -23,6 +23,9 @@ MODULE INVERSE_SOLVER_IO_MODULE
     USE IO_UTILITIES
     USE OPTIMIZATION_MODULE
     USE PROBLEMS_MODULE
+    USE NESTED_IE_MODULE
+    USE DISTRIBUTED_LBFGS_MODULE
+    USE SAVE_LOAD_DATA_ARRAYS_MODULE
 
     IMPLICIT NONE
 
@@ -30,15 +33,25 @@ MODULE INVERSE_SOLVER_IO_MODULE
 
     CHARACTER(len=*), PARAMETER :: STATIONS_IND_FILE="Stations_in_use.lst"
 
+    CHARACTER(len=*), PARAMETER :: fout='IE_SOL.h5'
+    CHARACTER(len=*), PARAMETER :: dsrc='Source_'
+    CHARACTER(len=*), PARAMETER :: dfwd='FWD_'
+    CHARACTER(len=*), PARAMETER :: dadj='ADJ_'
+
     REAL(DP), PUBLIC, PARAMETER :: STAB_MIN_GRAD_SUPPORT_SCALE=100.0_DP
     PUBLIC :: INVERSE_PROBLEM 
     PUBLIC :: LOAD_INVERSION_DATA
     PUBLIC :: UPDATE_SIGA_BY_NODE_0
     PUBLIC :: UPDATE_DISTORTION_MATRICIES
     PUBLIC :: SAVE_LBFGS_STATE, LOAD_LBFGS_STATE
+    PUBLIC :: SAVE_DLBFGS_STATE, LOAD_DLBFGS_STATE
     PUBLIC :: PRINT_STEP_INFO, PRINT_MINMAX_SIGMA
     PUBLIC :: SAVE_RESPONSES
 
+    PUBLIC :: STORE_LBFGS_TO_DISK_INV
+
+    PUBLIC :: LOAD_IE_SOLUTIONS_FROM_DISK
+    PUBLIC :: STORE_IE_SOLUTIONS_TO_DISK
 #define disable_stabilizers .TRUE.
 
 CONTAINS
@@ -49,6 +62,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: Nrf, Nst
         INTEGER, ALLOCATABLE :: all_st_ind(:)
+        INTEGER :: L
 
         inv_problem%fwd_problem%run_data=run_data_in
         inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
@@ -64,10 +78,14 @@ CONTAINS
         CALL RESHAPE_ANOMALY_BY_MPI(inv_problem%fwd_problem%run_data, mpi)
 
 
-        CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, mpi, inv_problem%Stations,&
-            inv_problem%Base_stations, Nrf, all_st_ind)
+        CALL LOAD_ALL_STATIONS(inv_problem%fwd_problem%run_data, inv_problem%fwd_problem%NIE_runs, &
+            inv_problem%mpi, mpi, inv_problem%Stations,   inv_problem%Base_stations, Nrf, all_st_ind)
 
         CALL SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
+
+        IF (ASSOCIATED(inv_problem%fwd_problem%NIE_runs)) THEN
+            CALL SET_STATIONS_COMMUNICATORS(inv_problem )
+        ENDIF
 
         IF (run_data_in%inv_input%Normalize_by_Nrf) THEN 
             CALL SCALE_WEIGHTS(inv_problem%stations, R_ONE/Nrf)
@@ -94,9 +112,15 @@ CONTAINS
             inv_problem%DD_E=R_ZERO
             CALL COLLECT_DISTORTION_MATRICIES(inv_problem)
             CALL LOGGER("Distortion matrix approach will be used!")
+            L=SIZE(inv_problem%D_E)
         ENDIF
         CALL INITIALAIZE_M(inv_problem)
         CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
+        L=inv_problem%m_data%L+L
+        inv_problem%Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
+        
+        CALL PREPARE_FOR_SEARCH_DIR_CORRECTION(inv_problem)
+
     ENDSUBROUTINE
 
     SUBROUTINE SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
@@ -128,6 +152,19 @@ CONTAINS
                 ENDDO ALL_ST_LOOP
 
             ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_STATIONS_COMMUNICATORS(inv_problem )
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: Ist
+        TYPE(MPI_STATE_TYPE) ::tmp_mpi
+        IF (ALLOCATED(inv_problem%stations)) THEN
+            DO Ist=1, SIZE(inv_problem%stations)
+                CALL GET_MPI_BY_COLOR(inv_problem%fwd_problem%mpi, inv_problem%Stations(Ist)%Nst, inv_problem%Stations(Ist)%mpi)
+            ENDDO
+        ELSE
+            CALL GET_MPI_BY_COLOR(inv_problem%fwd_problem%mpi, 0,  tmp_mpi)
         ENDIF
     ENDSUBROUTINE
 
@@ -181,6 +218,44 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
+    SUBROUTINE SAVE_DLBFGS_STATE(dlbfgs, mpi, fname)
+        TYPE (LBFGS_DATA_TYPE), INTENT(IN ) :: dlbfgs
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T) :: file_id
+        REAL(DP), ALLOCATABLE  ::tmp(:,:)
+        IF (fname=='') RETURN
+        CALL CREATE_EMPTY_FILE(fname, mpi)
+        CALL OPEN_FILE_RW(fname, file_id, mpi)
+
+        CALL WRITE_ARRAY(dlbfgs%xk, mpi, 'x', file_id)
+        CALL WRITE_ARRAY(dlbfgs%gk, mpi, 'g', file_id)
+        CALL WRITE_ARRAY(dlbfgs%q, mpi, 'q', file_id)
+        CALL WRITE_ARRAY(dlbfgs%p, mpi, 'p', file_id)
+
+        ALLOCATE(tmp(dlbfgs%L_mem, dlbfgs%N_loc))
+
+        tmp=TRANSPOSE(dlbfgs%y)
+        CALL WRITE_ARRAY(tmp, mpi, 'y', file_id)
+
+        tmp=TRANSPOSE(dlbfgs%s)
+        CALL WRITE_ARRAY(tmp, mpi, 's', file_id)
+
+        IF (mpi%master) THEN
+            CALL WRITE_ARRAY(dlbfgs%alpha, 'alpha', file_id)
+            CALL WRITE_ARRAY(dlbfgs%rho, 'rho', file_id)
+            CALL ADD_ATTRIBUTE(file_id, 'L_mem',  dlbfgs%L_mem)
+            CALL ADD_ATTRIBUTE(file_id, 'N_u',  dlbfgs%N_u)
+            CALL ADD_ATTRIBUTE(file_id, 'K',  dlbfgs%K)
+            CALL ADD_ATTRIBUTE(file_id, 'f',  dlbfgs%f)
+            CALL ADD_ATTRIBUTE(file_id, 'g_norm',  dlbfgs%gk_nrm)
+            CALL ADD_ATTRIBUTE(file_id, 'p_norm',  dlbfgs%p_nrm)
+            CALL ADD_ATTRIBUTE(file_id, 'pg',  dlbfgs%pg)
+            CALL ADD_ATTRIBUTE(file_id, 'theta',  dlbfgs%theta)
+        ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+    ENDSUBROUTINE
+
     SUBROUTINE LOAD_LBFGS_STATE(fname, state)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE (LBFGS_STATE), INTENT(INOUT) :: state
@@ -212,6 +287,65 @@ CONTAINS
         CALL READ_ARRAY  (file_id, 'wa', state%wa)
 
         CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_DLBFGS_STATE(dlbfgs, mpi, fname)
+        TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        CHARACTER(len=*), INTENT(IN) :: fname
+        INTEGER(HID_T) :: file_id
+        INTEGER :: L_mem, N_u, K, N_loc(2), L_loc
+        REAL(DP), ALLOCATABLE  ::tmp(:,:)
+        IF (fname=='') RETURN
+        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        IF (mpi%master) THEN
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'L_mem',  L_mem)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'N_u',  N_u)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'K',  K)
+            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, 'f',  dlbfgs%f)
+
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'g_norm',  dlbfgs%gk_nrm)
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'p_norm',  dlbfgs%p_nrm)
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'pg',  dlbfgs%pg)
+            CALL READ_ATTRIBUTE_IF_DEFINED (file_id, 'theta',  dlbfgs%theta)
+        ENDIF
+        CALL BROADCAST(L_mem, mpi)
+        CALL BROADCAST(N_u, mpi)
+        CALL BROADCAST(K, mpi)
+        CALL BROADCAST(dlbfgs%f, mpi)
+        CALL BROADCAST(dlbfgs%gk_nrm, mpi)
+        CALL BROADCAST(dlbfgs%p_nrm, mpi)
+        CALL BROADCAST(dlbfgs%pg, mpi)
+        CALL BROADCAST(dlbfgs%theta, mpi)
+
+
+
+        N_loc=GET_SUB_ARRAY_INDEXES(N_u, mpi)
+        L_loc=N_loc(2)-N_loc(1)+1
+        CALL ALLOCATE_LBFGS_ARRAYS(L_mem, N_u, L_loc, dlbfgs)
+        dlbfgs%K=K
+
+        ALLOCATE(tmp(L_mem, L_loc))
+
+        CALL READ_ARRAY(file_id, 'x', mpi, dlbfgs%xk)
+        CALL READ_ARRAY(file_id, 'g', mpi, dlbfgs%gk)
+        CALL READ_ARRAY(file_id, 'q', mpi, dlbfgs%q)
+        CALL READ_ARRAY(file_id, 'p', mpi, dlbfgs%p)
+
+        CALL READ_ARRAY(file_id, 'y', mpi, tmp)
+        dlbfgs%y=TRANSPOSE(tmp)
+
+        CALL READ_ARRAY(file_id, 's', mpi, tmp)
+        dlbfgs%s=TRANSPOSE(tmp)
+
+        IF (mpi%master) THEN
+            CALL READ_ARRAY(file_id, 'alpha', dlbfgs%alpha)
+            CALL READ_ARRAY(file_id, 'rho',  dlbfgs%rho)
+        ENDIF
+        CALL BROADCAST(dlbfgs%alpha, mpi)
+        CALL BROADCAST(dlbfgs%rho, mpi)
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE SET_BASE_STATIONS_PROC(inv_problem)
@@ -343,6 +477,71 @@ CONTAINS
             ENDIF
 
         END ASSOCIATE
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_FOR_SEARCH_DIR_CORRECTION(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
+        
+        ASSOCIATE( run_data=>inv_problem%fwd_problem%run_data, &
+                flt_opts=>inv_problem%fwd_problem%run_data%inv_input%flt_opts, &
+                Nz=>inv_problem%fwd_problem%run_data%CART_Anomaly%Nz, &
+                Nx=>inv_problem%fwd_problem%run_data%CART_Anomaly%Nx, &
+                Ny=>inv_problem%fwd_problem%run_data%CART_Anomaly%Ny, &
+                L=>inv_problem%m_data%L &
+                )
+
+            IF (flt_opts%Nxy <0 .AND. flt_opts%Nz <0) RETURN
+            ALLOCATE(inv_problem%m_data0)
+            ALLOCATE(inv_problem%filter)
+            inv_problem%filter%N_xy=flt_opts%Nxy
+            inv_problem%filter%N_z=flt_opts%Nz
+            inv_problem%filter%c_th=flt_opts%C
+            IF (inv_problem%mpi%master) THEN
+
+                ALLOCATE(inv_problem%m_data0%mask(Nz, Nx, Ny))
+                ALLOCATE(inv_problem%m_data0%siga(Nz, Nx, Ny))
+                ALLOCATE(inv_problem%filter%log_sig_in(Nz, Nx, Ny))
+                ALLOCATE(inv_problem%filter%log_sig_ref(Nz, Nx, Ny))
+
+                inv_problem%m_data0%sigma2m=inv_problem%m_data%sigma2m
+                inv_problem%m_data0%min_m=inv_problem%m_data%min_m
+                inv_problem%m_data0%max_m=inv_problem%m_data%max_m
+
+                inv_problem%m_data0%L=inv_problem%m_data%L
+                ALLOCATE(inv_problem%m_data0%l_bnd(L), &
+                    inv_problem%m_data0%u_bnd(L), &
+                    inv_problem%m_data0%m(L))
+                inv_problem%m_data0%u_bnd=inv_problem%m_data%u_bnd
+                inv_problem%m_data0%l_bnd=inv_problem%m_data%l_bnd
+                inv_problem%m_data0%m=inv_problem%m_data%m
+                
+                inv_problem%m_data0%Mask=-100
+            ELSE
+                ALLOCATE(inv_problem%m_data0%mask(0, 0, 0))
+                ALLOCATE(inv_problem%m_data0%siga(0, 0, 0))
+                ALLOCATE(inv_problem%filter%log_sig_in(0, 0, 0))
+                ALLOCATE(inv_problem%filter%log_sig_ref(0, 0, 0))
+            ENDIF
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%siga, &
+                inv_problem%mpi, inv_problem%m_data0%siga)
+
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%Mask, &
+                inv_problem%mpi, inv_problem%m_data0%Mask)
+            
+            IF (inv_problem%mpi%master) THEN
+
+                IF (ALLOCATED(inv_problem%m0)) THEN
+                    CALL CALC_LOG_SIGMA_REF(inv_problem%m_data0, inv_problem%m0,&
+                        inv_problem%filter%log_sig_ref)
+                ELSE
+                    inv_problem%filter%log_sig_ref=R_ZERO
+                ENDIF
+            ENDIF
+
+        END ASSOCIATE
     ENDSUBROUTINE
 
     FUNCTION NEED_M0(SK) RESULT(RES)
@@ -358,15 +557,18 @@ CONTAINS
     SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER ::  Iz, Ix, Iy, L
-        REAL(DP) :: V0, hmin, w_cell, z0, V1
+        REAL(DP) :: V0, hmin, z0, V1
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
                 run_data=>inv_problem%fwd_problem%run_data)
 
 
+
             ALLOCATE(inv_problem%grad(m_data%L))
             ALLOCATE(inv_problem%stab_grad(m_data%L))
+
+
 
             inv_problem%grad=R_ZERO
             inv_problem%stab_grad=R_ZERO
@@ -473,8 +675,8 @@ CONTAINS
     
     SUBROUTINE PREPARE_CELLS_WEIGHTS(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        INTEGER ::  Iz, Ix, Iy, L
-        REAL(DP) :: V0, hmin, w_cell, z0, V1, zN
+        INTEGER ::  Iz
+        REAL(DP) :: V0, z0, V1, zN
 
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
@@ -534,23 +736,39 @@ CONTAINS
     SUBROUTINE PRINT_STEP_INFO(K, inv_problem)
         INTEGER, INTENT(IN) :: K
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
-        REAL(DP) :: mmsig(2)
+        REAL(DP) :: m_grad_nrm(2), s_grad_nrm(2)
+        REAL(DP) :: a, b,c
+        INTEGER :: I, L
 
-        mmsig(1)=EXP(MINVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
-        mmsig(2)=EXP(MAXVAL(inv_problem%m_data%m))*inv_problem%m_data%sigma0
+        m_grad_nrm=R_ZERO
+        s_grad_nrm=R_ZERO
+        c=R_ZERO
+        L=inv_problem%m_data%L
+        DO I=1, L
+            a=inv_problem%stab_grad(I)*inv_problem%lambda
+            b=inv_problem%grad(I)-a
+            s_grad_nrm(1)=MAX(s_grad_nrm(1), ABS(a))
+            s_grad_nrm(2)=s_grad_nrm(2)+a**2
+            m_grad_nrm(1)=MAX(m_grad_nrm(1), ABS(b))
+            m_grad_nrm(2)=m_grad_nrm(2)+b**2
+            c=c+inv_problem%grad(I)**2
+        ENDDO 
+
+        s_grad_nrm(2)=SQRT(s_grad_nrm(2))
+        m_grad_nrm(2)=SQRT(m_grad_nrm(2))
+        c=SQRT(c)
      
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' misfit", SQRT(inv_problem%resp_misfit2))
         CALL PRINT_FORMATTED_INFO_LINE(K, "Responses' max misfit", inv_problem%max_wdiff)
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient max',  MAXVAL(ABS(inv_problem%grad)))
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', &
-            SQRT(DOT_PRODUCT(inv_problem%grad, inv_problem%grad)))
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient max', MAXVAL(ABS(inv_problem%stab_grad)))
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient L2 norm', &
-            SQRT(DOT_PRODUCT(inv_problem%stab_grad, inv_problem%stab_grad)))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient max', m_grad_nrm(1) )
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Misfit gradient L2 norm', m_grad_nrm(2) )
 
-!            CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', mmsig(1))
-!            CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', mmsig(2))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer value',  inv_problem%stab_val)
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient max', s_grad_nrm(1))
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Stabilizer gradient L2 norm', s_grad_nrm(2))
+
+        CALL PRINT_FORMATTED_INFO_LINE(K, '||Stab gradient||/Stab value', s_grad_nrm(2)/inv_problem%stab_val)
+        CALL PRINT_FORMATTED_INFO_LINE(K, '||Total gradient||/||Misfit gradient||', c/m_grad_nrm(2))
     ENDSUBROUTINE
 
     SUBROUTINE PRINT_MINMAX_SIGMA(K, inv_problem)
@@ -567,9 +785,9 @@ CONTAINS
         INTEGER, INTENT(IN) :: K
         CHARACTER(len=*), INTENT(IN) :: label
         REAL(DP), INTENT(IN) :: val
-        CHARACTER(len=128) :: msg
-        CHARACTER(len=*), PARAMETER :: INFO_FMT='(A, 1X, I4, 1X, A30, 1X, ES12.5E3)'
-        CHARACTER(len=30) :: str
+        CHARACTER(len=256) :: msg
+        CHARACTER(len=*), PARAMETER :: INFO_FMT='(A, 1X, I4, 1X, A40, 1X, ES12.5E3)'
+        CHARACTER(len=40) :: str
         str=TRIM(label)//':'
         WRITE(msg, INFO_FMT) 'FWD RUN:', K, str, val
         CALL LOGGER(msg)
@@ -589,6 +807,149 @@ CONTAINS
             CLOSE(U)
         ENDIF
     ENDSUBROUTINE
+    
+    SUBROUTINE LOAD_INITIAL_MODELS_NIE(mpi, fwd_problem, m_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_out
+        TYPE(NESTED_MODEL_DATA_TYPE) :: m_tree
+        IF (.NOT. ASSOCIATED( fwd_problem%NIE_runs)) RETURN 
+        CALL PREPARE_INITIAL_MODELS_NIE_REC(fwd_problem%run_data, mpi, &
+            fwd_problem%NIE_runs, m_tree)
+        CALL PREPARE_INITIAL_MODELS_NIE(fwd_problem%run_data, &
+            fwd_problem%NIE_runs, m_tree, m_out)
 
+    ENDSUBROUTINE
 
+   RECURSIVE SUBROUTINE PREPARE_INITIAL_MODELS_NIE_REC(run_data, mpi, NIE_runs, m_tree)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE (NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
+        TYPE(NESTED_MODEL_DATA_TYPE), INTENT(INOUT) :: m_tree
+        INTEGER :: I
+        INTEGER(kind=c_int8_t), POINTER :: ptr(:)
+        INTEGER(HID_T) :: file_id
+        TYPE(MPI_STATE_TYPE) :: mpi_self
+        REAL(DP), ALLOCATABLE :: D(:,:,:)
+        REAL(DP), ALLOCATABLE :: m0(:)
+        CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%initial_model_file, mpi, file_id, ptr)
+        CALL LOAD_MODEL_DATA(file_id, mpi_self, m_tree%m_data, D, m0)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+        DEALLOCATE(ptr)
+        CALL SET_NEG_VAL_TO_MASK_FIX(SIZE(m_tree%m_data%Mask), m_tree%m_data%Mask)
+        IF (ASSOCIATED(NIE_runs)) THEN
+            ALLOCATE(m_tree%nested(SIZE(NIE_runs)))
+            DO I=1, SIZE(NIE_runs)
+                CALL PREPARE_INITIAL_MODELS_NIE_REC(NIE_runs(I)%run_data, mpi, &
+                    NIE_runs(I)%NIE_runs, m_tree%nested(I))
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_LBFGS_TO_DISK_INV( dlbfgs )
+        TYPE(LBFGS_DATA_TYPE ), INTENT(IN):: dlbfgs
+        SELECTTYPE (p=>dlbfgs%A)
+        TYPE IS (INVERSE_PROBLEM)
+            CALL SAVE_DLBFGS_STATE(dlbfgs, p%mpi,&
+                p%fwd_problem%run_data%inv_input%lbfgs_state_out)
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE STORE_IE_SOLUTIONS_TO_DISK(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I, Ns
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=15) :: dname
+        INTEGER(HID_T) :: file_id
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                fwd_fields=>inv_problem%fwd_problem%res_fields%fields, &
+                adj_fields=>inv_problem%adjoint_fields%fields)
+            Ns=SIZE(fwd_fields)
+            ALLOCATE(CHARACTER(len=LEN(inv_problem%fwd_problem%run_data%inv_input%ie_sol_out)) :: fname)
+            fname=inv_problem%fwd_problem%run_data%inv_input%ie_sol_out
+            CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
+                fname )
+           
+            CALL CREATE_EMPTY_FILE(fname, mpi)
+            CALL OPEN_FILE_RW(fname, file_id, mpi)
+            DO I=1, Ns
+                IF (fwd_fields(I)%SPHERICAL) THEN
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL WRITE_ARRAY(fwd_fields(I)%E_sol_sph, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL WRITE_ARRAY(adj_fields(I)%E_sol_sph, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ELSE
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL WRITE_ARRAY(fwd_fields(I)%E_sol_cart, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL WRITE_ARRAY(adj_fields(I)%E_sol_cart, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ENDIF
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        END ASSOCIATE
+    ENDSUBROUTINE
+    SUBROUTINE LOAD_IE_SOLUTIONS_FROM_DISK(f_in, inv_problem)
+        CHARACTER(len=*), INTENT(IN) :: f_in
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I, Ns
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=15) :: dname
+        INTEGER(HID_T) :: file_id
+
+        Ns=SIZE(inv_problem%fwd_problem%run_data%Sources)
+
+        IF (.NOT. ALLOCATED(inv_problem%fwd_problem%res_fields%fields)) THEN
+            ALLOCATE(inv_problem%fwd_problem%res_fields%fields(Ns))
+            inv_problem%fwd_problem%res_fields%fields(:)%SPHERICAL=&
+                inv_problem%fwd_problem%run_data%solver%SPHERICAL
+        ENDIF
+
+        IF (.NOT. ALLOCATED(inv_problem%adjoint_fields%fields)) THEN
+            ALLOCATE(inv_problem%adjoint_fields%fields(Ns))
+            inv_problem%adjoint_fields%fields(:)%SPHERICAL=&
+                inv_problem%fwd_problem%run_data%solver%SPHERICAL
+        ENDIF
+
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                fwd_fields=>inv_problem%fwd_problem%res_fields%fields, &
+                adj_fields=>inv_problem%adjoint_fields%fields)
+
+            ALLOCATE(CHARACTER(len=LEN(f_in)) :: fname)
+            fname=f_in
+            CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
+                fname )
+            CALL OPEN_FILE_RD(fname, file_id, mpi)
+
+            DO I=1, Ns
+                IF (fwd_fields(I)%SPHERICAL) THEN
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
+                        fwd_fields(I)%E_sol_sph)
+                    CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_sph)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
+                        adj_fields(I)%E_sol_sph)
+                    CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_sph)
+                ELSE
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                        fwd_fields(I)%E_sol_cart)
+                    CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_cart)
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                        adj_fields(I)%E_sol_cart)
+                    CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_cart)
+                ENDIF
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        END ASSOCIATE
+    ENDSUBROUTINE
 ENDMODULE

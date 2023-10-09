@@ -20,10 +20,13 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE MODEL_DATA_MODULE
     USE INFORMATION_MODULE
     USE CARTESIAN_OPERATORS_MODULE
+    USE DISTRIBUTED_LBFGS_MODULE
+    USE INVERSE_SOLVER_MODULE
     IMPLICIT NONE
 
 
     TYPE (RUN_INPUT) :: run_data
+    TYPE(NIE_RUN_DATA_TREE), POINTER :: NIE_runs(:)=>NULL()
 
     CHARACTER(len = 4096):: input_file
     CHARACTER(len=128) ::log_flag
@@ -93,7 +96,6 @@ PROGRAM VALIDATE_GEMMIE_INPUT
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
-        PRINT*, 'kva'
         IF ( .NOT. success ) THEN
             CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
             CALL FINALIZE_GEMMIE()
@@ -102,7 +104,10 @@ PROGRAM VALIDATE_GEMMIE_INPUT
         CALL SHOW_GENERAL_INFO(run_data)
 
         CALL CHECK_SOURCES(run_data, mpi)
-        CALL VALIDATE_NESTED_IE(run_data, mpi)
+        
+        CALL READ_ALL_NIE_RUN_INPUTS(run_data, mpi, NIE_runs)
+        CALL VALIDATE_NESTED_IE(NIE_runs, mpi)
+
         IF (print_bkg) CALL PRINT_WORK_BKG(run_data)                                                                                                                                                    
         CALL CLEAN_RUN_DATA(run_data)
     ENDDO
@@ -125,8 +130,9 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
         INTEGER :: I, K
-        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:)
+        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:), p(:)
         TYPE( LBFGS_DATA) :: lbfgs_prms
+        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
@@ -161,7 +167,7 @@ CONTAINS
                             ENDDO 
                         ELSE
                             DO I=1, SIZE(m_data%m)
-                                sg(I)=M_TO_SIGMA(m_data,I)
+                                CALL M_TO_SIGMA(m_data,I, sg(I))
                             ENDDO 
                         ENDIF
                         IF (ALLOCATED(m_data%u_bnd)) THEN 
@@ -184,10 +190,21 @@ CONTAINS
                     IF (K>0)    CALL PRINTF_LOG('Number of values at boundaries: ', K)
                     CALL PRINT_M_PARAMETRIZATION(inv_params%sigma2m, 'solver')
                     IF (inv_params%lbfgs_state_in/='') THEN
-                        ALLOCATE(lbfgs_prms%state)
                         CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
                             inv_params%lbfgs_state_in)
-                        CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
+                        SELECTCASE(TRIM(run_data%inv_input%solver_type))
+                            CASE ("BB", "DG", "CG")
+                            CASE ("LBFGS")
+                                ALLOCATE(lbfgs_prms%state)
+                                CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
+                            CASE ("LBFGS2")
+                                CALL CHECK_LBFGS2(inv_problem)
+                            CASE DEFAULT
+                                CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                                    &//run_data%inv_input%solver_type)
+                                CALL FINALIZE_GEMMIE()
+                                STOP 27
+                        ENDSELECT
                     ENDIF
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
@@ -230,55 +247,16 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    RECURSIVE SUBROUTINE VALIDATE_NESTED_IE(run_data_prev, mpi)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+    RECURSIVE SUBROUTINE VALIDATE_NESTED_IE(NIE_runs, mpi)
+        TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-
-        TYPE(RUN_INPUT)  :: run_data
-        INTEGER :: I_n, Ns
-        LOGICAL :: success
-
-        IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) RETURN
-        Ns=SIZE(run_data_prev%Sources)
-
-        DO I_n=1, SIZE(run_data_prev%NIE_DATA)
-            CALL CLEAN_RUN_DATA(run_data)
-            run_data%bkg=run_data_prev%bkg
-            run_data%work_bkg=run_data_prev%work_bkg
-            IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
-                ALLOCATE(run_data%Sources(Ns))
-                run_data%Sources=run_data_prev%Sources
-            ENDIF
-            CALL READ_RUN_DATA_FROM_JSON(&
-                run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
-                run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
-            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
-            IF (run_data%solver%SPHERICAL) THEN
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
-                    CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 111
-                ENDIF
-            ELSE
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%CART_Anomaly) ) THEN
-                    CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
-                    CALL FINALIZE_GEMMIE()
-                    STOP 111
-                ENDIF
-            ENDIF
-
-            CALL SHOW_GENERAL_INFO(run_data)
-
-            CALL CHECK_SOURCES(run_data, mpi)
-
-            IF ( ALLOCATED(run_data%NIE_DATA)) &
-                CALL VALIDATE_NESTED_IE(run_data, mpi)
-
+        INTEGER :: I
+        IF (.NOT. ASSOCIATED(NIE_runs)) RETURN
+        DO I=1, SIZE(NIE_runs)
+            CALL VALIDATE_NESTED_IE(NIE_runs(I)%NIE_runs, mpi)
+            CALL CHECK_SOURCES(NIE_runs(I)%run_data, mpi)
         ENDDO
+
     ENDSUBROUTINE
 
      SUBROUTINE PRINT_WORK_BKG(run_data)                                                                                                                                                    
@@ -327,4 +305,43 @@ CONTAINS
          END ASSOCIATE
     ENDSUBROUTINE
 
+    SUBROUTINE CHECK_LBFGS2(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
+        CLASS(*), POINTER :: p_inv_problem
+        PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER :: pH
+        PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER :: pDP
+        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
+        REAL(DP), ALLOCATABLE  :: p(:)
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                f=>inv_problem%t_func,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                Nm_loc=>inv_problem%Nm_loc)
+            Nm_loc=GET_SUB_ARRAY_INDEXES(m_data%L, mpi)
+            IF (inv_params%hess_type==0 ) THEN
+                pH=>NULL()
+            ELSE
+                pH=>MULT_INV_HESSIAN_APPROX_WRP
+                inv_problem%HESSIAN_APPROX_TP=inv_params%hess_type
+            ENDIF
+            pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
+            p_inv_problem=>inv_problem
+
+            CALL LOAD_DLBFGS_STATE(dlbfgs, mpi,&
+                inv_params%lbfgs_state_in)
+            dlbfgs%Mult_H=>pH
+            dlbfgs%CALC_DP=>pDP
+            dlbfgs%A=>p_inv_problem
+            ALLOCATE(p(SIZE(dlbfgs%gk)))
+            ALLOCATE(inv_problem%work_in(dlbfgs%N_u), inv_problem%work_out(dlbfgs%N_u))
+            CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
+
+            IF (inv_params%ie_sol_in/='') THEN
+                CALL LOAD_IE_SOLUTIONS_FROM_DISK(inv_params%ie_sol_in, inv_problem)
+            ENDIF
+         END ASSOCIATE
+    ENDSUBROUTINE
 ENDPROGRAM

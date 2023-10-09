@@ -16,6 +16,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
     ENDINTERFACE
 
     INTERFACE WRITE_ARRAY
+        MODULE PROCEDURE ADD_COMPLEX_DATA_SET_DIST_4
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_DIST_3
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_DIST_2
         MODULE PROCEDURE ADD_COMPLEX_DATA_SET_DIST_6
@@ -46,6 +47,7 @@ MODULE HDF5_IO_UTILITIES_MODULE
     INTERFACE READ_ARRAY
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_1
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_3
+        MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_4
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_2
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_6
         MODULE PROCEDURE GET_COMPLEX_DATA_SET_DIST_7
@@ -501,6 +503,25 @@ CONTAINS
         CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
     ENDSUBROUTINE
 
+    SUBROUTINE ADD_COMPLEX_DATA_SET_DIST_4(val, mpi, val_name, file_id, out_type, c_level)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        COMPLEX(DP), INTENT(IN) :: val(:,:,:,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        INTEGER ,OPTIONAL, INTENT(IN) ::c_level
+        INTEGER :: K
+        K=SAVE_AS_DEFAULT
+        IF (PRESENT(out_type)) THEN
+            K=out_type
+        ENDIF
+        IF (PRESENT(c_level) ) THEN
+            CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, c_level)
+        ELSE
+            CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        ENDIF
+    ENDSUBROUTINE
+
     SUBROUTINE GET_COMPLEX_DATA_SET_DIST_1(file_id, val_name, mpi, val)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
@@ -517,6 +538,13 @@ CONTAINS
         CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
+    SUBROUTINE GET_COMPLEX_DATA_SET_DIST_4(file_id, val_name, mpi, val)
+        INTEGER(HID_T) , INTENT(IN):: file_id         
+        CHARACTER(LEN=*), INTENT(IN) ::val_name
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(OUT) :: val(:,:,:,:)
+        CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
+    ENDSUBROUTINE
 
     SUBROUTINE ADD_COMPLEX_DATA_SET_DIST_6(val, mpi, val_name, file_id, out_type)
         INTEGER(HID_T) , INTENT(IN):: file_id         
@@ -540,18 +568,23 @@ CONTAINS
         CALL GET_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_COMPLEX_DATA_SET_DIST_7(val, mpi, val_name, file_id, out_type)
+    SUBROUTINE ADD_COMPLEX_DATA_SET_DIST_7(val, mpi, val_name, file_id, out_type, c_level)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         COMPLEX(DP), INTENT(IN) :: val(:,:,:,:,:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        INTEGER ,OPTIONAL, INTENT(IN) :: out_type
+        INTEGER ,OPTIONAL, INTENT(IN) :: c_level
         INTEGER :: K
         K=SAVE_AS_DEFAULT
         IF (PRESENT(out_type)) THEN
             K=out_type
         ENDIF
-        CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        IF (PRESENT(c_level) ) THEN
+            CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, c_level)
+        ELSE
+            CALL ADD_COMPLEX_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE GET_COMPLEX_DATA_SET_DIST_7(file_id, val_name, mpi, val)
@@ -1938,12 +1971,15 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE OPEN_FILE_BY_IMAGE_RD_MPI(fname, mpi, file_id)
+    SUBROUTINE OPEN_FILE_BY_IMAGE_RD_MPI(fname, mpi, file_id, ptr)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T), INTENT(OUT) :: file_id
+        INTEGER(kind=c_int8_t), POINTER, INTENT(OUT) :: ptr(:)
+
         INTEGER(kind=c_int8_t), POINTER :: buff(:)
         INTEGER :: buff_size   
+        ptr=>NULL()
         IF (mpi%master) THEN
             CALL LOAD_FILE_TO_BUFFER(fname, buff )
             buff_size=SIZE(buff)
@@ -1955,5 +1991,6 @@ CONTAINS
             CALL BROADCAST(buff, mpi)
         ENDIF
         CALL OPEN_FILE_IMAGE_RD(buff, file_id)
+        ptr=>buff
     ENDSUBROUTINE
 ENDMODULE 

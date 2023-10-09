@@ -29,8 +29,7 @@ MODULE UTILITIES
     REAL(REALPARM)   ,PARAMETER ::  R_ONE=1e0_REALPARM
 
     INTERFACE FREE
-       ! MODULE PROCEDURE FreeMatrix,FreeRealVector,FreeComplexVector
-        MODULE PROCEDURE FreeMatrix_ALLOC,FreeRealVector_ALLOC,FreeComplexVector_ALLOC
+        MODULE PROCEDURE FreeRealMatrix_ALLOC, FreeComplexMatrix_ALLOC, FreeRealVector_ALLOC,FreeComplexVector_ALLOC
 
     ENDINTERFACE
     INTERFACE 
@@ -38,6 +37,12 @@ MODULE UTILITIES
             INTEGER, PARAMETER ::DP = SELECTED_REAL_KIND(15)
             INTEGER,INTENT(IN)::N,INCX
             COMPLEX(DP),DIMENSION(*)::X
+            REAL(DP) :: RES
+        ENDFUNCTION
+        FUNCTION DNRM2 (N,X,INCX) RESULT(RES)
+            INTEGER, PARAMETER ::DP = SELECTED_REAL_KIND(15)
+            INTEGER, INTENT(IN)::N,INCX
+            REAL(DP), DIMENSION(*)::X
             REAL(DP) :: RES
         ENDFUNCTION
     ENDINTERFACE
@@ -79,13 +84,19 @@ CONTAINS
             DEALLOCATE(v)
         ENDIF
     ENDSUBROUTINE
-    SUBROUTINE FreeMatrix_ALLOC(m)
+    SUBROUTINE FreeComplexMatrix_ALLOC(m)
         COMPLEX(REALPARM),ALLOCATABLE,INTENT(INOUT)::m(:,:)
         IF (ALLOCATED(m)) THEN
             DEALLOCATE(m)
         ENDIF
     ENDSUBROUTINE
 
+    SUBROUTINE FreeRealMatrix_ALLOC(m)
+        REAL(REALPARM),ALLOCATABLE,INTENT(INOUT)::m(:,:)
+        IF (ALLOCATED(m)) THEN
+            DEALLOCATE(m)
+        ENDIF
+    ENDSUBROUTINE
 
 END MODULE
 

@@ -15,37 +15,55 @@ PROGRAM CALC_GLOBAL_RESPONSES
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
+    CHARACTER(len=*), PARAMETER :: flag_Q='--Q'
+    CHARACTER(len=*), PARAMETER :: flag_EM='--EM'
 
-
-    TYPE(MPI_STATE_TYPE) :: mpi
+    CHARACTER(len=*), PARAMETER :: PREF(*)=["E_LT_", "H_LT_", "H_RL_"]
+    TYPE(MPI_STATE_TYPE) :: mpi            
 
     CHARACTER(len=:), ALLOCATABLE :: fin_nm
     CHARACTER(len=:), ALLOCATABLE :: fout_nm
-    INTEGER :: Nmax, I
+    INTEGER :: Nmax, I, J
     TYPE(BACKGROUND_TYPE) :: bkg
     REAL(DP), ALLOCATABLE :: freqs(:)
     COMPLEX(DP), ALLOCATABLE  :: Q(:,:)
+    COMPLEX(DP), ALLOCATABLE  :: C(:,:,:,:)
     INTEGER :: U
     CHARACTER(len =15) ::  out_fmt
+    LOGICAL :: Q_RESP=.TRUE.
 
     CALL INITTIMER
 
     CALL INITILIZE_LOGGER("1-D Global responses  calculator ", .FALSE.)
     CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
 
-    CALL PARSE_ARGS(fin_nm, fout_nm, Nmax)
+    CALL PARSE_ARGS(fin_nm, fout_nm, Nmax, Q_RESP)
     CALL LOAD_INPUT(fin_nm, bkg, freqs)
-    ALLOCATE(Q(Nmax, SIZE(freqs)))
-    CALL CALCULATE_Q_RESPONSES_MANY_FREQ(bkg, freqs, Nmax, Q)
-    CALL FIX_FOR_LARGE_PERIODS(freqs, Q)
+    IF (Q_RESP ) THEN
+        ALLOCATE(Q(Nmax, SIZE(freqs)))
+        CALL CALCULATE_Q_RESPONSES_MANY_FREQ(bkg, freqs, Nmax, Q)
+        CALL FIX_FOR_LARGE_PERIODS(freqs, Q)
 
-    U=OPEN_FOR_WRITE(fout_nm)
-    WRITE(out_fmt, '(I15)') 1+2*Nmax
-    out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G35.16)"
-    DO I=1, SIZE(freqs)
-        WRITE(U, out_fmt) freqs(I), Q(:, I)
-    ENDDO
-    CLOSE(U)
+        U=OPEN_FOR_WRITE(fout_nm)
+        WRITE(out_fmt, '(I15)') 1+2*Nmax
+        out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G35.16)"
+        DO I=1, SIZE(freqs)
+            WRITE(U, out_fmt) freqs(I), Q(:, I)
+        ENDDO
+        CLOSE(U)
+    ELSE
+        CALL CALCULATE_1D_TOT_EM_COEFFS(bkg, freqs, Nmax, C)
+
+        DO J=1,3
+            U=OPEN_FOR_WRITE(PREF(J)//fout_nm)
+            WRITE(out_fmt, '(I15)') 1+2*Nmax
+            out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G35.16)"
+            DO I=1, SIZE(freqs)
+                WRITE(U, out_fmt) freqs(I), C(:,:,J, I)
+            ENDDO
+            CLOSE(U)
+        ENDDO
+    ENDIF
 CONTAINS
 
     SUBROUTINE LOAD_INPUT(fin, bkg, freqs)
@@ -58,10 +76,11 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PARSE_ARGS(fin, fout, Nmax)
+    SUBROUTINE PARSE_ARGS(fin, fout, Nmax, Q_RESP)
       CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fin
       CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fout
       INTEGER, INTENT(OUT) :: Nmax
+      LOGICAL, INTENT(INOUT) :: Q_RESP
       INTEGER :: I,  N
       CHARACTER(len=1024) :: arg
       N=COMMAND_ARGUMENT_COUNT()
@@ -89,11 +108,15 @@ CONTAINS
                   I=I+1
                   CALL GET_COMMAND_ARGUMENT(I, arg)
                   READ(arg, *) Nmax
+              CASE(flag_Q)
+                  Q_RESP=.TRUE.
+              CASE(flag_EM)
+                  Q_RESP=.FALSE.
               CASE DEFAULT
                   CALL LOGGER("The unknown flag: "//TRIM(arg)//" will be ignored")
           ENDSELECT
-      I=I+1
-  ENDDO
+          I=I+1
+      ENDDO
       IF (.NOT. ALLOCATED(fin)) THEN
           CALL LOGGER_ERROR("The input file was not specified")
           STOP

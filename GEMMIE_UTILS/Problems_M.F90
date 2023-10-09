@@ -9,17 +9,40 @@ MODULE PROBLEMS_MODULE
 
     USE RESPONSES_MODULE
     USE MODEL_DATA_MODULE
-
+    USE SMOOTHERS_MODULE
     IMPLICIT NONE
 
     PRIVATE
+    TYPE :: STABILIZER_WORK_ARRAYS
+        REAL(DP), ALLOCATABLE :: grad_c(:)
+        REAL(DP), ALLOCATABLE :: d1log_sig(:)
+        REAL(DP), ALLOCATABLE :: d2log_sig(:)
+        REAL(DP), ALLOCATABLE :: work_in(:)
+        REAL(DP), ALLOCATABLE :: work_out(:)
+        REAL(DP), ALLOCATABLE :: work_dist(:)
+    ENDTYPE
+    
+    INTEGER, PUBLIC, PARAMETER :: HESSIAN_OL=1
+    INTEGER, PUBLIC, PARAMETER :: HESSIAN_STAB=2
+    INTEGER, PUBLIC, PARAMETER :: HESSIAN_1D=3
+
+
+    TYPE :: HESSIAN_WORK_ARRAYS
+        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart( :, :, :, :, :, :, :)
+        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart2( :, :, :, :, :, :, :)
+        REAL(DP), ALLOCATABLE :: xi(:)
+        REAL(DP), ALLOCATABLE :: v_in(:)
+        REAL(DP), ALLOCATABLE :: v_out(:)
+        REAL(DP), ALLOCATABLE  :: add_diag(:)
+    ENDTYPE
 
     TYPE FORWARD_PROBLEM
         TYPE (RUN_INPUT) :: run_data
         TYPE (FIELDS_TREE)  :: res_fields
         
-        TYPE(MPI_STATE_TYPE) :: mpi
-        TYPE(OPERATORS_TREE) :: OP_tree
+        TYPE (MPI_STATE_TYPE) :: mpi
+        TYPE (OPERATORS_TREE) :: OP_tree
+        TYPE (NIE_RUN_DATA_TREE), POINTER :: NIE_runs(:)=>NULL()
     ENDTYPE
 
     TYPE INVERSE_PROBLEM
@@ -46,7 +69,8 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: stab_grad(:)
         REAL(DP), ALLOCATABLE :: m0(:)
 
-        REAL(DP) :: t_func
+        REAL(DP) :: t_func=R_ZERO
+        REAL(DP) :: f_prev=HUGE(R_ONE)
         LOGICAL :: use_computed_grad=.FALSE.
         LOGICAL :: store_grad=.FALSE.
         LOGICAL :: prev_sol_as_guess=.FALSE.
@@ -54,7 +78,22 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: grad_per_cell(:,:,:)
         INTEGER :: K_func=0
         INTEGER :: K_grad=0
+        !--------------------------------------------------------------------!
+        INTEGER :: Nm_loc(2)
+        REAL(DP), ALLOCATABLE :: x_work(:)
+        TYPE (STABILIZER_WORK_ARRAYS) :: st_work
+        !--------------------------------------------------------------------!
+        INTEGER :: HESSIAN_APPROX_TP=HESSIAN_OL
+        REAL(DP) :: tau_hess(3)=R_ZERO
+        INTEGER :: I_hess=2
+!        TYPE (HESSIAN_WORK_ARRAYS) :: hess
+        REAL(DP) :: tau_dm=R_ZERO
+        REAL(DP), ALLOCATABLE :: work_in(:), work_out(:)
+        !--------------------------------------------------------------------!
+        TYPE(SMOOTHER_DATA), ALLOCATABLE :: filter
+        TYPE(MODEL_DOMAIN_TYPE), ALLOCATABLE :: m_data0
     ENDTYPE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM
+    PUBLIC :: STABILIZER_WORK_ARRAYS
 ENDMODULE

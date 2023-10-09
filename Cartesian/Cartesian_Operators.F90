@@ -120,9 +120,16 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     INTERFACE GET_SIGB
         MODULE PROCEDURE GET_SIGB_A2A_CART
     ENDINTERFACE
+
+    INTERFACE APPLY_OPERATOR_A2A
+        MODULE PROCEDURE APPLY_OPERATOR_A2A_CART
+        MODULE PROCEDURE APPLY_OPERATOR_A2A_TO_CURRENT
+    ENDINTERFACE
+
     PUBLIC :: OPERATOR_D2D_MATCH_CART, OPERATOR_D2D_CART, OPERATOR_D2O_CART
 
-    PUBLIC :: APPLY_OPERATOR_A2A_CART
+    PUBLIC :: APPLY_OPERATOR_A2A
+!    PUBLIC :: APPLY_OPERATOR_A2A_CART
     PUBLIC :: APPLY_OPERATOR_A2O_CART
     PUBLIC :: APPLY_OPERATOR_S2A_CART
 
@@ -208,6 +215,21 @@ CONTAINS
 #endif
 
     ENDSUBROUTINE
+
+    SUBROUTINE APPLY_OPERATOR_A2A_TO_CURRENT(A2A_OP, Current, E_field)
+        CLASS (*), POINTER, INTENT(IN) :: A2A_OP
+        COMPLEX(DP), INTENT(IN) :: Current(:, :, :, :, :, :, :)
+        COMPLEX(DP), INTENT(INOUT) :: E_field(:, :, :, :, :, :, :)
+        SELECTTYPE (A2A_OP)
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                CALL APPLY_OPERATOR_A2A_CART(A2A_OP, Current,&
+                    E_field, APPLY_GREENS_TENSOR_TO_CURRENT)
+            CLASS DEFAULT
+                STOP 222
+        ENDSELECT
+
+    ENDSUBROUTINE
+
 
     SUBROUTINE APPLY_OPERATOR_S2A_CART(S2A_OP, E_in, E_out)
         TYPE(OPERATOR_D2D_CART), INTENT(INOUT) :: S2A_OP 
@@ -752,6 +774,7 @@ CONTAINS
 
 #endif
 
+!#define galerkin
     SUBROUTINE GET_E_GUESS_OPT_IN_SPAN_CART(A2A_OP, E_bkg, E_guess, E_res, REL_M)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP 
         COMPLEX(DP),  INTENT(IN)::E_bkg(:,:,:,:,:,:,: )
@@ -759,6 +782,7 @@ CONTAINS
         COMPLEX(DP),  INTENT(INOUT)::E_res(:,:,:,:,:,:,:)
         REAL(DP), INTENT(OUT), OPTIONAL :: REL_M(2)
         TYPE(COMPLEX_ARRAY_7) :: F_guess(SIZE(E_guess))
+        TYPE(COMPLEX_ARRAY_7) :: F_guess2(SIZE(E_guess))
         COMPLEX(DP) :: A(SIZE(E_guess), SIZE(E_guess))
         COMPLEX(DP) :: B(SIZE(E_guess)), M(2)
         INTEGER :: I, J
@@ -773,6 +797,9 @@ CONTAINS
         ENDDO
         E_res=E_bkg
         CALL APPLY_A2A_LEFT_PRECONDITIONER(A2A_OP, E_res)
+
+
+#ifndef galerkin
         DO I=1, SIZE(E_guess)
             DO J=I, SIZE(E_guess)
                 A(I,J)=DOT_PRODUCT_ARR2(F_guess(I), F_guess(J))
@@ -780,6 +807,19 @@ CONTAINS
             ENDDO
             B(I)=DOT_PRODUCT_ARR(SIZE(E_bkg), F_guess(I)%A, E_res)
         ENDDO
+#else
+        DO I=1, SIZE(E_guess)
+            CALL ALLOCATE_SAME_SHAPE(E_guess(I)%A, F_guess2(I)%A)
+            F_guess2(I)%A=E_guess(I)%A
+            CALL APPLY_A2A_LEFT_PRECONDITIONER(A2A_OP, F_guess2(I)%A)
+        ENDDO
+        DO I=1, SIZE(E_guess)
+            DO J=1, SIZE(E_guess)
+                A(I,J)=DOT_PRODUCT_ARR2(F_guess2(I), F_guess(J))
+            ENDDO
+            B(I)=DOT_PRODUCT_ARR(SIZE(E_bkg), F_guess2(I)%A, E_res)
+        ENDDO
+#endif
         CALL GET_ARRAY_SUM(A, A2A_OP%mpi)
         CALL GET_ARRAY_SUM(B, A2A_OP%mpi)
 
@@ -794,6 +834,7 @@ CONTAINS
             ENDDO
 
             M(1)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
+
             CALL GET_ARRAY_SUM(M, A2A_op%mpi)
             REL_M=REAL(M, DP)
             REL_M=SQRT(REL_M)

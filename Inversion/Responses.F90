@@ -4,6 +4,7 @@ MODULE RESPONSES_MODULE
     USE CTL_TYPES_MODULE
     USE LOGGER_MODULE
     USE ARRAYS_UTILITIES
+    USE MPI_UTILITIES_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -38,6 +39,7 @@ MODULE RESPONSES_MODULE
 
     INTEGER, PUBLIC,  PARAMETER :: MAX_POL_PER_RESPONSE=3
 
+    INTEGER, PUBLIC, PARAMETER :: NESTED_DEPTH_MAX=3
 
     TYPE OBSERVED_RESPONSES
         INTEGER :: resp_kind=UNDEFINED_RESPONSE
@@ -62,13 +64,21 @@ MODULE RESPONSES_MODULE
         INTEGER, ALLOCATABLE :: I_src(:) !Indexes in run_data%Sources
         COMPLEX(DP), ALLOCATABLE :: E_mod(:,:)
         COMPLEX(DP), ALLOCATABLE :: H_mod(:,:)
+        !----------------------------------------------------------------------------------------!
+        COMPLEX(DP), ALLOCATABLE :: Q(:,:)
+        COMPLEX(DP), ALLOCATABLE :: d2val_E2(:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: d2val_EH(:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: d2val_H2(:,:,:,:,:,:)
     ENDTYPE
 
     TYPE STATION_TYPE
         INTEGER  :: Nst !Global station index during calculation
         REAL(DP) :: coords(3) ! x,y,z, or theta, phi, r
-        INTEGER  :: grid_coords(3)=-HUGE(1) !z, x, y or r, theta, phi
-        REAL(DP), ALLOCATABLE :: interp_coeffs(:) 
+        INTEGER  :: grid_coords(3, NESTED_DEPTH_MAX)=-HUGE(1) !z, x, y or r, theta, phi; 
+        REAL(DP), ALLOCATABLE :: interp_coeffs(:,:)
+        INTEGER :: ind_NIE(1:NESTED_DEPTH_MAX)=-1
+        LOGICAL :: at_proc(1:NESTED_DEPTH_MAX)=.FALSE.
+        INTEGER :: N_NIE=1
         TYPE(OBSERVED_RESPONSES), ALLOCATABLE :: obs_data(:)
         TYPE(RESPONSES_TYPE), ALLOCATABLE :: modelled_data(:)
         CHARACTER(len=:), ALLOCATABLE :: st_name
@@ -76,6 +86,8 @@ MODULE RESPONSES_MODULE
         REAL(DP), ALLOCATABLE :: D_E(:,:)
         REAL(DP), ALLOCATABLE :: DD_E(:,:)
         CHARACTER(len=:), ALLOCATABLE :: proj_cmd
+        COMPLEX(DP), ALLOCATABLE :: EH_t(:,:)!EH_t(EX:HZ, N_sources)
+        TYPE(MPI_STATE_TYPE) :: mpi
     ENDTYPE
 
     INTERFACE CALCULATE_RESPONSE_AND_DERIVATIVES
@@ -110,13 +122,14 @@ CONTAINS
         SELECTCASE (RESP%resp_kind)
             CASE (Tipper)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(H(3:3, 1:2), &
-                    H(1:2,1:2), RESP%val, dval_u, dval_v)
+                    H(1:2,1:2), RESP%val, dval_u, dval_v, RESP%Q)
                 RESP%dval_H(:, :, H_X:H_Y, 1:2)=dval_v(:,:,1:2,1:2)
                 RESP%dval_H(:, :, H_Z:H_Z, 1:2)=dval_u(:,:,1:1,1:2)
 
             CASE (Impedance_Tensor, Apparent_Resistivity, Impedance_Phase)
                 CALL CALCULATE_RESPONSE_AND_DERIVATIVES(E(1:2, 1:2), &
-                    H(1:2,1:2), RESP%val, dval_u, dval_v)
+                    H(1:2,1:2), RESP%val, dval_u, dval_v, RESP%Q)
+
                 IF(RESP%resp_kind==Apparent_Resistivity) THEN
                     CALL IMPEDANCE_TO_APPARENT_RESISTIVITY_2(RESP%val, &
                        dval_u, dval_v, RESP%freq)
@@ -145,6 +158,10 @@ CONTAINS
                 CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
                 STOP 25
         ENDSELECT
+
+        IF (ALLOCATED(RESP%d2val_H2)) THEN
+            CALL CALCULATE_RESP_SECOND_DERIVATIVES(RESP) 
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE_OBS(E, H, RESP, add_prm) 
@@ -372,29 +389,22 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CALCULATE_RESPONSE_AND_DERIVATIVES_N(U, V, RESP, DResp_U, DResp_V)
+    SUBROUTINE CALCULATE_RESPONSE_AND_DERIVATIVES_N(U, V, RESP, DResp_U, DResp_V, Q0)
         COMPLEX(DP), INTENT(IN) :: U(:,:)
         COMPLEX(DP), INTENT(IN) :: V(:,:)
         COMPLEX(DP), INTENT(OUT) :: RESP(:,:)
         COMPLEX(DP), OPTIONAL, INTENT(OUT) :: DResp_U(:,:,:,:), DResp_V(:,:,:,:)
+        COMPLEX(DP), OPTIONAL, ALLOCATABLE, INTENT(INOUT) :: Q0(:,:)
         COMPLEX(DP) :: R(SIZE(U,1), SIZE(U,2))
         COMPLEX(DP) :: Q(SIZE(V,2), SIZE(V,1)), S(SIZE(V,1),SIZE(V,1))
-        COMPLEX(DP) :: Q2(SIZE(V,1), SIZE(V,1)), VT(SIZE(V,2), SIZE(V,1))
         INTEGER  :: I, J
         INTEGER :: Nu(2), Nv(2)
         Nu=SHAPE(U)
         Nv=SHAPE(V)
 
         R=U
-        IF (Nv(1)==Nv(2)) THEN
-            S=V
-            Q=INV_M(S)
-        ELSE
-            VT=CONJG(TRANSPOSE(V))
-            S=MATMUL(V, VT)
-            Q2=INV_M(S)
-            Q=MATMUL(VT, S)
-        ENDIF
+
+        CALL CALCULATE_MATRIX_Q(U, V, Q)
 
         RESP=MATMUL(R,Q)
 
@@ -423,6 +433,131 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
+
+        IF (PRESENT(Q0)) THEN
+            IF (ALLOCATED(Q0)) Q0=Q
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_MATRIX_Q(U, V, Q)
+        COMPLEX(DP), INTENT(IN) :: U(:,:)
+        COMPLEX(DP), INTENT(IN) :: V(:,:)
+        COMPLEX(DP), INTENT(OUT) :: Q(:, :)
+        COMPLEX(DP) :: Q2(SIZE(V,1), SIZE(V,1)), VT(SIZE(V,2), SIZE(V,1))
+        INTEGER  :: I, J
+        INTEGER :: Nu(2), Nv(2)
+        Nu=SHAPE(U)
+        Nv=SHAPE(V)
+
+        IF (Nv(1)==Nv(2)) THEN
+            Q=INV_M(V)
+        ELSE
+            VT=CONJG(TRANSPOSE(V))
+            Q2=MATMUL(V, VT)
+            Q2=INV_M(Q2)
+            Q=MATMUL(VT, Q2)
+        ENDIF
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALCULATE_RESP_SEC_DER_UV(Q, D2Resp_UV)
+        COMPLEX(DP), INTENT(IN) :: Q(:,:)
+        COMPLEX(DP),  INTENT(OUT) :: D2Resp_UV(:,:,:,:,:,:)
+        COMPLEX(DP) :: R(SIZE(D2Resp_UV,3), SIZE(Q, 1))
+        COMPLEX(DP) :: S(SIZE(Q,1), SIZE(Q, 1))
+        COMPLEX(DP) :: TMP(SIZE(Q,1), SIZE(Q,1))
+        INTEGER  :: Ixy, Jxy, Ip, Jp
+        
+        D2Resp_UV=C_ZERO
+
+        R=C_ZERO
+        S=C_ZERO
+
+        DO Jp=1, SIZE(D2Resp_UV,6)
+            DO Jxy=1,SIZE(D2Resp_UV, 5)
+                S(Jxy, Jp)=C_ONE
+                DO Ip=1, SIZE(D2Resp_UV, 4)
+                    DO Ixy=1, SIZE(D2Resp_UV, 3)
+                        R(Ixy, Ip)=C_ONE
+                        TMP=MATMUL(S, Q)
+                        TMP=MATMUL(Q, TMP)
+                        TMP=MATMUL(R, TMP)
+                        D2Resp_UV(:,:,Ixy, Ip, Jxy, Jp)=-TMP
+                        R(Ixy, Ip)=C_ZERO
+                    ENDDO
+                ENDDO
+                S(Jxy, Jp)=C_ZERO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALCULATE_RESP_SEC_DER_V2( Q, C, D2Resp_V2)
+        COMPLEX(DP), INTENT(IN) :: Q(:,:), C(:,:)
+        COMPLEX(DP),  INTENT(OUT) :: D2Resp_V2(:,:,:,:,:,:)
+        COMPLEX(DP) :: S1(SIZE(Q,1), SIZE(Q,1))
+        COMPLEX(DP) :: S2(SIZE(Q,1), SIZE(Q,1))
+        COMPLEX(DP) :: TMP1(SIZE(Q,1), SIZE(Q,1)), TMP2(SIZE(Q,1), SIZE(Q,1))
+        INTEGER  :: Ixy, Jxy, Ip, Jp
+        
+        D2Resp_V2=C_ZERO
+
+        S1=C_ZERO
+        S2=C_ZERO
+        DO Jp=1, SIZE(D2Resp_V2,6)
+            DO Jxy=1,SIZE(D2Resp_V2, 5)
+                S1(Jxy, Jp)=C_ONE
+                DO Ip=1, SIZE(D2Resp_V2, 4)
+                    DO Ixy=1, SIZE(D2Resp_V2, 3)
+                        S2(Ixy, Ip)=C_ONE
+                        TMP1=MATMUL(Q, S2)
+                        TMP1=MATMUL(S1, TMP1)
+                        TMP2=MATMUL(Q, S1)
+                        TMP2=MATMUL(S2, TMP2)
+                        TMP1=TMP1+TMP2
+                        TMP1=MATMUL(TMP1, Q)
+                        TMP1=MATMUL(C, TMP1)
+                        D2Resp_V2(:,:,Ixy, Ip, Jxy, Jp)=TMP1
+                        S2(Jp, Jxy)=C_ZERO
+                    ENDDO
+                ENDDO
+                S1(Ip, Ixy)=C_ZERO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_RESP_SECOND_DERIVATIVES(RESP) 
+        TYPE (RESPONSES_TYPE), INTENT(INOUT) :: RESP
+        
+        RESP%d2val_E2 = C_ZERO
+        RESP%d2val_EH = C_ZERO
+        RESP%d2val_H2 = C_ZERO
+
+        SELECTCASE (RESP%resp_kind)
+            CASE (Tipper)
+
+                CALL CALCULATE_RESP_SEC_DER_UV(RESP%Q, &
+                   RESP%d2val_H2(:,:,H_Z:H_Z,:, H_X:H_Y,:))
+
+                CALL CALCULATE_RESP_SEC_DER_V2(RESP%Q, RESP%val, &
+                   RESP%d2val_H2(:,:,H_X:H_Y,:, H_X:H_Y,:))
+
+            CASE (Impedance_Tensor)
+                CALL CALCULATE_RESP_SEC_DER_UV(RESP%Q, &
+                   RESP%d2val_EH(:,:,E_X:E_Y,:, H_X:H_Y,:))
+
+                CALL CALCULATE_RESP_SEC_DER_V2(RESP%Q, RESP%val, &
+                   RESP%d2val_H2(:,:,H_X:H_Y,:, H_X:H_Y,:))
+
+
+           CASE (C_response)
+                !CALL CALCULATE_C_RESPONSE(H, add_prm, RESP%val, dval_u, dval_v)
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
+
+            CASE DEFAULT
+                CALL PRINTF_ERR("UNSUPPORTED RESPONSE TYPE IN "//__FILE__//" AT ",__LINE__)
+                STOP 25
+        ENDSELECT
     ENDSUBROUTINE
 
     SUBROUTINE ROTATE_FIELDS(RESP, DIR, EH) 

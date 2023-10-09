@@ -48,7 +48,7 @@ CONTAINS
         FILTER_BEGIN=FILTER_BOUNDS(1)
         FILTER_END=FILTER_BOUNDS(2)
         IF (SHIFT_INPUT) THEN
-            F_SHIFT=INT(LOG(s)/step)
+            F_SHIFT=NINT(LOG(s)/step)
             s1=EXP(F_SHIFT*step)
             norms=s/s1
             lambda_shift=0

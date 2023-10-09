@@ -6,7 +6,7 @@ MODULE FIELDS_PROJECTIONS_MODULE
     USE PROJECTIONS_MODULE
     USE CARTESIAN_DATA_TYPES
     USE RADIAL_DATA_TYPES_MODULE
-    
+    USE ARRAYS_UTILITIES    
     USE GAUSS_INTEGRATION_MODULE
     IMPLICIT NONE
     PRIVATE
@@ -41,8 +41,6 @@ MODULE FIELDS_PROJECTIONS_MODULE
     PUBLIC ::  PROJECT_TOPOGRAPHY_CART_TO_SPH
     PUBLIC ::  PROJECT_TOPOGRAPHY_SPH_TO_CART
     PUBLIC ::  PROJECT_EM_FIELD_CART_TO_SPH
- !   PUBLIC ::  GET_I_THETA_LIN_SEARCH
-    PUBLIC ::  BIN_SEARCH_INTERVAL
 CONTAINS
 
 
@@ -220,8 +218,8 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: Xc_out(:), Yc_out(:)
         INTEGER :: I
 
-        ALLOCATE(Xc_in(0:domain_in%Nx), Yc_in(0:domain_in%Ny))
-        ALLOCATE(Xc_out(0:domain_out%Nx), Yc_out(0:domain_out%Ny))
+        ALLOCATE(Xc_in(0:domain_in%Nx), Yc_in(domain_in%Ny_loc(1)-1:domain_in%Ny_loc(2)))
+        ALLOCATE(Xc_out(0:domain_out%Nx), Yc_out(domain_out%Ny_loc(1)-1:domain_out%Ny_loc(2)))
 
         DO I=0, domain_in%Nx
             Xc_in(I)=-domain_in%X_origin+ I*domain_in%dx
@@ -229,10 +227,10 @@ CONTAINS
         DO I=0, domain_out%Nx
             Xc_out(I)=-domain_out%X_origin+ I*domain_out%dx
         ENDDO
-        DO I=0, domain_in%Ny
+        DO I=domain_in%Ny_loc(1)-1, domain_in%Ny_loc(2)
             Yc_in(I)=-domain_in%Y_origin+ I*domain_in%dy
         ENDDO
-        DO I=0, domain_out%Ny
+        DO I=domain_out%Ny_loc(1)-1, domain_out%Ny_loc(2)
             Yc_out(I)=-domain_out%Y_origin+ I*domain_out%dy
         ENDDO
         CALL PROJECT_CONDUCTIVITY_CART_TO_CART(Xc_in, Yc_in, domain_in%z, sig_in, &
@@ -600,34 +598,4 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    FUNCTION BIN_SEARCH_INTERVAL(X, V) RESULT(I_RES)
-        REAL(DP),              INTENT(IN) :: X(:)
-        REAL(DP),              INTENT(IN) :: V
-        INTEGER                       :: I_RES
-        INTEGER :: I1, I2
-
-        I1 = 1
-        I2 = SIZE(X)
-
-        IF (V <= X(1)) THEN
-            I_RES = -1
-            RETURN
-        ENDIF
-
-        IF (V >= X(SIZE(X))) THEN
-            I_RES = -SIZE(X)
-            RETURN
-        ENDIF
-        ! binary search
-        DO WHILE (I2 > (I1 + 1))
-            I_RES = (I2 + I1) / 2
-            IF  (X(I_RES) < V) THEN
-                I1 = I_RES
-            ELSE IF (X(I_RES) > V) THEN
-                I2 = I_RES
-            ELSE
-                RETURN
-            ENDIF
-        ENDDO
-    ENDFUNCTION
 ENDMODULE

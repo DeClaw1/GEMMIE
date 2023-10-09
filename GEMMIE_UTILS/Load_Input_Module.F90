@@ -36,6 +36,9 @@ MODULE LOAD_INPUT_MODULE
 
     USE INTEGRATION_TRICKS, ONLY: SET_HIGH_LATTITUDES
     USE ARRAYS_UTILITIES
+    USE NIE_UTILITIES
+    USE INFORMATION_MODULE
+
     IMPLICIT NONE
     
     PRIVATE
@@ -92,6 +95,7 @@ MODULE LOAD_INPUT_MODULE
     PUBLIC :: LOAD_CART_BKG_AND_ANOMALY, EXTRACT_ANOMALY, LOAD_BACKGROUND_DATA_SPH
     PUBLIC :: IS_SPHERICAL
     PUBLIC :: GET_SIGMA_BND, LOAD_REGULAR_GRID_CART
+    PUBLIC :: READ_ALL_NIE_RUN_INPUTS
 CONTAINS
 
     SUBROUTINE READ_RUN_DATA_FROM_JSON(fname, run_data, mpi, READ_FOR_NIE_STEP, main_dir)
@@ -135,8 +139,83 @@ CONTAINS
         CALL READ_RUN_DATA_FROM_JSON(&
             run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
             run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+
+        CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
+
+        IF (run_data%solver%SPHERICAL) THEN
+            IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%SPH_Anomaly) ) THEN
+                CALL LOGGER_ERROR("Following domains are inconsistent:")
+                CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
+                CALL FINALIZE_GEMMIE()
+                STOP 111
+            ENDIF
+        ELSE
+            IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%CART_Anomaly) ) THEN
+                CALL LOGGER_ERROR("Following domains are inconsistent:")
+                CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                CALL LOGGER_ERROR("Main domain from "//TRIM(run_data%input_file))
+                CALL FINALIZE_GEMMIE()
+                STOP 111
+            ENDIF
+        ENDIF
+        CALL PRINT_NESTED_DATA(run_data_prev%NIE_DATA(I_n))
+        CALL SHOW_GENERAL_INFO(run_data)
     ENDSUBROUTINE
 
+
+    RECURSIVE SUBROUTINE READ_ALL_NIE_RUN_INPUTS(run_data_prev, mpi, NIE_runs)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(INOUT) :: NIE_runs(:)
+        INTEGER :: I_n, Ns
+
+        IF (.NOT. ALLOCATED(run_data_prev%NIE_DATA)) THEN
+            IF (ASSOCIATED(NIE_runs)) DEALLOCATE(NIE_runs)
+            NIE_runs=>NULL()
+            RETURN
+        ENDIF
+
+        Ns=SIZE(run_data_prev%Sources)
+        ALLOCATE(NIE_runs(SIZE(run_data_prev%NIE_DATA)))
+        DO I_n=1, SIZE(run_data_prev%NIE_DATA)
+            CALL CLEAN_RUN_DATA(NIE_runs(I_n)%run_data)
+            NIE_runs(I_n)%run_data%bkg=run_data_prev%bkg
+            NIE_runs(I_n)%run_data%work_bkg=run_data_prev%work_bkg
+            IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
+                ALLOCATE(NIE_runs(I_n)%run_data%Sources(Ns))
+                NIE_runs(I_n)%run_data%Sources=run_data_prev%Sources
+            ENDIF
+            CALL READ_RUN_DATA_FROM_JSON(&
+                run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
+                NIE_runs(I_n)%run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, NIE_runs(I_n)%run_data)
+            IF (NIE_runs(I_n)%run_data%solver%SPHERICAL) THEN
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), NIE_runs(I_n)%run_data%SPH_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(NIE_runs(I_n)%run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
+            ELSE
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), NIE_runs(I_n)%run_data%CART_Anomaly) ) THEN
+                    CALL LOGGER_ERROR("Following domains are inconsistent:")
+                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "//TRIM(NIE_runs(I_n)%run_data%input_file))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 111
+                ENDIF
+            ENDIF
+
+            CALL SHOW_GENERAL_INFO(NIE_runs(I_n)%run_data)
+
+            IF ( ALLOCATED(NIE_runs(I_n)%run_data%NIE_DATA)) THEN
+                CALL READ_ALL_NIE_RUN_INPUTS(NIE_runs(I_n)%run_data, mpi, NIE_runs(I_n)%NIE_runs)
+            ENDIF
+
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success, NIE_STEP, main_dir)
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
@@ -525,7 +604,7 @@ CONTAINS
    
     SUBROUTINE LOAD_INVERSION_INPUT(run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
-        TYPE (fson_value), POINTER :: pinv
+        TYPE (fson_value), POINTER :: pinv, pinv2
         CHARACTER(len=:), ALLOCATABLE :: str 
         CALL FSON_GET(run_data%input_data, "Inversion", pinv)
         IF (.NOT. ASSOCIATED(pinv)) RETURN
@@ -543,8 +622,6 @@ CONTAINS
         CALL FSON_GET(pinv, "Final model", run_data%inv_input%final_model_file)
         CALL ADD_INPUT_DIR(run_data%solver%OUTPUT_DIR, run_data%inv_input%final_model_file)
 
-
-
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Total misfit threshold", "Total misfit threshold", &
@@ -555,7 +632,6 @@ CONTAINS
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Gradient threshold", "Gradient threshold", &
             run_data%inv_input%grad_threshold)
-
     
         CALL SET_IF_DEFINED(pinv, "Store tensors", run_data%inv_input%store_kernels)
 
@@ -596,6 +672,18 @@ CONTAINS
                 CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
                 CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
                 CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
+            CASE ("LBFGS2")
+                CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
+                CALL SET_IF_DEFINED(pinv, "Strong Wolfe conditions", run_data%inv_input%wolfe_strong)
+                CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
+                CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
+                CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
+                CALL SET_IF_DEFINED(pinv, "Load IE guess", run_data%inv_input%ie_sol_in, '')
+                CALL SET_IF_DEFINED(pinv, "Save IE solution", run_data%inv_input%ie_sol_out, '')
+                CALL FSON_GET(pinv, "Solver parameters", pinv2)
+                IF (ASSOCIATED(pinv2)) THEN
+                    CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
+                ENDIF
             CASE DEFAULT
                 CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
                     &//run_data%inv_input%solver_type)
@@ -648,7 +736,29 @@ CONTAINS
             CASE DEFAULT
                 CALL PRINTF_ERR("Incorrect parametrization type: ", run_data%inv_input%sigma2m)
         ENDSELECT
+        
+        CALL SET_IF_DEFINED(pinv, "Test", run_data%inv_input%Test)
+        
+        CALL LOAD_FILTER(pinv, run_data)
+
     ENDSUBROUTINE
+
+    SUBROUTINE LOAD_FILTER(pinv, run_data)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (fson_value), POINTER, INTENT(IN) :: pinv
+        TYPE (fson_value), POINTER :: pinv2
+        CHARACTER(len=:), ALLOCATABLE :: str 
+        CALL FSON_GET(pinv, "Filter", pinv2)
+        IF (.NOT. ASSOCIATED(pinv2)) RETURN
+
+        CALL SET_IF_DEFINED(pinv2, "Mxy",  run_data%inv_input%flt_opts%Nxy)
+        CALL SET_IF_DEFINED(pinv2, "Mz",  run_data%inv_input%flt_opts%Nz)
+        CALL SET_IF_DEFINED(pinv2, "C",  run_data%inv_input%flt_opts%c)
+        run_data%inv_input%flt_opts%c=LOG(run_data%inv_input%flt_opts%c)
+    
+    ENDSUBROUTINE
+    
+
 
     SUBROUTINE GET_SIGMA_BND(input_data, min_sg, max_sg)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data

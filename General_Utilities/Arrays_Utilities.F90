@@ -104,6 +104,8 @@ MODULE ARRAYS_UTILITIES
     INTERFACE ALLOCATE_SAME_SHAPE
         MODULE PROCEDURE ALLOCATE_SAME_SHAPE_3_COMPLEX_DP
         MODULE PROCEDURE ALLOCATE_SAME_SHAPE_3_REAL_DP
+        MODULE PROCEDURE ALLOCATE_SAME_SHAPE_1_REAL_DP
+        MODULE PROCEDURE ALLOCATE_SAME_SHAPE_3_INTEGER
         MODULE PROCEDURE ALLOCATE_SAME_SHAPE_4_COMPLEX_DP
         MODULE PROCEDURE ALLOCATE_SAME_SHAPE_7_COMPLEX_DP
     ENDINTERFACE
@@ -141,6 +143,8 @@ MODULE ARRAYS_UTILITIES
 
     PUBLIC :: COMPLEX_ARRAY_3, COMPLEX_ARRAY_4
     PUBLIC :: COMPLEX_ARRAY_5, COMPLEX_ARRAY_7
+
+    PUBLIC :: BIN_SEARCH_INTERVAL
 CONTAINS
 
       SUBROUTINE SORT_INT(A)
@@ -704,6 +708,23 @@ CONTAINS
         CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_BNDS)
     ENDSUBROUTINE
 
+    SUBROUTINE ALLOCATE_SAME_SHAPE_1_REAL_DP(E_in, E_out)
+        REAL(C_DOUBLE), ALLOCATABLE, INTENT(IN) :: E_in(:)
+        REAL(C_DOUBLE), ALLOCATABLE, INTENT(INOUT) :: E_out(:)
+        INTEGER :: E_BNDS(1,2)
+        E_BNDS(:,1)=LBOUND(E_in)
+        E_BNDS(:,2)=UBOUND(E_in)
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_BNDS)
+    ENDSUBROUTINE
+    SUBROUTINE ALLOCATE_SAME_SHAPE_3_INTEGER(E_in, E_out)
+        INTEGER, ALLOCATABLE, INTENT(IN) :: E_in(:,:,:)
+        INTEGER, ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:)
+        INTEGER :: E_BNDS(3,2)
+        E_BNDS(:,1)=LBOUND(E_in)
+        E_BNDS(:,2)=UBOUND(E_in)
+        CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_out, E_BNDS)
+    ENDSUBROUTINE
+
     SUBROUTINE ADD_TO0_DP(A,B) 
         COMPLEX(C_DOUBLE), INTENT(INOUT) :: A
         COMPLEX(C_DOUBLE), INTENT(IN) :: B
@@ -797,4 +818,55 @@ CONTAINS
     ENDFUNCTION
 #endif
 
+    FUNCTION BIN_SEARCH_INTERVAL(X, V) RESULT(I_RES)
+        REAL(DP),   INTENT(IN) :: X(:)
+        REAL(DP),   INTENT(IN) :: V
+        INTEGER    :: I_RES
+        INTEGER :: N      
+        INTEGER ::  I2, IC
+
+        N = SIZE(X)
+        I_RES = 1
+        IF (V< X(1)) THEN
+            I_RES=-1
+            RETURN
+        ELSEIF (V>X(N)) THEN
+            I_RES=-N
+            RETURN
+        ENDIF
+
+        IF (N < 2) THEN
+            PRINT*, "SHORT ARRAY"
+            STOP 25
+        ELSEIF (N == 2) THEN
+            I_RES = 1
+        ELSEIF (N == 3) THEN
+            IF (V <= X(2)) THEN ! FIRST ELEMENT
+                I_RES = 1
+            ELSE
+                I_RES = 2
+            END IF
+        ELSEIF (V <= X(1)) THEN ! LEFT END
+            I_RES = 1
+        ELSEIF (V <= X(2)) THEN ! FIRST ELEMENT
+            I_RES = 1
+        ELSEIF (V <= X(3)) THEN ! SECOND ELEMENT
+            I_RES = 2
+        ELSEIF (V >= X(N)) THEN  ! RIGHT END
+            I_RES = -N
+        ELSE
+            ! BISECTION: XI(I_RES) <= X < XI(I2)
+            I_RES = 3;
+            I2 = N
+            DO
+                IF (I2 - I_RES == 1) EXIT
+                IC = I_RES + (I2 - I_RES)/2
+                IF (V >= X(IC)) THEN
+                    I_RES = IC
+                ELSE
+                    I2 = IC
+                ENDIF
+            ENDDO
+        ENDIF
+    ENDFUNCTION
 ENDMODULE

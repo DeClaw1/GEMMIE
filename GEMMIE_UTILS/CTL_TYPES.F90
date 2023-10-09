@@ -49,10 +49,10 @@ MODULE  CTL_TYPES_MODULE
     INTEGER, PUBLIC, PARAMETER :: HDF5_FORMAT=2
     INTEGER, PUBLIC, PARAMETER :: NETCDF_FORMAT=3 !NOT IMPLEMENTED
     TYPE FGMRES_CTL_TYPE
-        REAL(DP)::misfit
-        INTEGER::fgmres_maxit
-        INTEGER::gmres_buf
-        INTEGER::fgmres_buf
+        REAL(DP)::misfit=1.0E-6_DP
+        INTEGER::fgmres_maxit=300
+        INTEGER::gmres_buf=50
+        INTEGER::fgmres_buf=50
     END TYPE
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
@@ -184,6 +184,12 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: site_wise=.FALSE.
     ENDTYPE
 
+    TYPE :: FILTER_OPTS
+        INTEGER :: Nxy=-1, Nz=-1
+        REAL(DP) :: c=R_ZERO
+    ENDTYPE
+
+
     TYPE :: INVERSION_INPUT
         CHARACTER(len=:), ALLOCATABLE :: obs_responses
         CHARACTER(len=:), ALLOCATABLE :: mask_file
@@ -194,6 +200,9 @@ MODULE  CTL_TYPES_MODULE
 
         CHARACTER (len=:), ALLOCATABLE :: lbfgs_state_in
         CHARACTER (len=:), ALLOCATABLE :: lbfgs_state_out
+
+        CHARACTER (len=:), ALLOCATABLE :: ie_sol_in
+        CHARACTER (len=:), ALLOCATABLE :: ie_sol_out
 
         LOGICAL :: Normalize_by_Nrf=.TRUE.
         LOGICAL :: search_DM=.FALSE.
@@ -222,7 +231,13 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: min_sig=1e-6_DP
         REAL(DP) :: max_sig=1e1_DP
         REAL(DP) :: d_lims=-R_ONE
-        INTEGER  :: sigma2m=M_AS_LOG_SIGMA 
+        INTEGER  :: sigma2m=M_AS_LOG_SIGMA
+
+        LOGICAL :: wolfe_strong=.FALSE.
+        INTEGER :: hess_type=0
+
+        INTEGER :: Test=0
+        TYPE(FILTER_OPTS) :: flt_opts 
     ENDTYPE
 
 
@@ -255,8 +270,14 @@ MODULE  CTL_TYPES_MODULE
     ENDTYPE
 
 
+    TYPE :: NIE_RUN_DATA_TREE
+        TYPE (RUN_INPUT) :: run_data
+        TYPE (NIE_RUN_DATA_TREE), POINTER :: NIE_runs(:)=>NULL() 
+    ENDTYPE
 
 
+
+    PUBLIC :: NIE_RUN_DATA_TREE
     PUBLIC :: FGMRES_CTL_TYPE, SOLVER_CTL_TYPE, COMPUTATIONAL_PARAMETERS_TYPE
     PUBLIC :: SOURCE_DATA_TYPE, RUN_INPUT, SPH_Receivers_TYPE
     PUBLIC :: INVERSION_INPUT

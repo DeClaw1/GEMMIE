@@ -19,53 +19,76 @@ MODULE SEQ_FGMRES
     USE FGMRES_INTERFACES
     IMPLICIT NONE        
     PRIVATE
-    TYPE SEQ_FGMRES_DATA
+    TYPE SEQ_FGMRES_DATA_CMPLX
         INTEGER::Depth
-        TYPE (FGMRES_DATA),POINTER::solvers(:)
+        TYPE (FGMRES_DATA_CMPLX),POINTER::solvers(:)
     ENDTYPE
 
-    PROCEDURE (MatrixVectorMult),POINTER::null_operator=>NULL()
+    TYPE SEQ_FGMRES_DATA_REAL
+        INTEGER::Depth
+        TYPE (FGMRES_DATA_REAL),POINTER::solvers(:)
+    ENDTYPE
+
+    PROCEDURE (MATRIX_VECTOR_MULT_CMPLX),POINTER::null_operator_cmplx=>NULL()
+    PROCEDURE (MATRIX_VECTOR_MULT_REAL),POINTER::null_operator_real=>NULL()
     PROCEDURE (InformAboutIteration),POINTER::null_inform=>NULL()
 
-    PUBLIC:: SEQ_FGMRES_DATA
-    PUBLIC:: INIT_SEQ_FGMRES,SET_OPERATORS,SEQ_FGMRES_SOLVE
+    INTERFACE INIT_SEQ_FGMRES
+        MODULE PROCEDURE INIT_SEQ_FGMRES_CMPLX
+        MODULE PROCEDURE INIT_SEQ_FGMRES_REAL
+    ENDINTERFACE 
+
+    INTERFACE SET_OPERATORS
+        MODULE PROCEDURE SET_OPERATORS_CMPLX
+        MODULE PROCEDURE SET_OPERATORS_REAL
+    ENDINTERFACE 
+
+    INTERFACE SEQ_FGMRES_SOLVE
+        MODULE PROCEDURE SEQ_FGMRES_SOLVE_CMPLX
+        MODULE PROCEDURE SEQ_FGMRES_SOLVE_REAL
+    ENDINTERFACE 
+
+    INTERFACE SET_DP_INSTANCE
+        MODULE PROCEDURE SET_DP_INSTANCE_CMPLX
+        MODULE PROCEDURE SET_DP_INSTANCE_REAL
+    ENDINTERFACE 
+
+    INTERFACE DELETE_SEQ_FGMRES
+        MODULE PROCEDURE DELETE_SEQ_FGMRES_CMPLX
+        MODULE PROCEDURE DELETE_SEQ_FGMRES_REAL
+    ENDINTERFACE 
+
+    PUBLIC:: SEQ_FGMRES_DATA_CMPLX, SEQ_FGMRES_DATA_REAL
+    PUBLIC:: INIT_SEQ_FGMRES, SET_OPERATORS, SEQ_FGMRES_SOLVE
     PUBLIC:: SET_DP_INSTANCE
     PUBLIC:: DELETE_SEQ_FGMRES
+    PUBLIC :: SEQ_FGMRES_SOLVE_CMPLX, SEQ_FGMRES_SOLVE_REAL
 CONTAINS
 
-    SUBROUTINE INIT_SEQ_FGMRES(solver,N,M,depth,params,l)
-        TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
+    SUBROUTINE INIT_SEQ_FGMRES_CMPLX(solver, N, M, depth, params, l)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::N,depth,M(depth)
         TYPE(GMRES_PARAMETERS),INTENT(IN)::params
         INTEGER(C_INTPTR_T),INTENT(OUT),OPTIONAL::l
-        TYPE(FGMRES_DATA),POINTER::gsolver
+        TYPE(FGMRES_DATA_CMPLX),POINTER::gsolver
         INTEGER::I
         INTEGER(C_INTPTR_T)::length,full_length
         solver%Depth=depth
         ALLOCATE(solver%solvers(Depth))
         gsolver=>solver%solvers(Depth)
-        CALL AllocateFGMRES(gsolver,N,M(depth),.FALSE.,full_length)
+        CALL ALLOCATE_FGMRES(gsolver,N,M(depth),.FALSE.,full_length)
         gsolver%params=params
         gsolver%params%Maxit=1
 
         NULLIFY(solver%solvers(Depth)%FF%PrecondLeft)
-#ifndef WRAP_VOID_POINTER
         NULLIFY(solver%solvers(Depth)%MLeft)
-#else
-        solver%solvers(Depth)%MLeft%C=>NULL()
-#endif
         DO I=Depth-1,1,-1
-            CALL  AllocateFGMRES(solver%solvers(I),N,&
+            CALL  ALLOCATE_FGMRES(solver%solvers(I),N,&
                 &M(I),.TRUE.,length)
             full_length=full_length+length
-            solver%solvers(I)%FF%PrecondRight=>FGMRES_BASED_PRECONDITIONER
-#ifndef WRAP_VOID_POINTER
+            solver%solvers(I)%FF%PrecondRight=>FGMRES_BASED_PRECONDITIONER_CMPLX
             solver%solvers(I)%MRight=>solver%solvers(I+1)
             NULLIFY(solver%solvers(I)%MLeft)
-#else
-            solver%solvers(I)%MRight%C=>solver%solvers(I+1)
-            NULLIFY(solver%solvers(I)%MLeft%C)
-#endif
             NULLIFY(solver%solvers(I)%FF%PrecondLeft)
             solver%solvers(I)%params=params
             solver%solvers(I)%params%MaxIt=1
@@ -74,67 +97,122 @@ CONTAINS
         IF (PRESENT(l)) l=full_length
     ENDSUBROUTINE
 
-    SUBROUTINE SET_OPERATORS(solver,apply,dp,inform_proc,A)
-        TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
-        PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::apply
-        PROCEDURE(MANYDOTPRODUCTS),POINTER,INTENT(IN)::dp
+    SUBROUTINE INIT_SEQ_FGMRES_REAL(solver, N, M, depth, params, l)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        INTEGER,INTENT(IN)::N,depth,M(depth)
+        TYPE(GMRES_PARAMETERS),INTENT(IN)::params
+        INTEGER(C_INTPTR_T),INTENT(OUT),OPTIONAL::l
+        TYPE(FGMRES_DATA_REAL),POINTER::gsolver
+        INTEGER::I
+        INTEGER(C_INTPTR_T)::length,full_length
+        solver%Depth=depth
+        ALLOCATE(solver%solvers(Depth))
+        gsolver=>solver%solvers(Depth)
+        CALL ALLOCATE_FGMRES(gsolver,N,M(depth),.FALSE.,full_length)
+        gsolver%params=params
+        gsolver%params%Maxit=1
+
+        NULLIFY(solver%solvers(Depth)%FF%PrecondLeft)
+        NULLIFY(solver%solvers(Depth)%MLeft)
+        DO I=Depth-1,1,-1
+            CALL  ALLOCATE_FGMRES(solver%solvers(I),N,&
+                &M(I),.TRUE.,length)
+            full_length=full_length+length
+            solver%solvers(I)%FF%PrecondRight=>FGMRES_BASED_PRECONDITIONER_REAL
+            solver%solvers(I)%MRight=>solver%solvers(I+1)
+            NULLIFY(solver%solvers(I)%MLeft)
+            NULLIFY(solver%solvers(I)%FF%PrecondLeft)
+            solver%solvers(I)%params=params
+            solver%solvers(I)%params%MaxIt=1
+        ENDDO
+        solver%solvers(1)%params%MaxIt=params%MaxIt
+        IF (PRESENT(l)) l=full_length
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_OPERATORS_CMPLX(solver,apply,dp,inform_proc,A)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
+        PROCEDURE(MATRIX_VECTOR_MULT_CMPLX),POINTER,INTENT(IN)::apply
+        PROCEDURE(MANY_DOT_PRODUCTS_CMPLX),POINTER,INTENT(IN)::dp
         PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform_proc
-#ifndef WRAP_VOID_POINTER
         CLASS(*), POINTER, INTENT(IN)::A
-#else
-       TYPE (VOID_WRAPPER), INTENT(IN) :: A
-#endif
-        TYPE(FGMRES_DATA), POINTER::gsolver
+        TYPE(FGMRES_DATA_CMPLX), POINTER::gsolver
         INTEGER::I,Depth
-#ifndef WRAP_VOID_POINTER
         CLASS(*), POINTER :: TMP
         NULLIFY(TMP)
-#else
-       TYPE (VOID_WRAPPER) :: TMP
-        NULLIFY(TMP%C)
-#endif
         Depth=solver%Depth
         gsolver=>solver%solvers(Depth)
-        CALL Set_FGMRES_Operators(gsolver,apply,null_operator,&
-            &null_operator,dp,null_inform,&
+        CALL Set_FGMRES_Operators(gsolver,apply,null_operator_cmplx,&
+            &null_operator_cmplx, dp,null_inform,&
             &A, TMP, TMP)
 
         DO I=solver%Depth-1,1,-1
             solver%solvers(I)%FF%ApplyOperator=>apply
             NULLIFY(solver%solvers(I)%FF%PrecondLeft)
-#ifndef WRAP_VOID_POINTER
             solver%solvers(I)%A=>A
             NULLIFY(solver%solvers(I)%MLeft)
-#else
-            solver%solvers(I)%A%C=>A%C
-            solver%solvers(I)%MLeft%C=>NULL()
-#endif
             solver%solvers(I)%FF%MANYDP=>dp
             solver%solvers(I)%FF%Inform=>null_inform
         ENDDO
         solver%solvers(1)%FF%Inform=>Inform_proc
     ENDSUBROUTINE
 
-    SUBROUTINE SET_RIGHT_PRECONDTIONER(solver,precond_right, M2)
-        TYPE(SEQ_FGMRES_DATA),INTENT(IN)::solver
-        PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_right
+    SUBROUTINE SET_OPERATORS_REAL(solver,apply,dp,inform_proc,A)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        PROCEDURE(MATRIX_VECTOR_MULT_REAL),POINTER,INTENT(IN)::apply
+        PROCEDURE(MANY_DOT_PRODUCTS_REAL),POINTER,INTENT(IN)::dp
+        PROCEDURE (InformAboutIteration),POINTER,INTENT(IN)::Inform_proc
+        CLASS(*), POINTER, INTENT(IN)::A
+        TYPE(FGMRES_DATA_REAL), POINTER::gsolver
+        INTEGER::I,Depth
+        CLASS(*), POINTER :: TMP
+        NULLIFY(TMP)
+        Depth=solver%Depth
+        gsolver=>solver%solvers(Depth)
+        CALL Set_FGMRES_Operators(gsolver,apply,null_operator_real,&
+            &null_operator_real, dp,null_inform,&
+            &A, TMP, TMP)
+
+        DO I=solver%Depth-1,1,-1
+            solver%solvers(I)%FF%ApplyOperator=>apply
+            NULLIFY(solver%solvers(I)%FF%PrecondLeft)
+            solver%solvers(I)%A=>A
+            NULLIFY(solver%solvers(I)%MLeft)
+            solver%solvers(I)%FF%MANYDP=>dp
+            solver%solvers(I)%FF%Inform=>null_inform
+        ENDDO
+        solver%solvers(1)%FF%Inform=>Inform_proc
+    ENDSUBROUTINE
+
+
+    SUBROUTINE SET_RIGHT_PRECONDTIONER_CMPLX(solver,precond_right, M2)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(IN)::solver
+        PROCEDURE(MATRIX_VECTOR_MULT_CMPLX),POINTER,INTENT(IN)::precond_right
         CLASS(*), POINTER, INTENT(INOUT)::M2
-        TYPE(FGMRES_DATA),POINTER::gsolver
+        TYPE(FGMRES_DATA_CMPLX),POINTER::gsolver
         INTEGER::Depth
         Depth=solver%Depth
         gsolver=>solver%solvers(Depth)
         IF (.NOT. ASSOCIATED(precond_right))&
             NULLIFY(gsolver%FF%PrecondRight)
-#ifndef WRAP_VOID_POINTER
         gsolver%Mright=>M2
-#else
-        gsolver%Mright%C=>M2
-#endif
     ENDSUBROUTINE
 
-    SUBROUTINE SET_LEFT_PRECONDITIONER(solver,precond_left, M1)
-        TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
-        PROCEDURE(MatrixVectorMult),POINTER,INTENT(IN)::precond_left
+    SUBROUTINE SET_RIGHT_PRECONDTIONER_REAL(solver,precond_right, M2)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(IN)::solver
+        PROCEDURE(MATRIX_VECTOR_MULT_REAL),POINTER,INTENT(IN)::precond_right
+        CLASS(*), POINTER, INTENT(INOUT)::M2
+        TYPE(FGMRES_DATA_REAL),POINTER::gsolver
+        INTEGER::Depth
+        Depth=solver%Depth
+        gsolver=>solver%solvers(Depth)
+        IF (.NOT. ASSOCIATED(precond_right))&
+            NULLIFY(gsolver%FF%PrecondRight)
+        gsolver%Mright=>M2
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_LEFT_PRECONDITIONER_CMPLX(solver,precond_left, M1)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
+        PROCEDURE(MATRIX_VECTOR_MULT_CMPLX),POINTER,INTENT(IN)::precond_left
         CLASS(*), POINTER, INTENT(INOUT)::M1
         INTEGER::I
 
@@ -142,34 +220,45 @@ CONTAINS
             solver%solvers(I)%FF%PrecondLeft=>precond_left
             IF (.NOT. ASSOCIATED(precond_left))&
                 NULLIFY(solver%solvers(I)%FF%PrecondLeft)
-#ifndef WRAP_VOID_POINTER
             solver%solvers(I)%MLeft=>M1
-#else
-            solver%solvers(I)%MLeft%C=>M1
-#endif
+        ENDDO
+    ENDSUBROUTINE
+    SUBROUTINE SET_LEFT_PRECONDITIONER_REAL(solver,precond_left, M1)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        PROCEDURE(MATRIX_VECTOR_MULT_REAL),POINTER,INTENT(IN)::precond_left
+        CLASS(*), POINTER, INTENT(INOUT)::M1
+        INTEGER::I
+
+        DO I=solver%Depth,1,-1
+            solver%solvers(I)%FF%PrecondLeft=>precond_left
+            IF (.NOT. ASSOCIATED(precond_left))&
+                NULLIFY(solver%solvers(I)%FF%PrecondLeft)
+            solver%solvers(I)%MLeft=>M1
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE SET_DP_INSTANCE(solver,dpinstance)
-        TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
-#ifndef WRAP_VOID_POINTER
+    SUBROUTINE SET_DP_INSTANCE_CMPLX(solver, dpinstance)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         CLASS(*), POINTER, INTENT(IN)::dpinstance
-#else
-            TYPE(VOID_WRAPPER), INTENT(IN) :: dpinstance
-#endif
         INTEGER::I,Depth
         Depth=solver%Depth
         DO I=1,Depth
-#ifndef WRAP_VOID_POINTER
             solver%solvers(I)%dpinstance=>dpinstance
-#else
-            solver%solvers(I)%dpinstance%C=>dpinstance%C
-#endif
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE SEQ_FGMRES_SOLVE(solver,x,x0,b,info)
-        TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
+    SUBROUTINE SET_DP_INSTANCE_REAL(solver, dpinstance)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        CLASS(*), POINTER, INTENT(IN)::dpinstance
+        INTEGER::I,Depth
+        Depth=solver%Depth
+        DO I=1,Depth
+            solver%solvers(I)%dpinstance=>dpinstance
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE SEQ_FGMRES_SOLVE_CMPLX(solver,x,x0,b,info)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         COMPLEX(REALPARM),INTENT(INOUT):: x(solver%solvers(1)%Nloc)
         COMPLEX(REALPARM),INTENT(IN)   :: x0(solver%solvers(1)%Nloc)
         COMPLEX(REALPARM),INTENT(IN)   :: b(solver%solvers(1)%Nloc)
@@ -177,39 +266,54 @@ CONTAINS
         CALL GMRES_SOLVE(solver%solvers(1),x,x0,b,info)
     ENDSUBROUTINE
 
-    SUBROUTINE DELETE_SEQ_FGMRES(solver)
-        TYPE(SEQ_FGMRES_DATA),INTENT(INOUT)::solver
+    SUBROUTINE SEQ_FGMRES_SOLVE_REAL(solver,x,x0,b,info)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        REAL(REALPARM),INTENT(INOUT):: x(solver%solvers(1)%Nloc)
+        REAL(REALPARM),INTENT(IN)   :: x0(solver%solvers(1)%Nloc)
+        REAL(REALPARM),INTENT(IN)   :: b(solver%solvers(1)%Nloc)
+        TYPE(RESULT_INFO),INTENT(OUT)::info
+        CALL GMRES_SOLVE(solver%solvers(1),x,x0,b,info)
+    ENDSUBROUTINE
+
+    SUBROUTINE DELETE_SEQ_FGMRES_CMPLX(solver)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         INTEGER::I
         DO I=solver%Depth,1,-1
-            CALL DeallocateFGMRES(solver%solvers(I))
+            CALL DEALLOCATE_FGMRES(solver%solvers(I))
         ENDDO
         DEALLOCATE(solver%solvers)
         solver%Depth=-1
     ENDSUBROUTINE
 
-#ifndef WRAP_VOID_POINTER
-    RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER(solver,v_in,v_out)
+    SUBROUTINE DELETE_SEQ_FGMRES_REAL(solver)
+        TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        INTEGER::I
+        DO I=solver%Depth,1,-1
+            CALL DEALLOCATE_FGMRES(solver%solvers(I))
+        ENDDO
+        DEALLOCATE(solver%solvers)
+        solver%Depth=-1
+    ENDSUBROUTINE
+
+    RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER_CMPLX(solver,v_in,v_out)
         CLASS(*), POINTER, INTENT(IN) :: solver
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
         COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         TYPE(RESULT_INFO)::info
         SELECT TYPE(solver)
-        TYPE IS (FGMRES_DATA)
-            CALL GMRES_SOLVE(solver,v_out,v_in,v_in,info)
+            TYPE IS (FGMRES_DATA_CMPLX)
+                CALL GMRES_SOLVE(solver,v_out,v_in,v_in,info)
         ENDSELECT
     ENDSUBROUTINE
-#else
-    RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER(solver,v_in,v_out)
-	TYPE(VOID_WRAPPER), INTENT(IN) :: solver
-        COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-        COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
+
+    RECURSIVE    SUBROUTINE FGMRES_BASED_PRECONDITIONER_REAL(solver,v_in,v_out)
+        CLASS(*), POINTER, INTENT(IN) :: solver
+        REAL(REALPARM),INTENT(IN)::v_in(:)
+        REAL(REALPARM),INTENT(INOUT)::v_out(:)
         TYPE(RESULT_INFO)::info
-        CLASS(*), POINTER :: ptr
-        ptr=>solver%C
-        SELECT TYPE(ptr)
-        TYPE IS (FGMRES_DATA)
-            CALL GMRES_SOLVE(ptr,v_out,v_in,v_in,info)
+        SELECT TYPE(solver)
+            TYPE IS (FGMRES_DATA_REAL)
+                CALL GMRES_SOLVE(solver,v_out,v_in,v_in,info)
         ENDSELECT
     ENDSUBROUTINE
-#endif
 ENDMODULE
