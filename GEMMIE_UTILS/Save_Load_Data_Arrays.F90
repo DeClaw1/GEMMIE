@@ -119,23 +119,23 @@ CONTAINS
         IF (S_A .EQV. SOURCE_IS_ANOMALY) THEN
             IF (run_data%solver%SPHERICAL) THEN
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, Currents%J_ext_sph)
-                CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data, mpi, &
+                CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data_fn, mpi, &
                    Currents%J_ext_sph)
             ELSE
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, Currents%J_ext_cart)
-                CALL LOAD_CURRENTS_CART(run_data%Sources(I)%Source_Data, mpi, &
+                CALL LOAD_CURRENTS_CART(run_data%Sources(I)%Source_Data_fn, mpi, &
                    Currents%J_ext_cart)
             ENDIF
         ELSE
             IF (run_data%solver%SPHERICAL) THEN
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%SPH_Source_Domain,&
                      Currents%J_ext_sph)
-                CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data, mpi, &
+                CALL LOAD_CURRENTS_SPH(run_data%Sources(I)%Source_Data_fn, mpi, &
                    Currents%J_ext_sph)
             ELSE
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%Sources(I)%Currents_Data%Cart_Source_Domain,&
                      Currents%J_ext_cart)
-                CALL LOAD_CURRENTS_CART(run_data%Sources(I)%Source_Data, mpi, &
+                CALL LOAD_CURRENTS_CART(run_data%Sources(I)%Source_Data_fn, mpi, &
                    Currents%J_ext_cart)
             ENDIF
         ENDIF
@@ -171,7 +171,7 @@ CONTAINS
         ALLOCATE (J_tmp(SIZE(J_data,3), SIZE(J_data,1), SIZE(J_data,2),&
             SIZE(J_data,4)))
 
-        CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
+        CALL LOAD_ARRAY(Source%Source_Data_fn, mpi, J_tmp, IERROR, ERR_MSG)
         J_data=RESHAPE(J_tmp, SHAPE(J_data), ORDER=[3, 1, 2, 4]);
         DEALLOCATE(J_tmp)
     ENDSUBROUTINE
@@ -208,7 +208,7 @@ CONTAINS
 
             ALLOCATE (J_tmp(1:3, Domain%Nr, Domain%Ntheta,&
                  Nphi_loc(1): Nphi_loc(2)))
-            CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
+            CALL LOAD_ARRAY(Source%Source_Data_fn, mpi, J_tmp, IERROR, ERR_MSG)
             J_data=RESHAPE(J_tmp,SHAPE(J_data),ORDER=[3, 1, 2, 4]);
             DEALLOCATE(J_tmp)
         END ASSOCIATE
@@ -255,7 +255,7 @@ CONTAINS
             CALL REALLOCATE_IF_SHAPE_DIFFERENT(J_tmp, J_BNDS)
 
 
-            CALL LOAD_ARRAY(Source%Source_Data, mpi, J_tmp, IERROR, ERR_MSG)
+            CALL LOAD_ARRAY(Source%Source_Data_fn, mpi, J_tmp, IERROR, ERR_MSG)
 
             CALL ALLOCATE_FIELD_FOR_DOMAIN(Source%Currents_Data%Cart_Source_Domain, j_data)
 

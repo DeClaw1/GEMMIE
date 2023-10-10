@@ -35,7 +35,8 @@ MODULE SOLVERS
     USE CONTAINERS_MODULE
     USE TABLE_FUNCTIONS
     USE ARRAYS_UTILITIES
-
+    USE SECS_MODULE
+    USE SECS_IO_MODULE
     USE PROBLEMS_MODULE
     IMPLICIT NONE
     PRIVATE
@@ -188,13 +189,15 @@ CONTAINS
                     CYCLE ALL_SOURCES
                 ENDIF
             ENDIF
-            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, all_results%fields, Currents_src)
+            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, &
+                all_results%fields, Currents_src)
 
             IF (run_data%STORE_TO_DISK .AND. run_data%solver%COMPUTE_EM_FIELD ) &
                 CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
 
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP ,  Currents_src, all_results%fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP,&
+                Currents_src, all_results%fields)
 
             IF (run_data%STORE_TO_DISK) &
                 CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, all_results%fields, mpi)
@@ -1015,6 +1018,34 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
+    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SECS(run_data, mpi, SRC_HASH, fields)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: I, Ns,  I_obs
+        COMPLEX(DP), ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
+
+        Ns=SIZE(run_data%Sources)
+
+        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+
+        DO I=1, Ns
+
+            IF (SRC_HASH>0) THEN
+                IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+            ENDIF
+
+            IF (run_data%Sources(I)%src_type==SECS_SOURCE) THEN
+                CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
+                DO I_obs=1, SIZE(run_data%sph_recvs%r)
+                    CALL CALCULATE_NORMAL_FIELD_BY_SHS(run_data, I, I_obs, E_n, H_n)
+                    CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
+                ENDDO 
+            ENDIF
+        ENDDO
+
+    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -1119,6 +1150,41 @@ CONTAINS
         ENDDO
 
         IF (.NOT. calc_field) DEALLOCATE(Currents)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_SECS_SOURCES(run_data, mpi, SRC_HASH, & 
+            fields,    Currents)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
+        COMPLEX(DP), ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
+        INTEGER :: I, Ns, I_obs
+
+        Ns=SIZE(run_data%Sources)
+        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+
+
+        DO I=1, Ns
+            IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+            IF (run_data%Sources(I)%src_type/=SECS_SOURCE) CYCLE
+            IF (.NOT. ALLOCATED(Currents)) ALLOCATE(Currents(Ns))
+            IF ( ALLOCATED(Currents(I)%J_by_eq)) DEALLOCATE( Currents(I)%J_by_eq) 
+            ALLOCATE( SECS_SOURCE_TYPE :: Currents(I)%J_by_eq)
+            CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
+            SELECTTYPE (SECS_src=>Currents(I)%J_by_eq)
+                TYPE IS (SECS_SOURCE_TYPE)
+                    CALL READ_SECS_DATA(run_data%Sources(I)%Source_Data_fn, &
+                        SECS_src, mpi)
+                    DO I_obs=1, SIZE(run_data%sph_recvs%r)
+                        CALL CALCULATE_NORMAL_FIELD_BY_SECS(run_data, I, I_obs, &
+                            SECS_src, E_n, H_n)
+                        CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
+                    ENDDO 
+            ENDSELECT
+        ENDDO
 
     ENDSUBROUTINE
 
@@ -2153,6 +2219,7 @@ CONTAINS
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
         ENDIF
         CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi, SRC_HASH,  Currents,  OP_cache, fields)
+        CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS(run_data, mpi, SRC_HASH, Currents, fields)
         CALL CHECK_MEM(" BEFORE STORAGE", mpi)
 
 
@@ -2204,6 +2271,52 @@ CONTAINS
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
             CALL  CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, run_data%SPH_Anomaly,&
                 run_data%Sources(I)%shs_coeffs,  fields(I)%E_bkg_sph)
+        ENDDO
+
+    ENDSUBROUTINE
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS(run_data, mpi, SRC_HASH, Currents, fields)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: I, Ns 
+        TYPE (BACKGROUND_TYPE) :: bkg
+        TYPE(SECS_SOURCE_TYPE) :: SECS_src
+        Ns=SIZE(run_data%Sources)
+
+        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+
+        bkg=run_data%work_bkg
+
+        DO I=1, Ns
+            IF (SRC_HASH>0) THEN
+                IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+            ENDIF
+            IF (run_data%Sources(I)%src_type/=SECS_SOURCE) CYCLE
+            CALL ALLOCATE_E_BKG(run_data, I, fields)
+            
+            CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+
+            IF (ALLOCATED(Currents)) THEN
+                SELECTTYPE(SECS=>Currents(I)%J_by_eq)
+                    TYPEIS (SECS_SOURCE_TYPE)
+                        IF (run_data%Solver%SPHERICAL) THEN
+                            CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
+                                SECS,  fields(I)%E_bkg_sph)
+                        ELSE
+                        ENDIF
+                ENDSELECT
+            ELSE
+                CALL READ_SECS_DATA(run_data%Sources(I)%Source_Data_fn, &
+                    SECS_src, mpi)
+                    IF (run_data%Solver%SPHERICAL) THEN
+                        CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
+                            SECS_src,  fields(I)%E_bkg_sph)
+                    ELSE
+                    ENDIF
+            ENDIF
+
         ENDDO
 
     ENDSUBROUTINE
@@ -2903,9 +3016,12 @@ CONTAINS
             CALL CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, SRC_HASH, fields)
         ENDIF
 
-        CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi,  store_currents, SRC_HASH, &
+        CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi,&
+            store_currents, SRC_HASH, &
             OP_cache, fields,   Currents)
 
+        CALL CALCULATE_NORMAL_FIELD_FOR_SECS_SOURCES(run_data, mpi, SRC_HASH, &
+             fields,   Currents)
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, SRC_HASH, fields)
@@ -2994,6 +3110,38 @@ CONTAINS
                 run_data%sph_recvs%thetas, phi_s, E_n, H_n)
         ENDIF
 
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_NORMAL_FIELD_BY_SECS(run_data, I, I_obs, SECS_src, E_n, H_n)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I, I_obs
+        TYPE(SECS_SOURCE_TYPE), INTENT(INOUT) :: SECS_src
+
+        COMPLEX(DP),  INTENT(OUT) :: E_n(:,:,:), H_n(:,:,:)
+
+
+        REAL(DP), ALLOCATABLE :: phi_s(:), theta_s(:)
+        TYPE(BACKGROUND_TYPE) :: bkg
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: domain
+
+        INTEGER  :: L_obs
+        REAL(DP) :: r_obs
+
+        r_obs=run_data%sph_recvs%r(I_obs)
+        CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%SPH_Anomaly, run_data%work_bkg, domain, bkg)
+        L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
+        CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+
+        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
+            CALL OBTAIN_PHI_RECV(run_data, phi_s)
+            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  L_obs, SECS_src, & 
+                run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+        ELSE
+            ! CALL OBTAIN_SPH_COORDS
+            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  L_obs, SECS_src, & 
+                theta_s, phi_s, E_n, H_n)
+            ! CALL PROJECT_BACK
+        ENDIF
     ENDSUBROUTINE
 
 

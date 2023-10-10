@@ -62,6 +62,7 @@ MODULE CONTAINERS_MODULE
 !-----------------------------------------------
         COMPLEX(DP), ALLOCATABLE :: J_ext_cart(:, :, :, :, :, :, :)
 !----------------------------------------------
+        CLASS(*), ALLOCATABLE :: J_by_eq
     ENDTYPE
 
     TYPE POINTER_TO_OPERATOR
@@ -590,6 +591,7 @@ CONTAINS
             IF (SRC_HASH/=GET_OP_HASH(run_data,I)) CYCLE
             IF (ALLOCATED(Currents(I)%J_ext_sph)) DEALLOCATE(Currents(I)%J_ext_sph)
             IF (ALLOCATED(Currents(I)%J_ext_cart)) DEALLOCATE(Currents(I)%J_ext_cart)
+            IF (ALLOCATED(Currents(I)%J_by_eq)) DEALLOCATE(Currents(I)%J_by_eq)
         ENDDO
     ENDSUBROUTINE
 

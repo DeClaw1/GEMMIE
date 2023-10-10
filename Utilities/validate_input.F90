@@ -22,6 +22,8 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE CARTESIAN_OPERATORS_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
     USE INVERSE_SOLVER_MODULE
+    USE SECS_MODULE
+    USE SECS_IO_MODULE
     IMPLICIT NONE
 
 
@@ -228,6 +230,13 @@ CONTAINS
                     CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_ANOMALY, Currents)
                 CASE (OUTSIDE_ANOMALY_SOURCE)
                     CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_NOT_ANOMALY, Currents)
+                CASE (SECS_SOURCE)
+                    ALLOCATE( SECS_SOURCE_TYPE :: Currents%J_by_eq)
+                        SELECTTYPE (SECS_src=>Currents%J_by_eq)
+                        TYPE IS (SECS_SOURCE_TYPE)
+                            CALL READ_SECS_DATA(run_data%Sources(J)%Source_Data_fn, &
+                                SECS_src, mpi)
+                        ENDSELECT
                 CASE DEFAULT
                     CALL PRINTF_ERR("Unsupported source type for source   ", J)
                     STOP 8
@@ -240,6 +249,7 @@ CONTAINS
                 ENDIF
                 IF (ALLOCATED(Currents%J_ext_sph))  DEALLOCATE(Currents%J_ext_sph)
                 IF (ALLOCATED(Currents%J_ext_cart))  DEALLOCATE(Currents%J_ext_cart)
+                IF (ALLOCATED(Currents%J_by_eq))  DEALLOCATE(Currents%J_by_eq)
             END ASSOCIATE
             CALL LOGGER("=============================================")
         ENDDO SOURCES

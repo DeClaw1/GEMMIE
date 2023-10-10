@@ -58,29 +58,27 @@ CONTAINS
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  Nr, Sf, theta_p, phi_p, h_p, N, theta_s, phi_s, E, H) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  Nr, SECS_src, theta_s, phi_s, E, H) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         INTEGER, INTENT(IN) ::   Nr
-        COMPLEX(DP), INTENT(IN) :: Sf(:)
-        REAL(DP), INTENT(IN) :: theta_p(:), phi_p(:), h_p
+        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
         REAL(DP) :: theta_s(:), phi_s(:)
-        INTEGER, INTENT(IN) :: N
         COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
         COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
         COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,: ), F_tmp(:,:,:)
         REAL(DP) :: h_p2, r_recv
         REAL(DP), ALLOCATABLE  :: phi_s2(:)
-        INTEGER :: I_phi
-
+        INTEGER :: I_phi, N
+        N=SECS_src%N
         ALLOCATE(qt_coeffs(0:0, 1:N, 1:3 ))
         CALL GET_Q_TOTAL_COEFFS(bkg, N, 0,  Nr, qt_coeffs )
 
         IF (bkg%normalized) THEN
             r_recv=R_ONE
-            h_p2=h_p/bkg%MainSphereRadius
+            h_p2=SECS_src%h_p/bkg%MainSphereRadius
         ELSE
             r_recv=bkg%r(UBOUND(bkg%r,1))
-            h_p2=h_p/bkg%r(UBOUND(bkg%r,1))
+            h_p2=SECS_src%h_p/bkg%r(UBOUND(bkg%r,1))
         ENDIF
 
         ALLOCATE(phi_s2(SIZE(theta_s)))
@@ -88,13 +86,13 @@ CONTAINS
         DO I_phi=1, SIZE(phi_s)
             phi_s2=phi_s(I_phi)
             CALL CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D(&
-                qt_coeffs(0:0, :, 2), qt_coeffs(0:0, :, 3), Sf,&
-                theta_p, phi_p,   h_p2,  theta_s, phi_s2, r_recv,&
+                qt_coeffs(0:0, :, 2), qt_coeffs(0:0, :, 3), SECS_src%Sf,&
+                SECS_src%theta_p, SECS_src%phi_p, h_p2,  theta_s, phi_s2, r_recv,&
                 F_tmp)
             H(:,:, I_phi)=F_tmp(0, :, :)
             CALL CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D(&
-                qt_coeffs(0:0, :, 1), Sf,&
-                theta_p, phi_p,   h_p2,  theta_s, phi_s2, r_recv,&
+                qt_coeffs(0:0, :, 1), SECS_src%Sf,&
+                SECS_src%theta_p, SECS_src%phi_p,  h_p2,  theta_s, phi_s2, r_recv,&
                 F_tmp)
             E(:,:, I_phi)=F_tmp(0, :, :)
         ENDDO

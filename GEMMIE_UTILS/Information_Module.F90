@@ -4,7 +4,10 @@ MODULE INFORMATION_MODULE
     USE LOGGER_MODULE
     USE CTL_TYPES_MODULE
     USE NIE_UTILITIES
+    USE SOURCES_MODULE
+    IMPLICIT NONE
     PUBLIC
+    
     CONTAINS
 
         SUBROUTINE SHOW_GENERAL_INFO(run_data)
@@ -102,16 +105,16 @@ MODULE INFORMATION_MODULE
                 CALL LOGGER("Source type:      "//Sources(I)%src_type_name)
             SELECT CASE(Sources(I)%src_type)
             CASE (SHS_SOURCE)
-                CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data))
+                CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data_fn))
                 CALL LOGGER("ATTENTION !!!")
                 CALL LOGGER("Harmonics' coefficients must represent scalar POTENTIAL of external magentic field !!")
                 CALL LOGGER("Harmonics' coefficients are assumed be in nT !!")
                 CALL LOGGER("Spherical  harmonics' are assumed be Schmidt-normalized !!")
             CASE (OUTSIDE_ANOMALY_SOURCE)
                 CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
-                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
+                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data_fn))
             CASE (INSIDE_ANOMALY_SOURCE)
-                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data))
+                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data_fn))
             CASE (TIPPERS_SOURCE)
                 CALL PRINTF_LOG("Pole coordinates are ", [Sources(I)%Currents_Data%pole_theta, &
                     Sources(I)%Currents_Data%pole_phi])

@@ -1401,6 +1401,8 @@ CONTAINS
                 ENDIF
             CASE (RHS_SOURCE_NAME)
                 Sources(I)%src_type=RHS_SOURCE 
+            CASE (SECS_SOURCE_NAME)
+                Sources(I)%src_type=SECS_SOURCE 
             CASE (INSIDE_ANOMALY_SOURCE_NAME)
                 Sources(I)%src_type=INSIDE_ANOMALY_SOURCE 
             CASE (OUTSIDE_ANOMALY_SOURCE_NAME)
@@ -1434,8 +1436,8 @@ CONTAINS
             ALLOCATE(CHARACTER(len=LEN(src_type_str)):: Sources(I)%src_type_name)
             Sources(I)%src_type_name=src_type_str
             IF (Sources(I)%src_type>0) THEN
-                CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data)
-                CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data)
+                CALL FSON_GET(p_src, "Source Data", Sources(I)%Source_Data_fn)
+                CALL ADD_INPUT_DIR(input_dir, Sources(I)%Source_Data_fn)
             ENDIF
 
             IF (Sources(I)%src_type==OUTSIDE_ANOMALY_SOURCE) THEN
@@ -2082,18 +2084,18 @@ CONTAINS
         N=-1
         IF (mpi%master) THEN
 
-            U=OPEN_FOR_READ(Source%Source_Data)
+            U=OPEN_FOR_READ(Source%Source_Data_fn)
             READ (UNIT=U, FMT=*) !Skip header
             Nlines=0
             DO
                 READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) M
                 IF (ERR == IOSTAT_END) EXIT
-                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(Source%Source_Data)//NEW_LINE('F')&
+                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(Source%Source_Data_fn)//NEW_LINE('F')&
                     &//trim(ERR_MSG))
                 N=MAX(N, M)
                 Nlines=Nlines+1
             ENDDO
-            IF (N<0) CALL ERROR_STOP("There are no SHS coefficients in file "//trim(Source%Source_Data))
+            IF (N<0) CALL ERROR_STOP("There are no SHS coefficients in file "//trim(Source%Source_Data_fn))
 
             ALLOCATE(Source%shs_coeffs(-N:N, N))
             Source%shs_coeffs=C_ZERO
@@ -2101,7 +2103,7 @@ CONTAINS
             READ (UNIT=U, FMT=*) !Skip header
             DO I=1, Nlines
                 READ(UNIT=U, FMT=*, IOSTAT=ERR, IOMSG=ERR_MSG) N, M, x, y
-                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(Source%Source_Data)&
+                IF (ERR /= 0 ) CALL ERROR_STOP("In file "//trim(Source%Source_Data_fn)&
                     //NEW_LINE('F')//trim(ERR_MSG))
                 Source%shs_coeffs(M, N)= CMPLX(x,y, DP)*nT_to_Am
             ENDDO
@@ -2210,11 +2212,11 @@ CONTAINS
     FUNCTION GET_SOURCE_FILE_NAME1(input_dir, Source) RESULT(fname)
         CHARACTER(len=*), INTENT(IN) :: input_dir
         TYPE (SOURCE_DATA_TYPE), INTENT(IN) :: Source
-        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%Source_Data)+1) ::fname
-        IF (input_dir /= "" .AND. Source%Source_Data(1:1) /= "/") THEN
-            fname=input_dir//"/"//Source%Source_Data
+        CHARACTER(len=LEN_TRIM(input_dir)+LEN_TRIM(Source%Source_Data_fn)+1) ::fname
+        IF (input_dir /= "" .AND. Source%Source_Data_fn(1:1) /= "/") THEN
+            fname=input_dir//"/"//Source%Source_Data_fn
         ELSE
-            fname=Source%Source_Data
+            fname=Source%Source_Data_fn
         ENDIF
     ENDFUNCTION
 

@@ -5,52 +5,18 @@ MODULE  CTL_TYPES_MODULE
     USE CARTESIAN_DATA_TYPES
     USE MODIFIED_FUNCTIONS_MODULE
     USE FSON
+    USE SOURCES_MODULE
     IMPLICIT NONE
     
     PRIVATE
 
-    INTEGER, PARAMETER :: SRC_NAME_LEN=30
 
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: SHS_SOURCE_NAME="SHS"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: RHS_SOURCE_NAME="RHS"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: OUTSIDE_ANOMALY_SOURCE_NAME= "Distributed currents"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: INSIDE_ANOMALY_SOURCE_NAME=  "Currents in anomaly"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: TIPPERS_SOURCE_NAME=  "Source for tippers"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: VERTICAL_LINE_SOURCE_NAME=   "Radial line"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: LINE_ALONG_PHI_SOURCE_NAME=  "Line along phi"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: LINE_ALONG_THETA_SOURCE_NAME="Line along theta"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: MT_PX_SOURCE_NAME="MT X"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: MT_PY_SOURCE_NAME="MT Y"
-    CHARACTER(len=SRC_NAME_LEN), PUBLIC, PARAMETER :: SOURCE_TYPES(10)=[&
-        SHS_SOURCE_NAME,  RHS_SOURCE_NAME,  OUTSIDE_ANOMALY_SOURCE_NAME,&
-        INSIDE_ANOMALY_SOURCE_NAME, TIPPERS_SOURCE_NAME, &
-        VERTICAL_LINE_SOURCE_NAME, LINE_ALONG_PHI_SOURCE_NAME, &
-        LINE_ALONG_THETA_SOURCE_NAME, &
-        MT_PX_SOURCE_NAME, MT_PY_SOURCE_NAME]
-
-   
-    
-    INTEGER, PUBLIC,  PARAMETER :: SHS_SOURCE=1
-    INTEGER, PUBLIC,  PARAMETER :: RHS_SOURCE=2
-    INTEGER, PUBLIC,  PARAMETER :: SECS_SOURCE=3
-    INTEGER, PUBLIC,  PARAMETER :: OUTSIDE_ANOMALY_SOURCE=4
-    INTEGER, PUBLIC,  PARAMETER :: INSIDE_ANOMALY_SOURCE=5
-    INTEGER,  PARAMETER :: MAX_SPH_SRC=6
-    INTEGER, PUBLIC,  PARAMETER :: TIPPERS_SOURCE=-5
-!--------------------------- NOT IMPLEMENTED YET ---------------------------------------------------!
-    INTEGER, PUBLIC,  PARAMETER :: VERTICAL_LINE_SOURCE=MAX_SPH_SRC+1
-    INTEGER, PUBLIC,  PARAMETER :: LINE_ALONG_PHI_SOURCE=MAX_SPH_SRC+2
-    INTEGER, PUBLIC,  PARAMETER :: LINE_ALONG_THETA_SOURCE=MAX_SPH_SRC+3
-
-!---------------------------------------------------------------------------------------------------!
-
-    INTEGER, PUBLIC,  PARAMETER :: MT_PX_SOURCE=-9
-    INTEGER, PUBLIC,  PARAMETER :: MT_PY_SOURCE=-10
 !-----------------------------------------------------------------------------------------------------!
     INTEGER, PUBLIC, PARAMETER :: TXT_FORMAT=0  !NOT IMPLEMENTED
     INTEGER, PUBLIC, PARAMETER :: GEMMIE_BIN_FORMAT=1
     INTEGER, PUBLIC, PARAMETER :: HDF5_FORMAT=2
     INTEGER, PUBLIC, PARAMETER :: NETCDF_FORMAT=3 !NOT IMPLEMENTED
+
     TYPE FGMRES_CTL_TYPE
         REAL(DP)::misfit=1.0E-6_DP
         INTEGER::fgmres_maxit=300
@@ -138,43 +104,6 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: IO_format=HDF5_FORMAT
 
         LOGICAL :: ONLY_CALC_TENSORS=.FALSE.
-    ENDTYPE
-
-    TYPE SH_TRIPLET
-        INTEGER :: N, M
-        COMPLEX(DP) :: E
-    ENDTYPE
-
-    TYPE :: DISTRIBUTED_CURRENTS
-        TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Source_Domain
-        TYPE (CART_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: Cart_Source_Domain
-        CHARACTER(len=:), ALLOCATABLE :: fname
-        COMPLEX(DP), ALLOCATABLE :: J_ext_sph(:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: J_ext_cart(:,:,:,:,:,:,:)
-        ! J_ext_sph may contains electrical currents or electrical field depends on source type
-    !    LOGICAL  :: CURRENT_BY_EQ=.FALSE.
-        REAL(DP) :: pole_theta=-R_ONE
-        REAL(DP) :: pole_phi=-R_ONE
-    ENDTYPE
-
-    TYPE SOURCE_DATA_TYPE
-        REAL(DP) :: freq=-R_ONE
-        INTEGER :: src_type=-1
-        CHARACTER(len=:), ALLOCATABLE :: src_type_name
-        CHARACTER(len=:), ALLOCATABLE :: Source_Data
-        COMPLEX(DP), ALLOCATABLE :: shs_coeffs(:,:)
-        TYPE (DISTRIBUTED_CURRENTS), ALLOCATABLE :: Currents_Data
-
-        CHARACTER(len=:), ALLOCATABLE :: output_suffix
-        CHARACTER(len=:), ALLOCATABLE :: guess_path
-
-        LOGICAL :: dump_tensors=.FALSE.
-        LOGICAL :: dump_scalars=.FALSE.
-        LOGICAL :: dump_series=.FALSE.
-        LOGICAL :: load_a2a_tensors=.FALSE.
-        LOGICAL :: tensors_before_fft=.TRUE.
-        CHARACTER(len=:), ALLOCATABLE :: tensors_tag
-        CHARACTER(len=:), ALLOCATABLE :: tensors_path
     ENDTYPE
 
     TYPE :: SPH_Receivers_TYPE
@@ -305,25 +234,6 @@ MODULE  CTL_TYPES_MODULE
         ENDIF
     ENDFUNCTION
 
-    
-
-    ELEMENTAL FUNCTION SRC_NOT_DEPENDS_ON_GRID(src_type) RESULT(RES)
-        INTEGER, INTENT(IN) :: src_type
-        LOGICAL :: RES
-        RES=.TRUE.
-        IF (src_type==RHS_SOURCE) THEN
-            RES=.FALSE.
-            RETURN
-        ENDIF
-        IF (src_type==OUTSIDE_ANOMALY_SOURCE) THEN
-            RES=.FALSE.
-            RETURN
-        ENDIF
-        IF (src_type==INSIDE_ANOMALY_SOURCE) THEN
-            RES=.FALSE.
-            RETURN
-        ENDIF
-    ENDFUNCTION
 
     SUBROUTINE CLEAN_RUN_DATA(run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
