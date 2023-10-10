@@ -39,8 +39,6 @@ General_Utilities/Spherical_Harmonics.F90
 General_Utilities/Timer_Module.F90
 Inversion/Inverse_Solver.F90
 Inversion/Inverse_Solver_IO.F90
-Inversion/Inverse_Solver_IO.F90
-Inversion/Inverse_Solver_IO.F90
 Inversion/LBFGSB.3.0/lbfgsb.for
 Inversion/Mask.F90
 Inversion/Model_data.F90
@@ -71,10 +69,12 @@ Operators/Containers_Module.F90
 Operators/FFT_CTL_M.F90
 Operators/FFT_Module.F90
 Operators/GEMMIE_SOURCES.F90
+Operators/GLOBE_1D_MODULE.F90
 Operators/Integral_Operators.F90
 Operators/Operator_A2A.F90
 Operators/Operator_S2A.F90
 Operators/Operator_S2O.F90
+Operators/SECS_Module.F90
 Operators/SLAE_SOLVER.F90
 PGIEM2G_KERNEL/Apply_operator_A2A_Module.F90
 PGIEM2G_KERNEL/Apply_operator_A2O_Module.F90

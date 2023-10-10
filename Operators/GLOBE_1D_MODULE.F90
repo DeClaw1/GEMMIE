@@ -1,0 +1,337 @@
+MODULE  GLOBE_1D_MODULE
+    USE PRECISION_CONTROL_MODULE
+    USE GEMMIE_CONSTANTS
+    USE SPHERICAL_HARMONICS
+    USE RADIAL_DATA_TYPES_MODULE
+    USE LAYERED_MEDIA_MODULE
+    USE MPI_UTILITIES_MODULE
+    USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
+
+
+    IMPLICIT NONE
+    PRIVATE
+
+    INTERFACE CALC_ANGLE_DIST
+        MODULE PROCEDURE GET_SIN2_COS2
+    ENDINTERFACE
+    PUBLIC :: CALC_ANGLE_DIST
+    PUBLIC :: CALCULATE_C1_RESPONSE
+    PUBLIC :: CALCULATE_Q_RESPONSES_MANY_FREQ
+    PUBLIC :: CALCULATE_1D_TOT_EM_COEFFS
+    PUBLIC :: CALCULATE_Q_RESPONSES_1D
+    PUBLIC :: GET_TOTAL_EM_COEFFS
+    PUBLIC :: GET_RADIAL_AVERAGED_E_COEFFS
+    PUBLIC :: CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE
+    PUBLIC :: CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE
+    PUBLIC :: GET_Q_TOTAL_COEFFS
+CONTAINS
+
+    FUNCTION CALCULATE_C1_RESPONSE(bkg, freqs, theta) RESULT (C)
+        TYPE(BACKGROUND_TYPE),   INTENT(INOUT) :: bkg
+        REAL(DP), INTENT(IN) :: freqs
+        REAL(DP), INTENT(IN) :: theta
+        COMPLEX(DP) :: C(3)
+        COMPLEX(DP) :: E(E_THETA:E_R)
+        COMPLEX(DP) :: H(H_THETA:H_R)
+        COMPLEX(DP) :: e_coeffs(-1:1, 1)
+        INTEGER :: Nr
+        Nr=UBOUND(BKG%r,1)
+        CALL SET_FREQUENCY(freqs, bkg)
+        e_coeffs=C_ZERO
+        e_coeffs(0,1)=C_ONE
+        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg, Nr, e_coeffs,&
+            [theta], [R_ZERO], E, H) 
+        C=C_ZERO
+        C(1)=-BKG%r(Nr)*TAN(theta)/R_TWO*H(H_R)/H(H_THETA)
+        C(2)=E(E_PHI)/H(H_THETA)
+    ENDFUNCTION
+
+    SUBROUTINE CALCULATE_Q_RESPONSES_MANY_FREQ(bkg, freqs, Nmax, Q)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        REAL(DP), INTENT(IN) :: freqs(:)
+        INTEGER , INTENT(IN) :: Nmax
+        COMPLEX(DP), INTENT(OUT) :: Q(:,:)
+        INTEGER :: I
+        TYPE(BACKGROUND_TYPE) :: w_bkg
+        w_bkg=bkg
+        DO I=1, SIZE(freqs)
+            CALL CALCULATE_Q_RESPONSES_1D(w_bkg, freqs(I), Nmax, Q(:,I))
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_1D_TOT_EM_COEFFS(bkg, freqs, Nmax, C)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        REAL(DP), INTENT(IN) :: freqs(:)
+        INTEGER , INTENT(IN) :: Nmax
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: C(:,:,:,:)
+        INTEGER :: I
+        TYPE(BACKGROUND_TYPE) :: w_bkg
+        INTEGER :: Nr
+        Nr=UBOUND(BKG%r,1)
+        w_bkg=bkg
+        ALLOCATE(C(0:0,Nmax, 3, SIZE(freqs)))
+        DO I=1, SIZE(freqs)
+            CALL SET_FREQUENCY(freqs(I), w_bkg)
+            CALL GET_Q_TOTAL_COEFFS(w_bkg, Nmax, 0, Nr, C(:, :, :, I))
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_Q_RESPONSES_1D(bkg, freq, Nmax, Q) 
+        TYPE(BACKGROUND_TYPE),   INTENT(INOUT) :: bkg
+        REAL(DP), INTENT(IN) :: freq
+        INTEGER , INTENT(IN) :: Nmax
+        COMPLEX(DP), INTENT(OUT) :: Q(:)
+        COMPLEX(DP) :: t_coeffs(0:0, 1:Nmax, 1:3 )
+        INTEGER :: Nr
+        Nr=UBOUND(BKG%r,1)
+        CALL SET_FREQUENCY(freq, bkg)
+        CALL GET_Q_TOTAL_COEFFS(bkg, Nmax, 0, Nr, t_coeffs)
+        Q=t_coeffs(0,:,2)-C_ONE
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_TOTAL_EM_COEFFS(bkg, N, Nm, Nr, external_coeffs, t_coeffs)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        INTEGER, INTENT(IN) :: N, Nm,  Nr
+        COMPLEX(DP), INTENT(IN) :: external_coeffs(-Nm:Nm, 1:N)
+        COMPLEX(DP), INTENT(INOUT) :: t_coeffs(-Nm:Nm, 1:N, 1:3 )
+        INTEGER :: I_n, I_m, I, J_n
+
+        CALL GET_Q_TOTAL_COEFFS(bkg, N, Nm, Nr, t_coeffs)
+        DO I=1,3
+            DO I_n=1, N
+                J_n=MIN(Nm, I_n)
+                DO I_m=-J_n, J_n
+                    t_coeffs(I_m, I_n, I)=external_coeffs(I_m, I_n)&
+                        *t_coeffs(I_m, I_n, I)
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_Q_TOTAL_COEFFS(bkg, N, Nm, Nr, qt_coeffs)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        INTEGER, INTENT(IN) :: N, Nm,  Nr
+        COMPLEX(DP), INTENT(INOUT) :: qt_coeffs(-Nm:Nm, 1:N, 1:3 )
+
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
+        TYPE(RADIAL_OPERATOR_TYPE)::Domain
+        TYPE(MPI_STATE_TYPE) :: mpi
+        COMPLEX(DP) :: EM_recv_part(3)
+        COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
+        INTEGER :: I_n, I_m,  Ns, Nr2, J_n
+        REAL(DP) :: S_model
+
+        Ns=UBOUND(bkg%r,1)
+        S_model=bkg%r(Ns)**2
+        IF (bkg%normalized) S_model=S_model*bkg%MainSphereRadius**2
+
+        Domain_shape%Mr1=Nr
+        Domain_shape%Mr2=UBOUND(bkg%r,1)+1
+        Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
+
+        Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N)
+        Nr2=1
+        EM_recv_part=C_ZERO
+        DO I_n=1, N
+            TMP= SITE_TO_SITE_RADIAL_D2O_SINGLE_TERM(Domain, Domain_shape%Nr, Nr2,&
+                I_n, SOURCE_ABOVE_RECIEVER)
+
+            EM_recv_part(1)=TMP(RC_E_LT)*I_n*PI4*S_model
+            EM_recv_part(2)=TMP(RC_H_LT)*I_n*PI4*S_model
+            EM_recv_part(3)=TMP(RC_H_RL)*I_n*PI4*S_model
+            J_n=MIN(Nm, I_n)
+            DO I_m=-J_n, J_n
+                qt_coeffs(I_m, I_n,:)=EM_recv_part
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_RADIAL_AVERAGED_E_COEFFS(bkg, Anomaly, N, Nm,  external_coeffs, tot_coeffs) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        INTEGER, INTENT(IN) :: N, Nm
+        COMPLEX(DP), INTENT(IN) :: external_coeffs(-Nm:Nm, 1:N)
+        COMPLEX(DP), INTENT(INOUT) :: tot_coeffs(Anomaly%Nr, -Nm : Nm, 1:N)
+
+        INTEGER :: I_n, J, J_n
+        CALL GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, Nm, tot_coeffs)
+        DO I_n=1, N
+            J_n=MIN(I_n, Nm)
+            DO J=1, Anomaly%Nr
+                tot_coeffs(J, -J_n:J_n, I_n)=tot_coeffs(J, -J_n:J_n, I_n)&
+                    *external_coeffs(-J_n:J_n, I_n)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, Nm, tot_coeffs) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        INTEGER, INTENT(IN) :: N, Nm
+        COMPLEX(DP), INTENT(INOUT) :: tot_coeffs(Anomaly%Nr, -Nm : Nm, 1:N)
+
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
+        TYPE(BACKGROUND_TYPE)   :: bkg2
+        TYPE(RADIAL_OPERATOR_TYPE)::Domain
+        TYPE(MPI_STATE_TYPE)     :: mpi
+        COMPLEX(DP) :: TMP(RC_E_LP: RC_H_RL)
+        COMPLEX(DP) :: A(4,3,1), Et
+        REAL(DP) :: S_model
+        INTEGER :: I_n,  J,  Ns, Ns2, J_n
+        Ns=UBOUND(bkg%r,1)
+
+        S_model=bkg%r(Ns)**2
+        IF (bkg%normalized) S_model=S_model*bkg%MainSphereRadius**2
+        CALL ADD_LAYER_TO_DOMAIN(bkg%r(Ns), Anomaly, bkg, Domain_shape, bkg2)
+
+        Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N)
+        Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), Domain_shape%r)
+
+        tot_coeffs=C_ZERO
+        DO I_n=1, N
+            J_n=MIN(I_n, Nm)
+            DO J=1, Anomaly%Nr
+
+                ASSOCIATE(z=>Domain%Layers(J)%Spherical_Layer%z2,&
+                        &s=>Domain%Layers(J)%Spherical_Layer%s,&
+                        &r=>Domain%Layers(J)%Spherical_Layer%r2)
+                    A =  GET_INTEGRATION_COEFFS_MAIN(z, s, [I_n, I_n])
+                    TMP= INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
+                        RECIEVER_ABOVE_SOURCE ) !We use reciprocity ))
+                    Et=TMP(RC_E_LT)*I_n*PI4*S_model
+                END ASSOCIATE
+                tot_coeffs(J, -J_n:J_n, I_n)=Et/GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_theta, F_phi, Nmax) 
+        COMPLEX(DP), INTENT(IN) :: C0(:,:)
+        REAL(DP), INTENT(IN) :: theta_src, phi_src
+        REAL(DP), INTENT(IN) :: theta_r
+        REAL(DP), INTENT(IN) :: phi_r
+        COMPLEX(DP), INTENT(INOUT) :: F_theta(:), F_phi(:)
+        INTEGER, INTENT(IN), OPTIONAL :: Nmax
+        REAL(DP)  :: PP(-1:1)
+        REAL(DP)  :: PD(-1:1)
+        REAL(DP) :: cos_gamma 
+        REAL(DP) :: dtheta, dphi
+        COMPLEX(DP) ::  c_t
+        INTEGER :: I_n, J_f
+        INTEGER :: I, N_rites, Nshs, Nf
+        Nshs=SIZE(C0,2)
+        IF (PRESENT(Nmax)) Nshs=MIN(Nshs, Nmax)
+        Nf=SIZE(C0, 1)
+
+        F_theta = C_ZERO
+        F_phi = C_ZERO
+        DO I=1, N_rites
+            CALL INIT_LEGENDRE_SERIES(theta_src, phi_src, &
+            theta_r, phi_r, cos_gamma, PP, PD, dtheta, dphi)
+            DO I_n=1, Nshs
+                DO J_f=1, Nf
+                    c_t=C0(J_f, I_n)
+                    c_t=c_t*PD(1)
+                    F_theta=F_theta+c_t*dtheta
+                    F_phi=F_phi+c_t*dphi
+                ENDDO
+                CALL UPDATE_PP_PD(cos_gamma, I_n, PP, PD)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE(C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_r, Nmax) 
+        COMPLEX(DP), INTENT(IN) :: C0(:,:)
+        REAL(DP), INTENT(IN) :: theta_src, phi_src
+        REAL(DP), INTENT(IN) :: theta_r
+        REAL(DP), INTENT(IN) :: phi_r
+        COMPLEX(DP), INTENT(INOUT) :: F_r(:)
+        INTEGER, INTENT(IN), OPTIONAL :: Nmax
+        REAL(DP)  :: PP(-1:1)
+        REAL(DP) :: cos_gamma 
+        COMPLEX(DP) ::  c_t
+        INTEGER :: I_n, J_f
+        INTEGER :: I, N_rites, Nshs, Nf
+        Nshs=SIZE(C0,2)
+        IF (PRESENT(Nmax)) Nshs=MIN(Nshs, Nmax)
+        Nf=SIZE(C0, 1)
+        F_r = C_ZERO
+        DO I=1, N_rites
+            CALL INIT_LEGENDRE_SERIES(theta_src, phi_src, &
+            theta_r, phi_r, cos_gamma, PP)
+            DO I_n=1, Nshs
+                DO J_f=1, Nf
+                    c_t=C0(J_f, I_n)
+                    F_r=F_r+c_t*PP(1)
+                ENDDO
+                CALL UPDATE_PP_PD(cos_gamma, I_n, PP)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+   PURE SUBROUTINE INIT_LEGENDRE_SERIES(theta_src, phi_src, &
+            theta_r, phi_r, cos_gamma, PP, PD, dtheta, dphi)
+        REAL(DP), INTENT(IN) :: theta_src, phi_src
+        REAL(DP), INTENT(IN) :: theta_r
+        REAL(DP), INTENT(IN) :: phi_r
+        REAL(DP), INTENT(INOUT) :: cos_gamma
+        REAL(DP), INTENT(INOUT)  :: PP(-1:1)
+        REAL(DP), INTENT(INOUT), OPTIONAL :: PD(-1:1)
+        REAL(DP), INTENT(INOUT), OPTIONAL :: dtheta, dphi
+        REAL(DP) :: sin_gamma 
+        REAL(DP) ::  sin_theta_src, sin_dphi2, sin_dphi 
+
+        sin_theta_src = SIN(theta_src)
+
+        sin_dphi=SIN(phi_r-phi_src)
+        sin_dphi2=SIN((phi_r-phi_src)/R_TWO)**2
+        CALL CALC_ANGLE_DIST(theta_src, theta_r, &
+            phi_src, phi_r, cos_gamma, sin_gamma )
+
+        PP=R_ZERO
+        PP(0)=R_ONE
+        PP(1)=cos_gamma
+        IF (PRESENT(PD)) THEN
+            dtheta=-SIN( theta_r-theta_src) &
+                -R_TWO*sin_theta_src*COS(theta_r) &
+                *sin_dphi2
+            dphi=-sin_theta_src*sin_dphi
+
+            PD=R_ZERO
+            PD(1)=R_ONE
+        ENDIF
+    ENDSUBROUTINE
+
+   PURE SUBROUTINE UPDATE_PP_PD(cos_gamma, I_n, PP, PD)
+        REAL(DP), INTENT(IN) :: cos_gamma
+        INTEGER, INTENT(IN) :: I_n
+        REAL(DP), INTENT(INOUT)  :: PP(-1:1)
+        REAL(DP), INTENT(INOUT), OPTIONAL  :: PD(-1:1)
+        PP(-1)=PP(0)
+        PP(0)=PP(1)
+        PP(1)=((R_TWO*I_n+R_ONE)*cos_gamma*PP(0)-I_n*PP(-1))/(I_n+R_ONE)
+
+        IF (PRESENT(PD)) THEN
+            PD(-1)=PD(0)
+            PD(0)=PD(1)
+            PD(1)=(R_ONE+I_n)*PP(0)+cos_gamma*PD(0)
+        ENDIF
+    ENDSUBROUTINE
+
+
+
+   PURE SUBROUTINE GET_SIN2_COS2(theta1, theta2, phi1, phi2, sin_a2, cos_a2)
+        REAL(DP), INTENT(IN) :: theta1, theta2, phi1, phi2
+        REAL(DP), INTENT(OUT) :: sin_a2, cos_a2
+        REAL(DP) :: sin_z2, ss
+        sin_z2=SIN((phi1-phi2)/R_TWO)**2
+        ss=SIN(theta1)*SIN(theta2)*sin_z2
+
+        sin_a2=SIN((theta1-theta2)/R_TWO)**2+ss
+        cos_a2=COS((theta1-theta2)/R_TWO)**2-ss
+    ENDSUBROUTINE
+
+
+ENDMODULE 

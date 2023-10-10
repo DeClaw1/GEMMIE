@@ -1451,7 +1451,6 @@ CONTAINS
 
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(p_src, "Pole Phi", "Pole Phi",&
                     Sources(I)%Currents_Data%pole_phi, R_ZERO)
-                Sources(I)%Currents_Data%CURRENT_BY_EQ=.TRUE.
             ENDIF
 
             CALL FSON_GET(p_src, "Output suffix", Sources(I)%output_suffix)
