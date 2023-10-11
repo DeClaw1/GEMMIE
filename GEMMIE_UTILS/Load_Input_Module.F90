@@ -1123,6 +1123,10 @@ CONTAINS
 
         REAL(Double_P), ALLOCATABLE :: sg(:), t(:)
 
+        BKG%MainSphereRadius=EARTH_MEAN_RADIUS
+        CALL SET_OR_STOP_IF_NOT_POSITIVE(input_data, "Model Radius", &
+            "Model Radius", BKG%MainSphereRadius)
+
         bkg%OUTSIDE_CONDUCTITY=OUTSIDE_CONDUCTITY
         CALL SET_IF_DEFINED(input_data, "Background.Space conductivity", bkg%OUTSIDE_CONDUCTITY )
 

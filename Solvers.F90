@@ -2215,11 +2215,12 @@ CONTAINS
         IF (run_data%solver%SPHERICAL) THEN
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_SPH(run_data, mpi, SRC_HASH, Currents, fields)
         ELSE
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_CART(run_data, mpi, SRC_HASH, Currents, fields)
         ENDIF
         CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi, SRC_HASH,  Currents,  OP_cache, fields)
-        CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS(run_data, mpi, SRC_HASH, Currents, fields)
         CALL CHECK_MEM(" BEFORE STORAGE", mpi)
 
 
@@ -2274,7 +2275,7 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
-    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS(run_data, mpi, SRC_HASH, Currents, fields)
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_SPH(run_data, mpi, SRC_HASH, Currents, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER, INTENT(IN) :: SRC_HASH
@@ -2301,24 +2302,58 @@ CONTAINS
             IF (ALLOCATED(Currents)) THEN
                 SELECTTYPE(SECS=>Currents(I)%J_by_eq)
                     TYPEIS (SECS_SOURCE_TYPE)
-                        IF (run_data%Solver%SPHERICAL) THEN
-                            CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
-                                SECS,  fields(I)%E_bkg_sph)
-                        ELSE
-                        ENDIF
+                    CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
+                        SECS,  fields(I)%E_bkg_sph)
                 ENDSELECT
             ELSE
                 CALL READ_SECS_DATA(run_data%Sources(I)%Source_Data_fn, &
                     SECS_src, mpi)
-                    IF (run_data%Solver%SPHERICAL) THEN
-                        CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
-                            SECS_src,  fields(I)%E_bkg_sph)
-                    ELSE
-                    ENDIF
+                CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
+                    SECS_src,  fields(I)%E_bkg_sph)
             ENDIF
 
         ENDDO
 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_CART(run_data, mpi, SRC_HASH, Currents, fields)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents(:)
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: I, Ns 
+        TYPE (BACKGROUND_TYPE) :: bkg
+        TYPE(SECS_SOURCE_TYPE) :: SECS_src
+        Ns=SIZE(run_data%Sources)
+
+        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+
+        bkg=run_data%work_bkg
+
+        DO I=1, Ns
+            IF (SRC_HASH>0) THEN
+                IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+            ENDIF
+            IF (run_data%Sources(I)%src_type/=SECS_SOURCE) CYCLE
+            
+            CALL ALLOCATE_E_BKG(run_data, I, fields)
+            CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+
+            IF (ALLOCATED(Currents)) THEN
+                SELECTTYPE(SECS=>Currents(I)%J_by_eq)
+                    TYPEIS (SECS_SOURCE_TYPE)
+                    CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
+                        SECS,  fields(I)%E_bkg_sph)
+                ENDSELECT
+            ELSE
+                CALL READ_SECS_DATA(run_data%Sources(I)%Source_Data_fn, &
+                    SECS_src, mpi)
+                CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
+                    SECS_src,  fields(I)%E_bkg_sph)
+            ENDIF
+
+        ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)

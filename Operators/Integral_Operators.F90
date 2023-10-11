@@ -208,22 +208,22 @@ CONTAINS
 
 
         SELECT CASE(Domain%PHI_TYPE)
-        CASE (PHI_GLOBE) 
-            Nphi=domain%Nphi/2+1
-            IE_OP%len_fft=domain%Nphi
-        CASE (PHI_LOC_SYMM) 
-            Nphi=domain%Nphi
-            IE_OP%len_fft=2*domain%Nphi
-        CASE (PHI_LOC_NO_SYMM) 
-            Nphi=2*domain%Nphi
-            IE_OP%len_fft=2*domain%Nphi
-            CALL LOGGER_ERROR("UNSUPPORTED FEATURE ") 
-            CALL FINALIZE_GEMMIE()
-            STOP 6
-        CASE DEFAULT
-            CALL LOGGER_ERROR("WRONG VALUE FOR PHI_GLOBE AT "//__FILE__ ) 
-            CALL FINALIZE_GEMMIE()
-            STOP 6
+            CASE (PHI_GLOBE) 
+                Nphi=domain%Nphi/2+1
+                IE_OP%len_fft=domain%Nphi
+            CASE (PHI_LOC_SYMM) 
+                Nphi=domain%Nphi
+                IE_OP%len_fft=2*domain%Nphi
+            CASE (PHI_LOC_NO_SYMM) 
+                Nphi=2*domain%Nphi
+                IE_OP%len_fft=2*domain%Nphi
+                CALL LOGGER_ERROR("UNSUPPORTED FEATURE ") 
+                CALL FINALIZE_GEMMIE()
+                STOP 6
+            CASE DEFAULT
+                CALL LOGGER_ERROR("WRONG VALUE FOR PHI_GLOBE AT "//__FILE__ ) 
+                CALL FINALIZE_GEMMIE()
+                STOP 6
         ENDSELECT 
 
 

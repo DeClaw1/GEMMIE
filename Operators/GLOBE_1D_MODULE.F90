@@ -15,7 +15,6 @@ MODULE  GLOBE_1D_MODULE
         MODULE PROCEDURE GET_SIN2_COS2
     ENDINTERFACE
     PUBLIC :: CALC_ANGLE_DIST
-    PUBLIC :: CALCULATE_C1_RESPONSE
     PUBLIC :: CALCULATE_Q_RESPONSES_MANY_FREQ
     PUBLIC :: CALCULATE_1D_TOT_EM_COEFFS
     PUBLIC :: CALCULATE_Q_RESPONSES_1D
@@ -26,25 +25,6 @@ MODULE  GLOBE_1D_MODULE
     PUBLIC :: GET_Q_TOTAL_COEFFS, GET_RADIAL_AVERAGED_QT_FOR_E
 CONTAINS
 
-    FUNCTION CALCULATE_C1_RESPONSE(bkg, freqs, theta) RESULT (C)
-        TYPE(BACKGROUND_TYPE),   INTENT(INOUT) :: bkg
-        REAL(DP), INTENT(IN) :: freqs
-        REAL(DP), INTENT(IN) :: theta
-        COMPLEX(DP) :: C(3)
-        COMPLEX(DP) :: E(E_THETA:E_R)
-        COMPLEX(DP) :: H(H_THETA:H_R)
-        COMPLEX(DP) :: e_coeffs(-1:1, 1)
-        INTEGER :: Nr
-        Nr=UBOUND(BKG%r,1)
-        CALL SET_FREQUENCY(freqs, bkg)
-        e_coeffs=C_ZERO
-        e_coeffs(0,1)=C_ONE
-        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg, Nr, e_coeffs,&
-            [theta], [R_ZERO], E, H) 
-        C=C_ZERO
-        C(1)=-BKG%r(Nr)*TAN(theta)/R_TWO*H(H_R)/H(H_THETA)
-        C(2)=E(E_PHI)/H(H_THETA)
-    ENDFUNCTION
 
     SUBROUTINE CALCULATE_Q_RESPONSES_MANY_FREQ(bkg, freqs, Nmax, Q)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg

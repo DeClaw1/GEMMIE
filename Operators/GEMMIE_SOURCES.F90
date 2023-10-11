@@ -74,11 +74,11 @@ CONTAINS
         CALL GET_Q_TOTAL_COEFFS(bkg, N, 0,  Nr, qt_coeffs )
 
         IF (bkg%normalized) THEN
-            r_recv=R_ONE
-            h_p2=SECS_src%h_p/bkg%MainSphereRadius
+            r_recv=bkg%MainSphereRadius
+            h_p2=SECS_src%h_p
         ELSE
             r_recv=bkg%r(UBOUND(bkg%r,1))
-            h_p2=SECS_src%h_p/bkg%r(UBOUND(bkg%r,1))
+            h_p2=SECS_src%h_p
         ENDIF
 
         ALLOCATE(phi_s2(SIZE(theta_s)))
