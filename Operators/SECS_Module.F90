@@ -4,7 +4,8 @@ MODULE  SECS_MODULE
     USE GEMMIE_CONSTANTS
     USE GAUSS_INTEGRATION_MODULE
     USE SOURCES_MODULE
-
+    USE CARTESIAN_DATA_TYPES
+    USE PROJECTIONS_MODULE
     IMPLICIT NONE
     PRIVATE
     
@@ -227,7 +228,7 @@ CONTAINS
                     phi_g2=phi0+phi_g(J_phi)
 
                     CALL CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D_PL(&
-                        coeffs, SECS_src%Sf, SECS_src%theta_p, SECS_src%phi_p, &
+                        CC, SECS_src%Sf, SECS_src%theta_p, SECS_src%phi_p, &
                         theta_g, phi_g2,  E0, F_t, F_p)
 
                     DO J_theta=1, Ng
@@ -245,5 +246,79 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+
+#ifdef rrr
+    SUBROUTINE GET_SECS_E_FIELD_LAT_INTEGRALS_CART(Cart_domain, PROJ, N, Ngz, coeffs, Wz, rg, SECS_src, E)
+        INTEGER, INTENT(IN) ::  N
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        TYPE(PROJ_SUB ), INTENT(IN) :: PROJ
+        COMPLEX(DP), INTENT(IN) :: coeffs(1:N, Ngz, 1:Cart_domain%Nz )
+        REAL(DP), INTENT(IN) :: rg(Ngz, 1:Cart_domain%Nz), Wz(Ngz, 1:Cart_domain%Nz)
+        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
+        COMPLEX(DP), INTENT(INOUT) :: E( :, :, :, :, :, :, :)
+
+        INTEGER, PARAMETER :: Ng=8
+        REAL(DP) :: W_x(Ng), x_g(Ng)
+        REAL(DP) :: W_y(Ng), y_g(Ng)
+        REAL(DP) :: theta_g(1), phi_g(1), angle
+        COMPLEX(DP), ALLOCATABLE :: E0(:, :, :), Ex(:), Ey(:)
+        INTEGER :: Nd, I,  Iz, Izg
+        INTEGER :: Ix, Iy, Jy, Jx
+        COMPLEX(DP), ALLOCATABLE :: CC(:, :)
+        COMPLEX(DP), ALLOCATABLE :: F_t(:), F_p(:)
+        REAL(DP) :: s, q, y0, x0
+        REAL(DP) :: proj_data(SIZE(PROJ%add_data))
+        s=SECS_src%r_s/(SECS_src%r_s+SECS_src%h_p)
+        Nd=Cart_domain%Nz*(Cart_domain%Pz+1)
+        ALLOCATE(CC(1, N))
+        ALLOCATE(F_t(1), F_p(1))
+        ALLOCATE(E0(1, 1, E_THETA:E_R))
+        ALLOCATE(Ex(Nd), Ey(Nd))
+        E=C_ZERO
+        proj_data=PROJ%add_data
+
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_domain%dx,&
+            x_g, W_x)
+
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_domain%dy,&
+            y_g, W_y)
+        E=C_ZERO
+        Kz=1
+        DO Iz=1, Cart_domain%Nz
+            DO Izg=1, Ngz
+                q=s/SECS_src%r_s
+                DO I=1, N
+                    CC(1, I)=coeffs(I, Izg, Iz)/I*q
+                    q=q*s
+                ENDDO
+                proj_data(1)=rg(Kz)
+                DO Iy=Cart_domain%Ny_loc(1),Cart_domain%Ny_loc(2)
+                    DO Jy=1, Ng
+                        y0=(Iy-1)*Cart_domain%dy+y_g(Jy)-Cart_domain%Y_origin
+                        DO Ix=1, Cart_domain%Nx
+                            DO Jx=1, Ng
+                                x0=(Ix-1)*Cart_domain%dx+x_g(Jx)-Cart_domain%X_origin
+
+                                CALL PROJ%CART_TO_SPH(x0, y0, theta_g(1), phi_g(1), proj_data)
+                                CALL CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D_PL(&
+                                    CC, SECS_src%Sf, SECS_src%theta_p, SECS_src%phi_p, &
+                                    theta_g, phi_g,  E0, F_t, F_p)
+                                angle= PROJ%GET_ANGLE_SPH(theta_g(1), phi_g(1), proj_data)
+                                ca=COS(angle)
+                                sa=SIN(angle)
+                                f_x=-E0(1,1, E_THETA)*ca-E0(1,1, E_PHI)*sa
+                                f_y=-E0(1,1, E_THETA)*sa+E0(1,1, E_PHI)*ca
+
+                                f_x*leg_pol_x(Jx,:)*leg_pol_y(Jy,:)*leg_pol_z(Jz,:)
+                                E=E+
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+                Kz=Kz+1
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+#endif
 
 ENDMODULE  

@@ -1020,34 +1020,6 @@ CONTAINS
         ENDDO
 
     ENDSUBROUTINE
-    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SECS(run_data, mpi, SRC_HASH, fields)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        INTEGER :: I, Ns,  I_obs
-        COMPLEX(DP), ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
-
-        Ns=SIZE(run_data%Sources)
-
-        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
-
-        DO I=1, Ns
-
-            IF (SRC_HASH>0) THEN
-                IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
-            ENDIF
-
-            IF (run_data%Sources(I)%src_type==SECS_SOURCE) THEN
-                CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
-                DO I_obs=1, SIZE(run_data%sph_recvs%r)
-                    CALL CALCULATE_NORMAL_FIELD_BY_SHS(run_data, I, I_obs, E_n, H_n)
-                    CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
-                ENDDO 
-            ENDIF
-        ENDDO
-
-    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -1162,8 +1134,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
-        COMPLEX(DP), ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
-        INTEGER :: I, Ns, I_obs
+        INTEGER :: I, Ns
 
         Ns=SIZE(run_data%Sources)
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))

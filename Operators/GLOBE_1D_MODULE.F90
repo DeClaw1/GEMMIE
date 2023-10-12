@@ -189,11 +189,12 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg_orig, N, Nm, d, qt_coeffs)
+    SUBROUTINE GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg_orig, N, Nm, d, qt_coeffs, r_add0)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg_orig
         INTEGER, INTENT(IN) :: N, Nm
         REAL(DP), INTENT(IN) :: d(:)
         COMPLEX(DP), INTENT(INOUT) :: qt_coeffs(-Nm:, 1:, 1:, 1:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT), OPTIONAL :: r_add0(:)
 
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
@@ -241,6 +242,10 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+        IF (PRESENT(r_add0)) THEN
+            ALLOCATE(r_add0(SIZE(r_add)))
+            r_add0=r_add
+        ENDIF
     ENDSUBROUTINE
     
     SUBROUTINE GET_POLYNOMIAL_EXPANSION_ALONG_Z_FOR_QTE(bkg, Np, z, N, Nm, qt_pol) 
@@ -254,17 +259,8 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: z2(:), W(:),leg_pol(:,:) 
         REAL(DP) :: S
 
-        Ng=MAX(Np+1, 8)
-        Nz=SIZE(z)-1
-        ALLOCATE(z2(Ng*Nz), W(Ng*Nz))
-        ALLOCATE(qt_z(-Nm:Nm, 1:N, 3, Ng*Nz))
-        DO Iz=1, Nz
-            N1=(Iz-1)*Ng+1
-            N2=N1+Ng-1
-            CALL GET_GAUSS_WEIGHTS_NODES(z(Iz-1:Iz), z2(N1:N2), W(N1:N2))
-            W(N1:N2)=W(N1:N2)/(z(Iz)-z(Iz-1))
-        ENDDO
-        CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, Nm, z2, qt_z)
+        CALL GET_QT_AT_GAUSS_NODES(bkg, Ng, z, N, Nm, qt_z, z2, W) 
+
         ALLOCATE(leg_pol(Ng, 0:Np))
 
         DO Iz=1, Nz
@@ -282,6 +278,34 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
    
+    SUBROUTINE GET_QT_AT_GAUSS_NODES(bkg, Ng, z, N, Nm, qt_z, z2, W, rz) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        INTEGER, INTENT(IN) :: Ng
+        REAL(DP), INTENT(IN) :: z(0:)
+        INTEGER, INTENT(IN) :: N, Nm
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: qt_z(:,:,:,:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: z2(:), W(:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT), OPTIONAL :: rz(:)
+        INTEGER ::  Nz,  Iz, N1, N2 
+
+        IF (ALLOCATED(z2)) DEALLOCATE(z2)
+        IF (ALLOCATED(W)) DEALLOCATE(W)
+        Nz=SIZE(z)-1
+        ALLOCATE(z2(Ng*Nz), W(Ng*Nz))
+        IF (ALLOCATED(qt_z)) DEALLOCATE(qt_z)
+        ALLOCATE(qt_z(-Nm:Nm, 1:N, 3, Ng*Nz))
+        DO Iz=1, Nz
+            N1=(Iz-1)*Ng+1
+            N2=N1+Ng-1
+            CALL GET_GAUSS_WEIGHTS_NODES(z(Iz-1:Iz), z2(N1:N2), W(N1:N2))
+            W(N1:N2)=W(N1:N2)/(z(Iz)-z(Iz-1))
+        ENDDO
+        IF (PRESENT(rz)) THEN
+            CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, Nm, z2, qt_z, rz)
+        ELSE
+            CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, Nm, z2, qt_z)
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(C0, theta_src, phi_src, &
             theta_r, phi_r,  F_theta, F_phi, Nmax) 
@@ -297,25 +321,23 @@ CONTAINS
         REAL(DP) :: dtheta, dphi
         COMPLEX(DP) ::  c_t
         INTEGER :: I_n, J_f
-        INTEGER :: I, N_rites, Nshs, Nf
+        INTEGER ::  Nshs, Nf
         Nshs=SIZE(C0,2)
         IF (PRESENT(Nmax)) Nshs=MIN(Nshs, Nmax)
         Nf=SIZE(C0, 1)
 
         F_theta = C_ZERO
         F_phi = C_ZERO
-        DO I=1, N_rites
-            CALL INIT_LEGENDRE_SERIES(theta_src, phi_src, &
+        CALL INIT_LEGENDRE_SERIES(theta_src, phi_src, &
             theta_r, phi_r, cos_gamma, PP, PD, dtheta, dphi)
-            DO I_n=1, Nshs
-                DO J_f=1, Nf
-                    c_t=C0(J_f, I_n)
-                    c_t=c_t*PD(1)
-                    F_theta=F_theta+c_t*dtheta
-                    F_phi=F_phi+c_t*dphi
-                ENDDO
-                CALL UPDATE_PP_PD(cos_gamma, I_n, PP, PD)
+        DO I_n=1, Nshs
+            DO J_f=1, Nf
+                c_t=C0(J_f, I_n)
+                c_t=c_t*PD(1)
+                F_theta=F_theta+c_t*dtheta
+                F_phi=F_phi+c_t*dphi
             ENDDO
+            CALL UPDATE_PP_PD(cos_gamma, I_n, PP, PD)
         ENDDO
     ENDSUBROUTINE
 
