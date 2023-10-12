@@ -8,6 +8,9 @@ MODULE RECEIVERS_UTILS_MODULE
     USE CTL_TYPES_MODULE
     USE CARTESIAN_DATA_TYPES
     USE CONTAINERS_MODULE
+    USE PROJECTIONS_MODULE
+    USE FIELDS_PROJECTIONS_MODULE
+
     IMPLICIT NONE
     PRIVATE
 
@@ -30,6 +33,7 @@ MODULE RECEIVERS_UTILS_MODULE
     ENDINTERFACE
     PUBLIC :: OBTAIN_PHI_RECV
     PUBLIC :: GET_OBS_COORDS_SPH, GET_OBS_COORDS_CART
+    PUBLIC :: GET_OBS_COORDS_SPH_FROM_CART
     PUBLIC :: GET_INTERVALS_CENTRES
     PUBLIC :: GET_RECV_POSITION, GET_RECV_GRID_POSITION
     PUBLIC :: GET_INV_RAD_INTERP_COEFFS
@@ -150,6 +154,94 @@ CONTAINS
                         y(J)=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)&
                             -run_data%CART_Anomaly%Y_origin
                         J=J+1
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_OBS_COORDS_CART_LAT_ONLY(run_data, x, y, I)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(INOUT) , ALLOCATABLE :: x(:,:,:,:), y(:,:,:,:)
+        INTEGER, OPTIONAL, INTENT(IN) :: I
+        INTEGER :: Ny_loc(2), Nd, Nm, N, Nx
+        INTEGER :: Ix, Iy, Iz, Im
+        REAL(DP) :: dx, dy
+        IF (ALLOCATED(x)) DEALLOCATE(x)
+        IF (ALLOCATED(y)) DEALLOCATE(y)
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+            Ny_loc=run_data%CART_Anomaly%Ny_loc
+            Nx=run_data%CART_Anomaly%Nx
+            dx=run_data%CART_Anomaly%dx
+            dy=run_data%CART_Anomaly%dy
+        ELSE
+            Ny_loc=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Ny_loc
+            Nx=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Nx
+            dx=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%dx
+            dy=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%dy
+        ENDIF
+        Nd=SIZE(run_data%Cart_recvs%depths)
+        Nm=SIZE(run_data%Cart_recvs%xshifts)
+        N=Nd*Nm*Nx*(Ny_loc(2)-Ny_loc(1)+1)
+        ALLOCATE(x(Nm, Nx, Ny_loc(1):Ny_loc(2), Nd))
+        ALLOCATE(y(Nm, Nx, Ny_loc(1):Ny_loc(2), Nd))
+        DO Iy=Ny_loc(1), Ny_loc(2)
+            DO Ix=1,Nx
+                DO Iz=1, Nd
+                    DO Im=1, Nm
+                        x(Im, Iz, Ix, Iy)=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)&
+                            -run_data%CART_Anomaly%X_origin
+                        y(Im, Iz, Ix, Iy)=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)&
+                            -run_data%CART_Anomaly%Y_origin
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_OBS_COORDS_SPH_FROM_CART(run_data, pr_data, theta, phi, I)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        TYPE(PROJ_DATA_TYPE), INTENT(IN) :: pr_data
+        REAL(DP), INTENT(INOUT), ALLOCATABLE :: theta(:,:,:,:), phi(:,:,:,:)
+        INTEGER, OPTIONAL, INTENT(IN) :: I
+        INTEGER :: Ny_loc(2), Nd, Nm, N, Nx
+        INTEGER :: Ix, Iy, Iz, Im
+        REAL(DP) :: dx, dy, x, y, theta0, phi0
+        TYPE(PROJ_SUB ) :: PROJ
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+
+        IF (ALLOCATED(theta)) DEALLOCATE(theta)
+        IF (ALLOCATED(phi)) DEALLOCATE(phi)
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+            Ny_loc=run_data%CART_Anomaly%Ny_loc
+            Nx=run_data%CART_Anomaly%Nx
+            dx=run_data%CART_Anomaly%dx
+            dy=run_data%CART_Anomaly%dy
+        ELSE
+            Ny_loc=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Ny_loc
+            Nx=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Nx
+            dx=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%dx
+            dy=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%dy
+        ENDIF
+        Nd=SIZE(run_data%Cart_recvs%depths)
+        Nm=SIZE(run_data%Cart_recvs%xshifts)
+        N=Nd*Nm*Nx*(Ny_loc(2)-Ny_loc(1)+1)
+        ALLOCATE(theta(Nm, Nx, Ny_loc(1):Ny_loc(2), Nd))
+        ALLOCATE(phi(Nm, Nx, Ny_loc(1):Ny_loc(2), Nd))
+        DO Iy=Ny_loc(1), Ny_loc(2)
+            DO Ix=1,Nx
+                DO Iz=1, Nd
+                    DO Im=1, Nm
+                        x=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)&
+                            -run_data%CART_Anomaly%X_origin
+                        y=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)&
+                            -run_data%CART_Anomaly%Y_origin
+
+                        CALL PROJ%CART_TO_SPH(x, y, theta0, phi0, PROJ%add_data)
+
+                        theta(Im, Iz, Ix, Iy)=theta0
+                        phi(Im, Iz, Ix, Iy)=phi0
+
                     ENDDO
                 ENDDO
             ENDDO

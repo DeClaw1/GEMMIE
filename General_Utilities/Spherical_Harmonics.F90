@@ -46,6 +46,10 @@ CONTAINS
             PD(:,0,I_n)=-(R_TWO*I_n-R_ONE)*PM(:,0,I_n-1)*SIN_X+PD(:,0,I_n-2)
         ENDDO
         s=R_ONE
+        IF (N==1) THEN
+            PD(:, 1, 1)=-0.5_DP*SQRT(R_TWO)*PM(:, 0, 1)
+            RETURN
+        ENDIF
         DO I_n=1, N
             PD(:, 1, I_n)=-0.5_DP*(SQRT((I_n+R_ONE)*(I_n))*PM(:, 0, I_n)*s&
                 -SQRT((I_n+2.D0)*(I_n-1))*PM(:, 2, I_n))

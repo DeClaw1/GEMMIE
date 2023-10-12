@@ -41,6 +41,7 @@ MODULE FIELDS_PROJECTIONS_MODULE
     PUBLIC ::  PROJECT_TOPOGRAPHY_CART_TO_SPH
     PUBLIC ::  PROJECT_TOPOGRAPHY_SPH_TO_CART
     PUBLIC ::  PROJECT_EM_FIELD_CART_TO_SPH
+    PUBLIC :: PROJECT_EM_FIELD_FROM_SPH_TO_CART_SITE_WISE
 CONTAINS
 
 
@@ -547,6 +548,27 @@ CONTAINS
             v_out(J+1)=v_in(J+1)*ca+v_in(J+2)*sa
             v_out(J+2)=-v_in(J+1)*sa+v_in(J+2)*ca
             v_out(J+3)=v_in(J+3)
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE PROJECT_EM_FIELD_FROM_SPH_TO_CART_SITE_WISE(N, PROJ, theta, phi, v_out)
+        INTEGER, INTENT(IN) :: N
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(IN) :: phi(N), theta(N)
+        COMPLEX(DP), INTENT(INOUT) :: v_out(3, N)
+        REAL(DP) ::  angle, ca, sa
+        COMPLEX(DP) :: f_x, f_y
+        INTEGER ::  I
+
+        DO I=1, N
+            angle= PROJ%GET_ANGLE_SPH(theta(I), phi(I), PROJ%add_data)
+            ca=COS(angle)
+            sa=SIN(angle)
+            f_x=v_out(1, I)*ca+v_out(2, I)*sa
+            f_y=-v_out(1, I)*sa+v_out(2, I)*ca
+            v_out(1, I)=-f_x
+            v_out(2, I)=f_y
+            v_out(3, I)=-v_out(3, I)
         ENDDO
     ENDSUBROUTINE
 

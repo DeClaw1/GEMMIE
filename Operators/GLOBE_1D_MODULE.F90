@@ -6,6 +6,8 @@ MODULE  GLOBE_1D_MODULE
     USE LAYERED_MEDIA_MODULE
     USE MPI_UTILITIES_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
+    USE GAUSS_INTEGRATION_MODULE
+    USE LEGENDRE_POLYNOMIALS
 
 
     IMPLICIT NONE
@@ -23,6 +25,9 @@ MODULE  GLOBE_1D_MODULE
     PUBLIC :: CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE
     PUBLIC :: CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE
     PUBLIC :: GET_Q_TOTAL_COEFFS, GET_RADIAL_AVERAGED_QT_FOR_E
+
+    PUBLIC :: GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS
+    PUBLIC :: GET_POLYNOMIAL_EXPANSION_ALONG_Z_FOR_QTE
 CONTAINS
 
 
@@ -166,7 +171,6 @@ CONTAINS
 
         Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N)
         Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), Domain_shape%r)
-
         tot_coeffs=C_ZERO
         DO I_n=1, N
             J_n=MIN(I_n, Nm)
@@ -184,6 +188,100 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+    
+    SUBROUTINE GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg_orig, N, Nm, d, qt_coeffs)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg_orig
+        INTEGER, INTENT(IN) :: N, Nm
+        REAL(DP), INTENT(IN) :: d(:)
+        COMPLEX(DP), INTENT(INOUT) :: qt_coeffs(-Nm:, 1:, 1:, 1:)
+
+        TYPE(BACKGROUND_TYPE) :: bkg
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
+        TYPE(RADIAL_OPERATOR_TYPE)::Domain
+        TYPE(MPI_STATE_TYPE) :: mpi
+        COMPLEX(DP) :: EM_recv_part(3)
+        COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
+        INTEGER :: I_n, I_m,  Ns, J_n, I_d
+        INTEGER :: L_obs, L_src
+        REAL(DP) :: S_model, r_add(SIZE(d)), r0
+
+        bkg=bkg_orig
+        Ns=UBOUND(bkg%r,1)
+        S_model=bkg%r(Ns)**2
+        IF (bkg%normalized) THEN
+            S_model=S_model*bkg%MainSphereRadius**2
+            r_add=bkg%MainSphereRadius-d
+        ELSE
+            r_add=bkg%r(Ns)-d
+        ENDIF
+
+        CALL ADD_TO_BKG(r_add, bkg)
+        IF (ALLOCATED(bkg%Layers)) DEALLOCATE(bkg%Layers)
+        CALL SET_FREQUENCY(bkg%w/PI/2, bkg)
+        r0=MINVAL(r_add)*(R_ONE+R_ACCURACY)
+        Domain_shape%Mr1=GET_BACKGROUND_LAYER_INDEX(r0, bkg%r)
+        Domain_shape%Mr2=UBOUND(bkg%r,1)+1
+        Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
+        Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N)
+        L_src=Domain_shape%Nr
+        DO I_d=1, SIZE(d)
+            EM_recv_part=C_ZERO
+            L_obs=GET_OBS_LAYER_INDEX(r_add(I_d), bkg%r)
+            L_obs=L_obs-Domain_shape%Mr1+2
+            DO I_n=1, N
+                TMP= SITE_TO_SITE_RADIAL_D2O_SINGLE_TERM(Domain, L_src, L_obs,&
+                    I_n, SOURCE_ABOVE_RECIEVER)
+
+                EM_recv_part(1)=TMP(RC_E_LT)*I_n*PI4*S_model
+                EM_recv_part(2)=TMP(RC_H_LT)*I_n*PI4*S_model
+                EM_recv_part(3)=TMP(RC_H_RL)*I_n*PI4*S_model
+                J_n=MIN(Nm, I_n)
+                DO I_m=-J_n, J_n
+                    qt_coeffs(I_m, I_n,:, I_d)=EM_recv_part
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_POLYNOMIAL_EXPANSION_ALONG_Z_FOR_QTE(bkg, Np, z, N, Nm, qt_pol) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        INTEGER, INTENT(IN) :: Np
+        REAL(DP), INTENT(IN) :: z(0:)
+        INTEGER, INTENT(IN) :: N, Nm
+        COMPLEX(DP), INTENT(INOUT) :: qt_pol( -Nm : Nm, 1:N,0: Np, SIZE(z)-1)
+        COMPLEX(DP), ALLOCATABLE :: qt_z(:,:,:,:)
+        INTEGER :: Ng, Nz,  Iz, N1, N2, Ip, K
+        REAL(DP), ALLOCATABLE :: z2(:), W(:),leg_pol(:,:) 
+        REAL(DP) :: S
+
+        Ng=MAX(Np+1, 8)
+        Nz=SIZE(z)-1
+        ALLOCATE(z2(Ng*Nz), W(Ng*Nz))
+        ALLOCATE(qt_z(-Nm:Nm, 1:N, 3, Ng*Nz))
+        DO Iz=1, Nz
+            N1=(Iz-1)*Ng+1
+            N2=N1+Ng-1
+            CALL GET_GAUSS_WEIGHTS_NODES(z(Iz-1:Iz), z2(N1:N2), W(N1:N2))
+            W(N1:N2)=W(N1:N2)/(z(Iz)-z(Iz-1))
+        ENDDO
+        CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, Nm, z2, qt_z)
+        ALLOCATE(leg_pol(Ng, 0:Np))
+
+        DO Iz=1, Nz
+            N1=(Iz-1)*Ng+1
+            N2=N1+Ng-1
+            leg_pol=COMPUTE_LEGENDRE_POLYNOMIALS(z2(N1:N2), z(Iz-1), z(Iz), Np)
+            DO Ip=0, Np
+                qt_pol(:,:, Ip, Iz)=C_ZERO
+                DO K=1, Ng
+                    S=W(N1+K-1)*(R_TWO*Ip+R_ONE)
+                    qt_pol(:,:, Ip, Iz)=qt_pol(:,:, Ip, Iz)&
+                        +S*leg_pol(K, Ip)*qt_z(:,:, 1, N1+K-1) 
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+   
 
     SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(C0, theta_src, phi_src, &
             theta_r, phi_r,  F_theta, F_phi, Nmax) 

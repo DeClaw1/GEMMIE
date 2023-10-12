@@ -13,6 +13,8 @@ PROGRAM GEMMIE
     USE CARTESIAN_OPERATORS_MODULE
     USE CHECK_MEMORY
     USE INVERSE_SOLVER_MODULE
+    USE TESTING_MODULE
+
 #ifdef USE_HDF5_IO
     USE HDF5_IO_UTILITIES_MODULE, ONLY: INIT_WORK_WITH_HDF5, &
         FINALIZE_WORK_WITH_HDF5
@@ -141,9 +143,13 @@ PROGRAM GEMMIE
         ENDIF
 
         IF ( .NOT. ALLOCATED(run_data%inv_input)) THEN
-            CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
+            IF (run_data%Solver%PROBLEM/=PROBLEM_SPHERICAL_TEST) THEN
+                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
+            ELSE
+                CALL RUN_TEST(run_data, mpi)
+            ENDIF
         ELSE
-             CALL SOLVE_INVERSE_PROBLEM(run_data, mpi)
+            CALL SOLVE_INVERSE_PROBLEM(run_data, mpi)
         ENDIF
 
         CALL CLEAN_RUN_DATA(run_data)

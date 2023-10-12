@@ -38,6 +38,8 @@ MODULE SOLVERS
     USE SECS_MODULE
     USE SECS_IO_MODULE
     USE PROBLEMS_MODULE
+    USE PROJECTIONS_MODULE
+    USE FIELDS_PROJECTIONS_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -1173,16 +1175,12 @@ CONTAINS
             IF (.NOT. ALLOCATED(Currents)) ALLOCATE(Currents(Ns))
             IF ( ALLOCATED(Currents(I)%J_by_eq)) DEALLOCATE( Currents(I)%J_by_eq) 
             ALLOCATE( SECS_SOURCE_TYPE :: Currents(I)%J_by_eq)
-            CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
             SELECTTYPE (SECS_src=>Currents(I)%J_by_eq)
                 TYPE IS (SECS_SOURCE_TYPE)
                     CALL READ_SECS_DATA(run_data%Sources(I)%Source_Data_fn, &
                         SECS_src, mpi)
-                    DO I_obs=1, SIZE(run_data%sph_recvs%r)
-                        CALL CALCULATE_NORMAL_FIELD_BY_SECS(run_data, I, I_obs, &
-                            SECS_src, E_n, H_n)
-                        CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
-                    ENDDO 
+                    CALL CALCULATE_NORMAL_FIELD_BY_SECS(run_data, I, &
+                        SECS_src, mpi, fields)
             ENDSELECT
         ENDDO
 
@@ -3147,39 +3145,85 @@ CONTAINS
 
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_NORMAL_FIELD_BY_SECS(run_data, I, I_obs, SECS_src, E_n, H_n)
+    SUBROUTINE CALCULATE_NORMAL_FIELD_BY_SECS(run_data, I, SECS_src, mpi, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I, I_obs
+        INTEGER, INTENT(IN) :: I
         TYPE(SECS_SOURCE_TYPE), INTENT(INOUT) :: SECS_src
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        COMPLEX(DP),  INTENT(OUT) :: E_n(:,:,:), H_n(:,:,:)
+        COMPLEX(DP),  ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
 
 
-        REAL(DP), ALLOCATABLE :: phi_s(:), theta_s(:)
+        REAL(DP), ALLOCATABLE :: phi_s(:)
+        REAL(DP), ALLOCATABLE :: phi_c(:,:,:,:), theta_c(:,:,:,:)
+        COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE) :: domain
+        TYPE(PROJ_DATA_TYPE) :: pr_data
 
-        INTEGER  :: L_obs
+        INTEGER  :: L_obs, I_obs, Ns
         REAL(DP) :: r_obs
 
-        r_obs=run_data%sph_recvs%r(I_obs)
-        CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%SPH_Anomaly, run_data%work_bkg, domain, bkg)
-        L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
-        CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-
+        CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
         IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
             CALL OBTAIN_PHI_RECV(run_data, phi_s)
-            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  L_obs, SECS_src, & 
-                run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+            DO I_obs=1, SIZE(run_data%sph_recvs%r)
+                r_obs=run_data%sph_recvs%r(I_obs)
+                CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%SPH_Anomaly, run_data%work_bkg, domain, bkg)
+                L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
+                CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+
+                CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  L_obs, SECS_src, & 
+                    run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+                CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
+            ENDDO
         ELSE
-            ! CALL OBTAIN_SPH_COORDS
-            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  L_obs, SECS_src, & 
-                theta_s, phi_s, E_n, H_n)
-            ! CALL PROJECT_BACK
+            CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+            CALL GET_OBS_COORDS_SPH_FROM_CART(run_data, pr_data, theta_c, phi_c)
+
+            Ns=SIZE(theta_c)/SIZE(theta_c,4)
+            
+            ALLOCATE(E_n_c(3, SIZE(theta_c,1), SIZE(theta_c,2), SIZE(theta_c,3), SIZE(theta_c,4)))
+            ALLOCATE(H_n_c(3, SIZE(theta_c,1), SIZE(theta_c,2), SIZE(theta_c,3), SIZE(theta_c,4)))
+            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE(Ns,&
+                run_data%Cart_recvs%depths, &
+                bkg,   SECS_src, & 
+                theta_c, phi_c, E_n_c, H_n_c)
+            CALL PROJECT_EM_FILEDS_SPH_TO_CART(run_data, &
+                I, theta_c, phi_c, E_n_c, H_n_c, fields, mpi)
+
         ENDIF
     ENDSUBROUTINE
+    
+    SUBROUTINE PROJECT_EM_FILEDS_SPH_TO_CART(run_data, I, theta_c, phi_c, E, H, fields, mpi)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        REAL(DP),  INTENT(IN) :: theta_c(:,:,:,:), phi_c(:,:,:,:)
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
 
+        COMPLEX(DP),  INTENT(INOUT) :: E(:,:,:,:,:), H(:,:,:,:,:)
+        TYPE(PROJ_SUB ) :: PROJ
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        INTEGER :: I_d, I_m, J
+        CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
 
+        CALL PROJECT_EM_FIELD_FROM_SPH_TO_CART_SITE_WISE(&
+            SIZE(theta_c), PROJ, theta_c, phi_c, E) 
+
+        CALL PROJECT_EM_FIELD_FROM_SPH_TO_CART_SITE_WISE(&
+            SIZE(theta_c), PROJ, theta_c, phi_c, H)
+        J=1
+        DO I_d=1, SIZE(theta_c, 4)
+            DO I_m=1, SIZE(theta_c,1)
+                fields(I)%E_n(J,:,:,:)=E(:, I_m, :,:, I_d)
+                fields(I)%H_n(J,:,:,:)=H(:, I_m, :,:, I_d)
+                J=J+1
+            ENDDO
+        ENDDO 
+    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, I_op, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data

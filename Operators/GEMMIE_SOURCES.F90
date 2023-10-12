@@ -27,6 +27,7 @@ MODULE  GLOBE_SOURCES
     PUBLIC :: CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
 
     PUBLIC :: CALCULATE_EM_FIELDS_FOR_SECS_1D
+    PUBLIC :: CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE
     PUBLIC :: CALCULATE_RHS_FOR_IE_SECS_SRC
     
     PUBLIC :: SCALARS_FOR_TIPPERS_S2A
@@ -62,7 +63,7 @@ CONTAINS
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         INTEGER, INTENT(IN) ::   Nr
         TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
-        REAL(DP) :: theta_s(:), phi_s(:)
+        REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
         COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
         COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
         COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,: ), F_tmp(:,:,:)
@@ -97,6 +98,47 @@ CONTAINS
             E(:,:, I_phi)=F_tmp(0, :, :)
         ENDDO
 
+        H=H*bkg%MainSphereRadius !??? 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE(Ns, d, bkg, SECS_src, theta_s, phi_s, E, H) 
+        INTEGER, INTENT(IN) :: Ns
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
+        REAL(DP), INTENT(IN) :: theta_s(Ns, SIZE(d)), phi_s(Ns, SIZE(d))
+        COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, 1:SIZE(phi_s), SIZE(d) )
+        COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, 1:SIZE(phi_s), SIZE(d) )
+        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:,:), F_tmp(:,:,:)
+        REAL(DP) :: h_p2, r_recv
+        INTEGER ::  N, I_d
+        N=SECS_src%N
+        ALLOCATE(qt_coeffs(0:0, 1:N, 1:3, SIZE(d) ))
+        CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, 0, d, qt_coeffs)
+
+
+        IF (bkg%normalized) THEN
+            r_recv=bkg%MainSphereRadius
+            h_p2=SECS_src%h_p
+        ELSE
+            r_recv=bkg%r(UBOUND(bkg%r,1))
+            h_p2=SECS_src%h_p
+        ENDIF
+
+        ALLOCATE(F_tmp(0:0, SIZE(theta_s),3))
+        DO I_d=1, SIZE(d)
+            CALL CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D(&
+                qt_coeffs(0:0, :, 2, I_d), qt_coeffs(0:0, :, 3, I_d), SECS_src%Sf,&
+                SECS_src%theta_p, SECS_src%phi_p, h_p2,  theta_s(:, I_d), phi_s(:, I_d), r_recv,&
+                F_tmp)
+
+            H(:,:, I_d)=F_tmp(0, :, :)
+            CALL CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D(&
+                qt_coeffs(0:0, :, 1, I_d), SECS_src%Sf,&
+                SECS_src%theta_p, SECS_src%phi_p,  h_p2,  theta_s(:, I_d), phi_s(:, I_d), r_recv,&
+                F_tmp)
+            E(:,:, I_d)=F_tmp(0, :, :)
+        ENDDO
         H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
 
@@ -142,13 +184,13 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E_bkg_sph(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
 
-        COMPLEX(DP), ALLOCATABLE :: tot_coeffs(:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:)
         INTEGER ::   N
         N=SECS_src%N
-        ALLOCATE(tot_coeffs(Anomaly%Nr, 0:0, 1:N ))
-        CALL GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, 0, tot_coeffs)
+        ALLOCATE(qt_coeffs(Anomaly%Nr, 0:0, 1:N ))
+        CALL GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, 0, qt_coeffs)
         CALL GET_SECS_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
-            Anomaly%Nphi_loc, Anomaly%thetas,tot_coeffs, SECS_src, E_bkg_sph)
+            Anomaly%Nphi_loc, Anomaly%thetas, qt_coeffs, SECS_src, E_bkg_sph)
 
     ENDSUBROUTINE
 
