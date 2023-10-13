@@ -17,10 +17,18 @@ MODULE  GLOBE_SOURCES
     USE MODIFIED_FUNCTIONS_MODULE
     USE GLOBE_1D_MODULE
     USE SECS_MODULE
+    USE CARTESIAN_DATA_TYPES
+    USE PROJECTIONS_MODULE
 
 
     IMPLICIT NONE
     PRIVATE
+
+    INTERFACE CALCULATE_RHS_FOR_IE_SECS_SRC
+        MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SECS_SRC_SPH
+        MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SECS_SRC_CART
+    ENDINTERFACE
+
 
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE
@@ -177,11 +185,11 @@ CONTAINS
 
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, Anomaly, SECS_src,  E_bkg_sph)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_SECS_SRC_SPH(bkg, Anomaly, SECS_src,  E_out)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
-        COMPLEX(DP), INTENT(OUT) :: E_bkg_sph(Anomaly%Nr, Anomaly%Ntheta,&
+        COMPLEX(DP), INTENT(OUT) :: E_out(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
 
         COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:)
@@ -189,8 +197,30 @@ CONTAINS
         N=SECS_src%N
         ALLOCATE(qt_coeffs(Anomaly%Nr, 0:0, 1:N ))
         CALL GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, 0, qt_coeffs)
-        CALL GET_SECS_E_FIELD_LAT_INTEGRALS(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
-            Anomaly%Nphi_loc, Anomaly%thetas, qt_coeffs, SECS_src, E_bkg_sph)
+        CALL GET_SECS_E_FIELD_LAT_INTEGRALS_SPH(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
+            Anomaly%Nphi_loc, Anomaly%thetas, qt_coeffs, SECS_src, E_out)
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_RHS_FOR_IE_SECS_SRC_CART(bkg, Anomaly, PROJ, SECS_src,  E_out)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
+        COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
+
+        COMPLEX(DP), ALLOCATABLE :: qt_z(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: qt_E(:,:,:)
+        REAL(DP), ALLOCATABLE :: z2(:), W(:)
+        INTEGER ::   N
+        INTEGER, PARAMETER :: Ngz=8
+        N=SECS_src%N
+        CALL GET_QT_AT_GAUSS_NODES(bkg, Ngz, Anomaly%z, N, 0, qt_z, z2, W)
+        ALLOCATE(qt_E(1:N, 1:Ngz, 1:Anomaly%Nz ))
+        qt_E=RESHAPE(qt_z(0,:,1,:),SHAPE(qt_E))
+
+        CALL GET_SECS_E_FIELD_LAT_INTEGRALS_CART(&
+            Anomaly, PROJ, N, Ngz, qt_E, W, z2, SECS_src, E_out)
 
     ENDSUBROUTINE
 

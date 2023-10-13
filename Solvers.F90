@@ -2294,12 +2294,16 @@ CONTAINS
         INTEGER :: I, Ns 
         TYPE (BACKGROUND_TYPE) :: bkg
         TYPE(SECS_SOURCE_TYPE) :: SECS_src
+        TYPE(PROJ_SUB ) :: PROJ
+        TYPE(PROJ_DATA_TYPE) :: pr_data
         Ns=SIZE(run_data%Sources)
 
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
 
         bkg=run_data%work_bkg
 
+        CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
         DO I=1, Ns
             IF (SRC_HASH>0) THEN
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
@@ -2312,14 +2316,14 @@ CONTAINS
             IF (ALLOCATED(Currents)) THEN
                 SELECTTYPE(SECS=>Currents(I)%J_by_eq)
                     TYPEIS (SECS_SOURCE_TYPE)
-                    CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
-                        SECS,  fields(I)%E_bkg_sph)
+                    CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%Cart_Anomaly,&
+                       PROJ,  SECS,  fields(I)%E_bkg_cart)
                 ENDSELECT
             ELSE
                 CALL READ_SECS_DATA(run_data%Sources(I)%Source_Data_fn, &
                     SECS_src, mpi)
-                CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
-                    SECS_src,  fields(I)%E_bkg_sph)
+                CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%Cart_Anomaly,&
+                   PROJ,  SECS_src,  fields(I)%E_bkg_cart)
             ENDIF
 
         ENDDO

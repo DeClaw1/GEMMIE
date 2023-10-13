@@ -12,7 +12,9 @@ MODULE  SECS_IO_MODULE
     CHARACTER(len=*), PARAMETER :: Phi_nm='Phi'
     CHARACTER(len=*), PARAMETER :: S_factors_nm='S_factors'
     CHARACTER(len=*), PARAMETER :: SECS_alt_nm='SECS_altitude'
-    REAL(DP), PRIVATE :: H_SECS_DEFAULT=90e3_DP
+    CHARACTER(len=*), PARAMETER :: Earth_R_nm='Earth_Radius'
+
+    REAL(DP) :: H_SECS_DEFAULT=90e3_DP
 
     PUBLIC :: READ_SECS_DATA 
 CONTAINS
@@ -24,7 +26,8 @@ CONTAINS
         INTEGER :: Np
         IF (mpi%master) THEN
             CALL READ_SECS_DATA_FROM_HDF5_FILE(fname, &
-                SECS_src%theta_p, SECS_src%phi_p, SECS_src%Sf, SECS_src%h_p)
+                SECS_src%theta_p, SECS_src%phi_p, SECS_src%Sf,&
+                SECS_src%h_p, SECS_src%r_s)
             Np=SIZE(SECS_src%theta_p)
             CALL BROADCAST(Np, mpi)
         ELSE
@@ -40,15 +43,17 @@ CONTAINS
         CALL BROADCAST(SECS_src%Sf, mpi)
         CALL BROADCAST(SECS_src%theta_p, mpi)
         CALL BROADCAST(SECS_src%phi_p, mpi)
+        CALL BROADCAST(SECS_src%h_p, mpi)
+        CALL BROADCAST(SECS_src%r_s, mpi)
     ENDSUBROUTINE
 
 
-    SUBROUTINE READ_SECS_DATA_FROM_HDF5_FILE(fname, theta, phi, Sf, h_p)
+    SUBROUTINE READ_SECS_DATA_FROM_HDF5_FILE(fname, theta, phi, Sf, h_p, R_E)
         CHARACTER(LEN=*), INTENT(IN) :: fname
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: theta(:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) ::  phi(:)
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  Sf(:)
-        REAL(DP), INTENT(OUT) :: h_p
+        REAL(DP), INTENT(OUT) :: h_p, R_E
         REAL(DP), ALLOCATABLE :: TMP(:)
         INTEGER(HID_T) :: file_id       
         INTEGER, ALLOCATABLE :: Ndims(:)
@@ -73,6 +78,8 @@ CONTAINS
         phi=DEG2RAD(phi)
         h_p=H_SECS_DEFAULT
         CALL READ_ATTRIBUTE_IF_DEFINED(file_id, SECS_alt_nm, h_p) 
+        R_E=EARTH_MEAN_RADIUS
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Earth_R_nm, R_E) 
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
     
