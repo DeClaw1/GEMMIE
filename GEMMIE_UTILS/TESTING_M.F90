@@ -38,6 +38,7 @@ MODULE TESTING_MODULE
     USE SECS_IO_MODULE
     USE PROBLEMS_MODULE
     USE GLOBE_1D_MODULE
+    USE FIELDS_PROJECTIONS_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -49,14 +50,9 @@ CONTAINS
     SUBROUTINE RUN_TEST(run_data, mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        TYPE(BACKGROUND_TYPE) :: w_bkg
-        INTEGER :: N, Nm
-        Nm=0
-        N=10000
-        w_bkg=run_data%work_bkg
-        CALL LOGGER('RUN TEST')
-        CALL SET_FREQUENCY(1e2_DP, w_bkg)
-        CALL TEST_INTEGRATION(w_bkg, run_data%SPH_Anomaly, N, Nm)
+
+        CALL TEST_SECS(run_data, R_ONE)
+
     ENDSUBROUTINE
 
     SUBROUTINE TEST_INTEGRATION(bkg, Anomaly, N, Nm)
@@ -78,5 +74,55 @@ CONTAINS
             PRINT*, Iz, qt_av(Iz, 0, N), qt_num(0, N, Anomaly%Nr-Iz+1),  ABS(qt_num(0, N, Anomaly%Nr-Iz+1)/qt_av(Iz, 0, N)-1)
         ENDDO
     ENDSUBROUTINE 
+    SUBROUTINE TEST_SECS(run_data, freq)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(IN):: freq
+        TYPE(SECS_SOURCE_TYPE) :: SECS_src
+
+        !COMPLEX(DP),  ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
+        COMPLEX(DP)   :: E_n(1,3,1), H_n(1,3,1)
+
+
+        REAL(DP) :: phi_s(1), theta_s(1)
+        REAL(DP), ALLOCATABLE :: x(:,:,:,:), y(:,:,:,:)
+        COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
+        TYPE(BACKGROUND_TYPE) :: bkg
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+
+        INTEGER  ::  I_obs
+        REAL(DP) :: r_obs
+        TYPE(PROJ_SUB ) :: PROJ
+        
+        bkg=run_data%work_bkg
+        CALL SET_FREQUENCY(freq, bkg)
+        ALLOCATE(SECS_src%Sf(1))
+        SECS_src%Sf(1)=R_ONE
+        SECS_src%h_p=90e3
+        SECS_src%r_s=bkg%r(UBOUND(bkg%r,1))
+        SECS_src%N=2500
+        ALLOCATE(SECS_src%theta_p(1), SECS_src%phi_p(1))
+        r_obs=SECS_src%r_s
+
+        SECS_src%theta_p(1)=DEG2RAD(90.0_DP)
+        SECS_src%phi_p(1)=R_ZERO
+        theta_s(1)=DEG2RAD(30.0_DP)
+        phi_s(1)=DEG2RAD(30.0_DP)
+        CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
+            theta_s, phi_s, E_n, H_n)
+        PRINT*, E_n
+        PRINT*, H_n
+#ifdef test_cart
+            CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+            CALL READ_PROJECTION_DATA(pr_data, PROJ)
+            
+            CALL GET_OBS_COORDS_CART_LAT_ONLY(run_data, x, y)
+
+            ALLOCATE(E_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
+            ALLOCATE(H_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
+
+            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(PROJ, bkg, SECS_src, &
+                x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
+#endif
+    ENDSUBROUTINE
 
 END MODULE  

@@ -16,9 +16,20 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     USE ARRAYS_UTILITIES
     USE ALIGNED_MEMORY_MANAGER
     USE SOURCES_MODULE
+    USE FIELDS_PROJECTIONS_MODULE
+    USE LEGENDRE_POLYNOMIALS
+    USE GAUSS_INTEGRATION_MODULE
 
-#ifndef NO_PGIEM2G
-#define USE_PGIEM2G
+#define USE_PGIEM2G .TRUE.
+#define MERGE_PGIEM2G .TRUE.
+
+    
+#ifdef NO_PGIEM2G
+#undef USE_PGIEM2G
+#undef MERGE_PGIEM2G
+#endif
+
+#ifdef USE_PGIEM2G
     USE PGIEM2G_API_MODULE, ONLY:&
         PREPARE_PGIEM2G_RUN, &
         PGIEM2G_PREPARE_OPERATOR_A2A=>PREPARE_OPERATOR_A2A, &
@@ -148,6 +159,10 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC  :: GET_SIGA_FOR_AS_NO_ANOMALY, GET_SIGB, GET_SIGB_FOR_ANOMALY
     PUBLIC :: GET_E_GUESS_OPT_IN_SPAN_CART
     PUBLIC  :: CALC_REL_DIFFERENCE_E_FIELD_CART_L2
+    
+    PUBLIC :: CALCULATE_EM_FIELD_POL_EXPANSION
+    PUBLIC :: CALCULATE_EM_FIELD_SPH_SUB
+
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -268,11 +283,9 @@ CONTAINS
         COMPLEX(DP),  INTENT(INOUT)::Ea(:,:,:,:)
         COMPLEX(DP),  INTENT(INOUT)::Ha(:,:,:,:)
         LOGICAL,  INTENT(IN) :: OP_TYPE
-        COMPLEX(DP),  ALLOCATABLE :: E_tmp(:,:,:,:,:,:,:)
         COMPLEX(DP), POINTER :: pE_in(:,:,:,:,:,:,:)
         COMPLEX(DP), POINTER :: pE_a(:,:,:,:)
         COMPLEX(DP), POINTER :: pH_a(:,:,:,:)
-        INTEGER ::ES(7)
 #ifdef MERGE_PGIEM2G
         CALL PGIEM2G_ALLOCATE_EH(A2O_OP%IE_OP, pE_a, pH_a)
         pE_in=>PGIEM2G_ALLOCATE_E(A2O_OP%IE_OP)
@@ -301,11 +314,9 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN)::E(:,:,:,:)
         COMPLEX(DP),  INTENT(IN)::H(:,:,:,:)
         
-        COMPLEX(DP),  ALLOCATABLE :: E_tmp(:,:,:,:,:,:,:)
         COMPLEX(DP), POINTER :: pE_int(:,:,:,:,:,:,:)=>NULL()
         COMPLEX(DP), POINTER :: pE(:,:,:,:)=>NULL()
         COMPLEX(DP), POINTER :: pH(:,:,:,:)=>NULL()
-        INTEGER ::ES(7)
 #ifdef MERGE_PGIEM2G
         CALL PGIEM2G_ALLOCATE_EH(A2O_OP%IE_OP, pE, pH)
         pE_int=>PGIEM2G_ALLOCATE_E(A2O_OP%IE_OP)
@@ -332,7 +343,6 @@ CONTAINS
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         TYPE (PGIEM2G_POL_ORDER_TYPE) :: porder
-        INTEGER :: N, I
 
         IF ( .NOT. A2A_OP%IS_ALLOCATED) THEN
             A2A_OP%mpi=mpi
@@ -452,7 +462,6 @@ CONTAINS
         TYPE (PGIEM2G_DOMAIN_TYPE) :: src_domain
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         TYPE (PGIEM2G_POL_ORDER_TYPE) :: porder
-        INTEGER :: N, I
 
         IF (.NOT. A2O_OP%IS_COMPUTED .OR. .NOT. USE_CACHED_OP ) THEN 
             IF ( .NOT. A2O_OP%IS_ALLOCATED) THEN
@@ -525,7 +534,6 @@ CONTAINS
         TYPE (PGIEM2G_DOMAIN_TYPE) :: src_domain
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         TYPE (PGIEM2G_POL_ORDER_TYPE) :: porder
-        INTEGER :: N, I
         
         bkg=GET_PGIEM2G_BKG(run_data)
         src_domain=GET_PGIEM2G_DOMAIN_SRC(run_data, bkg, I_src)
@@ -604,7 +612,6 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE :: F0(:,:,:,:)
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         REAL(DP), ALLOCATABLE :: zrecv(:)
-        INTEGER :: N, I
         
         bkg=GET_PGIEM2G_BKG(run_data)
         CALL PGIEM2G_Set_Freq(bkg, run_data%Sources(I_src)%freq)
@@ -651,7 +658,7 @@ CONTAINS
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
 
         COMPLEX(DP), ALLOCATABLE::tmp(:,:,:,:,:,:,:)
-        INTEGER :: N, I, ES(7)
+        INTEGER :: ES(7)
         
         bkg=GET_PGIEM2G_BKG(run_data)
         CALL PGIEM2G_Set_Freq(bkg, run_data%Sources(I_src)%freq)
@@ -710,7 +717,6 @@ CONTAINS
     FUNCTION  GET_PGIEM2G_BKG(run_data) RESULT(bkg)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
-        INTEGER :: N, I
         CALL GET_PGIEM2G_BKG_BY_GEMMIE_BKG(run_data%work_bkg, bkg)
     ENDFUNCTION
 
@@ -727,7 +733,6 @@ CONTAINS
         TYPE (PGIEM2G_BKG_DATA_TYPE), INTENT(IN) :: bkg
         INTEGER, INTENT(IN) :: I_src
         TYPE (PGIEM2G_DOMAIN_TYPE) :: domain
-        INTEGER :: N, I
         domain=GET_PGIEM2G_DOMAIN(run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain)
         CALL PGIEM2G_SET_BKG_LAYERS(bkg, domain)
     ENDFUNCTION
@@ -735,7 +740,6 @@ CONTAINS
     FUNCTION  GET_PGIEM2G_DOMAIN(Cart_domain) RESULT(PGIEM2G_domain)
         TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
         TYPE (PGIEM2G_DOMAIN_TYPE) :: PGIEM2G_domain
-        INTEGER :: N, I
 
         PGIEM2G_domain%Nx=CART_Domain%Nx
         PGIEM2G_domain%Ny=CART_Domain%Ny
@@ -1066,5 +1070,94 @@ CONTAINS
             CALL LOGGER_ERROR("UNKNOWN POINTER TO FREE ALIGNED MEMORY")
         ENDIF
     END SUBROUTINE
+    
+    SUBROUTINE CALCULATE_EM_FIELD_POL_EXPANSION(Cart_domain, PROJ, calc_F, F_data, Ng, E)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        TYPE(PROJ_SUB ), INTENT(IN) :: PROJ
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: calc_F
+        CLASS(*), POINTER :: F_data
+        INTEGER, INTENT(IN) :: Ng(3) !z, x, y
+        COMPLEX(DP), INTENT(INOUT) :: E( :, :, :, :, :, :, Cart_domain%Ny_loc(1):)
+        REAL(DP) :: W_z(Ng(2)), z_g(Ng(2))
+        REAL(DP) :: W_x(Ng(2)), x_g(Ng(2))
+        REAL(DP) :: W_y(Ng(3)), y_g(Ng(3))
+        COMPLEX(DP) :: E0(E_THETA:E_R)
+        INTEGER ::  Iz
+        INTEGER :: Ix, Iy, Jy, Jx, Jz
+        REAL(DP) :: y0, x0, z0
+        
+        REAL(DP) :: pol_z(Ng(1), 0:Cart_domain%Pz)
+        REAL(DP) :: pol_x(Ng(2), 0:Cart_domain%Px)
+        REAL(DP) :: pol_y(Ng(3), 0:Cart_domain%Py)
 
+        E=C_ZERO
+
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_domain%dx,&
+            x_g, W_x)
+        W_x=W_x/Cart_domain%dx
+
+        CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, Cart_domain%dy,&
+            y_g, W_y)
+        W_y=W_y/Cart_domain%dy
+
+        pol_x=COMPUTE_LEGENDRE_POLYNOMIALS(x_g, R_ZERO, Cart_domain%dx, Cart_domain%Px)
+        DO Jx=1, Ng(2)
+            pol_x(Jx,:)=pol_x(Jx,:)*W_x(Jx)
+        ENDDO
+        pol_y=COMPUTE_LEGENDRE_POLYNOMIALS(y_g, R_ZERO, Cart_domain%dy, Cart_domain%Py)
+        
+        DO Jy=1, Ng(3)
+            pol_y(Jy,:)=pol_y(Jy,:)*W_y(Jy)
+        ENDDO
+
+        DO Iz=1, Cart_domain%Nz
+            CALL GET_GAUSS_WEIGHTS_NODES(Cart_domain%z(Iz-1:Iz),&
+                z_g, W_z)
+            W_z=W_z/Cart_domain%dz(Iz)
+            pol_z=COMPUTE_LEGENDRE_POLYNOMIALS(z_g, &
+                Cart_domain%z(Iz-1), Cart_domain%z(Iz), Cart_domain%Pz)
+            DO Jz=1, Ng(1)
+                pol_z(Jz, :)=pol_z(Jz, :)*W_z(Jz)
+                z0=z_g(Jz)
+                DO Iy=Cart_domain%Ny_loc(1), Cart_domain%Ny_loc(2)
+                    DO Jy=1, Ng(3)
+                        y0=(Iy-1)*Cart_domain%dy+y_g(Jy)-Cart_domain%Y_origin
+                        DO Ix=1, Cart_domain%Nx
+                            DO Jx=1, Ng(2)
+                                x0=(Ix-1)*Cart_domain%dx+x_g(Jx)-Cart_domain%X_origin
+                                CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
+                                    x0, y0, z0, calc_F, F_data, E)
+
+                                CALL CALCULATE_EXPANSION_COEFFICIENTS(Iz, &
+                                    Cart_domain%Pz, Cart_domain%Px, Cart_domain%Py, &
+                                    pol_z(Jz,:), pol_x(Jx,:), pol_y(Jy,:),&
+                                    E0, E(:,:,:,:,:, Ix, Iy) )
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EXPANSION_COEFFICIENTS(Iz, Pz, Px, Py, az, ax, ay, E0, E )
+        INTEGER, INTENT(IN) :: Iz, Pz, Px, Py
+        REAL(DP), INTENT(IN) :: az(0:), ax(0:), ay(0:)
+        COMPLEX(DP), INTENT(IN) :: E0(3)
+        COMPLEX(DP), INTENT(INOUT) :: E(1:,:,0:,0:,0:)
+        INTEGER :: Ipx, Ipy, Ipz
+        REAL(DP) :: Sx, Sy, Sz, S
+        DO Ipy=0, Py
+            Sy=(R_TWO*Ipy+R_ONE)*ay(Ipy)
+            DO Ipx=0, Px
+                Sx=(R_TWO*Ipx+R_ONE)*ax(Ipx)
+                DO Ipz=0, Pz 
+                    Sz=(R_TWO*Ipz+R_ONE)*az(Ipz)
+                    S=Sx*Sy*Sz
+                    E(Iz,:,Ipz, Ipx, Ipy)=E(Iz,:, Ipz, Ipx, Ipy)+E0*S
+                ENDDO
+            ENDDO
+        ENDDO
+
+    ENDSUBROUTINE
 ENDMODULE

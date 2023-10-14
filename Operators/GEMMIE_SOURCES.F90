@@ -18,7 +18,8 @@ MODULE  GLOBE_SOURCES
     USE GLOBE_1D_MODULE
     USE SECS_MODULE
     USE CARTESIAN_DATA_TYPES
-    USE PROJECTIONS_MODULE
+    USE CARTESIAN_OPERATORS_MODULE
+    USE FIELDS_PROJECTIONS_MODULE
 
 
     IMPLICIT NONE
@@ -29,13 +30,22 @@ MODULE  GLOBE_SOURCES
         MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SECS_SRC_CART
     ENDINTERFACE
 
+    INTERFACE CALCULATE_EM_FIELDS_FOR_SECS_1D
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_GRID
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART_5
+    ENDINTERFACE 
+    
+    INTERFACE CALC_ANGLE_DIST
+        MODULE PROCEDURE GET_SIN2_COS2
+    ENDINTERFACE
 
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE
     PUBLIC :: CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
 
     PUBLIC :: CALCULATE_EM_FIELDS_FOR_SECS_1D
-    PUBLIC :: CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE
     PUBLIC :: CALCULATE_RHS_FOR_IE_SECS_SRC
     
     PUBLIC :: SCALARS_FOR_TIPPERS_S2A
@@ -67,45 +77,31 @@ CONTAINS
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  Nr, SECS_src, theta_s, phi_s, E, H) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_GRID(bkg, r,  SECS_src, theta_s, phi_s, E, H) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) ::   Nr
-        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
+        REAL(DP), INTENT(IN) :: r
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
         REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
         COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
         COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
-        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,: ), F_tmp(:,:,:)
-        REAL(DP) :: h_p2, r_recv
-        REAL(DP), ALLOCATABLE  :: phi_s2(:)
-        INTEGER :: I_phi, N
-        N=SECS_src%N
-        ALLOCATE(qt_coeffs(0:0, 1:N, 1:3 ))
-        CALL GET_Q_TOTAL_COEFFS(bkg, N, 0,  Nr, qt_coeffs )
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        INTEGER ::   I_t, I_p
+        REAL(DP) ::  d1(1)
 
         IF (bkg%normalized) THEN
-            r_recv=bkg%MainSphereRadius
-            h_p2=SECS_src%h_p
+            d1(1)=bkg%MainSphereRadius-r
         ELSE
-            r_recv=bkg%r(UBOUND(bkg%r,1))
-            h_p2=SECS_src%h_p
+            d1(1)=bkg%r(UBOUND(bkg%r,1))-r
         ENDIF
-
-        ALLOCATE(phi_s2(SIZE(theta_s)))
-        ALLOCATE(F_tmp(0:0, SIZE(theta_s),3))
-        DO I_phi=1, SIZE(phi_s)
-            phi_s2=phi_s(I_phi)
-            CALL CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D(&
-                qt_coeffs(0:0, :, 2), qt_coeffs(0:0, :, 3), SECS_src%Sf,&
-                SECS_src%theta_p, SECS_src%phi_p, h_p2,  theta_s, phi_s2, r_recv,&
-                F_tmp)
-            H(:,:, I_phi)=F_tmp(0, :, :)
-            CALL CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D(&
-                qt_coeffs(0:0, :, 1), SECS_src%Sf,&
-                SECS_src%theta_p, SECS_src%phi_p,  h_p2,  theta_s, phi_s2, r_recv,&
-                F_tmp)
-            E(:,:, I_phi)=F_tmp(0, :, :)
+        CALL PREPARE_SECS_1D_DATA_EH(d1, bkg, SECS_src, SECS_1D)
+        DO I_p=1, SIZE(phi_s)
+            DO I_t=1, SIZE(theta_s)
+                CALL CALCULATE_E_FIELD_SECS(theta_s(I_t), &
+                    phi_s(I_p), r, SECS_1D, E(I_t, :,  I_p))
+                CALL CALCULATE_H_FIELD_SECS(theta_s(I_t), &
+                    phi_s(I_p), r, SECS_1D, H(I_t, :,  I_p))
+            ENDDO
         ENDDO
-
         H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
 
@@ -113,39 +109,94 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ns
         REAL(DP), INTENT(IN) :: d(:)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
         REAL(DP), INTENT(IN) :: theta_s(Ns, SIZE(d)), phi_s(Ns, SIZE(d))
         COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, 1:SIZE(phi_s), SIZE(d) )
         COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, 1:SIZE(phi_s), SIZE(d) )
-        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:,:), F_tmp(:,:,:)
-        REAL(DP) :: h_p2, r_recv
-        INTEGER ::  N, I_d
-        N=SECS_src%N
-        ALLOCATE(qt_coeffs(0:0, 1:N, 1:3, SIZE(d) ))
-        CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, 0, d, qt_coeffs)
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        INTEGER ::   I_d, I_s
+        REAL(DP) :: r
 
-
-        IF (bkg%normalized) THEN
-            r_recv=bkg%MainSphereRadius
-            h_p2=SECS_src%h_p
-        ELSE
-            r_recv=bkg%r(UBOUND(bkg%r,1))
-            h_p2=SECS_src%h_p
-        ENDIF
-
-        ALLOCATE(F_tmp(0:0, SIZE(theta_s),3))
+        CALL PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D)
         DO I_d=1, SIZE(d)
-            CALL CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D(&
-                qt_coeffs(0:0, :, 2, I_d), qt_coeffs(0:0, :, 3, I_d), SECS_src%Sf,&
-                SECS_src%theta_p, SECS_src%phi_p, h_p2,  theta_s(:, I_d), phi_s(:, I_d), r_recv,&
-                F_tmp)
+            r=SECS_1D%r_m-d(I_d)
+            DO I_s=1, SIZE(theta_s)
+                CALL CALCULATE_E_FIELD_SECS(theta_s(I_s, I_d), &
+                    phi_s(I_s, I_d), r, SECS_1D, E(:, I_s, I_d))
+                CALL CALCULATE_H_FIELD_SECS(theta_s(I_s, I_d), &
+                    phi_s(I_s, I_d), r, SECS_1D, H(:, I_s, I_d))
+            ENDDO
+        ENDDO
+        H=H*bkg%MainSphereRadius !??? 
+    ENDSUBROUTINE
 
-            H(:,:, I_d)=F_tmp(0, :, :)
-            CALL CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D(&
-                qt_coeffs(0:0, :, 1, I_d), SECS_src%Sf,&
-                SECS_src%theta_p, SECS_src%phi_p,  h_p2,  theta_s(:, I_d), phi_s(:, I_d), r_recv,&
-                F_tmp)
-            E(:,:, I_d)=F_tmp(0, :, :)
+    SUBROUTINE PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D) 
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
+        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:,:)
+        TYPE(SECS_1D_DATA), INTENT(OUT) :: SECS_1D
+        INTEGER ::   N, M
+        N=SECS_src%N
+        M=SIZE(d)
+        IF (bkg%normalized) THEN
+            SECS_1D%r_m=bkg%MainSphereRadius
+        ELSE
+            SECS_1D%r_m=bkg%r(UBOUND(bkg%r,1))
+        ENDIF
+        ALLOCATE(SECS_1D%z(M))
+        SECS_1D%z=d
+        ALLOCATE(qt_coeffs(0:0, 1:N, 1:3, M))
+        CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, 0, SECS_1D%z, qt_coeffs)
+        SECS_1D%SECS_src=>SECS_src
+        CALL QT_TO_SECS_TOT_COEFFS_FOR_E(N, M, qt_coeffs, SECS_1D)
+        CALL QT_TO_SECS_TOT_COEFFS_FOR_H(N, M, qt_coeffs, SECS_1D)
+        DEALLOCATE(qt_coeffs)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART_5(PROJ, bkg, SECS_src, x, y, d, E, H) 
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
+        REAL(DP), INTENT(IN) :: x(:,:,:,:), y(:,:,:,:)
+        COMPLEX(DP), INTENT(OUT) :: E(:,:,:,:,: )
+        COMPLEX(DP), INTENT(OUT) :: H(:,:,:,:,: )
+        INTEGER :: Ns
+        Ns=SIZE(x)/SIZE(d)
+        CALL CALCULATE_EM_FIELDS_FOR_SECS_1D_CART(PROJ, Ns, bkg, SECS_src, x, y, d, E, H) 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART(PROJ, Ns, bkg, SECS_src, x, y, d, E, H) 
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        INTEGER, INTENT(IN) :: Ns
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
+        REAL(DP), INTENT(IN) :: x(Ns, SIZE(d)), y(Ns, SIZE(d))
+        COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, Ns, SIZE(d) )
+        COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, Ns, SIZE(d) )
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        CLASS(*), POINTER :: p
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS_E
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS_H
+        INTEGER ::    I_d, I_s
+        
+        CALL PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D)
+
+        p=>SECS_1D
+        p_calc_SECS_E=>CALCULATE_E_FIELD_SECS_WRP
+        p_calc_SECS_H=>CALCULATE_H_FIELD_SECS_WRP
+
+        DO I_d=1, SIZE(d)
+            DO I_s=1, Ns
+                CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
+                    x(I_s, I_d), y(I_s, I_d), d(I_d), &
+                    p_calc_SECS_E, p, E(:, I_s, I_d))
+                CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
+                    x(I_s, I_d), y(I_s, I_d), d(I_d), &
+                    p_calc_SECS_H, p, H(:, I_s, I_d))
+            ENDDO
         ENDDO
         H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
@@ -206,22 +257,33 @@ CONTAINS
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
-        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
         COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
 
         COMPLEX(DP), ALLOCATABLE :: qt_z(:,:,:,:)
-        COMPLEX(DP), ALLOCATABLE :: qt_E(:,:,:)
-        REAL(DP), ALLOCATABLE :: z2(:), W(:)
-        INTEGER ::   N
-        INTEGER, PARAMETER :: Ngz=8
+        REAL(DP), ALLOCATABLE ::  W(:)
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        CLASS(*), POINTER :: p
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS
+        INTEGER ::   N, M
+        INTEGER, PARAMETER :: Ng(3)=8
         N=SECS_src%N
-        CALL GET_QT_AT_GAUSS_NODES(bkg, Ngz, Anomaly%z, N, 0, qt_z, z2, W)
-        ALLOCATE(qt_E(1:N, 1:Ngz, 1:Anomaly%Nz ))
-        qt_E=RESHAPE(qt_z(0,:,1,:),SHAPE(qt_E))
+        IF (bkg%normalized) THEN
+            SECS_1D%r_m=bkg%MainSphereRadius
+        ELSE
+            SECS_1D%r_m=bkg%r(UBOUND(bkg%r,1))
+        ENDIF
 
-        CALL GET_SECS_E_FIELD_LAT_INTEGRALS_CART(&
-            Anomaly, PROJ, N, Ngz, qt_E, W, z2, SECS_src, E_out)
-
+        CALL GET_QT_AT_GAUSS_NODES(bkg, Ng(1), Anomaly%z, N, 0, qt_z, &
+            SECS_1D%z, W)
+        M=SIZE(SECS_1D%z)
+        CALL QT_TO_SECS_TOT_COEFFS_FOR_E(N, M, qt_z, SECS_1D)
+        DEALLOCATE(qt_z)
+        SECS_1D%SECS_src=>SECS_src
+        p=>SECS_1D
+        p_calc_SECS=>CALCULATE_E_FIELD_SECS_WRP
+        CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
+            p_calc_SECS, p, Ng, E_out)
     ENDSUBROUTINE
 
     SUBROUTINE GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, coeffs, E, H) 
@@ -875,6 +937,17 @@ CONTAINS
             A(I)=-( (R_TWO*I-R_ONE)*B(I-1)+ (I-R_TWO)*A(I-2))/(I+R_ONE)
             B(I)=-( (R_TWO*I-R_ONE)*A(I-1)+(I-R_ONE)*B(I-2))/I
         ENDDO
+    ENDSUBROUTINE
+
+   PURE SUBROUTINE GET_SIN2_COS2(theta1, theta2, phi1, phi2, sin_a2, cos_a2)
+        REAL(DP), INTENT(IN) :: theta1, theta2, phi1, phi2
+        REAL(DP), INTENT(OUT) :: sin_a2, cos_a2
+        REAL(DP) :: sin_z2, ss
+        sin_z2=SIN((phi1-phi2)/R_TWO)**2
+        ss=SIN(theta1)*SIN(theta2)*sin_z2
+
+        sin_a2=SIN((theta1-theta2)/R_TWO)**2+ss
+        cos_a2=COS((theta1-theta2)/R_TWO)**2-ss
     ENDSUBROUTINE
 
 ENDMODULE  GLOBE_SOURCES

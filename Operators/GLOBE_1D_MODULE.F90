@@ -13,10 +13,17 @@ MODULE  GLOBE_1D_MODULE
     IMPLICIT NONE
     PRIVATE
 
-    INTERFACE CALC_ANGLE_DIST
-        MODULE PROCEDURE GET_SIN2_COS2
+
+    INTERFACE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE
+        MODULE PROCEDURE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_1
+        MODULE PROCEDURE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_2
     ENDINTERFACE
-    PUBLIC :: CALC_ANGLE_DIST
+    
+    INTERFACE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE
+        MODULE PROCEDURE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE_1
+        MODULE PROCEDURE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE_2
+    ENDINTERFACE
+
     PUBLIC :: CALCULATE_Q_RESPONSES_MANY_FREQ
     PUBLIC :: CALCULATE_1D_TOT_EM_COEFFS
     PUBLIC :: CALCULATE_Q_RESPONSES_1D
@@ -216,7 +223,6 @@ CONTAINS
         ELSE
             r_add=bkg%r(Ns)-d
         ENDIF
-
         CALL ADD_TO_BKG(r_add, bkg)
         IF (ALLOCATED(bkg%Layers)) DEALLOCATE(bkg%Layers)
         CALL SET_FREQUENCY(bkg%w/PI/2, bkg)
@@ -308,7 +314,53 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(C0, theta_src, phi_src, &
+    SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_1(C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_theta, F_phi, Nmax) 
+        COMPLEX(DP), INTENT(IN) :: C0(:)
+        REAL(DP), INTENT(IN) :: theta_src, phi_src
+        REAL(DP), INTENT(IN) :: theta_r
+        REAL(DP), INTENT(IN) :: phi_r
+        COMPLEX(DP), INTENT(INOUT) :: F_theta, F_phi
+        INTEGER, INTENT(IN), OPTIONAL :: Nmax
+        COMPLEX(DP) :: F_theta1(1), F_phi1(1)
+        
+        IF (PRESENT(Nmax)) THEN
+            CALL CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_N(&
+                1, SIZE(C0), &
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_theta1, F_phi1, Nmax)
+        ELSE
+            CALL CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_N(&
+                1, SIZE(C0), &
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_theta1, F_phi1)
+        ENDIF
+        F_theta=F_theta1(1)
+        F_phi=F_phi1(1)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_N(Nf, Nshs, C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_theta, F_phi, Nmax)
+        INTEGER, INTENT(IN) :: Nf, Nshs 
+        COMPLEX(DP), INTENT(IN) :: C0(Nf, Nshs)
+        REAL(DP), INTENT(IN) :: theta_src, phi_src
+        REAL(DP), INTENT(IN) :: theta_r
+        REAL(DP), INTENT(IN) :: phi_r
+        COMPLEX(DP), INTENT(INOUT) :: F_theta(:), F_phi(:)
+        INTEGER, INTENT(IN), OPTIONAL :: Nmax
+        IF (PRESENT(Nmax)) THEN
+            CALL CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(&
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_theta, F_phi, Nmax)
+        ELSE
+            CALL CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(&
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_theta, F_phi)
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_2(C0, theta_src, phi_src, &
             theta_r, phi_r,  F_theta, F_phi, Nmax) 
         COMPLEX(DP), INTENT(IN) :: C0(:,:)
         REAL(DP), INTENT(IN) :: theta_src, phi_src
@@ -342,7 +394,53 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE(C0, theta_src, phi_src, &
+    SUBROUTINE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE_1(C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_r, Nmax) 
+        COMPLEX(DP), INTENT(IN) :: C0(:)
+        REAL(DP), INTENT(IN) :: theta_src, phi_src
+        REAL(DP), INTENT(IN) :: theta_r
+        REAL(DP), INTENT(IN) :: phi_r
+        COMPLEX(DP), INTENT(INOUT) :: F_r
+        INTEGER, INTENT(IN), OPTIONAL :: Nmax
+        COMPLEX(DP) :: F_r1(1)
+        
+        IF (PRESENT(Nmax)) THEN
+            CALL CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE_N(&
+                1, SIZE(C0), &
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_r1, Nmax)
+        ELSE
+            CALL CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE_N(&
+                1, SIZE(C0), &
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_r1)
+        ENDIF
+        F_r=F_r1(1)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE_N(Nf, Nshs, C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_r, Nmax)
+        INTEGER, INTENT(IN) :: Nf, Nshs 
+        COMPLEX(DP), INTENT(IN) :: C0(Nf, Nshs)
+        REAL(DP), INTENT(IN) :: theta_src, phi_src
+        REAL(DP), INTENT(IN) :: theta_r
+        REAL(DP), INTENT(IN) :: phi_r
+        COMPLEX(DP), INTENT(INOUT) :: F_r(Nf)
+        INTEGER, INTENT(IN), OPTIONAL :: Nmax
+        IF (PRESENT(Nmax)) THEN
+            CALL CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE(&
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_r, Nmax)
+        ELSE
+            CALL CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE(&
+                C0, theta_src, phi_src, &
+            theta_r, phi_r,  F_r)
+        ENDIF
+
+    ENDSUBROUTINE
+
+
+    SUBROUTINE CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE_2(C0, theta_src, phi_src, &
             theta_r, phi_r,  F_r, Nmax) 
         COMPLEX(DP), INTENT(IN) :: C0(:,:)
         REAL(DP), INTENT(IN) :: theta_src, phi_src
@@ -354,21 +452,19 @@ CONTAINS
         REAL(DP) :: cos_gamma 
         COMPLEX(DP) ::  c_t
         INTEGER :: I_n, J_f
-        INTEGER :: I, N_rites, Nshs, Nf
+        INTEGER :: Nshs, Nf
         Nshs=SIZE(C0,2)
         IF (PRESENT(Nmax)) Nshs=MIN(Nshs, Nmax)
         Nf=SIZE(C0, 1)
         F_r = C_ZERO
-        DO I=1, N_rites
-            CALL INIT_LEGENDRE_SERIES(theta_src, phi_src, &
+        CALL INIT_LEGENDRE_SERIES(theta_src, phi_src, &
             theta_r, phi_r, cos_gamma, PP)
-            DO I_n=1, Nshs
-                DO J_f=1, Nf
-                    c_t=C0(J_f, I_n)
-                    F_r=F_r+c_t*PP(1)
-                ENDDO
-                CALL UPDATE_PP_PD(cos_gamma, I_n, PP)
+        DO I_n=1, Nshs
+            DO J_f=1, Nf
+                c_t=C0(J_f, I_n)
+                F_r=F_r+c_t*PP(1)
             ENDDO
+            CALL UPDATE_PP_PD(cos_gamma, I_n, PP)
         ENDDO
     ENDSUBROUTINE
 
@@ -381,15 +477,15 @@ CONTAINS
         REAL(DP), INTENT(INOUT)  :: PP(-1:1)
         REAL(DP), INTENT(INOUT), OPTIONAL :: PD(-1:1)
         REAL(DP), INTENT(INOUT), OPTIONAL :: dtheta, dphi
-        REAL(DP) :: sin_gamma 
+        REAL(DP) :: sin_gamma2 
         REAL(DP) ::  sin_theta_src, sin_dphi2, sin_dphi 
 
         sin_theta_src = SIN(theta_src)
 
         sin_dphi=SIN(phi_r-phi_src)
         sin_dphi2=SIN((phi_r-phi_src)/R_TWO)**2
-        CALL CALC_ANGLE_DIST(theta_src, theta_r, &
-            phi_src, phi_r, cos_gamma, sin_gamma )
+        CALL GET_SIN2_COS(theta_src, theta_r, &
+            phi_src, phi_r, sin_gamma2, cos_gamma )
 
         PP=R_ZERO
         PP(0)=R_ONE
@@ -423,15 +519,15 @@ CONTAINS
 
 
 
-   PURE SUBROUTINE GET_SIN2_COS2(theta1, theta2, phi1, phi2, sin_a2, cos_a2)
+   PURE SUBROUTINE GET_SIN2_COS(theta1, theta2, phi1, phi2, sin_a2, cos_a)
         REAL(DP), INTENT(IN) :: theta1, theta2, phi1, phi2
-        REAL(DP), INTENT(OUT) :: sin_a2, cos_a2
+        REAL(DP), INTENT(OUT) :: sin_a2, cos_a
         REAL(DP) :: sin_z2, ss
         sin_z2=SIN((phi1-phi2)/R_TWO)**2
         ss=SIN(theta1)*SIN(theta2)*sin_z2
 
         sin_a2=SIN((theta1-theta2)/R_TWO)**2+ss
-        cos_a2=COS((theta1-theta2)/R_TWO)**2-ss
+        cos_a=R_ONE-R_TWO*sin_a2
     ENDSUBROUTINE
 
 

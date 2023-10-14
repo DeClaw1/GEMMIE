@@ -33,6 +33,7 @@ MODULE RECEIVERS_UTILS_MODULE
     ENDINTERFACE
     PUBLIC :: OBTAIN_PHI_RECV
     PUBLIC :: GET_OBS_COORDS_SPH, GET_OBS_COORDS_CART
+    PUBLIC :: GET_OBS_COORDS_CART_LAT_ONLY
     PUBLIC :: GET_OBS_COORDS_SPH_FROM_CART
     PUBLIC :: GET_INTERVALS_CENTRES
     PUBLIC :: GET_RECV_POSITION, GET_RECV_GRID_POSITION
@@ -189,9 +190,9 @@ CONTAINS
             DO Ix=1,Nx
                 DO Iz=1, Nd
                     DO Im=1, Nm
-                        x(Im, Iz, Ix, Iy)=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)&
+                        x(Im, Ix, Iy, Iz)=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)&
                             -run_data%CART_Anomaly%X_origin
-                        y(Im, Iz, Ix, Iy)=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)&
+                        y(Im, Ix, Iy, Iz)=dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)&
                             -run_data%CART_Anomaly%Y_origin
                     ENDDO
                 ENDDO

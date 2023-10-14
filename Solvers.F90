@@ -38,7 +38,6 @@ MODULE SOLVERS
     USE SECS_MODULE
     USE SECS_IO_MODULE
     USE PROBLEMS_MODULE
-    USE PROJECTIONS_MODULE
     USE FIELDS_PROJECTIONS_MODULE
     IMPLICIT NONE
     PRIVATE
@@ -3131,73 +3130,46 @@ CONTAINS
 
 
         REAL(DP), ALLOCATABLE :: phi_s(:)
-        REAL(DP), ALLOCATABLE :: phi_c(:,:,:,:), theta_c(:,:,:,:)
+        REAL(DP), ALLOCATABLE :: x(:,:,:,:), y(:,:,:,:)
         COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
         TYPE(BACKGROUND_TYPE) :: bkg
-        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: domain
         TYPE(PROJ_DATA_TYPE) :: pr_data
 
-        INTEGER  :: L_obs, I_obs, Ns
+        INTEGER  ::  I_obs, I_d, I_m, J
         REAL(DP) :: r_obs
-
+        TYPE(PROJ_SUB ) :: PROJ
+        
+        bkg=run_data%work_bkg
+        CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
         CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
         IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
             CALL OBTAIN_PHI_RECV(run_data, phi_s)
             DO I_obs=1, SIZE(run_data%sph_recvs%r)
                 r_obs=run_data%sph_recvs%r(I_obs)
-                CALL ADD_LAYER_TO_DOMAIN(r_obs, run_data%SPH_Anomaly, run_data%work_bkg, domain, bkg)
-                L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
-                CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-
-                CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  L_obs, SECS_src, & 
+                CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
                     run_data%sph_recvs%thetas, phi_s, E_n, H_n)
                 CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
             ENDDO
         ELSE
             CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
-            CALL GET_OBS_COORDS_SPH_FROM_CART(run_data, pr_data, theta_c, phi_c)
-
-            Ns=SIZE(theta_c)/SIZE(theta_c,4)
+            CALL READ_PROJECTION_DATA(pr_data, PROJ)
             
-            ALLOCATE(E_n_c(3, SIZE(theta_c,1), SIZE(theta_c,2), SIZE(theta_c,3), SIZE(theta_c,4)))
-            ALLOCATE(H_n_c(3, SIZE(theta_c,1), SIZE(theta_c,2), SIZE(theta_c,3), SIZE(theta_c,4)))
-            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE(Ns,&
-                run_data%Cart_recvs%depths, &
-                bkg,   SECS_src, & 
-                theta_c, phi_c, E_n_c, H_n_c)
-            CALL PROJECT_EM_FILEDS_SPH_TO_CART(run_data, &
-                I, theta_c, phi_c, E_n_c, H_n_c, fields, mpi)
+            CALL GET_OBS_COORDS_CART_LAT_ONLY(run_data, x, y)
 
+            ALLOCATE(E_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
+            ALLOCATE(H_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
+
+            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(PROJ, bkg, SECS_src, &
+                x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
+            J=1
+            DO I_d=1, SIZE(x, 4)
+                DO I_m=1, SIZE(x,1)
+                    fields(I)%E_n(J,:,:,:)=E_n_c(:, I_m, :,:, I_d)
+                    fields(I)%H_n(J,:,:,:)=H_n_c(:, I_m, :,:, I_d)
+                    J=J+1
+                ENDDO
+            ENDDO 
         ENDIF
-    ENDSUBROUTINE
-    
-    SUBROUTINE PROJECT_EM_FILEDS_SPH_TO_CART(run_data, I, theta_c, phi_c, E, H, fields, mpi)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
-        REAL(DP),  INTENT(IN) :: theta_c(:,:,:,:), phi_c(:,:,:,:)
-        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-
-        COMPLEX(DP),  INTENT(INOUT) :: E(:,:,:,:,:), H(:,:,:,:,:)
-        TYPE(PROJ_SUB ) :: PROJ
-        TYPE(PROJ_DATA_TYPE) :: pr_data
-        INTEGER :: I_d, I_m, J
-        CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
-        CALL READ_PROJECTION_DATA(pr_data, PROJ)
-
-        CALL PROJECT_EM_FIELD_FROM_SPH_TO_CART_SITE_WISE(&
-            SIZE(theta_c), PROJ, theta_c, phi_c, E) 
-
-        CALL PROJECT_EM_FIELD_FROM_SPH_TO_CART_SITE_WISE(&
-            SIZE(theta_c), PROJ, theta_c, phi_c, H)
-        J=1
-        DO I_d=1, SIZE(theta_c, 4)
-            DO I_m=1, SIZE(theta_c,1)
-                fields(I)%E_n(J,:,:,:)=E(:, I_m, :,:, I_d)
-                fields(I)%H_n(J,:,:,:)=H(:, I_m, :,:, I_d)
-                J=J+1
-            ENDDO
-        ENDDO 
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, I_op, fields)
