@@ -1138,7 +1138,6 @@ CONTAINS
         Ns=SIZE(run_data%Sources)
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
 
-
         DO I=1, Ns
             IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             IF (run_data%Sources(I)%src_type/=SECS_SOURCE) CYCLE
@@ -3140,7 +3139,7 @@ CONTAINS
         
         bkg=run_data%bkg_sph
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-        IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
+        IF (run_data%solver%SPHERICAL) THEN 
             CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
             CALL OBTAIN_PHI_RECV(run_data, phi_s)
             DO I_obs=1, SIZE(run_data%sph_recvs%r)

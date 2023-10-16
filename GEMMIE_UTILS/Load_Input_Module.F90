@@ -1589,8 +1589,8 @@ CONTAINS
             CALL FSON_GET(input_data, "FGMRES",fgmres)
 
             IF (.NOT. ASSOCIATED(fgmres)) THEN
-                CALL LOGGER_ERROR("No information about FGMRES parameters")
-                STOP 21
+                CALL LOGGER_ERROR("Default FGMRES parameters will be used")
+                RETURN
             ENDIF
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "OuterBufferSize", &
                 "Size of outer buffer for FGMRES", buf_length)
