@@ -1126,8 +1126,7 @@ CONTAINS
                             DO Jx=1, Ng(2)
                                 x0=(Ix-1)*Cart_domain%dx+x_g(Jx)-Cart_domain%X_origin
                                 CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
-                                    x0, y0, z0, calc_F, F_data, E)
-
+                                    x0, y0, z0, calc_F, F_data, E0)
                                 CALL CALCULATE_EXPANSION_COEFFICIENTS(Iz, &
                                     Cart_domain%Pz, Cart_domain%Px, Cart_domain%Py, &
                                     pol_z(Jz,:), pol_x(Jx,:), pol_y(Jy,:),&

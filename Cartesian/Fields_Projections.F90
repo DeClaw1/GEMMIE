@@ -589,7 +589,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x0, y0, z0
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: calc_F
         CLASS(*), POINTER, INTENT(IN) :: F_data
-        COMPLEX(DP), INTENT(INOUT) :: F(3)
+        COMPLEX(DP), INTENT(INOUT) :: F(:)
 
         REAL(DP) :: theta, phi, angle
         COMPLEX(DP) :: F0(1:3)

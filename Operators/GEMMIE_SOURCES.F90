@@ -266,7 +266,7 @@ CONTAINS
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS
         INTEGER ::   N, M
-        INTEGER, PARAMETER :: Ng(3)=8
+        INTEGER :: Ng(3) 
         N=SECS_src%N
         IF (bkg%normalized) THEN
             SECS_1D%r_m=bkg%MainSphereRadius
@@ -274,12 +274,15 @@ CONTAINS
             SECS_1D%r_m=bkg%r(UBOUND(bkg%r,1))
         ENDIF
 
+        Ng(1)=MAX(Anomaly%Pz+2, 2)
+        Ng(2)=MAX(Anomaly%Px+2, 2)
+        Ng(3)=MAX(Anomaly%Py+2, 2)
+        SECS_1D%SECS_src=>SECS_src
         CALL GET_QT_AT_GAUSS_NODES(bkg, Ng(1), Anomaly%z, N, 0, qt_z, &
             SECS_1D%z, W)
         M=SIZE(SECS_1D%z)
         CALL QT_TO_SECS_TOT_COEFFS_FOR_E(N, M, qt_z, SECS_1D)
         DEALLOCATE(qt_z)
-        SECS_1D%SECS_src=>SECS_src
         p=>SECS_1D
         p_calc_SECS=>CALCULATE_E_FIELD_SECS_WRP
         CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &

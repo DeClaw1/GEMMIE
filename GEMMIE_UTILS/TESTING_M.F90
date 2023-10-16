@@ -50,7 +50,7 @@ CONTAINS
     SUBROUTINE RUN_TEST(run_data, mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-
+        PRINT*, 'QQQ'
         CALL TEST_SECS(run_data, R_ONE)
 
     ENDSUBROUTINE
@@ -84,7 +84,7 @@ CONTAINS
 
 
         REAL(DP) :: phi_s(1), theta_s(1)
-        REAL(DP), ALLOCATABLE :: x(:,:,:,:), y(:,:,:,:)
+        REAL(DP) :: x(1,1), y(1,1), d(1)
         COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(PROJ_DATA_TYPE) :: pr_data
@@ -92,8 +92,9 @@ CONTAINS
         INTEGER  ::  I_obs
         REAL(DP) :: r_obs
         TYPE(PROJ_SUB ) :: PROJ
+        COMPLEX(DP), ALLOCATABLE :: E_out(:,:,:,:,:,:,:)
         
-        bkg=run_data%work_bkg
+        bkg=run_data%bkg_sph
         CALL SET_FREQUENCY(freq, bkg)
         ALLOCATE(SECS_src%Sf(1))
         SECS_src%Sf(1)=R_ONE
@@ -101,28 +102,35 @@ CONTAINS
         SECS_src%r_s=bkg%r(UBOUND(bkg%r,1))
         SECS_src%N=2500
         ALLOCATE(SECS_src%theta_p(1), SECS_src%phi_p(1))
-        r_obs=SECS_src%r_s
+        r_obs=SECS_src%r_s-1000
 
         SECS_src%theta_p(1)=DEG2RAD(90.0_DP)
         SECS_src%phi_p(1)=R_ZERO
-        theta_s(1)=DEG2RAD(30.0_DP)
-        phi_s(1)=DEG2RAD(30.0_DP)
+        theta_s(1)=DEG2RAD(135.709_DP)
+        phi_s(1)=DEG2RAD(168.921_DP)
         CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
             theta_s, phi_s, E_n, H_n)
-        PRINT*, E_n
-        PRINT*, H_n
-#ifdef test_cart
-            CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
-            CALL READ_PROJECTION_DATA(pr_data, PROJ)
-            
-            CALL GET_OBS_COORDS_CART_LAT_ONLY(run_data, x, y)
+   !     PRINT*, E_n
+  !      PRINT*, H_n
+        CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+        CALL READ_PROJECTION_DATA(pr_data, PROJ)
 
-            ALLOCATE(E_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
-            ALLOCATE(H_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
-
-            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(PROJ, bkg, SECS_src, &
-                x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
-#endif
+        !CALL GET_OBS_COORDS_CART_LAT_ONLY(run_data, x, y)
+        d=1000
+        x=1000
+        y=1000
+        E_n=HUGE(R_ONE)
+        H_n=HUGE(R_ONE)
+        CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(PROJ, 1, bkg, SECS_src, x, y, d, E_n, H_n)
+!        PRINT*, E_n
+ !       PRINT*, H_n
+        CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_out)
+        CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%Cart_Anomaly, PROJ, SECS_src,  &
+            E_out)
+        PRINT*, SHAPE(E_out)
+        PRINT*, 'E_x', E_out(:,1,:,:,:,:,:)
+        PRINT*, 'E_y',E_out(:,2,:,:,:,:,:)
+        PRINT*, 'E_z',E_out(:,3,:,:,:,:,:)
     ENDSUBROUTINE
 
 END MODULE  

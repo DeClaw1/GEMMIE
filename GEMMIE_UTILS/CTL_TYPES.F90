@@ -185,6 +185,7 @@ MODULE  CTL_TYPES_MODULE
 
         TYPE (BACKGROUND_TYPE) :: bkg
         TYPE (BACKGROUND_TYPE) :: work_bkg
+        TYPE (BACKGROUND_TYPE), POINTER  :: bkg_sph =>NULL()
         REAL (DP), ALLOCATABLE :: siga(:,:,:)
         REAL (DP), ALLOCATABLE :: eps(:,:,:)
         TYPE (FGMRES_CTL_TYPE ) :: fgmres_data
@@ -250,6 +251,11 @@ MODULE  CTL_TYPES_MODULE
         IF (ALLOCATED(run_data%SPH_Anomaly)) DEALLOCATE(run_data%SPH_Anomaly)
         IF (ALLOCATED(run_data%SPH_recvs)) DEALLOCATE(run_data%SPH_recvs)
         CALL CLEAN_BACKGROUND(run_data%bkg)
+        CALL CLEAN_BACKGROUND(run_data%work_bkg)
+        IF (ASSOCIATED(run_data%bkg_sph)) THEN
+            CALL CLEAN_BACKGROUND(run_data%bkg_sph)
+            run_data%bkg_sph=>NULL()
+        ENDIF
         IF (ALLOCATED(run_data%CART_Anomaly)) DEALLOCATE(run_data%CART_Anomaly)
         IF (ALLOCATED(run_data%Cart_recvs)) DEALLOCATE(run_data%Cart_recvs)
     ENDSUBROUTINE

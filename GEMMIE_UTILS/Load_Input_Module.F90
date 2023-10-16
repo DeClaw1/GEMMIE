@@ -218,7 +218,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_RUN_INPUT(run_data, mpi, success, NIE_STEP, main_dir)
-        TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (RUN_INPUT), TARGET, INTENT(INOUT) :: run_data
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         LOGICAL, INTENT(OUT) :: success
         LOGICAL, OPTIONAL, INTENT(IN) :: NIE_STEP
@@ -241,17 +241,22 @@ CONTAINS
 
         IF (.NOT. success) RETURN
         
+
+        
         IF (run_data%solver%SPHERICAL) THEN
             run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
         ENDIF
 
         IF (.NOT. LOAD_FOR_NIE_STEP) THEN
             IF (run_data%solver%SPHERICAL) THEN
-                run_data%bkg=LOAD_BACKGROUND_DATA_SPH(run_data%input_data)
+                CALL LOAD_BACKGROUND_DATA_SPH(run_data%input_data, run_data%bkg)
             ELSE
-                run_data%bkg=LOAD_BACKGROUND_DATA_CART(run_data%input_data)
+                CALL LOAD_BACKGROUND_DATA_CART(run_data%input_data, run_data%bkg)
+                ALLOCATE(run_data%bkg_sph)
+                CALL LOAD_BACKGROUND_DATA_SPH(run_data%input_data, run_data%bkg_sph)
             ENDIF
             run_data%work_bkg=run_data%bkg
+            IF (.NOT. ASSOCIATED(run_data%bkg_sph)) run_data%bkg_sph=>run_data%work_bkg
         ELSE
             run_data%cpt%use_opt_cond=.FALSE.
         ENDIF
@@ -323,7 +328,7 @@ CONTAINS
         IF (.NOT. success) RETURN
         
 
-        run_data%bkg=LOAD_BACKGROUND_DATA_CART(run_data%input_data)
+        CALL LOAD_BACKGROUND_DATA_CART(run_data%input_data, run_data%bkg)
         run_data%work_bkg=run_data%bkg
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(run_data%input_data, "Frequencies", "Frequencies",  freqs)
@@ -361,7 +366,7 @@ CONTAINS
                 STOP 19
             ENDIF
         ENDIF
-        bkg=LOAD_BACKGROUND_DATA_SPH(input_data)
+        CALL LOAD_BACKGROUND_DATA_SPH(input_data, bkg)
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_CART_BKG_AND_ANOMALY(input_data, mpi, bkg,  anomaly)
@@ -369,7 +374,7 @@ CONTAINS
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (BACKGROUND_TYPE ), INTENT(OUT) :: bkg
         TYPE(CART_DOMAIN_SHAPE_TYPE), OPTIONAL, INTENT(OUT)::anomaly
-        bkg=LOAD_BACKGROUND_DATA_CART(input_data)
+        CALL LOAD_BACKGROUND_DATA_CART(input_data, bkg)
         IF (PRESENT(anomaly)) THEN
             anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, "Anomaly", mpi)
         ENDIF
@@ -488,6 +493,10 @@ CONTAINS
                 RETURN
             ENDIF
         ENDIF
+        
+        IF (solver_ctl%PROBLEM==PROBLEM_SPHERICAL_TEST) THEN
+            CALL DEFINE_GEOMETRY_BY_ANOMALY(input_data, solver_ctl)
+        ENDIF
 
         CALL SET_IF_DEFINED(input_data, "Solve Equation", &
             solver_ctl%SOLVE_EQUATION)
@@ -601,7 +610,21 @@ CONTAINS
         ENDSELECT
 
     ENDFUNCTION
-   
+    SUBROUTINE DEFINE_GEOMETRY_BY_ANOMALY(input_data, solver)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        TYPE (SOLVER_CTL_TYPE), INTENT(INOUT) :: solver
+        TYPE(FSON_VALUE), POINTER :: ptr, ptr2
+
+        CALL FSON_GET(input_data, "Anomaly", ptr)
+        IF ( .NOT. ASSOCIATED (ptr)) RETURN
+        CALL FSON_GET(ptr, "Globe", ptr2)
+        IF (ASSOCIATED(ptr2)) THEN
+                solver%SPHERICAL=.TRUE.
+        ELSE
+                solver%SPHERICAL=.FALSE.
+        ENDIF
+    ENDSUBROUTINE 
+
     SUBROUTINE LOAD_INVERSION_INPUT(run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (fson_value), POINTER :: pinv, pinv2
@@ -1061,9 +1084,9 @@ CONTAINS
     
 
 
-    FUNCTION LOAD_BACKGROUND_DATA_SPH(input_data) RESULT(BKG)
+    SUBROUTINE LOAD_BACKGROUND_DATA_SPH(input_data, BKG)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        TYPE (BACKGROUND_TYPE ) :: BKG
+        TYPE (BACKGROUND_TYPE ), INTENT(INOUT) :: BKG
 
         REAL(DP) ::Sphere_Radius
         INTEGER::N,I
@@ -1113,11 +1136,11 @@ CONTAINS
         ENDIF
         BKG%MainSphereRadius=BKG%r(N)
         BKG%Nl=N
-    ENDFUNCTION
+    ENDSUBROUTINE
 
-    FUNCTION LOAD_BACKGROUND_DATA_CART(input_data) RESULT(BKG)
+    SUBROUTINE LOAD_BACKGROUND_DATA_CART(input_data, BKG) 
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        TYPE (BACKGROUND_TYPE ) :: BKG
+        TYPE (BACKGROUND_TYPE ), INTENT(INOUT) :: BKG
 
         INTEGER::N,I
 
@@ -1137,6 +1160,13 @@ CONTAINS
         BKG%Nl=N
         ALLOCATE(BKG%sigma(0:N-1))
         BKG%sigma=sg
+        
+        sg=R_ONE
+
+        CALL SET_IF_DEFINED(input_data, "Background.Permittivity", sg )
+        ALLOCATE(BKG%eps(0:N-1))
+        BKG%eps=sg
+
         ALLOCATE(BKG%r(N-1))
         IF (N>1) THEN
             CALL GET_OR_STOP_IF_NOT_POSITIVE(input_data, "Background.Thickness",&
@@ -1153,7 +1183,7 @@ CONTAINS
 
             DEALLOCATE(t)
         ENDIF
-    ENDFUNCTION
+    ENDSUBROUTINE
 
     FUNCTION LOAD_CARTESIAN_DOMAIN_SHAPE(input_data, domain_name, mpi) RESULT(Domain)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -1502,6 +1532,7 @@ CONTAINS
         INTEGER, INTENT(OUT) :: IERROR
         CHARACTER (len=2048) :: ERR_MSG
         IERROR=0
+
         IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
 
             IF (run_data%solver%SPHERICAL) THEN
@@ -1528,6 +1559,7 @@ CONTAINS
             ENDIF
         ENDIF
     ENDSUBROUTINE
+
 
     SUBROUTINE SET_IF_DEFINED_STR(input_data, key, res, def_value)
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
@@ -2058,6 +2090,7 @@ CONTAINS
                 CASE(SHS_SOURCE) 
                     CALL LOAD_SHS_BASED_SRC(Sources(I), mpi)
                 CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE, MT_PX_SOURCE, MT_PY_SOURCE)
+                CASE (SECS_SOURCE)
                 CASE (TIPPERS_SOURCE)
                     ALLOCATE(Sources(I)%Currents_Data%SPH_Source_Domain)
                     Sources(I)%Currents_Data%SPH_Source_Domain=DOMAIN_SHAPE_FOR_TIPPERS(RE)

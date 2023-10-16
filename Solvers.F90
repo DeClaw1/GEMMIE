@@ -2299,7 +2299,7 @@ CONTAINS
 
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
 
-        bkg=run_data%work_bkg
+        bkg=run_data%bkg_sph
 
         CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
         CALL READ_PROJECTION_DATA(pr_data, PROJ)
@@ -2311,12 +2311,11 @@ CONTAINS
             
             CALL ALLOCATE_E_BKG(run_data, I, fields)
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-
             IF (ALLOCATED(Currents)) THEN
                 SELECTTYPE(SECS=>Currents(I)%J_by_eq)
                     TYPEIS (SECS_SOURCE_TYPE)
-                    CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%Cart_Anomaly,&
-                       PROJ,  SECS,  fields(I)%E_bkg_cart)
+                        CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%Cart_Anomaly,&
+                            PROJ,  SECS,  fields(I)%E_bkg_cart)
                 ENDSELECT
             ELSE
                 CALL READ_SECS_DATA(run_data%Sources(I)%Source_Data_fn, &
@@ -3139,10 +3138,10 @@ CONTAINS
         REAL(DP) :: r_obs
         TYPE(PROJ_SUB ) :: PROJ
         
-        bkg=run_data%work_bkg
+        bkg=run_data%bkg_sph
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-        CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
         IF (run_data%solver%PROBLEM==PROBLEM_SPHERICAL_3D) THEN 
+            CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
             CALL OBTAIN_PHI_RECV(run_data, phi_s)
             DO I_obs=1, SIZE(run_data%sph_recvs%r)
                 r_obs=run_data%sph_recvs%r(I_obs)

@@ -153,7 +153,7 @@ PROGRAM SIMPLE_EARTH
     CALL PRINTF_LOG("NUMBER OF OPENMP THREADS: ", OMP_GET_MAX_THREADS())
 #endif
     IF (IS_SPHERICAL(model_json)) THEN
-        bkg=LOAD_BACKGROUND_DATA_SPH(model_json)
+        CALL LOAD_BACKGROUND_DATA_SPH(model_json, bkg)
         CALL EXTRACT_ANOMALY(model_json, mpi, sph_anomaly )
         CALL GET_SIG_BKG_SPH(sph_anomaly, bkg, zz, sig_g)
         ALLOCATE(siga(sph_anomaly%Nr, sph_anomaly%Ntheta, sph_anomaly%Nphi))
