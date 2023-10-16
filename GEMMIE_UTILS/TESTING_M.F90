@@ -50,7 +50,7 @@ CONTAINS
     SUBROUTINE RUN_TEST(run_data, mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        CALL TEST_SECS(run_data, R_ZERO)
+        CALL TEST_SECS(run_data, R_ONE)
 
     ENDSUBROUTINE
 

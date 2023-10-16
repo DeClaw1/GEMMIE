@@ -214,7 +214,7 @@ CONTAINS
                 q=q*s
             ENDDO
         ENDDO
-        CALL CREATE_SYMM_TABLE_STRUCTURE(s_table, s_pow_table, SECS_1D%sc_e%TABLE)
+        CALL PREPARE_GREENS_SCALARS_TABLES(s_table, s_pow_table, SECS_1D%sc_e)
         SECS_1D%sc_e%TENSOR_TYPE=COLLOC_KERNEL
         CALL SERIES_TO_TABLE_FUNC_SERIAL(QS, SECS_1D%sc_e)
     ENDSUBROUTINE
@@ -260,8 +260,8 @@ CONTAINS
                 q=q*s
             ENDDO
         ENDDO
-        CALL CREATE_SYMM_TABLE_STRUCTURE(s_table, s_pow_table, SECS_1D%sc_h_lat%TABLE)
-        CALL CREATE_SYMM_TABLE_STRUCTURE(s_table, s_pow_table, SECS_1D%sc_h_r%TABLE)
+        CALL PREPARE_GREENS_SCALARS_TABLES(s_table, s_pow_table, SECS_1D%sc_h_lat)
+        CALL PREPARE_GREENS_SCALARS_TABLES(s_table, s_pow_table, SECS_1D%sc_h_r)
         SECS_1D%sc_h_lat%TENSOR_TYPE=COLLOC_KERNEL
         SECS_1D%sc_h_r%TENSOR_TYPE=COLLOC_KERNEL
         CALL SERIES_TO_TABLE_FUNC_SERIAL(QS(:,1), SECS_1D%sc_h_lat)

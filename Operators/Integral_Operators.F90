@@ -290,8 +290,9 @@ CONTAINS
         ASSOCIATE (Nr=>IE_OP%Domain%Nr, Domain=>IE_OP%Domain)
 
             s=GET_MIN_S(IE_OP)
-            IE_OP%GR_TABLE=PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s,&
-               IE_OP%Ng_theta, IE_OP%Ng_phi, g_pow,  IE_OP%mpi)
+            CALL  PREPARE_GREENS_SCALARS_TABLES(IE_OP%GRID_LAT, s,&
+                IE_OP%Ng_theta, IE_OP%Ng_phi, g_pow,  IE_OP%mpi, &
+                IE_OP%GR_TABLE)
 
             IE_OP%GR_TABLE%TENSOR_TYPE=IE_OP%TENSOR_TYPE
             CALL SET_MAX_CHUNK_SIZE(Nr, IE_OP%TN_rr, IE_OP%GRID_LAT, IE_OP%GR_TABLE%TABLE)
