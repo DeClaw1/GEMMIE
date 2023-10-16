@@ -3,7 +3,7 @@ MODULE  INTEGRAL_OPERATORS_MODULE
     USE GEMMIE_CONSTANTS 
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
-
+    USE ANGULAR_UTILITIES_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE Lateral_Integration_Utilities
     USE TABLE_FUNCTIONS
@@ -366,7 +366,7 @@ CONTAINS
                 T=R_TWO*PI/bkg%w/3600.0_DP
             ENDIF
             IE_OP%Period=T
-            IE_OP%rad_op = CREATE_RADIAL_DOMAIN(Domain, bkg, mpi,  Nterms)
+            CALL  CREATE_RADIAL_DOMAIN(Domain, bkg, mpi,  Nterms,  IE_OP%rad_op )
             IE_OP%MEM_COUNTER(MEM_SPEC_OP)=CALC_RADIAL_OPERATOR_MEM(IE_OP%rad_op)
         END ASSOCIATE
     ENDSUBROUTINE

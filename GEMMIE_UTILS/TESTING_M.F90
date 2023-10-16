@@ -1,6 +1,7 @@
 MODULE TESTING_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
+    USE ANGULAR_UTILITIES_MODULE
     USE CTL_TYPES_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE NIE_UTILITIES
@@ -30,7 +31,6 @@ MODULE TESTING_MODULE
     USE Distributed_IO_Module
     USE HDF5_IO
     USE RECEIVERS_UTILS_MODULE
-    USE MODIFIED_FUNCTIONS_MODULE, ONLY: DEG2RAD, RAD2DEG
     USE CONTAINERS_MODULE
     USE TABLE_FUNCTIONS
     USE ARRAYS_UTILITIES
@@ -50,8 +50,7 @@ CONTAINS
     SUBROUTINE RUN_TEST(run_data, mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        PRINT*, 'QQQ'
-        CALL TEST_SECS(run_data, R_ONE)
+        CALL TEST_SECS(run_data, R_ZERO)
 
     ENDSUBROUTINE
 
@@ -100,21 +99,28 @@ CONTAINS
         SECS_src%Sf(1)=R_ONE
         SECS_src%h_p=90e3
         SECS_src%r_s=bkg%r(UBOUND(bkg%r,1))
-        SECS_src%N=2500
+        SECS_src%N=5000
         ALLOCATE(SECS_src%theta_p(1), SECS_src%phi_p(1))
         r_obs=SECS_src%r_s-1000
 
-        SECS_src%theta_p(1)=DEG2RAD(90.0_DP)
+        SECS_src%theta_p(1)=DEG2RAD(10.0_DP)
         SECS_src%phi_p(1)=R_ZERO
-        theta_s(1)=DEG2RAD(135.709_DP)
-        phi_s(1)=DEG2RAD(168.921_DP)
+        theta_s(1)=DEG2RAD(170.0_DP)
+        phi_s(1)=DEG2RAD(50)
+        SECS_src%use_sc=.TRUE.
         CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
             theta_s, phi_s, E_n, H_n)
-   !     PRINT*, E_n
-  !      PRINT*, H_n
+        PRINT*, E_n
+        PRINT*, H_n
+        SECS_src%use_sc=.FALSE.
+        CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
+            theta_s, phi_s, E_n, H_n)
+        PRINT*, E_n
+        PRINT*, H_n
+        RETURN
         CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
         CALL READ_PROJECTION_DATA(pr_data, PROJ)
-
+        PRINT*, 'AA'
         !CALL GET_OBS_COORDS_CART_LAT_ONLY(run_data, x, y)
         d=1000
         x=1000
@@ -122,8 +128,9 @@ CONTAINS
         E_n=HUGE(R_ONE)
         H_n=HUGE(R_ONE)
         CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(PROJ, 1, bkg, SECS_src, x, y, d, E_n, H_n)
-!        PRINT*, E_n
- !       PRINT*, H_n
+        PRINT*, E_n
+        PRINT*, H_n
+        RETURN
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_out)
         CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%Cart_Anomaly, PROJ, SECS_src,  &
             E_out)

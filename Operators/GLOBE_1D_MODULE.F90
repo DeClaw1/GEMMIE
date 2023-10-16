@@ -2,13 +2,14 @@ MODULE  GLOBE_1D_MODULE
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE SPHERICAL_HARMONICS
+    USE ANGULAR_UTILITIES_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE LAYERED_MEDIA_MODULE
     USE MPI_UTILITIES_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE GAUSS_INTEGRATION_MODULE
     USE LEGENDRE_POLYNOMIALS
-
+    
 
     IMPLICIT NONE
     PRIVATE
@@ -122,7 +123,7 @@ CONTAINS
         Domain_shape%Mr2=UBOUND(bkg%r,1)+1
         Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
 
-        Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N)
+        CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N, Domain)
         Nr2=1
         EM_recv_part=C_ZERO
         DO I_n=1, N
@@ -177,7 +178,7 @@ CONTAINS
         IF (bkg%normalized) S_model=S_model*bkg%MainSphereRadius**2
         CALL ADD_LAYER_TO_DOMAIN(bkg%r(Ns), Anomaly, bkg, Domain_shape, bkg2)
 
-        Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N)
+        CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N, Domain)
         Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), Domain_shape%r)
         tot_coeffs=C_ZERO
         DO I_n=1, N
@@ -230,7 +231,7 @@ CONTAINS
         Domain_shape%Mr1=GET_BACKGROUND_LAYER_INDEX(r0, bkg%r)
         Domain_shape%Mr2=UBOUND(bkg%r,1)+1
         Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
-        Domain=CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N)
+        CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N, Domain)
         L_src=Domain_shape%Nr
         DO I_d=1, SIZE(d)
             EM_recv_part=C_ZERO
@@ -484,7 +485,7 @@ CONTAINS
 
         sin_dphi=SIN(phi_r-phi_src)
         sin_dphi2=SIN((phi_r-phi_src)/R_TWO)**2
-        CALL GET_SIN2_COS(theta_src, theta_r, &
+        CALL GET_ANGULAR_DIST(theta_src, theta_r, &
             phi_src, phi_r, sin_gamma2, cos_gamma )
 
         PP=R_ZERO
@@ -519,16 +520,6 @@ CONTAINS
 
 
 
-   PURE SUBROUTINE GET_SIN2_COS(theta1, theta2, phi1, phi2, sin_a2, cos_a)
-        REAL(DP), INTENT(IN) :: theta1, theta2, phi1, phi2
-        REAL(DP), INTENT(OUT) :: sin_a2, cos_a
-        REAL(DP) :: sin_z2, ss
-        sin_z2=SIN((phi1-phi2)/R_TWO)**2
-        ss=SIN(theta1)*SIN(theta2)*sin_z2
-
-        sin_a2=SIN((theta1-theta2)/R_TWO)**2+ss
-        cos_a=R_ONE-R_TWO*sin_a2
-    ENDSUBROUTINE
 
 
 ENDMODULE 

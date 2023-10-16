@@ -420,12 +420,12 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    FUNCTION CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  Nterms) RESULT(Domain)
+    SUBROUTINE CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  Nterms, Domain)
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Domain_shape
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(MPI_STATE_TYPE),    INTENT(IN) :: mpi
         INTEGER,                 INTENT(IN) :: Nterms
-        TYPE(RADIAL_OPERATOR_TYPE)::Domain
+        TYPE(RADIAL_OPERATOR_TYPE), INTENT(INOUT) ::Domain
 
         INTEGER::I, J, Nr, N, Jn, N2(2), Nsn
         COMPLEX(DP)::ab(2), A
@@ -550,7 +550,7 @@ CONTAINS
             !$OMP END PARALLEL
         ENDDO
 
-    ENDFUNCTION
+    ENDSUBROUTINE
 
     SUBROUTINE DELETE_RADIAL_OPERATOR(rad_op)
         TYPE(RADIAL_OPERATOR_TYPE), INTENT(INOUT)::rad_op

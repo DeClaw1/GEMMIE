@@ -2,6 +2,7 @@ MODULE  GLOBE_SOURCES
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE SPHERICAL_HARMONICS
+    USE ANGULAR_UTILITIES_MODULE
     USE RADIAL_DATA_TYPES_MODULE
     USE LAYERED_MEDIA_MODULE
     USE MPI_UTILITIES_MODULE
@@ -36,10 +37,8 @@ MODULE  GLOBE_SOURCES
         MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART
         MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART_5
     ENDINTERFACE 
+
     
-    INTERFACE CALC_ANGLE_DIST
-        MODULE PROCEDURE GET_SIN2_COS2
-    ENDINTERFACE
 
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D
     PUBLIC :: EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE
@@ -77,6 +76,7 @@ CONTAINS
         H=H*bkg%MainSphereRadius 
     ENDSUBROUTINE
 
+
     SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_GRID(bkg, r,  SECS_src, theta_s, phi_s, E, H) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         REAL(DP), INTENT(IN) :: r
@@ -84,22 +84,28 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
         COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
         COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
-        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        TYPE(SECS_1D_DATA_SCALARS), TARGET :: SECS_1D_SC
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D_SW
+        CLASS(*), POINTER :: pSECS
         INTEGER ::   I_t, I_p
         REAL(DP) ::  d1(1)
+        
+        d1(1)=GET_MODEL_RADIUS(bkg)-r
 
-        IF (bkg%normalized) THEN
-            d1(1)=bkg%MainSphereRadius-r
+        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+            CALL PREPARE_SECS_SCALARS_EH(d1, bkg, SECS_src, SECS_1D_SC)
+            pSECS=>SECS_1D_SC
         ELSE
-            d1(1)=bkg%r(UBOUND(bkg%r,1))-r
+            CALL PREPARE_SECS_1D_DATA_EH(d1, bkg, SECS_src, SECS_1D_SW)
+            pSECS=>SECS_1D_SW
         ENDIF
-        CALL PREPARE_SECS_1D_DATA_EH(d1, bkg, SECS_src, SECS_1D)
+
         DO I_p=1, SIZE(phi_s)
             DO I_t=1, SIZE(theta_s)
-                CALL CALCULATE_E_FIELD_SECS(theta_s(I_t), &
-                    phi_s(I_p), r, SECS_1D, E(I_t, :,  I_p))
-                CALL CALCULATE_H_FIELD_SECS(theta_s(I_t), &
-                    phi_s(I_p), r, SECS_1D, H(I_t, :,  I_p))
+                CALL CALCULATE_E_FIELD_SECS_WRP(theta_s(I_t), &
+                    phi_s(I_p), r, pSECS, E(I_t, :,  I_p))
+                CALL CALCULATE_H_FIELD_SECS_WRP(theta_s(I_t), &
+                    phi_s(I_p), r, pSECS, H(I_t, :,  I_p))
             ENDDO
         ENDDO
         H=H*bkg%MainSphereRadius !??? 
@@ -113,20 +119,31 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_s(Ns, SIZE(d)), phi_s(Ns, SIZE(d))
         COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, 1:SIZE(phi_s), SIZE(d) )
         COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, 1:SIZE(phi_s), SIZE(d) )
-        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        TYPE(SECS_1D_DATA_SCALARS), TARGET :: SECS_1D_SC
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D_SW
+        CLASS(*), POINTER :: pSECS
         INTEGER ::   I_d, I_s
-        REAL(DP) :: r
+        REAL(DP)  :: r, r0
 
-        CALL PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D)
+        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+            CALL PREPARE_SECS_SCALARS_EH(d, bkg, SECS_src, SECS_1D_SC)
+            pSECS=>SECS_1D_SC
+        ELSE
+            CALL PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D_SW)
+            pSECS=>SECS_1D_SW
+        ENDIF
+
+        r0=GET_MODEL_RADIUS(bkg)
         DO I_d=1, SIZE(d)
-            r=SECS_1D%r_m-d(I_d)
+            r=r0-d(I_d)
             DO I_s=1, SIZE(theta_s)
-                CALL CALCULATE_E_FIELD_SECS(theta_s(I_s, I_d), &
-                    phi_s(I_s, I_d), r, SECS_1D, E(:, I_s, I_d))
-                CALL CALCULATE_H_FIELD_SECS(theta_s(I_s, I_d), &
-                    phi_s(I_s, I_d), r, SECS_1D, H(:, I_s, I_d))
+                CALL CALCULATE_E_FIELD_SECS_WRP(theta_s(I_s, I_d), &
+                    phi_s(I_s, I_d), r, pSECS, E(:, I_s, I_d))
+                CALL CALCULATE_H_FIELD_SECS_WRP(theta_s(I_s, I_d), &
+                    phi_s(I_s, I_d), r, pSECS, H(:, I_s, I_d))
             ENDDO
         ENDDO
+
         H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
 
@@ -139,11 +156,7 @@ CONTAINS
         INTEGER ::   N, M
         N=SECS_src%N
         M=SIZE(d)
-        IF (bkg%normalized) THEN
-            SECS_1D%r_m=bkg%MainSphereRadius
-        ELSE
-            SECS_1D%r_m=bkg%r(UBOUND(bkg%r,1))
-        ENDIF
+        SECS_1D%r_m=GET_MODEL_RADIUS(bkg)
         ALLOCATE(SECS_1D%z(M))
         SECS_1D%z=d
         ALLOCATE(qt_coeffs(0:0, 1:N, 1:3, M))
@@ -151,6 +164,26 @@ CONTAINS
         SECS_1D%SECS_src=>SECS_src
         CALL QT_TO_SECS_TOT_COEFFS_FOR_E(N, M, qt_coeffs, SECS_1D)
         CALL QT_TO_SECS_TOT_COEFFS_FOR_H(N, M, qt_coeffs, SECS_1D)
+        DEALLOCATE(qt_coeffs)
+    ENDSUBROUTINE
+    
+    SUBROUTINE PREPARE_SECS_SCALARS_EH(d, bkg, SECS_src, SECS_1D) 
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
+        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:,:)
+        TYPE(SECS_1D_DATA_SCALARS), INTENT(OUT) :: SECS_1D
+        INTEGER ::   N, M
+        N=SECS_src%N
+        M=SIZE(d)
+        SECS_1D%r_m=GET_MODEL_RADIUS(bkg)
+        ALLOCATE(SECS_1D%z(M))
+        SECS_1D%z=d
+        ALLOCATE(qt_coeffs(0:0, 1:N, 1:3, M))
+        CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, 0, SECS_1D%z, qt_coeffs)
+        SECS_1D%SECS_src=>SECS_src
+        CALL QT_TO_SECS_SCALARS_FOR_E(N, M, qt_coeffs, SECS_1D)
+        CALL QT_TO_SECS_SCALARS_FOR_H( N, M, qt_coeffs, SECS_1D)
         DEALLOCATE(qt_coeffs)
     ENDSUBROUTINE
 
@@ -166,7 +199,7 @@ CONTAINS
         Ns=SIZE(x)/SIZE(d)
         CALL CALCULATE_EM_FIELDS_FOR_SECS_1D_CART(PROJ, Ns, bkg, SECS_src, x, y, d, E, H) 
     ENDSUBROUTINE
-
+    
     SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART(PROJ, Ns, bkg, SECS_src, x, y, d, E, H) 
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         INTEGER, INTENT(IN) :: Ns
@@ -176,15 +209,20 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x(Ns, SIZE(d)), y(Ns, SIZE(d))
         COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, Ns, SIZE(d) )
         COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, Ns, SIZE(d) )
-        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        TYPE(SECS_1D_DATA_SCALARS), TARGET :: SECS_1D_SC
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D_SW
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS_E
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS_H
         INTEGER ::    I_d, I_s
-        
-        CALL PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D)
 
-        p=>SECS_1D
+        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+            CALL PREPARE_SECS_SCALARS_EH(d, bkg, SECS_src, SECS_1D_SC)
+            p=>SECS_1D_SC
+        ELSE
+            CALL PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D_SW)
+            p=>SECS_1D_SW
+        ENDIF
         p_calc_SECS_E=>CALCULATE_E_FIELD_SECS_WRP
         p_calc_SECS_H=>CALCULATE_H_FIELD_SECS_WRP
 
@@ -200,6 +238,13 @@ CONTAINS
         ENDDO
         H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
+
+    FUNCTION USE_SCALARS_FOR_SECS(SECS_src)  RESULT(RES)
+        TYPE(SECS_SOURCE_TYPE),  INTENT(IN) :: SECS_src
+        LOGICAL :: RES
+        RES= SIZE(SECS_src%Sf) > 100
+        RES= RES .OR. SECS_src%use_sc
+    ENDFUNCTION
 
     SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE(bkg,  Nr, external_coeffs, theta_s, phi_s, E, H) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
@@ -262,32 +307,50 @@ CONTAINS
 
         COMPLEX(DP), ALLOCATABLE :: qt_z(:,:,:,:)
         REAL(DP), ALLOCATABLE ::  W(:)
-        TYPE(SECS_1D_DATA), TARGET :: SECS_1D
+        TYPE(SECS_1D_DATA), TARGET :: SECS_1D_SW
+        TYPE(SECS_1D_DATA_SCALARS), TARGET :: SECS_1D_SC
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS
         INTEGER ::   N, M
-        INTEGER :: Ng(3) 
+        INTEGER :: Ng(3)
         N=SECS_src%N
-        IF (bkg%normalized) THEN
-            SECS_1D%r_m=bkg%MainSphereRadius
-        ELSE
-            SECS_1D%r_m=bkg%r(UBOUND(bkg%r,1))
-        ENDIF
 
         Ng(1)=MAX(Anomaly%Pz+2, 2)
         Ng(2)=MAX(Anomaly%Px+2, 2)
         Ng(3)=MAX(Anomaly%Py+2, 2)
-        SECS_1D%SECS_src=>SECS_src
-        CALL GET_QT_AT_GAUSS_NODES(bkg, Ng(1), Anomaly%z, N, 0, qt_z, &
-            SECS_1D%z, W)
-        M=SIZE(SECS_1D%z)
-        CALL QT_TO_SECS_TOT_COEFFS_FOR_E(N, M, qt_z, SECS_1D)
+
+        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+            SECS_1D_SC%SECS_src=>SECS_src
+            SECS_1D_SC%r_m=GET_MODEL_RADIUS(bkg)
+            CALL GET_QT_AT_GAUSS_NODES(bkg, Ng(1), Anomaly%z, N, 0, qt_z, &
+                SECS_1D_SC%z, W)
+            M=SIZE(SECS_1D_SC%z)
+            CALL QT_TO_SECS_SCALARS_FOR_E(N, M, qt_z, SECS_1D_SC)
+            p=>SECS_1D_SC
+        ELSE
+            SECS_1D_SW%SECS_src=>SECS_src
+            SECS_1D_SW%r_m=GET_MODEL_RADIUS(bkg)
+            CALL GET_QT_AT_GAUSS_NODES(bkg, Ng(1), Anomaly%z, N, 0, qt_z, &
+                SECS_1D_SW%z, W)
+            M=SIZE(SECS_1D_SW%z)
+            CALL QT_TO_SECS_TOT_COEFFS_FOR_E(N, M, qt_z, SECS_1D_SW)
+            p=>SECS_1D_SW
+        ENDIF
         DEALLOCATE(qt_z)
-        p=>SECS_1D
         p_calc_SECS=>CALCULATE_E_FIELD_SECS_WRP
         CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
             p_calc_SECS, p, Ng, E_out)
     ENDSUBROUTINE
+
+    FUNCTION GET_MODEL_RADIUS(bkg) RESULT(r)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        REAL(DP) :: r
+        IF (bkg%normalized) THEN
+            r=bkg%MainSphereRadius
+        ELSE
+            r=bkg%r(UBOUND(bkg%r,1))
+        ENDIF
+    ENDFUNCTION
 
     SUBROUTINE GET_FIELDS_BY_COEFFICIENTS(N,theta_s, phi_s, coeffs, E, H) 
         INTEGER, INTENT(IN) :: N
@@ -626,7 +689,7 @@ CONTAINS
                         DO Jtheta=1,Ng
                             W1=Wt(Jtheta)*Wp(Jphi)/W0
 
-                            CALL CALC_ANGLE_DIST(theta_p, thetas(Jtheta),&
+                            CALL GET_SIN2_COS2(theta_p, thetas(Jtheta),&
                                 phi_p, phis(Jphi), sin_alpha2, cos_alpha2)
 
                             func_corr=SIGN(R_ONE, cos_alpha2-sin_alpha2)
@@ -682,7 +745,7 @@ CONTAINS
         H=C_ZERO
         DO Iphi=1, SIZE(phi_recv)
             DO Itheta=1, SIZE(theta_recv)
-                CALL CALC_ANGLE_DIST(theta_p, theta_recv(Itheta),&
+                CALL GET_SIN2_COS2(theta_p, theta_recv(Itheta),&
                     phi_p, phi_recv(Iphi), sin_alpha2, cos_alpha2)
 
                 func_corr=SIGN(R_ONE, cos_alpha2-sin_alpha2)
@@ -710,14 +773,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta, phi, sin_alpha, cos_alpha )
-        REAL(DP), INTENT(IN) :: theta_p, phi_p, theta, phi
-        REAL(DP), INTENT(OUT) :: cos_alpha, sin_alpha
-        REAL(DP) :: z
-        z=phi-phi_p
-        cos_alpha=SIN(theta-theta_p)+R_TWO*COS(theta)*SIN(theta_p)*SIN(z/R_TWO)**2
-        sin_alpha=SIN(theta_p)*SIN(z)
-    ENDSUBROUTINE
 
     SUBROUTINE SCALARS_FOR_TIPPERS_S2A(run_data, I_src,  mpi, SCALARS)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -756,7 +811,8 @@ CONTAINS
 
             s=GET_MIN_S(S2A_OP%IE_OP)    
 
-            CALL CREATE_SYMM_TABLE_STRUCTURE(s, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
+            CALL CREATE_SYMM_TABLE_STRUCTURE(s, run_data%cpt%STEP_POW, &
+                SCALARS%TABLE, mpi)
         END ASSOCIATE
         CALL CALCULATE_SCALARS_FOR_TIPPERS_S2A(run_data, I_src, S2A_OP, SCALARS)
 
@@ -899,14 +955,13 @@ CONTAINS
             CALL SET_BKG_INDEXES(IE_OP%BKG, IE_OP%Domain)
             IE_OP%Nterms=run_data%cpt%Nterms_RC
 
-
             S2O_OP%IE_OP%TENSOR_TYPE=COLLOC_KERNEL
-
-            s=1e-2_DP    
-
-            CALL CREATE_SYMM_TABLE_STRUCTURE( s, run_data%cpt%STEP_POW, mpi, SCALARS%TABLE)
-
         END ASSOCIATE
+
+        s=1e-2_DP    
+
+        CALL CREATE_SYMM_TABLE_STRUCTURE( s, run_data%cpt%STEP_POW,  SCALARS%TABLE, mpi)
+
 
         S2O_OP%L_obs=GET_OBS_LAYER_INDEX(S2O_OP%r_obs, S2O_OP%IE_OP%bkg%r)
         S2O_OP%L_src=GET_BACKGROUND_LAYER_INDEX(anom_bnd, S2O_OP%IE_OP%bkg%r)
@@ -942,15 +997,5 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-   PURE SUBROUTINE GET_SIN2_COS2(theta1, theta2, phi1, phi2, sin_a2, cos_a2)
-        REAL(DP), INTENT(IN) :: theta1, theta2, phi1, phi2
-        REAL(DP), INTENT(OUT) :: sin_a2, cos_a2
-        REAL(DP) :: sin_z2, ss
-        sin_z2=SIN((phi1-phi2)/R_TWO)**2
-        ss=SIN(theta1)*SIN(theta2)*sin_z2
-
-        sin_a2=SIN((theta1-theta2)/R_TWO)**2+ss
-        cos_a2=COS((theta1-theta2)/R_TWO)**2-ss
-    ENDSUBROUTINE
 
 ENDMODULE  GLOBE_SOURCES

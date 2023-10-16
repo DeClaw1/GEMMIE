@@ -4,14 +4,19 @@ MODULE  SECS_MODULE
     USE GEMMIE_CONSTANTS
     USE GAUSS_INTEGRATION_MODULE
     USE SOURCES_MODULE
+    USE TABLE_FUNCTIONS
+    USE ANGULAR_UTILITIES_MODULE
     IMPLICIT NONE
     PRIVATE
     
+    REAL(DP), PARAMETER :: s_table=1.e-2_DP
+    INTEGER , PARAMETER :: s_pow_table=STEP_POW_DEFAULT
     TYPE SECS_SOURCE_TYPE
         COMPLEX(DP), ALLOCATABLE :: Sf(:)
         REAL(DP), ALLOCATABLE :: theta_p(:), phi_p(:)
         REAL(DP) :: h_p, r_s
         INTEGER :: N=2500
+        LOGICAL ::use_sc=.FALSE.
     ENDTYPE
 
     TYPE SECS_1D_DATA
@@ -22,6 +27,14 @@ MODULE  SECS_MODULE
         TYPE(SECS_SOURCE_TYPE), POINTER :: SECS_src=>NULL()
     ENDTYPE
 
+    TYPE SECS_1D_DATA_SCALARS
+        REAL(DP) :: r_m=EARTH_MEAN_RADIUS
+        REAL(DP), ALLOCATABLE :: z(:)
+        TYPE(GREEN_SCALARS_TABLE_TYPE) ::  sc_e
+        TYPE(GREEN_SCALARS_TABLE_TYPE) ::  sc_h_lat
+        TYPE(GREEN_SCALARS_TABLE_TYPE) ::  sc_h_r
+        TYPE(SECS_SOURCE_TYPE), POINTER :: SECS_src=>NULL()
+    ENDTYPE
 
     INTERFACE CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D
         MODULE PROCEDURE CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D_1
@@ -39,9 +52,13 @@ MODULE  SECS_MODULE
     PUBLIC :: GET_SECS_E_FIELD_LAT_INTEGRALS_SPH
     PUBLIC :: QT_TO_SECS_TOT_COEFFS_FOR_E
     PUBLIC :: QT_TO_SECS_TOT_COEFFS_FOR_H
-    PUBLIC :: SECS_1D_DATA
+    PUBLIC :: QT_TO_SECS_SCALARS_FOR_E
+    PUBLIC :: QT_TO_SECS_SCALARS_FOR_H
+    PUBLIC :: SECS_1D_DATA, SECS_1D_DATA_SCALARS
     PUBLIC :: CALCULATE_E_FIELD_SECS_WRP, CALCULATE_E_FIELD_SECS
     PUBLIC :: CALCULATE_H_FIELD_SECS_WRP, CALCULATE_H_FIELD_SECS
+    PUBLIC :: CALCULATE_E_FIELD_SECS_SCALARS
+    PUBLIC :: CALCULATE_H_FIELD_SECS_SCALARS
 CONTAINS
 
     SUBROUTINE CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D_1(Q_LAT, Q_R, &
@@ -178,6 +195,30 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+    
+    SUBROUTINE QT_TO_SECS_SCALARS_FOR_E(N, Nz, Q_LAT, SECS_1D)
+        INTEGER, INTENT(IN) :: N, Nz
+        COMPLEX(DP), INTENT(IN) :: Q_LAT(N, 3, Nz)
+        TYPE(SECS_1D_DATA_SCALARS), INTENT(INOUT) :: SECS_1D
+        TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: QS(:)
+        REAL(DP) :: q, s
+        INTEGER :: I_n, Iz
+        s=SECS_1D%SECS_src%r_s/(SECS_1D%SECS_src%r_s+SECS_1D%SECS_src%h_p)
+        ALLOCATE(QS(Nz))
+
+        DO Iz=1, Nz
+            q=s/SECS_1D%SECS_src%r_s/PI4
+            CALL ALLOCATE_SERIES(N, 1, QS(Iz))
+            DO I_n=1, N
+                QS(Iz)%S(I_n, 1)=Q_LAT(I_n, 1, Iz )/I_n*q
+                q=q*s
+            ENDDO
+        ENDDO
+        CALL CREATE_SYMM_TABLE_STRUCTURE(s_table, s_pow_table, SECS_1D%sc_e%TABLE)
+        SECS_1D%sc_e%TENSOR_TYPE=COLLOC_KERNEL
+        CALL SERIES_TO_TABLE_FUNC_SERIAL(QS, SECS_1D%sc_e)
+    ENDSUBROUTINE
+
 
     SUBROUTINE QT_TO_SECS_TOT_COEFFS_FOR_H(N, Nz, Q_LAT, SECS_1D)
         INTEGER, INTENT(IN) :: N, Nz
@@ -197,6 +238,34 @@ CONTAINS
             ENDDO
         ENDDO
         
+    ENDSUBROUTINE
+
+    SUBROUTINE QT_TO_SECS_SCALARS_FOR_H(N, Nz, Q_LAT, SECS_1D)
+        INTEGER, INTENT(IN) :: N, Nz
+        COMPLEX(DP), INTENT(IN) :: Q_LAT(N, 3, Nz)
+        TYPE(SECS_1D_DATA_SCALARS), INTENT(INOUT) :: SECS_1D
+        TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: QS(:,:)
+        REAL(DP) :: q, s
+        INTEGER :: I_n, Iz
+        s=SECS_1D%SECS_src%r_s/(SECS_1D%SECS_src%r_s+SECS_1D%SECS_src%h_p)
+        ALLOCATE(QS(Nz,2))
+
+        DO Iz=1, Nz
+            q=s/SECS_1D%SECS_src%r_s/PI4
+            CALL ALLOCATE_SERIES(N, 1, QS(Iz, 1 ))
+            CALL ALLOCATE_SERIES(N, 1, QS(Iz, 2 ))
+            DO I_n=1, N
+                QS(Iz, 1)%S(I_n, 1)=Q_LAT(I_n, 2, Iz )/I_n*q
+                QS(Iz, 2)%S(I_n, 1)=Q_LAT(I_n, 3, Iz )/I_n*q
+                q=q*s
+            ENDDO
+        ENDDO
+        CALL CREATE_SYMM_TABLE_STRUCTURE(s_table, s_pow_table, SECS_1D%sc_h_lat%TABLE)
+        CALL CREATE_SYMM_TABLE_STRUCTURE(s_table, s_pow_table, SECS_1D%sc_h_r%TABLE)
+        SECS_1D%sc_h_lat%TENSOR_TYPE=COLLOC_KERNEL
+        SECS_1D%sc_h_r%TENSOR_TYPE=COLLOC_KERNEL
+        CALL SERIES_TO_TABLE_FUNC_SERIAL(QS(:,1), SECS_1D%sc_h_lat)
+        CALL SERIES_TO_TABLE_FUNC_SERIAL(QS(:,2), SECS_1D%sc_h_r)
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D_PL(Q_LAT, Sf,&
@@ -305,6 +374,9 @@ CONTAINS
             TYPEIS (SECS_1D_DATA)
                 CALL CALCULATE_E_FIELD_SECS(&
                     theta, phi, r, p, E)
+            TYPEIS (SECS_1D_DATA_SCALARS)
+                CALL CALCULATE_E_FIELD_SECS_SCALARS(&
+                    theta, phi, r, p, E)
         ENDSELECT
     ENDSUBROUTINE
 
@@ -315,6 +387,9 @@ CONTAINS
         SELECTTYPE(p)
             TYPEIS (SECS_1D_DATA)
                 CALL CALCULATE_H_FIELD_SECS(&
+                    theta, phi, r, p, H)
+            TYPEIS (SECS_1D_DATA_SCALARS)
+                CALL CALCULATE_H_FIELD_SECS_SCALARS(&
                     theta, phi, r, p, H)
         ENDSELECT
     ENDSUBROUTINE
@@ -336,6 +411,44 @@ CONTAINS
                 theta, phi,  F_t, F_p)
             E(E_THETA)=E(E_THETA)+F_p*SECS_1D%SECS_src%Sf(I_pole)
             E(E_PHI)=E(E_PHI)-F_t*SECS_1D%SECS_src%Sf(I_pole)
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_E_FIELD_SECS_SCALARS(theta, phi, r, SECS_1D,E)
+        REAL(DP), INTENT(IN) :: theta, phi, r
+        TYPE(SECS_1D_DATA_SCALARS), INTENT(IN) :: SECS_1D
+        COMPLEX(DP), INTENT(INOUT) :: E(3)
+        REAL(DP) :: z0
+        INTEGER :: Iz, I_pole
+
+        REAL(DP) :: theta_p, phi_p
+        COMPLEX(DP)::v(1, 1)
+
+        INTEGER :: II(1)
+        REAL(DP) :: sin_alpha2, sin_alpha(1)
+        REAL(DP) :: sin_beta, cos_beta
+        
+        z0=SECS_1D%r_m-r
+        Iz=MINLOC(ABS(SECS_1D%z-z0),1)
+        E=C_ZERO
+        DO I_pole=1, SIZE(SECS_1D%SECS_src%Sf)
+            theta_p=SECS_1D%SECS_src%theta_p(I_pole)
+            phi_p=SECS_1D%SECS_src%phi_p(I_pole)
+            CALL GET_ANGULAR_DIST(theta_p, theta,&
+                phi_p, phi, sin_alpha2)
+
+            sin_alpha=SQRT(sin_alpha2)
+
+            CALL GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta,&
+                phi, sin_beta, cos_beta)
+
+            II=GET_INTERVAL(sin_alpha, SECS_1D%sc_e%TABLE)
+            II(1)=MAX(II(1),0)
+
+            v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SECS_1D%sc_e%TF(Iz))
+            E(E_THETA)=E(E_THETA) -  v(1,1)*sin_beta
+            E(E_PHI)=E(E_PHI) + v(1,1)*cos_beta
+
         ENDDO
     ENDSUBROUTINE
     
@@ -364,5 +477,45 @@ CONTAINS
                 H(H_R)=H(H_R)+F_r*SECS_1D%SECS_src%Sf(I_pole)
         ENDDO
     ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_H_FIELD_SECS_SCALARS(theta, phi, r, SECS_1D, H)
+        REAL(DP), INTENT(IN) :: theta, phi, r
+        TYPE(SECS_1D_DATA_SCALARS), INTENT(IN) :: SECS_1D
+        COMPLEX(DP), INTENT(INOUT) :: H(H_THETA:H_R)
+        REAL(DP) :: z0
+        INTEGER :: Iz, I_pole
 
+        REAL(DP) :: theta_p, phi_p
+        COMPLEX(DP)::v(1, 1)
+
+        INTEGER :: II(1)
+        REAL(DP) :: sin_alpha2, sin_alpha(1)
+        REAL(DP) :: sin_beta, cos_beta
+        
+        z0=SECS_1D%r_m-r
+        Iz=MINLOC(ABS(SECS_1D%z-z0),1)
+        H=C_ZERO
+        DO I_pole=1, SIZE(SECS_1D%SECS_src%Sf)
+            theta_p=SECS_1D%SECS_src%theta_p(I_pole)
+            phi_p=SECS_1D%SECS_src%phi_p(I_pole)
+            CALL GET_ANGULAR_DIST(theta_p, theta,&
+                phi_p, phi, sin_alpha2)
+
+            sin_alpha=SQRT(sin_alpha2)
+
+            CALL GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta,&
+                phi, sin_beta, cos_beta)
+
+            II=GET_INTERVAL(sin_alpha, SECS_1D%sc_h_lat%TABLE)
+            II(1)=MAX(II(1),0)
+
+            v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SECS_1D%sc_h_lat%TF(Iz))
+            v=-v
+
+            H(H_THETA)=H(H_THETA)+v(1,1)*cos_beta
+            H(H_PHI)=H(H_PHI)+v(1,1)*sin_beta
+            v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SECS_1D%sc_h_r%TF(Iz))
+            H(H_R)=H(H_R)+v(1,1)
+        ENDDO
+    ENDSUBROUTINE
 ENDMODULE  
