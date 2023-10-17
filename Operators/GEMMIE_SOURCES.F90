@@ -87,12 +87,13 @@ CONTAINS
         TYPE(SECS_1D_DATA_SCALARS), TARGET :: SECS_1D_SC
         TYPE(SECS_1D_DATA), TARGET :: SECS_1D_SW
         CLASS(*), POINTER :: pSECS
-        INTEGER ::   I_t, I_p
+        INTEGER ::   I_t, I_p, Nrecv
         REAL(DP) ::  d1(1)
         
         d1(1)=GET_MODEL_RADIUS(bkg)-r
 
-        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+        Nrecv=SIZE(E)
+        IF (USE_SCALARS_FOR_SECS(SECS_src, Nrecv)) THEN
             CALL PREPARE_SECS_SCALARS_EH(d1, bkg, SECS_src, SECS_1D_SC)
             pSECS=>SECS_1D_SC
         ELSE
@@ -122,10 +123,11 @@ CONTAINS
         TYPE(SECS_1D_DATA_SCALARS), TARGET :: SECS_1D_SC
         TYPE(SECS_1D_DATA), TARGET :: SECS_1D_SW
         CLASS(*), POINTER :: pSECS
-        INTEGER ::   I_d, I_s
+        INTEGER ::   I_d, I_s, Nrecv
         REAL(DP)  :: r, r0
 
-        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+        Nrecv=SIZE(phi_s)
+        IF (USE_SCALARS_FOR_SECS(SECS_src, Nrecv)) THEN
             CALL PREPARE_SECS_SCALARS_EH(d, bkg, SECS_src, SECS_1D_SC)
             pSECS=>SECS_1D_SC
         ELSE
@@ -216,7 +218,7 @@ CONTAINS
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS_H
         INTEGER ::    I_d, I_s
 
-        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+        IF (USE_SCALARS_FOR_SECS(SECS_src, Ns)) THEN
             CALL PREPARE_SECS_SCALARS_EH(d, bkg, SECS_src, SECS_1D_SC)
             p=>SECS_1D_SC
         ELSE
@@ -239,11 +241,14 @@ CONTAINS
         H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
 
-    FUNCTION USE_SCALARS_FOR_SECS(SECS_src)  RESULT(RES)
+    FUNCTION USE_SCALARS_FOR_SECS(SECS_src, Nrecv)  RESULT(RES)
         TYPE(SECS_SOURCE_TYPE),  INTENT(IN) :: SECS_src
+        INTEGER, INTENT(IN), OPTIONAL :: Nrecv
         LOGICAL :: RES
-        RES= SIZE(SECS_src%Sf) > 100
+        INTEGER, PARAMETER :: SC_TH=100
+        RES= SIZE(SECS_src%Sf) > SC_TH
         RES= RES .OR. SECS_src%use_sc
+        IF (PRESENT(Nrecv)) RES= RES .OR. Nrecv*SIZE(SECS_src%Sf) >SC_TH
     ENDFUNCTION
 
     SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE(bkg,  Nr, external_coeffs, theta_s, phi_s, E, H) 
@@ -293,7 +298,7 @@ CONTAINS
         N=SECS_src%N
         ALLOCATE(qt_coeffs(Anomaly%Nr, 0:0, 1:N ))
         CALL GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, 0, qt_coeffs)
-        CALL GET_SECS_E_FIELD_LAT_INTEGRALS_SPH(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
+        CALL GET_SECS_E_FIELD_LAT_INTEGRALS_SPH_SC(Anomaly%Nr,  N, Anomaly%dphi, Anomaly%phi0, &
             Anomaly%Nphi_loc, Anomaly%thetas, qt_coeffs, SECS_src, E_out)
 
     ENDSUBROUTINE
@@ -311,15 +316,15 @@ CONTAINS
         TYPE(SECS_1D_DATA_SCALARS), TARGET :: SECS_1D_SC
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SECS
-        INTEGER ::   N, M
+        INTEGER ::   N, M, Nrecv
         INTEGER :: Ng(3)
         N=SECS_src%N
 
         Ng(1)=MAX(Anomaly%Pz+2, 2)
         Ng(2)=MAX(Anomaly%Px+2, 2)
         Ng(3)=MAX(Anomaly%Py+2, 2)
-
-        IF (USE_SCALARS_FOR_SECS(SECS_src)) THEN
+        Nrecv=Ng(2)*Ng(3)*Anomaly%Nx*Anomaly%Ny
+        IF (USE_SCALARS_FOR_SECS(SECS_src, Nrecv)) THEN
             SECS_1D_SC%SECS_src=>SECS_src
             SECS_1D_SC%r_m=GET_MODEL_RADIUS(bkg)
             CALL GET_QT_AT_GAUSS_NODES(bkg, Ng(1), Anomaly%z, N, 0, qt_z, &

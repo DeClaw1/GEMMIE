@@ -1918,6 +1918,7 @@ CONTAINS
                 CALL FSON_GET(input_data, "Anomaly.Conductivity",uniform_sig)
                 CALL PRINTF_LOG("Uniform anomaly with conductivity: ", uniform_sig)
                 siga=uniform_sig
+                CALL LOAD_ANOMALOUS_PERMITTIVITY(run_data, mpi, IERROR, ERR_MSG)
                 RETURN
             ENDIF
             IF ( IS_STRUCTURE(input_data, "Anomaly.Conductivity")) THEN
@@ -1974,7 +1975,6 @@ CONTAINS
 
         run_data%eps=R_ONE
         IF (ALLOCATED(run_data%inv_input)) RETURN
-
         ASSOCIATE(eps=>run_data%eps, input_data=>run_data%input_data)
             CALL FSON_GET(input_data, "Anomaly.Permittivity", p_a)
             IF (.NOT. ASSOCIATED(p_a)) RETURN

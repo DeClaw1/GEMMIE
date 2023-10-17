@@ -49,7 +49,7 @@ MODULE  SECS_MODULE
     PUBLIC :: CALCULATE_TOTAL_H_FIELD_FOR_SECS_POLES_SET_1D
     PUBLIC :: CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D
     PUBLIC :: SECS_SOURCE_TYPE
-    PUBLIC :: GET_SECS_E_FIELD_LAT_INTEGRALS_SPH
+    PUBLIC :: GET_SECS_E_FIELD_LAT_INTEGRALS_SPH_SC
     PUBLIC :: QT_TO_SECS_TOT_COEFFS_FOR_E
     PUBLIC :: QT_TO_SECS_TOT_COEFFS_FOR_H
     PUBLIC :: QT_TO_SECS_SCALARS_FOR_E
@@ -99,7 +99,7 @@ CONTAINS
         ALLOCATE(F_t(Nf), F_p(Nf))
         H=C_ZERO
 
-        q=s/r_s
+        q=s/r_s/PI4
         DO I_n=1, Nshs
             CC(:, I_n)=Q_R(:, I_n)/I_n*q
             q=q*s
@@ -113,7 +113,7 @@ CONTAINS
             ENDDO
         ENDDO
 
-        q=s/r_s
+        q=s/r_s/PI4
         DO I_n=1, Nshs
             CC(:, I_n)=Q_LAT(:, I_n)/I_n*q
             q=q*s
@@ -168,7 +168,7 @@ CONTAINS
         ALLOCATE(F_t(Nf), F_p(Nf))
         E=C_ZERO
 
-        q=s/r_s
+        q=s/r_s/PI4
         DO I_n=1, Nshs
             CC(:, I_n)=Q_LAT(:, I_n)/I_n*q
             q=q*s
@@ -299,7 +299,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE GET_SECS_E_FIELD_LAT_INTEGRALS_SPH(Nr, N, dphi, start_phi,  Nphi, theta_s, coeffs, &
+    SUBROUTINE GET_SECS_E_FIELD_LAT_INTEGRALS_SPH_SC(Nr, N, dphi, start_phi,  Nphi, theta_s, coeffs, &
            SECS_src, E)
         INTEGER, INTENT(IN) :: Nr, N
         COMPLEX(DP), INTENT(IN) :: coeffs(Nr, 1:N)
@@ -308,62 +308,81 @@ CONTAINS
         INTEGER, INTENT(IN) :: Nphi(2)
         TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
         COMPLEX(DP), INTENT(INOUT) :: E(Nr, SIZE(theta_s)-1 , E_THETA:E_R, Nphi(1):Nphi(2)  )
-
-        INTEGER, PARAMETER :: Ng=8
-        REAL(DP) :: W_theta(Ng), theta_g(Ng)
-        REAL(DP) :: W_phi(Ng), phi_g(Ng), phi_g2(Ng)
-        REAL(DP) :: dphi2, phi0
-        COMPLEX(DP) :: E0(Nr, Ng, E_THETA:E_R)
+        TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: QS(:)
+        TYPE(GREEN_SCALARS_TABLE_TYPE) ::  SC_E
+        COMPLEX(DP) :: E0(Nr, 3)
+        INTEGER, PARAMETER :: Ng=4
+        REAL(DP), ALLOCATABLE  :: W_theta(:,:), theta_g(:,:)
+        REAL(DP) :: W_phi(Ng), phi_g(Ng)
+        REAL(DP) ::  phi0, s_theta
         INTEGER :: I_theta, I_phi
         INTEGER :: J_theta, J_phi
         INTEGER :: I
-        COMPLEX(DP), ALLOCATABLE :: CC(:, :)
-        COMPLEX(DP), ALLOCATABLE :: F_t(:), F_p(:)
         REAL(DP) :: s, q
         s=SECS_src%r_s/(SECS_src%r_s+SECS_src%h_p)
         
-        ALLOCATE(CC(Nr, N))
-        ALLOCATE(F_t(Nr), F_p(Nr))
+        ALLOCATE(QS(1))
+        CALL ALLOCATE_SERIES(N, Nr, QS(1))
         E=C_ZERO
 
 
-        q=s/SECS_src%r_s
+        q=s/SECS_src%r_s/PI4
         DO I=1, N
-            CC(:, I)=coeffs(:, I)/I*q
+            QS(1)%S(I, :)=coeffs(:, I)/I*q
             q=q*s
         ENDDO
+        
+        CALL PREPARE_GREENS_SCALARS_TABLES(s_table, s_pow_table, SC_E)
+        SC_E%TENSOR_TYPE=COLLOC_KERNEL
+        CALL SERIES_TO_TABLE_FUNC_SERIAL(QS, SC_E)
+        DEALLOCATE(QS)
 
         E=C_ZERO
-        dphi2=dphi/R_TWO
+        
         
         CALL GET_GAUSS_WEIGHTS_NODES(R_ZERO, dphi,&
             phi_g, W_phi)
+        W_phi=W_phi/dphi
+        ALLOCATE(W_theta(Ng, SIZE(theta_s)-1), theta_g(Ng, SIZE(theta_s)-1))
+        DO I_theta=1, SIZE(theta_s)-1
+            CALL GET_GAUSS_WEIGHTS_NODES(theta_s(I_theta-1),&
+                theta_s(I_theta), theta_g(:, I_theta), W_theta(:, I_theta))
+
+            s_theta=R_TWO*SIN((theta_s(I_theta)-theta_s(I_theta-1))/R_TWO)&
+                *SIN((theta_s(I_theta)+theta_s(I_theta-1))/R_TWO)
+            DO J_theta=1, Ng
+                W_theta(J_theta, I_theta)=W_theta(J_theta, I_theta)&
+                    *SIN(theta_g(J_theta, I_theta))/s_theta
+            ENDDO
+
+        ENDDO
+
+        !$OMP PARALLEL  PRIVATE(I_phi, I_theta, J_phi, J_theta, phi0, E0) 
+        !$OMP DO SCHEDULE (DYNAMIC) COLLAPSE(2)
         DO I_phi=Nphi(1), Nphi(2)
-            phi0=dphi*(I_phi-0.5_DP)+start_phi
             DO I_theta=1, SIZE(theta_s)-1
-                CALL GET_GAUSS_WEIGHTS_NODES(theta_s(I_theta-1),&
-                    theta_s(I_theta), theta_g, W_theta)
                 DO J_phi=1, Ng
-                    phi_g2=phi0+phi_g(J_phi)
-
-                    CALL CALCULATE_TOTAL_E_FIELD_FOR_SECS_POLES_SET_1D_PL(&
-                        CC, SECS_src%Sf, SECS_src%theta_p, SECS_src%phi_p, &
-                        theta_g, phi_g2,  E0, F_t, F_p)
-
+                    phi0=dphi*(I_phi-1)+start_phi+phi_g(J_phi)
                     DO J_theta=1, Ng
+                        CALL CALCULATE_E_FIELD_SECS_SCALARS_MANY(&
+                            theta_g(J_theta, I_theta), phi0, SECS_src, &
+                            SC_E, E0)
+
                         E(:, I_theta, E_THETA, I_phi)=&
                             E(:, I_theta, E_THETA, I_phi)&
-                            +E0(:, J_theta, E_THETA)&
-                            *W_theta(J_theta)*W_phi(J_phi)
+                            +E0(:,  E_THETA)&
+                            *W_theta(J_theta, I_theta)*W_phi(J_phi)
 
                         E(:, I_theta, E_PHI, I_phi)=&
                             E(:, I_theta, E_PHI, I_phi)&
-                            +E0(:, J_theta, E_PHI)&
-                            *W_theta(J_theta)*W_phi(J_phi)
+                            +E0(:,  E_PHI)&
+                            *W_theta(J_theta, I_theta)*W_phi(J_phi)
                     ENDDO
                 ENDDO
             ENDDO
         ENDDO
+        !$OMP ENDDO
+        !$OMP ENDPARALLEL
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_E_FIELD_SECS_WRP(theta, phi, r, p, E)
@@ -414,7 +433,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_E_FIELD_SECS_SCALARS(theta, phi, r, SECS_1D,E)
+    SUBROUTINE CALCULATE_E_FIELD_SECS_SCALARS(theta, phi, r, SECS_1D, E)
         REAL(DP), INTENT(IN) :: theta, phi, r
         TYPE(SECS_1D_DATA_SCALARS), INTENT(IN) :: SECS_1D
         COMPLEX(DP), INTENT(INOUT) :: E(3)
@@ -448,6 +467,42 @@ CONTAINS
             v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SECS_1D%sc_e%TF(Iz))
             E(E_THETA)=E(E_THETA) -  v(1,1)*sin_beta
             E(E_PHI)=E(E_PHI) + v(1,1)*cos_beta
+
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_E_FIELD_SECS_SCALARS_MANY(theta, phi, SECS_src, SECS_TABLE, E)
+        REAL(DP), INTENT(IN) :: theta, phi
+        TYPE(SECS_SOURCE_TYPE), INTENT(IN) :: SECS_src
+        TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN) ::  SECS_TABLE
+        COMPLEX(DP), INTENT(INOUT) :: E(:,:)
+        INTEGER ::  I_pole
+
+        REAL(DP) :: theta_p, phi_p
+        COMPLEX(DP)::v(1, SIZE(E, 1) )
+
+        INTEGER :: II(1)
+        REAL(DP) :: sin_alpha2, sin_alpha(1)
+        REAL(DP) :: sin_beta, cos_beta
+        
+        E=C_ZERO
+        DO I_pole=1, SIZE(SECS_src%Sf)
+            theta_p=SECS_src%theta_p(I_pole)
+            phi_p=SECS_src%phi_p(I_pole)
+            CALL GET_ANGULAR_DIST(theta_p, theta,&
+                phi_p, phi, sin_alpha2)
+
+            sin_alpha=SQRT(sin_alpha2)
+
+            CALL GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta,&
+                phi, sin_beta, cos_beta)
+
+            II=GET_INTERVAL(sin_alpha, SECS_TABLE%TABLE)
+            II(1)=MAX(II(1),0)
+
+            v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SECS_TABLE%TF(1))
+            E(:, E_THETA)=E(:, E_THETA) -  v(1, :)*sin_beta
+            E(:, E_PHI)=E(:, E_PHI) + v(1, :)*cos_beta
 
         ENDDO
     ENDSUBROUTINE

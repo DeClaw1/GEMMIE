@@ -446,7 +446,7 @@ CONTAINS
             ELSE
                 Domain%Layers(I)%Spherical_Layer=&
                     CREATE_SPHERICAL_LAYER(BKG%r(J),-R_ONE,&
-                    &R_ZERO, R_ZERO, BKG%w,N+1, BKG%MainSphereRadius)
+                    &TINY(R_ONE), R_ONE, BKG%w,N+1, BKG%MainSphereRadius)
             ENDIF
         ENDDO
 
@@ -623,7 +623,7 @@ CONTAINS
         RES%c_sigma=CMPLX(sigma, KIND=DP)
 #endif
         RES%iwm=C_IONE*w*MU0*Rnrm**2
-        RES%k2=C_IONE*w*MU0*RES%c_sigma*Rnrm**2
+        RES%k2=C_IONE*w*MULT_OR_ZERO(MU0, RES%c_sigma)*Rnrm**2
 
         RES%k=SQRT(RES%k2)
 
