@@ -245,7 +245,7 @@ CONTAINS
         TYPE(SECS_SOURCE_TYPE),  INTENT(IN) :: SECS_src
         INTEGER, INTENT(IN), OPTIONAL :: Nrecv
         LOGICAL :: RES
-        INTEGER, PARAMETER :: SC_TH=100
+        INTEGER, PARAMETER :: SC_TH=200
         RES= SIZE(SECS_src%Sf) > SC_TH
         RES= RES .OR. SECS_src%use_sc
         IF (PRESENT(Nrecv)) RES= RES .OR. Nrecv*SIZE(SECS_src%Sf) >SC_TH

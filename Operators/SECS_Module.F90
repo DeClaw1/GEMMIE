@@ -465,6 +465,7 @@ CONTAINS
             II(1)=MAX(II(1),0)
 
             v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SECS_1D%sc_e%TF(Iz))
+            v=v*SECS_1D%SECS_src%Sf(I_pole)
             E(E_THETA)=E(E_THETA) -  v(1,1)*sin_beta
             E(E_PHI)=E(E_PHI) + v(1,1)*cos_beta
 
@@ -501,6 +502,7 @@ CONTAINS
             II(1)=MAX(II(1),0)
 
             v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SECS_TABLE%TF(1))
+            v=v*SECS_src%Sf(I_pole)
             E(:, E_THETA)=E(:, E_THETA) -  v(1, :)*sin_beta
             E(:, E_PHI)=E(:, E_PHI) + v(1, :)*cos_beta
 
@@ -565,7 +567,7 @@ CONTAINS
             II(1)=MAX(II(1),0)
 
             v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SECS_1D%sc_h_lat%TF(Iz))
-            v=-v
+            v=-v*SECS_1D%SECS_src%Sf(I_pole)
 
             H(H_THETA)=H(H_THETA)+v(1,1)*cos_beta
             H(H_PHI)=H(H_PHI)+v(1,1)*sin_beta

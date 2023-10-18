@@ -211,24 +211,26 @@ CONTAINS
         TYPE(MPI_STATE_TYPE) :: mpi
         COMPLEX(DP) :: EM_recv_part(3)
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
-        INTEGER :: I_n, I_m,  Ns, J_n, I_d
+        INTEGER :: I_n, I_m,  J_n, I_d
         INTEGER :: L_obs, L_src
         REAL(DP) :: S_model, r_add(SIZE(d)), r0
 
         bkg=bkg_orig
-        Ns=UBOUND(bkg%r,1)
-        S_model=bkg%r(Ns)**2
+        S_model=bkg%r(bkg%Nl)**2
         IF (bkg%normalized) THEN
             S_model=S_model*bkg%MainSphereRadius**2
-            r_add=bkg%MainSphereRadius-d
-        ELSE
-            r_add=bkg%r(Ns)-d
         ENDIF
+        r_add=bkg%r(bkg%Nl)-d/bkg%MainSphereRadius
         CALL ADD_TO_BKG(r_add, bkg)
+
         IF (ALLOCATED(bkg%Layers)) DEALLOCATE(bkg%Layers)
         CALL SET_FREQUENCY(bkg%w/PI/2, bkg)
         r0=MINVAL(r_add)*(R_ONE+R_ACCURACY)
-        Domain_shape%Mr1=GET_BACKGROUND_LAYER_INDEX(r0, bkg%r)
+        IF (r0>bkg%r(bkg%Nl)) THEN
+            Domain_shape%Mr1=bkg%Nl
+        ELSE
+            Domain_shape%Mr1=GET_BACKGROUND_LAYER_INDEX(r0, bkg%r)
+        ENDIF
         Domain_shape%Mr2=UBOUND(bkg%r,1)+1
         Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
         CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N, Domain)
