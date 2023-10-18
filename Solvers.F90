@@ -1058,7 +1058,7 @@ CONTAINS
                     IF (run_data%Sources(K_op)%src_type/=TIPPERS_SOURCE) CYCLE 
 
                     CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, K_op, fields, E_n, H_n)
-                    CALL CALCULATE_EM_FIELDS_FOR_TIPPERS_SRC(run_data, K_op, &
+                    CALL CALCULATE_EM_FIELDS_FOR_SPH_TIPPERS_SRC(run_data, K_op, &
                         SCALARS, run_data%sph_recvs%thetas, phi_recv, E_n, H_n)
                     CALL STORE_NORMAL_EM_FIELDS(run_data, K_op, I_obs, mpi,  E_n, H_n, fields)
 
@@ -3063,17 +3063,29 @@ CONTAINS
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         COMPLEX(DP), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: E_n(:,:,:), H_n(:,:,:)
         INTEGER :: N_theta_obs, Nphi_loc(2)
+        LOGICAL :: site_wise
 
-        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc)
+        CALL GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta_obs, Nphi_loc, site_wise)
+        IF (.NOT. site_wise) THEN
+            IF (PRESENT(E_n)) THEN
+                IF (.NOT. ALLOCATED(E_n)) &
+                    ALLOCATE (E_n(N_theta_obs, E_THETA: E_R,  Nphi_loc(1): Nphi_loc(2)))
+            ENDIF
 
-        IF (PRESENT(E_n)) THEN
-            IF (.NOT. ALLOCATED(E_n)) &
-                ALLOCATE (E_n(N_theta_obs, E_THETA: E_R,  Nphi_loc(1): Nphi_loc(2)))
-        ENDIF
+            IF (PRESENT(H_n)) THEN
+                IF (.NOT. ALLOCATED(H_n)) &
+                    ALLOCATE (H_n(N_theta_obs, H_THETA: H_R,  Nphi_loc(1): Nphi_loc(2)))
+            ENDIF
+        ELSE
+            IF (PRESENT(E_n)) THEN
+                IF (.NOT. ALLOCATED(E_n)) &
+                    ALLOCATE (E_n(E_THETA: E_R,  N_theta_obs, 1)) 
+            ENDIF
 
-        IF (PRESENT(H_n)) THEN
-            IF (.NOT. ALLOCATED(H_n)) &
-                ALLOCATE (H_n(N_theta_obs, H_THETA: H_R,  Nphi_loc(1): Nphi_loc(2)))
+            IF (PRESENT(H_n)) THEN
+                IF (.NOT. ALLOCATED(H_n)) &
+                    ALLOCATE (H_n(H_THETA: H_R,  N_theta_obs, 1)) 
+            ENDIF
         ENDIF
 
         CALL ALLOCATE_AN_FIELDS_IN_CONTAINER(run_data, I, STORE_NORMAL_FIELD, fields)
@@ -3144,8 +3156,13 @@ CONTAINS
             CALL OBTAIN_PHI_RECV(run_data, phi_s)
             DO I_obs=1, SIZE(run_data%sph_recvs%r)
                 r_obs=run_data%sph_recvs%r(I_obs)
-                CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
-                    run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+                IF ( run_data%sph_recvs%site_wise) THEN
+                    CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(r_obs, bkg, SECS_src, &
+                       run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1)) 
+                ELSE
+                    CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
+                        run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+                ENDIF
                 CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
             ENDDO
         ELSE

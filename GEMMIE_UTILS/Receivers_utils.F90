@@ -104,19 +104,33 @@ CONTAINS
         thetas_recv=RAD2DEG(thetas_recv)
 
         Nr=SIZE(run_data%sph_recvs%depths)
-        N=Nt*Np_loc*Nr
-        ALLOCATE(thetas(N), phis(N), depths(N))
-        J=1
-        DO Ip=LBOUND(phi_recv,1), UBOUND(phi_recv,1)
+        IF (.NOT. run_data%sph_recvs%site_wise) THEN
+            N=Nt*Np_loc*Nr
+            ALLOCATE(thetas(N), phis(N), depths(N))
+            J=1
+            DO Ip=LBOUND(phi_recv,1), UBOUND(phi_recv,1)
+                DO It=1, Nt
+                    DO Ir=1, Nr
+                        thetas(J)=thetas_recv(It)
+                        phis(J)=phi_recv(Ip)
+                        depths(J)=run_data%sph_recvs%depths(Ir)
+                        J=J+1
+                    ENDDO
+                ENDDO
+            ENDDO
+        ELSE
+            N=Nt*Nr
+            ALLOCATE(thetas(N), phis(N), depths(N))
+            J=1
             DO It=1, Nt
                 DO Ir=1, Nr
                     thetas(J)=thetas_recv(It)
-                    phis(J)=phi_recv(Ip)
+                    phis(J)=phi_recv(It)
                     depths(J)=run_data%sph_recvs%depths(Ir)
                     J=J+1
                 ENDDO
             ENDDO
-        ENDDO
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE GET_OBS_COORDS_CART(run_data,I, x, y, depths)

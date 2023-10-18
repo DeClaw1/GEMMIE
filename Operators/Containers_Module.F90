@@ -216,19 +216,33 @@ CONTAINS
         LOGICAL, INTENT(IN) :: N_or_A
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        COMPLEX(DP), DIMENSION(SIZE(E,2), SIZE(E,1), SIZE(E,3)) :: E_tmp, H_tmp
+        COMPLEX(DP), ALLOCATABLE :: E_tmp(:,:,:), H_tmp(:,:,:)
 
         CHARACTER(len=LEN(prefix_E_a)+5) :: str
 
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
+        LOGICAL :: at_grid
 
         IF ( .NOT. run_data%STORE_TO_DISK) RETURN
 
+        at_grid=.TRUE.
 
+        IF (run_data%solver%SPHERICAL) THEN
+            at_grid=.NOT. run_data%sph_recvs%site_wise
+        ENDIF
+        IF (at_grid) THEN
+            ALLOCATE(E_tmp(SIZE(E,2), SIZE(E,1), SIZE(E,3)))
+            ALLOCATE(H_tmp(SIZE(H,2), SIZE(H,1), SIZE(H,3)))
+            E_tmp=RESHAPE(E, SHAPE(E_tmp), ORDER=[2,1,3])
+            H_tmp=RESHAPE(H, SHAPE(H_tmp), ORDER=[2,1,3])
+        ELSE
+            ALLOCATE(E_tmp(SIZE(E, 1), SIZE(E, 2), SIZE(E, 3)))
+            ALLOCATE(H_tmp(SIZE(H, 1), SIZE(H, 2), SIZE(H, 3)))
+            E_tmp=E
+            H_tmp=H
+        ENDIF
 
-        E_tmp=RESHAPE(E, SHAPE(E_tmp), ORDER=[2,1,3])
-        H_tmp=RESHAPE(H, SHAPE(H_tmp), ORDER=[2,1,3])
 
         IF (  run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
             IF (run_data%solver%out_prms%SAVE_EM_FIELDS ) THEN
@@ -642,11 +656,13 @@ CONTAINS
         ENDIF
     ENDFUNCTION
 
-    SUBROUTINE GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta, N_phi)
+    SUBROUTINE GET_FIELDS_LOCAL_DIMENSIONS(run_data, I, N_theta, N_phi, site_wise)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         INTEGER, INTENT(OUT) :: N_theta, N_phi(2)
-
+        LOGICAL, INTENT(OUT), OPTIONAL :: site_wise
+        LOGICAL :: sw
+        sw=.FALSE.
         IF (run_data%sph_recvs%thetas_by_source) THEN
             N_theta=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Ntheta
             N_phi=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Nphi_loc
@@ -654,6 +670,9 @@ CONTAINS
             N_theta=SIZE(run_data%sph_recvs%thetas)
             IF (run_data%solver%PROBLEM/=PROBLEM_SPHERICAL_1D) THEN
                 N_phi=run_data%SPH_Anomaly%Nphi_loc
+            ELSEIF (run_data%sph_recvs%site_wise) THEN
+               N_phi=1 
+               sw=.TRUE.
             ELSEIF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
                 N_phi=run_data%Sources(I)%Currents_Data%SPH_Source_Domain%Nphi_loc
             ELSEIF (ALLOCATED(run_data%sph_recvs%phis)) THEN
@@ -664,7 +683,7 @@ CONTAINS
                 STOP 39
             ENDIF
         ENDIF
-
+        IF (PRESENT(site_wise)) site_wise=sw
     ENDSUBROUTINE
 
     SUBROUTINE GET_FIELDS_LOCAL_DIMENSIONS_CART(run_data, I, Nd, Nx, Ny)

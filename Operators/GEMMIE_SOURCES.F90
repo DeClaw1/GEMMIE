@@ -34,6 +34,7 @@ MODULE  GLOBE_SOURCES
     INTERFACE CALCULATE_EM_FIELDS_FOR_SECS_1D
         MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_GRID
         MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE_1
         MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART
         MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_CART_5
     ENDINTERFACE 
@@ -50,8 +51,9 @@ MODULE  GLOBE_SOURCES
     PUBLIC :: SCALARS_FOR_TIPPERS_S2A
     PUBLIC :: SCALARS_FOR_TIPPERS_S2O
     PUBLIC :: CALCULATE_RHS_FOR_IE_TIPPERS_SRC
-    PUBLIC :: CALCULATE_EM_FIELDS_FOR_TIPPERS_SRC
+    PUBLIC :: CALCULATE_EM_FIELDS_FOR_SPH_TIPPERS_SRC
 
+    PUBLIC :: GET_MODEL_RADIUS
 CONTAINS
 
     SUBROUTINE EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  Nr, external_coeffs, theta_s, phi_s, E, H) 
@@ -110,6 +112,19 @@ CONTAINS
             ENDDO
         ENDDO
         H=H*bkg%MainSphereRadius !??? 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE_1( r, bkg, SECS_src, theta_s, phi_s, E, H) 
+        REAL(DP), INTENT(IN) :: r
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(IN) :: SECS_src
+        REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
+        COMPLEX(DP), INTENT(OUT) :: E( :,: )
+        COMPLEX(DP), INTENT(OUT) :: H( :,: )
+        REAL(DP) :: d(1)
+        d=GET_MODEL_RADIUS(bkg)-r
+        CALL CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE(SIZE(phi_s), d, bkg, SECS_src, &
+            theta_s, phi_s, E, H) 
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EM_FIELDS_FOR_SECS_1D_SITE_WISE(Ns, d, bkg, SECS_src, theta_s, phi_s, E, H) 
@@ -256,8 +271,8 @@ CONTAINS
         INTEGER, INTENT(IN) ::   Nr
         COMPLEX(DP), INTENT(IN) :: external_coeffs(:, :)
         REAL(DP) :: theta_s(:), phi_s(:)
-        COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R )
-        COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R )
+        COMPLEX(DP), INTENT(OUT) :: E(  E_THETA:E_R, SIZE(theta_s))
+        COMPLEX(DP), INTENT(OUT) :: H(  H_THETA:H_R, SIZE(theta_s))
 
         COMPLEX(DP), ALLOCATABLE :: tot_coeffs(:,:,: )
         INTEGER:: N
@@ -510,8 +525,8 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_s(:)
         REAL(DP), INTENT(IN) :: phi_s(:)
         COMPLEX(DP), INTENT(IN) :: coeffs(-N_m:N_m, 1:N, 1:3 )
-        COMPLEX(DP), INTENT(OUT) :: E(SIZE(theta_s), E_THETA:E_R  )
-        COMPLEX(DP),  INTENT(OUT) :: H(SIZE(theta_s), H_THETA:H_R )
+        COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, SIZE(theta_s))
+        COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, SIZE(theta_s))
         REAL(DP) :: PM(SIZE(theta_s),0:N, 0:N)
         REAL(DP) :: PD(SIZE(theta_s), 0:N, 0:N)
         REAL(DP) :: COS_THETAS(SIZE(theta_s)), SIN_THETAS(SIZE(theta_s))
@@ -535,34 +550,34 @@ CONTAINS
             I_theta=I_phi
             DO I_n=1, N
 
-                E(I_theta, E_PHI)=&
-                    E(I_theta, E_PHI)+coeffs(0,I_n,1)*PD(I_theta, 0,I_n)
+                E(E_PHI, I_theta )=&
+                    E(E_PHI, I_theta )+coeffs(0,I_n,1)*PD(I_theta, 0,I_n)
 
-                H(I_theta, H_THETA)=&
-                    H(I_theta, H_THETA)-coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
+                H(H_THETA, I_theta)=&
+                    H( H_THETA, I_theta )-coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
 
-                H(I_theta, H_R)=&
+                H( H_R, I_theta)=&
                     H(I_theta, H_R)-coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
 
                 DO I_m=1, MIN(I_n, N_m)
 
-                    E(I_theta, E_THETA)=E(I_theta, E_THETA)&
+                    E(E_THETA, I_theta)=E( E_THETA, I_theta)&
                         -C_IONE*I_m*coeffs(I_m,I_n,1)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
                         +C_IONE*I_m*coeffs(-I_m,I_n,1)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
 
-                    E(I_theta, E_PHI)=E(I_theta, E_PHI)&
+                    E(E_PHI, I_theta)=E(E_PHI, I_theta)&
                         +coeffs(I_m,I_n,1)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
                         +coeffs(-I_m,I_n,1)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
-                    H(I_theta, H_THETA)=H(I_theta, H_THETA)&
+                    H(H_THETA, I_theta)=H(H_THETA, I_theta)&
                         -coeffs(I_m,I_n,2)*PD(I_theta, I_m,I_n)*EXP_PHI(I_m)&
                         -coeffs(-I_m,I_n,2)*PD(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
-                    H(I_theta, H_PHI)=H(I_theta, H_PHI)&
+                    H(H_PHI, I_theta)=H(H_PHI, I_theta)&
                         -C_IONE*I_m*coeffs(I_m,I_n,2)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)/SIN_THETAS(I_theta)&
                         +C_IONE*I_m*coeffs(-I_m,I_n,2)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))/SIN_THETAS(I_theta)
 
-                    H(I_theta, H_R)= H(I_theta, H_R)&
+                    H(H_R, I_theta)= H(H_R, I_theta)&
                         -coeffs(I_m,I_n,3)*PM(I_theta, I_m,I_n)*EXP_PHI(I_m)&
                         -coeffs(-I_m,I_n,3)*PM(I_theta, I_m,I_n)*CONJG(EXP_PHI(I_m))
 
@@ -725,57 +740,80 @@ CONTAINS
             ENDDO
         END ASSOCIATE
     ENDSUBROUTINE
-
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_TIPPERS_SRC(run_data, I_src, SCALARS, theta_recv, phi_recv, E, H)
+    
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_TIPPERS_SRC(run_data, I_src, SCALARS, theta_recv, phi_recv, E, H)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_src
         TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(IN) :: SCALARS
         REAL(DP), INTENT(IN) :: theta_recv(:)
         REAL(DP), INTENT(IN) :: phi_recv(:)
-        COMPLEX(DP), INTENT(OUT) :: E(SIZE(theta_recv), E_THETA:E_R, SIZE(phi_recv)  )
-        COMPLEX(DP), INTENT(OUT) :: H(SIZE(theta_recv), H_THETA:H_R, SIZE(phi_recv)  )
-
+        COMPLEX(DP), INTENT(OUT) :: E(:, :, :)
+        COMPLEX(DP), INTENT(OUT) :: H(:, :, :)
         REAL(DP) :: theta_p, phi_p
+        INTEGER :: Itheta, Iphi
+
+        theta_p=DEG2RAD(run_data%Sources(I_src)%Currents_Data%pole_theta)
+        phi_p=DEG2RAD(run_data%Sources(I_src)%Currents_Data%pole_phi)
+
+        IF (run_data%sph_recvs%site_wise) THEN
+            DO Iphi=1, SIZE(phi_recv)
+                CALL CALCULATE_EM_FIELDS_FOR_SPH_TIPPERS_SRC_SITE( SCALARS, &
+                    theta_p, phi_p, &
+                    theta_recv(Iphi), phi_recv(Iphi), E(:, Iphi, 1), H(:, Iphi, 1))
+            ENDDO
+        ELSE
+            DO Iphi=1, SIZE(phi_recv)
+                DO Itheta=1, SIZE(theta_recv)
+                    CALL CALCULATE_EM_FIELDS_FOR_SPH_TIPPERS_SRC_SITE(SCALARS, &
+                        theta_p, phi_p, &
+                        theta_recv(Itheta), phi_recv(Iphi), E(Itheta,:, Iphi), H(Itheta,:, Iphi))
+                ENDDO
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_TIPPERS_SRC_SITE( SCALARS, &
+            theta_p, phi_p, &
+            theta_recv, phi_recv, E, H)
+        TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(IN) :: SCALARS
+        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        REAL(DP), INTENT(IN) :: theta_recv, phi_recv
+        COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R  )
+        COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R  )
+
         COMPLEX(DP)::v(1, 1)
 
-        INTEGER :: Itheta, Iphi
         INTEGER :: II(1)
         REAL(DP) :: sin_alpha2, sin_alpha(1), cos_alpha2
         REAL(DP) :: sin_beta, cos_beta
         REAL(DP) ::  func_corr
 
-        theta_p=DEG2RAD(run_data%Sources(I_src)%Currents_Data%pole_theta)
-        phi_p=DEG2RAD(run_data%Sources(I_src)%Currents_Data%pole_phi)
         E=C_ZERO
         H=C_ZERO
-        DO Iphi=1, SIZE(phi_recv)
-            DO Itheta=1, SIZE(theta_recv)
-                CALL GET_SIN2_COS2(theta_p, theta_recv(Itheta),&
-                    phi_p, phi_recv(Iphi), sin_alpha2, cos_alpha2)
+        CALL GET_SIN2_COS2(theta_p, theta_recv,&
+            phi_p, phi_recv, sin_alpha2, cos_alpha2)
 
-                func_corr=SIGN(R_ONE, cos_alpha2-sin_alpha2)
-                sin_alpha=SQRT(MIN(sin_alpha2, cos_alpha2))
+        func_corr=SIGN(R_ONE, cos_alpha2-sin_alpha2)
+        sin_alpha=SQRT(MIN(sin_alpha2, cos_alpha2))
 
-                CALL GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta_recv(Itheta),&
-                    phi_recv(Iphi), sin_beta, cos_beta)
-   
-                II=GET_INTERVAL(sin_alpha, SCALARS%TABLE)
-                II(1)=MAX(II(1),0)
+        CALL GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta_recv,&
+            phi_recv, sin_beta, cos_beta)
 
-                v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SCALARS%TF(1))
+        II=GET_INTERVAL(sin_alpha, SCALARS%TABLE)
+        II(1)=MAX(II(1),0)
 
-                E(Itheta, E_THETA, Iphi)=v(1,1)*cos_beta
-                E(Itheta, E_PHI, Iphi)=v(1,1)*sin_beta
+        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SCALARS%TF(1))
 
-                v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SCALARS%TF(2))
-                E(Itheta, E_R, Iphi)=v(1,1)*func_corr
+        E(E_THETA )=v(1,1)*cos_beta
+        E(E_PHI)=v(1,1)*sin_beta
 
-                v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SCALARS%TF(3))
+        v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SCALARS%TF(2))
+        E(E_R)=v(1,1)*func_corr
 
-                H(Itheta, H_THETA, Iphi)=v(1,1)*sin_beta
-                H(Itheta, H_PHI, Iphi)=-v(1,1)*cos_beta
-            ENDDO
-        ENDDO
+        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SCALARS%TF(3))
+
+        H(H_THETA)=v(1,1)*sin_beta
+        H(H_PHI)=-v(1,1)*cos_beta
     ENDSUBROUTINE
 
 
