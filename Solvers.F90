@@ -2294,20 +2294,23 @@ CONTAINS
         TYPE(SECS_SOURCE_TYPE) :: SECS_src
         TYPE(PROJ_SUB ) :: PROJ
         TYPE(PROJ_DATA_TYPE) :: pr_data
+        LOGICAL :: data_loaded
         Ns=SIZE(run_data%Sources)
 
         IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
 
         bkg=run_data%bkg_sph
 
-        CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
-        CALL READ_PROJECTION_DATA(pr_data, PROJ)
+        data_loaded=.FALSE.
         DO I=1, Ns
             IF (SRC_HASH>0) THEN
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             ENDIF
             IF (run_data%Sources(I)%src_type/=SECS_SOURCE) CYCLE
-            
+            IF (.NOT. data_loaded) THEN
+                CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+                CALL READ_PROJECTION_DATA(pr_data, PROJ)
+            ENDIF 
             CALL ALLOCATE_E_BKG(run_data, I, fields)
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
             IF (ALLOCATED(Currents)) THEN

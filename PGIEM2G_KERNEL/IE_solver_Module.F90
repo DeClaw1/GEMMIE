@@ -24,7 +24,8 @@ MODULE IE_SOLVER_MODULE
     USE OPERATORS_MODULE 
     USE OPERATOR_A2A_MODULE 
     USE Timer_Module 
-    USE PGIEM2G_CHECK_MEMORY
+    USE CHECK_MEMORY
+    USE ALIGNED_MEMORY_MANAGER
     USE PGIEM2G_LOGGER_MODULE
     USE PGIEM2G_APPLY_OPERATOR_A2A_MODULE 
 
@@ -47,13 +48,10 @@ MODULE IE_SOLVER_MODULE
         COMPLEX(REALPARM),POINTER,INTENT(IN)::E_bkg(:,:,:,:,:,:,:),Esol(:,:,:,:,:,:,:)
         COMPLEX(REALPARM),POINTER,INTENT(IN),OPTIONAL::E0(:,:,:,:,:,:,:) !
         COMPLEX(REALPARM),POINTER::guess(:,:,:,:,:,:,:)
-        INTEGER::anom_shape(3)
-        INTEGER::tmp_shape(3)
         INTEGER::Iz,Nz,Nx,Ny_loc
-        INTEGER::Ix,Iy,Ic
+        INTEGER::Ix,Iy
         INTEGER::Ipx,Ipy,Ipz
         INTEGER::Px,Py,Pz
-        INTEGER(MPI_CTL_KIND)::IERROR
         COMPLEX(REALPARM)::asiga
         REAL(DOUBLEPARM)::time1,time2
         REAL(REALPARM)::S
@@ -168,8 +166,8 @@ MODULE IE_SOLVER_MODULE
         PROCEDURE (MATRIX_VECTOR_MULT_CMPLX),POINTER::Apply
         PROCEDURE (MANY_DOT_PRODUCTS_CMPLX),POINTER::MANYDP
         PROCEDURE (InformAboutIteration),POINTER::InformMe
-        COMPLEX(REALPARM),ALLOCATABLE::solution(:),initial_guess(:),rhs(:)
-        COMPLEX(REALPARM),POINTER::pguess(:),pEsol(:)
+        COMPLEX(REALPARM), POINTER :: solution(:), initial_guess(:), rhs(:)
+        COMPLEX(REALPARM), POINTER:: pguess(:), pEsol(:)
         TYPE(C_PTR)::ptmp
         TYPE(MPI_POSITION_TYPE)::mpi
         INTEGER(C_INTPTR_T)::Length
@@ -227,8 +225,10 @@ MODULE IE_SOLVER_MODULE
         WRITE (message,*) 'Solver needs',Length*16.0/1024/1024/1024, 'Gb for workspace'
     
         CALL LOGGER(message)
-
-        ALLOCATE(solution(1:Nloc),initial_guess(1:Nloc),rhs(1:Nloc))
+        Length=Nloc
+        CALL ALLOCATE_GEMMIE_BUFFER(Length, solution)
+        CALL ALLOCATE_GEMMIE_BUFFER(Length, initial_guess)
+        CALL ALLOCATE_GEMMIE_BUFFER(Length, rhs)
         solution=C_ONE
         initial_guess=C_ONE
         rhs=C_ONE
@@ -264,7 +264,7 @@ MODULE IE_SOLVER_MODULE
         ENDIF
 
         CALL LOGGER("After allocating buffers for FGMRES")
-        CALL CHECK_MEM(mpi%me,0,mpi%comm)
+        CALL CHECK_MEM2('PGIEM2G before FGMRES', mpi%me,0,mpi%comm)
         CALL MPI_BARRIER(mpi%comm,IERROR)
 
         CALL SEQ_FGMRES_SOLVE(seq_solver,solution,initial_guess,rhs,info)
@@ -281,7 +281,10 @@ MODULE IE_SOLVER_MODULE
                 & mpi%partner, mpi%me,mpi%comm, IERROR)
         ENDIF
 
-        DEALLOCATE(solution,initial_guess,rhs)
+        CALL FREE_GEMMIE_BUFFER(solution)
+        CALL FREE_GEMMIE_BUFFER(initial_guess)
+        CALL FREE_GEMMIE_BUFFER(rhs)
+
         CALL DELETE_SEQ_FGMRES(seq_solver)
 
 
@@ -299,51 +302,60 @@ MODULE IE_SOLVER_MODULE
 #endif
         COMPLEX(REALPARM),INTENT(IN)::v_in(:)
         COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
-        COMPLEX(REALPARM),TARGET::tmp_in(2*SIZE(v_in))
-        COMPLEX(REALPARM),TARGET::tmp_out(2*SIZE(v_out))
+        COMPLEX(REALPARM), POINTER :: tmp_in(:)
+        COMPLEX(REALPARM), POINTER :: tmp_out(:)
         COMPLEX(REALPARM),POINTER::ptmp(:)
         INTEGER::Nloc
         INTEGER(MPI_CTL_KIND):: IERROR=0
+        INTEGER(C_INTPTR_T) :: N_buff
 #ifdef IBM_Bluegene
     CLASS(*), POINTER ::ie_op
     ie_op=>A%C
 #endif
+        N_buff=SIZE(v_in)
+        N_buff=N_buff*2
+        CALL ALLOCATE_GEMMIE_BUFFER(N_buff, tmp_in)
+        N_buff=SIZE(v_out)
+        N_buff=N_buff*2
+        CALL ALLOCATE_GEMMIE_BUFFER(N_buff, tmp_out)
         SELECT TYPE (ie_op)
-        TYPE IS (Operator_A2A)
-            Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-            ptmp=>tmp_in(Nloc+1:)
-            IF (ie_op%real_space) THEN
-                CALL ZCOPY (Nloc, v_in, ONE, tmp_in, ONE)
+            TYPE IS (Operator_A2A)
                 Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-                CALL MPI_RECV(ptmp,Nloc, MPI_DOUBLE_COMPLEX,&
-                    & ie_op%mpi%partner, ie_op%mpi%partner+1,&
-                    &ie_op%mpi%comm,MPI_STATUS_IGNORE, IERROR)
+                ptmp=>tmp_in(Nloc+1:)
+                IF (ie_op%real_space) THEN
+                    CALL ZCOPY (Nloc, v_in, ONE, tmp_in, ONE)
+                    Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+                    CALL MPI_RECV(ptmp,Nloc, MPI_DOUBLE_COMPLEX,&
+                        & ie_op%mpi%partner, ie_op%mpi%partner+1,&
+                        &ie_op%mpi%comm,MPI_STATUS_IGNORE, IERROR)
 
-                CALL APPLY_PRECOND(ie_op,tmp_in,tmp_out)
-                Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+                    CALL APPLY_PRECOND(ie_op,tmp_in,tmp_out)
+                    Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
 
-                CALL MPI_SEND(tmp_out(Nloc+1:),Nloc, MPI_DOUBLE_COMPLEX,&
-                    & ie_op%mpi%partner, ie_op%mpi%me+ie_op%mpi%comm_size+1,&
-                    &ie_op%mpi%comm, IERROR)
-                CALL ZCOPY (Nloc, tmp_out, ONE, v_out, ONE)
+                    CALL MPI_SEND(tmp_out(Nloc+1:),Nloc, MPI_DOUBLE_COMPLEX,&
+                        & ie_op%mpi%partner, ie_op%mpi%me+ie_op%mpi%comm_size+1,&
+                        &ie_op%mpi%comm, IERROR)
+                    CALL ZCOPY (Nloc, tmp_out, ONE, v_out, ONE)
 
-            ELSE
-                CALL MPI_SEND(v_in,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
-                    & ie_op%mpi%me+1,ie_op%mpi%comm, IERROR)
-                CALL APPLY_IE_ZEROS(ie_op)
-                Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+                ELSE
+                    CALL MPI_SEND(v_in,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
+                        & ie_op%mpi%me+1,ie_op%mpi%comm, IERROR)
+                    CALL APPLY_IE_ZEROS(ie_op)
+                    Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
 
-                CALL MPI_RECV(v_out,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
-                    & ie_op%mpi%partner+ie_op%mpi%comm_size+1,&
-                    &ie_op%mpi%comm,MPI_STATUS_IGNORE,IERROR)
-            ENDIF
+                    CALL MPI_RECV(v_out,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
+                        & ie_op%mpi%partner+ie_op%mpi%comm_size+1,&
+                        &ie_op%mpi%comm,MPI_STATUS_IGNORE,IERROR)
+                ENDIF
 
-            ie_op%counter%mult_num=ie_op%counter%mult_num+1
+                ie_op%counter%mult_num=ie_op%counter%mult_num+1
 
-        CLASS DEFAULT 
-            CALL LOGGER("WRONG TYPE FOR OPERATOR A2A")
-            STOP 3
+            CLASS DEFAULT 
+                CALL LOGGER("WRONG TYPE FOR OPERATOR A2A")
+                STOP 3
         ENDSELECT
+        CALL FREE_GEMMIE_BUFFER(tmp_in)
+        CALL FREE_GEMMIE_BUFFER(tmp_out)
     ENDSUBROUTINE
 
 
