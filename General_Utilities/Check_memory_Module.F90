@@ -26,9 +26,21 @@ MODULE CHECK_MEMORY
     REAL,PARAMETER::KB2GB=1.0/1024/1024
     INTEGER,PARAMETER::DEFAULT_UNIT=79
     REAL(DP), PROTECTED :: MAX_MEM(2)=0
-    PUBLIC :: CHECK_MEM, MAX_MEM
+    PUBLIC :: CHECK_MEM, MAX_MEM, CHECK_MEM2
     PUBLIC :: PRINT_PEAK_MEMORY
 CONTAINS
+
+    SUBROUTINE CHECK_MEM2(msg, me,master,comm)
+        CHARACTER(len=*), INTENT(IN) :: msg
+        INTEGER(MPI_CTL_KIND),INTENT(IN)::me, master, comm
+        TYPE(MPI_STATE_TYPE):: mpi
+        mpi%me=me
+        mpi%comm=comm
+        mpi%master_proc=master
+        mpi%master= me==master
+        CALL CHECK_MEM(msg,mpi)
+
+    ENDSUBROUTINE
     SUBROUTINE CHECK_MEM(msg,mpi)
         CHARACTER(len=*), INTENT(IN) :: msg
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -63,7 +75,7 @@ CONTAINS
         CALL LOGGER ("*****************************")
 
         !PRINT*, "MEM AT NODE: ", mpi%me, DATA_LOC*KB2GB
-        
+
         CALL PRINT_TOTAL_PEAK_MEMORY(mpi)
 #else
         CALL LOGGER (trim(msg))
@@ -76,10 +88,12 @@ CONTAINS
         CHARACTER(LEN=2048)::message 
 
 #ifndef NO_MEMORY_CHECKING
-        
+
         CALL GET_ALIGNED_MEM_INFO(mem(1), mem(2))
         CALL GET_ARRAY_SUM(mem, mpi%comm)
-        WRITE (message,'(A, 1ES10.2E2, A)')  "Total aligned memory:", mem(1), " GB"
+        WRITE (message,'(A, 1ES10.2E2, A)')  "Aligned memory allocated:", mem(1), " GB"
+        CALL LOGGER(TRIM(message)) 
+        WRITE (message,'(A, 1ES10.2E2, A)')  "Aligned memory in use:", mem(2), " GB"
         CALL LOGGER(TRIM(message)) 
 
 #endif
@@ -105,16 +119,16 @@ CONTAINS
         ENDDO
         CLOSE(FD)
     ENDFUNCTION
-    
+
     SUBROUTINE PRINT_PEAK_MEMORY(mpi)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         REAL(DP) :: MEM
         REAL(DP) :: ALL_MEM(mpi%comm_size)
         INTEGER:: I, FD
 
-    !    CALL PRINTF_LOG("TOTAL PEAK MEMORY", MAX_MEM(1))
+        !    CALL PRINTF_LOG("TOTAL PEAK MEMORY", MAX_MEM(1))
         MEM=OBTAIN_PEAK_MEMORY()*KB2GB
-!        MEM=MAX_MEM(2)
+        !        MEM=MAX_MEM(2)
         ALL_MEM=-1
         CALL GATHER_AT_MASTER(MEM, mpi, ALL_MEM)
         IF (mpi%master) THEN

@@ -1,4 +1,6 @@
 Cartesian/Cartesian_Operators.F90
+Cartesian/Cartesian_Operators.F90
+Cartesian/Cartesian_Operators.F90
 Cartesian/Cartesian_data_types.F90
 Cartesian/Fields_Projections.F90
 Cartesian/Projections.F90
@@ -71,12 +73,15 @@ Operators/Containers_Module.F90
 Operators/FFT_CTL_M.F90
 Operators/FFT_Module.F90
 Operators/GEMMIE_SOURCES.F90
+Operators/GEMMIE_SOURCES.F90
+Operators/GEMMIE_SOURCES.F90
 Operators/GLOBE_1D_MODULE.F90
 Operators/Integral_Operators.F90
 Operators/Operator_A2A.F90
 Operators/Operator_S2A.F90
 Operators/Operator_S2O.F90
 Operators/SECS_IO_M.F90
+Operators/SECS_Module.F90
 Operators/SECS_Module.F90
 Operators/SLAE_SOLVER.F90
 Operators/Sources_M.F90
@@ -186,6 +191,8 @@ Radial/Series_Asymptotics.F90
 Radial/SphericalBessel_Module.F90
 Radial/Spherical_Bessel_Double_Integration_Module.F90
 Radial/Spherical_Bessel_Single_Integration_Module.F90
+Solvers.F90
+Solvers.F90
 Solvers.F90
 Utilities/bath2cond.F90
 Utilities/calc_MT1D.F90

@@ -815,6 +815,45 @@ CONTAINS
         H(H_THETA)=v(1,1)*sin_beta
         H(H_PHI)=-v(1,1)*cos_beta
     ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_E_FIELDS_FOR_SPH_TIPPERS_SRC_SITE( SCALARS, &
+            theta_p, phi_p, &
+            theta_recv, phi_recv, E)
+        TYPE (GREEN_SCALARS_TABLE_TYPE), INTENT(IN) :: SCALARS
+        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        REAL(DP), INTENT(IN) :: theta_recv, phi_recv
+        COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R  )
+
+        COMPLEX(DP)::v(1, 1)
+
+        INTEGER :: II(1)
+        REAL(DP) :: sin_alpha2, sin_alpha(1), cos_alpha2
+        REAL(DP) :: sin_beta, cos_beta
+        REAL(DP) ::  func_corr
+
+        E=C_ZERO
+        CALL GET_SIN2_COS2(theta_p, theta_recv,&
+            phi_p, phi_recv, sin_alpha2, cos_alpha2)
+
+        func_corr=SIGN(R_ONE, cos_alpha2-sin_alpha2)
+        sin_alpha=SQRT(MIN(sin_alpha2, cos_alpha2))
+
+        CALL GET_ROTATION_ANGLE_SCALED(theta_p, phi_p, theta_recv,&
+            phi_recv, sin_beta, cos_beta)
+
+        II=GET_INTERVAL(sin_alpha, SCALARS%TABLE)
+        II(1)=MAX(II(1),0)
+
+        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SCALARS%TF(1))
+
+        E(E_THETA )=v(1,1)*cos_beta
+        E(E_PHI)=v(1,1)*sin_beta
+
+        v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SCALARS%TF(2))
+        E(E_R)=v(1,1)*func_corr
+
+    ENDSUBROUTINE
+
 
 
     SUBROUTINE SCALARS_FOR_TIPPERS_S2A(run_data, I_src,  mpi, SCALARS)

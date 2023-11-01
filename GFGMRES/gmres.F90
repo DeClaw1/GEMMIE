@@ -2,6 +2,11 @@ MODULE FGMRES
     USE UTILITIES
     USE FGMRES_INTERFACES
     USE, INTRINSIC :: iso_c_binding
+#define USE_GEMMIE_ALLOC
+
+#ifdef USE_GEMMIE_ALLOC
+    USE ALIGNED_MEMORY_MANAGER
+#endif
     IMPLICIT NONE
     PRIVATE
     REAL(REALPARM):: RHS_ZERO_THRESHOLD=SQRT(TINY(1.0_REALPARM))
@@ -25,16 +30,29 @@ MODULE FGMRES
 
     TYPE FGMRES_DATA_CMPLX
         LOGICAL::FLEX
-        COMPLEX(REALPARM),ALLOCATABLE::x(:)
-        COMPLEX(REALPARM),ALLOCATABLE::y(:)
-        COMPLEX(REALPARM),ALLOCATABLE::r0(:)
-        COMPLEX(REALPARM),ALLOCATABLE::w(:)
-        COMPLEX(REALPARM),ALLOCATABLE::dotproducts(:)
-        COMPLEX(REALPARM),ALLOCATABLE::KrylovBasis(:,:)
-        COMPLEX(REALPARM),ALLOCATABLE::Hessenberg(:,:)
-        COMPLEX(REALPARM),ALLOCATABLE::PrecondKrylovBasis(:,:)
-        COMPLEX(REALPARM),ALLOCATABLE::GivensRotSin(:) 
-        REAL(REALPARM),ALLOCATABLE::GivensRotCos(:)
+#ifdef USE_GEMMIE_ALLOC
+        COMPLEX(REALPARM), POINTER :: x(:)
+        COMPLEX(REALPARM), POINTER :: y(:)
+        COMPLEX(REALPARM), POINTER :: r0(:)
+        COMPLEX(REALPARM), POINTER :: w(:)
+        COMPLEX(REALPARM), POINTER :: dotproducts(:)
+        COMPLEX(REALPARM), POINTER :: KrylovBasis(:,:)
+        COMPLEX(REALPARM), POINTER :: Hessenberg(:,:)
+        COMPLEX(REALPARM), POINTER :: PrecondKrylovBasis(:,:)
+        COMPLEX(REALPARM), POINTER :: GivensRotSin(:) 
+        REAL(REALPARM), POINTER :: GivensRotCos(:)
+#else
+        COMPLEX(REALPARM), ALLOCATABLE :: x(:)
+        COMPLEX(REALPARM), ALLOCATABLE :: y(:)
+        COMPLEX(REALPARM), ALLOCATABLE :: r0(:)
+        COMPLEX(REALPARM), ALLOCATABLE :: w(:)
+        COMPLEX(REALPARM), ALLOCATABLE :: dotproducts(:)
+        COMPLEX(REALPARM), ALLOCATABLE :: KrylovBasis(:,:)
+        COMPLEX(REALPARM), ALLOCATABLE :: Hessenberg(:,:)
+        COMPLEX(REALPARM), ALLOCATABLE :: PrecondKrylovBasis(:,:)
+        COMPLEX(REALPARM), ALLOCATABLE :: GivensRotSin(:) 
+        REAL(REALPARM), ALLOCATABLE :: GivensRotCos(:)
+#endif
         INTEGER::Nloc
         INTEGER::BasisSize
         INTEGER::Iternum
@@ -50,6 +68,18 @@ MODULE FGMRES
 
     TYPE FGMRES_DATA_REAL
         LOGICAL::FLEX
+#ifdef USE_GEMMIE_ALLOC
+        REAL(REALPARM),POINTER::x(:)
+        REAL(REALPARM),POINTER::y(:)
+        REAL(REALPARM),POINTER::r0(:)
+        REAL(REALPARM),POINTER::w(:)
+        REAL(REALPARM),POINTER::dotproducts(:)
+        REAL(REALPARM),POINTER::KrylovBasis(:,:)
+        REAL(REALPARM),POINTER::Hessenberg(:,:)
+        REAL(REALPARM),POINTER::PrecondKrylovBasis(:,:)
+        REAL(REALPARM),POINTER::GivensRotSin(:) 
+        REAL(REALPARM),POINTER::GivensRotCos(:)
+#else
         REAL(REALPARM),ALLOCATABLE::x(:)
         REAL(REALPARM),ALLOCATABLE::y(:)
         REAL(REALPARM),ALLOCATABLE::r0(:)
@@ -60,6 +90,7 @@ MODULE FGMRES
         REAL(REALPARM),ALLOCATABLE::PrecondKrylovBasis(:,:)
         REAL(REALPARM),ALLOCATABLE::GivensRotSin(:) 
         REAL(REALPARM),ALLOCATABLE::GivensRotCos(:)
+#endif
         INTEGER::Nloc
         INTEGER::BasisSize
         INTEGER::Iternum
@@ -171,30 +202,53 @@ CONTAINS
         LOGICAL,OPTIONAL,INTENT(IN)::flex
         INTEGER(C_INTPTR_T),INTENT(OUT),OPTIONAL::l
         INTEGER(C_INTPTR_T)::length
+        INTEGER(C_INTPTR_T):: m1, m2
         solver%Nloc=n
         solver%BasisSize=m
+#ifdef USE_GEMMIE_ALLOC
+        m1=m
+        CALL ALLOCATE_GEMMIE_BUFFER(m1,  solver%dotproducts)
+        m1=m+1
+        CALL ALLOCATE_GEMMIE_BUFFER(m1, m1, solver%Hessenberg)
+        m2=n
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, m1,  solver%KrylovBasis)
+        m1=m
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, solver%x)
+        CALL ALLOCATE_GEMMIE_BUFFER(m1, solver%y)
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, solver%w)
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, solver%r0)
+        CALL ALLOCATE_GEMMIE_BUFFER(m1, solver%GivensRotCos)
+        CALL ALLOCATE_GEMMIE_BUFFER(m1,  solver%GivensRotSin)
+        solver%PrecondKrylovBasis=>NULL()
+#else
         ALLOCATE(solver%dotproducts(m))
         ALLOCATE(solver%Hessenberg(m+1,m+1))
         ALLOCATE(solver%KrylovBasis(n,m+1))
         ALLOCATE(solver%x(n),solver%y(m),solver%w(n),solver%r0(n))
         ALLOCATE(solver%GivensRotCos(m),solver%GivensRotSin(m))
-
-        solver%dotproducts=R_ZERO
-        solver%Hessenberg=R_ZERO
-        solver%KrylovBasis=R_ZERO
-        solver%x=R_ZERO
-        solver%y=R_ZERO
-        solver%w=R_ZERO
-        solver%w=R_ZERO
-        solver%r0=R_ZERO
-        solver%GivensRotSin=R_ZERO
+#endif
+        solver%dotproducts=C_ZERO
+        solver%Hessenberg=C_ZERO
+        solver%KrylovBasis=C_ZERO
+        solver%x=C_ZERO
+        solver%y=C_ZERO
+        solver%w=C_ZERO
+        solver%w=C_ZERO
+        solver%r0=C_ZERO
+        solver%GivensRotSin=C_ZERO
         solver%GivensRotCos=R_ZERO
 
         length=4*m+(m+1)**2+n*(m+1)+3*n
         IF (PRESENT(flex)) THEN
             IF(flex .EQV. FLEXIBLE) THEN
+#ifdef USE_GEMMIE_ALLOC
+        m2=n
+        m1=m
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, m1,  solver%PrecondKrylovBasis)
+#else
                 ALLOCATE(solver%PrecondKrylovBasis(n,m))
-                solver%PrecondKrylovBasis=R_ZERO
+#endif
+                solver%PrecondKrylovBasis=C_ZERO
                 length=length+m*n
             ENDIF
             solver%FLEX=flex
@@ -210,14 +264,31 @@ CONTAINS
         LOGICAL,OPTIONAL,INTENT(IN)::flex
         INTEGER(C_INTPTR_T),INTENT(OUT),OPTIONAL::l
         INTEGER(C_INTPTR_T)::length
+        INTEGER(C_INTPTR_T):: m1, m2
         solver%Nloc=n
         solver%BasisSize=m
+#ifdef USE_GEMMIE_ALLOC
+        m1=m
+        CALL ALLOCATE_GEMMIE_BUFFER(m1,  solver%dotproducts)
+        m1=m+1
+        CALL ALLOCATE_GEMMIE_BUFFER(m1, m1, solver%Hessenberg)
+        m2=n
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, m1,  solver%KrylovBasis)
+        m1=m
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, solver%x)
+        CALL ALLOCATE_GEMMIE_BUFFER(m1, solver%y)
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, solver%w)
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, solver%r0)
+        CALL ALLOCATE_GEMMIE_BUFFER(m1, solver%GivensRotCos)
+        CALL ALLOCATE_GEMMIE_BUFFER(m1, solver%GivensRotSin)
+        solver%PrecondKrylovBasis=>NULL()
+#else
         ALLOCATE(solver%dotproducts(m))
         ALLOCATE(solver%Hessenberg(m+1,m+1))
         ALLOCATE(solver%KrylovBasis(n,m+1))
         ALLOCATE(solver%x(n),solver%y(m),solver%w(n),solver%r0(n))
         ALLOCATE(solver%GivensRotCos(m),solver%GivensRotSin(m))
-
+#endif
         solver%dotproducts=R_ZERO
         solver%Hessenberg=R_ZERO
         solver%KrylovBasis=R_ZERO
@@ -232,7 +303,13 @@ CONTAINS
         length=4*m+(m+1)**2+n*(m+1)+3*n
         IF (PRESENT(flex)) THEN
             IF(flex .EQV. FLEXIBLE) THEN
+#ifdef USE_GEMMIE_ALLOC
+        m2=n
+        m1=m
+        CALL ALLOCATE_GEMMIE_BUFFER(m2, m1,  solver%PrecondKrylovBasis)
+#else
                 ALLOCATE(solver%PrecondKrylovBasis(n,m))
+#endif
                 solver%PrecondKrylovBasis=R_ZERO
                 length=length+m*n
             ENDIF
@@ -1152,6 +1229,18 @@ CONTAINS
 
     SUBROUTINE DeallocateFGMRES_CMPLX(solver)
         TYPE(FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
+#ifdef USE_GEMMIE_ALLOC
+        CALL FREE_GEMMIE_BUFFER(solver%x)
+        CALL FREE_GEMMIE_BUFFER(solver%y)
+        CALL FREE_GEMMIE_BUFFER(solver%w)
+        CALL FREE_GEMMIE_BUFFER(solver%r0)
+        CALL FREE_GEMMIE_BUFFER(solver%dotproducts)
+        CALL FREE_GEMMIE_BUFFER(solver%KrylovBasis)
+        CALL FREE_GEMMIE_BUFFER(solver%PrecondKrylovBasis)
+        CALL FREE_GEMMIE_BUFFER(solver%Hessenberg)
+        CALL FREE_GEMMIE_BUFFER(solver%GivensRotCos)
+        CALL FREE_GEMMIE_BUFFER(solver%GivensRotSin)
+#else
         CALL Free(solver%x)
         CALL Free(solver%y)
         CALL Free(solver%w)
@@ -1161,10 +1250,23 @@ CONTAINS
         CALL Free(solver%Hessenberg)
         CALL Free(solver%GivensRotCos)
         CALL Free(solver%GivensRotSin)
+#endif
     ENDSUBROUTINE
 
     SUBROUTINE DeallocateFGMRES_REAL(solver)
         TYPE(FGMRES_DATA_REAL),INTENT(INOUT)::solver
+#ifdef USE_GEMMIE_ALLOC
+        CALL FREE_GEMMIE_BUFFER(solver%x)
+        CALL FREE_GEMMIE_BUFFER(solver%y)
+        CALL FREE_GEMMIE_BUFFER(solver%w)
+        CALL FREE_GEMMIE_BUFFER(solver%r0)
+        CALL FREE_GEMMIE_BUFFER(solver%dotproducts)
+        CALL FREE_GEMMIE_BUFFER(solver%KrylovBasis)
+        CALL FREE_GEMMIE_BUFFER(solver%PrecondKrylovBasis)
+        CALL FREE_GEMMIE_BUFFER(solver%Hessenberg)
+        CALL FREE_GEMMIE_BUFFER(solver%GivensRotCos)
+        CALL FREE_GEMMIE_BUFFER(solver%GivensRotSin)
+#else
         CALL Free(solver%x)
         CALL Free(solver%y)
         CALL Free(solver%w)
@@ -1174,6 +1276,7 @@ CONTAINS
         CALL Free(solver%Hessenberg)
         CALL Free(solver%GivensRotCos)
         CALL Free(solver%GivensRotSin)
+#endif
     ENDSUBROUTINE
     !-----------------------------------------------------------------------------------------------------------------------------!
 
