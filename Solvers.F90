@@ -2268,7 +2268,7 @@ CONTAINS
 
             IF (ALLOCATED(Currents)) THEN
                 SELECTTYPE(SECS=>Currents(I)%J_by_eq)
-                    TYPEIS (SECS_SOURCE_TYPE)
+                    TYPE IS (SECS_SOURCE_TYPE)
                     CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%SPH_Anomaly,&
                         SECS,  fields(I)%E_bkg_sph)
                 ENDSELECT
@@ -2315,7 +2315,7 @@ CONTAINS
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
             IF (ALLOCATED(Currents)) THEN
                 SELECTTYPE(SECS=>Currents(I)%J_by_eq)
-                    TYPEIS (SECS_SOURCE_TYPE)
+                    TYPE IS (SECS_SOURCE_TYPE)
                         CALL CALCULATE_RHS_FOR_IE_SECS_SRC(bkg, run_data%Cart_Anomaly,&
                             PROJ,  SECS,  fields(I)%E_bkg_cart)
                 ENDSELECT

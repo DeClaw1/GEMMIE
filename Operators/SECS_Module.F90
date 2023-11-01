@@ -390,10 +390,10 @@ CONTAINS
         CLASS(*), POINTER, INTENT(IN) :: p
         COMPLEX(DP), INTENT(INOUT) :: E(3)
         SELECTTYPE(p)
-            TYPEIS (SECS_1D_DATA)
+            TYPE IS (SECS_1D_DATA)
                 CALL CALCULATE_E_FIELD_SECS(&
                     theta, phi, r, p, E)
-            TYPEIS (SECS_1D_DATA_SCALARS)
+            TYPE IS (SECS_1D_DATA_SCALARS)
                 CALL CALCULATE_E_FIELD_SECS_SCALARS(&
                     theta, phi, r, p, E)
         ENDSELECT
@@ -404,10 +404,10 @@ CONTAINS
         CLASS(*), POINTER, INTENT(IN) :: p
         COMPLEX(DP), INTENT(INOUT) :: H(3)
         SELECTTYPE(p)
-            TYPEIS (SECS_1D_DATA)
+            TYPE IS (SECS_1D_DATA)
                 CALL CALCULATE_H_FIELD_SECS(&
                     theta, phi, r, p, H)
-            TYPEIS (SECS_1D_DATA_SCALARS)
+            TYPE IS (SECS_1D_DATA_SCALARS)
                 CALL CALCULATE_H_FIELD_SECS_SCALARS(&
                     theta, phi, r, p, H)
         ENDSELECT
