@@ -178,12 +178,17 @@ CONTAINS
                 CALL CREATE_FILES_FOR_SRCS(run_data, SRC_HASH, mpi)
 
             IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) THEN
-                CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, &
+                CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, &
+                    SRC_HASH, OP_tree%Cached_OP, &
                     All_results%fields, Currents_src)
-                IF (run_data%STORE_TO_DISK) &
-                    CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+                IF (run_data%STORE_TO_DISK)  THEN
+                    CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, &
+                        SRC_HASH, All_results%fields, mpi)
+                ENDIF
                 CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)
-                CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
+                IF (ALLOCATED(Currents_src)) THEN
+                    CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
+                ENDIF
                 IF (SRC_HASH <0) THEN
                     EXIT ALL_SOURCES
                 ELSE
