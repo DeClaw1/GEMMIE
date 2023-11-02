@@ -32,10 +32,13 @@ MODULE  GLOBE_1D_MODULE
     PUBLIC :: GET_RADIAL_AVERAGED_E_COEFFS
     PUBLIC :: CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE
     PUBLIC :: CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE
-    PUBLIC :: GET_Q_TOTAL_COEFFS, GET_RADIAL_AVERAGED_QT_FOR_E
+    PUBLIC :: GET_Q_TOTAL_COEFFS, GET_RADIAL_AVERAGED_QT_LT_FOR_E
 
     PUBLIC :: GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS
+    PUBLIC :: GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS
+    PUBLIC :: GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E
     PUBLIC :: GET_QT_AT_GAUSS_NODES
+    PUBLIC :: GET_QT_AT_GAUSS_NODES_ALL_CMP
     PUBLIC :: GET_POLYNOMIAL_EXPANSION_ALONG_Z_FOR_QTE
 CONTAINS
 
@@ -148,7 +151,7 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: tot_coeffs(Anomaly%Nr, -Nm : Nm, 1:N)
 
         INTEGER :: I_n, J, J_n
-        CALL GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, Nm, tot_coeffs)
+        CALL GET_RADIAL_AVERAGED_QT_LT_FOR_E(bkg, Anomaly, N, Nm, tot_coeffs)
         DO I_n=1, N
             J_n=MIN(I_n, Nm)
             DO J=1, Anomaly%Nr
@@ -158,7 +161,7 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, Nm, tot_coeffs) 
+    SUBROUTINE GET_RADIAL_AVERAGED_QT_LT_FOR_E(bkg, Anomaly, N, Nm, tot_coeffs) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         INTEGER, INTENT(IN) :: N, Nm
@@ -189,8 +192,8 @@ CONTAINS
                         &s=>Domain%Layers(J)%Spherical_Layer%s,&
                         &r=>Domain%Layers(J)%Spherical_Layer%r2)
                     A =  GET_INTEGRATION_COEFFS_MAIN(z, s, [I_n, I_n])
-                    TMP= INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
-                        RECIEVER_ABOVE_SOURCE ) !We use reciprocity ))
+                    CALL INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
+                        RECIEVER_ABOVE_SOURCE, TMP ) !We use reciprocity ))
                     Et=TMP(RC_E_LT)*I_n*PI4*S_model
                 END ASSOCIATE
                 tot_coeffs(J, -J_n:J_n, I_n)=Et/GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
@@ -287,6 +290,100 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+    
+    SUBROUTINE GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg_orig, freq, N, d, qt_coeffs)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg_orig
+        REAL(DP), INTENT(IN) :: freq
+        INTEGER, INTENT(IN) :: N
+        REAL(DP), INTENT(IN) :: d(:)
+        COMPLEX(DP), INTENT(INOUT) :: qt_coeffs(1:, 1:, 1:)
+
+        TYPE(MPI_STATE_TYPE) :: mpi
+        TYPE(BACKGROUND_TYPE) :: bkg
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
+        TYPE(RADIAL_OPERATOR_TYPE)::Domain
+        COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
+        INTEGER :: I_n, I_d, K_n
+        INTEGER :: L_obs, L_src, N2(2)
+        REAL(DP) :: S_model, r_add(SIZE(d)), r0
+
+        bkg=bkg_orig
+        S_model=bkg%r(bkg%Nl)**2
+        IF (bkg%normalized) THEN
+            S_model=S_model*bkg%MainSphereRadius**2
+            r_add=bkg%r(bkg%Nl)-d/bkg%MainSphereRadius
+        ELSE
+            r_add=bkg%r(bkg%Nl)-d
+        ENDIF
+        CALL ADD_TO_BKG(r_add, bkg)
+
+        IF (ALLOCATED(bkg%Layers)) DEALLOCATE(bkg%Layers)
+        CALL SET_FREQUENCY(freq, bkg)
+        r0=MINVAL(r_add)*(R_ONE+R_ACCURACY)
+        IF (r0>bkg%r(bkg%Nl)) THEN
+            Domain_shape%Mr1=bkg%Nl
+        ELSE
+            Domain_shape%Mr1=GET_BACKGROUND_LAYER_INDEX(r0, bkg%r)
+        ENDIF
+        Domain_shape%Mr2=UBOUND(bkg%r,1)+1
+        Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
+        CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N, Domain)
+        L_src=Domain_shape%Nr
+        N2(1)=LBOUND(Domain%Layers(1)%a_bkg,2)
+        N2(2)=UBOUND(Domain%Layers(1)%a_bkg,2)
+        qt_coeffs=C_ZERO
+        DO I_d=1, SIZE(d)
+            L_obs=GET_OBS_LAYER_INDEX(r_add(I_d), bkg%r)
+            L_obs=L_obs-Domain_shape%Mr1+2
+            DO I_n=N2(1), N2(2)
+                TMP= SITE_TO_SITE_RADIAL_D2O_SINGLE_TERM(Domain, L_src, L_obs,&
+                    I_n, SOURCE_ABOVE_RECIEVER)
+                K_n=I_n-N2(1)+1
+                qt_coeffs(:, I_d, K_n)=TMP*S_model*PI4
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, N, tot_coeffs) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        INTEGER, INTENT(IN) :: N
+        COMPLEX(DP), INTENT(INOUT) :: tot_coeffs(Anomaly%Nr, 1:N, 2)
+
+        TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
+        TYPE(BACKGROUND_TYPE)   :: bkg2
+        TYPE(RADIAL_OPERATOR_TYPE)::Domain
+        TYPE(MPI_STATE_TYPE)     :: mpi
+        COMPLEX(DP) :: TMP(RC_E_LP: RC_H_RL)
+        COMPLEX(DP) :: A(4,3,1), Et
+        REAL(DP) :: S_model
+        INTEGER :: I_n,  J,  Ns, Ns2, J_n
+        Ns=UBOUND(bkg%r,1)
+
+        S_model=bkg%r(Ns)**2
+        IF (bkg%normalized) S_model=S_model*bkg%MainSphereRadius**2
+        CALL ADD_LAYER_TO_DOMAIN(bkg%r(Ns), Anomaly, bkg, Domain_shape, bkg2)
+
+        CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N, Domain)
+        Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), Domain_shape%r)
+        tot_coeffs=C_ZERO
+        DO I_n=1, N
+            DO J=1, Anomaly%Nr
+                ASSOCIATE(z=>Domain%Layers(J)%Spherical_Layer%z2,&
+                        &s=>Domain%Layers(J)%Spherical_Layer%s,&
+                        &r=>Domain%Layers(J)%Spherical_Layer%r2)
+                    A =  GET_INTEGRATION_COEFFS_MAIN(z, s, [I_n, I_n])
+                    CALL INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
+                        RECIEVER_ABOVE_SOURCE, TMP ) !We use reciprocity ))
+
+                    tot_coeffs(J, I_n, 1)=TMP(RC_E_LP)*S_model*PI4&
+                        /GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
+                    tot_coeffs(J, I_n, 2)=TMP(RC_E_RL)*S_model*PI4&
+                        /GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
+                END ASSOCIATE
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
    
     SUBROUTINE GET_QT_AT_GAUSS_NODES(bkg, Ng, z, N, Nm, qt_z, z2, W, rz) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
@@ -315,6 +412,33 @@ CONTAINS
         ELSE
             CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, Nm, z2, qt_z)
         ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng, z, N, qt_z, z2, W, rz) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        INTEGER, INTENT(IN) :: Ng
+        REAL(DP), INTENT(IN) :: z(0:)
+        INTEGER, INTENT(IN) :: N
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: qt_z(:,:,:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: z2(:), W(:)
+        REAL(DP), ALLOCATABLE, INTENT(OUT), OPTIONAL :: rz(:)
+        INTEGER ::  Nz,  Iz, N1, N2 
+
+        IF (ALLOCATED(z2)) DEALLOCATE(z2)
+        IF (ALLOCATED(W)) DEALLOCATE(W)
+        Nz=SIZE(z)-1
+        ALLOCATE(z2(Ng*Nz), W(Ng*Nz))
+        IF (ALLOCATED(qt_z)) DEALLOCATE(qt_z)
+        ALLOCATE(qt_z(RC_E_LP:RC_H_RL, Ng*Nz, 1:N))
+        DO Iz=1, Nz
+            N1=(Iz-1)*Ng+1
+            N2=N1+Ng-1
+            CALL GET_GAUSS_WEIGHTS_NODES(z(Iz-1:Iz), z2(N1:N2), W(N1:N2))
+            W(N1:N2)=W(N1:N2)/(z(Iz)-z(Iz-1))
+        ENDDO
+        CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg, &
+           bkg%w/PI/R_TWO, N, z2, qt_z)
+
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE_1(C0, theta_src, phi_src, &
