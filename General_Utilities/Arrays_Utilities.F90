@@ -129,7 +129,8 @@ MODULE ARRAYS_UTILITIES
     ENDTYPE
 
     TYPE COMPLEX_ARRAY_7
-        COMPLEX(DP), ALLOCATABLE :: A(:,:,:,:,:,:,:)
+        !COMPLEX(DP), ALLOCATABLE :: A(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER  :: A(:,:,:,:,:,:,:)
     ENDTYPE
 
     PUBLIC :: ADD_TO

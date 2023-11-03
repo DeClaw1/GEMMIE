@@ -785,20 +785,20 @@ CONTAINS
 #endif
 
 !#define galerkin
-    SUBROUTINE GET_E_GUESS_OPT_IN_SPAN_CART(A2A_OP, E_bkg, E_guess, E_res, REL_M)
+    SUBROUTINE GET_E_GUESS_OPT_IN_SPAN_CART(N_approx, A2A_OP, E_bkg, E_guess, E_res, REL_M)
+        INTEGER, INTENT(IN) :: N_approx
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP 
         COMPLEX(DP),  INTENT(IN)::E_bkg(:,:,:,:,:,:,: )
         TYPE(COMPLEX_ARRAY_7), INTENT(IN) :: E_guess(:)
         COMPLEX(DP),  INTENT(INOUT)::E_res(:,:,:,:,:,:,:)
         REAL(DP), INTENT(OUT), OPTIONAL :: REL_M(2)
         TYPE(COMPLEX_ARRAY_7) :: F_guess(SIZE(E_guess))
-        TYPE(COMPLEX_ARRAY_7) :: F_guess2(SIZE(E_guess))
-        COMPLEX(DP) :: A(SIZE(E_guess), SIZE(E_guess))
-        COMPLEX(DP) :: B(SIZE(E_guess)), M(2)
+        COMPLEX(DP) :: A(N_approx, N_approx)
+        COMPLEX(DP) :: B(N_approx), M(2)
         INTEGER :: I, J
-
-        DO I=1, SIZE(E_guess)
-            CALL ALLOCATE_SAME_SHAPE(E_guess(I)%A, F_guess(I)%A)
+        
+        CALL ALLOCATE_TMP_ARRAYS(E_guess, F_guess)
+        DO I=1, N_approx
             CALL APPLY_OPERATOR_A2A_CART(A2A_OP, E_guess(I)%A, F_guess(I)%A, &
                APPLY_GREENS_TENSOR_TO_FIELD)
            F_guess(I)%A=E_guess(I)%A-F_guess(I)%A
@@ -809,27 +809,14 @@ CONTAINS
         CALL APPLY_A2A_LEFT_PRECONDITIONER(A2A_OP, E_res)
 
 
-#ifndef galerkin
-        DO I=1, SIZE(E_guess)
-            DO J=I, SIZE(E_guess)
+        DO I=1, N_approx
+            DO J=I, N_approx
                 A(I,J)=DOT_PRODUCT_ARR2(F_guess(I), F_guess(J))
                 A(J,I)=CONJG(A(I,J))
             ENDDO
             B(I)=DOT_PRODUCT_ARR(SIZE(E_bkg), F_guess(I)%A, E_res)
         ENDDO
-#else
-        DO I=1, SIZE(E_guess)
-            CALL ALLOCATE_SAME_SHAPE(E_guess(I)%A, F_guess2(I)%A)
-            F_guess2(I)%A=E_guess(I)%A
-            CALL APPLY_A2A_LEFT_PRECONDITIONER(A2A_OP, F_guess2(I)%A)
-        ENDDO
-        DO I=1, SIZE(E_guess)
-            DO J=1, SIZE(E_guess)
-                A(I,J)=DOT_PRODUCT_ARR2(F_guess2(I), F_guess(J))
-            ENDDO
-            B(I)=DOT_PRODUCT_ARR(SIZE(E_bkg), F_guess2(I)%A, E_res)
-        ENDDO
-#endif
+
         CALL GET_ARRAY_SUM(A, A2A_OP%mpi)
         CALL GET_ARRAY_SUM(B, A2A_OP%mpi)
 
@@ -839,7 +826,7 @@ CONTAINS
             M(2)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
 
             E_res=-E_res
-            DO I=1, SIZE(E_guess)
+            DO I=1, N_approx
                 E_res=E_res+B(I)*F_guess(I)%A
             ENDDO
 
@@ -853,8 +840,24 @@ CONTAINS
         ENDIF
 
         E_res=C_ZERO
-        DO I=1, SIZE(E_guess)
+        DO I=1, N_approx
             E_res=E_res+B(I)*E_guess(I)%A
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE ALLOCATE_TMP_ARRAYS(E_guess, F_guess)
+        TYPE(COMPLEX_ARRAY_7), INTENT(IN) :: E_guess(:)
+        TYPE(COMPLEX_ARRAY_7), INTENT(INOUT) :: F_guess(:)
+        COMPLEX(DP), POINTER  ::p2(:,:)
+        INTEGER(C_INTPTR_T) ::N1, N2
+        INTEGER :: I, ES(7)
+        N1=SIZE(E_guess(1)%A)
+        N2=SIZE(E_guess)
+        CALL ALLOCATE_GEMMIE_BUFFER(N1, N2, p2)
+        ES=SHAPE(E_guess(1)%A)
+        DO I=1, SIZE(E_guess)
+            F_guess(I)%&
+                &A(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), 1:ES(5), 1:ES(6), 1:ES(7))=>p2(:, I)
         ENDDO
     ENDSUBROUTINE
 

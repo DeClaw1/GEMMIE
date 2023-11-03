@@ -23,6 +23,7 @@ MODULE SOLVERS
     USE CARTESIAN_OPERATORS_MODULE
 
     USE MPI_UTILITIES_MODULE
+    USE ALIGNED_MEMORY_MANAGER
     USE GLOBE_SOURCES
     USE SLAE_SOLVER 
     USE INTEGRAL_OPERATORS_MODULE
@@ -2707,7 +2708,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        INTEGER :: I_src, OP_HASH, K_op, Ns
+        INTEGER :: I_src, OP_HASH, K_op, Ns, Nguess
 
         TYPE (OPERATOR_D2D_MATCH), POINTER :: A2A_SPH
         TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: A2A_CART
@@ -2733,8 +2734,6 @@ CONTAINS
             REWIND_OP=OP_cache%store_single .OR. DEALLOC_AT_EXIT
             IF (run_data%solver%ONLY_CALC_TENSORS) CYCLE ALL_SOURCES
 
-            !CALL SET_SOL_AT_PREV_PREIOD_AS_GUESS(run_data, SRC_HASH, fields)
-            !CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, SRC_HASH, fields)
             DO K_op=1, Ns
                 IF (GET_OP_HASH(run_data, K_op)/=OP_HASH) CYCLE
 
@@ -2749,8 +2748,9 @@ CONTAINS
                     CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
                 ENDIF
 
-                CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, SRC_HASH, fields)
-                CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op, fields)
+                CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, K_op, fields, Nguess)
+                CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op, Nguess,  fields)
+                CALL DEALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, K_op)
 
                 CALL STORE_E_SOL_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
 
@@ -3370,10 +3370,10 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, I_op, fields)
+    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, I_op, Nguess, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         CLASS (*), POINTER, INTENT(IN) :: A2A_OP
-        INTEGER, INTENT(IN) :: I_op
+        INTEGER, INTENT(IN) :: I_op, Nguess
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         REAL(DP) :: M(2)
         SELECTTYPE (A2A_OP)
@@ -3382,10 +3382,10 @@ CONTAINS
                 A2A_OP, fields(I_op)%E_sol_sph, fields(I_op)%E_guess_sph)
         TYPE IS (OPERATOR_D2D_MATCH_CART)
             M=-R_ONE
-            IF (ALLOCATED(fields(I_op)%E_guess_cart_arr)) THEN
+            IF (Nguess>0) THEN
 
                 CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, fields(I_op)%E_guess_cart)
-                CALL GET_E_GUESS_OPT_IN_SPAN_CART(A2A_OP, &
+                CALL GET_E_GUESS_OPT_IN_SPAN_CART(Nguess, A2A_OP, &
                     fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart_arr, &
                     fields(I_op)%E_guess_cart, M)
                 IF (M(2) <= run_data%fgmres_data%misfit) THEN
@@ -3584,160 +3584,77 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-#define test
 
-    SUBROUTINE SET_SOL_AT_PREV_PREIOD_AS_GUESS(run_data, SRC_HASH, fields)
+    SUBROUTINE SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, I_src, fields, Nguess)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: SRC_HASH
+        INTEGER, INTENT(IN) :: I_src
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
-        INTEGER :: J, K, SRC_HASH_PREV
-        INTEGER :: Iprev
-        INTEGER :: BND_SPH(4,2), BND_CART(7,2)
-
-#ifdef test
-        IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) THEN
-            DO K=SRC_HASH, SIZE(fields)
-                IF (ALLOCATED(fields(K)%E_guess_cart_arr)) DEALLOCATE(fields(K)%E_guess_cart_arr)
-                ALLOCATE(fields(K)%E_guess_cart_arr(1))
-                J=GET_OP_HASH(run_data, K)
-                IF (J/=SRC_HASH) EXIT
-                CALL ALLOCATE_SAME_SHAPE(fields(K)%E_bkg_cart, fields(K)%E_guess_cart_arr(1)%A)
-                fields(K)%E_guess_cart_arr(1)%A=fields(K)%E_bkg_cart
-            ENDDO
-            RETURN
-        ENDIF
-#else
+        INTEGER, INTENT(OUT) :: Nguess
+        INTEGER :: SRC_HASH
+        INTEGER :: J, K, I,  N_sol, N_pol, N_bkg, J0
+        Nguess=-1
         IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) RETURN
-#endif
-        SRC_HASH_PREV=GET_OP_HASH(run_data, SRC_HASH-1)
-#ifdef test
-        IF (SRC_HASH_PREV<=0) THEN
-            DO K=SRC_HASH, SIZE(fields)
-                IF (ALLOCATED(fields(K)%E_guess_cart_arr)) DEALLOCATE(fields(K)%E_guess_cart_arr)
-                ALLOCATE(fields(K)%E_guess_cart_arr(1))
-                J=GET_OP_HASH(run_data, K)
-                IF (J/=SRC_HASH) EXIT
-                CALL ALLOCATE_SAME_SHAPE(fields(K)%E_bkg_cart, fields(K)%E_guess_cart_arr(1)%A)
-                fields(K)%E_guess_cart_arr(1)%A=fields(K)%E_bkg_cart
-            ENDDO
-            RETURN
-        ENDIF
-#else
-        IF (SRC_HASH_PREV<=0) RETURN
-#endif
-        Iprev=-2
-        
-        DO K=1, SIZE(fields)
-            J=GET_OP_HASH(run_data, K)
-            IF (Iprev==-2 .AND. J==SRC_HASH_PREV) THEN
-                Iprev=K
-                EXIT
-            ENDIF
-        ENDDO
+        CALL ALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_src)
 
-        IF (fields(Iprev)%SPHERICAL) THEN
-            BND_SPH(:,1)=LBOUND(fields(Iprev)%E_sol_sph)
-            BND_SPH(:,2)=UBOUND(fields(Iprev)%E_sol_sph)
-        ELSE
-            BND_CART(:,1)=LBOUND(fields(Iprev)%E_sol_cart)
-            BND_CART(:,2)=UBOUND(fields(Iprev)%E_sol_cart)
-        ENDIF
+        SRC_HASH=GET_OP_HASH(run_data, I_src)
+        N_sol=I_src-1
 
-        K=SRC_HASH
-        IF (fields(Iprev)%SPHERICAL) THEN
-            DO J=Iprev, SRC_HASH-1
-                CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_sph, BND_SPH)
-                fields(K)%E_guess_sph=fields(J)%E_sol_sph
-                K=K+1
-            ENDDO
-        ELSE
-            DO J=Iprev, SRC_HASH-1
-#ifdef test
-                IF (ALLOCATED(fields(K)%E_guess_cart_arr)) DEALLOCATE(fields(K)%E_guess_cart_arr)
-                ALLOCATE(fields(K)%E_guess_cart_arr(2))
-                IF (ALLOCATED(fields(K)%E_guess_cart_arr)) THEN
-                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_cart_arr(1)%A, BND_CART)
-                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_cart_arr(2)%A, BND_CART)
-                    fields(K)%E_guess_cart_arr(1)%A=fields(J)%E_sol_cart
-                    fields(K)%E_guess_cart_arr(2)%A=fields(K)%E_bkg_cart
-                ELSE
-#endif
-                    CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(K)%E_guess_cart, BND_CART)
-                    fields(K)%E_guess_cart=fields(J)%E_sol_cart
-#ifdef test
-                ENDIF
-#endif
-                K=K+1
-            ENDDO
-        ENDIF
-    ENDSUBROUTINE
-
-    SUBROUTINE SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, SRC_HASH, fields)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
-        INTEGER :: J, K, I,  Nguess, Nguess2, Npol, Nbkg, J0
-
-        IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) RETURN
-        
-        Nguess=0
-
-        DO K=1, SIZE(fields)
-            J=GET_OP_HASH(run_data, K)
-            IF (J==SRC_HASH) EXIT
-            Nguess=Nguess+1
-        ENDDO
-
-        Npol=0
+        N_pol=0
         DO K=SRC_HASH, SIZE(fields)
             J=GET_OP_HASH(run_data, K)
-            IF (J==SRC_HASH) Npol=Npol+1
+            IF (J==SRC_HASH) N_pol=N_pol+1
         ENDDO
 
-        Nbkg=Npol
-!        IF (Nguess>0) Nbkg=0
         
-        CALL PRINTF_LOG('Nguess: ', [Nguess, Npol])
+        Nguess=N_sol+N_pol
+        IF (ALLOCATED(fields(I_src)%E_guess_cart))  Nguess=Nguess+1
+        CALL PRINTF_LOG('Nguess: ', [Nguess, N_sol, N_pol])
 
-        Nguess2=Nguess+Nbkg 
-        
-        IF (ALLOCATED(fields(SRC_HASH)%E_guess_cart))  Nguess2=Nguess2+1
+        J0=SRC_HASH
+        DO K=1, N_pol
+            DO J=J0, SIZE(fields)
+                IF (GET_OP_HASH(run_data, J)==SRC_HASH) THEN
+                    fields(I_src)%E_guess_cart_arr(K)%A=fields(J)%E_bkg_cart
+                    J0=J+1
+                    EXIT
+                ENDIF
+            ENDDO
+        ENDDO
 
-        IF (.NOT. ALLOCATED(fields(K)%E_guess_cart_arr)) THEN
-            ALLOCATE(fields(K)%E_guess_cart_arr(Nguess2))
-        ELSEIF (SIZE(fields(K)%E_guess_cart_arr)/=Nguess2) THEN
-            DEALLOCATE(fields(K)%E_guess_cart_arr)
-            ALLOCATE(fields(K)%E_guess_cart_arr(Nguess2))
+        DO K=1, N_sol
+            fields(I_src)%E_guess_cart_arr(K+N_pol)%A=fields(K)%E_sol_cart
+        ENDDO
+
+        IF (ALLOCATED(fields(I_src)%E_guess_cart)) THEN
+            fields(I_src)%E_guess_cart_arr(Nguess)%A=fields(I_src)%E_guess_cart
         ENDIF
-
-
-        DO I=SRC_HASH, SIZE(fields)
-            IF (GET_OP_HASH(run_data, I)==SRC_HASH) THEN
-                J0=SRC_HASH+K-1
-                DO K=1, Nbkg
-                    DO J=J0, SIZE(fields)
-                        IF (GET_OP_HASH(run_data, J)==SRC_HASH) THEN
-                            CALL ALLOCATE_SAME_SHAPE(fields(J)%E_bkg_cart, fields(I)%E_guess_cart_arr(K)%A)
-                            fields(I)%E_guess_cart_arr(K)%A=fields(J)%E_bkg_cart
-                            J0=J+1
-                            EXIT
-                        ENDIF
-                    ENDDO
-                ENDDO
-
-                DO K=1, Nguess
-                    CALL ALLOCATE_SAME_SHAPE(fields(K)%E_sol_cart,&
-                        fields(I)%E_guess_cart_arr(K+Nbkg)%A)
-                    fields(I)%E_guess_cart_arr(K+Nbkg)%A=fields(K)%E_sol_cart
-                ENDDO
-
-                DO K=Nguess+Nbkg+1, SIZE(fields(I)%E_guess_cart_arr)
-                    fields(I)%E_guess_cart_arr(K)%A=fields(I)%E_guess_cart
-                ENDDO
-            ENDIF
-        ENDDO
         
     ENDSUBROUTINE
 
+    SUBROUTINE ALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
+        INTEGER, INTENT(IN) :: I_op
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        COMPLEX(DP), POINTER  ::p2(:,:)
+        INTEGER(C_INTPTR_T) ::N1, N2
+        INTEGER :: I, ES(7), Ns
+        N1=SIZE(fields(I_op)%E_bkg_cart)
+        N2=SIZE(fields)+1
+        CALL ALLOCATE_GEMMIE_BUFFER(N1, N2, p2)
+        ES=SHAPE(fields(I_op)%E_bkg_cart)
+        Ns=SIZE(fields)
+        ALLOCATE(fields(I_op)%E_guess_cart_arr(Ns+1))
+        DO I=1, Ns+1
+            fields(I_op)%E_guess_cart_arr(I)%&
+                &A(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), 1:ES(5), 1:ES(6), 1:ES(7))=>p2(:, I)
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE DEALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
+        INTEGER, INTENT(IN) :: I_op
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        IF ( .NOT. ALLOCATED(fields(I_op)%E_guess_cart_arr)) RETURN
+        CALL FREE_GEMMIE_BUFFER(fields(I_op)%E_guess_cart_arr(1)%A)
+        DEALLOCATE(fields(I_op)%E_guess_cart_arr)
+    ENDSUBROUTINE
 
 END MODULE  
