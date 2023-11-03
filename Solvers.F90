@@ -2734,7 +2734,7 @@ CONTAINS
             IF (run_data%solver%ONLY_CALC_TENSORS) CYCLE ALL_SOURCES
 
             !CALL SET_SOL_AT_PREV_PREIOD_AS_GUESS(run_data, SRC_HASH, fields)
-            CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, SRC_HASH, fields)
+            !CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, SRC_HASH, fields)
             DO K_op=1, Ns
                 IF (GET_OP_HASH(run_data, K_op)/=OP_HASH) CYCLE
 
@@ -2749,6 +2749,7 @@ CONTAINS
                     CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
                 ENDIF
 
+                CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, SRC_HASH, fields)
                 CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op, fields)
 
                 CALL STORE_E_SOL_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
