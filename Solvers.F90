@@ -3690,8 +3690,7 @@ CONTAINS
         Npol=0
         DO K=SRC_HASH, SIZE(fields)
             J=GET_OP_HASH(run_data, K)
-            IF (J>SRC_HASH) EXIT
-            Npol=Npol+1
+            IF (J==SRC_HASH) Npol=Npol+1
         ENDDO
 
         Nbkg=Npol
@@ -3712,21 +3711,23 @@ CONTAINS
 
         ENDDO
 
-        DO I=SRC_HASH, SRC_HASH+Npol-1
-            DO K=1, Nbkg
-                CALL ALLOCATE_SAME_SHAPE(fields(SRC_HASH+K-1)%E_bkg_cart, fields(I)%E_guess_cart_arr(K)%A)
-                fields(I)%E_guess_cart_arr(K)%A=fields(SRC_HASH+K-1)%E_bkg_cart
-            ENDDO
+        DO I=SRC_HASH, SIZE(fields)
+            IF (GET_OP_HASH(run_data, I)==SRC_HASH) THEN
+                DO K=1, Nbkg
+                    CALL ALLOCATE_SAME_SHAPE(fields(SRC_HASH+K-1)%E_bkg_cart, fields(I)%E_guess_cart_arr(K)%A)
+                    fields(I)%E_guess_cart_arr(K)%A=fields(SRC_HASH+K-1)%E_bkg_cart
+                ENDDO
 
-            DO K=1, Nguess
-                CALL ALLOCATE_SAME_SHAPE(fields(K)%E_sol_cart,&
-                    fields(I)%E_guess_cart_arr(K+Nbkg)%A)
-                fields(I)%E_guess_cart_arr(K+Nbkg)%A=fields(K)%E_sol_cart
-            ENDDO
+                DO K=1, Nguess
+                    CALL ALLOCATE_SAME_SHAPE(fields(K)%E_sol_cart,&
+                        fields(I)%E_guess_cart_arr(K+Nbkg)%A)
+                    fields(I)%E_guess_cart_arr(K+Nbkg)%A=fields(K)%E_sol_cart
+                ENDDO
 
-            DO K=Nguess+Nbkg+1, SIZE(fields(I)%E_guess_cart_arr)
-                fields(I)%E_guess_cart_arr(K)%A=fields(I)%E_guess_cart
-            ENDDO
+                DO K=Nguess+Nbkg+1, SIZE(fields(I)%E_guess_cart_arr)
+                    fields(I)%E_guess_cart_arr(K)%A=fields(I)%E_guess_cart
+                ENDDO
+            ENDIF
         ENDDO
         
     ENDSUBROUTINE
