@@ -999,18 +999,21 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), POINTER, INTENT(IN) :: pE_bkg(:,:,:,:,:,:,:)
-        COMPLEX(DP), POINTER :: ptmp(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: ptmp(:,:,:,:,:,:,:), p(:)
         INTEGER :: ES(7)
+        INTEGER(C_INTPTR_T) :: N
         IF (ASSOCIATED(pE_bkg)) THEN
             ES=CSHIFT(SHAPE(pE_bkg),-1)
-            ALLOCATE(ptmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
+            N=SIZE(pE_bkg)
+            CALL ALLOCATE_GEMMIE_BUFFER(N, p)
+            ptmp(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), 1:ES(5), 1:ES(6),1:ES(7))=>p
         ELSE
             ptmp=>NULL()
         ENDIF
         CALL MOVE_ARRAY_TO_FIRST_HALF(E_bkg, mpi, ptmp)
         IF (ASSOCIATED(ptmp)) THEN
             pE_bkg=RESHAPE(ptmp, SHAPE(pE_bkg), ORDER=PERM_G_TO_P)
-            DEALLOCATE(ptmp)
+            CALL FREE_GEMMIE_BUFFER(p)
         ENDIF
     ENDSUBROUTINE
 
@@ -1026,21 +1029,25 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP),  INTENT(INOUT) :: E_sol(:,:,:,:,:,:,:)
         INTEGER, INTENT(IN), OPTIONAL  :: Lx(2), Ly(2)
-        COMPLEX(DP), ALLOCATABLE :: tmp(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: tmp(:,:,:,:,:,:,:), p(:)
         INTEGER :: ES(7)
+        INTEGER(C_INTPTR_T) :: N
         IF (ASSOCIATED(pE_sol)) THEN
             ES=CSHIFT(SHAPE(pE_sol),-1)
-            ALLOCATE(tmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
+            N=SIZE(pE_sol)
+            CALL ALLOCATE_GEMMIE_BUFFER(N, p)
+            tmp(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), 1:ES(5), 1:ES(6), 1:ES(7))=>p
             tmp=RESHAPE(pE_sol, ES, ORDER=PERM_P_TO_G)
         ELSE
             ALLOCATE(tmp(0,0,0,0,0,0,0))
+            p=>NULL()
         ENDIF
         IF (PRESENT(Lx) .AND. PRESENT(Ly)) THEN
             CALL REBALANCE_ARRAY_SUBSECTION(tmp(:,:,:,:,:,Lx(1):Lx(2),:), Ly, mpi, E_sol)
         ELSE
             CALL REBALANCE_ARRAY_SUBSECTION(tmp, [-1,-1], mpi, E_sol)
         ENDIF
-        DEALLOCATE(tmp)
+        IF (ASSOCIATED(p)) CALL FREE_GEMMIE_BUFFER(p)
     ENDSUBROUTINE
 
     SUBROUTINE CONVERT_FIELD_PGIEM2G_TO_GEMMIE_4(pEH, mpi, Lx, Ly, EH)

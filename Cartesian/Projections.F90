@@ -138,7 +138,7 @@ MODULE PROJECTIONS_MODULE
         PROCEDURE(PROJECT_FROM_CART_TO_SPH), POINTER, NOPASS :: CART_TO_SPH=>NULL()
         PROCEDURE(GET_CONVERGENCE_ANGLE), POINTER, NOPASS :: GET_ANGLE_CART=>NULL()
         PROCEDURE(GET_CONVERGENCE_ANGLE), POINTER, NOPASS :: GET_ANGLE_SPH=>NULL()
-        REAL(DP) :: add_data(5)
+        REAL(DP) :: add_data(5)=R_ZERO
         CHARACTER(len=:), ALLOCATABLE :: proj_cmd
     ENDTYPE
 
@@ -314,7 +314,7 @@ CONTAINS
             CHARACTER(len=*), PARAMETER ::GC='geoc'
 
             proj8_ptr=PROJ8_CREATE_PROJECTION(proj_cmd)
-            PROJ%add_data=TRANSFER(proj8_ptr, PROJ%add_data)
+            PROJ%add_data(2:)=TRANSFER(proj8_ptr, PROJ%add_data(2:))
             K=INDEX(proj_cmd, GC)
             IF (K==0) THEN
                 PROJ%CART_TO_SPH=>PROJ8_PROJECT_CART_TO_SPH
@@ -344,7 +344,7 @@ CONTAINS
             TYPE(C_PTR) :: proj_ptr
             TYPE(PJ_COORD_F):: coords_in
             TYPE(PJ_COORD_F):: coords_out
-            proj_ptr=TRANSFER(add_data, proj_ptr)
+            proj_ptr=TRANSFER(add_data(2:), proj_ptr)
             coords_in=proj_coord_f(phi, HALF_PI-theta, 0d0, 0d0)
             coords_out = proj_trans_f(proj_ptr, PJ_FWD, coords_in)
             y=coords_out%coords(1)
@@ -358,7 +358,7 @@ CONTAINS
             TYPE(C_PTR) :: proj_ptr
             TYPE(PJ_COORD_F):: coords_in
             TYPE(PJ_COORD_F):: coords_out
-            proj_ptr=TRANSFER(add_data, proj_ptr)
+            proj_ptr=TRANSFER(add_data(2:), proj_ptr)
             coords_in=proj_coord_f(y, x, 0d0, 0d0)
             coords_out = proj_trans_f(proj_ptr, PJ_INV, coords_in)
             phi=coords_out%coords(1)
@@ -373,7 +373,7 @@ CONTAINS
             REAL(C_DOUBLE) :: RES
             TYPE(PJ_COORD_F):: coords_in
             TYPE(PJ_FACTORS_F):: factors_out
-            proj_ptr=TRANSFER(add_data, proj_ptr)
+            proj_ptr=TRANSFER(add_data(2:), proj_ptr)
             coords_in=proj_coord_f(phi, HALF_PI-theta, 0d0, 0d0)
             factors_out = proj_factors_f(proj_ptr, coords_in)
             RES= factors_out%meridian_convergence
@@ -402,7 +402,7 @@ CONTAINS
             TYPE(C_PTR) :: proj_ptr
             TYPE(PJ_COORD_F):: coords_in
             TYPE(PJ_COORD_F):: coords_out
-            proj_ptr=TRANSFER(add_data, proj_ptr)
+            proj_ptr=TRANSFER(add_data(2:), proj_ptr)
             coords_in=proj_coord_f(phi, HALF_PI-theta, 0d0, 0d0)
             coords_out = proj_trans_f(proj_ptr, dir, coords_in)
             phi_out=coords_out%coords(1)

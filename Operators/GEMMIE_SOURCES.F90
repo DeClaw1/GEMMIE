@@ -334,36 +334,32 @@ CONTAINS
 
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_SITE_WISE_1( r, bkg, N, theta_p, phi_p, theta_s, phi_s, E, H) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_SITE_WISE_1( r, bkg, SPH_MT, theta_s, phi_s, E, H) 
         REAL(DP), INTENT(IN) :: r
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
         COMPLEX(DP), INTENT(OUT) :: E( :,: )
         COMPLEX(DP), INTENT(OUT) :: H( :,: )
         REAL(DP) :: d(1)
         d=GET_MODEL_RADIUS(bkg)-r
-        CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_SITE_WISE(SIZE(phi_s), d, bkg,&
-            N, theta_p, phi_p, theta_s, phi_s, E, H)
+        CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_SITE_WISE(SIZE(phi_s), d, bkg, SPH_MT,&
+             theta_s, phi_s, E, H)
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_SITE_WISE(Ns, d, bkg, N, theta_p, phi_p, theta_s, phi_s, E, H) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_SITE_WISE(Ns, d, bkg, SPH_MT, theta_s, phi_s, E, H) 
         INTEGER, INTENT(IN) :: Ns
         REAL(DP), INTENT(IN) :: d(:)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         REAL(DP), INTENT(IN) :: theta_s(Ns, SIZE(d)), phi_s(Ns, SIZE(d))
         COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, 1:SIZE(phi_s), SIZE(d) )
         COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, 1:SIZE(phi_s), SIZE(d) )
-        TYPE(SPH_MT_1D_DATA_SCALARS) :: SPH_MT
         INTEGER ::   I_d, I_s, Nrecv
         REAL(DP)  :: r, r0
 
         Nrecv=SIZE(phi_s)
-
-        CALL PREPARE_SPH_MT_SCALARS(d, bkg, N, theta_p, phi_p, .FALSE., SPH_MT)
+        CALL PREPARE_SPH_MT_SCALARS(d, bkg, .FALSE., SPH_MT)
         r0=GET_MODEL_RADIUS(bkg)
         DO I_d=1, SIZE(d)
             r=r0-d(I_d)
@@ -375,15 +371,13 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_GRID(bkg, r,  N, theta_p, phi_p,  theta_s, phi_s, E, H) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_GRID(bkg, r, SPH_MT,   theta_s, phi_s, E, H) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         REAL(DP), INTENT(IN) :: r
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
         COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
         COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
-        TYPE(SPH_MT_1D_DATA_SCALARS) :: SPH_MT
         INTEGER ::   I_t, I_p, Nrecv
         REAL(DP) ::  d1(1)
         
@@ -391,7 +385,7 @@ CONTAINS
 
         Nrecv=SIZE(E)
 
-        CALL PREPARE_SPH_MT_SCALARS(d1, bkg, N, theta_p, phi_p, .FALSE., SPH_MT)
+        CALL PREPARE_SPH_MT_SCALARS(d1, bkg,  .FALSE., SPH_MT)
         DO I_p=1, SIZE(phi_s)
             DO I_t=1, SIZE(theta_s)
                 CALL CALCULATE_EH_FIELD_FOR_SPH_MT_SRC(theta_s(I_t), &
@@ -400,41 +394,38 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_CART_5(PROJ, bkg, N, theta_p, phi_p, x, y, d, E, H) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_CART_5(PROJ, bkg, SPH_MT, x, y, d, E, H) 
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(IN) :: d(:)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         REAL(DP), INTENT(IN) :: x(:,:,:,:), y(:,:,:,:)
         COMPLEX(DP), INTENT(OUT) :: E(:,:,:,:,: )
         COMPLEX(DP), INTENT(OUT) :: H(:,:,:,:,: )
         INTEGER :: Ns
         Ns=SIZE(x)/SIZE(d)
-        CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_CART(PROJ, Ns, bkg, N, theta_p, phi_p, x, y, d, E, H) 
+        CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_CART(PROJ, Ns, bkg, SPH_MT, x, y, d, E, H) 
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_CART(PROJ, Ns, bkg, N, theta_p, phi_p, x, y, d, E, H) 
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SPH_MT_1D_CART(PROJ, Ns, bkg, SPH_MT, x, y, d, E, H) 
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         INTEGER, INTENT(IN) :: Ns
-        REAL(DP), INTENT(IN) :: d(:)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        TYPE(SPH_MT_1D_DATA_SCALARS), TARGET, INTENT(INOUT) :: SPH_MT
+        REAL(DP), INTENT(IN) :: d(:)
         REAL(DP), INTENT(IN) :: x(Ns, SIZE(d)), y(Ns, SIZE(d))
         COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, Ns, SIZE(d) )
         COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, Ns, SIZE(d) )
-        TYPE(SPH_MT_1D_DATA_SCALARS), TARGET :: SPH_MT
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SPH_MT_E
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SPH_MT_H
         INTEGER ::    I_d, I_s
 
-        CALL PREPARE_SPH_MT_SCALARS(d, bkg, N, theta_p, phi_p, .FALSE., SPH_MT)
+        CALL PREPARE_SPH_MT_SCALARS(d, bkg,  .FALSE., SPH_MT)
 
         p_calc_SPH_MT_E=>CALCULATE_E_FIELD_SPH_MT_WRP
         p_calc_SPH_MT_H=>CALCULATE_H_FIELD_SPH_MT_WRP
-
+        p=>SPH_MT
         DO I_d=1, SIZE(d)
             DO I_s=1, Ns
                 CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
@@ -447,20 +438,16 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_SPH(bkg, Anomaly, N,  theta_p, phi_p,  E_out)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_SPH(bkg, Anomaly, SPH_MT,  E_out)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         COMPLEX(DP), INTENT(OUT) :: E_out(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
-        TYPE(SPH_MT_1D_DATA_SCALARS) :: SPH_MT
         COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:)
-        ALLOCATE(qt_coeffs(Anomaly%Nr, 1:N, 2 ))
-        CALL GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, N, qt_coeffs)
-        SPH_MT%theta_p=theta_p
-        SPH_MT%phi_p=phi_p
-        CALL CALCULATE_MT_SPH_E_FIELD_LAT_INTEGRALS(Anomaly%Nr, N, &
+        ALLOCATE(qt_coeffs(Anomaly%Nr, 1:SPH_MT%N, 2 ))
+        CALL GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, SPH_MT%N, qt_coeffs)
+        CALL CALCULATE_MT_SPH_E_FIELD_LAT_INTEGRALS(Anomaly%Nr, SPH_MT%N, &
            Anomaly%dphi, Anomaly%phi0, Anomaly%Nphi_loc, Anomaly%thetas, &
           qt_coeffs, SPH_MT, E_out)
     ENDSUBROUTINE
@@ -509,17 +496,15 @@ CONTAINS
             p_calc_SECS, p, Ng, E_out)
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_CART(bkg, Anomaly, PROJ, N, theta_p, phi_p,  E_out)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_CART(bkg, Anomaly, PROJ, SPH_MT,  E_out)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
+        TYPE(SPH_MT_1D_DATA_SCALARS), TARGET, INTENT(INOUT) :: SPH_MT
         COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
 
         COMPLEX(DP), ALLOCATABLE :: qt_z(:,:,:)
         REAL(DP), ALLOCATABLE ::  W(:)
-        TYPE(SPH_MT_1D_DATA_SCALARS), TARGET :: SPH_MT
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SPH_MT
         INTEGER ::    Nrecv
@@ -530,10 +515,8 @@ CONTAINS
         Ng(3)=MAX(Anomaly%Py+2, 2)
         Nrecv=Ng(2)*Ng(3)*Anomaly%Nx*Anomaly%Ny
         SPH_MT%r_m=GET_MODEL_RADIUS(bkg)
-        SPH_MT%theta_p=theta_p
-        SPH_MT%phi_p=phi_p
         CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng(1), &
-            Anomaly%z, N, qt_z, SPH_MT%z, W)
+            Anomaly%z, SPH_MT%N, qt_z, SPH_MT%z, W)
 
         CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_z, SPH_MT, .TRUE.)
         DEALLOCATE(qt_z)
@@ -543,19 +526,19 @@ CONTAINS
             p_calc_SPH_MT, p, Ng, E_out)
     ENDSUBROUTINE
     
-    SUBROUTINE PREPARE_SPH_MT_SCALARS(d, bkg, N, theta_p, phi_p, only_E, SPH_MT) 
+    SUBROUTINE PREPARE_SPH_MT_SCALARS(d, bkg,  only_E, SPH_MT) 
         REAL(DP), INTENT(IN) :: d(:)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
-        INTEGER, INTENT(IN) :: N
-        REAL(DP), INTENT(IN) :: theta_p, phi_p
         LOGICAL, INTENT(IN) :: only_E
-        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(OUT) :: SPH_MT
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:)
         SPH_MT%r_m=GET_MODEL_RADIUS(bkg)
-        SPH_MT%theta_p=theta_p
-        SPH_MT%phi_p=phi_p
+        IF (ALLOCATED(SPH_MT%z)) DEALLOCATE(SPH_MT%z)
+        ALLOCATE(SPH_MT%z(SIZE(d)))
+        SPH_MT%z=d
+        ALLOCATE(qt_coeffs(  RC_E_LP:RC_H_RL, SIZE(d), SPH_MT%N))
         CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg, &
-           bkg%w/PI/R_TWO, N, d, qt_coeffs)
+           bkg%w/PI/R_TWO, SPH_MT%N, d, qt_coeffs)
         CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_coeffs, SPH_MT, only_E)
     ENDSUBROUTINE
 

@@ -302,9 +302,10 @@ CONTAINS
             TYPE (RECEIVER_TYPE),INTENT(IN)::recv
             INTEGER,INTENT(IN)::It
             COMPLEX(REALPARM),INTENT(INOUT)::f(2,2)
-            INTEGER::I,l,rl
+            INTEGER::l, rl
             COMPLEX(REALPARM)::eta_r,eta_s,zs,eta_zs,w(2),s
-            COMPLEX(REALPARM)::zr,eta_zr,eta_ds,rc(2,2)
+            COMPLEX(REALPARM)::zr,eta_zr,eta_ds
+            COMPLEX(REALPARM) :: d_eta_sr, d_z
 
             rl=recv%recv_layer
             eta_r=eta(rl)
@@ -314,10 +315,17 @@ CONTAINS
             l=anomaly%Lnumber(It)
             zs=anomaly%z(It)
             eta_s=eta(l)
-            f=EXP(eta_s*zs-eta_zr)
+            
+            d_eta_sr=(bkg%k2(rl)-bkg%k2(l))/(eta_s+eta_r)
+            d_z=zs-zr
+            f=EXP(zr*d_eta_sr+d_z*eta_s)
+
             f(2,:)=-f(2,:)*eta_r
             IF (rl<bkg%Nl) THEN
                 eta_zs=-eta_r*(C_TWO*bkg%depth(rl)-zr)+eta_s*zs
+
+                d_z=zs-(C_TWO*bkg%depth(rl)-zr)
+                eta_zs=zr*d_eta_sr+d_z*eta_s
                 s=EXP(eta_zs)
                 f(1,1)=f(1,1)+q(rl,1)*s
                 f(2,1)=f(2,1)+q(rl,1)*s*eta_r
@@ -339,16 +347,18 @@ CONTAINS
         END SUBROUTINE
 
         SUBROUTINE Calc_Recv_Part_Top(bkg,anomaly,A,p,q,eta,recv,It,f)
-            TYPE (BKG_DATA_TYPE),INTENT(IN)::bkg
-            TYPE (ANOMALY_TYPE),INTENT(IN)::anomaly
-            COMPLEX(REALPARM),INTENT(IN)::A(bkg%Nl,bkg%Nl,2)
-            COMPLEX(REALPARM),INTENT(IN)::p(bkg%Nl,2),q(bkg%Nl,2),eta(bkg%Nl)
-            TYPE (RECEIVER_TYPE),INTENT(IN)::recv
+            TYPE (BKG_DATA_TYPE), INTENT(IN) :: bkg
+            TYPE (ANOMALY_TYPE), INTENT(IN) :: anomaly
+            COMPLEX(REALPARM), INTENT(IN) :: A(bkg%Nl,bkg%Nl,2)
+            COMPLEX(REALPARM), INTENT(IN) :: p(bkg%Nl,2),q(bkg%Nl,2),eta(bkg%Nl)
+            TYPE (RECEIVER_TYPE), INTENT(IN) :: recv
             INTEGER,INTENT(IN)::It
-            COMPLEX(REALPARM),INTENT(INOUT)::f(2,2)
-            INTEGER::I,l,rl
-            COMPLEX(REALPARM)::eta_r,eta_s,zs,eta_zs,w(2),s
-            COMPLEX(REALPARM)::zr,eta_zr,eta_dr,rc(2,2)
+            COMPLEX(REALPARM), INTENT(INOUT) :: f(2,2)
+            INTEGER :: l, rl
+            COMPLEX(REALPARM) :: eta_r,  eta_s, zs, eta_zs, w(2), s
+            COMPLEX(REALPARM) :: zr, eta_zr, eta_dr, rc(2,2)
+            COMPLEX(REALPARM) :: d_eta_rs, d_z
+
 
             rl=recv%recv_layer
             eta_r=eta(rl)
@@ -358,9 +368,13 @@ CONTAINS
             l=anomaly%Lnumber(It)
             zs=anomaly%z(It-1)
             eta_s=eta(l)
-            f=EXP(-eta_s*zs+eta_zr)
+            d_eta_rs=(bkg%k2(l)-bkg%k2(rl))/(eta_r+eta_s)
+            d_z=zr-zs
+            f=EXP(zr*d_eta_rs+d_z*eta_s)
+            
             IF (l<bkg%Nl) THEN
-                eta_zs=-eta_s*(C_TWO*bkg%depth(l)-zs)+eta_zr
+                d_z=zr-(C_TWO*bkg%depth(l)-zs)
+                eta_zs=zr*d_eta_rs+d_z*eta_s
                 s=EXP(eta_zs)
                 f(:,1)=f(:,1)+q(l,1)*s
                 f(:,2)=f(:,2)+q(l,2)*s

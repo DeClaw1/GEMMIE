@@ -22,7 +22,10 @@ MODULE  SPH_MT_MODULE
     REAL(DP), PARAMETER :: s_table=1.e-2_DP
     INTEGER , PARAMETER :: s_pow_table=STEP_POW_DEFAULT
 
+    REAL(DP), PARAMETER :: NICE_SCALE=Am_to_nT/PI4
+
     TYPE SPH_MT_1D_DATA_SCALARS
+        INTEGER :: N
         REAL(DP) :: r_m
         REAL(DP), ALLOCATABLE :: z(:)
         TYPE(GREEN_SCALARS_TABLE_TYPE) ::  sc_e_lat
@@ -42,12 +45,11 @@ MODULE  SPH_MT_MODULE
 CONTAINS
 
     
-    SUBROUTINE GET_SCALARS_FOR_SPH_MT_SRC(qt_coeffs, SPH_MT, only_E)
+    SUBROUTINE GET_SCALARS_FOR_SPH_MT_SRC(qt_coeffs, SPH_MT_SRC, only_E)
         COMPLEX(DP), INTENT(IN) :: qt_coeffs(1:, RC_E_LP:, 1:)
-        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(OUT) :: SPH_MT
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT_SRC
         LOGICAL, INTENT(IN) :: only_E
 
-        REAL(DP) ::    sc
         INTEGER :: N, I, Jz, Nd
         REAL(DP), ALLOCATABLE :: C_MULTS(:)
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
@@ -56,10 +58,10 @@ CONTAINS
         N=SIZE(qt_coeffs, 3)
         Nd=SIZE(qt_coeffs, 2) 
 
-        CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT%sc_e_lat%TABLE)
-        CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT%sc_e_r%TABLE)
+        CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT_SRC%sc_e_lat%TABLE)
+        CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT_SRC%sc_e_r%TABLE)
         IF (.NOT. only_E) THEN
-            CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT%sc_h_lat%TABLE)
+            CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT_SRC%sc_h_lat%TABLE)
         ENDIF
 
         ALLOCATE(SERIES(Nd))
@@ -69,29 +71,28 @@ CONTAINS
         ALLOCATE(C_MULTS(0:N))
         
         CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
-        sc=R_ONE/PI4
 
         DO Jz=1, Nd
             DO I=1, N
-                SERIES(Jz)%S(I, 1)=qt_coeffs(RC_E_LP, Jz, I)*C_MULTS(I)*sc
+                SERIES(Jz)%S(I, 1)=qt_coeffs(RC_E_LP, Jz, I)*C_MULTS(I)*NICE_SCALE
             ENDDO
         ENDDO
-        CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT%sc_e_lat)
+        CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT_SRC%sc_e_lat)
         
         DO Jz=1, Nd
             DO I=1, N
-                SERIES(Jz)%S(I, 1)=qt_coeffs(RC_E_RL, Jz, I)*C_MULTS(I)*sc
+                SERIES(Jz)%S(I, 1)=qt_coeffs(RC_E_RL, Jz, I)*C_MULTS(I)*NICE_SCALE
             ENDDO
         ENDDO
-        CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT%sc_e_r)
+        CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT_SRC%sc_e_r)
         
         IF (.NOT. only_E) THEN
             DO Jz=1, Nd
                 DO I=1, N
-                    SERIES(Jz)%S(I, 1)=qt_coeffs(RC_H_LP, Jz, I)*C_MULTS(I)*sc
+                    SERIES(Jz)%S(I, 1)=qt_coeffs(RC_H_LP, Jz, I)*C_MULTS(I)*NICE_SCALE
                 ENDDO
             ENDDO
-            CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT%sc_h_lat)
+            CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT_SRC%sc_h_lat)
         ENDIF
 
         DEALLOCATE(C_MULTS)
@@ -122,9 +123,9 @@ CONTAINS
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_E_FIELD_FOR_SPH_MT_SRC(theta, phi, r, &
-            MT_SRC,  E)
+            SPH_MT_SRC,  E)
         REAL(DP), INTENT(IN) :: theta, phi, r
-        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: MT_SRC
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: SPH_MT_SRC
         COMPLEX(DP), INTENT(OUT) :: E(E_THETA:E_R)
         COMPLEX(DP)::v(1, 1)
         INTEGER :: II(1), Iz
@@ -133,28 +134,26 @@ CONTAINS
         REAL(DP) ::  func_corr
         REAL(DP) :: z0
 
-        z0=MT_SRC%r_m-r
-        Iz=MINLOC(ABS(MT_SRC%z-z0),1)
+        z0=SPH_MT_SRC%r_m-r
+        Iz=MINLOC(ABS(SPH_MT_SRC%z-z0),1)
 
         E=C_ZERO
-        
-        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  MT_SRC, II, &
+        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  SPH_MT_SRC, II, &
             sin_alpha, sin_beta, cos_beta, func_corr )
-
-        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, MT_SRC%sc_e_lat%TF(Iz))
+        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SPH_MT_SRC%sc_e_lat%TF(Iz))
 
         E(E_THETA )=v(1,1)*cos_beta
         E(E_PHI)=v(1,1)*sin_beta
 
-        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, MT_SRC%sc_e_r%TF(Iz))
+        v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SPH_MT_SRC%sc_e_r%TF(Iz))
         E(E_R)=v(1,1)*func_corr
 
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_H_FIELD_FOR_SPH_MT_SRC(theta, phi, r, &
-            MT_SRC,  H)
+            SPH_MT_SRC,  H)
         REAL(DP), INTENT(IN) :: theta, phi, r
-        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: MT_SRC
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: SPH_MT_SRC
         COMPLEX(DP), INTENT(OUT) :: H(H_THETA:H_R)
         
         COMPLEX(DP)::v(1, 1)
@@ -164,22 +163,22 @@ CONTAINS
         REAL(DP) ::  func_corr
         REAL(DP) :: z0
 
-        z0=MT_SRC%r_m-r
-        Iz=MINLOC(ABS(MT_SRC%z-z0),1)
+        z0=SPH_MT_SRC%r_m-r
+        Iz=MINLOC(ABS(SPH_MT_SRC%z-z0),1)
 
         H=C_ZERO
-        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  MT_SRC, II, &
+        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  SPH_MT_SRC, II, &
             sin_alpha, sin_beta, cos_beta, func_corr )
 
-        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, MT_SRC%sc_h_lat%TF(Iz))
+        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SPH_MT_SRC%sc_h_lat%TF(Iz))
         H(H_THETA)=v(1,1)*sin_beta
         H(H_PHI)=-v(1,1)*cos_beta
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EH_FIELD_FOR_SPH_MT_SRC(theta, phi, r, &
-            MT_SRC,  E, H)
+            SPH_MT_SRC,  E, H)
         REAL(DP), INTENT(IN) :: theta, phi, r
-        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: MT_SRC
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: SPH_MT_SRC
         COMPLEX(DP), INTENT(OUT) :: E(E_THETA:E_R), H(H_THETA:H_R)
         COMPLEX(DP)::v(1, 1)
         INTEGER :: II(1), Iz
@@ -188,24 +187,24 @@ CONTAINS
         REAL(DP) ::  func_corr
         REAL(DP) :: z0
 
-        z0=MT_SRC%r_m-r
-        Iz=MINLOC(ABS(MT_SRC%z-z0),1)
+        z0=SPH_MT_SRC%r_m-r
+        Iz=MINLOC(ABS(SPH_MT_SRC%z-z0),1)
 
         E=C_ZERO
         H=C_ZERO
         
-        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  MT_SRC, II, &
+        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  SPH_MT_SRC, II, &
             sin_alpha, sin_beta, cos_beta, func_corr )
 
-        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, MT_SRC%sc_e_lat%TF(Iz))
+        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SPH_MT_SRC%sc_e_lat%TF(Iz))
 
         E(E_THETA )=v(1,1)*cos_beta
         E(E_PHI)=v(1,1)*sin_beta
 
-        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, MT_SRC%sc_e_r%TF(Iz))
+        v=CALCULATE_FUNC_BY_TABLE(II, sin_alpha, SPH_MT_SRC%sc_e_r%TF(Iz))
         E(E_R)=v(1,1)*func_corr
 
-        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, MT_SRC%sc_h_lat%TF(Iz))
+        v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, SPH_MT_SRC%sc_h_lat%TF(Iz))
         H(H_THETA)=v(1,1)*sin_beta
         H(H_PHI)=-v(1,1)*cos_beta
     ENDSUBROUTINE
@@ -249,13 +248,13 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_MT_SPH_E_FIELD_LAT_INTEGRALS(Nr, N, dphi, start_phi,  Nphi, theta_s, coeffs, &
-           MT_SRC, E)
+           SPH_MT_SRC, E)
         INTEGER, INTENT(IN) :: Nr, N
         COMPLEX(DP), INTENT(IN) :: coeffs(Nr, 1:N, 2)
         REAL(DP), INTENT(IN) :: theta_s(0:)
         REAL(DP), INTENT(IN) :: dphi, start_phi
         INTEGER, INTENT(IN) :: Nphi(2)
-        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: MT_SRC
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: SPH_MT_SRC
         COMPLEX(DP), INTENT(INOUT) :: E(Nr, SIZE(theta_s)-1 , E_THETA:E_R, Nphi(1):Nphi(2)  )
         TYPE(TENSOR_COMPONENT_SERIES) :: SERIES(2)
         TYPE(GREEN_SCALARS_TABLE_TYPE) ::  E_SC
@@ -268,7 +267,6 @@ CONTAINS
         INTEGER :: I_theta, I_phi
         INTEGER :: J_theta, J_phi
         INTEGER :: I
-        REAL(DP) ::  sc
         
         CALL ALLOCATE_SERIES(N, Nr, SERIES(1))
         CALL ALLOCATE_SERIES(N, Nr, SERIES(2))
@@ -276,11 +274,10 @@ CONTAINS
 
         ALLOCATE(C_MULTS(0:N))
         CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
-        sc=R_ONE/PI4
 
         DO I=1, N
-            SERIES(1)%S(I, :)=coeffs(:, I, 1)*C_MULTS(I)*sc
-            SERIES(2)%S(I, :)=coeffs(:, I, 2)*C_MULTS(I)*sc
+            SERIES(1)%S(I, :)=coeffs(:, I, 1)*C_MULTS(I)*NICE_SCALE
+            SERIES(2)%S(I, :)=coeffs(:, I, 2)*C_MULTS(I)*NICE_SCALE
         ENDDO
         
         CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, E_SC%TABLE)
@@ -317,7 +314,7 @@ CONTAINS
                         
                         CALL CALCULATE_E_FIELD_FOR_SPH_MT_SRC_MANY(&
                             theta_g(J_theta, I_theta), phi0, &
-                            MT_SRC, E_SC, E0)
+                            SPH_MT_SRC, E_SC, E0)
 
 
                         E(:, I_theta, E_THETA, I_phi)=&
@@ -338,9 +335,9 @@ CONTAINS
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_E_FIELD_FOR_SPH_MT_SRC_MANY(theta, phi,  &
-            MT_SRC, E_SC,  E)
+            SPH_MT_SRC, E_SC,  E)
         REAL(DP), INTENT(IN) :: theta, phi
-        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: MT_SRC
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: SPH_MT_SRC
         TYPE(GREEN_SCALARS_TABLE_TYPE), INTENT(IN) :: E_SC
         COMPLEX(DP), INTENT(OUT) :: E(:,:)
         COMPLEX(DP)::v(1, SIZE(E,1))
@@ -351,7 +348,7 @@ CONTAINS
 
         E=C_ZERO
         
-        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  MT_SRC, II, &
+        CALL GET_INTERVAL_AND_ANGLES(theta, phi,  SPH_MT_SRC, II, &
             sin_alpha, sin_beta, cos_beta, func_corr )
 
         v=CALCULATE_DERIV_1_BY_TABLE(II, sin_alpha, E_SC%TF(1))

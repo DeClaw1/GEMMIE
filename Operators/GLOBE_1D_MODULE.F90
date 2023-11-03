@@ -303,8 +303,8 @@ CONTAINS
         TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
-        INTEGER :: I_n, I_d, K_n
-        INTEGER :: L_obs, L_src, N2(2)
+        INTEGER :: I_n, I_d
+        INTEGER :: L_obs, L_src
         REAL(DP) :: S_model, r_add(SIZE(d)), r0
 
         bkg=bkg_orig
@@ -329,17 +329,14 @@ CONTAINS
         Domain_shape%Nr=Domain_shape%Mr2-Domain_shape%Mr1
         CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N, Domain)
         L_src=Domain_shape%Nr
-        N2(1)=LBOUND(Domain%Layers(1)%a_bkg,2)
-        N2(2)=UBOUND(Domain%Layers(1)%a_bkg,2)
         qt_coeffs=C_ZERO
         DO I_d=1, SIZE(d)
             L_obs=GET_OBS_LAYER_INDEX(r_add(I_d), bkg%r)
             L_obs=L_obs-Domain_shape%Mr1+2
-            DO I_n=N2(1), N2(2)
+            DO I_n=1, N
                 TMP= SITE_TO_SITE_RADIAL_D2O_SINGLE_TERM(Domain, L_src, L_obs,&
                     I_n, SOURCE_ABOVE_RECIEVER)
-                K_n=I_n-N2(1)+1
-                qt_coeffs(:, I_d, K_n)=TMP*S_model*PI4
+                qt_coeffs(:, I_d, I_n)=TMP*S_model*PI4
             ENDDO
         ENDDO
     ENDSUBROUTINE
@@ -355,9 +352,9 @@ CONTAINS
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         TYPE(MPI_STATE_TYPE)     :: mpi
         COMPLEX(DP) :: TMP(RC_E_LP: RC_H_RL)
-        COMPLEX(DP) :: A(4,3,1), Et
+        COMPLEX(DP) :: A(4,3,1)
         REAL(DP) :: S_model
-        INTEGER :: I_n,  J,  Ns, Ns2, J_n
+        INTEGER :: I_n,  J,  Ns, Ns2
         Ns=UBOUND(bkg%r,1)
 
         S_model=bkg%r(Ns)**2
@@ -414,14 +411,13 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
-    SUBROUTINE GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng, z, N, qt_z, z2, W, rz) 
+    SUBROUTINE GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng, z, N, qt_z, z2, W) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         INTEGER, INTENT(IN) :: Ng
         REAL(DP), INTENT(IN) :: z(0:)
         INTEGER, INTENT(IN) :: N
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: qt_z(:,:,:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: z2(:), W(:)
-        REAL(DP), ALLOCATABLE, INTENT(OUT), OPTIONAL :: rz(:)
         INTEGER ::  Nz,  Iz, N1, N2 
 
         IF (ALLOCATED(z2)) DEALLOCATE(z2)

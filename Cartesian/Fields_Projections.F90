@@ -598,19 +598,17 @@ CONTAINS
         
         proj_data=PROJ%add_data
         proj_data(1)=PROJ%add_data(1)-z0
-
         r=proj_data(1)
         CALL PROJ%CART_TO_SPH(x0, y0, theta, phi, proj_data)
         F0=C_ZERO
         CALL calc_F(theta, phi, r, F_data, F0)
-
+        
         angle= PROJ%GET_ANGLE_SPH(theta, phi, proj_data)
         ca=COS(angle)
         sa=SIN(angle)
         F(1)=-F0(1)*ca-F0(2)*sa
         F(2)=-F0(1)*sa+F0(2)*ca
         F(3)=-F0(3)
-
     ENDSUBROUTINE
 
    PURE FUNCTION BILIN_INTERP_COMPLEX_ARRAY(x, y, dx, dy, v) RESULT(RES)

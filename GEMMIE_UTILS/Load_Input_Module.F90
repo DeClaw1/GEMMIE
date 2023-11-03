@@ -243,9 +243,7 @@ CONTAINS
         
 
         
-        IF (run_data%solver%SPHERICAL) THEN
-            run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
-        ENDIF
+        run_data%cpt=READ_COMPUTATIONAL_PARAMS(run_data%input_data)
 
         IF (.NOT. LOAD_FOR_NIE_STEP) THEN
             IF (run_data%solver%SPHERICAL) THEN
@@ -1441,13 +1439,8 @@ CONTAINS
                 Sources(I)%src_type=INSIDE_ANOMALY_SOURCE 
             CASE (OUTSIDE_ANOMALY_SOURCE_NAME)
                 Sources(I)%src_type=OUTSIDE_ANOMALY_SOURCE
-            CASE (TIPPERS_SOURCE_NAME)
-                Sources(I)%src_type=TIPPERS_SOURCE
-                IF (.NOT. SPH ) THEN
-                    CALL LOGGER("Source type "//src_type_str//" is inconsistent with CARTESIAN problem")
-                    ierror=I
-                    EXIT SOURCES_LOOP
-                ENDIF
+            CASE (TIPPERS_SOURCE_NAME, SPHERICAL_MT_SOURCE_NAME)
+                Sources(I)%src_type=SPHERICAL_MT_SOURCE
             CASE (MT_PX_SOURCE_NAME)
                 Sources(I)%src_type=MT_PX_SOURCE
                 IF ( SPH ) THEN

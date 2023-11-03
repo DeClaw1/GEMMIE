@@ -225,21 +225,21 @@ CONTAINS
 
                 IERROR=0
                 SELECT CASE (src_type)
-                CASE(SHS_SOURCE, TIPPERS_SOURCE, MT_PX_SOURCE, MT_PY_SOURCE)
-                CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
-                    CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_ANOMALY, Currents)
-                CASE (OUTSIDE_ANOMALY_SOURCE)
-                    CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_NOT_ANOMALY, Currents)
-                CASE (SECS_SOURCE)
-                    ALLOCATE( SECS_SOURCE_TYPE :: Currents%J_by_eq)
-                        SELECTTYPE (SECS_src=>Currents%J_by_eq)
-                        TYPE IS (SECS_SOURCE_TYPE)
-                            CALL READ_SECS_DATA(run_data%Sources(J)%Source_Data_fn, &
-                                SECS_src, mpi)
-                        ENDSELECT
-                CASE DEFAULT
-                    CALL PRINTF_ERR("Unsupported source type for source   ", J)
-                    STOP 8
+                    CASE(SHS_SOURCE, TIPPERS_SOURCE, MT_PX_SOURCE, MT_PY_SOURCE)
+                    CASE (RHS_SOURCE, INSIDE_ANOMALY_SOURCE)
+                        CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_ANOMALY, Currents)
+                    CASE (OUTSIDE_ANOMALY_SOURCE)
+                        CALL   LOAD_VECTOR_FIELD(run_data, J,  mpi, SOURCE_IS_NOT_ANOMALY, Currents)
+                    CASE (SECS_SOURCE)
+                        ALLOCATE( SECS_SOURCE_TYPE :: Currents%J_by_eq)
+                            SELECTTYPE (SECS_src=>Currents%J_by_eq)
+                            TYPE IS (SECS_SOURCE_TYPE)
+                                CALL READ_SECS_DATA(run_data%Sources(J)%Source_Data_fn, &
+                                    SECS_src, mpi)
+                            ENDSELECT
+                    CASE DEFAULT
+                        CALL PRINTF_ERR("Unsupported source type for source   ", J)
+                        STOP 8
                 ENDSELECT
                 IF (IERROR/=0) THEN
                     CALL LOGGER_ERROR("During loading currents")

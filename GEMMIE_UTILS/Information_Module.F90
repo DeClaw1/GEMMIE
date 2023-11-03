@@ -104,26 +104,26 @@ MODULE INFORMATION_MODULE
             IF (ALLOCATED(Sources(I)%src_type_name)) &
                 CALL LOGGER("Source type:      "//Sources(I)%src_type_name)
             SELECT CASE(Sources(I)%src_type)
-            CASE (SHS_SOURCE)
-                CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data_fn))
-                CALL LOGGER("ATTENTION !!!")
-                CALL LOGGER("Harmonics' coefficients must represent scalar POTENTIAL of external magentic field !!")
-                CALL LOGGER("Harmonics' coefficients are assumed be in nT !!")
-                CALL LOGGER("Spherical  harmonics' are assumed be Schmidt-normalized !!")
-            CASE (SECS_SOURCE)
-                CALL LOGGER("SECS-based source")
-                CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data_fn))
-            CASE (OUTSIDE_ANOMALY_SOURCE)
-                CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
-                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data_fn))
-            CASE (INSIDE_ANOMALY_SOURCE)
-                CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data_fn))
-            CASE (TIPPERS_SOURCE)
-                CALL PRINTF_LOG("Pole coordinates are ", [Sources(I)%Currents_Data%pole_theta, &
-                    Sources(I)%Currents_Data%pole_phi])
-            CASE (MT_PX_SOURCE, MT_PY_SOURCE)
-            CASE  DEFAULT
-                CALL LOGGER_ERROR("Unsupported source")
+                CASE (SHS_SOURCE)
+                    CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data_fn))
+                    CALL LOGGER("ATTENTION !!!")
+                    CALL LOGGER("Harmonics' coefficients must represent scalar POTENTIAL of external magentic field !!")
+                    CALL LOGGER("Harmonics' coefficients are assumed be in nT !!")
+                    CALL LOGGER("Spherical  harmonics' are assumed be Schmidt-normalized !!")
+                CASE (SECS_SOURCE)
+                    CALL LOGGER("SECS-based source")
+                    CALL LOGGER("Source data file: "//trim(Sources(I)%Source_Data_fn))
+                CASE (OUTSIDE_ANOMALY_SOURCE)
+                    CALL LOGGER("Source domain is decribed in "//trim(Sources(I)%Currents_Data%fname))
+                    CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data_fn))
+                CASE (INSIDE_ANOMALY_SOURCE)
+                    CALL LOGGER("Currents are will be loaded from "//trim(Sources(I)%Source_Data_fn))
+                CASE (SPHERICAL_MT_SOURCE)
+                    CALL PRINTF_LOG("Pole coordinates are ", [Sources(I)%Currents_Data%pole_theta, &
+                        Sources(I)%Currents_Data%pole_phi])
+                CASE (MT_PX_SOURCE, MT_PY_SOURCE)
+                CASE  DEFAULT
+                    CALL LOGGER_ERROR("Unsupported source")
             ENDSELECT
 
             IF (ALLOCATED(Sources(I)%guess_path)) THEN
