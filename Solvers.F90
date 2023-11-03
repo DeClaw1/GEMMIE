@@ -3675,7 +3675,7 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
-        INTEGER :: J, K, I,  Nguess, Nguess2, Npol, Nbkg
+        INTEGER :: J, K, I,  Nguess, Nguess2, Npol, Nbkg, J0
 
         IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) RETURN
         
@@ -3698,24 +3698,30 @@ CONTAINS
         
         CALL PRINTF_LOG('Nguess: ', [Nguess, Npol])
 
-        DO K=SRC_HASH, SRC_HASH+Npol-1
-            
-            Nguess2=Nguess+Nbkg 
-            IF (ALLOCATED(fields(K)%E_guess_cart))  Nguess2=Nguess+Nbkg+1
-            IF (.NOT. ALLOCATED(fields(K)%E_guess_cart_arr)) THEN
-                ALLOCATE(fields(K)%E_guess_cart_arr(Nguess2))
-            ELSEIF (SIZE(fields(K)%E_guess_cart_arr)/=Nguess2) THEN
-                DEALLOCATE(fields(K)%E_guess_cart_arr)
-                ALLOCATE(fields(K)%E_guess_cart_arr(Nguess2))
-            ENDIF
+        Nguess2=Nguess+Nbkg 
+        
+        IF (ALLOCATED(fields(SRC_HASH)%E_guess_cart))  Nguess2=Nguess2+1
 
-        ENDDO
+        IF (.NOT. ALLOCATED(fields(K)%E_guess_cart_arr)) THEN
+            ALLOCATE(fields(K)%E_guess_cart_arr(Nguess2))
+        ELSEIF (SIZE(fields(K)%E_guess_cart_arr)/=Nguess2) THEN
+            DEALLOCATE(fields(K)%E_guess_cart_arr)
+            ALLOCATE(fields(K)%E_guess_cart_arr(Nguess2))
+        ENDIF
+
 
         DO I=SRC_HASH, SIZE(fields)
             IF (GET_OP_HASH(run_data, I)==SRC_HASH) THEN
+                J0=SRC_HASH+K-1
                 DO K=1, Nbkg
-                    CALL ALLOCATE_SAME_SHAPE(fields(SRC_HASH+K-1)%E_bkg_cart, fields(I)%E_guess_cart_arr(K)%A)
-                    fields(I)%E_guess_cart_arr(K)%A=fields(SRC_HASH+K-1)%E_bkg_cart
+                    DO J=J0, SIZE(fields)
+                        IF (GET_OP_HASH(run_data, J)==SRC_HASH) THEN
+                            CALL ALLOCATE_SAME_SHAPE(fields(J)%E_bkg_cart, fields(I)%E_guess_cart_arr(K)%A)
+                            fields(I)%E_guess_cart_arr(K)%A=fields(J)%E_bkg_cart
+                            J0=J+1
+                            EXIT
+                        ENDIF
+                    ENDDO
                 ENDDO
 
                 DO K=1, Nguess
