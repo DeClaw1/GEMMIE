@@ -843,6 +843,7 @@ CONTAINS
         DO I=1, N_approx
             E_res=E_res+B(I)*E_guess(I)%A
         ENDDO
+        CALL FREE_GEMMIE_BUFFER(F_guess(1)%A)
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_TMP_ARRAYS(E_guess, F_guess)

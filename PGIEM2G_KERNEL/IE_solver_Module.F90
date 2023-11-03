@@ -291,6 +291,7 @@ MODULE IE_SOLVER_MODULE
         full_time=GetTime()-full_time
         ie_op%counter%solving=full_time
         CALL PRINT_SOLVING_INFO(info)
+        CALL CHECK_MEM2('PGIEM2G after FGMRES', mpi%me,0,mpi%comm)
     END SUBROUTINE
 
 #ifndef IBM_Bluegene

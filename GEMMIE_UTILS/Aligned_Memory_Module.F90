@@ -200,8 +200,11 @@ CONTAINS
     SUBROUTINE ALLOCATE_ELEM(length, elem)
         INTEGER(C_INTPTR_T), INTENT(IN) :: length
         TYPE( MEM_LIST_ELEM), POINTER,  INTENT(INOUT) :: elem
+        COMPLEX(DP), POINTER :: p(:)
         ALLOCATE(elem)
         elem%ptr=fftw_alloc_complex(length)
+        CALL C_F_POINTER(elem%ptr, p, [length])
+        p=C_ZERO
         elem%mem_len=length
         elem%next=>NULL()
         ALLOC_LEN=ALLOC_LEN+length
