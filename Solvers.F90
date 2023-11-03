@@ -3591,13 +3591,12 @@ CONTAINS
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         INTEGER, INTENT(OUT) :: Nguess
         INTEGER :: SRC_HASH
-        INTEGER :: J, K, I,  N_sol, N_pol, N_bkg, J0
+        INTEGER :: J, K,   N_sol, N_pol,  J0
         Nguess=-1
         IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) RETURN
         CALL ALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_src)
 
         SRC_HASH=GET_OP_HASH(run_data, I_src)
-        N_sol=I_src-1
 
         N_pol=0
         DO K=SRC_HASH, SIZE(fields)
@@ -3606,9 +3605,6 @@ CONTAINS
         ENDDO
 
         
-        Nguess=N_sol+N_pol
-        IF (ALLOCATED(fields(I_src)%E_guess_cart))  Nguess=Nguess+1
-        CALL PRINTF_LOG('Nguess: ', [Nguess, N_sol, N_pol])
 
         J0=SRC_HASH
         DO K=1, N_pol
@@ -3621,14 +3617,21 @@ CONTAINS
             ENDDO
         ENDDO
 
-        DO K=1, N_sol
-            fields(I_src)%E_guess_cart_arr(K+N_pol)%A=fields(K)%E_sol_cart
+        N_sol=0
+        DO K=1, SIZE(fields)
+            IF (ALLOCATED(fields(K)%E_sol_cart)) THEN
+                N_sol=N_sol+1
+                fields(I_src)%E_guess_cart_arr(N_pol+N_sol)%A=fields(K)%E_sol_cart
+            ENDIF
         ENDDO
 
+        Nguess=N_sol+N_pol
         IF (ALLOCATED(fields(I_src)%E_guess_cart)) THEN
+            Nguess=Nguess+1
             fields(I_src)%E_guess_cart_arr(Nguess)%A=fields(I_src)%E_guess_cart
         ENDIF
         
+        CALL PRINTF_LOG('Nguess: ', [Nguess, N_sol, N_pol])
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
