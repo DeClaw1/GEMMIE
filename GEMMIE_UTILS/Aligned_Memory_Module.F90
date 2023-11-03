@@ -190,7 +190,7 @@ CONTAINS
         IF (.NOT. ASSOCIATED(elem)) THEN
             CALL ALLOCATE_ELEM(length, elem)
         ELSE
-            IN_USE_LEN=IN_USE_LEN+length
+            IN_USE_LEN=IN_USE_LEN+elem%mem_len
         ENDIF
         elem%next=>mem_pull%mem_in_use
         mem_pull%mem_in_use=>elem

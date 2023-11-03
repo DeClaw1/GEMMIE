@@ -2209,13 +2209,13 @@ CONTAINS
 #ifndef new_sph_mt 
             CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
 #else
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_SPH(run_data,  SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_SPH(run_data, mpi,  SRC_HASH, fields)
 #endif
         ELSE
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_CART(run_data, mpi, SRC_HASH, Currents, fields)
 #ifdef new_sph_mt 
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data,  SRC_HASH,  fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data, mpi,  SRC_HASH,  fields)
 #endif
         ENDIF
 
@@ -2315,9 +2315,10 @@ CONTAINS
 
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_SPH(run_data,  SRC_HASH, fields)
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_SPH(run_data, mpi,  SRC_HASH, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: I, Ns 
         TYPE (BACKGROUND_TYPE) :: bkg
@@ -2336,6 +2337,7 @@ CONTAINS
             SPH_MT%N=run_data%cpt%Nterms_RC
             SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
             SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
+            SPH_MT%mpi=mpi
             CALL ALLOCATE_E_BKG(run_data, I, fields)
             
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
@@ -2395,9 +2397,10 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data,  SRC_HASH, fields)
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data, mpi,  SRC_HASH, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: I, Ns 
         TYPE (BACKGROUND_TYPE) :: bkg
@@ -2429,6 +2432,7 @@ CONTAINS
             SPH_MT%N=run_data%cpt%Nterms_RC
             SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
             SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
+            SPH_MT%mpi=mpi
             CALL CALCULATE_RHS_FOR_IE_SPH_MT_SRC(bkg, run_data%Cart_Anomaly,&
                 PROJ,  SPH_MT,  fields(I)%E_bkg_cart)
         ENDDO
@@ -3327,6 +3331,7 @@ CONTAINS
         SPH_MT%N=run_data%cpt%Nterms_RC
         SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
         SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
+        SPH_MT%mpi=mpi
         
         bkg=run_data%bkg_sph
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)

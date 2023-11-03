@@ -291,19 +291,19 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg_orig, freq, N, d, qt_coeffs)
+    SUBROUTINE GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg_orig, freq, N, d, mpi, qt_coeffs)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg_orig
         REAL(DP), INTENT(IN) :: freq
         INTEGER, INTENT(IN) :: N
         REAL(DP), INTENT(IN) :: d(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: qt_coeffs(1:, 1:, 1:)
 
-        TYPE(MPI_STATE_TYPE) :: mpi
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
         COMPLEX(DP) :: TMP(RC_E_LP:RC_H_RL)
-        INTEGER :: I_n, I_d
+        INTEGER :: I_n, I_d, N2(2)
         INTEGER :: L_obs, L_src
         REAL(DP) :: S_model, r_add(SIZE(d)), r0
 
@@ -330,31 +330,33 @@ CONTAINS
         CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg, mpi,  N, Domain)
         L_src=Domain_shape%Nr
         qt_coeffs=C_ZERO
+
+        N2=GET_SUB_ARRAY_INDEXES(N, mpi)
         DO I_d=1, SIZE(d)
             L_obs=GET_OBS_LAYER_INDEX(r_add(I_d), bkg%r)
             L_obs=L_obs-Domain_shape%Mr1+2
-            DO I_n=1, N
+            DO I_n=N2(1), N2(2)
                 TMP= SITE_TO_SITE_RADIAL_D2O_SINGLE_TERM(Domain, L_src, L_obs,&
                     I_n, SOURCE_ABOVE_RECIEVER)
-                qt_coeffs(:, I_d, I_n)=TMP*S_model*PI4
+                qt_coeffs(:, I_d, I_n-N2(1)+1)=TMP*S_model*PI4
             ENDDO
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, N, tot_coeffs) 
+    SUBROUTINE GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, N, mpi, tot_coeffs) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         INTEGER, INTENT(IN) :: N
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(INOUT) :: tot_coeffs(Anomaly%Nr, 1:N, 2)
 
         TYPE(SPH_DOMAIN_SHAPE_TYPE) :: Domain_shape
         TYPE(BACKGROUND_TYPE)   :: bkg2
         TYPE(RADIAL_OPERATOR_TYPE)::Domain
-        TYPE(MPI_STATE_TYPE)     :: mpi
         COMPLEX(DP) :: TMP(RC_E_LP: RC_H_RL)
         COMPLEX(DP) :: A(4,3,1)
         REAL(DP) :: S_model
-        INTEGER :: I_n,  J,  Ns, Ns2
+        INTEGER :: I_n,  J,  Ns, Ns2, N2(2)
         Ns=UBOUND(bkg%r,1)
 
         S_model=bkg%r(Ns)**2
@@ -364,7 +366,8 @@ CONTAINS
         CALL CREATE_RADIAL_DOMAIN(Domain_shape, bkg2, mpi,  N, Domain)
         Ns2=GET_OBS_LAYER_INDEX(bkg%r(Ns), Domain_shape%r)
         tot_coeffs=C_ZERO
-        DO I_n=1, N
+        N2=GET_SUB_ARRAY_INDEXES(N, mpi)
+        DO I_n=N2(1), N2(2)
             DO J=1, Anomaly%Nr
                 ASSOCIATE(z=>Domain%Layers(J)%Spherical_Layer%z2,&
                         &s=>Domain%Layers(J)%Spherical_Layer%s,&
@@ -373,9 +376,9 @@ CONTAINS
                     CALL INTEGRATE_RADIAL_D2O_SINGLE_TERM(domain, J,  Ns2, I_n, A(:,:,1),&
                         RECIEVER_ABOVE_SOURCE, TMP ) !We use reciprocity ))
 
-                    tot_coeffs(J, I_n, 1)=TMP(RC_E_LP)*S_model*PI4&
+                    tot_coeffs(J, I_n-N2(1)+1, 1)=TMP(RC_E_LP)*S_model*PI4&
                         /GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
-                    tot_coeffs(J, I_n, 2)=TMP(RC_E_RL)*S_model*PI4&
+                    tot_coeffs(J, I_n-N2(1)+1, 2)=TMP(RC_E_RL)*S_model*PI4&
                         /GET_LAYER_VR(Domain%Layers(J)%Spherical_Layer)
                 END ASSOCIATE
             ENDDO
@@ -411,21 +414,23 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
-    SUBROUTINE GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng, z, N, qt_z, z2, W) 
+    SUBROUTINE GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng, z, N, mpi, qt_z, z2, W) 
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         INTEGER, INTENT(IN) :: Ng
         REAL(DP), INTENT(IN) :: z(0:)
         INTEGER, INTENT(IN) :: N
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: qt_z(:,:,:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: z2(:), W(:)
-        INTEGER ::  Nz,  Iz, N1, N2 
+        INTEGER ::  Nz,  Iz, N1, N2, M2(2) 
 
         IF (ALLOCATED(z2)) DEALLOCATE(z2)
         IF (ALLOCATED(W)) DEALLOCATE(W)
         Nz=SIZE(z)-1
         ALLOCATE(z2(Ng*Nz), W(Ng*Nz))
         IF (ALLOCATED(qt_z)) DEALLOCATE(qt_z)
-        ALLOCATE(qt_z(RC_E_LP:RC_H_RL, Ng*Nz, 1:N))
+        M2=GET_SUB_ARRAY_INDEXES(N, mpi)
+        ALLOCATE(qt_z(RC_E_LP:RC_H_RL, Ng*Nz, M2(1):M2(2)))
         DO Iz=1, Nz
             N1=(Iz-1)*Ng+1
             N2=N1+Ng-1
@@ -433,7 +438,7 @@ CONTAINS
             W(N1:N2)=W(N1:N2)/(z(Iz)-z(Iz-1))
         ENDDO
         CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg, &
-           bkg%w/PI/R_TWO, N, z2, qt_z)
+           bkg%w/PI/R_TWO, N, z2, mpi,  qt_z)
 
     ENDSUBROUTINE
 

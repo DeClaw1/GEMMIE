@@ -445,8 +445,10 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) :: E_out(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
         COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:)
-        ALLOCATE(qt_coeffs(Anomaly%Nr, 1:SPH_MT%N, 2 ))
-        CALL GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, SPH_MT%N, qt_coeffs)
+        INTEGER ::N2(2)
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT%N, SPH_MT%mpi)
+        ALLOCATE(qt_coeffs(Anomaly%Nr, N2(1):N2(2), 2 ))
+        CALL GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, SPH_MT%N, SPH_MT%mpi, qt_coeffs)
         CALL CALCULATE_MT_SPH_E_FIELD_LAT_INTEGRALS(Anomaly%Nr, SPH_MT%N, &
            Anomaly%dphi, Anomaly%phi0, Anomaly%Nphi_loc, Anomaly%thetas, &
           qt_coeffs, SPH_MT, E_out)
@@ -516,7 +518,7 @@ CONTAINS
         Nrecv=Ng(2)*Ng(3)*Anomaly%Nx*Anomaly%Ny
         SPH_MT%r_m=GET_MODEL_RADIUS(bkg)
         CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng(1), &
-            Anomaly%z, SPH_MT%N, qt_z, SPH_MT%z, W)
+            Anomaly%z, SPH_MT%N, SPH_MT%mpi, qt_z, SPH_MT%z, W)
 
         CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_z, SPH_MT, .TRUE.)
         DEALLOCATE(qt_z)
@@ -532,13 +534,15 @@ CONTAINS
         LOGICAL, INTENT(IN) :: only_E
         TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:)
+        INTEGER :: N2(2)
         SPH_MT%r_m=GET_MODEL_RADIUS(bkg)
         IF (ALLOCATED(SPH_MT%z)) DEALLOCATE(SPH_MT%z)
         ALLOCATE(SPH_MT%z(SIZE(d)))
         SPH_MT%z=d
-        ALLOCATE(qt_coeffs(  RC_E_LP:RC_H_RL, SIZE(d), SPH_MT%N))
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT%N, SPH_MT%mpi)
+        ALLOCATE(qt_coeffs(  RC_E_LP:RC_H_RL, SIZE(d), N2(1):N2(2)))
         CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg, &
-           bkg%w/PI/R_TWO, SPH_MT%N, d, qt_coeffs)
+           bkg%w/PI/R_TWO, SPH_MT%N, d, SPH_MT%mpi, qt_coeffs)
         CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_coeffs, SPH_MT, only_E)
     ENDSUBROUTINE
 

@@ -32,6 +32,7 @@ MODULE  SPH_MT_MODULE
         TYPE(GREEN_SCALARS_TABLE_TYPE) ::  sc_e_r
         TYPE(GREEN_SCALARS_TABLE_TYPE) ::  sc_h_lat
         REAL(DP) :: theta_p, phi_p
+        TYPE(MPI_STATE_TYPE) :: mpi
     ENDTYPE
     PUBLIC :: SPH_MT_1D_DATA_SCALARS
     PUBLIC :: GET_SCALARS_FOR_SPH_MT_SRC
@@ -50,12 +51,11 @@ CONTAINS
         TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT_SRC
         LOGICAL, INTENT(IN) :: only_E
 
-        INTEGER :: N, I, Jz, Nd
+        INTEGER ::  I, Jz, Nd, N2(2), J
         REAL(DP), ALLOCATABLE :: C_MULTS(:)
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
 
 
-        N=SIZE(qt_coeffs, 3)
         Nd=SIZE(qt_coeffs, 2) 
 
         CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT_SRC%sc_e_lat%TABLE)
@@ -64,35 +64,38 @@ CONTAINS
             CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, SPH_MT_SRC%sc_h_lat%TABLE)
         ENDIF
 
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT_SRC%N, SPH_MT_SRC%mpi)
         ALLOCATE(SERIES(Nd))
         DO I=1, Nd
-            CALL ALLOCATE_SERIES(N, 1,  SERIES(I))
+            CALL ALLOCATE_SERIES2(SPH_MT_SRC%N, 1,  N2, SERIES(I))
         ENDDO
-        ALLOCATE(C_MULTS(0:N))
+        ALLOCATE(C_MULTS(0:SPH_MT_SRC%N))
         
         CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
-
         DO Jz=1, Nd
-            DO I=1, N
-                SERIES(Jz)%S(I, 1)=qt_coeffs(RC_E_LP, Jz, I)*C_MULTS(I)*NICE_SCALE
+            DO I=1, SIZE(qt_coeffs,3)
+                J=N2(1)+I-1
+                SERIES(Jz)%S(J, 1)=qt_coeffs(RC_E_LP, Jz, I)*C_MULTS(J)*NICE_SCALE
             ENDDO
         ENDDO
-        CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT_SRC%sc_e_lat)
+        CALL SERIES_TO_TABLE_FUNC_BY_PARTS(SERIES, SPH_MT_SRC%sc_e_lat, SPH_MT_SRC%mpi, 1)
         
         DO Jz=1, Nd
-            DO I=1, N
-                SERIES(Jz)%S(I, 1)=qt_coeffs(RC_E_RL, Jz, I)*C_MULTS(I)*NICE_SCALE
+            DO I=1, SIZE(qt_coeffs,3)
+                J=N2(1)+I-1
+                SERIES(Jz)%S(J, 1)=qt_coeffs(RC_E_RL, Jz, I)*C_MULTS(J)*NICE_SCALE
             ENDDO
         ENDDO
-        CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT_SRC%sc_e_r)
+        CALL SERIES_TO_TABLE_FUNC_BY_PARTS(SERIES, SPH_MT_SRC%sc_e_r, SPH_MT_SRC%mpi, 1)
         
         IF (.NOT. only_E) THEN
             DO Jz=1, Nd
-                DO I=1, N
-                    SERIES(Jz)%S(I, 1)=qt_coeffs(RC_H_LP, Jz, I)*C_MULTS(I)*NICE_SCALE
+                DO I=1, SIZE(qt_coeffs,3)
+                    J=N2(1)+I-1
+                    SERIES(Jz)%S(J, 1)=qt_coeffs(RC_H_LP, Jz, I)*C_MULTS(J)*NICE_SCALE
                 ENDDO
             ENDDO
-            CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, SPH_MT_SRC%sc_h_lat)
+            CALL SERIES_TO_TABLE_FUNC_BY_PARTS(SERIES, SPH_MT_SRC%sc_h_lat, SPH_MT_SRC%mpi, 1)
         ENDIF
 
         DEALLOCATE(C_MULTS)
@@ -266,23 +269,25 @@ CONTAINS
         REAL(DP) ::  phi0, s_theta
         INTEGER :: I_theta, I_phi
         INTEGER :: J_theta, J_phi
-        INTEGER :: I
+        INTEGER :: I, N2(2), J
         
-        CALL ALLOCATE_SERIES(N, Nr, SERIES(1))
-        CALL ALLOCATE_SERIES(N, Nr, SERIES(2))
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT_SRC%N, SPH_MT_SRC%mpi)
+        CALL ALLOCATE_SERIES2(N, Nr, N2, SERIES(1))
+        CALL ALLOCATE_SERIES2(N, Nr, N2, SERIES(2))
         E=C_ZERO
 
         ALLOCATE(C_MULTS(0:N))
         CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
 
-        DO I=1, N
-            SERIES(1)%S(I, :)=coeffs(:, I, 1)*C_MULTS(I)*NICE_SCALE
-            SERIES(2)%S(I, :)=coeffs(:, I, 2)*C_MULTS(I)*NICE_SCALE
+        DO I=1, SIZE(coeffs,2)
+            J=I+N2(1)-1
+            SERIES(1)%S(J, :)=coeffs(:, I, 1)*C_MULTS(J)*NICE_SCALE
+            SERIES(2)%S(J, :)=coeffs(:, I, 2)*C_MULTS(J)*NICE_SCALE
         ENDDO
         
         CALL CREATE_SYMM_TABLE_STRUCTURE( s_table, s_pow_table, E_SC%TABLE)
         E_SC%TENSOR_TYPE=COLLOC_KERNEL
-        CALL SERIES_TO_TABLE_FUNC_SERIAL(SERIES, E_SC)
+        CALL SERIES_TO_TABLE_FUNC_BY_PARTS(SERIES, E_SC, SPH_MT_SRC%mpi)
 
         E=C_ZERO
         

@@ -64,7 +64,7 @@ CONTAINS
         INTEGER :: Np, Iz 
         REAL(DP) :: z(0:Anomaly%Nr)
         
-        CALL GET_RADIAL_AVERAGED_QT_FOR_E(bkg, Anomaly, N, Nm, qt_av) 
+        CALL GET_RADIAL_AVERAGED_QT_LT_FOR_E(bkg, Anomaly, N, Nm, qt_av) 
         Np=0
         z=bkg%r(UBOUND(bkg%r,1))-Anomaly%r
         z=z(Anomaly%Nr:0:-1)
