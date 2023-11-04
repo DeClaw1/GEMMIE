@@ -14,7 +14,7 @@ MODULE  SPH_MT_MODULE
     USE CARTESIAN_DATA_TYPES
     USE CARTESIAN_OPERATORS_MODULE
     USE FIELDS_PROJECTIONS_MODULE
-
+    USE ALIGNED_MEMORY_MANAGER
 
     IMPLICIT NONE
     PRIVATE
@@ -26,6 +26,9 @@ MODULE  SPH_MT_MODULE
 
     TYPE SPH_MT_1D_DATA_SCALARS
         INTEGER :: N
+        REAL(DP) :: h1=10e3_DP
+        REAL(DP) :: h2=50e3_DP
+        REAL(DP) :: sig_air=AIR_CONDUCTIVITY
         REAL(DP) :: r_m
         REAL(DP), ALLOCATABLE :: z(:)
         TYPE(GREEN_SCALARS_TABLE_TYPE) ::  sc_e_lat
@@ -43,16 +46,18 @@ MODULE  SPH_MT_MODULE
     PUBLIC :: CALCULATE_EH_FIELD_FOR_SPH_MT_SRC
     PUBLIC :: CALCULATE_MT_SPH_E_FIELD_LAT_INTEGRALS    
 
+    PUBLIC ::CALCULATE_EH_AT_THETA 
 CONTAINS
 
     
     SUBROUTINE GET_SCALARS_FOR_SPH_MT_SRC(qt_coeffs, SPH_MT_SRC, only_E)
-        COMPLEX(DP), INTENT(IN) :: qt_coeffs(1:, RC_E_LP:, 1:)
+        COMPLEX(DP), INTENT(IN) :: qt_coeffs(RC_E_LP:, 1:,  1:)
         TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT_SRC
         LOGICAL, INTENT(IN) :: only_E
 
         INTEGER ::  I, Jz, Nd, N2(2), J
-        REAL(DP), ALLOCATABLE :: C_MULTS(:)
+        REAL(DP), POINTER :: p(:)
+        REAL(DP), POINTER :: C_MULTS(:)
         TYPE(TENSOR_COMPONENT_SERIES), ALLOCATABLE :: SERIES(:)
 
 
@@ -69,7 +74,8 @@ CONTAINS
         DO I=1, Nd
             CALL ALLOCATE_SERIES2(SPH_MT_SRC%N, 1,  N2, SERIES(I))
         ENDDO
-        ALLOCATE(C_MULTS(0:SPH_MT_SRC%N))
+        CALL ALLOCATE_GEMMIE_BUFFER(SPH_MT_SRC%N+1, p)
+        C_MULTS(0:SPH_MT_SRC%N)=>p
         
         CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
         DO Jz=1, Nd
@@ -98,10 +104,59 @@ CONTAINS
             CALL SERIES_TO_TABLE_FUNC_BY_PARTS(SERIES, SPH_MT_SRC%sc_h_lat, SPH_MT_SRC%mpi, 1)
         ENDIF
 
-        DEALLOCATE(C_MULTS)
         CALL DEALLOCATE_SERIES(SERIES)
         DEALLOCATE(SERIES)
+        CALL FREE_GEMMIE_BUFFER(p)
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_EH_AT_THETA(qt_coeffs, theta, SPH_MT_SRC, E, H)
+        COMPLEX(DP), INTENT(IN) :: qt_coeffs(RC_E_LP:, 1:,  1:)
+        REAL(DP), INTENT(IN) :: theta
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(IN) :: SPH_MT_SRC
+        COMPLEX(DP), INTENT(OUT) :: E(E_THETA:E_R), H(H_THETA:H_R)
 
+        INTEGER ::  I,  N2(2) , J
+        REAL(DP), POINTER :: p(:)
+        REAL(DP), POINTER :: C_MULTS(:)
+        COMPLEX(DP), POINTER :: a(:)
+
+
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT_SRC%N, SPH_MT_SRC%mpi)
+        CALL ALLOCATE_GEMMIE_BUFFER(SPH_MT_SRC%N+1, p)
+        C_MULTS(0:SPH_MT_SRC%N)=>p
+        ALLOCATE(C_MULTS(0:SPH_MT_SRC%N))
+        CALL ALLOCATE_GEMMIE_BUFFER(SPH_MT_SRC%N, a)
+        
+        CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
+        a=C_ZERO
+        DO I=N2(1), N2(2)
+            J=I-N2(1)+1
+            a(I)=qt_coeffs(RC_E_LP, 1,  J)*C_MULTS(I)*NICE_SCALE
+        ENDDO
+        CALL GATHER_ARRAY(a, SPH_MT_SRC%mpi)
+        CALL CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(a, R_ZERO, R_ZERO, &
+            theta, R_ZERO,  E(E_THETA), E(E_PHI))
+
+        E(E_THETA)=-E(E_THETA)
+        E(E_PHI)=-E(E_PHI)
+        DO I=N2(1), N2(2)
+            J=I-N2(1)+1
+            a(I)=qt_coeffs(RC_E_RL, 1,  J)*C_MULTS(I)*NICE_SCALE
+        ENDDO
+        CALL GATHER_ARRAY(a, SPH_MT_SRC%mpi)
+        CALL CALCULATE_TOTAL_RAD_FIELD_FOR_SYMMETRIC_SOURCE(a, R_ZERO, R_ZERO, &
+            theta, R_ZERO,  E(E_R))
+        
+        DO I=N2(1), N2(2)
+            J=I-N2(1)+1
+            a(I)=qt_coeffs(RC_H_LP, 1,  J)*C_MULTS(I)*NICE_SCALE
+        ENDDO
+        CALL GATHER_ARRAY(a, SPH_MT_SRC%mpi)
+        CALL CALCULATE_TOTAL_LAT_FIELD_FOR_SYMMETRIC_SOURCE(a, R_ZERO, R_ZERO, &
+            theta, R_ZERO,  H(H_PHI), H(H_THETA))
+        H(H_R)=C_ZERO
+        CALL FREE_GEMMIE_BUFFER(p)
+        CALL FREE_GEMMIE_BUFFER(a)
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_E_FIELD_SPH_MT_WRP(theta, phi, r, p, E)
@@ -262,7 +317,8 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: E(Nr, SIZE(theta_s)-1 , E_THETA:E_R, Nphi(1):Nphi(2)  )
         TYPE(TENSOR_COMPONENT_SERIES) :: SERIES(2)
         TYPE(GREEN_SCALARS_TABLE_TYPE) ::  E_SC
-        REAL(DP), ALLOCATABLE :: C_MULTS(:)
+        REAL(DP), POINTER :: p(:)
+        REAL(DP), POINTER :: C_MULTS(:)
         COMPLEX(DP) :: E0(Nr, 3)
         INTEGER, PARAMETER :: Ng=4
         REAL(DP), ALLOCATABLE  :: W_theta(:,:), theta_g(:,:)
@@ -277,7 +333,8 @@ CONTAINS
         CALL ALLOCATE_SERIES2(N, Nr, N2, SERIES(2))
         E=C_ZERO
 
-        ALLOCATE(C_MULTS(0:N))
+        CALL ALLOCATE_GEMMIE_BUFFER(SPH_MT_SRC%N+1, p)
+        C_MULTS(0:SPH_MT_SRC%N)=>p
         CALL TIPPERS_SERIES_CORRECTORS(C_MULTS)
 
         DO I=1, SIZE(coeffs,2)
@@ -291,6 +348,7 @@ CONTAINS
         CALL SERIES_TO_TABLE_FUNC_BY_PARTS(SERIES, E_SC, SPH_MT_SRC%mpi)
 
         CALL DEALLOCATE_SERIES(SERIES)
+        CALL FREE_GEMMIE_BUFFER(p)
         E=C_ZERO
         
         

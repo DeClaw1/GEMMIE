@@ -9,7 +9,7 @@ MODULE  GLOBE_1D_MODULE
     USE SPHERICAL_BESSEL_SINGLE_INTEGRATION_MODULE
     USE GAUSS_INTEGRATION_MODULE
     USE LEGENDRE_POLYNOMIALS
-    
+    USE ALIGNED_MEMORY_MANAGER    
 
     IMPLICIT NONE
     PRIVATE
@@ -420,7 +420,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: z(0:)
         INTEGER, INTENT(IN) :: N
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: qt_z(:,:,:)
+        COMPLEX(DP),  INTENT(INOUT) :: qt_z(:,:,:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: z2(:), W(:)
         INTEGER ::  Nz,  Iz, N1, N2, M2(2) 
 
@@ -428,9 +428,7 @@ CONTAINS
         IF (ALLOCATED(W)) DEALLOCATE(W)
         Nz=SIZE(z)-1
         ALLOCATE(z2(Ng*Nz), W(Ng*Nz))
-        IF (ALLOCATED(qt_z)) DEALLOCATE(qt_z)
         M2=GET_SUB_ARRAY_INDEXES(N, mpi)
-        ALLOCATE(qt_z(RC_E_LP:RC_H_RL, Ng*Nz, M2(1):M2(2)))
         DO Iz=1, Nz
             N1=(Iz-1)*Ng+1
             N2=N1+Ng-1

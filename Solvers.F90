@@ -3328,7 +3328,7 @@ CONTAINS
         TYPE(PROJ_DATA_TYPE) :: pr_data
         TYPE(PROJ_SUB ) :: PROJ
             
-        SPH_MT%N=run_data%cpt%Nterms_RC
+        SPH_MT%N=run_data%cpt%Nterms_RC*10
         SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
         SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
         SPH_MT%mpi=mpi

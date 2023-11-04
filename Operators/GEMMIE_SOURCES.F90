@@ -22,7 +22,7 @@ MODULE  GLOBE_SOURCES
     USE CARTESIAN_DATA_TYPES
     USE CARTESIAN_OPERATORS_MODULE
     USE FIELDS_PROJECTIONS_MODULE
-
+    USE ALIGNED_MEMORY_MANAGER
 
     IMPLICIT NONE
     PRIVATE
@@ -360,7 +360,7 @@ CONTAINS
 
         Nrecv=SIZE(phi_s)
         CALL PREPARE_SPH_MT_SCALARS(d, bkg, .FALSE., SPH_MT)
-        r0=GET_MODEL_RADIUS(bkg)
+        r0=SPH_MT%r_m
         DO I_d=1, SIZE(d)
             r=r0-d(I_d)
             DO I_s=1, SIZE(theta_s)
@@ -444,14 +444,29 @@ CONTAINS
         TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
         COMPLEX(DP), INTENT(OUT) :: E_out(Anomaly%Nr, Anomaly%Ntheta,&
             &E_THETA:E_R,Anomaly%Nphi_loc(1):Anomaly%Nphi_loc(2))
-        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:)
-        INTEGER ::N2(2)
+        COMPLEX(DP), POINTER  :: qt_coeffs(:,:,:,:)
+        COMPLEX(DP), POINTER :: p_tmp(:)
+        INTEGER ::N2(2), L
+        TYPE(BACKGROUND_TYPE)    :: bkg2
+        REAL(DP) ::w1, w2
         N2=GET_SUB_ARRAY_INDEXES(SPH_MT%N, SPH_MT%mpi)
-        ALLOCATE(qt_coeffs(Anomaly%Nr, N2(1):N2(2), 2 ))
-        CALL GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg, Anomaly, SPH_MT%N, SPH_MT%mpi, qt_coeffs)
+        CALL PREPARE_SPH_MT_LAYERS_WT(bkg,  SPH_MT, w1, w2)
+        L=Anomaly%Nr*(N2(2)-N2(1)+1)*2*2
+        CALL ALLOCATE_GEMMIE_BUFFER(L, p_tmp) 
+        qt_coeffs(1:Anomaly%Nr, N2(1):N2(2), 1:2, 1:2)=>p_tmp
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1, SPH_MT%sig_air, bkg2)
+        CALL GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg2, Anomaly, SPH_MT%N, &
+            SPH_MT%mpi, qt_coeffs(:,:,:,1))
+        
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h2, SPH_MT%sig_air, bkg2)
+        CALL GET_RADIAL_AVERAGED_QT_LP_RL_FOR_E(bkg2, Anomaly, SPH_MT%N, &
+            SPH_MT%mpi, qt_coeffs(:,:,:,2))
+        qt_coeffs(:,:,:,1)=qt_coeffs(:,:,:,1)*w1+qt_coeffs(:,:,:,1)*w2
+
         CALL CALCULATE_MT_SPH_E_FIELD_LAT_INTEGRALS(Anomaly%Nr, SPH_MT%N, &
            Anomaly%dphi, Anomaly%phi0, Anomaly%Nphi_loc, Anomaly%thetas, &
-          qt_coeffs, SPH_MT, E_out)
+          qt_coeffs(:,:,:,1), SPH_MT, E_out)
+      CALL FREE_GEMMIE_BUFFER(p_tmp)
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_RHS_FOR_IE_SECS_SRC_CART(bkg, Anomaly, PROJ, SECS_src,  E_out)
@@ -505,30 +520,125 @@ CONTAINS
         TYPE(SPH_MT_1D_DATA_SCALARS), TARGET, INTENT(INOUT) :: SPH_MT
         COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
 
-        COMPLEX(DP), ALLOCATABLE :: qt_z(:,:,:)
+        COMPLEX(DP), POINTER  :: pq(:)
+        COMPLEX(DP), POINTER :: qt_z(:,:,:,:)
         REAL(DP), ALLOCATABLE ::  W(:)
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SPH_MT
         INTEGER ::    Nrecv
         INTEGER :: Ng(3)
+        TYPE(BACKGROUND_TYPE) :: bkg2
+        INTEGER :: N2(2), L
+        REAL(DP) :: w1, w2
+
+        CALL PREPARE_SPH_MT_LAYERS_WT(bkg,  SPH_MT, w1, w2) 
 
         Ng(1)=MAX(Anomaly%Pz+2, 2)
         Ng(2)=MAX(Anomaly%Px+2, 2)
         Ng(3)=MAX(Anomaly%Py+2, 2)
         Nrecv=Ng(2)*Ng(3)*Anomaly%Nx*Anomaly%Ny
         SPH_MT%r_m=GET_MODEL_RADIUS(bkg)
-        CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg, Ng(1), &
-            Anomaly%z, SPH_MT%N, SPH_MT%mpi, qt_z, SPH_MT%z, W)
-
-        CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_z, SPH_MT, .TRUE.)
-        DEALLOCATE(qt_z)
+        L=(N2(2)-N2(1)+1)*(RC_H_RL-RC_E_LP+1)*Ng(1)*Anomaly%Nz*2
+        CALL ALLOCATE_GEMMIE_BUFFER(L, pq)
+        qt_z(  RC_E_LP:RC_H_RL, 1:Ng(3)*Anomaly%Nz, N2(1):N2(2), 1:2)=>pq
+        
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1, SPH_MT%sig_air, bkg2)
+        CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg2, Ng(1), &
+            Anomaly%z, SPH_MT%N, SPH_MT%mpi, qt_z(:,:,:,1), SPH_MT%z, W)
+        
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h2, SPH_MT%sig_air, bkg2)
+        CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg2, Ng(1), &
+            Anomaly%z, SPH_MT%N, SPH_MT%mpi, qt_z(:,:,:,2), SPH_MT%z, W)
+        qt_z(:,:,:,1)=qt_z(:,:,:,1)*w1+qt_z(:,:,:,2)*w2
+        CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_z(:,:,:,1), SPH_MT, .TRUE.)
+        CALL FREE_GEMMIE_BUFFER(pq)
         p=>SPH_MT
         p_calc_SPH_MT=>CALCULATE_E_FIELD_SPH_MT_WRP
         CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
             p_calc_SPH_MT, p, Ng, E_out)
     ENDSUBROUTINE
-    
+
     SUBROUTINE PREPARE_SPH_MT_SCALARS(d, bkg,  only_E, SPH_MT) 
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        LOGICAL, INTENT(IN) :: only_E
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
+        COMPLEX(DP), POINTER  :: qt_coeffs(:,:,:,:)
+        COMPLEX(DP), POINTER  :: p(:)
+        TYPE(BACKGROUND_TYPE) :: bkg2
+        INTEGER :: N2(2), L
+        REAL(DP) :: w1, w2
+
+        CALL PREPARE_SPH_MT_LAYERS_WT(bkg,  SPH_MT, w1, w2) 
+        SPH_MT%r_m=GET_MODEL_RADIUS(bkg)
+        IF (ALLOCATED(SPH_MT%z)) DEALLOCATE(SPH_MT%z)
+        ALLOCATE(SPH_MT%z(SIZE(d)))
+
+
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT%N, SPH_MT%mpi)
+        L=(N2(2)-N2(1)+1)*(RC_H_RL-RC_E_LP+1)*SIZE(d)*2
+        CALL ALLOCATE_GEMMIE_BUFFER(L, p)
+        qt_coeffs(RC_E_LP:RC_H_RL, 1:SIZE(d), N2(1):N2(2),1:2)=>p
+
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1, SPH_MT%sig_air, bkg2)
+        SPH_MT%z=d+SPH_MT%h1
+        CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg2, &
+            bkg%w/PI/R_TWO, SPH_MT%N, SPH_MT%z, SPH_MT%mpi, qt_coeffs(:,:,:,1))
+
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h2, SPH_MT%sig_air, bkg2)
+        SPH_MT%z=d+SPH_MT%h2
+        CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg2, &
+            bkg%w/PI/R_TWO, SPH_MT%N, SPH_MT%z, SPH_MT%mpi, qt_coeffs(:,:,:,2))
+
+        qt_coeffs(:,:,:,1)=qt_coeffs(:,:,:,1)*w1+qt_coeffs(:,:,:,2)*w2
+
+        SPH_MT%z=d
+        CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_coeffs(:,:,:, 1), SPH_MT, only_E)
+        CALL FREE_GEMMIE_BUFFER(p)
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_SPH_MT_LAYERS_WT(bkg,  SPH_MT, w1, w2) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(SPH_MT_1D_DATA_SCALARS), INTENT(INOUT) :: SPH_MT
+        REAL(DP), INTENT(OUT) :: w1, w2
+        COMPLEX(DP), POINTER  :: qt_coeffs(:,:,:)
+        COMPLEX(DP), POINTER  :: p(:)
+        TYPE(BACKGROUND_TYPE) :: bkg2
+        INTEGER :: N2(2)
+        INTEGER(C_INTPTR_T)::  L
+        COMPLEX(DP) ::E1(E_THETA:E_R), H1(H_THETA:H_R)
+        COMPLEX(DP) ::E2(E_THETA:E_R), H2(H_THETA:H_R)
+        REAL(DP) :: d(1), theta0
+
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT%N, SPH_MT%mpi)
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1, SPH_MT%sig_air, bkg2)
+        L=(N2(2)-N2(1)+1)*(RC_H_RL-RC_E_LP+1)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, p)
+        qt_coeffs(  RC_E_LP:RC_H_RL, 1:1, N2(1):N2(2))=>p
+        d=SPH_MT%h1
+        CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg2, &
+            R_ZERO, SPH_MT%N, d, SPH_MT%mpi, qt_coeffs)
+
+        theta0=PI/R_TWO
+        CALL CALCULATE_EH_AT_THETA(qt_coeffs, theta0, SPH_MT, E1, H1)
+        
+        d=SPH_MT%h2
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h2, SPH_MT%sig_air, bkg2)
+        CALL GET_ALL_FIELD_COEFFS_AT_MANY_DEPTHS(bkg2, &
+            R_ZERO, SPH_MT%N, d, SPH_MT%mpi, qt_coeffs)
+
+        CALL CALCULATE_EH_AT_THETA(qt_coeffs, theta0, SPH_MT, E2, H2)
+
+        w2=REAL(E1(E_THETA)/(E1(E_THETA)*H2(H_PHI)-H1(H_PHI)*E2(E_THETA)), DP)
+        w1=-w2*REAL(E2(E_THETA)/E1(E_THETA), DP)
+        w1=w1*nT_to_Am
+        w2=w2*nT_to_Am
+        CALL FREE_GEMMIE_BUFFER(p)
+    ENDSUBROUTINE
+
+
+    
+    SUBROUTINE PREPARE_SPH_MT_SCALARS_OLD(d, bkg,  only_E, SPH_MT) 
         REAL(DP), INTENT(IN) :: d(:)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         LOGICAL, INTENT(IN) :: only_E

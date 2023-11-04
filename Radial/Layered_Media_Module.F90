@@ -59,6 +59,7 @@ MODULE  LAYERED_MEDIA_MODULE
     PUBLIC :: SET_OPTIMAL_CONDUCTIVITY
     PUBLIC :: SET_FREQUENCY, SET_FREQUENCY_AND_NORMALIZE
     PUBLIC :: ADD_TO_BKG
+    PUBLIC :: ADD_EXTERNAL_LAYER_TO_BACKGROUND
     PUBLIC :: GET_BACKGROUND_LAYER_INDEX, GET_OBS_LAYER_INDEX
     PUBLIC :: VALIDATE_FOR_INTEGRATION
 
@@ -154,6 +155,23 @@ CONTAINS
             !CALL FINALIZE_GEMMIE()
             !STOP 4
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg_old, d, sg, bkg_new)
+        TYPE(BACKGROUND_TYPE), INTENT(IN)::bkg_old
+        REAL(DP), INTENT(IN) :: d, sg
+        TYPE(BACKGROUND_TYPE), INTENT(OUT)::bkg_new
+        bkg_new%Nl=bkg_old%Nl+1
+        ALLOCATE(bkg_new%r(1:bkg_new%Nl))
+        ALLOCATE(bkg_new%sigma(0:bkg_new%Nl-1))
+        ALLOCATE(bkg_new%eps(0:bkg_new%Nl-1))
+        bkg_new%r(1:bkg_old%Nl)=bkg_old%r
+        bkg_new%sigma(0:bkg_old%Nl-1)=bkg_old%sigma
+        bkg_new%eps(0:bkg_old%Nl-1)=bkg_old%eps
+        bkg_new%r(bkg_new%Nl)=bkg_old%r(bkg_old%Nl)+d
+        bkg_new%sigma(bkg_new%Nl-1)=sg
+        bkg_new%eps(bkg_new%Nl-1)=R_ONE
+        bkg_new%MainSphereRadius=bkg_new%r(bkg_new%Nl)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_VIRTUAL_LAYER(r, BKG)
