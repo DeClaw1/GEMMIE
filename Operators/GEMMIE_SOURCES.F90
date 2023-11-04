@@ -540,7 +540,7 @@ CONTAINS
         SPH_MT%r_m=GET_MODEL_RADIUS(bkg)
         L=(N2(2)-N2(1)+1)*(RC_H_RL-RC_E_LP+1)*Ng(1)*Anomaly%Nz*2
         CALL ALLOCATE_GEMMIE_BUFFER(L, pq)
-        qt_z(  RC_E_LP:RC_H_RL, 1:Ng(3)*Anomaly%Nz, N2(1):N2(2), 1:2)=>pq
+        qt_z(  RC_E_LP:RC_H_RL, 1:Ng(1)*Anomaly%Nz, N2(1):N2(2), 1:2)=>pq
         
         CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1, SPH_MT%sig_air, bkg2)
         CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg2, Ng(1), &
