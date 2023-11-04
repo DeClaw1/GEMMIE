@@ -2334,7 +2334,6 @@ CONTAINS
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             ENDIF
             IF (run_data%Sources(I)%src_type/=SPHERICAL_MT_SOURCE) CYCLE
-            SPH_MT%N=run_data%cpt%Nterms_RC
             SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
             SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
             SPH_MT%mpi=mpi
@@ -2429,7 +2428,6 @@ CONTAINS
             ENDIF 
             CALL ALLOCATE_E_BKG(run_data, I, fields)
             CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-            SPH_MT%N=run_data%cpt%Nterms_RC
             SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
             SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
             SPH_MT%mpi=mpi
@@ -3328,7 +3326,6 @@ CONTAINS
         TYPE(PROJ_DATA_TYPE) :: pr_data
         TYPE(PROJ_SUB ) :: PROJ
             
-        SPH_MT%N=run_data%cpt%Nterms_RC*10
         SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
         SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
         SPH_MT%mpi=mpi

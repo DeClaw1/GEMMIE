@@ -172,6 +172,7 @@ CONTAINS
         bkg_new%sigma(bkg_new%Nl-1)=sg
         bkg_new%eps(bkg_new%Nl-1)=R_ONE
         bkg_new%MainSphereRadius=bkg_new%r(bkg_new%Nl)
+        bkg_new%w=bkg_old%w
     ENDSUBROUTINE
 
     SUBROUTINE ADD_VIRTUAL_LAYER(r, BKG)
