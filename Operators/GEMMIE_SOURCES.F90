@@ -523,6 +523,7 @@ CONTAINS
         COMPLEX(DP), POINTER  :: pq(:)
         COMPLEX(DP), POINTER :: qt_z(:,:,:,:)
         REAL(DP), ALLOCATABLE ::  W(:)
+        REAL(DP), POINTER :: pz(:)
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SPH_MT
         INTEGER ::    Nrecv
@@ -533,6 +534,8 @@ CONTAINS
 
         CALL PREPARE_SPH_MT_LAYERS_WT(bkg,  SPH_MT, w1, w2) 
 
+
+        N2=GET_SUB_ARRAY_INDEXES(SPH_MT%N, SPH_MT%mpi)
         Ng(1)=MAX(Anomaly%Pz+2, 2)
         Ng(2)=MAX(Anomaly%Px+2, 2)
         Ng(3)=MAX(Anomaly%Py+2, 2)
@@ -542,14 +545,23 @@ CONTAINS
         CALL ALLOCATE_GEMMIE_BUFFER(L, pq)
         qt_z(  RC_E_LP:RC_H_RL, 1:Ng(1)*Anomaly%Nz, N2(1):N2(2), 1:2)=>pq
         
+        CALL ALLOCATE_GEMMIE_BUFFER(Anomaly%Nz+1, pz)
+
         CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1, SPH_MT%sig_air, bkg2)
+        pz=Anomaly%z+SPH_MT%h1
         CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg2, Ng(1), &
-            Anomaly%z, SPH_MT%N, SPH_MT%mpi, qt_z(:,:,:,1), SPH_MT%z, W)
+            pz, SPH_MT%N, SPH_MT%mpi, qt_z(:,:,:,1), SPH_MT%z, W)
         
         CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h2, SPH_MT%sig_air, bkg2)
+        pz=Anomaly%z+SPH_MT%h2
+
         CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg2, Ng(1), &
-            Anomaly%z, SPH_MT%N, SPH_MT%mpi, qt_z(:,:,:,2), SPH_MT%z, W)
+            pz, SPH_MT%N, SPH_MT%mpi, qt_z(:,:,:,2), SPH_MT%z, W)
+
         qt_z(:,:,:,1)=qt_z(:,:,:,1)*w1+qt_z(:,:,:,2)*w2
+
+        CALL FREE_GEMMIE_BUFFER(pz)
+        SPH_MT%z=SPH_MT%z-SPH_MT%h2
         CALL GET_SCALARS_FOR_SPH_MT_SRC(qt_z(:,:,:,1), SPH_MT, .TRUE.)
         CALL FREE_GEMMIE_BUFFER(pq)
         p=>SPH_MT
