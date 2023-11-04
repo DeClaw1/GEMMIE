@@ -3593,45 +3593,39 @@ CONTAINS
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         INTEGER, INTENT(OUT) :: Nguess
         INTEGER :: SRC_HASH
-        INTEGER :: J, K,   N_sol, N_pol,  J0
+        INTEGER :: J, K,   N_sol, N_pol,   Nmax
         Nguess=-1
         IF (.NOT. run_data%solver%USE_PREVIOUS_SOL_AS_GUESS) RETURN
         CALL ALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_src)
-
+        Nmax=SIZE(fields(I_src)%E_guess_cart_arr)
         SRC_HASH=GET_OP_HASH(run_data, I_src)
+        
+        N_sol=0
+        IF (ALLOCATED(fields(I_src)%E_guess_cart)) THEN
+            N_sol=N_sol+1
+            fields(I_src)%E_guess_cart_arr(N_sol)%A=fields(I_src)%E_guess_cart
+        ENDIF
+
+        DO K=1, SIZE(fields)
+            IF (ALLOCATED(fields(K)%E_sol_cart)) THEN
+                IF (K/=I_src .OR. .NOT. ALLOCATED(fields(I_src)%E_guess_cart) ) THEN
+                    N_sol=N_sol+1
+                    fields(I_src)%E_guess_cart_arr(N_sol)%A=fields(K)%E_sol_cart
+                ENDIF
+            ENDIF
+        ENDDO
 
         N_pol=0
         DO K=SRC_HASH, SIZE(fields)
             J=GET_OP_HASH(run_data, K)
-            IF (J==SRC_HASH) N_pol=N_pol+1
-        ENDDO
-
-        
-
-        J0=SRC_HASH
-        DO K=1, N_pol
-            DO J=J0, SIZE(fields)
-                IF (GET_OP_HASH(run_data, J)==SRC_HASH) THEN
-                    fields(I_src)%E_guess_cart_arr(K)%A=fields(J)%E_bkg_cart
-                    J0=J+1
-                    EXIT
-                ENDIF
-            ENDDO
-        ENDDO
-
-        N_sol=0
-        DO K=1, SIZE(fields)
-            IF (ALLOCATED(fields(K)%E_sol_cart)) THEN
-                N_sol=N_sol+1
-                fields(I_src)%E_guess_cart_arr(N_pol+N_sol)%A=fields(K)%E_sol_cart
+            IF (J==SRC_HASH) THEN
+                N_pol=N_pol+1
+                IF (N_pol+N_sol>Nmax) EXIT
+                fields(I_src)%E_guess_cart_arr(N_sol+N_pol)%A=fields(K)%E_bkg_cart
             ENDIF
         ENDDO
 
         Nguess=N_sol+N_pol
-        IF (ALLOCATED(fields(I_src)%E_guess_cart)) THEN
-            Nguess=Nguess+1
-            fields(I_src)%E_guess_cart_arr(Nguess)%A=fields(I_src)%E_guess_cart
-        ENDIF
         
         CALL PRINTF_LOG('Nguess: ', [Nguess, N_sol, N_pol])
     ENDSUBROUTINE
@@ -3640,15 +3634,14 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_op
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         COMPLEX(DP), POINTER  ::p2(:,:)
-        INTEGER(C_INTPTR_T) ::N1, N2
+        INTEGER ::N1
         INTEGER :: I, ES(7), Ns
         N1=SIZE(fields(I_op)%E_bkg_cart)
-        N2=SIZE(fields)+1
-        CALL ALLOCATE_GEMMIE_BUFFER(N1, N2, p2)
+        Ns=SIZE(fields)+2
+        CALL ALLOCATE_GEMMIE_BUFFER(N1, Ns, p2)
         ES=SHAPE(fields(I_op)%E_bkg_cart)
-        Ns=SIZE(fields)
-        ALLOCATE(fields(I_op)%E_guess_cart_arr(Ns+1))
-        DO I=1, Ns+1
+        ALLOCATE(fields(I_op)%E_guess_cart_arr(Ns))
+        DO I=1, Ns
             fields(I_op)%E_guess_cart_arr(I)%&
                 &A(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), 1:ES(5), 1:ES(6), 1:ES(7))=>p2(:, I)
         ENDDO
