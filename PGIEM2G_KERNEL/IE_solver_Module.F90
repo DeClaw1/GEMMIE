@@ -36,15 +36,6 @@ MODULE IE_SOLVER_MODULE
     IMPLICIT NONE
     PRIVATE
 
-    TYPE BLOCK_PRECOND_DATA
-        TYPE (OPERATOR_A2A), POINTER :: IE_OP
-        INTEGER :: Nmult
-    ENDTYPE
-    
-    TYPE BLOCK_PRECOND_DATA_PTR
-        TYPE (BLOCK_PRECOND_DATA), POINTER :: p=>NULL()
-    ENDTYPE
-
 !For integral equation kernel!
 
     PUBLIC:: SolveEquation
@@ -183,14 +174,14 @@ MODULE IE_SOLVER_MODULE
         INTEGER(MPI_CTL_KIND),TARGET::comm
         TYPE(C_PTR)::pcomm
         INTEGER(MPI_CTL_KIND):: IERROR
+        REAL(8)::time1,time2
         REAL(8)::full_time
+        CHARACTER(LEN=*), PARAMETER  :: info_fmt = "(A, I6, A, ES10.2E2)"
         CHARACTER(LEN=2048,KIND=C_CHAR)::message 
         INTEGER::Nloc
         TYPE(GMRES_PARAMETERS)::params
         INTEGER::MM(2)
         TYPE(RESULT_INFO)::info
-        TYPE(BLOCK_PRECOND_DATA_PTR), ALLOCATABLE :: B_prec(:)
-        INTEGER :: I
 #ifndef IBM_Bluegene
         CLASS(*), POINTER :: pA
 #else
@@ -207,22 +198,10 @@ MODULE IE_SOLVER_MODULE
         params%Tol=fgmres_ctl%misfit
         params%RESTART_RESIDUAL=.FALSE.
 
-        Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
         MM(1)=fgmres_ctl%fgmres_buf
         MM(2)=fgmres_ctl%gmres_buf
-        IF (.NOT. ALLOCATED(fgmres_ctl%params)) THEN
-            CALL INIT_SEQ_FGMRES(seq_solver,Nloc,MM,2,params,Length)
-        ELSE
-            CALL INIT_SEQ_FGMRES(seq_solver, Nloc, &
-                [MM, fgmres_ctl%params(1::2)], &
-                2+SIZE(fgmres_ctl%params)/2, params, Length)
-            ALLOCATE(B_prec(SIZE(fgmres_ctl%params)/2))
-            DO I=1, SIZE(B_prec)
-                ALLOCATE(B_prec(I)%p)
-                B_prec(I)%p%Nmult=fgmres_ctl%params(2*I)
-                B_prec(I)%p%IE_OP=>ie_op
-            ENDDO
-        ENDIF
+        Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+        CALL INIT_SEQ_FGMRES(seq_solver,Nloc,MM,2,params,Length)
 #ifndef IBM_Bluegene
         pA=>ie_op
 #else
@@ -234,11 +213,6 @@ MODULE IE_SOLVER_MODULE
 #else
         CALL SET_OPERATORS(seq_solver, Apply, MANYDP, informMe, pA%C)
 #endif
-        IF ( ALLOCATED(B_prec)) THEN
-            DO I=1, SIZE(B_prec)
-                seq_solver%solvers(2+I)%A=>B_prec(I)%p
-            ENDDO
-        ENDIF
         comm=mpi%comm
         pcomm=C_LOC(comm)
 
@@ -313,11 +287,6 @@ MODULE IE_SOLVER_MODULE
 
         CALL DELETE_SEQ_FGMRES(seq_solver)
 
-        IF ( ALLOCATED(B_prec)) THEN
-            DO I=1, SIZE(B_prec)
-                DEALLOCATE(B_prec(I)%p)
-            ENDDO
-        ENDIF
 
         full_time=GetTime()-full_time
         ie_op%counter%solving=full_time
@@ -336,6 +305,9 @@ MODULE IE_SOLVER_MODULE
         COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
         COMPLEX(REALPARM), POINTER :: tmp_in(:)
         COMPLEX(REALPARM), POINTER :: tmp_out(:)
+        COMPLEX(REALPARM),POINTER::ptmp(:)
+        INTEGER::Nloc
+        INTEGER(MPI_CTL_KIND):: IERROR=0
         INTEGER(C_INTPTR_T) :: N_buff
 #ifdef IBM_Bluegene
     CLASS(*), POINTER ::ie_op
@@ -347,13 +319,38 @@ MODULE IE_SOLVER_MODULE
         N_buff=SIZE(v_out)
         N_buff=N_buff*2
         CALL ALLOCATE_GEMMIE_BUFFER(N_buff, tmp_out)
-        SELECT TYPE (p=>ie_op)
+        SELECT TYPE (ie_op)
             TYPE IS (Operator_A2A)
-               CALL FULL_APPLY_A2A (p, v_in, v_out)
-           TYPE IS (BLOCK_PRECOND_DATA)
-               CALL SET_N_MULT(p%ie_op, p%Nmult)
-               CALL FULL_APPLY_A2A (p%ie_op, v_in, v_out)
-               CALL RESTORE_N_MULT(p%ie_op)
+                Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+                ptmp=>tmp_in(Nloc+1:)
+                IF (ie_op%real_space) THEN
+                    CALL ZCOPY (Nloc, v_in, ONE, tmp_in, ONE)
+                    Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+                    CALL MPI_RECV(ptmp,Nloc, MPI_DOUBLE_COMPLEX,&
+                        & ie_op%mpi%partner, ie_op%mpi%partner+1,&
+                        &ie_op%mpi%comm,MPI_STATUS_IGNORE, IERROR)
+
+                    CALL APPLY_PRECOND(ie_op,tmp_in,tmp_out)
+                    Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+
+                    CALL MPI_SEND(tmp_out(Nloc+1:),Nloc, MPI_DOUBLE_COMPLEX,&
+                        & ie_op%mpi%partner, ie_op%mpi%me+ie_op%mpi%comm_size+1,&
+                        &ie_op%mpi%comm, IERROR)
+                    CALL ZCOPY (Nloc, tmp_out, ONE, v_out, ONE)
+
+                ELSE
+                    CALL MPI_SEND(v_in,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
+                        & ie_op%mpi%me+1,ie_op%mpi%comm, IERROR)
+                    CALL APPLY_IE_ZEROS(ie_op)
+                    Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
+
+                    CALL MPI_RECV(v_out,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
+                        & ie_op%mpi%partner+ie_op%mpi%comm_size+1,&
+                        &ie_op%mpi%comm,MPI_STATUS_IGNORE,IERROR)
+                ENDIF
+
+                ie_op%counter%mult_num=ie_op%counter%mult_num+1
+
             CLASS DEFAULT 
                 CALL LOGGER("WRONG TYPE FOR OPERATOR A2A")
                 STOP 3
@@ -362,55 +359,6 @@ MODULE IE_SOLVER_MODULE
         CALL FREE_GEMMIE_BUFFER(tmp_out)
     ENDSUBROUTINE
 
-    SUBROUTINE FULL_APPLY_A2A (ie_op,v_in,v_out)
-        TYPE (Operator_A2A), POINTER, INTENT(IN) :: ie_op
-        COMPLEX(REALPARM),INTENT(IN)::v_in(:)
-        COMPLEX(REALPARM),INTENT(INOUT)::v_out(:)
-        COMPLEX(REALPARM), POINTER :: tmp_in(:)
-        COMPLEX(REALPARM), POINTER :: tmp_out(:)
-        COMPLEX(REALPARM),POINTER::ptmp(:)
-        INTEGER::Nloc
-        INTEGER(MPI_CTL_KIND):: IERROR=0
-        INTEGER(C_INTPTR_T) :: N_buff
-        N_buff=SIZE(v_in)
-        N_buff=N_buff*2
-        CALL ALLOCATE_GEMMIE_BUFFER(N_buff, tmp_in)
-        N_buff=SIZE(v_out)
-        N_buff=N_buff*2
-        CALL ALLOCATE_GEMMIE_BUFFER(N_buff, tmp_out)
-        Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-        ptmp=>tmp_in(Nloc+1:)
-        IF (ie_op%real_space) THEN
-            CALL ZCOPY (Nloc, v_in, ONE, tmp_in, ONE)
-            Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-            CALL MPI_RECV(ptmp,Nloc, MPI_DOUBLE_COMPLEX,&
-                & ie_op%mpi%partner, ie_op%mpi%partner+1,&
-                &ie_op%mpi%comm,MPI_STATUS_IGNORE, IERROR)
-
-            CALL APPLY_PRECOND(ie_op,tmp_in,tmp_out)
-            Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-
-            CALL MPI_SEND(tmp_out(Nloc+1:),Nloc, MPI_DOUBLE_COMPLEX,&
-                & ie_op%mpi%partner, ie_op%mpi%me+ie_op%mpi%comm_size+1,&
-                &ie_op%mpi%comm, IERROR)
-            CALL ZCOPY (Nloc, tmp_out, ONE, v_out, ONE)
-
-        ELSE
-            CALL MPI_SEND(v_in,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
-                & ie_op%mpi%me+1,ie_op%mpi%comm, IERROR)
-            CALL APPLY_IE_ZEROS(ie_op)
-            Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-
-            CALL MPI_RECV(v_out,Nloc, MPI_DOUBLE_COMPLEX, ie_op%mpi%partner,&
-                & ie_op%mpi%partner+ie_op%mpi%comm_size+1,&
-                &ie_op%mpi%comm,MPI_STATUS_IGNORE,IERROR)
-        ENDIF
-
-        ie_op%counter%mult_num=ie_op%counter%mult_num+1
-
-        CALL FREE_GEMMIE_BUFFER(tmp_in)
-        CALL FREE_GEMMIE_BUFFER(tmp_out)
-    ENDSUBROUTINE
 
 
 
@@ -428,46 +376,36 @@ MODULE IE_SOLVER_MODULE
 #else
     TYPE(VOID_WRAPPER), INTENT(IN) :: A
 #endif
+    COMPLEX(REALPARM),TARGET::tmp(K)
+    INTEGER(MPI_CTL_KIND):: IERROR,comm,KK
+    REAL(DOUBLEPARM)::time1,time2
+    INTEGER::N
 #ifdef IBM_Bluegene
     CLASS(*), POINTER ::ie_op
     ie_op=>A%C
 #endif
-
-        SELECT TYPE (p=>ie_op)
-            TYPE IS (Operator_A2A)
-                CALL DISTRIBUTED_DOT_PRODUCT_A2A_WRP(M, v, K, res, p)
-            TYPE IS (BLOCK_PRECOND_DATA)
-                CALL DISTRIBUTED_DOT_PRODUCT_A2A_WRP(M, v, K, res, p%ie_op)
-            CLASS DEFAULT 
-                CALL LOGGER("WRONG TYPE FOR OPERATOR A2A")
-                STOP 3
-        ENDSELECT
-
-    ENDSUBROUTINE
-    SUBROUTINE DISTRIBUTED_DOT_PRODUCT_A2A_WRP(M, v, K, res, ie_op)
-        COMPLEX(REALPARM),  INTENT(IN):: M(:,:)
-        COMPLEX(REALPARM),  INTENT(IN):: v(:)
-        INTEGER    ,  INTENT(IN):: K
-        COMPLEX(REALPARM),  INTENT(INOUT):: res(:)
-        TYPE(OPERATOR_A2A), POINTER ,  INTENT(IN)::ie_op
-        INTEGER(MPI_CTL_KIND):: IERROR,comm,KK
-        REAL(DOUBLEPARM)::time1,time2
-        INTEGER::N
         time1=GetTime()
         N=SIZE(v)
 
         CALL ZGEMV('C', N, K, C_ONE, M, N, v, ONE, C_ZERO, res, ONE)
 
-        comm=ie_op%mpi%comm
-        KK=K
-        CALL MPI_ALLREDUCE(MPI_IN_PLACE,res(1:KK),KK,&
-            &MPI_DOUBLE_COMPLEX,MPI_SUM,comm,IERROR)
-        IF (IERROR/=0) THEN
-            PRINT*,'DP ##',ie_op%mpi%me, ie_op%counter%dotprod_num,res(1),IERROR
-        ENDIF
-        time2=GetTime()
-        ie_op%counter%dotprod_num=ie_op%counter%dotprod_num+K
-        ie_op%counter%dotprod=ie_op%counter%dotprod+time2-time1
+        SELECT TYPE (ie_op)
+        TYPE IS (Operator_A2A)
+            comm=ie_op%mpi%comm
+            KK=K
+            CALL MPI_ALLREDUCE(MPI_IN_PLACE,res(1:KK),KK,&
+                &MPI_DOUBLE_COMPLEX,MPI_SUM,comm,IERROR)
+            IF (IERROR/=0) THEN
+                PRINT*,'DP ##',ie_op%mpi%me, ie_op%counter%dotprod_num,res(1),IERROR
+            ENDIF
+            time2=GetTime()
+            ie_op%counter%dotprod_num=ie_op%counter%dotprod_num+K
+            ie_op%counter%dotprod=ie_op%counter%dotprod+time2-time1
+        CLASS DEFAULT 
+            CALL LOGGER("WRONG TYPE FOR OPERATOR A2A")
+            STOP 3
+        ENDSELECT
+
     ENDSUBROUTINE
 
     FUNCTION Information(info) RESULT(interp)

@@ -49,8 +49,6 @@ MODULE  OPERATOR_A2A_MODULE
     PUBLIC:: CALC_FFT_OF_A2A_KERNEL
     PUBLIC:: PRINT_STATS,DROP_IE_COUNTER
     PUBLIC:: REPACK_TENSOR
-
-    PUBLIC :: SET_N_MULT, RESTORE_N_MULT
 CONTAINS
 
 
@@ -176,7 +174,6 @@ CONTAINS
 
         ie_op%Lx=CALC_FULL_LENGTH(P%Nx)
         ie_op%Ly=CALC_FULL_LENGTH(P%Ny)
-        ie_op%Nmult=ie_op%col%Nd
 
         mpi=GET_MPI_DATA(comm,Ny)
         ie_op%mpi=mpi
@@ -604,9 +601,8 @@ CONTAINS
         IF (ie_op%SELF_ALLOCATED) CALL DEALLOCATE_A2A_PTRS(ie_op%cptrs)
     ENDSUBROUTINE
 
-    SUBROUTINE SIMPLE_ZGEMV(TRANS, N_mult, ALPHA,G,p_in,p_out)
+    SUBROUTINE SIMPLE_ZGEMV(TRANS,ALPHA,G,p_in,p_out)
         CHARACTER, INTENT(IN):: TRANS
-        INTEGER, INTENT(IN) :: N_mult 
         COMPLEX(REALPARM),INTENT(IN)::ALPHA
         COMPLEX(REALPARM),INTENT(IN)::G(:)
         COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
@@ -616,24 +612,9 @@ CONTAINS
         K=SIZE(p_in,1)
         CALL ZGEMV(TRANS,K, K, ALPHA, G, K,p_in,ONE,C_ONE,p_out,ONE)
     ENDSUBROUTINE
-    
-    SUBROUTINE SIMPLE_ZGEMV_2(TRANS, N_mult, ALPHA,G,p_in,p_out)
-        CHARACTER, INTENT(IN):: TRANS
-        INTEGER, INTENT(IN) :: N_mult 
-        COMPLEX(REALPARM),INTENT(IN)::ALPHA
-        COMPLEX(REALPARM),INTENT(IN)::G(:)
-        COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
-        COMPLEX(REALPARM),INTENT(INOUT)::p_out(1:)
 
-        INTEGER :: K
-        K=SIZE(p_in,1)
-        CALL ZGEMV(TRANS, N_mult, N_mult, ALPHA, G, K, p_in, ONE, C_ONE, p_out, ONE)
-        p_out(N_mult+1:)=p_in(N_mult+1:)
-    ENDSUBROUTINE
-
-    SUBROUTINE SIMPLE_ZSPMV(TRANS, N_mult, ALPHA, G, p_in, p_out)
+    SUBROUTINE SIMPLE_ZSPMV(TRANS,ALPHA,G,p_in,p_out)
         CHARACTER, INTENT(IN)::TRANS 
-        INTEGER, INTENT(IN) :: N_mult 
         COMPLEX(REALPARM),INTENT(IN)::ALPHA
         COMPLEX(REALPARM),INTENT(IN)::G(:)
         COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
@@ -643,24 +624,9 @@ CONTAINS
         K=SIZE(p_in,1)
         CALL ZSPMV(TRANS,K,ALPHA,G,p_in,ONE,C_ONE,p_out,ONE)
     ENDSUBROUTINE
-    
-    SUBROUTINE SIMPLE_ZSPMV_2(TRANS, N_mult, ALPHA, G, p_in, p_out)
-        CHARACTER, INTENT(IN)::TRANS 
-        INTEGER, INTENT(IN) :: N_mult 
-        COMPLEX(REALPARM),INTENT(IN)::ALPHA
-        COMPLEX(REALPARM),INTENT(IN)::G(:)
-        COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
-        COMPLEX(REALPARM),INTENT(INOUT)::p_out(1:)
 
-        INTEGER :: K
-        K=SIZE(p_in,1)
-        CALL ZSPMV(TRANS, N_mult, ALPHA, G, p_in, ONE, C_ONE, p_out, ONE)
-        p_out(N_mult+1:)=p_in(N_mult+1:)
-    ENDSUBROUTINE
-
-    SUBROUTINE ZGEMV_FOR_S2A(T, N_mult, ALPHA, G, p_in, p_out)
+    SUBROUTINE ZGEMV_FOR_S2A(T, ALPHA, G, p_in, p_out)
         CHARACTER, INTENT(IN)::T
-        INTEGER, INTENT(IN) :: N_mult 
         COMPLEX(REALPARM),INTENT(IN)::ALPHA
         COMPLEX(REALPARM),INTENT(IN)::G(:)
         COMPLEX(REALPARM),INTENT(IN)::p_in(:)
@@ -678,22 +644,5 @@ CONTAINS
         TRANS=T
         IF (T=='U') TRANS='T'
         CALL ZGEMV(TRANS, N_in, N_out, ALPHA, G, N_in, p_in, ONE, C_ONE, p_out, ONE)
-    ENDSUBROUTINE
-
-
-    SUBROUTINE SET_N_MULT(ie_op, N)
-        TYPE(OPERATOR_A2A),INTENT(INOUT)::ie_op
-        INTEGER, INTENT(IN) :: N
-        ie_op%Nmult=N
-        
-        ie_op%MULT_SYMM=>SIMPLE_ZSPMV_2
-        ie_op%MULT_ASYM=>SIMPLE_ZGEMV_2
-    ENDSUBROUTINE
-
-    SUBROUTINE RESTORE_N_MULT(ie_op)
-        TYPE(OPERATOR_A2A),INTENT(INOUT)::ie_op
-        ie_op%Nmult=ie_op%col%Nd
-        ie_op%MULT_SYMM=>SIMPLE_ZSPMV
-        ie_op%MULT_ASYM=>SIMPLE_ZGEMV
     ENDSUBROUTINE
 ENDMODULE
