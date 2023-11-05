@@ -201,7 +201,12 @@ MODULE IE_SOLVER_MODULE
         MM(1)=fgmres_ctl%fgmres_buf
         MM(2)=fgmres_ctl%gmres_buf
         Nloc=3*ie_op%col%Nu*ie_op%Nx*ie_op%Ny_loc/2
-        CALL INIT_SEQ_FGMRES(seq_solver,Nloc,MM,2,params,Length)
+        IF (MM(2)==0) THEN
+            CALL INIT_SEQ_FGMRES(seq_solver,Nloc,MM(1:1),1,params,Length)
+            CALL LOGGER("Classical GMRES will be used")
+        ELSE
+            CALL INIT_SEQ_FGMRES(seq_solver,Nloc,MM,2,params,Length)
+        ENDIF
 #ifndef IBM_Bluegene
         pA=>ie_op
 #else

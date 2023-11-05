@@ -1588,7 +1588,7 @@ CONTAINS
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "OuterBufferSize", &
                 "Size of outer buffer for FGMRES", buf_length)
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "InnerBufferSize",&
-                "Size of inner buffer for FGMRES", maxit_precond)
+                "Size of inner buffer for FGMRES", maxit_precond, -1)
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "MaxRestart", &
                 "Maximal number of FGMRES restarts", maxit)
             CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "Tolerance", &
