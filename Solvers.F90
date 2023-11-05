@@ -2752,7 +2752,6 @@ CONTAINS
 
                 CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, K_op, fields, Nguess)
                 CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op, Nguess,  fields)
-                CALL DEALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, K_op)
 
                 CALL STORE_E_SOL_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
 
@@ -3396,6 +3395,7 @@ CONTAINS
                     RETURN
                 ENDIF
             ENDIF
+            CALL DEALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
             CALL CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_op,  fields(I_op)%E_bkg_cart,&
                 A2A_OP, fields(I_op)%E_sol_cart, fields(I_op)%E_guess_cart)
         CLASS DEFAULT
