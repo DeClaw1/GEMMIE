@@ -883,7 +883,6 @@ CONTAINS
         ELSE 
             msg=''
         ENDIF
-
         IF (g_norm <ls_prms%gtol) RETURN
         alpha=R_ZERO
         CALL LBFGS2_LOGGER(U, K1, K2, 0,  f, g_norm, R_ZERO, alpha, msg)

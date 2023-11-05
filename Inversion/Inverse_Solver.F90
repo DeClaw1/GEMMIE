@@ -1026,6 +1026,7 @@ CONTAINS
                 inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                 use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
             Nm=SIZE(m_data%m)
+            CALL CHECK_MEM('Before gradient calculations', mpi)
             IF (inv_problem%use_computed_grad) THEN
                 inv_problem%use_computed_grad=.FALSE.
             ELSE
@@ -1043,6 +1044,7 @@ CONTAINS
             ENDIF
             inv_problem%K_grad=inv_problem%K_grad+1
             CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
+            CALL CHECK_MEM('After gradient calculations', mpi)
         END ASSOCIATE
     ENDSUBROUTINE
     
