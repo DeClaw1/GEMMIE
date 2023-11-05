@@ -402,6 +402,10 @@ CONTAINS
         fgmres%fgmres_maxit     = fgmres_ctl%fgmres_maxit
         fgmres%gmres_buf        = fgmres_ctl%gmres_buf
         fgmres%fgmres_buf       = fgmres_ctl%fgmres_buf
+        IF (ALLOCATED(fgmres_ctl%params)) THEN
+            ALLOCATE(fgmres%params(SIZE(fgmres_ctl%params)))
+            fgmres%params=fgmres_ctl%params
+        ENDIF
 
         IF (ALLOCATED(E0)) THEN
             CALL CONVERT_FIELD_GEMMIE_TO_PGIEM2G(E0, A2A_op%mpi, pE0)

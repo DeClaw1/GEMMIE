@@ -40,9 +40,10 @@ MODULE  OPERATORS_MODULE
     PRIVATE:: MPI_TWO,MPI_ONE
 
     INTERFACE
-        SUBROUTINE MULT_MV(TRANS,ALPHA,G,p_in,p_out)
+        SUBROUTINE MULT_MV(TRANS, N_mult, ALPHA,G,p_in,p_out)
             IMPORT REALPARM
             CHARACTER,INTENT(IN)::TRANS
+            INTEGER, INTENT(IN) :: N_mult
             COMPLEX(REALPARM),INTENT(IN)::ALPHA
             COMPLEX(REALPARM),INTENT(IN)::G(:)
             COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
@@ -93,6 +94,7 @@ MODULE  OPERATORS_MODULE
         INTEGER::Nx,Ny
         TYPE(VERTICAL_DOMAIN)::col
         INTEGER::Lx,Ly !(P*+1)*(P*+2)/2
+        INTEGER :: Nmult
 
         INTEGER::Nx_loc,Ny_loc,Ny_offset
         INTEGER::NxHalf

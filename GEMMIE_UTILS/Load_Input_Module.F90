@@ -1575,7 +1575,7 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
         TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
 
-        TYPE(FSON_VALUE), POINTER :: fgmres
+        TYPE(FSON_VALUE), POINTER :: fgmres, pp
         INTEGER :: buf_length,maxit,maxit_precond
         REAL(Double_P)::misfit
         IF (ASSOCIATED(input_data)) THEN
@@ -1597,6 +1597,10 @@ CONTAINS
             fgmres_ctl%fgmres_maxit=maxit
             fgmres_ctl%fgmres_buf=buf_length
             fgmres_ctl%gmres_buf=maxit_precond
+            CALL FSON_GET(fgmres, "guru", pp)
+            IF (ASSOCIATED(pp)) THEN
+                CALL FSON_GET(fgmres, "guru", fgmres_ctl%params)
+            ENDIF
         ENDIF
     ENDFUNCTION
 

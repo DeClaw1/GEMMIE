@@ -72,6 +72,7 @@ MODULE Data_Types_Module
         INTEGER::fgmres_maxit
         INTEGER::gmres_buf
         INTEGER::fgmres_buf
+        INTEGER, ALLOCATABLE :: params(:)
     END TYPE
 
     TYPE SOLVER_CTL_TYPE

@@ -591,9 +591,9 @@ CONTAINS
         ASSOCIATE(Px=>ie_op%col%Px,  Py=>ie_op%col%Py ,&
                 Lx=>ie_op%Lx, Ly=>ie_op%Ly )
 
-            N2=SIZE(ie_op%G_symmP,1)
+            N2=ie_op%Nmult
             MV_FUNC=>IE_OP%MULT_SYMM
-            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC,'U',N2,Px,Py,Lx,Ly,ALPHA,0,spy,&
+            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC, N2, 'U', Px, Py, ALPHA,0,spy,&
                 &ie_op%G_symmPT(:,:,:,Tc,Iy,ZERO),p_in(:,:,:,1,c_in,Iy,ZERO),&
                 &p_out(:,:,:,1,c_out,Iy,ZERO))
 
@@ -613,9 +613,9 @@ CONTAINS
         ASSOCIATE(Px=>ie_op%col%Px,  Py=>ie_op%col%Py ,&
                 Lx=>ie_op%Lx, Ly=>ie_op%Ly )
 
-            N2=SIZE(ie_op%G_asymP,1)*SIZE(ie_op%G_asymP,2)
+            N2=ie_op%Nmult
             MV_FUNC=>ie_op%MULT_ASYM
-            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC,TRANS,N2,Px,Py,Lx,Ly,ALPHA,0,spy,&
+            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC, N2,  TRANS, Px, Py, ALPHA,0,spy,&
                 &ie_op%G_asymPT(:,:,:,Tc,Iy,ZERO),p_in(:,:,:,1,c_in,Iy,ZERO),&
                 &p_out(:,:,:,1,c_out,Iy,ZERO))
         END ASSOCIATE
@@ -634,13 +634,13 @@ CONTAINS
         ASSOCIATE(Px=>ie_op%col%Px,  Py=>ie_op%col%Py ,&
                 Lx=>ie_op%Lx, Ly=>ie_op%Ly )
 
-            N2=SIZE(ie_op%G_symmP,1)
+            N2=ie_op%Nmult
             MV_FUNC=>ie_op%MULT_SYMM
-            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC,'U',N2,Px,Py,Lx,Ly,ALPHA1,0,spy,&
+            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC, N2, 'U', Px, Py, ALPHA1,0,spy,&
                 &ie_op%G_symmPT(:,:,:,Tc,Iy,Ix),p_in(:,:,:,1,c_in,Iy,Ix),&
                 &p_out(:,:,:,1,c_out,Iy,Ix))
 
-            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC,'U',N2,Px,Py,Lx,Ly,ALPHA2,1,spy,&
+            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC, N2, 'U', Px,Py, ALPHA2,1,spy,&
                 &ie_op%G_symmPT(:,:,:,Tc,Iy,Ix),p_in(:,:,:,2,c_in,Iy,Ix),&
                 &p_out(:,:,:,2,c_out,Iy,Ix))
         END ASSOCIATE
@@ -659,26 +659,27 @@ CONTAINS
         ASSOCIATE(Px=>ie_op%col%Px,  Py=>ie_op%col%Py ,&
                 Lx=>ie_op%Lx, Ly=>ie_op%Ly )
 
-            N2=SIZE(ie_op%G_asymP,1)*SIZE(ie_op%G_asymP,2)
+            N2=ie_op%Nmult
 
             MV_FUNC=>ie_op%MULT_ASYM
-            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC,TRANS,N2,Px,Py,Lx,Ly,ALPHA1,0,spy,&
+            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC, N2, TRANS, Px, Py, ALPHA1,0,spy,&
                 &ie_op%G_asymPT(:,:,:,Tc,Iy,Ix),p_in(:,:,:,1,c_in,Iy,Ix),&
                 &p_out(:,:,:,1,c_out,Iy,Ix))
 
-            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC,TRANS,N2,Px,Py,Lx,Ly,ALPHA2,1,spy,&
+            CALL MULT_POL_MATRIX_VECTOR(MV_FUNC, N2, TRANS, Px, Py, ALPHA2,1,spy,&
                 &ie_op%G_asymPT(:,:,:,Tc,Iy,Ix),p_in(:,:,:,2,c_in,Iy,Ix),&
                 &p_out(:,:,:,2,c_out,Iy,Ix))
         END ASSOCIATE
     END SUBROUTINE
     !------------------------------------------------------------------------------------------------------------------!
-    SUBROUTINE MULT_POL_MATRIX_VECTOR(MV_FUNC, TRANS, N2, Px, Py, Lx, Ly, ALPHA, spx, spy, G, p_in, p_out)
+    SUBROUTINE MULT_POL_MATRIX_VECTOR(MV_FUNC, N_mult,  TRANS,  Px, Py, ALPHA, spx, spy, G, p_in, p_out)
         PROCEDURE(MULT_MV),POINTER,INTENT(IN)::MV_FUNC
-        CHARACTER,INTENT(IN)::TRANS
-        INTEGER,INTENT(IN):: N2, Px, Py, Lx, Ly
+        INTEGER, INTENT(IN) :: N_mult
+        CHARACTER, INTENT(IN)::TRANS
+        INTEGER,INTENT(IN)::  Px, Py
         COMPLEX(REALPARM),INTENT(IN)::ALPHA
         INTEGER,INTENT(IN)::spx,spy
-        COMPLEX(REALPARM),INTENT(IN)::G(1:N2,0:Lx-1,0:Ly-1)
+        COMPLEX(REALPARM),INTENT(IN)::G(1:,0:,0:)
         COMPLEX(REALPARM),INTENT(IN)::p_in(1:, 0:, 0: )
         COMPLEX(REALPARM),INTENT(INOUT)::p_out(1:, 0:, 0:)
         INTEGER::Ipxs,Ipxr,Ipys,Ipyr,Ipx,Ipy
@@ -700,32 +701,32 @@ CONTAINS
                         sx2=GET_SIGN_NAIVE(Ipx+1)*(1-spx)+spx    
 
                         sa=ALPHA*sx1*sy1
-                        CALL MV_FUNC(TRANS, sa, G(:,Ipx,Ipy),&
+                        CALL MV_FUNC(TRANS, N_mult, sa, G(:,Ipx,Ipy),&
                             &p_in(:,Ipxs,Ipys), p_out(:,Ipxr,Ipyr))
 
                         sa=ALPHA*sx2*sy1
-                        CALL MV_FUNC(TRANS,sa, G(:,Ipx,Ipy),&
+                        CALL MV_FUNC(TRANS, N_mult, sa, G(:,Ipx,Ipy),&
                             &p_in(:,Ipxr,Ipys),p_out(:,Ipxs,Ipyr))
 
                         sa=ALPHA*sx1*sy2
-                        CALL MV_FUNC(TRANS,sa, G(:,Ipx,Ipy),&
+                        CALL MV_FUNC(TRANS, N_mult,sa, G(:,Ipx,Ipy),&
                             &p_in(:,Ipxs,Ipyr),p_out(:,Ipxr,Ipys))
 
 
                         sa=ALPHA*sx2*sy2
-                        CALL MV_FUNC(TRANS, sa, G(:,Ipx,Ipy),&
+                        CALL MV_FUNC(TRANS, N_mult, sa, G(:,Ipx,Ipy),&
                             &p_in(:,Ipxr,Ipyr),p_out(:,Ipxs,Ipys))
 
                         Ipx=Ipx+1
                     ENDDO
 
                     sa=ALPHA*sy1
-                    CALL MV_FUNC(TRANS, sa, G(:,Ipx,Ipy),&
+                    CALL MV_FUNC(TRANS, N_mult, sa, G(:,Ipx,Ipy),&
                         &p_in(:,Ipxr,Ipys), p_out(:,Ipxr,Ipyr))
 
                     sa=ALPHA*sy2
 
-                    CALL MV_FUNC(TRANS, sa, G(:,Ipx,Ipy),&
+                    CALL MV_FUNC(TRANS, N_mult, sa, G(:,Ipx,Ipy),&
                         &p_in(:,Ipxr,Ipyr),p_out(:,Ipxr,Ipys))
 
                     Ipx=Ipx+1
@@ -740,16 +741,16 @@ CONTAINS
 
                     sa=ALPHA*sx1
 
-                    CALL MV_FUNC(TRANS, sa, G(:,Ipx,Ipy),&
+                    CALL MV_FUNC(TRANS, N_mult, sa, G(:,Ipx,Ipy),&
                         &p_in(:,Ipxs,Ipyr), p_out(:,Ipxr,Ipyr))
 
                     sa=ALPHA*sx2
-                    CALL MV_FUNC(TRANS, sa, G(:,Ipx,Ipy),&
+                    CALL MV_FUNC(TRANS, N_mult, sa, G(:,Ipx,Ipy),&
                         &p_in(:,Ipxr,Ipyr), p_out(:,Ipxs,Ipyr))
 
                     Ipx=Ipx+1
                 ENDDO
-                CALL MV_FUNC(TRANS, ALPHA, G(:,Ipx,Ipy),&
+                CALL MV_FUNC(TRANS, N_mult, ALPHA, G(:,Ipx,Ipy),&
                     &p_in(:,Ipxr,Ipyr), p_out(:,Ipxr,Ipyr))
 
                 Ipx=Ipx+1

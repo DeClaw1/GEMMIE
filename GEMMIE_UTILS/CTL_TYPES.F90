@@ -22,6 +22,7 @@ MODULE  CTL_TYPES_MODULE
         INTEGER::fgmres_maxit=300
         INTEGER::gmres_buf=50
         INTEGER::fgmres_buf=50
+        INTEGER, ALLOCATABLE :: params(:)
     END TYPE
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
