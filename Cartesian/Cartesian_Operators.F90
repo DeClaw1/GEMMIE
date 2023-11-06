@@ -57,6 +57,8 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         PGIEM2G_FGMRES_CTL_TYPE=>FGMRES_CTL_TYPE, &
         PGIEM2G_APPLY_GREENS_OPERATOR=>APPLY_GREENS_OPERATOR,&
         PGIEM2G_APPLY_TO_CURRENT=>APPLY_TO_CURRENT, &
+        PGIEM2G_APPLY_PRECOND=>APPLY_PRECOND, &
+        PGIEM2G_APPLY_ZEROS=>APPLY_IE_ZEROS, &
         PGIEM2G_APPLY_TO_FIELD=>APPLY_TO_FIELD, &
         PGIEM2G_APPLY_S2A=>APPLY_SRC_TO_ANOMALY_OPERATOR, &
         PGIEM2G_ALLOCATE_E=>ALLOCATE_E, &
@@ -102,7 +104,9 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         TYPE(MPI_STATE_TYPE):: mpi
         LOGICAL :: IS_ALLOCATED=.FALSE.
         LOGICAL :: IS_COMPUTED=.FALSE.
+        INTEGER :: Nu
         REAL(DP), POINTER :: siga(:,:,:)=>NULL()
+        TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: PREC_OP=>NULL() 
     ENDTYPE 
 
     TYPE :: OPERATOR_D2O_CART
@@ -149,6 +153,9 @@ MODULE  CARTESIAN_OPERATORS_MODULE
 !    PUBLIC :: APPLY_OPERATOR_A2A_CART
     PUBLIC :: APPLY_OPERATOR_A2O_CART
     PUBLIC :: APPLY_OPERATOR_S2A_CART
+    PUBLIC :: REPACK_GEMMIE_FIELD_TO_CART_SOLVER_FMT
+    PUBLIC :: REPACK_CART_SOLVER_SOLVER_TO_GEMMIE_FMT
+    PUBLIC :: APPLY_A2A_CART_CIE
 
 
     PUBLIC  :: CREATE_A2A_OPERATOR_PGIEM2G, DEALLOCATE_A2A_CART
@@ -362,6 +369,7 @@ CONTAINS
             ELSE
                 A2A_OP%siga=>NULL()
             ENDIF
+            A2A_OP%Nu=3*A2A_OP%ie_op%col%Nu*A2A_OP%ie_op%Nx*A2A_OP%ie_op%Ny_loc
             A2A_OP%IS_ALLOCATED=.TRUE.
         ENDIF
 
@@ -376,6 +384,49 @@ CONTAINS
 
         CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2A_OP%siga)
         CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%ie_op, A2A_OP%siga, run_data%Sources(I_src)%freq)
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE CREATE_A2A_PRECOND_OP(run_data, I_src, mpi, Mz, A2A_OP)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: Mz
+        TYPE (OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+#ifdef MERGE_PGIEM2G
+        TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
+        TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
+        TYPE (PGIEM2G_POL_ORDER_TYPE) :: porder
+        IF (.NOT. ASSOCIATED(A2A_OP%PREC_OP)) ALLOCATE(A2A_OP%PREC_OP)
+        IF ( .NOT. A2A_OP%PREC_OP%IS_ALLOCATED) THEN
+            A2A_OP%PREC_OP%mpi=mpi
+            porder=PGIEM2G_CREATE_POL_DATA(run_data%CART_Anomaly%Px,&
+                run_data%CART_Anomaly%Py, run_data%CART_Anomaly%Pz)
+
+            bkg=GET_PGIEM2G_BKG(run_data)
+            anomaly= GET_PGIEM2G_ANOMALY(run_data, bkg, Mz)
+            CALL PGIEM2G_PREPARE_OPERATOR_A2A(A2A_OP%PREC_OP%ie_op, anomaly, bkg, porder, mpi%comm, &
+                .TRUE., A2A_OP%ie_op%cptrs, .TRUE., .TRUE.)
+            IF (A2A_OP%PREC_OP%ie_op%real_space) THEN
+                ALLOCATE(A2A_OP%PREC_OP%siga(&
+                    A2A_OP%PREC_OP%ie_op%col%Nz, A2A_OP%PREC_OP%ie_op%Nx,&
+                    A2A_OP%PREC_OP%ie_op%Ny_loc))
+            ELSE
+                A2A_OP%PREC_OP%siga=>NULL()
+            ENDIF
+            A2A_OP%PREC_OP%Nu=3*A2A_OP%PREC_OP%ie_op%col%Nu*A2A_OP%PREC_OP%ie_op%Nx&
+                *A2A_OP%PREC_OP%ie_op%Ny_loc
+            A2A_OP%PREC_OP%IS_ALLOCATED=.TRUE.
+        ENDIF
+
+        A2A_OP%PREC_OP%IE_OP%G_asymP=>A2A_OP%IE_OP%G_asymP
+        A2A_OP%PREC_OP%IE_OP%G_symmP=>A2A_OP%IE_OP%G_symmP
+        A2A_OP%PREC_OP%IE_OP%G_asymPT=>A2A_OP%IE_OP%G_asymPT
+        A2A_OP%PREC_OP%IE_OP%G_symmPT=>A2A_OP%IE_OP%G_symmPT
+
+        A2A_OP%PREC_OP%IS_COMPUTED=.TRUE.
+        CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2A_OP%PREC_OP%siga)
+        CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%PREC_OP%ie_op, A2A_OP%PREC_OP%siga, run_data%Sources(I_src)%freq)
 #endif
     ENDSUBROUTINE
 
@@ -725,11 +776,16 @@ CONTAINS
         CALL GET_PGIEM2G_BKG_BY_GEMMIE_BKG(run_data%work_bkg, bkg)
     ENDFUNCTION
 
-    FUNCTION  GET_PGIEM2G_ANOMALY(run_data, bkg) RESULT(anomaly)
+    FUNCTION  GET_PGIEM2G_ANOMALY(run_data, bkg, Mz) RESULT(anomaly)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE (PGIEM2G_BKG_DATA_TYPE), INTENT(IN) :: bkg
+        INTEGER, OPTIONAL,  INTENT(IN)  :: Mz
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
-        anomaly=GET_PGIEM2G_DOMAIN(run_data%Cart_Anomaly)
+        IF (PRESENT(Mz)) THEN
+            anomaly=GET_PGIEM2G_DOMAIN(run_data%Cart_Anomaly, Mz)
+        ELSE
+            anomaly=GET_PGIEM2G_DOMAIN(run_data%Cart_Anomaly)
+        ENDIF
         CALL PGIEM2G_SET_BKG_LAYERS(bkg, anomaly)
     ENDFUNCTION
 
@@ -742,18 +798,22 @@ CONTAINS
         CALL PGIEM2G_SET_BKG_LAYERS(bkg, domain)
     ENDFUNCTION
 
-    FUNCTION  GET_PGIEM2G_DOMAIN(Cart_domain) RESULT(PGIEM2G_domain)
+    FUNCTION  GET_PGIEM2G_DOMAIN(Cart_domain, Mz) RESULT(PGIEM2G_domain)
         TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Cart_domain
+        INTEGER, OPTIONAL, INTENT(IN) :: Mz
         TYPE (PGIEM2G_DOMAIN_TYPE) :: PGIEM2G_domain
+        INTEGER :: Nz
+        Nz=CART_Domain%Nz
+        IF (PRESENT(Mz)) Nz=MIN(Mz, Nz)
 
         PGIEM2G_domain%Nx=CART_Domain%Nx
         PGIEM2G_domain%Ny=CART_Domain%Ny
-        PGIEM2G_domain%Nz=CART_Domain%Nz
+        PGIEM2G_domain%Nz=Mz
         PGIEM2G_domain%dx=CART_Domain%dx
         PGIEM2G_domain%dy=CART_Domain%dy
-        ALLOCATE(PGIEM2G_domain%z(0:CART_Domain%Nz), PGIEM2G_domain%Lnumber(0:CART_Domain%Nz))
-        ALLOCATE(PGIEM2G_domain%dz(1:CART_Domain%Nz))
-        PGIEM2G_domain%z=CART_Domain%z
+        ALLOCATE(PGIEM2G_domain%z(0:Mz), PGIEM2G_domain%Lnumber(0:Mz))
+        ALLOCATE(PGIEM2G_domain%dz(1:Mz))
+        PGIEM2G_domain%z=CART_Domain%z(0:Mz)
         PGIEM2G_domain%dz=PGIEM2G_domain%z(1:PGIEM2G_domain%Nz)-PGIEM2G_domain%z(0:PGIEM2G_domain%Nz-1)
 
     ENDFUNCTION
@@ -998,6 +1058,49 @@ CONTAINS
         ENDDO
 #endif
     ENDSUBROUTINE
+    
+    SUBROUTINE APPLY_A2A_CART_CIE (A2A_OP, v_in, v_out)
+        TYPE (OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        COMPLEX(DP),INTENT(IN)::v_in(:)
+        COMPLEX(DP),INTENT(INOUT)::v_out(:)
+        COMPLEX(DP), POINTER :: tmp2(:,:)
+        COMPLEX(DP), POINTER :: ptmp(:)
+        INTEGER :: Nloc
+        INTEGER :: N_buff
+        N_buff=A2A_OP%Nu*2
+        CALL ALLOCATE_GEMMIE_BUFFER(N_buff, 2,  tmp2)
+        ASSOCIATE(ie_op=>A2A_OP%ie_op)
+            Nloc=MIN(SIZE(v_in), A2A_OP%Nu)
+            ptmp=>tmp2(Nloc+1:,1)
+            IF (ie_op%real_space) THEN
+                tmp2(1:Nloc, 1)=v_in(1:Nloc)
+                
+                CALL RECIEVE_ARRAY(A2A_OP%mpi, ie_op%mpi%partner,   &
+                    ie_op%mpi%partner+1, ptmp(1:Nloc))
+
+                CALL PGIEM2G_APPLY_PRECOND(ie_op, tmp2(:,1), tmp2(:,2))
+
+                CALL SEND_ARRAY(tmp2(Nloc+1:,2), A2A_OP%mpi, &
+                    A2A_OP%ie_op%mpi%partner,  A2A_OP%ie_op%mpi%me)
+
+                v_out(1:Nloc)=tmp2(1:Nloc, 2)
+            ELSE
+                CALL SEND_ARRAY(v_in(1:Nloc), A2A_OP%mpi, &
+                    A2A_OP%ie_op%mpi%partner,  A2A_OP%ie_op%mpi%me+1)
+
+                CALL PGIEM2G_APPLY_ZEROS(ie_op)
+
+                CALL RECIEVE_ARRAY(A2A_OP%mpi, ie_op%mpi%partner,   &
+                    ie_op%mpi%partner, v_out(1:Nloc))
+            ENDIF
+            IF (Nloc/=SIZE(v_out)) THEN
+                v_out(Nloc+1)=v_in(Nloc+1)
+            ENDIF
+            ie_op%counter%mult_num=ie_op%counter%mult_num+1
+        ENDASSOCIATE
+        
+        CALL FREE_GEMMIE_BUFFER(tmp2)
+    ENDSUBROUTINE
 
     SUBROUTINE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_7(E_bkg, mpi, pE_bkg)
         COMPLEX(DP),  INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
@@ -1026,6 +1129,74 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         COMPLEX(DP), POINTER, INTENT(IN) :: pE(:,:,:,:)
         CALL MOVE_ARRAY_TO_FIRST_HALF(E, mpi, pE)
+    ENDSUBROUTINE
+    
+    SUBROUTINE REPACK_GEMMIE_FIELD_TO_CART_SOLVER_FMT(A2A_OP, E)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        COMPLEX(DP),  INTENT(INOUT) :: E(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: p_in(:,:,:,:,:,:,:), p2(:,:)
+        COMPLEX(DP), POINTER :: p_out(:,:,:,:,:,:,:)
+        INTEGER :: ES(7)
+        INTEGER :: N, N_loc
+        IF (A2A_OP%ie_op%real_space) THEN
+            ES=SHAPE(E)
+            ES(7)=2*ES(7)
+            N=PRODUCT(ES)
+            CALL ALLOCATE_GEMMIE_BUFFER(N, 2, p2)
+            p_in(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), &
+                1:ES(5), 1:ES(6), 1:ES(7))=>p2(:,1)
+        ELSE
+            p_in=>NULL()
+        ENDIF
+        CALL MOVE_ARRAY_TO_FIRST_HALF(E, A2A_op%mpi, p_in)
+        N_loc=SIZE(E)
+        IF (A2A_OP%ie_op%real_space) THEN
+            ES=CSHIFT(ES,1)
+            p_out(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), &
+                1:ES(5), 1:ES(6), 1:ES(7))=>p2(:,2)
+            p_out=RESHAPE(p_in, SHAPE(p_out), ORDER=PERM_G_TO_P)
+
+            CALL SEND_ARRAY(p2(N_loc+1:,2), A2A_OP%mpi,A2A_OP%ie_op%mpi%partner,   &
+                A2A_OP%ie_op%mpi%me)
+            E=RESHAPE(p2(1:N_loc,2), SHAPE(E))
+            CALL FREE_GEMMIE_BUFFER(p2)
+        ELSE
+            CALL RECIEVE_ARRAY(A2A_OP%mpi, A2A_OP%ie_op%mpi%partner,   &
+                A2A_OP%ie_op%mpi%partner, E)
+        ENDIF
+        CALL BARRIER(A2A_OP%mpi)
+    ENDSUBROUTINE
+    
+    SUBROUTINE REPACK_CART_SOLVER_SOLVER_TO_GEMMIE_FMT(A2A_OP, E)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        COMPLEX(DP),  INTENT(INOUT) :: E(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER ::  p2(:,:)
+        COMPLEX(DP), POINTER :: p_out(:,:,:,:,:,:,:)
+        INTEGER :: ES(7)
+        INTEGER :: N
+        IF (A2A_OP%ie_op%real_space) THEN
+            ES=SHAPE(E)
+            N=PRODUCT(ES)
+            ES(7)=2*ES(7)
+            CALL ALLOCATE_GEMMIE_BUFFER(2*N, 2, p2)
+            p2(1:N,1)=RESHAPE(E, [N])
+            CALL RECIEVE_ARRAY(A2A_OP%mpi, A2A_OP%ie_op%mpi%partner,   &
+                A2A_OP%ie_op%mpi%partner, p2(N+1:, 1))
+            p_out(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), &
+                1:ES(5), 1:ES(6), 1:ES(7))=>p2(:,2)
+            p_out=RESHAPE(p2(:,1), ES, ORDER=PERM_P_TO_G)
+
+            CALL REBALANCE_ARRAY_SUBSECTION(p_out, [-1,-1], A2A_OP%mpi, E)
+        ELSE
+            CALL SEND_ARRAY(E, A2A_OP%mpi, A2A_OP%ie_op%mpi%partner,   &
+                A2A_OP%ie_op%mpi%me)
+            p_out=>NULL()
+            CALL REBALANCE_ARRAY_SUBSECTION(p_out, [-1,-1], A2A_OP%mpi, E)
+        ENDIF
+        IF (A2A_OP%ie_op%real_space) THEN
+            CALL FREE_GEMMIE_BUFFER(p2)
+        ENDIF
+        CALL BARRIER(A2A_OP%mpi)
     ENDSUBROUTINE
 
     SUBROUTINE CONVERT_FIELD_PGIEM2G_TO_GEMMIE_7(pE_sol, mpi, E_sol, Lx, Ly)
