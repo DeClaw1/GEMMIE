@@ -1000,7 +1000,7 @@ MODULE DISTRIBUTED_FFT_MODULE
 		ENDIF
 		buff_size=K*Np*Ny_loc
 		IF (PRESENT(buff_len)) THEN
-			IF (buff_size/=buff_len) THEN
+			IF (buff_size > buff_len) THEN
 				CALL LOGGER("Wrong buffer size for Distributed FFT")
 				CALL LOGGER('GIEM2G FORCED HALTED')
 				CALL MPI_FINALIZE(IERROR)

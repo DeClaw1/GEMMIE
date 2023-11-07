@@ -68,6 +68,13 @@ MODULE  FGMRES_INTERFACES
             INTEGER::interp
             !Possibility to interupt solver after analyze of info
         ENDFUNCTION
+        
+        SUBROUTINE SET_NEW_TOLERANCE(A, tol_new, tol_old) 
+            IMPORT DP
+            CLASS(*), POINTER, INTENT(IN) :: A
+            REAL(DP), INTENT(IN) ::tol_new
+            REAL(DP), INTENT(OUT) ::tol_old
+        ENDSUBROUTINE
 
     ENDINTERFACE
 

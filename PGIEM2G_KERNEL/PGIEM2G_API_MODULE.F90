@@ -37,7 +37,7 @@ MODULE PGIEM2G_API_MODULE
     USE OPERATOR_A2O_MODULE
     USE PGIEM2G_APPLY_OPERATOR_A2O_MODULE
     USE MT_SOURCE_MODULE
-
+    USE ALIGNED_MEMORY_MANAGER
     USE DATA_TYPES_MODULE   
 
     IMPLICIT NONE
@@ -204,12 +204,14 @@ CONTAINS
         TYPE(Operator_A2A),INTENT(INOUT)::ie_op
         REAL(REALPARM),INTENT(IN),POINTER::siga(:,:,:)
         REAL(REALPARM),INTENT(IN)::freq
+        COMPLEX(REALPARM), POINTER :: p(:)
         REAL(REALPARM)::w
         INTEGER::Ix,Iy,Iz
         ie_op%UPSCALING=.FALSE.
         IF (ie_op%real_space) THEN
-            IF (ASSOCIATED(ie_op%csiga)) DEALLOCATE(ie_op%csiga)
-            ALLOCATE(ie_op%csiga(ie_op%Nx,ie_op%Ny_loc,ie_op%col%Nz))
+            IF (ASSOCIATED(ie_op%csiga)) CALL FREE_GEMMIE_BUFFER(ie_op%csiga)
+            CALL ALLOCATE_GEMMIE_BUFFER(SIZE(siga), p)
+            ie_op%csiga(1:ie_op%Nx, 1:ie_op%Ny_loc, 1:ie_op%col%Nz)=>p
             w=freq*PI*R_TWO
             DO Iz=1,ie_op%col%Nz
                 DO Iy=1,ie_op%Ny_loc

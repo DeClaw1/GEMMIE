@@ -82,7 +82,7 @@ CONTAINS
             ie_op%SELF_ALLOCATED=.FALSE.
         ELSE
             IF (alloc_k) THEN
-                CALL MPI_COMM_SIZE(comm,Np,IERROR) 
+                CALL MPI_COMM_SIZE(comm, Np, IERROR) 
                 ie_op%cptrs=ALLOCATE_A2A_PTRS(anomaly,P,Np)
                 ie_op%SELF_ALLOCATED=.TRUE.
             ENDIF
@@ -98,6 +98,7 @@ CONTAINS
         ie_op%csiga=>NULL()
         CALL ANOMALY_TO_VERTICAL_DOMAIN(anomaly,ie_op%col)
         CALL BKG_TO_VERTICAL_DOMAIN(bkg,ie_op%col)
+        IF (ie_op%SELF_ALLOCATED) ie_op%G_LDA=ie_op%col%Nd
     END SUBROUTINE
 
     SUBROUTINE  PREPARE_OPERATOR_S2A(ie_op, src, anomaly, bkg, P, comm,&
@@ -206,7 +207,7 @@ CONTAINS
         INTEGER::N1, N2
         INTEGER::Nxfirst,Nxlast
         CALL C_F_POINTER(ie_op%cptrs%kernel,ptr,(/ie_op%cptrs%kernel_length/))
-        ptr=C_ZERO
+        IF (ie_op%SELF_ALLOCATED) ptr=C_ZERO
         Nd=ie_op%col%Nd
         NxHalf=ie_op%NxHalf
         N1=ie_op%Ny_offset
@@ -283,7 +284,6 @@ CONTAINS
         INTEGER::Nx2Ny_loc,Px,Py,Nu
         INTEGER::NT!,OMP_GET_MAX_THREADS
         INTEGER(MPI_CTL_KIND)::Np,IERROR
-
         IF (ie_op%fftw_threads_ok) THEN
             NT=OMP_GET_MAX_THREADS()
             CALL FFTW_PLAN_WITH_NTHREADS(NT)
@@ -483,6 +483,7 @@ CONTAINS
         a2a_ptrs%output_fft_in=a2a_ptrs%input_fft_in
         a2a_ptrs%output_fft_out=a2a_ptrs%input_fft_out
     ENDFUNCTION
+    
 
     FUNCTION ALLOCATE_SRC_TO_DOMAIN_PTRS(src, Pz_src, Nz_a, P, Np) RESULT(s2a_ptrs)
         TYPE (ANOMALY_TYPE),INTENT(IN) :: src
@@ -601,21 +602,23 @@ CONTAINS
         IF (ie_op%SELF_ALLOCATED) CALL DEALLOCATE_A2A_PTRS(ie_op%cptrs)
     ENDSUBROUTINE
 
-    SUBROUTINE SIMPLE_ZGEMV(TRANS,ALPHA,G,p_in,p_out)
+    SUBROUTINE SIMPLE_ZGEMV(TRANS, ALPHA, LDA, G, p_in, p_out)
         CHARACTER, INTENT(IN):: TRANS
         COMPLEX(REALPARM),INTENT(IN)::ALPHA
+        INTEGER, INTENT(IN) :: LDA
         COMPLEX(REALPARM),INTENT(IN)::G(:)
         COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
         COMPLEX(REALPARM),INTENT(INOUT)::p_out(1:)
 
         INTEGER :: K
         K=SIZE(p_in,1)
-        CALL ZGEMV(TRANS,K, K, ALPHA, G, K,p_in,ONE,C_ONE,p_out,ONE)
+        CALL ZGEMV(TRANS,K, K, ALPHA, G, LDA, p_in, ONE, C_ONE, p_out, ONE)
     ENDSUBROUTINE
 
-    SUBROUTINE SIMPLE_ZSPMV(TRANS,ALPHA,G,p_in,p_out)
+    SUBROUTINE SIMPLE_ZSPMV(TRANS, ALPHA, N, G, p_in, p_out)
         CHARACTER, INTENT(IN)::TRANS 
         COMPLEX(REALPARM),INTENT(IN)::ALPHA
+        INTEGER, INTENT(IN) :: N
         COMPLEX(REALPARM),INTENT(IN)::G(:)
         COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
         COMPLEX(REALPARM),INTENT(INOUT)::p_out(1:)
@@ -625,9 +628,10 @@ CONTAINS
         CALL ZSPMV(TRANS,K,ALPHA,G,p_in,ONE,C_ONE,p_out,ONE)
     ENDSUBROUTINE
 
-    SUBROUTINE ZGEMV_FOR_S2A(T, ALPHA, G, p_in, p_out)
+    SUBROUTINE ZGEMV_FOR_S2A(T, ALPHA, LDA, G, p_in, p_out)
         CHARACTER, INTENT(IN)::T
         COMPLEX(REALPARM),INTENT(IN)::ALPHA
+        INTEGER, INTENT(IN) :: LDA
         COMPLEX(REALPARM),INTENT(IN)::G(:)
         COMPLEX(REALPARM),INTENT(IN)::p_in(:)
         COMPLEX(REALPARM),INTENT(INOUT)::p_out(:)

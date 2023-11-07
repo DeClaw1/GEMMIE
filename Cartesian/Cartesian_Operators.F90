@@ -106,7 +106,8 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         LOGICAL :: IS_COMPUTED=.FALSE.
         INTEGER :: Nu
         REAL(DP), POINTER :: siga(:,:,:)=>NULL()
-        TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: PREC_OP=>NULL() 
+        TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: PREC_A2A=>NULL()
+        CLASS(*), POINTER :: PREC_OP=>NULL() 
     ENDTYPE 
 
     TYPE :: OPERATOR_D2O_CART
@@ -347,7 +348,7 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE CREATE_A2A_OPERATOR_PGIEM2G(run_data, I_src, mpi, A2A_OP)
+   SUBROUTINE CREATE_A2A_OPERATOR_PGIEM2G(run_data, I_src, mpi, A2A_OP)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_src
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -372,8 +373,8 @@ CONTAINS
             ENDIF
             A2A_OP%Nu=3*A2A_OP%ie_op%col%Nu*A2A_OP%ie_op%Nx*A2A_OP%ie_op%Ny_loc
             A2A_OP%IS_ALLOCATED=.TRUE.
+    
         ENDIF
-
 
         IF ( .NOT. A2A_OP%IS_COMPUTED) THEN
             CALL PGIEM2G_Set_Freq(A2A_OP%ie_op%col%bkg, run_data%Sources(I_src)%freq)
@@ -385,9 +386,29 @@ CONTAINS
 
         CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2A_OP%siga)
         CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%ie_op, A2A_OP%siga, run_data%Sources(I_src)%freq)
+        CALL PREPARE_UPPER_BLOCK_PRECONDITIONERS(run_data, I_src, mpi, A2A_OP)
 #endif
     ENDSUBROUTINE
-    
+
+    SUBROUTINE PREPARE_UPPER_BLOCK_PRECONDITIONERS(run_data, I_src, mpi, A2A_OP)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE (OPERATOR_D2D_MATCH_CART), TARGET, INTENT(INOUT) :: A2A_OP
+        TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: pA
+        INTEGER :: I, Nprec
+        IF (.NOT. ALLOCATED(run_data%fgmres_data%Nz)) RETURN
+        Nprec=SIZE(run_data%fgmres_data%Nz)
+        pA=>A2A_OP
+        DO I=1, Nprec
+            CALL PRINTF_LOG('"Upper block" preconditioner with Nz:', run_data%fgmres_data%Nz(I))
+            CALL CREATE_A2A_PRECOND_OP(run_data, I_src, mpi, &
+                run_data%fgmres_data%Nz(I), pA)
+
+            pA=>pA%PREC_A2A
+        ENDDO
+    ENDSUBROUTINE
+
     SUBROUTINE CREATE_A2A_PRECOND_OP(run_data, I_src, mpi, Mz, A2A_OP)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_src
@@ -398,36 +419,40 @@ CONTAINS
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         TYPE (PGIEM2G_POL_ORDER_TYPE) :: porder
-        IF (.NOT. ASSOCIATED(A2A_OP%PREC_OP)) ALLOCATE(A2A_OP%PREC_OP)
-        IF ( .NOT. A2A_OP%PREC_OP%IS_ALLOCATED) THEN
-            A2A_OP%PREC_OP%mpi=mpi
+        IF (.NOT. ASSOCIATED(A2A_OP%PREC_A2A)) THEN
+            ALLOCATE(A2A_OP%PREC_A2A)
+            A2A_OP%PREC_A2A%IS_ALLOCATED=.FALSE.
+        ENDIF
+        IF ( .NOT. A2A_OP%PREC_A2A%IS_ALLOCATED) THEN
+            A2A_OP%PREC_A2A%mpi=mpi
             porder=PGIEM2G_CREATE_POL_DATA(run_data%CART_Anomaly%Px,&
                 run_data%CART_Anomaly%Py, run_data%CART_Anomaly%Pz)
 
             bkg=GET_PGIEM2G_BKG(run_data)
             anomaly= GET_PGIEM2G_ANOMALY(run_data, bkg, Mz)
-            CALL PGIEM2G_PREPARE_OPERATOR_A2A(A2A_OP%PREC_OP%ie_op, anomaly, bkg, porder, mpi%comm, &
+            CALL PGIEM2G_PREPARE_OPERATOR_A2A(A2A_OP%PREC_A2A%ie_op, anomaly, bkg, porder, mpi%comm, &
                 .TRUE., A2A_OP%ie_op%cptrs, .TRUE., .TRUE.)
-            IF (A2A_OP%PREC_OP%ie_op%real_space) THEN
-                ALLOCATE(A2A_OP%PREC_OP%siga(&
-                    A2A_OP%PREC_OP%ie_op%col%Nz, A2A_OP%PREC_OP%ie_op%Nx,&
-                    A2A_OP%PREC_OP%ie_op%Ny_loc))
-            ELSE
-                A2A_OP%PREC_OP%siga=>NULL()
-            ENDIF
-            A2A_OP%PREC_OP%Nu=3*A2A_OP%PREC_OP%ie_op%col%Nu*A2A_OP%PREC_OP%ie_op%Nx&
-                *A2A_OP%PREC_OP%ie_op%Ny_loc
-            A2A_OP%PREC_OP%IS_ALLOCATED=.TRUE.
+            A2A_OP%PREC_A2A%Nu=3*A2A_OP%PREC_A2A%ie_op%col%Nu*A2A_OP%PREC_A2A%ie_op%Nx&
+                *A2A_OP%PREC_A2A%ie_op%Ny_loc
+            A2A_OP%PREC_A2A%IS_ALLOCATED=.TRUE.
+            A2A_OP%PREC_A2A%ie_op%G_LDA=A2A_OP%ie_op%G_LDA
+            CALL LOGGER('Preconditioner was allocated')
+            A2A_OP%PREC_A2A%PREC_A2A=>NULL()
         ENDIF
 
-        A2A_OP%PREC_OP%IE_OP%G_asymP=>A2A_OP%IE_OP%G_asymP
-        A2A_OP%PREC_OP%IE_OP%G_symmP=>A2A_OP%IE_OP%G_symmP
-        A2A_OP%PREC_OP%IE_OP%G_asymPT=>A2A_OP%IE_OP%G_asymPT
-        A2A_OP%PREC_OP%IE_OP%G_symmPT=>A2A_OP%IE_OP%G_symmPT
+        IF ( .NOT. A2A_OP%PREC_A2A%IS_COMPUTED) THEN
+            CALL PGIEM2G_Set_Freq(A2A_OP%PREC_A2A%ie_op%col%bkg, run_data%Sources(I_src)%freq)
+            A2A_OP%PREC_A2A%IS_COMPUTED=.TRUE.
+        ENDIF
 
-        A2A_OP%PREC_OP%IS_COMPUTED=.TRUE.
-        CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2A_OP%PREC_OP%siga)
-        CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%PREC_OP%ie_op, A2A_OP%PREC_OP%siga, run_data%Sources(I_src)%freq)
+        A2A_OP%PREC_A2A%IE_OP%G_asymP=>A2A_OP%IE_OP%G_asymP
+        A2A_OP%PREC_A2A%IE_OP%G_symmP=>A2A_OP%IE_OP%G_symmP
+        A2A_OP%PREC_A2A%IE_OP%G_asymPT=>A2A_OP%IE_OP%G_asymPT
+        A2A_OP%PREC_A2A%IE_OP%G_symmPT=>A2A_OP%IE_OP%G_symmPT
+        A2A_OP%PREC_A2A%IE_OP%csigb=>A2A_OP%IE_OP%csigb
+        A2A_OP%PREC_A2A%IE_OP%sqsigb=>A2A_OP%IE_OP%sqsigb
+        A2A_OP%PREC_A2A%siga=>A2A_OP%siga
+        CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%PREC_A2A%ie_op, A2A_OP%siga, run_data%Sources(I_src)%freq)
 #endif
     ENDSUBROUTINE
 
@@ -472,9 +497,10 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE DEALLOCATE_A2A_CART(A2A_OP)
+   RECURSIVE SUBROUTINE DEALLOCATE_A2A_CART(A2A_OP)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
 #ifdef MERGE_PGIEM2G
+!       IF (ASSOCIATED(A2A_OP%PREC_OP)) CALL DEALLOCATE_A2A_CART(A2A_OP%PREC_OP)
         CALL PGIEM2G_DELETE_OPERATOR_A2A(A2A_OP%IE_OP)
 #endif
         A2A_OP%IS_ALLOCATED=.FALSE.

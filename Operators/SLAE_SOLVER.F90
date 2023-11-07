@@ -23,6 +23,11 @@ MODULE SLAE_SOLVER
         MODULE PROCEDURE SOLVE_IE_CART
     ENDINTERFACE
 
+    TYPE PRECOND_DATA
+        TYPE(FGMRES_DATA_CMPLX), POINTER :: solver=>NULL()
+        CLASS(*), POINTER :: Main_OP=>NULL()
+    ENDTYPE
+
 
     PUBLIC:: SOLVE_IE
 CONTAINS
@@ -190,7 +195,7 @@ CONTAINS
         PROCEDURE (InformAboutIteration), POINTER :: InformMe
         TYPE(GMRES_PARAMETERS)::params
         TYPE(RESULT_INFO)::info
-        INTEGER :: MM(2)
+        INTEGER :: MM(2), N_prec, I
         INTEGER(C_INTPTR_T):: buff_size
         CLASS(*), POINTER :: pA
         CHARACTER(len=1024):: message
@@ -205,14 +210,20 @@ CONTAINS
 
         MM(1)=fgmres_ctl%fgmres_buf
         MM(2)=fgmres_ctl%gmres_buf
-
-        IF (MM(2)==0) THEN
-            CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM(1:1), 1, params, buff_size)
-            CALL LOGGER("Classical GMRES will be used")
+        IF (.NOT. ALLOCATED(fgmres_ctl%M)) THEN
+            IF (MM(2)==0) THEN
+                CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM(1:1), 1, params, buff_size)
+                CALL LOGGER("Classical GMRES will be used")
+            ELSE
+                CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM, 2, params, buff_size)
+            ENDIF
         ELSE
-            CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM, 2, params, buff_size)
+            CALL INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, seq_solver, A2A_OP, buff_size)
+            N_prec=SIZE(fgmres_ctl%M)+1
+            DO I=2, N_prec
+                seq_solver%solvers(I)%params%MaxIt=fgmres_ctl%N_max(I-1)
+            ENDDO
         ENDIF
-
         WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
         CALL LOGGER(message)
 
@@ -222,15 +233,8 @@ CONTAINS
         pA%C=>A2A_OP
 #endif
         CALL SET_OPERATORS(seq_solver, Apply, MANYDP, informMe, pA)
-      !  IF (seq_solver%Depth > 1) THEN
-       !     SELECT TYPE(A2A_OP)
-        !        TYPE IS (OPERATOR_D2D_MATCH_CART) 
-         !           seq_solver%solvers(seq_solver%Depth)%A=>A2A_OP%PREC_OP
-         !   ENDSELECT
-     !   ENDIF
-
+        CALL SET_PRECONDITIONERS(seq_solver, pA)
         CALL SET_DP_INSTANCE(seq_solver, pA)
-
         CALL CHECK_MEM("FGMRES is starting ..", mpi)
         CALL SEQ_FGMRES_SOLVE_CMPLX(seq_solver, E_sol, E_guess, E_rhs, info)
         CALL CHECK_MEM("SOLVED", mpi)
@@ -240,6 +244,77 @@ CONTAINS
         CALL PRINT_SOLVING_INFO(info)
     END SUBROUTINE
 
+    SUBROUTINE SET_PRECONDITIONERS(seq_solver, A2A_OP)
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        CLASS(*), POINTER, INTENT(IN) :: A2A_OP
+            SELECT TYPE(A2A_OP)
+                TYPE IS (OPERATOR_D2D_MATCH_CART) 
+                    CALL SET_PRECONDITIONERS_CART(seq_solver, A2A_OP)
+            ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE SET_PRECONDITIONERS_CART(seq_solver, A2A_OP)
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
+        TYPE(OPERATOR_D2D_MATCH_CART), POINTER  :: pA
+        INTEGER :: I
+        TYPE(PRECOND_DATA), POINTER :: P_D
+        pA=>A2A_OP
+        DO I=2, seq_solver%Depth
+            IF (ASSOCIATED(pA%PREC_A2A)) THEN
+                ALLOCATE(P_D)
+!                pA%PREC_OP=>P_D
+                P_D%Main_OP=>pA
+                P_D%solver=>seq_solver%solvers(I)
+                seq_solver%solvers(I-1)%FF%PrecondRight=>APPLY_A2A_WRAPPER 
+                seq_solver%solvers(I-1)%Mright=>P_D
+                seq_solver%solvers(I-1)%FF%Set_Tolerance=>UPDATE_TOLERANCE_WRP
+                seq_solver%solvers(I)%A=>pA%PREC_A2A
+                pA=>pA%PREC_A2A
+            ELSE
+                seq_solver%solvers(I)%A=>pA
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, seq_solver, A2A_OP, buff_size)
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        CLASS(*), POINTER, INTENT(IN) :: A2A_OP
+        INTEGER(C_INTPTR_T), INTENT(OUT) :: buff_size
+            SELECT TYPE(A2A_OP)
+                TYPE IS (OPERATOR_D2D_MATCH_CART) 
+                    CALL INIT_FGMRES_BLOCK_PRECONDITIONERS_CART(fgmres_ctl,&
+                        seq_solver, A2A_OP, buff_size)
+            ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE INIT_FGMRES_BLOCK_PRECONDITIONERS_CART (fgmres_ctl, seq_solver, A2A_OP, buff_size)
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(IN) :: A2A_OP
+        INTEGER(C_INTPTR_T), INTENT(OUT) :: buff_size
+        TYPE(OPERATOR_D2D_MATCH_CART), POINTER  :: pA
+        INTEGER :: I, Nu(SIZE(fgmres_ctl%Nz)+1), MM(SIZE(fgmres_ctl%Nz)+1)
+        TYPE(GMRES_PARAMETERS)::params
+        pA=>A2A_OP
+        Nu(1)=A2A_OP%Nu
+        DO I=2, SIZE(fgmres_ctl%Nz)+1 
+            IF (ASSOCIATED(pA%PREC_A2A)) THEN
+                Nu(I)=pA%PREC_A2A%Nu
+                pA=>pA%PREC_A2A
+            ELSE
+                Nu(I)=pA%Nu
+            ENDIF
+        ENDDO
+        params%MaxIt=fgmres_ctl%fgmres_maxit
+        params%Tol=fgmres_ctl%misfit
+        params%RESTART_RESIDUAL=.FALSE.
+        Nu=Nu/2
+        MM(1)=fgmres_ctl%fgmres_buf
+        MM(2:)=fgmres_ctl%M
+        CALL INIT_SEQ_FGMRES(seq_solver, Nu, MM, params, buff_size)
+    ENDSUBROUTINE
 
 #ifndef NO_PGIEM2G 
     !J_BNDS(:,1)=[1, 1, 0,0,0,   1,  Domain%Ny_loc(1)]
@@ -247,7 +322,7 @@ CONTAINS
     
     SUBROUTINE SOLVE_IE_CART(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
         TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
-        TYPE (FGMRES_CTL_TYPE),INTENT(IN)::fgmres_ctl
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
         COMPLEX(DP), INTENT(INOUT) :: E_sol(:,:,:,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E0(:,:,:,:,:,:,:)
@@ -396,7 +471,7 @@ CONTAINS
         CALL PRINTF_LOG("Time for ZGEMV :", A2A_OP%ZGEMV_TIMER%T)
     ENDSUBROUTINE
 
-    SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
+    RECURSIVE SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
 #ifndef WRAP_VOID_POINTER
         CLASS(*), POINTER, INTENT(IN) :: A
 #else
@@ -410,17 +485,21 @@ CONTAINS
             CALL APPLY_OPERATOR_A2A_SPH(A, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
         TYPE IS (OPERATOR_D2D_MATCH_CART)
             CALL APPLY_A2A_CART_CIE (A, v_in, v_out)
+        TYPE IS (PRECOND_DATA)
+            CALL APPLY_PRECONDITIONER (A, v_in, v_out)
 #else
         CLASS(*), POINTER ::P
         P=>A%C
         SELECT TYPE (P)
-        TYPE IS (OPERATOR_D2D_MATCH)
-            CALL APPLY_OPERATOR_A2A_SPH(P, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
-        TYPE IS (OPERATOR_D2D_MATCH_CART)
-            CALL APPLY_A2A_CART_CIE (A, v_in, v_out)
+            TYPE IS (OPERATOR_D2D_MATCH)
+                CALL APPLY_OPERATOR_A2A_SPH(P, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                CALL APPLY_A2A_CART_CIE (A, v_in, v_out)
+            TYPE IS (PRECOND_DATA)
+                CALL APPLY_PRECONDITIONER (A, v_in, v_out)
 #endif
         CLASS DEFAULT 
-            CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
+            CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A in "//__FILE__)
             CALL FINALIZE_GEMMIE()
             STOP 3
         ENDSELECT
@@ -454,5 +533,51 @@ CONTAINS
 
     ENDSUBROUTINE
 
+    SUBROUTINE APPLY_PRECONDITIONER (P, v_in, v_out)
+        TYPE (PRECOND_DATA), INTENT(INOUT) :: P
+        COMPLEX(DP), TARGET, INTENT(IN)::v_in(:)
+        COMPLEX(DP), TARGET, INTENT(INOUT)::v_out(:)
+        COMPLEX(DP), POINTER :: v_in2(:), v_out2(:)
+        INTEGER :: L
+        TYPE(RESULT_INFO) :: info
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(v_in), v_in2)
+        v_in2=C_ZERO!v_in
+        CALL GMRES_SOLVE(P%solver, v_out, v_in2, v_in, info)
+        IF (SIZE(v_in)==P%solver%Nloc) THEN
+            CALL FREE_GEMMIE_BUFFER(v_in2)
+            RETURN
+        ENDIF
+#ifndef GS
+        CALL FREE_GEMMIE_BUFFER(v_in2)
+        RETURN
+#else
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(v_out), v_out2)
+        L=P%solver%Nloc
+        v_in2(1:L)=v_out(1:L)
+        v_in2(L+1:)=C_ZERO
+        CALL APPLY_A2A_WRAPPER(p%Main_OP, v_in2, v_out2)
+        v_out(L+1:)=v_in(L+1:)-v_out2(L+1:)
+        CALL FREE_GEMMIE_BUFFER(v_in2)
+        CALL FREE_GEMMIE_BUFFER(v_out2)
+#endif
 
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_TOLERANCE_WRP(A, tol_new, tol_old) 
+        CLASS(*), POINTER, INTENT(IN) :: A
+        REAL(DP), INTENT(IN) ::tol_new
+        REAL(DP), INTENT(OUT) ::tol_old
+        SELECT TYPE (A)
+            TYPE IS (FGMRES_DATA_CMPLX)
+                tol_old=A%params%tol
+                IF (tol_new >R_ZERO)  A%params%tol=tol_new 
+            TYPE IS (PRECOND_DATA)
+                tol_old=A%solver%params%tol
+                IF (tol_new >R_ZERO) A%solver%params%tol=tol_new
+            CLASS DEFAULT 
+                CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
+                CALL FINALIZE_GEMMIE()
+                STOP 3
+        ENDSELECT
+    ENDSUBROUTINE
 END MODULE  

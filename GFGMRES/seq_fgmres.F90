@@ -34,7 +34,8 @@ MODULE SEQ_FGMRES
     PROCEDURE (InformAboutIteration),POINTER::null_inform=>NULL()
 
     INTERFACE INIT_SEQ_FGMRES
-        MODULE PROCEDURE INIT_SEQ_FGMRES_CMPLX
+        MODULE PROCEDURE INIT_SEQ_FGMRES_CMPLX_A
+        MODULE PROCEDURE INIT_SEQ_FGMRES_CMPLX_1
         MODULE PROCEDURE INIT_SEQ_FGMRES_REAL
     ENDINTERFACE 
 
@@ -63,28 +64,44 @@ MODULE SEQ_FGMRES
     PUBLIC:: SET_DP_INSTANCE
     PUBLIC:: DELETE_SEQ_FGMRES
     PUBLIC :: SEQ_FGMRES_SOLVE_CMPLX, SEQ_FGMRES_SOLVE_REAL
+    PUBLIC :: FGMRES_DATA_CMPLX, GMRES_SOLVE
 CONTAINS
-
-    SUBROUTINE INIT_SEQ_FGMRES_CMPLX(solver, N, M, depth, params, l)
+    SUBROUTINE INIT_SEQ_FGMRES_CMPLX_1(solver, N, M, depth, params, l)
         TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::N,depth,M(depth)
         TYPE(GMRES_PARAMETERS),INTENT(IN)::params
         INTEGER(C_INTPTR_T),INTENT(OUT),OPTIONAL::l
+        INTEGER :: NN(depth)
+        NN=N
+        IF (PRESENT(l)) THEN
+            CALL INIT_SEQ_FGMRES_CMPLX_A(solver, NN, M, params, l)
+        ELSE
+            CALL INIT_SEQ_FGMRES_CMPLX_A(solver, NN, M, params)
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE INIT_SEQ_FGMRES_CMPLX_A(solver, N, M, params, l)
+        TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
+        INTEGER, INTENT(IN):: N(:), M(:)
+        TYPE(GMRES_PARAMETERS),INTENT(IN)::params
+        INTEGER(C_INTPTR_T),INTENT(OUT),OPTIONAL::l
         TYPE(FGMRES_DATA_CMPLX),POINTER::gsolver
-        INTEGER::I
+        INTEGER::I, Depth
         INTEGER(C_INTPTR_T)::length,full_length
-        solver%Depth=depth
+        Depth=SIZE(N)
+        solver%Depth=Depth
         ALLOCATE(solver%solvers(Depth))
         gsolver=>solver%solvers(Depth)
-        CALL ALLOCATE_FGMRES(gsolver,N,M(depth),.FALSE.,full_length)
+        CALL ALLOCATE_FGMRES(gsolver, N(depth), M(depth), .FALSE., full_length)
         gsolver%params=params
         gsolver%params%Maxit=1
 
         NULLIFY(solver%solvers(Depth)%FF%PrecondLeft)
         NULLIFY(solver%solvers(Depth)%MLeft)
         DO I=Depth-1,1,-1
-            CALL  ALLOCATE_FGMRES(solver%solvers(I),N,&
-                &M(I),.TRUE.,length)
+            CALL  ALLOCATE_FGMRES(solver%solvers(I), N(I),&
+                &M(I), .TRUE., length)
             full_length=full_length+length
             solver%solvers(I)%FF%PrecondRight=>FGMRES_BASED_PRECONDITIONER_CMPLX
             solver%solvers(I)%MRight=>solver%solvers(I+1)

@@ -18,6 +18,7 @@ MODULE FGMRES
         PROCEDURE (MATRIX_VECTOR_MULT_CMPLX), POINTER, NOPASS::PrecondRight =>NULL()
         PROCEDURE (MANY_DOT_PRODUCTS_CMPLX), POINTER, NOPASS::MANYDP=>NULL()
         PROCEDURE (InformAboutIteration), POINTER, NOPASS::Inform=>NULL()
+        PROCEDURE (SET_NEW_TOLERANCE), POINTER, NOPASS:: Set_Tolerance=>NULL()
     ENDTYPE
 
     TYPE FUNCS_CONTAINER_REAL
@@ -26,10 +27,12 @@ MODULE FGMRES
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER, NOPASS::PrecondRight =>NULL()
         PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER, NOPASS::MANYDP=>NULL()
         PROCEDURE (InformAboutIteration), POINTER, NOPASS::Inform=>NULL()
+        PROCEDURE (SET_NEW_TOLERANCE), POINTER, NOPASS:: Set_Tolerance=>NULL()
     ENDTYPE
 
     TYPE FGMRES_DATA_CMPLX
         LOGICAL::FLEX
+        REAL(DP) :: adaptive_sc=10.0_DP
 #ifdef USE_GEMMIE_ALLOC
         COMPLEX(REALPARM), POINTER :: x(:)
         COMPLEX(REALPARM), POINTER :: y(:)
@@ -192,7 +195,7 @@ MODULE FGMRES
     PUBLIC:: FGMRES_DATA_CMPLX, FGMRES_DATA_REAL
     PUBLIC :: ALLOCATE_FGMRES, SET_FGMRES_OPERATORS
     PUBLIC ::  GMRES_SOLVE,  DEALLOCATE_FGMRES
-
+    PUBLIC :: RESULT_INFO
 CONTAINS
 
 
@@ -590,7 +593,7 @@ CONTAINS
         REAL(REALPARM), INTENT(OUT)::bea
 
         REAL(REALPARM)::dnormres
-
+        REAL(REALPARM) :: tol0, tol_tmp
         INTEGER::N,M
         INTEGER::interp
         ASSOCIATE(&
@@ -605,6 +608,11 @@ CONTAINS
             bea=-R_ONE
             N=solver%Nloc
             M=solver%BasisSize
+            IF (ASSOCIATED(solver%Mright)) THEN
+                IF (ASSOCIATED(solver%FF%Set_Tolerance)) THEN
+                    CALL solver%FF%Set_Tolerance(solver%Mright, -R_ONE, tol0)
+                ENDIF
+            ENDIF
 
             DO    
                 CALL UPDATE_KRYLOV_SUBSPACE(solver, jH)
@@ -626,8 +634,18 @@ CONTAINS
 
                 jH=jH+1
                 IF ( (bea < solver%params%Tol).OR. (jH>M)) EXIT
+                IF (ASSOCIATED(solver%Mright)) THEN
+                    IF (ASSOCIATED(solver%FF%Set_Tolerance)) THEN
+                        CALL solver%FF%Set_Tolerance(solver%Mright, bea/solver%adaptive_sc, tol_tmp)
+                    ENDIF
+                ENDIF
             ENDDO
         END ASSOCIATE
+        IF (ASSOCIATED(solver%Mright)) THEN
+            IF (ASSOCIATED(solver%FF%Set_Tolerance)) THEN
+                CALL solver%FF%Set_Tolerance(solver%Mright, tol0, tol_tmp)
+            ENDIF
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE  UPDATE_KRYLOV_SUBSPACE_CMPLX(solver, jH)

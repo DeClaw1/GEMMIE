@@ -1576,6 +1576,7 @@ CONTAINS
         TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
 
         TYPE(FSON_VALUE), POINTER :: fgmres
+        TYPE(FSON_VALUE), POINTER :: precond
         INTEGER :: buf_length,maxit,maxit_precond
         REAL(Double_P)::misfit
         IF (ASSOCIATED(input_data)) THEN
@@ -1597,6 +1598,15 @@ CONTAINS
             fgmres_ctl%fgmres_maxit=maxit
             fgmres_ctl%fgmres_buf=buf_length
             fgmres_ctl%gmres_buf=maxit_precond
+            CALL FSON_GET(fgmres, "Preconditioners", precond)
+            IF ( ASSOCIATED(precond)) THEN
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
+                    "Vertical size of 'Upper part' preconditioner", fgmres_ctl%Nz)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
+                    "Size of inner buffer for FGMRES", fgmres_ctl%M)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
+                    "Maximal number of FGMRES restarts", fgmres_ctl%N_max)
+            ENDIF
         ENDIF
     ENDFUNCTION
 

@@ -40,10 +40,11 @@ MODULE  OPERATORS_MODULE
     PRIVATE:: MPI_TWO,MPI_ONE
 
     INTERFACE
-        SUBROUTINE MULT_MV(TRANS,ALPHA,G,p_in,p_out)
+        SUBROUTINE MULT_MV(TRANS, ALPHA, Ndu,  G, p_in, p_out)
             IMPORT REALPARM
             CHARACTER,INTENT(IN)::TRANS
             COMPLEX(REALPARM),INTENT(IN)::ALPHA
+            INTEGER, INTENT(IN) :: Ndu
             COMPLEX(REALPARM),INTENT(IN)::G(:)
             COMPLEX(REALPARM),INTENT(IN)::p_in(1:)
             COMPLEX(REALPARM),INTENT(INOUT)::p_out(1:)
@@ -105,6 +106,7 @@ MODULE  OPERATORS_MODULE
 
         COMPLEX(REALPARM),POINTER:: G_symmP(:,:,:,:,:,:)=>NULL() !G(Nd*(Nd+1)/2,Lpx,Lpy,EXX:EZZ,Nx_loc,Ny_loc)
         COMPLEX(REALPARM),POINTER:: G_symmPT(:,:,:,:,:,:)=>NULL()!G(Nd*(Nd+1)/2,Lpx,Lpy,EXX:EZZ,Nx_loc,Ny_loc)
+        INTEGER :: G_LDA=-1
 
         !---------------------------------------------------------------------------------------------------!
         TYPE(MPI_POSITION_TYPE)::mpi
