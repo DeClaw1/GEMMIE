@@ -46,7 +46,6 @@ CONTAINS
         time1=GetTime()
 
         CALL LOGGER('IE solving starts')
-        L=SIZE(E_bkg)
         CALL ALLOCATE_GEMMIE_BUFFER(L, 2, p2)
 
         E_guess(1: A2A_OP%IE_OP%Domain%Nr, &
@@ -71,9 +70,10 @@ CONTAINS
         IF (ALLOCATED(E0)) THEN
             CALL PREPARE_E_GUESS_SPH(A2A_OP, E0, E_guess)
         ELSE
-            E_guess=C_ZERO!E_rhs
+            E_guess=E_rhs
         ENDIF
         pA=>A2A_OP
+        L=SIZE(E_rhs)
         CALL RUN_FGMRES(pA, A2A_OP%ie_op%mpi, fgmres_ctl, L, E_rhs, E_guess, E_sol)
 
         !CALL RUN_FGMRES_SPH(A2A_OP, fgmres_ctl, E_rhs_sph, E_guess_sph, E_sol_sph)
@@ -129,13 +129,23 @@ CONTAINS
         CALL SET_DP_INSTANCE(seq_solver,pA)
 
         CALL CHECK_MEM("FGMRES is starting ..", A2A_OP%IE_OP%mpi)
-        CALL SEQ_FGMRES_SOLVE_CMPLX(seq_solver, E_sol_sph, E_guess_sph, E_rhs_sph, info)
+        CALL SEQ_FGMRES_SOLVE_WRP(seq_solver, Nloc, E_sol_sph, E_guess_sph, E_rhs_sph, info)
         CALL CHECK_MEM("SOLVED", A2A_OP%IE_OP%mpi)
 
         CALL DELETE_SEQ_FGMRES(seq_solver)
 
         CALL PRINT_SOLVING_INFO(info)
     END SUBROUTINE
+    
+    SUBROUTINE SEQ_FGMRES_SOLVE_WRP(solver, Nloc, x, x0, b, info)
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT)::solver
+        INTEGER :: Nloc
+        COMPLEX(DP), INTENT(INOUT):: x(Nloc)
+        COMPLEX(DP), INTENT(IN)   :: x0(Nloc)
+        COMPLEX(DP), INTENT(IN)   :: b(Nloc)
+        TYPE(RESULT_INFO), INTENT(OUT)::info
+        CALL SEQ_FGMRES_SOLVE(solver, x, x0, b, info)
+    ENDSUBROUTINE
 
 
     SUBROUTINE PREPARE_RHS_SPH(A2A_OP, E_in, E_out)
@@ -170,9 +180,9 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         INTEGER, INTENT(IN) :: Nloc
-        COMPLEX(DP), INTENT(IN)::E_guess(*)
-        COMPLEX(DP), INTENT(IN) ::  E_rhs(*)
-        COMPLEX(DP), INTENT(INOUT)::E_sol(*)
+        COMPLEX(DP), INTENT(IN)::E_guess(Nloc)
+        COMPLEX(DP), INTENT(IN) ::  E_rhs(Nloc)
+        COMPLEX(DP), INTENT(INOUT)::E_sol(Nloc)
 
         TYPE(SEQ_FGMRES_DATA_CMPLX)::seq_solver
         PROCEDURE (MATRIX_VECTOR_MULT_CMPLX), POINTER:: Apply
@@ -212,12 +222,12 @@ CONTAINS
         pA%C=>A2A_OP
 #endif
         CALL SET_OPERATORS(seq_solver, Apply, MANYDP, informMe, pA)
-        IF (seq_solver%Depth > 1) THEN
-            SELECT TYPE(A2A_OP)
-                TYPE IS (OPERATOR_D2D_MATCH_CART) 
-                    seq_solver%solvers(seq_solver%Depth)%A=>A2A_OP%PREC_OP
-            ENDSELECT
-        ENDIF
+      !  IF (seq_solver%Depth > 1) THEN
+       !     SELECT TYPE(A2A_OP)
+        !        TYPE IS (OPERATOR_D2D_MATCH_CART) 
+         !           seq_solver%solvers(seq_solver%Depth)%A=>A2A_OP%PREC_OP
+         !   ENDSELECT
+     !   ENDIF
 
         CALL SET_DP_INSTANCE(seq_solver, pA)
 
@@ -242,135 +252,38 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT) :: E_sol(:,:,:,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) :: E0(:,:,:,:,:,:,:)
         COMPLEX(DP), POINTER :: p2(:, :)
-        COMPLEX(DP), POINTER  ::  E_rhs(:, :, :, :, :, :, :)
-        COMPLEX(DP), POINTER  ::  E_guess(:, :, :, :, :, :, :)
+        COMPLEX(DP), POINTER :: pE_rhs(:), pE_guess(:), pE_sol(:)
         CLASS(*), POINTER :: pA
-        INTEGER :: L, ES(7)
+        INTEGER :: L
         REAL(DP) :: time1
         time1=GetTime()
         CALL LOGGER('IE solving starts')
 
         L=SIZE(E_bkg)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, 2, p2)
-        ES=SHAPE(E_bkg)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, 3, p2)
 
-        E_rhs(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4),&
-            1:ES(5), 1:ES(6), 1:ES(7))=>p2(:,1)
-            
-        E_guess(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4),&
-            1:ES(5), 1:ES(6), 1:ES(7))=>p2(:, 2)
-
-
+        pE_rhs=>p2(:, 1)
+        pE_guess=>p2(:, 2)
+        pE_sol=>p2(:, 3)
         CALL SHOW_FGMRES_DATA(fgmres_ctl)
 
-
-        CALL PREPARE_RHS_CART(A2A_OP, E_bkg, E_sol)
-
+        CALL PREPARE_RHS_CART(A2A_OP, E_bkg, pE_rhs)
         IF (ALLOCATED(E0)) THEN
-            CALL PREPARE_E_GUESS_CART(A2A_OP, E0, E_guess)
+            CALL PREPARE_E_GUESS_CART(A2A_OP, E0, pE_guess)
         ELSE
-            E_guess=C_ZERO!E_rhs
+            pE_guess=C_ZERO!E_rhs
         ENDIF
     
         pA=>A2A_OP   
-        CALL REPACK_GEMMIE_FIELD_TO_CART_SOLVER_FMT(A2A_OP, E_rhs)
-        CALL REPACK_GEMMIE_FIELD_TO_CART_SOLVER_FMT(A2A_OP, E_guess)
+        CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl, SIZE(pE_rhs), &
+            pE_rhs, pE_guess, pE_sol)
 
-        CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl, L, &
-            E_rhs, E_guess, E_sol)
-
-        CALL REPACK_CART_SOLVER_SOLVER_TO_GEMMIE_FMT(A2A_OP, E_sol)
-        CALL FINALIZE_SOLUTION_CART(A2A_OP, E_sol)
+        CALL FINALIZE_SOLUTION_CART(A2A_OP, pE_sol, E_sol)
 
         CALL FREE_GEMMIE_BUFFER(p2)
         CALL PRINT_STATS_CART(A2A_OP, time1)
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_RHS_CART(A2A_OP, E_in, E_out)
-        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
-        COMPLEX(DP), INTENT(IN) ::  E_in(:, :, :,:, :,:,:)
-        COMPLEX(DP), INTENT(OUT) :: E_out(:, :, :,:, :,:,:)
-        INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
-        REAL(DP) ::  S
-        DO Iy=1, SIZE(E_in, 7)
-            DO Ix=1, SIZE(E_in, 6)
-                DO Ipy=0, A2A_OP%ie_op%col%Py
-                    DO Ipx=0, A2A_OP%ie_op%col%Px
-                        DO Ipz=0,  A2A_OP%ie_op%col%Pz
-                            DO Icmp=1, 3
-                                DO Iz=1, A2A_OP%ie_op%col%Nz
-                                    S=A2A_OP%ie_op%col%sqdz(Iz)/A2A_OP%ie_op%col%pnorm(Ipz,Ipx,Ipy)
-                                    E_out(Iz, Icmp, Ipz, Ipx, Ipy, Ix, Iy)= &
-                                        E_in(Iz, Icmp, Ipz, Ipx, Ipy, Ix, Iy)&
-                                        *S*A2A_OP%ie_op%sqsigb(Iz)
-                                ENDDO
-                            ENDDO
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE PREPARE_E_GUESS_CART(A2A_OP, E0, E_guess)
-        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
-        COMPLEX(DP), INTENT(IN) ::  E0(:, :, :,:, :,:,:)
-        COMPLEX(DP), INTENT(OUT) :: E_guess(:, :, :,:, :,:,:)
-        COMPLEX(DP) :: asiga
-        INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
-        REAL(DP) :: S
-        DO Iy=1, SIZE(E0, 7)
-            DO Ix=1, SIZE(E0, 6)
-                DO Ipy=0, A2A_OP%ie_op%col%Py
-                    DO Ipx=0, A2A_OP%ie_op%col%Px
-                        DO Ipz=0,  A2A_OP%ie_op%col%Pz
-                            DO Icmp=1, 3
-                                DO Iz=1, A2A_OP%ie_op%col%Nz
-                                    asiga=C_TWO*A2A_OP%ie_op%sqsigb(Iz)/&
-                                        &(A2A_OP%ie_op%csiga(Ix,Iy,Iz)&
-                                        +CONJG(A2A_OP%ie_op%csigb(Iz)))
-                                    S=A2A_OP%ie_op%col%sqdz(Iz)/&
-                                        &A2A_OP%ie_op%col%pnorm(Ipz,Ipx,Ipy)
-
-                                    E_guess(Iz, Icmp, Ipz, Ipx, Ipy, Ix, Iy)=&
-                                        &E0(Iz, Icmp, Ipz, Ipx, Ipy, Ix, Iy)/asiga*S
-                                ENDDO
-                            ENDDO
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-    
-    SUBROUTINE FINALIZE_SOLUTION_CART(A2A_OP, E_sol)
-        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
-        COMPLEX(DP), INTENT(INOUT) :: E_sol(:, :, :,:, :,:,:)
-        COMPLEX(DP) :: asiga
-        INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
-        REAL(DP) :: S
-        DO Iy=1, SIZE(E_sol, 7)
-            DO Ix=1, SIZE(E_sol, 6)
-                DO Ipy=0, A2A_OP%ie_op%col%Py
-                    DO Ipx=0, A2A_OP%ie_op%col%Px
-                        DO Ipz=0,  A2A_OP%ie_op%col%Pz
-                            DO Icmp=1, 3
-                                DO Iz=1, A2A_OP%ie_op%col%Nz
-                                    asiga=C_TWO*A2A_OP%ie_op%sqsigb(Iz)/&
-                                        &(A2A_OP%ie_op%csiga(Ix,Iy,Iz)&
-                                        +CONJG(A2A_OP%ie_op%csigb(Iz)))
-                                    S=A2A_OP%ie_op%col%sqdz(Iz)/&
-                                        &A2A_OP%ie_op%col%pnorm(Ipz,Ipx,Ipy)
-                                    E_sol(Iz, Icmp, Ipz, Ipx, Ipy, Ix, Iy)=&
-                                        &E_sol(Iz, Icmp, Ipz, Ipx, Ipy, Ix, Iy)*asiga/S
-                                ENDDO
-                            ENDDO
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE PRINT_STATS_CART(A2A_OP, time1)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
@@ -521,19 +434,25 @@ CONTAINS
         INTEGER    ,  INTENT(IN):: K
         COMPLEX(DP),  INTENT(INOUT):: res(:)
         CLASS(*)   , POINTER,  INTENT(IN)::p
-        INTEGER::N
+            REAL(DP) :: time1, time2
 
         SELECT TYPE (p)
             TYPE IS (OPERATOR_D2D_MATCH)
                 CALL DISTRIBUTED_MV_PRODUCT(M, v, K, res, p%IE_OP%mpi)
             TYPE IS (OPERATOR_D2D_MATCH_CART)
+                time1=GetTime()
+
+                CALL DISTRIBUTED_MV_PRODUCT(M, v, K, res, p%mpi)
+                time2=GetTime()
+                p%ie_op%counter%dotprod_num=p%ie_op%counter%dotprod_num+K
+                p%ie_op%counter%dotprod=p%ie_op%counter%dotprod+time2-time1
             CLASS DEFAULT 
                 CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A")
                 CALL FINALIZE_GEMMIE()
                 STOP 3
         ENDSELECT
 
-        ENDSUBROUTINE
+    ENDSUBROUTINE
 
 
 END MODULE  

@@ -366,8 +366,35 @@ CONTAINS
         IF (.NOT. ASSOCIATED(Inform_proc)) NULLIFY(solver%FF%Inform)
     ENDSUBROUTINE
 
-
     RECURSIVE   SUBROUTINE GMRES_SOLVE_CMPLX(solver,x,x0,b,info)
+        TYPE(FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
+        COMPLEX(REALPARM),INTENT(INOUT)::x(:)
+        COMPLEX(REALPARM),INTENT(IN)::b(:),x0(:)
+        TYPE(RESULT_INFO),INTENT(OUT)::info
+        IF (SIZE(x)==solver%Nloc) THEN
+            CALL GMRES_SOLVE_CMPLX_1(solver, x, x0, b, info)
+        ELSE
+            CALL GMRES_SOLVE_CMPLX_1(solver, x(1:solver%Nloc), &
+                x0(1:solver%Nloc), b(1:solver%Nloc), info)
+            x(solver%Nloc+1:)=b(solver%Nloc+1:)
+        ENDIF
+    ENDSUBROUTINE
+    
+    RECURSIVE   SUBROUTINE GMRES_SOLVE_REAL(solver,x,x0,b,info)
+        TYPE(FGMRES_DATA_REAL),INTENT(INOUT)::solver
+        REAL(REALPARM), INTENT(INOUT) :: x(:)
+        REAL(REALPARM), INTENT(IN) :: b(:), x0(:)
+        TYPE(RESULT_INFO),INTENT(OUT)::info
+        IF (SIZE(x)==solver%Nloc) THEN
+            CALL GMRES_SOLVE_REAL_1(solver, x, x0, b, info)
+        ELSE
+            CALL GMRES_SOLVE_REAL_1(solver, x(1:solver%Nloc), &
+                x0(1:solver%Nloc), b(1:solver%Nloc), info)
+            x(solver%Nloc+1:)=b(solver%Nloc+1:)
+        ENDIF
+    ENDSUBROUTINE
+
+    RECURSIVE   SUBROUTINE GMRES_SOLVE_CMPLX_1(solver,x,x0,b,info)
         TYPE(FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         COMPLEX(REALPARM),INTENT(INOUT)::x(:)
         COMPLEX(REALPARM),INTENT(IN)::b(:),x0(:)
@@ -461,7 +488,7 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    RECURSIVE   SUBROUTINE GMRES_SOLVE_REAL(solver,x,x0,b,info)
+    RECURSIVE   SUBROUTINE GMRES_SOLVE_REAL_1(solver,x,x0,b,info)
         TYPE(FGMRES_DATA_REAL),INTENT(INOUT)::solver
         REAL(REALPARM),INTENT(INOUT)::x(:)
         REAL(REALPARM),INTENT(IN)::b(:),x0(:)

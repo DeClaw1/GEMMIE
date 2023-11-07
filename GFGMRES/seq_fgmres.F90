@@ -257,20 +257,20 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE SEQ_FGMRES_SOLVE_CMPLX(solver,x,x0,b,info)
+    SUBROUTINE SEQ_FGMRES_SOLVE_CMPLX(solver, x, x0, b, info)
         TYPE(SEQ_FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
-        COMPLEX(REALPARM),INTENT(INOUT):: x(solver%solvers(1)%Nloc)
-        COMPLEX(REALPARM),INTENT(IN)   :: x0(solver%solvers(1)%Nloc)
-        COMPLEX(REALPARM),INTENT(IN)   :: b(solver%solvers(1)%Nloc)
+        COMPLEX(REALPARM),INTENT(INOUT):: x(:)
+        COMPLEX(REALPARM),INTENT(IN)   :: x0(:)
+        COMPLEX(REALPARM),INTENT(IN)   :: b(:)
         TYPE(RESULT_INFO),INTENT(OUT)::info
         CALL GMRES_SOLVE(solver%solvers(1),x,x0,b,info)
     ENDSUBROUTINE
 
     SUBROUTINE SEQ_FGMRES_SOLVE_REAL(solver,x,x0,b,info)
         TYPE(SEQ_FGMRES_DATA_REAL),INTENT(INOUT)::solver
-        REAL(REALPARM),INTENT(INOUT):: x(solver%solvers(1)%Nloc)
-        REAL(REALPARM),INTENT(IN)   :: x0(solver%solvers(1)%Nloc)
-        REAL(REALPARM),INTENT(IN)   :: b(solver%solvers(1)%Nloc)
+        REAL(REALPARM),INTENT(INOUT):: x(:)
+        REAL(REALPARM),INTENT(IN)   :: x0(:)
+        REAL(REALPARM),INTENT(IN)   :: b(:)
         TYPE(RESULT_INFO),INTENT(OUT)::info
         CALL GMRES_SOLVE(solver%solvers(1),x,x0,b,info)
     ENDSUBROUTINE

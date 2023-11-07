@@ -3399,7 +3399,7 @@ CONTAINS
             CALL CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_op,  fields(I_op)%E_bkg_cart,&
                 A2A_OP, fields(I_op)%E_sol_cart, fields(I_op)%E_guess_cart)
         CLASS DEFAULT
-        STOP 222
+            STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
@@ -3441,7 +3441,7 @@ CONTAINS
                         ENDIF
 
                     ENDIF
-                    CALL Solve_IE(A2A_OP, run_data%fgmres_data, E_bkg_sph, E_sol_sph, E0)
+                    CALL SOLVE_IE(A2A_OP, run_data%fgmres_data, E_bkg_sph, E_sol_sph, E0)
                 ENDIF
             ENDIF
         END ASSOCIATE
@@ -3458,8 +3458,12 @@ CONTAINS
         REAL(DP) :: M(3)
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol_cart)
-
+!#define use_old
+#ifdef use_old
         CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg_cart, E_sol_cart, E_guess_cart)
+#else
+        CALL SOLVE_IE(A2A_OP, run_data%fgmres_data, E_bkg_cart, E_sol_cart, E_guess_cart)
+#endif
         IF (ALLOCATED(E_guess_cart)) THEN
             CALL CALC_REL_DIFFERENCE_E_FIELD_CART_L2(A2A_OP, E_guess_cart, E_sol_cart, M)
             CALL PRINTF_LOG('Norms and differences for E: ', M)

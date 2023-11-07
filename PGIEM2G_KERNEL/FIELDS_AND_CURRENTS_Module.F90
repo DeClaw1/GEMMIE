@@ -19,7 +19,8 @@
 MODULE  FIELDS_AND_CURRENTS_MODULE 
     USE CONST_MODULE
     USE DATA_TYPES_MODULE
-    USE OPERATORS_MODULE 
+    USE OPERATORS_MODULE
+    USE ALIGNED_MEMORY_MANAGER 
     IMPLICIT NONE
 
     INTERFACE ALLOCATE_E
@@ -189,15 +190,19 @@ CONTAINS
     FUNCTION ALLOCATE_E_IE(ie_op) RESULT(Eint)
         TYPE(Operator_A2A),INTENT(IN)::ie_op
         COMPLEX(REALPARM),POINTER::Eint(:,:,:,:,:,:,:)
-        INTEGER::Px,Py,Pz,Nx,Nz,Ny_loc
+        INTEGER::Px,Py,Pz,Nx,Nz,Ny_loc, N
+        COMPLEX(REALPARM), POINTER :: p(:)
         Px=ie_op%col%Px
         Py=ie_op%col%Py
         Pz=ie_op%col%Pz
         Nx=ie_op%Nx
         Ny_loc=ie_op%Ny_loc
         Nz=ie_op%col%Nz
+
         IF (ie_op%real_space) THEN
-            ALLOCATE(Eint(3,0:Pz,0:Px,0:Py,Nx,Ny_loc,Nz))
+            N=3*Nz*Nx*Ny_loc*(Pz+1)*(Px+1)*(Py+1)
+            CALL ALLOCATE_GEMMIE_BUFFER(N, p)
+            Eint(1:3, 0:Pz, 0:Px, 0:Py, 1:Nx, 1:Ny_loc, 1:Nz)=>p
         ELSE
             Eint=>NULL()
         ENDIF
@@ -205,7 +210,8 @@ CONTAINS
     FUNCTION ALLOCATE_E_RC(rc_op) RESULT(Eint)
         TYPE(Operator_A2O),INTENT(IN)::rc_op
         COMPLEX(REALPARM),POINTER::Eint(:,:,:,:,:,:,:)
-        INTEGER::Px,Py,Pz,Nx,Nz,Ny_loc
+        INTEGER::Px,Py,Pz,Nx,Nz,Ny_loc, N
+        COMPLEX(REALPARM), POINTER :: p(:)
         Px=rc_op%col%Px
         Py=rc_op%col%Py
         Pz=rc_op%col%Pz
@@ -213,18 +219,25 @@ CONTAINS
         Ny_loc=rc_op%Ny_loc
         Nz=rc_op%col%Nz
         IF (rc_op%real_space) THEN
-            ALLOCATE(Eint(3,0:Pz,0:Px,0:Py,Nx,Ny_loc,Nz))
+            N=3*Nz*Nx*Ny_loc*(Pz+1)*(Px+1)*(Py+1)
+            CALL ALLOCATE_GEMMIE_BUFFER(N, p)
+            Eint(1:3, 0:Pz, 0:Px, 0:Py, 1:Nx, 1:Ny_loc, 1:Nz)=>p
         ELSE
             Eint=>NULL()
         ENDIF
     ENDFUNCTION
     SUBROUTINE ALLOCATE_EH(rc_op,Ea,Ha) 
         TYPE(Operator_A2O),INTENT(IN)::rc_op
-        COMPLEX(REALPARM),INTENT(INOUT),POINTER::Ea(:,:,:,:)
-        COMPLEX(REALPARM),INTENT(INOUT),POINTER::Ha(:,:,:,:)
+        COMPLEX(REALPARM), INTENT(INOUT), POINTER :: Ea(:,:,:,:)
+        COMPLEX(REALPARM), INTENT(INOUT), POINTER :: Ha(:,:,:,:)
+        COMPLEX(REALPARM), POINTER :: p(:)
+        INTEGER :: N
         IF (rc_op%real_space) THEN
-            ALLOCATE(Ea(rc_op%Nr,EX:EZ,rc_op%Nx,rc_op%Ny_loc))
-            ALLOCATE(Ha(rc_op%Nr,HX:HZ,rc_op%Nx,rc_op%Ny_loc))
+            N=3*rc_op%Nr*rc_op%Nx*rc_op%Ny_loc
+            CALL ALLOCATE_GEMMIE_BUFFER(N, p)
+            Ea(1:rc_op%Nr, HX:HZ, 1:rc_op%Nx, 1:rc_op%Ny_loc)=>p
+            CALL ALLOCATE_GEMMIE_BUFFER(N, p)
+            Ha(1:rc_op%Nr, HX:HZ, 1:rc_op%Nx, 1:rc_op%Ny_loc)=>p
         ELSE
             Ea=>NULL()
             Ha=>NULL()

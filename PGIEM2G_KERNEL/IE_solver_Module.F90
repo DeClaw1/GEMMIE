@@ -271,7 +271,6 @@ MODULE IE_SOLVER_MODULE
         CALL LOGGER("After allocating buffers for FGMRES")
         CALL CHECK_MEM2('PGIEM2G before FGMRES', mpi%me,0,mpi%comm)
         CALL MPI_BARRIER(mpi%comm,IERROR)
-
         CALL SEQ_FGMRES_SOLVE(seq_solver,solution,initial_guess,rhs,info)
 
         IF (ie_op%real_space) THEN

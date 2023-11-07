@@ -243,10 +243,12 @@ MODULE  MPI_UTILITIES_MODULE
 
 
     INTERFACE REBALANCE_ARRAY_SUBSECTION
+        MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION1
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION2
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION3
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION4
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION7
+        MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION71
 
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION2_REAL
         MODULE PROCEDURE REBALANCE_ARRAY_SUBSECTION3_REAL
@@ -281,9 +283,11 @@ MODULE  MPI_UTILITIES_MODULE
     INTERFACE MOVE_ARRAY_TO_FIRST_HALF
         MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF2_REAL
         MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF3_REAL
-        MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF2_COMPLEX
+!        MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF2_COMPLEX
+        MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF2P_COMPLEX
         MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF4_COMPLEX
         MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF7_COMPLEX
+        MODULE PROCEDURE MOVE_ARRAY_TO_FIRST_HALF17_COMPLEX
     ENDINTERFACE
 
 
@@ -2687,6 +2691,28 @@ CONTAINS
         CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
 #endif
     ENDSUBROUTINE
+    
+    SUBROUTINE REBALANCE_ARRAY_SUBSECTION1(A, M, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:)
+        INTEGER, INTENT(IN) :: M(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:)
+        INTEGER ::  N1, N2, K1, K2, M1(2)
+        N2=SIZE(A)
+        N1=1
+
+        K2=SIZE(A_out)
+        K1=1
+        IF (ALL(M>0)) THEN
+            CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
+        ELSE
+            M1(1)=1
+            M1(2)=N2
+            CALL GET_SUM(M1(2), mpi%comm)
+            CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M1, mpi, A_out)
+        ENDIF
+
+    ENDSUBROUTINE
 
     SUBROUTINE REBALANCE_ARRAY_SUBSECTION3(A, M, mpi, A_out)
         COMPLEX(DP), INTENT(IN) :: A(:,:,:)
@@ -2772,6 +2798,28 @@ CONTAINS
         NN=SHAPE(A_out)
         K2=SIZE(A_out, SIZE(NN))
         K1=PRODUCT(NN(1:SIZE(NN)-1))
+        IF (ALL(M>0)) THEN
+            CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
+        ELSE
+            M1(1)=1
+            M1(2)=N2
+            CALL GET_SUM(M1(2), mpi%comm)
+            CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M1, mpi, A_out)
+        ENDIF
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE REBALANCE_ARRAY_SUBSECTION71(A, M, mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:,:,:,:,:,:,:)
+        INTEGER, INTENT(IN) :: M(2)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), INTENT(INOUT) :: A_out(:)
+        INTEGER ::  N1, N2, K1, K2, M1(2)
+        N1=1
+        N2=SIZE(A)
+
+        K1=1
+        K2=SIZE(A_out)
         IF (ALL(M>0)) THEN
             CALL REBALANCE_ARRAY_SUBSECTION_N(N1, N2, K1, K2, A, M, mpi, A_out)
         ELSE
@@ -2896,7 +2944,6 @@ CONTAINS
             A_out=A(:, M(1):M(2))
             RETURN
         ENDIF
-
         L=SIZE(A,2)
 
         Lengths(-1)=1
@@ -3739,6 +3786,27 @@ CONTAINS
             CALL MOVE_ARRAY_TO_FIRST_HALF_N_COMPLEX(N1, N2, K1, K2, A,  mpi, A0)
         ENDIF
     ENDSUBROUTINE
+    
+    SUBROUTINE MOVE_ARRAY_TO_FIRST_HALF2P_COMPLEX(A,  mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:, :)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), POINTER, INTENT(IN) :: A_out(:, :)
+        COMPLEX(DP) :: A0(0,0)
+        INTEGER :: N1, N2, K1, K2, AS(2)
+        AS=SHAPE(A)
+        N1=AS(1)
+        N2=AS(2)
+        IF (ASSOCIATED(A_out)) THEN
+            AS=SHAPE(A_out)
+            K1=AS(1)
+            K2=AS(2)
+            CALL MOVE_ARRAY_TO_FIRST_HALF_N_COMPLEX(N1, N2, K1, K2, A,  mpi, A_out)
+        ELSE
+            K1=0
+            K2=0
+            CALL MOVE_ARRAY_TO_FIRST_HALF_N_COMPLEX(N1, N2, K1, K2, A,  mpi, A0)
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE MOVE_ARRAY_TO_FIRST_HALF7_COMPLEX(A,  mpi, A_out)
         COMPLEX(DP), INTENT(IN) :: A(:, :, :, :, :, :, :)
@@ -3749,6 +3817,26 @@ CONTAINS
         AS=SHAPE(A)
         N1=PRODUCT(AS(1:6))
         N2=SIZE(A,7)
+        IF (ASSOCIATED(A_out)) THEN
+            AS=SHAPE(A_out)
+            K1=PRODUCT(AS(1:6))
+            K2=SIZE(A_out,7)
+            CALL MOVE_ARRAY_TO_FIRST_HALF_N_COMPLEX(N1, N2, K1, K2, A,  mpi, A_out)
+        ELSE
+            K1=0
+            K2=0
+            CALL MOVE_ARRAY_TO_FIRST_HALF_N_COMPLEX(N1, N2, K1, K2, A,  mpi, A0)
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE MOVE_ARRAY_TO_FIRST_HALF17_COMPLEX(A,  mpi, A_out)
+        COMPLEX(DP), INTENT(IN) :: A(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
+        COMPLEX(DP), POINTER, INTENT(IN) :: A_out(:, :, :, : ,:, :, :)
+        COMPLEX(DP) :: A0(0,0,0,0,0,0,0)
+        INTEGER :: N1, N2, K1, K2, AS(7)
+        N1=1
+        N2=SIZE(A)
         IF (ASSOCIATED(A_out)) THEN
             AS=SHAPE(A_out)
             K1=PRODUCT(AS(1:6))
