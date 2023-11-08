@@ -1314,7 +1314,7 @@ CONTAINS
         INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
         REAL(DP) ::  S
         CALL ALLOCATE_E_CART_FIRST_HALF(A2A_OP, p_in, p)
-!        CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi, p_in)
+        !CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi, p_in)
         CALL MOVE_TO_PGIEM2G_REAL_SPACE(A2A_OP, E_in, p)
         
         IF (ASSOCIATED(p_in)) THEN
@@ -1357,7 +1357,7 @@ CONTAINS
         
         IF (ASSOCIATED(p_in)) THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
-                DO Ix=1, A2A_OP%ie_op%Nx_loc
+                DO Ix=1, A2A_OP%ie_op%Nx
                     DO Ipy=0, A2A_OP%ie_op%col%Py
                         DO Ipx=0, A2A_OP%ie_op%col%Px
                             DO Ipz=0,  A2A_OP%ie_op%col%Pz
@@ -1396,7 +1396,7 @@ CONTAINS
 
         IF (ASSOCIATED(p_out))THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
-                DO Ix=1, A2A_OP%ie_op%Nx_loc
+                DO Ix=1, A2A_OP%ie_op%Nx
                     DO Ipy=0, A2A_OP%ie_op%col%Py
                         DO Ipx=0, A2A_OP%ie_op%col%Px
                             DO Ipz=0,  A2A_OP%ie_op%col%Pz
@@ -1431,7 +1431,7 @@ CONTAINS
         Px=A2A_OP%ie_op%col%Px
         Py=A2A_OP%ie_op%col%Py
         Pz=A2A_OP%ie_op%col%Pz
-        Nx=A2A_OP%ie_op%Nx_loc
+        Nx=A2A_OP%ie_op%Nx
         Ny_loc=A2A_OP%ie_op%Ny_loc
         Nz=A2A_OP%ie_op%col%Nz
         IF (A2A_OP%ie_op%real_space) THEN

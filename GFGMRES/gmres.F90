@@ -686,10 +686,11 @@ CONTAINS
                     &w,jH,dotproducts)
 
                 CALL ZAXPY(jH,C_ONE,dotproducts,ONE,Hessenberg(:,jH),ONE)
-
-                CALL ZGEMV('N',N,jH,-C_ONE,KrylovBasis,N,dotproducts,ONE,C_ONE,w,ONE)
-
-                dloo=DZNRM2(jH,dotproducts,ONE)
+                
+                IF (N>0) THEN
+                    CALL ZGEMV('N', N, jH, -C_ONE, KrylovBasis, N, dotproducts, ONE, C_ONE, w, ONE)
+                ENDIF
+                dloo=DZNRM2(jH, dotproducts, ONE)
 
                 dnormw = CALCULATE_VECTOR_NORM(solver,w)
                 IF ((2.0_DP*dnormw>dloo) .OR. (Northo > NumberOfIGSIterations)) EXIT
@@ -910,7 +911,9 @@ CONTAINS
                     CALL ZROT(ONE,Hessenberg(J,M+1),ONE,Hessenberg(J+1,M+1),&
                         &ONE,GivensRotCos(J),-GivensRotSin(J))
                 ENDDO
-                CALL ZGEMV('N',N,M+1,C_ONE,KrylovBasis,N,Hessenberg(:,M+1),ONE,C_ZERO,w,ONE)
+                IF (N > 0) THEN
+                    CALL ZGEMV('N',N,M+1,C_ONE,KrylovBasis,N,Hessenberg(:,M+1),ONE,C_ZERO,w,ONE)
+                ENDIF
             ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
@@ -1106,12 +1109,15 @@ CONTAINS
                 &y=>solver%y(1:M)&
                 &)
             IF (solver%flex .EQV.  FLEXIBLE) THEN
+                IF (N==0) RETURN
                 CALL ZGEMV('N',N,jH,C_ONE,&
                     &solver%PrecondKrylovBasis,N,y,ONE,C_ZERO,x,ONE)
                 CALL ZCOPY(solver%Nloc,x,ONE,r0,ONE)
             ELSE
-                CALL ZGEMV('N',N,jH,C_ONE,&
-                    &solver%KrylovBasis,N,y,ONE,C_ZERO,x,ONE)
+                IF (N>0) THEN
+                    CALL ZGEMV('N',N,jH,C_ONE,&
+                        &solver%KrylovBasis,N,y,ONE,C_ZERO,x,ONE)
+                ENDIF
                 CALL ApplyRightPreconditioner(solver,x,r0,jH)
             ENDIF
         END ASSOCIATE
@@ -1129,12 +1135,15 @@ CONTAINS
                 &y=>solver%y(1:M)&
                 &)
             IF (solver%flex .EQV.  FLEXIBLE) THEN
+                IF (N==0) RETURN
                 CALL DGEMV('N',N,jH, R_ONE,&
                     &solver%PrecondKrylovBasis,N,y,ONE, R_ZERO,x,ONE)
                 CALL DCOPY(solver%Nloc,x,ONE,r0,ONE)
             ELSE
-                CALL DGEMV('N',N,jH, R_ONE,&
-                    &solver%KrylovBasis,N,y,ONE, R_ZERO,x,ONE)
+                IF (N>0) THEN
+                    CALL DGEMV('N',N,jH, R_ONE,&
+                        &solver%KrylovBasis,N,y,ONE, R_ZERO,x,ONE)
+                ENDIF
                 CALL ApplyRightPreconditioner(solver,x,r0,jH)
             ENDIF
         END ASSOCIATE

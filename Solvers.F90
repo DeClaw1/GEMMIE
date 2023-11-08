@@ -3397,11 +3397,6 @@ CONTAINS
                 ENDIF
             ENDIF
             IF (ALLOCATED(run_data%fgmres_data%Nz)) THEN
-                IF (.NOT. ALLOCATED(fields(I_op)%E_guess_cart)) THEN
-                    CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, &
-                        fields(I_op)%E_guess_cart)
-                    fields(I_op)%E_guess_cart=fields(I_op)%E_bkg_cart
-                ENDIF
                 CALL UPDATE_GUESS_BY_U_PART(A2A_OP, A2A_OP%PREC_A2A, run_data%fgmres_data, &
                     fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart)
             ENDIF

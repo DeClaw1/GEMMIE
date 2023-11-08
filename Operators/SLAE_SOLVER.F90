@@ -15,6 +15,7 @@ MODULE SLAE_SOLVER
     USE INFORMATION_MODULE
     USE LINEAR_ALGEBRA_MODULE
     USE ALIGNED_MEMORY_MANAGER
+    USE ARRAYS_UTILITIES
     IMPLICIT NONE
     PRIVATE
 
@@ -390,10 +391,10 @@ CONTAINS
         IF (ALLOCATED(E0)) THEN
             CALL PREPARE_E_GUESS_CART(A2A_OP, E0, pE_guess)
         ELSE
-            pE_guess=C_ZERO!E_rhs
+            pE_guess=pE_rhs
         ENDIF
     
-        pA=>A2A_OP  
+        pA=>A2A_OP 
         CALL DROP_INTERNAL_COUNTERS(A2A_OP) 
         CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl, SIZE(pE_rhs), &
             pE_rhs, pE_guess, pE_sol)
@@ -409,7 +410,7 @@ CONTAINS
         TYPE(OPERATOR_D2D_MATCH_CART), POINTER,  INTENT(IN) :: UP_A2A_OP
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
-        COMPLEX(DP), INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
         INTEGER :: Nloc
         IF (.NOT. ASSOCIATED(UP_A2A_OP)) RETURN
 
@@ -417,7 +418,6 @@ CONTAINS
             Nloc=SIZE(E_bkg)
             CALL PREALLOCATE_MEM_FOR_FGMRES( A2A_OP%mpi, fgmres_ctl, Nloc)
         ENDIF
-
 
         CALL UPDATE_GUESS_BY_SOL_FOR_UP_REC_CART(A2A_OP, UP_A2A_OP%PREC_A2A, &
             fgmres_ctl, E_bkg, E_guess)
@@ -429,12 +429,13 @@ CONTAINS
         TYPE(OPERATOR_D2D_MATCH_CART), POINTER,  INTENT(IN) :: W_A2A_OP
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
-        COMPLEX(DP), INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
         COMPLEX(DP), POINTER :: p2(:, :)
         COMPLEX(DP), POINTER :: pE_rhs(:), pE_guess(:), pE_sol(:)
         TYPE (FGMRES_CTL_TYPE) :: fgmres_ctl2
         CLASS(*), POINTER :: pA
         INTEGER :: L, Nloc2
+        INTEGER :: S2(7,2)
         REAL(DP) :: time1
         IF (.NOT. ASSOCIATED(W_A2A_OP)) RETURN
         time1=GetTime()
@@ -452,17 +453,22 @@ CONTAINS
         pE_sol=>p2(:, 3)
 
         CALL PREPARE_RHS_CART(M_A2A_OP, E_bkg, pE_rhs)
-        CALL PREPARE_E_GUESS_CART(M_A2A_OP, E_guess, pE_guess)
+        IF (ALLOCATED(E_guess)) THEN
+            CALL PREPARE_E_GUESS_CART(M_A2A_OP, E_guess, pE_guess)
+        ELSE
+            S2(:, 1)=LBOUND(E_bkg)
+            S2(:, 2)=UBOUND(E_bkg)
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_guess, S2)
+            pE_guess=pE_rhs
+        ENDIF
     
         pA=>W_A2A_OP 
         CALL DROP_INTERNAL_COUNTERS(W_A2A_OP) 
         Nloc2=SIZE(pE_rhs)*W_A2A_OP%ie_op%col%Nz/M_A2A_OP%ie_op%col%Nz
-
         CALL RUN_FGMRES(pA, W_A2A_OP%mpi, fgmres_ctl2, Nloc2, &
             pE_rhs, pE_guess, pE_sol)
 
         CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2, pE_rhs,  pE_sol)
-
         CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)
 
         CALL FREE_GEMMIE_BUFFER(p2)
