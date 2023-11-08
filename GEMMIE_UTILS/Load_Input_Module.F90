@@ -762,6 +762,11 @@ CONTAINS
         
         CALL LOAD_FILTER(pinv, run_data)
 
+        CALL FSON_GET(pinv, "FGMRES", pinv2)
+        IF (ASSOCIATED(pinv2)) THEN
+            ALLOCATE(run_data%inv_input%inv_fgmres)
+            run_data%inv_input%inv_fgmres=Load_FGMRES_Ctl(pinv)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_FILTER(pinv, run_data)

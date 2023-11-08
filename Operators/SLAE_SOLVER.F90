@@ -596,7 +596,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
-#define GS
+!#define GS
     SUBROUTINE APPLY_PRECONDITIONER (P, v_in, v_out)
         TYPE (PRECOND_DATA), INTENT(INOUT) :: P
         COMPLEX(DP), TARGET, INTENT(IN)::v_in(:)

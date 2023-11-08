@@ -2082,7 +2082,8 @@ ENDSUBROUTINE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
         INTEGER :: Ns, Isrc
         INTEGER :: SRC_HASH, SRC_HASH_PREV
-        LOGICAL :: guess_prev, use_precond
+        LOGICAL :: guess_prev
+        TYPE(FGMRES_CTL_TYPE) :: fwd_fgmres
 
         Ns=SIZE(fwd_problem%run_data%Sources)
         IF (.NOT. ALLOCATED(adjoint_fields)) THEN
@@ -2090,13 +2091,15 @@ ENDSUBROUTINE
             adjoint_fields(:)%SPHERICAL=fwd_problem%run_data%solver%SPHERICAL
         ENDIF
         guess_prev=fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS
-        use_precond=fwd_problem%run_data%fgmres_data%USE_PRECOND
 
         fwd_problem%run_data%Adjoint_problem=.TRUE.
         SRC_HASH_PREV=0
         fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
-!        fwd_problem%run_data%fgmres_data%USE_PRECOND=.TRUE.
 
+        IF (ALLOCATED(fwd_problem%run_data%inv_input%inv_fgmres)) THEN
+            fwd_fgmres=fwd_problem%run_data%fgmres_data
+            fwd_problem%run_data%fgmres_data=fwd_problem%run_data%inv_input%inv_fgmres
+        ENDIF
 
         ASSOCIATE(run_data=>fwd_problem%run_data, mpi=>fwd_problem%mpi, &
                 fwd_fields=>fwd_problem%res_fields, OP_cache=>fwd_problem%OP_tree%Cached_OP)
@@ -2124,9 +2127,11 @@ ENDSUBROUTINE
             ENDIF
             fwd_problem%run_data%Adjoint_problem=.FALSE.
             fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=guess_prev
-            fwd_problem%run_data%fgmres_data%USE_PRECOND=use_precond
         END ASSOCIATE
 
+        IF (ALLOCATED(fwd_problem%run_data%inv_input%inv_fgmres)) THEN
+            fwd_problem%run_data%fgmres_data=fwd_fgmres
+        ENDIF
 
     ENDSUBROUTINE 
 

@@ -173,7 +173,8 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: hess_type=0
 
         INTEGER :: Test=0
-        TYPE(FILTER_OPTS) :: flt_opts 
+        TYPE(FILTER_OPTS) :: flt_opts
+        TYPE(FGMRES_CTL_TYPE), ALLOCATABLE :: inv_fgmres 
     ENDTYPE
 
 
