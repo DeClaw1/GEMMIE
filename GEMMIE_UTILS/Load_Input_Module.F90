@@ -1600,6 +1600,7 @@ CONTAINS
             fgmres_ctl%gmres_buf=maxit_precond
             CALL FSON_GET(fgmres, "Preconditioners", precond)
             IF ( ASSOCIATED(precond)) THEN
+                CALL FSON_GET(precond, "Enable", fgmres_ctl%USE_PRECOND)
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
                     "Vertical size of 'Upper part' preconditioner", fgmres_ctl%Nz)
                 CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&

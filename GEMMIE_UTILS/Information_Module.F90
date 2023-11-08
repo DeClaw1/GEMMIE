@@ -140,10 +140,27 @@ MODULE INFORMATION_MODULE
 
         SUBROUTINE SHOW_FGMRES_DATA(fgmres)
             TYPE (FGMRES_CTL_TYPE), INTENT(IN) :: fgmres
+            INTEGER :: I
+            CHARACTER (len=1024) :: msg
             CALL LOGGER("**************** FGMRES PARAMETERS ******************")
             CALL PRINTF_LOG("Target relative misfit: ",fgmres%misfit)
-            CALL PRINTF_LOG("Outer iterations buffer size: ", fgmres%fgmres_buf)
-            CALL PRINTF_LOG("Inner iterations buffer size: ", fgmres%gmres_buf)
+            IF (.NOT. ALLOCATED(fgmres%M) .OR. .NOT. fgmres%USE_PRECOND) THEN
+                IF (fgmres%gmres_buf==0) THEN
+                    CALL LOGGER("Classical GMRES(m) will be used")
+                    CALL PRINTF_LOG("Iterations buffer size: ", fgmres%fgmres_buf)
+                ELSE
+                    CALL PRINTF_LOG("Outer iterations buffer size: ", fgmres%fgmres_buf)
+                    CALL PRINTF_LOG("Inner iterations buffer size: ", fgmres%gmres_buf)
+                ENDIF
+            ELSE
+                CALL LOGGER("Flexible GMRES(m) will be used")
+                CALL PRINTF_LOG("Outer iterations buffer size: ", fgmres%fgmres_buf)
+                CALL LOGGER("The target misfit for preconditioners will be adapted with general misfit")
+                DO I=1, SIZE(fgmres%M)
+                    WRITE(msg, '(A, I4, A, I4 )') "Buffer size for precondinioer ", I,  ": ", fgmres%M(I)
+                    CALL LOGGER(msg)
+                ENDDO
+            ENDIF
         ENDSUBROUTINE
 
         SUBROUTINE PRINT_NESTED_DATA(NIE_DATA)

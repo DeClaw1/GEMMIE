@@ -174,6 +174,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC :: CALCULATE_EM_FIELD_POL_EXPANSION
     PUBLIC :: CALCULATE_EM_FIELD_SPH_SUB
 
+    PUBLIC :: DROP_INTERNAL_COUNTERS
     PUBLIC :: PREPARE_RHS_CART
     PUBLIC :: PREPARE_E_GUESS_CART
     PUBLIC :: FINALIZE_SOLUTION_CART
@@ -454,6 +455,24 @@ CONTAINS
         A2A_OP%PREC_A2A%siga=>A2A_OP%siga
         CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%PREC_A2A%ie_op, A2A_OP%siga, run_data%Sources(I_src)%freq)
 #endif
+    ENDSUBROUTINE
+
+    RECURSIVE SUBROUTINE DROP_INTERNAL_COUNTERS(A2A_OP)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        A2A_OP%ie_op%counter%apply=0
+        A2A_OP%ie_op%counter%mult_fftw=0
+        A2A_OP%ie_op%counter%mult_fftw_b=0
+        A2A_OP%ie_op%counter%mult_zgemv=0
+        A2A_OP%ie_op%counter%mult_num=0
+        A2A_OP%ie_op%counter%dotprod_num=0
+        A2A_OP%ie_op%counter%dotprod=0
+        A2A_OP%ie_op%counter%tensor_fft=0
+        A2A_OP%ie_op%counter%tensor_calc=0
+        A2A_OP%ie_op%counter%plans=0
+        A2A_OP%ie_op%counter%solving=0
+        IF (ASSOCIATED(A2A_OP%PREC_A2A)) THEN
+            CALL DROP_INTERNAL_COUNTERS(A2A_OP%PREC_A2A)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_IE_PGIEM2G(A2A_OP, fgmres_ctl, E_bkg,  E_sol, E0)
@@ -882,6 +901,7 @@ CONTAINS
         TYPE(COMPLEX_ARRAY_7) :: F_guess(SIZE(E_guess))
         COMPLEX(DP) :: A(N_approx, N_approx)
         COMPLEX(DP) :: B(N_approx), M(2)
+        REAL(DP) ::  RM(2)
         INTEGER :: I, J
         
         CALL ALLOCATE_TMP_ARRAYS(E_guess, F_guess)
@@ -907,22 +927,34 @@ CONTAINS
         CALL GET_ARRAY_SUM(A, A2A_OP%mpi)
         CALL GET_ARRAY_SUM(B, A2A_OP%mpi)
 
-        CALL SOLVE_CMPLX_SLE(A,B)
+        CALL SOLVE_CMPLX_SLE(A, B)
+
+        M(2)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
+
+        E_res=-E_res
+        DO I=1, N_approx
+            E_res=E_res+B(I)*F_guess(I)%A
+        ENDDO
+
+        M(1)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
+
+        CALL GET_ARRAY_SUM(M, A2A_op%mpi)
+        RM=REAL(M, DP)
+        RM=SQRT(RM)
+        RM(2)=RM(1)/RM(2)
+
+        IF (RM(2) >R_ONE) THEN
+            E_res=E_bkg
+            IF (PRESENT(REL_M)) THEN
+                REL_M=RM
+                CALL LOGGER('Looks like the linear for guess fit is ILL-posed')
+                CALL LOGGER('The initial guess is changed to E_bkg')
+            ENDIF
+            RETURN
+        ENDIF
 
         IF (PRESENT(REL_M)) THEN
-            M(2)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
-
-            E_res=-E_res
-            DO I=1, N_approx
-                E_res=E_res+B(I)*F_guess(I)%A
-            ENDDO
-
-            M(1)=DOT_PRODUCT_ARR(SIZE(E_res), E_res, E_res)
-
-            CALL GET_ARRAY_SUM(M, A2A_op%mpi)
-            REL_M=REAL(M, DP)
-            REL_M=SQRT(REL_M)
-            REL_M(2)=REL_M(1)/REL_M(2)
+            REL_M=RM
             CALL PRINTF_LOG("Misfit at guess:", REL_M) 
         ENDIF
 

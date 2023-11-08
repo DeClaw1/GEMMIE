@@ -22,14 +22,19 @@ MODULE SLAE_SOLVER
         MODULE PROCEDURE SOLVE_IE_SPH
         MODULE PROCEDURE SOLVE_IE_CART
     ENDINTERFACE
+    
+    INTERFACE UPDATE_GUESS_BY_U_PART
+        MODULE PROCEDURE UPDATE_GUESS_BY_SOL_FOR_UP_REC_CART
+    ENDINTERFACE
 
     TYPE PRECOND_DATA
         TYPE(FGMRES_DATA_CMPLX), POINTER :: solver=>NULL()
         CLASS(*), POINTER :: Main_OP=>NULL()
     ENDTYPE
 
+    PUBLIC :: UPDATE_GUESS_BY_U_PART
 
-    PUBLIC:: SOLVE_IE
+    PUBLIC :: SOLVE_IE
 CONTAINS
 
     SUBROUTINE SOLVE_IE_SPH(A2A_OP, fgmres_ctl, E_bkg, E_sol, E0)
@@ -210,10 +215,9 @@ CONTAINS
 
         MM(1)=fgmres_ctl%fgmres_buf
         MM(2)=fgmres_ctl%gmres_buf
-        IF (.NOT. ALLOCATED(fgmres_ctl%M)) THEN
+        IF (.NOT. ALLOCATED(fgmres_ctl%M) .OR. .NOT. fgmres_ctl%USE_PRECOND) THEN
             IF (MM(2)==0) THEN
                 CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM(1:1), 1, params, buff_size)
-                CALL LOGGER("Classical GMRES will be used")
             ELSE
                 CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM, 2, params, buff_size)
             ENDIF
@@ -224,6 +228,8 @@ CONTAINS
                 seq_solver%solvers(I)%params%MaxIt=fgmres_ctl%N_max(I-1)
             ENDDO
         ENDIF
+        
+        CALL SHOW_FGMRES_DATA(fgmres_ctl)
         WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
         CALL LOGGER(message)
 
@@ -340,7 +346,6 @@ CONTAINS
         pE_rhs=>p2(:, 1)
         pE_guess=>p2(:, 2)
         pE_sol=>p2(:, 3)
-        CALL SHOW_FGMRES_DATA(fgmres_ctl)
 
         CALL PREPARE_RHS_CART(A2A_OP, E_bkg, pE_rhs)
         IF (ALLOCATED(E0)) THEN
@@ -349,7 +354,8 @@ CONTAINS
             pE_guess=C_ZERO!E_rhs
         ENDIF
     
-        pA=>A2A_OP   
+        pA=>A2A_OP  
+        CALL DROP_INTERNAL_COUNTERS(A2A_OP) 
         CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl, SIZE(pE_rhs), &
             pE_rhs, pE_guess, pE_sol)
 
@@ -357,6 +363,63 @@ CONTAINS
 
         CALL FREE_GEMMIE_BUFFER(p2)
         CALL PRINT_STATS_CART(A2A_OP, time1)
+    ENDSUBROUTINE
+
+    RECURSIVE SUBROUTINE UPDATE_GUESS_BY_SOL_FOR_UP_REC_CART(A2A_OP, UP_A2A_OP,  fgmres_ctl, E_bkg, E_guess)
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
+        TYPE(OPERATOR_D2D_MATCH_CART), POINTER,  INTENT(IN) :: UP_A2A_OP
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
+        COMPLEX(DP), INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
+        IF (.NOT. ASSOCIATED(UP_A2A_OP)) RETURN
+        CALL UPDATE_GUESS_BY_SOL_FOR_UP_REC_CART(A2A_OP, UP_A2A_OP%PREC_A2A, &
+            fgmres_ctl, E_bkg, E_guess)
+        CALL UPDATE_GUESS_BY_SOL_FOR_UP_CART(A2A_OP, UP_A2A_OP, fgmres_ctl, E_bkg, E_guess)
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_GUESS_BY_SOL_FOR_UP_CART(M_A2A_OP, W_A2A_OP, fgmres_ctl, E_bkg, E_guess)
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: M_A2A_OP
+        TYPE(OPERATOR_D2D_MATCH_CART), POINTER,  INTENT(IN) :: W_A2A_OP
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
+        COMPLEX(DP), INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: p2(:, :)
+        COMPLEX(DP), POINTER :: pE_rhs(:), pE_guess(:), pE_sol(:)
+        TYPE (FGMRES_CTL_TYPE) :: fgmres_ctl2
+        CLASS(*), POINTER :: pA
+        INTEGER :: L, Nloc2
+        REAL(DP) :: time1
+        IF (.NOT. ASSOCIATED(W_A2A_OP)) RETURN
+        time1=GetTime()
+        CALL LOGGER('Start to update initial guess by solving IE for upper part of model')
+        fgmres_ctl2%misfit=fgmres_ctl%misfit
+        fgmres_ctl2%fgmres_buf=fgmres_ctl%fgmres_buf
+        fgmres_ctl2%gmres_buf=fgmres_ctl%gmres_buf
+        fgmres_ctl2%USE_PRECOND=.FALSE.       
+
+        L=SIZE(E_bkg)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, 3, p2)
+
+        pE_rhs=>p2(:, 1)
+        pE_guess=>p2(:, 2)
+        pE_sol=>p2(:, 3)
+
+        CALL PREPARE_RHS_CART(M_A2A_OP, E_bkg, pE_rhs)
+        CALL PREPARE_E_GUESS_CART(M_A2A_OP, E_guess, pE_guess)
+    
+        pA=>W_A2A_OP 
+        CALL DROP_INTERNAL_COUNTERS(W_A2A_OP) 
+        Nloc2=SIZE(pE_rhs)*W_A2A_OP%ie_op%col%Nz/M_A2A_OP%ie_op%col%Nz
+
+        CALL RUN_FGMRES(pA, W_A2A_OP%mpi, fgmres_ctl2, Nloc2, &
+            pE_rhs, pE_guess, pE_sol)
+
+        CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2, pE_rhs,  pE_sol)
+
+        CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)
+
+        CALL FREE_GEMMIE_BUFFER(p2)
+        CALL PRINT_STATS_CART(W_A2A_OP, time1)
     ENDSUBROUTINE
 
 
@@ -533,6 +596,7 @@ CONTAINS
 
     ENDSUBROUTINE
 
+#define GS
     SUBROUTINE APPLY_PRECONDITIONER (P, v_in, v_out)
         TYPE (PRECOND_DATA), INTENT(INOUT) :: P
         COMPLEX(DP), TARGET, INTENT(IN)::v_in(:)
@@ -560,6 +624,25 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(v_in2)
         CALL FREE_GEMMIE_BUFFER(v_out2)
 #endif
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE UPDATE_LOWER_PART (A2A_OP, Nloc, pE_bkg,  pE_guess)
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: Nloc
+        COMPLEX(DP), TARGET, INTENT(IN):: pE_bkg(:)
+        COMPLEX(DP), TARGET, INTENT(INOUT):: pE_guess(:)
+        COMPLEX(DP), POINTER :: tmp(:,:), v_in(:), v_out(:)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(pE_guess), 2 , tmp)
+        v_in=>tmp(:,1)
+        v_out=>tmp(:,2)
+        v_in(1:Nloc)=pE_guess(1:Nloc)
+        v_in(Nloc+1:)=C_ZERO
+
+        CALL APPLY_A2A_CART_CIE (A2A_OP, v_in, v_out)
+
+        pE_guess(Nloc+1:)=pE_bkg(Nloc+1:)-v_out(Nloc+1:)
+        CALL FREE_GEMMIE_BUFFER(tmp)
 
     ENDSUBROUTINE
 

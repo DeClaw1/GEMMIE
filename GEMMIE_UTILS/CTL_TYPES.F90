@@ -22,6 +22,7 @@ MODULE  CTL_TYPES_MODULE
         INTEGER::fgmres_maxit=300
         INTEGER::gmres_buf=50
         INTEGER::fgmres_buf=50
+        LOGICAL :: USE_PRECOND=.FALSE.
         INTEGER, ALLOCATABLE :: Nz(:)
         INTEGER, ALLOCATABLE :: M(:) 
         INTEGER, ALLOCATABLE :: N_max(:) 

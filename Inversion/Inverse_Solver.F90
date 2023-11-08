@@ -31,6 +31,7 @@ MODULE INVERSE_SOLVER_MODULE
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
     USE SMOOTHERS_MODULE
+    USE ALIGNED_MEMORY_MANAGER
     IMPLICIT NONE
 
     PRIVATE
@@ -1258,6 +1259,7 @@ CONTAINS
                 CALL REALLOCATE_IF_SHAPE_DIFFERENT(fields(I)%E_guess_cart, BND_CART)
                 fields(I)%E_guess_cart=fields(I)%E_sol_cart
                 IF (free_arr .AND. ALLOCATED(fields(I)%E_guess_cart_arr)) THEN
+                    CALL FREE_GEMMIE_BUFFER(fields(I)%E_guess_cart_arr(1)%A)
                     DEALLOCATE(fields(I)%E_guess_cart_arr)
                 ENDIF
             ENDIF
@@ -2080,7 +2082,7 @@ ENDSUBROUTINE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
         INTEGER :: Ns, Isrc
         INTEGER :: SRC_HASH, SRC_HASH_PREV
-        LOGICAL :: guess_prev
+        LOGICAL :: guess_prev, use_precond
 
         Ns=SIZE(fwd_problem%run_data%Sources)
         IF (.NOT. ALLOCATED(adjoint_fields)) THEN
@@ -2088,10 +2090,13 @@ ENDSUBROUTINE
             adjoint_fields(:)%SPHERICAL=fwd_problem%run_data%solver%SPHERICAL
         ENDIF
         guess_prev=fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS
+        use_precond=fwd_problem%run_data%fgmres_data%USE_PRECOND
 
         fwd_problem%run_data%Adjoint_problem=.TRUE.
         SRC_HASH_PREV=0
         fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
+!        fwd_problem%run_data%fgmres_data%USE_PRECOND=.TRUE.
+
 
         ASSOCIATE(run_data=>fwd_problem%run_data, mpi=>fwd_problem%mpi, &
                 fwd_fields=>fwd_problem%res_fields, OP_cache=>fwd_problem%OP_tree%Cached_OP)
@@ -2119,6 +2124,7 @@ ENDSUBROUTINE
             ENDIF
             fwd_problem%run_data%Adjoint_problem=.FALSE.
             fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=guess_prev
+            fwd_problem%run_data%fgmres_data%USE_PRECOND=use_precond
         END ASSOCIATE
 
 
