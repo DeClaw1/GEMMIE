@@ -139,6 +139,16 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         MODULE PROCEDURE CONVERT_FIELD_GEMMIE_TO_PGIEM2G_4
     ENDINTERFACE
 
+    INTERFACE MOVE_TO_PGIEM2G_REAL_SPACE
+        MODULE PROCEDURE MOVE_TO_FIRST_HALF_PGIEM2G_MULT_V
+        MODULE PROCEDURE MOVE_TO_FIRST_HALF_PGIEM2G_MULT_7
+    ENDINTERFACE
+    
+    INTERFACE MOVE_FROM_PGIEM2G_REAL_SPACE
+        MODULE PROCEDURE MOVE_FROM_FIRST_HALF_PGIEM2G_MULT_V
+        MODULE PROCEDURE MOVE_FROM_FIRST_HALF_PGIEM2G_MULT_7
+    ENDINTERFACE
+
     INTERFACE GET_SIGB
         MODULE PROCEDURE GET_SIGB_A2A_CART
     ENDINTERFACE
@@ -1304,7 +1314,8 @@ CONTAINS
         INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
         REAL(DP) ::  S
         CALL ALLOCATE_E_CART_FIRST_HALF(A2A_OP, p_in, p)
-        CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi, p_in)
+!        CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi, p_in)
+        CALL MOVE_TO_PGIEM2G_REAL_SPACE(A2A_OP, E_in, p)
         
         IF (ASSOCIATED(p_in)) THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
@@ -1342,11 +1353,11 @@ CONTAINS
         REAL(DP) :: S
 
         CALL ALLOCATE_E_CART_FIRST_HALF(A2A_OP, p_in, p)
-        CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi, p_in)
+        CALL MOVE_TO_PGIEM2G_REAL_SPACE(A2A_OP, E_in, p)
         
         IF (ASSOCIATED(p_in)) THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
-                DO Ix=1, A2A_OP%ie_op%Nx
+                DO Ix=1, A2A_OP%ie_op%Nx_loc
                     DO Ipy=0, A2A_OP%ie_op%col%Py
                         DO Ipx=0, A2A_OP%ie_op%col%Px
                             DO Ipz=0,  A2A_OP%ie_op%col%Pz
@@ -1378,7 +1389,6 @@ CONTAINS
         COMPLEX(DP), POINTER :: p_out(:, :, :, :, :, :, :)
         COMPLEX(DP), POINTER ::  p(:)
         COMPLEX(DP) :: asiga
-        COMPLEX(DP) :: tmp(0,0,0,0,0,0,0)
         INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
         REAL(DP) :: S
         
@@ -1386,7 +1396,7 @@ CONTAINS
 
         IF (ASSOCIATED(p_out))THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
-                DO Ix=1, A2A_OP%ie_op%Nx
+                DO Ix=1, A2A_OP%ie_op%Nx_loc
                     DO Ipy=0, A2A_OP%ie_op%col%Py
                         DO Ipx=0, A2A_OP%ie_op%col%Px
                             DO Ipz=0,  A2A_OP%ie_op%col%Pz
@@ -1406,11 +1416,9 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-            CALL REBALANCE_ARRAY_SUBSECTION(p_out, [-1,-1], A2A_OP%mpi, E_out)
-            CALL FREE_GEMMIE_BUFFER(p_out)
-        ELSE
-            CALL REBALANCE_ARRAY_SUBSECTION(tmp, [-1,-1], A2A_OP%mpi, E_out)
         ENDIF
+        CALL MOVE_FROM_PGIEM2G_REAL_SPACE(A2A_OP, p, E_out)  
+        CALL FREE_GEMMIE_BUFFER(p)
     ENDSUBROUTINE
     
     !J_BNDS(:,2)=[Domain%Nz, 3, Pz, Px, Py,  Domain%Nx,   Domain%Ny_loc(2)]
@@ -1423,7 +1431,7 @@ CONTAINS
         Px=A2A_OP%ie_op%col%Px
         Py=A2A_OP%ie_op%col%Py
         Pz=A2A_OP%ie_op%col%Pz
-        Nx=A2A_OP%ie_op%Nx
+        Nx=A2A_OP%ie_op%Nx_loc
         Ny_loc=A2A_OP%ie_op%Ny_loc
         Nz=A2A_OP%ie_op%col%Nz
         IF (A2A_OP%ie_op%real_space) THEN
@@ -1496,7 +1504,7 @@ CONTAINS
         p2t=TRANSPOSE(p2)
 
         CALL ALLOCATE_E_CART_FIRST_HALF(A2A_OP, v_out, p_out)
-        CALL MOVE_TO_FIRST_HALF_PGIEM2G_MULT(A2A_OP, p,  p_out)
+        CALL MOVE_TO_PGIEM2G_REAL_SPACE(A2A_OP, p,  p_out)
 
         CALL FREE_GEMMIE_BUFFER(p)
     ENDSUBROUTINE
@@ -1512,8 +1520,7 @@ CONTAINS
         L=SIZE(v_out)/Nz
 
         CALL ALLOCATE_GEMMIE_BUFFER(Nz*L, p_out)
-!        CALL MOVE_UDA_FROM_FIRST_HALF(A2A_OP%mpi, v_in, p_out)
-        CALL MOVE_FROM_FIRST_HALF_PGIEM2G_MULT(A2A_OP, v_in, p_out)
+        CALL MOVE_FROM_PGIEM2G_REAL_SPACE(A2A_OP, v_in, p_out)
         p2t(1:Nz, 1:L)=>p_out
         p2(1:L, 1:Nz)=>v_out
         p2=TRANSPOSE(p2t)
@@ -1558,7 +1565,7 @@ CONTAINS
 
     ENDSUBROUTINE
     
-    SUBROUTINE MOVE_TO_FIRST_HALF_PGIEM2G_MULT(A2A_OP, v_in, v_out)
+    SUBROUTINE MOVE_TO_FIRST_HALF_PGIEM2G_MULT_V(A2A_OP, v_in, v_out)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
         COMPLEX(DP), INTENT(IN) :: v_in(:)
         COMPLEX(DP), POINTER, INTENT(INOUT) ::  v_out(:)
@@ -1574,7 +1581,23 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
-    SUBROUTINE MOVE_FROM_FIRST_HALF_PGIEM2G_MULT(A2A_OP, v_in, v_out)
+    SUBROUTINE MOVE_TO_FIRST_HALF_PGIEM2G_MULT_7(A2A_OP, v_in, v_out)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        COMPLEX(DP), INTENT(IN) :: v_in(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER, INTENT(INOUT) ::  v_out(:)
+        INTEGER ::  L
+        L=SIZE(v_in)
+        IF (ASSOCIATED(v_out)) THEN
+            v_out(1:L)=RESHAPE(v_in,[L])
+            CALL RECIEVE_ARRAY(A2A_OP%mpi, A2A_OP%ie_op%mpi%partner, &
+                A2A_OP%ie_op%mpi%partner, v_out(L+1:))
+        ELSE
+            CALL SEND_ARRAY(v_in, A2A_OP%mpi, A2A_OP%ie_op%mpi%partner, &
+                A2A_OP%ie_op%mpi%me)
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE MOVE_FROM_FIRST_HALF_PGIEM2G_MULT_V(A2A_OP, v_in, v_out)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
         COMPLEX(DP), POINTER, INTENT(IN) :: v_in(:)
         COMPLEX(DP), INTENT(INOUT) ::  v_out(:)
@@ -1584,6 +1607,22 @@ CONTAINS
             CALL SEND_ARRAY(v_in(L+1:), A2A_OP%mpi, A2A_OP%ie_op%mpi%partner, &
                 A2A_OP%ie_op%mpi%me)
             v_out=v_in(1:L)
+        ELSE
+            CALL RECIEVE_ARRAY(A2A_OP%mpi, A2A_OP%ie_op%mpi%partner, &
+                A2A_OP%ie_op%mpi%partner, v_out)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE MOVE_FROM_FIRST_HALF_PGIEM2G_MULT_7(A2A_OP, v_in, v_out)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        COMPLEX(DP), POINTER, INTENT(IN) :: v_in(:)
+        COMPLEX(DP), INTENT(INOUT) ::  v_out(:,:,:,:,:,:,:)
+        INTEGER ::  L
+        L=SIZE(v_out)
+        IF (ASSOCIATED(v_in)) THEN
+            CALL SEND_ARRAY(v_in(L+1:), A2A_OP%mpi, A2A_OP%ie_op%mpi%partner, &
+                A2A_OP%ie_op%mpi%me)
+            v_out=RESHAPE(v_in(1:L), SHAPE(v_out))
         ELSE
             CALL RECIEVE_ARRAY(A2A_OP%mpi, A2A_OP%ie_op%mpi%partner, &
                 A2A_OP%ie_op%mpi%partner, v_out)
