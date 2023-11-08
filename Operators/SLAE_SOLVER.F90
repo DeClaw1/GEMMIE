@@ -664,7 +664,9 @@ CONTAINS
         INTEGER :: L
         TYPE(RESULT_INFO) :: info
         CALL ALLOCATE_GEMMIE_BUFFER(SIZE(v_in), v_in2)
-        v_in2=C_ZERO!v_in
+        IF (SIZE(v_in)>0) THEN
+            v_in2=C_ZERO!v_in
+        ENDIF
         CALL GMRES_SOLVE(P%solver, v_out, v_in2, v_in, info)
         IF (SIZE(v_in)==P%solver%Nloc) THEN
             CALL FREE_GEMMIE_BUFFER(v_in2)

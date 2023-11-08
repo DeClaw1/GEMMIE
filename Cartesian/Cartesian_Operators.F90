@@ -1373,8 +1373,7 @@ CONTAINS
         INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
         REAL(DP) ::  S
         CALL ALLOCATE_E_CART_FIRST_HALF(A2A_OP, p_in, p)
-        !CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi, p_in)
-        CALL MOVE_TO_PGIEM2G_REAL_SPACE(A2A_OP, E_in, p)
+        CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi, p_in)
         
         IF (ASSOCIATED(p_in)) THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
@@ -1397,7 +1396,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
-        CALL MOVE_FROM_FIRST_HALF_AND_TRANSPOSE(A2A_OP, p, E_out)
+        CALL REDISTRIBUTE_FROM_PGIEM2G_RS_AND_TRANSPOSE(A2A_OP, p, E_out)
         CALL FREE_GEMMIE_BUFFER(p_in)
     ENDSUBROUTINE
 
@@ -1412,7 +1411,7 @@ CONTAINS
         REAL(DP) :: S
 
         CALL ALLOCATE_E_CART_FIRST_HALF(A2A_OP, p_in, p)
-        CALL MOVE_TO_PGIEM2G_REAL_SPACE(A2A_OP, E_in, p)
+        CALL MOVE_ARRAY_TO_FIRST_HALF(E_in, A2A_OP%mpi,p_in)
         
         IF (ASSOCIATED(p_in)) THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
@@ -1437,7 +1436,7 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
-        CALL MOVE_FROM_FIRST_HALF_AND_TRANSPOSE(A2A_OP, p, E_out)
+        CALL REDISTRIBUTE_FROM_PGIEM2G_RS_AND_TRANSPOSE(A2A_OP, p, E_out)
         CALL FREE_GEMMIE_BUFFER(p_in)
     ENDSUBROUTINE
     
@@ -1447,11 +1446,11 @@ CONTAINS
         COMPLEX(DP), INTENT(OUT) ::  E_out(:, :, :,:, :,:,:)
         COMPLEX(DP), POINTER :: p_out(:, :, :, :, :, :, :)
         COMPLEX(DP), POINTER ::  p(:)
-        COMPLEX(DP) :: asiga
+        COMPLEX(DP) :: asiga, tmp(0, 0, 0, 0, 0, 0, 0)
         INTEGER :: Ipz, Ipx, Ipy, Iz, Ix, Iy, Icmp
         REAL(DP) :: S
         
-        CALL TRANSPOSE_AND_MOVE_TO_FIRST_HALF(A2A_OP, E_in, p_out, p)
+        CALL TRANSPOSE_AND_MOVE_TO_PGIEM2G_RS(A2A_OP, E_in, p_out, p)
 
         IF (ASSOCIATED(p_out))THEN
             DO Iy=1, A2A_OP%ie_op%Ny_loc 
@@ -1475,8 +1474,10 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
+            CALL REBALANCE_ARRAY_SUBSECTION(p_out, [-1,-1], A2A_OP%mpi, E_out)
+        ELSE
+            CALL REBALANCE_ARRAY_SUBSECTION(tmp, [-1,-1], A2A_OP%mpi, E_out)
         ENDIF
-        CALL MOVE_FROM_PGIEM2G_REAL_SPACE(A2A_OP, p, E_out)  
         CALL FREE_GEMMIE_BUFFER(p)
     ENDSUBROUTINE
     
@@ -1516,7 +1517,7 @@ CONTAINS
         INTEGER :: Nz, L
 
        
-        CALL TRANSPOSE_AND_MOVE_TO_FIRST_HALF(A2A_OP, v_in, p_out7, p_out)
+        CALL TRANSPOSE_AND_MOVE_TO_PGIEM2G_RS(A2A_OP, v_in, p_out7, p_out)
 
 
         
@@ -1539,14 +1540,14 @@ CONTAINS
             CALL PGIEM2G_APPLY_ZEROS(A2A_OP%ie_op)
         ENDIF
         
-        CALL MOVE_FROM_FIRST_HALF_AND_TRANSPOSE(A2A_OP, p_in, v_out)
+        CALL REDISTRIBUTE_FROM_PGIEM2G_RS_AND_TRANSPOSE(A2A_OP, p_in, v_out)
         A2A_OP%ie_op%counter%mult_num=A2A_OP%ie_op%counter%mult_num+1
         
         CALL FREE_GEMMIE_BUFFER(p_in)
         CALL FREE_GEMMIE_BUFFER(p_out)
     ENDSUBROUTINE
 
-    SUBROUTINE TRANSPOSE_AND_MOVE_TO_FIRST_HALF(A2A_OP, v_in, v_out, p_out)
+    SUBROUTINE TRANSPOSE_AND_MOVE_TO_PGIEM2G_RS(A2A_OP, v_in, v_out, p_out)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
         COMPLEX(DP), TARGET, INTENT(IN) :: v_in(:)
         COMPLEX(DP), POINTER, INTENT(OUT) ::  v_out(:, :, :,:, :,:,:)
@@ -1568,7 +1569,7 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(p)
     ENDSUBROUTINE
     
-    SUBROUTINE MOVE_FROM_FIRST_HALF_AND_TRANSPOSE(A2A_OP, v_in, v_out)
+    SUBROUTINE REDISTRIBUTE_FROM_PGIEM2G_RS_AND_TRANSPOSE(A2A_OP, v_in, v_out)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
         COMPLEX(DP), POINTER, INTENT(IN) :: v_in(:)
         COMPLEX(DP), TARGET, INTENT(OUT) ::  v_out(:)
