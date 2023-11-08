@@ -157,6 +157,10 @@ MODULE  CARTESIAN_OPERATORS_MODULE
         MODULE PROCEDURE APPLY_OPERATOR_A2A_CART
         MODULE PROCEDURE APPLY_OPERATOR_A2A_TO_CURRENT
     ENDINTERFACE
+    INTERFACE UPDATE_E_GUESS_BY_SCALING_CART
+        MODULE PROCEDURE UPDATE_E_GUESS_BY_SCALING_CART_1
+        MODULE PROCEDURE UPDATE_E_GUESS_BY_SCALING_CART_2
+    ENDINTERFACE
 
     PUBLIC :: OPERATOR_D2D_MATCH_CART, OPERATOR_D2D_CART, OPERATOR_D2O_CART
 
@@ -898,7 +902,7 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
-    SUBROUTINE UPDATE_E_GUESS_BY_SCALING_CART(A2A_OP, pE_bkg, pE_guess)
+    SUBROUTINE UPDATE_E_GUESS_BY_SCALING_CART_1(A2A_OP, pE_bkg, pE_guess)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
         COMPLEX(DP), TARGET, INTENT(IN) ::  pE_bkg(:)
         COMPLEX(DP), TARGET, INTENT(INOUT) ::  pE_guess(:)
@@ -908,7 +912,6 @@ CONTAINS
 
         CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess, pE_tmp)
         IF (ASSOCIATED(pE_tmp)) THEN
-            pE_tmp=pE_guess-pE_tmp
             a(1)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_tmp, pE_bkg)
             a(2)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_tmp, pE_tmp)
         ELSE 
@@ -920,6 +923,39 @@ CONTAINS
         ENDIF
         CALL FREE_GEMMIE_BUFFER(pE_tmp)
     ENDSUBROUTINE
+    
+    SUBROUTINE UPDATE_E_GUESS_BY_SCALING_CART_2(A2A_OP, pE_bkg, pE_guess0, pE_guess)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        COMPLEX(DP), TARGET, INTENT(IN) ::  pE_bkg(:)
+        COMPLEX(DP), TARGET, INTENT(IN) ::  pE_guess0(:)
+        COMPLEX(DP), TARGET, INTENT(INOUT) ::  pE_guess(:)
+        COMPLEX(DP), POINTER ::  pE_tmp(:,:)
+        COMPLEX(DP) :: a(2, 3), b(2)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(pE_bkg), 2, pE_tmp)
+
+        CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess, pE_tmp(:, 1))
+        CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess0, pE_tmp(:, 2))
+        IF (SIZE(pE_bkg)>0) THEN
+            a(1, 1)=DOT_PRODUCT(pE_tmp(:, 1), pE_tmp(:, 1))
+            a(1, 2)=DOT_PRODUCT(pE_tmp(:, 1), pE_tmp(:, 2))
+            a(2, 2)=DOT_PRODUCT(pE_tmp(:, 2), pE_tmp(:, 2))
+            a(2, 1)=CONJG(a(1,2))
+            a(1, 3)=DOT_PRODUCT(pE_tmp(:, 1), pE_bkg)
+            a(2, 3)=DOT_PRODUCT(pE_tmp(:, 2), pE_bkg)
+        ELSE 
+            a=C_ZERO
+        ENDIF
+        CALL GET_ARRAY_SUM(a, A2A_OP%mpi)
+
+        b(1) = -(a(1,2)*a(2,3)-a(1,3)*a(2,2))/(a(1,1)*a(2,2)-a(1,2)*a(2,1))
+        b(2) = (a(1,1)*a(2,3)-a(1,3)*a(2,1))/(a(1,1)*a(2,2)-a(1,2)*a(2,1))
+
+        IF (SIZE(pE_guess)>0) THEN
+            pE_guess=pE_guess*b(1)+pE_guess0*b(2)
+        ENDIF
+        CALL FREE_GEMMIE_BUFFER(pE_tmp)
+    ENDSUBROUTINE
+
 
 #endif
 

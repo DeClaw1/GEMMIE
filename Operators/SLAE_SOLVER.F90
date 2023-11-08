@@ -474,8 +474,9 @@ CONTAINS
             pE_rhs, pE_guess, pE_sol)
 
         CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2, pE_rhs,  pE_sol)
-        CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)
+        CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess, pE_sol)
 
+        CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)
         CALL FREE_GEMMIE_BUFFER(p2)
         CALL PRINT_STATS_CART(W_A2A_OP, time1)
     ENDSUBROUTINE
