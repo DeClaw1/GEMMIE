@@ -249,6 +249,45 @@ CONTAINS
 
         CALL PRINT_SOLVING_INFO(info)
     END SUBROUTINE
+    
+    SUBROUTINE PREALLOCATE_MEM_FOR_FGMRES( mpi, fgmres_ctl, Nloc)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        INTEGER, INTENT(IN) :: Nloc
+        TYPE(SEQ_FGMRES_DATA_CMPLX)::seq_solver
+        PROCEDURE (MATRIX_VECTOR_MULT_CMPLX), POINTER:: Apply
+        PROCEDURE (MANY_DOT_PRODUCTS_CMPLX), POINTER:: MANYDP
+        PROCEDURE (InformAboutIteration), POINTER :: InformMe
+        TYPE(GMRES_PARAMETERS)::params
+        INTEGER :: MM(2)
+        INTEGER(C_INTPTR_T):: buff_size
+        CHARACTER(len=1024):: message
+
+        Apply=>APPLY_A2A_WRAPPER
+        MANYDP=>DISTRIBUTED_DOT_PRODUCT_WRP
+        InformMe=>SIMPLE_INFORMER
+
+        params%MaxIt=fgmres_ctl%fgmres_maxit
+        params%Tol=fgmres_ctl%misfit
+        params%RESTART_RESIDUAL=.FALSE.
+
+        MM(1)=fgmres_ctl%fgmres_buf
+        MM(2)=fgmres_ctl%gmres_buf
+        IF (MM(2)==0) THEN
+            CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM(1:1), 1, params, buff_size)
+        ELSE
+            CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM, 2, params, buff_size)
+        ENDIF
+        
+        CALL SHOW_FGMRES_DATA(fgmres_ctl)
+        WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
+        CALL LOGGER(message)
+
+        CALL CHECK_MEM("", mpi)
+
+        CALL DELETE_SEQ_FGMRES(seq_solver)
+
+    END SUBROUTINE
 
     SUBROUTINE SET_PRECONDITIONERS(seq_solver, A2A_OP)
         TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
@@ -371,7 +410,15 @@ CONTAINS
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
         COMPLEX(DP), INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
+        INTEGER :: Nloc
         IF (.NOT. ASSOCIATED(UP_A2A_OP)) RETURN
+
+        IF (ASSOCIATED(A2A_OP%PREC_A2A, UP_A2A_OP)) THEN
+            Nloc=SIZE(E_bkg)
+            CALL PREALLOCATE_MEM_FOR_FGMRES( A2A_OP%mpi, fgmres_ctl, Nloc)
+        ENDIF
+
+
         CALL UPDATE_GUESS_BY_SOL_FOR_UP_REC_CART(A2A_OP, UP_A2A_OP%PREC_A2A, &
             fgmres_ctl, E_bkg, E_guess)
         CALL UPDATE_GUESS_BY_SOL_FOR_UP_CART(A2A_OP, UP_A2A_OP, fgmres_ctl, E_bkg, E_guess)
