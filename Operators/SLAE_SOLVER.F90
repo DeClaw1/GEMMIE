@@ -397,7 +397,9 @@ CONTAINS
         ENDIF
     
         pA=>A2A_OP 
-        CALL DROP_INTERNAL_COUNTERS(A2A_OP) 
+        CALL DROP_INTERNAL_COUNTERS(A2A_OP)
+        CALL UPDATE_E_GUESS_BY_SCALING_CART(A2A_OP, pE_rhs, pE_guess)
+
         CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl, SIZE(pE_rhs), &
             pE_rhs, pE_guess, pE_sol)
 
@@ -467,6 +469,7 @@ CONTAINS
         pA=>W_A2A_OP 
         CALL DROP_INTERNAL_COUNTERS(W_A2A_OP) 
         Nloc2=SIZE(pE_rhs)*W_A2A_OP%ie_op%col%Nz/M_A2A_OP%ie_op%col%Nz
+        CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess)
         CALL RUN_FGMRES(pA, W_A2A_OP%mpi, fgmres_ctl2, Nloc2, &
             pE_rhs, pE_guess, pE_sol)
 

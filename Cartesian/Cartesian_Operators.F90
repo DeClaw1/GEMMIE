@@ -188,6 +188,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC :: PREPARE_RHS_CART
     PUBLIC :: PREPARE_E_GUESS_CART
     PUBLIC :: FINALIZE_SOLUTION_CART
+    PUBLIC :: UPDATE_E_GUESS_BY_SCALING_CART
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -514,7 +515,7 @@ CONTAINS
             CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
         ELSE
             IF (ASSOCIATED(pE0)) pE0=C_ZERO !pE_bkg
-            !CALL SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE0)
+            CALL SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE0)
             CALL PGIEM2G_SOLVE_EQUATION(A2A_OP%ie_op, fgmres, pE_bkg, pE_sol, pE0)
         ENDIF
         CALL CONVERT_FIELD_PGIEM2G_TO_GEMMIE(pE_sol, A2A_OP%mpi, E_sol)
@@ -897,6 +898,28 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
+    SUBROUTINE UPDATE_E_GUESS_BY_SCALING_CART(A2A_OP, pE_bkg, pE_guess)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        COMPLEX(DP), TARGET, INTENT(IN) ::  pE_bkg(:)
+        COMPLEX(DP), TARGET, INTENT(INOUT) ::  pE_guess(:)
+        COMPLEX(DP), POINTER ::  pE_tmp(:)
+        COMPLEX(DP) :: a(2)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(pE_bkg), pE_tmp)
+
+        CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess, pE_tmp)
+        IF (ASSOCIATED(pE_tmp)) THEN
+            pE_tmp=pE_guess-pE_tmp
+            a(1)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_tmp, pE_bkg)
+            a(2)=DOT_PRODUCT_ARR(SIZE(pE_tmp), pE_tmp, pE_tmp)
+        ELSE 
+            a=C_ZERO
+        ENDIF
+        CALL GET_ARRAY_SUM(a, A2A_OP%mpi)
+        IF (SIZE(pE_guess)>0) THEN
+            pE_guess=pE_guess*a(1)/a(2)
+        ENDIF
+        CALL FREE_GEMMIE_BUFFER(pE_tmp)
+    ENDSUBROUTINE
 
 #endif
 
