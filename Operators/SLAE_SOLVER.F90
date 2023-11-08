@@ -240,7 +240,9 @@ CONTAINS
         pA%C=>A2A_OP
 #endif
         CALL SET_OPERATORS(seq_solver, Apply, MANYDP, informMe, pA)
-        CALL SET_PRECONDITIONERS(seq_solver, pA)
+        IF (fgmres_ctl%USE_PRECOND) THEN
+            CALL SET_PRECONDITIONERS(seq_solver, pA)
+        ENDIF
         CALL SET_DP_INSTANCE(seq_solver, pA)
         CALL CHECK_MEM("FGMRES is starting ..", mpi)
         CALL SEQ_FGMRES_SOLVE_CMPLX(seq_solver, E_sol, E_guess, E_rhs, info)
