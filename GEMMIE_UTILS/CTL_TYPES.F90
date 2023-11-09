@@ -25,7 +25,11 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: USE_PRECOND=.FALSE.
         INTEGER, ALLOCATABLE :: Nz(:)
         INTEGER, ALLOCATABLE :: M(:) 
-        INTEGER, ALLOCATABLE :: N_max(:) 
+        INTEGER, ALLOCATABLE :: N_max(:)
+        REAL(DP), ALLOCATABLE :: tol(:)
+        LOGICAL :: use_adaptive=.TRUE.
+        REAL(DP) :: Freq_min=-HUGE(R_ONE) 
+        REAL(DP) :: Freq_max= HUGE(R_ONE) 
     END TYPE
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
@@ -174,7 +178,8 @@ MODULE  CTL_TYPES_MODULE
 
         INTEGER :: Test=0
         TYPE(FILTER_OPTS) :: flt_opts
-        TYPE(FGMRES_CTL_TYPE), ALLOCATABLE :: inv_fgmres 
+        TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres 
+        TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres_set(:) 
     ENDTYPE
 
 
@@ -193,7 +198,8 @@ MODULE  CTL_TYPES_MODULE
         TYPE (BACKGROUND_TYPE), POINTER  :: bkg_sph =>NULL()
         REAL (DP), ALLOCATABLE :: siga(:,:,:)
         REAL (DP), ALLOCATABLE :: eps(:,:,:)
-        TYPE (FGMRES_CTL_TYPE ) :: fgmres_data
+        TYPE (FGMRES_CTL_TYPE ), POINTER :: fgmres_data=>NULL()
+        TYPE (FGMRES_CTL_TYPE ), POINTER :: fgmres_set(:)=>NULL()
         !---------------------------- SPHERICAL ---------------------------!
         TYPE ( COMPUTATIONAL_PARAMETERS_TYPE ) :: cpt
         TYPE (SPH_DOMAIN_SHAPE_TYPE), ALLOCATABLE :: SPH_Anomaly

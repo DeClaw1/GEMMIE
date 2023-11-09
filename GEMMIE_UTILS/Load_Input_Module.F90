@@ -309,8 +309,9 @@ CONTAINS
             CALL  SET_OP_BY_FREQS(run_data)       
         ENDIF
 
-        IF (run_data%solver%SOLVE_EQUATION) &
-            run_data%fgmres_data=Load_FGMRES_Ctl(run_data%input_data)
+        IF (run_data%solver%SOLVE_EQUATION) THEN
+            CALL Load_FGMRES_Ctl(run_data)
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -764,8 +765,12 @@ CONTAINS
 
         CALL FSON_GET(pinv, "FGMRES", pinv2)
         IF (ASSOCIATED(pinv2)) THEN
-            ALLOCATE(run_data%inv_input%inv_fgmres)
-            run_data%inv_input%inv_fgmres=Load_FGMRES_Ctl(pinv)
+            IF ( IS_ARRAY_VALUE(pinv2, ".")) THEN
+                CALL PROCESS_FGMRES_ARRAY(pinv2, run_data%inv_input%inv_fgmres_set)
+            ELSE
+                ALLOCATE(run_data%inv_input%inv_fgmres)
+                CALL PROCESS_FGMRES_SECTION(pinv, run_data%inv_input%inv_fgmres)
+            ENDIF
         ENDIF
     ENDSUBROUTINE
 
@@ -1575,46 +1580,73 @@ CONTAINS
             res=def_value
         ENDIF
     ENDSUBROUTINE
+    SUBROUTINE LOAD_FGMRES_CTL(run_data)
+        TYPE (RUN_INPUT), TARGET, INTENT(INOUT) :: run_data
+        TYPE(FSON_VALUE), POINTER :: pfgmres
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_1D) RETURN
 
-    FUNCTION Load_FGMRES_Ctl(input_data) RESULT(fgmres_ctl)
-        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
-        TYPE (FGMRES_CTL_TYPE)::fgmres_ctl
+        CALL FSON_GET(run_data%input_data, "FGMRES",pfgmres)
 
-        TYPE(FSON_VALUE), POINTER :: fgmres
+        IF (.NOT. ASSOCIATED(pfgmres)) THEN
+            CALL LOGGER_ERROR("THE FGMRES PARAMETERS ARE NOT SET !!")
+            CALL FINALIZE_GEMMIE()
+            STOP 33
+            RETURN
+        ENDIF
+        IF ( IS_ARRAY_VALUE(pfgmres, ".")) THEN
+            CALL PROCESS_FGMRES_ARRAY(pfgmres, run_data%fgmres_set)
+        ELSE
+            ALLOCATE(run_data%fgmres_data)
+            CALL PROCESS_FGMRES_SECTION(pfgmres, run_data%fgmres_data)
+        ENDIF
+
+    ENDSUBROUTINE
+
+    SUBROUTINE PROCESS_FGMRES_SECTION(pfgmres, fgmres_data)
+        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: pfgmres
+        TYPE(FGMRES_CTL_TYPE), INTENT(INOUT) :: fgmres_data
         TYPE(FSON_VALUE), POINTER :: precond
         INTEGER :: buf_length,maxit,maxit_precond
         REAL(Double_P)::misfit
-        IF (ASSOCIATED(input_data)) THEN
-            CALL FSON_GET(input_data, "FGMRES",fgmres)
-
-            IF (.NOT. ASSOCIATED(fgmres)) THEN
-                CALL LOGGER_ERROR("Default FGMRES parameters will be used")
-                RETURN
-            ENDIF
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "OuterBufferSize", &
-                "Size of outer buffer for FGMRES", buf_length)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "InnerBufferSize",&
-                "Size of inner buffer for FGMRES", maxit_precond, -1)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "MaxRestart", &
-                "Maximal number of FGMRES restarts", maxit)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(fgmres, "Tolerance", &
-                "Tolerance for FGMRES", misfit)
-            fgmres_ctl%misfit=misfit
-            fgmres_ctl%fgmres_maxit=maxit
-            fgmres_ctl%fgmres_buf=buf_length
-            fgmres_ctl%gmres_buf=maxit_precond
-            CALL FSON_GET(fgmres, "Preconditioners", precond)
-            IF ( ASSOCIATED(precond)) THEN
-                CALL FSON_GET(precond, "Enable", fgmres_ctl%USE_PRECOND)
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
-                    "Vertical size of 'Upper part' preconditioner", fgmres_ctl%Nz)
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
-                    "Size of inner buffer for FGMRES", fgmres_ctl%M)
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
-                    "Maximal number of FGMRES restarts", fgmres_ctl%N_max)
-            ENDIF
+        
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pfgmres, "OuterBufferSize", &
+            "Size of outer buffer for FGMRES", buf_length)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pfgmres, "InnerBufferSize",&
+            "Size of inner buffer for FGMRES", maxit_precond, -1)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pfgmres, "MaxRestart", &
+            "Maximal number of FGMRES restarts", maxit)
+        CALL GET_OR_STOP_IF_NOT_POSITIVE(pfgmres, "Tolerance", &
+            "Tolerance for FGMRES", misfit)
+        fgmres_data%misfit=misfit
+        fgmres_data%fgmres_maxit=maxit
+        fgmres_data%fgmres_buf=buf_length
+        fgmres_data%gmres_buf=maxit_precond
+        CALL FSON_GET(pfgmres, "Preconditioners", precond)
+        IF ( ASSOCIATED(precond)) THEN
+            CALL FSON_GET(precond, "Enable", fgmres_data%USE_PRECOND)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
+                "Vertical size of 'Upper part' preconditioner", fgmres_data%Nz)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
+                "Size of inner buffer for FGMRES", fgmres_data%M)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
+                "Maximal number of FGMRES restarts", fgmres_data%N_max)
         ENDIF
-    ENDFUNCTION
+        CALL SET_IF_DEFINED(pfgmres, 'Min Frequency', fgmres_data%Freq_min)
+        CALL SET_IF_DEFINED(pfgmres, 'Max Frequency', fgmres_data%Freq_max)
+    ENDSUBROUTINE
+    
+    SUBROUTINE PROCESS_FGMRES_ARRAY(pfgmres, fgmres_data)
+        TYPE(FSON_VALUE), POINTER, INTENT(IN) :: pfgmres
+        TYPE(FGMRES_CTL_TYPE), POINTER, INTENT(INOUT) :: fgmres_data(:)
+        TYPE(FSON_VALUE), POINTER :: p_sec
+        INTEGER :: N, I
+        N=FSON_VALUE_COUNT(pfgmres)
+        ALLOCATE(fgmres_data(N))
+        DO I=1, N
+            p_sec=>FSON_VALUE_GET(pfgmres, I)
+            CALL PROCESS_FGMRES_SECTION(p_sec, fgmres_data(I))
+        ENDDO
+    ENDSUBROUTINE
 
     FUNCTION LOAD_Receivers(input_data, RE, mpi) RESULT(recvs)
         TYPE (FSON_VALUE), POINTER,INTENT(IN) :: input_data

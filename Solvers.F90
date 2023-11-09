@@ -3376,34 +3376,37 @@ CONTAINS
         CLASS (*), POINTER, INTENT(IN) :: A2A_OP
         INTEGER, INTENT(IN) :: I_op, Nguess
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        TYPE(FGMRES_CTL_TYPE), POINTER :: fgmres_ctl
         REAL(DP) :: M(2)
-        SELECTTYPE (A2A_OP)
-        TYPE IS (OPERATOR_D2D_MATCH)
-            CALL CALCULATE_FIELD_IN_ANOMALY_SPH(run_data, I_op,  fields(I_op)%E_bkg_sph,&
-                A2A_OP, fields(I_op)%E_sol_sph, fields(I_op)%E_guess_sph)
-        TYPE IS (OPERATOR_D2D_MATCH_CART)
-            M=-R_ONE
-            IF (Nguess>0) THEN
 
-                CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, fields(I_op)%E_guess_cart)
-                CALL GET_E_GUESS_OPT_IN_SPAN_CART(Nguess, A2A_OP, &
-                    fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart_arr, &
-                    fields(I_op)%E_guess_cart, M)
-                CALL DEALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
-                IF (M(2) <= run_data%fgmres_data%misfit) THEN
-                    fields(I_op)%E_sol_cart=fields(I_op)%E_guess_cart
-                    CALL LOGGER("Misfit for the guess is small enough!")
-                    RETURN
+        CALL SET_FGMRES_FOR_SOURCE(run_data, I_op, fgmres_ctl)
+        SELECTTYPE (A2A_OP)
+            TYPE IS (OPERATOR_D2D_MATCH)
+                CALL CALCULATE_FIELD_IN_ANOMALY_SPH(run_data, I_op,  fields(I_op)%E_bkg_sph,&
+                    A2A_OP, fields(I_op)%E_sol_sph, fields(I_op)%E_guess_sph)
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                M=-R_ONE
+                IF (Nguess>0) THEN
+
+                    CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, fields(I_op)%E_guess_cart)
+                    CALL GET_E_GUESS_OPT_IN_SPAN_CART(Nguess, A2A_OP, &
+                        fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart_arr, &
+                        fields(I_op)%E_guess_cart, M)
+                    CALL DEALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
+                    IF (M(2) <= fgmres_ctl%misfit) THEN
+                        fields(I_op)%E_sol_cart=fields(I_op)%E_guess_cart
+                        CALL LOGGER("Misfit for the guess is small enough!")
+                        RETURN
+                    ENDIF
                 ENDIF
-            ENDIF
-            IF (ALLOCATED(run_data%fgmres_data%Nz)) THEN
-                CALL UPDATE_GUESS_BY_U_PART(A2A_OP, A2A_OP%PREC_A2A, run_data%fgmres_data, &
-                    fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart)
-            ENDIF
-            CALL CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_op,  fields(I_op)%E_bkg_cart,&
-                A2A_OP, fields(I_op)%E_sol_cart, fields(I_op)%E_guess_cart)
-        CLASS DEFAULT
-            STOP 222
+                IF (ALLOCATED(fgmres_ctl%Nz)) THEN
+                    CALL UPDATE_GUESS_BY_U_PART(A2A_OP, A2A_OP%PREC_A2A, fgmres_ctl, &
+                        fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart)
+                ENDIF
+                CALL CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_op,  fields(I_op)%E_bkg_cart,&
+                    A2A_OP, fields(I_op)%E_sol_cart, fields(I_op)%E_guess_cart)
+            CLASS DEFAULT
+                STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
@@ -3452,21 +3455,24 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_CART(run_data,I, E_bkg_cart, A2A_OP, E_sol_cart, E_guess_cart)
+    SUBROUTINE CALCULATE_FIELD_IN_ANOMALY_CART(run_data, I_src, E_bkg_cart, A2A_OP, E_sol_cart, E_guess_cart)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
+        INTEGER, INTENT(IN) :: I_src
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_bkg_cart(:, :, :,:, :,:,:)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) ::  E_sol_cart(:, :, :,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE, INTENT(IN) ::  E_guess_cart(:, :, :,:,:,:,:)
+        TYPE(FGMRES_CTL_TYPE), POINTER :: fgmres_ctl
         REAL(DP) :: M(3)
+        
+        CALL SET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol_cart)
 !#define use_old
 #ifdef use_old
         CALL Solve_IE_PGIEM2G(A2A_OP, run_data%fgmres_data, E_bkg_cart, E_sol_cart, E_guess_cart)
 #else
-        CALL SOLVE_IE(A2A_OP, run_data%fgmres_data, E_bkg_cart, E_sol_cart, E_guess_cart)
+        CALL SOLVE_IE(A2A_OP, fgmres_ctl, E_bkg_cart, E_sol_cart, E_guess_cart)
 #endif
         IF (ALLOCATED(E_guess_cart)) THEN
             CALL CALC_REL_DIFFERENCE_E_FIELD_CART_L2(A2A_OP, E_guess_cart, E_sol_cart, M)

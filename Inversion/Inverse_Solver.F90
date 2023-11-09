@@ -2083,9 +2083,13 @@ ENDSUBROUTINE
         INTEGER :: Ns, Isrc
         INTEGER :: SRC_HASH, SRC_HASH_PREV
         LOGICAL :: guess_prev
-        TYPE(FGMRES_CTL_TYPE) :: fwd_fgmres
+        TYPE(FGMRES_CTL_TYPE), POINTER :: fwd_fgmres
+        TYPE(FGMRES_CTL_TYPE), POINTER :: fwd_fgmres_set(:)
 
         Ns=SIZE(fwd_problem%run_data%Sources)
+        fwd_fgmres=>NULL()
+        fwd_fgmres_set=>NULL()
+
         IF (.NOT. ALLOCATED(adjoint_fields)) THEN
             ALLOCATE(adjoint_fields(Ns))
             adjoint_fields(:)%SPHERICAL=fwd_problem%run_data%solver%SPHERICAL
@@ -2096,9 +2100,13 @@ ENDSUBROUTINE
         SRC_HASH_PREV=0
         fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
 
-        IF (ALLOCATED(fwd_problem%run_data%inv_input%inv_fgmres)) THEN
-            fwd_fgmres=fwd_problem%run_data%fgmres_data
-            fwd_problem%run_data%fgmres_data=fwd_problem%run_data%inv_input%inv_fgmres
+        IF (ASSOCIATED(fwd_problem%run_data%inv_input%inv_fgmres)) THEN
+            fwd_fgmres=>fwd_problem%run_data%fgmres_data
+            fwd_problem%run_data%fgmres_data=>fwd_problem%run_data%inv_input%inv_fgmres
+        ENDIF
+        IF (ASSOCIATED(fwd_problem%run_data%inv_input%inv_fgmres_set)) THEN
+            fwd_fgmres_set=>fwd_problem%run_data%fgmres_set
+            fwd_problem%run_data%fgmres_set=>fwd_problem%run_data%inv_input%inv_fgmres_set
         ENDIF
 
         ASSOCIATE(run_data=>fwd_problem%run_data, mpi=>fwd_problem%mpi, &
@@ -2129,8 +2137,11 @@ ENDSUBROUTINE
             fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=guess_prev
         END ASSOCIATE
 
-        IF (ALLOCATED(fwd_problem%run_data%inv_input%inv_fgmres)) THEN
-            fwd_problem%run_data%fgmres_data=fwd_fgmres
+        IF (ASSOCIATED(fwd_problem%run_data%inv_input%inv_fgmres)) THEN
+            fwd_problem%run_data%fgmres_data=>fwd_fgmres
+        ENDIF
+        IF (ASSOCIATED(fwd_problem%run_data%inv_input%inv_fgmres_set)) THEN
+            fwd_problem%run_data%fgmres_set=>fwd_fgmres_set
         ENDIF
 
     ENDSUBROUTINE 

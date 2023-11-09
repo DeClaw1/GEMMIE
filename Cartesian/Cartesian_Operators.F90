@@ -193,6 +193,7 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC :: PREPARE_E_GUESS_CART
     PUBLIC :: FINALIZE_SOLUTION_CART
     PUBLIC :: UPDATE_E_GUESS_BY_SCALING_CART
+    PUBLIC :: SET_FGMRES_FOR_SOURCE
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -412,16 +413,39 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (OPERATOR_D2D_MATCH_CART), TARGET, INTENT(INOUT) :: A2A_OP
         TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: pA
+        TYPE(FGMRES_CTL_TYPE), POINTER :: fgmres_ctl
         INTEGER :: I, Nprec
-        IF (.NOT. ALLOCATED(run_data%fgmres_data%Nz)) RETURN
-        Nprec=SIZE(run_data%fgmres_data%Nz)
+       
+        CALL SET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
+
+        IF (.NOT. ALLOCATED(fgmres_ctl%Nz)) RETURN
+        Nprec=SIZE(fgmres_ctl%Nz)
         pA=>A2A_OP
         DO I=1, Nprec
-            CALL PRINTF_LOG('"Upper block" preconditioner with Nz:', run_data%fgmres_data%Nz(I))
+            CALL PRINTF_LOG('"Upper block" preconditioner with Nz:', fgmres_ctl%Nz(I))
             CALL CREATE_A2A_PRECOND_OP(run_data, I_src, mpi, &
-                run_data%fgmres_data%Nz(I), pA)
-
+                fgmres_ctl%Nz(I), pA)
             pA=>pA%PREC_A2A
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE SET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(FGMRES_CTL_TYPE), POINTER, INTENT(INOUT) :: fgmres_ctl
+        INTEGER :: I 
+        REAL(DP) :: f
+        IF (.NOT. ASSOCIATED(run_data%fgmres_set)) THEN
+            fgmres_ctl=>run_data%fgmres_data
+            RETURN
+        ENDIF
+        f=run_data%Sources(I_src)%freq
+        DO I=1, SIZE(run_data%fgmres_set)
+            IF ( (f>= run_data%fgmres_set(I)%Freq_min) .AND. &
+                (f<= run_data%fgmres_set(I)%Freq_max)) THEN
+                fgmres_ctl=>run_data%fgmres_set(I)
+                RETURN
+            ENDIF
         ENDDO
     ENDSUBROUTINE
 
