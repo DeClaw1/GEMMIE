@@ -470,10 +470,13 @@ CONTAINS
         pA=>W_A2A_OP 
         CALL DROP_INTERNAL_COUNTERS(W_A2A_OP) 
         Nloc2=SIZE(pE_rhs)*W_A2A_OP%ie_op%col%Nz/M_A2A_OP%ie_op%col%Nz
+
         CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess)
-        CALL UPDATE_UPPER_PART (M_A2A_OP, Nloc2, pE_rhs,  pE_sol)
+        CALL UPDATE_RHS_FOR_UPPER_PART (M_A2A_OP, Nloc2, pE_guess,  pE_rhs)
+
         CALL RUN_FGMRES(pA, W_A2A_OP%mpi, fgmres_ctl2, Nloc2, &
             pE_rhs, pE_guess, pE_sol)
+
         CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2, pE_rhs,  pE_sol)
         CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess, pE_sol)
 
@@ -712,11 +715,11 @@ CONTAINS
 
     ENDSUBROUTINE
     
-    SUBROUTINE UPDATE_UPPER_PART (A2A_OP, Nloc, pE_bkg,  pE_guess)
+    SUBROUTINE UPDATE_RHS_FOR_UPPER_PART (A2A_OP, Nloc, pE_guess,  pE_rhs)
         TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
         INTEGER, INTENT(IN) :: Nloc
-        COMPLEX(DP), TARGET, INTENT(IN):: pE_bkg(:)
-        COMPLEX(DP), TARGET, INTENT(INOUT):: pE_guess(:)
+        COMPLEX(DP), TARGET, INTENT(IN):: pE_guess(:)
+        COMPLEX(DP), TARGET, INTENT(INOUT):: pE_rhs(:)
         COMPLEX(DP), POINTER :: tmp(:,:), v_in(:), v_out(:)
         CALL ALLOCATE_GEMMIE_BUFFER(SIZE(pE_guess), 2 , tmp)
         v_in=>tmp(:,1)
@@ -726,7 +729,7 @@ CONTAINS
 
         CALL APPLY_A2A_CART_CIE (A2A_OP, v_in, v_out)
 
-        pE_guess(1:Nloc)=pE_bkg(1:Nloc)-v_out(1:Nloc)
+        pE_rhs(1:Nloc)=pE_rhs(1:Nloc)-v_out(1:Nloc)
         CALL FREE_GEMMIE_BUFFER(tmp)
 
     ENDSUBROUTINE
