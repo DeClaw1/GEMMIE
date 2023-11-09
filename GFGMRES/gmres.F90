@@ -377,6 +377,10 @@ CONTAINS
         IF (SIZE(x)==solver%Nloc) THEN
             CALL GMRES_SOLVE_CMPLX_1(solver, x, x0, b, info)
         ELSE
+            IF (SIZE(x) < solver%Nloc) THEN
+                PRINT*, SIZE(x), solver%Nloc, solver%BasisSize, '???'
+                STOP 555
+            ENDIF
             CALL GMRES_SOLVE_CMPLX_1(solver, x(1:solver%Nloc), &
                 x0(1:solver%Nloc), b(1:solver%Nloc), info)
             x(solver%Nloc+1:)=b(solver%Nloc+1:)

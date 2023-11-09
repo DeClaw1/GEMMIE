@@ -351,7 +351,7 @@ CONTAINS
         Nu(1)=Nloc
         DO I=2, SIZE(fgmres_ctl%Nz)+1 
             IF (ASSOCIATED(pA%PREC_A2A)) THEN
-                Nu(I)=(Nloc*A2A_OP%ie_op%col%Nz)/pA%PREC_A2A%ie_op%col%Nz
+                Nu(I)=(Nloc*pA%PREC_A2A%ie_op%col%Nz)/A2A_OP%ie_op%col%Nz
                 pA=>pA%PREC_A2A
             ELSE
                 Nu(I)=pA%Nu
