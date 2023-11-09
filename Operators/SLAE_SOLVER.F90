@@ -223,7 +223,7 @@ CONTAINS
                 CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM, 2, params, buff_size)
             ENDIF
         ELSE
-            CALL INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, seq_solver, A2A_OP, buff_size)
+            CALL INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, Nloc, seq_solver, A2A_OP, buff_size)
             N_prec=SIZE(fgmres_ctl%M)+1
             DO I=2, N_prec
                 seq_solver%solvers(I)%params%MaxIt=fgmres_ctl%N_max(I-1)
@@ -247,7 +247,7 @@ CONTAINS
         CALL CHECK_MEM("FGMRES is starting ..", mpi)
         CALL SEQ_FGMRES_SOLVE_CMPLX(seq_solver, E_sol, E_guess, E_rhs, info)
         CALL CHECK_MEM("SOLVED", mpi)
-
+        CALL BARRIER()
         CALL DELETE_SEQ_FGMRES(seq_solver)
 
         CALL PRINT_SOLVING_INFO(info)
@@ -325,20 +325,22 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, seq_solver, A2A_OP, buff_size)
+    SUBROUTINE INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, Nloc, seq_solver, A2A_OP, buff_size)
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        INTEGER, INTENT(IN) :: Nloc
         TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
         CLASS(*), POINTER, INTENT(IN) :: A2A_OP
         INTEGER(C_INTPTR_T), INTENT(OUT) :: buff_size
             SELECT TYPE(A2A_OP)
                 TYPE IS (OPERATOR_D2D_MATCH_CART) 
                     CALL INIT_FGMRES_BLOCK_PRECONDITIONERS_CART(fgmres_ctl,&
-                        seq_solver, A2A_OP, buff_size)
+                       Nloc, seq_solver, A2A_OP, buff_size)
             ENDSELECT
     ENDSUBROUTINE
     
-    SUBROUTINE INIT_FGMRES_BLOCK_PRECONDITIONERS_CART (fgmres_ctl, seq_solver, A2A_OP, buff_size)
+    SUBROUTINE INIT_FGMRES_BLOCK_PRECONDITIONERS_CART (fgmres_ctl, Nloc, seq_solver, A2A_OP, buff_size)
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        INTEGER, INTENT(IN) :: Nloc
         TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
         TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(IN) :: A2A_OP
         INTEGER(C_INTPTR_T), INTENT(OUT) :: buff_size
@@ -346,10 +348,10 @@ CONTAINS
         INTEGER :: I, Nu(SIZE(fgmres_ctl%Nz)+1), MM(SIZE(fgmres_ctl%Nz)+1)
         TYPE(GMRES_PARAMETERS)::params
         pA=>A2A_OP
-        Nu(1)=A2A_OP%Nu
+        Nu(1)=Nloc
         DO I=2, SIZE(fgmres_ctl%Nz)+1 
             IF (ASSOCIATED(pA%PREC_A2A)) THEN
-                Nu(I)=pA%PREC_A2A%Nu
+                Nu(I)=(Nloc*A2A_OP%ie_op%col%Nz)/pA%PREC_A2A%ie_op%col%Nz
                 pA=>pA%PREC_A2A
             ELSE
                 Nu(I)=pA%Nu
@@ -358,7 +360,6 @@ CONTAINS
         params%MaxIt=fgmres_ctl%fgmres_maxit
         params%Tol=fgmres_ctl%misfit
         params%RESTART_RESIDUAL=.FALSE.
-        Nu=Nu/2
         MM(1)=fgmres_ctl%fgmres_buf
         MM(2:)=fgmres_ctl%M
         CALL INIT_SEQ_FGMRES(seq_solver, Nu, MM, params, buff_size)
@@ -661,13 +662,17 @@ CONTAINS
         COMPLEX(DP), TARGET, INTENT(IN)::v_in(:)
         COMPLEX(DP), TARGET, INTENT(INOUT)::v_out(:)
         COMPLEX(DP), POINTER :: v_in2(:), v_out2(:)
+        COMPLEX(DP) :: tmp(0:0)
         INTEGER :: L
         TYPE(RESULT_INFO) :: info
-        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(v_in), v_in2)
+        v_in2=>NULL()
         IF (SIZE(v_in)>0) THEN
+            CALL ALLOCATE_GEMMIE_BUFFER(SIZE(v_in), v_in2)
             v_in2=C_ZERO!v_in
+            CALL GMRES_SOLVE(P%solver, v_out, v_in2, v_in, info)
+        ELSE
+            CALL GMRES_SOLVE(P%solver, v_out, tmp, v_in, info)
         ENDIF
-        CALL GMRES_SOLVE(P%solver, v_out, v_in2, v_in, info)
         IF (SIZE(v_in)==P%solver%Nloc) THEN
             CALL FREE_GEMMIE_BUFFER(v_in2)
             RETURN

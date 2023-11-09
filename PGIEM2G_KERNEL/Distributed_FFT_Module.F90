@@ -1008,9 +1008,10 @@ MODULE DISTRIBUTED_FFT_MODULE
 			ENDIF
 		ENDIF
 		CALL c_f_pointer(fft_buff_in,ptr,(/buff_size/))
-		DFD%field_in(1:buff_len)=>ptr
+		DFD%field_in(1:buff_size)=>ptr
 		CALL c_f_pointer(fft_buff_out,ptr,(/buff_size/))
-		DFD%field_out(1:buff_len)=>ptr
+		DFD%field_out(1:buff_size)=>ptr
+
 
 		DFD%p_out=C_LOC(DFD%field_in(1))
 		DFD%p_in=C_LOC(DFD%field_out(1))
@@ -1033,7 +1034,7 @@ MODULE DISTRIBUTED_FFT_MODULE
 		DFD%Np=Np
 		DFD%Ny_loc=Ny_loc
 		DFD%K=K
-		DFD%buff_len=buff_len
+		DFD%buff_len=buff_size
 		CALL CreateBlockPlans(DFD)
 		CALL DROP_DFD_COUNTER(DFD)
 
