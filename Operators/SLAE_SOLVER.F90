@@ -53,11 +53,12 @@ CONTAINS
         COMPLEX(DP), POINTER  ::  E_rhs(:,:,:,: )
         CLASS(*), POINTER :: pA
         REAL(DP) :: time1
-        INTEGER :: L
+        INTEGER :: L(2)
         time1=GetTime()
 
         CALL LOGGER('IE solving starts')
-        CALL ALLOCATE_GEMMIE_BUFFER(L, 2, p2)
+        L=SIZE(E_sol)
+        CALL ALLOCATE_GEMMIE_BUFFER(L(1), 2, p2)
 
         E_guess(1: A2A_OP%IE_OP%Domain%Nr, &
             1: A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
@@ -190,10 +191,10 @@ CONTAINS
         CLASS(*), POINTER, INTENT(IN) :: A2A_OP
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
-        INTEGER, INTENT(IN) :: Nloc
-        COMPLEX(DP), INTENT(IN)::E_guess(Nloc)
-        COMPLEX(DP), INTENT(IN) ::  E_rhs(Nloc)
-        COMPLEX(DP), INTENT(INOUT)::E_sol(Nloc)
+        INTEGER, INTENT(IN) :: Nloc(2)
+        COMPLEX(DP), INTENT(IN)::E_guess(Nloc(1))
+        COMPLEX(DP), INTENT(IN) ::  E_rhs(Nloc(1))
+        COMPLEX(DP), INTENT(INOUT)::E_sol(Nloc(1))
 
         TYPE(SEQ_FGMRES_DATA_CMPLX)::seq_solver
         PROCEDURE (MATRIX_VECTOR_MULT_CMPLX), POINTER:: Apply
@@ -218,12 +219,12 @@ CONTAINS
         MM(2)=fgmres_ctl%gmres_buf
         IF (.NOT. ALLOCATED(fgmres_ctl%M) .OR. .NOT. fgmres_ctl%USE_PRECOND) THEN
             IF (MM(2)==0) THEN
-                CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM(1:1), 1, params, buff_size)
+                CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM(1:1), 1, params, buff_size)
             ELSE
-                CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM, 2, params, buff_size)
+                CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM, 2, params, buff_size)
             ENDIF
         ELSE
-            CALL INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, Nloc, seq_solver, A2A_OP, buff_size)
+            CALL INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, Nloc(2), seq_solver, A2A_OP, buff_size)
             N_prec=SIZE(fgmres_ctl%M)+1
             DO I=2, N_prec
                 seq_solver%solvers(I)%params%MaxIt=fgmres_ctl%N_max(I-1)
@@ -378,7 +379,7 @@ CONTAINS
         COMPLEX(DP), POINTER :: p2(:, :)
         COMPLEX(DP), POINTER :: pE_rhs(:), pE_guess(:), pE_sol(:)
         CLASS(*), POINTER :: pA
-        INTEGER :: L
+        INTEGER :: L, Nloc2(2)
         REAL(DP) :: time1
         time1=GetTime()
         CALL LOGGER('IE solving starts')
@@ -401,7 +402,8 @@ CONTAINS
         CALL DROP_INTERNAL_COUNTERS(A2A_OP)
         CALL UPDATE_E_GUESS_BY_SCALING_CART(A2A_OP, pE_rhs, pE_guess)
 
-        CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl, SIZE(pE_rhs), &
+        Nloc2=SIZE(pE_rhs)
+        CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl, Nloc2, &
             pE_rhs, pE_guess, pE_sol)
 
         CALL FINALIZE_SOLUTION_CART(A2A_OP, pE_sol, E_sol)
@@ -439,7 +441,7 @@ CONTAINS
         COMPLEX(DP), POINTER :: pE_rhs(:), pE_guess(:), pE_sol(:)
         TYPE (FGMRES_CTL_TYPE) :: fgmres_ctl2
         CLASS(*), POINTER :: pA
-        INTEGER :: L, Nloc2
+        INTEGER :: L, Nloc2(2)
         INTEGER :: S2(7,2)
         REAL(DP) :: time1
         IF (.NOT. ASSOCIATED(W_A2A_OP)) RETURN
@@ -469,15 +471,17 @@ CONTAINS
     
         pA=>W_A2A_OP 
         CALL DROP_INTERNAL_COUNTERS(W_A2A_OP) 
-        Nloc2=SIZE(pE_rhs)*W_A2A_OP%ie_op%col%Nz/M_A2A_OP%ie_op%col%Nz
+        Nloc2(1)=SIZE(pE_rhs)
+        Nloc2(2)=SIZE(pE_rhs)*W_A2A_OP%ie_op%col%Nz/M_A2A_OP%ie_op%col%Nz
 
         CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess)
-        CALL UPDATE_RHS_FOR_UPPER_PART (M_A2A_OP, Nloc2, pE_guess,  pE_rhs)
+        CALL UPDATE_RHS_FOR_UPPER_PART (M_A2A_OP, Nloc2(2), pE_guess,  pE_rhs)
 
         CALL RUN_FGMRES(pA, W_A2A_OP%mpi, fgmres_ctl2, Nloc2, &
             pE_rhs, pE_guess, pE_sol)
 
-        CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2, pE_rhs,  pE_sol)
+        CALL PREPARE_RHS_CART(M_A2A_OP, E_bkg, pE_rhs)
+        CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2(2), pE_rhs,  pE_sol)
         CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess, pE_sol)
 
         CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)
