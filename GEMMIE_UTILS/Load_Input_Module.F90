@@ -769,7 +769,7 @@ CONTAINS
                 CALL PROCESS_FGMRES_ARRAY(pinv2, run_data%inv_input%inv_fgmres_set)
             ELSE
                 ALLOCATE(run_data%inv_input%inv_fgmres)
-                CALL PROCESS_FGMRES_SECTION(pinv, run_data%inv_input%inv_fgmres)
+                CALL PROCESS_FGMRES_SECTION(pinv2, run_data%inv_input%inv_fgmres)
             ENDIF
         ENDIF
     ENDSUBROUTINE
@@ -1584,7 +1584,6 @@ CONTAINS
         TYPE (RUN_INPUT), TARGET, INTENT(INOUT) :: run_data
         TYPE(FSON_VALUE), POINTER :: pfgmres
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_1D) RETURN
-
         CALL FSON_GET(run_data%input_data, "FGMRES",pfgmres)
 
         IF (.NOT. ASSOCIATED(pfgmres)) THEN
