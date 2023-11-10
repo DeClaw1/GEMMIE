@@ -957,13 +957,17 @@ CONTAINS
         COMPLEX(DP) :: a(2, 3), b(2)
         CALL ALLOCATE_GEMMIE_BUFFER(SIZE(pE_bkg), 2, pE_tmp)
 
-        CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess, pE_tmp(:, 1))
-        CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess0, pE_tmp(:, 2))
+        CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess0, pE_tmp(:, 1))
+        CALL APPLY_A2A_CART_CIE (A2A_OP, pE_guess, pE_tmp(:, 2))
+
+
         IF (SIZE(pE_bkg)>0) THEN
             a(1, 1)=DOT_PRODUCT(pE_tmp(:, 1), pE_tmp(:, 1))
             a(1, 2)=DOT_PRODUCT(pE_tmp(:, 1), pE_tmp(:, 2))
             a(2, 2)=DOT_PRODUCT(pE_tmp(:, 2), pE_tmp(:, 2))
+
             a(2, 1)=CONJG(a(1,2))
+
             a(1, 3)=DOT_PRODUCT(pE_tmp(:, 1), pE_bkg)
             a(2, 3)=DOT_PRODUCT(pE_tmp(:, 2), pE_bkg)
         ELSE 
@@ -975,7 +979,7 @@ CONTAINS
         b(2) = (a(1,1)*a(2,3)-a(1,3)*a(2,1))/(a(1,1)*a(2,2)-a(1,2)*a(2,1))
 
         IF (SIZE(pE_guess)>0) THEN
-            pE_guess=pE_guess*b(1)+pE_guess0*b(2)
+            pE_guess=pE_guess0*b(1)+pE_guess*b(2)
         ENDIF
         CALL FREE_GEMMIE_BUFFER(pE_tmp)
     ENDSUBROUTINE

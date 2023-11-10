@@ -482,6 +482,7 @@ CONTAINS
 
         CALL PREPARE_RHS_CART(M_A2A_OP, E_bkg, pE_rhs)
         CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2(2), pE_rhs,  pE_sol)
+
         CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess, pE_sol)
 
         CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)
