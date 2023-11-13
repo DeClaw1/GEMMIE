@@ -17,19 +17,25 @@ MODULE  CTL_TYPES_MODULE
     INTEGER, PUBLIC, PARAMETER :: HDF5_FORMAT=2
     INTEGER, PUBLIC, PARAMETER :: NETCDF_FORMAT=3 !NOT IMPLEMENTED
 
+    INTEGER, PUBLIC, PARAMETER :: PRECOND_NO=0
+    INTEGER, PUBLIC, PARAMETER :: PRECOND_UBLOCK=1
+    INTEGER, PUBLIC, PARAMETER :: PRECOND_DIAG=2
+    INTEGER, PUBLIC, PARAMETER :: PRECOND_BLOCK_DIAG=3
+
+
     TYPE FGMRES_CTL_TYPE
         REAL(DP)::misfit=1.0E-6_DP
         INTEGER::fgmres_maxit=300
         INTEGER::gmres_buf=50
         INTEGER::fgmres_buf=50
-        LOGICAL :: USE_PRECOND=.FALSE.
         INTEGER, ALLOCATABLE :: Nz(:)
         INTEGER, ALLOCATABLE :: M(:) 
         INTEGER, ALLOCATABLE :: N_max(:)
         REAL(DP), ALLOCATABLE :: tol(:)
         LOGICAL :: use_adaptive=.TRUE.
         REAL(DP) :: Freq_min=-HUGE(R_ONE) 
-        REAL(DP) :: Freq_max= HUGE(R_ONE) 
+        REAL(DP) :: Freq_max= HUGE(R_ONE)
+        INTEGER :: PRECOND_TYPE=PRECOND_NO
     END TYPE
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
@@ -230,6 +236,8 @@ MODULE  CTL_TYPES_MODULE
     PUBLIC :: CLEAN_RUN_DATA
     PUBLIC :: SRC_NOT_DEPENDS_ON_GRID
     PUBLIC :: EQ_REALS
+
+    PUBLIC :: GET_FGMRES_FOR_SOURCE
     CONTAINS
 
     FUNCTION GET_OP_HASH(run_data, I_src, A_or_S) RESULT(OP_HASH)
@@ -271,4 +279,23 @@ MODULE  CTL_TYPES_MODULE
         IF (ALLOCATED(run_data%Cart_recvs)) DEALLOCATE(run_data%Cart_recvs)
     ENDSUBROUTINE
 
+    SUBROUTINE GET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(FGMRES_CTL_TYPE), POINTER, INTENT(INOUT) :: fgmres_ctl
+        INTEGER :: I 
+        REAL(DP) :: f
+        IF (.NOT. ASSOCIATED(run_data%fgmres_set)) THEN
+            fgmres_ctl=>run_data%fgmres_data
+            RETURN
+        ENDIF
+        f=run_data%Sources(I_src)%freq
+        DO I=1, SIZE(run_data%fgmres_set)
+            IF ( (f>= run_data%fgmres_set(I)%Freq_min) .AND. &
+                (f<= run_data%fgmres_set(I)%Freq_max)) THEN
+                fgmres_ctl=>run_data%fgmres_set(I)
+                RETURN
+            ENDIF
+        ENDDO
+    ENDSUBROUTINE
 END MODULE  

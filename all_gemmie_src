@@ -76,6 +76,7 @@ Operators/Integral_Operators.F90
 Operators/Operator_A2A.F90
 Operators/Operator_S2A.F90
 Operators/Operator_S2O.F90
+Operators/Preconditioners.F90
 Operators/SECS_IO_M.F90
 Operators/SECS_Module.F90
 Operators/SLAE_SOLVER.F90

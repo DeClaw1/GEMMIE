@@ -3379,7 +3379,7 @@ CONTAINS
         TYPE(FGMRES_CTL_TYPE), POINTER :: fgmres_ctl
         REAL(DP) :: M(2)
 
-        CALL SET_FGMRES_FOR_SOURCE(run_data, I_op, fgmres_ctl)
+        CALL GET_FGMRES_FOR_SOURCE(run_data, I_op, fgmres_ctl)
         SELECTTYPE (A2A_OP)
             TYPE IS (OPERATOR_D2D_MATCH)
                 CALL CALCULATE_FIELD_IN_ANOMALY_SPH(run_data, I_op,  fields(I_op)%E_bkg_sph,&
@@ -3465,7 +3465,7 @@ CONTAINS
         TYPE(FGMRES_CTL_TYPE), POINTER :: fgmres_ctl
         REAL(DP) :: M(3)
         
-        CALL SET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
+        CALL GET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, E_sol_cart)
 !#define use_old
