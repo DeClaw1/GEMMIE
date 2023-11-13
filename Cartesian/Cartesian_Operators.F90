@@ -19,7 +19,8 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     USE FIELDS_PROJECTIONS_MODULE
     USE LEGENDRE_POLYNOMIALS
     USE GAUSS_INTEGRATION_MODULE
-
+    USE POLYNOMIAL_UTILITIES_MODULE
+    USE PRECONDITIONERS
 #ifndef MERGE_PGIEM2G
 #define MERGE_PGIEM2G .TRUE.
 #endif
@@ -193,7 +194,6 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC :: PREPARE_E_GUESS_CART
     PUBLIC :: FINALIZE_SOLUTION_CART
     PUBLIC :: UPDATE_E_GUESS_BY_SCALING_CART
-    PUBLIC :: SET_FGMRES_FOR_SOURCE
 CONTAINS 
 
     SUBROUTINE INIT_PGIEM2G()
@@ -370,7 +370,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_src
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
-#ifdef MERGE_PGIEM2G
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         TYPE (PGIEM2G_POL_ORDER_TYPE) :: porder
@@ -396,6 +395,7 @@ CONTAINS
         IF ( .NOT. A2A_OP%IS_COMPUTED) THEN
             CALL PGIEM2G_Set_Freq(A2A_OP%ie_op%col%bkg, run_data%Sources(I_src)%freq)
             CALL PGIEM2G_CALC_A2A_TENSOR(A2A_OP%ie_op)
+            CALL PREPARE_PRECONDITIONERS_BEFORE_FFT(run_data, I_src, A2A_OP)
 
             CALL PGIEM2G_CALC_FFT_OF_A2A_KERNEL(A2A_OP%ie_op)
             A2A_OP%IS_COMPUTED=.TRUE.
@@ -403,51 +403,30 @@ CONTAINS
 
         CALL MOVE_ARRAY_TO_FIRST_HALF(run_data%siga, mpi, A2A_OP%siga)
         CALL PGIEM2G_SET_ANOMALOUS_CONDUCTIVITY(A2A_OP%ie_op, A2A_OP%siga, run_data%Sources(I_src)%freq)
-        CALL PREPARE_UPPER_BLOCK_PRECONDITIONERS(run_data, I_src, mpi, A2A_OP)
-#endif
+        CALL PREPARE_PRECONDITIONERS_AFTER_FFT(run_data, I_src, A2A_OP)
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_UPPER_BLOCK_PRECONDITIONERS(run_data, I_src, mpi, A2A_OP)
+    SUBROUTINE PREPARE_UPPER_BLOCK_PRECONDITIONERS(run_data, I_src, A2A_OP)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_src
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (OPERATOR_D2D_MATCH_CART), TARGET, INTENT(INOUT) :: A2A_OP
         TYPE (OPERATOR_D2D_MATCH_CART), POINTER :: pA
         TYPE(FGMRES_CTL_TYPE), POINTER :: fgmres_ctl
         INTEGER :: I, Nprec
        
-        CALL SET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
+        CALL GET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
 
         IF (.NOT. ALLOCATED(fgmres_ctl%Nz)) RETURN
         Nprec=SIZE(fgmres_ctl%Nz)
         pA=>A2A_OP
         DO I=1, Nprec
             CALL PRINTF_LOG('"Upper block" preconditioner with Nz:', fgmres_ctl%Nz(I))
-            CALL CREATE_A2A_PRECOND_OP(run_data, I_src, mpi, &
+            CALL CREATE_A2A_PRECOND_OP(run_data, I_src, A2A_OP%mpi, &
                 fgmres_ctl%Nz(I), pA)
             pA=>pA%PREC_A2A
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE SET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I_src
-        TYPE(FGMRES_CTL_TYPE), POINTER, INTENT(INOUT) :: fgmres_ctl
-        INTEGER :: I 
-        REAL(DP) :: f
-        IF (.NOT. ASSOCIATED(run_data%fgmres_set)) THEN
-            fgmres_ctl=>run_data%fgmres_data
-            RETURN
-        ENDIF
-        f=run_data%Sources(I_src)%freq
-        DO I=1, SIZE(run_data%fgmres_set)
-            IF ( (f>= run_data%fgmres_set(I)%Freq_min) .AND. &
-                (f<= run_data%fgmres_set(I)%Freq_max)) THEN
-                fgmres_ctl=>run_data%fgmres_set(I)
-                RETURN
-            ENDIF
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE CREATE_A2A_PRECOND_OP(run_data, I_src, mpi, Mz, A2A_OP)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
@@ -671,7 +650,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_src
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (OPERATOR_D2D_CART), INTENT(INOUT) :: S2A_OP
-#ifdef MERGE_PGIEM2G
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
         TYPE (PGIEM2G_DOMAIN_TYPE) :: src_domain
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
@@ -702,7 +680,6 @@ CONTAINS
 
         S2A_OP%mpi=mpi
         S2A_OP%IS_COMPUTED=.TRUE.
-#endif
     ENDSUBROUTINE
 
     SUBROUTINE SET_LATERAL_LIMITS_FOR_OUTPUT(run_data, A_or_S,  I_src,  Lx, Ly)
@@ -733,9 +710,7 @@ CONTAINS
 
     SUBROUTINE DEALLOCATE_A2O_CART(A2O_OP)
         TYPE(OPERATOR_D2O_CART), INTENT(INOUT) :: A2O_OP
-#ifdef MERGE_PGIEM2G
         CALL PGIEM2G_DELETE_OPERATOR_A2O(A2O_OP%IE_OP)
-#endif
         A2O_OP%IS_ALLOCATED=.FALSE.
         A2O_OP%IS_COMPUTED=.FALSE.
         IF (ASSOCIATED(A2O_OP%siga)) THEN
@@ -750,7 +725,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_src
         COMPLEX(DP),  INTENT(INOUT)::E_n(:,:,:,:)
         COMPLEX(DP),  INTENT(INOUT)::H_n(:,:,:,:)
-#ifdef MERGE_PGIEM2G
         COMPLEX(DP), ALLOCATABLE :: F0(:,:,:,:)
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         REAL(DP), ALLOCATABLE :: zrecv(:)
@@ -776,7 +750,6 @@ CONTAINS
             E_n=F0(:, PGIEM2G_EX:PGIEM2G_EZ,:,:)
             H_n=F0(:, PGIEM2G_HX:PGIEM2G_HZ,:,:)
         ENDIF
-#endif
     ENDSUBROUTINE 
 
     SUBROUTINE SET_ZRECV(recvs, zrecv)
@@ -795,7 +768,6 @@ CONTAINS
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_src
         COMPLEX(DP),INTENT(OUT)::E_bkg(:,:,:,:,:,:,:)
-#ifdef MERGE_PGIEM2G
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
 
@@ -817,7 +789,6 @@ CONTAINS
             CALL PGIEM2G_MT_RHS  (PGIEM2G_EY,bkg, anomaly, tmp )  
             E_bkg=RESHAPE(tmp, SHAPE(E_bkg), ORDER=PERM_P_TO_G)
         ENDIF
-#endif
     ENDSUBROUTINE 
 
 
@@ -826,14 +797,9 @@ CONTAINS
         INTEGER, INTENT(IN) :: Iz
         COMPLEX(DP) :: sigb
         INTEGER :: I_bkg
-#ifdef MERGE_PGIEM2G
         I_bkg=A2A_OP%IE_OP%col%Lnumber(Iz)
         sigb=A2A_OP%IE_OP%csigb(I_bkg)
-#else
-        sigb=-C_ONE
-#endif
     ENDFUNCTION
-#ifdef MERGE_PGIEM2G
 
     SUBROUTINE GET_PGIEM2G_BKG_BY_GEMMIE_BKG(gemmie_bkg, bkg)
         TYPE (BACKGROUND_TYPE ), INTENT(IN) :: gemmie_bkg
@@ -903,6 +869,101 @@ CONTAINS
 
     ENDFUNCTION
 
+    SUBROUTINE PREPARE_PRECONDITIONERS_BEFORE_FFT(run_data, I_src, A2A_OP)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        TYPE(FGMRES_CTL_TYPE), POINTER  :: fgmres_ctl
+        TYPE (DIAG_PRECOND_DATA), POINTER :: PREC_D
+        CALL GET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
+        IF (fgmres_ctl%PRECOND_TYPE==PRECOND_NO) RETURN
+        SELECTCASE (fgmres_ctl%PRECOND_TYPE) 
+            CASE (PRECOND_NO)
+                RETURN
+            CASE (PRECOND_DIAG)
+                ALLOCATE(PREC_D)
+                A2A_OP%PREC_OP=>PREC_D
+                CALL EXTRACT_MAIN_DIAG_FROM_A2A(A2A_OP, PREC_D)
+            CASE (PRECOND_BLOCK_DIAG)
+            CASE (PRECOND_UBLOCK)
+            CASE DEFAULT    
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE PREPARE_PRECONDITIONERS_AFTER_FFT(run_data, I_src, A2A_OP)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_src
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        TYPE(FGMRES_CTL_TYPE), POINTER  :: fgmres_ctl
+        CALL GET_FGMRES_FOR_SOURCE(run_data, I_src, fgmres_ctl)
+        IF (fgmres_ctl%PRECOND_TYPE==PRECOND_NO) RETURN
+        SELECTCASE (fgmres_ctl%PRECOND_TYPE) 
+            CASE (PRECOND_NO)
+                RETURN
+            CASE (PRECOND_DIAG)
+                CALL GET_CONDUCTIVITY_FACTOR(A2A_OP)
+            CASE (PRECOND_BLOCK_DIAG)
+            CASE (PRECOND_UBLOCK)
+                CALL PREPARE_UPPER_BLOCK_PRECONDITIONERS(run_data, &
+                    I_src, A2A_OP)
+            CASE DEFAULT    
+        ENDSELECT
+    ENDSUBROUTINE
+
+
+    SUBROUTINE EXTRACT_MAIN_DIAG_FROM_A2A(A2A_OP, PREC_D)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        TYPE (DIAG_PRECOND_DATA), INTENT(INOUT) :: PREC_D
+        COMPLEX(DP), POINTER  :: D(:)
+        COMPLEX(DP), POINTER :: p5(:, :, :,  :, :)
+        INTEGER :: N, LB(6) 
+        INTEGER :: Px, Py, Pz, Nz, N1
+        INTEGER :: Ipx, Ipy, Ipz, Iz, Icmp
+        INTEGER :: Jpx, Jpy,  Jcmp, Jd
+        INTEGER, PARAMETER :: G_CMP(3)=[1, 3, 4]
+        Px=A2A_OP%ie_op%col%Px
+        Py=A2A_OP%ie_op%col%Py
+        Pz=A2A_OP%ie_op%col%Pz
+        Nz=A2A_OP%ie_op%col%Nz
+        N=(Pz+1)*(Px+1)*(Py+1)*Nz*3
+        N1=N/Nz
+        CALL ALLOCATE_GEMMIE_BUFFER(N, D)
+        IF (A2A_OP%mpi%master) THEN
+            LB=LBOUND(A2A_OP%ie_op%G_symmPT)
+            p5(1:3, 0:Pz, 0:Px, 0:Py, 1:Nz)=>D
+            DO Iz=1, Nz
+                DO Ipy=0, Py
+                    Jpy=((Ipy+1)*(Ipy+2))/2-1
+                    DO Ipx=0, Px
+                        Jpx=((Ipx+1)*(Ipx+2))/2-1
+                        Jpx=GET_REPACK_INDEX(Jpx)-1
+                        DO Ipz=0, Pz
+                            Jd=Ipz+(Pz+1)*(Iz-1)+1
+                            Jd=(Jd*(Jd+1))/2
+                            DO Icmp=1,3
+                                Jcmp=G_CMP(Icmp)
+                                p5(Icmp, Ipz, Ipx, Ipy, Iz)=&
+                                    A2A_OP%ie_op%G_symmPT(&
+                                    Jd, Jpx, Jpy, Jcmp, LB(5), LB(6))    
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+        CALL BROADCAST(D, A2A_OP%mpi)
+        PREC_D%D(1:N1, 1:Nz)=>D
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_CONDUCTIVITY_FACTOR(A2A_OP)
+        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        TYPE (DIAG_PRECOND_DATA), POINTER :: PREC_D
+        SELECTTYPE (p=>A2A_OP%PREC_OP)
+            TYPEIS (DIAG_PRECOND_DATA)
+                PREC_D=>p
+        ENDSELECT
+    ENDSUBROUTINE
+
     SUBROUTINE SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE_guess)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
         COMPLEX(DP), POINTER, INTENT(IN) ::  pE_bkg(:, :, :,:,:,:,:)
@@ -925,7 +986,7 @@ CONTAINS
             pE_guess=pE_guess*a(1)/a(2)
         ENDIF
     ENDSUBROUTINE
-    
+#define use_op 
     SUBROUTINE UPDATE_E_GUESS_BY_SCALING_CART_1(A2A_OP, pE_bkg, pE_guess)
         TYPE(OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
         COMPLEX(DP), TARGET, INTENT(IN) ::  pE_bkg(:)
@@ -943,7 +1004,11 @@ CONTAINS
         ENDIF
         CALL GET_ARRAY_SUM(a, A2A_OP%mpi)
         IF (SIZE(pE_guess)>0) THEN
+#ifndef use_op
             pE_guess=pE_guess*a(1)/a(2)
+#else
+            pE_guess=pE_bkg-(pE_tmp-pE_guess)*a(1)/a(2)
+#endif
         ENDIF
         CALL FREE_GEMMIE_BUFFER(pE_tmp)
     ENDSUBROUTINE
@@ -979,13 +1044,16 @@ CONTAINS
         b(2) = (a(1,1)*a(2,3)-a(1,3)*a(2,1))/(a(1,1)*a(2,2)-a(1,2)*a(2,1))
 
         IF (SIZE(pE_guess)>0) THEN
+#ifndef use_op
             pE_guess=pE_guess0*b(1)+pE_guess*b(2)
+#else
+            pE_guess=pE_bkg-((pE_tmp(:,1)-pE_guess0)*b(1)+(pE_tmp(:,2)-pE_guess)*b(2))
+#endif
         ENDIF
         CALL FREE_GEMMIE_BUFFER(pE_tmp)
     ENDSUBROUTINE
 
 
-#endif
 
 !#define galerkin
     SUBROUTINE GET_E_GUESS_OPT_IN_SPAN_CART(N_approx, A2A_OP, E_bkg, E_guess, E_res, REL_M)
