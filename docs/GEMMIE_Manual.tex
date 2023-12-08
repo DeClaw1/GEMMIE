@@ -478,7 +478,10 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Initial model" |: the file with the initial model in GEMMIE hdf5 format. See below.
 	\item \verb|"Final model"|: the name of the file with the final model. Also used as the prefix for filenames for the models at different iterations. Note that the files at different iterations do not contain information about Mask and conductivity outside the inverse domain.
 	\item \verb|"Lambda"|: regularization parameter.
-	\item \verb|"Optimization solver"|: the type of the optimization solver. The safe option is to set it to \verb|"LBFGS"|.
+	\item \verb|"Optimization solver"|: the type of the optimization solver. The safe option is to set it to \verb|"LBFGS"| or \verb|"LBFGS2"|. The second option works \textit{only} for \verb|"M parametrization"|={1, 2}, but allows to properly save/load LBFGS information to disk and use more ``smart'' approach to get initial inverse Hessian.
+
+	\item \verb|"Hessian": 2|, \verb|"Solver parameters":[-0.1]| set this parameters to these values if \verb|"LBFGS2"| is used, until the proper documentation for them is written.
+	\item \verb|"Save IE solution": "IE_sol"|, \verb|"Load IE guess":  "IE_sol"| set path to save/load IE solutions (both for MT and adjoint problems!!). The loaded solution is used as initial guess for the corresponding problem. Sometimes this really speed up things.
 	\item \verb|"Total misfit threshold" |: the threshold for the misfit at which the inversion stops.
 	\item \verb|"Maximal misfit threshold" |: the threshold for the maximal misfit per response per site at which the inversion stops.
 	\item \verb|"Gradient threshold" | : the threshold for the gradient during the optimization procedure.
@@ -508,8 +511,8 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 
 	\item \verb|"LBFGS memory size"|: the amount of previous gradients used by \textrm{LBFGS} to calculate the search direction. The proper choice of this parameter is the art
 	      and depends on how far is initial model from the final one. If they are far from each other (the misfit is very large) it may be  better to use short memory (practically gradient descent method).
-	\item \verb|"Load LBFGS state"| : the name of file with stored internal state of LBFGS solver from run before. If provided, the LBFGS will be restarted from this  state. NO CONSISTENCY CHECK with other parameters! {\color{red}NOT TESTED}
-	\item \verb|"Store LBFGS state"| : the name of file to store internal state of LBFGS solver. If provided, the LBFGS internal store  will be (re)written to this file at each iteration.{\color{red}NOT TESTED}
+	\item \verb|"Load LBFGS state"| : the name of file with stored internal state of LBFGS solver from run before. If provided, the LBFGS will be restarted from this  state. NO CONSISTENCY CHECK with other parameters! 
+	\item \verb|"Store LBFGS state"| : the name of file to store internal state of LBFGS solver. If provided, the LBFGS internal store  will be (re)written to this file at each iteration.
 	\item \verb|"Store tensors"|:\textit{true} (default) or \textit{false} keep tensors in RAM between calculations at different frequencies or not. Allows to use trade-off between memory consumption and speed.
 	\item \verb|"Store fields for responses"|: \textit{true} (default) or \textit{false} write the electric and magnetic fields used to compute the responses to the output file. The written fields will be rotated to the original (usually geographic) coordinate system but not multiplied by the distortion matrix.
 
