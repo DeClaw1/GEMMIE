@@ -27,6 +27,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER, NOPASS :: Mult_H=>NULL()
         PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER, NOPASS :: CALC_DP=>NULL()
         CLASS(*), POINTER :: A
+        REAL(DP) :: alpha0=R_ONE
     ENDTYPE
 
     INTERFACE
@@ -136,7 +137,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             INTEGER :: I, J, N1
             LOGICAL :: use_H0_sub, use_sc
             REAL(DP) :: q_nrm, p_nrm, pq
-            REAL(DP) :: COS_TH=0.01_DP
+            REAL(DP) :: COS_TH=0.00001_DP
             use_H0_sub=ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_sc
             use_sc=.NOT. use_H0_sub
             lbfgs%q=-lbfgs%gk
@@ -190,7 +191,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         SUBROUTINE CALC_DP_PG(lbfgs,  p_out)
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
             REAL(DP), INTENT(INOUT) :: p_out(:)
-            REAL(DP) :: COS_TH=0.01_DP
+            REAL(DP) :: COS_TH=0.00001_DP
 
             CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
             lbfgs%p_nrm=SQRT(lbfgs%p_nrm)

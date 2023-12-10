@@ -2534,7 +2534,7 @@ ENDSUBROUTINE
             pApply=>MULT_HESSIAN_APPROX_WRP
             pDP=>DISTRIBUTED_MV_PRODUCT_WRP
             fgmres_ctl%misfit=1.0E-12_DP
-            fgmres_ctl%fgmres_maxit=1 
+            fgmres_ctl%fgmres_maxit=10 
             fgmres_ctl%fgmres_buf=50 
             fgmres_ctl%gmres_buf=25
 
