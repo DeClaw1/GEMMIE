@@ -771,6 +771,9 @@ CONTAINS
                 ALLOCATE(run_data%inv_input%inv_fgmres)
                 CALL PROCESS_FGMRES_SECTION(pinv2, run_data%inv_input%inv_fgmres)
             ENDIF
+        ELSE
+            run_data%inv_input%inv_fgmres_set=>NULL()
+            run_data%inv_input%inv_fgmres=>NULL()
         ENDIF
     ENDSUBROUTINE
 
@@ -1594,7 +1597,9 @@ CONTAINS
         ENDIF
         IF ( IS_ARRAY_VALUE(pfgmres, ".")) THEN
             CALL PROCESS_FGMRES_ARRAY(pfgmres, run_data%fgmres_set)
+            run_data%fgmres_data=>NULL()
         ELSE
+            run_data%fgmres_set=>NULL()
             ALLOCATE(run_data%fgmres_data)
             CALL PROCESS_FGMRES_SECTION(pfgmres, run_data%fgmres_data)
         ENDIF
