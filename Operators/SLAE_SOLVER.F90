@@ -217,19 +217,20 @@ CONTAINS
 
         MM(1)=fgmres_ctl%fgmres_buf
         MM(2)=fgmres_ctl%gmres_buf
-        IF (.NOT. ALLOCATED(fgmres_ctl%M) .OR. .NOT. fgmres_ctl%USE_PRECOND) THEN
-            IF (MM(2)==0) THEN
-                CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM(1:1), 1, params, buff_size)
-            ELSE
-                CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM, 2, params, buff_size)
-            ENDIF
-        ELSE
-            CALL INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, Nloc(2), seq_solver, A2A_OP, buff_size)
-            N_prec=SIZE(fgmres_ctl%M)+1
-            DO I=2, N_prec
-                seq_solver%solvers(I)%params%MaxIt=fgmres_ctl%N_max(I-1)
-            ENDDO
-        ENDIF
+        SELECTCASE (fgmres_ctl%PRECOND_TYPE) 
+            CASE(PRECOND_NO, PRECOND_DIAG, PRECOND_BLOCK_DIAG) 
+                IF (MM(2)==0) THEN
+                    CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM(1:1), 1, params, buff_size)
+                ELSE
+                    CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM, 2, params, buff_size)
+                ENDIF
+            CASE (PRECOND_UBLOCK)
+                CALL INIT_FGMRES_BLOCK_PRECONDITIONERS(fgmres_ctl, Nloc(2), seq_solver, A2A_OP, buff_size)
+                N_prec=SIZE(fgmres_ctl%M)+1
+                DO I=2, N_prec
+                    seq_solver%solvers(I)%params%MaxIt=fgmres_ctl%N_max(I-1)
+                ENDDO
+        ENDSELECT
         
         CALL SHOW_FGMRES_DATA(fgmres_ctl)
         WRITE (message,*) 'Solver needs',  REAL(buff_size)*16e0_DP/1024/1024/1024, 'Gb for workspace'
@@ -241,9 +242,10 @@ CONTAINS
         pA%C=>A2A_OP
 #endif
         CALL SET_OPERATORS(seq_solver, Apply, MANYDP, informMe, pA)
-        IF (fgmres_ctl%USE_PRECOND) THEN
+        IF (fgmres_ctl%PRECOND_TYPE/=PRECOND_NO) THEN
             CALL SET_PRECONDITIONERS(seq_solver, pA)
         ENDIF
+
         CALL SET_DP_INSTANCE(seq_solver, pA)
         CALL CHECK_MEM("FGMRES is starting ..", mpi)
         CALL SEQ_FGMRES_SOLVE_CMPLX(seq_solver, E_sol, E_guess, E_rhs, info)
@@ -450,7 +452,7 @@ CONTAINS
         fgmres_ctl2%misfit=fgmres_ctl%misfit
         fgmres_ctl2%fgmres_buf=fgmres_ctl%fgmres_buf
         fgmres_ctl2%gmres_buf=fgmres_ctl%gmres_buf
-        fgmres_ctl2%USE_PRECOND=.FALSE.       
+        fgmres_ctl2%PRECOND_TYPE=PRECOND_NO
 
         L=SIZE(E_bkg)
         CALL ALLOCATE_GEMMIE_BUFFER(L, 3, p2)
@@ -482,6 +484,7 @@ CONTAINS
 
         CALL PREPARE_RHS_CART(M_A2A_OP, E_bkg, pE_rhs)
         CALL UPDATE_LOWER_PART (M_A2A_OP, Nloc2(2), pE_rhs,  pE_sol)
+
         CALL UPDATE_E_GUESS_BY_SCALING_CART(M_A2A_OP, pE_rhs, pE_guess, pE_sol)
 
         CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)

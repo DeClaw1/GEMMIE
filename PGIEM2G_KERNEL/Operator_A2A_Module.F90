@@ -360,17 +360,17 @@ CONTAINS
             IF (Lmx>0) THEN
                 DO Ipy=1,Ly
                     sy=GET_SIGN_NAIVE(Ipy)*SYMM_SIGN_Y(Ic)
-                    CALL CALC_FFT_OF_TENSOR_COMPONENT(ie_op%DFD,ie_op%mpi,0,Nc*Lpx,Ipy,Ic,sx,sy,G)
-                    CALL CALC_FFT_OF_TENSOR_COMPONENT(ie_op%DFD,ie_op%mpi,Nc*Lpx,Nc*Lmx,Ipy,Ic,-sx,sy,G)
+                    CALL CALC_FFT_OF_TENSOR_COMPONENT(ie_op%DFD, ie_op%mpi,0,Nc*Lpx, Ipy, Ic, sx, sy, G)
+                    CALL CALC_FFT_OF_TENSOR_COMPONENT(ie_op%DFD, ie_op%mpi, Nc*Lpx, Nc*Lmx, Ipy, Ic, -sx, sy, G)
                 ENDDO
             ELSE
                 DO Ipy=1,Ly
                     sy=GET_SIGN_NAIVE(Ipy)*SYMM_SIGN_Y(Ic)
-                    CALL CALC_FFT_OF_TENSOR_COMPONENT(ie_op%DFD,ie_op%mpi,0,Nc*Lpx,Ipy,Ic,sx,sy,G)
+                    CALL CALC_FFT_OF_TENSOR_COMPONENT(ie_op%DFD, ie_op%mpi, 0, Nc*Lpx, Ipy, Ic, sx, sy, G)
                 ENDDO
             ENDIF
         ENDDO
-        CALL REPACK_TENSOR(G,Nc,Lpx,Lx,Ly,4,ie_op,Gout)
+        CALL REPACK_TENSOR(G, Nc, Lpx, Lx, Ly, 4, ie_op, Gout)
         ptr_asym=>ptr
         !Nc=Nd*Nd
         Nc= SIZE(ie_op%G_asymP,1)*SIZE(ie_op%G_asymP,2)
@@ -420,12 +420,12 @@ CONTAINS
                                 Jpx=GET_REPACK_INDEX(Ipx-1)
                                 Jpx=Jpx+Lpx*MOD(Ipx1+Ipx2,2)
                                 DO Id=1,Nd
-                                    Gtmp(Id,Ipx)=G((Jpx-1)*Nd+Id,Ipy,Ic,Iy,Ix)
+                                    Gtmp(Id, Ipx)=G((Jpx-1)*Nd+Id, Ipy, Ic, Iy, Ix)
                                 ENDDO
                                 Ipx=Ipx+1
                             ENDDO
                         ENDDO
-                        Gout(:,:,Ipy,Ic,Iy,Ix)=Gtmp
+                        Gout(:, :, Ipy, Ic, Iy, Ix)=Gtmp
                     ENDDO
                 ENDDO
             ENDDO

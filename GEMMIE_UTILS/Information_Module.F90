@@ -144,23 +144,32 @@ MODULE INFORMATION_MODULE
             CHARACTER (len=1024) :: msg
             CALL LOGGER("**************** FGMRES PARAMETERS ******************")
             CALL PRINTF_LOG("Target relative misfit: ",fgmres%misfit)
-            IF (.NOT. ALLOCATED(fgmres%M) .OR. .NOT. fgmres%USE_PRECOND) THEN
-                IF (fgmres%gmres_buf==0) THEN
-                    CALL LOGGER("Classical GMRES(m) will be used")
-                    CALL PRINTF_LOG("Iterations buffer size: ", fgmres%fgmres_buf)
-                ELSE
-                    CALL PRINTF_LOG("Outer iterations buffer size: ", fgmres%fgmres_buf)
-                    CALL PRINTF_LOG("Inner iterations buffer size: ", fgmres%gmres_buf)
-                ENDIF
+            IF (fgmres%gmres_buf==0) THEN
+                CALL LOGGER("Classical GMRES(m) will be used")
+                CALL PRINTF_LOG("Iterations buffer size: ", fgmres%fgmres_buf)
             ELSE
-                CALL LOGGER("Flexible GMRES(m) will be used")
                 CALL PRINTF_LOG("Outer iterations buffer size: ", fgmres%fgmres_buf)
-                CALL LOGGER("The target misfit for preconditioners will be adapted with general misfit")
-                DO I=1, SIZE(fgmres%M)
-                    WRITE(msg, '(A, I4, A, I4 )') "Buffer size for precondinioer ", I,  ": ", fgmres%M(I)
-                    CALL LOGGER(msg)
-                ENDDO
+                CALL PRINTF_LOG("Inner iterations buffer size: ", fgmres%gmres_buf)
             ENDIF
+            IF (fgmres%use_adaptive ) THEN
+                CALL LOGGER("The target misfit for preconditioners will be adapted with general misfit")
+            ENDIF
+
+            SELECTCASE (fgmres%PRECOND_TYPE) 
+                CASE (PRECOND_NO)
+                    CALL LOGGER("No preconditioner will be used")
+                CASE (PRECOND_DIAG)
+                    CALL LOGGER("Diagonal (Jacoby) preconditioner will be used")
+                CASE (PRECOND_BLOCK_DIAG)
+                    CALL LOGGER("Block diagonal  preconditioner is not implemented for now!")! will be used")
+                CASE (PRECOND_UBLOCK)
+                    CALL LOGGER("'Upper block'  preconditioner will be used")
+                    DO I=1, SIZE(fgmres%M)
+                        WRITE(msg, '(A, I4, A, I4 )') "Buffer size for precondinioer ", I,  ": ", fgmres%M(I)
+                        CALL LOGGER(msg)
+                    ENDDO
+                CASE DEFAULT    
+            ENDSELECT
         ENDSUBROUTINE
 
         SUBROUTINE PRINT_NESTED_DATA(NIE_DATA)

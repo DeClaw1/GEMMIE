@@ -186,23 +186,23 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE POLYNOMIALS_INITIALIZATION
-        INTEGER::I,J,K,Kp,Kn,L
+        INTEGER::I, J, K, Kp, Kn, L
         REPACKED_INDEXES=-ONE
         NAIVE_PACK_SIGN=ZERO
         SAME_SIGN_LENGTH=-ONE
-        DO L=0,MAX_LATERAL_ORDER
+        DO L=0, MAX_LATERAL_ORDER
             K=0;
             Kp=1;
             Kn=1;
-            DO I=0,MAX_LATERAL_ORDER
-                DO J=0,MIN(I,L)
+            DO I=0, MAX_LATERAL_ORDER
+                DO J=0, MIN(I, L)
                     IF (MODULO(I+J,2)==0) THEN    
-                        REPACKED_INDEXES(K,L)=Kp
-                        NAIVE_PACK_SIGN(K+1,L)=C_ONE
+                        REPACKED_INDEXES(K, L)=Kp
+                        NAIVE_PACK_SIGN(K+1, L)=C_ONE
                         Kp=Kp+1
                     ELSE
-                        REPACKED_INDEXES(K,L)=Kn
-                        NAIVE_PACK_SIGN(K+1,L)=-C_ONE
+                        REPACKED_INDEXES(K, L)=Kn
+                        NAIVE_PACK_SIGN(K+1, L)=-C_ONE
                         Kn=Kn+1
                     ENDIF
                     K=K+1

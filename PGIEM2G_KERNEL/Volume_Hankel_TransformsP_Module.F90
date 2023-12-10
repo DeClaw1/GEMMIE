@@ -575,12 +575,12 @@ CONTAINS
                     xb=MOD(Ix1,2)
                     DO Ix2=xb,MIN(Ix1,WDT%PxMax),2
                         Jx=Ix2+(Ix1*(Ix1+1))/2
-                        CALL COMPUTE_CELL_INT2(WDT,&
-                            &XRES(:,:,:,Jx),&
-                            &YRES(:,:,:,Jy),R)
+                        CALL COMPUTE_CELL_INT2(WDT, &
+                            &XRES(:,:,:,Jx), &
+                            &YRES(:,:,:,Jy), R)
 #ifndef OLD_CONVOLUTION
                         DO I=1,N
-                            RES(:,Jxy,I-1)=R(:,I-1)
+                            RES(:, Jxy, I-1)=R(:, I-1)
                         ENDDO
 #else
                         DO I=1,N-1,2
