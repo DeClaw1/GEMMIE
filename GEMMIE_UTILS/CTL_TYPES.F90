@@ -184,8 +184,8 @@ MODULE  CTL_TYPES_MODULE
 
         INTEGER :: Test=0
         TYPE(FILTER_OPTS) :: flt_opts
-        TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres 
-        TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres_set(:) 
+        TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres=>NULL() 
+        TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres_set(:)=>NULL()
     ENDTYPE
 
 

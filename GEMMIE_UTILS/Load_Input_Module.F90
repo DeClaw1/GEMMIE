@@ -767,8 +767,10 @@ CONTAINS
         IF (ASSOCIATED(pinv2)) THEN
             IF ( IS_ARRAY_VALUE(pinv2, ".")) THEN
                 CALL PROCESS_FGMRES_ARRAY(pinv2, run_data%inv_input%inv_fgmres_set)
+                run_data%inv_input%inv_fgmres=>NULL()
             ELSE
                 ALLOCATE(run_data%inv_input%inv_fgmres)
+                run_data%inv_input%inv_fgmres_set=>NULL()
                 CALL PROCESS_FGMRES_SECTION(pinv2, run_data%inv_input%inv_fgmres)
             ENDIF
         ELSE
