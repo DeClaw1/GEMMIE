@@ -767,10 +767,15 @@ CONTAINS
         IF (ASSOCIATED(pinv2)) THEN
             IF ( IS_ARRAY_VALUE(pinv2, ".")) THEN
                 CALL PROCESS_FGMRES_ARRAY(pinv2, run_data%inv_input%inv_fgmres_set)
+                run_data%inv_input%inv_fgmres=>NULL()
             ELSE
                 ALLOCATE(run_data%inv_input%inv_fgmres)
+                run_data%inv_input%inv_fgmres_set=>NULL()
                 CALL PROCESS_FGMRES_SECTION(pinv2, run_data%inv_input%inv_fgmres)
             ENDIF
+        ELSE
+            run_data%inv_input%inv_fgmres_set=>NULL()
+            run_data%inv_input%inv_fgmres=>NULL()
         ENDIF
     ENDSUBROUTINE
 
@@ -1594,7 +1599,9 @@ CONTAINS
         ENDIF
         IF ( IS_ARRAY_VALUE(pfgmres, ".")) THEN
             CALL PROCESS_FGMRES_ARRAY(pfgmres, run_data%fgmres_set)
+            run_data%fgmres_data=>NULL()
         ELSE
+            run_data%fgmres_set=>NULL()
             ALLOCATE(run_data%fgmres_data)
             CALL PROCESS_FGMRES_SECTION(pfgmres, run_data%fgmres_data)
         ENDIF
@@ -1604,8 +1611,8 @@ CONTAINS
     SUBROUTINE PROCESS_FGMRES_SECTION(pfgmres, fgmres_data)
         TYPE(FSON_VALUE), POINTER, INTENT(IN) :: pfgmres
         TYPE(FGMRES_CTL_TYPE), INTENT(INOUT) :: fgmres_data
-        TYPE(FSON_VALUE), POINTER :: precond, check
-        INTEGER :: buf_length, maxit, maxit_precond
+        TYPE(FSON_VALUE), POINTER :: precond
+        INTEGER :: buf_length,maxit,maxit_precond
         REAL(Double_P)::misfit
         
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pfgmres, "OuterBufferSize", &
@@ -1622,16 +1629,15 @@ CONTAINS
         fgmres_data%gmres_buf=maxit_precond
         CALL FSON_GET(pfgmres, "Preconditioners", precond)
         IF ( ASSOCIATED(precond)) THEN
-            CALL SET_IF_DEFINED(precond, "Type", fgmres_data%PRECOND_TYPE)
-            CALL FSON_GET(precond, "Nz", check)
-            IF (ASSOCIATED(check)) THEN
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
-                    "Vertical size of 'Upper part' preconditioner", fgmres_data%Nz)
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
-                    "Size of inner buffer for FGMRES", fgmres_data%M)
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
-                    "Maximal number of FGMRES restarts", fgmres_data%N_max)
-            ENDIF
+            CALL FSON_GET(precond, "Type", fgmres_data%PRECOND_TYPE)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
+                "Vertical size of 'Upper part' preconditioner", fgmres_data%Nz)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
+                "Size of inner buffer for FGMRES", fgmres_data%M)
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
+                "Maximal number of FGMRES restarts", fgmres_data%N_max)
+        ELSE
+            fgmres_data%PRECOND_TYPE=PRECOND_NO
         ENDIF
         CALL SET_IF_DEFINED(pfgmres, 'Min Frequency', fgmres_data%Freq_min)
         CALL SET_IF_DEFINED(pfgmres, 'Max Frequency', fgmres_data%Freq_max)

@@ -966,7 +966,7 @@ CONTAINS
         COMPLEX(DP) :: asiga, dsig
         COMPLEX(DP), POINTER :: p4(:, :, :, :), p(:)
         SELECTTYPE (p=>A2A_OP%PREC_OP)
-            TYPEIS (DIAG_PRECOND_DATA)
+        TYPE IS (DIAG_PRECOND_DATA)
                 PREC_D=>p
         ENDSELECT
         N=A2A_OP%Nu/2
