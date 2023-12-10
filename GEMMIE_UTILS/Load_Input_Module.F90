@@ -1629,6 +1629,8 @@ CONTAINS
                 "Size of inner buffer for FGMRES", fgmres_data%M)
             CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
                 "Maximal number of FGMRES restarts", fgmres_data%N_max)
+        ELSE
+            fgmres_data%PRECOND_TYPE=PRECOND_NO
         ENDIF
         CALL SET_IF_DEFINED(pfgmres, 'Min Frequency', fgmres_data%Freq_min)
         CALL SET_IF_DEFINED(pfgmres, 'Max Frequency', fgmres_data%Freq_max)
