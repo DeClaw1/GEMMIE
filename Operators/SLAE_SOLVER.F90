@@ -16,6 +16,7 @@ MODULE SLAE_SOLVER
     USE LINEAR_ALGEBRA_MODULE
     USE ALIGNED_MEMORY_MANAGER
     USE ARRAYS_UTILITIES
+    USE PRECONDITIONERS
     IMPLICIT NONE
     PRIVATE
 
@@ -242,9 +243,7 @@ CONTAINS
         pA%C=>A2A_OP
 #endif
         CALL SET_OPERATORS(seq_solver, Apply, MANYDP, informMe, pA)
-        IF (fgmres_ctl%PRECOND_TYPE/=PRECOND_NO) THEN
-            CALL SET_PRECONDITIONERS(seq_solver, pA)
-        ENDIF
+        CALL SET_PRECONDITIONERS(seq_solver, fgmres_ctl%PRECOND_TYPE,  pA)
 
         CALL SET_DP_INSTANCE(seq_solver, pA)
         CALL CHECK_MEM("FGMRES is starting ..", mpi)
@@ -295,16 +294,32 @@ CONTAINS
 
     END SUBROUTINE
 
-    SUBROUTINE SET_PRECONDITIONERS(seq_solver, A2A_OP)
+    SUBROUTINE SET_PRECONDITIONERS(seq_solver, prec_tp, A2A_OP)
         TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        INTEGER, INTENT(IN) :: prec_tp
         CLASS(*), POINTER, INTENT(IN) :: A2A_OP
-            SELECT TYPE(A2A_OP)
-                TYPE IS (OPERATOR_D2D_MATCH_CART) 
-                    CALL SET_PRECONDITIONERS_CART(seq_solver, A2A_OP)
-            ENDSELECT
+        IF (prec_tp==PRECOND_NO) RETURN
+        SELECT TYPE(A2A_OP)
+            TYPE IS (OPERATOR_D2D_MATCH_CART) 
+                CALL SET_PRECONDITIONERS_CART(seq_solver, prec_tp, A2A_OP)
+        ENDSELECT
     ENDSUBROUTINE
     
-    SUBROUTINE SET_PRECONDITIONERS_CART(seq_solver, A2A_OP)
+    SUBROUTINE SET_PRECONDITIONERS_CART(seq_solver, prec_tp, A2A_OP)
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        INTEGER, INTENT(IN) :: prec_tp
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
+        SELECTCASE (prec_tp) 
+            CASE (PRECOND_DIAG)
+                seq_solver%solvers(seq_solver%Depth)%FF%PrecondRight=>APPLY_A2A_WRAPPER 
+                seq_solver%solvers(seq_solver%Depth)%Mright=>A2A_OP%PREC_OP
+            CASE (PRECOND_BLOCK_DIAG) 
+            CASE (PRECOND_UBLOCK)
+                CALL SET_UBLOCK_PRECOND_CART(seq_solver, A2A_OP)
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE SET_UBLOCK_PRECOND_CART(seq_solver, A2A_OP)
         TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
         TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
         TYPE(OPERATOR_D2D_MATCH_CART), POINTER  :: pA
@@ -605,36 +620,23 @@ CONTAINS
     ENDSUBROUTINE
 
     RECURSIVE SUBROUTINE APPLY_A2A_WRAPPER(A,v_in,v_out)
-#ifndef WRAP_VOID_POINTER
         CLASS(*), POINTER, INTENT(IN) :: A
-#else
-        TYPE(VOID_WRAPPER), INTENT(IN) :: A
-#endif
         COMPLEX(DP), INTENT(IN)::v_in(:)
         COMPLEX(DP), INTENT(INOUT)::v_out(:)
-#ifndef WRAP_VOID_POINTER
         SELECT TYPE (A)
-        TYPE IS (OPERATOR_D2D_MATCH)
-            CALL APPLY_OPERATOR_A2A_SPH(A, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
-        TYPE IS (OPERATOR_D2D_MATCH_CART)
-            CALL APPLY_A2A_CART_CIE (A, v_in, v_out)
-        TYPE IS (PRECOND_DATA)
-            CALL APPLY_PRECONDITIONER (A, v_in, v_out)
-#else
-        CLASS(*), POINTER ::P
-        P=>A%C
-        SELECT TYPE (P)
             TYPE IS (OPERATOR_D2D_MATCH)
-                CALL APPLY_OPERATOR_A2A_SPH(P, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
+                CALL APPLY_OPERATOR_A2A_SPH(A, v_in, v_out, APPLY_FULL_OPERATOR_PRECOND)
             TYPE IS (OPERATOR_D2D_MATCH_CART)
                 CALL APPLY_A2A_CART_CIE (A, v_in, v_out)
+            TYPE IS (DIAG_PRECOND_DATA)
+                CALL APPLY_DIAG_PRECONDITIONER (A, v_in, v_out)
+                CALL UPDATE_GUESS_BY_CIE(A%Main_OP, v_in, v_out)
             TYPE IS (PRECOND_DATA)
                 CALL APPLY_PRECONDITIONER (A, v_in, v_out)
-#endif
-        CLASS DEFAULT 
-            CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A in "//__FILE__)
-            CALL FINALIZE_GEMMIE()
-            STOP 3
+            CLASS DEFAULT 
+                CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A in "//__FILE__)
+                CALL FINALIZE_GEMMIE()
+                STOP 3
         ENDSELECT
 
     ENDSUBROUTINE
@@ -701,6 +703,17 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(v_out2)
 #endif
 
+    ENDSUBROUTINE
+
+    SUBROUTINE UPDATE_GUESS_BY_CIE(A2A_OP, v_in, v_out)
+        CLASS(*), POINTER, INTENT(IN) :: A2A_OP
+        COMPLEX(DP), TARGET, INTENT(IN)::v_in(:)
+        COMPLEX(DP), TARGET, INTENT(INOUT)::v_out(:)
+        COMPLEX(DP), POINTER :: p(:)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(v_in), p)
+        CALL APPLY_A2A_WRAPPER(A2A_OP, v_out, p)
+        v_out=v_in+v_out-p
+        CALL FREE_GEMMIE_BUFFER(p)
     ENDSUBROUTINE
     
     SUBROUTINE UPDATE_LOWER_PART (A2A_OP, Nloc, pE_bkg,  pE_guess)

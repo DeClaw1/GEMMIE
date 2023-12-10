@@ -920,6 +920,7 @@ CONTAINS
         INTEGER :: Px, Py, Pz, Nz, N1
         INTEGER :: Ipx, Ipy, Ipz, Iz, Icmp
         INTEGER :: Jpx, Jpy,  Jcmp, Jd
+        REAL(DP) :: S
         INTEGER, PARAMETER :: G_CMP(3)=[1, 3, 4]
         Px=A2A_OP%ie_op%col%Px
         Py=A2A_OP%ie_op%col%Py
@@ -940,11 +941,13 @@ CONTAINS
                         DO Ipz=0, Pz
                             Jd=Ipz+(Pz+1)*(Iz-1)+1
                             Jd=(Jd*(Jd+1))/2
+                            S=(R_TWO*Ipz+1)*(R_TWO*Ipy+1)*(R_TWO*Ipx+1)/A2A_OP%ie_op%col%dz(Iz)
                             DO Icmp=1,3
                                 Jcmp=G_CMP(Icmp)
                                 p5(Icmp, Ipz, Ipx, Ipy, Iz)=&
                                     A2A_OP%ie_op%G_symmPT(&
-                                    Jd, Jpx, Jpy, Jcmp, LB(5), LB(6))    
+                                    Jd, Jpx, Jpy, Jcmp, LB(5), LB(6))&
+                                    *S    
                             ENDDO
                         ENDDO
                     ENDDO
@@ -956,12 +959,45 @@ CONTAINS
     ENDSUBROUTINE
     
     SUBROUTINE GET_CONDUCTIVITY_FACTOR(A2A_OP)
-        TYPE(OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET, INTENT(IN) :: A2A_OP
         TYPE (DIAG_PRECOND_DATA), POINTER :: PREC_D
+        INTEGER :: N, Nz, N3(3), L
+        INTEGER :: Ix, Iy, Iz
+        COMPLEX(DP) :: asiga, dsig
+        COMPLEX(DP), POINTER :: p4(:, :, :, :), p(:)
         SELECTTYPE (p=>A2A_OP%PREC_OP)
             TYPEIS (DIAG_PRECOND_DATA)
                 PREC_D=>p
         ENDSELECT
+        N=A2A_OP%Nu/2
+        IF (.NOT. ASSOCIATED(PREC_D%inv_main_diag)) THEN
+             CALL ALLOCATE_GEMMIE_BUFFER(N, PREC_D%inv_main_diag)
+        ENDIF
+        IF (A2A_OP%ie_op%real_space) THEN
+            N3=SHAPE(A2A_OP%ie_op%csiga)
+            L=SIZE(PREC_D%D,1)
+            CALL ALLOCATE_GEMMIE_BUFFER(PRODUCT(N3)*L, p)
+            p4(1:N3(3), 1:L,  1:N3(1), 1:N3(2))=>p
+            DO Iy=1, N3(2)
+                DO Ix=1, N3(1)
+                    DO Iz=1, N3(3)
+                        dsig=A2A_OP%ie_op%csiga(Ix, Iy, Iz)-A2A_OP%ie_op%csigb(Iz)
+                        asiga=C_TWO*A2A_OP%ie_op%sqsigb(Iz)**2&
+                            /(A2A_OP%ie_op%csiga(Ix, Iy, Iz)+CONJG(A2A_OP%ie_op%csigb(Iz)))
+                        p4(Iz, :,  Ix, Iy)=C_ONE/(asiga*(C_ONE-dsig*PREC_D%D(:, Iz)))
+                    ENDDO
+                ENDDO
+            ENDDO
+        ELSE
+            p=>NULL()
+            p4=>NULL()
+        ENDIF
+        CALL REDISTRIBUTE_FROM_PGIEM2G_RS_AND_TRANSPOSE(A2A_OP, p, PREC_D%inv_main_diag)
+
+        CALL FREE_GEMMIE_BUFFER(p)
+        CALL FREE_GEMMIE_BUFFER(PREC_D%D)
+        PREC_D%D=>NULL()
+        PREC_D%Main_OP=>A2A_OP
     ENDSUBROUTINE
 
     SUBROUTINE SCALE_E_GUESS_OPT_CART(A2A_OP, pE_bkg, pE_guess)
