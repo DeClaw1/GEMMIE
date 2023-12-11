@@ -899,6 +899,8 @@ CONTAINS
         IF (fgmres_ctl%PRECOND_TYPE==PRECOND_NO) RETURN
         SELECTCASE (fgmres_ctl%PRECOND_TYPE) 
             CASE (PRECOND_NO)
+                CALL PREPARE_UPPER_BLOCK_PRECONDITIONERS(run_data, &
+                    I_src, A2A_OP)
                 RETURN
             CASE (PRECOND_DIAG)
                 CALL GET_CONDUCTIVITY_FACTOR(A2A_OP)
