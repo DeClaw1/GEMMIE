@@ -40,6 +40,8 @@ MODULE RECEIVERS_UTILS_MODULE
     PUBLIC :: GET_INV_RAD_INTERP_COEFFS
     PUBLIC :: GET_FIELD_AT_SITE_CART_ARRAY
     PUBLIC :: GET_FIELD_AT_SITE_SPH_ARRAY
+
+    PUBLIC :: CHECK_GRID_COORDS_CART
 CONTAINS
 
     SUBROUTINE OBTAIN_PHI_RECV(run_data, phi_recv, I_src)
@@ -421,6 +423,58 @@ CONTAINS
 
         Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%xshifts)
         AT_THIS_PROC= (Ny_loc(1) <= Iy .AND. Iy <= Ny_loc(2))
+
+        CALL GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x0, y0, z0)
+        
+        IF (ABS(x-x0)> dx .OR. ABS(y-y0)> dy ) THEN
+            PRINT*, x, y, "||", x-x0, y-y0, dx, dy
+           STOP 55
+
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE CHECK_GRID_COORDS_CART(run_data, x, y, z, check_arr)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        REAL(DP), INTENT(IN) :: x, y, z
+        REAL(DP), INTENT(OUT) :: check_arr(5)
+        INTEGER :: Ix, Iy, Iz
+        INTEGER::  Nx, Ny, Id, Im, Ny_loc(2)
+        REAL(DP) :: dx, dy
+        REAL(DP) :: sz, sx, sy
+        REAL(DP) :: x1, y1
+        REAL(DP) :: x0, y0, z0, dd
+
+        Ny_loc=run_data%CART_Anomaly%Ny_loc
+
+        Nx=run_data%CART_Anomaly%Nx
+        Ny=run_data%CART_Anomaly%Ny
+        dx=run_data%CART_Anomaly%dx
+        dy=run_data%CART_Anomaly%dy
+
+        Id=POS_SEARCH(z, run_data%Cart_recvs%depths)
+        sz=ABS(z-run_data%Cart_recvs%depths(Id))
+
+        x1=x + run_data%CART_Anomaly%X_origin
+        y1=y + run_data%CART_Anomaly%Y_origin
+
+        CALL POS_SEARCH_LAT(x1, y1,  dx, dy, Nx, Ny, &
+            run_data%Cart_recvs%xshifts, run_data%Cart_recvs%yshifts,  Ix, Iy, Im)
+        sx=(dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im)-x1)
+        sy=(dy*Iy-dy/R_TWO+run_data%Cart_recvs%yshifts(Im)-y1)
+
+        check_arr=R_ONE
+        IF (sz**2+sy**2+sx**2 >EPSILON(R_ONE)) THEN
+            dd=INSIDE_FRAME(x1, y1, dx, dy, Ix, Iy, &
+                run_data%Cart_recvs%xshifts,&
+                run_data%Cart_recvs%yshifts)
+            check_arr(1)=dd
+            check_arr(2)=x1
+            check_arr(3)=(Ix-0.5)*dx
+            check_arr(4)=y1
+            check_arr(5)=(Iy-0.5)*dy
+        ENDIF
+
+        Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%xshifts)
 
         CALL GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x0, y0, z0)
         

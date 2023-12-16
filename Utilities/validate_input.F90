@@ -24,6 +24,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE INVERSE_SOLVER_MODULE
     USE SECS_MODULE
     USE SECS_IO_MODULE
+    USE RECEIVERS_UTILS_MODULE
     IMPLICIT NONE
 
 
@@ -142,6 +143,8 @@ CONTAINS
 
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
             CALL CALCULATE_STABILIZER(inv_problem)
+            CALL CHECK_OBS_LOCATIONS(inv_problem)
+
 
             
             CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
@@ -254,6 +257,25 @@ CONTAINS
             CALL LOGGER("=============================================")
         ENDDO SOURCES
         CALL LOGGER("############################################################ ")
+    ENDSUBROUTINE
+
+    SUBROUTINE CHECK_OBS_LOCATIONS(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+        INTEGER :: I
+        REAL(DP) :: check_arr(5)
+        DO I=1, SIZE(inv_problem%stations)
+            CALL CHECK_GRID_COORDS_CART( &
+                inv_problem%fwd_problem%run_data, &
+                inv_problem%stations(I)%coords(1), &
+                inv_problem%stations(I)%coords(2), &
+                inv_problem%stations(I)%coords(3), &
+                check_arr )
+            IF (check_arr(1) <R_ZERO) THEN
+                CALL PRINTF_LOG('OUT: ', [&
+                    check_arr(2)-check_arr(3), &
+                    check_arr(4)-check_arr(5)])
+            ENDIF
+        ENDDO
     ENDSUBROUTINE
 
 

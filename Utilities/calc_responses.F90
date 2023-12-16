@@ -32,6 +32,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_proj='--proj'
     CHARACTER(len=*), PARAMETER :: flag_unit='--units'
     CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
+    CHARACTER(len=*), PARAMETER :: flag_neg='--change-impedance-sign'
     CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
     CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
     CHARACTER(len=*), PARAMETER :: flag_period_step='--period-step'
@@ -65,6 +66,7 @@ PROGRAM PREPARE_RESPONSES
         REAL(DP) :: sc=-R_ONE
         REAL(DP) :: weight=-R_ONE
         LOGICAL :: conj=.FALSE.
+        LOGICAL :: neg=.FALSE.
         LOGICAL :: var_as_err=.FALSE.
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
         INTEGER :: step_freq=1
@@ -586,7 +588,19 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: X, Y, Z
             REAL(DP) :: angle_proj
             REAL(DP) :: Wth(2,2)
+            REAL(DP) :: X_mean, Y_mean
+            REAL(DP) :: X_max, Y_max
+            REAL(DP) :: X_min, Y_min
             Z=R_ZERO
+            X_mean=R_ZERO
+            X_max=-HUGE(R_ONE)
+            X_min=HUGE(R_ONE)
+
+            Y_mean=R_ZERO
+            
+            Y_max=-HUGE(R_ONE)
+            Y_min=HUGE(R_ONE)
+
             c=prms%sc
             CALL PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
 
@@ -608,6 +622,10 @@ PROGRAM PREPARE_RESPONSES
                 CALL ROTATE_COORDS(prms%coords_rot, Station%coords)
                 Station%coords(1:2)=Station%coords(1:2)+prms%coords_shift
 
+                CALL UPDATE_MIN_MAX(Station%coords(1), X_mean, X_max, X_min)
+                CALL UPDATE_MIN_MAX(Station%coords(2), Y_mean, Y_max, Y_min)
+
+
                 CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(I), Station%st_name)
                 IF (ALLOCATED(Station%proj_cmd)) DEALLOCATE(Station%proj_cmd)
                 ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
@@ -626,6 +644,9 @@ PROGRAM PREPARE_RESPONSES
                     CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
                     resp_vals=resp_vals*c
                     resp_var=resp_var*c*c
+                    IF (prms%neg) THEN
+                        resp_vals=-resp_vals
+                    ENDIF
                 ELSEIF(Rtp==Tipper) THEN
                     ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
                     CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
@@ -698,8 +719,20 @@ PROGRAM PREPARE_RESPONSES
                 ENDDO FREQS_LOOP
                 DEALLOCATE(freqs, resp_vals, resp_var, angles)
             ENDDO
-
+            X_mean=X_mean/SIZE(fin_name)
+            Y_mean=Y_mean/SIZE(fin_name)
+            CALL PRINTF_LOG('Centre (mean value) of observations is at:', [X_mean, Y_mean])
+            CALL PRINTF_LOG('Min and Max X:', [X_min, X_max])
+            CALL PRINTF_LOG('Min and Max Y:', [Y_min, Y_max])
             CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+
+        SUBROUTINE UPDATE_MIN_MAX(x0, x_mean, x_max, x_min)
+            REAL(DP), INTENT(IN) :: x0
+            REAL(DP), INTENT(INOUT) :: x_mean, x_max, x_min
+            x_mean=x0+x_mean
+            x_max=MAX(x0, x_max)
+            x_min=MIN(x0, x_min)
         ENDSUBROUTINE
 
 
@@ -1377,6 +1410,8 @@ PROGRAM PREPARE_RESPONSES
                          ENDIF
                  CASE (flag_conj)
                      prms%conj=.TRUE.
+                 CASE (flag_neg)
+                     prms%neg=.TRUE.
                  CASE (flag_var)
                      prms%var_as_err=.TRUE.
                  CASE (flag_resp_w)
