@@ -38,7 +38,7 @@ PROGRAM GEMMIE
     TYPE (FIELDS_TREE)  :: RUN_RESULTS
     CHARACTER(len = 4096):: input_file
     CHARACTER(len=10) ::log_flag
-    LOGICAL :: use_log, success
+    LOGICAL :: use_log=.FALSE. , success
     INTEGER(MPI_CTL_KIND):: me
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER :: I, N   
