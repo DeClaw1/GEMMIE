@@ -19,6 +19,7 @@ MODULE  SMOOTHERS_MODULE
         REAL(DP) :: c_th
         REAL(DP), ALLOCATABLE ::  log_sig_ref(:,:,:)
         REAL(DP), ALLOCATABLE ::  log_sig_in(:,:,:)
+        LOGICAL :: change_dir=.FALSE.
     ENDTYPE
 
     PUBLIC :: SMOOTHER_DATA

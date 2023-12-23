@@ -133,6 +133,7 @@ MODULE  CTL_TYPES_MODULE
     TYPE :: FILTER_OPTS
         INTEGER :: Nxy=-1, Nz=-1
         REAL(DP) :: c=R_ZERO
+        LOGICAL  :: change_dir=.FALSE.
     ENDTYPE
 
 

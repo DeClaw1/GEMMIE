@@ -491,12 +491,13 @@ CONTAINS
                 L=>inv_problem%m_data%L &
                 )
 
-            IF (flt_opts%Nxy <0 .AND. flt_opts%Nz <0) RETURN
+            IF (flt_opts%Nxy <=0 .AND. flt_opts%Nz <=0) RETURN
             ALLOCATE(inv_problem%m_data0)
             ALLOCATE(inv_problem%filter)
             inv_problem%filter%N_xy=flt_opts%Nxy
             inv_problem%filter%N_z=flt_opts%Nz
             inv_problem%filter%c_th=flt_opts%C
+            inv_problem%filter%change_dir=flt_opts%change_dir
             IF (inv_problem%mpi%master) THEN
 
                 ALLOCATE(inv_problem%m_data0%mask(Nz, Nx, Ny))

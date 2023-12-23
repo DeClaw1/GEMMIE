@@ -589,11 +589,11 @@ CONTAINS
             cb%upd_ptr=>UPDATE_X_WRP
             cb%msg_ptr=>INV_STEP_MSG_WRP
 
-#ifdef correct_direction
             IF (ALLOCATED(inv_problem%filter)) THEN
-                cb%s_dir_corr_ptr=>CORRECT_SEARCH_DIRECTION_WRP
+                IF (inv_problem%filter%change_dir) THEN
+                    cb%s_dir_corr_ptr=>CORRECT_SEARCH_DIRECTION_WRP
+                ENDIF
             ENDIF
-#endif
 
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
             ls_prms%gtol=inv_params%grad_threshold
@@ -1073,7 +1073,6 @@ CONTAINS
                 inv_problem%max_wdiff =HUGE(R_ONE)
                 RETURN
             ENDIF
-#ifndef correct_direction
             CALL CHECK_FOR_HOT_SPOTS(inv_problem, no_hs)
             IF (.NOT. no_hs) THEN
                 inv_problem%t_func=HUGE(R_ONE)
@@ -1081,7 +1080,6 @@ CONTAINS
                 inv_problem%max_wdiff =HUGE(R_ONE)
                 RETURN
             ENDIF
-#endif
         ENDIF
 
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
@@ -2907,6 +2905,7 @@ ENDSUBROUTINE
         INTEGER :: N_fix
         no_hs=.TRUE.
         IF (.NOT. ALLOCATED(inv_problem%filter)) RETURN
+        IF (inv_problem%filter%change_dir) RETURN
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
                 m_data0=>inv_problem%m_data0, &
