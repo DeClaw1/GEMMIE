@@ -37,7 +37,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE RM_HOT_SPOTS_BY_USE_SIG_REF_2(N_xy, N_z, c_th, m_data, &
-            log_sig_in, log_sig_ref, sig_out, N_fix)
+            log_sig_in, log_sig_ref, sig_out, N_fix, prnt)
         INTEGER, INTENT(IN) :: N_xy, N_z
         REAL(DP), INTENT(IN) :: c_th
         TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
@@ -45,6 +45,7 @@ CONTAINS
         REAL(DP), INTENT(IN) ::  log_sig_ref(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
         INTEGER, INTENT(OUT) :: N_fix
+        LOGICAL, OPTIONAL, INTENT(IN) :: prnt
         INTEGER ::  K, L
         INTEGER :: Ix, Iy, Iz, N_a
         INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
@@ -95,9 +96,13 @@ CONTAINS
             ENDDO
         ENDDO
         N_fix=SUM(NN)
-        DO Iz=1, Nz
-            CALL PRINTF_LOG('Fixed at layer', [Iz, NN(Iz)])
-        ENDDO
+        IF (PRESENT(prnt)) THEN
+            IF (prnt) THEN
+                DO Iz=1, Nz
+                    CALL PRINTF_LOG('Fixed at layer', [Iz, NN(Iz)])
+                ENDDO
+            ENDIF
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, log_sig_in, sig_out,&

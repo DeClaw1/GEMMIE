@@ -77,7 +77,7 @@ MODULE INVERSE_SOLVER_MODULE
     PUBLIC :: INVERSE_PROBLEM 
     PUBLIC :: LOAD_INVERSION_DATA
     PUBLIC :: CALCULATE_STABILIZER, SOLVE_INVERSE_PROBLEM
-
+    PUBLIC :: CHECK_FOR_HOT_SPOTS
     PUBLIC ::DISTRIBUTED_DOT_PRODUCT_WRP, MULT_INV_HESSIAN_APPROX_WRP 
 CONTAINS
 
@@ -584,9 +584,11 @@ CONTAINS
             cb%upd_ptr=>UPDATE_X_WRP
             cb%msg_ptr=>INV_STEP_MSG_WRP
 
+#ifdef correct_direction
             IF (ALLOCATED(inv_problem%filter)) THEN
                 cb%s_dir_corr_ptr=>CORRECT_SEARCH_DIRECTION_WRP
             ENDIF
+#endif
 
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
             ls_prms%gtol=inv_params%grad_threshold
@@ -1053,6 +1055,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         REAL(DP), INTENT(IN), OPTIONAL :: prev_f
         REAL(DP) :: tmp
+        LOGICAL :: no_hs
         
         CALL CALCULATE_STABILIZER(inv_problem)
         tmp=inv_problem%lambda*inv_problem%stab_val
@@ -1065,6 +1068,15 @@ CONTAINS
                 inv_problem%max_wdiff =HUGE(R_ONE)
                 RETURN
             ENDIF
+#ifndef correct_direction
+            CALL CHECK_FOR_HOT_SPOTS(inv_problem, no_hs)
+            IF (.NOT. no_hs) THEN
+                inv_problem%t_func=HUGE(R_ONE)
+                inv_problem%resp_misfit2=HUGE(R_ONE)
+                inv_problem%max_wdiff =HUGE(R_ONE)
+                RETURN
+            ENDIF
+#endif
         ENDIF
 
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
@@ -2880,6 +2892,43 @@ ENDSUBROUTINE
             CALL BROADCAST(same, mpi)
             p_loc=x(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
             p_loc=p_loc-x_loc
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE CHECK_FOR_HOT_SPOTS(inv_problem, no_hs)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        LOGICAL, INTENT(OUT) :: no_hs
+        REAL(DP), ALLOCATABLE :: sig_tmp(:,:,:)
+        INTEGER :: N_fix
+        no_hs=.TRUE.
+        IF (.NOT. ALLOCATED(inv_problem%filter)) RETURN
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                m_data0=>inv_problem%m_data0, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lims=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                x=>inv_problem%x_work, &
+                filter=>inv_problem%filter)
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(m_data%siga, &
+                inv_problem%mpi, inv_problem%filter%log_sig_in)
+
+            IF (mpi%master) THEN
+                inv_problem%filter%log_sig_in=&
+                    LOG(inv_problem%filter%log_sig_in)
+                CALL ALLOCATE_SAME_SHAPE(inv_problem%filter%log_sig_in, sig_tmp)
+                N_fix=HUGE(1)
+
+                CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data0,  &
+                    sig_tmp, N_fix)
+                no_hs= N_fix == 0
+                IF (N_fix>0) THEN
+                    CALL PRINTF_LOG('Number of hotspots:', N_fix)
+                ENDIF
+            ENDIF
+            CALL BROADCAST(no_hs, mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
 ENDMODULE

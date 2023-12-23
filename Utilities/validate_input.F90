@@ -136,6 +136,7 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:), p(:)
         TYPE( LBFGS_DATA) :: lbfgs_prms
         TYPE(LBFGS_DATA_TYPE) :: dlbfgs
+        LOGICAL :: no_hs
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
@@ -144,6 +145,10 @@ CONTAINS
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
             CALL CALCULATE_STABILIZER(inv_problem)
             CALL CHECK_OBS_LOCATIONS(inv_problem)
+            CALL CHECK_FOR_HOT_SPOTS(inv_problem, no_hs)
+            IF ( .NOT. no_hs) THEN
+                CALL LOGGER('There are hot spots in the initial model. Are you sure you want to use it?')
+            ENDIF
 
 
             
