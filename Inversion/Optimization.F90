@@ -755,7 +755,6 @@ CONTAINS
                 K=dlbfgs%K+1
                 K2=0
                 f=dlbfgs%f
-                IF (ls_prms%alpha_sc<R_ZERO) dlbfgs%alpha0=-ls_prms%alpha_sc
             ENDIF
         ELSE
             CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, x_res, f, g, K, K2, K_ln, conv)
@@ -783,7 +782,7 @@ CONTAINS
                 conv=.FALSE.
                 RETURN
             ENDIF
-            IF (K2==0) dlbfgs%alpha0=R_ONE
+            dlbfgs%alpha0=R_ONE
             K2=K2+K_ln
             K=K+1
 

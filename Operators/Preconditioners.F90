@@ -20,9 +20,10 @@ MODULE PRECONDITIONERS
     ENDTYPE
 
     TYPE DIAG_PRECOND_DATA
-        COMPLEX(DP), POINTER :: D(:, :)
-        COMPLEX(DP), POINTER :: sig_gamma(:, :, :)
+        COMPLEX(DP), POINTER :: D(:, :)=>NULL()
+        COMPLEX(DP), POINTER :: inv_main_diag(:)=>NULL()
         INTEGER :: LOC_SHAPE(3)
+        CLASS(*), POINTER :: Main_OP=>NULL()
     ENDTYPE
 
     PUBLIC :: UBLOCK_PRECOND_DATA, DIAG_PRECOND_DATA
@@ -38,19 +39,7 @@ CONTAINS
         TYPE (DIAG_PRECOND_DATA), INTENT(INOUT) :: P
         COMPLEX(DP), TARGET, INTENT(IN)::v_in(:)
         COMPLEX(DP), TARGET, INTENT(INOUT)::v_out(:)
-        COMPLEX(DP), POINTER :: v_in3(:, :, :)
-        COMPLEX(DP), POINTER :: v_out3(:, :, :)
-        INTEGER :: I1, Ixy, Iz
-
-        v_in3(1:P%LOC_SHAPE(1), 1:P%LOC_SHAPE(2), 1:P%LOC_SHAPE(3))=>v_in
-        v_out3(1:P%LOC_SHAPE(1), 1:P%LOC_SHAPE(2), 1:P%LOC_SHAPE(3))=>v_out
-        DO Iz=1, P%LOC_SHAPE(3)
-            DO Ixy=1, P%LOC_SHAPE(2)
-                DO I1=1, P%LOC_SHAPE(1)
-                    v_out3(I1, Ixy, Iz)=v_in3(I1, Ixy, Iz)/(R_ONE-P%D(I1, Iz)*P%sig_gamma(I1, Ixy, Iz))
-                ENDDO
-            ENDDO
-        ENDDO
+        v_out=v_in*P%inv_main_diag
     ENDSUBROUTINE
     
     SUBROUTINE APPLY_UPPER_BLOCK_PRECONDITIONER (P, v_in, v_out)

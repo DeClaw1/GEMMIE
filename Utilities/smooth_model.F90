@@ -240,7 +240,7 @@ CONTAINS
                     ENDDO
                 ENDDO
             ENDDO
-            CALL SAVE_CONDUCTIVITY_DATA(f_out, siga, mpi)
+            CALL SAVE_CONDUCTIVITY_DATA(prms%f_out, siga, mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
 

@@ -567,6 +567,11 @@ CONTAINS
                     x=dlbfgs%xk
                     inv_problem%f_prev=dlbfgs%f
                 ENDIF
+                IF (ALLOCATED(inv_params%solver_prms)) THEN
+                    IF (inv_params%solver_prms(1) < R_ZERO) THEN
+                        dlbfgs%alpha0=-inv_params%solver_prms(1)
+                    ENDIF
+                ENDIF
 
             ELSE
                 CALL INITIATE_LBFGS(L_mem, L, SIZE(x), pH, pDP, p_inv_problem, dlbfgs) 
