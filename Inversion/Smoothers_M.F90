@@ -61,9 +61,9 @@ CONTAINS
         N_a=0
         N_fix=0
         Nz=SIZE(sig_out,1)
-        Nx=SIZE(sig_out,3)
+        Nx=SIZE(sig_out,2)
         Ny=SIZE(sig_out,3)
-        NN=0 
+        NN=0
         DO Iy=1, Ny
             CALL GET_FLT_BND(Iy, Ny, N_xy,  My1, My2)
             DO Ix=1, Nx
@@ -149,12 +149,11 @@ CONTAINS
         K=MAX(1, (SIZE(sig_tmp)+1)/2)
         sig_med=sig_tmp(K)+sig_ref
         IF (ABS(sig_med -sig_in) > c_th ) THEN
-            IF (sig_in > sig_med+c_th ) THEN
+            IF (sig_in >= sig_med+c_th ) THEN
                 sig_fix=sig_med+c_th
-            ELSEIF (sig_in < sig_med - c_th ) THEN
+            ELSEIF (sig_in <= sig_med - c_th ) THEN
                 sig_fix=sig_med-c_th
             ENDIF
-
             sig_fix=MIN(sig_fix, sig_u)
             sig_fix=MAX(sig_fix, sig_l)
             sig_fix=EXP(sig_fix)
