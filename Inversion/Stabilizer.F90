@@ -578,7 +578,7 @@ CONTAINS
                             inv_problem%fwd_problem%run_data%CART_Anomaly, &
                             stab_work)
                     CASE DEFAULT
-                        CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", SK)
+                        CALL PRINTF_ERR("HESSIAN CALCULATION IS UNSUPPORTED FOR THE GRADIENT TYPE: ", SK)
                         STOP 26 
                     ENDSELECT 
                     stab_work%work_out=stab_work%work_out*inv_problem%stab_params(2, SK)

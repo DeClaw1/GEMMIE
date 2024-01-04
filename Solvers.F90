@@ -38,6 +38,7 @@ MODULE SOLVERS
     USE ARRAYS_UTILITIES
     USE SECS_MODULE
     USE SPH_MT_MODULE
+    USE SHS_SOURCE_MODULE
     USE SECS_IO_MODULE
     USE PROBLEMS_MODULE
     USE FIELDS_PROJECTIONS_MODULE
@@ -90,6 +91,7 @@ MODULE SOLVERS
     ENDINTERFACE
 
 #define new_sph_mt
+#define new_shs
 
 
     PUBLIC :: FORWARD_PROBLEM
@@ -1175,12 +1177,30 @@ CONTAINS
         DO I=1, Ns
             IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             IF (run_data%Sources(I)%src_type/=SPHERICAL_MT_SOURCE) CYCLE
-            CALL CALCULATE_NORMAL_FIELDS_FOR_SPH_MT(run_data, I, mpi, fields)
+            CALL CALCULATE_NORMAL_FIELD_FOR_SPH_MT(run_data, I, mpi, fields)
         ENDDO
 
     ENDSUBROUTINE
 
 
+    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS_CART(run_data, mpi, SRC_HASH, fields)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: I, Ns
+
+        Ns=SIZE(run_data%Sources)
+
+        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+
+        DO I=1, Ns
+            IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+            IF (run_data%Sources(I)%src_type/=SHS_SOURCE) CYCLE
+            CALL CALCULATE_NORMAL_FIELD_BY_SHS_CART(run_data, I, mpi, fields)
+        ENDDO
+
+    ENDSUBROUTINE
 
 
     SUBROUTINE CREATE_A2A_OPERATOR_SPHERICAL(run_data, I, mpi, A2A_OP)
@@ -2213,6 +2233,7 @@ CONTAINS
 #endif
         ELSE
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data, mpi,  SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_CART(run_data, mpi, SRC_HASH, Currents, fields)
 #ifdef new_sph_mt 
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data, mpi,  SRC_HASH,  fields)
@@ -2433,6 +2454,42 @@ CONTAINS
             SPH_MT%mpi=mpi
             CALL CALCULATE_RHS_FOR_IE_SPH_MT_SRC(bkg, run_data%Cart_Anomaly,&
                 PROJ,  SPH_MT,  fields(I)%E_bkg_cart)
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data, mpi,  SRC_HASH, fields)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        INTEGER :: I, Ns 
+        TYPE (BACKGROUND_TYPE) :: bkg
+        TYPE(PROJ_SUB ) :: PROJ
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+        LOGICAL :: data_loaded
+        Ns=SIZE(run_data%Sources)
+
+        IF (.NOT. ALLOCATED(fields)) ALLOCATE(fields(Ns))
+
+        bkg=run_data%bkg_sph
+
+        data_loaded=.FALSE.
+        DO I=1, Ns
+            IF (SRC_HASH>0) THEN
+                IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+            ENDIF
+            IF (run_data%Sources(I)%src_type/=SHS_SOURCE) CYCLE
+            IF (.NOT. data_loaded) THEN
+                CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+                CALL READ_PROJECTION_DATA(pr_data, PROJ)
+                IF (ABS(PROJ%add_data(1)) <TINY(R_ZERO)) THEN
+                    PROJ%add_data(1)=run_data%bkg_sph%MainSphereRadius
+                ENDIF
+            ENDIF 
+            CALL ALLOCATE_E_BKG(run_data, I, fields)
+            CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+            CALL CALCULATE_RHS_FOR_IE_SHS_SRC(bkg, run_data%Cart_Anomaly,&
+                PROJ, run_data%Sources(I)%shs_coeffs, fields(I)%E_bkg_cart)
         ENDDO
     ENDSUBROUTINE
 
@@ -3130,6 +3187,7 @@ CONTAINS
 #endif
         ELSE
             CALL CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, SRC_HASH, fields)
+            CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS_CART(run_data, mpi, SRC_HASH, fields)
         ENDIF
 
         CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi,&
@@ -3235,8 +3293,14 @@ CONTAINS
         L_obs=GET_OBS_LAYER_INDEX(r_obs, bkg%r)+1
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
         IF ( run_data%sph_recvs%site_wise) THEN
+#ifndef new_shs
             CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D_SITE_WISE(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
                 run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1))
+#else
+            CALL CALCULATE_EM_FIELDS_FOR_SHS_1D(r_obs, bkg, run_data%Sources(I)%shs_coeffs,&
+                run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1)) 
+#endif
+
         ELSE
             CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, run_data%Sources(I)%shs_coeffs,&
                 run_data%sph_recvs%thetas, phi_s, E_n, H_n)
@@ -3244,90 +3308,67 @@ CONTAINS
 
     ENDSUBROUTINE
     
+    SUBROUTINE CALCULATE_NORMAL_FIELD_BY_SHS_CART(run_data, I,  mpi, fields)
+        TYPE(RUN_INPUT), TARGET, INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        
+        TYPE(EXT_COEFFS_P), TARGET :: p_ext
+        CLASS(*), POINTER :: p
+
+        p_ext%p=>run_data%Sources(I)%shs_coeffs
+        p=>p_ext
+        CALL CALCULATE_NORMAL_FIELD_FOR_SRC_BY_EQ(run_data, I, p, mpi, fields)
+    ENDSUBROUTINE
+    
     SUBROUTINE CALCULATE_NORMAL_FIELD_BY_SECS(run_data, I, SECS_src, mpi, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
-        TYPE(SECS_SOURCE_TYPE), INTENT(INOUT) :: SECS_src
+        TYPE(SECS_SOURCE_TYPE), TARGET, INTENT(INOUT) :: SECS_src
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-
-        COMPLEX(DP),  ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
-
-
-        REAL(DP), ALLOCATABLE :: phi_s(:)
-        REAL(DP), ALLOCATABLE :: x(:,:,:,:), y(:,:,:,:)
-        COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
-        TYPE(BACKGROUND_TYPE) :: bkg
-        TYPE(PROJ_DATA_TYPE) :: pr_data
-
-        INTEGER  ::  I_obs, I_d, I_m, J
-        REAL(DP) :: r_obs
-        TYPE(PROJ_SUB ) :: PROJ
-        
-        bkg=run_data%bkg_sph
-        CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
-        IF (run_data%solver%SPHERICAL) THEN 
-            CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
-            CALL OBTAIN_PHI_RECV(run_data, phi_s)
-            DO I_obs=1, SIZE(run_data%sph_recvs%r)
-                r_obs=run_data%sph_recvs%r(I_obs)
-                IF ( run_data%sph_recvs%site_wise) THEN
-                    CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(r_obs, bkg, SECS_src, &
-                       run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1)) 
-                ELSE
-                    CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, SECS_src, & 
-                        run_data%sph_recvs%thetas, phi_s, E_n, H_n)
-                ENDIF
-                CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
-            ENDDO
-        ELSE
-            CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
-            CALL READ_PROJECTION_DATA(pr_data, PROJ)
-            IF (ABS(PROJ%add_data(1)) <TINY(R_ZERO)) THEN
-                PROJ%add_data(1)=run_data%bkg_sph%MainSphereRadius
-            ENDIF
-            
-            CALL GET_OBS_COORDS_CART_LAT_ONLY(run_data, x, y)
-
-            ALLOCATE(E_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
-            ALLOCATE(H_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
-
-            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(PROJ, bkg, SECS_src, &
-                x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
-            J=1
-            DO I_d=1, SIZE(x, 4)
-                DO I_m=1, SIZE(x,1)
-                    fields(I)%E_n(J,:,:,:)=E_n_c(:, I_m, :,:, I_d)
-                    fields(I)%H_n(J,:,:,:)=H_n_c(:, I_m, :,:, I_d)
-                    J=J+1
-                ENDDO
-            ENDDO 
-        ENDIF
+        CLASS(*), POINTER :: p
+        p=>SECS_src 
+        CALL CALCULATE_NORMAL_FIELD_FOR_SRC_BY_EQ(run_data, I, p, mpi, fields)
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_NORMAL_FIELDS_FOR_SPH_MT(run_data, I, mpi, fields)
+    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_SPH_MT(run_data, I, mpi, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
-        COMPLEX(DP),  ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
-
-
-        REAL(DP), ALLOCATABLE :: phi_s(:)
-        REAL(DP), ALLOCATABLE :: x(:,:,:,:), y(:,:,:,:)
-        COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
-        TYPE(BACKGROUND_TYPE) :: bkg
-        TYPE(SPH_MT_1D_DATA_SCALARS) :: SPH_MT
-
-        INTEGER  ::  I_obs, I_d, I_m, J
-        REAL(DP) :: r_obs
-        TYPE(PROJ_DATA_TYPE) :: pr_data
-        TYPE(PROJ_SUB ) :: PROJ
+        TYPE(SPH_MT_1D_DATA_SCALARS), TARGET :: SPH_MT
+        CLASS(*), POINTER :: p
             
         SPH_MT%theta_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_theta)
         SPH_MT%phi_p=DEG2RAD(run_data%Sources(I)%Currents_Data%pole_phi)
         SPH_MT%mpi=mpi
+        p=>SPH_MT
+        CALL CALCULATE_NORMAL_FIELD_FOR_SRC_BY_EQ(run_data, I, p, mpi, fields)
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_SRC_BY_EQ(run_data, I, src_data, mpi, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        CLASS(*), POINTER, INTENT(INOUT) :: src_data
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+
+        COMPLEX(DP),  ALLOCATABLE :: E_n(:,:,:), H_n(:,:,:)
+
+
+        REAL(DP), ALLOCATABLE :: phi_s(:)
+        REAL(DP), ALLOCATABLE :: x(:,:,:,:), y(:,:,:,:)
+        COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
+        TYPE(BACKGROUND_TYPE) :: bkg
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+
+        INTEGER  ::  I_obs, I_d, I_m, J
+        REAL(DP) :: r_obs
+        TYPE(PROJ_SUB ) :: PROJ
         
         bkg=run_data%bkg_sph
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
@@ -3337,18 +3378,35 @@ CONTAINS
             DO I_obs=1, SIZE(run_data%sph_recvs%r)
                 r_obs=run_data%sph_recvs%r(I_obs)
                 IF ( run_data%sph_recvs%site_wise) THEN
-                    CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D(r_obs, bkg, SPH_MT,&
-                       run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1)) 
+                    SELECT TYPE (src_data)
+                        TYPE IS (EXT_COEFFS_P)
+                            CALL CALCULATE_EM_FIELDS_FOR_SHS_1D(r_obs, bkg, src_data%p, &
+                                run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1)) 
+                        TYPE IS (SECS_SOURCE_TYPE)
+                            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(r_obs, bkg, src_data, &
+                                run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1)) 
+                        TYPE IS (SPH_MT_1D_DATA_SCALARS)
+                            CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D(r_obs, bkg, src_data, &
+                                run_data%sph_recvs%thetas, phi_s, E_n(:,:,1), H_n(:,:,1)) 
+                    ENDSELECT
                 ELSE
-                    CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D(bkg,  r_obs, SPH_MT,&
-                        run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+                    SELECT TYPE (src_data)
+                        TYPE IS (EXT_COEFFS_P)
+                            CALL CALCULATE_EM_FIELDS_FOR_SHS_1D(bkg,  r_obs, src_data%p, &
+                                run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+                        TYPE IS (SECS_SOURCE_TYPE)
+                            CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(bkg,  r_obs, src_data, & 
+                                run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+                        TYPE IS (SPH_MT_1D_DATA_SCALARS)
+                            CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D(bkg,  r_obs, src_data, & 
+                                run_data%sph_recvs%thetas, phi_s, E_n, H_n)
+                    ENDSELECT
                 ENDIF
                 CALL STORE_NORMAL_EM_FIELDS(run_data, I, I_obs, mpi,  E_n, H_n, fields)
             ENDDO
         ELSE
             CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
             CALL READ_PROJECTION_DATA(pr_data, PROJ)
-
             IF (ABS(PROJ%add_data(1)) <TINY(R_ZERO)) THEN
                 PROJ%add_data(1)=run_data%bkg_sph%MainSphereRadius
             ENDIF
@@ -3358,8 +3416,17 @@ CONTAINS
             ALLOCATE(E_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
             ALLOCATE(H_n_c(3,SIZE(x,1), SIZE(x,2), SIZE(x,3), SIZE(x, 4))) 
 
-            CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D(PROJ, bkg, SPH_MT,&
-                x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
+            SELECT TYPE (src_data)
+                TYPE IS (EXT_COEFFS_P)
+                    CALL CALCULATE_EM_FIELDS_FOR_SHS_1D(PROJ, bkg, src_data%p, &
+                        x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
+                TYPE IS (SECS_SOURCE_TYPE)
+                    CALL CALCULATE_EM_FIELDS_FOR_SECS_1D(PROJ, bkg, src_data, &
+                        x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
+                TYPE IS (SPH_MT_1D_DATA_SCALARS)
+                    CALL CALCULATE_EM_FIELDS_FOR_SPH_MT_1D(PROJ, bkg, src_data, &
+                        x, y, run_data%Cart_recvs%depths, E_n_c, H_n_c)
+            ENDSELECT
             J=1
             DO I_d=1, SIZE(x, 4)
                 DO I_m=1, SIZE(x,1)

@@ -18,6 +18,7 @@ MODULE  GLOBE_SOURCES
     USE MODIFIED_FUNCTIONS_MODULE
     USE GLOBE_1D_MODULE
     USE SECS_MODULE
+    USE SHS_SOURCE_MODULE
     USE SPH_MT_MODULE
     USE CARTESIAN_DATA_TYPES
     USE CARTESIAN_OPERATORS_MODULE
@@ -27,6 +28,10 @@ MODULE  GLOBE_SOURCES
     IMPLICIT NONE
     PRIVATE
 
+    INTERFACE CALCULATE_RHS_FOR_IE_SHS_SRC
+        MODULE PROCEDURE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS
+        MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SHS_SRC_CART
+    ENDINTERFACE
     INTERFACE CALCULATE_RHS_FOR_IE_SECS_SRC
         MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SECS_SRC_SPH
         MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SECS_SRC_CART
@@ -36,6 +41,14 @@ MODULE  GLOBE_SOURCES
         MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_SPH
         MODULE PROCEDURE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_CART
     ENDINTERFACE
+    
+    INTERFACE CALCULATE_EM_FIELDS_FOR_SHS_1D
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SHS_1D_GRID
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SHS_1D_SITE_WISE
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SHS_1D_SITE_WISE_1
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SHS_1D_CART
+        MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SHS_1D_CART_5
+    ENDINTERFACE 
 
     INTERFACE CALCULATE_EM_FIELDS_FOR_SECS_1D
         MODULE PROCEDURE CALCULATE_EM_FIELDS_FOR_SECS_1D_GRID
@@ -60,6 +73,9 @@ MODULE  GLOBE_SOURCES
 
     PUBLIC :: CALCULATE_EM_FIELDS_FOR_SECS_1D
     PUBLIC :: CALCULATE_RHS_FOR_IE_SECS_SRC
+    
+    PUBLIC :: CALCULATE_EM_FIELDS_FOR_SHS_1D
+    PUBLIC :: CALCULATE_RHS_FOR_IE_SHS_SRC
     
     PUBLIC :: SCALARS_FOR_TIPPERS_S2A
     PUBLIC :: SCALARS_FOR_TIPPERS_S2O
@@ -179,6 +195,25 @@ CONTAINS
 
         H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
+    
+    SUBROUTINE PREPARE_SHS_1D_DATA_EH(d, bkg, ext_coeffs, SHS_1D) 
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        COMPLEX(DP), TARGET, INTENT(IN) :: ext_coeffs(:, :)
+        COMPLEX(DP), ALLOCATABLE :: qt_coeffs(:,:,:,:)
+        TYPE(SHS_1D_DATA), INTENT(OUT) :: SHS_1D
+        INTEGER ::   N, M
+        N=SIZE(ext_coeffs, 2)
+        M=SIZE(d)
+        SHS_1D%r_m=GET_MODEL_RADIUS(bkg)
+        ALLOCATE(SHS_1D%z(M))
+        SHS_1D%z=d
+        ALLOCATE(qt_coeffs(0:0, 1:N, 1:3, M))
+        CALL GET_Q_TOTAL_COEFFS_AT_MANY_DEPTHS(bkg, N, 0, SHS_1D%z, qt_coeffs)
+        CALL PREPARE_COEFFS_FOR_E_BY_SHS(N, M, qt_coeffs, ext_coeffs, SHS_1D)
+        CALL PREPARE_COEFFS_FOR_H_BY_SHS(N, M, qt_coeffs, ext_coeffs, SHS_1D)
+        DEALLOCATE(qt_coeffs)
+    ENDSUBROUTINE
 
     SUBROUTINE PREPARE_SECS_1D_DATA_EH(d, bkg, SECS_src, SECS_1D) 
         REAL(DP), INTENT(IN) :: d(:)
@@ -297,6 +332,114 @@ CONTAINS
         CALL GET_TOTAL_EM_COEFFS(bkg, N, N,  Nr, external_coeffs, tot_coeffs )
         CALL GET_FIELDS_BY_COEFFICIENTS_SITE_WISE(N, N, theta_s, phi_s, tot_coeffs, E, H)
         H=H*bkg%MainSphereRadius 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SHS_1D_GRID(bkg, r,  external_coeffs, theta_s, phi_s, E, H) 
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        REAL(DP), INTENT(IN) :: r
+        COMPLEX(DP), TARGET, INTENT(IN) :: external_coeffs(:, :)
+        REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
+        COMPLEX(DP), INTENT(OUT) :: E( SIZE(theta_s), E_THETA:E_R, SIZE(phi_s) )
+        COMPLEX(DP), INTENT(OUT) :: H( SIZE(theta_s), H_THETA:H_R, SIZE(phi_s) )
+        INTEGER :: L_obs
+
+        L_obs=GET_OBS_LAYER_INDEX(r, bkg%r)+1
+        CALL EM_FIELDS_FOR_SPHERICAL_HARMONICS_1D(bkg,  L_obs, &
+            external_coeffs, theta_s, phi_s, E, H) 
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SHS_1D_SITE_WISE_1( r, bkg, ext_coeffs, &
+            theta_s, phi_s, E, H) 
+        REAL(DP), INTENT(IN) :: r
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        COMPLEX(DP), TARGET, INTENT(IN) :: ext_coeffs(:, :)
+        REAL(DP), INTENT(IN) :: theta_s(:), phi_s(:)
+        COMPLEX(DP), INTENT(OUT) :: E( :, : )
+        COMPLEX(DP), INTENT(OUT) :: H( :, : )
+
+        REAL(DP) :: d(1)
+        d=GET_MODEL_RADIUS(bkg)-r
+        CALL CALCULATE_EM_FIELDS_FOR_SHS_1D_SITE_WISE(SIZE(phi_s), d, bkg, ext_coeffs, &
+            theta_s, phi_s, E, H) 
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SHS_1D_SITE_WISE(Ns, d, bkg, ext_coeffs, theta_s, phi_s, E, H) 
+        INTEGER, INTENT(IN) :: Ns
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        COMPLEX(DP), TARGET, INTENT(IN) :: ext_coeffs(:, :)
+        REAL(DP), INTENT(IN) :: theta_s(Ns, SIZE(d)), phi_s(Ns, SIZE(d))
+        COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, 1:SIZE(phi_s), SIZE(d) )
+        COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, 1:SIZE(phi_s), SIZE(d) )
+        TYPE(SHS_1D_DATA), TARGET :: SHS_1D
+        CLASS(*), POINTER :: pSHS
+        INTEGER ::   I_d, I_s, Nrecv
+        REAL(DP)  :: r, r0
+
+        Nrecv=SIZE(phi_s)
+        CALL PREPARE_SHS_1D_DATA_EH(d, bkg, ext_coeffs, SHS_1D)
+        pSHS=>SHS_1D
+
+        r0=GET_MODEL_RADIUS(bkg)
+        DO I_d=1, SIZE(d)
+            r=r0-d(I_d)
+            DO I_s=1, SIZE(theta_s)
+                CALL CALCULATE_E_FIELD_BY_SHS_WRP(theta_s(I_s, I_d), &
+                    phi_s(I_s, I_d), r, pSHS, E(:, I_s, I_d))
+                CALL CALCULATE_H_FIELD_BY_SHS_WRP(theta_s(I_s, I_d), &
+                    phi_s(I_s, I_d), r, pSHS, H(:, I_s, I_d))
+            ENDDO
+        ENDDO
+
+        H=H*bkg%MainSphereRadius !??? 
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SHS_1D_CART_5(PROJ, bkg, ext_coeffs, x, y, d, E, H) 
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        COMPLEX(DP),  INTENT(IN) :: ext_coeffs(:, :)
+        REAL(DP), INTENT(IN) :: x(:,:,:,:), y(:,:,:,:)
+        COMPLEX(DP), INTENT(OUT) :: E(:,:,:,:,: )
+        COMPLEX(DP), INTENT(OUT) :: H(:,:,:,:,: )
+        INTEGER :: Ns
+        Ns=SIZE(x)/SIZE(d)
+        CALL CALCULATE_EM_FIELDS_FOR_SHS_1D_CART(PROJ, Ns, bkg, ext_coeffs, x, y, d, E, H) 
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_EM_FIELDS_FOR_SHS_1D_CART(PROJ, Ns, bkg, ext_coeffs, x, y, d, E, H) 
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        INTEGER, INTENT(IN) :: Ns
+        REAL(DP), INTENT(IN) :: d(:)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        COMPLEX(DP), TARGET,  INTENT(IN) :: ext_coeffs(:, :)
+        REAL(DP), INTENT(IN) :: x(Ns, SIZE(d)), y(Ns, SIZE(d))
+        COMPLEX(DP), INTENT(OUT) :: E( E_THETA:E_R, Ns, SIZE(d) )
+        COMPLEX(DP), INTENT(OUT) :: H( H_THETA:H_R, Ns, SIZE(d) )
+        TYPE(SHS_1D_DATA), TARGET :: SHS_1D
+        CLASS(*), POINTER :: p
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SHS_E
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SHS_H
+        INTEGER ::    I_d, I_s
+
+        CALL PREPARE_SHS_1D_DATA_EH(d, bkg, ext_coeffs, SHS_1D)
+        p=>SHS_1D
+        
+        p_calc_SHS_E=>CALCULATE_E_FIELD_BY_SHS_WRP
+        p_calc_SHS_H=>CALCULATE_H_FIELD_BY_SHS_WRP
+
+        DO I_d=1, SIZE(d)
+            DO I_s=1, Ns
+                CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
+                    x(I_s, I_d), y(I_s, I_d), d(I_d), &
+                    p_calc_SHS_E, p, E(:, I_s, I_d))
+                CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
+                    x(I_s, I_d), y(I_s, I_d), d(I_d), &
+                    p_calc_SHS_H, p, H(:, I_s, I_d))
+            ENDDO
+        ENDDO
+        H=H*bkg%MainSphereRadius !??? 
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_RHS_FOR_IE_BY_SH_COEFFS(bkg, Anomaly,   external_coeffs,  E_bkg_sph)
@@ -511,6 +654,38 @@ CONTAINS
         p_calc_SECS=>CALCULATE_E_FIELD_SECS_WRP
         CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
             p_calc_SECS, p, Ng, E_out)
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_RHS_FOR_IE_SHS_SRC_CART(bkg, Anomaly, PROJ, external_coeffs,  E_out)
+        TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        COMPLEX(DP), INTENT(IN) :: external_coeffs(:,:)
+        COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
+
+        COMPLEX(DP), ALLOCATABLE :: qt_z(:,:,:,:)
+        REAL(DP), ALLOCATABLE ::  W(:)
+        TYPE(SHS_1D_DATA), TARGET :: SHS_1D
+        CLASS(*), POINTER :: p
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_SHS
+        INTEGER ::   N, M, Nrecv
+        INTEGER :: Ng(3)
+        N=SIZE(external_coeffs, 2)
+        Ng(1)=MAX(Anomaly%Pz+2, 2)
+        Ng(2)=MAX(Anomaly%Px+2, 2)
+        Ng(3)=MAX(Anomaly%Py+2, 2)
+        Nrecv=Ng(2)*Ng(3)*Anomaly%Nx*Anomaly%Ny
+        SHS_1D%r_m=GET_MODEL_RADIUS(bkg)
+        CALL GET_QT_AT_GAUSS_NODES(bkg, Ng(1), Anomaly%z, N, 0, qt_z, &
+            SHS_1D%z, W)
+        M=SIZE(SHS_1D%z)
+
+        CALL PREPARE_COEFFS_FOR_E_BY_SHS(N, M, qt_z, external_coeffs, SHS_1D)
+        p=>SHS_1D
+        DEALLOCATE(qt_z)
+        p_calc_SHS=>CALCULATE_E_FIELD_BY_SHS_WRP
+        CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
+            p_calc_SHS, p, Ng, E_out)
     ENDSUBROUTINE
     
     SUBROUTINE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_CART(bkg, Anomaly, PROJ, SPH_MT,  E_out)
@@ -863,7 +1038,7 @@ CONTAINS
                     H( H_THETA, I_theta )-coeffs(0,I_n,2)*PD(I_theta, 0,I_n)
 
                 H( H_R, I_theta)=&
-                    H(I_theta, H_R)-coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
+                    H(H_R, I_theta)-coeffs(0,I_n,3)*PM(I_theta, 0,I_n)
 
                 DO I_m=1, MIN(I_n, N_m)
 
@@ -971,6 +1146,7 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+    
 
 
     SUBROUTINE CALCULATE_RHS_FOR_IE_TIPPERS_SRC(run_data, I_src, SCALARS, E_bkg_sph)

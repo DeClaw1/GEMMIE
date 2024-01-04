@@ -1444,11 +1444,6 @@ CONTAINS
             SELECT CASE (src_type_str)
             CASE(SHS_SOURCE_NAME)
                 Sources(I)%src_type=SHS_SOURCE 
-                IF (.NOT. SPH ) THEN
-                    CALL LOGGER("Source type "//src_type_str//" is inconsistent with CARTESIAN problem")
-                    ierror=I
-                    EXIT SOURCES_LOOP
-                ENDIF
             CASE (RHS_SOURCE_NAME)
                 Sources(I)%src_type=RHS_SOURCE 
             CASE (SECS_SOURCE_NAME)
