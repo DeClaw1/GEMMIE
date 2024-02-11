@@ -578,7 +578,7 @@ PROGRAM PREPARE_RESPONSES
             TYPE (STATION_TYPE) :: Station
             INTEGER :: I, Ib
             CHARACTER(len=:), ALLOCATABLE :: fstr
-            INTEGER :: Nfreq, Ifreq
+            INTEGER :: Nfreq, Ifreq, IERR
             REAL(DP), ALLOCATABLE :: freqs(:), angles(:)
             REAL(DP), ALLOCATABLE :: U_freqs(:)
             COMPLEX(DP), ALLOCATABLE :: resp_vals(:,:)
@@ -591,6 +591,7 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: X_mean, Y_mean
             REAL(DP) :: X_max, Y_max
             REAL(DP) :: X_min, Y_min
+            REAL(DP) :: max_v, max_u
             Z=R_ZERO
             X_mean=R_ZERO
             X_max=-HUGE(R_ONE)
@@ -600,6 +601,8 @@ PROGRAM PREPARE_RESPONSES
             
             Y_max=-HUGE(R_ONE)
             Y_min=HUGE(R_ONE)
+            max_v=R_ZERO
+            max_u=R_ZERO
 
             c=prms%sc
             CALL PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
@@ -637,7 +640,12 @@ PROGRAM PREPARE_RESPONSES
                 ALLOCATE(angles(Nfreq))
 
                 CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
-                CALL READ_VALUES_EDI(fstr, ROT_nm, angles, .TRUE.)
+                CALL READ_VALUES_EDI(fstr, ROT_nm, angles, .TRUE., IERR)
+                IF (IERR/=0) THEN
+                    CALL LOGGER_ERROR('Something wrong in '//TRIM(fin_name(I)))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 2
+                ENDIF
 
                 IF (Rtp==Impedance_Tensor) THEN
                     ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
@@ -715,6 +723,8 @@ PROGRAM PREPARE_RESPONSES
                     ENDIF
             
                     CALL ADD_STATION_DATA(Station, file_id, prms%weight)
+                    max_v=MAX(max_v, MAXVAL(ABS(Station%obs_data(1)%val)))
+                    max_u=MAX(max_v, MAXVAL(ABS(Station%obs_data(1)%W)))
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
                 DEALLOCATE(freqs, resp_vals, resp_var, angles)
@@ -725,6 +735,8 @@ PROGRAM PREPARE_RESPONSES
             CALL PRINTF_LOG('Min and Max X:', [X_min, X_max])
             CALL PRINTF_LOG('Min and Max Y:', [Y_min, Y_max])
             CALL FINALIZE_WORK_WITH_FILE(file_id)
+            CALL PRINTF_LOG('Max absolute value of responses:', max_v)
+            CALL PRINTF_LOG('Max absolute value of uncertainties:', max_u)
         ENDSUBROUTINE
 
         SUBROUTINE UPDATE_MIN_MAX(x0, x_mean, x_max, x_min)
@@ -974,11 +986,13 @@ PROGRAM PREPARE_RESPONSES
 
 
 
-        SUBROUTINE READ_VALUES_EDI(fstr,val_name, val_arr, ignore)
+        SUBROUTINE READ_VALUES_EDI(fstr,val_name, val_arr, ignore, err)
             CHARACTER(len=*), INTENT(IN) :: fstr
             CHARACTER(len=*), INTENT(IN) :: val_name
             REAL(DP), INTENT(OUT) :: val_arr(:)
             LOGICAL, INTENT(IN), OPTIONAL :: ignore
+            INTEGER, INTENT(OUT), OPTIONAl :: err
+            INTEGER :: IERR
             CHARACTER(len=*), PARAMETER :: FC='>'
             INTEGER :: Knm, Keol 
             LOGICAL :: ign
@@ -997,7 +1011,21 @@ PROGRAM PREPARE_RESPONSES
                 ENDIF
             ENDIF
             Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
-            READ(fstr(Keol:),*) val_arr
+            READ(fstr(Keol:), FMT=*, IOSTAT=IERR) val_arr
+            IF (PRESENT(err)) THEN
+                err=IERR
+                IF (err/=0) THEN
+                    CALL LOGGER_ERROR('Something wrong with reading values for '//TRIM(val_name))
+                    CALL PRINTF_ERR(TRIM(val_name)//' size:', SIZE(val_arr))
+                    CALL LOGGER_ERROR('Data string: '//fstr(Keol:))
+                ENDIF
+            ELSEIF (IERR/=0) THEN
+                CALL LOGGER_ERROR('Something wrong with reading values for '//TRIM(val_name))
+                CALL PRINTF_ERR(TRIM(val_name)//' size:', SIZE(val_arr))
+                CALL LOGGER_ERROR('Data string: '//fstr(Keol:))
+                CALL FINALIZE_GEMMIE()
+                STOP 2
+            ENDIF
         ENDSUBROUTINE
 
         FUNCTION GET_INDEX_BY_COORDS(X,Y,Z, B_coords) RESULT(L)

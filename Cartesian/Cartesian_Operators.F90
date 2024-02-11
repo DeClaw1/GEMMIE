@@ -196,12 +196,17 @@ MODULE  CARTESIAN_OPERATORS_MODULE
     PUBLIC :: UPDATE_E_GUESS_BY_SCALING_CART
 CONTAINS 
 
-    SUBROUTINE INIT_PGIEM2G()
+    SUBROUTINE INIT_PGIEM2G(NO_CACHE_OP)
+        LOGICAL, INTENT(IN) :: NO_CACHE_OP
 #ifdef MERGE_PGIEM2G
         PROCEDURE(PGIEM2G_ALLOC),POINTER :: alloc_ptr
         PROCEDURE(PGIEM2G_FREE), POINTER  :: free_ptr
         IF (.NOT. PGIEM2G_INITIATED) THEN
-            alloc_ptr=>GEMMIE_COMPLEX_ALLOCATOR
+            IF (NO_CACHE_OP) THEN
+                alloc_ptr=>GEMMIE_COMPLEX_ALLOCATOR
+            ELSE
+                alloc_ptr=>GEMMIE_COMPLEX_ALLOCATOR_ZERO_TOL
+            ENDIF
             free_ptr=>GEMMIE_COMPLEX_DEALLOCATOR
             CALL PREPARE_PGIEM2G_RUN(alloc_ptr, free_ptr)
             PGIEM2G_INITIATED=.TRUE.
@@ -1146,6 +1151,7 @@ CONTAINS
         RM=SQRT(RM)
         RM(2)=RM(1)/RM(2)
 
+        CALL FREE_GEMMIE_BUFFER(F_guess(1)%A)
         IF (RM(2) >R_ONE) THEN
             E_res=E_bkg
             IF (PRESENT(REL_M)) THEN
@@ -1165,7 +1171,6 @@ CONTAINS
         DO I=1, N_approx
             E_res=E_res+B(I)*E_guess(I)%A
         ENDDO
-        CALL FREE_GEMMIE_BUFFER(F_guess(1)%A)
     ENDSUBROUTINE
 
     SUBROUTINE ALLOCATE_TMP_ARRAYS(E_guess, F_guess)

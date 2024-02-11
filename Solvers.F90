@@ -288,7 +288,7 @@ CONTAINS
             CALL LOAD_RUN_INPUT_FOR_NESTED(run_data_prev, I_n, mpi, run_data)
 
             IF ( .NOT. run_data%solver%SPHERICAL) THEN
-                CALL INIT_PGIEM2G()
+                CALL INIT_PGIEM2G(.TRUE.)
             ENDIF
             
             CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n), run_data)

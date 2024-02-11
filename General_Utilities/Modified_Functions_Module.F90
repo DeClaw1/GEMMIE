@@ -104,7 +104,7 @@ CONTAINS
         IF (z<EXP_ARG_LIMIT .AND. z>-EXP_ARG_LIMIT) THEN
             RES=EXP(z)
         ELSEIF (z<=-EXP_ARG_LIMIT) THEN
-            RES=C_ZERO
+            RES=R_ZERO
         ELSE
             RES=HUGE(RES)+1
         ENDIF

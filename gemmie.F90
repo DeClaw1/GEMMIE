@@ -132,9 +132,6 @@ PROGRAM GEMMIE
 
         CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
         CALL LOAD_RUN_INPUT(run_data, mpi, success)
-        IF ( .NOT. run_data%solver%SPHERICAL) THEN
-            CALL INIT_PGIEM2G()
-        ENDIF
 
         IF ( .NOT. success ) THEN
             CALL LOGGER("Something wrong with input data in "//run_data%input_file)
@@ -144,11 +141,15 @@ PROGRAM GEMMIE
 
         IF ( .NOT. ALLOCATED(run_data%inv_input)) THEN
             IF (run_data%Solver%PROBLEM/=PROBLEM_SPHERICAL_TEST) THEN
+                IF ( .NOT. run_data%solver%SPHERICAL) THEN
+                    CALL INIT_PGIEM2G(.TRUE.)
+                ENDIF
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES(run_data, mpi)
             ELSE
                 CALL RUN_TEST(run_data, mpi)
             ENDIF
         ELSE
+            CALL INIT_PGIEM2G( .NOT. run_data%inv_input%store_kernels)
             CALL SOLVE_INVERSE_PROBLEM(run_data, mpi)
         ENDIF
 
