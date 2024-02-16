@@ -724,7 +724,7 @@ PROGRAM PREPARE_RESPONSES
             
                     CALL ADD_STATION_DATA(Station, file_id, prms%weight)
                     max_v=MAX(max_v, MAXVAL(ABS(Station%obs_data(1)%val)))
-                    max_u=MAX(max_v, MAXVAL(ABS(Station%obs_data(1)%W)))
+                    max_u=MAX(max_u, MAXVAL(ABS(Station%obs_data(1)%W)))
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
                 DEALLOCATE(freqs, resp_vals, resp_var, angles)
