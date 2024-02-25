@@ -50,7 +50,7 @@ CONTAINS
                         ELSE
                             CALL CALCULATE_STAB_GRAD_NORM2(inv_problem%m_data,mpi,&
                                 inv_problem%fwd_problem%run_data%CART_Anomaly,&
-                                stab, stab_grad)
+                                inv_problem%st_work%opt_values, stab, stab_grad)
                         ENDIF
                     CASE(STAB_LAP_NORM)
                         IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
@@ -66,7 +66,7 @@ CONTAINS
                         ELSE
                             CALL CALCULATE_GRAD_NORM2_CART(inv_problem%m_data,mpi,&
                                 inv_problem%fwd_problem%run_data%CART_Anomaly,&
-                                stab, stab_grad, inv_problem%m0)
+                                inv_problem%st_work%opt_values, stab, stab_grad, inv_problem%m0)
                         ENDIF
                     CASE(STAB_LAP_INIT_NORM)
                         IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
@@ -113,10 +113,11 @@ CONTAINS
             ENDIF
         ENDSUBROUTINE
 
-        SUBROUTINE CALCULATE_GRAD_NORM2_CART(m_data, mpi, Anomaly, stab, grad, m0)
+        SUBROUTINE CALCULATE_GRAD_NORM2_CART(m_data, mpi, Anomaly, alpha2, stab, grad, m0)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
             TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            REAL(DP), INTENT(IN) :: alpha2(3)
             REAL(DP), INTENT(OUT) :: stab
             REAL(DP), INTENT(OUT) :: grad(:)
             REAL(DP), INTENT(IN), OPTIONAL :: m0(:)
@@ -138,7 +139,7 @@ CONTAINS
             ENDIF
 
             m_data%sigma2m=M_AS_LOG_SIGMA
-            CALL CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
+            CALL CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, alpha2, stab, grad)
 
             m_data%sigma2m=sigma2m
             m_data%m=m_tmp
@@ -181,10 +182,11 @@ CONTAINS
             ENDDO
         ENDSUBROUTINE
 
-        SUBROUTINE CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, stab, grad)
+        SUBROUTINE CALCULATE_GRAD_NORM2_CART_LOG(m_data, mpi, Anomaly, alpha2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            REAL(DP), INTENT(IN) :: alpha2(3)
             REAL(DP), INTENT(OUT) :: stab
             REAL(DP), INTENT(OUT) :: grad(:)
             INTEGER :: Ix, Iy, Iz
@@ -193,9 +195,9 @@ CONTAINS
             DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
                 DO Ix=1, Anomaly%Nx
                     DO Iz=1, Anomaly%Nz
-                        CALL ADD_DIFF_SQR_ALONG_Z2(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
-                        CALL ADD_DIFF_SQR_ALONG_X2(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
-                        CALL ADD_DIFF_SQR_ALONG_Y2(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
+                        CALL ADD_DIFF_SQR_ALONG_Z2(m_data, Anomaly,  Iz, Ix, Iy, alpha2(1), stab, grad)
+                        CALL ADD_DIFF_SQR_ALONG_X2(m_data, Anomaly,  Iz, Ix, Iy, alpha2(2), stab, grad)
+                        CALL ADD_DIFF_SQR_ALONG_Y2(m_data, Anomaly,  Iz, Ix, Iy, alpha2(3), stab, grad)
                     ENDDO
                 ENDDO
             ENDDO
@@ -242,10 +244,11 @@ CONTAINS
             CALL GET_ARRAY_SUM(grad, mpi)
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_DIFF_SQR_ALONG_Z2(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE ADD_DIFF_SQR_ALONG_Z2(m_data, Anomaly,  Iz, Ix, Iy, alpha2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: alpha2
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
             INTEGER  :: L1, L2, L, Iz1, Iz2
@@ -273,7 +276,7 @@ CONTAINS
                 L2=m_data%mask(Iz2, Ix, Iy)
             ENDIF
 
-            CALL ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L,  L1, L2, Iz, Ix, Iy, stab, grad)
+            CALL ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L,  L1, L2, Iz, Ix, Iy, alpha2, stab, grad)
         ENDSUBROUTINE
 
         SUBROUTINE ADD_DIFF2_ALONG_Z(m_data, Anomaly,  Iz, Ix, Iy, stab, grad, LL)
@@ -333,15 +336,18 @@ CONTAINS
         ENDSUBROUTINE
 
 
-        SUBROUTINE ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L,  L1, L2,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L,  L1, L2,  Iz, Ix, Iy, alpha2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             REAL(DP), INTENT(IN) :: d(2)
             INTEGER, INTENT(IN) :: L1, L2, L, Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: alpha2
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
             REAL(DP) ::  stab2, gr2(-1:1), w0
             w0=m_data%cell_weights(Iz, Ix, Iy)
             CALL  DIFF_SQR_NUN(m_data, d, w0,  L, L1, L2, stab2, gr2)
+            stab2=stab2*alpha2
+            gr2=gr2*alpha2
 
             stab=stab+stab2
             IF (L1>0) grad(L1)=grad(L1)+gr2(-1)
@@ -474,10 +480,11 @@ CONTAINS
             CALL DIFF2_NUN(m_data, d, L, L1, L2, stab, grad)
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_DIFF_SQR_ALONG_X2(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE ADD_DIFF_SQR_ALONG_X2(m_data, Anomaly,  Iz, Ix, Iy, alpha2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: alpha2
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
             INTEGER  :: L1, L2, L
@@ -498,13 +505,14 @@ CONTAINS
                 L2=m_data%mask(Iz, Ix2, Iy)
             ENDIF
 
-            CALL ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L,  L1, L2, Iz, Ix, Iy, stab, grad)
+            CALL ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L,  L1, L2, Iz, Ix, Iy, alpha2, stab, grad)
         ENDSUBROUTINE
 
-        SUBROUTINE ADD_DIFF_SQR_ALONG_Y2(m_data, Anomaly,  Iz, Ix, Iy, stab, grad)
+        SUBROUTINE ADD_DIFF_SQR_ALONG_Y2(m_data, Anomaly,  Iz, Ix, Iy, alpha2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: alpha2
             REAL(DP), INTENT(INOUT) :: stab
             REAL(DP), INTENT(INOUT) :: grad(:)
             INTEGER  :: L1, L2, L, Iy1, Iy2
@@ -525,7 +533,7 @@ CONTAINS
                 L2=GET_L_FOR_NEXT_Iy(m_data, Iz, Ix, Iy)
             ENDIF
             
-            CALL ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L, L1, L2, Iz, Ix, Iy, stab, grad)
+            CALL ADD_DIFF_SQR_INTEGRAL_NUN(m_data, d, L, L1, L2, Iz, Ix, Iy, alpha2, stab, grad)
         ENDSUBROUTINE
 
         SUBROUTINE ADD_DIFF2_ALONG_Y(m_data, Anomaly,  Iz, Ix, Iy, stab, grad, LL)
@@ -568,18 +576,18 @@ CONTAINS
                     stab_work=>inv_problem%st_work)
                 IF (mpi%pr_grp_index==1) THEN
                     SELECTCASE (SK)
-                    CASE(STAB_GRAD_NORM)
-                        CALL MULT_HESSIAN_GRAD_NORM2_CART_CORR(m_data, mpi, &
-                            inv_problem%fwd_problem%run_data%CART_Anomaly, &
-                            stab_work)
+                        CASE(STAB_GRAD_NORM)
+                            CALL MULT_HESSIAN_GRAD_NORM2_CART_CORR(m_data, mpi, &
+                                inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                                stab_work)
 
-                    CASE(STAB_GRAD_INIT_NORM)
-                        CALL MULT_HESSIAN_GRAD_NORM2_CART_CORR(m_data, mpi,  &
-                            inv_problem%fwd_problem%run_data%CART_Anomaly, &
-                            stab_work)
-                    CASE DEFAULT
-                        CALL PRINTF_ERR("HESSIAN CALCULATION IS UNSUPPORTED FOR THE GRADIENT TYPE: ", SK)
-                        STOP 26 
+                        CASE(STAB_GRAD_INIT_NORM)
+                            CALL MULT_HESSIAN_GRAD_NORM2_CART_CORR(m_data, mpi,  &
+                                inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                                stab_work)
+                        CASE DEFAULT
+                            CALL PRINTF_ERR("HESSIAN CALCULATION IS UNSUPPORTED FOR THE GRADIENT TYPE: ", SK)
+                            STOP 26 
                     ENDSELECT 
                     stab_work%work_out=stab_work%work_out*inv_problem%stab_params(2, SK)
                 ENDIF
@@ -627,17 +635,18 @@ CONTAINS
             stab_work%work_in=stab_work%work_in*stab_work%d1log_sig
             stab_work%work_out=R_ZERO
             CALL MULT_HESSIAN_FOR_GRAD_NORM2_CART_LOG_TO_VEC(m_data, mpi, Anomaly, &
-                stab_work%work_in, stab_work%work_out)
+                stab_work%opt_values, stab_work%work_in, stab_work%work_out)
 
             stab_work%work_out=stab_work%work_out*stab_work%d1log_sig
             stab_work%work_out=stab_work%work_out+stab_work%grad_c*stab_work%work_in
         ENDSUBROUTINE
 
 
-        SUBROUTINE MULT_HESSIAN_FOR_GRAD_NORM2_CART_LOG_TO_VEC(m_data, mpi, Anomaly, V_in, V_out)
+        SUBROUTINE MULT_HESSIAN_FOR_GRAD_NORM2_CART_LOG_TO_VEC(m_data, mpi, Anomaly, alpha2, V_in, V_out)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            REAL(DP), INTENT(IN) :: alpha2(3)
             REAL(DP), INTENT(IN) :: V_in(:)
             REAL(DP), INTENT(INOUT) :: V_out(:)
             INTEGER :: Ix, Iy, Iz
@@ -645,19 +654,20 @@ CONTAINS
             DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
                 DO Ix=1, Anomaly%Nx
                     DO Iz=1, Anomaly%Nz
-                        CALL MULT_HESS_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
-                        CALL MULT_HESS_PART_X(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
-                        CALL MULT_HESS_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+                        CALL MULT_HESS_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, alpha2(1), V_in, V_out)
+                        CALL MULT_HESS_PART_X(m_data, Anomaly,  Iz, Ix, Iy, alpha2(2), V_in, V_out)
+                        CALL MULT_HESS_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, alpha2(3), V_in, V_out)
                     ENDDO
                 ENDDO
             ENDDO
             CALL GET_ARRAY_SUM(V_out, mpi)
         ENDSUBROUTINE
 
-        SUBROUTINE MULT_HESS_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+        SUBROUTINE MULT_HESS_PART_Z(m_data, Anomaly,  Iz, Ix, Iy, alpha2, V_in, V_out)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: alpha2
             REAL(DP), INTENT(IN) :: V_in(:)
             REAL(DP), INTENT(INOUT) :: V_out(:)
             INTEGER  :: L1, L2, L, Iz1, Iz2
@@ -685,14 +695,16 @@ CONTAINS
                 L2=m_data%mask(Iz2, Ix, Iy)
             ENDIF
             w0=m_data%cell_weights(Iz, Ix, Iy)
+            w0=w0*alpha2
             CALL MULT_HESSIAN_PART(d, w0, L,  L1, L2, V_in, V_out)
 
         ENDSUBROUTINE
 
-        SUBROUTINE MULT_HESS_PART_X(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+        SUBROUTINE MULT_HESS_PART_X(m_data, Anomaly,  Iz, Ix, Iy, alpha2, V_in, V_out)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: alpha2
             REAL(DP), INTENT(IN) :: V_in(:)
             REAL(DP), INTENT(INOUT) :: V_out(:)
             INTEGER  :: L1, L2, L
@@ -715,13 +727,15 @@ CONTAINS
 
 
             w0=m_data%cell_weights(Iz, Ix, Iy)
+            w0=w0*alpha2
             CALL MULT_HESSIAN_PART(d, w0, L,  L1, L2, V_in, V_out)
         ENDSUBROUTINE
 
-        SUBROUTINE MULT_HESS_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, V_in, V_out)
+        SUBROUTINE MULT_HESS_PART_Y(m_data, Anomaly,  Iz, Ix, Iy, alpha2, V_in, V_out)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
             TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
             INTEGER, INTENT(IN) :: Iz, Ix, Iy
+            REAL(DP), INTENT(IN) :: alpha2
             REAL(DP), INTENT(IN) :: V_in(:)
             REAL(DP), INTENT(INOUT) :: V_out(:)
             INTEGER  :: L1, L2, L, Iy1, Iy2
@@ -743,6 +757,7 @@ CONTAINS
             ENDIF
 
             w0=m_data%cell_weights(Iz, Ix, Iy)
+            w0=w0*alpha2
             CALL MULT_HESSIAN_PART(d, w0, L,  L1, L2, V_in, V_out)
         ENDSUBROUTINE
 

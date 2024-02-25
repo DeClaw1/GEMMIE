@@ -20,6 +20,7 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: work_in(:)
         REAL(DP), ALLOCATABLE :: work_out(:)
         REAL(DP), ALLOCATABLE :: work_dist(:)
+        REAL(DP), ALLOCATABLE :: opt_values(:)
     ENDTYPE
     
     INTEGER, PUBLIC, PARAMETER :: HESSIAN_OL=1

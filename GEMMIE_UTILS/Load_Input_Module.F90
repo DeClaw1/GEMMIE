@@ -717,11 +717,19 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
         
         CALL SET_IF_DEFINED(pinv, "Stabilizer type", run_data%inv_input%Stab_kind)
-        IF (run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
+        IF (run_data%inv_input%Stab_kind==STAB_GRAD_INIT_NORM .OR. run_data%inv_input%Stab_kind==STAB_GRAD_NORM) THEN
+            ALLOCATE(run_data%inv_input%stab_params(3))
+            run_data%inv_input%stab_params=R_ONE
+            CALL SET_IF_DEFINED(pinv, "Stabilizer parameters", run_data%inv_input%stab_params)
+        ELSEIF (run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
             ALLOCATE(run_data%inv_input%stab_params(1))
             run_data%inv_input%stab_params=0.01_DP
             CALL SET_IF_DEFINED(pinv, "Stabilizer parameters", run_data%inv_input%stab_params(1))
+        ELSE
+            ALLOCATE(run_data%inv_input%stab_params(3))
+            run_data%inv_input%stab_params=R_ONE
         ENDIF
+
         SELECTCASE (run_data%inv_input%Stab_kind )
             CASE(STAB_M_DIFF_NORM)
                 CALL LOGGER('Difference from apriori model is used for stabilization')

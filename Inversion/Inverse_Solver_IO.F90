@@ -562,7 +562,8 @@ CONTAINS
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
-                run_data=>inv_problem%fwd_problem%run_data)
+                run_data=>inv_problem%fwd_problem%run_data, &
+                SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind)
 
 
 
@@ -637,6 +638,16 @@ CONTAINS
 
             inv_problem%stab_params(2, STAB_LAP_INIT_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
 
+            CALL ALLOCATE_SAME_SHAPE(inv_problem%fwd_problem%run_data%inv_input%stab_params, &
+                inv_problem%st_work%opt_values)
+            inv_problem%st_work%opt_values=inv_problem%fwd_problem%run_data%inv_input%stab_params
+
+            
+            IF (SK == STAB_GRAD_INIT_NORM .OR. SK == STAB_GRAD_NORM) THEN
+                inv_problem%st_work%opt_values= &
+                    inv_problem%st_work%opt_values/SUM(inv_problem%st_work%opt_values)*3.0_DP
+                CALL PRINTF_LOG('Weights for gradient components:', inv_problem%st_work%opt_values)
+            ENDIF
 #ifndef disable_stabilizers
             inv_problem%stab_params(2, STAB_GRAD_NORM_BKG)=hmin*V0**(R_ONE/R_THREE)/V0
             IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
