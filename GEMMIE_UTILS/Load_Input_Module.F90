@@ -1900,17 +1900,23 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: val(:)
         TYPE(FSON_VALUE), POINTER :: check
         REAL(DP), ALLOCATABLE :: tmp(:)
+        REAL(DP) :: tmp2
         
         CALL FSON_GET(input_data, key, check)
         IF (ASSOCIATED(check)) THEN
-            CALL FSON_GET(input_data, key, tmp)
-            IF (SIZE(tmp)==SIZE(val)) THEN
-                val=tmp
+            IF (IS_ARRAY_VALUE(input_data, key)) THEN
+                CALL FSON_GET(input_data, key, tmp)
+                IF (SIZE(tmp)==SIZE(val)) THEN
+                    val=tmp
+                ELSE
+                    CALL PRINTF_ERR("The length of "//key//" is incorrect: ", SIZE(tmp))
+                    CALL PRINTF_ERR("Correct length: ", SIZE(val))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 19
+                ENDIF
             ELSE
-                CALL PRINTF_ERR("The length of "//key//" is incorrect: ", SIZE(tmp))
-                CALL PRINTF_ERR("Correct length: ", SIZE(val))
-                CALL FINALIZE_GEMMIE()
-                STOP 19
+                CALL FSON_GET(input_data, key, tmp2)
+                val=tmp2
             ENDIF
         ENDIF
     ENDSUBROUTINE
