@@ -33,6 +33,8 @@ PROGRAM SIMPLE_EARTH
     CHARACTER(len=*), PARAMETER ::  land3d="--3D-landmass"
     CHARACTER(len=*), PARAMETER ::  land_un="--uniform-landmass"
 
+    CHARACTER(len=*), PARAMETER ::  log_av="--log-av"
+
     REAL(DP), PARAMETER :: R_EARTH=6371200_DP
 
     INTEGER, PARAMETER :: Ngauss=8
@@ -67,6 +69,7 @@ PROGRAM SIMPLE_EARTH
         CHARACTER(len=:), ALLOCATABLE :: fout
         LOGICAL :: rotate=.FALSE.
         LOGICAL :: ocean_only=.FALSE.
+        LOGICAL :: log_av=.FALSE.
         REAL(DP) :: un_sig=-R_ONE
     ENDTYPE
 
@@ -157,7 +160,8 @@ PROGRAM SIMPLE_EARTH
         CALL EXTRACT_ANOMALY(model_json, mpi, sph_anomaly )
         CALL GET_SIG_BKG_SPH(sph_anomaly, bkg, zz, sig_g)
         ALLOCATE(siga(sph_anomaly%Nr, sph_anomaly%Ntheta, sph_anomaly%Nphi))
-        CALL GET_CONDUCTIVITY_SPH(sph_anomaly, sigma2d, zz, sig_g, siga, max_depth)
+        CALL GET_CONDUCTIVITY_SPH(sph_anomaly, sigma2d, zz,  sig_g, &
+           input%log_av, siga, max_depth)
     ELSE
         CALL LOAD_CART_BKG_AND_ANOMALY(model_json, mpi, bkg,   cart_anomaly)
         CALL LOAD_PROJ_DATA(model_json, pr_data)
@@ -197,9 +201,9 @@ PROGRAM SIMPLE_EARTH
             ENDIF
         ENDIF
         IF (ALLOCATED(xc)) THEN
-            CALL GET_CONDUCTIVITY_CART_NUN(xc, yc, cart_anomaly%z, PROJ, sigma2d,  siga, max_depth)
+            CALL GET_CONDUCTIVITY_CART_NUN(xc, yc, cart_anomaly%z, PROJ, sigma2d, input%log_av, siga, max_depth)
         ELSE
-            CALL GET_CONDUCTIVITY_CART(cart_anomaly, PROJ, sigma2d,  siga, max_depth)
+            CALL GET_CONDUCTIVITY_CART(cart_anomaly, PROJ, sigma2d, input%log_av, siga, max_depth)
         ENDIF
 
     ENDIF
@@ -390,10 +394,11 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE GET_CONDUCTIVITY_SPH(Anomaly, sigma2d, zz, sg_g, siga, max_depth)
+    SUBROUTINE GET_CONDUCTIVITY_SPH(Anomaly, sigma2d, zz, sg_g, log_av, siga, max_depth)
         TYPE(SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: zz(0:), sg_g(:)
+        LOGICAL, INTENT(IN) :: log_av
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Ir, Itheta, Iphi
@@ -404,9 +409,9 @@ CONTAINS
                 DO Ir=1, Anomaly%Nr
                     siga(Ir, Itheta, Iphi) = &
                         GET_CONDUCTIVITY_FOR_SPHERICAL_CELL(sigma2d, &
-                        sg_g(Ir), zz(Ir-1:Ir), &
+                        sg_g(Ir), zz(Ir-1:Ir),  &
                         Anomaly%thetas(Itheta-1:Itheta),&
-                        Anomaly%phis(Iphi-1:Iphi), max_depth)
+                        Anomaly%phis(Iphi-1:Iphi), log_av,max_depth)
                 ENDDO
             ENDDO
         ENDDO
@@ -414,10 +419,11 @@ CONTAINS
         !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
-    SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d,   siga, max_depth)
+    SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d, log_av,  siga, max_depth)
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
+        LOGICAL, INTENT(IN) :: log_av
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Iz, Ix, Iy
@@ -434,7 +440,7 @@ CONTAINS
                         sg0, Anomaly%z(Iz-1:Iz), &
                         Anomaly%dx, Anomaly%dy, &
                         Anomaly%X_origin, Anomaly%Y_origin, &
-                        Ix, Iy, max_depth)
+                        Ix, Iy, log_av, max_depth)
                 ENDDO
             ENDDO
         ENDDO
@@ -442,10 +448,11 @@ CONTAINS
         !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
-    SUBROUTINE GET_CONDUCTIVITY_CART_NUN(xc, yc, zc, PROJ, sigma2d, siga, max_depth)
+    SUBROUTINE GET_CONDUCTIVITY_CART_NUN(xc, yc, zc, PROJ, sigma2d, log_av, siga, max_depth)
         REAL(DP), INTENT(IN) :: xc(0:), yc(0:), zc(0:)
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
+        LOGICAL, INTENT(IN) :: log_av
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Iz, Ix, Iy
@@ -461,7 +468,7 @@ CONTAINS
                         GET_CONDUCTIVITY_FOR_CARTESIAN_CELL_NUN(sigma2d, PROJ, &
                         sg0, zc(Iz-1:Iz), &
                         xc, yc, &
-                        Ix, Iy, max_depth)
+                        Ix, Iy, log_av, max_depth)
                 ENDDO
             ENDDO
         ENDDO
@@ -470,42 +477,58 @@ CONTAINS
     ENDSUBROUTINE
 
     FUNCTION GET_CONDUCTIVITY_FOR_CARTESIAN_CELL(sigma2d, PROJ, sg_g, zz, &
-            dx, dy, X0, Y0, Ix, Iy, max_depth) RESULT(RES)
+            dx, dy, X0, Y0, Ix, Iy, log_av, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(IN) :: zz(2), sg_g
         REAL(DP), INTENT(IN) :: dx, dy, X0, Y0
         INTEGER, INTENT(IN) :: Ix, Iy
+        LOGICAL, INTENT(IN) :: log_av
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         REAL(DP) :: xg(Ngauss), Wx(Ngauss)
         REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
+        REAL(DP) :: v_av
         INTEGER :: Iyg, Ixg
         CALL GET_GAUSS_WEIGHTS_NODES(dx*(Ix-1)-X0, dx*Ix-X0, xg, Wx)
         CALL GET_GAUSS_WEIGHTS_NODES(dy*(Iy-1)-Y0, dy*Iy-Y0, yg, Wy)
         Wx=Wx/dx
         Wy=Wy/dy
         RES=R_ZERO
-        DO Iyg=1, Ngauss
-            DO Ixg=1, Ngauss
-                RES=RES+Wx(Ixg)*Wy(Iyg)*&
-                    GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
-                    xg(Ixg), yg(Iyg), max_depth)
+        IF (log_av) THEN
+            DO Iyg=1, Ngauss
+                DO Ixg=1, Ngauss
+                    v_av=GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
+                        xg(Ixg), yg(Iyg), max_depth)
+                    v_av=LOG(v_av)
+                    RES=RES+Wx(Ixg)*Wy(Iyg)*v_av
+                ENDDO
             ENDDO
-        ENDDO
+            RES=EXP(RES)
+        ELSE
+            DO Iyg=1, Ngauss
+                DO Ixg=1, Ngauss
+                    v_av=GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
+                        xg(Ixg), yg(Iyg), max_depth)
+                    RES=RES+Wx(Ixg)*Wy(Iyg)*v_av
+                ENDDO
+            ENDDO
+        ENDIF
     ENDFUNCTION
 
     FUNCTION GET_CONDUCTIVITY_FOR_CARTESIAN_CELL_NUN(sigma2d, PROJ, sg_g, zz, &
-            xc, yc,  Ix, Iy, max_depth) RESULT(RES)
+            xc, yc,  Ix, Iy, log_av, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
         REAL(DP), INTENT(IN) :: zz(2), sg_g
         REAL(DP), INTENT(IN) :: xc(0:), yc(0:)
         INTEGER, INTENT(IN) :: Ix, Iy
+        LOGICAL, INTENT(IN) :: log_av
         REAL(DP), INTENT(INOUT) :: max_depth
         REAL(DP) :: RES
         REAL(DP) :: xg(Ngauss), Wx(Ngauss)
         REAL(DP) ::  yg(Ngauss), Wy(Ngauss)
+        REAL(DP) :: v_av
         INTEGER :: Iyg, Ixg
         CALL GET_GAUSS_WEIGHTS_NODES(xc(Ix-1), xc(Ix), xg, Wx)
         CALL GET_GAUSS_WEIGHTS_NODES(yc(Iy-1), yc(Iy), yg, Wy)
@@ -514,22 +537,35 @@ CONTAINS
         Wy=Wy/(yc(Iy)-yc(Iy-1))
 
         RES=R_ZERO
-        DO Iyg=1, Ngauss
-            DO Ixg=1, Ngauss
-                RES=RES+Wx(Ixg)*Wy(Iyg)*&
-                    GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
-                    xg(Ixg), yg(Iyg), max_depth)
+        IF (log_av) THEN
+            DO Iyg=1, Ngauss
+                DO Ixg=1, Ngauss
+                    v_av= GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
+                        xg(Ixg), yg(Iyg), max_depth)
+                    v_av=LOG(v_av)
+                    RES=RES+Wx(Ixg)*Wy(Iyg)*v_av
+                ENDDO
             ENDDO
-        ENDDO
+            RES=EXP(RES)
+        ELSE
+            DO Iyg=1, Ngauss
+                DO Ixg=1, Ngauss
+                    v_av= GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz,&
+                        xg(Ixg), yg(Iyg), max_depth)
+                    RES=RES+Wx(Ixg)*Wy(Iyg)*v_av
+                ENDDO
+            ENDDO
+        ENDIF
     ENDFUNCTION
 
-    FUNCTION GET_CONDUCTIVITY_FOR_SPHERICAL_CELL(sigma2d, sg_g, zz, &
-            theta_bnd, phi_bnd, max_depth) RESULT(RES)
+    FUNCTION GET_CONDUCTIVITY_FOR_SPHERICAL_CELL(sigma2d, sg_g, zz,  &
+            theta_bnd, phi_bnd, log_av, max_depth) RESULT(RES)
         TYPE (SIGMA_2D_TYPE), INTENT(IN) :: sigma2d
         REAL(DP), INTENT(IN) :: zz(2), sg_g
         REAL(DP), INTENT(IN) :: theta_bnd(2), phi_bnd(2)
+        LOGICAL, INTENT(IN) :: log_av
         REAL(DP), INTENT(INOUT) :: max_depth
-        REAL(DP) :: RES
+        REAL(DP) :: RES, v_av
         REAL(DP) :: phi_g(Ngauss), Wphi(Ngauss)
         REAL(DP) :: theta_g(Ngauss), Wtheta(Ngauss)
         INTEGER :: Iphi, Itheta
@@ -538,13 +574,26 @@ CONTAINS
         Wtheta=Wtheta/(theta_bnd(2)-theta_bnd(1))
         Wphi=Wphi/(phi_bnd(2)-phi_bnd(1))
         RES=R_ZERO
-        DO Itheta=1, Ngauss
-            DO Iphi=1, Ngauss
-                RES=RES+Wtheta(Itheta)*Wphi(Iphi)*&
-                    GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz,&
-                    theta_g(Itheta), phi_g(Iphi), max_depth)
+        IF (log_av) THEN
+            DO Itheta=1, Ngauss
+                DO Iphi=1, Ngauss
+                    v_av=GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz,&
+                        theta_g(Itheta), phi_g(Iphi), max_depth)
+                    v_av=LOG(v_av)
+                    RES=RES+Wtheta(Itheta)*Wphi(Iphi)*v_av
+                ENDDO
             ENDDO
-        ENDDO
+            RES=EXP(RES)
+        ELSE
+            DO Itheta=1, Ngauss
+                DO Iphi=1, Ngauss
+                    v_av=GET_VERTICAL_AV_COND_SPH(sigma2d, sg_g, zz,&
+                        theta_g(Itheta), phi_g(Iphi), max_depth)
+
+                    RES=RES+Wtheta(Itheta)*Wphi(Iphi)*v_av
+                ENDDO
+            ENDDO
+        ENDIF
        
     ENDFUNCTION
 
@@ -916,6 +965,8 @@ CONTAINS
                     input%rotate=.TRUE.
                 CASE (oc_only)
                     input%ocean_only=.TRUE.
+                CASE (log_av)
+                    input%log_av=.TRUE.
                 CASE (land_un)
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
