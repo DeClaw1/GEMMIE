@@ -52,7 +52,7 @@ PROGRAM RESPONSES2TXT
         CALL  GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fin, Rtp, coords, freqs, vals, W)
         L=4+SIZE(vals,1)*SIZE(vals,2)*2
         IF (ALLOCATED(W)) L=L+SIZE(W,1)*SIZE(W,2)
-        WRITE(out_fmt, '(A I5 A)') '(', L, 'G20.11)'
+        WRITE(out_fmt, '(A, I5, A)') '(', L, 'G20.11)'
         out_fmt=ADJUSTL(out_fmt)
         U=OPEN_FOR_WRITE(fout)
         WRITE(U, *) "%", "HEADER"
@@ -98,7 +98,7 @@ PROGRAM RESPONSES2TXT
                     IF (ALLOCATED(Stations(I)%obs_data(J)%W)) THEN
                         L=L+SIZE(Stations(I)%obs_data(J)%W)
                         Stations(I)%obs_data(J)%W=R_ONE/SQRT(Stations(I)%obs_data(J)%W)
-                        WRITE(out_fmt, '(A I5 A)') '(', L, 'G20.11)'
+                        WRITE(out_fmt, '(A, I5, A)') '(', L, 'G20.11)'
                         out_fmt=ADJUSTL(out_fmt)
                         IF (L2==2) THEN
                             WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &
@@ -110,7 +110,7 @@ PROGRAM RESPONSES2TXT
                                 TRANSPOSE(Stations(I)%obs_data(J)%W)
                         ENDIF
                     ELSE
-                        WRITE(out_fmt, '(A I5 A)') '(', L, 'G20.11)'
+                        WRITE(out_fmt, '(A, I5, A)') '(', L, 'G20.11)'
                         out_fmt=ADJUSTL(out_fmt)
                         IF (L2==2) THEN
                             WRITE(U, FMT=TRIM(out_fmt)) Stations(I)%obs_data(J)%freq, &

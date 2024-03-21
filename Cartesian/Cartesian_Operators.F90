@@ -37,7 +37,11 @@ MODULE  CARTESIAN_OPERATORS_MODULE
 
 #ifdef USE_PGIEM2G
     USE PGIEM2G_API_MODULE, ONLY:&
+#ifndef intel_compiler
         PREPARE_PGIEM2G_RUN, &
+#else
+        INIT_PGIEM2G_INTEL, &
+#endif
         PGIEM2G_PREPARE_OPERATOR_A2A=>PREPARE_OPERATOR_A2A, &
         PGIEM2G_PREPARE_OPERATOR_S2A=>PREPARE_OPERATOR_S2A, &
         PGIEM2G_Set_Freq=>Set_Freq,&
@@ -202,6 +206,7 @@ CONTAINS
         PROCEDURE(PGIEM2G_ALLOC),POINTER :: alloc_ptr
         PROCEDURE(PGIEM2G_FREE), POINTER  :: free_ptr
         IF (.NOT. PGIEM2G_INITIATED) THEN
+#ifndef intel_compiler
             IF (NO_CACHE_OP) THEN
                 alloc_ptr=>GEMMIE_COMPLEX_ALLOCATOR
             ELSE
@@ -209,6 +214,10 @@ CONTAINS
             ENDIF
             free_ptr=>GEMMIE_COMPLEX_DEALLOCATOR
             CALL PREPARE_PGIEM2G_RUN(alloc_ptr, free_ptr)
+#else
+            CALL INIT_PGIEM2G_INTEL(NO_CACHE_OP)
+#endif
+
             PGIEM2G_INITIATED=.TRUE.
         ENDIF
 #endif

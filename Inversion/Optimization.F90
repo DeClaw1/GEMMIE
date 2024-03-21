@@ -945,9 +945,9 @@ CONTAINS
         INTEGER :: Ndir
         CHARACTER(len=512) :: msg
         Ndir=ABS(Kl/K_max)
-        WRITE (msg, '(A I5 A)' ) 'Line search for ', Ndir,  ' directions failed' 
+        WRITE (msg, '(A, I5.5, A)' ) 'Line search for ', Ndir,  ' directions failed' 
         CALL LOGGER(msg, U)
-        WRITE (msg, '(A I5 )' ) 'Max number of steps per line search: ', K_max 
+        WRITE (msg, '(A, I5)' ) 'Max number of steps per line search: ', K_max 
         CALL LOGGER(msg, U)
     ENDSUBROUTINE
 
