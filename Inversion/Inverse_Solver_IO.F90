@@ -457,6 +457,7 @@ CONTAINS
                 IF ( .NOT. ALLOCATED(m0)) THEN
                     ALLOCATE(m0(SIZE(m_data%m)))
                     m0=m_data%m
+                    IF (ALLOCATED(m_data%m_weights)) m0=m0*m_data%m_weights
                 ENDIF
                 IF (SK /= STAB_M_DIFF_NORM) THEN
                     DO I=1, SIZE(m_data%m)
