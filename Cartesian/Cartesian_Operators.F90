@@ -1260,12 +1260,51 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE SOLVE_CMPLX_SLE(A,fx)
-        COMPLEX(DP), INTENT(IN) :: A(:,:)
+        COMPLEX(DP), INTENT(INOUT) :: A(:,:)
         COMPLEX(DP), INTENT(INOUT) :: fx(:)
         INTEGER :: IPIV(SIZE(fx)), N, info
         N=SIZE(fx)
         CALL ZGESV(N, 1, A, N, IPIV, fx, N, info)
         IF (info/=0) THEN
+            CALL PSEUDO_SOLVE_CMPLX_SLE(A,  fx)
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE PSEUDO_SOLVE_CMPLX_SLE(A,  B)
+        COMPLEX(DP), INTENT(INOUT) :: A(:, :)
+        COMPLEX(DP), INTENT(INOUT) :: B(:)
+        REAL(DP) :: RCOND
+        INTEGER  :: INFO
+        INTEGER :: RANK, LWORK, I_TMP(2), LDB, LRWORK
+        COMPLEX(DP), ALLOCATABLE :: WORK(:)
+        REAL(DP), ALLOCATABLE :: RWORK(:), S(:)
+        REAL(DP) ::D_TMP(2)
+        COMPLEX(DP) :: C_TMP(2)
+        INTEGER, ALLOCATABLE :: IWORK(:)
+        INTEGER :: Neq, Nu, N_rhs
+
+        Neq=SIZE(A, 1)
+        Nu=SIZE(A, 2)
+        N_rhs=1
+        RCOND=-1
+        ALLOCATE(S(MIN(Neq, Nu)))
+
+        D_TMP=R_ZERO
+        I_TMP=-1
+        LDB=MAX(Neq, Nu)
+        CALL  ZGELSD   ( Neq, Nu, N_rhs, A, Neq, B, LDB, S, RCOND, &
+            RANK, C_TMP, -1, D_TMP, I_TMP, INFO)
+        LWORK=CEILING(ABS(C_TMP(1)))
+        LRWORK=CEILING(D_TMP(1))
+        ALLOCATE(IWORK(I_TMP(1)))
+        ALLOCATE(WORK(LWORK))
+        ALLOCATE(RWORK(LRWORK))
+        S=R_ZERO
+        WORK=R_ZERO
+        IWORK=0
+        CALL  ZGELSD (Neq, Nu, N_rhs, A, Neq, B, LDB, S, RCOND, &
+            RANK, WORK, LWORK, RWORK, IWORK, INFO)
+        IF (INFO/=0) THEN
             PRINT*, info
             PRINT*, "Something wrong in ", __FILE__, "at", __LINE__
             STOP 34
