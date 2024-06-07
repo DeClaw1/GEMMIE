@@ -1286,7 +1286,7 @@ CONTAINS
         Neq=SIZE(A, 1)
         Nu=SIZE(A, 2)
         N_rhs=1
-        RCOND=-1
+        RCOND=1e-6_DP
         ALLOCATE(S(MIN(Neq, Nu)))
 
         D_TMP=R_ZERO
