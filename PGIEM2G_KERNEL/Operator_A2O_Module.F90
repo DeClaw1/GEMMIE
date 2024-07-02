@@ -153,11 +153,15 @@ CONTAINS
         TYPE(C_PTR)::fft_buff_out
         INTEGER(C_INTPTR_T)::buff_len
         INTEGER::Nx2,Ny2,Ny_loc,Nx2Ny_loc
+#ifdef USE_FFTW_OPENMP
         INTEGER::NT!,OMP_GET_MAX_THREADS
+#endif
         INTEGER::Nc,Nr,Nr3,Nd
         IF (rc_op%fftw_threads_ok) THEN
+#ifdef USE_FFTW_OPENMP
             NT=OMP_GET_MAX_THREADS()
             CALL FFTW_PLAN_WITH_NTHREADS(NT)
+#endif
         ENDIF
         Nx2=2*rc_op%Nx
         Ny2=2*rc_op%Ny

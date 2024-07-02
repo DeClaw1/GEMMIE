@@ -282,11 +282,15 @@ CONTAINS
         INTEGER(C_INTPTR_T)::buff_len
         INTEGER::Nx,Nx2,Nz,Nd,Ny_loc
         INTEGER::Nx2Ny_loc,Px,Py,Nu
+#ifdef USE_FFTW_OPENMP
         INTEGER::NT!,OMP_GET_MAX_THREADS
+#endif
         INTEGER(MPI_CTL_KIND)::Np,IERROR
         IF (ie_op%fftw_threads_ok) THEN
+#ifdef USE_FFTW_OPENMP
             NT=OMP_GET_MAX_THREADS()
             CALL FFTW_PLAN_WITH_NTHREADS(NT)
+#endif
         ENDIF
 
         Nz=ie_op%col%Nz

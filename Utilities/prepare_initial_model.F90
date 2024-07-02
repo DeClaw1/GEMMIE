@@ -735,25 +735,19 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: W(:,:,:)
         INTEGER ::  Ix, Iy, Iz, Nc
         REAL(DP) :: x0, y0, z0
-        REAL(DP) :: s, s_r, s_max, R2_th, s0
+        REAL(DP) :: s, s_max, R2_th
 
         s_max=R_ZERO
         R2_th=anomaly%dx**2+anomaly%dy**2
         R2_th=R2_th/1e4_DP;
         Nc=SIZE(coords, 2)
-        s0=SQRT(R2_th)*Nc
         DO Iy=1, anomaly%Ny
             y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
             DO Ix=1, anomaly%Nx
                 x0=-anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
-                s_r=MINVAL((x0-coords(1,:))**2+(y0-coords(2,:))**2)
-                IF (s_r<R2_th) THEN
-                    W(:, Ix, Iy)=s0**pow(1)
-                ELSE
-                    s=SUM( R_ONE/SQRT((x0-coords(1,:))**2+(y0-coords(2,:))**2))
-                    s=Nc/s
-                    W(:, Ix, Iy)=s**pow(1)
-                ENDIF
+                s=SUM( R_ONE/SQRT(R2_th+(x0-coords(1,:))**2+(y0-coords(2,:))**2))
+                s=Nc/s
+                W(:, Ix, Iy)=s**pow(1)
             ENDDO
         ENDDO
         DO Iz=1, anomaly%Nz
