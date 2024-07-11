@@ -46,7 +46,7 @@ PROGRAM CALC_GLOBAL_RESPONSES
 
         U=OPEN_FOR_WRITE(fout_nm)
         WRITE(out_fmt, '(I15)') 1+2*Nmax
-        out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G35.16)"
+        out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G30.16E3)"
         DO I=1, SIZE(freqs)
             WRITE(U, out_fmt) freqs(I), Q(:, I)
         ENDDO
@@ -57,7 +57,7 @@ PROGRAM CALC_GLOBAL_RESPONSES
         DO J=1,3
             U=OPEN_FOR_WRITE(PREF(J)//fout_nm)
             WRITE(out_fmt, '(I15)') 1+2*Nmax
-            out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G35.16)"
+            out_fmt="("//TRIM(ADJUSTL(out_fmt))//"G30.16E3)"
             DO I=1, SIZE(freqs)
                 WRITE(U, out_fmt) freqs(I), C(:,:,J, I)
             ENDDO

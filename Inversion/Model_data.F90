@@ -640,7 +640,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT), ALLOCATABLE, OPTIONAL :: m0(:)
         INTEGER :: L, MV, sig2m_file, sig2m_solver
         LOGICAL:: sig2m_leg
-        LOGICAL :: chk_w, chk_m0
+        LOGICAL :: chk_w, chk_m0, chk_mw
         TYPE(BND_TYPE) :: u_bnd, l_bnd
         CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
         CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
@@ -703,13 +703,22 @@ CONTAINS
                     m_data%u_bnd=m_data%u_bnd/m_data%m_weights
                     m_data%l_bnd=m_data%l_bnd/m_data%m_weights
                 ENDIF
+                chk_mw=.TRUE.
             ENDIF
             chk_w=OBJECT_EXISTS(file_id, SW_NAME)
             chk_m0=OBJECT_EXISTS(file_id, M_REF_NAME)
         ENDIF
         
+        CALL BROADCAST(chk_mw, mpi)
         CALL BROADCAST(chk_w, mpi)
         CALL BROADCAST(chk_m0, mpi)
+        
+        IF (chk_mw) THEN
+            IF (.NOT. mpi%master) THEN
+                ALLOCATE(m_data%m_weights(1:L))
+            ENDIF
+            CALL BROADCAST(m_data%m_weights, mpi)
+        ENDIF
 
         IF (chk_m0 .AND. PRESENT(m0)) THEN
             ALLOCATE(m0(L))

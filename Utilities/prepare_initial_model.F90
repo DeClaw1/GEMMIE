@@ -41,6 +41,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     CHARACTER(len=*), PARAMETER :: flag_wt_2D="--weights-by-dist-2D"
     CHARACTER(len=*), PARAMETER :: flag_wt_3D="--weights-by-dist-3"
     CHARACTER(len=*), PARAMETER :: flag_wt_pow="--weights-by-dist-pow"
+    CHARACTER(len=*), PARAMETER :: flag_m_pow="--m-scaling-pow"
 
     TYPE INPUT_INIT_MODEL
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -56,7 +57,7 @@ PROGRAM PREPARE_INITIAL_MODEL
         REAL(DP), ALLOCATABLE :: coords(:,:)
         INTEGER :: Nz_fix=-1
         LOGICAL :: rescale_m=.FALSE.
-        REAL(DP):: m_weights_pow=R_ZERO
+        REAL(DP):: m_weights_pow(2)=R_ZERO
     ENDTYPE
 
 
@@ -163,10 +164,19 @@ PROGRAM PREPARE_INITIAL_MODEL
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
         CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights, &
             input%weight_cells_pow)
+    ELSEIF (input%rescale_m) THEN
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+        CALL INV_DISTANCES_FOR_SCALING(anomaly, input%coords, &
+          input%m_weights_pow, m_data%cell_weights)
     ENDIF
    
     IF (input%rescale_m  ) THEN
-        CALL RESCALE_M_BY_CW(m_data)
+        IF (ANY(input%m_weights_pow>R_ZERO)) THEN
+            CALL RESCALE_M_BY_CW2(m_data)
+            DEALLOCATE(m_data%cell_weights)
+        ELSE
+            CALL RESCALE_M_BY_CW(m_data)
+        ENDIF
     ENDIF
 
     m_data%sigma2m=M_AS_LOG_SIGMA
@@ -314,6 +324,26 @@ CONTAINS
         m_data%m_weights=m_data%m_weights/w
     ENDSUBROUTINE
 
+    SUBROUTINE RESCALE_M_BY_CW2(m_data)
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        INTEGER :: Ix, Iy, Iz, L
+        REAL(DP) :: w
+        IF (.NOT. ALLOCATED (m_data%cell_weights)) RETURN
+        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
+        ALLOCATE(m_data%m_weights(SIZE(m_data%m)))
+        m_data%m_weights=R_ZERO
+        DO Iy=1, SIZE(m_data%mask,3)
+            DO Ix=1, SIZE(m_data%mask,2)
+                DO Iz=1, SIZE(m_data%mask,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        w=m_data%cell_weights(Iz, Ix, Iy)
+                        m_data%m_weights(L)=m_data%m_weights(L)+w
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
 
 
     SUBROUTINE FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
@@ -543,6 +573,21 @@ CONTAINS
                         CALL GET_COMMAND_ARGUMENT(I, arg)
                         CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), input%coords)
                     ENDIF
+                CASE (flag_m_pow)
+                    input%weight_cells_3D=.FALSE.
+                    input%weight_cells_2D=.FALSE.
+                    input%rescale_m=.TRUE.
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%m_weights_pow(1)
+                    I=I+1
+                    CALL GET_COMMAND_ARGUMENT(I, arg)
+                    READ(arg, *) input%m_weights_pow(2)
+                    IF (.NOT. ALLOCATED(input%coords)) THEN
+                        I=I+1
+                        CALL GET_COMMAND_ARGUMENT(I, arg)
+                        CALL GET_COORDS_FOR_ALL_STATIONS(TRIM(arg), input%coords)
+                    ENDIF
                 CASE (flag_sig0)
                     I=I+1
                     CALL GET_COMMAND_ARGUMENT(I, arg)
@@ -681,6 +726,35 @@ CONTAINS
             ENDDO
         ENDDO
         W=W/SUM(W)
+    ENDSUBROUTINE
+    
+    SUBROUTINE INV_DISTANCES_FOR_SCALING(anomaly, coords,  pow, W)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        REAL(DP), INTENT(IN) ::  pow(2)
+        REAL(DP), INTENT(IN) :: coords(:,:)
+        REAL(DP), INTENT(OUT) :: W(:,:,:)
+        INTEGER ::  Ix, Iy, Iz, Nc
+        REAL(DP) :: x0, y0, z0
+        REAL(DP) :: s, s_max, R2_th
+
+        s_max=R_ZERO
+        R2_th=anomaly%dx**2+anomaly%dy**2
+        R2_th=R2_th/1e4_DP;
+        Nc=SIZE(coords, 2)
+        DO Iy=1, anomaly%Ny
+            y0=-anomaly%Y_origin+(Iy+R_HALF)*anomaly%dy
+            DO Ix=1, anomaly%Nx
+                x0=-anomaly%X_origin+(Ix+R_HALF)*anomaly%dx
+                s=SUM( R_ONE/SQRT(R2_th+(x0-coords(1,:))**2+(y0-coords(2,:))**2))
+                s=Nc/s
+                W(:, Ix, Iy)=s**pow(1)
+            ENDDO
+        ENDDO
+        DO Iz=1, anomaly%Nz
+            z0=SUM(anomaly%z(Iz-1:Iz))/R_TWO
+            W(Iz, :, :)=W(Iz, :, :)*z0**pow(2)
+        ENDDO
+        W=W/SUM(W)*anomaly%Ny*anomaly%Nx*anomaly%Nz
     ENDSUBROUTINE
 
 
