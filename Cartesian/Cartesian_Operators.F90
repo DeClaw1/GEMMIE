@@ -968,7 +968,7 @@ CONTAINS
     SUBROUTINE GET_CONDUCTIVITY_FACTOR(A2A_OP)
         TYPE(OPERATOR_D2D_MATCH_CART), TARGET, INTENT(IN) :: A2A_OP
         TYPE (DIAG_PRECOND_DATA), POINTER :: PREC_D
-        INTEGER :: N, Nz, N3(3), L
+        INTEGER :: N,  N3(3), L
         INTEGER :: Ix, Iy, Iz
         COMPLEX(DP) :: asiga, dsig
         COMPLEX(DP), POINTER :: p4(:, :, :, :), p(:)

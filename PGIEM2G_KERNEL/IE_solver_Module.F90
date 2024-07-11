@@ -174,9 +174,7 @@ MODULE IE_SOLVER_MODULE
         INTEGER(MPI_CTL_KIND),TARGET::comm
         TYPE(C_PTR)::pcomm
         INTEGER(MPI_CTL_KIND):: IERROR
-        REAL(8)::time1,time2
         REAL(8)::full_time
-        CHARACTER(LEN=*), PARAMETER  :: info_fmt = "(A, I6, A, ES10.2E2)"
         CHARACTER(LEN=2048,KIND=C_CHAR)::message 
         INTEGER::Nloc
         TYPE(GMRES_PARAMETERS)::params
@@ -227,7 +225,8 @@ MODULE IE_SOLVER_MODULE
         CALL SET_DP_INSTANCE(seq_solver,pA%C)
 #endif
 
-        WRITE (message,*) 'Solver needs',Length*16.0/1024/1024/1024, 'Gb for workspace'
+        WRITE (message,*) 'Solver needs', &
+            REAL(Length, DOUBLEPARM) *16.0/1024/1024/1024, 'Gb for workspace'
     
         CALL LOGGER(message)
         Length=Nloc
@@ -380,7 +379,6 @@ MODULE IE_SOLVER_MODULE
 #else
     TYPE(VOID_WRAPPER), INTENT(IN) :: A
 #endif
-    COMPLEX(REALPARM),TARGET::tmp(K)
     INTEGER(MPI_CTL_KIND):: IERROR,comm,KK
     REAL(DOUBLEPARM)::time1,time2
     INTEGER::N

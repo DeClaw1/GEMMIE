@@ -119,14 +119,6 @@ CONTAINS
 
     ENDFUNCTION
 
-    PURE FUNCTION GET_MODIFIED_R_BESSEL(z,R,N) RESULT(RES) 
-        COMPLEX(DP),INTENT(IN)::z,R(0:)
-        INTEGER,INTENT(IN)::N
-        COMPLEX(DP)::RES
-        COMPLEX(DP)::T
-        T=C_TWO*N+C_THREE
-        RES=R(N+1)/T/(T-z*z*R(N+1))
-    ENDFUNCTION
 
     !###################################        HANKEL        ################################################!
 
@@ -163,14 +155,6 @@ CONTAINS
         RES=C_ONE-C_IONE*z
     ENDFUNCTION
 
-
-    PURE FUNCTION GET_MODIFIED_R_HANKEL(z,R,N) RESULT(RES) 
-        COMPLEX(DP),INTENT(IN)::z,R(0:)
-        INTEGER,INTENT(IN)::N
-        COMPLEX(DP)::RES
-
-        RES=-C_ONE/R(N-1)
-    ENDFUNCTION
     !------------------------------------------------------------------------------------------------------------------------!
     PURE FUNCTION COMPUTE_M(z,N) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::z

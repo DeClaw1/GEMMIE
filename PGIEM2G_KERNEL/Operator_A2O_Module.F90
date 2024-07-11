@@ -50,11 +50,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND),INTENT(IN)::comm 
         LOGICAL,INTENT(IN)::fftw_threads_ok
         TYPE(OPERATOR_C_PTR),OPTIONAL,INTENT(IN)::cptrs
-        INTEGER::Nx,Ny,Nz,Nd
-        INTEGER::Nx2,Ny2,Nc,Nr3,Nopt
         INTEGER(MPI_CTL_KIND)::Np,IERROR
-        TYPE(C_PTR)::p1,p2
-        INTEGER::NT
         
         IF (PRESENT(cptrs)) THEN
             rc_op%cptrs=cptrs
@@ -83,9 +79,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND),INTENT(IN)::comm 
         TYPE(MPI_POSITION_TYPE)::mpi
         INTEGER::Nx,Ny,Nz
-        INTEGER::Nx2,Ny2,Nc
         INTEGER(MPI_CTL_KIND)::IERROR
-        INTEGER::Nrd,I,Nm,Nr,Na
 
         Nx=anomaly%Nx
         Ny=anomaly%Ny
@@ -122,11 +116,11 @@ CONTAINS
 
 
     SUBROUTINE  SET_KERNEL_POINTERS(rc_op)
-        TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
-        COMPLEX(REALPARM),POINTER:: ptr(:)
-        INTEGER::Nx,Ny,Nd,NxHalf,Lx,Ly
-        INTEGER::NxNy_loc,N1,N2
-        INTEGER::Nr,Nx2
+        TYPE(OPERATOR_A2O), INTENT(INOUT)::rc_op
+        COMPLEX(REALPARM), POINTER:: ptr(:)
+        INTEGER::Nd
+        INTEGER:: N1, N2
+        INTEGER::Nr, Nx2
         CALL C_F_POINTER(rc_op%cptrs%kernel,ptr,(/rc_op%cptrs%kernel_length/))
         ptr=C_ZERO
 
@@ -207,7 +201,6 @@ CONTAINS
         TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
         INTEGER::Ir
 
-        INTEGER(MPI_CTL_KIND)::IERROR
         REAL(8)::time1,time2
         !!!! ----------------------ATTENTION DIRTY TRICK with output of CalcDistributedFourier(rc_op%DFD_*,FFT_FWD) -----------!!!!
         time1=GetTime()

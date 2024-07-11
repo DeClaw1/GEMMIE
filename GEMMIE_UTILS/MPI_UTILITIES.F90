@@ -446,7 +446,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(INOUT):: new_mpi
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND):: IERROR, new_comm
-        INTEGER :: Icolor, Ngrp
+        INTEGER :: Icolor
         IF (N_size<=1) THEN
             new_mpi=mpi
             RETURN
@@ -1664,7 +1664,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: N
         INTEGER(MPI_CTL_KIND), INTENT(IN) :: D_type
 #ifdef USE_MPI
-        INTEGER :: loc_shift, II_b(2), II(2), I
+        INTEGER :: loc_shift, II_b(2),  I
         INTEGER :: chunk
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER :: msg_size, max_buff_size
@@ -1708,14 +1708,13 @@ CONTAINS
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
         INTEGER(MPI_CTL_KIND)  :: REQUESTS_SENDER(mpi%comm_size)
-        INTEGER(MPI_CTL_KIND)  :: REQUESTS_RECIEVER(mpi%comm_size)
 
         INTEGER :: I_req_send, I_req_recv
         INTEGER :: loc_lengths(0: mpi%comm_size-1)
         INTEGER :: I, tot_len 
         INTEGER :: II(2), II_b(2), II_a
         INTEGER (MPI_CTL_KIND) :: Isend(2), Irecv(2)
-        INTEGER ::  chunk, loc_shift, same_proc_chunk(2)
+        INTEGER ::  chunk, loc_shift
 
         loc_lengths(mpi%me)=loc_len
 #ifdef print_wait
@@ -1819,12 +1818,11 @@ CONTAINS
         INTEGER, INTENT(OUT) :: I_req_send
 #ifdef USE_MPI
         INTEGER(MPI_CTL_KIND) :: IERROR
-        INTEGER(MPI_CTL_KIND)  :: REQUESTS_RECIEVER(mpi%comm_size)
         INTEGER :: I_req_recv
         INTEGER :: I, tot_len, loc_len 
         INTEGER :: II(2), II_b(2), II_a
         INTEGER(MPI_CTL_KIND) :: Isend(2), Irecv(2)
-        INTEGER::  chunk, loc_shift, same_proc_chunk(2)
+        INTEGER::  chunk, loc_shift
         INTEGER :: loc_len_B
         INTEGER :: N1
 
@@ -2628,9 +2626,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
         INTEGER, INTENT(IN) :: Isend, Irecv, Stag
 #ifdef USE_MPI
-        INTEGER    STATUS(MPI_STATUS_SIZE), IERROR
         CALL SEND_RECV_INTEGER_ARRAY_N(SIZE(Ain), Ain, mpi, Isend,  Irecv, Stag, Aout)
-
 #endif
     ENDSUBROUTINE
 
@@ -2663,9 +2659,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi 
         INTEGER, INTENT(IN) :: Isend, Irecv, Stag
 #ifdef USE_MPI
-        INTEGER    STATUS(MPI_STATUS_SIZE), IERROR
         CALL SEND_RECV_REAL_ARRAY_N(SIZE(Ain), Ain, mpi, Isend,  Irecv, Stag, Aout)
-
 #endif
     ENDSUBROUTINE
 
@@ -3406,7 +3400,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
         INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
 
-        INTEGER :: I, Na, Np,  M_in(2), M_out(2),  I_precv, I_recv, Isr
+        INTEGER :: I, Na, Np,  M_out(2),  I_precv, I_recv, Isr
         INTEGER :: N_in_st
         LOGICAL :: me_in_out
 
@@ -3664,7 +3658,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
         INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
 
-        INTEGER :: I, Na, Np,  M_in(2), M_out(2),  I_precv, I_recv, Isr
+        INTEGER :: I, Na, Np,   M_out(2),  I_precv, I_recv, Isr
         INTEGER :: N_in_st
         LOGICAL :: me_in_out
 
@@ -3876,7 +3870,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
         INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
 
-        INTEGER :: I, N,  M_in(2), M_out(2), L2, I_precv, I_recv, Isr
+        INTEGER :: I, M_in(2), M_out(2), L2, I_precv, I_recv, Isr
 
         L2=SIZE(A,2)
         CALL GET_SUM(L2, mpi%comm)
@@ -3925,7 +3919,7 @@ CONTAINS
         INTEGER(MPI_CTL_KIND)  :: send_requests(SIZE(A, 2))
         INTEGER(MPI_CTL_KIND)  :: recv_requests(SIZE(A_out, 2))
 
-        INTEGER :: I, N,  M_in(2), M_out(2), L2, I_precv, I_recv, Isr
+        INTEGER :: I,  M_in(2), M_out(2), L2, I_precv, I_recv, Isr
 
         L2=SIZE(A,2)
         CALL GET_SUM(L2, mpi%comm)

@@ -245,7 +245,6 @@ CONTAINS
     SUBROUTINE BKG_TO_VERTICAL_DOMAIN(bkg,col)
         TYPE(BKG_DATA_TYPE),INTENT(IN)::bkg
         TYPE(VERTICAL_DOMAIN),INTENT(INOUT)::col
-        INTEGER::N
         col%bkg=bkg
     ENDSUBROUTINE
 
@@ -336,17 +335,17 @@ CONTAINS
 
     SUBROUTINE CALC_FFT_OF_TENSOR_COMPONENT(DFD,mpi,xb,N,Ipy,comp,sx,sy,G)
         TYPE(DistributedFourierData),TARGET,INTENT(INOUT)::DFD
-        TYPE(MPI_POSITION_TYPE),INTENT(IN)::mpi
-        COMPLEX(REALPARM),INTENT(INOUT)::G(1:,1:,1:,1:,1:)
-        INTEGER,INTENT(IN)::N,xb,Ipy,comp
-        COMPLEX(REALPARM),INTENT(IN)::sx,sy
-        COMPLEX(REALPARM),POINTER::p_in(:,:,:)
-        COMPLEX(REALPARM),POINTER::p_out(:,:,:)
-        COMPLEX(REALPARM)::tmp(DFD%Nc),s,ss
-        INTEGER::M,Nd3,Nx,l
-        INTEGER::Iz,Ix,Iy
-        INTEGER::NxHalf,xfirst,xlast,Ny_loc
-        INTEGER(MPI_CTL_KIND)::proc,recv_start,data_length
+        TYPE(MPI_POSITION_TYPE), INTENT(IN)::mpi
+        COMPLEX(REALPARM), INTENT(INOUT)::G(1:, 1:, 1:, 1:, 1:)
+        INTEGER, INTENT(IN)::N, xb, Ipy, comp
+        COMPLEX(REALPARM), INTENT(IN)::sx, sy
+        COMPLEX(REALPARM), POINTER::p_in(:, :, :)
+        COMPLEX(REALPARM), POINTER::p_out(:, :, :)
+        COMPLEX(REALPARM)::tmp(DFD%Nc), s, ss
+        INTEGER::M, Nd3, Nx, l
+        INTEGER::Ix, Iy
+        INTEGER::NxHalf, xfirst, xlast, Ny_loc
+        INTEGER(MPI_CTL_KIND)::proc, recv_start, data_length
 
         INTEGER(MPI_CTL_KIND)::requests(2),IERROR
         Nx=DFD%Nx/2
@@ -421,17 +420,17 @@ CONTAINS
         ENDDO
     END SUBROUTINE
 
-    SUBROUTINE GATHER_TIMERS(mpi,message,time_all,time,counter,DETAILED_INFO)
-        TYPE(MPI_POSITION_TYPE),INTENT(IN)::mpi
-        CHARACTER(LEN=*),INTENT(IN)::message
-        REAL(DOUBLEPARM),INTENT(INOUT)::time_all,time(4)
-        TYPE(OPERATOR_COUNTER_TYPE),INTENT(INOUT)::counter
-        PROCEDURE(PRINT_KERNEL_CALC_TIME),POINTER,OPTIONAL,INTENT(IN)::DETAILED_INFO
-        REAL(DOUBLEPARM)::time_min(4),time_max(4),other
+    SUBROUTINE GATHER_TIMERS(mpi, message, time_all, time, counter, DETAILED_INFO)
+        TYPE(MPI_POSITION_TYPE), INTENT(IN)::mpi
+        CHARACTER(LEN=*), INTENT(IN)::message
+        REAL(DOUBLEPARM), INTENT(INOUT)::time_all, time(4)
+        TYPE(OPERATOR_COUNTER_TYPE), INTENT(INOUT)::counter
+        PROCEDURE(PRINT_KERNEL_CALC_TIME), POINTER, OPTIONAL, INTENT(IN)::DETAILED_INFO
+        REAL(DOUBLEPARM)::time_min(4), time_max(4), other
         INTEGER(MPI_CTL_KIND)::IERROR
 #ifdef internal_timer
-        CALL MPI_REDUCE(time,time_min,4,MPI_DOUBLE,MPI_MIN,mpi%master_proc,mpi%comm,IERROR)
-        CALL MPI_REDUCE(time,time_max,4,MPI_DOUBLE,MPI_MAX,mpi%master_proc,mpi%comm,IERROR)
+        CALL MPI_REDUCE(time, time_min, 4, MPI_DOUBLE, MPI_MIN, mpi%master_proc, mpi%comm, IERROR)
+        CALL MPI_REDUCE(time, time_max, 4, MPI_DOUBLE, MPI_MAX, mpi%master_proc, mpi%comm, IERROR)
 #endif
         time_all=GetTime()-time_all
 

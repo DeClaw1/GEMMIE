@@ -44,20 +44,17 @@ MODULE CALC_A2O_TENSOR_MODULE
 
 CONTAINS
     SUBROUTINE CalcRecalculationGreenTensor(rc_op)
-        TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
+        TYPE(OPERATOR_A2O), INTENT(INOUT)::rc_op
         TYPE (BKG_DATA_TYPE)::bkg
         TYPE (ANOMALY_TYPE)::anomaly
-        COMPLEX(REALPARM),POINTER::G_E(:,:,:,:,:)
-        COMPLEX(REALPARM),POINTER::G_H(:,:,:,:,:)
+        COMPLEX(REALPARM), POINTER::G_E(:, :, :, :, :)
+        COMPLEX(REALPARM), POINTER::G_H(:, :, :, :, :)
         TYPE (POL_ORDER_TYPE)::P
-        INTEGER::Ix,Iy,ly,Ic
-        INTEGER(MPI_CTL_KIND)::IERROR
-        INTEGER::Nx,Ny,Ny_loc,Ny_offset,Nz,Nx2,Npxy
-        REAL(REALPARM)::dx,dy,rmin,r_scale
-        INTEGER::xfirst,xlast
-        REAL(8)::time(4),time_all
-        REAL(8)::time_max(4),time_min(4)
-        REAL(8)::time1,time2,time3,time4
+        INTEGER::Ix, Iy, ly
+        INTEGER::Nx, Ny, Ny_loc, Ny_offset, Nz, Nx2
+        REAL(REALPARM)::dx, dy, rmin, r_scale
+        REAL(8)::time(4), time_all
+        REAL(8)::time1, time2, time3, time4
         PROCEDURE(PRINT_KERNEL_CALC_TIME),POINTER::DETAILED_INFO
         time_all=GetTime()
         CALL PRINT_BORDER
@@ -104,12 +101,8 @@ CONTAINS
         DO Iy=Ny_offset,Ny_offset+Ny_loc-1
             IF (Iy==Ny) THEN
 
-                !               !$OMP PARALLEL DEFAULT(SHARED)
-                !               !$OMP WORKSHARE
                 G_E(:,:,:,:,Iy)=C_ZERO
                 G_H(:,:,:,:,Iy)=C_ZERO
-                !               !$OMP END WORKSHARE
-                !               !$OMP END PARALLEL
                 CYCLE
             ENDIF
             IF (Ny_offset<Ny) THEN
@@ -118,57 +111,54 @@ CONTAINS
                 ly=Iy-2*Ny
             ENDIF
 
-!            !$OMP PARALLEL PRIVATE(Ix),DEFAULT(SHARED)&
-!            !$OMP &FIRSTPRIVATE(time)
+            !$OMP PARALLEL PRIVATE(Ix),DEFAULT(SHARED)&
+            !$OMP &FIRSTPRIVATE(time)
 #ifdef internal_timer
-!            !$OMP DO SCHEDULE(GUIDED)&
-!            !$OMP& REDUCTION (MAX:time1,time2,time3,time4)
+            !$OMP DO SCHEDULE(GUIDED)&
+            !$OMP& REDUCTION (MAX:time1,time2,time3,time4)
 #else
-!            !$OMP DO SCHEDULE(GUIDED)
+            !$OMP DO SCHEDULE(GUIDED)
 #endif
             DO Ix=0,Nx-1
-                CALL CalcRecalculationGreenTensor3dElement(Ix,ly,&
-                    &anomaly,bkg,rc_op%recvs,P,r_scale,&
-                    &G_H(:,:,:,Ix,Iy),G_E(:,:,:,Ix,Iy),time)
+                CALL CalcRecalculationGreenTensor3dElement(Ix, ly, &
+                    &anomaly, bkg, rc_op%recvs, P, r_scale, &
+                    &G_H(:, :, :, Ix, Iy), G_E(:, :, :, Ix, Iy), time)
             ENDDO
-!            !$OMP ENDDO
+            !$OMP ENDDO
 #ifdef internal_timer
-!            !$OMP DO SCHEDULE(GUIDED)&
-!            !$OMP& REDUCTION (MAX:time1,time2,time3,time4)
+            !$OMP DO SCHEDULE(GUIDED)&
+            !$OMP& REDUCTION (MAX:time1,time2,time3,time4)
 #else
-!            !$OMP DO SCHEDULE(GUIDED)
+            !$OMP DO SCHEDULE(GUIDED)
 #endif
             DO Ix=Nx+1,2*Nx-1
-                CALL CalcRecalculationGreenTensor3dElement(Ix-2*Nx,ly,&
-                    &anomaly,bkg,rc_op%recvs,P,r_scale,&
-                    &G_H(:,:,:,Ix,Iy),G_E(:,:,:,Ix,Iy),time)
+                CALL CalcRecalculationGreenTensor3dElement(Ix-2*Nx, ly, &
+                    &anomaly, bkg, rc_op%recvs, P, r_scale, &
+                    &G_H(:, :, :, Ix, Iy), G_E(:, :, :, Ix, Iy), time)
             ENDDO
-!            !$OMP ENDDO
-
-            !               !$OMP WORKSHARE
-!            !$OMP SINGLE
-            G_E(:,:,:,Nx,Iy)=C_ZERO
-            G_H(:,:,:,Nx,Iy)=C_ZERO
-!            !$OMP ENDSINGLE
-            !               !$OMP END WORKSHARE
+            !$OMP ENDDO
 #ifdef internal_timer
             time1=time(1)
             time2=time(2)
             time3=time(3)
             time4=time(4)
-!            !$OMP END PARALLEL
+            !$OMP END PARALLEL
             time(1)=time1
             time(2)=time2
             time(3)=time3
             time(4)=time4
 #else
-!            !$OMP END PARALLEL
+            !$OMP END PARALLEL
 #endif
+
+            G_E(:,:,:,Nx,Iy)=C_ZERO
+            G_H(:,:,:,Nx,Iy)=C_ZERO
         ENDDO
+
         CALL DELETE_ANOMALY(anomaly)
         DETAILED_INFO=>PRINT_A2O_KERNEL_TIME
-        CALL GATHER_TIMERS(rc_op%mpi,'RC kernel has been computed!',&
-        &time_all,time,rc_op%counter,&
+        CALL GATHER_TIMERS(rc_op%mpi, 'RC kernel has been computed!', &
+        &time_all, time, rc_op%counter, &
             &DETAILED_INFO)
 #ifdef check_for_nans
         IF ( ANY(ISNAN(REAL(G_H))) .OR. ANY(ISNAN(AIMAG(G_H))) .OR. &
@@ -179,21 +169,22 @@ CONTAINS
 #endif
     END SUBROUTINE
     !---------------------------------------------------------------------------------------------------------------------------------------------!
-    SUBROUTINE CalcRecalculationGreenTensor3dElement(lx,ly,anomaly,bkg,recvs,P,r_scale,G_H,G_E,calc_time)
-        INTEGER, INTENT(IN)::lx,ly
-        TYPE (BKG_DATA_TYPE),INTENT(IN)::bkg
-        TYPE (ANOMALY_TYPE),INTENT(IN)::anomaly
-        TYPE (POL_ORDER_TYPE),INTENT(IN)::P
-        REAL(REALPARM),INTENT(IN)::r_scale
-        TYPE (RECEIVERS_TYPE),INTENT(IN)::recvs
-        COMPLEX(REALPARM),INTENT(OUT)::G_H(anomaly%Nz*(P%Nz+1)*P%Lxy,recvs%Nr,RHXX:RHZY)
-        COMPLEX(REALPARM),INTENT(OUT)::G_E(anomaly%Nz*(P%Nz+1)*P%Lxy,recvs%Nr,REXX:REZZ)
-        REAL(REALPARM),INTENT(INOUT)::calc_time(4)
-        INTEGER::Nstart,I
-        REAL(DOUBLEPARM)::time3,time2
+    SUBROUTINE CalcRecalculationGreenTensor3dElement(lx, ly, anomaly, bkg, &
+            recvs, P, r_scale, G_H, G_E, calc_time)
+        INTEGER,  INTENT(IN)::lx, ly
+        TYPE (BKG_DATA_TYPE), INTENT(IN)::bkg
+        TYPE (ANOMALY_TYPE), INTENT(IN)::anomaly
+        TYPE (POL_ORDER_TYPE), INTENT(IN)::P
+        REAL(REALPARM), INTENT(IN)::r_scale
+        TYPE (RECEIVERS_TYPE), INTENT(IN)::recvs
+        COMPLEX(REALPARM), INTENT(OUT)::G_H(anomaly%Nz*(P%Nz+1)*P%Lxy, recvs%Nr, RHXX:RHZY)
+        COMPLEX(REALPARM), INTENT(OUT)::G_E(anomaly%Nz*(P%Nz+1)*P%Lxy, recvs%Nr, REXX:REZZ)
+        REAL(REALPARM), INTENT(INOUT)::calc_time(4)
+        INTEGER::Nstart, I
         Nstart=1
         DO I=1,recvs%Nd
-            CALL COMPUTE_OBSERVATION_DOMAIN(recvs%doms(I),lx,ly,anomaly,bkg,P,r_scale,Nstart,G_E,G_H,calc_time)
+            CALL COMPUTE_OBSERVATION_DOMAIN(recvs%doms(I), lx, ly, anomaly, &
+                bkg, P, r_scale, Nstart, G_E, G_H, calc_time)
         ENDDO
 
     END SUBROUTINE
@@ -213,9 +204,8 @@ CONTAINS
         COMPLEX(REALPARM):: G_H1(P%Lxy*dom%Nm,RHXX:RHZY,0:P%Nz,anomaly%Nz,1:dom%Nd)
         REAL(REALPARM2)::WT(1:6,P%Lxy,RC_FIRST:RC_LAST,dom%Nm)
         REAL(REALPARM2)::WT2(P%Lxy*dom%Nm,1:6)
-        REAL (RealParm) ::lm,s2
-        INTEGER::I,M,L,K,N,Ic
-        REAL(REALPARM)::time1,time2
+        REAL (RealParm) ::lm
+        INTEGER::K,N,Ic
         CALL COMPUTE_WEIGHTS_MAP(dom,lx,ly,anomaly%dx,anomaly%dy,r_scale,P,WT,calc_time(1))
         G_E1=C_ZERO     
         G_H1=C_ZERO 
@@ -287,12 +277,12 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_WEIGHTS(WT_in,lm,N,K,L,WT_out)
-        REAL(REALPARM),INTENT(IN)::WT_in(1:6,L,RC_FIRST:RC_LAST,N)
+    SUBROUTINE PREPARE_WEIGHTS(WT_in, lm, N, K, L, WT_out)
+        INTEGER, INTENT(IN)::N, K, L
+        REAL(REALPARM), INTENT(IN)::WT_in(1:6, L, RC_FIRST:RC_LAST, N)
         REAL(REALPARM)::lm
-        INTEGER,INTENT(IN)::N,K,L
-        REAL(REALPARM),INTENT(INOUT)::WT_out(1:N*L,1:6)
-        INTEGER::I,M
+        REAL(REALPARM), INTENT(INOUT)::WT_out(1:N*L, 1:6)
+        INTEGER::I, M
         M=0
         DO I=1,N
             WT_out(M+1:M+L,RC_DXX)=WT_in(RC_DXX,:,K,I)/lm
@@ -330,7 +320,7 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE FILL_TENSOR_COMPONENT(Gin,dom,P,Nz,Ic,Nstart,r_scale,Gout)
+    SUBROUTINE FILL_TENSOR_COMPONENT(Gin, dom, P, Nz, Ic, Nstart, r_scale, Gout)
         COMPLEX(REALPARM),INTENT(IN):: Gin(1:,1:,0:,1:,1:)
         TYPE(OBSERVATIONS_DOMAIN),INTENT(IN)::dom
         TYPE (POL_ORDER_TYPE),INTENT(IN)::P
@@ -362,8 +352,7 @@ CONTAINS
         TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
         TYPE (BKG_DATA_TYPE),INTENT(IN)::bkg
         TYPE (ANOMALY_TYPE),INTENT(IN)::anomaly
-        REAL(REALPARM)::w
-        INTEGER::Iz,Ix,Iy
+        INTEGER::Iz
         IF (rc_op%real_space) THEN
             IF (ASSOCIATED(rc_op%csigb)) DEALLOCATE(rc_op%csigb)
             ALLOCATE(rc_op%csigb(rc_op%col%Nz))

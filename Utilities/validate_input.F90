@@ -133,9 +133,8 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
         INTEGER :: I, K
-        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:), p(:)
+        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:)
         TYPE( LBFGS_DATA) :: lbfgs_prms
-        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
         LOGICAL :: no_hs
 
         IF (ALLOCATED(run_data%inv_input)) THEN
@@ -334,7 +333,7 @@ CONTAINS
              DO Iz=1, SIZE(siga,1)
                  min_sg=MINVAL(siga(Iz,:,:))
                  max_sg=MAXVAL(siga(Iz,:,:))
-                  WRITE(msg, '(I5 A3 F10.2 A3 ES9.2E2 A3 ES9.2E2 A3 ES9.2E2 )')   Iz, ' | ', &
+                  WRITE(msg, '(I5, A3, F10.2, A3, ES9.2E2, A3, ES9.2E2, A3, ES9.2E2 )')   Iz, ' | ', &
                       MAX(sigb(Iz)/min_sg, max_sg/sigb(Iz)), ' | ',&
                       max_sg, ' | ',  min_sg, ' | ',  sigb(Iz)
                 CALL LOGGER(msg)

@@ -465,8 +465,7 @@ CONTAINS
 
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_INIT_MODEL), INTENT(OUT) :: input
-        REAL(DP), ALLOCATABLE :: coords(:,:)
-        INTEGER :: I, J, N, Ns
+        INTEGER :: I,  N
         CHARACTER(len=1024) :: arg
         N=COMMAND_ARGUMENT_COUNT()
         I=1
@@ -894,7 +893,7 @@ CONTAINS
         REAL(DP)  ::XX(SIZE(X)), YY(SIZE(Y))
         REAL(DP) :: ddx, ddy
         REAL(DP) :: xs(Ndd), ys(Ndd)
-        INTEGER :: I, J, Ix, Iy, NN
+        INTEGER :: I,  Ix, Iy, NN
         INTEGER :: Ix_shift(L_shift), Iy_shift(L_shift)
         REAL(DP) :: x0(L_shift), y0(L_shift)
         REAL(DP) :: R, R0

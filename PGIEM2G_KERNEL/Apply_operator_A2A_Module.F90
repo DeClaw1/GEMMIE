@@ -347,17 +347,16 @@ CONTAINS
         !$OMP END PARALLEL
     END SUBROUTINE
 
-    SUBROUTINE APPLY_SRC_TO_ANOMALY_OPERATOR_MAIN(ie_op,field_in,field_out)
-        TYPE(Operator_A2A),TARGET,INTENT(INOUT)::ie_op
-        COMPLEX(REALPARM), INTENT(IN), POINTER::field_in(:,:,:,:,:,:,:)
-        COMPLEX(REALPARM), INTENT(IN), POINTER::field_out(:,:,:,:,:,:,:)
+    SUBROUTINE APPLY_SRC_TO_ANOMALY_OPERATOR_MAIN(ie_op, field_in, field_out)
+        TYPE(Operator_A2A), TARGET, INTENT(INOUT)::ie_op
+        COMPLEX(REALPARM),  INTENT(IN),  POINTER::field_in(:, :, :, :, :, :, :)
+        COMPLEX(REALPARM),  INTENT(IN),  POINTER::field_out(:, :, :, :, :, :, :)
 
-        COMPLEX(REALPARM),POINTER::fft_buff(:,:,:,:,:,:,:)
-        REAL(REALPARM)::S,Sn
-        INTEGER::IERROR
-        INTEGER ::Ix,Iy,Iz,Ic,N
-        INTEGER ::Px,Py,Pz,Nz
-        INTEGER ::Ipx,Ipy,Ipz
+        COMPLEX(REALPARM), POINTER::fft_buff(:, :, :, :, :, :, :)
+        REAL(REALPARM)::S, Sn
+        INTEGER ::Ix, Iy, Iz, Ic, N
+        INTEGER ::Px, Py, Pz, Nz
+        INTEGER ::Ipx, Ipy, Ipz
         Px=ie_op%col%Px
         Py=ie_op%col%Py
         Pz=ie_op%col%Pz
@@ -436,15 +435,14 @@ CONTAINS
     ENDSUBROUTINE
     SUBROUTINE MULT_IE_OP(ie_op)
         TYPE(Operator_A2A),INTENT(INOUT)::ie_op
-        INTEGER::Ixy
         REAL(8)::time1,time2,time3,time4
 
         COMPLEX(REALPARM),POINTER::p_send(:,:,:,:,:,:,:)
         COMPLEX(REALPARM),POINTER::p_recv(:,:,:,:,:,:,:)
         COMPLEX(REALPARM),POINTER::p_in(:,:,:,:,:,:,:)
         COMPLEX(REALPARM),POINTER::p_out(:,:,:,:,:,:,:)
-        INTEGER(MPI_CTL_KIND)::NxHalf,xfirst,xlast,data_length
-        INTEGER(MPI_CTL_KIND)::proc,recv_start
+        INTEGER(MPI_CTL_KIND)::NxHalf, data_length
+        INTEGER(MPI_CTL_KIND)::proc
         INTEGER(MPI_CTL_KIND)::requests(2),IERROR
         COMPLEX(REALPARM)::MirrorY
         time1=GetTime()

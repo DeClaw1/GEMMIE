@@ -76,7 +76,7 @@ CONTAINS
         INTEGER, INTENT(OUT) :: mask(:,:,:)
         INTEGER, INTENT(IN), OPTIONAL :: Nit
         INTEGER, ALLOCATABLE :: M(:,:)
-        INTEGER :: N, I, Nx, Ny, L
+        INTEGER :: N,  Nx, Ny, L
         REAL(DP), ALLOCATABLE :: X1(:), Y1(:), S(:)
 
         N=1
@@ -273,40 +273,6 @@ CONTAINS
         RES=SQRT( (x1-x2)**2+(y1-y2)**2)
     ENDFUNCTION 
 
-    ELEMENTAL FUNCTION MANH_DIST(x1,y1,x2,y2) RESULT(RES)
-        REAL(DP), INTENT(IN) :: x1,y1, x2, y2
-        REAL(DP) :: RES
-        RES=ABS (x1-x2)+ABS(y1-y2)
-    ENDFUNCTION 
-
-    SUBROUTINE ADD_VIRTUAL_NODES(Nx, Ny, dx, dy, X, Y)
-        INTEGER, INTENT(IN) :: Nx, Ny
-        REAL(DP), INTENT(IN) :: dx, dy
-        REAL(DP),ALLOCATABLE, INTENT(INOUT) :: X(:), Y(:)
-        INTEGER, ALLOCATABLE :: M(:,:)
-        INTEGER :: I, Ix, Iy
-        TYPE( PLANE_SITE_SET) :: ps_set
-        REAL(DP) ::  Lx, Ly
-        ALLOCATE(M(Nx, Ny))
-        Lx=Nx*dx
-        Ly=Ny*dy
-        DO Iy=1, Ny
-            DO Ix=1,Nx
-                CALL GET_CELL_COLOR(Ix, Iy, X, Y, dx, dy,   M(Ix, Iy), ps_set)
-            ENDDO
-            CALL ADD_VN_OUTSIDE(1, Iy, X, Y, dx, dy, Lx, Ly,  ps_set )
-            CALL ADD_VN_OUTSIDE(Nx, Iy, X, Y, dx, dy, Lx, Ly,  ps_set )
-        ENDDO
-        DO Ix=1, Nx
-            CALL ADD_VN_OUTSIDE(Ix, 1, X, Y, dx, dy, Lx, Ly,  ps_set )
-            CALL ADD_VN_OUTSIDE(Ix, Ny, X, Y, dx, dy, Lx, Ly,  ps_set )
-        ENDDO
-        DO I=1, SIZE(X)
-            CALL ADD_SITE(ps_set, X(I), Y(I), dx, dy)
-        ENDDO
-        CALL SET_TO_ARRAYS(ps_set, X, Y)
-        CALL DELETE_SET(ps_set)
-    ENDSUBROUTINE
 
     SUBROUTINE CREATE_BALANCED_MASK(M, dx, dy, N,  X, Y)
         INTEGER, INTENT(INOUT)  :: M(:,:)
@@ -510,55 +476,6 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE FINALIZE_MASK_2D_OLD(M)
-        INTEGER, INTENT(INOUT) :: M(:,:)
-        INTEGER, ALLOCATABLE :: B(:)
-        INTEGER, ALLOCATABLE  :: TMP(:,:)
-        INTEGER ::  Ix, Iy, J, Ist    
-        CALL GET_UNIQUE(SIZE(M), M, B)
-        IF (SIZE(B)==SIZE(M)) RETURN
-        ALLOCATE(TMP(SIZE(M,1), SIZE(M,2)))
-        TMP=M 
-        IF (B(1)==-1) THEN
-            Ist=2
-        ELSE
-            Ist=1
-        ENDIF
-        DO J=Ist, SIZE(B)
-            DO Iy=1,SIZE(M,2)
-                DO Ix=1, SIZE(M,1)
-                    IF (M(Ix,Iy)==B(J)) TMP(Ix, Iy)=J-Ist+1
-                ENDDO
-            ENDDO
-        ENDDO
-        M=TMP
-    ENDSUBROUTINE
-
-    SUBROUTINE FINALIZE_MASK_3D_OLD(M)
-        INTEGER, INTENT(INOUT) :: M(:,:,:)
-        INTEGER, ALLOCATABLE :: B(:)
-        INTEGER, ALLOCATABLE  :: TMP(:,:,:)
-        INTEGER :: Ix, Iy, Iz, J, Ist    
-        CALL GET_UNIQUE(SIZE(M), M, B)
-        IF (SIZE(B)==SIZE(M)) RETURN
-        ALLOCATE(TMP( SIZE(M,1), SIZE(M,2), SIZE(M,3)))
-        TMP=M 
-        IF (B(1)==-1) THEN
-            Ist=2
-        ELSE
-            Ist=1
-        ENDIF
-        DO J=Ist, SIZE(B)
-            DO Iy=1,SIZE(M,3)
-                DO Ix=1, SIZE(M,2)
-                    DO Iz=1, SIZE(M,1)
-                        IF (M(Iz, Ix,Iy)==B(J)) TMP(Iz, Ix, Iy)=J-Ist+1
-                    ENDDO
-                ENDDO
-            ENDDO
-        ENDDO
-        M=TMP
-    ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_MASK_2D(M)
         INTEGER, INTENT(INOUT) :: M(:,:)
@@ -571,8 +488,8 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE FINALIZE_MASK_N(M, L)
-        INTEGER, INTENT(INOUT) :: M(L)
         INTEGER, INTENT(IN) :: L
+        INTEGER, INTENT(INOUT) :: M(L)
         INTEGER, ALLOCATABLE :: B(:)
         INTEGER, ALLOCATABLE  :: TMP(:)
         INTEGER ::  J, Mmin, Mmax, Ist   

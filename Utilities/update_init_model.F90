@@ -44,7 +44,6 @@ PROGRAM UPDATE_MODEL
     TYPE (INPUT_PARAMS_TYPE) :: inpt_prms
     CHARACTER(len=5) :: num
     INTEGER ::N
-    REAL(DP) :: inv_info(2)
 
     use_log=.FALSE.
     mpi%me=0

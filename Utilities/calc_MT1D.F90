@@ -21,7 +21,7 @@ PROGRAM MT_1D
     LOGICAL ::  success
     COMPLEX(DP), ALLOCATABLE :: E(:,:,:), H(:,:,:)
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER :: I, N
+    INTEGER :: N
 
     N=COMMAND_ARGUMENT_COUNT()
     IF (N==0) THEN

@@ -84,11 +84,9 @@ CONTAINS
 
         REAL(DP) :: phi_s(1), theta_s(1)
         REAL(DP) :: x(1,1), y(1,1), d(1)
-        COMPLEX(DP),  ALLOCATABLE :: E_n_c(:,:,:,:,:), H_n_c(:,:,:,:,:)
         TYPE(BACKGROUND_TYPE) :: bkg
         TYPE(PROJ_DATA_TYPE) :: pr_data
 
-        INTEGER  ::  I_obs
         REAL(DP) :: r_obs
         TYPE(PROJ_SUB ) :: PROJ
         COMPLEX(DP), ALLOCATABLE :: E_out(:,:,:,:,:,:,:)

@@ -704,6 +704,8 @@ CONTAINS
                     m_data%l_bnd=m_data%l_bnd/m_data%m_weights
                 ENDIF
                 chk_mw=.TRUE.
+            ELSE
+                chk_mw=.FALSE.
             ENDIF
             chk_w=OBJECT_EXISTS(file_id, SW_NAME)
             chk_m0=OBJECT_EXISTS(file_id, M_REF_NAME)
@@ -1064,17 +1066,17 @@ CONTAINS
         INTEGER :: Nxz, L1, L2
         IF (ALLOCATED(m_data%mask_nb)) DEALLOCATE(m_data%mask_nb)
         IF (mpi%comm_size==1) RETURN
-        ALLOCATE(m_data%mask_nb(SIZE(m_data%mask,1), SIZE(m_data%mask,2),2))
-        Nxz=SIZE(m_data%mask,1)*SIZE(m_data%mask,2)
+        ALLOCATE(m_data%mask_nb(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2), 2))
+        Nxz=SIZE(m_data%mask, 1)*SIZE(m_data%mask, 2)
         m_data%mask_nb=0
-        L1=LBOUND(m_data%mask,3)
-        L2=UBOUND(m_data%mask,3)
+        L1=LBOUND(m_data%mask, 3)
+        L2=UBOUND(m_data%mask, 3)
 
-        CALL SEND_RECV_ARRAY(m_data%mask(:,:,L2), mpi, &
-            mpi%me-1,  mpi%me+1, Prev_Y, m_data%mask_nb(:,:,Prev_Y))
+        CALL SEND_RECV_ARRAY(m_data%mask(:, :, L2), mpi, &
+            mpi%me-1,  mpi%me+1, Prev_Y, m_data%mask_nb(:,  :, Prev_Y))
 
-        CALL SEND_RECV_ARRAY(m_data%mask(:,:,L1), mpi, &
-            mpi%me+1,  mpi%me-1, Next_Y, m_data%mask_nb(:,:,Next_Y))
+        CALL SEND_RECV_ARRAY(m_data%mask(:, :, L1), mpi, &
+            mpi%me+1,  mpi%me-1, Next_Y, m_data%mask_nb(:, :, Next_Y))
 
 
     ENDSUBROUTINE

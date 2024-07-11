@@ -526,7 +526,7 @@ PROGRAM PREPARE_RESPONSES
             CHARACTER(len=3) :: C3
             CHARACTER(len=8) :: C4
             CHARACTER(len=9) :: C5
-
+            Ib=INSITE_RESP
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
             CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
             DO I=1, SIZE(fin_name)
@@ -592,6 +592,8 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: X_max, Y_max
             REAL(DP) :: X_min, Y_min
             REAL(DP) :: max_v, max_u
+
+            Ib=INSITE_RESP !The intersite responses are NOT supported right now
             Z=R_ZERO
             X_mean=R_ZERO
             X_max=-HUGE(R_ONE)
@@ -943,8 +945,6 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP), INTENT(OUT) :: val
             CHARACTER(len=1024)::tmp
             INTEGER :: Knm, Keol, I
-            INTEGER :: v(2), s
-            REAL(DP) :: v3
             Knm=INDEX(fstr, val_name)+LEN_TRIM(val_name)
             Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
             tmp=fstr(Knm:Keol)
@@ -1030,7 +1030,7 @@ PROGRAM PREPARE_RESPONSES
 
         FUNCTION GET_INDEX_BY_COORDS(X,Y,Z, B_coords) RESULT(L)
             REAL(DP), INTENT(IN) :: X(:), Y(:), Z(:)
-            REAL(DP):: B_coords(3)
+            REAL(DP), INTENT(IN) :: B_coords(3)
             INTEGER :: L
             INTEGER :: I
             REAL(DP) :: coords(3)

@@ -231,8 +231,7 @@ CONTAINS
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_IE_TENSOR(ie_op,GammaT)
         TYPE(Operator_A2A),INTENT(INOUT)::ie_op
         COMPLEX(REALPARM),INTENT(IN),POINTER::GammaT(:,:,:,:,:)
-        REAL(REALPARM)::w
-        INTEGER::Ix,Iy,Iz,Nc
+        INTEGER:: Nc
         ie_op%UPSCALING=.TRUE.
         IF (ie_op%real_space) THEN
             IF (ASSOCIATED(ie_op%csiga)) DEALLOCATE(ie_op%csiga)
@@ -272,8 +271,7 @@ CONTAINS
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_RC_TENSOR(rc_op,GammaT)
         TYPE(Operator_A2O),INTENT(INOUT)::rc_op
         COMPLEX(REALPARM),INTENT(IN),POINTER::GammaT(:,:,:,:,:)
-        REAL(REALPARM)::w
-        INTEGER::Ix,Iy,Iz,Nc
+        INTEGER :: Nc
         rc_op%UPSCALING=.TRUE.
         IF (rc_op%real_space) THEN
             IF (ASSOCIATED(rc_op%csiga)) DEALLOCATE(rc_op%csiga)

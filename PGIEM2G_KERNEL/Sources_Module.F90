@@ -95,7 +95,7 @@ CONTAINS
         TYPE (ANOMALY_TYPE),INTENT(IN)::anomaly
         COMPLEX(REALPARM),INTENT(OUT)::E0(:,:,:,:)
         COMPLEX(REALPARM)::A(bkg%Nl,bkg%Nl,2),p(bkg%Nl,2),q(bkg%Nl,2),eta(bkg%Nl),Arr(bkg%Nl,2)
-        COMPLEX(REALPARM)::t1,t2,e1,e2,e3,e4,G
+        COMPLEX(REALPARM)::t1, e1, e2, e3, e4, G
         INTEGER::Nz,Iz,l
         REAL(REALPARM)::dz
         E0=0d0
@@ -131,8 +131,8 @@ CONTAINS
         TYPE (ANOMALY_TYPE),INTENT(IN)::anomaly
         COMPLEX(REALPARM),INTENT(OUT)::E0(1:,0:,0:,0:,1:,1:,1:)
         COMPLEX(REALPARM)::A(bkg%Nl,bkg%Nl,2),p(bkg%Nl,2),q(bkg%Nl,2),eta(bkg%Nl),Arr(bkg%Nl,2)
-        COMPLEX(REALPARM)::NormE,Psi(0:SIZE(E0,2))
-        COMPLEX(REALPARM)::t1,t2,e1,e2,e3,e4,G
+        COMPLEX(REALPARM)::NormE
+        COMPLEX(REALPARM)::e1, e2, e3, e4, G
         INTEGER::Nz,Iz,l
         REAL(REALPARM)::dz
         E0=C_ZERO
@@ -171,9 +171,9 @@ CONTAINS
         COMPLEX(REALPARM)::expz(anomaly%Nz)
         COMPLEX(REALPARM)::fcont_b(2,anomaly%Nz),qez(2,anomaly%Nz)
         COMPLEX(REALPARM)::b_frame(3,0:1,anomaly%Nz),base
-        COMPLEX(REALPARM)::ee(0:1),G,kappa,k
+        COMPLEX(REALPARM)::ee(0:1), kappa 
         INTEGER::Nz,Iz,l,Np,Ip
-        REAL(REALPARM)::dz,S
+        REAL(REALPARM)::  S
         E0=C_ZERO
         CALL Calc_APQ(bkg,R_ZERO,Arr,p,q,eta,A)
         IF (bkg%Nl>1) THEN

@@ -41,17 +41,16 @@ MODULE  FIELDS_AND_CURRENTS_MODULE
     ENDINTERFACE
 
 CONTAINS
-    FUNCTION  FIELD_TO_CURRENT_SCALAR_A2A(E,sigb,sqsigb,siga,Jc,Jpz,Jpx,Jpy,sqdz) RESULT(Ac)
-        COMPLEX(REALPARM),INTENT(IN)::E(EX:,0:,0:,0:)
-        COMPLEX(REALPARM),INTENT(IN)::sigb
-        REAL(REALPARM),INTENT(IN)::sqsigb,sqdz
-        COMPLEX(REALPARM),INTENT(IN)::siga
-        INTEGER,INTENT(IN)::Jc
-        INTEGER,INTENT(IN)::Jpx,Jpy,Jpz
+    FUNCTION  FIELD_TO_CURRENT_SCALAR_A2A(E, sigb, sqsigb, siga, Jc, Jpz, Jpx, Jpy, sqdz) RESULT(Ac)
+        COMPLEX(REALPARM), INTENT(IN)::E(EX:, 0:, 0:, 0:)
+        COMPLEX(REALPARM), INTENT(IN)::sigb
+        REAL(REALPARM), INTENT(IN)::sqsigb, sqdz
+        COMPLEX(REALPARM), INTENT(IN)::siga
+        INTEGER, INTENT(IN)::Jc
+        INTEGER, INTENT(IN)::Jpx, Jpy, Jpz
         COMPLEX(REALPARM)::Ac
-        COMPLEX(REALPARM)::asiga,dsig,gsig
-        INTEGER::Px,Py,Pz
-        INTEGER::Ix,Iy,Iz,Ic,I
+        COMPLEX(REALPARM)::asiga, dsig, gsig
+        INTEGER::Px, Py, Pz
         REAL(REALPARM)::S
         Pz=SIZE(E,2)-1
         Px=SIZE(E,3)-1
@@ -95,23 +94,22 @@ CONTAINS
 
     ENDFUNCTION
 
-    FUNCTION  FIELD_TO_CURRENT_UPSCALING_A2A(E,sqsigb,GammaT,pnorm,sqdz) RESULT(Ac)
-        COMPLEX(REALPARM),INTENT(IN)::E(EX:,0:,0:,0:)
-        REAL(REALPARM),INTENT(IN)::sqsigb,sqdz,pnorm(:,:,:)
-        COMPLEX(REALPARM),INTENT(IN)::GammaT(:,:)
-        COMPLEX(REALPARM)::Ac(SIZE(E,2),SIZE(E,3),SIZE(E,4),3)
-        COMPLEX(REALPARM)::asiga,dsig,gsig
+    FUNCTION  FIELD_TO_CURRENT_UPSCALING_A2A(E, sqsigb, GammaT, pnorm, sqdz) RESULT(Ac)
+        COMPLEX(REALPARM), INTENT(IN)::E(EX:, 0:, 0:, 0:)
+        REAL(REALPARM), INTENT(IN) :: sqsigb, sqdz, pnorm(:, :, :)
+        COMPLEX(REALPARM), INTENT(IN)::GammaT(:, :)
+        COMPLEX(REALPARM)::Ac(SIZE(E, 2), SIZE(E, 3), SIZE(E, 4), 3)
         INTEGER::Px,Py,Pz
-        INTEGER::N,Ic
+        INTEGER::N, Ic
         COMPLEX(REALPARM)::S
-        Pz=SIZE(E,2)-1
-        Px=SIZE(E,3)-1
-        Py=SIZE(E,4)-1
-        N=SIZE(GammaT,1)
+        Pz=SIZE(E, 2)-1
+        Px=SIZE(E, 3)-1
+        Py=SIZE(E, 4)-1
+        N=SIZE(GammaT, 1)
         S=C_ONE/sqdz
-        CALL ZGEMV('T',N,N,S,GammaT,N,E,ONE,C_ZERO,Ac,ONE)
-        DO Ic=1,3
-            Ac(:,:,:,Ic)=Ac(:,:,:,Ic)*pnorm
+        CALL ZGEMV('T', N, N, S, GammaT, N, E, ONE, C_ZERO, Ac, ONE)
+        DO Ic=1, 3
+            Ac(:, :, :, Ic)=Ac(:, :, :, Ic)*pnorm
         ENDDO
     ENDFUNCTION
 

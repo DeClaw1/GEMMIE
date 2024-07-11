@@ -1425,7 +1425,7 @@ CONTAINS
                             ENDIF 
                         ELSE
                             IF (run_data%solver%SPHERICAL) THEN
-                                CALL CALCULATE_E_BKG_BY_ADJOINT_SPH(run_data, D2O_OP_SPH, K_op,  I_obs_r,  fields)
+                                CALL CALCULATE_E_BKG_BY_ADJOINT_SPH(D2O_OP_SPH, K_op,  I_obs_r,  fields)
                             ELSE
                                 CALL CALCULATE_E_BKG_BY_ADJOINT_CART( D2O_OP_CART, fields(K_op)%E_a, fields(K_op)%H_a, &
                                          fields(K_op)%E_bkg_cart)
@@ -1640,8 +1640,7 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_E_BKG_BY_ADJOINT_SPH(run_data, D2O_OP, K_op,  I_obs_r,  fields)
-        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+    SUBROUTINE CALCULATE_E_BKG_BY_ADJOINT_SPH(D2O_OP, K_op,  I_obs_r,  fields)
         TYPE (OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
         INTEGER, INTENT(IN) :: K_op, I_obs_r
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
@@ -2119,7 +2118,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_nested
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:,:)
         INTEGER ::  Nphi1, Nphi2, E_out_BNDS(4,2)
-        INTEGER :: Iphi, Ic, Itheta, Ir
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
         IF (ALLOCATED(E_out)) DEALLOCATE(E_out)
@@ -2146,7 +2144,6 @@ CONTAINS
         COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,0:,0:,0:,1:,run_data%CART_Anomaly%Ny_loc(1):)
         COMPLEX(DP),  ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:,:,:,:,:)
         INTEGER ::  Ny(2), E_out_BNDS(7,2)
-        INTEGER :: Iy, Ic, Ix, Iz, Jz, Jx, Jy
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
         IF (ALLOCATED(E_out)) DEALLOCATE(E_out)
@@ -2233,7 +2230,7 @@ CONTAINS
 #endif
         ELSE
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data, mpi,  SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data,  SRC_HASH, fields)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_CART(run_data, mpi, SRC_HASH, Currents, fields)
 #ifdef new_sph_mt 
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data, mpi,  SRC_HASH,  fields)
@@ -2457,10 +2454,9 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data, mpi,  SRC_HASH, fields)
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data,  SRC_HASH, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: I, Ns 
         TYPE (BACKGROUND_TYPE) :: bkg

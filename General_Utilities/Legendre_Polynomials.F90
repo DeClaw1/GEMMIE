@@ -98,18 +98,6 @@ CONTAINS
         RES=RES*R_TWO/(x2-x1)
     ENDFUNCTION
 
-    PURE    FUNCTION COMPUTE_LEG_EXPANSION_DER_VECTOR(A,x,x1,x2) RESULT(RES)
-        COMPLEX(DP),INTENT(IN)::A(:,:)
-        REAL(DP),INTENT(IN)::x(:),x1(:),x2(:)
-        COMPLEX(DP)::RES(SIZE(x))
-        REAL(DP)::y(SIZE(x))
-        INTEGER::I
-        y=R_TWO*(x-x1)/(x2-x1)-R_ONE
-        FORALL (I=1:SIZE(x))&
-               & RES(I)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE(A(:,I),y(I))
-        RES=RES*R_TWO/(x2-x1)
-    ENDFUNCTION
-
     PURE    FUNCTION COMPUTE_LEGENDRE_BASED_POLYNOMIAL1(A,x) RESULT(RES)
         REAL(DP),INTENT(IN)::A(0:)
         REAL(DP),INTENT(IN)::x
@@ -190,25 +178,6 @@ CONTAINS
         RES=S
     ENDFUNCTION
 
-    PURE FUNCTION SUM_LEGENDRE_SERIES(A,x) RESULT(RES)
-        COMPLEX(DP),INTENT(IN)::A(1:)
-        REAL(DP),INTENT(IN)::x(:)
-        COMPLEX(DP)::RES(SIZE(x))
-        REAL(DP)::p0(SIZE(x)),p1(SIZE(x)),p2(SIZE(x))
-        COMPLEX(DP)::S(SIZE(x))
-        INTEGER::I
-        p0=R_ONE
-        p1=x
-        S=C_ZERO
-        DO I=1, SIZE(A)
-            S=S+A(I)*p1
-            p2=GET_NEXT_LEG_POL(I+1,x,p1,p0)
-            p0=p1
-            p1=p2
-        ENDDO
-        RES=S
-
-    ENDFUNCTION
 
     PURE  FUNCTION COMPUTE_LEGENDRE_BASED_POLYNOMIAL_DERIVATIVE2(A,x) RESULT(RES)
         COMPLEX(DP),INTENT(IN)::A(0:)

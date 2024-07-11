@@ -15,12 +15,10 @@ PROGRAM CONVERT_M2SIGMA
     IMPLICIT NONE
 
 
-    TYPE (RUN_INPUT) :: run_data
 
     CHARACTER(len = 4096):: input_file
     CHARACTER(len = 4096):: f_m, f_out
     TYPE(MPI_STATE_TYPE):: mpi
-    LOGICAL :: success
     INTEGER :: N
     TYPE(FSON_VALUE), POINTER:: cart_input
     TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly

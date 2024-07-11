@@ -236,14 +236,12 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE  SET_S2A_KERNEL_POINTERS(ie_op, Nd_src)
-        TYPE(OPERATOR_A2A),INTENT(INOUT)::ie_op
-        INTEGER, INTENT(IN) :: Nd_src
-        COMPLEX(REALPARM),POINTER:: ptr(:)
-        INTEGER::Nx,Ny,Nd,NxHalf,Lx,Ly
-        INTEGER::NxNy_loc,N1,N2
-        INTEGER::Nxfirst,Nxlast
-        INTEGER(C_INTPTR_T)::bl
-        TYPE(C_PTR)::pin,pout
+        TYPE(OPERATOR_A2A), INTENT(INOUT)::ie_op
+        INTEGER,  INTENT(IN) :: Nd_src
+        COMPLEX(REALPARM), POINTER:: ptr(:)
+        INTEGER::Nx, Ny, Nd, NxHalf, Lx, Ly
+        INTEGER::N1, N2
+        INTEGER::Nxfirst, Nxlast
         CALL C_F_POINTER(ie_op%cptrs%kernel,ptr,(/ie_op%cptrs%kernel_length/))
         ptr=C_ZERO
         Nd=ie_op%col%Nd
@@ -283,9 +281,8 @@ CONTAINS
         INTEGER::Nx,Nx2,Nz,Nd,Ny_loc
         INTEGER::Nx2Ny_loc,Px,Py,Nu
 #ifdef USE_FFTW_OPENMP
-        INTEGER::NT!,OMP_GET_MAX_THREADS
+        INTEGER::NT
 #endif
-        INTEGER(MPI_CTL_KIND)::Np,IERROR
         IF (ie_op%fftw_threads_ok) THEN
 #ifdef USE_FFTW_OPENMP
             NT=OMP_GET_MAX_THREADS()
@@ -339,8 +336,7 @@ CONTAINS
         COMPLEX(REALPARM),POINTER:: ptr(:)
         COMPLEX(REALPARM),POINTER:: ptr_symm(:)
         COMPLEX(REALPARM),POINTER:: ptr_asym(:)
-        INTEGER(MPI_CTL_KIND)::IERROR
-        INTEGER::Ipy,Ly,Lpx,Lmx,Lx,Ic
+        INTEGER::Ipy, Ly, Lpx, Lmx, Lx, Ic
         COMPLEX(REALPARM)::sx,sy
         time1=GetTime()
         Nd=ie_op%col%Nd
@@ -538,7 +534,6 @@ CONTAINS
 
         INTEGER(LONG_INT)::symm_length
         INTEGER(LONG_INT)::asym_length
-        INTEGER(LONG_INT)::fft_length
         INTEGER(LONG_INT)::NxNyloc
         INTEGER::Nx, Ny, Nd, Npx, Npy
 

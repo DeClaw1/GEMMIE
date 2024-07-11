@@ -275,7 +275,7 @@ CONTAINS
         CALL GET_QT_AT_GAUSS_NODES(bkg, Ng, z, N, Nm, qt_z, z2, W) 
 
         ALLOCATE(leg_pol(Ng, 0:Np))
-
+        Nz=SIZE(z)-1
         DO Iz=1, Nz
             N1=(Iz-1)*Ng+1
             N2=N1+Ng-1

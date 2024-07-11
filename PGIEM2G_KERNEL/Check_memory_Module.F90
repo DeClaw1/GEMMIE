@@ -17,50 +17,49 @@
 !
 
 MODULE PGIEM2G_CHECK_MEMORY
-	USE MPI_MODULE
-	USE PGIEM2G_LOGGER_MODULE
-	 IMPLICIT NONE
-         REAL,PARAMETER::KB2GB=1.0/1024/1024
-	INTEGER,PARAMETER::DEFAULT_UNIT=79
+    USE MPI_MODULE
+    USE PGIEM2G_LOGGER_MODULE
+    IMPLICIT NONE
+    REAL,PARAMETER::KB2GB=1.0/1024/1024
+    INTEGER,PARAMETER::DEFAULT_UNIT=79
 CONTAINS
-	SUBROUTINE CHECK_MEM(me,master,comm)
-		INTEGER(MPI_CTL_KIND),INTENT(IN)::me,master,comm
+    SUBROUTINE CHECK_MEM(me, master, comm)
+        INTEGER(MPI_CTL_KIND),INTENT(IN)::me,master,comm
 #ifndef NO_MEMORY_CHECKING
-		CHARACTER(LEN=20) :: FILE
-		INTEGER :: SIZE=0, RESIDENT=0, SHARE=0, TEXT=0, LIB=0, DATA_LOC=0, DT=0
-		INTEGER:: MAX_USAGE,TOTAL_USAGE
-		INTEGER:: IERR=0
-		CHARACTER(LEN=2048)::message 
-                
-                DATA_LOC=OBTAIN_PHYSAL_MEMORY()
-                
-		CALL MPI_REDUCE(DATA_LOC,MAX_USAGE,1,MPI_INT,MPI_MAX,master,comm,IERR)
-		CALL MPI_REDUCE(DATA_LOC,TOTAL_USAGE,1,MPI_INT,MPI_SUM,master,comm,IERR)
-		WRITE (message,'(A, 1ES10.2E2, A)')  "Total physical memory usage:", TOTAL_USAGE*KB2GB, " GB"
-	        CALL LOGGER(TRIM(message)) 
-		WRITE (message,'(A, 1ES10.2E2, A)')  "Maximum physical memory usage at one node:", MAX_USAGE*KB2GB, " GB"
-	        CALL LOGGER(TRIM(message)) 
+        INTEGER ::  DATA_LOC=0
+        INTEGER:: MAX_USAGE,TOTAL_USAGE
+        INTEGER:: IERR=0
+        CHARACTER(LEN=2048)::message 
+
+        DATA_LOC=OBTAIN_PHYSAL_MEMORY()
+
+        CALL MPI_REDUCE(DATA_LOC,MAX_USAGE,1,MPI_INT,MPI_MAX,master,comm,IERR)
+        CALL MPI_REDUCE(DATA_LOC,TOTAL_USAGE,1,MPI_INT,MPI_SUM,master,comm,IERR)
+        WRITE (message,'(A, 1ES10.2E2, A)')  "Total physical memory usage:", TOTAL_USAGE*KB2GB, " GB"
+        CALL LOGGER(TRIM(message)) 
+        WRITE (message,'(A, 1ES10.2E2, A)')  "Maximum physical memory usage at one node:", MAX_USAGE*KB2GB, " GB"
+        CALL LOGGER(TRIM(message)) 
 #endif
-	END SUBROUTINE
+    END SUBROUTINE
 
 
-        FUNCTION OBTAIN_PHYSAL_MEMORY() RESULT(MEM)!RESULT IS IN KB!!
-                INTEGER::MEM
-                CHARACTER(LEN=256)::line
-                CHARACTER(LEN=*),PARAMETER::stat_file='/proc/self/status'
-                INTEGER::IERR
-		INTEGER::FD=DEFAULT_UNIT
-                OPEN(UNIT=FD,FILE=stat_file,FORM='FORMATTED',STATUS='OLD',ACTION='READ',IOSTAT=IERR)
-		IF (IERR < 0) THEN
-			WRITE(*,*)'PROBLEM READING /proc/self/status !!!'
-		ENDIF
-                DO
-                        READ(UNIT=FD,FMT='(A)') line
-                        IF (line(1:5)=="VmRSS") THEN
-                                READ(line(7:),*) MEM
-                                EXIT
-                        ENDIF
-                ENDDO
-                CLOSE(FD)
-        ENDFUNCTION
-END
+    FUNCTION OBTAIN_PHYSAL_MEMORY() RESULT(MEM)!RESULT IS IN KB!!
+        INTEGER::MEM
+        CHARACTER(LEN=256)::line
+        CHARACTER(LEN=*),PARAMETER::stat_file='/proc/self/status'
+        INTEGER::IERR
+        INTEGER::FD=DEFAULT_UNIT
+        OPEN(UNIT=FD,FILE=stat_file,FORM='FORMATTED',STATUS='OLD',ACTION='READ',IOSTAT=IERR)
+        IF (IERR < 0) THEN
+            WRITE(*,*)'PROBLEM READING /proc/self/status !!!'
+        ENDIF
+        DO
+            READ(UNIT=FD,FMT='(A)') line
+            IF (line(1:5)=="VmRSS") THEN
+                READ(line(7:),*) MEM
+                EXIT
+            ENDIF
+        ENDDO
+        CLOSE(FD)
+    ENDFUNCTION
+    END

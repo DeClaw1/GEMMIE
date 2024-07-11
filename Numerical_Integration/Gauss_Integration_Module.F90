@@ -58,12 +58,12 @@ CONTAINS
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D(x1,x2,y1,y2,X,Y,W)
          
-        REAL(DP),INTENT(IN)::x1,x2,y1,y2
-        REAL(DP),INTENT(OUT)::X(:,:),Y(:,:),W(:,:)
-        REAL(DP)::X0(SIZE(X,1)),WX0(SIZE(W,1))
-        REAL(DP)::Y0(SIZE(Y,2)),WY0(SIZE(W,2))
-        INTEGER::I,N
-        REAL(DP)::lx,ly,p
+        REAL(DP), INTENT(IN)::x1, x2, y1, y2
+        REAL(DP), INTENT(OUT)::X(:, :), Y(:, :), W(:, :)
+        REAL(DP)::X0(SIZE(X, 1)), WX0(SIZE(W, 1))
+        REAL(DP)::Y0(SIZE(Y, 2)), WY0(SIZE(W, 2))
+        INTEGER::I
+        REAL(DP)::lx, ly
         CALL GET_GAUSS_WEIGHTS_NODES(X0,WX0)
         CALL GET_GAUSS_WEIGHTS_NODES(Y0,WY0)
         lx=(x2-x1)*0.5_DP
@@ -167,13 +167,12 @@ CONTAINS
 
    PURE SUBROUTINE GET_GAUSS_WEIGHTS_NODES_2D_POLAR(x0,y0,x1,x2,y1,y2,Nphi,Nrho,X,Y,W)
          
-        REAL(DP),INTENT(IN)::x0,y0,x1,x2,y1,y2
-        INTEGER,INTENT(IN)::Nphi,Nrho
-        REAL(DP),INTENT(OUT)::X(Nrho,Nphi,4),Y(Nrho,Nphi,4),W(Nrho,Nphi,4)
-        REAL(DP),PARAMETER::PI=3.1415926535897932384626433832795029_DP
+        REAL(DP), INTENT(IN)::x0, y0, x1, x2, y1, y2
+        INTEGER, INTENT(IN)::Nphi, Nrho
+        REAL(DP), INTENT(OUT)::X(Nrho, Nphi, 4), Y(Nrho, Nphi, 4), W(Nrho, Nphi, 4)
+        REAL(DP), PARAMETER::PI=3.1415926535897932384626433832795029_DP
         REAL(DP)::Phi(Nphi),Rho(Nrho), Wphi(Nphi),Wrho(Nrho)
-        INTEGER::I,N
-        REAL(DP)::lx,ly,p
+        INTEGER::I
         REAL(DP)::alpha1, alpha2,  rho_max
 
         alpha1=ATAN2_SMOOTH(y2-y0,x2-x0)
@@ -238,9 +237,7 @@ CONTAINS
         INTEGER,INTENT(IN)::Nphi
         REAL(DP),INTENT(OUT)::X(Nphi),W(Nphi)
         REAL(DP)::Phi(Nphi), Wphi(Nphi)
-        INTEGER::I,N
-        REAL(DP)::lx,ly,p
-        REAL(DP)::alpha(2),alpha1, alpha2,  rho_max
+        REAL(DP)::alpha(2),alpha1, alpha2
         alpha1=ATAN2_SMOOTH(y2-y0,x2-x0)
         alpha2=ATAN2_SMOOTH(y2-y0,x1-x0)
         alpha(1)=MIN(alpha1,alpha2)

@@ -35,7 +35,6 @@ PROGRAM GEMMIE
 
     TYPE (RUN_INPUT) :: run_data
 
-    TYPE (FIELDS_TREE)  :: RUN_RESULTS
     CHARACTER(len = 4096):: input_file
     CHARACTER(len=10) ::log_flag
     LOGICAL :: use_log=.FALSE. , success
@@ -43,7 +42,6 @@ PROGRAM GEMMIE
     TYPE(MPI_STATE_TYPE):: mpi
     INTEGER :: I, N   
 
-    TYPE(OPERATORS_TREE),  TARGET :: Ext_cache
 
     PROCEDURE(LOGGER_SUBROUTINE), POINTER:: TMP_LOGGER=>NULL()
 

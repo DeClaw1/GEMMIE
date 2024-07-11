@@ -276,7 +276,6 @@ CONTAINS
         INTEGER,INTENT(IN):: Ng
         LOGICAL, INTENT(IN) :: MATCH
         TYPE (NODES_WEIGHTS_THETA_TYPE)::RES
-        INTEGER::I1,I2,Is,Ir
         INTEGER :: Ntheta
 
         Ntheta=SIZE(thetas)-1
@@ -571,7 +570,7 @@ CONTAINS
         TYPE (GRID_TRIGONOMETRY), INTENT(IN) :: GRID
         INTEGER, INTENT(IN) :: Iphi, Itheta_s, Itheta_r, Int_type, Int_map
         INTEGER(C_INT64_T) :: RES
-        INTEGER(C_INT64_T):: L1, Nphi, Ntheta
+        INTEGER(C_INT64_T)::  Nphi, Ntheta
         Nphi=INT(GRID%Nphi, C_INT64_T)
         Ntheta=INT(GRID%Ntheta, C_INT64_T)
         RES=Iphi-1+(Itheta_s-1)*Nphi+&

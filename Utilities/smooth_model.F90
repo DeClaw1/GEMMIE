@@ -342,7 +342,7 @@ CONTAINS
 
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_PARAMS_TYPE), INTENT(OUT) :: input
-        INTEGER :: I, J, N, Ns
+        INTEGER :: I, N
         CHARACTER(len=1024) :: arg
         N=COMMAND_ARGUMENT_COUNT()
         I=1

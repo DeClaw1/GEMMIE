@@ -138,7 +138,6 @@ CONTAINS
         REAL(DP),INTENT(IN):: c  
         REAL(DP), INTENT(INOUT):: x  
 #ifdef trap_errorneous
-        REAL(DP) :: TMP (2) 
         INTEGER:: e , ec 
 #ifndef __PGI
         INTEGER, PARAMETER :: EP =EXPONENT(EPSILON(R_ONE))-2 
@@ -224,7 +223,7 @@ CONTAINS
         REAL(DP) :: TMPX (2) 
         REAL(DP) :: TMPY (2) 
         REAL(DP) :: TMP (2) 
-        INTEGER:: e (2), ex(2), ey(2) 
+        INTEGER::  ex(2), ey(2) 
 #ifndef __PGI
         INTEGER, PARAMETER :: EP =EXPONENT(TINY(R_ONE))-EXPONENT(EPSILON(R_ONE))-2 
 #else

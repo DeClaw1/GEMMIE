@@ -16,9 +16,6 @@ PROGRAM MERGE_MASKS
     USE RESPONSES_IO
     IMPLICIT NONE
 
-    INTEGER, PARAMETER :: MASK_FROM_FILE=-1
-    INTEGER, PARAMETER :: TRIVIAL_MASK=0
-    INTEGER, PARAMETER :: VORONOI_MASK=1
 
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
@@ -37,13 +34,9 @@ PROGRAM MERGE_MASKS
 
 
 
-    CHARACTER(len = 4096):: siga_nm, mask_nm
     TYPE(FSON_VALUE), POINTER  :: input_data
-    CHARACTER(len=1024) ::fout_name
-    LOGICAL :: use_log
     TYPE(MPI_STATE_TYPE):: mpi
-    INTEGER(HID_T) :: file_id
-    INTEGER::N , Ix, Iy, Iz , M1
+    INTEGER:: Ix, Iy , M1
     INTEGER, ALLOCATABLE :: mask1(:,:,:)
     INTEGER, ALLOCATABLE :: mask2(:,:,:)
     INTEGER, ALLOCATABLE :: mask_out(:,:,:)
@@ -277,8 +270,7 @@ CONTAINS
 
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_INIT_MODEL), INTENT(OUT) :: input
-        REAL(DP), ALLOCATABLE :: coords(:,:)
-        INTEGER :: I, J, N, Ns
+        INTEGER :: I, N
         CHARACTER(len=1024) :: arg
         N=COMMAND_ARGUMENT_COUNT()
         I=1

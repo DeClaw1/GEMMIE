@@ -138,10 +138,10 @@ CONTAINS
     ENDFUNCTION
 
     SUBROUTINE FIELD_AT_TOP_BORDER(Ein,Et)
-        COMPLEX(REALPARM),INTENT(IN)::Ein(EX:,0:,0:,0:,1:,1:,1:)
-        COMPLEX(REALPARM),INTENT(INOUT)::Et(EX:,1:,1:)
-        INTEGER::Ix,Iy,Ipx,Ipy,Ipz,Ic
-        INTEGER::Px,Py,Pz
+        COMPLEX(REALPARM), INTENT(IN)::Ein(EX:, 0:, 0:, 0:, 1:, 1:, 1:)
+        COMPLEX(REALPARM), INTENT(INOUT)::Et(EX:, 1:, 1:)
+        INTEGER::Ix, Iy, Ipz, Ic
+        INTEGER::Px, Py, Pz
         COMPLEX(REALPARM)::s
         Pz=SIZE(Ein,2)-1
         Px=SIZE(Ein,3)-1
@@ -160,10 +160,10 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     SUBROUTINE FIELD_AT_TOP_BORDER_MIDDLE(Ein,Et)
-        COMPLEX(REALPARM),INTENT(IN)::Ein(1:,0:,0:,0:,1:,1:,1:)
-        COMPLEX(REALPARM),INTENT(INOUT)::Et(1:,1:,1:)
-        INTEGER::Ix,Iy,Ipx,Ipy,Ipz,Ic
-        INTEGER::Px,Py,Pz
+        COMPLEX(REALPARM), INTENT(IN)::Ein(1:, 0:, 0:, 0:, 1:, 1:, 1:)
+        COMPLEX(REALPARM), INTENT(INOUT)::Et(1:, 1:, 1:)
+        INTEGER::Ix, Iy, Ipx, Ipy, Ipz
+        INTEGER::Px, Py, Pz
         COMPLEX(REALPARM)::s
         Pz=SIZE(Ein,2)-1
         Px=SIZE(Ein,3)-1

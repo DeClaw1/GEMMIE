@@ -156,7 +156,7 @@ CONTAINS
       REAL(DP)::RES
       REAL(DP),PARAMETER::SQPI2=8.862269254527580136490837416705725913988e-1_DP
       INTEGER::I
-      REAL(DP)::s,y,a,e,x2,p,u
+      REAL(DP)::s, y, e, x2
       x2=x**2
       IF (ABS(x2) < (n+1) ) THEN
           s=1.0_DP

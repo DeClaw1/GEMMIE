@@ -86,9 +86,7 @@ CONTAINS
         CHARACTER(len=*),INTENT(IN)::path
         CHARACTER(len=*),INTENT(IN)::fname
         INTEGER::U
-        CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=2048)::fullpath
-        INTEGER::ERR
         fullpath=trim(path)//'/'//trim(fname)
         U=OPEN_FOR_READ(fullpath)
     ENDFUNCTION
@@ -97,9 +95,7 @@ CONTAINS
         CHARACTER(len=*),INTENT(IN)::path
         CHARACTER(len=*),INTENT(IN)::fname
         INTEGER::U
-        CHARACTER(len=2048)::ERR_MSG
         CHARACTER(len=2048)::fullpath
-        INTEGER::ERR
         fullpath=trim(path)//'/'//trim(fname)
         U=OPEN_FOR_WRITE(fullpath)
     ENDFUNCTION

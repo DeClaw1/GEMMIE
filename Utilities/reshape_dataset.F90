@@ -13,7 +13,6 @@ PROGRAM RESHAPE_DATASET
     CHARACTER(len=:), ALLOCATABLE :: dset_nm
     INTEGER(HSIZE_T), ALLOCATABLE   :: new_shape(:)
     INTEGER (HID_T) :: file_id
-    INTEGER(HID_T) :: dset_id       
     INTEGER :: h5_error
     INTEGER(HSIZE_T), ALLOCATABLE  :: dims(:)
     INTEGER(HSIZE_T) :: datatype_id

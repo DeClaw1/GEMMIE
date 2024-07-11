@@ -3,23 +3,24 @@ MODULE  INTEGRATION_TRICKS
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     IMPLICIT NONE
+    PRIVATE
     REAL(DP), PROTECTED, PUBLIC :: HIGH_LATTITUDES=PI/60.0_DP
-    REAL(DP), PARAMETER :: HIGH_LATTITUDES_COLLOC=PI/30.0_DP
-    REAL(DP), PARAMETER :: HL_CORR=1e-6_DP
+    REAL(DP), PARAMETER, PUBLIC:: HIGH_LATTITUDES_COLLOC=PI/30.0_DP
+    REAL(DP), PARAMETER, PUBLIC:: HL_CORR=1e-6_DP
     REAL(DP), PROTECTED :: HIGH_NORTH
     REAL(DP), PROTECTED :: HIGH_SOUTH
 
     REAL(DP), PARAMETER :: HIGH_NORTH_COLLOC=HIGH_LATTITUDES_COLLOC+HL_CORR
     REAL(DP), PARAMETER :: HIGH_SOUTH_COLLOC=PI-HIGH_NORTH_COLLOC
 
-    INTEGER, PARAMETER  :: MATCH_DIST_1=0
-    INTEGER, PARAMETER  :: MATCH_DIST_2=-1
-    INTEGER, PARAMETER  :: USE_CORR_FOR_COLLOCATION=-2
-    INTEGER, PARAMETER  :: USE_CORR_FOR_GALERKIN=1
-    INTEGER, PARAMETER  :: SHORT_CARTESIAN_DIST=2
-    INTEGER, PARAMETER  :: LONG_SPHERICAL_DIST=3
-    INTEGER, PARAMETER  :: NEAR_NORTH_POLE=4
-    INTEGER, PARAMETER  :: NEAR_SOUTH_POLE=-NEAR_NORTH_POLE
+    INTEGER, PARAMETER, PUBLIC  :: MATCH_DIST_1=0
+    INTEGER, PARAMETER, PUBLIC  :: MATCH_DIST_2=-1
+    INTEGER, PARAMETER, PUBLIC  :: USE_CORR_FOR_COLLOCATION=-2
+    INTEGER, PARAMETER, PUBLIC  :: USE_CORR_FOR_GALERKIN=1
+    INTEGER, PARAMETER, PUBLIC  :: SHORT_CARTESIAN_DIST=2
+    INTEGER, PARAMETER, PUBLIC  :: LONG_SPHERICAL_DIST=3
+    INTEGER, PARAMETER, PUBLIC  :: NEAR_NORTH_POLE=4
+    INTEGER, PARAMETER, PUBLIC  :: NEAR_SOUTH_POLE=-NEAR_NORTH_POLE
 
 
     INTERFACE IN_NORTH_POLAR_AREA
@@ -37,7 +38,28 @@ MODULE  INTEGRATION_TRICKS
         MODULE PROCEDURE IN_POLAR_AREA_COLLOC
     ENDINTERFACE
 
-
+    PUBLIC :: SET_HIGH_LATTITUDES
+    PUBLIC :: IN_NORTH_POLAR_AREA_FOR_COLLOCATION
+    PUBLIC :: IN_SOUTH_POLAR_AREA_FOR_COLLOCATION
+    PUBLIC :: IN_NORTH_POLAR_AREA_FOR_COLLOCATION2
+    PUBLIC :: IN_SOUTH_POLAR_AREA_FOR_COLLOCATION2
+    PUBLIC :: IN_NORTH_POLAR_AREA
+    PUBLIC :: IN_POLAR_AREA
+    PUBLIC :: IN_SOUTH_POLAR_AREA
+    PUBLIC :: GET_CORRECTORS_FOR_E_LP_TT_POLAR
+    PUBLIC :: GET_INTEGRALS_FOR_E_LP_TT_POLAR
+    PUBLIC :: GET_INTEGRALS_FOR_E_LP_POLAR
+    PUBLIC :: GET_CORRECTORS_FOR_E_LP_POLAR
+    PUBLIC :: INTEGRATE_THETA_THETA_POLAR
+    PUBLIC :: INTEGRATE_LOG_CORR_LIN
+    PUBLIC :: INTEGRATE_LOG_CORR_SIN
+    PUBLIC :: LOG_CORR_LIN
+    PUBLIC :: LOG_CORR_SIN
+    PUBLIC :: THETA_THETA_POLAR_CORR_FUNC
+    PUBLIC :: GET_CORRECTORS_FOR_E_LP_MATCH
+    PUBLIC :: GET_CORRECTORS_FOR_E_LR_RL_MATCH
+    PUBLIC :: GET_INTEGRALS_FOR_E_LP_MATCH
+    PUBLIC :: GET_INTEGRALS_FOR_E_LR_RL_MATCH
 CONTAINS
 
     SUBROUTINE SET_HIGH_LATTITUDES(HL)
@@ -123,7 +145,7 @@ CONTAINS
         REAL(DP), INTENT(IN):: x, y, A
         REAL(DP) :: RES
         RES=R_ZERO
-        IF ((x==y) .AND. A==0) RETURN
+        IF ( ABS(x-y) < TINY(R_ONE) .AND. ABS(A) < TINY(R_ONE)) RETURN
         RES=LOG(((x-y)/R_TWO)**2+x*y*A**2)
     ENDFUNCTION
 
@@ -216,7 +238,7 @@ CONTAINS
         IF ( .NOT. PRESENT(A1)) P=P -(2.0_DP*LOG(2.0_DP)+3.0_DP)*(x2-x1)*(y2-y1)
         Q1=R_ZERO
         Q2=R_ZERO
-        IF (A /= R_ZERO ) THEN
+        IF ( ABS(A )>TINY(R_ONE) ) THEN
             Q1=CALC_Q1(x1, x2, y1, y2, A)
             Q2=CALC_Q2(x1, x2, y1, y2, A12)
         ENDIF
@@ -224,7 +246,7 @@ CONTAINS
             RES=P-Q1*B*R_TWO*A-Q2*A**2
             Q1=R_ZERO
             Q2=R_ZERO
-            IF (A1 /= R_ZERO ) THEN
+            IF (ABS(A1 )>TINY(R_ONE) ) THEN
                 Q1=CALC_Q1(x1, x2, y1, y2, A1)
                 Q2=CALC_Q2(x1, x2, y1, y2, A22)
             ENDIF
@@ -240,14 +262,14 @@ PURE FUNCTION LOG_DIST(x,y,C) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, C
             REAL(DP) :: RES
             RES=R_ZERO
-            IF (x==y) RETURN
+            IF (ABS(x-y) <TINY(R_ONE)) RETURN
             RES=(x-y)**2*LOG(y**2+C*x*y+x**2)/R_TWO
         ENDFUNCTION
 PURE FUNCTION LOG_DIST2(x,y,C1, C2) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, C1, C2
             REAL(DP) :: RES
             RES=R_ZERO
-            IF (x==y) RETURN
+            IF (ABS(x-y) < TINY(R_ONE)) RETURN
             RES=(x-y)**2*LOG((y**2+C2*x*y+x**2)/(y**2+C1*x*y+x**2))/R_TWO
         ENDFUNCTION
 PURE FUNCTION CALC_Q1(x1,x2,y1,y2,A) RESULT(Q)
@@ -255,16 +277,16 @@ PURE FUNCTION CALC_Q1(x1,x2,y1,y2,A) RESULT(Q)
             REAL(DP) :: Q
             REAL(DP) :: A2, A21,  A22
             Q=R_ZERO
-            IF (A /= R_ZERO ) THEN
+            IF ( ABS(A )>TINY(R_ONE) ) THEN
                 A2=A*SQRT(R_ONE-A**2)*R_TWO
                 A21=R_TWO*A**2-R_ONE
-                IF (y2 /= R_ZERO) &
+                IF (ABS(y2 )>TINY(R_ONE)) &
                     Q=Q+y2**2*ATAN((A2*(x2-x1)*y2)/(y2*(y2+A21*x2+A21*x1)+x1*x2))
-                IF (x2 /= R_ZERO) &
+                IF (ABS(x2 )>TINY(R_ONE)) &
                     Q=Q+x2**2*ATAN((A2*x2*(y2-y1))/((y1+A21*x2)*y2+A21*x2*y1+x2**2))
-                IF (x1 /= R_ZERO) &
+                IF (ABS(x1 )>TINY(R_ONE)) &
                     Q=Q -x1**2*ATAN((A2*x1*(y2-y1))/((y1+A21*x1)*y2+A21*x1*y1+x1**2))
-                IF (y1 /= R_ZERO) &
+                IF (ABS(y1 )>TINY(R_ONE)) &
                     Q=Q-y1**2*ATAN((A2*(x2-x1)*y1)/(y1*(y1+A21*x2+A21*x1)+x1*x2))
             ENDIF
         ENDFUNCTION
@@ -272,13 +294,13 @@ PURE FUNCTION CALC_Q2(x1,x2,y1,y2,C) RESULT(Q2)
             REAL(DP), INTENT(IN):: x1, x2, y1, y2, C
             REAL(DP) :: Q2
             Q2=R_ZERO 
-            IF (y2/=R_ZERO) &
+            IF (ABS(y2)>TINY(R_ONE)) &
                 Q2=Q2+y2**2*LOG((y2**2+C*x2*y2+x2**2)/(y2**2+C*x1*y2+x1**2))
-            IF (x2/=R_ZERO) &
+            IF (ABS(x2)>TINY(R_ONE)) &
                 Q2=Q2+x2**2*  LOG((y2**2+C*x2*y2+x2**2)/(y1**2+C*x2*y1+x2**2))
-            IF (x1/=R_ZERO) &
+            IF (ABS(x1)>TINY(R_ONE)) &
                 Q2=Q2+x1**2*   LOG((y1**2+C*x1*y1+x1**2)/(y2**2+C*x1*y2+x1**2))
-            IF (y1/=R_ZERO) &
+            IF (ABS(y1)>TINY(R_ONE)) &
                 Q2=Q2+y1**2*  LOG((y1**2+C*x1*y1+x1**2)/(y1**2+C*x2*y1+x2**2))
         ENDFUNCTION
     ENDFUNCTION
@@ -304,10 +326,10 @@ PURE FUNCTION CALC_A2(x1,x2,y1,y2,t) RESULT(A2)
                 REAL(DP) ::q
                 A2=R_ZERO
                 q=4.0_DP*t**2-2.0_DP
-                IF (y2/=x2) A2=A2+(y2**2-x2**2)*LOG(y2**2+q*x2*y2+x2**2)
-                IF (y2/=x1) A2=A2+(x1**2-y2**2)*LOG(y2**2+q*x1*y2+x1**2)
-                IF (y1/=x2) A2=A2+(x2**2-y1**2)*LOG(y1**2+q*x2*y1+x2**2)
-                IF (y1/=x1) A2=A2+(y1**2-x1**2)*LOG(y1**2+q*x1*y1+x1**2)
+                IF (ABS(y2-x2) >TINY(R_ONE)) A2=A2+(y2**2-x2**2)*LOG(y2**2+q*x2*y2+x2**2)
+                IF (ABS(y2-x1) >TINY(R_ONE)) A2=A2+(x1**2-y2**2)*LOG(y2**2+q*x1*y2+x1**2)
+                IF (ABS(y1-x2) >TINY(R_ONE)) A2=A2+(x2**2-y1**2)*LOG(y1**2+q*x2*y1+x2**2)
+                IF (ABS(y1-x1) >TINY(R_ONE)) A2=A2+(y1**2-x1**2)*LOG(y1**2+q*x1*y1+x1**2)
                 A2=-A2
             ENDFUNCTION
 
@@ -319,19 +341,19 @@ PURE FUNCTION CALC_A1(x1,x2,y1,y2,t) RESULT(A1)
                 B=SQRT(R_ONE-t**2)
                 B2=R_TWO*B*(t**2+R_ONE)
 
-                IF (y2/=0) A1=A1+y2**2*ATAN((B2*t*(x2-x1)*y2)/(y2*((t**2*(t**2*(4.0_DP*t**2&
+                IF (ABS(y2)>TINY(R_ONE)) A1=A1+y2**2*ATAN((B2*t*(x2-x1)*y2)/(y2*((t**2*(t**2*(4.0_DP*t**2&
                     &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*y2+&
                     (2.0_DP*B**2*t**2-B**2)*x2+(2.0_DP*B**2*t**2-B**2)*x1)+B**2*x1*x2))
 
-                IF (x2/=0) A1=A1-x2**2*ATAN((B2*t*(y2-y1)*x2)/(x2*((t**2*(t**2*(4.0_DP*t**2&
+                IF (ABS(x2)>TINY(R_ONE)) A1=A1-x2**2*ATAN((B2*t*(y2-y1)*x2)/(x2*((t**2*(t**2*(4.0_DP*t**2&
                     &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*x2+&
                     (2.0_DP*B**2*t**2-B**2)*y1+(2.0_DP*B**2*t**2-B**2)*y2)+B**2*y2*y1))
 
-                IF (y1/=0) A1=A1-y1**2*ATAN((B2*t*(x2-x1)*y1)/(y1*((t**2*(t**2*(4.0_DP*t**2&
+                IF (ABS(y1)>TINY(R_ONE)) A1=A1-y1**2*ATAN((B2*t*(x2-x1)*y1)/(y1*((t**2*(t**2*(4.0_DP*t**2&
                     &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*y1+&
                     (2.0_DP*B**2*t**2-B**2)*x2+(2.0_DP*B**2*t**2-B**2)*x1)+B**2*x1*x2))
 
-                IF (x1/=0) A1=A1+x1**2*ATAN((B2*t*(y2-y1)*x1)/(x1*((t**2*(t**2*(4.0_DP*t**2&
+                IF (ABS(x1)>TINY(R_ONE)) A1=A1+x1**2*ATAN((B2*t*(y2-y1)*x1)/(x1*((t**2*(t**2*(4.0_DP*t**2&
                     &+4.0_DP*B**2-8.0_DP)-4.0_DP*B**2+4.0_DP)+B**2)*x1+&
                     (2.0_DP*B**2*t**2-B**2)*y1+(2.0_DP*B**2*t**2-B**2)*y2)+B**2*y2*y1))
 
@@ -396,7 +418,7 @@ PURE FUNCTION LOG_DIST_CHECK(x,y,Q) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, Q
             REAL(DP) :: RES
             RES=R_ZERO
-            IF (x==y) RETURN
+            IF (ABS(x-y) <TINY(R_ONE)) RETURN
             RES=(x-y)**2*LOG_DIST(x,y,Q)/R_TWO
         ENDFUNCTION
 PURE FUNCTION LOG_DIST(x,y,Q) RESULT(RES)
@@ -409,7 +431,7 @@ PURE FUNCTION LOG_DIST2(x, y, Q1, Q2) RESULT(RES)
             REAL(DP), INTENT(IN)::x, y, Q1, Q2
             REAL(DP) :: RES
             RES=R_ZERO
-            IF (x==y) RETURN
+            IF (ABS(x-y) <TINY(R_ONE)) RETURN
             RES=(x-y)**2*LOG( ( (x-y)**2+4.0_DP*Q2**2)/( (x-y)**2+4.0_DP*Q1**2))/R_TWO
         ENDFUNCTION
 PURE FUNCTION CALC_A1(x1,x2,y1,y2,q) RESULT(A1)
@@ -419,13 +441,13 @@ PURE FUNCTION CALC_A1(x1,x2,y1,y2,q) RESULT(A1)
             A1=R_ZERO
             q2=q*R_TWO
             q4=q**2*4.0_DP
-            IF (y2/=R_ZERO) &
+            IF (ABS(y2)>TINY(R_ONE)) &
                 A1=A1+ y2*ATAN((q2*(x2-x1))/(y2*(y2-x2-x1)+x1*x2+q4))
-            IF (x2/=R_ZERO) &
+            IF (ABS(x2)>TINY(R_ONE)) &
                 A1=A1 + x2*ATAN((q2*(y2-y1))/((y1-x2)*y2-x2*y1+x2**2+q4))
-            IF (x1/=R_ZERO) &
+            IF (ABS(x1)>TINY(R_ONE)) &
                 A1= A1 -x1*ATAN((q2*(y2-y1))/((y1-x1)*y2-x1*y1+x1**2+q4))
-            IF (y1/=R_ZERO) &
+            IF (ABS(y1)>TINY(R_ONE)) &
                 A1=A1 -y1*ATAN((q2*(x2-x1))/(y1*(y1-x2-x1)+x1*x2+q4))
             A1=A1*4.0_DP
         ENDFUNCTION
@@ -478,7 +500,7 @@ PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
             REAL(DP) ::RES
             REAL(DP) ::t2
             RES=R_ZERO
-            IF (t==R_ZERO) RETURN
+            IF (ABS(t)<=TINY(R_ONE)) RETURN
             t2=t**2
 #ifdef terms_4
             RES=3.7037037037037035E-4_DP*t2**2*((-1.E+0_DP*t2)-7.5E+1_DP)
@@ -545,7 +567,7 @@ PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
             REAL(DP) :: K, K2
             REAL(DP) :: t2
             RES=R_ZERO
-            IF (t==R_ZERO) RETURN
+            IF (ABS(t)<=TINY(R_ONE)) RETURN
             K=t/q
             K2=K**2
             t2=t**2

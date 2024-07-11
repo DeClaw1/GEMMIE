@@ -34,16 +34,14 @@ MODULE PGIEM2G_APPLY_OPERATOR_A2O_MODULE
 
     PUBLIC ::      ReCalculation, Calculate_Adjoint_RHS
 CONTAINS
-    SUBROUTINE ReCalculation(rc_op,Eint,Ea,Ha)
-        TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
-        COMPLEX(REALPARM),POINTER,INTENT(IN)::Eint(:,:,:,:,:,:,:)
-        COMPLEX(REALPARM),POINTER,INTENT(IN)::Ea(:,:,:,:)
-        COMPLEX(REALPARM),POINTER,INTENT(IN)::Ha(:,:,:,:)
+    SUBROUTINE ReCalculation(rc_op, Eint, Ea, Ha)
+        TYPE(OPERATOR_A2O), INTENT(INOUT)::rc_op
+        COMPLEX(REALPARM), POINTER, INTENT(IN)::Eint(:, :, :, :, :, :, :)
+        COMPLEX(REALPARM), POINTER, INTENT(IN)::Ea(:, :, :, :)
+        COMPLEX(REALPARM), POINTER, INTENT(IN)::Ha(:, :, :, :)
         INTEGER(MPI_CTL_KIND)::IERROR
-        COMPLEX(REALPARM)::dsig
-        INTEGER::Nx,N,Iy
-        CHARACTER(LEN=*), PARAMETER  :: info_fmt = "(A, ES10.2E3)"
-        REAL(8)::time1,time2
+        INTEGER::Nx, N, Iy
+        REAL(8)::time1, time2
         CALL PRINT_BORDER
         CALL LOGGER('Recalculation started')
         time1=GetTime()
@@ -83,12 +81,11 @@ CONTAINS
         CALL PRINT_BORDER
 
     END SUBROUTINE
-    SUBROUTINE LoadEint(rc_op,Eint)
-        TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
-        COMPLEX(REALPARM),POINTER,INTENT(IN)::Eint(:,:,:,:,:,:,:)
-        INTEGER::Nz,Nx,Ny_loc
-        INTEGER::Iz,Ix,Iy,Ic,Id,l
-        COMPLEX(REALPARM)::dsig
+    SUBROUTINE LoadEint(rc_op, Eint)
+        TYPE(OPERATOR_A2O), INTENT(INOUT)::rc_op
+        COMPLEX(REALPARM), POINTER, INTENT(IN)::Eint(:, :, :, :, :, :, :)
+        INTEGER::Nz, Nx, Ny_loc
+        INTEGER::Iz, Ix, Iy, Id, l
         Nx=rc_op%Nx
         Ny_loc=rc_op%Ny_loc
         Nz=rc_op%col%Nz
@@ -96,29 +93,29 @@ CONTAINS
         l=(rc_op%col%Px+1)*(rc_op%col%Py+1)*(rc_op%col%Pz+1)
         IF (rc_op%real_space) THEN
             IF (.NOT. rc_op%UPSCALING) THEN
-                DO Iy=1,Ny_loc
-                    DO Ix=1,Nx
+                DO Iy=1, Ny_loc
+                    DO Ix=1, Nx
                         Id=1
-                        DO Iz=1,Nz
-                            rc_op%field_in4(Id:Id+l-1,:,Ix,Iy)=FIELD_TO_CURRENT(Eint(:,:,:,:,Ix,Iy,Iz),&
-                                &rc_op%csigb(Iz),rc_op%csiga(Ix,Iy,Iz))
+                        DO Iz=1, Nz
+                            rc_op%field_in4(Id:Id+l-1, :, Ix, Iy)=FIELD_TO_CURRENT(Eint(:, :, :, :, Ix, Iy, Iz), &
+                                &rc_op%csigb(Iz), rc_op%csiga(Ix, Iy, Iz))
                             Id=Id+l
                         ENDDO
                     ENDDO
                 ENDDO
             ELSE
-                DO Iy=1,Ny_loc
-                    DO Ix=1,Nx
+                DO Iy=1, Ny_loc
+                    DO Ix=1, Nx
                         Id=1
-                        DO Iz=1,Nz
-                            rc_op%field_in4(Id:Id+l-1,:,Ix,Iy)=FIELD_TO_CURRENT(Eint(:,:,:,:,Ix,Iy,Iz),&
-                                &rc_op%GammaT(:,:,Iz,Ix,Iy))
+                        DO Iz=1, Nz
+                            rc_op%field_in4(Id:Id+l-1, :, Ix, Iy)=FIELD_TO_CURRENT(Eint(:, :, :, :, Ix, Iy, Iz), &
+                                &rc_op%GammaT(:, :, Iz, Ix, Iy))
                             Id=Id+l
                         ENDDO
                     ENDDO
                 ENDDO
             ENDIF
-            rc_op%field_in4(:,:,Nx+1:,:)=C_ZERO
+            rc_op%field_in4(:, :, Nx+1:, :)=C_ZERO
         ELSE
             rc_op%field_in4=C_ZERO
         ENDIF
@@ -214,8 +211,6 @@ CONTAINS
         COMPLEX(REALPARM),POINTER,INTENT(IN)::Eint(:,:,:,:,:,:,:)
         COMPLEX(REALPARM),POINTER,INTENT(IN)::E(:,:,:,:)
         COMPLEX(REALPARM),POINTER,INTENT(IN)::H(:,:,:,:)
-        INTEGER(MPI_CTL_KIND)::IERROR
-        CHARACTER(LEN=*), PARAMETER  :: info_fmt = "(A, ES10.2E3)"
         INTEGER, PARAMETER :: PERM_ORDER(7)=[2, 3, 4, 7, 1, 5, 6]
         REAL(8)::time1,time2
         CALL PRINT_BORDER
@@ -331,7 +326,6 @@ CONTAINS
     SUBROUTINE APPLY_RC_H_OP_ALONG_Z_ADJOINT(rc_op)
         TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
         INTEGER::Ixy
-        REAL(8)::time1,time2,time3,time4
         !------ ONLY IN THIS SUBROUTINE !!!!
         INTEGER, PARAMETER :: HX=1
         INTEGER, PARAMETER :: HY=2
@@ -342,16 +336,16 @@ CONTAINS
             !$OMP DO SCHEDULE(GUIDED) 
             DO Ixy=1,rc_op%Nx2Ny_loc
 
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHXX,EX,HX,Ixy,C_ONE,C_ZERO)
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHXY,EY,HX,Ixy,C_ONE,C_ZERO)
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHXZ,EZ,HX,Ixy,C_ONE,C_ZERO)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHXX, EX, HX, Ixy, C_ONE, C_ZERO)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHXY, EY, HX, Ixy, C_ONE, C_ZERO)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHXZ, EZ, HX, Ixy, C_ONE, C_ZERO)
 
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHYX,EX,HY,Ixy,C_ONE,C_ONE)
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHYY,EY,HY,Ixy,-C_ONE,C_ONE)
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHYZ,EZ,HY,Ixy,C_ONE,C_ONE)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHYX, EX, HY, Ixy, C_ONE, C_ONE)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHYY, EY, HY, Ixy, -C_ONE, C_ONE)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHYZ, EZ, HY, Ixy, C_ONE, C_ONE)
 
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHZX,EX,HZ,Ixy,C_ONE,C_ONE)
-                CALL RC_OP_ZGEMV_ADJOINT(rc_op,G,RHZY,EY,HZ,Ixy,C_ONE,C_ONE)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHZX, EX, HZ, Ixy, C_ONE, C_ONE)
+                CALL RC_OP_ZGEMV_ADJOINT(rc_op, G, RHZY, EY, HZ, Ixy, C_ONE, C_ONE)
             ENDDO
             !$OMP END DO
             !$OMP END  PARALLEL
@@ -376,12 +370,12 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE RC_OP_ZGEMV_ADJOINT(rc_op,G,Tc,c_in,c_out,I,ALPHA,BETA)
-        TYPE(OPERATOR_A2O),INTENT(INOUT)::rc_op
-        COMPLEX(REALPARM),POINTER,INTENT(IN)::G(:,:,:,:)
-        INTEGER,INTENT(IN)::c_in,c_out,I,TC
-        COMPLEX(REALPARM),INTENT(IN)::ALPHA,BETA
-        CALL ZGEMV('N', rc_op%col%Nu, rc_op%Nr, ALPHA, G(:,:,Tc,I), rc_op%col%Nu,&
-            &rc_op%field_out3(:, c_out, I), ONE, BETA, rc_op%field_in3(:, c_in, I),ONE)
+    SUBROUTINE RC_OP_ZGEMV_ADJOINT(rc_op, G, Tc, c_in, c_out, I, ALPHA, BETA)
+        TYPE(OPERATOR_A2O), INTENT(INOUT)::rc_op
+        COMPLEX(REALPARM), POINTER, INTENT(IN)::G(:, :, :, :)
+        INTEGER, INTENT(IN)::c_in, c_out, I, TC
+        COMPLEX(REALPARM), INTENT(IN)::ALPHA, BETA
+        CALL ZGEMV('N',  rc_op%col%Nu,  rc_op%Nr,  ALPHA,  G(:, :, Tc, I),  rc_op%col%Nu, &
+            &rc_op%field_out3(:,  c_out,  I),  ONE,  BETA,  rc_op%field_in3(:,  c_in,  I), ONE)
     END SUBROUTINE
 END MODULE  

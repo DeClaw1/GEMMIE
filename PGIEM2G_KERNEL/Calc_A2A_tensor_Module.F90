@@ -43,24 +43,22 @@ MODULE CALC_A2A_TENSOR_MODULE
     PUBLIC :: CALC_SRC_TO_ANOMALY_TENSOR
 CONTAINS
     SUBROUTINE CalcIntegralGreenTensor(ie_op)
-        TYPE(Operator_A2A),INTENT(INOUT)::ie_op
+        TYPE(Operator_A2A), INTENT(INOUT)::ie_op
         TYPE (BKG_DATA_TYPE)::bkg
         TYPE (ANOMALY_TYPE)::anomaly
         TYPE (POL_ORDER_TYPE)::P
 
-        COMPLEX(REALPARM),POINTER::G_symmP(:,:,:,:,:,:)
-        COMPLEX(REALPARM),POINTER::G_asymP(:,:,:,:,:,:,:)
+        COMPLEX(REALPARM), POINTER::G_symmP(:, :, :, :, :, :)
+        COMPLEX(REALPARM), POINTER::G_asymP(:, :, :, :, :, :, :)
 
-        INTEGER(MPI_CTL_KIND)::IERROR
-        INTEGER::Ix,Iy,ly,Ic
-        INTEGER::Nx,Ny,Ny_loc,Ny_offset,Nd,Nx2
-        REAL(REALPARM)::dx,dy,rmin
+        INTEGER::Ix, Iy, ly
+        INTEGER::Nx, Ny, Ny_loc, Ny_offset, Nd, Nx2
+        REAL(REALPARM)::dx, dy, rmin
         INTEGER::xfirst
-        REAL(8)::time(4),time_all!,Wt_Threshold
-        REAL(8)::time_max(4),time_min(4)
-        REAL(8)::time1,time2,time3,time4
-        PROCEDURE(PRINT_KERNEL_CALC_TIME),POINTER::DETAILED_INFO
-        REAL(REALPARM)::r_scale,fr_scale
+        REAL(8)::time(4), time_all!, Wt_Threshold
+        REAL(8)::time1, time2, time3, time4
+        PROCEDURE(PRINT_KERNEL_CALC_TIME), POINTER::DETAILED_INFO
+        REAL(REALPARM)::r_scale
         time_all=GetTime()
         CALL PRINT_BORDER
         CALL LOGGER('Start IE kernel calculation')
@@ -161,14 +159,12 @@ CONTAINS
         COMPLEX(REALPARM),POINTER::G_symmP(:,:,:,:,:,:)
         COMPLEX(REALPARM),POINTER::G_asymP(:,:,:,:,:,:,:)
 
-        INTEGER(MPI_CTL_KIND)::IERROR
-        INTEGER::Ix,Iy,ly,Ic
+        INTEGER::Ix, Iy, ly
         INTEGER::Nx,Ny,Ny_loc,Ny_offset,Nd,Nx2
         REAL(REALPARM)::dx,dy,rmin
         INTEGER::xfirst
         REAL(8)::time(4),time_all!,Wt_Threshold
-        REAL(8)::time_max(4),time_min(4)
-        REAL(8)::time1,time2,time3,time4
+        REAL(8)::time1, time2, time3, time4
         PROCEDURE(PRINT_KERNEL_CALC_TIME),POINTER::DETAILED_INFO
         REAL(REALPARM)::r_scale,fr_scale
         INTEGER :: Nsrc(2), Nrecv(2)
@@ -329,7 +325,7 @@ CONTAINS
         COMPLEX(REALPARM)::G1(P%Lxy,0:P%Nz,0:P%Nz,EXX:EZZ,anomaly%Nz,anomaly%Nz)
         REAL(REALPARM2)::W(P%Lxy,1:6),dx,dy
         REAL(REALPARM2)::WT(1:6,0:P%Lxy-1,Nfirst:Nlast)
-        REAL(REALPARM)::lm,time1,time2,r
+        REAL(REALPARM)::lm, time1, time2, r
         INTEGER::K, Nsr(2,2)
         time1=GetTime()
         dx=anomaly%dx
@@ -503,7 +499,9 @@ CONTAINS
         INTEGER,INTENT(IN)::lx,ly
         REAL(REALPARM),INTENT(IN)::dx,dy
         REAL(REALPARM),INTENT(OUT)::WT(1:6,0:P%Lxy-1,Nfirst:Nlast)
-		REAL(REALPARM2)::WT0(Nfirst:Nlast,1:6)
+#ifdef USE_OLD_LATERAL_PWC
+        REAL(REALPARM2)::WT0(Nfirst:Nlast,1:6)
+#endif
         REAL(REALPARM)::x,y,lm,r, MW(6)
         REAL(REALPARM)::WT_THRESHOLD=1d-12
         INTEGER::II,J,I1
@@ -531,30 +529,6 @@ CONTAINS
             DO J=NFIRST,NLAST
                 DO I1=1,6
                     IF (ABS(WT(I1,II,J))<MW(I1)) WT(I1,II,J)=R_ZERO
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE TRANSFORM_CONSTANT(P,lx,ly,dx,dy,WT)
-        TYPE (POL_ORDER_TYPE),INTENT(IN)::P
-        INTEGER,INTENT(IN)::lx,ly
-        REAL(REALPARM),INTENT(IN)::dx,dy
-        REAL(REALPARM),INTENT(IN)::WT(1:6,0:P%Lxy-1,Nfirst:Nlast)
-        INTEGER::Ipx1,Ipy1,Ipx2,Ipy2
-        INTEGER::II,K
-        II=0
-        DO Ipy1=0,P%Ny
-            DO Ipy2=0,Ipy1
-                DO Ipx1=0,P%Nx
-                    DO Ipx2=0,Ipx1
-                        IF (Ipy1==Ipy2) THEN
-                            !                                                        DO K=Nfirst,Nlast
-                            PRINT*,"AA",lx,ly,Ipy1,Ipx1,Ipx2,SUM(WT(IE_DXX,II,:)/lms)
-                            !                                                       ENDDO
-                        ENDIF
-                        II=II+1
-                    ENDDO
                 ENDDO
             ENDDO
         ENDDO
