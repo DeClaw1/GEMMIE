@@ -13,7 +13,7 @@
 	"Reuse tensors": true,
 	"IO FORMAT" : "HDF5",
 
-	"Processes per source":-2,
+	"Processes per source":-1,
 
 	"Polynomial orders":{
 		"X":	2,
@@ -57,6 +57,10 @@
 
 		"Total misfit threshold" : 1,
 		"Maximal misfit threshold" : 1,
+		"Optimization solver": "LBFGS2",
+		"Hessian": 2,
+		"M parametrization": 1,
+		"Scale by depth": 3,
 
 		"Gradient threshold" : 1e-5,
 		"Bounded optimization":true,
