@@ -310,7 +310,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: Ix, Iy, Iz
         REAL(DP), INTENT(OUT) :: x, y, z
         INTEGER, OPTIONAL, INTENT(IN) :: I_src
-        INTEGER::  Nx, Ny, Id, Im, Nd
+        INTEGER::  Nx, Ny, Id, Im, Nm
         REAL(DP) :: dx, dy
         IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
             Nx=run_data%CART_Anomaly%Nx
@@ -323,9 +323,9 @@ CONTAINS
             dx=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dx
             dy=run_data%Sources(I_src)%Currents_Data%Cart_Source_Domain%dy
         ENDIF
-        Nd=SIZE(run_data%Cart_recvs%depths)
-        Im=MODULO(Iz, Nd)+1
-        Id=(Iz-Im)/Nd+1
+        Nm=SIZE(run_data%Cart_recvs%xshifts)
+        Im=MODULO(Iz, Nm)+1
+        Id=(Iz-Im)/Nm+1
         z=run_data%Cart_recvs%depths(Id)
         IF (ABS(z) < GROUND_LEVEL_THRESHOLD) z=R_ZERO
         x=dx*Ix-dx/R_TWO+run_data%Cart_recvs%xshifts(Im) &
@@ -423,7 +423,6 @@ CONTAINS
 
         Iz=Im+(Id-1)*SIZE(run_data%Cart_recvs%xshifts)
         AT_THIS_PROC= (Ny_loc(1) <= Iy .AND. Iy <= Ny_loc(2))
-
         CALL GET_COORDS_BY_GRID_SITE(run_data, Ix, Iy, Iz, x0, y0, z0)
         
         IF (ABS(x-x0)> dx .OR. ABS(y-y0)> dy ) THEN
