@@ -733,7 +733,12 @@ CONTAINS
         CALL BROADCAST(m_data%u_bnd, mpi)
         CALL BROADCAST(m_data%l_bnd, mpi)
 
-        MV=MINVAL(m_data%mask)
+        IF (SIZE(m_data%mask)>0) THEN
+            MV=MINVAL(m_data%mask)
+        ELSE
+            MV=1
+        ENDIF
+        
         IF (mpi%comm_size>1)  CALL GET_MIN(MV, mpi%comm)
         IF (MV<0) THEN
             CALL READ_ARRAY(file_id, Siga_NAME, mpi, m_data%siga)
@@ -1063,20 +1068,33 @@ CONTAINS
     SUBROUTINE GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER :: Nxz, L1, L2
+        INTEGER ::  L1, L2
+        INTEGER, ALLOCATABLE  :: stub1(:,:), stub2(:,:) 
         IF (ALLOCATED(m_data%mask_nb)) DEALLOCATE(m_data%mask_nb)
         IF (mpi%comm_size==1) RETURN
-        ALLOCATE(m_data%mask_nb(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2), 2))
-        Nxz=SIZE(m_data%mask, 1)*SIZE(m_data%mask, 2)
-        m_data%mask_nb=0
-        L1=LBOUND(m_data%mask, 3)
-        L2=UBOUND(m_data%mask, 3)
 
-        CALL SEND_RECV_ARRAY(m_data%mask(:, :, L2), mpi, &
-            mpi%me-1,  mpi%me+1, Prev_Y, m_data%mask_nb(:,  :, Prev_Y))
+        IF (SIZE(m_data%mask)> 0) THEN
+            ALLOCATE(m_data%mask_nb(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2), 2))
+            m_data%mask_nb=0
+            L1=LBOUND(m_data%mask, 3)
+            L2=UBOUND(m_data%mask, 3)
 
-        CALL SEND_RECV_ARRAY(m_data%mask(:, :, L1), mpi, &
-            mpi%me+1,  mpi%me-1, Next_Y, m_data%mask_nb(:, :, Next_Y))
+            CALL SEND_RECV_ARRAY(m_data%mask(:, :, L2), mpi, &
+                mpi%me-1,  mpi%me+1, Prev_Y, m_data%mask_nb(:,  :, Prev_Y))
+
+            CALL SEND_RECV_ARRAY(m_data%mask(:, :, L1), mpi, &
+                mpi%me+1,  mpi%me-1, Next_Y, m_data%mask_nb(:, :, Next_Y))
+        ELSE
+            ALLOCATE(stub1(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
+            ALLOCATE(stub2(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
+            stub1=-1
+            stub2=-1
+            CALL SEND_RECV_ARRAY(stub1, mpi, &
+                mpi%me-1,  mpi%me+1, Prev_Y, stub2)
+
+            CALL SEND_RECV_ARRAY(stub1, mpi, &
+                mpi%me+1,  mpi%me-1, Next_Y, stub2)
+        ENDIF
 
 
     ENDSUBROUTINE
@@ -1085,22 +1103,32 @@ CONTAINS
     SUBROUTINE GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
         TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER :: Nxz, L1, L2
+        INTEGER ::  L1, L2
+        REAL(DP), ALLOCATABLE  :: stub1(:,:), stub2(:,:) 
         IF (ALLOCATED(m_data%siga_nb)) DEALLOCATE(m_data%siga_nb)
         IF (mpi%comm_size==1) RETURN
-        ALLOCATE(m_data%siga_nb(SIZE(m_data%mask,1), SIZE(m_data%mask,2),2))
-        Nxz=SIZE(m_data%mask,1)*SIZE(m_data%mask,2)
-        m_data%siga_nb=-R_ONE
-        L1=LBOUND(m_data%mask,3)
-        L2=UBOUND(m_data%mask,3)
+        IF (SIZE(m_data%siga)> 0) THEN
+            ALLOCATE(m_data%siga_nb(SIZE(m_data%mask,1), SIZE(m_data%mask,2),2))
+            m_data%siga_nb=-R_ONE
+            L1=LBOUND(m_data%mask,3)
+            L2=UBOUND(m_data%mask,3)
 
-        CALL SEND_RECV_ARRAY(m_data%siga(:,:,L2), mpi, &
-            mpi%me-1,  mpi%me+1, Prev_Y, m_data%siga_nb(:,:,Prev_Y))
+            CALL SEND_RECV_ARRAY(m_data%siga(:,:,L2), mpi, &
+                mpi%me-1,  mpi%me+1, Prev_Y, m_data%siga_nb(:,:,Prev_Y))
 
-        CALL SEND_RECV_ARRAY(m_data%siga(:,:,L1), mpi, &
-            mpi%me+1,  mpi%me-1, Next_Y, m_data%siga_nb(:,:,Next_Y))
+            CALL SEND_RECV_ARRAY(m_data%siga(:,:,L1), mpi, &
+                mpi%me+1,  mpi%me-1, Next_Y, m_data%siga_nb(:,:,Next_Y))
+        ELSE
+            ALLOCATE(stub1(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
+            ALLOCATE(stub2(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
+            stub1=-1
+            stub2=-1
+            CALL SEND_RECV_ARRAY(stub1, mpi, &
+                mpi%me-1,  mpi%me+1, Prev_Y, stub2)
 
-
+            CALL SEND_RECV_ARRAY(stub1, mpi, &
+                mpi%me+1,  mpi%me-1, Next_Y, stub2)
+        ENDIF
     ENDSUBROUTINE
 
     FUNCTION GET_L_FOR_NEXT_Iy(m_data, Iz, Ix, Iy) RESULT(L)
