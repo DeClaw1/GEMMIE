@@ -1,5 +1,6 @@
 PROGRAM PREPARE_RESPONSES
     USE ISO_FORTRAN_ENV
+    USE IEEE_ARITHMETIC
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE ANGULAR_UTILITIES_MODULE
@@ -616,7 +617,7 @@ PROGRAM PREPARE_RESPONSES
             CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
     
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
-            DO I=1, SIZE(fin_name)
+            FILES_LOOP: DO I=1, SIZE(fin_name)
                 CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
                 CALL GET_COLAT_LON(fstr, colat, lon)
@@ -651,7 +652,7 @@ PROGRAM PREPARE_RESPONSES
 
                 IF (Rtp==Impedance_Tensor) THEN
                     ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
-                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var, IERR)
                     resp_vals=resp_vals*c
                     resp_var=resp_var*c*c
                     IF (prms%neg) THEN
@@ -659,8 +660,15 @@ PROGRAM PREPARE_RESPONSES
                     ENDIF
                 ELSEIF(Rtp==Tipper) THEN
                     ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
-                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var, IERR)
                     c=R_ONE
+                ENDIF
+
+                IF (IERR/=0) THEN
+                    CALL LOGGER_WRN('Something wrong with responses in '//TRIM(fin_name(I)))
+                    CALL LOGGER_ERROR('Something wrong with responses in '//TRIM(fin_name(I)))
+                    DEALLOCATE(freqs, resp_vals, resp_var, angles)
+                    CYCLE FILES_LOOP 
                 ENDIF
 
                 IF (prms%var_as_err) THEN
@@ -676,7 +684,7 @@ PROGRAM PREPARE_RESPONSES
                 FREQS_LOOP: DO Ifreq=1, Nfreq
 
                     IF ( .NOT. FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)) CYCLE FREQS_LOOP
-                    
+
                     ALLOCATE(Station%obs_data(1))
                     Station%obs_data(1)%freq=freqs(Ifreq)
                     Station%obs_data(1)%resp_kind=Rtp
@@ -705,6 +713,10 @@ PROGRAM PREPARE_RESPONSES
                             DEALLOCATE(Station%obs_data)
                             CYCLE FREQS_LOOP
                         ENDIF
+                        IF (ANY(Station%obs_data(1)%W <= R_ZERO )) THEN
+                            DEALLOCATE(Station%obs_data)
+                            CYCLE FREQS_LOOP
+                        ENDIF
                     ELSEIF(Rtp==Tipper) THEN
 
                         Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
@@ -730,7 +742,7 @@ PROGRAM PREPARE_RESPONSES
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
                 DEALLOCATE(freqs, resp_vals, resp_var, angles)
-            ENDDO
+            ENDDO FILES_LOOP
             X_mean=X_mean/SIZE(fin_name)
             Y_mean=Y_mean/SIZE(fin_name)
             CALL PRINTF_LOG('Centre (mean value) of observations is at:', [X_mean, Y_mean])
@@ -811,7 +823,7 @@ PROGRAM PREPARE_RESPONSES
             CHARACTER(len=*), INTENT(IN) :: fin_name(:)
             REAL(DP), INTENT(OUT), ALLOCATABLE :: U_freqs(:)
             CHARACTER(len=:), ALLOCATABLE :: fstr
-            INTEGER :: I, Nfreq, J
+            INTEGER :: I, Nfreq, J, IERR
             REAL(DP), ALLOCATABLE :: freqs(:)
             TYPE (VALS_LIST_REAL) :: freq_list
             REAL(DP) :: colat, lon
@@ -824,7 +836,13 @@ PROGRAM PREPARE_RESPONSES
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
                 Nfreq=GET_NFREQ_EDI(fstr)
                 ALLOCATE(freqs(Nfreq))
-                CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
+                CALL READ_VALUES_EDI(fstr, freq_nm, freqs, err=IERR)
+                IF (IERR/=0) THEN
+                    CALL LOGGER('Something wrong with frequencies in '//TRIM(fin_name(I)))
+                    CALL FINALIZE_WORK_WITH_HDF5()
+                    CALL FINALIZE_LOGGER()
+                    STOP 4
+                ENDIF
 
                 CALL GET_COLAT_LON(fstr, colat, lon)
                 mm_colat(1)=MIN(mm_colat(1), colat)
@@ -890,10 +908,11 @@ PROGRAM PREPARE_RESPONSES
             READ(fstr(K+LEN_TRIM(nfreq_str):),*) RES
         ENDFUNCTION
 
-        SUBROUTINE GET_IMPEDANCES_FROM_EDI_STR(fstr, Z, Z_var)
+        SUBROUTINE GET_IMPEDANCES_FROM_EDI_STR(fstr, Z, Z_var, IERR)
             CHARACTER(len=*), INTENT(IN) :: fstr
             COMPLEX(DP), INTENT(OUT) :: Z(:,:)
             REAL(DP), INTENT(OUT) :: Z_var(:,:)
+            INTEGER, INTENT(OUT) :: IERR
 
             CHARACTER(len=*), PARAMETER :: z_nm(4)=['ZXX', 'ZXY', 'ZYX', 'ZYY']
             REAL(DP), ALLOCATABLE ::  TMP(:)
@@ -901,19 +920,25 @@ PROGRAM PREPARE_RESPONSES
             INTEGER :: I
             Nfreq=SIZE(Z,1)
             ALLOCATE(TMP(Nfreq))
+            IERR=0
             DO I=1, 4
-                CALL READ_VALUES_EDI(fstr, z_nm(I)//'R', TMP)
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'R', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 Z(:,I)=TMP
-                CALL READ_VALUES_EDI(fstr, z_nm(I)//'I', TMP)
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'I', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 Z(:,I)=Z(:,I)+C_IONE*TMP
-                CALL READ_VALUES_EDI(fstr, z_nm(I)//'.VAR', Z_var(:,I))
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'.VAR', &
+                    Z_var(:,I), .FALSE., IERR)
+                IF (IERR/=0) RETURN
             ENDDO
         ENDSUBROUTINE
 
-        SUBROUTINE GET_TIPPERS_FROM_EDI_STR(fstr, T, T_var)
+        SUBROUTINE GET_TIPPERS_FROM_EDI_STR(fstr, T, T_var, IERR)
             CHARACTER(len=*), INTENT(IN) :: fstr
             COMPLEX(DP), INTENT(OUT) :: T(:,:)
             REAL(DP), INTENT(OUT) :: T_var(:,:)
+            INTEGER, INTENT(OUT) :: IERR
 
             CHARACTER(len=*), PARAMETER :: t_nm(2)=['TX', 'TY']
             REAL(DP), ALLOCATABLE ::  TMP(:)
@@ -921,12 +946,16 @@ PROGRAM PREPARE_RESPONSES
             INTEGER :: I
             Nfreq=SIZE(T,1)
             ALLOCATE(TMP(Nfreq))
+            IERR=0
             DO I=1, 2
-                CALL READ_VALUES_EDI(fstr, t_nm(I)//'R.EXP', TMP)
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'R.EXP', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 T(:,I)=TMP
-                CALL READ_VALUES_EDI(fstr, t_nm(I)//'I.EXP', TMP)
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'I.EXP', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 T(:,I)=T(:,I)+C_IONE*TMP
-                CALL READ_VALUES_EDI(fstr, t_nm(I)//'VAR.EXP', T_var(:,I))
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'VAR.EXP', T_var(:,I), .FALSE., IERR)
+                IF (IERR/=0) RETURN
             ENDDO
         ENDSUBROUTINE
 
@@ -999,10 +1028,14 @@ PROGRAM PREPARE_RESPONSES
             Knm=INDEX(fstr, FC//TRIM(val_name))
             ign=.FALSE.
             IF (PRESENT(ignore)) ign=ignore
+            IF (PRESENT(err)) err=0
             IF (Knm==0) THEN
                 CALL LOGGER("There are no values for "//TRIM(val_name))
                 IF (.NOT. ign) THEN
-                    CALL LOGGER("MAALI")
+                    IF (PRESENT(err)) THEN
+                        err = 1
+                        RETURN
+                    ENDIF
                     CALL FINALIZE_GEMMIE()
                     STOP
                 ELSE
