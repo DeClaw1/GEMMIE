@@ -367,12 +367,14 @@ CONTAINS
         REAL(DP), INTENT(IN) :: d_lms
         REAL(DP), INTENT(OUT) :: DD_E(2,2)
         INTEGER :: I, J 
+        REAL(DP) :: c1
         
         IF (d_lms>0) THEN
             DO I=1,2
                 DO J=1,2
+                    c1=D_E(J, I)-IDENT2(J, I)
                     DD_E(J, I)=DD_E(J, I) &
-                        *LR_TRANSFORM_INV_DER_X(D_E(J,I), d_lms, -d_lms)
+                        *LR_TRANSFORM_INV_DER_X(c1, d_lms, -d_lms)
                 ENDDO
             ENDDO
         ENDIF

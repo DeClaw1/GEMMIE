@@ -24,6 +24,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_extract_coords='--extract-by-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_add_asc='--convert-from-asc'
     CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
+    CHARACTER(len=*), PARAMETER :: flag_add_txt='--convert-from-txt'
     CHARACTER(len=*), PARAMETER :: flag_resp_w='--weight'
     CHARACTER(len=*), PARAMETER :: flag_resp_nl='--noise'
 
@@ -134,8 +135,13 @@ PROGRAM PREPARE_RESPONSES
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
         CASE (flag_add_asc)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL ADD_RESPONSES_FROM_ASC_FILE(fin_nm, fout_nm, 1, -R_ONE)
+        CASE (flag_add_txt)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
+            CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
+            CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1)
         CASE (flag_add_edi)
             CALL PARSE_ARGS_FOR_EDI(1, K_resp, fin_nm, fout_nm, edi_prms)
             CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, K_resp, edi_prms)
@@ -210,7 +216,6 @@ PROGRAM PREPARE_RESPONSES
                 CALL GET_COMMAND_ARGUMENT(Nshift+I, fname(I))
             ENDDO
             CALL GET_COMMAND_ARGUMENT(Narg, fout)
-            
         ENDSUBROUTINE
 
         SUBROUTINE ADD_RESPONSES_TO_FILE(fields_nm, fout_name, Rtp, nl, B_coords, M_site)
@@ -567,6 +572,90 @@ PROGRAM PREPARE_RESPONSES
                 CLOSE(U)
             ENDDO
 
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+        
+        SUBROUTINE ADD_RESPONSES_FROM_TXT_FILE(fin_name, fout_name, Rtp)
+            CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
+            INTEGER, INTENT(IN) :: Rtp
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            REAL(DP) :: X, Y, Z
+            REAL(DP) :: freq
+            REAL(DP) :: Z_data(12)
+            COMPLEX(DP) :: ZZ(4)
+            TYPE (STATION_TYPE) :: Station
+            INTEGER :: I, Ib, U, stat
+
+            REAL(DP) :: X_mm(2), Y_mm(2), F_mm(2)
+            
+            CHARACTER(len=1024) :: str
+            Ib=INSITE_RESP
+            CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            CALL CREATE_EMPTY_FILE(TRIM(fout_name))
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            
+            CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(1))//" will be added to "//TRIM(fout_name))
+            U=OPEN_FOR_READ(fin_name(1))
+            Z=R_ZERO
+            I=0
+            Station%N=1 
+            X_mm(1)=HUGE(R_ONE)
+            Y_mm(1)=HUGE(R_ONE)
+            F_mm(1)=HUGE(R_ONE)
+            
+            X_mm(2)=-HUGE(R_ONE)
+            Y_mm(2)=-HUGE(R_ONE)
+            F_mm(2)=-HUGE(R_ONE)
+            DO
+                READ(U,FMT='(A)', IOSTAT=stat) str
+                IF (str=='') EXIT
+                IF (str(1:1)=='#') CYCLE
+                READ(str, FMT=*)  X, Y, freq,  Z_data
+                freq=R_ONE/freq
+                ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
+                ZZ=-CONJG(ZZ)
+                ALLOCATE(Station%obs_data(1))
+                Station%obs_data(1)%freq=freq 
+                Station%obs_data(1)%resp_kind=Rtp
+                Station%obs_data(1)%I_base=Ib
+                CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+
+                Station%obs_data(1)%val(1,1)=ZZ(1)
+                Station%obs_data(1)%val(2,1)=ZZ(2)
+                Station%obs_data(1)%val(1,2)=ZZ(3)
+                Station%obs_data(1)%val(2,2)=ZZ(4)
+                
+                Station%obs_data(1)%W(1, 1)=Z_data(3)
+                Station%obs_data(1)%W(2, 1)=Z_data(6)
+                Station%obs_data(1)%W(1, 2)=Z_data(9)
+                Station%obs_data(1)%W(2, 2)=Z_data(12)
+
+
+                CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                    0.05_DP, Station%obs_data(1)%W)
+
+                Station%coords(1)=X
+                Station%coords(2)=Y
+                Station%coords(3)=Z
+
+                X_mm(1)=MIN(X, X_mm(1))
+                Y_mm(1)=MIN(Y, Y_mm(1))
+                F_mm(1)=MIN(freq, F_mm(1))
+                
+                X_mm(2)=MAX(X, X_mm(2))
+                Y_mm(2)=MAX(Y, Y_mm(2))
+                F_mm(2)=MAX(freq, F_mm(2))
+
+                CALL ADD_STATION_DATA(Station, file_id)
+                DEALLOCATE(Station%obs_data)
+                str=''
+                IF (stat==IOSTAT_END) EXIT
+            ENDDO
+            CLOSE(U)
+            CALL PRINTF_LOG('X range: ', X_mm)
+            CALL PRINTF_LOG('Y range: ', Y_mm)
+            CALL PRINTF_LOG('Frequency range: ', F_mm)
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
 
