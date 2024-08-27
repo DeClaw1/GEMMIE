@@ -593,6 +593,8 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: X_max, Y_max
             REAL(DP) :: X_min, Y_min
             REAL(DP) :: max_v, max_u
+            CHARACTER(len=128) :: st_nm_x(2)
+            CHARACTER(len=128) :: st_nm_y(2)
 
             Ib=INSITE_RESP !The intersite responses are NOT supported right now
             Z=R_ZERO
@@ -628,11 +630,15 @@ PROGRAM PREPARE_RESPONSES
                 CALL ROTATE_COORDS(prms%coords_rot, Station%coords)
                 Station%coords(1:2)=Station%coords(1:2)+prms%coords_shift
 
-                CALL UPDATE_MIN_MAX(Station%coords(1), X_mean, X_max, X_min)
-                CALL UPDATE_MIN_MAX(Station%coords(2), Y_mean, Y_max, Y_min)
 
 
                 CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(I), Station%st_name)
+                
+                CALL UPDATE_MIN_MAX(Station%coords(1), Station%st_name, &
+                    X_mean, X_max, X_min, st_nm_x)
+                
+                CALL UPDATE_MIN_MAX(Station%coords(2), Station%st_name, &
+                    Y_mean, Y_max, Y_min, st_nm_y)
                 IF (ALLOCATED(Station%proj_cmd)) DEALLOCATE(Station%proj_cmd)
                 ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
                 Station%proj_cmd=prms%PROJ%proj_cmd
@@ -747,18 +753,31 @@ PROGRAM PREPARE_RESPONSES
             Y_mean=Y_mean/SIZE(fin_name)
             CALL PRINTF_LOG('Centre (mean value) of observations is at:', [X_mean, Y_mean])
             CALL PRINTF_LOG('Min and Max X:', [X_min, X_max])
+            CALL LOGGER('Min X at '//TRIM(st_nm_x(1)))
+            CALL LOGGER('Max X at '//TRIM(st_nm_x(2)))
+
             CALL PRINTF_LOG('Min and Max Y:', [Y_min, Y_max])
+            CALL LOGGER('Min Y at '//TRIM(st_nm_y(1)))
+            CALL LOGGER('Max Y at '//TRIM(st_nm_y(2)))
             CALL FINALIZE_WORK_WITH_FILE(file_id)
             CALL PRINTF_LOG('Max absolute value of responses:', max_v)
             CALL PRINTF_LOG('Max absolute value of uncertainties:', max_u)
         ENDSUBROUTINE
 
-        SUBROUTINE UPDATE_MIN_MAX(x0, x_mean, x_max, x_min)
+        SUBROUTINE UPDATE_MIN_MAX(x0, st_name, x_mean, x_max, x_min, st_name_mm)
             REAL(DP), INTENT(IN) :: x0
+            CHARACTER(len=*), INTENT(IN) :: st_name
             REAL(DP), INTENT(INOUT) :: x_mean, x_max, x_min
+            CHARACTER(len=*), INTENT(INout) :: st_name_mm(2)
             x_mean=x0+x_mean
-            x_max=MAX(x0, x_max)
-            x_min=MIN(x0, x_min)
+            IF (x0>x_max) THEN
+                x_max=x0
+                st_name_mm(2)=st_name
+            ENDIF
+            IF (x0<x_min) THEN
+                x_min=x0
+                st_name_mm(1)=st_name
+            ENDIF
         ENDSUBROUTINE
 
 
@@ -852,7 +871,7 @@ PROGRAM PREPARE_RESPONSES
                 mm_lon(2)=MAX(mm_lon(2), lon)
 
                 DO J=1, Nfreq
-                    CALL ADD_TO_LIST_SORTED(freq_list, freqs(J))
+                    CALL ADD_FREQ_TO_SET(freq_list, freqs(J))
                 ENDDO
                 DEALLOCATE(freqs)
             ENDDO
@@ -891,7 +910,7 @@ PROGRAM PREPARE_RESPONSES
             INTEGER :: I
             RES=.FALSE.
             DO I=1, SIZE(freqs)
-                IF (EQ_REALS(freq, freqs(I))) THEN
+                IF (EQ_FREQS(freq, freqs(I))) THEN
                     RES=.TRUE.
                     RETURN
                 ENDIF
@@ -1636,6 +1655,68 @@ PROGRAM PREPARE_RESPONSES
 
         Nshift=Nshift+3
     ENDSUBROUTINE
+        
+    SUBROUTINE ADD_FREQ_TO_SET(f_list, val)
+            TYPE(VALS_LIST_REAL), INTENT(INOUT) :: f_list
+            REAL(DP), INTENT(IN) :: val
+            TYPE(LIST_ELEM_REAL), POINTER  :: elem
+            IF (f_list%N==0) THEN
+                ALLOCATE(f_list%list)
+                f_list%list%val=val
+                f_list%list%next=>NULL()
+                f_list%N=1
+                RETURN
+            ELSEIF (EQ_FREQS(f_list%list%val, val)) THEN
+                RETURN
+            ELSEIF (val < f_list%list%val) THEN
+                ALLOCATE(elem)
+                elem%next=>f_list%list
+                elem%val=val
+                f_list%list=>elem
+                f_list%N=f_list%N+1
+                RETURN
+            ENDIF
+
+            elem=>f_list%list
+            DO WHILE (ASSOCIATED(elem))
+                IF (EQ_FREQS(elem%val,  val)) RETURN
+                IF (elem%val < val) THEN
+                    IF (ASSOCIATED(elem%next)) THEN
+                        IF (elem%next%val > val) THEN
+                            CALL ADD_TO_LIST_NEXT(elem, val)
+                            f_list%N=f_list%N+1
+                            RETURN
+                        ELSE
+                            elem=>elem%next
+                        ENDIF
+                    ELSE
+                        CALL ADD_TO_LIST_NEXT(elem, val)
+                        f_list%N=f_list%N+1
+                        RETURN
+                    ENDIF
+                ELSEIF (ASSOCIATED(elem%next)) THEN
+                    elem=>elem%next
+                ELSE
+                    CALL ADD_TO_LIST_NEXT(elem, val)
+                    f_list%N=f_list%N+1
+                    RETURN
+                ENDIF
+            ENDDO
+        ENDSUBROUTINE
+   
+        ELEMENTAL FUNCTION EQ_FREQS(f1, f2) RESULT(RES)
+            REAL(DP),   INTENT(IN) ::f1, f2
+            LOGICAL :: RES
+            REAL(DP), PARAMETER :: FREQ_TH=1e-3_DP
+            IF (ABS(f1) < TINY(f1) .AND. ABS(f2) <TINY(f2)) THEN
+                RES=.TRUE.
+            ELSEIF (ABS(f1/f2-1.0_C_DOUBLE)< FREQ_TH) THEN
+                RES=.TRUE.
+            ELSE
+                RES=.FALSE.
+            ENDIF
+        ENDFUNCTION
+
 
 
     SUBROUTINE PARSE_ARGS_FOR_ADD_BY_COORDS(Nshift, Rtp, input_files, coords, fout, nl)
