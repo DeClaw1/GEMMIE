@@ -15,6 +15,7 @@ PROGRAM PREPARE_RESPONSES
     USE CTL_TYPES_MODULE
     USE PROJECTIONS_MODULE
     USE LISTS_UTILITIES
+    USE SPLINES_M
     IMPLICIT NONE
 
     CHARACTER(len=*), PARAMETER :: flag_add='--add'
@@ -674,7 +675,7 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP), ALLOCATABLE :: freqs(:), angles(:)
             REAL(DP), ALLOCATABLE :: U_freqs(:)
             COMPLEX(DP), ALLOCATABLE :: resp_vals(:,:)
-            REAL(DP), ALLOCATABLE :: resp_var(:,:)
+            REAL(DP), ALLOCATABLE :: resp_vars(:,:)
             REAL(DP) :: c, a
             REAL(DP) :: colat, lon
             REAL(DP) :: X, Y, Z
@@ -754,34 +755,46 @@ PROGRAM PREPARE_RESPONSES
                 ENDIF
 
                 IF (Rtp==Impedance_Tensor) THEN
-                    ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
-                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var, IERR)
+                    ALLOCATE(resp_vals(Nfreq,4), resp_vars(Nfreq, 4))
+                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_vars, IERR)
                     resp_vals=resp_vals*c
-                    resp_var=resp_var*c*c
+                    resp_vars=resp_vars*c*c
                     IF (prms%neg) THEN
                         resp_vals=-resp_vals
                     ENDIF
                 ELSEIF(Rtp==Tipper) THEN
-                    ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
-                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var, IERR)
+                    ALLOCATE(resp_vals(Nfreq,2), resp_vars(Nfreq, 2))
+                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_vars, IERR)
                     c=R_ONE
                 ENDIF
 
                 IF (IERR/=0) THEN
                     CALL LOGGER_WRN('Something wrong with responses in '//TRIM(fin_name(I)))
                     CALL LOGGER_ERROR('Something wrong with responses in '//TRIM(fin_name(I)))
-                    DEALLOCATE(freqs, resp_vals, resp_var, angles)
+                    DEALLOCATE(freqs, resp_vals, resp_vars, angles)
                     CYCLE FILES_LOOP 
                 ENDIF
 
                 IF (prms%var_as_err) THEN
-                    resp_var=resp_var/c
+                    resp_vars=resp_vars/c
                 ELSE
-                    resp_var=SQRT(resp_var)
+                    resp_vars=SQRT(resp_vars)
                 ENDIF
 
                 IF (prms%conj) THEN
                     resp_vals=CONJG(resp_vals)
+                ENDIF
+                IF ( ALLOCATED(prms%freqs_out)) THEN
+
+                    CALL REMOVE_NODES_WITH_NOISE(prms, Rtp, freqs, resp_vals, resp_vars)
+                    IF (.NOT. ALLOCATED (resp_vals)) THEN
+                        CALL LOGGER_WRN('All responses in '//TRIM(fin_name(I))//' are too noisy to be used')
+                        DEALLOCATE(angles)
+                        CYCLE FILES_LOOP 
+                    ENDIF
+                    CALL INTERPOLATE_RESPONSES_ALONG_FREQ(Rtp, freqs, resp_vals, &
+                        resp_vars, angles, U_freqs)
+                    Nfreq=SIZE(U_freqs)
                 ENDIF
                 FREQS_LOOP: DO Ifreq=1, Nfreq
                     Jfreq=FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)
@@ -789,7 +802,7 @@ PROGRAM PREPARE_RESPONSES
                     a=angle_proj+angles(Ifreq)
                     CALL SET_RESP_VALS_TO_STATION(prms, Rtp, &
                         resp_vals(Ifreq, :), &
-                        resp_var(Ifreq, :), &
+                        resp_vars(Ifreq, :), &
                         U_freqs(Jfreq), a, Station)
 
                     IF (.NOT. ALLOCATED(Station%obs_data)) CYCLE FREQS_LOOP
@@ -799,7 +812,7 @@ PROGRAM PREPARE_RESPONSES
                     max_u=MAX(max_u, MAXVAL(ABS(Station%obs_data(1)%W)))
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
-                DEALLOCATE(freqs, resp_vals, resp_var, angles)
+                DEALLOCATE(freqs, resp_vals, resp_vars, angles)
             ENDDO FILES_LOOP
             X_mean=X_mean/SIZE(fin_name)
             Y_mean=Y_mean/SIZE(fin_name)
@@ -877,6 +890,143 @@ PROGRAM PREPARE_RESPONSES
                     RETURN
                 ENDIF
             ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE REMOVE_NODES_WITH_NOISE(prms, Rtp, freqs, resp_vals, resp_vars)
+            TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+            COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vals(:, :)
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vars( :, :)
+            REAL(DP) :: Wth(4)
+            INTEGER :: I, K
+            REAL(DP), ALLOCATABLE :: tmp_freqs(:), tmp_vars(:, :)
+            COMPLEX(DP), ALLOCATABLE :: tmp_vals(:, :)
+            K=0
+            IF (Rtp==Impedance_Tensor) THEN
+                DO I=1, SIZE(freqs)
+                    CALL SET_UNCRT_FOR_Z_OBS(resp_vals(I, :), prms%error_max, &
+                       Wth)
+                    IF (ANY(Wth < resp_vars(I, :))) THEN
+                        freqs(I)=-R_ONE
+                    ELSE
+                        K=K+1
+                    ENDIF
+                ENDDO
+            ELSEIF(Rtp==Tipper) THEN
+                DO I=1, SIZE(freqs)
+                    IF (ANY(prms%error_max < resp_vars(I, :))) THEN
+                        freqs(I)=-R_ONE
+                    ELSE
+                        K=K+1
+                    ENDIF
+                ENDDO
+            ENDIF
+            IF (K==SIZE(freqs)) RETURN
+            IF (K < 3) THEN
+                DEALLOCATE(freqs, resp_vars, resp_vals)
+                RETURN
+            ENDIF
+            ALLOCATE(tmp_freqs(K), tmp_vars(K, SIZE(resp_vars,2)), &
+                tmp_vals(K, SIZE(resp_vals, 2)))
+            K=0
+            DO I=1, SIZE(freqs)
+                IF (freqs(I) > 0) THEN
+                    K=K+1
+                    tmp_freqs(K)=freqs(I)
+                    tmp_vars(K,:)=resp_vars(I, :)
+                    tmp_vals(K, :)=resp_vals(I, :)
+                ENDIF
+            ENDDO
+            DEALLOCATE(freqs, resp_vars, resp_vals)
+            ALLOCATE(freqs(K), resp_vars(K, SIZE(tmp_vars,2)), &
+                resp_vals(K, SIZE(tmp_vals, 2)))
+            freqs=tmp_freqs
+            resp_vars=tmp_vars
+            resp_vals=tmp_vals
+        ENDSUBROUTINE
+                    
+        SUBROUTINE INTERPOLATE_RESPONSES_ALONG_FREQ(Rtp, freqs, resp_vals, &
+                resp_vars, angles, freqs_out)
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+            COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vals(:, :)
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vars( :, :)
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: angles(:)
+            REAL(DP),  INTENT(IN) :: freqs_out(:)
+            REAL(DP) :: a, q_r, lf
+            REAL(DP), ALLOCATABLE  :: M(:,:)
+
+            COMPLEX(DP), ALLOCATABLE :: C_cmplx(:, :, :)
+            REAL(DP), ALLOCATABLE :: C_real(:, :, :)
+            INTEGER :: Nf_in, Nf_out, Ip, Nresp
+            INTEGER :: I, J
+            COMPLEX(DP) :: q_c
+            Nf_in=SIZE(freqs)
+            Nf_out=SIZE(freqs_out)
+            Nresp=SIZE(resp_vals, 2)
+            IF (freqs(1) > freqs(Nf_in)) THEN
+                freqs=freqs(Nf_in:1:-1)
+                resp_vars=resp_vars(Nf_in:1:-1,:)
+                resp_vals=resp_vals(Nf_in:1:-1,:)
+            ENDIF
+            freqs=LOG(freqs)
+            a=angles(1)
+            DEALLOCATE(angles)
+            IF (Rtp==Impedance_Tensor) THEN
+                ALLOCATE(M(SIZE(freqs), 4))
+                M=(ABS(resp_vals))
+                resp_vals=resp_vals/M
+                M=LOG(M)
+                resp_vars=LOG(resp_vars)
+            ENDIF
+            ALLOCATE(C_cmplx(Nf_in-1, 0:3, Nresp))
+            ALLOCATE(C_real(Nf_in-1, 0:3, Nresp))
+            CALL GET_SPLINE_COEFFS(freqs, resp_vals, Nf_in-1, C_cmplx)
+            CALL GET_SPLINE_COEFFS(freqs, resp_vars, Nf_in-1, C_real)
+            
+            DEALLOCATE(resp_vars, resp_vals)
+            ALLOCATE(resp_vars(Nf_out, Nresp), resp_vals(Nf_out, Nresp))
+            ALLOCATE(angles(Nf_out))
+            angles=a
+
+            DO I = 1, Nf_out
+                lf=LOG(freqs_out(I))
+                IF (lf < freqs(1) .OR. lf >freqs(Nf_in)) THEN
+                    resp_vars(I, :)=HUGE(R_ONE)
+                    resp_vals(I, :)=R_ZERO
+                    CYCLE
+                ENDIF
+                Ip = BINARY_SEARCH(lf, freqs, 0)
+                DO J=1, Nresp
+                    q_c=POLY_3(lf, freqs(Ip:Ip+1), C_cmplx(Ip,:, J))
+                    q_r=POLY_3(lf, freqs(Ip:Ip+1), C_real(Ip,:, J))
+                    resp_vars(I, J)=q_r
+                    resp_vals(I, J)=q_c
+                ENDDO
+            ENDDO
+            IF (Rtp==Impedance_Tensor) THEN
+                CALL GET_SPLINE_COEFFS(freqs, M, Nf_in-1, C_real)
+                Ip = 0
+                DO I = 1, Nf_out
+                    lf=LOG(freqs_out(I))
+                    IF (lf < freqs(1) .OR. lf >freqs(Nf_in)) THEN
+                        resp_vars(I, :)=HUGE(R_ONE)
+                        CYCLE
+                    ELSE
+                        resp_vars(I, :)=EXP(resp_vars(I, :))
+                    ENDIF
+                    Ip = BINARY_SEARCH(lf, freqs, 0)
+                    DO J=1, Nresp
+                        q_r=POLY_3(lf, freqs(Ip:Ip+1), C_real(Ip,:, J))
+                        q_r=EXP(q_r)
+                        resp_vals(I, J)=q_r*resp_vals(I, J)
+                    ENDDO
+                ENDDO
+            ENDIF
+            DEALLOCATE(freqs)
+            ALLOCATE(freqs(Nf_out))
+            freqs=freqs_out
         ENDSUBROUTINE
 
         SUBROUTINE UPDATE_MIN_MAX(x0, st_name, x_mean, x_max, x_min, st_name_mm)
@@ -1785,7 +1935,7 @@ PROGRAM PREPARE_RESPONSES
         IF (ALLOCATED(freqs)) DEALLOCATE(freqs)
         U=OPEN_FOR_READ(TRIM(f_name))
         DO
-            READ(U,FMT=*, IOSTAT=stat) f
+            READ(U, FMT=*, IOSTAT=stat) f
             IF (stat==iostat_end) EXIT
             CALL ADD_TO_LIST(f_list, f)
         ENDDO
