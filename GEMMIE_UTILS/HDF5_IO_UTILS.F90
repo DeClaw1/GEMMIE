@@ -808,32 +808,38 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_REAL_DATA_SET_DIST_1(val, mpi, val_name, file_id, out_type)
+    SUBROUTINE ADD_REAL_DATA_SET_DIST_1(val, mpi, val_name, file_id, out_type, c_level)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         REAL(DP), INTENT(IN) :: val(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER ,OPTIONAL, INTENT(IN) ::out_type
-        INTEGER :: K
+        INTEGER ,OPTIONAL, INTENT(IN) :: out_type
+        INTEGER ,OPTIONAL, INTENT(IN) :: c_level
+        INTEGER :: K, cmp_level
         K=SAVE_AS_DEFAULT
         IF (PRESENT(out_type)) THEN
             K=out_type
         ENDIF
-        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        cmp_level=DEFAULT_COMPRESSION
+        IF (PRESENT(c_level)) cmp_level=c_level
+        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, cmp_level)
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_REAL_DATA_SET_DIST_2(val, mpi, val_name, file_id, out_type)
+    SUBROUTINE ADD_REAL_DATA_SET_DIST_2(val, mpi, val_name, file_id, out_type, c_level)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         REAL(DP), INTENT(IN) :: val(:,:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER ,OPTIONAL, INTENT(IN) ::out_type
-        INTEGER :: K
+        INTEGER ,OPTIONAL, INTENT(IN) :: c_level
+        INTEGER :: K, cmp_level
         K=SAVE_AS_DEFAULT
         IF (PRESENT(out_type)) THEN
             K=out_type
         ENDIF
-        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        cmp_level=DEFAULT_COMPRESSION
+        IF (PRESENT(c_level)) cmp_level=c_level
+        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, cmp_level)
     ENDSUBROUTINE
 
     SUBROUTINE GET_REAL_DATA_SET_DIST_1(file_id, val_name, mpi, val)
@@ -924,18 +930,22 @@ CONTAINS
         CALL GET_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi)
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_REAL_DATA_SET_1(val, val_name, file_id, out_type)
+    SUBROUTINE ADD_REAL_DATA_SET_1(val, val_name, file_id, out_type, c_level)
         INTEGER(HID_T) , INTENT(IN):: file_id         
         CHARACTER(LEN=*), INTENT(IN) ::val_name
         REAL(DP), INTENT(IN) :: val(:)
         INTEGER ,OPTIONAL, INTENT(IN) ::out_type
+        INTEGER ,OPTIONAL, INTENT(IN) ::c_level
         TYPE(MPI_STATE_TYPE):: mpi
         INTEGER :: K
+        INTEGER :: cmp_level
         K=SAVE_AS_DEFAULT
         IF (PRESENT(out_type)) THEN
             K=out_type
         ENDIF
-        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K)
+        cmp_level=DEFAULT_COMPRESSION
+        IF (PRESENT(c_level)) cmp_level=c_level
+        CALL ADD_REAL_DATA_SET_NN(file_id, val_name, SHAPE(val), val, mpi, K, cmp_level)
     ENDSUBROUTINE
 
     SUBROUTINE ADD_REAL_DATA_SET_2(val, val_name, file_id, out_type)

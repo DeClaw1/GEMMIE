@@ -224,26 +224,36 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER(HID_T) :: file_id
         REAL(DP), ALLOCATABLE  ::tmp(:,:)
+        INTEGER :: comp_level
         IF (fname=='') RETURN
         CALL CREATE_EMPTY_FILE(fname, mpi)
         CALL OPEN_FILE_RW(fname, file_id, mpi)
+        comp_level=HDF5_NO_COMPRESSION_LEVEL
 
-        CALL WRITE_ARRAY(dlbfgs%xk, mpi, 'x', file_id)
-        CALL WRITE_ARRAY(dlbfgs%gk, mpi, 'g', file_id)
-        CALL WRITE_ARRAY(dlbfgs%q, mpi, 'q', file_id)
-        CALL WRITE_ARRAY(dlbfgs%p, mpi, 'p', file_id)
+        CALL WRITE_ARRAY(dlbfgs%xk, mpi, 'x', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
+        CALL WRITE_ARRAY(dlbfgs%gk, mpi, 'g', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
+        CALL WRITE_ARRAY(dlbfgs%q,  mpi, 'q', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
+        CALL WRITE_ARRAY(dlbfgs%p,  mpi, 'p', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
 
         ALLOCATE(tmp(dlbfgs%L_mem, dlbfgs%N_loc))
 
         tmp=TRANSPOSE(dlbfgs%y)
-        CALL WRITE_ARRAY(tmp, mpi, 'y', file_id)
+        CALL WRITE_ARRAY(tmp, mpi, 'y', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
 
         tmp=TRANSPOSE(dlbfgs%s)
-        CALL WRITE_ARRAY(tmp, mpi, 's', file_id)
+        CALL WRITE_ARRAY(tmp, mpi, 's', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
 
         IF (mpi%master) THEN
-            CALL WRITE_ARRAY(dlbfgs%alpha, 'alpha', file_id)
-            CALL WRITE_ARRAY(dlbfgs%rho, 'rho', file_id)
+            CALL WRITE_ARRAY(dlbfgs%alpha, 'alpha', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
+            CALL WRITE_ARRAY(dlbfgs%rho, 'rho', file_id, SAVE_AS_DOUBLE,&
+            comp_level)
             CALL ADD_ATTRIBUTE(file_id, 'L_mem',  dlbfgs%L_mem)
             CALL ADD_ATTRIBUTE(file_id, 'N_u',  dlbfgs%N_u)
             CALL ADD_ATTRIBUTE(file_id, 'K',  dlbfgs%K)
