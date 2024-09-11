@@ -87,7 +87,9 @@ MODULE RESPONSES_MODULE
         REAL(DP), ALLOCATABLE :: D_E(:,:)
         REAL(DP), ALLOCATABLE :: DD_E(:,:)
         CHARACTER(len=:), ALLOCATABLE :: proj_cmd
-        COMPLEX(DP), ALLOCATABLE :: EH_t(:,:)!EH_t(EX:HZ, N_sources)
+        COMPLEX(DP), POINTER :: EH_tot(:, :) =>NULL() !EH_tot(EX:HZ, N_sources)
+        COMPLEX(DP), POINTER :: EH_mod(:, :)!EH_mod(EX:HZ, Np*N_freq)
+        COMPLEX(DP), ALLOCATABLE :: M_interp_freq(:, :)
         TYPE(MPI_STATE_TYPE) :: mpi
     ENDTYPE
 

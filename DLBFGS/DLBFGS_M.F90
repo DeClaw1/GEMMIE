@@ -129,10 +129,11 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         ENDSUBROUTINE
 
 
-        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_sc)
+        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_sc, q0)
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
             REAL(DP), INTENT(INOUT) :: p_out(:)
             LOGICAL, INTENT(IN) :: force_sc
+            REAL(DP), INTENT(IN), OPTIONAL :: q0(:)
             REAL(DP) :: tmp
             INTEGER :: I, J, N1
             LOGICAL :: use_H0_sub, use_sc
@@ -140,7 +141,11 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             REAL(DP) :: COS_TH=0.00001_DP
             use_H0_sub=ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_sc
             use_sc=.NOT. use_H0_sub
-            lbfgs%q=-lbfgs%gk
+            IF (PRESENT(q0)) THEN
+                lbfgs%q=q0
+            ELSE
+                lbfgs%q=-lbfgs%gk
+            ENDIF
             N1=MAX(0, lbfgs%K-lbfgs%L_mem)
             DO I=lbfgs%K-1, N1 , -1
                 J=MODULO(I, lbfgs%L_mem)
