@@ -1563,7 +1563,7 @@ CONTAINS
             DO Ibase=1, SIZE(Base_stations)
                 IF (Base_stations_proc(Ibase)==mpi%me) THEN
                     I_st=GET_STATION_LOC_INDEX(Stations, Base_stations(Ibase))
-                    F_b=Stations(I_st)%EH_t
+                    F_b=Stations(I_st)%EH_tot
 
                     CALL APPLY_DISTORTION_MATRIX_E(inv_problem%Stations(I_st),&
                         FOR_RESPONSES, F_b)
@@ -1595,8 +1595,8 @@ CONTAINS
         ASSOCIATE(RESP=>Station%modelled_data(Irp))
             Ns=SIZE(RESP%I_src)
             DO I=1, Ns
-                E_t(:,I)=Station%EH_t(E_X:E_Z, RESP%I_src(I))
-                H_t(:,I)=Station%EH_t(H_X:H_Z, RESP%I_src(I))
+                E_t(:,I)=Station%EH_tot(E_X:E_Z, RESP%I_src(I))
+                H_t(:,I)=Station%EH_tot(H_X:H_Z, RESP%I_src(I))
             ENDDO
             
             CALL ROTATE_FIELDS(RESP, ROT_FWD, E_t)
@@ -1652,8 +1652,8 @@ CONTAINS
         ASSOCIATE(RESP=>Station%modelled_data(Irp))
             Ns=SIZE(RESP%I_src)
             DO I=1, Ns
-                E_t(:,I)=Station%EH_t(E_X:E_Z, RESP%I_src(I))
-                H_t(:,I)=Station%EH_t(H_X:H_Z, RESP%I_src(I))
+                E_t(:,I)=Station%EH_tot(E_X:E_Z, RESP%I_src(I))
+                H_t(:,I)=Station%EH_tot(H_X:H_Z, RESP%I_src(I))
                 E_b(:,I)=F_b(1:3, RESP%I_src(I))
                 H_b(:,I)=F_b(4:6, RESP%I_src(I))
             ENDDO
@@ -1674,11 +1674,18 @@ CONTAINS
         INTEGER(MPI_CTL_KIND) :: reqs(SIZE(Stations))        
         INTEGER :: Ns, I_src
         INTEGER :: Ix, Iy, Iz, Ist
+        COMPLEX(DP), POINTER :: pEH(:, :)
 
         Ns=SIZE(all_fields%fields)
         DO Ist=1, SIZE(Stations)
-            IF (.NOT. ALLOCATED(Stations(Ist)%EH_t)) ALLOCATE(Stations(Ist)%EH_t(E_X:H_Z, Ns))
-            Stations(Ist)%EH_t=C_ZERO
+            
+            IF (ALLOCATED(Stations(Ist)%M_interp_freq)) THEN
+                pEH=>Stations(Ist)%EH_tot
+                Stations(Ist)%EH_tot=>Stations(Ist)%EH_mod
+            ELSEIF (.NOT. ASSOCIATED(Stations(Ist)%EH_tot)) THEN 
+                ALLOCATE(Stations(Ist)%EH_tot(E_X:H_Z, Ns))
+            ENDIF
+            Stations(Ist)%EH_tot=C_ZERO
             IF (ALLOCATED(Stations(Ist)%interp_coeffs)) THEN
                 DO I_src=1, Ns
                     CALL EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP_CART(all_fields, I_src, Stations(Ist))
@@ -1688,20 +1695,36 @@ CONTAINS
                 Ix=Stations(Ist)%grid_coords(2,1)
                 Iy=Stations(Ist)%grid_coords(3,1)
                 DO I_src=1, Ns
-                    Stations(Ist)%EH_t(E_X:E_Z, I_src)=all_fields%fields(I_src)%E_a(Iz, :, Ix, Iy)+&
+                    Stations(Ist)%EH_tot(E_X:E_Z, I_src)=all_fields%fields(I_src)%E_a(Iz, :, Ix, Iy)+&
                         all_fields%fields(I_src)%E_n(Iz,:, Ix, Iy)
-                    Stations(Ist)%EH_t(H_X:H_Z, I_src)=all_fields%fields(I_src)%H_a(Iz, :, Ix, Iy)+&
+                    Stations(Ist)%EH_tot(H_X:H_Z, I_src)=all_fields%fields(I_src)%H_a(Iz, :, Ix, Iy)+&
                         all_fields%fields(I_src)%H_n(Iz,:, Ix, Iy)
                 ENDDO
             ENDIF
             IF (Stations(Ist)%N_NIE>1) THEN
-                CALL GET_ARRAY_SUM_ASYNC(Stations(Ist)%EH_t, Stations(Ist)%mpi,reqs(Ist))
+                CALL GET_ARRAY_SUM_ASYNC(Stations(Ist)%EH_tot, Stations(Ist)%mpi,reqs(Ist))
             ENDIF
+            IF (ALLOCATED(Stations(Ist)%M_interp_freq)) THEN
+                Stations(Ist)%EH_tot=>pEH
 
+                CALL INTERPOLATE_ALONG_FREQS(2, &
+                    Stations(Ist)%EH_mod, &
+                    Stations(Ist)%M_interp_freq, &
+                    Stations(Ist)%EH_tot)
+
+            ENDIF
         ENDDO
         IF (Stations(1)%N_NIE>1) THEN
             CALL WAIT_FOR_ASYNC(SIZE(reqs), reqs)
         ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE INTERPOLATE_ALONG_FREQS(Np, EH_in, M, EH_out)
+        INTEGER, INTENT(IN) :: Np
+        COMPLEX(DP), INTENT(IN) :: M(:, :)
+        COMPLEX(DP), INTENT(IN) :: EH_in(6*Np, SIZE(M, 1))
+        COMPLEX(DP), INTENT(INOUT) :: EH_out(6*Np, SIZE(M, 2))
+        EH_out=MATMUL(EH_in, M)
     ENDSUBROUTINE
 
     SUBROUTINE EXTRACT_TOTAL_FIELDS_AT_STATION_INTERP_CART(all_fields, I_src, Station)
@@ -1716,7 +1739,7 @@ CONTAINS
 
         ptree=>all_fields
 
-        Station%EH_t(:, I_src)=C_ZERO
+        Station%EH_tot(:, I_src)=C_ZERO
 
         LOOP_NIE: DO I_nie=1, Station%N_NIE
             IF (Station%at_proc(I_nie)) THEN
@@ -1729,23 +1752,23 @@ CONTAINS
                 IF (J_nie>0) THEN
                     DO Ic=E_X, E_Z
                         TMP=ptree%fields(I_src)%nested(J_nie)%E_a_out(K1:K2, Ic, Ix, Iy)
-                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                        Station%EH_tot(Ic, I_src)=Station%EH_tot(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
                     ENDDO
                     DO Ic=H_X, H_Z
                         TMP=ptree%fields(I_src)%nested(J_nie)%H_a_out(K1:K2, Ic, Ix, Iy)
-                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                        Station%EH_tot(Ic, I_src)=Station%EH_tot(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
                     ENDDO
                     ptree=>ptree%Nested_Fields(J_nie)
                 ELSE
                     DO Ic=E_X, E_Z
                         TMP=ptree%fields(I_src)%E_a(K1:K2, Ic, Ix, Iy)+&
                             ptree%fields(I_src)%E_n(K1:K2, Ic, Ix, Iy)
-                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                        Station%EH_tot(Ic, I_src)=Station%EH_tot(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
                     ENDDO
                     DO Ic=H_X, H_Z
                         TMP=ptree%fields(I_src)%H_a(K1:K2, Ic, Ix, Iy)+&
                             ptree%fields(I_src)%H_n(K1:K2, Ic, Ix, Iy)
-                        Station%EH_t(Ic, I_src)=Station%EH_t(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
+                        Station%EH_tot(Ic, I_src)=Station%EH_tot(Ic, I_src)+SUM(Station%interp_coeffs(:, I_nie)*TMP)
                     ENDDO
                     EXIT LOOP_NIE
                 ENDIF
@@ -1798,7 +1821,7 @@ CONTAINS
                 ALLOCATE(E_b(E_X:E_Z, Ns, Nb), H_b(H_X:H_Z, Ns, Nb))
             ENDIF
 
-            IF (ALLOCATED(inv_problem%stations)) THEN
+            IF (ALLOCATED(inv_problem%Stations)) THEN
                 ALLOCATE(E(E_X:E_Z, Ns), H(H_X:H_Z, Ns))
                 DO Ist=1, SIZE(Stations)
                     E=C_ZERO
@@ -1871,7 +1894,6 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-
 #ifndef new_src2fields 
 
     SUBROUTINE ADD_SRC_TO_FIELDS_INTERP(Station, E, H,  adjoint_fields)
@@ -1912,7 +1934,7 @@ CONTAINS
         INTEGER :: Id, Ix, Iy, I_nie, J_nie
 
         DO I_src=1, SIZE(E,2)
-            IF (adjoint_fields(I)%SPHERICAL) THEN
+            IF (adjoint_fields(I_src)%SPHERICAL) THEN
                 PRINT*, "NOT IMPLEMENTED", __FILE__, __LINE__
                 STOP 23
             ENDIF
@@ -1931,9 +1953,9 @@ CONTAINS
                 ELSE
                     DO Iz=K1, K2
                         Js=Iz-K1+1
-                        CALL ADD_TO(adjoint_fields(I)%E_a(Iz, :, Ix, Iy), &
+                        CALL ADD_TO(adjoint_fields(I_src)%E_a(Iz, :, Ix, Iy), &
                            Station%interp_coeffs(Js, I_nie)*E(:,I))
-                        CALL ADD_TO(adjoint_fields(I)%H_a(Iz, :, Ix, Iy), &
+                        CALL ADD_TO(adjoint_fields(I_src)%H_a(Iz, :, Ix, Iy), &
                            Station%interp_coeffs(Js, I_nie)*H(:,I))
                     ENDDO
                 ENDIF
@@ -1968,7 +1990,7 @@ ENDSUBROUTINE
             DO Ip=1, SIZE(Station%modelled_data(Irp)%I_src)
 
                 I_src=Station%modelled_data(Irp)%I_src(Ip)
-                E_t(:,1)=Station%EH_t(E_X:E_Z, I_src)
+                E_t(:,1)=Station%EH_tot(E_X:E_Z, I_src)
 
                 CALL ROTATE_FIELDS(Station%modelled_data(Irp), ROT_FWD, E_t)
                 DO I=E_X, E_y
@@ -2043,6 +2065,105 @@ ENDSUBROUTINE
                     ENDDO
                 ENDDO
             ENDIF
+
+            CALL ROTATE_FIELDS(model_data, ROT_BWD, E)
+            CALL ROTATE_FIELDS(model_data, ROT_BWD, H)
+
+        END ASSOCIATE
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS_INTERP_FREQ(obs_data, model_data, M_interp, E, H, Eb, Hb )
+        !ROTATION INSIDE
+        TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
+        TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+        COMPLEX(DP), INTENT(IN) :: M_interp(:, :)
+        COMPLEX(DP), INTENT(OUT) :: E(E_X:, :)
+        COMPLEX(DP), INTENT(OUT) :: Eb(E_X:, :)
+
+        COMPLEX(DP), INTENT(OUT) :: H(H_X:, :)
+        COMPLEX(DP), INTENT(OUT) :: Hb(H_X:,: )
+
+        REAL(DP)  :: X(2,2), Y(2,2)
+        INTEGER :: Ns, I, Ic, Ifr_resp, Np, Ip
+        INTEGER :: J1, J2
+        COMPLEX(DP) :: tmp
+
+        E=C_ZERO
+        H=C_ZERO
+        Eb=C_ZERO
+        Hb=C_ZERO
+        ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
+            Ns=SIZE(M_interp, 1)
+            Np=SIZE(model_data%dval_E, 4)/Ns
+           
+            DO Ifr_resp=1, SIZE(M_interp, 2)
+                IF (model_data%resp_kind/=Impedance_Phase) THEN
+                    DO I=1, Ns
+                        DO Ip=1, Np
+                            J1=Ip+Np*(I-1)
+                            J2=Ip+Np*(Ifr_resp-1)
+                            DO Ic=E_X, E_Z
+                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                    *model_data%dval_E(:,:, Ic, J2))
+                                tmp=tmp*M_interp(I, Ifr_resp)
+
+                                E(Ic, J1)= E(Ic, J1)+ tmp
+                            ENDDO
+                            DO Ic=H_X, H_Z
+                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                    *model_data%dval_H(:, :, Ic, J2))
+                                tmp=tmp*M_interp(I, Ifr_resp)
+                                H(Ic, J1)= H(Ic, J1)+ tmp
+                            ENDDO
+                        ENDDO
+
+                    ENDDO
+                    IF ((model_data%I_base/=INSITE_RESP)) THEN
+                        DO I=1,Ns
+                            DO Ip=1, Np
+                                J1=Ip+Np*(I-1)
+                                J2=Ip+Np*(Ifr_resp-1)
+                                DO Ic=E_X, E_Z
+                                    tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                        *model_data%dval_Eb(:,:,Ic, J2))
+                                    tmp=tmp*M_interp(I, Ifr_resp)
+
+                                    Eb(Ic, J1)= Eb(Ic, J1)+tmp
+                                ENDDO
+
+                                DO Ic=H_X, H_Z
+                                    tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                        *model_data%dval_Hb(:,:,Ic, J2))
+                                    tmp=tmp*M_interp(I, Ifr_resp)
+                                    Hb(Ic, J1)=Hb(Ic, J1)+tmp
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                    ENDIF
+                ELSE
+                    X=REAL(model_data%val, DP)
+                    Y=REAL(obs_data%val, DP)
+                    DO I=1,Ns
+                        DO Ip=1, Np
+                            J1=Ip+Np*(I-1)
+                            J2=Ip+Np*(Ifr_resp-1)
+                            DO Ic=E_X, E_Z
+                                tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                    *model_data%dval_E(:,:,Ic, J2))
+                                tmp=tmp*M_interp(I, Ifr_resp)
+                                E(Ic, J1)= E(Ic, J1)+ tmp
+                            ENDDO
+                            DO Ic=H_X, H_Z
+                                tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                    *model_data%dval_H(:,:,Ic, J2))
+                                tmp=tmp*M_interp(I, Ifr_resp)
+                                H(Ic, J1)= H(Ic, J1)+ tmp
+                            ENDDO
+                        ENDDO
+                    ENDDO
+                ENDIF
+            ENDDO
 
             CALL ROTATE_FIELDS(model_data, ROT_BWD, E)
             CALL ROTATE_FIELDS(model_data, ROT_BWD, H)
