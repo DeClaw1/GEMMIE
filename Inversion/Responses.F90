@@ -105,6 +105,7 @@ MODULE RESPONSES_MODULE
     PUBLIC :: PREPARE_MODELLED_RESPONSES, ALLOCATE_OBSERVED_RESPONSE
     PUBLIC :: IS_INTERSITE
     PUBLIC :: ROTATE_FIELDS
+    PUBLIC :: RESET_SOURCES
 CONTAINS
 
     SUBROUTINE CALCULATE_RESP_AND_DER_BY_FIELDS_INSITE(E, H, RESP, add_prm) 
@@ -575,6 +576,21 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE RESET_SOURCES(run_data, freqs)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        REAL(DP), INTENT(IN) :: freqs(:)
+        INTEGER :: Nf, Jf
+        DEALLOCATE(run_data%Sources)
+        Nf=SIZE(freqs)
+        ALLOCATE(run_data%Sources(2*Nf))
+        DO Jf=1, Nf 
+            run_data%Sources(2*Jf-1)%freq=freqs(Jf)
+            run_data%Sources(2*Jf-1)%src_type=MT_PX_SOURCE
+
+            run_data%Sources(2*Jf)%freq=freqs(Jf)
+            run_data%Sources(2*Jf)%src_type=MT_PY_SOURCE
+        ENDDO
+    ENDSUBROUTINE
 
     SUBROUTINE SET_SOURCES_INDEXES(run_data, RESP)
         TYPE (RUN_INPUT), INTENT(IN) :: run_data

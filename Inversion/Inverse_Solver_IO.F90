@@ -26,7 +26,7 @@ MODULE INVERSE_SOLVER_IO_MODULE
     USE NESTED_IE_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
     USE SAVE_LOAD_DATA_ARRAYS_MODULE
-
+    USE SPLINES_M
     IMPLICIT NONE
 
     PRIVATE
@@ -120,6 +120,8 @@ CONTAINS
         inv_problem%Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
         
         CALL PREPARE_FOR_SEARCH_DIR_CORRECTION(inv_problem)
+
+        CALL PREPARE_MATRICES_TO_FREQ_INTERP(inv_problem)
 
     ENDSUBROUTINE
 
@@ -923,4 +925,51 @@ CONTAINS
             CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
         END ASSOCIATE
     ENDSUBROUTINE
+    
+    SUBROUTINE PREPARE_MATRICES_TO_FREQ_INTERP( inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), ALLOCATABLE :: C(:, :, :), MI(:, :)
+        REAL(DP), ALLOCATABLE  :: log_f(:)
+        INTEGER :: Nf, I, Nf2, Ist
+        INTEGER :: Np, Jf2, Jp,  I0
+        REAL(DP) :: lf0, q
+        IF (.NOT. ALLOCATED(inv_problem%fwd_problem%run_data%inv_input % freqs))  THEN
+            inv_problem%Stations(Ist)%EH_tot=>NULL()
+            inv_problem%Stations(Ist)%EH_mod=>NULL()
+            RETURN
+        ENDIF
+        IF ( .NOT. ALLOCATED(inv_problem%Stations)) RETURN
+        Nf=SIZE(inv_problem%fwd_problem%run_data%inv_input % freqs)
+        ALLOCATE(log_f(Nf))
+        log_f=LOG(inv_problem%fwd_problem%run_data%inv_input%freqs)    
+        ALLOCATE(C(Nf-1, 0:3, Nf))
+        ALLOCATE(MI( Nf, Nf))
+        MI=R_ZERO
+        DO I=1, Nf
+            MI(I, I)=R_ONE
+        ENDDO
+        CALL GET_SPLINE_COEFFS(log_f, MI, Nf-1, C)
+        DO Ist=1, SIZE(inv_problem%Stations)
+            IF ( .NOT.  ALLOCATED( inv_problem%Stations(Ist)%modelled_data)) CYCLE
+            Nf2=SIZE(inv_problem%Stations(Ist)%modelled_data)
+            Np=SIZE(inv_problem%Stations(Ist)%modelled_data(1)%I_src)
+            ALLOCATE(inv_problem%stations(Ist)%M_interp_freq(Nf, Nf2))
+            DO Jf2=1, Nf2
+                DO Jp=1, Np
+                    lf0=LOG(inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
+                    I0 = BINARY_SEARCH(lf0, log_f, 0)
+                    DO I=1, Nf
+                        q=POLY_3(lf0, log_f(I0:I0+1), C(I0,:, I))
+                        inv_problem%stations(Ist)%M_interp_freq(I, Jf2)= CMPLX(q, KIND=DP)
+                    ENDDO
+                ENDDO
+            ENDDO
+            ALLOCATE(inv_problem%Stations(Ist)%EH_tot(E_X:H_Z, Np*Nf2))
+            ALLOCATE(inv_problem%Stations(Ist)%EH_mod(E_X:H_Z, Np*Nf))
+        ENDDO
+        CALL RESET_SOURCES(inv_problem%fwd_problem%run_data, &
+            inv_problem%fwd_problem%run_data%inv_input%freqs)
+        CALL  SET_OP_BY_FREQS(inv_problem%fwd_problem%run_data)       
+    ENDSUBROUTINE
+
 ENDMODULE
