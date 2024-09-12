@@ -187,6 +187,7 @@ MODULE  CTL_TYPES_MODULE
         TYPE(FILTER_OPTS) :: flt_opts
         TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres=>NULL() 
         TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres_set(:)=>NULL()
+        REAL(DP), ALLOCATABLE :: freqs(:)
     ENDTYPE
 
 

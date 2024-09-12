@@ -785,6 +785,37 @@ CONTAINS
             run_data%inv_input%inv_fgmres_set=>NULL()
             run_data%inv_input%inv_fgmres=>NULL()
         ENDIF
+        
+        CALL LOAD_FREQUENCIES(pinv, &
+            run_data%inv_input%freqs)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE LOAD_FREQUENCIES(pjson, freqs)
+        TYPE (fson_value), POINTER :: pjson
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+        TYPE (fson_value), POINTER :: p2
+        IF (ALLOCATED(freqs)) DEALLOCATE(freqs)
+        CALL FSON_GET(pjson, "Frequencies", p2)
+        IF (ASSOCIATED(p2)) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(p2, &
+                ".", &
+                "Frequencies", &
+                freqs, R_ZERO)
+        ELSE
+            CALL FSON_GET(pjson, "Periods", p2)
+            IF (ASSOCIATED(p2)) THEN
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(p2, &
+                    ".", &
+                    "Periods", &
+                    freqs)
+                freqs=R_ONE/freqs
+            ENDIF
+        ENDIF
+        IF (ALLOCATED(freqs)) THEN
+            CALL SORT_ARRAY(freqs)
+            freqs=freqs(SIZE(freqs):1:-1)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_FILTER(pinv, run_data)
@@ -2559,6 +2590,9 @@ CONTAINS
         TYPE (RUN_INPUT), INTENT(INOUT) :: run_data
         INTEGER :: N, I, J
         N=SIZE(run_data%Sources)
+        IF ( ALLOCATED(run_data%ANOMALY_OP_HASH)) DEALLOCATE(run_data%ANOMALY_OP_HASH)
+        IF ( ALLOCATED(run_data%SRC_OP_HASH)) DEALLOCATE(run_data%SRC_OP_HASH)
+
         ALLOCATE(run_data%ANOMALY_OP_HASH(N))
         ALLOCATE(run_data%SRC_OP_HASH(N))
         run_data%ANOMALY_OP_HASH=[(I, I=1, N)]

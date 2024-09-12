@@ -151,9 +151,13 @@ PROGRAM PREPARE_RESPONSES
         CASE (flag_add_txt2)
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
-            cnv_prms%extra(1)=90.0_DP-cnv_prms%extra(1)
-            cnv_prms%extra(1:2)=DEG2RAD(cnv_prms%extra(1:2))
-            CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1, cnv_prms)
+            IF (K_resp==Tipper) THEN
+                CALL ADD_TIPPERS_FROM_TXT_FILE(fin_nm, fout_nm,  cnv_prms)
+            ELSE
+                cnv_prms%extra(1)=90.0_DP-cnv_prms%extra(1)
+                cnv_prms%extra(1:2)=DEG2RAD(cnv_prms%extra(1:2))
+                CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1, cnv_prms)
+            ENDIF
         CASE (flag_add_edi)
             CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
             CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, K_resp, cnv_prms)
@@ -706,6 +710,100 @@ PROGRAM PREPARE_RESPONSES
                 Y_mm(1)=MIN(Y, Y_mm(1))
                 F_mm(1)=MIN(freq, F_mm(1))
                 
+                X_mm(2)=MAX(X, X_mm(2))
+                Y_mm(2)=MAX(Y, Y_mm(2))
+                F_mm(2)=MAX(freq, F_mm(2))
+
+                CALL ADD_STATION_DATA(Station, file_id)
+                str=''
+                IF (stat==IOSTAT_END) EXIT
+            ENDDO
+            CLOSE(U)
+            CALL PRINTF_LOG('X range: ', X_mm)
+            CALL PRINTF_LOG('Y range: ', Y_mm)
+            CALL PRINTF_LOG('Frequency range: ', F_mm)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+        
+        SUBROUTINE ADD_TIPPERS_FROM_TXT_FILE(fin_name, fout_name, prms)
+            CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            REAL(DP) :: X, Y, Z, angle, err_lv
+            REAL(DP) :: lat, lon
+            REAL(DP) :: freq
+            REAL(DP) :: W_data(4)
+            COMPLEX(DP) :: W(2)
+            TYPE (STATION_TYPE) :: Station
+            INTEGER :: I, Ib, U, stat
+            CHARACTER(len=16) :: st_nm
+
+            REAL(DP) :: X_mm(2), Y_mm(2), F_mm(2)
+
+            CHARACTER(len=1024) :: str
+            Ib=INSITE_RESP
+            CALL GET_RESPONSE_NAME(Tipper, resp_name)
+            CALL PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
+            Station%proj_cmd=prms%PROJ%proj_cmd
+
+            CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(1))//" will be added to "//TRIM(fout_name))
+            U=OPEN_FOR_READ(fin_name(1))
+            Z=R_ZERO
+            I=0
+            Station%N=1 
+            X_mm(1)=HUGE(R_ONE)
+            Y_mm(1)=HUGE(R_ONE)
+            F_mm(1)=HUGE(R_ONE)
+
+            X_mm(2)=-HUGE(R_ONE)
+            Y_mm(2)=-HUGE(R_ONE)
+            F_mm(2)=-HUGE(R_ONE)
+            angle=R_ZERO
+            err_lv=HUGE(R_ONE)
+            err_lv=prms%error_max
+            ALLOCATE(Station%obs_data(1))
+            Station%obs_data(1)%resp_kind=Tipper
+            Station%obs_data(1)%I_base=Ib
+            CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+            DO
+                READ(U,FMT='(A)', IOSTAT=stat) str
+                IF (str=='') EXIT
+                IF (str(1:1)=='#') CYCLE
+                READ(str, FMT=*)  lat, lon, freq,  W_data, st_nm
+                W=CMPLX(W_data(1::2), W_data(2::2), DP)
+                freq=R_ONE/freq
+                lat=90-lat
+                lat=DEG2RAD(lat)
+                lon=DEG2RAD(lon)
+                CALL prms%PROJ%SPH_TO_CART(lat, lon, X, Y, prms%PROJ%add_data)
+                angle=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(lat, lon, prms%PROJ%add_data))
+
+                IF (prms%conj) W=CONJG(W)
+                IF (prms%neg) W=-W
+                IF (freq < prms%freq_rng(1)) CYCLE 
+                IF (freq > prms%freq_rng(2)) CYCLE 
+                
+                CALL GET_STATION_NAME_BY_FILE_NAME(st_nm, Station%st_name)
+
+                Station%obs_data(1)%freq=freq 
+
+                Station%obs_data(1)%val(1,1)=W(1)
+                Station%obs_data(1)%val(1,2)=W(2)
+
+                Station%obs_data(1)%W(1, 1)=prms%extra(1)
+                Station%obs_data(1)%W(1, 2)=prms%extra(1)
+
+                Station%coords(1)=X
+                Station%coords(2)=Y
+                Station%coords(3)=Z
+                Station%obs_data(1)%angle=angle
+
+                X_mm(1)=MIN(X, X_mm(1))
+                Y_mm(1)=MIN(Y, Y_mm(1))
+                F_mm(1)=MIN(freq, F_mm(1))
+
                 X_mm(2)=MAX(X, X_mm(2))
                 Y_mm(2)=MAX(Y, Y_mm(2))
                 F_mm(2)=MAX(freq, F_mm(2))

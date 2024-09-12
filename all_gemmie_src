@@ -38,7 +38,9 @@ General_Utilities/Modified_Functions_Module.F90
 General_Utilities/Precision_Control.F90
 General_Utilities/Process_JSON.F90
 General_Utilities/Spherical_Harmonics.F90
+General_Utilities/Splines_M.F90
 General_Utilities/Timer_Module.F90
+Inversion/Hessian_Approx_M.F90
 Inversion/Inverse_Solver.F90
 Inversion/Inverse_Solver_IO.F90
 Inversion/LBFGSB.3.0/lbfgsb.for
@@ -190,7 +192,6 @@ Radial/SphericalBessel_Module.F90
 Radial/Spherical_Bessel_Double_Integration_Module.F90
 Radial/Spherical_Bessel_Single_Integration_Module.F90
 Solvers.F90
-Utilities/Splines_M.F90
 Utilities/bath2cond.F90
 Utilities/calc_MT1D.F90
 Utilities/calc_globe_1D.F90
