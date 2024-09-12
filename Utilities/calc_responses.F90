@@ -663,12 +663,13 @@ PROGRAM PREPARE_RESPONSES
                         ENDIF
                     ENDIF
                     ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
-                    ZZ=ZZ*prms%sc
                     WW=Z_data(3::3)
+
+                    ZZ=ZZ*prms%sc
                     IF (prms%conj) ZZ=CONJG(ZZ)
                     IF (prms%neg) ZZ=-ZZ
                     IF (freq < prms%freq_rng(1)) CYCLE 
-                    IF (freq > prms%freq_rng(2)) CYCLE 
+                    IF (freq > prms%freq_rng(2)) CYCLE
                     IF (prms%var_as_err) THEN
                         WW=WW*prms%sc
                     ELSE
@@ -683,10 +684,10 @@ PROGRAM PREPARE_RESPONSES
                 Station%obs_data(1)%val(2,1)=ZZ(3)
                 Station%obs_data(1)%val(2,2)=ZZ(4)
                 
-                Station%obs_data(1)%W(1, 1)=Z_data(3)
-                Station%obs_data(1)%W(1, 2)=Z_data(6)
-                Station%obs_data(1)%W(2, 1)=Z_data(9)
-                Station%obs_data(1)%W(2, 2)=Z_data(12)
+                Station%obs_data(1)%W(1, 1)=WW(1)
+                Station%obs_data(1)%W(1, 2)=WW(2)
+                Station%obs_data(1)%W(2, 1)=WW(3)
+                Station%obs_data(1)%W(2, 2)=WW(4)
 
 
                 CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
@@ -1147,7 +1148,6 @@ PROGRAM PREPARE_RESPONSES
                         "The input complex values are not changed during conversion")
                 ENDIF
                 IF ( prms%var_as_err) THEN
-                    CALL LOGGER("<VAL>VAR are treated as _ERRORS_")
                     CALL ADD_ATTRIBUTE(file_id,  Uncertainty_nm, &
                         "The VAR data are treated as "//Uncertainty_nm)
                 ELSE
@@ -1157,6 +1157,9 @@ PROGRAM PREPARE_RESPONSES
             ENDIF
             IF (prms%weight>0) THEN
                 CALL PRINTF_LOG("Responses weights will be multiplied by ", prms%weight)
+            ENDIF
+            IF ( prms%var_as_err) THEN
+                CALL LOGGER("<VAL>VAR are treated as _ERRORS_")
             ENDIF
 
         ENDSUBROUTINE
