@@ -7,8 +7,18 @@ MODULE LINEAR_ALGEBRA_MODULE
     USE LOGGER_MODULE
     USE MPI_UTILITIES_MODULE
     USE INFORMATION_MODULE
+    USE ALIGNED_MEMORY_MANAGER
     IMPLICIT NONE
     PRIVATE
+        
+    INTERFACE 
+        SUBROUTINE CALC_DOT_PRODUCT_TYPE(a, b, res, func_inst)
+            IMPORT  DP
+            REAL(DP), INTENT(IN):: a(:), b(:)
+            REAL(DP),  INTENT(OUT):: res
+            CLASS(*), POINTER, INTENT(IN) :: func_inst
+        ENDSUBROUTINE
+    ENDINTERFACE
 
     INTERFACE DISTRIBUTED_MV_PRODUCT
         MODULE PROCEDURE DISTRIBUTED_MV_PRODUCT_CMPLX
@@ -24,6 +34,10 @@ MODULE LINEAR_ALGEBRA_MODULE
         MODULE PROCEDURE SOLVE_BY_FGMRES_CMPLX
         MODULE PROCEDURE SOLVE_BY_FGMRES_REAL
     ENDINTERFACE
+    
+    INTERFACE SOLVE_BY_CG
+        MODULE PROCEDURE SOLVE_BY_CG_REAL
+    ENDINTERFACE
 
 
     PUBLIC :: DISTRIBUTED_MV_PRODUCT
@@ -32,6 +46,10 @@ MODULE LINEAR_ALGEBRA_MODULE
     PUBLIC :: SIMPLE_INFORMER
     PUBLIC :: PRINT_SOLVING_INFO
     PUBLIC :: SOLVE_BY_FGMRES
+    PUBLIC :: CALC_DOT_PRODUCT_TYPE
+    PUBLIC :: SOLVE_BY_CG
+    PUBLIC :: MATRIX_VECTOR_MULT_REAL
+         
 CONTAINS
 
     SUBROUTINE SOLVE_BY_FGMRES_REAL(pA,fgmres_ctl, b_rhs, x_guess, x_sol, Apply, mDP, info0)
@@ -226,4 +244,59 @@ CONTAINS
         CALL LOGGER(message)
         interp=NOINTERUPT
     ENDFUNCTION
+    
+    SUBROUTINE SOLVE_BY_CG_REAL(pA, tol, b_rhs, x_guess, x_sol, Apply, calc_DP)
+        CLASS(*), POINTER, INTENT(IN) :: pA
+        REAL(DP), INTENT(IN) :: tol
+        REAL(DP), INTENT(IN) :: b_rhs(:)
+        REAL(DP), INTENT(IN) :: x_guess(:)
+        REAL(DP), INTENT(INOUT) :: x_sol(:)
+        PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER, INTENT(IN):: Apply
+        PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER, INTENT(IN):: calc_DP
+        REAL(DP) :: alpha, beta, q, r2, r_nrm, b_nrm
+        REAL(DP), POINTER :: r(:), p(:), ap(:)
+        INTEGER :: k
+
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  r)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  p)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  ap)
+        
+        x_sol=x_guess
+        CALL Apply(pA, x_sol, r)
+        r=b_rhs-r
+        CALL calc_DP(r, r, r2, pA)
+        CALL calc_DP(b_rhs, b_rhs, b_nrm, pA)
+        b_nrm=SQRT(b_nrm)
+        r_nrm=SQRT(r2)
+        IF ( r_nrm/b_nrm  < tol ) THEN
+            CALL PRINTF_LOG('Number of GC interations: ', 0)
+            CALL FREE_GEMMIE_BUFFER(r)
+            CALL FREE_GEMMIE_BUFFER(p)
+            CALL FREE_GEMMIE_BUFFER(ap)
+            RETURN
+        ENDIF
+        p=r
+        k=0
+        DO
+            CALL Apply(pA, p, ap)
+            CALL calc_DP(p, ap, q, pA)
+         
+            alpha=r2/q
+            x_sol=x_sol+alpha*p
+            r=r-alpha*ap
+            beta=r2
+            CALL calc_DP(r, r, r2, pA)
+            r_nrm=SQRT(r2)
+            IF ( r_nrm/b_nrm  < tol ) THEN
+                CALL PRINTF_LOG('Number of GC interations: ', k)
+                EXIT
+            ENDIF
+            beta=r2/beta
+            p=r+beta*p
+            k=k+1
+        ENDDO
+        CALL FREE_GEMMIE_BUFFER(r)
+        CALL FREE_GEMMIE_BUFFER(p)
+        CALL FREE_GEMMIE_BUFFER(ap)
+    ENDSUBROUTINE
 END MODULE  

@@ -49,6 +49,7 @@ MODULE INVERSE_SOLVER_IO_MODULE
     PUBLIC :: SAVE_RESPONSES
 
     PUBLIC :: STORE_LBFGS_TO_DISK_INV
+    PUBLIC :: STORE_LBFGS_TO_DISK_INV2
 
     PUBLIC :: LOAD_IE_SOLUTIONS_FROM_DISK
     PUBLIC :: STORE_IE_SOLUTIONS_TO_DISK
@@ -582,8 +583,10 @@ CONTAINS
 
             ALLOCATE(inv_problem%grad(m_data%L))
             ALLOCATE(inv_problem%stab_grad(m_data%L))
-
-
+            IF (run_data%inv_input%hess_type==HESSIAN_FACTR) THEN
+                ALLOCATE(inv_problem%mf_grad(m_data%L))
+            ENDIF
+    
 
             inv_problem%grad=R_ZERO
             inv_problem%stab_grad=R_ZERO
@@ -827,6 +830,15 @@ CONTAINS
                 p%fwd_problem%run_data%inv_input%lbfgs_state_out)
         ENDSELECT
     ENDSUBROUTINE
+    
+    SUBROUTINE STORE_LBFGS_TO_DISK_INV2(p )
+        CLASS(*), POINTER, INTENT(IN) :: p
+        SELECTTYPE (p)
+        TYPE IS (OPT_FUNC_DATA)
+            CALL SAVE_DLBFGS_STATE(p%dlbfgs, p%inv_problem%mpi,&
+                p%inv_problem%fwd_problem%run_data%inv_input%lbfgs_state_out)
+        ENDSELECT
+    ENDSUBROUTINE
 
     SUBROUTINE STORE_IE_SOLUTIONS_TO_DISK(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -938,38 +950,41 @@ CONTAINS
             inv_problem%Stations(Ist)%EH_mod=>NULL()
             RETURN
         ENDIF
-        IF ( .NOT. ALLOCATED(inv_problem%Stations)) RETURN
-        Nf=SIZE(inv_problem%fwd_problem%run_data%inv_input % freqs)
-        ALLOCATE(log_f(Nf))
-        log_f=LOG(inv_problem%fwd_problem%run_data%inv_input%freqs)    
-        ALLOCATE(C(Nf-1, 0:3, Nf))
-        ALLOCATE(MI( Nf, Nf))
-        MI=R_ZERO
-        DO I=1, Nf
-            MI(I, I)=R_ONE
-        ENDDO
-        CALL GET_SPLINE_COEFFS(log_f, MI, Nf-1, C)
-        DO Ist=1, SIZE(inv_problem%Stations)
-            IF ( .NOT.  ALLOCATED( inv_problem%Stations(Ist)%modelled_data)) CYCLE
-            Nf2=SIZE(inv_problem%Stations(Ist)%modelled_data)
-            Np=SIZE(inv_problem%Stations(Ist)%modelled_data(1)%I_src)
-            ALLOCATE(inv_problem%stations(Ist)%M_interp_freq(Nf, Nf2))
-            DO Jf2=1, Nf2
-                DO Jp=1, Np
-                    lf0=LOG(inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
-                    I0 = BINARY_SEARCH(lf0, log_f, 0)
-                    DO I=1, Nf
-                        q=POLY_3(lf0, log_f(I0:I0+1), C(I0,:, I))
-                        inv_problem%stations(Ist)%M_interp_freq(I, Jf2)= CMPLX(q, KIND=DP)
+
+        IF (  ALLOCATED(inv_problem%Stations))  THEN
+            Nf=SIZE(inv_problem%fwd_problem%run_data%inv_input % freqs)
+            ALLOCATE(log_f(Nf))
+            log_f=LOG(inv_problem%fwd_problem%run_data%inv_input%freqs)    
+            ALLOCATE(C(Nf-1, 0:3, Nf))
+            ALLOCATE(MI( Nf, Nf))
+            MI=R_ZERO
+            DO I=1, Nf
+                MI(I, I)=R_ONE
+            ENDDO
+            CALL GET_SPLINE_COEFFS(log_f, MI, Nf-1, C)
+            DO Ist=1, SIZE(inv_problem%Stations)
+                IF ( .NOT.  ALLOCATED( inv_problem%Stations(Ist)%modelled_data)) CYCLE
+                Nf2=SIZE(inv_problem%Stations(Ist)%modelled_data)
+                Np=SIZE(inv_problem%Stations(Ist)%modelled_data(1)%I_src)
+                ALLOCATE(inv_problem%stations(Ist)%M_interp_freq(Nf, Nf2))
+                DO Jf2=1, Nf2
+                    DO Jp=1, Np
+                        lf0=LOG(inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
+                        I0 = BINARY_SEARCH(lf0, log_f, 0)
+                        DO I=1, Nf
+                            q=POLY_3(lf0, log_f(I0:I0+1), C(I0,:, I))
+                            inv_problem%stations(Ist)%M_interp_freq(I, Jf2)= CMPLX(q, KIND=DP)
+                        ENDDO
                     ENDDO
                 ENDDO
+                ALLOCATE(inv_problem%Stations(Ist)%EH_tot(E_X:H_Z, Np*Nf2))
+                ALLOCATE(inv_problem%Stations(Ist)%EH_mod(E_X:H_Z, Np*Nf))
             ENDDO
-            ALLOCATE(inv_problem%Stations(Ist)%EH_tot(E_X:H_Z, Np*Nf2))
-            ALLOCATE(inv_problem%Stations(Ist)%EH_mod(E_X:H_Z, Np*Nf))
-        ENDDO
+        ENDIF
         CALL RESET_SOURCES(inv_problem%fwd_problem%run_data, &
             inv_problem%fwd_problem%run_data%inv_input%freqs)
-        CALL  SET_OP_BY_FREQS(inv_problem%fwd_problem%run_data)       
+        CALL  SET_OP_BY_FREQS(inv_problem%fwd_problem%run_data)      
+        
     ENDSUBROUTINE
 
 ENDMODULE

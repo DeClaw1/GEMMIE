@@ -111,15 +111,16 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             REAL(DP), INTENT(IN) :: x(:), g(:)
             REAL(DP), INTENT(IN) :: f
             REAL(DP), INTENT(OUT), OPTIONAL :: g_nrm
+            REAL(DP) :: a
             INTEGER :: J
             J=MODULO(lbfgs%K, lbfgs%L_mem)
             lbfgs%s(:, J)=x-lbfgs%xk
             lbfgs%y(:, J)=g-lbfgs%gk
-            CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), lbfgs%rho(J),  lbfgs%A)
-            IF (lbfgs%rho(J) >R_ZERO) THEN
+            CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), a,  lbfgs%A)
+            IF (a >R_ZERO) THEN
                 lbfgs%K=lbfgs%K+1
+                lbfgs%rho(J)=R_ONE/a
             ENDIF
-            lbfgs%rho(J)=R_ONE/lbfgs%rho(J)
             lbfgs%xk=x
             lbfgs%gk=g
             lbfgs%f=f
@@ -142,7 +143,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             use_H0_sub=ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_sc
             use_sc=.NOT. use_H0_sub
             IF (PRESENT(q0)) THEN
-                lbfgs%q=q0
+                lbfgs%q=-q0
             ELSE
                 lbfgs%q=-lbfgs%gk
             ENDIF
@@ -189,7 +190,6 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             CALL CULL_P(lbfgs, p_out)
 #endif
             CALL CALC_DP_PG(lbfgs,  p_out)
-
             lbfgs%p=p_out
         ENDSUBROUTINE
         
@@ -206,6 +206,9 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
            IF (lbfgs%theta < COS_TH) THEN
                p_out=-lbfgs%gk
                lbfgs%theta=-1e3_DP
+               CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
+               lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
+               CALL lbfgs%CALC_DP(p_out, lbfgs%gk, lbfgs%pg,  lbfgs%A)
            ELSE
                 lbfgs%theta=MIN(lbfgs%theta, R_ONE)
                 lbfgs%theta=MAX(lbfgs%theta, -R_ONE)

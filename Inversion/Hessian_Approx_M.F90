@@ -7,8 +7,18 @@ MODULE HESSIAN_APPROX_M
     USE CHECK_MEMORY
     USE DISTRIBUTED_LBFGS_MODULE
     USE IO_UTILITIES
+    USE SMOOTHERS_MODULE
+    USE MPI_UTILITIES_MODULE
+    USE MODEL_DATA_MODULE
+    USE INVERSE_SOLVER_IO_MODULE
+    USE ARRAYS_UTILITIES
+    USE LINEAR_ALGEBRA_MODULE
+    USE STABILIZERS_MODULE
     IMPLICIT NONE
     PRIVATE
+    
+    REAL(DP), PARAMETER :: IDENT2(2,2)=RESHAPE([&
+        R_ONE, R_ZERO, R_ZERO, R_ONE], [2,2])
 
     INTERFACE 
         SUBROUTINE CALC_TARGET_FUNC_TYPE(x, func_data, res )
@@ -40,10 +50,24 @@ MODULE HESSIAN_APPROX_M
             LOGICAL  :: res
         ENDFUNCTION
 
-        SUBROUTINE UPDATE_FUNC_DATA_TYPE(func_data, new_data) 
+        SUBROUTINE UPDATE_FUNC_DATA_TYPE(func_data, x0, g0) 
+            IMPORT  DP
             CLASS(*), INTENT(IN), POINTER :: func_data
-            CLASS(*), INTENT(IN):: new_data
+            REAL(DP), INTENT(IN) :: x0(:), g0(:)
         ENDSUBROUTINE
+        
+        SUBROUTINE GET_LINE_SEARCH_DIRECTION_TYPE(g, func_data, p_out, alpha, theta) 
+            IMPORT  DP
+            REAL(DP), INTENT(IN):: g(:)
+            CLASS(*), INTENT(IN), POINTER :: func_data
+            REAL(DP), INTENT(INOUT) :: p_out(:), alpha, theta
+        ENDSUBROUTINE
+        
+        SUBROUTINE STORE_FUNC_DATA_TO_DISK_TYPE(func_data) 
+            IMPORT  DP
+            CLASS(*), INTENT(IN), POINTER :: func_data
+        ENDSUBROUTINE
+        
 
         SUBROUTINE GET_MSG_FROM_FUNC(func_data, msg) 
             CLASS(*), INTENT(IN), POINTER :: func_data
@@ -52,21 +76,15 @@ MODULE HESSIAN_APPROX_M
     ENDINTERFACE
 
     TYPE CALLBACKS_FOR_OPT
+        PROCEDURE(CALC_DOT_PRODUCT_TYPE), POINTER, NOPASS :: calc_DP=>NULL()
         PROCEDURE(CALC_TARGET_FUNC_TYPE), POINTER, NOPASS :: func_ptr=>NULL()
         PROCEDURE(CALC_GRADIENT_TYPE),    POINTER, NOPASS :: grad_ptr=>NULL()
-        PROCEDURE(CORRECT_DIRECTION_TYPE),    POINTER, NOPASS :: s_dir_corr_ptr=>NULL()
         PROCEDURE(CHECK_SMALL_FUNC_TYPE), POINTER, NOPASS :: chk_ptr=>NULL()
         PROCEDURE(UPDATE_FUNC_DATA_TYPE), POINTER, NOPASS :: upd_ptr=>NULL()
+        PROCEDURE(GET_LINE_SEARCH_DIRECTION_TYPE), POINTER, NOPASS :: get_ls_dir=>NULL()
         PROCEDURE(GET_MSG_FROM_FUNC), POINTER, NOPASS :: msg_ptr=>NULL()
+        PROCEDURE(STORE_FUNC_DATA_TO_DISK_TYPE), POINTER, NOPASS :: store=>NULL()
     ENDTYPE
-
-
-
-    INTEGER, PUBLIC, PARAMETER :: LN_UNDEFINED=-1
-    INTEGER, PUBLIC,  PARAMETER :: LN_ARMIJO=2
-    INTEGER, PUBLIC,  PARAMETER :: LN_WOLFE=3
-
-
 
     TYPE LS_PARAMS_TYPE
         REAL(DP) :: gtol=1e-10_DP
@@ -77,6 +95,8 @@ MODULE HESSIAN_APPROX_M
         LOGICAL  :: wolfe_weak=.TRUE.
     ENDTYPE
 
+
+
     CHARACTER (len=*), PARAMETER :: FMT_NAIVE_LS='(F12.3, A, A, I5, G15.8, G15.8, A, G15.8)'
     CHARACTER (len=*), PARAMETER :: FMT_GRAD2=   '(F12.3, A, A,  I5, G15.8, G15.8)'
     CHARACTER (len=*), PARAMETER :: LS_msg="  LS It:"
@@ -84,241 +104,384 @@ MODULE HESSIAN_APPROX_M
     CHARACTER (len=*), PARAMETER :: A_msg= "BB alpha:"
     CHARACTER (len=*), PARAMETER :: LBFGS_msg= "LBFGS Iteration:"
 
-    INTEGER, PARAMETER ::LBFGS_FWD_RUN =1
-    INTEGER, PARAMETER ::LBFGS_ZERO_IT =-1
-    INTEGER, PARAMETER ::LBFGS_NEW_X =2
-    INTEGER, PARAMETER ::LBFGS_ERROR =3
-    INTEGER, PARAMETER ::LBFGS_CONVERGED =4
-    INTEGER, PARAMETER ::LBFGS_STOP =5
 
     PUBLIC :: CALC_TARGET_FUNC_TYPE
     PUBLIC :: CALC_GRADIENT_TYPE
     PUBLIC :: CHECK_SMALL_FUNC_TYPE
     PUBLIC :: UPDATE_FUNC_DATA_TYPE
+    PUBLIC :: CALC_DOT_PRODUCT_TYPE
+    PUBLIC :: GET_LINE_SEARCH_DIRECTION_TYPE
+    PUBLIC :: STORE_FUNC_DATA_TO_DISK_TYPE
     PUBLIC :: CALLBACKS_FOR_OPT
 
     PUBLIC :: LS_PARAMS_TYPE
-    PUBLIC :: APPLY_LBFGS
+    PUBLIC :: RUN_OPTIMIZER
+
+    PUBLIC :: GET_LINE_SEARCH_DIRECTION
+    PUBLIC :: UPDATE_INV_HESS
+    PUBLIC :: CORRECT_LS_DIR_FOR_HS
+
+    PUBLIC :: DISTORTION_MATRIX_TO_U_VEC
+    PUBLIC :: U_VEC_TO_DISTORTION_MATRIX
+
+    PUBLIC :: DISTRIBUTED_DOT_PRODUCT_WRP
 CONTAINS
 
-    SUBROUTINE APPLY_LBFGS(inv_problem, dlbfgs, p_save, ls_prms, cb,  x_res, conv, log_file)
-        TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem 
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        PROCEDURE(STORE_LBFGS_TO_DISK_SUB), POINTER, INTENT(IN) :: p_save
+
+    SUBROUTINE GET_LINE_SEARCH_DIRECTION(grad, opt_inpt, p_ls, alpha, theta) 
+        REAL(DP), INTENT(IN):: grad(:)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(INOUT) :: p_ls(:), alpha, theta
+        REAL(DP) :: grad_nrm
+
+        alpha=R_ZERO
+        IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) THEN
+            opt_inpt%dlbfgs%gk=grad
+
+            CALL DISTRIBUTED_DOT_PRODUCT(grad, &
+                grad, &
+                grad_nrm, opt_inpt%inv_problem%mpi)
+            grad_nrm=SQRT(grad_nrm)
+            opt_inpt%dlbfgs%gk_nrm=grad_nrm
+            alpha=R_ONE
+        ENDIF
+
+        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., grad)
+        theta=opt_inpt%dlbfgs%theta
+
+        IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
+            IF ( opt_inpt%dlbfgs%K>0) THEN
+                opt_inpt%work_loc=p_ls
+                CALL SOLVE_SECOND_EQ(opt_inpt, p_ls)
+            ENDIF
+        ENDIF
+
+        opt_inpt%N_it=opt_inpt%N_it+1
+        IF (.NOT. ALLOCATED(opt_inpt%inv_problem%filter)) RETURN
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE SOLVE_SECOND_EQ(opt_inpt,  v_out)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT), TARGET :: opt_inpt
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        CLASS(*), POINTER :: pA
+        PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
+        PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
+        REAL(DP), PARAMETER :: tol=1e-12
+        
+        pA=>opt_inpt
+        pApply=>MULT_SECOND_HESS_FACTOR_WRP
+
+        calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
+        CALL SOLVE_BY_CG(pA, tol, opt_inpt%work_loc, opt_inpt%work_loc, &
+                v_out, pApply, calc_DP)
+    ENDSUBROUTINE 
+    
+    SUBROUTINE MULT_STAB_HESSIAN_TO_V(inv_problem, v_in, v_out)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN) :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        inv_problem%work_in(&
+            inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))=v_in
+        CALL GATHER_ARRAY(inv_problem%work_in, inv_problem%mpi)
+        inv_problem%st_work%work_in=inv_problem%work_in(1:inv_problem%m_data%L)
+        
+        CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem)
+
+        CALL BROADCAST(inv_problem%st_work%work_out, inv_problem%mpi)  
+        inv_problem%work_in(1:inv_problem%m_data%L)=&
+            inv_problem%st_work%work_out*inv_problem%lambda
+        v_out=inv_problem%work_in(&
+            inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+    ENDSUBROUTINE
+    
+    SUBROUTINE MULT_SECOND_HESS_FACTOR_WRP(p, v_in, v_out)
+        CLASS(*)   , POINTER,  INTENT(IN)::p
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+
+        SELECT TYPE (p)
+            TYPE IS (OPT_FUNC_DATA)
+                CALL MULT_SECOND_HESS_FACTOR(p, v_in, v_out)
+        ENDSELECT
+
+        ENDSUBROUTINE
+
+
+    SUBROUTINE MULT_SECOND_HESS_FACTOR(opt_inpt, v_in, v_out)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, v_in, v_out)
+
+        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, opt_inpt%grad_loc, .FALSE., v_out)
+        v_out=v_in-opt_inpt%grad_loc
+    ENDSUBROUTINE 
+
+    SUBROUTINE UPDATE_INV_HESS(x0, g0,  opt_inpt) 
+        REAL(DP), INTENT(IN) :: x0(:), g0(:)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
+            CALL REPACK_XG(opt_inpt)
+            CALL UPDATE_LBFGS_MEM(opt_inpt%dlbfgs, &
+                x0, &
+                opt_inpt%grad_loc, &
+                opt_inpt%inv_problem%t_func)
+        ELSE
+            CALL UPDATE_LBFGS_MEM(opt_inpt%dlbfgs, &
+                x0, &
+                g0, &
+                opt_inpt%inv_problem%t_func)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE REPACK_XG(opt_inpt)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        INTEGER :: Nm, I
+        Nm=opt_inpt%inv_problem%m_data%L
+        IF ( opt_inpt%inv_problem%fwd_problem%run_data%inv_input%use_dm ) THEN
+            opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%m_data%m
+            DO I=1, SIZE(opt_inpt%inv_problem%D_E,3) 
+                CALL DISTORTION_MATRIX_TO_U_VEC(&
+                    opt_inpt%inv_problem%D_E(:,:,I), &
+                    opt_inpt%inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                    opt_inpt%inv_problem%x_work(Nm+4*I-3:Nm+4*I))
+            ENDDO
+            opt_inpt%x_loc=opt_inpt%inv_problem%x_work(&
+                opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
+
+            IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) THEN 
+                opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%grad
+            ELSE
+                opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%mf_grad
+            ENDIF
+
+            opt_inpt%inv_problem%x_work(Nm+1:)=RESHAPE(opt_inpt%inv_problem%DD_E, &
+                [SIZE(opt_inpt%inv_problem%DD_E)])
+            opt_inpt%grad_loc=opt_inpt%inv_problem%x_work(&
+                opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
+        ELSE
+            opt_inpt%x_loc=opt_inpt%inv_problem%m_data%m(&
+                opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
+
+            IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) THEN 
+                opt_inpt%grad_loc=opt_inpt%inv_problem%grad(&
+                    opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
+            ELSE
+                opt_inpt%grad_loc=opt_inpt%inv_problem%mf_grad(&
+                    opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE DISTORTION_MATRIX_TO_U_VEC(D_E, d_lms, u)
+        REAL(DP), INTENT(IN) :: D_E(2,2)
+        REAL(DP), INTENT(IN) :: d_lms
+        REAL(DP), INTENT(OUT) :: u(4)
+        INTEGER :: I, J, l 
+        
+        IF (d_lms>0) THEN
+            l=1
+            DO I=1,2
+                DO J=1,2
+                    u(l)=LR_TRANSFORM_FWD(D_E(J, I)-IDENT2(J,I), d_lms, -d_lms)
+                    l=l+1
+                ENDDO
+            ENDDO
+        ELSE
+            u=RESHAPE(D_E-IDENT2,[4])
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE U_VEC_TO_DISTORTION_MATRIX(u, d_lms, D_E)
+        REAL(DP), INTENT(IN) :: u(4)
+        REAL(DP), INTENT(IN) :: d_lms
+        REAL(DP), INTENT(OUT) :: D_E(2,2)
+        INTEGER :: I, J, l 
+        
+        IF (d_lms>0) THEN
+            l=1
+            DO I=1,2
+                DO J=1,2
+                    D_E(J, I)=IDENT2(J, I)+LR_TRANSFORM_INV(u(l), d_lms, -d_lms)
+                    l=l+1
+                ENDDO
+            ENDDO
+        ELSE
+           D_E=RESHAPE(u, [2,2])+IDENT2
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE DISTRIBUTED_DOT_PRODUCT_WRP(q, v, res, p)
+        REAL(DP),  INTENT(IN):: q(:)
+        REAL(DP),  INTENT(IN):: v(:)
+        REAL(DP),  INTENT(OUT):: res
+        CLASS(*)   , POINTER,  INTENT(IN)::p
+
+        SELECT TYPE (p)
+            TYPE IS (INVERSE_PROBLEM)
+                res=R_ZERO
+                CALL DISTRIBUTED_DOT_PRODUCT(q, v,  res, p%mpi)
+            TYPE IS (OPT_FUNC_DATA)
+                res=R_ZERO
+                CALL DISTRIBUTED_DOT_PRODUCT(q, v,  res, p%inv_problem%mpi)
+        ENDSELECT
+
+    ENDSUBROUTINE
+
+    
+    SUBROUTINE CORRECT_LS_DIR_FOR_HS(inv_problem, x_loc, p_loc, same)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN) :: x_loc(:)
+        REAL(DP), INTENT(INOUT) :: p_loc(:)
+        LOGICAL, INTENT(OUT) :: same
+        REAL(DP), ALLOCATABLE :: sig_tmp(:,:,:)
+        INTEGER :: N_fix
+
+        p_loc=p_loc+x_loc
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                m_data0=>inv_problem%m_data0, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lims=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                x=>inv_problem%x_work, &
+                filter=>inv_problem%filter)
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(p_loc, &
+                inv_problem%mpi, x)
+            IF (mpi%master) THEN
+                m_data%m=x(1:m_data%L)
+            ENDIF
+
+            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+            
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(m_data%siga, &
+                inv_problem%mpi, inv_problem%filter%log_sig_in)
+
+            IF (mpi%master) THEN
+                inv_problem%filter%log_sig_in=&
+                    LOG(inv_problem%filter%log_sig_in)
+                CALL ALLOCATE_SAME_SHAPE(inv_problem%filter%log_sig_in, sig_tmp)
+                N_fix=HUGE(1)
+
+                CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data0,  &
+                    sig_tmp, N_fix)
+                CALL PRINTF_LOG('N update: ', N_fix)
+                CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
+                inv_problem%filter%log_sig_in=LOG(sig_tmp)
+                IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                    x=x/inv_problem%m_data%m_weights
+                ENDIF
+                m_data%m=x(1:m_data%L)
+                same= N_fix == 0
+            ENDIF
+            CALL BROADCAST(x, mpi)
+            CALL BROADCAST(same, mpi)
+            p_loc=x(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+            p_loc=p_loc-x_loc
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+
+!--------------------------------------------------------------------------------------------------------------------------------------------------------!    
+    SUBROUTINE RUN_OPTIMIZER(p_func,   ls_prms, cb,  x_res, conv, log_file)
+        CLASS(*), POINTER, INTENT(IN) :: p_func
         TYPE(LS_PARAMS_TYPE), INTENT(IN):: ls_prms
         TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         REAL(DP), INTENT(INOUT):: x_res(:)
         LOGICAL, INTENT(OUT) :: conv
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: log_file
 
-        CLASS(*), POINTER :: p_inv_problem
-        REAL(DP), ALLOCATABLE :: g(:)
-        REAL(DP), ALLOCATABLE :: p(:)
+        REAL(DP), ALLOCATABLE :: grad(:), x0(:)
+        REAL(DP), ALLOCATABLE :: p_ls(:)
         REAL(DP) :: f
-        REAL(DP) ::g_norm, x_norm
+        REAL(DP) ::g_norm
         INTEGER :: U
-        INTEGER :: K, K_ln, K2
+        INTEGER :: K_opt, K_ln, K_fwd
         LOGICAL :: print_output
         CHARACTER(len=1024) :: msg
-        REAL(DP) :: alpha
+        REAL(DP) :: alpha, theta
 
-        REAL(DP), PARAMETER :: TH_SAME=1.0E-10_DP
 
         conv=.TRUE.
         print_output = PRESENT(log_file)
+        ALLOCATE(grad(SIZE(x_res)))
+        ALLOCATE(p_ls(SIZE(x_res)))
+        ALLOCATE(x0(SIZE(x_res)))
+        
+        x0=x_res
+        
+        K_opt=0
+        K_fwd=0
+        K_ln=0
+        alpha=R_ZERO
+        CALL cb%func_ptr(x0, p_func, f)
+        IF (cb%chk_ptr(f, p_func))   RETURN
+
+        CALL cb%grad_ptr(x0, p_func, grad)
+        CALL cb%CALC_DP(grad, grad,  g_norm, p_func)
+        g_norm=SQRT(g_norm)
+
+        IF (g_norm <ls_prms%gtol) RETURN
+        
         IF (print_output)  U=OPEN_FOR_WRITE(log_file)
-        ALLOCATE(g(SIZE(x_res)))
-        ALLOCATE(p(SIZE(x_res)))
-        p_inv_problem=>inv_problem
-        IF (dlbfgs%K>0) THEN
-            p=dlbfgs%xk-x_res
-            CALL dlbfgs%CALC_DP(dlbfgs%xk, dlbfgs%xk, x_norm, dlbfgs%A)
-            x_norm=SQRT(x_norm)
-            CALL dlbfgs%CALC_DP(p, p, g_norm, dlbfgs%A)
-            g_norm=SQRT(g_norm)
-            g_norm=g_norm/x_norm
-            IF (g_norm > TH_SAME) THEN
-                CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, p_inv_problem,  p, &
-                    x_res, f, g, K, K2, K_ln, conv)
-            ELSE
-                CALL PRINTF_LOG('SAME:', g_norm)
-                K=dlbfgs%K+1
-                K2=0
-                f=dlbfgs%f
-            ENDIF
-        ELSE
-            CALL FIRST_STEP(U, ls_prms, dlbfgs, cb, p_inv_problem,  p, x_res, f, g, K, K2, K_ln, conv)
-            IF (conv) THEN
-                IF (print_output) CLOSE(U)
-                RETURN
-            ELSEIF (K_ln <0) THEN
-                CALL LOGGER('Line search failed for  antigradient direction', U)
-                CALL LBFGS2_LS_FAIL(U, ls_prms%LS_max_it, K_ln)
-                IF (print_output) CLOSE(U)
-                RETURN
-            ENDIF
-            IF (ASSOCIATED(p_save)) THEN
-                CALL p_save(dlbfgs)
-            ENDIF
+        
+        IF (ASSOCIATED(cb%msg_ptr)) THEN
+            CALL cb%msg_ptr(p_func, msg)
+        ELSE 
+            msg=''
         ENDIF
 
-        DO  
-            CALL PLAY_WITH_SEARCH_DIRECTIONS(U, ls_prms, dlbfgs, cb, func_data, &
-                p, x_res, f, g, K_ln, alpha)
+        CALL OPT_LOGGER(U, K_opt, K_fwd, K_ln,  f, g_norm, R_ZERO, alpha, msg)
 
-            IF (K_ln <0) THEN
-                CALL LBFGS2_LS_FAIL(U, ls_prms%LS_max_it, K_ln)
-                IF (print_output) CLOSE(U)
+        OPT_LOOP: DO 
+
+            conv=.TRUE.
+            CALL cb%get_ls_dir(grad, p_func, p_ls, alpha, theta)
+            alpha=ABS(ls_prms%alpha_sc)*ABS(R_ONE-ls_prms%tau)*alpha
+            CALL WEAK_WOLFE_LS_GEN(ls_prms, x0, p_ls, cb, p_func,  &
+                x_res, f, grad, K_ln, alpha)
+            IF (K_ln <0 ) THEN
                 conv=.FALSE.
-                RETURN
+                EXIT OPT_LOOP
             ENDIF
-            dlbfgs%alpha0=R_ONE
-            K2=K2+K_ln
-            K=K+1
+            CALL cb%CALC_DP(grad, grad, g_norm, p_func)
+            g_norm=SQRT(g_norm)
+
+            K_opt=K_opt+1
+            K_fwd=K_fwd+K_ln
 
             IF (ASSOCIATED(cb%msg_ptr)) THEN
-                CALL cb%msg_ptr(func_data, msg)
+                CALL cb%msg_ptr(p_func, msg)
             ELSE 
                 msg=''
             ENDIF
+            CALL OPT_LOGGER(U, K_opt, K_fwd, K_ln,  f, g_norm, theta, alpha, msg)
 
-            IF ( cb%chk_ptr(f, func_data)) EXIT
+            IF (ASSOCIATED(cb%upd_ptr)) CALL cb%upd_ptr(p_func, x_res, grad)
+            
 
-            CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
-            CALL LBFGS2_LOGGER(U, K, K2, K_ln,  f, dlbfgs%gk_nrm, dlbfgs%theta, alpha, msg)
-            IF (dlbfgs%gk_nrm <=ls_prms%gtol) EXIT
+            IF (cb%chk_ptr(f, p_func)) EXIT OPT_LOOP
+        
 
-            IF (ASSOCIATED(p_save)) THEN
-                CALL p_save(dlbfgs)
-            ENDIF
-            IF (ASSOCIATED(cb%upd_ptr)) THEN
-                CALL cb%upd_ptr(func_data, .TRUE.)
-            ENDIF
-        ENDDO
+            IF (g_norm <ls_prms%gtol)  EXIT OPT_LOOP
+            conv=.FALSE.
+
+            IF ( cb%chk_ptr(f, p_func)) EXIT OPT_LOOP
+
+            IF (ASSOCIATED(cb%store)) CALL cb%store(p_func)
+            x0=x_res
+        ENDDO OPT_LOOP
 
         IF (print_output) CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE PLAY_WITH_SEARCH_DIRECTIONS(U, ls_prms, dlbfgs, cb, func_data,  p, x_res, f, g, K_ln, alpha)
-        INTEGER, INTENT(IN) :: U
-        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
-        CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP), INTENT(INOUT) :: p(:)
-        REAL(DP), INTENT(INOUT) :: f
-        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
-        REAL(DP), INTENT(INOUT) :: alpha
-        INTEGER, INTENT(OUT) :: K_ln
-        INTEGER :: I_dir, K_ln0
 
-        K_ln=0
-        DO I_dir=1, 3
-            SELECT CASE (I_dir)
-                CASE(1)
-                    CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
-                CASE(2)
-                    IF (.NOT. ASSOCIATED(dlbfgs%Mult_H) ) CYCLE
-                    CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .TRUE.)
-                CASE(3)
-                    p=-dlbfgs%gk
-            ENDSELECT
-            CALL WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, &
-                func_data,  x_res, f, g, K_ln0, alpha )
-            K_ln=K_ln+ABS(K_ln0)
-            IF (K_ln0 >0) THEN
-                RETURN
-            ELSE
-                SELECT CASE (I_dir)
-                    CASE(1)
-                        CALL LOGGER('Line search failed for "SMART" initial Hessian', U)
-                    CASE(2)
-                        CALL LOGGER('Line search failed for "CLASICAL" initial Hessian', U)
-                    CASE(3)
-                        CALL LOGGER('Line search failed for  antigradient direction', U)
-                ENDSELECT
-            ENDIF
-        ENDDO
-    ENDSUBROUTINE
-
-
-    SUBROUTINE FIRST_STEP(U, ls_prms, dlbfgs, cb, func_data,  p, x_res, f, g,&
-            K1, K2, K_ln, conv)
-        INTEGER, INTENT(IN) :: U
-        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
-        CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP), INTENT(INOUT) :: p(:)
-        REAL(DP), INTENT(INOUT) :: f
-        REAL(DP), INTENT(INOUT) :: x_res(:), g(:)
-        INTEGER, INTENT(OUT) :: K1, K2, K_ln
-        LOGICAL, INTENT(OUT) :: conv
-        REAL(DP) :: g_norm, alpha
-        CHARACTER(len=1024) :: msg
-        conv=.TRUE.
-        K_ln=0
-        K1=dlbfgs%K+1
-        K2=1
-        CALL cb%func_ptr(x_res, func_data, f)
-        
-        IF (cb%chk_ptr(f, func_data))   RETURN
-
-        CALL cb%grad_ptr(x_res, func_data, g)
-        CALL dlbfgs%CALC_DP(g, g,  g_norm, dlbfgs%A)
-        g_norm=SQRT(g_norm)
-
-        IF (ASSOCIATED(cb%msg_ptr)) THEN
-            CALL cb%msg_ptr(func_data, msg)
-        ELSE 
-            msg=''
-        ENDIF
-        IF (g_norm <ls_prms%gtol) RETURN
-        alpha=R_ZERO
-        CALL LBFGS2_LOGGER(U, K1, K2, 0,  f, g_norm, R_ZERO, alpha, msg)
-        IF (ASSOCIATED(cb%upd_ptr)) THEN
-            CALL cb%upd_ptr(func_data, .TRUE.)
-        ENDIF
-
-        IF (K1==1) THEN
-            dlbfgs%gk=g
-            dlbfgs%xk=x_res
-            dlbfgs%gk_nrm=g_norm
-            CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
-            CALL WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, &
-                func_data,  x_res, f, g, K_ln, alpha )
-        ELSE
-            CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
-            CALL PLAY_WITH_SEARCH_DIRECTIONS(U, ls_prms, dlbfgs, cb, &
-                func_data,  p, x_res, f, g, K_ln, alpha)
-        ENDIF
-
-        IF (K_ln <0 ) THEN
-            conv=.FALSE.
-            RETURN
-        ELSEIF (cb%chk_ptr(f, func_data)) THEN
-            RETURN
-        ENDIF
-
-        CALL UPDATE_LBFGS_MEM(dlbfgs, x_res, g, f)
-        IF (dlbfgs%gk_nrm <ls_prms%gtol)  RETURN
-        conv=.FALSE.
-
-        IF (ASSOCIATED(cb%upd_ptr)) THEN
-            CALL cb%upd_ptr(func_data, .TRUE.)
-        ENDIF
-
-        IF (ASSOCIATED(cb%msg_ptr)) THEN
-            CALL cb%msg_ptr(func_data, msg)
-        ELSE 
-            msg=''
-        ENDIF
-        K1=K1+1 
-        K2=K2+K_ln
-        CALL LBFGS2_LOGGER(U, K1, K2, K_ln,  f, dlbfgs%gk_nrm, dlbfgs%theta ,alpha, msg)
-    ENDSUBROUTINE
-
-    SUBROUTINE LBFGS2_LOGGER(U, K, K2,  Kl,  f, gnorm, theta, alpha, msg0)
+    SUBROUTINE OPT_LOGGER(U, K, K2,  Kl,  f, gnorm, theta, alpha, msg0)
         INTEGER, INTENT(IN) :: U
         INTEGER , INTENT(IN) :: K, K2, Kl
         REAL(DP), INTENT(IN) :: f, gnorm, theta, alpha
@@ -329,7 +492,7 @@ CONTAINS
         CALL LOGGER(msg, U)
     ENDSUBROUTINE
 
-    SUBROUTINE LBFGS2_LS_FAIL(U, K_max, Kl)
+    SUBROUTINE OPT_LS_FAIL(U, K_max, Kl)
         INTEGER, INTENT(IN) :: U
         INTEGER , INTENT(IN) :: K_max, Kl
         INTEGER :: Ndir
@@ -340,29 +503,33 @@ CONTAINS
         WRITE (msg, '(A, I5)' ) 'Max number of steps per line search: ', K_max 
         CALL LOGGER(msg, U)
     ENDSUBROUTINE
-
-    SUBROUTINE WEAK_WOLFE_LS_LBFGS(ls_prms, dlbfgs, cb, func_data,  &
+    
+    SUBROUTINE WEAK_WOLFE_LS_GEN(ls_prms, x, p, cb, func_data,  &
               x_res, f0, g, K_ln, alpha)
         TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
+        REAL(DP), INTENT(IN) :: x(:), p(:)
         TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT) :: f0
         REAL(DP), INTENT(OUT) :: x_res(:)
-        REAL(DP), INTENT(OUT) ::  g(:)
+        REAL(DP), INTENT(INOUT) ::  g(:)
         INTEGER, INTENT(OUT) :: K_ln
-        REAL(DP), INTENT(OUT) :: alpha
+        REAL(DP), INTENT(INOUT) :: alpha
         REAL(DP) :: pg, f,  pg2, p_nrm
         REAL(DP) :: df_lim
         REAL(DP) :: t_min, t_max, tau2
         LOGICAL :: not_wolfe2, not_wolfe1
 
-        CALL CORRECT_LS_DIRECTION(ls_prms, dlbfgs, cb, func_data,  &
-            f0, alpha, g)
 
-        p_nrm=dlbfgs%p_nrm
-        pg=dlbfgs%pg
+        CALL cb%CALC_DP(p, p, p_nrm, func_data)
+        p_nrm=SQRT(p_nrm)
+        CALL cb%CALC_DP(p, g, pg, func_data)
 
+        IF (alpha>R_ZERO) THEN        
+            alpha=alpha*ABS(f0/pg)
+        ELSE
+            alpha=R_ONE
+        ENDIF
 
         t_min=R_ZERO
         t_max=HUGE(R_ONE) 
@@ -379,7 +546,7 @@ CONTAINS
                     RETURN
                 ENDIF
 
-                x_res=dlbfgs%xk+alpha*dlbfgs%p
+                x_res=x+alpha*p
                 df_lim=ls_prms%tau*alpha*pg
 
                 CALL cb%func_ptr(x_res, func_data, f)
@@ -398,7 +565,7 @@ CONTAINS
             ENDDO ARMIJO_LOOP 
 
             CALL cb%grad_ptr(x_res, func_data, g)
-            CALL dlbfgs%CALC_DP(dlbfgs%p, g, pg2, dlbfgs%A)
+            CALL cb%CALC_DP(p, g, pg2, func_data)
            
             tau2=pg2/pg
             not_wolfe2=tau2 > R_ONE
@@ -418,100 +585,5 @@ CONTAINS
         ENDDO WOLFE_LOOP
         f0=f
     ENDSUBROUTINE
-
-    SUBROUTINE CORRECT_LS_DIRECTION(ls_prms, dlbfgs, cb, func_data,  &
-              f0, alpha, work)
-        TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
-        CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP), INTENT(IN) :: f0
-        REAL(DP), INTENT(OUT) :: alpha
-        REAL(DP), INTENT(INOUT) :: work(:)
-        REAL(DP) :: pg, p_nrm
-        REAL(DP) :: alpha0
-        LOGICAL ::  same
-        REAL(DP), PARAMETER :: ALPHA_SM=1e-2_DP
-        REAL(DP), PARAMETER :: SMOOTH_SM=0.9_DP
-
-        REAL(DP) :: qg, qp, w
-
-        p_nrm=dlbfgs%p_nrm
-        pg=dlbfgs%pg
-
-
-        IF (ls_prms%alpha_sc>R_ZERO) THEN
-            alpha=ls_prms%alpha_sc*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        ELSEIF (dlbfgs%K==0) THEN
-            alpha=ABS(ls_prms%alpha_sc)*ABS((R_ONE-ls_prms%tau)*ABS(f0)/pg)
-        ELSE
-            alpha=dlbfgs%alpha0 
-        ENDIF
-
-#ifdef naive
-        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
-            same=.FALSE.
-            alpha0=alpha
-            DO WHILE ( .NOT. same .AND. alpha > ALPHA_SM)
-                work=dlbfgs%p*alpha
-                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
-                alpha=alpha*SMOOTH_SM
-            ENDDO
-            IF (.NOT. same ) THEN
-                work=dlbfgs%p
-                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
-                CALL dlbfgs%CALC_DP(dlbfgs%p, work, pg2, dlbfgs%A)
-                alpha=pg2/p_nrm/p_nrm
-                alpha=MIN(alpha0, alpha)
-                alpha=MAX(alpha, ALPHA_SM)
-            ELSE
-                alpha=alpha/SMOOTH_SM
-                CALL LOGGER('Naive LS success')
-            ENDIF
-        ENDIF
-#else
-        IF (ASSOCIATED(cb%s_dir_corr_ptr)) THEN
-            same=.FALSE.
-            alpha0=alpha
-            DO
-                work=dlbfgs%p*alpha
-
-                CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
-
-                CALL dlbfgs%CALC_DP(dlbfgs%p, work, qp, dlbfgs%A)
-                CALL dlbfgs%CALC_DP(dlbfgs%gk, work, qg, dlbfgs%A)
-
-                w=qp/p_nrm/p_nrm
-                IF (qg < R_ZERO .AND. w > ALPHA_SM ) THEN
-                    CALL CALC_DP_PG(dlbfgs,  work)
-                    dlbfgs%p=work
-                    p_nrm=dlbfgs%p_nrm
-                    pg=dlbfgs%pg
-                    alpha=qp/p_nrm/p_nrm
-                    alpha=MIN(alpha, R_ONE)
-                    CALL PRINTF_LOG ('LS # Modified direction', w)
-                    EXIT
-                ELSEIF (alpha < ALPHA_SM) THEN
-                    work=dlbfgs%p
-                    CALL cb%s_dir_corr_ptr(dlbfgs%xk, func_data, work, same)
-                    CALL dlbfgs%CALC_DP(dlbfgs%p, work, qp, dlbfgs%A)
-                    alpha=qp/p_nrm/p_nrm
-                    alpha=MIN(alpha0, alpha)
-                    alpha=MAX(alpha, ALPHA_SM)
-                    CALL PRINTF_LOG ('LS # Fall back to original direction', w)
-                    EXIT
-                ENDIF
-                alpha=alpha*SMOOTH_SM
-            ENDDO
-        ENDIF
-#endif
-
-    ENDSUBROUTINE
-                    
     
-    SUBROUTINE FIND_SEARCH_DIRECTION_HESS_SPLIT(inv_problem, dlbfgs, p)
-        TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
-        TYPE(LBFGS_DATA_TYPE), INTENT(INOUT) :: dlbfgs
-        REAL(DP), INTENT(INOUT) :: p(:)
-    ENDSUBROUTINE
 ENDMODULE
