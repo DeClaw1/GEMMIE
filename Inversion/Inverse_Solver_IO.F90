@@ -974,6 +974,12 @@ CONTAINS
                 DO Jf2=1, Nf2
                     DO Jp=1, Np
                         lf0=LOG(inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
+                        IF (lf0<log_f(1) .OR. lf0>log_f(Nf)) THEN
+                            CALL PRINTF_ERR ('Frequency is  out of the interpoaltaion range:', &
+                            inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
+                            CALL FINALIZE_GEMMIE()
+                            STOP 4                            
+                    ENDIF
                         I0 = BINARY_SEARCH(lf0, log_f, 0)
                         DO I=1, Nf
                             q=POLY_3(lf0, log_f(I0:I0+1), C(I0,:, I))
