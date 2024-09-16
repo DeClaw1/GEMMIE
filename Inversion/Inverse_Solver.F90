@@ -2105,7 +2105,7 @@ ENDSUBROUTINE
                 E_loc, H_loc, Eb_loc, Hb_loc )
         ELSE
             CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS_INTERP_FREQ(Station%obs_data(Irp), &
-                Station%modelled_data(Irp), Station%M_interp_freq, &
+                Station%modelled_data(Irp), Irp,  Station%M_interp_freq, &
                 E_loc, H_loc, Eb_loc, Hb_loc )
 
         ENDIF
@@ -2197,10 +2197,11 @@ ENDSUBROUTINE
 
     ENDSUBROUTINE
     
-    SUBROUTINE CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS_INTERP_FREQ(obs_data, model_data, M_interp, E, H, Eb, Hb )
+    SUBROUTINE CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS_INTERP_FREQ(obs_data, model_data, Irp, M_interp, E, H, Eb, Hb )
         !ROTATION INSIDE
         TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
         TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+        INTEGER, INTENT(IN) :: Irp
         COMPLEX(DP), INTENT(IN) :: M_interp(:, :)
         COMPLEX(DP), INTENT(OUT) :: E(E_X:, :)
         COMPLEX(DP), INTENT(OUT) :: Eb(E_X:, :)
@@ -2209,7 +2210,7 @@ ENDSUBROUTINE
         COMPLEX(DP), INTENT(OUT) :: Hb(H_X:,: )
 
         REAL(DP)  :: X(2,2), Y(2,2)
-        INTEGER :: Ns, I, Ic, Ifr_resp, Np, Ip
+        INTEGER :: Ns, I, Ic,  Np, Ip
         COMPLEX(DP) :: tmp
 
         E=C_ZERO
@@ -2219,66 +2220,64 @@ ENDSUBROUTINE
         ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
             Ns=SIZE(M_interp, 1)
             Np=SIZE(model_data%dval_E, 4)
-            DO Ifr_resp=1, SIZE(M_interp, 2)
-                IF (model_data%resp_kind/=Impedance_Phase) THEN
-                    DO I=1, Ns
-                        DO Ip=1, Np
-                            DO Ic=E_X, E_Z
-                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                    *model_data%dval_E(:,:, Ic, Ip))
-                                tmp=tmp*M_interp(I, Ifr_resp)
-                                E(Ic, Ip)= E(Ic, Ip)+ tmp
-                            ENDDO
-                            DO Ic=H_X, H_Z
-                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                    *model_data%dval_H(:, :, Ic, Ip))
-                                tmp=tmp*M_interp(I, Ifr_resp)
-                                H(Ic, Ip)= H(Ic, Ip)+ tmp
-                            ENDDO
+            IF (model_data%resp_kind/=Impedance_Phase) THEN
+                DO I=1, Ns
+                    DO Ip=1, Np
+                        DO Ic=E_X, E_Z
+                            tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                *model_data%dval_E(:,:, Ic, Ip))
+                            tmp=tmp*M_interp(I, Irp)
+                            E(Ic, Ip)= E(Ic, Ip)+ tmp
                         ENDDO
-
+                        DO Ic=H_X, H_Z
+                            tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                *model_data%dval_H(:, :, Ic, Ip))
+                            tmp=tmp*M_interp(I, Irp)
+                            H(Ic, Ip)= H(Ic, Ip)+ tmp
+                        ENDDO
                     ENDDO
-                    IF ((model_data%I_base/=INSITE_RESP)) THEN
-                        DO I=1,Ns
-                            DO Ip=1, Np
-                                DO Ic=E_X, E_Z
-                                    tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                        *model_data%dval_Eb(:,:,Ic, Ip))
-                                    tmp=tmp*M_interp(I, Ifr_resp)
 
-                                    Eb(Ic, Ip)= Eb(Ic, Ip)+tmp
-                                ENDDO
-
-                                DO Ic=H_X, H_Z
-                                    tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                        *model_data%dval_Hb(:,:,Ic, Ip))
-                                    tmp=tmp*M_interp(I, Ifr_resp)
-                                    Hb(Ic, Ip)=Hb(Ic, Ip)+tmp
-                                ENDDO
-                            ENDDO
-                        ENDDO
-                    ENDIF
-                ELSE
-                    X=REAL(model_data%val, DP)
-                    Y=REAL(obs_data%val, DP)
+                ENDDO
+                IF ((model_data%I_base/=INSITE_RESP)) THEN
                     DO I=1,Ns
                         DO Ip=1, Np
                             DO Ic=E_X, E_Z
-                                tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                    *model_data%dval_E(:,:,Ic, Ip))
-                                tmp=tmp*M_interp(I, Ifr_resp)
-                                E(Ic, Ip)= E(Ic, Ip)+ tmp
+                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                    *model_data%dval_Eb(:,:,Ic, Ip))
+                                tmp=tmp*M_interp(I, Irp)
+
+                                Eb(Ic, Ip)= Eb(Ic, Ip)+tmp
                             ENDDO
+
                             DO Ic=H_X, H_Z
-                                tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                    *model_data%dval_H(:,:,Ic, Ip))
-                                tmp=tmp*M_interp(I, Ifr_resp)
-                                H(Ic, Ip)= H(Ic, Ip)+ tmp
+                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
+                                    *model_data%dval_Hb(:,:,Ic, Ip))
+                                tmp=tmp*M_interp(I, Irp)
+                                Hb(Ic, Ip)=Hb(Ic, Ip)+tmp
                             ENDDO
                         ENDDO
                     ENDDO
                 ENDIF
-            ENDDO
+            ELSE
+                X=REAL(model_data%val, DP)
+                Y=REAL(obs_data%val, DP)
+                DO I=1,Ns
+                    DO Ip=1, Np
+                        DO Ic=E_X, E_Z
+                            tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                *model_data%dval_E(:,:,Ic, Ip))
+                            tmp=tmp*M_interp(I, Irp)
+                            E(Ic, Ip)= E(Ic, Ip)+ tmp
+                        ENDDO
+                        DO Ic=H_X, H_Z
+                            tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
+                                *model_data%dval_H(:,:,Ic, Ip))
+                            tmp=tmp*M_interp(I, Irp)
+                            H(Ic, Ip)= H(Ic, Ip)+ tmp
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDIF
 
             CALL ROTATE_FIELDS(model_data, ROT_BWD, E)
             CALL ROTATE_FIELDS(model_data, ROT_BWD, H)
