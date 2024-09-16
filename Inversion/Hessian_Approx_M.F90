@@ -14,6 +14,9 @@ MODULE HESSIAN_APPROX_M
     USE ARRAYS_UTILITIES
     USE LINEAR_ALGEBRA_MODULE
     USE STABILIZERS_MODULE
+    USE CTL_TYPES_MODULE
+    USE FGMRES_INTERFACES
+    USE SEQ_FGMRES
     IMPLICIT NONE
     PRIVATE
     
@@ -56,9 +59,9 @@ MODULE HESSIAN_APPROX_M
             REAL(DP), INTENT(IN) :: x0(:), g0(:)
         ENDSUBROUTINE
         
-        SUBROUTINE GET_LINE_SEARCH_DIRECTION_TYPE(g, func_data, p_out, alpha, theta) 
+        SUBROUTINE GET_LINE_SEARCH_DIRECTION_TYPE(x0, g, func_data, p_out, alpha, theta) 
             IMPORT  DP
-            REAL(DP), INTENT(IN):: g(:)
+            REAL(DP), INTENT(IN):: x0(:), g(:)
             CLASS(*), INTENT(IN), POINTER :: func_data
             REAL(DP), INTENT(INOUT) :: p_out(:), alpha, theta
         ENDSUBROUTINE
@@ -128,11 +131,12 @@ MODULE HESSIAN_APPROX_M
 CONTAINS
 
 
-    SUBROUTINE GET_LINE_SEARCH_DIRECTION(grad, opt_inpt, p_ls, alpha, theta) 
-        REAL(DP), INTENT(IN):: grad(:)
+    SUBROUTINE GET_LINE_SEARCH_DIRECTION(x0, grad, opt_inpt, p_ls, alpha, theta) 
+        REAL(DP), INTENT(IN) :: x0(:),  grad(:)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(INOUT) :: p_ls(:), alpha, theta
         REAL(DP) :: grad_nrm
+        LOGICAL :: same
 
         alpha=R_ZERO
         IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) THEN
@@ -146,36 +150,71 @@ CONTAINS
             alpha=R_ONE
         ENDIF
 
-        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., grad)
-        theta=opt_inpt%dlbfgs%theta
+        IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) THEN
+            CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., grad)
+            theta=opt_inpt%dlbfgs%theta
+        ELSE
+#ifdef use_eq_1
+            CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, 1,  grad, opt_inpt%work_loc)
+            CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., &
+                opt_inpt%work_loc)
+#else
+            CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, opt_inpt%work_loc, .FALSE., &
+                grad)
+            CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, 2, opt_inpt%work_loc, p_ls)
+#endif
+            CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
 
-        IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
-            IF ( opt_inpt%dlbfgs%K>0) THEN
-                opt_inpt%work_loc=p_ls
-                CALL SOLVE_SECOND_EQ(opt_inpt, p_ls)
-            ENDIF
         ENDIF
 
         opt_inpt%N_it=opt_inpt%N_it+1
         IF (.NOT. ALLOCATED(opt_inpt%inv_problem%filter)) RETURN
+        CALL CORRECT_LS_DIR_FOR_HS(opt_inpt%inv_problem, &
+            x0, p_ls, same)
 
+        CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
     ENDSUBROUTINE
     
-    SUBROUTINE SOLVE_SECOND_EQ(opt_inpt,  v_out)
+    SUBROUTINE SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, Itp, v_in,  v_out)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT), TARGET :: opt_inpt
+        INTEGER, INTENT(IN) :: Itp
+        REAL(DP), INTENT(IN) :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
         CLASS(*), POINTER :: pA
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
-        PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
-        REAL(DP), PARAMETER :: tol=1e-12
-        
-        pA=>opt_inpt
-        pApply=>MULT_SECOND_HESS_FACTOR_WRP
+        TYPE (FGMRES_CTL_TYPE) ::fgmres_ctl
+        TYPE(RESULT_INFO) :: info
+        PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: calc_DP
 
-        calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
-        CALL SOLVE_BY_CG(pA, tol, opt_inpt%work_loc, opt_inpt%work_loc, &
-                v_out, pApply, calc_DP)
+        pA=>opt_inpt
+        IF (Itp==1) THEN
+            pApply=>MULT_HESS_FACTOR_1_WRP
+        ELSE
+            pApply=>MULT_HESS_FACTOR_2_WRP
+        ENDIF
+        calc_DP=>DISTRIBUTED_MV_PRODUCT_WRP
+        fgmres_ctl%misfit=1.0E-12_DP
+        fgmres_ctl%fgmres_maxit=10 
+        fgmres_ctl%fgmres_buf=50 
+        fgmres_ctl%gmres_buf=25
+        CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
+            v_in, v_out, pApply, calc_DP, info)
     ENDSUBROUTINE 
+    
+    SUBROUTINE DISTRIBUTED_MV_PRODUCT_WRP(M, v, N, res, func_inst)
+        REAL(DP), INTENT(IN):: M(:,:)
+        REAL(DP), INTENT(IN):: v(:)
+        INTEGER , INTENT(IN):: N
+        REAL(DP),  INTENT(INOUT):: res(:)
+        CLASS(*), POINTER, INTENT(IN) :: func_inst
+
+        SELECTTYPE (func_inst)
+            TYPE IS (OPT_FUNC_DATA)
+                CALL DISTRIBUTED_MV_PRODUCT(M, v, N, res,&
+                    func_inst%inv_problem%mpi)
+        ENDSELECT
+
+    ENDSUBROUTINE
     
     SUBROUTINE MULT_STAB_HESSIAN_TO_V(inv_problem, v_in, v_out)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -195,27 +234,47 @@ CONTAINS
             inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
     ENDSUBROUTINE
     
-    SUBROUTINE MULT_SECOND_HESS_FACTOR_WRP(p, v_in, v_out)
+    
+    SUBROUTINE MULT_HESS_FACTOR_1_WRP(p, v_in, v_out)
+        CLASS(*)   , POINTER,  INTENT(IN)::p
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+
+        SELECT TYPE (p)
+        TYPE IS (OPT_FUNC_DATA)
+            CALL MULT_HESS_FACTOR_1(p, v_in, v_out)
+        ENDSELECT
+
+    ENDSUBROUTINE
+
+    SUBROUTINE MULT_HESS_FACTOR_2_WRP(p, v_in, v_out)
         CLASS(*)   , POINTER,  INTENT(IN)::p
         REAL(DP), INTENT(IN)  :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
 
         SELECT TYPE (p)
             TYPE IS (OPT_FUNC_DATA)
-                CALL MULT_SECOND_HESS_FACTOR(p, v_in, v_out)
+                CALL MULT_HESS_FACTOR_2(p, v_in, v_out)
         ENDSELECT
+    ENDSUBROUTINE
 
-        ENDSUBROUTINE
 
-
-    SUBROUTINE MULT_SECOND_HESS_FACTOR(opt_inpt, v_in, v_out)
+    SUBROUTINE MULT_HESS_FACTOR_2(opt_inpt, v_in, v_out)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(IN) :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
-        CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, v_in, v_out)
-
-        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, opt_inpt%grad_loc, .FALSE., v_out)
-        v_out=v_in-opt_inpt%grad_loc
+        CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, v_in, opt_inpt%work_loc2)
+        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, v_out, .FALSE., opt_inpt%work_loc2 )
+        v_out=v_in-v_out
+    ENDSUBROUTINE 
+    
+    SUBROUTINE MULT_HESS_FACTOR_1(opt_inpt, v_in, v_out)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, opt_inpt%work_loc2, .FALSE., v_in )
+        CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, opt_inpt%work_loc2, v_out)
+        v_out=v_in-v_out
     ENDSUBROUTINE 
 
     SUBROUTINE UPDATE_INV_HESS(x0, g0,  opt_inpt) 
@@ -441,7 +500,7 @@ CONTAINS
         OPT_LOOP: DO 
 
             conv=.TRUE.
-            CALL cb%get_ls_dir(grad, p_func, p_ls, alpha, theta)
+            CALL cb%get_ls_dir(x0, grad, p_func, p_ls, alpha, theta)
             alpha=ABS(ls_prms%alpha_sc)*ABS(R_ONE-ls_prms%tau)*alpha
             CALL WEAK_WOLFE_LS_GEN(ls_prms, x0, p_ls, cb, p_func,  &
                 x_res, f, grad, K_ln, alpha)
@@ -586,4 +645,25 @@ CONTAINS
         f0=f
     ENDSUBROUTINE
     
+    SUBROUTINE CALC_THETA(opt_inpt, grad, p_ls, theta)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: grad(:), p_ls(:)
+        REAL(DP), INTENT(OUT) :: theta
+        REAL(DP) :: g2, p2, pg
+
+
+        CALL opt_inpt%dlbfgs%CALC_DP(p_ls, p_ls, p2,&
+            opt_inpt%dlbfgs%A)
+
+        CALL opt_inpt%dlbfgs%CALC_DP(grad, grad, g2,&
+            opt_inpt%dlbfgs%A)
+
+        CALL opt_inpt%dlbfgs%CALC_DP(p_ls, grad, pg,&
+            opt_inpt%dlbfgs%A)
+
+        theta=-pg/SQRT(p2*g2)
+        theta=MIN(theta, R_ONE)
+        theta=MAX(theta, -R_ONE)
+        theta=ACOS(theta)/PI*180.0_DP
+    ENDSUBROUTINE
 ENDMODULE

@@ -189,7 +189,11 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
 #ifdef cull_p
             CALL CULL_P(lbfgs, p_out)
 #endif
-            CALL CALC_DP_PG(lbfgs,  p_out)
+            IF (PRESENT(q0)) THEN
+                CALL CALC_DP_PG2(lbfgs,  p_out)
+            ELSE
+                CALL CALC_DP_PG(lbfgs,  p_out)
+            ENDIF
             lbfgs%p=p_out
         ENDSUBROUTINE
         
@@ -214,6 +218,20 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
                 lbfgs%theta=MAX(lbfgs%theta, -R_ONE)
                 lbfgs%theta=ACOS(lbfgs%theta)/PI*180.0_DP
             ENDIF
+        ENDSUBROUTINE
+        
+        SUBROUTINE CALC_DP_PG2(lbfgs,  p_out)
+            TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
+            REAL(DP), INTENT(INOUT) :: p_out(:)
+
+            CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
+            lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
+            CALL lbfgs%CALC_DP(p_out, lbfgs%gk, lbfgs%pg,  lbfgs%A)
+
+            lbfgs%theta=-lbfgs%pg/lbfgs%p_nrm/lbfgs%gk_nrm
+            lbfgs%theta=MIN(lbfgs%theta, R_ONE)
+            lbfgs%theta=MAX(lbfgs%theta, -R_ONE)
+            lbfgs%theta=ACOS(lbfgs%theta)/PI*180.0_DP
         ENDSUBROUTINE
 
         SUBROUTINE CULL_P(lbfgs, p)

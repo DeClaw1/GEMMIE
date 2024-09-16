@@ -256,6 +256,7 @@ CONTAINS
         REAL(DP) :: alpha, beta, q, r2, r_nrm, b_nrm
         REAL(DP), POINTER :: r(:), p(:), ap(:)
         INTEGER :: k
+        INTEGER, PARAMETER :: K_max=2000
 
         CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  r)
         CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  p)
@@ -277,7 +278,7 @@ CONTAINS
         ENDIF
         p=r
         k=0
-        DO
+        DO WHILE (k < K_max)
             CALL Apply(pA, p, ap)
             CALL calc_DP(p, ap, q, pA)
          
@@ -294,7 +295,11 @@ CONTAINS
             beta=r2/beta
             p=r+beta*p
             k=k+1
+!            CALL PRINTF_LOG('CG misfit: ', [r_nrm/b_nrm, k*R_ONE])
         ENDDO
+        IF (k==K_max) THEN
+            CALL PRINTF_LOG('CG misfit: ', [r_nrm/b_nrm, k*R_ONE])
+        ENDIF
         CALL FREE_GEMMIE_BUFFER(r)
         CALL FREE_GEMMIE_BUFFER(p)
         CALL FREE_GEMMIE_BUFFER(ap)

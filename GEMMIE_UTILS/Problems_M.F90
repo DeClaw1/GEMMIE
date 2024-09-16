@@ -106,6 +106,7 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: x_loc(:)
         REAL(DP), ALLOCATABLE :: grad_loc(:)
         REAL(DP), ALLOCATABLE :: work_loc(:)
+        REAL(DP), ALLOCATABLE :: work_loc2(:)
         INTEGER :: N_it=0
     ENDTYPE
 

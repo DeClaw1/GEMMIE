@@ -639,6 +639,7 @@ CONTAINS
             ALLOCATE(opt_inpt%x_loc(Nm_loc(1):Nm_loc(2)))
             ALLOCATE(opt_inpt%grad_loc(Nm_loc(1):Nm_loc(2)))
             ALLOCATE(opt_inpt%work_loc(Nm_loc(1):Nm_loc(2)))
+            ALLOCATE(opt_inpt%work_loc2(Nm_loc(1):Nm_loc(2)))
 
             IF ( use_dm ) THEN
                 inv_problem%x_work(1:Nm)=m_data%m
@@ -678,6 +679,10 @@ CONTAINS
             ENDIF
 
             opt_inpt%dlbfgs%Mult_H=>MULT_INV_HESSIAN_APPROX_WRP
+
+            IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
+                opt_inpt%dlbfgs%Mult_H=>NULL()
+            ENDIF
             opt_inpt%dlbfgs%CALC_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
             opt_inpt%dlbfgs%A=>opt_inpt%inv_problem
 
@@ -893,13 +898,13 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
         
-    SUBROUTINE GET_LINE_SEARCH_DIRECTION_WRP(g, func_data, p_out, alpha, theta) 
-        REAL(DP), INTENT(IN):: g(:)
+    SUBROUTINE GET_LINE_SEARCH_DIRECTION_WRP(x, g, func_data, p_out, alpha, theta) 
+        REAL(DP), INTENT(IN):: x(:),  g(:)
         CLASS(*), INTENT(IN), POINTER :: func_data
         REAL(DP), INTENT(INOUT) :: p_out(:), alpha, theta
         SELECTTYPE(p=>func_data)
             TYPE IS (OPT_FUNC_DATA)
-                CALL GET_LINE_SEARCH_DIRECTION(g, &
+                CALL GET_LINE_SEARCH_DIRECTION(x, g, &
                     p, p_out, alpha, theta) 
         ENDSELECT
     ENDSUBROUTINE
@@ -2763,10 +2768,12 @@ ENDSUBROUTINE
                 work_in=>inv_problem%st_work%work_in, &
                 work_out=>inv_problem%st_work%work_out)
 
-            IF (inv_problem%HESSIAN_APPROX_TP/=HESSIAN_STAB) THEN
-                CALL FIND_OPTIMAL_SC_FACTOR2(inv_problem, s, y)
-            ELSE
+            IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_STAB) THEN
                 CALL FIND_OPTIMAL_SC_FACTOR(inv_problem, s, y)
+            ELSEIF(inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
+                CALL OL_SC_FACTOR(inv_problem, s, y)
+            ELSE
+                CALL FIND_OPTIMAL_SC_FACTOR2(inv_problem, s, y)
             ENDIF
             IF (inv_problem%tau_hess(3)< R_ZERO) THEN
                 v_out=v_in
@@ -2819,6 +2826,34 @@ ENDSUBROUTINE
 #endif
 
         ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE MULT_INIT_INV_HESS_SCALAR_APPROX(inv_problem, s, y, v_in, v_out)
+        TYPE(INVERSE_PROBLEM), TARGET :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        INTEGER :: L1, L2, I
+        INTEGER :: K1, K2
+
+        CALL OL_SC_FACTOR(inv_problem, s, y)
+        IF (inv_problem%tau_hess(3)< R_ZERO) THEN
+            v_out=v_in
+            RETURN
+        ENDIF
+        L1=SIZE(inv_problem%work_in)
+        L2=inv_problem%m_data%L
+
+        K1=MIN(SIZE(v_out), L2-inv_problem%Nm_loc(1)+1)
+        DO I=1, K1
+            v_out(I)=v_in(I)*inv_problem%tau_hess(1)
+        ENDDO
+
+        K2=MAX(K1+1, 1)
+        DO I=K2, SIZE(v_out)
+            v_out(I)=v_in(I)*inv_problem%tau_dm
+        ENDDO
+
     ENDSUBROUTINE
 
     SUBROUTINE FIND_OPTIMAL_SC_FACTOR(inv_problem, s, y)
@@ -2895,7 +2930,51 @@ ENDSUBROUTINE
             CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
         ENDASSOCIATE
     ENDSUBROUTINE
-    
+
+    SUBROUTINE OL_SC_FACTOR(inv_problem, s, y)
+        TYPE(INVERSE_PROBLEM) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP) :: s2, z2, sz
+        INTEGER :: L1, L2
+
+        REAL(DP), PARAMETER :: tau_min=1e-6_DP
+        REAL(DP), PARAMETER :: zero_step=1e-20_DP
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                Nm_loc=>inv_problem%Nm_loc &
+                )
+
+            CALL DISTRIBUTED_DOT_PRODUCT(s, s, s2, mpi)
+            IF (s2 <= zero_step) THEN
+                inv_problem%tau_hess=-R_ONE
+                RETURN
+            ENDIF
+
+            L1=SIZE(inv_problem%work_in)
+            L2=inv_problem%m_data%L
+            inv_problem%work_in(Nm_loc(1):Nm_loc(2))=s
+            CALL GATHER_ARRAY(inv_problem%work_in, mpi)
+            inv_problem%work_out(Nm_loc(1):Nm_loc(2))=y
+            CALL GATHER_ARRAY(inv_problem%work_out, mpi)
+
+            sz=DOT_PRODUCT(inv_problem%work_in(1:L2), &
+                inv_problem%work_out(1:L2))
+            z2=DOT_PRODUCT(inv_problem%work_out(1:L2), &
+                inv_problem%work_out(1:L2))
+            inv_problem%tau_hess=sz/z2
+
+            IF (L2<L1) THEN
+                sz=DOT_PRODUCT(inv_problem%work_in(L2+1:), &
+                    inv_problem%work_out(L2+1:))
+                z2=DOT_PRODUCT(inv_problem%work_out(L2+1:), &
+                    inv_problem%work_out(L2+1:))
+                inv_problem%tau_dm=sz/z2
+            ENDIF
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
     SUBROUTINE FIND_OPTIMAL_SC_FACTOR2(inv_problem, s, y)
         TYPE(INVERSE_PROBLEM) :: inv_problem    
         REAL(DP), INTENT(IN) :: s(:), y(:)
@@ -2961,7 +3040,8 @@ ENDSUBROUTINE
             inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
             inv_problem%tau_hess(3)=MAX(z2/sz, tau_min)
             inv_problem%I_hess=2
-            CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
+            IF (inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) &
+                CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
         ENDASSOCIATE
     ENDSUBROUTINE
 
