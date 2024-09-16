@@ -946,8 +946,12 @@ CONTAINS
         INTEGER :: Np, Jf2, Jp,  I0
         REAL(DP) :: lf0, q
         IF (.NOT. ALLOCATED(inv_problem%fwd_problem%run_data%inv_input % freqs))  THEN
-            inv_problem%Stations(Ist)%EH_tot=>NULL()
-            inv_problem%Stations(Ist)%EH_mod=>NULL()
+            IF (  ALLOCATED(inv_problem%Stations))  THEN
+                DO Ist=1, SIZE(inv_problem%Stations)
+                    inv_problem%Stations(Ist)%EH_tot=>NULL()
+                    inv_problem%Stations(Ist)%EH_mod=>NULL()
+                ENDDO
+            ENDIF
             RETURN
         ENDIF
 
