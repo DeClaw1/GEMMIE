@@ -986,6 +986,7 @@ CONTAINS
                     ENDDO
                     inv_problem%stations(Ist)%modelled_data(Jf2)%I_src(1)=2*Jf2-1
                     inv_problem%stations(Ist)%modelled_data(Jf2)%I_src(2)=2*Jf2
+                    PRINT*, inv_problem%stations(Ist)%M_interp_freq(:, Jf2)
                 ENDDO
                 ALLOCATE(inv_problem%Stations(Ist)%EH_tot(E_X:H_Z, Np*Nf2))
                 ALLOCATE(inv_problem%Stations(Ist)%EH_mod(E_X:H_Z, Np*Nf))

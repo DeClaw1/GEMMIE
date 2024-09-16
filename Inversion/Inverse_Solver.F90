@@ -680,9 +680,9 @@ CONTAINS
 
             opt_inpt%dlbfgs%Mult_H=>MULT_INV_HESSIAN_APPROX_WRP
 
-            IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
-                opt_inpt%dlbfgs%Mult_H=>NULL()
-            ENDIF
+!            IF (inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
+!                opt_inpt%dlbfgs%Mult_H=>NULL()
+!            ENDIF
             opt_inpt%dlbfgs%CALC_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
             opt_inpt%dlbfgs%A=>opt_inpt%inv_problem
 
@@ -1798,6 +1798,7 @@ CONTAINS
             IF (ALLOCATED(Stations(Ist)%M_interp_freq)) THEN
                 pEH=>Stations(Ist)%EH_tot
                 Stations(Ist)%EH_tot=>Stations(Ist)%EH_mod
+
             ELSEIF (.NOT. ASSOCIATED(Stations(Ist)%EH_tot)) THEN 
                 ALLOCATE(Stations(Ist)%EH_tot(E_X:H_Z, Ns))
             ENDIF
@@ -2098,9 +2099,16 @@ ENDSUBROUTINE
         INTEGER :: Ip, I, J, I_src
 
 
-        CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS(&
-           Station%obs_data(Irp), Station%modelled_data(Irp), &
-            E_loc, H_loc, Eb_loc, Hb_loc )
+        IF ( .NOT. ALLOCATED(Station%M_interp_freq)) THEN
+            CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS(&
+                Station%obs_data(Irp), Station%modelled_data(Irp), &
+                E_loc, H_loc, Eb_loc, Hb_loc )
+        ELSE
+            CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS_INTERP_FREQ(Station%obs_data(Irp), &
+                Station%modelled_data(Irp), Station%M_interp_freq, &
+                E_loc, H_loc, Eb_loc, Hb_loc )
+
+        ENDIF
 
         IF (ALLOCATED(Station%D_E)) THEN
             DO Ip=1, SIZE(Station%modelled_data(Irp)%I_src)
@@ -2202,7 +2210,6 @@ ENDSUBROUTINE
 
         REAL(DP)  :: X(2,2), Y(2,2)
         INTEGER :: Ns, I, Ic, Ifr_resp, Np, Ip
-        INTEGER :: J1, J2
         COMPLEX(DP) :: tmp
 
         E=C_ZERO
@@ -2211,26 +2218,22 @@ ENDSUBROUTINE
         Hb=C_ZERO
         ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
             Ns=SIZE(M_interp, 1)
-            Np=SIZE(model_data%dval_E, 4)/Ns
-           
+            Np=SIZE(model_data%dval_E, 4)
             DO Ifr_resp=1, SIZE(M_interp, 2)
                 IF (model_data%resp_kind/=Impedance_Phase) THEN
                     DO I=1, Ns
                         DO Ip=1, Np
-                            J1=Ip+Np*(I-1)
-                            J2=Ip+Np*(Ifr_resp-1)
                             DO Ic=E_X, E_Z
                                 tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                    *model_data%dval_E(:,:, Ic, J2))
+                                    *model_data%dval_E(:,:, Ic, Ip))
                                 tmp=tmp*M_interp(I, Ifr_resp)
-
-                                E(Ic, J1)= E(Ic, J1)+ tmp
+                                E(Ic, Ip)= E(Ic, Ip)+ tmp
                             ENDDO
                             DO Ic=H_X, H_Z
                                 tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                    *model_data%dval_H(:, :, Ic, J2))
+                                    *model_data%dval_H(:, :, Ic, Ip))
                                 tmp=tmp*M_interp(I, Ifr_resp)
-                                H(Ic, J1)= H(Ic, J1)+ tmp
+                                H(Ic, Ip)= H(Ic, Ip)+ tmp
                             ENDDO
                         ENDDO
 
@@ -2238,21 +2241,19 @@ ENDSUBROUTINE
                     IF ((model_data%I_base/=INSITE_RESP)) THEN
                         DO I=1,Ns
                             DO Ip=1, Np
-                                J1=Ip+Np*(I-1)
-                                J2=Ip+Np*(Ifr_resp-1)
                                 DO Ic=E_X, E_Z
                                     tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                        *model_data%dval_Eb(:,:,Ic, J2))
+                                        *model_data%dval_Eb(:,:,Ic, Ip))
                                     tmp=tmp*M_interp(I, Ifr_resp)
 
-                                    Eb(Ic, J1)= Eb(Ic, J1)+tmp
+                                    Eb(Ic, Ip)= Eb(Ic, Ip)+tmp
                                 ENDDO
 
                                 DO Ic=H_X, H_Z
                                     tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                        *model_data%dval_Hb(:,:,Ic, J2))
+                                        *model_data%dval_Hb(:,:,Ic, Ip))
                                     tmp=tmp*M_interp(I, Ifr_resp)
-                                    Hb(Ic, J1)=Hb(Ic, J1)+tmp
+                                    Hb(Ic, Ip)=Hb(Ic, Ip)+tmp
                                 ENDDO
                             ENDDO
                         ENDDO
@@ -2262,19 +2263,17 @@ ENDSUBROUTINE
                     Y=REAL(obs_data%val, DP)
                     DO I=1,Ns
                         DO Ip=1, Np
-                            J1=Ip+Np*(I-1)
-                            J2=Ip+Np*(Ifr_resp-1)
                             DO Ic=E_X, E_Z
                                 tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                    *model_data%dval_E(:,:,Ic, J2))
+                                    *model_data%dval_E(:,:,Ic, Ip))
                                 tmp=tmp*M_interp(I, Ifr_resp)
-                                E(Ic, J1)= E(Ic, J1)+ tmp
+                                E(Ic, Ip)= E(Ic, Ip)+ tmp
                             ENDDO
                             DO Ic=H_X, H_Z
                                 tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                    *model_data%dval_H(:,:,Ic, J2))
+                                    *model_data%dval_H(:,:,Ic, Ip))
                                 tmp=tmp*M_interp(I, Ifr_resp)
-                                H(Ic, J1)= H(Ic, J1)+ tmp
+                                H(Ic, Ip)= H(Ic, Ip)+ tmp
                             ENDDO
                         ENDDO
                     ENDDO
@@ -3135,7 +3134,11 @@ ENDSUBROUTINE
             TYPE IS (INVERSE_PROBLEM)
                 CALL MULT_INV_HESSIAN_APPROX(H, s, y, v_in, v_out) 
             TYPE IS (OPT_FUNC_DATA)
-                CALL MULT_INV_HESSIAN_APPROX(H%inv_problem, s, y, v_in, v_out) 
+                IF (H%inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) THEN
+                    CALL MULT_INV_HESSIAN_APPROX(H%inv_problem, s, y, v_in, v_out) 
+                ELSE
+                    CALL MULT_INIT_INV_HESS_SCALAR_APPROX(H%inv_problem, s, y, v_in, v_out) 
+                ENDIF
         ENDSELECT
     ENDSUBROUTINE
 
