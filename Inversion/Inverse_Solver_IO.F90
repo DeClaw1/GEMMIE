@@ -943,7 +943,7 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: C(:, :, :), MI(:, :)
         REAL(DP), ALLOCATABLE  :: log_f(:)
         INTEGER :: Nf, I, Nf2, Ist
-        INTEGER :: Np, Jf2, Jp,  I0
+        INTEGER :: Np, Jf2,   I0
         REAL(DP) :: lf0, q
         IF (.NOT. ALLOCATED(inv_problem%fwd_problem%run_data%inv_input % freqs))  THEN
             IF (  ALLOCATED(inv_problem%Stations))  THEN
@@ -972,20 +972,20 @@ CONTAINS
                 Np=SIZE(inv_problem%Stations(Ist)%modelled_data(1)%I_src)
                 ALLOCATE(inv_problem%stations(Ist)%M_interp_freq(Nf, Nf2))
                 DO Jf2=1, Nf2
-                    DO Jp=1, Np
-                        lf0=LOG(inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
-                        IF (lf0<log_f(1) .OR. lf0>log_f(Nf)) THEN
-                            CALL PRINTF_ERR ('Frequency is  out of the interpoaltaion range:', &
+                    lf0=LOG(inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
+                    IF (lf0<log_f(1) .OR. lf0>log_f(Nf)) THEN
+                        CALL PRINTF_ERR ('Frequency is  out of the interpoaltaion range:', &
                             inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)
-                            CALL FINALIZE_GEMMIE()
-                            STOP 4                            
+                        CALL FINALIZE_GEMMIE()
+                        STOP 4                            
                     ENDIF
-                        I0 = BINARY_SEARCH(lf0, log_f, 0)
-                        DO I=1, Nf
-                            q=POLY_3(lf0, log_f(I0:I0+1), C(I0,:, I))
-                            inv_problem%stations(Ist)%M_interp_freq(I, Jf2)= CMPLX(q, KIND=DP)
-                        ENDDO
+                    I0 = BINARY_SEARCH(lf0, log_f, 0)
+                    DO I=1, Nf
+                        q=POLY_3(lf0, log_f(I0:I0+1), C(I0,:, I))
+                        inv_problem%stations(Ist)%M_interp_freq(I, Jf2)= CMPLX(q, KIND=DP)
                     ENDDO
+                    inv_problem%stations(Ist)%modelled_data(Jf2)%I_src(1)=2*Jf2-1
+                    inv_problem%stations(Ist)%modelled_data(Jf2)%I_src(2)=2*Jf2
                 ENDDO
                 ALLOCATE(inv_problem%Stations(Ist)%EH_tot(E_X:H_Z, Np*Nf2))
                 ALLOCATE(inv_problem%Stations(Ist)%EH_mod(E_X:H_Z, Np*Nf))
