@@ -2096,19 +2096,11 @@ ENDSUBROUTINE
         COMPLEX(DP) :: Hb_loc(H_X:H_Z, SIZE(Station%modelled_data(Irp)%I_src))
 
         COMPLEX(DP) :: E_t(E_X:E_Z, 1) 
-        INTEGER :: Ip, I, J, I_src
+        INTEGER :: Ip, I, J, I_src, Ifr
 
-
-        IF ( .NOT. ALLOCATED(Station%M_interp_freq)) THEN
-            CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS(&
-                Station%obs_data(Irp), Station%modelled_data(Irp), &
-                E_loc, H_loc, Eb_loc, Hb_loc )
-        ELSE
-            CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS_INTERP_FREQ(Station%obs_data(Irp), &
-                Station%modelled_data(Irp), Irp,  Station%M_interp_freq, &
-                E_loc, H_loc, Eb_loc, Hb_loc )
-
-        ENDIF
+        CALL CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS(&
+            Station%obs_data(Irp), Station%modelled_data(Irp), &
+            E_loc, H_loc, Eb_loc, Hb_loc )
 
         IF (ALLOCATED(Station%D_E)) THEN
             DO Ip=1, SIZE(Station%modelled_data(Irp)%I_src)
@@ -2127,8 +2119,16 @@ ENDSUBROUTINE
             CALL APPLY_DISTORTION_MATRIX_E(Station, FOR_GRADIENT, E_loc)
         ENDIF
 
-        CALL ADD_VALUES_TO_SOURCES( Station%modelled_data(Irp), E, H, E_b, H_b, &
-            E_loc, H_loc,   Eb_loc, Hb_loc)
+        IF ( .NOT. ALLOCATED(Station%M_interp_freq)) THEN
+            CALL ADD_VALUES_TO_SOURCES( Station%modelled_data(Irp), E, H, E_b, H_b, &
+                E_loc, H_loc,   Eb_loc, Hb_loc)
+        ELSE
+            Ifr=(Irp-1)/2+1
+            CALL ADD_VALUES_TO_SOURCES_FREQ_INTERP( Station%modelled_data(Irp), &
+                Station%M_interp_freq(:, Ifr), &
+                E, H, E_b, H_b, &
+                E_loc, H_loc,   Eb_loc, Hb_loc)
+        ENDIF
 
     ENDSUBROUTINE
 
@@ -2197,94 +2197,6 @@ ENDSUBROUTINE
 
     ENDSUBROUTINE
     
-    SUBROUTINE CALC_DERIVS_WRT_NOT_DISTORTED_FIELDS_INTERP_FREQ(obs_data, model_data, Irp, M_interp, E, H, Eb, Hb )
-        !ROTATION INSIDE
-        TYPE (OBSERVED_RESPONSES), INTENT(IN) :: obs_data
-        TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
-        INTEGER, INTENT(IN) :: Irp
-        COMPLEX(DP), INTENT(IN) :: M_interp(:, :)
-        COMPLEX(DP), INTENT(OUT) :: E(E_X:, :)
-        COMPLEX(DP), INTENT(OUT) :: Eb(E_X:, :)
-
-        COMPLEX(DP), INTENT(OUT) :: H(H_X:, :)
-        COMPLEX(DP), INTENT(OUT) :: Hb(H_X:,: )
-
-        REAL(DP)  :: X(2,2), Y(2,2)
-        INTEGER :: Ns, I, Ic,  Np, Ip
-        COMPLEX(DP) :: tmp
-
-        E=C_ZERO
-        H=C_ZERO
-        Eb=C_ZERO
-        Hb=C_ZERO
-        ASSOCIATE(I_src=>model_data%I_src, I_b=>model_data%J_base_ind)
-            Ns=SIZE(M_interp, 1)
-            Np=SIZE(model_data%dval_E, 4)
-            IF (model_data%resp_kind/=Impedance_Phase) THEN
-                DO I=1, Ns
-                    DO Ip=1, Np
-                        DO Ic=E_X, E_Z
-                            tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                *model_data%dval_E(:,:, Ic, Ip))
-                            tmp=tmp*M_interp(I, Irp)
-                            E(Ic, Ip)= E(Ic, Ip)+ tmp
-                        ENDDO
-                        DO Ic=H_X, H_Z
-                            tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                *model_data%dval_H(:, :, Ic, Ip))
-                            tmp=tmp*M_interp(I, Irp)
-                            H(Ic, Ip)= H(Ic, Ip)+ tmp
-                        ENDDO
-                    ENDDO
-
-                ENDDO
-                IF ((model_data%I_base/=INSITE_RESP)) THEN
-                    DO I=1,Ns
-                        DO Ip=1, Np
-                            DO Ic=E_X, E_Z
-                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                    *model_data%dval_Eb(:,:,Ic, Ip))
-                                tmp=tmp*M_interp(I, Irp)
-
-                                Eb(Ic, Ip)= Eb(Ic, Ip)+tmp
-                            ENDDO
-
-                            DO Ic=H_X, H_Z
-                                tmp=SUM(obs_data%W*CONJG(model_data%val-obs_data%val)&
-                                    *model_data%dval_Hb(:,:,Ic, Ip))
-                                tmp=tmp*M_interp(I, Irp)
-                                Hb(Ic, Ip)=Hb(Ic, Ip)+tmp
-                            ENDDO
-                        ENDDO
-                    ENDDO
-                ENDIF
-            ELSE
-                X=REAL(model_data%val, DP)
-                Y=REAL(obs_data%val, DP)
-                DO I=1,Ns
-                    DO Ip=1, Np
-                        DO Ic=E_X, E_Z
-                            tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                *model_data%dval_E(:,:,Ic, Ip))
-                            tmp=tmp*M_interp(I, Irp)
-                            E(Ic, Ip)= E(Ic, Ip)+ tmp
-                        ENDDO
-                        DO Ic=H_X, H_Z
-                            tmp=SUM(obs_data%W*SUBSTRUCT_ANGLE(X, Y)&
-                                *model_data%dval_H(:,:,Ic, Ip))
-                            tmp=tmp*M_interp(I, Irp)
-                            H(Ic, Ip)= H(Ic, Ip)+ tmp
-                        ENDDO
-                    ENDDO
-                ENDDO
-            ENDIF
-
-            CALL ROTATE_FIELDS(model_data, ROT_BWD, E)
-            CALL ROTATE_FIELDS(model_data, ROT_BWD, H)
-
-        END ASSOCIATE
-
-    ENDSUBROUTINE
 
     SUBROUTINE ADD_VALUES_TO_SOURCES( model_data, E, H, E_b, H_b, E_loc, H_loc, &
             Eb_loc, Hb_loc)
@@ -2318,6 +2230,57 @@ ENDSUBROUTINE
             ENDIF
 
         END ASSOCIATE
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE ADD_VALUES_TO_SOURCES_FREQ_INTERP( model_data, M_interp,  E, H, E_b, H_b, &
+            E_loc, H_loc, &
+            Eb_loc, Hb_loc)
+
+        TYPE (RESPONSES_TYPE), INTENT(IN) :: model_data
+        COMPLEX(DP), INTENT(IN) :: M_interp(:)
+        COMPLEX(DP), INTENT(INOUT) :: E(E_X:,:)
+        COMPLEX(DP), INTENT(INOUT) :: H(H_X:,:)
+        COMPLEX(DP), INTENT(INOUT) :: E_b(E_X:,:,:)
+        COMPLEX(DP), INTENT(INOUT) :: H_b(H_X:,:,:)
+        COMPLEX(DP), INTENT(IN)  :: E_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
+        COMPLEX(DP), INTENT(IN) :: Eb_loc(E_X:E_Z, SIZE(model_data%dval_E,4))
+
+        COMPLEX(DP), INTENT(IN) :: H_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
+        COMPLEX(DP), INTENT(IN) :: Hb_loc(H_X:H_Z, SIZE(model_data%dval_E,4))
+
+        INTEGER :: Ns, Ifr, I_b, Ip, Np, Nf, I
+        COMPLEX(DP) :: tmp(3)
+        
+            Ns=SIZE(E, 2)
+            Nf=SIZE(M_interp)
+            Np=Ns/Nf
+            I=1
+            DO Ifr=1, Nf
+                DO Ip=1, Np
+                    tmp=E_loc(:, Ip)*M_interp(Ifr)
+                    CALL ADD_TO(E(:, I), tmp)
+                    
+                    tmp=H_loc(:, Ip)*M_interp(Ifr)
+                    CALL ADD_TO(H(:, I), tmp)
+                    I=I+1
+                ENDDO
+            ENDDO
+
+            IF ((model_data%I_base/=INSITE_RESP)) THEN
+                I=1
+                DO Ifr=1, Nf
+                    DO Ip=1, Np
+                        tmp=Eb_loc(:, Ip)*M_interp(Ifr)
+                        CALL ADD_TO(E_b(:, I, I_b), tmp)
+
+                        tmp=Hb_loc(:, Ip)*M_interp(Ifr)
+                        CALL ADD_TO(H_b(:, I, I_b), tmp)
+                        I=I+1
+                    ENDDO
+                ENDDO
+            ENDIF
+
 
     ENDSUBROUTINE
 

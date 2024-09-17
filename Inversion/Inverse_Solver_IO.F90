@@ -994,7 +994,7 @@ CONTAINS
         CALL RESET_SOURCES(inv_problem%fwd_problem%run_data, &
             inv_problem%fwd_problem%run_data%inv_input%freqs)
         CALL  SET_OP_BY_FREQS(inv_problem%fwd_problem%run_data)      
-        
+       
     ENDSUBROUTINE
 
 ENDMODULE
