@@ -2883,14 +2883,12 @@ ENDSUBROUTINE
             inv_problem%work_out(Nm_loc(1):Nm_loc(2))=y
             CALL GATHER_ARRAY(inv_problem%work_out, mpi)
 
-            inv_problem%tau_hess=sz/z2
-
             IF (L2<L1) THEN
                 sz=DOT_PRODUCT(inv_problem%work_in(L2+1:), &
                     inv_problem%work_out(L2+1:))
                 z2=DOT_PRODUCT(inv_problem%work_out(L2+1:), &
                     inv_problem%work_out(L2+1:))
-                inv_problem%tau_dm=sz/z2
+                inv_problem%tau_dm=MAX(z2/sz, tau_min)
             ENDIF
 
             inv_problem%work_out=R_ZERO
