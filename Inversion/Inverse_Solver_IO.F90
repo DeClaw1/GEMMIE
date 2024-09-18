@@ -858,8 +858,7 @@ CONTAINS
             CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                 fname )
            
-            CALL CREATE_EMPTY_FILE(fname, mpi)
-            CALL OPEN_FILE_RW(fname, file_id, mpi)
+            CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
             DO I=1, Ns
                 IF (fwd_fields(I)%SPHERICAL) THEN
                     WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
@@ -897,7 +896,7 @@ CONTAINS
             CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                 fname )
            
-            CALL OPEN_FILE_RW(fname, file_id, mpi)
+            CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
             DO I=1, Ns
                 IF (fwd_fields(I)%SPHERICAL) THEN
                     WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
@@ -930,7 +929,7 @@ CONTAINS
             CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
                 fname )
            
-            CALL OPEN_FILE_RW(fname, file_id, mpi)
+            CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
             DO I=1, Ns
                 IF (fwd_fields(I)%SPHERICAL) THEN
                     WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
