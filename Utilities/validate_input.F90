@@ -25,6 +25,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE SECS_MODULE
     USE SECS_IO_MODULE
     USE RECEIVERS_UTILS_MODULE
+    USE HESSIAN_APPROX_M
     IMPLICIT NONE
 
 
@@ -201,20 +202,24 @@ CONTAINS
                     IF (inv_params%lbfgs_state_in/='') THEN
                         CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
                             inv_params%lbfgs_state_in)
-                        SELECTCASE(TRIM(run_data%inv_input%solver_type))
-                            CASE ("BB", "DG", "CG")
-                            CASE ("LBFGS")
-                                ALLOCATE(lbfgs_prms%state)
-                                CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
-                            CASE ("LBFGS2")
-                                CALL CHECK_LBFGS2(inv_problem)
-                            CASE DEFAULT
-                                CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
-                                    &//run_data%inv_input%solver_type)
-                                CALL FINALIZE_GEMMIE()
-                                STOP 27
-                        ENDSELECT
                     ENDIF
+                    SELECTCASE(TRIM(run_data%inv_input%solver_type))
+                        CASE ("BB", "DG", "CG")
+                        CASE ("LBFGS")
+                            ALLOCATE(lbfgs_prms%state)
+                            IF (inv_params%lbfgs_state_in/='') THEN
+                                CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
+                            ENDIF
+                        CASE ("LBFGS2")
+                            CALL CHECK_LBFGS2(inv_problem)
+                        CASE ("LBFGS3")
+                            CALL CHECK_LBFGS3(inv_problem)
+                        CASE DEFAULT
+                            CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                                &//run_data%inv_input%solver_type)
+                            CALL FINALIZE_GEMMIE()
+                            STOP 27
+                    ENDSELECT
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)
@@ -357,27 +362,39 @@ CONTAINS
                 d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
                 Nm_loc=>inv_problem%Nm_loc)
             Nm_loc=GET_SUB_ARRAY_INDEXES(m_data%L, mpi)
-            IF (inv_params%hess_type==0 ) THEN
-                pH=>NULL()
-            ELSE
-                pH=>MULT_INV_HESSIAN_APPROX_WRP
-                inv_problem%HESSIAN_APPROX_TP=inv_params%hess_type
-            ENDIF
+            CALL SET_HESSIAN_APPROX_PARAMS(inv_problem, pH)
+
             pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
             p_inv_problem=>inv_problem
-
-            CALL LOAD_DLBFGS_STATE(dlbfgs, mpi,&
-                inv_params%lbfgs_state_in)
-            dlbfgs%Mult_H=>pH
-            dlbfgs%CALC_DP=>pDP
-            dlbfgs%A=>p_inv_problem
-            ALLOCATE(p(SIZE(dlbfgs%gk)))
-            ALLOCATE(inv_problem%work_in(dlbfgs%N_u), inv_problem%work_out(dlbfgs%N_u))
-            CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
+            IF (inv_params%lbfgs_state_in/='') THEN
+                CALL LOAD_DLBFGS_STATE(dlbfgs, mpi,&
+                    inv_params%lbfgs_state_in)
+                dlbfgs%Mult_H=>pH
+                dlbfgs%CALC_DP=>pDP
+                dlbfgs%A=>p_inv_problem
+                ALLOCATE(p(SIZE(dlbfgs%gk)))
+                ALLOCATE(inv_problem%work_in(dlbfgs%N_u), inv_problem%work_out(dlbfgs%N_u))
+                CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
+            ENDIF
 
             IF (inv_params%ie_sol_in/='') THEN
                 CALL LOAD_IE_SOLUTIONS_FROM_DISK(inv_params%ie_sol_in, inv_problem)
             ENDIF
+         END ASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE CHECK_LBFGS3(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
+        PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER :: pH
+        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input)
+            
+            CALL SET_HESSIAN_APPROX_PARAMS(inv_problem, pH)
+            
+            CALL LOAD_DLBFGS_STATE(dlbfgs, mpi,&
+                inv_params%lbfgs_state_in)
+
          END ASSOCIATE
     ENDSUBROUTINE
 ENDPROGRAM

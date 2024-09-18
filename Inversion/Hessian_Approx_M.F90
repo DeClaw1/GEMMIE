@@ -137,6 +137,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: p_ls(:), alpha, theta
         REAL(DP) :: grad_nrm
         LOGICAL :: same
+        INTEGER :: k_tp
 
         alpha=R_ZERO
         IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) THEN
@@ -150,19 +151,20 @@ CONTAINS
             alpha=R_ONE
         ENDIF
 
-        IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) THEN
+        IF (opt_inpt%inv_problem%HESSIAN_TP/=HESSIAN_FACTR) THEN
             CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., grad)
             theta=opt_inpt%dlbfgs%theta
         ELSE
-#ifdef use_eq_1
-            CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, 1,  grad, opt_inpt%work_loc)
-            CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., &
-                opt_inpt%work_loc)
-#else
-            CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, opt_inpt%work_loc, .FALSE., &
-                grad)
-            CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, 2, opt_inpt%work_loc, p_ls)
-#endif
+            k_tp=MODULO(opt_inpt%N_it, 2)+1
+            IF (k_tp==1) THEN
+                CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, k_tp,  grad, opt_inpt%work_loc)
+                CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., &
+                    opt_inpt%work_loc)
+            ELSE
+                CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, opt_inpt%work_loc, .FALSE., &
+                    grad)
+                CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, k_tp, opt_inpt%work_loc, p_ls)
+            ENDIF
             CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
 
         ENDIF
@@ -280,7 +282,7 @@ CONTAINS
     SUBROUTINE UPDATE_INV_HESS(x0, g0,  opt_inpt) 
         REAL(DP), INTENT(IN) :: x0(:), g0(:)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
-        IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP==HESSIAN_FACTR) THEN
+        IF (opt_inpt%inv_problem%HESSIAN_TP==HESSIAN_FACTR) THEN
             CALL REPACK_XG(opt_inpt)
             CALL UPDATE_LBFGS_MEM(opt_inpt%dlbfgs, &
                 x0, &
@@ -309,7 +311,7 @@ CONTAINS
             opt_inpt%x_loc=opt_inpt%inv_problem%x_work(&
                 opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
 
-            IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) THEN 
+            IF (opt_inpt%inv_problem%HESSIAN_TP/=HESSIAN_FACTR) THEN 
                 opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%grad
             ELSE
                 opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%mf_grad
@@ -323,7 +325,7 @@ CONTAINS
             opt_inpt%x_loc=opt_inpt%inv_problem%m_data%m(&
                 opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
 
-            IF (opt_inpt%inv_problem%HESSIAN_APPROX_TP/=HESSIAN_FACTR) THEN 
+            IF (opt_inpt%inv_problem%HESSIAN_TP/=HESSIAN_FACTR) THEN 
                 opt_inpt%grad_loc=opt_inpt%inv_problem%grad(&
                     opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
             ELSE

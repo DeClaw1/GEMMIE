@@ -53,6 +53,8 @@ MODULE INVERSE_SOLVER_IO_MODULE
 
     PUBLIC :: LOAD_IE_SOLUTIONS_FROM_DISK
     PUBLIC :: STORE_IE_SOLUTIONS_TO_DISK
+    PUBLIC :: STORE_FWD_IE_SOLUTIONS
+    PUBLIC :: STORE_ADJ_IE_SOLUTIONS
 #define disable_stabilizers .TRUE.
 
 CONTAINS
@@ -879,6 +881,73 @@ CONTAINS
             CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
         END ASSOCIATE
     ENDSUBROUTINE
+    
+    SUBROUTINE STORE_FWD_IE_SOLUTIONS(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I, Ns
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=15) :: dname
+        INTEGER(HID_T) :: file_id
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                fwd_fields=>inv_problem%fwd_problem%res_fields%fields)
+            Ns=SIZE(fwd_fields)
+            ALLOCATE(CHARACTER(len=LEN(inv_problem%fwd_problem%run_data%inv_input%ie_sol_out)) :: fname)
+            fname=inv_problem%fwd_problem%run_data%inv_input%ie_sol_out
+            CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
+                fname )
+           
+            CALL OPEN_FILE_RW(fname, file_id, mpi)
+            DO I=1, Ns
+                IF (fwd_fields(I)%SPHERICAL) THEN
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL WRITE_ARRAY(fwd_fields(I)%E_sol_sph, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ELSE
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    CALL WRITE_ARRAY(fwd_fields(I)%E_sol_cart, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ENDIF
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        END ASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE STORE_ADJ_IE_SOLUTIONS(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        INTEGER :: I, Ns
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=15) :: dname
+        INTEGER(HID_T) :: file_id
+        ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
+                mpi=>inv_problem%fwd_problem%mpi, &
+                fwd_fields=>inv_problem%fwd_problem%res_fields%fields, &
+                adj_fields=>inv_problem%adjoint_fields%fields)
+            Ns=SIZE(fwd_fields)
+            ALLOCATE(CHARACTER(len=LEN(inv_problem%fwd_problem%run_data%inv_input%ie_sol_out)) :: fname)
+            fname=inv_problem%fwd_problem%run_data%inv_input%ie_sol_out
+            CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%OUTPUT_DIR,&
+                fname )
+           
+            CALL OPEN_FILE_RW(fname, file_id, mpi)
+            DO I=1, Ns
+                IF (fwd_fields(I)%SPHERICAL) THEN
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL WRITE_ARRAY(adj_fields(I)%E_sol_sph, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ELSE
+                    WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    CALL WRITE_ARRAY(adj_fields(I)%E_sol_cart, mpi, dname, &
+                        file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+                ENDIF
+            ENDDO
+
+            CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        END ASSOCIATE
+    ENDSUBROUTINE
+
+
     SUBROUTINE LOAD_IE_SOLUTIONS_FROM_DISK(f_in, inv_problem)
         CHARACTER(len=*), INTENT(IN) :: f_in
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
@@ -917,20 +986,36 @@ CONTAINS
                     WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
                         fwd_fields(I)%E_sol_sph)
-                    CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_sph)
+                    IF (OBJECT_EXISTS(file_id, dname)) THEN
+                        CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_sph)
+                    ELSE
+                        fwd_fields(I)%E_sol_sph=C_ZERO
+                    ENDIF
                     WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
                         adj_fields(I)%E_sol_sph)
-                    CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_sph)
+                    IF (OBJECT_EXISTS(file_id, dname)) THEN
+                        CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_sph)
+                    ELSE
+                        adj_fields(I)%E_sol_sph=C_ZERO
+                    ENDIF
                 ELSE
                     WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
                         fwd_fields(I)%E_sol_cart)
-                    CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_cart)
+                    IF (OBJECT_EXISTS(file_id, dname)) THEN
+                        CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_cart)
+                    ELSE
+                        fwd_fields(I)%E_sol_cart=C_ZERO
+                    ENDIF
                     WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
                         adj_fields(I)%E_sol_cart)
+                    IF (OBJECT_EXISTS(file_id, dname)) THEN
                     CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_cart)
+                    ELSE
+                        adj_fields(I)%E_sol_cart=C_ZERO
+                    ENDIF
                 ENDIF
             ENDDO
 
