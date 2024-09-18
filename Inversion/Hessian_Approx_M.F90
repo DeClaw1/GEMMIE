@@ -232,6 +232,7 @@ CONTAINS
         CALL BROADCAST(inv_problem%st_work%work_out, inv_problem%mpi)  
         inv_problem%work_in(1:inv_problem%m_data%L)=&
             inv_problem%st_work%work_out*inv_problem%lambda
+        inv_problem%work_in(inv_problem%m_data%L+1:)=R_ZERO
         v_out=inv_problem%work_in(&
             inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
     ENDSUBROUTINE
