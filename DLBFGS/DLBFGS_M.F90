@@ -113,11 +113,12 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             REAL(DP), INTENT(OUT), OPTIONAL :: g_nrm
             REAL(DP) :: a
             INTEGER :: J
+            REAL(DP), PARAMETER :: UPDATE_TH=1e-10_DP
             J=MODULO(lbfgs%K, lbfgs%L_mem)
             lbfgs%s(:, J)=x-lbfgs%xk
             lbfgs%y(:, J)=g-lbfgs%gk
             CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), a,  lbfgs%A)
-            IF (a >R_ZERO) THEN
+            IF (a > UPDATE_TH) THEN
                 lbfgs%K=lbfgs%K+1
                 lbfgs%rho(J)=R_ONE/a
             ENDIF
