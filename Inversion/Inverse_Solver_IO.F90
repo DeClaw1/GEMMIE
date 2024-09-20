@@ -37,6 +37,8 @@ MODULE INVERSE_SOLVER_IO_MODULE
     CHARACTER(len=*), PARAMETER :: dsrc='Source_'
     CHARACTER(len=*), PARAMETER :: dfwd='FWD_'
     CHARACTER(len=*), PARAMETER :: dadj='ADJ_'
+    INTEGER, PARAMETER :: dname_len=LEN_TRIM(dsrc)&
+        +MAX(LEN_TRIM(dfwd), LEN_TRIM(dadj))+4
 
     REAL(DP), PUBLIC, PARAMETER :: STAB_MIN_GRAD_SUPPORT_SCALE=100.0_DP
     PUBLIC :: INVERSE_PROBLEM 
@@ -846,7 +848,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: I, Ns
         CHARACTER(len=:), ALLOCATABLE :: fname
-        CHARACTER(len=15) :: dname
+        CHARACTER(len=dname_len) :: dname
         INTEGER(HID_T) :: file_id
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -885,7 +887,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: I, Ns
         CHARACTER(len=:), ALLOCATABLE :: fname
-        CHARACTER(len=15) :: dname
+        CHARACTER(len=dname_len) :: dname
         INTEGER(HID_T) :: file_id
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -917,7 +919,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: I, Ns
         CHARACTER(len=:), ALLOCATABLE :: fname
-        CHARACTER(len=15) :: dname
+        CHARACTER(len=dname_len) :: dname
         INTEGER(HID_T) :: file_id
         ASSOCIATE(run_data=>inv_problem%fwd_problem%run_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -952,7 +954,8 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: I, Ns
         CHARACTER(len=:), ALLOCATABLE :: fname
-        CHARACTER(len=15) :: dname
+        CHARACTER(len=dname_len) :: dname
+        CHARACTER(len=dname_len+3) :: chk_dname
         INTEGER(HID_T) :: file_id
 
         Ns=SIZE(inv_problem%fwd_problem%run_data%Sources)
@@ -983,35 +986,39 @@ CONTAINS
             DO I=1, Ns
                 IF (fwd_fields(I)%SPHERICAL) THEN
                     WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    chk_dname=Re_prefix//TRIM(ADJUSTL(dname))
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
                         fwd_fields(I)%E_sol_sph)
-                    IF (OBJECT_EXISTS(file_id, dname)) THEN
+                    IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
                         CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_sph)
                     ELSE
                         fwd_fields(I)%E_sol_sph=C_ZERO
                     ENDIF
                     WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    chk_dname=Re_prefix//TRIM(ADJUSTL(dname))
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%SPH_Anomaly, &
                         adj_fields(I)%E_sol_sph)
-                    IF (OBJECT_EXISTS(file_id, dname)) THEN
+                    IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
                         CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_sph)
                     ELSE
                         adj_fields(I)%E_sol_sph=C_ZERO
                     ENDIF
                 ELSE
                     WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
+                    chk_dname=Re_prefix//TRIM(ADJUSTL(dname))
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
                         fwd_fields(I)%E_sol_cart)
-                    IF (OBJECT_EXISTS(file_id, dname)) THEN
+                    IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
                         CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_cart)
                     ELSE
                         fwd_fields(I)%E_sol_cart=C_ZERO
                     ENDIF
                     WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
+                    chk_dname=Re_prefix//TRIM(ADJUSTL(dname))
                     CALL ALLOCATE_FIELD_FOR_DOMAIN(inv_problem%fwd_problem%run_data%CART_Anomaly, &
                         adj_fields(I)%E_sol_cart)
-                    IF (OBJECT_EXISTS(file_id, dname)) THEN
-                    CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_cart)
+                    IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
+                        CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_cart)
                     ELSE
                         adj_fields(I)%E_sol_cart=C_ZERO
                     ENDIF
