@@ -421,6 +421,10 @@ CONTAINS
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             
+            CALL PRINTF_LOG('Min sigma before smoothing: ', &
+                inv_problem%m_data%sigma_min_max(1))
+            CALL PRINTF_LOG('Max sigma before smoothing: ', &
+                inv_problem%m_data%sigma_min_max(2))
 
             CALL GATHER_QUND_ARRAY_AT_MASTER(m_data%siga, &
                 inv_problem%mpi, inv_problem%filter%log_sig_in)
@@ -437,11 +441,12 @@ CONTAINS
                 CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
                 inv_problem%filter%log_sig_in=LOG(sig_tmp)
                 IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
-                    x=x/inv_problem%m_data%m_weights
+                    x(1:m_data%L)=x(1:m_data%L)/inv_problem%m_data%m_weights
                 ENDIF
                 m_data%m=x(1:m_data%L)
                 same= N_fix == 0
             ENDIF
+
             CALL BROADCAST(x, mpi)
             CALL BROADCAST(same, mpi)
             p_loc=x(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
