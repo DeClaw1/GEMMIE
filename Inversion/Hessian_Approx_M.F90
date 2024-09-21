@@ -502,6 +502,8 @@ CONTAINS
         CALL OPT_LOGGER(U, K_opt, K_fwd, K_ln,  f, g_norm, R_ZERO, alpha, msg)
 
         IF (ASSOCIATED(cb%upd_ptr)) CALL cb%upd_ptr(p_func, x0, grad)
+        IF (ASSOCIATED(cb%store)) CALL cb%store(p_func)
+
         OPT_LOOP: DO 
 
             conv=.TRUE.
