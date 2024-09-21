@@ -283,6 +283,7 @@ CONTAINS
     SUBROUTINE UPDATE_INV_HESS(x0, g0,  opt_inpt) 
         REAL(DP), INTENT(IN) :: x0(:), g0(:)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) RETURN
         IF (opt_inpt%inv_problem%HESSIAN_TP==HESSIAN_FACTR) THEN
             CALL REPACK_XG(opt_inpt)
             CALL UPDATE_LBFGS_MEM(opt_inpt%dlbfgs, &
@@ -500,6 +501,7 @@ CONTAINS
 
         CALL OPT_LOGGER(U, K_opt, K_fwd, K_ln,  f, g_norm, R_ZERO, alpha, msg)
 
+        IF (ASSOCIATED(cb%upd_ptr)) CALL cb%upd_ptr(p_func, x0, grad)
         OPT_LOOP: DO 
 
             conv=.TRUE.
