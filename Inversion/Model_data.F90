@@ -32,6 +32,7 @@ MODULE MODEL_DATA_MODULE
     CHARACTER(len=*), PUBLIC, PARAMETER :: MIN_SIGMA_NAME="MIN_SIGMA"
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: MISFIT_NAME="Misfit"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: Iter_NAME="N_iter"
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig0_NAME="Sigma_0"
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig2M_NAME="M_by_Sigma"
@@ -1006,13 +1007,21 @@ CONTAINS
         INTEGER(HID_T) :: file_id
         WRITE(num, '(I0.5)') K
         N=LEN_TRIM(fname)
-        fname2=fname(1:N-3)//"_"//num//".h5"
+        IF (mf2> R_ZERO) THEN
+            fname2=fname(1:N-3)//"_"//num//".h5"
+        ELSE
+            fname2=fname(1:N-3)//"_"//'guess'//".h5"
+        ENDIF
         CALL CREATE_EMPTY_FILE(fname2)
         CALL OPEN_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
         CALL WRITE_ARRAY(D, D_E_nm, file_id)
         CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%sigma2m )
-        CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
+        IF (mf2> R_ZERO) THEN
+            CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
+        ELSE
+            CALL ADD_ATTRIBUTE(file_id, Iter_NAME, K)
+        ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
@@ -1044,12 +1053,20 @@ CONTAINS
         INTEGER(HID_T) :: file_id
         WRITE(num, '(I0.5)') K
         N=LEN_TRIM(fname)
-        fname2=fname(1:N-3)//"_"//num//".h5"
+        IF (mf2> R_ZERO) THEN
+            fname2=fname(1:N-3)//"_"//num//".h5"
+        ELSE
+            fname2=fname(1:N-3)//"_"//'guess'//".h5"
+        ENDIF
         CALL CREATE_EMPTY_FILE(fname2)
         CALL OPEN_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
         CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%sigma2m )
-        CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
+        IF (mf2> R_ZERO) THEN
+            CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
+        ELSE
+            CALL ADD_ATTRIBUTE(file_id, Iter_NAME, K)
+        ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 

@@ -1075,7 +1075,7 @@ CONTAINS
             CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
             
-
+            CALL SAVE_PROVISIONAL_MODEL_TO_DISK(inv_problem)
             prev_f=inv_problem%f_prev
             CALL CALCULATE_TARGET_FUNCTION(inv_problem, prev_f)
 
@@ -1108,6 +1108,27 @@ CONTAINS
         IF (inv_problem%fwd_problem%run_data%inv_input%ie_sol_out/='') THEN
             CALL STORE_FWD_IE_SOLUTIONS(inv_problem)
         ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE SAVE_PROVISIONAL_MODEL_TO_DISK(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lims=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                x=>inv_problem%x_work)
+            IF (mpi%master) THEN
+                IF ( use_dm ) THEN
+                    CALL SAVE_INVERSION_DATA(inv_params%final_model_file, &
+                        m_data, inv_problem%D_E , inv_problem%K_func, -R_ONE) 
+                ELSE
+                    CALL SAVE_M_DATA(inv_params%final_model_file, m_data, &
+                        inv_problem%K_func, -R_ONE)  
+                ENDIF 
+            ENDIF
+        ENDASSOCIATE
     ENDSUBROUTINE
 
     SUBROUTINE INTITIAL_FWD_RUN(inv_problem)
