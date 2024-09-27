@@ -602,6 +602,7 @@ CONTAINS
     SUBROUTINE SET_HESSIAN_APPROX_PARAMS(inv_problem, pH)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
         PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER, INTENT(INOUT) :: pH
+        INTEGER :: L_loc
         ASSOCIATE(inv_params=>inv_problem%fwd_problem%run_data%inv_input)
             pH=>MULT_INV_HESSIAN_INIT_APPROX_WRP
             IF (inv_params%hess_type==0) THEN
@@ -620,8 +621,9 @@ CONTAINS
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
                     IF (inv_params%m_hess_type==INIT_HESS_M_PGRAD) THEN
                         inv_problem%HESSIAN_M_INIT=INIT_HESS_M_PGRAD
-                        ALLOCATE(inv_problem%hess_approx%inv_hess_diag(&
-                            inv_problem%Nm_loc(1):inv_problem%Nm_loc(2)))
+                        L_loc=inv_problem%Nm_loc(2)-inv_problem%Nm_loc(1)+1
+                        ALLOCATE(inv_problem%hess_approx%inv_hess_diag(L_loc))
+                        ALLOCATE(inv_problem%hess_approx%d_base(L_loc))
                     ENDIF
                 CASE (HESSIAN_M_STAB) 
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB
@@ -1564,6 +1566,10 @@ CONTAINS
         CALL ALLOCATE_SAME_SHAPE(inv_problem%grad, inv_problem%hess%add_diag)
         inv_problem%hess%add_diag=inv_problem%grad
 #endif
+        IF (ALLOCATED(inv_problem%hess_approx%d_base)) THEN
+            inv_problem%hess_approx%d_base=&
+                inv_problem%grad(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+        ENDIF
 
         IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
             DO I=1, SIZE(inv_problem%grad)
