@@ -183,6 +183,7 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: wolfe_strong=.FALSE.
         INTEGER :: hess_type=0
         INTEGER :: dm_hess_type=0
+        INTEGER :: m_hess_type=0
 
         INTEGER :: Test=0
         TYPE(FILTER_OPTS) :: flt_opts

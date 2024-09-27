@@ -35,14 +35,10 @@ MODULE PROBLEMS_MODULE
     INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_OL=0
     INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_STAB=1
     INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_SMART=2
+    INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_PGRAD=3
 
-    TYPE :: HESSIAN_WORK_ARRAYS
-        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart( :, :, :, :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart2( :, :, :, :, :, :, :)
-        REAL(DP), ALLOCATABLE :: xi(:)
-        REAL(DP), ALLOCATABLE :: v_in(:)
-        REAL(DP), ALLOCATABLE :: v_out(:)
-        REAL(DP), ALLOCATABLE  :: add_diag(:)
+    TYPE :: HESSIAN_APPROX_ARRAYS
+        REAL(DP), ALLOCATABLE  :: inv_hess_diag(:)
     ENDTYPE
 
     TYPE FORWARD_PROBLEM
@@ -99,7 +95,7 @@ MODULE PROBLEMS_MODULE
 
         REAL(DP) :: tau_hess(3)=R_ZERO
         INTEGER :: I_hess=2
-!        TYPE (HESSIAN_WORK_ARRAYS) :: hess
+        TYPE (HESSIAN_APPROX_ARRAYS) :: hess_approx
         REAL(DP) :: tau_dm=R_ZERO
         REAL(DP), ALLOCATABLE :: work_in(:), work_out(:)
         !--------------------------------------------------------------------!

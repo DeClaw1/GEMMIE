@@ -128,6 +128,8 @@ MODULE HESSIAN_APPROX_M
     PUBLIC :: U_VEC_TO_DISTORTION_MATRIX
 
     PUBLIC :: DISTRIBUTED_DOT_PRODUCT_WRP
+
+    PUBLIC :: MULT_INV_HESSIAN_AS_DIAG
 CONTAINS
 
 
@@ -452,6 +454,81 @@ CONTAINS
             p_loc=x(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
             p_loc=p_loc-x_loc
         ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE HESS_DIAG_AS_POL_OF_GRAD(inv_problem, s, y, s2)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(OUT) :: s2
+        REAL(DP) :: q, q0
+        INTEGER :: I, J, J2, I2
+        INTEGER, PARAMETER :: Pg_max=2
+        REAL(DP) :: M(0:Pg_max, 0:Pg_max), u(0:Pg_max)
+        INTEGER :: INFO
+        REAL(DP), PARAMETER :: zero_step=1e-20_DP
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc &
+                )
+           
+            M=R_ZERO
+            u=R_ZERO
+            DO J=1, SIZE(s)
+                J2=Nm_loc(1)+J-1
+                DO I=0, Pg_max
+                    u(I)=u(I)+y(J)*s(J)&
+                        *inv_problem%mf_grad(J2)**I
+                    DO I2=0, I
+                        M(I2, I)=M(I2, I)+s(J)**2&
+                            *inv_problem%mf_grad(J2)**(I+I2)
+                        M(I, I2)=M(I2, I)
+                    ENDDO
+                ENDDO 
+            ENDDO 
+            CALL GET_SUM_AT_MASTER(M, mpi)
+            CALL GET_SUM_AT_MASTER(u, mpi)
+            q0=u(0)/M(0,0)
+            s2=M(0,0)
+            CALL BROADCAST(s2, mpi)
+            IF (s2 <= zero_step) THEN
+                inv_problem%hess_approx%inv_hess_diag=R_ONE
+                RETURN
+            ENDIF
+            
+            IF (mpi%master) THEN
+                CALL DPOSV('U', Pg_max+1, 1, M, &
+                    Pg_max+1, u, Pg_max+1, INFO)
+                IF (INFO/=0) THEN
+                    CALL LOGGER_ERROR('In DPOSV '//__FILE__)
+                    CALL PRINTF_ERR('DPOSV failed with info: ', INFO)
+                    STOP 3
+                ENDIF
+            ENDIF
+
+            CALL BROADCAST(u, mpi)
+            DO J=1, SIZE(s)
+                J2=Nm_loc(1)+J-1
+                q=u(0)
+                DO I=1, Pg_max
+                    q=q+u(I)*inv_problem%mf_grad(J2)**I
+                ENDDO
+            !    IF (q<=R_ZERO) q=q0     
+                inv_problem%hess_approx%inv_hess_diag(J2)=R_ONE/q
+            ENDDO 
+
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE MULT_INV_HESSIAN_AS_DIAG(inv_problem, s, y, v_in, v_out)
+        TYPE(INVERSE_PROBLEM) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        REAL(DP) :: s2
+
+        CALL HESS_DIAG_AS_POL_OF_GRAD(inv_problem, s, y, s2)
+        v_out=inv_problem%hess_approx%inv_hess_diag*v_in
+
     ENDSUBROUTINE
 
 

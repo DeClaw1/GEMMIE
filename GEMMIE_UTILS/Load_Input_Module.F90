@@ -699,6 +699,7 @@ CONTAINS
                 CALL SET_IF_DEFINED(pinv, "Strong Wolfe conditions", run_data%inv_input%wolfe_strong)
                 CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
                 CALL SET_IF_DEFINED(pinv, "DM_Hessian", run_data%inv_input%dm_hess_type)
+                CALL SET_IF_DEFINED(pinv, "M_Hessian", run_data%inv_input%m_hess_type)
                 CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
                 CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
                 CALL SET_IF_DEFINED(pinv, "Load IE guess", run_data%inv_input%ie_sol_in, '')

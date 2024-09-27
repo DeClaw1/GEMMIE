@@ -614,8 +614,15 @@ CONTAINS
             ENDIF
             inv_problem%HESSIAN_TP=inv_params%hess_type
             SELECT CASE (inv_params%hess_type)
-                CASE(HESSIAN_OL, HESSIAN_FACTR)
+                CASE(HESSIAN_OL)
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
+                CASE(HESSIAN_FACTR)
+                    inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
+                    IF (inv_params%m_hess_type==INIT_HESS_M_PGRAD) THEN
+                        inv_problem%HESSIAN_M_INIT=INIT_HESS_M_PGRAD
+                        ALLOCATE(inv_problem%hess_approx%inv_hess_diag(&
+                            inv_problem%Nm_loc(1):inv_problem%Nm_loc(2)))
+                    ENDIF
                 CASE (HESSIAN_M_STAB) 
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB
                 CASE DEFAULT
@@ -2763,7 +2770,11 @@ ENDSUBROUTINE
         INTEGER :: K1, K2
         REAL(DP), PARAMETER :: tol=1e-12
 
-
+        IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_PGRAD) THEN
+            CALL MULT_INV_HESSIAN_AS_DIAG(inv_problem, s, y, &
+                v_in, v_out)
+            RETURN
+        ENDIF
 
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
