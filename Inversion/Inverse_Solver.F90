@@ -624,6 +624,7 @@ CONTAINS
                         L_loc=inv_problem%Nm_loc(2)-inv_problem%Nm_loc(1)+1
                         ALLOCATE(inv_problem%hess_approx%inv_hess_diag(L_loc))
                         ALLOCATE(inv_problem%hess_approx%d_base(L_loc))
+                        inv_problem%hess_approx%inv_hess_diag=R_ONE
                     ENDIF
                 CASE (HESSIAN_M_STAB) 
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB
@@ -863,6 +864,18 @@ CONTAINS
         IF (inv_problem%fwd_problem%run_data%inv_input%ie_sol_out/='') THEN
             CALL STORE_IE_SOLUTIONS_TO_DISK(inv_problem)
         ENDIF
+        IF (inv_problem%store_grad) THEN
+            IF (ALLOCATED(inv_problem%hess_approx%inv_hess_diag)) THEN
+                CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%hess_approx%inv_hess_diag, &
+                    inv_problem%mpi, &
+                   inv_problem%x_work)
+               IF (inv_problem%mpi%master) THEN
+                   CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
+                       inv_problem%x_work, 'H_diag', inv_problem%K_func)
+!                   PRINT*, 'H_diag_mm', MAXVAL(inv_problem%x_work), MINVAL(inv_problem%x_work)
+               ENDIF
+            ENDIF
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_MISFIT_FOR_FIXED_SOLUTION_WRP(x, inv_problem, res)
@@ -1061,9 +1074,13 @@ CONTAINS
                 ELSE
                     m_data%m=x
                 ENDIF
+            ELSE
+                m_diff=-R_ONE
             ENDIF
 
-
+            IF (inv_problem%K_func==0) THEN
+                m_diff=-R_ONE
+            ENDIF
             
             inv_problem%K_func=inv_problem%K_func+1
             
@@ -1102,6 +1119,7 @@ CONTAINS
                 ENDIF
                 IF (SMALL_MISFIT(inv_problem)) THEN
                     CALL PRINT_STEP_INFO(inv_problem%K_func, inv_problem)
+                    f=inv_problem%t_func
                     RETURN
                 ENDIF
             ENDIF
@@ -1566,10 +1584,12 @@ CONTAINS
         CALL ALLOCATE_SAME_SHAPE(inv_problem%grad, inv_problem%hess%add_diag)
         inv_problem%hess%add_diag=inv_problem%grad
 #endif
-        IF (ALLOCATED(inv_problem%hess_approx%d_base)) THEN
-            inv_problem%hess_approx%d_base=&
-                inv_problem%grad(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
-        ENDIF
+        !IF (inv_problem%K_grad==0) THEN
+            IF (ALLOCATED(inv_problem%hess_approx%d_base)) THEN
+                inv_problem%hess_approx%d_base=&
+                    inv_problem%grad(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+            ENDIF
+        !ENDIF
 
         IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
             DO I=1, SIZE(inv_problem%grad)

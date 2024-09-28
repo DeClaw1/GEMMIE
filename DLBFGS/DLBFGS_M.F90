@@ -111,14 +111,17 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             REAL(DP), INTENT(IN) :: x(:), g(:)
             REAL(DP), INTENT(IN) :: f
             REAL(DP), INTENT(OUT), OPTIONAL :: g_nrm
-            REAL(DP) :: a
+            REAL(DP) :: a, y2, s2, b
             INTEGER :: J
-            REAL(DP), PARAMETER :: UPDATE_TH=1e-10_DP
+            REAL(DP), PARAMETER :: COS_TH=0.00001_DP
             J=MODULO(lbfgs%K, lbfgs%L_mem)
             lbfgs%s(:, J)=x-lbfgs%xk
             lbfgs%y(:, J)=g-lbfgs%gk
             CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), a,  lbfgs%A)
-            IF (a > UPDATE_TH) THEN
+            CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), y2,  lbfgs%A)
+            CALL lbfgs%CALC_DP(lbfgs%s(:,J), lbfgs%s(:,J), s2,  lbfgs%A)
+            b=a/SQRT(y2*s2)
+            IF (b > COS_TH) THEN
                 lbfgs%K=lbfgs%K+1
                 lbfgs%rho(J)=R_ONE/a
             ENDIF
@@ -140,7 +143,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             INTEGER :: I, J, N1
             LOGICAL :: use_H0_sub, use_sc
             REAL(DP) :: q_nrm, p_nrm, pq
-            REAL(DP) :: COS_TH=0.00001_DP
+            REAL(DP), PARAMETER :: COS_TH=0.00001_DP
             use_H0_sub=ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_sc
             use_sc=.NOT. use_H0_sub
             IF (PRESENT(q0)) THEN
