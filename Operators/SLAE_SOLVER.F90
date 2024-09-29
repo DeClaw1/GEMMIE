@@ -32,10 +32,11 @@ MODULE SLAE_SOLVER
     TYPE PRECOND_DATA
         TYPE(FGMRES_DATA_CMPLX), POINTER :: solver=>NULL()
         CLASS(*), POINTER :: Main_OP=>NULL()
+        INTEGER :: PRECOND_TP=PRECOND_NO
     ENDTYPE
 
     PUBLIC :: UPDATE_GUESS_BY_U_PART
-
+    PUBLIC :: UPDATE_GUESS_BY_SOL_FOR_LOW_CONTRAST_CART
     PUBLIC :: SOLVE_IE
 CONTAINS
 
@@ -231,6 +232,13 @@ CONTAINS
                 DO I=2, N_prec
                     seq_solver%solvers(I)%params%MaxIt=fgmres_ctl%N_max(I-1)
                 ENDDO
+            CASE(PRECOND_LOW_CONTRAST)
+                IF (MM(2)==0) THEN
+                    CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM(1:1), 1, params, buff_size)
+                ELSE
+                    CALL INIT_SEQ_FGMRES(seq_solver, Nloc(2), MM, 2, params, buff_size)
+                ENDIF
+        !        CALL INIT_FGMRES_LC_PRECONDITIONERS(fgmres_ctl, Nloc(2), seq_solver, A2A_OP, buff_size)
         ENDSELECT
         
         CALL SHOW_FGMRES_DATA(fgmres_ctl)
@@ -316,7 +324,24 @@ CONTAINS
             CASE (PRECOND_BLOCK_DIAG) 
             CASE (PRECOND_UBLOCK)
                 CALL SET_UBLOCK_PRECOND_CART(seq_solver, A2A_OP)
+            CASE (PRECOND_LOW_CONTRAST)
         ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE SET_LOW_CONTRAST_PRECOND_CART(seq_solver, A2A_OP)
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
+        INTEGER ::  K
+        TYPE(PRECOND_DATA), POINTER :: P_D
+
+        ALLOCATE(P_D)
+        P_D%PRECOND_TP=PRECOND_LOW_CONTRAST
+        P_D%Main_OP=>A2A_OP
+        K=seq_solver%Depth
+        P_D%solver=>seq_solver%solvers(K)
+        seq_solver%solvers(K-1)%FF%PrecondRight=>APPLY_A2A_WRAPPER 
+        seq_solver%solvers(K-1)%Mright=>P_D
+        seq_solver%solvers(K-1)%FF%Set_Tolerance=>UPDATE_TOLERANCE_WRP
     ENDSUBROUTINE
     
     SUBROUTINE SET_UBLOCK_PRECOND_CART(seq_solver, A2A_OP)
@@ -356,6 +381,19 @@ CONTAINS
             ENDSELECT
     ENDSUBROUTINE
     
+    SUBROUTINE INIT_FGMRES_LC_PRECONDITIONERS(fgmres_ctl, Nloc, seq_solver, A2A_OP, buff_size)
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        INTEGER, INTENT(IN) :: Nloc
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        CLASS(*), POINTER, INTENT(IN) :: A2A_OP
+        INTEGER(C_INTPTR_T), INTENT(OUT) :: buff_size
+            SELECT TYPE(A2A_OP)
+                TYPE IS (OPERATOR_D2D_MATCH_CART) 
+                    CALL INIT_FGMRES_LOW_CONTRAST_PREC_CART(fgmres_ctl,&
+                       Nloc, seq_solver, A2A_OP, buff_size)
+            ENDSELECT
+    ENDSUBROUTINE
+    
     SUBROUTINE INIT_FGMRES_BLOCK_PRECONDITIONERS_CART (fgmres_ctl, Nloc, seq_solver, A2A_OP, buff_size)
         TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
         INTEGER, INTENT(IN) :: Nloc
@@ -382,6 +420,26 @@ CONTAINS
         MM(2:)=fgmres_ctl%M
         CALL INIT_SEQ_FGMRES(seq_solver, Nu, MM, params, buff_size)
     ENDSUBROUTINE
+    
+    SUBROUTINE INIT_FGMRES_LOW_CONTRAST_PREC_CART (fgmres_ctl, Nloc, seq_solver, A2A_OP, buff_size)
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        INTEGER, INTENT(IN) :: Nloc
+        TYPE(SEQ_FGMRES_DATA_CMPLX), INTENT(INOUT) :: seq_solver
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(IN) :: A2A_OP
+        INTEGER(C_INTPTR_T), INTENT(OUT) :: buff_size
+        TYPE(OPERATOR_D2D_MATCH_CART), POINTER  :: pA
+        INTEGER ::  MM(3)
+        TYPE(GMRES_PARAMETERS)::params
+        pA=>A2A_OP
+        params%MaxIt=fgmres_ctl%fgmres_maxit
+        params%Tol=fgmres_ctl%misfit
+        params%RESTART_RESIDUAL=.FALSE.
+        MM(1)=fgmres_ctl%fgmres_buf
+        MM(2)=fgmres_ctl%gmres_buf
+        MM(3)=fgmres_ctl%M(1)
+        CALL INIT_SEQ_FGMRES(seq_solver, Nloc, MM, 3,  params, buff_size)
+    ENDSUBROUTINE
+
 
 #ifndef NO_PGIEM2G 
     !J_BNDS(:,1)=[1, 1, 0,0,0,   1,  Domain%Ny_loc(1)]
@@ -505,6 +563,58 @@ CONTAINS
         CALL FINALIZE_SOLUTION_CART(M_A2A_OP, pE_sol, E_guess)
         CALL FREE_GEMMIE_BUFFER(p2)
         CALL PRINT_STATS_CART(W_A2A_OP, time1)
+    ENDSUBROUTINE
+    
+    SUBROUTINE UPDATE_GUESS_BY_SOL_FOR_LOW_CONTRAST_CART(A2A_OP, fgmres_ctl, E_bkg, E_guess)
+        TYPE(OPERATOR_D2D_MATCH_CART), TARGET,  INTENT(INOUT) :: A2A_OP
+        TYPE (FGMRES_CTL_TYPE), INTENT(IN)::fgmres_ctl
+        COMPLEX(DP), INTENT(IN) :: E_bkg(:,:,:,:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_guess(:,:,:,:,:,:,:)
+        COMPLEX(DP), POINTER :: p2(:, :)
+        COMPLEX(DP), POINTER :: pE_rhs(:), pE_guess(:), pE_sol(:)
+        TYPE (FGMRES_CTL_TYPE) :: fgmres_ctl2
+        CLASS(*), POINTER :: pA
+        INTEGER :: L, Nloc2(2)
+        INTEGER :: S2(7,2)
+        REAL(DP) :: time1
+        time1=GetTime()
+        CALL LOGGER('Start to update initial guess by solving IE for low contrast  model')
+        fgmres_ctl2%misfit=fgmres_ctl%misfit
+        fgmres_ctl2%fgmres_buf=fgmres_ctl%fgmres_buf
+        fgmres_ctl2%gmres_buf=fgmres_ctl%gmres_buf
+        fgmres_ctl2%PRECOND_TYPE=PRECOND_NO
+        fgmres_ctl2%fgmres_maxit=1
+
+        L=SIZE(E_bkg)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, 3, p2)
+
+        pE_rhs=>p2(:, 1)
+        pE_guess=>p2(:, 2)
+        pE_sol=>p2(:, 3)
+
+        CALL PREPARE_RHS_CART(A2A_OP, E_bkg, pE_rhs)
+
+        IF (ALLOCATED(E_guess)) THEN
+            CALL PREPARE_E_GUESS_CART(A2A_OP, E_guess, pE_guess)
+        ELSE
+            S2(:, 1)=LBOUND(E_bkg)
+            S2(:, 2)=UBOUND(E_bkg)
+            CALL REALLOCATE_IF_SHAPE_DIFFERENT(E_guess, S2)
+            pE_guess=pE_rhs
+        ENDIF
+    
+        pA=>A2A_OP 
+        Nloc2=SIZE(pE_rhs)
+
+        CALL SHRINK_SIGA_TO_LOW_CONTRAST(A2A_OP, fgmres_ctl%max_c)
+        CALL DROP_INTERNAL_COUNTERS(A2A_OP)
+        CALL RUN_FGMRES(pA, A2A_OP%mpi, fgmres_ctl2, Nloc2, &
+            pE_rhs, pE_guess, pE_sol)
+        CALL RESTORE_IE_OP_SIGA(A2A_OP)
+
+        CALL FINALIZE_SOLUTION_CART(A2A_OP, pE_sol, E_guess)
+        CALL FREE_GEMMIE_BUFFER(p2)
+        CALL PRINT_STATS_CART(A2A_OP, time1)
     ENDSUBROUTINE
 
 
@@ -632,7 +742,11 @@ CONTAINS
                 CALL APPLY_DIAG_PRECONDITIONER (A, v_in, v_out)
                 CALL UPDATE_GUESS_BY_CIE(A%Main_OP, v_in, v_out)
             TYPE IS (PRECOND_DATA)
-                CALL APPLY_PRECONDITIONER (A, v_in, v_out)
+                IF (A%PRECOND_TP==PRECOND_LOW_CONTRAST) THEN
+                    CALL APPLY_LOW_CONTRAST_PRECONDITIONER (A, v_in, v_out)
+                ELSE
+                    CALL APPLY_PRECONDITIONER (A, v_in, v_out)
+                ENDIF
             CLASS DEFAULT 
                 CALL LOGGER_ERROR("WRONG TYPE FOR OPERATOR A2A in "//__FILE__)
                 CALL FINALIZE_GEMMIE()
@@ -703,6 +817,34 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(v_out2)
 #endif
 
+    ENDSUBROUTINE
+    
+    SUBROUTINE APPLY_LOW_CONTRAST_PRECONDITIONER (P, v_in, v_out)
+        TYPE (PRECOND_DATA), INTENT(INOUT) :: P
+        COMPLEX(DP), TARGET, INTENT(IN)::v_in(:)
+        COMPLEX(DP), TARGET, INTENT(INOUT)::v_out(:)
+        COMPLEX(DP), POINTER :: v_in2(:)
+        COMPLEX(DP) :: tmp(0:0)
+        TYPE(RESULT_INFO) :: info
+        v_in2=>NULL()
+        PRINT*, 'AAA'
+        SELECTTYPE (pp=>P%Main_OP)
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                CALL SHRINK_SIGA_TO_LOW_CONTRAST(pp, 100.0_DP)
+        ENDSELECT
+        IF (SIZE(v_in)>0) THEN
+            CALL ALLOCATE_GEMMIE_BUFFER(SIZE(v_in), v_in2)
+            v_in2=C_ZERO!v_in
+            CALL GMRES_SOLVE(P%solver, v_out, v_in2, v_in, info)
+        ELSE
+            CALL GMRES_SOLVE(P%solver, v_out, tmp, v_in, info)
+        ENDIF
+        CALL FREE_GEMMIE_BUFFER(v_in2)
+
+        SELECTTYPE (pp=>P%Main_OP)
+            TYPE IS (OPERATOR_D2D_MATCH_CART)
+                CALL RESTORE_IE_OP_SIGA(pp)
+        ENDSELECT
     ENDSUBROUTINE
 
     SUBROUTINE UPDATE_GUESS_BY_CIE(A2A_OP, v_in, v_out)

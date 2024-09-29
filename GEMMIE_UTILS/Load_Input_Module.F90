@@ -54,6 +54,7 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE SET_IF_DEFINED_STR
         MODULE PROCEDURE SET_IF_DEFINED_REAL_ARRAY
         MODULE PROCEDURE SET_IF_DEFINED_LOGICAL_ARRAY
+        MODULE PROCEDURE SET_IF_DEFINED_INT_ARRAY
     ENDINTERFACE
 
     INTERFACE GET_SOURCE_FILE_NAME
@@ -1669,12 +1670,19 @@ CONTAINS
         CALL FSON_GET(pfgmres, "Preconditioners", precond)
         IF ( ASSOCIATED(precond)) THEN
             CALL FSON_GET(precond, "Type", fgmres_data%PRECOND_TYPE)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
-                "Vertical size of 'Upper part' preconditioner", fgmres_data%Nz)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
-                "Size of inner buffer for FGMRES", fgmres_data%M)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
-                "Maximal number of FGMRES restarts", fgmres_data%N_max)
+            IF (fgmres_data%PRECOND_TYPE==PRECOND_UBLOCK) THEN
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
+                    "Vertical size of 'Upper part' preconditioner", fgmres_data%Nz)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
+                    "Size of inner buffer for FGMRES", fgmres_data%M)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
+                    "Maximal number of FGMRES restarts", fgmres_data%N_max)
+            ELSEIF (fgmres_data%PRECOND_TYPE==PRECOND_LOW_CONTRAST) THEN
+                CALL SET_IF_DEFINED(precond, 'Max contrast', fgmres_data%max_c)
+                ALLOCATE(fgmres_data%M(1))
+                fgmres_data%M=maxit_precond
+                CALL SET_IF_DEFINED(precond, "InnerBufferSize", fgmres_data%M)
+            ENDIF
         ELSE
             fgmres_data%PRECOND_TYPE=PRECOND_NO
         ENDIF
@@ -1934,6 +1942,33 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER :: check
         REAL(DP), ALLOCATABLE :: tmp(:)
         REAL(DP) :: tmp2
+        
+        CALL FSON_GET(input_data, key, check)
+        IF (ASSOCIATED(check)) THEN
+            IF (IS_ARRAY_VALUE(input_data, key)) THEN
+                CALL FSON_GET(input_data, key, tmp)
+                IF (SIZE(tmp)==SIZE(val)) THEN
+                    val=tmp
+                ELSE
+                    CALL PRINTF_ERR("The length of "//key//" is incorrect: ", SIZE(tmp))
+                    CALL PRINTF_ERR("Correct length: ", SIZE(val))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 19
+                ENDIF
+            ELSE
+                CALL FSON_GET(input_data, key, tmp2)
+                val=tmp2
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE SET_IF_DEFINED_INT_ARRAY(input_data, key, val)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER(len=*), INTENT(IN) :: key
+        INTEGER, INTENT(INOUT) :: val(:)
+        TYPE(FSON_VALUE), POINTER :: check
+        INTEGER, ALLOCATABLE :: tmp(:)
+        INTEGER :: tmp2
         
         CALL FSON_GET(input_data, key, check)
         IF (ASSOCIATED(check)) THEN

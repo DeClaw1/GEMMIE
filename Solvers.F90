@@ -3462,7 +3462,10 @@ CONTAINS
                         RETURN
                     ENDIF
                 ENDIF
-                IF (ALLOCATED(fgmres_ctl%Nz)) THEN
+                IF (fgmres_ctl%PRECOND_TYPE==PRECOND_LOW_CONTRAST) THEN
+                    CALL UPDATE_GUESS_BY_SOL_FOR_LOW_CONTRAST_CART(A2A_OP, fgmres_ctl, &
+                        fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart)
+                ELSEIF (ALLOCATED(fgmres_ctl%Nz)) THEN
                     CALL UPDATE_GUESS_BY_U_PART(A2A_OP, A2A_OP%PREC_A2A, fgmres_ctl, &
                         fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart)
                 ENDIF
