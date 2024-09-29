@@ -23,9 +23,7 @@ MODULE HESSIAN_APPROX_M
     REAL(DP), PARAMETER :: IDENT2(2,2)=RESHAPE([&
         R_ONE, R_ZERO, R_ZERO, R_ONE], [2,2])
         
-    INTEGER, PARAMETER :: Pg_max=2
-    INTEGER, PARAMETER :: Pg_min=0
-    INTEGER, PARAMETER :: NP=Pg_max-Pg_min+1
+    INTEGER, PARAMETER :: N_coeffs=4
     REAL(DP), PARAMETER :: zero_step=1e-20_DP
 
     INTERFACE 
@@ -460,166 +458,92 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem    
         REAL(DP), INTENT(IN) :: s(:), y(:)
         REAL(DP), INTENT(OUT) :: s2
-        REAL(DP) :: q,  d2, sg_c
-        INTEGER :: I, J, J2
-        REAL(DP) :: M(Pg_min:Pg_max, Pg_min:Pg_max), u(Pg_min:Pg_max)
-        REAL(DP) :: M0(Pg_min:Pg_max)
-        INTEGER ::  P1
-
+        REAL(DP) :: q,  d2, sg_c, sg2_c, mv(2)
+        REAL(DP) :: x(N_coeffs)
+        INTEGER ::  J, J2
+        REAL(DP) :: u(N_coeffs)
+        INTEGER :: P_min, P_max, Jp
+        REAL(DP), PARAMETER :: MIN_SC=1e-10_DP
+        P_min=0
+        P_max=1
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 Nm_loc=>inv_problem%Nm_loc, &
                 d0=>inv_problem%hess_approx%d_base, &
                 inv_hess_diag=>inv_problem%hess_approx%inv_hess_diag &
                 )
-            CALL CALC_M_U_D_SIG_D_M(inv_problem, d0, s, y, M, u, s2, M0)
+            CALL CALC_U_FOR_B(inv_problem, d0, s, y, u, s2)
             IF (s2 <= zero_step) THEN
                 inv_hess_diag=R_ONE
                 RETURN
             ENDIF
             
-            P1=MAX(Pg_min, 1)
-            DO J=1, SIZE(s)
-                q=R_ZERO
-                J2=J-1+Nm_loc(1)
-                sg_c=Diff_Sigma_By_M(inv_problem%m_data, J2)
-                sg_c=sg_c**2
-                d2=d0(J)
-                DO I=Pg_max, P1, -1
-                    q=q+( (d2**I)/M0(I))*u(I)
-                ENDDO
-                q=q*sg_c
-                IF (Pg_min==0) q=q+u(0)/M0(0)
-                inv_hess_diag(J)=R_ONE/q
-            ENDDO 
-            CALL CALC_M_U(inv_problem, inv_hess_diag, s, y, M, u, M0)
-            
-            DO J=1, SIZE(s)
-                q=R_ZERO
-                d2=inv_hess_diag(J)
-                DO I=Pg_max, P1, -1
-                    q=q+( (d2**I)/M0(I))*u(I)
-                ENDDO
-                IF (Pg_min==0) q=q+u(0)/M0(0)
-                inv_hess_diag(J)=q
-            ENDDO 
-
-        ENDASSOCIATE
-    ENDSUBROUTINE
-    
-    SUBROUTINE HESS_DIAG_AS_POL_OF_GRAD2(inv_problem, s, y, s2)
-        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem    
-        REAL(DP), INTENT(IN) :: s(:), y(:)
-        REAL(DP), INTENT(OUT) :: s2
-        REAL(DP) :: q,  d2, sg_c, sg2_c
-        INTEGER :: I, J, J2
-        REAL(DP) :: M(Pg_min:2*Pg_max, Pg_min:2*Pg_max), u(Pg_min:2*Pg_max)
-        REAL(DP) :: M0(Pg_min:2*Pg_max)
-        INTEGER ::  P1
-
-        ASSOCIATE(mpi=>inv_problem%mpi, &
-                Nm_loc=>inv_problem%Nm_loc, &
-                d0=>inv_problem%hess_approx%d_base, &
-                inv_hess_diag=>inv_problem%hess_approx%inv_hess_diag &
-                )
-            CALL CALC_M_U_D_SIG_D_M2(inv_problem, d0, s, y, M, u, s2, M0)
-            IF (s2 <= zero_step) THEN
-                inv_hess_diag=R_ONE
-                RETURN
-            ENDIF
-            
-            P1=MAX(Pg_min, 1)
+            mv(1)=HUGE(R_ONE)
+            mv(2)=-HUGE(R_ONE)
             DO J=1, SIZE(s)
                 q=R_ZERO
                 J2=J-1+Nm_loc(1)
                 sg_c=Diff_Sigma_By_M(inv_problem%m_data, J2)
                 sg_c=sg_c**2
                 sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, J2)
-                d2=d0(J)
-                DO I=Pg_max, P1, -1
-                    q=q+( (d2**I)/M0(I))*u(I)*sg_c
-                    q=q+( (d2**I)/M0(I+Pg_max))*u(I+Pg_max)*sg2_c
-                ENDDO
-                
-                IF (Pg_min==0) q=q+u(0)/M0(0)
-                inv_hess_diag(J)=R_ONE/q
-            ENDDO 
-            CALL CALC_M_U(inv_problem, inv_hess_diag, s, y, M, u, M0)
-            
-            DO J=1, SIZE(s)
-                q=R_ZERO
-                d2=inv_hess_diag(J)
-                DO I=Pg_max, P1, -1
-                    q=q+( (d2**I)/M0(I))*u(I)
-                ENDDO
-                IF (Pg_min==0) q=q+u(0)/M0(0)
+                x(1)=d0(J)*sg_c
+                x(2)=d0(J)**2*sg_c
+                x(3)=d0(J)*sg2_c
+                IF (N_coeffs>3) x(N_coeffs)=R_ONE
+                q=SUM(x*u)
                 inv_hess_diag(J)=q
-            ENDDO 
-
-        ENDASSOCIATE
-    ENDSUBROUTINE
-    
-    SUBROUTINE CALC_M_U_D_SIG_D_M(inv_problem, d0, s, y, M, u, s2, M0)
-        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
-        REAL(DP), INTENT(IN) :: d0(:)
-        REAL(DP), INTENT(IN) :: s(:), y(:)
-        REAL(DP), INTENT(INOUT) :: M(Pg_min:Pg_max, Pg_min:Pg_max), u(Pg_min:Pg_max)
-        REAL(DP), INTENT(OUT) :: s2
-        REAL(DP), INTENT(OUT) ::  M0(Pg_min:Pg_max)
-        REAL(DP) :: sg_c
-        INTEGER :: I, J,  I2, P1, J2
-
-        ASSOCIATE(mpi=>inv_problem%mpi, &
-                Nm_loc=>inv_problem%Nm_loc &
-                )
-
-            M=R_ZERO
-            u=R_ZERO
-            P1=MAX(Pg_min, 1)
-            s2=R_ZERO
+                mv(1)=MIN(mv(1), inv_hess_diag(J))
+                mv(2)=MAX(mv(2), inv_hess_diag(J))
+            ENDDO
+            CALL GET_MAX(mv(2), mpi%comm)
             DO J=1, SIZE(s)
-                J2=J-1+Nm_loc(1)
-                sg_c=Diff_Sigma_By_M(inv_problem%m_data, J2)
-                sg_c=sg_c**2
-                IF (Pg_min==0) THEN
-                    u(0)=u(0)+y(J)*s(J)
-                    M(0, 0)=M(0, 0)+s(J)**2
-                ENDIF
-                s2=s2+s(J)**2
-                DO I=P1, Pg_max
-                    u(I)=u(I)+y(J)*s(J)&
-                        *d0(J)**I*sg_c
-                    IF (Pg_min==0) THEN
-                        M(0, I)=M(0, I)+s(J)**2*d0(J)**(I)*sg_c
-                    ENDIF
-                    DO I2=P1, I
-                        M(I2, I)=M(I2, I)+s(J)**2*d0(J)**(I+I2)*sg_c**2
-                    ENDDO
-                ENDDO 
-            ENDDO 
-            CALL GET_SUM_AT_MASTER(M, mpi)
-            CALL GET_SUM_AT_MASTER(u, mpi)
-            CALL GET_SUM(s2, mpi)
-            IF (s2 <= zero_step)  RETURN
-            
-            IF (mpi%master) THEN
-                CALL SOLVE_SYMM(M, u, M0)
+                q=MAX(inv_hess_diag(J), mv(2)*MIN_SC)
+                inv_hess_diag(J)=q**(-R_ONE/P_max)
+            ENDDO
 
-            ENDIF
-            CALL BROADCAST(u, mpi)
-            CALL BROADCAST(M0, mpi)
+
+            DO Jp=P_min, P_max
+                CALL CALC_U_FOR_H(inv_problem, inv_hess_diag, s, y, Jp, P_max,  u)
+                mv(1)=HUGE(R_ONE)
+                mv(2)=-HUGE(R_ONE)
+                DO J=1, SIZE(s)
+                    q=R_ZERO
+                    d2=inv_hess_diag(J)
+                    DO J2=Jp, P_max 
+                        q=q+d2**J2*u(J2-Jp+1)
+                    ENDDO
+                    mv(1)=MIN(mv(1), q)
+                    mv(2)=MAX(mv(2), q)
+                ENDDO
+                CALL GET_MIN(mv(1), mpi%comm)
+                IF (mv(1) > R_ZERO) THEN
+                    CALL GET_MAX(mv(2), mpi%comm)
+                    DO J=1, SIZE(s)
+                        q=R_ZERO
+                        d2=inv_hess_diag(J)
+                        DO J2=Jp, P_max 
+                            q=q+d2**J2*u(J2-Jp+1)
+                        ENDDO
+                        inv_hess_diag(J)=q
+                    ENDDO
+                    CALL PRINTF_LOG('H0 diagonal min/max:', mv)
+                    EXIT 
+                ENDIF
+            ENDDO
+
+
         ENDASSOCIATE
     ENDSUBROUTINE
     
-    SUBROUTINE CALC_M_U_D_SIG_D_M2(inv_problem, d0, s, y, M, u, s2, M0)
+    SUBROUTINE CALC_U_FOR_B(inv_problem, d0, s, y, u, s2)
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
         REAL(DP), INTENT(IN) :: d0(:)
         REAL(DP), INTENT(IN) :: s(:), y(:)
-        REAL(DP), INTENT(INOUT) :: M(Pg_min:2*Pg_max, Pg_min:2*Pg_max), u(Pg_min:2*Pg_max)
+        REAL(DP), INTENT(INOUT) :: u(:)
         REAL(DP), INTENT(OUT) :: s2
-        REAL(DP), INTENT(OUT) ::  M0(Pg_min:2*Pg_max)
-        REAL(DP) :: sg_c, sg2_c, a
-        INTEGER ::  K, K2,  P1 
-        INTEGER :: I, I2, J, J2
+        INTEGER, PARAMETER :: N=N_coeffs
+        REAL(DP) :: sg_c, sg2_c,  x(N), M(N, N)
+        INTEGER ::  K, K2
+        INTEGER :: I, J, INFO
 
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 Nm_loc=>inv_problem%Nm_loc &
@@ -627,200 +551,108 @@ CONTAINS
 
             M=R_ZERO
             u=R_ZERO
-            P1=MAX(Pg_min, 1)
             s2=R_ZERO
             DO K=1, SIZE(s)
                 K2=K-1+Nm_loc(1)
                 sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
                 sg_c=sg_c**2
                 sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
-                IF (Pg_min==0) THEN
-                    u(0)=u(0)+y(K)*s(K)
-                    M(0, 0)=M(0, 0)+s(K)**2
-                ENDIF
+
+                x(1)=d0(K)*s(K)*sg_c
+                x(2)=d0(K)**2*s(K)*sg_c
+                x(3)=d0(K)*s(K)*sg2_c
+                IF (N>3) x(N)=s(K)
+                
                 s2=s2+s(K)**2
-                DO I=P1, Pg_max
-                    I2=I+Pg_max
-                    u(I)=u(I)+y(K)*s(K)&
-                        *d0(K)**I*sg_c
-                    u(I2)=u(I2)+y(K)*s(K)&
-                        *d0(K)**I*sg2_c
-
-                    IF (Pg_min==0) THEN
-                        M(0, I)=M(0, I)+s(K)**2*d0(K)**(I)*sg_c
-                        M(0, I2)=M(0, I2)+s(K)**2*d0(K)**(I)*sg2_c
-                    ENDIF
-                    DO J=P1, Pg_max
-                        J2=J+Pg_max
-                        a=s(K)**2*d0(K)**(I+J)
-
-                        M(J, I)=M(J, I)+a*sg_c**2
-                        M(J2, I2)=M(J2, I2)+a*sg2_c**2
-
-                        M(J, I2)=M(J, I2)+a*sg_c*sg2_c
-                        M(J2, I)=M(J2, I)+a*sg_c*sg2_c
+                DO I=1, N
+                    DO J=1,  I
+                        M(I, J)=M(I, J)+x(I)*x(J)
+                        M(J, I)=M(I, J)
                     ENDDO
+                    u(I)=u(I)+y(k)*x(I)
                 ENDDO 
             ENDDO 
-            CALL GET_SUM_AT_MASTER(M, mpi)
-            CALL GET_SUM_AT_MASTER(u, mpi)
             CALL GET_SUM(s2, mpi)
             IF (s2 <= zero_step)  RETURN
+            CALL GET_SUM_AT_MASTER(M, mpi)
+            CALL GET_SUM_AT_MASTER(u, mpi)
             
             IF (mpi%master) THEN
-                CALL SOLVE_SYMM(M, u, &
-                    M0)
+                CALL DPOSV('U', N, 1, M, N, u, N, INFO)
+                IF (INFO/=0) THEN
+                    CALL LOGGER_ERROR('In DPOSV '//__FILE__)
+                    CALL PRINTF_ERR('DPOSV failed at line: ', __LINE__)
+                    CALL PRINTF_ERR('DPOSV failed with info: ', INFO)
+                    STOP 3
+                ENDIF
+                CALL PRINTF_LOG('u for B: ', u(1:N))
             ENDIF
             CALL BROADCAST(u, mpi)
-            CALL BROADCAST(M0, mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
-   
-    SUBROUTINE SOLVE_SYMM(M, u, M0)
-        REAL(DP), INTENT(INOUT) :: M(:, :), u(:), M0(:)
-        INTEGER :: I, J, N
-        INTEGER :: INFO
-        N=SIZE(u)
-        M0=R_ZERO
-        DO I=1, N
-            DO J=I+1, N
-                M(J, I)=M(I, J)
-            ENDDO
-            M0(I)=M(I, I)
-        ENDDO 
-        M0=SQRT(M0)
-        DO I=1, N
-            DO J=1, N
-                M(I, J)=M(I, J)/M0(I)/M0(J)
-            ENDDO
-            u(I)=u(I)/M0(I)
-        ENDDO 
-!#define use_svd
-
-#ifndef use_svd
-        CALL DPOSV('U', N, 1, M, &
-            N, u, N, INFO)
-        IF (INFO/=0) THEN
-            CALL LOGGER_ERROR('In DPOSV '//__FILE__)
-            CALL PRINTF_ERR('DPOSV failed with info: ', INFO)
-            CALL PRINTF_ERR('', M0)
-            STOP 3
-        ENDIF
-#else
-        CALL PSEUDO_SOLVE_REAL_SLE(M,  u)
-#endif
-
-    ENDSUBROUTINE
-
     
-    SUBROUTINE CALC_M_U(inv_problem, d0, s, y, M, u, M0)
+    SUBROUTINE CALC_U_FOR_H(inv_problem, d0, s, y, P0, Pmax, u)
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
         REAL(DP), INTENT(IN) :: d0(:)
         REAL(DP), INTENT(IN) :: s(:), y(:)
-        REAL(DP), INTENT(INOUT) :: M(Pg_min:Pg_max, Pg_min:Pg_max), u(Pg_min:Pg_max)
-        REAL(DP), INTENT(INOUT) :: M0(Pg_min:Pg_max)
-        INTEGER :: I, J,  I2, P1, J2
+        INTEGER, INTENT(IN) :: P0, Pmax
+        REAL(DP), INTENT(INOUT) :: u(P0:Pmax)
+        REAL(DP) ::  M(P0:Pmax, P0:Pmax), d
+        INTEGER ::  K
+        INTEGER :: I, J, INFO, N
 
+        N=Pmax-P0+1
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 Nm_loc=>inv_problem%Nm_loc &
                 )
 
             M=R_ZERO
             u=R_ZERO
-            P1=MAX(Pg_min, 1)
-            DO J=1, SIZE(s)
-                J2=J-1+Nm_loc(1)
-                IF (Pg_min==0) THEN
-                    u(0)=u(0)+y(J)*s(J)
-                    M(0, 0)=M(0, 0)+y(J)**2
-                ENDIF
-                DO I=P1, Pg_max
-                    u(I)=u(I)+y(J)*s(J)&
-                        *d0(J)**I
-                    IF (Pg_min==0) THEN
-                        M(0, I)=M(0, I)+y(J)**2*d0(J)**(I)
-                    ENDIF
-                    DO I2=P1, I
-                        M(I2, I)=M(I2, I)+y(J)**2*d0(J)**(I+I2)
+            DO K=1, SIZE(s)
+                d=d0(K)
+                DO I=P0, Pmax
+                    DO J=P0, I
+                        M(I, J)=M(I, J)+d**(I+J)*y(k)**2
+                        M(J, I)=M(I, J)
                     ENDDO
+                    u(I)=u(I)+y(k)*s(k)*d**I
                 ENDDO 
-            ENDDO
+            ENDDO 
             CALL GET_SUM_AT_MASTER(M, mpi)
             CALL GET_SUM_AT_MASTER(u, mpi)
+            
             IF (mpi%master) THEN
-                CALL SOLVE_SYMM(M, u, M0)
+                CALL DPOSV('U', N, 1, M, N, u, N, INFO)
+                IF (INFO/=0) THEN
+                    CALL LOGGER_ERROR('In DPOSV '//__FILE__)
+                    CALL PRINTF_ERR('DPOSV failed at line: ', __LINE__)
+                    CALL PRINTF_ERR('DPOSV failed with info: ', INFO)
+                    STOP 3
+                ENDIF
+                CALL PRINTF_LOG('u for H: ', u(P0:Pmax))
             ENDIF
             CALL BROADCAST(u, mpi)
-            CALL BROADCAST(M0, mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
-    
+   
     
     SUBROUTINE MULT_INV_HESSIAN_AS_DIAG(inv_problem, s, y, v_in, v_out)
         TYPE(INVERSE_PROBLEM) :: inv_problem    
         REAL(DP), INTENT(IN) :: s(:), y(:)
         REAL(DP), INTENT(IN)  :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
-        REAL(DP) :: s2, vv
+        REAL(DP) :: s2
         INTEGER :: I
         IF ( .NOT. inv_problem%hess_approx%computed) THEN
-            CALL HESS_DIAG_AS_POL_OF_GRAD2(inv_problem, s, y, s2)
+            CALL HESS_DIAG_AS_POL_OF_GRAD(inv_problem, s, y, s2)
             inv_problem%hess_approx%computed=.TRUE. 
         ENDIF
-        vv=R_ZERO
         DO I=1, SIZE(s)
             v_out(I)=inv_problem%hess_approx%inv_hess_diag(I)*v_in(I)
-            vv=vv+v_out(I)*v_in(I)
-        ENDDO
-        IF (vv>R_ZERO) RETURN
-
-        DO I=1, SIZE(s)
-            vv=inv_problem%hess_approx%inv_hess_diag(I)
-            IF (vv <= R_ZERO) THEN
-                v_out(I)=R_ZERO!v_in(I)
-            ENDIF
         ENDDO
 
     ENDSUBROUTINE
     
-    SUBROUTINE PSEUDO_SOLVE_REAL_SLE(A,  B)
-        REAL(DP), INTENT(INOUT) :: A(:, :)
-        REAL(DP), INTENT(INOUT) :: B(:)
-        REAL(DP) :: RCOND
-        INTEGER  :: INFO
-        INTEGER :: RANK, LWORK, I_TMP(2), LDB
-        REAL(DP), ALLOCATABLE :: WORK(:)
-        REAL(DP), ALLOCATABLE ::  S(:)
-        REAL(DP) ::D_TMP(2)
-        INTEGER, ALLOCATABLE :: IWORK(:)
-        INTEGER :: Neq, Nu, N_rhs
-
-        Neq=SIZE(A, 1)
-        Nu=SIZE(A, 2)
-        N_rhs=1
-        RCOND=-1!1e-6_DP
-        ALLOCATE(S(MIN(Neq, Nu)))
-
-        D_TMP=R_ZERO
-        I_TMP=-1
-        LDB=MAX(Neq, Nu)
-        CALL  DGELSD   ( Neq, Nu, N_rhs, A, Neq, B, LDB, S, RCOND, &
-            RANK, D_TMP, -1, I_TMP, INFO)
-        LWORK=CEILING((D_TMP(1)))
-        ALLOCATE(IWORK(I_TMP(1)))
-        ALLOCATE(WORK(LWORK))
-        S=R_ZERO
-        WORK=R_ZERO
-        IWORK=0
-        CALL  DGELSD (Neq, Nu, N_rhs, A, Neq, B, LDB, S, RCOND, &
-            RANK, WORK, LWORK,  IWORK, INFO)
-        IF (INFO/=0) THEN
-            PRINT*, info
-            PRINT*, "Something wrong in ", __FILE__, "at", __LINE__
-            STOP 34
-        ENDIF
-        CALL PRINTF_LOG('H_diag S:', S)
-    ENDSUBROUTINE
 
 
 !--------------------------------------------------------------------------------------------------------------------------------------------------------!    

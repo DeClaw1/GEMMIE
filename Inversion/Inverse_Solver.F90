@@ -607,6 +607,7 @@ CONTAINS
             pH=>MULT_INV_HESSIAN_INIT_APPROX_WRP
             IF (inv_params%hess_type==0) THEN
                 pH=>NULL()
+                inv_params%hess_type=HESSIAN_OL
             ENDIF
             
             inv_problem%HESSIAN_DM_INIT=INIT_HESS_DM_OL_AS_M
@@ -619,8 +620,8 @@ CONTAINS
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
                 CASE(HESSIAN_FACTR)
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
-                    IF (inv_params%m_hess_type==INIT_HESS_M_PGRAD) THEN
-                        inv_problem%HESSIAN_M_INIT=INIT_HESS_M_PGRAD
+                    IF (inv_params%m_hess_type/=INIT_HESS_M_OL) THEN
+                        inv_problem%HESSIAN_M_INIT=inv_params%m_hess_type
                         L_loc=inv_problem%Nm_loc(2)-inv_problem%Nm_loc(1)+1
                         ALLOCATE(inv_problem%hess_approx%inv_hess_diag(L_loc))
                         ALLOCATE(inv_problem%hess_approx%d_base(L_loc))
@@ -705,7 +706,6 @@ CONTAINS
             cb%calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
 
 
-
             IF (inv_params%lbfgs_state_in/='') THEN
                 CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
                     inv_params%lbfgs_state_in)
@@ -719,7 +719,7 @@ CONTAINS
             CALL SET_HESSIAN_APPROX_PARAMS(inv_problem, opt_inpt%dlbfgs%Mult_H)
 
             opt_inpt%dlbfgs%CALC_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
-            opt_inpt%dlbfgs%A=>opt_inpt%inv_problem
+            opt_inpt%dlbfgs%A=>opt_inpt
 
             IF (inv_params%ie_sol_in/='') THEN
                 CALL LOAD_IE_SOLUTIONS_FROM_DISK(inv_params%ie_sol_in, inv_problem)
@@ -872,7 +872,6 @@ CONTAINS
                IF (inv_problem%mpi%master) THEN
                    CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
                        inv_problem%x_work, 'H_diag', inv_problem%K_func)
-!                   PRINT*, 'H_diag_mm', MAXVAL(inv_problem%x_work), MINVAL(inv_problem%x_work)
                ENDIF
             ENDIF
         ENDIF
@@ -2796,11 +2795,6 @@ ENDSUBROUTINE
         INTEGER :: K1, K2
         REAL(DP), PARAMETER :: tol=1e-12
 
-        IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_PGRAD) THEN
-            CALL MULT_INV_HESSIAN_AS_DIAG(inv_problem, s, y, &
-                v_in, v_out)
-            RETURN
-        ENDIF
 
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
@@ -3073,7 +3067,12 @@ ENDSUBROUTINE
             TYPE IS (INVERSE_PROBLEM)
                 CALL MULT_INV_HESSIAN_INIT_APPROX(H, s, y, v_in, v_out) 
             TYPE IS (OPT_FUNC_DATA)
-                CALL MULT_INV_HESSIAN_INIT_APPROX(H%inv_problem, s, y, v_in, v_out) 
+                IF (H%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_PGRAD) THEN
+                    CALL MULT_INV_HESSIAN_AS_DIAG(H%inv_problem, s, y, &
+                        v_in, v_out)
+                ELSE
+                    CALL MULT_INV_HESSIAN_INIT_APPROX(H%inv_problem, s, y, v_in, v_out) 
+                ENDIF
         ENDSELECT
     ENDSUBROUTINE
 

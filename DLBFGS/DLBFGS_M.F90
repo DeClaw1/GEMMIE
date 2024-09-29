@@ -134,7 +134,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         ENDSUBROUTINE
 
 
-        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_sc, q0)
+        RECURSIVE SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_sc, q0)
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
             REAL(DP), INTENT(INOUT) :: p_out(:)
             LOGICAL, INTENT(IN) :: force_sc
