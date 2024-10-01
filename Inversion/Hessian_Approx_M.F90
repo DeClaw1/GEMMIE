@@ -1181,7 +1181,6 @@ CONTAINS
 
         CALL FIND_TAU2(inv_problem, s, y, tau3)
 
-        N=1
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 Nm_loc=>inv_problem%Nm_loc, &
                 d0=>inv_problem%hess_approx%d_base, &
@@ -1193,81 +1192,82 @@ CONTAINS
             ENDIF
 
            
-            u=R_ZERO
-
-            IF (tau3(3)+tau3(4)> R_ZERO) THEN
-                u(0)=tau3(3)
-            ELSE
-                u(0)=tau3(2)+ABS(tau3(4))
-            ENDIF
-            DO Iter=0, 100
-                B=R_ZERO
-                g=R_ZERO
-                f=R_ZERO
-                f2=R_ZERO
-                mv(1)=HUGE(R_ONE)
-                mv(2)=-HUGE(R_ONE)
-                DO K=1, SIZE(s)
-                    d=d0(K)
-                    K2=K-1+Nm_loc(1)
-
-                    sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
-                    sg_c=sg_c**2
-                    sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
-                    
-                    x(0)=R_ONE
-                    x(1)=d**2*sg_c
-                    x(2)=ABS(d*SQRT(sg_c))
-                    q=d*sg2_c
-                    
-                    DO I=0, N-1
-                        q=q+x(I)*u(I)
-                    ENDDO
-                    d_out(K)=R_ONE/q
-                    mv(1)=MIN(mv(1), d_out(K))
-                    mv(2)=MAX(mv(2), d_out(K))
-
-                    f0=s(K)-y(K)/q 
-                    f2=f2+f0**2
-                    a=R_TWO*f0/q/q*y(K)
-                    DO I=0, N-1
-                        g(I)=g(I)+a*x(I)
-                    ENDDO
-                    DO I=0, N-1
-                        DO J=0, N-1
-                            a=R_TWO*y(K)**2*q**(-4)*x(I)*x(J)
-                            a=a-4.0_DP*f0*q**(-3)*y(K)*x(I)*x(J)
-                            B(I, J)=B(I, J)+a
-                        ENDDO
-                    ENDDO 
-                ENDDO 
-                CALL GET_MIN(mv(1), mpi%comm)
-                CALL GET_MAX(mv(2), mpi%comm)
-
-                CALL GET_SUM_AT_MASTER(B, mpi)
-                CALL GET_SUM_AT_MASTER(g, mpi)
-                g_nrm=SQRT(SUM(g**2))
-                CALL BROADCAST(g_nrm, mpi)
-                CALL GET_SUM(f2, mpi)
-                
-                INFO_P=0
-                IF (mpi%master) THEN
-                    g=-g
-                    x=g
-                    CALL DPOSV('U', N, 1, B, N, g, N, INFO_P)
-                    IF (INFO_P/=0) THEN
-                        CALL LOGGER_ERROR('Hessian is not positive-definite !')
-                        g=0.25*x*f2/g_nrm/g_nrm
-                    ENDIF
+            LOOP_N: DO N=3, 1, -1
+                u=R_ZERO
+                IF (tau3(3)+tau3(4)> R_ZERO) THEN
+                    u(0)=tau3(3)
+                ELSE
+                    u(0)=tau3(2)+ABS(tau3(4))
                 ENDIF
-                CALL BROADCAST(INFO_P, mpi)
-                IF (g_nrm <g_th .AND. INFO_P==0 ) EXIT
-                CALL BROADCAST(g, mpi)
-                u=u+g
-            ENDDO
+                DO Iter=0, 100
+                    B=R_ZERO
+                    g=R_ZERO
+                    f=R_ZERO
+                    f2=R_ZERO
+                    mv(1)=HUGE(R_ONE)
+                    mv(2)=-HUGE(R_ONE)
+                    DO K=1, SIZE(s)
+                        d=d0(K)
+                        K2=K-1+Nm_loc(1)
+
+                        sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
+                        sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
+
+                        x(0)=R_ONE
+                        x(1)=d**2*sg_c**2
+                        x(2)=d*sg_c
+
+                        q=d*sg2_c
+
+                        DO I=0, N-1
+                            q=q+x(I)*u(I)
+                        ENDDO
+                        d_out(K)=R_ONE/q
+                        mv(1)=MIN(mv(1), d_out(K))
+                        mv(2)=MAX(mv(2), d_out(K))
+
+                        f0=s(K)-y(K)/q 
+                        f2=f2+f0**2
+                        a=R_TWO*f0/q/q*y(K)
+                        DO I=0, N-1
+                            g(I)=g(I)+a*x(I)
+                        ENDDO
+                        DO I=0, N-1
+                            DO J=0, N-1
+                                a=R_TWO*y(K)**2*q**(-4)*x(I)*x(J)
+                                a=a-4.0_DP*f0*q**(-3)*y(K)*x(I)*x(J)
+                                B(I, J)=B(I, J)+a
+                            ENDDO
+                        ENDDO 
+                    ENDDO 
+                    CALL GET_MIN(mv(1), mpi%comm)
+                    CALL GET_MAX(mv(2), mpi%comm)
+
+                    CALL GET_SUM_AT_MASTER(B, mpi)
+                    CALL GET_SUM_AT_MASTER(g, mpi)
+                    g_nrm=SQRT(SUM(g**2))
+                    CALL BROADCAST(g_nrm, mpi)
+                    CALL GET_SUM(f2, mpi)
+
+                    INFO_P=0
+                    IF (mpi%master) THEN
+                        g=-g
+                        x=g
+                        CALL DPOSV('U', N, 1, B, N, g, N, INFO_P)
+                        IF (INFO_P/=0) THEN
+                            CALL LOGGER_ERROR('Hessian is not positive-definite !')
+                            g=0.25*x*f2/g_nrm/g_nrm
+                        ENDIF
+                    ENDIF
+                    CALL BROADCAST(INFO_P, mpi)
+                    IF ( g_nrm <g_th .AND. INFO_P==0 .AND. mv(1) > R_ZERO ) EXIT LOOP_N
+                    CALL BROADCAST(g, mpi)
+                    u=u+g
+                ENDDO
+            ENDDO  LOOP_N
             CALL PRINTF_LOG('diag min/max', mv(1)/mv(2))
-            CALL PRINTF_LOG('NT_OPT u for H: ', u(0:N-1))
-            IF (g_nrm >=g_th .OR. mv(1) <R_ZERO ) THEN
+            CALL PRINTF_LOG('NT_OPT u for H: ', u(0:2))
+            IF (g_nrm >=g_th .OR. mv(1) <R_ZERO .OR. INFO_P /=0 ) THEN
                 sy=SUM(s*y)
                 y2=SUM(y**2)
                 CALL GET_SUM(sy, mpi)
