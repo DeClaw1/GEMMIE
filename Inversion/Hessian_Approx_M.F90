@@ -534,6 +534,91 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
     
+    SUBROUTINE HESS_DIAG_AS_POL_OF_GRAD_NT(inv_problem, s, y, s2)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(OUT) :: s2
+        REAL(DP) :: q,  d2, sg_c, sg2_c, mv(2)
+        REAL(DP) :: x(N_coeffs), u0
+        INTEGER ::  J, J2
+        REAL(DP) :: u(N_coeffs)
+        INTEGER :: P_min, P_max
+        REAL(DP), PARAMETER :: MIN_SC=1e-10_DP
+        P_min=0
+        P_max=1
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                d0=>inv_problem%hess_approx%d_base, &
+                inv_hess_diag=>inv_problem%hess_approx%inv_hess_diag &
+                )
+            CALL CALC_U_FOR_B(inv_problem, d0, s, y, u, s2)
+            IF (s2 <= zero_step) THEN
+                inv_hess_diag=R_ONE
+                RETURN
+            ENDIF
+            
+            mv(1)=HUGE(R_ONE)
+            mv(2)=-HUGE(R_ONE)
+            DO J=1, SIZE(s)
+                q=R_ZERO
+                J2=J-1+Nm_loc(1)
+                sg_c=Diff_Sigma_By_M(inv_problem%m_data, J2)
+                sg_c=sg_c**2
+                sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, J2)
+                x(1)=d0(J)*sg_c
+                x(2)=d0(J)**2*sg_c
+                x(3)=d0(J)*sg2_c
+                IF (N_coeffs>3) x(N_coeffs)=R_ONE
+                q=SUM(x*u)
+                inv_hess_diag(J)=q
+                mv(1)=MIN(mv(1), inv_hess_diag(J))
+                mv(2)=MAX(mv(2), inv_hess_diag(J))
+            ENDDO
+            CALL GET_MAX(mv(2), mpi%comm)
+            DO J=1, SIZE(s)
+                q=MAX(inv_hess_diag(J), mv(2)*MIN_SC)
+                inv_hess_diag(J)=q**(-R_ONE/P_max)
+            ENDDO
+
+#ifdef newt1
+            CALL FIND_H_DIAG_BY_NEWTON_OPT(inv_problem, inv_hess_diag, s, y, P_min, P_max,  u, u0)
+            mv(1)=HUGE(R_ONE)
+            mv(2)=-HUGE(R_ONE)
+            DO J=1, SIZE(s)
+                q=R_ZERO
+                d2=inv_hess_diag(J)
+                DO J2=P_min, P_max 
+                    q=q+d2**J2*u(J2-P_min+1)
+                ENDDO
+                mv(1)=MIN(mv(1), q)
+                mv(2)=MAX(mv(2), q)
+            ENDDO
+            CALL GET_MIN(mv(1), mpi%comm)
+            CALL GET_MAX(mv(2), mpi%comm)
+
+            CALL PRINTF_LOG('H0 diagonal min/max:', mv)
+
+            IF (mv(1) > R_ZERO) THEN
+                CALL GET_MAX(mv(2), mpi%comm)
+                DO J=1, SIZE(s)
+                    q=R_ZERO
+                    d2=inv_hess_diag(J)
+                    DO J2=P_min, P_max 
+                        q=q+d2**J2*u(J2-P_min+1)
+                    ENDDO
+                    inv_hess_diag(J)=R_ONE/q
+                ENDDO
+            ELSE
+                inv_hess_diag=R_ONE/u0
+            ENDIF
+#else
+            CALL FIND_H_DIAG_BY_NEWTON_OPT3(&
+                inv_problem, d0 , s, y,  u, u0, &
+                inv_hess_diag)
+#endif
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
     SUBROUTINE CALC_U_FOR_B(inv_problem, d0, s, y, u, s2)
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
         REAL(DP), INTENT(IN) :: d0(:)
@@ -644,7 +729,11 @@ CONTAINS
         REAL(DP) :: s2
         INTEGER :: I
         IF ( .NOT. inv_problem%hess_approx%computed) THEN
-            CALL HESS_DIAG_AS_POL_OF_GRAD(inv_problem, s, y, s2)
+!            CALL HESS_DIAG_AS_POL_OF_GRAD_NT(inv_problem, s, y, s2)
+
+
+           CALL FIND_H_DIAG3(inv_problem, s, y)
+
             inv_problem%hess_approx%computed=.TRUE. 
         ENDIF
         DO I=1, SIZE(s)
@@ -653,7 +742,586 @@ CONTAINS
 
     ENDSUBROUTINE
     
+    SUBROUTINE FIND_H_DIAG_BY_NEWTON_OPT(inv_problem, d0, s, y, P0, Pmax, u, u0)
+        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
+        REAL(DP), INTENT(IN) :: d0(:)
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        INTEGER, INTENT(IN) :: P0, Pmax
+        REAL(DP), INTENT(INOUT) :: u(P0:Pmax)
+        REAL(DP), INTENT(OUT) :: u0
+        REAL(DP) :: B(P0:Pmax, P0:Pmax), B0(P0:Pmax, P0:Pmax)
+        REAL(DP) :: g(P0:Pmax), x(P0:Pmax), q, f, f2, f0
+        REAL(DP) :: a, g_nrm, sy, y2, d
+        INTEGER ::  K
+        INTEGER :: I, J, N, Iter
+        INTEGER :: INFO_P, INFO_G, IPIV(P0:Pmax)
+        REAL(DP), PARAMETER  :: g_th=1e-5_DP
 
+        N=Pmax-P0+1
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc &
+                )
+
+            sy=SUM(s*y)
+            y2=SUM(y**2)
+            CALL GET_SUM(sy, mpi)
+            CALL GET_SUM(y2, mpi)
+            u0=y2/sy
+            
+            u=R_ZERO
+            u(P0)=u0
+            DO Iter=0, 100
+                B=R_ZERO
+                g=R_ZERO
+                f=R_ZERO
+                f2=R_ZERO
+                DO K=1, SIZE(s)
+                    d=d0(K)
+                    x(P0)=d**P0
+                    q=x(P0)*u(P0)
+                    DO I=P0+1, Pmax
+                        x(I)=x(I-1)*d
+                        q=q+x(I)*u(I)
+                    ENDDO
+                    f0=s(K)-y(K)/q 
+                    f2=f2+f0**2
+                    a=R_TWO*f0/q/q*y(K)
+                    DO I=P0, Pmax
+                        g(I)=g(I)+a*x(I)
+                    ENDDO
+                    DO I=P0, Pmax
+                        DO J=P0, Pmax
+                            a=R_TWO*y(K)**2*q**(-4)*x(I)*x(J)
+                            a=a-4.0_DP*f0*q**(-3)*y(K)*x(I)*x(J)
+                            B(I, J)=B(I, J)+a
+                        ENDDO
+                    ENDDO 
+                ENDDO 
+
+                CALL GET_SUM_AT_MASTER(B, mpi)
+                CALL GET_SUM_AT_MASTER(g, mpi)
+                g_nrm=SQRT(SUM(g**2))
+                CALL BROADCAST(g_nrm, mpi)
+                CALL GET_SUM(f2, mpi)
+                
+                CALL PRINTF_LOG('NT_OPT g norm', g_nrm)
+                CALL PRINTF_LOG('NT_OPT f2', f2)
+                
+
+                CALL PRINTF_LOG('NT_OPT g', g)
+                INFO_G=0
+                INFO_P=0
+                IF (mpi%master) THEN
+                    g=-g
+                    B0=B
+                    x=g
+                    CALL DPOSV('U', N, 1, B, N, g, N, INFO_P)
+                    IF (INFO_P/=0) THEN
+                        CALL LOGGER_ERROR('Hessian is not positive-definite !')
+        !                B=B0
+        !                g=x
+        !                CALL DGESV(N, 1, B, N, IPIV, g, N, INFO_G)
+                        g=0.25*x*f2/g_nrm/g_nrm
+                    ENDIF
+                ENDIF
+                CALL BROADCAST(INFO_P, mpi)
+!                CALL BROADCAST(INFO_G, mpi)
+!                IF (INFO_G/=0) THEN
+ !                   u=R_ZERO
+  !                  u(P0)=u0
+   !                 RETURN
+    !            ENDIF
+                CALL PRINTF_LOG('NT_OPT p for H: ', g(P0:Pmax))
+                CALL BROADCAST(g, mpi)
+                u=u+g
+                CALL PRINTF_LOG('NT_OPT u for H: ', u(P0:Pmax))
+                IF (g_nrm/f2 <g_th .AND. INFO_P==0) EXIT
+            ENDDO
+            IF (g_nrm/f2 >=g_th) THEN
+                u=R_ZERO
+                u(P0)=u0
+            ENDIF
+            CALL BROADCAST(u, mpi)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE FIND_H_DIAG_BY_NEWTON_OPT2(inv_problem, d0, s, y, u, u0, d_out)
+        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
+        REAL(DP), INTENT(IN) :: d0(:)
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(INOUT) :: u(0 : 3)
+        REAL(DP), INTENT(OUT) :: u0
+        REAL(DP), INTENT(INOUT) ::  d_out(:)
+        REAL(DP) :: B(0: 3, 0: 3), B0(0: 3, 0 : 3)
+        REAL(DP) :: g(0: 3), x(0: 3), q, f, f2, f0
+        REAL(DP) :: a, g_nrm, sy, y2, d, f20
+        INTEGER ::  K
+        INTEGER :: I, J, N, Iter
+        INTEGER :: INFO_P, INFO_G 
+        REAL(DP), PARAMETER  :: g_th=1e-5_DP
+        REAL(DP) :: sg_c, sg2_c
+        INTEGER :: K2
+
+        N=4
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc &
+                )
+
+            sy=SUM(s*y)
+            y2=SUM(y**2)
+            CALL GET_SUM(sy, mpi)
+            CALL GET_SUM(y2, mpi)
+            u0=y2/sy
+
+            f20=SUM( (s-y/u0)**2)
+            CALL GET_SUM(f20, mpi)
+            
+            u=R_ONE
+            !u(0)=u0
+            DO Iter=0, 100
+                B=R_ZERO
+                g=R_ZERO
+                f=R_ZERO
+                f2=R_ZERO
+                DO K=1, SIZE(s)
+                    d=d0(K)
+                    K2=K-1+Nm_loc(1)
+
+                    sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
+                    sg_c=sg_c**2
+                    sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
+                    
+                    x(0)=R_ONE
+                    x(1)=d*sg_c
+                    x(2)=d**2*sg_c
+                    x(3)=d*sg2_c
+
+                    q=R_ZERO
+                    DO I=0, 3
+                        q=q+x(I)*u(I)
+                    ENDDO
+                    d_out(K)=R_ONE/q
+
+                    f0=s(K)-y(K)/q 
+                    f2=f2+f0**2
+                    a=R_TWO*f0/q/q*y(K)
+                    DO I=0, 3
+                        g(I)=g(I)+a*x(I)
+                    ENDDO
+                    DO I=0, 3
+                        DO J=0, 3
+                            a=R_TWO*y(K)**2*q**(-4)*x(I)*x(J)
+                            a=a-4.0_DP*f0*q**(-3)*y(K)*x(I)*x(J)
+                            B(I, J)=B(I, J)+a
+                        ENDDO
+                    ENDDO 
+                ENDDO 
+
+                CALL GET_SUM_AT_MASTER(B, mpi)
+                CALL GET_SUM_AT_MASTER(g, mpi)
+                g_nrm=SQRT(SUM(g**2))
+                CALL BROADCAST(g_nrm, mpi)
+                CALL GET_SUM(f2, mpi)
+                
+                CALL PRINTF_LOG('NT_OPT g norm', g_nrm)
+                CALL PRINTF_LOG('NT_OPT f2', [f2, f20])
+                
+
+                CALL PRINTF_LOG('NT_OPT g', g)
+                INFO_G=0
+                INFO_P=0
+                IF (mpi%master) THEN
+                    g=-g
+                    B0=B
+                    x=g
+                    CALL DPOSV('U', N, 1, B, N, g, N, INFO_P)
+                    IF (INFO_P/=0) THEN
+                        CALL LOGGER_ERROR('Hessian is not positive-definite !')
+        !                B=B0
+        !                g=x
+        !                CALL DGESV(N, 1, B, N, IPIV, g, N, INFO_G)
+                        g=0.25*x*f2/g_nrm/g_nrm
+                    ENDIF
+                ENDIF
+                CALL BROADCAST(INFO_P, mpi)
+!                CALL BROADCAST(INFO_G, mpi)
+!                IF (INFO_G/=0) THEN
+ !                   u=R_ZERO
+  !                  u(P0)=u0
+   !                 RETURN
+    !            ENDIF
+                CALL PRINTF_LOG('NT_OPT p for H: ', g)
+                CALL BROADCAST(g, mpi)
+                u=u+g
+                CALL PRINTF_LOG('NT_OPT u for H: ', u)
+                IF (g_nrm/f2 <g_th .AND. INFO_P==0) EXIT
+            ENDDO
+            IF (g_nrm/f2 >=g_th .OR. f2 > f20) THEN
+                u=R_ZERO
+                u(0)=u0
+                d_out=R_ONE/u0
+            ENDIF
+            CALL BROADCAST(u, mpi)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+   
+    SUBROUTINE FIND_H_DIAG_BY_NEWTON_OPT3(inv_problem, d0, s, y, u, u0, d_out)
+        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
+        REAL(DP), INTENT(IN) :: d0(:)
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(INOUT) :: u(0 : 3)
+        REAL(DP), INTENT(OUT) :: u0
+        REAL(DP), INTENT(INOUT) ::  d_out(:)
+        REAL(DP) :: B(0: 2, 0: 2), B0(0: 2, 0 : 2)
+        REAL(DP) :: g(0: 2), x(0: 3), q, f, f2, f0
+        REAL(DP) :: a, g_nrm, sy, y2, d, f20
+        INTEGER ::  K
+        INTEGER :: I, J, N, Iter
+        INTEGER :: INFO_P, INFO_G 
+        REAL(DP), PARAMETER  :: g_th=1e-7_DP
+        REAL(DP) :: sg_c, sg2_c, mv(2), tau3(4)
+        INTEGER :: K2
+
+        CALL FIND_TAU2(inv_problem, s, y, tau3)
+
+        N=3
+        N=1
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc &
+                )
+
+            sy=SUM(s*y)
+            y2=SUM(y**2)
+            CALL GET_SUM(sy, mpi)
+            CALL GET_SUM(y2, mpi)
+            u0=y2/sy
+
+            f20=SUM( (s-y/u0)**2)
+            CALL GET_SUM(f20, mpi)
+           
+            u=R_ZERO
+            !u(3)=R_ONE 
+            IF (tau3(3)+tau3(4)> R_ZERO) THEN
+                u(0)=tau3(3)
+            ELSE
+                u(0)=tau3(3)-tau3(4)
+            ENDIF
+
+            DO Iter=0, 100
+                B=R_ZERO
+                g=R_ZERO
+                f=R_ZERO
+                f2=R_ZERO
+                mv(1)=HUGE(R_ONE)
+                mv(2)=-HUGE(R_ONE)
+                DO K=1, SIZE(s)
+                    d=d0(K)
+                    K2=K-1+Nm_loc(1)
+
+                    sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
+                    sg_c=sg_c**2
+                    sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
+                    
+                    x(0)=R_ONE!sg_c
+                    x(1)=d**2*sg_c
+                    x(2)=d!*sg_c
+                    x(3)=d*sg2_c
+
+                    q=x(3)
+                    DO I=0, N-1
+                        q=q+x(I)*u(I)
+                    ENDDO
+                    d_out(K)=R_ONE/q
+                    mv(1)=MIN(mv(1), d_out(K))
+                    mv(2)=MAX(mv(2), d_out(K))
+
+                    f0=s(K)-y(K)/q 
+                    f2=f2+f0**2
+                    a=R_TWO*f0/q/q*y(K)
+                    DO I=0, N-1
+                        g(I)=g(I)+a*x(I)
+                    ENDDO
+                    DO I=0, N-1
+                        DO J=0, N-1
+                            a=R_TWO*y(K)**2*q**(-4)*x(I)*x(J)
+                            a=a-4.0_DP*f0*q**(-3)*y(K)*x(I)*x(J)
+                            B(I, J)=B(I, J)+a
+                        ENDDO
+                    ENDDO 
+                ENDDO 
+                CALL GET_MIN(mv(1), mpi%comm)
+                CALL GET_MAX(mv(2), mpi%comm)
+!                CALL PRINTF_LOG('diag min/max', mv(1)/mv(2))
+
+                CALL GET_SUM_AT_MASTER(B, mpi)
+                CALL GET_SUM_AT_MASTER(g, mpi)
+                g_nrm=SQRT(SUM(g**2))
+                CALL BROADCAST(g_nrm, mpi)
+                CALL GET_SUM(f2, mpi)
+                
+!                CALL PRINTF_LOG('NT_OPT g norm', g_nrm)
+!                CALL PRINTF_LOG('NT_OPT f2', [f2, f20])
+                
+
+            !    CALL PRINTF_LOG('NT_OPT g', g)
+                INFO_G=0
+                INFO_P=0
+                IF (mpi%master) THEN
+                    g=-g
+                    B0=B
+                    x(0:2)=g
+                    CALL DPOSV('U', N, 1, B, N, g, N, INFO_P)
+                    IF (INFO_P/=0) THEN
+                        CALL LOGGER_ERROR('Hessian is not positive-definite !')
+        !                B=B0
+        !                g=x
+        !                CALL DGESV(N, 1, B, N, IPIV, g, N, INFO_G)
+                        g=0.25*x(0:2)*f2/g_nrm/g_nrm
+                    ENDIF
+                ENDIF
+                CALL BROADCAST(INFO_P, mpi)
+!                CALL BROADCAST(INFO_G, mpi)
+!                IF (INFO_G/=0) THEN
+ !                   u=R_ZERO
+  !                  u(P0)=u0
+   !                 RETURN
+    !            ENDIF
+         !       CALL PRINTF_LOG('NT_OPT p for H: ', g)
+                CALL BROADCAST(g, mpi)
+                u(0:N-1)=u(0:N-1)+g(0:N-1)
+          !      CALL PRINTF_LOG('NT_OPT u for H: ', u)
+                IF (g_nrm/f2 <g_th .AND. INFO_P==0) EXIT
+            ENDDO
+            CALL PRINTF_LOG('diag min/max', mv(1)/mv(2))
+            CALL PRINTF_LOG('NT_OPT u for H: ', u(0:N-1))
+            !IF (g_nrm/f2 >=g_th .OR. f2 > f20) THEN
+            IF (g_nrm/f2 >=g_th .OR. mv(1) <R_ZERO ) THEN
+                u=R_ZERO
+                u(0)=u0
+                d_out=R_ONE/u0
+            ENDIF
+            CALL BROADCAST(u, mpi)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE FIND_H_DIAG2(inv_problem, s, y)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP) :: sg_c, sg2_c, s2
+        REAL(DP) :: sd2, z2, sdz, z, sd 
+        INTEGER ::  K, K2
+        REAL(DP) :: tau, mv(2), tau3(3)
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                d0=>inv_problem%hess_approx%d_base, &
+                d_out=>inv_problem%hess_approx%inv_hess_diag &
+                )
+
+            s2=R_ZERO
+            sd2=R_ZERO
+            z2=R_ZERO
+            sdz=R_ZERO
+            DO K=1, SIZE(s)
+                K2=K-1+Nm_loc(1)
+                sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
+                sg_c=sg_c**2
+                sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
+                z=y(K)-sg2_c*d0(K)*s(K)
+                sd=s(K)!*sg_c
+                z2=z2+z**2
+                sd2=sd2+sd**2
+                sdz=sdz+sd*z
+                s2=s2+s(K)**2
+            ENDDO
+            IF (s2 <= zero_step) THEN
+                d_out=R_ONE
+                RETURN
+            ENDIF
+            CALL GET_SUM(z2, mpi)
+            CALL GET_SUM(sd2, mpi)
+            CALL GET_SUM(sdz, mpi)
+            tau=z2/sdz
+            tau3(1)=sdz/sd2
+            tau3(1)=sdz/sd2
+            tau3(2)=SQRT(z2/sd2)
+            tau3(3)=z2/sdz
+            CALL PRINTF_LOG('diag tau3', tau3)
+            mv(1)=HUGE(R_ONE)
+            mv(2)=-HUGE(R_ONE)
+            DO K=1, SIZE(s)
+                K2=K-1+Nm_loc(1)
+                sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
+                sg_c=sg_c**2
+                sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
+                !d_out(K)=R_ONE/(tau*sg_c+sg2_c*d0(K))
+                d_out(K)=R_ONE/(tau+sg2_c*d0(K))
+                mv(1)=MIN(mv(1), d_out(K))
+                mv(2)=MAX(mv(2), d_out(K))
+            ENDDO
+            CALL GET_MIN(mv(1), mpi%comm)
+            CALL GET_MAX(mv(2), mpi%comm)
+            CALL PRINTF_LOG('diag min/max', mv)
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE FIND_H_DIAG3(inv_problem, s, y)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP) :: B(0: 2, 0: 2)
+        REAL(DP) :: g(0: 2), x(0: 2), q, f, f2, f0
+        REAL(DP) :: u(0: 2)
+        REAL(DP) :: a, g_nrm, sy, y2, d
+        INTEGER ::  K
+        INTEGER :: I, J, N, Iter
+        INTEGER :: INFO_P
+        REAL(DP), PARAMETER  :: g_th=1e-6_DP
+        REAL(DP) :: sg_c, sg2_c, mv(2), tau3(4)
+        INTEGER :: K2
+
+        CALL FIND_TAU2(inv_problem, s, y, tau3)
+
+        N=1
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                d0=>inv_problem%hess_approx%d_base, &
+                d_out=>inv_problem%hess_approx%inv_hess_diag &
+                )
+            IF (tau3(2)<zero_step) THEN
+                d_out=R_ONE
+                RETURN
+            ENDIF
+
+           
+            u=R_ZERO
+
+            IF (tau3(3)+tau3(4)> R_ZERO) THEN
+                u(0)=tau3(3)
+            ELSE
+                u(0)=tau3(2)+ABS(tau3(4))
+            ENDIF
+            DO Iter=0, 100
+                B=R_ZERO
+                g=R_ZERO
+                f=R_ZERO
+                f2=R_ZERO
+                mv(1)=HUGE(R_ONE)
+                mv(2)=-HUGE(R_ONE)
+                DO K=1, SIZE(s)
+                    d=d0(K)
+                    K2=K-1+Nm_loc(1)
+
+                    sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
+                    sg_c=sg_c**2
+                    sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
+                    
+                    x(0)=R_ONE
+                    x(1)=d**2*sg_c
+                    x(2)=ABS(d*SQRT(sg_c))
+                    q=d*sg2_c
+                    
+                    DO I=0, N-1
+                        q=q+x(I)*u(I)
+                    ENDDO
+                    d_out(K)=R_ONE/q
+                    mv(1)=MIN(mv(1), d_out(K))
+                    mv(2)=MAX(mv(2), d_out(K))
+
+                    f0=s(K)-y(K)/q 
+                    f2=f2+f0**2
+                    a=R_TWO*f0/q/q*y(K)
+                    DO I=0, N-1
+                        g(I)=g(I)+a*x(I)
+                    ENDDO
+                    DO I=0, N-1
+                        DO J=0, N-1
+                            a=R_TWO*y(K)**2*q**(-4)*x(I)*x(J)
+                            a=a-4.0_DP*f0*q**(-3)*y(K)*x(I)*x(J)
+                            B(I, J)=B(I, J)+a
+                        ENDDO
+                    ENDDO 
+                ENDDO 
+                CALL GET_MIN(mv(1), mpi%comm)
+                CALL GET_MAX(mv(2), mpi%comm)
+
+                CALL GET_SUM_AT_MASTER(B, mpi)
+                CALL GET_SUM_AT_MASTER(g, mpi)
+                g_nrm=SQRT(SUM(g**2))
+                CALL BROADCAST(g_nrm, mpi)
+                CALL GET_SUM(f2, mpi)
+                
+                INFO_P=0
+                IF (mpi%master) THEN
+                    g=-g
+                    x=g
+                    CALL DPOSV('U', N, 1, B, N, g, N, INFO_P)
+                    IF (INFO_P/=0) THEN
+                        CALL LOGGER_ERROR('Hessian is not positive-definite !')
+                        g=0.25*x*f2/g_nrm/g_nrm
+                    ENDIF
+                ENDIF
+                CALL BROADCAST(INFO_P, mpi)
+                IF (g_nrm <g_th .AND. INFO_P==0 ) EXIT
+                CALL BROADCAST(g, mpi)
+                u=u+g
+            ENDDO
+            CALL PRINTF_LOG('diag min/max', mv(1)/mv(2))
+            CALL PRINTF_LOG('NT_OPT u for H: ', u(0:N-1))
+            IF (g_nrm >=g_th .OR. mv(1) <R_ZERO ) THEN
+                sy=SUM(s*y)
+                y2=SUM(y**2)
+                CALL GET_SUM(sy, mpi)
+                CALL GET_SUM(y2, mpi)
+                d_out=sy/y2
+            ENDIF
+        ENDASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE FIND_TAU2(inv_problem, s, y, tau3)
+        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem    
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), INTENT(OUT) :: tau3(4)
+        REAL(DP) :: sg_c, sg2_c, s2
+        REAL(DP) :: sd2, z2, sdz, z, sd, mg 
+        INTEGER ::  K, K2
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                Nm_loc=>inv_problem%Nm_loc, &
+                d0=>inv_problem%hess_approx%d_base &
+                )
+
+            s2=R_ZERO
+            sd2=R_ZERO
+            z2=R_ZERO
+            sdz=R_ZERO
+            mg=R_ZERO
+            DO K=1, SIZE(s)
+                K2=K-1+Nm_loc(1)
+                sg_c=Diff_Sigma_By_M(inv_problem%m_data, K2)
+                sg_c=sg_c**2
+                sg2_c=Diff2_Sigma_By_M2(inv_problem%m_data, K2)
+                z=y(K)-sg2_c*d0(K)*s(K)
+                mg=MIN(mg, sg2_c*d0(K))
+                sd=s(K)!*sg_c
+                z2=z2+z**2
+                sd2=sd2+sd**2
+                sdz=sdz+sd*z
+                s2=s2+s(K)**2
+            ENDDO
+            IF (s2 <= zero_step) THEN
+                tau3=R_ZERO
+                RETURN
+            ENDIF
+            CALL GET_SUM(z2, mpi)
+            CALL GET_SUM(sd2, mpi)
+            CALL GET_SUM(sdz, mpi)
+            tau3(1)=sdz/sd2
+            tau3(2)=SQRT(z2/sd2)
+            tau3(3)=z2/sdz
+            tau3(4)=mg
+            CALL PRINTF_LOG('diag tau3', tau3)
+        ENDASSOCIATE
+    ENDSUBROUTINE
 
 !--------------------------------------------------------------------------------------------------------------------------------------------------------!    
     SUBROUTINE RUN_OPTIMIZER(p_func,   ls_prms, cb,  x_res, conv, log_file)
