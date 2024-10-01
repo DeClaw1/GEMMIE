@@ -114,14 +114,18 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             REAL(DP) :: a, y2, s2, b
             INTEGER :: J
             REAL(DP), PARAMETER :: COS_TH=0.00001_DP
+            REAL(DP), PARAMETER :: ZERO_STEP=1e-10_DP
+            LOGICAL :: upd
             J=MODULO(lbfgs%K, lbfgs%L_mem)
             lbfgs%s(:, J)=x-lbfgs%xk
             lbfgs%y(:, J)=g-lbfgs%gk
             CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), a,  lbfgs%A)
             CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), y2,  lbfgs%A)
             CALL lbfgs%CALC_DP(lbfgs%s(:,J), lbfgs%s(:,J), s2,  lbfgs%A)
+            upd=s2 > ZERO_STEP .AND. y2 > ZERO_STEP .AND. a  > ZERO_STEP
             b=a/SQRT(y2*s2)
-            IF (b > COS_TH) THEN
+            upd=upd .AND. b > COS_TH
+            IF ( upd  ) THEN
                 lbfgs%K=lbfgs%K+1
                 lbfgs%rho(J)=R_ONE/a
             ENDIF
