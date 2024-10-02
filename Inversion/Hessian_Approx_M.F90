@@ -168,6 +168,7 @@ CONTAINS
 
         ENDIF
 
+        CALL FIX_RANGE(p_ls)
         opt_inpt%N_it=opt_inpt%N_it+1
         IF (.NOT. ALLOCATED(opt_inpt%inv_problem%filter)) RETURN
         CALL CORRECT_LS_DIR_FOR_HS(opt_inpt%inv_problem, &
@@ -1323,6 +1324,14 @@ CONTAINS
         ENDASSOCIATE
     ENDSUBROUTINE
 
+    ELEMENTAL SUBROUTINE FIX_RANGE(x)
+        REAL(DP), INTENT(INOUT) :: x
+        REAL (DP), PARAMETER  :: UBND=HUGE(R_ONE)/10.0_DP
+        REAL (DP), PARAMETER  :: LBND=-UBND
+        x=MIN(x, UBND)
+        x=MAX(x, LBND)
+    ENDSUBROUTINE
+
 !--------------------------------------------------------------------------------------------------------------------------------------------------------!    
     SUBROUTINE RUN_OPTIMIZER(p_func,   ls_prms, cb,  x_res, conv, log_file)
         CLASS(*), POINTER, INTENT(IN) :: p_func
@@ -1348,7 +1357,8 @@ CONTAINS
         ALLOCATE(grad(SIZE(x_res)))
         ALLOCATE(p_ls(SIZE(x_res)))
         ALLOCATE(x0(SIZE(x_res)))
-        
+
+        CALL FIX_RANGE(x_res)
         x0=x_res
         
         K_opt=0
@@ -1491,6 +1501,7 @@ CONTAINS
                 ENDIF
 
                 x_res=x+alpha*p
+                CALL FIX_RANGE(x_res)
                 df_lim=ls_prms%tau*alpha*pg
 
                 CALL cb%func_ptr(x_res, func_data, f)

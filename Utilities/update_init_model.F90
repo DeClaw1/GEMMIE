@@ -137,6 +137,8 @@ CONTAINS
                     " are consitent with initial model from "//run_data%inv_input%initial_model_file)
                 m_data%m=m_val
             ENDIF
+            CALL FIX_RANGE(m_data%m)
+            CALL FIX_RANGE(m_ref)
 
 
             IF (mod_info(1)>0)  CALL PRINTF_LOG('Misfit: ', mod_info(1))
@@ -187,6 +189,13 @@ CONTAINS
         CALL UPDATE_M_BY_Sigma(siga_ref, m_data, m_ref)
     ENDSUBROUTINE
 
+    ELEMENTAL SUBROUTINE FIX_RANGE(x)
+        REAL(DP), INTENT(INOUT) :: x
+        REAL (DP), PARAMETER  :: UBND=HUGE(R_ONE)/10.0_DP
+        REAL (DP), PARAMETER  :: LBND=-UBND
+        x=MIN(x, UBND)
+        x=MAX(x, LBND)
+    ENDSUBROUTINE
 
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_PARAMS_TYPE), INTENT(OUT) :: input
