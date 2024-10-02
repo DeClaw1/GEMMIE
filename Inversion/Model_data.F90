@@ -541,8 +541,10 @@ CONTAINS
     ELEMENTAL FUNCTION LR_TRANSFORM_FWD(x, u_bnd, l_bnd) RESULT(v)
         REAL(DP), INTENT(IN) :: x, u_bnd, l_bnd
         REAL(DP) :: v
-        v= (x-l_bnd)/(u_bnd-x)
-        v=MAX(v, TINY(R_ONE))
+        REAL(DP) :: x0
+        x0=MAX(x, NEAREST(l_bnd, R_ONE))
+        x0=MIN(x0, NEAREST(u_bnd, -R_ONE))
+        v= (x0-l_bnd)/(u_bnd-x0)
         v=LOG(v)
     ENDFUNCTION
 
