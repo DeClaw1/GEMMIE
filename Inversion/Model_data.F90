@@ -512,10 +512,12 @@ CONTAINS
             v0=EXP_Z(-v)
             x=(l_bnd*v0+u_bnd)
             x=x/(v0+R_ONE)
+            x=MIN(x, NEAREST(u_bnd, -R_ONE))
         ELSE
             v0=EXP_Z(v)
             x=(u_bnd*v0+l_bnd)
             x=x/(v0+R_ONE)
+            x=MAX(x, NEAREST(l_bnd,  R_ONE))
         ENDIF
     ENDFUNCTION
 
@@ -540,6 +542,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x, u_bnd, l_bnd
         REAL(DP) :: v
         v= (x-l_bnd)/(u_bnd-x)
+        v=MAX(v, TINY(R_ONE))
         v=LOG(v)
     ENDFUNCTION
 
@@ -564,6 +567,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x, u_bnd, l_bnd
         REAL(DP) :: RES
         RES=(x-l_bnd)*(u_bnd-x)/(u_bnd-l_bnd)
+        RES=MAX(RES, TINY(R_ONE))
     ENDFUNCTION
 
     ELEMENTAL FUNCTION LR2_TRANSFORM_INV(v, sig0, u_bnd, l_bnd) RESULT(x)
