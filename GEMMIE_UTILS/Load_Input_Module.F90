@@ -1462,6 +1462,10 @@ CONTAINS
         IF (ALLOCATED(Sources)) DEALLOCATE(Sources)
         
         CALL FSON_GET(input_data, "Sources", src_path)
+        IF ( .NOT. ASSOCIATED(src_path)) THEN
+            ierror=1
+            RETURN
+        ENDIF
         Nsrc=FSON_VALUE_COUNT(src_path)
         ALLOCATE(Sources(Nsrc))
         SOURCES_LOOP: DO I=1, Nsrc

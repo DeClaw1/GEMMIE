@@ -70,7 +70,7 @@ PROGRAM CONVERT_FOR_VIS
     CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
     CALL LOAD_RUN_INPUT(run_data, mpi, success)
     inpt_prms%st=inpt_prms%st .AND. ALLOCATED(run_data%inv_input)
-    IF ( .NOT. success ) THEN
+    IF ( .NOT. success .AND. ALLOCATED(run_data%Sources) ) THEN
         CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
         CALL FINALIZE_GEMMIE()
         STOP 1

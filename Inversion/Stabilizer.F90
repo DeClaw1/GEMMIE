@@ -245,6 +245,45 @@ CONTAINS
             CALL GET_SUM(stab, mpi)
             CALL GET_ARRAY_SUM(grad, mpi)
         ENDSUBROUTINE
+        
+        SUBROUTINE MULT_HESSIAN_FOR_LAP_NORM2_CART_LOG_TO_VEC(m_data, mpi, Anomaly,  V_in, V_out)
+            TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+            TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+            TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+            REAL(DP), INTENT(IN) :: V_in(:)
+            REAL(DP), INTENT(INOUT) :: V_out(:)
+            REAL(DP) :: stab0,  q
+            REAL(DP) :: grad0(-1:1, 3)
+            INTEGER :: LL(-1:1,3)
+            INTEGER :: J1, J2
+            INTEGER :: Ix, Iy, Iz
+            INTEGER :: K0, K
+            V_out=R_ZERO
+            DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
+                DO Ix=1, Anomaly%Nx
+                    DO Iz=1, Anomaly%Nz
+                        grad0=R_ZERO
+                        CALL ADD_DIFF2_ALONG_X(m_data, Anomaly,  Iz, Ix, Iy, stab0, grad0(:, E_X), LL(:, E_X))
+                        CALL ADD_DIFF2_ALONG_Y(m_data, Anomaly,  Iz, Ix, Iy, stab0, grad0(:, E_Y), LL(:, E_Y))
+                        CALL ADD_DIFF2_ALONG_Z(m_data, Anomaly,  Iz, Ix, Iy, stab0, grad0(:, E_Z), LL(:, E_Z))
+                        q=m_data%cell_weights(Iz, Ix, Iy)*R_TWO*SUM(grad0(0, :))
+                        DO J2=E_X, E_Z
+                            K0=LL(0, J2)
+                            IF ( K0  > 0) THEN
+                                DO J1=-1, 1
+                                    K=LL(J1, J2)
+                                    IF (K>0) THEN
+                                        V_out(K)=V_out(K)&
+                                            +V_in(K0)*q*grad0(J1, J2)
+                                    ENDIF
+                                ENDDO
+                            ENDIF 
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+            CALL GET_ARRAY_SUM(V_out, mpi)
+        ENDSUBROUTINE
 
         SUBROUTINE ADD_DIFF_SQR_ALONG_Z2(m_data, Anomaly,  Iz, Ix, Iy, alpha2, stab, grad)
             TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
@@ -574,23 +613,29 @@ CONTAINS
             TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
             ASSOCIATE(SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind, &
                     mpi=>inv_problem%fwd_problem%mpi, m_data=>inv_problem%m_data, &
+                    Anomaly=>inv_problem%fwd_problem%run_data%CART_Anomaly, &
                     stab=>inv_problem%stab_val, stab_grad=>inv_problem%stab_grad, &
                     stab_work=>inv_problem%st_work)
                 IF (mpi%pr_grp_index==1) THEN
-                    SELECTCASE (SK)
-                        CASE(STAB_GRAD_NORM)
-                            CALL MULT_HESSIAN_GRAD_NORM2_CART_CORR(m_data, mpi, &
-                                inv_problem%fwd_problem%run_data%CART_Anomaly, &
-                                stab_work)
+                    stab_work%work_in=stab_work%work_in*stab_work%d1log_sig
+                    stab_work%work_out=R_ZERO
 
-                        CASE(STAB_GRAD_INIT_NORM)
-                            CALL MULT_HESSIAN_GRAD_NORM2_CART_CORR(m_data, mpi,  &
-                                inv_problem%fwd_problem%run_data%CART_Anomaly, &
-                                stab_work)
+                    SELECTCASE (SK)
+                        CASE(STAB_GRAD_NORM, STAB_GRAD_INIT_NORM)
+                            CALL MULT_HESSIAN_FOR_GRAD_NORM2_CART_LOG_TO_VEC(m_data, mpi, &
+                                Anomaly, &
+                                stab_work%opt_values, stab_work%work_in, stab_work%work_out)
+                        CASE(STAB_LAP_NORM, STAB_LAP_INIT_NORM)
+                            CALL MULT_HESSIAN_FOR_LAP_NORM2_CART_LOG_TO_VEC(m_data, mpi, &
+                                Anomaly, &
+                                stab_work%work_in, stab_work%work_out)
                         CASE DEFAULT
                             CALL PRINTF_ERR("HESSIAN CALCULATION IS UNSUPPORTED FOR THE GRADIENT TYPE: ", SK)
                             STOP 26 
                     ENDSELECT 
+                    
+                    stab_work%work_out=stab_work%work_out*stab_work%d1log_sig
+                    stab_work%work_out=stab_work%work_out+stab_work%grad_c*stab_work%work_in
                     stab_work%work_out=stab_work%work_out*inv_problem%stab_params(2, SK)
                 ENDIF
             END ASSOCIATE

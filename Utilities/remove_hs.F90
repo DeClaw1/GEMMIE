@@ -27,6 +27,8 @@ PROGRAM REMOVE_HOT_SPOTS
     CHARACTER(len=*), PARAMETER :: flag_N="--N-hor"
     CHARACTER(len=*), PARAMETER :: flag_Nv="--N-vert"
     CHARACTER(len=*), PARAMETER :: flag_c_th="--threshold"
+    CHARACTER(len=*), PARAMETER :: flag_av="--average"
+    CHARACTER(len=*), PARAMETER :: flag_med="--median"
 
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -38,6 +40,7 @@ PROGRAM REMOVE_HOT_SPOTS
         REAL(DP) :: c_th=LOG(R_TWO)
         LOGICAL  :: new_ref=.FALSE.
         LOGICAL  :: rm_manual=.FALSE.
+        LOGICAL  :: sm_as_med=.TRUE.
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -132,9 +135,12 @@ CONTAINS
         IF (prms%rm_manual) THEN
             CALL LOGGER('Fixed ? conductivity model  is from: '//trim(prms%f_sig_man))
             CALL LOAD_CONDUCTIVITY(trim(prms%f_sig_man), siga, mpi)
-        ELSE
+        ELSEIF (prms%sm_as_med) THEN
             CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data,  siga, N_fix)
             CALL PRINTF_LOG('N update: ', N_fix)
+        ELSE
+            CALL APPLY_GEOM_AVERAGING(filter, m_data,  siga)
+            CALL LOGGER('Moving averaging was applied')
         ENDIF
         CALL UPDATE_M_BY_Sigma(siga, m_data, m_data%m)
         m_data%siga=siga
@@ -252,6 +258,10 @@ CONTAINS
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 READ(arg, *) input%c_th
                 input%c_th=LOG(input%c_th)
+            CASE(flag_av)
+                input%sm_as_med=.FALSE.
+            CASE(flag_med)
+                input%sm_as_med=.TRUE.
             CASE DEFAULT
                 PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
             ENDSELECT
