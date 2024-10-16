@@ -145,6 +145,12 @@ CONTAINS
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
             CALL CALCULATE_STABILIZER(inv_problem)
             CALL CHECK_OBS_LOCATIONS(inv_problem)
+            IF (ALLOCATED(inv_problem%filter)) THEN
+                CALL PRINTF_LOG('Filter C:', inv_problem%filter%c_th)
+                CALL PRINTF_LOG('Filter Nxy:', inv_problem%filter%N_xy)
+                CALL PRINTF_LOG('Filter Change dir:', inv_problem%filter%change_dir)
+                CALL PRINTF_LOG('Filter Median:', inv_problem%filter%med_flt)
+            ENDIF
             CALL CHECK_FOR_HOT_SPOTS(inv_problem, no_hs)
             IF ( .NOT. no_hs) THEN
                 CALL LOGGER('There are hot spots in the initial model. Are you sure you want to use it?')
