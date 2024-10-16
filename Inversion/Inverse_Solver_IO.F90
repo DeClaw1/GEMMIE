@@ -521,6 +521,7 @@ CONTAINS
 
                 ALLOCATE(inv_problem%m_data0%mask(Nz, Nx, Ny))
                 ALLOCATE(inv_problem%m_data0%siga(Nz, Nx, Ny))
+                ALLOCATE(inv_problem%m_data0%cell_volume(Nz, Nx, Ny))
                 ALLOCATE(inv_problem%filter%log_sig_in(Nz, Nx, Ny))
                 ALLOCATE(inv_problem%filter%log_sig_ref(Nz, Nx, Ny))
 
@@ -550,6 +551,12 @@ CONTAINS
 
             CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%Mask, &
                 inv_problem%mpi, inv_problem%m_data0%Mask)
+            IF ( .NOT. flt_opts%med_flt) THEN
+                CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%cell_volume, &
+                    inv_problem%mpi, inv_problem%m_data0%cell_volume)
+            ELSE
+                DEALLOCATE(inv_problem%m_data0%cell_volume)
+            ENDIF
             
             IF (inv_problem%mpi%master) THEN
 
