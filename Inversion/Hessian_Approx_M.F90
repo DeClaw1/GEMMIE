@@ -499,7 +499,7 @@ CONTAINS
                 CALL APPLY_SMOOTHER(filter, m_data0,  &
                     sig_tmp, N_fix)
                 CALL PRINTF_LOG('N update: ', N_fix)
-                CALL UPDATE_M_BY_Sigma(sig_tmp, m_data, x(1:m_data%L))
+                CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
                 inv_problem%filter%log_sig_in=LOG(sig_tmp)
                 IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
                     x(1:m_data%L)=x(1:m_data%L)/inv_problem%m_data%m_weights
