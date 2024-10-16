@@ -194,14 +194,15 @@ CONTAINS
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
         CALL APPLY_GEOM_AVERAGING_2(&
-            filter%N_xy,  filter%N_z,   m_data, &
+            filter%N_xy,  filter%N_z,   m_data, filter%c_th, &
             filter%log_sig_in, filter%log_sig_ref, sig_out)
     ENDSUBROUTINE
     
-    SUBROUTINE APPLY_GEOM_AVERAGING_2(N_xy, N_z,  m_data, &
+    SUBROUTINE APPLY_GEOM_AVERAGING_2(N_xy, N_z,  m_data, c_th, &
             log_sig_in, log_sig_ref, sig_out)
         INTEGER, INTENT(IN) :: N_xy, N_z
         TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: c_th
         REAL(DP), INTENT(IN) :: log_sig_in(:,:,:)
         REAL(DP), INTENT(IN) ::  log_sig_ref(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
@@ -247,7 +248,7 @@ CONTAINS
                             ENDDO
                         ENDDO 
                         IF (K>0) THEN
-                            CALL UPDATE_CELL_GEOM_AV(&
+                            CALL UPDATE_CELL_GEOM_AV(c_th, log_sig_in(Iz, Ix, Iy),&
                                 log_sig_ref(Iz, Ix, Iy), sig_u(L), sig_l(L), &
                                  sig_tmp(1:K), Vall, sig_out(Iz, Ix, Iy))
                         ENDIF
@@ -257,8 +258,8 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE UPDATE_CELL_GEOM_AV(sig_ref, sig_u, sig_l,  sig_tmp, Vall, sig_out)
-        REAL(DP), INTENT(IN) ::  sig_ref, sig_u, sig_l
+    SUBROUTINE UPDATE_CELL_GEOM_AV(c_th, sig_orig, sig_ref, sig_u, sig_l,  sig_tmp, Vall, sig_out)
+        REAL(DP), INTENT(IN) :: c_th, sig_orig,  sig_ref, sig_u, sig_l
         REAL(DP), INTENT(IN) :: sig_tmp(:)
         REAL(DP), INTENT(IN) :: Vall
         REAL(DP), INTENT(INOUT) :: sig_out
@@ -266,6 +267,7 @@ CONTAINS
 
         sig_mean=SUM(sig_tmp)/Vall
         sig_fix=sig_mean+sig_ref
+        IF (ABS(sig_fix - sig_orig) < c_th) sig_fix=sig_orig
         sig_fix=MIN(sig_fix, NEAREST(sig_u, -R_ONE))
         sig_fix=MAX(sig_fix, NEAREST(sig_l,  R_ONE))
         sig_fix=EXP(sig_fix)

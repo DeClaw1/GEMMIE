@@ -30,23 +30,29 @@ MODULE HESSIAN_APPROX_M
         SUBROUTINE CALC_TARGET_FUNC_TYPE(x, func_data, res )
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
-            CLASS(*), POINTER :: func_data
+            CLASS(*), POINTER, INTENT(IN) :: func_data
             REAL(DP), INTENT(OUT) :: res
         ENDSUBROUTINE
 
         SUBROUTINE CALC_GRADIENT_TYPE(x, func_data, res)
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
-            CLASS(*), POINTER :: func_data
+            CLASS(*), POINTER, INTENT(IN) :: func_data
             REAL(DP), INTENT(INOUT) :: res(:)
         ENDSUBROUTINE
 
         SUBROUTINE CORRECT_DIRECTION_TYPE(x, func_data, res, same)
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
-            CLASS(*), POINTER :: func_data
+            CLASS(*), POINTER, INTENT(IN) :: func_data
             REAL(DP), INTENT(INOUT) :: res(:)
             LOGICAL, INTENT(OUT) :: same
+        ENDSUBROUTINE
+        
+        SUBROUTINE PROJECT_X_TO_X_SPACE_TYPE(x, func_data)
+            IMPORT DP
+            REAL(DP), INTENT(INOUT) :: x(:)
+            CLASS(*), INTENT(IN), POINTER :: func_data
         ENDSUBROUTINE
 
         FUNCTION CHECK_SMALL_FUNC_TYPE(f, func_data) RESULT(RES)
@@ -90,6 +96,7 @@ MODULE HESSIAN_APPROX_M
         PROCEDURE(GET_LINE_SEARCH_DIRECTION_TYPE), POINTER, NOPASS :: get_ls_dir=>NULL()
         PROCEDURE(GET_MSG_FROM_FUNC), POINTER, NOPASS :: msg_ptr=>NULL()
         PROCEDURE(STORE_FUNC_DATA_TO_DISK_TYPE), POINTER, NOPASS :: store=>NULL()
+        PROCEDURE(PROJECT_X_TO_X_SPACE_TYPE), POINTER, NOPASS :: corr_x=>NULL()
     ENDTYPE
 
     TYPE LS_PARAMS_TYPE
@@ -110,6 +117,7 @@ MODULE HESSIAN_APPROX_M
     PUBLIC :: UPDATE_FUNC_DATA_TYPE
     PUBLIC :: CALC_DOT_PRODUCT_TYPE
     PUBLIC :: GET_LINE_SEARCH_DIRECTION_TYPE
+    PUBLIC :: PROJECT_X_TO_X_SPACE_TYPE
     PUBLIC :: STORE_FUNC_DATA_TO_DISK_TYPE
     PUBLIC :: CALLBACKS_FOR_OPT
 
@@ -119,12 +127,12 @@ MODULE HESSIAN_APPROX_M
     PUBLIC :: GET_LINE_SEARCH_DIRECTION
     PUBLIC :: UPDATE_INV_HESS
     PUBLIC :: CORRECT_LS_DIR_FOR_HS
+    PUBLIC :: CORRECT_X_FOR_HS
 
     PUBLIC :: DISTORTION_MATRIX_TO_U_VEC
     PUBLIC :: U_VEC_TO_DISTORTION_MATRIX
 
     PUBLIC :: DISTRIBUTED_DOT_PRODUCT_WRP
-
     PUBLIC :: MULT_INV_HESSIAN_AS_DIAG
 CONTAINS
 
@@ -171,10 +179,10 @@ CONTAINS
         CALL FIX_RANGE(p_ls)
         opt_inpt%N_it=opt_inpt%N_it+1
         IF (.NOT. ALLOCATED(opt_inpt%inv_problem%filter)) RETURN
-        CALL CORRECT_LS_DIR_FOR_HS(opt_inpt%inv_problem, &
-            x0, p_ls, same)
+!        CALL CORRECT_LS_DIR_FOR_HS(opt_inpt%inv_problem, &
+ !           x0, p_ls, same)
 
-        CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
+  !      CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
     ENDSUBROUTINE
     
     SUBROUTINE SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, Itp, v_in,  v_out)
@@ -451,6 +459,61 @@ CONTAINS
             CALL BROADCAST(same, mpi)
             p_loc=x(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
             p_loc=p_loc-x_loc
+        ENDASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE CORRECT_X_FOR_HS(inv_problem, x_loc)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(INOUT) :: x_loc(:)
+        REAL(DP), ALLOCATABLE :: sig_tmp(:,:,:)
+        INTEGER :: N_fix
+
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                m_data0=>inv_problem%m_data0, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
+                d_lims=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                x=>inv_problem%x_work, &
+                filter=>inv_problem%filter)
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(x_loc, &
+                inv_problem%mpi, x)
+            IF (mpi%master) THEN
+                m_data%m=x(1:m_data%L)
+            ENDIF
+
+            CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+            
+            CALL PRINTF_LOG('Min sigma before smoothing: ', &
+                inv_problem%m_data%sigma_min_max(1))
+            CALL PRINTF_LOG('Max sigma before smoothing: ', &
+                inv_problem%m_data%sigma_min_max(2))
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(m_data%siga, &
+                inv_problem%mpi, inv_problem%filter%log_sig_in)
+
+            IF (mpi%master) THEN
+                inv_problem%filter%log_sig_in=&
+                    LOG(inv_problem%filter%log_sig_in)
+                CALL ALLOCATE_SAME_SHAPE(inv_problem%filter%log_sig_in, sig_tmp)
+                N_fix=HUGE(1)
+
+                CALL APPLY_SMOOTHER(filter, m_data0,  &
+                    sig_tmp, N_fix)
+                CALL PRINTF_LOG('N update: ', N_fix)
+                CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
+                inv_problem%filter%log_sig_in=LOG(sig_tmp)
+                IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
+                    x(1:m_data%L)=x(1:m_data%L)/inv_problem%m_data%m_weights
+                ENDIF
+                m_data%m=x(1:m_data%L)
+            ENDIF
+
+            CALL BROADCAST(x, mpi)
+            x_loc=x(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
         ENDASSOCIATE
     ENDSUBROUTINE
     
@@ -1501,6 +1564,7 @@ CONTAINS
                 ENDIF
 
                 x_res=x+alpha*p
+                IF ( ASSOCIATED(cb%corr_x)) CALL cb%corr_x(x_res, func_data)
                 CALL FIX_RANGE(x_res)
                 df_lim=ls_prms%tau*alpha*pg
 

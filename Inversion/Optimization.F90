@@ -14,21 +14,21 @@ MODULE OPTIMIZATION_MODULE
         SUBROUTINE CALC_TARGET_FUNC_TYPE(x, func_data, res )
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
-            CLASS(*), POINTER :: func_data
+            CLASS(*), POINTER, INTENT(IN) :: func_data
             REAL(DP), INTENT(OUT) :: res
         ENDSUBROUTINE
 
         SUBROUTINE CALC_GRADIENT_TYPE(x, func_data, res)
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
-            CLASS(*), POINTER :: func_data
+            CLASS(*), POINTER, INTENT(IN) :: func_data
             REAL(DP), INTENT(INOUT) :: res(:)
         ENDSUBROUTINE
 
         SUBROUTINE CORRECT_DIRECTION_TYPE(x, func_data, res, same)
             IMPORT DP
             REAL(DP), INTENT(IN) :: x(:)
-            CLASS(*), POINTER :: func_data
+            CLASS(*), POINTER, INTENT(IN) :: func_data
             REAL(DP), INTENT(INOUT) :: res(:)
             LOGICAL, INTENT(OUT) :: same
         ENDSUBROUTINE

@@ -40,6 +40,7 @@ MODULE INVERSE_SOLVER_MODULE
         UPDATE_FUNC_DATA_TYPE2          =>     UPDATE_FUNC_DATA_TYPE, &
         CALC_DOT_PRODUCT_TYPE2          =>    CALC_DOT_PRODUCT_TYPE, &
         GET_LINE_SEARCH_DIRECTION_TYPE2 =>   GET_LINE_SEARCH_DIRECTION_TYPE, &
+        PROJECT_X_TO_X_SPACE_TYPE2      => PROJECT_X_TO_X_SPACE_TYPE, &
         STORE_FUNC_DATA_TO_DISK_TYPE2   =>  STORE_FUNC_DATA_TO_DISK_TYPE, &
         CALLBACKS_FOR_OPT2              =>  CALLBACKS_FOR_OPT,&
         LS_PARAMS_TYPE2                 =>   LS_PARAMS_TYPE
@@ -734,6 +735,9 @@ CONTAINS
             cb%msg_ptr=>INV_STEP_MSG_WRP
 
             cb%get_ls_dir=>GET_LINE_SEARCH_DIRECTION_WRP
+            IF (ALLOCATED(inv_problem%filter)) THEN
+                cb%corr_x=>CORRECT_X_WRP
+            ENDIF
 
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
             ls_prms%gtol=inv_params%grad_threshold
@@ -811,7 +815,7 @@ CONTAINS
 
     SUBROUTINE CALCULATE_TARGET_FUNCTION_WRP(x, func_data, res)
         REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: func_data
+        CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(OUT) :: res
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
@@ -821,7 +825,7 @@ CONTAINS
 
     SUBROUTINE CALCULATE_TARGET_FUNCTION_DISTRIBUTED_WRP(x, func_data, res)
         REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: func_data
+        CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(OUT) :: res
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
@@ -879,7 +883,7 @@ CONTAINS
 
     SUBROUTINE CALCULATE_MISFIT_FOR_FIXED_SOLUTION_WRP(x, inv_problem, res)
         REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: inv_problem
+        CLASS(*), POINTER, INTENT(IN) :: inv_problem
         REAL(DP), INTENT(OUT) :: res
         INTEGER :: cmd, I
         SELECTTYPE(inv_problem)
@@ -899,7 +903,7 @@ CONTAINS
 
     SUBROUTINE CALCULATE_GRADIENT_FOR_FIXED_SOLUTION_WRP(x, inv_problem, res)
         REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: inv_problem
+        CLASS(*), POINTER, INTENT(IN) :: inv_problem
         REAL(DP), INTENT(INOUT) :: res(:)
         INTEGER :: cmd
         SELECTTYPE(inv_problem)
@@ -914,7 +918,7 @@ CONTAINS
 
     SUBROUTINE CALCULATE_GRADIENT_WRP(x, func_data, grad)
         REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: func_data
+        CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT) :: grad(:)
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
@@ -924,7 +928,7 @@ CONTAINS
 
     SUBROUTINE CALCULATE_GRADIENT_DISTRIBUTED_WRP(x, func_data, grad)
         REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: func_data
+        CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT) :: grad(:)
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
@@ -936,7 +940,7 @@ CONTAINS
 
     SUBROUTINE CORRECT_SEARCH_DIRECTION_WRP(x, func_data, p, same)
         REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: func_data
+        CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT) :: p(:)
         LOGICAL, INTENT(OUT) :: same
         SELECTTYPE(func_data)
@@ -953,6 +957,15 @@ CONTAINS
             TYPE IS (OPT_FUNC_DATA)
                 CALL GET_LINE_SEARCH_DIRECTION(x, g, &
                     p, p_out, alpha, theta) 
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE CORRECT_X_WRP(x, func_data) 
+        REAL(DP), INTENT(INOUT) ::  x(:)
+        CLASS(*), INTENT(IN), POINTER :: func_data
+        SELECTTYPE(p=>func_data)
+            TYPE IS (OPT_FUNC_DATA)
+                CALL CORRECT_X_FOR_HS(p%inv_problem, x) 
         ENDSELECT
     ENDSUBROUTINE
 
