@@ -205,12 +205,13 @@ CONTAINS
         REAL(DP), INTENT(IN) :: log_sig_in(:,:,:)
         REAL(DP), INTENT(IN) ::  log_sig_ref(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
-        INTEGER ::  K, L
+        INTEGER ::  K, L, L2
         INTEGER :: Ix, Iy, Iz
         INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
         REAL(DP), ALLOCATABLE :: sig_tmp(:)
         REAL(DP), ALLOCATABLE :: sig_u(:)
         REAL(DP), ALLOCATABLE :: sig_l(:)
+        REAL(DP) :: V0, V1, Vall, log_sg_mean
         INTEGER :: Nx, Ny, Nz
 
         CALL PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, log_sig_in, &
@@ -228,19 +229,27 @@ CONTAINS
                     L=m_data%mask(Iz, Ix, Iy)
                     IF ( L > 0 ) THEN
                         K=0
+                        V0=m_data%cell_volume(Iz, Ix, Iy)
+                        Vall=R_ZERO
                         DO Jy= My1, My2
                             DO Jx=Mx1, Mx2
-                                DO Jz=Mz1, Mz2
-                                    K=K+1
-                                    sig_tmp(K)=log_sig_in(Jz, Jx, Jy)&
-                                        -log_sig_ref(Jz, Jx, Jy)
+                                 DO Jz=Mz1, Mz2
+                                     L2=m_data%mask(Jz, Jx, Jy)
+                                     IF (L2  > 0) THEN
+                                         V1=m_data%cell_volume(Jz, Jx, Jy)
+                                         V1=MIN(V1, V0)
+                                         K=K+1
+                                         sig_tmp(K)=(log_sig_in(Jz, Jx, Jy)&
+                                             -log_sig_ref(Jz, Jx, Jy))*V1
+                                         Vall=Vall+V1
+                                     ENDIF
                                 ENDDO
                             ENDDO
                         ENDDO 
                         IF (K>0) THEN
                             CALL UPDATE_CELL_GEOM_AV(&
                                 log_sig_ref(Iz, Ix, Iy), sig_u(L), sig_l(L), &
-                                sig_out(Iz, Ix, Iy), sig_tmp(1:K))
+                                 sig_tmp(1:K), Vall, sig_out(Iz, Ix, Iy))
                         ENDIF
                     ENDIF
                 ENDDO
@@ -248,13 +257,14 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE UPDATE_CELL_GEOM_AV(sig_ref, sig_u, sig_l, sig_out, sig_tmp)
+    SUBROUTINE UPDATE_CELL_GEOM_AV(sig_ref, sig_u, sig_l,  sig_tmp, Vall, sig_out)
         REAL(DP), INTENT(IN) ::  sig_ref, sig_u, sig_l
+        REAL(DP), INTENT(IN) :: sig_tmp(:)
+        REAL(DP), INTENT(IN) :: Vall
         REAL(DP), INTENT(INOUT) :: sig_out
-        REAL(DP), INTENT(INOUT) :: sig_tmp(:)
         REAL(DP) :: sig_mean, sig_fix
 
-        sig_mean=SUM(sig_tmp)/SIZE(sig_tmp)
+        sig_mean=SUM(sig_tmp)/Vall
         sig_fix=sig_mean+sig_ref
         sig_fix=MIN(sig_fix, NEAREST(sig_u, -R_ONE))
         sig_fix=MAX(sig_fix, NEAREST(sig_l,  R_ONE))
