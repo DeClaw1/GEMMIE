@@ -737,6 +737,7 @@ CONTAINS
             cb%get_ls_dir=>GET_LINE_SEARCH_DIRECTION_WRP
             IF (ALLOCATED(inv_problem%filter)) THEN
                 cb%corr_x=>CORRECT_X_WRP
+                ls_prms%LS_max_it=3
             ENDIF
 
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
@@ -942,6 +943,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         IF ( .NOT. ALLOCATED(inv_problem%filter)) RETURN
         IF ( .NOT. inv_problem%filter%change_dir) RETURN
+        RETURN
         IF (inv_problem%mpi%master) THEN
             CALL APPLY_WINDOW_AVERAGING_TO_GRAD(inv_problem%filter, &
                inv_problem%m_data0, inv_problem%grad)

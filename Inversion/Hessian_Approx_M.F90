@@ -1553,13 +1553,17 @@ CONTAINS
             not_wolfe1=.TRUE. 
             ARMIJO_LOOP: DO WHILE (not_wolfe1) 
 
-                IF (K_ln>ls_prms%LS_max_it) THEN
-                    K_ln=-K_ln
-                    RETURN
+                IF (K_ln> ls_prms%LS_max_it) THEN
+                    IF ( ASSOCIATED(cb%corr_x)) THEN
+                        EXIT ARMIJO_LOOP
+                    ELSEIF (K_ln>ls_prms%LS_max_it) THEN
+                        K_ln=-K_ln
+                        RETURN
+                    ENDIF
                 ENDIF
 
                 x_res=x+alpha*p
-                !IF ( ASSOCIATED(cb%corr_x)) CALL cb%corr_x(x_res, func_data)
+                IF ( ASSOCIATED(cb%corr_x)) CALL cb%corr_x(x_res, func_data)
                 CALL FIX_RANGE(x_res)
                 df_lim=ls_prms%tau*alpha*pg
 
@@ -1596,6 +1600,7 @@ CONTAINS
                 ENDIF
                 CALL PRINTF_LOG("SECOND WOLFE  CONDITION IS NOT SATISIFIED. New step size:", alpha)
             ENDIF
+            IF ( ASSOCIATED(cb%corr_x) .AND. K_ln > ls_prms%LS_max_it) EXIT
         ENDDO WOLFE_LOOP
         f0=f
     ENDSUBROUTINE
