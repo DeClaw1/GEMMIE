@@ -535,9 +535,11 @@ CONTAINS
                     inv_problem%m_data0%m(L))
                 inv_problem%m_data0%u_bnd=inv_problem%m_data%u_bnd
                 inv_problem%m_data0%l_bnd=inv_problem%m_data%l_bnd
+
                 inv_problem%m_data0%m=inv_problem%m_data%m
                 
                 inv_problem%m_data0%Mask=-100
+
             ELSE
                 ALLOCATE(inv_problem%m_data0%mask(0, 0, 0))
                 ALLOCATE(inv_problem%m_data0%siga(0, 0, 0))
@@ -561,7 +563,7 @@ CONTAINS
             
             IF (inv_problem%mpi%master) THEN
 
-                IF (ALLOCATED(inv_problem%m0)) THEN
+                IF (ALLOCATED(inv_problem%m0) ) THEN
                     CALL CALC_LOG_SIGMA_REF(inv_problem%m_data0, inv_problem%m0,&
                         inv_problem%filter%log_sig_ref)
                 ELSE

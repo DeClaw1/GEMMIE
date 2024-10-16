@@ -938,6 +938,17 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
+    SUBROUTINE SMOOTH_GRADIENT(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        IF ( .NOT. ALLOCATED(inv_problem%filter)) RETURN
+        IF ( .NOT. inv_problem%filter%change_dir) RETURN
+        IF (inv_problem%mpi%master) THEN
+            CALL APPLY_WINDOW_AVERAGING_TO_GRAD(inv_problem%filter, &
+               inv_problem%m_data0, inv_problem%grad)
+        ENDIF
+        CALL BROADCAST(inv_problem%grad, inv_problem%mpi)
+    ENDSUBROUTINE
+
     SUBROUTINE CORRECT_SEARCH_DIRECTION_WRP(x, func_data, p, same)
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER, INTENT(IN) :: func_data
@@ -1596,6 +1607,7 @@ CONTAINS
         CALL ALLOCATE_SAME_SHAPE(inv_problem%grad, inv_problem%hess%add_diag)
         inv_problem%hess%add_diag=inv_problem%grad
 #endif
+        CALL SMOOTH_GRADIENT(inv_problem)
         !IF (inv_problem%K_grad==0) THEN
             IF (ALLOCATED(inv_problem%hess_approx%d_base)) THEN
                 inv_problem%hess_approx%d_base=&

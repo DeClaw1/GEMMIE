@@ -180,9 +180,9 @@ CONTAINS
         opt_inpt%N_it=opt_inpt%N_it+1
         IF (.NOT. ALLOCATED(opt_inpt%inv_problem%filter)) RETURN
 !        CALL CORRECT_LS_DIR_FOR_HS(opt_inpt%inv_problem, &
- !           x0, p_ls, same)
+!            x0, p_ls, same)
 
-  !      CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
+!        CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
     ENDSUBROUTINE
     
     SUBROUTINE SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, Itp, v_in,  v_out)
@@ -252,8 +252,8 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
 
         SELECT TYPE (p)
-        TYPE IS (OPT_FUNC_DATA)
-            CALL MULT_HESS_FACTOR_1(p, v_in, v_out)
+            TYPE IS (OPT_FUNC_DATA)
+                CALL MULT_HESS_FACTOR_1(p, v_in, v_out)
         ENDSELECT
 
     ENDSUBROUTINE
@@ -486,11 +486,6 @@ CONTAINS
             ENDIF
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-            
-            CALL PRINTF_LOG('Min sigma before smoothing: ', &
-                inv_problem%m_data%sigma_min_max(1))
-            CALL PRINTF_LOG('Max sigma before smoothing: ', &
-                inv_problem%m_data%sigma_min_max(2))
 
             CALL GATHER_QUND_ARRAY_AT_MASTER(m_data%siga, &
                 inv_problem%mpi, inv_problem%filter%log_sig_in)
@@ -504,7 +499,7 @@ CONTAINS
                 CALL APPLY_SMOOTHER(filter, m_data0,  &
                     sig_tmp, N_fix)
                 CALL PRINTF_LOG('N update: ', N_fix)
-                CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))
+                CALL UPDATE_M_BY_Sigma(sig_tmp, m_data, x(1:m_data%L))
                 inv_problem%filter%log_sig_in=LOG(sig_tmp)
                 IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
                     x(1:m_data%L)=x(1:m_data%L)/inv_problem%m_data%m_weights
@@ -1564,7 +1559,7 @@ CONTAINS
                 ENDIF
 
                 x_res=x+alpha*p
-                IF ( ASSOCIATED(cb%corr_x)) CALL cb%corr_x(x_res, func_data)
+                !IF ( ASSOCIATED(cb%corr_x)) CALL cb%corr_x(x_res, func_data)
                 CALL FIX_RANGE(x_res)
                 df_lim=ls_prms%tau*alpha*pg
 

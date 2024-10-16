@@ -18,6 +18,11 @@ MODULE  SMOOTHERS_MODULE
         MODULE PROCEDURE APPLY_GEOM_AVERAGING_1
         MODULE PROCEDURE APPLY_GEOM_AVERAGING_2
     ENDINTERFACE
+    
+    INTERFACE APPLY_WINDOW_AVERAGING_TO_GRAD
+        MODULE PROCEDURE APPLY_WINDOW_AVERAGING_TO_GRAD_1
+        MODULE PROCEDURE APPLY_WINDOW_AVERAGING_TO_GRAD_2
+    ENDINTERFACE
 
     TYPE SMOOTHER_DATA
         INTEGER :: N_xy=0, N_z=0
@@ -33,6 +38,7 @@ MODULE  SMOOTHERS_MODULE
     PUBLIC :: SET_LOG_REF_ARRAY
     PUBLIC :: APPLY_GEOM_AVERAGING
     PUBLIC :: APPLY_SMOOTHER
+    PUBLIC :: APPLY_WINDOW_AVERAGING_TO_GRAD
 CONTAINS
 
     SUBROUTINE APPLY_SMOOTHER(filter, m_data, sig_out, N_fix)
@@ -281,5 +287,76 @@ CONTAINS
         TYPE(SMOOTHER_DATA), INTENT(INOUT) :: filter
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)
         CALL CALC_LOG_SIGMA_REF(m_data, m_ref, filter%log_sig_ref)
+    ENDSUBROUTINE
+    
+    SUBROUTINE APPLY_WINDOW_AVERAGING_TO_GRAD_1(filter, m_data, grad)
+        TYPE(SMOOTHER_DATA), INTENT(IN) :: filter
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(INOUT) :: grad(:)
+        CALL APPLY_WINDOW_AVERAGING_TO_GRAD_2(filter%N_xy, &
+           filter%N_z,  m_data, filter%c_th, grad)
+    ENDSUBROUTINE
+    
+    SUBROUTINE APPLY_WINDOW_AVERAGING_TO_GRAD_2(N_xy, N_z,  m_data, c_th, grad)
+        INTEGER, INTENT(IN) :: N_xy, N_z
+        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: c_th
+        REAL(DP), INTENT(INOUT) :: grad(:)
+        REAL(DP), ALLOCATABLE :: grad0(:)
+        INTEGER ::  K, L, L2
+        INTEGER :: Ix, Iy, Iz
+        INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
+        REAL(DP) :: sg0, sg, g0,  lsg0, lsg, lsg2 
+        REAL(DP) :: V0, V1, Vall
+        INTEGER :: Nx, Ny, Nz
+
+
+        Nz=SIZE(m_data%Mask, 1)
+        Nx=SIZE(m_data%Mask, 2)
+        Ny=SIZE(m_data%Mask, 3)
+        ALLOCATE(grad0(SIZE(grad)))
+        grad0=R_ZERO
+        DO Iy=1, Ny
+            CALL GET_FLT_BND(Iy, Ny, N_xy,  My1, My2)
+            DO Ix=1, Nx
+                CALL GET_FLT_BND(Ix, Nx, N_xy,  Mx1, Mx2)
+                DO Iz=1, Nz
+                    CALL GET_FLT_BND(Iz, Nz, N_z,  Mz1, Mz2)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF ( L > 0 ) THEN
+                        K=0
+                        V0=m_data%cell_volume(Iz, Ix, Iy)
+                        CALL M_TO_SIGMA(m_data, L, sg0)
+                        lsg0=LOG(sg)
+                        Vall=R_ZERO
+                        g0=R_ZERO
+                        lsg2=R_ZERO
+                        DO Jy= My1, My2
+                            DO Jx=Mx1, Mx2
+                                 DO Jz=Mz1, Mz2
+                                     L2=m_data%mask(Jz, Jx, Jy)
+                                     IF (L2  > 0) THEN
+                                         CALL M_TO_SIGMA(m_data, L2, sg)
+                                         lsg=LOG(sg)
+                                         V1=m_data%cell_volume(Jz, Jx, Jy)
+                                         V1=MIN(V1, V0)
+                                         K=K+1
+                                         Vall=Vall+V1
+                                         g0=g0+(grad(L2)*sg+lsg)*V1
+                                         lsg2=lsg2+lsg*V1
+                                     ENDIF
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                        g0=g0/Vall
+                        lsg2=lsg2/Vall
+                        g0=(g0-lsg2)
+                        sg0=EXP(lsg2)
+                        IF (ABS(g0-grad(L)*sg0)>c_th) grad0(L)=g0/sg0
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+        grad=grad0
     ENDSUBROUTINE
 ENDMODULE
