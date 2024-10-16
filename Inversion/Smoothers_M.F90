@@ -206,12 +206,12 @@ CONTAINS
         REAL(DP), INTENT(IN) ::  log_sig_ref(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
         INTEGER ::  K, L, L2
-        INTEGER :: Ix, Iy, Iz
+        INTEGER :: Ix, Iy, Iz, Iy0
         INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
         REAL(DP), ALLOCATABLE :: sig_tmp(:)
         REAL(DP), ALLOCATABLE :: sig_u(:)
         REAL(DP), ALLOCATABLE :: sig_l(:)
-        REAL(DP) :: V0, V1, Vall, log_sg_mean
+        REAL(DP) :: V0, V1, Vall
         INTEGER :: Nx, Ny, Nz
 
         CALL PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, log_sig_in, &
@@ -220,6 +220,7 @@ CONTAINS
         Nz=SIZE(sig_out,1)
         Nx=SIZE(sig_out,2)
         Ny=SIZE(sig_out,3)
+        Iy0=LBOUND(m_data%cell_volume, 3)
         DO Iy=1, Ny
             CALL GET_FLT_BND(Iy, Ny, N_xy,  My1, My2)
             DO Ix=1, Nx
@@ -229,14 +230,14 @@ CONTAINS
                     L=m_data%mask(Iz, Ix, Iy)
                     IF ( L > 0 ) THEN
                         K=0
-                        V0=m_data%cell_volume(Iz, Ix, Iy)
+                        V0=m_data%cell_volume(Iz, Ix, Iy0)
                         Vall=R_ZERO
                         DO Jy= My1, My2
                             DO Jx=Mx1, Mx2
                                  DO Jz=Mz1, Mz2
                                      L2=m_data%mask(Jz, Jx, Jy)
                                      IF (L2  > 0) THEN
-                                         V1=m_data%cell_volume(Jz, Jx, Jy)
+                                         V1=m_data%cell_volume(Jz, Jx, Iy0)
                                          V1=MIN(V1, V0)
                                          K=K+1
                                          sig_tmp(K)=(log_sig_in(Jz, Jx, Jy)&
