@@ -435,7 +435,7 @@ CONTAINS
                 CALL ALLOCATE_SAME_SHAPE(inv_problem%filter%log_sig_in, sig_tmp)
                 N_fix=HUGE(1)
 
-                CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data0,  &
+                CALL APPLY_SMOOTHER(filter, m_data0,  &
                     sig_tmp, N_fix)
                 CALL PRINTF_LOG('N update: ', N_fix)
                 CALL UPDATE_M_BY_Sigma(sig_tmp, m_data0, x(1:m_data%L))

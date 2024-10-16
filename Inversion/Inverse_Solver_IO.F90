@@ -516,6 +516,7 @@ CONTAINS
             inv_problem%filter%N_z=flt_opts%Nz
             inv_problem%filter%c_th=flt_opts%C
             inv_problem%filter%change_dir=flt_opts%change_dir
+            inv_problem%filter%med_flt=flt_opts%med_flt
             IF (inv_problem%mpi%master) THEN
 
                 ALLOCATE(inv_problem%m_data0%mask(Nz, Nx, Ny))

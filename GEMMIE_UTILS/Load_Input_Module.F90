@@ -833,6 +833,8 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv2, "C",  run_data%inv_input%flt_opts%c)
         CALL SET_IF_DEFINED(pinv2, "Change direction", &
             run_data%inv_input%flt_opts%change_dir)
+        CALL SET_IF_DEFINED(pinv2, "Median", &
+            run_data%inv_input%flt_opts%med_flt)
         run_data%inv_input%flt_opts%c=LOG(run_data%inv_input%flt_opts%c)
         run_data%inv_input%flt_opts%Nxy=MAX(run_data%inv_input%flt_opts%Nxy, 0)
         run_data%inv_input%flt_opts%Nz=MAX(run_data%inv_input%flt_opts%Nz, 0)

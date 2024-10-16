@@ -25,13 +25,29 @@ MODULE  SMOOTHERS_MODULE
         REAL(DP), ALLOCATABLE ::  log_sig_ref(:,:,:)
         REAL(DP), ALLOCATABLE ::  log_sig_in(:,:,:)
         LOGICAL :: change_dir=.FALSE.
+        LOGICAL :: med_flt=.TRUE.
     ENDTYPE
 
     PUBLIC :: SMOOTHER_DATA
     PUBLIC :: RM_HOT_SPOTS_BY_USE_SIG_REF
     PUBLIC :: SET_LOG_REF_ARRAY
     PUBLIC :: APPLY_GEOM_AVERAGING
+    PUBLIC :: APPLY_SMOOTHER
 CONTAINS
+
+    SUBROUTINE APPLY_SMOOTHER(filter, m_data, sig_out, N_fix)
+        TYPE(SMOOTHER_DATA), INTENT(IN) :: filter
+        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
+        INTEGER, INTENT(OUT) :: N_fix
+        IF (filter%med_flt) THEN
+            CALL  RM_HOT_SPOTS_BY_USE_SIG_REF_1(filter, m_data, sig_out, N_fix)
+        ELSE
+            CALL APPLY_GEOM_AVERAGING(filter, m_data, sig_out)
+            N_fix=-SIZE(sig_out)
+        ENDIF
+    ENDSUBROUTINE
+
     SUBROUTINE RM_HOT_SPOTS_BY_USE_SIG_REF_1(filter, m_data, sig_out, N_fix)
         TYPE(SMOOTHER_DATA), INTENT(IN) :: filter
         TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data

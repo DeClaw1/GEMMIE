@@ -136,6 +136,7 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: Nxy=-1, Nz=-1
         REAL(DP) :: c=R_ZERO
         LOGICAL  :: change_dir=.FALSE.
+        LOGICAL  :: med_flt=.TRUE.
     ENDTYPE
 
 
