@@ -3,7 +3,6 @@ MODULE MODEL_DATA_MODULE
     USE GEMMIE_CONSTANTS
     USE LOGGER_MODULE
 
-    USE MPI_UTILITIES_MODULE
     USE HDF5_IO_UTILITIES_MODULE
     USE RECEIVERS_UTILS_MODULE
     USE ARRAYS_UTILITIES
@@ -20,6 +19,7 @@ MODULE MODEL_DATA_MODULE
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_NAME="M_values"
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_REF_NAME="M_reference"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: SIGA_REF_NAME="Cond_reference"
     CHARACTER(len=*), PUBLIC, PARAMETER :: SW_NAME="Stab_Weight"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MGRAD_NAME="Grad_MF"
     CHARACTER(len=*), PUBLIC, PARAMETER :: TFGRAD_NAME="Grad_TF"
@@ -36,27 +36,77 @@ MODULE MODEL_DATA_MODULE
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig0_NAME="Sigma_0"
     CHARACTER(len=*), PUBLIC, PARAMETER :: Sig2M_NAME="M_by_Sigma"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: TF_OP_NAME="Sigma_by_op"
     CHARACTER(len=*), PUBLIC,  PARAMETER :: Siga_NAME=HDF5_COND_NAME
 
-    TYPE MODEL_DOMAIN_TYPE
+    INTERFACE
+        SUBROUTINE  NON_LOC_M_TRANSFORM(t_data, lsg)
+            IMPORT DP
+            CLASS(*), POINTER, INTENT(IN) :: t_data
+            REAL(DP), INTENT(INOUT) :: lsg(:)    
+        ENDSUBROUTINE
+    ENDINTERFACE
+
+
+    TYPE TRANSFORM_M_TO_LOG_SIGMA_OP
+        INTEGER :: sigma2m=M_AS_LOG_SIGMA
+        REAL(DP) :: sigma0=R_ONE
+        REAL(DP), ALLOCATABLE :: l_bnd(:), u_bnd(:)
+        REAL(DP), ALLOCATABLE :: lsg(:)
+        REAL(DP), ALLOCATABLE :: work(:)
+        PROCEDURE (NON_LOC_M_TRANSFORM), NOPASS, POINTER :: APPLY_NL_TRANSFORM=>NULL()
+        CLASS(*), POINTER :: t_data
+        CHARACTER(len=:), ALLOCATABLE :: tf_op_descp
+    ENDTYPE
+
+
+    TYPE MODEL_PARAMETRIZATION_TYPE
         INTEGER :: L=-1 ! SIZE(m) 
         REAL(DP), ALLOCATABLE :: m(:)
         INTEGER,  ALLOCATABLE :: mask(:,:,:) !sigma(Iz,Ix, Iy)=F((m(mask(Iz, Ix, Iy)))
+        TYPE (TRANSFORM_M_TO_LOG_SIGMA_OP) :: tf_op
+
+        REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
         REAL(DP), ALLOCATABLE :: sigb(:), siga(:,:,:)
+        REAL(DP), ALLOCATABLE :: l_bnd_sig(:), u_bnd_sig(:)
+        REAL(DP) :: sigma_min_max(2)=[HUGE(R_ONE), -HUGE(R_ONE)]
         !------------------------- FOR DISTRIBUTED SOLVER ---------------------------!
         INTEGER,  ALLOCATABLE :: mask_nb(:,:,:) 
         REAL(DP),  ALLOCATABLE :: siga_nb(:,:,:) 
         !---------------------------------------------------------------------------!
-        REAL(DP), ALLOCATABLE :: cell_volume(:,:,:)
-        REAL(DP), ALLOCATABLE :: cell_weights(:,:,:) !for weighted stabilizers
-        REAL(DP), ALLOCATABLE :: m_volume(:)
-        REAL(DP), ALLOCATABLE :: m_weights(:) !Rescaling
-        REAL(DP) :: sigma0=R_ONE
-        REAL(DP) :: min_m=LOG(min_sigma), max_m=LOG(max_sigma)
-        REAL(DP) :: sigma_min_max(2)=[HUGE(R_ONE), -HUGE(R_ONE)]
-        REAL(DP), ALLOCATABLE :: l_bnd(:), u_bnd(:)
-        INTEGER :: sigma2m=M_AS_LOG_SIGMA
     ENDTYPE
+
+    INTERFACE M_TO_LOG_SIGMA_OP
+        MODULE PROCEDURE M_TO_LOG_SIGMA_OP_1
+        MODULE PROCEDURE M_TO_LOG_SIGMA_OP_2
+    ENDINTERFACE
+
+    INTERFACE M_TO_LOG_SIGMA_ELEM_WISE
+        MODULE PROCEDURE M_TO_LOG_SIGMA_ELEM_WISE_1
+        MODULE PROCEDURE M_TO_LOG_SIGMA_ELEM_WISE_2
+    ENDINTERFACE
+    
+    INTERFACE SIGMA_TO_M
+        MODULE PROCEDURE SIGMA_TO_M_ALL_1 
+        MODULE PROCEDURE SIGMA_TO_M_ALL_2 
+    ENDINTERFACE
+    
+    INTERFACE M_TO_SIGMA
+        MODULE PROCEDURE M_TO_SIGMA_1
+        MODULE PROCEDURE M_TO_SIGMA_2
+    ENDINTERFACE
+    
+    INTERFACE LOG_SIGMA_TO_M
+        MODULE PROCEDURE LOG_SIGMA_TO_M_ELEM_WISE
+        MODULE PROCEDURE LOG_SIGMA_TO_M_ELEM_WISE_ALL
+        MODULE PROCEDURE LOG_SIGMA_TO_M_ELEM_WISE_INP
+    ENDINTERFACE
+    
+    INTERFACE M_TO_M
+        MODULE PROCEDURE M_2_M_DATA_1
+        MODULE PROCEDURE M_2_M_1
+        MODULE PROCEDURE M_2_M_2
+    ENDINTERFACE
 
     TYPE BND_TYPE
         REAL(DP), ALLOCATABLE :: val(:)
@@ -69,10 +119,6 @@ MODULE MODEL_DATA_MODULE
 
     INTEGER, PUBLIC, PARAMETER :: MASK_FIX=-1
 
-    INTERFACE SIGMA_BY_M
-        MODULE PROCEDURE Sigma_By_M_ALL
-        MODULE PROCEDURE Sigma_By_M_index
-    ENDINTERFACE
 
     INTERFACE M_TO_LOG_SIGMA
         MODULE PROCEDURE M_TO_LOG_SIGMA_1 
@@ -81,64 +127,63 @@ MODULE MODEL_DATA_MODULE
 
     INTERFACE LOAD_MODEL_DATA
         MODULE PROCEDURE LOAD_MODEL_DATA_FNAME
+        MODULE PROCEDURE LOAD_MODEL_DATA_FNAME_DS
         MODULE PROCEDURE LOAD_MODEL_DATA_FID
     ENDINTERFACE 
 
-    INTERFACE UPDATE_SIGMA
-        MODULE PROCEDURE UPDATE_SIGMA1
-        MODULE PROCEDURE UPDATE_SIGMA2
-    ENDINTERFACE 
 
-    PUBLIC :: MODEL_DOMAIN_TYPE, LOAD_MODEL_DATA, SAVE_MODEL_DATA
-    PUBLIC :: CALL_M_VALS_BY_SIGMA_AVERAGING, Calc_M_by_Sigma_LOG
-    PUBLIC :: Sigma_By_M, Diff_Sigma_By_M, GET_M_BY_SIGMA, UPDATE_SIGMA
+    PUBLIC :: MODEL_PARAMETRIZATION_TYPE, LOAD_MODEL_DATA, SAVE_MODEL_DATA
+    PUBLIC :: CALC_M_VALS_BY_SIGMA_AVERAGING
+    PUBLIC :: CALC_M_AS_LOG_SIGMA
     PUBLIC :: SAVE_M_DATA, SAVE_INVERSION_DATA, SAVE_MASK
     PUBLIC :: SAVE_CONDUCTIVITY_DATA, LOAD_M_VALUES_BY_FNAME
-    PUBLIC :: GET_L_FOR_NEXT_Iy, GET_L_FOR_PREV_Iy
     PUBLIC :: M_TO_LOG_SIGMA, DER_LOG_SIGMA_BY_M, M_TO_SIGMA
     PUBLIC :: CALC_LOG_SIGMA_REF
-    PUBLIC :: M_2_M_DATA, SIGMA_TO_M, UPDATE_M_BY_Sigma
-    PUBLIC :: Diff2_Sigma_By_M2
+    PUBLIC :: M_TO_M, SIGMA_TO_M
 
     PUBLIC :: SAVE_GRADIENT_DATA
 
     PUBLIC :: LR_TRANSFORM_INV, LR_TRANSFORM_FWD 
     PUBLIC :: LR_TRANSFORM_INV_DER_X, LR_TRANSFORM_INV_DER_V
-    PUBLIC :: RESCALE_M_BY_DEPTHS
     PUBLIC :: PRINT_M_PARAMETRIZATION
     PUBLIC :: SECOND_DER_LOG_SIGMA_BY_M
-    PUBLIC :: CMP_M_VALS
     PUBLIC :: CMP_CONDUCTIVITIES
 CONTAINS
 
-    SUBROUTINE CALL_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
+    SUBROUTINE CALC_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
         REAL(DP), INTENT(IN) :: siga(1:,1:, 1:)
         REAL(DP), ALLOCATABLE, INTENT(IN) :: siga_max(:,:, :)
         REAL(DP), ALLOCATABLE, INTENT(IN) :: siga_min(:,:, :)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        REAL(DP), ALLOCATABLE :: m_min(:), m_max(:)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
+        INTEGER :: L
 
-        CALL Calc_M_by_Sigma_LOG(siga,m_data%mask, m_data%sigma0, m_data%m)
-        IF (m_data%sigma2m==M_AS_LOG_RT_SIGMA) THEN
-            ALLOCATE(m_min(SIZE(m_data%m)))
-            ALLOCATE(m_max(SIZE(m_data%m)))
-            CALL Calc_M_by_Sigma_LOG(siga_max, m_data%mask, m_data%sigma0, m_max)
-            CALL Calc_M_by_Sigma_LOG(siga_min, m_data%mask, m_data%sigma0, m_min)
-            m_max=LOG_TRANSFORM_INV(m_max, m_data%sigma0)
-            m_min=LOG_TRANSFORM_INV(m_min, m_data%sigma0)
-            m_data%m=LOG_TRANSFORM_INV(m_data%m, m_data%sigma0)
-            m_data%m=LR_TRANSFORM_FWD(m_data%m, m_max, m_min)
-        ELSEIF (m_data%sigma2m==M_AS_LOG_RT_LOG_SIGMA) THEN
-            ALLOCATE(m_min(SIZE(m_data%m)))
-            ALLOCATE(m_max(SIZE(m_data%m)))
-            CALL Calc_M_by_Sigma_LOG(siga_max, m_data%mask, m_data%sigma0, m_max)
-            CALL Calc_M_by_Sigma_LOG(siga_min, m_data%mask, m_data%sigma0, m_min)
-            m_data%m=LOG_TRANSFORM_INV(m_data%m, m_data%sigma0)
-            m_data%m=LR2_TRANSFORM_FWD(m_data%m, m_data%sigma0, m_max, m_min)
+        CALL CALC_M_AS_LOG_SIGMA(siga,m_data%mask, m_data%tf_op%sigma0, m_data%m)
+        IF (ALLOCATED(m_data%l_bnd_sig)) DEALLOCATE(m_data%l_bnd_sig)
+        IF (ALLOCATED(m_data%u_bnd_sig)) DEALLOCATE(m_data%u_bnd_sig)
+        L=m_data%L
+        ALLOCATE(m_data%u_bnd_sig(L))
+        ALLOCATE(m_data%l_bnd_sig(L))
+
+        CALL CALC_M_AS_LOG_SIGMA(siga_max, m_data%mask, m_data%tf_op%sigma0, m_data%u_bnd_sig)
+        CALL CALC_M_AS_LOG_SIGMA(siga_min, m_data%mask, m_data%tf_op%sigma0, m_data%l_bnd_sig)
+        m_data%u_bnd_sig=EXP(m_data%u_bnd_sig)
+        m_data%l_bnd_sig=EXP(m_data%l_bnd_sig)
+
+        IF (m_data%tf_op%sigma2m/=M_AS_LOG_SIGMA) THEN
+            ALLOCATE(m_data%tf_op%u_bnd(L))
+            ALLOCATE(m_data%tf_op%l_bnd(L))
         ENDIF
+        IF (m_data%tf_op%sigma2m==M_AS_LOG_RT_SIGMA) THEN
+            m_data%tf_op%u_bnd=m_data%u_bnd_sig
+            m_data%tf_op%l_bnd=m_data%l_bnd_sig
+        ELSEIF (m_data%tf_op%sigma2m==M_AS_LOG_RT_LOG_SIGMA) THEN
+            m_data%tf_op%u_bnd=LOG(m_data%u_bnd_sig)
+            m_data%tf_op%l_bnd=LOG(m_data%l_bnd_sig)
+        ENDIF
+        CALL LOG_SIGMA_TO_M(m_data%tf_op, m_data%m)
     ENDSUBROUTINE
 
-    SUBROUTINE Calc_M_by_Sigma_LOG(siga, mask, sigma0, m_vals) !Integral average if necessary
+    SUBROUTINE CALC_M_AS_LOG_SIGMA(siga, mask, sigma0, m_vals) !Integral average if necessary
         REAL(DP), INTENT(IN) :: siga(1:,1:, 1:)
         INTEGER, INTENT(IN) :: mask(1:,1:, 1:)
         REAL(DP), INTENT(IN) :: sigma0
@@ -161,329 +206,337 @@ CONTAINS
         m_vals=m_vals/N_vals
     ENDSUBROUTINE
 
-    SUBROUTINE Sigma_By_M_ALL(m_data, siga)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        REAL(DP), INTENT(INOUT) :: siga(1:,1:, LBOUND(m_data%mask,3):)
-        CALL UPDATE_SIGMA(m_data)
-        siga=m_data%siga
-    ENDSUBROUTINE
-
-    SUBROUTINE Sigma_By_M_index(m_data, I, J, K, siga)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        INTEGER, INTENT(IN) ::I, J, K
-        REAL(DP), INTENT(INOUT) :: siga
-        INTEGER :: L
-        L=m_data%mask(K,J,I)
-        IF (L>0) THEN
-            CALL M_TO_SIGMA(m_data, L, siga)
-        ELSE
-            siga=m_data%siga(K,J,I)
-        ENDIF 
-    ENDSUBROUTINE
-
-    SUBROUTINE UPDATE_SIGMA1(m_data)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        INTEGER ::I, J, K, L
-        m_data%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
-        DO I=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
-            DO J=1, SIZE(m_data%mask,2)
-                DO K=1, SIZE(m_data%mask,1)
-                    L=m_data%mask(K,J,I)
-                    IF (L>0) THEN
-                        CALL M_TO_SIGMA(m_data, L, m_data%siga(K,J,I))
-                        m_data%sigma_min_max(1)=MIN(&
-                            m_data%sigma_min_max(1), &
-                            m_data%siga(K,J,I))
-                        m_data%sigma_min_max(2)=MAX(&
-                            m_data%sigma_min_max(2), &
-                            m_data%siga(K,J,I))
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE UPDATE_SIGMA2(m_data, m_data_out)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data_out
-        INTEGER ::I, J, K, L
-        m_data_out%sigma_min_max=[HUGE(R_ONE), -HUGE(R_ONE)]
-        DO I=LBOUND(m_data_out%mask,3), UBOUND(m_data_out%mask,3)
-            DO J=1, SIZE(m_data_out%mask,2)
-                DO K=1, SIZE(m_data_out%mask,1)
-                    L=m_data_out%mask(K,J,I)
-                    IF (L>0) THEN
-                        CALL  M_TO_SIGMA(m_data, L, m_data_out%siga(K,J,I) )
-                        m_data_out%sigma_min_max(1)=MIN(&
-                            m_data_out%sigma_min_max(1), &
-                            m_data_out%siga(K,J,I))
-                        m_data_out%sigma_min_max(2)=MAX(&
-                            m_data_out%sigma_min_max(2), &
-                            m_data_out%siga(K,J,I))
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE CALC_LOG_SIGMA_REF(m_data, m_ref, log_siga)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: m_ref(:)
-        REAL(DP), INTENT(INOUT) :: log_siga(:,:,:)
-        INTEGER ::Ix, Iy, Iz,  Jy, L
-        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
-            DO Ix=1, SIZE(m_data%mask,2)
-                DO Iz=1, SIZE(m_data%mask,1)
+        REAL(DP), INTENT(INOUT) :: log_siga(:, :, :)
+        INTEGER ::Ix, Iy, Iz,  L
+        DO Iy=1, SIZE(log_siga, 3)
+            DO Ix=1, SIZE(log_siga, 2)
+                DO Iz=1, SIZE(log_siga, 1)
                     L=m_data%mask(Iz, Ix, Iy)
-                    Jy=Iy-LBOUND(m_data%mask,3)+1
                     IF (L>0) THEN
-                        log_siga(Iz, Ix, Jy)=M_TO_LOG_SIGMA(m_data,  m_ref, L)
-                    ELSE
-                        log_siga(Iz, Ix, Jy)=LOG(m_data%siga(Iz, Ix, Iy))
+                        log_siga(Iz, Ix, Iy)=M_TO_LOG_SIGMA(m_data,  m_ref, L)
                     ENDIF
                 ENDDO
             ENDDO
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE  M_TO_SIGMA(m_data, I, RES)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        INTEGER, INTENT(IN) :: I
-        REAL(DP), INTENT(OUT) :: RES
-        SELECTCASE (m_data%sigma2m)
-            CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_INV(m_data%m(I), m_data%sigma0)
-            CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_INV(m_data%m(I), m_data%u_bnd(I), m_data%l_bnd(I))
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR2_TRANSFORM_INV(m_data%m(I), m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
-            CASE DEFAULT
-                CALL PRINTF_ERR("Unsupported M to Sigma transformation", m_data%sigma2m)
-                STOP 10 
-        ENDSELECT
+    SUBROUTINE  M_TO_SIGMA_1(x, m_data, sig_out)
+        REAL(DP), INTENT(IN) :: x (:)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), INTENT(INOUT) :: sig_out(:, :, :)
+        INTEGER ::Ix, Iy, Iz, L
+        CALL M_TO_LOG_SIGMA_OP(x, m_data%tf_op)
+        DO Iy=1, SIZE(sig_out, 3)
+            DO Ix=1, SIZE(sig_out, 2)
+                DO Iz=1, SIZE(sig_out,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                       sig_out(Iz, Ix, Iy)=EXP(m_data%tf_op%lsg(L))
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE  M_TO_SIGMA_2(m_data, sig_out)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), INTENT(INOUT) :: sig_out(:, :, :)
+        INTEGER ::Ix, Iy, Iz, L
+        CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op)
+        DO Iy=1, SIZE(sig_out, 3)
+            DO Ix=1, SIZE(sig_out, 2)
+                DO Iz=1, SIZE(sig_out,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                       sig_out(Iz, Ix, Iy)=EXP(m_data%tf_op%lsg(L))
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE  SIGMA_TO_M_ALL_1(sig, m_data, m_out)
+        REAL(DP), INTENT(IN) :: sig(:, :, :)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(INOUT) :: m_out(:)
+        INTEGER ::Ix, Iy, Iz, L
+        DO Iy=1, SIZE(sig, 3)
+            DO Ix=1, SIZE(sig, 2)
+                DO Iz=1, SIZE(sig,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        CALL SIGMA_TO_M_ELEM_WISE(sig(Iz, Ix, Iy),&
+                            m_data%tf_op, L,  m_out(L)) 
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE  SIGMA_TO_M_ALL_2(sig, m_data)
+        REAL(DP), INTENT(IN) :: sig(:, :, :)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
+        INTEGER ::Ix, Iy, Iz, L
+        DO Iy=1, SIZE(sig, 3)
+            DO Ix=1, SIZE(sig, 2)
+                DO Iz=1, SIZE(sig,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        CALL SIGMA_TO_M_ELEM_WISE(sig(Iz, Ix, Iy),&
+                            m_data%tf_op, L, m_data%m(L)) 
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE SIGMA_TO_M(siga, m_data, I,  RES) 
-        REAL(DP), INTENT(IN) :: siga
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+    SUBROUTINE SIGMA_TO_M_ELEM_WISE(sig, tf_op, I,  RES) 
+        REAL(DP), INTENT(IN) :: sig
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_op
         INTEGER, INTENT(IN) :: I
         REAL(DP), INTENT(OUT) :: RES
-        SELECTCASE (m_data%sigma2m)
+        SELECTCASE (tf_op%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_FWD(siga, m_data%sigma0)
+                RES=LOG_TRANSFORM_FWD(sig, tf_op%sigma0)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_FWD(siga, m_data%u_bnd(I), m_data%l_bnd(I))
+                RES=LR_TRANSFORM_FWD(sig, tf_op%u_bnd(I), tf_op%l_bnd(I))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR2_TRANSFORM_FWD(siga, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
+                RES=LR2_TRANSFORM_FWD(sig, tf_op%sigma0, tf_op%u_bnd(I), tf_op%l_bnd(I))
             CASE DEFAULT
-                CALL PRINTF_ERR("Unsupported M to Sigma transformation", m_data%sigma2m)
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", tf_op%sigma2m)
+                STOP 10
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE LOG_SIGMA_TO_M_ELEM_WISE(lsig, tf_op, I,  RES) 
+        REAL(DP), INTENT(IN) :: lsig
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_op
+        INTEGER, INTENT(IN) :: I
+        REAL(DP), INTENT(OUT) :: RES
+        REAL(DP) :: sig
+        sig=EXP(lsig)
+        CALL SIGMA_TO_M_ELEM_WISE(sig, tf_op, I,  RES) 
+    ENDSUBROUTINE
+    
+    SUBROUTINE SIGMA_TO_M_ELEM_WISE_ALL(sig, tf_op,  RES) 
+        REAL(DP), INTENT(IN) :: sig(:)
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_op
+        REAL(DP), INTENT(OUT) :: RES(:)
+        SELECTCASE (tf_op%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                RES=LOG_TRANSFORM_FWD(sig, tf_op%sigma0)
+            CASE(M_AS_LOG_RT_SIGMA)
+                RES=LR_TRANSFORM_FWD(sig, tf_op%u_bnd, tf_op%l_bnd)
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+                RES=LR2_TRANSFORM_FWD(sig, tf_op%sigma0, tf_op%u_bnd, tf_op%l_bnd)
+            CASE DEFAULT
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", tf_op%sigma2m)
+                STOP 10
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE LOG_SIGMA_TO_M_ELEM_WISE_ALL(sig, tf_op,  RES) 
+        REAL(DP), INTENT(IN) :: sig(:)
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_op
+        REAL(DP), INTENT(OUT) :: RES(:)
+        RES=EXP(sig)
+        SELECTCASE (tf_op%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                RES=LOG_TRANSFORM_FWD(RES, tf_op%sigma0)
+            CASE(M_AS_LOG_RT_SIGMA)
+                RES=LR_TRANSFORM_FWD(RES, tf_op%u_bnd, tf_op%l_bnd)
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+                RES=LR2_TRANSFORM_FWD(RES, tf_op%sigma0, tf_op%u_bnd, tf_op%l_bnd)
+            CASE DEFAULT
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", tf_op%sigma2m)
+                STOP 10
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE LOG_SIGMA_TO_M_ELEM_WISE_INP(tf_op,  lsig) 
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_op
+        REAL(DP), INTENT(INOUT) :: lsig(:)
+        IF (tf_op%sigma2m == M_AS_LOG_SIGMA) RETURN
+        lsig=EXP(lsig)
+        SELECTCASE (tf_op%sigma2m)
+            CASE(M_AS_LOG_RT_SIGMA)
+                lsig=LR_TRANSFORM_FWD(lsig, tf_op%u_bnd, tf_op%l_bnd)
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+                lsig=LR2_TRANSFORM_FWD(lsig, tf_op%sigma0, tf_op%u_bnd, tf_op%l_bnd)
+            CASE DEFAULT
+                CALL PRINTF_ERR("Unsupported M to Sigma transformation", tf_op%sigma2m)
                 STOP 10
         ENDSELECT
     ENDSUBROUTINE
 
-    SUBROUTINE CMP_M_VALS(Nm_loc, m1, m2, m_data, nrm2)
-        INTEGER, INTENT(IN) :: Nm_loc(2)
-        REAL(DP), INTENT(IN) :: m1(Nm_loc(1):), m2(Nm_loc(1):)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        REAL(DP), INTENT(OUT) :: nrm2(3)
-        INTEGER :: I, L1
-        REAL(DP) :: sg1, sg2, x1, x2
-        nrm2=R_ZERO
-        L1=MIN(Nm_loc(2), size(m_data%m))
-        DO I=Nm_loc(1), L1
-            x1=m1(I)
-            x2=m2(I)
-            IF (ALLOCATED(m_data%m_weights)) THEN
-                x1=x1*m_data%m_weights(I)
-                x2=x2*m_data%m_weights(I)
-            ENDIF
-            SELECTCASE (m_data%sigma2m)
-                CASE(M_AS_LOG_SIGMA)
-                    sg1=LOG_TRANSFORM_INV(x1, m_data%sigma0)
-                    sg2=LOG_TRANSFORM_INV(x2, m_data%sigma0)
-                CASE(M_AS_LOG_RT_SIGMA)
-                    sg1=LR_TRANSFORM_INV(x1, m_data%u_bnd(I), m_data%l_bnd(I))
-                    sg2=LR_TRANSFORM_INV(x2, m_data%u_bnd(I), m_data%l_bnd(I))
-                CASE(M_AS_LOG_RT_LOG_SIGMA)
-                    sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
-                    sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
-                CASE DEFAULT
-                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
-                    STOP 10
-            ENDSELECT
-            nrm2(1)=nrm2(1)+sg1**2
-            nrm2(2)=nrm2(2)+sg2**2
-            nrm2(3)=nrm2(3)+(sg1-sg2)**2
-        ENDDO
-        DO I=L1+1, size(m1)
-            nrm2(1)=nrm2(1)+m1(I)**2
-            nrm2(2)=nrm2(2)+m2(I)**2
-            nrm2(3)=nrm2(3)+(m1(I)-m2(I))**2
-        ENDDO
-    ENDSUBROUTINE
-
-    SUBROUTINE CMP_CONDUCTIVITIES(m1, m2, m_data, cmp)
+    SUBROUTINE CMP_CONDUCTIVITIES(m1, m2, tf_op, cmp)
         REAL(DP), INTENT(IN) :: m1(:), m2(:)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        REAL(DP), INTENT(OUT) :: cmp(4)
-        INTEGER :: I 
-        REAL(DP) :: sg1, sg2, x1, x2, tmp
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(INOUT) :: tf_op
+        REAL(DP), INTENT(OUT) :: cmp(3)
+        REAL(DP), ALLOCATABLE :: sg1(:), sg2(:)
+        ALLOCATE(sg1(SIZE(m1)))
+        ALLOCATE(sg2(SIZE(m2)))
+        CALL M_TO_LOG_SIGMA_OP(m1, tf_op, sg1)
+        CALL M_TO_LOG_SIGMA_OP(m2, tf_op, sg2)
+        sg1=EXP(sg1)
+        sg2=EXP(sg2)
         cmp=R_ZERO
-        tmp=R_ZERO
-        DO I=1, m_data%L
-            x1=m1(I)
-            x2=m2(I)
-            SELECTCASE (m_data%sigma2m)
-                CASE(M_AS_LOG_SIGMA)
-                    sg1=LOG_TRANSFORM_INV(x1, m_data%sigma0)
-                    sg2=LOG_TRANSFORM_INV(x2, m_data%sigma0)
-                CASE(M_AS_LOG_RT_SIGMA)
-                    sg1=LR_TRANSFORM_INV(x1, m_data%u_bnd(I), m_data%l_bnd(I))
-                    sg2=LR_TRANSFORM_INV(x2, m_data%u_bnd(I), m_data%l_bnd(I))
-                CASE(M_AS_LOG_RT_LOG_SIGMA)
-                    sg1=LR2_TRANSFORM_INV(x1, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
-                    sg2=LR2_TRANSFORM_INV(x2, m_data%sigma0, m_data%u_bnd(I), m_data%l_bnd(I))
-                CASE DEFAULT
-                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
-                    STOP 10
-            ENDSELECT
-            cmp(1)=MAX(ABS(sg1-sg2), cmp(1))
-            cmp(2)=MAX(ABS(sg1/sg2-R_ONE), cmp(2))
-            tmp=tmp+sg1**2*m_data%m_volume(I)
-            cmp(3)=cmp(3)+(sg1-sg2)**2*m_data%m_volume(I)
-        ENDDO
-        cmp(4)=cmp(3)/tmp
-        cmp(3:4)=SQRT(cmp(3:4))
-    ENDSUBROUTINE
-
-    SUBROUTINE UPDATE_M_BY_Sigma(siga, m_data, m_vals) !Integral average if necessary
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        REAL(DP), INTENT(IN) :: siga(1:,1:, LBOUND(m_data%mask,3):)
-        REAL(DP),  INTENT(INOUT) :: m_vals(:)
-        INTEGER ::Iz, Ix, Iy, L
-        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
-            DO Ix=1, SIZE(m_data%mask,2)
-                DO Iz=1, SIZE(m_data%mask,1)
-                    L=m_data%mask(Iz, Ix, Iy)
-                    IF (L>0) THEN
-                       CALL SIGMA_TO_M(siga(Iz, Ix, Iy), m_data, L, m_vals(L) )
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
+        cmp(1)=MAXVAL(ABS(sg1-sg2))
+        cmp(2)=MAXVAL(ABS(sg1/sg2-R_ONE))
+        cmp(3)=MAXVAL(ABS(sg1-sg2))
     ENDSUBROUTINE
 
     FUNCTION M_TO_LOG_SIGMA_1(m_data, L) RESULT(RES)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
-        SELECTCASE (m_data%sigma2m)
+        SELECTCASE (m_data%tf_op%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
                 RES=m_data%m(L)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LOG(LR_TRANSFORM_INV(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L)))
+                RES=LOG(LR_TRANSFORM_INV(m_data%m(L), m_data%tf_op%u_bnd(L), &
+                    m_data%tf_op%l_bnd(L)))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR_TRANSFORM_INV(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=LOG(LR_TRANSFORM_INV(m_data%m(L), m_data%tf_op%u_bnd(L),&
+                    m_data%tf_op%l_bnd(L)))
         ENDSELECT
     ENDFUNCTION
 
     FUNCTION M_TO_LOG_SIGMA_2(m_data, m0, L) RESULT(RES)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: m0(:)
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
-        SELECTCASE (m_data%sigma2m)
+        SELECTCASE (m_data%tf_op%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
                 RES=m0(L)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LOG(LR_TRANSFORM_INV(m0(L), m_data%u_bnd(L), m_data%l_bnd(L)))
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR_TRANSFORM_INV(m0(L), m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=LOG(LR_TRANSFORM_INV(m0(L), m_data%tf_op%u_bnd(L), &
+                    m_data%tf_op%l_bnd(L)))                              
+            CASE(M_AS_LOG_RT_LOG_SIGMA)                                    
+                RES=LOG(LR_TRANSFORM_INV(m0(L), m_data%tf_op%u_bnd(L),&
+                    m_data%tf_op%l_bnd(L)))
         ENDSELECT
     ENDFUNCTION
+    
+    SUBROUTINE M_TO_LOG_SIGMA_ELEM_WISE_1(m_in, tf_op,  lsg) 
+        REAL(DP), INTENT(IN) :: m_in(:)
+        TYPE (TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_op
+        REAL(DP), INTENT(OUT) :: lsg(:)
+        SELECTCASE (tf_op%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                lsg=m_in
+            CASE(M_AS_LOG_RT_SIGMA)
+                lsg=LOG(LR_TRANSFORM_INV(m_in, tf_op%u_bnd, tf_op%l_bnd))
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+                lsg=LOG(LR_TRANSFORM_INV(m_in, tf_op%u_bnd, tf_op%l_bnd))
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE M_TO_LOG_SIGMA_ELEM_WISE_2(m_in, tf_op) 
+        REAL(DP), INTENT(IN) :: m_in(:)
+        TYPE (TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(INOUT) :: tf_op
+        SELECTCASE (tf_op%sigma2m)
+            CASE(M_AS_LOG_SIGMA) 
+                tf_op%lsg=m_in
+            CASE(M_AS_LOG_RT_SIGMA)
+                tf_op%lsg=LOG(LR_TRANSFORM_INV(m_in, tf_op%u_bnd, tf_op%l_bnd))
+            CASE(M_AS_LOG_RT_LOG_SIGMA)
+                tf_op%lsg=LOG(LR_TRANSFORM_INV(m_in, tf_op%u_bnd, tf_op%l_bnd))
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE M_TO_LOG_SIGMA_OP_1(m_in, tf_op,  lsg) 
+        REAL(DP), INTENT(IN) :: m_in(:)
+        TYPE (TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(INOUT) :: tf_op
+        REAL(DP), INTENT(OUT) :: lsg(:)
+        CALL M_TO_LOG_SIGMA_ELEM_WISE(m_in, tf_op, lsg)
+        IF ( .NOT. ASSOCIATED(tf_op%APPLY_NL_TRANSFORM)) RETURN
+        CALL tf_op%APPLY_NL_TRANSFORM(tf_op%t_data, lsg)
+    ENDSUBROUTINE
+    
+    SUBROUTINE M_TO_LOG_SIGMA_OP_2(m_in, tf_op) 
+        REAL(DP), INTENT(IN) :: m_in(:)
+        TYPE (TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(INOUT) :: tf_op
+        CALL M_TO_LOG_SIGMA_ELEM_WISE(m_in, tf_op)
+        IF ( .NOT. ASSOCIATED(tf_op%APPLY_NL_TRANSFORM)) RETURN
+        CALL tf_op%APPLY_NL_TRANSFORM(tf_op%t_data, tf_op%lsg)
+    ENDSUBROUTINE
+    
 
     FUNCTION DER_LOG_SIGMA_BY_M(m_data, L) RESULT(RES)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
         REAL(DP) :: f, df
-        CALL M_TO_SIGMA(m_data, L, f)
+        f=M_TO_LOG_SIGMA(m_data, L)
+        f=EXP(f)
         df=Diff_Sigma_By_M(m_data, L)
         RES=df/f
     ENDFUNCTION
 
     FUNCTION SECOND_DER_LOG_SIGMA_BY_M(m_data, L) RESULT(RES)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
-        SELECTCASE (m_data%sigma2m)
+        SELECTCASE (m_data%tf_op%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
                 RES=R_ZERO
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=DER_2_LOG_LR_TRANSFORM_INV(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=DER_2_LOG_LR_TRANSFORM_INV(m_data%m(L), &
+                    m_data%tf_op%u_bnd(L), m_data%tf_op%l_bnd(L))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
+                CALL LOGGER_ERROR('Unsupported option !!')
+                CALL PRINTF_ERR('File: '//__FILE__//' line:', __LINE__)
+                STOP 11
         ENDSELECT
     ENDFUNCTION
 
 
-    FUNCTION GET_M_BY_SIGMA(sig, m_data) RESULT(RES)
-        REAL(DP), INTENT(IN) :: sig
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        REAL(DP) :: RES
-        SELECTCASE (m_data%sigma2m)
-            CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_FWD(sig, m_data%sigma0)
-            CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_FWD(sig, m_data%max_m, m_data%min_m)
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR2_TRANSFORM_FWD(sig, m_data%sigma0, m_data%max_m, m_data%min_m)
-        ENDSELECT
-    ENDFUNCTION
-
-
-
-    SUBROUTINE M_2_M_DATA(m, tp_in, m_data) 
+    SUBROUTINE M_2_M_DATA_1(m, tp_in, m_data) 
         REAL(DP), INTENT(IN) :: m(:)
         INTEGER, INTENT(IN) :: tp_in
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        REAL(DP), ALLOCATABLE  :: sig(:)
-        REAL(DP), ALLOCATABLE  :: u_bnd(:), l_bnd(:)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
 
-        IF (tp_in==m_data%sigma2m) THEN
+        IF (tp_in==m_data%TF_op%sigma2m) THEN
             m_data%m=m
             RETURN
-        ELSEIF (tp_in==M_AS_LOG_RT_SIGMA .AND. m_data%sigma2m /= M_AS_LOG_RT_SIGMA) THEN
-            ALLOCATE(sig(SIZE(m)))
-            ALLOCATE(u_bnd(SIZE(m)))
-            ALLOCATE(l_bnd(SIZE(m)))
-            u_bnd=LOG_TRANSFORM_INV(m_data%u_bnd, m_data%sigma0)
-            l_bnd=LOG_TRANSFORM_INV(m_data%l_bnd, m_data%sigma0)
-            sig=LR_TRANSFORM_INV(m, u_bnd, l_bnd)
-        ELSE
-            ALLOCATE(sig(SIZE(m)))
-            SELECTCASE (tp_in)
-                CASE(M_AS_LOG_SIGMA)
-                    sig=LOG_TRANSFORM_INV(m, m_data%sigma0)
-                CASE(M_AS_LOG_RT_LOG_SIGMA)
-                    sig=LR2_TRANSFORM_INV(m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
-                CASE DEFAULT
-                    CALL PRINTF_ERR("Unsupported M to Sigma transformation: ", m_data%sigma2m)
-                    STOP 10
-            ENDSELECT
         ENDIF
 
-        SELECTCASE (m_data%sigma2m)
-            CASE(M_AS_LOG_SIGMA) 
-                m_data%m=LOG_TRANSFORM_FWD(sig, m_data%sigma0)
-            CASE(M_AS_LOG_RT_SIGMA)
-                m_data%m=LR_TRANSFORM_FWD(sig, m_data%u_bnd, m_data%l_bnd)
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                m_data%m =LR2_TRANSFORM_FWD(sig, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
-        ENDSELECT
+        IF (tp_in==M_AS_LOG_SIGMA) THEN
+            CALL LOG_SIGMA_TO_M(m, m_data%tf_op, m_data%m)
+        ENDIF
+        CALL PRINTF_ERR("Not enough information to transform M between types: ", [tp_in,  m_data%tf_op%sigma2m])
+        STOP 10
+    ENDSUBROUTINE
+
+    SUBROUTINE M_2_M_1(m, tf_in, tf_out, m_out) 
+        REAL(DP), INTENT(IN) :: m(:)
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_in
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_out
+        REAL(DP), INTENT(OUT) :: m_out(:)
+        
+        IF (tf_in%sigma2m==tf_out%sigma2m) THEN
+            m_out=m
+            RETURN
+        ENDIF
+        CALL M_TO_LOG_SIGMA_ELEM_WISE(m, tf_in, m_out)
+        CALL LOG_SIGMA_TO_M(m, tf_out, m_out)
+    ENDSUBROUTINE
+    
+    SUBROUTINE M_2_M_2(m_data_in,  m_data_out) 
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data_in
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data_out
+        CALL M_2_M_1(m_data_in%m, m_data_in%tf_op, &
+            m_data_out%tf_op, m_data_out%m)
     ENDSUBROUTINE
 
 
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
     ELEMENTAL FUNCTION LOG_TRANSFORM_INV(v, sig0) RESULT(x)
         REAL(DP), INTENT(IN) :: v, sig0
@@ -595,170 +648,159 @@ CONTAINS
         RES=RES*LOG_TRANSFORM_INV_DER_V(a, sig0) 
     ENDFUNCTION
 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
     FUNCTION Diff_Sigma_By_M(m_data, L) RESULT(RES)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
-        SELECTCASE (m_data%sigma2m)
+        SELECTCASE (m_data%tf_op%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_INV_DER_V(m_data%m(L), m_data%sigma0)
+                RES=LOG_TRANSFORM_INV_DER_V(m_data%m(L), m_data%tf_op%sigma0)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_INV_DER_V(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=LR_TRANSFORM_INV_DER_V(m_data%m(L), &
+                    m_data%tf_op%u_bnd(L), m_data%tf_op%l_bnd(L))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
-                RES=LR2_TRANSFORM_INV_DER_V(m_data%m(L), m_data%sigma0, m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=LR2_TRANSFORM_INV_DER_V(m_data%m(L), m_data%tf_op%sigma0, &
+                    m_data%tf_op%u_bnd(L), m_data%tf_op%l_bnd(L))
         ENDSELECT
     ENDFUNCTION
 
     FUNCTION Diff2_Sigma_By_M2(m_data, L) RESULT(RES)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: L
         REAL(DP) :: RES
-        SELECTCASE (m_data%sigma2m)
+        SELECTCASE (m_data%tf_op%sigma2m)
             CASE(M_AS_LOG_SIGMA) 
-                RES=LOG_TRANSFORM_INV_DER_V(m_data%m(L), m_data%sigma0)
+                RES=LOG_TRANSFORM_INV_DER_V(m_data%m(L), m_data%tf_op%sigma0)
             CASE(M_AS_LOG_RT_SIGMA)
-                RES=LR_TRANSFORM_INV_DER2_V2(m_data%m(L), m_data%u_bnd(L), m_data%l_bnd(L))
+                RES=LR_TRANSFORM_INV_DER2_V2(m_data%m(L), & 
+                    m_data%tf_op%u_bnd(L), m_data%tf_op%l_bnd(L))
             CASE(M_AS_LOG_RT_LOG_SIGMA)
+                CALL LOGGER_ERROR('Unsupported option !!')
+                CALL PRINTF_ERR('File: '//__FILE__//' line:', __LINE__)
+                STOP 11
         ENDSELECT
     ENDFUNCTION
     
-    SUBROUTINE LOAD_MODEL_DATA_FNAME(fname, mpi, m_data, D, m0)
+    SUBROUTINE LOAD_MODEL_DATA_FNAME(fname,  m_data, D, m0)
         CHARACTER(len=*), INTENT(IN) :: fname
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
         REAL(DP), INTENT(INOUT), ALLOCATABLE, OPTIONAL :: m0(:)
         INTEGER(HID_T) :: file_id
-        CALL OPEN_FILE_RD(fname, file_id, mpi)
+        CALL OPEN_FILE_RD(fname, file_id)
         IF (PRESENT(m0)) THEN
-            CALL LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D, m0)
+            CALL LOAD_MODEL_DATA_FID(file_id, M_REF_NAME,  m_data, D)
+            IF (ALLOCATED(m_data%m)) THEN
+                ALLOCATE(m0(m_data%L))
+                m0=m_data%m
+            ENDIF
+            CALL LOAD_MODEL_DATA_FID(file_id, M_NAME,  m_data, D)
+            IF ( .NOT. ALLOCATED(m0)) THEN
+                ALLOCATE(m0(m_data%L))
+                m0=m_data%m
+            ENDIF
         ELSE
-            CALL LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D)
+            CALL LOAD_MODEL_DATA_FID(file_id, M_NAME, m_data, D)
         ENDIF
 
-        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
+    
+    SUBROUTINE LOAD_MODEL_DATA_FNAME_DS(fname, ds_nm,  m_data, D)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        CHARACTER(len=*), INTENT(IN) :: ds_nm
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
+        INTEGER(HID_T) :: file_id
+        CALL OPEN_FILE_RD(fname, file_id)
+        CALL LOAD_MODEL_DATA_FID(file_id, ds_nm, m_data, D)
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_MODEL_DATA_FID(file_id, mpi, m_data, D, m0)
+    SUBROUTINE LOAD_MODEL_DATA_FID(file_id, m_ds,  m_data, D)
         INTEGER(HID_T), INTENT(IN) :: file_id
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        CHARACTER(len=*), INTENT(IN) :: m_ds
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
         REAL(DP), INTENT(INOUT), ALLOCATABLE :: D(:,:,:)
-        REAL(DP), INTENT(INOUT), ALLOCATABLE, OPTIONAL :: m0(:)
-        INTEGER :: L, MV, sig2m_file, sig2m_solver
+        INTEGER :: L, sig2m_file, sig2m_solver
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP) :: tf_op_f
+        REAL(DP), ALLOCATABLE :: m(:)
         LOGICAL:: sig2m_leg
-        LOGICAL :: chk_w, chk_m0, chk_mw
-        TYPE(BND_TYPE) :: u_bnd, l_bnd
-        CALL READ_ARRAY(file_id, MASK_NAME, mpi, m_data%mask)
-        CALL GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
+        CALL READ_ARRAY(file_id, MASK_NAME, m_data%mask)
         
         L=MAXVAL(m_data%mask)
-        IF (mpi%comm_size>1)   CALL GET_MAX(L, mpi%comm)
         m_data%L=L
+
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m)
-        IF (ALLOCATED(m_data%u_bnd)) DEALLOCATE(m_data%u_bnd)
-        IF (ALLOCATED(m_data%l_bnd)) DEALLOCATE(m_data%l_bnd)
-        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
+        IF (ALLOCATED(m_data%tf_op%u_bnd)) DEALLOCATE(m_data%tf_op%u_bnd)
+        IF (ALLOCATED(m_data%tf_op%l_bnd)) DEALLOCATE(m_data%tf_op%l_bnd)
+        
+        IF (ALLOCATED(m_data%u_bnd_sig)) DEALLOCATE(m_data%u_bnd_sig)
+        IF (ALLOCATED(m_data%l_bnd_sig)) DEALLOCATE(m_data%l_bnd_sig)
 
         ALLOCATE(m_data%m(1:L))
-        ALLOCATE(m_data%u_bnd(L))
-        ALLOCATE(m_data%l_bnd(L))
+        ALLOCATE(m_data%u_bnd_sig(L))
+        ALLOCATE(m_data%l_bnd_sig(L))
 
-        IF (mpi%master) THEN
-            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig0_NAME, m_data%sigma0)
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig0_NAME, m_data%tf_op%sigma0)
             
-            sig2m_file=-1
-            CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig2M_NAME, sig2m_file)
-            sig2m_leg=sig2m_file ==-1
+        sig2m_file=-1
+        CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig2M_NAME, sig2m_file)
+        sig2m_leg=sig2m_file ==-1
            
-            IF (sig2m_leg) sig2m_file=TRY_TO_GUESS_SIGMA_2_M(file_id)
-            IF (ALLOCATED(D)) THEN
-                IF (OBJECT_EXISTS(file_id, D_E_nm)) THEN
-                    CALL READ_ARRAY(file_id, D_E_nm, D)
-                ENDIF
+        IF (sig2m_leg) sig2m_file=TRY_TO_GUESS_SIGMA_2_M(file_id)
+        tf_op_f%sigma2m=sig2m_file
+        IF (ALLOCATED(D)) THEN
+            IF (OBJECT_EXISTS(file_id, D_E_nm)) THEN
+                CALL READ_ARRAY(file_id, D_E_nm, D)
             ENDIF
-            sig2m_solver=m_data%sigma2m
-            IF (sig2m_file >= M_AS_LOG_SIGMA  ) THEN
-                CALL PRINT_M_PARAMETRIZATION(sig2m_file, 'input')
-            ELSE
-                CALL PRINTF_LOG('Assumed M parametrtization in input file: ', sig2m_file)
-            ENDIF
-
-            CALL GET_BND_DATA(file_id, L, 'MAX',  m_data%sigma0,  sig2m_file, m_data%max_m, u_bnd)
-            CALL GET_BND_DATA(file_id, L, 'MIN',  m_data%sigma0,  sig2m_file, m_data%min_m, l_bnd)
-            IF (sig2m_file==sig2m_solver) THEN
-                m_data%u_bnd=u_bnd%val
-                m_data%l_bnd=l_bnd%val
-            ELSEIF (sig2m_file/=M_AS_LOG_RT_SIGMA .AND. sig2m_solver/=M_AS_LOG_RT_SIGMA) THEN
-                m_data%u_bnd=u_bnd%val
-                m_data%l_bnd=l_bnd%val
-            ELSEIF (u_bnd%IS_SIGMA) THEN
-                m_data%u_bnd=LOG_TRANSFORM_FWD(u_bnd%val, m_data%sigma0)
-                m_data%l_bnd=LOG_TRANSFORM_FWD(l_bnd%val, m_data%sigma0)
-            ELSE
-                m_data%u_bnd=LOG_TRANSFORM_INV(u_bnd%val, m_data%sigma0)
-                m_data%l_bnd=LOG_TRANSFORM_INV(l_bnd%val, m_data%sigma0)
-            ENDIF
-
-            CALL GET_M_VALUES(file_id, L, sig2m_file, u_bnd, l_bnd,  m_data)
-
-            IF (OBJECT_EXISTS(file_id, M_WEIGHTS_NAME)) THEN
-                ALLOCATE(m_data%m_weights(1:L))
-                CALL READ_ARRAY(file_id, M_WEIGHTS_NAME, m_data%m_weights)
-                m_data%m=m_data%m/m_data%m_weights
-                IF (m_data%sigma2m==M_AS_LOG_SIGMA) THEN
-                    m_data%u_bnd=m_data%u_bnd/m_data%m_weights
-                    m_data%l_bnd=m_data%l_bnd/m_data%m_weights
-                ENDIF
-                chk_mw=.TRUE.
-            ELSE
-                chk_mw=.FALSE.
-            ENDIF
-            chk_w=OBJECT_EXISTS(file_id, SW_NAME)
-            chk_m0=OBJECT_EXISTS(file_id, M_REF_NAME)
         ENDIF
-        
-        CALL BROADCAST(chk_mw, mpi)
-        CALL BROADCAST(chk_w, mpi)
-        CALL BROADCAST(chk_m0, mpi)
-        
-        IF (chk_mw) THEN
-            IF (.NOT. mpi%master) THEN
-                ALLOCATE(m_data%m_weights(1:L))
-            ENDIF
-            CALL BROADCAST(m_data%m_weights, mpi)
-        ENDIF
-
-        IF (chk_m0 .AND. PRESENT(m0)) THEN
-            ALLOCATE(m0(L))
-            IF (mpi%master) THEN
-                CALL GET_M_VALUES(file_id, L, sig2m_file, u_bnd, l_bnd,  m_data, m0)
-            ENDIF
-            CALL BROADCAST(m0, mpi)
-        ENDIF
-
-        CALL BROADCAST(m_data%u_bnd, mpi)
-        CALL BROADCAST(m_data%l_bnd, mpi)
-
-        IF (SIZE(m_data%mask)>0) THEN
-            MV=MINVAL(m_data%mask)
+        sig2m_solver=m_data%tf_op%sigma2m
+        IF (sig2m_file >= M_AS_LOG_SIGMA  ) THEN
+            CALL PRINT_M_PARAMETRIZATION(sig2m_file, 'input')
         ELSE
-            MV=1
-        ENDIF
-        
-        IF (mpi%comm_size>1)  CALL GET_MIN(MV, mpi%comm)
-        IF (MV<0) THEN
-            CALL READ_ARRAY(file_id, Siga_NAME, mpi, m_data%siga)
-            CALL GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
-        ENDIF
-        IF (chk_w) THEN
-            CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
-            CALL READ_ARRAY(file_id, SW_NAME, mpi, m_data%cell_weights)
+            CALL PRINTF_LOG('Assumed M parametrtization in input file: ', sig2m_file)
         ENDIF
 
-        CALL BROADCAST(m_data%m, mpi)
-        CALL BROADCAST(m_data%sigma0, mpi)
-        CALL BROADCAST(m_data%sigma2m, mpi)
+        CALL LOAD_BND_DATA(file_id, 'MAX', m_data%mask, m_data%tf_op%sigma0, &
+            m_data%L, m_data%u_bnd_sig)
+        CALL LOAD_BND_DATA(file_id, 'MIN', m_data%mask, m_data%tf_op%sigma0, &
+            m_data%L, m_data%l_bnd_sig)
+        
+        IF (m_data%tf_op%sigma2m/=M_AS_LOG_SIGMA) THEN
+            ALLOCATE(m_data%tf_op%u_bnd(L))
+            ALLOCATE(m_data%tf_op%l_bnd(L))
+            IF (m_data%tf_op%sigma2m==M_AS_LOG_RT_SIGMA) THEN
+                m_data%tf_op%u_bnd=m_data%u_bnd_sig
+                m_data%tf_op%l_bnd=m_data%l_bnd_sig
+            ELSEIF (m_data%tf_op%sigma2m==M_AS_LOG_RT_LOG_SIGMA) THEN
+                m_data%tf_op%u_bnd=LOG(m_data%u_bnd_sig)
+                m_data%tf_op%l_bnd=LOG(m_data%l_bnd_sig)
+            ENDIF
+        ENDIF
+        IF (tf_op_f%sigma2m/=M_AS_LOG_SIGMA) THEN
+            ALLOCATE(tf_op_f%u_bnd(L))
+            ALLOCATE(tf_op_f%l_bnd(L))
+            IF (tf_op_f%sigma2m==M_AS_LOG_RT_SIGMA) THEN
+                tf_op_f%u_bnd=m_data%u_bnd_sig
+                tf_op_f%l_bnd=m_data%l_bnd_sig
+            ELSEIF (tf_op_f%sigma2m==M_AS_LOG_RT_LOG_SIGMA) THEN
+                tf_op_f%u_bnd=LOG(m_data%u_bnd_sig)
+                tf_op_f%l_bnd=LOG(m_data%l_bnd_sig)
+            ENDIF
+        ENDIF
+
+        IF (OBJECT_EXISTS(file_id, m_ds)) THEN
+            ALLOCATE(m(L))
+            CALL READ_ARRAY(file_id, m_ds,  m)
+            CALL M_TO_M(m, tf_op_f, m_data%tf_op, m_data%m)
+        ELSE
+            DEALLOCATE(m_data%m)
+        ENDIF
+        
     ENDSUBROUTINE
 
     FUNCTION TRY_TO_GUESS_SIGMA_2_M(file_id) RESULT(RES)
@@ -773,137 +815,7 @@ CONTAINS
         IF (OBJECT_EXISTS(file_id, MIN_M_NAME)) RES=MAX(RES, M_AS_LOG_SIGMA)
     ENDFUNCTION
 
-    SUBROUTINE GET_BND_DATA(file_id, L, mm,  sig0, s2m_inp, def_sig_val, bnd)
-        INTEGER(HID_T), INTENT(IN) :: file_id
-        INTEGER, INTENT(IN) :: L
-        CHARACTER(len=*), INTENT(IN) :: mm
-        REAL(DP), INTENT(IN) :: sig0
-        INTEGER, INTENT(IN) ::  s2m_inp
-        REAL(DP), INTENT(IN) :: def_sig_val
-        TYPE(BND_TYPE), INTENT(INOUT) :: bnd
-        CHARACTER(len=MAX(LEN_TRIM(MAX_M_NAME), LEN_TRIM(MAX_SIGMA_NAME), LEN_TRIM(mm))) :: ds_bnd
-
-        IF (ALLOCATED(bnd%val)) DEALLOCATE(bnd%val)
-        ds_bnd=MAX_M_NAME
-        ds_bnd(1:3)=mm
-        CALL LOAD_BND_DATA(file_id, ds_bnd, L, bnd%val )
-        IF (ALLOCATED(bnd%val)) THEN
-            bnd%IS_SIGMA=.FALSE.
-            IF (s2m_inp==M_AS_LOG_RT_SIGMA) THEN
-                bnd%val=LOG_TRANSFORM_INV(bnd%val, sig0)
-                bnd%IS_SIGMA=.TRUE.
-            ENDIF
-            RETURN
-        ENDIF
-
-        ds_bnd=MAX_SIGMA_NAME
-        ds_bnd(1:3)=mm
-        CALL LOAD_BND_DATA(file_id, ds_bnd, L, bnd%val )
-        IF (ALLOCATED(bnd%val)) THEN
-            bnd%IS_SIGMA=.TRUE.
-            IF (s2m_inp/=M_AS_LOG_RT_SIGMA) THEN
-                bnd%val=LOG_TRANSFORM_FWD(bnd%val, sig0)
-                bnd%IS_SIGMA=.FALSE.
-            ENDIF
-            RETURN
-        ENDIF
-
-        ALLOCATE(bnd%val(1:L))
-        SELECTCASE (s2m_inp)
-            CASE(M_AS_LOG_SIGMA)
-                bnd%val=LOG_TRANSFORM_FWD(def_sig_val, sig0)
-                bnd%IS_SIGMA=.FALSE.
-            CASE(M_AS_LOG_RT_SIGMA)
-                bnd%val=def_sig_val
-                bnd%IS_SIGMA=.TRUE.
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                bnd%val=LOG_TRANSFORM_FWD(def_sig_val, sig0)
-                bnd%IS_SIGMA=.FALSE.
-        ENDSELECT
-    ENDSUBROUTINE
         
-
-    SUBROUTINE GET_M_VALUES(file_id, L, s2m_file, u_bnd, l_bnd,  m_data, m0)
-        INTEGER(HID_T), INTENT(IN) :: file_id
-        INTEGER, INTENT(IN) :: L
-        INTEGER, INTENT(IN) :: s2m_file
-        TYPE(BND_TYPE), INTENT(INOUT) :: u_bnd
-        TYPE(BND_TYPE), INTENT(INOUT) :: l_bnd
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        REAL(DP), INTENT(INOUT),  OPTIONAL :: m0(:)
-        REAL(DP),  ALLOCATABLE :: m(:)
-
-        ALLOCATE(m(L))
-        IF (PRESENT(m0)) THEN
-            CALL READ_ARRAY(file_id, M_REF_NAME,   m)
-        ELSE
-            CALL READ_ARRAY(file_id, M_NAME,   m)
-        ENDIF
-
-        SELECTCASE (s2m_file)
-            CASE(M_AS_LOG_SIGMA)
-                m=LOG_TRANSFORM_INV(m, m_data%sigma0)
-            CASE(M_AS_LOG_RT_SIGMA)
-                m=LR_TRANSFORM_INV(m, u_bnd%val, l_bnd%val)
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                m=LR2_TRANSFORM_INV(m, m_data%sigma0, u_bnd%val, l_bnd%val)
-            CASE DEFAULT
-                m=LOG_TRANSFORM_INV(m, m_data%sigma0)
-        ENDSELECT
-
-        IF (PRESENT(m0)) THEN
-            SELECTCASE (m_data%sigma2m)
-                CASE(M_AS_LOG_SIGMA) 
-                    m0=LOG_TRANSFORM_FWD(m, m_data%sigma0)
-                CASE(M_AS_LOG_RT_SIGMA)
-                    m0=LR_TRANSFORM_FWD(m, m_data%u_bnd, m_data%l_bnd)
-                CASE(M_AS_LOG_RT_LOG_SIGMA)
-                    m0=LR2_TRANSFORM_FWD(m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
-            ENDSELECT
-        ELSE
-            SELECTCASE (m_data%sigma2m)
-                CASE(M_AS_LOG_SIGMA) 
-                    m_data%m=LOG_TRANSFORM_FWD(m, m_data%sigma0)
-                CASE(M_AS_LOG_RT_SIGMA)
-                    m_data%m=LR_TRANSFORM_FWD(m, m_data%u_bnd, m_data%l_bnd)
-                CASE(M_AS_LOG_RT_LOG_SIGMA)
-                    m_data%m=LR2_TRANSFORM_FWD(m, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
-            ENDSELECT
-        ENDIF
-
-    ENDSUBROUTINE
-
-    SUBROUTINE GET_M_REFERENCE(file_id, L, s2m,  m_data, m0)
-        INTEGER(HID_T), INTENT(IN) :: file_id
-        INTEGER, INTENT(IN) :: L
-        INTEGER, INTENT(IN) :: s2m
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        REAL(DP), INTENT(INOUT), ALLOCATABLE :: m0(:)
-
-        IF (ALLOCATED(m0)) DEALLOCATE(m0)
-        ALLOCATE(m0(L))
-        CALL READ_ARRAY(file_id, M_REF_NAME,   m0)
-        SELECTCASE (s2m)
-            CASE(M_AS_LOG_SIGMA)
-                m0=LOG_TRANSFORM_INV(m0, m_data%sigma0)
-            CASE(M_AS_LOG_RT_SIGMA)
-                m0=LR_TRANSFORM_INV(m0, m_data%u_bnd, m_data%l_bnd)
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                 m0=LR2_TRANSFORM_INV(m0, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
-             CASE DEFAULT
-                m0=LOG_TRANSFORM_INV(m0, m_data%sigma0)
-        ENDSELECT
-
-        SELECTCASE (m_data%sigma2m)
-            CASE(M_AS_LOG_SIGMA) 
-                m0=LOG_TRANSFORM_FWD(m0, m_data%sigma0)
-            CASE(M_AS_LOG_RT_SIGMA)
-                m0=LR_TRANSFORM_FWD(m0, m_data%u_bnd, m_data%l_bnd)
-            CASE(M_AS_LOG_RT_LOG_SIGMA)
-                m0=LR2_TRANSFORM_FWD(m0, m_data%sigma0, m_data%u_bnd, m_data%l_bnd)
-        ENDSELECT
-
-    ENDSUBROUTINE
 
     SUBROUTINE LOAD_M_VALUES_BY_FNAME(fname, m_val, m_type, mf)
         CHARACTER(len=*), INTENT(IN) :: fname
@@ -923,88 +835,107 @@ CONTAINS
     ENDSUBROUTINE
 
 
-
-    SUBROUTINE LOAD_BND_DATA(file_id, nm, L, m_bnd)
+    SUBROUTINE LOAD_BND_DATA(file_id, mm, mask, sig0, L, bnd)
         INTEGER(HID_T), INTENT(IN) :: file_id
-        CHARACTER(len=*), INTENT(IN) :: nm
+        CHARACTER(len=*), INTENT(IN) :: mm
+        INTEGER, INTENT(IN) :: mask(:, :, :)
+        REAL(DP), INTENT(IN) :: sig0
         INTEGER, INTENT(IN) :: L
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_bnd(:)
-        REAL(DP) :: mm(1)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: bnd(:)
         INTEGER, ALLOCATABLE :: LL(:)
-        IF (ALLOCATED(m_bnd)) DEALLOCATE(m_bnd)
-        IF (OBJECT_EXISTS(file_id, TRIM(nm))) THEN
-            ALLOCATE(m_bnd(1:L))
-            CALL GET_DIMENSIONS(file_id, nm, LL)
-            IF (LL(1)==1 .AND. SIZE(LL)==1 ) THEN
-                CALL READ_ARRAY(file_id, TRIM(nm), mm)
-                m_bnd=mm(1)
+        REAL(DP), ALLOCATABLE :: sig(:, :, :)
+        CHARACTER(len=MAX(LEN_TRIM(MAX_M_NAME), LEN_TRIM(MAX_SIGMA_NAME), LEN_TRIM(mm))) :: ds_bnd
+        IF (ALLOCATED(bnd)) DEALLOCATE(bnd)
+
+        ds_bnd=mm//MAX_SIGMA_NAME(4:)
+        IF (OBJECT_EXISTS(file_id, ds_bnd)) THEN
+            CALL GET_DIMENSIONS(file_id, ds_bnd, LL)
+            IF (SIZE(LL)==3) THEN
+                ALLOCATE(sig(LL(1), LL(2), LL(3)))
+                CALL READ_ARRAY(file_id, ds_bnd, sig)
+                ALLOCATE(bnd(L))
+                CALL CALC_M_AS_LOG_SIGMA(sig, &
+                   mask, sig0, &
+                   bnd)
+               bnd=EXP(bnd)
+            ELSEIF (LL(1)==L .AND. SIZE(LL)==1 ) THEN
+                ALLOCATE(bnd(L))
+                CALL READ_ARRAY(file_id, ds_bnd, bnd)
             ELSE
-                CALL READ_ARRAY(file_id, TRIM(nm), m_bnd)
+                CALL PRINTF_ERR('Incorrect size of '//TRIM(ds_bnd), LL)
+                STOP 10
+            ENDIF
+            RETURN
+        ENDIF
+        ds_bnd=mm//MAX_M_NAME(4:)
+        IF (OBJECT_EXISTS(file_id, ds_bnd)) THEN
+            CALL GET_DIMENSIONS(file_id, ds_bnd, LL)
+            IF (LL(1)==L .AND. SIZE(LL)==1 ) THEN
+                CALL LOGGER('GEMMIE assume that '//TRIM(ds_bnd)//&
+                    ' based on log(sigma/sigma0) parametrization')
+                ALLOCATE(bnd(L))
+                CALL READ_ARRAY(file_id, ds_bnd, bnd)
+                bnd=EXP(bnd)*sig0
+            ELSE
+                CALL PRINTF_ERR('Incorrect size of '//TRIM(ds_bnd), LL)
+                STOP 10
             ENDIF
         ENDIF
     ENDSUBROUTINE
+    
+    SUBROUTINE LOAD_REFERENCE_COND(fname, sig_nm, sig_ref)
+        CHARACTER(len=*), INTENT(IN) :: fname
+        CHARACTER(len=*), INTENT(IN) :: sig_nm
+        REAL(DP), INTENT(INOUT), ALLOCATABLE :: sig_ref(:,:,:)
+        INTEGER(HID_T) :: file_id
+        INTEGER, ALLOCATABLE  :: LL(:)
+        CALL OPEN_FILE_RD(fname, file_id)
+        CALL GET_DIMENSIONS(file_id, sig_nm, LL)
+        ALLOCATE(sig_ref(LL(1), LL(2), LL(3)))
+        CALL READ_ARRAY(file_id, sig_nm, sig_ref)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
+    ENDSUBROUTINE
 
 
-    SUBROUTINE SAVE_CONDUCTIVITY_DATA(fname, sig, mpi)
+
+    SUBROUTINE SAVE_CONDUCTIVITY_DATA(fname, sig)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(IN) :: sig(:,:,:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CALL CREATE_EMPTY_FILE(fname, mpi)
-        CALL OPEN_FILE_RW(fname, file_id, mpi)
-        CALL WRITE_ARRAY(sig,mpi,  HDF5_COND_NAME, file_id)
+        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
+        CALL WRITE_ARRAY(sig, HDF5_COND_NAME, file_id)
         CALL ADD_ATTRIBUTE(file_id, HDF5_COND_NAME, 'Unit', 'S/m')
-        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
-    SUBROUTINE SAVE_MODEL_DATA(fname, m_data, siga, mpi, m_ref)
+    SUBROUTINE SAVE_MODEL_DATA(fname, m_data, siga, m_ref, siga_ref)
         CHARACTER(len=*), INTENT(IN) :: fname
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: siga(:,:,:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         REAL(DP), OPTIONAL, INTENT(IN) :: m_ref(:)
+        REAL(DP), OPTIONAL, INTENT(IN) :: siga_ref(:, :, :)
         INTEGER(HID_T) :: file_id
-        CALL CREATE_EMPTY_FILE(TRIM(fname), mpi)
-        CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
-        IF (mpi%master) THEN
-            CALL ADD_ATTRIBUTE(file_id, Sig0_NAME, m_data%sigma0)
-            CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%sigma2m)
-            CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
-            IF (ALLOCATED(m_data%cell_weights)) THEN
-                CALL WRITE_ARRAY(m_data%cell_weights, SW_NAME, file_id)
-            ENDIF
-            SELECTCASE (m_data%sigma2m)
-                CASE(M_AS_LOG_SIGMA, M_AS_LOG_RT_LOG_SIGMA)
-                    IF (ALLOCATED(m_data%u_bnd)) THEN
-                        CALL WRITE_ARRAY(m_data%u_bnd, MAX_M_NAME, file_id)
-                    ENDIF
-                    IF (ALLOCATED(m_data%l_bnd)) THEN
-                        CALL WRITE_ARRAY(m_data%l_bnd, MIN_M_NAME, file_id)
-                    ENDIF
-                CASE(M_AS_LOG_RT_SIGMA)
-                    IF (ALLOCATED(m_data%u_bnd)) THEN
-                        CALL WRITE_ARRAY(m_data%u_bnd, MAX_SIGMA_NAME, file_id)
-                    ENDIF
-                    IF (ALLOCATED(m_data%l_bnd)) THEN
-                        CALL WRITE_ARRAY(m_data%l_bnd, MIN_SIGMA_NAME, file_id)
-                    ENDIF
-            ENDSELECT
-            IF (ALLOCATED(m_data%m_weights)) THEN
-                CALL WRITE_ARRAY(m_data%m_weights, M_WEIGHTS_NAME, file_id)
-            ENDIF
-        ENDIF
-        CALL WRITE_ARRAY(m_data%mask, mpi, MASK_NAME, file_id) 
-        CALL WRITE_ARRAY(siga, mpi,  Siga_NAME, file_id)
+        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
+        CALL ADD_ATTRIBUTE(file_id, Sig0_NAME, m_data%tf_op%sigma0)
+        CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%tf_op%sigma2m)
+        CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
+        CALL WRITE_ARRAY(m_data%u_bnd_sig, MAX_SIGMA_NAME, file_id)
+        CALL WRITE_ARRAY(m_data%l_bnd_sig, MIN_SIGMA_NAME, file_id)
+        CALL WRITE_ARRAY(m_data%mask, MASK_NAME, file_id) 
+        CALL WRITE_ARRAY(siga,  Siga_NAME, file_id)
         IF (PRESENT(m_ref)) THEN
-            CALL WRITE_ARRAY(m_ref, mpi,  M_REF_NAME, file_id)
+            CALL WRITE_ARRAY(m_ref,  M_REF_NAME, file_id)
         ENDIF
-        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        IF (PRESENT(siga_ref)) THEN
+            CALL WRITE_ARRAY(siga_ref,  SIGA_REF_NAME, file_id)
+        ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
     SUBROUTINE SAVE_INVERSION_DATA(fname, m_data, D, K, mf2)
         CHARACTER(len=*), INTENT(IN) :: fname
-        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
-        REAL(DP), INTENT(IN) :: D(:,:,:)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        REAL(DP), ALLOCATABLE, INTENT(IN) :: D(:,:,:)
         INTEGER, INTENT(IN) :: K
         REAL(DP), INTENT(IN) :: mf2
         CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
@@ -1018,11 +949,12 @@ CONTAINS
         ELSE
             fname2=fname(1:N-3)//"_"//'guess'//".h5"
         ENDIF
-        CALL CREATE_EMPTY_FILE(fname2)
-        CALL OPEN_FILE_RW(fname2, file_id)
+        CALL OPEN_OR_CREATE_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
-        CALL WRITE_ARRAY(D, D_E_nm, file_id)
-        CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%sigma2m )
+        IF (ALLOCATED(D)) THEN
+            CALL WRITE_ARRAY(D, D_E_nm, file_id)
+        ENDIF
+        CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%tf_op%sigma2m )
         IF (mf2> R_ZERO) THEN
             CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
         ELSE
@@ -1050,7 +982,7 @@ CONTAINS
 
     SUBROUTINE SAVE_M_DATA(fname, m_data, K, mf2)
         CHARACTER(len=*), INTENT(IN) :: fname
-        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         INTEGER, INTENT(IN) :: K
         REAL(DP), INTENT(IN) :: mf2
         CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
@@ -1064,141 +996,29 @@ CONTAINS
         ELSE
             fname2=fname(1:N-3)//"_"//'guess'//".h5"
         ENDIF
-        CALL CREATE_EMPTY_FILE(fname2)
-        CALL OPEN_FILE_RW(fname2, file_id)
+        CALL OPEN_OR_CREATE_FILE_RW(fname2, file_id)
         CALL WRITE_ARRAY(m_data%m, M_NAME, file_id)
-        CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%sigma2m )
+        CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, m_data%tf_op%sigma2m )
         IF (mf2> R_ZERO) THEN
             CALL ADD_ATTRIBUTE(file_id, MISFIT_NAME, SQRT(mf2))
         ELSE
             CALL ADD_ATTRIBUTE(file_id, Iter_NAME, K)
         ENDIF
+        IF (ALLOCATED(m_data%tf_op%tf_op_descp)) THEN
+            CALL ADD_ATTRIBUTE(file_id, TF_OP_NAME, m_data%tf_op%tf_op_descp )
+        ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
-    SUBROUTINE SAVE_MASK(fname, mask, mpi)
+    SUBROUTINE SAVE_MASK(fname, mask)
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER, INTENT(IN) :: mask(:,:,:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CALL CREATE_EMPTY_FILE(TRIM(fname), mpi)
-        CALL OPEN_FILE_RW(TRIM(fname), file_id, mpi)
-        CALL WRITE_ARRAY(mask, mpi, MASK_NAME, file_id) 
-        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+        CALL OPEN_OR_CREATE_FILE_RW(TRIM(fname), file_id)
+        CALL WRITE_ARRAY(mask,  MASK_NAME, file_id) 
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
-
-    SUBROUTINE GET_MASK_FROM_NEIGHBOUR(m_data, mpi)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER ::  L1, L2
-        INTEGER, ALLOCATABLE  :: stub1(:,:), stub2(:,:) 
-        IF (ALLOCATED(m_data%mask_nb)) DEALLOCATE(m_data%mask_nb)
-        IF (mpi%comm_size==1) RETURN
-
-        IF (SIZE(m_data%mask)> 0) THEN
-            ALLOCATE(m_data%mask_nb(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2), 2))
-            m_data%mask_nb=0
-            L1=LBOUND(m_data%mask, 3)
-            L2=UBOUND(m_data%mask, 3)
-
-            CALL SEND_RECV_ARRAY(m_data%mask(:, :, L2), mpi, &
-                mpi%me-1,  mpi%me+1, Prev_Y, m_data%mask_nb(:,  :, Prev_Y))
-
-            CALL SEND_RECV_ARRAY(m_data%mask(:, :, L1), mpi, &
-                mpi%me+1,  mpi%me-1, Next_Y, m_data%mask_nb(:, :, Next_Y))
-        ELSE
-            ALLOCATE(stub1(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
-            ALLOCATE(stub2(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
-            stub1=-1
-            stub2=-1
-            CALL SEND_RECV_ARRAY(stub1, mpi, &
-                mpi%me-1,  mpi%me+1, Prev_Y, stub2)
-
-            CALL SEND_RECV_ARRAY(stub1, mpi, &
-                mpi%me+1,  mpi%me-1, Next_Y, stub2)
-        ENDIF
-
-
-    ENDSUBROUTINE
-
-
-    SUBROUTINE GET_SIGA_FROM_NEIGHBOUR(m_data,  mpi)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        INTEGER ::  L1, L2
-        REAL(DP), ALLOCATABLE  :: stub1(:,:), stub2(:,:) 
-        IF (ALLOCATED(m_data%siga_nb)) DEALLOCATE(m_data%siga_nb)
-        IF (mpi%comm_size==1) RETURN
-        IF (SIZE(m_data%siga)> 0) THEN
-            ALLOCATE(m_data%siga_nb(SIZE(m_data%mask,1), SIZE(m_data%mask,2),2))
-            m_data%siga_nb=-R_ONE
-            L1=LBOUND(m_data%mask,3)
-            L2=UBOUND(m_data%mask,3)
-
-            CALL SEND_RECV_ARRAY(m_data%siga(:,:,L2), mpi, &
-                mpi%me-1,  mpi%me+1, Prev_Y, m_data%siga_nb(:,:,Prev_Y))
-
-            CALL SEND_RECV_ARRAY(m_data%siga(:,:,L1), mpi, &
-                mpi%me+1,  mpi%me-1, Next_Y, m_data%siga_nb(:,:,Next_Y))
-        ELSE
-            ALLOCATE(stub1(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
-            ALLOCATE(stub2(SIZE(m_data%mask, 1), SIZE(m_data%mask, 2)))
-            stub1=-1
-            stub2=-1
-            CALL SEND_RECV_ARRAY(stub1, mpi, &
-                mpi%me-1,  mpi%me+1, Prev_Y, stub2)
-
-            CALL SEND_RECV_ARRAY(stub1, mpi, &
-                mpi%me+1,  mpi%me-1, Next_Y, stub2)
-        ENDIF
-    ENDSUBROUTINE
-
-    FUNCTION GET_L_FOR_NEXT_Iy(m_data, Iz, Ix, Iy) RESULT(L)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        INTEGER, INTENT(IN) ::Iz, Ix, Iy
-        INTEGER :: L
-        IF (Iy<UBOUND(m_data%mask,3)) THEN
-            L=m_data%mask(Iz, Ix, Iy+1)
-        ELSE
-            L=m_data%mask_nb(Iz, Ix, Next_Y)
-        ENDIF
-    ENDFUNCTION
-
-    FUNCTION GET_L_FOR_PREV_Iy(m_data,Iz, Ix, Iy) RESULT(L)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        INTEGER, INTENT(IN) ::Iz, Ix, Iy
-        INTEGER :: L
-        IF (Iy>LBOUND(m_data%mask,3)) THEN
-            L=m_data%mask(Iz, Ix, Iy-1)
-        ELSE
-            L=m_data%mask_nb(Iz, Ix, Prev_Y)
-        ENDIF
-    ENDFUNCTION
-
-
-    SUBROUTINE RESCALE_M_BY_DEPTHS(anomaly, pow, m_data)
-        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
-        REAL(DP), INTENT(IN) :: pow
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        INTEGER :: Ix, Iy, Iz, L
-        REAL(DP) :: w
-        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
-        ALLOCATE(m_data%m_weights(SIZE(m_data%m)))
-        m_data%m_weights=R_ZERO
-        DO Iy=LBOUND(m_data%mask,3), UBOUND(m_data%mask,3)
-            DO Ix=1, SIZE(m_data%mask,2)
-                DO Iz=1, SIZE(m_data%mask,1)
-                    L=m_data%mask(Iz, Ix, Iy)
-                    IF (L>0) THEN
-                        w=( anomaly%z(Iz-1)+anomaly%z(Iz))/R_TWO
-                        w=w**pow
-                        m_data%m_weights(L)=m_data%m_weights(L)+w
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
 
     SUBROUTINE PRINT_M_PARAMETRIZATION(m_type, str)
         INTEGER, INTENT(IN) :: m_type
