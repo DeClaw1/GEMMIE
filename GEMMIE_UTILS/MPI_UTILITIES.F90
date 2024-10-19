@@ -930,11 +930,10 @@ CONTAINS
         REAL(DP), INTENT(INOUT) ::A_out(:)
         INTEGER :: N_in, M_in, M_out
 #ifdef USE_MPI
+        N_in=1
         IF (mpi%master) THEN
-            N_in=1
             M_in=SIZE(A_in)
         ELSE
-            N_in=1
             M_in=0
         ENDIF
 
@@ -961,7 +960,7 @@ CONTAINS
             RETURN
         ENDIF
         IF (mpi%master) THEN
-            send_count=GET_SUB_ARRAYS_LENGTHS(M_out, mpi%comm_size)*N_in
+            send_count=GET_SUB_ARRAYS_LENGTHS(M_in, mpi%comm_size)*N_in
             displ(0)=0
             DO I=1, mpi%comm_size-1
                 displ(I)=displ(I-1)+send_count(I-1)
@@ -1022,19 +1021,19 @@ CONTAINS
             RETURN
         ENDIF
         IF (mpi%master) THEN
-            send_count=GET_SUB_ARRAYS_LENGTHS(M_out, mpi%comm_size)*N_in
+            send_count=GET_SUB_ARRAYS_LENGTHS(M_in, mpi%comm_size)*N_in
             displ(0)=0
             DO I=1, mpi%comm_size-1
                 displ(I)=displ(I-1)+send_count(I-1)
             ENDDO
-            CALL MPI_SCATTERV(A_in, send_count, displ, REAL_DP_MPI, A_out, &
-                SIZE(A_out),  REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL MPI_SCATTERV(A_in, send_count, displ, INTEGER_MAIN_MPI, A_out, &
+                SIZE(A_out),  INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
             CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         ELSE
             send_count=-1
             displ=-1
-            CALL MPI_SCATTERV(A_in, send_count, displ, REAL_DP_MPI, A_out, &
-                SIZE(A_out), REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL MPI_SCATTERV(A_in, send_count, displ, INTEGER_MAIN_MPI, A_out, &
+                SIZE(A_out), INTEGER_MAIN_MPI, mpi%master_proc, mpi%comm, IERROR)
             CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
         ENDIF
 #else

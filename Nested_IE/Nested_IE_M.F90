@@ -143,7 +143,7 @@ CONTAINS
         TYPE (NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
         TYPE(NESTED_MODEL_DATA_TYPE), INTENT(INOUT) :: m_tree
         INTEGER :: I
-        CALL UPDATE_SIGMA(m_all, m_tree%m_data)
+        CALL M_TO_SIGMA(m_all, m_tree%m_data%siga)
         run_data%siga=m_tree%m_data%siga
         IF (ASSOCIATED(NIE_runs)) THEN
             DO I=1, SIZE(NIE_runs)

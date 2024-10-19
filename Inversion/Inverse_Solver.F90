@@ -110,7 +110,7 @@ CONTAINS
         IF (mpi_fwd%master) THEN
             CALL GET_MPI_BY_COLOR(mpi, 1,  inv_problem%mpi0)
         ELSE
-            CALL GET_MPI_BY_COLOR(mpi, 1,  inv_problem%mpi0)
+            CALL GET_MPI_BY_COLOR(mpi, 2,  inv_problem%mpi0)
         ENDIF
 
         CALL LOAD_INVERSION_DATA(run_data_in, mpi_fwd, inv_problem)
@@ -360,10 +360,13 @@ CONTAINS
                 ELSE
                     inv_problem%x_work=m_data%m
                 ENDIF
+            ELSE
+                ALLOCATE(inv_problem%x_work(0))
+                ALLOCATE(inv_problem%work_in(0), inv_problem%work_out(0))
             ENDIF
 
             CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%x_work, mpi, x)
-
+            
 
             IF (mpi%master) THEN   
                 ALLOCATE(CHARACTER(len=LEN(LBFGS2_LOG_FILE)):: log_file)
@@ -552,15 +555,6 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_GRADIENT_WRP(x, func_data, grad)
-        REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: func_data
-        REAL(DP), INTENT(INOUT) :: grad(:)
-        SELECTTYPE(func_data)
-            TYPE IS (INVERSE_PROBLEM)
-                CALL CALCULATE_GRADIENT_MASTER(func_data, grad)
-        ENDSELECT
-    ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_GRADIENT_DISTRIBUTED_WRP(x, func_data, grad)
         REAL(DP), INTENT(IN) :: x(:)
@@ -574,16 +568,6 @@ CONTAINS
         ENDSELECT
     ENDSUBROUTINE
 
-    SUBROUTINE CORRECT_SEARCH_DIRECTION_WRP(x, func_data, p, same)
-        REAL(DP), INTENT(IN) :: x(:)
-        CLASS(*), POINTER :: func_data
-        REAL(DP), INTENT(INOUT) :: p(:)
-        LOGICAL, INTENT(OUT) :: same
-        SELECTTYPE(func_data)
-            TYPE IS (INVERSE_PROBLEM)
-                CALL CORRECT_LS_DIR_FOR_HS(func_data, x, p, same)
-        ENDSELECT
-    ENDSUBROUTINE
         
     SUBROUTINE GET_LINE_SEARCH_DIRECTION_WRP(x, g, func_data, p_out, alpha, theta) 
         REAL(DP), INTENT(IN):: x(:),  g(:)
@@ -654,7 +638,6 @@ CONTAINS
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
-            
             CALL SAVE_PROVISIONAL_MODEL_TO_DISK(inv_problem)
             prev_f=inv_problem%f_prev
             CALL CALCULATE_TARGET_FUNCTION(inv_problem, prev_f)
@@ -726,7 +709,6 @@ CONTAINS
                 L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
                 inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                 use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
-            Nm=SIZE(m_data%m)
             CALL CHECK_MEM('Before gradient calculations', mpi)
             IF (inv_problem%use_computed_grad) THEN
                 inv_problem%use_computed_grad=.FALSE.
@@ -735,10 +717,13 @@ CONTAINS
                 CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
             ENDIF
             grad=R_ZERO
-            IF (mpi%master .AND. ALLOCATED(inv_problem%DD_E)) THEN
+            IF (mpi%master ) THEN
+                Nm=inv_problem%m_data%L
                 inv_problem%x_work(1:Nm)=inv_problem%grad
-                inv_problem%x_work(Nm+1:)=RESHAPE(inv_problem%DD_E, &
-                    [SIZE(inv_problem%DD_E)])
+                IF ( ALLOCATED(inv_problem%DD_E) ) THEN
+                    inv_problem%x_work(Nm+1:)=RESHAPE(inv_problem%DD_E, &
+                        [SIZE(inv_problem%DD_E)])
+                ENDIF
             ENDIF
             CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%x_work, mpi, grad)
             inv_problem%K_grad=inv_problem%K_grad+1
@@ -2127,21 +2112,21 @@ ENDSUBROUTINE
                 v_out=v_in
                 RETURN
             ENDIF
-            L1=SIZE(inv_problem%work_in)
             L2=inv_problem%m_data%L
+            CALL BROADCAST(L2, mpi)
             
+             
             IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_OL) THEN
+                K1=MIN(SIZE(v_out), L2-Nm_loc(1)+1)
+                DO I=1, K1
+                    v_out(I)=v_in(I)*inv_problem%tau_hess(1)
+                ENDDO
                 IF (inv_problem%HESSIAN_DM_INIT/=INIT_HESS_DM_SMART) THEN
                     K2=MAX(K1+1, 1)
                     DO I=K2, SIZE(v_out)
                         v_out(I)=v_in(I)*inv_problem%tau_dm
                     ENDDO
                 ENDIF
-
-                K1=MIN(SIZE(v_out), L2-Nm_loc(1)+1)
-                DO I=1, K1
-                    v_out(I)=v_in(I)*inv_problem%tau_hess(1)
-                ENDDO
                 RETURN
             ENDIF
     
@@ -2179,34 +2164,36 @@ ENDSUBROUTINE
                 RETURN
             ENDIF
 
-            L1=SIZE(inv_problem%work_in)
-            L2=inv_problem%m_data%L
-            
-            IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
-                L2=L1
+
+            CALL GATHER_QUND_ARRAY_AT_MASTER(s, mpi, inv_problem%work_in)
+            CALL GATHER_QUND_ARRAY_AT_MASTER(y, mpi, inv_problem%work_out)
+            IF (mpi%master) THEN
+                L1=SIZE(inv_problem%work_in)
+                L2=inv_problem%m_data%L
+
+                IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
+                    L2=L1
+                ENDIF
+
+                sz=DOT_PRODUCT(inv_problem%work_in(1:L2), &
+                    inv_problem%work_out(1:L2))
+                z2=DOT_PRODUCT(inv_problem%work_out(1:L2), &
+                    inv_problem%work_out(1:L2))
+                inv_problem%tau_hess=sz/z2
+
+                IF (L2<L1) THEN
+                    sz=DOT_PRODUCT(inv_problem%work_in(L2+1:), &
+                        inv_problem%work_out(L2+1:))
+                    z2=DOT_PRODUCT(inv_problem%work_out(L2+1:), &
+                        inv_problem%work_out(L2+1:))
+                    inv_problem%tau_dm=sz/z2
+                ELSE
+                    inv_problem%tau_dm=inv_problem%tau_hess(2)
+                ENDIF
             ENDIF
 
-            inv_problem%work_in(Nm_loc(1):Nm_loc(2))=s
-            CALL GATHER_ARRAY(inv_problem%work_in, mpi)
-            inv_problem%work_out(Nm_loc(1):Nm_loc(2))=y
-            CALL GATHER_ARRAY(inv_problem%work_out, mpi)
-
-            sz=DOT_PRODUCT(inv_problem%work_in(1:L2), &
-                inv_problem%work_out(1:L2))
-            z2=DOT_PRODUCT(inv_problem%work_out(1:L2), &
-                inv_problem%work_out(1:L2))
-            inv_problem%tau_hess=sz/z2
-
-            IF (L2<L1) THEN
-                sz=DOT_PRODUCT(inv_problem%work_in(L2+1:), &
-                    inv_problem%work_out(L2+1:))
-                z2=DOT_PRODUCT(inv_problem%work_out(L2+1:), &
-                    inv_problem%work_out(L2+1:))
-                inv_problem%tau_dm=sz/z2
-            ELSE
-                inv_problem%tau_dm=inv_problem%tau_hess(2)
-            ENDIF
-
+            CALL BROADCAST(inv_problem%tau_hess, mpi)
+            CALL BROADCAST(inv_problem%tau_dm, mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -2228,67 +2215,68 @@ ENDSUBROUTINE
                 m_data=>inv_problem%m_data, &
                 Nm_loc=>inv_problem%Nm_loc &
                 )
-            
 
-            L1=SIZE(inv_problem%work_in)
-            L2=inv_problem%m_data%L
-            
-            IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
-                L2=L1
+            CALL GATHER_QUND_ARRAY_AT_MASTER(s, mpi, inv_problem%work_in)
+            IF (mpi%master) THEN
+                L1=SIZE(inv_problem%work_in)
+                L2=inv_problem%m_data%L
+                s2=DOT_PRODUCT(inv_problem%work_in(1:L2), &
+                    inv_problem%work_in(1:L2))
             ENDIF
-                
-            inv_problem%work_in(Nm_loc(1):Nm_loc(2))=s
-            CALL GATHER_ARRAY(inv_problem%work_in, mpi)
-            s2=DOT_PRODUCT(inv_problem%work_in(1:L2), &
-                inv_problem%work_in(1:L2))
+
+            CALL BROADCAST(s2, mpi)
             
             IF (s2 <= zero_step) THEN
                     inv_problem%tau_hess=-R_ONE
                     RETURN
             ENDIF
+                
 
-            inv_problem%work_out(Nm_loc(1):Nm_loc(2))=y
-            CALL GATHER_ARRAY(inv_problem%work_out, mpi)
-
-            IF (L2<L1) THEN
-                sz=DOT_PRODUCT(inv_problem%work_in(L2+1:), &
-                    inv_problem%work_out(L2+1:))
-                z2=DOT_PRODUCT(inv_problem%work_out(L2+1:), &
-                    inv_problem%work_out(L2+1:))
-                inv_problem%tau_dm=MAX(z2/sz, tau_min)
+            CALL GATHER_QUND_ARRAY_AT_MASTER(y, mpi, inv_problem%work_out)
+            IF (mpi%master) THEN
+                IF (L2<L1) THEN
+                    sz=DOT_PRODUCT(inv_problem%work_in(L2+1:), &
+                        inv_problem%work_out(L2+1:))
+                    z2=DOT_PRODUCT(inv_problem%work_out(L2+1:), &
+                        inv_problem%work_out(L2+1:))
+                    inv_problem%tau_dm=MAX(z2/sz, tau_min)
+                ELSE
+                    inv_problem%tau_dm=R_ZERO
+                ENDIF
+                inv_problem%work_out=R_ZERO
             ENDIF
 
-            inv_problem%work_out=R_ZERO
             CALL MULT_STAB_HESSIAN_TO_M(inv_problem)
-
-            ! play with DM
-
-            inv_problem%work_in(Nm_loc(1):Nm_loc(2))=y
-            CALL GATHER_ARRAY(inv_problem%work_in, mpi)
-
-            !Cf. Eq 7 Aggrawal et. al 2021
-            inv_problem%work_in=&
-                inv_problem%work_in-inv_problem%work_out
-
-            inv_problem%work_out(Nm_loc(1):Nm_loc(2))=s
-            CALL GATHER_ARRAY(inv_problem%work_out, mpi)
+            CALL GATHER_QUND_ARRAY_AT_MASTER(y, mpi, inv_problem%work_in)
             
-            sz=DOT_PRODUCT(inv_problem%work_out(1:L2), &
-                inv_problem%work_in(1:L2))
-            z2=DOT_PRODUCT(inv_problem%work_in(1:L2), &
-                inv_problem%work_in(1:L2))
+            IF (mpi%master) THEN
+                inv_problem%work_in=&
+                    inv_problem%work_in-inv_problem%work_out
 
-            inv_problem%tau_hess(1)=MAX(sz/s2, tau_min)
-            inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
-            inv_problem%tau_hess(3)=MAX(z2/sz, tau_min)
-            inv_problem%I_hess=2
-            
-            IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
-                inv_problem%tau_dm=inv_problem%tau_hess(&
-                    inv_problem%I_hess)
+                CALL GATHER_QUND_ARRAY_AT_MASTER(y, mpi, inv_problem%work_out)
+
+                sz=DOT_PRODUCT(inv_problem%work_out(1:L2), &
+                    inv_problem%work_in(1:L2))
+                z2=DOT_PRODUCT(inv_problem%work_in(1:L2), &
+                    inv_problem%work_in(1:L2))
+
+                inv_problem%tau_hess(1)=MAX(sz/s2, tau_min)
+                inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
+                inv_problem%tau_hess(3)=MAX(z2/sz, tau_min)
+                inv_problem%I_hess=2
+
+                IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
+                    inv_problem%tau_dm=inv_problem%tau_hess(&
+                        inv_problem%I_hess)
+                ENDIF
+                IF (inv_problem%HESSIAN_TP/=HESSIAN_FACTR) &
+                    CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
+            ELSE
+                CALL GATHER_QUND_ARRAY_AT_MASTER(y, mpi, inv_problem%work_out)
             ENDIF
-            IF (inv_problem%HESSIAN_TP/=HESSIAN_FACTR) &
-                CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
+            CALL BROADCAST(inv_problem%tau_dm, mpi)
+            CALL BROADCAST(inv_problem%tau_hess, mpi)
+            CALL BROADCAST(inv_problem%I_hess, mpi)
         ENDASSOCIATE
     ENDSUBROUTINE
 
@@ -2306,7 +2294,6 @@ ENDSUBROUTINE
                 inv_problem%work_out(1:inv_problem%m_data%L) &
                 *inv_problem%lambda
         ENDIF
-        CALL BROADCAST(inv_problem%work_out, inv_problem%mpi)
     ENDSUBROUTINE
 
     SUBROUTINE MULT_HESSIAN_APPROX_WRP(p, v_in, v_out)
@@ -2331,26 +2318,25 @@ ENDSUBROUTINE
 
         tau=inv_problem%tau_hess(inv_problem%I_hess)
 
-        inv_problem%work_in(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))=v_in
-        CALL GATHER_ARRAY(inv_problem%work_in, inv_problem%mpi)
-        inv_problem%work_out=R_ZERO
-        CALL MULT_STAB_HESSIAN_TO_M(inv_problem)
+        CALL GATHER_QUND_ARRAY_AT_MASTER(v_in, inv_problem%mpi, inv_problem%work_in)
+        IF (inv_problem%mpi%master) THEN
+            inv_problem%work_out=R_ZERO
+            CALL MULT_STAB_HESSIAN_TO_M(inv_problem)
 
-        IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_SEP) THEN
-            inv_problem%work_in(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))=v_in
-            CALL GATHER_ARRAY(inv_problem%work_in, inv_problem%mpi)
             L1=SIZE(inv_problem%work_in)
             L2=inv_problem%m_data%L
             inv_problem%work_in(1:L2)=inv_problem%work_in(1:L2)*tau
             IF (L1 > L2) THEN
-                inv_problem%work_in(L2+1:)=inv_problem%work_in(L2+1:)*inv_problem%tau_dm
+                IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_SEP) THEN
+                    inv_problem%work_in(L2+1:)=inv_problem%work_in(L2+1:)*inv_problem%tau_dm
+                ELSE
+                    inv_problem%work_in(L2+1:)=inv_problem%work_in(L2+1:)*tau
+                ENDIF
             ENDIF
-            v_out=inv_problem%work_in(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
-            v_out=v_out+inv_problem%work_out(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
-        ELSEIF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
-            v_out=v_in*tau&
-                +inv_problem%work_out(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
+            inv_problem%work_out=inv_problem%work_out+inv_problem%work_in
         ENDIF
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%work_out, &
+            inv_problem%mpi, v_out)
     ENDSUBROUTINE
 
 

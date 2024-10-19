@@ -133,7 +133,6 @@ CONTAINS
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(INOUT) :: p_ls(:), alpha, theta
         REAL(DP) :: grad_nrm
-        LOGICAL :: same
         INTEGER :: k_tp
 
         alpha=R_ZERO
@@ -166,7 +165,6 @@ CONTAINS
             CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
 
         ENDIF
-
         CALL FIX_RANGE(p_ls)
         opt_inpt%N_it=opt_inpt%N_it+1
     ENDSUBROUTINE
@@ -303,40 +301,38 @@ CONTAINS
     SUBROUTINE REPACK_XG(opt_inpt)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         INTEGER :: Nm, I
+        LOGICAL :: use_dm
         Nm=opt_inpt%inv_problem%m_data%L
-        IF ( opt_inpt%inv_problem%fwd_problem%run_data%inv_input%use_dm ) THEN
-            opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%m_data%m
-            DO I=1, SIZE(opt_inpt%inv_problem%D_E,3) 
-                CALL DISTORTION_MATRIX_TO_U_VEC(&
-                    opt_inpt%inv_problem%D_E(:,:,I), &
-                    opt_inpt%inv_problem%fwd_problem%run_data%inv_input%d_lims, &
-                    opt_inpt%inv_problem%x_work(Nm+4*I-3:Nm+4*I))
-            ENDDO
-            opt_inpt%x_loc=opt_inpt%inv_problem%x_work(&
-                opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
+        use_dm=opt_inpt%inv_problem%fwd_problem%run_data%inv_input%use_dm
 
+        IF (opt_inpt%inv_problem%mpi%master) THEN
+            opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%m_data%m
+            IF (use_dm) THEN
+                DO I=1, SIZE(opt_inpt%inv_problem%D_E,3) 
+                    CALL DISTORTION_MATRIX_TO_U_VEC(&
+                        opt_inpt%inv_problem%D_E(:,:,I), &
+                        opt_inpt%inv_problem%fwd_problem%run_data%inv_input%d_lims, &
+                        opt_inpt%inv_problem%x_work(Nm+4*I-3:Nm+4*I))
+                ENDDO
+            ENDIF
+        ENDIF
+
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(opt_inpt%inv_problem%x_work, &
+            opt_inpt%inv_problem%mpi, opt_inpt%x_loc)
+
+        IF (opt_inpt%inv_problem%mpi%master) THEN
             IF (opt_inpt%inv_problem%HESSIAN_TP/=HESSIAN_FACTR) THEN 
                 opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%grad
             ELSE
                 opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%mf_grad
             ENDIF
-
-            opt_inpt%inv_problem%x_work(Nm+1:)=RESHAPE(opt_inpt%inv_problem%DD_E, &
-                [SIZE(opt_inpt%inv_problem%DD_E)])
-            opt_inpt%grad_loc=opt_inpt%inv_problem%x_work(&
-                opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
-        ELSE
-            opt_inpt%x_loc=opt_inpt%inv_problem%m_data%m(&
-                opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
-
-            IF (opt_inpt%inv_problem%HESSIAN_TP/=HESSIAN_FACTR) THEN 
-                opt_inpt%grad_loc=opt_inpt%inv_problem%grad(&
-                    opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
-            ELSE
-                opt_inpt%grad_loc=opt_inpt%inv_problem%mf_grad(&
-                    opt_inpt%inv_problem%Nm_loc(1):opt_inpt%inv_problem%Nm_loc(2))
+            IF ( use_dm  ) THEN
+                opt_inpt%inv_problem%x_work(Nm+1:)=RESHAPE(opt_inpt%inv_problem%DD_E, &
+                    [SIZE(opt_inpt%inv_problem%DD_E)])
             ENDIF
         ENDIF
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(opt_inpt%inv_problem%x_work, &
+            opt_inpt%inv_problem%mpi, opt_inpt%grad_loc)
     ENDSUBROUTINE
     
     SUBROUTINE DISTORTION_MATRIX_TO_U_VEC(D_E, d_lms, u)
@@ -400,7 +396,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: s(:), y(:)
         REAL(DP), INTENT(IN)  :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
-        REAL(DP) :: s2
         INTEGER :: I
         IF ( .NOT. inv_problem%hess_approx%computed) THEN
             CALL GATHER_QUND_ARRAY_AT_MASTER(s, inv_problem%mpi, &
@@ -432,7 +427,7 @@ CONTAINS
         REAL(DP) :: B(0: 2, 0: 2)
         REAL(DP) :: g(0: 2), x(0: 2), q, f, f2, f0
         REAL(DP) :: u(0: 2)
-        REAL(DP) :: a, g_nrm, sy, y2, d
+        REAL(DP) :: a, g_nrm, sy, y2
         INTEGER ::  K
         INTEGER :: I, J, N, Iter
         INTEGER :: INFO_P
@@ -505,7 +500,7 @@ CONTAINS
                     CALL DPOSV('U', N, 1, B, N, g, N, INFO_P)
                     IF (INFO_P/=0) THEN
                         CALL LOGGER_ERROR('Hessian is not positive-definite !')
-                        g=0.25*x*f2/g_nrm/g_nrm
+                        g=0.25_DP*x*f2/g_nrm/g_nrm
                     ENDIF
                     IF ( g_nrm <g_th .AND. INFO_P==0 .AND. mv(1) > R_ZERO ) EXIT LOOP_N
                     u=u+g
@@ -530,7 +525,7 @@ CONTAINS
 
         ASSOCIATE( &
                 s=>inv_problem%work_in, &
-                y=>inv_problem%work_out, &
+                y=>inv_problem%x_work, &
                 g2=>inv_problem%hess_approx%g2 &
                 )
             L=inv_problem%m_data%L
@@ -569,7 +564,7 @@ CONTAINS
         x=MAX(x, LBND)
     ENDSUBROUTINE
 
-!--------------------------------------------------------------------------------------------------------------------------------------------------------!    
+!---------------------------------------------------------------------------------------------------------------------------!    
     SUBROUTINE RUN_OPTIMIZER(p_func,   ls_prms, cb,  x_res, conv, log_file)
         CLASS(*), POINTER, INTENT(IN) :: p_func
         TYPE(LS_PARAMS_TYPE), INTENT(IN):: ls_prms

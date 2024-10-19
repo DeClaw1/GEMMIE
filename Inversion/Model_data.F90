@@ -612,7 +612,7 @@ CONTAINS
             CALL m_data%tf_op%APPLY_NL_TRANSFORM(m_data%tf_op%t_data, grad)
         ENDIF
         IF (PRESENT(grad2)) THEN
-            grad2=grad*m_data%tf_op%d2lsg
+            grad2=grad*(m_data%tf_op%d2lsg+m_data%tf_op%d1lsg**2)
         ENDIF
         grad=grad*m_data%tf_op%d1lsg
     ENDSUBROUTINE
@@ -680,7 +680,7 @@ CONTAINS
             RETURN
         ENDIF
         CALL M_TO_LOG_SIGMA_ELEM_WISE(m, tf_in, m_out)
-        CALL LOG_SIGMA_TO_M(m, tf_out, m_out)
+        CALL LOG_SIGMA_TO_M(tf_out, m_out)
     ENDSUBROUTINE
     
     SUBROUTINE M_2_M_2(m_data_in,  m_data_out) 
@@ -1265,7 +1265,7 @@ CONTAINS
         REAL(DP), OPTIONAL, INTENT(IN) :: m_ref(:)
         REAL(DP), OPTIONAL, INTENT(IN) :: siga_ref(:, :, :)
         INTEGER(HID_T) :: file_id
-        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
+        CALL INIT_WORK_WITH_FILE(fname, file_id)
 
         CALL SAVE_M_AS_LOG_SIGMA(file_id, m_data)
 
@@ -1302,7 +1302,7 @@ CONTAINS
         ELSE
             fname2=fname(1:N-3)//"_"//'guess'//".h5"
         ENDIF
-        CALL OPEN_OR_CREATE_FILE_RW(fname2, file_id)
+        CALL INIT_WORK_WITH_FILE( fname2, file_id)
         CALL SAVE_M_AS_LOG_SIGMA(file_id, m_data)
 
         IF (ALLOCATED(D)) THEN
@@ -1350,7 +1350,7 @@ CONTAINS
         ELSE
             fname2=fname(1:N-3)//"_"//'guess'//".h5"
         ENDIF
-        CALL OPEN_OR_CREATE_FILE_RW(fname2, file_id)
+        CALL INIT_WORK_WITH_FILE( fname2, file_id)
         
         CALL SAVE_M_AS_LOG_SIGMA(file_id, m_data)
         IF (mf2> R_ZERO) THEN
@@ -1367,7 +1367,7 @@ CONTAINS
     SUBROUTINE SAVE_GUESS(fname, m_data, D, K)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
-        REAL(DP), ALLOCATABLE  :: D(:, :, :)
+        REAL(DP), ALLOCATABLE, INTENT(IN)  :: D(:, :, :)
         INTEGER, INTENT(IN) :: K
         CHARACTER(len=LEN_TRIM(fname)+6) ::fname2
         INTEGER :: N
@@ -1375,7 +1375,7 @@ CONTAINS
         
         N=LEN_TRIM(fname)
         fname2=fname(1:N-3)//"_"//'guess'//".h5"
-        CALL OPEN_OR_CREATE_FILE_RW(fname2, file_id)
+        CALL INIT_WORK_WITH_FILE( fname2, file_id)
         CALL SAVE_M_AS_LOG_SIGMA(file_id, m_data)
         
         CALL ADD_ATTRIBUTE(file_id, Iter_NAME, K)
@@ -1407,7 +1407,7 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN) :: fname
         INTEGER, INTENT(IN) :: mask(:,:,:)
         INTEGER(HID_T) :: file_id
-        CALL OPEN_OR_CREATE_FILE_RW(TRIM(fname), file_id)
+        CALL INIT_WORK_WITH_FILE(TRIM(fname), file_id)
         CALL WRITE_ARRAY(mask,  MASK_NAME, file_id) 
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE

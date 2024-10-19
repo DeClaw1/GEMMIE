@@ -117,10 +117,10 @@ MODULE PROBLEMS_MODULE
     SUBROUTINE CALCULATE_STABILIZER_IP(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
 
-        CALL PREPARE_STAB_INPUT(inv_problem%m_data, inv_problem%stab_data)
 
         IF ( .NOT. inv_problem%mpi%master) RETURN
 
+        CALL PREPARE_STAB_INPUT(inv_problem%m_data, inv_problem%stab_data)
         IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
         ELSE
             CALL CALCULATE_STABILIZER(&

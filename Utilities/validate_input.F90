@@ -133,7 +133,7 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
-        INTEGER :: K
+        INTEGER :: K, I
         REAL(DP), ALLOCATABLE :: sg(:)
         TYPE( LBFGS_DATA) :: lbfgs_prms
 

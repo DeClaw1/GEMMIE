@@ -120,13 +120,15 @@ CONTAINS
             CALL LOGGER("Distortion matrix approach will be used!")
             L=SIZE(inv_problem%D_E)
         ENDIF
+
+
         CALL INITIALAIZE_M(inv_problem)
         CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         L=inv_problem%m_data%L+L
+        CALL BROADCAST(L, mpi)
         inv_problem%Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
-
+        
         CALL PREPARE_MATRICES_TO_FREQ_INTERP(inv_problem)
-
     ENDSUBROUTINE
 
     SUBROUTINE SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
@@ -452,7 +454,6 @@ CONTAINS
     SUBROUTINE INITIALAIZE_M(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER :: loc_size(3)
-        REAL(DP), ALLOCATABLE :: m_sc(:)
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -481,10 +482,12 @@ CONTAINS
                     CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
                 ENDIF
                 CALL SET_M_SCALE(inv_problem)
+            ELSE
+                ALLOCATE(inv_problem%m_data%m(0))
+                inv_problem%m_data%L=0
             ENDIF
 
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
-             
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             
 
@@ -522,7 +525,7 @@ CONTAINS
 
     SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        INTEGER ::  Iz
+        INTEGER ::  Iz, L
         REAL(DP) :: V0, hmin
         
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
@@ -531,12 +534,16 @@ CONTAINS
                 run_data=>inv_problem%fwd_problem%run_data, &
                 SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind)
 
-
-            ALLOCATE(inv_problem%grad(m_data%L))
-            ALLOCATE(inv_problem%stab_grad(m_data%L))
-
+            L=inv_problem%m_data%L
+            CALL BROADCAST(L, mpi)
+            ALLOCATE(inv_problem%grad(L))
             inv_problem%grad=R_ZERO
-            inv_problem%stab_grad=R_ZERO
+            
+            IF (inv_problem%mpi%master) THEN
+                ALLOCATE(inv_problem%stab_grad(m_data%L))
+                inv_problem%stab_grad=R_ZERO
+            ENDIF
+
             IF (.NOT.  run_data%solver%SPHERICAL) THEN
                 IF (inv_problem%mpi%master) THEN
                     ALLOCATE(inv_problem%stab_data%cell_weights(&
@@ -562,15 +569,19 @@ CONTAINS
                     run_data%CART_Anomaly%Nx, &
                     run_data%CART_Anomaly%Ny_loc(1):run_data%CART_Anomaly%Ny_loc(2)&
                     ))
-                DO Iz=1,run_data%CART_Anomaly%Nz
+                DO Iz=1, run_data%CART_Anomaly%Nz
                     inv_problem%m_dist%cell_volume(Iz,:,:)=&
                         run_data%CART_Anomaly%dx* &
                         run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
                 ENDDO
             ENDIF
 
+            IF ( .NOT. ALLOCATED(inv_problem%m_data%mask)) THEN 
+                ALLOCATE(inv_problem%m_data%mask(0,0,0))
+            ENDIF
             CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%m_data%mask, &
                 mpi, inv_problem%m_dist%mask)
+            
             CALL BROADCAST(V0, mpi)
             CALL BROADCAST(hmin, mpi)
 
@@ -616,7 +627,7 @@ CONTAINS
         REAL(DP) :: m_grad_nrm(2), s_grad_nrm(2)
         REAL(DP) :: a, b, c, gpr
         INTEGER :: I, L
-
+        IF ( .NOT. inv_problem%mpi%master) RETURN
         m_grad_nrm=R_ZERO
         s_grad_nrm=R_ZERO
         c=R_ZERO
@@ -663,9 +674,9 @@ CONTAINS
             sig_max=MAXVAL(inv_problem%m_data%tf_op%lsg)
             sig_min=EXP(sig_min)
             sig_max=EXP(sig_max)
+            CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', sig_min)
+            CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', sig_max)
         ENDIF
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', sig_min)
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', sig_max)
     ENDSUBROUTINE
 
     SUBROUTINE PRINT_FORMATTED_INFO_LINE(K, label, val)
@@ -968,6 +979,7 @@ CONTAINS
                 IF ( .NOT.  ALLOCATED( inv_problem%Stations(Ist)%modelled_data)) CYCLE
                 Nf2=SIZE(inv_problem%Stations(Ist)%modelled_data)
                 Np=SIZE(inv_problem%Stations(Ist)%modelled_data(1)%I_src)
+                
                 ALLOCATE(inv_problem%stations(Ist)%M_interp_freq(Nf, Nf2))
                 DO Jf2=1, Nf2
                     lf0=LOG(inv_problem%Stations(Ist)%modelled_data(Jf2)%freq)

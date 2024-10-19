@@ -82,6 +82,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
         
         CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
+        IF ( .NOT. ALLOCATED(stab_data%work)) ALLOCATE(stab_data%work(SIZE(stab_data%grad)))
         SELECTCASE (stab_data%stab_kind)
             CASE(STAB_GRAD_NORM, STAB_GRAD_INIT_NORM)
                 CALL MULT_HESSIAN_FOR_GRAD_NORM2_CART_LOG_TO_VEC(v_out, Anomaly,  stab_data)
@@ -94,6 +95,8 @@ CONTAINS
         ENDSELECT 
                     
         CALL MULT_HESS_TO_VEC_L_FACTOR(m_data, stab_data%sg_smooth, stab_data%work, v_out)
+        v_out=v_out*stab_data%stab_params(2, stab_data%stab_kind)
+
         CALL MULT_HESS_TO_VEC_CORRECT_DIAG(m_data, stab_data%grad, stab_data%sg_smooth, &
             v_in, stab_data%work) 
         v_out=v_out+stab_data%work
@@ -113,6 +116,7 @@ CONTAINS
 
         CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg) 
 
+        IF ( .NOT. ALLOCATED(stab_data%grad)) ALLOCATE(stab_data%grad(m_data%L))
         IF ( ALLOCATED(stab_data%lsg_ref)) THEN
             stab_data%lsg=stab_data%lsg-stab_data%lsg_ref
         ENDIF
