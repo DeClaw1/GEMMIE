@@ -34,7 +34,7 @@ MODULE  SMOOTHERS_MODULE
 CONTAINS
     SUBROUTINE RM_HOT_SPOTS_BY_USE_SIG_REF_1(filter, m_data, sig_out, N_fix)
         TYPE(SMOOTHER_DATA), INTENT(IN) :: filter
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
         INTEGER, INTENT(OUT) :: N_fix
         CALL RM_HOT_SPOTS_BY_USE_SIG_REF(&
@@ -46,7 +46,7 @@ CONTAINS
             log_sig_in, log_sig_ref, sig_out, N_fix, prnt)
         INTEGER, INTENT(IN) :: N_xy, N_z
         REAL(DP), INTENT(IN) :: c_th
-        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE),INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: log_sig_in(:,:,:)
         REAL(DP), INTENT(IN) ::  log_sig_ref(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
@@ -114,7 +114,7 @@ CONTAINS
     SUBROUTINE PREPARE_WORK_ARRAYS(N_xy, N_z, m_data, log_sig_in, sig_out,&
             sig_u, sig_l, sig_tmp)
         INTEGER, INTENT(IN) :: N_xy, N_z
-        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE),INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: log_sig_in(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
         REAL(DP), ALLOCATABLE, INTENT(OUT) :: sig_tmp(:)
@@ -127,15 +127,12 @@ CONTAINS
         ALLOCATE(sig_tmp(Nflt))
 
         sig_out=EXP(log_sig_in)
-        ALLOCATE(sig_u(SIZE(m_data%u_bnd)))
-        ALLOCATE(sig_l(SIZE(m_data%l_bnd)))
-        IF (m_data%sigma2m/=M_AS_LOG_SIGMA) THEN
-            sig_u=LOG(m_data%u_bnd)
-            sig_l=LOG(m_data%l_bnd)
-        ELSE
-            sig_u=m_data%u_bnd
-            sig_l=m_data%l_bnd
-        ENDIF
+        ALLOCATE(sig_u(SIZE(m_data%u_bnd_sig)))
+        ALLOCATE(sig_l(SIZE(m_data%l_bnd_sig)))
+        
+        sig_u=LOG(m_data%u_bnd_sig)
+        sig_l=LOG(m_data%l_bnd_sig)
+
         sig_u=sig_u-bnd_th
         sig_l=sig_l+bnd_th
     ENDSUBROUTINE
@@ -175,7 +172,7 @@ CONTAINS
     ENDSUBROUTINE
     SUBROUTINE APPLY_GEOM_AVERAGING_1(filter, m_data, sig_out)
         TYPE(SMOOTHER_DATA), INTENT(IN) :: filter
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
         CALL APPLY_GEOM_AVERAGING_2(&
             filter%N_xy,  filter%N_z,   m_data, &
@@ -185,7 +182,7 @@ CONTAINS
     SUBROUTINE APPLY_GEOM_AVERAGING_2(N_xy, N_z,  m_data, &
             log_sig_in, log_sig_ref, sig_out)
         INTEGER, INTENT(IN) :: N_xy, N_z
-        TYPE(MODEL_DOMAIN_TYPE),INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE),INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: log_sig_in(:,:,:)
         REAL(DP), INTENT(IN) ::  log_sig_ref(:,:,:)
         REAL(DP), INTENT(INOUT) :: sig_out(:,:,:)
@@ -248,7 +245,7 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE SET_LOG_REF_ARRAY(m_data, m_ref, filter)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: m_ref(:)
         TYPE(SMOOTHER_DATA), INTENT(INOUT) :: filter
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)

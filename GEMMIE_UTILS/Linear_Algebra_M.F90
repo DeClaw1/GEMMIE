@@ -245,11 +245,10 @@ CONTAINS
         interp=NOINTERUPT
     ENDFUNCTION
     
-    SUBROUTINE SOLVE_BY_CG_REAL(pA, tol, b_rhs, x_guess, x_sol, Apply, calc_DP)
+    SUBROUTINE SOLVE_BY_CG_REAL(pA, tol, b_rhs, x_sol, Apply, calc_DP)
         CLASS(*), POINTER, INTENT(IN) :: pA
         REAL(DP), INTENT(IN) :: tol
         REAL(DP), INTENT(IN) :: b_rhs(:)
-        REAL(DP), INTENT(IN) :: x_guess(:)
         REAL(DP), INTENT(INOUT) :: x_sol(:)
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER, INTENT(IN):: Apply
         PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER, INTENT(IN):: calc_DP
@@ -258,11 +257,10 @@ CONTAINS
         INTEGER :: k
         INTEGER, PARAMETER :: K_max=2000
 
-        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  r)
-        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  p)
-        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_guess),  ap)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_sol),  r)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_sol),  p)
+        CALL ALLOCATE_GEMMIE_BUFFER(SIZE(x_sol),  ap)
         
-        x_sol=x_guess
         CALL Apply(pA, x_sol, r)
         r=b_rhs-r
         CALL calc_DP(r, r, r2, pA)

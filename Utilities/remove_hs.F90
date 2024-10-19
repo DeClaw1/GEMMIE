@@ -92,8 +92,8 @@ PROGRAM REMOVE_HOT_SPOTS
 
     CALL SMOOTH_AND_STORE_SIGMA(run_data, mpi, inpt_prms)
     CALL FINALIZE_WORK_WITH_HDF5()
-
     CALL LOGGER("MAALI")
+
 CONTAINS
 
 
@@ -101,7 +101,7 @@ CONTAINS
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
-        TYPE(MODEL_DOMAIN_TYPE) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE) :: m_data
         TYPE(SMOOTHER_DATA) :: filter
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
         REAL(DP), ALLOCATABLE  :: m_ref(:)
@@ -117,8 +117,7 @@ CONTAINS
             CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, mpi)
             IF (prms%new_ref) THEN
                 CALL ALLOCATE_SAME_SHAPE(m_data%m, m_ref)
-                CALL UPDATE_M_BY_Sigma(filter%log_sig_ref, &
-                    m_data, m_ref)
+                CALL SIGMA_TO_M(siga, m_data, m_ref)
             ENDIF
             filter%log_sig_ref=LOG(filter%log_sig_ref)
         ELSEIF (ALLOCATED(m_ref)) THEN
@@ -142,9 +141,9 @@ CONTAINS
             CALL APPLY_GEOM_AVERAGING(filter, m_data,  siga)
             CALL LOGGER('Moving averaging was applied')
         ENDIF
-        CALL UPDATE_M_BY_Sigma(siga, m_data, m_data%m)
+        CALL SIGMA_TO_M(siga, m_data)
         m_data%siga=siga
-        CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga, mpi, m_ref)
+        CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga,  m_ref)
 
     ENDSUBROUTINE
 
@@ -153,45 +152,26 @@ CONTAINS
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(OUT) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(OUT) :: m_data
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_ref(:)
         REAL(DP) :: mod_info
         REAL(DP), ALLOCATABLE :: m_val(:)
         REAL(DP),  ALLOCATABLE :: D(:,:,:)
         INTEGER ::  m_type
         mod_info=-R_ONE
-        ASSOCIATE( &
-                Nz=>run_data%CART_Anomaly%Nz, &
-                Nx=>run_data%CART_Anomaly%Nx, &
-                Ny=>run_data%CART_Anomaly%Ny, &
-                m_file=>prms%f_in, &
-                Mxy=>prms%N_xy,&
-                Mz=>prms%N_z,&
-                f_out=>prms%f_out&
-                )
-            ALLOCATE(m_data%mask(Nz, Nx, Ny))
-            ALLOCATE(m_data%siga(Nz, Nx, Ny))
 
-            m_data%sigma2m=run_data%inv_input%sigma2m
-            m_data%min_m=run_data%inv_input%min_sig
-            m_data%max_m=run_data%inv_input%max_sig
-
-            CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
-                mpi, m_data, D, m_ref)
-
-            CALL LOAD_M_VALUES_BY_FNAME(inpt_prms%f_in, m_val, m_type, mod_info)
-            CALL PRINTF_LOG('Misfit: ', mod_info)
-            CALL PRINTF_LOG('N_flt: ', [Mxy, Mz])
-            IF (m_type>=M_AS_LOG_SIGMA) THEN
-                CALL M_2_M_DATA(m_val, m_type, m_data)
-            ELSE
-                CALL LOGGER("Let's hope that $m$ from "//inpt_prms%f_in//&
-                    " are consitent with initial model from "//run_data%inv_input%initial_model_file)
-                m_data%m=m_val
-            ENDIF
-            CALL UPDATE_SIGMA(m_data)
-    
-        ENDASSOCIATE
+        CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
+            inpt_prms%f_in, m_data, mod_info)
+        CALL LOAD_REFERENCE_MODEL(&
+            run_data%inv_input%initial_model_file, &
+            M_REF_NAME, m_data, m_ref)
+        IF ( .NOT. ALLOCATED (m_ref)) THEN
+            ALLOCATE(m_ref(m_data%L))
+            m_ref=m_data%m
+        ENDIF
+        CALL PRINTF_LOG('Misfit: ', mod_info)
+        CALL PRINTF_LOG('N_flt: ', [prms%N_xy, prms%N_z])
+        CALL M_TO_SIGMA(m_data) 
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)

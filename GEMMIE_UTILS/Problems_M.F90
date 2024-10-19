@@ -9,20 +9,12 @@ MODULE PROBLEMS_MODULE
 
     USE RESPONSES_MODULE
     USE MODEL_DATA_MODULE
+    USE STABILIZERS_MODULE
     USE SMOOTHERS_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
     IMPLICIT NONE
 
     PRIVATE
-    TYPE :: STABILIZER_WORK_ARRAYS
-        REAL(DP), ALLOCATABLE :: grad_c(:)
-        REAL(DP), ALLOCATABLE :: d1log_sig(:)
-        REAL(DP), ALLOCATABLE :: d2log_sig(:)
-        REAL(DP), ALLOCATABLE :: work_in(:)
-        REAL(DP), ALLOCATABLE :: work_out(:)
-        REAL(DP), ALLOCATABLE :: work_dist(:)
-        REAL(DP), ALLOCATABLE :: opt_values(:)
-    ENDTYPE
     
     INTEGER, PUBLIC, PARAMETER :: HESSIAN_OL=1
     INTEGER, PUBLIC, PARAMETER :: HESSIAN_M_STAB=2
@@ -53,8 +45,10 @@ MODULE PROBLEMS_MODULE
     ENDTYPE
 
     TYPE INVERSE_PROBLEM
-        TYPE(MPI_STATE_TYPE) :: mpi
-        TYPE (MODEL_DOMAIN_TYPE) :: m_data
+        TYPE(MPI_STATE_TYPE) :: mpi, mpi0
+        TYPE (MODEL_PARAMETRIZATION_TYPE) :: m_data
+        TYPE (MODEL_PARAMETRIZATION_DIST) :: m_dist
+        TYPE (STABILIZER_DATA_TYPE) :: stab_data
         REAL(DP) :: V_domain=R_ZERO
 
         TYPE (FORWARD_PROBLEM) :: fwd_problem
@@ -73,9 +67,7 @@ MODULE PROBLEMS_MODULE
 
         REAL(DP) :: lambda=R_ZERO
         REAL(DP) :: stab_val=R_ZERO
-        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_INIT_NORM)=R_ONE
         REAL(DP), ALLOCATABLE :: stab_grad(:)
-        REAL(DP), ALLOCATABLE :: m0(:)
 
         REAL(DP) :: t_func=R_ZERO
         REAL(DP) :: f_prev=HUGE(R_ONE)
@@ -89,7 +81,6 @@ MODULE PROBLEMS_MODULE
         !--------------------------------------------------------------------!
         INTEGER :: Nm_loc(2)
         REAL(DP), ALLOCATABLE :: x_work(:)
-        TYPE (STABILIZER_WORK_ARRAYS) :: st_work
         !--------------------------------------------------------------------!
         INTEGER :: HESSIAN_M_INIT=INIT_HESS_M_OL
         INTEGER :: HESSIAN_DM_INIT=INIT_HESS_DM_OL_AS_M
@@ -101,8 +92,6 @@ MODULE PROBLEMS_MODULE
         REAL(DP) :: tau_dm=R_ZERO
         REAL(DP), ALLOCATABLE :: work_in(:), work_out(:)
         !--------------------------------------------------------------------!
-        TYPE(SMOOTHER_DATA), ALLOCATABLE :: filter
-        TYPE(MODEL_DOMAIN_TYPE), ALLOCATABLE :: m_data0
     ENDTYPE
     
     TYPE OPT_FUNC_DATA
@@ -115,8 +104,32 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: work_loc2(:)
         INTEGER :: N_it=0
     ENDTYPE
+    
+    INTERFACE CALCULATE_STABILIZER
+        MODULE PROCEDURE CALCULATE_STABILIZER_IP 
+    ENDINTERFACE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM
-    PUBLIC :: STABILIZER_WORK_ARRAYS
     PUBLIC :: OPT_FUNC_DATA
+    PUBLIC :: CALCULATE_STABILIZER
+    CONTAINS
+
+    SUBROUTINE CALCULATE_STABILIZER_IP(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+
+        CALL PREPARE_STAB_INPUT(inv_problem%m_data, inv_problem%stab_data)
+
+        IF ( .NOT. inv_problem%mpi%master) RETURN
+
+        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+        ELSE
+            CALL CALCULATE_STABILIZER(&
+                inv_problem%m_data,&
+                inv_problem%stab_data, &
+                inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                inv_problem%stab_val, &
+                inv_problem% stab_grad)
+        ENDIF
+
+    ENDSUBROUTINE
 ENDMODULE

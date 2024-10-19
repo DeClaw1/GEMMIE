@@ -119,6 +119,14 @@ MODULE  MPI_UTILITIES_MODULE
         
         MODULE PROCEDURE GATHER_INTEGER_QUN_ARRAY_N3_AT_MASTER
     ENDINTERFACE
+    
+    INTERFACE SCATTER_QUND_ARRAY_FROM_MASTER
+        
+        MODULE PROCEDURE SCATTER_REAL_QUN_ARRAY_N3_FROM_MASTER
+        MODULE PROCEDURE SCATTER_REAL_QUN_ARRAY_N1_FROM_MASTER
+        
+        MODULE PROCEDURE SCATTER_INTEGER_QUN_ARRAY_N3_FROM_MASTER
+    ENDINTERFACE
 
     INTERFACE BROADCAST
         MODULE PROCEDURE B_CAST_INTEGER_SCALAR
@@ -299,7 +307,8 @@ MODULE  MPI_UTILITIES_MODULE
 
     PUBLIC :: GATHER_ARRAY
 
-    PUBLIC ::GATHER_QUND_ARRAY_AT_MASTER
+    PUBLIC :: GATHER_QUND_ARRAY_AT_MASTER
+    PUBLIC :: SCATTER_QUND_ARRAY_FROM_MASTER
 
 
     PUBLIC :: GET_MAX, GET_ARRAY_SUM, GET_MIN, GET_AND, GET_SUM
@@ -336,7 +345,7 @@ MODULE  MPI_UTILITIES_MODULE
     PUBLIC :: REBALANCE_ARRAY_SUBSECTION
     PUBLIC :: MOVE_ARRAY_TO_FIRST_HALF
 
-    PUBLIC :: SPLIT_PROCS, USE_FIRST_N_PROCS
+    PUBLIC :: SPLIT_PROCS
     PUBLIC :: GET_MPI_BY_COLOR
 
 
@@ -435,36 +444,6 @@ CONTAINS
         CALL MPI_COMM_SPLIT(mpi%comm, Icolor, mpi%me, new_comm, IERROR)
         CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
         CALL INIT_MPI_STATE(new_mpi, new_comm)
-#else
-        new_mpi=mpi
-#endif
-    ENDSUBROUTINE
-
-    SUBROUTINE USE_FIRST_N_PROCS(mpi, N_size, new_mpi)
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        INTEGER, INTENT(IN) :: N_size
-        TYPE(MPI_STATE_TYPE), INTENT(INOUT):: new_mpi
-#ifdef USE_MPI
-        INTEGER(MPI_CTL_KIND):: IERROR, new_comm
-        INTEGER :: Icolor
-        IF (N_size<=1) THEN
-            new_mpi=mpi
-            RETURN
-        ENDIF
-        
-        IF (mpi%me < N_size) THEN
-            Icolor=1
-        ELSE
-            Icolor=2
-        ENDIF
-        CALL MPI_COMM_SPLIT(mpi%comm, Icolor, mpi%me, new_comm, IERROR)
-        CALL CHECK_MPI_ERRORS(IERROR, __FILE__, __LINE__)
-        CALL INIT_MPI_STATE(new_mpi, new_comm)
-        IF (new_mpi%comm_size/=N_size .AND. mpi%master ) THEN
-                CALL LOGGER("Something wrong with communicator split")
-                CALL FINALIZE_GEMMIE()
-                STOP
-        ENDIF
 #else
         new_mpi=mpi
 #endif
@@ -900,8 +879,8 @@ CONTAINS
 
     SUBROUTINE GATHER_COMPLEX_QUN_ARRAY_N7_AT_MASTER(A_in, mpi, A_out)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        COMPLEX(DP),INTENT(IN) ::A_in(:, :, :, :, :, :, :)
-        COMPLEX(DP),INTENT(OUT) ::A_out(:, :, :, :, :, :, :)
+        COMPLEX(DP), INTENT(IN) ::A_in(:, :, :, :, :, :, :)
+        COMPLEX(DP), INTENT(OUT) ::A_out(:, :, :, :, :, :, :)
         INTEGER :: N_in, M_in, M_out
         INTEGER :: IN_SHAPE(7)
 #ifdef USE_MPI
@@ -914,6 +893,150 @@ CONTAINS
         IF (ANY(SHAPE(A_out)==0)) M_out=0
         CALL GATHER_COMPLEX_QUN_2D_ARRAY_AT_MASTER_NM(&
             N_in, M_in, A_in,  M_out,  mpi, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE SCATTER_REAL_QUN_ARRAY_N3_FROM_MASTER(A_in, mpi, A_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(IN) ::A_in(:, :,  :)
+        REAL(DP), INTENT(INOUT) ::A_out(:,  :, :)
+        INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(3)
+#ifdef USE_MPI
+        IF (mpi%master) THEN
+            IN_SHAPE=SHAPE(A_in)
+            N_in=PRODUCT(IN_SHAPE(1:2))
+            M_in=SIZE(A_in,3)
+        ELSE
+            IN_SHAPE=SHAPE(A_out)
+            N_in=PRODUCT(IN_SHAPE(1:2))
+            M_in=0
+        ENDIF
+
+        M_out=SIZE(A_out,3)
+        IF (ANY(SHAPE(A_out)==0)) M_out=0
+        CALL SCATTER_REAL_QUN_2D_ARRAY_FROM_MASTER_NM(&
+            N_in, M_in, A_in,  M_out,  mpi, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE SCATTER_REAL_QUN_ARRAY_N1_FROM_MASTER(A_in, mpi, A_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        REAL(DP), INTENT(IN) ::A_in(:)
+        REAL(DP), INTENT(INOUT) ::A_out(:)
+        INTEGER :: N_in, M_in, M_out
+#ifdef USE_MPI
+        IF (mpi%master) THEN
+            N_in=1
+            M_in=SIZE(A_in)
+        ELSE
+            N_in=1
+            M_in=0
+        ENDIF
+
+        M_out=SIZE(A_out)
+        CALL SCATTER_REAL_QUN_2D_ARRAY_FROM_MASTER_NM(&
+            N_in, M_in, A_in,  M_out,  mpi, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE SCATTER_REAL_QUN_2D_ARRAY_FROM_MASTER_NM(N_in, M_in, A_in,  M_out,  mpi, A_out)
+        INTEGER, INTENT(IN) :: N_in, M_in
+        REAL(DP),INTENT(IN) ::A_in(N_in, M_in)
+        INTEGER, INTENT(IN) ::  M_out
+        REAL(DP),INTENT(INOUT) ::A_out(N_in, M_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
+        INTEGER :: I
+#ifdef USE_MPI
+        IF (mpi%comm_size==1) THEN 
+            A_out=A_in
+            RETURN
+        ENDIF
+        IF (mpi%master) THEN
+            send_count=GET_SUB_ARRAYS_LENGTHS(M_out, mpi%comm_size)*N_in
+            displ(0)=0
+            DO I=1, mpi%comm_size-1
+                displ(I)=displ(I-1)+send_count(I-1)
+            ENDDO
+            CALL MPI_SCATTERV(A_in, send_count, displ, REAL_DP_MPI, A_out, &
+                SIZE(A_out),  REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ELSE
+            send_count=-1
+            displ=-1
+            CALL MPI_SCATTERV(A_in, send_count, displ, REAL_DP_MPI, A_out, &
+                SIZE(A_out), REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ENDIF
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE SCATTER_INTEGER_QUN_ARRAY_N3_FROM_MASTER(A_in, mpi, A_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER, INTENT(IN) ::A_in(:, :,  :)
+        INTEGER, INTENT(INOUT) ::A_out(:,  :, :)
+        INTEGER :: N_in, M_in, M_out
+        INTEGER :: IN_SHAPE(3)
+#ifdef USE_MPI
+        IF (mpi%master) THEN
+            IN_SHAPE=SHAPE(A_in)
+            N_in=PRODUCT(IN_SHAPE(1:2))
+            M_in=SIZE(A_in,3)
+        ELSE
+            IN_SHAPE=SHAPE(A_out)
+            N_in=PRODUCT(IN_SHAPE(1:2))
+            M_in=0
+        ENDIF
+
+        M_out=SIZE(A_out,3)
+        IF (ANY(SHAPE(A_out)==0)) M_out=0
+        CALL SCATTER_INTEGER_QUN_2D_ARRAY_FROM_MASTER_NM(&
+            N_in, M_in, A_in,  M_out,  mpi, A_out)
+#else
+        A_out=A_in
+#endif
+    ENDSUBROUTINE
+    
+    SUBROUTINE SCATTER_INTEGER_QUN_2D_ARRAY_FROM_MASTER_NM(N_in, M_in, A_in,  M_out,  mpi, A_out)
+        INTEGER, INTENT(IN) :: N_in, M_in
+        INTEGER, INTENT(IN) ::A_in(N_in, M_in)
+        INTEGER, INTENT(IN) ::  M_out
+        INTEGER, INTENT(INOUT) ::A_out(N_in, M_out)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        INTEGER(MPI_CTL_KIND) ::  IERROR
+        INTEGER ::send_count(0:mpi%comm_size-1), displ(0:mpi%comm_size-1)
+        INTEGER :: I
+#ifdef USE_MPI
+        IF (mpi%comm_size==1) THEN 
+            A_out=A_in
+            RETURN
+        ENDIF
+        IF (mpi%master) THEN
+            send_count=GET_SUB_ARRAYS_LENGTHS(M_out, mpi%comm_size)*N_in
+            displ(0)=0
+            DO I=1, mpi%comm_size-1
+                displ(I)=displ(I-1)+send_count(I-1)
+            ENDDO
+            CALL MPI_SCATTERV(A_in, send_count, displ, REAL_DP_MPI, A_out, &
+                SIZE(A_out),  REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ELSE
+            send_count=-1
+            displ=-1
+            CALL MPI_SCATTERV(A_in, send_count, displ, REAL_DP_MPI, A_out, &
+                SIZE(A_out), REAL_DP_MPI, mpi%master_proc, mpi%comm, IERROR)
+            CALL CHECK_MPI_ERRORS(IERROR,__FILE__, __LINE__)
+        ENDIF
 #else
         A_out=A_in
 #endif

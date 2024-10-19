@@ -41,7 +41,6 @@ MODULE INVERSE_SOLVER_IO_MODULE
         +MAX(LEN_TRIM(dfwd), LEN_TRIM(dadj))+4
 
     REAL(DP), PUBLIC, PARAMETER :: STAB_MIN_GRAD_SUPPORT_SCALE=100.0_DP
-    PUBLIC :: INVERSE_PROBLEM 
     PUBLIC :: LOAD_INVERSION_DATA
     PUBLIC :: UPDATE_SIGA_BY_NODE_0
     PUBLIC :: UPDATE_DISTORTION_MATRICIES
@@ -110,6 +109,8 @@ CONTAINS
             CALL PREPARE_MODELLED_RESPONSES(inv_problem%fwd_problem%run_data, &
                 inv_problem%Base_stations,  inv_problem%stations)
         ENDIF
+        
+        L=0
         IF (run_data_in%inv_input%use_DM) THEN 
             ALLOCATE(inv_problem%D_E(2,2, Nst))
             ALLOCATE(inv_problem%DD_E(2,2, Nst))
@@ -123,8 +124,6 @@ CONTAINS
         CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         L=inv_problem%m_data%L+L
         inv_problem%Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
-        
-        CALL PREPARE_FOR_SEARCH_DIR_CORRECTION(inv_problem)
 
         CALL PREPARE_MATRICES_TO_FREQ_INTERP(inv_problem)
 
@@ -401,25 +400,30 @@ CONTAINS
      
     SUBROUTINE UPDATE_SIGA_BY_NODE_0(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-
-        IF (ALLOCATED(inv_problem%m_data%m_weights)) THEN
-            inv_problem%m_data%m=inv_problem%m_data%m*inv_problem%m_data%m_weights
+        
+        IF (inv_problem%fwd_problem%mpi%master) THEN
+            CALL BROADCAST(inv_problem%m_data%m, inv_problem%mpi0)
+            CALL M_TO_SIGMA(inv_problem%m_data)
         ENDIF
 
-        CALL BROADCAST(inv_problem%m_data%m, inv_problem%mpi)
-        CALL Sigma_By_M(inv_problem%m_data, &
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%m_data%siga, &
+            inv_problem%fwd_problem%mpi, &
             inv_problem%fwd_problem%run_data%siga)
-        CALL GET_MIN(inv_problem%m_data%sigma_min_max(1), &
-            inv_problem%mpi%comm)
-        CALL GET_MAX(inv_problem%m_data%sigma_min_max(2), &
-            inv_problem%mpi%comm)
     ENDSUBROUTINE
 
 
     SUBROUTINE UPDATE_DISTORTION_MATRICIES(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         INTEGER :: Ist
+        INTEGER :: ND(3)
         IF(inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
+            IF (inv_problem%mpi%master) THEN
+                ND=SHAPE(inv_problem%D_E)
+                CALL BROADCAST(ND, inv_problem%mpi)
+            ELSE
+                CALL BROADCAST(ND, inv_problem%mpi)
+                ALLOCATE(inv_problem%D_E(ND(1), ND(2), ND(3)))
+            ENDIF
             CALL BROADCAST(inv_problem%D_E, inv_problem%mpi)
             IF (ALLOCATED(inv_problem%stations)) THEN
                 DO Ist=1, SIZE(inv_problem%Stations)
@@ -447,8 +451,8 @@ CONTAINS
 
     SUBROUTINE INITIALAIZE_M(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        INTEGER :: loc_size(3), I
-        REAL(DP), ALLOCATABLE :: m0(:)
+        INTEGER :: loc_size(3)
+        REAL(DP), ALLOCATABLE :: m_sc(:)
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -456,112 +460,38 @@ CONTAINS
                 SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind)
 
             loc_size=SHAPE(siga)
-            ALLOCATE(m_data%mask(loc_size(1),loc_size(2), &
-                LBOUND(siga,3):UBOUND(siga,3)))
-            ALLOCATE(m_data%siga(loc_size(1),loc_size(2), &
-                LBOUND(siga,3):UBOUND(siga,3)))
-            ALLOCATE(m_data%cell_volume(loc_size(1),loc_size(2), &
-                LBOUND(siga,3):UBOUND(siga,3)))
-            m_data%sigma2m=run_data%inv_input%sigma2m
-            m_data%min_m=inv_problem%fwd_problem%run_data%inv_input%min_sig
-            m_data%max_m=inv_problem%fwd_problem%run_data%inv_input%max_sig
+            m_data%tf_op%sigma2m=run_data%inv_input%sigma2m
+            inv_problem%stab_data%stab_kind=SK
 
-            CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
-                mpi, m_data,  inv_problem%D_E, m0)
-
-            IF (NEED_M0(SK) ) THEN
-                ALLOCATE(inv_problem%m0(SIZE(m_data%m)))
-                IF ( .NOT. ALLOCATED(m0)) THEN
-                    ALLOCATE(m0(SIZE(m_data%m)))
-                    m0=m_data%m
-                    IF (ALLOCATED(m_data%m_weights)) m0=m0*m_data%m_weights
+            IF (mpi%master) THEN
+                inv_problem%m_data%mm(1)=run_data%inv_input%min_sig
+                inv_problem%m_data%mm(2)=run_data%inv_input%max_sig
+                CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                    inv_problem%m_data,  inv_problem%D_E)
+                ALLOCATE(inv_problem%stab_data%lsg(m_data%L))
+                ALLOCATE(inv_problem%m_data%tf_op%lsg(m_data%L))
+                ALLOCATE(inv_problem%m_data%tf_op%sg(m_data%L))
+                ALLOCATE(inv_problem%m_data%tf_op%d1lsg(m_data%L))
+                ALLOCATE(inv_problem%m_data%tf_op%d2lsg(m_data%L))
+                IF (NEED_M0(SK) ) THEN
+                    ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
+                    CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                        M_REF_NAME, &
+                        inv_problem%m_data, inv_problem%stab_data%lsg_ref)
+                    CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
                 ENDIF
-                IF (SK /= STAB_M_DIFF_NORM) THEN
-                    DO I=1, SIZE(m_data%m)
-                        inv_problem%m0(I)=M_TO_LOG_SIGMA(m_data, m0, I)
-                    ENDDO
-                ELSE
-                    inv_problem%m0=m0
-                ENDIF
-                DEALLOCATE(m0)
+                CALL SET_M_SCALE(inv_problem, m_sc)
             ENDIF
+
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
              
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             
-            IF (m_data%sigma2m==M_AS_LOG_SIGMA) THEN
-                m_data%min_m=GET_M_BY_SIGMA(m_data%min_m, m_data)
-                m_data%max_m=GET_M_BY_SIGMA(m_data%max_m, m_data)
-            ENDIF
 
         END ASSOCIATE
 
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_FOR_SEARCH_DIR_CORRECTION(inv_problem)
-        TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        
-        ASSOCIATE( run_data=>inv_problem%fwd_problem%run_data, &
-                flt_opts=>inv_problem%fwd_problem%run_data%inv_input%flt_opts, &
-                Nz=>inv_problem%fwd_problem%run_data%CART_Anomaly%Nz, &
-                Nx=>inv_problem%fwd_problem%run_data%CART_Anomaly%Nx, &
-                Ny=>inv_problem%fwd_problem%run_data%CART_Anomaly%Ny, &
-                L=>inv_problem%m_data%L &
-                )
-
-            IF (flt_opts%Nxy <=0 .AND. flt_opts%Nz <=0) RETURN
-            ALLOCATE(inv_problem%m_data0)
-            ALLOCATE(inv_problem%filter)
-            inv_problem%filter%N_xy=flt_opts%Nxy
-            inv_problem%filter%N_z=flt_opts%Nz
-            inv_problem%filter%c_th=flt_opts%C
-            inv_problem%filter%change_dir=flt_opts%change_dir
-            IF (inv_problem%mpi%master) THEN
-
-                ALLOCATE(inv_problem%m_data0%mask(Nz, Nx, Ny))
-                ALLOCATE(inv_problem%m_data0%siga(Nz, Nx, Ny))
-                ALLOCATE(inv_problem%filter%log_sig_in(Nz, Nx, Ny))
-                ALLOCATE(inv_problem%filter%log_sig_ref(Nz, Nx, Ny))
-
-                inv_problem%m_data0%sigma2m=inv_problem%m_data%sigma2m
-                inv_problem%m_data0%min_m=inv_problem%m_data%min_m
-                inv_problem%m_data0%max_m=inv_problem%m_data%max_m
-
-                inv_problem%m_data0%L=inv_problem%m_data%L
-                ALLOCATE(inv_problem%m_data0%l_bnd(L), &
-                    inv_problem%m_data0%u_bnd(L), &
-                    inv_problem%m_data0%m(L))
-                inv_problem%m_data0%u_bnd=inv_problem%m_data%u_bnd
-                inv_problem%m_data0%l_bnd=inv_problem%m_data%l_bnd
-                inv_problem%m_data0%m=inv_problem%m_data%m
-                
-                inv_problem%m_data0%Mask=-100
-            ELSE
-                ALLOCATE(inv_problem%m_data0%mask(0, 0, 0))
-                ALLOCATE(inv_problem%m_data0%siga(0, 0, 0))
-                ALLOCATE(inv_problem%filter%log_sig_in(0, 0, 0))
-                ALLOCATE(inv_problem%filter%log_sig_ref(0, 0, 0))
-            ENDIF
-
-            CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%siga, &
-                inv_problem%mpi, inv_problem%m_data0%siga)
-
-
-            CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%m_data%Mask, &
-                inv_problem%mpi, inv_problem%m_data0%Mask)
-            
-            IF (inv_problem%mpi%master) THEN
-
-                IF (ALLOCATED(inv_problem%m0)) THEN
-                    CALL CALC_LOG_SIGMA_REF(inv_problem%m_data0, inv_problem%m0,&
-                        inv_problem%filter%log_sig_ref)
-                ELSE
-                    inv_problem%filter%log_sig_ref=R_ZERO
-                ENDIF
-            ENDIF
-
-        END ASSOCIATE
-    ENDSUBROUTINE
 
     FUNCTION NEED_M0(SK) RESULT(RES)
         INTEGER, INTENT(IN) :: SK
@@ -571,12 +501,20 @@ CONTAINS
             .OR. SK == STAB_LAP_INIT_NORM 
     ENDFUNCTION
 
+    SUBROUTINE SET_M_SCALE(inv_problem, m_sc)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_sc(:)
+        !GET M_SCALE
+        CALL CHANGE_M_SCALE(inv_problem%m_data, m_sc)
+    ENDSUBROUTINE
+
 
 
     SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        INTEGER ::  Iz, Ix, Iy, L
-        REAL(DP) :: V0, hmin, z0, V1
+        INTEGER ::  Iz
+        REAL(DP) :: V0, hmin
+        
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -584,123 +522,72 @@ CONTAINS
                 SK=>inv_problem%fwd_problem%run_data%inv_input%Stab_kind)
 
 
-
             ALLOCATE(inv_problem%grad(m_data%L))
             ALLOCATE(inv_problem%stab_grad(m_data%L))
-            IF (run_data%inv_input%hess_type==HESSIAN_FACTR) THEN
-                ALLOCATE(inv_problem%mf_grad(m_data%L))
-            ENDIF
-    
 
             inv_problem%grad=R_ZERO
             inv_problem%stab_grad=R_ZERO
             IF (.NOT.  run_data%solver%SPHERICAL) THEN
+                IF (inv_problem%mpi%master) THEN
+                    ALLOCATE(inv_problem%stab_data%cell_weights(&
+                        run_data%CART_Anomaly%Nz, &
+                        run_data%CART_Anomaly%Nx, &
+                        run_data%CART_Anomaly%Ny))
+                    DO Iz=1,run_data%CART_Anomaly%Nz
+                        inv_problem%stab_data%cell_weights(Iz,:,:)=&
+                            run_data%CART_Anomaly%dx* &
+                            run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
+                    ENDDO
+                    hmin=GEOM_AVERAGE([run_data%CART_Anomaly%dx, run_data%CART_Anomaly%dy, &
+                        run_data%CART_Anomaly%dz])
+                    V0=SUM(inv_problem%stab_data%cell_weights)
+                ENDIF
+                ALLOCATE(inv_problem%m_dist%mask(&
+                    run_data%CART_Anomaly%Nz, &
+                    run_data%CART_Anomaly%Nx, &
+                    run_data%CART_Anomaly%Ny_loc(1):run_data%CART_Anomaly%Ny_loc(2)&
+                    ))
+                ALLOCATE(inv_problem%m_dist%cell_volume(&
+                    run_data%CART_Anomaly%Nz, &
+                    run_data%CART_Anomaly%Nx, &
+                    run_data%CART_Anomaly%Ny_loc(1):run_data%CART_Anomaly%Ny_loc(2)&
+                    ))
                 DO Iz=1,run_data%CART_Anomaly%Nz
-                    m_data%cell_volume(Iz,:,:)=run_data%CART_Anomaly%dx* &
+                    inv_problem%m_dist%cell_volume(Iz,:,:)=&
+                        run_data%CART_Anomaly%dx* &
                         run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
                 ENDDO
-                hmin=GEOM_AVERAGE([run_data%CART_Anomaly%dx, run_data%CART_Anomaly%dy, &
-                    run_data%CART_Anomaly%dz])
-            ENDIF
-            IF (.NOT. ALLOCATED(m_data%cell_weights)) THEN
-                CALL ALLOCATE_SAME_SHAPE(m_data%cell_volume, m_data%cell_weights)
-                IF ( ABS(run_data%inv_input%stab_w_by_depths)>TINY(R_ONE)) THEN
-                    V1=R_ZERO
-                    DO Iz=1,run_data%CART_Anomaly%Nz
-                        z0=run_data%CART_Anomaly%dx**2+ &
-                            run_data%CART_Anomaly%dy*2+ &
-                            ((run_data%CART_Anomaly%z(Iz-1)+run_data%CART_Anomaly%z(Iz))/R_TWO)**2
-                        z0=SQRT(z0)
-                        z0=z0**(-run_data%inv_input%stab_w_by_depths)
-                        m_data%cell_weights(Iz,:,:)=z0*m_data%cell_volume(Iz,:,:)
-                    ENDDO
-                    V0=SUM(m_data%cell_weights)
-                    V1=SUM(m_data%cell_volume)
-                    CALL GET_SUM(V0, mpi%comm)
-                    CALL GET_SUM(V1, mpi%comm)
-                    m_data%cell_weights=m_data%cell_weights/V0*V1
-                ELSE
-                    m_data%cell_weights=m_data%cell_volume
-                ENDIF
-            ELSE
-                m_data%cell_weights=m_data%cell_volume*m_data%cell_weights
             ENDIF
 
-
-            V0=SUM(m_data%cell_weights)
-            IF (mpi%comm_size>1)CALL GET_SUM(V0, mpi%comm)
-            ALLOCATE(m_data%m_volume(m_data%L))
-            m_data%m_volume=R_ZERO
-            DO Iy=LBOUND(siga,3), UBOUND(siga,3)
-                DO Ix=1, SIZE(siga,2)
-                    DO Iz=1, SIZE(siga,1)
-                        L=m_data%mask(Iz, Ix, Iy)
-                        IF (L>0) THEN
-                            m_data%m_volume(L)=m_data%m_volume(L)&
-                                +m_data%cell_weights(Iz, Ix, Iy)
-                        ENDIF
-                    ENDDO
-                ENDDO
-            ENDDO
-            IF (mpi%comm_size>1) CALL GET_ARRAY_SUM(m_data%m_volume, mpi%comm)
-            m_data%m_volume=m_data%m_volume/V0
-
+            CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%m_data%mask, &
+                mpi, inv_problem%m_dist%mask)
+            CALL BROADCAST(V0, mpi)
+            CALL BROADCAST(hmin, mpi)
 
             inv_problem%V_domain=V0
 
-            inv_problem%stab_params(2,:)=R_ONE
+            inv_problem%stab_data%stab_params(2,:)=R_ONE
 
-            inv_problem%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
-
-            inv_problem%stab_params(2, STAB_LAP_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
-
-            inv_problem%stab_params(2, STAB_GRAD_INIT_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
-
-            inv_problem%stab_params(2, STAB_LAP_INIT_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
-
-            CALL ALLOCATE_SAME_SHAPE(inv_problem%fwd_problem%run_data%inv_input%stab_params, &
-                inv_problem%st_work%opt_values)
-            inv_problem%st_work%opt_values=inv_problem%fwd_problem%run_data%inv_input%stab_params
+            inv_problem%stab_data%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
+            inv_problem%stab_data%stab_params(2, STAB_LAP_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
+            inv_problem%stab_data%stab_params(2, STAB_GRAD_INIT_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
+            inv_problem%stab_data%stab_params(2, STAB_LAP_INIT_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
 
             
             IF (SK == STAB_GRAD_INIT_NORM .OR. SK == STAB_GRAD_NORM) THEN
-                inv_problem%st_work%opt_values= &
-                    inv_problem%st_work%opt_values/SUM(inv_problem%st_work%opt_values)*3.0_DP
-                CALL PRINTF_LOG('Weights for gradient components:', inv_problem%st_work%opt_values)
+                inv_problem%stab_data%alpha= &
+                    inv_problem%fwd_problem%run_data%inv_input%stab_params(1:3)&
+                    /SUM(inv_problem%fwd_problem%run_data%inv_input%stab_params(1:3))*3.0_DP
+                CALL PRINTF_LOG('Weights for gradient components:', &
+                  inv_problem%stab_data%alpha)
+            ELSE
+                CALL ALLOCATE_SAME_SHAPE(inv_problem%fwd_problem%run_data%inv_input%stab_params, &
+                    inv_problem%stab_data%opts)
+                inv_problem%stab_data%opts=inv_problem%fwd_problem%run_data%inv_input%stab_params
             ENDIF
-#ifndef disable_stabilizers
-            inv_problem%stab_params(2, STAB_GRAD_NORM_BKG)=hmin*V0**(R_ONE/R_THREE)/V0
-            IF (inv_problem%fwd_problem%run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
-                inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
-                    inv_problem%fwd_problem%run_data%inv_input%stab_params(1)**2
-                inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)=&
-                    inv_problem%stab_params(1, STAB_MIN_GRAD_SUPPORT)/hmin**2
 
-                inv_problem%stab_params(2, STAB_MIN_GRAD_SUPPORT)=STAB_MIN_GRAD_SUPPORT_SCALE/V0
-            ENDIF
-#endif
-            IF (inv_problem%w_by_grad>0) THEN
-                CALL ALLOCATE_SAME_SHAPE(m_data%cell_weights, inv_problem%grad_per_cell)
-            ENDIF
-            IF (.NOT.  run_data%solver%SPHERICAL) THEN
-                IF ( run_data%inv_input%w_by_depths>R_ZERO ) THEN
-                    IF (m_data%sigma2m==M_AS_LOG_SIGMA .AND. ALLOCATED(m_data%m_weights)) THEN
-                        m_data%u_bnd=m_data%u_bnd*m_data%m_weights
-                        m_data%l_bnd=m_data%l_bnd*m_data%m_weights
-                    ENDIF
-                    CALL RESCALE_M_BY_DEPTHS(run_data%CART_Anomaly, R_ONE/run_data%inv_input%w_by_depths, inv_problem%m_data)
-                    CALL GET_SUM_AT_MASTER(inv_problem%m_data%m_weights, mpi)
-                    IF (mpi%master) m_data%m_weights=m_data%m_weights/MAXVAL(m_data%m_weights)
-                    CALL BROADCAST(inv_problem%m_data%m_weights, inv_problem%mpi)
-                    m_data%m=m_data%m/m_data%m_weights
-
-                    IF (m_data%sigma2m==M_AS_LOG_SIGMA ) THEN
-                        m_data%u_bnd=m_data%u_bnd/m_data%m_weights
-                        m_data%l_bnd=m_data%l_bnd/m_data%m_weights
-                    ENDIF
-
-                    CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-                ENDIF
+            IF (run_data%inv_input%hess_type==HESSIAN_FACTR) THEN
+                ALLOCATE(inv_problem%mf_grad(m_data%L))
             ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
@@ -759,11 +646,16 @@ CONTAINS
     SUBROUTINE PRINT_MINMAX_SIGMA(K, inv_problem)
         INTEGER, INTENT(IN) :: K
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
-
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', &
-           inv_problem%m_data%sigma_min_max(1))
-        CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', &
-           inv_problem%m_data%sigma_min_max(2))
+        REAL(DP) :: sig_min
+        REAL(DP) :: sig_max
+        IF (inv_problem%mpi%master) THEN
+            sig_min=MINVAL(inv_problem%m_data%tf_op%lsg)
+            sig_max=MAXVAL(inv_problem%m_data%tf_op%lsg)
+            sig_min=EXP(sig_min)
+            sig_max=EXP(sig_max)
+        ENDIF
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Min sigma', sig_min)
+        CALL PRINT_FORMATTED_INFO_LINE(K, 'Max sigma', sig_max)
     ENDSUBROUTINE
 
     SUBROUTINE PRINT_FORMATTED_INFO_LINE(K, label, val)
@@ -796,7 +688,7 @@ CONTAINS
     SUBROUTINE LOAD_INITIAL_MODELS_NIE(mpi, fwd_problem, m_out)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(FORWARD_PROBLEM), INTENT(INOUT) :: fwd_problem
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_out
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_out
         TYPE(NESTED_MODEL_DATA_TYPE) :: m_tree
         IF (.NOT. ASSOCIATED( fwd_problem%NIE_runs)) RETURN 
         CALL PREPARE_INITIAL_MODELS_NIE_REC(fwd_problem%run_data, mpi, &
@@ -818,7 +710,7 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: D(:,:,:)
         REAL(DP), ALLOCATABLE :: m0(:)
         CALL OPEN_FILE_BY_IMAGE_RD_MPI(run_data%inv_input%initial_model_file, mpi, file_id, ptr)
-        CALL LOAD_MODEL_DATA(file_id, mpi_self, m_tree%m_data, D, m0)
+        CALL LOAD_MODEL_DATA(file_id, m_tree%m_data, D, m0)
         CALL FINALIZE_WORK_WITH_FILE(file_id)
         DEALLOCATE(ptr)
         CALL SET_NEG_VAL_TO_MASK_FIX(SIZE(m_tree%m_data%Mask), m_tree%m_data%Mask)
