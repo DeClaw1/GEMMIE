@@ -480,7 +480,7 @@ CONTAINS
                         inv_problem%m_data, inv_problem%stab_data%lsg_ref)
                     CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
                 ENDIF
-                CALL SET_M_SCALE(inv_problem, m_sc)
+                CALL SET_M_SCALE(inv_problem)
             ENDIF
 
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
@@ -501,12 +501,22 @@ CONTAINS
             .OR. SK == STAB_LAP_INIT_NORM 
     ENDFUNCTION
 
-    SUBROUTINE SET_M_SCALE(inv_problem, m_sc)
+    SUBROUTINE SET_M_SCALE(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
-        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_sc(:)
-        !GET M_SCALE
-        CALL CHANGE_M_SCALE(inv_problem%m_data, m_sc)
+        REAL(DP), ALLOCATABLE :: m_sc(:)
+
+        ! CALL LOAD_M_SCALE_FROM_INPUT(m_sc)
+        IF ( inv_problem%fwd_problem%run_data%inv_input%w_by_depths>R_ZERO ) THEN
+
+            CALL GET_M_SCALE_BY_DEPTHS(&
+                inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                R_ONE/inv_problem%fwd_problem%run_data%inv_input%w_by_depths, &
+                inv_problem%m_data, m_sc)
+            m_sc=m_sc/MAXVAL(m_sc)
+            CALL CHANGE_M_SCALE(inv_problem%m_data, m_sc)
+        ENDIF
     ENDSUBROUTINE
+    
 
 
 

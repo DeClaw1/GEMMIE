@@ -31,7 +31,7 @@ MODULE PROBLEMS_MODULE
 
     TYPE :: HESSIAN_APPROX_ARRAYS
         REAL(DP), ALLOCATABLE  :: inv_hess_diag(:)
-        REAL(DP), ALLOCATABLE  :: d_base(:)
+        REAL(DP), ALLOCATABLE  :: g(:), g2(:)
         LOGICAL :: computed=.FALSE.
     ENDTYPE
 

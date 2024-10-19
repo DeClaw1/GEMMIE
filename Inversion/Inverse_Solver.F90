@@ -289,8 +289,13 @@ CONTAINS
                         inv_problem%HESSIAN_M_INIT=inv_params%m_hess_type
                         L_loc=inv_problem%Nm_loc(2)-inv_problem%Nm_loc(1)+1
                         ALLOCATE(inv_problem%hess_approx%inv_hess_diag(L_loc))
-                        ALLOCATE(inv_problem%hess_approx%d_base(L_loc))
                         inv_problem%hess_approx%inv_hess_diag=R_ONE
+                        IF (inv_problem%mpi%master) THEN
+                            ALLOCATE(inv_problem%hess_approx%g(&
+                                inv_problem%m_data%L))
+                            ALLOCATE(inv_problem%hess_approx%g2(&
+                                inv_problem%m_data%L))
+                        ENDIF
                     ENDIF
                 CASE (HESSIAN_M_STAB) 
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB
@@ -956,15 +961,17 @@ CONTAINS
 
         CALL GET_ARRAY_SUM(inv_problem%grad, inv_problem%mpi)
         
-        IF (ALLOCATED(inv_problem%hess_approx%d_base)) THEN
-            inv_problem%hess_approx%d_base=&
-                inv_problem%grad(inv_problem%Nm_loc(1):inv_problem%Nm_loc(2))
-        ENDIF
 
         IF (inv_problem%mpi%master) THEN
             inv_problem%grad=inv_problem%grad*inv_problem%m_data%tf_op%sg
-            CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(inv_problem%m_data, .TRUE., &
-                inv_problem%grad)
+            IF (ALLOCATED(inv_problem%hess_approx%g2)) THEN
+                CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(inv_problem%m_data, .TRUE., &
+                    inv_problem%grad, inv_problem%hess_approx%g2)
+                inv_problem%hess_approx%g=inv_problem%grad
+            ELSE
+                CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(inv_problem%m_data, .TRUE., &
+                    inv_problem%grad)
+            ENDIF
             IF ( ALLOCATED(inv_problem%mf_grad)) THEN
                 inv_problem%mf_grad=inv_problem%grad
             ENDIF

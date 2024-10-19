@@ -170,7 +170,7 @@ MODULE MODEL_DATA_MODULE
 
     PUBLIC :: LOAD_REFERENCE_MODEL
     PUBLIC :: LOAD_AND_CONVERT_M_VALUES
-    PUBLIC :: CHANGE_M_SCALE
+    PUBLIC :: CHANGE_M_SCALE, GET_M_SCALE_BY_DEPTHS
 CONTAINS
 
     SUBROUTINE CALC_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -603,12 +603,16 @@ CONTAINS
         CALL tf_op%APPLY_NL_TRANSFORM(tf_op%t_data, lsg, tf_op%lsig_ref)
     ENDSUBROUTINE
     
-    SUBROUTINE GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, apply_op, grad) 
+    SUBROUTINE GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, apply_op, grad, grad2) 
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         LOGICAL, INTENT(IN) :: apply_op
         REAL(DP), INTENT(INOUT) :: grad(:)
+        REAL(DP), INTENT(INOUT), OPTIONAL :: grad2(:)
         IF (  ASSOCIATED(m_data%tf_op%APPLY_NL_TRANSFORM) .AND. apply_op) THEN
             CALL m_data%tf_op%APPLY_NL_TRANSFORM(m_data%tf_op%t_data, grad)
+        ENDIF
+        IF (PRESENT(grad2)) THEN
+            grad2=grad*m_data%tf_op%d2lsg
         ENDIF
         grad=grad*m_data%tf_op%d1lsg
     ENDSUBROUTINE
@@ -684,6 +688,30 @@ CONTAINS
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data_out
         CALL M_2_M_1(m_data_in%m, m_data_in%tf_op, &
             m_data_out%tf_op, m_data_out%m)
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_M_SCALE_BY_DEPTHS(anomaly, pow, m_data, m_sc)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: anomaly
+        REAL(DP), INTENT(IN) :: pow
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_sc(:)
+        INTEGER :: Ix, Iy, Iz, L
+        REAL(DP) :: w
+        IF (ALLOCATED(m_sc)) DEALLOCATE(m_sc)
+        ALLOCATE(m_sc(m_data%L))
+        m_sc=R_ZERO
+        DO Iy=1, anomaly%Ny
+            DO Ix=1, anomaly%Nx
+                DO Iz=1, anomaly%Nz
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        w=( anomaly%z(Iz-1)+anomaly%z(Iz))/R_TWO
+                        w=w**pow
+                        m_sc(L)=m_sc(L)+w
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE CHANGE_M_SCALE(m_data, m_sc) 
