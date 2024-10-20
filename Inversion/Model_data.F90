@@ -505,6 +505,14 @@ CONTAINS
     SUBROUTINE M_TO_LOG_SIGMA_ELEM_WISE_2(m_in, tf_op) 
         REAL(DP), INTENT(IN) :: m_in(:)
         TYPE (TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(INOUT) :: tf_op
+        INTEGER :: L
+        L=SIZE(m_in)
+
+        IF (.NOT. ALLOCATED(tf_op%lsg)) ALLOCATE(tf_op%lsg(L))
+        IF (.NOT. ALLOCATED(tf_op%sg))  ALLOCATE(tf_op%sg(L))
+        IF (.NOT. ALLOCATED(tf_op%d1lsg)) ALLOCATE(tf_op%d1lsg(L))
+        IF (.NOT. ALLOCATED(tf_op%d2lsg)) ALLOCATE(tf_op%d2lsg(L))
+
         IF (ALLOCATED(tf_op%m_sc)) THEN
             CALL M_TO_LOG_SIGMA_ELEM_WISE_2_SC(m_in, tf_op)
             RETURN
