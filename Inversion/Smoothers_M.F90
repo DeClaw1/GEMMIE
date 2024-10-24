@@ -247,7 +247,6 @@ CONTAINS
         Ny=SIZE(prms%mask, 3)
 
         IF (trans) lsg=lsg/prms%vd
-
         DO Iy=1, Ny
             CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
             DO Ix=1, Nx

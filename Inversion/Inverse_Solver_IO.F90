@@ -475,19 +475,23 @@ CONTAINS
                 ALLOCATE(inv_problem%m_data%tf_op%sg(m_data%L))
                 ALLOCATE(inv_problem%m_data%tf_op%d1lsg(m_data%L))
                 ALLOCATE(inv_problem%m_data%tf_op%d2lsg(m_data%L))
+                CALL SET_NON_LOCAL_TRANSFORMS(run_data, inv_problem%m_data)
+                inv_problem%stab_data%sg_smooth=run_data%inv_input%av_opts%use_for_stab
+                CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ',  inv_problem%stab_data%sg_smooth)
                 IF (NEED_M0(SK) ) THEN
                     CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
                         M_REF_NAME, &
                         inv_problem%m_data, inv_problem%stab_data%lsg_ref)
                     IF ( .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)) THEN
                         ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
-                        CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%m, inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
+                        CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%m, inv_problem%m_data%tf_op, &
+                            inv_problem%stab_data%sg_smooth,  inv_problem%stab_data%lsg_ref)
                     ELSE
-                        CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
+                        CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%tf_op, &
+                            inv_problem%stab_data%sg_smooth, inv_problem%stab_data%lsg_ref)
                     ENDIF
                 ENDIF
                 CALL SET_M_SCALE(inv_problem)
-                CALL SET_NON_LOCAL_TRANSFORMS(run_data, inv_problem%m_data)
             ELSE
                 ALLOCATE(inv_problem%m_data%m(0))
                 inv_problem%m_data%L=0

@@ -85,6 +85,7 @@ MODULE MODEL_DATA_MODULE
         MODULE PROCEDURE M_TO_LOG_SIGMA_OP_1
         MODULE PROCEDURE M_TO_LOG_SIGMA_OP_2
         MODULE PROCEDURE M_TO_LOG_SIGMA_OP_CHK
+        MODULE PROCEDURE M_TO_LOG_SIGMA_OP_CHK_INP
     ENDINTERFACE
 
     INTERFACE M_TO_LOG_SIGMA_ELEM_WISE
@@ -606,6 +607,16 @@ CONTAINS
         LOGICAL, INTENT(IN) :: apply_op
         REAL(DP), INTENT(OUT) :: lsg(:)
         CALL M_TO_LOG_SIGMA_ELEM_WISE(m_in, tf_op, lsg)
+        IF ( .NOT. apply_op) RETURN
+        IF ( .NOT. ASSOCIATED(tf_op%APPLY_NL_TRANSFORM)) RETURN
+        CALL tf_op%APPLY_NL_TRANSFORM(tf_op%t_data, lsg, tf_op%lsig_ref)
+    ENDSUBROUTINE
+    
+    SUBROUTINE M_TO_LOG_SIGMA_OP_CHK_INP(tf_op, apply_op , lsg) 
+        TYPE (TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(INOUT) :: tf_op
+        LOGICAL, INTENT(IN) :: apply_op
+        REAL(DP), INTENT(OUT) :: lsg(:)
+        CALL M_TO_LOG_SIGMA_ELEM_WISE(tf_op, lsg)
         IF ( .NOT. apply_op) RETURN
         IF ( .NOT. ASSOCIATED(tf_op%APPLY_NL_TRANSFORM)) RETURN
         CALL tf_op%APPLY_NL_TRANSFORM(tf_op%t_data, lsg, tf_op%lsig_ref)

@@ -135,6 +135,7 @@ MODULE  CTL_TYPES_MODULE
     TYPE :: AVER_OPTS_TYPE
         INTEGER :: Nxy=-1, Nz=-1
         REAL(DP) :: a_xy=-R_ONE, a_z=-R_ONE
+        LOGICAL :: use_for_stab=.TRUE.
     ENDTYPE
 
 
