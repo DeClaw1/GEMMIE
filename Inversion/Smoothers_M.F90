@@ -26,11 +26,22 @@ MODULE  SMOOTHERS_MODULE
         REAL(DP), ALLOCATABLE ::  log_sig_in(:,:,:)
         LOGICAL :: change_dir=.FALSE.
     ENDTYPE
+    
+    TYPE INT_AVERAGE_DATA
+        INTEGER :: N_xy=0, N_z=0
+        REAL(DP) :: a_xy=-R_ONE, a_z=-R_ONE
+        REAL(DP), ALLOCATABLE ::  tmp(:), vd(:)
+        INTEGER, POINTER :: mask(:, :, :)=>NULL()
+        REAL(DP), ALLOCATABLE :: v_cell(:, :, :)
+    ENDTYPE
 
     PUBLIC :: SMOOTHER_DATA
     PUBLIC :: RM_HOT_SPOTS_BY_USE_SIG_REF
     PUBLIC :: SET_LOG_REF_ARRAY
     PUBLIC :: APPLY_GEOM_AVERAGING
+
+    PUBLIC :: INT_AVERAGE_DATA, WINDOW_AVERAGING_WRP, WINDOW_AVERAGING_T_WRP
+    PUBLIC :: PREPARATIONS_FOR_WINDOW_AVERAGING
 CONTAINS
     SUBROUTINE RM_HOT_SPOTS_BY_USE_SIG_REF_1(filter, m_data, sig_out, N_fix)
         TYPE(SMOOTHER_DATA), INTENT(IN) :: filter
@@ -178,6 +189,165 @@ CONTAINS
             filter%N_xy,  filter%N_z,   m_data, &
             filter%log_sig_in, filter%log_sig_ref, sig_out)
     ENDSUBROUTINE
+
+    SUBROUTINE  WINDOW_AVERAGING_WRP(p, lsg, lsg_ref)
+        CLASS(*), POINTER, INTENT(IN) :: p
+        REAL(DP), INTENT(INOUT) :: lsg(:)
+        REAL(DP), ALLOCATABLE, INTENT(IN), OPTIONAL :: lsg_ref(:)
+        IF (PRESENT(lsg_ref)) THEN
+            IF (ALLOCATED(lsg_ref))  lsg=lsg-lsg_ref
+        ENDIF
+        SELECTTYPE (p)
+            TYPE IS (INT_AVERAGE_DATA)
+                CALL WINDOW_AVERAGING(p , lsg, .FALSE.)
+            CLASS  DEFAULT
+                CALL LOGGER_ERROR('Unsupported type')
+                CALL LOGGER_ERROR('File '//__FILE__)
+                CALL PRINTF_ERR('Line: ', __LINE__)
+                STOP 5
+        ENDSELECT
+        IF (PRESENT(lsg_ref)) THEN
+            IF (ALLOCATED(lsg_ref))  lsg=lsg+lsg_ref
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE  WINDOW_AVERAGING_T_WRP(p, lsg, lsg_ref)
+        CLASS(*), POINTER, INTENT(IN) :: p
+        REAL(DP), INTENT(INOUT) :: lsg(:)
+        REAL(DP), ALLOCATABLE, INTENT(IN), OPTIONAL :: lsg_ref(:)
+        IF (PRESENT(lsg_ref)) THEN
+            IF (ALLOCATED(lsg_ref))  lsg=lsg-lsg_ref
+        ENDIF
+        SELECTTYPE (p)
+            TYPE IS (INT_AVERAGE_DATA)
+                CALL WINDOW_AVERAGING(p , lsg, .TRUE.)
+            CLASS  DEFAULT
+                CALL LOGGER_ERROR('Unsupported type')
+                CALL LOGGER_ERROR('File '//__FILE__)
+                CALL PRINTF_ERR('Line: ', __LINE__)
+                STOP 5
+        ENDSELECT
+        IF (PRESENT(lsg_ref)) THEN
+            IF (ALLOCATED(lsg_ref))  lsg=lsg+lsg_ref
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE WINDOW_AVERAGING(prms, lsg, trans)
+        TYPE (INT_AVERAGE_DATA), TARGET, INTENT(INOUT) :: prms
+        REAL(DP), INTENT(INOUT) :: lsg(:)
+        LOGICAL, INTENT(IN) :: trans
+        INTEGER ::   L, L2
+        INTEGER :: Ix, Iy, Iz
+        INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
+        REAL(DP)  :: lsg0, v, v0
+        INTEGER :: Nx, Ny, Nz
+            
+        Nz=SIZE(prms%mask, 1)
+        Nx=SIZE(prms%mask, 2)
+        Ny=SIZE(prms%mask, 3)
+
+        IF (trans) lsg=lsg/prms%vd
+
+        DO Iy=1, Ny
+            CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
+            DO Ix=1, Nx
+                CALL GET_FLT_BND(Ix, Nx, prms%N_xy,  Mx1, Mx2)
+                DO Iz=1, Nz
+                    CALL GET_FLT_BND(Iz, Nz, prms%N_z,  Mz1, Mz2)
+                    L=prms%mask(Iz, Ix, Iy)
+                    IF ( L > 0 ) THEN
+                        lsg0=R_ZERO
+                        v0=prms%v_cell(Iz, Ix, Iy)
+                        DO Jy= My1, My2
+                            DO Jx=Mx1, Mx2
+                                DO Jz=Mz1, Mz2
+                                    L2=prms%mask(Jz, Jx, Jy)
+                                    IF (L2 > 0) THEN
+                                        v=MIN(v0, prms%v_cell(Jz, Jx, Jy))
+                                        lsg0=lsg0+lsg(L2)*v
+                                    ENDIF
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                        prms%tmp(L)=lsg0 
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+        IF (trans) THEN 
+            lsg=prms%tmp
+        ELSE
+            lsg=prms%tmp/prms%vd
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE PREPARATIONS_FOR_WINDOW_AVERAGING(prms)
+        TYPE (INT_AVERAGE_DATA), TARGET, INTENT(INOUT) :: prms
+        INTEGER ::  L, L2, N
+        INTEGER :: Ix, Iy, Iz
+        INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
+        REAL(DP)  ::  v, v0, v_summ
+        INTEGER :: Nx, Ny, Nz
+        
+            
+        Nz=SIZE(prms%mask, 1)
+        Nx=SIZE(prms%mask, 2)
+        Ny=SIZE(prms%mask, 3)
+        N=MAXVAL(prms%mask)
+
+        IF ( .NOT. ALLOCATED(prms%vd)) ALLOCATE(prms%vd(N))
+        IF ( .NOT. ALLOCATED(prms%tmp)) ALLOCATE(prms%tmp(N))
+
+        DO Iy=1, Ny
+            CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
+            DO Ix=1, Nx
+                CALL GET_FLT_BND(Ix, Nx, prms%N_xy,  Mx1, Mx2)
+                DO Iz=1, Nz
+                    CALL GET_FLT_BND(Iz, Nz, prms%N_z,  Mz1, Mz2)
+                    L=prms%mask(Iz, Ix, Iy)
+                    IF ( L > 0 ) THEN
+                        v0=prms%v_cell(Iz, Ix, Iy)
+                        v_summ=R_ZERO
+                        DO Jy= My1, My2
+                            DO Jx=Mx1, Mx2
+                                DO Jz=Mz1, Mz2
+                                    L2=prms%mask(Jz, Jx, Jy)
+                                    IF (L2 > 0) THEN
+                                        v=MIN(v0, prms%v_cell(Jz, Jx, Jy))
+                                        v_summ=v_summ+v
+                                    ENDIF
+                                ENDDO
+                            ENDDO
+                        ENDDO
+                        prms%vd(L)=v_summ
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE UPDATE_CELL_GEOM_AV(sig_ref, sig_u, sig_l, sig_out, sig_tmp)
+        REAL(DP), INTENT(IN) ::  sig_ref, sig_u, sig_l
+        REAL(DP), INTENT(INOUT) :: sig_out
+        REAL(DP), INTENT(INOUT) :: sig_tmp(:)
+        REAL(DP) :: sig_mean, sig_fix
+
+        sig_mean=SUM(sig_tmp)/SIZE(sig_tmp)
+        sig_fix=sig_mean+sig_ref
+        sig_fix=MIN(sig_fix, NEAREST(sig_u, -R_ONE))
+        sig_fix=MAX(sig_fix, NEAREST(sig_l,  R_ONE))
+        sig_fix=EXP(sig_fix)
+        sig_out=sig_fix
+
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_LOG_REF_ARRAY(m_data, m_ref, filter)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: m_ref(:)
+        TYPE(SMOOTHER_DATA), INTENT(INOUT) :: filter
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)
+        CALL CALC_LOG_SIGMA_REF(m_data, m_ref, filter%log_sig_ref)
+    ENDSUBROUTINE
     
     SUBROUTINE APPLY_GEOM_AVERAGING_2(N_xy, N_z,  m_data, &
             log_sig_in, log_sig_ref, sig_out)
@@ -227,28 +397,5 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-    ENDSUBROUTINE
-    
-    SUBROUTINE UPDATE_CELL_GEOM_AV(sig_ref, sig_u, sig_l, sig_out, sig_tmp)
-        REAL(DP), INTENT(IN) ::  sig_ref, sig_u, sig_l
-        REAL(DP), INTENT(INOUT) :: sig_out
-        REAL(DP), INTENT(INOUT) :: sig_tmp(:)
-        REAL(DP) :: sig_mean, sig_fix
-
-        sig_mean=SUM(sig_tmp)/SIZE(sig_tmp)
-        sig_fix=sig_mean+sig_ref
-        sig_fix=MIN(sig_fix, NEAREST(sig_u, -R_ONE))
-        sig_fix=MAX(sig_fix, NEAREST(sig_l,  R_ONE))
-        sig_fix=EXP(sig_fix)
-        sig_out=sig_fix
-
-    ENDSUBROUTINE
-
-    SUBROUTINE SET_LOG_REF_ARRAY(m_data, m_ref, filter)
-        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
-        REAL(DP), INTENT(IN) :: m_ref(:)
-        TYPE(SMOOTHER_DATA), INTENT(INOUT) :: filter
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)
-        CALL CALC_LOG_SIGMA_REF(m_data, m_ref, filter%log_sig_ref)
     ENDSUBROUTINE
 ENDMODULE

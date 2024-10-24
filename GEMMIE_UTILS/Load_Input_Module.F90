@@ -768,7 +768,7 @@ CONTAINS
         
         CALL SET_IF_DEFINED(pinv, "Test", run_data%inv_input%Test)
         
-        CALL LOAD_FILTER(pinv, run_data)
+        CALL LOAD_AV_WINDOW_DATA(pinv, run_data)
 
         CALL FSON_GET(pinv, "FGMRES", pinv2)
         IF (ASSOCIATED(pinv2)) THEN
@@ -817,22 +817,20 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_FILTER(pinv, run_data)
+    SUBROUTINE LOAD_AV_WINDOW_DATA(pinv, run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (fson_value), POINTER, INTENT(IN) :: pinv
         TYPE (fson_value), POINTER :: pinv2
-        CALL FSON_GET(pinv, "Filter", pinv2)
+        CALL FSON_GET(pinv, "Window", pinv2)
         IF (.NOT. ASSOCIATED(pinv2)) RETURN
 
-        CALL SET_IF_DEFINED(pinv2, "Mxy",  run_data%inv_input%flt_opts%Nxy)
-        CALL SET_IF_DEFINED(pinv2, "Mz",  run_data%inv_input%flt_opts%Nz)
-        CALL SET_IF_DEFINED(pinv2, "C",  run_data%inv_input%flt_opts%c)
-        CALL SET_IF_DEFINED(pinv2, "Change direction", &
-            run_data%inv_input%flt_opts%change_dir)
-        run_data%inv_input%flt_opts%c=LOG(run_data%inv_input%flt_opts%c)
-        run_data%inv_input%flt_opts%Nxy=MAX(run_data%inv_input%flt_opts%Nxy, 0)
-        run_data%inv_input%flt_opts%Nz=MAX(run_data%inv_input%flt_opts%Nz, 0)
-        run_data%inv_input%flt_opts%c=MAX(run_data%inv_input%flt_opts%c, R_ZERO)
+        CALL SET_IF_DEFINED(pinv2, "Mxy",  run_data%inv_input%av_opts%Nxy)
+        CALL SET_IF_DEFINED(pinv2, "Mz",  run_data%inv_input%av_opts%Nz)
+        CALL SET_IF_DEFINED(pinv2, "a_xy",  run_data%inv_input%av_opts%a_xy)
+        CALL SET_IF_DEFINED(pinv2, "a_z",  run_data%inv_input%av_opts%a_z)
+        
+        run_data%inv_input%av_opts%Nxy=MAX(run_data%inv_input%av_opts%Nxy, 0)
+        run_data%inv_input%av_opts%Nz=MAX(run_data%inv_input%av_opts%Nz, 0)
     ENDSUBROUTINE
     
 

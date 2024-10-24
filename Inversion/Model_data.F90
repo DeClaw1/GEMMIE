@@ -986,11 +986,13 @@ CONTAINS
         IF (ALLOCATED(m)) DEALLOCATE(m)
         CALL LOAD_MODEL_DATA_FID(file_id, ref_nm,  m_data)
         IF (ALLOCATED(m_data%m)) THEN
+            ALLOCATE(m(SIZE(m_data%m)))
             m=m_data%m
         ELSEIF (OBJECT_EXISTS(file_id, ref_nm)) THEN
             CALL GET_DIMENSIONS(file_id, ref_nm, LL)
             ALLOCATE(sig_ref(LL(1), LL(2), LL(3)))
             CALL READ_ARRAY(file_id, ref_nm, sig_ref)
+            ALLOCATE(m(m_data%L))
             CALL SIGMA_TO_M(sig_ref, m_data, m)
         ENDIF
 
@@ -1009,12 +1011,14 @@ CONTAINS
         IF (ALLOCATED(m)) DEALLOCATE(m)
         CALL LOAD_MODEL_DATA_FID(file_id, ref_nm,  m_data0)
         IF (ALLOCATED(m_data0%m)) THEN
+            ALLOCATE(m(SIZE(m_data0%m)))
             CALL M_TO_M(m_data0%m, m_data0%tf_op,  &
                 m_data%tf_op, m)
         ELSEIF (OBJECT_EXISTS(file_id, ref_nm)) THEN
             CALL GET_DIMENSIONS(file_id, ref_nm, LL)
             ALLOCATE(sig_ref(LL(1), LL(2), LL(3)))
             CALL READ_ARRAY(file_id, ref_nm, sig_ref)
+            ALLOCATE(m(m_data%L))
             CALL SIGMA_TO_M(sig_ref, m_data, m)
         ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)

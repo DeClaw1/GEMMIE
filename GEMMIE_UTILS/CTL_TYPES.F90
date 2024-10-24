@@ -132,10 +132,9 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: site_wise=.FALSE.
     ENDTYPE
 
-    TYPE :: FILTER_OPTS
+    TYPE :: AVER_OPTS_TYPE
         INTEGER :: Nxy=-1, Nz=-1
-        REAL(DP) :: c=R_ZERO
-        LOGICAL  :: change_dir=.FALSE.
+        REAL(DP) :: a_xy=-R_ONE, a_z=-R_ONE
     ENDTYPE
 
 
@@ -188,7 +187,7 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: m_hess_type=0
 
         INTEGER :: Test=0
-        TYPE(FILTER_OPTS) :: flt_opts
+        TYPE(AVER_OPTS_TYPE) :: av_opts
         TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres=>NULL() 
         TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres_set(:)=>NULL()
         REAL(DP), ALLOCATABLE :: freqs(:)

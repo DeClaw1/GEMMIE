@@ -15,6 +15,7 @@ PROGRAM CONVERT_FOR_VIS
     USE INVERSE_SOLVER_IO_MODULE
     USE STABILIZERS_MODULE
     USE PROBLEMS_MODULE
+    USE INVERSE_SOLVER_IO_MODULE
 
     IMPLICIT NONE
 
@@ -216,13 +217,12 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE GET_AND_STORE_SIGMA(run_data, m_file, f_out, as_sigma, mod_info)
-        TYPE (RUN_INPUT) :: run_data
+        TYPE (RUN_INPUT), INTENT(IN) :: run_data
         CHARACTER(len=*), INTENT(IN) :: m_file, f_out
         LOGICAL, INTENT(IN) :: as_sigma
         REAL(DP), INTENT(OUT) :: mod_info(2)
-        REAL(DP), ALLOCATABLE :: m_val(:)
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
-        TYPE(MODEL_PARAMETRIZATION_TYPE) :: m_data
+        TYPE (MODEL_PARAMETRIZATION_TYPE) :: m_data
         INTEGER :: NN(3)
         INTEGER, PARAMETER :: RP_ORD(3)=[3, 1, 2]
         mod_info=-R_ONE
@@ -231,6 +231,7 @@ CONTAINS
                 m_file,  m_data,  mod_info(1))
 
             CALL PRINTF_LOG('Misfit: ', mod_info(1))
+            CALL SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
             CALL M_TO_SIGMA(m_data)
             NN=SHAPE(m_data%siga)
             ALLOCATE(siga(NN(2), NN(3), NN(1)))

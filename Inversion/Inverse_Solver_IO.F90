@@ -27,6 +27,7 @@ MODULE INVERSE_SOLVER_IO_MODULE
     USE DISTRIBUTED_LBFGS_MODULE
     USE SAVE_LOAD_DATA_ARRAYS_MODULE
     USE SPLINES_M
+    USE SMOOTHERS_MODULE
     IMPLICIT NONE
 
     PRIVATE
@@ -56,6 +57,7 @@ MODULE INVERSE_SOLVER_IO_MODULE
     PUBLIC :: STORE_IE_SOLUTIONS_TO_DISK
     PUBLIC :: STORE_FWD_IE_SOLUTIONS
     PUBLIC :: STORE_ADJ_IE_SOLUTIONS
+    PUBLIC :: SET_NON_LOCAL_TRANSFORMS
 #define disable_stabilizers .TRUE.
 
 CONTAINS
@@ -120,7 +122,6 @@ CONTAINS
             CALL LOGGER("Distortion matrix approach will be used!")
             L=SIZE(inv_problem%D_E)
         ENDIF
-
 
         CALL INITIALAIZE_M(inv_problem)
         CALL FINALIZE_INV_DOMAIN_SETUP(inv_problem)
@@ -475,13 +476,18 @@ CONTAINS
                 ALLOCATE(inv_problem%m_data%tf_op%d1lsg(m_data%L))
                 ALLOCATE(inv_problem%m_data%tf_op%d2lsg(m_data%L))
                 IF (NEED_M0(SK) ) THEN
-                    ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
                     CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
                         M_REF_NAME, &
                         inv_problem%m_data, inv_problem%stab_data%lsg_ref)
-                    CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
+                    IF ( .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)) THEN
+                        ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
+                        CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%m, inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
+                    ELSE
+                        CALL M_TO_LOG_SIGMA_ELEM_WISE(inv_problem%m_data%tf_op, inv_problem%stab_data%lsg_ref)
+                    ENDIF
                 ENDIF
                 CALL SET_M_SCALE(inv_problem)
+                CALL SET_NON_LOCAL_TRANSFORMS(run_data, inv_problem%m_data)
             ELSE
                 ALLOCATE(inv_problem%m_data%m(0))
                 inv_problem%m_data%L=0
@@ -493,6 +499,57 @@ CONTAINS
 
         END ASSOCIATE
 
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
+        TYPE (RUN_INPUT), INTENT(IN) :: run_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), TARGET,  INTENT(INOUT) :: m_data
+        TYPE (INT_AVERAGE_DATA), POINTER :: pav
+        INTEGER :: Iz
+        ASSOCIATE(inv_input=>run_data%inv_input)
+            IF (inv_input%av_opts%Nxy <= 0 .AND. inv_input%av_opts%Nz <=0) RETURN
+
+            ALLOCATE(pav)
+            m_data%tf_op%t_data=>pav
+
+            pav%N_xy=inv_input%av_opts%Nxy
+            pav%N_z=inv_input%av_opts%Nz
+            pav%a_xy=inv_input%av_opts%a_xy
+            pav%a_z=inv_input%av_opts%a_z
+
+            CALL PRINTF_LOG('N_xy: ', pav%N_xy)
+            CALL PRINTF_LOG('N_z: ', pav%N_z)
+            CALL PRINTF_LOG('a_xy: ', pav%a_xy)
+            CALL PRINTF_LOG('a_z: ', pav%a_z)
+
+            pav%mask=>m_data%mask
+            m_data%tf_op%APPLY_NL_TRANSFORM=>WINDOW_AVERAGING_WRP
+            m_data%tf_op%APPLY_NL_TRANSFORM_T=>WINDOW_AVERAGING_T_WRP
+
+            IF (.NOT.  run_data%solver%SPHERICAL) THEN
+                ALLOCATE(pav%v_cell(&
+                    run_data%CART_Anomaly%Nz, &
+                    run_data%CART_Anomaly%Nx, &
+                    run_data%CART_Anomaly%Ny  &
+                    ))
+                DO Iz=1, run_data%CART_Anomaly%Nz
+                    pav%v_cell(Iz,:,:)=&
+                        run_data%CART_Anomaly%dx* &
+                        run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
+                ENDDO
+            ENDIF
+
+            CALL LOAD_REFERENCE_MODEL(run_data%inv_input%initial_model_file,&
+                M_REF_NAME, &
+                m_data, m_data%tf_op%lsig_ref)
+            IF (ALLOCATED(m_data%tf_op%lsig_ref)) THEN
+                CALL M_TO_LOG_SIGMA_ELEM_WISE(m_data%tf_op, m_data%tf_op%lsig_ref)
+            ELSE
+                ALLOCATE(m_data%tf_op%lsig_ref(m_data%L))
+                m_data%tf_op%lsig_ref=R_ZERO
+            ENDIF
+            CALL PREPARATIONS_FOR_WINDOW_AVERAGING(pav)
+        END ASSOCIATE
     ENDSUBROUTINE
 
 

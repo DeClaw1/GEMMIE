@@ -155,7 +155,8 @@ CONTAINS
                     IF (inv_params%use_sigma_bnd) THEN
                         K=0
                         ALLOCATE(sg(SIZE(m_data%m)))
-                        CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, sg)
+                        !CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, sg)
+                        CALL M_TO_LOG_SIGMA_ELEM_WISE(m_data%m, m_data%tf_op, sg)
                         sg=EXP(sg)
                         IF (ALLOCATED(m_data%u_bnd_sig)) THEN 
                             DO I=1, SIZE(m_data%m)

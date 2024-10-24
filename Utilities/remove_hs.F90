@@ -108,6 +108,7 @@ CONTAINS
         INTEGER :: N_fix
 
         CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
+        CALL SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_in)
