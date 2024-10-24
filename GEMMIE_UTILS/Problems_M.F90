@@ -118,18 +118,19 @@ MODULE PROBLEMS_MODULE
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
 
 
-        IF ( .NOT. inv_problem%mpi%master) RETURN
+        IF ( inv_problem%mpi%master) THEN
 
-        CALL PREPARE_STAB_INPUT(inv_problem%m_data, inv_problem%stab_data)
-        IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
-        ELSE
-            CALL CALCULATE_STABILIZER(&
-                inv_problem%m_data,&
-                inv_problem%stab_data, &
-                inv_problem%fwd_problem%run_data%CART_Anomaly, &
-                inv_problem%stab_val, &
-                inv_problem% stab_grad)
+            CALL PREPARE_STAB_INPUT(inv_problem%m_data, inv_problem%stab_data)
+            IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+            ELSE
+                CALL CALCULATE_STABILIZER(&
+                    inv_problem%m_data,&
+                    inv_problem%stab_data, &
+                    inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                    inv_problem%stab_val, &
+                    inv_problem% stab_grad)
+            ENDIF
         ENDIF
-
+        CALL BROADCAST(inv_problem%stab_val, inv_problem%mpi)
     ENDSUBROUTINE
 ENDMODULE
