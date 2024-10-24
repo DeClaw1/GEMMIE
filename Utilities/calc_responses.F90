@@ -655,6 +655,7 @@ PROGRAM PREPARE_RESPONSES
                     ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
                     ZZ=CONJG(ZZ)
                     freq=R_ONE/freq
+                    WW=Z_data(3::3)
                 ELSE
                     READ(str, FMT=*)  freq,  Z_data
                     freq=R_ONE/freq
@@ -687,10 +688,10 @@ PROGRAM PREPARE_RESPONSES
                 Station%obs_data(1)%val(2,1)=ZZ(3)
                 Station%obs_data(1)%val(2,2)=ZZ(4)
                 
-                Station%obs_data(1)%W(1, 1)=Z_data(3)
-                Station%obs_data(1)%W(1, 2)=Z_data(6)
-                Station%obs_data(1)%W(2, 1)=Z_data(9)
-                Station%obs_data(1)%W(2, 2)=Z_data(12)
+                Station%obs_data(1)%W(1, 1)=WW(1)
+                Station%obs_data(1)%W(1, 2)=WW(2)
+                Station%obs_data(1)%W(2, 1)=WW(3)
+                Station%obs_data(1)%W(2, 2)=WW(4)
 
 
                 CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
