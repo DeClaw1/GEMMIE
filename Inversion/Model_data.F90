@@ -1024,19 +1024,20 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: sig_ref(:, :, :)
         CALL OPEN_FILE_RD(fname, file_id)
         IF (ALLOCATED(m)) DEALLOCATE(m)
-        CALL LOAD_MODEL_DATA_FID(file_id, ref_nm,  m_data0)
-        IF (ALLOCATED(m_data0%m)) THEN
-            ALLOCATE(m(SIZE(m_data0%m)))
-            CALL M_TO_M(m_data0%m, m_data0%tf_op,  &
-                m_data%tf_op, m)
-            IF (PRESENT(sig3d)) sig3d=.FALSE.
-        ELSEIF (OBJECT_EXISTS(file_id, ref_nm)) THEN
+        IF (OBJECT_EXISTS(file_id, ref_nm)) THEN
             CALL GET_DIMENSIONS(file_id, ref_nm, LL)
-            ALLOCATE(sig_ref(LL(1), LL(2), LL(3)))
-            CALL READ_ARRAY(file_id, ref_nm, sig_ref)
-            ALLOCATE(m(m_data%L))
-            CALL SIGMA_TO_M(sig_ref, m_data, m)
-            IF (PRESENT(sig3d)) sig3d=.TRUE.
+            IF (PRESENT(sig3d)) sig3d= SIZE(LL)==3 
+            IF (SIZE(LL)==1) THEN
+                CALL LOAD_MODEL_DATA_FID(file_id, ref_nm,  m_data0)
+                ALLOCATE(m(SIZE(m_data0%m)))
+                CALL M_TO_M(m_data0%m, m_data0%tf_op,  &
+                    m_data%tf_op, m)
+            ELSEIF (SIZE(LL)==3) THEN
+                ALLOCATE(sig_ref(LL(1), LL(2), LL(3)))
+                CALL READ_ARRAY(file_id, ref_nm, sig_ref)
+                ALLOCATE(m(m_data%L))
+                CALL SIGMA_TO_M(sig_ref, m_data, m)
+            ENDIF
         ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)
         IF (ALLOCATED(m)) THEN
@@ -1148,9 +1149,14 @@ CONTAINS
         ENDIF
 
         IF (OBJECT_EXISTS(file_id, m_ds)) THEN
-            ALLOCATE(m(L))
-            CALL READ_ARRAY(file_id, m_ds,  m)
-            CALL M_TO_M(m, tf_op_f, m_data%tf_op, m_data%m)
+            CALL GET_DIMENSIONS(file_id, m_ds, N3)
+            IF (SIZE(N3)==1) THEN
+                ALLOCATE(m(L))
+                CALL READ_ARRAY(file_id, m_ds,  m)
+                CALL M_TO_M(m, tf_op_f, m_data%tf_op, m_data%m)
+            ELSE
+                DEALLOCATE(m_data%m)
+            ENDIF
         ELSE
             DEALLOCATE(m_data%m)
         ENDIF
