@@ -184,9 +184,9 @@ MODULE  CTL_TYPES_MODULE
         INTEGER  :: sigma2m=M_AS_LOG_SIGMA
 
         LOGICAL :: wolfe_strong=.FALSE.
-        INTEGER :: hess_type=0
-        INTEGER :: dm_hess_type=0
-        INTEGER :: m_hess_type=0
+        INTEGER :: hess_type=-1
+        INTEGER :: dm_hess_type=-1
+        INTEGER :: m_hess_type=-1
 
         INTEGER :: Test=0
         TYPE(AVER_OPTS_TYPE) :: av_opts

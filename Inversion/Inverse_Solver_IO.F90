@@ -58,6 +58,8 @@ MODULE INVERSE_SOLVER_IO_MODULE
     PUBLIC :: STORE_FWD_IE_SOLUTIONS
     PUBLIC :: STORE_ADJ_IE_SOLUTIONS
     PUBLIC :: SET_NON_LOCAL_TRANSFORMS
+    PUBLIC :: SAVE_INVERSION_RESULT
+    PUBLIC :: PRINT_HESSIAN_APPOXIMATION_METHOD
 #define disable_stabilizers .TRUE.
 
 CONTAINS
@@ -130,6 +132,30 @@ CONTAINS
         inv_problem%Nm_loc=GET_SUB_ARRAY_INDEXES(L, mpi)
         
         CALL PREPARE_MATRICES_TO_FREQ_INTERP(inv_problem)
+    ENDSUBROUTINE
+
+    SUBROUTINE SAVE_INVERSION_RESULT(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), ALLOCATABLE :: siga(:, :, :)
+        INTEGER :: NN(3)
+        NN=SHAPE(inv_problem%m_data%mask)
+
+        CALL BROADCAST(NN, inv_problem%mpi)
+        IF (inv_problem%fwd_problem%mpi%master) THEN
+            ALLOCATE(siga(NN(1), NN(2), NN(3)))
+        ELSE
+            ALLOCATE(siga(0,0,0))
+        ENDIF
+
+        CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%fwd_problem%run_data%siga, &
+            inv_problem%fwd_problem%mpi, siga)
+
+        IF ( inv_problem%mpi%master) THEN
+            CALL SAVE_MODEL_DATA(&
+                inv_problem%fwd_problem%run_data%inv_input%final_model_file,&
+                inv_problem%m_data,&
+                siga)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE SET_STATION_INDECIES(inv_problem, all_st_ind, Nst )
@@ -420,13 +446,6 @@ CONTAINS
         INTEGER :: Ist
         INTEGER :: ND(3)
         IF(inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
-            IF (inv_problem%mpi%master) THEN
-                ND=SHAPE(inv_problem%D_E)
-                CALL BROADCAST(ND, inv_problem%mpi)
-            ELSE
-                CALL BROADCAST(ND, inv_problem%mpi)
-                ALLOCATE(inv_problem%D_E(ND(1), ND(2), ND(3)))
-            ENDIF
             CALL BROADCAST(inv_problem%D_E, inv_problem%mpi)
             IF (ALLOCATED(inv_problem%stations)) THEN
                 DO Ist=1, SIZE(inv_problem%Stations)
@@ -697,6 +716,45 @@ CONTAINS
         RES=EXP(RES)
     ENDFUNCTION
 
+    SUBROUTINE PRINT_HESSIAN_APPOXIMATION_METHOD(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
+
+        IF (inv_problem%HESSIAN_TP== HESSIAN_OL) THEN
+            CALL LOGGER ('Initial INVERSE Hessian is approximatedd by Oren–Luenberger scaling') 
+            IF (inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
+                IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
+                    CALL LOGGER ('The same  Oren–Luenberger scalar is  used for distortion matrix and m-values') 
+                ELSE
+                    CALL LOGGER ('Different  Oren–Luenberger scalars  are  used for distortion matrix and m-values') 
+                ENDIF
+            ENDIF
+        ELSEIF (inv_problem%HESSIAN_TP==HESSIAN_M_STAB) THEN
+            CALL LOGGER ('Initial Hessian is approximated by sum of constant diagonal matrix and stabilize Hessian') 
+            IF (inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
+                IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
+                    CALL LOGGER ('The same scalar is  used for distortion matrix and m-values') 
+                ELSE
+                    CALL LOGGER ('Oren–Luenberger scalar is used to approximate initial inverse Hessian for  distortion matrix ') 
+                ENDIF
+            ENDIF
+        ELSEIF (inv_problem%HESSIAN_TP==HESSIAN_FACTR) THEN
+                CALL LOGGER ('Approximated inverse Hessian is based on factorization approach') 
+            SELECT CASE (inv_problem%HESSIAN_M_INIT)
+
+                CASE( INIT_HESS_M_OL)
+                    CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by Oren–Luenberger scaling') 
+                CASE( INIT_HESS_M_PGRAD)
+                    CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by diagonal matrix') 
+            ENDSELECT
+            IF (inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
+                IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
+                    CALL LOGGER ('The same scalar is  used for distortion matrix and m-values') 
+                ELSE
+                    CALL LOGGER ('Oren–Luenberger scalar is used to approximate initial inverse Hessian for  distortion matrix ') 
+                ENDIF
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
 
     SUBROUTINE PRINT_STEP_INFO(K, inv_problem)
         INTEGER, INTENT(IN) :: K

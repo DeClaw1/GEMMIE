@@ -404,6 +404,7 @@ CONTAINS
                 inv_problem%x_work)
 
             IF (inv_problem%mpi%master) THEN
+                CALL OL_SC_FACTOR_FOR_DM(inv_problem)
                 CALL FIND_H_DIAG3(inv_problem)
             ENDIF
 
@@ -418,6 +419,29 @@ CONTAINS
             v_out(I)=inv_problem%hess_approx%inv_hess_diag(I)*v_in(I)
         ENDDO
 
+    ENDSUBROUTINE
+    
+    SUBROUTINE OL_SC_FACTOR_FOR_DM(inv_problem)
+        TYPE(INVERSE_PROBLEM) :: inv_problem    
+        REAL(DP) ::  y2, sy
+        INTEGER :: L1, L2
+
+
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                s=>inv_problem%work_in, &
+                y=>inv_problem%x_work &
+                )
+
+                L1=SIZE(inv_problem%work_in)
+                L2=inv_problem%m_data%L
+                
+                IF (L1==L2) RETURN
+
+                sy=DOT_PRODUCT(s(L2+1:), y(L2+1:))
+                y2=DOT_PRODUCT(y(L2+1:), y(L2+1:))
+                inv_problem%work_out(L2+1:)=sy/y2
+        ENDASSOCIATE
     ENDSUBROUTINE
     
     
@@ -511,7 +535,7 @@ CONTAINS
             IF (g_nrm >=g_th .OR. mv(1) <R_ZERO .OR. INFO_P /=0 ) THEN
                 sy=SUM(s*y)
                 y2=SUM(y**2)
-                d_out=sy/y2
+                d_out(1:inv_problem%m_data%L)=sy/y2
             ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE

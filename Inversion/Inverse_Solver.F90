@@ -146,12 +146,7 @@ CONTAINS
         CALL STORE_ALL_STATIONS(inv_problem%stations, mpi, &
             inv_problem%fwd_problem%run_data%inv_input%final_responses)
 
-        IF ( mpi%master) THEN
-            CALL SAVE_MODEL_DATA(&
-                inv_problem%fwd_problem%run_data%inv_input%final_model_file,&
-                inv_problem%m_data,&
-                inv_problem%fwd_problem%run_data%siga)
-        ENDIF
+        CALL SAVE_INVERSION_RESULT(inv_problem)
 
     ENDSUBROUTINE
 
@@ -270,13 +265,13 @@ CONTAINS
         INTEGER :: L_loc
         ASSOCIATE(inv_params=>inv_problem%fwd_problem%run_data%inv_input)
             pH=>MULT_INV_HESSIAN_INIT_APPROX_WRP
-            IF (inv_params%hess_type==0) THEN
+            IF (inv_params%hess_type<=0) THEN
                 pH=>NULL()
                 inv_params%hess_type=HESSIAN_OL
             ENDIF
-            
-            inv_problem%HESSIAN_DM_INIT=INIT_HESS_DM_OL_AS_M
-            IF (inv_params%dm_hess_type > 0) THEN
+            inv_params%m_hess_type=MAX(inv_params%m_hess_type, INIT_HESS_M_OL)
+            inv_problem%HESSIAN_DM_INIT=INIT_HESS_DM_OL_SEP
+            IF (inv_params%dm_hess_type >= 0) THEN
                 inv_problem%HESSIAN_DM_INIT=inv_params%dm_hess_type
             ENDIF
             inv_problem%HESSIAN_TP=inv_params%hess_type
@@ -285,6 +280,7 @@ CONTAINS
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
                 CASE(HESSIAN_FACTR)
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
+                    inv_problem%HESSIAN_DM_INIT=INIT_HESS_DM_OL_SEP
                     IF (inv_params%m_hess_type/=INIT_HESS_M_OL) THEN
                         inv_problem%HESSIAN_M_INIT=inv_params%m_hess_type
                         L_loc=inv_problem%Nm_loc(2)-inv_problem%Nm_loc(1)+1
@@ -304,9 +300,7 @@ CONTAINS
                     CALL FINALIZE_GEMMIE()
                     STOP 5
             ENDSELECT
-            CALL PRINTF_LOG('Inital invert Hessian for M:', inv_problem%HESSIAN_M_INIT)
-            CALL PRINTF_LOG('Inital invert Hessian for DM:', inv_problem%HESSIAN_DM_INIT)
-            CALL PRINTF_LOG('Invert Hessian  approach:', inv_problem%HESSIAN_TP)
+            CALL PRINT_HESSIAN_APPOXIMATION_METHOD(inv_problem)
         END ASSOCIATE
     ENDSUBROUTINE
     
