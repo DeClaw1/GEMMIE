@@ -1297,7 +1297,8 @@ CONTAINS
         CALL WRITE_ARRAY(m_data%mask, MASK_NAME, file_id) 
         CALL WRITE_ARRAY(siga,  Siga_NAME, file_id)
         IF (PRESENT(m_ref)) THEN
-            CALL WRITE_ARRAY(m_ref,  M_REF_NAME, file_id)
+            CALL SAVE_M_REF_AS_LOG_SIGMA(file_id, m_data, m_ref, &
+               M_REF_NAME)
         ENDIF
         IF (PRESENT(siga_ref)) THEN
             CALL WRITE_ARRAY(siga_ref,  SIGA_REF_NAME, file_id)
@@ -1424,6 +1425,20 @@ CONTAINS
         CALL WRITE_ARRAY(m_out, M_NAME, file_id)
         CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, M_AS_LOG_SIGMA)
         CALL ADD_ATTRIBUTE(file_id, Sig0_NAME, tf_out%sigma0)
+    ENDSUBROUTINE
+    
+    SUBROUTINE SAVE_M_REF_AS_LOG_SIGMA(file_id, m_data, m_ref, m_nm)
+        INTEGER(HID_T), INTENT(IN) :: file_id
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(IN) :: m_ref(:)
+        CHARACTER(len=*), INTENT(IN) :: m_nm
+        TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP) :: tf_out
+        REAL(DP), ALLOCATABLE :: m_out(:)
+        ALLOCATE(m_out(m_data%L))
+        tf_out%sigma2m=M_AS_LOG_SIGMA
+        tf_out%sigma0=R_ONE
+        CALL M_TO_M(m_ref, m_data%tf_op, tf_out, m_out)
+        CALL WRITE_ARRAY(m_out, m_nm, file_id)
     ENDSUBROUTINE
 
     SUBROUTINE SAVE_MASK(fname, mask)
