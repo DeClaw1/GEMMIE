@@ -100,6 +100,7 @@ CONTAINS
         TYPE(INVERSE_PROBLEM) :: inv_problem
         REAL(DP)  :: mod_info(2)
         REAL(DP), ALLOCATABLE :: m_ref(:)
+        LOGICAL :: sig3d
 
         mod_info=-R_ONE
         IF (  ALLOCATED(run_data%inv_input)) THEN
@@ -112,8 +113,12 @@ CONTAINS
             IF (inpt_prms%m_ref) THEN
                 CALL LOAD_REFERENCE_MODEL(&
                     inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
-                    M_REF_NAME, inv_problem%m_data, m_ref)
+                    M_REF_NAME, inv_problem%m_data, m_ref, sig3d)
                 IF (.NOT. ALLOCATED(m_ref)) THEN
+                    CALL LOAD_REFERENCE_MODEL(&
+                        inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                        SIG_PRM_REF_NAME, inv_problem%m_data, m_ref, sig3d)
+                ELSE
                     ALLOCATE(m_ref(inv_problem%m_data%L))
                     m_ref=inv_problem%m_data%m
                 ENDIF
@@ -125,14 +130,15 @@ CONTAINS
 
             CALL UPDATE_BOUNDARIES(inpt_prms, inv_problem%m_data, m_ref)
 
-            IF (inpt_prms%m_ref) THEN 
+            IF (inpt_prms%m_ref .AND. .NOT. sig3d)  THEN 
                 CALL SAVE_MODEL_DATA(inpt_prms%f_out, inv_problem%m_data, &
                     inv_problem%m_data%siga, m_ref)
             ELSE
                 CALL SAVE_MODEL_DATA(inpt_prms%f_out, inv_problem%m_data,&
                     inv_problem%m_data%siga)
             ENDIF
-
+            CALL COPY_SIGMA_REFS(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                inpt_prms%f_out)
         ENDIF
     ENDSUBROUTINE
 

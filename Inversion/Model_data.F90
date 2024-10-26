@@ -19,6 +19,8 @@ MODULE MODEL_DATA_MODULE
 
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_NAME="M_values"
     CHARACTER(len=*), PUBLIC, PARAMETER :: M_REF_NAME="M_reference"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: SIG_STAB_REF_NAME="Stab_reference"
+    CHARACTER(len=*), PUBLIC, PARAMETER :: SIG_PRM_REF_NAME="Prms_reference"
     CHARACTER(len=*), PUBLIC, PARAMETER :: SIGA_REF_NAME="Cond_reference"
     CHARACTER(len=*), PUBLIC, PARAMETER :: SW_NAME="Stab_Weight"
     CHARACTER(len=*), PUBLIC, PARAMETER :: MGRAD_NAME="Grad_MF"
@@ -172,6 +174,7 @@ MODULE MODEL_DATA_MODULE
     PUBLIC :: LOAD_REFERENCE_MODEL
     PUBLIC :: LOAD_AND_CONVERT_M_VALUES
     PUBLIC :: CHANGE_M_SCALE, GET_M_SCALE_BY_DEPTHS
+    PUBLIC :: COPY_SIGMA_REFS
 CONTAINS
 
     SUBROUTINE CALC_M_VALS_BY_SIGMA_AVERAGING(siga, siga_max, siga_min, m_data)
@@ -1010,10 +1013,11 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
     
-    SUBROUTINE LOAD_REFERENCE_MODEL_FNAME_2(fname, ref_nm, m_data, m)
+    SUBROUTINE LOAD_REFERENCE_MODEL_FNAME_2(fname, ref_nm, m_data, m, sig3d)
         CHARACTER(len=*), INTENT(IN) :: fname, ref_nm
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP),  ALLOCATABLE,  INTENT(INOUT) :: m(:)
+        LOGICAL, INTENT(OUT), OPTIONAL :: sig3d
         TYPE(MODEL_PARAMETRIZATION_TYPE) :: m_data0
         INTEGER(HID_T) :: file_id
         INTEGER, ALLOCATABLE :: LL(:)
@@ -1025,14 +1029,19 @@ CONTAINS
             ALLOCATE(m(SIZE(m_data0%m)))
             CALL M_TO_M(m_data0%m, m_data0%tf_op,  &
                 m_data%tf_op, m)
+            IF (PRESENT(sig3d)) sig3d=.FALSE.
         ELSEIF (OBJECT_EXISTS(file_id, ref_nm)) THEN
             CALL GET_DIMENSIONS(file_id, ref_nm, LL)
             ALLOCATE(sig_ref(LL(1), LL(2), LL(3)))
             CALL READ_ARRAY(file_id, ref_nm, sig_ref)
             ALLOCATE(m(m_data%L))
             CALL SIGMA_TO_M(sig_ref, m_data, m)
+            IF (PRESENT(sig3d)) sig3d=.TRUE.
         ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)
+        IF (ALLOCATED(m)) THEN
+            CALL LOGGER('Reference model '//ref_nm//' is loaded from '//fname)
+        ENDIF
     ENDSUBROUTINE
     
     SUBROUTINE LOAD_MODEL_DATA_FNAME_DS(fname, ds_nm,  m_data, D)
@@ -1269,24 +1278,50 @@ CONTAINS
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
+    SUBROUTINE COPY_SIGMA_REFS(fname_in, fname_out, nm)
+        CHARACTER(len=*), INTENT(IN) :: fname_in, fname_out
+        CHARACTER(len=*), INTENT(IN), OPTIONAL :: nm
+        INTEGER(HID_T) :: file_id_in, file_id_out
+        CALL OPEN_FILE_RD(fname_in, file_id_in)
+        CALL OPEN_OR_CREATE_FILE_RW(fname_out, file_id_out)
+        IF (PRESENT(nm)) THEN
+            IF (OBJECT_EXISTS(file_id_in, nm)) THEN
+                CALL COPY_GROUP(file_id_in, file_id_out, nm)
+            ENDIF
+        ELSE
+            IF (OBJECT_EXISTS(file_id_in, SIG_STAB_REF_NAME)) THEN
+                CALL COPY_GROUP(file_id_in, file_id_out, SIG_STAB_REF_NAME)
+            ENDIF
+            IF (OBJECT_EXISTS(file_id_in, SIG_PRM_REF_NAME)) THEN
+                CALL COPY_GROUP(file_id_in, file_id_out, SIG_PRM_REF_NAME)
+            ENDIF
+        ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id_in)
+        CALL FINALIZE_WORK_WITH_FILE(file_id_out)
+    ENDSUBROUTINE
 
 
-    SUBROUTINE SAVE_CONDUCTIVITY_DATA(fname, sig)
+    SUBROUTINE SAVE_CONDUCTIVITY_DATA(fname, sig, nm)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(IN) :: sig(:,:,:)
+        CHARACTER(len=*), INTENT(IN), OPTIONAL :: nm
         INTEGER(HID_T) :: file_id
         CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
-        CALL WRITE_ARRAY(sig, HDF5_COND_NAME, file_id)
-        CALL ADD_ATTRIBUTE(file_id, HDF5_COND_NAME, 'Unit', 'S/m')
+        IF (PRESENT(nm)) THEN
+            CALL WRITE_ARRAY(sig, nm, file_id)
+            CALL ADD_ATTRIBUTE(file_id, nm, 'Unit', 'S/m')
+        ELSE
+            CALL WRITE_ARRAY(sig, HDF5_COND_NAME, file_id)
+            CALL ADD_ATTRIBUTE(file_id, HDF5_COND_NAME, 'Unit', 'S/m')
+        ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
-    SUBROUTINE SAVE_MODEL_DATA(fname, m_data, siga, m_ref, siga_ref)
+    SUBROUTINE SAVE_MODEL_DATA(fname, m_data, siga, m_ref)
         CHARACTER(len=*), INTENT(IN) :: fname
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         REAL(DP), INTENT(IN) :: siga(:,:,:)
         REAL(DP), OPTIONAL, INTENT(IN) :: m_ref(:)
-        REAL(DP), OPTIONAL, INTENT(IN) :: siga_ref(:, :, :)
         INTEGER(HID_T) :: file_id
         CALL INIT_WORK_WITH_FILE(fname, file_id)
 
@@ -1299,9 +1334,6 @@ CONTAINS
         IF (PRESENT(m_ref)) THEN
             CALL SAVE_M_REF_AS_LOG_SIGMA(file_id, m_data, m_ref, &
                M_REF_NAME)
-        ENDIF
-        IF (PRESENT(siga_ref)) THEN
-            CALL WRITE_ARRAY(siga_ref,  SIGA_REF_NAME, file_id)
         ENDIF
         IF (ALLOCATED(m_data%tf_op%tf_op_descp)) THEN
             CALL ADD_ATTRIBUTE(file_id, TF_OP_NAME, m_data%tf_op%tf_op_descp )

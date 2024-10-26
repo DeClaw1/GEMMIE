@@ -21,7 +21,7 @@ PROGRAM REMOVE_HOT_SPOTS
     CHARACTER(len=*), PARAMETER :: flag_input="--input"
     CHARACTER(len=*), PARAMETER :: flag_ref="--ref-sigma"
     CHARACTER(len=*), PARAMETER :: flag_manual="--manual"
-    CHARACTER(len=*), PARAMETER :: flag_nr="--use-new-reference"
+    CHARACTER(len=*), PARAMETER :: flag_nr="--add-new-reference"
     CHARACTER(len=*), PARAMETER :: flag_input_num="--input-num"
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_N="--N-hor"
@@ -106,27 +106,33 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
         REAL(DP), ALLOCATABLE  :: m_ref(:)
         INTEGER :: N_fix
+        LOGICAl :: ref_sig_3d, use_ref
 
-        CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
+        CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref, ref_sig_3d)
         CALL SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_in)
-        filter%log_sig_ref=R_ZERO
+        filter%log_sig_ref=LOG(NEAREST(HUGE(R_ONE), -R_ONE))
+        use_ref=.TRUE.
         IF (ALLOCATED(prms%f_ref)) THEN
             CALL LOGGER('Reference model is from: '//trim(prms%f_ref))
-            CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, mpi)
-            IF (prms%new_ref) THEN
-                CALL ALLOCATE_SAME_SHAPE(m_data%m, m_ref)
-                CALL SIGMA_TO_M(siga, m_data, m_ref)
-            ENDIF
+            CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref)
             filter%log_sig_ref=LOG(filter%log_sig_ref)
+            ref_sig_3d=.TRUE.
         ELSEIF (ALLOCATED(m_ref)) THEN
             CALL LOGGER('Reference model is from the model init file')
-            CALL CALC_LOG_SIGMA_REF(m_data, m_ref,&
-                filter%log_sig_ref)
+            IF (ref_sig_3d) THEN
+                CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, SIG_PRM_REF_NAME)
+                filter%log_sig_ref=LOG(filter%log_sig_ref)
+            ELSE
+                CALL CALC_LOG_SIGMA_REF(m_data, m_ref,&
+                    filter%log_sig_ref)
+            ENDIF
         ELSE
             CALL LOGGER('No reference model in use')
+            filter%log_sig_ref=R_ZERO
+            use_ref=.FALSE.
         ENDIF
         filter%log_sig_in=LOG(m_data%siga)
         filter%N_xy=prms%N_xy
@@ -134,7 +140,7 @@ CONTAINS
         filter%c_th=prms%c_th
         IF (prms%rm_manual) THEN
             CALL LOGGER('Fixed ? conductivity model  is from: '//trim(prms%f_sig_man))
-            CALL LOAD_CONDUCTIVITY(trim(prms%f_sig_man), siga, mpi)
+            CALL LOAD_CONDUCTIVITY(trim(prms%f_sig_man), siga)
         ELSEIF (prms%sm_as_med) THEN
             CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data,  siga, N_fix)
             CALL PRINTF_LOG('N update: ', N_fix)
@@ -144,17 +150,27 @@ CONTAINS
         ENDIF
         CALL SIGMA_TO_M(siga, m_data)
         m_data%siga=siga
-        CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga,  m_ref)
-
+        CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga)
+        IF (use_ref) THEN
+            siga=EXP(filter%log_sig_ref)
+            CALL SAVE_CONDUCTIVITY_DATA(prms%f_out, siga, SIG_STAB_REF_NAME)
+            CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out, &
+                SIG_STAB_REF_NAME)
+            CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out, &
+                M_REF_NAME)
+        ELSE
+            CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out)
+        ENDIF
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
+    SUBROUTINE PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref, ref_3d)
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(OUT) :: m_data
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_ref(:)
+        LOGICAL, INTENT(OUT) :: ref_3d
         REAL(DP) :: mod_info
         REAL(DP), ALLOCATABLE :: m_val(:)
         REAL(DP),  ALLOCATABLE :: D(:,:,:)
@@ -163,9 +179,19 @@ CONTAINS
 
         CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
             inpt_prms%f_in, m_data, mod_info)
-        CALL LOAD_REFERENCE_MODEL(&
-            run_data%inv_input%initial_model_file, &
-            M_REF_NAME, m_data, m_ref)
+        ref_3d=.FALSE.
+        IF (run_data%inv_input%av_opts%use_ref_in_op) THEN
+            CALL LOAD_REFERENCE_MODEL(&
+                run_data%inv_input%initial_model_file, &
+                SIG_PRM_REF_NAME, m_data, m_ref)
+            IF (.NOT. ALLOCATED(m_ref)) THEN
+                CALL LOAD_REFERENCE_MODEL(&
+                    run_data%inv_input%initial_model_file, &
+                    M_REF_NAME, m_data, m_ref)
+            ELSE
+                ref_3d=.TRUE.
+            ENDIF
+        ENDIF
         IF ( .NOT. ALLOCATED (m_ref)) THEN
             ALLOCATE(m_ref(m_data%L))
             m_ref=m_data%m
@@ -175,14 +201,18 @@ CONTAINS
         CALL M_TO_SIGMA(m_data) 
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
+    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, sig_nm)
         CHARACTER(len=*), INTENT(IN) :: fname
+        CHARACTER(len=*), INTENT(IN), OPTIONAL :: sig_nm
         REAL(DP), INTENT(OUT):: sig(:,:,:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CALL OPEN_FILE_RD(fname, file_id, mpi)
-        CALL READ_ARRAY(file_id, HDF5_COND_NAME, mpi, sig)
-        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+        CALL OPEN_FILE_RD(fname, file_id)
+        IF (PRESENT(sig_nm)) THEN
+            CALL READ_ARRAY(file_id, sig_nm, sig)
+        ELSE
+            CALL READ_ARRAY(file_id, HDF5_COND_NAME,  sig)
+        ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
     SUBROUTINE PARSE_ARGS(input )

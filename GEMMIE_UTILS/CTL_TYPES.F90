@@ -136,6 +136,7 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: Nxy=-1, Nz=-1
         REAL(DP) :: a_xy=-R_ONE, a_z=-R_ONE
         LOGICAL :: use_for_stab=.TRUE.
+        LOGICAL :: use_ref_in_op=.FALSE.
     ENDTYPE
 
 

@@ -479,9 +479,17 @@ CONTAINS
                 inv_problem%stab_data%sg_smooth=run_data%inv_input%av_opts%use_for_stab
                 CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ',  inv_problem%stab_data%sg_smooth)
                 IF (NEED_M0(SK) ) THEN
+
                     CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
-                        M_REF_NAME, &
+                        SIG_STAB_REF_NAME, &
                         inv_problem%m_data, inv_problem%stab_data%lsg_ref)
+
+                    IF ( .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)) THEN
+                        CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                            M_REF_NAME, &
+                            inv_problem%m_data, inv_problem%stab_data%lsg_ref)
+                    ENDIF
+
                     IF ( .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)) THEN
                         ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
                         CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%m, inv_problem%m_data%tf_op, &
@@ -542,13 +550,21 @@ CONTAINS
                         run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
                 ENDDO
             ENDIF
-
-            CALL LOAD_REFERENCE_MODEL(run_data%inv_input%initial_model_file,&
-                M_REF_NAME, &
-                m_data, m_data%tf_op%lsig_ref)
-            IF (ALLOCATED(m_data%tf_op%lsig_ref)) THEN
-                CALL M_TO_LOG_SIGMA_ELEM_WISE(m_data%tf_op, m_data%tf_op%lsig_ref)
+            
+            
+            IF (inv_input%av_opts%use_ref_in_op) THEN
+                CALL LOAD_REFERENCE_MODEL(run_data%inv_input%initial_model_file,&
+                    SIG_PRM_REF_NAME, &
+                    m_data, m_data%tf_op%lsig_ref)
+                CALL LOGGER('Refrence model is used in nonlocal transformation')
+                IF (ALLOCATED(m_data%tf_op%lsig_ref)) THEN
+                    CALL M_TO_LOG_SIGMA_ELEM_WISE(m_data%tf_op, m_data%tf_op%lsig_ref)
+                ELSE
+                    ALLOCATE(m_data%tf_op%lsig_ref(m_data%L))
+                    CALL M_TO_LOG_SIGMA_ELEM_WISE(m_data%m, m_data%tf_op, m_data%tf_op%lsig_ref)
+                ENDIF
             ELSE
+                CALL LOGGER('No refrence model in nonlocal transformation')
                 ALLOCATE(m_data%tf_op%lsig_ref(m_data%L))
                 m_data%tf_op%lsig_ref=R_ZERO
             ENDIF
