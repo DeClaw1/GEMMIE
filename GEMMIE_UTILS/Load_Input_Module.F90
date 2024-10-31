@@ -826,7 +826,8 @@ CONTAINS
 
         CALL SET_IF_DEFINED(pinv2, "Mxy",  run_data%inv_input%av_opts%Nxy)
         CALL SET_IF_DEFINED(pinv2, "Mz",  run_data%inv_input%av_opts%Nz)
-        CALL SET_IF_DEFINED(pinv2, "a_xy",  run_data%inv_input%av_opts%a_xy)
+        CALL SET_IF_DEFINED(pinv2, "a_x",  run_data%inv_input%av_opts%a_x)
+        CALL SET_IF_DEFINED(pinv2, "a_x",  run_data%inv_input%av_opts%a_y)
         CALL SET_IF_DEFINED(pinv2, "a_z",  run_data%inv_input%av_opts%a_z)
         CALL SET_IF_DEFINED(pinv2, "Use for stab",  run_data%inv_input%av_opts%use_for_stab)
         CALL SET_IF_DEFINED(pinv2, "Use reference",  run_data%inv_input%av_opts%use_ref_in_op)

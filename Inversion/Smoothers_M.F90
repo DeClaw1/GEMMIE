@@ -29,7 +29,7 @@ MODULE  SMOOTHERS_MODULE
     
     TYPE INT_AVERAGE_DATA
         INTEGER :: N_xy=0, N_z=0
-        REAL(DP) :: a_xy=-R_ONE, a_z=-R_ONE
+        REAL(DP) :: a_x=-R_ONE, a_y=-R_ONE, a_z=-R_ONE
         REAL(DP), ALLOCATABLE ::  tmp(:), vd(:)
         INTEGER, POINTER :: mask(:, :, :)=>NULL()
         REAL(DP), ALLOCATABLE :: v_cell(:, :, :)
@@ -234,19 +234,24 @@ CONTAINS
     
     SUBROUTINE WINDOW_AVERAGING(prms, lsg, trans)
         TYPE (INT_AVERAGE_DATA), TARGET, INTENT(INOUT) :: prms
-        REAL(DP), INTENT(INOUT) :: lsg(:)
-        LOGICAL, INTENT(IN) :: trans
+        REAL(DP), TARGET,  INTENT(INOUT) :: lsg(:)
+        LOGICAL, INTENT(IN), OPTIONAL :: trans
         INTEGER ::   L, L2
         INTEGER :: Ix, Iy, Iz
         INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
-        REAL(DP)  :: lsg0, v, v0
+        REAL(DP)  :: lsg0, v, v0, ee
         INTEGER :: Nx, Ny, Nz
+        REAL(DP), POINTER :: plsg(:)
             
         Nz=SIZE(prms%mask, 1)
         Nx=SIZE(prms%mask, 2)
         Ny=SIZE(prms%mask, 3)
 
-        IF (trans) lsg=lsg/prms%vd
+        plsg=>lsg
+        IF ( .NOT. ASSOCIATED(plsg, prms%vd)) THEN
+            IF (trans) lsg=lsg/prms%vd
+        ENDIF
+
         DO Iy=1, Ny
             CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
             DO Ix=1, Nx
@@ -263,7 +268,11 @@ CONTAINS
                                     L2=prms%mask(Jz, Jx, Jy)
                                     IF (L2 > 0) THEN
                                         v=MIN(v0, prms%v_cell(Jz, Jx, Jy))
-                                        lsg0=lsg0+lsg(L2)*v
+                                        ee = prms%a_x*(Jx-Ix)**2
+                                        ee = prms%a_y*(Jy-Iy)**2 + ee
+                                        ee = prms%a_z*(Jz-Iz)**2 + ee
+                                        ee=EXP(-ee)
+                                        lsg0=lsg0+lsg(L2)*v*ee
                                     ENDIF
                                 ENDDO
                             ENDDO
@@ -273,19 +282,21 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        IF (trans) THEN 
-            lsg=prms%tmp
+
+        IF ( .NOT. ASSOCIATED(plsg, prms%vd)) THEN
+            IF (trans) THEN 
+                lsg=prms%tmp
+            ELSE
+                lsg=prms%tmp/prms%vd
+            ENDIF
         ELSE
-            lsg=prms%tmp/prms%vd
+            prms%vd=prms%tmp
         ENDIF
     ENDSUBROUTINE
     
     SUBROUTINE PREPARATIONS_FOR_WINDOW_AVERAGING(prms)
         TYPE (INT_AVERAGE_DATA), TARGET, INTENT(INOUT) :: prms
-        INTEGER ::  L, L2, N
-        INTEGER :: Ix, Iy, Iz
-        INTEGER :: Jx, Jy, Mx1, Mx2, My1, My2, Mz1, Mz2, Jz
-        REAL(DP)  ::  v, v0, v_summ
+        INTEGER :: N
         INTEGER :: Nx, Ny, Nz
         
             
@@ -296,33 +307,10 @@ CONTAINS
 
         IF ( .NOT. ALLOCATED(prms%vd)) ALLOCATE(prms%vd(N))
         IF ( .NOT. ALLOCATED(prms%tmp)) ALLOCATE(prms%tmp(N))
+        prms%vd=R_ONE
 
-        DO Iy=1, Ny
-            CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
-            DO Ix=1, Nx
-                CALL GET_FLT_BND(Ix, Nx, prms%N_xy,  Mx1, Mx2)
-                DO Iz=1, Nz
-                    CALL GET_FLT_BND(Iz, Nz, prms%N_z,  Mz1, Mz2)
-                    L=prms%mask(Iz, Ix, Iy)
-                    IF ( L > 0 ) THEN
-                        v0=prms%v_cell(Iz, Ix, Iy)
-                        v_summ=R_ZERO
-                        DO Jy= My1, My2
-                            DO Jx=Mx1, Mx2
-                                DO Jz=Mz1, Mz2
-                                    L2=prms%mask(Jz, Jx, Jy)
-                                    IF (L2 > 0) THEN
-                                        v=MIN(v0, prms%v_cell(Jz, Jx, Jy))
-                                        v_summ=v_summ+v
-                                    ENDIF
-                                ENDDO
-                            ENDDO
-                        ENDDO
-                        prms%vd(L)=v_summ
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
+        CALL WINDOW_AVERAGING(prms, prms%vd, .TRUE.)
+
     ENDSUBROUTINE
     
     SUBROUTINE UPDATE_CELL_GEOM_AV(sig_ref, sig_u, sig_l, sig_out, sig_tmp)

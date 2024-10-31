@@ -545,12 +545,15 @@ CONTAINS
 
             pav%N_xy=inv_input%av_opts%Nxy
             pav%N_z=inv_input%av_opts%Nz
-            pav%a_xy=inv_input%av_opts%a_xy
+            pav%a_x=inv_input%av_opts%a_x
+            pav%a_y=inv_input%av_opts%a_y
             pav%a_z=inv_input%av_opts%a_z
 
             CALL PRINTF_LOG('N_xy: ', pav%N_xy)
             CALL PRINTF_LOG('N_z: ', pav%N_z)
-            CALL PRINTF_LOG('a_xy: ', pav%a_xy)
+
+            CALL PRINTF_LOG('a_x: ', pav%a_x)
+            CALL PRINTF_LOG('a_y: ', pav%a_y)
             CALL PRINTF_LOG('a_z: ', pav%a_z)
 
             pav%mask=>m_data%mask
