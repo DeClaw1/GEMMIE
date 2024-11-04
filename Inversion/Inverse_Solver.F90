@@ -392,7 +392,13 @@ CONTAINS
 
             opt_inpt%dlbfgs%CALC_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
             opt_inpt%dlbfgs%A=>opt_inpt
-
+            
+            IF (inv_problem%fwd_problem%run_data%inv_input%ie_sol_out/='') THEN
+                inv_problem%fwd_problem%run_data%solver%out_prms%SAVE_SOLUTION=.TRUE.
+            ELSE
+                inv_problem%fwd_problem%run_data%solver%out_prms%SAVE_SOLUTION=.FALSE.
+            ENDIF
+            
             IF (inv_params%ie_sol_in/='') THEN
                 CALL LOAD_IE_SOLUTIONS_FROM_DISK(inv_params%ie_sol_in, inv_problem)
                 inv_problem%prev_sol_as_guess=.TRUE.
@@ -498,9 +504,6 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         inv_problem%prev_sol_as_guess=.TRUE.
         inv_problem%f_prev=inv_problem%t_func
-        IF (inv_problem%fwd_problem%run_data%inv_input%ie_sol_out/='') THEN
-            CALL STORE_IE_SOLUTIONS_TO_DISK(inv_problem)
-        ENDIF
         IF (inv_problem%store_grad) THEN
             IF (ALLOCATED(inv_problem%hess_approx%inv_hess_diag)) THEN
                 CALL GATHER_QUND_ARRAY_AT_MASTER(inv_problem%hess_approx%inv_hess_diag, &
@@ -663,9 +666,6 @@ CONTAINS
             ENDIF
 
         END ASSOCIATE
-        IF (inv_problem%fwd_problem%run_data%inv_input%ie_sol_out/='') THEN
-            CALL STORE_FWD_IE_SOLUTIONS(inv_problem)
-        ENDIF
     ENDSUBROUTINE
     
     SUBROUTINE SAVE_PROVISIONAL_MODEL_TO_DISK(inv_problem)
