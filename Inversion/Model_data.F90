@@ -1312,7 +1312,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: sig(:,:,:)
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: nm
         INTEGER(HID_T) :: file_id
-        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
+        CALL INIT_WORK_WITH_FILE(fname, file_id)
         IF (PRESENT(nm)) THEN
             CALL WRITE_ARRAY(sig, nm, file_id)
             CALL ADD_ATTRIBUTE(file_id, nm, 'Unit', 'S/m')
@@ -1332,9 +1332,8 @@ CONTAINS
         CALL INIT_WORK_WITH_FILE(fname, file_id)
 
         CALL SAVE_M_AS_LOG_SIGMA(file_id, m_data)
-
-        CALL WRITE_ARRAY(m_data%u_bnd_sig, MAX_SIGMA_NAME, file_id)
-        CALL WRITE_ARRAY(m_data%l_bnd_sig, MIN_SIGMA_NAME, file_id)
+        IF (ALLOCATED(m_data%u_bnd_sig)) CALL WRITE_ARRAY(m_data%u_bnd_sig, MAX_SIGMA_NAME, file_id)
+        IF (ALLOCATED(m_data%l_bnd_sig)) CALL WRITE_ARRAY(m_data%l_bnd_sig, MIN_SIGMA_NAME, file_id)
         CALL WRITE_ARRAY(m_data%mask, MASK_NAME, file_id) 
         CALL WRITE_ARRAY(siga,  Siga_NAME, file_id)
         IF (PRESENT(m_ref)) THEN

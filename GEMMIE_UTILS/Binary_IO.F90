@@ -194,7 +194,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
         CALL STORE_NORMAL_FIELDS_FROM_CONTAINER(run_data, I, mpi, fields)
-        CALL STORE_E_BKG_FROM_CONTAINER(run_data, I, mpi, fields)
+        CALL STORE_E_BKG_DUMP_BIN(run_data, I, mpi, fields)
         CALL STORE_E_SOL_DUMP_BIN(run_data, I, mpi, fields)
         CALL STORE_ANOMALOUS_FIELDS_FROM_CONTAINER(run_data, I, mpi, fields)
     ENDSUBROUTINE

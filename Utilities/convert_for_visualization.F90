@@ -95,6 +95,8 @@ PROGRAM CONVERT_FOR_VIS
                 CALL SYSTEM('cp '//step_resp//' '//inpt_prms%f_out//'_resp.h5')
             ENDIF
         ENDIF
+    ELSEIF ( .NOT.  ALLOCATED(run_data%inv_input)) THEN
+        ALLOCATE(CHARACTER(len=0) :: inpt_prms%f_in)
     ENDIF
     IF (ALLOCATED(inpt_prms%f_in)) THEN
         CALL GET_AND_STORE_SIGMA(run_data,  inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, inv_info)
