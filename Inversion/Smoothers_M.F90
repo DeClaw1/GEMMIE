@@ -5,7 +5,8 @@ MODULE  SMOOTHERS_MODULE
     USE LOGGER_MODULE
     USE MODEL_DATA_MODULE
     USE ARRAYS_UTILITIES
-
+    USE FFT_MODULE
+    USE FFT_CTL_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -33,6 +34,15 @@ MODULE  SMOOTHERS_MODULE
         REAL(DP), ALLOCATABLE ::  tmp(:), vd(:)
         INTEGER, POINTER :: mask(:, :, :)=>NULL()
         REAL(DP), ALLOCATABLE :: v_cell(:, :, :)
+    ENDTYPE
+    
+    TYPE FFT_FILTER_DATA
+        REAL(DP) :: a_x=-R_ONE, a_y=-R_ONE, a_z=-R_ONE
+        REAL(DP), ALLOCATABLE ::  tmp(:), vd(:)
+        INTEGER, POINTER :: mask(:, :, :)=>NULL()
+        REAL(DP), ALLOCATABLE :: v_cell(:, :, :)
+        COMPLEX(DP), ALLOCATABLE :: filter(:, :, :)
+        TYPE (FFT_CALCULATOR_3D_TYPE) :: calc_fft  
     ENDTYPE
 
     PUBLIC :: SMOOTHER_DATA
@@ -384,5 +394,63 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE FFT_FILTER_TRANSFORM(prms, lsg, trans)
+        TYPE (FFT_FILTER_DATA), TARGET, INTENT(INOUT) :: prms
+        REAL(DP), TARGET,  INTENT(INOUT) :: lsg(:)
+        LOGICAL, INTENT(IN), OPTIONAL :: trans
+        INTEGER ::   L
+        INTEGER :: Ix, Iy, Iz
+        INTEGER :: Nx, Ny, Nz
+        REAL(DP), POINTER :: plsg(:)
+            
+        Nz=SIZE(prms%mask, 1)
+        Nx=SIZE(prms%mask, 2)
+        Ny=SIZE(prms%mask, 3)
+
+        plsg=>lsg
+        IF ( .NOT. ASSOCIATED(plsg, prms%vd)) THEN
+            IF (trans) lsg=lsg/prms%vd
+        ENDIF
+
+        prms%calc_fft%F=C_ZERO
+        DO Iy=1, Ny
+            DO Ix=1, Nx
+                DO Iz=1, Nz
+                    L=prms%mask(Iz, Ix, Iy)
+                    IF ( L > 0 ) THEN
+                        prms%calc_fft%F(Iz, Ix, Iy)=lsg(L)
+                    ELSE
+                        prms%calc_fft%F(Iz, Ix, Iy)=C_ZERO
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+
+        CALL CALC_FFT(prms%calc_fft, FFT_FWD)
+        prms%calc_fft%F=prms%calc_fft%F*prms%filter
+        CALL CALC_FFT(prms%calc_fft, FFT_BWD)
+        
+        DO Iy=1, Ny
+            DO Ix=1, Nx
+                DO Iz=1, Nz
+                    L=prms%mask(Iz, Ix, Iy)
+                    IF ( L > 0 ) THEN
+                        lsg(L)=REAL(prms%calc_fft%F(Iz, Ix, Iy), KIND=DP)
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+
+        IF ( .NOT. ASSOCIATED(plsg, prms%vd)) THEN
+            IF (trans) THEN 
+                lsg=prms%tmp
+            ELSE
+                lsg=prms%tmp/prms%vd
+            ENDIF
+        ELSE
+            prms%vd=prms%tmp
+        ENDIF
     ENDSUBROUTINE
 ENDMODULE

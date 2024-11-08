@@ -8,6 +8,7 @@ FSON/fson_path_m.F90
 FSON/fson_string_m.F90
 FSON/fson_value_m.F90
 GEMMIE_UTILS/Aligned_Memory_Module.F90
+GEMMIE_UTILS/Binary_IO.F90
 GEMMIE_UTILS/CTL_TYPES.F90
 GEMMIE_UTILS/Distributed_IO_Module.F90
 GEMMIE_UTILS/GEMMIE_Constants.F90

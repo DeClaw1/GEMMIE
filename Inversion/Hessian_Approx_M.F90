@@ -717,7 +717,8 @@ CONTAINS
     SUBROUTINE WEAK_WOLFE_LS_GEN(ls_prms, x, p, cb, func_data,  &
               x_res, f0, g, K_ln, alpha)
         TYPE(LS_PARAMS_TYPE), INTENT(IN) :: ls_prms
-        REAL(DP), INTENT(IN) :: x(:), p(:)
+        REAL(DP), INTENT(IN) :: x(:)
+        REAL(DP), INTENT(INOUT) ::  p(:)
         TYPE (CALLBACKS_FOR_OPT), INTENT(IN) :: cb
         CLASS(*), POINTER, INTENT(IN) :: func_data
         REAL(DP), INTENT(INOUT) :: f0
@@ -729,6 +730,8 @@ CONTAINS
         REAL(DP) :: df_lim
         REAL(DP) :: t_min, t_max, tau2
         LOGICAL :: not_wolfe2, not_wolfe1
+        LOGICAL :: quasi_nwtn
+        INTEGER :: max_it
 
 
         CALL cb%CALC_DP(p, p, p_nrm, func_data)
@@ -742,8 +745,10 @@ CONTAINS
         ENDIF
 
         t_min=R_ZERO
-        t_max=HUGE(R_ONE) 
-        
+        t_max=HUGE(R_ONE)
+
+        quasi_nwtn=.TRUE.
+        max_it=ls_prms%LS_max_it
 
         K_ln=0
         not_wolfe2=.TRUE.
@@ -751,9 +756,20 @@ CONTAINS
             not_wolfe1=.TRUE. 
             ARMIJO_LOOP: DO WHILE (not_wolfe1) 
 
-                IF (K_ln>ls_prms%LS_max_it) THEN
-                    K_ln=-K_ln
-                    RETURN
+                IF (K_ln>max_it) THEN
+                    IF (quasi_nwtn) THEN
+                        quasi_nwtn=.FALSE.
+                        max_it=2*max_it
+                        p=-g
+                        CALL cb%CALC_DP(p, g, pg, func_data)
+                        alpha=f0/pg*0.25_DP
+                        CALL cb%CALC_DP(p, p, p_nrm, func_data)
+                        p_nrm=SQRT(p_nrm)
+                        CALL PRINTF_LOG("FALL BACK TO LINE SEARCH ALONG GRADIENT. Alpha:",  alpha)
+                    ELSE
+                        K_ln=-K_ln
+                        RETURN
+                    ENDIF
                 ENDIF
 
                 x_res=x+alpha*p
