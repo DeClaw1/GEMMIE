@@ -17,6 +17,7 @@ MODULE HESSIAN_APPROX_M
     USE CTL_TYPES_MODULE
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
+    USE ALIGNED_MEMORY_MANAGER
     IMPLICIT NONE
     PRIVATE
     
@@ -125,6 +126,7 @@ MODULE HESSIAN_APPROX_M
     PUBLIC :: DISTRIBUTED_DOT_PRODUCT_WRP
 
     PUBLIC :: MULT_INV_HESSIAN_AS_DIAG
+    PUBLIC :: FIND_TAU_FOR_MOD_OL
 CONTAINS
 
 
@@ -587,6 +589,181 @@ CONTAINS
         x=MIN(x, UBND)
         x=MAX(x, LBND)
     ENDSUBROUTINE
+    
+    SUBROUTINE FIND_TAU_FOR_MOD_OL(inv_problem, s_dist, y_dist)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN) :: s_dist(:), y_dist(:)
+        REAL(DP), POINTER :: s(:), y(:), u(:), du(:), d2u(:), su(:)
+        REAL(DP) :: x, f, df, d2f, d, f0, d0    
+        INTEGER(C_INTPTR_T) :: L
+        INTEGER ::  Iter, I
+        REAL(DP), PARAMETER  :: g_th=1e-6_DP
+        REAL(DP) :: tau_init, x0, f3(3), alpha
+
+        L=0
+        IF (inv_problem%mpi%master) THEN
+            L=SIZE(inv_problem%x_work)
+        ENDIF
+        CALL ALLOCATE_GEMMIE_BUFFER(L, s)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, y)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, u)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, su)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, du)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, d2u)
+
+        CALL GATHER_QUND_ARRAY_AT_MASTER(s_dist, inv_problem%mpi, s)
+        CALL GATHER_QUND_ARRAY_AT_MASTER(y_dist, inv_problem%mpi, y)
+
+        IF ( .NOT. inv_problem%mpi%master) THEN
+            CALL BROADCAST(x, inv_problem%mpi)
+            inv_problem%tau_hess(4)=x
+             CALL FREE_GEMMIE_BUFFER(s)
+             CALL FREE_GEMMIE_BUFFER(y)
+             CALL FREE_GEMMIE_BUFFER(u)
+             CALL FREE_GEMMIE_BUFFER(du)
+             CALL FREE_GEMMIE_BUFFER(d2u)
+            RETURN
+        ENDIF
+
+        DO I=1, 3
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(inv_problem%tau_hess(I), &
+                inv_problem, y, u)
+            su=s-u
+            f3(I)=DOT_PRODUCT(su, su)
+        ENDDO
+
+        tau_init=inv_problem%tau_hess(MINLOC(f3, 1))
+        x=tau_init
+        f0=HUGE(R_ONE)
+        x0=x
+        alpha=R_ONE
+        DO Iter=0, 100
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(x, inv_problem, y, u)
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(x, inv_problem, u, du)
+            du=-du
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(x, inv_problem, du, d2u)
+            d2u=-R_TWO*d2u
+            su=s-u
+            f=DOT_PRODUCT(su, su)
+            
+            df=-R_TWO*DOT_PRODUCT(du, su)
+            d2f=-R_TWO*DOT_PRODUCT(d2u, su)&
+                +R_TWO*DOT_PRODUCT(du, du)
+            d=-df/d2f
+            IF (d2f<R_ZERO) d=-0.1_DP*f/df
+            CALL PRINTF_LOG('tau f:', [f, df, d2f])
+            IF ( ABS(d) <g_th*ABS(x) .AND. d2f > R_ZERO ) EXIT
+            IF ( f>f0  ) THEN
+                alpha=alpha/R_TWO
+            ELSE
+                x0=x
+                f0=f
+                d0=d
+                alpha=R_ONE
+            ENDIF
+            x=x0+d0*alpha
+        ENDDO
+        CALL BROADCAST(x, inv_problem%mpi)
+        inv_problem%tau_hess(4)=x
+        CALL PRINTF_LOG('tau f end:', [f, df, d2f, ABS(d)/ABS(x)])
+        CALL FREE_GEMMIE_BUFFER(s)
+        CALL FREE_GEMMIE_BUFFER(y)
+        CALL FREE_GEMMIE_BUFFER(u)
+        CALL FREE_GEMMIE_BUFFER(su)
+        CALL FREE_GEMMIE_BUFFER(du)
+        CALL FREE_GEMMIE_BUFFER(d2u)
+    ENDSUBROUTINE
+    
+    SUBROUTINE MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, v_in, v_out)
+        REAL(DP), INTENT(IN) :: tau
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem    
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+        CLASS(*), POINTER :: pA
+        PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
+        PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
+        INTEGER :: L1, L2, I
+        INTEGER :: K1, K2
+        REAL(DP), PARAMETER :: tol=1e-12
+
+        inv_problem%I_hess=4
+        inv_problem%tau_hess(inv_problem%I_hess)=tau
+        pA=>inv_problem
+        pApply=>MULT_HESS_FOR_SHIFT_STAB_WRP
+
+        v_out=R_ZERO
+
+        calc_DP=>LOCAL_DOT_PRODUCT_REAL
+
+        CALL SOLVE_BY_CG(pA, tol, v_in, &
+            v_out, pApply, calc_DP)
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE MULT_HESS_FOR_SHIFT_STAB_WRP(p, v_in, v_out)
+        CLASS(*)   , POINTER,  INTENT(IN)::p
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+
+        SELECT TYPE (p)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL MULT_HESS_FOR_SHIFT_STAB(p, v_in, v_out)
+        ENDSELECT
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE MULT_HESS_FOR_SHIFT_STAB(inv_problem, v_in, v_out)
+        TYPE(INVERSE_PROBLEM) :: inv_problem    
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+
+        REAL(DP) :: tau
+        INTEGER :: L1, L2
+
+        tau=inv_problem%tau_hess(inv_problem%I_hess)
+
+        inv_problem%work_in=v_in
+        inv_problem%work_out=R_ZERO
+        
+        CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem%stab_data, &
+            inv_problem%fwd_problem%run_data%CART_Anomaly, &
+            inv_problem%m_data, &
+            inv_problem%work_in(1:inv_problem%m_data%L), &
+            inv_problem%work_out(1:inv_problem%m_data%L) &
+            )
+        inv_problem%work_out(1:inv_problem%m_data%L)= &
+            inv_problem%work_out(1:inv_problem%m_data%L) &
+            *inv_problem%lambda
+
+        L1=SIZE(inv_problem%work_in)
+        L2=inv_problem%m_data%L
+        inv_problem%work_in(1:L2)=inv_problem%work_in(1:L2)*tau
+        IF (L1 > L2) THEN
+            IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_SEP) THEN
+                inv_problem%work_in(L2+1:)=inv_problem%work_in(L2+1:)*inv_problem%tau_dm
+            ELSE
+                inv_problem%work_in(L2+1:)=inv_problem%work_in(L2+1:)*tau
+            ENDIF
+        ENDIF
+        v_out=inv_problem%work_out+inv_problem%work_in
+    ENDSUBROUTINE
+
+    SUBROUTINE LOCAL_DOT_PRODUCT_REAL(q, v, res, p)
+        REAL(DP),  INTENT(IN):: q(:)
+        REAL(DP),  INTENT(IN):: v(:)
+        REAL(DP),  INTENT(OUT):: res
+        CLASS(*), POINTER, INTENT(IN) :: p
+        REAL(DP) :: tmp(1)
+        INTEGER::N
+        INTEGER, PARAMETER :: ONE=1
+        N=SIZE(v)
+        res=R_ZERO
+        IF (N > 0 ) THEN
+            CALL DGEMV('T', N, ONE, R_ONE, q, N, v, ONE, R_ZERO,tmp, ONE)
+            res=tmp(1)
+        ENDIF
+    ENDSUBROUTINE
+    
 
 !---------------------------------------------------------------------------------------------------------------------------!    
     SUBROUTINE RUN_OPTIMIZER(p_func,   ls_prms, cb,  x_res, conv, log_file)

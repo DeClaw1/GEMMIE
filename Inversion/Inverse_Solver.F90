@@ -2194,7 +2194,7 @@ ENDSUBROUTINE
     SUBROUTINE FIND_OPTIMAL_SC_FACTOR(inv_problem, s, y)
         TYPE(INVERSE_PROBLEM) :: inv_problem    
         REAL(DP), INTENT(IN) :: s(:), y(:)
-        REAL(DP) :: s2, z2, sz
+        REAL(DP) :: s2, z2, sz, s21
         INTEGER :: L1, L2
 
         REAL(DP), PARAMETER :: tau_min=1e-6_DP
@@ -2247,12 +2247,14 @@ ENDSUBROUTINE
                 inv_problem%work_in=&
                     inv_problem%work_in-inv_problem%work_out
 
-                CALL GATHER_QUND_ARRAY_AT_MASTER(y, mpi, inv_problem%work_out)
+                CALL GATHER_QUND_ARRAY_AT_MASTER(s, mpi, inv_problem%work_out)
 
                 sz=DOT_PRODUCT(inv_problem%work_out(1:L2), &
                     inv_problem%work_in(1:L2))
                 z2=DOT_PRODUCT(inv_problem%work_in(1:L2), &
                     inv_problem%work_in(1:L2))
+                s21=DOT_PRODUCT(inv_problem%work_out(1:L2), &
+                    inv_problem%work_out(1:L2))
 
                 inv_problem%tau_hess(1)=MAX(sz/s2, tau_min)
                 inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
@@ -2263,15 +2265,17 @@ ENDSUBROUTINE
                     inv_problem%tau_dm=inv_problem%tau_hess(&
                         inv_problem%I_hess)
                 ENDIF
-                IF (inv_problem%HESSIAN_TP/=HESSIAN_FACTR) &
-                    CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
             ELSE
-                CALL GATHER_QUND_ARRAY_AT_MASTER(y, mpi, inv_problem%work_out)
+                CALL GATHER_QUND_ARRAY_AT_MASTER(s, mpi, inv_problem%work_out)
             ENDIF
             CALL BROADCAST(inv_problem%tau_dm, mpi)
             CALL BROADCAST(inv_problem%tau_hess, mpi)
             CALL BROADCAST(inv_problem%I_hess, mpi)
         ENDASSOCIATE
+        CALL FIND_TAU_FOR_MOD_OL(inv_problem, s, y)
+        IF (inv_problem%HESSIAN_TP/=HESSIAN_FACTR) &
+            CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
+        inv_problem%I_hess=4
     ENDSUBROUTINE
 
     SUBROUTINE MULT_STAB_HESSIAN_TO_M(inv_problem)
@@ -2300,7 +2304,7 @@ ENDSUBROUTINE
                 CALL MULT_HESSIAN_APPROX_D(p, v_in, v_out)
         ENDSELECT
 
-        ENDSUBROUTINE
+    ENDSUBROUTINE
 
     SUBROUTINE MULT_HESSIAN_APPROX_D(inv_problem, v_in, v_out)
         TYPE(INVERSE_PROBLEM) :: inv_problem    

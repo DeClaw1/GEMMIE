@@ -86,7 +86,7 @@ MODULE PROBLEMS_MODULE
         INTEGER :: HESSIAN_DM_INIT=INIT_HESS_DM_OL_AS_M
         INTEGER :: HESSIAN_TP=HESSIAN_OL
 
-        REAL(DP) :: tau_hess(3)=R_ZERO
+        REAL(DP) :: tau_hess(4)=R_ZERO
         INTEGER :: I_hess=2
         TYPE (HESSIAN_APPROX_ARRAYS) :: hess_approx
         REAL(DP) :: tau_dm=R_ZERO
