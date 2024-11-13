@@ -597,8 +597,8 @@ CONTAINS
         REAL(DP) :: x, f, df, d2f, d, f0, d0    
         INTEGER(C_INTPTR_T) :: L
         INTEGER ::  Iter, I
-        REAL(DP), PARAMETER  :: g_th=1e-6_DP
-        REAL(DP) :: tau_init, x0, f3(3), alpha, tau
+        REAL(DP), PARAMETER  :: g_th=1e-8_DP
+        REAL(DP) :: tau_init, x0, f3(3), alpha, tau, tau0
 
         L=0
         IF (inv_problem%mpi%master) THEN
@@ -632,11 +632,13 @@ CONTAINS
             f3(I)=DOT_PRODUCT(su, su)
         ENDDO
 
-        tau_init=inv_problem%tau_hess(MINLOC(f3, 1))
+        I=MINLOC(f3, 1)
+        tau_init=inv_problem%tau_hess(I)
+        f0=NEAREST(f3(I), R_ONE)
         x=LOG(tau_init)
-        f0=HUGE(R_ONE)
         x0=x
         tau=tau_init
+        tau0=tau
         alpha=R_ONE
         DO Iter=0, 100
             CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u)
@@ -656,21 +658,24 @@ CONTAINS
             d2f=d2f*tau**2+df*tau
             d=-df/d2f
             IF (d2f<R_ZERO) d=-0.1_DP*f/df
-            CALL PRINTF_LOG('tau f:', [f, df, d2f, tau])
-            IF ( ABS(d) <g_th*ABS(x) .AND. d2f > R_ZERO ) EXIT
-            IF ( f>f0  ) THEN
+            CALL PRINTF_LOG('tau f:', [f, df, d2f, tau, tau0, f0])
+            IF ( ABS(d*alpha) <g_th*ABS(x0) .AND. d2f > R_ZERO ) THEN
+                tau0=tau
+                EXIT
+            ELSEIF ( f>f0  ) THEN
                 alpha=alpha/R_TWO
             ELSE
                 x0=x
                 f0=f
                 d0=d
+                tau0=EXP(x0)
                 alpha=R_ONE
             ENDIF
             x=x0+d0*alpha
             tau=EXP(x)
         ENDDO
         CALL BROADCAST(tau, inv_problem%mpi)
-        inv_problem%tau_hess(4)=tau
+        inv_problem%tau_hess(4)=tau0
         CALL PRINTF_LOG('tau f end:', f0)
         CALL FREE_GEMMIE_BUFFER(s)
         CALL FREE_GEMMIE_BUFFER(y)
