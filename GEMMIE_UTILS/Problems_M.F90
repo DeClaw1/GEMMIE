@@ -118,7 +118,7 @@ MODULE PROBLEMS_MODULE
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
 
 
-        IF ( inv_problem%mpi%master) THEN
+        IF ( inv_problem%mpi%master .OR. ASSOCIATED(inv_problem%stab_data%mpi) ) THEN
 
             CALL PREPARE_STAB_INPUT(inv_problem%m_data, inv_problem%stab_data)
             IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN

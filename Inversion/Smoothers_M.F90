@@ -7,6 +7,7 @@ MODULE  SMOOTHERS_MODULE
     USE ARRAYS_UTILITIES
     USE FFT_MODULE
     USE FFT_CTL_MODULE
+    USE MPI_UTILITIES_MODULE
     IMPLICIT NONE
     PRIVATE
 
@@ -36,6 +37,7 @@ MODULE  SMOOTHERS_MODULE
         INTEGER, POINTER :: mask(:, :, :)=>NULL()
         REAL(DP), ALLOCATABLE :: v_cell(:, :, :)
         INTEGER :: Ny1=-1, Ny2=-1
+        TYPE(MPI_STATE_TYPE), POINTER :: mpi=>NULL()
     ENDTYPE
     
     TYPE FFT_FILTER_DATA
@@ -279,6 +281,9 @@ CONTAINS
 
         plsg=>lsg
         IF ( .NOT. ASSOCIATED(plsg, prms%vd)) THEN
+            IF (ASSOCIATED(prms%mpi)) THEN
+                CALL BROADCAST(lsg, prms%mpi)
+            ENDIF
             IF (trans) lsg=lsg/prms%vd
         ENDIF
 
@@ -317,6 +322,9 @@ CONTAINS
             ELSE
                 lsg=prms%tmp/prms%vd
             ENDIF
+            IF (ASSOCIATED(prms%mpi)) THEN
+                CALL GET_ARRAY_SUM(lsg, prms%mpi)
+            ENDIF
         ELSE
             prms%vd=prms%tmp
         ENDIF
@@ -340,12 +348,31 @@ CONTAINS
         RES=R_ONE
     ENDFUNCTION
     
-    SUBROUTINE PREPARATIONS_FOR_WINDOW_AVERAGING(prms)
+    SUBROUTINE PREPARATIONS_FOR_WINDOW_AVERAGING(prms, mpi_init)
         TYPE (INT_AVERAGE_DATA), TARGET, INTENT(INOUT) :: prms
-        INTEGER :: N
+        TYPE(MPI_STATE_TYPE), TARGET, INTENT(IN), OPTIONAL :: mpi_init
+        INTEGER :: N, Ny2(2), N3(3)
         INTEGER :: Nx, Ny, Nz
-        
-            
+       
+        IF (PRESENT(mpi_init))  prms%mpi=>mpi_init
+
+        IF (ASSOCIATED(prms%mpi)) THEN
+            IF (prms%mpi%master) THEN
+               N3=SHAPE(prms%Mask) 
+            ENDIF
+            CALL BROADCAST(N3, prms%mpi)
+            IF (.NOT. ASSOCIATED(prms%mask)) THEN
+                ALLOCATE(prms%mask(N3(1), N3(2), N3(3)))
+                CALL BROADCAST(prms%mask, prms%mpi)
+            ENDIF
+            IF (.NOT. ALLOCATED(prms%v_cell)) THEN
+                ALLOCATE(prms%v_cell(N3(1), N3(2), N3(3)))
+            ENDIF
+            CALL BROADCAST(prms%v_cell, prms%mpi)
+        ELSE
+            prms%mpi=>NULL()
+        ENDIF 
+          
         Nz=SIZE(prms%mask, 1)
         Nx=SIZE(prms%mask, 2)
         Ny=SIZE(prms%mask, 3)
@@ -354,13 +381,22 @@ CONTAINS
         IF ( .NOT. ALLOCATED(prms%vd)) ALLOCATE(prms%vd(N))
         IF ( .NOT. ALLOCATED(prms%tmp)) ALLOCATE(prms%tmp(N))
         prms%vd=R_ONE
-
         prms%tmp=R_ZERO
-        IF (prms%Ny1<0) prms%Ny1=1
-        IF (prms%Ny2<0) prms%Ny2=Ny
+        
+        IF (ASSOCIATED(prms%mpi)) THEN
+            Ny2=GET_SUB_ARRAY_INDEXES(Ny, prms%mpi)
+            prms%Ny1=Ny2(1)
+            prms%Ny2=Ny2(2)
+        ELSE
+            prms%Ny1=1
+            prms%Ny2=Ny
+        ENDIF 
 
         CALL WINDOW_AVERAGING(prms, prms%vd, .TRUE.)
 
+        IF (ASSOCIATED(prms%mpi)) THEN
+            CALL GET_ARRAY_SUM(prms%vd, prms%mpi)
+        ENDIF
     ENDSUBROUTINE
     
     SUBROUTINE UPDATE_CELL_GEOM_AV(sig_ref, sig_u, sig_l, sig_out, sig_tmp)

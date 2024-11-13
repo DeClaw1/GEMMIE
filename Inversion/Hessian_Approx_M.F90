@@ -220,7 +220,7 @@ CONTAINS
         CALL GATHER_QUND_ARRAY_AT_MASTER(v_in, inv_problem%mpi, &
             inv_problem%work_in)
 
-        IF (inv_problem%mpi%master) THEN
+        IF (inv_problem%mpi%master .OR. ASSOCIATED(inv_problem%stab_data%mpi)) THEN
             CALL MULT_STAB_HESSIAN_TO_VECTOR(&
                 inv_problem%stab_data, &
                 inv_problem%fwd_problem%run_data%CART_Anomaly, &
@@ -590,7 +590,7 @@ CONTAINS
         x=MAX(x, LBND)
     ENDSUBROUTINE
     
-    SUBROUTINE FIND_TAU_FOR_MOD_OL(inv_problem, s_dist, y_dist)
+    SUBROUTINE FIND_TAU_FOR_MOD_OL_0(inv_problem, s_dist, y_dist)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         REAL(DP), INTENT(IN) :: s_dist(:), y_dist(:)
         REAL(DP), POINTER :: s(:), y(:), u(:), du(:), d2u(:), su(:)
@@ -685,6 +685,86 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(d2u)
     ENDSUBROUTINE
     
+    SUBROUTINE FIND_TAU_FOR_MOD_OL(inv_problem, s, y)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN) :: s(:), y(:)
+        REAL(DP), POINTER ::  u(:), du(:), d2u(:), su(:)
+        REAL(DP) :: x, f, df, d2f, d, f0, d0    
+        INTEGER(C_INTPTR_T) :: L
+        INTEGER ::  Iter, I
+        REAL(DP), PARAMETER  :: g_th=1e-8_DP
+        REAL(DP) :: tau_init, x0, f3(3), alpha, tau, tau0
+
+        L=SIZE(s)
+        
+        CALL ALLOCATE_GEMMIE_BUFFER(L, u)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, su)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, du)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, d2u)
+
+        DO I=1, 3
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(inv_problem%tau_hess(I), &
+                inv_problem, y, u)
+            su=s-u
+            f3(I)=DOT_PRODUCT(su, su)
+        ENDDO
+        CALL GET_ARRAY_SUM(f3, inv_problem%mpi)
+
+        I=MINLOC(f3, 1)
+        tau_init=inv_problem%tau_hess(I)
+        f0=NEAREST(f3(I), R_ONE)
+        x=LOG(tau_init)
+        x0=x
+        tau=tau_init
+        tau0=tau
+        alpha=R_ONE
+        DO Iter=0, 100
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u)
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, u, du)
+            du=-du
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, du, d2u)
+            d2u=-R_TWO*d2u
+            su=s-u
+            f=DOT_PRODUCT(su, su)
+            
+            df=-R_TWO*DOT_PRODUCT(du, su)
+            df=df*tau
+
+            d2f=-R_TWO*DOT_PRODUCT(d2u, su)&
+                +R_TWO*DOT_PRODUCT(du, du)
+
+            d2f=d2f*tau**2+df*tau
+        
+            CALL GET_SUM(f, inv_problem%mpi)
+            CALL GET_SUM(df, inv_problem%mpi)
+            CALL GET_SUM(d2f, inv_problem%mpi)
+
+            d=-df/d2f
+            IF (d2f<R_ZERO) d=-0.1_DP*f/df
+            CALL PRINTF_LOG('tau f:', [f, df, d2f, tau, tau0, f0])
+            IF ( ABS(d*alpha) <g_th*ABS(x0) .AND. d2f > R_ZERO ) THEN
+                tau0=tau
+                EXIT
+            ELSEIF ( f>f0  ) THEN
+                alpha=alpha/R_TWO
+            ELSE
+                x0=x
+                f0=f
+                d0=d
+                tau0=EXP(x0)
+                alpha=R_ONE
+            ENDIF
+            x=x0+d0*alpha
+            tau=EXP(x)
+        ENDDO
+        inv_problem%tau_hess(4)=tau0
+        CALL PRINTF_LOG('tau f end:', f0)
+        CALL FREE_GEMMIE_BUFFER(u)
+        CALL FREE_GEMMIE_BUFFER(su)
+        CALL FREE_GEMMIE_BUFFER(du)
+        CALL FREE_GEMMIE_BUFFER(d2u)
+    ENDSUBROUTINE
+    
     SUBROUTINE MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, v_in, v_out)
         REAL(DP), INTENT(IN) :: tau
         TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem    
@@ -693,8 +773,6 @@ CONTAINS
         CLASS(*), POINTER :: pA
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
         PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
-        INTEGER :: L1, L2, I
-        INTEGER :: K1, K2
         REAL(DP), PARAMETER :: tol=1e-12
 
         inv_problem%I_hess=4
@@ -704,7 +782,7 @@ CONTAINS
 
         v_out=R_ZERO
 
-        calc_DP=>LOCAL_DOT_PRODUCT_REAL
+        calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
 
         CALL SOLVE_BY_CG(pA, tol, v_in, &
             v_out, pApply, calc_DP)
@@ -732,8 +810,9 @@ CONTAINS
         INTEGER :: L1, L2
 
         tau=inv_problem%tau_hess(inv_problem%I_hess)
+        
+        CALL GATHER_QUND_ARRAY_AT_MASTER(v_in, inv_problem%mpi, inv_problem%work_in)
 
-        inv_problem%work_in=v_in
         inv_problem%work_out=R_ZERO
         
         CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem%stab_data, &
@@ -756,7 +835,10 @@ CONTAINS
                 inv_problem%work_in(L2+1:)=inv_problem%work_in(L2+1:)*tau
             ENDIF
         ENDIF
-        v_out=inv_problem%work_out+inv_problem%work_in
+        
+        inv_problem%work_out=inv_problem%work_out+inv_problem%work_in
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%work_out, &
+            inv_problem%mpi, v_out)
     ENDSUBROUTINE
 
     SUBROUTINE LOCAL_DOT_PRODUCT_REAL(q, v, res, p)

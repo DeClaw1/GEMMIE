@@ -354,6 +354,9 @@ CONTAINS
                 ELSE
                     inv_problem%x_work=m_data%m
                 ENDIF
+            ELSEIF (ASSOCIATED(inv_problem%stab_data%mpi)) THEN
+                ALLOCATE(inv_problem%x_work(L))
+                ALLOCATE(inv_problem%work_in(L), inv_problem%work_out(L))
             ELSE
                 ALLOCATE(inv_problem%x_work(0))
                 ALLOCATE(inv_problem%work_in(0), inv_problem%work_out(0))
@@ -596,8 +599,8 @@ CONTAINS
 
             CALL GATHER_QUND_ARRAY_AT_MASTER(x_loc, mpi, x)
 
+            CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data%tf_op, m_diff)
             IF (mpi%master) THEN
-                CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data%tf_op, m_diff)
                 IF ( use_dm ) THEN
                     m_data%m=x(1:Nm)
                     DO I=1, SIZE(inv_problem%D_E,3)
@@ -631,6 +634,7 @@ CONTAINS
                     RETURN
                 ENDIF
             ENDIF
+
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
             CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
@@ -941,21 +945,22 @@ CONTAINS
         CALL GET_ARRAY_SUM(inv_problem%grad, inv_problem%mpi)
         
 
+        inv_problem%grad=inv_problem%grad*inv_problem%m_data%tf_op%sg
+        IF (ALLOCATED(inv_problem%hess_approx%g2)) THEN
+            CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(inv_problem%m_data, .TRUE., &
+                inv_problem%grad, inv_problem%hess_approx%g2)
+            inv_problem%hess_approx%g=inv_problem%grad
+        ELSE
+            CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(inv_problem%m_data, .TRUE., &
+                inv_problem%grad)
+        ENDIF
+        IF ( ALLOCATED(inv_problem%mf_grad)) THEN
+            inv_problem%mf_grad=inv_problem%grad
+        ENDIF
+        inv_problem%grad=&
+            inv_problem%grad+inv_problem%stab_grad*inv_problem%lambda
+
         IF (inv_problem%mpi%master) THEN
-            inv_problem%grad=inv_problem%grad*inv_problem%m_data%tf_op%sg
-            IF (ALLOCATED(inv_problem%hess_approx%g2)) THEN
-                CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(inv_problem%m_data, .TRUE., &
-                    inv_problem%grad, inv_problem%hess_approx%g2)
-                inv_problem%hess_approx%g=inv_problem%grad
-            ELSE
-                CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(inv_problem%m_data, .TRUE., &
-                    inv_problem%grad)
-            ENDIF
-            IF ( ALLOCATED(inv_problem%mf_grad)) THEN
-                inv_problem%mf_grad=inv_problem%grad
-            ENDIF
-            inv_problem%grad=&
-                inv_problem%grad+inv_problem%stab_grad*inv_problem%lambda
             IF (inv_problem%store_grad) THEN
                 CALL SAVE_GRADIENT_DATA(inv_problem%fwd_problem%run_data%inv_input%final_model_file, &
                     inv_problem%mf_grad, MGRAD_NAME, inv_problem%K_func)
@@ -2281,7 +2286,7 @@ ENDSUBROUTINE
     SUBROUTINE MULT_STAB_HESSIAN_TO_M(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
 
-        IF (inv_problem%mpi%master) THEN
+        IF (inv_problem%mpi%master .OR. ASSOCIATED(inv_problem%stab_data%mpi)) THEN
             CALL MULT_STAB_HESSIAN_TO_VECTOR(inv_problem%stab_data, &
                 inv_problem%fwd_problem%run_data%CART_Anomaly, &
                 inv_problem%m_data, &
@@ -2317,10 +2322,10 @@ ENDSUBROUTINE
         tau=inv_problem%tau_hess(inv_problem%I_hess)
 
         CALL GATHER_QUND_ARRAY_AT_MASTER(v_in, inv_problem%mpi, inv_problem%work_in)
-        IF (inv_problem%mpi%master) THEN
-            inv_problem%work_out=R_ZERO
-            CALL MULT_STAB_HESSIAN_TO_M(inv_problem)
+        inv_problem%work_out=R_ZERO
+        CALL MULT_STAB_HESSIAN_TO_M(inv_problem)
 
+        IF (inv_problem%mpi%master) THEN
             L1=SIZE(inv_problem%work_in)
             L2=inv_problem%m_data%L
             inv_problem%work_in(1:L2)=inv_problem%work_in(1:L2)*tau

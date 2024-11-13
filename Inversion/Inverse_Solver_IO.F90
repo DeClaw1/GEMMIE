@@ -427,8 +427,8 @@ CONTAINS
         
         IF (inv_problem%fwd_problem%mpi%master) THEN
             CALL BROADCAST(inv_problem%m_data%m, inv_problem%mpi0)
-            CALL M_TO_SIGMA(inv_problem%m_data)
         ENDIF
+        CALL M_TO_SIGMA(inv_problem%m_data)
 
         CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%m_data%siga, &
             inv_problem%fwd_problem%mpi, &
@@ -469,6 +469,7 @@ CONTAINS
     SUBROUTINE INITIALAIZE_M(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER :: loc_size(3)
+        LOGICAL :: init_ref
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -484,15 +485,37 @@ CONTAINS
                 inv_problem%m_data%mm(2)=run_data%inv_input%max_sig
                 CALL LOAD_MODEL_DATA(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
                     inv_problem%m_data,  inv_problem%D_E)
-                ALLOCATE(inv_problem%stab_data%lsg(m_data%L))
-                ALLOCATE(inv_problem%m_data%tf_op%lsg(m_data%L))
-                ALLOCATE(inv_problem%m_data%tf_op%sg(m_data%L))
-                ALLOCATE(inv_problem%m_data%tf_op%d1lsg(m_data%L))
-                ALLOCATE(inv_problem%m_data%tf_op%d2lsg(m_data%L))
-                CALL SET_NON_LOCAL_TRANSFORMS(run_data, inv_problem%m_data)
-                inv_problem%stab_data%sg_smooth=run_data%inv_input%av_opts%use_for_stab
-                CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ',  inv_problem%stab_data%sg_smooth)
-                IF (NEED_M0(SK) ) THEN
+                loc_size=SHAPE(inv_problem%m_data%mask)
+            ENDIF
+            CALL BROADCAST(m_data%L, mpi)
+
+            IF ( .NOT. mpi%master) ALLOCATE(inv_problem%m_data%m(m_data%L))
+            ALLOCATE(inv_problem%stab_data%lsg(m_data%L))
+            ALLOCATE(inv_problem%m_data%tf_op%lsg(m_data%L))
+            ALLOCATE(inv_problem%m_data%tf_op%sg(m_data%L))
+            ALLOCATE(inv_problem%m_data%tf_op%d1lsg(m_data%L))
+            ALLOCATE(inv_problem%m_data%tf_op%d2lsg(m_data%L))
+
+            CALL BROADCAST(m_data%tf_op%sigma2m, mpi)
+            IF (m_data%tf_op%sigma2m/=M_AS_LOG_SIGMA) THEN
+                IF (.NOT.  mpi%master) THEN
+                    ALLOCATE(m_data%tf_op%u_bnd(m_data%L))
+                    ALLOCATE(m_data%tf_op%l_bnd(m_data%L))
+                ENDIF
+                CALL BROADCAST(m_data%tf_op%u_bnd, mpi)
+                CALL BROADCAST(m_data%tf_op%l_bnd, mpi)
+            ENDIF
+            CALL BROADCAST(loc_size, mpi)
+            IF ( .NOT. ALLOCATED(inv_problem%m_data%mask)) THEN
+                ALLOCATE(inv_problem%m_data%mask(loc_size(1), loc_size(2), loc_size(3)))
+            ENDIF
+            CALL BROADCAST(inv_problem%m_data%mask, mpi)
+            CALL SET_NON_LOCAL_TRANSFORMS(run_data, inv_problem%m_data, inv_problem%fwd_problem%mpi)
+            inv_problem%stab_data%sg_smooth=run_data%inv_input%av_opts%use_for_stab
+            CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ',  inv_problem%stab_data%sg_smooth)
+            IF (NEED_M0(SK) ) THEN
+                init_ref=.FALSE.
+                IF (mpi%master) THEN
 
                     CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
                         SIG_STAB_REF_NAME, &
@@ -503,33 +526,41 @@ CONTAINS
                             M_REF_NAME, &
                             inv_problem%m_data, inv_problem%stab_data%lsg_ref)
                     ENDIF
-
-                    IF ( .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)) THEN
+                    init_ref= .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)
+                    IF ( init_ref ) THEN
                         ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
-                        CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%m, inv_problem%m_data%tf_op, &
-                            inv_problem%stab_data%sg_smooth,  inv_problem%stab_data%lsg_ref)
-                    ELSE
-                        CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%tf_op, &
-                            inv_problem%stab_data%sg_smooth, inv_problem%stab_data%lsg_ref)
                     ENDIF
+                ELSE
+                    ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
                 ENDIF
+                CALL BROADCAST(init_ref, mpi)
+
+                IF ( init_ref ) THEN
+                    CALL BROADCAST(inv_problem%m_data%m, mpi)
+                    CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%m, inv_problem%m_data%tf_op, &
+                        inv_problem%stab_data%sg_smooth,  inv_problem%stab_data%lsg_ref)
+                ELSE
+                    CALL BROADCAST(inv_problem%stab_data%lsg_ref, mpi)
+                    CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%tf_op, &
+                        inv_problem%stab_data%sg_smooth, inv_problem%stab_data%lsg_ref)
+                ENDIF
+            ENDIF
+
+            IF (mpi%master) THEN
                 CALL SET_M_SCALE(inv_problem)
-            ELSE
-                ALLOCATE(inv_problem%m_data%m(0))
-                inv_problem%m_data%L=0
             ENDIF
 
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
-            
 
         END ASSOCIATE
 
     ENDSUBROUTINE
 
-    SUBROUTINE SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
+    SUBROUTINE SET_NON_LOCAL_TRANSFORMS(run_data, m_data, mpi)
         TYPE (RUN_INPUT), INTENT(IN) :: run_data
         TYPE(MODEL_PARAMETRIZATION_TYPE), TARGET,  INTENT(INOUT) :: m_data
+        TYPE(MPI_STATE_TYPE), TARGET, OPTIONAL :: mpi
         TYPE (INT_AVERAGE_DATA), POINTER :: pav
         INTEGER :: Iz
         ASSOCIATE(inv_input=>run_data%inv_input)
@@ -552,6 +583,9 @@ CONTAINS
             CALL PRINTF_LOG('a_z: ', pav%a_z)
 
             pav%mask=>m_data%mask
+            IF (PRESENT(mpi)) THEN
+                pav%mpi=>mpi
+            ENDIF
             m_data%tf_op%APPLY_NL_TRANSFORM=>WINDOW_AVERAGING_WRP
             m_data%tf_op%APPLY_NL_TRANSFORM_T=>WINDOW_AVERAGING_T_WRP
 
@@ -585,6 +619,7 @@ CONTAINS
                 ALLOCATE(m_data%tf_op%lsig_ref(m_data%L))
                 m_data%tf_op%lsig_ref=R_ZERO
             ENDIF
+
             CALL PREPARATIONS_FOR_WINDOW_AVERAGING(pav)
         END ASSOCIATE
     ENDSUBROUTINE
@@ -618,7 +653,7 @@ CONTAINS
 
 
     SUBROUTINE FINALIZE_INV_DOMAIN_SETUP(inv_problem)
-        TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
+        TYPE(INVERSE_PROBLEM), TARGET,  INTENT(INOUT):: inv_problem
         INTEGER ::  Iz, L
         REAL(DP) :: V0, hmin
         
@@ -632,27 +667,27 @@ CONTAINS
             CALL BROADCAST(L, mpi)
             ALLOCATE(inv_problem%grad(L))
             inv_problem%grad=R_ZERO
-            
-            IF (inv_problem%mpi%master) THEN
+            inv_problem%stab_data%mpi=>inv_problem%fwd_problem%mpi 
+            IF (inv_problem%mpi%master .OR. ASSOCIATED(inv_problem%stab_data%mpi)) THEN
                 ALLOCATE(inv_problem%stab_grad(m_data%L))
                 inv_problem%stab_grad=R_ZERO
             ENDIF
 
             IF (.NOT.  run_data%solver%SPHERICAL) THEN
-                IF (inv_problem%mpi%master) THEN
-                    ALLOCATE(inv_problem%stab_data%cell_weights(&
-                        run_data%CART_Anomaly%Nz, &
-                        run_data%CART_Anomaly%Nx, &
-                        run_data%CART_Anomaly%Ny))
-                    DO Iz=1,run_data%CART_Anomaly%Nz
-                        inv_problem%stab_data%cell_weights(Iz,:,:)=&
-                            run_data%CART_Anomaly%dx* &
-                            run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
-                    ENDDO
-                    hmin=GEOM_AVERAGE([run_data%CART_Anomaly%dx, run_data%CART_Anomaly%dy, &
-                        run_data%CART_Anomaly%dz])
-                    V0=SUM(inv_problem%stab_data%cell_weights)
-                ENDIF
+                
+                ALLOCATE(inv_problem%stab_data%cell_weights(&
+                    run_data%CART_Anomaly%Nz, &
+                    run_data%CART_Anomaly%Nx, &
+                    run_data%CART_Anomaly%Ny))
+                DO Iz=1,run_data%CART_Anomaly%Nz
+                    inv_problem%stab_data%cell_weights(Iz,:,:)=&
+                        run_data%CART_Anomaly%dx* &
+                        run_data%CART_Anomaly%dy*run_data%CART_Anomaly%dz(Iz)
+                ENDDO
+                hmin=GEOM_AVERAGE([run_data%CART_Anomaly%dx, run_data%CART_Anomaly%dy, &
+                    run_data%CART_Anomaly%dz])
+                V0=SUM(inv_problem%stab_data%cell_weights)
+
                 ALLOCATE(inv_problem%m_dist%mask(&
                     run_data%CART_Anomaly%Nz, &
                     run_data%CART_Anomaly%Nx, &

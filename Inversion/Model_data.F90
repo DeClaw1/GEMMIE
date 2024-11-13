@@ -290,16 +290,18 @@ CONTAINS
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
         INTEGER ::Ix, Iy, Iz, L
         CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op)
-        DO Iy=1, SIZE(m_data%siga, 3)
-            DO Ix=1, SIZE(m_data%siga, 2)
-                DO Iz=1, SIZE(m_data%siga, 1)
-                    L=m_data%mask(Iz, Ix, Iy)
-                    IF (L>0) THEN
-                       m_data%siga(Iz, Ix, Iy)=EXP(m_data%tf_op%lsg(L))
-                    ENDIF
+        IF (ALLOCATED(m_data%siga)) THEN
+            DO Iy=1, SIZE(m_data%siga, 3)
+                DO Ix=1, SIZE(m_data%siga, 2)
+                    DO Iz=1, SIZE(m_data%siga, 1)
+                        L=m_data%mask(Iz, Ix, Iy)
+                        IF (L>0) THEN
+                            m_data%siga(Iz, Ix, Iy)=EXP(m_data%tf_op%lsg(L))
+                        ENDIF
+                    ENDDO
                 ENDDO
             ENDDO
-        ENDDO
+        ENDIF
     ENDSUBROUTINE
     
     SUBROUTINE  SIGMA_TO_M_ALL_1(sig, m_data, m_out)

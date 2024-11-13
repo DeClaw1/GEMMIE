@@ -5,6 +5,7 @@ MODULE STABILIZERS_MODULE
     USE ARRAYS_UTILITIES
     USE MODEL_DATA_MODULE
     USE CARTESIAN_DATA_TYPES
+    USE MPI_UTILITIES_MODULE
     USE RADIAL_DATA_TYPES_MODULE, ONLY: SPH_DOMAIN_SHAPE_TYPE
     IMPLICIT NONE
 
@@ -22,6 +23,8 @@ MODULE STABILIZERS_MODULE
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP), ALLOCATABLE :: work(:)
         REAL(DP), ALLOCATABLE :: cell_weights(:, :, :)
+        INTEGER :: Ny1=-1, Ny2=-1
+        TYPE (MPI_STATE_TYPE), POINTER :: mpi=>NULL()
     ENDTYPE
 
 
@@ -49,6 +52,7 @@ CONTAINS
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         REAL(DP), INTENT(OUT) :: stab
         REAL(DP), INTENT(OUT) :: stab_grad(:)
+
         SELECTCASE (stab_data%stab_kind)
             CASE(STAB_M_DIFF_NORM)
                 CALL CALCULATE_STAB_M_NORM2(stab_data, &
@@ -67,11 +71,18 @@ CONTAINS
             CASE DEFAULT
                 CALL PRINTF_ERR("UNSUPPORTED GRADIENT TYPE: ", stab_data%stab_kind)
                 STOP 26 
-        ENDSELECT 
+        ENDSELECT
+       
+        IF (ASSOCIATED(stab_data%mpi)) THEN 
+            CALL GET_SUM(stab, stab_data%mpi)
+            CALL GET_ARRAY_SUM(stab_grad, stab_data%mpi)
+        ENDIF
+
         stab=stab*stab_data%stab_params(2, stab_data%stab_kind)
         stab_grad=stab_grad*stab_data%stab_params(2, stab_data%stab_kind)
         stab_data%grad=stab_grad
         CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, stab_data%sg_smooth, stab_grad)
+        
     ENDSUBROUTINE
         
     SUBROUTINE MULT_STAB_HESSIAN_TO_VECTOR_CART(stab_data, Anomaly, m_data, v_in, v_out)
@@ -82,6 +93,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
         
         CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
+        
         IF ( .NOT. ALLOCATED(stab_data%work)) ALLOCATE(stab_data%work(SIZE(stab_data%grad)))
         SELECTCASE (stab_data%stab_kind)
             CASE(STAB_GRAD_NORM, STAB_GRAD_INIT_NORM)
@@ -94,7 +106,11 @@ CONTAINS
                 STOP 26 
         ENDSELECT 
                     
+        IF (ASSOCIATED(stab_data%mpi)) THEN 
+            CALL GET_ARRAY_SUM(stab_data%work, stab_data%mpi)
+        ENDIF
         CALL MULT_HESS_TO_VEC_L_FACTOR(m_data, stab_data%sg_smooth, stab_data%work, v_out)
+        
         v_out=v_out*stab_data%stab_params(2, stab_data%stab_kind)
 
         CALL MULT_HESS_TO_VEC_CORRECT_DIAG(m_data, stab_data%grad, stab_data%sg_smooth, &
@@ -113,9 +129,21 @@ CONTAINS
     SUBROUTINE PREPARE_STAB_INPUT(m_data, stab_data)
         TYPE(MODEL_PARAMETRIZATION_TYPE), TARGET, INTENT(INOUT) :: m_data
         TYPE(STABILIZER_DATA_TYPE), INTENT(INOUT) :: stab_data
+        INTEGER :: N2(2)
+
+        IF (ASSOCIATED(stab_data%mpi)) THEN
+            CALL BROADCAST(m_data%m, stab_data%mpi)
+            N2=GET_SUB_ARRAY_INDEXES(SIZE(m_data%Mask, 3), stab_data%mpi)
+            stab_data%Ny1=N2(1)
+            stab_data%Ny2=N2(2)
+        ELSE
+            stab_data%Ny1=1
+            stab_data%Ny2=SIZE(m_data%mask, 3)
+        ENDIF
 
         CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg) 
 
+        
         IF ( .NOT. ALLOCATED(stab_data%grad)) ALLOCATE(stab_data%grad(m_data%L))
         IF ( ALLOCATED(stab_data%lsg_ref)) THEN
             stab_data%lsg=stab_data%lsg-stab_data%lsg_ref
@@ -132,7 +160,7 @@ CONTAINS
         INTEGER :: Ix, Iy, Iz
         stab=R_ZERO
         grad=R_ZERO
-        DO Iy=1, Anomaly%Ny
+        DO Iy=stab_data%Ny1, stab_data%Ny2
             DO Ix=1, Anomaly%Nx
                 DO Iz=1, Anomaly%Nz
                     CALL ADD_DIFF_SQR_ALONG_Z2(stab_data, Anomaly,  Iz, Ix, Iy, stab, grad)
@@ -155,7 +183,7 @@ CONTAINS
         INTEGER :: J1, J2
         stab=R_ZERO
         grad=R_ZERO
-        DO Iy=1, Anomaly%Ny
+        DO Iy=stab_data%Ny1, stab_data%Ny2
             DO Ix=1, Anomaly%Nx
                 DO Iz=1, Anomaly%Nz
                     stab0=R_ZERO
@@ -190,7 +218,7 @@ CONTAINS
         INTEGER :: Ix, Iy, Iz
         INTEGER :: K0, K
         stab_data%work=R_ZERO
-        DO Iy=1, Anomaly%Ny
+        DO Iy=stab_data%Ny1, stab_data%Ny2
             DO Ix=1, Anomaly%Nx
                 DO Iz=1, Anomaly%Nz
                     grad0=R_ZERO
@@ -492,7 +520,7 @@ CONTAINS
         TYPE(STABILIZER_DATA_TYPE), INTENT(INOUT) :: stab_data
         INTEGER :: Ix, Iy, Iz
         stab_data%work=R_ZERO
-        DO Iy=1, Anomaly%Ny
+        DO Iy=stab_data%Ny1, stab_data%Ny2
             DO Ix=1, Anomaly%Nx
                 DO Iz=1, Anomaly%Nz
                     CALL MULT_HESS_PART_Z(stab_data, Anomaly,  Iz, Ix, Iy, V_in)
