@@ -20,6 +20,7 @@ MODULE  SMOOTHERS_MODULE
         MODULE PROCEDURE APPLY_GEOM_AVERAGING_2
     ENDINTERFACE
 
+
     TYPE SMOOTHER_DATA
         INTEGER :: N_xy=0, N_z=0
         REAL(DP) :: c_th
@@ -34,6 +35,7 @@ MODULE  SMOOTHERS_MODULE
         REAL(DP), ALLOCATABLE ::  tmp(:), vd(:)
         INTEGER, POINTER :: mask(:, :, :)=>NULL()
         REAL(DP), ALLOCATABLE :: v_cell(:, :, :)
+        INTEGER :: Ny1=-1, Ny2=-1
     ENDTYPE
     
     TYPE FFT_FILTER_DATA
@@ -44,6 +46,15 @@ MODULE  SMOOTHERS_MODULE
         COMPLEX(DP), ALLOCATABLE :: filter(:, :, :)
         TYPE (FFT_CALCULATOR_3D_TYPE) :: calc_fft  
     ENDTYPE
+    
+    INTERFACE 
+        FUNCTION W_FUNC_TYPE(prms, Ix, Jx, Iy, Jy, Iz, Jz) RESULT(RES)
+            IMPORT DP, INT_AVERAGE_DATA
+            TYPE (INT_AVERAGE_DATA), INTENT(IN) :: prms
+            INTEGER, INTENT(IN) :: Ix, Jx, Iy, Jy, Iz, Jz
+            REAL(DP) :: RES
+        ENDFUNCTION
+    ENDINTERFACE
 
     PUBLIC :: SMOOTHER_DATA
     PUBLIC :: RM_HOT_SPOTS_BY_USE_SIG_REF
@@ -252,17 +263,27 @@ CONTAINS
         REAL(DP)  :: lsg0, v, v0, ee
         INTEGER :: Nx, Ny, Nz
         REAL(DP), POINTER :: plsg(:)
+        PROCEDURE(W_FUNC_TYPE), POINTER :: W_func
             
         Nz=SIZE(prms%mask, 1)
         Nx=SIZE(prms%mask, 2)
         Ny=SIZE(prms%mask, 3)
+
+        W_func=>CALC_CONST_W
+
+        ee=prms%a_x*prms%N_xy**2
+        ee=prms%a_y*prms%N_xy**2+ee 
+        ee=prms%a_z*prms%N_z**2+ee
+
+        IF (ee>EPSILON(R_ONE)) W_func=>CALC_GAUSS_W
 
         plsg=>lsg
         IF ( .NOT. ASSOCIATED(plsg, prms%vd)) THEN
             IF (trans) lsg=lsg/prms%vd
         ENDIF
 
-        DO Iy=1, Ny
+
+        DO Iy=prms%Ny1, prms%Ny2
             CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
             DO Ix=1, Nx
                 CALL GET_FLT_BND(Ix, Nx, prms%N_xy,  Mx1, Mx2)
@@ -278,10 +299,7 @@ CONTAINS
                                     L2=prms%mask(Jz, Jx, Jy)
                                     IF (L2 > 0) THEN
                                         v=MIN(v0, prms%v_cell(Jz, Jx, Jy))
-                                        ee = prms%a_x*(Jx-Ix)**2
-                                        ee = prms%a_y*(Jy-Iy)**2 + ee
-                                        ee = prms%a_z*(Jz-Iz)**2 + ee
-                                        ee=EXP(-ee)
+                                        ee=W_func(prms, Ix, Jx, Iy, Jy, Iz, Jz)
                                         lsg0=lsg0+lsg(L2)*v*ee
                                     ENDIF
                                 ENDDO
@@ -304,6 +322,24 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
+
+    FUNCTION CALC_GAUSS_W(prms, Ix, Jx, Iy, Jy, Iz, Jz) RESULT(RES)
+        TYPE (INT_AVERAGE_DATA), INTENT(IN) :: prms
+        INTEGER, INTENT(IN) :: Ix, Jx, Iy, Jy, Iz, Jz
+        REAL(DP) :: RES
+        RES = prms%a_x*(Jx-Ix)**2
+        RES = prms%a_y*(Jy-Iy)**2 + RES
+        RES = prms%a_z*(Jz-Iz)**2 + RES
+        RES=EXP(-RES)
+    ENDFUNCTION
+    
+    FUNCTION CALC_CONST_W(prms, Ix, Jx, Iy, Jy, Iz, Jz) RESULT(RES)
+        TYPE (INT_AVERAGE_DATA), INTENT(IN) :: prms
+        INTEGER, INTENT(IN) :: Ix, Jx, Iy, Jy, Iz, Jz
+        REAL(DP) :: RES
+        RES=R_ONE
+    ENDFUNCTION
+    
     SUBROUTINE PREPARATIONS_FOR_WINDOW_AVERAGING(prms)
         TYPE (INT_AVERAGE_DATA), TARGET, INTENT(INOUT) :: prms
         INTEGER :: N
@@ -318,6 +354,10 @@ CONTAINS
         IF ( .NOT. ALLOCATED(prms%vd)) ALLOCATE(prms%vd(N))
         IF ( .NOT. ALLOCATED(prms%tmp)) ALLOCATE(prms%tmp(N))
         prms%vd=R_ONE
+
+        prms%tmp=R_ZERO
+        IF (prms%Ny1<0) prms%Ny1=1
+        IF (prms%Ny2<0) prms%Ny2=Ny
 
         CALL WINDOW_AVERAGING(prms, prms%vd, .TRUE.)
 
@@ -395,7 +435,6 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
-    
     SUBROUTINE FFT_FILTER_TRANSFORM(prms, lsg, trans)
         TYPE (FFT_FILTER_DATA), TARGET, INTENT(INOUT) :: prms
         REAL(DP), TARGET,  INTENT(INOUT) :: lsg(:)
@@ -404,6 +443,9 @@ CONTAINS
         INTEGER :: Ix, Iy, Iz
         INTEGER :: Nx, Ny, Nz
         REAL(DP), POINTER :: plsg(:)
+
+        CALL LOGGER_ERROR('NOT IMPLEMENTED YET!')
+        STOP 44
             
         Nz=SIZE(prms%mask, 1)
         Nx=SIZE(prms%mask, 2)

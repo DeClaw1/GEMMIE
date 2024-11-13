@@ -598,7 +598,7 @@ CONTAINS
         INTEGER(C_INTPTR_T) :: L
         INTEGER ::  Iter, I
         REAL(DP), PARAMETER  :: g_th=1e-6_DP
-        REAL(DP) :: tau_init, x0, f3(3), alpha
+        REAL(DP) :: tau_init, x0, f3(3), alpha, tau
 
         L=0
         IF (inv_problem%mpi%master) THEN
@@ -633,25 +633,30 @@ CONTAINS
         ENDDO
 
         tau_init=inv_problem%tau_hess(MINLOC(f3, 1))
-        x=tau_init
+        x=LOG(tau_init)
         f0=HUGE(R_ONE)
         x0=x
+        tau=tau_init
         alpha=R_ONE
         DO Iter=0, 100
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(x, inv_problem, y, u)
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(x, inv_problem, u, du)
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u)
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, u, du)
             du=-du
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(x, inv_problem, du, d2u)
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, du, d2u)
             d2u=-R_TWO*d2u
             su=s-u
             f=DOT_PRODUCT(su, su)
             
             df=-R_TWO*DOT_PRODUCT(du, su)
+            df=df*tau
+
             d2f=-R_TWO*DOT_PRODUCT(d2u, su)&
                 +R_TWO*DOT_PRODUCT(du, du)
+
+            d2f=d2f*tau**2+df*tau
             d=-df/d2f
             IF (d2f<R_ZERO) d=-0.1_DP*f/df
-            CALL PRINTF_LOG('tau f:', [f, df, d2f])
+            CALL PRINTF_LOG('tau f:', [f, df, d2f, tau])
             IF ( ABS(d) <g_th*ABS(x) .AND. d2f > R_ZERO ) EXIT
             IF ( f>f0  ) THEN
                 alpha=alpha/R_TWO
@@ -662,10 +667,11 @@ CONTAINS
                 alpha=R_ONE
             ENDIF
             x=x0+d0*alpha
+            tau=EXP(x)
         ENDDO
-        CALL BROADCAST(x, inv_problem%mpi)
-        inv_problem%tau_hess(4)=x
-        CALL PRINTF_LOG('tau f end:', [f, df, d2f, ABS(d)/ABS(x)])
+        CALL BROADCAST(tau, inv_problem%mpi)
+        inv_problem%tau_hess(4)=tau
+        CALL PRINTF_LOG('tau f end:', f0)
         CALL FREE_GEMMIE_BUFFER(s)
         CALL FREE_GEMMIE_BUFFER(y)
         CALL FREE_GEMMIE_BUFFER(u)
