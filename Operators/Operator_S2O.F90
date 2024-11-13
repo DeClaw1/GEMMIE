@@ -332,8 +332,8 @@ CONTAINS
         INTEGER :: I, L, N2(2) 
         ASSOCIATE(Nterms=>S2O_OP%IE_OP%Nterms, &
                 SERIES=>S2O_OP%IE_OP%SERIES,  Nr=>S2O_OP%IE_OP%Domain%Nr)
-            ALLOCATE(S2O_OP%IE_OP%SERIES(RC_E_LP:RC_H_RL))
-            
+            IF ( ALLOCATED(S2O_OP%IE_OP%SERIES)) DEALLOCATE(S2O_OP%IE_OP%SERIES)
+            ALLOCATE(S2O_OP%IE_OP%SERIES(RC_E_LP:RC_H_RL)) 
             N2=GET_SUB_ARRAY_INDEXES(Nterms, S2O_OP%IE_OP%mpi)
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO I=RC_E_LP, RC_H_RL
