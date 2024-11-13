@@ -1,5 +1,6 @@
 PROGRAM PREPARE_RESPONSES
     USE ISO_FORTRAN_ENV
+    USE IEEE_ARITHMETIC
     USE PRECISION_CONTROL_MODULE
     USE GEMMIE_CONSTANTS
     USE ANGULAR_UTILITIES_MODULE
@@ -14,6 +15,7 @@ PROGRAM PREPARE_RESPONSES
     USE CTL_TYPES_MODULE
     USE PROJECTIONS_MODULE
     USE LISTS_UTILITIES
+    USE SPLINES_M
     IMPLICIT NONE
 
     CHARACTER(len=*), PARAMETER :: flag_add='--add'
@@ -24,6 +26,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_add_asc='--convert-from-asc'
     CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
     CHARACTER(len=*), PARAMETER :: flag_add_txt='--convert-from-txt'
+    CHARACTER(len=*), PARAMETER :: flag_add_txt2='--convert-from-txt2'
     CHARACTER(len=*), PARAMETER :: flag_resp_w='--weight'
     CHARACTER(len=*), PARAMETER :: flag_resp_nl='--noise'
 
@@ -40,6 +43,8 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_err_max='--error-max'
     CHARACTER(len=*), PARAMETER :: flag_rot='--rotate-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_shift='--shift-coordinates'
+    CHARACTER(len=*), PARAMETER :: flag_freqs_out='--interpolate-along-freqs'
+    CHARACTER(len=*), PARAMETER :: flag_extra='--extra-data'
 
     CHARACTER(len=*), PARAMETER :: units_si='SI'
     CHARACTER(len=*), PARAMETER :: units_field='field'
@@ -62,7 +67,7 @@ PROGRAM PREPARE_RESPONSES
     ENDINTERFACE
 
 
-    TYPE EDI_PARAMS_TYPE
+    TYPE CONVERTATION_PARAMS_TYPE
         TYPE(PROJ_SUB) :: PROJ
         REAL(DP) :: sc=-R_ONE
         REAL(DP) :: weight=-R_ONE
@@ -74,8 +79,10 @@ PROGRAM PREPARE_RESPONSES
         REAL(DP) :: error_max=HUGE(R_ONE)
         REAL(DP) :: coords_rot=R_ZERO
         REAL(DP) :: coords_shift(2)=R_ZERO
+        REAL(DP), ALLOCATABLE :: freqs_out(:)
+        REAL(DP), ALLOCATABLE :: extra(:)
     ENDTYPE
-
+    
 
     CHARACTER(len = 4096), ALLOCATABLE:: fin_nm(:)
     CHARACTER(len = 4096), ALLOCATABLE:: fin_nm2(:,:)
@@ -86,7 +93,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=128) ::arg, arg2
     REAL(DP) :: noise_level
     REAL(DP) :: B_coords(3)
-    TYPE(EDI_PARAMS_TYPE) :: edi_prms
+    TYPE(CONVERTATION_PARAMS_TYPE) :: cnv_prms
     mpi%me=0
     mpi%comm_size=1
 
@@ -141,9 +148,15 @@ PROGRAM PREPARE_RESPONSES
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1)
+        CASE (flag_add_txt2)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
+            CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
+            cnv_prms%extra(1)=90.0_DP-cnv_prms%extra(1)
+            cnv_prms%extra(1:2)=DEG2RAD(cnv_prms%extra(1:2))
+            CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1, cnv_prms)
         CASE (flag_add_edi)
-            CALL PARSE_ARGS_FOR_EDI(1, K_resp, fin_nm, fout_nm, edi_prms)
-            CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, K_resp, edi_prms)
+            CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
+            CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, K_resp, cnv_prms)
         CASE DEFAULT
             CALL LOGGER("Unsupported command: "//TRIM(arg))
             CALL LOGGER("Supported commands are: "&
@@ -574,25 +587,33 @@ PROGRAM PREPARE_RESPONSES
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
         
-        SUBROUTINE ADD_RESPONSES_FROM_TXT_FILE(fin_name, fout_name, Rtp)
+        SUBROUTINE ADD_RESPONSES_FROM_TXT_FILE(fin_name, fout_name, Rtp, prms)
             CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
             INTEGER, INTENT(IN) :: Rtp
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN), OPTIONAL :: prms
             CHARACTER(len=256) ::resp_name
             INTEGER(HID_T) :: file_id
-            REAL(DP) :: X, Y, Z
+            REAL(DP) :: X, Y, Z, angle, err_lv
             REAL(DP) :: freq
-            REAL(DP) :: Z_data(12)
+            REAL(DP) :: Z_data(12), Wth(2,2), WW(4)
             COMPLEX(DP) :: ZZ(4)
             TYPE (STATION_TYPE) :: Station
-            INTEGER :: I, Ib, U, stat
+            INTEGER :: I, Ib, U, stat, Jfreq
 
             REAL(DP) :: X_mm(2), Y_mm(2), F_mm(2)
             
             CHARACTER(len=1024) :: str
             Ib=INSITE_RESP
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
-            CALL CREATE_EMPTY_FILE(TRIM(fout_name))
-            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            IF (PRESENT(prms)) THEN
+                CALL PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
+                ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
+                Station%proj_cmd=prms%PROJ%proj_cmd
+                CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(1), Station%st_name)
+            ELSE
+                CALL CREATE_EMPTY_FILE(TRIM(fout_name))
+                CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            ENDIF
             
             CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(1))//" will be added to "//TRIM(fout_name))
             U=OPEN_FOR_READ(fin_name(1))
@@ -606,33 +627,75 @@ PROGRAM PREPARE_RESPONSES
             X_mm(2)=-HUGE(R_ONE)
             Y_mm(2)=-HUGE(R_ONE)
             F_mm(2)=-HUGE(R_ONE)
+            angle=R_ZERO
+            err_lv=HUGE(R_ONE)
+            IF (PRESENT(prms)) THEN
+                CALL prms%PROJ%SPH_TO_CART(prms%extra(1), prms%extra(2), X, Y, prms%PROJ%add_data)
+                angle=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(prms%extra(1), prms%extra(2), prms%PROJ%add_data))
+                IF (SIZE(prms%extra)>2) THEN
+                    angle=angle+prms%extra(3)
+                ENDIF
+                err_lv=prms%error_max
+            ENDIF
+            ALLOCATE(Station%obs_data(1))
+            Station%obs_data(1)%resp_kind=Rtp
+            Station%obs_data(1)%I_base=Ib
+            Station%obs_data(1)%angle=angle
+            CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
             DO
                 READ(U,FMT='(A)', IOSTAT=stat) str
                 IF (str=='') EXIT
                 IF (str(1:1)=='#') CYCLE
-                READ(str, FMT=*)  X, Y, freq,  Z_data
-                freq=R_ONE/freq
-                ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
-                ZZ=-CONJG(ZZ)
-                ALLOCATE(Station%obs_data(1))
+                IF ( .NOT. PRESENT(prms)) THEN
+                    READ(str, FMT=*)  X, Y, freq,  Z_data
+                    ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
+                    ZZ=CONJG(ZZ)
+                    freq=R_ONE/freq
+                ELSE
+                    READ(str, FMT=*)  freq,  Z_data
+                    freq=R_ONE/freq
+                    IF (ALLOCATED(prms%freqs_out)) THEN
+                        Jfreq=FREQ_IN_ARRAY(freq, prms%freqs_out)
+                        IF (Jfreq<0) THEN
+                            CYCLE
+                        ELSE
+                            freq=prms%freqs_out(Jfreq)
+                        ENDIF
+                    ENDIF
+                    ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
+                    ZZ=ZZ*prms%sc
+                    WW=Z_data(3::3)
+                    IF (prms%conj) ZZ=CONJG(ZZ)
+                    IF (prms%neg) ZZ=-ZZ
+                    IF (freq < prms%freq_rng(1)) CYCLE 
+                    IF (freq > prms%freq_rng(2)) CYCLE 
+                    IF (prms%var_as_err) THEN
+                        WW=WW*prms%sc
+                    ELSE
+                        WW=SQRT(WW)*prms%sc
+                    ENDIF
+                ENDIF
+
                 Station%obs_data(1)%freq=freq 
-                Station%obs_data(1)%resp_kind=Rtp
-                Station%obs_data(1)%I_base=Ib
-                CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
 
                 Station%obs_data(1)%val(1,1)=ZZ(1)
-                Station%obs_data(1)%val(2,1)=ZZ(2)
-                Station%obs_data(1)%val(1,2)=ZZ(3)
+                Station%obs_data(1)%val(1,2)=ZZ(2)
+                Station%obs_data(1)%val(2,1)=ZZ(3)
                 Station%obs_data(1)%val(2,2)=ZZ(4)
                 
                 Station%obs_data(1)%W(1, 1)=Z_data(3)
-                Station%obs_data(1)%W(2, 1)=Z_data(6)
-                Station%obs_data(1)%W(1, 2)=Z_data(9)
+                Station%obs_data(1)%W(1, 2)=Z_data(6)
+                Station%obs_data(1)%W(2, 1)=Z_data(9)
                 Station%obs_data(1)%W(2, 2)=Z_data(12)
 
 
                 CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
                     0.05_DP, Station%obs_data(1)%W)
+                
+                CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val, err_lv, &
+                    Wth)
+
+                IF (ANY(Wth < Station%obs_data(1)%W)) CYCLE
 
                 Station%coords(1)=X
                 Station%coords(2)=Y
@@ -647,7 +710,6 @@ PROGRAM PREPARE_RESPONSES
                 F_mm(2)=MAX(freq, F_mm(2))
 
                 CALL ADD_STATION_DATA(Station, file_id)
-                DEALLOCATE(Station%obs_data)
                 str=''
                 IF (stat==IOSTAT_END) EXIT
             ENDDO
@@ -661,18 +723,18 @@ PROGRAM PREPARE_RESPONSES
         SUBROUTINE ADD_RESPONSES_FROM_EDI_FILE(fin_name, fout_name, Rtp, prms)
             CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
             INTEGER, INTENT(IN) :: Rtp
-            TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
             CHARACTER(len=256) ::resp_name
             INTEGER(HID_T) :: file_id
             TYPE (STATION_TYPE) :: Station
             INTEGER :: I, Ib
             CHARACTER(len=:), ALLOCATABLE :: fstr
-            INTEGER :: Nfreq, Ifreq, IERR
+            INTEGER :: Nfreq, Ifreq, IERR, Jfreq
             REAL(DP), ALLOCATABLE :: freqs(:), angles(:)
             REAL(DP), ALLOCATABLE :: U_freqs(:)
             COMPLEX(DP), ALLOCATABLE :: resp_vals(:,:)
-            REAL(DP), ALLOCATABLE :: resp_var(:,:)
-            REAL(DP) :: c
+            REAL(DP), ALLOCATABLE :: resp_vars(:,:)
+            REAL(DP) :: c, a
             REAL(DP) :: colat, lon
             REAL(DP) :: X, Y, Z
             REAL(DP) :: angle_proj
@@ -681,6 +743,8 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: X_max, Y_max
             REAL(DP) :: X_min, Y_min
             REAL(DP) :: max_v, max_u
+            CHARACTER(len=128) :: st_nm_x(2)
+            CHARACTER(len=128) :: st_nm_y(2)
 
             Ib=INSITE_RESP !The intersite responses are NOT supported right now
             Z=R_ZERO
@@ -698,14 +762,20 @@ PROGRAM PREPARE_RESPONSES
             c=prms%sc
             CALL PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
 
-            CALL GET_UNIQ_FREQS(fin_name, U_freqs)
-            CALL GET_FREQS_IN_RNG(prms, U_freqs)
+            IF (.NOT. ALLOCATED(prms%freqs_out)) THEN
+                CALL GET_UNIQ_FREQS(fin_name, U_freqs)
+                CALL GET_FREQS_IN_RNG(prms, U_freqs)
 
-            CALL PRINTF_LOG("Total number of frequencies in output: ", SIZE(U_freqs) )
-            CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
+                CALL PRINTF_LOG("Total number of frequencies in output: ", SIZE(U_freqs) )
+                CALL PRINTF_LOG("Frequencies in output: ", U_freqs )
+            ELSE
+                ALLOCATE(U_freqs(SIZE(prms%freqs_out)))
+                U_freqs=prms%freqs_out
+                CALL PRINTF_LOG("Response will be interpolated to following frequencies: ", U_freqs )
+            ENDIF
     
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
-            DO I=1, SIZE(fin_name)
+            FILES_LOOP: DO I=1, SIZE(fin_name)
                 CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
                 CALL GET_COLAT_LON(fstr, colat, lon)
@@ -716,11 +786,15 @@ PROGRAM PREPARE_RESPONSES
                 CALL ROTATE_COORDS(prms%coords_rot, Station%coords)
                 Station%coords(1:2)=Station%coords(1:2)+prms%coords_shift
 
-                CALL UPDATE_MIN_MAX(Station%coords(1), X_mean, X_max, X_min)
-                CALL UPDATE_MIN_MAX(Station%coords(2), Y_mean, Y_max, Y_min)
 
 
                 CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(I), Station%st_name)
+                
+                CALL UPDATE_MIN_MAX(Station%coords(1), Station%st_name, &
+                    X_mean, X_max, X_min, st_nm_x)
+                
+                CALL UPDATE_MIN_MAX(Station%coords(2), Station%st_name, &
+                    Y_mean, Y_max, Y_min, st_nm_y)
                 IF (ALLOCATED(Station%proj_cmd)) DEALLOCATE(Station%proj_cmd)
                 ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
                 Station%proj_cmd=prms%PROJ%proj_cmd
@@ -739,103 +813,294 @@ PROGRAM PREPARE_RESPONSES
                 ENDIF
 
                 IF (Rtp==Impedance_Tensor) THEN
-                    ALLOCATE(resp_vals(Nfreq,4), resp_var(Nfreq, 4))
-                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    ALLOCATE(resp_vals(Nfreq,4), resp_vars(Nfreq, 4))
+                    CALL GET_IMPEDANCES_FROM_EDI_STR(fstr, resp_vals, resp_vars, IERR)
                     resp_vals=resp_vals*c
-                    resp_var=resp_var*c*c
+                    resp_vars=resp_vars*c*c
                     IF (prms%neg) THEN
                         resp_vals=-resp_vals
                     ENDIF
                 ELSEIF(Rtp==Tipper) THEN
-                    ALLOCATE(resp_vals(Nfreq,2), resp_var(Nfreq, 2))
-                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_var)
+                    ALLOCATE(resp_vals(Nfreq,2), resp_vars(Nfreq, 2))
+                    CALL GET_TIPPERS_FROM_EDI_STR(fstr, resp_vals, resp_vars, IERR)
                     c=R_ONE
                 ENDIF
 
+                IF (IERR/=0) THEN
+                    CALL LOGGER_WRN('Something wrong with responses in '//TRIM(fin_name(I)))
+                    CALL LOGGER_ERROR('Something wrong with responses in '//TRIM(fin_name(I)))
+                    DEALLOCATE(freqs, resp_vals, resp_vars, angles)
+                    CYCLE FILES_LOOP 
+                ENDIF
+
                 IF (prms%var_as_err) THEN
-                    resp_var=resp_var/c
+                    resp_vars=resp_vars/c
                 ELSE
-                    resp_var=SQRT(resp_var)
+                    resp_vars=SQRT(resp_vars)
                 ENDIF
 
                 IF (prms%conj) THEN
                     resp_vals=CONJG(resp_vals)
                 ENDIF
+                IF ( ALLOCATED(prms%freqs_out)) THEN
 
-                FREQS_LOOP: DO Ifreq=1, Nfreq
-
-                    IF ( .NOT. FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)) CYCLE FREQS_LOOP
-                    
-                    ALLOCATE(Station%obs_data(1))
-                    Station%obs_data(1)%freq=freqs(Ifreq)
-                    Station%obs_data(1)%resp_kind=Rtp
-                    Station%obs_data(1)%I_base=Ib
-                    Station%obs_data(1)%angle=angle_proj+angles(Ifreq)
-                    CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
-
-                    IF (Rtp==Impedance_Tensor) THEN
-
-                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
-                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
-                        Station%obs_data(1)%val(2,1)=resp_vals(Ifreq, 3)
-                        Station%obs_data(1)%val(2,2)=resp_vals(Ifreq, 4)
-
-                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
-                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
-                        Station%obs_data(1)%W(2,1)=resp_var(Ifreq, 3)
-                        Station%obs_data(1)%W(2,2)=resp_var(Ifreq, 4)
-
-                        CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
-                            0.05_DP, Station%obs_data(1)%W)
-                        Wth=R_ZERO
-                        CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
-                            prms%error_max, Wth)
-                        IF (ANY(Wth < Station%obs_data(1)%W)) THEN
-                            DEALLOCATE(Station%obs_data)
-                            CYCLE FREQS_LOOP
-                        ENDIF
-                    ELSEIF(Rtp==Tipper) THEN
-
-                        Station%obs_data(1)%val(1,1)=resp_vals(Ifreq, 1)
-                        Station%obs_data(1)%val(1,2)=resp_vals(Ifreq, 2)
-
-                        Station%obs_data(1)%W(1,1)=resp_var(Ifreq, 1)
-                        Station%obs_data(1)%W(1,2)=resp_var(Ifreq, 2)
-
-                        CALL SET_UNCRT_FOR_W_OBS( 0.025_DP, &
-                            Station%obs_data(1)%W)
-
-                        Wth=R_ZERO
-                        CALL SET_UNCRT_FOR_W_OBS(prms%error_max, Wth(1,:))
-                        IF (ANY(Wth(1,:) < Station%obs_data(1)%W(1,:))) THEN
-                            DEALLOCATE(Station%obs_data)
-                            CYCLE FREQS_LOOP
-                        ENDIF
+                    CALL REMOVE_NODES_WITH_NOISE(prms, Rtp, freqs, resp_vals, resp_vars)
+                    IF (.NOT. ALLOCATED (resp_vals)) THEN
+                        CALL LOGGER_WRN('All responses in '//TRIM(fin_name(I))//' are too noisy to be used')
+                        DEALLOCATE(angles)
+                        CYCLE FILES_LOOP 
                     ENDIF
+                    CALL INTERPOLATE_RESPONSES_ALONG_FREQ(Rtp, freqs, resp_vals, &
+                        resp_vars, angles, U_freqs)
+                    Nfreq=SIZE(U_freqs)
+                ENDIF
+                FREQS_LOOP: DO Ifreq=1, Nfreq
+                    Jfreq=FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)
+                    IF ( Jfreq <1 ) CYCLE FREQS_LOOP
+                    a=angle_proj+angles(Ifreq)
+                    CALL SET_RESP_VALS_TO_STATION(prms, Rtp, &
+                        resp_vals(Ifreq, :), &
+                        resp_vars(Ifreq, :), &
+                        U_freqs(Jfreq), a, Station)
+
+                    IF (.NOT. ALLOCATED(Station%obs_data)) CYCLE FREQS_LOOP
             
                     CALL ADD_STATION_DATA(Station, file_id, prms%weight)
                     max_v=MAX(max_v, MAXVAL(ABS(Station%obs_data(1)%val)))
                     max_u=MAX(max_u, MAXVAL(ABS(Station%obs_data(1)%W)))
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
-                DEALLOCATE(freqs, resp_vals, resp_var, angles)
-            ENDDO
+                DEALLOCATE(freqs, resp_vals, resp_vars, angles)
+            ENDDO FILES_LOOP
             X_mean=X_mean/SIZE(fin_name)
             Y_mean=Y_mean/SIZE(fin_name)
             CALL PRINTF_LOG('Centre (mean value) of observations is at:', [X_mean, Y_mean])
             CALL PRINTF_LOG('Min and Max X:', [X_min, X_max])
+            CALL LOGGER('Min X at '//TRIM(st_nm_x(1)))
+            CALL LOGGER('Max X at '//TRIM(st_nm_x(2)))
+
             CALL PRINTF_LOG('Min and Max Y:', [Y_min, Y_max])
+            CALL LOGGER('Min Y at '//TRIM(st_nm_y(1)))
+            CALL LOGGER('Max Y at '//TRIM(st_nm_y(2)))
             CALL FINALIZE_WORK_WITH_FILE(file_id)
             CALL PRINTF_LOG('Max absolute value of responses:', max_v)
             CALL PRINTF_LOG('Max absolute value of uncertainties:', max_u)
         ENDSUBROUTINE
+        
+        SUBROUTINE SET_RESP_VALS_TO_STATION(prms, Rtp, resp_vals, resp_var, freq, angle, Station)
+            INTEGER, INTENT(IN) :: Rtp
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
+            TYPE (STATION_TYPE), INTENT(INOUT) :: Station
+            REAL(DP), INTENT(IN) :: freq, angle
+            COMPLEX(DP), INTENT(IN)  :: resp_vals(:)
+            REAL(DP), INTENT(IN) :: resp_var(:)
+            REAL(DP) :: Wth(2,2)
+            INTEGER :: Ib
+            Ib=INSITE_RESP
 
-        SUBROUTINE UPDATE_MIN_MAX(x0, x_mean, x_max, x_min)
+            IF (ALLOCATED(Station%obs_data)) DEALLOCATE(Station%obs_data)
+            ALLOCATE(Station%obs_data(1))
+            Station%obs_data(1)%freq=freq
+            Station%obs_data(1)%resp_kind=Rtp
+            Station%obs_data(1)%I_base=Ib
+            Station%obs_data(1)%angle=angle
+            CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+            IF (Rtp==Impedance_Tensor) THEN
+
+                Station%obs_data(1)%val(1,1)=resp_vals( 1)
+                Station%obs_data(1)%val(1,2)=resp_vals( 2)
+                Station%obs_data(1)%val(2,1)=resp_vals( 3)
+                Station%obs_data(1)%val(2,2)=resp_vals( 4)
+
+                Station%obs_data(1)%W(1,1)=resp_var( 1)
+                Station%obs_data(1)%W(1,2)=resp_var( 2)
+                Station%obs_data(1)%W(2,1)=resp_var( 3)
+                Station%obs_data(1)%W(2,2)=resp_var( 4)
+
+                CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                    0.05_DP, Station%obs_data(1)%W)
+                Wth=R_ZERO
+                CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                    prms%error_max, Wth)
+                IF (ANY(Wth < Station%obs_data(1)%W)) THEN
+                    DEALLOCATE(Station%obs_data)
+                    RETURN
+                ENDIF
+                IF (ANY(Station%obs_data(1)%W <= R_ZERO )) THEN
+                    DEALLOCATE(Station%obs_data)
+                    RETURN
+                ENDIF
+            ELSEIF(Rtp==Tipper) THEN
+
+                Station%obs_data(1)%val(1,1)=resp_vals( 1)
+                Station%obs_data(1)%val(1,2)=resp_vals( 2)
+
+                Station%obs_data(1)%W(1,1)=resp_var( 1)
+                Station%obs_data(1)%W(1,2)=resp_var( 2)
+
+                CALL SET_UNCRT_FOR_W_OBS( 0.025_DP, &
+                    Station%obs_data(1)%W)
+
+                Wth=R_ZERO
+                CALL SET_UNCRT_FOR_W_OBS(prms%error_max, Wth(1,:))
+                IF (ANY(Wth(1,:) < Station%obs_data(1)%W(1,:))) THEN
+                    DEALLOCATE(Station%obs_data)
+                    RETURN
+                ENDIF
+            ENDIF
+        ENDSUBROUTINE
+
+        SUBROUTINE REMOVE_NODES_WITH_NOISE(prms, Rtp, freqs, resp_vals, resp_vars)
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+            COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vals(:, :)
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vars( :, :)
+            REAL(DP) :: Wth(4)
+            INTEGER :: I, K
+            REAL(DP), ALLOCATABLE :: tmp_freqs(:), tmp_vars(:, :)
+            COMPLEX(DP), ALLOCATABLE :: tmp_vals(:, :)
+            K=0
+            IF (Rtp==Impedance_Tensor) THEN
+                DO I=1, SIZE(freqs)
+                    CALL SET_UNCRT_FOR_Z_OBS(resp_vals(I, :), prms%error_max, &
+                       Wth)
+                    IF (ANY(Wth < resp_vars(I, :))) THEN
+                        freqs(I)=-R_ONE
+                    ELSE
+                        K=K+1
+                    ENDIF
+                ENDDO
+            ELSEIF(Rtp==Tipper) THEN
+                DO I=1, SIZE(freqs)
+                    IF (ANY(prms%error_max < resp_vars(I, :))) THEN
+                        freqs(I)=-R_ONE
+                    ELSE
+                        K=K+1
+                    ENDIF
+                ENDDO
+            ENDIF
+            IF (K==SIZE(freqs)) RETURN
+            IF (K < 3) THEN
+                DEALLOCATE(freqs, resp_vars, resp_vals)
+                RETURN
+            ENDIF
+            ALLOCATE(tmp_freqs(K), tmp_vars(K, SIZE(resp_vars,2)), &
+                tmp_vals(K, SIZE(resp_vals, 2)))
+            K=0
+            DO I=1, SIZE(freqs)
+                IF (freqs(I) > 0) THEN
+                    K=K+1
+                    tmp_freqs(K)=freqs(I)
+                    tmp_vars(K,:)=resp_vars(I, :)
+                    tmp_vals(K, :)=resp_vals(I, :)
+                ENDIF
+            ENDDO
+            DEALLOCATE(freqs, resp_vars, resp_vals)
+            ALLOCATE(freqs(K), resp_vars(K, SIZE(tmp_vars,2)), &
+                resp_vals(K, SIZE(tmp_vals, 2)))
+            freqs=tmp_freqs
+            resp_vars=tmp_vars
+            resp_vals=tmp_vals
+        ENDSUBROUTINE
+                    
+        SUBROUTINE INTERPOLATE_RESPONSES_ALONG_FREQ(Rtp, freqs, resp_vals, &
+                resp_vars, angles, freqs_out)
+            INTEGER, INTENT(IN) :: Rtp
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+            COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vals(:, :)
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: resp_vars( :, :)
+            REAL(DP), ALLOCATABLE, INTENT(INOUT) :: angles(:)
+            REAL(DP),  INTENT(IN) :: freqs_out(:)
+            REAL(DP) :: a, q_r, lf
+            REAL(DP), ALLOCATABLE  :: M(:,:)
+
+            COMPLEX(DP), ALLOCATABLE :: C_cmplx(:, :, :)
+            REAL(DP), ALLOCATABLE :: C_real(:, :, :)
+            INTEGER :: Nf_in, Nf_out, Ip, Nresp
+            INTEGER :: I, J
+            COMPLEX(DP) :: q_c
+            Nf_in=SIZE(freqs)
+            Nf_out=SIZE(freqs_out)
+            Nresp=SIZE(resp_vals, 2)
+            IF (freqs(1) > freqs(Nf_in)) THEN
+                freqs=freqs(Nf_in:1:-1)
+                resp_vars=resp_vars(Nf_in:1:-1,:)
+                resp_vals=resp_vals(Nf_in:1:-1,:)
+            ENDIF
+            freqs=LOG(freqs)
+            a=angles(1)
+            DEALLOCATE(angles)
+            IF (Rtp==Impedance_Tensor) THEN
+                ALLOCATE(M(SIZE(freqs), 4))
+                M=(ABS(resp_vals))
+                resp_vals=resp_vals/M
+                M=LOG(M)
+                resp_vars=LOG(resp_vars)
+            ENDIF
+            ALLOCATE(C_cmplx(Nf_in-1, 0:3, Nresp))
+            ALLOCATE(C_real(Nf_in-1, 0:3, Nresp))
+            CALL GET_SPLINE_COEFFS(freqs, resp_vals, Nf_in-1, C_cmplx)
+            CALL GET_SPLINE_COEFFS(freqs, resp_vars, Nf_in-1, C_real)
+            
+            DEALLOCATE(resp_vars, resp_vals)
+            ALLOCATE(resp_vars(Nf_out, Nresp), resp_vals(Nf_out, Nresp))
+            ALLOCATE(angles(Nf_out))
+            angles=a
+
+            DO I = 1, Nf_out
+                lf=LOG(freqs_out(I))
+                IF (lf < freqs(1) .OR. lf >freqs(Nf_in)) THEN
+                    resp_vars(I, :)=HUGE(R_ONE)
+                    resp_vals(I, :)=R_ZERO
+                    CYCLE
+                ENDIF
+                Ip = BINARY_SEARCH(lf, freqs, 0)
+                DO J=1, Nresp
+                    q_c=POLY_3(lf, freqs(Ip:Ip+1), C_cmplx(Ip,:, J))
+                    q_r=POLY_3(lf, freqs(Ip:Ip+1), C_real(Ip,:, J))
+                    resp_vars(I, J)=q_r
+                    resp_vals(I, J)=q_c
+                ENDDO
+            ENDDO
+            IF (Rtp==Impedance_Tensor) THEN
+                CALL GET_SPLINE_COEFFS(freqs, M, Nf_in-1, C_real)
+                Ip = 0
+                DO I = 1, Nf_out
+                    lf=LOG(freqs_out(I))
+                    IF (lf < freqs(1) .OR. lf >freqs(Nf_in)) THEN
+                        resp_vars(I, :)=HUGE(R_ONE)
+                        CYCLE
+                    ELSE
+                        resp_vars(I, :)=EXP(resp_vars(I, :))
+                    ENDIF
+                    Ip = BINARY_SEARCH(lf, freqs, 0)
+                    DO J=1, Nresp
+                        q_r=POLY_3(lf, freqs(Ip:Ip+1), C_real(Ip,:, J))
+                        q_r=EXP(q_r)
+                        resp_vals(I, J)=q_r*resp_vals(I, J)
+                    ENDDO
+                ENDDO
+            ENDIF
+            DEALLOCATE(freqs)
+            ALLOCATE(freqs(Nf_out))
+            freqs=freqs_out
+        ENDSUBROUTINE
+
+        SUBROUTINE UPDATE_MIN_MAX(x0, st_name, x_mean, x_max, x_min, st_name_mm)
             REAL(DP), INTENT(IN) :: x0
+            CHARACTER(len=*), INTENT(IN) :: st_name
             REAL(DP), INTENT(INOUT) :: x_mean, x_max, x_min
+            CHARACTER(len=*), INTENT(INout) :: st_name_mm(2)
             x_mean=x0+x_mean
-            x_max=MAX(x0, x_max)
-            x_min=MIN(x0, x_min)
+            IF (x0>x_max) THEN
+                x_max=x0
+                st_name_mm(2)=st_name
+            ENDIF
+            IF (x0<x_min) THEN
+                x_min=x0
+                st_name_mm(1)=st_name
+            ENDIF
         ENDSUBROUTINE
 
 
@@ -865,7 +1130,7 @@ PROGRAM PREPARE_RESPONSES
 
         SUBROUTINE PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
             CHARACTER(len=*), INTENT(IN) :: fout_name
-            TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
             INTEGER(HID_T), INTENT(OUT) :: file_id
             LOGICAL :: crt
             CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id, crt)
@@ -900,7 +1165,7 @@ PROGRAM PREPARE_RESPONSES
             CHARACTER(len=*), INTENT(IN) :: fin_name(:)
             REAL(DP), INTENT(OUT), ALLOCATABLE :: U_freqs(:)
             CHARACTER(len=:), ALLOCATABLE :: fstr
-            INTEGER :: I, Nfreq, J
+            INTEGER :: I, Nfreq, J, IERR
             REAL(DP), ALLOCATABLE :: freqs(:)
             TYPE (VALS_LIST_REAL) :: freq_list
             REAL(DP) :: colat, lon
@@ -913,7 +1178,13 @@ PROGRAM PREPARE_RESPONSES
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
                 Nfreq=GET_NFREQ_EDI(fstr)
                 ALLOCATE(freqs(Nfreq))
-                CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
+                CALL READ_VALUES_EDI(fstr, freq_nm, freqs, err=IERR)
+                IF (IERR/=0) THEN
+                    CALL LOGGER('Something wrong with frequencies in '//TRIM(fin_name(I)))
+                    CALL FINALIZE_WORK_WITH_HDF5()
+                    CALL FINALIZE_LOGGER()
+                    STOP 4
+                ENDIF
 
                 CALL GET_COLAT_LON(fstr, colat, lon)
                 mm_colat(1)=MIN(mm_colat(1), colat)
@@ -923,7 +1194,7 @@ PROGRAM PREPARE_RESPONSES
                 mm_lon(2)=MAX(mm_lon(2), lon)
 
                 DO J=1, Nfreq
-                    CALL ADD_TO_LIST_SORTED(freq_list, freqs(J))
+                    CALL ADD_FREQ_TO_SET(freq_list, freqs(J))
                 ENDDO
                 DEALLOCATE(freqs)
             ENDDO
@@ -934,7 +1205,7 @@ PROGRAM PREPARE_RESPONSES
         ENDSUBROUTINE
 
         SUBROUTINE GET_FREQS_IN_RNG(prms, freqs)
-            TYPE(EDI_PARAMS_TYPE), INTENT(IN) :: prms
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
             REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
             REAL(DP), ALLOCATABLE :: TMP(:)
             INTEGER :: I,J, I1
@@ -958,12 +1229,12 @@ PROGRAM PREPARE_RESPONSES
         FUNCTION FREQ_IN_ARRAY(freq, freqs) RESULT(RES)
             REAL(DP), INTENT(IN) :: freq
             REAL(DP), INTENT(IN) :: freqs(:)
-            LOGICAL :: RES
+            INTEGER :: RES
             INTEGER :: I
-            RES=.FALSE.
+            RES=-1
             DO I=1, SIZE(freqs)
-                IF (EQ_REALS(freq, freqs(I))) THEN
-                    RES=.TRUE.
+                IF (EQ_FREQS(freq, freqs(I))) THEN
+                    RES=I
                     RETURN
                 ENDIF
             ENDDO
@@ -979,10 +1250,11 @@ PROGRAM PREPARE_RESPONSES
             READ(fstr(K+LEN_TRIM(nfreq_str):),*) RES
         ENDFUNCTION
 
-        SUBROUTINE GET_IMPEDANCES_FROM_EDI_STR(fstr, Z, Z_var)
+        SUBROUTINE GET_IMPEDANCES_FROM_EDI_STR(fstr, Z, Z_var, IERR)
             CHARACTER(len=*), INTENT(IN) :: fstr
             COMPLEX(DP), INTENT(OUT) :: Z(:,:)
             REAL(DP), INTENT(OUT) :: Z_var(:,:)
+            INTEGER, INTENT(OUT) :: IERR
 
             CHARACTER(len=*), PARAMETER :: z_nm(4)=['ZXX', 'ZXY', 'ZYX', 'ZYY']
             REAL(DP), ALLOCATABLE ::  TMP(:)
@@ -990,19 +1262,25 @@ PROGRAM PREPARE_RESPONSES
             INTEGER :: I
             Nfreq=SIZE(Z,1)
             ALLOCATE(TMP(Nfreq))
+            IERR=0
             DO I=1, 4
-                CALL READ_VALUES_EDI(fstr, z_nm(I)//'R', TMP)
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'R', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 Z(:,I)=TMP
-                CALL READ_VALUES_EDI(fstr, z_nm(I)//'I', TMP)
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'I', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 Z(:,I)=Z(:,I)+C_IONE*TMP
-                CALL READ_VALUES_EDI(fstr, z_nm(I)//'.VAR', Z_var(:,I))
+                CALL READ_VALUES_EDI(fstr, z_nm(I)//'.VAR', &
+                    Z_var(:,I), .FALSE., IERR)
+                IF (IERR/=0) RETURN
             ENDDO
         ENDSUBROUTINE
 
-        SUBROUTINE GET_TIPPERS_FROM_EDI_STR(fstr, T, T_var)
+        SUBROUTINE GET_TIPPERS_FROM_EDI_STR(fstr, T, T_var, IERR)
             CHARACTER(len=*), INTENT(IN) :: fstr
             COMPLEX(DP), INTENT(OUT) :: T(:,:)
             REAL(DP), INTENT(OUT) :: T_var(:,:)
+            INTEGER, INTENT(OUT) :: IERR
 
             CHARACTER(len=*), PARAMETER :: t_nm(2)=['TX', 'TY']
             REAL(DP), ALLOCATABLE ::  TMP(:)
@@ -1010,12 +1288,16 @@ PROGRAM PREPARE_RESPONSES
             INTEGER :: I
             Nfreq=SIZE(T,1)
             ALLOCATE(TMP(Nfreq))
+            IERR=0
             DO I=1, 2
-                CALL READ_VALUES_EDI(fstr, t_nm(I)//'R.EXP', TMP)
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'R.EXP', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 T(:,I)=TMP
-                CALL READ_VALUES_EDI(fstr, t_nm(I)//'I.EXP', TMP)
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'I.EXP', TMP, .FALSE., IERR)
+                IF (IERR/=0) RETURN
                 T(:,I)=T(:,I)+C_IONE*TMP
-                CALL READ_VALUES_EDI(fstr, t_nm(I)//'VAR.EXP', T_var(:,I))
+                CALL READ_VALUES_EDI(fstr, t_nm(I)//'VAR.EXP', T_var(:,I), .FALSE., IERR)
+                IF (IERR/=0) RETURN
             ENDDO
         ENDSUBROUTINE
 
@@ -1088,10 +1370,14 @@ PROGRAM PREPARE_RESPONSES
             Knm=INDEX(fstr, FC//TRIM(val_name))
             ign=.FALSE.
             IF (PRESENT(ignore)) ign=ignore
+            IF (PRESENT(err)) err=0
             IF (Knm==0) THEN
                 CALL LOGGER("There are no values for "//TRIM(val_name))
                 IF (.NOT. ign) THEN
-                    CALL LOGGER("MAALI")
+                    IF (PRESENT(err)) THEN
+                        err = 1
+                        RETURN
+                    ENDIF
                     CALL FINALIZE_GEMMIE()
                     STOP
                 ELSE
@@ -1475,12 +1761,12 @@ PROGRAM PREPARE_RESPONSES
             V2=mag*SIN(PI2*U2)+mu
         ENDSUBROUTINE
 
-    SUBROUTINE PARSE_ARGS_FOR_EDI(Nshift, Rtp, edi_files, fout, prms)
+    SUBROUTINE PARSE_ARGS_FOR_CNV(Nshift, Rtp, edi_files, fout, prms)
         INTEGER , INTENT(IN) :: Nshift
         INTEGER, INTENT(OUT) :: Rtp
         CHARACTER(len=*), ALLOCATABLE, INTENT(OUT) :: edi_files(:)
         CHARACTER(len=:), ALLOCATABLE,  INTENT(OUT) :: fout
-        TYPE(EDI_PARAMS_TYPE), INTENT(OUT) :: prms
+        TYPE(CONVERTATION_PARAMS_TYPE), INTENT(OUT) :: prms
         INTEGER :: I, J, N, Nin
         CHARACTER(len=1024) :: arg
         CHARACTER(len=1024), ALLOCATABLE :: tmp(:)
@@ -1563,6 +1849,14 @@ PROGRAM PREPARE_RESPONSES
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      READ(arg, *) prms%error_max
+                 CASE (flag_freqs_out)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     CALL READ_FREQUNCIES_FROM_TXT(arg, &
+                        prms%freqs_out)
+                CASE (flag_extra)
+                    I=I+1
+                    CALL READ_DP_LIST_TO_ARR(I, prms%extra)
                  CASE ("--"//Impedance_tensor_nm)
                      Rtp=Impedance_Tensor
                  CASE ("--"//Tipper_nm)
@@ -1693,6 +1987,87 @@ PROGRAM PREPARE_RESPONSES
         Nshift=Nshift+3
     ENDSUBROUTINE
 
+    SUBROUTINE READ_FREQUNCIES_FROM_TXT(f_name, freqs)
+        CHARACTER(len=*), INTENT(IN) :: f_name
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs(:)
+        INTEGER :: U, stat
+        TYPE(VALS_LIST_REAL) :: f_list
+        REAL(DP) :: f
+        IF (ALLOCATED(freqs)) DEALLOCATE(freqs)
+        U=OPEN_FOR_READ(TRIM(f_name))
+        DO
+            READ(U, FMT=*, IOSTAT=stat) f
+            IF (stat==iostat_end) EXIT
+            CALL ADD_TO_LIST(f_list, f)
+        ENDDO
+        CLOSE(U)
+        CALL LIST_TO_ARRAY(f_list, freqs)
+        CALL DELETE_LIST(f_list)
+    ENDSUBROUTINE
+
+        
+    SUBROUTINE ADD_FREQ_TO_SET(f_list, val)
+            TYPE(VALS_LIST_REAL), INTENT(INOUT) :: f_list
+            REAL(DP), INTENT(IN) :: val
+            TYPE(LIST_ELEM_REAL), POINTER  :: elem
+            IF (f_list%N==0) THEN
+                ALLOCATE(f_list%list)
+                f_list%list%val=val
+                f_list%list%next=>NULL()
+                f_list%N=1
+                RETURN
+            ELSEIF (EQ_FREQS(f_list%list%val, val)) THEN
+                RETURN
+            ELSEIF (val < f_list%list%val) THEN
+                ALLOCATE(elem)
+                elem%next=>f_list%list
+                elem%val=val
+                f_list%list=>elem
+                f_list%N=f_list%N+1
+                RETURN
+            ENDIF
+
+            elem=>f_list%list
+            DO WHILE (ASSOCIATED(elem))
+                IF (EQ_FREQS(elem%val,  val)) RETURN
+                IF (elem%val < val) THEN
+                    IF (ASSOCIATED(elem%next)) THEN
+                        IF (elem%next%val > val) THEN
+                            CALL ADD_TO_LIST_NEXT(elem, val)
+                            f_list%N=f_list%N+1
+                            RETURN
+                        ELSE
+                            elem=>elem%next
+                        ENDIF
+                    ELSE
+                        CALL ADD_TO_LIST_NEXT(elem, val)
+                        f_list%N=f_list%N+1
+                        RETURN
+                    ENDIF
+                ELSEIF (ASSOCIATED(elem%next)) THEN
+                    elem=>elem%next
+                ELSE
+                    CALL ADD_TO_LIST_NEXT(elem, val)
+                    f_list%N=f_list%N+1
+                    RETURN
+                ENDIF
+            ENDDO
+        ENDSUBROUTINE
+   
+        ELEMENTAL FUNCTION EQ_FREQS(f1, f2) RESULT(RES)
+            REAL(DP),   INTENT(IN) ::f1, f2
+            LOGICAL :: RES
+            REAL(DP), PARAMETER :: FREQ_TH=1e-3_DP
+            IF (ABS(f1) < TINY(f1) .AND. ABS(f2) <TINY(f2)) THEN
+                RES=.TRUE.
+            ELSEIF (ABS(f1/f2-1.0_C_DOUBLE)< FREQ_TH) THEN
+                RES=.TRUE.
+            ELSE
+                RES=.FALSE.
+            ENDIF
+        ENDFUNCTION
+
+
 
     SUBROUTINE PARSE_ARGS_FOR_ADD_BY_COORDS(Nshift, Rtp, input_files, coords, fout, nl)
         INTEGER , INTENT(IN) :: Nshift
@@ -1762,5 +2137,29 @@ PROGRAM PREPARE_RESPONSES
         IF (.NOT. ALLOCATED(coords)) ALLOCATE(coords(3,0))
     ENDSUBROUTINE
 
+    SUBROUTINE READ_DP_LIST_TO_ARR(Nstart, vals)
+        INTEGER, INTENT(INOUT) :: Nstart
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: vals(:)
+        CHARACTER(len=2) :: tmp
+        CHARACTER(len=:), ALLOCATABLE :: str
+        INTEGER :: L_a, N, Nargs, I, ML
+        N=COMMAND_ARGUMENT_COUNT()
+        Nargs=0
+        ML=0
+        DO I=Nstart, N 
+            CALL GET_COMMAND_ARGUMENT(I, tmp, L_a)
+            IF (tmp(1:2)== '--') EXIT
+            Nargs=Nargs+1
+            ML=MAX(L_a, ML)
+        ENDDO
+        IF (ALLOCATED(vals)) DEALLOCATE(vals)
+        ALLOCATE(vals(Nargs))
+        ALLOCATE(CHARACTER(len=ML) :: str)
+        DO I=Nstart, Nstart+Nargs-1 
+            CALL GET_COMMAND_ARGUMENT(I, str, L_a)
+            READ(str(1:L_a), *) vals(I-Nstart+1)
+        ENDDO
+        Nstart=Nstart+Nargs-1
+    ENDSUBROUTINE
     
 ENDPROGRAM
