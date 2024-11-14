@@ -693,8 +693,15 @@ CONTAINS
         INTEGER(C_INTPTR_T) :: L
         INTEGER ::  Iter, I
         REAL(DP), PARAMETER  :: g_th=1e-8_DP
+        REAL(DP), PARAMETER  :: tau_min=1e-5_DP
         REAL(DP) :: tau_init, x0, f3(3), alpha, tau, tau0
 
+        tau=MAXVAL(inv_problem%tau_hess(1:3))
+        IF (tau <= tau_min) THEN
+            inv_problem%tau_hess(4)=tau_min
+            CALL LOGGER_WRN('Very small tau is used')
+            RETURN
+        ENDIF
         L=SIZE(s)
         
         CALL ALLOCATE_GEMMIE_BUFFER(L, u)
@@ -702,11 +709,14 @@ CONTAINS
         CALL ALLOCATE_GEMMIE_BUFFER(L, du)
         CALL ALLOCATE_GEMMIE_BUFFER(L, d2u)
 
+        f3=HUGE(R_ONE)
         DO I=1, 3
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(inv_problem%tau_hess(I), &
-                inv_problem, y, u)
-            su=s-u
-            f3(I)=DOT_PRODUCT(su, su)
+            IF (inv_problem%tau_hess(I) > tau_min) THEN
+                CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(inv_problem%tau_hess(I), &
+                    inv_problem, y, u)
+                su=s-u
+                f3(I)=DOT_PRODUCT(su, su)
+            ENDIF
         ENDDO
         CALL GET_ARRAY_SUM(f3, inv_problem%mpi)
 
@@ -720,39 +730,43 @@ CONTAINS
         alpha=R_ONE
         DO Iter=0, 100
             CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u)
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, u, du)
-            du=-du
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, du, d2u)
-            d2u=-R_TWO*d2u
             su=s-u
             f=DOT_PRODUCT(su, su)
-            
-            df=-R_TWO*DOT_PRODUCT(du, su)
-            df=df*tau
-
-            d2f=-R_TWO*DOT_PRODUCT(d2u, su)&
-                +R_TWO*DOT_PRODUCT(du, du)
-
-            d2f=d2f*tau**2+df*tau
-        
             CALL GET_SUM(f, inv_problem%mpi)
-            CALL GET_SUM(df, inv_problem%mpi)
-            CALL GET_SUM(d2f, inv_problem%mpi)
+            
+            IF (f <=f0 ) THEN
+                CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, u, du)
+                du=-du
+                CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, du, d2u)
+                d2u=-R_TWO*d2u
 
-            d=-df/d2f
-            IF (d2f<R_ZERO) d=-0.1_DP*f/df
-            CALL PRINTF_LOG('tau f:', [f, df, d2f, tau, tau0, f0])
-            IF ( ABS(d*alpha) <g_th*ABS(x0) .AND. d2f > R_ZERO ) THEN
-                tau0=tau
-                EXIT
-            ELSEIF ( f>f0  ) THEN
+                df=-R_TWO*DOT_PRODUCT(du, su)
+                df=df*tau
+
+                d2f=-R_TWO*DOT_PRODUCT(d2u, su)&
+                    +R_TWO*DOT_PRODUCT(du, du)
+
+                d2f=d2f*tau**2+df*tau
+
+                CALL GET_SUM(df, inv_problem%mpi)
+                CALL GET_SUM(d2f, inv_problem%mpi)
+
+                d=-df/d2f
+                IF (d2f<R_ZERO) d=-0.1_DP*f/df
+                CALL PRINTF_LOG('[f df d2f tau f0]:', [f, df, d2f, tau, f0])
+                IF ( ABS(d*alpha) <g_th*ABS(x0) .AND. d2f > R_ZERO ) THEN
+                    tau0=tau
+                    EXIT
+                ELSE
+                    x0=x
+                    f0=f
+                    d0=d
+                    tau0=EXP(x0)
+                    alpha=R_ONE
+                ENDIF
+            ELSE  
+                CALL PRINTF_LOG('[f tau f0 alpha]:', [f, tau, f0, alpha])
                 alpha=alpha/R_TWO
-            ELSE
-                x0=x
-                f0=f
-                d0=d
-                tau0=EXP(x0)
-                alpha=R_ONE
             ENDIF
             x=x0+d0*alpha
             tau=EXP(x)

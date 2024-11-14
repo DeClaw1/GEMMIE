@@ -293,8 +293,12 @@ CONTAINS
                                 inv_problem%m_data%L))
                         ENDIF
                     ENDIF
-                CASE (HESSIAN_M_STAB) 
-                    inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB
+                CASE (HESSIAN_M_STAB)
+                    IF (inv_params%m_hess_type/=INIT_HESS_M_STAB_ITER) THEN
+                        inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB
+                    ELSE
+                        inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB_ITER
+                    ENDIF
                 CASE DEFAULT
                     CALL PRINTF_ERR('Unsupported Hessian type: ', inv_params%hess_type)
                     CALL FINALIZE_GEMMIE()
@@ -2260,12 +2264,19 @@ ENDSUBROUTINE
                     inv_problem%work_in(1:L2))
                 s21=DOT_PRODUCT(inv_problem%work_out(1:L2), &
                     inv_problem%work_out(1:L2))
+                
 
-                inv_problem%tau_hess(1)=MAX(sz/s2, tau_min)
-                inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
-                inv_problem%tau_hess(3)=MAX(z2/sz, tau_min)
+                IF (inv_problem%HESSIAN_M_INIT/=INIT_HESS_M_STAB_ITER) THEN
+                    inv_problem%tau_hess(1)=MAX(sz/s2, tau_min)
+                    inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
+                    inv_problem%tau_hess(3)=MAX(z2/sz, tau_min)
+                ELSE
+                    inv_problem%tau_hess(1)=sz/s2
+                    inv_problem%tau_hess(2)=SQRT(z2/s2)
+                    inv_problem%tau_hess(3)=z2/sz
+                ENDIF
+
                 inv_problem%I_hess=2
-
                 IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
                     inv_problem%tau_dm=inv_problem%tau_hess(&
                         inv_problem%I_hess)
@@ -2277,10 +2288,12 @@ ENDSUBROUTINE
             CALL BROADCAST(inv_problem%tau_hess, mpi)
             CALL BROADCAST(inv_problem%I_hess, mpi)
         ENDASSOCIATE
-        CALL FIND_TAU_FOR_MOD_OL(inv_problem, s, y)
+        IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_STAB_ITER) THEN
+            CALL FIND_TAU_FOR_MOD_OL(inv_problem, s, y)
+            inv_problem%I_hess=4
+        ENDIF
         IF (inv_problem%HESSIAN_TP/=HESSIAN_FACTR) &
             CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)
-        inv_problem%I_hess=4
     ENDSUBROUTINE
 
     SUBROUTINE MULT_STAB_HESSIAN_TO_M(inv_problem)
