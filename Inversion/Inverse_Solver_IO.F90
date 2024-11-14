@@ -763,6 +763,14 @@ CONTAINS
             ENDIF
         ELSEIF (inv_problem%HESSIAN_TP==HESSIAN_M_STAB) THEN
             CALL LOGGER ('Initial Hessian is approximated by sum of constant diagonal matrix and stabilize Hessian') 
+            SELECT CASE (inv_problem%HESSIAN_M_INIT)
+
+                CASE( INIT_HESS_M_STAB)
+                    CALL LOGGER ('The constant is argmin of ||s*sqrt(tau)-(y-B_{stab}*s)/sqrt(tau)||^2 ') 
+                CASE( INIT_HESS_M_STAB_ITER)
+                    CALL LOGGER ('The constant is argmin of ||s-(tau+B_{stab})^{-1}y||^2') 
+                    CALL LOGGER ('Newton method will be used to solve problem above') 
+            ENDSELECT
             IF (inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
                 IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
                     CALL LOGGER ('The same scalar is  used for distortion matrix and m-values') 
