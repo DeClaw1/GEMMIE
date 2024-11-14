@@ -603,7 +603,7 @@ CONTAINS
 
             CALL GATHER_QUND_ARRAY_AT_MASTER(x_loc, mpi, x)
 
-            CALL CMP_CONDUCTIVITIES(x, m_data%m, m_data%tf_op, m_diff)
+            CALL CMP_CONDUCTIVITIES(x(1:m_data%L), m_data%m, m_data%tf_op, m_diff)
             IF (mpi%master) THEN
                 IF ( use_dm ) THEN
                     m_data%m=x(1:Nm)
@@ -641,6 +641,8 @@ CONTAINS
 
 
             CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
+            
+
             CALL PRINT_MINMAX_SIGMA(inv_problem%K_func, inv_problem)
             CALL UPDATE_DISTORTION_MATRICIES(inv_problem)
             CALL SAVE_PROVISIONAL_MODEL_TO_DISK(inv_problem)

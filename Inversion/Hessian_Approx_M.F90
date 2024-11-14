@@ -710,7 +710,7 @@ CONTAINS
         CALL ALLOCATE_GEMMIE_BUFFER(L, d2u)
 
         f3=HUGE(R_ONE)
-        DO I=1, 3
+        DO I=2, 3
             IF (inv_problem%tau_hess(I) > tau_min) THEN
                 CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(inv_problem%tau_hess(I), &
                     inv_problem, y, u)
