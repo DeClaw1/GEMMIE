@@ -208,6 +208,9 @@ CONTAINS
             TYPE IS (OPT_FUNC_DATA)
                 CALL DISTRIBUTED_MV_PRODUCT(M, v, N, res,&
                     func_inst%inv_problem%mpi)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL DISTRIBUTED_MV_PRODUCT(M, v, N, res,&
+                    func_inst%stab_data%mpi)
         ENDSELECT
 
     ENDSUBROUTINE
@@ -590,111 +593,20 @@ CONTAINS
         x=MAX(x, LBND)
     ENDSUBROUTINE
     
-    SUBROUTINE FIND_TAU_FOR_MOD_OL_0(inv_problem, s_dist, y_dist)
-        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-        REAL(DP), INTENT(IN) :: s_dist(:), y_dist(:)
-        REAL(DP), POINTER :: s(:), y(:), u(:), du(:), d2u(:), su(:)
-        REAL(DP) :: x, f, df, d2f, d, f0, d0    
-        INTEGER(C_INTPTR_T) :: L
-        INTEGER ::  Iter, I
-        REAL(DP), PARAMETER  :: g_th=1e-8_DP
-        REAL(DP) :: tau_init, x0, f3(3), alpha, tau, tau0
-
-        L=0
-        IF (inv_problem%mpi%master) THEN
-            L=SIZE(inv_problem%x_work)
-        ENDIF
-        CALL ALLOCATE_GEMMIE_BUFFER(L, s)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, y)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, u)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, su)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, du)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, d2u)
-
-        CALL GATHER_QUND_ARRAY_AT_MASTER(s_dist, inv_problem%mpi, s)
-        CALL GATHER_QUND_ARRAY_AT_MASTER(y_dist, inv_problem%mpi, y)
-
-        IF ( .NOT. inv_problem%mpi%master) THEN
-            CALL BROADCAST(x, inv_problem%mpi)
-            inv_problem%tau_hess(4)=x
-             CALL FREE_GEMMIE_BUFFER(s)
-             CALL FREE_GEMMIE_BUFFER(y)
-             CALL FREE_GEMMIE_BUFFER(u)
-             CALL FREE_GEMMIE_BUFFER(du)
-             CALL FREE_GEMMIE_BUFFER(d2u)
-            RETURN
-        ENDIF
-
-        DO I=1, 3
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(inv_problem%tau_hess(I), &
-                inv_problem, y, u)
-            su=s-u
-            f3(I)=DOT_PRODUCT(su, su)
-        ENDDO
-
-        I=MINLOC(f3, 1)
-        tau_init=inv_problem%tau_hess(I)
-        f0=NEAREST(f3(I), R_ONE)
-        x=LOG(tau_init)
-        x0=x
-        tau=tau_init
-        tau0=tau
-        alpha=R_ONE
-        DO Iter=0, 100
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u)
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, u, du)
-            du=-du
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, du, d2u)
-            d2u=-R_TWO*d2u
-            su=s-u
-            f=DOT_PRODUCT(su, su)
-            
-            df=-R_TWO*DOT_PRODUCT(du, su)
-            df=df*tau
-
-            d2f=-R_TWO*DOT_PRODUCT(d2u, su)&
-                +R_TWO*DOT_PRODUCT(du, du)
-
-            d2f=d2f*tau**2+df*tau
-            d=-df/d2f
-            IF (d2f<R_ZERO) d=-0.1_DP*f/df
-            CALL PRINTF_LOG('tau f:', [f, df, d2f, tau, tau0, f0])
-            IF ( ABS(d*alpha) <g_th*ABS(x0) .AND. d2f > R_ZERO ) THEN
-                tau0=tau
-                EXIT
-            ELSEIF ( f>f0  ) THEN
-                alpha=alpha/R_TWO
-            ELSE
-                x0=x
-                f0=f
-                d0=d
-                tau0=EXP(x0)
-                alpha=R_ONE
-            ENDIF
-            x=x0+d0*alpha
-            tau=EXP(x)
-        ENDDO
-        CALL BROADCAST(tau, inv_problem%mpi)
-        inv_problem%tau_hess(4)=tau0
-        CALL PRINTF_LOG('tau f end:', f0)
-        CALL FREE_GEMMIE_BUFFER(s)
-        CALL FREE_GEMMIE_BUFFER(y)
-        CALL FREE_GEMMIE_BUFFER(u)
-        CALL FREE_GEMMIE_BUFFER(su)
-        CALL FREE_GEMMIE_BUFFER(du)
-        CALL FREE_GEMMIE_BUFFER(d2u)
-    ENDSUBROUTINE
     
     SUBROUTINE FIND_TAU_FOR_MOD_OL(inv_problem, s, y)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         REAL(DP), INTENT(IN) :: s(:), y(:)
         REAL(DP), POINTER ::  u(:), du(:), d2u(:), su(:)
+        REAL(DP), POINTER ::  u2(:), du2(:), d2u2(:)
         REAL(DP) :: x, f, df, d2f, d, f0, d0    
         INTEGER(C_INTPTR_T) :: L
         INTEGER ::  Iter, I
         REAL(DP), PARAMETER  :: g_th=1e-8_DP
         REAL(DP), PARAMETER  :: tau_min=1e-5_DP
-        REAL(DP) :: tau_init, x0, f3(3), alpha, tau, tau0
+        REAL(DP) :: tau_init, x0, f3(3), alpha, tau, tau0, alpha2
+        REAL(DP), PARAMETER :: d_max=LOG(1.5_DP)
+        LOGICAL :: conv
 
         tau=MAXVAL(inv_problem%tau_hess(1:3))
         IF (tau <= tau_min) THEN
@@ -709,11 +621,14 @@ CONTAINS
         CALL ALLOCATE_GEMMIE_BUFFER(L, du)
         CALL ALLOCATE_GEMMIE_BUFFER(L, d2u)
 
+        CALL ALLOCATE_GEMMIE_BUFFER(L, u2)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, du2)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, d2u2)
         f3=HUGE(R_ONE)
         DO I=2, 3
             IF (inv_problem%tau_hess(I) > tau_min) THEN
                 CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(inv_problem%tau_hess(I), &
-                    inv_problem, y, u)
+                    inv_problem, y, u, conv)
                 su=s-u
                 f3(I)=DOT_PRODUCT(su, su)
             ENDIF
@@ -728,16 +643,28 @@ CONTAINS
         tau=tau_init
         tau0=tau
         alpha=R_ONE
+        u2=R_ZERO
+        du2=R_ZERO
+        d2u2=R_ZERO
         DO Iter=0, 100
-            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u)
+            u=u2
+            CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u, conv)
             su=s-u
             f=DOT_PRODUCT(su, su)
             CALL GET_SUM(f, inv_problem%mpi)
             
-            IF (f <=f0 ) THEN
-                CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, u, du)
+            IF (f <=f0 .OR. Iter==0 .AND. conv ) THEN
+                u2=u
+                du=du2
+                CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, u, du, conv)
+                du2=du
+
                 du=-du
-                CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, du, d2u)
+
+                d2u=d2u2
+                CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, du, d2u, conv)
+                d2u2=d2u
+
                 d2u=-R_TWO*d2u
 
                 df=-R_TWO*DOT_PRODUCT(du, su)
@@ -751,22 +678,42 @@ CONTAINS
                 CALL GET_SUM(df, inv_problem%mpi)
                 CALL GET_SUM(d2f, inv_problem%mpi)
 
-                d=-df/d2f
-                IF (d2f<R_ZERO) d=-0.1_DP*f/df
-                CALL PRINTF_LOG('[f df d2f tau f0]:', [f, df, d2f, tau, f0])
+
+                IF (d2f >R_ZERO) THEN
+                    d=-df/d2f
+                ELSE
+                    d=-0.1_DP* f/df
+                ENDIF
+
+                d=MAX(-d_max, d)
+                d=MIN(d_max, d)
+
+                CALL PRINTF_LOG('[f df d2f tau f0, alpha]:', [f, df, d2f, tau, f0, alpha])
                 IF ( ABS(d*alpha) <g_th*ABS(x0) .AND. d2f > R_ZERO ) THEN
                     tau0=tau
                     EXIT
                 ELSE
                     x0=x
-                    f0=f
+                    f0=f*(R_ONE+1e-6_DP)
                     d0=d
-                    tau0=EXP(x0)
                     alpha=R_ONE
                 ENDIF
             ELSE  
                 CALL PRINTF_LOG('[f tau f0 alpha]:', [f, tau, f0, alpha])
-                alpha=alpha/R_TWO
+                IF ( .NOT. conv ) THEN
+                    alpha=0.2_DP/ABS(d0)
+                ELSE
+                    alpha2=NEXT_ALPHA(alpha*d0, f0, df, f)/d0
+                    IF ( ABS(alpha2) > ABS(alpha)) THEN
+                        alpha=alpha/R_TWO
+                    ELSE
+                        alpha=alpha2
+                    ENDIF
+                ENDIF
+            ENDIF
+            IF ( ABS(alpha*d0) < EPSILON(x0)) THEN
+                tau0=EXP(x0)
+                EXIT
             ENDIF
             x=x0+d0*alpha
             tau=EXP(x)
@@ -777,30 +724,38 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(su)
         CALL FREE_GEMMIE_BUFFER(du)
         CALL FREE_GEMMIE_BUFFER(d2u)
+        
+        CALL FREE_GEMMIE_BUFFER(u2)
+        CALL FREE_GEMMIE_BUFFER(du2)
+        CALL FREE_GEMMIE_BUFFER(d2u2)
     ENDSUBROUTINE
     
-    SUBROUTINE MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, v_in, v_out)
+    SUBROUTINE MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, v_in, v_out, conv)
         REAL(DP), INTENT(IN) :: tau
         TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem    
         REAL(DP), INTENT(IN)  :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
+        LOGICAL, INTENT(OUT) :: conv
         CLASS(*), POINTER :: pA
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
         PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
+        PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: calc_DP2
+        REAL(DP) :: mf
         REAL(DP), PARAMETER :: tol=1e-12
+        REAL(DP), PARAMETER :: tol2=1e-9
 
         inv_problem%I_hess=4
         inv_problem%tau_hess(inv_problem%I_hess)=tau
         pA=>inv_problem
         pApply=>MULT_HESS_FOR_SHIFT_STAB_WRP
 
-        v_out=R_ZERO
-
         calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
+        calc_DP2=>DISTRIBUTED_MV_PRODUCT_WRP
 
-        CALL SOLVE_BY_CG(pA, tol, v_in, &
-            v_out, pApply, calc_DP)
+        CALL SOLVE_BY_CG(pA, tol,  v_in, &
+            v_out, pApply, calc_DP, mf)
 
+        conv= mf < tol2
     ENDSUBROUTINE
     
     SUBROUTINE MULT_HESS_FOR_SHIFT_STAB_WRP(p, v_in, v_out)
@@ -1070,7 +1025,8 @@ CONTAINS
                     not_wolfe1=.FALSE.
                 ELSE
                     t_max=alpha
-                    alpha=(t_max+t_min)/R_TWO
+!                    alpha=(t_max+t_min)/R_TWO
+                    alpha=NEXT_ALPHA(alpha, f0, pg, f)      
                     CALL PRINTF_LOG("FIRST WOLFE  CONDITION IS NOT SATISIFIED. New step size:", alpha)
                 ENDIF
             ENDDO ARMIJO_LOOP 
@@ -1096,7 +1052,14 @@ CONTAINS
         ENDDO WOLFE_LOOP
         f0=f
     ENDSUBROUTINE
-    
+   
+    FUNCTION NEXT_ALPHA(alpha, f0, pg0, f) RESULT(RES)
+        REAL(DP), INTENT(IN) :: alpha, f0, pg0, f
+        REAL(DP) :: RES
+        RES=-alpha**2*pg0
+        RES=RES/(f-f0-alpha*pg0)/R_TWO
+    ENDFUNCTION 
+
     SUBROUTINE CALC_THETA(opt_inpt, grad, p_ls, theta)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(IN) :: grad(:), p_ls(:)

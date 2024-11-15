@@ -91,32 +91,39 @@ CONTAINS
         TYPE(STABILIZER_DATA_TYPE), INTENT(INOUT) :: stab_data
         REAL(DP), INTENT(IN) :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
+        REAL(DP) :: stab
         
         CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
         
         IF ( .NOT. ALLOCATED(stab_data%work)) ALLOCATE(stab_data%work(SIZE(stab_data%grad)))
+
+        stab_data%lsg=v_out
         SELECTCASE (stab_data%stab_kind)
             CASE(STAB_GRAD_NORM, STAB_GRAD_INIT_NORM)
-                CALL MULT_HESSIAN_FOR_GRAD_NORM2_CART_LOG_TO_VEC(v_out, Anomaly,  stab_data)
+                CALL CALCULATE_GRAD_NORM2_CART_LOG(stab_data, Anomaly,&
+                    stab, v_out)
             CASE(STAB_LAP_NORM, STAB_LAP_INIT_NORM)
-                CALL MULT_HESSIAN_FOR_LAP_NORM2_CART_LOG_TO_VEC(v_out, Anomaly,  stab_data)
+                CALL CALCULATE_LAP_NORM2_CART_LOG(stab_data, Anomaly,&
+                    stab, v_out)
             CASE DEFAULT
                 CALL PRINTF_ERR("HESSIAN CALCULATION IS UNSUPPORTED FOR THE GRADIENT TYPE: ", &
                     stab_data%stab_kind)
                 STOP 26 
-        ENDSELECT 
-                    
-        IF (ASSOCIATED(stab_data%mpi)) THEN 
-            CALL GET_ARRAY_SUM(stab_data%work, stab_data%mpi)
-        ENDIF
-        CALL MULT_HESS_TO_VEC_L_FACTOR(m_data, stab_data%sg_smooth, stab_data%work, v_out)
+        ENDSELECT
         
         v_out=v_out*stab_data%stab_params(2, stab_data%stab_kind)
 
+        IF (ASSOCIATED(stab_data%mpi)) THEN 
+            CALL GET_ARRAY_SUM(v_out, stab_data%mpi)
+        ENDIF
+        CALL MULT_HESS_TO_VEC_L_FACTOR(m_data, stab_data%sg_smooth,v_out,  stab_data%work)
+        
+
         CALL MULT_HESS_TO_VEC_CORRECT_DIAG(m_data, stab_data%grad, stab_data%sg_smooth, &
-            v_in, stab_data%work) 
+            v_in, v_out) 
         v_out=v_out+stab_data%work
     ENDSUBROUTINE
+    
 
     SUBROUTINE CALCULATE_M_NORM2(stab_data,  stab, grad)
         TYPE(STABILIZER_DATA_TYPE), INTENT(IN) :: stab_data
