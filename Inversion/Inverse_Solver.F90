@@ -817,7 +817,7 @@ CONTAINS
         REAL(DP) ::  m1, m2, m3
 
         INTEGER, PARAMETER :: JM1=100
-        REAL(DP), PARAMETER  :: step0=1e-6_DP
+        REAL(DP), PARAMETER  :: step0=1e-8_DP
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP) :: step
 
@@ -867,16 +867,17 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         REAL(DP) ::  m1, m2, m3
 
-        INTEGER, PARAMETER :: JM1=1
-        REAL(DP), PARAMETER  :: step0=1e-4_DP
+        INTEGER, PARAMETER :: JM1=10
+        REAL(DP), PARAMETER  :: step0=1e-10_DP
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP) :: step
 
         CALL LOGGER (" TEST STABILIZER GRADIENT !!!!")
 
         CALL CALCULATE_STABILIZER(inv_problem)
-
+        
         m1=inv_problem%stab_val
+        CALL PRINTF_LOG('Init stab:', m1)
         CALL ALLOCATE_SAME_SHAPE(inv_problem%stab_grad, grad)
         grad=inv_problem%stab_grad
 

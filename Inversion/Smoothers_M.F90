@@ -288,6 +288,7 @@ CONTAINS
         ENDIF
 
 
+        prms%tmp=R_ZERO
         DO Iy=prms%Ny1, prms%Ny2
             CALL GET_FLT_BND(Iy, Ny, prms%N_xy,  My1, My2)
             DO Ix=1, Nx
@@ -310,20 +311,20 @@ CONTAINS
                                 ENDDO
                             ENDDO
                         ENDDO
-                        prms%tmp(L)=lsg0 
+                        prms%tmp(L)=lsg0+prms%tmp(L)
                     ENDIF
                 ENDDO
             ENDDO
         ENDDO
 
         IF ( .NOT. ASSOCIATED(plsg, prms%vd)) THEN
+            IF (ASSOCIATED(prms%mpi)) THEN
+                CALL GET_ARRAY_SUM(prms%tmp, prms%mpi)
+            ENDIF
             IF (trans) THEN 
                 lsg=prms%tmp
             ELSE
                 lsg=prms%tmp/prms%vd
-            ENDIF
-            IF (ASSOCIATED(prms%mpi)) THEN
-                CALL GET_ARRAY_SUM(lsg, prms%mpi)
             ENDIF
         ELSE
             prms%vd=prms%tmp
