@@ -62,7 +62,7 @@ MODULE MODEL_DATA_MODULE
         PROCEDURE (NON_LOC_M_TRANSFORM), NOPASS, POINTER :: APPLY_NL_TRANSFORM=>NULL()
         PROCEDURE (NON_LOC_M_TRANSFORM), NOPASS, POINTER :: APPLY_NL_TRANSFORM_T=>NULL()
         REAL(DP), ALLOCATABLE :: m_sc(:)
-        CLASS(*), POINTER :: t_data
+        CLASS(*), POINTER :: t_data=>NULL()
         REAL(DP), ALLOCATABLE :: lsig_ref(:)
         CHARACTER(len=:), ALLOCATABLE :: tf_op_descp
     ENDTYPE
@@ -527,7 +527,7 @@ CONTAINS
             CASE(M_AS_LOG_SIGMA) 
                 tf_op%lsg=m_in
                 tf_op%d1lsg=R_ONE
-                tf_op%d1lsg=R_ZERO
+                tf_op%d2lsg=R_ZERO
             CASE(M_AS_LOG_RT_SIGMA)
                 tf_op%lsg=LOG(LR_TRANSFORM_INV(m_in, tf_op%u_bnd, tf_op%l_bnd))
                 tf_op%d1lsg=DER_1_LOG_LR_TRANSFORM_INV(m_in, &

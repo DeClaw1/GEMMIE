@@ -148,8 +148,7 @@ CONTAINS
             stab_data%Ny2=SIZE(m_data%mask, 3)
         ENDIF
 
-        CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg) 
-
+        CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg)
         
         IF ( .NOT. ALLOCATED(stab_data%grad)) ALLOCATE(stab_data%grad(m_data%L))
         IF ( ALLOCATED(stab_data%lsg_ref)) THEN
@@ -184,9 +183,9 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: stab
         REAL(DP), INTENT(OUT) :: grad(:)
         REAL(DP) :: stab0, stab2
-        REAL(DP) :: grad0(-1:1, 3)
+        REAL(DP) :: grad0(-1:1, E_X:E_Z)
         INTEGER :: Ix, Iy, Iz
-        INTEGER :: LL(-1:1,3)
+        INTEGER :: LL(-1:1,E_X:E_Z)
         INTEGER :: J1, J2
         stab=R_ZERO
         grad=R_ZERO
@@ -376,10 +375,9 @@ CONTAINS
         TYPE(STABILIZER_DATA_TYPE), INTENT(IN) :: stab_data
         REAL(DP), INTENT(IN) :: d(-1:1)
         INTEGER, INTENT(IN) :: L,  L1, L2
-        REAL(DP), INTENT(OUT) :: stab
-        REAL(DP), INTENT(OUT) :: grad(-1:1)
+        REAL(DP), INTENT(INOUT) :: stab
+        REAL(DP), INTENT(INOUT) :: grad(-1:1)
         REAL(DP) :: m, m1, m2, d1, d2
-        stab=R_ZERO
         grad=R_ZERO
         m=stab_data%lsg(L)
         d1=R_ZERO
@@ -396,7 +394,7 @@ CONTAINS
             grad(1)=R_ONE/d(1)/d(0)
         ENDIF
 
-        stab=(d2-d1)/d(0)
+        stab=stab+(d2-d1)/d(0)
         grad(0)=-(grad(1)+grad(-1))
 
     ENDSUBROUTINE
