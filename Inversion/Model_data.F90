@@ -633,7 +633,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: grad(:)
         REAL(DP), INTENT(INOUT), OPTIONAL :: grad2(:)
         IF (  ASSOCIATED(m_data%tf_op%APPLY_NL_TRANSFORM) .AND. apply_op) THEN
-            CALL m_data%tf_op%APPLY_NL_TRANSFORM(m_data%tf_op%t_data, grad)
+            CALL m_data%tf_op%APPLY_NL_TRANSFORM_T(m_data%tf_op%t_data, grad)
         ENDIF
         IF (PRESENT(grad2)) THEN
             grad2=grad*(m_data%tf_op%d2lsg+m_data%tf_op%d1lsg**2)
@@ -648,7 +648,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
         v_out=v_in*m_data%tf_op%d1lsg
         IF (  ASSOCIATED(m_data%tf_op%APPLY_NL_TRANSFORM) .AND. apply_op) THEN
-            CALL m_data%tf_op%APPLY_NL_TRANSFORM_T(m_data%tf_op%t_data, v_out)
+            CALL m_data%tf_op%APPLY_NL_TRANSFORM(m_data%tf_op%t_data, v_out)
         ENDIF
     ENDSUBROUTINE
     
@@ -659,7 +659,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
         v_out=v_in
         IF (  ASSOCIATED(m_data%tf_op%APPLY_NL_TRANSFORM) .AND. apply_op) THEN
-            CALL m_data%tf_op%APPLY_NL_TRANSFORM(m_data%tf_op%t_data, v_out)
+            CALL m_data%tf_op%APPLY_NL_TRANSFORM_T(m_data%tf_op%t_data, v_out)
         ENDIF
         v_out=v_out*m_data%tf_op%d1lsg
     ENDSUBROUTINE
@@ -671,7 +671,7 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: v_out(:)
         v_out=grad
         IF (  ASSOCIATED(m_data%tf_op%APPLY_NL_TRANSFORM) .AND. apply_op) THEN
-            CALL m_data%tf_op%APPLY_NL_TRANSFORM(m_data%tf_op%t_data, v_out)
+            CALL m_data%tf_op%APPLY_NL_TRANSFORM_T(m_data%tf_op%t_data, v_out)
         ENDIF
         v_out=v_in*v_out*m_data%tf_op%d2lsg
     ENDSUBROUTINE

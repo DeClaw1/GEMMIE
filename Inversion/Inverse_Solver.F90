@@ -817,7 +817,7 @@ CONTAINS
         REAL(DP) ::  m1, m2, m3
 
         INTEGER, PARAMETER :: JM1=100
-        REAL(DP), PARAMETER  :: step0=1e-8_DP
+        REAL(DP), PARAMETER  :: step0=1e-6_DP
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP) :: step
 
@@ -868,7 +868,7 @@ CONTAINS
         REAL(DP) ::  m1, m2, m3
 
         INTEGER, PARAMETER :: JM1=10
-        REAL(DP), PARAMETER  :: step0=1e-10_DP
+        REAL(DP), PARAMETER  :: step0=1e-7_DP
         REAL(DP), ALLOCATABLE :: grad(:)
         REAL(DP) :: step
 
@@ -2269,21 +2269,10 @@ ENDSUBROUTINE
                     inv_problem%work_out(1:L2))
                 
 
-                IF (inv_problem%HESSIAN_M_INIT/=INIT_HESS_M_STAB_ITER) THEN
-                    inv_problem%tau_hess(1)=MAX(sz/s2, tau_min)
-                    inv_problem%tau_hess(2)=MAX(SQRT(z2/s2), tau_min)
-                    inv_problem%tau_hess(3)=MAX(z2/sz, tau_min)
-                ELSE
-                    inv_problem%tau_hess(1)=sz/s2
-                    inv_problem%tau_hess(2)=SQRT(z2/s2)
-                    inv_problem%tau_hess(3)=z2/sz
-                ENDIF
+                inv_problem%tau_hess(1)=sz/s2
+                inv_problem%tau_hess(2)=SQRT(z2/s2)
+                inv_problem%tau_hess(3)=z2/sz
 
-                inv_problem%I_hess=2
-                IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
-                    inv_problem%tau_dm=inv_problem%tau_hess(&
-                        inv_problem%I_hess)
-                ENDIF
             ELSE
                 CALL GATHER_QUND_ARRAY_AT_MASTER(s, mpi, inv_problem%work_out)
             ENDIF
@@ -2294,6 +2283,14 @@ ENDSUBROUTINE
         IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_STAB_ITER) THEN
             CALL FIND_TAU_FOR_MOD_OL(inv_problem, s, y)
             inv_problem%I_hess=4
+        ELSEIF (inv_problem%tau_hess(3) > R_ZERO) THEN
+            inv_problem%I_hess=3
+        ELSE
+            inv_problem%I_hess=2
+        ENDIF
+        IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
+            inv_problem%tau_dm=inv_problem%tau_hess(&
+                inv_problem%I_hess)
         ENDIF
         IF (inv_problem%HESSIAN_TP/=HESSIAN_FACTR) &
             CALL PRINTF_LOG('HESS_tau:', inv_problem%tau_hess)

@@ -766,7 +766,8 @@ CONTAINS
             SELECT CASE (inv_problem%HESSIAN_M_INIT)
 
                 CASE( INIT_HESS_M_STAB)
-                    CALL LOGGER ('The constant is argmin of ||s*sqrt(tau)-(y-B_{stab}*s)/sqrt(tau)||^2 ') 
+                    CALL LOGGER ('If argmin of ||s-(y-B_{stab}*s)/tau||^2, i.e. tau is positive to use it ') 
+                    CALL LOGGER ('Else use the (always positive) argmin of ||s*sqrt(tau)-(y-B_{stab}*s)/sqrt(tau)||^2 ') 
                 CASE( INIT_HESS_M_STAB_ITER)
                     CALL LOGGER ('The constant is argmin of ||s-(tau+B_{stab})^{-1}y||^2') 
                     CALL LOGGER ('Newton method will be used to solve problem above') 
