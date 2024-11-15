@@ -646,7 +646,7 @@ CONTAINS
         u2=R_ZERO
         du2=R_ZERO
         d2u2=R_ZERO
-        DO Iter=0, 100
+        DO Iter=0, 200
             u=u2
             CALL MULT_INVERSE_HESS_FOR_SHIFT_STAB(tau, inv_problem, y, u, conv)
             su=s-u
@@ -693,6 +693,7 @@ CONTAINS
                     tau0=tau
                     EXIT
                 ELSE
+                    tau0=tau
                     x0=x
                     f0=f*(R_ONE+1e-6_DP)
                     d0=d
