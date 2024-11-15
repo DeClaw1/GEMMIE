@@ -208,6 +208,9 @@ CONTAINS
             TYPE IS (OPT_FUNC_DATA)
                 CALL DISTRIBUTED_MV_PRODUCT(M, v, N, res,&
                     func_inst%inv_problem%mpi)
+            TYPE IS (INVERSE_PROBLEM)
+                CALL DISTRIBUTED_MV_PRODUCT(M, v, N, res,&
+                    func_inst%stab_data%mpi)
         ENDSELECT
 
     ENDSUBROUTINE
@@ -753,7 +756,7 @@ CONTAINS
 
                 d=-df/d2f
                 IF (d2f<R_ZERO) d=-0.1_DP*f/df
-                CALL PRINTF_LOG('[f df d2f tau f0]:', [f, df, d2f, tau, f0])
+                CALL PRINTF_LOG('[f df d2f tau f0, alpha]:', [f, df, d2f, tau, f0, alpha])
                 IF ( ABS(d*alpha) <g_th*ABS(x0) .AND. d2f > R_ZERO ) THEN
                     tau0=tau
                     EXIT
@@ -766,7 +769,7 @@ CONTAINS
                 ENDIF
             ELSE  
                 CALL PRINTF_LOG('[f tau f0 alpha]:', [f, tau, f0, alpha])
-                alpha=alpha/R_TWO
+                alpha=NEXT_ALPHA(alpha*d0, f0, df, f)/d0
             ENDIF
             x=x0+d0*alpha
             tau=EXP(x)
@@ -787,6 +790,7 @@ CONTAINS
         CLASS(*), POINTER :: pA
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
         PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
+        PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: calc_DP2
         REAL(DP), PARAMETER :: tol=1e-12
 
         inv_problem%I_hess=4
@@ -797,8 +801,9 @@ CONTAINS
         v_out=R_ZERO
 
         calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
+        calc_DP2=>DISTRIBUTED_MV_PRODUCT_WRP
 
-        CALL SOLVE_BY_CG(pA, tol, v_in, &
+        CALL SOLVE_BY_CG(pA, tol,  v_in, &
             v_out, pApply, calc_DP)
 
     ENDSUBROUTINE
@@ -1070,7 +1075,8 @@ CONTAINS
                     not_wolfe1=.FALSE.
                 ELSE
                     t_max=alpha
-                    alpha=(t_max+t_min)/R_TWO
+!                    alpha=(t_max+t_min)/R_TWO
+                    alpha=NEXT_ALPHA(alpha, f0, pg, f)      
                     CALL PRINTF_LOG("FIRST WOLFE  CONDITION IS NOT SATISIFIED. New step size:", alpha)
                 ENDIF
             ENDDO ARMIJO_LOOP 
@@ -1096,7 +1102,14 @@ CONTAINS
         ENDDO WOLFE_LOOP
         f0=f
     ENDSUBROUTINE
-    
+   
+    FUNCTION NEXT_ALPHA(alpha, f0, pg0, f) RESULT(RES)
+        REAL(DP), INTENT(IN) :: alpha, f0, pg0, f
+        REAL(DP) :: RES
+        RES=-alpha**2*pg0
+        RES=RES/(f-f0-alpha*pg0)/R_TWO
+    ENDFUNCTION 
+
     SUBROUTINE CALC_THETA(opt_inpt, grad, p_ls, theta)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(IN) :: grad(:), p_ls(:)
