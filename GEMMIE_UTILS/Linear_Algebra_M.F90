@@ -246,11 +246,12 @@ CONTAINS
         interp=NOINTERUPT
     ENDFUNCTION
     
-    SUBROUTINE SOLVE_BY_CG_REAL(pA, tol, b_rhs, x_sol, Apply, calc_DP)
+    SUBROUTINE SOLVE_BY_CG_REAL(pA, tol, b_rhs, x_sol, Apply, calc_DP, mf)
         CLASS(*), POINTER, INTENT(IN) :: pA
         REAL(DP), INTENT(IN) :: tol
         REAL(DP), INTENT(IN) :: b_rhs(:)
         REAL(DP), INTENT(INOUT) :: x_sol(:)
+        REAL(DP), OPTIONAL, INTENT(OUT) :: mf
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER, INTENT(IN):: Apply
         PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER, INTENT(IN):: calc_DP
         REAL(DP) :: alpha, beta, q, r2, r_nrm, b_nrm
@@ -288,25 +289,20 @@ CONTAINS
             CALL calc_DP(r, r, r2, pA)
             r_nrm=SQRT(r2)
             IF ( r_nrm/b_nrm  < tol ) THEN
-         !       CALL PRINTF_LOG('Number of CG interations: ', k)
                 EXIT
             ENDIF
             beta=r2/beta
             p=r+beta*p
             k=k+1
-!            CALL PRINTF_LOG('CG misfit: ', [r_nrm/b_nrm, k*R_ONE])
         ENDDO
-        !IF (k==K_max) THEN
-        !    CALL PRINTF_LOG('CG misfit: ', [r_nrm/b_nrm, k*R_ONE])
-        !ENDIF
         
         CALL Apply(pA, x_sol, r)
         r=b_rhs-r
         CALL calc_DP(r, r, r2, pA)
         r_nrm=SQRT(r2)
-        !IF (k>=N_iter(2)) THEN
-            CALL PRINTF_LOG('CG misfit: ', [r_nrm/b_nrm, k*R_ONE])
-        !ENDIF
+        CALL PRINTF_LOG('CG misfit: ', [r_nrm/b_nrm, k*R_ONE])
+        IF (PRESENT(mf)) mf=r_nrm/b_nrm
+
         CALL FREE_GEMMIE_BUFFER(r)
         CALL FREE_GEMMIE_BUFFER(p)
         CALL FREE_GEMMIE_BUFFER(ap)
