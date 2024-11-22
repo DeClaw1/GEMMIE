@@ -512,7 +512,11 @@ CONTAINS
             CALL BROADCAST(inv_problem%m_data%mask, mpi)
             CALL SET_NON_LOCAL_TRANSFORMS(run_data, inv_problem%m_data, inv_problem%fwd_problem%mpi)
             inv_problem%stab_data%sg_smooth=run_data%inv_input%av_opts%use_for_stab
-            CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ',  inv_problem%stab_data%sg_smooth)
+            
+            IF (ASSOCIATED(inv_problem%m_data%tf_op%t_data)) THEN
+                CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ',  inv_problem%stab_data%sg_smooth)
+            ENDIF
+
             IF (NEED_M0(SK) ) THEN
                 init_ref=.FALSE.
                 IF (mpi%master) THEN
@@ -564,7 +568,14 @@ CONTAINS
         TYPE (INT_AVERAGE_DATA), POINTER :: pav
         INTEGER :: Iz
         ASSOCIATE(inv_input=>run_data%inv_input)
-            IF (inv_input%av_opts%Nxy <= 0 .AND. inv_input%av_opts%Nz <=0) RETURN
+            IF (inv_input%av_opts%Nxy <= 0 .AND. inv_input%av_opts%Nz <=0) THEN
+                IF (PRESENT(mpi)) THEN
+                    m_data%tf_op%APPLY_NL_TRANSFORM=>WINDOW_AVERAGING_WRP
+                    m_data%tf_op%APPLY_NL_TRANSFORM_T=>WINDOW_AVERAGING_T_WRP
+                    m_data%tf_op%t_data=>mpi
+                ENDIF
+                RETURN
+            ENDIF
 
             ALLOCATE(pav)
             m_data%tf_op%t_data=>pav
@@ -672,6 +683,7 @@ CONTAINS
                 ALLOCATE(inv_problem%stab_grad(m_data%L))
                 inv_problem%stab_grad=R_ZERO
             ENDIF
+            
 
             IF (.NOT.  run_data%solver%SPHERICAL) THEN
                 

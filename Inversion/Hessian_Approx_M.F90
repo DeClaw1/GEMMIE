@@ -170,7 +170,8 @@ CONTAINS
         CALL FIX_RANGE(p_ls)
         opt_inpt%N_it=opt_inpt%N_it+1
     ENDSUBROUTINE
-    
+   
+!#define use_cg    
     SUBROUTINE SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, Itp, v_in,  v_out)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT), TARGET :: opt_inpt
         INTEGER, INTENT(IN) :: Itp
@@ -178,9 +179,14 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
         CLASS(*), POINTER :: pA
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
+#ifdef use_cg
+        PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
+        REAL(DP) :: mf, tol
+#else
         TYPE (FGMRES_CTL_TYPE) ::fgmres_ctl
         TYPE(RESULT_INFO) :: info
         PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: calc_DP
+#endif
 
         pA=>opt_inpt
         IF (Itp==1) THEN
@@ -188,14 +194,30 @@ CONTAINS
         ELSE
             pApply=>MULT_HESS_FACTOR_2_WRP
         ENDIF
+#ifdef use_cg
+        calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
+        tol=1.0E-12_DP
+
+        CALL SOLVE_BY_CG(pA, tol,  v_in, &
+            v_out, pApply, calc_DP, mf)
+        IF (mf > tol ) THEN
+            CALL PRINTF_ERR('Misfit for CG is larger than tolerance', [tol, mf])
+        ENDIF
+
+#else
         calc_DP=>DISTRIBUTED_MV_PRODUCT_WRP
         fgmres_ctl%misfit=1.0E-12_DP
-        fgmres_ctl%fgmres_maxit=5 
-        fgmres_ctl%fgmres_buf=10 
+        fgmres_ctl%fgmres_maxit=10 
+        fgmres_ctl%fgmres_buf=200
         fgmres_ctl%gmres_buf=25
         CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
             v_in, v_out, pApply, calc_DP, info)
+        CALL PRINTF_ERR('FGMRES: ', [info%be, info%bea, R_ONE*info%Iterations, R_ONE*info%stat])
+#endif
     ENDSUBROUTINE 
+#ifdef use_cg
+#undef use_cg
+#endif
     
     SUBROUTINE DISTRIBUTED_MV_PRODUCT_WRP(M, v, N, res, func_inst)
         REAL(DP), INTENT(IN):: M(:,:)
@@ -249,8 +271,8 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
 
         SELECT TYPE (p)
-        TYPE IS (OPT_FUNC_DATA)
-            CALL MULT_HESS_FACTOR_1(p, v_in, v_out)
+            TYPE IS (OPT_FUNC_DATA)
+                CALL MULT_HESS_FACTOR_1(p, v_in, v_out)
         ENDSELECT
 
     ENDSUBROUTINE

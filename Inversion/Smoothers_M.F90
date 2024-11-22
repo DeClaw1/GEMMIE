@@ -223,6 +223,8 @@ CONTAINS
         SELECTTYPE (p)
             TYPE IS (INT_AVERAGE_DATA)
                 CALL WINDOW_AVERAGING(p , lsg, .FALSE.)
+            TYPE IS (MPI_STATE_TYPE)
+                CALL LOC_TRANSFORM(p , lsg)
             CLASS  DEFAULT
                 CALL LOGGER_ERROR('Unsupported type')
                 CALL LOGGER_ERROR('File '//__FILE__)
@@ -244,6 +246,8 @@ CONTAINS
         SELECTTYPE (p)
             TYPE IS (INT_AVERAGE_DATA)
                 CALL WINDOW_AVERAGING(p , lsg, .TRUE.)
+            TYPE IS (MPI_STATE_TYPE)
+                CALL LOC_TRANSFORM(p , lsg)
             CLASS  DEFAULT
                 CALL LOGGER_ERROR('Unsupported type')
                 CALL LOGGER_ERROR('File '//__FILE__)
@@ -328,6 +332,15 @@ CONTAINS
             ENDIF
         ELSE
             prms%vd=prms%tmp
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE LOC_TRANSFORM(p_mpi, lsg)
+        TYPE (MPI_STATE_TYPE), POINTER, INTENT(IN) :: p_mpi
+        REAL(DP), TARGET,  INTENT(INOUT) :: lsg(:)
+            
+        IF (ASSOCIATED(p_mpi)) THEN
+            CALL BROADCAST(lsg, p_mpi)
         ENDIF
     ENDSUBROUTINE
     
