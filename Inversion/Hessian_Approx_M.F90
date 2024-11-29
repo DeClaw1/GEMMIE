@@ -61,12 +61,14 @@ MODULE HESSIAN_APPROX_M
         SUBROUTINE UPDATE_FUNC_DATA_TYPE(func_data, x0, g0) 
             IMPORT  DP
             CLASS(*), INTENT(IN), POINTER :: func_data
-            REAL(DP), INTENT(IN) :: x0(:), g0(:)
+            REAL(DP), INTENT(IN) :: x0(:)
+            REAL(DP), INTENT(INOUT) ::  g0(:)
         ENDSUBROUTINE
         
         SUBROUTINE GET_LINE_SEARCH_DIRECTION_TYPE(x0, g, func_data, p_out, alpha, theta) 
             IMPORT  DP
-            REAL(DP), INTENT(IN):: x0(:), g(:)
+            REAL(DP), INTENT(IN):: x0(:)
+            REAL(DP), INTENT(INOUT)::  g(:)
             CLASS(*), INTENT(IN), POINTER :: func_data
             REAL(DP), INTENT(INOUT) :: p_out(:), alpha, theta
         ENDSUBROUTINE
@@ -130,36 +132,31 @@ MODULE HESSIAN_APPROX_M
     PUBLIC :: MULT_INV_HESSIAN_AS_DIAG
     PUBLIC :: FIND_TAU_FOR_MOD_OL
     PUBLIC :: FIND_L_CURVE_BASED_LAMBDA
-    PUBLIC :: FIND_L_CURVE_BASED_LAMBDA2
 CONTAINS
 
 
-    SUBROUTINE GET_LINE_SEARCH_DIRECTION(x0, grad, opt_inpt, p_ls, alpha, theta) 
+    SUBROUTINE GET_LINE_SEARCH_DIRECTION(x0, grad, opt_inpt, p_ls, alpha, theta, f) 
         REAL(DP), INTENT(IN) :: x0(:)
-        REAL(DP), INTENT(IN) ::  grad(:)
+        REAL(DP), INTENT(INOUT) ::  grad(:)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
-        REAL(DP), INTENT(INOUT) :: p_ls(:), alpha, theta
-        REAL(DP) :: grad_nrm
+        REAL(DP), INTENT(INOUT) :: p_ls(:), alpha, theta, f
+        REAL(DP) :: grad_nrm, lms_opt
         INTEGER :: k_tp
 
         alpha=R_ZERO
-        IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) THEN
-            opt_inpt%dlbfgs%gk=grad
-
-            CALL DISTRIBUTED_DOT_PRODUCT(grad, &
-                grad, &
-                grad_nrm, opt_inpt%inv_problem%mpi)
-            grad_nrm=SQRT(grad_nrm)
-            opt_inpt%dlbfgs%gk_nrm=grad_nrm
-            alpha=R_ONE
-        ENDIF
-
+        CALL LINE_SEARCH_DIR_INIT(grad, opt_inpt,  alpha) 
+        
         opt_inpt%inv_problem%hess_approx%computed=.FALSE. 
         IF (opt_inpt%inv_problem%HESSIAN_TP/=HESSIAN_FACTR) THEN
             CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., grad)
             theta=opt_inpt%dlbfgs%theta
+        ELSEIF(opt_inpt%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
+            CALL FIND_L_CURVE_BASED_LAMBDA_AND_LS_DIR(opt_inpt, lms_opt, p_ls, grad)
+            opt_inpt%inv_problem%lambda=lms_opt
+            CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
+            f=opt_inpt%inv_problem%resp_misfit2+&
+                lms_opt*opt_inpt%inv_problem%stab_val
         ELSE
-
             k_tp=MODULO(opt_inpt%N_it, 2)+1
             IF (k_tp==1) THEN
                 CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, k_tp, grad, opt_inpt%work_loc)
@@ -174,6 +171,36 @@ CONTAINS
         ENDIF
         CALL FIX_RANGE(p_ls)
         opt_inpt%N_it=opt_inpt%N_it+1
+    ENDSUBROUTINE
+    
+    SUBROUTINE LINE_SEARCH_DIR_INIT(grad, opt_inpt,  alpha) 
+        REAL(DP), INTENT(IN) ::  grad(:)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(INOUT) ::  alpha
+        REAL(DP) :: grad_nrm
+
+        IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) THEN
+            IF (opt_inpt%inv_problem%HESSIAN_TP==HESSIAN_FACTR) THEN
+                CALL REPACK_XG(opt_inpt)
+                opt_inpt%dlbfgs%gk=opt_inpt%grad_loc
+                CALL DISTRIBUTED_DOT_PRODUCT(&
+                    opt_inpt%grad_loc, &
+                    opt_inpt%grad_loc, &
+                    grad_nrm, opt_inpt%inv_problem%mpi)
+                grad_nrm=SQRT(grad_nrm)
+                opt_inpt%dlbfgs%gk_nrm=grad_nrm
+                alpha=R_ZERO
+            ELSE
+                opt_inpt%dlbfgs%gk=grad
+
+                CALL DISTRIBUTED_DOT_PRODUCT(grad, &
+                    grad, &
+                    grad_nrm, opt_inpt%inv_problem%mpi)
+                grad_nrm=SQRT(grad_nrm)
+                opt_inpt%dlbfgs%gk_nrm=grad_nrm
+                alpha=R_ONE
+            ENDIF
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE FIND_L_CURVE_BASED_LAMBDA(opt_inpt, lms_opt)
@@ -228,7 +255,7 @@ CONTAINS
         REAL(DP) ::  d, l, l_th
         N=SIZE(mf)-2
         kk=-R_ONE
-        l_th=1e-4_DP
+        l_th=1e-3_DP
         DO I=1, N
             d1_mf=(mf(I+1)-mf(I-1))/R_TWO
             d1_stab=(stab(I+1)-stab(I-1))/R_TWO
@@ -243,15 +270,16 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
     
-    SUBROUTINE FIND_L_CURVE_BASED_LAMBDA2(opt_inpt, lms_opt)
+    SUBROUTINE FIND_L_CURVE_BASED_LAMBDA_AND_LS_DIR(opt_inpt, lms_opt, p_ls, grad)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
+        REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
         REAL(DP), PARAMETER :: log_lms_min=LOG(1e-4_DP)
         REAL(DP), PARAMETER :: log_lms_max=LOG(1e3_DP)
-        INTEGER, PARAMETER :: N_lms= 17
+        INTEGER, PARAMETER :: N_lms= 22
         REAL(DP), PARAMETER :: log_lms_step= (log_lms_max-log_lms_min)/N_lms
         REAL(DP) :: lms(N_lms+1), mf_stab(N_lms+1, 2), kk(N_lms+1)
-        REAL(DP) :: mf_est, stab_est, tf_est, kk_max
+        REAL(DP) :: mf_est, stab_est, tf_est, kk_max, grad_nrm
         INTEGER :: I, L, I1, I2
         L=N_lms+1
 
@@ -262,7 +290,7 @@ CONTAINS
 
         DO I=1, L
             CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms(I), &
-                mf_stab(I, 1), mf_stab(I, 2))
+                mf_stab(I, 1), mf_stab(I, 2), p_ls, grad)
         ENDDO
 
 
@@ -275,11 +303,6 @@ CONTAINS
         I=MAXLOC(kk, 1)
 
         lms_opt=lms(I)
-        mf_est=EXP(mf_stab(I, 1))
-        stab_est=EXP(mf_stab(I, 2))
-        tf_est=mf_est+lms_opt*stab_est
-        CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk(I), &
-           mf_est, stab_est, tf_est ])
         
 #ifdef use_spline
 !        lms_opt=-HUGE(R_ONE)
@@ -299,6 +322,16 @@ CONTAINS
         CALL PRINTF_LOG ("Max Curvature 2: ", [lms_opt, kk_max, &
            mf_est, stab_est, tf_est ])
 #endif
+
+        CALL BROADCAST(lms_opt, opt_inpt%inv_problem%mpi)
+        
+        CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
+            mf_est, stab_est, p_ls, grad)
+        
+        tf_est=mf_est+lms_opt*stab_est
+        CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk(I), &
+           mf_est, stab_est, tf_est ])
+
         CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
         CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
 
@@ -360,18 +393,17 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lambda,  mf, stab)
+    SUBROUTINE CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lambda,  mf, stab, p, g0)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(IN) :: lambda
         REAL(DP), INTENT(INOUT) :: mf, stab
-        REAL(DP), POINTER ::  q(:), p(:), g0(:)
+        REAL(DP), INTENT(INOUT), OPTIONAL  :: p(:), g0(:)
+        REAL(DP), POINTER ::  q(:)
         REAL(DP) :: pBp, pStabp, pg  
         INTEGER(C_INTPTR_T) :: L
         L=SIZE(opt_inpt%grad_loc)
-        
+
         CALL ALLOCATE_GEMMIE_BUFFER(L, q)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, p)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, g0)
 
         g0=opt_inpt%mf_grad_loc+lambda*opt_inpt%stab_grad_loc
 
@@ -390,8 +422,6 @@ CONTAINS
         CALL DISTRIBUTED_DOT_PRODUCT(p, opt_inpt%stab_grad_loc, pg, opt_inpt%inv_problem%mpi)
         stab=opt_inpt%inv_problem%stab_val+ pg + pStabp/R_TWO
 
-        CALL FREE_GEMMIE_BUFFER(g0)
-        CALL FREE_GEMMIE_BUFFER(p)
         CALL FREE_GEMMIE_BUFFER(q)
     ENDSUBROUTINE
    
@@ -1145,7 +1175,7 @@ CONTAINS
         REAL(DP), INTENT(INOUT):: x_res(:)
         LOGICAL, INTENT(OUT) :: conv
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: log_file
-
+        TYPE (OPT_FUNC_DATA), POINTER :: p_opt_func
         REAL(DP), ALLOCATABLE :: grad(:), x0(:)
         REAL(DP), ALLOCATABLE :: p_ls(:)
         REAL(DP) :: f
@@ -1155,6 +1185,11 @@ CONTAINS
         LOGICAL :: print_output
         CHARACTER(len=1024) :: msg
         REAL(DP) :: alpha, theta
+        
+        SELECTTYPE(p=>p_func)
+            TYPE IS (OPT_FUNC_DATA)
+                p_opt_func=>p
+        ENDSELECT
 
 
         conv=.TRUE.
@@ -1195,7 +1230,10 @@ CONTAINS
         OPT_LOOP: DO 
 
             conv=.TRUE.
-            CALL cb%get_ls_dir(x0, grad, p_func, p_ls, alpha, theta)
+        !    CALL cb%get_ls_dir(x0, grad, p_func, p_ls, alpha, theta)
+            CALL GET_LINE_SEARCH_DIRECTION(x0, grad, p_opt_func, &
+                p_ls, alpha, theta, f)
+
             alpha=ABS(ls_prms%alpha_sc)*ABS(R_ONE-ls_prms%tau)*alpha
             CALL WEAK_WOLFE_LS_GEN(ls_prms, x0, p_ls, cb, p_func,  &
                 x_res, f, grad, K_ln, alpha)

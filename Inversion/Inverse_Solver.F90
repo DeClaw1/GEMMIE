@@ -432,10 +432,6 @@ CONTAINS
             inv_problem%fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
             opt_inpt%dlbfgs%xk=x
 
-            IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
-                ls_prms%first_wolfe_check=.FALSE.
-            ENDIF
-
             
             IF (mpi%master) THEN   
                 CALL RUN_OPTIMIZER(pp, ls_prms, cb,  x, conv, log_file)
@@ -506,11 +502,16 @@ CONTAINS
     
     SUBROUTINE UPDATE_H_WRP(func_data, x0, g0)
         CLASS(*), POINTER, INTENT(IN) :: func_data
-        REAL(DP),  INTENT(IN) :: x0(:), g0(:)
+        REAL(DP),  INTENT(IN) :: x0(:)
+        REAL(DP),  INTENT(INOUT) :: g0(:)
+        REAL(DP) :: lms_opt
         SELECTTYPE(func_data)
             TYPE IS (OPT_FUNC_DATA)
                 CALL UPDATE_INV_SOLVER_STATE(func_data%inv_problem)
                 CALL UPDATE_INV_HESS(x0, g0, func_data)
+                IF (func_data%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
+                    CALL CHANGE_LAMBDA_IN_INV_PROBLEM(func_data%inv_problem, g0)
+                ENDIF
         ENDSELECT
     ENDSUBROUTINE
 
@@ -577,22 +578,19 @@ CONTAINS
                 CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data, grad)
             TYPE IS (OPT_FUNC_DATA)
                 CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data%inv_problem, grad)
-                IF (func_data%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
-                    CALL FIND_L_CURVE_BASED_LAMBDA(func_data, lms_opt)
-                    CALL CHANGE_LAMBDA_IN_INV_PROBLEM(func_data%inv_problem, lms_opt, grad)
-                ENDIF
         ENDSELECT
     ENDSUBROUTINE
 
         
     SUBROUTINE GET_LINE_SEARCH_DIRECTION_WRP(x, g, func_data, p_out, alpha, theta) 
-        REAL(DP), INTENT(IN):: x(:),  g(:)
+        REAL(DP), INTENT(IN):: x(:)
+        REAL(DP), INTENT(INOUT):: g(:)
         CLASS(*), INTENT(IN), POINTER :: func_data
         REAL(DP), INTENT(INOUT) :: p_out(:), alpha, theta
         SELECTTYPE(p=>func_data)
             TYPE IS (OPT_FUNC_DATA)
-                CALL GET_LINE_SEARCH_DIRECTION(x, g, &
-                    p, p_out, alpha, theta) 
+        !        CALL GET_LINE_SEARCH_DIRECTION(x, g, &
+        !            p, p_out, alpha, theta) 
         ENDSELECT
     ENDSUBROUTINE
 
@@ -749,10 +747,9 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE CHANGE_LAMBDA_IN_INV_PROBLEM(inv_problem, lms, grad)
+    SUBROUTINE CHANGE_LAMBDA_IN_INV_PROBLEM(inv_problem, grad)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-        REAL(DP), INTENT(IN) :: lms
-        REAL(DP), INTENT(OUT) :: grad(:)
+        REAL(DP), INTENT(INOUT) :: grad(:)
         INTEGER :: Nm
         ASSOCIATE(mpi=>inv_problem%mpi, &
                 m_data=>inv_problem%m_data, &
@@ -760,10 +757,9 @@ CONTAINS
                 inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
                 use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
 
-            inv_problem%lambda=lms
-            inv_problem%t_func=inv_problem%resp_misfit2+lms*inv_problem%stab_val 
+            inv_problem%t_func=inv_problem%resp_misfit2+inv_problem%lambda*inv_problem%stab_val 
             inv_problem%grad=&
-                inv_problem%mf_grad+inv_problem%stab_grad*lms
+                inv_problem%mf_grad+inv_problem%stab_grad*inv_problem%lambda
 
             grad=R_ZERO
             IF (mpi%master ) THEN
@@ -775,7 +771,6 @@ CONTAINS
                 ENDIF
             ENDIF
             CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%x_work, mpi, grad)
-            inv_problem%K_grad=inv_problem%K_grad+1
             CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
             CALL CHECK_MEM('After gradient calculations', mpi)
         END ASSOCIATE

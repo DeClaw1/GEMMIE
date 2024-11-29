@@ -14,7 +14,7 @@ MODULE STABILIZERS_MODULE
     TYPE STABILIZER_DATA_TYPE
         INTEGER :: stab_kind=STAB_GRAD_NORM
         LOGICAL :: sg_smooth=.TRUE.
-        LOGICAL :: hess_pd=.FALSE.
+        LOGICAL :: hess_pd=.TRUE.
         REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_INIT_NORM)=R_ONE
         REAL(DP)  :: alpha(3)=R_ONE
         REAL(DP), ALLOCATABLE  :: opts(:)
@@ -85,8 +85,24 @@ CONTAINS
         CALL CALC_HESS_DIAG_CORR(m_data, stab_data%sg_smooth, &
             stab_data%hess_pd, stab_data%hess_diag_corr)
         CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, stab_data%sg_smooth, stab_grad)
+
+
     ENDSUBROUTINE
        
+    SUBROUTINE CHECK_CALCULATE_STABILIZER(m_data, stab_data, Anomaly)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        TYPE(STABILIZER_DATA_TYPE), INTENT(INOUT) :: stab_data
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        REAL(DP)  :: stab2
+        REAL(DP), ALLOCATABLE :: v_out(:)
+
+        ALLOCATE(v_out(SIZE(m_data%m)))
+        CALL MULT_STAB_HESSIAN_TO_VECTOR_CART(stab_data, Anomaly, m_data, &
+           m_data%m, v_out)
+
+        stab2=DOT_PRODUCT(m_data%m, v_out)/R_TWO
+        CALL PRINTF_LOG('Check stab:', stab2)
+    ENDSUBROUTINE
 
     SUBROUTINE MULT_STAB_HESSIAN_TO_VECTOR_CART(stab_data, Anomaly, m_data, v_in, v_out)
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
