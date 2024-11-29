@@ -1100,7 +1100,7 @@ CONTAINS
                     msg='SMALL MISFIT'
                 ENDIF
                 CALL OPT_LOGGER(U, K_opt+1, K_fwd+K_ln, K_ln,  f, -R_ONE, &
-                    theta, alpha, 'SMALL MISFIT')
+                    theta, alpha, msg )
                 EXIT OPT_LOOP
             ENDIF
             CALL cb%CALC_DP(grad, grad, g_norm, p_func)
