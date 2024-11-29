@@ -153,9 +153,11 @@ CONTAINS
         ELSEIF(opt_inpt%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
             CALL FIND_L_CURVE_BASED_LAMBDA_AND_LS_DIR(opt_inpt, lms_opt, p_ls, grad)
             opt_inpt%inv_problem%lambda=lms_opt
+            
             CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
             f=opt_inpt%inv_problem%resp_misfit2+&
                 lms_opt*opt_inpt%inv_problem%stab_val
+            opt_inpt%inv_problem%t_func=f
         ELSE
             k_tp=MODULO(opt_inpt%N_it, 2)+1
             IF (k_tp==1) THEN
@@ -293,36 +295,20 @@ CONTAINS
                 mf_stab(I, 1), mf_stab(I, 2), p_ls, grad)
         ENDDO
 
+        IF (ANY(mf_stab(:,1) < R_ZERO)) THEN
+            lms_opt=opt_inpt%inv_problem%lambda
+        ELSE
+            mf_stab=LOG(mf_stab)
+            CALL CALC_CURVATURE(mf_stab(:, 1), mf_stab(:, 2), kk)
+            DO I=2, L-1
+                CALL PRINTF_LOG('L curve:', [lms(I), kk(I), mf_stab(I,:)])
+            ENDDO
 
-        mf_stab=LOG(mf_stab)
-        CALL CALC_CURVATURE(mf_stab(:, 1), mf_stab(:, 2), kk)
-        DO I=2, L-1
-            CALL PRINTF_LOG('L curve:', [lms(I), kk(I), mf_stab(I,:)])
-        ENDDO
-        
-        I=MAXLOC(kk, 1)
+            I=MAXLOC(kk, 1)
 
-        lms_opt=lms(I)
-        
-#ifdef use_spline
-!        lms_opt=-HUGE(R_ONE)
-        IF (opt_inpt%inv_problem%mpi%master) THEN
-            !mf_stab=LOG(mf_stab)
-            lms=LOG(lms)
-            I1=MAX(1, I-2)
-            I2=MIN(I+2, L)
-            CALL CALC_CURVATURE_SPLINES(lms(I1:I2), mf_stab(I1:I2,:), kk_max, lms_opt)
+            lms_opt=lms(I)
+
         ENDIF
-
-        CALL BROADCAST(lms_opt, opt_inpt%inv_problem%mpi)
-
-        CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
-            mf_est, stab_est)
-        tf_est=mf_est+lms_opt*stab_est
-        CALL PRINTF_LOG ("Max Curvature 2: ", [lms_opt, kk_max, &
-           mf_est, stab_est, tf_est ])
-#endif
-
         CALL BROADCAST(lms_opt, opt_inpt%inv_problem%mpi)
         
         CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
@@ -1347,7 +1333,6 @@ CONTAINS
         WOLFE_LOOP: DO WHILE ( not_wolfe2 )
             not_wolfe1=.TRUE. 
             ARMIJO_LOOP: DO WHILE (not_wolfe1) 
-
                 IF (K_ln>max_it) THEN
                     IF (quasi_nwtn) THEN
                         quasi_nwtn=.FALSE.
@@ -1394,7 +1379,7 @@ CONTAINS
            
             tau2=pg2/pg
             not_wolfe2=tau2 > R_ONE
-            IF (ABS(tau2) < R_ONE) THEN
+            IF (ABS(tau2) <= NEAREST(R_ONE, R_ONE)) THEN
                 CALL PRINTF_LOG("STRONG SECOND WOLFE  CONDITION WITH TAU ", ABS(tau2))
             ELSEIF(tau2 < R_ONE) THEN
                 CALL PRINTF_LOG("WEAK SECOND WOLFE  CONDITION WITH TAU ", tau2)

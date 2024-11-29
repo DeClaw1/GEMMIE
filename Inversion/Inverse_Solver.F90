@@ -509,9 +509,6 @@ CONTAINS
             TYPE IS (OPT_FUNC_DATA)
                 CALL UPDATE_INV_SOLVER_STATE(func_data%inv_problem)
                 CALL UPDATE_INV_HESS(x0, g0, func_data)
-                IF (func_data%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
-                    CALL CHANGE_LAMBDA_IN_INV_PROBLEM(func_data%inv_problem, g0)
-                ENDIF
         ENDSELECT
     ENDSUBROUTINE
 
@@ -729,38 +726,6 @@ CONTAINS
                 CALL CALCULATE_MISFIT2_GRADIENT (inv_problem)
                 CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
             ENDIF
-            IF (inv_problem%HESSIAN_M_INIT/=INIT_HESS_M_LMS) THEN
-                grad=R_ZERO
-                IF (mpi%master ) THEN
-                    Nm=inv_problem%m_data%L
-                    inv_problem%x_work(1:Nm)=inv_problem%grad
-                    IF ( ALLOCATED(inv_problem%DD_E) ) THEN
-                        inv_problem%x_work(Nm+1:)=RESHAPE(inv_problem%DD_E, &
-                            [SIZE(inv_problem%DD_E)])
-                    ENDIF
-                ENDIF
-                CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%x_work, mpi, grad)
-                inv_problem%K_grad=inv_problem%K_grad+1
-                CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
-                CALL CHECK_MEM('After gradient calculations', mpi)
-            ENDIF
-        END ASSOCIATE
-    ENDSUBROUTINE
-
-    SUBROUTINE CHANGE_LAMBDA_IN_INV_PROBLEM(inv_problem, grad)
-        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
-        REAL(DP), INTENT(INOUT) :: grad(:)
-        INTEGER :: Nm
-        ASSOCIATE(mpi=>inv_problem%mpi, &
-                m_data=>inv_problem%m_data, &
-                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
-                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
-
-            inv_problem%t_func=inv_problem%resp_misfit2+inv_problem%lambda*inv_problem%stab_val 
-            inv_problem%grad=&
-                inv_problem%mf_grad+inv_problem%stab_grad*inv_problem%lambda
-
             grad=R_ZERO
             IF (mpi%master ) THEN
                 Nm=inv_problem%m_data%L
@@ -771,6 +736,7 @@ CONTAINS
                 ENDIF
             ENDIF
             CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%x_work, mpi, grad)
+            inv_problem%K_grad=inv_problem%K_grad+1
             CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
             CALL CHECK_MEM('After gradient calculations', mpi)
         END ASSOCIATE
