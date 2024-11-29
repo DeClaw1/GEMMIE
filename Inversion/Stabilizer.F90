@@ -97,6 +97,7 @@ CONTAINS
         REAL(DP) :: stab
 
         REAL(DP) :: check_B(3)
+        INTEGER :: I
         
         CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
         
@@ -133,8 +134,19 @@ CONTAINS
         
         check_B(3)=DOT_PRODUCT(v_in, v_out)
         IF ( ANY(check_B < R_ZERO)) THEN
-            PRINT*, 'Hess fin',  check_B
-            STOP 33
+            CALL PRINTF_LOG('Hessian of stabilizer is not PD:', check_B)
+            IF (stab_data%hess_pd) THEN
+                STOP 33
+            ELSE
+                DO I=1, SIZE(v_in)
+                    IF (stab_data%hess_diag_corr(I) >0) THEN
+                        v_out(I)=stab_data%work(I)&
+                            +v_in(I)*stab_data%hess_diag_corr(I)
+                    ELSE
+                        v_out(I)=stab_data%work(I)
+                    ENDIF
+                ENDDO
+            ENDIF
         ENDIF
     ENDSUBROUTINE
     

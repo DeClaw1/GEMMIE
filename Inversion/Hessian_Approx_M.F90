@@ -225,9 +225,10 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: kk(0:)
         INTEGER :: I, N
         REAL(DP) :: d1_mf, d2_mf, d1_stab, d2_stab
-        REAL(DP) ::  d, l
+        REAL(DP) ::  d, l, l_th
         N=SIZE(mf)-2
         kk=-R_ONE
+        l_th=1e-4_DP
         DO I=1, N
             d1_mf=(mf(I+1)-mf(I-1))/R_TWO
             d1_stab=(stab(I+1)-stab(I-1))/R_TWO
@@ -236,7 +237,9 @@ CONTAINS
             d2_stab=(stab(I+1)+stab(I-1)-R_TWO*stab(I))
             d=ABS(d1_mf*d2_stab-d1_stab*d2_mf)
             l=SQRT(d1_mf**2+d1_stab**2)
-            kk(I)=d/l**3
+            IF ( l > l_th*MIN(ABS(mf(I)), ABS(stab(I))) ) THEN
+                kk(I)=d/l**3
+            ENDIF
         ENDDO
     ENDSUBROUTINE
     
@@ -301,6 +304,7 @@ CONTAINS
 
     ENDSUBROUTINE
     
+#ifdef use_spline
     SUBROUTINE CALC_CURVATURE_SPLINES(lms, mf_stab, kk_max, lms_opt )
         REAL(DP), INTENT(IN) :: lms(:),  mf_stab(:, :)
         REAL(DP), INTENT(INOUT) :: kk_max, lms_opt
@@ -339,6 +343,7 @@ CONTAINS
         lms_opt=EXP(lms_opt)
     ENDSUBROUTINE
 
+#endif
 
     SUBROUTINE PREPARE_INPUT_FOR_L_CURVE(opt_inpt, lms,  mf, stab)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
