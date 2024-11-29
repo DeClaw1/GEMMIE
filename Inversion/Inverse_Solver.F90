@@ -578,7 +578,7 @@ CONTAINS
             TYPE IS (OPT_FUNC_DATA)
                 CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data%inv_problem, grad)
                 IF (func_data%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
-                    CALL FIND_L_CURVE_BASED_LAMBDA2(func_data, lms_opt)
+                    CALL FIND_L_CURVE_BASED_LAMBDA(func_data, lms_opt)
                     CALL CHANGE_LAMBDA_IN_INV_PROBLEM(func_data%inv_problem, lms_opt, grad)
                 ENDIF
         ENDSELECT

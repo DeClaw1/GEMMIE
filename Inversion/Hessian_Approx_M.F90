@@ -388,7 +388,7 @@ CONTAINS
         CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, p, q, R_ONE)
         CALL DISTRIBUTED_DOT_PRODUCT(p, q, pStabp, opt_inpt%inv_problem%mpi)
         CALL DISTRIBUTED_DOT_PRODUCT(p, opt_inpt%stab_grad_loc, pg, opt_inpt%inv_problem%mpi)
-        stab=opt_inpt%inv_problem%stab_val+ pg+pStabp/R_TWO
+        stab=opt_inpt%inv_problem%stab_val+ pg + pStabp/R_TWO
 
         CALL FREE_GEMMIE_BUFFER(g0)
         CALL FREE_GEMMIE_BUFFER(p)

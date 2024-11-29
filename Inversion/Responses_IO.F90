@@ -602,25 +602,34 @@ MODULE RESPONSES_IO
             Nb=0;
             IF (mpi%master) THEN
                 CALL LIST_TO_ARRAY(bs_list, bs)
-                Nb=SIZE(bs)
-                CALL BROADCAST(Nb, mpi)
-                CALL BROADCAST(bs, mpi)
+                IF (ALLOCATED(bs)) THEN
+                    Nb=SIZE(bs)
+                    CALL BROADCAST(Nb, mpi)
+                    CALL BROADCAST(bs, mpi)
+                ELSE
+                    Nb=-1
+                    CALL BROADCAST(Nb, mpi)
+                ENDIF
             ELSE
                 CALL BROADCAST(Nb, mpi)
-                ALLOCATE(bs(Nb))
-                CALL BROADCAST(bs, mpi)
+                IF (Nb>0) THEN
+                    ALLOCATE(bs(Nb))
+                    CALL BROADCAST(bs, mpi)
+                ENDIF
             ENDIF
             
             IF (ALLOCATED(Base_stations)) DEALLOCATE(Base_stations)
 
-            IF (bs(1)==INSITE_RESP) THEN
-                IF (Nb>1) THEN
-                    ALLOCATE(Base_stations(Nb-1))
-                    Base_stations=bs(2:Nb)
+            IF (Nb>0) THEN
+                IF (bs(1)==INSITE_RESP) THEN
+                    IF (Nb>1) THEN
+                        ALLOCATE(Base_stations(Nb-1))
+                        Base_stations=bs(2:Nb)
+                    ENDIF
+                ELSE
+                    ALLOCATE(Base_stations(Nb))
+                    Base_stations=bs
                 ENDIF
-            ELSE
-                ALLOCATE(Base_stations(Nb))
-                Base_stations=bs
             ENDIF
         ENDSUBROUTINE
 

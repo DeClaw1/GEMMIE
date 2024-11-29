@@ -14,7 +14,7 @@ MODULE STABILIZERS_MODULE
     TYPE STABILIZER_DATA_TYPE
         INTEGER :: stab_kind=STAB_GRAD_NORM
         LOGICAL :: sg_smooth=.TRUE.
-        LOGICAL :: hess_pd=.TRUE.
+        LOGICAL :: hess_pd=.FALSE.
         REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_INIT_NORM)=R_ONE
         REAL(DP)  :: alpha(3)=R_ONE
         REAL(DP), ALLOCATABLE  :: opts(:)
