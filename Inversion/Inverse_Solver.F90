@@ -281,7 +281,7 @@ CONTAINS
                 CASE(HESSIAN_FACTR)
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
                     inv_problem%HESSIAN_DM_INIT=INIT_HESS_DM_OL_SEP
-                    IF (inv_params%m_hess_type/=INIT_HESS_M_OL) THEN
+                    IF (inv_params%m_hess_type==INIT_HESS_M_PGRAD) THEN
                         inv_problem%HESSIAN_M_INIT=inv_params%m_hess_type
                         L_loc=inv_problem%Nm_loc(2)-inv_problem%Nm_loc(1)+1
                         ALLOCATE(inv_problem%hess_approx%inv_hess_diag(L_loc))
@@ -292,6 +292,8 @@ CONTAINS
                             ALLOCATE(inv_problem%hess_approx%g2(&
                                 inv_problem%m_data%L))
                         ENDIF
+                    ELSEIF (inv_params%m_hess_type==INIT_HESS_M_LMS) THEN
+                        inv_problem%HESSIAN_M_INIT=inv_params%m_hess_type
                     ENDIF
                 CASE (HESSIAN_M_STAB)
                     IF (inv_params%m_hess_type/=INIT_HESS_M_STAB_ITER) THEN
@@ -429,6 +431,11 @@ CONTAINS
 
             inv_problem%fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
             opt_inpt%dlbfgs%xk=x
+
+            IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
+                ls_prms%first_wolfe_check=.FALSE.
+            ENDIF
+
             
             IF (mpi%master) THEN   
                 CALL RUN_OPTIMIZER(pp, ls_prms, cb,  x, conv, log_file)
@@ -564,11 +571,16 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x(:)
         CLASS(*), POINTER :: func_data
         REAL(DP), INTENT(INOUT) :: grad(:)
+        REAL(DP) :: lms_opt
         SELECTTYPE(func_data)
             TYPE IS (INVERSE_PROBLEM)
                 CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data, grad)
             TYPE IS (OPT_FUNC_DATA)
                 CALL CALCULATE_GRADIENT_DISTRIBUTED(func_data%inv_problem, grad)
+                IF (func_data%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
+                    CALL FIND_L_CURVE_BASED_LAMBDA(func_data, lms_opt)
+                    CALL CHANGE_LAMBDA_IN_INV_PROBLEM(func_data%inv_problem, lms_opt, grad)
+                ENDIF
         ENDSELECT
     ENDSUBROUTINE
 
@@ -703,7 +715,6 @@ CONTAINS
         CALL CALCULATE_TARGET_FUNCTION(inv_problem)
     ENDSUBROUTINE
 
-
     SUBROUTINE CALCULATE_GRADIENT_DISTRIBUTED(inv_problem, grad)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         REAL(DP), INTENT(OUT) :: grad(:)
@@ -720,6 +731,40 @@ CONTAINS
                 CALL CALCULATE_MISFIT2_GRADIENT (inv_problem)
                 CALL COLLECT_DISTORTION_MATRICIES_GRADIENTS(inv_problem)
             ENDIF
+            IF (inv_problem%HESSIAN_M_INIT/=INIT_HESS_M_LMS) THEN
+                grad=R_ZERO
+                IF (mpi%master ) THEN
+                    Nm=inv_problem%m_data%L
+                    inv_problem%x_work(1:Nm)=inv_problem%grad
+                    IF ( ALLOCATED(inv_problem%DD_E) ) THEN
+                        inv_problem%x_work(Nm+1:)=RESHAPE(inv_problem%DD_E, &
+                            [SIZE(inv_problem%DD_E)])
+                    ENDIF
+                ENDIF
+                CALL SCATTER_QUND_ARRAY_FROM_MASTER(inv_problem%x_work, mpi, grad)
+                inv_problem%K_grad=inv_problem%K_grad+1
+                CALL PRINT_STEP_INFO(inv_problem%K_grad, inv_problem)
+                CALL CHECK_MEM('After gradient calculations', mpi)
+            ENDIF
+        END ASSOCIATE
+    ENDSUBROUTINE
+
+    SUBROUTINE CHANGE_LAMBDA_IN_INV_PROBLEM(inv_problem, lms, grad)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+        REAL(DP), INTENT(IN) :: lms
+        REAL(DP), INTENT(OUT) :: grad(:)
+        INTEGER :: Nm
+        ASSOCIATE(mpi=>inv_problem%mpi, &
+                m_data=>inv_problem%m_data, &
+                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
+                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
+
+            inv_problem%lambda=lms
+            inv_problem%t_func=inv_problem%resp_misfit2+lms*inv_problem%stab_val 
+            inv_problem%grad=&
+                inv_problem%mf_grad+inv_problem%stab_grad*lms
+
             grad=R_ZERO
             IF (mpi%master ) THEN
                 Nm=inv_problem%m_data%L
@@ -769,7 +814,8 @@ CONTAINS
 
 
         inv_problem%t_func=inv_problem%resp_misfit2+tmp
-        CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit2, tmp])
+        CALL PRINTF_LOG("Parts of target func: ", [inv_problem%resp_misfit2, &
+            inv_problem%stab_val, inv_problem%t_func])
     ENDSUBROUTINE
 
     SUBROUTINE INV_STEP_MSG_WRP(p, msg)
@@ -787,7 +833,13 @@ CONTAINS
         TYPE(INVERSE_PROBLEM), INTENT(IN) :: inv_problem
         CHARACTER(len=*), INTENT(OUT) :: msg
         CHARACTER (len=*), PARAMETER :: FMT_MSG='(G15.8, G15.8 )'
-        WRITE(msg, FMT_MSG) SQRT(inv_problem%resp_misfit2),  inv_problem%stab_val
+        CHARACTER (len=*), PARAMETER :: FMT_MSG2='(G15.8, G15.8, A1, G15.8 )'
+        IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
+            WRITE(msg, FMT_MSG2) SQRT(inv_problem%resp_misfit2), &
+                inv_problem%stab_val, '|', inv_problem%lambda
+        ELSE
+            WRITE(msg, FMT_MSG) SQRT(inv_problem%resp_misfit2),  inv_problem%stab_val
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE UPDATE_INITIAL_GUESS_FOR_FWD_PROBLEMS(inv_problem)
@@ -964,6 +1016,7 @@ CONTAINS
         IF ( ALLOCATED(inv_problem%mf_grad)) THEN
             inv_problem%mf_grad=inv_problem%grad
         ENDIF
+
         inv_problem%grad=&
             inv_problem%grad+inv_problem%stab_grad*inv_problem%lambda
 

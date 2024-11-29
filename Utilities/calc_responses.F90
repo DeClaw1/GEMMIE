@@ -138,6 +138,7 @@ PROGRAM PREPARE_RESPONSES
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_NUM(fin_nm(1), fin_nm(2), fout_nm)
         CASE (flag_extract_coords)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
         CASE (flag_add_asc)

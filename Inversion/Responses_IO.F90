@@ -694,7 +694,7 @@ MODULE RESPONSES_IO
                         CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Frequency_nm, freq)
                         CALL ADD_TO_LIST_SORTED(freqs, freq)
                         CALL LOAD_BASE_STATION_NUMBER(rp_id, I_base)
-                        CALL ADD_TO_LIST_SORTED(blist, I_base)
+                        IF (I_base/=INSITE_RESP) CALL ADD_TO_LIST_SORTED(blist, I_base)
                     ENDIF
                     CALL CLOSE_GROUP(rp_id)
                 ENDDO

@@ -14,13 +14,14 @@ MODULE STABILIZERS_MODULE
     TYPE STABILIZER_DATA_TYPE
         INTEGER :: stab_kind=STAB_GRAD_NORM
         LOGICAL :: sg_smooth=.TRUE.
+        LOGICAL :: hess_pd=.TRUE.
         REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_INIT_NORM)=R_ONE
         REAL(DP)  :: alpha(3)=R_ONE
         REAL(DP), ALLOCATABLE  :: opts(:)
         REAL(DP), ALLOCATABLE :: lsg(:)
         REAL(DP), ALLOCATABLE :: lsg_ref(:)
         INTEGER, POINTER :: mask(:,:,:)=>NULL()
-        REAL(DP), ALLOCATABLE :: grad(:)
+        REAL(DP), ALLOCATABLE :: hess_diag_corr(:)
         REAL(DP), ALLOCATABLE :: work(:)
         REAL(DP), ALLOCATABLE :: cell_weights(:, :, :)
         INTEGER :: Ny1=-1, Ny2=-1
@@ -80,11 +81,13 @@ CONTAINS
 
         stab=stab*stab_data%stab_params(2, stab_data%stab_kind)
         stab_grad=stab_grad*stab_data%stab_params(2, stab_data%stab_kind)
-        stab_data%grad=stab_grad
+        stab_data%hess_diag_corr=stab_grad
+        CALL CALC_HESS_DIAG_CORR(m_data, stab_data%sg_smooth, &
+            stab_data%hess_pd, stab_data%hess_diag_corr)
         CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, stab_data%sg_smooth, stab_grad)
-        
     ENDSUBROUTINE
-        
+       
+
     SUBROUTINE MULT_STAB_HESSIAN_TO_VECTOR_CART(stab_data, Anomaly, m_data, v_in, v_out)
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
@@ -92,10 +95,14 @@ CONTAINS
         REAL(DP), INTENT(IN) :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
         REAL(DP) :: stab
+
+        REAL(DP) :: check_B(3)
         
         CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
         
-        IF ( .NOT. ALLOCATED(stab_data%work)) ALLOCATE(stab_data%work(SIZE(stab_data%grad)))
+        IF ( .NOT. ALLOCATED(stab_data%work)) THEN
+            ALLOCATE(stab_data%work(SIZE(stab_data%hess_diag_corr)))
+        ENDIF
 
         stab_data%lsg=v_out
         SELECTCASE (stab_data%stab_kind)
@@ -116,12 +123,19 @@ CONTAINS
         IF (ASSOCIATED(stab_data%mpi)) THEN 
             CALL GET_ARRAY_SUM(v_out, stab_data%mpi)
         ENDIF
+        check_B(1)=DOT_PRODUCT(stab_data%lsg, v_out)
         CALL MULT_HESS_TO_VEC_L_FACTOR(m_data, stab_data%sg_smooth,v_out,  stab_data%work)
         
+        check_B(2)=DOT_PRODUCT(v_in, stab_data%work)
 
-        CALL MULT_HESS_TO_VEC_CORRECT_DIAG(m_data, stab_data%grad, stab_data%sg_smooth, &
-            v_in, v_out) 
+        v_out=v_in*stab_data%hess_diag_corr
         v_out=v_out+stab_data%work
+        
+        check_B(3)=DOT_PRODUCT(v_in, v_out)
+        IF ( ANY(check_B < R_ZERO)) THEN
+            PRINT*, 'Hess fin',  check_B
+            STOP 33
+        ENDIF
     ENDSUBROUTINE
     
 
@@ -150,7 +164,9 @@ CONTAINS
 
         CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg)
         
-        IF ( .NOT. ALLOCATED(stab_data%grad)) ALLOCATE(stab_data%grad(m_data%L))
+        IF ( .NOT. ALLOCATED(stab_data%hess_diag_corr)) THEN 
+            ALLOCATE(stab_data%hess_diag_corr(m_data%L))
+        ENDIF
         IF ( ALLOCATED(stab_data%lsg_ref)) THEN
             stab_data%lsg=stab_data%lsg-stab_data%lsg_ref
         ENDIF

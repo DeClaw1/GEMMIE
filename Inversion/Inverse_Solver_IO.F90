@@ -799,6 +799,9 @@ CONTAINS
                     CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by Oren–Luenberger scaling') 
                 CASE( INIT_HESS_M_PGRAD)
                     CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by diagonal matrix') 
+                CASE( INIT_HESS_M_LMS)
+                    CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by diagonal matrix') 
+                    CALL LOGGER ('Attempt to find optimal lambda at each iteration') 
             ENDSELECT
             IF (inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
                 IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN

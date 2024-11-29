@@ -171,6 +171,8 @@ MODULE MODEL_DATA_MODULE
     PUBLIC ::  MULT_HESS_TO_VEC_L_FACTOR
     PUBLIC ::  MULT_HESS_TO_VEC_CORRECT_DIAG 
 
+    PUBLIC :: CALC_HESS_DIAG_CORR
+
     PUBLIC :: LOAD_REFERENCE_MODEL
     PUBLIC :: LOAD_AND_CONVERT_M_VALUES
     PUBLIC :: CHANGE_M_SCALE, GET_M_SCALE_BY_DEPTHS
@@ -662,6 +664,22 @@ CONTAINS
             CALL m_data%tf_op%APPLY_NL_TRANSFORM_T(m_data%tf_op%t_data, v_out)
         ENDIF
         v_out=v_out*m_data%tf_op%d1lsg
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALC_HESS_DIAG_CORR(m_data,  apply_op, enforce_pd, hess_corr) 
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        LOGICAL, INTENT(IN) :: apply_op, enforce_pd
+        REAL(DP), INTENT(INOUT) :: hess_corr(:)
+        INTEGER :: I
+        IF (  ASSOCIATED(m_data%tf_op%APPLY_NL_TRANSFORM) .AND. apply_op) THEN
+            CALL m_data%tf_op%APPLY_NL_TRANSFORM_T(m_data%tf_op%t_data, hess_corr)
+        ENDIF
+        hess_corr=hess_corr*m_data%tf_op%d2lsg
+        IF (enforce_pd) THEN
+            DO I=1, SIZE(hess_corr)
+                hess_corr(I)=MAX(hess_corr(I), R_ZERO)
+            ENDDO
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE MULT_HESS_TO_VEC_CORRECT_DIAG(m_data, grad, apply_op, v_in, v_out) 
@@ -1291,7 +1309,7 @@ CONTAINS
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: nm
         INTEGER(HID_T) :: file_id_in, file_id_out
         CALL OPEN_FILE_RD(fname_in, file_id_in)
-        CALL OPEN_OR_CREATE_FILE_RW(fname_out, file_id_out)
+        CALL OPEN_FILE_RW(fname_out, file_id_out)
         IF (PRESENT(nm)) THEN
             IF (OBJECT_EXISTS(file_id_in, nm)) THEN
                 CALL COPY_GROUP(file_id_in, file_id_out, nm)
@@ -1314,7 +1332,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: sig(:,:,:)
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: nm
         INTEGER(HID_T) :: file_id
-        CALL INIT_WORK_WITH_FILE(fname, file_id)
+        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id)
         IF (PRESENT(nm)) THEN
             CALL WRITE_ARRAY(sig, nm, file_id)
             CALL ADD_ATTRIBUTE(file_id, nm, 'Unit', 'S/m')

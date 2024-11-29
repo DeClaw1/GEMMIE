@@ -122,13 +122,11 @@ CONTAINS
             ref_sig_3d=.TRUE.
         ELSEIF (ALLOCATED(m_ref)) THEN
             CALL LOGGER('Reference model is from the model init file')
-            IF (ref_sig_3d) THEN
-                CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, SIG_PRM_REF_NAME)
-                filter%log_sig_ref=LOG(filter%log_sig_ref)
-            ELSE
-                CALL CALC_LOG_SIGMA_REF(m_data, m_ref,&
-                    filter%log_sig_ref)
-            ENDIF
+            CALL LOAD_CONDUCTIVITY(trim(run_data%inv_input%initial_model_file), &
+                filter%log_sig_ref)
+            filter%log_sig_ref=LOG(filter%log_sig_ref)
+            CALL CALC_LOG_SIGMA_REF(m_data, m_ref,&
+                filter%log_sig_ref)
         ELSE
             CALL LOGGER('No reference model in use')
             filter%log_sig_ref=R_ZERO
@@ -153,7 +151,7 @@ CONTAINS
         CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga)
         IF (use_ref) THEN
             siga=EXP(filter%log_sig_ref)
-            CALL SAVE_CONDUCTIVITY_DATA(prms%f_out, siga, SIG_STAB_REF_NAME)
+            CALL SAVE_CONDUCTIVITY_DATA(prms%f_out, siga, SIG_PRM_REF_NAME)
             CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out, &
                 SIG_STAB_REF_NAME)
             CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out, &
@@ -172,9 +170,6 @@ CONTAINS
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_ref(:)
         LOGICAL, INTENT(OUT) :: ref_3d
         REAL(DP) :: mod_info
-        REAL(DP), ALLOCATABLE :: m_val(:)
-        REAL(DP),  ALLOCATABLE :: D(:,:,:)
-        INTEGER ::  m_type
         mod_info=-R_ONE
 
         CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
@@ -191,10 +186,6 @@ CONTAINS
             ELSE
                 ref_3d=.TRUE.
             ENDIF
-        ENDIF
-        IF ( .NOT. ALLOCATED (m_ref)) THEN
-            ALLOCATE(m_ref(m_data%L))
-            m_ref=m_data%m
         ENDIF
         CALL PRINTF_LOG('Misfit: ', mod_info)
         CALL PRINTF_LOG('N_flt: ', [prms%N_xy, prms%N_z])

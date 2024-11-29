@@ -100,6 +100,7 @@ MODULE HESSIAN_APPROX_M
         REAL(DP) :: alpha_sc=-0.5_DP
         INTEGER  :: LS_max_it=50
         LOGICAL  :: wolfe_weak=.TRUE.
+        LOGICAL  :: first_wolfe_check=.TRUE.
     ENDTYPE
 
     CHARACTER (len=*), PARAMETER :: LBFGS_msg= "LBFGS Iteration:"
@@ -127,11 +128,13 @@ MODULE HESSIAN_APPROX_M
 
     PUBLIC :: MULT_INV_HESSIAN_AS_DIAG
     PUBLIC :: FIND_TAU_FOR_MOD_OL
+    PUBLIC :: FIND_L_CURVE_BASED_LAMBDA
 CONTAINS
 
 
     SUBROUTINE GET_LINE_SEARCH_DIRECTION(x0, grad, opt_inpt, p_ls, alpha, theta) 
-        REAL(DP), INTENT(IN) :: x0(:),  grad(:)
+        REAL(DP), INTENT(IN) :: x0(:)
+        REAL(DP), INTENT(IN) ::  grad(:)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(INOUT) :: p_ls(:), alpha, theta
         REAL(DP) :: grad_nrm
@@ -154,9 +157,10 @@ CONTAINS
             CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., grad)
             theta=opt_inpt%dlbfgs%theta
         ELSE
+
             k_tp=MODULO(opt_inpt%N_it, 2)+1
             IF (k_tp==1) THEN
-                CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, k_tp,  grad, opt_inpt%work_loc)
+                CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, k_tp, grad, opt_inpt%work_loc)
                 CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., &
                     opt_inpt%work_loc)
             ELSE
@@ -165,13 +169,122 @@ CONTAINS
                 CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, k_tp, opt_inpt%work_loc, p_ls)
             ENDIF
             CALL CALC_THETA(opt_inpt, grad, p_ls, theta)
-
         ENDIF
         CALL FIX_RANGE(p_ls)
         opt_inpt%N_it=opt_inpt%N_it+1
     ENDSUBROUTINE
+
+    SUBROUTINE FIND_L_CURVE_BASED_LAMBDA(opt_inpt, lms_opt)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(OUT) :: lms_opt
+        REAL(DP), PARAMETER :: log_lms_min=LOG(1e-4_DP)
+        REAL(DP), PARAMETER :: log_lms_max=LOG(1e2_DP)
+        INTEGER, PARAMETER :: N_lms= 17*2
+        REAL(DP), PARAMETER :: log_lms_step= (log_lms_max-log_lms_min)/N_lms
+        REAL(DP), POINTER :: lms(:), mf(:), stab(:), kk(:)
+        REAL(DP) :: mf_est, stab_est, tf_est
+        INTEGER :: I, L
+        L=N_lms+1
+        CALL ALLOCATE_GEMMIE_BUFFER(L, stab)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, mf)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, lms)
+        CALL ALLOCATE_GEMMIE_BUFFER(L-2, kk)
+
+        DO I=1, L
+            lms(I)=EXP(log_lms_min+(I-1)*log_lms_step)
+        ENDDO
+        CALL PREPARE_INPUT_FOR_L_CURVE(opt_inpt, lms,  mf, stab)
+
+        stab=LOG(stab)
+        mf=LOG(mf)
+
+        CALL CALC_CURVATURE(mf, stab, kk)
+        I=MAXLOC(kk, 1)
+        lms_opt=lms(I)
+        mf_est=EXP(mf(I))
+        stab_est=EXP(stab(I))
+        tf_est=mf_est+lms_opt*stab_est
+        CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk(I), &
+           mf_est, stab_est, tf_est ])
+
+        CALL FREE_GEMMIE_BUFFER(lms)
+        CALL FREE_GEMMIE_BUFFER(mf)
+        CALL FREE_GEMMIE_BUFFER(stab)
+        CALL MODIFY_GRAD_BY_LAMBDA(opt_inpt, lms_opt)
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_CURVATURE(mf, stab, kk)
+        REAL(DP), INTENT(IN) ::  mf(0:), stab(0:)
+        REAL(DP), INTENT(INOUT) :: kk(0:)
+        INTEGER :: I, N
+        REAL(DP) :: d1_mf, d2_mf, d1_stab, d2_stab
+        REAL(DP) ::  d, l
+        N=SIZE(mf)-2
+        kk=-R_ONE
+        DO I=1, N
+            d1_mf=(mf(I+1)-mf(I-1))/R_TWO
+            d1_stab=(stab(I+1)-stab(I-1))/R_TWO
+            
+            d2_mf=(mf(I+1)+mf(I-1)-R_TWO*mf(I))
+            d2_stab=(stab(I+1)+stab(I-1)-R_TWO*stab(I))
+            d=ABS(d1_mf*d2_stab-d1_stab*d2_mf)
+            l=SQRT(d1_mf**2+d1_stab**2)
+            kk(I)=d/l**3
+        ENDDO
+    ENDSUBROUTINE
+
+
+    SUBROUTINE PREPARE_INPUT_FOR_L_CURVE(opt_inpt, lms,  mf, stab)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: lms(:)
+        REAL(DP), INTENT(INOUT) :: mf(:), stab(:)
+        INTEGER :: I
+        CALL REDISTRIBUTE_GRADS(opt_inpt)
+
+        DO I=1, SIZE(lms)
+            CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms(I),  mf(I), stab(I))
+        ENDDO
+
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lambda,  mf, stab)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: lambda
+        REAL(DP), INTENT(INOUT) :: mf, stab
+        REAL(DP), POINTER ::  q(:), p(:), g0(:)
+        REAL(DP) :: pBp, pStabp, pg  
+        INTEGER(C_INTPTR_T) :: L
+        L=SIZE(opt_inpt%grad_loc)
+        
+        CALL ALLOCATE_GEMMIE_BUFFER(L, q)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, p)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, g0)
+
+        g0=opt_inpt%mf_grad_loc+lambda*opt_inpt%stab_grad_loc
+
+        opt_inpt%lambda_c=lambda
+        CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, -1, g0,  q)
+        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p, .FALSE., q)
+        q=-q
+
+        CALL DISTRIBUTED_DOT_PRODUCT(p, q, pBp, opt_inpt%inv_problem%mpi)
+        CALL DISTRIBUTED_DOT_PRODUCT(p, opt_inpt%mf_grad_loc, pg, opt_inpt%inv_problem%mpi)
+
+        mf=opt_inpt%inv_problem%resp_misfit2+ pg+pBp/R_TWO
+
+        CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, p, q, R_ONE)
+        CALL DISTRIBUTED_DOT_PRODUCT(p, q, pStabp, opt_inpt%inv_problem%mpi)
+        CALL DISTRIBUTED_DOT_PRODUCT(p, opt_inpt%stab_grad_loc, pg, opt_inpt%inv_problem%mpi)
+        stab=opt_inpt%inv_problem%stab_val+ pg+pStabp/R_TWO
+
+        CALL FREE_GEMMIE_BUFFER(g0)
+        CALL FREE_GEMMIE_BUFFER(p)
+        CALL FREE_GEMMIE_BUFFER(q)
+    ENDSUBROUTINE
    
-!#define use_cg    
     SUBROUTINE SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, Itp, v_in,  v_out)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT), TARGET :: opt_inpt
         INTEGER, INTENT(IN) :: Itp
@@ -179,32 +292,22 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: v_out(:)
         CLASS(*), POINTER :: pA
         PROCEDURE (MATRIX_VECTOR_MULT_REAL), POINTER :: pApply
-#ifdef use_cg
-        PROCEDURE (CALC_DOT_PRODUCT_TYPE), POINTER :: calc_DP
-        REAL(DP) :: mf, tol
-#else
         TYPE (FGMRES_CTL_TYPE) ::fgmres_ctl
         TYPE(RESULT_INFO) :: info
         PROCEDURE (MANY_DOT_PRODUCTS_REAL), POINTER :: calc_DP
-#endif
 
         pA=>opt_inpt
         IF (Itp==1) THEN
             pApply=>MULT_HESS_FACTOR_1_WRP
-        ELSE
+        ELSEIF (Itp==2) THEN
             pApply=>MULT_HESS_FACTOR_2_WRP
+        ELSEIF (Itp==-1) THEN
+            pApply=>MULT_HESS_FACTOR_LMS_WRP
+        ELSE
+            CALL PRINTF_ERR('Incorrect value for Itp:', Itp)
+            CALL PRINTF_ERR('File: '//__FILE__//' line: ', __LINE__)
+            STOP 33
         ENDIF
-#ifdef use_cg
-        calc_DP=>DISTRIBUTED_DOT_PRODUCT_WRP
-        tol=1.0E-12_DP
-
-        CALL SOLVE_BY_CG(pA, tol,  v_in, &
-            v_out, pApply, calc_DP, mf)
-        IF (mf > tol ) THEN
-            CALL PRINTF_ERR('Misfit for CG is larger than tolerance', [tol, mf])
-        ENDIF
-
-#else
         calc_DP=>DISTRIBUTED_MV_PRODUCT_WRP
         fgmres_ctl%misfit=1.0E-12_DP
         fgmres_ctl%fgmres_maxit=10 
@@ -212,12 +315,7 @@ CONTAINS
         fgmres_ctl%gmres_buf=25
         CALL SOLVE_BY_FGMRES(pA, fgmres_ctl, v_in, &
             v_in, v_out, pApply, calc_DP, info)
-        CALL PRINTF_ERR('FGMRES: ', [info%be, info%bea, R_ONE*info%Iterations, R_ONE*info%stat])
-#endif
     ENDSUBROUTINE 
-#ifdef use_cg
-#undef use_cg
-#endif
     
     SUBROUTINE DISTRIBUTED_MV_PRODUCT_WRP(M, v, N, res, func_inst)
         REAL(DP), INTENT(IN):: M(:,:)
@@ -237,10 +335,11 @@ CONTAINS
 
     ENDSUBROUTINE
     
-    SUBROUTINE MULT_STAB_HESSIAN_TO_V(inv_problem, v_in, v_out)
+    SUBROUTINE MULT_STAB_HESSIAN_TO_V(inv_problem, v_in, v_out, lambda)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
         REAL(DP), INTENT(IN) :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
+        REAL(DP), INTENT(IN), OPTIONAL :: lambda
         
         CALL GATHER_QUND_ARRAY_AT_MASTER(v_in, inv_problem%mpi, &
             inv_problem%work_in)
@@ -252,9 +351,16 @@ CONTAINS
                 inv_problem%m_data, &
                 inv_problem%work_in(1:inv_problem%m_data%L), &
                 inv_problem%work_out(1:inv_problem%m_data%L) &
-            )
-            inv_problem%work_out(1:inv_problem%m_data%L)=&
-                inv_problem%work_out(1:inv_problem%m_data%L)*inv_problem%lambda
+                )
+
+            IF (PRESENT(lambda)) THEN
+                inv_problem%work_out(1:inv_problem%m_data%L)=&
+                    inv_problem%work_out(1:inv_problem%m_data%L)*lambda
+            ELSE
+                inv_problem%work_out(1:inv_problem%m_data%L)=&
+                    inv_problem%work_out(1:inv_problem%m_data%L)*inv_problem%lambda
+            ENDIF
+
             inv_problem%work_out(inv_problem%m_data%L+1:)=R_ZERO
         ENDIF
         CALL SCATTER_QUND_ARRAY_FROM_MASTER(&
@@ -287,6 +393,18 @@ CONTAINS
                 CALL MULT_HESS_FACTOR_2(p, v_in, v_out)
         ENDSELECT
     ENDSUBROUTINE
+    
+    SUBROUTINE MULT_HESS_FACTOR_LMS_WRP(p, v_in, v_out)
+        CLASS(*)   , POINTER,  INTENT(IN)::p
+        REAL(DP), INTENT(IN)  :: v_in(:)
+        REAL(DP), INTENT(INOUT) :: v_out(:)
+
+        SELECT TYPE (p)
+            TYPE IS (OPT_FUNC_DATA)
+                CALL MULT_HESS_FACTOR_1(p, v_in, v_out, p%lambda_c)
+        ENDSELECT
+
+    ENDSUBROUTINE
 
 
     SUBROUTINE MULT_HESS_FACTOR_2(opt_inpt, v_in, v_out)
@@ -298,14 +416,21 @@ CONTAINS
         v_out=v_in-v_out
     ENDSUBROUTINE 
     
-    SUBROUTINE MULT_HESS_FACTOR_1(opt_inpt, v_in, v_out)
+    SUBROUTINE MULT_HESS_FACTOR_1(opt_inpt, v_in, v_out, lms)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(IN) :: v_in(:)
         REAL(DP), INTENT(INOUT) :: v_out(:)
+        REAL(DP), INTENT(IN), OPTIONAL  :: lms
+
         CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, opt_inpt%work_loc2, .FALSE., v_in )
-        CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, opt_inpt%work_loc2, v_out)
+        IF (PRESENT(lms)) THEN
+            CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, opt_inpt%work_loc2, v_out, lms)
+        ELSE
+            CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, opt_inpt%work_loc2, v_out)
+        ENDIF
         v_out=v_in-v_out
-    ENDSUBROUTINE 
+    ENDSUBROUTINE
+
 
     SUBROUTINE UPDATE_INV_HESS(x0, g0,  opt_inpt) 
         REAL(DP), INTENT(IN) :: x0(:), g0(:)
@@ -360,6 +485,58 @@ CONTAINS
         ENDIF
         CALL SCATTER_QUND_ARRAY_FROM_MASTER(opt_inpt%inv_problem%x_work, &
             opt_inpt%inv_problem%mpi, opt_inpt%grad_loc)
+    ENDSUBROUTINE
+    
+    SUBROUTINE REDISTRIBUTE_GRADS(opt_inpt)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        INTEGER :: Nm, I
+        LOGICAL :: use_dm
+        INTEGER(C_INTPTR_T) :: L
+        Nm=opt_inpt%inv_problem%m_data%L
+        use_dm=opt_inpt%inv_problem%fwd_problem%run_data%inv_input%use_dm
+        L=SIZE(opt_inpt%x_loc)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, opt_inpt%mf_grad_loc)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, opt_inpt%stab_grad_loc)
+        IF (opt_inpt%inv_problem%mpi%master) THEN
+            opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%mf_grad
+            IF ( use_dm  ) THEN
+                opt_inpt%inv_problem%x_work(Nm+1:)=RESHAPE(opt_inpt%inv_problem%DD_E, &
+                    [SIZE(opt_inpt%inv_problem%DD_E)])
+            ENDIF
+        ENDIF
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(opt_inpt%inv_problem%x_work, &
+            opt_inpt%inv_problem%mpi,opt_inpt%mf_grad_loc)
+
+        IF (opt_inpt%inv_problem%mpi%master) THEN
+            opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%stab_grad
+            IF ( use_dm  ) THEN
+                opt_inpt%inv_problem%x_work(Nm+1:)=R_ZERO
+            ENDIF
+        ENDIF
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(opt_inpt%inv_problem%x_work, &
+            opt_inpt%inv_problem%mpi, opt_inpt%stab_grad_loc)
+    ENDSUBROUTINE
+    
+    SUBROUTINE MODIFY_GRAD_BY_LAMBDA(opt_inpt, lambda)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: lambda
+        INTEGER :: Nm, I
+        LOGICAL :: use_dm
+        INTEGER(C_INTPTR_T) :: L
+        Nm=opt_inpt%inv_problem%m_data%L
+        use_dm=opt_inpt%inv_problem%fwd_problem%run_data%inv_input%use_dm
+        L=SIZE(opt_inpt%x_loc)
+        CALL ALLOCATE_GEMMIE_BUFFER(L, opt_inpt%full_grad_loc)
+        IF (opt_inpt%inv_problem%mpi%master) THEN
+            opt_inpt%inv_problem%x_work(1:Nm)=opt_inpt%inv_problem%mf_grad&
+                +lambda*opt_inpt%inv_problem%stab_grad
+            IF ( use_dm  ) THEN
+                opt_inpt%inv_problem%x_work(Nm+1:)=RESHAPE(opt_inpt%inv_problem%DD_E, &
+                    [SIZE(opt_inpt%inv_problem%DD_E)])
+            ENDIF
+        ENDIF
+        CALL SCATTER_QUND_ARRAY_FROM_MASTER(opt_inpt%inv_problem%x_work, &
+            opt_inpt%inv_problem%mpi,opt_inpt%full_grad_loc)
     ENDSUBROUTINE
     
     SUBROUTINE DISTORTION_MATRIX_TO_U_VEC(D_E, d_lms, u)
@@ -917,6 +1094,11 @@ CONTAINS
                 EXIT OPT_LOOP
             ELSEIF (cb%chk_ptr(f, p_func)) THEN
                 conv=.TRUE.
+                IF (ASSOCIATED(cb%msg_ptr)) THEN
+                    CALL cb%msg_ptr(p_func, msg)
+                ELSE 
+                    msg='SMALL MISFIT'
+                ENDIF
                 CALL OPT_LOGGER(U, K_opt+1, K_fwd+K_ln, K_ln,  f, -R_ONE, &
                     theta, alpha, 'SMALL MISFIT')
                 EXIT OPT_LOOP
@@ -1044,9 +1226,14 @@ CONTAINS
                     f0=f
                     RETURN
                 ENDIF
-                IF (f <= f0+ df_lim ) THEN
+                IF (f <= f0+ df_lim  ) THEN
                     not_wolfe1=.FALSE.
                 ELSE
+                IF ( .NOT. ls_prms%first_wolfe_check ) THEN
+                    CALL PRINTF_LOG("FIRST WOLFE  CONDITION IS NOT SATISIFIED:", [f0, f])
+                    CALL LOGGER("GEMMIE IGNORES IT")
+                    EXIT ARMIJO_LOOP
+                ENDIF
                     t_max=alpha
 !                    alpha=(t_max+t_min)/R_TWO
                     alpha=NEXT_ALPHA(alpha, f0, pg, f)      
@@ -1064,6 +1251,11 @@ CONTAINS
             ELSEIF(tau2 < R_ONE) THEN
                 CALL PRINTF_LOG("WEAK SECOND WOLFE  CONDITION WITH TAU ", tau2)
             ELSE
+                IF ( .NOT. ls_prms%first_wolfe_check ) THEN
+                    CALL PRINTF_LOG("SECOND WOLFE  CONDITION IS NOT SATISIFIED:", tau2)
+                    CALL LOGGER("GEMMIE IGNORES IT")
+                    EXIT WOLFE_LOOP
+                ENDIF
                 t_min=alpha 
                 IF (t_max<HUGE(R_ONE)-1) THEN
                     alpha=(t_min+t_max)/R_TWO
