@@ -18,6 +18,7 @@ MODULE HESSIAN_APPROX_M
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
     USE ALIGNED_MEMORY_MANAGER
+!    USE SPLINES_M
     IMPLICIT NONE
     PRIVATE
     
@@ -129,6 +130,7 @@ MODULE HESSIAN_APPROX_M
     PUBLIC :: MULT_INV_HESSIAN_AS_DIAG
     PUBLIC :: FIND_TAU_FOR_MOD_OL
     PUBLIC :: FIND_L_CURVE_BASED_LAMBDA
+    PUBLIC :: FIND_L_CURVE_BASED_LAMBDA2
 CONTAINS
 
 
@@ -199,12 +201,16 @@ CONTAINS
         mf=LOG(mf)
 
         CALL CALC_CURVATURE(mf, stab, kk)
+        
+        DO I=1, L
+          CALL PRINTF_LOG('Curve', [lms(I), kk(I), mf(I), stab(I)])
+        ENDDO
         I=MAXLOC(kk, 1)
         lms_opt=lms(I)
         mf_est=EXP(mf(I))
         stab_est=EXP(stab(I))
         tf_est=mf_est+lms_opt*stab_est
-        CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk(I), &
+        CALL PRINTF_LOG ("Max Curvature 1: ", [lms_opt, kk(I), &
            mf_est, stab_est, tf_est ])
 
         CALL FREE_GEMMIE_BUFFER(lms)
@@ -232,6 +238,105 @@ CONTAINS
             l=SQRT(d1_mf**2+d1_stab**2)
             kk(I)=d/l**3
         ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE FIND_L_CURVE_BASED_LAMBDA2(opt_inpt, lms_opt)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(OUT) :: lms_opt
+        REAL(DP), PARAMETER :: log_lms_min=LOG(1e-4_DP)
+        REAL(DP), PARAMETER :: log_lms_max=LOG(1e3_DP)
+        INTEGER, PARAMETER :: N_lms= 17
+        REAL(DP), PARAMETER :: log_lms_step= (log_lms_max-log_lms_min)/N_lms
+        REAL(DP) :: lms(N_lms+1), mf_stab(N_lms+1, 2), kk(N_lms+1)
+        REAL(DP) :: mf_est, stab_est, tf_est, kk_max
+        INTEGER :: I, L, I1, I2
+        L=N_lms+1
+
+        DO I=1, L
+            lms(I)=EXP(log_lms_min+(I-1)*log_lms_step)
+        ENDDO
+        CALL REDISTRIBUTE_GRADS(opt_inpt)
+
+        DO I=1, L
+            CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms(I), &
+                mf_stab(I, 1), mf_stab(I, 2))
+        ENDDO
+
+
+        mf_stab=LOG(mf_stab)
+        CALL CALC_CURVATURE(mf_stab(:, 1), mf_stab(:, 2), kk)
+        DO I=2, L-1
+            CALL PRINTF_LOG('L curve:', [lms(I), kk(I), mf_stab(I,:)])
+        ENDDO
+        
+        I=MAXLOC(kk, 1)
+
+        lms_opt=lms(I)
+        mf_est=EXP(mf_stab(I, 1))
+        stab_est=EXP(mf_stab(I, 2))
+        tf_est=mf_est+lms_opt*stab_est
+        CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk(I), &
+           mf_est, stab_est, tf_est ])
+        
+#ifdef use_spline
+!        lms_opt=-HUGE(R_ONE)
+        IF (opt_inpt%inv_problem%mpi%master) THEN
+            !mf_stab=LOG(mf_stab)
+            lms=LOG(lms)
+            I1=MAX(1, I-2)
+            I2=MIN(I+2, L)
+            CALL CALC_CURVATURE_SPLINES(lms(I1:I2), mf_stab(I1:I2,:), kk_max, lms_opt)
+        ENDIF
+
+        CALL BROADCAST(lms_opt, opt_inpt%inv_problem%mpi)
+
+        CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
+            mf_est, stab_est)
+        tf_est=mf_est+lms_opt*stab_est
+        CALL PRINTF_LOG ("Max Curvature 2: ", [lms_opt, kk_max, &
+           mf_est, stab_est, tf_est ])
+#endif
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALC_CURVATURE_SPLINES(lms, mf_stab, kk_max, lms_opt )
+        REAL(DP), INTENT(IN) :: lms(:),  mf_stab(:, :)
+        REAL(DP), INTENT(INOUT) :: kk_max, lms_opt
+        REAL(DP), ALLOCATABLE :: C(:, :, :)
+        INTEGER, PARAMETER :: N_lm=1
+        INTEGER :: N, I0
+        REAL(DP) :: d1(2), d2(2), d, l
+        REAL(DP) :: lm0, dlm, x, kk, AA(2)
+        N=SIZE(lms)-1
+        ALLOCATE(C(N, 0:3, 2))
+        CALL GET_SPLINE_COEFFS(lms, mf_stab, N, C)
+        dlm=(lms(2)-lms(1))/N_lm
+        lm0=lms(1)
+        I0=0
+        kk_max=-R_ONE
+        DO WHILE (lm0 <= lms(N))
+            I0 = BINARY_SEARCH(lm0, lms)
+            x=(lm0-lms(I0))/(lms(I0+1)-lms(I0))
+            d1=(3.0_DP*C(I0,3,:)*x+2.0_DP*C(I0, 2, :))*x+C(I0,1,:)
+            d2=(6.0_DP*C(I0,3,:)*x+2.0_DP*C(I0, 2, :))
+            
+            AA=((C(I0,3,:)*x+C(I0, 2, :))*x+C(I0,1,:))*x!+C(I0, 0, :)
+            d1=d1/(lms(I0+1)-lms(I0))
+            d2=d2/((lms(I0+1)-lms(I0)))**2
+            
+            d=ABS(d1(1)*d2(2)-d1(2)*d2(1))
+            l=SQRT(d1(1)**2+d1(2)**2)
+            kk=d/l**3
+            IF (kk > kk_max) THEN
+                kk_max=kk
+                lms_opt=lm0
+            ENDIF
+            PRINT*, 'Curve', EXP(lm0), kk, d1, d, l**3
+            lm0=lm0+dlm
+        ENDDO
+        lms_opt=EXP(lms_opt)
     ENDSUBROUTINE
 
 
