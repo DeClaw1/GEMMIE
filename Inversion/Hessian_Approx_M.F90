@@ -149,7 +149,7 @@ CONTAINS
         IF (opt_inpt%inv_problem%HESSIAN_TP/=HESSIAN_FACTR) THEN
             CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p_ls, .FALSE., grad)
             theta=opt_inpt%dlbfgs%theta
-        ELSEIF(opt_inpt%inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
+        ELSEIF(opt_inpt%lambda_opt) THEN
             CALL FIND_L_CURVE_BASED_LAMBDA_AND_LS_DIR(opt_inpt, lms_opt, p_ls, grad)
             opt_inpt%inv_problem%lambda=lms_opt
             
@@ -209,17 +209,17 @@ CONTAINS
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
         REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
-        REAL(DP), PARAMETER :: log_lms_min=LOG(1e-4_DP)
-        REAL(DP), PARAMETER :: log_lms_max=LOG(1e3_DP)
-        INTEGER, PARAMETER :: N_lms= 7
-        REAL(DP), PARAMETER :: log_lms_step= (log_lms_max-log_lms_min)/N_lms
+        INTEGER, PARAMETER :: N_lms= 8
+        REAL(DP) :: log_lms_step, llms_rng(2)
         REAL(DP) :: lms(N_lms+1),  k_curv(N_lms+1)
         REAL(DP) :: mf_est, stab_est, tf_est, kk_max
         INTEGER :: I, L, Nlm
         L=N_lms+1
+        llms_rng=LOG(opt_inpt%inv_problem%lambda_rng)
+        log_lms_step= (llms_rng(2)-llms_rng(1))/N_lms
 
         DO I=1, L
-            lms(I)=EXP(log_lms_min+(I-1)*log_lms_step)
+            lms(I)=EXP(llms_rng(1)+(I-1)*log_lms_step)
         ENDDO
         CALL REDISTRIBUTE_GRADS(opt_inpt)
 

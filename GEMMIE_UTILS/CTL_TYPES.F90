@@ -171,7 +171,9 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)
-        REAL(DP) :: lambda=1.0_DP
+        REAL(DP) :: lambda=0.0_DP
+        REAL(DP) :: lambda2(2)=-R_ONE
+
         REAL(DP) :: grad_threshold=1E-12_DP
         REAL(DP) :: misfit_tot_th=0.5_DP
         REAL(DP) :: misfit_max_th=1.0_DP

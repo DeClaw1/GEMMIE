@@ -28,7 +28,6 @@ MODULE PROBLEMS_MODULE
     INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_STAB=1
     INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_STAB_ITER=2
     INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_PGRAD=3
-    INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_LMS=4
     INTEGER, PUBLIC, PARAMETER :: INIT_HESS_M_SMART=5
 
     TYPE :: HESSIAN_APPROX_ARRAYS
@@ -68,6 +67,7 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: DD_E(:,:,:)
 
         REAL(DP) :: lambda=R_ZERO
+        REAL(DP) :: lambda_rng(2)=-R_ONE
         REAL(DP) :: stab_val=R_ZERO
         REAL(DP), ALLOCATABLE :: stab_grad(:)
 
@@ -101,6 +101,7 @@ MODULE PROBLEMS_MODULE
         TYPE(INVERSION_INPUT), POINTER :: inv_inpt
         TYPE(LBFGS_DATA_TYPE) :: dlbfgs
         REAL(DP) :: lambda_c=R_ZERO
+        LOGICAL :: lambda_opt=.FALSE.
         REAL(DP), ALLOCATABLE :: x_loc(:)
         REAL(DP), ALLOCATABLE :: grad_loc(:)
         REAL(DP), ALLOCATABLE :: work_loc(:)

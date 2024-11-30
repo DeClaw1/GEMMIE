@@ -629,6 +629,7 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (fson_value), POINTER :: pinv, pinv2
         CHARACTER(len=:), ALLOCATABLE :: str 
+        REAL(DP), ALLOCATABLE :: tmp(:)
         CALL FSON_GET(run_data%input_data, "Inversion", pinv)
         IF (.NOT. ASSOCIATED(pinv)) RETURN
         IF (ALLOCATED(run_data%inv_input)) DEALLOCATE(run_data%inv_input)
@@ -645,7 +646,12 @@ CONTAINS
         CALL FSON_GET(pinv, "Final model", run_data%inv_input%final_model_file)
         CALL ADD_INPUT_DIR(run_data%solver%OUTPUT_DIR, run_data%inv_input%final_model_file)
 
-        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
+        IF ( IS_ARRAY_VALUE(pinv, "Lambda")) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda", tmp )
+            run_data%inv_input%lambda2=tmp(1:2)
+        ELSE
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
+        ENDIF
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Total misfit threshold", "Total misfit threshold", &
             run_data%inv_input%misfit_tot_th)
@@ -711,6 +717,7 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 27
         ENDSELECT
+
 
         CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)

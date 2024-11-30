@@ -292,8 +292,6 @@ CONTAINS
                             ALLOCATE(inv_problem%hess_approx%g2(&
                                 inv_problem%m_data%L))
                         ENDIF
-                    ELSEIF (inv_params%m_hess_type==INIT_HESS_M_LMS) THEN
-                        inv_problem%HESSIAN_M_INIT=inv_params%m_hess_type
                     ENDIF
                 CASE (HESSIAN_M_STAB)
                     IF (inv_params%m_hess_type/=INIT_HESS_M_STAB_ITER) THEN
@@ -432,6 +430,7 @@ CONTAINS
             inv_problem%fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
             opt_inpt%dlbfgs%xk=x
 
+            IF (ALL(inv_problem%lambda_rng  > R_ZERO)) opt_inpt%lambda_opt=.TRUE.
             
             IF (mpi%master) THEN   
                 CALL RUN_OPTIMIZER(pp, ls_prms, cb,  x, conv, log_file)
@@ -795,7 +794,7 @@ CONTAINS
         CHARACTER(len=*), INTENT(OUT) :: msg
         CHARACTER (len=*), PARAMETER :: FMT_MSG='(G15.8, G15.8 )'
         CHARACTER (len=*), PARAMETER :: FMT_MSG2='(G15.8, G15.8, A1, G15.8 )'
-        IF (inv_problem%HESSIAN_M_INIT==INIT_HESS_M_LMS) THEN
+        IF (ALL(inv_problem%lambda_rng > R_ZERO) ) THEN
             WRITE(msg, FMT_MSG2) SQRT(inv_problem%resp_misfit2), &
                 inv_problem%stab_val, '|', inv_problem%lambda
         ELSE

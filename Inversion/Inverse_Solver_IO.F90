@@ -71,6 +71,13 @@ CONTAINS
         inv_problem%fwd_problem%run_data%STORE_TO_DISK=.FALSE.
         inv_problem%fwd_problem%mpi=mpi
         inv_problem%lambda=run_data_in%inv_input%lambda
+        inv_problem%lambda_rng=run_data_in%inv_input%lambda2
+        IF (ALL(run_data_in%inv_input%lambda2 > R_ZERO)) THEN
+            inv_problem%fwd_problem%run_data%inv_input%hess_type=HESSIAN_FACTR
+            inv_problem%fwd_problem%run_data%inv_input%m_hess_type=INIT_HESS_M_OL
+            CALL PRINTF_LOG("The L-curve based strategy will be used to find optima lambda from: ", &
+               inv_problem%lambda_rng )
+        ENDIF
         inv_problem%store_grad=run_data_in%inv_input%store_grad
 
         inv_problem%w_by_grad=run_data_in%inv_input%w_by_grad
@@ -799,9 +806,6 @@ CONTAINS
                     CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by Oren–Luenberger scaling') 
                 CASE( INIT_HESS_M_PGRAD)
                     CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by diagonal matrix') 
-                CASE( INIT_HESS_M_LMS)
-                    CALL LOGGER ('Initial INVERSE Hessian for misfit square only is approximatedd by diagonal matrix') 
-                    CALL LOGGER ('Attempt to find optimal lambda at each iteration') 
             ENDSELECT
             IF (inv_problem%fwd_problem%run_data%inv_input%use_DM) THEN
                 IF (inv_problem%HESSIAN_DM_INIT==INIT_HESS_DM_OL_AS_M) THEN
