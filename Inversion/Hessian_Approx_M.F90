@@ -209,7 +209,7 @@ CONTAINS
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
         REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
-        INTEGER, PARAMETER :: N_lms= 8
+        INTEGER, PARAMETER :: N_lms= 16
         REAL(DP) :: log_lms_step, llms_rng(2)
         REAL(DP) :: lms(N_lms+1),  k_curv(N_lms+1)
         REAL(DP) :: mf_est, stab_est, tf_est, kk_max
@@ -255,12 +255,15 @@ CONTAINS
         INTEGER, PARAMETER :: N_lm=10
         INTEGER :: N, I0
         REAL(DP) :: lm0, dlm, kk
-        N=SIZE(lms)-1
-        CALL GET_SPLINE_COEFFS(lms, k_curv, N, C)
+        N=SIZE(lms)
+        CALL GET_SPLINE_COEFFS(lms, k_curv, N-1, C)
         dlm=(lms(2)-lms(1))/N_lm
         lm0=lms(1)
-        I0=0
-        kk_max=-R_ONE
+
+        I0=MAXLOC(k_curv(:, 1), 1)
+        kk_max=k_curv(I0, 1)
+        lms_opt=lms(I0)
+
         DO WHILE (lm0 <= lms(N))
             I0 = BINARY_SEARCH(lm0, lms)
             kk=POLY_3(lm0, lms(I0:I0+1), C(I0,:, 1))
