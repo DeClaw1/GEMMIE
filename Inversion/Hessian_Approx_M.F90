@@ -18,7 +18,7 @@ MODULE HESSIAN_APPROX_M
     USE FGMRES_INTERFACES
     USE SEQ_FGMRES
     USE ALIGNED_MEMORY_MANAGER
-!    USE SPLINES_M
+    USE SPLINES_M
     IMPLICIT NONE
     PRIVATE
     
@@ -131,7 +131,6 @@ MODULE HESSIAN_APPROX_M
 
     PUBLIC :: MULT_INV_HESSIAN_AS_DIAG
     PUBLIC :: FIND_TAU_FOR_MOD_OL
-    PUBLIC :: FIND_L_CURVE_BASED_LAMBDA
 CONTAINS
 
 
@@ -205,84 +204,18 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE FIND_L_CURVE_BASED_LAMBDA(opt_inpt, lms_opt)
-        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
-        REAL(DP), INTENT(OUT) :: lms_opt
-        REAL(DP), PARAMETER :: log_lms_min=LOG(1e-4_DP)
-        REAL(DP), PARAMETER :: log_lms_max=LOG(1e2_DP)
-        INTEGER, PARAMETER :: N_lms= 17*2
-        REAL(DP), PARAMETER :: log_lms_step= (log_lms_max-log_lms_min)/N_lms
-        REAL(DP), POINTER :: lms(:), mf(:), stab(:), kk(:)
-        REAL(DP) :: mf_est, stab_est, tf_est
-        INTEGER :: I, L
-        L=N_lms+1
-        CALL ALLOCATE_GEMMIE_BUFFER(L, stab)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, mf)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, lms)
-        CALL ALLOCATE_GEMMIE_BUFFER(L-2, kk)
 
-        DO I=1, L
-            lms(I)=EXP(log_lms_min+(I-1)*log_lms_step)
-        ENDDO
-        CALL PREPARE_INPUT_FOR_L_CURVE(opt_inpt, lms,  mf, stab)
-
-        stab=LOG(stab)
-        mf=LOG(mf)
-
-        CALL CALC_CURVATURE(mf, stab, kk)
-        
-        DO I=1, L
-          CALL PRINTF_LOG('Curve', [lms(I), kk(I), mf(I), stab(I)])
-        ENDDO
-        I=MAXLOC(kk, 1)
-        lms_opt=lms(I)
-        mf_est=EXP(mf(I))
-        stab_est=EXP(stab(I))
-        tf_est=mf_est+lms_opt*stab_est
-        CALL PRINTF_LOG ("Max Curvature 1: ", [lms_opt, kk(I), &
-           mf_est, stab_est, tf_est ])
-
-        CALL FREE_GEMMIE_BUFFER(lms)
-        CALL FREE_GEMMIE_BUFFER(mf)
-        CALL FREE_GEMMIE_BUFFER(stab)
-        CALL MODIFY_GRAD_BY_LAMBDA(opt_inpt, lms_opt)
-
-    ENDSUBROUTINE
-
-    SUBROUTINE CALC_CURVATURE(mf, stab, kk)
-        REAL(DP), INTENT(IN) ::  mf(0:), stab(0:)
-        REAL(DP), INTENT(INOUT) :: kk(0:)
-        INTEGER :: I, N
-        REAL(DP) :: d1_mf, d2_mf, d1_stab, d2_stab
-        REAL(DP) ::  d, l, l_th
-        N=SIZE(mf)-2
-        kk=-R_ONE
-        l_th=1e-3_DP
-        DO I=1, N
-            d1_mf=(mf(I+1)-mf(I-1))/R_TWO
-            d1_stab=(stab(I+1)-stab(I-1))/R_TWO
-            
-            d2_mf=(mf(I+1)+mf(I-1)-R_TWO*mf(I))
-            d2_stab=(stab(I+1)+stab(I-1)-R_TWO*stab(I))
-            d=ABS(d1_mf*d2_stab-d1_stab*d2_mf)
-            l=SQRT(d1_mf**2+d1_stab**2)
-            IF ( l > l_th*MIN(ABS(mf(I)), ABS(stab(I))) ) THEN
-                kk(I)=d/l**3
-            ENDIF
-        ENDDO
-    ENDSUBROUTINE
-    
     SUBROUTINE FIND_L_CURVE_BASED_LAMBDA_AND_LS_DIR(opt_inpt, lms_opt, p_ls, grad)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
         REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
         REAL(DP), PARAMETER :: log_lms_min=LOG(1e-4_DP)
         REAL(DP), PARAMETER :: log_lms_max=LOG(1e3_DP)
-        INTEGER, PARAMETER :: N_lms= 22
+        INTEGER, PARAMETER :: N_lms= 7
         REAL(DP), PARAMETER :: log_lms_step= (log_lms_max-log_lms_min)/N_lms
-        REAL(DP) :: lms(N_lms+1), mf_stab(N_lms+1, 2), kk(N_lms+1)
-        REAL(DP) :: mf_est, stab_est, tf_est, kk_max, grad_nrm
-        INTEGER :: I, L, I1, I2
+        REAL(DP) :: lms(N_lms+1),  k_curv(N_lms+1)
+        REAL(DP) :: mf_est, stab_est, tf_est, kk_max
+        INTEGER :: I, L, Nlm
         L=N_lms+1
 
         DO I=1, L
@@ -290,94 +223,56 @@ CONTAINS
         ENDDO
         CALL REDISTRIBUTE_GRADS(opt_inpt)
 
-        DO I=1, L
-            CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms(I), &
-                mf_stab(I, 1), mf_stab(I, 2), p_ls, grad)
+        CALL CALC_CURVATURES_FOR_LMS(opt_inpt, lms,  k_curv, Nlm)
+
+        DO I=1, Nlm
+            CALL PRINTF_LOG('L curve:', [lms(I), k_curv(I)])
         ENDDO
-
-        IF (ANY(mf_stab(:,1) < R_ZERO)) THEN
-            lms_opt=opt_inpt%inv_problem%lambda
+        
+        IF (Nlm > 2) THEN 
+            lms(1:Nlm)=LOG(lms(1:Nlm))
+            CALL CALC_CURVATURE_SPLINES(lms(1:Nlm), k_curv(1:Nlm), kk_max, lms_opt )
         ELSE
-            mf_stab=LOG(mf_stab)
-            CALL CALC_CURVATURE(mf_stab(:, 1), mf_stab(:, 2), kk)
-            DO I=2, L-1
-                CALL PRINTF_LOG('L curve:', [lms(I), kk(I), mf_stab(I,:)])
-            ENDDO
-
-            I=MAXLOC(kk, 1)
-
-            lms_opt=lms(I)
-
+            lms_opt=lms(Nlm)
+            kk_max=k_curv(Nlm)
         ENDIF
-        CALL BROADCAST(lms_opt, opt_inpt%inv_problem%mpi)
         
         CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
             mf_est, stab_est, p_ls, grad)
         
         tf_est=mf_est+lms_opt*stab_est
-        CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk(I), &
+        CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk_max, &
            mf_est, stab_est, tf_est ])
 
         CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
         CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
-
     ENDSUBROUTINE
     
-#ifdef use_spline
-    SUBROUTINE CALC_CURVATURE_SPLINES(lms, mf_stab, kk_max, lms_opt )
-        REAL(DP), INTENT(IN) :: lms(:),  mf_stab(:, :)
+    SUBROUTINE CALC_CURVATURE_SPLINES(lms, k_curv, kk_max, lms_opt )
+        REAL(DP), INTENT(IN) :: lms(:),  k_curv(SIZE(lms), 1)
         REAL(DP), INTENT(INOUT) :: kk_max, lms_opt
-        REAL(DP), ALLOCATABLE :: C(:, :, :)
-        INTEGER, PARAMETER :: N_lm=1
+        REAL(DP) :: C(SIZE(lms)-1, 0:3, 1)
+        INTEGER, PARAMETER :: N_lm=10
         INTEGER :: N, I0
-        REAL(DP) :: d1(2), d2(2), d, l
-        REAL(DP) :: lm0, dlm, x, kk, AA(2)
+        REAL(DP) :: lm0, dlm, kk
         N=SIZE(lms)-1
-        ALLOCATE(C(N, 0:3, 2))
-        CALL GET_SPLINE_COEFFS(lms, mf_stab, N, C)
+        CALL GET_SPLINE_COEFFS(lms, k_curv, N, C)
         dlm=(lms(2)-lms(1))/N_lm
         lm0=lms(1)
         I0=0
         kk_max=-R_ONE
         DO WHILE (lm0 <= lms(N))
             I0 = BINARY_SEARCH(lm0, lms)
-            x=(lm0-lms(I0))/(lms(I0+1)-lms(I0))
-            d1=(3.0_DP*C(I0,3,:)*x+2.0_DP*C(I0, 2, :))*x+C(I0,1,:)
-            d2=(6.0_DP*C(I0,3,:)*x+2.0_DP*C(I0, 2, :))
-            
-            AA=((C(I0,3,:)*x+C(I0, 2, :))*x+C(I0,1,:))*x!+C(I0, 0, :)
-            d1=d1/(lms(I0+1)-lms(I0))
-            d2=d2/((lms(I0+1)-lms(I0)))**2
-            
-            d=ABS(d1(1)*d2(2)-d1(2)*d2(1))
-            l=SQRT(d1(1)**2+d1(2)**2)
-            kk=d/l**3
+            kk=POLY_3(lm0, lms(I0:I0+1), C(I0,:, 1))
             IF (kk > kk_max) THEN
                 kk_max=kk
                 lms_opt=lm0
             ENDIF
-            PRINT*, 'Curve', EXP(lm0), kk, d1, d, l**3
             lm0=lm0+dlm
         ENDDO
         lms_opt=EXP(lms_opt)
     ENDSUBROUTINE
 
-#endif
-
-    SUBROUTINE PREPARE_INPUT_FOR_L_CURVE(opt_inpt, lms,  mf, stab)
-        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
-        REAL(DP), INTENT(IN) :: lms(:)
-        REAL(DP), INTENT(INOUT) :: mf(:), stab(:)
-        INTEGER :: I
-        CALL REDISTRIBUTE_GRADS(opt_inpt)
-
-        DO I=1, SIZE(lms)
-            CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms(I),  mf(I), stab(I))
-        ENDDO
-
-        CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
-        CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
-    ENDSUBROUTINE
 
     SUBROUTINE CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lambda,  mf, stab, p, g0)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
@@ -393,10 +288,12 @@ CONTAINS
 
         g0=opt_inpt%mf_grad_loc+lambda*opt_inpt%stab_grad_loc
 
+        g0=-g0
         opt_inpt%lambda_c=lambda
         CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, -1, g0,  q)
         CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p, .FALSE., q)
-        q=-q
+        p=-p
+
 
         CALL DISTRIBUTED_DOT_PRODUCT(p, q, pBp, opt_inpt%inv_problem%mpi)
         CALL DISTRIBUTED_DOT_PRODUCT(p, opt_inpt%mf_grad_loc, pg, opt_inpt%inv_problem%mpi)
@@ -410,7 +307,78 @@ CONTAINS
 
         CALL FREE_GEMMIE_BUFFER(q)
     ENDSUBROUTINE
-   
+    
+    SUBROUTINE CALC_CURVATURES_FOR_LMS(opt_inpt, lms,  k_curv, N_lm)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: lms(:)
+        REAL(DP), INTENT(INOUT) :: k_curv(:)
+        INTEGER, INTENT(OUT) :: N_lm
+        REAL(DP), POINTER ::  g(:), B_stab_p0(:)
+        REAL(DP), POINTER ::  p0(:), p1(:), work(:)
+        REAL(DP) :: pBp, pStabp, pg, mf2, stab(0:1) 
+        REAL(DP) :: d, l, k_max  
+        INTEGER :: N, I
+        N=SIZE(opt_inpt%grad_loc)
+
+        CALL ALLOCATE_GEMMIE_BUFFER(N, work)
+        CALL ALLOCATE_GEMMIE_BUFFER(N, g)
+        CALL ALLOCATE_GEMMIE_BUFFER(N, B_stab_p0)
+        
+        CALL ALLOCATE_GEMMIE_BUFFER(N, p0)
+        CALL ALLOCATE_GEMMIE_BUFFER(N, p1)
+
+        k_max=-HUGE(R_ONE)
+        N_lm=SIZE(lms)
+        LOOP_LMS: DO I=1, SIZE(lms)
+            g=-opt_inpt%mf_grad_loc-lms(I)*opt_inpt%stab_grad_loc
+
+            CALL GET_P_FOR_LIN_PROBLEM(opt_inpt, lms(I), g,  p0, work)
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, work, pBp, opt_inpt%inv_problem%mpi)
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, opt_inpt%mf_grad_loc, pg, opt_inpt%inv_problem%mpi)
+            mf2=opt_inpt%inv_problem%resp_misfit2+ pg+pBp/R_TWO
+
+            CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, p0, B_stab_p0, R_ONE)
+
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, B_stab_p0, pStabp, opt_inpt%inv_problem%mpi)
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, opt_inpt%stab_grad_loc, pg, opt_inpt%inv_problem%mpi)
+            stab(0)=opt_inpt%inv_problem%stab_val+ pg + pStabp/R_TWO
+
+            g=-opt_inpt%stab_grad_loc-B_stab_p0
+            CALL GET_P_FOR_LIN_PROBLEM(opt_inpt, lms(I), g,  p1, work)
+            CALL DISTRIBUTED_DOT_PRODUCT(p1, opt_inpt%stab_grad_loc, pg, opt_inpt%inv_problem%mpi)
+            stab(1)=pg
+            CALL DISTRIBUTED_DOT_PRODUCT(p1, B_stab_p0, pg, opt_inpt%inv_problem%mpi)
+            stab(1)=stab(1)+pg
+
+            d=stab(0)*mf2*(lms(I)*stab(1)*mf2&
+                +stab(0)*mf2+lms(I)**2*stab(0)*stab(1))
+            l=SQRT(lms(I)**2*stab(0)**2+mf2**2)
+            k_curv(I)=d/l**3/ABS(stab(1))
+            IF (d <R_ZERO .OR. k_curv(I) < k_max/R_TWO) THEN
+                N_lm=I
+                EXIT LOOP_LMS
+            ENDIF
+            k_max=MAX(k_max, k_curv(I))
+        ENDDO LOOP_LMS
+
+        CALL FREE_GEMMIE_BUFFER(p1)
+        CALL FREE_GEMMIE_BUFFER(p0)
+        CALL FREE_GEMMIE_BUFFER(B_stab_p0)
+        CALL FREE_GEMMIE_BUFFER(g)
+        CALL FREE_GEMMIE_BUFFER(work)
+    ENDSUBROUTINE
+    
+    SUBROUTINE GET_P_FOR_LIN_PROBLEM(opt_inpt, lambda, f,  x, work)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: lambda
+        REAL(DP), INTENT(IN) :: f(:)
+        REAL(DP), INTENT(INOUT) :: x(:), work(:)
+        opt_inpt%lambda_c=lambda
+        CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, -1, f,  work)
+        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, x, .FALSE., work)
+        x=-x
+    ENDSUBROUTINE
+
     SUBROUTINE SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, Itp, v_in,  v_out)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT), TARGET :: opt_inpt
         INTEGER, INTENT(IN) :: Itp
