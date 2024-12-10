@@ -845,6 +845,9 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: max_v, max_u
             CHARACTER(len=128) :: st_nm_x(2)
             CHARACTER(len=128) :: st_nm_y(2)
+            
+            CHARACTER(len=256) :: st_max_u
+            CHARACTER(len=256) :: st_max_v
 
             Ib=INSITE_RESP !The intersite responses are NOT supported right now
             Z=R_ZERO
@@ -966,8 +969,18 @@ PROGRAM PREPARE_RESPONSES
                     IF (.NOT. ALLOCATED(Station%obs_data)) CYCLE FREQS_LOOP
             
                     CALL ADD_STATION_DATA(Station, file_id, prms%weight)
-                    max_v=MAX(max_v, MAXVAL(ABS(Station%obs_data(1)%val)))
-                    max_u=MAX(max_u, MAXVAL(ABS(Station%obs_data(1)%W)))
+                    IF (max_v < MAXVAL(ABS(Station%obs_data(1)%val))) THEN
+                        max_v=MAXVAL(ABS(Station%obs_data(1)%val))
+                        st_max_v=TRIM(fin_name(I))
+                    ENDIF
+                    IF (max_u < MAXVAL(ABS(Station%obs_data(1)%W))) THEN
+                        max_u=MAXVAL(ABS(Station%obs_data(1)%W))
+                        st_max_u=TRIM(fin_name(I))
+                    ENDIF
+
+                    IF (MAXVAL(ABS(Station%obs_data(1)%W))>100.0_DP) THEN
+                        CALL LOGGER_WRN('Suspiciously large uncertainty in file: '//TRIM(fin_name(I)))
+                    ENDIF 
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
                 DEALLOCATE(freqs, resp_vals, resp_vars, angles)
@@ -983,8 +996,8 @@ PROGRAM PREPARE_RESPONSES
             CALL LOGGER('Min Y at '//TRIM(st_nm_y(1)))
             CALL LOGGER('Max Y at '//TRIM(st_nm_y(2)))
             CALL FINALIZE_WORK_WITH_FILE(file_id)
-            CALL PRINTF_LOG('Max absolute value of responses:', max_v)
-            CALL PRINTF_LOG('Max absolute value of uncertainties:', max_u)
+            CALL PRINTF_LOG('Max absolute value of responses '//TRIM(st_max_v)//': ', max_v)
+            CALL PRINTF_LOG('Max absolute value of uncertainties '//TRIM(st_max_u)//': ', max_u)
         ENDSUBROUTINE
         
         SUBROUTINE SET_RESP_VALS_TO_STATION(prms, Rtp, resp_vals, resp_var, freq, angle, Station)
