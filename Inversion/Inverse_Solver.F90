@@ -275,6 +275,7 @@ CONTAINS
                 inv_problem%HESSIAN_DM_INIT=inv_params%dm_hess_type
             ENDIF
             inv_problem%HESSIAN_TP=inv_params%hess_type
+            inv_problem%stab_data%hess_pd=.FALSE.
             SELECT CASE (inv_params%hess_type)
                 CASE(HESSIAN_OL)
                     inv_problem%HESSIAN_M_INIT=INIT_HESS_M_OL
@@ -298,12 +299,14 @@ CONTAINS
                         inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB
                     ELSE
                         inv_problem%HESSIAN_M_INIT=INIT_HESS_M_STAB_ITER
+                        inv_problem%stab_data%hess_pd=.TRUE.
                     ENDIF
                 CASE DEFAULT
                     CALL PRINTF_ERR('Unsupported Hessian type: ', inv_params%hess_type)
                     CALL FINALIZE_GEMMIE()
                     STOP 5
             ENDSELECT
+            IF ( ALL(inv_problem%lambda_rng > R_ZERO)) inv_problem%stab_data%hess_pd=.TRUE.
             CALL PRINT_HESSIAN_APPOXIMATION_METHOD(inv_problem)
         END ASSOCIATE
     ENDSUBROUTINE

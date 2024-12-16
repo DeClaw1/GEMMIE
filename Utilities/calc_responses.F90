@@ -38,6 +38,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
     CHARACTER(len=*), PARAMETER :: flag_neg='--change-impedance-sign'
     CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
+    CHARACTER(len=*), PARAMETER :: flag_ign_rot='--ignore-rot'
     CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
     CHARACTER(len=*), PARAMETER :: flag_period_step='--period-step'
     CHARACTER(len=*), PARAMETER :: flag_err_max='--error-max'
@@ -74,6 +75,7 @@ PROGRAM PREPARE_RESPONSES
         LOGICAL :: conj=.FALSE.
         LOGICAL :: neg=.FALSE.
         LOGICAL :: var_as_err=.FALSE.
+        LOGICAL :: ignore_rot=.FALSE.
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
         INTEGER :: step_freq=1
         REAL(DP) :: error_max=HUGE(R_ONE)
@@ -908,7 +910,12 @@ PROGRAM PREPARE_RESPONSES
                 ALLOCATE(angles(Nfreq))
 
                 CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
-                CALL READ_VALUES_EDI(fstr, ROT_nm, angles, .TRUE., IERR)
+                IF (prms%ignore_rot) THEN
+                    angles=R_ZERO
+                    IERR=0
+                ELSE
+                    CALL READ_VALUES_EDI(fstr, ROT_nm, angles, .TRUE., IERR)
+                ENDIF
                 IF (IERR/=0) THEN
                     CALL LOGGER_ERROR('Something wrong in '//TRIM(fin_name(I)))
                     CALL FINALIZE_GEMMIE()
@@ -1930,6 +1937,8 @@ PROGRAM PREPARE_RESPONSES
                      prms%neg=.TRUE.
                  CASE (flag_var)
                      prms%var_as_err=.TRUE.
+                 CASE (flag_ign_rot)
+                     prms%ignore_rot=.TRUE.
                  CASE (flag_resp_w)
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)

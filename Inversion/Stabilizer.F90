@@ -14,7 +14,7 @@ MODULE STABILIZERS_MODULE
     TYPE STABILIZER_DATA_TYPE
         INTEGER :: stab_kind=STAB_GRAD_NORM
         LOGICAL :: sg_smooth=.TRUE.
-        LOGICAL :: hess_pd=.TRUE.
+        LOGICAL :: hess_pd=.FALSE.
         REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_INIT_NORM)=R_ONE
         REAL(DP)  :: alpha(3)=R_ONE
         REAL(DP), ALLOCATABLE  :: opts(:)
@@ -153,15 +153,6 @@ CONTAINS
             CALL PRINTF_LOG('Hessian of stabilizer is not PD:', check_B)
             IF (stab_data%hess_pd) THEN
                 STOP 33
-            ELSE
-                DO I=1, SIZE(v_in)
-                    IF (stab_data%hess_diag_corr(I) >0) THEN
-                        v_out(I)=stab_data%work(I)&
-                            +v_in(I)*stab_data%hess_diag_corr(I)
-                    ELSE
-                        v_out(I)=stab_data%work(I)
-                    ENDIF
-                ENDDO
             ENDIF
         ENDIF
     ENDSUBROUTINE
