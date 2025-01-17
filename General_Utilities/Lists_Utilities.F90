@@ -53,6 +53,11 @@ MODULE  LISTS_UTILITIES
         COMPLEX(DP), ALLOCATABLE  :: val(:,:)
         TYPE (LIST_ELEM_COMPLEX2D), POINTER :: next=>NULL()
     ENDTYPE
+    
+    TYPE LIST_ELEM_STRING
+        CHARACTER(len=:), ALLOCATABLE  :: val
+        TYPE (LIST_ELEM_STRING), POINTER :: next=>NULL()
+    ENDTYPE
 
     TYPE VALS_LIST_REAL
         INTEGER :: N=0
@@ -88,6 +93,11 @@ MODULE  LISTS_UTILITIES
         TYPE (LIST_ELEM_INTEGER64), POINTER :: list=>NULL()
     ENDTYPE
     
+    TYPE VALS_LIST_STRING
+        INTEGER :: N=0
+        TYPE (LIST_ELEM_STRING), POINTER :: list=>NULL()
+    ENDTYPE
+    
     INTERFACE ADD_TO_LIST
         MODULE PROCEDURE ADD_TO_LIST_REAL
         MODULE PROCEDURE ADD_TO_LIST_REAL1D
@@ -96,6 +106,7 @@ MODULE  LISTS_UTILITIES
         MODULE PROCEDURE ADD_TO_LIST_COMPLEX2D
         MODULE PROCEDURE ADD_TO_LIST_INTEGER32
         MODULE PROCEDURE ADD_TO_LIST_INTEGER64
+        MODULE PROCEDURE ADD_TO_LIST_STRING
 
 
 
@@ -104,6 +115,8 @@ MODULE  LISTS_UTILITIES
         MODULE PROCEDURE ADD_TO_VLIST_COMPLEX1D
         MODULE PROCEDURE ADD_TO_VLIST_REAL2D
         MODULE PROCEDURE ADD_TO_VLIST_COMPLEX2D
+        MODULE PROCEDURE ADD_TO_VLIST_STRING
+        MODULE PROCEDURE ADD_TO_VLIST_INTEGER32
     ENDINTERFACE
 
     INTERFACE ADD_TO_LIST_NEXT
@@ -132,6 +145,7 @@ MODULE  LISTS_UTILITIES
     INTERFACE DELETE_LIST
         MODULE PROCEDURE DELETE_LIST_REAL
         MODULE PROCEDURE DELETE_LIST_REAL2D
+        MODULE PROCEDURE DELETE_LIST_REAL1D
         MODULE PROCEDURE DELETE_LIST_COMPLEX2D
         MODULE PROCEDURE DELETE_LIST_INTEGER32
         MODULE PROCEDURE DELETE_LIST_INTEGER64
@@ -159,6 +173,7 @@ MODULE  LISTS_UTILITIES
     PUBLIC ::  LIST_ELEM_COMPLEX1D
     PUBLIC ::  LIST_ELEM_REAL2D
     PUBLIC ::  LIST_ELEM_COMPLEX2D
+    PUBLIC ::  LIST_ELEM_STRING
     PUBLIC ::  VALS_LIST_REAL
     PUBLIC ::  VALS_LIST_REAL1D
     PUBLIC ::  VALS_LIST_COMPLEX1D
@@ -166,6 +181,7 @@ MODULE  LISTS_UTILITIES
     PUBLIC ::  VALS_LIST_COMPLEX2D
     PUBLIC ::  VALS_LIST_INT
     PUBLIC ::  VALS_LIST_INT64
+    PUBLIC ::  VALS_LIST_STRING
 
     CONTAINS
 
@@ -243,6 +259,24 @@ MODULE  LISTS_UTILITIES
             tmp%next=>list_pos
             list_pos=>tmp
         ENDSUBROUTINE
+        
+        SUBROUTINE ADD_TO_LIST_STRING(list_pos, val)
+            TYPE(LIST_ELEM_STRING), POINTER, INTENT(INOUT)  :: list_pos
+            CHARACTER(len=*), INTENT(IN) :: val
+            TYPE(LIST_ELEM_STRING), POINTER  ::  tmp
+            ALLOCATE(tmp)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(val))::tmp%val)
+            tmp%val=TRIM(val)
+            tmp%next=>list_pos
+            list_pos=>tmp
+        ENDSUBROUTINE
+        
+        SUBROUTINE ADD_TO_VLIST_INTEGER32(v_list, val)
+            TYPE(VALS_LIST_INTEGER32), INTENT(INOUT) :: v_list
+            INTEGER, INTENT(IN) :: val
+            CALL ADD_TO_LIST(v_list%list, val)
+            v_list%N=v_list%N+1
+        ENDSUBROUTINE
 
         SUBROUTINE ADD_TO_VLIST_REAL(v_list, val)
             TYPE(VALS_LIST_REAL), INTENT(INOUT) :: v_list
@@ -276,6 +310,13 @@ MODULE  LISTS_UTILITIES
         SUBROUTINE ADD_TO_VLIST_COMPLEX2D(v_list, val)
             TYPE(VALS_LIST_COMPLEX2D), INTENT(INOUT) :: v_list
             COMPLEX(DP), INTENT(IN) :: val(:,:)
+            CALL ADD_TO_LIST(v_list%list, val)
+            v_list%N=v_list%N+1
+        ENDSUBROUTINE
+        
+        SUBROUTINE ADD_TO_VLIST_STRING(v_list, val)
+            TYPE(VALS_LIST_STRING), INTENT(INOUT) :: v_list
+            CHARACTER(len=*), INTENT(IN) :: val
             CALL ADD_TO_LIST(v_list%list, val)
             v_list%N=v_list%N+1
         ENDSUBROUTINE
@@ -656,6 +697,17 @@ MODULE  LISTS_UTILITIES
                 DEALLOCATE(elem%next)
             ENDIF
         ENDSUBROUTINE
+        
+        SUBROUTINE DELETE_LIST_REAL1D(v_list)
+            TYPE(VALS_LIST_REAL1D), INTENT(INOUT) :: v_list
+            IF (ASSOCIATED(v_list%list)) THEN
+                CALL DELETE_LIST(v_list%list)
+                DEALLOCATE(v_list%list)
+                v_list%list=>NULL()
+            ENDIF
+            v_list%N=0
+        ENDSUBROUTINE
+
 
         SUBROUTINE DELETE_LIST_REAL2D(v_list)
             TYPE(VALS_LIST_REAL2D), INTENT(INOUT) :: v_list
@@ -665,6 +717,14 @@ MODULE  LISTS_UTILITIES
                 v_list%list=>NULL()
             ENDIF
             v_list%N=0
+        ENDSUBROUTINE
+        
+        RECURSIVE SUBROUTINE DELETE_LIST_REC_REAL1D(elem)
+            TYPE(LIST_ELEM_REAL1D), INTENT(INOUT)  :: elem
+            IF (ASSOCIATED(elem%next)) THEN
+                CALL DELETE_LIST(elem%next)
+                DEALLOCATE(elem%next)
+            ENDIF
         ENDSUBROUTINE
 
         RECURSIVE SUBROUTINE DELETE_LIST_REC_REAL2D(elem)
@@ -692,23 +752,7 @@ MODULE  LISTS_UTILITIES
                 DEALLOCATE(elem%next)
             ENDIF
         ENDSUBROUTINE
-        SUBROUTINE DELETE_LIST_REAL1D(v_list)
-            TYPE(VALS_LIST_REAL1D), INTENT(INOUT) :: v_list
-            IF (ASSOCIATED(v_list%list)) THEN
-                CALL DELETE_LIST(v_list%list)
-                DEALLOCATE(v_list%list)
-                v_list%list=>NULL()
-            ENDIF
-            v_list%N=0
-        ENDSUBROUTINE
 
-        RECURSIVE SUBROUTINE DELETE_LIST_REC_REAL1D(elem)
-            TYPE(LIST_ELEM_REAL1D), INTENT(INOUT)  :: elem
-            IF (ASSOCIATED(elem%next)) THEN
-                CALL DELETE_LIST(elem%next)
-                DEALLOCATE(elem%next)
-            ENDIF
-        ENDSUBROUTINE
 
         SUBROUTINE DELETE_LIST_COMPLEX1D(v_list)
             TYPE(VALS_LIST_COMPLEX1D), INTENT(INOUT) :: v_list

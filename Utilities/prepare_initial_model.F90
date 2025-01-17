@@ -282,6 +282,7 @@ CONTAINS
             DO I=1, L
                 m_data%m(I)=MIN(m_data%m(I), NEAREST(m_data%u_bnd_sig(I), -R_ONE))
             ENDDO
+            m_data%u_bnd_sig=m_data%tf_op%sigma0*EXP(m_data%u_bnd_sig)
         ENDIF
         IF (ALLOCATED(min_siga)) THEN
             IF (ALLOCATED(m_data%l_bnd_sig)) DEALLOCATE(m_data%l_bnd_sig) 
@@ -290,6 +291,7 @@ CONTAINS
             DO I=1, L
                 m_data%m(I)=MAX(m_data%m(I), NEAREST(m_data%l_bnd_sig(I), R_ONE))
             ENDDO
+            m_data%l_bnd_sig=m_data%tf_op%sigma0*EXP(m_data%l_bnd_sig)
         ENDIF
     ENDSUBROUTINE
 
