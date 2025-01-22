@@ -68,6 +68,7 @@ MODULE PROBLEMS_MODULE
 
         REAL(DP) :: lambda=R_ZERO
         REAL(DP) :: lambda_rng(2)=-R_ONE
+        INTEGER  :: N_lambda=1
         REAL(DP) :: stab_val=R_ZERO
         REAL(DP), ALLOCATABLE :: stab_grad(:)
 

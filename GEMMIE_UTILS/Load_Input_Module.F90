@@ -649,6 +649,11 @@ CONTAINS
         IF ( IS_ARRAY_VALUE(pinv, "Lambda")) THEN
             CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda", tmp )
             run_data%inv_input%lambda2=tmp(1:2)
+            IF (SIZE(tmp)>2) THEN
+                run_data%inv_input%N_lambda=NINT(tmp(3))
+            ELSE
+                run_data%inv_input%N_lambda=DEFAULT_N_LAMBDA
+            ENDIF
         ELSE
             CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
         ENDIF

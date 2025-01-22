@@ -72,6 +72,7 @@ CONTAINS
         inv_problem%fwd_problem%mpi=mpi
         inv_problem%lambda=run_data_in%inv_input%lambda
         inv_problem%lambda_rng=run_data_in%inv_input%lambda2
+        inv_problem%N_lambda=run_data_in%inv_input%N_lambda
         IF (ALL(run_data_in%inv_input%lambda2 > R_ZERO)) THEN
             inv_problem%fwd_problem%run_data%inv_input%hess_type=HESSIAN_FACTR
             inv_problem%fwd_problem%run_data%inv_input%m_hess_type=INIT_HESS_M_OL

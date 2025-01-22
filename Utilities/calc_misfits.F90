@@ -41,13 +41,15 @@ CONTAINS
         REAL(DP), ALLOCATABLE :: freqs_un(:)
         REAL(DP), ALLOCATABLE :: rms_per_site(:)
         REAL(DP), ALLOCATABLE :: coords(:,:)
+        REAL(DP) :: rms
         TYPE (VALS_LIST_STRING) :: st_names_obs
         TYPE (LIST_ELEM_STRING), POINTER :: p
         INTEGER :: U
         INTEGER :: I
         CALL CALC_RESPONSES_DIFFERENCES(fin_obs, fin_mod, Rtp, &
-            rms_per_freq, freqs_un, rms_per_site, st_names_obs, coords)
-
+            rms_per_freq, freqs_un, rms_per_site, st_names_obs, coords, &
+            rms)
+        CALL PRINTF_LOG('Total nRMS:', rms)
         U=OPEN_FOR_WRITE('RMS_per_freq_'//TRIM(fout))
         DO I=1, SIZE(freqs_un)
             WRITE(U, FMT='(G25.15 G25.15)') freqs_un(I), rms_per_freq(I)
@@ -62,13 +64,15 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_RESPONSES_DIFFERENCES(fin_obs, fin_mod, Rtp, rms_per_freq, freqs_un, rms_per_site, st_names_obs, coords_obs)
+    SUBROUTINE CALC_RESPONSES_DIFFERENCES(fin_obs, fin_mod, Rtp, rms_per_freq, freqs_un, &
+            rms_per_site, st_names_obs, coords_obs, rms)
         CHARACTER(len=*),  INTENT(IN) :: fin_obs, fin_mod
         INTEGER, INTENT(IN) :: Rtp
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: rms_per_freq(:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: freqs_un(:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: rms_per_site(:)
         TYPE (VALS_LIST_STRING), INTENT(OUT) :: st_names_obs
+        REAL(DP), INTENT(OUT) :: rms
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: coords_obs(:,:)
         TYPE(STATION_TYPE), ALLOCATABLE :: Stations_obs(:)
         TYPE(STATION_TYPE), ALLOCATABLE :: Stations_mod(:)
@@ -119,19 +123,20 @@ CONTAINS
             STOP 2
         ENDIF
         CALL CALC_RMS_PER_FREQ(freqs_obs, vals_obs, w_obs, &
-            vals_mod, rms_per_freq, freqs_un)
+            vals_mod, rms_per_freq, freqs_un, rms)
         CALL CALC_RMS_PER_SITE(st_codes_obs, vals_obs, w_obs, &
             vals_mod, rms_per_site, st_codes_un)
 
     ENDSUBROUTINE
     
-    SUBROUTINE CALC_RMS_PER_FREQ(freqs, vals_obs, w_obs, vals_mod, rms_per_freq, freqs_un)
+    SUBROUTINE CALC_RMS_PER_FREQ(freqs, vals_obs, w_obs, vals_mod, rms_per_freq, freqs_un, rms)
         REAL(DP), INTENT(IN)     :: freqs(:)
         REAL(DP), INTENT(IN)     :: w_obs(:,:,:)
         COMPLEX(DP), INTENT(IN)  :: vals_obs(:,:,:)
         COMPLEX(DP), INTENT(IN)  :: vals_mod(:,:,:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: rms_per_freq(:)
         REAL(DP), ALLOCATABLE, INTENT(INOUT)  :: freqs_un(:)
+        REAL(DP), INTENT(OUT) :: rms
         REAL(DP), ALLOCATABLE     :: D(:, :)
         INTEGER :: Nrp
         INTEGER :: Irp,  N, Nfreq, Jfr
@@ -161,6 +166,8 @@ CONTAINS
             N_resp_per_freq(Jfr)=N_resp_per_freq(Jfr)+N
             rms_per_freq(Jfr)=rms_per_freq(Jfr)+SUM(D**2)
         ENDDO
+        rms=SUM(rms_per_freq)/SUM(N_resp_per_freq)
+        rms=SQRT(rms)
         rms_per_freq=SQRT(rms_per_freq/N_resp_per_freq)
     ENDSUBROUTINE
 
@@ -239,14 +246,14 @@ CONTAINS
         INTEGER :: I,  Narg
         CHARACTER(len=4096) :: arg
         Narg=COMMAND_ARGUMENT_COUNT()
-        IF (Narg <=5 ) THEN
+        IF (Narg < 5 ) THEN
             CALL LOGGER('The correct input format is as follows:')
             CALL LOGGER('--input <file_observed> <file_modelled> ')
             CALL LOGGER('--output <file_output>')
             STOP 2
         ENDIF
         I=1
-        Rtp=1
+        Rtp=Impedance_Tensor
         DO WHILE( I<=Narg)
             CALL GET_COMMAND_ARGUMENT(I, arg)
             arg=ADJUSTL(arg)

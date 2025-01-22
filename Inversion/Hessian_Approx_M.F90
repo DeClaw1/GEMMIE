@@ -210,11 +210,12 @@ CONTAINS
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
         REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
-        INTEGER, PARAMETER :: N_lms= 16
         REAL(DP) :: log_lms_step, llms_rng(2)
-        REAL(DP) :: lms(N_lms+1),  k_curv(N_lms+1)
+        REAL(DP) :: lms(opt_inpt%inv_problem%N_lambda+1)
+        REAL(DP) :: k_curv(opt_inpt%inv_problem%N_lambda+1)
         REAL(DP) :: mf_est, stab_est, tf_est, kk_max
-        INTEGER :: I, L, Nlm
+        INTEGER :: I, L, Nlm, N_lms
+        N_lms=opt_inpt%inv_problem%N_lambda
         L=N_lms+1
         llms_rng=LOG(opt_inpt%inv_problem%lambda_rng)
         log_lms_step= (llms_rng(2)-llms_rng(1))/N_lms
@@ -253,7 +254,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: lms(:),  k_curv(SIZE(lms), 1)
         REAL(DP), INTENT(INOUT) :: kk_max, lms_opt
         REAL(DP) :: C(SIZE(lms)-1, 0:3, 1)
-        INTEGER, PARAMETER :: N_lm=10
+        INTEGER, PARAMETER :: N_lm=100
         INTEGER :: N, I0
         REAL(DP) :: lm0, dlm, kk
         N=SIZE(lms)

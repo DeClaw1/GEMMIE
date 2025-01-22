@@ -43,6 +43,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_neg='--change-impedance-sign'
     CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
     CHARACTER(len=*), PARAMETER :: flag_ign_rot='--ignore-rot'
+    CHARACTER(len=*), PARAMETER :: flag_ign_err='--ignore-err-data'
     CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
     CHARACTER(len=*), PARAMETER :: flag_period_step='--period-step'
     CHARACTER(len=*), PARAMETER :: flag_err_max='--error-max'
@@ -85,6 +86,7 @@ PROGRAM PREPARE_RESPONSES
         LOGICAL :: neg=.FALSE.
         LOGICAL :: var_as_err=.FALSE.
         LOGICAL :: ignore_rot=.FALSE.
+        LOGICAL :: ignore_err_data=.FALSE.
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
         INTEGER :: step_freq=1
         REAL(DP) :: error_max=HUGE(R_ONE)
@@ -900,11 +902,14 @@ PROGRAM PREPARE_RESPONSES
                     Station%obs_data(1)%val(2,1)=ZZ(3)
                     Station%obs_data(1)%val(2,2)=ZZ(4)
 
-                    Station%obs_data(1)%W(1, 1)=WW(1)
-                    Station%obs_data(1)%W(1, 2)=WW(2)
-                    Station%obs_data(1)%W(2, 1)=WW(3)
-                    Station%obs_data(1)%W(2, 2)=WW(4)
-
+                    IF ( prms%ignore_err_data) THEN
+                        Station%obs_data(1)%W(1, 1)=R_ZERO
+                    ELSE
+                        Station%obs_data(1)%W(1, 1)=WW(1)
+                        Station%obs_data(1)%W(1, 2)=WW(2)
+                        Station%obs_data(1)%W(2, 1)=WW(3)
+                        Station%obs_data(1)%W(2, 2)=WW(4)
+                    ENDIF
                     CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
                         prms%un, Station%obs_data(1)%W)
 
@@ -2090,6 +2095,8 @@ PROGRAM PREPARE_RESPONSES
                      prms%var_as_err=.TRUE.
                  CASE (flag_ign_rot)
                      prms%ignore_rot=.TRUE.
+                 CASE (flag_ign_err)
+                     prms%ignore_err_data=.TRUE.
                  CASE (flag_resp_w)
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
