@@ -104,6 +104,7 @@ MODULE HESSIAN_APPROX_M
         INTEGER  :: LS_max_it=50
         LOGICAL  :: wolfe_weak=.TRUE.
         LOGICAL  :: first_wolfe_check=.TRUE.
+        LOGICAL  :: second_wolfe_check=.TRUE.
     ENDTYPE
 
     CHARACTER (len=*), PARAMETER :: LBFGS_msg= "LBFGS Iteration:"
@@ -532,7 +533,9 @@ CONTAINS
     SUBROUTINE UPDATE_INV_HESS(x0, g0,  opt_inpt) 
         REAL(DP), INTENT(IN) :: x0(:), g0(:)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        INTEGER :: K1
         IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) RETURN
+        K1=opt_inpt%dlbfgs%K
         IF (opt_inpt%inv_problem%HESSIAN_TP==HESSIAN_FACTR) THEN
             CALL REPACK_XG(opt_inpt)
             CALL UPDATE_LBFGS_MEM(opt_inpt%dlbfgs, &
@@ -544,6 +547,11 @@ CONTAINS
                 x0, &
                 g0, &
                 opt_inpt%inv_problem%t_func)
+        ENDIF
+        IF (K1<opt_inpt%dlbfgs%K) THEN
+            CALL PRINTF_LOG('Inverse Hessian was updated. Current rank:', opt_inpt%dlbfgs%K)
+        ELSE
+            CALL PRINTF_LOG('Inverse Hessian was NOT updated. Current rank:', opt_inpt%dlbfgs%K)
         ENDIF
     ENDSUBROUTINE
 
@@ -1355,7 +1363,7 @@ CONTAINS
             ELSEIF(tau2 < R_ONE) THEN
                 CALL PRINTF_LOG("WEAK SECOND WOLFE  CONDITION WITH TAU ", tau2)
             ELSE
-                IF ( .NOT. ls_prms%first_wolfe_check ) THEN
+                IF ( .NOT. ls_prms%second_wolfe_check ) THEN
                     CALL PRINTF_LOG("SECOND WOLFE  CONDITION IS NOT SATISIFIED:", tau2)
                     CALL LOGGER("GEMMIE IGNORES IT")
                     EXIT WOLFE_LOOP

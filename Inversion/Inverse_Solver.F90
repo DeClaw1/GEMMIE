@@ -425,6 +425,7 @@ CONTAINS
 
             ls_prms%wolfe_weak=.NOT. inv_params%wolfe_strong
             ls_prms%gtol=inv_params%grad_threshold
+            ls_prms%second_wolfe_check= .NOT. inv_problem%HESSIAN_TP == HESSIAN_FACTR
 
             IF (ALLOCATED(inv_params%solver_prms)) THEN
                 ls_prms%alpha_sc=inv_params%solver_prms(1)
