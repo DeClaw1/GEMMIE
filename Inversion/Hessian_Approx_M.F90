@@ -358,7 +358,8 @@ CONTAINS
             d=stab(0)*mf2*(lms(I)*stab(1)*mf2&
                 +stab(0)*mf2+lms(I)**2*stab(0)*stab(1))
             l=SQRT(lms(I)**2*stab(0)**2+mf2**2)
-            k_curv(I)=d/l**3/ABS(stab(1))
+            !k_curv(I)=d/l**3/ABS(stab(1))
+            k_curv(I)=-d/l**3/stab(1)
             IF (d <R_ZERO .OR. k_curv(I) < k_max/R_TWO) THEN
                 N_lm=I
                 EXIT LOOP_LMS
