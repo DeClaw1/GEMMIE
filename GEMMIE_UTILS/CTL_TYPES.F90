@@ -168,11 +168,10 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: w_by_grad=-1
         REAL(DP) :: w_by_depths=R_ZERO
         REAL(DP) :: stab_w_by_depths=R_ZERO
-        REAL(DP) :: lambda_rng=R_ONE
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)
-        REAL(DP) :: lambda=0.0_DP
+        REAL(DP) :: lambda=-R_ONE
         REAL(DP) :: lambda2(2)=-R_ONE
         INTEGER  :: N_lambda=1
 

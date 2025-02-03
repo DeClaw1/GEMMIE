@@ -210,19 +210,19 @@ CONTAINS
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
         REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
-        REAL(DP) :: log_lms_step, llms_rng(2)
         REAL(DP) :: lms(opt_inpt%inv_problem%N_lambda+1)
         REAL(DP) :: k_curv(opt_inpt%inv_problem%N_lambda+1)
         REAL(DP) :: mf_est, stab_est, tf_est, kk_max
-        INTEGER :: I, L, Nlm, N_lms
+        INTEGER, PARAMETER :: K_DEPTHS=3
+        INTEGER :: I, L, Nlm, N_lms, J
         N_lms=opt_inpt%inv_problem%N_lambda
         L=N_lms+1
-        llms_rng=LOG(opt_inpt%inv_problem%lambda_rng)
-        log_lms_step= (llms_rng(2)-llms_rng(1))/N_lms
 
-        DO I=1, L
-            lms(I)=EXP(llms_rng(1)+(I-1)*log_lms_step)
-        ENDDO
+        CALL PREPARE_LMS_SET_BY_RNG(&
+            opt_inpt%inv_problem%lambda_rng(1), &
+            opt_inpt%inv_problem%lambda_rng(2), &
+            lms)
+
         CALL REDISTRIBUTE_GRADS(opt_inpt)
 
         CALL CALC_CURVATURES_FOR_LMS(opt_inpt, lms,  k_curv, Nlm)
@@ -232,6 +232,13 @@ CONTAINS
         ENDDO
         
         IF (Nlm > 2) THEN 
+            DO J=1, K_DEPTHS-1
+                CALL PREPARE_LMS_SET_BY_K_CURV(k_curv, Nlm, lms)
+                CALL CALC_CURVATURES_FOR_LMS(opt_inpt, lms,  k_curv, Nlm)
+                DO I=1, Nlm
+                    CALL PRINTF_LOG('L curve:', [lms(I), k_curv(I)])
+                ENDDO
+            ENDDO
             lms(1:Nlm)=LOG(lms(1:Nlm))
             CALL CALC_CURVATURE_SPLINES(lms(1:Nlm), k_curv(1:Nlm), kk_max, lms_opt )
         ELSE
@@ -239,8 +246,8 @@ CONTAINS
             kk_max=k_curv(Nlm)
         ENDIF
 
-        IF (kk_max <R_ZERO .AND. opt_inpt%inv_problem%lambda>R_ZERO) THEN
-            lms_opt=opt_inpt%inv_problem%lambda
+        IF (kk_max <R_ZERO .AND. opt_inpt%inv_problem%lambda_def>R_ZERO) THEN
+            lms_opt=opt_inpt%inv_problem%lambda_def
             CALL LOGGER_WRN('Fallback to preset lambda !!')
         ENDIF
         
@@ -254,7 +261,37 @@ CONTAINS
         CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
         CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
     ENDSUBROUTINE
+   
+    SUBROUTINE PREPARE_LMS_SET_BY_K_CURV(k_curv, Nlm, lms)
+        REAL(DP), INTENT(IN) :: k_curv(:)
+        INTEGER, INTENT(IN) :: Nlm
+        REAL(DP), INTENT(INOUT) :: lms(:)
+        REAL(DP)  :: lms_min, lms_max
+        INTEGER :: L, I, I1, I2
+        L=SIZE(lms)
+        I=MAXLOC(k_curv(1:Nlm), 1)
+        I1=MAX(I-1, 1)
+        I2=MIN(I+1, Nlm)
+        lms_min=lms(I1)
+        lms_max=lms(I2)
+        CALL PREPARE_LMS_SET_BY_RNG(lms_min, lms_max, lms)
+
+    ENDSUBROUTINE
     
+    SUBROUTINE PREPARE_LMS_SET_BY_RNG(lms_min, lms_max, lms)
+        REAL(DP), INTENT(IN) :: lms_min, lms_max
+        REAL(DP), INTENT(INOUT) :: lms(:)
+        REAL(DP) :: log_lms_step, llms_rng(2)
+        INTEGER :: L, I
+        L=SIZE(lms)
+        llms_rng(1)=LOG(lms_min)
+        llms_rng(2)=LOG(lms_max)
+        log_lms_step= (llms_rng(2)-llms_rng(1))/(L-1)
+        DO I=1, L
+            lms(I)=EXP(llms_rng(1)+(I-1)*log_lms_step)
+        ENDDO
+    ENDSUBROUTINE
+     
     SUBROUTINE CALC_CURVATURE_SPLINES(lms, k_curv, kk_max, lms_opt )
         REAL(DP), INTENT(IN) :: lms(:),  k_curv(SIZE(lms), 1)
         REAL(DP), INTENT(INOUT) :: kk_max, lms_opt
@@ -298,9 +335,9 @@ CONTAINS
 
         g0=opt_inpt%mf_grad_loc+lambda*opt_inpt%stab_grad_loc
 
-        g0=-g0
         CALL GET_P_FOR_LIN_PROBLEM(opt_inpt, lambda, g0,  p, q)
-        g0=-g0
+        p=-p
+        q=-q
 
 
         CALL DISTRIBUTED_DOT_PRODUCT(p, q, pBp, opt_inpt%inv_problem%mpi)

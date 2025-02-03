@@ -628,7 +628,6 @@ CONTAINS
     SUBROUTINE LOAD_INVERSION_INPUT(run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (fson_value), POINTER :: pinv, pinv2
-        CHARACTER(len=:), ALLOCATABLE :: str 
         REAL(DP), ALLOCATABLE :: tmp(:)
         CALL FSON_GET(run_data%input_data, "Inversion", pinv)
         IF (.NOT. ASSOCIATED(pinv)) RETURN
@@ -650,7 +649,12 @@ CONTAINS
             CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda", tmp )
             run_data%inv_input%lambda2=tmp(1:2)
             IF (SIZE(tmp)>2) THEN
-                run_data%inv_input%N_lambda=NINT(tmp(3))
+                run_data%inv_input%lambda=tmp(3)
+            ELSE
+                run_data%inv_input%lambda=SQRT(PRODUCT(run_data%inv_input%lambda2))
+            ENDIF
+            IF (SIZE(tmp)>3) THEN
+                run_data%inv_input%N_lambda=NINT(tmp(4))
             ELSE
                 run_data%inv_input%N_lambda=DEFAULT_N_LAMBDA
             ENDIF
@@ -762,9 +766,6 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Weight by gradient", run_data%inv_input%w_by_grad)
         CALL SET_IF_DEFINED(pinv, "Scale by depth", run_data%inv_input%w_by_depths)
         CALL SET_IF_DEFINED(pinv, "Stabilizer weights z power", run_data%inv_input%stab_w_by_depths)
-        run_data%inv_input%lambda_rng=run_data%inv_input%lambda
-        CALL SET_IF_DEFINED(pinv, "Lambda at bottom", run_data%inv_input%lambda_rng)
-        run_data%inv_input%lambda_rng=run_data%inv_input%lambda_rng/run_data%inv_input%lambda
         
         CALL SET_IF_DEFINED(pinv, "M parametrization", run_data%inv_input%sigma2m)
         SELECTCASE(run_data%inv_input%sigma2m) 

@@ -78,6 +78,11 @@ CONTAINS
             inv_problem%fwd_problem%run_data%inv_input%m_hess_type=INIT_HESS_M_OL
             CALL PRINTF_LOG("The L-curve based strategy will be used to find optima lambda from: ", &
                inv_problem%lambda_rng )
+           inv_problem%lambda_def=run_data_in%inv_input%lambda
+           IF (inv_problem%lambda_def >  R_ZERO ) THEN 
+               CALL PRINTF_LOG("If something wrong happens with  optimal lambda search, lambda will be set to: ", &
+                   inv_problem%lambda_def )
+           ENDIF
         ENDIF
         inv_problem%store_grad=run_data_in%inv_input%store_grad
 
