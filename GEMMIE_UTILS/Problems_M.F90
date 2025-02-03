@@ -66,7 +66,7 @@ MODULE PROBLEMS_MODULE
         REAL(DP), ALLOCATABLE :: D_E(:,:,:)
         REAL(DP), ALLOCATABLE :: DD_E(:,:,:)
 
-        REAL(DP) :: lambda=R_ZERO
+        REAL(DP) :: lambda=-R_ONE
         REAL(DP) :: lambda_rng(2)=-R_ONE
         INTEGER  :: N_lambda=1
         REAL(DP) :: stab_val=R_ZERO

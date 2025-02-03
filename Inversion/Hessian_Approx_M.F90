@@ -238,6 +238,11 @@ CONTAINS
             lms_opt=lms(Nlm)
             kk_max=k_curv(Nlm)
         ENDIF
+
+        IF (kk_max <R_ZERO .AND. opt_inpt%inv_problem%lambda>R_ZERO) THEN
+            lms_opt=opt_inpt%inv_problem%lambda
+            CALL LOGGER_WRN('Fallback to preset lambda !!')
+        ENDIF
         
         CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
             mf_est, stab_est, p_ls, grad)
@@ -294,10 +299,8 @@ CONTAINS
         g0=opt_inpt%mf_grad_loc+lambda*opt_inpt%stab_grad_loc
 
         g0=-g0
-        opt_inpt%lambda_c=lambda
-        CALL SOLVE_EQ_FOR_HESS_FACTOR(opt_inpt, -1, g0,  q)
-        CALL CALC_SEARCH_DIRECTION(opt_inpt%dlbfgs, p, .FALSE., q)
-        p=-p
+        CALL GET_P_FOR_LIN_PROBLEM(opt_inpt, lambda, g0,  p, q)
+        g0=-g0
 
 
         CALL DISTRIBUTED_DOT_PRODUCT(p, q, pBp, opt_inpt%inv_problem%mpi)
@@ -360,7 +363,7 @@ CONTAINS
             l=SQRT(lms(I)**2*stab(0)**2+mf2**2)
             !k_curv(I)=d/l**3/ABS(stab(1))
             k_curv(I)=-d/l**3/stab(1)
-            IF (d <R_ZERO .OR. k_curv(I) < k_max/R_TWO) THEN
+            IF (k_curv(I) <R_ZERO .OR. k_curv(I) < k_max/R_TWO) THEN
                 N_lm=I
                 EXIT LOOP_LMS
             ENDIF
