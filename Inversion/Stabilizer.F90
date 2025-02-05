@@ -45,6 +45,9 @@ MODULE STABILIZERS_MODULE
     PUBLIC :: CALCULATE_STABILIZER
     PUBLIC :: MULT_STAB_HESSIAN_TO_VECTOR
     PUBLIC :: PREPARE_STAB_INPUT
+
+
+    PUBLIC :: CHECK_CALCULATE_STABILIZER
 CONTAINS
 
     SUBROUTINE CALCULATE_STABILIZER_CART(m_data, stab_data, Anomaly, stab, stab_grad)
@@ -74,17 +77,22 @@ CONTAINS
                 STOP 26 
         ENDSELECT
        
-        IF (ASSOCIATED(stab_data%mpi)) THEN 
-            CALL GET_SUM(stab, stab_data%mpi)
-            CALL GET_ARRAY_SUM(stab_grad, stab_data%mpi)
+        IF (stab_data%stab_kind/=STAB_M_DIFF_NORM) THEN
+            IF (ASSOCIATED(stab_data%mpi)) THEN 
+                CALL GET_SUM(stab, stab_data%mpi)
+                CALL GET_ARRAY_SUM(stab_grad, stab_data%mpi)
+            ENDIF
         ENDIF
 
         stab=stab*stab_data%stab_params(2, stab_data%stab_kind)
         stab_grad=stab_grad*stab_data%stab_params(2, stab_data%stab_kind)
-        stab_data%hess_diag_corr=stab_grad
-        CALL CALC_HESS_DIAG_CORR(m_data, stab_data%sg_smooth, &
-            stab_data%hess_pd, stab_data%hess_diag_corr)
-        CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, stab_data%sg_smooth, stab_grad)
+
+        IF (stab_data%stab_kind/=STAB_M_DIFF_NORM) THEN
+            stab_data%hess_diag_corr=stab_grad
+            CALL CALC_HESS_DIAG_CORR(m_data, stab_data%sg_smooth, &
+                stab_data%hess_pd, stab_data%hess_diag_corr)
+            CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, stab_data%sg_smooth, stab_grad)
+        ENDIF
 
 
     ENDSUBROUTINE
@@ -114,6 +122,10 @@ CONTAINS
 
         REAL(DP) :: check_B(3)
         INTEGER :: I
+        IF (stab_data%stab_kind==STAB_M_DIFF_NORM) THEN
+            v_out=R_TWO*v_in*stab_data%stab_params(2, stab_data%stab_kind)
+            RETURN
+        ENDIF
         
         CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
         
@@ -181,7 +193,11 @@ CONTAINS
             stab_data%Ny2=SIZE(m_data%mask, 3)
         ENDIF
 
-        CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg)
+        IF (stab_data%stab_kind /=  STAB_M_DIFF_NORM) THEN
+            CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg)
+        ELSE
+            stab_data%lsg=m_data%m
+        ENDIF
         
         IF ( .NOT. ALLOCATED(stab_data%hess_diag_corr)) THEN 
             ALLOCATE(stab_data%hess_diag_corr(m_data%L))

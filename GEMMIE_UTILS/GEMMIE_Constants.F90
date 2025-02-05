@@ -415,6 +415,9 @@ MODULE GEMMIE_CONSTANTS
     INTEGER, PARAMETER :: M_AS_LOG_SIGMA = 0
     INTEGER, PARAMETER :: M_AS_LOG_RT_SIGMA = 1
     INTEGER, PARAMETER :: M_AS_LOG_RT_LOG_SIGMA = 2
+    
+    INTEGER, PARAMETER :: L_CURVATURE = 1
+    INTEGER, PARAMETER :: L_SLOPE = 2
 !------------------------------------------------------------------------!
 
     CHARACTER(len=*), PARAMETER :: HDF5_COND_NAME="Conductivity"

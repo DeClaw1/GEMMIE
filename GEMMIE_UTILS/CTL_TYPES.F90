@@ -176,6 +176,7 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: lambda2(2)=-R_ONE
         INTEGER  :: N_lambda=1
         REAL(DP) :: k_curv_stop=5.0_DP
+        INTEGER :: alg_type=L_CURVATURE
 
         REAL(DP) :: grad_threshold=1E-12_DP
         REAL(DP) :: misfit_tot_th=0.5_DP

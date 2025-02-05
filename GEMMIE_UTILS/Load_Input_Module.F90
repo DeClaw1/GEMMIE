@@ -645,6 +645,7 @@ CONTAINS
         CALL FSON_GET(pinv, "Final model", run_data%inv_input%final_model_file)
         CALL ADD_INPUT_DIR(run_data%solver%OUTPUT_DIR, run_data%inv_input%final_model_file)
 
+        CALL FSON_GET(pinv, "Lambda", pinv2)
         IF ( IS_ARRAY_VALUE(pinv, "Lambda")) THEN
             CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda", tmp )
             run_data%inv_input%lambda2=tmp(1:2)
@@ -661,6 +662,19 @@ CONTAINS
             IF (SIZE(tmp)>4) THEN
                 run_data%inv_input%k_curv_stop=tmp(5)
             ENDIF
+        ELSEIF (IS_STRUCTURE(pinv, "Lambda")) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv2, "Min", "Lambda min", &
+                run_data%inv_input%lambda2(1))
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv2, "Max", "Lambda max", &
+                run_data%inv_input%lambda2(2))
+
+            run_data%inv_input%lambda=SQRT(PRODUCT(run_data%inv_input%lambda2))
+            CALL SET_IF_DEFINED(pinv2, "Default", run_data%inv_input%lambda)
+            run_data%inv_input%N_lambda=DEFAULT_N_LAMBDA
+            CALL SET_IF_DEFINED(pinv2, "N", run_data%inv_input%N_lambda)
+
+            CALL SET_IF_DEFINED(pinv2, "Method", run_data%inv_input%alg_type)
+            CALL SET_IF_DEFINED(pinv2, "Threshold", run_data%inv_input%k_curv_stop)
         ELSE
             CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
         ENDIF

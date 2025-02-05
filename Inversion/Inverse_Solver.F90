@@ -753,7 +753,7 @@ CONTAINS
         CALL CALCULATE_STABILIZER(inv_problem)
         tmp=inv_problem%lambda*inv_problem%stab_val
         IF (PRESENT(prev_f)) THEN
-            IF (tmp > prev_f ) THEN
+            IF (tmp > prev_f .AND. ANY(inv_problem%lambda_rng <R_ZERO) ) THEN
                 CALL PRINTF_LOG('Stabilization term is larger than target function value at previous step:', &
                     [  tmp, prev_f])
                 inv_problem%t_func=tmp
@@ -915,7 +915,8 @@ CONTAINS
         CALL UPDATE_SIGA_BY_NODE_0(inv_problem)
         CALL CALCULATE_STABILIZER(inv_problem)
         m3=inv_problem%stab_val
-        
+
+
 
         IF (inv_problem%mpi%master) THEN
 

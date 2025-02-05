@@ -554,12 +554,19 @@ CONTAINS
 
                 IF ( init_ref ) THEN
                     CALL BROADCAST(inv_problem%m_data%m, mpi)
-                    CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%m, inv_problem%m_data%tf_op, &
-                        inv_problem%stab_data%sg_smooth,  inv_problem%stab_data%lsg_ref)
+
+                    IF (inv_problem%stab_data%stab_kind /=  STAB_M_DIFF_NORM) THEN
+                        CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%m, inv_problem%m_data%tf_op, &
+                            inv_problem%stab_data%sg_smooth,  inv_problem%stab_data%lsg_ref)
+                    ELSE
+                        inv_problem%stab_data%lsg_ref=inv_problem%m_data%m
+                    ENDIF
                 ELSE
                     CALL BROADCAST(inv_problem%stab_data%lsg_ref, mpi)
-                    CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%tf_op, &
-                        inv_problem%stab_data%sg_smooth, inv_problem%stab_data%lsg_ref)
+                    IF (inv_problem%stab_data%stab_kind /=  STAB_M_DIFF_NORM) THEN
+                        CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%tf_op, &
+                            inv_problem%stab_data%sg_smooth, inv_problem%stab_data%lsg_ref)
+                    ENDIF
                 ENDIF
             ENDIF
 

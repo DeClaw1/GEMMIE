@@ -205,8 +205,22 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-
     SUBROUTINE FIND_L_CURVE_BASED_LAMBDA_AND_LS_DIR(opt_inpt, lms_opt, p_ls, grad)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(OUT) :: lms_opt
+        REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
+        IF (opt_inpt%inv_inpt%alg_type == L_CURVATURE) THEN
+            CALL FIND_LAMBDA_AND_LS_DIR_BY_CURVATURE(opt_inpt, lms_opt, p_ls, grad)
+        ELSEIF (opt_inpt%inv_inpt%alg_type == L_SLOPE) THEN
+            CALL FIND_LAMBDA_AND_LS_DIR_BY_SLOPE(opt_inpt, lms_opt, p_ls, grad)
+        ELSE
+            CALL PRINTF_ERR('Unsupported type of algorithm for lambda optimal', &
+                opt_inpt%inv_inpt%alg_type)
+            STOP 33
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE FIND_LAMBDA_AND_LS_DIR_BY_CURVATURE(opt_inpt, lms_opt, p_ls, grad)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
         REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
@@ -251,6 +265,52 @@ CONTAINS
         tf_est=mf_est+lms_opt*stab_est
         CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk_max, &
            mf_est, stab_est, tf_est ])
+
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
+    ENDSUBROUTINE
+    
+    SUBROUTINE FIND_LAMBDA_AND_LS_DIR_BY_SLOPE(opt_inpt, lms_opt, p_ls, grad)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(OUT) :: lms_opt
+        REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
+        REAL(DP) :: lms(opt_inpt%inv_problem%N_lambda+1)
+        REAL(DP) :: k(opt_inpt%inv_problem%N_lambda+1)
+        REAL(DP) :: mf_est, stab_est, tf_est, kk_opt
+        INTEGER, PARAMETER :: K_DEPTHS=3
+        INTEGER :: L, Nlm, N_lms, J
+        N_lms=opt_inpt%inv_problem%N_lambda
+        L=N_lms+1
+
+        CALL PREPARE_LMS_SET_BY_RNG(&
+            opt_inpt%inv_problem%lambda_rng(1), &
+            opt_inpt%inv_problem%lambda_rng(2), &
+            lms)
+
+        CALL REDISTRIBUTE_GRADS(opt_inpt)
+
+        CALL CALC_L_CURVE_SLOPE_FOR_LMS(opt_inpt, lms,  k, Nlm)
+
+        
+        IF (Nlm > 2) THEN 
+            DO J=1, K_DEPTHS-1
+                k=-ABS(k-R_ONE)
+                CALL PREPARE_LMS_SET_BY_K_CURV(k, Nlm, lms)
+                CALL CALC_L_CURVE_SLOPE_FOR_LMS(opt_inpt, lms,  k, Nlm)
+            ENDDO
+            lms(1:Nlm)=LOG(lms(1:Nlm))
+            CALL CALC_SLOPE_SPLINES(lms(1:Nlm), k(1:Nlm), kk_opt, lms_opt )
+        ELSE
+            lms_opt=lms(Nlm)
+            kk_opt=k(Nlm)
+        ENDIF
+        
+        CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
+            mf_est, stab_est, p_ls, grad)
+        
+        tf_est=mf_est+lms_opt*stab_est
+        CALL PRINTF_LOG ("Slope: ", [lms_opt, kk_opt, &
+           mf_est, stab_est, tf_est, lms_opt*stab_est ])
 
         CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
         CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
@@ -307,6 +367,37 @@ CONTAINS
             kk=POLY_3(lm0, lms(I0:I0+1), C(I0,:, 1))
             IF (kk > kk_max) THEN
                 kk_max=kk
+                lms_opt=lm0
+            ENDIF
+            lm0=lm0+dlm
+        ENDDO
+        lms_opt=EXP(lms_opt)
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALC_SLOPE_SPLINES(lms, k, kk_opt, lms_opt )
+        REAL(DP), INTENT(IN) :: lms(:),  k(SIZE(lms), 1)
+        REAL(DP), INTENT(INOUT) :: kk_opt, lms_opt
+        REAL(DP) :: C(SIZE(lms)-1, 0:3, 1)
+        INTEGER, PARAMETER :: N_lm=100
+        INTEGER :: N, I0
+        REAL(DP) :: lm0, dlm, kk, kk1, kk_opt1
+        N=SIZE(lms)
+        CALL GET_SPLINE_COEFFS(lms, k, N-1, C)
+        dlm=(lms(2)-lms(1))/N_lm
+        lm0=lms(1)
+
+        I0=MAXLOC(k(:, 1), 1)
+        kk_opt=k(I0, 1)
+        kk_opt1=HUGE(R_ONE)
+        lms_opt=lms(I0)
+
+        DO WHILE (lm0 <= lms(N))
+            I0 = BINARY_SEARCH(lm0, lms)
+            kk=POLY_3(lm0, lms(I0:I0+1), C(I0,:, 1))
+            kk1=ABS(kk-R_ONE)
+            IF (kk1 < kk_opt1) THEN
+                kk_opt=kk
+                kk_opt1=kk1
                 lms_opt=lm0
             ENDIF
             lm0=lm0+dlm
@@ -406,6 +497,62 @@ CONTAINS
                 EXIT LOOP_LMS
             ENDIF
             k_max=MAX(k_max, k_curv(I))
+        ENDDO LOOP_LMS
+
+        CALL FREE_GEMMIE_BUFFER(p1)
+        CALL FREE_GEMMIE_BUFFER(p0)
+        CALL FREE_GEMMIE_BUFFER(B_stab_p0)
+        CALL FREE_GEMMIE_BUFFER(g)
+        CALL FREE_GEMMIE_BUFFER(work)
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALC_L_CURVE_SLOPE_FOR_LMS(opt_inpt, lms,  k, N_lm)
+        TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
+        REAL(DP), INTENT(IN) :: lms(:)
+        REAL(DP), INTENT(INOUT) :: k(:)
+        INTEGER, INTENT(OUT) :: N_lm
+        REAL(DP), POINTER ::  g(:), B_stab_p0(:)
+        REAL(DP), POINTER ::  p0(:), p1(:), work(:)
+        REAL(DP) :: pBp, pStabp, pg, mf2, stab, kk_min, kk1
+        INTEGER :: N, I
+        CHARACTER(LEN=*),PARAMETER  :: K_FMT='(A14, 4ES17.8E3)'
+        CHARACTER(len=(14+5*17)) :: curve_log
+        N=SIZE(opt_inpt%grad_loc)
+
+        CALL ALLOCATE_GEMMIE_BUFFER(N, work)
+        CALL ALLOCATE_GEMMIE_BUFFER(N, g)
+        CALL ALLOCATE_GEMMIE_BUFFER(N, B_stab_p0)
+        
+        CALL ALLOCATE_GEMMIE_BUFFER(N, p0)
+        CALL ALLOCATE_GEMMIE_BUFFER(N, p1)
+
+        N_lm=SIZE(lms)
+        kk_min=HUGE(R_ONE)
+        WRITE(curve_log, '(A14, 5A17)') 'K info:', 'lambda', 'misfit2', 'stabilizer', 'k'
+        CALL LOGGER(curve_log)
+        LOOP_LMS: DO I=1, SIZE(lms)
+            g=-opt_inpt%mf_grad_loc-lms(I)*opt_inpt%stab_grad_loc
+
+            CALL GET_P_FOR_LIN_PROBLEM(opt_inpt, lms(I), g,  p0, work)
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, work, pBp, opt_inpt%inv_problem%mpi)
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, opt_inpt%mf_grad_loc, pg, opt_inpt%inv_problem%mpi)
+            mf2=opt_inpt%inv_problem%resp_misfit2+ pg+pBp/R_TWO
+
+            CALL MULT_STAB_HESSIAN_TO_V(opt_inpt%inv_problem, p0, B_stab_p0, R_ONE)
+
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, B_stab_p0, pStabp, opt_inpt%inv_problem%mpi)
+            CALL DISTRIBUTED_DOT_PRODUCT(p0, opt_inpt%stab_grad_loc, pg, opt_inpt%inv_problem%mpi)
+            stab=opt_inpt%inv_problem%stab_val+ pg + pStabp/R_TWO
+
+            k(I)=mf2/(lms(I)*stab)
+            kk1=ABS(k(I)-R_ONE)
+            WRITE(curve_log, K_FMT) 'K info:', lms(I), mf2, stab, k(I)
+            CALL LOGGER(curve_log)
+            IF ( kk1 > kk_min*opt_inpt%inv_inpt%k_curv_stop) THEN
+                N_lm=I
+                EXIT LOOP_LMS
+            ENDIF
+            kk_min=MIN(kk_min, kk1)
         ENDDO LOOP_LMS
 
         CALL FREE_GEMMIE_BUFFER(p1)
