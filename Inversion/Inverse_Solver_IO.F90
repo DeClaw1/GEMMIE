@@ -76,7 +76,7 @@ CONTAINS
         IF (ALL(run_data_in%inv_input%lambda2 > R_ZERO)) THEN
             inv_problem%fwd_problem%run_data%inv_input%hess_type=HESSIAN_FACTR
             inv_problem%fwd_problem%run_data%inv_input%m_hess_type=INIT_HESS_M_OL
-            CALL PRINTF_LOG("The L-curve based strategy will be used to find optima lambda from: ", &
+            CALL PRINTF_LOG("The L-curve based strategy will be used to find optimal lambda from: ", &
                inv_problem%lambda_rng )
            inv_problem%lambda_def=run_data_in%inv_input%lambda
            IF (inv_problem%lambda_def >  R_ZERO ) THEN 

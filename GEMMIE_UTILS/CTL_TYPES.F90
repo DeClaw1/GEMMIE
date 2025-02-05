@@ -172,8 +172,10 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)
         REAL(DP) :: lambda=-R_ONE
+
         REAL(DP) :: lambda2(2)=-R_ONE
         INTEGER  :: N_lambda=1
+        REAL(DP) :: k_curv_stop=5.0_DP
 
         REAL(DP) :: grad_threshold=1E-12_DP
         REAL(DP) :: misfit_tot_th=0.5_DP

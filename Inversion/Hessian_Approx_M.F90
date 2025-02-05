@@ -214,7 +214,7 @@ CONTAINS
         REAL(DP) :: k_curv(opt_inpt%inv_problem%N_lambda+1)
         REAL(DP) :: mf_est, stab_est, tf_est, kk_max
         INTEGER, PARAMETER :: K_DEPTHS=3
-        INTEGER :: I, L, Nlm, N_lms, J
+        INTEGER :: L, Nlm, N_lms, J
         N_lms=opt_inpt%inv_problem%N_lambda
         L=N_lms+1
 
@@ -227,17 +227,11 @@ CONTAINS
 
         CALL CALC_CURVATURES_FOR_LMS(opt_inpt, lms,  k_curv, Nlm)
 
-        DO I=1, Nlm
-            CALL PRINTF_LOG('L curve:', [lms(I), k_curv(I)])
-        ENDDO
         
         IF (Nlm > 2) THEN 
             DO J=1, K_DEPTHS-1
                 CALL PREPARE_LMS_SET_BY_K_CURV(k_curv, Nlm, lms)
                 CALL CALC_CURVATURES_FOR_LMS(opt_inpt, lms,  k_curv, Nlm)
-                DO I=1, Nlm
-                    CALL PRINTF_LOG('L curve:', [lms(I), k_curv(I)])
-                ENDDO
             ENDDO
             lms(1:Nlm)=LOG(lms(1:Nlm))
             CALL CALC_CURVATURE_SPLINES(lms(1:Nlm), k_curv(1:Nlm), kk_max, lms_opt )
@@ -363,6 +357,8 @@ CONTAINS
         REAL(DP) :: pBp, pStabp, pg, mf2, stab(0:1) 
         REAL(DP) :: d, l, k_max  
         INTEGER :: N, I
+        CHARACTER(LEN=*),PARAMETER  :: L_CURVE_FMT='(A14, 5ES17.8E3)'
+        CHARACTER(len=(14+5*17)) :: curve_log
         N=SIZE(opt_inpt%grad_loc)
 
         CALL ALLOCATE_GEMMIE_BUFFER(N, work)
@@ -374,6 +370,9 @@ CONTAINS
 
         k_max=-HUGE(R_ONE)
         N_lm=SIZE(lms)
+        WRITE(curve_log, '(A14, 5A17)') 'L-curve info:', 'lambda', 'misfit2', &
+            'stabilizer', 'curvature' , ' dstab/dlambda'
+        CALL LOGGER(curve_log)
         LOOP_LMS: DO I=1, SIZE(lms)
             g=-opt_inpt%mf_grad_loc-lms(I)*opt_inpt%stab_grad_loc
 
@@ -398,9 +397,11 @@ CONTAINS
             d=stab(0)*mf2*(lms(I)*stab(1)*mf2&
                 +stab(0)*mf2+lms(I)**2*stab(0)*stab(1))
             l=SQRT(lms(I)**2*stab(0)**2+mf2**2)
-            !k_curv(I)=d/l**3/ABS(stab(1))
-            k_curv(I)=-d/l**3/stab(1)
-            IF (k_curv(I) <R_ZERO .OR. k_curv(I) < k_max/R_TWO) THEN
+            k_curv(I)=R_TWO*d/l**3/ABS(stab(1))
+
+            WRITE(curve_log, L_CURVE_FMT) 'L-curve info:', lms(I), mf2, stab(0), k_curv(I), stab(1)
+            CALL LOGGER(curve_log)
+            IF (k_curv(I) <R_ZERO .OR. k_curv(I) < k_max/opt_inpt%inv_inpt%k_curv_stop) THEN
                 N_lm=I
                 EXIT LOOP_LMS
             ENDIF

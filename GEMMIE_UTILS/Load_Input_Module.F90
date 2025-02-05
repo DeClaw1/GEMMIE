@@ -658,6 +658,9 @@ CONTAINS
             ELSE
                 run_data%inv_input%N_lambda=DEFAULT_N_LAMBDA
             ENDIF
+            IF (SIZE(tmp)>4) THEN
+                run_data%inv_input%k_curv_stop=tmp(5)
+            ENDIF
         ELSE
             CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
         ENDIF

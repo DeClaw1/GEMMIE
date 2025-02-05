@@ -45,11 +45,12 @@ CONTAINS
         TYPE (VALS_LIST_STRING) :: st_names_obs
         TYPE (LIST_ELEM_STRING), POINTER :: p
         INTEGER :: U
-        INTEGER :: I
-        CALL CALC_RESPONSES_DIFFERENCES(fin_obs, fin_mod, Rtp, &
+        INTEGER :: I, N_resp
+        CALL CALC_NRMS(fin_obs, fin_mod, Rtp, &
             rms_per_freq, freqs_un, rms_per_site, st_names_obs, coords, &
-            rms)
+            rms, N_resp)
         CALL PRINTF_LOG('Total nRMS:', rms)
+        CALL PRINTF_LOG('Number of responses:', N_resp)
         U=OPEN_FOR_WRITE('RMS_per_freq_'//TRIM(fout))
         DO I=1, SIZE(freqs_un)
             WRITE(U, FMT='(G25.15 G25.15)') freqs_un(I), rms_per_freq(I)
@@ -64,8 +65,8 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE CALC_RESPONSES_DIFFERENCES(fin_obs, fin_mod, Rtp, rms_per_freq, freqs_un, &
-            rms_per_site, st_names_obs, coords_obs, rms)
+    SUBROUTINE CALC_NRMS(fin_obs, fin_mod, Rtp, rms_per_freq, freqs_un, &
+            rms_per_site, st_names_obs, coords_obs, rms, N_resp)
         CHARACTER(len=*),  INTENT(IN) :: fin_obs, fin_mod
         INTEGER, INTENT(IN) :: Rtp
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: rms_per_freq(:)
@@ -73,6 +74,7 @@ CONTAINS
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: rms_per_site(:)
         TYPE (VALS_LIST_STRING), INTENT(OUT) :: st_names_obs
         REAL(DP), INTENT(OUT) :: rms
+        INTEGER , INTENT(OUT) :: N_resp
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: coords_obs(:,:)
         TYPE(STATION_TYPE), ALLOCATABLE :: Stations_obs(:)
         TYPE(STATION_TYPE), ALLOCATABLE :: Stations_mod(:)
@@ -126,7 +128,7 @@ CONTAINS
             vals_mod, rms_per_freq, freqs_un, rms)
         CALL CALC_RMS_PER_SITE(st_codes_obs, vals_obs, w_obs, &
             vals_mod, rms_per_site, st_codes_un)
-
+        N_resp=SIZE(vals_obs)
     ENDSUBROUTINE
     
     SUBROUTINE CALC_RMS_PER_FREQ(freqs, vals_obs, w_obs, vals_mod, rms_per_freq, freqs_un, rms)
