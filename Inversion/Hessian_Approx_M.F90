@@ -209,15 +209,32 @@ CONTAINS
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         REAL(DP), INTENT(OUT) :: lms_opt
         REAL(DP), INTENT(INOUT) :: p_ls(:), grad(:)
+        REAL(DP) :: lms_cur, lms_slp, mf_est, stab_est,tf_est
+
+
+        CALL REDISTRIBUTE_GRADS(opt_inpt)
         IF (opt_inpt%inv_inpt%alg_type == L_CURVATURE) THEN
             CALL FIND_LAMBDA_AND_LS_DIR_BY_CURVATURE(opt_inpt, lms_opt, p_ls, grad)
         ELSEIF (opt_inpt%inv_inpt%alg_type == L_SLOPE) THEN
             CALL FIND_LAMBDA_AND_LS_DIR_BY_SLOPE(opt_inpt, lms_opt, p_ls, grad)
+        ELSEIF (opt_inpt%inv_inpt%alg_type == L_SC) THEN
+            CALL FIND_LAMBDA_AND_LS_DIR_BY_CURVATURE(opt_inpt, lms_cur, p_ls, grad)
+            CALL FIND_LAMBDA_AND_LS_DIR_BY_SLOPE(opt_inpt, lms_slp, p_ls, grad)
+            lms_opt=SQRT(lms_cur*lms_slp)
+            CALL CALC_APPROX_MISFIT_LIN_PROBLEM(opt_inpt, lms_opt, &
+                mf_est, stab_est, p_ls, grad)
+
+            tf_est=mf_est+lms_opt*stab_est
+            CALL PRINTF_LOG ("For 'optimal' lambda: ", [lms_opt,  &
+                mf_est, stab_est, tf_est, lms_cur, lms_slp ])
+
         ELSE
             CALL PRINTF_ERR('Unsupported type of algorithm for lambda optimal', &
                 opt_inpt%inv_inpt%alg_type)
             STOP 33
         ENDIF
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
+        CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
     ENDSUBROUTINE
 
     SUBROUTINE FIND_LAMBDA_AND_LS_DIR_BY_CURVATURE(opt_inpt, lms_opt, p_ls, grad)
@@ -237,7 +254,6 @@ CONTAINS
             opt_inpt%inv_problem%lambda_rng(2), &
             lms)
 
-        CALL REDISTRIBUTE_GRADS(opt_inpt)
 
         CALL CALC_CURVATURES_FOR_LMS(opt_inpt, lms,  k_curv, Nlm)
 
@@ -266,8 +282,6 @@ CONTAINS
         CALL PRINTF_LOG ("Max Curvature: ", [lms_opt, kk_max, &
            mf_est, stab_est, tf_est ])
 
-        CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
-        CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
     ENDSUBROUTINE
     
     SUBROUTINE FIND_LAMBDA_AND_LS_DIR_BY_SLOPE(opt_inpt, lms_opt, p_ls, grad)
@@ -287,7 +301,6 @@ CONTAINS
             opt_inpt%inv_problem%lambda_rng(2), &
             lms)
 
-        CALL REDISTRIBUTE_GRADS(opt_inpt)
 
         CALL CALC_L_CURVE_SLOPE_FOR_LMS(opt_inpt, lms,  k, Nlm)
 
@@ -312,8 +325,6 @@ CONTAINS
         CALL PRINTF_LOG ("Slope: ", [lms_opt, kk_opt, &
            mf_est, stab_est, tf_est, lms_opt*stab_est ])
 
-        CALL FREE_GEMMIE_BUFFER(opt_inpt%mf_grad_loc)
-        CALL FREE_GEMMIE_BUFFER(opt_inpt%stab_grad_loc)
     ENDSUBROUTINE
    
     SUBROUTINE PREPARE_LMS_SET_BY_K_CURV(k_curv, Nlm, lms)
