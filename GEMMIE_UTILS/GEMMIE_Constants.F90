@@ -418,6 +418,7 @@ MODULE GEMMIE_CONSTANTS
     
     INTEGER, PARAMETER :: L_CURVATURE = 1
     INTEGER, PARAMETER :: L_SLOPE = 2
+    INTEGER, PARAMETER :: L_SC = 3
 !------------------------------------------------------------------------!
 
     CHARACTER(len=*), PARAMETER :: HDF5_COND_NAME="Conductivity"
