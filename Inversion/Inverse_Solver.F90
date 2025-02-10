@@ -396,6 +396,7 @@ CONTAINS
             ELSE
                 CALL ALLOCATE_LBFGS_ARRAYS(L_mem, L, SIZE(X), &
                     opt_inpt%dlbfgs) 
+                opt_inpt%dlbfgs%xk=x
             ENDIF
 
             CALL SET_HESSIAN_APPROX_PARAMS(inv_problem, opt_inpt%dlbfgs%Mult_H)
@@ -432,7 +433,6 @@ CONTAINS
             ENDIF
 
             inv_problem%fwd_problem%run_data%solver%USE_PREVIOUS_SOL_AS_GUESS=.TRUE.
-            opt_inpt%dlbfgs%xk=x
 
             IF (ALL(inv_problem%lambda_rng  > R_ZERO)) opt_inpt%lambda_opt=.TRUE.
             
@@ -695,7 +695,8 @@ CONTAINS
                 inv_params=>inv_problem%fwd_problem%run_data%inv_input)
             IF (mpi%master) THEN
                 CALL SAVE_GUESS(inv_params%final_model_file, m_data, inv_problem%D_E, &
-                    inv_problem%K_func)  
+                    inv_problem%K_func) 
+               CALL LOGGER('Provisional model has been saved') 
             ENDIF
         ENDASSOCIATE
     ENDSUBROUTINE

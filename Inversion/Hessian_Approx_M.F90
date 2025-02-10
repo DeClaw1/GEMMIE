@@ -735,7 +735,6 @@ CONTAINS
         REAL(DP), INTENT(IN) :: x0(:), g0(:)
         TYPE(OPT_FUNC_DATA), INTENT(INOUT) :: opt_inpt
         INTEGER :: K1
-        IF (opt_inpt%N_it==0 .AND. opt_inpt%dlbfgs%K==0) RETURN
         K1=opt_inpt%dlbfgs%K
         IF (opt_inpt%inv_problem%HESSIAN_TP==HESSIAN_FACTR) THEN
             CALL REPACK_XG(opt_inpt)
@@ -1389,14 +1388,12 @@ CONTAINS
         ENDIF
 
         CALL OPT_LOGGER(U, K_opt, K_fwd, K_ln,  f, g_norm, R_ZERO, alpha, msg)
-
         IF (ASSOCIATED(cb%upd_ptr)) CALL cb%upd_ptr(p_func, x0, grad)
         IF (ASSOCIATED(cb%store)) CALL cb%store(p_func)
 
         OPT_LOOP: DO 
 
             conv=.TRUE.
-        !    CALL cb%get_ls_dir(x0, grad, p_func, p_ls, alpha, theta)
             CALL GET_LINE_SEARCH_DIRECTION(x0, grad, p_opt_func, &
                 p_ls, alpha, theta, f)
 

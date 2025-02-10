@@ -965,9 +965,10 @@ CONTAINS
     SUBROUTINE STORE_LBFGS_TO_DISK_INV2(p )
         CLASS(*), POINTER, INTENT(IN) :: p
         SELECTTYPE (p)
-        TYPE IS (OPT_FUNC_DATA)
+            TYPE IS (OPT_FUNC_DATA)
             CALL SAVE_DLBFGS_STATE(p%dlbfgs, p%inv_problem%mpi,&
                 p%inv_problem%fwd_problem%run_data%inv_input%lbfgs_state_out)
+            CALL LOGGER('LBFGS data has been saved')
         ENDSELECT
     ENDSUBROUTINE
 
