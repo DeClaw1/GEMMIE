@@ -1359,7 +1359,7 @@ CONTAINS
                         IF (.NOT. run_data%Adjoint_problem) THEN
                             IF (run_data%solver%SPHERICAL) THEN
                                 CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
-                                    run_data, D2O_OP_SPH, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+                                    run_data, D2O_OP_SPH, K_op, I_obs_r,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
                             ELSE
                                 CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
                                     run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
@@ -1522,18 +1522,20 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
-            run_data, D2O_OP, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+            run_data, D2O_OP, K_op, I_obs_r,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
-        INTEGER, INTENT(IN) :: K_op
+        INTEGER, INTENT(IN) :: K_op, I_obs_r
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
         LOGICAL, INTENT(IN) :: Apply_to_EJ
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
         TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
 
-        CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
-            fields, EM_TMP, Apply_to_EJ)
+        IF (I_obs_r==1) THEN
+            CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
+                fields, EM_TMP, Apply_to_EJ)
+        ENDIF
 
         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
 
