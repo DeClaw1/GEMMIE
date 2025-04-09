@@ -12,10 +12,10 @@ MODULE STABILIZERS_MODULE
     PRIVATE
 
     TYPE STABILIZER_DATA_TYPE
-        INTEGER :: stab_kind=STAB_GRAD_NORM
+        INTEGER :: stab_kind=STAB_LSG_GRAD_NORM
         LOGICAL :: sg_smooth=.TRUE.
         LOGICAL :: hess_pd=.FALSE.
-        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_INIT_NORM)=R_ONE
+        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LSG_LAP_INIT_NORM)=R_ONE
         REAL(DP)  :: alpha(3)=R_ONE
         REAL(DP), ALLOCATABLE  :: opts(:)
         REAL(DP), ALLOCATABLE :: lsg(:)
@@ -57,14 +57,14 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: stab
         REAL(DP), INTENT(OUT) :: stab_grad(:)
 
-        SELECTCASE (stab_data%stab_kind)
+        SELECTCASE ( ABS(stab_data%stab_kind))
             CASE(STAB_M_DIFF_NORM)
                 CALL CALCULATE_STAB_M_NORM2(stab_data, &
                     stab , stab_grad)
-            CASE(STAB_GRAD_NORM, STAB_GRAD_INIT_NORM)
+            CASE(STAB_LSG_GRAD_NORM, STAB_LSG_GRAD_INIT_NORM)
                 CALL CALCULATE_GRAD_NORM2_CART_LOG(stab_data, Anomaly,&
                     stab, stab_grad)
-            CASE(STAB_LAP_NORM, STAB_LAP_INIT_NORM)
+            CASE(STAB_LSG_LAP_NORM, STAB_LSG_LAP_INIT_NORM)
                 CALL CALCULATE_LAP_NORM2_CART_LOG(stab_data, Anomaly,&
                     stab, stab_grad)
 #ifdef keep_stabs
@@ -84,14 +84,16 @@ CONTAINS
             ENDIF
         ENDIF
 
-        stab=stab*stab_data%stab_params(2, stab_data%stab_kind)
-        stab_grad=stab_grad*stab_data%stab_params(2, stab_data%stab_kind)
+        stab=stab*stab_data%stab_params(2, ABS(stab_data%stab_kind))
+        stab_grad=stab_grad*stab_data%stab_params(2, ABS(stab_data%stab_kind))
 
-        IF (stab_data%stab_kind/=STAB_M_DIFF_NORM) THEN
+        IF (stab_data%stab_kind > STAB_M_DIFF_NORM) THEN
             stab_data%hess_diag_corr=stab_grad
             CALL CALC_HESS_DIAG_CORR(m_data, stab_data%sg_smooth, &
                 stab_data%hess_pd, stab_data%hess_diag_corr)
             CALL GRAD_WRT_LOG_SIGMA_TO_WRT_M(m_data, stab_data%sg_smooth, stab_grad)
+        ELSE
+            stab_data%hess_diag_corr=R_ZERO
         ENDIF
 
 
@@ -121,24 +123,26 @@ CONTAINS
         REAL(DP) :: stab
 
         REAL(DP) :: check_B(3)
-        INTEGER :: I
         IF (stab_data%stab_kind==STAB_M_DIFF_NORM) THEN
             v_out=R_TWO*v_in*stab_data%stab_params(2, stab_data%stab_kind)
             RETURN
         ENDIF
-        
-        CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
+        IF  (stab_data%stab_kind > 0 ) THEN
+            CALL MULT_HESS_TO_VEC_R_FACTOR(m_data, stab_data%sg_smooth, v_in, v_out)
+        ELSE
+            v_out=v_in
+        ENDIF
         
         IF ( .NOT. ALLOCATED(stab_data%work)) THEN
             ALLOCATE(stab_data%work(SIZE(stab_data%hess_diag_corr)))
         ENDIF
 
         stab_data%lsg=v_out
-        SELECTCASE (stab_data%stab_kind)
-            CASE(STAB_GRAD_NORM, STAB_GRAD_INIT_NORM)
+        SELECTCASE ( ABS(stab_data%stab_kind))
+            CASE(STAB_LSG_GRAD_NORM, STAB_LSG_GRAD_INIT_NORM)
                 CALL CALCULATE_GRAD_NORM2_CART_LOG(stab_data, Anomaly,&
                     stab, v_out)
-            CASE(STAB_LAP_NORM, STAB_LAP_INIT_NORM)
+            CASE(STAB_LSG_LAP_NORM, STAB_LSG_LAP_INIT_NORM)
                 CALL CALCULATE_LAP_NORM2_CART_LOG(stab_data, Anomaly,&
                     stab, v_out)
             CASE DEFAULT
@@ -147,13 +151,17 @@ CONTAINS
                 STOP 26 
         ENDSELECT
         
-        v_out=v_out*stab_data%stab_params(2, stab_data%stab_kind)
+        v_out=v_out*stab_data%stab_params(2, ABS(stab_data%stab_kind))
 
         IF (ASSOCIATED(stab_data%mpi)) THEN 
             CALL GET_ARRAY_SUM(v_out, stab_data%mpi)
         ENDIF
         check_B(1)=DOT_PRODUCT(stab_data%lsg, v_out)
-        CALL MULT_HESS_TO_VEC_L_FACTOR(m_data, stab_data%sg_smooth,v_out,  stab_data%work)
+        IF  (stab_data%stab_kind > 0 ) THEN
+            CALL MULT_HESS_TO_VEC_L_FACTOR(m_data, stab_data%sg_smooth,v_out,  stab_data%work)
+        ELSE
+            stab_data%work=v_out
+        ENDIF
         
         check_B(2)=DOT_PRODUCT(v_in, stab_data%work)
 
@@ -193,7 +201,7 @@ CONTAINS
             stab_data%Ny2=SIZE(m_data%mask, 3)
         ENDIF
 
-        IF (stab_data%stab_kind /=  STAB_M_DIFF_NORM) THEN
+        IF (stab_data%stab_kind >  STAB_M_DIFF_NORM) THEN
             CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, stab_data%sg_smooth,  stab_data%lsg)
         ELSE
             stab_data%lsg=m_data%m
