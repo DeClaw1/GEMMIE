@@ -228,12 +228,14 @@ CONTAINS
             N_src=S2O_OP%Nr_src*S2O_OP%IE_OP%Domain%Ntheta
 
             CALL DEALLOCATE_FFT_BUFFERS(S2O_OP)
-            S2O_OP%FFT_calc_dom=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-                3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
+            CALL CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+                3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi, &
+               S2O_OP%FFT_calc_dom)
 
-            S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-                3*S2O_OP%Ntheta_obs_max,&
-                S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
+           CALL CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+               3*S2O_OP%Ntheta_obs_max,&
+               S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi, &
+               S2O_OP%FFT_calc_obs )
         END ASSOCIATE
     ENDSUBROUTINE
 

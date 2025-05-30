@@ -3,7 +3,6 @@ MODULE NESTED_IE_MODULE
     USE GEMMIE_CONSTANTS
     USE LOGGER_MODULE
 
-    USE MPI_UTILITIES_MODULE
     USE MODEL_DATA_MODULE
     USE MASK_MODULE
     USE FIELDS_PROJECTIONS_MODULE
@@ -14,7 +13,7 @@ MODULE NESTED_IE_MODULE
     PRIVATE
 
     TYPE :: NESTED_MODEL_DATA_TYPE
-        TYPE(MODEL_DOMAIN_TYPE) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE) :: m_data
         INTEGER, ALLOCATABLE :: old_mask(:,:,:)
         TYPE( NESTED_MODEL_DATA_TYPE), POINTER :: nested(:)=>NULL()
     ENDTYPE
@@ -32,14 +31,14 @@ CONTAINS
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
         TYPE(NESTED_MODEL_DATA_TYPE), INTENT(INOUT) :: m_tree
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_out
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_out
         INTEGER :: Nm
         Nm=0
         CALL SAVE_MASKS_NIE_REC(m_tree)
 
         CALL PREPARE_MASKS_NIE_REC(run_data, NIE_runs, m_tree, Nm)
-        ALLOCATE(m_out%m(Nm), m_out%u_bnd(Nm), m_out%l_bnd(Nm))
-        m_out%sigma2m=m_tree%m_data%sigma2m
+        ALLOCATE(m_out%m(Nm), m_out%u_bnd_sig(Nm), m_out%l_bnd_sig(Nm))
+        m_out%tf_op%sigma2m=m_tree%m_data%tf_op%sigma2m
         CALL PREPARE_M_VALUES_NIE_REC(m_tree, m_out)
         CALL FINALIZE_MASKS_NIE_REC(Nm, run_data, NIE_runs, m_tree)
     ENDSUBROUTINE
@@ -47,7 +46,7 @@ CONTAINS
    RECURSIVE SUBROUTINE SAVE_MASKS_NIE_REC(m_tree)
         TYPE(NESTED_MODEL_DATA_TYPE), INTENT(INOUT) :: m_tree
         INTEGER :: I
-        CALL UPDATE_SIGMA(m_tree%m_data)
+        CALL M_TO_SIGMA(m_tree%m_data)
         CALL ALLOCATE_SAME_SHAPE(m_tree%m_data%Mask, m_tree%old_mask)
         m_tree%old_mask=m_tree%m_data%Mask
         IF (ASSOCIATED(m_tree%nested)) THEN
@@ -128,7 +127,7 @@ CONTAINS
 
    RECURSIVE SUBROUTINE PREPARE_M_VALUES_NIE_REC(m_tree, m_out)
         TYPE(NESTED_MODEL_DATA_TYPE), INTENT(IN) :: m_tree
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_out
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_out
         INTEGER :: I
         IF (ASSOCIATED(m_tree%nested)) THEN
             DO I=1, SIZE(m_tree%nested)
@@ -139,12 +138,12 @@ CONTAINS
     ENDSUBROUTINE
 
    RECURSIVE SUBROUTINE UPDATE_SIGMA_NIE_REC(m_all, m_tree, run_data, NIE_runs)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_all
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_all
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (NIE_RUN_DATA_TREE), POINTER, INTENT(IN) :: NIE_runs(:)
         TYPE(NESTED_MODEL_DATA_TYPE), INTENT(INOUT) :: m_tree
         INTEGER :: I
-        CALL UPDATE_SIGMA(m_all, m_tree%m_data)
+        CALL M_TO_SIGMA(m_all, m_tree%m_data%siga)
         run_data%siga=m_tree%m_data%siga
         IF (ASSOCIATED(NIE_runs)) THEN
             DO I=1, SIZE(NIE_runs)
@@ -154,19 +153,12 @@ CONTAINS
                     NIE_runs(I)%run_data%siga, run_data%CART_Anomaly, run_data%siga)
             ENDDO
         ENDIF
-        m_all%sigma_min_max(1)=MIN(&
-            m_tree%m_data%sigma_min_max(1), &
-            m_all%sigma_min_max(1))
-
-        m_all%sigma_min_max(2)=MAX(&
-            m_tree%m_data%sigma_min_max(2), &
-            m_all%sigma_min_max(2))
     ENDSUBROUTINE
 
     SUBROUTINE SET_M_VALUES(old_mask, m_data, m_out)
         INTEGER, INTENT(IN) :: old_mask(:,:,:)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(IN) :: m_data
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_out
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_out
         INTEGER ::  Jn, Jo
         INTEGER ::  Iz, Ix, Iy
         DO Iy=1, SIZE(old_mask,3)
@@ -175,9 +167,10 @@ CONTAINS
                     Jn=m_data%Mask(Iz, Ix, Iy)
                     Jo=old_mask(Iz, Ix, Iy)
                     IF (Jn>0) THEN
-                        m_out%u_bnd(Jn)=m_data%u_bnd(Jo)
-                        m_out%l_bnd(Jn)=m_data%l_bnd(Jo)
-                        CALL SIGMA_TO_M(m_data%siga(Iz, Ix, Iy), m_out, Jn, m_out%m(Jn))
+                        m_out%u_bnd_sig(Jn)=m_data%u_bnd_sig(Jo)
+                        m_out%l_bnd_sig(Jn)=m_data%l_bnd_sig(Jo)
+                        CALL LOG_SIGMA_TO_M(&
+                            LOG(m_data%siga(Iz, Ix, Iy)), m_out%tf_op, Jn, m_out%m(Jn))
                     ENDIF
                 ENDDO
             ENDDO

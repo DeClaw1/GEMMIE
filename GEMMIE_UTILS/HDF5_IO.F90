@@ -26,11 +26,20 @@ MODULE HDF5_IO
         MODULE PROCEDURE STORE_FIELD_CMP_3D
     ENDINTERFACE
 #endif
+    
+    CHARACTER(len=*), PUBLIC, PARAMETER :: IE_SOL_DEF='IE_SOL_'
+    CHARACTER(len=*), PUBLIC, PARAMETER :: IE_BKG_DEF='IE_BKG_'
+    CHARACTER(len=*), PUBLIC, PARAMETER :: dsrc='Source_'
+    CHARACTER(len=*), PUBLIC, PARAMETER :: dfwd='FWD_'
+    CHARACTER(len=*), PUBLIC, PARAMETER :: dadj='ADJ_'
+    CHARACTER(len=*), PUBLIC, PARAMETER :: dbkg='BKG_'
+    INTEGER, PARAMETER, PUBLIC :: dname_len=LEN_TRIM(dsrc)&
+        +MAX(LEN_TRIM(dfwd), LEN_TRIM(dadj), LEN_TRIM(dbkg))+4
 
     PUBLIC :: CREATE_FILES_FOR_SRCS
     PUBLIC :: WRITE_NORMAL_FIELDS_FOR_SRCS
-    PUBLIC :: WRITE_E_BKG_FOR_SRCS
-    PUBLIC :: WRITE_E_SOL_FOR_SRCS
+    PUBLIC :: STORE_E_SOL_HDF5
+    PUBLIC :: STORE_E_BKG_HDF5
     PUBLIC :: WRITE_ANOMALOUS_FIELD_FOR_SRCS
     PUBLIC :: LOAD_CONDUCTIVITY!, STORE_CONDUCTIVITY
     PUBLIC :: LOAD_CURRENTS_SPH
@@ -155,21 +164,87 @@ MODULE HDF5_IO
             CALL BARRIER(mpi)
         ENDIF
     ENDSUBROUTINE
-    SUBROUTINE WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, fields,mpi)
+
+    SUBROUTINE STORE_E_BKG_HDF5(run_data, I, mpi, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+        INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=dname_len) :: dname
+        INTEGER(HID_T) :: file_id
+        INTEGER :: L_nm
+        IF (run_data%solver%IO_format/= HDF5_FORMAT) RETURN
+        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) RETURN
+       
+        L_nm=LEN_TRIM(run_data%Sources(I)%output_suffix)
+        L_nm=L_nm+LEN(IE_BKG_DEF)
+
+        ALLOCATE(CHARACTER(len=L_nm) :: fname)
+        fname=IE_BKG_DEF//run_data%Sources(I)%output_suffix
+
+        CALL ADD_DIR_TO_PATH(run_data%solver%OUTPUT_DIR,&
+            fname )
+
+        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
+
+        IF (fields%SPHERICAL) THEN
+            WRITE(dname, "(A, A, I4.4)") dsrc, dbkg, I
+            CALL WRITE_ARRAY(fields%E_bkg_sph, mpi, dname, &
+                file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+        ELSE
+            WRITE(dname, "(A, A, I4.4)") dsrc, dbkg, I
+            CALL WRITE_ARRAY(fields%E_sol_cart, mpi, dname, &
+                file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+        ENDIF
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
 
     ENDSUBROUTINE
-    SUBROUTINE WRITE_E_SOL_FOR_SRCS(run_data, SRC_HASH, fields,mpi)
+    
+    SUBROUTINE STORE_E_SOL_HDF5(run_data, I, mpi,  fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: SRC_HASH
-        TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields(:)
+        INTEGER, INTENT(IN) :: I
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE (FIELDS_CONTAINER), INTENT(IN) :: fields
+        CHARACTER(len=:), ALLOCATABLE :: fname
+        CHARACTER(len=dname_len) :: dname
+        CHARACTER(len=MAX(LEN_TRIM(dfwd), LEN_TRIM(dadj))) :: d_nm
+        INTEGER(HID_T) :: file_id
+        INTEGER :: L_nm
+        IF (run_data%solver%IO_format/= HDF5_FORMAT) RETURN
+        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_3D) RETURN
+        
+        IF ( ALLOCATED(run_data%inv_input) ) THEN
+            ALLOCATE(CHARACTER(len=LEN(run_data%inv_input%ie_sol_out)) :: fname)
+            fname=run_data%inv_input%ie_sol_out
+        ELSE
+            L_nm=LEN_TRIM(run_data%Sources(I)%output_suffix)
+            L_nm=L_nm+LEN(IE_BKG_DEF)
+            ALLOCATE(CHARACTER(len=L_nm) :: fname)
+            fname=IE_SOL_DEF//run_data%Sources(I)%output_suffix
+        ENDIF 
+        CALL ADD_DIR_TO_PATH(run_data%solver%OUTPUT_DIR,&
+            fname )
+        
+        d_nm=dfwd
+        IF (run_data%Adjoint_problem) d_nm=dadj
 
+        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
+        IF (fields%SPHERICAL) THEN
+            WRITE(dname, "(A, A, I4.4)") dsrc, d_nm, I
+            CALL WRITE_ARRAY(fields%E_sol_sph, mpi, dname, &
+                file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+        ELSE
+            WRITE(dname, "(A, A, I4.4)") dsrc, d_nm, I
+            CALL WRITE_ARRAY(fields%E_sol_cart, mpi, dname, &
+                file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+        ENDIF
+
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
 
     ENDSUBROUTINE
+
     SUBROUTINE WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, fields,mpi)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: SRC_HASH
@@ -718,6 +793,21 @@ MODULE HDF5_IO
                         " "//fname)
                 ENDIF
             ENDIF
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE ADD_DIR_TO_PATH(dir, path) 
+        CHARACTER(len=*), INTENT(IN) :: dir
+        CHARACTER(len=:), ALLOCATABLE, INTENT(INOUT) :: path
+        CHARACTER(len=LEN_TRIM(dir)+LEN_TRIM(path)+1) ::fname
+        path=ADJUSTL(path)
+        IF (dir /= "" .AND. path(1:1) /= "/") THEN
+            fname=TRIM(ADJUSTL(dir))//"/"//TRIM(path)
+            DEALLOCATE(path)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(fname))::path)
+            path=TRIM(fname)
+        ELSE
+            fname=path
         ENDIF
     ENDSUBROUTINE
 ENDMODULE

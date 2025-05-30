@@ -21,12 +21,14 @@ PROGRAM REMOVE_HOT_SPOTS
     CHARACTER(len=*), PARAMETER :: flag_input="--input"
     CHARACTER(len=*), PARAMETER :: flag_ref="--ref-sigma"
     CHARACTER(len=*), PARAMETER :: flag_manual="--manual"
-    CHARACTER(len=*), PARAMETER :: flag_nr="--use-new-reference"
+    CHARACTER(len=*), PARAMETER :: flag_nr="--add-new-reference"
     CHARACTER(len=*), PARAMETER :: flag_input_num="--input-num"
     CHARACTER(len=*), PARAMETER :: flag_output="--output"
     CHARACTER(len=*), PARAMETER :: flag_N="--N-hor"
     CHARACTER(len=*), PARAMETER :: flag_Nv="--N-vert"
     CHARACTER(len=*), PARAMETER :: flag_c_th="--threshold"
+    CHARACTER(len=*), PARAMETER :: flag_av="--average"
+    CHARACTER(len=*), PARAMETER :: flag_med="--median"
 
     TYPE INPUT_PARAMS_TYPE
         CHARACTER(len=:), ALLOCATABLE :: model_file, f_out
@@ -38,6 +40,7 @@ PROGRAM REMOVE_HOT_SPOTS
         REAL(DP) :: c_th=LOG(R_TWO)
         LOGICAL  :: new_ref=.FALSE.
         LOGICAL  :: rm_manual=.FALSE.
+        LOGICAL  :: sm_as_med=.TRUE.
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -89,8 +92,8 @@ PROGRAM REMOVE_HOT_SPOTS
 
     CALL SMOOTH_AND_STORE_SIGMA(run_data, mpi, inpt_prms)
     CALL FINALIZE_WORK_WITH_HDF5()
-
     CALL LOGGER("MAALI")
+
 CONTAINS
 
 
@@ -98,32 +101,36 @@ CONTAINS
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
-        TYPE(MODEL_DOMAIN_TYPE) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE) :: m_data
         TYPE(SMOOTHER_DATA) :: filter
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
         REAL(DP), ALLOCATABLE  :: m_ref(:)
         INTEGER :: N_fix
+        LOGICAl :: ref_sig_3d, use_ref
 
-        CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
+        CALL PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref, ref_sig_3d)
+        CALL SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_ref)
         CALL ALLOCATE_SAME_SHAPE(m_data%siga, filter%log_sig_in)
-        filter%log_sig_ref=R_ZERO
+        filter%log_sig_ref=LOG(NEAREST(HUGE(R_ONE), -R_ONE))
+        use_ref=.TRUE.
         IF (ALLOCATED(prms%f_ref)) THEN
             CALL LOGGER('Reference model is from: '//trim(prms%f_ref))
-            CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref, mpi)
-            IF (prms%new_ref) THEN
-                CALL ALLOCATE_SAME_SHAPE(m_data%m, m_ref)
-                CALL UPDATE_M_BY_Sigma(filter%log_sig_ref, &
-                    m_data, m_ref)
-            ENDIF
+            CALL LOAD_CONDUCTIVITY(trim(prms%f_ref), filter%log_sig_ref)
             filter%log_sig_ref=LOG(filter%log_sig_ref)
+            ref_sig_3d=.TRUE.
         ELSEIF (ALLOCATED(m_ref)) THEN
             CALL LOGGER('Reference model is from the model init file')
+            CALL LOAD_CONDUCTIVITY(trim(run_data%inv_input%initial_model_file), &
+                filter%log_sig_ref)
+            filter%log_sig_ref=LOG(filter%log_sig_ref)
             CALL CALC_LOG_SIGMA_REF(m_data, m_ref,&
                 filter%log_sig_ref)
         ELSE
             CALL LOGGER('No reference model in use')
+            filter%log_sig_ref=R_ZERO
+            use_ref=.FALSE.
         ENDIF
         filter%log_sig_in=LOG(m_data%siga)
         filter%N_xy=prms%N_xy
@@ -131,71 +138,72 @@ CONTAINS
         filter%c_th=prms%c_th
         IF (prms%rm_manual) THEN
             CALL LOGGER('Fixed ? conductivity model  is from: '//trim(prms%f_sig_man))
-            CALL LOAD_CONDUCTIVITY(trim(prms%f_sig_man), siga, mpi)
-        ELSE
+            CALL LOAD_CONDUCTIVITY(trim(prms%f_sig_man), siga)
+        ELSEIF (prms%sm_as_med) THEN
             CALL RM_HOT_SPOTS_BY_USE_SIG_REF(filter, m_data,  siga, N_fix)
             CALL PRINTF_LOG('N update: ', N_fix)
+        ELSE
+            CALL APPLY_GEOM_AVERAGING(filter, m_data,  siga)
+            CALL LOGGER('Moving averaging was applied')
         ENDIF
-        CALL UPDATE_M_BY_Sigma(siga, m_data, m_data%m)
+        CALL SIGMA_TO_M(siga, m_data)
         m_data%siga=siga
-        CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga, mpi, m_ref)
-
+        CALL SAVE_MODEL_DATA(prms%f_out, m_data, siga)
+        IF (use_ref) THEN
+            siga=EXP(filter%log_sig_ref)
+            CALL SAVE_CONDUCTIVITY_DATA(prms%f_out, siga, SIG_PRM_REF_NAME)
+            CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out, &
+                SIG_STAB_REF_NAME)
+            CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out, &
+                M_REF_NAME)
+        ELSE
+            CALL COPY_SIGMA_REFS(run_data%inv_input%initial_model_file, prms%f_out)
+        ENDIF
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref)
+    SUBROUTINE PREPARE_M_DATA(run_data,  mpi, prms, m_data, m_ref, ref_3d)
         TYPE (RUN_INPUT) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(INPUT_PARAMS_TYPE), INTENT(IN) :: prms
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(OUT) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(OUT) :: m_data
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_ref(:)
+        LOGICAL, INTENT(OUT) :: ref_3d
         REAL(DP) :: mod_info
-        REAL(DP), ALLOCATABLE :: m_val(:)
-        REAL(DP),  ALLOCATABLE :: D(:,:,:)
-        INTEGER ::  m_type
         mod_info=-R_ONE
-        ASSOCIATE( &
-                Nz=>run_data%CART_Anomaly%Nz, &
-                Nx=>run_data%CART_Anomaly%Nx, &
-                Ny=>run_data%CART_Anomaly%Ny, &
-                m_file=>prms%f_in, &
-                Mxy=>prms%N_xy,&
-                Mz=>prms%N_z,&
-                f_out=>prms%f_out&
-                )
-            ALLOCATE(m_data%mask(Nz, Nx, Ny))
-            ALLOCATE(m_data%siga(Nz, Nx, Ny))
 
-            m_data%sigma2m=run_data%inv_input%sigma2m
-            m_data%min_m=run_data%inv_input%min_sig
-            m_data%max_m=run_data%inv_input%max_sig
-
-            CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
-                mpi, m_data, D, m_ref)
-
-            CALL LOAD_M_VALUES_BY_FNAME(inpt_prms%f_in, m_val, m_type, mod_info)
-            CALL PRINTF_LOG('Misfit: ', mod_info)
-            CALL PRINTF_LOG('N_flt: ', [Mxy, Mz])
-            IF (m_type>=M_AS_LOG_SIGMA) THEN
-                CALL M_2_M_DATA(m_val, m_type, m_data)
+        CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
+            inpt_prms%f_in, m_data, mod_info)
+        ref_3d=.FALSE.
+        IF (run_data%inv_input%av_opts%use_ref_in_op) THEN
+            CALL LOAD_REFERENCE_MODEL(&
+                run_data%inv_input%initial_model_file, &
+                SIG_PRM_REF_NAME, m_data, m_ref)
+            IF (.NOT. ALLOCATED(m_ref)) THEN
+                CALL LOAD_REFERENCE_MODEL(&
+                    run_data%inv_input%initial_model_file, &
+                    M_REF_NAME, m_data, m_ref)
             ELSE
-                CALL LOGGER("Let's hope that $m$ from "//inpt_prms%f_in//&
-                    " are consitent with initial model from "//run_data%inv_input%initial_model_file)
-                m_data%m=m_val
+                ref_3d=.TRUE.
             ENDIF
-            CALL UPDATE_SIGMA(m_data)
-    
-        ENDASSOCIATE
+        ENDIF
+        CALL PRINTF_LOG('Misfit: ', mod_info)
+        CALL PRINTF_LOG('N_flt: ', [prms%N_xy, prms%N_z])
+        CALL M_TO_SIGMA(m_data) 
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, mpi)
+    SUBROUTINE LOAD_CONDUCTIVITY(fname, sig, sig_nm)
         CHARACTER(len=*), INTENT(IN) :: fname
+        CHARACTER(len=*), INTENT(IN), OPTIONAL :: sig_nm
         REAL(DP), INTENT(OUT):: sig(:,:,:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CALL OPEN_FILE_RD(fname, file_id, mpi)
-        CALL READ_ARRAY(file_id, HDF5_COND_NAME, mpi, sig)
-        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+        CALL OPEN_FILE_RD(fname, file_id)
+        IF (PRESENT(sig_nm)) THEN
+            CALL READ_ARRAY(file_id, sig_nm, sig)
+        ELSE
+            CALL READ_ARRAY(file_id, HDF5_COND_NAME,  sig)
+        ENDIF
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
     SUBROUTINE PARSE_ARGS(input )
@@ -252,6 +260,10 @@ CONTAINS
                 CALL GET_COMMAND_ARGUMENT(I, arg)
                 READ(arg, *) input%c_th
                 input%c_th=LOG(input%c_th)
+            CASE(flag_av)
+                input%sm_as_med=.FALSE.
+            CASE(flag_med)
+                input%sm_as_med=.TRUE.
             CASE DEFAULT
                 PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
             ENDSELECT

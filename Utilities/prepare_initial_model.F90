@@ -64,8 +64,9 @@ PROGRAM PREPARE_INITIAL_MODEL
 
     TYPE(FSON_VALUE), POINTER  :: input_data
     TYPE(MPI_STATE_TYPE):: mpi
-    TYPE(MODEL_DOMAIN_TYPE)  :: m_data
+    TYPE(MODEL_PARAMETRIZATION_TYPE)  :: m_data
     REAL(DP), ALLOCATABLE ::  min_siga(:,:,:), max_siga(:,:,:)
+    REAL(DP), ALLOCATABLE :: cell_weights(:, :, :)
     INTEGER:: Nx, Ny, Nz,  L
 
 
@@ -97,7 +98,7 @@ PROGRAM PREPARE_INITIAL_MODEL
     Nx=SIZE(m_data%siga, 2)
     Ny=SIZE(m_data%siga, 3)
     ALLOCATE(m_data%mask(Nz, Nx, Ny))
-    m_data%sigma0=input%sig0
+    m_data%tf_op%sigma0=input%sig0
 
     IF (TRIM(input%siga)/=flag_layers) THEN
         CALL LOAD_SIGA(TRIM(input%siga), m_data%siga)
@@ -150,37 +151,28 @@ PROGRAM PREPARE_INITIAL_MODEL
         CALL APPLY_BOUNDARIES(max_siga, min_siga, m_data)
     ENDIF
 
-    CALL UPDATE_SIGMA(m_data)
+    CALL M_TO_SIGMA(m_data)
    
     IF (input%weight_cells_2D) THEN
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, cell_weights)
         ! CALL WEIGHTED_INV_DISTANCES(anomaly, input%coords, m_data%cell_weights)
         CALL WEIGHTED_INV_DISTANCES_2D_2(anomaly, input%coords, input%weight_cells_R2, &
-           input%weight_cells_pow,  m_data%cell_weights)
+           input%weight_cells_pow,  cell_weights)
     ELSEIF (input%weight_cells_3D) THEN
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
-        CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, cell_weights)
+        CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, cell_weights)
     ELSEIF (input%weight_cells_pow> R_ZERO) THEN
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
-        CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, m_data%cell_weights, &
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, cell_weights)
+        CALL WEIGHTED_INV_DISTANCES_3D(anomaly, input%coords, cell_weights, &
             input%weight_cells_pow)
     ELSEIF (input%rescale_m) THEN
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, m_data%cell_weights)
+        CALL ALLOCATE_SAME_SHAPE(m_data%siga, cell_weights)
         CALL INV_DISTANCES_FOR_SCALING(anomaly, input%coords, &
-          input%m_weights_pow, m_data%cell_weights)
-    ENDIF
-   
-    IF (input%rescale_m  ) THEN
-        IF (ANY(input%m_weights_pow>R_ZERO)) THEN
-            CALL RESCALE_M_BY_CW2(m_data)
-            DEALLOCATE(m_data%cell_weights)
-        ELSE
-            CALL RESCALE_M_BY_CW(m_data)
-        ENDIF
+          input%m_weights_pow, cell_weights)
     ENDIF
 
-    m_data%sigma2m=M_AS_LOG_SIGMA
-    CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga, mpi)
+    m_data%tf_op%sigma2m=M_AS_LOG_SIGMA
+    CALL SAVE_MODEL_DATA(TRIM(input%f_out), m_data, m_data%siga)
 
     CALL FINALIZE_WORK_WITH_HDF5()
     
@@ -269,82 +261,39 @@ CONTAINS
 
     SUBROUTINE CALCULATE_M_VALS(siga, m_data)
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
         IF (ALLOCATED(m_data%m)) DEALLOCATE(m_data%m) 
         L=MAXVAL(m_data%mask)
         ALLOCATE(m_data%m(1:L))
-        CALL Calc_M_by_Sigma_LOG(siga, m_data%mask, m_data%sigma0, m_data%m)
+        CALL CALC_M_AS_LOG_SIGMA(siga, m_data%mask, m_data%tf_op%sigma0, m_data%m)
         m_data%L=L
     ENDSUBROUTINE
 
     SUBROUTINE APPLY_BOUNDARIES(max_siga, min_siga, m_data)
         REAL(DP), ALLOCATABLE,  INTENT(IN) :: max_siga(:,:,:)
         REAL(DP), ALLOCATABLE,  INTENT(IN) :: min_siga(:,:,:)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
         INTEGER :: I
         L=MAXVAL(m_data%mask)
         IF (ALLOCATED(max_siga)) THEN
-            IF (ALLOCATED(m_data%u_bnd)) DEALLOCATE(m_data%u_bnd) 
-            ALLOCATE(m_data%u_bnd(1:L))
-            CALL Calc_M_by_Sigma_LOG(max_siga, m_data%mask, m_data%sigma0, m_data%u_bnd)
+            IF (ALLOCATED(m_data%u_bnd_sig)) DEALLOCATE(m_data%u_bnd_sig) 
+            ALLOCATE(m_data%u_bnd_sig(1:L))
+            CALL CALC_M_AS_LOG_SIGMA(max_siga, m_data%mask, m_data%tf_op%sigma0, m_data%u_bnd_sig)
             DO I=1, L
-                m_data%m(I)=MIN(m_data%m(I), m_data%u_bnd(I)+LOG(R_ONE-1e-5_DP))
+                m_data%m(I)=MIN(m_data%m(I), NEAREST(m_data%u_bnd_sig(I), -R_ONE))
             ENDDO
+            m_data%u_bnd_sig=m_data%tf_op%sigma0*EXP(m_data%u_bnd_sig)
         ENDIF
         IF (ALLOCATED(min_siga)) THEN
-            IF (ALLOCATED(m_data%l_bnd)) DEALLOCATE(m_data%l_bnd) 
-            ALLOCATE(m_data%l_bnd(1:L))
-            CALL Calc_M_by_Sigma_LOG(min_siga, m_data%mask, m_data%sigma0, m_data%l_bnd)
+            IF (ALLOCATED(m_data%l_bnd_sig)) DEALLOCATE(m_data%l_bnd_sig) 
+            ALLOCATE(m_data%l_bnd_sig(1:L))
+            CALL CALC_M_AS_LOG_SIGMA(min_siga, m_data%mask, m_data%tf_op%sigma0, m_data%l_bnd_sig)
             DO I=1, L
-                m_data%m(I)=MAX(m_data%m(I), m_data%l_bnd(I)+LOG(R_ONE+1e-5_DP))
+                m_data%m(I)=MAX(m_data%m(I), NEAREST(m_data%l_bnd_sig(I), R_ONE))
             ENDDO
+            m_data%l_bnd_sig=m_data%tf_op%sigma0*EXP(m_data%l_bnd_sig)
         ENDIF
     ENDSUBROUTINE
-
-    SUBROUTINE RESCALE_M_BY_CW(m_data)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        INTEGER :: Ix, Iy, Iz, L
-        REAL(DP) :: w
-        IF (.NOT. ALLOCATED (m_data%cell_weights)) RETURN
-        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
-        ALLOCATE(m_data%m_weights(SIZE(m_data%m)))
-        m_data%m_weights=R_ZERO
-        DO Iy=1, SIZE(m_data%mask,3)
-            DO Ix=1, SIZE(m_data%mask,2)
-                DO Iz=1, SIZE(m_data%mask,1)
-                    L=m_data%mask(Iz, Ix, Iy)
-                    IF (L>0) THEN
-                        w=R_ONE/m_data%cell_weights(Iz, Ix, Iy)
-                        m_data%m_weights(L)=m_data%m_weights(L)+w
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-        w=MAXVAL(m_data%m_weights)
-        m_data%m_weights=m_data%m_weights/w
-    ENDSUBROUTINE
-
-    SUBROUTINE RESCALE_M_BY_CW2(m_data)
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        INTEGER :: Ix, Iy, Iz, L
-        REAL(DP) :: w
-        IF (.NOT. ALLOCATED (m_data%cell_weights)) RETURN
-        IF (ALLOCATED(m_data%m_weights)) DEALLOCATE(m_data%m_weights)
-        ALLOCATE(m_data%m_weights(SIZE(m_data%m)))
-        m_data%m_weights=R_ZERO
-        DO Iy=1, SIZE(m_data%mask,3)
-            DO Ix=1, SIZE(m_data%mask,2)
-                DO Iz=1, SIZE(m_data%mask,1)
-                    L=m_data%mask(Iz, Ix, Iy)
-                    IF (L>0) THEN
-                        w=m_data%cell_weights(Iz, Ix, Iy)
-                        m_data%m_weights(L)=m_data%m_weights(L)+w
-                    ENDIF
-                ENDDO
-            ENDDO
-        ENDDO
-    ENDSUBROUTINE
-
 
     SUBROUTINE FREEZE_VALUES_ABOVE_TH(siga, mask, sig_th)
         REAL(DP), INTENT(IN) :: siga(:,:,:)

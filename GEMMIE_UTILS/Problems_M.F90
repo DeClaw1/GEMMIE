@@ -9,32 +9,18 @@ MODULE PROBLEMS_MODULE
 
     USE RESPONSES_MODULE
     USE MODEL_DATA_MODULE
+    USE STABILIZERS_MODULE
     USE SMOOTHERS_MODULE
+    USE DISTRIBUTED_LBFGS_MODULE
     IMPLICIT NONE
 
     PRIVATE
-    TYPE :: STABILIZER_WORK_ARRAYS
-        REAL(DP), ALLOCATABLE :: grad_c(:)
-        REAL(DP), ALLOCATABLE :: d1log_sig(:)
-        REAL(DP), ALLOCATABLE :: d2log_sig(:)
-        REAL(DP), ALLOCATABLE :: work_in(:)
-        REAL(DP), ALLOCATABLE :: work_out(:)
-        REAL(DP), ALLOCATABLE :: work_dist(:)
-        REAL(DP), ALLOCATABLE :: opt_values(:)
-    ENDTYPE
     
-    INTEGER, PUBLIC, PARAMETER :: HESSIAN_OL=1
-    INTEGER, PUBLIC, PARAMETER :: HESSIAN_STAB=2
-    INTEGER, PUBLIC, PARAMETER :: HESSIAN_1D=3
 
-
-    TYPE :: HESSIAN_WORK_ARRAYS
-        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart( :, :, :, :, :, :, :)
-        COMPLEX(DP), ALLOCATABLE :: E_tmp_cart2( :, :, :, :, :, :, :)
-        REAL(DP), ALLOCATABLE :: xi(:)
-        REAL(DP), ALLOCATABLE :: v_in(:)
-        REAL(DP), ALLOCATABLE :: v_out(:)
-        REAL(DP), ALLOCATABLE  :: add_diag(:)
+    TYPE :: HESSIAN_APPROX_ARRAYS
+        REAL(DP), ALLOCATABLE  :: inv_hess_diag(:)
+        REAL(DP), ALLOCATABLE  :: g(:), g2(:)
+        LOGICAL :: computed=.FALSE.
     ENDTYPE
 
     TYPE FORWARD_PROBLEM
@@ -47,8 +33,10 @@ MODULE PROBLEMS_MODULE
     ENDTYPE
 
     TYPE INVERSE_PROBLEM
-        TYPE(MPI_STATE_TYPE) :: mpi
-        TYPE (MODEL_DOMAIN_TYPE) :: m_data
+        TYPE(MPI_STATE_TYPE) :: mpi, mpi0
+        TYPE (MODEL_PARAMETRIZATION_TYPE) :: m_data
+        TYPE (MODEL_PARAMETRIZATION_DIST) :: m_dist
+        TYPE (STABILIZER_DATA_TYPE) :: stab_data
         REAL(DP) :: V_domain=R_ZERO
 
         TYPE (FORWARD_PROBLEM) :: fwd_problem
@@ -61,14 +49,16 @@ MODULE PROBLEMS_MODULE
 
         TYPE (FIELDS_TREE)  :: adjoint_fields
         REAL(DP), ALLOCATABLE :: grad(:)
+        REAL(DP), ALLOCATABLE :: mf_grad(:)
         REAL(DP), ALLOCATABLE :: D_E(:,:,:)
         REAL(DP), ALLOCATABLE :: DD_E(:,:,:)
 
-        REAL(DP) :: lambda=R_ZERO
+        REAL(DP) :: lambda=-R_ONE
+        REAL(DP) :: lambda_def=-R_ONE
+        REAL(DP) :: lambda_rng(2)=-R_ONE
+        INTEGER  :: N_lambda=1
         REAL(DP) :: stab_val=R_ZERO
-        REAL(DP)  :: stab_params(2, STAB_M_DIFF_NORM:STAB_LAP_INIT_NORM)=R_ONE
         REAL(DP), ALLOCATABLE :: stab_grad(:)
-        REAL(DP), ALLOCATABLE :: m0(:)
 
         REAL(DP) :: t_func=R_ZERO
         REAL(DP) :: f_prev=HUGE(R_ONE)
@@ -82,19 +72,61 @@ MODULE PROBLEMS_MODULE
         !--------------------------------------------------------------------!
         INTEGER :: Nm_loc(2)
         REAL(DP), ALLOCATABLE :: x_work(:)
-        TYPE (STABILIZER_WORK_ARRAYS) :: st_work
         !--------------------------------------------------------------------!
-        INTEGER :: HESSIAN_APPROX_TP=HESSIAN_OL
-        REAL(DP) :: tau_hess(3)=R_ZERO
+        INTEGER :: HESSIAN_M_INIT=INIT_HESS_M_STAB
+        INTEGER :: HESSIAN_DM_INIT=INIT_HESS_DM_OL_SEP
+        INTEGER :: HESSIAN_TP=HESSIAN_M_STAB
+
+        REAL(DP) :: tau_hess(4)=R_ZERO
         INTEGER :: I_hess=2
-!        TYPE (HESSIAN_WORK_ARRAYS) :: hess
+        TYPE (HESSIAN_APPROX_ARRAYS) :: hess_approx
         REAL(DP) :: tau_dm=R_ZERO
         REAL(DP), ALLOCATABLE :: work_in(:), work_out(:)
         !--------------------------------------------------------------------!
-        TYPE(SMOOTHER_DATA), ALLOCATABLE :: filter
-        TYPE(MODEL_DOMAIN_TYPE), ALLOCATABLE :: m_data0
     ENDTYPE
+    
+    TYPE OPT_FUNC_DATA
+        TYPE(INVERSE_PROBLEM), POINTER :: inv_problem
+        TYPE(INVERSION_INPUT), POINTER :: inv_inpt
+        TYPE(LBFGS_DATA_TYPE) :: dlbfgs
+        REAL(DP) :: lambda_c=R_ZERO
+        LOGICAL :: lambda_opt=.FALSE.
+        REAL(DP), ALLOCATABLE :: x_loc(:)
+        REAL(DP), ALLOCATABLE :: grad_loc(:)
+        REAL(DP), ALLOCATABLE :: work_loc(:)
+        REAL(DP), ALLOCATABLE :: work_loc2(:)
+        REAL(DP), POINTER :: mf_grad_loc(:)
+        REAL(DP), POINTER :: stab_grad_loc(:)
+        REAL(DP), POINTER :: full_grad_loc(:)
+        INTEGER :: N_it=0
+    ENDTYPE
+    
+    INTERFACE CALCULATE_STABILIZER
+        MODULE PROCEDURE CALCULATE_STABILIZER_IP 
+    ENDINTERFACE
 
     PUBLIC :: FORWARD_PROBLEM, INVERSE_PROBLEM
-    PUBLIC :: STABILIZER_WORK_ARRAYS
+    PUBLIC :: OPT_FUNC_DATA
+    PUBLIC :: CALCULATE_STABILIZER
+    CONTAINS
+
+    SUBROUTINE CALCULATE_STABILIZER_IP(inv_problem)
+        TYPE(INVERSE_PROBLEM), INTENT(INOUT) :: inv_problem
+
+
+        IF ( inv_problem%mpi%master .OR. ASSOCIATED(inv_problem%stab_data%mpi) ) THEN
+
+            CALL PREPARE_STAB_INPUT(inv_problem%m_data, inv_problem%stab_data)
+            IF (inv_problem%fwd_problem%run_data%solver%SPHERICAL) THEN
+            ELSE
+                CALL CALCULATE_STABILIZER(&
+                    inv_problem%m_data,&
+                    inv_problem%stab_data, &
+                    inv_problem%fwd_problem%run_data%CART_Anomaly, &
+                    inv_problem%stab_val, &
+                    inv_problem% stab_grad)
+            ENDIF
+        ENDIF
+        CALL BROADCAST(inv_problem%stab_val, inv_problem%mpi)
+    ENDSUBROUTINE
 ENDMODULE

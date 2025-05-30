@@ -18,6 +18,12 @@ MODULE PRECONDITIONERS
         TYPE(FGMRES_DATA_CMPLX), POINTER :: solver=>NULL()
         CLASS(*), POINTER :: Main_OP=>NULL()
     ENDTYPE
+    
+    TYPE LC_PRECOND_DATA
+        TYPE(FGMRES_DATA_CMPLX), POINTER :: solver=>NULL()
+        CLASS(*), POINTER :: Main_OP=>NULL()
+        COMPLEX(DP), ALLOCATABLE :: siga_tmp(:, :, :)
+    ENDTYPE
 
     TYPE DIAG_PRECOND_DATA
         COMPLEX(DP), POINTER :: D(:, :)=>NULL()

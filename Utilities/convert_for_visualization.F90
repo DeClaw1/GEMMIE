@@ -14,6 +14,8 @@ PROGRAM CONVERT_FOR_VIS
     USE MODEL_DATA_MODULE
     USE INVERSE_SOLVER_IO_MODULE
     USE STABILIZERS_MODULE
+    USE PROBLEMS_MODULE
+    USE INVERSE_SOLVER_IO_MODULE
 
     IMPLICIT NONE
 
@@ -70,7 +72,7 @@ PROGRAM CONVERT_FOR_VIS
     CALL PARSE_JSON(run_data%input_file, mpi, run_data%input_data)
     CALL LOAD_RUN_INPUT(run_data, mpi, success)
     inpt_prms%st=inpt_prms%st .AND. ALLOCATED(run_data%inv_input)
-    IF ( .NOT. success ) THEN
+    IF ( .NOT. success .AND. ALLOCATED(run_data%Sources) ) THEN
         CALL LOGGER_ERROR("Something wrong with input data in "//run_data%input_file)
         CALL FINALIZE_GEMMIE()
         STOP 1
@@ -93,9 +95,11 @@ PROGRAM CONVERT_FOR_VIS
                 CALL SYSTEM('cp '//step_resp//' '//inpt_prms%f_out//'_resp.h5')
             ENDIF
         ENDIF
+    ELSEIF ( .NOT.  ALLOCATED(run_data%inv_input)) THEN
+        ALLOCATE(CHARACTER(len=0) :: inpt_prms%f_in)
     ENDIF
     IF (ALLOCATED(inpt_prms%f_in)) THEN
-        CALL GET_AND_STORE_SIGMA(run_data, mpi, inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, inv_info)
+        CALL GET_AND_STORE_SIGMA(run_data,  inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, inv_info)
         CALL PRINT_CELLS_COORDS_CART(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, inv_info)
     ENDIF
     IF (inpt_prms%st) THEN
@@ -214,57 +218,49 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE GET_AND_STORE_SIGMA(run_data, mpi, m_file, f_out, as_sigma, mod_info)
-        TYPE (RUN_INPUT) :: run_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+    SUBROUTINE GET_AND_STORE_SIGMA(run_data, m_file, f_out, as_sigma, mod_info)
+        TYPE (RUN_INPUT), INTENT(IN) :: run_data
         CHARACTER(len=*), INTENT(IN) :: m_file, f_out
         LOGICAL, INTENT(IN) :: as_sigma
         REAL(DP), INTENT(OUT) :: mod_info(2)
-        REAL(DP), ALLOCATABLE :: m_val(:)
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
-        TYPE (INVERSE_PROBLEM) :: inv_problem
-        INTEGER :: NN(3), m_type
+        TYPE (MODEL_PARAMETRIZATION_TYPE) :: m_data
+        INTEGER :: NN(3)
         INTEGER, PARAMETER :: RP_ORD(3)=[3, 1, 2]
         mod_info=-R_ONE
         IF (  ALLOCATED(run_data%inv_input)) THEN
-            CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
-            CALL LOAD_M_VALUES_BY_FNAME(m_file, m_val, m_type, mod_info(1))
+            CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
+                m_file,  m_data,  mod_info(1))
+
             CALL PRINTF_LOG('Misfit: ', mod_info(1))
-            inv_problem%m_data%m=m_val
-            IF (m_type>=M_AS_LOG_SIGMA) THEN
-                inv_problem%m_data%sigma2m=m_type
-            ENDIF
-            CALL UPDATE_SIGMA(inv_problem%m_data)
-            CALL CALCULATE_STABILIZER(inv_problem)
-            mod_info(2)=inv_problem%stab_val
-            CALL PRINTF_LOG("Stabilizer value for model from "//m_file//":", mod_info(2))
-            NN=SHAPE(inv_problem%m_data%siga)
+            CALL SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
+            CALL M_TO_SIGMA(m_data)
+            NN=SHAPE(m_data%siga)
             ALLOCATE(siga(NN(2), NN(3), NN(1)))
-            siga=RESHAPE(inv_problem%m_data%siga, SHAPE(siga), ORDER=RP_ORD)
+            siga=RESHAPE(m_data%siga, SHAPE(siga), ORDER=RP_ORD)
         ELSE
             NN=SHAPE(run_data%siga)
             ALLOCATE(siga(NN(2), NN(3), NN(1)))
             siga=RESHAPE(run_data%siga, SHAPE(siga), ORDER=RP_ORD)
         ENDIF
         IF (as_sigma) THEN
-            CALL SAVE_CONDUCTIVITY_DATA(f_out//'.h5', siga, mpi)
+            CALL SAVE_CONDUCTIVITY_DATA(f_out//'.h5', siga)
         ELSE
             siga=R_ONE/siga
-            CALL SAVE_RESISTIVITY_DATA(f_out//'.h5', siga, mpi)
+            CALL SAVE_RESISTIVITY_DATA(f_out//'.h5', siga)
         ENDIF
 
     ENDSUBROUTINE
 
-    SUBROUTINE SAVE_RESISTIVITY_DATA(fname, sig, mpi)
+    SUBROUTINE SAVE_RESISTIVITY_DATA(fname, sig)
         CHARACTER(len=*), INTENT(IN) :: fname
         REAL(DP), INTENT(IN) :: sig(:,:,:)
-        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER(HID_T) :: file_id
-        CALL CREATE_EMPTY_FILE(fname, mpi)
-        CALL OPEN_FILE_RW(fname, file_id, mpi)
+        CALL CREATE_EMPTY_FILE(fname)
+        CALL OPEN_FILE_RW(fname, file_id)
         CALL WRITE_ARRAY(sig,mpi,  HDF5_RHO_NAME, file_id)
         CALL ADD_ATTRIBUTE(file_id, HDF5_RHO_NAME, 'Unit', 'Om m')
-        CALL FINALIZE_WORK_WITH_FILE(file_id,mpi)
+        CALL FINALIZE_WORK_WITH_FILE(file_id)
     ENDSUBROUTINE
 
     SUBROUTINE PARSE_ARGS(input )
