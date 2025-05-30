@@ -736,6 +736,9 @@ CONTAINS
                 CALL FSON_GET(pinv, "Solver parameters", pinv2)
                 IF (ASSOCIATED(pinv2)) THEN
                     CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
+                ELSE
+                    ALLOCATE(run_data%inv_input%solver_prms(1))
+                    run_data%inv_input%solver_prms=-1
                 ENDIF
             CASE DEFAULT
                 CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
@@ -749,17 +752,14 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
         
         CALL SET_IF_DEFINED(pinv, "Stabilizer type", run_data%inv_input%Stab_kind)
-        IF ( ABS(run_data%inv_input%Stab_kind)==STAB_LSG_GRAD_INIT_NORM .OR. &
-            &ABS(run_data%inv_input%Stab_kind)==STAB_LSG_GRAD_NORM) THEN
+        IF (run_data%inv_input%Stab_kind==STAB_GRAD_INIT_NORM .OR. run_data%inv_input%Stab_kind==STAB_GRAD_NORM) THEN
             ALLOCATE(run_data%inv_input%stab_params(3))
             run_data%inv_input%stab_params=R_ONE
             CALL SET_IF_DEFINED(pinv, "Stabilizer parameters", run_data%inv_input%stab_params)
-#ifdef min_grad_support_enable
         ELSEIF (run_data%inv_input%Stab_kind==STAB_MIN_GRAD_SUPPORT) THEN
             ALLOCATE(run_data%inv_input%stab_params(1))
             run_data%inv_input%stab_params=0.01_DP
             CALL SET_IF_DEFINED(pinv, "Stabilizer parameters", run_data%inv_input%stab_params(1))
-#endif
         ELSE
             ALLOCATE(run_data%inv_input%stab_params(3))
             run_data%inv_input%stab_params=R_ONE
@@ -768,17 +768,13 @@ CONTAINS
         SELECTCASE (run_data%inv_input%Stab_kind )
             CASE(STAB_M_DIFF_NORM)
                 CALL LOGGER('Difference from apriori model is used for stabilization')
-            CASE(STAB_LSG_GRAD_NORM)
-                CALL LOGGER('Square of the gradient norm of LOG SIGMA  is used for stabilization')
-            CASE(STAB_LSG_LAP_NORM)
-                CALL LOGGER('Square of the laplacian norm  of LOG SIGMA is used for stabilization')
-            CASE(STAB_M_GRAD_NORM)
-                CALL LOGGER('Square of the gradient norm of  M  is used for stabilization')
-            CASE(STAB_M_LAP_NORM)
-                CALL LOGGER('Square of the laplacian norm  of M is used for stabilization')
-            CASE(STAB_LSG_GRAD_INIT_NORM)
+            CASE(STAB_GRAD_NORM)
+                CALL LOGGER('Square of the gradient norm  is used for stabilization')
+            CASE(STAB_LAP_NORM)
+                CALL LOGGER('Square of the laplacian norm  is used for stabilization')
+            CASE(STAB_GRAD_INIT_NORM)
                 CALL LOGGER('Square of the  norm for gradient differences  is used for stabilization')
-            CASE(STAB_LSG_LAP_INIT_NORM)
+            CASE(STAB_LAP_INIT_NORM)
                 CALL LOGGER('Square of the  norm for laplacian differences is used for stabilization')
             CASE DEFAULT
                 CALL PRINTF_ERR("UNSUPPORTED or DISABLED STABILIZER: ", &
@@ -832,11 +828,12 @@ CONTAINS
         TYPE (fson_value), POINTER, INTENT(IN) :: pinv
         TYPE (fson_value), POINTER :: p_check
         CHARACTER (len=:), ALLOCATABLE :: H0
+        
+        run_data%inv_input%hess_type=HESSIAN_M_STAB
+        run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+        run_data%inv_input%m_hess_type=INIT_HESS_M_STAB
         CALL FSON_GET(pinv, "Initial Hessian", p_check)
         IF (ASSOCIATED(p_check)) THEN
-            run_data%inv_input%hess_type=HESSIAN_M_STAB
-            run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
-            run_data%inv_input%m_hess_type=INIT_HESS_M_STAB
             CALL SET_IF_DEFINED(pinv, "Initial Hessian", H0, "TULIP")
             SELECTCASE ( H0)
                 CASE ("TULIP")

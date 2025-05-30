@@ -14,20 +14,26 @@ PROGRAM CALC_MISFITS
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
+    CHARACTER(len=*), PARAMETER :: flag_print_resp='--print-resp'
 
     CHARACTER(len = :), ALLOCATABLE:: fin_obs_nm
     CHARACTER(len = :), ALLOCATABLE:: fin_mod_nm
     CHARACTER(len=:), ALLOCATABLE :: fout_nm
     INTEGER :: Rtp
+    LOGICAL :: print_resp
 
     CALL INITTIMER
 
     CALL INITILIZE_LOGGER("Misfits calculator for GEMMIE output ", .FALSE.)
     CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
-    CALL PARSE_ARGS(fin_obs_nm, fin_mod_nm, fout_nm, Rtp)
+    CALL PARSE_ARGS(fin_obs_nm, fin_mod_nm, fout_nm, Rtp, print_resp)
     CALL INIT_WORK_WITH_HDF5()
-    
-    CALL PRINT_NRMS( fin_obs_nm, fin_mod_nm, Rtp,  fout_nm)
+   
+    IF ( .NOT. print_resp) THEN 
+        CALL PRINT_NRMS( fin_obs_nm, fin_mod_nm, Rtp,  fout_nm)
+    ELSE
+        CALL PRINT_RESPONSES( fin_obs_nm, fin_mod_nm, Rtp,  fout_nm)
+    ENDIF
 
     CALL FINALIZE_WORK_WITH_HDF5()
     CALL LOGGER("MAALI")
@@ -64,6 +70,7 @@ CONTAINS
         ENDDO
         CLOSE(U)
     ENDSUBROUTINE
+    
 
     SUBROUTINE CALC_NRMS(fin_obs, fin_mod, Rtp, rms_per_freq, freqs_un, &
             rms_per_site, st_names_obs, coords_obs, rms, N_resp)
@@ -76,9 +83,6 @@ CONTAINS
         REAL(DP), INTENT(OUT) :: rms
         INTEGER , INTENT(OUT) :: N_resp
         REAL(DP), ALLOCATABLE, INTENT(INOUT) :: coords_obs(:,:)
-        TYPE(STATION_TYPE), ALLOCATABLE :: Stations_obs(:)
-        TYPE(STATION_TYPE), ALLOCATABLE :: Stations_mod(:)
-        REAL(DP), ALLOCATABLE     :: D(:, :)
         REAL(DP), ALLOCATABLE     :: freqs_obs(:)
         REAL(DP), ALLOCATABLE     :: W_obs(:,:,:)
         COMPLEX(DP), ALLOCATABLE  :: vals_obs(:,:,:)
@@ -129,6 +133,85 @@ CONTAINS
         CALL CALC_RMS_PER_SITE(st_codes_obs, vals_obs, w_obs, &
             vals_mod, rms_per_site, st_codes_un)
         N_resp=SIZE(vals_obs)
+    ENDSUBROUTINE
+    
+    SUBROUTINE PRINT_RESPONSES( fin_obs, fin_mod, Rtp,  fout)
+        CHARACTER(len=*),  INTENT(IN) :: fin_obs, fin_mod, fout
+        INTEGER, INTENT(IN) :: Rtp
+        REAL(DP), ALLOCATABLE :: freqs(:)
+        REAL(DP), ALLOCATABLE :: coords(:,:)
+        REAL(DP), ALLOCATABLE    :: W_obs(:,:,:)
+        COMPLEX(DP), ALLOCATABLE  :: vals_obs(:,:,:)
+        COMPLEX(DP), ALLOCATABLE  :: vals_mod(:,:,:)
+        TYPE (VALS_LIST_STRING) :: st_names_obs
+        TYPE (LIST_ELEM_STRING), POINTER :: p
+        INTEGER :: U
+        INTEGER :: I,  I1, I2
+        CALL GET_RESP_FOR_CMP(fin_obs, fin_mod, Rtp, st_names_obs, coords, freqs, vals_obs, vals_mod, W_obs )
+        U=OPEN_FOR_WRITE(TRIM(fout))
+        p=>st_names_obs%list
+        DO I=1, SIZE(freqs)
+            DO I2=1, SIZE(vals_obs, 2)
+                DO I1=1, SIZE(vals_obs, 1)
+                    WRITE(U, FMT='(9G25.15 A)') coords(:, I), freqs(I), vals_obs(I1, I2, I), &
+                        vals_mod(I1, I2, I), W_obs(I1, I2, I), &
+                        '% '//p%val
+                ENDDO
+            ENDDO
+            p=>p%next
+        ENDDO
+        CLOSE(U)
+    ENDSUBROUTINE
+
+    SUBROUTINE GET_RESP_FOR_CMP(fin_obs, fin_mod, Rtp, st_names_obs, coords_obs, freqs_obs, vals_obs, vals_mod, W_obs )
+        CHARACTER(len=*),  INTENT(IN) :: fin_obs, fin_mod
+        INTEGER, INTENT(IN) :: Rtp
+        TYPE (VALS_LIST_STRING), INTENT(OUT) :: st_names_obs
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: coords_obs(:,:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT)     :: freqs_obs(:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT)     :: W_obs(:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT)  :: vals_obs(:,:,:)
+        COMPLEX(DP), ALLOCATABLE, INTENT(INOUT)  :: vals_mod(:,:,:)
+        INTEGER, ALLOCATABLE :: st_codes_obs(:)
+        REAL(DP), ALLOCATABLE     :: coords_mod(:,:)
+        REAL(DP), ALLOCATABLE     :: freqs_mod(:)
+        REAL(DP), ALLOCATABLE     :: W_mod(:,:,:)
+        INTEGER, ALLOCATABLE :: st_codes_mod(:)
+        TYPE (VALS_LIST_STRING) :: st_names_mod
+        REAL(DP) :: df
+        INTEGER :: Nst_obs, Nst_mod, Nrp_obs, Nrp_mod, N
+        CALL GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fin_obs, Rtp, coords_obs, freqs_obs,&
+            vals_obs, W_obs, st_codes_obs, st_names_obs, .TRUE.)
+        CALL GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fin_mod, Rtp, coords_mod, freqs_mod,&
+            vals_mod, W_mod, st_codes_mod, st_names_mod, .TRUE.)
+
+        Nst_obs=SIZE(coords_obs, 2)
+        Nst_mod=SIZE(coords_mod, 2)
+        IF ( Nst_obs /= Nst_mod ) THEN
+            CALL LOGGER_ERROR('Inconsistent number of observation sites')
+            CALL PRINTF_ERR(fin_obs//':', Nst_obs)
+            CALL PRINTF_ERR(fin_mod//':', Nst_mod)
+            CALL FINALIZE_WORK_WITH_HDF5()
+            STOP 2
+        ENDIF
+        Nrp_obs=SIZE(freqs_obs)
+        Nrp_mod=SIZE(freqs_mod)
+        IF ( Nrp_obs /= Nrp_mod ) THEN
+            CALL LOGGER_ERROR('Inconsistent number of responses')
+            CALL PRINTF_ERR(fin_obs//':', Nrp_obs)
+            CALL PRINTF_ERR(fin_mod//':', Nrp_mod)
+            CALL FINALIZE_WORK_WITH_HDF5()
+            STOP 2
+        ENDIF
+        df=MAXVAL(ABS(freqs_mod/freqs_obs-R_ONE))
+        IF (df>1e-5_DP) THEN
+            CALL LOGGER_ERROR('Inconsistent frequencies')
+            N=MAXLOC(ABS(freqs_mod/freqs_obs-R_ONE),1)
+            CALL PRINTF_ERR(fin_obs//':', freqs_obs(N))
+            CALL PRINTF_ERR(fin_mod//':', freqs_mod(N))
+            CALL FINALIZE_WORK_WITH_HDF5()
+            STOP 2
+        ENDIF
     ENDSUBROUTINE
     
     SUBROUTINE CALC_RMS_PER_FREQ(freqs, vals_obs, w_obs, vals_mod, rms_per_freq, freqs_un, rms)
@@ -239,12 +322,38 @@ CONTAINS
         ENDDO
         rms_per_site=SQRT(rms_per_site/N_resp_per_site)
     ENDSUBROUTINE
+    
+    SUBROUTINE CALC_RMS_PER_REP( vals_obs, w_obs, vals_mod, rms_per_rep)
+        REAL(DP), INTENT(IN)     :: w_obs(:,:,:)
+        COMPLEX(DP), INTENT(IN)  :: vals_obs(:,:,:)
+        COMPLEX(DP), INTENT(IN)  :: vals_mod(:,:,:)
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: rms_per_rep(:)
+        REAL(DP), ALLOCATABLE     :: D(:, :)
+        INTEGER :: Nrp
+        INTEGER :: Irp,  N
+        Nrp=SIZE(w_obs, 3)
+        IF (ALLOCATED(rms_per_rep)) DEALLOCATE(rms_per_rep)
+        ALLOCATE(rms_per_rep(Nrp))
+        IF (Rtp==Impedance_Tensor) THEN
+            ALLOCATE(D(2,2))
+            N=4
+        ELSEIF (Rtp==Tipper) THEN
+            ALLOCATE(D(1,2))
+            N=2
+        ENDIF
+        DO Irp=1, Nrp
+            D=ABS(vals_obs(:,:, Irp)-vals_mod(:,:, Irp))
+            D=D/W_obs(:, :, Irp)
+            rms_per_rep(Irp)=SQRT(SUM(D**2)/N)
+        ENDDO
+    ENDSUBROUTINE
 
 
-    SUBROUTINE PARSE_ARGS(fin_obs, fin_mod, fout, Rtp)
+    SUBROUTINE PARSE_ARGS(fin_obs, fin_mod, fout, Rtp, print_resp)
         CHARACTER(len=:), ALLOCATABLE, INTENT(OUT) :: fin_obs, fin_mod
         CHARACTER(len=:), ALLOCATABLE, INTENT(OUT) :: fout
         INTEGER, INTENT(OUT) :: Rtp
+        LOGICAL, INTENT(OUT) :: print_resp
         INTEGER :: I,  Narg
         CHARACTER(len=4096) :: arg
         Narg=COMMAND_ARGUMENT_COUNT()
@@ -256,6 +365,7 @@ CONTAINS
         ENDIF
         I=1
         Rtp=Impedance_Tensor
+        print_resp=.FALSE.
         DO WHILE( I<=Narg)
             CALL GET_COMMAND_ARGUMENT(I, arg)
             arg=ADJUSTL(arg)
@@ -274,6 +384,8 @@ CONTAINS
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: fin_mod)
                      fin_mod=TRIM(arg)
+                 CASE(flag_print_resp)
+                     print_resp=.TRUE.
                  CASE DEFAULT
                      IF (arg(1:2)=="--") THEN
                             CALL GET_RESPONSE_KIND(TRIM(arg(3:)), Rtp )

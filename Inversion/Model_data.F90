@@ -1211,7 +1211,7 @@ CONTAINS
         CALL GET_DIMENSIONS(file_id, M_NAME, Ndims)
         ALLOCATE(m_val(Ndims(1)))
         CALL READ_ARRAY(file_id, M_NAME, m_val)
-        m_type=-1
+        m_type=M_AS_LOG_SIGMA
         CALL READ_ATTRIBUTE_IF_DEFINED(file_id, Sig2M_NAME, m_type)
         CALL READ_ATTRIBUTE_IF_DEFINED(file_id, MISFIT_NAME, mf)
         CALL FINALIZE_WORK_WITH_FILE(file_id)

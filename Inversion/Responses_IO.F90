@@ -867,7 +867,7 @@ MODULE RESPONSES_IO
         ENDSUBROUTINE
         
         SUBROUTINE GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fname, Rtp, coords, freqs, &
-                vals, W, st_codes, st_names)
+                vals, W, st_codes, st_names, coords_per_rep)
             CHARACTER(len=*), INTENT(IN) :: fname
             INTEGER, INTENT(IN) :: Rtp
             REAL(DP), ALLOCATABLE, INTENT(OUT) :: coords(:,:)
@@ -876,11 +876,12 @@ MODULE RESPONSES_IO
             REAL(DP), ALLOCATABLE, INTENT(OUT) ::W(:,:,:)
             INTEGER, ALLOCATABLE, INTENT(OUT) :: st_codes(:)
             TYPE (VALS_LIST_STRING), INTENT(OUT) :: st_names
+            LOGICAL, OPTIONAL, INTENT(IN) :: coords_per_rep
             INTEGER(HID_T) :: file_id, st_id, rp_id
             INTEGER ::   Nst_min, Nst_max, Nst
             INTEGER :: Nrp_min, Nrp_max, Nrp
             INTEGER ::  Ist, K(2), Irp, Rtp2
-            LOGICAL :: exists, in_use
+            LOGICAL :: exists, in_use, coords_per_rep2
             CHARACTER (len=128) :: resp_nm
             CHARACTER (len=1024) :: str
             REAL(DP) :: coords3(3), freq
@@ -889,7 +890,10 @@ MODULE RESPONSES_IO
             TYPE (VALS_LIST_REAL1D) :: coords_list
             TYPE (VALS_LIST_REAL2D) :: W_list
             TYPE (VALS_LIST_INTEGER32) :: st_num_list
-            TYPE (OBSERVED_RESPONSES) :: obs 
+            TYPE (OBSERVED_RESPONSES) :: obs
+            coords_per_rep2=.FALSE.
+            IF (PRESENT(coords_per_rep)) coords_per_rep2=coords_per_rep
+
             CALL OPEN_FILE_RD(fname, file_id)
             CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
                 Nst_min, Nst_max, Nst )
@@ -916,11 +920,18 @@ MODULE RESPONSES_IO
                                 ENDIF
                                 CALL ADD_TO_LIST(st_num_list, Ist)
                                 in_use=.TRUE.
+                                IF (coords_per_rep2) THEN
+                                    CALL READ_ARRAY(st_id, Coordinates_nm, coords3)
+                                    CALL ADD_TO_LIST(coords_list, coords3)
+                                    str=""
+                                    CALL READ_ATTRIBUTE_IF_DEFINED(st_id, Station_name, str)
+                                    CALL ADD_TO_LIST(st_names, str)
+                                ENDIF
                             ENDIF
                             CALL CLOSE_GROUP(rp_id)
                         ENDIF
                     ENDDO
-                    IF (in_use) THEN
+                    IF (in_use .AND. .NOT. coords_per_rep2) THEN
                         CALL READ_ARRAY(st_id, Coordinates_nm, coords3)
                         CALL ADD_TO_LIST(coords_list, coords3)
                         str=""

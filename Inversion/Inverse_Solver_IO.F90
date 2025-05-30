@@ -660,8 +660,8 @@ CONTAINS
         INTEGER, INTENT(IN) :: SK
         LOGICAL :: RES
         RES=SK == STAB_M_DIFF_NORM &
-            .OR. ABS(SK) == STAB_LSG_GRAD_INIT_NORM &
-            .OR. ABS(SK) == STAB_LSG_LAP_INIT_NORM 
+            .OR. SK == STAB_GRAD_INIT_NORM &
+            .OR. SK == STAB_LAP_INIT_NORM 
     ENDFUNCTION
 
     SUBROUTINE SET_M_SCALE(inv_problem)
@@ -750,13 +750,13 @@ CONTAINS
 
             inv_problem%stab_data%stab_params(2,:)=R_ONE
 
-            inv_problem%stab_data%stab_params(2, STAB_LSG_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
-            inv_problem%stab_data%stab_params(2, STAB_LSG_LAP_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
-            inv_problem%stab_data%stab_params(2, STAB_LSG_GRAD_INIT_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
-            inv_problem%stab_data%stab_params(2, STAB_LSG_LAP_INIT_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
+            inv_problem%stab_data%stab_params(2, STAB_GRAD_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
+            inv_problem%stab_data%stab_params(2, STAB_LAP_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
+            inv_problem%stab_data%stab_params(2, STAB_GRAD_INIT_NORM)=hmin*V0**(R_ONE/R_THREE)/V0
+            inv_problem%stab_data%stab_params(2, STAB_LAP_INIT_NORM)=hmin**3*V0**(R_ONE/R_THREE)/V0
 
             
-            IF (ABS(SK) == STAB_LSG_GRAD_INIT_NORM .OR. ABS(SK) == STAB_LSG_GRAD_NORM) THEN
+            IF (SK == STAB_GRAD_INIT_NORM .OR. SK == STAB_GRAD_NORM) THEN
                 inv_problem%stab_data%alpha= &
                     inv_problem%fwd_problem%run_data%inv_input%stab_params(1:3)&
                     /SUM(inv_problem%fwd_problem%run_data%inv_input%stab_params(1:3))*3.0_DP
@@ -794,12 +794,12 @@ CONTAINS
                 ENDIF
             ENDIF
         ELSEIF (inv_problem%HESSIAN_TP==HESSIAN_M_STAB) THEN
-            CALL LOGGER ('Initial Hessian is approximated by sum of constant diagonal matrix and stabilize Hessian') 
+            CALL LOGGER ('Initial Hessian is approximated according to TULIP method: B0=tau I+lambda*B_{stab}') 
             SELECT CASE (inv_problem%HESSIAN_M_INIT)
 
                 CASE( INIT_HESS_M_STAB)
-                    CALL LOGGER ('If argmin of ||s-(y-B_{stab}*s)/tau||^2, i.e. tau is positive to use it ') 
-                    CALL LOGGER ('Else use the (always positive) argmin of ||s*sqrt(tau)-(y-B_{stab}*s)/sqrt(tau)||^2 ') 
+                    CALL LOGGER ('If argmin of ||s-(y-lambda*B_{stab}*s)/tau||^2, i.e. tau is positive to use it ') 
+                    CALL LOGGER ('Else use the (always positive) argmin of ||s*sqrt(tau)-(y-lambda*B_{stab}*s)/sqrt(tau)||^2 ') 
                 CASE( INIT_HESS_M_STAB_ITER)
                     CALL LOGGER ('The constant is argmin of ||s-(tau+B_{stab})^{-1}y||^2') 
                     CALL LOGGER ('Newton method will be used to solve problem above') 
