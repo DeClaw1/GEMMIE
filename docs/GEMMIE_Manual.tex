@@ -433,32 +433,37 @@ The meaning of the keys is exactly the same as for \verb|"Anomaly"|. The main di
 
 \begin{verbatim}
     "Inversion":{
-    "Observations":	"ZW_24_th_2.h5",
+		"Observations":	"ZW_24_th_2.h5",
 
-    "Use distortion matrix": false,
-    "Optimize distortion matrix": false,
-    "Search for distortion matrix at start": false,
+		"Use distortion matrix": false,
+		"Optimize distortion matrix": false,
+		"Search for distortion matrix at start": false,
 
-    "Interpolate to Receivers": true,
-    "Final responses":"fin_resp.h5",
-    "Initial model" : "init_model.h5", 
-    "Final model": "fin_cond.h5",
-    "Lambda": 0.01,
-    "Optimization solver": "LBFGS", 
-    "Load LBFGS state" : "LBFGS_old",
-    "Save LBFGS state" : "LBFGS_new", 
-    "Total misfit threshold" : 1,
-    "Maximal misfit threshold" : 1,
-    "Gradient threshold" : 1e-5,
-    "Bounded optimization":  true,
-    "Maximal conductivity" : 0.25,
-    "Minimal conductivity" : 1e-5,
-    "Stabilizer type": 2,
-    "Stabilizer parameters" :1,
-    "M parametrization": 1,
-    "Initial Hessian": "TULIP",
-    "LBFGS memory size": 25
-},
+		"Interpolate to Receivers": true,
+		"Final responses":"fin_resp.h5",
+		"Initial model" : "init_model.h5", 
+		"Final model": "fin_cond.h5",
+		"Lambda": 0.01,
+		"Optimization solver": "LBFGS", 
+		"Load LBFGS state" : "LBFGS_old",
+		"Save LBFGS state" : "LBFGS_new", 
+		"Total misfit threshold" : 1,
+		"Maximal misfit threshold" : 1,
+		"Gradient threshold" : 1e-5,
+		"Bounded optimization":  true,
+		"Maximal conductivity" : 0.25,
+		"Minimal conductivity" : 1e-5,
+		"Stabilizer type": 2,
+		"Stabilizer parameters" :1,
+		"M parametrization": 1,
+		"Initial Hessian": "TULIP",
+		"LBFGS memory size": 25,
+		"Frequencies": [0.001,   0.005, 0.05,    0.1],
+		"Window": {
+			"Mxy": 2,
+			"Mz":  1
+		}
+	},
 \end{verbatim}
 
 If this section presents, GEMMIE ignores the \verb|"Sources"| section and operates as an inverse solver.
@@ -480,8 +485,8 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 	\item \verb|"Lambda"|: regularization parameter.
 	\item \verb|"Optimization solver": "LBFGS"|: the type of the optimization solver. May be omitted. Right now the only supported value is LBFGS. Use option \verb|"Initial Hessian"| to set choose initial Hessian approximation.
 
-	\item \verb|"Initial Hessian":|: \verb|"TULIP"| (default) or \verb|"OL"|. Specify the approach to approximate initial Hessian in two-loop implementation of LBFGS.
-	\item \verb|"Save IE solution": "IE_sol"|, \verb|"Load IE guess":  "IE_sol"| set path to save/load IE solutions (both for MT and adjoint problems!!). The loaded solution is used as initial guess for the corresponding problem. Sometimes this really speed up things.
+	\item \verb|"Initial Hessian":|: \verb|"TULIP"| (default) or \verb|"OL"|. Specify the approach to approximate initial Hessian in ``two-loop'' implementation of LBFGS. The TULIP approach is provided in~\cite{Mannel_2024}, while \verb|"OL"| stands for Oren–Luenberger scaling strategy~\citep{Oren1982}.
+	\item \verb|"Save IE solution": "IE_sol"|, \verb|"Load IE guess":  "IE_sol"| set path to save/load IE solutions (both for MT and adjoint problems!!). The loaded solution is used as initial guess for the corresponding problem. Sometimes this really speed up things. However the file can be \textit{very} large.
 	\item \verb|"Total misfit threshold" |: the threshold for the misfit at which the inversion stops.
 	\item \verb|"Maximal misfit threshold" |: the threshold for the maximal misfit per response per site at which the inversion stops.
 	\item \verb|"Gradient threshold" | : the threshold for the gradient during the optimization procedure.
@@ -494,10 +499,23 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 		      \item 1 stands for $m=\log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$.
 		      \item 2 stands $m=\log\frac{\log\sigma-\log\sigma^{min}}{\log\sigma^{max}-\log\sigma}$.
 	      \end{itemize}
+	      May be omitted, default value is 1, i.e. $m=\log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. If parametrization set by \verb|"M parametrization"| is different from one in the file with initial model $m$-values will be automatically converted to one in \textit{model file} (i.e. json one). Highly recomend to use default value.
+	\item \verb|"Window"|: if present specify parameters of so-called non-local paramterization by window averaging:
 
-	      May be omitted, default value is 1, i.e. $m=\log\frac{\sigma-\sigma^{min}}{\sigma^{max}-\sigma}$. If parametrization set by \verb|"M parametrization"| is different from one in the file with initial model $m$-values will be automatically converted to one in \textit{model file} (i.e. json one).
+	      \begin{equation}
+		      \label{window_av}
+		      \begin{aligned}
+			      m'_j                              & =\log\left(\frac{\sigma_j^{\min}e^{-m_j}+\sigma^{\max}_j}{1+e^{-m_j}}\right)                                                                                                                                                                                                                                                                  \\
+			      \widehat m_{j_x, j_y, j_z}        & =\frac{\sum\limits_{i_x=j_x-l_x}^{i_x=j_x+l_x}\sum\limits_{i_y=j_y-l_y}^{i_y=j_y+l_y} \sum\limits_{i_z=j_z-l_z}^{i_z=j_z+l_z}m'_{i_x, i_y, i_z} v_{j_x, j_y, j_z}^{i_x, i_y, i_z}}{\sum\limits_{i_x=j_x-l_x}^{i_x=j_x+l_x}\sum\limits_{i_y=j_y-l_y}^{i_y=j_y+l_y} \sum\limits_{i_z=j_z-l_z}^{i_z=j_z+l_z} v_{j_x, j_y, j_z}^{i_x, i_y, i_z}}, \\
+			      \sigma_j                          & =e^{\widehat m_j},\quad	j  =1, \dots, N_{m},                                                                                                                                                                                                                                                                                                   \\
+			      v_{j_x, j_y, j_z}^{i_x, i_y, i_z} & =\min(v_{j_x, j_y, j_z}, v_{i_x, i_y, i_z}).
+		      \end{aligned}
+	      \end{equation}
+	      \verb|"Mxy"| specify values for $l_x=l_y$ and \verb|"Mz"| specify value for $l_z$.
 
 	      %	\item \verb| "Scale by depth"|: may be omitted. If present, change inverse domain parametrization (internally) from $m(x,y,z)$ to $m'(x,y,z)=m(x,y,z)\cdot z^{\frac{1}{p}}$, where $p$ is (real) value of \verb| "Scale by depth"|. Using this option allows to increase sensitivity to the deep structures and may help to reveal them. At the same time it leads to decreasing sensitivity for shallow structures. Use with caution.  $p=0$ means $m'=m$, i.e. no sensitivity tackle.
+
+	\item \verb|"Frequencies": [0.001,   0.005, 0.05,    0.1]| if present, the forward and adjoint problems will be solved only for these frequencies and the resulting fields will be spline-interpolated to the frequencies observations are provided for. According to the numerical experiments 3--4 (geometicaly distributed) frequnecies per decade are usually enough. If omitted the problems will be solved for \textit{each} frequency the observations are provided for.
 
 	\item \verb|"Stabilizer type"|: type of the stabilizer $\stab$ (integer number). GEMMIE supports a few of them, but not all of them are well-tested.
 	      \begin{itemize}
@@ -939,7 +957,7 @@ Small utility (practically wrapper over PROJ) to project from coordinates from s
 
 
 \cprotect\subsection{\verb|finalize_nested|}
-Utitlity to combine data from all output files in case of using nested IE and compute the final field component. Due to some reasons, this feature is still not a part of GEMMIE. Documentation will be somewhere. \dots
+Utitlity to combine data from all output files in case of using nested IE and compute the final field component. Due to some reasons, this feature is still not a part of GEMMIE. Documentation will be  \dots
 
 TBA
 \cprotect\subsection{\verb|calc_globe_1D|}

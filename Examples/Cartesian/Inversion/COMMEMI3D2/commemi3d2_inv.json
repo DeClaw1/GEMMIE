@@ -7,7 +7,7 @@
 
 	"Recalculate Fields":true, 
 
-	"Output directory": "INVERSION_COMMEMI3D3_VR2", 
+	"Output directory": "INVERSION_COMMEMI3D2", 
 	"Input directory": ".", 
 
 	"Reuse tensors": true,
@@ -51,23 +51,24 @@
 		"Observations":	"Z_64_sites.h5",
 
 		"Final responses":"fin_resp.h5",
-		"Initial model" : "voronoi_mask_2.h5", 
+		"Initial model" : "commemi3d2_1d_init.h5", 
 		"Final model": "fin_cond.h5",
 		"Lambda": 0.01,
 
 		"Total misfit threshold" : 1,
 		"Maximal misfit threshold" : 1,
-		"Optimization solver": "LBFGS2",
-		"Hessian": 2,
+		"Optimization solver": "LBFGS",
+		"Initial Hessian": "TULIP",
 		"M parametrization": 1,
-		"Scale by depth": 3,
 
 		"Gradient threshold" : 1e-5,
 		"Bounded optimization":true,
 		"Maximal conductivity" :1e1,
-		"Minimal conductivity" :1e-4,
+		"Minimal conductivity" :1e-5,
 		"Stabilizer type": 2,
-		"LBFGS memory size": 50
+		"LBFGS memory size": 50,
+		"Window" : {"Mxy" : 2, "Mz" : 1},
+		"Frequencies": [0.001, 0.01, 0.1]
 	},
 
 
@@ -76,7 +77,7 @@
 		"OuterBufferSize": 200,
 		"InnerBufferSize": 25,
 		"MaxRestart":300,
-		"Tolerance":5e-5
+		"Tolerance":1e-6
 	}
 
 
