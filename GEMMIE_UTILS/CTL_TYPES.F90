@@ -187,7 +187,7 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: min_sig=1e-6_DP
         REAL(DP) :: max_sig=1e1_DP
         REAL(DP) :: d_lims=-R_ONE
-        INTEGER  :: sigma2m=M_AS_LOG_SIGMA
+        INTEGER  :: sigma2m=M_AS_LOG_RT_SIGMA
 
         LOGICAL :: wolfe_strong=.FALSE.
         INTEGER :: hess_type=-1

@@ -718,7 +718,7 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Store fields for responses",  run_data%inv_input%store_fields)
         CALL SET_IF_DEFINED(pinv, "Store gradient",  run_data%inv_input%store_grad)
 
-        CALL SET_IF_DEFINED(pinv,"Optimization solver" , run_data%inv_input%solver_type, "LBFGS")
+        CALL SET_IF_DEFINED(pinv, "Optimization solver" , run_data%inv_input%solver_type, "LBFGS")
 
         SELECTCASE(TRIM(run_data%inv_input%solver_type))
 !            CASE ("BB", "DG", "CG")
@@ -726,9 +726,9 @@ CONTAINS
             CASE ("LBFGS", "LBFGS2", "LBFGS3")
                 CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
                 CALL SET_IF_DEFINED(pinv, "Strong Wolfe conditions", run_data%inv_input%wolfe_strong)
-                CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
-                CALL SET_IF_DEFINED(pinv, "DM_Hessian", run_data%inv_input%dm_hess_type)
-                CALL SET_IF_DEFINED(pinv, "M_Hessian", run_data%inv_input%m_hess_type)
+
+                CALL SET_INITIAL_HESSIAN(run_data, pinv)
+
                 CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
                 CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
                 CALL SET_IF_DEFINED(pinv, "Load IE guess", run_data%inv_input%ie_sol_in, '')
@@ -825,6 +825,38 @@ CONTAINS
         CALL LOAD_FREQUENCIES(pinv, &
             run_data%inv_input%freqs)
 
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_INITIAL_HESSIAN(run_data, pinv)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (fson_value), POINTER, INTENT(IN) :: pinv
+        TYPE (fson_value), POINTER :: p_check
+        CHARACTER (len=:), ALLOCATABLE :: H0
+        CALL FSON_GET(pinv, "Initial Hessian", p_check)
+        IF (ASSOCIATED(p_check)) THEN
+            run_data%inv_input%hess_type=HESSIAN_M_STAB
+            run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+            run_data%inv_input%m_hess_type=INIT_HESS_M_STAB
+            CALL SET_IF_DEFINED(pinv, "Initial Hessian", H0, "TULIP")
+            SELECTCASE ( H0)
+                CASE ("TULIP")
+                    run_data%inv_input%hess_type=HESSIAN_M_STAB
+                    run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+                    run_data%inv_input%m_hess_type=INIT_HESS_M_STAB
+                CASE ( "OL" )
+                    run_data%inv_input%hess_type=HESSIAN_OL
+                    run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+                    run_data%inv_input%m_hess_type=INIT_HESS_M_OL
+                CASE ( "HS")
+                    run_data%inv_input%hess_type=HESSIAN_FACTR
+                    run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+                    run_data%inv_input%m_hess_type=INIT_HESS_M_OL
+            ENDSELECT
+        ELSE
+            CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
+            CALL SET_IF_DEFINED(pinv, "DM_Hessian", run_data%inv_input%dm_hess_type)
+            CALL SET_IF_DEFINED(pinv, "M_Hessian", run_data%inv_input%m_hess_type)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_FREQUENCIES(pjson, freqs)
