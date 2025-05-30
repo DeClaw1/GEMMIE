@@ -212,16 +212,24 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    FUNCTION OBJECT_EXISTS(file_id, obj_name) RESULT(RES)
+    FUNCTION OBJECT_EXISTS(file_id, obj_name, mpi) RESULT(RES)
         INTEGER(HID_T), INTENT(IN) :: file_id 
         CHARACTER(len=*), INTENT(IN) :: obj_name
+        TYPE(MPI_STATE_TYPE), INTENT(IN), OPTIONAL :: mpi
         LOGICAL :: RES       
         INTEGER ::   h5_error
 
-        CALL h5lexists_f(file_id, obj_name, RES, h5_error)
+        IF ( .NOT. PRESENT(mpi)) THEN
+            CALL h5lexists_f(file_id, obj_name, RES, h5_error)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+            RETURN
+        ENDIF
 
-        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
-
+        IF (mpi%master) THEN
+            CALL h5lexists_f(file_id, obj_name, RES, h5_error)
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        ENDIF
+        CALL BROADCAST(RES, mpi)
     ENDFUNCTION
 
 

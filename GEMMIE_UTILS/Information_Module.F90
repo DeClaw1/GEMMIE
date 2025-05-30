@@ -168,6 +168,11 @@ MODULE INFORMATION_MODULE
                         WRITE(msg, '(A, I4, A, I4 )') "Buffer size for precondinioer ", I,  ": ", fgmres%M(I)
                         CALL LOGGER(msg)
                     ENDDO
+                CASE (PRECOND_LOW_CONTRAST)
+!                    CALL LOGGER("'Low contrast'  preconditioner will be used")
+                    CALL LOGGER("'Low contrast' model will be used to obtain initial guess")
+!                    CALL PRINTF_LOG('Buffer size for preconditioner:', fgmres%M)
+                    CALL PRINTF_LOG('Max low contrast:', fgmres%max_c)
                 CASE DEFAULT    
             ENDSELECT
         ENDSUBROUTINE

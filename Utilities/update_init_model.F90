@@ -15,6 +15,7 @@ PROGRAM UPDATE_MODEL
     USE INVERSE_SOLVER_IO_MODULE
     USE STABILIZERS_MODULE
     USE ARRAYS_UTILITIES
+    USE PROBLEMS_MODULE
     IMPLICIT NONE
 
     CHARACTER(len=*), PARAMETER :: flag_model="--model"
@@ -92,101 +93,103 @@ PROGRAM UPDATE_MODEL
 CONTAINS
 
 
-    SUBROUTINE UPDATE_INIT_MODEL(run_data, mpi, inpt_prms)
+    SUBROUTINE UPDATE_INIT_MODEL(run_data, mpi,  inpt_prms)
         TYPE (RUN_INPUT), INTENT(IN) :: run_data
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (INPUT_PARAMS_TYPE), INTENT(IN) :: inpt_prms
+        TYPE(INVERSE_PROBLEM) :: inv_problem
         REAL(DP)  :: mod_info(2)
-        REAL(DP), ALLOCATABLE :: m_val(:)
         REAL(DP), ALLOCATABLE :: m_ref(:)
-        TYPE(MODEL_DOMAIN_TYPE) :: m_data
-        REAL(DP),  ALLOCATABLE :: D(:,:,:)
-        INTEGER ::  m_type
+        LOGICAL :: sig3d
 
         mod_info=-R_ONE
         IF (  ALLOCATED(run_data%inv_input)) THEN
+            CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
 
-            ASSOCIATE( &
-                    Nz=>run_data%CART_Anomaly%Nz, &
-                    Nx=>run_data%CART_Anomaly%Nx, &
-                    Ny=>run_data%CART_Anomaly%Ny &
-                    )
-                ALLOCATE(m_data%mask(Nz, Nx, Ny))
-                ALLOCATE(m_data%siga(Nz, Nx, Ny))
-
-                m_data%sigma2m=run_data%inv_input%sigma2m
-                m_data%min_m=run_data%inv_input%min_sig
-                m_data%max_m=run_data%inv_input%max_sig
-
-                CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
-                    mpi, m_data, D, m_ref)
-
-            ENDASSOCIATE
-
-
-            IF (.NOT. ALLOCATED(m_ref))THEN
-                ALLOCATE(m_ref(SIZE(m_data%m)))
-                m_ref=m_data%m
-            ENDIF
-
-            CALL LOAD_M_VALUES_BY_FNAME(inpt_prms%f_in, m_val, m_type, mod_info(1))
-            IF (m_type>=M_AS_LOG_SIGMA) THEN
-                CALL M_2_M_DATA(m_val, m_type, m_data)
-            ELSE
-                CALL LOGGER("Let's hope that $m$ from "//inpt_prms%f_in//&
-                    " are consitent with initial model from "//run_data%inv_input%initial_model_file)
-                m_data%m=m_val
+            CALL LOAD_AND_CONVERT_M_VALUES(inpt_prms%f_in, &
+                inv_problem%m_data, mod_info(1))
+            
+            CALL FIX_RANGE(inv_problem%m_data%m)
+            IF (inpt_prms%m_ref) THEN
+                CALL LOAD_REFERENCE_MODEL(&
+                    inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                    M_REF_NAME, inv_problem%m_data, m_ref, sig3d)
+                IF (.NOT. ALLOCATED(m_ref)) THEN
+                    CALL LOAD_REFERENCE_MODEL(&
+                        inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                        SIG_PRM_REF_NAME, inv_problem%m_data, m_ref, sig3d)
+                ELSE
+                    ALLOCATE(m_ref(inv_problem%m_data%L))
+                    m_ref=inv_problem%m_data%m
+                ENDIF
+                CALL FIX_RANGE(m_ref)
             ENDIF
 
 
             IF (mod_info(1)>0)  CALL PRINTF_LOG('Misfit: ', mod_info(1))
 
-            CALL UPDATE_BOUNDARIES(inpt_prms, m_data, m_ref)
+            CALL UPDATE_BOUNDARIES(inpt_prms, inv_problem%m_data, m_ref)
 
-            IF (inpt_prms%m_ref) THEN 
-                CALL SAVE_MODEL_DATA(inpt_prms%f_out, m_data, m_data%siga, mpi, m_ref)
+            IF (inpt_prms%m_ref .AND. .NOT. sig3d)  THEN 
+                CALL SAVE_MODEL_DATA(inpt_prms%f_out, inv_problem%m_data, &
+                    inv_problem%m_data%siga, m_ref)
             ELSE
-                CALL SAVE_MODEL_DATA(inpt_prms%f_out, m_data, m_data%siga, mpi)
+                CALL SAVE_MODEL_DATA(inpt_prms%f_out, inv_problem%m_data,&
+                    inv_problem%m_data%siga)
             ENDIF
-
+            CALL COPY_SIGMA_REFS(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                inpt_prms%f_out)
         ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE UPDATE_BOUNDARIES(inpt_prms, m_data, m_ref)
         TYPE (INPUT_PARAMS_TYPE), INTENT(IN) :: inpt_prms
-        TYPE(MODEL_DOMAIN_TYPE), INTENT(INOUT) :: m_data
-        REAL(DP), INTENT(INOUT) :: m_ref(:)
-        REAL(DP), ALLOCATABLE :: siga(:,:,:), siga_ref(:,:,:)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(INOUT) :: m_data
+        REAL(DP), ALLOCATABLE, INTENT(INOUT) :: m_ref(:)
+        REAL(DP), ALLOCATABLE :: lsg(:), lsg_ref(:)
         INTEGER :: I
 
         IF (inpt_prms%sg_min < R_ZERO .AND. inpt_prms%sg_max <R_ZERO) RETURN
-        IF (m_data%sigma2m/=M_AS_LOG_RT_SIGMA) RETURN
-        CALL UPDATE_SIGMA(m_data)
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga)
-        siga=m_data%siga
-        
-        m_data%m=m_ref
-        CALL UPDATE_SIGMA(m_data)
-        CALL ALLOCATE_SAME_SHAPE(m_data%siga, siga_ref)
-        siga_ref=m_data%siga
+
+        ALLOCATE(lsg(SIZE(m_data%m)))
+        CALL M_TO_LOG_SIGMA_ELEM_WISE(m_data%m, m_data%tf_op, lsg)
+        IF (ALLOCATED(m_ref)) THEN
+            ALLOCATE(lsg_ref(SIZE(m_data%m)))
+            CALL M_TO_LOG_SIGMA_ELEM_WISE(m_ref, m_data%tf_op, lsg_ref)
+        ENDIF
 
         IF (inpt_prms%sg_min > R_ZERO) THEN
-            DO I=1, SIZE(m_data%l_bnd)
-                m_data%l_bnd(I)=MIN(m_data%l_bnd(I), inpt_prms%sg_min)
+            DO I=1, m_data%L
+                m_data%l_bnd_sig(I)=MIN(m_data%l_bnd_sig(I), inpt_prms%sg_min)
             ENDDO
         ENDIF
 
         IF (inpt_prms%sg_max > R_ZERO) THEN
-            DO I=1, SIZE(m_data%l_bnd)
-                m_data%u_bnd(I)=MAX(m_data%u_bnd(I), inpt_prms%sg_max)
+            DO I=1, m_data%L 
+                m_data%u_bnd_sig(I)=MAX(m_data%u_bnd_sig(I), inpt_prms%sg_max)
             ENDDO
         ENDIF
-        CALL UPDATE_M_BY_Sigma(siga, m_data, m_data%m)
-        CALL UPDATE_SIGMA(m_data)
-
-        CALL UPDATE_M_BY_Sigma(siga_ref, m_data, m_ref)
+        
+        IF (m_data%tf_op%sigma2m==M_AS_LOG_RT_SIGMA) THEN
+            m_data%tf_op%u_bnd=m_data%u_bnd_sig
+            m_data%tf_op%l_bnd=m_data%l_bnd_sig
+        ELSEIF (m_data%tf_op%sigma2m==M_AS_LOG_RT_LOG_SIGMA) THEN
+            m_data%tf_op%u_bnd=LOG(m_data%u_bnd_sig)
+            m_data%tf_op%l_bnd=LOG(m_data%l_bnd_sig)
+        ENDIF
+        CALL LOG_SIGMA_TO_M(lsg, m_data%tf_op, m_data%m)
+        IF (ALLOCATED(m_ref)) THEN
+            CALL LOG_SIGMA_TO_M(lsg_ref, m_data%tf_op, m_ref)
+        ENDIF
     ENDSUBROUTINE
 
+    ELEMENTAL SUBROUTINE FIX_RANGE(x)
+        REAL(DP), INTENT(INOUT) :: x
+        REAL (DP), PARAMETER  :: UBND=HUGE(R_ONE)/10.0_DP
+        REAL (DP), PARAMETER  :: LBND=-UBND
+        x=MIN(x, UBND)
+        x=MAX(x, LBND)
+    ENDSUBROUTINE
 
     SUBROUTINE PARSE_ARGS(input )
         TYPE(INPUT_PARAMS_TYPE), INTENT(OUT) :: input

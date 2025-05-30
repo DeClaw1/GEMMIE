@@ -8,6 +8,7 @@ FSON/fson_path_m.F90
 FSON/fson_string_m.F90
 FSON/fson_value_m.F90
 GEMMIE_UTILS/Aligned_Memory_Module.F90
+GEMMIE_UTILS/Binary_IO.F90
 GEMMIE_UTILS/CTL_TYPES.F90
 GEMMIE_UTILS/Distributed_IO_Module.F90
 GEMMIE_UTILS/GEMMIE_Constants.F90
@@ -38,7 +39,9 @@ General_Utilities/Modified_Functions_Module.F90
 General_Utilities/Precision_Control.F90
 General_Utilities/Process_JSON.F90
 General_Utilities/Spherical_Harmonics.F90
+General_Utilities/Splines_M.F90
 General_Utilities/Timer_Module.F90
+Inversion/Hessian_Approx_M.F90
 Inversion/Inverse_Solver.F90
 Inversion/Inverse_Solver_IO.F90
 Inversion/LBFGSB.3.0/lbfgsb.for
@@ -190,10 +193,10 @@ Radial/SphericalBessel_Module.F90
 Radial/Spherical_Bessel_Double_Integration_Module.F90
 Radial/Spherical_Bessel_Single_Integration_Module.F90
 Solvers.F90
-Utilities/Splines_M.F90
 Utilities/bath2cond.F90
 Utilities/calc_MT1D.F90
 Utilities/calc_globe_1D.F90
+Utilities/calc_misfits.F90
 Utilities/calc_responses.F90
 Utilities/convert_for_visualization.F90
 Utilities/convert_m2sigma.F90
@@ -207,7 +210,6 @@ Utilities/project_data.F90
 Utilities/remove_hs.F90
 Utilities/reshape_dataset.F90
 Utilities/responses2txt.F90
-Utilities/smooth_model.F90
 Utilities/update_init_model.F90
 Utilities/validate_input.F90
 gemmie.F90

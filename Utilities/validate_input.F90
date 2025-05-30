@@ -25,6 +25,7 @@ PROGRAM VALIDATE_GEMMIE_INPUT
     USE SECS_MODULE
     USE SECS_IO_MODULE
     USE RECEIVERS_UTILS_MODULE
+    USE HESSIAN_APPROX_M
     IMPLICIT NONE
 
 
@@ -132,10 +133,9 @@ CONTAINS
         INTEGER :: IERROR
         CHARACTER(len=2048) :: ERR_MSG
         TYPE(INVERSE_PROBLEM) :: inv_problem
-        INTEGER :: I, K
-        REAL(DP), ALLOCATABLE :: sg(:), u_bnd(:), l_bnd(:)
+        INTEGER :: K, I
+        REAL(DP), ALLOCATABLE :: sg(:)
         TYPE( LBFGS_DATA) :: lbfgs_prms
-        LOGICAL :: no_hs
 
         IF (ALLOCATED(run_data%inv_input)) THEN
             CALL LOGGER("============== Checking input for inversion =================")
@@ -144,12 +144,6 @@ CONTAINS
             CALL LOAD_INVERSION_DATA(run_data, mpi, inv_problem)
             CALL CALCULATE_STABILIZER(inv_problem)
             CALL CHECK_OBS_LOCATIONS(inv_problem)
-            CALL CHECK_FOR_HOT_SPOTS(inv_problem, no_hs)
-            IF ( .NOT. no_hs) THEN
-                CALL LOGGER('There are hot spots in the initial model. Are you sure you want to use it?')
-            ENDIF
-
-
             
             CALL PRINTF_LOG("Stabilizer value for initial model: ", inv_problem%stab_val)
             ASSOCIATE(mpi=>inv_problem%mpi, &
@@ -159,38 +153,23 @@ CONTAINS
                     f=>inv_problem%t_func,&
                     use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM)
                     IF (inv_params%use_sigma_bnd) THEN
-                        ALLOCATE(u_bnd(SIZE(m_data%m)))
-                        ALLOCATE(l_bnd(SIZE(m_data%m)))
-                        IF (m_data%sigma2m==M_AS_LOG_SIGMA .AND. ALLOCATED(m_data%m_weights)) THEN
-                            u_bnd=m_data%u_bnd*m_data%m_weights
-                            l_bnd=m_data%l_bnd*m_data%m_weights
-                        ELSE
-                            u_bnd=m_data%u_bnd
-                            l_bnd=m_data%l_bnd
-                        ENDIF
                         K=0
                         ALLOCATE(sg(SIZE(m_data%m)))
-                        IF  (inv_params%sigma2m/=M_AS_LOG_RT_SIGMA) THEN
+                        !CALL M_TO_LOG_SIGMA_OP(m_data%m, m_data%tf_op, sg)
+                        CALL M_TO_LOG_SIGMA_ELEM_WISE(m_data%m, m_data%tf_op, sg)
+                        sg=EXP(sg)
+                        IF (ALLOCATED(m_data%u_bnd_sig)) THEN 
                             DO I=1, SIZE(m_data%m)
-                                sg(I)=M_TO_LOG_SIGMA(m_data,I)
-                            ENDDO 
-                        ELSE
-                            DO I=1, SIZE(m_data%m)
-                                CALL M_TO_SIGMA(m_data,I, sg(I))
-                            ENDDO 
-                        ENDIF
-                        IF (ALLOCATED(m_data%u_bnd)) THEN 
-                            DO I=1, SIZE(m_data%m)
-                                IF (sg(I)>=u_bnd(I)) THEN
-                                    CALL PRINTF_LOG("UBOUND ", [I*R_ONE, sg(I), u_bnd(I)])
+                                IF (sg(I)>=m_data%u_bnd_sig(I)) THEN
+                                    CALL PRINTF_LOG("UBOUND ", [I*R_ONE, sg(I), m_data%u_bnd_sig(I)])
                                     K=K+1
                                 ENDIF
                             ENDDO
                         ENDIF
-                        IF (ALLOCATED(m_data%l_bnd)) THEN 
+                        IF (ALLOCATED(m_data%l_bnd_sig)) THEN 
                             DO I=1, SIZE(m_data%m)
-                                IF (sg(I)<=l_bnd(I)) THEN
-                                    CALL PRINTF_LOG("LBOUND ", [I*R_ONE, sg(I), l_bnd(I)])
+                                IF (sg(I)<=m_data%l_bnd_sig(I)) THEN
+                                    CALL PRINTF_LOG("LBOUND ", [I*R_ONE, sg(I), m_data%l_bnd_sig(I)])
                                     K=K+1
                                 ENDIF
                             ENDDO
@@ -201,20 +180,17 @@ CONTAINS
                     IF (inv_params%lbfgs_state_in/='') THEN
                         CALL ADD_INPUT_DIR(inv_problem%fwd_problem%run_data%solver%INPUT_DIR,&
                             inv_params%lbfgs_state_in)
-                        SELECTCASE(TRIM(run_data%inv_input%solver_type))
-                            CASE ("BB", "DG", "CG")
-                            CASE ("LBFGS")
-                                ALLOCATE(lbfgs_prms%state)
-                                CALL LOAD_LBFGS_STATE(inv_params%lbfgs_state_in, lbfgs_prms%state)
-                            CASE ("LBFGS2")
-                                CALL CHECK_LBFGS2(inv_problem)
-                            CASE DEFAULT
-                                CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
-                                    &//run_data%inv_input%solver_type)
-                                CALL FINALIZE_GEMMIE()
-                                STOP 27
-                        ENDSELECT
                     ENDIF
+                    SELECTCASE(TRIM(run_data%inv_input%solver_type))
+!                        CASE ("BB", "DG", "CG")
+                        CASE ("LBFGS", "LBFGS2", "LBFGS3")
+                            CALL CHECK_LBFGS3(inv_problem)
+                        CASE DEFAULT
+                            CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
+                                &//run_data%inv_input%solver_type)
+                            CALL FINALIZE_GEMMIE()
+                            STOP 27
+                    ENDSELECT
                 END ASSOCIATE
             CALL PRINT_CONTRAST(inv_problem%fwd_problem%run_data)
             CALL PRINTF_LOG("Number of periods: ", SIZE(inv_problem%fwd_problem%run_data%Sources)/2)
@@ -340,44 +316,19 @@ CONTAINS
              ENDDO
          END ASSOCIATE
     ENDSUBROUTINE
-
-    SUBROUTINE CHECK_LBFGS2(inv_problem)
+    
+    SUBROUTINE CHECK_LBFGS3(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT), TARGET :: inv_problem
-        CLASS(*), POINTER :: p_inv_problem
         PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER :: pH
-        PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER :: pDP
         TYPE(LBFGS_DATA_TYPE) :: dlbfgs
-        REAL(DP), ALLOCATABLE  :: p(:)
         ASSOCIATE(mpi=>inv_problem%mpi, &
-                m_data=>inv_problem%m_data, &
-                L_mem=>inv_problem%fwd_problem%run_data%inv_input%LBFGS_MEM, &
-                inv_params=>inv_problem%fwd_problem%run_data%inv_input,&
-                f=>inv_problem%t_func,&
-                use_dm=>inv_problem%fwd_problem%run_data%inv_input%search_DM, &
-                d_lms=>inv_problem%fwd_problem%run_data%inv_input%d_lims, &
-                Nm_loc=>inv_problem%Nm_loc)
-            Nm_loc=GET_SUB_ARRAY_INDEXES(m_data%L, mpi)
-            IF (inv_params%hess_type==0 ) THEN
-                pH=>NULL()
-            ELSE
-                pH=>MULT_INV_HESSIAN_APPROX_WRP
-                inv_problem%HESSIAN_APPROX_TP=inv_params%hess_type
-            ENDIF
-            pDP=>DISTRIBUTED_DOT_PRODUCT_WRP
-            p_inv_problem=>inv_problem
-
+                inv_params=>inv_problem%fwd_problem%run_data%inv_input)
+            
+            CALL SET_HESSIAN_APPROX_PARAMS(inv_problem, pH)
+            
             CALL LOAD_DLBFGS_STATE(dlbfgs, mpi,&
                 inv_params%lbfgs_state_in)
-            dlbfgs%Mult_H=>pH
-            dlbfgs%CALC_DP=>pDP
-            dlbfgs%A=>p_inv_problem
-            ALLOCATE(p(SIZE(dlbfgs%gk)))
-            ALLOCATE(inv_problem%work_in(dlbfgs%N_u), inv_problem%work_out(dlbfgs%N_u))
-            CALL CALC_SEARCH_DIRECTION(dlbfgs, p, .FALSE.)
 
-            IF (inv_params%ie_sol_in/='') THEN
-                CALL LOAD_IE_SOLUTIONS_FROM_DISK(inv_params%ie_sol_in, inv_problem)
-            ENDIF
          END ASSOCIATE
     ENDSUBROUTINE
 ENDPROGRAM

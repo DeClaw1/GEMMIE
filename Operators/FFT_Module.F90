@@ -1,4 +1,4 @@
-MODULE  FFT_Module
+MODULE  FFT_MODULE
     USE PRECISION_CONTROL_MODULE
     USE MPI_UTILITIES_MODULE
     USE ALIGNED_MEMORY_MANAGER
@@ -23,6 +23,14 @@ MODULE  FFT_Module
         COMPLEX(DP), POINTER :: F(:,:)=>NULL() !F(L, Nf)
         COMPLEX(DP), POINTER :: work(:,:)=>NULL()!F(L,Nf)
     ENDTYPE
+    
+    TYPE FFT_CALCULATOR_3D_TYPE ! 1D FFT 
+        TYPE(C_PTR) :: plan(FFT_FWD:FFT_BWD)
+        TYPE(C_PTR) :: c_data, c_work
+        INTEGER :: Nx, Ny, Nz, L=0 
+        COMPLEX(DP), POINTER :: F(:, :, :)=>NULL() !F(Nx, Ny, Nz)
+        COMPLEX(DP), POINTER :: work(:, :, :)=>NULL()!work(Nx, Ny, Nz)
+    ENDTYPE
 
 
     TYPE DISTRIBUTED_FFT_CALCULATOR_TYPE
@@ -37,6 +45,7 @@ MODULE  FFT_Module
         MODULE PROCEDURE CALC_FFT_GENERAL_IN_PLACE_2
         MODULE PROCEDURE CALC_FFT_GENERAL_OUT_PLACE_2
 
+        MODULE PROCEDURE CALC_FFT_3D_PRELOADED
     ENDINTERFACE   
 
     INTERFACE CREATE_FFT_CALCULATOR 
@@ -44,12 +53,15 @@ MODULE  FFT_Module
         MODULE PROCEDURE CREATE_FFT_CALCULATOR_N
         MODULE PROCEDURE CREATE_FFT_CALCULATOR_2
         MODULE PROCEDURE CREATE_FFT_CALCULATOR_1
+        
+        MODULE PROCEDURE CREATE_FFT_CALCULATOR_3D
 
     ENDINTERFACE   
 
     INTERFACE DELETE_FFT_CALCULATOR
         MODULE PROCEDURE DELETE_FFT_CALCULATOR_LOCAL
         MODULE PROCEDURE DELETE_FFT_CALCULATOR_MPI
+        MODULE PROCEDURE DELETE_FFT_CALCULATOR_3D
     ENDINTERFACE
 
     INTERFACE DEALLOCATE_FFT_BUFFERS
@@ -80,6 +92,7 @@ MODULE  FFT_Module
     ENDINTERFACE
 
     PUBLIC :: FFT_CALCULATOR_TYPE
+    PUBLIC :: FFT_CALCULATOR_3D_TYPE
     PUBLIC :: DISTRIBUTED_FFT_CALCULATOR_TYPE
 
     PUBLIC :: CREATE_DISTRIBUTED_FFT_CALCULATOR
@@ -108,86 +121,119 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    FUNCTION CREATE_FFT_CALCULATOR_1(F) RESULT(RES)
+    SUBROUTINE CREATE_FFT_CALCULATOR_1(F, calc)
         COMPLEX(DP), INTENT(IN) :: F(:)
-        TYPE(FFT_CALCULATOR_TYPE) :: RES
-        RES=CREATE_FFT_CALCULATOR(1, SIZE(F))
-    ENDFUNCTION
+        TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
+        CALL CREATE_FFT_CALCULATOR(1, SIZE(F), calc)
+    ENDSUBROUTINE
 
 
-    FUNCTION CREATE_FFT_CALCULATOR_2(F) RESULT(RES)
+    SUBROUTINE CREATE_FFT_CALCULATOR_2(F,  calc)
         COMPLEX(DP), INTENT(IN) :: F(:,:)
-        TYPE(FFT_CALCULATOR_TYPE) :: RES
-        RES=CREATE_FFT_CALCULATOR(SIZE(F,1), SIZE(F,2))
-    ENDFUNCTION
+        TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
+        CALL CREATE_FFT_CALCULATOR(SIZE(F,1), SIZE(F,2), calc)
+    ENDSUBROUTINE
 
 
-    FUNCTION CREATE_FFT_CALCULATOR_N(L, Nf, M1) RESULT(RES)
+    SUBROUTINE CREATE_FFT_CALCULATOR_N(L, Nf, calc, M1)
         INTEGER, INTENT(IN) :: L, Nf
-        TYPE(FFT_CALCULATOR_TYPE) :: RES
+        TYPE(FFT_CALCULATOR_TYPE), INTENT(OUT) :: calc
         INTEGER (C_SIZE_T), INTENT(IN), OPTIONAL :: M1
         INTEGER (C_SIZE_T) :: M
-        RES%L=L
-        RES%Nf=Nf
+        calc%L=L
+        calc%Nf=Nf
         M=INT(L, C_SIZE_T) * INT(Nf, C_SIZE_T)
         IF (PRESENT(M1)) M=MAX(M1, M)
         IF (M>0) THEN
-            CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, RES%c_data) 
-            CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, RES%c_work) 
+            CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, calc%c_data) 
+            CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, calc%c_work) 
 
-            CALL C_F_POINTER(RES%c_data, RES%F, [L, Nf])
-            CALL C_F_POINTER(RES%c_work, RES%work, [L, Nf])
+            CALL C_F_POINTER(calc%c_data, calc%F, [L, Nf])
+            CALL C_F_POINTER(calc%c_work, calc%work, [L, Nf])
         ELSE
-            ALLOCATE(RES%F(0,Nf), RES%work(0,Nf))
+            ALLOCATE(calc%F(0,Nf), calc%work(0,Nf))
         ENDIF
         IF (L>0) THEN
-            RES%F=C_ONE
-            RES%work=C_ZERO
-            RES%plan(FFT_FWD)=CREATE_FFTW_PLAN_MANY_INTERLEAVED(&
-                &RES%F, RES%work, FFTW_FORWARD, FFT_CTL)
-            RES%plan(FFT_BWD)=CREATE_FFTW_PLAN_MANY_INTERLEAVED(&
-                &RES%F, RES%work, FFTW_BACKWARD, FFT_CTL)
+            calc%F=C_ONE
+            calc%work=C_ZERO
+            CALL CREATE_FFTW_PLAN_MANY_INTERLEAVED(&
+                &calc%F, calc%work, FFTW_FORWARD, FFT_CTL, calc%plan(FFT_FWD))
+            CALL CREATE_FFTW_PLAN_MANY_INTERLEAVED(&
+                &calc%F, calc%work, FFTW_BACKWARD, FFT_CTL, calc%plan(FFT_BWD))
         ENDIF
-    ENDFUNCTION
+    ENDSUBROUTINE
+    
+    SUBROUTINE CREATE_FFT_CALCULATOR_3D(S3, calc)
+        INTEGER, INTENT(IN) :: S3(3)
+        TYPE(FFT_CALCULATOR_3D_TYPE), INTENT(OUT) :: calc
+        INTEGER (C_SIZE_T) :: M
+        calc%Nx=S3(1)
+        calc%Ny=S3(2)
+        calc%Nz=S3(3)
+        calc%L=PRODUCT(S3)
+        M=INT(S3(1), C_SIZE_T) * INT(S3(2), C_SIZE_T)* INT(S3(3), C_SIZE_T)
 
-    FUNCTION CREATE_FFTW_PLAN_MANY_INTERLEAVED(p_in, p_out, dir, ctl) RESULT(RES)
+        CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, calc%c_data) 
+        CALL GET_ALIGNED_MEMORY(M, HUGE(1)/2, calc%c_work) 
+
+        CALL C_F_POINTER(calc%c_data, calc%F, S3)
+        CALL C_F_POINTER(calc%c_work, calc%work, S3)
+
+        calc%F=C_ONE
+        calc%work=C_ZERO
+
+
+        calc%plan(FFT_FWD) = fftw_plan_dft_3d(&
+            calc%Nz, calc%Ny, calc%Nx, &
+            calc%F, calc%work, &
+            FFTW_FORWARD, FFT_CTL)
+
+        calc%plan(FFT_BWD) = fftw_plan_dft_3d(&
+            calc%Nz, calc%Ny, calc%Nx, &
+            calc%F, calc%work, &
+            FFTW_BACKWARD, FFT_CTL)
+
+
+    ENDSUBROUTINE
+
+    SUBROUTINE CREATE_FFTW_PLAN_MANY_INTERLEAVED(p_in, p_out, dir, ctl, plan)
         COMPLEX(DP), POINTER, INTENT(IN) :: p_in(:,:), p_out(:,:)
         INTEGER (KIND=KIND(FFTW_PATIENT)):: dir, ctl
-        TYPE(C_PTR) :: RES
+        TYPE(C_PTR) :: plan
         INTEGER:: L, Nf(1)
         INTEGER(C_INT), PARAMETER :: ONE = 1
         L=SIZE(p_in,1)
         Nf(1)=SIZE(p_in,2)
 
-        RES = fftw_plan_many_dft(ONE, Nf, L, p_in, Nf,&
+        plan = fftw_plan_many_dft(ONE, Nf, L, p_in, Nf,&
             L, ONE, p_out, Nf, L, ONE,  dir, ctl)
-    ENDFUNCTION
+    ENDSUBROUTINE
 
-    FUNCTION CREATE_FFTW_PLAN_MANY_CONTIGUOUS(p_in, p_out, dir, ctl) RESULT(RES)
+    SUBROUTINE CREATE_FFTW_PLAN_MANY_CONTIGUOUS(p_in, p_out, dir, ctl, plan)
         COMPLEX(DP), POINTER, INTENT(IN) :: p_in(:,:), p_out(:,:)
         INTEGER (KIND=KIND(FFTW_PATIENT)):: dir, ctl
-        TYPE(C_PTR) :: RES
+        TYPE(C_PTR) :: plan
         INTEGER:: L, Nf(1)
         INTEGER(C_INT), PARAMETER :: ONE = 1
         L=SIZE(p_in,2)
         Nf(1)=SIZE(p_in,1)
-        RES = fftw_plan_many_dft(ONE, Nf, L, p_in, Nf,&
+        plan = fftw_plan_many_dft(ONE, Nf, L, p_in, Nf,&
             ONE, L, p_out, Nf, ONE, L,  dir, ctl)
-    ENDFUNCTION
+    ENDSUBROUTINE
 
 
-    FUNCTION CREATE_DISTRIBUTED_FFT_CALCULATOR(Na,  Nf, mpi) RESULT(RES)
+    SUBROUTINE CREATE_DISTRIBUTED_FFT_CALCULATOR(Na,  Nf, mpi, calc)
         INTEGER, INTENT(IN) :: Na, Nf
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
-        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE) :: RES
+        TYPE (DISTRIBUTED_FFT_CALCULATOR_TYPE), INTENT(OUT) :: calc
         INTEGER :: II(2),  loc_N
-        RES%mpi=mpi
-        RES%Nt=Na
+        calc%mpi=mpi
+        calc%Nt=Na
 
         II=GET_SUB_ARRAY_INDEXES(Na, mpi)    
         loc_N=II(2)-II(1)+1
-        RES%loc_calc=CREATE_FFT_CALCULATOR_N(loc_N, Nf)
-    ENDFUNCTION
+        CALL CREATE_FFT_CALCULATOR_N(loc_N, Nf,  calc%loc_calc)
+    ENDSUBROUTINE
 
 
     SUBROUTINE CALC_FFT_DISTRIBUTED_INPUT_IN_PLACE_AS_IS(calc, dir, F)
@@ -470,7 +516,18 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-
+    SUBROUTINE CALC_FFT_3D_PRELOADED(calc, dir)
+        TYPE(FFT_CALCULATOR_3D_TYPE), INTENT(INOUT) :: calc
+        INTEGER, INTENT(IN) :: dir
+        INTEGER :: I
+        CALL fftw_execute_dft(calc%plan(dir), calc%F, calc%work)
+        IF (dir==FFT_FWD) THEN
+            calc%F=calc%work
+        ELSE
+            calc%F=calc%work/calc%L
+        ENDIF
+    ENDSUBROUTINE
+    
 
     SUBROUTINE CALC_FFT_GENERAL_IN_PLACE_N(F, calc, dir)
         TYPE(FFT_CALCULATOR_TYPE), INTENT(INOUT) :: calc
@@ -602,6 +659,24 @@ CONTAINS
             CALL fftw_destroy_plan(calc%plan(FFT_BWD))
         ENDIF
         CALL DEALLOCATE_FFT_BUFFERS(calc)
+    ENDSUBROUTINE       
+    
+    SUBROUTINE DELETE_FFT_CALCULATOR_3D(calc) 
+        TYPE(FFT_CALCULATOR_3D_TYPE), INTENT(INOUT) :: calc
+        INTEGER :: IERROR
+        IF (calc%L>0) THEN
+            CALL fftw_destroy_plan(calc%plan(FFT_FWD))
+            CALL fftw_destroy_plan(calc%plan(FFT_BWD))
+        ENDIF
+        IF (ASSOCIATED(calc%F)) THEN
+            IF (SIZE(calc%F)>0) THEN
+                CALL FREE_ALIGNED_MEMORY(calc%c_data, IERROR)
+                CALL FREE_ALIGNED_MEMORY(calc%c_work, IERROR)
+            ENDIF
+            calc%F=>NULL()
+            calc%work=>NULL()
+        ENDIF
+        calc%L=-1
     ENDSUBROUTINE       
 
     SUBROUTINE DEALLOCATE_FFT_BUFFERS_LOCAL(calc) 

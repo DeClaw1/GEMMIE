@@ -27,8 +27,12 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
     CHARACTER(len=*), PARAMETER :: flag_add_txt='--convert-from-txt'
     CHARACTER(len=*), PARAMETER :: flag_add_txt2='--convert-from-txt2'
+    CHARACTER(len=*), PARAMETER :: flag_add_extr='--convert-from-extreme'
     CHARACTER(len=*), PARAMETER :: flag_resp_w='--weight'
     CHARACTER(len=*), PARAMETER :: flag_resp_nl='--noise'
+    CHARACTER(len=*), PARAMETER :: flag_un_l='--uncertainty-level'
+    CHARACTER(len=*), PARAMETER :: flag_x_bnd='--x-bnd'
+    CHARACTER(len=*), PARAMETER :: flag_y_bnd='--y-bnd'
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_coords_file='--sites-locations'
@@ -38,6 +42,8 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_conj='--conjugate-input'
     CHARACTER(len=*), PARAMETER :: flag_neg='--change-impedance-sign'
     CHARACTER(len=*), PARAMETER :: flag_var='--variance-as-error'
+    CHARACTER(len=*), PARAMETER :: flag_ign_rot='--ignore-rot'
+    CHARACTER(len=*), PARAMETER :: flag_ign_err='--ignore-err-data'
     CHARACTER(len=*), PARAMETER :: flag_period_rng='--period-range'
     CHARACTER(len=*), PARAMETER :: flag_period_step='--period-step'
     CHARACTER(len=*), PARAMETER :: flag_err_max='--error-max'
@@ -60,6 +66,8 @@ PROGRAM PREPARE_RESPONSES
     LOGICAL, PARAMETER :: REALATIVE_NOISE=.TRUE.
     LOGICAL, PARAMETER :: ABSOLUTE_NOISE=.NOT. REALATIVE_NOISE
     REAL(DP), PARAMETER :: default_noise=0.05_DP
+    REAL(DP), PARAMETER :: DEFAULT_Z_UN=0.05_DP
+    REAL(DP), PARAMETER :: DEFAULT_W_UN=0.025_DP
 
     INTERFACE ADD_GAUSSIAN_NOISE
          PROCEDURE ADD_GAUSSIAN_NOISE_COMPLEX_ARRAY
@@ -71,9 +79,14 @@ PROGRAM PREPARE_RESPONSES
         TYPE(PROJ_SUB) :: PROJ
         REAL(DP) :: sc=-R_ONE
         REAL(DP) :: weight=-R_ONE
+        REAL(DP) :: un=-R_ONE
+        REAL(DP) :: x_bnd(2) = [-HUGE(R_ONE), HUGE(R_ONE)]
+        REAL(DP) :: y_bnd(2) = [-HUGE(R_ONE), HUGE(R_ONE)]
         LOGICAL :: conj=.FALSE.
         LOGICAL :: neg=.FALSE.
         LOGICAL :: var_as_err=.FALSE.
+        LOGICAL :: ignore_rot=.FALSE.
+        LOGICAL :: ignore_err_data=.FALSE.
         REAL(DP) :: freq_rng(2)=[-HUGE(R_ONE), HUGE(R_ONE)]
         INTEGER :: step_freq=1
         REAL(DP) :: error_max=HUGE(R_ONE)
@@ -138,6 +151,7 @@ PROGRAM PREPARE_RESPONSES
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_NUM(fin_nm(1), fin_nm(2), fout_nm)
         CASE (flag_extract_coords)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
         CASE (flag_add_asc)
@@ -151,12 +165,20 @@ PROGRAM PREPARE_RESPONSES
         CASE (flag_add_txt2)
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
-            cnv_prms%extra(1)=90.0_DP-cnv_prms%extra(1)
-            cnv_prms%extra(1:2)=DEG2RAD(cnv_prms%extra(1:2))
-            CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1, cnv_prms)
+            IF (K_resp==Tipper) THEN
+                CALL ADD_TIPPERS_FROM_TXT_FILE(fin_nm, fout_nm,  cnv_prms)
+            ELSE
+                cnv_prms%extra(1)=90.0_DP-cnv_prms%extra(1)
+                cnv_prms%extra(1:2)=DEG2RAD(cnv_prms%extra(1:2))
+                CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1, cnv_prms)
+            ENDIF
         CASE (flag_add_edi)
             CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
             CALL ADD_RESPONSES_FROM_EDI_FILE(fin_nm, fout_nm, K_resp, cnv_prms)
+        CASE (flag_add_extr)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
+            CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
+            CALL ADD_RESPONSES_4_FROM_EXTREMEMT_FILE(fin_nm, fout_nm, 1, cnv_prms)
         CASE DEFAULT
             CALL LOGGER("Unsupported command: "//TRIM(arg))
             CALL LOGGER("Supported commands are: "&
@@ -651,6 +673,7 @@ PROGRAM PREPARE_RESPONSES
                     ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
                     ZZ=CONJG(ZZ)
                     freq=R_ONE/freq
+                    WW=Z_data(3::3)
                 ELSE
                     READ(str, FMT=*)  freq,  Z_data
                     freq=R_ONE/freq
@@ -683,10 +706,10 @@ PROGRAM PREPARE_RESPONSES
                 Station%obs_data(1)%val(2,1)=ZZ(3)
                 Station%obs_data(1)%val(2,2)=ZZ(4)
                 
-                Station%obs_data(1)%W(1, 1)=Z_data(3)
-                Station%obs_data(1)%W(1, 2)=Z_data(6)
-                Station%obs_data(1)%W(2, 1)=Z_data(9)
-                Station%obs_data(1)%W(2, 2)=Z_data(12)
+                Station%obs_data(1)%W(1, 1)=WW(1)
+                Station%obs_data(1)%W(1, 2)=WW(2)
+                Station%obs_data(1)%W(2, 1)=WW(3)
+                Station%obs_data(1)%W(2, 2)=WW(4)
 
 
                 CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
@@ -719,6 +742,205 @@ PROGRAM PREPARE_RESPONSES
             CALL PRINTF_LOG('Frequency range: ', F_mm)
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
+        
+        SUBROUTINE ADD_TIPPERS_FROM_TXT_FILE(fin_name, fout_name, prms)
+            CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            REAL(DP) :: X, Y, Z, angle, err_lv
+            REAL(DP) :: lat, lon
+            REAL(DP) :: freq
+            REAL(DP) :: W_data(4)
+            COMPLEX(DP) :: W(2)
+            TYPE (STATION_TYPE) :: Station
+            INTEGER :: I, Ib, U, stat
+            CHARACTER(len=16) :: st_nm
+
+            REAL(DP) :: X_mm(2), Y_mm(2), F_mm(2)
+
+            CHARACTER(len=1024) :: str
+            Ib=INSITE_RESP
+            CALL GET_RESPONSE_NAME(Tipper, resp_name)
+            CALL PREPARE_OUTPUT_HDF_FILE( fout_name,  prms, file_id)
+            ALLOCATE(CHARACTER(len=LEN_TRIM(prms%PROJ%proj_cmd))::Station%proj_cmd)
+            Station%proj_cmd=prms%PROJ%proj_cmd
+
+            CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(1))//" will be added to "//TRIM(fout_name))
+            U=OPEN_FOR_READ(fin_name(1))
+            Z=R_ZERO
+            I=0
+            Station%N=1 
+            X_mm(1)=HUGE(R_ONE)
+            Y_mm(1)=HUGE(R_ONE)
+            F_mm(1)=HUGE(R_ONE)
+
+            X_mm(2)=-HUGE(R_ONE)
+            Y_mm(2)=-HUGE(R_ONE)
+            F_mm(2)=-HUGE(R_ONE)
+            angle=R_ZERO
+            err_lv=HUGE(R_ONE)
+            err_lv=prms%error_max
+            ALLOCATE(Station%obs_data(1))
+            Station%obs_data(1)%resp_kind=Tipper
+            Station%obs_data(1)%I_base=Ib
+            CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+            DO
+                READ(U,FMT='(A)', IOSTAT=stat) str
+                IF (str=='') EXIT
+                IF (str(1:1)=='#') CYCLE
+                READ(str, FMT=*)  lat, lon, freq,  W_data, st_nm
+                W=CMPLX(W_data(1::2), W_data(2::2), DP)
+                freq=R_ONE/freq
+                lat=90-lat
+                lat=DEG2RAD(lat)
+                lon=DEG2RAD(lon)
+                CALL prms%PROJ%SPH_TO_CART(lat, lon, X, Y, prms%PROJ%add_data)
+                angle=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(lat, lon, prms%PROJ%add_data))
+
+                IF (prms%conj) W=CONJG(W)
+                IF (prms%neg) W=-W
+                IF (freq < prms%freq_rng(1)) CYCLE 
+                IF (freq > prms%freq_rng(2)) CYCLE 
+                
+                CALL GET_STATION_NAME_BY_FILE_NAME(st_nm, Station%st_name)
+
+                Station%obs_data(1)%freq=freq 
+
+                Station%obs_data(1)%val(1,1)=W(1)
+                Station%obs_data(1)%val(1,2)=W(2)
+
+                Station%obs_data(1)%W(1, 1)=prms%extra(1)
+                Station%obs_data(1)%W(1, 2)=prms%extra(1)
+
+                Station%coords(1)=X
+                Station%coords(2)=Y
+                Station%coords(3)=Z
+                Station%obs_data(1)%angle=angle
+
+                X_mm(1)=MIN(X, X_mm(1))
+                Y_mm(1)=MIN(Y, Y_mm(1))
+                F_mm(1)=MIN(freq, F_mm(1))
+
+                X_mm(2)=MAX(X, X_mm(2))
+                Y_mm(2)=MAX(Y, Y_mm(2))
+                F_mm(2)=MAX(freq, F_mm(2))
+
+                CALL ADD_STATION_DATA(Station, file_id)
+                str=''
+                IF (stat==IOSTAT_END) EXIT
+            ENDDO
+            CLOSE(U)
+            CALL PRINTF_LOG('X range: ', X_mm)
+            CALL PRINTF_LOG('Y range: ', Y_mm)
+            CALL PRINTF_LOG('Frequency range: ', F_mm)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+        
+        SUBROUTINE ADD_RESPONSES_4_FROM_EXTREMEMT_FILE(fin_name, fout_name, Rtp, prms)
+            CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
+            INTEGER, INTENT(IN) :: Rtp
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN), OPTIONAL :: prms
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id
+            REAL(DP) :: X, Y, Z, angle, err_lv
+            REAL(DP) :: freq
+            REAL(DP) :: Z_data(12), Wth(2,2), WW(4)
+            COMPLEX(DP) :: ZZ(4)
+            TYPE (STATION_TYPE) :: Station
+            INTEGER :: I, Ib, U, stat, J
+
+            REAL(DP) :: X_mm(2), Y_mm(2), F_mm(2)
+            
+            CHARACTER(len=1024) :: str
+            Ib=INSITE_RESP
+            CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            CALL CREATE_EMPTY_FILE(TRIM(fout_name))
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+            
+            Z=R_ZERO
+            I=0
+            Station%N=1 
+            X_mm(1)=HUGE(R_ONE)
+            Y_mm(1)=HUGE(R_ONE)
+            F_mm(1)=HUGE(R_ONE)
+            
+            X_mm(2)=-HUGE(R_ONE)
+            Y_mm(2)=-HUGE(R_ONE)
+            F_mm(2)=-HUGE(R_ONE)
+            angle=R_ZERO
+            err_lv=HUGE(R_ONE)
+            IF (PRESENT(prms)) THEN
+                err_lv=prms%error_max
+            ENDIF
+            ALLOCATE(Station%obs_data(1))
+            Station%obs_data(1)%resp_kind=Rtp
+            Station%obs_data(1)%I_base=Ib
+            Station%obs_data(1)%angle=angle
+            CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+            DO J=1, SIZE(fin_name)
+                CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(J))//" will be added to "//TRIM(fout_name))
+                U=OPEN_FOR_READ(fin_name(J))
+                DO
+                    READ(U,FMT='(A)', IOSTAT=stat) str
+                    IF (str=='') EXIT
+                    IF (str(1:1)=='#') CYCLE
+                    IF (str(1:1)=='%') CYCLE
+                    READ(str, FMT=*)  X, Y, Z,  freq,  Z_data
+                    ZZ=CMPLX(Z_data(1::3), Z_data(2::3), DP)
+                    WW=Z_data(3::3)
+                    WW=R_ONE/SQRT(WW)
+                    IF (prms%conj) ZZ=CONJG(ZZ)
+                    IF (prms%neg) ZZ=-ZZ
+                    IF (freq < prms%freq_rng(1)) CYCLE 
+                    IF (freq > prms%freq_rng(2)) CYCLE 
+
+                    Station%obs_data(1)%freq=freq 
+
+                    Station%obs_data(1)%val(1,1)=ZZ(1)
+                    Station%obs_data(1)%val(1,2)=ZZ(2)
+                    Station%obs_data(1)%val(2,1)=ZZ(3)
+                    Station%obs_data(1)%val(2,2)=ZZ(4)
+
+                    IF ( prms%ignore_err_data) THEN
+                        Station%obs_data(1)%W(1, 1)=R_ZERO
+                    ELSE
+                        Station%obs_data(1)%W(1, 1)=WW(1)
+                        Station%obs_data(1)%W(1, 2)=WW(2)
+                        Station%obs_data(1)%W(2, 1)=WW(3)
+                        Station%obs_data(1)%W(2, 2)=WW(4)
+                    ENDIF
+                    CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                        prms%un, Station%obs_data(1)%W)
+
+                    CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val, err_lv, &
+                        Wth)
+
+                    IF (ANY(Wth < Station%obs_data(1)%W)) CYCLE
+
+                    Station%coords(1)=X
+                    Station%coords(2)=Y
+                    Station%coords(3)=Z
+
+                    X_mm(1)=MIN(X, X_mm(1))
+                    Y_mm(1)=MIN(Y, Y_mm(1))
+                    F_mm(1)=MIN(freq, F_mm(1))
+
+                    X_mm(2)=MAX(X, X_mm(2))
+                    Y_mm(2)=MAX(Y, Y_mm(2))
+                    F_mm(2)=MAX(freq, F_mm(2))
+
+                    CALL ADD_STATION_DATA(Station, file_id)
+                    str=''
+                    IF (stat==IOSTAT_END) EXIT
+                ENDDO
+                CLOSE(U)
+            ENDDO
+            CALL PRINTF_LOG('X range: ', X_mm)
+            CALL PRINTF_LOG('Y range: ', Y_mm)
+            CALL PRINTF_LOG('Frequency range: ', F_mm)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
 
         SUBROUTINE ADD_RESPONSES_FROM_EDI_FILE(fin_name, fout_name, Rtp, prms)
             CHARACTER(len=*), INTENT(IN) :: fin_name(:), fout_name
@@ -738,13 +960,15 @@ PROGRAM PREPARE_RESPONSES
             REAL(DP) :: colat, lon
             REAL(DP) :: X, Y, Z
             REAL(DP) :: angle_proj
-            REAL(DP) :: Wth(2,2)
             REAL(DP) :: X_mean, Y_mean
             REAL(DP) :: X_max, Y_max
             REAL(DP) :: X_min, Y_min
             REAL(DP) :: max_v, max_u
             CHARACTER(len=128) :: st_nm_x(2)
             CHARACTER(len=128) :: st_nm_y(2)
+            
+            CHARACTER(len=256) :: st_max_u
+            CHARACTER(len=256) :: st_max_v
 
             Ib=INSITE_RESP !The intersite responses are NOT supported right now
             Z=R_ZERO
@@ -773,8 +997,8 @@ PROGRAM PREPARE_RESPONSES
                 U_freqs=prms%freqs_out
                 CALL PRINTF_LOG("Response will be interpolated to following frequencies: ", U_freqs )
             ENDIF
-    
             CALL GET_RESPONSE_NAME(Rtp, resp_name)
+            
             FILES_LOOP: DO I=1, SIZE(fin_name)
                 CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name(I))//" will be added to "//TRIM(fout_name))
                 CALL READ_WHOLE_FILE_TO_STRING(fin_name(I), fstr)
@@ -783,9 +1007,34 @@ PROGRAM PREPARE_RESPONSES
                 CALL prms%PROJ%SPH_TO_CART(colat, lon, X, Y, prms%PROJ%add_data)
                 angle_proj=RAD2DEG(prms%PROJ%GET_ANGLE_SPH(colat, lon, prms%PROJ%add_data))
                 Station%coords=[X, Y, Z]
+                
+
                 CALL ROTATE_COORDS(prms%coords_rot, Station%coords)
                 Station%coords(1:2)=Station%coords(1:2)+prms%coords_shift
+                X=Station%coords (1)
+                Y=Station%coords (2)
 
+                IF (X< prms%x_bnd(1)) THEN
+                    CALL LOGGER_WRN('Site from file '//TRIM(fin_name(I))//' is out of the area')
+                    CALL PRINTF_LOG('X_bnd_min > X_site:', [prms%x_bnd(1), X])
+                    CYCLE FILES_LOOP
+                ENDIF
+                IF (X >  prms%x_bnd(2)) THEN
+                    CALL LOGGER_WRN('Site from file '//TRIM(fin_name(I))//' is out of the area')
+                    CALL PRINTF_LOG('X_bnd_max <  X_sita:', [prms%x_bnd(2), X])
+                    CYCLE FILES_LOOP
+                ENDIF
+                
+                IF (Y < prms%y_bnd(1)) THEN
+                    CALL LOGGER_WRN('Site from file '//TRIM(fin_name(I))//' is out of the area')
+                    CALL PRINTF_LOG('Y_bnd_min > Y_sita:', [prms%y_bnd(1), Y])
+                    CYCLE FILES_LOOP
+                ENDIF
+                IF (Y > prms%y_bnd(2)) THEN
+                    CALL LOGGER_WRN('Site from file '//TRIM(fin_name(I))//' is out of the area')
+                    CALL PRINTF_LOG('Y_bnd_max <  Y_sita:', [prms%y_bnd(2), Y])
+                    CYCLE FILES_LOOP
+                ENDIF
 
 
                 CALL GET_STATION_NAME_BY_FILE_NAME(fin_name(I), Station%st_name)
@@ -805,7 +1054,12 @@ PROGRAM PREPARE_RESPONSES
                 ALLOCATE(angles(Nfreq))
 
                 CALL READ_VALUES_EDI(fstr, freq_nm, freqs)
-                CALL READ_VALUES_EDI(fstr, ROT_nm, angles, .TRUE., IERR)
+                IF (prms%ignore_rot) THEN
+                    angles=R_ZERO
+                    IERR=0
+                ELSE
+                    CALL READ_VALUES_EDI(fstr, ROT_nm, angles, .TRUE., IERR)
+                ENDIF
                 IF (IERR/=0) THEN
                     CALL LOGGER_ERROR('Something wrong in '//TRIM(fin_name(I)))
                     CALL FINALIZE_GEMMIE()
@@ -866,8 +1120,18 @@ PROGRAM PREPARE_RESPONSES
                     IF (.NOT. ALLOCATED(Station%obs_data)) CYCLE FREQS_LOOP
             
                     CALL ADD_STATION_DATA(Station, file_id, prms%weight)
-                    max_v=MAX(max_v, MAXVAL(ABS(Station%obs_data(1)%val)))
-                    max_u=MAX(max_u, MAXVAL(ABS(Station%obs_data(1)%W)))
+                    IF (max_v < MAXVAL(ABS(Station%obs_data(1)%val))) THEN
+                        max_v=MAXVAL(ABS(Station%obs_data(1)%val))
+                        st_max_v=TRIM(fin_name(I))
+                    ENDIF
+                    IF (max_u < MAXVAL(ABS(Station%obs_data(1)%W))) THEN
+                        max_u=MAXVAL(ABS(Station%obs_data(1)%W))
+                        st_max_u=TRIM(fin_name(I))
+                    ENDIF
+
+                    IF (MAXVAL(ABS(Station%obs_data(1)%W))>100.0_DP) THEN
+                        CALL LOGGER_WRN('Suspiciously large uncertainty in file: '//TRIM(fin_name(I)))
+                    ENDIF 
                     DEALLOCATE(Station%obs_data)
                 ENDDO FREQS_LOOP
                 DEALLOCATE(freqs, resp_vals, resp_vars, angles)
@@ -883,8 +1147,8 @@ PROGRAM PREPARE_RESPONSES
             CALL LOGGER('Min Y at '//TRIM(st_nm_y(1)))
             CALL LOGGER('Max Y at '//TRIM(st_nm_y(2)))
             CALL FINALIZE_WORK_WITH_FILE(file_id)
-            CALL PRINTF_LOG('Max absolute value of responses:', max_v)
-            CALL PRINTF_LOG('Max absolute value of uncertainties:', max_u)
+            CALL PRINTF_LOG('Max absolute value of responses '//TRIM(st_max_v)//': ', max_v)
+            CALL PRINTF_LOG('Max absolute value of uncertainties '//TRIM(st_max_u)//': ', max_u)
         ENDSUBROUTINE
         
         SUBROUTINE SET_RESP_VALS_TO_STATION(prms, Rtp, resp_vals, resp_var, freq, angle, Station)
@@ -918,7 +1182,7 @@ PROGRAM PREPARE_RESPONSES
                 Station%obs_data(1)%W(2,2)=resp_var( 4)
 
                 CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
-                    0.05_DP, Station%obs_data(1)%W)
+                    prms%un, Station%obs_data(1)%W)
                 Wth=R_ZERO
                 CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
                     prms%error_max, Wth)
@@ -938,7 +1202,7 @@ PROGRAM PREPARE_RESPONSES
                 Station%obs_data(1)%W(1,1)=resp_var( 1)
                 Station%obs_data(1)%W(1,2)=resp_var( 2)
 
-                CALL SET_UNCRT_FOR_W_OBS( 0.025_DP, &
+                CALL SET_UNCRT_FOR_W_OBS(prms%un, &
                     Station%obs_data(1)%W)
 
                 Wth=R_ZERO
@@ -949,7 +1213,7 @@ PROGRAM PREPARE_RESPONSES
                 ENDIF
             ENDIF
         ENDSUBROUTINE
-
+        
         SUBROUTINE REMOVE_NODES_WITH_NOISE(prms, Rtp, freqs, resp_vals, resp_vars)
             TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
             INTEGER, INTENT(IN) :: Rtp
@@ -1761,6 +2025,18 @@ PROGRAM PREPARE_RESPONSES
             V2=mag*SIN(PI2*U2)+mu
         ENDSUBROUTINE
 
+    SUBROUTINE SET_UNCERTAINTY_TH(Rtp, prms)
+        INTEGER, INTENT(IN) :: Rtp
+        TYPE(CONVERTATION_PARAMS_TYPE), INTENT(INOUT) :: prms
+        IF (prms%un >R_ZERO ) RETURN
+        SELECTCASE (Rtp)
+            CASE (Impedance_Tensor) 
+                prms%un=DEFAULT_Z_UN
+            CASE (Tipper)
+                prms%un=DEFAULT_W_UN
+        ENDSELECT
+    ENDSUBROUTINE
+
     SUBROUTINE PARSE_ARGS_FOR_CNV(Nshift, Rtp, edi_files, fout, prms)
         INTEGER , INTENT(IN) :: Nshift
         INTEGER, INTENT(OUT) :: Rtp
@@ -1817,10 +2093,18 @@ PROGRAM PREPARE_RESPONSES
                      prms%neg=.TRUE.
                  CASE (flag_var)
                      prms%var_as_err=.TRUE.
+                 CASE (flag_ign_rot)
+                     prms%ignore_rot=.TRUE.
+                 CASE (flag_ign_err)
+                     prms%ignore_err_data=.TRUE.
                  CASE (flag_resp_w)
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      READ(arg, *) prms%weight
+                 CASE (flag_un_l)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%un
                  CASE (flag_period_rng)
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
@@ -1854,6 +2138,21 @@ PROGRAM PREPARE_RESPONSES
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      CALL READ_FREQUNCIES_FROM_TXT(arg, &
                         prms%freqs_out)
+                 CASE (flag_x_bnd)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%x_bnd(1)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%x_bnd(2)
+                 CASE (flag_y_bnd)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%y_bnd(1)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%y_bnd(2)
+
                 CASE (flag_extra)
                     I=I+1
                     CALL READ_DP_LIST_TO_ARR(I, prms%extra)
@@ -1866,6 +2165,7 @@ PROGRAM PREPARE_RESPONSES
          ENDSELECT
             I=I+1
         ENDDO
+        CALL SET_UNCERTAINTY_TH(Rtp, prms)
     ENDSUBROUTINE
 
     SUBROUTINE READ_PROJECTION(Nshift, PROJ)

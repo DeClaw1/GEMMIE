@@ -22,7 +22,7 @@ PROGRAM CONVERT_M2SIGMA
     INTEGER :: N
     TYPE(FSON_VALUE), POINTER:: cart_input
     TYPE(CART_DOMAIN_SHAPE_TYPE) :: cart_anomaly
-    TYPE(MODEL_DOMAIN_TYPE) :: m_data
+    TYPE(MODEL_PARAMETRIZATION_TYPE) :: m_data
     REAL(DP), ALLOCATABLE :: D(:,:,:)
     CHARACTER(len=:), ALLOCATABLE :: init_model
     REAL(DP) :: mf=-R_ONE
@@ -60,14 +60,16 @@ PROGRAM CONVERT_M2SIGMA
     ALLOCATE(m_data%mask(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
     ALLOCATE(m_data%siga(cart_anomaly%Nz, cart_anomaly%Nx, cart_anomaly%Ny))
 
-    CALL LOAD_MODEL_DATA(init_model, mpi, m_data,  D)
+    IF (mpi%master) THEN
+        CALL LOAD_MODEL_DATA(init_model, m_data,  D)
 
-    CALL LOAD_M_VALUES_BY_FNAME(TRIM(f_m), m_data%m, m_type, mf)
-    IF (m_type>=M_AS_LOG_SIGMA) THEN
-        m_data%sigma2m=m_type
+        CALL LOAD_M_VALUES_BY_FNAME(TRIM(f_m), m_data%m, m_type, mf)
+        IF (m_type>=M_AS_LOG_SIGMA) THEN
+            m_data%tf_op%sigma2m=m_type
+        ENDIF
+        CALL M_TO_SIGMA(m_data)
+        CALL SAVE_CONDUCTIVITY_DATA(TRIM(f_out),m_data%siga)
     ENDIF
-    CALL UPDATE_SIGMA(m_data)
-    CALL SAVE_CONDUCTIVITY_DATA(TRIM(f_out),m_data%siga, mpi)
     CALL FINALIZE_WORK_WITH_HDF5()
 
 CONTAINS

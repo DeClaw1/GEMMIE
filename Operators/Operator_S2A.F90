@@ -156,12 +156,14 @@ CONTAINS
         END ASSOCIATE
         N_src=S2A_OP%Src%Nr*S2A_OP%Src%Ntheta
 
-        S2A_OP%FFT_calc_dom_src=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*N_src,&
-            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
+        CALL CREATE_DISTRIBUTED_FFT_CALCULATOR(3*N_src,&
+            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi, &
+            S2A_OP%FFT_calc_dom_src)
 
-        S2A_OP%FFT_calc_dom_recv=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+        CALL CREATE_DISTRIBUTED_FFT_CALCULATOR(&
             3*S2A_OP%N_theta_recv_max*S2A_OP%Recv%Nr,&
-            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi)
+            S2A_OP%IE_OP%len_fft, S2A_OP%IE_OP%mpi, &
+            S2A_OP%FFT_calc_dom_recv )
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_SERIES_S2A(run_data, I_source, S2A_OP)
