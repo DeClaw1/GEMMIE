@@ -90,7 +90,9 @@ PROGRAM MERGE_MASKS
             ENDDO
         ENDDO
         CALL FINALIZE_MASK_FIX(mask_out)
-        CALL SAVE_MASK(TRIM(input%f_out), mask_out, mpi)
+        IF (mpi%master) THEN
+            CALL SAVE_MASK(TRIM(input%f_out), mask_out)
+        ENDIF
     ELSE
         ALLOCATE(siga1(anomaly%Nz, anomaly%Nx, anomaly%Ny))
         CALL LOAD_SIGA(TRIM(input%mask1), siga1)
@@ -109,7 +111,9 @@ PROGRAM MERGE_MASKS
                 ENDIF
             ENDDO
         ENDDO
-        CALL SAVE_CONDUCTIVITY_DATA(TRIM(input%f_out), siga1, mpi)
+        IF (mpi%master) THEN
+            CALL SAVE_CONDUCTIVITY_DATA(TRIM(input%f_out), siga1)
+        ENDIF
     ENDIF
 
     CALL FINALIZE_WORK_WITH_HDF5()

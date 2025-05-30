@@ -21,6 +21,8 @@ MODULE  CTL_TYPES_MODULE
     INTEGER, PUBLIC, PARAMETER :: PRECOND_DIAG=1
     INTEGER, PUBLIC, PARAMETER :: PRECOND_BLOCK_DIAG=2
     INTEGER, PUBLIC, PARAMETER :: PRECOND_UBLOCK=3
+    INTEGER, PUBLIC, PARAMETER :: PRECOND_LOW_CONTRAST=4
+    INTEGER, PUBLIC, PARAMETER :: DEFAULT_N_LAMBDA=16
 
 
     TYPE FGMRES_CTL_TYPE
@@ -36,6 +38,7 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: Freq_min=-HUGE(R_ONE) 
         REAL(DP) :: Freq_max= HUGE(R_ONE)
         INTEGER :: PRECOND_TYPE=PRECOND_NO
+        REAL(DP) :: max_c=100.0_DP
     END TYPE
 
     TYPE :: COMPUTATIONAL_PARAMETERS_TYPE
@@ -130,10 +133,11 @@ MODULE  CTL_TYPES_MODULE
         LOGICAL :: site_wise=.FALSE.
     ENDTYPE
 
-    TYPE :: FILTER_OPTS
+    TYPE :: AVER_OPTS_TYPE
         INTEGER :: Nxy=-1, Nz=-1
-        REAL(DP) :: c=R_ZERO
-        LOGICAL  :: change_dir=.FALSE.
+        REAL(DP) :: a_x=R_ZERO, a_y=R_ZERO, a_z=R_ZERO
+        LOGICAL :: use_for_stab=.TRUE.
+        LOGICAL :: use_ref_in_op=.FALSE.
     ENDTYPE
 
 
@@ -164,11 +168,16 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: w_by_grad=-1
         REAL(DP) :: w_by_depths=R_ZERO
         REAL(DP) :: stab_w_by_depths=R_ZERO
-        REAL(DP) :: lambda_rng=R_ONE
         REAL(DP), ALLOCATABLE :: solver_prms(:)
         INTEGER :: Stab_kind=STAB_GRAD_NORM
         REAL(DP), ALLOCATABLE :: stab_params(:)
-        REAL(DP) :: lambda=1.0_DP
+        REAL(DP) :: lambda=-R_ONE
+
+        REAL(DP) :: lambda2(2)=-R_ONE
+        INTEGER  :: N_lambda=1
+        REAL(DP) :: k_curv_stop=5.0_DP
+        INTEGER :: alg_type=L_CURVATURE
+
         REAL(DP) :: grad_threshold=1E-12_DP
         REAL(DP) :: misfit_tot_th=0.5_DP
         REAL(DP) :: misfit_max_th=1.0_DP
@@ -178,13 +187,15 @@ MODULE  CTL_TYPES_MODULE
         REAL(DP) :: min_sig=1e-6_DP
         REAL(DP) :: max_sig=1e1_DP
         REAL(DP) :: d_lims=-R_ONE
-        INTEGER  :: sigma2m=M_AS_LOG_SIGMA
+        INTEGER  :: sigma2m=M_AS_LOG_RT_SIGMA
 
         LOGICAL :: wolfe_strong=.FALSE.
-        INTEGER :: hess_type=0
+        INTEGER :: hess_type=-1
+        INTEGER :: dm_hess_type=-1
+        INTEGER :: m_hess_type=-1
 
         INTEGER :: Test=0
-        TYPE(FILTER_OPTS) :: flt_opts
+        TYPE(AVER_OPTS_TYPE) :: av_opts
         TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres=>NULL() 
         TYPE(FGMRES_CTL_TYPE), POINTER :: inv_fgmres_set(:)=>NULL()
         REAL(DP), ALLOCATABLE :: freqs(:)

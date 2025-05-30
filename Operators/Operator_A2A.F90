@@ -635,8 +635,8 @@ CONTAINS
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
 
         CALL DEALLOCATE_FFT_BUFFERS(A2A_OP)
-        A2A_OP%FFT_calc_a2a=CREATE_DISTRIBUTED_FFT_CALCULATOR(3*A2A_OP%Ns,&
-            A2A_OP%IE_OP%len_fft, A2A_OP%IE_OP%mpi)
+        CALL CREATE_DISTRIBUTED_FFT_CALCULATOR(3*A2A_OP%Ns,&
+            A2A_OP%IE_OP%len_fft, A2A_OP%IE_OP%mpi, A2A_OP%FFT_calc_a2a)
         ASSOCIATE(G_lin=>A2A_OP%G_lin, G_sq=>A2A_OP%G_sq, &
                 IE_OP=>A2A_OP%IE_OP, FFT_calc=>A2A_OP%FFT_calc_a2a )
             IF (IE_OP%GRID_LAT%Nphi_loc(1) <= IE_OP%GRID_LAT%Nphi_loc(2)) THEN

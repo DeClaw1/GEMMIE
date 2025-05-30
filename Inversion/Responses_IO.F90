@@ -602,25 +602,34 @@ MODULE RESPONSES_IO
             Nb=0;
             IF (mpi%master) THEN
                 CALL LIST_TO_ARRAY(bs_list, bs)
-                Nb=SIZE(bs)
-                CALL BROADCAST(Nb, mpi)
-                CALL BROADCAST(bs, mpi)
+                IF (ALLOCATED(bs)) THEN
+                    Nb=SIZE(bs)
+                    CALL BROADCAST(Nb, mpi)
+                    CALL BROADCAST(bs, mpi)
+                ELSE
+                    Nb=-1
+                    CALL BROADCAST(Nb, mpi)
+                ENDIF
             ELSE
                 CALL BROADCAST(Nb, mpi)
-                ALLOCATE(bs(Nb))
-                CALL BROADCAST(bs, mpi)
+                IF (Nb>0) THEN
+                    ALLOCATE(bs(Nb))
+                    CALL BROADCAST(bs, mpi)
+                ENDIF
             ENDIF
             
             IF (ALLOCATED(Base_stations)) DEALLOCATE(Base_stations)
 
-            IF (bs(1)==INSITE_RESP) THEN
-                IF (Nb>1) THEN
-                    ALLOCATE(Base_stations(Nb-1))
-                    Base_stations=bs(2:Nb)
+            IF (Nb>0) THEN
+                IF (bs(1)==INSITE_RESP) THEN
+                    IF (Nb>1) THEN
+                        ALLOCATE(Base_stations(Nb-1))
+                        Base_stations=bs(2:Nb)
+                    ENDIF
+                ELSE
+                    ALLOCATE(Base_stations(Nb))
+                    Base_stations=bs
                 ENDIF
-            ELSE
-                ALLOCATE(Base_stations(Nb))
-                Base_stations=bs
             ENDIF
         ENDSUBROUTINE
 
@@ -662,7 +671,7 @@ MODULE RESPONSES_IO
                         CALL ADD_TO_LIST_SORTED(blist, I_base)
                         Station%obs_data(Jrp)%freq=freq
                         Station%obs_data(Jrp)%I_base=I_base
-                        CALL LOAD_RESPONSE(rp_id, Station%obs_data(Jrp))
+                        CALL LOAD_RESPONSE(rp_id, .TRUE., Station%obs_data(Jrp))
                         CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Angle_nm, &
                             Station%obs_data(Jrp)%angle)
                         Station%obs_data(Jrp)%angle=DEG2RAD(Station%obs_data(Jrp)%angle)
@@ -694,7 +703,7 @@ MODULE RESPONSES_IO
                         CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Frequency_nm, freq)
                         CALL ADD_TO_LIST_SORTED(freqs, freq)
                         CALL LOAD_BASE_STATION_NUMBER(rp_id, I_base)
-                        CALL ADD_TO_LIST_SORTED(blist, I_base)
+                        IF (I_base/=INSITE_RESP) CALL ADD_TO_LIST_SORTED(blist, I_base)
                     ENDIF
                     CALL CLOSE_GROUP(rp_id)
                 ENDDO
@@ -702,8 +711,9 @@ MODULE RESPONSES_IO
 
         ENDSUBROUTINE
 
-        SUBROUTINE LOAD_RESPONSE(rp_id, obs_data)
+        SUBROUTINE LOAD_RESPONSE(rp_id, use_W, obs_data)
             INTEGER(HID_T), INTENT(IN) :: rp_id
+            LOGICAL, INTENT(IN) :: use_W
             TYPE(OBSERVED_RESPONSES), INTENT(INOUT) :: obs_data
             CHARACTER(len=128) :: resp_nm
             COMPLEX(DP) :: tmp_cmplx(3,3)
@@ -719,7 +729,8 @@ MODULE RESPONSES_IO
             CALL GET_RESPONSE_KIND(TRIM(resp_nm), obs_data%resp_kind)
             CALL ALLOCATE_OBSERVED_RESPONSE(obs_data)
             U_exists= OBJECT_EXISTS(rp_id, Uncertainty_nm)
-            W_exists= OBJECT_EXISTS(rp_id, Weight_nm)
+            W_exists= use_W
+            W_exists= W_exists .AND. OBJECT_EXISTS(rp_id, Weight_nm)
             WU_exists=U_exists .OR. W_exists
             IF (.NOT. WU_exists) DEALLOCATE(obs_data%W)
             SELECTCASE (obs_data%resp_kind)
@@ -855,25 +866,34 @@ MODULE RESPONSES_IO
             CALL FINALIZE_WORK_WITH_FILE(file_id)
         ENDSUBROUTINE
         
-        SUBROUTINE GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fname, Rtp, coords, freqs, vals, W)
+        SUBROUTINE GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fname, Rtp, coords, freqs, &
+                vals, W, st_codes, st_names, coords_per_rep)
             CHARACTER(len=*), INTENT(IN) :: fname
             INTEGER, INTENT(IN) :: Rtp
             REAL(DP), ALLOCATABLE, INTENT(OUT) :: coords(:,:)
             REAL(DP), ALLOCATABLE, INTENT(OUT) :: freqs(:)
             COMPLEX(DP), ALLOCATABLE, INTENT(OUT) ::vals(:,:,:)
             REAL(DP), ALLOCATABLE, INTENT(OUT) ::W(:,:,:)
+            INTEGER, ALLOCATABLE, INTENT(OUT) :: st_codes(:)
+            TYPE (VALS_LIST_STRING), INTENT(OUT) :: st_names
+            LOGICAL, OPTIONAL, INTENT(IN) :: coords_per_rep
             INTEGER(HID_T) :: file_id, st_id, rp_id
             INTEGER ::   Nst_min, Nst_max, Nst
             INTEGER :: Nrp_min, Nrp_max, Nrp
             INTEGER ::  Ist, K(2), Irp, Rtp2
-            LOGICAL :: exists
+            LOGICAL :: exists, in_use, coords_per_rep2
             CHARACTER (len=128) :: resp_nm
+            CHARACTER (len=1024) :: str
             REAL(DP) :: coords3(3), freq
             TYPE (VALS_LIST_REAL) :: freqs_list
             TYPE (VALS_LIST_COMPLEX2D) :: V_list
             TYPE (VALS_LIST_REAL1D) :: coords_list
             TYPE (VALS_LIST_REAL2D) :: W_list
-            TYPE (OBSERVED_RESPONSES) :: obs 
+            TYPE (VALS_LIST_INTEGER32) :: st_num_list
+            TYPE (OBSERVED_RESPONSES) :: obs
+            coords_per_rep2=.FALSE.
+            IF (PRESENT(coords_per_rep)) coords_per_rep2=coords_per_rep
+
             CALL OPEN_FILE_RD(fname, file_id)
             CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm,&
                 Nst_min, Nst_max, Nst )
@@ -883,34 +903,56 @@ MODULE RESPONSES_IO
                 IF (exists) THEN
                     CALL GET_GROUPS_NUMBER_BY_TEMPLATE(st_id, Response_nm,&
                         Nrp_min, Nrp_max, Nrp )
-                    CALL READ_ARRAY(st_id, Coordinates_nm, coords3)
+                    in_use=.FALSE.
                     DO Irp= Nrp_min, Nrp_max
                         rp_id=GET_GROUP_ID_BY_TEMPLATE_N(st_id, Response_nm, Irp, exists)
                         IF (exists) THEN
-                            resp_nm="UNKNOWN"
+                            resp_nm=""
                             CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Response_kind_nm, resp_nm)
                             CALL GET_RESPONSE_KIND(resp_nm, Rtp2)
                             IF (Rtp2==Rtp) THEN
-                                CALL ADD_TO_LIST(coords_list, coords3)
                                 CALL READ_ATTRIBUTE_IF_DEFINED(rp_id, Frequency_nm, freq)
                                 CALL ADD_TO_LIST(freqs_list, freq)
-                                CALL LOAD_RESPONSE(rp_id, obs)
+                                CALL LOAD_RESPONSE(rp_id, .FALSE., obs)
                                 CALL ADD_TO_LIST(V_list, obs%val)
                                 IF (ALLOCATED(obs%W)) THEN
                                     CALL ADD_TO_LIST(W_list, R_ONE/SQRT(obs%W))
+                                ENDIF
+                                CALL ADD_TO_LIST(st_num_list, Ist)
+                                in_use=.TRUE.
+                                IF (coords_per_rep2) THEN
+                                    CALL READ_ARRAY(st_id, Coordinates_nm, coords3)
+                                    CALL ADD_TO_LIST(coords_list, coords3)
+                                    str=""
+                                    CALL READ_ATTRIBUTE_IF_DEFINED(st_id, Station_name, str)
+                                    CALL ADD_TO_LIST(st_names, str)
                                 ENDIF
                             ENDIF
                             CALL CLOSE_GROUP(rp_id)
                         ENDIF
                     ENDDO
+                    IF (in_use .AND. .NOT. coords_per_rep2) THEN
+                        CALL READ_ARRAY(st_id, Coordinates_nm, coords3)
+                        CALL ADD_TO_LIST(coords_list, coords3)
+                        str=""
+                        CALL READ_ATTRIBUTE_IF_DEFINED(st_id, Station_name, str)
+                        CALL ADD_TO_LIST(st_names, str)
+                    ENDIF
                     CALL CLOSE_GROUP(st_id)
                 ENDIF
             ENDDO
             CALL FINALIZE_WORK_WITH_FILE(file_id)
-            CALL LIST_TO_ARRAY(coords_list, -1, coords)
+            CALL LIST_TO_ARRAY(coords_list, 1, coords)
             CALL LIST_TO_ARRAY(freqs_list, -1, freqs)
             CALL LIST_TO_ARRAY(V_list, -1, vals)
             CALL LIST_TO_ARRAY(W_list, -1, W)
+            CALL LIST_TO_ARRAY(st_num_list, -1, st_codes)
+
+            CALL DELETE_LIST(coords_list)
+            CALL DELETE_LIST(freqs_list)
+            CALL DELETE_LIST(V_list)
+            CALL DELETE_LIST(W_list)
+            CALL DELETE_LIST(st_num_list)
         ENDSUBROUTINE
 
         SUBROUTINE LOAD_ALL_STATIONS_FROM_FILE(fname, Stations)

@@ -81,7 +81,8 @@ MODULE PGIEM2G_API_MODULE
     PUBLIC :: PLANE_WAVE, PlaneWaveIntegralP2
 
     PUBLIC :: Calculate_Adjoint_RHS
-
+    PUBLIC :: SHRINK_ANOMALOUS_CONDUCTIVITY_TO_LOW_CONTRAST
+    PUBLIC :: UPDATE_REAL_PART_OF_ANOMALOUS_CONDUCTIVITY
     PUBLIC :: COMPLEX_ALLOCATOR
     PUBLIC :: COMPLEX_DEALLOCATOR
 CONTAINS
@@ -246,6 +247,49 @@ ENDSUBROUTINE
             ENDDO
         ENDIF
 
+    ENDSUBROUTINE
+    
+    SUBROUTINE SHRINK_ANOMALOUS_CONDUCTIVITY_TO_LOW_CONTRAST(ie_op, th)
+        TYPE(Operator_A2A),INTENT(INOUT)::ie_op
+        REAL(REALPARM), INTENT(IN) :: th
+        REAL(REALPARM):: sig, sigb, q
+        INTEGER::Ix,Iy,Iz
+        IF (ie_op%real_space) THEN
+            DO Iz=1,ie_op%col%Nz
+                sigb=REAL(ie_op%csigb(Iz), REALPARM)
+                DO Iy=1,ie_op%Ny_loc
+                    DO Ix=1,ie_op%Nx
+                        sig=REAL(ie_op%csiga(Ix, Iy, Iz), REALPARM)
+                        q=AIMAG(ie_op%csiga(Ix, Iy, Iz))
+                        IF (sig>sigb) THEN
+                            sig=MIN(sig, sigb*th)
+                        ELSE
+                            sig=MAX(sig, sigb/th)
+                        ENDIF
+                       ie_op%csiga(Ix,Iy,Iz)=CMPLX(sig, q, REALPARM)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE UPDATE_REAL_PART_OF_ANOMALOUS_CONDUCTIVITY(ie_op, sig_re)
+        TYPE(Operator_A2A),INTENT(INOUT)::ie_op
+        REAL(REALPARM), INTENT(IN) :: sig_re(:,:,:)
+        REAL(REALPARM):: q, sig
+        INTEGER::Ix,Iy,Iz
+        IF (ie_op%real_space) THEN
+            DO Iz=1,ie_op%col%Nz
+                DO Iy=1,ie_op%Ny_loc
+                    DO Ix=1,ie_op%Nx
+                        q=AIMAG(ie_op%csiga(Ix,Iy,Iz))
+                        sig=sig_re(Iz,Ix,Iy)
+                        ie_op%csiga(Ix,Iy,Iz)=&
+                            CMPLX(sig, q, REALPARM)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE SET_ANOMALOUS_CONDUCTIVITY_IE_TENSOR(ie_op,GammaT)

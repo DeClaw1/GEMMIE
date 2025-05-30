@@ -32,41 +32,10 @@ PROGRAM RESPONSES2TXT
     CALL PARSE_ARGS(fin_nm, fout_nm, Rtp)
     CALL INIT_WORK_WITH_HDF5()
     CALL PRINT_RESPONSES_MANY_FILES(fin_nm, fout_nm, Rtp)
-    !CALL PRINT_RESPONSES(fin_nm, fout_nm, Rtp)
     CALL FINALIZE_WORK_WITH_HDF5()
     CALL LOGGER("MAALI")
 
     CONTAINS 
-
-    SUBROUTINE PRINT_RESPONSES(fin, fout, Rtp)
-        CHARACTER(len=*),  INTENT(IN) :: fin
-        CHARACTER(len=*),  INTENT(IN) :: fout
-        INTEGER, INTENT(IN) :: Rtp
-        REAL(DP), ALLOCATABLE :: coords(:,:)
-        REAL(DP), ALLOCATABLE :: freqs(:)
-        COMPLEX(DP), ALLOCATABLE ::vals(:,:,:)
-        REAL(DP), ALLOCATABLE ::W(:,:,:)
-        INTEGER :: U
-        INTEGER :: I, L
-        CHARACTER(len=128) :: out_fmt
-        CALL  GET_RESPONSES_FOR_ALL_STATIONS_BY_KIND(fin, Rtp, coords, freqs, vals, W)
-        L=4+SIZE(vals,1)*SIZE(vals,2)*2
-        IF (ALLOCATED(W)) L=L+SIZE(W,1)*SIZE(W,2)
-        WRITE(out_fmt, '(A, I5, A)') '(', L, 'G20.11)'
-        out_fmt=ADJUSTL(out_fmt)
-        U=OPEN_FOR_WRITE(fout)
-        WRITE(U, *) "%", "HEADER"
-        IF (ALLOCATED(W)) THEN
-            DO I=1, SIZE(freqs)
-                WRITE(U, FMT=TRIM(out_fmt)) coords(:,I), freqs(I), TRANSPOSE(vals(:,:,I)), TRANSPOSE(W(:,:,I))
-            ENDDO
-        ELSE
-            DO I=1, SIZE(freqs)
-                WRITE(U, FMT=TRIM(out_fmt)) coords(:,I), freqs(I), TRANSPOSE(vals(:,:,I))
-            ENDDO
-        ENDIF
-        CLOSE(U)
-    ENDSUBROUTINE
 
     SUBROUTINE PRINT_RESPONSES_MANY_FILES(fin, fout, Rtp)
         CHARACTER(len=*),  INTENT(IN) :: fin

@@ -32,6 +32,7 @@ MODULE SOLVERS
     USE INFORMATION_MODULE
     USE Distributed_IO_Module
     USE HDF5_IO
+    USE BINARY_IO_MODULE
     USE RECEIVERS_UTILS_MODULE
     USE CONTAINERS_MODULE
     USE TABLE_FUNCTIONS
@@ -208,16 +209,11 @@ CONTAINS
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP,&
                 Currents_src, all_results%fields)
-
-            IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_E_BKG_FOR_SRCS(run_data, SRC_HASH, all_results%fields, mpi)
             
             CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
             CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
                 SRC_HASH, OP_tree%Cached_OP, all_results%fields)
             
-            IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_E_SOL_FOR_SRCS(run_data, SRC_HASH, all_results%fields, mpi)
             
             CALL CHECK_MEM("AFTER SOLVING", mpi)
             IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
@@ -1271,61 +1267,6 @@ CONTAINS
         CALL LOGGER("CALCULATE CARTESIAN A2A")
     ENDSUBROUTINE
 
-    SUBROUTINE STORE_E_BKG(run_data, I, E_bkg_sph, mpi, fields)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        COMPLEX(DP), INTENT(IN) ::  E_bkg_sph(:, :, :,:)
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        INTEGER :: IERROR
-        CHARACTER(len=2048) :: ERR_MSG
-        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
-            CALL DUMP_ARRAY(E_bkg_sph, mpi,&
-                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg), IERROR, ERR_MSG)
-            IF (IERROR/=0) THEN
-                CALL LOGGER_ERROR("During saving E_bkg_sph field to  "//GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg)//":")
-                CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                CALL FINALIZE_GEMMIE()
-                STOP 1
-            ENDIF
-        ENDIF
-
-        IF (ALLOCATED(fields)) THEN
-            IF (ALLOCATED(fields(I)%E_bkg_sph)) DEALLOCATE(fields(I)%E_bkg_sph)
-            ALLOCATE (fields(I)%E_bkg_sph(run_data%SPH_Anomaly%Nr, run_data%SPH_Anomaly%Ntheta,&
-                &E_THETA:E_R, run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-            fields(I)%E_bkg_sph=E_bkg_sph
-        ENDIF
-    ENDSUBROUTINE
-
-
-    SUBROUTINE STORE_E_SOL(run_data, I, E_sol_sph, mpi, fields)
-        TYPE(RUN_INPUT) , INTENT(IN) :: run_data
-        INTEGER, INTENT(IN) :: I
-        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
-        COMPLEX(DP), INTENT(IN) ::  E_sol_sph(:, :, :,:)
-        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
-        INTEGER :: IERROR
-        CHARACTER(len=2048) :: ERR_MSG
-        IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
-            CALL DUMP_ARRAY(E_sol_sph, mpi,&
-                GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol), IERROR, ERR_MSG)
-            IF (IERROR/=0) THEN
-                CALL LOGGER_ERROR("During saving E_sol_sph")
-                CALL LOGGER_ERROR(TRIM(ERR_MSG))
-                CALL FINALIZE_GEMMIE()
-                STOP 1
-            ENDIF
-        ENDIF
-
-        IF (ALLOCATED(fields)) THEN
-            IF (ALLOCATED(fields(I)%E_sol_sph)) DEALLOCATE(fields(I)%E_sol_sph)
-            ALLOCATE (fields(I)%E_sol_sph(run_data%SPH_Anomaly%Nr, run_data%SPH_Anomaly%Ntheta,&
-                &E_THETA:E_R, run_data%SPH_Anomaly%Nphi_loc(1): run_data%SPH_Anomaly%Nphi_loc(2)))
-            fields(I)%E_sol_sph=E_sol_sph
-        ENDIF
-    ENDSUBROUTINE
-
 
     SUBROUTINE CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
             run_data,  A_or_S, E_or_J,  mpi, Apply_to_EJ, SRC_HASH, OP_cache, fields)
@@ -1418,7 +1359,7 @@ CONTAINS
                         IF (.NOT. run_data%Adjoint_problem) THEN
                             IF (run_data%solver%SPHERICAL) THEN
                                 CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
-                                    run_data, D2O_OP_SPH, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+                                    run_data, D2O_OP_SPH, K_op, I_obs_r,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
                             ELSE
                                 CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
                                     run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
@@ -1581,18 +1522,20 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
-            run_data, D2O_OP, K_op,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+            run_data, D2O_OP, K_op, I_obs_r,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
-        INTEGER, INTENT(IN) :: K_op
+        INTEGER, INTENT(IN) :: K_op, I_obs_r
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
         LOGICAL, INTENT(IN) :: Apply_to_EJ
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
         TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
 
-        CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
-            fields, EM_TMP, Apply_to_EJ)
+        IF (I_obs_r==1) THEN
+            CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_FIELDS2(run_data, K_op,&
+                fields, EM_TMP, Apply_to_EJ)
+        ENDIF
 
         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
 
@@ -2262,7 +2205,7 @@ CONTAINS
             IF (SRC_HASH>0) THEN
                 IF (GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
             ENDIF
-            CALL STORE_E_BKG_FROM_CONTAINER(run_data, I, mpi, fields(I))
+            CALL SAVE_IE_BKG_TO_DISK(run_data, I, mpi, fields(I))
         ENDDO
     ENDSUBROUTINE
 
@@ -2795,18 +2738,18 @@ CONTAINS
                 IF (run_data%Sources(K_op)%src_type==INSIDE_ANOMALY_SOURCE) THEN
                     CALL CALCULATE_E_BKG_BY_INTERNAL_CURRENTS(A2A_OP, K_op, &
                         Currents_src, fields)
-                    CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
+                    CALL SAVE_IE_BKG_TO_DISK(run_data, K_op, mpi, fields(K_op))
                 ENDIF
 
                 IF (ALLOCATED(Currents_add)) THEN
                     CALL UPDATE_E_BKG(A2A_OP, K_op, Currents_add, fields)
-                    CALL STORE_E_BKG_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
+                    CALL SAVE_IE_BKG_TO_DISK(run_data, K_op, mpi, fields(K_op))
                 ENDIF
 
                 CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, K_op, fields, Nguess)
                 CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op, Nguess,  fields)
 
-                CALL STORE_E_SOL_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
+                CALL SAVE_IE_SOLUTION_TO_DISK(run_data, K_op, mpi, fields(K_op))
 
                 CALL COMPUTE_RHS_FOR_NESTED_DOMAINS(run_data,  A2A_OP,  fields(K_op))
 
@@ -2822,6 +2765,39 @@ CONTAINS
                 CALL DEALLOCATE_A2A_CART(A2A_CART)
             ENDIF
         ENDIF 
+    ENDSUBROUTINE
+    
+    SUBROUTINE SAVE_IE_BKG_TO_DISK(run_data, I, mpi, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
+        IF ( .NOT. run_data%solver%out_prms%SAVE_SOLUTION ) RETURN
+        IF ( .NOT. run_data%STORE_TO_DISK ) RETURN
+
+        IF (  run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
+            CALL STORE_E_BKG_DUMP_BIN(run_data, I, mpi, fields)
+        ELSE
+            CALL STORE_E_BKG_HDF5(run_data, I, mpi, fields)
+        ENDIF
+    ENDSUBROUTINE
+
+    SUBROUTINE SAVE_IE_SOLUTION_TO_DISK(run_data, I, mpi, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE(FIELDS_CONTAINER), INTENT(IN) :: fields
+        LOGICAL :: store
+        IF ( .NOT. run_data%solver%out_prms%SAVE_SOLUTION ) RETURN
+        store= ALLOCATED(run_data%inv_input) .OR. run_data%STORE_TO_DISK
+
+        IF ( .NOT. store) RETURN
+
+        IF (  run_data%solver%IO_format==GEMMIE_BIN_FORMAT) THEN
+            CALL STORE_E_SOL_DUMP_BIN(run_data, I, mpi, fields)
+        ELSE
+            CALL STORE_E_SOL_HDF5(run_data, I, mpi, fields)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE CREATE_A2A_OPERATOR_GENERAL(run_data, mpi, OP_HASH, OP_cache, A2A_SPH, A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
@@ -3462,7 +3438,10 @@ CONTAINS
                         RETURN
                     ENDIF
                 ENDIF
-                IF (ALLOCATED(fgmres_ctl%Nz)) THEN
+                IF (fgmres_ctl%PRECOND_TYPE==PRECOND_LOW_CONTRAST) THEN
+                    CALL UPDATE_GUESS_BY_SOL_FOR_LOW_CONTRAST_CART(A2A_OP, fgmres_ctl, &
+                        fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart)
+                ELSEIF (ALLOCATED(fgmres_ctl%Nz)) THEN
                     CALL UPDATE_GUESS_BY_U_PART(A2A_OP, A2A_OP%PREC_A2A, fgmres_ctl, &
                         fields(I_op)%E_bkg_cart, fields(I_op)%E_guess_cart)
                 ENDIF

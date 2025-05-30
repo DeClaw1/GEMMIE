@@ -54,6 +54,7 @@ MODULE LOAD_INPUT_MODULE
         MODULE PROCEDURE SET_IF_DEFINED_STR
         MODULE PROCEDURE SET_IF_DEFINED_REAL_ARRAY
         MODULE PROCEDURE SET_IF_DEFINED_LOGICAL_ARRAY
+        MODULE PROCEDURE SET_IF_DEFINED_INT_ARRAY
     ENDINTERFACE
 
     INTERFACE GET_SOURCE_FILE_NAME
@@ -627,7 +628,7 @@ CONTAINS
     SUBROUTINE LOAD_INVERSION_INPUT(run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (fson_value), POINTER :: pinv, pinv2
-        CHARACTER(len=:), ALLOCATABLE :: str 
+        REAL(DP), ALLOCATABLE :: tmp(:)
         CALL FSON_GET(run_data%input_data, "Inversion", pinv)
         IF (.NOT. ASSOCIATED(pinv)) RETURN
         IF (ALLOCATED(run_data%inv_input)) DEALLOCATE(run_data%inv_input)
@@ -644,7 +645,39 @@ CONTAINS
         CALL FSON_GET(pinv, "Final model", run_data%inv_input%final_model_file)
         CALL ADD_INPUT_DIR(run_data%solver%OUTPUT_DIR, run_data%inv_input%final_model_file)
 
-        CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
+        CALL FSON_GET(pinv, "Lambda", pinv2)
+        IF ( IS_ARRAY_VALUE(pinv, "Lambda")) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda", tmp )
+            run_data%inv_input%lambda2=tmp(1:2)
+            IF (SIZE(tmp)>2) THEN
+                run_data%inv_input%lambda=tmp(3)
+            ELSE
+                run_data%inv_input%lambda=SQRT(PRODUCT(run_data%inv_input%lambda2))
+            ENDIF
+            IF (SIZE(tmp)>3) THEN
+                run_data%inv_input%N_lambda=NINT(tmp(4))
+            ELSE
+                run_data%inv_input%N_lambda=DEFAULT_N_LAMBDA
+            ENDIF
+            IF (SIZE(tmp)>4) THEN
+                run_data%inv_input%k_curv_stop=tmp(5)
+            ENDIF
+        ELSEIF (IS_STRUCTURE(pinv, "Lambda")) THEN
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv2, "Min", "Lambda min", &
+                run_data%inv_input%lambda2(1))
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv2, "Max", "Lambda max", &
+                run_data%inv_input%lambda2(2))
+
+            run_data%inv_input%lambda=SQRT(PRODUCT(run_data%inv_input%lambda2))
+            CALL SET_IF_DEFINED(pinv2, "Default", run_data%inv_input%lambda)
+            run_data%inv_input%N_lambda=DEFAULT_N_LAMBDA
+            CALL SET_IF_DEFINED(pinv2, "N", run_data%inv_input%N_lambda)
+
+            CALL SET_IF_DEFINED(pinv2, "Method", run_data%inv_input%alg_type)
+            CALL SET_IF_DEFINED(pinv2, "Threshold", run_data%inv_input%k_curv_stop)
+        ELSE
+            CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Lambda", "Lambda",  run_data%inv_input%lambda)
+        ENDIF
 
         CALL GET_OR_STOP_IF_NOT_POSITIVE(pinv, "Total misfit threshold", "Total misfit threshold", &
             run_data%inv_input%misfit_tot_th)
@@ -685,19 +718,17 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Store fields for responses",  run_data%inv_input%store_fields)
         CALL SET_IF_DEFINED(pinv, "Store gradient",  run_data%inv_input%store_grad)
 
-        CALL SET_IF_DEFINED(pinv,"Optimization solver" , run_data%inv_input%solver_type, "LBFGS")
+        CALL SET_IF_DEFINED(pinv, "Optimization solver" , run_data%inv_input%solver_type, "LBFGS")
 
         SELECTCASE(TRIM(run_data%inv_input%solver_type))
-            CASE ("BB", "DG", "CG")
-                CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
-            CASE ("LBFGS")
-                CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
-                CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
-                CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
-            CASE ("LBFGS2")
+!            CASE ("BB", "DG", "CG")
+!                CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
+            CASE ("LBFGS", "LBFGS2", "LBFGS3")
                 CALL SET_IF_DEFINED(pinv, "LBFGS memory size", run_data%inv_input%LBFGS_MEM)
                 CALL SET_IF_DEFINED(pinv, "Strong Wolfe conditions", run_data%inv_input%wolfe_strong)
-                CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
+
+                CALL SET_INITIAL_HESSIAN(run_data, pinv)
+
                 CALL SET_IF_DEFINED(pinv, "Load LBFGS state", run_data%inv_input%lbfgs_state_in, '')
                 CALL SET_IF_DEFINED(pinv, "Save LBFGS state", run_data%inv_input%lbfgs_state_out, '')
                 CALL SET_IF_DEFINED(pinv, "Load IE guess", run_data%inv_input%ie_sol_in, '')
@@ -705,6 +736,9 @@ CONTAINS
                 CALL FSON_GET(pinv, "Solver parameters", pinv2)
                 IF (ASSOCIATED(pinv2)) THEN
                     CALL FSON_GET(pinv, "Solver parameters", run_data%inv_input%solver_prms)
+                ELSE
+                    ALLOCATE(run_data%inv_input%solver_prms(1))
+                    run_data%inv_input%solver_prms=-1
                 ENDIF
             CASE DEFAULT
                 CALL LOGGER_ERROR("UNSUPPORTED OPTIMIZATION SOLVER: "&
@@ -712,6 +746,7 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 27
         ENDSELECT
+
 
         CALL SET_IF_DEFINED(pinv, "Minimal conductivity", run_data%inv_input%min_sig)
         CALL SET_IF_DEFINED(pinv, "Maximal conductivity", run_data%inv_input%max_sig)
@@ -751,9 +786,6 @@ CONTAINS
         CALL SET_IF_DEFINED(pinv, "Weight by gradient", run_data%inv_input%w_by_grad)
         CALL SET_IF_DEFINED(pinv, "Scale by depth", run_data%inv_input%w_by_depths)
         CALL SET_IF_DEFINED(pinv, "Stabilizer weights z power", run_data%inv_input%stab_w_by_depths)
-        run_data%inv_input%lambda_rng=run_data%inv_input%lambda
-        CALL SET_IF_DEFINED(pinv, "Lambda at bottom", run_data%inv_input%lambda_rng)
-        run_data%inv_input%lambda_rng=run_data%inv_input%lambda_rng/run_data%inv_input%lambda
         
         CALL SET_IF_DEFINED(pinv, "M parametrization", run_data%inv_input%sigma2m)
         SELECTCASE(run_data%inv_input%sigma2m) 
@@ -769,7 +801,7 @@ CONTAINS
         
         CALL SET_IF_DEFINED(pinv, "Test", run_data%inv_input%Test)
         
-        CALL LOAD_FILTER(pinv, run_data)
+        CALL LOAD_AV_WINDOW_DATA(pinv, run_data)
 
         CALL FSON_GET(pinv, "FGMRES", pinv2)
         IF (ASSOCIATED(pinv2)) THEN
@@ -789,6 +821,39 @@ CONTAINS
         CALL LOAD_FREQUENCIES(pinv, &
             run_data%inv_input%freqs)
 
+    ENDSUBROUTINE
+
+    SUBROUTINE SET_INITIAL_HESSIAN(run_data, pinv)
+        TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
+        TYPE (fson_value), POINTER, INTENT(IN) :: pinv
+        TYPE (fson_value), POINTER :: p_check
+        CHARACTER (len=:), ALLOCATABLE :: H0
+        
+        run_data%inv_input%hess_type=HESSIAN_M_STAB
+        run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+        run_data%inv_input%m_hess_type=INIT_HESS_M_STAB
+        CALL FSON_GET(pinv, "Initial Hessian", p_check)
+        IF (ASSOCIATED(p_check)) THEN
+            CALL SET_IF_DEFINED(pinv, "Initial Hessian", H0, "TULIP")
+            SELECTCASE ( H0)
+                CASE ("TULIP")
+                    run_data%inv_input%hess_type=HESSIAN_M_STAB
+                    run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+                    run_data%inv_input%m_hess_type=INIT_HESS_M_STAB
+                CASE ( "OL" )
+                    run_data%inv_input%hess_type=HESSIAN_OL
+                    run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+                    run_data%inv_input%m_hess_type=INIT_HESS_M_OL
+                CASE ( "HS")
+                    run_data%inv_input%hess_type=HESSIAN_FACTR
+                    run_data%inv_input%dm_hess_type=INIT_HESS_DM_OL_SEP
+                    run_data%inv_input%m_hess_type=INIT_HESS_M_OL
+            ENDSELECT
+        ELSE
+            CALL SET_IF_DEFINED(pinv, "Hessian", run_data%inv_input%hess_type)
+            CALL SET_IF_DEFINED(pinv, "DM_Hessian", run_data%inv_input%dm_hess_type)
+            CALL SET_IF_DEFINED(pinv, "M_Hessian", run_data%inv_input%m_hess_type)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_FREQUENCIES(pjson, freqs)
@@ -818,22 +883,23 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE LOAD_FILTER(pinv, run_data)
+    SUBROUTINE LOAD_AV_WINDOW_DATA(pinv, run_data)
         TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
         TYPE (fson_value), POINTER, INTENT(IN) :: pinv
         TYPE (fson_value), POINTER :: pinv2
-        CALL FSON_GET(pinv, "Filter", pinv2)
+        CALL FSON_GET(pinv, "Window", pinv2)
         IF (.NOT. ASSOCIATED(pinv2)) RETURN
 
-        CALL SET_IF_DEFINED(pinv2, "Mxy",  run_data%inv_input%flt_opts%Nxy)
-        CALL SET_IF_DEFINED(pinv2, "Mz",  run_data%inv_input%flt_opts%Nz)
-        CALL SET_IF_DEFINED(pinv2, "C",  run_data%inv_input%flt_opts%c)
-        CALL SET_IF_DEFINED(pinv2, "Change direction", &
-            run_data%inv_input%flt_opts%change_dir)
-        run_data%inv_input%flt_opts%c=LOG(run_data%inv_input%flt_opts%c)
-        run_data%inv_input%flt_opts%Nxy=MAX(run_data%inv_input%flt_opts%Nxy, 0)
-        run_data%inv_input%flt_opts%Nz=MAX(run_data%inv_input%flt_opts%Nz, 0)
-        run_data%inv_input%flt_opts%c=MAX(run_data%inv_input%flt_opts%c, R_ZERO)
+        CALL SET_IF_DEFINED(pinv2, "Mxy",  run_data%inv_input%av_opts%Nxy)
+        CALL SET_IF_DEFINED(pinv2, "Mz",  run_data%inv_input%av_opts%Nz)
+        CALL SET_IF_DEFINED(pinv2, "a_x",  run_data%inv_input%av_opts%a_x)
+        CALL SET_IF_DEFINED(pinv2, "a_x",  run_data%inv_input%av_opts%a_y)
+        CALL SET_IF_DEFINED(pinv2, "a_z",  run_data%inv_input%av_opts%a_z)
+        CALL SET_IF_DEFINED(pinv2, "Use for stab",  run_data%inv_input%av_opts%use_for_stab)
+        CALL SET_IF_DEFINED(pinv2, "Use reference",  run_data%inv_input%av_opts%use_ref_in_op)
+        
+        run_data%inv_input%av_opts%Nxy=MAX(run_data%inv_input%av_opts%Nxy, 0)
+        run_data%inv_input%av_opts%Nz=MAX(run_data%inv_input%av_opts%Nz, 0)
     ENDSUBROUTINE
     
 
@@ -1459,6 +1525,10 @@ CONTAINS
         IF (ALLOCATED(Sources)) DEALLOCATE(Sources)
         
         CALL FSON_GET(input_data, "Sources", src_path)
+        IF ( .NOT. ASSOCIATED(src_path)) THEN
+            ierror=1
+            RETURN
+        ENDIF
         Nsrc=FSON_VALUE_COUNT(src_path)
         ALLOCATE(Sources(Nsrc))
         SOURCES_LOOP: DO I=1, Nsrc
@@ -1667,12 +1737,19 @@ CONTAINS
         CALL FSON_GET(pfgmres, "Preconditioners", precond)
         IF ( ASSOCIATED(precond)) THEN
             CALL FSON_GET(precond, "Type", fgmres_data%PRECOND_TYPE)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
-                "Vertical size of 'Upper part' preconditioner", fgmres_data%Nz)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
-                "Size of inner buffer for FGMRES", fgmres_data%M)
-            CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
-                "Maximal number of FGMRES restarts", fgmres_data%N_max)
+            IF (fgmres_data%PRECOND_TYPE==PRECOND_UBLOCK) THEN
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "Nz",&
+                    "Vertical size of 'Upper part' preconditioner", fgmres_data%Nz)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "InnerBufferSize",&
+                    "Size of inner buffer for FGMRES", fgmres_data%M)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(precond, "MaxRestart", &
+                    "Maximal number of FGMRES restarts", fgmres_data%N_max)
+            ELSEIF (fgmres_data%PRECOND_TYPE==PRECOND_LOW_CONTRAST) THEN
+                CALL SET_IF_DEFINED(precond, 'Max contrast', fgmres_data%max_c)
+                ALLOCATE(fgmres_data%M(1))
+                fgmres_data%M=maxit_precond
+                CALL SET_IF_DEFINED(precond, "InnerBufferSize", fgmres_data%M)
+            ENDIF
         ELSE
             fgmres_data%PRECOND_TYPE=PRECOND_NO
         ENDIF
@@ -1932,6 +2009,33 @@ CONTAINS
         TYPE(FSON_VALUE), POINTER :: check
         REAL(DP), ALLOCATABLE :: tmp(:)
         REAL(DP) :: tmp2
+        
+        CALL FSON_GET(input_data, key, check)
+        IF (ASSOCIATED(check)) THEN
+            IF (IS_ARRAY_VALUE(input_data, key)) THEN
+                CALL FSON_GET(input_data, key, tmp)
+                IF (SIZE(tmp)==SIZE(val)) THEN
+                    val=tmp
+                ELSE
+                    CALL PRINTF_ERR("The length of "//key//" is incorrect: ", SIZE(tmp))
+                    CALL PRINTF_ERR("Correct length: ", SIZE(val))
+                    CALL FINALIZE_GEMMIE()
+                    STOP 19
+                ENDIF
+            ELSE
+                CALL FSON_GET(input_data, key, tmp2)
+                val=tmp2
+            ENDIF
+        ENDIF
+    ENDSUBROUTINE
+    
+    SUBROUTINE SET_IF_DEFINED_INT_ARRAY(input_data, key, val)
+        TYPE(FSON_VALUE), POINTER,INTENT(IN) :: input_data
+        CHARACTER(len=*), INTENT(IN) :: key
+        INTEGER, INTENT(INOUT) :: val(:)
+        TYPE(FSON_VALUE), POINTER :: check
+        INTEGER, ALLOCATABLE :: tmp(:)
+        INTEGER :: tmp2
         
         CALL FSON_GET(input_data, key, check)
         IF (ASSOCIATED(check)) THEN

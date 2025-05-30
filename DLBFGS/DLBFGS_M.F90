@@ -15,6 +15,8 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
 
     INTEGER, PARAMETER::INTERUPTED=-3
     
+    INTEGER, PARAMETER :: NO_DATA = -1
+    
     TYPE :: LBFGS_DATA_TYPE
         INTEGER :: L_mem, N_u, N_loc
         REAL(DP), ALLOCATABLE :: y(:,:), s(:,:)
@@ -23,7 +25,7 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         REAL(DP), ALLOCATABLE :: xk(:), gk(:)
         REAL(DP) :: f
         REAL(DP) :: gk_nrm=-R_ONE, p_nrm=-R_ONE, pg=R_ZERO, theta=HUGE(R_ONE)
-        INTEGER :: K=0
+        INTEGER :: K=NO_DATA
         PROCEDURE( MULT_INV_HESSIAN_SUB), POINTER, NOPASS :: Mult_H=>NULL()
         PROCEDURE( CALC_DOT_PRODUCT_SUB), POINTER, NOPASS :: CALC_DP=>NULL()
         CLASS(*), POINTER :: A
@@ -83,13 +85,13 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
         SUBROUTINE ALLOCATE_LBFGS_ARRAYS(L_mem, N_u, N_loc, lbfgs)
             INTEGER, INTENT(IN) :: L_mem, N_u, N_loc
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
-            lbfgs%L_mem=L_mem
-            lbfgs%N_u=N_u
-            lbfgs%N_loc=N_loc
-            lbfgs%Mult_H=>NULL()
-            lbfgs%CALC_DP=>NULL()
-            lbfgs%A=>NULL()
-            lbfgs%K=0
+            lbfgs%L_mem = L_mem
+            lbfgs%N_u = N_u
+            lbfgs%N_loc = N_loc
+            lbfgs%Mult_H => NULL()
+            lbfgs%CALC_DP => NULL()
+            lbfgs%A => NULL()
+            lbfgs%K = NO_DATA
             ALLOCATE(lbfgs%y(N_loc, 0:L_mem-1))
             ALLOCATE(lbfgs%s(N_loc, 0:L_mem-1))
             ALLOCATE(lbfgs%rho(0:L_mem-1), lbfgs%alpha(0:L_mem-1))
@@ -111,25 +113,52 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             REAL(DP), INTENT(IN) :: x(:), g(:)
             REAL(DP), INTENT(IN) :: f
             REAL(DP), INTENT(OUT), OPTIONAL :: g_nrm
+            REAL(DP) :: a, y2, s2, b
             INTEGER :: J
+            REAL(DP), PARAMETER :: COS_TH=0.00001_DP
+            REAL(DP), PARAMETER :: ZERO_STEP=1e-10_DP
+            LOGICAL :: upd
+            IF (lbfgs%K == NO_DATA) THEN
+                CALL SET_X_GRAG(lbfgs, x, g, f)
+                IF (PRESENT(g_nrm)) g_nrm=lbfgs%gk_nrm
+                lbfgs%K=0
+                RETURN
+            ENDIF
             J=MODULO(lbfgs%K, lbfgs%L_mem)
             lbfgs%s(:, J)=x-lbfgs%xk
             lbfgs%y(:, J)=g-lbfgs%gk
-            CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), lbfgs%rho(J),  lbfgs%A)
-            IF (lbfgs%rho(J) >R_ZERO) THEN
+            CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%s(:,J), a,  lbfgs%A)
+            CALL lbfgs%CALC_DP(lbfgs%y(:,J), lbfgs%y(:,J), y2,  lbfgs%A)
+            CALL lbfgs%CALC_DP(lbfgs%s(:,J), lbfgs%s(:,J), s2,  lbfgs%A)
+            upd=s2 > ZERO_STEP .AND. y2 > ZERO_STEP .AND. a  > ZERO_STEP
+            b=a/SQRT(y2*s2)
+            upd=upd .AND. b > COS_TH
+            IF ( upd  ) THEN
                 lbfgs%K=lbfgs%K+1
+                lbfgs%rho(J)=R_ONE/a
             ENDIF
-            lbfgs%rho(J)=R_ONE/lbfgs%rho(J)
             lbfgs%xk=x
             lbfgs%gk=g
             lbfgs%f=f
             CALL lbfgs%CALC_DP(g, g, lbfgs%gk_nrm,  lbfgs%A)
             lbfgs%gk_nrm=SQRT(lbfgs%gk_nrm)
+            CALL SET_X_GRAG(lbfgs, x, g, f)
             IF (PRESENT(g_nrm)) g_nrm=lbfgs%gk_nrm
+        ENDSUBROUTINE
+        
+        SUBROUTINE SET_X_GRAG(lbfgs, x, g, f)
+            TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
+            REAL(DP), INTENT(IN) :: x(:), g(:)
+            REAL(DP), INTENT(IN) :: f
+            lbfgs%xk=x
+            lbfgs%gk=g
+            lbfgs%f=f
+            CALL lbfgs%CALC_DP(g, g, lbfgs%gk_nrm,  lbfgs%A)
+            lbfgs%gk_nrm=SQRT(lbfgs%gk_nrm)
         ENDSUBROUTINE
 
 
-        SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_sc, q0)
+        RECURSIVE SUBROUTINE CALC_SEARCH_DIRECTION(lbfgs,  p_out, force_sc, q0)
             TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
             REAL(DP), INTENT(INOUT) :: p_out(:)
             LOGICAL, INTENT(IN) :: force_sc
@@ -138,11 +167,11 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
             INTEGER :: I, J, N1
             LOGICAL :: use_H0_sub, use_sc
             REAL(DP) :: q_nrm, p_nrm, pq
-            REAL(DP) :: COS_TH=0.00001_DP
+            REAL(DP), PARAMETER :: COS_TH=0.00001_DP
             use_H0_sub=ASSOCIATED(lbfgs%Mult_H) .AND. .NOT. force_sc
             use_sc=.NOT. use_H0_sub
             IF (PRESENT(q0)) THEN
-                lbfgs%q=q0
+                lbfgs%q=-q0
             ELSE
                 lbfgs%q=-lbfgs%gk
             ENDIF
@@ -188,8 +217,11 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
 #ifdef cull_p
             CALL CULL_P(lbfgs, p_out)
 #endif
-            CALL CALC_DP_PG(lbfgs,  p_out)
-
+            IF (PRESENT(q0)) THEN
+                CALL CALC_DP_PG2(lbfgs,  p_out)
+            ELSE
+                CALL CALC_DP_PG(lbfgs,  p_out)
+            ENDIF
             lbfgs%p=p_out
         ENDSUBROUTINE
         
@@ -206,11 +238,28 @@ MODULE  DISTRIBUTED_LBFGS_MODULE
            IF (lbfgs%theta < COS_TH) THEN
                p_out=-lbfgs%gk
                lbfgs%theta=-1e3_DP
+               CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
+               lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
+               CALL lbfgs%CALC_DP(p_out, lbfgs%gk, lbfgs%pg,  lbfgs%A)
            ELSE
                 lbfgs%theta=MIN(lbfgs%theta, R_ONE)
                 lbfgs%theta=MAX(lbfgs%theta, -R_ONE)
                 lbfgs%theta=ACOS(lbfgs%theta)/PI*180.0_DP
             ENDIF
+        ENDSUBROUTINE
+        
+        SUBROUTINE CALC_DP_PG2(lbfgs,  p_out)
+            TYPE (LBFGS_DATA_TYPE), INTENT(INOUT) :: lbfgs
+            REAL(DP), INTENT(INOUT) :: p_out(:)
+
+            CALL lbfgs%CALC_DP(p_out, p_out, lbfgs%p_nrm,  lbfgs%A)
+            lbfgs%p_nrm=SQRT(lbfgs%p_nrm)
+            CALL lbfgs%CALC_DP(p_out, lbfgs%gk, lbfgs%pg,  lbfgs%A)
+
+            lbfgs%theta=-lbfgs%pg/lbfgs%p_nrm/lbfgs%gk_nrm
+            lbfgs%theta=MIN(lbfgs%theta, R_ONE)
+            lbfgs%theta=MAX(lbfgs%theta, -R_ONE)
+            lbfgs%theta=ACOS(lbfgs%theta)/PI*180.0_DP
         ENDSUBROUTINE
 
         SUBROUTINE CULL_P(lbfgs, p)

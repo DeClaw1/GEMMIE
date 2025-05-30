@@ -228,12 +228,14 @@ CONTAINS
             N_src=S2O_OP%Nr_src*S2O_OP%IE_OP%Domain%Ntheta
 
             CALL DEALLOCATE_FFT_BUFFERS(S2O_OP)
-            S2O_OP%FFT_calc_dom=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-                3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
+            CALL CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+                3*N_src, S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi, &
+               S2O_OP%FFT_calc_dom)
 
-            S2O_OP%FFT_calc_obs=CREATE_DISTRIBUTED_FFT_CALCULATOR(&
-                3*S2O_OP%Ntheta_obs_max,&
-                S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi)
+           CALL CREATE_DISTRIBUTED_FFT_CALCULATOR(&
+               3*S2O_OP%Ntheta_obs_max,&
+               S2O_OP%IE_OP%len_fft, S2O_OP%IE_OP%mpi, &
+               S2O_OP%FFT_calc_obs )
         END ASSOCIATE
     ENDSUBROUTINE
 
@@ -332,8 +334,8 @@ CONTAINS
         INTEGER :: I, L, N2(2) 
         ASSOCIATE(Nterms=>S2O_OP%IE_OP%Nterms, &
                 SERIES=>S2O_OP%IE_OP%SERIES,  Nr=>S2O_OP%IE_OP%Domain%Nr)
-            ALLOCATE(S2O_OP%IE_OP%SERIES(RC_E_LP:RC_H_RL))
-            
+            IF ( ALLOCATED(S2O_OP%IE_OP%SERIES)) DEALLOCATE(S2O_OP%IE_OP%SERIES)
+            ALLOCATE(S2O_OP%IE_OP%SERIES(RC_E_LP:RC_H_RL)) 
             N2=GET_SUB_ARRAY_INDEXES(Nterms, S2O_OP%IE_OP%mpi)
             L=S2O_OP%L_src(2)-S2O_OP%L_src(1)+1
             DO I=RC_E_LP, RC_H_RL
