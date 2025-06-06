@@ -82,18 +82,23 @@ PROGRAM CONVERT_FOR_VIS
         CALL FINALIZE_WORK_WITH_HDF5()
         CALL LOGGER("MAALI")
     ENDIF
-    IF (.NOT. ALLOCATED(inpt_prms%f_in) .AND. inpt_prms%N>0) THEN
+    IF (.NOT. ALLOCATED(inpt_prms%f_in) .AND. inpt_prms%N>=0) THEN
         IF (ALLOCATED(run_data%inv_input)) THEN
             ALLOCATE(CHARACTER(len=LEN_TRIM(run_data%inv_input%final_model_file)+6) :: inpt_prms%f_in)
-            WRITE(num, '(I0.5)') inpt_prms%N
-            N=LEN_TRIM(run_data%inv_input%final_model_file)
-            inpt_prms%f_in= run_data%inv_input%final_model_file(1:N-3)//"_"//num//".h5"
-            IF (inpt_prms%cp_results) THEN
-                ALLOCATE(CHARACTER(len=LEN_TRIM(run_data%inv_input%final_responses)+6) :: step_resp)
-                N=LEN_TRIM(run_data%inv_input%final_responses)
-                step_resp=run_data%inv_input%final_responses(1:N-3)//"_"//num//".h5"
-                CALL SYSTEM('cp '//step_resp//' '//inpt_prms%f_out//'_resp.h5')
+            IF (inpt_prms%N>0) THEN
+                WRITE(num, '(I0.5)') inpt_prms%N
+                N=LEN_TRIM(run_data%inv_input%final_model_file)
+                inpt_prms%f_in= run_data%inv_input%final_model_file(1:N-3)//"_"//num//".h5"
+                IF (inpt_prms%cp_results) THEN
+                    ALLOCATE(CHARACTER(len=LEN_TRIM(run_data%inv_input%final_responses)+6) :: step_resp)
+                    N=LEN_TRIM(run_data%inv_input%final_responses)
+                    step_resp=run_data%inv_input%final_responses(1:N-3)//"_"//num//".h5"
+                    CALL SYSTEM('cp '//step_resp//' '//inpt_prms%f_out//'_resp.h5')
+                ENDIF
+            ELSE
+                inpt_prms%f_in=run_data%inv_input%final_model_file(1:N-3)//"_guess.h5"
             ENDIF
+            CALL LOGGER("Convert model from "//inpt_prms%f_in)
         ENDIF
     ELSEIF ( .NOT.  ALLOCATED(run_data%inv_input)) THEN
         ALLOCATE(CHARACTER(len=0) :: inpt_prms%f_in)
