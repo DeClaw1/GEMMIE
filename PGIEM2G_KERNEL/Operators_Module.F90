@@ -372,40 +372,40 @@ CONTAINS
         DO
             CALL  MPI_IRECV(p_in(:,:,recv_start:),data_length,MPI_DOUBLE_COMPLEX,proc,proc,&
                 &mpi%comm,requests(1),IERROR)
-            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy)
-            !$OMP DO SCHEDULE(GUIDED) 
+           ! !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy)
+           ! !$OMP DO SCHEDULE(GUIDED) 
             DO Ix=1,NxHalf
                 DO Iy=1,Ny_loc
                     CALL ZCOPY(l,G(M+xb:,Ipy,comp,Iy,Ix),ONE,p_in(:,Iy,Ix+xfirst-1),ONE)  
                 ENDDO
             ENDDO
-            !$OMP END DO
-            !$OMP END PARALLEL
+           ! !$OMP END DO
+           ! !$OMP END PARALLEL
             CALL  MPI_ISEND(p_in(:,:,xfirst:),data_length,MPI_DOUBLE_COMPLEX,proc,mpi%me,&
                 &mpi%comm,requests(2),IERROR)
 
             CALL MPI_WAITALL(2, requests,  MPI_STATUSES_IGNORE, IERROR)
 
-            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy)
-            !$OMP DO SCHEDULE(GUIDED) 
+           ! !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy)
+           ! !$OMP DO SCHEDULE(GUIDED) 
             DO Ix=1,Nx-1
                 p_in(:,:,2*Nx-Ix+1)=sx*p_in(:,:,Ix+1)       
             ENDDO
-            !$OMP END DO
-            !$OMP END PARALLEL
+          !  !$OMP END DO
+          !  !$OMP END PARALLEL
 
             p_in(:,:,Nx+1)=C_ZERO
             CALL CalcForwardIETensorFFT(DFD,sy)
 
-            !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy)
-            !$OMP DO SCHEDULE(GUIDED) 
+          !  !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy)
+          !  !$OMP DO SCHEDULE(GUIDED) 
             DO Ix=1,NxHalf
                 DO Iy=1,Ny_loc
                     CALL ZCOPY(l,p_out(:,Iy,Ix+xfirst-1),ONE,G(M+xb:,Ipy,comp,Iy,Ix),ONE) 
                 ENDDO
             ENDDO
-            !$OMP END DO
-            !$OMP END PARALLEL
+          !  !$OMP END DO
+          !  !$OMP END PARALLEL
             DO Iy=1,Ny_loc
                 CALL ZCOPY(l,p_out(:,Iy,Nx+1),ONE,tmp,ONE)
                 s=ss
