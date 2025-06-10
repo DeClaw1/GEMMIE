@@ -263,19 +263,19 @@ CONTAINS
         M=Nx*Ny
         p_in(1:Nc,1:M)=>DFD%field_out
         p_out(1:M,1:Nc)=>DFD%field_in
-        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ic,Ixy) 
+!        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ic,Ixy) 
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Ic=1,Nc
             DO Ixy=1,M
                 p_out(Ixy,Ic)=p_in(Ic,Ixy)
             ENDDO
         ENDDO
-        !$OMP ENDDO
-        !$OMP END PARALLEL
+!        !$OMP ENDDO
+!        !$OMP END PARALLEL
 #ifndef performance_test
         time2=GetTime()
         DFD%timer(FFT_FWD)%local_transpose(1)=time2-time1+DFD%timer(FFT_FWD)%local_transpose(1)
@@ -296,19 +296,19 @@ CONTAINS
         M=Nx*Ny
         p_in(1:M,1:Nc)=>DFD%field_in
         p_out(1:Nc,1:M)=>DFD%field_out
-        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ic,Ixy) 
+!        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ic,Ixy) 
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Ixy=1,M
             DO Ic=1,Nc
                 p_out(Ic,Ixy)=p_in(Ixy,Ic)
             ENDDO
         ENDDO
-        !$OMP ENDDO
-        !$OMP END PARALLEL
+!        !$OMP ENDDO
+!        !$OMP END PARALLEL
 #ifndef performance_test
         time2=GetTime()
         DFD%timer(FFT_FWD)%local_transpose(2)=time2-time1+DFD%timer(FFT_FWD)%local_transpose(2)
@@ -481,70 +481,70 @@ CONTAINS
         IF (FFT_DIR==FFT_BWD) THEN
             p1(1:K,0:Ny-1)=>DFD%field_in
             p2(1:K,0:Ny-1)=>DFD%field_out
-            !$OMP PARALLEL PRIVATE(Iy,Ik),DEFAULT(SHARED)
+!            !$OMP PARALLEL PRIVATE(Iy,Ik),DEFAULT(SHARED)
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-            !$OMP DO SCHEDULE(GUIDED) 
+!            !$OMP DO SCHEDULE(GUIDED) 
 #endif
             DO Iy=Ny2+1,Ny-1
                 DO Ik=1,K
                     p1(Ik,Iy)=p2(Ik,Ny+Ny2-Iy)
                 ENDDO
             ENDDO
-            !$OMP ENDDO
+!            !$OMP ENDDO
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-            !$OMP DO SCHEDULE(GUIDED) 
+!            !$OMP DO SCHEDULE(GUIDED) 
 #endif
             DO Iy=Ny2+1,Ny-1
                 DO Ik=1,K
                     p2(Ik,Iy)=p1(Ik,Iy)
                 ENDDO
             ENDDO
-            !$OMP ENDDO
-            !$OMP DO SCHEDULE(GUIDED) 
+!            !$OMP ENDDO
+!            !$OMP DO SCHEDULE(GUIDED) 
             DO Ik=1,K
                 p2(Ik,Ny2)=C_ZERO
             ENDDO
-            !$OMP ENDDO
-            !$OMP END PARALLEL
+ !           !$OMP ENDDO
+ !           !$OMP END PARALLEL
         ENDIF
         CALL fftw_execute_dft(plan,pin,pout)
         IF (FFT_DIR==FFT_FWD) THEN
             p1(1:K,0:Ny-1)=>DFD%field_in
             p2(1:K,0:Ny-1)=>DFD%field_out
-            !$OMP PARALLEL PRIVATE(Iy,Ik),DEFAULT(SHARED)
-            !$OMP DO SCHEDULE(GUIDED) 
+!            !$OMP PARALLEL PRIVATE(Iy,Ik),DEFAULT(SHARED)
+!            !$OMP DO SCHEDULE(GUIDED) 
             DO Ik=1,K
                 p2(Ik,Ny2)=p1(Ik,0)
                 !                       p2(Ik,Ny2)=p1(Ik,Ny2)
             ENDDO
-            !$OMP ENDDO
+!            !$OMP ENDDO
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-            !$OMP DO SCHEDULE(GUIDED) 
+!            !$OMP DO SCHEDULE(GUIDED) 
 #endif
             DO Iy=Ny2+1,Ny-1
                 DO Ik=1,K
                     p2(Ik,Iy)=p1(Ik,Ny+Ny2-Iy)
                 ENDDO
             ENDDO
-            !$OMP ENDDO
+!            !$OMP ENDDO
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!            !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-            !$OMP DO SCHEDULE(GUIDED) 
+!            !$OMP DO SCHEDULE(GUIDED) 
 #endif
             DO Iy=Ny2,Ny-1
                 DO Ik=1,K
                     p1(Ik,Iy)=p2(Ik,Iy)
                 ENDDO
             ENDDO
-            !$OMP ENDDO
-            !$OMP END PARALLEL
+!            !$OMP ENDDO
+!            !$OMP END PARALLEL
         ENDIF
 #ifndef performance_test
         time2=GetTime()
@@ -703,11 +703,11 @@ CONTAINS
         p_in(0:Nx-1,1:Ny,1:Nz,1:3)=>DFD%field_in
         p_out(1:Nz,1:2,1:3,1:Ny,0:Nx2-1)=>DFD%field_out
 
-        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy,Iz,Ic)
+!        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ix,Iy,Iz,Ic)
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Iy=1,Ny
             DO Ic=1,3
@@ -717,11 +717,11 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
+!        !$OMP ENDDO
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Ix=1,Nx2-1
             DO Iy=1,Ny
@@ -735,8 +735,8 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
-        !$OMP END PARALLEL
+!        !$OMP ENDDO
+!        !$OMP END PARALLEL
 #ifndef performance_test
         time2=GetTime()
         DFD%timer(FFT_FWD)%local_transpose(2)=time2-time1+DFD%timer(FFT_FWD)%local_transpose(2)
@@ -761,11 +761,11 @@ CONTAINS
         p_in(1:Nz,1:2,1:3,1:Ny,0:Nx2-1)=>DFD%field_in
         p_out(0:Nx-1,1:Ny,1:Nz,1:3)=>DFD%field_out
 
-        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ic,Ix,Iy,Iz,II)
+!        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Ic,Ix,Iy,Iz,II)
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Ic=1,3
             DO Iz=1,Nz
@@ -775,11 +775,11 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
+!        !$OMP ENDDO
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Iz=1,Nz
             DO Iy=1,Ny
@@ -791,11 +791,11 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
+!        !$OMP ENDDO
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Iz=1,Nz
             DO Iy=1,Ny
@@ -807,11 +807,11 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
+!        !$OMP ENDDO
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(2)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Iz=1,Nz
             DO Iy=1,Ny
@@ -823,14 +823,14 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
+!        !$OMP ENDDO
 
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
         DO II=1,DFD%buff_len
             DFD%field_in(II)=DFD%field_out(II)
         ENDDO
-        !$OMP ENDDO 
-        !$OMP END PARALLEL
+!        !$OMP ENDDO 
+!        !$OMP END PARALLEL
 #ifndef performance_test
         time2=GetTime()
         DFD%timer(FFT_BWD)%local_transpose(1)=time2-time1+DFD%timer(FFT_BWD)%local_transpose(1)
