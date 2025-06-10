@@ -34,10 +34,14 @@ MODULE DISTRIBUTED_FFT_MODULE
     INTEGER, PARAMETER, PUBLIC :: FFT_FWD=1!FFTW_FORWARD
     INTEGER, PARAMETER, PUBLIC :: FFT_BWD=2!FFTW_BACKWARD
 
-    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_PAT=IOR(FFTW_PATIENT,FFTW_DESTROY_INPUT )
-    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_MEA=IOR(FFTW_MEASURE,FFTW_DESTROY_INPUT )
+    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_PAT=IOR(FFTW_PATIENT, FFTW_DESTROY_INPUT )
+    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_MEA=IOR(FFTW_MEASURE, FFTW_DESTROY_INPUT )
 
-    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_CTL=FFT_MEA
+#ifndef FFTW_PLAN_TYPE
+#define FFTW_PLAN_TYPE FFT_MEA
+#endif
+
+    INTEGER(KIND=KIND(FFTW_PATIENT)), PARAMETER  :: FFT_CTL=FFTW_PLAN_TYPE
 
     TYPE PlanXY_TYPE
         TYPE(C_PTR)::planX,planY
@@ -569,18 +573,18 @@ CONTAINS
         pin=>DFD%field_fft_y_in
         pout=>DFD%field_fft_y_out
         plan=DFD%plan(FFT_DIR)%planY
-        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Iy)
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP PARALLEL DEFAULT(SHARED), PRIVATE(Iy)
+!        !$OMP DO SCHEDULE(GUIDED) 
         DO Iy=1,Ny2-1
             ptr(:,Ny-Iy)=s*ptr(:,Iy)
         ENDDO
-        !$OMP ENDDO
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP ENDDO
+!        !$OMP DO SCHEDULE(GUIDED) 
         DO Iy=1,K
             ptr(Iy,Ny2)=C_ZERO
         ENDDO
-        !$OMP ENDDO
-        !$OMP END PARALLEL
+!        !$OMP ENDDO
+!        !$OMP END PARALLEL
         CALL fftw_execute_dft(plan,pin,pout)
         ptr(1:K,1:Ny)=>DFD%field_in
         t=C_ONE
@@ -851,11 +855,11 @@ CONTAINS
         p_in=>DFD%field_out
         M=SIZE(p_in) !length of data
         !Linear writting, nonlinear reading
-        !$OMP PARALLEL  DEFAULT(SHARED),PRIVATE(Ip,Iy,Ik,l0,m0,l)
+!        !$OMP PARALLEL  DEFAULT(SHARED),PRIVATE(Ip,Iy,Ik,l0,m0,l)
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Ip=1,Np
             DO Iy=1,Ny_loc
@@ -870,8 +874,8 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
-        !$OMP END PARALLEL
+!        !$OMP ENDDO
+!        !$OMP END PARALLEL
 
 #ifndef performance_test
         time2=GetTime()
@@ -898,11 +902,11 @@ CONTAINS
         p_out=>DFD%field_fft_x_in
         p_in=>DFD%field_out
         !Linear writting, nonlinear reading
-        !$OMP PARALLEL  DEFAULT(SHARED),PRIVATE(Im,Iy,Ix,l0,m0,l)
+!        !$OMP PARALLEL  DEFAULT(SHARED),PRIVATE(Im,Iy,Ix,l0,m0,l)
 #if ( !defined(IBM_Bluegene)  &&   !defined(SX_ACE))
-        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
+!        !$OMP DO SCHEDULE(GUIDED) COLLAPSE(3)
 #else
-        !$OMP DO SCHEDULE(GUIDED) 
+!        !$OMP DO SCHEDULE(GUIDED) 
 #endif
         DO Im=1,Nm
             DO Iy=1,Ny_loc
@@ -915,8 +919,8 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
-        !$OMP END PARALLEL
+!        !$OMP ENDDO
+!        !$OMP END PARALLEL
 #ifndef performance_test
         time2=GetTime()
         DFD%timer(FFT_FWD)%y2x_transpose=time2-time1+DFD%timer(FFT_FWD)%y2x_transpose
