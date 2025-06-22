@@ -3152,6 +3152,7 @@ CONTAINS
             RETURN
         ENDIF
         store_currents= .TRUE.
+       
         IF (run_data%solver%SPHERICAL) THEN 
             CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, SRC_HASH, fields)
 #ifndef new_sph_mt 
@@ -3341,7 +3342,6 @@ CONTAINS
         INTEGER  ::  I_obs, I_d, I_m, J
         REAL(DP) :: r_obs
         TYPE(PROJ_SUB ) :: PROJ
-        
         bkg=run_data%bkg_sph
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
         IF (run_data%solver%SPHERICAL) THEN 

@@ -254,14 +254,14 @@ CONTAINS
         INTEGER, INTENT(IN) :: I
         INTEGER, INTENT(OUT) :: Nd, Nx, Ny(2)
 
-        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
+        IF ( ALLOCATED(run_data%CART_Anomaly)) THEN
             Ny=run_data%CART_Anomaly%Ny_loc
             Nx=run_data%CART_Anomaly%Nx
         ELSEIF (ALLOCATED(run_data%Sources(I)%Currents_Data)) THEN
             Ny=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Ny_loc
             Nx=run_data%Sources(I)%Currents_Data%Cart_Source_Domain%Nx
         ELSE
-            CALL LOGGER_ERROR("UNSUPPORTED IN"//__FILE__)
+            CALL LOGGER_ERROR("UNSUPPORTED IN "//__FILE__)
             CALL FINALIZE_GEMMIE()
             STOP 43
         ENDIF

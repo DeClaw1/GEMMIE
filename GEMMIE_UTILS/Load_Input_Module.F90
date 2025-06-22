@@ -1646,10 +1646,11 @@ CONTAINS
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         INTEGER, INTENT(OUT) :: IERROR
         CHARACTER (len=2048) :: ERR_MSG
+        TYPE (FSON_VALUE), POINTER :: pA
         IERROR=0
 
-        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D) THEN
-
+        CALL FSON_GET(run_data%input_data, "Anomaly", pA)
+        IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D .OR. ASSOCIATED(pA)) THEN
             IF (run_data%solver%SPHERICAL) THEN
                 IF (ALLOCATED(run_data%SPH_Anomaly)) DEALLOCATE(run_data%SPH_Anomaly)
                 ALLOCATE(run_data%SPH_Anomaly)
@@ -1657,15 +1658,21 @@ CONTAINS
                     run_data%bkg%MainSphereRadius, mpi)
                 CALL ADD_TO_BKG(run_data%SPH_Anomaly, run_data%work_bkg)
                 CALL SET_BKG_INDEXES(run_data%work_bkg, run_data%SPH_Anomaly)
-                CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
-                IF (run_data%cpt%use_opt_cond .AND. IERROR==0) THEN
-                    CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
+                IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D ) THEN
+                    CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+                    IF (run_data%cpt%use_opt_cond .AND. IERROR==0) THEN
+                        CALL SET_OPTIMAL_CONDUCTIVITY(run_data%siga, run_data%SPH_Anomaly,  mpi, run_data%work_bkg)
+                    ENDIF
                 ENDIF
             ELSE
                 IF (ALLOCATED(run_data%CART_Anomaly)) DEALLOCATE(run_data%CART_Anomaly)
                 ALLOCATE(run_data%CART_Anomaly)
                 run_data%CART_Anomaly=LOAD_CARTESIAN_DOMAIN_SHAPE(run_data%input_data, "Anomaly", mpi)
-                CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+                IF (run_data%solver%PROBLEM_TYPE/=PROBLEM_1D ) THEN
+                    CALL LOAD_ANOMALOUS_CONDUCTIVITY(run_data, mpi, IERROR, ERR_MSG)
+                ELSE
+                    CALL LOGGER('Anomalous domain will be used to determine recievers')
+                ENDIF
             ENDIF
 
             IF (IERROR/=0) THEN

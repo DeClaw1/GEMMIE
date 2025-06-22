@@ -145,7 +145,7 @@ CONTAINS
         IF (ALLOCATED(x)) DEALLOCATE(x)
         IF (ALLOCATED(y)) DEALLOCATE(y)
         IF (ALLOCATED(depths)) DEALLOCATE(depths)
-        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D .OR. ALLOCATED(run_data%CART_Anomaly)) THEN
             Ny_loc=run_data%CART_Anomaly%Ny_loc
             Nx=run_data%CART_Anomaly%Nx
             dx=run_data%CART_Anomaly%dx
@@ -186,7 +186,7 @@ CONTAINS
         REAL(DP) :: dx, dy
         IF (ALLOCATED(x)) DEALLOCATE(x)
         IF (ALLOCATED(y)) DEALLOCATE(y)
-        IF (run_data%solver%PROBLEM_TYPE==PROBLEM_3D) THEN
+        IF (ALLOCATED(run_data%CART_Anomaly)) THEN
             Ny_loc=run_data%CART_Anomaly%Ny_loc
             Nx=run_data%CART_Anomaly%Nx
             dx=run_data%CART_Anomaly%dx
