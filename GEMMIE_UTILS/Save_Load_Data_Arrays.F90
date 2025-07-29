@@ -42,7 +42,11 @@ CONTAINS
         ELSEIF (run_data%solver%IO_format==HDF5_FORMAT) THEN
             CALL LOAD_VECTOR_FIELD_HDF5(run_data, I, mpi, S_A, Currents)
         ELSE
-        ENDIF    
+        ENDIF   
+
+        IF (run_data%solver%SPHERICAL) THEN
+            CALL REVERSE_FIRST_DIM_INPLACE(Currents%J_ext_sph)
+        ENDIF
     ENDSUBROUTINE
 
     SUBROUTINE LOAD_VECTOR_FIELD_SPH(run_data, I, mpi, S_A, J_ext_sph)

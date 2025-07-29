@@ -83,10 +83,20 @@ MODULE ARRAYS_UTILITIES
     ENDINTERFACE
 
     INTERFACE REVERSE_FIRST_DIM_INPLACE
+        MODULE PROCEDURE REVERSE_FIRST_DIM_1_DP
         MODULE PROCEDURE REVERSE_FIRST_DIM_2_DP
         MODULE PROCEDURE REVERSE_FIRST_DIM_3_DP
+        MODULE PROCEDURE REVERSE_FIRST_DIM_4_DP
+
+        MODULE PROCEDURE REVERSE_FIRST_DIM_1_SP
         MODULE PROCEDURE REVERSE_FIRST_DIM_2_SP
         MODULE PROCEDURE REVERSE_FIRST_DIM_3_SP
+        MODULE PROCEDURE REVERSE_FIRST_DIM_4_SP
+        
+        MODULE PROCEDURE REVERSE_FIRST_DIM_1_CMPLX_DP
+        MODULE PROCEDURE REVERSE_FIRST_DIM_2_CMPLX_DP
+        MODULE PROCEDURE REVERSE_FIRST_DIM_3_CMPLX_DP
+        MODULE PROCEDURE REVERSE_FIRST_DIM_4_CMPLX_DP
     ENDINTERFACE
 
     INTERFACE ADD_TO
@@ -635,32 +645,144 @@ CONTAINS
         RES=A(SIZE(A):1:-1)
     ENDFUNCTION
     
-    PURE SUBROUTINE REVERSE_FIRST_DIM_3_DP(A) !  A=A(SIZE(A,1):1:-1,:,:) may lead to segmentation fault for LARGE SIZE(A)
-        REAL(C_DOUBLE), INTENT(INOUT) :: A(:, :, :)
-        REAL(C_DOUBLE) ::  B(SIZE(A,1))
-        INTEGER :: I2, I3
-        DO I3=1, SIZE(A,3)
-            DO I2=1, SIZE(A,2)
-                B=A(:,I2, I3)
-                A(:,I2, I3)=B(SIZE(B):1:-1)
-            ENDDO
-        ENDDO
+    PURE SUBROUTINE REVERSE_FIRST_DIM_4_DP(A) 
+        REAL(C_DOUBLE), INTENT(INOUT) :: A(:, :, :, :)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_DP(N, M, A) 
     ENDSUBROUTINE
-
-    PURE SUBROUTINE REVERSE_FIRST_DIM_3_SP(A) 
-        REAL(C_FLOAT), INTENT(INOUT) :: A(:, :, :)
-        A=A(SIZE(A,1):1:-1,:,:)
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_3_DP(A) 
+        REAL(C_DOUBLE), INTENT(INOUT) :: A(:, :, :)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_DP(N, M, A) 
     ENDSUBROUTINE
 
     PURE SUBROUTINE REVERSE_FIRST_DIM_2_DP(A) 
         REAL(C_DOUBLE), INTENT(INOUT) :: A(:, :)
-        A=A(SIZE(A,1):1:-1,:)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_DP(N, M, A) 
+    ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_1_DP(A) 
+        REAL(C_DOUBLE), INTENT(INOUT) :: A(:)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_DP(N, M, A) 
+    ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_N_DP(N, M, A) 
+        INTEGER, INTENT(IN) :: N, M
+        REAL(C_DOUBLE), INTENT(INOUT) :: A(N, M)
+        REAL(C_DOUBLE), ALLOCATABLE ::  B(:)
+        INTEGER :: I1, I2
+        ALLOCATE(B(N))
+        DO I2=1, M
+            B=A(:, I2)
+            DO I1=1, N
+                A(I1, I2)=B(N+1-I1)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    PURE SUBROUTINE REVERSE_FIRST_DIM_4_CMPLX_DP(A) 
+        COMPLEX(C_DOUBLE), INTENT(INOUT) :: A(:, :, :, :)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_CMPLX_DP(N, M, A) 
+    ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_3_CMPLX_DP(A) 
+        COMPLEX(C_DOUBLE), INTENT(INOUT) :: A(:, :, :)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_CMPLX_DP(N, M, A) 
+    ENDSUBROUTINE
+
+    PURE SUBROUTINE REVERSE_FIRST_DIM_2_CMPLX_DP(A) 
+        COMPLEX(C_DOUBLE), INTENT(INOUT) :: A(:, :)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_CMPLX_DP(N, M, A) 
+    ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_1_CMPLX_DP(A) 
+        COMPLEX(C_DOUBLE), INTENT(INOUT) :: A(:)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_CMPLX_DP(N, M, A) 
+    ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_N_CMPLX_DP(N, M, A) 
+        INTEGER, INTENT(IN) :: N, M
+        COMPLEX(C_DOUBLE), INTENT(INOUT) :: A(N, M)
+        COMPLEX(C_DOUBLE), ALLOCATABLE ::  B(:)
+        INTEGER :: I1, I2
+        ALLOCATE(B(N))
+        DO I2=1, M
+            B=A(:, I2)
+            DO I1=1, N
+                A(I1, I2)=B(N+1-I1)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    PURE SUBROUTINE REVERSE_FIRST_DIM_4_SP(A) 
+        REAL(C_FLOAT), INTENT(INOUT) :: A(:, :, :, :)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_SP(N, M, A) 
+    ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_3_SP(A) 
+        REAL(C_FLOAT), INTENT(INOUT) :: A(:, :, :)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_SP(N, M, A) 
     ENDSUBROUTINE
 
     PURE SUBROUTINE REVERSE_FIRST_DIM_2_SP(A) 
         REAL(C_FLOAT), INTENT(INOUT) :: A(:, :)
-        A=A(SIZE(A,1):1:-1,:)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_SP(N, M, A) 
     ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_1_SP(A) 
+        REAL(C_FLOAT), INTENT(INOUT) :: A(:)
+        INTEGER :: N, M
+        N=SIZE(A, 1)
+        M=SIZE(A)/N
+        CALL REVERSE_FIRST_DIM_N_SP(N, M, A) 
+    ENDSUBROUTINE
+    
+    PURE SUBROUTINE REVERSE_FIRST_DIM_N_SP(N, M, A) 
+        INTEGER, INTENT(IN) :: N, M
+        REAL(C_FLOAT), INTENT(INOUT) :: A(N, M)
+        REAL(C_FLOAT), ALLOCATABLE ::  B(:)
+        INTEGER :: I1, I2
+        ALLOCATE(B(N))
+        DO I2=1, M
+            B=A(:, I2)
+            DO I1=1, N
+                A(I1, I2)=B(N+1-I1)
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
 
 
     PURE SUBROUTINE ZERIFY_ARRAY_COMPLEX(N, A)
