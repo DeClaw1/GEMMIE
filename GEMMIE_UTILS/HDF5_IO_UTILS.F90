@@ -3,6 +3,8 @@ MODULE HDF5_IO_UTILITIES_MODULE
     USE MPI_UTILITIES_MODULE
     USE LOGGER_MODULE
     USE HDF5 ! This module contains all necessary modules 
+    USE ALIGNED_MEMORY_MANAGER
+
     IMPLICIT NONE
     PRIVATE 
 
@@ -734,9 +736,10 @@ CONTAINS
         INTEGER(HID_T) :: plist_id(2)     
         INTEGER :: h5_error
         INTEGER(HSIZE_T), DIMENSION(SIZE(v_dim)) :: dims, comp_dims, chunk_dims, offset
-        INTEGER ::Na, Ma, L, I, Ip, N_loc(0:mpi%comm_size-1)
-        REAL(DP), ALLOCATABLE :: TMP(:)
-        COMPLEX(DP), ALLOCATABLE :: chunk(:)
+        INTEGER ::Na, Ma, I, L, Ip, N_loc(0:mpi%comm_size-1)
+        INTEGER(C_INTPTR_T) :: L_alloc
+        REAL(DP), POINTER :: TMP(:)
+        COMPLEX(DP), POINTER :: chunk(:)
 
         Na=v_dim(SIZE(v_dim))
         CALL GATHER_AT_MASTER(Na, mpi, N_loc)
@@ -745,8 +748,11 @@ CONTAINS
             Na=SUM(N_loc)
 
             L=PRODUCT(v_dim(1:SIZE(v_dim)-1))
-            ALLOCATE(TMP(L*Ma))
-            ALLOCATE(chunk(L*Ma))
+
+            L_alloc=L*Ma
+            CALL ALLOCATE_GEMMIE_BUFFER(L_alloc, chunk)
+            CALL ALLOCATE_GEMMIE_BUFFER(L_alloc, TMP)
+
             dims=v_dim
             dims(SIZE(v_dim))=Na
             comp_dims=dims
@@ -809,6 +815,8 @@ CONTAINS
                 CALL h5dclose_f(dset_id(I), h5_error)
                 CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             ENDDO
+            CALL FREE_GEMMIE_BUFFER(TMP)
+            CALL FREE_GEMMIE_BUFFER(chunk)
         ELSE
             CALL SEND_ARRAY(val, mpi, 0, mpi%me+1)
         ENDIF
@@ -1073,7 +1081,8 @@ CONTAINS
         INTEGER :: h5_error
         INTEGER(HSIZE_T), DIMENSION(SIZE(v_dim)) :: dims, comp_dims, chunk_dims, offset
         INTEGER ::Na, Ma, L, I, Ip, N_loc(0:mpi%comm_size-1)
-        REAL(DP), ALLOCATABLE :: chunk(:)
+        REAL(DP), POINTER :: chunk(:)
+        INTEGER(C_INTPTR_T) :: L_alloc
 
         Na=v_dim(SIZE(v_dim))
         CALL GATHER_AT_MASTER(Na, mpi, N_loc)
@@ -1082,7 +1091,8 @@ CONTAINS
             Na=SUM(N_loc)
 
             L=PRODUCT(v_dim(1:SIZE(v_dim)-1))
-            ALLOCATE(chunk(L*Ma))
+            L_alloc=L*Ma
+            CALL ALLOCATE_GEMMIE_BUFFER(L_alloc, chunk)
             dims=v_dim
             dims(SIZE(v_dim))=Na
             comp_dims=dims
@@ -1125,6 +1135,8 @@ CONTAINS
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5dclose_f(dset_id, h5_error)
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+            
+            CALL FREE_GEMMIE_BUFFER(chunk)
         ELSE
             CALL SEND_ARRAY(val, mpi, 0, mpi%me+1)
         ENDIF
@@ -1373,8 +1385,9 @@ CONTAINS
         INTEGER :: h5_error
         INTEGER(HSIZE_T), DIMENSION(SIZE(v_dim)) ::  chunk_dims, offset
         INTEGER ::Na, Ma, L, I, Ip, N_loc(0:mpi%comm_size-1), Nrank
-        REAL(DP), ALLOCATABLE :: chunk(:)
-        COMPLEX(DP), ALLOCATABLE :: tmp(:)
+        REAL(DP), POINTER :: chunk(:)
+        COMPLEX(DP), POINTER :: TMP(:)
+        INTEGER(C_INTPTR_T) :: L_alloc
 
         Na=v_dim(SIZE(v_dim))
         CALL GATHER_AT_MASTER(Na, mpi, N_loc)
@@ -1382,8 +1395,10 @@ CONTAINS
             Ma=MAXVAL(N_loc)
             Na=SUM(N_loc)
             L=PRODUCT(v_dim(1:SIZE(v_dim)-1))
-            ALLOCATE(chunk(L*Ma))
-            ALLOCATE(TMP(L*Ma))
+            
+            L_alloc=L*Ma
+            CALL ALLOCATE_GEMMIE_BUFFER(L_alloc, chunk)
+            CALL ALLOCATE_GEMMIE_BUFFER(L_alloc, TMP)
 
             CALL PREPARE_FOR_READING(file_id, Re_prefix//TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
                 dset_id(1), dspace_id(1))
@@ -1427,6 +1442,8 @@ CONTAINS
                 CALL h5dclose_f(dset_id(I), h5_error)
                 CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             ENDDO
+            CALL FREE_GEMMIE_BUFFER(TMP)
+            CALL FREE_GEMMIE_BUFFER(chunk)
         ELSE
             CALL RECIEVE_ARRAY(mpi, 0, mpi%me+1, val)
         ENDIF
@@ -1444,10 +1461,11 @@ CONTAINS
         INTEGER :: h5_error
         INTEGER(HSIZE_T), DIMENSION(SIZE(v_dim)) ::  chunk_dims, offset
         INTEGER ::Na, Ma, L, I, Ip, N_loc(0:mpi%comm_size-1), Nrank
-        REAL(DP), ALLOCATABLE :: chunk(:)
         REAL(SP), ALLOCATABLE :: chunk_sp(:)
         INTEGER(C_INT32_T), ALLOCATABLE ::chunk_int32(:)
         INTEGER(C_INT64_T), ALLOCATABLE ::chunk_int64(:)
+        REAL(DP), POINTER :: chunk(:)
+        INTEGER(C_INTPTR_T) :: L_alloc
 
         Na=v_dim(SIZE(v_dim))
         CALL GATHER_AT_MASTER(Na, mpi, N_loc)
@@ -1455,7 +1473,10 @@ CONTAINS
             Ma=MAXVAL(N_loc)
             Na=SUM(N_loc)
             L=PRODUCT(v_dim(1:SIZE(v_dim)-1))
-            ALLOCATE(chunk(L*Ma))
+            
+            L_alloc=L*Ma
+            CALL ALLOCATE_GEMMIE_BUFFER(L_alloc, chunk)
+
             CALL PREPARE_FOR_READING(file_id, TRIM(ADJUSTL(val_name)),  [v_dim(1:SIZE(v_dim)-1), Na], &
                 dset_id, dspace_id)
             dtype_id=0
@@ -1506,6 +1527,7 @@ CONTAINS
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
             CALL h5dclose_f(dset_id, h5_error)
             CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+            CALL FREE_GEMMIE_BUFFER(chunk)
         ELSE
             CALL RECIEVE_ARRAY(mpi, 0, mpi%me+1, val)
         ENDIF
