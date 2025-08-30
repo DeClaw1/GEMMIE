@@ -805,25 +805,25 @@ CONTAINS
         COMPLEX(DP),INTENT(OUT)::E_bkg(:,:,:,:,:,:,:)
         TYPE (PGIEM2G_BKG_DATA_TYPE) :: bkg
         TYPE (PGIEM2G_DOMAIN_TYPE) :: anomaly
-
-        COMPLEX(DP), ALLOCATABLE::tmp(:,:,:,:,:,:,:)
-        INTEGER :: ES(7)
+        COMPLEX(DP), POINTER :: p(:)
+        COMPLEX(DP), POINTER ::tmp(:,:,:,:,:,:,:)
+        INTEGER :: ES(7), N7
         
         bkg=GET_PGIEM2G_BKG(run_data)
         CALL PGIEM2G_Set_Freq(bkg, run_data%Sources(I_src)%freq)
         anomaly= GET_PGIEM2G_ANOMALY(run_data, bkg)
+        ES=CSHIFT(SHAPE(E_bkg), 1)
+        N7=SIZE(E_bkg)
+        CALL ALLOCATE_GEMMIE_BUFFER(N7, p)
+        tmp(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4),&
+            1:ES(5),  1:ES(6), 1:ES(7))=>p
         IF (run_data%Sources(I_src)%src_type==MT_PX_SOURCE) THEN
-            ES=CSHIFT(SHAPE(E_bkg), 1)
-            ALLOCATE(tmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
             CALL PGIEM2G_MT_RHS (PGIEM2G_EX,bkg, anomaly, tmp )
-            E_bkg=RESHAPE(tmp, SHAPE(E_bkg), ORDER=PERM_P_TO_G)
-
         ELSEIF (run_data%Sources(I_src)%src_type==MT_PY_SOURCE) THEN
-            ES=CSHIFT(SHAPE(E_bkg), 1)
-            ALLOCATE(tmp(ES(1), ES(2), ES(3), ES(4), ES(5), ES(6), ES(7)))
             CALL PGIEM2G_MT_RHS  (PGIEM2G_EY,bkg, anomaly, tmp )  
-            E_bkg=RESHAPE(tmp, SHAPE(E_bkg), ORDER=PERM_P_TO_G)
         ENDIF
+        E_bkg=RESHAPE(tmp, SHAPE(E_bkg), ORDER=PERM_P_TO_G)
+        CALL FREE_GEMMIE_BUFFER(tmp)
     ENDSUBROUTINE 
 
 
