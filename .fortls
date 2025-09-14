@@ -1,36 +1,11 @@
 {
-   "nthreads": 4,
-   "notify_init": false,
-   "incremental_sync": true,
-   "recursion_limit": 100000,
-   "sort_keywords": false,
-   "disable_autoupdate": false,
-   "debug_log": false,
-
-   "source_dirs": ["./*"], 
-
-   "incl_suffixes": [".F90", ".f90"],
-   "excl_suffixes": [],
-   "excl_paths": [],
-
-   "autocomplete_no_prefix": true,
-   "autocomplete_no_snippets": false,
-   "autocomplete_name_only": false,
-   "lowercase_intrinsics": false,
-   "use_signature_help": true,
-
-   "hover_signature": false,
-   "hover_language": "fortran90",
-
-   "max_line_length": 80,
-   "max_comment_line_length": 80,
-   "disable_diagnostics": false,
-
-   "pp_suffixes": [],
-   "include_dirs": [],
-   "pp_defs": {},
-
-   "symbol_skip_mem": false,
-
-   "enable_code_actions": false
+    "source_dirs": [".", "Lateral", "Radial", "General_Utilities", 
+        "GEMMIE_UTILS", "General_Utilities/Spline", "Operators", 
+        "General_Utilities/LegendreSplines", "Cartesian", "GAMERA_UTILITIES",
+        "Numerical_Integration", "FSON", "GFGMRES", "Nested_IE", "DLBFGS",
+   		"Inversion", "Inversion/LBFGSB.3.0", "PGIEM2G_KERNEL"],
+    "incremental_sync":true,
+    "symbol_skip_mem":false,
+    "autocomplete_no_prefix":true,
+    "use_signature_help":true
 }

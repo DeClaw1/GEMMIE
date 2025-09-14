@@ -10,7 +10,6 @@ MODULE MODEL_DATA_MODULE
     USE RESPONSES_IO
     USE MODIFIED_FUNCTIONS_MODULE
     USE CARTESIAN_DATA_TYPES
-    USE ALIGNED_MEMORY_MANAGER
 
     IMPLICIT NONE
     PRIVATE
@@ -1475,17 +1474,14 @@ CONTAINS
         INTEGER(HID_T), INTENT(IN) :: file_id
         TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
         TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP) :: tf_out
-        REAL(DP), POINTER :: m_out(:)
-        INTEGER(C_INTPTR_T) :: L
-        L=SIZE(m_data%m)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, m_out)
+        REAL(DP), ALLOCATABLE :: m_out(:)
+        ALLOCATE(m_out(m_data%L))
         tf_out%sigma2m=M_AS_LOG_SIGMA
         tf_out%sigma0=R_ONE
         CALL M_TO_M(m_data%m, m_data%tf_op, tf_out, m_out)
         CALL WRITE_ARRAY(m_out, M_NAME, file_id)
         CALL ADD_ATTRIBUTE(file_id, Sig2M_NAME, M_AS_LOG_SIGMA)
         CALL ADD_ATTRIBUTE(file_id, Sig0_NAME, tf_out%sigma0)
-        CALL FREE_GEMMIE_BUFFER(m_out)
     ENDSUBROUTINE
     
     SUBROUTINE SAVE_M_REF_AS_LOG_SIGMA(file_id, m_data, m_ref, m_nm)
@@ -1494,15 +1490,12 @@ CONTAINS
         REAL(DP), INTENT(IN) :: m_ref(:)
         CHARACTER(len=*), INTENT(IN) :: m_nm
         TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP) :: tf_out
-        REAL(DP), POINTER :: m_out(:)
-        INTEGER(C_INTPTR_T) :: L
-        L=SIZE(m_data%m)
-        CALL ALLOCATE_GEMMIE_BUFFER(L, m_out)
+        REAL(DP), ALLOCATABLE :: m_out(:)
+        ALLOCATE(m_out(m_data%L))
         tf_out%sigma2m=M_AS_LOG_SIGMA
         tf_out%sigma0=R_ONE
         CALL M_TO_M(m_ref, m_data%tf_op, tf_out, m_out)
         CALL WRITE_ARRAY(m_out, m_nm, file_id)
-        CALL FREE_GEMMIE_BUFFER(m_out)
     ENDSUBROUTINE
 
     SUBROUTINE SAVE_MASK(fname, mask)
