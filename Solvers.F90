@@ -3689,29 +3689,25 @@ CONTAINS
     SUBROUTINE ALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
         INTEGER, INTENT(IN) :: I_op
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
-        COMPLEX(DP), POINTER  ::p1(:)
+        COMPLEX(DP), POINTER  ::p2(:,:)
         INTEGER ::N1
         INTEGER :: I, ES(7), Ns
         N1=SIZE(fields(I_op)%E_bkg_cart)
         Ns=SIZE(fields)+2
+        CALL ALLOCATE_GEMMIE_BUFFER(N1, Ns, p2)
         ES=SHAPE(fields(I_op)%E_bkg_cart)
         ALLOCATE(fields(I_op)%E_guess_cart_arr(Ns))
         DO I=1, Ns
-            CALL ALLOCATE_GEMMIE_BUFFER(N1, p1)
             fields(I_op)%E_guess_cart_arr(I)%&
-                &A(1:ES(1), 1:ES(2), 1:ES(3), &
-                1:ES(4), 1:ES(5), 1:ES(6), 1:ES(7))=>p1
+                &A(1:ES(1), 1:ES(2), 1:ES(3), 1:ES(4), 1:ES(5), 1:ES(6), 1:ES(7))=>p2(:, I)
         ENDDO
     ENDSUBROUTINE
 
     SUBROUTINE DEALLOCATE_ARRAYS_FOR_PREV_SOLUTIONS_CART(fields, I_op)
         INTEGER, INTENT(IN) :: I_op
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
-        INTEGER :: I
         IF ( .NOT. ALLOCATED(fields(I_op)%E_guess_cart_arr)) RETURN
-        DO I=1, SIZE(fields(I_op)%E_guess_cart_arr)
-            CALL FREE_GEMMIE_BUFFER(fields(I_op)%E_guess_cart_arr(I)%A)
-        ENDDO
+        CALL FREE_GEMMIE_BUFFER(fields(I_op)%E_guess_cart_arr(1)%A)
         DEALLOCATE(fields(I_op)%E_guess_cart_arr)
     ENDSUBROUTINE
 
