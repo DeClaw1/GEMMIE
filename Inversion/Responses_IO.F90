@@ -161,10 +161,12 @@ MODULE RESPONSES_IO
             REAL(DP) :: st_coords(3)
             INTEGER :: min_st, max_st, st_num
             INTEGER :: Ist
+            LOGICAL :: exst
             CALL GET_GROUPS_NUMBER_BY_TEMPLATE(file_id, Station_nm, &
                 min_st, max_st, st_num )
             DO Ist=min_st, max_st
-                st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist)
+                st_id=GET_GROUP_ID_BY_TEMPLATE_N(file_id, Station_nm, Ist, exst)
+                IF ( .NOT. exst ) CYCLE
                 CALL READ_ARRAY(st_id, Coordinates_nm, st_coords)
                 IF (ALL(EQ_REALS(st_coords, Station%coords))) THEN
                     RETURN

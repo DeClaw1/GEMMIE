@@ -370,7 +370,14 @@ CONTAINS
         INTEGER(HSIZE_T) :: adims(1), str_len
         INTEGER(HID_T) :: attr_id       
         INTEGER(HID_T) :: aspace_id     
-        INTEGER(HID_T) :: atype_id      
+        INTEGER(HID_T) :: atype_id    
+        LOGICAL :: attr_exists
+        CALL h5aexists_f(dset_id, attr_name, attr_exists, h5_error)
+        CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        IF (attr_exists) THEN
+            CALL h5adelete_f(dset_id, attr_name, h5_error) 
+            CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)
+        ENDIF
         adims=0
         CALL h5screate_simple_f(0, adims, aspace_id, h5_error)
         CALL CHECK_STOP_HDF5(h5_error, __FILE__, __LINE__)

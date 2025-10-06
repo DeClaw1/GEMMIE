@@ -635,11 +635,12 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_nb(2, 2), phi_nb(2, 2)
         REAL(DP), INTENT(OUT) :: C(2,2)
         REAL(DP) :: Ct(2), Cp(2)
-        Ct(1)=(theta-theta_nb(1,1))/(theta_nb(2,1)-theta_nb(1,1)) 
-        Ct(2)=(theta_nb(2,1)-theta)/(theta_nb(2,1)-theta_nb(1,1)) 
+        Ct(1)=(theta_nb(2,1)-theta)/(theta_nb(2,1)-theta_nb(1,1)) 
+        Ct(2)=(theta-theta_nb(1,1))/(theta_nb(2,1)-theta_nb(1,1)) 
 
-        Cp(1)=(phi-phi_nb(1,1))/(phi_nb(1,2)-phi_nb(1,1)) 
-        Cp(2)=(phi_nb(1,2)-phi)/(phi_nb(1,2)-phi_nb(1,1))
+        Cp(1)=(phi_nb(1,2)-phi)/(phi_nb(1,2)-phi_nb(1,1))
+        Cp(2)=(phi-phi_nb(1,1))/(phi_nb(1,2)-phi_nb(1,1)) 
+
         C(1,1)=Ct(1)*Cp(1) 
         C(1,2)=Ct(1)*Cp(2) 
         C(2,1)=Ct(2)*Cp(1) 
@@ -653,8 +654,8 @@ CONTAINS
         REAL(DP) :: Ct(2), Cp(2)
         Ct=0.5_DP
 
-        Cp(1)=(phi-phi_nb(1,1))/(phi_nb(1,2)-phi_nb(1,1)) 
-        Cp(2)=(phi_nb(1,2)-phi)/(phi_nb(1,2)-phi_nb(1,1))
+        Cp(1)=(phi_nb(1,2)-phi)/(phi_nb(1,2)-phi_nb(1,1))
+        Cp(2)=(phi-phi_nb(1,1))/(phi_nb(1,2)-phi_nb(1,1)) 
         C(1,1)=Ct(1)*Cp(1) 
         C(1,2)=Ct(1)*Cp(2) 
         C(2,1)=Ct(2)*Cp(1) 
@@ -666,8 +667,8 @@ CONTAINS
         REAL(DP), INTENT(IN) :: theta_nb(2, 2)
         REAL(DP), INTENT(OUT) :: C(2,2)
         REAL(DP) :: Ct(2), Cp(2)
-        Ct(1)=(theta-theta_nb(1,1))/(theta_nb(2,1)-theta_nb(1,1)) 
-        Ct(2)=(theta_nb(2,1)-theta)/(theta_nb(2,1)-theta_nb(1,1)) 
+        Ct(1)=(theta_nb(2,1)-theta)/(theta_nb(2,1)-theta_nb(1,1)) 
+        Ct(2)=(theta-theta_nb(1,1))/(theta_nb(2,1)-theta_nb(1,1)) 
 
         Cp=0.5_DP
 
