@@ -19,6 +19,7 @@ MODULE  APPLY_OPERATOR_A2A_Module
     INTEGER, PUBLIC, PARAMETER :: APPLY_GREENS_TENSOR_TO_CURRENT=2   
     INTEGER, PUBLIC, PARAMETER :: APPLY_GREENS_TENSOR_TO_FIELD=3   
     INTEGER, PUBLIC, PARAMETER :: APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO=4
+    INTEGER, PUBLIC, PARAMETER :: APPLY_GREENS_TENSOR_TO_FIELD_ADDTO=5   
     
     INTERFACE GET_DSIG
         MODULE PROCEDURE GET_DSIG_A2A
@@ -50,9 +51,11 @@ CONTAINS
         SELECT CASE(OP_TYPE)
             CASE (APPLY_FULL_OPERATOR_PRECOND)
                 CALL FIELDS_TO_CURRENTS_PRECOND(A2A_OP, E_in, currents)
-            CASE (APPLY_GREENS_TENSOR_TO_FIELD)
+            CASE (APPLY_GREENS_TENSOR_TO_FIELD, &
+                    APPLY_GREENS_TENSOR_TO_FIELD_ADDTO)
                 CALL FIELDS_TO_CURRENTS_NO_PRECOND(A2A_OP, E_in, currents)
-            CASE (APPLY_GREENS_TENSOR_TO_CURRENT, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+            CASE (APPLY_GREENS_TENSOR_TO_CURRENT, &
+                    APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
                 CALL SCALE_INPUT_CURRENTS(A2A_OP, E_in, currents)
             CASE  DEFAULT
                 CALL PRINTF_ERR("Wrong operator type for A2A: ", OP_TYPE)
@@ -66,9 +69,11 @@ CONTAINS
         currents_fft_2=C_ZERO
         CALL START_TIMER(A2A_OP%ZGEMV_TIMER)
         IF (A2A_OP%USE_ONLY_LATERAL_PART) THEN
-            CALL APPLY_FOR_SINGLE_PHI_ONLY_LAT(A2A_OP,currents_fft_1,  currents_fft_2)
+            CALL APPLY_FOR_SINGLE_PHI_ONLY_LAT(A2A_OP,currents_fft_1,&
+                currents_fft_2)
         ELSE
-            CALL APPLY_FOR_SINGLE_PHI_FULL_3D(A2A_OP,currents_fft_1,  currents_fft_2)
+            CALL APPLY_FOR_SINGLE_PHI_FULL_3D(A2A_OP,currents_fft_1,&
+                currents_fft_2)
         ENDIF
         CALL STOP_TIMER(A2A_OP%ZGEMV_TIMER)
 
@@ -78,12 +83,17 @@ CONTAINS
 
         SELECT CASE(OP_TYPE)
             CASE (APPLY_FULL_OPERATOR_PRECOND)
-                CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in, currents, E_out)
-            CASE (APPLY_GREENS_TENSOR_TO_FIELD, APPLY_GREENS_TENSOR_TO_CURRENT)
+                CALL CURRENTS_TO_FIELDS_FINALIZE_PRECOND(A2A_OP, E_in,&
+                    currents, E_out)
+            CASE (APPLY_GREENS_TENSOR_TO_FIELD, &
+                    APPLY_GREENS_TENSOR_TO_CURRENT)
                 E_out=C_ZERO
-                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, currents, E_out)
-            CASE (APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
-                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, currents, E_out)
+                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, &
+                    currents, E_out)
+            CASE (APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO, &
+                    APPLY_GREENS_TENSOR_TO_FIELD_ADDTO)
+                CALL CURRENTS_TO_FIELDS_FINALIZE_NO_PRECOND(A2A_OP, &
+                    currents, E_out)
             CASE  DEFAULT
                 CALL PRINTF_ERR("Wrong operator type for A2A: ", OP_TYPE)
                 STOP 222
@@ -283,7 +293,8 @@ CONTAINS
                     DO Ir=1, Nr
                         dsig=GET_DSIG(A2A_OP, Ir, Itheta, Iphi)
                         DO K=E_THETA, E_R
-                            J_out(Ir, Itheta, K, Iphi)= E_in(Ir, Itheta, K, Iphi)*dsig
+                            J_out(Ir, Itheta, K, Iphi)= &
+                                E_in(Ir, Itheta, K, Iphi)*dsig
                         ENDDO
                     ENDDO
                 ENDDO
@@ -317,13 +328,15 @@ CONTAINS
         COMPLEX(DP), INTENT(INOUT):: J_out(A2A_OP%IE_OP%Domain%Nr, A2A_OP%IE_OP%Domain%Ntheta, 1:3, &
             A2A_OP%IE_OP%Domain%Nphi_loc(1):A2A_OP%IE_OP%Domain%Nphi_loc(2) )
         INTEGER :: Iphi, Ir, Itheta, K
-        ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
+        ASSOCIATE(Nphi_a=>A2A_OP%IE_OP%Domain%Nphi_loc, &
+                Ntheta=>A2A_OP%IE_OP%Domain%Ntheta,&
                 Nr=>A2A_OP%IE_OP%Domain%Nr)
             DO Iphi=Nphi_a(1), Nphi_a(2)
                 DO Itheta=1, Ntheta
                     DO Ir=1, Nr
                         DO K=E_THETA, E_R
-                            J_out(Ir, Itheta, K, Iphi)= J_in(Ir, Itheta, K, Iphi)
+                            J_out(Ir, Itheta, K, Iphi)=&
+                                J_in(Ir, Itheta, K, Iphi)
                         ENDDO
                     ENDDO
                 ENDDO

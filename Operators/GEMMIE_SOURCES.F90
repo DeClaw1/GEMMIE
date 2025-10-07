@@ -688,7 +688,8 @@ CONTAINS
             p_calc_SHS, p, Ng, E_out)
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_CART(bkg, Anomaly, PROJ, SPH_MT,  E_out)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_SPH_MT_SRC_CART(bkg, Anomaly, PROJ,&
+            SPH_MT,  E_out)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
@@ -722,12 +723,14 @@ CONTAINS
         
         CALL ALLOCATE_GEMMIE_BUFFER(Anomaly%Nz+1, pz)
 
-        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1, SPH_MT%sig_air, bkg2)
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h1,&
+            SPH_MT%sig_air, bkg2)
         pz=Anomaly%z+SPH_MT%h1
         CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg2, Ng(1), &
             pz, SPH_MT%N, SPH_MT%mpi, qt_z(:,:,:,1), SPH_MT%z, W)
         
-        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h2, SPH_MT%sig_air, bkg2)
+        CALL ADD_EXTERNAL_LAYER_TO_BACKGROUND(bkg, SPH_MT%h2,&
+            SPH_MT%sig_air, bkg2)
         pz=Anomaly%z+SPH_MT%h2
 
         CALL GET_QT_AT_GAUSS_NODES_ALL_CMP(bkg2, Ng(1), &

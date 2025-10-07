@@ -132,7 +132,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_TREE), OPTIONAL, TARGET,  INTENT(INOUT) :: results_cache 
         TYPE(OPERATORS_TREE), OPTIONAL, TARGET,  INTENT(INOUT) :: Ext_cache
-        TYPE(NIE_RUN_DATA_TREE), OPTIONAL, POINTER :: NIE_runs(:)
+        TYPE(NIE_RUN_DATA_TREE), OPTIONAL, POINTER, INTENT(INOUT) :: NIE_runs(:)
         LOGICAL :: ONE_BY_ONE
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
         TYPE(CURRENTS_CONTAINER), ALLOCATABLE :: Currents_add(:)
@@ -282,6 +282,7 @@ CONTAINS
         TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
         LOGICAL, INTENT(IN) :: clean_res
         INTEGER, INTENT(IN) :: SRC_HASH
+        REAL(DP), ALLOCATABLE :: dsig_orig(:, :, :)
         TYPE(RUN_INPUT)  :: run_data
         INTEGER :: I_n, Ns, N_n
 
@@ -301,14 +302,14 @@ CONTAINS
             IF ( .NOT. run_data%solver%SPHERICAL) THEN
                 CALL INIT_PGIEM2G(.TRUE.)
             ENDIF
-            
+            CALL ALLOCATE_SAME_SHAPE(run_data%siga, dsig_orig)
             CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n),&
-                run_data)
+                run_data, dsig_orig)
 
             CALL CHECK_MEM("START", mpi)
 
-            CALL SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, run_data, mpi,&
-                SRC_HASH, OP_tree_prev, results_prev)
+            CALL SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, run_data, &
+                dsig_orig, mpi, SRC_HASH, OP_tree_prev, results_prev)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                 CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(&
@@ -325,16 +326,18 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    RECURSIVE SUBROUTINE SOLVE_PROBLEMS_FOR_NIE_TREE(run_data_prev, NIE_runs, mpi,&
+    RECURSIVE SUBROUTINE SOLVE_PROBLEMS_FOR_NIE_TREE(run_data_prev, &
+            NIE_runs, mpi,&
             SRC_HASH, OP_tree_prev, results_prev, clean_res)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
-        TYPE(NIE_RUN_DATA_TREE), INTENT(IN) :: NIE_runs(:)
+        TYPE(NIE_RUN_DATA_TREE), INTENT(INOUT) :: NIE_runs(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(OPERATORS_TREE),  INTENT(INOUT) :: OP_tree_prev
         TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
         LOGICAL, INTENT(IN) :: clean_res
         INTEGER, INTENT(IN) :: SRC_HASH
         INTEGER :: I_n, Ns, N_n
+        REAL(DP), ALLOCATABLE :: dsig_orig(:, :, :)
 
         Ns=SIZE(run_data_prev%Sources)
         N_n= SIZE(NIE_runs)
@@ -345,8 +348,12 @@ CONTAINS
         DO I_n=1, N_n
 
             CALL CHECK_MEM("START", mpi)
+            CALL ALLOCATE_SAME_SHAPE(NIE_runs(I_n)%run_data%siga, dsig_orig)
+            CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n),&
+               NIE_runs(I_n)%run_data, dsig_orig)
 
-            CALL SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, NIE_runs(I_n)%run_data, mpi,&
+            CALL SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, &
+                NIE_runs(I_n)%run_data, dsig_orig, mpi,&
                 SRC_HASH, OP_tree_prev, results_prev)
 
             IF ( ASSOCIATED( NIE_runs(I_n)%NIE_runs)) THEN
@@ -366,11 +373,12 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, run_data, mpi,&
-            SRC_HASH, OP_tree_prev, results_prev)
+    SUBROUTINE SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, run_data, &
+           dsig_orig, mpi, SRC_HASH, OP_tree_prev, results_prev)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
         INTEGER, INTENT(IN) :: I_n
         TYPE(RUN_INPUT), INTENT(IN)  :: run_data
+        REAL(DP), INTENT(IN) :: dsig_orig(:, :, :)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(OPERATORS_TREE),  INTENT(INOUT) :: OP_tree_prev
         TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
@@ -414,7 +422,8 @@ CONTAINS
             Currents, results_prev%Nested_Fields(I_n)%fields)
 
         IF (run_data%solver%SPHERICAL) THEN
-            CALL PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, I_n, mpi,&
+            CALL PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, &
+                dsig_orig,  I_n, mpi,&
                 SRC_HASH,  results_prev, NIE_currents)
         ELSE
             CALL PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, I_n, mpi,&
@@ -457,16 +466,17 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, I_n, mpi,&
-            SRC_HASH,  results_prev, NIE_currents)
+    SUBROUTINE PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, dsig_orig, &
+            I_n, mpi,  SRC_HASH,  results_prev, NIE_currents)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev, run_data
+        REAL(DP), INTENT(IN) :: dsig_orig(:, :, :)
         INTEGER, INTENT(IN) :: I_n
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(CURRENTS_CONTAINER),  INTENT(INOUT) :: NIE_Currents(:)
 
-        INTEGER ::  I_src, Ns
+        INTEGER ::  I_src, Ns, Icmp
 
         Ns=SIZE(run_data_prev%Sources)
         DO I_src=1, Ns
@@ -480,6 +490,15 @@ CONTAINS
                 run_data%SPH_Anomaly,&
                 results_prev%fields(I_src)%Nested(I_n)%J_loc_sph,&
                 mpi, NIE_Currents(I_src)%J_ext_sph)
+#define E_nested
+#ifdef E_nested
+            NIE_Currents(I_src)%is_J=.TRUE.
+            DO Icmp=E_THETA, E_R
+                NIE_Currents(I_src)%J_ext_sph(:, :, Icmp, :)=&
+                    NIE_Currents(I_src)%J_ext_sph(:, :, Icmp, :)&
+                    *dsig_orig
+            ENDDO
+#endif
 
 
             CALL ALLOCATE_SAME_SHAPE(&
@@ -568,6 +587,10 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE E_FIELD_TO_CURRENT_CART(EJ_field, dsig)
+        COMPLEX(DP), INTENT(INOUT) :: EJ_field(:,:,:,:,:,:,:)
+        REAL(DP), INTENT(IN) :: dsig(:, :, :)
+    ENDSUBROUTINE
 
     SUBROUTINE REDISTRIBUTE_FOR_NESTED_CART(NIE_domain,  field_in, mpi, field_out, P_out)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
@@ -606,19 +629,25 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM(NIE_domain, run_data)
+    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM(NIE_domain, run_data, dsig_orig)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
+        REAL(DP), INTENT(INOUT) :: dsig_orig(:, :, :)
         IF (run_data%solver%SPHERICAL) THEN
-            CALL SET_BKG_COND_TO_SIGA_IN_RIM_SPH(NIE_domain, run_data)
+            CALL SET_BKG_COND_TO_SIGA_IN_RIM_SPH(NIE_domain, run_data, &
+                dsig_orig)
         ELSE
-            CALL SET_BKG_COND_TO_SIGA_IN_RIM_CART(NIE_domain, run_data)
+            CALL SET_BKG_COND_TO_SIGA_IN_RIM_CART(NIE_domain, run_data, &
+                dsig_orig)
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM_SPH(NIE_domain, run_data)
+    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM_SPH(NIE_domain, run_data, &
+        dsig_orig)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
+        REAL(DP), INTENT(INOUT) :: dsig_orig(:, :, &
+            run_data%SPH_Anomaly%Nphi_loc(1):)
         INTEGER :: Iphi, Itheta, Ir, I_bkg
         REAL(DP) :: r, theta, phi
 
@@ -630,7 +659,11 @@ CONTAINS
                     r=SUM(run_data%SPH_Anomaly%r(Ir-1:Ir))/R_TWO
                     IF (.NOT. INSIDE_LOCAL_DOMAIN(NIE_domain,r, theta, phi)) THEN
                         I_bkg=run_data%SPH_Anomaly%Mr1+Ir-1
-                        run_data%siga(Ir, Itheta, Iphi)=run_data%work_bkg%sigma(I_bkg)
+                        dsig_orig(Ir, Itheta, Iphi) = &
+                            run_data%siga(Ir, Itheta, Iphi) - &
+                            run_data%work_bkg%sigma(I_bkg)
+                        run_data%siga(Ir, Itheta, Iphi)=&
+                            run_data%work_bkg%sigma(I_bkg)
                     ENDIF
                 ENDDO
             ENDDO
@@ -638,9 +671,12 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM_CART(NIE_domain, run_data)
+    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM_CART(NIE_domain, run_data, &
+            dsig_orig)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
+        REAL(DP), INTENT(INOUT) :: dsig_orig(:, :, &
+            run_data%Cart_Anomaly%Ny_loc(1):)
         INTEGER :: Iz, Ix, Iy
         REAL(DP) :: x, y, z
         REAL(DP), ALLOCATABLE :: sigb(:)
@@ -652,7 +688,9 @@ CONTAINS
                     x=(Ix-1)*Anomaly%dx+Anomaly%dx*R_HALF-Anomaly%X_origin
                     DO Iz=1, Anomaly%Nz
                         z=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
-                        IF (.NOT. INSIDE_LOCAL_DOMAIN(NIE_domain,z, x, y)) THEN
+                        IF ( .NOT. INSIDE_LOCAL_DOMAIN(NIE_domain,z, x, y)) THEN
+                            dsig_orig(Iz, Ix, Iy) = &
+                                run_data%siga(Iz, Ix, Iy) - sigb(Iz)
                             run_data%siga(Iz, Ix, Iy)=sigb(Iz)
                         ENDIF
                     ENDDO
@@ -1716,7 +1754,8 @@ CONTAINS
                     K_op, E_a_rim, H_a_rim)
 
                 CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext_sph, &
-                     E_a_rim, H_a_rim, APPLY_TO_CURRENT)
+                     E_a_rim, H_a_rim, E_or_J(K_op)%is_J)
+
                 CALL ADD_TO(EM_TMP%E_a(K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
                     D2O_OP%Ntheta_obs_loc(2),:,:), &
                     E_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
@@ -2152,8 +2191,12 @@ CONTAINS
                                 J_out(Ir, Itheta, Ic, Iphi)=C_ZERO
                             ELSE 
                                 J_out(Ir, Itheta, Ic, Iphi)=&
+#ifndef E_nested
                                     E_in(Ir, Itheta, Ic, Iphi)&
                                     *GET_DSIG(A2A_OP, Ir, Itheta, Iphi)
+#else
+                                    E_in(Ir, Itheta, Ic, Iphi)
+#endif
                             ENDIF
                         ENDDO
                     ENDDO
@@ -2163,10 +2206,12 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_CART(run_data, I_nested, E_in, A2A_OP, J_out)
+    SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_CART(run_data, I_nested,&
+            E_in, A2A_OP, J_out)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
-        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,0:,0:,0:,1:,run_data%CART_Anomaly%Ny_loc(1):)
+        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,0:,0:,0:,1:, &
+            run_data%CART_Anomaly%Ny_loc(1):)
         TYPE (OPERATOR_D2D_MATCH_CART), INTENT(IN) :: A2A_OP
         COMPLEX(DP),  ALLOCATABLE, INTENT(INOUT) :: J_out(:,:,:,:,:,:,:)
         INTEGER ::  Ny(2)
@@ -2187,12 +2232,14 @@ CONTAINS
             DO Iy=Ny(1), Ny(2)
                 DO Ix=Nx(1), Nx(2) 
                     DO Iz=Nz(1), Nz(2)
-                        IF (INSIDE_LOCAL_DOMAIN(run_data%NIE_DATA(I_nested), Iz, Ix, Iy)) THEN
+                        IF (INSIDE_LOCAL_DOMAIN(run_data%NIE_DATA(I_nested),&
+                            Iz, Ix, Iy)) THEN
                             DO Jy=0, UBOUND(E_in,5)
                                 DO Jx=0, UBOUND(E_in,4)
                                     DO Jz=0, UBOUND(E_in,3)
                                         DO  Ic=E_THETA, E_R
-                                            J_out(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)=C_ZERO
+                                            J_out(Iz, Ic, Jz, Jx, Jy, &
+                                                Ix, Iy)=C_ZERO
                                         ENDDO
                                     ENDDO
                                 ENDDO
@@ -2205,7 +2252,8 @@ CONTAINS
                                     DO Jz=0, UBOUND(E_in,3)
                                         DO  Ic=E_THETA, E_R
                                             J_out(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)=&
-                                                E_in(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)*dsig
+                                                E_in(Iz, Ic, Jz, Jx, Jy, &
+                                                Ix, Iy)*dsig
                                         ENDDO
                                     ENDDO
                                 ENDDO
@@ -2307,7 +2355,8 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_cache,   Currents, fields)
+    SUBROUTINE CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, &
+            OP_cache,   Currents, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER, INTENT(IN) :: SRC_HASH
@@ -2325,23 +2374,32 @@ CONTAINS
         ENDIF
 
         IF (run_data%solver%SPHERICAL) THEN
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, fields)
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_SPH(run_data, mpi, SRC_HASH, Currents, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS(run_data, SRC_HASH, &
+                fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_SPH(run_data, mpi,&
+                SRC_HASH, Currents, fields)
 #ifndef new_sph_mt 
-            CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_TIPPERS_SOURCES(run_data, mpi,&
+                SRC_HASH, fields)
 #else
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_SPH(run_data, mpi,  SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_SPH(run_data, mpi,&
+                SRC_HASH, fields)
 #endif
         ELSE
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH, fields)
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data,  SRC_HASH, fields)
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_CART(run_data, mpi, SRC_HASH, Currents, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_MT(run_data, SRC_HASH,&
+                fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SHS_CART(run_data,&
+                SRC_HASH, fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SECS_CART(run_data, mpi,&
+                SRC_HASH, Currents, fields)
 #ifdef new_sph_mt 
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data, mpi,  SRC_HASH,  fields)
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES_SPH_MT_CART(run_data, mpi,&
+                SRC_HASH,  fields)
 #endif
         ENDIF
 
-        CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi, SRC_HASH,  Currents,  OP_cache, fields)
+        CALL CALCULATE_E_BKG_FOR_ALL_OUTSIDE_SOURCES(run_data, mpi,&
+            SRC_HASH,  Currents,  OP_cache, fields)
         CALL CHECK_MEM(" BEFORE STORAGE", mpi)
 
 
@@ -2949,6 +3007,7 @@ CONTAINS
             CALL STORE_E_BKG_HDF5(run_data, I, mpi, fields)
         ENDIF
     ENDSUBROUTINE
+    
 
     SUBROUTINE SAVE_IE_SOLUTION_TO_DISK(run_data, I, mpi, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
@@ -3025,13 +3084,18 @@ CONTAINS
         INTEGER, INTENT(IN) :: I_op
         TYPE (CURRENTS_CONTAINER),  INTENT(IN) :: Currents(:)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
+        INTEGER :: A2A_TP
+        A2A_TP=APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO
+        IF ( .NOT. Currents(I_op)%is_J) THEN
+            A2A_TP=APPLY_GREENS_TENSOR_TO_FIELD_ADDTO
+        ENDIF
         SELECTTYPE (A2A_OP)
             TYPE IS (OPERATOR_D2D_MATCH)
                     IF (ALLOCATED(Currents(I_op)%J_ext_sph)) THEN
                         CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, &
                             Currents(I_op)%J_ext_sph,&
                             fields(I_op)%E_bkg_add_sph,&
-                            APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                            A2A_TP)
                         CALL ADD_TO(fields(I_op)%E_bkg_sph,&
                             fields(I_op)%E_bkg_add_sph)
                     ENDIF
@@ -3040,7 +3104,7 @@ CONTAINS
                     CALL APPLY_OPERATOR_A2A(A2A_OP,&
                         Currents(I_op)%J_ext_cart,&
                         fields(I_op)%E_bkg_add_cart,&
-                        APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                        A2A_TP)
                     CALL ADD_TO(fields(I_op)%E_bkg_cart,&
                         fields(I_op)%E_bkg_add_cart)
                 ENDIF

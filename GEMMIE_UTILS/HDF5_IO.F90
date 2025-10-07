@@ -51,6 +51,7 @@ MODULE HDF5_IO
     PUBLIC :: STORE_PROCESSED_EM_FIELDS_TO_HDF5_FILE
     PUBLIC :: LOAD_FIELDS
     PUBLIC :: WRITE_STATIONS_POSITIONS_TO_FILE
+    PUBLIC :: STORE_SPH_FIELD
 #endif
     CONTAINS
 
@@ -243,6 +244,18 @@ MODULE HDF5_IO
 
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
 
+    ENDSUBROUTINE
+    
+    SUBROUTINE STORE_SPH_FIELD(fname, mpi, F)
+        CHARACTER(len=*) :: fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) :: F(:,:,:,:)
+        INTEGER(HID_T) :: file_id
+        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
+
+        CALL WRITE_ARRAY(F, mpi, "Field_SPH", &
+            file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
 
     SUBROUTINE WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, fields,mpi)

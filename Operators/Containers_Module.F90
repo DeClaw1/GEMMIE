@@ -54,14 +54,16 @@ MODULE CONTAINERS_MODULE
 
     TYPE :: FIELDS_TREE
         TYPE (FIELDS_CONTAINER), ALLOCATABLE :: fields(:)
-        TYPE (FIELDS_TREE), POINTER :: Nested_Fields(:)=>NULL() !For the sake of some compilers
+        TYPE (FIELDS_TREE), POINTER :: Nested_Fields(:)=>NULL()
+        !For the sake of some compilers
     ENDTYPE
 
     TYPE :: CURRENTS_CONTAINER
         COMPLEX(DP), ALLOCATABLE :: J_ext_sph(:, :, :, :)
-!-----------------------------------------------
+        !-----------------------------------------------
         COMPLEX(DP), ALLOCATABLE :: J_ext_cart(:, :, :, :, :, :, :)
-!----------------------------------------------
+        !----------------------------------------------
+        LOGICAL :: is_J=.TRUE.
         CLASS(*), ALLOCATABLE :: J_by_eq
     ENDTYPE
 

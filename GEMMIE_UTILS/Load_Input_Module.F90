@@ -190,20 +190,27 @@ CONTAINS
             CALL READ_RUN_DATA_FROM_JSON(&
                 run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
                 NIE_runs(I_n)%run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
-            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, NIE_runs(I_n)%run_data)
+            CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev,&
+                NIE_runs(I_n)%run_data)
             IF (NIE_runs(I_n)%run_data%solver%SPHERICAL) THEN
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), NIE_runs(I_n)%run_data%SPH_Anomaly) ) THEN
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n),&
+                    NIE_runs(I_n)%run_data%SPH_Anomaly) ) THEN
                     CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(NIE_runs(I_n)%run_data%input_file))
+                    CALL LOGGER_ERROR("Local domain from "&
+                        //TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "&
+                        //TRIM(NIE_runs(I_n)%run_data%input_file))
                     CALL FINALIZE_GEMMIE()
                     STOP 111
                 ENDIF
             ELSE
-                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), NIE_runs(I_n)%run_data%CART_Anomaly) ) THEN
+                IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n),&
+                    NIE_runs(I_n)%run_data%CART_Anomaly) ) THEN
                     CALL LOGGER_ERROR("Following domains are inconsistent:")
-                    CALL LOGGER_ERROR("Local domain from "//TRIM(run_data_prev%input_file))
-                    CALL LOGGER_ERROR("Main domain from "//TRIM(NIE_runs(I_n)%run_data%input_file))
+                    CALL LOGGER_ERROR("Local domain from "&
+                        //TRIM(run_data_prev%input_file))
+                    CALL LOGGER_ERROR("Main domain from "&
+                        //TRIM(NIE_runs(I_n)%run_data%input_file))
                     CALL FINALIZE_GEMMIE()
                     STOP 111
                 ENDIF
@@ -212,7 +219,8 @@ CONTAINS
             CALL SHOW_GENERAL_INFO(NIE_runs(I_n)%run_data)
 
             IF ( ALLOCATED(NIE_runs(I_n)%run_data%NIE_DATA)) THEN
-                CALL READ_ALL_NIE_RUN_INPUTS(NIE_runs(I_n)%run_data, mpi, NIE_runs(I_n)%NIE_runs)
+                CALL READ_ALL_NIE_RUN_INPUTS(NIE_runs(I_n)%run_data, mpi,&
+                    NIE_runs(I_n)%NIE_runs)
             ENDIF
 
         ENDDO
@@ -235,7 +243,8 @@ CONTAINS
         ENDIF
 
         IF (LOAD_FOR_NIE_STEP) THEN
-            run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success, main_dir)
+            run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success,&
+                main_dir)
         ELSE
             run_data%solver=LOAD_SOLVER_CTL(run_data%input_data, success)
         ENDIF

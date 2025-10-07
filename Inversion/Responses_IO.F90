@@ -359,7 +359,8 @@ MODULE RESPONSES_IO
             CALL ADD_ATTRIBUTE(resp_id, Base_Station_nm, TRIM(str))
         ENDSUBROUTINE
         
-        SUBROUTINE LOAD_ALL_STATIONS(run_data, NIE_runs, mpi_inv, mpi_fwd, Stations, Base_stations, Nrf, All_st_N)
+        SUBROUTINE LOAD_ALL_STATIONS(run_data, NIE_runs, mpi_inv, mpi_fwd,&
+                Stations, Base_stations, Nrf, All_st_N)
             TYPE(RUN_INPUT), INTENT(INOUT) :: run_data
             TYPE(NIE_RUN_DATA_TREE), POINTER, INTENT(INOUT) :: NIE_runs(:)
             TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi_inv, mpi_fwd
