@@ -126,7 +126,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi, results_cache, Ext_cache, NIE_runs)
+    SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS(run_data, mpi,&
+            results_cache, Ext_cache, NIE_runs)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_TREE), OPTIONAL, TARGET,  INTENT(INOUT) :: results_cache 
@@ -190,9 +191,11 @@ CONTAINS
                     CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, &
                         SRC_HASH, All_results%fields, mpi)
                 ENDIF
-                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, All_results%fields)
+                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH,&
+                    All_results%fields)
                 IF (ALLOCATED(Currents_src)) THEN
-                    CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
+                    CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH,&
+                        Currents_src)
                 ENDIF
                 IF (SRC_HASH <0) THEN
                     EXIT ALL_SOURCES
@@ -200,24 +203,28 @@ CONTAINS
                     CYCLE ALL_SOURCES
                 ENDIF
             ENDIF
-            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_tree%Cached_OP, &
+            CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, &
+                OP_tree%Cached_OP, &
                 all_results%fields, Currents_src)
 
             IF (run_data%STORE_TO_DISK .AND. run_data%solver%COMPUTE_EM_FIELD ) &
-                CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH, All_results%fields, mpi)
+                CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,&
+                All_results%fields, mpi)
 
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
-            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH, OP_tree%Cached_OP,&
+            CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi,&
+                SRC_HASH, OP_tree%Cached_OP,&
                 Currents_src, all_results%fields)
             
             CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
-            CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add,&
-                SRC_HASH, OP_tree%Cached_OP, all_results%fields)
+            CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src,&
+                Currents_add, SRC_HASH, OP_tree%Cached_OP, all_results%fields)
             
             
             CALL CHECK_MEM("AFTER SOLVING", mpi)
             IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
-                CALL PREPARE_E_SOL(run_data, I,  all_results%fields(I)%E_sol_sph, mpi, success)
+                CALL PREPARE_E_SOL(run_data, I, &
+                    all_results%fields(I)%E_sol_sph, mpi, success)
                 IF (.NOT. success)  THEN
                     CALL LOGGER_ERROR("Can't work without these data")
                     CALL FINALIZE_GEMMIE()
@@ -225,16 +232,19 @@ CONTAINS
                 ENDIF
             ENDIF
 
-            CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
-                run_data,  SOURCE_IS_ANOMALY, Currents_add, &
-                mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree%Cached_OP, all_results%fields)
+            CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES_FULL(&
+                run_data,  SOURCE_IS_ANOMALY, Currents_add, Currents_src, &
+                mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree%Cached_OP,&
+                all_results%fields)
 
             IF (run_data%STORE_TO_DISK) &
-                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, all_results%fields, mpi)
+                CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(&
+                run_data, SRC_HASH, all_results%fields, mpi)
             CALL CHECK_MEM("AFTER CONTINUATION", mpi)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) THEN
-                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH, OP_tree, &
+                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(&
+                    run_data, mpi, SRC_HASH, OP_tree, &
                     All_results, .NOT. PRESENT(results_cache))
             ELSEIF ( PRESENT(NIE_runs)) THEN
                 IF (ASSOCIATED(NIE_runs)) THEN
@@ -245,11 +255,13 @@ CONTAINS
             ENDIF
 
             IF ( .NOT. PRESENT(results_cache)) THEN
-                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, all_results%fields)
+                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH,&
+                    all_results%fields)
             ENDIF
 
             IF (ALLOCATED(Currents_src) ) THEN
-                CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH, Currents_src)
+                CALL DEALLOCATE_CURRENTS_BY_OP_HASH(run_data, SRC_HASH,&
+                    Currents_src)
             ENDIF
 
             IF (SRC_HASH <0) EXIT ALL_SOURCES
@@ -261,7 +273,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    RECURSIVE SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data_prev, mpi,&
+    RECURSIVE SUBROUTINE SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(&
+            run_data_prev, mpi,&
             SRC_HASH, OP_tree_prev, results_prev, clean_res)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -276,8 +289,10 @@ CONTAINS
         Ns=SIZE(run_data_prev%Sources)
         N_n= SIZE(run_data_prev%NIE_DATA)
 
-        IF (.NOT. ASSOCIATED(OP_tree_prev%Nested_OPs)) ALLOCATE(OP_tree_prev%Nested_OPs(N_n))
-        IF (.NOT. ASSOCIATED(results_prev%Nested_Fields)) ALLOCATE(results_prev%Nested_Fields(N_n))
+        IF (.NOT. ASSOCIATED(OP_tree_prev%Nested_OPs))&
+            ALLOCATE(OP_tree_prev%Nested_OPs(N_n))
+        IF (.NOT. ASSOCIATED(results_prev%Nested_Fields))&
+            ALLOCATE(results_prev%Nested_Fields(N_n))
 
         DO I_n=1, SIZE(run_data_prev%NIE_DATA)
 
@@ -287,7 +302,8 @@ CONTAINS
                 CALL INIT_PGIEM2G(.TRUE.)
             ENDIF
             
-            CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n), run_data)
+            CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n),&
+                run_data)
 
             CALL CHECK_MEM("START", mpi)
 
@@ -295,11 +311,14 @@ CONTAINS
                 SRC_HASH, OP_tree_prev, results_prev)
 
             IF ( ALLOCATED(run_data%NIE_DATA)) THEN
-                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(run_data, mpi, SRC_HASH,&
-                    OP_tree_prev%Nested_OPs(I_n),  results_prev%Nested_Fields(I_n), clean_res)
+                CALL SOLVE_PROBLEM_FOR_ALL_SOURCES_REUSE_TENSORS_NIE(&
+                    run_data, mpi, SRC_HASH,&
+                    OP_tree_prev%Nested_OPs(I_n),&
+                    results_prev%Nested_Fields(I_n), clean_res)
             ENDIF
             IF (clean_res) THEN
-                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH, results_prev%Nested_Fields(I_n)%fields)
+                CALL DEALLOCATE_FIELDS_BY_OP_HASH(run_data, SRC_HASH,&
+                    results_prev%Nested_Fields(I_n)%fields)
             ENDIF
         ENDDO
 
@@ -368,7 +387,8 @@ CONTAINS
         ALLOCATE(NIE_Currents(Ns))
 
         IF (ALLOCATED(OP_tree_prev%Cached_OP%A2A_OP)) THEN
-            CALL PREPARE_OP_CACHE(run_data, OP_tree_prev%Nested_OPs(I_n)%Cached_OP)
+            CALL PREPARE_OP_CACHE(run_data, &
+                OP_tree_prev%Nested_OPs(I_n)%Cached_OP)
         ENDIF
 
         IF (run_data%STORE_TO_DISK) &
@@ -380,14 +400,17 @@ CONTAINS
                 run_data%solver%SPHERICAL
         ENDIF
 
-        CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+        CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, &
+            SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
             results_prev%Nested_Fields(I_n)%fields, Currents)
 
         IF (run_data%STORE_TO_DISK) &
-            CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,results_prev%Nested_Fields(I_n)%fields, mpi)
+            CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,&
+            results_prev%Nested_Fields(I_n)%fields, mpi)
         CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
 
-        CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH,  OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+        CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi, SRC_HASH,&
+            OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
             Currents, results_prev%Nested_Fields(I_n)%fields)
 
         IF (run_data%solver%SPHERICAL) THEN
@@ -400,15 +423,18 @@ CONTAINS
 
 
         CALL CHECK_MEM("AFTER BACKGROUND FIELDS", mpi)
-        CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents, NIE_Currents, SRC_HASH,&
-            OP_tree_prev%Nested_OPs(I_n)%Cached_OP, results_prev%Nested_Fields(I_n)%fields)
+        CALL SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents, NIE_Currents,&
+            SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+            results_prev%Nested_Fields(I_n)%fields)
 
         CALL CHECK_MEM("AFTER SOLVING", mpi)
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) THEN
             DO I_src=1, SIZE(run_data%Sources)
                 IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
-                CALL PREPARE_E_SOL(run_data, I_src,  results_prev%Nested_Fields(I_n)%fields(I_src)%E_sol_sph, mpi, success)
+                CALL PREPARE_E_SOL(run_data, I_src, &
+                    results_prev%Nested_Fields(I_n)%fields(I_src)%E_sol_sph,&
+                    mpi, success)
                 IF (.NOT. success)  THEN
                     CALL LOGGER_ERROR("Can't work without these data")
                     CALL FINALIZE_GEMMIE()
@@ -417,9 +443,10 @@ CONTAINS
             ENDDO
         ENDIF
 
-        CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
-            run_data,  SOURCE_IS_ANOMALY, NIE_Currents, &
-            mpi, APPLY_TO_FIELD, SRC_HASH, OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
+        CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES_FULL(&
+            run_data,  SOURCE_IS_ANOMALY, NIE_Currents, Currents, &
+            mpi, APPLY_TO_FIELD, SRC_HASH, &
+            OP_tree_prev%Nested_OPs(I_n)%Cached_OP, &
             results_prev%Nested_Fields(I_n)%fields)
         IF (run_data%STORE_TO_DISK) THEN
             CALL WRITE_ANOMALOUS_FIELD_FOR_SRCS(run_data, SRC_HASH, &
@@ -444,34 +471,40 @@ CONTAINS
         Ns=SIZE(run_data_prev%Sources)
         DO I_src=1, Ns
             IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
-            CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_sph, NIE_Currents(I_src)%J_ext_sph)
+            CALL ALLOCATE_SAME_SHAPE(&
+                results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_sph,&
+                NIE_Currents(I_src)%J_ext_sph)
 
 
             CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                run_data%SPH_Anomaly, results_prev%fields(I_src)%Nested(I_n)%J_loc_sph,&
+                run_data%SPH_Anomaly,&
+                results_prev%fields(I_src)%Nested(I_n)%J_loc_sph,&
                 mpi, NIE_Currents(I_src)%J_ext_sph)
 
-            CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_sph,&
+
+            CALL ALLOCATE_SAME_SHAPE(&
+                results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_sph,&
                 results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
 
             IF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==-1) THEN
-                CALL QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                    run_data%SPH_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs_sph, &
-                    mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
+                CALL QD_BILINEAR_PROJECT_AND_REDISTRIBUTE(&
+                    run_data_prev%NIE_DATA(I_n),  run_data%SPH_Anomaly,&
+                    results_prev%fields(I_src)%Nested(I_n)%E_rhs_sph, mpi, &
+                    results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
 
             ELSEIF ( run_data_prev%NIE_DATA(I_n)%P_INTERP==0) THEN
-                CALL PWC_PROJECT_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                    run_data%SPH_Anomaly,  results_prev%fields(I_src)%Nested(I_n)%E_rhs_sph, &
-                    mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
+                CALL PWC_PROJECT_AND_REDISTRIBUTE(&
+                    run_data_prev%NIE_DATA(I_n),  run_data%SPH_Anomaly,&
+                    results_prev%fields(I_src)%Nested(I_n)%E_rhs_sph, mpi,&
+                    results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
 
             ELSE
-                CALL PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(run_data_prev%NIE_DATA(I_n),&
-                    run_data%SPH_Anomaly, results_prev%fields(I_src)%Nested(I_n)%sig_b,&
-                    results_prev%fields(I_src)%Nested(I_n)%E_rhs_sph, &
-                    mpi, results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
-
+                CALL PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(&
+                    run_data_prev%NIE_DATA(I_n),  run_data%SPH_Anomaly,&
+                    results_prev%fields(I_src)%Nested(I_n)%sig_b,&
+                    results_prev%fields(I_src)%Nested(I_n)%E_rhs_sph, mpi, &
+                    results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_sph)
             ENDIF
-
         ENDDO
     ENDSUBROUTINE
 
@@ -491,7 +524,8 @@ CONTAINS
         Ns=SIZE(run_data_prev%Sources)
         DO I_src=1, Ns
             IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
-            CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
+            CALL ALLOCATE_SAME_SHAPE(&
+                results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
                 NIE_Currents(I_src)%J_ext_cart)
 
             CALL REDISTRIBUTE_FOR_NESTED_CART(run_data_prev%NIE_DATA(I_n),&
@@ -671,7 +705,8 @@ CONTAINS
         ENDIF
 
         Nphi2(1)=1
-        Nphi2(2)=(NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)+1)*Kphi
+        Nphi2(2)=(NIE_domain%Nphi_loc_plus_dom(2)&
+            -NIE_domain%Nphi_loc_plus_dom(1)+1)*Kphi
         CALL REBALANCE_ARRAY_SUBSECTION(TMP, Nphi2, mpi, field_out)
     ENDSUBROUTINE
 
@@ -901,7 +936,8 @@ CONTAINS
         ENDDO
     ENDFUNCTION
 
-    SUBROUTINE PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(NIE_domain, Anomaly, sig_b, field_in, mpi, field_out)
+    SUBROUTINE PROJECT_BY_APPROX_SPLINES_AND_REDISTRIBUTE(NIE_domain, &
+            Anomaly, sig_b, field_in, mpi, field_out)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         COMPLEX(DP), INTENT(IN) :: sig_b(NIE_domain%Nr_loc_dom(1):)
@@ -932,9 +968,12 @@ CONTAINS
             NIE_domain%Ntheta_loc_dom(1):NIE_domain%Ntheta_loc_dom(2), &
             :,:), Nphi2,  mpi, TMP)
 
-        ALLOCATE(F_interp(0:NIE_domain%P_INTERP, NIE_domain%Nr_loc_dom(1): NIE_domain%Nr_loc_dom(2), &
-            0:NIE_domain%P_INTERP, NIE_domain%Ntheta_loc_dom(1): NIE_domain%Ntheta_loc_dom(2), &
-            0:NIE_domain%P_INTERP, NIE_domain%Nphi_loc(1): NIE_domain%Nphi_loc(2), E_THETA:E_R))
+        ALLOCATE(F_interp(0:NIE_domain%P_INTERP, &
+            NIE_domain%Nr_loc_dom(1): NIE_domain%Nr_loc_dom(2), &
+            0:NIE_domain%P_INTERP,&
+            NIE_domain%Ntheta_loc_dom(1): NIE_domain%Ntheta_loc_dom(2), &
+            0:NIE_domain%P_INTERP,&
+            NIE_domain%Nphi_loc(1): NIE_domain%Nphi_loc(2), E_THETA:E_R))
 
         CALL PREPARE_INTERPOLANT(NIE_domain, TMP, sig_b, mpi, F_interp)
 
@@ -975,7 +1014,9 @@ CONTAINS
             DO Itheta=1, SIZE(field_out,2)
                 DO Ir=1, SIZE(field_out,1)
                     TMP(Ir, Itheta,:, Iphi)=&
-                        CALCULATE_BY_INTERPOLANT(Anomaly%r(Ir-1:Ir), Anomaly%thetas(Itheta-1:Itheta),&
+                        CALCULATE_BY_INTERPOLANT(&
+                        Anomaly%r(Ir-1:Ir),&
+                        Anomaly%thetas(Itheta-1:Itheta),&
                         Anomaly%phis(Jphi-1:Jphi), NIE_domain, F_interp)
                 ENDDO
             ENDDO
@@ -1073,7 +1114,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi, cache_currents, SRC_HASH, & 
+    SUBROUTINE CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data,&
+            mpi, cache_currents, SRC_HASH, & 
             OP_cache, fields,    Currents)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -1084,7 +1126,8 @@ CONTAINS
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: Currents(:)
         INTEGER :: I, Ns, K
         LOGICAL, PARAMETER :: S_A(2)=[SOURCE_IS_ANOMALY, SOURCE_IS_NOT_ANOMALY]
-        INTEGER , PARAMETER :: S_T(2)=[INSIDE_ANOMALY_SOURCE, OUTSIDE_ANOMALY_SOURCE]
+        INTEGER , PARAMETER :: S_T(2)=[INSIDE_ANOMALY_SOURCE, &
+            OUTSIDE_ANOMALY_SOURCE]
         LOGICAL :: load_currents, calc_field
 
         Ns=SIZE(run_data%Sources)
@@ -1111,7 +1154,8 @@ CONTAINS
         DO K=1, 2
             IF (load_currents) THEN
                 DO I=1, Ns
-                    IF (SRC_HASH>0 .AND. GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
+                    IF (SRC_HASH>0 .AND. &
+                        GET_OP_HASH(run_data, I)/=SRC_HASH) CYCLE
                     IF (run_data%Sources(I)%src_type/=S_T(K)) CYCLE
                     CALL LOAD_VECTOR_FIELD(run_data, I,&
                         mpi, S_A(K), Currents(I))
@@ -1121,7 +1165,8 @@ CONTAINS
 
             IF (calc_field) THEN
                 CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
-                    run_data, S_A(K), Currents,  mpi,  APPLY_TO_CURRENT, SRC_HASH, Op_cache, fields)
+                    run_data, S_A(K), Currents,  mpi, &
+                    APPLY_TO_CURRENT, SRC_HASH, Op_cache, fields)
             ENDIF
             
         ENDDO
@@ -1267,12 +1312,33 @@ CONTAINS
         CALL LOGGER("CALCULATE CARTESIAN A2A")
     ENDSUBROUTINE
 
-
     SUBROUTINE CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES(&
-            run_data,  A_or_S, E_or_J,  mpi, Apply_to_EJ, SRC_HASH, OP_cache, fields)
+            run_data,  A_or_S, E_or_J,   mpi, Apply_to_EJ, SRC_HASH,&
+            OP_cache, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         LOGICAL, INTENT(IN) :: A_or_S
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        LOGICAL, INTENT(IN) :: Apply_to_EJ
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(OPERATORS_CONTAINER), INTENT(INOUT) :: OP_cache
+        TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE :: Currents_src(:)
+        
+        CALL CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES_FULL(&
+            run_data,  A_or_S, E_or_J, Currents_src,  mpi, &
+            Apply_to_EJ, SRC_HASH,&
+            OP_cache, fields)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_EM_FIELDS_BY_E_SOL_OR_J_EXT_FOR_ALL_SOURCES_FULL(&
+            run_data,  A_or_S, E_or_J, Currents_src, &
+            mpi, Apply_to_EJ, SRC_HASH,&
+            OP_cache, fields)
+        TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        LOGICAL, INTENT(IN) :: A_or_S
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents_src(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         LOGICAL, INTENT(IN) :: Apply_to_EJ
         INTEGER, INTENT(IN) :: SRC_HASH
@@ -1307,7 +1373,8 @@ CONTAINS
         R_OBS: DO I_obs_r=1, Nr 
             PREV_HASH=-1
             ALL_SOURCES: DO I_src=1, Ns
-                IF (IS_NOT_DIST_SOURCE(run_data, I_src,  A_or_S, Apply_to_EJ)) CYCLE ALL_SOURCES
+                IF (IS_NOT_DIST_SOURCE(run_data, I_src,&
+                    A_or_S, Apply_to_EJ)) CYCLE ALL_SOURCES
 
                 OP_HASH=GET_OP_HASH(run_data, I_src, A_or_S)
                 OP_HASH_FREQ=GET_OP_HASH(run_data, I_src)
@@ -1319,57 +1386,71 @@ CONTAINS
 
                 IF (I_src==1 .OR. SRC_HASH>0 ) THEN
                     IF (run_data%solver%SPHERICAL) THEN
-                        CALL PRINTF_LOG("Start tensor calculations for observations at  depth: ",&
+                        CALL PRINTF_LOG("Start tensor calculations &
+                            &for observations at  depth: ",&
                             run_data%sph_recvs%depths(I_obs_r))
                     ELSE
-                        CALL PRINTF_LOG("Start tensor calculations for observations at  depths:",&
+                        CALL PRINTF_LOG("Start tensor calculations &
+                            &for observations at  depths:",&
                             run_data%cart_recvs%depths)
                     ENDIF
                 ENDIF
 
                 CALL SHOW_SOURCE_INFO(run_data%Sources, OP_HASH )
                 
-                CALL PREPARE_D2O_OP (run_data%solver%SPHERICAL, A_or_S,  OP_cache, I_obs_r, &
+                CALL PREPARE_D2O_OP (run_data%solver%SPHERICAL, A_or_S,&
+                    OP_cache, I_obs_r, &
                     OP_HASH, OP_HASH_FREQ, USE_CACHED_OP,&
                     D2O_OP_SPH, D2O_OP_CART)
                 REWIND_OP=OP_cache%store_single .OR. .NOT. USE_CACHED_OP
                 IF (run_data%solver%SPHERICAL) THEN
-                    CALL  CALCULATE_S2O_SCALARS(run_data,  A_or_S,  mpi, I_obs_r, OP_HASH, &
+                    CALL  CALCULATE_S2O_SCALARS(run_data,  A_or_S,  mpi,&
+                        I_obs_r, OP_HASH, &
                         USE_CACHED_OP, D2O_OP_SPH, N_loc_max, N_theta_obs)
                     J_theta(1)=1
                     J_theta(2)=N_loc_max
                     IF ( Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
-                        CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga, run_data%eps, D2O_OP_SPH)
+                        CALL SET_ANOMALOUS_CONDUCTIVITY(run_data%siga,&
+                            run_data%eps, D2O_OP_SPH)
                     ENDIF
                     D2O_OP=>D2O_OP_SPH
                 ELSE
-                    CALL CREATE_A2O_OPERATOR_PGIEM2G(run_data, A_or_S, Apply_to_EJ, mpi, OP_HASH, &
+                    CALL CREATE_A2O_OPERATOR_PGIEM2G(run_data, A_or_S,&
+                        Apply_to_EJ, mpi, OP_HASH, &
                         USE_CACHED_OP, D2O_OP_CART)
                     D2O_OP=>D2O_OP_CART
                 ENDIF
                 THETAS: DO WHILE(J_theta(1)<=N_theta_obs)
 
                     IF (run_data%solver%SPHERICAL) THEN
-                        CALL FINALIZE_S2O_PART(run_data,OP_HASH, J_theta, USE_CACHED_OP,  D2O_OP_SPH)
+                        CALL FINALIZE_S2O_PART(run_data,OP_HASH, J_theta,&
+                            USE_CACHED_OP,  D2O_OP_SPH)
                     ENDIF
                     DO K_op=1, Ns
-                        IF (IS_NOT_DIST_SOURCE(run_data, K_op,  A_or_S, Apply_to_EJ)) CYCLE
+                        IF (IS_NOT_DIST_SOURCE(run_data, K_op,  A_or_S,&
+                            Apply_to_EJ)) CYCLE
 
                         IF ( GET_OP_HASH(run_data, K_op, A_or_S)/=OP_HASH ) CYCLE
                         IF (.NOT. run_data%Adjoint_problem) THEN
                             IF (run_data%solver%SPHERICAL) THEN
                                 CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
-                                    run_data, D2O_OP_SPH, K_op, I_obs_r,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+                                    run_data, D2O_OP_SPH, K_op, I_obs_r, &
+                                    E_or_J, Currents_src, &
+                                    Apply_to_EJ, fields, EM_TMP)
                             ELSE
                                 CALL  CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
-                                    run_data, D2O_OP_CART, K_op,  E_or_J,  Apply_to_EJ, fields)
+                                    run_data, D2O_OP_CART, K_op,  E_or_J,&
+                                    Currents_src, Apply_to_EJ, fields)
                             ENDIF 
                         ELSE
                             IF (run_data%solver%SPHERICAL) THEN
-                                CALL CALCULATE_E_BKG_BY_ADJOINT_SPH(D2O_OP_SPH, K_op,  I_obs_r,  fields)
+                                CALL CALCULATE_E_BKG_BY_ADJOINT_SPH(&
+                                    D2O_OP_SPH, K_op,  I_obs_r,  fields)
                             ELSE
-                                CALL CALCULATE_E_BKG_BY_ADJOINT_CART( D2O_OP_CART, fields(K_op)%E_a, fields(K_op)%H_a, &
-                                         fields(K_op)%E_bkg_cart)
+                                CALL CALCULATE_E_BKG_BY_ADJOINT_CART(&
+                                    D2O_OP_CART, fields(K_op)%E_a,&
+                                    fields(K_op)%H_a, &
+                                    fields(K_op)%E_bkg_cart)
                             ENDIF 
                         ENDIF
                     ENDDO
@@ -1380,7 +1461,8 @@ CONTAINS
 
                 IF (.NOT. run_data%Adjoint_problem) THEN
                     IF ( run_data%solver%SPHERICAL) THEN
-                        CALL STORE_CALCULATED_EM_FIELDS(run_data,  A_or_S, I_obs_r, OP_HASH, &
+                        CALL STORE_CALCULATED_EM_FIELDS(run_data,  A_or_S,&
+                            I_obs_r, OP_HASH, &
                             mpi, Apply_to_EJ, EM_TMP, fields)
                     ENDIF
                 ENDIF
@@ -1406,7 +1488,8 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PREPARE_D2O_OP (SPH, A_or_S,  OP_cache, I_obs_r, OP_HASH, OP_HASH_FREQ, USE_CACHED_OP ,&
+    SUBROUTINE PREPARE_D2O_OP (SPH, A_or_S,  OP_cache, I_obs_r, OP_HASH, &
+            OP_HASH_FREQ, USE_CACHED_OP ,&
             D2O_OP_SPH, D2O_OP_CART)
         LOGICAL, INTENT(IN) :: SPH
         LOGICAL, INTENT(IN) :: A_or_S
@@ -1522,11 +1605,14 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_SPH(&
-            run_data, D2O_OP, K_op, I_obs_r,  E_or_J,  Apply_to_EJ, fields, EM_TMP)
+            run_data, D2O_OP, K_op, I_obs_r,  E_or_J,&
+            Currents_src, Apply_to_EJ, fields, EM_TMP)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (OPERATOR_D2O), INTENT(INOUT)    :: D2O_OP
         INTEGER, INTENT(IN) :: K_op, I_obs_r
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) ::&
+            Currents_src(:)
         LOGICAL, INTENT(IN) :: Apply_to_EJ
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
 
@@ -1539,17 +1625,19 @@ CONTAINS
 
         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
 
-            CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol_sph, EM_TMP%E_a(K_op)%A, &
+            CALL CALCULATE_EM_FIELDS(D2O_OP, fields(K_op)%E_sol_sph,&
+                EM_TMP%E_a(K_op)%A, &
                 EM_TMP%H_a(K_op)%A, APPLY_TO_FIELD)
 
             CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields, &
-                EM_TMP)
+                Currents_src, EM_TMP)
 
             CALL ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,  &
                 K_op, EM_TMP)
 
         ELSEIF (ALLOCATED(E_or_J)) THEN
-            CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext_sph, EM_TMP%E_a(K_op)%A, &
+            CALL CALCULATE_EM_FIELDS( D2O_OP, E_or_J(K_op)%J_ext_sph,&
+                EM_TMP%E_a(K_op)%A, &
                 EM_TMP%H_a(K_op)%A, APPLY_TO_CURRENT)
 
         ELSE
@@ -1558,11 +1646,13 @@ CONTAINS
     ENDSUBROUTINE
 
     SUBROUTINE CALCULATE_EM_ANOMALOUS_AND_NESTED_FIELDS_CART(&
-            run_data, D2O_OP, K_op,  E_or_J,  Apply_to_EJ, fields)
+            run_data, D2O_OP, K_op,  E_or_J, Currents_src,  Apply_to_EJ, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (OPERATOR_D2O_CART), INTENT(INOUT)    :: D2O_OP
         INTEGER, INTENT(IN) :: K_op
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: E_or_J(:)
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) ::&
+            Currents_src(:)
         LOGICAL, INTENT(IN) :: Apply_to_EJ
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         
@@ -1571,7 +1661,8 @@ CONTAINS
         IF (Apply_to_EJ .EQV. APPLY_TO_FIELD) THEN
             CALL CALCULATE_EM_FIELDS( D2O_OP, fields(K_op)%E_sol_cart, &
                 fields(K_op)%E_a, fields(K_op)%H_a, Apply_to_EJ)
-            CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, fields)
+            CALL CALCULATE_EM_NESTED_FIELDS(run_data, K_op,  D2O_OP, &
+               Currents_src, fields)
             CALL ADD_FIELDS_FROM_RIM_DOMAIN( run_data,  D2O_OP,  E_or_J,  K_op, fields)
 
         ELSEIF (ALLOCATED(E_or_J)) THEN
@@ -1637,13 +1728,19 @@ CONTAINS
                 IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                     DO I_nested=1, SIZE(run_data%NIE_DATA)
 
-                        CALL ADD_TO(EM_TMP%E_a_nested(I_nested, K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
+                        CALL ADD_TO(&
+                            EM_TMP%E_a_nested(I_nested, K_op)%A&
+                            (D2O_OP%Ntheta_obs_loc(1):&
                             D2O_OP%Ntheta_obs_loc(2),:,:), &
-                            E_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
+                            E_a_rim(D2O_OP%Ntheta_obs_loc(1):&
+                            D2O_OP%Ntheta_obs_loc(2),:,:))
 
-                        CALL ADD_TO(EM_TMP%H_a_nested(I_nested, K_op)%A(D2O_OP%Ntheta_obs_loc(1):&
+                        CALL ADD_TO(&
+                            EM_TMP%H_a_nested(I_nested, K_op)%A&
+                            (D2O_OP%Ntheta_obs_loc(1):&
                             D2O_OP%Ntheta_obs_loc(2),:,:), &
-                            H_a_rim(D2O_OP%Ntheta_obs_loc(1):D2O_OP%Ntheta_obs_loc(2),:,:))
+                            H_a_rim(D2O_OP%Ntheta_obs_loc(1):&
+                            D2O_OP%Ntheta_obs_loc(2),:,:))
 
                     ENDDO
                 ENDIF
@@ -1652,7 +1749,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE ADD_FIELDS_FROM_RIM_DOMAIN_CART( run_data,  D2O_OP,  E_or_J, K_op, fields)
+    SUBROUTINE ADD_FIELDS_FROM_RIM_DOMAIN_CART( run_data,  D2O_OP,  E_or_J,&
+            K_op, fields)
 
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE (OPERATOR_D2O_CART),  INTENT(INOUT)     :: D2O_OP
@@ -1675,9 +1773,10 @@ CONTAINS
 
                 IF ( ALLOCATED(run_data%NIE_DATA)) THEN
                     DO I_n=1, SIZE(run_data%NIE_DATA)
-                        CALL ADD_TO(fields(K_op)%nested(I_n)%E_a_out, E_a_rim)
-                        CALL ADD_TO(fields(K_op)%nested(I_n)%H_a_out, H_a_rim)
-
+                        CALL ADD_TO(fields(K_op)%nested(I_n)%E_a_out,&
+                            E_a_rim)
+                        CALL ADD_TO(fields(K_op)%nested(I_n)%H_a_out,&
+                            H_a_rim)
                     ENDDO
                 ENDIF
             ENDIF
@@ -1741,29 +1840,37 @@ CONTAINS
     ENDFUNCTION
 
 
-    SUBROUTINE CALCULATE_EM_NESTED_FIELDS_SPH(run_data, K_op,  D2O_OP, fields, EM_TMP, SINGLE)
+    SUBROUTINE CALCULATE_EM_NESTED_FIELDS_SPH(run_data, K_op,  D2O_OP,&
+            fields, Currents_src, EM_TMP, SINGLE)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: K_op
         TYPE (OPERATOR_D2O), INTENT(INOUT)  :: D2O_OP
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) ::&
+            Currents_src(:)
         TYPE (TMP_EM_FIELDS_SPH), INTENT(INOUT) :: EM_TMP
         LOGICAL, OPTIONAL, INTENT(IN):: SINGLE
         INTEGER :: I_nested, KK
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:)
+        COMPLEX(DP), ALLOCATABLE :: Ea2(:,:,:), Ha2(:, :, :)
+        LOGICAL :: inside_src
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
-
+        inside_src=run_data%Sources(K_op)%src_type==INSIDE_ANOMALY_SOURCE
         IF (PRESENT(SINGLE)) THEN
             IF (SINGLE) THEN
                 KK=1
-                CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, K_op, &
+                CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(&
+                    run_data, K_op, &
                     fields, EM_TMP, SINGLE)
             ELSE
-                CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, K_op, &
+                CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(&
+                    run_data, K_op, &
                     fields, EM_TMP)
                 KK=K_op
             ENDIF 
         ELSE
-            CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, K_op, &
+            CALL ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(&
+                run_data, K_op, &
                 fields, EM_TMP)
             KK=K_op
         ENDIF
@@ -1772,24 +1879,42 @@ CONTAINS
         IF (.NOT. ALLOCATED(fields(K_op)%nested)) THEN
             ALLOCATE(fields(K_op)%nested(SIZE(run_data%NIE_DATA)))
         ENDIF
+        IF (inside_src) THEN
+            CALL ALLOCATE_SAME_SHAPE(EM_TMP%E_a_nested(1, KK)%A, Ea2)
+            CALL ALLOCATE_SAME_SHAPE(EM_TMP%H_a_nested(1, KK)%A, Ha2)
+        ENDIF
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, TMP)
 
         DO I_nested=1, SIZE(run_data%NIE_DATA)
-
-            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields(K_op), TMP)
-            CALL CALCULATE_EM_FIELDS(D2O_OP, TMP, EM_TMP%E_a_nested(I_nested, KK)%A, &
-                EM_TMP%H_a_nested(I_nested, KK)%A,    APPLY_TO_FIELD )
+            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested,&
+                fields(K_op), TMP)
+            CALL CALCULATE_EM_FIELDS(D2O_OP, TMP,&
+                EM_TMP%E_a_nested(I_nested, KK)%A, &
+                EM_TMP%H_a_nested(I_nested, KK)%A,  APPLY_TO_FIELD )
+            IF (inside_src) THEN
+                CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested,&
+                    fields(K_op), TMP, Currents_src(K_op)%J_ext_sph)
+                CALL CALCULATE_EM_FIELDS(D2O_OP, TMP,&
+                    Ea2, Ha2,  APPLY_TO_CURRENT )
+                CALL ADD_TO(EM_TMP%E_a_nested(I_nested, KK)%A, Ea2)
+                CALL ADD_TO(EM_TMP%H_a_nested(I_nested, KK)%A, Ha2)
+            ENDIF
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_EM_NESTED_FIELDS_CART(run_data, K_op,  D2O_OP, fields)
+    SUBROUTINE CALCULATE_EM_NESTED_FIELDS_CART(run_data, K_op,  D2O_OP, &
+           Currents_src, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: K_op
         TYPE (OPERATOR_D2O_CART), INTENT(INOUT)  :: D2O_OP
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) ::&
+            Currents_src(:)
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
         INTEGER :: I_n
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:,:,:,:)
+        LOGICAL :: inside_src
+        COMPLEX(DP), ALLOCATABLE :: Ea2(:,:,:,:), Ha2(:, :, :,:)
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
         IF (.NOT. ALLOCATED(fields(K_op)%nested)) THEN
@@ -1801,26 +1926,50 @@ CONTAINS
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, TMP)
 
+        inside_src=run_data%Sources(K_op)%src_type==INSIDE_ANOMALY_SOURCE
+        IF (inside_src) THEN
+            CALL ALLOCATE_SAME_SHAPE(fields(K_op)%nested(1)%E_a_out, &
+                Ea2)
+            CALL ALLOCATE_SAME_SHAPE(fields(K_op)%nested(1)%H_a_out, &
+                Ha2)
+        ENDIF
+
         DO I_n=1, SIZE(run_data%NIE_DATA)
 
-            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_n, fields(K_op), TMP)
+            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_n,&
+                fields(K_op), TMP)
             CALL CALCULATE_EM_FIELDS( D2O_OP, TMP, &
                 fields(K_op)%nested(I_n)%E_a_out, &
                 fields(K_op)%nested(I_n)%H_a_out, &
                 APPLY_TO_FIELD)
+            IF (inside_src) THEN
+                CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_n,&
+                    fields(K_op), TMP, Currents_src(K_op)%J_ext_cart)
+                CALL CALCULATE_EM_FIELDS(D2O_OP, TMP,&
+                    Ea2, Ha2,  APPLY_TO_CURRENT )
+                CALL ADD_TO(fields(K_op)%nested(I_n)%E_a_out, Ea2)
+                CALL ADD_TO(fields(K_op)%nested(I_n)%H_a_out, Ha2)
+            ENDIF
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN_SPH(run_data, I_nested, fields, E0)
+    SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN_SPH(run_data, I_nested,&
+            fields, E0, J_ext)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
         TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: fields
-        COMPLEX(DP),  INTENT(INOUT) :: E0(:,:,:,run_data%SPH_Anomaly%Nphi_loc(1):)
+        COMPLEX(DP),  INTENT(INOUT) :: E0(:,:,:, &
+            run_data%SPH_Anomaly%Nphi_loc(1):)
+        COMPLEX(DP), INTENT(IN), OPTIONAL :: J_ext(:, :, :, :)
         INTEGER ::  Nphi1, Nphi2
         INTEGER :: Iphi, Ic, Itheta, Ir
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
-        E0=fields%E_sol_sph
+        IF (PRESENT(J_ext)) THEN
+            E0=J_ext
+        ELSE
+            E0=fields%E_sol_sph
+        ENDIF
         ASSOCIATE(Nr=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
                 Ntheta=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
 
@@ -1842,16 +1991,23 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN_CART(run_data, I_nested, fields, E0)
+    SUBROUTINE ZERIFY_FIELD_IN_LOCAL_DOMAIN_CART(run_data, I_nested, &
+            fields, E0, J_ext)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
         TYPE(FIELDS_CONTAINER), INTENT(INOUT) :: fields
-        COMPLEX(DP),  INTENT(INOUT) :: E0(1:,1:,0:,0:,0:,1:,run_data%CART_Anomaly%Ny_loc(1):)
+        COMPLEX(DP),  INTENT(INOUT) :: E0(1:, 1:, 0:, 0:, 0:, 1:, &
+            run_data%CART_Anomaly%Ny_loc(1):)
+        COMPLEX(DP), INTENT(IN), OPTIONAL :: J_ext(:, :, :, :, :, :, :)
         INTEGER ::  Ny1, Ny2
         INTEGER :: Iy, Ic, Ix, Iz, Jz, Jx, Jy
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
-        E0=fields%E_sol_cart
+        IF (PRESENT(J_ext)) THEN
+            E0=J_ext
+        ELSE
+            E0=fields%E_sol_cart
+        ENDIF
         ASSOCIATE(Nz=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
                 Nx=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
 
@@ -1882,7 +2038,8 @@ CONTAINS
     SUBROUTINE CUT_FIELD_WRT_LOCAL_DOMAIN_SPH(run_data, I_nested, E_in, E_out)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
-        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,1:, run_data%SPH_Anomaly%Nphi_loc(1):)
+        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,1:, &
+            run_data%SPH_Anomaly%Nphi_loc(1):)
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: E_out(:,:,:,:)
         INTEGER ::  Nphi1, Nphi2
         INTEGER :: Iphi, Ic, Itheta, Ir
@@ -1955,10 +2112,12 @@ CONTAINS
         END ASSOCIATE
     ENDSUBROUTINE
 
-    SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_SPH(run_data, I_nested, E_in, A2A_OP, J_out)
+    SUBROUTINE GET_RIM_CURRENTS_FULL_DOMAIN_SPH(run_data, I_nested, E_in,&
+            A2A_OP, J_out)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I_nested
-        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,1:, run_data%SPH_Anomaly%Nphi_loc(1):)
+        COMPLEX(DP),  INTENT(IN) :: E_in(1:,1:,1:, &
+            run_data%SPH_Anomaly%Nphi_loc(1):)
         TYPE (OPERATOR_D2D_MATCH), INTENT(IN) :: A2A_OP
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_out(:,:,:,:)
         INTEGER ::  Nphi1, Nphi2
@@ -1987,7 +2146,9 @@ CONTAINS
                 DO  Ic=E_THETA, E_R
                     DO Itheta=Ntheta(1), Ntheta(2) 
                         DO Ir=Nr(1), Nr(2)
-                            IF (INSIDE_LOCAL_DOMAIN(run_data%NIE_DATA(I_nested), Ir, Itheta, Iphi)) THEN
+                            IF (INSIDE_LOCAL_DOMAIN(&
+                                run_data%NIE_DATA(I_nested), Ir,&
+                                Itheta, Iphi)) THEN
                                 J_out(Ir, Itheta, Ic, Iphi)=C_ZERO
                             ELSE 
                                 J_out(Ir, Itheta, Ic, Iphi)=&
@@ -2698,7 +2859,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src, Currents_add, SRC_HASH, OP_cache, fields)
+    SUBROUTINE SOLVE_IE_FOR_ALL_SOURCES(run_data, mpi, Currents_src,&
+            Currents_add, SRC_HASH, OP_cache, fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents_src(:)
@@ -2727,8 +2889,8 @@ CONTAINS
             IF (OP_HASH/=I_src) CYCLE ALL_SOURCES
             IF (SRC_HASH>0 .AND. OP_HASH/=SRC_HASH) CYCLE ALL_SOURCES
 
-            CALL CREATE_A2A_OPERATOR(run_data, mpi, OP_HASH, OP_cache, A2A_SPH, &
-                A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
+            CALL CREATE_A2A_OPERATOR(run_data, mpi, OP_HASH, OP_cache, &
+                A2A_SPH, A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
             REWIND_OP=OP_cache%store_single .OR. DEALLOC_AT_EXIT
             IF (run_data%solver%ONLY_CALC_TENSORS) CYCLE ALL_SOURCES
 
@@ -2738,22 +2900,28 @@ CONTAINS
                 IF (run_data%Sources(K_op)%src_type==INSIDE_ANOMALY_SOURCE) THEN
                     CALL CALCULATE_E_BKG_BY_INTERNAL_CURRENTS(A2A_OP, K_op, &
                         Currents_src, fields)
-                    CALL SAVE_IE_BKG_TO_DISK(run_data, K_op, mpi, fields(K_op))
+                    CALL SAVE_IE_BKG_TO_DISK(run_data, K_op, mpi,&
+                        fields(K_op))
                 ENDIF
-
                 IF (ALLOCATED(Currents_add)) THEN
                     CALL UPDATE_E_BKG(A2A_OP, K_op, Currents_add, fields)
-                    CALL SAVE_IE_BKG_TO_DISK(run_data, K_op, mpi, fields(K_op))
+                    CALL SAVE_IE_BKG_TO_DISK(run_data, K_op, mpi,&
+                        fields(K_op))
                 ENDIF
 
-                CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, K_op, fields, Nguess)
-                CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op, Nguess,  fields)
+                CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, K_op, &
+                    fields, Nguess)
+                CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op,&
+                    Nguess,  fields)
 
-                CALL SAVE_IE_SOLUTION_TO_DISK(run_data, K_op, mpi, fields(K_op))
+                CALL SAVE_IE_SOLUTION_TO_DISK(run_data, K_op, mpi,&
+                    fields(K_op))
 
-                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS(run_data,  A2A_OP,  fields(K_op))
+                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS(run_data, K_op, &
+                    A2A_OP, Currents_src,  fields)
 
-                CALL STORE_NESTED_E_RHS_FROM_CONTAINER(run_data, K_op, mpi, fields(K_op))
+                CALL STORE_NESTED_E_RHS_FROM_CONTAINER(run_data, K_op, mpi,&
+                    fields(K_op))
             ENDDO
             CALL REWIND_OPERATOR(A2A_OP, REWIND_OP)
         ENDDO ALL_SOURCES
@@ -2800,7 +2968,8 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
 
-    SUBROUTINE CREATE_A2A_OPERATOR_GENERAL(run_data, mpi, OP_HASH, OP_cache, A2A_SPH, A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
+    SUBROUTINE CREATE_A2A_OPERATOR_GENERAL(run_data, mpi, OP_HASH, &
+            OP_cache, A2A_SPH, A2A_CART, A2A_OP, DEALLOC_AT_EXIT )
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         INTEGER, INTENT(IN) :: OP_HASH
@@ -2859,15 +3028,21 @@ CONTAINS
         SELECTTYPE (A2A_OP)
             TYPE IS (OPERATOR_D2D_MATCH)
                     IF (ALLOCATED(Currents(I_op)%J_ext_sph)) THEN
-                        CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, Currents(I_op)%J_ext_sph,&
-                            fields(I_op)%E_bkg_add_sph, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
-                        CALL ADD_TO(fields(I_op)%E_bkg_sph, fields(I_op)%E_bkg_add_sph)
+                        CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, &
+                            Currents(I_op)%J_ext_sph,&
+                            fields(I_op)%E_bkg_add_sph,&
+                            APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                        CALL ADD_TO(fields(I_op)%E_bkg_sph,&
+                            fields(I_op)%E_bkg_add_sph)
                     ENDIF
             TYPE IS (OPERATOR_D2D_MATCH_CART)
                 IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
-                    CALL APPLY_OPERATOR_A2A(A2A_OP, Currents(I_op)%J_ext_cart,&
-                        fields(I_op)%E_bkg_add_cart, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
-                    CALL ADD_TO(fields(I_op)%E_bkg_cart, fields(I_op)%E_bkg_add_cart)
+                    CALL APPLY_OPERATOR_A2A(A2A_OP,&
+                        Currents(I_op)%J_ext_cart,&
+                        fields(I_op)%E_bkg_add_cart,&
+                        APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+                    CALL ADD_TO(fields(I_op)%E_bkg_cart,&
+                        fields(I_op)%E_bkg_add_cart)
                 ENDIF
             CLASS DEFAULT
             STOP 222
@@ -2897,29 +3072,40 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS(run_data, A2A_OP, fields)
+    SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS(run_data, I_op, A2A_OP,&
+           Currents_src, fields)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: I_op
         CLASS (*), POINTER, INTENT(IN) :: A2A_OP
-        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents_src(:)
+        TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
 
         SELECTTYPE (A2A_OP)
             TYPE IS (OPERATOR_D2D_MATCH)
-                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(run_data,  A2A_OP,  fields)
+                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(&
+                    run_data, I_op,  A2A_OP, Currents_src, &
+                    fields(I_op))
             TYPE IS (OPERATOR_D2D_MATCH_CART)
-                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data,  A2A_OP,  fields)
+                CALL COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(&
+                    run_data, I_op,  A2A_OP, Currents_src,&
+                    fields(I_op))
             CLASS DEFAULT
                 STOP 222
         ENDSELECT
 
     ENDSUBROUTINE
 
-    SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(run_data,  A2A_OP,  fields)
+    SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS_SPH(&
+            run_data, K_op,  A2A_OP, Currents_src,   fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
+        INTEGER, INTENT(IN) :: K_op
         TYPE (OPERATOR_D2D_MATCH), INTENT(INOUT) :: A2A_OP
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents_src(:)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields
         INTEGER :: I_nested 
         COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: TMP2(:,:,:,:)
+        LOGICAL :: inside_src
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
 
@@ -2932,32 +3118,49 @@ CONTAINS
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, TMP)
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%SPH_Anomaly, TMP2)
 
+        inside_src=run_data%Sources(K_op)%src_type==INSIDE_ANOMALY_SOURCE
         DO I_nested=1, SIZE(run_data%NIE_DATA)
 
-            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, TMP)
+            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, &
+                TMP)
 
             CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, TMP,&
                 TMP2, APPLY_GREENS_TENSOR_TO_FIELD)
+            
+            IF (inside_src) THEN
+                CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, &
+                    I_nested, fields, &
+                    TMP, Currents_src(K_op)%J_ext_sph)
+                CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, TMP,&
+                    TMP2, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+            ENDIF
+
             IF (ALLOCATED(fields%E_bkg_add_sph)) THEN
                 TMP2=TMP2+fields%E_bkg_add_sph
             ENDIF
             CALL CUT_FIELD_WRT_LOCAL_DOMAIN(run_data, I_nested, TMP2,&
                 fields%nested(I_nested)%E_rhs_sph)
 
-            CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, fields%E_sol_sph, &
+            CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, &
+                fields%E_sol_sph, &
                 A2A_OP, fields%nested(I_nested)%J_loc_sph)
-            CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP, fields%nested(I_nested)%sig_b )
+            CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP,&
+                fields%nested(I_nested)%sig_b )
 
         ENDDO
     ENDSUBROUTINE
-
-    SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data,  A2A_OP,  fields)
+    
+    SUBROUTINE COMPUTE_RHS_FOR_NESTED_DOMAINS_CART(run_data, I_op,  A2A_OP,&
+          Currents_src,  fields)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data
         TYPE (OPERATOR_D2D_MATCH_CART), INTENT(INOUT) :: A2A_OP
+        INTEGER, INTENT(IN) :: I_op
+        TYPE (CURRENTS_CONTAINER), ALLOCATABLE, INTENT(IN) :: Currents_src(:)
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields
         INTEGER :: I_nested 
         COMPLEX(DP), ALLOCATABLE :: TMP (:,:,:,:,:,:,:)
         COMPLEX(DP), ALLOCATABLE :: TMP2(:,:,:,:,:,:,:)
+        LOGICAL :: inside_src
 
         IF (.NOT. run_data%solver%SOLVE_EQUATION) RETURN
 
@@ -2969,12 +3172,22 @@ CONTAINS
 
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, TMP)
         CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, TMP2)
+        inside_src=run_data%Sources(I_op)%src_type==INSIDE_ANOMALY_SOURCE
         DO I_nested=1, SIZE(run_data%NIE_DATA)
 
-            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields, TMP)
+            CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, I_nested, fields,&
+                TMP)
 
             CALL APPLY_OPERATOR_A2A(A2A_OP, TMP,&
                 TMP2, APPLY_GREENS_TENSOR_TO_FIELD)
+            
+            IF (inside_src) THEN
+                CALL ZERIFY_FIELD_IN_LOCAL_DOMAIN(run_data, &
+                    I_nested, fields, &
+                    TMP, Currents_src(I_op)%J_ext_cart)
+                CALL APPLY_OPERATOR_A2A(A2A_OP, TMP,&
+                    TMP2, APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO)
+            ENDIF
 
             IF (ALLOCATED(fields%E_bkg_add_cart)) THEN
                 TMP2=TMP2+fields%E_bkg_add_cart
@@ -2983,9 +3196,11 @@ CONTAINS
             CALL CUT_FIELD_WRT_LOCAL_DOMAIN(run_data, I_nested, TMP2,&
                 fields%nested(I_nested)%E_rhs_cart)
 
-            CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested, fields%E_sol_cart, &
+            CALL GET_RIM_CURRENTS_FULL_DOMAIN(run_data, I_nested,&
+                fields%E_sol_cart, &
                 A2A_OP, fields%nested(I_nested)%J_loc_cart)
-            CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP, fields%nested(I_nested)%sig_b )
+            CALL SET_SIGMA_BKG(run_data, I_nested, A2A_OP,&
+                fields%nested(I_nested)%sig_b )
 
         ENDDO
     ENDSUBROUTINE
@@ -3079,7 +3294,8 @@ CONTAINS
 
     ENDSUBROUTINE
 
-    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data, I,  fields, EM_TMP, SINGLE)
+    SUBROUTINE ALLOCATE_BUFFERS_FOR_ANOMALOUS_EM_NESTED_FIELDS(run_data,&
+            I,  fields, EM_TMP, SINGLE)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         INTEGER, INTENT(IN) :: I
         TYPE(FIELDS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: fields(:)
@@ -3110,8 +3326,10 @@ CONTAINS
 
         DO I_nested=1, N_nested
             IF (.NOT. ALLOCATED (EM_TMP%E_a_nested(I_nested, K)%A)) THEN
-                ALLOCATE( EM_TMP%E_a_nested(I_nested, K)%A(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2)))
-                ALLOCATE( EM_TMP%H_a_nested(I_nested, K)%A(1:N_theta_obs, 1:3,   Nphi_loc(1): Nphi_loc(2)))
+                ALLOCATE( EM_TMP%E_a_nested(I_nested, K)%A(1:N_theta_obs, &
+                    1:3,   Nphi_loc(1): Nphi_loc(2)))
+                ALLOCATE( EM_TMP%H_a_nested(I_nested, K)%A(1:N_theta_obs,&
+                    1:3,   Nphi_loc(1): Nphi_loc(2)))
             ELSE
                 IF (SIZE(EM_TMP%E_a_nested(I_nested, K)%A, 1)/=N_theta_obs) THEN
                     CALL LOGGER_ERROR(" Inconsistent tensor size")
@@ -3136,7 +3354,8 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, OP_cache, fields, Currents)
+    SUBROUTINE CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH,&
+            OP_cache, fields, Currents)
         TYPE(RUN_INPUT), INTENT(IN) :: run_data
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE(OPERATORS_CONTAINER),  INTENT(INOUT) :: OP_cache
@@ -3154,24 +3373,27 @@ CONTAINS
         store_currents= .TRUE.
        
         IF (run_data%solver%SPHERICAL) THEN 
-            CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi, SRC_HASH, fields)
+            CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS(run_data, mpi,&
+                SRC_HASH, fields)
 #ifndef new_sph_mt 
-            CALL CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data, mpi, SRC_HASH, fields)
+            CALL CALCULATE_NORMAL_FIELD_FOR_ALL_TIPPERS_SOURCES(run_data,&
+                mpi, SRC_HASH, fields)
 #endif
         ELSE
             CALL CALCULATE_ALL_NORMAL_FIELDS_MT(run_data, SRC_HASH, fields)
-            CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS_CART(run_data, mpi, SRC_HASH, fields)
+            CALL CALCULATE_NORMAL_FIELD_FOR_ALL_SOURCES_SHS_CART(run_data,&
+                mpi, SRC_HASH, fields)
         ENDIF
 
-        CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, mpi,&
-            store_currents, SRC_HASH, &
+        CALL CALCULATE_NORMAL_FIELD_FOR_ALL_DISTRIBUTED_SOURCES(run_data, &
+            mpi, store_currents, SRC_HASH, &
             OP_cache, fields,   Currents)
 
-        CALL CALCULATE_NORMAL_FIELD_FOR_SECS_SOURCES(run_data, mpi, SRC_HASH, &
-             fields,   Currents)
+        CALL CALCULATE_NORMAL_FIELD_FOR_SECS_SOURCES(run_data, mpi,&
+            SRC_HASH,  fields,   Currents)
 #ifdef new_sph_mt 
-         CALL CALCULATE_NORMAL_FIELD_FOR_SPH_MT_SOURCES(run_data, mpi, SRC_HASH, &
-             fields)
+         CALL CALCULATE_NORMAL_FIELD_FOR_SPH_MT_SOURCES(run_data, mpi,&
+             SRC_HASH,  fields)
 #endif
     ENDSUBROUTINE
 
@@ -3542,17 +3764,22 @@ CONTAINS
 
         IF( S2O_OP%IE_OP%IS_COMPUTED) THEN
             CALL APPLY_OPERATOR_S2O(S2O_OP, E_or_J, E_a_loc, H_a_loc, Apply_to_EJ)
-            IF (S2O_OP%Nphi_recv_ind(1)==1 .AND. S2O_OP%Nphi_recv_ind(2)==S2O_OP%IE_OP%Domain%Nphi) THEN
-                E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:)=E_a_loc
-                H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2), :,:)=H_a_loc
+            IF (S2O_OP%Nphi_recv_ind(1)==1 .AND. &
+                S2O_OP%Nphi_recv_ind(2)==S2O_OP%IE_OP%Domain%Nphi) THEN
+                E_a(S2O_OP%Ntheta_obs_loc(1):&
+                    S2O_OP%Ntheta_obs_loc(2),:,:)=E_a_loc
+                H_a(S2O_OP%Ntheta_obs_loc(1):&
+                    S2O_OP%Ntheta_obs_loc(2), :,:)=H_a_loc
             ELSE
                 CALL REBALANCE_ARRAY_SUBSECTION(E_a_loc, &
                     S2O_OP%Nphi_recv_ind, S2O_OP%IE_OP%mpi,&
-                    E_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:))
+                    E_a(S2O_OP%Ntheta_obs_loc(1):&
+                    S2O_OP%Ntheta_obs_loc(2),:,:))
 
                 CALL REBALANCE_ARRAY_SUBSECTION(H_a_loc, &
                     S2O_OP%Nphi_recv_ind, S2O_OP%IE_OP%mpi,&
-                    H_a(S2O_OP%Ntheta_obs_loc(1):S2O_OP%Ntheta_obs_loc(2),:,:))
+                    H_a(S2O_OP%Ntheta_obs_loc(1):&
+                    S2O_OP%Ntheta_obs_loc(2),:,:))
             ENDIF
 
         ENDIF

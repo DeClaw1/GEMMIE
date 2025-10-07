@@ -301,15 +301,19 @@ CONTAINS
         CHARACTER(len=2048) :: ERR_MSG
         IF (.NOT. run_data%STORE_TO_DISK) RETURN
         IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
-            IF (ALLOCATED(fields%E_bkg_sph) .OR. ALLOCATED(fields%E_bkg_cart)  ) THEN
+            IF (ALLOCATED(fields%E_bkg_sph) .OR. &
+                ALLOCATED(fields%E_bkg_cart)  ) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_bkg)
                 IF (run_data%solver%SPHERICAL) THEN
-                    CALL DUMP_ARRAY(fields%E_bkg_sph, mpi, str, IERROR, ERR_MSG)
+                    CALL DUMP_ARRAY(fields%E_bkg_sph, mpi, str, IERROR, &
+                        ERR_MSG)
                 ELSE
-                    CALL DUMP_ARRAY(fields%E_bkg_cart, mpi, str, IERROR, ERR_MSG)
+                    CALL DUMP_ARRAY(fields%E_bkg_cart, mpi, str, IERROR,&
+                        ERR_MSG)
                 ENDIF
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving E_bkg_sph field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving E_bkg_sph field to  "&
+                        //str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -329,17 +333,21 @@ CONTAINS
 
         IF (.NOT. run_data%STORE_TO_DISK) RETURN
         IF (run_data%solver%out_prms%SAVE_SOLUTION) THEN
-            IF (ALLOCATED(fields%E_sol_sph) .OR. ALLOCATED(fields%E_sol_cart)) THEN
+            IF (ALLOCATED(fields%E_sol_sph) .OR.&
+                ALLOCATED(fields%E_sol_cart)) THEN
                 str=GET_FULL_OUTPUT_NAME(run_data, I, prefix_E_sol)
 
                 IF (run_data%solver%SPHERICAL) THEN
-                    CALL DUMP_ARRAY(fields%E_sol_sph, mpi, str, IERROR, ERR_MSG)
+                    CALL DUMP_ARRAY(fields%E_sol_sph, mpi, str, IERROR,&
+                        ERR_MSG)
                 ELSE
-                    CALL DUMP_ARRAY(fields%E_sol_cart, mpi, str, IERROR, ERR_MSG)
+                    CALL DUMP_ARRAY(fields%E_sol_cart, mpi, str, IERROR,&
+                        ERR_MSG)
                 ENDIF
 
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving E_sol_sph field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving E_sol_sph field to  "&
+                        //str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -365,19 +373,24 @@ CONTAINS
             DO I_nested=1, SIZE(fields%nested)
                 str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE,  I_nested)
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_J_loc)
-                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc_sph, mpi, str, IERROR, ERR_MSG)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc_sph,&
+                    mpi, str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested J_loc_sph currents to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested J_loc_sph &
+                        &currents to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
                 ENDIF
 
-                str_rhs_NIE=ADD_NUMBER_TO_PREFIX(prefix_E_rhs_NIE,  I_nested)
+                str_rhs_NIE=ADD_NUMBER_TO_PREFIX(prefix_E_rhs_NIE, &
+                    &  I_nested)
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_rhs_NIE)
-                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs_sph, mpi, str, IERROR, ERR_MSG)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs_sph, mpi,&
+                    & str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested E_rhs_sph field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested E_rhs_sph &
+                        & field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
@@ -385,21 +398,27 @@ CONTAINS
             ENDDO
         ELSEIF(ALLOCATED(fields%E_sol_cart)) THEN
             DO I_nested=1, SIZE(fields%nested)
-                str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE,  I_nested)
+                str_J_loc=ADD_NUMBER_TO_PREFIX(prefix_J_loc_NIE, &
+                    & I_nested)
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_J_loc)
-                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc_cart, mpi, str, IERROR, ERR_MSG)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%J_loc_cart, mpi,&
+                    & str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested J_loc_sph currents to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested J_loc_sph&
+                        & currents to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1
                 ENDIF
 
-                str_rhs_NIE=ADD_NUMBER_TO_PREFIX(prefix_E_rhs_NIE,  I_nested)
+                str_rhs_NIE=ADD_NUMBER_TO_PREFIX(prefix_E_rhs_NIE,&
+                    I_nested)
                 str=GET_FULL_OUTPUT_NAME(run_data, I, str_rhs_NIE)
-                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs_cart, mpi, str, IERROR, ERR_MSG)
+                CALL DUMP_ARRAY(fields%nested(I_nested)%E_rhs_cart, mpi,&
+                    & str, IERROR, ERR_MSG)
                 IF (IERROR/=0) THEN
-                    CALL LOGGER_ERROR("During saving nested E_rhs_sph field to  "//str//" :")
+                    CALL LOGGER_ERROR("During saving nested E_rhs_sph&
+                        & field to  "//str//" :")
                     CALL LOGGER_ERROR(TRIM(ERR_MSG))
                     CALL FINALIZE_GEMMIE()
                     STOP 1

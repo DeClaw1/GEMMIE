@@ -316,7 +316,8 @@ CONTAINS
         REAL(DP) :: r0, theta0, phi0
         INTEGER :: Ir, Itheta, Iphi
         REAL(DP) :: Wr(0:NIE_domain%P_INTERP, 0:0)
-        REAL(DP) :: Wtheta (0:NIE_domain%P_INTERP, 0:0), Wphi(0:NIE_domain%P_INTERP, 0:0)
+        REAL(DP) :: Wtheta (0:NIE_domain%P_INTERP, 0:0)
+        REAL(DP) :: Wphi(0:NIE_domain%P_INTERP, 0:0)
         REAL(DP) :: r_main(2), theta_main(2), phi_main(2) 
         INTEGER :: Jr, Jtheta, Jphi, Jc
 

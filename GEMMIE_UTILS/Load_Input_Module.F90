@@ -1076,7 +1076,8 @@ CONTAINS
                         "Phi rim", MM, 0)
 
                     NIE_DATA%Nphi_rim=MM
-                    NIE_DATA%Nphi_loc_plus_dom=GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, Anomaly%phis)
+                    NIE_DATA%Nphi_loc_plus_dom=&
+                        GET_CELL_INDEX(NIE_DATA%Phi_plus_bnd, Anomaly%phis)
 
                     NIE_DATA%Nphi_loc_dom(1)= NIE_DATA%Nphi_loc_plus_dom(1)&
                         +NIE_DATA%Nphi_rim(1)
@@ -1094,6 +1095,7 @@ CONTAINS
                     NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
 
                     CALL SET_IF_DEFINED(tmp, "P interp", NIE_DATA%P_INTERP)
+                    CALL SET_IF_DEFINED(tmp, "Interpolate", NIE_DATA%run_interp)
                 END ASSOCIATE
             ENDDO
         END ASSOCIATE
@@ -1197,6 +1199,7 @@ CONTAINS
                     Nphi=NIE_DATA%Nphi_loc_dom(2)-NIE_DATA%Nphi_loc_dom(1)+1
                     NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
 
+                    CALL SET_IF_DEFINED(tmp, "Interpolate", NIE_DATA%run_interp)
                 END ASSOCIATE
             ENDDO
         END ASSOCIATE

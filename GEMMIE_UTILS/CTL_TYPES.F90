@@ -90,6 +90,8 @@ MODULE  CTL_TYPES_MODULE
         CHARACTER(len=:), ALLOCATABLE :: NIE_input_file
 
         INTEGER :: P_INTERP=3
+        LOGICAL :: run_interp=.FALSE.
+
     ENDTYPE
 
 
