@@ -601,7 +601,8 @@ CONTAINS
 #endif
     ENDSUBROUTINE
 
-    SUBROUTINE GATHER_COMPLEX_QUN_2D_ARRAY_AT_MASTER_NM(N_in, M_in, A_in,  M_out,  mpi, A_out)
+    SUBROUTINE GATHER_COMPLEX_QUN_2D_ARRAY_AT_MASTER_NM(N_in, M_in, A_in, &
+            M_out,  mpi, A_out)
         INTEGER, INTENT(IN) :: N_in, M_in
         COMPLEX(DP),INTENT(IN) ::A_in(N_in, M_in)
         INTEGER, INTENT(IN) ::  M_out

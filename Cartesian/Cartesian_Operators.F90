@@ -1499,11 +1499,13 @@ CONTAINS
             y_g, W_y)
         W_y=W_y/Cart_domain%dy
 
-        pol_x=COMPUTE_LEGENDRE_POLYNOMIALS(x_g, R_ZERO, Cart_domain%dx, Cart_domain%Px)
+        pol_x=COMPUTE_LEGENDRE_POLYNOMIALS(x_g, R_ZERO, Cart_domain%dx,&
+            Cart_domain%Px)
         DO Jx=1, Ng(2)
             pol_x2(:, Jx)=pol_x(Jx,:)*W_x(Jx)
         ENDDO
-        pol_y=COMPUTE_LEGENDRE_POLYNOMIALS(y_g, R_ZERO, Cart_domain%dy, Cart_domain%Py)
+        pol_y=COMPUTE_LEGENDRE_POLYNOMIALS(y_g, R_ZERO, Cart_domain%dy,&
+            Cart_domain%Py)
         
         DO Jy=1, Ng(3)
             pol_y2(:, Jy)=pol_y(Jy,:)*W_y(Jy)
@@ -1534,13 +1536,17 @@ CONTAINS
                         DO Jx=1, Ng(2)
                             DO Jz=1, Ng(1)
                                 z0=z_g(Jz, Iz)
-                                y0=(Iy-1)*Cart_domain%dy+y_g(Jy)-Cart_domain%Y_origin
-                                x0=(Ix-1)*Cart_domain%dx+x_g(Jx)-Cart_domain%X_origin
+                                y0=(Iy-1)*Cart_domain%dy&
+                                +y_g(Jy)-Cart_domain%Y_origin
+                                x0=(Ix-1)*Cart_domain%dx&
+                                    +x_g(Jx)-Cart_domain%X_origin
                                 CALL CALCULATE_FIELD_FOR_SITE_CART(PROJ, &
                                     x0, y0, z0, calc_F, F_data, E0)
                                 CALL CALCULATE_EXPANSION_COEFFICIENTS(Iz, &
-                                    Cart_domain%Pz, Cart_domain%Px, Cart_domain%Py, &
-                                    pol_z2(:, Jz, Iz), pol_x2(:, Jx), pol_y2(:, Jy),&
+                                    Cart_domain%Pz, Cart_domain%Px,&
+                                    Cart_domain%Py, &
+                                    pol_z2(:, Jz, Iz), pol_x2(:, Jx),&
+                                    pol_y2(:, Jy),&
                                     E0, E(:,:,:,:,:, Ix, Iy) )
                             ENDDO
                         ENDDO
@@ -1552,7 +1558,8 @@ CONTAINS
         !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
-    SUBROUTINE CALCULATE_EXPANSION_COEFFICIENTS(Iz, Pz, Px, Py, az, ax, ay, E0, E )
+    SUBROUTINE CALCULATE_EXPANSION_COEFFICIENTS(Iz, Pz, Px, Py, az, ax,&
+            ay, E0, E )
         INTEGER, INTENT(IN) :: Iz, Pz, Px, Py
         REAL(DP), INTENT(IN) :: az(0:), ax(0:), ay(0:)
         COMPLEX(DP), INTENT(IN) :: E0(3)

@@ -297,7 +297,8 @@ CONTAINS
 
         DO I_n=1, SIZE(run_data_prev%NIE_DATA)
 
-            CALL LOAD_RUN_INPUT_FOR_NESTED(run_data_prev, I_n, mpi, run_data)
+            CALL LOAD_RUN_INPUT_FOR_NESTED(run_data_prev, I_n, mpi,&
+                run_data)
 
             IF ( .NOT. run_data%solver%SPHERICAL) THEN
                 CALL INIT_PGIEM2G(.TRUE.)
@@ -425,9 +426,12 @@ CONTAINS
             CALL PREPARE_E_BKG_ADD_SPH(run_data_prev, run_data, &
                 dsig_orig,  I_n, mpi,&
                 SRC_HASH,  results_prev, NIE_currents)
+        ELSEIF (run_data_prev%solver%SPHERICAL) THEN
+            CALL PREPARE_E_BKG_ADD_SPH_TO_CART(run_data_prev, run_data, &
+                dsig_orig, I_n, mpi,  SRC_HASH,  results_prev, NIE_currents)
         ELSE
-            CALL PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, I_n, mpi,&
-                SRC_HASH,  results_prev, NIE_currents)
+            CALL PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, &
+               dsig_orig, I_n, mpi,  SRC_HASH,  results_prev, NIE_currents)
         ENDIF
 
 
@@ -476,7 +480,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: SRC_HASH
         TYPE(CURRENTS_CONTAINER),  INTENT(INOUT) :: NIE_Currents(:)
 
-        INTEGER ::  I_src, Ns, Icmp
+        INTEGER ::  I_src, Ns
 
         Ns=SIZE(run_data_prev%Sources)
         DO I_src=1, Ns
@@ -493,11 +497,8 @@ CONTAINS
 #define E_nested
 #ifdef E_nested
             NIE_Currents(I_src)%is_J=.TRUE.
-            DO Icmp=E_THETA, E_R
-                NIE_Currents(I_src)%J_ext_sph(:, :, Icmp, :)=&
-                    NIE_Currents(I_src)%J_ext_sph(:, :, Icmp, :)&
-                    *dsig_orig
-            ENDDO
+            CALL E_FIELD_TO_ANOM_CURRENT_SPH(&
+                NIE_Currents(I_src)%J_ext_sph, dsig_orig)
 #endif
 
 
@@ -527,9 +528,10 @@ CONTAINS
         ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, I_n, mpi,&
-            SRC_HASH,  results_prev, NIE_currents)
+    SUBROUTINE PREPARE_E_BKG_ADD_CART(run_data_prev, run_data, dsig_orig, &
+            I_n, mpi,  SRC_HASH,  results_prev, NIE_currents)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev, run_data
+        REAL(DP), INTENT(IN) :: dsig_orig(:, :, :)
         INTEGER, INTENT(IN) :: I_n
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
         TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
@@ -555,6 +557,11 @@ CONTAINS
                 run_data%CART_Anomaly, &
                 field_sm,&
                 mpi, NIE_Currents(I_src)%J_ext_cart)
+#ifdef E_nested
+            NIE_Currents(I_src)%is_J=.TRUE.
+            CALL E_FIELD_TO_ANOM_CURRENT_CART(&
+                NIE_Currents(I_src)%J_ext_cart, dsig_orig)
+#endif
 
             CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
                 results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_cart)
@@ -586,13 +593,175 @@ CONTAINS
 
         ENDDO
     ENDSUBROUTINE
+    SUBROUTINE PREPARE_E_BKG_ADD_SPH_TO_CART(run_data_prev, run_data, &
+           dsig_orig,  I_n,  mpi,  SRC_HASH,  results_prev, NIE_currents)
+        TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev, run_data
+        REAL(DP), INTENT(IN) :: dsig_orig(:, :, :)
+        INTEGER, INTENT(IN) :: I_n
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        TYPE(FIELDS_TREE),  INTENT(INOUT) :: results_prev
+        INTEGER, INTENT(IN) :: SRC_HASH
+        TYPE(CURRENTS_CONTAINER), ALLOCATABLE, INTENT(INOUT) :: NIE_Currents(:)
 
-    SUBROUTINE E_FIELD_TO_CURRENT_CART(EJ_field, dsig)
-        COMPLEX(DP), INTENT(INOUT) :: EJ_field(:,:,:,:,:,:,:)
+        INTEGER ::  I_src, Ns
+        TYPE(PROJ_SUB ) :: PROJ
+        TYPE(PROJ_DATA_TYPE) :: pr_data
+
+        Ns=SIZE(run_data_prev%Sources)
+        DO I_src=1, Ns
+            IF (SRC_HASH >0 .AND. GET_OP_HASH(run_data, I_src)/=SRC_HASH) CYCLE
+            
+
+            CALL LOAD_PROJ_DATA(run_data%input_data, pr_data)
+            IF (.NOT. ALLOCATED(pr_data%name)) THEN
+                CALL LOAD_PROJ_DATA(run_data_prev%input_data, pr_data)
+            ENDIF
+            CALL READ_PROJECTION_DATA(pr_data, PROJ)
+            IF (ABS(PROJ%add_data(1)) <TINY(R_ZERO)) THEN
+                PROJ%add_data(1)=run_data_prev%bkg_sph%MainSphereRadius
+            ENDIF
+            
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, &
+                NIE_Currents(I_src)%J_ext_cart)
+            
+            CALL PROJECT_J_EXT_IN_RIM_SPH_TO_CART(&
+                run_data_prev%NIE_DATA(I_n), &
+                run_data%CART_Anomaly, PROJ, &
+                results_prev%fields(I_src)%Nested(I_n)%J_loc_sph, &
+                mpi, &
+                NIE_Currents(I_src)%J_ext_cart)
+
+            NIE_Currents(I_src)%is_J=.TRUE.
+            CALL E_FIELD_TO_ANOM_CURRENT_CART(&
+                NIE_Currents(I_src)%J_ext_cart, dsig_orig)
+
+            CALL ALLOCATE_FIELD_FOR_DOMAIN(run_data%CART_Anomaly, &
+                results_prev%Nested_Fields(I_n)%fields(I_src)%&
+                E_bkg_add_cart)
+
+            CALL CALCULATE_RHS_ADD_FOR_NIE_SPH_TO_CART(&
+                run_data_prev%NIE_DATA(I_n), &
+                run_data%CART_Anomaly, PROJ, &
+                results_prev%fields(I_src)%Nested(I_n)%sig_b,&
+                results_prev%fields(I_src)%Nested(I_n)%E_rhs_sph, &
+                mpi, &
+                results_prev%Nested_Fields(I_n)%fields(I_src)%&
+                E_bkg_add_cart)
+
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_RHS_ADD_FOR_NIE_SPH_TO_CART(&
+            NIE_domain, Anomaly, PROJ, sig_b,  F_in,&
+            mpi, E_out)
+        TYPE(S2S_NIE_DATA_TYPE), TARGET, INTENT(IN) :: NIE_domain
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        COMPLEX(DP), INTENT(IN) :: F_in(:, :, :,:)
+        COMPLEX(DP), INTENT(IN) :: sig_b(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
+
+        TYPE (INTERPOLATE_SPH_TYPE), TARGET :: interp_data
+        CLASS(*), POINTER :: p
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_interp
+        INTEGER :: Ng(3)
+        
+        CALL PREPARE_INTERPOLANT_FOR_SPH_TO_CART(NIE_domain, F_in,&
+            sig_b, mpi, interp_data)
+
+        Ng(1)=MAX(Anomaly%Pz+2, 2)
+        Ng(2)=MAX(Anomaly%Px+2, 2)
+        Ng(3)=MAX(Anomaly%Py+2, 2)
+        
+        p=>interp_data
+        
+        p_calc_interp=>CALCULATE_FIELD_BY_INTERP_SHS_POL_WRP
+        CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
+            p_calc_interp, p, Ng, E_out)
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE PROJECT_J_EXT_IN_RIM_SPH_TO_CART(&
+            NIE_domain, Anomaly, PROJ,  F_in,&
+            mpi, E_out)
+        TYPE(S2S_NIE_DATA_TYPE), TARGET, INTENT(IN) :: NIE_domain
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        TYPE(PROJ_SUB), INTENT(IN) :: PROJ
+        COMPLEX(DP), INTENT(IN) :: F_in(:, :, :,:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
+
+        TYPE (INTERPOLATE_SPH_TYPE), TARGET :: interp_data
+        CLASS(*), POINTER :: p
+        PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_interp
+        INTEGER :: Ng(3), S(4), Nphi1, Nphi2
+        S=SHAPE(F_in)
+        S(4)=NIE_domain%Nphi_loc_plus_dom(2)&
+            -NIE_domain%Nphi_loc_plus_dom(1)+1
+
+        ALLOCATE(interp_data%F_interp(S(1), S(2), S(3), S(4), 1, 1, 1))
+
+        Nphi1=MAX(NIE_domain%SPH_Main_Domain%Nphi_loc(1),&
+            NIE_domain%Nphi_loc_plus_dom(1))
+        
+        Nphi2=MIN(NIE_domain%SPH_Main_Domain%Nphi_loc(2),&
+            NIE_domain%Nphi_loc_plus_dom(2))
+        Nphi1=Nphi1-NIE_domain%Nphi_loc_plus_dom(1)+1
+        Nphi2=Nphi2-NIE_domain%Nphi_loc_plus_dom(1)+1
+        
+        interp_data%F_interp=C_ZERO
+        IF (Nphi2>=Nphi1) THEN
+            interp_data%F_interp(:, :, :, Nphi1 : Nphi2, 1, 1, 1)= F_in
+        ENDIF
+    
+        CALL GET_ARRAY_SUM(interp_data%F_interp(:, :, :, :, 1, 1, 1), &
+            mpi)
+
+        Ng(1)=MAX(Anomaly%Pz+2, 2)
+        Ng(2)=MAX(Anomaly%Px+2, 2)
+        Ng(3)=MAX(Anomaly%Py+2, 2)
+        
+        p=>interp_data
+        
+        p_calc_interp=>CALCULATE_FIELD_BY_INTERP_SHS_PWC_WRP
+        CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
+            p_calc_interp, p, Ng, E_out)
+
+    ENDSUBROUTINE
+    
+    SUBROUTINE E_FIELD_TO_ANOM_CURRENT_SPH(EJ_field, dsig)
+        COMPLEX(DP), INTENT(INOUT) :: EJ_field(:,:,:,:)
         REAL(DP), INTENT(IN) :: dsig(:, :, :)
+        INTEGER :: Iy, Ix, Iz, Ic
+        DO Iy=1, SIZE(EJ_field, 4)
+            DO Ic=1, SIZE(EJ_field, 3)
+                DO Ix=1, SIZE(EJ_field, 2)
+                    DO Iz=1, SIZE(EJ_field, 1)
+                        EJ_field(Iz, Ix, Ic ,Iy)=&
+                            EJ_field(Iz, Ix, Ic, Iy)*dsig(Iz, Ix, Iy)
+                    ENDDO
+                ENDDO
+            ENDDO
+        ENDDO
     ENDSUBROUTINE
 
-    SUBROUTINE REDISTRIBUTE_FOR_NESTED_CART(NIE_domain,  field_in, mpi, field_out, P_out)
+    SUBROUTINE E_FIELD_TO_ANOM_CURRENT_CART(EJ_field, dsig)
+        COMPLEX(DP), INTENT(INOUT) :: EJ_field(:,:,:,:,:,:,:)
+        REAL(DP), INTENT(IN) :: dsig(:, :, :)
+        INTEGER :: Iy, Ix, Iz
+        DO Iy=1, SIZE(EJ_field, 7)
+            DO Ix=1, SIZE(EJ_field, 6)
+                DO Iz=1, SIZE(EJ_field, 1)
+                    EJ_field(Iz, :, :, :, :, Ix, Iy)=&
+                        EJ_field(Iz, :, :, :, :, Ix, Iy)*dsig(Iz, Ix, Iy)
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+
+    SUBROUTINE REDISTRIBUTE_FOR_NESTED_CART(NIE_domain,  field_in, mpi,&
+            field_out, P_out)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         COMPLEX(DP), INTENT(IN) :: field_in(NIE_domain%Nr_loc_plus_dom(1):,&
             :, 0:, 0:, 0:,  NIE_domain%Ntheta_loc_plus_dom(1):, :)
@@ -633,12 +802,17 @@ CONTAINS
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
         REAL(DP), INTENT(INOUT) :: dsig_orig(:, :, :)
+        
+        dsig_orig=R_ZERO
         IF (run_data%solver%SPHERICAL) THEN
             CALL SET_BKG_COND_TO_SIGA_IN_RIM_SPH(NIE_domain, run_data, &
                 dsig_orig)
-        ELSE
+        ELSEIF ( ALLOCATED(NIE_domain%Cart_Main_Domain)) THEN
             CALL SET_BKG_COND_TO_SIGA_IN_RIM_CART(NIE_domain, run_data, &
                 dsig_orig)
+        ELSE
+            CALL SET_BKG_COND_TO_SIGA_IN_RIM_SPH_TO_CART(NIE_domain, &
+                run_data,  dsig_orig)
         ENDIF
     ENDSUBROUTINE
 
@@ -688,7 +862,32 @@ CONTAINS
                     x=(Ix-1)*Anomaly%dx+Anomaly%dx*R_HALF-Anomaly%X_origin
                     DO Iz=1, Anomaly%Nz
                         z=SUM(Anomaly%z(Iz-1:Iz))/R_TWO
-                        IF ( .NOT. INSIDE_LOCAL_DOMAIN(NIE_domain,z, x, y)) THEN
+                        IF ( .NOT. INSIDE_LOCAL_DOMAIN(NIE_domain, z, x, y)) THEN
+                            dsig_orig(Iz, Ix, Iy) = &
+                                run_data%siga(Iz, Ix, Iy) - sigb(Iz)
+                            run_data%siga(Iz, Ix, Iy)=sigb(Iz)
+                        ENDIF
+                    ENDDO
+                ENDDO
+            ENDDO
+        END ASSOCIATE
+    ENDSUBROUTINE
+    
+    SUBROUTINE SET_BKG_COND_TO_SIGA_IN_RIM_SPH_TO_CART(NIE_domain, &
+            run_data,  dsig_orig)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        TYPE(RUN_INPUT) , INTENT(INOUT) :: run_data
+        REAL(DP), INTENT(INOUT) :: dsig_orig(:, :, &
+            run_data%Cart_Anomaly%Ny_loc(1):)
+        INTEGER :: Iz, Ix, Iy
+        REAL(DP), ALLOCATABLE :: sigb(:)
+        ASSOCIATE(Anomaly=>run_data%CART_Anomaly)
+            CALL GET_SIGB_FOR_ANOMALY(run_data%work_bkg, Anomaly, sigb)
+            DO Iy=Anomaly%Ny_loc(1),  Anomaly%Ny_loc(2)
+                DO Ix=1, Anomaly%Nx
+                    DO Iz=1, Anomaly%Nz
+                        IF ( .NOT. INSIDE_LOCAL_DOMAIN(NIE_domain, &
+                            run_data%CART_Anomaly, Iz, Ix, Iy)) THEN
                             dsig_orig(Iz, Ix, Iy) = &
                                 run_data%siga(Iz, Ix, Iy) - sigb(Iz)
                             run_data%siga(Iz, Ix, Iy)=sigb(Iz)
@@ -700,7 +899,9 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PWC_PROJECT_AND_REDISTRIBUTE(NIE_domain, Anomaly, field_in, mpi, field_out)
+
+    SUBROUTINE PWC_PROJECT_AND_REDISTRIBUTE(NIE_domain, Anomaly, field_in,&
+            mpi, field_out)
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
         TYPE (SPH_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         COMPLEX(DP), INTENT(IN) :: field_in(:,:,:,:)
@@ -999,7 +1200,8 @@ CONTAINS
             NIE_domain%Nphi_loc(1):NIE_domain%Nphi_loc(2)))
 
         Nphi2(1)=NIE_domain%Nphi_rim(1)+1
-        Nphi2(2)=NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)&
+        Nphi2(2)=NIE_domain%Nphi_loc_plus_dom(2)-&
+            NIE_domain%Nphi_loc_plus_dom(1)&
             -NIE_domain%Nphi_rim(2)+1
         CALL REBALANCE_ARRAY_SUBSECTION(field_in(&
             NIE_domain%Nr_loc_dom(1):NIE_domain%Nr_loc_dom(2), &
@@ -1023,7 +1225,7 @@ CONTAINS
         IF (mpi%me==0) THEN
             IF (mpi%comm_size/=1) THEN
                 ALLOCATE(TMP(SIZE(field_out, 1), SIZE(field_out,2), &
-                    & E_THETA:E_R, Nphi+ Kphi*Nie_domain%Nphi_rim(1) ))
+                    & E_THETA:E_R, Nphi+ Kphi*NIE_domain%Nphi_rim(1) ))
             ELSE
                 ALLOCATE(TMP(SIZE(field_out, 1), SIZE(field_out,2), &
                     & E_THETA:E_R, Anomaly%Nphi ))
@@ -1047,7 +1249,7 @@ CONTAINS
         ENDIF
 
         DO Iphi=Lphi2(1), Lphi2(2)
-            Jphi=Iphi-Lphi2(1)+1+Kphi*(Nie_domain%Nphi_loc(1)-1)
+            Jphi=Iphi-Lphi2(1)+1+Kphi*(NIE_domain%Nphi_loc(1)-1)
             Jphi=Jphi+Kphi*Nie_domain%Nphi_rim(1)
             DO Itheta=1, SIZE(field_out,2)
                 DO Ir=1, SIZE(field_out,1)
@@ -2181,6 +2383,7 @@ CONTAINS
 
             CALL ALLOCATE_E_LOC_PLUS_DOM_SPH(run_data, I_nested,  J_out)
 
+#ifndef E_nested
             DO Iphi=Nphi1, Nphi2
                 DO  Ic=E_THETA, E_R
                     DO Itheta=Ntheta(1), Ntheta(2) 
@@ -2191,18 +2394,26 @@ CONTAINS
                                 J_out(Ir, Itheta, Ic, Iphi)=C_ZERO
                             ELSE 
                                 J_out(Ir, Itheta, Ic, Iphi)=&
-#ifndef E_nested
                                     E_in(Ir, Itheta, Ic, Iphi)&
                                     *GET_DSIG(A2A_OP, Ir, Itheta, Iphi)
-#else
-                                    E_in(Ir, Itheta, Ic, Iphi)
-#endif
                             ENDIF
                         ENDDO
                     ENDDO
                 ENDDO
             ENDDO
 
+#else
+            DO Iphi=Nphi1, Nphi2
+                DO  Ic=E_THETA, E_R
+                    DO Itheta=Ntheta(1), Ntheta(2) 
+                        DO Ir=Nr(1), Nr(2)
+                            J_out(Ir, Itheta, Ic, Iphi)=&
+                                E_in(Ir, Itheta, Ic, Iphi)
+                        ENDDO
+                    ENDDO
+                ENDDO
+            ENDDO
+#endif
         END ASSOCIATE
     ENDSUBROUTINE
 
@@ -2251,9 +2462,17 @@ CONTAINS
                                 DO Jx=0, UBOUND(E_in,4)
                                     DO Jz=0, UBOUND(E_in,3)
                                         DO  Ic=E_THETA, E_R
-                                            J_out(Iz, Ic, Jz, Jx, Jy,  Ix, Iy)=&
+#ifndef E_nested
+                                            J_out(Iz, Ic, Jz, Jx, Jy,&
+                                                Ix, Iy)=&
                                                 E_in(Iz, Ic, Jz, Jx, Jy, &
                                                 Ix, Iy)*dsig
+#else
+                                            J_out(Iz, Ic, Jz, Jx, Jy,&
+                                                Ix, Iy)=&
+                                                E_in(Iz, Ic, Jz, Jx, Jy, &
+                                                Ix, Iy)
+#endif
                                         ENDDO
                                     ENDDO
                                 ENDDO

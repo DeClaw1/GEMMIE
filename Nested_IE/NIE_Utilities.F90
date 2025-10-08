@@ -8,7 +8,7 @@ MODULE NIE_UTILITIES
     USE LEGENDRE_POLYNOMIALS
     USE CARTESIAN_DATA_TYPES
     USE CTL_TYPES_MODULE
-    USE ARRAYS_UTILITIES    
+    USE ARRAYS_UTILITIES   
     IMPLICIT NONE
     PRIVATE
 
@@ -16,6 +16,7 @@ MODULE NIE_UTILITIES
     INTERFACE INSIDE_LOCAL_DOMAIN
         MODULE PROCEDURE INSIDE_LOCAL_DOMAIN_COORDS
         MODULE PROCEDURE INSIDE_LOCAL_DOMAIN_COARSE_GRID
+        MODULE PROCEDURE INSIDE_LOCAL_DOM_SPH_TO_CART
     ENDINTERFACE
 
     INTERFACE INSIDE_RIM_DOMAIN
@@ -27,6 +28,10 @@ MODULE NIE_UTILITIES
         MODULE PROCEDURE ARE_CONSISTED_DOMAINS_SPH
     ENDINTERFACE
 
+    TYPE INTERPOLATE_SPH_TYPE
+        TYPE(S2S_NIE_DATA_TYPE), POINTER :: NIE_domain
+        COMPLEX(DP), ALLOCATABLE :: F_interp(:, :, :, :, :, :, :)
+    ENDTYPE
 
     PUBLIC :: INSIDE_LOCAL_DOMAIN
     PUBLIC :: INSIDE_RIM_DOMAIN
@@ -50,6 +55,11 @@ MODULE NIE_UTILITIES
     PUBLIC :: SMOOTH_ALONG_X
     PUBLIC :: SMOOTH_ALONG_Y
     PUBLIC :: SMOOTH_ALONG_Z
+
+    PUBLIC :: INTERPOLATE_SPH_TYPE
+    PUBLIC :: PREPARE_INTERPOLANT_FOR_SPH_TO_CART
+    PUBLIC :: CALCULATE_FIELD_BY_INTERP_SHS_PWC_WRP
+    PUBLIC :: CALCULATE_FIELD_BY_INTERP_SHS_POL_WRP
 CONTAINS
 
     PURE FUNCTION INSIDE_LOCAL_DOMAIN_COORDS(NIE, z, x ,y) RESULT(RES)
@@ -141,6 +151,41 @@ CONTAINS
         RES= Iphi<=NIE%Nphi_loc_dom(2) .AND. RES 
 
     ENDFUNCTION
+    PURE FUNCTION INSIDE_LOCAL_PLUS_DOMAIN_COARSE_GRID(NIE, Ir, Itheta, Iphi) RESULT(RES)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
+        INTEGER, INTENT(IN) :: Ir, Itheta, Iphi
+        LOGICAL :: RES
+
+        RES= Ir>=NIE%Nr_loc_plus_dom(1) 
+        RES= Ir<=NIE%Nr_loc_plus_dom(2) .AND. RES 
+
+        RES= Itheta>=NIE%Ntheta_loc_plus_dom(1) .AND. RES 
+        RES= Itheta<=NIE%Ntheta_loc_plus_dom(2) .AND. RES 
+
+        RES= Iphi>=NIE%Nphi_loc_plus_dom(1) .AND. RES
+        RES= Iphi<=NIE%Nphi_loc_plus_dom(2) .AND. RES 
+
+    ENDFUNCTION
+    
+    PURE FUNCTION INSIDE_LOCAL_DOM_SPH_TO_CART(NIE, Anomaly, &
+            Iz, Ix, Iy) RESULT(RES)
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
+        TYPE (CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
+        INTEGER, INTENT(IN) :: Iz, Ix, Iy
+        LOGICAL :: RES
+
+        RES= Iz >= NIE%Nz_rim(1)+1 
+        RES= Iz <= Anomaly%Nz-NIE%Nz_rim(2) .AND. RES 
+
+        RES= Ix >= NIE%Nx_rim(1)+1 
+        RES= Ix <= Anomaly%Nx-NIE%Nx_rim(2) .AND. RES 
+
+        RES= Iy >= NIE%Ny_rim(1)+1 
+        RES= Iy <= Anomaly%Nz-NIE%Ny_rim(2) .AND. RES 
+
+
+    ENDFUNCTION
+
 
     FUNCTION R_COORD_IN_MAIN_DOMAIN(NIE, r) RESULT(RES) 
         TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE
@@ -336,9 +381,12 @@ CONTAINS
         theta_main=NIE_domain%SPH_Main_domain%thetas(Itheta-1:Itheta)
         phi_main=NIE_domain%SPH_Main_domain%phis(Iphi-1:Iphi)
 
-        Wr=GET_PROJECTION_COEFFS(r(1), r(2),r_main(1), r_main(2), NIE_domain%P_INTERP, 0)
-        Wtheta=GET_PROJECTION_COEFFS(theta(1), theta(2), theta_main(1), theta_main(2), NIE_domain%P_INTERP, 0)
-        Wphi=GET_PROJECTION_COEFFS(phi(1), phi(2), phi_main(1), phi_main(2), NIE_domain%P_INTERP, 0)
+        Wr=GET_PROJECTION_COEFFS(r(1), r(2),r_main(1), r_main(2), &
+            NIE_domain%P_INTERP, 0)
+        Wtheta=GET_PROJECTION_COEFFS(theta(1), theta(2), theta_main(1),&
+            theta_main(2), NIE_domain%P_INTERP, 0)
+        Wphi=GET_PROJECTION_COEFFS(phi(1), phi(2), phi_main(1), phi_main(2),&
+            NIE_domain%P_INTERP, 0)
 
         Ir=Ir-NIE_domain%Nr_loc_dom(1)+1
         Itheta=Itheta-NIE_domain%Ntheta_loc_dom(1)+1
@@ -349,7 +397,8 @@ CONTAINS
             DO Jphi=0, NIE_domain%P_INTERP
                 DO Jtheta=0, NIE_domain%P_INTERP
                     DO Jr=0, NIE_domain%P_INTERP
-                        RES(Jc)=RES(Jc)+F(Jr, Ir, Jtheta, Itheta, Jphi, Iphi, Jc)&
+                        RES(Jc)=RES(Jc)+F(Jr, Ir, Jtheta, Itheta, Jphi,&
+                            Iphi, Jc)&
                             *Wr(Jr, 0)*Wtheta(Jtheta,0)*Wphi(Jphi,0)
                     ENDDO
                 ENDDO
@@ -374,8 +423,8 @@ CONTAINS
         DO Ic=E_THETA, E_R
             F_out(0,:,0,:,0,:, Ic)=F_in(&
                 NIE_domain%Nr_loc_dom(1):NIE_domain%Nr_loc_dom(2),&
-                NIE_domain%Ntheta_loc_dom(1):NIE_domain%Ntheta_loc_dom(2),Ic, &
-                NIE_domain%Nphi_loc(1):NIE_domain%Nphi_loc(2))
+                NIE_domain%Ntheta_loc_dom(1):NIE_domain%Ntheta_loc_dom(2), &
+                Ic, NIE_domain%Nphi_loc(1):NIE_domain%Nphi_loc(2))
         ENDDO
 
         CALL SMOOTH_ALONG_R(NIE_domain, F_out(:,:,:,:,:,:, E_THETA)) 
@@ -776,5 +825,142 @@ CONTAINS
             ENDDO
         ENDDO
     ENDSUBROUTINE
+    
 
+    SUBROUTINE PREPARE_INTERPOLANT_FOR_SPH_TO_CART(NIE_domain, F_in,&
+            sig_b, mpi, interp_data)
+        TYPE(S2S_NIE_DATA_TYPE), TARGET, INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(IN) :: F_in(:, :, :,:)
+        COMPLEX(DP), INTENT(IN) :: sig_b(:)
+        TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
+        TYPE (INTERPOLATE_SPH_TYPE), INTENT(INOUT) :: interp_data
+        COMPLEX(DP), ALLOCATABLE :: F_tmp(:,:,:,:,:,:,:)
+        INTEGER :: Ic
+        interp_data%NIE_domain=>NIE_domain
+
+        ALLOCATE(F_tmp(0:NIE_domain%P_INTERP, &
+            NIE_domain%Nr_loc_dom(1): NIE_domain%Nr_loc_dom(2), &
+            0:NIE_domain%P_INTERP,&
+            NIE_domain%Ntheta_loc_dom(1): NIE_domain%Ntheta_loc_dom(2), &
+            0:NIE_domain%P_INTERP,&
+            NIE_domain%Nphi_loc(1): NIE_domain%Nphi_loc(2), E_THETA:E_R))
+        CALL PREPARE_INTERPOLANT(NIE_domain, F_in, sig_b, mpi, F_tmp)
+
+        ALLOCATE(interp_data%F_interp(&
+            0:NIE_domain%P_INTERP, &
+            NIE_domain%Nr_loc_dom(1): NIE_domain%Nr_loc_dom(2), &
+            0:NIE_domain%P_INTERP,&
+            NIE_domain%Ntheta_loc_dom(1): NIE_domain%Ntheta_loc_dom(2), &
+            0:NIE_domain%P_INTERP,&
+            NIE_domain%Nphi_loc_dom(1): NIE_domain%Nphi_loc_dom(2),&
+            E_THETA:E_R))
+
+        DO Ic=E_THETA, E_R
+            interp_data%F_interp(:, :, :, :, :,&
+                NIE_domain%Nphi_loc(1): NIE_domain%Nphi_loc(2), Ic)=&
+                F_tmp(:, :, :, :, :, :, Ic)
+            CALL GATHER_ARRAY(interp_data%F_interp(:, :, :, :, :, :, Ic), &
+                mpi)
+        ENDDO
+        DEALLOCATE(F_tmp)
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_FIELD_BY_INTERP_SHS_POL_WRP(theta, phi, r, p, F)
+        REAL(DP), INTENT(IN) :: theta, phi, r
+        CLASS(*), POINTER, INTENT(IN) :: p
+        COMPLEX(DP), INTENT(INOUT) :: F(3)
+        SELECTTYPE(p)
+            TYPE IS (INTERPOLATE_SPH_TYPE)
+                CALL CALCULATE_FIELD_BY_INTERP_POL_SHS(theta, phi, r, &
+                   p%NIE_domain, p%F_interp, F)
+        ENDSELECT
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_FIELD_BY_INTERP_SHS_PWC_WRP(theta, phi, r, p, F)
+        REAL(DP), INTENT(IN) :: theta, phi, r
+        CLASS(*), POINTER, INTENT(IN) :: p
+        COMPLEX(DP), INTENT(INOUT) :: F(3)
+        SELECTTYPE(p)
+            TYPE IS (INTERPOLATE_SPH_TYPE)
+                CALL CALCULATE_FIELD_BY_INTERP_PWC_SHS(theta, phi, r, &
+                   p%NIE_domain, p%F_interp(:, :, :, :, 1,1,1), F)
+        ENDSELECT
+    ENDSUBROUTINE
+
+    SUBROUTINE CALCULATE_FIELD_BY_INTERP_POL_SHS(theta, phi, r, NIE_domain, &
+           F_interp,  F_out)
+        REAL(DP), INTENT(IN) :: theta, phi, r
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(IN) :: F_interp(:, :, :, :, :, :, :)
+        COMPLEX(DP), INTENT(INOUT) :: F_out(3)
+        COMPLEX(DP) :: Leg_Coeffs_tp(SIZE(F_interp,3), SIZE(F_interp, 5))
+        COMPLEX(DP) :: Leg_Coeffs_p(SIZE(F_interp,3))
+        REAL(DP) :: r_main(2), theta_main(2), phi_main(2) 
+        INTEGER :: Ir, Itheta, Iphi
+        INTEGER :: Jc, Jtheta, Jphi
+
+        F_out=C_ZERO
+        IF (.NOT. INSIDE_LOCAL_DOMAIN_COORDS_SPH(&
+            NIE_domain, r, theta, phi)) RETURN
+
+        Ir=R_COORD_IN_MAIN_DOMAIN(NIE_domain, r)
+        Itheta=THETA_COORD_IN_MAIN_DOMAIN(NIE_domain, theta)
+        Iphi=PHI_COORD_IN_MAIN_DOMAIN(NIE_domain, phi)
+    
+        r_main=NIE_domain%SPH_Main_domain%r(Ir-1:Ir)
+        theta_main=NIE_domain%SPH_Main_domain%thetas(Itheta-1:Itheta)
+        phi_main=NIE_domain%SPH_Main_domain%phis(Iphi-1:Iphi)
+
+        Ir=Ir-NIE_domain%Nr_loc_dom(1)+1
+        Itheta=Itheta-NIE_domain%Ntheta_loc_dom(1)+1
+        Iphi=Iphi-NIE_domain%Nphi_loc_dom(1)+1
+
+                                
+        F_out=C_ZERO
+        DO Jc=E_THETA, E_R
+            DO Jphi=1, SIZE(F_interp, 5)
+                DO Jtheta=1, SIZE(F_interp, 3)
+                    Leg_Coeffs_tp(Jtheta, Jphi)=&
+                        COMPUTE_LEGENDRE_BASED_POLYNOMIAL(&
+                        F_interp(:, Ir, Jtheta, Itheta, Jphi,&
+                        Iphi, Jc), r, r_main(1), r_main(2))
+                ENDDO
+                Leg_Coeffs_p(Jphi)=&
+                    COMPUTE_LEGENDRE_BASED_POLYNOMIAL(&
+                    Leg_Coeffs_tp(:, Jphi), theta, &
+                    theta_main(1), theta_main(2))
+            ENDDO
+            F_out(Jc)=COMPUTE_LEGENDRE_BASED_POLYNOMIAL(&
+                Leg_Coeffs_p, phi, &
+                phi_main(1), phi_main(2))
+        ENDDO
+    ENDSUBROUTINE
+    
+    SUBROUTINE CALCULATE_FIELD_BY_INTERP_PWC_SHS(theta, phi, r, NIE_domain, &
+           F_in,  F_out)
+        REAL(DP), INTENT(IN) :: theta, phi, r
+        TYPE(S2S_NIE_DATA_TYPE), INTENT(IN) :: NIE_domain
+        COMPLEX(DP), INTENT(IN) :: F_in(:, :, :, :)
+        COMPLEX(DP), INTENT(INOUT) :: F_out(3)
+        REAL(DP) :: r_main(2), theta_main(2), phi_main(2) 
+        INTEGER :: Ir, Itheta, Iphi
+
+        F_out=C_ZERO
+        IF (.NOT. INSIDE_LOCAL_PLUS_DOMAIN_COORDS(&
+            NIE_domain, r, theta, phi)) RETURN
+
+        Ir=R_COORD_IN_MAIN_DOMAIN(NIE_domain, r)
+        Itheta=THETA_COORD_IN_MAIN_DOMAIN(NIE_domain, theta)
+        Iphi=PHI_COORD_IN_MAIN_DOMAIN(NIE_domain, phi)
+    
+        r_main=NIE_domain%SPH_Main_domain%r(Ir-1:Ir)
+        theta_main=NIE_domain%SPH_Main_domain%thetas(Itheta-1:Itheta)
+        phi_main=NIE_domain%SPH_Main_domain%phis(Iphi-1:Iphi)
+
+        Ir=Ir-NIE_domain%Nr_loc_plus_dom(1)+1
+        Itheta=Itheta-NIE_domain%Ntheta_loc_plus_dom(1)+1
+        Iphi=Iphi-NIE_domain%Nphi_loc_plus_dom(1)+1
+
+        F_out=F_in(Ir, Itheta, :, Iphi)                            
+    ENDSUBROUTINE
 ENDMODULE

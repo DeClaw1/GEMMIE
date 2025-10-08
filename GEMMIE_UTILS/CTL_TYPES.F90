@@ -82,6 +82,11 @@ MODULE  CTL_TYPES_MODULE
         INTEGER :: Nphi_loc_dom(2)=-1
         INTEGER :: Ntheta_loc_dom(2)=-1
         INTEGER :: Nr_loc_dom(2)=-1
+        
+        !---- Rim size in number of Cartesian cells for S2C ---!
+        INTEGER :: Nz_rim(2)=-1
+        INTEGER :: Nx_rim(2)=-1
+        INTEGER :: Ny_rim(2)=-1
 
         !------------- FOR DISTRIBUTED STORAGE -------------!
 

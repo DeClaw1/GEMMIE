@@ -656,7 +656,8 @@ CONTAINS
             p_calc_SECS, p, Ng, E_out)
     ENDSUBROUTINE
     
-    SUBROUTINE CALCULATE_RHS_FOR_IE_SHS_SRC_CART(bkg, Anomaly, PROJ, external_coeffs,  E_out)
+    SUBROUTINE CALCULATE_RHS_FOR_IE_SHS_SRC_CART(bkg, Anomaly, PROJ, &
+            external_coeffs,  E_out)
         TYPE(BACKGROUND_TYPE),   INTENT(IN) :: bkg
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
@@ -680,7 +681,8 @@ CONTAINS
             SHS_1D%z, W)
         M=SIZE(SHS_1D%z)
 
-        CALL PREPARE_COEFFS_FOR_E_BY_SHS(N, M, qt_z, external_coeffs, SHS_1D)
+        CALL PREPARE_COEFFS_FOR_E_BY_SHS(N, M, qt_z,&
+            external_coeffs, SHS_1D)
         p=>SHS_1D
         DEALLOCATE(qt_z)
         p_calc_SHS=>CALCULATE_E_FIELD_BY_SHS_WRP

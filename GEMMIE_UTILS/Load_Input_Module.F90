@@ -1105,6 +1105,10 @@ CONTAINS
 
                     CALL SET_IF_DEFINED(tmp, "P interp", NIE_DATA%P_INTERP)
                     CALL SET_IF_DEFINED(tmp, "Interpolate", NIE_DATA%run_interp)
+                    
+                    CALL SET_IF_DEFINED(tmp, "Nz rim", NIE_DATA%Nz_rim)
+                    CALL SET_IF_DEFINED(tmp, "Nx rim", NIE_DATA%Nx_rim)
+                    CALL SET_IF_DEFINED(tmp, "Ny rim", NIE_DATA%Ny_rim)
                 END ASSOCIATE
             ENDDO
         END ASSOCIATE
@@ -2407,7 +2411,8 @@ CONTAINS
         Source%Currents_Data%CART_Source_Domain=&
             LOAD_CARTESIAN_DOMAIN_SHAPE(source_data, "Source Domain", mpi)
 
-        IF (ALLOCATED(Source%Currents_Data%J_ext_cart)) DEALLOCATE(Source%Currents_Data%J_ext_cart)
+        IF (ALLOCATED(Source%Currents_Data%J_ext_cart))&
+            DEALLOCATE(Source%Currents_Data%J_ext_cart)
         CALL FSON_DESTROY(source_data)
     ENDSUBROUTINE
 
@@ -2422,22 +2427,32 @@ CONTAINS
             CALL FSON_GET(proj_ptr, "Type", proj%name)
             IF (proj%name=="lcc" ) THEN
                 ALLOCATE(proj%params(5))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius", "Radius",  proj%params(1))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta1", "Theta 1",  proj%params(2))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta2", "Theta 2",  proj%params(3))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(4))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(5), Phi_th)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius",&
+                    "Radius",  proj%params(1))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta1",&
+                    "Theta 1",  proj%params(2))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta2",&
+                    "Theta 2",  proj%params(3))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0",&
+                    "Theta 0",  proj%params(4))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0",&
+                    "Phi 0",  proj%params(5), Phi_th)
                 proj%params(2:5)=DEG2RAD(proj%params(2:5))
             ELSEIF (proj%name=="tm" ) THEN 
                 ALLOCATE(proj%params(4)) 
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius", "Radius",  proj%params(1))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0", "Theta 0",  proj%params(2))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0", "Phi 0",  proj%params(3), Phi_th)
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Radius",&
+                    "Radius",  proj%params(1))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Theta0",&
+                    "Theta 0",  proj%params(2))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "Phi0",&
+                    "Phi 0",  proj%params(3), Phi_th)
                 proj%params(2:3)=DEG2RAD(proj%params(2:3))
-                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "k0", "k0",  proj%params(4))
+                CALL GET_OR_STOP_IF_NOT_POSITIVE(proj_ptr, "k0",&
+                    "k0",  proj%params(4))
             ELSE
                 !TO AVOID DEPENDENCE OF USE_PROJ8
-                !          CALL LOGGER(" Only Lambert Conform Conic and Transverse Mercator projections are supported right now")
+                !          CALL LOGGER(" Only Lambert Conform Conic and &
+                !& Transverse Mercator projections are supported right now")
                 !          CALL FINALIZE_GEMMIE()
                 !         STOP
             ENDIF
