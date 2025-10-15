@@ -91,6 +91,7 @@ MODULE  CTL_TYPES_MODULE
         !------------- FOR DISTRIBUTED STORAGE -------------!
 
         INTEGER :: Nphi_loc(2)=-1
+        LOGICAL :: project_as_E=.TRUE.
         
         CHARACTER(len=:), ALLOCATABLE :: NIE_input_file
 

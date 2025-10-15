@@ -494,12 +494,11 @@ CONTAINS
                 run_data%SPH_Anomaly,&
                 results_prev%fields(I_src)%Nested(I_n)%J_loc_sph,&
                 mpi, NIE_Currents(I_src)%J_ext_sph)
-#define E_nested
-#ifdef E_nested
-            NIE_Currents(I_src)%is_J=.TRUE.
-            CALL E_FIELD_TO_ANOM_CURRENT_SPH(&
-                NIE_Currents(I_src)%J_ext_sph, dsig_orig)
-#endif
+            IF (run_data_prev%NIE_DATA(I_n)%project_as_E) THEN
+                NIE_Currents(I_src)%is_J=.TRUE.
+                CALL E_FIELD_TO_ANOM_CURRENT_SPH(&
+                    NIE_Currents(I_src)%J_ext_sph, dsig_orig)
+            ENDIF
 
 
             CALL ALLOCATE_SAME_SHAPE(&
@@ -557,11 +556,11 @@ CONTAINS
                 run_data%CART_Anomaly, &
                 field_sm,&
                 mpi, NIE_Currents(I_src)%J_ext_cart)
-#ifdef E_nested
-            NIE_Currents(I_src)%is_J=.TRUE.
-            CALL E_FIELD_TO_ANOM_CURRENT_CART(&
-                NIE_Currents(I_src)%J_ext_cart, dsig_orig)
-#endif
+            IF (run_data_prev%NIE_DATA(I_n)%project_as_E) THEN
+                NIE_Currents(I_src)%is_J=.TRUE.
+                CALL E_FIELD_TO_ANOM_CURRENT_CART(&
+                    NIE_Currents(I_src)%J_ext_cart, dsig_orig)
+            ENDIF
 
             CALL ALLOCATE_SAME_SHAPE(results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_cart,&
                 results_prev%Nested_Fields(I_n)%fields(I_src)%E_bkg_add_cart)
@@ -2363,11 +2362,13 @@ CONTAINS
         COMPLEX(DP), ALLOCATABLE, INTENT(INOUT) :: J_out(:,:,:,:)
         INTEGER ::  Nphi1, Nphi2
         INTEGER :: Iphi, Ic, Itheta, Ir
+        LOGICAL :: proj_as_E
 
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
         IF (ALLOCATED(J_out)) DEALLOCATE(J_out)
 
+        proj_as_E=run_data%NIE_DATA(I_nested)%project_as_E
         ASSOCIATE(Nr=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
                 Ntheta=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom, &
                 Nr_loc=>run_data%NIE_DATA(I_nested)%Nr_loc_dom,&
@@ -2383,37 +2384,37 @@ CONTAINS
 
             CALL ALLOCATE_E_LOC_PLUS_DOM_SPH(run_data, I_nested,  J_out)
 
-#ifndef E_nested
-            DO Iphi=Nphi1, Nphi2
-                DO  Ic=E_THETA, E_R
-                    DO Itheta=Ntheta(1), Ntheta(2) 
-                        DO Ir=Nr(1), Nr(2)
-                            IF (INSIDE_LOCAL_DOMAIN(&
-                                run_data%NIE_DATA(I_nested), Ir,&
-                                Itheta, Iphi)) THEN
-                                J_out(Ir, Itheta, Ic, Iphi)=C_ZERO
-                            ELSE 
-                                J_out(Ir, Itheta, Ic, Iphi)=&
-                                    E_in(Ir, Itheta, Ic, Iphi)&
-                                    *GET_DSIG(A2A_OP, Ir, Itheta, Iphi)
-                            ENDIF
+            IF ( .NOT. proj_as_E) THEN
+                DO Iphi=Nphi1, Nphi2
+                    DO  Ic=E_THETA, E_R
+                        DO Itheta=Ntheta(1), Ntheta(2) 
+                            DO Ir=Nr(1), Nr(2)
+                                IF (INSIDE_LOCAL_DOMAIN(&
+                                    run_data%NIE_DATA(I_nested), Ir,&
+                                    Itheta, Iphi)) THEN
+                                    J_out(Ir, Itheta, Ic, Iphi)=C_ZERO
+                                ELSE 
+                                    J_out(Ir, Itheta, Ic, Iphi)=&
+                                        E_in(Ir, Itheta, Ic, Iphi)&
+                                        *GET_DSIG(A2A_OP, Ir, Itheta, Iphi)
+                                ENDIF
+                            ENDDO
                         ENDDO
                     ENDDO
                 ENDDO
-            ENDDO
 
-#else
-            DO Iphi=Nphi1, Nphi2
-                DO  Ic=E_THETA, E_R
-                    DO Itheta=Ntheta(1), Ntheta(2) 
-                        DO Ir=Nr(1), Nr(2)
-                            J_out(Ir, Itheta, Ic, Iphi)=&
-                                E_in(Ir, Itheta, Ic, Iphi)
+            ELSE
+                DO Iphi=Nphi1, Nphi2
+                    DO  Ic=E_THETA, E_R
+                        DO Itheta=Ntheta(1), Ntheta(2) 
+                            DO Ir=Nr(1), Nr(2)
+                                J_out(Ir, Itheta, Ic, Iphi)=&
+                                    E_in(Ir, Itheta, Ic, Iphi)
+                            ENDDO
                         ENDDO
                     ENDDO
                 ENDDO
-            ENDDO
-#endif
+            ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
 
@@ -2428,9 +2429,11 @@ CONTAINS
         INTEGER ::  Ny(2)
         INTEGER :: Iy, Ic, Ix, Iz, Jz, Jx, Jy
         REAL(DP) :: sigb, dsig
+        LOGICAL :: project_as_E
         IF ( .NOT. ALLOCATED(run_data%NIE_DATA)) RETURN
 
         IF (ALLOCATED(J_out)) DEALLOCATE(J_out)
+        project_as_E=run_data%NIE_DATA(I_nested)%project_as_E
         ASSOCIATE(Nz=>run_data%NIE_DATA(I_nested)%Nr_loc_plus_dom, &
                 Nx=>run_data%NIE_DATA(I_nested)%Ntheta_loc_plus_dom)
 
@@ -2439,48 +2442,30 @@ CONTAINS
             Ny(2)=MIN(run_data%CART_Anomaly%Ny_loc(2),&
                 run_data%NIE_DATA(I_nested)%Nphi_loc_plus_dom(2))
 
-            CALL ALLOCATE_E_LOC_PLUS_DOM_CART(run_data, I_nested, E_in,  J_out)
-            DO Iy=Ny(1), Ny(2)
-                DO Ix=Nx(1), Nx(2) 
-                    DO Iz=Nz(1), Nz(2)
-                        IF (INSIDE_LOCAL_DOMAIN(run_data%NIE_DATA(I_nested),&
-                            Iz, Ix, Iy)) THEN
-                            DO Jy=0, UBOUND(E_in,5)
-                                DO Jx=0, UBOUND(E_in,4)
-                                    DO Jz=0, UBOUND(E_in,3)
-                                        DO  Ic=E_THETA, E_R
-                                            J_out(Iz, Ic, Jz, Jx, Jy, &
-                                                Ix, Iy)=C_ZERO
-                                        ENDDO
-                                    ENDDO
+            CALL ALLOCATE_E_LOC_PLUS_DOM_CART(run_data, I_nested, E_in,&
+                J_out)
+            J_out=C_ZERO
+            IF ( .NOT. project_as_E) THEN
+                DO Iy=Ny(1), Ny(2);  DO Ix=Nx(1), Nx(2);  DO Iz=Nz(1), Nz(2)
+                    IF ( .NOT. INSIDE_LOCAL_DOMAIN(run_data%NIE_DATA(I_nested),&
+                        Iz, Ix, Iy)) THEN
+                        sigb=REAL(GET_SIGB(A2A_OP, Iz), DP)
+                        dsig=run_data%siga(Iz, Ix, Iy)-sigb
+                        DO Jy=0, UBOUND(E_in,5); DO Jx=0, UBOUND(E_in,4)
+                            DO Jz=0, UBOUND(E_in,3)
+                                DO  Ic=E_THETA, E_R
+                                    J_out(Iz, Ic, Jz, Jx, Jy,&
+                                        Ix, Iy)=&
+                                        E_in(Iz, Ic, Jz, Jx, Jy, &
+                                        Ix, Iy)*dsig
                                 ENDDO
                             ENDDO
-                        ELSE
-                            sigb=REAL(GET_SIGB(A2A_OP, Iz), DP)
-                            dsig=run_data%siga(Iz, Ix, Iy)-sigb
-                            DO Jy=0, UBOUND(E_in,5)
-                                DO Jx=0, UBOUND(E_in,4)
-                                    DO Jz=0, UBOUND(E_in,3)
-                                        DO  Ic=E_THETA, E_R
-#ifndef E_nested
-                                            J_out(Iz, Ic, Jz, Jx, Jy,&
-                                                Ix, Iy)=&
-                                                E_in(Iz, Ic, Jz, Jx, Jy, &
-                                                Ix, Iy)*dsig
-#else
-                                            J_out(Iz, Ic, Jz, Jx, Jy,&
-                                                Ix, Iy)=&
-                                                E_in(Iz, Ic, Jz, Jx, Jy, &
-                                                Ix, Iy)
-#endif
-                                        ENDDO
-                                    ENDDO
-                                ENDDO
-                            ENDDO
-                        ENDIF
-                    ENDDO
-                ENDDO
-            ENDDO
+                        ENDDO; ENDDO
+                    ENDIF
+                ENDDO; ENDDO; ENDDO
+            ELSE
+                J_out=E_in
+            ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
 

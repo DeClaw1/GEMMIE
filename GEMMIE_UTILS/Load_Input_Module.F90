@@ -1105,6 +1105,7 @@ CONTAINS
 
                     CALL SET_IF_DEFINED(tmp, "P interp", NIE_DATA%P_INTERP)
                     CALL SET_IF_DEFINED(tmp, "Interpolate", NIE_DATA%run_interp)
+                    CALL SET_IF_DEFINED(tmp, "Project as E", NIE_DATA%project_as_E)
                     
                     CALL SET_IF_DEFINED(tmp, "Nz rim", NIE_DATA%Nz_rim)
                     CALL SET_IF_DEFINED(tmp, "Nx rim", NIE_DATA%Nx_rim)
@@ -1212,6 +1213,7 @@ CONTAINS
                     Nphi=NIE_DATA%Nphi_loc_dom(2)-NIE_DATA%Nphi_loc_dom(1)+1
                     NIE_DATA%Nphi_loc=GET_SUB_ARRAY_INDEXES(Nphi, mpi)
 
+                    CALL SET_IF_DEFINED(tmp, "Project as E", NIE_DATA%project_as_E)
                     CALL SET_IF_DEFINED(tmp, "Interpolate", NIE_DATA%run_interp)
                 END ASSOCIATE
             ENDDO

@@ -594,7 +594,6 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDIF
-       
     ENDFUNCTION
 
     FUNCTION GET_VERTICAL_AV_COND_CART(sigma2d, PROJ, sg_g, zz, x,y, max_depth) RESULT(RES)
@@ -632,7 +631,7 @@ CONTAINS
             I_lat=GET_LANDMASS_SIGMA_3D_LAT_IND(sigma2d%landmass, theta, phi)
             Nr=sigma2d%landmass%domain_sph%Nr
             z_max=sigma2d%landmass%domain_sph%r(0)
-            IF (ALL(I_lat>0) .AND. (zz(2) <=-z_max)) THEN 
+            IF (ALL(I_lat>0) .AND. (zz(2) <=-z_max*1.000001_DP)) THEN 
                 RES=VERTICAL_AVERAGED_CONDUCTIVITY_3D(sigma2d, zz, &
                     sigma2d%landmass%siga(:,I_lat(1), I_lat(2)), &
                     sigma2d%landmass%domain_sph%r,&
@@ -702,7 +701,7 @@ CONTAINS
 
         !Itheta=GET_I_THETA_LIN_SEARCH(land3D%domain_sph%thetas, theta)
         Itheta=BIN_SEARCH_INTERVAL(land3D%domain_sph%thetas, theta)
-        Itheta=Itheta+1
+        !Itheta=Itheta+1
         
         RES(1)=Itheta
         RES(2)=Iphi        
@@ -778,7 +777,7 @@ CONTAINS
         zero_depth=MIN(DEPTH_TH, ABS(zz(2)-zz(1))/10.0_DP)
         DO I=1, Ngauss_vert
             !Ir=GET_I_THETA_LIN_SEARCH(z_bnd, -zg(I))+1
-            Ir=BIN_SEARCH_INTERVAL(z_bnd, -zg(I))+1
+            Ir=BIN_SEARCH_INTERVAL(z_bnd, -zg(I))
             RES=RES+Wz(I)*GET_CONDUCTIVITY_AT_DEPTH(sigma2d, zg(I), sg_g(Ir), IND,&
                zero_depth, max_depth)
         ENDDO
