@@ -374,7 +374,8 @@ CONTAINS
         val=-HUGE(R_ONE)
         phi=phi-SPH_Anomaly%phi0
         IF (phi<0) RETURN
-        Itheta=BIN_SEARCH_INTERVAL(SPH_Anomaly%thetas, theta)
+        Itheta=BIN_SEARCH_INTERVAL(SPH_Anomaly%thetas, theta)-1
+        !Itheta=GET_I_THETA_LIN_SEARCH(SPH_Anomaly%thetas, theta)
         IF (Itheta <0) RETURN
         Iphi=FLOOR(phi/SPH_Anomaly%dphi)
         IF (SPH_Anomaly%GLOBE) THEN
@@ -446,7 +447,7 @@ CONTAINS
         val=HUGE(R_ONE)
         CALL PROJ%CART_TO_SPH(x, y, theta, phi, PROJ%add_data)
         !Itheta=GET_I_THETA_LIN_SEARCH(SPH_domain%thetas, theta)
-        Itheta=BIN_SEARCH_INTERVAL(SPH_domain%thetas, theta)
+        Itheta=BIN_SEARCH_INTERVAL(SPH_domain%thetas, theta)-1
         IF (Itheta <0) RETURN
 
         phi=phi-SPH_domain%phi0
