@@ -3316,13 +3316,7 @@ CONTAINS
         A2A_TP=APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO
         SELECTTYPE (A2A_OP)
             TYPE IS (OPERATOR_D2D_MATCH)
-                CALL STORE_SPH_FIELD('BKG_0_SPH', A2A_OP%IE_OP%mpi, &
-                    fields(I_op)%E_bkg_sph)
-                CALL STORE_SPH_FIELD('BKG_1_SPH', A2A_OP%IE_OP%mpi, &
-                    fields(I_op)%E_bkg_add_sph)
                     IF (ALLOCATED(Currents(I_op)%J_ext_sph)) THEN
-                    CALL STORE_SPH_FIELD('J_ADD_1_SPH', A2A_OP%IE_OP%mpi, &
-                        Currents(I_op)%J_ext_sph)
                         CALL APPLY_OPERATOR_A2A_SPH(A2A_OP, &
                             Currents(I_op)%J_ext_sph,&
                             fields(I_op)%E_bkg_add_sph,&
@@ -3330,16 +3324,8 @@ CONTAINS
                         CALL ADD_TO(fields(I_op)%E_bkg_sph,&
                             fields(I_op)%E_bkg_add_sph)
                     ENDIF
-                CALL STORE_SPH_FIELD('BKG_2_SPH', A2A_OP%IE_OP%mpi, &
-                    fields(I_op)%E_bkg_add_sph)
             TYPE IS (OPERATOR_D2D_MATCH_CART)
-                CALL STORE_CART_FIELD('BKG_0_CART', A2A_OP%mpi, &
-                    fields(I_op)%E_bkg_cart)
-                CALL STORE_CART_FIELD('BKG_1_CART', A2A_OP%mpi, &
-                    fields(I_op)%E_bkg_add_cart)
                 IF (ALLOCATED(Currents(I_op)%J_ext_cart)) THEN
-                    CALL STORE_CART_FIELD('J_ADD_1_CART', A2A_OP%mpi, &
-                        Currents(I_op)%J_ext_cart)
                     CALL APPLY_OPERATOR_A2A(A2A_OP,&
                         Currents(I_op)%J_ext_cart,&
                         fields(I_op)%E_bkg_add_cart,&
@@ -3347,8 +3333,6 @@ CONTAINS
                     CALL ADD_TO(fields(I_op)%E_bkg_cart,&
                         fields(I_op)%E_bkg_add_cart)
                 ENDIF
-                CALL STORE_CART_FIELD('BKG_2_CART', A2A_OP%mpi, &
-                    fields(I_op)%E_bkg_add_cart)
             CLASS DEFAULT
             STOP 222
         ENDSELECT
