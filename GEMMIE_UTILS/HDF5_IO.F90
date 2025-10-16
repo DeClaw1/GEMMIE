@@ -51,7 +51,7 @@ MODULE HDF5_IO
     PUBLIC :: STORE_PROCESSED_EM_FIELDS_TO_HDF5_FILE
     PUBLIC :: LOAD_FIELDS
     PUBLIC :: WRITE_STATIONS_POSITIONS_TO_FILE
-    PUBLIC :: STORE_SPH_FIELD
+    PUBLIC :: STORE_SPH_FIELD, STORE_CART_FIELD
 #endif
     CONTAINS
 
@@ -195,7 +195,7 @@ MODULE HDF5_IO
                 file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
         ELSE
             WRITE(dname, "(A, A, I4.4)") dsrc, dbkg, I
-            CALL WRITE_ARRAY(fields%E_sol_cart, mpi, dname, &
+            CALL WRITE_ARRAY(fields%E_bkg_cart, mpi, dname, &
                 file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
         ENDIF
 
@@ -254,6 +254,18 @@ MODULE HDF5_IO
         CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
 
         CALL WRITE_ARRAY(F, mpi, "Field_SPH", &
+            file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
+        CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
+    ENDSUBROUTINE
+    
+    SUBROUTINE STORE_CART_FIELD(fname, mpi, F)
+        CHARACTER(len=*) :: fname
+        TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
+        COMPLEX(DP), INTENT(IN) :: F(:,:,:,:,:,:,:)
+        INTEGER(HID_T) :: file_id
+        CALL OPEN_OR_CREATE_FILE_RW(fname, file_id, mpi)
+
+        CALL WRITE_ARRAY(F, mpi, "Field_CART", &
             file_id, C_LEVEL=HDF5_NO_COMPRESSION_LEVEL)
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE
@@ -413,7 +425,6 @@ MODULE HDF5_IO
         ELSE
             units_nm="A/m"
         ENDIF
-        
         CALL WRITE_ARRAY_AS_1D(file_id, cmp_nm, EH, mpi)
         CALL ADD_STRING_ATTRIBUTE_TO_CMPLX_DSET(file_id, cmp_nm, &
             "units", units_nm, mpi)
@@ -506,10 +517,13 @@ MODULE HDF5_IO
         ENDIF
         DO Icmp=1, 3
             nm2="Et"//TRIM(nm(Icmp))//TRIM(suff)
-            CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), E(Icmp,:), mpi)
-
-            nm2="Ht"//TRIM(nm(Icmp))//TRIM(suff)
-            CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), H(Icmp,:), mpi)
+            IF (SIZE(E) > 0) THEN
+                CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), E(Icmp,:), mpi)
+            ENDIF
+            IF (SIZE(H) > 0) THEN
+                nm2="Ht"//TRIM(nm(Icmp))//TRIM(suff)
+                CALL STORE_FIELD_CMP(file_id, TRIM(ADJUSTL(nm2)), H(Icmp,:), mpi)
+            ENDIF
         ENDDO
         CALL FINALIZE_WORK_WITH_FILE(file_id, mpi)
     ENDSUBROUTINE

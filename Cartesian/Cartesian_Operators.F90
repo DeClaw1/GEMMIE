@@ -1526,7 +1526,6 @@ CONTAINS
         ENDDO
         DEALLOCATE(pol_z)
 
-
         !$OMP PARALLEL  PRIVATE(Iy, Ix, Iz, Jy, Jx, Jz, x0, y0, z0, E0) 
         !$OMP DO SCHEDULE (DYNAMIC) COLLAPSE(3)
         DO Iy=Cart_domain%Ny_loc(1), Cart_domain%Ny_loc(2)

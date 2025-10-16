@@ -177,11 +177,11 @@ CONTAINS
         RES= Iz >= NIE%Nz_rim(1)+1 
         RES= Iz <= Anomaly%Nz-NIE%Nz_rim(2) .AND. RES 
 
-        RES= Ix >= NIE%Nx_rim(1)+1 
+        RES= Ix >= NIE%Nx_rim(1)+1 .AND. RES
         RES= Ix <= Anomaly%Nx-NIE%Nx_rim(2) .AND. RES 
 
-        RES= Iy >= NIE%Ny_rim(1)+1 
-        RES= Iy <= Anomaly%Nz-NIE%Ny_rim(2) .AND. RES 
+        RES= Iy >= NIE%Ny_rim(1)+1 .AND. RES
+        RES= Iy <= Anomaly%Ny-NIE%Ny_rim(2) .AND. RES 
 
 
     ENDFUNCTION
@@ -835,7 +835,7 @@ CONTAINS
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         TYPE (INTERPOLATE_SPH_TYPE), INTENT(INOUT) :: interp_data
         COMPLEX(DP), ALLOCATABLE :: F_tmp(:,:,:,:,:,:,:)
-        INTEGER :: Ic
+        INTEGER :: Ic, Nphi
         interp_data%NIE_domain=>NIE_domain
 
         ALLOCATE(F_tmp(0:NIE_domain%P_INTERP, &
@@ -846,15 +846,17 @@ CONTAINS
             NIE_domain%Nphi_loc(1): NIE_domain%Nphi_loc(2), E_THETA:E_R))
         CALL PREPARE_INTERPOLANT(NIE_domain, F_in, sig_b, mpi, F_tmp)
 
+
+        Nphi=NIE_domain%Nphi_loc_dom(2)-NIE_domain%Nphi_loc_dom(1)+1
         ALLOCATE(interp_data%F_interp(&
             0:NIE_domain%P_INTERP, &
             NIE_domain%Nr_loc_dom(1): NIE_domain%Nr_loc_dom(2), &
             0:NIE_domain%P_INTERP,&
             NIE_domain%Ntheta_loc_dom(1): NIE_domain%Ntheta_loc_dom(2), &
             0:NIE_domain%P_INTERP,&
-            NIE_domain%Nphi_loc_dom(1): NIE_domain%Nphi_loc_dom(2),&
+            1: Nphi,&
             E_THETA:E_R))
-
+        interp_data%F_interp=C_ZERO
         DO Ic=E_THETA, E_R
             interp_data%F_interp(:, :, :, :, :,&
                 NIE_domain%Nphi_loc(1): NIE_domain%Nphi_loc(2), Ic)=&
@@ -952,7 +954,7 @@ CONTAINS
         Ir=R_COORD_IN_MAIN_DOMAIN(NIE_domain, r)
         Itheta=THETA_COORD_IN_MAIN_DOMAIN(NIE_domain, theta)
         Iphi=PHI_COORD_IN_MAIN_DOMAIN(NIE_domain, phi)
-    
+   
         r_main=NIE_domain%SPH_Main_domain%r(Ir-1:Ir)
         theta_main=NIE_domain%SPH_Main_domain%thetas(Itheta-1:Itheta)
         phi_main=NIE_domain%SPH_Main_domain%phis(Iphi-1:Iphi)
