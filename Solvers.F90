@@ -306,7 +306,6 @@ CONTAINS
             CALL ALLOCATE_SAME_SHAPE(run_data%siga, dsig_orig)
             CALL SET_BKG_COND_TO_SIGA_IN_RIM(run_data_prev%NIE_DATA(I_n),&
                 run_data, dsig_orig)
-
             CALL CHECK_MEM("START", mpi)
 
             CALL SOLVE_SINGLE_NIE_PROBLEM(run_data_prev, I_n, run_data, &
@@ -656,7 +655,8 @@ CONTAINS
         TYPE(S2S_NIE_DATA_TYPE), TARGET, INTENT(IN) :: NIE_domain
         TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: Anomaly
         TYPE(PROJ_SUB), INTENT(IN) :: PROJ
-        COMPLEX(DP), INTENT(IN) :: F_in(:, :, :,:)
+        COMPLEX(DP), INTENT(IN) :: F_in(NIE_domain%Nr_loc_plus_dom(1):,&
+            NIE_domain%Ntheta_loc_plus_dom(1):, E_THETA:, :)
         COMPLEX(DP), INTENT(IN) :: sig_b(:)
         TYPE(MPI_STATE_TYPE), INTENT(IN) :: mpi
         COMPLEX(DP), INTENT(OUT) :: E_out(:,:,:,:,:,:,:)
@@ -665,20 +665,41 @@ CONTAINS
         CLASS(*), POINTER :: p
         PROCEDURE(CALCULATE_EM_FIELD_SPH_SUB), POINTER :: p_calc_interp
         INTEGER :: Ng(3)
+        COMPLEX(DP), ALLOCATABLE :: TMP(:,:,:,:)
+        INTEGER :: Nphi, Nphi2(2)
+
+        Nphi=NIE_domain%Nphi_loc_plus_dom(2)-NIE_domain%Nphi_loc_plus_dom(1)+1
+
+        ALLOCATE(TMP(NIE_domain%Nr_loc_dom(1):NIE_domain%Nr_loc_dom(2),&
+            NIE_domain%Ntheta_loc_dom(1):NIE_domain%Ntheta_loc_dom(2),&
+            E_THETA:E_R, &
+            NIE_domain%Nphi_loc(1):NIE_domain%Nphi_loc(2)))
+
+        Nphi2(1)=NIE_domain%Nphi_rim(1)+1
+        Nphi2(2)=NIE_domain%Nphi_loc_plus_dom(2)-&
+            NIE_domain%Nphi_loc_plus_dom(1)&
+            -NIE_domain%Nphi_rim(2)+1
+
+        CALL REBALANCE_ARRAY_SUBSECTION(F_in(&
+            NIE_domain%Nr_loc_dom(1):NIE_domain%Nr_loc_dom(2), &
+            NIE_domain%Ntheta_loc_dom(1):NIE_domain%Ntheta_loc_dom(2), &
+            :,:), Nphi2,  mpi, TMP)
         
-        CALL PREPARE_INTERPOLANT_FOR_SPH_TO_CART(NIE_domain, F_in,&
+        CALL PREPARE_INTERPOLANT_FOR_SPH_TO_CART(NIE_domain, TMP,&
             sig_b, mpi, interp_data)
 
         Ng(1)=MAX(Anomaly%Pz+2, 2)
         Ng(2)=MAX(Anomaly%Px+2, 2)
         Ng(3)=MAX(Anomaly%Py+2, 2)
         
+        interp_data%NIE_domain=>NIE_domain
         p=>interp_data
         
         p_calc_interp=>CALCULATE_FIELD_BY_INTERP_SHS_POL_WRP
         CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
             p_calc_interp, p, Ng, E_out)
 
+        CALL STORE_CART_FIELD('E_add_interp', mpi, E_out)
     ENDSUBROUTINE
     
     SUBROUTINE PROJECT_J_EXT_IN_RIM_SPH_TO_CART(&
@@ -713,7 +734,7 @@ CONTAINS
         IF (Nphi2>=Nphi1) THEN
             interp_data%F_interp(:, :, :, Nphi1 : Nphi2, 1, 1, 1)= F_in
         ENDIF
-    
+        
         CALL GET_ARRAY_SUM(interp_data%F_interp(:, :, :, :, 1, 1, 1), &
             mpi)
 
@@ -721,12 +742,14 @@ CONTAINS
         Ng(2)=MAX(Anomaly%Px+2, 2)
         Ng(3)=MAX(Anomaly%Py+2, 2)
         
+        interp_data%NIE_domain=>NIE_domain
         p=>interp_data
+        
         
         p_calc_interp=>CALCULATE_FIELD_BY_INTERP_SHS_PWC_WRP
         CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
             p_calc_interp, p, Ng, E_out)
-
+        
     ENDSUBROUTINE
     
     SUBROUTINE E_FIELD_TO_ANOM_CURRENT_SPH(EJ_field, dsig)
@@ -896,6 +919,7 @@ CONTAINS
             ENDDO
         END ASSOCIATE
     ENDSUBROUTINE
+
 
 
 
@@ -1264,6 +1288,7 @@ CONTAINS
         Nphi2(1)=1
         Nphi2(2)=Anomaly%Nphi
         CALL REBALANCE_ARRAY_SUBSECTION(TMP, Nphi2, mpi, field_out)
+        CALL STORE_SPH_FIELD('E_add_interp_sph', mpi, field_out)
     ENDSUBROUTINE
 
 
@@ -3170,7 +3195,6 @@ CONTAINS
                     CALL SAVE_IE_BKG_TO_DISK(run_data, K_op, mpi,&
                         fields(K_op))
                 ENDIF
-
                 CALL SET_PREVIOUS_SOLUTIONS_AS_GUESS2(run_data, K_op, &
                     fields, Nguess)
                 CALL CALCULATE_FIELD_IN_ANOMALY(run_data, A2A_OP, K_op,&
@@ -3290,9 +3314,6 @@ CONTAINS
         TYPE(FIELDS_CONTAINER),  INTENT(INOUT) :: fields(:)
         INTEGER :: A2A_TP
         A2A_TP=APPLY_GREENS_TENSOR_TO_CURRENT_ADDTO
-        IF ( .NOT. Currents(I_op)%is_J) THEN
-            A2A_TP=APPLY_GREENS_TENSOR_TO_FIELD_ADDTO
-        ENDIF
         SELECTTYPE (A2A_OP)
             TYPE IS (OPERATOR_D2D_MATCH)
                     IF (ALLOCATED(Currents(I_op)%J_ext_sph)) THEN
@@ -3834,6 +3855,7 @@ CONTAINS
         TYPE(PROJ_SUB ) :: PROJ
         bkg=run_data%bkg_sph
         CALL SET_FREQUENCY(run_data%Sources(I)%freq, bkg)
+            
         IF (run_data%solver%SPHERICAL) THEN 
             CALL ALLOCATE_BUFFERS_FOR_NORMAL_EM_FIELDS(run_data, I, fields, E_n, H_n)
             CALL OBTAIN_PHI_RECV(run_data, phi_s)

@@ -297,7 +297,6 @@ PROGRAM FINALIZE_NESTED
                         cur_fields%F%E, cur_fields%F%H,&
                         cur_fields%F%X, cur_fields%F%Y, cur_fields%F%Z)
 
-
                     CALL LOAD_AND_INTERPOLATE_FIELDS_REC(run_data, I, mpi, cur_fields )
 
                 ENDDO
@@ -308,6 +307,10 @@ PROGRAM FINALIZE_NESTED
                     'an', '', mpi, &
                     fields%E, fields%H,&
                     fields%X, fields%Y, fields%Z)
+
+                IF ( .NOT. ALLOCATED(fields%E)) ALLOCATE(fields%E(0,0))
+                IF ( .NOT. ALLOCATED(fields%H)) ALLOCATE(fields%H(0,0))
+
                 IF (run_data_prev%solver%SPHERICAL) THEN
                     CALL CALCULATE_ALL_FIELDS_REC_SPH(fields_lst, fields)
                 ELSE
@@ -332,8 +335,12 @@ PROGRAM FINALIZE_NESTED
                     coarse_fields%F%Y, &
                     coarse_fields%F%Z, &
                     coarse_fields%F%E, coarse_fields%F%H, E0, H0)
-                fields_out%E(:,I)=fields_out%E(:,I)+E0 
-                fields_out%H(:,I)=fields_out%H(:,I)+H0 
+                IF (SIZE(fields_out%E)/=0) THEN
+                    fields_out%E(:,I)=fields_out%E(:,I)+E0 
+                ENDIF
+                IF (SIZE(fields_out%H)/=0) THEN
+                    fields_out%H(:,I)=fields_out%H(:,I)+H0 
+                ENDIF
             ENDDO
             CALL CALCULATE_ALL_FIELDS_REC_CART(coarse_fields%next, fields_out)
         ENDSUBROUTINE
@@ -354,8 +361,12 @@ PROGRAM FINALIZE_NESTED
                     coarse_fields%F%Y, &
                     coarse_fields%F%Z, &
                     coarse_fields%F%E, coarse_fields%F%H, E0, H0)
-                fields_out%E(:,I)=fields_out%E(:,I)+E0 
-                fields_out%H(:,I)=fields_out%H(:,I)+H0
+                IF (SIZE(fields_out%E)/=0) THEN
+                    fields_out%E(:,I)=fields_out%E(:,I)+E0 
+                ENDIF
+                IF (SIZE(fields_out%H)/=0) THEN
+                    fields_out%H(:,I)=fields_out%H(:,I)+H0
+                ENDIF
             ENDDO
             CALL CALCULATE_ALL_FIELDS_REC_SPH(coarse_fields%next, fields_out)
         ENDSUBROUTINE

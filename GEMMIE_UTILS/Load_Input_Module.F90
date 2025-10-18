@@ -132,7 +132,8 @@ CONTAINS
         TYPE (MPI_STATE_TYPE), INTENT(IN) :: mpi
         CALL CLEAN_RUN_DATA(run_data)
         run_data%bkg=run_data_prev%bkg    
-        run_data%work_bkg=run_data_prev%work_bkg   
+        run_data%work_bkg=run_data_prev%work_bkg
+        run_data%bkg_sph=>run_data_prev%bkg_sph   
         IF (ALL(SRC_NOT_DEPENDS_ON_GRID(run_data_prev%Sources(:)%src_type))) THEN
             ALLOCATE(run_data%Sources(SIZE(run_data_prev%Sources)))
             run_data%Sources=run_data_prev%Sources
@@ -140,6 +141,14 @@ CONTAINS
         CALL READ_RUN_DATA_FROM_JSON(&
             run_data_prev%NIE_DATA(I_n)%NIE_input_file,&
             run_data, mpi, .TRUE., run_data_prev%solver%OUTPUT_DIR)
+        IF (run_data_prev%solver%SPHERICAL) THEN
+            IF ( .NOT. run_data%solver%SPHERICAL) THEN
+                CALL SPHERICAL_TO_CART_BKG(run_data_prev%bkg, &
+                    run_data%bkg)
+                CALL SPHERICAL_TO_CART_BKG(run_data_prev%work_bkg, &
+                    run_data%work_bkg)
+            ENDIF
+        ENDIF
 
         CALL CHECK_SRC_CONSISTENCY_FOR_NESTED_PROBLEM(run_data_prev, run_data)
 
@@ -151,6 +160,9 @@ CONTAINS
                 CALL FINALIZE_GEMMIE()
                 STOP 111
             ENDIF
+        ELSEIF(run_data_prev%solver%SPHERICAL) THEN
+            CALL LOGGER_WRN("Domains consistency check for Spherical to &
+                &Cartesian problem IS DISABLED")
         ELSE
             IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n), run_data%CART_Anomaly) ) THEN
                 CALL LOGGER_ERROR("Following domains are inconsistent:")
@@ -164,7 +176,34 @@ CONTAINS
         CALL SHOW_GENERAL_INFO(run_data)
     ENDSUBROUTINE
 
+    SUBROUTINE SPHERICAL_TO_CART_BKG(bkg_sph, bkg_cart)
+        TYPE (BACKGROUND_TYPE), INTENT(IN) :: bkg_sph
+        TYPE (BACKGROUND_TYPE), INTENT(INOUT) :: bkg_cart
+        INTEGER :: I
+        REAL(DP) :: d
 
+        bkg_cart%Nl=bkg_sph%Nl
+        bkg_cart%MainSphereRadius=bkg_sph%MainSphereRadius
+        bkg_cart%normalized=bkg_sph%normalized
+        bkg_cart%OUTSIDE_CONDUCTITY=bkg_sph%OUTSIDE_CONDUCTITY
+        IF (ALLOCATED(bkg_cart%r)) DEALLOCATE(bkg_cart%r)
+        IF (ALLOCATED(bkg_cart%sigma)) DEALLOCATE(bkg_cart%sigma)
+        IF (ALLOCATED(bkg_cart%eps)) DEALLOCATE(bkg_cart%eps)
+
+        ALLOCATE(bkg_cart%sigma(0:bkg_cart%Nl-1))
+        bkg_cart%sigma=REVERSE_ARRAY(bkg_sph%sigma)
+        
+        ALLOCATE(bkg_cart%eps(0:bkg_cart%Nl-1))
+        bkg_cart%eps=REVERSE_ARRAY(bkg_sph%eps)
+
+        ALLOCATE(bkg_cart%r(bkg_cart%Nl-1))
+        bkg_cart%r(1)=bkg_sph%r(bkg_sph%Nl)-bkg_sph%r(bkg_sph%Nl-1)
+        DO I=2, bkg_cart%Nl-1
+            d=bkg_sph%r(bkg_sph%Nl-I+1)-bkg_sph%r(bkg_sph%Nl-I)
+            bkg_cart%r(I)=bkg_cart%r(I-1)+d
+        ENDDO
+
+    ENDSUBROUTINE
     RECURSIVE SUBROUTINE READ_ALL_NIE_RUN_INPUTS(run_data_prev, mpi, NIE_runs)
         TYPE(RUN_INPUT) , INTENT(IN) :: run_data_prev
         TYPE(MPI_STATE_TYPE), INTENT(IN):: mpi
@@ -203,6 +242,9 @@ CONTAINS
                     CALL FINALIZE_GEMMIE()
                     STOP 111
                 ENDIF
+            ELSEIF(run_data_prev%solver%SPHERICAL) THEN
+                CALL LOGGER_WRN("Domains consistency check for Spherical to &
+                   &Cartesian problem IS DISABLED")
             ELSE
                 IF ( .NOT. ARE_CONSISTED_DOMAINS(run_data_prev%NIE_DATA(I_n),&
                     NIE_runs(I_n)%run_data%CART_Anomaly) ) THEN
@@ -1110,6 +1152,12 @@ CONTAINS
                     CALL SET_IF_DEFINED(tmp, "Nz rim", NIE_DATA%Nz_rim)
                     CALL SET_IF_DEFINED(tmp, "Nx rim", NIE_DATA%Nx_rim)
                     CALL SET_IF_DEFINED(tmp, "Ny rim", NIE_DATA%Ny_rim)
+                    IF (ANY(NIE_DATA%Nz_rim >=0)) CALL PRINTF_LOG("Nz rim", &
+                        NIE_DATA%Nz_rim)
+                    IF (ANY(NIE_DATA%Nx_rim >=0)) CALL PRINTF_LOG("Nx rim", &
+                        NIE_DATA%Nx_rim)
+                    IF (ANY(NIE_DATA%Nx_rim >=0)) CALL PRINTF_LOG("Ny rim", &
+                        NIE_DATA%Ny_rim)
                 END ASSOCIATE
             ENDDO
         END ASSOCIATE
