@@ -266,7 +266,7 @@ CONTAINS
         COMPLEX(DP) :: AB(3*(P_out+S_max+1)+1,SIZE(B))
         INTEGER::I,  N2,  M, J, II 
         INTEGER::IPIV( SIZE(B) ), INFO
-
+        IF (PRESENT(IERROR)) IERROR=0
         AB=0.0_DP
         B=0.0_DP
         M=P_out+S_max+1
@@ -1077,6 +1077,7 @@ CONTAINS
         INTEGER::I,  N2,  M, J, II 
         INTEGER::IPIV( SIZE(B) ), INFO
 
+        IF (PRESENT(IERROR)) IERROR=0
         AB=0.0_DP
         B=0.0_DP
         M=P_out+S_max+1
