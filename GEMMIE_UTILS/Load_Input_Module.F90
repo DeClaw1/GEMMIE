@@ -530,13 +530,16 @@ CONTAINS
         TYPE (SOLVER_CTL_TYPE)::solver_ctl
         LOGICAL,INTENT(OUT),OPTIONAL::implemented
         CHARACTER(len=*), INTENT(IN), OPTIONAL :: main_dir
-        CHARACTER(len=:), ALLOCATABLE :: IO_FMT 
+        CHARACTER(len=:), ALLOCATABLE :: IO_FMT
+        INTEGER :: N 
         solver_ctl%SOLVE_EQUATION=.TRUE.
         solver_ctl%COMPUTE_EM_FIELD=.TRUE.
 
         CALL SET_IF_DEFINED(input_data, "Problem type", &
             solver_ctl%PROBLEM, PROBLEM_SPHERICAL_3D)
-
+        N=0
+        CALL SET_IF_DEFINED(input_data, "Compression Level", N)
+        CALL SET_DEFAULT_COMPRESSION(N)
         IF (PRESENT(implemented))    THEN
             implemented=IS_IMPLEMENTED(trim(solver_ctl%PROBLEM))
             IF (.NOT. implemented) THEN
