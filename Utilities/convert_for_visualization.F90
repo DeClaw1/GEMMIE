@@ -106,7 +106,8 @@ PROGRAM CONVERT_FOR_VIS
         ALLOCATE(CHARACTER(len=0) :: inpt_prms%f_in)
     ENDIF
     IF (ALLOCATED(inpt_prms%f_in)) THEN
-        CALL GET_AND_STORE_SIGMA(run_data,  inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, inv_info)
+        CALL GET_AND_STORE_SIGMA(run_data,  inpt_prms%f_in, inpt_prms%f_out, &
+            inpt_prms%sigma, inpt_prms%geogr, inv_info)
         IF (inpt_prms%geogr) THEN
             CALL PRINT_CELLS_COORDS_CART_GEOGR(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, inv_info)
         ELSE
@@ -114,7 +115,8 @@ PROGRAM CONVERT_FOR_VIS
         ENDIF
     ENDIF
     IF (inpt_prms%st) THEN
-        CALL PRINT_STATIONS_POS(run_data%inv_input%obs_responses, TRIM(inpt_prms%f_out))
+        CALL PRINT_STATIONS_POS(run_data%inv_input%obs_responses, TRIM(inpt_prms%f_out), &
+            inpt_prms%geogr)
     ENDIF
     CALL FINALIZE_WORK_WITH_HDF5()
 
@@ -237,9 +239,10 @@ CONTAINS
     ENDSUBROUTINE
 
 
-    SUBROUTINE PRINT_STATIONS_POS(fst, fname)
+    SUBROUTINE PRINT_STATIONS_POS(fst, fname, as_geogr)
         CHARACTER(len=*), INTENT(IN) :: fst, fname
         REAL(DP), ALLOCATABLE :: coords(:,:)
+        LOGICAL, INTENT(IN) :: as_geogr
         INTEGER :: U
         INTEGER :: J
         CALL GET_COORDS_FOR_ALL_STATIONS(fst, coords)
@@ -251,9 +254,15 @@ CONTAINS
         WRITE(U, '(A, I6, A)')   '<Topology NumberOfElements="', SIZE(coords,2), '" TopologyType="Polyvertex"/>'
         WRITE(U, '(A)') '<Geometry GeometryType="XYZ">'
         WRITE(U, '(A, 2I6, A)') '<DataItem Format="XML" Dimensions="',3, SIZE(coords,2), '">'
-        DO J=1, SIZE(coords,2)
-            WRITE(U, COORDS_FMT) coords(1, J), coords(2, J), coords(3, J)
-        ENDDO
+        IF ( .NOT. as_geogr) THEN
+            DO J=1, SIZE(coords,2)
+                WRITE(U, COORDS_FMT) coords(1, J), coords(2, J), coords(3, J)
+            ENDDO
+        ELSE
+            DO J=1, SIZE(coords,2)
+                WRITE(U, COORDS_FMT) coords(2, J), coords(1, J), coords(3, J)
+            ENDDO
+        ENDIF
         WRITE(U, '(A)') '</DataItem>'
         WRITE(U, '(A)')   '</Geometry>'
         WRITE(U, '(A)')  '<Attribute AttributeType="Vector" Center="Node" Name="Station oritentation">'
@@ -269,15 +278,16 @@ CONTAINS
         CLOSE(U)
     ENDSUBROUTINE
 
-    SUBROUTINE GET_AND_STORE_SIGMA(run_data, m_file, f_out, as_sigma, mod_info)
+    SUBROUTINE GET_AND_STORE_SIGMA(run_data, m_file, f_out, as_sigma, as_geogr, mod_info)
         TYPE (RUN_INPUT), INTENT(IN) :: run_data
         CHARACTER(len=*), INTENT(IN) :: m_file, f_out
-        LOGICAL, INTENT(IN) :: as_sigma
+        LOGICAL, INTENT(IN) :: as_sigma, as_geogr
         REAL(DP), INTENT(OUT) :: mod_info(2)
         REAL(DP), ALLOCATABLE :: siga(:,:,:)
         TYPE (MODEL_PARAMETRIZATION_TYPE) :: m_data
         INTEGER :: NN(3)
         INTEGER, PARAMETER :: RP_ORD(3)=[3, 1, 2]
+        INTEGER, PARAMETER :: RP_ORD_G(3)=[3, 2, 1]
         mod_info=-R_ONE
         IF (  ALLOCATED(run_data%inv_input)) THEN
             CALL LOAD_MODEL_DATA(run_data%inv_input%initial_model_file,&
@@ -287,12 +297,24 @@ CONTAINS
             CALL SET_NON_LOCAL_TRANSFORMS(run_data, m_data)
             CALL M_TO_SIGMA(m_data)
             NN=SHAPE(m_data%siga)
-            ALLOCATE(siga(NN(2), NN(3), NN(1)))
-            siga=RESHAPE(m_data%siga, SHAPE(siga), ORDER=RP_ORD)
+            IF (.NOT. as_geogr) THEN
+                ALLOCATE(siga(NN(2), NN(3), NN(1)))
+                siga=RESHAPE(m_data%siga, SHAPE(siga), ORDER=RP_ORD)
+            ELSE
+                ALLOCATE(siga(NN(3), NN(2), NN(1)))
+                siga=RESHAPE(m_data%siga, SHAPE(siga), ORDER=RP_ORD_G)
+            !    siga=siga(:, NN(2):1:-1, :)
+            ENDIF
         ELSE
             NN=SHAPE(run_data%siga)
-            ALLOCATE(siga(NN(2), NN(3), NN(1)))
-            siga=RESHAPE(run_data%siga, SHAPE(siga), ORDER=RP_ORD)
+            IF (.NOT. as_geogr) THEN
+                ALLOCATE(siga(NN(2), NN(3), NN(1)))
+                siga=RESHAPE(run_data%siga, SHAPE(siga), ORDER=RP_ORD)
+            ELSE
+                ALLOCATE(siga(NN(3), NN(2), NN(1)))
+                siga=RESHAPE(run_data%siga, SHAPE(siga), ORDER=RP_ORD_G)
+             !   siga=siga(:, NN(2):1:-1, :)
+            ENDIF
         ENDIF
         IF (as_sigma) THEN
             CALL SAVE_CONDUCTIVITY_DATA(f_out//'.h5', siga)
