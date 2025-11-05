@@ -27,6 +27,7 @@ PROGRAM CONVERT_FOR_VIS
     CHARACTER(len=*), PARAMETER :: flag_rsp="--responses"
     CHARACTER(len=*), PARAMETER :: flag_rho="--as-rho"
     CHARACTER(len=*), PARAMETER :: flag_sig="--as-sigma"
+    CHARACTER(len=*), PARAMETER :: flag_geo="--geographic"
 
     CHARACTER(LEN=*),PARAMETER  :: REAL_FMT='(G15.8)'
     CHARACTER(LEN=*),PARAMETER  :: COORDS_FMT='(3G15.8)'
@@ -38,6 +39,7 @@ PROGRAM CONVERT_FOR_VIS
         LOGICAL :: st=.FALSE.
         LOGICAL :: sigma=.TRUE.
         LOGICAL :: cp_results=.FALSE.
+        LOGICAL :: geogr=.FALSE.
     ENDTYPE
 
     TYPE (RUN_INPUT) :: run_data
@@ -105,7 +107,11 @@ PROGRAM CONVERT_FOR_VIS
     ENDIF
     IF (ALLOCATED(inpt_prms%f_in)) THEN
         CALL GET_AND_STORE_SIGMA(run_data,  inpt_prms%f_in, inpt_prms%f_out, inpt_prms%sigma, inv_info)
-        CALL PRINT_CELLS_COORDS_CART(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, inv_info)
+        IF (inpt_prms%geogr) THEN
+            CALL PRINT_CELLS_COORDS_CART_GEOGR(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, inv_info)
+        ELSE
+            CALL PRINT_CELLS_COORDS_CART(run_data%CART_Anomaly, TRIM(inpt_prms%f_out), inpt_prms%sigma, inv_info)
+        ENDIF
     ENDIF
     IF (inpt_prms%st) THEN
         CALL PRINT_STATIONS_POS(run_data%inv_input%obs_responses, TRIM(inpt_prms%f_out))
@@ -151,6 +157,46 @@ CONTAINS
                 CALL PRINT_TAIL(U, Nx, Ny, Nz, fname//'.h5', HDF5_COND_NAME)
             ELSE
                 CALL PRINT_TAIL(U, Nx, Ny, Nz, fname//'.h5', HDF5_RHO_NAME)
+            ENDIF
+        END ASSOCIATE
+        CLOSE(U)
+    ENDSUBROUTINE
+    
+    SUBROUTINE PRINT_CELLS_COORDS_CART_GEOGR(CART_Anomaly, fname, as_sigma, mf)
+        TYPE(CART_DOMAIN_SHAPE_TYPE), INTENT(IN) :: CART_Anomaly
+        CHARACTER(len=*), INTENT(IN) :: fname
+        LOGICAL, INTENT(IN) :: as_sigma
+        REAL(DP), INTENT(IN) :: mf(2)
+        INTEGER :: U, I
+        U=OPEN_FOR_WRITE(fname//'.xdmf')
+        CALL LOGGER('Output file: '//fname//'.xdmf')
+        ASSOCIATE(Nx=>CART_Anomaly%Nx, Ny=>CART_Anomaly%Ny ,Nz=>CART_Anomaly%Nz, &
+                z=>CART_Anomaly%z, dx=>CART_Anomaly%dx, dy=>CART_Anomaly%dy, &
+                x0=>CART_Anomaly%X_origin, y0=>CART_Anomaly%Y_origin)
+            CALL PRINT_HEADER(U, Ny, Nx, Nz, mf)
+
+            WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Ny+1,  '">'
+            DO I=0, Ny
+                WRITE(U, REAL_FMT)  (dy*I-y0)/1000
+            ENDDO
+            WRITE(U, '(A)') '</DataItem>'
+
+            WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Nx+1,  '">'
+            DO I=0, Nx
+                WRITE(U, REAL_FMT)  (dx*I-x0)/1000
+            ENDDO
+            WRITE(U, '(A)') '</DataItem>'
+
+
+            WRITE(U, '(A, I6, A)') ' <DataItem Format="XML" Dimensions="',  Nz+1,  '">'
+            DO I=0, Nz
+                WRITE(U, REAL_FMT) -z(I)/1000
+            ENDDO
+            WRITE(U, '(A)') '</DataItem>'
+            IF (as_sigma) THEN
+                CALL PRINT_TAIL(U, Ny, Nx, Nz, fname//'.h5', HDF5_COND_NAME)
+            ELSE
+                CALL PRINT_TAIL(U, Ny, Nx, Nz, fname//'.h5', HDF5_RHO_NAME)
             ENDIF
         END ASSOCIATE
         CLOSE(U)
@@ -304,6 +350,8 @@ CONTAINS
                 input%sigma=.FALSE.
             CASE(flag_sig)
                 input%sigma=.TRUE.
+            CASE(flag_geo)
+                input%geogr=.TRUE.
             CASE DEFAULT
                 PRINT*, "The unknown flag: "//TRIM(arg)//" will be ignored"
             ENDSELECT

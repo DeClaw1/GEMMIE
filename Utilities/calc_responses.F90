@@ -51,6 +51,8 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_shift='--shift-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_freqs_out='--interpolate-along-freqs'
     CHARACTER(len=*), PARAMETER :: flag_extra='--extra-data'
+    CHARACTER(len=*), PARAMETER :: flag_uncrt_remove='--max-uncrt'
+    CHARACTER(len=*), PARAMETER :: flag_val_remove='--max-val'
 
     CHARACTER(len=*), PARAMETER :: units_si='SI'
     CHARACTER(len=*), PARAMETER :: units_field='field'
@@ -94,6 +96,8 @@ PROGRAM PREPARE_RESPONSES
         REAL(DP) :: coords_shift(2)=R_ZERO
         REAL(DP), ALLOCATABLE :: freqs_out(:)
         REAL(DP), ALLOCATABLE :: extra(:)
+        REAL(DP) :: max_err_th=1e100_DP
+        REAL(DP) :: max_val_th=1e100_DP
     ENDTYPE
     
 
@@ -1112,6 +1116,8 @@ PROGRAM PREPARE_RESPONSES
                 FREQS_LOOP: DO Ifreq=1, Nfreq
                     Jfreq=FREQ_IN_ARRAY(freqs(Ifreq), U_freqs)
                     IF ( Jfreq <1 ) CYCLE FREQS_LOOP
+                    IF (ANY(ABS(resp_vals(Ifreq,:))>prms%max_val_th) ) CYCLE FREQS_LOOP
+                    IF (ANY(ABS(resp_vars(Ifreq,:))>prms%max_err_th) ) CYCLE FREQS_LOOP
                     a=angle_proj+angles(Ifreq)
                     CALL SET_RESP_VALS_TO_STATION(prms, Rtp, &
                         resp_vals(Ifreq, :), &
@@ -2136,6 +2142,14 @@ PROGRAM PREPARE_RESPONSES
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      READ(arg, *) prms%error_max
+                 CASE (flag_uncrt_remove)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%max_err_th
+                 CASE (flag_val_remove)
+                     I=I+1
+                     CALL GET_COMMAND_ARGUMENT(I, arg)
+                     READ(arg, *) prms%max_val_th
                  CASE (flag_freqs_out)
                      I=I+1
                      CALL GET_COMMAND_ARGUMENT(I, arg)
