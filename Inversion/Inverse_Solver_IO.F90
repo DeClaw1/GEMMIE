@@ -482,7 +482,7 @@ CONTAINS
     SUBROUTINE INITIALAIZE_M(inv_problem)
         TYPE(INVERSE_PROBLEM), INTENT(INOUT):: inv_problem
         INTEGER :: loc_size(3)
-        LOGICAL :: init_ref
+        LOGICAL :: init_ref, ref_3D
         ASSOCIATE(siga=>inv_problem%fwd_problem%run_data%siga, &
                 m_data=>inv_problem%m_data, &
                 mpi=>inv_problem%fwd_problem%mpi, &
@@ -493,6 +493,7 @@ CONTAINS
             m_data%tf_op%sigma2m=run_data%inv_input%sigma2m
             inv_problem%stab_data%stab_kind=SK
 
+            ref_3D=.TRUE.
             IF (mpi%master) THEN
                 inv_problem%m_data%mm(1)=run_data%inv_input%min_sig
                 inv_problem%m_data%mm(2)=run_data%inv_input%max_sig
@@ -527,21 +528,27 @@ CONTAINS
             inv_problem%stab_data%sg_smooth=run_data%inv_input%av_opts%use_for_stab
             
             IF (ASSOCIATED(inv_problem%m_data%tf_op%t_data)) THEN
-                CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ',  inv_problem%stab_data%sg_smooth)
+                CALL PRINTF_LOG('Use smoothed sigma in stabilizer: ', &
+                    inv_problem%stab_data%sg_smooth)
             ENDIF
 
             IF (NEED_M0(SK) ) THEN
                 init_ref=.FALSE.
                 IF (mpi%master) THEN
-
-                    CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
-                        SIG_STAB_REF_NAME, &
-                        inv_problem%m_data, inv_problem%stab_data%lsg_ref)
+                    IF (inv_problem%stab_data%stab_kind /=  STAB_M_DIFF_NORM) THEN
+                        CALL LOAD_REFERENCE_MODEL(&
+                            inv_problem%fwd_problem%run_data%&
+                            &inv_input%initial_model_file,&
+                            SIG_STAB_REF_NAME, &
+                            inv_problem%m_data, inv_problem%stab_data%lsg_ref)
+                    ENDIF
 
                     IF ( .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)) THEN
-                        CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%run_data%inv_input%initial_model_file,&
+                        CALL LOAD_REFERENCE_MODEL(inv_problem%fwd_problem%&
+                            run_data%inv_input%initial_model_file,&
                             M_REF_NAME, &
                             inv_problem%m_data, inv_problem%stab_data%lsg_ref)
+                        ref_3D=.FALSE.
                     ENDIF
                     init_ref= .NOT. ALLOCATED(inv_problem%stab_data%lsg_ref)
                     IF ( init_ref ) THEN
@@ -551,6 +558,7 @@ CONTAINS
                     ALLOCATE(inv_problem%stab_data%lsg_ref(m_data%L))
                 ENDIF
                 CALL BROADCAST(init_ref, mpi)
+                CALL BROADCAST(ref_3D, mpi)
 
                 IF ( init_ref ) THEN
                     CALL BROADCAST(inv_problem%m_data%m, mpi)
@@ -564,8 +572,11 @@ CONTAINS
                 ELSE
                     CALL BROADCAST(inv_problem%stab_data%lsg_ref, mpi)
                     IF (inv_problem%stab_data%stab_kind /=  STAB_M_DIFF_NORM) THEN
-                        CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%tf_op, &
-                            inv_problem%stab_data%sg_smooth, inv_problem%stab_data%lsg_ref)
+                        IF ( .NOT. ref_3D) THEN
+                            CALL M_TO_LOG_SIGMA_OP(inv_problem%m_data%tf_op, &
+                                 inv_problem%stab_data%sg_smooth, &
+                                 inv_problem%stab_data%lsg_ref)
+                        ENDIF
                     ENDIF
                 ENDIF
             ENDIF

@@ -17,11 +17,13 @@ PROGRAM RESPONSES2TXT
 
     CHARACTER(len=*), PARAMETER :: flag_input='--input'
     CHARACTER(len=*), PARAMETER :: flag_output='--output'
+    CHARACTER(len=*), PARAMETER :: flag_coords='--coordinates-only'
 
     CHARACTER(len = :), ALLOCATABLE:: fin_nm
     CHARACTER(len=:), ALLOCATABLE :: fout_nm
     INTEGER :: Rtp
     TYPE(MPI_STATE_TYPE):: mpi
+    LOGICAL :: c_only
     mpi%me=0
     mpi%comm_size=1
 
@@ -29,9 +31,13 @@ PROGRAM RESPONSES2TXT
 
     CALL INITILIZE_LOGGER("Convert responses from GEMMIE format to ASCII ", .FALSE.)
     CALL LOGGER("Compatible with GEMMIE VERSION: "//GEMMIE_VERSION)
-    CALL PARSE_ARGS(fin_nm, fout_nm, Rtp)
+    CALL PARSE_ARGS(fin_nm, fout_nm, Rtp, c_only)
     CALL INIT_WORK_WITH_HDF5()
-    CALL PRINT_RESPONSES_MANY_FILES(fin_nm, fout_nm, Rtp)
+    IF (c_only) THEN
+        CALL PRINT_COORDS_ONLY(fin_nm, fout_nm)
+    ELSE
+        CALL PRINT_RESPONSES_MANY_FILES(fin_nm, fout_nm, Rtp)
+    ENDIF
     CALL FINALIZE_WORK_WITH_HDF5()
     CALL LOGGER("MAALI")
 
@@ -95,6 +101,23 @@ PROGRAM RESPONSES2TXT
         ENDDO
     ENDSUBROUTINE
 
+    SUBROUTINE PRINT_COORDS_ONLY(fin, fout)
+        CHARACTER(len=*),  INTENT(IN) :: fin
+        CHARACTER(len=*),  INTENT(IN) :: fout
+        TYPE(STATION_TYPE), ALLOCATABLE :: Stations(:)
+        INTEGER :: U
+        INTEGER :: I, L, J, L2
+        CHARACTER(len=128) :: out_fmt
+        CHARACTER(len=256) ::resp_nm
+        CALL LOAD_ALL_STATIONS_FROM_FILE(fin, Stations)
+        U=OPEN_FOR_WRITE(TRIM(fout))
+        DO I=1, SIZE(Stations)
+            WRITE(U, FMT='(G20.11 G20.11 G20.11 A1 A)') &
+                Stations(I)%coords, "%", Stations(I)%st_name
+        ENDDO
+        CLOSE(U)
+    ENDSUBROUTINE
+
     FUNCTION  OPEN_FILE_FOR_STATION_TXT(fout, st_name, I) RESULT(U)
         CHARACTER(len=*),  INTENT(IN) :: fout
         CHARACTER(len=:), ALLOCATABLE,  INTENT(IN) :: st_name
@@ -114,15 +137,17 @@ PROGRAM RESPONSES2TXT
         U=OPEN_FOR_WRITE(TRIM(fout)//"_"//num//"_"//str)
     ENDFUNCTION
 
-    SUBROUTINE PARSE_ARGS(fin, fout, Rtp)
+    SUBROUTINE PARSE_ARGS(fin, fout, Rtp, coords_only)
         CHARACTER(len=:), ALLOCATABLE, INTENT(OUT) :: fin
         CHARACTER(len=:), ALLOCATABLE, INTENT(OUT) :: fout
         INTEGER, INTENT(OUT) :: Rtp
+        LOGICAL, INTENT(OUT) :: coords_only
         INTEGER :: I,  Narg
         CHARACTER(len=1024) :: arg
         Narg=COMMAND_ARGUMENT_COUNT()
         I=1
         Rtp=1
+        coords_only=.FALSE.
         DO WHILE( I<=Narg)
             CALL GET_COMMAND_ARGUMENT(I, arg)
             arg=ADJUSTL(arg)
@@ -137,6 +162,8 @@ PROGRAM RESPONSES2TXT
                      CALL GET_COMMAND_ARGUMENT(I, arg)
                      ALLOCATE(CHARACTER(len=LEN_TRIM(arg)):: fin)
                      fin=TRIM(arg)
+                 CASE(flag_coords)
+                     coords_only=.TRUE.
                  CASE DEFAULT
                      IF (arg(1:2)=="--") THEN
                             CALL GET_RESPONSE_KIND(TRIM(arg(3:)), Rtp )

@@ -362,6 +362,24 @@ CONTAINS
         ENDIF
     ENDSUBROUTINE
     
+    SUBROUTINE  SIGMA_TO_M_AS_LOG_SIGMA(sig, m_data, m_out)
+        REAL(DP), INTENT(IN) :: sig(:, :, :)
+        TYPE(MODEL_PARAMETRIZATION_TYPE), INTENT(IN) :: m_data
+        REAL(DP), INTENT(INOUT) :: m_out(:)
+        INTEGER ::Ix, Iy, Iz, L
+        DO Iy=1, SIZE(sig, 3)
+            DO Ix=1, SIZE(sig, 2)
+                DO Iz=1, SIZE(sig,1)
+                    L=m_data%mask(Iz, Ix, Iy)
+                    IF (L>0) THEN
+                        m_out(L)=LOG_TRANSFORM_FWD(sig(Iz, Ix, Iy), &
+                           m_data%tf_op%sigma0)
+                    ENDIF
+                ENDDO
+            ENDDO
+        ENDDO
+    ENDSUBROUTINE
+    
     SUBROUTINE LOG_SIGMA_TO_M_ELEM_WISE(lsig, tf_op, I,  RES) 
         REAL(DP), INTENT(IN) :: lsig
         TYPE(TRANSFORM_M_TO_LOG_SIGMA_OP), INTENT(IN) :: tf_op
@@ -1056,7 +1074,7 @@ CONTAINS
                 ALLOCATE(sig_ref(LL(1), LL(2), LL(3)))
                 CALL READ_ARRAY(file_id, ref_nm, sig_ref)
                 ALLOCATE(m(m_data%L))
-                CALL SIGMA_TO_M(sig_ref, m_data, m)
+                CALL SIGMA_TO_M_AS_LOG_SIGMA(sig_ref, m_data, m)
             ENDIF
         ENDIF
         CALL FINALIZE_WORK_WITH_FILE(file_id)

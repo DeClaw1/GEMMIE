@@ -23,6 +23,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_add_site_coords='--add-sites-by-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_extract_num='--extract-by-number'
     CHARACTER(len=*), PARAMETER :: flag_extract_coords='--extract-by-coordinates'
+    CHARACTER(len=*), PARAMETER :: flag_remove_coords='--remove-by-coordinates'
     CHARACTER(len=*), PARAMETER :: flag_add_asc='--convert-from-asc'
     CHARACTER(len=*), PARAMETER :: flag_add_edi='--convert-from-edi'
     CHARACTER(len=*), PARAMETER :: flag_add_txt='--convert-from-txt'
@@ -126,6 +127,7 @@ PROGRAM PREPARE_RESPONSES
             //flag_add_site_coords//' '&
             //flag_extract_num//' '&
             //flag_extract_coords//' '&
+            //flag_remove_coords//' '&
             //flag_add_edi)
         CALL FINALIZE_GEMMIE()
         STOP
@@ -158,6 +160,10 @@ PROGRAM PREPARE_RESPONSES
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL EXTRACT_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
+        CASE (flag_remove_coords)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
+            CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
+            CALL REMOVE_STATIONS_BY_FILE(fin_nm(1), fin_nm(2), fout_nm)
         CASE (flag_add_asc)
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
@@ -1591,7 +1597,7 @@ PROGRAM PREPARE_RESPONSES
             INTEGER :: Knm, Keol, I
             Knm=INDEX(fstr, val_name)+LEN_TRIM(val_name)
             Keol=Knm+INDEX(fstr(Knm:),NEW_LINE('A'))
-            tmp=fstr(Knm:Keol)
+            tmp=fstr(Knm:Keol-2)
             I=INDEX(tmp, ':')
             IF (I/=0) THEN
                 CALL GET_ANGULAR_DATA_DEG_MIN_SEC(tmp,  val)
@@ -1603,13 +1609,26 @@ PROGRAM PREPARE_RESPONSES
         SUBROUTINE GET_ANGULAR_DATA_DEG_MIN_SEC(fstr,  val)
             CHARACTER(len=*), INTENT(INOUT) :: fstr
             REAL(DP), INTENT(OUT) :: val
-            INTEGER ::  I
-            INTEGER :: v(2), s
+            INTEGER ::  I, J
+            INTEGER :: v(2), s, ind(2)
             REAL(DP) :: v3
+            J=0
             DO I=1, LEN_TRIM(fstr)
-                IF (fstr(I:I)==':') fstr(I:I)=' '
+                IF (fstr(I:I)==':') THEN
+                    fstr(I:I)=' '
+                    J=J+1
+                    ind(J)=I
+                ENDIF
             ENDDO
             READ(fstr, *) v, v3
+            IF (v3 > 60.0_DP .OR. v3 < 0.0_DP) THEN
+                CALL LOGGER_ERROR('Incorrect seconds in:'//fstr)
+                STOP 3
+            ENDIF
+            IF (v(2) > 60 .OR. v(2) < 0) THEN
+                CALL LOGGER_ERROR('Incorrect minutes in:'//fstr)
+                STOP 3
+            ENDIF
             s=1
             IF  (v(1)<0) THEN 
                 s=-1
@@ -1804,6 +1823,68 @@ PROGRAM PREPARE_RESPONSES
                IF (stat==iostat_end) EXIT
             ENDDO
             CLOSE(U)
+            CALL PRINTF_LOG("Number of extracted stations: ", Lst)
+
+            IF (ALLOCATED(Base_stations)) THEN
+                DO J=1, SIZE(Base_stations)
+                   CALL ADD_STATION_ONLY_COORDS(file_out_id,&
+                       Base_stations(J),&
+                       st_coords(:, Base_stations(J)))
+                ENDDO
+            ENDIF
+            
+
+            CALL FINALIZE_WORK_WITH_FILE(file_in_id)
+            CALL FINALIZE_WORK_WITH_FILE(file_out_id)
+        ENDSUBROUTINE
+        
+        SUBROUTINE REMOVE_STATIONS_BY_FILE(Stations_fname, Stations_list, fout)
+            CHARACTER(len=*), INTENT(IN) :: Stations_fname, Stations_list
+            CHARACTER(len=*), INTENT(IN) :: fout
+            INTEGER(HID_T) :: file_in_id
+            INTEGER(HID_T) :: file_out_id
+            INTEGER ::  Lst, I, J
+            INTEGER :: U, stat
+            REAL(DP), ALLOCATABLE :: st_coords(:,:)
+            INTEGER, ALLOCATABLE :: Station_num(:)
+            INTEGER, ALLOCATABLE :: Base_stations(:)
+            LOGICAL, ALLOCATABLE :: keep_st(:)
+            REAL(DP) :: coords(3), d
+            REAL(DP), PARAMETER :: RM_TH=0.01_DP
+            CALL GET_COORDS_FOR_ALL_STATIONS(Stations_fname, st_coords, Station_num)
+            ALLOCATE(keep_st(SIZE(st_coords, 2)))
+            keep_st=.TRUE.
+            CALL GET_BASE_STATIONS(Stations_fname, Base_stations)
+            CALL OPEN_FILE_RD(TRIM(Stations_fname), file_in_id)
+            CALL LOGGER("Responses will be extracted from "//TRIM(Stations_fname)&
+                //" to "//TRIM(fout))
+            CALL CREATE_EMPTY_FILE(TRIM(fout))
+            CALL OPEN_FILE_RW(TRIM(fout), file_out_id)
+
+            U=OPEN_FOR_READ(TRIM(Stations_list))
+            DO
+                READ(U,FMT=*, IOSTAT=stat) coords
+                COORDS_LOOP: DO I=1, SIZE(st_coords,2)
+                    d=SQRT(SUM((coords-st_coords(:, I))**2))
+                    IF (d < RM_TH) THEN
+                        keep_st(I)=.FALSE.
+                        coords=HUGE(R_ONE)
+                       EXIT COORDS_LOOP
+                    ENDIF
+                ENDDO COORDS_LOOP
+               IF (stat==iostat_end) EXIT
+            ENDDO
+            CLOSE(U)
+
+            Lst=0
+            DO I=1, SIZE(st_coords,2)
+                IF (keep_st(I)) THEN
+                    Lst=Lst+1
+                    CALL COPY_STATION(file_in_id, file_out_id, Station_num(I))
+                ENDIF
+            ENDDO
+            CALL PRINTF_LOG("Original number of  stations: ", &
+                SIZE(st_coords,2))
             CALL PRINTF_LOG("Number of extracted stations: ", Lst)
 
             IF (ALLOCATED(Base_stations)) THEN
