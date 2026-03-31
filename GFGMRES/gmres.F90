@@ -815,7 +815,7 @@ CONTAINS
         TYPE(FGMRES_DATA_CMPLX),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
 
-        COMPLEX(REALPARM)::H1(1),H2(1)
+        COMPLEX(REALPARM)::H1, H2
 
         INTEGER::I 
         ASSOCIATE(&
@@ -826,20 +826,20 @@ CONTAINS
                 &)
 
             DO I=1,jH-1
-                CALL    ZROT(ONE,Hessenberg(I, jH), ONE,&
-                    &Hessenberg(I + 1, jH),ONE, GivensRotCos(I), GivensRotSin(I))
+                CALL    ZROT(ONE,Hessenberg(I:I, jH), ONE,&
+                    &Hessenberg(I + 1:I+1, jH),ONE, GivensRotCos(I), GivensRotSin(I))
             ENDDO
 
-            H1(1)=Hessenberg(jH, jH)
-            H2(1)=Hessenberg(jH + 1, jH)
+            H1=Hessenberg(jH, jH)
+            H2=Hessenberg(jH + 1, jH)
             CALL ZROTG(H1, H2, GivensRotCos(jH),GivensRotSin(jH))
 
 
-            CALL ZROT(ONE,Hessenberg(jH, M+1),ONE,&
-                &Hessenberg(jH + 1, M+1),ONE ,GivensRotCos(jH), GivensRotSin(jH))
+            CALL ZROT(ONE,Hessenberg(jH:jH, M+1),ONE,&
+                &Hessenberg(jH + 1:jH +1, M+1),ONE ,GivensRotCos(jH), GivensRotSin(jH))
 
-            CALL ZROT(ONE,Hessenberg(jH, jH),ONE,&
-                &Hessenberg(jH + 1, jH),ONE ,GivensRotCos(jH), GivensRotSin(jH))
+            CALL ZROT(ONE,Hessenberg(jH:jH, jH),ONE,&
+                &Hessenberg(jH + 1:jH+1, jH),ONE ,GivensRotCos(jH), GivensRotSin(jH))
 
             Hessenberg(jH + 1, jH) =C_ZERO
         END ASSOCIATE
@@ -849,7 +849,7 @@ CONTAINS
         TYPE(FGMRES_DATA_REAL),INTENT(INOUT)::solver
         INTEGER,INTENT(IN)::jH
 
-        COMPLEX(REALPARM)::H1(1),H2(1)
+        COMPLEX(REALPARM)::H1, H2
 
         INTEGER::I 
         ASSOCIATE(&
@@ -860,20 +860,20 @@ CONTAINS
                 &)
 
             DO I=1,jH-1
-                CALL    DROT(ONE,Hessenberg(I, jH), ONE,&
-                    &Hessenberg(I + 1, jH), ONE, GivensRotCos(I), GivensRotSin(I))
+                CALL    DROT(ONE,Hessenberg(I:I, jH), ONE,&
+                    &Hessenberg(I + 1: I+1, jH), ONE, GivensRotCos(I), GivensRotSin(I))
             ENDDO
 
-            H1(1)=Hessenberg(jH, jH)
-            H2(1)=Hessenberg(jH + 1, jH)
+            H1=Hessenberg(jH, jH)
+            H2=Hessenberg(jH + 1, jH)
             CALL DROTG(H1, H2, GivensRotCos(jH), GivensRotSin(jH))
 
 
-            CALL DROT(ONE,Hessenberg(jH, M+1),ONE,&
-                &Hessenberg(jH + 1, M+1),ONE ,GivensRotCos(jH), GivensRotSin(jH))
+            CALL DROT(ONE,Hessenberg(jH:jH, M+1),ONE,&
+                &Hessenberg(jH + 1:jH+1, M+1),ONE ,GivensRotCos(jH), GivensRotSin(jH))
 
-            CALL DROT(ONE,Hessenberg(jH, jH),ONE,&
-                &Hessenberg(jH + 1, jH),ONE ,GivensRotCos(jH), GivensRotSin(jH))
+            CALL DROT(ONE,Hessenberg(jH:jH, jH),ONE,&
+                &Hessenberg(jH + 1:jH+1, jH),ONE ,GivensRotCos(jH), GivensRotSin(jH))
 
             Hessenberg(jH + 1, jH) =R_ZERO
         END ASSOCIATE
