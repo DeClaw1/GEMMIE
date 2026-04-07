@@ -815,6 +815,7 @@ CONTAINS
         TYPE(MEDIA_LAYER_TYPE),INTENT(IN)::Layers(0:)
         INTEGER,INTENT(IN)::l, N, M(2)
         COMPLEX(DP) ::RES(2,M(1):M(2))
+        COMPLEX(DP) :: q(2)
         TYPE(SPHERICAL_LAYER_TYPE) :: tmp_layers(0:1)
         INTEGER  ::  J, Il, II(0:1),Nl
 
@@ -845,7 +846,8 @@ CONTAINS
             CALL PREPARE_RATIOS(tmp_layers(II(0)))
 
             DO J=M(1), M(2)
-                RES(:,J)=CALCULATE_NEXT_A(RES(:,J),tmp_layers,II,Il,J)
+	    	q=RES(:, J)
+                RES(:,J)=CALCULATE_NEXT_A(q, tmp_layers, II, Il, J)
             ENDDO
 
             II=1-II
@@ -957,6 +959,7 @@ CONTAINS
         TYPE(MEDIA_LAYER_TYPE),INTENT(IN)::Layers(0:)
         INTEGER,INTENT(IN)::l, N, M(2)
         COMPLEX(DP) ::RES(2, M(1):M(2))
+        COMPLEX(DP) ::q(2)
         TYPE(SPHERICAL_LAYER_TYPE) :: tmp_layers(0:1)
         INTEGER  ::  J, Il, II(0:1)
 
@@ -982,7 +985,8 @@ CONTAINS
             tmp_layers(II(1))%N=N
             CALL PREPARE_RATIOS(tmp_layers(II(1)))
             DO J=M(1), M(2)
-                RES(:,J)=CALCULATE_NEXT_B(RES(:,J),tmp_layers,II,Il,J)
+	    	q=RES(:,J)
+                RES(:,J)=CALCULATE_NEXT_B(q, tmp_layers,II,Il,J)
             ENDDO
             II=1-II
         ENDDO

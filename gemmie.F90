@@ -29,7 +29,8 @@ PROGRAM GEMMIE
     USE CHECK_MEMORY
     USE INVERSE_SOLVER_MODULE
     USE TESTING_MODULE
-
+use ieee_exceptions
+!, only: ieee_divide_by_zero, ieee_invalid, ieee_overflow, ieee_set_halting_mode
 #ifdef USE_HDF5_IO
     USE HDF5_IO_UTILITIES_MODULE, ONLY: INIT_WORK_WITH_HDF5, &
         FINALIZE_WORK_WITH_HDF5
@@ -78,11 +79,15 @@ PROGRAM GEMMIE
         ENDIF
     ENDIF
 
+!  call ieee_set_halting_mode(ieee_all, .false.)
     CALL INITIALIZE_MPI(me)
     CALL INITTIMER
     CALL INIT_MPI_STATE(mpi)
 
-    
+!call ieee_set_halting_mode(ieee_divide_by_zero, .true.)
+!call ieee_set_halting_mode(ieee_invalid, .false.)
+!call ieee_set_halting_mode(ieee_overflow, .true.)
+
     CALL GET_COMMAND_ARGUMENT(1, input_file)
 
 #ifdef USE_MPI 

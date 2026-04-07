@@ -43,6 +43,7 @@ MODULE SOLVERS
     USE SECS_IO_MODULE
     USE PROBLEMS_MODULE
     USE FIELDS_PROJECTIONS_MODULE
+use ieee_exceptions
     IMPLICIT NONE
     PRIVATE
 
@@ -203,6 +204,7 @@ CONTAINS
                     CYCLE ALL_SOURCES
                 ENDIF
             ENDIF
+!call ieee_set_halting_mode(ieee_invalid, .false.)
             CALL CALCULATE_ALL_NORMAL_FIELDS(run_data, mpi, SRC_HASH, &
                 OP_tree%Cached_OP, &
                 all_results%fields, Currents_src)
@@ -211,6 +213,7 @@ CONTAINS
                 CALL WRITE_NORMAL_FIELDS_FOR_SRCS(run_data, SRC_HASH,&
                 All_results%fields, mpi)
 
+!call ieee_set_halting_mode(ieee_invalid, .true.)
             CALL CHECK_MEM("AFTER NORMAL FIELDS", mpi)
             CALL CALCULATE_E_BKG_FOR_ALL_SOURCES(run_data,  mpi,&
                 SRC_HASH, OP_tree%Cached_OP,&

@@ -907,20 +907,25 @@ CONTAINS
         INTEGER :: N_in, M_in, M_out
         INTEGER :: IN_SHAPE(3)
 #ifdef USE_MPI
+	REAL(DP) :: A0(0,0)
+        
+	M_out=SIZE(A_out,3)
+        IF (ANY(SHAPE(A_out)==0)) M_out=0
+
         IF (mpi%master) THEN
             IN_SHAPE=SHAPE(A_in)
             N_in=PRODUCT(IN_SHAPE(1:2))
             M_in=SIZE(A_in,3)
+        CALL SCATTER_REAL_QUN_2D_ARRAY_FROM_MASTER_NM(&
+            N_in, M_in, A_in,  M_out,  mpi, A_out)
         ELSE
             IN_SHAPE=SHAPE(A_out)
             N_in=PRODUCT(IN_SHAPE(1:2))
             M_in=0
+        CALL SCATTER_REAL_QUN_2D_ARRAY_FROM_MASTER_NM(&
+            N_in, M_in, A0,  M_out,  mpi, A_out)
         ENDIF
 
-        M_out=SIZE(A_out,3)
-        IF (ANY(SHAPE(A_out)==0)) M_out=0
-        CALL SCATTER_REAL_QUN_2D_ARRAY_FROM_MASTER_NM(&
-            N_in, M_in, A_in,  M_out,  mpi, A_out)
 #else
         A_out=A_in
 #endif

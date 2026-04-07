@@ -1131,7 +1131,8 @@ CONTAINS
                     IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
                         CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_sph)
                     ELSE
-                        fwd_fields(I)%E_sol_sph=C_ZERO
+                        fwd_fields(I)%E_sol_sph(:,:,:,:)=C_ZERO
+                        fwd_fields(I)%E_sol_sph(:,I,:,:)=I
                     ENDIF
                     WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
                     chk_dname=Re_prefix//TRIM(ADJUSTL(dname))
@@ -1140,7 +1141,8 @@ CONTAINS
                     IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
                         CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_sph)
                     ELSE
-                        adj_fields(I)%E_sol_sph=C_ZERO
+                        adj_fields(I)%E_sol_sph(:,:,:,:)=C_ZERO
+                        adj_fields(I)%E_sol_sph(:,I,:,:)=I
                     ENDIF
                 ELSE
                     WRITE(dname, "(A, A, I4.4)") dsrc, dfwd, I
@@ -1150,7 +1152,8 @@ CONTAINS
                     IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
                         CALL READ_ARRAY(file_id, dname, mpi, fwd_fields(I)%E_sol_cart)
                     ELSE
-                        fwd_fields(I)%E_sol_cart=C_ZERO
+                        fwd_fields(I)%E_sol_cart(:,:,:,:,:,:,:)=C_ZERO
+                        fwd_fields(I)%E_sol_cart(:,:,:,:,:,I,:)=I
                     ENDIF
                     WRITE(dname, "(A, A, I4.4)") dsrc, dadj, I
                     chk_dname=Re_prefix//TRIM(ADJUSTL(dname))
@@ -1159,7 +1162,8 @@ CONTAINS
                     IF (OBJECT_EXISTS(file_id, chk_dname, mpi)) THEN
                         CALL READ_ARRAY(file_id, dname, mpi, adj_fields(I)%E_sol_cart)
                     ELSE
-                        adj_fields(I)%E_sol_cart=C_ZERO
+                        adj_fields(I)%E_sol_cart(:,:,:,:,:,:,:)=C_ZERO
+                        adj_fields(I)%E_sol_cart(:,:,:,:,:,I,:)=I
                     ENDIF
                 ENDIF
             ENDDO
