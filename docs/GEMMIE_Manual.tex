@@ -183,6 +183,7 @@ All distances are set in meters, angles in degrees, periods in seconds, frequenc
 
 \subsection{Spherical setup}
 \begin{itemize}
+	\item $\theta$ stands for colatitude and directed to the \textit{South}.
 	\item
 	      \verb|"Model Radius"|: 6381200, \par
 	      Specify the \textit{external} radius of the whole model.  Default value: 6371200\,m
@@ -507,7 +508,7 @@ If this section presents, GEMMIE ignores the \verb|"Sources"| section and operat
 		      \begin{aligned}
 			      m'_j                              & =\log\left(\frac{\sigma_j^{\min}e^{-m_j}+\sigma^{\max}_j}{1+e^{-m_j}}\right)                                                                                                                                                                                                                                                                  \\
 			      \widehat m_{j_x, j_y, j_z}        & =\frac{\sum\limits_{i_x=j_x-l_x}^{i_x=j_x+l_x}\sum\limits_{i_y=j_y-l_y}^{i_y=j_y+l_y} \sum\limits_{i_z=j_z-l_z}^{i_z=j_z+l_z}m'_{i_x, i_y, i_z} v_{j_x, j_y, j_z}^{i_x, i_y, i_z}}{\sum\limits_{i_x=j_x-l_x}^{i_x=j_x+l_x}\sum\limits_{i_y=j_y-l_y}^{i_y=j_y+l_y} \sum\limits_{i_z=j_z-l_z}^{i_z=j_z+l_z} v_{j_x, j_y, j_z}^{i_x, i_y, i_z}}, \\
-			      \sigma_j                          & =e^{\widehat m_j},\quad	j  =1, \dots, N_{m},                                                                                                                                                                                                                                                                                                   \\
+			      \sigma_j                          & =e^{\widehat m_j},\quad	j  =1, \dots, N_{m},                                                                                                                                                                                                                                                                                                  \\
 			      v_{j_x, j_y, j_z}^{i_x, i_y, i_z} & =\min(v_{j_x, j_y, j_z}, v_{i_x, i_y, i_z}).
 		      \end{aligned}
 	      \end{equation}
@@ -541,16 +542,31 @@ In case of the inversion, one can set positive value for  \verb|"Processes per s
 
 \section{I/O formats}
 
+\subsection{Units}
+GEMMIE works in SI units, therefore
+\begin{itemize}
+	\item Conductivity is in $S/m$
+	\item $E$~---~electric field in the output is  in $V/m$
+	\item $H$~---~magnetic field in the output is  in $A/m$
+	\item $J$~---~currents are in $A/m^2$
+	\item  Frequency is in  Hz and/or period is  in seconds
+	\item All linear distances are in $m$
+	\item Angles are in degrees
+\end{itemize}
+
+In case of the HDF-5 based output the information about the units is presented via the attributes of the corresponding datasets.
+
 \subsection{HDF-5 based format}
 
 \begin{itemize}
-	\item The file with conductivity must contain the 3-D real-valued dataset with name \verb|Conductivity|. The size and shape of this array must be consistent with the parameters of the anomaly.
+	\item The file with conductivity must contain the 3-D real-valued dataset with name \verb|Conductivity|. The size and shape of this array must be consistent with the parameters of the anomaly. More specifically,
+	      \verb|Conductivity| is the 3D array with the following order of dimensions (Fortran conversion) either $\sigma(N_z, N_x, N_y)$ in Cartesian case or $\sigma(N_r, N_\theta, N_\varphi)$ in spherical case.
 	\item The file with distributed currents must contain the following 3-D real-valued datasets:
 	      \begin{itemize}
-		      \item Spherical setup: \verb|Re_J_theta|,  \verb|Im_J_theta|, \verb|Re_J_phi|,  \verb|Im_J_phi|, \verb|Re_J_r|,  \verb|Im_J_r|.
+		      \item Spherical setup: \verb|Re_J_theta|,  \verb|Im_J_theta|, \verb|Re_J_phi|,  \verb|Im_J_phi|, \verb|Re_J_r|,  \verb|Im_J_r|. The order of dimensions is $(N_r, N_\theta, N_\varphi)$
 		      \item Cartesian setup: \verb|Re_J_x|,  \verb|Im_J_x|, \verb|Re_J_y|,  \verb|Im_J_y|, \verb|Re_J_z|,  \verb|Im_J_z|.
 	      \end{itemize}
-	      The name of the dataset corresponds to the real or imaginary part of the current component.
+	      The name of the dataset corresponds to the real or imaginary part of the current component. \textit{All} the components should be provided even if some of them are zeros.
 	\item Output files contains the following 1-D datasets
 	      \begin{itemize}
 		      \item Spherical setup:
