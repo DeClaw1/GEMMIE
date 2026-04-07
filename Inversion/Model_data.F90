@@ -821,7 +821,7 @@ CONTAINS
         REAL(DP), INTENT(IN) :: v, u_bnd, l_bnd
         REAL(DP) :: sig
         REAL(DP) :: v0
-        IF (v>R_ZERO) THEN
+        IF (v>TINY(R_ONE)) THEN
             v0=EXP_Z(-v)
             sig=(l_bnd*v0+u_bnd)
             sig=sig/(v0+R_ONE)

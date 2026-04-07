@@ -198,7 +198,7 @@ CONTAINS
 
         ENDDO
 
-        IF (ALPHA(0,0)> -1 ) THEN 
+        IF (ALPHA(0,0)>= NEAREST(-R_ONE, R_ONE) ) THEN 
             tmp= INTEGRATE_LOG_CORR_SIN(&
                 phi_s(1),  phi_s(2),&
                 phi_tmp(1), phi_tmp(2),ALPHA(0,0))&
@@ -206,7 +206,7 @@ CONTAINS
             res_r_symm(:,1)=res_r_symm(:,1)-FT(1)%CORR_MULT(1, :)*tmp
         ENDIF
 
-        IF (ALPHA(1,1)> -1 ) THEN 
+        IF (ALPHA(1,1)>=  NEAREST(-R_ONE, R_ONE)) THEN 
             tmp=INTEGRATE_LOG_CORR_SIN(&
                 phi_s(1),  phi_s(2),&
                 phi_tmp(1), phi_tmp(2),ALPHA(1,1))&
@@ -215,7 +215,7 @@ CONTAINS
             res_r_symm(:,1)=res_r_symm(:,1)-FT(1)%CORR_MULT(1, :)*tmp
         ENDIF
 
-        IF (ALPHA(1,0)> -1 ) THEN 
+        IF (ALPHA(1,0)>=  NEAREST(-R_ONE, R_ONE)) THEN 
             tmp=INTEGRATE_LOG_CORR_SIN(&
                 phi_s(1),  phi_s(2),&
                 phi_tmp(1), phi_tmp(2),ALPHA(1,0))&
@@ -224,7 +224,7 @@ CONTAINS
             res_r_symm(:,1)=res_r_symm(:,1)+FT(1)%CORR_MULT(1, :)*tmp
         ENDIF
 
-        IF (ALPHA(0,1)> -1 ) THEN 
+        IF (ALPHA(0,1)>=  NEAREST(-R_ONE, R_ONE)) THEN 
             tmp=INTEGRATE_LOG_CORR_SIN(&
                 phi_s(1),  phi_s(2),&
                 phi_tmp(1), phi_tmp(2),ALPHA(0,1))&
@@ -1975,7 +1975,7 @@ CONTAINS
 
         II=GET_INTERVAL(a,TABLE)
 
-
+	DER12=C_ZERO
         DER=CALCULATE_BY_TABLE_IND2(II, a2, FT(IE_LR), CALC_DERIV_1)
 
         CALL FINALIZE_DIPOLE_E_FIELDS_PACKED_WITHOUT_TT_PP(&

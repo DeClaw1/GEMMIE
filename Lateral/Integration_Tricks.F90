@@ -478,6 +478,7 @@ PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
         T(2,2)=(x2-y2)/R_TWO
 
         T=ABS(T)
+	RES=R_ZERO
         !PRINT*,t,q
         A=-CALCULATE_INT(T,q)*4.0_DP
         RES=INTEGRATE_LOG_CORR_LIN(x1,x2,y1,y2,q)
@@ -487,6 +488,8 @@ PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
             REAL(DP), INTENT(IN) :: t,q
             REAL(DP) ::RES
             REAL(DP), PARAMETER :: THRESHOLD=EPSILON(R_ONE)**(0.5_DP)
+	    RES=R_ZERO
+		IF ( t+ABS(q) <= TINY(R_ONE)*10.0_DP ) RETURN
             IF (t>=q*THRESHOLD) THEN
                 RES=CALC_A0(t)+CALC_FOR_NON_ZERO_Q(t,q)
             ELSE
@@ -568,7 +571,8 @@ PURE FUNCTION INTEGRATE_LOG_CORR_SIN(x1,x2,y1,y2,q) RESULT(RES)
             REAL(DP) :: t2
             RES=R_ZERO
             IF (ABS(t)<=TINY(R_ONE)) RETURN
-            K=t/q
+	    t2=R_ONE/q
+	    K=MULT_OR_ZERO(t, t2)
             K2=K**2
             t2=t**2
 #ifdef terms_4
