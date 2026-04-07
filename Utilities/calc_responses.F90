@@ -29,6 +29,7 @@ PROGRAM PREPARE_RESPONSES
     CHARACTER(len=*), PARAMETER :: flag_add_txt='--convert-from-txt'
     CHARACTER(len=*), PARAMETER :: flag_add_txt2='--convert-from-txt2'
     CHARACTER(len=*), PARAMETER :: flag_add_extr='--convert-from-extreme'
+    CHARACTER(len=*), PARAMETER :: flag_add_tf_hdf5='--convert-from-TF-HDF5'
     CHARACTER(len=*), PARAMETER :: flag_resp_w='--weight'
     CHARACTER(len=*), PARAMETER :: flag_resp_nl='--noise'
     CHARACTER(len=*), PARAMETER :: flag_un_l='--uncertainty-level'
@@ -172,6 +173,10 @@ PROGRAM PREPARE_RESPONSES
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_EXTRACT(1, fin_nm, fout_nm)
             CALL ADD_RESPONSES_FROM_TXT_FILE(fin_nm, fout_nm, 1)
+        CASE (flag_add_tf_hdf5)
+            ALLOCATE(CHARACTER(len=1024)::fout_nm)
+            CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
+            CALL ADD_IMPEDANCES_FROM_HDF5_FILE(fin_nm(1), fout_nm, cnv_prms)
         CASE (flag_add_txt2)
             ALLOCATE(CHARACTER(len=1024)::fout_nm)
             CALL PARSE_ARGS_FOR_CNV(1, K_resp, fin_nm, fout_nm, cnv_prms)
@@ -748,6 +753,96 @@ PROGRAM PREPARE_RESPONSES
                 IF (stat==IOSTAT_END) EXIT
             ENDDO
             CLOSE(U)
+            CALL PRINTF_LOG('X range: ', X_mm)
+            CALL PRINTF_LOG('Y range: ', Y_mm)
+            CALL PRINTF_LOG('Frequency range: ', F_mm)
+            CALL FINALIZE_WORK_WITH_FILE(file_id)
+        ENDSUBROUTINE
+        
+        SUBROUTINE ADD_IMPEDANCES_FROM_HDF5_FILE(fin_name, fout_name, prms)
+            CHARACTER(len=*), INTENT(IN) :: fin_name, fout_name
+            TYPE(CONVERTATION_PARAMS_TYPE), INTENT(IN) :: prms
+            CHARACTER(len=256) ::resp_name
+            INTEGER(HID_T) :: file_id, file_id_in
+            REAL(DP) :: X, Y, Z, angle, err_lv
+            REAL(DP) :: freq
+            COMPLEX(DP) :: ZZ(2, 2)
+            TYPE (STATION_TYPE) :: Station
+            INTEGER :: I, Ib, Jfreq
+            INTEGER, ALLOCATABLE :: Ndims(:)
+            COMPLEX(DP), ALLOCATABLE :: Z_in(:, :, :, :)
+            REAL(DP), ALLOCATABLE :: freqs(:), X0(:), Y0(:)
+
+            REAL(DP) :: X_mm(2), Y_mm(2), F_mm(2)
+
+            Ib=INSITE_RESP
+            CALL GET_RESPONSE_NAME(Impedance_Tensor, resp_name)
+            CALL OPEN_OR_CREATE_FILE_RW(TRIM(fout_name), file_id)
+
+            CALL LOGGER(TRIM(resp_name)//" from "//TRIM(fin_name)&
+                //" will be added to "//TRIM(fout_name))
+            CALL OPEN_FILE_RD(TRIM(fin_name), file_id_in)
+            CALL GET_DIMENSIONS(file_id_in, "Re_Z", Ndims)
+            ALLOCATE(Z_in(Ndims(1), Ndims(2), Ndims(3), Ndims(4)))
+            CALL READ_ARRAY(file_id_in, "Z", Z_in)
+            ALLOCATE(freqs(Ndims(3)))
+            CALL READ_ARRAY(file_id_in, "Frequency", freqs)
+            ALLOCATE(X0(Ndims(4)), Y0(Ndims(4)))
+            CALL READ_ARRAY(file_id_in, "X", X0)
+            CALL READ_ARRAY(file_id_in, "Y", Y0)
+            CALL FINALIZE_WORK_WITH_FILE(file_id_in)
+            Z=R_ZERO
+            I=0
+            Station%N=1 
+            X_mm(1)=HUGE(R_ONE)
+            Y_mm(1)=HUGE(R_ONE)
+            F_mm(1)=HUGE(R_ONE)
+
+            X_mm(2)=-HUGE(R_ONE)
+            Y_mm(2)=-HUGE(R_ONE)
+            F_mm(2)=-HUGE(R_ONE)
+            angle=R_ZERO
+            err_lv=HUGE(R_ONE)
+            ALLOCATE(Station%obs_data(1))
+            Station%obs_data(1)%resp_kind=Impedance_Tensor
+            Station%obs_data(1)%I_base=Ib
+            Station%obs_data(1)%angle=angle
+            CALL ALLOCATE_OBSERVED_RESPONSE(Station%obs_data(1))
+            DO I=1, Ndims(4)
+                X=X0(I)
+                Y=Y0(I)
+                Z=R_ZERO
+                DO Jfreq=1, Ndims(3)
+                    IF (freqs(Jfreq) < prms%freq_rng(1)) CYCLE 
+                    IF (freqs(Jfreq) > prms%freq_rng(2)) CYCLE
+                    ZZ=Z_in(:, :, Jfreq, I) 
+
+                    Station%obs_data(1)%freq=freqs(Jfreq) 
+
+                    Station%obs_data(1)%val=ZZ
+
+                    Station%obs_data(1)%W=R_ZERO
+
+
+                    CALL SET_UNCRT_FOR_Z_OBS(Station%obs_data(1)%val,&
+                        0.05_DP, Station%obs_data(1)%W)
+
+
+                    Station%coords(1)=X
+                    Station%coords(2)=Y
+                    Station%coords(3)=R_ZERO
+
+                    X_mm(1)=MIN(X, X_mm(1))
+                    Y_mm(1)=MIN(Y, Y_mm(1))
+                    F_mm(1)=MIN(freq, F_mm(1))
+
+                    X_mm(2)=MAX(X, X_mm(2))
+                    Y_mm(2)=MAX(Y, Y_mm(2))
+                    F_mm(2)=MAX(freq, F_mm(2))
+
+                    CALL ADD_STATION_DATA(Station, file_id)
+                ENDDO
+            ENDDO
             CALL PRINTF_LOG('X range: ', X_mm)
             CALL PRINTF_LOG('Y range: ', Y_mm)
             CALL PRINTF_LOG('Frequency range: ', F_mm)
