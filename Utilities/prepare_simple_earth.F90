@@ -103,7 +103,9 @@ PROGRAM SIMPLE_EARTH
     CALL PARSE_INPUT(input)
 
     CALL PARSE_JSON(input%mod_file, mpi, model_json)
-    CALL LOAD_SIGMA_2D_DATA(input%cond_file, sigma2d)
+    IF (ALLOCATED(input%cond_file)) THEN
+        CALL LOAD_SIGMA_2D_DATA(input%cond_file, sigma2d)
+    ENDIF
 
     IF (ALLOCATED(input%topo_file)) THEN
         CALL UPDATE_BATHYMETRY(input%topo_file, sigma2d)
@@ -402,8 +404,8 @@ CONTAINS
         REAL(DP), INTENT(INOUT) :: siga(:,:,:)
         REAL(DP), INTENT(INOUT) :: max_depth
         INTEGER :: Ir, Itheta, Iphi
-        !$OMP PARALLEL PRIVATE(Ir, Itheta, Iphi), DEFAULT(SHARED) 
-        !$OMP DO REDUCTION(MAX:max_depth) 
+!        !$OMP PARALLEL PRIVATE(Ir, Itheta, Iphi), DEFAULT(SHARED) 
+ !       !$OMP DO REDUCTION(MAX:max_depth) 
         DO Iphi=1, Anomaly%Nphi
             DO Itheta=1, Anomaly%Ntheta
                 DO Ir=1, Anomaly%Nr
@@ -415,8 +417,8 @@ CONTAINS
                 ENDDO
             ENDDO
         ENDDO
-        !$OMP ENDDO
-        !$OMP ENDPARALLEL
+  !      !$OMP ENDDO
+   !     !$OMP ENDPARALLEL
     ENDSUBROUTINE
 
     SUBROUTINE GET_CONDUCTIVITY_CART(Anomaly, PROJ, sigma2d, log_av,  siga, max_depth)
@@ -617,7 +619,11 @@ CONTAINS
         INTEGER  :: IND(2,4)
         INTEGER :: I_lat(2), Nr
         REAL(DP) :: z_max
-        CALL GET_SIGMA_INDECIES(sigma2d, theta, phi, IND)
+        IF (ALLOCATED(sigma2d%oc_depth)) THEN
+            CALL GET_SIGMA_INDECIES(sigma2d, theta, phi, IND)
+        ELSE
+            IND=-1
+        ENDIF
         I_lat=1
         IF (.NOT. ALLOCATED(sigma2d%landmass)) THEN
             IF (sigma2d%sig_uniform<R_ZERO) THEN
@@ -794,11 +800,14 @@ CONTAINS
         REAL(DP) :: RES
         REAL(DP) :: sed_depth, sea_depth
         RES=sg_g
-        
+         
         IF (z<=R_ZERO) RETURN
+        IF (ALL(IND < 0)) RETURN
         sea_depth=sigma2d%oc_depth(IND(1, I_TOPO), IND(2, I_TOPO))
         max_depth=MAX(max_depth, sea_depth)
-        IF ( sea_depth<=zero_depth .AND. sigma2d%sed_thick(IND(1, I_SED_THICK), IND(2, I_SED_THICK)) <=zero_depth  ) RETURN
+        IF ( sea_depth<=zero_depth .AND. &
+            sigma2d%sed_thick(IND(1, I_SED_THICK), &
+            IND(2, I_SED_THICK)) <=zero_depth  ) RETURN
 
         IF (z<= sea_depth) THEN
             RES=sigma2d%sg_oc_globe(IND(1, I_OC_SG), IND(2, I_OC_SG))

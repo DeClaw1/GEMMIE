@@ -61,12 +61,18 @@ CONTAINS
                S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
         LOGICAL, OPTIONAL, INTENT(IN) :: E_is_J
 
-        COMPLEX(DP) :: currents(S2O_OP%Ns, E_THETA:E_R, &
-            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
+        COMPLEX(DP), ALLOCATABLE :: currents(:, :, :) !
+!            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) )
 
-        COMPLEX(DP) :: currents_fft_1(S2O_OP%Ns, E_THETA:E_R, &
-            1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
+        COMPLEX(DP), ALLOCATABLE :: currents_fft_1(:, :, :, :)
+!        S2O_OP%Ns, E_THETA:E_R, &
+ !           1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) )
 
+        ALLOCATE(currents(S2O_OP%Ns, E_THETA:E_R, &
+            S2O_OP%IE_OP%Domain%Nphi_loc(1):S2O_OP%IE_OP%Domain%Nphi_loc(2) ))
+
+        ALLOCATE(currents_fft_1(S2O_OP%Ns, E_THETA:E_R, &
+            1:2,  S2O_OP%IE_OP%GRID_LAT%Nphi_loc(1):S2O_OP%IE_OP%GRID_LAT%Nphi_loc(2) ))
         IF (.NOT. PRESENT(E_is_J)) THEN
             CALL FIELDS_TO_CURRENTS(S2O_OP, E_in, currents)
         ELSE
