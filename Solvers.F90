@@ -700,7 +700,6 @@ CONTAINS
         CALL CALCULATE_EM_FIELD_POL_EXPANSION(Anomaly, PROJ, &
             p_calc_interp, p, Ng, E_out)
 
-        CALL STORE_CART_FIELD('E_add_interp', mpi, E_out)
     ENDSUBROUTINE
     
     SUBROUTINE PROJECT_J_EXT_IN_RIM_SPH_TO_CART(&
@@ -1289,7 +1288,6 @@ CONTAINS
         Nphi2(1)=1
         Nphi2(2)=Anomaly%Nphi
         CALL REBALANCE_ARRAY_SUBSECTION(TMP, Nphi2, mpi, field_out)
-        CALL STORE_SPH_FIELD('E_add_interp_sph', mpi, field_out)
     ENDSUBROUTINE
 
 
