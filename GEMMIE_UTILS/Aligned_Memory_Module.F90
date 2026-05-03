@@ -65,7 +65,11 @@ CONTAINS
         INTEGER(C_INTPTR_T),VALUE::N
         TYPE(C_PTR)::ptr
         INTEGER :: th
+#ifndef forced_dealloc
         th=HUGE(th)
+#else
+        th=0
+#endif
         CALL GET_ALIGNED_MEMORY(N, th, ptr)
     ENDFUNCTION
     
@@ -230,7 +234,11 @@ CONTAINS
     SUBROUTINE FREE_ALIGNED_MEMORY(ptr, IERROR)
         TYPE(C_PTR), INTENT(IN) :: ptr
         INTEGER, INTENT(OUT) :: IERROR
+#ifndef forced_dealloc
         CALL FREE_MEMORY_FROM_POOL(MAIN_MEM_POOL, ptr, IERROR)
+#else
+        CALL DEALLOCATE_MEMORY_FROM_POOL(MAIN_MEM_POOL, ptr, IERROR)
+#endif
     ENDSUBROUTINE
 
     SUBROUTINE DEALLOCATE_ALIGNED_MEMORY(ptr, IERROR)
