@@ -134,12 +134,14 @@ CONTAINS
             CALL SET_FREQUENCY_AND_NORMALIZE(freq, Anomaly, bkg)
             
             ALLOCATE(A2A_OP%IE_OP%SERIES(IE_LP:IE_RR2))
-            CALL PREALLOCATE_DOUBLE_SERIES(Anomaly, IE_OP%Nterms, mpi, A2A_OP%IE_OP%SERIES) 
+            CALL PREALLOCATE_DOUBLE_SERIES(Anomaly, &
+                IE_OP%Nterms, mpi, A2A_OP%IE_OP%SERIES) 
 
 
             CALL PREPARE_SPECTRAL_OPERATOR(IE_OP)
 
-            CALL PRINTF_LOG("RAM consumed by background: ",  IE_OP%MEM_COUNTER(MEM_SPEC_OP))
+            CALL PRINTF_LOG("RAM consumed by background: ", &
+                IE_OP%MEM_COUNTER(MEM_SPEC_OP))
             IF (.NOT. run_data%cpt%only_scalars) THEN
                 CALL SET_ANOMALOUS_CONDUCTIVITY(siga, eps, A2A_OP)
             ENDIF
@@ -157,21 +159,26 @@ CONTAINS
                 RETURN
             ENDIF
 
-            CALL  CHECK_MEM("SERIES CALCULATION  FOR A2A HAS BEEN STARTED", A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("SERIES CALCULATION  FOR A2A HAS BEEN STARTED",&
+                A2A_OP%IE_OP%MPI)
 
 
-            CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, IE_OP%Nterms, mpi, A2A_OP%IE_OP%SERIES) 
+            CALL DOUBLE_INTEGRATE_RADIAL(bkg, IE_OP%rad_op, IE_OP%Nterms, &
+                mpi, A2A_OP%IE_OP%SERIES) 
 
             Nr_chunk_size=GET_NRR_MAX_CHUNK(A2A_OP)
 
             CALL DELETE_RADIAL_OPERATOR(IE_OP%rad_op)
 
             CALL CALC_MEM_FOR_SERIES(IE_OP)
-            CALL PRINTF_LOG("MEMORY FOR SERIES: ", IE_OP%MEM_COUNTER(MEM_SERIES))
-            CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED", A2A_OP%IE_OP%MPI)
+            CALL PRINTF_LOG("MEMORY FOR SERIES: ",&
+                IE_OP%MEM_COUNTER(MEM_SERIES))
+            CALL  CHECK_MEM("SERIES FOR A2A HAVE BEEN OBTAINED",&
+                A2A_OP%IE_OP%MPI)
 
             
-            IF (run_data%Sources(I_source)%dump_series) CALL DUMP_SERIES_A2A_BIN(A2A_OP)
+            IF (run_data%Sources(I_source)%dump_series)&
+                CALL DUMP_SERIES_A2A_BIN(A2A_OP)
 
 #ifdef dump_series
             CALL FINALIZE_GEMMIE()
@@ -183,22 +190,26 @@ CONTAINS
             CALL DEALLOCATE_SERIES(A2A_OP)
 
             CALL CALC_MEM_FOR_SCALARS(IE_OP)
-            CALL PRINTF_LOG("MEMORY FOR SCALARS: ", IE_OP%MEM_COUNTER(MEM_SCALARS))
+            CALL PRINTF_LOG("MEMORY FOR SCALARS: ",&
+                IE_OP%MEM_COUNTER(MEM_SCALARS))
             IE_OP%MEM_COUNTER(MEM_SERIES)=R_ZERO
 
-            CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("SCALARS FOR A2A HAVE BEEN OBTAINED ", &
+                A2A_OP%IE_OP%MPI)
             
             CALL SET_QS_BY_LAT_CMPS(IE_OP%Q_THRESHOLD, GR_TABLE )
             CALL SET_FIRST_Q_NNODES(IE_OP)
 
-            CALL FINALIZE_DISTRIBUTED_MAPPER_A2A(IE_OP%GRID_LAT, IE_OP%GR_TABLE%Q_SWITCHES,&
+            CALL FINALIZE_DISTRIBUTED_MAPPER_A2A(IE_OP%GRID_LAT,&
+                IE_OP%GR_TABLE%Q_SWITCHES,&
                 IE_OP%GR_TABLE%TABLE, IE_OP%mpi)
 
 
             CALL SHOW_MAPPER_COUNTERS(IE_OP)
 
 
-            IF (run_data%Sources(I_source)%dump_scalars) CALL DUMP_SCALARS_A2A_BIN(A2A_OP)
+            IF (run_data%Sources(I_source)%dump_scalars)&
+                CALL DUMP_SCALARS_A2A_BIN(A2A_OP)
             
             IF (run_data%cpt%only_scalars) THEN
                 CALL FINALIZE_GEMMIE()
@@ -206,7 +217,8 @@ CONTAINS
             ENDIF
 
             CALL INTEGRATE_A2A_COMPONENTS_LATERALLY(A2A_OP)
-            CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",A2A_OP%IE_OP%MPI)
+            CALL  CHECK_MEM("INTEGRATION FOR A2A HAS BEEN DONE",&
+                A2A_OP%IE_OP%MPI)
 
         END ASSOCIATE
     ENDSUBROUTINE
@@ -411,7 +423,6 @@ CONTAINS
                 
             CALL BARRIER(A2A_OP)
 
-            CALL  CHECK_MEM("BEFORE TENSORS ALLOCATION", A2A_OP%IE_OP%MPI)
 
             INT_UTILS%INT_GRID_LAT=ALLOCATE_INTEGRATION_NODES_GRID(&
                 GRID%Nphi, GRID%thetas,&
@@ -419,10 +430,13 @@ CONTAINS
             CALL ALLOCATE_A2A_COMPONENTS(A2A_OP, .FALSE.)
 
 
-            INT_UTILS%H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(MIN(GRID%Ntheta2, &
-                MAX_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MAX_NODES_N, GR_TABLE%Q_NNodes(1))
-            INT_UTILS%H_SIN_DTHETA2=INIT_CACHED_DTHETA_SINES_ARRAY(MIN(GRID%Ntheta2, &
-                MAX_SIN_DTHETA_CACHE_SIZE), SIN_DTHETA_MAX_NODES_N, GR_TABLE%Q_NNodes(1))
+            INT_UTILS%H_SIN_DTHETA=INIT_CACHED_DTHETA_SINES_ARRAY(&
+                MIN(GRID%Ntheta2,  MAX_SIN_DTHETA_CACHE_SIZE),&
+                SIN_DTHETA_MAX_NODES_N,  GR_TABLE%Q_NNodes(1))
+
+            INT_UTILS%H_SIN_DTHETA2=INIT_CACHED_DTHETA_SINES_ARRAY(&
+                MIN(GRID%Ntheta2, MAX_SIN_DTHETA_CACHE_SIZE),&
+                SIN_DTHETA_MAX_NODES_N,  GR_TABLE%Q_NNodes(1))
 
 
             CALL  CHECK_MEM("BEFORE INTEGRATION", A2A_OP%IE_OP%MPI)
@@ -500,6 +514,10 @@ CONTAINS
             IF (ALLOCATED(A2A_OP%G_lin)) DEALLOCATE(A2A_OP%G_lin)
             IF (ALLOCATED(A2A_OP%G_sq)) DEALLOCATE(A2A_OP%G_sq)
         ENDIF
+#ifdef check_G_mem
+        PRINT* A2A_OP%IE_OP%mpi%me, SIZE(A2A_OP%G_lin), SIZE(A2A_OP%G_sq)
+#endif
+        CALL  CHECK_MEM("AFTER TENSORS ALLOCATION", A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
 
     SUBROUTINE INTEGRATE_A2A_COMPONENTS_LATERALLY_SINGLE_KIND_SERIAL(A2A_OP,&

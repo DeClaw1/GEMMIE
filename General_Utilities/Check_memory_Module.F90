@@ -74,7 +74,9 @@ CONTAINS
 
         CALL LOGGER ("*****************************")
 
-        !PRINT*, "MEM AT NODE: ", mpi%me, DATA_LOC*KB2GB
+#ifdef print_mem_at_node
+        PRINT*, "MEM AT NODE: ", mpi%me, DATA_LOC*KB2GB
+#endif
 
         CALL PRINT_TOTAL_PEAK_MEMORY(mpi)
 #else
