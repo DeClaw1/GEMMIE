@@ -515,7 +515,7 @@ CONTAINS
             IF (ALLOCATED(A2A_OP%G_sq)) DEALLOCATE(A2A_OP%G_sq)
         ENDIF
 #ifdef check_G_mem
-        PRINT* A2A_OP%IE_OP%mpi%me, SIZE(A2A_OP%G_lin), SIZE(A2A_OP%G_sq)
+        PRINT*, A2A_OP%IE_OP%mpi%me, SIZE(A2A_OP%G_lin), SIZE(A2A_OP%G_sq)
 #endif
         CALL  CHECK_MEM("AFTER TENSORS ALLOCATION", A2A_OP%IE_OP%MPI)
     ENDSUBROUTINE
