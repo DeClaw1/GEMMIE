@@ -560,7 +560,7 @@ CONTAINS
         DO J=0, SIZE(v_in)-1, 3
             v_out(J+1)=-v_in(J+1)*ca-v_in(J+2)*sa
             v_out(J+2)=-v_in(J+1)*sa+v_in(J+2)*ca
-            v_out(J+3)=v_in(J+3)
+            v_out(J+3)=-v_in(J+3)
         ENDDO
     ENDSUBROUTINE
     
