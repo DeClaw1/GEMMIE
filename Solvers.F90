@@ -2488,7 +2488,18 @@ CONTAINS
                     ENDIF
                 ENDDO; ENDDO; ENDDO
             ELSE
-                J_out=E_in
+                DO Iy=Ny(1), Ny(2);  DO Ix=Nx(1), Nx(2);  DO Iz=Nz(1), Nz(2)
+                        DO Jy=0, UBOUND(E_in,5); DO Jx=0, UBOUND(E_in,4)
+                            DO Jz=0, UBOUND(E_in,3)
+                                DO  Ic=E_THETA, E_R
+                                    J_out(Iz, Ic, Jz, Jx, Jy,&
+                                        Ix, Iy)=&
+                                        E_in(Iz, Ic, Jz, Jx, Jy, &
+                                        Ix, Iy)
+                                ENDDO
+                            ENDDO
+                        ENDDO; ENDDO
+                ENDDO; ENDDO; ENDDO
             ENDIF
         END ASSOCIATE
     ENDSUBROUTINE
